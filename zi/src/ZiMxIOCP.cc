@@ -1030,7 +1030,7 @@ void ZiMxIOCP::close(ZiConnection *cxn, bool peer)
 
 void ZiMxIOCP::Cxn::recv()
 {
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   if (m_cxn->mx()->trace()) m_cxn->mx()->traceCapture();
 #endif
 
@@ -1055,7 +1055,7 @@ void ZiMxIOCP::Cxn::recv()
   using Executed = Overlapped::Executed;
   Overlapped &overlapped = m_rxOverlapped;
 
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   if (ZuUnlikely(!m_cxn->info().options.udp() && m_cxn->mx()->frag())) {
     unsigned l = ((m_cxn->rxContext().buf->length + 8)>>1) + 1;
     if (len > l) len = l;
@@ -1104,7 +1104,7 @@ void ZiMxIOCP::Cxn::recv()
     if (ZuLikely(WSARecvMsg(m_cxn->info().socket, &m_rxMsg, &n,
 	    &overlapped, 0) != SOCKET_ERROR ||
 	  (e = WSAGetLastError()).errNo() == WSA_IO_PENDING)) {
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
       if (m_cxn->mx()->yield()) Zm::yield();
 #endif
       return;
@@ -1113,7 +1113,7 @@ void ZiMxIOCP::Cxn::recv()
     if (ZuLikely(WSARecv(m_cxn->info().socket, &wsaBuf, 1, &n, &m_rxFlags,
 	    &overlapped, 0) != SOCKET_ERROR ||
 	  (e = WSAGetLastError()).errNo() == WSA_IO_PENDING)) {
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
       if (m_cxn->mx()->yield()) Zm::yield();
 #endif
       return;
@@ -1189,7 +1189,7 @@ void ZiMxIOCP::Cxn::send()
 
   DWORD n_;
 
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   if (ZuUnlikely(m_cxn->mx()->filterTx(m_cxn, buf, len))) {
     n = len;
     goto executed;
@@ -1289,7 +1289,7 @@ retry:
     }));
   }
 
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
 executed:
 #endif
   if (!m_cxn->executedSend(n)) return;

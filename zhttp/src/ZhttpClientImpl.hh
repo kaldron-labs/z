@@ -2770,7 +2770,7 @@ private:
 		    link->abort();
 	  },
 	  .printDiag = [](void *ptr) {
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 	    static_cast<Link *>(ptr)->endpointDiag([](const auto &diag) {
 	      H3_::printDiag(diag);
 	    });

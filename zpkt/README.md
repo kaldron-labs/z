@@ -20,7 +20,7 @@ unversioned module that exports the `ZpktPlugin` entry point.
 | --- | --- | --- | --- |
 | [AF_PACKET](#af_packet) | `libZpkt_afp.so` | Included | Batched packet sockets with kernel copies |
 | [AF_XDP](INTERFACE.md#af_xdp) | `libZpkt_xdp.so` | Included | Mapped UMEM queues with driver-dependent zero-copy |
-| [DPDK](#dpdk) | `libZpkt_dpdk.so` | Enabled by `z.config` by default. Omit with `-K`. | PMD queues with native mbufs. Copy behavior depends on the PMD. |
+| [DPDK](#dpdk) | `libZpkt_dpdk.so` | Enabled by `zconfig` by default. Omit with `-K`. | PMD queues with native mbufs. Copy behavior depends on the PMD. |
 | [Solarflare](#solarflare-ef_vi) | `libZpkt_sf.so` | Enable with `-s` and the ef_vi SDK | Direct ef_vi queues with posted DMA or copy Rx modes and DMA or CTPIO Tx |
 | [Mellanox](#mellanox-mlx5) | `libZpkt_mlx.so` | Enable with `-M` and rdma-core | Direct mlx5 raw-packet verbs queues with registered buffers |
 
@@ -140,7 +140,7 @@ See [AF_PACKET lifecycle](INTERFACE.md#af_packet-lifecycle).
 
 ## DPDK
 
-On Linux, `z.config` enables DPDK when configuring the tree. It requires
+On Linux, `zconfig` enables DPDK when configuring the tree. It requires
 `libdpdk >= 25.11` in pkg-config. Pass `-K` to omit DPDK. For direct
 `configure` invocations, enable it with `--with-dpdk=yes`.
 
@@ -191,7 +191,7 @@ See [DPDK lifecycle](INTERFACE.md#dpdk-lifecycle) and
 
 ## Solarflare ef_vi
 
-Build with `z.config -s`, select `module libZpkt_sf.so`, and add the dedicated
+Build with `zconfig -s`, select `module libZpkt_sf.so`, and add the dedicated
 Linux interface name to `interfaces`. Each entry can set `rxDepth`,
 `txDepth`, and the requested `datapath` (`native` or `express`).
 `status()` reports the effective Rx and Tx modes. TCP and UDP checksums are
@@ -200,7 +200,7 @@ computed in software by the transport. [Configuration and lifecycle](INTERFACE.m
 
 ## Mellanox mlx5
 
-Build with `z.config -M`, select `module libZpkt_mlx.so`, and add the Linux
+Build with `zconfig -M`, select `module libZpkt_mlx.so`, and add the Linux
 interface with `rxDepth` and `txDepth` as needed. Zpkt resolves that
 interface to its mlx5 RDMA port. UDP checksum offload is available on
 capable providers. TCP checksums are computed in software.

@@ -44,20 +44,21 @@ Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
   avoid inducing circular dependencies in dependents).
 
 ### Build configuration
-- use the `configure` wrapper named `z.config` to reconfigure the build
-  - usage: `z.config -h`
+- use the `configure` wrapper named `zconfig` to reconfigure the build
+  - usage: `zconfig -h`
 - Linux executables and shared libraries use zstd-compressed DWARF at link time
   - requires a linker and debugger with zstd-compressed ELF debug-section support
   - retains full debug information; existing input objects can be reused
 - this is a hierarchy of Makefiles that **intentionally** do not automatically rebuild dependencies in other directories
   - use a top-level `make -j8` to ensure all dependencies are rebuilt/refreshed
-- add external dependencies in `configure.ac`
-  - use `PKG_CHECK_MODULES` if the dependency is in pkg-config, falling back to dependency-specific `m4` if not
+- put native SDK discovery and capability checks in `zconfig`
+  - use the pkg-config metadata shipped by the development package
+  - have `configure.ac` consume the resulting switches and flags as explicit inputs
 - always recompile with `make -j8`
   - if not rebuilding everything, if library code has changed in a layer under development, always rebuild `src` before dependent `test`/`util`/`itest`/`example`/`bench`/`interop`, e.g. `make -C zquic/src -j8`
   - always build default target `all` before `make test`, e.g. `make -C zquic/test -j8 && make -C zquic/test test`
   - after build type has changed (release, debug, asan, etc.) do a top-level `make clean && make -j8` to rebuild
-  - release-build verification must be configured through `z.config`; after configuring the release build, run top-level `make clean` and then top-level `make -j8` so all dependent Z libraries and tests are rebuilt consistently
+  - release-build verification must be configured through `zconfig`; after configuring the release build, run top-level `make clean` and then top-level `make -j8` so all dependent Z libraries and tests are rebuilt consistently
   - do not verify a release build by manually compiling selected modules or by rebuilding only dependent subdirectories; that can mix stale objects, stale generated dependency files, or libraries built under a different build type
 - no warnings in build
   - they should be suppressed in the code if false-positive
@@ -73,13 +74,38 @@ Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
   - do not run the binaries in  `.libs` directly - library paths will be incorrect
   - `libtool exec` should be used to run `gdb`, `valgrind`, etc.
 
+## First checkout and configuration
+
+Run the installer as a regular user from outside a Z checkout:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall | sh
+```
+
+`zinstall [DIRECTORY [DEPTH]]` defaults to `./z` and depth `1`. It requires
+a new directory, offers to edit the destination on a terminal, and runs the
+checkout's `zconfig` after Git succeeds. With the piped form, append
+`-s -- DIRECTORY DEPTH` to the `sh` command to supply either argument.
+
+Developers with a source tree can run `./zconfig` directly. It configures
+that checkout and leaves its Git revision in place. On Linux the default
+prefix is `$HOME/.local`. Use a positional argument to select another
+prefix. Run `./zconfig --help` to see option values and defaults.
+
+A terminal invocation can offer to install missing native dependencies. A
+system-wide install requires explicit confirmation before sudo. For CI,
+provision dependencies first and use `--non-interactive`, which skips the
+menu even when a terminal is attached. Missing prerequisites fail before
+configuration. Both entry points finish at configure. Build and install
+are separate commands.
+
 ## Quick commands
 
-- `./z.config /opt/z` configures the build with a prefix. Common flags include
+- `./zconfig /opt/z` configures the build with a prefix. Common flags include
   `-c` to rerun `autoreconf`, `-d` for debug, `-L` for Clang, `-G` to disable GTK,
-  `-P` to disable PostgreSQL, and `-m` for MinGW. See `./z.config -h` for all options.
-- On Linux, the build includes AF_PACKET and AF_XDP. The wrapper enables DPDK
-  by default and `-K` omits it. Use `-s` for Solarflare ef_vi and `-M` for
+  and `-P` to disable PostgreSQL. See `./zconfig -h` for all options.
+- On Linux, AF_PACKET and AF_XDP default to enabled. Zconfig enables DPDK when
+  its SDK passes the native probe. Use `-K` to disable it. Use `-s` for Solarflare ef_vi and `-M` for
   Mellanox mlx5 after installing their dependencies. The backends build after
   common Zpkt. [Packet I/O dependencies](DEPENDENCIES.md#linux-packet-io)
 - `make -j8` builds all enabled modules plus their test binaries.
@@ -88,6 +114,31 @@ Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
 - Use `libtool exec` to run source-tree test binaries under `gdb`, `valgrind`, and similar tools; do not run binaries from `.libs` directly.
 - Some optional features (for example libbfd backtracing) require external builds; see [README.md](../README.md) for platform-specific steps.
 
+
+## Linux-to-Windows configuration
+
+Prepare a separate native build tree from the same sources. Its absolute
+path goes in `Z_BUILD_TOOLS_DIR`. Target generation uses the Linux executables
+`zfb/itest/zfbsave`, `zfb/itest/zfbmapexport`, `zfb/src/zflatc`, and
+`zpb/src/zprotoc` from that tree.
+
+Set `CK_CFLAGS`, `CK_LIBS`, `HWLOC_CFLAGS`, `HWLOC_LIBS`, `CARES_CFLAGS`,
+`CARES_LIBS`, `CRYPTO_CFLAGS`, `CRYPTO_LIBS`, `PCRE_CPPFLAGS`,
+`PCRE_LDFLAGS`, and `PCRE_LIBS` for the target SDK. An explicitly set empty
+value is valid where the toolchain supplies the search path. When an optional
+SDK is enabled, also supply its `*_CFLAGS` and `*_LIBS` values. Use the
+`SQLITE`, `PQ`, `GTK`, `BROTLI`, `FB_INTEROP`, `PB_INTEROP`, or
+`QUICKFIX` stem. Supply `FLATC`, `PG_CONFIG`, or `QUICKFIX_DICT` when the
+corresponding consumer is enabled. The native generators use their own build
+tree and SDK.
+
+```sh
+export Z_BUILD_TOOLS_DIR=/absolute/path/to/native-build
+# Export CK, HWLOC, CARES, CRYPTO, and PCRE target flags as described above.
+./zconfig --non-interactive --target=windows --architecture=x86-64 --compiler=gcc \
+  --no-sqlite --no-postgres --no-gtk --no-brotli \
+  --no-flatbuffers-interop --no-protobuf-interop --no-quickfix /target/z
+```
 
 ## Testing Guidelines
 - Tests are built as standalone binaries under each module’s `test/` directory.
@@ -105,5 +156,6 @@ Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
 
 
 ## Dependencies & Configuration Notes
-Core dependencies include `libck`, `hwloc`, `pcre`, and OpenSSL libcrypto. Ztls builds its TLS 1.3 engine into `libZtls`, which provides Zquic's raw handshake driver. Canonical `flatbuffers` and `flatc` are used only by explicit FlatBuffers interop targets. Optional components include `libpq` (PostgreSQL) and `gtk+3`; enable/disable via `z.config` (`-P`, `-G`) or `configure` flags.
-Add external dependencies in `configure.ac`; use `PKG_CHECK_MODULES` when the dependency is available through pkg-config, falling back to dependency-specific `m4` logic when needed.
+Core dependencies include `libck`, `hwloc`, `pcre`, and OpenSSL libcrypto. Ztls builds its TLS 1.3 engine into `libZtls`, which provides Zquic's raw handshake driver. Canonical `flatbuffers` and `flatc` are used only by explicit FlatBuffers interop targets. Optional components include `libpq` (PostgreSQL) and `gtk+3`; enable/disable via `zconfig` (`-P`, `-G`) or `configure` flags.
+Direct configure callers supply the SDK flags for enabled features.
+Run `./configure --help` to list the switches and environment variables.

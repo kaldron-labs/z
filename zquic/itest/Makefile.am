@@ -13,7 +13,7 @@ LDADD = $(top_builddir)/zquic/src/libZquic.la \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
 noinst_PROGRAMS = zquictxqueuetest
 zquictxqueuetest_SOURCES = zquictxqueuetest.cc
-if LINUX
+if ZUTCP_XDP
 noinst_PROGRAMS += zquicnativeudpqueuetest
 zquicnativeudpqueuetest_SOURCES = zquicnativeudpqueuetest.cc
 zquicnativeudpqueuetest_CPPFLAGS = $(AM_CPPFLAGS) -I$(top_srcdir)/zutcp/src \

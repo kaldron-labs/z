@@ -1,9 +1,9 @@
 # Each extension uses PGXS from the PostgreSQL installation selected by PG_CONFIG.
 PYTHON = python3
 uint_make = $(MAKE) $(AM_MAKEFLAGS) -C pguint128 -f $(abs_srcdir)/pguint128/Makefile \
-	VPATH=$(abs_srcdir)/pguint128 PYTHON="$(PYTHON)"
+	VPATH=$(abs_srcdir)/pguint128 PG_CONFIG="$(PG_CONFIG)" PYTHON="$(PYTHON)"
 libz_make = $(MAKE) $(AM_MAKEFLAGS) -C libz -f $(abs_srcdir)/libz/Makefile \
-	VPATH=$(abs_srcdir)/libz \
+	VPATH=$(abs_srcdir)/libz PG_CONFIG="$(PG_CONFIG)" \
 	ZU_SRCDIR=$(abs_top_srcdir)/zu/src ZU_BUILDDIR=$(abs_top_builddir)/zu/src
 
 # Build operators.c first because its generator also writes operators.sql.

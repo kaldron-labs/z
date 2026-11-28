@@ -87,11 +87,11 @@ void usage(int code = 1)
     "  --debug                    enable ZiMultiplex and HTTP/3 debug logging\n"
     "  --frag                     fragment ZiMultiplex I/O in debug builds\n"
     "  --yield                    yield in ZiMultiplex in debug builds\n"
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
     "  --quic-rx-drop=N%          randomly drop N% of received QUIC UDP packets\n"
     "  --quic-tx-drop=N%          randomly drop N% of transmitted QUIC UDP packets\n"
 #endif
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
     "  --quic-diag=N              print HTTP/3 QUIC counters every N seconds\n"
 #endif
     "  --mem-diag=N               print memory counters every N seconds\n"
@@ -100,7 +100,7 @@ void usage(int code = 1)
   ::exit(code);
 }
 
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
 bool parseDrop(ZuCSpan s, double &drop)
 {
   drop = 0.0;
@@ -131,7 +131,7 @@ bool loadOptions(Options &options, int argc, const char *const *argv)
   if (!Zhttpd::loadOptions(options, argc, argv, help)) return false;
   if (help) usage(0);
   if (Zhttp::migrationMode(options.quicMigration, -1) < 0) return false;
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   double drop;
   if (!parseDrop(options.quicRxDrop, drop)) return false;
   if (!parseDrop(options.quicTxDrop, drop)) return false;
@@ -628,7 +628,7 @@ ZiMxParams mxParams(const Options &options)
 	.thread(5, [](auto &t) { t.isolated(1); });
     })
     .rxThread(1).txThread(2);
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   if (options.debug) params.debug(true);
   if (options.frag) params.frag(true);
   if (options.yield) params.yield(true);
@@ -727,7 +727,7 @@ bool Zhttpd::Application::initServer()
   }
   if (options.http3) {
     double rxDrop = 0, txDrop = 0;
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
     (void)parseDrop(options.quicRxDrop, rxDrop);
     (void)parseDrop(options.quicTxDrop, txDrop);
 #endif
@@ -800,7 +800,7 @@ unsigned Zhttpd::Application::errors() const
   return m_impl ? unsigned(m_impl->state.errors.load_()) : 1;
 }
 
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
 void Zhttpd::Application::printQUICDiag()
 {
   if (m_impl && m_impl->serverInited) m_impl->app.printQUICDiag();
@@ -829,7 +829,7 @@ int main(int argc, char **argv)
 
   ZiLog::init("zhttpd", options.syslog ? "daemon" : "user");
   ZiLog::level(options.debug ? Ze::Debug :
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
       options.quicDiag ? Ze::Info :
 #endif
       options.memDiag ? Ze::Debug : Ze::Info);
@@ -898,12 +898,12 @@ int main(int argc, char **argv)
     })
       .policy(policy));
   }
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
   bool h3Enabled = false;
 #endif
   if (state.options.http3) {
     double rxDrop = 0, txDrop = 0;
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
     (void)parseDrop(state.options.quicRxDrop, rxDrop);
     (void)parseDrop(state.options.quicTxDrop, txDrop);
 #endif
@@ -916,7 +916,7 @@ int main(int argc, char **argv)
 	    .migrationCloseOnFailure(
 	      state.options.quicMigrationCloseOnFailure)
 	    .rxDrop(rxDrop).txDrop(txDrop));
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
     h3Enabled = true;
 #endif
   }
@@ -949,13 +949,13 @@ int main(int argc, char **argv)
     return 1;
   }
   unsigned memElapsed = 0;
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
   unsigned quicElapsed = 0;
 #endif
   for (;;) {
     unsigned step = state.options.memDiag ?
       state.options.memDiag - memElapsed : 0;
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
     if (h3Enabled && state.options.quicDiag) {
       unsigned left = state.options.quicDiag - quicElapsed;
       if (!step || left < step) step = left;
@@ -971,7 +971,7 @@ int main(int argc, char **argv)
       memElapsed = 0;
       printMemDiag();
     }
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
     if (h3Enabled && state.options.quicDiag &&
 	(quicElapsed += step) >= state.options.quicDiag) {
       quicElapsed = 0;

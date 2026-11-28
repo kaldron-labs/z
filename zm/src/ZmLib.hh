@@ -30,7 +30,7 @@
 
 #endif
 
-#if defined(ZDEBUG) && !defined(ZmObject_DEBUG)
+#if ZBuildDebug && !defined(ZmObject_DEBUG)
 #define ZmObject_DEBUG
 #endif
 

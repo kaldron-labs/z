@@ -6,7 +6,7 @@ The store reports `replicated=false`; when replication is configured, Zdb
 performs it between hosts and each host uses its own SQLite file.
 
 SQLite 3.37 or newer is required by default and must be available through
-pkg-config. Pass `-S` to `z.config` or `--without-sqlite` to `configure` to
+pkg-config. Pass `-S` to `zconfig` or `--without-sqlite` to `configure` to
 disable the module. PostgreSQL is independent and may be disabled with `-P`.
 
 ## Configuration

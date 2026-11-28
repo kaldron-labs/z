@@ -12,6 +12,8 @@
 #ifndef ZuLib_HH
 #define ZuLib_HH
 
+#include "ZBuildConfig.hh"
+
 #if !defined(Z_VMAJOR) || !defined(Z_VMINOR) || !defined(Z_VPATCH)
 #error "define Z_VMAJOR, Z_VMINOR and Z_VPATCH"
 #endif

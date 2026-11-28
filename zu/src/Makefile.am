@@ -22,6 +22,7 @@ pkginclude_HEADERS = \
 	ZuElem.hh \
 	\
 	zu_lib.h zu_decimal.h zu_time.h zu_bitmap.h
+nodist_pkginclude_HEADERS = ZBuildConfig.hh
 lib_LTLIBRARIES = libZu.la
 libZu_la_SOURCES = \
 	ZuLib.cc ZuUTF.cc ZuTime.cc ZuDateTime.cc ZuTest.cc \
@@ -32,7 +33,6 @@ libZu_la_LIBADD = @Z_LIBS@
 
 if MINGW
 # link ZuUTF8.o once into each Windows executable that needs UTF-8 CP_ACP
-WINDRES = windres
 zuutf8dir = $(libdir)
 nodist_zuutf8_DATA = ZuUTF8.$(OBJEXT)
 CLEANFILES = ZuUTF8.$(OBJEXT)

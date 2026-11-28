@@ -93,16 +93,16 @@ struct Options {
   uint32_t	quicHeartbeat = 0;
   bool		devHTTP = false;
   bool		verbose = false;
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   bool		debug = false;
   bool		frag = false;
   bool		yield = false;
 #endif
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   ZuCSpan	quicRxDrop;
   ZuCSpan	quicTxDrop;
 #endif
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   uint32_t	quicDiag = 0;
 #endif
   uint32_t	memDiag = 0;
@@ -137,16 +137,16 @@ ZfStruct(, (Options, CLI),
     (CLI::Long<"quic-heartbeat">),				UInt32),
   (devHTTP,   (CLI::Long<"dev-http">),				Bool),
   (verbose,   (CLI::Flag<'v'>, CLI::Long<"verbose">),		Bool),
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   (debug,     (CLI::Long<"debug">),				Bool),
   (frag,      (CLI::Long<"frag">),				Bool),
   (yield,     (CLI::Long<"yield">),				Bool),
 #endif
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   (quicRxDrop, (CLI::Long<"quic-rx-drop">),			String),
   (quicTxDrop, (CLI::Long<"quic-tx-drop">),			String),
 #endif
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   (quicDiag,   (CLI::Long<"quic-diag">),			UInt32),
 #endif
   (memDiag,    (CLI::Long<"mem-diag">),				UInt32),
@@ -658,7 +658,7 @@ static ZiMxParams mxParams(const Options &options)
       .thread(3, [](auto &t) { t.name("cb-rx"); t.isolated(1); })
       .thread(4, [](auto &t) { t.name("cb-tx"); t.isolated(1); });
   }).rxThread(1).txThread(2);
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   if (options.debug) params.debug(true);
   if (options.frag) params.frag(true);
   if (options.yield) params.yield(true);

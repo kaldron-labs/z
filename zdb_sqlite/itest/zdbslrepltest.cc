@@ -5,11 +5,13 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <stdlib.h>
+#include <string.h>
 
 #include <zlib/ZuTestUtil.hh>
 
 #include <zlib/ZmBlock.hh>
 #include <zlib/ZmSemaphore.hh>
+#include <zlib/ZmTime.hh>
 
 #include <zlib/ZfCf.hh>
 
@@ -69,7 +71,7 @@ int main()
   auto followerCf = config(followerPath, "1");
 
   ZiMultiplex mx{ZiMxParams_load("mx", leaderCfFields.mx.p<const ZfCf::AnyNode *>())};
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   // Fresh transport slots start with a five-byte read, splitting the frame
   // header while message storage remains separate from the receive target.
   mx.frag(true);
@@ -77,6 +79,7 @@ int main()
 
   ZmSemaphore leaderUp;
   ZmSemaphore followerUp;
+  ZmSemaphore rowWritten;
   ZmRef<ReplDB> leader = new ReplDB{};
   ZmRef<ReplDB> follower = new ReplDB{};
   leader->up = &leaderUp;
@@ -84,9 +87,10 @@ int main()
   leader->init(ZdbCf{leaderCf}, &mx, ZdbHandler{
     .upFn = [](Zdb *db, ZdbHost *) { static_cast<ReplDB *>(db)->up->post(); }
   }, new ZdbSL::Store{});
+  auto followerStore = new ZdbSL::Store{};
   follower->init(ZdbCf{followerCf}, &mx, ZdbHandler{
     .upFn = [](Zdb *db, ZdbHost *) { static_cast<ReplDB *>(db)->up->post(); }
-  }, new ZdbSL::Store{});
+  }, followerStore);
   auto leaderOrders = leader->initTable<zdbtest::Order>("order");
   auto followerOrders = follower->initTable<zdbtest::Order>("order");
 
@@ -105,6 +109,16 @@ int main()
   ZuCheck(leaderStarted && followerStarted);
   leaderUp.wait();
 
+  // Local commit queues replication. Observe the follower's insert before
+  // taking the leader offline, even when the transport fragments the record.
+  followerStore->run([followerStore, &rowWritten] {
+    sqlite3_update_hook(followerStore->conn(),
+      [](void *arg, int op, const char *, const char *table, sqlite3_int64) {
+	if (op == SQLITE_INSERT && !strcmp(table, "a_order"))
+	  static_cast<ZmSemaphore *>(arg)->post();
+      }, &rowWritten);
+  });
+
   bool committed = ZmBlock<bool>{}([orders = leaderOrders.ptr()](auto wake) {
     orders->run(0, [orders, wake = ZuMv(wake)]() mutable {
       ZdbRowRef<zdbtest::Order> row = new ZdbRow<zdbtest::Order>{orders, 0};
@@ -120,6 +134,7 @@ int main()
   });
   ZuCheck(committed);
 
+  ZuCheck(rowWritten.timedwait(Zm::now(10)) == 0);
   ZuCheck(leader->stop());
   followerUp.wait();
   bool replicated = ZmBlock<bool>{}([orders = followerOrders.ptr()](auto wake) {

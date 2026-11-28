@@ -18,7 +18,7 @@
 #include <zlib/ZmPlatform.hh>
 #include <zlib/ZmLockTraits.hh>
 
-#if defined(ZDEBUG) && !defined(ZmRWLock_DEBUG)
+#if ZBuildDebug && !defined(ZmRWLock_DEBUG)
 #define ZmRWLock_DEBUG	// enable testing / debugging
 #endif
 

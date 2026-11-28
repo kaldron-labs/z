@@ -50,7 +50,7 @@ codec_test_LDADD = $(top_builddir)/zfix/util/libZfixLoad.la \
 	@QUICKFIX_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
 endif
 
-if LINUX
+if ZUTCP_XDP
 AFXDP_TARGETS = afxdp-programs
 EXTRA_PROGRAMS = afxdp_zfix afxdp_zfixd
 EXTRA_LTLIBRARIES = libZfixLoadAFXDP.la

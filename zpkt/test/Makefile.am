@@ -11,7 +11,8 @@ LDADD = $(top_builddir)/zpkt/src/libZpkt.la \
 	$(top_builddir)/zt/src/libZt.la $(top_builddir)/zm/src/libZm.la \
 	$(top_builddir)/zu/src/libZu.la \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
-noinst_PROGRAMS = ZpktEnvTest ZpktOffloadTest ZpktRingTest ZpktPoolTest ZpktInstanceTest ZpktClassifierTest
+noinst_PROGRAMS = ZpktEnvTest
+if PKT_PACKET
 noinst_PROGRAMS += ZpktAfpPoolTest ZpktAfpInstanceTest
 ZpktAfpPoolTest_SOURCES = ZpktAfpPoolTest.cc
 ZpktAfpPoolTest_CPPFLAGS = $(AM_CPPFLAGS) -I$(top_srcdir)/zpkt/afp
@@ -23,11 +24,15 @@ ZpktAfpInstanceTest_CPPFLAGS = $(AM_CPPFLAGS) -I$(top_srcdir)/zpkt/afp \
 ZpktAfpInstanceTest_LDADD = $(top_builddir)/zpkt/afp/libZpktAfpCore.la $(LDADD)
 AFP_WRAPPED = socket bind eventfd setsockopt getsockopt recvmmsg sendmmsg poll write
 ZpktAfpInstanceTest_LDFLAGS = $(AM_LDFLAGS) $(foreach sym,$(AFP_WRAPPED),-Xlinker --wrap=$(sym))
+endif
+if PKT_XDP
+noinst_PROGRAMS += ZpktOffloadTest ZpktRingTest ZpktPoolTest ZpktInstanceTest ZpktClassifierTest
 ZpktOffloadTest_SOURCES = ZpktOffloadTest.cc
 ZpktRingTest_SOURCES = ZpktRingTest.cc
 ZpktPoolTest_SOURCES = ZpktPoolTest.cc
 ZpktInstanceTest_SOURCES = ZpktInstanceTest.cc
 ZpktClassifierTest_SOURCES = ZpktClassifierTest.cc
+endif
 if SF
 noinst_PROGRAMS += ZpktSfTest
 ZpktSfTest_SOURCES = ZpktSfTest.cc ../sf/ZpktSfNif.cc ../sf/ZpktSfQueue.cc \

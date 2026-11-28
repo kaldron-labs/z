@@ -100,7 +100,7 @@ ZiMxParams mxParams(bool h3 = false)
 	.thread(4, [](auto &t) { t.isolated(1); });
     })
     .rxThread(1).txThread(2);
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   if (frag && !h3) params.frag(true);
   if (yield) params.yield(true);
 #endif

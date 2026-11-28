@@ -68,7 +68,7 @@ Install the [dependencies](../../docs/DEPENDENCIES.md) first. On a fresh Linux
 release tree, configure and build this explicit closure unprivileged:
 
 ```sh
-./z.config -c -L /chosen/install/prefix
+./zconfig -c -L /chosen/install/prefix
 for module in zu zm zt ze zf zi zv zpkt ztcp zutcp; do
   make -C "$module/src" -j8 || exit
 done
@@ -81,7 +81,7 @@ make -C zutcp/itest -j8
 make -C zutcp/interop -j8
 ```
 
-For an existing build, retain its current `z.config` options and prefix when
+For an existing build, retain its current `zconfig` options and prefix when
 regenerating with `-c`; avoid mixing build modes. The first command above selects
 Clang release (`-O3 -DNDEBUG`, without ASan); adding `-p` enables profiling in a
 separate consistent build. See [BUILD.md](../../docs/BUILD.md). `libZiTest` supplies

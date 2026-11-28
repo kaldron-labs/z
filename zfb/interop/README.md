@@ -65,7 +65,7 @@ All verification preflights must succeed; two false results are a failure.
 commands and filenames. The benchmark formerly lived in `zf/interop` as
 `zffbiobench`; the codec and pooled I/O implementation now share the Zi module.
 The move changes no benchmark algorithm or baseline behavior. Regeneration
-through `./z.config -c -L -d /usr` and the moved target's incremental Clang
+through `./zconfig -c -L -d /usr` and the moved target's incremental Clang
 debug build completed without compiler diagnostics.
 
 Both borrowed JSON paths explicitly use `ZfFieldFilter::All`: Row and Wide

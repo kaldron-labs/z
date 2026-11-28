@@ -1036,7 +1036,7 @@ public:
     return have;
   }
 
-#ifdef ZDEBUG
+#if ZBuildDebug
   uint64_t visits() const { return m_visits; }
   void resetVisits() const { m_visits = 0; }
   bool equals(const OutstandingFrames &o) const {
@@ -1182,7 +1182,7 @@ private:
       const OutstandingFlowKey &key, uint64_t first, uint64_t end) const {
     const Flow *flow = findFlow(key);
     if (!flow) return false;
-#ifdef ZDEBUG
+#if ZBuildDebug
     ++m_visits;
 #endif
     auto node = flow->ranges.template findPtr<ZmRBTreeLessEqual>(first);
@@ -1203,7 +1203,7 @@ private:
     (void)m_exact->del(key);
   }
   bool containsExact(const SentFrameKey &key) const {
-#ifdef ZDEBUG
+#if ZBuildDebug
     ++m_visits;
 #endif
     return m_exact && m_exact->findPtr(key);
@@ -1235,7 +1235,7 @@ private:
 
   ZmRef<Flows> m_flows;
   ZmRef<Exact> m_exact;
-#ifdef ZDEBUG
+#if ZBuildDebug
   mutable uint64_t m_visits = 0;
 #endif
 };
@@ -1298,25 +1298,25 @@ struct PktTxUpdate {
 		  fixedArray<uint64_t, PktNumSpace::N>();
   SentFrameUpdates ackdFrames;
   unsigned nLostFrames = 0;
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZuUnion<void, PktTxQLog> qlogData;
 #endif
 
   PktTxUpdate() {
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     if (ZquicLogger::enabled())
       new (qlogData.new_<1>()) PktTxQLog{};
 #endif
   }
   PktTxQLog *qlog() {
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     return qlogData.type() == 1 ? &qlogData.p<1>() : nullptr;
 #else
     return nullptr;
 #endif
   }
   const PktTxQLog *qlog() const {
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     return qlogData.type() == 1 ? &qlogData.p<1>() : nullptr;
 #else
     return nullptr;
@@ -1324,7 +1324,7 @@ struct PktTxUpdate {
   }
 
   void ackd(SentPkt &p, bool wasInFlight, uint64_t boundary = 0) {
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     if (auto log = qlog()) {
       if (log->nAckedPNs < AckedPNSampleMax)
 	log->ackedPNs[log->nAckedPNs++] = p.pn;
@@ -1391,7 +1391,7 @@ struct PktTxUpdate {
   }
   void addLostFrames(const SentPkt &p) {
     nLostFrames += p.framesUsed();
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     if (auto log = qlog()) {
       for (unsigned i = 0, n = p.framesUsed();
 	  i < n && log->lostFrames.length() < MaxFrames; ++i)
@@ -1689,7 +1689,7 @@ public:
     uint64_t last = largestAckd - threshold;
     auto iter = m_recovery.iter();
     while (auto node = iter()) {
-#ifdef ZDEBUG
+#if ZBuildDebug
       ++m_recoveryVisits;
 #endif
       TxPkt &p = node->data();
@@ -1724,7 +1724,7 @@ public:
     unsigned scanned = 0;
     auto iter = m_recovery.iter();
     while (auto node = iter()) {
-#ifdef ZDEBUG
+#if ZBuildDebug
       ++m_recoveryVisits;
 #endif
       TxPkt &p = node->data();
@@ -1756,7 +1756,7 @@ public:
     if (ZuNull(largestAckd)) return 0;
     auto iter = m_recovery.iter();
     while (auto node = iter()) {
-#ifdef ZDEBUG
+#if ZBuildDebug
       ++m_recoveryVisits;
 #endif
       TxPkt &p = node->data();
@@ -1788,7 +1788,7 @@ public:
     unsigned scanned = 0;
     auto iter = m_recovery.iter();
     while (auto node = iter()) {
-#ifdef ZDEBUG
+#if ZBuildDebug
       ++m_recoveryVisits;
 #endif
       TxPkt &p = node->data();
@@ -1823,7 +1823,7 @@ public:
     if (ZuNull(largestAckd) || !*threshold)
       return ZuTime{};
     const auto *head = m_recovery.headPtr();
-#ifdef ZDEBUG
+#if ZBuildDebug
     if (head) ++m_recoveryVisits;
 #endif
     const SentPkt *p = head ? &head->data() : nullptr;
@@ -1901,7 +1901,7 @@ public:
   }
   unsigned count() const { return m_packets.count_(); }
   unsigned recoveryCount() const { return m_recovery.count_(); }
-#ifdef ZDEBUG
+#if ZBuildDebug
   uint64_t recoveryVisits() const { return m_recoveryVisits; }
   void resetRecoveryVisits() const { m_recoveryVisits = 0; }
   uint64_t outstandingVisits() const { return m_outstanding.visits(); }
@@ -2026,7 +2026,7 @@ private:
   }
 
   void linkRecovery(TxPkt &p) {
-#ifdef ZDEBUG
+#if ZBuildDebug
     const auto *tail = m_recovery.tailPtr();
     ZmAssert(!tail || tail->data().pn < p.pn);
 #endif
@@ -2080,7 +2080,7 @@ private:
   unsigned	m_retainedLost = 0;
   unsigned	m_retransmittable = 0;
   RecoveryPktList m_recovery;
-#ifdef ZDEBUG
+#if ZBuildDebug
   mutable uint64_t m_recoveryVisits = 0;
 #endif
 };

@@ -311,7 +311,7 @@ int main(int argc, char **argv)
       case 'i':
 	reconnInterval = atoi(argv[++i]);
 	break;
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
       case 'f':
 	params.frag(true);
 	break;

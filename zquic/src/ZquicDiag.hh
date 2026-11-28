@@ -18,7 +18,7 @@ using DiagText = ZtString<
   ZtStringHeapID<"Zquic.DiagText",
     ZtStringHeapMax<4096>>>;
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 using DiagCounter = uint64_t;
 #else
 struct DiagCounter {
@@ -37,7 +37,7 @@ struct DiagCounter {
 #endif
 
 struct ZquicAPI Diag {
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   DiagText	handshakeState;
 #endif
   [[no_unique_address]] DiagCounter packetsRx = 0;
@@ -87,7 +87,7 @@ struct ZquicAPI Diag {
     bytesInFlight = bytesInFlight_;
   }
   void setHandshakeState(ZuCSpan state) {
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     handshakeState = state;
 #else
     (void)state;

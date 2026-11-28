@@ -24,7 +24,7 @@ using namespace ZuTestUtil;
 
 using StreamTxBufAlloc = Zquic::StreamTxBufAlloc<>;
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 static Zi::Path g_residue;
 
 static void closeQLog(ZquicLogger::Trace &trace)
@@ -584,7 +584,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmNHeapID(TestLink *);
       Base::recordProtPktTx(
 	Zquic::PktNumSpace::AppData, i, 1, {}, nullptr, false);
   }
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   void forcePN(uint64_t pn) {
     Base::setTxPN(Zquic::PktNumSpace::AppData, pn);
   }
@@ -1002,7 +1002,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmNHeapID(TestLink *);
       Zquic::PktNumSpace::AppData, pn, bytes,
       Zquic::SentFrameRef::control(), true, Zquic::PktType::N, ecn);
   }
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   void ackECN(uint64_t largest, uint64_t ect0, uint64_t ect1, uint64_t ce) {
     Base::setTxPN(Zquic::PktNumSpace::AppData, largest + 1);
     Base::AckSnapshot ack;
@@ -1038,7 +1038,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmNHeapID(TestLink *);
   void initServerPath(ZiSockAddr local, ZiSockAddr remote) {
     Base::initServerPathTx(ZuMv(local), ZuMv(remote));
   }
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   void observePath(ZiSockAddr local, ZiSockAddr remote) {
     Base::startPathValidation(ZuMv(local), ZuMv(remote));
   }
@@ -1167,7 +1167,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmNHeapID(TestLink *);
 	  }, ecn);
       });
   }
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   void growActivePath(unsigned size) { Base::forceActivePathMTU(size); }
   bool startPMTUDProbe(unsigned size) {
     return Base::startPMTUDProbe_(size);
@@ -1213,7 +1213,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmNHeapID(TestLink *);
     const Zquic::CxnID &localCID) {
     return Base::installAppDataKeys_(rx, tx, localCID);
   }
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   void discardPeerKeys() { Base::discardPeerKeys_(); }
 #endif
 	  bool installZeroRTTTx(const Zquic::TrafficSecret &tx) {
@@ -1239,11 +1239,11 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmNHeapID(TestLink *);
 	  const Base::TxPktRefs &r) {
 	n = r.count();
 	for (unsigned i = 0; i < n && i < capacity; ++i) refs[i] = r[i];
-	recordSentPkt(
-	  Zquic::PktNumSpace::AppData, sentPkts, build.bytes(), r, true,
-	  Zquic::PktType::ZeroRTT);
-	++sentPkts;
-	return true;
+	bool sent = Base::recordProtPktTx(
+	  Zquic::PktNumSpace::AppData, sentPkts, build.bytes(), {}, &r, true,
+	  false, 0, Zquic::PktNumSpace::N, 0, Zquic::PktType::ZeroRTT);
+	if (sent) ++sentPkts;
+	return sent;
       });
     return ok ? n : 0;
   }
@@ -1443,7 +1443,7 @@ static bool trafficSecret(
     secret, &Ztls_::opensslAes128gcmsha256, Zquic::byteSpan(bytes, sizeof(bytes)));
 }
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 static ZmRef<ZiIOBuf> shortPing(
   const Zquic::CxnID &dcid, const Zquic::TrafficSecret &secret,
   uint64_t pn, bool keyPhase)
@@ -1548,7 +1548,7 @@ static bool consumeExact(Zquic::RxStream &rx, unsigned n, ZuBSpan expected)
   return consumed == n && called && ok;
 }
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 static ZiIP testIPv4(uint32_t n)
 {
   in_addr addr;
@@ -2434,7 +2434,7 @@ void testStreamRetxPacketBudget()
 {
   ZuTestScope(testStreamRetxPacketBudget);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   App app{Zquic::BufSize};
   auto link = testLink(&app, true);
   link->initServerPath();
@@ -3260,7 +3260,7 @@ void testPktNumLength()
   link->advancePN(200);
   ZuCHECK(link->pnLength() == 2,
     "runtime PN length did not grow to two bytes");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   link->forcePN(40000);
   ZuCHECK(link->pnLength() == 3,
     "runtime PN length did not grow to three bytes");
@@ -3382,7 +3382,7 @@ void congestionBudgetGatesSends()
 {
   ZuTestScope(congestionBudgetGatesSends);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   App app;
   ZmRef<TestLink> link = testLink(&app);
   auto stream = link->stream(Zquic::StreamType::Duplex);
@@ -3427,7 +3427,7 @@ static void testStreamBatchContinuation()
 {
   ZuTestScope(testStreamBatchContinuation);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   App app;
   ZmRef<TestLink> link = testLink(&app);
   using Data = ZtArray<uint8_t, ZtArrayHeapID<"Zquic.Test.StreamBatch">>;
@@ -3499,7 +3499,7 @@ void testActivePathBudget()
 {
   ZuTestScope(testActivePathBudget);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   {
     App app{1360};
     ZmRef<TestLink> client = testLink(&app);
@@ -3520,7 +3520,7 @@ void testActivePathBudget()
 #endif
 
 	App app;
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 	ZuCHECK(ZquicLogger::init(
 	    app.qlogTrace(), params, Zquic::Vantage::Unknown),
 	  "path-budget qlog init failed");
@@ -3557,7 +3557,7 @@ void testActivePathBudget()
     "address validation did not unlock active path send allowance");
   server->closeForTest();
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 	closeQLog(app.qlogTrace());
 	ZquicLogger::stop();
 	ZquicLogDiag qdiag = ZquicLogger::diag();
@@ -3582,7 +3582,7 @@ void passivePathChallengeRecovery()
 {
   ZuTestScope(passivePathChallengeRecovery);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   App app;
   auto link = testLink(&app, true);
   ZiSockAddr local{testIPv4(0x0a000001), 4433};
@@ -3698,7 +3698,7 @@ void pathValidationStateMachine()
       challenge.equals(challenge.bspan()),
     "PATH_CHALLENGE value generation failed");
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zi::Path path = testPath("ZquicStreamPathValidationQLog.sqlog");
   ZiFile::remove(path);
 	ZquicLogParams params;
@@ -3789,7 +3789,7 @@ void testPMTUDQLog()
 {
   ZuTestScope(testPMTUDQLog);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zi::Path path = testPath("ZquicStreamPMTUDQLog.sqlog");
 	ZiFile::remove(path);
 	ZquicLogParams params;
@@ -3840,7 +3840,7 @@ void testPMTUDQLog()
 #endif
 }
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 void testCIDQLog()
 {
   ZuTestScope(testCIDQLog);
@@ -4635,13 +4635,13 @@ void testMaxBlockedValidate()
     "MAX_STREAM_DATA did not extend local bidirectional stream credit");
 
   n = Zquic::FrameCodec::writeMaxStreamData(b, sizeof(b), 8, 4096);
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   uint64_t invalidMax = client->diag().rx.streamMaxInvalidRx;
 #endif
   ZuCHECK(parseFrame(b, n, frame) && client->applyMaxStreamData(frame) &&
       !client->findStream(8),
     "MAX_STREAM_DATA for uninitiated local stream was not diagnosed");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZuCHECK(client->diag().rx.streamMaxInvalidRx == invalidMax + 1,
     "uninitiated local MAX_STREAM_DATA diagnostics mismatch");
 #endif
@@ -4652,13 +4652,13 @@ void testMaxBlockedValidate()
     "MAX_STREAM_DATA for local unidirectional sender was rejected");
 
   n = Zquic::FrameCodec::writeMaxStreamData(b, sizeof(b), 3, 4096);
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   invalidMax = client->diag().rx.streamMaxInvalidRx;
 #endif
   ZuCHECK(parseFrame(b, n, frame) && client->applyMaxStreamData(frame) &&
       !client->findStream(3),
     "MAX_STREAM_DATA for peer unidirectional stream was not diagnosed");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZuCHECK(client->diag().rx.streamMaxInvalidRx == invalidMax + 1,
     "peer unidirectional MAX_STREAM_DATA diagnostics mismatch");
 #endif
@@ -4674,13 +4674,13 @@ void testMaxBlockedValidate()
   ZmRef<TestLink> limited = testLink(&app, true);
   limited->setLocalStreamLimit(Zquic::StreamType::Duplex, 1);
   n = Zquic::FrameCodec::writeMaxStreamData(b, sizeof(b), 4, 2048);
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   invalidMax = limited->diag().rx.streamMaxInvalidRx;
 #endif
   ZuCHECK(parseFrame(b, n, frame) && limited->applyMaxStreamData(frame) &&
       !limited->findStream(4),
     "MAX_STREAM_DATA beyond local stream limit was not diagnosed");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZuCHECK(limited->diag().rx.streamMaxInvalidRx == invalidMax + 1,
     "over-limit MAX_STREAM_DATA diagnostics mismatch");
 #endif
@@ -4788,7 +4788,7 @@ void invalidClosedStreamActivity()
       maxLink->applyMaxStreamData(frame) &&
       !maxLink->closeError(),
     "closed-stream MAX_STREAM_DATA was not ignored");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zquic::LinkDiag diag = maxLink->diag();
   Zquic_CheckRT_1(!diag.rx.invalidStreamFrames &&
       !diag.rx.closedStreamFrames &&
@@ -4803,7 +4803,7 @@ void invalidClosedStreamActivity()
       resetLink->receiveFrame(frame) == 0 &&
       resetLink->receiveFrame(frame) == 0,
     "duplicate RESET_STREAM final size was not ignored");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   diag = resetLink->diag();
   Zquic_CheckRT_1(!diag.rx.invalidStreamFrames &&
       !diag.rx.closedStreamFrames &&
@@ -4825,7 +4825,7 @@ void invalidClosedStreamActivity()
       blockedLink->rxStreamBlocked(frame) &&
       !blockedLink->closeError(),
     "closed-stream STREAM_DATA_BLOCKED was not ignored");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   diag = blockedLink->diag();
   Zquic_CheckRT_1(diag.rx.invalidStreamFrames == 1 &&
       diag.rx.closedStreamFrames == 1,
@@ -4857,7 +4857,7 @@ void invalidClosedStreamActivity()
   for (unsigned i = 0, n = TestLink::suspiciousStreamThreshold(); i < n; ++i)
     Zquic_CheckRT_1(threshold->applyMaxStreamData(frame),
       "closed-stream threshold frame was rejected");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   diag = threshold->diag();
   Zquic_CheckRT_1(!threshold->closeError() &&
       diag.tx.streamMaxClosedTx == TestLink::suspiciousStreamThreshold() &&
@@ -4924,7 +4924,7 @@ void testStreamGC()
   ZuCHECK(parseFrame(b, n, frame) &&
       maxLink->applyMaxStreamData(frame),
     "closed MAX_STREAM_DATA after stream GC was not compact-handled");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZuCHECK(maxLink->diag().tx.streamMaxClosedTx == 1,
     "closed MAX_STREAM_DATA after stream GC diagnostics mismatch");
 #endif
@@ -5108,7 +5108,7 @@ void testZeroRTTProtectedSend()
   ZuCHECK(plainLen >= 1 && pn == 0 && payloadOffset < sent->length &&
       sent->data_()[payloadOffset] == uint8_t(Zquic::FrameType::Ping),
     "0-RTT protected packet did not decrypt to PING");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZuCHECK(link->diag().tx.packetsTx == 1,
     "0-RTT send did not record AppData packet accounting");
 #endif
@@ -5179,6 +5179,46 @@ void testEarlyStreamVisitBound()
     "new eligibility notification did not reopen the early sweep");
   denied->teardown();
   link->teardown();
+}
+
+static void testEarlyStreamBatch()
+{
+  ZuTestScope(testEarlyStreamBatch);
+
+  App app;
+  Zquic::TrafficSecret secret;
+  ZuCHECK(trafficSecret(secret, 0xa0), "early stream batch key derivation failed");
+  constexpr unsigned size = 6000;
+  ZtArray<uint8_t, ZtArrayHeapID<"Zquic.Test.EarlyBatch">> data;
+  data.length(size);
+  memset(data.data(), 'x', size);
+  for (unsigned credit : {size / 2, size}) {
+    auto link = testLink(&app);
+    ZuCHECK(link->installZeroRTTTx(secret), "early stream batch key install failed");
+    auto stream = link->stream(Zquic::StreamType::Duplex);
+    auto denied = link->stream(Zquic::StreamType::Duplex);
+    app.earlyStreamHook = [&app, id = uint64_t(stream->id())] {
+      app.earlyStreamAllowed = app.lastEarlyStreamID == id;
+    };
+    link->grantDataCredit(size);
+    stream->txCredit(credit);
+    {
+      auto tx = stream->txStream_();
+      tx << data;
+      tx.flush();
+    }
+    denied->fin();
+
+    unsigned queued = link->txFlushQueued;
+    Zquic::SentFrameRef refs[Zquic::SentPkt::MaxFrames];
+    ZuCHECK(link->flushEarlyStreamRefs(refs, Zquic::SentPkt::MaxFrames) &&
+	link->sentPkts > 1 && stream->txBufferedBytes() == size - credit,
+      "0-RTT turn did not drain eligible bytes up to stream credit");
+    ZuCHECK(!denied->finDequeued() && link->txFlushQueued == queued,
+      "0-RTT turn reposted for a blocked or policy-denied stream");
+    app.earlyStreamHook = {};
+    link->teardown();
+  }
 }
 
 void testEarlyStreamCallbackReset()
@@ -5275,7 +5315,7 @@ void testZeroRTTEarlyStreamPolicy()
   link->teardown();
 }
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 void testZeroRTTAcceptQLog()
 {
   ZuTestScope(testZeroRTTAcceptQLog);
@@ -5659,7 +5699,7 @@ int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZiTestResidue::init("ZquicStreamTest");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   g_residue = ZiTestResidue::dir("qlog");
 #endif
   ZuTestMain();
@@ -5702,7 +5742,7 @@ int main(int argc, char **argv)
   ZuTestCall(testActivePathBudget);
   ZuTestCall(pathValidationStateMachine);
   ZuTestCall(passivePathChallengeRecovery);
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZuTestCall(testPMTUDQLog);
   ZuTestCall(testCIDQLog);
   ZuTestCall(testAckECNValidateDisable);
@@ -5725,9 +5765,10 @@ int main(int argc, char **argv)
   ZuTestCall(frameRoleAndSpaceLegality);
   ZuTestCall(testZeroRTTProtectedSend);
   ZuTestCall(testEarlyStreamVisitBound);
+  ZuTestCall(testEarlyStreamBatch);
   ZuTestCall(testEarlyStreamCallbackReset);
   ZuTestCall(testZeroRTTEarlyStreamPolicy);
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZuTestCall(testZeroRTTAcceptQLog);
   ZuTestCall(zeroRTTAfterOneRTTRejected);
   ZuTestCall(testPeerKeyUpdateState);

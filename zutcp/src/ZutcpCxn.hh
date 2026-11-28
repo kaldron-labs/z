@@ -890,7 +890,7 @@ protected:
     return m_txLinkState == LinkState::Closing;
   }
   bool debugLog() const {
-#if defined(Zutcp_DEBUG) && defined(ZiMultiplex_DEBUG)
+#if defined(Zutcp_DEBUG) && ZiMultiplex_DEBUG
     return app()->mx()->debug();
 #else
     return false;

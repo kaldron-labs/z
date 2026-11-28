@@ -94,16 +94,16 @@ struct Options {
   bool		verbose = false;
   Http2Mode::T	http2 = Http2Mode::prefer;
   uint32_t	quicHeartbeat = 0;
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   bool		debug = false;
   bool		frag = false;
   bool		yield = false;
 #endif
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   ZuCSpan	quicRxDrop;
   ZuCSpan	quicTxDrop;
 #endif
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   uint32_t	quicDiag = 0;
 #endif
   uint32_t	memDiag = 0;
@@ -142,16 +142,16 @@ ZfStruct(, (Options, CLI),
   (http2,      (Enum<Http2Mode::Map>, CLI::Long<"http2">),	Int8),
   (quicHeartbeat,
     (CLI::Long<"quic-heartbeat">),				UInt32),
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   (debug,      (CLI::Long<"debug">),				Bool),
   (frag,       (CLI::Long<"frag">),				Bool),
   (yield,      (CLI::Long<"yield">),				Bool),
 #endif
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   (quicRxDrop, (CLI::Long<"quic-rx-drop">),			String),
   (quicTxDrop, (CLI::Long<"quic-tx-drop">),			String),
 #endif
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   (quicDiag,   (CLI::Long<"quic-diag">),			UInt32),
 #endif
   (memDiag,    (CLI::Long<"mem-diag">),				UInt32),
@@ -1546,16 +1546,16 @@ static void usage(int code = 1)
     "  --key=PATH         TLS private key for --https/--http3\n"
     "  --key-log=PATH     append HTTP/3 TLS secrets\n"
     "  --quic-heartbeat=N send QUIC PING after N idle seconds\n"
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
     "  --debug            enable multiplex and HTTP/3 debugging\n"
     "  --frag             fragment multiplex I/O in debug builds\n"
     "  --yield            yield in multiplex in debug builds\n"
 #endif
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
     "  --quic-rx-drop=N%  randomly drop N% of received QUIC packets\n"
     "  --quic-tx-drop=N%  randomly drop N% of transmitted QUIC packets\n"
 #endif
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     "  --quic-diag=N      print HTTP/3 counters every N seconds\n"
 #endif
     "  --mem-diag=N       print memory counters every N seconds\n"
@@ -1569,7 +1569,7 @@ static void usage(int code = 1)
   ::exit(code);
 }
 
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
 static bool parseDrop(ZuCSpan s, double &drop)
 {
   drop = 0.0;
@@ -1602,7 +1602,7 @@ static bool loadOptions(Options &options, int argc, char **argv)
   if ((options.https || options.http3) && (!options.cert || !options.key))
     return false;
   if (options.ipv6 && options.addr == "0.0.0.0") options.addr = "::";
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   double drop;
   if (!parseDrop(options.quicRxDrop, drop) ||
       !parseDrop(options.quicTxDrop, drop)) return false;
@@ -1704,7 +1704,7 @@ static ZiMxParams mxParams(const Options &options)
 	.thread(3, [](auto &t) { t.isolated(1); })
 	.thread(4, [](auto &t) { t.isolated(1); }); })
     .rxThread(1).txThread(2);
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   if (options.debug) params.debug(true);
   if (options.frag) params.frag(true);
   if (options.yield) params.yield(true);
@@ -1731,10 +1731,10 @@ int main(int argc, char **argv)
 
   ZiLog::init("zrestd", options.syslog ? "daemon" : "user");
   ZiLog::level(
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
     options.debug ? Ze::Debug :
 #endif
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     options.quicDiag ? Ze::Info :
 #endif
     options.memDiag ? Ze::Debug : Ze::Info);
@@ -1785,12 +1785,12 @@ int main(int argc, char **argv)
       tls.certPath(options.cert).keyPath(options.key);
     }).policy(policy));
   }
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   bool h3Enabled = false;
 #endif
   if (options.http3) {
     double rxDrop = 0, txDrop = 0;
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
     (void)parseDrop(options.quicRxDrop, rxDrop);
     (void)parseDrop(options.quicTxDrop, txDrop);
 #endif
@@ -1800,7 +1800,7 @@ int main(int argc, char **argv)
       .heartbeat(options.quicHeartbeat ?
 	ZuTime{options.quicHeartbeat} : ZuTime{})
       .rxDrop(rxDrop).txDrop(txDrop));
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     h3Enabled = true;
 #endif
   }
@@ -1823,12 +1823,12 @@ int main(int argc, char **argv)
   }
 
   unsigned memElapsed = 0;
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   unsigned quicElapsed = 0;
 #endif
   for (;;) {
     unsigned step = options.memDiag ? options.memDiag - memElapsed : 0;
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     if (h3Enabled && options.quicDiag) {
       unsigned left = options.quicDiag - quicElapsed;
       if (!step || left < step) step = left;
@@ -1840,7 +1840,7 @@ int main(int argc, char **argv)
       memElapsed = 0;
       printMemDiag();
     }
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     if (h3Enabled && options.quicDiag &&
 	(quicElapsed += step) >= options.quicDiag) {
       quicElapsed = 0;

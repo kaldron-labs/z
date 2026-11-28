@@ -26,7 +26,7 @@ using namespace ZuTestUtil;
 #define Zquic_CheckRT_1(x, ...) ZuCheckRT(x, log_(__VA_ARGS__))
 
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 static Zi::Path g_residue;
 
 static Zi::Path testPath(ZuCSpan name)
@@ -265,7 +265,7 @@ friend inline ZuStringT<"Zquic.APITest.SrvLink"> ZmNHeapID(ServerShapeLink *);
   void initSrvPath(ZiSockAddr local, ZiSockAddr remote) {
     Base::initServerPathTx(ZuMv(local), ZuMv(remote));
   }
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   bool pathBindingValid(const ZiSockAddr &local, unsigned, uint64_t) const {
     // The shape fixture uses a synthetic local binding without a listener.
     return local == Base::activePathLocal_();
@@ -1161,7 +1161,7 @@ void testAlignedSurfaceShape()
   ZuCHECK(c0 && c0->id() == 0 && c0->link() == client.ptr() &&
       !client->isServer(),
     "client aligned link/stream shape mismatch");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZuCHECK(client->diag().unhandledAppEvents(),
     "default client stream-open hook was not visible in diagnostics");
 #endif
@@ -1230,7 +1230,7 @@ void testAlignedSurfaceShape()
       migrationState.active.remote == remoteAddr,
     "posted server migrationState snapshot mismatch");
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZiSockAddr promotedRemote{ZiIP{remoteIP}, 50001};
   bool promoted = false;
   ZiSockAddr peerAfterPromotion;
@@ -1446,7 +1446,7 @@ void testStatelessResetDetection()
 {
   ZuTestScope(testStatelessResetDetection);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 	Zi::Path qlogPath = testPath("ZquicAPIStatelessReset.sqlog");
 	ZiFile::remove(qlogPath);
 	ZquicLogParams params;
@@ -1454,7 +1454,7 @@ void testStatelessResetDetection()
 #endif
 
 	HubFixture fixture;
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 	ZuCHECK(ZquicLogger::init(
 	    fixture.app.qlogTrace(), params, Zquic::Vantage::Unknown),
 	  "stateless reset qlog init failed");
@@ -1499,7 +1499,7 @@ void testStatelessResetDetection()
   ZuCHECK(!fixture.app.rxPending() && link->statelessResetCount == 1,
     "stateless reset Rx completion did not fire exactly once");
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 	closeQLog(fixture.app.qlogTrace());
 	ZquicLogger::stop();
 	ZquicLogDiag diag = ZquicLogger::diag();
@@ -1978,13 +1978,13 @@ void testApplicationCallbacks()
   oldRemoteIP.s_addr = htonl(0x0a000002);
   ZiSockAddr localAddr{ZiIP{localIP}, 4433};
   ZiSockAddr oldRemote{ZiIP{oldRemoteIP}, 50000};
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZiSockAddr newRemote{ZiIP{oldRemoteIP}, 50001};
   ZiSockAddr failRemote{ZiIP{oldRemoteIP}, 50002};
   ZiSockAddr disabledRemote{ZiIP{oldRemoteIP}, 50003};
 #endif
   path->initServerPath(localAddr, oldRemote);
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   fixture.app.migrationMode(Zquic::MigrationMode::Disabled);
   path->observePathRx(localAddr, disabledRemote);
   Zquic::LinkDiag disabledDiag = path->diag();
@@ -2364,7 +2364,7 @@ void testActiveMigrationAPI()
     "active migration path update callback was not emitted");
   ZuCHECK(link->migrationCallbackOrder == "SUP",
     "active migration promotion callback order mismatch");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zquic::MigrationDiag activeDiag = link->diag().tx.migration;
   ZuCHECK(activeDiag.requested == 2 &&
       activeDiag.started == 1 &&
@@ -2390,7 +2390,7 @@ void testActiveMigrationAPI()
       reason == Zquic::MigrationReason::PeerDisabled &&
       !disabled->migrationActive(),
     "active migration ignored peer disable_active_migration");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zquic::MigrationDiag disabledMigrationDiag =
     disabled->diag().tx.migration;
   ZuCHECK(disabledMigrationDiag.requested == 1 &&
@@ -2412,7 +2412,7 @@ void testActiveMigrationAPI()
       !noSpare->migrationActive() &&
       noSpare->migrationStartedCount == 0,
     "active migration without spare CID advanced to validation");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zquic::MigrationDiag noSpareDiag = noSpare->diag().tx.migration;
   ZuCHECK(noSpareDiag.requested == 1 &&
       noSpareDiag.started == 1 &&
@@ -2564,7 +2564,7 @@ void testMigrationQLogEvents()
 {
   ZuTestScope(testMigrationQLogEvents);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zi::Path qlogPath = testPath("ZquicAPIMigrationQLog.sqlog");
   ZiFile::remove(qlogPath);
   ZquicLogParams qlogParams;
@@ -3322,7 +3322,7 @@ int main(int argc, char **argv)
   ZuTestUtil::parse(argc, argv);
 
   ZiTestResidue::init("ZquicAPITest");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   g_residue = ZiTestResidue::dir("qlog");
 #endif
 

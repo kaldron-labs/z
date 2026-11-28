@@ -258,7 +258,7 @@ int main(int argc, const char *argv[])
       case 'n':
 	if ((nMessages = atoi(argv[++i])) <= 0) usage();
 	break;
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
       case 'f':
 	params.frag(true);
 	break;

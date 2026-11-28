@@ -157,7 +157,7 @@ affinity with `taskset -pc $$` in the launching shell.
 
 ## Solarflare
 
-Build `zpktsf_test` with `z.config -s` and the matching OpenOnload SDK.
+Build `zpktsf_test` with `zconfig -s` and the matching OpenOnload SDK.
 Use a dedicated Solarflare Ethernet port and cable it to a separate peer
 interface in an existing named network namespace. Set the Solarflare MTU to
 1500 and ensure the peer can transmit frames with two VLAN tags. Configure

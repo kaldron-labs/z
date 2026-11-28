@@ -311,7 +311,7 @@ static void policyReplication(bool fragmented)
     "}, rxThread: rx, txThread: tx}\n").p<1>();
   auto fields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
   ZiMultiplex mx{ZiMxParams_load("mx", fields.mx.p<const ZfCf::AnyNode *>())};
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   // Five bytes per fresh receive slot splits every replication frame, while
   // the normal pass permits complete/coalesced stream input.
   mx.frag(fragmented);
@@ -574,7 +574,7 @@ int main(int argc, char **argv)
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(policyReplication, false);
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   ZuTestCall(policyReplication, true);
 #endif
   ZuTestCall(recovery, Mode::Forward);

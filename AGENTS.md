@@ -26,7 +26,7 @@
 
 Library code lives in `<module>/src` and unit tests in `<module>/test`.
 Top-level build inputs are `configure.ac`, `Makefile.am`, and `m4/`.
-`z.config` centralizes configuration. See [README.md](README.md) for platform setup.
+`zconfig` centralizes configuration. See [README.md](README.md) for platform setup.
 
 ## Before handing back code
 

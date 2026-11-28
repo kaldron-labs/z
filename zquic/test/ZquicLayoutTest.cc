@@ -115,7 +115,7 @@ void testProviderStorage()
 void testLoggerStorage()
 {
   ZuTestScope(testLoggerStorage);
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   auto logger = ZquicLogger::instance();
   ZuCheck(!(uintptr_t(logger) % Zm::CacheLineSize) && isolated(*logger));
 #else

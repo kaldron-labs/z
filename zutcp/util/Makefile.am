@@ -5,7 +5,10 @@ AM_CPPFLAGS = -I$(top_srcdir)/zu/src -I$(top_srcdir)/zm/src \
 	@Z_CPPFLAGS@
 AM_CXXFLAGS = @Z_CXXFLAGS@
 AM_LDFLAGS = @Z_LDFLAGS@
-noinst_PROGRAMS = zutcpkernelpeer zutcppair
+noinst_PROGRAMS = zutcpkernelpeer
+if PKT_XDP
+noinst_PROGRAMS += zutcppair
+endif
 zutcpkernelpeer_SOURCES = zutcpkernelpeer.cc
 zutcpkernelpeer_LDADD = $(top_builddir)/zi/src/libZi.la \
 	$(top_builddir)/zf/src/libZf.la $(top_builddir)/ze/src/libZe.la \

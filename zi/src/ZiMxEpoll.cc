@@ -910,7 +910,7 @@ bool ZiMxEpoll::epollRecv(ZiConnection *cxn, int s, uint32_t events)
 
 bool ZiMxEpoll::pumpRx(ZiConnection *cxn)
 {
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   if (mx()->trace()) mx()->traceCapture();
 #endif
 
@@ -930,7 +930,7 @@ bool ZiMxEpoll::pumpRx(ZiConnection *cxn)
   ZeError e;
   int n;
 
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   if (ZuUnlikely(!cxn->info().options.udp() && mx()->frag())) {
     unsigned l = ((cxn->rxContext().buf->length + 8)>>1) + 1;
     if (len > l) len = l;
@@ -994,7 +994,7 @@ retry:
 
   if (ZuUnlikely(n < 0)) {
     if (e.errNo() == EAGAIN) {
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
       if (mx()->yield()) Zm::yield();
 #endif
       return true;
@@ -1058,7 +1058,7 @@ void ZiMxEpoll::send(ZiConnection *cxn)
 
   int n_;
 
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   if (ZuUnlikely(mx()->filterTx(cxn, buf, len))) {
     n = len;
     goto executed;
@@ -1125,7 +1125,7 @@ retry:
 
   if (ZuUnlikely(n_ < 0)) {
     if (e.errNo() == EAGAIN) {
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
       if (mx()->yield()) Zm::yield();
 #endif
       return;
@@ -1145,7 +1145,7 @@ retry:
       << " send(" << len << "): " << n;
   }));
 
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
 executed:
 #endif
   if (!cxn->executedSend(n)) return;

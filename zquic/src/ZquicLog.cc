@@ -13,7 +13,7 @@
 
 #include <zlib/Zquic.hh>
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 
 namespace ZquicLog_ {
 

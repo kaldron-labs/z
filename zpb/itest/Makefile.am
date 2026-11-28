@@ -1,3 +1,9 @@
+if EXTERNAL_Z_BUILD_TOOLS
+ZPROTOC = $(Z_BUILD_TOOLS_DIR)/zpb/src/zprotoc
+else
+ZPROTOC = $(top_builddir)/zpb/src/zprotoc$(EXEEXT)
+endif
+
 METASOURCES = AUTO
 AM_CPPFLAGS = -I$(top_srcdir)/zu/src -I$(top_srcdir)/zm/src \
 	-I$(top_srcdir)/zt/src -I$(top_srcdir)/ze/src \
@@ -47,21 +53,21 @@ nodist_zprotocvalues_SOURCES = zprotoc-out/zprotoc_values.cc \
 zprotocvalues_CPPFLAGS = $(AM_CPPFLAGS) -I$(builddir)/zprotoc-out
 zprotocvalues-zprotocvalues.$(OBJEXT): zprotoc-out/zprotoc_values_row.hh
 zprotoc-out/zprotoc_values.hh zprotoc-out/zprotoc_values.cc &: \
-	$(srcdir)/zprotoc_values.proto $(top_builddir)/zpb/src/zprotoc$(EXEEXT)
+	$(srcdir)/zprotoc_values.proto $(ZPROTOC)
 	$(AM_V_GEN)$(MKDIR_P) zprotoc-out
-	$(AM_V_at)$(top_builddir)/zpb/src/zprotoc $(srcdir)/zprotoc_values.proto \
+	$(AM_V_at)"$(ZPROTOC)" $(srcdir)/zprotoc_values.proto \
 		-o zprotoc-out/zprotoc_values
 zprotoc-out/zprotoc_address.hh zprotoc-out/zprotoc_address.cc &: \
-	$(srcdir)/zprotoc_address.proto $(top_builddir)/zpb/src/zprotoc$(EXEEXT)
+	$(srcdir)/zprotoc_address.proto $(ZPROTOC)
 	$(AM_V_GEN)$(MKDIR_P) zprotoc-out
-	$(AM_V_at)$(top_builddir)/zpb/src/zprotoc $(srcdir)/zprotoc_address.proto \
+	$(AM_V_at)"$(ZPROTOC)" $(srcdir)/zprotoc_address.proto \
 		-o zprotoc-out/zprotoc_address
 zprotoc-out/zprotoc_values_row.hh zprotoc-out/zprotoc_values_row.cc &: \
 	$(srcdir)/zprotoc_values_row.proto zprotoc-out/zprotoc_values.hh \
 	zprotoc-out/zprotoc_address.hh \
-	$(top_builddir)/zpb/src/zprotoc$(EXEEXT)
+	$(ZPROTOC)
 	$(AM_V_GEN)$(MKDIR_P) zprotoc-out
-	$(AM_V_at)$(top_builddir)/zpb/src/zprotoc -I $(srcdir) \
+	$(AM_V_at)"$(ZPROTOC)" -I $(srcdir) \
 		$(srcdir)/zprotoc_values_row.proto \
 		-o zprotoc-out/zprotoc_values_row
 CLEANFILES += zprotoc-out/zprotoc_values.hh zprotoc-out/zprotoc_values.cc \
@@ -76,9 +82,9 @@ zprotocconsumer_SOURCES = zprotocconsumer.cc
 nodist_zprotocconsumer_SOURCES = zprotoc-out/simple.cc zprotoc-out/simple.hh
 zprotocconsumer_CPPFLAGS = $(AM_CPPFLAGS) -I$(builddir)/zprotoc-out
 zprotocconsumer-zprotocconsumer.$(OBJEXT): zprotoc-out/simple.hh
-zprotoc-out/simple.hh zprotoc-out/simple.cc &: $(srcdir)/zprotoc_simple.proto $(top_builddir)/zpb/src/zprotoc$(EXEEXT)
+zprotoc-out/simple.hh zprotoc-out/simple.cc &: $(srcdir)/zprotoc_simple.proto $(ZPROTOC)
 	$(AM_V_GEN)$(MKDIR_P) zprotoc-out
-	$(AM_V_at)$(top_builddir)/zpb/src/zprotoc $(srcdir)/zprotoc_simple.proto -o zprotoc-out/simple --export ZpbAPI
+	$(AM_V_at)"$(ZPROTOC)" $(srcdir)/zprotoc_simple.proto -o zprotoc-out/simple --export ZpbAPI
 CLEANFILES += zprotoc-out/simple.hh zprotoc-out/simple.cc
 EXTRA_DIST += zprotoc_simple.proto
 zprotocproto2_SOURCES = zprotocproto2.cc
@@ -86,9 +92,9 @@ nodist_zprotocproto2_SOURCES = zprotoc-out/proto2.cc zprotoc-out/proto2.hh
 zprotocproto2_CPPFLAGS = $(AM_CPPFLAGS) -I$(builddir)/zprotoc-out
 zprotocproto2-zprotocproto2.$(OBJEXT): zprotoc-out/proto2.hh
 zprotoc-out/proto2.hh zprotoc-out/proto2.cc &: \
-	$(srcdir)/zprotoc_proto2.proto $(top_builddir)/zpb/src/zprotoc$(EXEEXT)
+	$(srcdir)/zprotoc_proto2.proto $(ZPROTOC)
 	$(AM_V_GEN)$(MKDIR_P) zprotoc-out
-	$(AM_V_at)$(top_builddir)/zpb/src/zprotoc $(srcdir)/zprotoc_proto2.proto \
+	$(AM_V_at)"$(ZPROTOC)" $(srcdir)/zprotoc_proto2.proto \
 		-o zprotoc-out/proto2
 CLEANFILES += zprotoc-out/proto2.hh zprotoc-out/proto2.cc
 EXTRA_DIST += zprotoc_proto2.proto
@@ -100,14 +106,14 @@ zprotocimport_CPPFLAGS = $(AM_CPPFLAGS) -I$(builddir)/zprotoc-out
 zprotocimport-zprotocimport.$(OBJEXT): zprotoc-out/zprotoc_base.hh \
 	zprotoc-out/zprotoc_user.hh
 zprotoc-out/zprotoc_base.hh zprotoc-out/zprotoc_base.cc &: \
-	$(srcdir)/zprotoc_base.proto $(top_builddir)/zpb/src/zprotoc$(EXEEXT)
+	$(srcdir)/zprotoc_base.proto $(ZPROTOC)
 	$(AM_V_GEN)$(MKDIR_P) zprotoc-out
-	$(AM_V_at)$(top_builddir)/zpb/src/zprotoc $(srcdir)/zprotoc_base.proto \
+	$(AM_V_at)"$(ZPROTOC)" $(srcdir)/zprotoc_base.proto \
 		-o zprotoc-out/zprotoc_base
 zprotoc-out/zprotoc_user.hh zprotoc-out/zprotoc_user.cc &: \
 	$(srcdir)/zprotoc_import/user.proto zprotoc-out/zprotoc_base.hh \
-	$(top_builddir)/zpb/src/zprotoc$(EXEEXT)
-	$(AM_V_GEN)$(top_builddir)/zpb/src/zprotoc -I $(srcdir) \
+	$(ZPROTOC)
+	$(AM_V_GEN)"$(ZPROTOC)" -I $(srcdir) \
 		$(srcdir)/zprotoc_import/user.proto -o zprotoc-out/zprotoc_user
 CLEANFILES += zprotoc-out/zprotoc_base.hh zprotoc-out/zprotoc_base.cc \
 	zprotoc-out/zprotoc_user.hh zprotoc-out/zprotoc_user.cc

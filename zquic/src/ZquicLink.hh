@@ -1440,7 +1440,7 @@ protected:
     return m_linkTx.txLinkState == LinkState::Closing;
   }
   bool debugLog() const {
-#if defined(Zquic_DEBUG) && defined(ZiMultiplex_DEBUG)
+#if Zquic_DEBUG && ZiMultiplex_DEBUG
     return app()->mx()->debug();
 #else
     return false;
@@ -2076,11 +2076,11 @@ protected:
   void setEcnDisabled_(bool b = true) {
     bool disabled = true;
     if (ZuUnlikely(app()->congestionControl())) disabled = b;
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     auto oldState = m_linkTx.path.ecnState();
 #endif
     m_linkTx.path.setEcnDisabled(disabled);
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     auto newState = m_linkTx.path.ecnState();
     if (oldState != newState) {
       ZquicLOG(app()->qlogTrace(), ([
@@ -3261,7 +3261,7 @@ protected:
     return m_linkRx.crypto.rxSecret(PktNumSpace::AppData, rx) &&
       txInstallSecret(PktNumSpace::AppData, tx);
   }
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   void forceActivePathMTU(unsigned size) {
     m_linkTx.path.startProbe(size);
     m_linkTx.path.probeAckd();
@@ -5470,18 +5470,23 @@ protected:
     return false;
   }
 
-  template <typename AppendAck, typename SendPkt>
+  template <bool Early = false, typename AppendAck, typename SendPkt>
   bool flushCtlStreamsBatch(
     ZiSockAddr addr, AppendAck appendAck, SendPkt sendPkt) {
     uint64_t runtime = m_linkTx.txRuntimeGen;
     bool sent = false;
     for (unsigned i = 0; i < StreamFlushBatch; ++i) {
+      if (Early && !canTxZeroRTT_()) break;
       bool last = i + 1 == StreamFlushBatch;
-      uint64_t packetsTx = last ? txPackets() : 0;
-      bool sent_ = flushCtlStreams(addr, appendAck, sendPkt);
+      uint64_t packetsTx = Early || last ? txPackets() : 0;
+      bool sent_ = flushCtlStreams<Early>(addr, appendAck, sendPkt);
       sent |= sent_;
       if (runtime != m_linkTx.txRuntimeGen) return sent;
       if (!sent_ || !scheduledStreamCount()) break;
+      if constexpr (Early) {
+	if (txPackets() == packetsTx || !congestionAllowance_() ||
+	    m_linkTx.earlySkipped >= scheduledStreamCount()) break;
+      }
       // Yield after a productive full batch. A flow-blocked result can be
       // true without a packet; it must await credit rather than repost itself.
       if (last && txPackets() != packetsTx) {
@@ -5492,12 +5497,12 @@ protected:
     return sent;
   }
 
-  template <typename AppendAck, typename SendPkt>
+  template <bool Early = false, typename AppendAck, typename SendPkt>
   bool flushCtlStreams(
-    ZiSockAddr addr, AppendAck appendAck, SendPkt sendPkt) {
+    ZiSockAddr addr, AppendAck &&appendAck, SendPkt &&sendPkt) {
     ZiAssert(txInvoked_(), "Zquic", (),
       "QUIC control/stream flush outside Tx thread", return false);
-    return flushCtlStreamsTx(
+    return flushCtlStreamsTx<Early>(
       ZuMv(addr),
       [&appendAck](PktBuild &build) { return appendAck(build); },
       [&sendPkt](
@@ -5651,8 +5656,7 @@ protected:
 
   template <typename SendPkt>
   bool flushEarlyStreams(ZiSockAddr addr, SendPkt sendPkt) {
-    if (!canTxZeroRTT_()) return false;
-    return flushCtlStreamsTx<true>(ZuMv(addr),
+    return flushCtlStreamsBatch<true>(ZuMv(addr),
       [](PktBuild &) { return true; }, ZuMv(sendPkt));
   }
 
@@ -7677,7 +7681,7 @@ nextSpace:
 	(ecnValid && !*ecnValid)) return;
     if (!ack->ecn.any()) {
       if (m_linkTx.path.ecnProbeExpired() && ecnValid && *ecnValid) {
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 	auto oldState = m_linkTx.path.ecnState();
 #endif
 	m_linkTx.path.ecnValidationFailed();
@@ -7702,11 +7706,11 @@ nextSpace:
       }
       return;
     }
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     auto oldState = m_linkTx.path.ecnState();
 #endif
     m_linkTx.path.ackdECN(update.ecnAckdPackets);
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     auto newState = m_linkTx.path.ecnState();
     if (oldState != newState) {
       ZquicLOG(app()->qlogTrace(), ([
@@ -8267,7 +8271,7 @@ nextSpace:
 	ack.ecn.ect1 > sent.ect1)
       fail = true;
     if (fail) {
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
       auto oldState = m_linkTx.path.ecnState();
       uint64_t largest = 0;
       if (ack.ranges)

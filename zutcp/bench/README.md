@@ -100,7 +100,7 @@ library or application fixture run is introduced.
 
 Keep active ASan correctness inputs intact. Use separate clean snapshots and
 output/prefixes of **current** source for plain Clang release and
-`z.config -L -p` profiling. Do not copy objects, `.libs`, `.la` or dependency
+`zconfig -L -p` profiling. Do not copy objects, `.libs`, `.la` or dependency
 metadata from ASan. Lower-library flags must match. Use the established scoped
 library closure/order; avoid deferred application modules. Scripts never build
 or configure. First compile/run `--selftest`, then small functional counts with

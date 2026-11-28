@@ -50,7 +50,7 @@ LDADD = $(top_builddir)/zfix/src/libZfix.la \
 	$(top_builddir)/zm/src/libZm.la $(top_builddir)/zu/src/libZu.la \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
 
-if LINUX
+if ZUTCP_XDP
 AFXDP_CPPFLAGS = -I$(top_srcdir)/zpkt/test \
 	-DZFIX_XDP_MODULE='"$(abs_top_builddir)/zpkt/xdp/.libs/libZpkt_xdp.so"' \
 	$(AM_CPPFLAGS) -DZFIX_TEST_AFXDP \

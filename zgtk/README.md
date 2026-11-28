@@ -4,7 +4,7 @@ ZGtk connects GTK 3's main context and object interfaces to Z scheduling and
 C++ application types. Its facilities cover scheduler integration, signal
 callbacks, `GValue` handling and custom tree models. Include individual headers
 such as `<zlib/ZGtkApp.hh>` and link `libZGtk` with GTK and framework dependencies.
-Enable GTK when configuring (do not pass `z.config -G`).
+Enable GTK when configuring (do not pass `zconfig -G`).
 
 ## Application scheduling
 

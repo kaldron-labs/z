@@ -55,7 +55,7 @@ ZfStruct(ZiAPI, (ZiMxParams, Cf),
   ((txQuantum, Fn),	(Mutable, (Range<1U, UINT_MAX>)),		UInt32),
   ((rxBufSize, Fn),	(Mutable, (Range<0U, INT_MAX>)),	UInt32),
   ((txBufSize, Fn),	(Mutable, (Range<0U, INT_MAX>)),	UInt32)
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   ,
   ((trace, Fn),		(Mutable),				Bool),
   ((debug, Fn),		(Mutable),				Bool),

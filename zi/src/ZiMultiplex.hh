@@ -56,21 +56,12 @@
 #include <zlib/ZiMxParams.hh>
 #include <zlib/ZtcMx.hh>
 
-#if defined(ZDEBUG)
-#ifndef ZiMultiplex_DEBUG
-#define ZiMultiplex_DEBUG	// enable testing / debugging
-#endif
-#ifndef ZiMultiplex_FILTER
-#define ZiMultiplex_FILTER	// enable traffic filtering
-#endif
-#endif
 
-
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
 #include <zlib/ZmBackTracer.hh>
 #endif
 
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
 #define ZiDEBUG(mx, e) do { if ((mx)->debug()) ZiLOG(Debug, "ZiMultiplex", (e)); } while (0)
 #else
 #define ZiDEBUG(mx, e) (void())
@@ -79,7 +70,7 @@
 class ZiConnection;
 class ZiMultiplex;
 
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
 using FilterFn = ZmFn<bool(ZiConnection *, uint8_t *, unsigned),
   ZmFnHeapID<"ZiMultiplex.FilterFn">>;
 #endif
@@ -770,7 +761,7 @@ public:
   void pluginStopped(ZiMxPlugin::StopResult);
 
 public:
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   template <typename S> void traceDump(S &s) { m_tracer.dump(s); }
   bool trace() const { return m_trace; }
   void trace(bool b) { m_trace = b; }
@@ -781,7 +772,7 @@ public:
   bool yield() const { return m_yield; }
   void yield(bool b) { m_yield = b; }
 #endif
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   void rxFilter(FilterFn fn) { m_rxFilter = ZuMv(fn); }
   void txFilter(FilterFn fn) { m_txFilter = ZuMv(fn); }
 #endif
@@ -796,7 +787,7 @@ public:
 
 private:
 
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   bool filterRx(ZiConnection *cxn, uint8_t *buf, unsigned n) {
     return m_rxFilter(cxn, buf, n);
   }
@@ -817,7 +808,7 @@ private:
   void wake();
   void wakeRx();
 
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   void traceCapture() { m_tracer.capture(1); }
   using DebugBuf = ZtArray<uint8_t, ZtArrayHeapID<"ZiMultiplex.DebugBuf">>;
   static DebugBuf debugBuf(const void *, unsigned);
@@ -843,7 +834,7 @@ private:
   ZmAtomic<unsigned>	m_registration = Open;
   bool			m_allocated = false;
 
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   bool			m_trace = false;
   bool			m_debug = false;
   bool			m_frag = false;
@@ -856,12 +847,12 @@ private:
   Zi::IOBufAllocatorList m_allocators;
   ZmRef<Zi::IOBufPool>	m_rxPool;
   Zi::IOBufPoolList	m_txPools;
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   FilterFn		m_rxFilter;
 #endif
 
   // Tx thread exclusive
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   alignas(Zm::CacheLineSize)
   FilterFn		m_txFilter;
 #endif

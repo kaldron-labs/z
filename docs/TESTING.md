@@ -10,14 +10,14 @@ Their READMEs describe individual entry points and coverage.
 From the repository root, after installing dependencies:
 
 ```sh
-./z.config -c -d -G -P /opt/z
+./zconfig -c -d -G -P /opt/z
 make -j
 make test
 ```
 
 This example enables debug assertions and SQLite, and disables GTK and
 PostgreSQL. Omit `-G` or `-P` to exercise those components with their dependencies
-installed. `./z.config -h` lists all switches. `make test` builds first, traverses
+installed. `./zconfig -h` lists all switches. `make test` builds first, traverses
 the enabled modules, and sets `ZI_LOGDIR` to the build tree's `logs` directory.
 Optional interoperability and benchmark targets have their own prerequisites;
 a passing default suite does not imply that every optional peer was exercised.
@@ -57,7 +57,7 @@ The rule suppresses `Memcheck:Cond` on the reviewed libcrypto tag-verification
 stack; invalid accesses, allocation errors and leaks remain checked. Revalidate the
 rule when OpenSSL or Valgrind changes. Keep accelerated crypto enabled.
 
-For a Clang AddressSanitizer build, reconfigure with `./z.config -c -D -G -P
+For a Clang AddressSanitizer build, reconfigure with `./zconfig -c -D -G -P
 /opt/z`, then rebuild. `-D` selects Clang and enables debug assertions and ASan;
 use leak detection where supported. See [GUIDELINES.md](GUIDELINES.md) for
 acceptance criteria. Compare performance with matching release builds, not
@@ -136,7 +136,7 @@ shipped launcher, privilege requirements and kernel/native application setup.
 Ztcp and Ztls application checks are optional consumers, not Zutcp dependencies.
 
 Use a separate consistent optimized closure for [benchmarks](../zutcp/bench/README.md):
-`z.config -L` selects Clang release (`-O3 -DNDEBUG`), and `-p` adds profiling.
+`zconfig -L` selects Clang release (`-O3 -DNDEBUG`), and `-p` adds profiling.
 Do not compare ASan timings with release timings or change build modes without
 cleaning and rebuilding the closure. Veth measurements establish no physical NIC
 speedup; performance tuning is separate from functional TCP acceptance.

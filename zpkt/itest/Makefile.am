@@ -17,18 +17,24 @@ LDADD = $(top_builddir)/zpkt/src/libZpkt.la \
 	$(top_builddir)/zt/src/libZt.la $(top_builddir)/zm/src/libZm.la \
 	$(top_builddir)/zu/src/libZu.la \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
-noinst_PROGRAMS = zpktpackettest zpktfiltertest zpktlooptest zpktwaketest zpktniftest
+noinst_PROGRAMS =
+noinst_LTLIBRARIES =
+if PKT_PACKET
 noinst_PROGRAMS += zpktafp_test
 zpktafp_test_SOURCES = zpktafp_test.cc
 zpktafp_test_CPPFLAGS = $(AM_CPPFLAGS) \
 	-DZPKT_AFP_MODULE='"$(abs_top_builddir)/zpkt/afp/.libs/libZpkt_afp.so"' \
 	-DZPKT_AFP_FIXTURE='"$(abs_top_srcdir)/zpkt/itest/zpktafp_fixture.sh"'
+endif
 EXTRA_DIST = README.md zpktafp_fixture.sh
+if PKT_XDP
+noinst_PROGRAMS += zpktpackettest zpktfiltertest zpktlooptest zpktwaketest zpktniftest
 zpktniftest_SOURCES = zpktniftest.cc
+zpktniftest_CPPFLAGS = $(AM_CPPFLAGS)
 zpktpackettest_SOURCES = zpktpackettest.cc zpktfixture.hh
 zpktpackettest_CPPFLAGS = $(AM_CPPFLAGS) \
 	-DZPKT_XDP_TEST_MODULE='"$(abs_builddir)/.libs/libZpktTestXdp.so"'
-noinst_LTLIBRARIES = libZpktTestXdp.la
+noinst_LTLIBRARIES += libZpktTestXdp.la
 libZpktTestXdp_la_SOURCES = ../xdp/ZpktXdp.cc
 libZpktTestXdp_la_CPPFLAGS = $(AM_CPPFLAGS) -DZPKT_XDP_TEST
 # Keep the instrumented XDP scheduler callbacks in this module under GCC.
@@ -44,6 +50,7 @@ zpktpackettest_DEPENDENCIES = libZpktTestXdp.la $(filter %.la,$(LDADD))
 zpktwaketest_LDFLAGS = $(AM_LDFLAGS) $(XDP_PRIVATE_LINK)
 zpktfiltertest_LDFLAGS = $(AM_LDFLAGS) $(XDP_PRIVATE_LINK)
 zpktlooptest_SOURCES = zpktlooptest.cc zpktlog.hh
+endif
 
 if SF
 noinst_PROGRAMS += zpktsf_test
@@ -69,9 +76,11 @@ libZpktTestDpdk_la_LDFLAGS = $(AM_LDFLAGS) -module -avoid-version -rpath $(abs_b
 libZpktTestDpdk_la_LIBADD = $(LDADD) $(DPDK_LIBS)
 DPDK_FIXTURE_LIBS = libZpktDpdkFixture.la $(LDADD) $(DPDK_LIBS) -lrte_net_ring
 noinst_PROGRAMS += zpktdkpackettest zpktdkwaketest zpktdklooptest
-zpktniftest_CPPFLAGS = $(AM_CPPFLAGS) $(DPDK_CFLAGS) -I$(top_srcdir)/zpkt/dpdk
+if PKT_XDP
+zpktniftest_CPPFLAGS += $(DPDK_CFLAGS) -I$(top_srcdir)/zpkt/dpdk
 zpktniftest_LDADD = $(DPDK_FIXTURE_LIBS)
 zpktniftest_LDFLAGS = $(AM_LDFLAGS) $(DPDK_PRIVATE_LINK)
+endif
 zpktdkpackettest_SOURCES = zpktdkpackettest.cc
 zpktdkpackettest_CPPFLAGS = $(AM_CPPFLAGS) $(DPDK_CFLAGS) -DZPKT_DPDK_TEST \
 	-DZPKT_DPDK_TEST_MODULE='"$(abs_builddir)/.libs/libZpktTestDpdk.so"'
@@ -91,4 +100,4 @@ endif
 
 .PHONY: test
 test: $(noinst_PROGRAMS) $(noinst_LTLIBRARIES)
-	prove $(noinst_PROGRAMS)
+	@if test -n "$(noinst_PROGRAMS)"; then prove $(noinst_PROGRAMS); fi

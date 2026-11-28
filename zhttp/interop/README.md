@@ -274,7 +274,7 @@ Interop-runner clients trust `/certs/ca.pem`; servers present
 Interop Docker images must be built with:
 
 ```sh
-./z.config -c -Q -L /usr/local
+./zconfig -c -Q -L /usr/local
 make clean
 make -j8 zhttp-qir-image
 ```
@@ -291,7 +291,7 @@ Docker image.
 Build the image through the top-level automake target:
 
 ```sh
-./z.config -c -Q -L /usr/local
+./zconfig -c -Q -L /usr/local
 make clean
 make -j8 zhttp-qir-image
 ```

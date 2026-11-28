@@ -26,7 +26,7 @@ Older Abseil binaries can therefore leave unresolved `LogMessage` symbols when
 linked from current Clang in GNU C++23 mode. Rebuild the dependencies together;
 do not change Z's ABI flags to accommodate those binaries. An isolated install
 prefix avoids replacing dependencies used by unrelated programs.
-Point `PKG_CONFIG_PATH` at that prefix when running `z.config`. For static
+Point `PKG_CONFIG_PATH` at that prefix when running `zconfig`. For static
 canonical libraries, also set `PB_INTEROP_LIBS` to `pkg-config --static --libs
 protobuf` so their transitive dependencies are included. These flags affect
 only the explicit C++ interop target.
@@ -38,7 +38,7 @@ pb_prefix="$HOME/.local/zpb-interop"
 export PKG_CONFIG_PATH="$pb_prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 PB_INTEROP_CFLAGS="-isystem $pb_prefix/include" \
 PB_INTEROP_LIBS="$(pkg-config --static --libs protobuf)" \
-  ./z.config -L -d /usr
+  ./zconfig -L -d /usr
 ```
 
 The repaired dependency build uses protobuf 25.3 and Abseil 20230802.1 with

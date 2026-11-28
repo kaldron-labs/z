@@ -5,7 +5,7 @@ AM_CPPFLAGS = -I$(srcdir) -I$(top_srcdir)/zu/src -I$(top_srcdir)/zm/src \
 	@Z_CPPFLAGS@
 AM_CXXFLAGS = @Z_CXXFLAGS@
 AM_LDFLAGS = @Z_LDFLAGS@
-libZtls_la_LDFLAGS = $(AM_LDFLAGS) @Z_SO_LDFLAGS@ $(ZTLS_BROTLI_LIBS)
+libZtls_la_LDFLAGS = $(AM_LDFLAGS) @Z_SO_LDFLAGS@
 pkginclude_HEADERS = ZtlsLib.hh ZtlsError.hh Ztls.hh \
 	ZtlsBuf.hh ZtlsCredentials.hh ZtlsCxn.hh ZtlsAlg.hh ZtlsKDF.hh ZtlsAEAD.hh ZtlsPKOps.hh \
 	ZtlsHMAC.hh ZtlsMD.hh ZtlsTOTP.hh ZtlsRandom.hh \
@@ -15,10 +15,7 @@ pkginclude_HEADERS += ZtlsEngine.hh ZtlsEngineOpenSSL.hh ZtlsFusion.hh
 noinst_HEADERS = ZtlsVaultSS.hh \
 	engine/ZtlsCertCompression.hh
 lib_LTLIBRARIES = libZtls.la
-ZTLS_BROTLI_PACKAGES = libbrotlidec libbrotlienc
-ZTLS_BROTLI_LIBS = $(shell $(PKG_CONFIG) --libs $(ZTLS_BROTLI_PACKAGES) 2>/dev/null)
-ZtlsUseBrotli ?= $(if $(ZTLS_BROTLI_LIBS),1,0)
-ZTLS_BROTLI_CPPFLAGS = $(if $(ZTLS_BROTLI_LIBS),$(shell $(PKG_CONFIG) --cflags $(ZTLS_BROTLI_PACKAGES))) -DZtlsUseBrotli=$(ZtlsUseBrotli)
+ZTLS_BROTLI_CPPFLAGS = $(BROTLI_CFLAGS) -DZtlsUseBrotli=$(ZtlsUseBrotli)
 libZtls_la_CPPFLAGS = $(AM_CPPFLAGS) $(ZTLS_DBUS_CPPFLAGS) $(ZTLS_BROTLI_CPPFLAGS) @CRYPTO_CFLAGS@ -DZtlsExports=1
 
 # Keep Fusion ISA options on its implementation translation unit.
@@ -43,7 +40,7 @@ libZtls_la_LIBADD = libZtlsFusion.la $(top_builddir)/zi/src/libZi.la \
 	$(top_builddir)/zt/src/libZt.la \
 	$(top_builddir)/zm/src/libZm.la \
 	$(top_builddir)/zu/src/libZu.la \
-	$(ZTLS_DBUS_LIB) \
+	$(ZTLS_DBUS_LIB) $(BROTLI_LIBS) \
 	@CRYPTO_LIBS@ @Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
 bin_PROGRAMS = ztotp
 ztotp_LDADD = libZtls.la $(libZtls_la_LIBADD)

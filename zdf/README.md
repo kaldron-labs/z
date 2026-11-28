@@ -529,7 +529,7 @@ Build the repository before running module tests so all dependent libraries
 and generated FlatBuffers headers are current:
 
 ```sh
-./z.config /opt/z
+./zconfig /opt/z
 make -j8
 make -C zdf/test test
 ```

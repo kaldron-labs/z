@@ -102,7 +102,7 @@ next Rx turn resumes the pulled suffix.
 
 ## Solarflare software and ef_vi tests
 
-With `z.config -s`, run `prove ./zpkt/test/ZpktSfTest` from the build root.
+With `zconfig -s`, run `prove ./zpkt/test/ZpktSfTest` from the build root.
 The Env loopback cases use ordinary memory and need no Solarflare port or
 device permissions. Provider injection covers the physical pool transaction,
 page boundaries, posting groups, one push for a partially accepted DMA burst,

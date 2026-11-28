@@ -18,7 +18,7 @@ using namespace ZuTestUtil;
 using namespace Zquic;
 using namespace ZquicLog_;
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 static Zi::Path g_residue;
 
 static Zi::Path testPath(ZuCSpan name)
@@ -315,7 +315,7 @@ void testQLogFileOutput()
 {
   ZuTestScope(testQLogFileOutput);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zi::Path path = testPath("ZquicLogTest.sqlog");
   Zi::Path agedPath;
   agedPath << path << ".1";
@@ -431,7 +431,7 @@ void testQLogBackPressure()
 {
   ZuTestScope(testQLogBackPressure);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zi::Path path = testPath("ZquicLogDropTest.sqlog");
   ZiFile::remove(path);
 
@@ -462,7 +462,7 @@ void testQLogAppTrace()
 {
   ZuTestScope(testQLogAppTrace);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zi::Path path = testPath("ZquicLogAppTraceTest.sqlog");
   ZiFile::remove(path);
 
@@ -501,7 +501,7 @@ void testQLogMultiTraceGroups()
 {
   ZuTestScope(testQLogMultiTraceGroups);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zi::Path path1 = testPath("ZquicLogMultiTrace1.sqlog");
   Zi::Path path2 = testPath("ZquicLogMultiTrace2.sqlog");
   ZiFile::remove(path1);
@@ -591,7 +591,7 @@ void testQLogTypedTransportEvents()
 {
   ZuTestScope(testQLogTypedTransportEvents);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zi::Path path = testPath("ZquicLogTypedTest.sqlog");
   ZiFile::remove(path);
 
@@ -838,7 +838,7 @@ void testQLogTypedRecoveryEvents()
 {
   ZuTestScope(testQLogTypedRecoveryEvents);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zi::Path path = testPath("ZquicLogRecoveryTest.sqlog");
   ZiFile::remove(path);
 
@@ -1037,7 +1037,7 @@ void testQLogTypedSecEvents()
 {
   ZuTestScope(testQLogTypedSecEvents);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zi::Path path = testPath("ZquicLogSecurityTest.sqlog");
   ZiFile::remove(path);
 
@@ -1299,7 +1299,7 @@ void testQLogTypedPathCIDEvents()
 {
   ZuTestScope(testQLogTypedPathCIDEvents);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zi::Path path = testPath("ZquicLogPathCIDTest.sqlog");
   ZiFile::remove(path);
 
@@ -1428,7 +1428,7 @@ void testQLogTypedStreamEvents()
 {
   ZuTestScope(testQLogTypedStreamEvents);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zi::Path path = testPath("ZquicLogStreamTest.sqlog");
   ZiFile::remove(path);
 
@@ -1524,7 +1524,7 @@ void testQLogTypedMigrationEvents()
 {
   ZuTestScope(testQLogTypedMigrationEvents);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zi::Path path = testPath("ZquicLogMigrationTest.sqlog");
   ZiFile::remove(path);
 
@@ -1788,7 +1788,7 @@ void testQLogTypedCloseEvents()
 {
   ZuTestScope(testQLogTypedCloseEvents);
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zi::Path path = testPath("ZquicLogCloseTest.sqlog");
   ZiFile::remove(path);
 
@@ -1859,7 +1859,7 @@ void testQLogTypedCloseEvents()
 void testQLogRestartDrain()
 {
   ZuTestScope(testQLogRestartDrain);
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zi::Path path = testPath("ZquicLogRestart.sqlog");
   ZquicLogParams params;
   params.enabled(true).path(path).ringSize(1<<15);
@@ -1930,7 +1930,7 @@ void testQLogRestartDrain()
 void testQLogStopDrain()
 {
   ZuTestScope(testQLogStopDrain);
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZquicLogParams params;
   params.enabled(true).path(testPath("ZquicLogDrain.sqlog")).ringSize(4096);
   ZquicLogger::Trace trace;
@@ -1967,7 +1967,7 @@ void testQLogStopDrain()
 void testQLogCloseOverflowOrder()
 {
   ZuTestScope(testQLogCloseOverflowOrder);
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZquicLogParams params;
   params.enabled(true).path(testPath("ZquicLogCloseOverflow.sqlog")).ringSize(4096);
   ZquicLogger::Trace trace;
@@ -2002,7 +2002,7 @@ int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZiTestResidue::init("ZquicLogTest");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   g_residue = ZiTestResidue::dir("qlog");
 #endif
   ZuTestMain();

@@ -1,5 +1,11 @@
 METASOURCES = AUTO
-SUBDIRS = src afp xdp
+SUBDIRS = src
+if PKT_PACKET
+SUBDIRS += afp
+endif
+if PKT_XDP
+SUBDIRS += xdp
+endif
 if SF
 SUBDIRS += sf
 endif

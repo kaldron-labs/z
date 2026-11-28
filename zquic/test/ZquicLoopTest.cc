@@ -127,7 +127,7 @@ struct TestLink :
       });
     return geometry && longs == 1 && shorts == 1;
   }
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   void growActivePath(unsigned size) { Base::forceActivePathMTU(size); }
   bool startPMTUDProbe(unsigned size) {
     return Base::startPMTUDProbe_(size);
@@ -404,7 +404,7 @@ void testRecoveryFlowAndPMTUD()
       blackhole.diag().blackholes == 1,
     "loop PMTUD active-size blackhole fallback failed");
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   App app;
   ZmRef<TestLink> link = new TestLink{&app};
   link->initPath(

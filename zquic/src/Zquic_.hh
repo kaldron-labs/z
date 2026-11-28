@@ -161,7 +161,7 @@ public:
 
   unsigned count() const { return m_routes->count_(); }
   unsigned tombstoneCount() const { return m_tombstones.count_(); }
-#ifdef ZDEBUG
+#if ZBuildDebug
   uint64_t shortProbes() const { return m_shortProbes; }
   void resetShortProbes() const { m_shortProbes = 0; }
 #endif
@@ -204,7 +204,7 @@ private:
       }
       CxnID id{ZuBSpan{packet.data() + 1, max}};
       CxnRouteTrace<Link_>::probe();
-#ifdef ZDEBUG
+#if ZBuildDebug
       ++m_shortProbes;
 #endif
       if (auto route = m_routes->find(id)) {
@@ -223,7 +223,7 @@ private:
   ZuArray<unsigned, CxnIDMax + 1>
 		m_lengthCount = fixedArray<unsigned, CxnIDMax + 1>();
   uint32_t	m_lengthMask = 0;
-#ifdef ZDEBUG
+#if ZBuildDebug
   mutable uint64_t m_shortProbes = 0;
 #endif
 };

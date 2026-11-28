@@ -2145,7 +2145,7 @@ template <typename Impl>
 class Faults {
 public:
   void faults(const QUICConfig &config) {
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
     m_rxDrop = config.rxDrop();
     m_txDrop = config.txDrop();
     auto impl = static_cast<Impl *>(this);
@@ -2167,7 +2167,7 @@ public:
 #endif
   }
   void clearFaults() {
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
     auto impl = static_cast<Impl *>(this);
     auto mx = impl->mx();
     if (!mx) return;
@@ -2176,7 +2176,7 @@ public:
 #endif
   }
   void printDiag() {
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     static_cast<Impl *>(this)->endpointDiag([](const auto &diag) {
       H3_::printDiag(diag);
     });
@@ -2184,7 +2184,7 @@ public:
   }
 
 private:
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   // The receive and send filters run on separate multiplex shards.
   alignas(Zm::CacheLineSize)
   double	m_rxDrop = 0;

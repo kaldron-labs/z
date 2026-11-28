@@ -149,11 +149,11 @@ struct Options {
   uint32_t		quicHeartbeat = 0;
   unsigned		quicMigrationCIDReserve = 1;
   bool			quicMigrationCloseOnFailure = false;
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   HdrString		quicRxDrop;
   HdrString		quicTxDrop;
 #endif
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
   uint32_t		quicDiag = 0;
 #endif
   uint32_t		memDiag = 0;
@@ -201,11 +201,11 @@ ZfStruct(, (Options, CLI),
     (CLI::Long<"quic-migration-cid-reserve">),			UInt32),
   (quicMigrationCloseOnFailure,
     (CLI::Long<"quic-migration-close-on-failure">),				Bool),
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   (quicRxDrop,      (CLI::Long<"quic-rx-drop">),				String),
   (quicTxDrop,      (CLI::Long<"quic-tx-drop">),				String),
 #endif
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
   (quicDiag,        (CLI::Long<"quic-diag">),					UInt32),
 #endif
   (memDiag,         (CLI::Long<"mem-diag">),					UInt32),
@@ -1165,7 +1165,7 @@ public:
   void stopMultiplex();
   void final();
   unsigned errors() const;
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
   void printQUICDiag();
 #endif
 

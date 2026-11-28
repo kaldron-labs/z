@@ -16,7 +16,7 @@ Options:
   --root DIR         staged DESTDIR root containing usr/local
   --platform LIST    docker buildx platforms, for example linux/amd64
   --push            push with docker buildx build --push
-  --no-configure    skip ./z.config
+  --no-configure    skip ./zconfig
   --no-clean        skip make clean
   --allow-dirty     allow a dirty git worktree
   -h, --help        show this help
@@ -243,7 +243,7 @@ if [ -n "$root_dir" ]; then
 fi
 
 if [ "$configure" -eq 1 ]; then
-  run ./z.config -c -Q -L "$prefix"
+  run ./zconfig --non-interactive -c -Q -L "$prefix"
 fi
 
 if [ "$clean" -eq 1 ]; then

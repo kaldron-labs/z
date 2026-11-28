@@ -314,7 +314,7 @@ public:
   void clean() { clear(); }
   unsigned count_() const { return m_count; }
   uint64_t length_() const { return m_length; }
-#ifdef ZDEBUG
+#if ZBuildDebug
   unsigned promotions() const { return m_promotions; }
   bool indexed() const { return m_index; }
 #endif
@@ -344,7 +344,7 @@ private:
     for (unsigned i = 0, n = m_ranges.length(); i < n; ++i)
       m_index->add(new Indexed::Node{m_ranges[i]});
     m_ranges.clear();
-#ifdef ZDEBUG
+#if ZBuildDebug
     ++m_promotions;
 #endif
   }
@@ -451,7 +451,7 @@ private:
   // Owner-updated scalars remain readable while the optional index is retired.
   unsigned	m_count = 0;
   uint64_t	m_length = 0;
-#ifdef ZDEBUG
+#if ZBuildDebug
   unsigned	m_promotions = 0;
 #endif
 };

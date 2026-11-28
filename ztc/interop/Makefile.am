@@ -13,17 +13,19 @@ LDADD = $(top_builddir)/ztc/src/libZtc.la $(top_builddir)/zdb/src/libZdb.la \
 	$(top_builddir)/zu/src/libZu.la \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ \
 	@FB_INTEROP_LIBS@
+if HAVE_FB_INTEROP
 noinst_PROGRAMS = ztcmsginterop
 ztcmsginterop_SOURCES = ztcmsginterop.cc
-.PHONY: fb-deps
-fb-deps:
-	pkg-config --exists 'flatbuffers >= 24'
-$(am_ztcmsginterop_OBJECTS): telemetry_generated.h | fb-deps
+$(am_ztcmsginterop_OBJECTS): telemetry_generated.h
 telemetry_generated.h: $(srcdir)/telemetry.fbs
-	flatc --cpp --cpp-std c++17 -o . $<
+	"$(FLATC)" --cpp --cpp-std c++17 -o . $<
 CLEANFILES = telemetry_generated.h
+endif
+
 EXTRA_DIST = telemetry.fbs README.md
 
 .PHONY: test
 test: all
+if HAVE_FB_INTEROP
 	prove ./ztcmsginterop
+endif

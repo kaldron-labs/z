@@ -70,16 +70,16 @@ struct Options {
   uint64_t	quicMigrateAfterBytes = 0;
   ZiSockAddr	quicMigrationLocalAddr;
   bool		verbose = false;
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   bool		debug = false;
   bool		frag = false;
   bool		yield = false;
 #endif
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   ZuCSpan	quicRxDrop;
   ZuCSpan	quicTxDrop;
 #endif
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
   uint32_t	quicDiag = 0;
 #endif
   uint32_t	memDiag = 0;
@@ -124,16 +124,16 @@ ZfStruct(, (Options, CLI),
   (quicMigrateAfterBytes,
     (CLI::Long<"quic-migrate-after-bytes">),				UInt64),
   (verbose,   (CLI::Flag<'v'>, CLI::Long<"verbose">),			Bool),
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   (debug,     (CLI::Long<"debug">),				Bool),
   (frag,      (CLI::Long<"frag">),				Bool),
   (yield,     (CLI::Long<"yield">),				Bool),
 #endif
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   (quicRxDrop, (CLI::Long<"quic-rx-drop">),					String),
   (quicTxDrop, (CLI::Long<"quic-tx-drop">),					String),
 #endif
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
   (quicDiag,   (CLI::Long<"quic-diag">),				UInt32),
 #endif
   (memDiag,    (CLI::Long<"mem-diag">),					UInt32),
@@ -184,16 +184,16 @@ void usage(int code = 1)
     "  --quic-migrate-after-bytes=N\n"
     "                      request HTTP/3 client migration after N response bytes\n"
     "  -v, --verbose       show DNS and Alt-Svc probing\n"
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
     "  --debug             enable ZiMultiplex and HTTP/3 debug logging\n"
     "  --frag              fragment ZiMultiplex I/O in debug builds\n"
     "  --yield             yield in ZiMultiplex in debug builds\n"
 #endif
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
     "  --quic-rx-drop=N%   randomly drop N% of received QUIC UDP packets\n"
     "  --quic-tx-drop=N%   randomly drop N% of transmitted QUIC UDP packets\n"
 #endif
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
     "  --quic-diag=N       print HTTP/3 QUIC counters every N seconds\n"
 #endif
     "  --mem-diag=N        print memory counters every N seconds\n"
@@ -257,7 +257,7 @@ bool validateOptions(Options &options, int argc)
       !parseMigrationLocal(options.quicMigrationLocal,
 	options.quicMigrationLocalAddr))
     return false;
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   double drop;
   if (!parseDrop(options.quicRxDrop, drop)) return false;
   if (!parseDrop(options.quicTxDrop, drop)) return false;
@@ -383,7 +383,7 @@ struct ReqBuilder_ : public ZmObject, public Zhttp::ReqBuilder {
 bool hotLog(const Options &options)
 {
   return options.verbose
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
     || options.debug
 #endif
     ;
@@ -757,7 +757,7 @@ ZiMxParams mxParams(const Options &options)
       .thread(3, [](auto &t) { t.isolated(1); })
       .thread(4, [](auto &t) { t.isolated(1); }); })
     .rxThread(1).txThread(2);
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   if (options.debug) params.debug(true);
   if (options.frag) params.frag(true);
   if (options.yield) params.yield(true);
@@ -796,10 +796,10 @@ int main(int argc, char **argv)
 
   ZiLog::init("zhttp");
   ZiLog::level(
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
     options.debug ? Ze::Debug :
 #endif
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
     options.quicDiag ? Ze::Info :
 #endif
     options.memDiag ? Ze::Debug :
@@ -826,7 +826,7 @@ int main(int argc, char **argv)
   }
 
   double rxDrop = 0, txDrop = 0;
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   (void)parseDrop(options.quicRxDrop, rxDrop);
   (void)parseDrop(options.quicTxDrop, txDrop);
 #endif
@@ -891,7 +891,7 @@ int main(int argc, char **argv)
 
   unsigned elapsed = 0;
   unsigned memElapsed = 0;
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
   unsigned quicElapsed = 0;
 #endif
   bool timedOut = false;
@@ -901,7 +901,7 @@ int main(int argc, char **argv)
       unsigned left = options.memDiag - memElapsed;
       if (!step || left < step) step = left;
     }
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
     if (options.quicDiag) {
       unsigned left = options.quicDiag - quicElapsed;
       if (!step || left < step) step = left;
@@ -917,7 +917,7 @@ int main(int argc, char **argv)
       memElapsed = 0;
       printMemDiag();
     }
-#if defined(ZDEBUG) || defined(Zquic_DEBUG)
+#if Zquic_DEBUG
     if (options.quicDiag && (quicElapsed += step) >= options.quicDiag) {
       quicElapsed = 0;
       app.printQUICDiag();

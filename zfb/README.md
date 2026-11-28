@@ -227,7 +227,7 @@ and transmit integration. Canonical FlatBuffers interoperability tests live in
 
 ## Build and tests
 
-Configure with the repository's `z.config` wrapper and build dependencies with
+Configure with the repository's `zconfig` wrapper and build dependencies with
 top-level `make -j4`, then run:
 
 ```sh

@@ -1,8 +1,8 @@
 #!/bin/sh
 # Pinned, verified fixture dependency in a caller-selected directory.
 set -eu
-if test "$#" -ne 1; then
-  echo "usage: build-quickfix.sh ABSOLUTE_BUILD_ROOT" >&2
+if test "$#" -lt 1 || test "$#" -gt 2; then
+  echo "usage: build-quickfix.sh ABSOLUTE_BUILD_ROOT [ABSOLUTE_INSTALL_PREFIX]" >&2
   exit 2
 fi
 case "$1" in /*) ;; *) echo "build root must be absolute" >&2; exit 2 ;; esac
@@ -11,6 +11,8 @@ zfix_script=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 zfix_patch="$zfix_script/quickfix.patch"
 printf '%s  %s\n' "$QUICKFIX_PATCH_SHA256" "$zfix_patch" | sha256sum -c -
 zfix_dep=$1
+zfix_prefix=${2-"$zfix_dep/install"}
+case $zfix_prefix in /*) ;; *) echo "install prefix must be absolute" >&2; exit 2 ;; esac
 mkdir -p "$zfix_dep"
 zfix_archive="$zfix_dep/quickfix-$QUICKFIX_VERSION.tar.gz"
 if ! test -f "$zfix_archive"; then
@@ -55,9 +57,14 @@ cmake -S "$zfix_source" -B "$zfix_dep/build" \
   -DCMAKE_BUILD_TYPE=Release -DHAVE_SSL=ON \
   -DQUICKFIX_EXAMPLES=OFF -DQUICKFIX_TESTS=OFF \
   -DQUICKFIX_LIB_OUTPUT_DIR="$zfix_dep/build/lib" \
-  -DCMAKE_INSTALL_PREFIX="$zfix_dep/install"
+  -DCMAKE_INSTALL_PREFIX="$zfix_prefix"
 cmake --build "$zfix_dep/build" -j8
 cmake --install "$zfix_dep/build"
-# Dictionaries stay in the verified source tree; fixtures name this exact file.
-printf 'QuickFIX prefix: %s\nFIX44 dictionary: %s\n' \
-  "$zfix_dep/install" "$zfix_source/spec/FIX44.xml"
+zfix_dictionary="$zfix_source/spec/FIX44.xml"
+if test "$#" -eq 2; then
+  zfix_share="${DESTDIR-}$zfix_prefix/share/quickfix"
+  mkdir -p "$zfix_share"
+  cp "$zfix_dictionary" "$zfix_share/FIX44.xml"
+  zfix_dictionary="$zfix_share/FIX44.xml"
+fi
+printf 'QuickFIX prefix: %s\nFIX44 dictionary: %s\n' "$zfix_prefix" "$zfix_dictionary"

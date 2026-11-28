@@ -1,3 +1,9 @@
+if EXTERNAL_Z_BUILD_TOOLS
+ZPROTOC = $(Z_BUILD_TOOLS_DIR)/zpb/src/zprotoc
+else
+ZPROTOC = $(top_builddir)/zpb/src/zprotoc$(EXEEXT)
+endif
+
 METASOURCES = AUTO
 AM_CPPFLAGS = -I$(top_srcdir)/zu/src -I$(top_srcdir)/zm/src \
 	-I$(top_srcdir)/zt/src -I$(top_srcdir)/ze/src -I$(top_srcdir)/zf/src \
@@ -27,30 +33,30 @@ zpbinterop_CPPFLAGS = $(AM_CPPFLAGS) -I$(builddir)/zpb-gen \
 zpbinterop-zpbinterop.$(OBJEXT): zpb-gen/interop.hh \
 	zpb-gen/zprotoc_values_row.hh
 zpb-gen/interop.hh zpb-gen/interop.cc &: \
-	$(srcdir)/zpbinterop_generated.proto $(top_builddir)/zpb/src/zprotoc$(EXEEXT)
+	$(srcdir)/zpbinterop_generated.proto $(ZPROTOC)
 	$(AM_V_GEN)$(MKDIR_P) zpb-gen
-	$(AM_V_at)$(top_builddir)/zpb/src/zprotoc \
+	$(AM_V_at)"$(ZPROTOC)" \
 		$(srcdir)/zpbinterop_generated.proto -o zpb-gen/interop
 zpb-gen/zprotoc_values.hh zpb-gen/zprotoc_values.cc &: \
 	$(top_srcdir)/zpb/itest/zprotoc_values.proto \
-	$(top_builddir)/zpb/src/zprotoc$(EXEEXT)
+	$(ZPROTOC)
 	$(AM_V_GEN)$(MKDIR_P) zpb-gen
-	$(AM_V_at)$(top_builddir)/zpb/src/zprotoc \
+	$(AM_V_at)"$(ZPROTOC)" \
 		$(top_srcdir)/zpb/itest/zprotoc_values.proto \
 		-o zpb-gen/zprotoc_values
 zpb-gen/zprotoc_address.hh zpb-gen/zprotoc_address.cc &: \
 	$(top_srcdir)/zpb/itest/zprotoc_address.proto \
-	$(top_builddir)/zpb/src/zprotoc$(EXEEXT)
+	$(ZPROTOC)
 	$(AM_V_GEN)$(MKDIR_P) zpb-gen
-	$(AM_V_at)$(top_builddir)/zpb/src/zprotoc \
+	$(AM_V_at)"$(ZPROTOC)" \
 		$(top_srcdir)/zpb/itest/zprotoc_address.proto \
 		-o zpb-gen/zprotoc_address
 zpb-gen/zprotoc_values_row.hh zpb-gen/zprotoc_values_row.cc &: \
 	$(top_srcdir)/zpb/itest/zprotoc_values_row.proto \
 	zpb-gen/zprotoc_values.hh zpb-gen/zprotoc_address.hh \
-	$(top_builddir)/zpb/src/zprotoc$(EXEEXT)
+	$(ZPROTOC)
 	$(AM_V_GEN)$(MKDIR_P) zpb-gen
-	$(AM_V_at)$(top_builddir)/zpb/src/zprotoc -I $(top_srcdir)/zpb/itest \
+	$(AM_V_at)"$(ZPROTOC)" -I $(top_srcdir)/zpb/itest \
 		$(top_srcdir)/zpb/itest/zprotoc_values_row.proto \
 		-o zpb-gen/zprotoc_values_row
 CLEANFILES = zpb-gen/interop.hh zpb-gen/interop.cc \

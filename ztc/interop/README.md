@@ -8,8 +8,8 @@ make -C ztc/interop test
 ```
 
 Requires canonical FlatBuffers >= 24, `flatc`, and already built owning
-libraries. Regenerate through `z.config` with the active build settings;
-the current release build uses `./z.config -c -L /usr`. Keep compilation
+libraries. Regenerate through `zconfig` with the active build settings;
+the current release build uses `./zconfig -c -L /usr`. Keep compilation
 sequential with other module builds and within the four-job limit.
 
 `telemetry.fbs` is an independent canonical oracle for control messages,

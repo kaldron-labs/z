@@ -22,13 +22,13 @@ the authorization server as well.
 
 ## Build and prepare a local workspace
 
-Build with GTK and SQLite enabled (do not pass `-G` or `-S` to `z.config`). See
+Build with GTK and SQLite enabled (do not pass `-G` or `-S` to `zconfig`). See
 the [repository README](../README.md) for dependencies. In an already configured
 checkout, run `make -j4` followed by `make -C zdash -j4`; for a new build,
 for example:
 
 ```sh
-./z.config -P /opt/z
+./zconfig -P /opt/z
 make -j4
 make -C zdash -j4
 ```

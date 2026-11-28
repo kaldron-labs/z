@@ -902,7 +902,7 @@ void testLosslessFrameUpdates()
   ZuCHECK(lostSetup && lost.nLostFrames == 65 && lost.lostBytes == 65 &&
       !lost.qlog(),
     "disabled qlog retained loss diagnostics or lost protocol accounting");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zquic::PktTxUpdate sampled;
   new (sampled.qlogData.new_<1>()) Zquic::PktTxQLog{};
   for (unsigned i = 0; i < 65; ++i) {
@@ -1018,7 +1018,7 @@ void testFrameVariantLifetime()
   Zquic::QLogTxFrame path{control};
   ZuCHECK(!path.cxnID && path.controlType == Zquic::FrameType::PathChallenge,
     "path qlog snapshot read inactive CID state");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zquic::PktTxUpdate sampled;
   new (sampled.qlogData.new_<1>()) Zquic::PktTxQLog{};
   for (unsigned pn = 0; pn < 65; ++pn) {

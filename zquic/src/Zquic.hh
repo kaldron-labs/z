@@ -43,9 +43,6 @@
 
 #include <zlib/ZtlsCredentials.hh>
 
-#if defined(ZDEBUG) && !defined(Zquic_DEBUG)
-#define Zquic_DEBUG	// enable testing / debugging
-#endif
 
 namespace Zquic {
   inline constexpr uint64_t U64Null = ZuCmp<uint64_t>::null();

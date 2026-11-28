@@ -1,6 +1,8 @@
 *
 !*.*
 !*/
+!/zconfig
+!/zinstall
 !zdb_sqlite/itest/zdbslconfigtest
 .*
 !.clang-sanitize-ignorelist
@@ -20,6 +22,7 @@ Makefile
 Makefile.in
 aclocal.m4
 config.*
+/zu/src/ZBuildConfig.hh
 configure*
 autom4te.cache
 compile
@@ -195,6 +198,7 @@ zhttp/itest/zhttpserverstreamtest.ZhttpServerStop-*/
 !/docs/
 !/docs/**/
 !/docs/**/*.md
+!/zu/itest/README.md
 !/docs/**/*.json
 !/docs/**/*.jsonl
 !/docs/**/*.ndjson

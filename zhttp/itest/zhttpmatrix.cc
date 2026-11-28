@@ -252,7 +252,7 @@ void usage(int code = 1)
     "                    request zhttp H3 client migration after headers\n"
     "  --quic-migrate-after-bytes=N\n"
     "                    request zhttp H3 client migration after N body bytes\n"
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     "  --quic-diag=N     pass QUIC diagnostic print interval in seconds\n"
 #endif
     "  --mem-diag=N      pass memory diagnostic print interval in seconds\n"
@@ -661,7 +661,7 @@ bool skipCase(const Case &c, ZtString<> &reason)
     reason = "prefer-mode routing requires at least two requests";
     return true;
   }
-#ifndef ZiMultiplex_FILTER
+#if !ZiMultiplex_FILTER
   if (c.scenario == Scenario::MigrateDrop) {
     reason = "packet-drop diagnostics are not compiled";
     return true;
@@ -837,7 +837,7 @@ void appendZhttpCommand(
   script << "if ! ";
   if (c.timeout) script << "timeout " << c.timeout << "s ";
   script << "\"$client\" -j " << c.jobs << " -n " << c.requests;
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   if (options.debug) script << " --debug";
   if (options.frag && !quicProto(c.proto)) script << " --frag";
   if (options.yield) script << " --yield";
@@ -1061,7 +1061,7 @@ bool writeScript(
       "done\n";
   else {
     script << "\"$server\" " << rootPath;
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
     if (options.debug) script << " --debug";
     if (options.frag && !quicProto(c.proto)) script << " --frag";
     if (options.yield) script << " --yield";

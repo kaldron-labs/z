@@ -15,7 +15,7 @@ AM_CPPFLAGS = -I$(top_srcdir)/zu/src -I$(top_srcdir)/zm/src -I$(top_srcdir)/zt/s
 AM_CXXFLAGS = @Z_CXXFLAGS@
 AM_LDFLAGS = @Z_LDFLAGS@
 noinst_PROGRAMS = nativecodec dispatchcodec binarycodec txbodycodec
-if LINUX
+if ZUTCP_LINUX_BACKENDS
 noinst_PROGRAMS += zfixbench
 zfixbench_SOURCES = zfixbench.cc
 zfixbench_CPPFLAGS = -DZFIX_XDP_MODULE='"$(abs_top_builddir)/zpkt/xdp/.libs/libZpkt_xdp.so"' \

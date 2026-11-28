@@ -648,7 +648,7 @@ struct EvtName {
 using ZquicLogDiag = ZquicLog_::Diag;
 using ZquicLogParams = ZquicLog_::Params;
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 
 class ZquicAPI ZquicLogSink {
 public:
@@ -1218,7 +1218,7 @@ inline void ZquicLog(ZquicLogger::Trace &trace, L &&l) {
   ZquicLogger::log(trace, ZuFwd<L>(l));
 }
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 #define ZquicLOG(trace, msg) \
   do { \
     if (ZquicLogger::enabled()) { \

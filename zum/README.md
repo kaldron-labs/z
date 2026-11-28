@@ -468,7 +468,7 @@ certificate and hostname verification remain enabled.
 Build the module with the normal Z build:
 
 ```sh
-./z.config /opt/z
+./zconfig /opt/z
 make -j
 make install
 ```

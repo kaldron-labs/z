@@ -13,6 +13,7 @@ LDADD = $(top_builddir)/ztcp/src/libZtcp.la $(top_builddir)/zutcp/src/libZutcp.l
 	$(top_builddir)/zm/src/libZm.la \
 	$(top_builddir)/zu/src/libZu.la \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
+if PKT_XDP
 noinst_PROGRAMS = zutcp zutcpd
 zutcp_SOURCES = zutcp.cc
 zutcpd_SOURCES = zutcpd.cc
@@ -20,3 +21,4 @@ zutcpd_SOURCES = zutcpd.cc
 zutcp_CPPFLAGS = $(AM_CPPFLAGS) -DZUTCP_XDP_MODULE='"$(abs_top_builddir)/zpkt/xdp/.libs/libZpkt_xdp.so"'
 
 zutcpd_CPPFLAGS = $(AM_CPPFLAGS) -DZUTCP_XDP_MODULE='"$(abs_top_builddir)/zpkt/xdp/.libs/libZpkt_xdp.so"'
+endif

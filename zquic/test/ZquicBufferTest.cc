@@ -198,7 +198,7 @@ void testDiagAggregation()
       Zquic::Diag::streamTypeName(Zquic::StreamType::Simplex) == "Simplex",
     "diagnostic stable names mismatch");
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZuCHECK(diag.packetsRx == 1 &&
       diag.packetsTx == 1 &&
       diag.bytesRx == 100 &&

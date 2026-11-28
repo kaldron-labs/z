@@ -1,3 +1,9 @@
+if EXTERNAL_Z_BUILD_TOOLS
+ZPROTOC = $(Z_BUILD_TOOLS_DIR)/zpb/src/zprotoc
+else
+ZPROTOC = $(top_builddir)/zpb/src/zprotoc$(EXEEXT)
+endif
+
 METASOURCES = AUTO
 AM_CPPFLAGS = -I$(top_srcdir)/zu/src -I$(top_srcdir)/zm/src \
 	-I$(top_srcdir)/zt/src -I$(top_srcdir)/ze/src -I$(top_srcdir)/zf/src \
@@ -16,8 +22,8 @@ nodist_zpbexample_SOURCES = zpb-gen/note.cc zpb-gen/note.hh
 zpbexample_CPPFLAGS = $(AM_CPPFLAGS) -I$(builddir)/zpb-gen
 zpbexample-zpbexample.$(OBJEXT): zpb-gen/note.hh
 zpb-gen/note.hh zpb-gen/note.cc &: \
-	$(srcdir)/zpbexample.proto $(top_builddir)/zpb/src/zprotoc$(EXEEXT)
+	$(srcdir)/zpbexample.proto $(ZPROTOC)
 	$(AM_V_GEN)$(MKDIR_P) zpb-gen
-	$(AM_V_at)$(top_builddir)/zpb/src/zprotoc \
+	$(AM_V_at)"$(ZPROTOC)" \
 		$(srcdir)/zpbexample.proto -o zpb-gen/note
 CLEANFILES = zpb-gen/note.hh zpb-gen/note.cc

@@ -310,15 +310,14 @@ See [status](../STATUS.md) and [the plan](../../zfix_plan.md) for configuration,
 instrumentation scope and delivery evidence. Verification is scoped to Linux
 x64; ARM and Windows are outside this task.
 
-`z.config` does not forward `--with-quickfix`; supply the isolated SDK selection
-through an explicit configure site file:
+Use `zconfig -k PREFIX` to select the isolated QuickFIX installation.
 
 The release example requires matching uninstrumented dependencies already
 available. With existing ASan artifacts, preserve sanitizer compile/link flags
 and label measurements accordingly instead of applying this example unchanged.
 
 ```sh
-./z.config -L -G -P -k /tmp/zfix-qf-release/install /opt/z
+./zconfig -L -G -P -k /tmp/zfix-qf-release/install /opt/z
 make -C zfix clean
 make -C zfix -j8
 ```

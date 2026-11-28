@@ -1,6 +1,6 @@
 ACLOCAL_AMFLAGS = -I m4
 METASOURCES = AUTO
-EXTRA_DIST = TESTING.md DEPENDENCIES.md GUIDELINES.md z.config .lsan-suppressions \
+EXTRA_DIST = docs/TESTING.md docs/DEPENDENCIES.md docs/GUIDELINES.md zinstall zconfig .lsan-suppressions \
 	.valgrind/openssl.valgrind.supp .valgrind/uring.valgrind.supp \
 	.valgrind/helgrind.supp \
 	scripts/qir-build-image scripts/qir-upload-image \
@@ -15,7 +15,7 @@ if LINUX
 SUBDIRS += zdbus
 endif
 SUBDIRS += ztcp ztls
-if LINUX
+if ZUTCP
 SUBDIRS += zutcp
 endif
 SUBDIRS += zfix zquic

@@ -15,9 +15,15 @@ LDADD = $(top_builddir)/zi/test/libZiTest.la \
 	$(top_builddir)/zt/src/libZt.la $(top_builddir)/zm/src/libZm.la \
 	$(top_builddir)/zu/src/libZu.la \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
-noinst_PROGRAMS = zutcppairtest zutcppooltest zutcpstacktest zutcpiptest zutcpmxtest zutcpapptest \
-	zutcptlsapptest zutcpafptest
+noinst_PROGRAMS =
+if PKT_XDP
+noinst_PROGRAMS += zutcppairtest zutcppooltest zutcpstacktest zutcpiptest zutcpmxtest zutcpapptest \
+	zutcptlsapptest
 EXTRA_PROGRAMS = zutcpudptest
+endif
+if PKT_PACKET
+noinst_PROGRAMS += zutcpafptest
+endif
 zutcppairtest_SOURCES = zutcppairtest.cc
 zutcppooltest_SOURCES = zutcppooltest.cc
 zutcpstacktest_SOURCES = zutcpstacktest.cc
@@ -67,4 +73,4 @@ endif
 
 .PHONY: test
 test: all
-	prove $(noinst_PROGRAMS)
+	@if test -n "$(noinst_PROGRAMS)"; then prove $(noinst_PROGRAMS); fi

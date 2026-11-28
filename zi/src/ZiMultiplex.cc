@@ -135,7 +135,7 @@ private:
 #define Error(op, result, error) Log(Error, op, result, error)
 #define Warning(op, result, error) Log(Warning, op, result, error)
 
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
 ZiMultiplex::DebugBuf ZiMultiplex::debugBuf(const void *data, unsigned length)
 {
   return DebugBuf{static_cast<const uint8_t *>(data), length};
@@ -382,7 +382,7 @@ void ZiConnection::executedRecv(unsigned n)
 
   ZmAssert(!m_rxContext.completed());
 
-#ifdef ZiMultiplex_FILTER
+#if ZiMultiplex_FILTER
   if (ZuUnlikely(m_mx->filterRx(
 	  this, m_rxContext.buf->end(), n)))
     return;
@@ -446,7 +446,7 @@ void ZiConnection::sync()
 
 void ZiConnection::send()
 {
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   if (m_mx->trace()) m_mx->traceCapture();
 #endif
 
@@ -584,7 +584,7 @@ ZiMultiplex::ZiMultiplex(ZiMxParams mxParams, ZmRef<ZiMxPlugin> plugin) :
   m_txBufSize(mxParams.txBufSize()),
   m_rxQuantum(mxParams.rxQuantum()),
   m_txQuantum(mxParams.txQuantum())
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   , m_trace(mxParams.trace()),
   m_debug(mxParams.debug()),
   m_frag(mxParams.frag()),

@@ -1,10 +1,15 @@
 # Z dependencies
 
 This inventory separates production/build dependencies from optional test and
-interoperability tools. Version constraints come from [configure.ac](../configure.ac);
+interoperability tools. Native version and capability checks live in [zconfig](../zconfig);
 link requirements also appear in module `src/Makefile.am` files. Install headers,
 libraries and pkg-config metadata, not just runtime packages. Z does not require
 Boost, Folly or BDE for its production libraries.
+
+For a fresh Linux checkout, see the [zinstall instructions](../README.md#install-z-on-linux).
+Run `./zconfig` directly in an existing checkout. Interactive native setup
+can offer to install missing dependencies. Provision them in advance for
+`./zconfig --non-interactive`.
 
 ## Toolchain
 
@@ -17,7 +22,7 @@ Boost, Folly or BDE for its production libraries.
   [Automake](https://www.gnu.org/software/automake/),
   [Libtool](https://www.gnu.org/software/libtool/),
   [GNU M4](https://www.gnu.org/software/m4/), and
-  [Perl](https://www.perl.org/). `z.config -c` runs `autoreconf -i`.
+  [Perl](https://www.perl.org/). `zconfig -c` runs `autoreconf -i`.
 - A pkg-config-compatible tool for dependency discovery: either the original
   [pkg-config](https://www.freedesktop.org/wiki/Software/pkg-config/) or
   [pkgconf](https://github.com/pkgconf/pkgconf). Only one is required. The build
@@ -26,8 +31,8 @@ Boost, Folly or BDE for its production libraries.
 - [GNU Binutils](https://www.gnu.org/software/binutils/) or suitable LLVM
   tools. Linux link flags request Zstandard-compressed debug sections.
 - On Windows: [MSYS2](https://www.msys2.org/) and
-  [MinGW-w64](https://www.mingw-w64.org/); the wrapper selects LLVM's `lld`
-  linker for MinGW builds.
+  [MinGW-w64](https://www.mingw-w64.org/). For Linux-to-Windows builds, supply
+  the MinGW SDK flags and any required linker selection as target inputs.
 
 ## Required libraries
 
@@ -35,7 +40,7 @@ Boost, Folly or BDE for its production libraries.
 | --- | --- | --- |
 | [Concurrency Kit](https://concurrencykit.org/) | `ck >= 0.6` | Atomic/concurrency primitives |
 | [hwloc](https://www.open-mpi.org/projects/hwloc/) | `hwloc >= 2` | Hardware topology, affinity and NUMA placement |
-| [PCRE](https://www.pcre.org/) | Original `libpcre`, discovered by `AX_PATH_LIB_PCRE` | `ZtRegex`; PCRE2 is not a drop-in replacement for this build |
+| [PCRE](https://www.pcre.org/) | Original `libpcre`, the `libpcre` pkg-config module and `pcre_compile2` | `ZtRegex`; PCRE2 is not a drop-in replacement for this build |
 | [c-ares](https://c-ares.org/) | `libcares` | Asynchronous DNS resolution |
 | [OpenSSL](https://openssl-library.org/) | `libcrypto >= 3.5`, with working ML-KEM-768 provider/API | Embedded Ztls TLS 1.3 engine and direct Z cryptographic operations |
 | [BFD and libiberty](https://www.gnu.org/software/binutils/) | `-lbfd -liberty` in `zm/src/Makefile.am` | Backtraces and symbol handling; current Zm build links both unconditionally |
@@ -53,7 +58,7 @@ Zquic links `libZtls` for the raw handshake and negotiated packet protection.
 Its direct libcrypto calls cover functions that include Initial packet
 protection and Retry integrity.
 
-Configure checks libcrypto and verifies that it can create an
+Zconfig checks libcrypto and verifies that it can create an
 ML-KEM-768 key and initialize encapsulation. Cross-compilation defers the
 runtime check.
 
@@ -74,7 +79,7 @@ loads one of five backend modules from the configured module path.
 
 ### Solarflare ef_vi
 
-Solarflare support is optional. Enable it with `./z.config -s /opt/z` or
+Solarflare support is optional. Enable it with `./zconfig -s /opt/z` or
 `--with-sf=yes` in configure. Use the headers and ciul library from the same
 [AMD OpenOnload release](https://www.amd.com/en/support/downloads/solarflare-downloads.html/ethernet-adapters/solarflare/x4-series.html#software-and-downloads).
 The SDK targeted by the backend is OpenOnload 9.2.1.70. Install the matching
@@ -86,7 +91,7 @@ under `/usr/local/include/etherfabric` and the versioned shared library from
 the build's `lib/ciul` directory under `/usr/local/lib`. Recreate its SONAME
 and linker symlinks and run `sudo ldconfig`.
 
-Configure links an ef_vi probe as a shared object with unresolved symbols
+Zconfig links an ef_vi probe as a shared object with unresolved symbols
 disallowed. It searches the compiler's system headers and shared libraries
 by default. Set both `SF_CFLAGS` and `SF_LIBS` for another SDK location.
 A position-independent ciul archive is usable if the same probe links.
@@ -106,7 +111,8 @@ and ordinary memory.
   nftables tables (`NFT_TABLE_F_OWNER`). Interface open requires
   `CAP_NET_RAW` and `CAP_NET_ADMIN` in the governing user namespace.
 - `libZpkt_dpdk.so` additionally requires `libdpdk >= 25.11` via pkg-config.
-  The Linux `z.config` wrapper enables DPDK by default. Use `-K` to omit it.
+  Zconfig enables DPDK by default when its SDK passes the native probe. Use
+  `-K` to omit it.
   Direct `configure` builds enable DPDK with `--with-dpdk=yes`.
   The selected DPDK port requires its corresponding poll-mode driver.
   Bifurcated hardware and `net_af_packet` use the same kernel nftables ingress
@@ -117,7 +123,7 @@ and ordinary memory.
   [upstream source release](https://github.com/linux-rdma/rdma-core/releases/tag/v65.0).
   Select the installed pkg-config metadata with
   `PKG_CONFIG_PATH=/usr/local/lib/pkgconfig` when configuring.
-  Use `z.config -M` or `configure --with-mlx=yes` to enable the module.
+  Use `zconfig -M` or `configure --with-mlx=yes` to enable the module.
   A physical port requires the kernel mlx5 RDMA driver, access to its uverbs
   device, sufficient locked memory, `CAP_NET_RAW` for raw packet QPs, and
   `CAP_NET_ADMIN` for the ingress claim. The software `_loop` requires the
@@ -149,7 +155,7 @@ Native and independent-kernel fixtures also require ethtool, tcpdump and Python3
 
 | Dependency | Selection | Used for |
 | --- | --- | --- |
-| [SQLite](https://sqlite.org/) | `sqlite3 >= 3.37.0`; enabled by default; disable with `z.config -S` or `configure --without-sqlite` | Zdb SQLite backing store |
+| [SQLite](https://sqlite.org/) | `sqlite3 >= 3.37.0`; enabled by default; disable with `zconfig -S` or `configure --without-sqlite` | Zdb SQLite backing store |
 | [PostgreSQL](https://www.postgresql.org/) | `libpq >= 16`; wrapper enables it unless `-P`; direct configure requires `--with-pq=yes` | Zdb PostgreSQL backing store and PostgreSQL integration; extension builds also need server development headers/tools |
 | [GTK 3](https://www.gtk.org/) | `gtk+-3.0 >= 3.24.0`; wrapper enables it unless `-G`; direct configure uses `--with-gtk=yes` | ZGtk and GUI tooling |
 | [GNOME Keyring](https://gitlab.gnome.org/GNOME/gnome-keyring) / [Secret Service](https://specifications.freedesktop.org/secret-service/latest/) | Linux Vault keyring backend/service | Desktop credential storage and isolated Vault interoperability tests |
@@ -266,7 +272,7 @@ See [mingw/README.md](../mingw/README.md) for installation and rebuild behavior.
 
 For a nonstandard prefix, configure `PKG_CONFIG_PATH`, compiler include/library
 search paths, and the platform runtime loader consistently. See
-[z.config](../z.config) for the wrapper's feature defaults and
+[zconfig](../zconfig) for the wrapper's feature defaults and
 [configure.ac](../configure.ac) for exact checks.
 
 ## Zfix independent FIX peer

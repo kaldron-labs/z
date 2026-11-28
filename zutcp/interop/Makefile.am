@@ -9,10 +9,14 @@ LDADD = $(top_builddir)/zi/test/libZiTest.la $(top_builddir)/zi/src/libZi.la \
 	$(top_builddir)/zt/src/libZt.la $(top_builddir)/zm/src/libZm.la \
 	$(top_builddir)/zu/src/libZu.la \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
+if PKT_XDP
 noinst_PROGRAMS = zutcpkerneltest
 zutcpkerneltest_SOURCES = zutcpkerneltest.cc
+endif
 EXTRA_DIST = README.md zutcpkernelfixture.sh zutcptcp.py
 
 .PHONY: test
 test: all
+if PKT_XDP
 	prove $(noinst_PROGRAMS)
+endif

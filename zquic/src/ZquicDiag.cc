@@ -26,7 +26,7 @@ ZuCSpan Diag::streamTypeName(Zquic::StreamType::T type)
 void Diag::summary(DiagText &out) const
 {
   out.length(0);
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   out << "packetsRx=" << packetsRx <<
     " packetsTx=" << packetsTx <<
     " bytesRx=" << bytesRx <<
@@ -42,7 +42,7 @@ void Diag::summary(DiagText &out) const
     " retransmittedFrames=" << retransmittedFrames <<
     " cwnd=" << cwnd <<
     " bytesInFlight=" << bytesInFlight <<
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     " handshakeState=" << handshakeState <<
 #endif
     " openStreams=" << openStreams <<
@@ -56,7 +56,7 @@ void Diag::summary(DiagText &out) const
 void Diag::recoverySummary(DiagText &out) const
 {
   out.length(0);
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   out << "cwnd=" << cwnd <<
     " bytesInFlight=" << bytesInFlight <<
     " packetsLost=" << packetsLost <<
@@ -68,7 +68,7 @@ void Diag::recoverySummary(DiagText &out) const
 void Diag::streamSummary(DiagText &out) const
 {
   out.length(0);
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   out << "openStreams=" << openStreams <<
     " closedStreams=" << closedStreams <<
     " streamBytesRx=" << streamBytesRx <<

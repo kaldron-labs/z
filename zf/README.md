@@ -340,7 +340,7 @@ values. See [ZfCLITest.cc](test/ZfCLITest.cc) for complete examples.
 
 ## Build and tests
 
-Configure through the repository's `z.config` wrapper and build dependencies
+Configure through the repository's `zconfig` wrapper and build dependencies
 with top-level `make -j4`. The format and metadata tests live in `zf/test`:
 
 ```sh

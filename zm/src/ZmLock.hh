@@ -15,7 +15,7 @@
 
 #include <zlib/ZmPLock.hh>
 
-#if defined(ZDEBUG) && !defined(ZmLock_DEBUG)
+#if ZBuildDebug && !defined(ZmLock_DEBUG)
 #define ZmLock_DEBUG	// enable testing / debugging
 #endif
 

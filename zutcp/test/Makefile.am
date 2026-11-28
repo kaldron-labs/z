@@ -19,9 +19,9 @@ LDADD = $(top_builddir)/zi/test/libZiTest.la \
 	$(top_builddir)/zu/src/libZu.la \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
 noinst_PROGRAMS = ZutcpChecksumTest ZutcpTFOTest ZutcpISNTest ZutcpOptionsTest ZutcpConnectionTest ZutcpIPTest ZutcpAPITest ZutcpSockTest \
-	ZutcpHandshakeTest ZutcpRecoveryTest ZutcpRttLossTest \
+	ZutcpRecoveryTest ZutcpRttLossTest \
 	ZutcpConnectionStateTest ZutcpPMTUDTest \
-	ZutcpDataTest ZutcpFlowTest ZutcpBufferTest \
+	ZutcpFlowTest ZutcpBufferTest \
 	ZutcpCongestionTest ZutcpPQueueTest ZutcpLoopTest ZutcpRuntimeTest \
 	ZutcpTimerTest ZutcpRxAccountingTest ZutcpRxAdmissionTest
 noinst_HEADERS = ZutcpTestMxPlugin.hh ZutcpTestAlloc.hh ZutcpConnectionFixture.hh \
@@ -56,7 +56,10 @@ test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
 	prove $(noinst_PROGRAMS)
 
+if PKT_XDP
+noinst_PROGRAMS += ZutcpDataTest ZutcpHandshakeTest
 XDP_PRIVATE_LINK = -Wl,--no-as-needed -Wl,$(abs_top_builddir)/zpkt/xdp/.libs/libZpkt_xdp.so \
 	-Wl,-rpath,$(abs_top_builddir)/zpkt/xdp/.libs -Wl,--as-needed
 ZutcpDataTest_LDFLAGS = $(AM_LDFLAGS) $(XDP_PRIVATE_LINK)
 ZutcpHandshakeTest_LDFLAGS = $(AM_LDFLAGS) $(XDP_PRIVATE_LINK)
+endif

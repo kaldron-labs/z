@@ -26,7 +26,7 @@ using namespace ZuTestUtil;
 
 enum { TLSBufSize = Zquic::CryptoStream::MaxBufSize };
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 static ZtString<> readFile(const Zi::Path &path)
 {
   ZtString<> data;
@@ -500,7 +500,7 @@ void testZeroRTTPktDrop()
   ZuCHECK(h.type == Zquic::PktType::ZeroRTT, "0-RTT type not recognized");
 
   Zquic::Crypto server;
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   Zi::Path qlogPath = ZiFile::append(
     ZiTestResidue::dir("qlog"), "ZquicHandshakeZeroRTT.sqlog");
 	ZquicLogParams params;
@@ -514,7 +514,7 @@ void testZeroRTTPktDrop()
 	    .isServer = true,
 	    .enable0RTT = true,
 	    .alpn = "h3",
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 	    .qlogTrace = &trace
 #endif
 	  }),
@@ -525,7 +525,7 @@ void testZeroRTTPktDrop()
       server.earlyDataRejected() &&
       server.diag().zeroRTTRejected == 1,
     "0-RTT reject affected handshake readiness");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 	closeQLog(trace);
 	ZquicLogger::stop();
 	ZquicLogger::final(trace);

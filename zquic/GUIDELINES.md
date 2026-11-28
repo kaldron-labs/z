@@ -199,7 +199,7 @@ Use the same split as `ZiLog` / `ZiLOG`:
 Do not add `Zquic_LOG*`, `Zquic_DEBUG_LOG*`, or additional `ZquicLOG*` macros.
 
 `Zquic_DEBUG` is the controlling conditional compile for qlog code.  Release
-build verification must use `z.config`, then top-level `make clean`, then
+build verification must use `zconfig`, then top-level `make clean`, then
 top-level `make -j8`; do not validate release behavior with partial
 subdirectory rebuilds.
 

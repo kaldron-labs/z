@@ -264,26 +264,48 @@ and [BDE striped hash maps](https://bloomberg.github.io/bde-resources/doxygen/bd
 | [zrl](zrl/README.md), [zgtk](zgtk/README.md) | Terminal line editing/CLI and GTK application/model integration |
 | [zdash](zdash/README.md) | Telemetry dashboard; currently outside the default top-level build |
 
-## Build and explore
+## Install Z on Linux
 
-Install the requirements in [DEPENDENCIES.md](docs/DEPENDENCIES.md), then:
+From the directory where you want the source checkout, run:
 
 ```sh
-./z.config -c -G -P /opt/z
-make -j
+curl -fsSL https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall | sh
+```
+
+`zinstall` uses Git to create a shallow checkout in `./z` and runs its
+`zconfig`. With a terminal, you can change the checkout directory and choose
+build options. Run the installer as your regular user. To specify a new
+directory and clone depth, pass them after `sh -s --`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall | sh -s -- ./z-dev 10
+```
+
+The installer finishes after configuration. To build and install with the
+default checkout and user-local prefix:
+
+```sh
+cd z
+make -j8
 make install
 ```
 
-This builds without GTK or PostgreSQL, retaining SQLite. The wrapper defaults
-to GCC and an x64 Linux build. `-L` selects Clang and `-m` selects MinGW. On
-Linux, the build includes AF_PACKET and AF_XDP, `-K` omits DPDK, `-s` enables
-Solarflare ef_vi, and `-M` enables Mellanox mlx5. [Packet backend dependencies](docs/DEPENDENCIES.md#linux-packet-io)
-Its current defaults are not an ARM configuration recipe. Run `./z.config -h`
-for options and use platform-appropriate configure/compiler flags when needed.
-Installation may require permission to write the selected prefix.
+## Configure an existing checkout
 
-io_uring is enabled by default when available. Use `-u` to build without it;
-each process still checks runtime availability.
+Run `./zconfig` from the checkout to configure it again. The terminal menu
+shows defaults and skips options you already supplied. The Linux install
+prefix defaults to `$HOME/.local`. Run `./zconfig --help` for all options.
+
+For unattended builds, provision the compiler and SDKs first, then pass
+`--non-interactive`. This example configures a release build without GTK
+or PostgreSQL:
+
+```sh
+./zconfig --non-interactive --build=release --no-gtk --no-postgres "$HOME/.local"
+```
+
+See the [build guide](docs/BUILD.md) for Linux-to-Windows configuration and
+the [dependency inventory](docs/DEPENDENCIES.md) for SDK requirements.
 
 Installed headers use `<zlib/Component.hh>` and applications link the owning
 module libraries. Start with the [reflection examples](zf/README.md),

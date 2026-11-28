@@ -95,7 +95,7 @@ source batch; their builds remain deferred to M2. This target deliberately
 links core/I/O libraries rather than the stale database library. No production
 schema/codegen removal or full database acceptance is claimed yet.
 
-Build regeneration/reconfiguration must use `z.config` and preserve the current
+Build regeneration/reconfiguration must use `zconfig` and preserve the current
 configuration. The original debug invocation is historical; do not introduce
 `-d` into the retained release configuration.
 

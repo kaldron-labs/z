@@ -1061,7 +1061,7 @@ static void waitDisconnect(App &app)
   waitThread(mx, app.rxThread());
 }
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
 static ZtString<> readFile(ZuCSpan path)
 {
   ZtString<> data;
@@ -1613,7 +1613,7 @@ void testEndpointOpen()
   ZuCHECK(client.rxEvent.wait(
     [&clientLink]() { return clientLink->ready(); }, Zm::now(10)),
     "runtime client link did not become ready");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZuCHECK(diag(clientLink).rx.endpointReady == 1 &&
       !diag(clientLink).failures() &&
       !cxnDiag(clientLink).failures(),
@@ -1662,7 +1662,7 @@ void testEndpointOpen()
     "runtime TLS/ALPN state mismatch");
   ZuCHECK(clientLink->connectedCount == 1,
     "runtime client handshake completion callback mismatch");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZuCHECK(diag(clientLink).rx.handshakeComplete == 1,
     "runtime client handshake completion diagnostics mismatch");
   ZuCHECK(diag(serverLink).rx.handshakeComplete == 1,
@@ -1716,7 +1716,7 @@ void testEndpointOpen()
       "server", diag(serverLink), serverLink->crypto().diag());
   }
   ZuCHECK(streamsArrived, "runtime protected stream bytes did not arrive");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZuCHECK(diag(clientLink).tx.streamBytesTx == 21 &&
       diag(serverLink).tx.streamBytesTx == 21 &&
       diag(clientLink).tx.packetsTx >= 2 &&
@@ -1815,7 +1815,7 @@ void testEndpointOpen()
   client.final();
   server.final();
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZtString<> qlog = readFile(qlogPath.cspan());
   ZuCHECK(qlog, "endpoint runtime qlog output missing");
   ZuCHECK(qlog.find<"\"type\":\"server\"">() >= 0,
@@ -1980,7 +1980,7 @@ void testHandshakeCryptoLoss()
     bool clientReady = ready(clientLink), serverReady = ready(serverLink);
     Zquic_CheckRT_1(clientReady && serverReady,
       "loss runtime did not recover application traffic keys");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
     Zquic_CheckRT_1(serverLink && diag(serverLink).tx.retransmittedFrames,
       "loss runtime did not retransmit dropped handshake data");
 #endif
@@ -2373,7 +2373,7 @@ void testMigrationLoss()
   server.clearLinks();
   if (clientInit) client.final();
   server.final();
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   auto sizes = challengeSizes(readFile(clientQLog.cspan()));
   Zquic_CheckRT_1(sizes.p<0>() >= 2 && sizes.p<1>(),
     "initial and recovered active PATH_CHALLENGE packets must each reach 1200 bytes; "
@@ -2865,7 +2865,7 @@ void testSrvMultiCxn()
   ZuCHECK(s0->waitStreams(1, Zm::now(10)) && s1->waitStreams(1, Zm::now(10)),
     "multi runtime routed stream bytes did not arrive independently");
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   uint64_t s0Bytes = diag(s0).rx.streamBytesRx;
   uint64_t s1Bytes = diag(s1).rx.streamBytesRx;
   uint64_t failures = endpointDiag(server).failures();
@@ -2883,7 +2883,7 @@ void testSrvMultiCxn()
   auto c1Live = openStream(c1, Zquic::StreamType::Duplex);
   ZuCHECK(c0->send(c0Stale, "drop") && c1->send(c1Live, "alive"),
     "multi runtime post-close client stream sends failed");
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZuTime deliveryDeadline = Zm::now(10);
   bool dropped = server.dropEvent.wait([&server, failures]() {
     return endpointDiag(server).failures() > failures;
@@ -3156,7 +3156,7 @@ void testRetryAddrValidate(bool forceFailure = false)
   client.final();
   server.final();
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZtString<> qlog = readFile(qlogPath.cspan());
   ZuCHECK(qlog, "retry runtime qlog output missing");
   ZuCHECK(qlog.find<"zquic:retry_sent">() >= 0,
@@ -3379,7 +3379,7 @@ void testRejectedTokenQLog()
   clientLink = nullptr;
   client.final();
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZtString<> qlog = readFile(qlogPath.cspan());
   ZtString<> policyQlog = readFile(policyQlogPath.cspan());
   Zquic_CheckRT_1(qlog, "rejected-token runtime qlog output missing");
@@ -3501,7 +3501,7 @@ void testIdleTimeoutQLog()
   client.final();
   server.final();
 
-#ifdef Zquic_DEBUG
+#if Zquic_DEBUG
   ZtString<> qlog = readFile(qlogPath.cspan());
   ZuCHECK(qlog, "idle runtime qlog output missing");
   ZuCHECK(qlog.find<"quic:connection_closed">() >= 0,

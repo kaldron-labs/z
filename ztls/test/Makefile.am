@@ -4,9 +4,7 @@ AM_CPPFLAGS = -I$(top_srcdir)/zu/src -I$(top_srcdir)/zm/src \
 	-I$(top_srcdir)/zi/src -I$(top_srcdir)/ztls/src \
 	-I$(top_srcdir)/zi/test \
 	@Z_CPPFLAGS@
-ZTLS_BROTLI_LIBS = $(shell $(PKG_CONFIG) --libs libbrotlidec libbrotlienc 2>/dev/null)
-ZtlsUseBrotli ?= $(if $(ZTLS_BROTLI_LIBS),1,0)
-AM_CPPFLAGS += -DZtlsUseBrotli=$(ZtlsUseBrotli)
+AM_CPPFLAGS += $(BROTLI_CFLAGS) -DZtlsUseBrotli=$(ZtlsUseBrotli)
 AM_CXXFLAGS = @Z_CXXFLAGS@
 AM_LDFLAGS = @Z_LDFLAGS@
 LDADD = $(top_builddir)/zi/test/libZiTest.la \

@@ -45,7 +45,7 @@
 #include <ZmHeapTest.hh>
 #endif
 
-#if defined(ZDEBUG) && !defined(ZmHeap_DEBUG)
+#if ZBuildDebug && !defined(ZmHeap_DEBUG)
 #define ZmHeap_DEBUG
 #endif
 

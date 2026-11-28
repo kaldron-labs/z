@@ -10,18 +10,19 @@ LDADD = $(top_builddir)/zfb/src/libZfb.la $(top_builddir)/zi/src/libZi.la $(top_
 	$(top_builddir)/zm/src/libZm.la $(top_builddir)/zu/src/libZu.la \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ \
 	@FB_INTEROP_LIBS@
+if HAVE_FB_INTEROP
 noinst_PROGRAMS = zdbmsginterop
-.PHONY: fb-deps
-fb-deps:
-	pkg-config --exists 'flatbuffers >= 24'
-$(am_zdbmsginterop_OBJECTS): | fb-deps
 zdbmsginterop_SOURCES = zdbmsginterop.cc
 $(am_zdbmsginterop_OBJECTS): dbmsg_generated.h
 dbmsg_generated.h: $(srcdir)/dbmsg.fbs
-	flatc --cpp --cpp-std c++17 -o . $<
+	"$(FLATC)" --cpp --cpp-std c++17 -o . $<
 CLEANFILES = dbmsg_generated.h
+endif
+
 EXTRA_DIST = dbmsg.fbs README.md results.txt
 
 .PHONY: test
 test: all
+if HAVE_FB_INTEROP
 	prove ./zdbmsginterop
+endif

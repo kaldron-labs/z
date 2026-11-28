@@ -10,7 +10,9 @@ LDADD = $(top_builddir)/zpkt/src/libZpkt.la \
 	$(top_builddir)/zt/src/libZt.la $(top_builddir)/zm/src/libZm.la \
 	$(top_builddir)/zu/src/libZu.la \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
+if PKT_XDP
 noinst_PROGRAMS = zpktpacket
 zpktpacket_SOURCES = zpktpacket.cc
 zpktpacket_CPPFLAGS = $(AM_CPPFLAGS) -DZPKT_MODULE='"$(abs_top_builddir)/zpkt/xdp/.libs/libZpkt_xdp.so"'
+endif
 EXTRA_DIST = README.md zpktfixture.sh

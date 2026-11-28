@@ -15,9 +15,6 @@
 
 #include <zlib/ZmScheduler.hh>
 
-#if defined(ZDEBUG) && !defined(ZiMultiplex_DEBUG)
-#define ZiMultiplex_DEBUG
-#endif
 #ifdef linux
 #define ZiMultiplex_EPoll
 #endif
@@ -75,7 +72,7 @@ public:
     { m_requestHash = id; return ZuMv(*this); }
   ZiMxParams &&cxnHash(const char *id)
     { m_cxnHash = id; return ZuMv(*this); }
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   ZiMxParams &&trace(bool b) { m_trace = b; return ZuMv(*this); }
   ZiMxParams &&debug(bool b) { m_debug = b; return ZuMv(*this); }
   ZiMxParams &&frag(bool b) { m_frag = b; return ZuMv(*this); }
@@ -104,7 +101,7 @@ public:
   ZuCSpan listenerHash() const { return m_listenerHash; }
   ZuCSpan requestHash() const { return m_requestHash; }
   ZuCSpan cxnHash() const { return m_cxnHash; }
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   bool trace() const { return m_trace; }
   bool debug() const { return m_debug; }
   bool frag() const { return m_frag; }
@@ -126,7 +123,7 @@ private:
   const char		*m_listenerHash = "ZiMultiplex.ListenerHash";
   const char		*m_requestHash = "ZiMultiplex.RequestHash";
   const char		*m_cxnHash = "ZiMultiplex.CxnHash";
-#ifdef ZiMultiplex_DEBUG
+#if ZiMultiplex_DEBUG
   bool			m_trace = false;
   bool			m_debug = false;
   bool			m_frag = false;

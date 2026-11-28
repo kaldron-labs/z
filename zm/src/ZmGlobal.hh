@@ -26,7 +26,7 @@ extern "C" {
   ZmExtern void ZmGlobal_atexit();
 }
 
-#ifdef ZDEBUG
+#if ZBuildDebug
 class ZuVStream;
 #endif
 
@@ -39,7 +39,7 @@ public:
 protected:
   ZmGlobal() :
     m_type(typeid(void)),
-#ifdef ZDEBUG
+#if ZBuildDebug
     m_name(nullptr),
 #endif
     m_next(nullptr) { }
@@ -49,14 +49,14 @@ protected:
 
 private:
   std::type_index	m_type;		// type index
-#ifdef ZDEBUG
+#if ZBuildDebug
   const char		*m_name;	// type name
 #endif
   ZmGlobal		*m_next;	// level linked list
 
   static ZmGlobal *add(
       std::type_index type, unsigned level, ZmGlobal *(*ctor)());
-#ifdef ZDEBUG
+#if ZBuildDebug
   static void dump(ZuVStream &);
 #endif
 
@@ -65,7 +65,7 @@ private:
       ZmGlobal *global = static_cast<ZmGlobal *>(new T());
       const std::type_info &info = typeid(T);
       global->m_type = std::type_index(info);
-#ifdef ZDEBUG
+#if ZBuildDebug
       global->m_name = info.name();
 #endif
       return global;
