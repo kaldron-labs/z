@@ -346,7 +346,8 @@ private:
 	  !m_candidate.appID || !m_candidate.roleIDs) continue;
       auto apps = m_db->apps;
       apps->run(0, [self = ZmRef<AuthorityLoad>{this}, apps]() mutable {
-	apps->find<0>(0, ZuFwdTuple(self->m_candidate.appID), [
+	auto key = ZuMvTuple(self->m_candidate.appID);
+	apps->find<0>(0, ZuMv(key), [
 	    self = ZuMv(self)](ZdbRowRef<App> app) mutable {
 	  if (!app || !app->data().audience ||
               app->data().state != State::Active || app->data().owner) {
@@ -565,7 +566,8 @@ private:
     if (m_interactive && m_data.user.source == UserSource::External) {
       auto users = m_db->users;
       users->run(0, [self = ZmRef<AuthorityLoad>{this}, users]() mutable {
-        users->find<2>(0, ZuFwdTuple(UserSource::Local, self->m_data.user.name),
+        UserTable::Key<2> key{ZuFwdTuple(UserSource::Local, self->m_data.user.name)};
+        users->find<2>(0, ZuMv(key),
           [self = ZuMv(self)](ZdbRowRef<User> row) mutable {
             // Presence wins even for pending/suspended local accounts. Never
             // reinterpret an external session as authentication of that user.

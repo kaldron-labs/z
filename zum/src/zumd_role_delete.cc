@@ -88,7 +88,8 @@ private:
     if (m_ok && m_count == PageSize) {
       m_count = 0;
       m_table->run(0, [self = ZmRef<RoleScan>{this}]() mutable {
-	self->m_table->template nextRows<KeyID>(self->m_key, false, PageSize,
+	auto key = self->m_key;
+	self->m_table->template nextRows<KeyID>(ZuMv(key), false, PageSize,
 	  [self = ZuMv(self)](ZuUnion<void, Tuple> result, unsigned count) mutable {
 	    self->receive_(ZuMv(result), count);
 	  });
@@ -126,7 +127,8 @@ public:
     if (!m_ifMatch) { finish_(428, "precondition_required"); return; }
     auto apps = m_db->apps;
     apps->run(0, [self = ZmRef<RoleDelete>{this}, apps]() mutable {
-      apps->find<0>(0, ZuFwdTuple(self->m_appID), [self = ZuMv(self)](
+      auto key = ZuMvTuple(self->m_appID);
+      apps->find<0>(0, ZuMv(key), [self = ZuMv(self)](
 	  ZdbRowRef<App> row) mutable {
 	if (!row) { self->finish_(404, "not_found"); return; }
 	if (row->data().owner || row->data().version == UINT64_MAX ||
@@ -144,7 +146,8 @@ private:
   {
     auto roles = m_db->roles;
     roles->run(0, [self = ZmRef<RoleDelete>{this}, roles]() mutable {
-      roles->find<0>(0, ZuFwdTuple(self->m_appID, self->m_roleID),
+      auto key = ZuMvTuple(self->m_appID, self->m_roleID);
+      roles->find<0>(0, ZuMv(key),
 	[self = ZuMv(self)](ZdbRowRef<Role> row) mutable {
 	  if (!row) { self->finish_(404, "not_found"); return; }
 	  String etag{"\"v"};
@@ -207,7 +210,8 @@ private:
     if (ok) { finish_(200); return; }
     auto roles = m_db->roles;
     roles->run(0, [self = ZmRef<RoleDelete>{this}, roles]() mutable {
-      roles->find<0>(0, ZuFwdTuple(self->m_appID, self->m_roleID),
+      auto key = ZuMvTuple(self->m_appID, self->m_roleID);
+      roles->find<0>(0, ZuMv(key),
 	[self = ZuMv(self)](ZdbRowRef<Role> row) mutable {
 	  if (row && row->data().version != self->m_version)
 	    self->finish_(412, "precondition_failed");

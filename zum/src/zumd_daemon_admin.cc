@@ -1006,7 +1006,8 @@ private:
     m_change.app.id = m_change.before.appID;
     auto apps = m_db->apps;
     apps->run(0, [self = ZmRef<AppEdit>{this}, apps]() mutable {
-      apps->find<0>(0, ZuFwdTuple(self->m_change.app.id),
+      auto key = ZuMvTuple(self->m_change.app.id);
+      apps->find<0>(0, ZuMv(key),
 	[self = ZuMv(self)](ZdbRowRef<App> row) mutable {
 	  if (row) self->m_change.app = row->data();
 	  else self->m_change.app.version = 0;
@@ -1018,8 +1019,8 @@ private:
   void record_()
   {
     table_()->run(0, [self = ZmRef<AppEdit>{this}]() mutable {
-      self->table_()->template find<0>(0,
-	ZuFwdTuple(self->m_change.app.id, self->m_change.before.id),
+      auto key = ZuMvTuple(self->m_change.app.id, self->m_change.before.id);
+      self->table_()->template find<0>(0, ZuMv(key),
 	[self = ZuMv(self)](ZdbRowRef<ZuDecay<decltype(ZuDeclVal<Edit>().before)>> row) mutable {
 	  if (row) self->m_change.before = row->data();
 	  else self->m_change.before.version = 0;
@@ -1771,7 +1772,8 @@ private:
   {
     auto apps = m_db->apps;
     apps->run(0, [self = ZmRef<AssignmentChange>{this}, apps]() mutable {
-      apps->find<0>(0, ZuFwdTuple(self->m_appID), [self = ZuMv(self)](
+      auto key = ZuMvTuple(self->m_appID);
+      apps->find<0>(0, ZuMv(key), [self = ZuMv(self)](
 	  ZdbRowRef<App> row) mutable {
 	self->m_change.appID = self->m_appID;
 	self->m_change.userID = self->m_userID;
@@ -1787,7 +1789,8 @@ private:
   {
     auto members = m_db->assignments;
     members->run(0, [self = ZmRef<AssignmentChange>{this}, members]() mutable {
-      members->find<0>(0, ZuFwdTuple(self->m_appID, self->m_userID), [
+      auto key = ZuMvTuple(self->m_appID, self->m_userID);
+      members->find<0>(0, ZuMv(key), [
 	  self = ZuMv(self)](ZdbRowRef<Assignment> row) mutable {
 	auto &change = self->m_change;
 	change.oldRoles = row ? row->data().roleIDs : IDVec{};
@@ -1891,7 +1894,8 @@ public:
     }
     auto apps = m_db->apps;
     apps->run(0, [self = ZmRef<ActionAdd>{this}, apps]() mutable {
-      apps->find<0>(0, ZuFwdTuple(self->m_appID), [self = ZuMv(self)](
+      auto key = ZuMvTuple(self->m_appID);
+      apps->find<0>(0, ZuMv(key), [self = ZuMv(self)](
           ZdbRowRef<App> row) mutable { self->app_(ZuMv(row)); });
     });
   }
@@ -2084,7 +2088,8 @@ public:
   {
     m_count = 0;
     m_table->run(0, [self = ZmRef<CatalogRetire>{this}, first]() mutable {
-      self->m_table->template nextRows<0>(self->m_key, first, PageSize,
+      auto key = self->m_key;
+      self->m_table->template nextRows<0>(ZuMv(key), first, PageSize,
 	[self = ZuMv(self)](ZuUnion<void, Tuple> result, unsigned count) mutable {
 	  self->receive_(ZuMv(result), count);
 	});
@@ -2159,7 +2164,8 @@ public:
     }
     auto apps = m_db->apps;
     apps->run(0, [self = ZmRef<CatalogPublish>{this}, apps]() mutable {
-      apps->find<0>(0, ZuFwdTuple(self->m_appID), [self = ZuMv(self)](
+      auto key = ZuMvTuple(self->m_appID);
+      apps->find<0>(0, ZuMv(key), [self = ZuMv(self)](
 	  ZdbRowRef<App> row) mutable {
 	if (!row || row->data().state != State::Active || row->data().owner) {
 	  self->fail_(404, "not_found", "application not found");
@@ -2312,7 +2318,8 @@ private:
     String name = m_input.catalog.actions[index].name;
     table->run(0, [self = ZmRef<CatalogPublish>{this}, table, index,
 	name = ZuMv(name)]() mutable {
-      table->find<1>(0, ZuFwdTuple(self->m_appID, ZuMv(name)), [
+      auto key = ZuMvTuple(self->m_appID, ZuMv(name));
+      table->find<1>(0, ZuMv(key), [
 	  self = ZuMv(self), index](ZdbRowRef<Action> row) mutable {
 	if (row) {
 	  auto action = row->data();
@@ -2377,7 +2384,8 @@ private:
     String name = m_input.catalog.roles[index].name;
     table->run(0, [self = ZmRef<CatalogPublish>{this}, table, index,
 	name = ZuMv(name), actions = ZuMv(actions)]() mutable {
-      table->find<1>(0, ZuFwdTuple(self->m_appID, ZuMv(name)), [
+      auto key = ZuMvTuple(self->m_appID, ZuMv(name));
+      table->find<1>(0, ZuMv(key), [
 	  self = ZuMv(self), index, actions = ZuMv(actions)](
 	    ZdbRowRef<Role> row) mutable {
 	if (row) {
@@ -2506,7 +2514,8 @@ private:
     auto table = m_db->clientAccess;
     table->run(0, [self = ZmRef<CatalogPublish>{this}, table, index,
 	 roleIDs = ZuMv(roleIDs), clientID = String{clientID}]() mutable {
-      table->find<0>(0, ZuFwdTuple(ZuMv(clientID), self->m_appID),
+      auto key = ZuMvTuple(ZuMv(clientID), self->m_appID);
+      table->find<0>(0, ZuMv(key),
 	[self = ZuMv(self), index, roleIDs = ZuMv(roleIDs)](
 	    ZdbRowRef<ClientAccess> row) mutable {
 	  if (row) {

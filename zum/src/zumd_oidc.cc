@@ -429,9 +429,10 @@ private:
     auto identities = m_db->extIdentities;
     identities->run(0, [self = ZmRef<OIDCUserLoad>{this},
         identities]() mutable {
-      identities->find<0>(0, ZuFwdTuple(self->m_providerID,
-          self->m_issuer, self->m_subject), [self = ZuMv(self)](
-            ZdbRowRef<ExtIdentity> row) mutable {
+      ExtIdentityTable::Key<0> key{
+        ZuFwdTuple(self->m_providerID, self->m_issuer, self->m_subject)};
+      identities->find<0>(0, ZuMv(key), [self = ZuMv(self)](
+          ZdbRowRef<ExtIdentity> row) mutable {
         if (row && !row->data().owner) {
           self->load_2(row->data().userID);
           return;

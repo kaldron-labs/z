@@ -509,7 +509,7 @@ private:
       assignments->run(0, [self = ZmRef<AuthorizeFinish>{this},
           assignments, user = ZuMv(user), cred = ZuMv(cred),
           grant = ZuMv(grant)]() mutable {
-        auto key = ZuFwdTuple(grant.appID, user.id);
+        auto key = ZuMvTuple(grant.appID, user.id);
         assignments->find<0>(0, ZuMv(key), [self = ZuMv(self),
             user = ZuMv(user), cred = ZuMv(cred),
             grant = ZuMv(grant)](ZdbRowRef<Assignment> row) mutable {
@@ -677,7 +677,8 @@ private:
     auto users = m_db->users;
     users->run(0, [self = ZmRef<AuthorizeSessionFinish>{this}, users,
 	grant = ZuMv(grant)]() mutable {
-      users->find<0>(0, ZuFwdTuple(self->m_session.userID), [self = ZuMv(self),
+      auto key = ZuMvTuple(self->m_session.userID);
+      users->find<0>(0, ZuMv(key), [self = ZuMv(self),
 	  grant = ZuMv(grant)](ZdbRowRef<User> row) mutable {
 	self->user_(ZuMv(row), ZuMv(grant));
       });
@@ -711,8 +712,8 @@ private:
     auto assignments = m_db->assignments;
     assignments->run(0, [self = ZmRef<AuthorizeSessionFinish>{this},
 	assignments, grant = ZuMv(grant)]() mutable {
-      assignments->find<0>(0,
-	ZuFwdTuple(grant.appID, self->m_user.id), [self = ZuMv(self),
+      auto key = ZuMvTuple(grant.appID, self->m_user.id);
+      assignments->find<0>(0, ZuMv(key), [self = ZuMv(self),
 	  grant = ZuMv(grant)](ZdbRowRef<Assignment> row) mutable {
 	if (!row || row->data().state != State::Active || row->data().owner) {
 	  self->finish_(OAuthError::AccessDenied, {});
@@ -728,7 +729,8 @@ private:
     auto policies = m_db->authPolicies;
     policies->run(0, [self = ZmRef<AuthorizeSessionFinish>{this}, policies,
 	grant = ZuMv(grant)]() mutable {
-      policies->find<0>(0, ZuFwdTuple(grant.appID), [self = ZuMv(self),
+      auto key = ZuMvTuple(grant.appID);
+      policies->find<0>(0, ZuMv(key), [self = ZuMv(self),
 	  grant = ZuMv(grant)](ZdbRowRef<AuthPolicy> row) mutable {
 	if (!row || row->data().state != State::Active || row->data().owner ||
 	    row->data().providerID != self->m_session.providerID ||
@@ -747,7 +749,8 @@ private:
     auto providers = m_db->providers;
     providers->run(0, [self = ZmRef<AuthorizeSessionFinish>{this}, providers,
 	grant = ZuMv(grant)]() mutable {
-      providers->find<0>(0, ZuFwdTuple(self->m_session.providerID), [
+      auto key = ZuMvTuple(self->m_session.providerID);
+      providers->find<0>(0, ZuMv(key), [
 	  self = ZuMv(self), grant = ZuMv(grant)](
 	    ZdbRowRef<Provider> row) mutable {
 	if (!row || row->data().state != State::Active || row->data().owner ||
@@ -766,8 +769,8 @@ private:
     auto evidence = m_db->evidence;
     evidence->run(0, [self = ZmRef<AuthorizeSessionFinish>{this}, evidence,
 	grant = ZuMv(grant)]() mutable {
-      evidence->find<0>(0, ZuFwdTuple(grant.appID, self->m_user.id,
-	  self->m_session.providerID), [self = ZuMv(self), grant = ZuMv(grant)](
+      auto key = ZuMvTuple(grant.appID, self->m_user.id, self->m_session.providerID);
+      evidence->find<0>(0, ZuMv(key), [self = ZuMv(self), grant = ZuMv(grant)](
 	    ZdbRowRef<Evidence> row) mutable {
 	if (!row || row->data().owner || !row->data().eligible ||
 	    row->data().deadline <= self->m_config.now ||
@@ -789,8 +792,8 @@ private:
     auto maps = m_db->roleMaps;
     maps->run(0, [self = ZmRef<AuthorizeSessionFinish>{this}, maps,
 	grant = ZuMv(grant)]() mutable {
-      maps->selectRows<0>(ZuFwdTuple(grant.appID,
-	  self->m_session.providerID), AuthorityScanLimit::RoleMappingsScan,
+      auto key = ZuMvTuple(grant.appID, self->m_session.providerID);
+      maps->selectRows<0>(ZuMv(key), AuthorityScanLimit::RoleMappingsScan,
           [self, grant = ZuMv(grant)](
 	    ZuUnion<void, Tuple> result, unsigned count) mutable {
 	if (result.template is<Tuple>()) {
@@ -1143,8 +1146,10 @@ private:
           self->finish_(OAuthError::AccessDenied, {});
           return;
         }
-        loadGrantAuth(self->m_db, Grant{self->m_grant},
-          Client{row->data()}, false, {}, self->m_config.now,
+        auto db = self->m_db;
+        Grant grant{self->m_grant};
+        auto now = self->m_config.now;
+        loadGrantAuth(db, ZuMv(grant), Client{row->data()}, false, {}, now,
           [self = ZuMv(self)](int error, AuthorityData data) mutable {
             self->authority_(error, ZuMv(data));
           });
