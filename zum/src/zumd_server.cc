@@ -1526,8 +1526,8 @@ void Server::passkeyBegin_0(
   String setCookie = setCookie_(cookie);
   if (cookie.mutable_()) ZuClear(cookie);
   auto admit = m_admit;
-  admit(start, [
-    credit = work, this, app = ZuMv(app), start = ZuMv(start), binding = ZuMv(binding),
+  auto admitted = [
+    credit = work, this, app = ZuMv(app), start, binding = ZuMv(binding),
       setCookie = ZuMv(setCookie), done](
       PasskeyAdmission admission) mutable {
     auto work = ZuMv(credit);
@@ -1536,7 +1536,8 @@ void Server::passkeyBegin_0(
 	auto work = ZuMv(credit);
 	done->finish(ZuMv(reply));
       });
-  });
+  };
+  admit(ZuMv(start), ZuMv(admitted));
 }
 
 void Server::passkeyBegin_1(
