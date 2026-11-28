@@ -460,15 +460,29 @@ def check_reset(directory, direction, packets, request):
             assert p['payload'] == request[offset:offset + len(p['payload'])]
             seen[offset:offset + len(p['payload'])] = b'\1' * len(p['payload'])
     assert all(seen)
-    resets = [p for p in packets if p['flags'] & 4]
-    assert len(resets) == 1
+    resets = sorted((p for p in packets if p['flags'] & 4), key=lambda p: p['time'])
+    assert len(resets) == 1 or (direction == 'kernel-client' and len(resets) == 2)
     reset = resets[0]
     assert reset['side'] == 'server' and reset['flags'] == 0x14 and not reset['payload']
     assert reset['seq'] == (base + 260) & MASK32 and reset['ack'] == peer
     ack = min((p for p in packets if p['side'] == 'client' and p['flags'] & 16 and
                p['ack'] == (base + 260) & MASK32 and p['time'] < reset['time']),
               key=lambda p: p['time'])
-    assert not any(p['side'] == 'client' and p['time'] > reset['time'] for p in packets)
+    late = [p for p in packets if p['side'] == 'client' and p['time'] > reset['time']]
+    closed_reply = None
+    if len(resets) == 2:
+        # The kernel closed on linger-zero while a final window ACK was in flight.
+        trigger, = late
+        reply_reset = resets[1]
+        assert trigger['flags'] == 0x10 and not trigger['payload']
+        assert trigger['seq'] == reset['ack'] and trigger['ack'] == reset['seq']
+        assert reply_reset['side'] == 'server' and reply_reset['flags'] == 0x04
+        assert reply_reset['seq'] == trigger['ack'] and reply_reset['time'] > trigger['time']
+        assert not (reply_reset['ack'] or reply_reset['window'] or
+                    reply_reset['options'] or reply_reset['payload'])
+        closed_reply = {'ack_time': trigger['time'], 'reset_time': reply_reset['time']}
+    else:
+        assert not late
     observed = json.loads((directory / 'reset-observation.json').read_text())
     assert any(p['frame'] == observed['ack_frame'] for p in packets)
     native_side = 'client' if direction == 'native-client' else 'server'
@@ -489,6 +503,7 @@ def check_reset(directory, direction, packets, request):
         assert int(seeded[0]) > 0 and retired[0][0] == seeded[0]
         assert int(retired[0][1]) != int(seeded[0]) and int(retired[0][1]) > 0
     return {'prefix_bytes': 260, 'ack_time': ack['time'], 'reset_time': reset['time'],
+            'post_close_host_reset': closed_reply,
             'local_error': 1311768467463790320 if direction == 'native-client' else None,
             'fixture_seeded_history': direction == 'kernel-client',
             'actual_reset_options': reset['options'],
