@@ -301,7 +301,7 @@ void Connection::write(ZuBSpan data, ZiSockAddr peer)
       state->output.post();
       return false;
     }
-    io.init(ZiTxFn{[state, data, original = buf.ptr(),
+    auto complete = ZiTxFn{[state, data, original = buf.ptr(),
 	backing = buf->data_(), skip = buf->skip, size = buf->size,
 	owner = buf->owner](ZiTxContext &io) {
       if (state->udp && (!io.buf || io.buf.ptr() != original ||
@@ -313,7 +313,8 @@ void Connection::write(ZuBSpan data, ZiSockAddr peer)
       io.complete();
       output->post();
       return true;
-    }}, ZuMv(buf), destination, ZiTOS{uint8_t(0x28)});
+    }};
+    io.init(ZuMv(complete), ZuMv(buf), destination, ZiTOS{uint8_t(0x28)});
     return true;
   }});
 }

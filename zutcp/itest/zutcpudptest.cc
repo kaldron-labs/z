@@ -161,7 +161,7 @@ void Connection::write(ZuBSpan payload, ZiSockAddr peer, bool expectRefusal)
       state->output.post();
       return false;
     }
-    io.init(ZiTxFn{[state, payload, expectRefusal, original = buf.ptr(),
+    auto complete = ZiTxFn{[state, payload, expectRefusal, original = buf.ptr(),
 	backing = buf->data_(), skip = buf->skip, size = buf->size,
 	owner = buf->owner](ZiTxContext &io) {
       if (state->udp && (!io.buf || io.buf.ptr() != original ||
@@ -175,7 +175,8 @@ void Connection::write(ZuBSpan payload, ZiSockAddr peer, bool expectRefusal)
       io.complete();
       output->post();
       return true;
-    }}, ZuMv(buf), peer, ZiTOS{uint8_t(0x28)});
+    }};
+    io.init(ZuMv(complete), ZuMv(buf), peer, ZiTOS{uint8_t(0x28)});
     return true;
   }});
 }
