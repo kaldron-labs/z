@@ -125,8 +125,8 @@ def native_packet(frame, origins):
     return packet
 
 
-def with_sack(frame, ranges):
-    """Replace only SACK TLVs; retain actual timestamp/echo and variable TCP header."""
+def with_sack(frame, ranges, window=None):
+    """Replace SACK TLVs and an optional advertised window, preserving timestamps."""
     packet = wire_tcp(frame)
     tcp = packet['tcp']
     old_head = (tcp[12] >> 4) * 4
@@ -153,6 +153,8 @@ def with_sack(frame, ranges):
     assert len(kept) <= 40
     tcp = bytearray(tcp[:20] + kept + tcp[old_head:])
     tcp[12] = ((20 + len(kept)) // 4) << 4 | (tcp[12] & 15)
+    if window is not None:
+        tcp[14:16] = window.to_bytes(2, 'big')
     tcp[16:18] = b'\0\0'
     ip = bytearray(frame[14:])
     if frame[12:14] == b'\x08\x00':
@@ -208,14 +210,15 @@ def reneging_fault(directory, client_port, server_port):
 
     def forward(frame, packet, ranges, name):
         # Forward only observed held receiver feedback; standard TCP has no packet ID.
-        if name.startswith('reneged-sack'):
-            assert packet['window'] == events[0]['window'] and packet['window']
+        # Keep duplicate ACKs at the primer window even if Rx credit was returned.
+        window = events[0]['window'] if ranges else packet['window']
+        assert window
         wire = tcp_packet(frame, packet['wire_seq'], b'', 0x10,
                             tsval=latest_ts.get('server'))
         base = packet['ack_base']
         blocks = [((base + ranges[0][0]) & MASK32,
                    (base + ranges[-1][1]) & MASK32)] if ranges else []
-        wire = with_sack(wire, blocks)
+        wire = with_sack(wire, blocks, window)
         # Only this test socket carries the namespace-local classifier mark.
         filters = tc('-s', 'filter', 'show', 'dev', client_port, 'parent', '1:')
         (out / 'feedback-filter').write_text(filters)
@@ -229,7 +232,7 @@ def reneging_fault(directory, client_port, server_port):
                        'monotonic': forwarded_mono,
                        'source_packet_sha256': hashlib.sha256(frame).hexdigest(),
                        'source_flags': packet['flags'],
-                       'window': packet['window']})
+                       'window': window, 'source_window': packet['window']})
         (out / (name + '.source.packet')).write_bytes(frame)
 
     tc('filter', 'add', 'dev', client_port, 'parent', '1:', 'protocol', 'all',
@@ -507,6 +510,7 @@ def sack_check(directory, mode):
                            for when, frame in frames)
             assert a['wire_seq'] == b['wire_seq'] and a['wire_ack'] == b['wire_ack']
             assert a['options'].get(8) == b['options'].get(8)
+            assert a['window'] == event['source_window'] and b['window'] == event['window']
             assert b['flags'] == 0x10 and not b['data']
             assert any(frame == forwarded for unused, frame in frames)
         selective = (out / 'reneged-sack.packet').read_bytes()
