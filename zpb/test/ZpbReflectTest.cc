@@ -965,7 +965,7 @@ static void testDependencies()
   enumSet.files[0].syntax = "proto3";
   ZuCheck(validEnumSet());
 
-  char fileNames[64][16];
+  char fileNames[64][21];
   DescSet manyFiles;
   auto addFiles = [&](unsigned from, unsigned to) {
     for (unsigned i = from; i < to; ++i) {
@@ -1055,7 +1055,7 @@ static void testSymbolNames()
   descriptor.files[1].messages.push(ZuMv(outer));
   ZuCheck(!valid());
 
-  char msgNames[64][8];
+  char msgNames[64][12];
   FileDesc typeFile;
   typeFile.name = "many-types.proto";
   typeFile.package = "demo";
