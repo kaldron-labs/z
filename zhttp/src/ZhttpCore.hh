@@ -669,9 +669,9 @@ struct ResponseData : MessageRecord {
 
 // Ready responses use generated list nodes; ordered H1 replies have separate
 // tree links in the same embedded record, without another allocation.
+inline uint64_t responseSequence(const ResponseData &response) { return response.sequence; }
 using ResponseList = ZmList<ResponseData,
-  ZmListKey<[](const ResponseData &response) { return response.sequence; },
-    ZmListNode<MessageRecord, ZmListShadow<>>>>;
+  ZmListKey<responseSequence, ZmListNode<MessageRecord, ZmListShadow<>>>>;
 struct ResponseRecord : ResponseList::Node,
     ZmRBTree_NodeExt<ResponseRecord, true> { };
 
