@@ -175,7 +175,7 @@ suites you intend to run; [TESTING.md](TESTING.md) covers environment and ports.
 | [Python 3](https://www.python.org/), [cryptography](https://cryptography.io/), [Tomli](https://github.com/hukkin/tomli) | Integration drivers; Zum cryptographic fixtures; independent TOML parser (must support the TOML 1.1 cases in the fixture) |
 | [Go](https://go.dev/) | REST and MCP reference peers; versions are declared in each `go.mod` |
 | [FlatBuffers](https://github.com/google/flatbuffers) and `flatc` | `flatbuffers >= 24`; explicit Zfb/Zdb/Ztc interoperability and comparison targets only |
-| [Protocol Buffers](https://github.com/protocolbuffers/protobuf) and `protoc` | `protobuf >= 25`; explicit Zpb interoperability target only |
+| [Protocol Buffers](https://github.com/protocolbuffers/protobuf) and `protoc` | Zpb interoperability requires `protobuf >= 25`. The Zgrpc Go interop peer uses `protoc` with the Go plugins listed in its [README](../zgrpc/interop/README.md). |
 | [curl](https://curl.se/), [Caddy](https://caddyserver.com/), [nghttp2](https://nghttp2.org/) (`nghttp`, `nghttpd`), [h2spec](https://github.com/summerwind/h2spec), [darkhttpd](https://github.com/emikulic/darkhttpd) | HTTP reference clients, servers and conformance/compatibility fixtures; curl needs the protocol support being exercised |
 | [Docker](https://www.docker.com/), [QUIC Interop Runner](https://github.com/quic-interop/quic-interop-runner) | Containerized QUIC/HTTP interoperability |
 | [ngtcp2](https://github.com/ngtcp2/ngtcp2), [quiche](https://github.com/cloudflare/quiche), [quic-go](https://github.com/quic-go/quic-go), [MsQuic](https://github.com/microsoft/msquic) | External QIR peers, selected by runner configuration |
