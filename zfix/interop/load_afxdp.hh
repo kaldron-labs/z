@@ -59,22 +59,32 @@ inline bool attachAFXDP(Zpkt::Env *env, ZiMultiplex &mx, bool encrypted)
     return false;
   }
   auto enabled = getenv("ZFIX_INTEROP_AFXDP");
-  auto index = enabled && !strcmp(enabled, "1") ? if_nametoindex("zfixio") : 0;
-  if (!index) {
-    ZiLOG(Error, "zfix", "AF_XDP peers require afxdp-fixture.sh and the zfixio veth");
+  auto config = getenv("ZFIX_INTEROP_PACKET_CONFIG");
+  const char *interface = getenv("ZFIX_INTEROP_PACKET_INTERFACE");
+  if (!interface) interface = "zfixio";
+  unsigned ifindex = if_nametoindex(interface);
+  if ((!config && (!enabled || strcmp(enabled, "1"))) || !ifindex) {
+    ZiLOG(Error, "zfix", "native peers require a configured packet fixture interface");
     return false;
   }
-  auto cf = ZpktTest::config(ZFIX_XDP_MODULE, "zfixio", mx.params().nThreads());
-  try { env->init(cf.ptr()); }
+  try {
+    if (config)
+      env->init(ZfCf::scan(ZuCSpan{config}).p<1>().ptr());
+    else
+      env->init(ZpktTest::config(ZFIX_XDP_MODULE, interface, mx.params().nThreads()).ptr());
+  }
   catch (ZeException &e) { ZiLogEvent(e); return false; }
-  auto opened = env->nif(&mx, "zfixio");
+  auto opened = env->nif(&mx, interface);
   if (opened.is<ZeException>()) { ZiLogEvent(ZuMv(opened).p<ZeException>()); return false; }
-  ZmRef<Zpkt::Nif> xdp = opened.p<Zpkt::Nif *>();
+  ZmRef<Zpkt::Nif> nif = opened.p<Zpkt::Nif *>();
   auto tcp = static_cast<Zutcp::MxPlugin *>(mx.plugin());
-  try { tcp->init(&mx, env, ZmRef<Zpkt::Nif>{xdp}, Zutcp::MxParams{.packetCount = count}); }
+  try {
+    tcp->init(&mx, env, ZmRef<Zpkt::Nif>{nif},
+      Zutcp::MxParams{.packetCount = count, .routingIfindex = ifindex});
+  }
   catch (ZeException &e) {
-    xdp->final();
-    if (auto error = xdp->error()) ZiLogEvent(ZuMv(error));
+    nif->final();
+    if (auto error = nif->error()) ZiLogEvent(ZuMv(error));
     ZiLogEvent(ZuMv(e)); return false;
   }
   // TLS requests this packet type internally. Register it once at the selected
@@ -87,7 +97,8 @@ inline bool readyAFXDP(ZiMultiplex &mx)
 {
   auto tcp = static_cast<Zutcp::MxPlugin *>(mx.plugin());
   if (!tcp || !tcp->ready()) return false;
-  std::cout << "{\"event\":\"tcp_backend\",\"backend\":\"Zutcp/AF_XDP\","
+  auto backend = getenv("ZFIX_INTEROP_PACKET_CONFIG") ? "Zutcp/Zpkt" : "Zutcp/AF_XDP";
+  std::cout << "{\"event\":\"tcp_backend\",\"backend\":\"" << backend << "\","
     "\"ready\":true,\"poolCount\":" << afxdpPoolCount() << "}\n" << std::flush;
   return true;
 }
