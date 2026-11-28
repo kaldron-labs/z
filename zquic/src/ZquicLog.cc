@@ -992,9 +992,9 @@ ZquicLogger::ZquicLogger()
 
 ZquicLogger::~ZquicLogger()
 {
-  // Do not use ZmSelf(): TLS may already be in teardown.
+  // The writer join is the completion fence. Thread-local state may already be gone.
   if (m_lifecycle.thread && m_lifecycle.thread.tid() != Zm::getTID()) {
-    Engine::stop();
+    Engine::stop({});
     m_lifecycle.thread.join();
   }
   if (!m_coordination.ring.closed()) m_coordination.ring.close();
