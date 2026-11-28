@@ -15,6 +15,22 @@ Its TLS key-exchange list offers X25519 when OpenSSL provides it, followed by
 P-256. `libZtls` supports ticket resumption after a group-mismatch
 HelloRetryRequest and rejects 0-RTT on that path.
 
+## UDP providers
+
+Zquic uses the UDP and typed packet allocator interfaces in `ZiMultiplex`.
+Use the default kernel UDP provider, or on Linux initialize Zutcp on the
+same multiplexer before initializing the QUIC hub. Zutcp carries QUIC's
+protected UDP payloads over the selected Zpkt backend, with AF_PACKET,
+AF_XDP, DPDK, Solarflare ef_vi, and Mellanox mlx5 available as packet paths.
+QUIC connection, stream, and recovery logic stays in Zquic.
+[Zutcp application integration](../zutcp/README.md#application-integration) ·
+[Zpkt backend selection](../zpkt/README.md#modules-and-named-interfaces)
+
+The native UDP queue fixture exercises protected packet submission,
+backpressure, and backing release through Zutcp. Adapter-specific wire
+coverage is documented with the packet and transport fixtures.
+[Zquic integration tests](itest/README.md) · [Zutcp native fixtures](../zutcp/itest/README.md)
+
 This file is a map for navigating the implementation.  Required review rules
 for editing `zquic` live in `zquic/GUIDELINES.md`.
 

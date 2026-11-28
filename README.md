@@ -8,6 +8,27 @@ reflection metadata, buffers, scheduling and resource tuning, so applications
 can carry data from a socket through a codec into storage without assembling
 unrelated runtime frameworks.
 
+## User-mode networking from Ethernet to TCP and QUIC
+
+On Linux, Z integrates raw Ethernet I/O, user-mode transports, and application
+protocols through the same I/O runtime. **Zpkt** supports AF_PACKET, AF_XDP,
+DPDK, direct AMD Solarflare `ef_vi`, and direct NVIDIA Mellanox `mlx5` verbs
+as loadable backends. Applications select an adapter through
+`Zpkt::Env` and keep the same `ZiMultiplex` interfaces. [Zpkt backend guide](zpkt/README.md)
+
+**Zutcp** runs TCP/IP and UDP over Zpkt. **Zquic** can run over Zutcp's UDP
+provider on the same packet path, bringing user-mode QUIC streams and recovery
+to applications such as Zhttp's HTTP/3 stack. Zquic also supports kernel UDP
+through `ZiMultiplex`. [Zutcp integration](zutcp/README.md) · [Zquic transport](zquic/README.md)
+
+The integrated path shares Rx and Tx scheduling, typed packet allocators,
+batched queue service, and explicit buffer ownership across layers. On
+supported datapaths, registered packet backing can pass between the NIC and
+the transport without a packet-data copy. Copy modes and checksum offloads
+depend on the selected adapter, driver, and device. [Packet I/O contract](zpkt/INTERFACE.md)
+
+## Platforms and developer resources
+
 Z targets current GCC and Clang in GNU C++23 mode on Linux and Windows
 (MSYS2/MinGW), with x64 and ARM as target architectures. It combines templates
 and headers with versioned shared libraries/DLLs. Development is active;
@@ -89,11 +110,8 @@ Explicit Rx and Tx ownership, pooled [`ZiIOBuf`](https://github.com/kaldron-labs
 placement carry through the transport and application layers. [Zi](https://github.com/kaldron-labs/z/blob/main/zi/src/ZiProgram.hh) also supplies
 file I/O, asynchronous DNS resolution, logging integration and allocation tuning.
 
-[`ZiMultiplex`](https://github.com/kaldron-labs/z/blob/main/zi/src/ZiMultiplex.hh) is Z's I/O reactor (epoll / IOCP); it supports plugin replacement of the kernel TCP/IP + UDP stack.
-
-[`Zutcp`](https://github.com/kaldron-labs/z/blob/main/zutcp/src/Zutcp.hh) is a user-mode TCP/IP stack running on raw Ethernet [`Zpkt`](https://github.com/kaldron-labs/z/blob/main/zpkt/src/Zpkt.hh) that can be plugged into Z's reactor [`ZiMultiplex`](https://github.com/kaldron-labs/z/blob/main/zi/src/ZiMultiplex.hh) (**work in progress**)
-
-[`Zpkt`](https://github.com/kaldron-labs/z/blob/main/zpkt/src/Zpkt.hh) provides raw Ethernet packet I/O through loadable AF_XDP and DPDK backends, with explicit environment ownership and named network interfaces.
+`ZiMultiplex` also accepts the user-mode TCP/IP and UDP provider described under
+[user-mode networking](#user-mode-networking-from-ethernet-to-tcp-and-quic).
 
 ### Compile-time strings, matching and reflection
 
@@ -222,15 +240,15 @@ and [BDE striped hash maps](https://bloomberg.github.io/bde-resources/doxygen/bd
 | [ze](ze/README.md) | Framework error handling: platform errors, event and log vocabulary; Zi supplies asynchronous log sinks |
 | [zf](zf/README.md) | Structured metadata and format adapters |
 | [zi](zi/README.md) | Framework I/O: files, sockets, DNS, multiplexing, pooled buffers, shared-memory rings and heap tuning |
-| [zpkt](zpkt/README.md) | Linux packet I/O with AF_XDP/DPDK plugins, registered arenas and raw packet pools |
-| [zutcp](zutcp/README.md) | User-mode TCP/IP stack over Zpkt on Linux, integrated with ZiMultiplex; implementation in progress |
+| [zpkt](zpkt/README.md) | Linux Ethernet packet I/O through AF_PACKET, AF_XDP, DPDK, Solarflare ef_vi and Mellanox mlx5 |
+| [zutcp](zutcp/README.md) | Linux user-mode TCP/IP and UDP over Zpkt through ZiMultiplex |
 | [zv](zv/README.md) | Framework server-side utilities: configuration trees, TOML/YAML and runtime parameter binding |
 | [zpb](zpb/README.md) | Protobuf implementation: native codec and schema compiler |
 | [zfb](zfb/README.md) | Flatbuffers: native codec and schema compiler |
 | [zdbus](zdbus/README.md) | D-Bus clients, servers and typed message routing: Linux-only |
 | [ztcp](ztcp/README.md) | Asynchronous TCP links |
 | [ztls](ztls/README.md) | TLS transport, cryptography and credential storage |
-| [zquic](zquic/README.md) | QUIC transport: streams, recovery, flow control, path migration and qlog |
+| [zquic](zquic/README.md) | QUIC over kernel UDP or Zutcp UDP, with streams, recovery, flow control, migration and qlog |
 | [zhttp](zhttp/README.md) | HTTP/1.1, HTTP/2 and HTTP/3: applications, pools and streams |
 | [zws](zws/README.md) | Websockets over H1/H2/H3 |
 | [zrest](zrest/README.md) | REST APIs: typed request/response catalogs, clients/servers and SSE |
@@ -257,7 +275,9 @@ make install
 ```
 
 This builds without GTK or PostgreSQL, retaining SQLite. The wrapper defaults
-to GCC and an x64 Linux build; `-L` selects Clang and `-m` selects MinGW. On Linux, `-M` enables Mellanox support.
+to GCC and an x64 Linux build. `-L` selects Clang and `-m` selects MinGW. On
+Linux, the build includes AF_PACKET and AF_XDP, `-K` omits DPDK, `-s` enables
+Solarflare ef_vi, and `-M` enables Mellanox mlx5. [Packet backend dependencies](docs/DEPENDENCIES.md#linux-packet-io)
 Its current defaults are not an ARM configuration recipe. Run `./z.config -h`
 for options and use platform-appropriate configure/compiler flags when needed.
 Installation may require permission to write the selected prefix.

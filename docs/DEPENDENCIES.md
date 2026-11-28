@@ -68,6 +68,10 @@ libssl. Its framework closure is Zu, Zm, Zt, Ze, Zf, Zi and Zpkt.
 
 ## Linux packet I/O
 
+Applications link the common packet interface in `libZpkt`. Each `Zpkt::Env`
+loads one of five backend modules from the configured module path.
+[Zpkt module configuration](../zpkt/README.md#modules-and-named-interfaces)
+
 ### Solarflare ef_vi
 
 Solarflare support is optional. Enable it with `./z.config -s /opt/z` or
@@ -94,8 +98,7 @@ the hugepage and queue resources requested by the selected driver and
 datapath. The reserved software-loop interface needs only userspace libraries
 and ordinary memory.
 
-Applications link the common packet interface in `libZpkt`. Each `Zpkt::Env`
-loads one backend from the configured module path. [Zpkt module configuration](../zpkt/README.md#modules-and-named-interfaces)
+### AF_XDP, AF_PACKET, DPDK, and Mellanox
 
 - `libZpkt_xdp.so` builds on Linux and uses the kernel AF_XDP and BPF APIs directly.
 - `libZpkt_afp.so` uses the Linux packet socket and nftables netdev ingress
@@ -109,7 +112,6 @@ loads one backend from the configured module path. [Zpkt module configuration](.
   Bifurcated hardware and `net_af_packet` use the same kernel nftables ingress
   support and `CAP_NET_ADMIN` as AFP. Bifurcated ports also require PMD
   flow isolation and a wildcard Ethernet flow with a queue action.
-
 - `libZpkt_mlx.so` requires `libibverbs` and `libmlx5` via pkg-config.
   Install rdma-core v65.0 into `/usr/local` using the
   [upstream source release](https://github.com/linux-rdma/rdma-core/releases/tag/v65.0).

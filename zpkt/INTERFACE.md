@@ -23,13 +23,13 @@ supplies its own geometry. The backend opens resources during construction.
 There is no separate Nif initialization method. Creation failure publishes no
 child or cache entry and preserves structured errors.
 
-After initialization and before device creation, `Env::loopback() const` queries
-`Plugin::loopback() const`. Its default is false, as used by AF_XDP and
-AF_PACKET. DPDK returns true and accepts `_loop` for a configured `net_ring`
-port. The exact name `_loop` bypasses host resolution in either case.
-Unsupported backends return a structured error. A supported backend obtains
-the geometry from its port. The cache and multiplexer rules apply to
-`_loop`, and `lo` is an ordinary host name.
+After initialization and before device creation, `Env::loopback() const`
+queries the loaded plugin. AF_XDP and AF_PACKET return false. DPDK reports
+support and needs a `_loop` entry backed by a `net_ring` port to open it.
+Solarflare and Mellanox report support when a software `_loop` entry is
+configured. The exact name `_loop` bypasses host resolution. Unsupported opens
+return a structured error. The cache and multiplexer rules also apply to
+`_loop`. The name `lo` follows ordinary host lookup.
 
 The recipient immediately acquires a `ZmRef<Nif>` from a successful result.
 A new Nif is initialized, stopped and unallocated. Env owns a
@@ -155,9 +155,11 @@ submission per slot. The Tx owner can submit up to the multiplexer's
 defaults `txQuantum` to 64 and clamps higher values to that limit. Device
 capacity may reduce the accepted prefix. The returned count accepts exactly
 that many leading entries. The caller retains the remaining entries in
-resubmittable form. DPDK makes one PMD call for the prepared prefix and
-AF_PACKET makes one nonblocking `sendmmsg()` call for its prepared prefix,
-retrying an interruption before progress while running. AF_XDP publishes the
+resubmittable form. DPDK submits the prepared prefix in one PMD call.
+AF_PACKET submits it in one nonblocking `sendmmsg()` call and retries an
+interruption before progress while running. Solarflare pushes a DMA vector
+once and submits CTPIO frames individually. Mellanox commits one verbs
+batch and signals its last request. AF_XDP publishes the
 first frame through the scalar path and hands it off before preparing frame
 two. Each call starts at one, then admits groups with targets 2, 4, 8, 16,
 32 and 64, bounded by remaining input and capacity. It publishes a short

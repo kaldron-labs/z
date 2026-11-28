@@ -114,7 +114,7 @@ horizontally to compare columns.
   - [I/O telemetry](#io-telemetry)
 - [Zpkt - Linux raw Ethernet packet I/O](#zpkt---linux-raw-ethernet-packet-io)
   - [Packet interfaces and buffer ownership](#packet-interfaces-and-buffer-ownership)
-  - [AF_XDP and DPDK plugins](#af_xdp-and-dpdk-plugins)
+  - [Packet backends](#packet-backends)
 - [Zutcp - User-mode TCP/IP stack](#zutcp---user-mode-tcpip-stack)
   - [User-mode TCP/IP stack](#user-mode-tcpip-stack)
   - [TCP connection and recovery](#tcp-connection-and-recovery)
@@ -4705,7 +4705,7 @@ interface to implement TCP/IP. [Module guide and configuration examples](../zpkt
   <td>Partial: <a href="https://www.boost.org/doc/libs/latest/libs/pool/doc/html/index.html">Boost.Pool</a> pools memory blocks.</td>
   <td>Partial: <a href="https://github.com/meta/folly/blob/main/folly/io/IOBuf.h"><code>folly::IOBuf</code></a> shares buffer storage.</td>
   <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlbb/bdlbb_pooledblobbufferfactory.h"><code>bdlbb::PooledBlobBufferFactory</code></a> supplies pooled buffers.</td>
-  <td>Backend-specific: AF_XDP UMEM frames or DPDK mbufs.</td>
+  <td>Backend-specific, including AF_XDP UMEM, DPDK mbufs, registered NIC buffers, and copying packet sockets.</td>
 </tr>
 <tr valign="top">
   <td><a href="../zpkt/src/Zpkt.hh"><code>Zpkt::Nif</code></a> runs <code>rx()</code> on the Rx owner until a wake or error. The callback recipient owns each frame until it returns the frame to the Rx pool. The Tx owner checks <code>txReady()</code> before rewriting a retained frame, submits it with <code>send()</code> and retires submissions with <code>pollTx()</code>.</td>
@@ -4724,19 +4724,17 @@ the pool can reuse the slot only after both references are released. A stopped
 Nif keeps its pools for restart. Keep the scheduler running through stop, return outstanding buffers, then
 call `Env::final()` to finalize its interfaces and plugin. [Lifecycle and ownership](../zpkt/INTERFACE.md)
 
-## AF_XDP and DPDK plugins
+## Packet backends
 
-| Facility | AF_XDP (`libZpkt_xdp.so`) | DPDK (`libZpkt_dpdk.so`) |
-| --- | --- | --- |
-| Interface selection | The map key names the Linux interface. While active, the BPF program redirects all ingress frames, including IPv4, IPv6 and ARP, to AF_XDP sockets by Rx queue. | The map key names the Linux interface that supplies the MTU and MAC. The required `port` field names the DPDK Ethernet device, claimed exclusively until Nif finalization. The plugin initializes DPDK's process-wide Environment Abstraction Layer (EAL). |
-| Packet storage and queues | One registered UMEM backs all pools. Each interface queue has Rx and FILL rings. Queue zero carries Tx and completions. | Native mbuf pools back one Rx queue and one Tx queue. An accepted send gives the poll-mode driver a reference to the submitted mbuf. |
-| Scheduling | Rx spins (`spin` defaults to 4096), then waits in epoll. A required `txSid` assigns a sender slot distinct from the multiplexer’s Rx and Tx owners. | Uses the existing Rx and Tx owners. After `spin` empty probes (default 1000), Rx parks for up to `rxInterval` microseconds (default 50). Zero interval selects continuous polling. |
-| Build | Built on Linux using the kernel AF_XDP and BPF interfaces directly. | Requires `libdpdk >= 25.11`. On Linux, `z.config` enables it by default and `-K` disables it. Direct `configure` builds opt in with `--with-dpdk=yes`. |
+Zpkt loads AF_PACKET, AF_XDP, DPDK, direct Solarflare ef_vi, or direct
+Mellanox mlx5 verbs through the same Linux packet interface. The backend
+determines the backing storage, queue layout, and wait policy.
+[Backend matrix](../zpkt/README.md#modules-and-named-interfaces)
 
-Query `zeroCopy()` for the active copy mode and `tcpChksumOffload()` after each
-start for the enabled TCP checksum mode. With offload active, the caller supplies
-the TCP pseudo-header seed. Otherwise it supplies the complete checksum.
-[AF_XDP implementation](../zpkt/xdp/ZpktXdp.cc) · [DPDK implementation](../zpkt/dpdk/ZpktDpdkNif.cc)
+Query `zeroCopy()` for the reported copy mode and query `tcpChksumOffload()`
+and `udpChksumOffload()` after start. On an enabled checksum path, the caller
+provides the pseudo-header seed for supported frames. Software paths use the
+complete checksum. [Checksum and ownership contract](../zpkt/INTERFACE.md#packet-service)
 
 # Zutcp - User-mode TCP/IP stack
 

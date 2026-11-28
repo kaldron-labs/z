@@ -1,7 +1,8 @@
 # Zpkt isolated tests
 
-Build the configured dependency source layers, common `zpkt/src`, `zpkt/afp`, `zpkt/xdp`
-and configured `zpkt/dpdk` before the default `zpkt/test` target, then run
+Build the configured dependencies, common `zpkt/src`, and the enabled
+AF_PACKET, AF_XDP, DPDK, Solarflare, and Mellanox modules before the default
+`zpkt/test` target, then run
 `make -C zpkt/test test`. Follow the [scoped rebuild](../../zpkt_rebuild.md)
 with one eight-job jobserver. These TAP programs need no network privileges:
 

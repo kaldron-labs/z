@@ -1,9 +1,15 @@
 # Zutcp: User-mode TCP/IP stack
 
-Zutcp is a Linux user-mode TCP and UDP transport integrated with `ZiMultiplex`, using
-[Zpkt](../zpkt/README.md) for AF_PACKET, AF_XDP or DPDK packet I/O. It targets short FIX order,
-execution and market-data messages while keeping the existing Zi connection,
-allocator and application framing interfaces.
+Zutcp runs TCP/IP and UDP in user mode on Linux as a `ZiMultiplex` provider.
+It uses Zpkt for raw Ethernet I/O through AF_PACKET, AF_XDP, DPDK, direct
+Solarflare `ef_vi`, or direct Mellanox `mlx5` verbs. Applications keep the Zi
+connection, allocator, and framing interfaces. The shared packet pools and
+Rx/Tx scheduling support latency-sensitive workloads such as FIX order and
+market-data traffic. [Zpkt backends](../zpkt/README.md#modules-and-named-interfaces)
+
+The UDP provider also carries [Zquic](../zquic/README.md) traffic over the
+selected Zpkt backend. QUIC owns its streams, packet protection, and recovery
+and uses the same `ZiMultiplex` UDP interface.
 
 The native transport uses standard TCP headers/options and raw application payload.
 Selected IPv4/IPv6 native and real Linux-kernel peer fixtures validate transfer,
@@ -62,16 +68,17 @@ segment-lifetime assumptions; it does not create an unlimited wire epoch.
 
 ## Application integration
 
-Configure the multiplexer’s Rx, Tx, and XDP sender slots before constructing it.
+Configure the multiplexer’s Rx and Tx owners before constructing it. AF_XDP
+also needs a separate sender slot.
 Retain an intrusive `Zpkt::Env` and load its configured plugin before opening a
 named Nif synchronously on that stopped multiplexer. A successful
-open exposes the interface index, MTU, and Rx queue count. Move XDP into
-`Zutcp::MxPlugin::init` on the same multiplexer before XDP allocation or start.
+open exposes the interface index, MTU, and Rx queue count. Move the Nif into
+`Zutcp::MxPlugin::init` on the same multiplexer before allocating or starting it.
 Inject the transport into the multiplexer constructor, and finish transport
 initialization before the first allocator request, allocation, or start attempt.
 Initialization throws `ZeException` on failure and preserves the caller’s Nif reference.
 
-The loaded Cf tree contains `module libZpkt_xdp.so` and
+The AF_XDP example loads a Cf tree with `module libZpkt_xdp.so` and
 `interfaces { veth0 { txSid 3 } }`. Handle startup `ZeException` around the whole
 application scope. Declare Env before the multiplexer so it outlives every child.
 
@@ -116,6 +123,19 @@ mx.listen(tcpListening, tcpFailed, tcpAccepted, localIP, tcpPort, 32, tcpRx);
 mx.udp(udpReady, udpFailed, localIP, udpPort, {}, 0, udpRx, ZiCxnOptions{}.udp(true));
 ```
 
+### Packet backend selection
+
+Choose the module and interface entry in the Env configuration. All five
+backends use the same Zutcp handoff and typed Rx, TxTCP, and TxUDP allocators.
+
+| Backend | Interface selection |
+| --- | --- |
+| AF_PACKET | Name the Linux interface. [Configuration](../zpkt/README.md#af_packet) |
+| AF_XDP | Name the Linux interface and set its separate `txSid`. [Configuration](../zpkt/INTERFACE.md#af_xdp) |
+| DPDK | Map the interface key to a PMD port. See the example below. |
+| Solarflare | Name a dedicated ef_vi interface and select its datapath. [Configuration](../zpkt/INTERFACE.md#solarflare) |
+| Mellanox | Name a Linux interface backed by an mlx5 RDMA port. [Configuration](../zpkt/INTERFACE.md#mellanox) |
+
 ### DPDK device selection
 
 Select `libZpkt_dpdk.so` through the same Env loader. Its configuration contains
@@ -134,9 +154,9 @@ ring port and a separately named port for its peer. Each endpoint uses its own
 Linux routing interface. Plugin construction initializes EAL. Releasing the
 final Env reference destroys it after child retirement.
 
-The TCP handoff and allocator setup are identical to AF_XDP. An identical stopped
-repeat may pass an empty Nif reference and must retain the same Env, multiplexer
-and TCP configuration. A failed handoff preserves the caller's Nif reference.
+An identical stopped repeat may pass an empty Nif reference and must retain the
+same Env, multiplexer, and TCP configuration. A failed handoff preserves the
+caller's Nif reference.
 Stop and drain children while their schedulers run, return buffers, finalize the
 multiplexer/TCP, release external Nif references, and finalize Env. Env has no
 start/stop API. TCP finalization does not finalize or release its borrowed Env.
@@ -159,7 +179,7 @@ changing transport state. A conflicting initialization returns an error.
 Close endpoints and let their callbacks drain, stop the multiplexer, and
 return any retained buffers before destroying it. The multiplexer finalizes the
 TCP/UDP plugin while its allocators are still live. The plugin in turn finalizes
-XDP, which releases the registration, arena, and device resources. This also
+the selected packet backend and releases its pools and device resources. This also
 happens when the multiplexer never starts. Stop and restart retain allocation
 and TCP history. The plugin’s binding to the multiplexer is permanent.
 
@@ -231,7 +251,7 @@ Transmit completion has four distinct boundaries:
 | --- | --- |
 | Zi completion | The native connection admitted the range to its queue. Ordinary callbacks advance their offset and select the next buffer. A marked final buffer drains through local acceptance. |
 | Source dequeue | Packetization removed the original from the producer queue and returned that queue's credit. Recovery can still retain its payload. |
-| Device retirement | AF_XDP CQ or the PMD relinquished its independent access to the submitted slot. This does not imply peer acknowledgment. |
+| Device retirement | The backend relinquished its submission lease on the packet slot. Peer acknowledgment is tracked separately. |
 | Cumulative peer ACK | TCP retires its transport retention. SACK evidence alone does not release the original backing. |
 
 Physical slot reuse waits for both caller/allocation and device leases to end.

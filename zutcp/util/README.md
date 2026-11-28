@@ -1,10 +1,11 @@
 # Select Zutcp or the regular kernel TCP backend
 
 Zutcp implements TCP for applications using this repository's `ZiMultiplex`
-connection and allocator interfaces. Install `Zutcp::MxPlugin` on the multiplexer to
-select AF_XDP or DPDK. Leave the plugin unset to use regular kernel TCP. Existing Zi/Ztcp
-application framing and callbacks remain in use. Ztls can run above either TCP
-backend; it is not a dependency of libZutcp.
+connection and allocator interfaces. Install `Zutcp::MxPlugin` on the
+multiplexer and select AF_PACKET, AF_XDP, DPDK, Solarflare, or Mellanox through
+Zpkt Env configuration. Leave the plugin unset to use kernel TCP. Both paths
+use the same Zi/Ztcp framing and callbacks and can carry Ztls.
+[Packet backend selection](../README.md#packet-backend-selection)
 
 This is an application integration choice, not an `LD_PRELOAD` library or a
 replacement implementation of arbitrary POSIX `socket()` calls. Applications
@@ -13,8 +14,8 @@ using raw kernel sockets continue to use the kernel until adapted to Zi/Ztcp. `z
 
 ## Select the transport before requesting allocators
 
-The application configures the XDP sender slot before constructing the
-multiplexer. Retain an intrusive `Zpkt::Env` before that multiplexer, initialize
+For AF_XDP, configure its sender slot before constructing the multiplexer.
+Retain an intrusive `Zpkt::Env` before that multiplexer, initialize
 it from the selected module Cf, and open an initialized Nif with
 `env->nif(&mx, name)`. Move its reference into `tcp->init(&mx, env, ZuMv(nif), params)`
 and move the initialized Zutcp plugin into the multiplexer before requesting

@@ -1,31 +1,34 @@
 # Zpkt: Linux packet I/O
 
-Zpkt supplies raw Ethernet packet service over AF_XDP, AF_PACKET and optional DPDK.
-The [interface contract](INTERFACE.md) defines its boundary. The caller supplies
-transport state, application adaptation and scheduling.
-Include `<zlib/Zpkt.hh>` for device operations and `<zlib/ZpktEnv.hh>` for
-application-owned construction. Link common `libZpkt`, `libZi` and their framework
-dependencies. Load `libZpkt_xdp.so`, `libZpkt_afp.so` or `libZpkt_dpdk.so` through Env configuration.
-production callers have no direct native-backend linkage.
-For Zi provider and transport integration see [Zutcp](../zutcp/README.md) and its
-[kernel/native quickstart](../zutcp/util/README.md), including sudo, interface
-ownership, routes and static neighbors.
-The packet backends are Linux-only.
+Zpkt supplies raw Ethernet I/O on Linux through five loadable backends. It
+provides packet pools, burst submission and completion, and named interfaces
+through `Zpkt::Env`. Applications link common `libZpkt`, `libZi`, and their
+framework dependencies. Include `<zlib/ZpktEnv.hh>` for construction and
+`<zlib/Zpkt.hh>` for device operations. [Interface contract](INTERFACE.md)
 
-The package and API naming change is breaking. Rebuild callers against the
-`Zpkt` headers and namespace, select `libZpkt_xdp.so` or `libZpkt_dpdk.so` in
-module configuration, and use `ZPKT_*` fixture/runtime settings. Backend module
-loaders resolve the `ZpktPlugin` initialization entry point.
+[Zutcp](../zutcp/README.md) provides user-mode TCP/IP and UDP over these
+adapters. [Zquic](../zquic/README.md) can use the Zutcp UDP provider through
+`ZiMultiplex`. The [Zutcp quickstart](../zutcp/util/README.md) covers privileges,
+interface ownership, routes and static neighbors.
 
 ## Modules and named interfaces
 
-Common code in `src` builds versioned `libZpkt`. The module-specific source
-directories `xdp`, `afp`, optional `dpdk`, and optional `sf` build unversioned
-libtool modules in the existing library installation directory. The
-[`sf` backend](INTERFACE.md#solarflare) builds with `z.config -s` after common
-Zpkt, independently of DPDK.
+Common code in `src` builds versioned `libZpkt`. Each available backend is an
+unversioned module that exports the `ZpktPlugin` entry point.
+
+| Backend | Module | Linux build | Packet path |
+| --- | --- | --- | --- |
+| [AF_PACKET](#af_packet) | `libZpkt_afp.so` | Included | Batched packet sockets with kernel copies |
+| [AF_XDP](INTERFACE.md#af_xdp) | `libZpkt_xdp.so` | Included | Mapped UMEM queues with driver-dependent zero-copy |
+| [DPDK](#dpdk) | `libZpkt_dpdk.so` | Enabled by `z.config` by default. Omit with `-K`. | PMD queues with native mbufs. Copy behavior depends on the PMD. |
+| [Solarflare](#solarflare-ef_vi) | `libZpkt_sf.so` | Enable with `-s` and the ef_vi SDK | Direct ef_vi queues with posted DMA or copy Rx modes and DMA or CTPIO Tx |
+| [Mellanox](#mellanox-mlx5) | `libZpkt_mlx.so` | Enable with `-M` and rdma-core | Direct mlx5 raw-packet verbs queues with registered buffers |
+
 The installed headers are `ZpktLib.hh`, `Zpkt.hh`, `ZpktPlugin.hh` and `ZpktEnv.hh`.
 Backend headers and the core query header are private.
+The multiplexer supplies `rxQuantum` and `txQuantum` for bounded batch work.
+The selected backend applies its own queue and datapath limits.
+[Batching and completion contract](INTERFACE.md#packet-service)
 
 Initialize an intrusive Env from a ZfCf tree. Initialization loads owned typed
 configuration; it creates no named device. The Cf tree can be released after init.
@@ -72,7 +75,8 @@ The factory returns an initialized, stopped, unallocated Nif. `ifindex()`, `mtu(
 `mac()` and `rxQueues()` expose its geometry. Env supplies host geometry to
 AF_XDP and AF_PACKET on a cache miss. DPDK obtains it from the native port.
 `env->loopback()` reports backend support for the reserved name `_loop`
-before any open. Only DPDK supports it, using a configured `net_ring` port.
+before any open. DPDK uses a configured `net_ring` port. Solarflare and
+Mellanox provide software loops that can run without compatible hardware.
 A same-name/multiplexer
 lookup returns the same pointer without querying or reopening, including while
 running; a different multiplexer returns a structured error. The caller acquires
@@ -137,7 +141,7 @@ See [AF_PACKET lifecycle](INTERFACE.md#af_packet-lifecycle).
 ## DPDK
 
 On Linux, `z.config` enables DPDK when configuring the tree. It requires
-`libdpdk >= 25.11` in pkg-config. Pass `-K` for an AF_XDP-only build. For direct
+`libdpdk >= 25.11` in pkg-config. Pass `-K` to omit DPDK. For direct
 `configure` invocations, enable it with `--with-dpdk=yes`.
 
 Select the DPDK module through the same Env loader:
@@ -184,6 +188,23 @@ the native ingress data room also accommodates the PMD's `framesz` packet capaci
 defaulting to 2,048 bytes. The native port MTU bounds the caller's frame size.
 See [DPDK lifecycle](INTERFACE.md#dpdk-lifecycle) and
 [software acceptance commands](itest/README.md#dpdk-software-drivers).
+
+## Solarflare ef_vi
+
+Build with `z.config -s`, select `module libZpkt_sf.so`, and add the dedicated
+Linux interface name to `interfaces`. Each entry can set `rxDepth`,
+`txDepth`, and the requested `datapath` (`native` or `express`).
+`status()` reports the effective Rx and Tx modes. TCP and UDP checksums are
+computed in software by the transport. [Configuration and lifecycle](INTERFACE.md#solarflare) ·
+[Solarflare fixtures](itest/README.md#solarflare)
+
+## Mellanox mlx5
+
+Build with `z.config -M`, select `module libZpkt_mlx.so`, and add the Linux
+interface with `rxDepth` and `txDepth` as needed. Zpkt resolves that
+interface to its mlx5 RDMA port. UDP checksum offload is available on
+capable providers. TCP checksums are computed in software.
+[Configuration and lifecycle](INTERFACE.md#mellanox) · [Mellanox fixtures](itest/README.md#mellanox-physical-wire)
 
 ## AF_XDP allocation
 
@@ -313,21 +334,21 @@ the same cleanup path and returns its originating error through `error()`.
 
 ## Verification
 
-Build the configured dependency source layers before zpkt's `src`, `afp`,
-`xdp`, configured `dpdk`, and dependent targets. Run `make -C zpkt/test test` for
+Build the configured dependency source layers before zpkt's `src`, backend
+modules, and dependent targets. Run `make -C zpkt/test test` for
 unprivileged tests. Follow the [scoped rebuild](../zpkt_rebuild.md)
 with one eight-job jobserver; do not traverse unrelated modules. See [integration tests](itest/README.md) for scoped privileged
 kernel tests and [utilities](util/README.md) for independent packet processes.
-The implementation targets Linux AF_XDP with single-frame packets fitting one
-kernel chunk. Physical NIC zero-copy requires driver support and separate hardware
-validation; veth verifies software-copy operation only.
+AF_XDP frames fit in one UMEM chunk. Its veth fixtures exercise copy mode.
+DPDK software PMDs and the Solarflare and Mellanox software loops cover
+ownership and lifecycle without a physical NIC. Validate physical wire behavior
+with the fixture for the selected backend.
 
 ### Breaking rename verification
 
 The directory, module, public headers, namespace, export macros, utilities,
-fixtures and dependent build inputs use the new names. The shared libraries are
-`libZpkt-10.0.0.so`, `libZpkt_xdp.so` and `libZpkt_dpdk.so`; both backend modules
-export `ZpktPlugin`. Callers must rebuild against this API.
+fixtures and dependent build inputs use the new names. The rename verification
+covered `libZpkt-10.0.0.so`, `libZpkt_xdp.so` and `libZpkt_dpdk.so`.
 
 Verification retained the configured Clang release build and enabled DPDK,
 using the scoped eight-job rebuild protocol:

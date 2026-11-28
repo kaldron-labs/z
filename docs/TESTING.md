@@ -88,17 +88,12 @@ sanitized or debug builds; record compiler, CPU, affinity and heap tuning.
 
 ## Zpkt packet tests
 
-With the Solarflare gate enabled, `ZpktSfTest` opens `_loop` through Env and
-exercises ef_vi operations with injected provider results. The optional
-`zpktsf_test` and `zutcpsftest` drivers are part of the Zpkt and Zutcp TAP
-suites. Both skip successfully when all three Solarflare fixture selectors
-are empty. See the [Zpkt wire fixture](../zpkt/itest/README.md#solarflare)
-and [Zutcp wire fixture](../zutcp/itest/README.md#solarflare-tcp-and-udp).
-
 After a top-level `make -j8`, run `make -C zpkt/test test` for the plugin loader,
-AF_XDP rings, pools and ownership. DPDK-enabled builds also exercise EAL
-initialization and native mbuf pools. [Zpkt unit tests](../zpkt/test/README.md)
+packet pools, ownership, and the enabled backend tests.
+[Zpkt unit tests](../zpkt/test/README.md)
 
+- **AF_PACKET** integration tests use a private veth pair to exercise burst
+  I/O, ingress ownership, and restart. [AF_PACKET fixtures](../zpkt/itest/README.md#af_packet)
 - **AF_XDP** kernel tests need a private veth fixture and the interface indices
   it creates. The active plugin redirects all ingress on the selected interface.
   `ZPKT_RUN_FIXTURE=1` enables the separate-process loop test. Check TAP for
@@ -107,6 +102,12 @@ initialization and native mbuf pools. [Zpkt unit tests](../zpkt/test/README.md)
   Linux interfaces. The `net_ring` and `net_pcap` software drivers exercise
   mbuf ownership, packet bytes, wakeups and restart without a physical NIC or
   hugepages. [DPDK fixture commands](../zpkt/itest/README.md#dpdk-software-drivers)
+- **Solarflare** unit tests use a software loop and injected ef_vi results.
+  The wire fixtures require a provisioned physical port and peer.
+  [Zpkt wire fixture](../zpkt/itest/README.md#solarflare) · [Zutcp wire fixture](../zutcp/itest/README.md#solarflare-tcp-and-udp)
+- **Mellanox** unit tests use a software loop and injected verbs results.
+  The wire fixtures require a provisioned mlx5 RDMA port and peer.
+  [Zpkt wire fixture](../zpkt/itest/README.md#mellanox-physical-wire) · [Zutcp wire fixture](../zutcp/itest/README.md#mellanox-tcp-and-udp)
 
 The independently usable [packet helper](../zpkt/util/README.md) runs veth
 request/reply with `sudo -n ./zpkt/util/zpktfixture.sh`. Its `wait`, `spin` and
@@ -125,10 +126,12 @@ interfaces, peers, affinity and actual copy mode.
 Build its dependency closure before `zutcp/src`, then the affected `test`, `util`,
 `itest`, `example`, `interop` and `bench` targets, using `-j8` in each directory.
 `make -C zutcp/test test` runs isolated TCP state, sequence, options, recovery,
-flow-control and ownership checks. The [native fixtures](../zutcp/itest/README.md)
-exercise actual AF_XDP with sudo in private namespaces; the
-[independent peer matrix](../zutcp/interop/README.md) uses actual Linux TCP in both
-roles over IPv4 and IPv6. The [quickstart](../zutcp/util/README.md) supplies the
+flow-control and ownership checks. Native fixtures cover AF_XDP and AF_PACKET
+over veth, DPDK software ports, and optional Solarflare and Mellanox hardware.
+The independent Linux TCP peer matrix covers both roles over IPv4 and IPv6.
+[Native fixtures](../zutcp/itest/README.md) · [Independent peer matrix](../zutcp/interop/README.md)
+
+The [quickstart](../zutcp/util/README.md) supplies the
 shipped launcher, privilege requirements and kernel/native application setup.
 Ztcp and Ztls application checks are optional consumers, not Zutcp dependencies.
 
