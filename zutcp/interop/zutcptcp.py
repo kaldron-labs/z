@@ -658,17 +658,47 @@ def loss_closed_reply(packets, request_size):
             'reset_time': reset['time'], 'reset_wire_seq': reset['seq']}
 
 
+def native_client_closed_reply(flow):
+    ordered = sorted(flow, key=lambda p: p['time'])
+    closing, ack, reset = ordered[-3:]
+    assert [p for p in flow if p['flags'] & 4] == [reset] and reset['side'] == 'client'
+    assert same_flow(closing, ack) and same_flow(reset, ack, True)
+    assert closing['side'] == ack['side'] == 'server' and closing['ack'] == ack['ack']
+    assert ack['flags'] == 0x10 and not ack['payload']
+    fins = [p for p in ordered[:-3] if p['side'] == 'client' and same_flow(p, ack, True) and
+            p['flags'] == 0x11 and not p['payload'] and
+            (p['seq'] + 1) & MASK32 == ack['ack'] and p['ack'] == ack['seq']]
+    assert fins and fins[-1]['time'] < closing['time'] < ack['time'] < reset['time']
+    if closing['flags'] == 0x19:
+        assert closing['payload'] and (closing['seq'] + len(closing['payload']) + 1) & MASK32 == ack['seq']
+        assert any(p['side'] == 'server' and same_flow(p, ack) and p['flags'] == closing['flags'] and
+                   p['seq'] == closing['seq'] and p['payload'] == closing['payload']
+                   for p in ordered if p['time'] < fins[0]['time'])
+    else:
+        assert closing['flags'] == 0x10 and not closing['payload'] and closing['seq'] == ack['seq']
+        assert len(fins) >= 2
+    assert reset['flags'] == 0x04 and reset['seq'] == ack['ack']
+    assert not (reset['ack'] or reset['window'] or reset['options'] or reset['payload'])
+    # The first ACK of the native FIN retired the connection before the second arrived.
+    return {'fin_time': fins[0]['time'], 'first_ack_time': closing['time'],
+            'duplicate_ack_time': ack['time'], 'reset_time': reset['time'],
+            'reset_wire_seq': reset['seq']}
+
+
 def check(directory, direction, family, profile='baseline'):
     request = (directory / 'request').read_bytes()
     count = 2 if profile in ('repeat', 'tfo', 'tfo-fallback') else 1
     assert (directory / 'client.out').read_bytes() == (b'echo: ' + request) * count
     loss_native_client = profile == 'loss' and direction == 'native-client'
+    fallback_native_client = profile == 'tfo-fallback' and direction == 'native-client'
+    baseline_native_client = profile == 'baseline' and direction == 'native-client'
     packets = []
     for side in ('server', 'client'):
         capture_log = (directory / ('to-' + side + '.capture')).read_text()
         assert '0 packets dropped by kernel' in capture_log
         for stamp, frame in capture(directory / ('to-' + side + '.pcap')):
-            packet = tcp(frame, loss_native_client or profile in ('reset', 'reorder'))
+            packet = tcp(frame, loss_native_client or fallback_native_client or baseline_native_client or
+                         profile in ('reset', 'reorder'))
             if packet is None:
                 continue
             assert packet['family'] == family
@@ -684,6 +714,8 @@ def check(directory, direction, family, profile='baseline'):
             closed_reply = loss_closed_reply(packets, len(request))
             if closed_reply:
                 report['selected']['post_close_host_reset'] = closed_reply
+        elif baseline_native_client and any(p['flags'] & 4 for p in packets):
+            report['selected']['post_close_host_reset'] = native_client_closed_reply(packets)
     else:
         starts = {}
         for p in sorted(packets, key=lambda p: p['time']):
@@ -691,6 +723,9 @@ def check(directory, direction, family, profile='baseline'):
                 key = (p['source'], p['target'], p['sport'], p['dport'])
                 starts.setdefault(key, p)
         assert len(starts) == 2, 'two actual independent TCP connections are required'
+        if fallback_native_client:
+            assert all(any(same_flow(p, first, True) for first in starts.values())
+                       for p in packets if p['flags'] & 4)
         reports, connections = [], []
         prior_done = None
         for index, first in enumerate(starts.values()):
@@ -704,8 +739,14 @@ def check(directory, direction, family, profile='baseline'):
                 prior_done = report['reset_time']
                 reports.append(report)
                 continue
+            closed_reply = None
+            if fallback_native_client and any(p['flags'] & 4 for p in flow):
+                closed_reply = native_client_closed_reply(flow)
+                flow = [p for p in flow if not p['flags'] & 4]
             report = check_flow(directory, direction, family, 'baseline', flow, request,
                                 tfo=profile in ('tfo', 'tfo-fallback'))
+            if closed_reply:
+                report['selected']['post_close_host_reset'] = closed_reply
             peer_syn = min((p for p in flow if p['side'] == 'client' and
                             p['flags'] & 0x12 == 0x12), key=lambda p: p['time'])
             ends = {'server': ((first['seq'] + len(request) + 2) & MASK32),
