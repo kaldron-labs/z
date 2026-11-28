@@ -950,7 +950,8 @@ public:
 	s << "unknown configured AF_XDP interface \"" << name << '"';
       }));
     try { return static_cast<Zpkt::Nif *>(new Nif{mx, node->val(), info}); }
-    catch (ZeException error) {
+    catch (const ZeException &cause) {
+      auto error = cause;
       auto detail = error.fn();
       error.l = ZeMsgFn{[
 	name = CfString{name}, detail = ZuMv(detail)

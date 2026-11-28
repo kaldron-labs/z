@@ -67,7 +67,8 @@ public:
       }));
     try {
       return static_cast<Zpkt::Nif *>(new Nif{m_eal, mx, entry->val(), name == "_loop"});
-    } catch (ZeException error) {
+    } catch (const ZeException &cause) {
+      auto error = cause;
       auto detail = error.fn();
       error.l = ZeMsgFn{[
 	detail = ZuMv(detail), name = CfString{name}, port = entry->val().port
