@@ -2197,6 +2197,14 @@ static void testConservativeTuplePair(bool v6)
   Zutcp::ClosedTupleKey oldKey{ZiSockAddr{local, 49152}, ZiSockAddr{remote, 18191}};
   auto before = closedRecord(client, cs, oldKey);
   auto stats = historyStats(client, cs);
+  // A late ACK from the first peer can refresh its timestamp after retirement.
+  auto sameTuple = [&before](const Zutcp::ClosedTuple &record) {
+    return before.id && before.id == record.id && before.fin == record.fin &&
+      before.txNext == record.txNext && before.rxNext == record.rxNext &&
+      before.timestamps == record.timestamps && before.lastSentTS == record.lastSentTS &&
+      record.tsRecentTime >= before.tsRecentTime &&
+      uint32_t(record.tsRecent - before.tsRecent) < uint32_t(0x80000000);
+  };
   ZuCHECK(exact && before.id && before.fin && uint32_t(before.txNext - fixedBases.seq) == 20 &&
       uint32_t(before.rxNext - fixedBases.ack) == 20 &&
       first.bytes == Message.length() && oldPeer.bytes == Message.length() &&
@@ -2213,7 +2221,7 @@ static void testConservativeTuplePair(bool v6)
   auto denied = closedRecord(client, cs, oldKey);
   auto deniedStats = historyStats(client, cs);
   ZuCHECK(refused && first.failures == 1 && first.failureFree == 1 && first.connected == 1 &&
-      listener.acceptedCount == 1 && !unsigned(first.errors) && sameHistory(before, denied) &&
+      listener.acceptedCount == 1 && !unsigned(first.errors) && sameTuple(denied) &&
       deniedStats.count == stats.count && deniedStats.inserted == stats.inserted &&
       deniedStats.evicted == stats.evicted && cs->ready() && ss->ready(),
     "actual fixed bind refusal must release its slot before failure callback "
@@ -2221,7 +2229,7 @@ static void testConservativeTuplePair(bool v6)
   ZmBlock<>{}([fixed](auto done) { fixed->abort(ZuMv(done)); });
   auto aborted = closedRecord(client, cs, oldKey);
   auto abortStats = historyStats(client, cs);
-  ZuCHECK(sameHistory(before, aborted) && abortStats.count == stats.count &&
+  ZuCHECK(sameTuple(aborted) && abortStats.count == stats.count &&
       abortStats.inserted == stats.inserted && abortStats.evicted == stats.evicted &&
       first.failures == 1 && first.disconnected == 2 && first.downs == 2 &&
       !admission(client, cs).total && !unsigned(first.errors),
@@ -2243,7 +2251,7 @@ static void testConservativeTuplePair(bool v6)
       fresh.bytes == Message.length() && newPeer.bytes == Message.length() &&
       fresh.disconnected == 1 && fresh.downs == 1 && newPeer.disconnected == 1 &&
       !unsigned(fresh.errors) && !unsigned(newPeer.errors) && listener.acceptedCount == 2 &&
-      sameHistory(before, retained) && freshRecord.id && freshRecord.id != before.id &&
+      sameTuple(retained) && freshRecord.id && freshRecord.id != before.id &&
       !admission(client, cs).total && !admission(server, ss).total &&
       listener.listening() && cs->ready() && ss->ready() && fixed,
     "automatic selection must skip retained 49152, exchange exact bytes on 49153 "
