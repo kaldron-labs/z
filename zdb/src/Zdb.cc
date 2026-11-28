@@ -1737,7 +1737,7 @@ void Cxn_::msgRead(ZiRxContext &io)
       Hdr hdr;
       memcpy(&hdr, buf->data(), sizeof(Hdr));
       unsigned length = hdr.length;
-      return length > INT_MAX - sizeof(Hdr) ? -1 : int(sizeof(Hdr) + length);
+      return (length > INT_MAX - sizeof(Hdr)) ? -1 : int(sizeof(Hdr) + length);
     },
     [](Cxn_ *cxn, const ZiRxContext &, ZmRef<ZiIOBuf> buf) -> int {
       return cxn->msgRead2(new RxBuf{ZuMv(buf)});
