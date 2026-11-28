@@ -123,7 +123,7 @@ struct Client : Ztls::Client<Client> {
   using TxPktAlloc = Zi::IOBufBuiltinAllocator<Zi::IOBufType::TxTCP, Ztls::TxPacket, 71>;
   State	&state;
   explicit Client(State &s) : state{s} { }
-  struct Link : ZmNHeap<Link>, Ztls::CliLink<Client, Link> {
+  struct Link : ZmHeap<Link>, Ztls::CliLink<Client, Link> {
   friend inline ZuStringT<"Ztls.RxPair.CliLink"> ZmNHeapID(Link *);
     using Base = Ztls::CliLink<Client, Link>;
     using Base::Base;
@@ -152,7 +152,7 @@ struct Server : Ztls::Server<Server> {
   using TxPktAlloc = Zi::IOBufBuiltinAllocator<Zi::IOBufType::TxTCP, Ztls::TxPacket, 71>;
   State	&state;
   explicit Server(State &s) : state{s} { }
-  struct Link : ZmNHeap<Link>, Ztls::SrvLink<Server, Link> {
+  struct Link : ZmHeap<Link>, Ztls::SrvLink<Server, Link> {
   friend inline ZuStringT<"Ztls.RxPair.SrvLink"> ZmNHeapID(Link *);
     using Base = Ztls::SrvLink<Server, Link>;
     using Base::Base;
@@ -168,7 +168,7 @@ struct Server : Ztls::Server<Server> {
   // Software OpenSSL keys may finish inside ASYNC_start_job. This signer
   // deliberately suspends once on an fd, then delegates the actual signature
   // to the configured key callback, making owner resume/teardown observable.
-  struct SignJob : ZmNHeap<SignJob> {
+  struct SignJob : ZmHeap<SignJob> {
   friend inline ZuStringT<"Ztls.RxPair.SignJob"> ZmNHeapID(SignJob *);
     State			*state;
     Ztls_::SignCertificate	*original;

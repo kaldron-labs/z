@@ -14,7 +14,7 @@
 
 namespace Zum {
 
-struct AppChangeSaga : public ZmNHeap<AppChangeSaga>,
+struct AppChangeSaga : public ZmHeap<AppChangeSaga>,
     public ZdbSaga<AppChangeSaga, DB> {
 friend inline ZuStringT<"Zum.AppChangeSaga"> ZmNHeapID(AppChangeSaga *);
 

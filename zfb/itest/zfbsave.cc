@@ -102,7 +102,7 @@ Zfb::AsTable<"flatctest.Wide"> Zfb_Fmt(Wide *);
 struct Child;
 struct Peer;
 Zfb::AsTable<"flatctest.Peer"> Zfb_Fmt(Peer *);
-struct Child : public ZmNHeap<Child> {
+struct Child : public ZmHeap<Child> {
 friend inline ZuStringT<"zfbsave.Child"> ZmNHeapID(Child *);
 
   uint32_t value = 0;
@@ -115,7 +115,7 @@ ZfStruct(, (Child, FB), (value, (Deflt<0>), UInt32), (label,, String), (next,, U
 ZfStructRender(, Child, Wire, value, (label, FB::ID<"child_text">), next, peer);
 Zfb::AsTable<"flatctest.Child"> Zfb_Fmt(Child *);
 
-struct Peer : public ZmNHeap<Peer> {
+struct Peer : public ZmHeap<Peer> {
 friend inline ZuStringT<"zfbsave.Peer"> ZmNHeapID(Peer *);
  ZuPtr<Child> child; };
 
@@ -127,7 +127,7 @@ Zfb::AsUnion<"flatctest.Body", Zfb::Alt<"Child", ZuPtr<Child>>,
   Zfb::Alt<"Point", Point>, Zfb::Alt<"Wide", Zfb::Values::Int128>,
   Zfb::Alt<"Bytes", Blob>> Zfb_Fmt(Body *);
 
-struct Row : public ZmNHeap<Row> {
+struct Row : public ZmHeap<Row> {
 friend inline ZuStringT<"zfbsave.Row"> ZmNHeapID(Row *);
 
   bool enabled = true;

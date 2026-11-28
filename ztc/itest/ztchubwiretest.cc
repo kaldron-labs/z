@@ -42,10 +42,10 @@
 namespace ZtcHubWireTest_ {
 
 struct Object { unsigned value = 0; };
-struct BaseObject : public ZmNHeap<BaseObject>, public Object {
+struct BaseObject : public ZmHeap<BaseObject>, public Object {
 friend inline ZuStringT<"ZDash.BaseHeap"> ZmNHeapID(BaseObject *);
 };
-struct LateObject : public ZmNHeap<LateObject>, public Object {
+struct LateObject : public ZmHeap<LateObject>, public Object {
 friend inline ZuStringT<"ZDash.LiveHeap"> ZmNHeapID(LateObject *);
 };
 

@@ -239,7 +239,7 @@ void testRecvMemSyncErrors()
 
 // Synthetic transport: all deliveries and rearming execute on the real mx Rx
 // dispatcher, through the connection's actual context and owner-directed API.
-struct RxPlugin : ZmNHeap<RxPlugin>, ZiMxPlugin {
+struct RxPlugin : ZmHeap<RxPlugin>, ZiMxPlugin {
 friend inline ZuStringT<"ZiRxTest.Plugin"> ZmNHeapID(RxPlugin *);
   unsigned rearms = 0;
   explicit RxPlugin(ZiMultiplex *mx) : ZiMxPlugin(mx) { }

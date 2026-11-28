@@ -57,7 +57,7 @@ struct SagaDB : public ZdbSagaDB {
 };
 
 // Reuse the test intent schema; runtime context is deliberately not saved.
-struct LiveSaga : public ZmNHeap<LiveSaga>, public ZdbSaga<LiveSaga, SagaDB> {
+struct LiveSaga : public ZmHeap<LiveSaga>, public ZdbSaga<LiveSaga, SagaDB> {
 friend inline ZuStringT<"Zdb.Store.LiveSaga"> ZmNHeapID(LiveSaga *);
 
   using Base = ZdbSaga<LiveSaga, SagaDB>;
@@ -141,7 +141,7 @@ ZfStruct(, (LiveSaga, FB),
   (orderID, (Ctor<0>),		UInt64));
 Zfb::AsTable<"zdbtest.fbs.LiveSaga"> Zfb_Fmt(LiveSaga *);
 
-struct BatchSaga : public ZmNHeap<BatchSaga>, public ZdbSaga<BatchSaga, SagaDB> {
+struct BatchSaga : public ZmHeap<BatchSaga>, public ZdbSaga<BatchSaga, SagaDB> {
 friend inline ZuStringT<"Zdb.Store.BatchSaga"> ZmNHeapID(BatchSaga *);
 
   using Base = ZdbSaga<BatchSaga, SagaDB>;

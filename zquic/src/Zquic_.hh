@@ -566,7 +566,7 @@ void forRxPackets(Zi::IOQueue packets, Fn &&fn) {
 
 template <typename Endpoint_>
 class EndpointCxn :
-  public ZmNHeap<EndpointCxn<Endpoint_>>,
+  public ZmHeap<EndpointCxn<Endpoint_>>,
   public ZiConnection, public EndpointTx<EndpointCxn<Endpoint_>> {
 friend inline ZuStringT<"Zquic.Endpoint.Cxn"> ZmNHeapID(EndpointCxn *);
 
@@ -1406,7 +1406,7 @@ private:
 // finalizing any adapter; packets never retain a reference to this object.
 template <typename Server_>
 class ServerEP : public Endpoint_<ServerEP<Server_>>,
-    public ZmNHeap<ServerEP<Server_>> {
+    public ZmHeap<ServerEP<Server_>> {
   friend inline ZuStringT<"Zquic.Server.Endpoint"> ZmNHeapID(ServerEP *);
 public:
   using Base = Endpoint_<ServerEP>;

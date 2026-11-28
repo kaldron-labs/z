@@ -22,7 +22,7 @@
 
 namespace Zum {
 
-class PasskeyBeginComplete : public ZmNHeap<PasskeyBeginComplete>, public ZmObject,
+class PasskeyBeginComplete : public ZmHeap<PasskeyBeginComplete>, public ZmObject,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.passkey.PasskeyBeginComplete">
   ZmNHeapID(PasskeyBeginComplete *);
@@ -55,7 +55,7 @@ private:
   EnrollmentBeginFn m_complete;
 };
 
-class PasskeyFinishComplete : public ZmNHeap<PasskeyFinishComplete>, public ZmObject,
+class PasskeyFinishComplete : public ZmHeap<PasskeyFinishComplete>, public ZmObject,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.passkey.PasskeyFinishComplete">
   ZmNHeapID(PasskeyFinishComplete *);
@@ -87,7 +87,7 @@ private:
   EnrollmentFinishFn m_complete;
 };
 
-class CapabilityResult : public ZmNHeap<CapabilityResult>, public ZmObject  {
+class CapabilityResult : public ZmHeap<CapabilityResult>, public ZmObject  {
 friend inline ZuStringT<"Zum.zumd.passkey.CapabilityResult"> ZmNHeapID(CapabilityResult *);
 
 public:
@@ -103,7 +103,7 @@ public:
   String	value;
 };
 
-class CapabilityComplete : public ZmNHeap<CapabilityComplete>, public ZmObject,
+class CapabilityComplete : public ZmHeap<CapabilityComplete>, public ZmObject,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.passkey.CapabilityComplete"> ZmNHeapID(CapabilityComplete *);
 
@@ -136,7 +136,7 @@ private:
   CapabilityFn	m_complete;
 };
 
-class EnrollmentBegin : public ZmNHeap<EnrollmentBegin>, public ZmPolymorph,
+class EnrollmentBegin : public ZmHeap<EnrollmentBegin>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.passkey.EnrollmentBegin"> ZmNHeapID(EnrollmentBegin *);
 
@@ -338,7 +338,7 @@ private:
   bool		m_done = false;
 };
 
-class EnrollmentFinish : public ZmNHeap<EnrollmentFinish>, public ZmPolymorph,
+class EnrollmentFinish : public ZmHeap<EnrollmentFinish>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.passkey.EnrollmentFinish"> ZmNHeapID(EnrollmentFinish *);
 
@@ -462,7 +462,7 @@ private:
   bool		m_done = false;
 };
 
-class CredentialBegin : public ZmNHeap<CredentialBegin>, public ZmPolymorph,
+class CredentialBegin : public ZmHeap<CredentialBegin>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.passkey.CredentialBegin"> ZmNHeapID(CredentialBegin *);
 
@@ -560,7 +560,7 @@ private:
   bool		m_done = false;
 };
 
-class CredentialFinish : public ZmNHeap<CredentialFinish>, public ZmPolymorph,
+class CredentialFinish : public ZmHeap<CredentialFinish>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.passkey.CredentialFinish"> ZmNHeapID(CredentialFinish *);
 
@@ -657,7 +657,7 @@ private:
   bool		m_done = false;
 };
 
-class RecoveryIssue : public ZmNHeap<RecoveryIssue>, public ZmPolymorph,
+class RecoveryIssue : public ZmHeap<RecoveryIssue>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.passkey.RecoveryIssue"> ZmNHeapID(RecoveryIssue *);
 
@@ -769,7 +769,7 @@ private:
   bool		m_done = false;
 };
 
-class RecoveryBegin : public ZmNHeap<RecoveryBegin>, public ZmPolymorph,
+class RecoveryBegin : public ZmHeap<RecoveryBegin>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.passkey.RecoveryBegin"> ZmNHeapID(RecoveryBegin *);
 
@@ -929,7 +929,7 @@ private:
   bool		m_done = false;
 };
 
-class RecoveryFinish : public ZmNHeap<RecoveryFinish>, public ZmPolymorph,
+class RecoveryFinish : public ZmHeap<RecoveryFinish>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.passkey.RecoveryFinish"> ZmNHeapID(RecoveryFinish *);
 

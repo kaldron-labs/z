@@ -108,7 +108,7 @@ struct ProbeApp : FIX::NullApplication {
   }
 };
 
-struct ProbeLog : ZmNHeap<ProbeLog>, FIX::Log {
+struct ProbeLog : ZmHeap<ProbeLog>, FIX::Log {
 friend inline ZuStringT<"Zfix.QFProbe.Log"> ZmNHeapID(ProbeLog *);
   ProbeState	&state;
 

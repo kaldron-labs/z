@@ -10,7 +10,7 @@
 
 namespace Zum {
 
-struct AppCleanupSaga : public ZmNHeap<AppCleanupSaga>,
+struct AppCleanupSaga : public ZmHeap<AppCleanupSaga>,
     public ZdbSaga<AppCleanupSaga, DB> {
 friend inline ZuStringT<"Zum.AppCleanupSaga"> ZmNHeapID(AppCleanupSaga *);
 

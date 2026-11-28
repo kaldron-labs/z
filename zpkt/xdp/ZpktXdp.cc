@@ -57,19 +57,19 @@ namespace Xdp {
 
 // Linux shares FILL/CQ only among sockets bound to the same (device, queue).
 // Keep a nonpublished owner on each tuple and reopen its service socket per run.
-struct Queue : public ZmNHeap<Queue> {
+struct Queue : public ZmHeap<Queue> {
 friend inline ZuStringT<"Zpkt.Queue"> ZmNHeapID(Queue *);
   Xsk owner, service;
   unsigned rxHeld = 0, quota = 0;
   bool published = false;
 };
 
-class Nif final : public ZmNHeap<Nif>, public Zpkt::Nif {
+class Nif final : public ZmHeap<Nif>, public Zpkt::Nif {
 friend inline ZuStringT<"Zpkt.Nif"> ZmNHeapID(Nif *);
 
 public:
-  using ZmNHeap<Nif>::operator new;
-  using ZmNHeap<Nif>::operator delete;
+  using ZmHeap<Nif>::operator new;
+  using ZmHeap<Nif>::operator delete;
   Nif(ZiMultiplex *mx, const NifCf &config, const NifInfo &info) :
     Zpkt::Nif{mx, info}, m_rxSpin{config.rxSpin}, m_txSpin{config.txSpin}
   {
@@ -932,12 +932,12 @@ unsigned Nif::reapTx(unsigned budget)
 }
 
 
-class Plugin final : public ZmNHeap<Plugin>, public Zpkt::Plugin {
+class Plugin final : public ZmHeap<Plugin>, public Zpkt::Plugin {
 friend inline ZuStringT<"Zpkt.Xdp.Plugin"> ZmNHeapID(Plugin *);
 
 public:
-  using ZmNHeap<Plugin>::operator new;
-  using ZmNHeap<Plugin>::operator delete;
+  using ZmHeap<Plugin>::operator new;
+  using ZmHeap<Plugin>::operator delete;
   Plugin(const ZfCf::AnyNode *cf) {
     ZfCf::handler<PluginCf>(cf).update(m_cf);
   }

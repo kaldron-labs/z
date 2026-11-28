@@ -177,7 +177,7 @@ struct SSFTransmitterConfig {
 struct SSFWork;
 namespace SSFCredit { enum { Closed = 1LL<<62, Count = Closed - 1 }; }
 
-class SSFTransmitter : public ZmNHeap<SSFTransmitter>, public ZmObject,
+class SSFTransmitter : public ZmHeap<SSFTransmitter>, public ZmObject,
     private ZmEngine<SSFTransmitter> {
   using Engine = ZmEngine<SSFTransmitter>;
   friend Engine;

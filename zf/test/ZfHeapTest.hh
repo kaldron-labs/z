@@ -15,7 +15,7 @@
 #include <zlib/ZmHeap.hh>
 
 template <ZuString ID, typename Base_>
-struct ZfHeapTest : public ZmNHeap<ZfHeapTest<ID, Base_>>, public Base_ {
+struct ZfHeapTest : public ZmHeap<ZfHeapTest<ID, Base_>>, public Base_ {
 friend inline ZuStringT<ID> ZmNHeapID(ZfHeapTest *);
 
   using Base = Base_;

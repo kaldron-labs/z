@@ -26,7 +26,7 @@
 #include <dirent.h>
 #endif
 
-class ZiAPI ZiDir : public ZmNHeap<ZiDir> {
+class ZiAPI ZiDir : public ZmHeap<ZiDir> {
 friend inline ZuStringT<"ZiDir"> ZmNHeapID(ZiDir *);
 public:
   using Path = Zi::Path;

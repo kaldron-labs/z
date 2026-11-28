@@ -11,7 +11,7 @@
 
 namespace UDPLeaseTest {
 
-struct Pool : ZmNHeap<Pool>, ZutcpTest::Pool {
+struct Pool : ZmHeap<Pool>, ZutcpTest::Pool {
 friend inline ZuStringT<"Zutcp.UDPTest.Pool"> ZmNHeapID(Pool *);
   struct Slot {
     uint8_t *data = nullptr;
@@ -21,8 +21,8 @@ friend inline ZuStringT<"Zutcp.UDPTest.Pool"> ZmNHeapID(Pool *);
   mutable ZmLock lock;
   ZtArray<Slot> slots;
   unsigned releases = 0;
-  using ZmNHeap<Pool>::operator new;
-  using ZmNHeap<Pool>::operator delete;
+  using ZmHeap<Pool>::operator new;
+  using ZmHeap<Pool>::operator delete;
   Pool(Zi::IOBufType::T type, unsigned n, unsigned bytes, unsigned head, unsigned tail,
     unsigned align) : ZutcpTest::Pool{type, n, bytes, head, tail, align, true} {
     slots.length(n);
@@ -59,7 +59,7 @@ friend inline ZuStringT<"Zutcp.UDPTest.Pool"> ZmNHeapID(Pool *);
   }
 };
 
-struct Device : ZmNHeap<Device>, ZutcpTest::Xdp {
+struct Device : ZmHeap<Device>, ZutcpTest::Xdp {
 friend inline ZuStringT<"Zutcp.UDPTest.Device"> ZmNHeapID(Device *);
   ZmRef<Pool> pool;
   ZtArray<ZtArray<uint8_t>> frames;
@@ -67,8 +67,8 @@ friend inline ZuStringT<"Zutcp.UDPTest.Device"> ZmNHeapID(Device *);
   bool refuse = false, early = false, retire = false;
   ZmAtomic<unsigned> down{0};
 
-  using ZmNHeap<Device>::operator new;
-  using ZmNHeap<Device>::operator delete;
+  using ZmHeap<Device>::operator new;
+  using ZmHeap<Device>::operator delete;
   using Xdp::Xdp;
   ZmRef<Zi::IOBufPool> bufPool(Zi::IOBufType::T type, unsigned count, unsigned size,
     unsigned head, unsigned tail, unsigned align) override

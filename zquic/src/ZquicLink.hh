@@ -65,7 +65,7 @@ using LinkDiscFns = ZmQueue<LinkDiscFn,
 
 // One pooled batch per final Rx drain; no owner reference or packet-path work.
 template <typename Stream, unsigned N>
-struct StreamCloseWork : public ZmNHeap<StreamCloseWork<Stream, N>>, public ZmObject {
+struct StreamCloseWork : public ZmHeap<StreamCloseWork<Stream, N>>, public ZmObject {
 friend inline ZuStringT<"Zquic.Stream.Close"> ZmNHeapID(StreamCloseWork *);
   ZuArray<ZmRef<Stream>, N> streams;
   LinkDiscFns completed;

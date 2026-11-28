@@ -17,10 +17,10 @@
 using namespace ZuTestUtil;
 using namespace Zutcp;
 
-struct AdmissionApp : public ZmNHeap<AdmissionApp>, public ZutcpTest::Context<> {
+struct AdmissionApp : public ZmHeap<AdmissionApp>, public ZutcpTest::Context<> {
 friend inline ZuStringT<"Zutcp.RxAdmissionTest.AdmissionApp"> ZmNHeapID(AdmissionApp *);
-  using ZmNHeap<AdmissionApp>::operator new;
-  using ZmNHeap<AdmissionApp>::operator delete;
+  using ZmHeap<AdmissionApp>::operator new;
+  using ZmHeap<AdmissionApp>::operator delete;
   unsigned demands = 0;
 
   AdmissionApp() { ZmAssert_(init(ZutcpTest::Params{&multiplex}.maxData(16))); }
@@ -36,12 +36,12 @@ friend inline ZuStringT<"Zutcp.RxAdmissionTest.AdmissionApp"> ZmNHeapID(Admissio
   }
 };
 
-struct AdmissionCxn : ZmNHeap<AdmissionCxn>,
+struct AdmissionCxn : ZmHeap<AdmissionCxn>,
   Cxn_<AdmissionApp, AdmissionCxn, TxBufAlloc<>> {
 friend inline ZuStringT<"Zutcp.Test.RxAdmission"> ZmNHeapID(AdmissionCxn *);
   using Base = Zutcp::Cxn_<AdmissionApp, AdmissionCxn, Zutcp::TxBufAlloc<>>;
-  using ZmNHeap<AdmissionCxn>::operator new;
-  using ZmNHeap<AdmissionCxn>::operator delete;
+  using ZmHeap<AdmissionCxn>::operator new;
+  using ZmHeap<AdmissionCxn>::operator delete;
   unsigned controls = 0;
 
   AdmissionCxn(AdmissionApp *app) : Base{app} { configLocalParams(app); }

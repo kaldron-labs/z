@@ -120,7 +120,7 @@ ZfStruct(, (Shared, FIX),
 ZfStructImpl(Shared);
 ZfStructImpl(Shared, FIX);
 
-struct Optional : ZmNHeap<Optional> {
+struct Optional : ZmHeap<Optional> {
   int	value = 0;
 friend inline ZuStringT<"Zfix.TestOptional"> ZmNHeapID(Optional *);
 };

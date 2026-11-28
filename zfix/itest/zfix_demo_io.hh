@@ -132,7 +132,7 @@ template <typename Net> struct Hub<Net, false> : Zfix::Server<Hub<Net, false>, D
 };
 
 template <typename Net, bool Client>
-class Link : public ZmNHeap<Link<Net, Client>>, public ZuIf<Client,
+class Link : public ZmHeap<Link<Net, Client>>, public ZuIf<Client,
     Zfix::CliLink<Hub<Net, Client>, Link<Net, Client>, Dictionary, Net>,
     Zfix::SrvLink<Hub<Net, Client>, Link<Net, Client>, Dictionary, Net>> {
 friend inline ZuStringT<"Zfix.Demo.Link"> ZmNHeapID(Link *);
@@ -147,8 +147,8 @@ friend inline ZuStringT<"Zfix.Demo.Link"> ZmNHeapID(Link *);
 
   using Jobs = ZmList<Job, ZmListHeapID<"Zfix.Demo.Jobs">>;
 public:
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   using Base::app;
 
   explicit Link(Hub<Net, Client> *hub) : Base{hub, config(Client, hub->state->options)},

@@ -10,45 +10,45 @@
 #include <zlib/ZmHeap.hh>
 
 template <typename T>
-struct Foo : public ZmNHeap<Foo<T>> {
+struct Foo : public ZmHeap<Foo<T>> {
 friend inline ZuStringT<"Foo"> ZmNHeapID(Foo *);
 
   T	value;
 };
 
 template <typename T>
-struct Bar : public ZmNHeap<Bar<T>> {
+struct Bar : public ZmHeap<Bar<T>> {
 friend inline ZuStringT<"Bar"> ZmNHeapID(Bar *);
 friend inline ZuTrue ZmNHeapSharded(Bar *);
 
   T	value;
 };
 
-struct Plain : public ZmNHeap<Plain> {
+struct Plain : public ZmHeap<Plain> {
   int	value;
 };
 struct PlainExt : public Plain {
   uint64_t	other;
 };
 
-struct EmptyID : public ZmNHeap<EmptyID> {
+struct EmptyID : public ZmHeap<EmptyID> {
 friend inline ZuStringT<""> ZmNHeapID(EmptyID *);
 
   int	value;
 };
 
-struct alignas(Zm::CacheLineSize) Aligned : public ZmNHeap<Aligned> {
+struct alignas(Zm::CacheLineSize) Aligned : public ZmHeap<Aligned> {
 friend inline ZuStringT<"ZmNHeapTest.Aligned"> ZmNHeapID(Aligned *);
   uint64_t value = 0;
 };
-struct alignas(Zm::CacheLineSize) AlignedPlain : public ZmNHeap<AlignedPlain> {
+struct alignas(Zm::CacheLineSize) AlignedPlain : public ZmHeap<AlignedPlain> {
   uint64_t value = 0;
 };
-struct alignas(Zm::CacheLineSize) AlignedEmpty : public ZmNHeap<AlignedEmpty> {
+struct alignas(Zm::CacheLineSize) AlignedEmpty : public ZmHeap<AlignedEmpty> {
 friend inline ZuStringT<""> ZmNHeapID(AlignedEmpty *);
   uint64_t value = 0;
 };
-struct alignas(Zm::CacheLineSize) AlignedOff : public ZmNHeap<AlignedOff, false> {
+struct alignas(Zm::CacheLineSize) AlignedOff : public ZmHeap<AlignedOff, false> {
   uint64_t value = 0;
 };
 

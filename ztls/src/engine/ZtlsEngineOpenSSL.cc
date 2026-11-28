@@ -215,7 +215,7 @@ static KeyExchangeBytes ecEncodePoint(const EC_GROUP *group, const EC_POINT *poi
   return pointBytes;
 }
 
-struct ECKeyExchangeContext : ZmNHeap<ECKeyExchangeContext>, KeyExchangeContext {
+struct ECKeyExchangeContext : ZmHeap<ECKeyExchangeContext>, KeyExchangeContext {
 friend inline ZuStringT<"Ztls.Engine.ECKeyExchange"> ZmNHeapID(ECKeyExchangeContext *);
   BN_CTX		*bnCtx = nullptr;
   EC_KEY		*privkey = nullptr;
@@ -404,7 +404,7 @@ Exit:
   return ret;
 }
 
-struct EVPKeyExchangeContext : ZmNHeap<EVPKeyExchangeContext>, KeyExchangeContext {
+struct EVPKeyExchangeContext : ZmHeap<EVPKeyExchangeContext>, KeyExchangeContext {
 friend inline ZuStringT<"Ztls.Engine.EVPKeyExchange"> ZmNHeapID(EVPKeyExchangeContext *);
   EVP_PKEY	*privkey;
   bool		kem;
@@ -959,7 +959,7 @@ Exit:
   return ret;
 }
 
-struct OpenSSLCipherContext : ZmNHeap<OpenSSLCipherContext>, CipherContext {
+struct OpenSSLCipherContext : ZmHeap<OpenSSLCipherContext>, CipherContext {
 friend inline ZuStringT<"Ztls.Engine.Cipher.OpenSSL"> ZmNHeapID(OpenSSLCipherContext *);
   EVP_CIPHER_CTX	*evp = EVP_CIPHER_CTX_new();
   bool			encrypt;
@@ -1040,7 +1040,7 @@ template <int Kind> struct OpenSSLCipherAlgo : CipherAlgo {
   }
 };
 
-struct OpenSSLAeadContext : ZmNHeap<OpenSSLAeadContext>, AeadContext {
+struct OpenSSLAeadContext : ZmHeap<OpenSSLAeadContext>, AeadContext {
 friend inline ZuStringT<"Ztls.Engine.AEAD.OpenSSL"> ZmNHeapID(OpenSSLAeadContext *);
   EVP_CIPHER_CTX	*evpCtx = nullptr;
   uint8_t		staticIv[Ztls_MaxIVSize];
@@ -1426,7 +1426,7 @@ template <int Kind> struct OpenSSLAeadAlgo : AeadAlgo {
   }
 };
 
-template <int Bits> struct OpenSSLHashContext : ZmNHeap<OpenSSLHashContext<Bits>>, HashContext {
+template <int Bits> struct OpenSSLHashContext : ZmHeap<OpenSSLHashContext<Bits>>, HashContext {
 friend inline ZuStringT<"Ztls.Engine.Hash"> ZmNHeapID(OpenSSLHashContext *);
   using Native = ZuIf<Bits == 256, SHA256_CTX, SHA512_CTX>;
   Native	state;
@@ -1502,7 +1502,7 @@ static X509 *toX509(Bytes vec)
   return d2i_X509(NULL, &p, (long)vec.length());
 }
 
-struct OpenSSLVerifySignature : ZmNHeap<OpenSSLVerifySignature>, VerifySignature {
+struct OpenSSLVerifySignature : ZmHeap<OpenSSLVerifySignature>, VerifySignature {
 friend inline ZuStringT<"Ztls.Engine.VerifySignature"> ZmNHeapID(OpenSSLVerifySignature *);
   EVP_PKEY	*key;
 

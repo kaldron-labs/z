@@ -37,7 +37,7 @@ struct DeadlineState {
   bool httpOK = false;
   Code::T status = Code::OK;
 };
-struct Observer : ZmObject, ZmNHeap<Observer> {
+struct Observer : ZmObject, ZmHeap<Observer> {
 friend inline ZuStringT<"Zgrpc.Deadline.Observer"> ZmNHeapID(Observer *);
   DeadlineState *state;
   explicit Observer(DeadlineState *value) : state{value} { }
@@ -69,7 +69,7 @@ struct RPCApp {
     return ZmRef<Observer>{new Observer{state}};
   }
 };
-struct ClientRx : ZmObject, ZmNHeap<ClientRx> {
+struct ClientRx : ZmObject, ZmHeap<ClientRx> {
 friend inline ZuStringT<"Zgrpc.Deadline.ClientRx"> ZmNHeapID(ClientRx *);
   DeadlineState *state;
   explicit ClientRx(DeadlineState *value) : state{value} { }
@@ -98,7 +98,7 @@ struct ReplyParser : ResParser<ReplyParser, Duplex> {
 struct Client;
 struct Pool;
 using TxQ = ZmPQTx<Pool, Requests, ZmPQTxOrdered<false>>;
-struct Pool : ZmNHeap<Pool>, Zhttp::Pool<Client, TxQ, ReplyParser, Selection> {
+struct Pool : ZmHeap<Pool>, Zhttp::Pool<Client, TxQ, ReplyParser, Selection> {
 friend inline ZuStringT<"Zgrpc.Deadline.Pool"> ZmNHeapID(Pool *);
   using Base = Zhttp::Pool<Client, TxQ, ReplyParser, Selection>;
   explicit Pool(Client *client) : Base{client} { }

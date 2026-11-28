@@ -401,7 +401,7 @@ struct Owner {
     rx = true;
   }
 };
-struct RawEndpoint : ZmObject, ZmNHeap<RawEndpoint>, Raw<RawEndpoint>, HmacSign {
+struct RawEndpoint : ZmObject, ZmHeap<RawEndpoint>, Raw<RawEndpoint>, HmacSign {
 friend ZuStringT<"Zfix.SignRaw"> ZmNHeapID(RawEndpoint *);
   enum { SignMsg = 1 };
   using MessageCatalog = MTList<Entry>;
@@ -479,7 +479,7 @@ static void rawOwner()
   link->records.clear(); link->outputs.clear(); link = nullptr;
 }
 
-struct SigPart : ZmNHeap<SigPart> {
+struct SigPart : ZmHeap<SigPart> {
 friend ZuStringT<"Zfix.SigPart"> ZmNHeapID(SigPart *);
   ZuBSpan signature;
 };
@@ -522,7 +522,7 @@ static void componentSignature()
   ZuCheck(!unsignedFrame && error.code == ErrorCode::Required);
 }
 
-struct RequiredPart : ZmNHeap<RequiredPart> {
+struct RequiredPart : ZmHeap<RequiredPart> {
 friend ZuStringT<"Zfix.SignRequiredPart"> ZmNHeapID(RequiredPart *);
   ZuCSpan id, note;
 };

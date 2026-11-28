@@ -53,7 +53,7 @@ struct RPCApp {
       ++state->errors;
   }
 };
-struct ClientRx : ZmObject, ZmNHeap<ClientRx> {
+struct ClientRx : ZmObject, ZmHeap<ClientRx> {
 friend inline ZuStringT<"Zgrpc.Flow.ClientRx"> ZmNHeapID(ClientRx *);
   FlowState *state;
   uint64_t sequence;
@@ -124,7 +124,7 @@ struct ReplyParser : ResParser<ReplyParser, Flow> {
 struct Client;
 struct Pool;
 using TxQ = ZmPQTx<Pool, Requests, ZmPQTxOrdered<false>>;
-struct Pool : ZmNHeap<Pool>, Zhttp::Pool<Client, TxQ, ReplyParser, Selection> {
+struct Pool : ZmHeap<Pool>, Zhttp::Pool<Client, TxQ, ReplyParser, Selection> {
 friend inline ZuStringT<"Zgrpc.Flow.Pool"> ZmNHeapID(Pool *);
   using Base = Zhttp::Pool<Client, TxQ, ReplyParser, Selection>;
   explicit Pool(Client *client) : Base{client} { }

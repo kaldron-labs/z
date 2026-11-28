@@ -24,7 +24,7 @@ using namespace ZuTestUtil;
 
 namespace {
 
-struct FixedLazy : public ZmNHeap<FixedLazy> {
+struct FixedLazy : public ZmHeap<FixedLazy> {
 friend inline ZuStringT<"ZmAllocatorTest.FixedLazy"> ZmNHeapID(FixedLazy *);
 
   uintptr_t value;

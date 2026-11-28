@@ -154,7 +154,7 @@ ZmListDerive(StreamTaskQ, StreamTask,
 enum { StreamStopBatch = 64 };
 
 template <typename AppLink>
-struct H2ClearState : ZmNHeap<H2ClearState<AppLink>>, ZmObject {
+struct H2ClearState : ZmHeap<H2ClearState<AppLink>>, ZmObject {
 friend inline ZuStringT<"Zhttp.Server.H2Clear"> ZmNHeapID(H2ClearState *);
 
   using Active =
@@ -365,7 +365,7 @@ private:
 
 template <typename App, typename AppLink>
 class SrvLink :
-  public ZmNHeap<SrvLink<App, AppLink>>,
+  public ZmHeap<SrvLink<App, AppLink>>,
   public Ztls::SrvLink<ServerHub<App, AppLink>, SrvLink<App, AppLink>,
     Transport_::TLSRxBufAlloc>,
   public Wire<SrvLink<App, AppLink>, AppLink> {
@@ -991,7 +991,7 @@ private:
 
 template <typename App>
 class SrvLink :
-  public ZmNHeap<SrvLink<App>>,
+  public ZmHeap<SrvLink<App>>,
   public Ztls::SrvLink<ServerHub<App>, SrvLink<App>,
     Transport_::TLSRxBufAlloc>,
   public H2_::Wire<SrvLink<App>, typename App::H2Link>,
@@ -1900,7 +1900,7 @@ struct BoundReqParser : public Zhttp::Parser {
   void reset() { binding.reset(); }
 };
 
-class ServerImpl : public ZmNHeap<ServerImpl>, public ZmEngine<ServerImpl> {
+class ServerImpl : public ZmHeap<ServerImpl>, public ZmEngine<ServerImpl> {
   friend inline ZuStringT<"Zhttp.Server"> ZmNHeapID(ServerImpl *);
   friend class ServerCore;
   friend struct TCPBackend;
@@ -2206,7 +2206,7 @@ private:
   }
 
   template <typename Driver>
-  struct BodyEmit : public ZmNHeap<BodyEmit<Driver>>, public ZmObject {
+  struct BodyEmit : public ZmHeap<BodyEmit<Driver>>, public ZmObject {
   friend inline ZuStringT<"Zhttp.Server.BodyEmit"> ZmNHeapID(BodyEmit *);
 
     BodyEmitRecord record;
@@ -2254,7 +2254,7 @@ private:
   template <typename Profile, typename Link_> struct StreamBody;
 
   template <typename Profile, typename Link_>
-  struct StreamBody : public ZmNHeap<StreamBody<Profile, Link_>>, public ZuObject {
+  struct StreamBody : public ZmHeap<StreamBody<Profile, Link_>>, public ZuObject {
   friend inline ZuStringT<"Zhttp.Server.StreamBody"> ZmNHeapID(StreamBody *);
 
     using Self = StreamBody<Profile, Link_>;
@@ -2895,7 +2895,7 @@ private:
   };
 
   template <typename Profile>
-  struct Hub : public ZmNHeap<Hub<Profile>>, public ProtocolServer<
+  struct Hub : public ZmHeap<Hub<Profile>>, public ProtocolServer<
       Hub<Profile>, Profile,
       typename ServerImpl::template Link<Profile>> {
     friend inline ZuStringT<"Zhttp.Server.Hub"> ZmNHeapID(Hub *);
@@ -2950,7 +2950,7 @@ private:
 
   template <typename Profile>
   struct Link :
-    public ZmNHeap<Link<Profile>>,
+    public ZmHeap<Link<Profile>>,
     public ServerLink<
       Hub<Profile>, Link<Profile>, Profile, Session<Profile, Link<Profile>>>,
     public Responses<Profile, Link<Profile>> {

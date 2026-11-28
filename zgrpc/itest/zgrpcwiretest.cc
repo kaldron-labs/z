@@ -18,7 +18,7 @@ using namespace Zgrpc;
 
 #include "zgrpcwire.hh"
 
-struct ClientRx : ZmObject, ZmNHeap<ClientRx> {
+struct ClientRx : ZmObject, ZmHeap<ClientRx> {
 friend inline ZuStringT<"Zgrpc.Wire.ClientRx"> ZmNHeapID(ClientRx *);
   explicit ClientRx(State *value) : state{value} { }
   void accepted(Zhttp::Channel *, RxInput &) {
@@ -78,7 +78,7 @@ struct ReplyParser : ResParser<ReplyParser, Unary> {
 struct Client;
 struct Pool;
 using TxQ = ZmPQTx<Pool, Requests, ZmPQTxOrdered<false>>;
-struct Pool : ZmNHeap<Pool>, Zhttp::Pool<Client, TxQ, ReplyParser, Selection> {
+struct Pool : ZmHeap<Pool>, Zhttp::Pool<Client, TxQ, ReplyParser, Selection> {
 friend inline ZuStringT<"Zgrpc.Wire.Pool"> ZmNHeapID(Pool *);
   using Base = Zhttp::Pool<Client, TxQ, ReplyParser, Selection>;
   explicit Pool(Client *client) : Base{client} { }

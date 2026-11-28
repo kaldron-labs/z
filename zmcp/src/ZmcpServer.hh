@@ -205,7 +205,7 @@ ZmHashDerive(TransportContextHash, TransportContextEntry,
       ZmHashLock<ZmNoLock,
 	ZmHashHeapID<"Zmcp.HTTP.Context">>>>));
 
-struct ContextTable : public ZmNHeap<ContextTable>, public TransportContextHash {
+struct ContextTable : public ZmHeap<ContextTable>, public TransportContextHash {
 friend inline ZuStringT<"Zmcp.HTTP.ContextTable"> ZmNHeapID(ContextTable *);
 
   ZuDerive_(ContextTable, TransportContextHash)
@@ -357,7 +357,7 @@ template <typename Catalog>
 struct HTTPSessionHash : public HTTPSessionHash_<Catalog> { };
 
 template <typename Catalog>
-struct SessionTable : public ZmNHeap<SessionTable<Catalog>>, public HTTPSessionHash<Catalog> {
+struct SessionTable : public ZmHeap<SessionTable<Catalog>>, public HTTPSessionHash<Catalog> {
 friend inline ZuStringT<"Zmcp.HTTP.SessionTable"> ZmNHeapID(SessionTable *);
 
 };
@@ -787,7 +787,7 @@ private:
 
 namespace Server_ {
 template <typename Catalog>
-struct HTTPEmitAction : public ZmNHeap<HTTPEmitAction<Catalog>>, public ZmObject {
+struct HTTPEmitAction : public ZmHeap<HTTPEmitAction<Catalog>>, public ZmObject {
 friend inline ZuStringT<"Zmcp.HTTP.Emit"> ZmNHeapID(HTTPEmitAction *);
 
   DispatchPolicy<Catalog>::Message message;
@@ -1565,7 +1565,7 @@ private:
     return true;
   }
   template <typename Link>
-  class Route : public ZmNHeap<Route<Link>>, public Server_::RouteQ::Node {
+  class Route : public ZmHeap<Route<Link>>, public Server_::RouteQ::Node {
   friend inline ZuStringT<"Zmcp.HTTP.Route"> ZmNHeapID(Route *);
     using Self = Route<Link>;
     using Base = Server_::RouteQ::Node;

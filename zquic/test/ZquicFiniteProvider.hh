@@ -19,7 +19,7 @@
 #include <zlib/ZiMultiplex.hh>
 
 class ZquicFiniteProvider :
-  public ZmNHeap<ZquicFiniteProvider>, public Zi::IOBufPool {
+  public ZmHeap<ZquicFiniteProvider>, public Zi::IOBufPool {
 friend inline ZuStringT<"Zquic.Test.FiniteProvider"> ZmNHeapID(ZquicFiniteProvider *);
 
 public:

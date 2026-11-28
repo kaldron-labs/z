@@ -30,7 +30,7 @@ static bool wait(ZmSemaphore &semaphore)
   return semaphore.timedwait(Zm::now(10)) == 0;
 }
 
-struct Call : public ZmNHeap<Call>, public ZmObject {
+struct Call : public ZmHeap<Call>, public ZmObject {
 friend inline ZuStringT<"ZjrpcWSTest.Call"> ZmNHeapID(Call *);
 
   ZmSemaphore done;
@@ -41,7 +41,7 @@ friend inline ZuStringT<"ZjrpcWSTest.Call"> ZmNHeapID(Call *);
   void failed(const Zjrpc::Error &) { failed(); }
 };
 
-struct Aggregate : public ZmNHeap<Aggregate>, public ZmObject {
+struct Aggregate : public ZmHeap<Aggregate>, public ZmObject {
 friend inline ZuStringT<"ZjrpcWSTest.Aggregate"> ZmNHeapID(Aggregate *);
 
   ZmSemaphore done;

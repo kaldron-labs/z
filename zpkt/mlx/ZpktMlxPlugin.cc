@@ -17,12 +17,12 @@ namespace Zpkt::Mlx {
 ZfStructImpl(NifCf, Cf);
 ZfStructImpl(PluginCf, Cf);
 
-class Plugin final : public ZmNHeap<Plugin>, public Zpkt::Plugin {
+class Plugin final : public ZmHeap<Plugin>, public Zpkt::Plugin {
 friend inline ZuStringT<"Zpkt.Mlx.Plugin"> ZmNHeapID(Plugin *);
 
 public:
-  using ZmNHeap<Plugin>::operator new;
-  using ZmNHeap<Plugin>::operator delete;
+  using ZmHeap<Plugin>::operator new;
+  using ZmHeap<Plugin>::operator delete;
 
   explicit Plugin(const ZfCf::AnyNode *cf) {
     ZfCf::handler<PluginCf>(cf).update(m_config);

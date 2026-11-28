@@ -33,13 +33,13 @@ ZuAssert(ZutcpUDPMcastMatchMax > 0 && ZutcpUDPMcastMatchMax < 65535);
 namespace Zutcp {
 
 class MxPlugin::UdpCxn :
-  public ZmNHeap<UdpCxn>, public Cxn, public UdpBindings::Node {
+  public ZmHeap<UdpCxn>, public Cxn, public UdpBindings::Node {
 friend class ZutcpTest::MxPlugin;
 friend inline ZuStringT<"Zutcp.UDP.Cxn"> ZmNHeapID(UdpCxn *);
 
 public:
-  using ZmNHeap<UdpCxn>::operator new;
-  using ZmNHeap<UdpCxn>::operator delete;
+  using ZmHeap<UdpCxn>::operator new;
+  using ZmHeap<UdpCxn>::operator delete;
   using State = UdpCxn;
 
   UdpCxn(MxPlugin *, const ZiCxnInfo &, IPPath);

@@ -43,7 +43,7 @@ ZuStructFacet(FIXRejectRefAll);
 
 namespace Zfix::Session {
 
-struct Logon : ZmNHeap<Logon> {
+struct Logon : ZmHeap<Logon> {
   ZuBSpan		signature;
   int32_t		encryptMethod = 0;
   uint32_t		heartBtInt = 30;
@@ -80,7 +80,7 @@ ZfixSessionRender(ZfixAPI, Logon, FIXLogonSyncApp,
   encryptMethod, heartBtInt, resetSeqNum, maxMessageSize, nextExpected,
   defaultAppVerID, rawAuth, signature);
 
-struct HeartBt : ZmNHeap<HeartBt> {
+struct HeartBt : ZmHeap<HeartBt> {
   ZuBSpan		signature;
   ZuCSpan		testReqID;
   static constexpr auto	MsgType = "0"_z;
@@ -97,7 +97,7 @@ ZfixAPI ZfVFieldMatchFn ZfFieldMatcher_(HeartBt *, ZuFacet::FIX *);
 
 ZfixSessionRender(ZfixAPI, HeartBt, FIXEmpty, signature);
 
-struct TestReq : ZmNHeap<TestReq> {
+struct TestReq : ZmHeap<TestReq> {
   ZuBSpan		signature;
   ZuCSpan		testReqID;
   static constexpr auto	MsgType = "1"_z;
@@ -113,7 +113,7 @@ TestReqFIXFields ZuFields_(TestReq *, ZuFacet::FIX *);
 ZfixAPI ZfVFieldMatchFn ZfFieldMatcher_(TestReq *, ZuFacet::FIX *);
 
 
-struct ResendReq : ZmNHeap<ResendReq> {
+struct ResendReq : ZmHeap<ResendReq> {
   ZuBSpan		signature;
   uint64_t		beginSeqNo = 1;
   uint64_t		endSeqNo = 0;
@@ -131,7 +131,7 @@ ResendReqFIXFields ZuFields_(ResendReq *, ZuFacet::FIX *);
 ZfixAPI ZfVFieldMatchFn ZfFieldMatcher_(ResendReq *, ZuFacet::FIX *);
 
 
-struct Reject : ZmNHeap<Reject> {
+struct Reject : ZmHeap<Reject> {
   ZuBSpan		signature;
   uint64_t		refSeqNo = 0;
   int32_t		refTagID = 0;
@@ -160,7 +160,7 @@ ZfixSessionRender(ZfixAPI, Reject, FIXRejectRefTag, refSeqNo, refTagID, signatur
 ZfixSessionRender(ZfixAPI, Reject, FIXRejectRefText, refSeqNo, text, signature);
 ZfixSessionRender(ZfixAPI, Reject, FIXRejectRefAll, refSeqNo, refTagID, text, signature);
 
-struct SeqReset : ZmNHeap<SeqReset> {
+struct SeqReset : ZmHeap<SeqReset> {
   ZuBSpan		signature;
   uint64_t		newSeqNo = 1;
   bool			gapFill = false;
@@ -178,7 +178,7 @@ SeqResetFIXFields ZuFields_(SeqReset *, ZuFacet::FIX *);
 ZfixAPI ZfVFieldMatchFn ZfFieldMatcher_(SeqReset *, ZuFacet::FIX *);
 
 
-struct Logout : ZmNHeap<Logout> {
+struct Logout : ZmHeap<Logout> {
   ZuBSpan		signature;
   ZuCSpan		text;
   static constexpr auto	MsgType = "5"_z;

@@ -275,7 +275,7 @@ template <typename Profile>
 using TxQ = ZmPQTx<Pool<Profile>, RequestQ<Profile>, ZmPQTxOrdered<false>>;
 
 template <typename Profile>
-struct Pool : public ZmNHeap<Pool<Profile>>,
+struct Pool : public ZmHeap<Pool<Profile>>,
   public Zhttp::Pool<Client<Profile>, TxQ<Profile>, ClientParser<Profile>,
     typename Profile::Selection> {
   friend inline ZuStringT<"Zhttp.Test.MessagePool"> ZmNHeapID(Pool *);

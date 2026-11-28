@@ -13,7 +13,7 @@
 
 namespace Zum {
 
-struct RevokeResult : public ZmNHeap<RevokeResult>, public ZmObject {
+struct RevokeResult : public ZmHeap<RevokeResult>, public ZmObject {
 friend inline ZuStringT<"Zum.RevokeResult"> ZmNHeapID(RevokeResult *);
 
   unsigned error = 0;

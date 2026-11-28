@@ -25,7 +25,7 @@ ZfStruct(, Config,
   (spin, (Mutable, CLI::Long<"spin">), UInt32),
   (role, (Mutable, CLI::Long<"role">), String));
 
-struct ConfigMap : ZmNHeap<ConfigMap>, ZmHashKV<ZtString<>, Config> {
+struct ConfigMap : ZmHeap<ConfigMap>, ZmHashKV<ZtString<>, Config> {
   friend inline ZuStringT<"ZfTest.ConfigMap"> ZmNHeapID(ConfigMap *);
   inline static unsigned released = 0;
   ~ConfigMap() { released = count_(); }

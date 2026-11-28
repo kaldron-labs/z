@@ -29,7 +29,7 @@ bool TCPBackend::server(ServerCore &owner, const HubConfig &hub, unsigned)
   return false;
 }
 
-class TCPPool : public ZmNHeap<TCPPool>,
+class TCPPool : public ZmHeap<TCPPool>,
   public ClientPool<PoolImpl, H1TCP, PoolImpl::LiveReq,
     RequestRecord, BoundResParser> {
   friend inline ZuStringT<"Zhttp.TCP.Pool"> ZmNHeapID(TCPPool *);

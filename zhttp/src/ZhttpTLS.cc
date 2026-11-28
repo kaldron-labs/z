@@ -10,7 +10,7 @@
 namespace Zhttp {
 
 template <typename Profile>
-class TLSPool final : public ZmNHeap<TLSPool<Profile>>,
+class TLSPool final : public ZmHeap<TLSPool<Profile>>,
   public H1ClientPool<PoolImpl, Profile, PoolImpl::LiveReq,
     RequestRecord, BoundResParser> {
   friend inline ZuStringT<"Zhttp.TLS.Pool"> ZmNHeapID(TLSPool *);
@@ -20,7 +20,7 @@ public:
   TLSPool(PoolImpl *owner) : Base{owner} { }
 };
 
-class TLSBothPool final : public ZmNHeap<TLSBothPool>,
+class TLSBothPool final : public ZmHeap<TLSBothPool>,
   public TLSClientPool<PoolImpl, PoolImpl::LiveReq, RequestRecord, BoundResParser> {
   friend inline ZuStringT<"Zhttp.TLS.Shared"> ZmNHeapID(TLSBothPool *);
 public:
@@ -29,7 +29,7 @@ public:
 
 // Keep native hub contexts until endpoint destruction, including across final()
 // and policy changes, as the original by-value hubs did for retained links.
-struct TLSState : public ZmNHeap<TLSState> {
+struct TLSState : public ZmHeap<TLSState> {
   Backend h1, h2, both;
 
   friend inline ZuStringT<"Zhttp.TLS.State"> ZmNHeapID(TLSState *);

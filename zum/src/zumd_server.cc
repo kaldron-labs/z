@@ -145,7 +145,7 @@ static bool consentForm(String &form, Bytes &id, bool &approve)
   return true;
 }
 
-class ReplyComplete : public ZmNHeap<ReplyComplete>, public ZmObject  {
+class ReplyComplete : public ZmHeap<ReplyComplete>, public ZmObject  {
 friend inline ZuStringT<"Zum.zumd.server.ReplyComplete"> ZmNHeapID(ReplyComplete *);
 
 public:
@@ -408,7 +408,7 @@ bool Server::init(
 
 // Callback graphs carry a raw provider pointer protected by admission credit.
 // No work item retains the provider itself.
-struct ServerWork : public ZmNHeap<ServerWork>, public ZmPolymorph {
+struct ServerWork : public ZmHeap<ServerWork>, public ZmPolymorph {
 friend inline ZuStringT<"Zum.Server.Work"> ZmNHeapID(ServerWork *);
 
   Server *owner;
@@ -1235,7 +1235,7 @@ void Server::logout_(
       })) done->finish(serverError());
 }
 
-struct ReadyKey : public ZmNHeap<ReadyKey>, public ZmObject  {
+struct ReadyKey : public ZmHeap<ReadyKey>, public ZmObject  {
 friend inline ZuStringT<"Zum.zumd.server.ReadyKey"> ZmNHeapID(ReadyKey *);
 
   SignKey key;

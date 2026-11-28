@@ -123,15 +123,15 @@ namespace Zutcp_ {
 using namespace Zutcp;
 
 class CliCxn :
-  public ZmNHeap<CliCxn>, public Zutcp::CliCxn<MxPlugin, CliCxn> {
+  public ZmHeap<CliCxn>, public Zutcp::CliCxn<MxPlugin, CliCxn> {
 friend inline ZuStringT<"Zutcp.Mx.CliCxn"> ZmNHeapID(CliCxn *);
   using Base = Zutcp::CliCxn<MxPlugin, CliCxn>;
 public:
   using State = Base::Base;
   using Base::connectReserved;
   enum { BatchTx = true };
-  using ZmNHeap<CliCxn>::operator new;
-  using ZmNHeap<CliCxn>::operator delete;
+  using ZmHeap<CliCxn>::operator new;
+  using ZmHeap<CliCxn>::operator delete;
   CliCxn(MxPlugin *owner, ZiConnectFn connected, ZiFailFn fail,
     ZiSockAddr local, Zi::IOBufAllocator *allocator, ZiCxnOptions options)
   : Base{owner}, m_connected{ZuMv(connected)},
@@ -178,15 +178,15 @@ struct ListenerLinks {
   Listener **ownerPrev = nullptr;
 };
 
-class Listener : public ZmNHeap<Listener>, public ZmPolymorph,
+class Listener : public ZmHeap<Listener>, public ZmPolymorph,
   public ListenerLinks, public Zutcp_::Listener_<Listener, SrvCxn> {
 friend inline ZuStringT<"Zutcp.Mx.Listener"> ZmNHeapID(Listener *);
   using Passive = Zutcp_::Listener_<Listener, SrvCxn>;
   using Endpoint = Zutcp_::Endpoint_<Listener>;
 public:
   enum { EndpointRef = true };
-  using ZmNHeap<Listener>::operator new;
-  using ZmNHeap<Listener>::operator delete;
+  using ZmHeap<Listener>::operator new;
+  using ZmHeap<Listener>::operator delete;
   Listener(MxPlugin *owner, ZiListenFn listening, ZiFailFn fail, ZiConnectFn accept,
     ZiSockAddr local, unsigned count, Zi::IOBufAllocator *allocator, ZiCxnOptions options)
   : m_owner{owner}, m_listening{ZuMv(listening)}, m_fail{ZuMv(fail)},
@@ -244,7 +244,7 @@ private:
   bool m_closing = false, m_stopping = false, m_stopped = false, m_finalQueued = false;
 };
 
-class SrvCxn : public ZmNHeap<SrvCxn>,
+class SrvCxn : public ZmHeap<SrvCxn>,
   public Zutcp::SrvCxn<MxPlugin, SrvCxn> {
 friend inline ZuStringT<"Zutcp.Mx.SrvCxn"> ZmNHeapID(SrvCxn *);
   using Base = Zutcp::SrvCxn<MxPlugin, SrvCxn>;
@@ -254,8 +254,8 @@ public:
   enum { BatchTx = true };
   using State::stageReuseISNRx;
   using State::discardUnadoptedRx;
-  using ZmNHeap<SrvCxn>::operator new;
-  using ZmNHeap<SrvCxn>::operator delete;
+  using ZmHeap<SrvCxn>::operator new;
+  using ZmHeap<SrvCxn>::operator delete;
   SrvCxn(MxPlugin *owner, Listener *listener, ZiCxnInfo info)
   : Base{owner}, m_listener{listener}, m_info{ZuMv(info)} { }
   ~SrvCxn() {

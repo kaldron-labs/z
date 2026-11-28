@@ -51,7 +51,7 @@ private:
   ZmRef<ZmPolymorph> m_work;
 };
 
-class Requests : public ZmNHeap<Requests>, public ZmObject,
+class Requests : public ZmHeap<Requests>, public ZmObject,
     private ZmEngine<Requests> {
   using Engine = ZmEngine<Requests>;
   friend Engine;

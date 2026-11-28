@@ -9,7 +9,7 @@
 
 namespace Zum {
 
-struct KeyBindingSaga : public ZmNHeap<KeyBindingSaga>,
+struct KeyBindingSaga : public ZmHeap<KeyBindingSaga>,
     public ZdbSaga<KeyBindingSaga, DB> {
 friend inline ZuStringT<"Zum.KeyBindingSaga"> ZmNHeapID(KeyBindingSaga *);
 

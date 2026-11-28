@@ -221,7 +221,7 @@ struct SSEData : public ZmPolymorph {
 ZmListDerive(SSEQueue, SSEData,
   ZmListNode<SSEData, ZmListHeapID<"">>);
 
-struct SSERecord : public ZmNHeap<SSERecord>, public SSEQueue::Node {
+struct SSERecord : public ZmHeap<SSERecord>, public SSEQueue::Node {
   friend inline ZuStringT<"Zjrpc.HTTP.SSE"> ZmNHeapID(SSERecord *);
 };
 
@@ -248,7 +248,7 @@ namespace SSEState {
 }
 
 template <typename Owner, typename Emit>
-class SSEProducer : public ZmNHeap<SSEProducer<Owner, Emit>>, public ZmPolymorph {
+class SSEProducer : public ZmHeap<SSEProducer<Owner, Emit>>, public ZmPolymorph {
 friend inline ZuStringT<"Zjrpc.SSE.Producer"> ZmNHeapID(SSEProducer *);
 
 public:
@@ -679,7 +679,7 @@ private:
 
 // An optional application-owned identity spanning HTTP request streams. Creation
 // copies Server configuration; individual peers have no configuration setters.
-class HTTPPeer : public ZmNHeap<HTTPPeer>, public ZuObject {
+class HTTPPeer : public ZmHeap<HTTPPeer>, public ZuObject {
 friend inline ZuStringT<"Zjrpc.HTTP.Peer"> ZmNHeapID(HTTPPeer *);
 
 public:
@@ -1021,7 +1021,7 @@ using HTTPTxQ = ZmPQTx<HTTPPool<Impl, Catalog, Selection>, HTTPRequestQ<Impl, Ca
   ZmPQTxOrdered<false>>;
 
 template <typename Impl, typename Catalog, typename Selection>
-class HTTPPool : public ZmNHeap<HTTPPool<Impl, Catalog, Selection>>,
+class HTTPPool : public ZmHeap<HTTPPool<Impl, Catalog, Selection>>,
     public Zhttp::Pool<HTTPClient<Impl, Catalog, Selection>,
     HTTPTxQ<Impl, Catalog, Selection>, HTTPReplyParser<Impl, Catalog, Selection>, Selection> {
 friend inline ZuStringT<"Zjrpc.HTTP.Pool"> ZmNHeapID(HTTPPool *);

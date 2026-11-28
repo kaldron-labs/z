@@ -132,7 +132,7 @@ struct PendingData {
   bool			appCaptured = false;
 };
 
-class Pending_ : public ZmNHeap<Pending_>, public PendingData {
+class Pending_ : public ZmHeap<Pending_>, public PendingData {
 friend inline ZuStringT<"Ztc.App.Pending"> ZmNHeapID(Pending_ *);
 };
 
@@ -594,14 +594,14 @@ private:
   unsigned	m_accepted = 0;
 };
 
-class Ingress : public ZmNHeap<Ingress>, public IngressData {
+class Ingress : public ZmHeap<Ingress>, public IngressData {
 friend inline ZuStringT<"Ztc.App.Ingress"> ZmNHeapID(Ingress *);
 
 public:
   using IngressData::IngressData;
 };
 
-class AlertSink : public ZmNHeap<AlertSink>, public ZiSink {
+class AlertSink : public ZmHeap<AlertSink>, public ZiSink {
 friend inline ZuStringT<"Ztc.App.AlertSink"> ZmNHeapID(AlertSink *);
 
 public:
@@ -653,7 +653,7 @@ struct StateData {
   bool			drainPosted = false;
 };
 
-class State : public ZmNHeap<State>, public StateData {
+class State : public ZmHeap<State>, public StateData {
 friend inline ZuStringT<"Ztc.App.State"> ZmNHeapID(State *);
 };
 

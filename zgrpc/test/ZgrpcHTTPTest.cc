@@ -98,7 +98,7 @@ static const Zhttp::WriterOps writerOps{
 
 struct Field { String name, value; bool never; };
 using FieldArray = ZtArray<Field, ZtArrayHeapID<"Zgrpc.HTTPTest.Fields">>;
-struct Emitter : ZmObject, ZmNHeap<Emitter> {
+struct Emitter : ZmObject, ZmHeap<Emitter> {
 friend inline ZuStringT<"Zgrpc.HTTPTest.Emit"> ZmNHeapID(Emitter *);
   Emitter() {
     record.bind(this);
@@ -328,7 +328,7 @@ static void queueRefusal()
   ZuCheck(!bytes->open);
 }
 
-struct Receiver : ZmObject, ZmNHeap<Receiver> {
+struct Receiver : ZmObject, ZmHeap<Receiver> {
 friend inline ZuStringT<"Zgrpc.HTTPTest.Recv"> ZmNHeapID(Receiver *);
   bool message(Message<Packet> message) {
     ++messages;
@@ -489,7 +489,7 @@ static void multiParsers()
   ZuCheck(!reply.input());
 }
 
-struct Terminal : ZmPolymorph, ZmNHeap<Terminal> {
+struct Terminal : ZmPolymorph, ZmHeap<Terminal> {
 friend inline ZuStringT<"Zgrpc.HTTPTest.Terminal"> ZmNHeapID(Terminal *);
   unsigned frames = 0, ends = 0;
   Code::T code = Code::OK;
@@ -586,7 +586,7 @@ static void completedInput()
   }
 }
 
-struct CorruptReceiver : ZmObject, ZmNHeap<CorruptReceiver> {
+struct CorruptReceiver : ZmObject, ZmHeap<CorruptReceiver> {
 friend inline ZuStringT<"Zgrpc.HTTPTest.Corrupt"> ZmNHeapID(CorruptReceiver *);
   unsigned messages = 0, ends = 0;
   Code::T code = Code::OK;

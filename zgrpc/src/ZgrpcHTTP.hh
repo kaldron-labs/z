@@ -344,7 +344,7 @@ private:
 // One framework callback context per call, shared by its three callbacks.
 // Arbitrary intrusive receiver types need not derive from ZmPolymorph.
 template <typename Receiver>
-struct RxReceiver : ZmPolymorph, ZmNHeap<RxReceiver<Receiver>> {
+struct RxReceiver : ZmPolymorph, ZmHeap<RxReceiver<Receiver>> {
 friend inline ZuStringT<"Zgrpc.RxReceiver"> ZmNHeapID(RxReceiver *);
   explicit RxReceiver(ZmRef<Receiver> value) : object{ZuMv(value)} { }
   ZmRef<Receiver> object;

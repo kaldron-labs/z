@@ -888,7 +888,7 @@ struct Count__ {
 
   Fn	fn;
 };
-struct Count : public ZmNHeap<Count>, public ZmPolymorph, public Count__ {
+struct Count : public ZmHeap<Count>, public ZmPolymorph, public Count__ {
 friend inline ZuStringT<"Zdb.Count"> ZmNHeapID(Count *);
 
   ZuDerive_(Count, Count__)
@@ -903,7 +903,7 @@ template <typename Tuple> struct Select__ {
   Fn	fn;
 };
 template <typename Tuple>
-struct Select : public ZmNHeap<Select<Tuple>>, public ZmPolymorph, public Select__<Tuple> {
+struct Select : public ZmHeap<Select<Tuple>>, public ZmPolymorph, public Select__<Tuple> {
 friend inline ZuStringT<"Zdb.Select"> ZmNHeapID(Select *);
 
   ZuDerive_(Select, Select__<Tuple>)
@@ -926,7 +926,7 @@ template <typename T, typename Key> struct Find__ {
   Fn		fn;
 };
 template <typename T, typename Key>
-struct FindCtx : public ZmNHeap<FindCtx<T, Key>>, public Find, public Find__<T, Key> {
+struct FindCtx : public ZmHeap<FindCtx<T, Key>>, public Find, public Find__<T, Key> {
 friend inline ZuStringT<"Zdb.Find"> ZmNHeapID(FindCtx *);
 
   template <typename L>

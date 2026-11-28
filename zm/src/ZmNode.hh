@@ -37,7 +37,7 @@ template <
   typename HeapID,
   bool Sharded>
 class ZmNode_<T_, KeyAxor_, ValAxor_, Base_, NodeExt, HeapID, Sharded, false> :
-    public ZmNHeap<
+    public ZmHeap<
       ZmNode_<T_, KeyAxor_, ValAxor_, Base_, NodeExt, HeapID, Sharded>,
       !ZuIs_<HeapID, ZmNHeapDisable>{}>,
     public Base_,
@@ -92,7 +92,7 @@ template <
   typename HeapID,
   bool Sharded>
 class ZmNode_<T_, KeyAxor_, ValAxor_, Base_, NodeExt, HeapID, Sharded, true> :
-    public ZmNHeap<
+    public ZmHeap<
       ZmNode_<T_, KeyAxor_, ValAxor_, Base_, NodeExt, HeapID, Sharded>,
       !ZuIs_<HeapID, ZmNHeapDisable>{}>,
     public ZuDecay<T_>,

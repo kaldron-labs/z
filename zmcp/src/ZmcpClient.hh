@@ -806,7 +806,7 @@ namespace ClientControl {
 }
 
 template <typename Call>
-struct ControlAction : public ZmNHeap<ControlAction<Call>>, public ZmObject {
+struct ControlAction : public ZmHeap<ControlAction<Call>>, public ZmObject {
 friend inline ZuStringT<"Zmcp.Client.Control"> ZmNHeapID(ControlAction *);
 
   Zjrpc::ErrorString	level;
@@ -818,7 +818,7 @@ friend inline ZuStringT<"Zmcp.Client.Control"> ZmNHeapID(ControlAction *);
 };
 
 template <typename Req, typename Call>
-struct PeerCallAction : public ZmNHeap<PeerCallAction<Req, Call>>, public ZmObject {
+struct PeerCallAction : public ZmHeap<PeerCallAction<Req, Call>>, public ZmObject {
 friend inline ZuStringT<"Zmcp.Client.Call"> ZmNHeapID(PeerCallAction *);
 
   using Object = Zjrpc::ObjectValue<typename Req::Object>;
@@ -835,7 +835,7 @@ friend inline ZuStringT<"Zmcp.Client.Call"> ZmNHeapID(PeerCallAction *);
 
 };
 
-struct CancelAction : public ZmNHeap<CancelAction>, public ZmObject {
+struct CancelAction : public ZmHeap<CancelAction>, public ZmObject {
 friend inline ZuStringT<"Zmcp.Client.Cancel"> ZmNHeapID(CancelAction *);
 
   Zjrpc::ID		id;
@@ -1298,7 +1298,7 @@ ZmHashDerive(ActiveHash, ActiveEntry,
     ZmHashKey<ActiveEntry_KeyAxor,
       ZmHashLock<ZmNoLock, ZmHashHeapID<"">>>>));
 
-struct ActiveTable : public ZmNHeap<ActiveTable>, public ActiveHash {
+struct ActiveTable : public ZmHeap<ActiveTable>, public ActiveHash {
 friend inline ZuStringT<"Zmcp.HTTP.ActiveTable"> ZmNHeapID(ActiveTable *);
 
   ZuDerive_(ActiveTable, ActiveHash)
@@ -1460,7 +1460,7 @@ using TxQ = ZmPQTx<Pool<Impl, Catalog, Selection>, RequestQ<Impl, Catalog, Selec
   ZmPQTxOrdered<false>>;
 
 template <typename Impl, typename Catalog, typename Selection>
-class Pool : public ZmNHeap<Pool<Impl, Catalog, Selection>>, public Zhttp::Pool<
+class Pool : public ZmHeap<Pool<Impl, Catalog, Selection>>, public Zhttp::Pool<
     Client<Impl, Catalog, Selection>, TxQ<Impl, Catalog, Selection>,
     ResponseParser<Impl, Catalog, Selection>, Selection> {
 friend inline ZuStringT<"Zmcp.HTTP.Pool"> ZmNHeapID(Pool *);
@@ -1483,7 +1483,7 @@ private:
 };
 
 template <typename Req, typename Call>
-struct CallAction : public ZmNHeap<CallAction<Req, Call>>, public ZmObject {
+struct CallAction : public ZmHeap<CallAction<Req, Call>>, public ZmObject {
 friend inline ZuStringT<"Zmcp.HTTP.Call"> ZmNHeapID(CallAction *);
 
   using Object = Zjrpc::ObjectValue<typename Req::Object>;

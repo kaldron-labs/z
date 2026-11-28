@@ -134,7 +134,7 @@ static bool seedClientSettings(
   return changed;
 }
 
-class ServerBootstrap_ : public ZmNHeap<ServerBootstrap_>, public ZmPolymorph  {
+class ServerBootstrap_ : public ZmHeap<ServerBootstrap_>, public ZmPolymorph  {
 friend inline ZuStringT<"Zum.zumd.bootstrap.ServerBootstrap"> ZmNHeapID(ServerBootstrap_ *);
 
 public:

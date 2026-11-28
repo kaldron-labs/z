@@ -109,7 +109,7 @@ ZfStruct(, (Accessors, FIX),
 ZfStructImpl(Accessors);
 ZfStructImpl(Accessors, FIX);
 
-class Owned : public ZmNHeap<Owned> {
+class Owned : public ZmHeap<Owned> {
 friend inline ZuStringT<"Zfix.TestOwned"> ZmNHeapID(Owned *);
 public:
   explicit Owned(int value) : m_value{value} { }
@@ -295,7 +295,7 @@ static void filters()
   ZuCheck(!load(l, "8005=3\1") && l.value == 3);
 }
 
-struct CBody : ZmNHeap<CBody> {
+struct CBody : ZmHeap<CBody> {
   const char	*text = nullptr;
 
   ~CBody() { ::free(const_cast<char *>(text)); }
@@ -365,7 +365,7 @@ constexpr char DefaultTwo[] = "two";
 constexpr ZuArray<const char *, 2> CDefaults{DefaultOne, DefaultTwo};
 using CStrings = ZtArray<const char *, ZtArrayHeapID<"Zfix.TestCStrings">>;
 using Labels = ZtArray<Text, ZtArrayHeapID<"Zfix.TestLabels">>;
-struct CLists : ZmNHeap<CLists> {
+struct CLists : ZmHeap<CLists> {
   CStrings	strings;
   Labels	labels;
   Labels	cLabels;

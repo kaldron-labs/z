@@ -38,7 +38,7 @@ ZuAssert((ZuIsSame<
   Ztc::ThreadMgr::AddFn::HeapID,
   Ztc::WatchFnHeapID::HeapID>{}));
 
-struct WatchAlloc : public ZmNHeap<WatchAlloc> {
+struct WatchAlloc : public ZmHeap<WatchAlloc> {
 friend inline ZuStringT<"Ztc.Watch.TestHeap"> ZmNHeapID(WatchAlloc *);
 
   uintptr_t value;

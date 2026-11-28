@@ -17,7 +17,7 @@ namespace QfLoad {
 // SDK-owned groups use its pointer-adoption API; parent insertion must not
 // clone an already-built subgroup tree. FieldMap's virtual destructor returns
 // each concrete generated-group node to its identified pool.
-template <typename T> struct Group : ZmNHeap<Group<T>>, T {
+template <typename T> struct Group : ZmHeap<Group<T>>, T {
 friend inline ZuStringT<"Zfix.Qf.Group"> ZmNHeapID(Group *);
 };
 

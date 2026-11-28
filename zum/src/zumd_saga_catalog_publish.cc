@@ -10,7 +10,7 @@
 
 namespace Zum {
 
-struct CatalogPublishSaga : public ZmNHeap<CatalogPublishSaga>,
+struct CatalogPublishSaga : public ZmHeap<CatalogPublishSaga>,
     public ZdbSaga<CatalogPublishSaga, DB> {
 friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmNHeapID(CatalogPublishSaga *);
 

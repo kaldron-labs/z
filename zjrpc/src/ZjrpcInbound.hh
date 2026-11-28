@@ -57,7 +57,7 @@ ZmHashDerive(InboundHash, InboundEntry,
       ZmHashShadow<ZmHashLock<ZmNoLock,
 	ZmHashHeapID<"Zjrpc.Inbound">>>>>));
 
-struct InboundTable : public ZmNHeap<InboundTable>, public InboundHash {
+struct InboundTable : public ZmHeap<InboundTable>, public InboundHash {
 friend inline ZuStringT<"Zjrpc.Inbound.Table"> ZmNHeapID(InboundTable *);
 
   ZuDerive_(InboundTable, InboundHash)

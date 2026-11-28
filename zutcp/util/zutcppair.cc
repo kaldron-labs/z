@@ -65,12 +65,12 @@ struct ClientApp : public Ztcp::Client<ClientApp> {
   ClientApp(Result *result_, const PeerBytes *request_) : result{result_}, request{request_} { }
 };
 
-class ClientApp::Cxn : public ZmNHeap<Cxn>, public Ztcp::CliLink<ClientApp, Cxn> {
+class ClientApp::Cxn : public ZmHeap<Cxn>, public Ztcp::CliLink<ClientApp, Cxn> {
 friend inline ZuStringT<"Zutcp.KernelInterop.Client"> ZmNHeapID(Cxn *);
   using Base = Ztcp::CliLink<ClientApp, Cxn>;
 public:
-  using ZmNHeap<Cxn>::operator new;
-  using ZmNHeap<Cxn>::operator delete;
+  using ZmHeap<Cxn>::operator new;
+  using ZmHeap<Cxn>::operator delete;
   Cxn(ClientApp *app) : Base{app} { }
   void connected(Ztcp::Connected) {
     std::cerr << "transport=AF_XDP role=client connected=1\n" << std::flush;
@@ -122,19 +122,19 @@ private:
   unsigned m_count;
 };
 
-class ServerCxn : public ZmNHeap<ServerCxn>, public Ztcp::SrvLink<ServerApp, ServerCxn> {
+class ServerCxn : public ZmHeap<ServerCxn>, public Ztcp::SrvLink<ServerApp, ServerCxn> {
 friend inline ZuStringT<"Zutcp.KernelInterop.Server"> ZmNHeapID(ServerCxn *);
   using Base = Ztcp::SrvLink<ServerApp, ServerCxn>;
 public:
-  using ZmNHeap<ServerCxn>::operator new;
-  using ZmNHeap<ServerCxn>::operator delete;
+  using ZmHeap<ServerCxn>::operator new;
+  using ZmHeap<ServerCxn>::operator delete;
   ServerCxn(ServerApp *app) : Base{app} { }
-  class Wire : public ZmNHeap<Wire>, public Ztcp::SrvCxn<ServerCxn> {
+  class Wire : public ZmHeap<Wire>, public Ztcp::SrvCxn<ServerCxn> {
   friend inline ZuStringT<"Zutcp.Peer.Wire"> ZmNHeapID(Wire *);
     using Base = Ztcp::SrvCxn<ServerCxn>;
   public:
-    using ZmNHeap<Wire>::operator new;
-    using ZmNHeap<Wire>::operator delete;
+    using ZmHeap<Wire>::operator new;
+    using ZmHeap<Wire>::operator delete;
     Wire(ServerCxn *link, const ZiCxnInfo &info) : Base{link, info}, m_link{link} { }
     void connected(ZiRxContext &io) override {
       Base::connected(io);

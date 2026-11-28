@@ -140,7 +140,7 @@ static ZmRef<ZiIOBuf> allocFrame()
   return allocator->allocBuf();
 }
 
-struct Mx final : public ZmNHeap<Mx>, public ZiMultiplex {
+struct Mx final : public ZmHeap<Mx>, public ZiMultiplex {
 friend inline ZuStringT<"Ztc.Agent.Mx"> ZmNHeapID(Mx *);
   using ZiMultiplex::ZiMultiplex;
 };
@@ -194,7 +194,7 @@ struct StateData {
 
 } // Agent_
 
-struct Agent::State final : public ZmNHeap<State>, public ZmObject,
+struct Agent::State final : public ZmHeap<State>, public ZmObject,
     public Agent_::StateData {
 friend inline ZuStringT<"Ztc.Agent.State"> ZmNHeapID(State *);
   using Agent_::StateData::StateData;

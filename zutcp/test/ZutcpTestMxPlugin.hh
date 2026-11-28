@@ -30,7 +30,7 @@ namespace ZutcpTest {
 
 // Heap-backed XDP fixture for deterministic protocol tests. It records the
 // pools supplied to allocation without opening a native socket or link.
-struct Pool : ZmNHeap<Pool>, Zi::IOBufPool {
+struct Pool : ZmHeap<Pool>, Zi::IOBufPool {
 friend inline ZuStringT<"Zutcp.Test.Pool"> ZmNHeapID(Pool *);
   using Heap = ZmVHeap<"Zutcp.Test.Backing", 2048, 2048, ZiIOBuf_Align>;
   using Counter = ZmAtomic<unsigned>;
@@ -54,7 +54,7 @@ friend inline ZuStringT<"Zutcp.Test.Pool"> ZmNHeapID(Pool *);
   void free(uint8_t *ptr) override { ++returns; Heap::free(ptr, size); }
 };
 
-class Xdp : public ZmNHeap<Xdp>, public Zpkt::Nif {
+class Xdp : public ZmHeap<Xdp>, public Zpkt::Nif {
 friend inline ZuStringT<"Zutcp.Test.Xdp"> ZmNHeapID(Xdp *);
 public:
   explicit Xdp(ZiMultiplex *mx, bool deferred = false)

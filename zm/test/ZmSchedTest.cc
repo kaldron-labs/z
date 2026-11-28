@@ -238,7 +238,7 @@ static void controlLifetime(bool restart, bool implicitStop = false)
   ZuCheckRT(!early);
 }
 
-struct InvokeProbe : ZmNHeap<InvokeProbe>, ZmPolymorph {
+struct InvokeProbe : ZmHeap<InvokeProbe>, ZmPolymorph {
 friend inline ZuStringT<"ZmSchedTest.InvokeProbe"> ZmNHeapID(InvokeProbe *);
   ZmSemaphore &done;
   unsigned &destroyed;

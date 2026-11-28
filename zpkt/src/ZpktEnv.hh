@@ -31,7 +31,7 @@ ZfStruct(ZpktAPI, (PluginLoadCf, Cf),
 using NifQueryFn = ZuUnion<NifInfo, ZeException> (*)(ZuCSpan);
 
 // Application-serialized setup/teardown. Env precedes and outlives its Nifs.
-class ZpktAPI Env : public ZmNHeap<Env>, public ZmPolymorph {
+class ZpktAPI Env : public ZmHeap<Env>, public ZmPolymorph {
 friend inline ZuStringT<"Zpkt.Env"> ZmNHeapID(Env *);
 friend class Nif;
 
@@ -39,8 +39,8 @@ friend class Nif;
   Env &operator =(const Env &) = delete;
 
 public:
-  using ZmNHeap<Env>::operator new;
-  using ZmNHeap<Env>::operator delete;
+  using ZmHeap<Env>::operator new;
+  using ZmHeap<Env>::operator delete;
 
   Env();
   ~Env() override;

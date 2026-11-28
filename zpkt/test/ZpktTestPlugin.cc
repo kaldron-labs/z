@@ -24,11 +24,11 @@ namespace ZpktTest {
 
 static Stats stats;
 
-class Nif final : public ZmNHeap<Nif>, public Zpkt::Nif {
+class Nif final : public ZmHeap<Nif>, public Zpkt::Nif {
 friend inline ZuStringT<"Zpkt.Test.Nif"> ZmNHeapID(Nif *);
 public:
-  using ZmNHeap<Nif>::operator new;
-  using ZmNHeap<Nif>::operator delete;
+  using ZmHeap<Nif>::operator new;
+  using ZmHeap<Nif>::operator delete;
   Nif(ZiMultiplex *mx, const Zpkt::NifInfo &info) : Zpkt::Nif{mx, info} { }
   ~Nif() override { ++stats.destroys; }
   ZmRef<Zi::IOBufPool> bufPool(Zi::IOBufType::T, unsigned, unsigned,
@@ -66,11 +66,11 @@ private:
   void stop_() override { clearCallbacks(); Engine::stopped(true); }
 };
 
-class Plugin final : public ZmNHeap<Plugin>, public Zpkt::Plugin {
+class Plugin final : public ZmHeap<Plugin>, public Zpkt::Plugin {
 friend inline ZuStringT<"Zpkt.Test.Plugin"> ZmNHeapID(Plugin *);
 public:
-  using ZmNHeap<Plugin>::operator new;
-  using ZmNHeap<Plugin>::operator delete;
+  using ZmHeap<Plugin>::operator new;
+  using ZmHeap<Plugin>::operator delete;
   Plugin(const ZfCf::AnyNode *cf) {
 #ifdef ZPKT_TEST_INIT_FAIL
     throw ZeEXCEPT(Error, "ZpktTest", "injected plugin construction/EAL initialization failure");

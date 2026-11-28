@@ -12,7 +12,7 @@
 
 namespace Zum {
 
-struct RoleMapPutSaga : public ZmNHeap<RoleMapPutSaga>,
+struct RoleMapPutSaga : public ZmHeap<RoleMapPutSaga>,
     public ZdbSaga<RoleMapPutSaga, DB> {
 friend inline ZuStringT<"Zum.RoleMapPutSaga"> ZmNHeapID(RoleMapPutSaga *);
 

@@ -122,14 +122,14 @@ static Zum::ServiceManifest manifest()
   }, 1};
 }
 
-struct RawData : public ZmNHeap<RawData>, public ZmObject  {
+struct RawData : public ZmHeap<RawData>, public ZmObject  {
 friend inline ZuStringT<"Zum.zumpingd.RawData"> ZmNHeapID(RawData *);
 
   Zum::String data;
   RawData &operator =(ZuSpan<uint8_t> value) { data = value; return *this; }
 };
 
-struct Reply : public ZmNHeap<Reply>, public ZmObject  {
+struct Reply : public ZmHeap<Reply>, public ZmObject  {
 friend inline ZuStringT<"Zum.zumpingd.Reply"> ZmNHeapID(Reply *);
  String body; String location; };
 

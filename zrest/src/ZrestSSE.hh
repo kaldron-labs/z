@@ -62,7 +62,7 @@ inline Zi::IOBufAllocator *sseBufAllocator(Zi::IOBufType::T type)
 class SSEProducer;
 
 template <typename Emit>
-struct SSEDriver : public ZmNHeap<SSEDriver<Emit>>, public ZmPolymorph {
+struct SSEDriver : public ZmHeap<SSEDriver<Emit>>, public ZmPolymorph {
 friend inline ZuStringT<"Zrest.SSE.Driver"> ZmNHeapID(SSEDriver *);
 
   SSEDriver(SSEProducer *producer_, Emit emit_) :
@@ -75,7 +75,7 @@ friend inline ZuStringT<"Zrest.SSE.Driver"> ZmNHeapID(SSEDriver *);
   Emit emit;
 };
 
-class SSEProducer : public ZmNHeap<SSEProducer>, public ZmObject {
+class SSEProducer : public ZmHeap<SSEProducer>, public ZmObject {
 friend inline ZuStringT<"Zrest.SSE.Producer"> ZmNHeapID(SSEProducer *);
 
 public:

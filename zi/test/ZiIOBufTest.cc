@@ -189,7 +189,7 @@ void testAllocatorPolicy()
   ZuCheck(!allocator->allocBuf(&owner, mps + 1, mps));
 }
 
-struct BufPool : ZmNHeap<BufPool>, Zi::IOBufPool {
+struct BufPool : ZmHeap<BufPool>, Zi::IOBufPool {
 friend inline ZuStringT<"ZiIOBufTest.Pool"> ZmNHeapID(BufPool *);
   using Heap = ZmVHeap<"ZiIOBufTest.Backing", 32, 64, ZiIOBuf_DefltAlign>;
   uint8_t *registeredPtr = nullptr;
@@ -252,7 +252,7 @@ void testPoolList()
   ZuCheck(destroyed == 2);
 }
 
-struct MxPlugin : ZmNHeap<MxPlugin>, ZiMxPlugin {
+struct MxPlugin : ZmHeap<MxPlugin>, ZiMxPlugin {
 friend inline ZuStringT<"ZiIOBufTest.MxPlugin"> ZmNHeapID(MxPlugin *);
 
   struct Lifecycle {
@@ -394,7 +394,7 @@ friend inline ZuStringT<"ZiIOBufTest.MxPlugin"> ZmNHeapID(MxPlugin *);
 };
 
 
-class SyncCxn : public ZmNHeap<SyncCxn>, public ZiConnection {
+class SyncCxn : public ZmHeap<SyncCxn>, public ZiConnection {
 friend inline ZuStringT<"ZiIOBufTest.SyncCxn"> ZmNHeapID(SyncCxn *);
 public:
   explicit SyncCxn(ZiMultiplex *mx) : ZiConnection{mx,
@@ -521,7 +521,7 @@ struct RxDelivery {
 };
 
 template <typename Buf>
-class RxCxn : public ZmNHeap<RxCxn<Buf>>, public ZiConnection {
+class RxCxn : public ZmHeap<RxCxn<Buf>>, public ZiConnection {
 friend inline ZuStringT<"ZiIOBufTest.RxCxn"> ZmNHeapID(RxCxn *);
 public:
   RxCxn(ZiMultiplex *mx, const ZiCxnInfo &ci, RxDelivery *delivery) :

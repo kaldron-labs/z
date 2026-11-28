@@ -131,11 +131,11 @@ struct Echo : public Zmcp::Request {
 };
 using EchoCatalog = ZuTypeList<Echo>;
 
-struct PeerContext : public ZmNHeap<PeerContext>, public ZuObject {
+struct PeerContext : public ZmHeap<PeerContext>, public ZuObject {
 friend inline ZuStringT<"ZmcpTest.PeerContext"> ZmNHeapID(PeerContext *);
 };
 
-struct StreamContext : public ZmNHeap<StreamContext>, public ZuObject {
+struct StreamContext : public ZmHeap<StreamContext>, public ZuObject {
 friend inline ZuStringT<"ZmcpTest.StreamContext"> ZmNHeapID(StreamContext *);
 
   StreamContext(unsigned id_) : id{id_} { }
@@ -251,7 +251,7 @@ struct ClientApp {
   bool cancelOK = false;
 };
 
-struct ClientCall : public ZmNHeap<ClientCall>, public ZmObject {
+struct ClientCall : public ZmHeap<ClientCall>, public ZmObject {
 friend inline ZuStringT<"ZmcpTest.ClientCall"> ZmNHeapID(ClientCall *);
 
   void started(const Zjrpc::ID &id_) {

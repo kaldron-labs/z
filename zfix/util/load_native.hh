@@ -155,11 +155,11 @@ template <typename Net> struct NativeHub<Net, true> : Zfix::Client<NativeHub<Net
 };
 
 template <typename Net> struct NativeHub<Net, false> final :
-    ZmNHeap<NativeHub<Net, false>>, Zfix::Server<NativeHub<Net, false>, Dictionary, Net> {
+    ZmHeap<NativeHub<Net, false>>, Zfix::Server<NativeHub<Net, false>, Dictionary, Net> {
   using Link = NativeLink<Net, false>;
 friend inline ZuStringT<"Zfix.Load.Hub"> ZmNHeapID(NativeHub *);
-  using ZmNHeap<NativeHub>::operator new;
-  using ZmNHeap<NativeHub>::operator delete;
+  using ZmHeap<NativeHub>::operator new;
+  using ZmHeap<NativeHub>::operator delete;
   NativeState		*state;
   const unsigned	index;
   NativeStore		store;
@@ -254,7 +254,7 @@ friend inline ZuStringT<"Zfix.Load.Hub"> ZmNHeapID(NativeHub *);
 };
 
 template <typename Net, bool Client>
-class NativeLink : public ZmNHeap<NativeLink<Net, Client>>, public ZuIf<Client,
+class NativeLink : public ZmHeap<NativeLink<Net, Client>>, public ZuIf<Client,
     Zfix::CliLink<NativeHub<Net, Client>, NativeLink<Net, Client>, Dictionary, Net>,
     Zfix::SrvLink<NativeHub<Net, Client>, NativeLink<Net, Client>, Dictionary, Net>> {
 friend inline ZuStringT<"Zfix.Load.Link"> ZmNHeapID(NativeLink *);
@@ -262,8 +262,8 @@ friend inline ZuStringT<"Zfix.Load.Link"> ZmNHeapID(NativeLink *);
     Zfix::CliLink<NativeHub<Net, Client>, NativeLink<Net, Client>, Dictionary, Net>,
     Zfix::SrvLink<NativeHub<Net, Client>, NativeLink<Net, Client>, Dictionary, Net>>;
 public:
-  using ZmNHeap<NativeLink>::operator new;
-  using ZmNHeap<NativeLink>::operator delete;
+  using ZmHeap<NativeLink>::operator new;
+  using ZmHeap<NativeLink>::operator delete;
   using Base::app;
 
 #ifdef ZFIX_LOAD_AFXDP
@@ -604,14 +604,14 @@ private:
 
 // Physical closes include displaced predecessors. The ordinary managed stop
 // callback remains the logical-owner drain barrier and alone can finish a run.
-template <typename Net> class NativeCxn : public ZmNHeap<NativeCxn<Net>>,
+template <typename Net> class NativeCxn : public ZmHeap<NativeCxn<Net>>,
   public NativeLink<Net, false>::Cxn {
 friend inline ZuStringT<"Zfix.Load.Cxn"> ZmNHeapID(NativeCxn *);
   using Base = typename NativeLink<Net, false>::Cxn;
   using Hub = NativeHub<Net, false>;
 public:
-  using ZmNHeap<NativeCxn>::operator new;
-  using ZmNHeap<NativeCxn>::operator delete;
+  using ZmHeap<NativeCxn>::operator new;
+  using ZmHeap<NativeCxn>::operator delete;
 
   NativeCxn(Hub *hub, const ZiCxnInfo &info) : Base{hub->connection, info}, m_hub{hub} { }
 

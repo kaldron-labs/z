@@ -120,14 +120,14 @@ static bool dnsName(const uint8_t *msg, unsigned len, unsigned &off)
   return false;
 }
 
-struct ZiResolver_TXT : public ZmNHeap<ZiResolver_TXT>, public ZmObject {
+struct ZiResolver_TXT : public ZmHeap<ZiResolver_TXT>, public ZmObject {
 friend inline ZuStringT<"ZiResolver.TXT"> ZmNHeapID(ZiResolver_TXT *);
 
   DNSBuf		buf;
   TxtFn		fn;
 };
 
-class ZiResolver_Sched : public ZmNHeap<ZiResolver_Sched>, public ZmScheduler {
+class ZiResolver_Sched : public ZmHeap<ZiResolver_Sched>, public ZmScheduler {
 friend inline ZuStringT<"ZiResolver.Sched"> ZmNHeapID(ZiResolver_Sched *);
 public:
   using ZmScheduler::ZmScheduler;

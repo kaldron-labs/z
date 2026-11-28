@@ -209,7 +209,7 @@ struct ResBuilder_ : public ZmObject, public Zhttp::ResBuilder {
     ZmFnHeapID<"zhttpd.FileProducerClose">>;
 
   template <typename Emit>
-  struct FileProducer : public ZmNHeap<FileProducer<Emit>>, public ZmPolymorph {
+  struct FileProducer : public ZmHeap<FileProducer<Emit>>, public ZmPolymorph {
   friend inline ZuStringT<"zhttpd.FileProducer"> ZmNHeapID(FileProducer *);
 
     using Self = FileProducer;

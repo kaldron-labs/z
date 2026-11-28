@@ -15,11 +15,11 @@
 #include "ZutcpTestAlloc.hh"
 #include "ZutcpTestMxPlugin.hh"
 
-class TestApp : public ZmNHeap<TestApp>, public ZutcpTest::Context<> {
+class TestApp : public ZmHeap<TestApp>, public ZutcpTest::Context<> {
 friend inline ZuStringT<"Zutcp.ConnectionFixture.TestApp"> ZmNHeapID(TestApp *);
 public:
-  using ZmNHeap<TestApp>::operator new;
-  using ZmNHeap<TestApp>::operator delete;
+  using ZmHeap<TestApp>::operator new;
+  using ZmHeap<TestApp>::operator delete;
   TestApp() {
     ZiAssert(init(ZutcpTest::Params{mx()}.maxData(16)), "Zutcp", (),
       "connection test app init failed", abort());
@@ -33,13 +33,13 @@ public:
 
 };
 
-class TestConnection : public ZmNHeap<TestConnection>,
+class TestConnection : public ZmHeap<TestConnection>,
   public Zutcp::Cxn_<TestApp, TestConnection, Zutcp::TxBufAlloc<>> {
 friend ZuStringT<"Zutcp.ConnectionTest"> ZmNHeapID(TestConnection *);
   using Base = Zutcp::Cxn_<TestApp, TestConnection, Zutcp::TxBufAlloc<>>;
 public:
-  using ZmNHeap<TestConnection>::operator new;
-  using ZmNHeap<TestConnection>::operator delete;
+  using ZmHeap<TestConnection>::operator new;
+  using ZmHeap<TestConnection>::operator delete;
   TestConnection(TestApp *app) : Base{app} { configLocalParams(app); Base::resetPath(); }
   int process(Zutcp::Reader &) { return 0; }
   bool flushTx() { return false; }

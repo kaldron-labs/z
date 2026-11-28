@@ -67,10 +67,10 @@ struct GateMx : ZiMultiplex {
   }
 };
 
-struct GateApp : public ZmNHeap<GateApp>, public ZutcpTest::Context<GateMx> {
+struct GateApp : public ZmHeap<GateApp>, public ZutcpTest::Context<GateMx> {
 friend inline ZuStringT<"Zutcp.HandshakeTest.GateApp"> ZmNHeapID(GateApp *);
-  using ZmNHeap<GateApp>::operator new;
-  using ZmNHeap<GateApp>::operator delete;
+  using ZmHeap<GateApp>::operator new;
+  using ZmHeap<GateApp>::operator delete;
   using Fn = ZmFn<>;
   ZmQueue<Fn> rx, tx;
   Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, Zutcp::PacketBuf, Zutcp::BufSize> packets;
@@ -156,7 +156,7 @@ friend inline ZuStringT<"Zutcp.HandshakeTest.GateApp"> ZmNHeapID(GateApp *);
   }
 };
 
-struct AbortCli : ZmNHeap<AbortCli>, Zutcp::CliCxn<GateApp, AbortCli> {
+struct AbortCli : ZmHeap<AbortCli>, Zutcp::CliCxn<GateApp, AbortCli> {
 friend ZuStringT<"Zutcp.Handshake.AbortCli"> ZmNHeapID(AbortCli *);
   using Base = Zutcp::CliCxn<GateApp, AbortCli>;
   using State = Base::Base;
@@ -228,7 +228,7 @@ friend ZuStringT<"Zutcp.Handshake.AbortCli"> ZmNHeapID(AbortCli *);
   void connectFailed(bool) { ++connectFailures; }
 };
 
-struct CloseSrv : ZmNHeap<CloseSrv>, Zutcp::SrvCxn<GateApp, CloseSrv> {
+struct CloseSrv : ZmHeap<CloseSrv>, Zutcp::SrvCxn<GateApp, CloseSrv> {
 friend inline ZuStringT<"Zutcp.Handshake.CloseSrv"> ZmNHeapID(CloseSrv *);
   using Base = Zutcp::SrvCxn<GateApp, CloseSrv>;
   using State = Base::Base;
@@ -1038,7 +1038,7 @@ static void testNativeSetupFailureDrain()
   app.drain();
 }
 
-struct GateCxn : ZmNHeap<GateCxn>, Zutcp::SrvCxn<GateApp, GateCxn> {
+struct GateCxn : ZmHeap<GateCxn>, Zutcp::SrvCxn<GateApp, GateCxn> {
 friend ZuStringT<"Zutcp.Handshake.Gate"> ZmNHeapID(GateCxn *);
   unsigned connections = 0, deliveries = 0;
   unsigned *destroyed = nullptr;
@@ -1088,10 +1088,10 @@ friend ZuStringT<"Zutcp.Handshake.Gate"> ZmNHeapID(GateCxn *);
   }
 };
 
-struct EarlyBacking : ZmNHeap<EarlyBacking>, Zi::IOBufPool {
+struct EarlyBacking : ZmHeap<EarlyBacking>, Zi::IOBufPool {
 friend inline ZuStringT<"Zutcp.Handshake.EarlyBacking"> ZmNHeapID(EarlyBacking *);
-  using ZmNHeap<EarlyBacking>::operator new;
-  using ZmNHeap<EarlyBacking>::operator delete;
+  using ZmHeap<EarlyBacking>::operator new;
+  using ZmHeap<EarlyBacking>::operator delete;
   alignas(ZiIOBuf_Align) uint8_t bytes[512];
   unsigned acquired = 0, returned = 0;
   bool valid = true;

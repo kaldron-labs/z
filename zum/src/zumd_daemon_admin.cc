@@ -916,7 +916,7 @@ static SagaRef adminEdit(Edit &&change)
 }
 
 template <typename Edit>
-class AppEdit : public ZmNHeap<AppEdit<Edit>>, public ZmPolymorph,
+class AppEdit : public ZmHeap<AppEdit<Edit>>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.daemon.admin.AppEdit"> ZmNHeapID(AppEdit *);
 
@@ -1103,7 +1103,7 @@ private:
   String m_secretID;
 };
 
-class AssignmentAdd : public ZmNHeap<AssignmentAdd>, public ZmPolymorph,
+class AssignmentAdd : public ZmHeap<AssignmentAdd>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.daemon.admin.AssignmentAdd"> ZmNHeapID(AssignmentAdd *);
 
@@ -1162,7 +1162,7 @@ private:
   AdminDoneFn	m_complete;
 };
 
-class BulkRevoke : public ZmNHeap<BulkRevoke>, public ZmPolymorph,
+class BulkRevoke : public ZmHeap<BulkRevoke>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.daemon.admin.BulkRevoke"> ZmNHeapID(BulkRevoke *);
 
@@ -1438,7 +1438,7 @@ void daemonGrantCleanup(
   cleanup->start();
 }
 
-class ExpiredCleanup : public ZmNHeap<ExpiredCleanup>, public ZmPolymorph,
+class ExpiredCleanup : public ZmHeap<ExpiredCleanup>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.Daemon.ExpiredCleanup"> ZmNHeapID(ExpiredCleanup *);
 public:
@@ -1591,7 +1591,7 @@ void daemonSessionCleanup(
   cleanup->start();
 }
 
-class AppCleanup : public ZmNHeap<AppCleanup>, public ZmPolymorph,
+class AppCleanup : public ZmHeap<AppCleanup>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.Daemon.AppCleanup"> ZmNHeapID(AppCleanup *);
 public:
@@ -1728,7 +1728,7 @@ void daemonAppCleanup(
   cleanup->start();
 }
 
-class AssignmentChange : public ZmNHeap<AssignmentChange>, public ZmPolymorph,
+class AssignmentChange : public ZmHeap<AssignmentChange>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.daemon.admin.AssignmentChangeArgs">
   ZmNHeapID(AssignmentChange *);
@@ -1866,7 +1866,7 @@ private:
   bool		m_done = false;
 };
 
-class ActionAdd : public ZmNHeap<ActionAdd>, public ZmPolymorph,
+class ActionAdd : public ZmHeap<ActionAdd>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.daemon.admin.ActionAdd"> ZmNHeapID(ActionAdd *);
 
@@ -1956,7 +1956,7 @@ private:
   bool		m_done = false;
 };
 
-class AppEnroll : public ZmNHeap<AppEnroll>, public ZmPolymorph,
+class AppEnroll : public ZmHeap<AppEnroll>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.daemon.admin.AppEnroll"> ZmNHeapID(AppEnroll *);
 
@@ -2064,7 +2064,7 @@ private:
 };
 
 template <typename Table, typename Present>
-class CatalogRetire : public ZmNHeap<CatalogRetire<Table, Present>>, public ZmObject,
+class CatalogRetire : public ZmHeap<CatalogRetire<Table, Present>>, public ZmObject,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.daemon.admin.CatalogRetire"> ZmNHeapID(CatalogRetire *);
 
@@ -2132,7 +2132,7 @@ private:
   bool m_end = false;
 };
 
-class CatalogPublish : public ZmNHeap<CatalogPublish>, public ZmPolymorph,
+class CatalogPublish : public ZmHeap<CatalogPublish>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.daemon.admin.CatalogPublish"> ZmNHeapID(CatalogPublish *);
 
@@ -2823,7 +2823,7 @@ static bool adminCursorDecode(
 
 template <typename Table, typename Match, typename Group,
   unsigned KeyID>
-class AdminQuery : public ZmNHeap<AdminQuery<Table, Match, Group, KeyID>>, public ZmObject,
+class AdminQuery : public ZmHeap<AdminQuery<Table, Match, Group, KeyID>>, public ZmObject,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.daemon.admin.AdminQuery"> ZmNHeapID(AdminQuery *);
 

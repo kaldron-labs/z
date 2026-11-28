@@ -54,7 +54,7 @@ struct Progress {
   TxProgress	tx;
 };
 
-struct Store : public ZmNHeap<Store>, public ZmObject {
+struct Store : public ZmHeap<Store>, public ZmObject {
 friend inline ZuStringT<"Zfix.RecoveryIOTest.Store"> ZmNHeapID(Store *);
   RxProgress		rx; // Rx-owned progress
   TxProgress		tx; // Tx-owned progress
@@ -427,11 +427,11 @@ struct CliHub : public Zfix::Client<CliHub, Dictionary, Network> {
   bool init(Network::ClientParams params);
 };
 
-struct CliHub::Link : public ZmNHeap<Link>, public Peer<Link, Zfix::CliLink<CliHub, Link,
+struct CliHub::Link : public ZmHeap<Link>, public Peer<Link, Zfix::CliLink<CliHub, Link,
   Dictionary, Network>, true> {
 friend inline ZuStringT<"Zfix.recovery_io_test.Link"> ZmNHeapID(Link *);
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   using Peer::Peer;
 };
 
@@ -473,11 +473,11 @@ struct SrvHub : public Zfix::Server<SrvHub, Dictionary, Network> {
   bool init(Network::ServerParams params);
 };
 
-struct SrvHub::Link : public ZmNHeap<Link>, public Peer<Link, Zfix::SrvLink<SrvHub, Link,
+struct SrvHub::Link : public ZmHeap<Link>, public Peer<Link, Zfix::SrvLink<SrvHub, Link,
   Dictionary, Network>, false> {
 friend inline ZuStringT<"Zfix.recovery_io_test.Link"> ZmNHeapID(Link *);
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   using Peer::Peer;
 };
 

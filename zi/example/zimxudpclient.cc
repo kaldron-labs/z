@@ -75,7 +75,7 @@ using RxAllocator = Zi::IOBufAllocator;
 using TxAllocator = Zi::IOBufAllocator;
 
 class Connection :
-  public ZmNHeap<Connection>,
+  public ZmHeap<Connection>,
   public ZiConnection,
   public ZiRx<Connection, 100U << 20>,
   public ZiTx<Connection>

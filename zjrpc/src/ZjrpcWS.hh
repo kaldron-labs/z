@@ -27,7 +27,7 @@
 namespace Zjrpc {
 
 template <typename Link>
-struct WSOpen : public ZmNHeap<WSOpen<Link>>, public ZmObject {
+struct WSOpen : public ZmHeap<WSOpen<Link>>, public ZmObject {
 friend inline ZuStringT<"Zjrpc.WS.Open"> ZmNHeapID(WSOpen *);
 
   ZmRef<Link> link;

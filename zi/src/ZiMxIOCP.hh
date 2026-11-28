@@ -22,7 +22,7 @@
 
 #include <zlib/ZiMultiplex.hh>
 
-class ZiMxIOCP final : public ZiMxPlugin, public ZmNHeap<ZiMxIOCP> {
+class ZiMxIOCP final : public ZiMxPlugin, public ZmHeap<ZiMxIOCP> {
 friend inline ZuStringT<"ZiMxIOCP"> ZmNHeapID(ZiMxIOCP *);
 
   using Socket = Zi::Socket;
@@ -89,7 +89,7 @@ friend inline ZuStringT<"ZiMxIOCP"> ZmNHeapID(ZiMxIOCP *);
   using Listener = ListenerHash::Node;
 
   // heap-allocated asynchronous accept, exclusively used by IOCP
-  class Accept : public ZmNHeap<Accept> {
+  class Accept : public ZmHeap<Accept> {
   friend inline ZuStringT<"ZiMultiplex.Accept"> ZmNHeapID(Accept *);
 
   friend ZiMxIOCP;

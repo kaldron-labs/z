@@ -44,13 +44,13 @@ struct Slot {
   uint8_t *packet();
 };
 
-class BufPool final : public ZmNHeap<BufPool>, public Zi::IOBufPool {
+class BufPool final : public ZmHeap<BufPool>, public Zi::IOBufPool {
 friend inline ZuStringT<"Zpkt.Afp.Pool"> ZmNHeapID(BufPool *);
 friend struct Slot;
 
 public:
-  using ZmNHeap<BufPool>::operator new;
-  using ZmNHeap<BufPool>::operator delete;
+  using ZmHeap<BufPool>::operator new;
+  using ZmHeap<BufPool>::operator delete;
 
   struct Geometry {
     size_t	prefix = 0, backing = 0, stride = 0, alignment = 0, bytes = 0;

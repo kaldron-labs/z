@@ -152,7 +152,7 @@ ZfStruct(, (Options, CLI),
   (memDiag,    (CLI::Long<"mem-diag">),				UInt32),
   (help,       (CLI::Flag<'h'>, CLI::Long<"help">),		Bool));
 
-struct Result : public ZmNHeap<Result>, public ZmObject {
+struct Result : public ZmHeap<Result>, public ZmObject {
 friend inline ZuStringT<"zrest.Result"> ZmNHeapID(Result *);
 
   ZmSemaphore	done;
@@ -166,7 +166,7 @@ friend inline ZuStringT<"zrest.Result"> ZmNHeapID(Result *);
   unsigned	pragmaCount = 0;
 };
 
-struct Call : public ZmNHeap<Call>, public ZmObject {
+struct Call : public ZmHeap<Call>, public ZmObject {
 friend inline ZuStringT<"zrest.Call"> ZmNHeapID(Call *);
 
   ZmRef<Result>	result;
@@ -192,7 +192,7 @@ friend inline ZuStringT<"zrest.Call"> ZmNHeapID(Call *);
   }
 };
 
-struct ResponseData : public ZmNHeap<ResponseData>, public ZmObject {
+struct ResponseData : public ZmHeap<ResponseData>, public ZmObject {
 friend inline ZuStringT<"zrest.ResponseData"> ZmNHeapID(ResponseData *);
 
   OAuthString data;
@@ -338,14 +338,14 @@ static bool formEach(ZuCSpan form, Fn &&fn)
   return true;
 }
 
-struct CallbackData : public ZmNHeap<CallbackData>, public ZmObject {
+struct CallbackData : public ZmHeap<CallbackData>, public ZmObject {
 friend inline ZuStringT<"zrest.CallbackData"> ZmNHeapID(CallbackData *);
 
   OAuthString data;
   CallbackData &operator =(ZuSpan<uint8_t> data_) { data = data_; return *this; }
 };
 
-struct CallbackBody : public ZmNHeap<CallbackBody>, public ZmObject {
+struct CallbackBody : public ZmHeap<CallbackBody>, public ZmObject {
 friend inline ZuStringT<"zrest.CallbackBody"> ZmNHeapID(CallbackBody *);
  OAuthString data; };
 

@@ -196,7 +196,7 @@ static String encode(ZuBSpan data)
 }
 
 template <unsigned Status_>
-struct HTTPData : public ZmNHeap<HTTPData<Status_>>, public ZmObject {
+struct HTTPData : public ZmHeap<HTTPData<Status_>>, public ZmObject {
 friend inline ZuStringT<"Zum.Native.HTTPData"> ZmNHeapID(HTTPData *);
 
   enum { Status = Status_ };
@@ -221,7 +221,7 @@ struct Result {
 
 class ClientBase;
 
-struct Call : public ZmNHeap<Call>, public ZmObject {
+struct Call : public ZmHeap<Call>, public ZmObject {
 friend inline ZuStringT<"Zum.Native.Call"> ZmNHeapID(Call *);
 
   ClientBase	*client = nullptr;
@@ -342,7 +342,7 @@ ZmPQueueDerive(ReqBuilderQ, ReqBuilder_,
 using ReqBuilder = ReqBuilderQ::Node;
 ZuDerive(TxQ, (ZmPQTx<Pool, ReqBuilderQ, ZmPQTxOrdered<false>>));
 
-class Pool : public ZmNHeap<Pool>, public Zhttp::Pool<ClientBase, TxQ, ResParser,
+class Pool : public ZmHeap<Pool>, public Zhttp::Pool<ClientBase, TxQ, ResParser,
   Zhttp::Profiles<Zhttp::H1TCP, Zhttp::H1TLS, Zhttp::H2TLS>> {
 friend inline ZuStringT<"zum.Pool"> ZmNHeapID(Pool *);
 
@@ -413,7 +413,7 @@ private:
   uint64_t m_id = 0;
 };
 
-class Client : public ZmNHeap<Client>, public ClientBase {
+class Client : public ZmHeap<Client>, public ClientBase {
 friend inline ZuStringT<"Zum.Native.Client"> ZmNHeapID(Client *);
 };
 
@@ -477,14 +477,14 @@ private:
   ZtArray<ZmRef<Client>> m_clients;
 };
 
-struct CallbackData : public ZmNHeap<CallbackData>, public ZmObject {
+struct CallbackData : public ZmHeap<CallbackData>, public ZmObject {
 friend inline ZuStringT<"Zum.Native.CallbackData"> ZmNHeapID(CallbackData *);
 
   ZuSpan<uint8_t> data;
   CallbackData &operator =(ZuSpan<uint8_t> data_) { data = data_; return *this; }
 };
 
-struct CallbackBody : public ZmNHeap<CallbackBody>, public ZmObject {
+struct CallbackBody : public ZmHeap<CallbackBody>, public ZmObject {
 friend inline ZuStringT<"Zum.Native.CallbackBody"> ZmNHeapID(CallbackBody *);
 
   String data;

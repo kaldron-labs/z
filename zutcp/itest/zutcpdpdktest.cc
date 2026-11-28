@@ -199,11 +199,11 @@ struct Peers {
 };
 
 struct Operation;
-class Connection : public ZmNHeap<Connection>, public ZiConnection {
+class Connection : public ZmHeap<Connection>, public ZiConnection {
 friend inline ZuStringT<"Zutcp.DpdkTest.Connection"> ZmNHeapID(Connection *);
 public:
-  using ZmNHeap<Connection>::operator new;
-  using ZmNHeap<Connection>::operator delete;
+  using ZmHeap<Connection>::operator new;
+  using ZmHeap<Connection>::operator delete;
   Connection(ZiMultiplex *mx, const ZiCxnInfo &info, Operation *operation) :
     ZiConnection{mx, info}, m_operation{operation} { }
   void connected(ZiRxContext &) override;
@@ -336,11 +336,11 @@ struct Server : Ztcp::Server<Server> {
   void listenFailed(bool) { ++errors; ready.post(); }
 };
 
-struct Server::Link : ZmNHeap<Link>, Ztcp::SrvLink<Server, Link> {
+struct Server::Link : ZmHeap<Link>, Ztcp::SrvLink<Server, Link> {
 friend inline ZuStringT<"Zutcp.DpdkTest.ZtcpLink"> ZmNHeapID(Link *);
   using Base = Ztcp::SrvLink<Server, Link>;
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   Link(Server *server) : Base{server} { }
   void connected(Ztcp::Connected) { ++app()->connections; }
   void disconnected(bool) { app()->retired.post(); }
@@ -467,11 +467,11 @@ struct HeldEndpoint : Zutcp_::Endpoint_<HeldEndpoint> {
   void endpointDatagram(Zutcp::Datagram) { }
 };
 
-struct HeldCxn : ZmNHeap<HeldCxn>, Zutcp::Cxn_<Zutcp::MxPlugin, HeldCxn, Zutcp::TxBufAlloc<>> {
+struct HeldCxn : ZmHeap<HeldCxn>, Zutcp::Cxn_<Zutcp::MxPlugin, HeldCxn, Zutcp::TxBufAlloc<>> {
 friend inline ZuStringT<"Zutcp.DpdkTest.Held"> ZmNHeapID(HeldCxn *);
   using Base = Zutcp::Cxn_<Zutcp::MxPlugin, HeldCxn, Zutcp::TxBufAlloc<>>;
-  using ZmNHeap<HeldCxn>::operator new;
-  using ZmNHeap<HeldCxn>::operator delete;
+  using ZmHeap<HeldCxn>::operator new;
+  using ZmHeap<HeldCxn>::operator delete;
   Zutcp::SentFrameRef original;
   unsigned encodes = 0;
 

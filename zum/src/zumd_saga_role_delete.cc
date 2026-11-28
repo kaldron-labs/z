@@ -12,7 +12,7 @@
 
 namespace Zum {
 
-struct RoleDeleteSaga : public ZmNHeap<RoleDeleteSaga>,
+struct RoleDeleteSaga : public ZmHeap<RoleDeleteSaga>,
     public ZdbSaga<RoleDeleteSaga, DB> {
 friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmNHeapID(RoleDeleteSaga *);
 

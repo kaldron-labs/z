@@ -10,7 +10,7 @@
 
 namespace Zum {
 
-struct RoleEditSaga : public ZmNHeap<RoleEditSaga>,
+struct RoleEditSaga : public ZmHeap<RoleEditSaga>,
     public ZdbSaga<RoleEditSaga, DB> {
 friend inline ZuStringT<"Zum.RoleEditSaga"> ZmNHeapID(RoleEditSaga *);
 

@@ -269,11 +269,11 @@ struct CliHub : RawClient<CliHub, Dictionary, Network> {
   bool init(Network::ClientParams params);
 };
 
-struct CliHub::Link : public ZmNHeap<Link>, Peer<Link, RawCliLink<CliHub, Link, Dictionary,
+struct CliHub::Link : public ZmHeap<Link>, Peer<Link, RawCliLink<CliHub, Link, Dictionary,
   Network>, true> {
 friend inline ZuStringT<"Zfix.raw_io_test.Link"> ZmNHeapID(Link *);
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete; using Peer::Peer; };
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete; using Peer::Peer; };
 
 bool CliHub::init(Network::ClientParams params) {
   Zi::IOBufAllocator *rx = nullptr;
@@ -309,11 +309,11 @@ struct SrvHub : RawServer<SrvHub, Dictionary, Network> {
   bool init(Network::ServerParams params);
 };
 
-struct SrvHub::Link : public ZmNHeap<Link>, Peer<Link, RawSrvLink<SrvHub, Link, Dictionary,
+struct SrvHub::Link : public ZmHeap<Link>, Peer<Link, RawSrvLink<SrvHub, Link, Dictionary,
   Network>, false> {
 friend inline ZuStringT<"Zfix.raw_io_test.Link"> ZmNHeapID(Link *);
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete; using Peer::Peer; };
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete; using Peer::Peer; };
 
 bool SrvHub::init(Network::ServerParams params) {
   Zi::IOBufAllocator *rx = nullptr;
@@ -608,12 +608,12 @@ struct SwapClient : RawClient<SwapClient, Dictionary, Network> {
   bool init(Network::ClientParams params);
 };
 
-struct SwapClient::Link : ZmNHeap<Link>, SwapPeer<Link,
+struct SwapClient::Link : ZmHeap<Link>, SwapPeer<Link,
   RawCliLink<SwapClient, Link, Dictionary, Network>, true> {
 friend inline ZuStringT<"Zfix.RawSwap.Client"> ZmNHeapID(Link *);
   using SwapPeer::SwapPeer;
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
 };
 
 bool SwapClient::init(Network::ClientParams params) {
@@ -647,13 +647,13 @@ struct SwapServer : RawServer<SwapServer, Dictionary, Network> {
   bool init(Network::ServerParams params);
 };
 
-struct SwapServer::Link : ZmNHeap<Link>, SwapPeer<Link,
+struct SwapServer::Link : ZmHeap<Link>, SwapPeer<Link,
   RawSrvLink<SwapServer, Link, Dictionary, Network>, false> {
 friend inline ZuStringT<"Zfix.RawSwap.Server"> ZmNHeapID(Link *);
   using Hub = SwapServer;
   using SwapPeer::SwapPeer;
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
 };
 
 bool SwapServer::init(Network::ServerParams params) {

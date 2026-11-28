@@ -153,7 +153,7 @@ struct NoRun { NoRun(const Options &, unsigned) { } };
 
 struct NoBroker { NoBroker(const Options &, unsigned) { } };
 
-template <bool Client> struct Slot : public ZmNHeap<Slot<Client>> {
+template <bool Client> struct Slot : public ZmHeap<Slot<Client>> {
 friend inline ZuStringT<"Zfix.Qf.Slot"> ZmNHeapID(Slot *);
   FIX::SessionID			id;
   ZuIf<Client, Run, NoRun>		run;
@@ -174,7 +174,7 @@ using Index = ZmHashKV<ZuCSpan, unsigned, ZmHashLock<ZmNoLock,
 template <bool Client> class App : public FIX::Application, public FIX::MessageStoreFactory,
     public FIX::LogFactory {
   using Item = Slot<Client>;
-  class Log : public ZmNHeap<Log>, public FIX::Log {
+  class Log : public ZmHeap<Log>, public FIX::Log {
   friend inline ZuStringT<"Zfix.Qf.Log"> ZmNHeapID(Log *);
   public:
     Log(App *a, unsigned i) : m_app{a}, m_index{i} { }

@@ -10,7 +10,7 @@
 
 namespace Zum {
 
-struct ConsentCodeSaga : public ZmNHeap<ConsentCodeSaga>,
+struct ConsentCodeSaga : public ZmHeap<ConsentCodeSaga>,
     public ZdbSaga<ConsentCodeSaga, DB> {
 friend inline ZuStringT<"Zum.ConsentCodeSaga"> ZmNHeapID(ConsentCodeSaga *);
 

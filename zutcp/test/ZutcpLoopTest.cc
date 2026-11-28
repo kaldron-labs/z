@@ -44,10 +44,10 @@ namespace LoopTest {
 
 using TxBufAlloc = Zutcp::TxBufAlloc<>;
 
-struct App : public ZmNHeap<App>, public ZutcpTest::Context<> {
+struct App : public ZmHeap<App>, public ZutcpTest::Context<> {
 friend inline ZuStringT<"Zutcp.LoopTest.App"> ZmNHeapID(App *);
-  using ZmNHeap<App>::operator new;
-  using ZmNHeap<App>::operator delete;
+  using ZmHeap<App>::operator new;
+  using ZmHeap<App>::operator delete;
   using Base = ZutcpTest::Context<>;
 
   App() : Base{mxParams()} {
@@ -80,7 +80,7 @@ friend inline ZuStringT<"Zutcp.LoopTest.App"> ZmNHeapID(App *);
 };
 struct TestLink;
 struct TestLink :
-  public ZmNHeap<TestLink>,
+  public ZmHeap<TestLink>,
   public Zutcp::Cxn_<App, TestLink,
     TxBufAlloc>
 {
@@ -88,8 +88,8 @@ struct TestLink :
     TxBufAlloc>;
   int process(Zutcp::Reader &) { return 0; }
   friend inline ZuStringT<"Zutcp.Loop.Link"> ZmNHeapID(TestLink *);
-  using ZmNHeap<TestLink>::operator new;
-  using ZmNHeap<TestLink>::operator delete;
+  using ZmHeap<TestLink>::operator new;
+  using ZmHeap<TestLink>::operator delete;
   TestLink(App *app) : Base{app, false} { configLocalParams(app); Base::resetPath(); }
   TestLink(App *app, bool isServer) : Base{app, isServer} { configLocalParams(app); Base::resetPath(); }
   void flushTx() { }

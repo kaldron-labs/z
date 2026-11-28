@@ -111,7 +111,7 @@ struct CliApp {
   void logging(ZuCSpan, const ZfJSON::AnyNode *, ZuCSpan) { logging_.post(); }
 };
 
-struct Call : public ZmNHeap<Call>, public ZmObject {
+struct Call : public ZmHeap<Call>, public ZmObject {
 friend inline ZuStringT<"ZmcpWSTest.Call"> ZmNHeapID(Call *);
 
   ZmSemaphore started_;

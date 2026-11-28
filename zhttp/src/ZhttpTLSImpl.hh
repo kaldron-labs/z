@@ -13,7 +13,7 @@
 #endif
 #include "ZhttpServerImpl.hh"
 namespace Zhttp {
-struct ServerImpl::TLSHub final : public ZmNHeap<ServerImpl::TLSHub>,
+struct ServerImpl::TLSHub final : public ZmHeap<ServerImpl::TLSHub>,
   public TLS_::ServerHub<TLSHub> {
     friend inline ZuStringT<"Zhttp.Server.TLSHub"> ZmNHeapID(TLSHub *);
     using H1Link = TLSH1Link;
@@ -58,7 +58,7 @@ struct ServerImpl::TLSHub final : public ZmNHeap<ServerImpl::TLSHub>,
   };
 
 struct ServerImpl::TLSH1Link :
-    public ZmNHeap<TLSH1Link>,
+    public ZmHeap<TLSH1Link>,
     public TLS_::ServerH1AppLink<
       TLSHub, TLSH1Link, Session<H1TLS>,
       TLS_::SrvLink<TLSHub>>,
@@ -79,7 +79,7 @@ struct ServerImpl::TLSH1Link :
   };
 
 struct ServerImpl::TLSH2Link :
-    public ZmNHeap<TLSH2Link>,
+    public ZmHeap<TLSH2Link>,
     public H2_::ServerAppLink<
       TLSHub, TLSH2Link, Session<H2TLS>,
       TLS_::SrvLink<TLSHub>>,

@@ -64,7 +64,7 @@ private:
 // the enclosing input and pooled work object die before admission is returned.
 // The owning link drains this credit before releasing its teardown reference.
 template <typename Input, typename Owner>
-class Work : public ZmNHeap<Work<Input, Owner>>, public ZmObject {
+class Work : public ZmHeap<Work<Input, Owner>>, public ZmObject {
 friend inline ZuStringT<"Zfix.Work"> ZmNHeapID(Work *);
 public:
   using Ref = ZmRef<Work>;

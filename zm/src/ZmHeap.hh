@@ -16,7 +16,7 @@
 // - globally configured
 //   - supports profile-guided optimization of heap configuration
 
-// Place ZmNHeap first in the list of base classes for empty base optimization.
+// Place ZmHeap first in the list of base classes for empty base optimization.
 
 #ifndef ZmHeap_HH
 #define ZmHeap_HH
@@ -357,7 +357,7 @@ struct ZmHeapAllocSize<Size_, false, 0, true> : // larger than cache line size
     ((Size_ + Zm::CacheLineSize - 1) & ~(Zm::CacheLineSize - 1))> { };
 
 using ZmNHeapDisable = ZuStringT<"">;
-inline ZmNHeapDisable ZmNHeapID(...);	// default - ZmNHeap disabled
+inline ZmNHeapDisable ZmNHeapID(...);	// default - ZmHeap disabled
 inline ZuFalse ZmNHeapSharded(...);	// default - not sharded
 
 template <typename T>
@@ -365,23 +365,23 @@ using ZmNHeapID_ = decltype(ZmNHeapID(ZuDeclVal<T *>()));
 template <typename T>
 using ZmNHeapSharded_ = decltype(ZmNHeapSharded(ZuDeclVal<T *>()));
 
-// ZmNHeap can be disabled at two levels:
-// - ZmNHeap<..., false> suppresses declaration of `new` and `delete`
+// ZmHeap can be disabled at two levels:
+// - ZmHeap<..., false> suppresses declaration of `new` and `delete`
 // - ADL lookup of ZmNHeapDisable ZmNHeapID(T *)
 //   declares `new` and `delete` that forward to the global defaults
 
 template <typename T, bool Enabled = true>
-struct ZmNHeap {
+struct ZmHeap {
   inline void *operator new(size_t);
   inline void *operator new(size_t, void *);
   inline void operator delete(void *) noexcept;
 };
 
 template <typename T>
-struct ZmNHeap<T, false> { };
+struct ZmHeap<T, false> { };
 
 template <typename T, bool Enabled>
-ZuInline void *ZmNHeap<T, Enabled>::operator new(size_t size) {
+ZuInline void *ZmHeap<T, Enabled>::operator new(size_t size) {
   using ID = ZmNHeapID_<T>;
   if constexpr (!ZuIs_<ID, ZmNHeapDisable>{}) {
     using Sharded = ZmNHeapSharded_<T>;
@@ -394,11 +394,11 @@ ZuInline void *ZmNHeap<T, Enabled>::operator new(size_t size) {
     return ::operator new(size);
 }
 template <typename T, bool Enabled>
-ZuInline void *ZmNHeap<T, Enabled>::operator new(size_t, void *p) {
+ZuInline void *ZmHeap<T, Enabled>::operator new(size_t, void *p) {
   return p;
 }
 template <typename T, bool Enabled>
-ZuInline void ZmNHeap<T, Enabled>::operator delete(void *p) noexcept {
+ZuInline void ZmHeap<T, Enabled>::operator delete(void *p) noexcept {
   if (ZuUnlikely(!p)) return;
   using ID = ZmNHeapID_<T>;
   if constexpr (!ZuIs_<ID, ZmNHeapDisable>{}) {

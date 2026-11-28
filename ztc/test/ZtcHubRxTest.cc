@@ -63,7 +63,7 @@ struct Sink {
   bool appendOwned(ZmRef<ZiIOBuf>) { return true; }
   void flush() { }
 };
-struct Link_ : public ZmNHeap<Link_>, public ZmObject {
+struct Link_ : public ZmHeap<Link_>, public ZmObject {
 friend inline ZuStringT<"Ztc.Test.HubLink"> ZmNHeapID(Link_ *);
 
   enum { TLS = true };

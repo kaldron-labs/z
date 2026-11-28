@@ -99,7 +99,7 @@ struct DB : public ZdbSagaDB {
 static ZdbShard transferShard(uint64_t id) { return (id - 1) & 1; }
 static ZdbShard accountShard(uint64_t id) { return (id - 1) & 1; }
 
-struct BalanceTransfer : public ZmNHeap<BalanceTransfer>,
+struct BalanceTransfer : public ZmHeap<BalanceTransfer>,
     public ZdbSaga<BalanceTransfer, DB> {
 friend inline ZuStringT<"Zdb.Example.BalanceTransfer"> ZmNHeapID(BalanceTransfer *);
 

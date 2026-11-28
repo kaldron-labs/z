@@ -92,7 +92,7 @@ struct ResultMessage {
 
 // Keep result models and borrowed request storage until a destination writer
 // can serialize the unpublished batch directly into its final allocation.
-struct BatchData : public ZmNHeap<BatchData>, public ZmObject {
+struct BatchData : public ZmHeap<BatchData>, public ZmObject {
   using WriteFn = ZmFn<void(ZuVStream &), ZmFnHeapID<"Zjrpc.Batch.Item">>;
   ZmRef<ZiIOBuf> body;
   Parsed parsed;
@@ -336,7 +336,7 @@ private:
   class WorkData : public WorkBase, public InboundHash::Node,
       public Policy::template Completions<WorkData> {
     using Base = Policy::template Completions<WorkData>;
-    struct BatchState : public ZmNHeap<BatchState> {
+    struct BatchState : public ZmHeap<BatchState> {
     friend inline ZuStringT<"Zjrpc.Batch.Work"> ZmNHeapID(BatchState *);
 
       WorkData *tail = nullptr;

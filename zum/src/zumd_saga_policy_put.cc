@@ -14,7 +14,7 @@
 
 namespace Zum {
 
-struct PolicyPutSaga : public ZmNHeap<PolicyPutSaga>,
+struct PolicyPutSaga : public ZmHeap<PolicyPutSaga>,
     public ZdbSaga<PolicyPutSaga, DB> {
 friend inline ZuStringT<"Zum.PolicyPutSaga"> ZmNHeapID(PolicyPutSaga *);
 

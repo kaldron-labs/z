@@ -39,12 +39,12 @@ private:
   ZmAtomic<unsigned> m_error = 0;
 };
 
-class App::Cxn : public ZmNHeap<Cxn>, public Ztcp::CliLink<App, Cxn> {
+class App::Cxn : public ZmHeap<Cxn>, public Ztcp::CliLink<App, Cxn> {
 friend inline ZuStringT<"Zutcp.Example.CliCxn"> ZmNHeapID(Cxn *);
   using Base = Ztcp::CliLink<App, Cxn>;
 public:
-  using ZmNHeap<Cxn>::operator new;
-  using ZmNHeap<Cxn>::operator delete;
+  using ZmHeap<Cxn>::operator new;
+  using ZmHeap<Cxn>::operator delete;
   Cxn(App *app) : Base{app} { }
   void connected(Ztcp::Connected) {
     std::cerr << "connection established\n" << std::flush;

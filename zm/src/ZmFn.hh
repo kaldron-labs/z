@@ -94,7 +94,7 @@ template <typename HeapID, bool Sharded, typename L, typename ArgList>
 struct ZmLambda;
 template <typename HeapID, bool Sharded, typename L, typename ...Args>
 struct ZmLambda<HeapID, Sharded, L, ZuTypeList<Args...>> :
-  public ZmNHeap<ZmLambda<HeapID, Sharded, L, ZuTypeList<Args...>>>,
+  public ZmHeap<ZmLambda<HeapID, Sharded, L, ZuTypeList<Args...>>>,
   public ZmPolymorph
 {
 friend inline HeapID ZmNHeapID(ZmLambda *);

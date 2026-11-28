@@ -171,7 +171,7 @@ static bool jwksJSON_(StringVec &sources, String &json, bool strict)
   return true;
 }
 
-class SignKeyLoad : public ZmNHeap<SignKeyLoad>, public ZmObject,
+class SignKeyLoad : public ZmHeap<SignKeyLoad>, public ZmObject,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.discovery.SignKeyLoad"> ZmNHeapID(SignKeyLoad *);
 
@@ -258,7 +258,7 @@ void signKeyLoad(
   load->start();
 }
 
-class DiscoveryComplete : public ZmNHeap<DiscoveryComplete>, public ZmObject,
+class DiscoveryComplete : public ZmHeap<DiscoveryComplete>, public ZmObject,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.discovery.DiscoveryComplete"> ZmNHeapID(DiscoveryComplete *);
 
@@ -358,7 +358,7 @@ String jwksJSON(const StringVec &publicJwks)
   return json;
 }
 
-class JWKSLoad : public ZmNHeap<JWKSLoad>, public ZmPolymorph,
+class JWKSLoad : public ZmHeap<JWKSLoad>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.discovery.JWKSLoad"> ZmNHeapID(JWKSLoad *);
 

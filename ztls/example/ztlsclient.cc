@@ -34,7 +34,7 @@ ZuDerive(HeaderString, (ZtString<ZtStringHeapID<"Ztls.Example.Header">>));
 
 struct App : public Ztls::Client<App> {
   Zi::IOBufAllocator	*txBufAllocator = nullptr;
-  struct Link : ZmNHeap<Link>, Ztls::CliLink<App, Link> {
+  struct Link : ZmHeap<Link>, Ztls::CliLink<App, Link> {
   friend inline ZuStringT<"Ztls.Example.CliLink"> ZmNHeapID(Link *);
     using Base = Ztls::CliLink<App, Link>;
 

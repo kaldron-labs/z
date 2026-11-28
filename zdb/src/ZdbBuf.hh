@@ -111,7 +111,7 @@ struct IOBuf : public BufCacheUN::Node {
 };
 
 // A frame view owns only metadata; the original receive payload stays in place.
-struct RxBuf : public ZmNHeap<RxBuf>, public IOBuf {
+struct RxBuf : public ZmHeap<RxBuf>, public IOBuf {
   ZmRef<ZiIOBuf> backing;
 
   friend inline ZuStringT<"Zdb.RxBuf"> ZmNHeapID(RxBuf *);
@@ -124,7 +124,7 @@ struct RxBuf : public ZmNHeap<RxBuf>, public IOBuf {
 };
 
 // Each connection queues its own descriptor while retaining the source frame.
-struct TxBuf : public ZmNHeap<TxBuf>, public ZiIOBuf {
+struct TxBuf : public ZmHeap<TxBuf>, public ZiIOBuf {
   using ZiIOBuf::data;
   ZmRef<Zdb_::IOBuf> backing;
 

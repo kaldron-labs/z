@@ -513,7 +513,7 @@ struct HasParserDown<P, decltype(ZuDeclVal<P &>().disconnected(ZuDeclVal<Channel
 // The actual typed parser object belongs to this session/operation storage.
 // The native owner creates it once and destroys it only after its shard drains.
 template <typename P, typename Context, auto ContextAxor = ZuDefaultAxor()>
-struct TypedParser : public ZmNHeap<TypedParser<P, Context, ContextAxor>> {
+struct TypedParser : public ZmHeap<TypedParser<P, Context, ContextAxor>> {
   P parser;
 
   friend inline ZuStringT<"Zhttp.Parser"> ZmNHeapID(TypedParser *);

@@ -90,10 +90,10 @@ void registeredLifetime(bool jumbo)
   ZuCheckRT(state.headers == 1);
 }
 
-struct Cxn : ZmNHeap<Cxn>, ZiConnection {
+struct Cxn : ZmHeap<Cxn>, ZiConnection {
   friend inline ZuStringT<"Zhttp.Header.LifeCxn"> ZmNHeapID(Cxn *) { return {}; }
-  using ZmNHeap<Cxn>::operator new;
-  using ZmNHeap<Cxn>::operator delete;
+  using ZmHeap<Cxn>::operator new;
+  using ZmHeap<Cxn>::operator delete;
   Cxn(ZiMultiplex *mx) : ZiConnection{mx, ZiCxnInfo{.socket = Zi::nullSocket()}} { }
   void connected(ZiRxContext &) override { }
   void disconnected(bool) override { }

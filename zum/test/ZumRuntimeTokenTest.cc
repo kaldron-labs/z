@@ -58,7 +58,7 @@ static void dbDown(Zdb *db, bool)
   static_cast<TestDB *>(db)->requests->deactivate();
 }
 
-struct SigningCredit : ZmNHeap<SigningCredit>, ZmPolymorph {
+struct SigningCredit : ZmHeap<SigningCredit>, ZmPolymorph {
 friend inline ZuStringT<"ZumRuntimeTokenTest.Credit"> ZmNHeapID(SigningCredit *);
   ZmAtomic<unsigned> *released;
   ZmSemaphore *complete;

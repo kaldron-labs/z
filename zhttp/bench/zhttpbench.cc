@@ -125,7 +125,7 @@ template <unsigned Mask>
 using PoolBase = Zhttp::Pool<Client<Mask>, Tx<Mask>, ResParser,
   typename Selection<Mask>::T>;
 template <unsigned Mask>
-struct Pool : ZmNHeap<Pool<Mask>>, PoolBase<Mask> {
+struct Pool : ZmHeap<Pool<Mask>>, PoolBase<Mask> {
   friend inline ZuStringT<"Zhttp.Bench.Pool"> ZmNHeapID(Pool *);
   Requests requests;
   Pool(Client<Mask> *client) : PoolBase<Mask>{client} { }

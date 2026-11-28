@@ -30,7 +30,7 @@ using namespace ZuTestUtil;
 class LoopMx;
 class UdpTOSMx;
 
-class LoopCxn : public ZmNHeap<LoopCxn>, public ZiConnection {
+class LoopCxn : public ZmHeap<LoopCxn>, public ZiConnection {
 friend inline ZuStringT<"ZiMxLoopTest.LoopCxn"> ZmNHeapID(LoopCxn *);
   static constexpr uint8_t Msg[4] = { 'P', 'I', 'N', 'G' };
 
@@ -55,7 +55,7 @@ private:
   bool		m_client = false;
 };
 
-class UdpTOSCxn : public ZmNHeap<UdpTOSCxn>, public ZiConnection {
+class UdpTOSCxn : public ZmHeap<UdpTOSCxn>, public ZiConnection {
 friend inline ZuStringT<"ZiMxLoopTest.UdpTOSCxn"> ZmNHeapID(UdpTOSCxn *);
   static constexpr uint8_t Msg[4] = { 'T', 'O', 'S', '!' };
 
@@ -843,7 +843,7 @@ static void testEndpointRxAllocators()
   ZuCheck(buf && buf->builtin());
 }
 
-class StopCxn : public ZmNHeap<StopCxn>, public ZiConnection {
+class StopCxn : public ZmHeap<StopCxn>, public ZiConnection {
 friend inline ZuStringT<"ZiMxLoopTest.StopCxn"> ZmNHeapID(StopCxn *);
 
 public:

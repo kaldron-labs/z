@@ -99,7 +99,7 @@ struct FinishData {
 };
 
 template <typename Token, typename Data>
-struct CallAction : public ZmNHeap<CallAction<Token, Data>>, public ZmObject {
+struct CallAction : public ZmHeap<CallAction<Token, Data>>, public ZmObject {
 friend inline ZuStringT<"Zgrpc.CallAction"> ZmNHeapID(CallAction *);
 
   ZmRef<Token> token;
@@ -233,7 +233,7 @@ private:
 };
 
 template <typename Method>
-class ClientCall : public ZmNHeap<ClientCall<Method>>, public ZmObject,
+class ClientCall : public ZmHeap<ClientCall<Method>>, public ZmObject,
   public CallToken<ClientCall<Method>, Method, false> {
 friend inline ZuStringT<"Zgrpc.ClientCall"> ZmNHeapID(ClientCall *);
   using Base = CallToken<ClientCall<Method>, Method, false>;
@@ -242,7 +242,7 @@ public:
 };
 
 template <typename Method>
-class ServerCall : public ZmNHeap<ServerCall<Method>>, public ZmObject,
+class ServerCall : public ZmHeap<ServerCall<Method>>, public ZmObject,
   public CallToken<ServerCall<Method>, Method, true> {
 friend inline ZuStringT<"Zgrpc.ServerCall"> ZmNHeapID(ServerCall *);
   using Base = CallToken<ServerCall<Method>, Method, true>;

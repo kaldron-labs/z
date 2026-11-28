@@ -412,7 +412,7 @@ template <
   typename Buf_,
   typename HeapID = ZiIOBuf_HeapID>
 struct IOBufStub :
-  public ZmNHeap<IOBufStub<Buf_, HeapID>>,
+  public ZmHeap<IOBufStub<Buf_, HeapID>>,
   public Buf_ {
 friend inline HeapID ZmNHeapID(IOBufStub *);
 
@@ -427,7 +427,7 @@ template <
   unsigned Align_,
   typename HeapID = ZiIOBuf_HeapID>
 struct IOBufBuiltin :
-  public ZmNHeap<IOBufBuiltin<Buf_, Size_, Align_, HeapID>>,
+  public ZmHeap<IOBufBuiltin<Buf_, Size_, Align_, HeapID>>,
   public Buf_ {
 friend inline HeapID ZmNHeapID(IOBufBuiltin *);
 
@@ -495,10 +495,10 @@ template <
   unsigned VHMaxSize_ = ZiIOBuf_DefltVHMaxSize,
   auto Grow = ZmGrow>
 struct IOBufBuiltinAllocator :
-  public ZmNHeap<IOBufBuiltinAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
+  public ZmHeap<IOBufBuiltinAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
   public IOBufAllocator {
 friend inline ZuStringT<"Zi.IOBufBuiltinAllocator"> ZmNHeapID(IOBufBuiltinAllocator *);
-  using Heap = ZmNHeap<IOBufBuiltinAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
+  using Heap = ZmHeap<IOBufBuiltinAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
   using Heap::operator new;
   using Heap::operator delete;
   enum { BufType = Type };
@@ -544,10 +544,10 @@ template <
   unsigned VHMaxSize_ = ZiIOBuf_DefltVHMaxSize,
   auto Grow = ZmGrow>
 struct IOBufPoolAllocator :
-  public ZmNHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
+  public ZmHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
   public IOBufAllocator {
 friend inline ZuStringT<"Zi.IOBufPoolAllocator"> ZmNHeapID(IOBufPoolAllocator *);
-  using Heap = ZmNHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
+  using Heap = ZmHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
   ZuAssert(
     Type == IOBufType::Rx ||
     Type == IOBufType::TxUDP ||

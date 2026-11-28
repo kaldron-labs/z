@@ -561,7 +561,7 @@ struct VerifyObservation {
   unsigned	verifies = 0;
 };
 
-struct ObservedSignature : ZmNHeap<ObservedSignature>, VerifySignature {
+struct ObservedSignature : ZmHeap<ObservedSignature>, VerifySignature {
 friend inline ZuStringT<"Ztls.Test.VerifySignature"> ZmNHeapID(ObservedSignature *);
   VerifyObservation	&observation;
 

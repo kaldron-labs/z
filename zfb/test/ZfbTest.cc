@@ -743,7 +743,7 @@ struct Point { int value = 0; };
 ZfStruct(, (Point, FB), (value, (Deflt<0>), Int32));
 Zfb::AsStruct<"test.Point"> Zfb_Fmt(Point *);
 
-struct Row_ : public ZmNHeap<Row_> {
+struct Row_ : public ZmHeap<Row_> {
 friend inline ZuStringT<"ZfbTest.Load.Row"> ZmNHeapID(Row_ *);
 
   unsigned context, id;
@@ -866,7 +866,7 @@ Zfb::AsUnion<"test.NestedBody", Zfb::Alt<"Value", Value>> Zfb_Fmt(Body *);
 
 static int live = 0;
 
-struct Obj : public ZmNHeap<Obj>, public ZmObject {
+struct Obj : public ZmHeap<Obj>, public ZmObject {
 friend inline ZuStringT<"ZfbTest.Nested.Obj"> ZmNHeapID(Obj *);
 
   int selected = 0;

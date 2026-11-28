@@ -53,7 +53,7 @@ struct alignas(Zm::CacheLineSize) TxSlot {
   bool pending = false;
 };
 
-class ZpktXDPAPI UMem : public ZmNHeap<UMem>, public ZmObject {
+class ZpktXDPAPI UMem : public ZmHeap<UMem>, public ZmObject {
 friend inline ZuStringT<"Zpkt.UMem"> ZmNHeapID(UMem *);
 
 public:

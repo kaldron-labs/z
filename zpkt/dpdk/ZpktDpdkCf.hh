@@ -29,14 +29,14 @@ ZfStruct(ZpktDPDKAPI, (NifCf, Cf),
   (spin,	(Mutable),		UInt32),
   (rxInterval,	(Mutable),		UInt32));
 
-class Interfaces : public ZmNHeap<Interfaces>, public
+class Interfaces : public ZmHeap<Interfaces>, public
     ZmHashKV<CfString, NifCf,
       ZmHashHeapID<"Zpkt.Dpdk.Interfaces", ZmHashLock<ZmNoLock>>> {
 friend inline ZuStringT<"Zpkt.Dpdk.Interfaces"> ZmNHeapID(Interfaces *);
 
 public:
-  using ZmNHeap<Interfaces>::operator new;
-  using ZmNHeap<Interfaces>::operator delete;
+  using ZmHeap<Interfaces>::operator new;
+  using ZmHeap<Interfaces>::operator delete;
 };
 inline ZfCf::AsMap<ZfFieldTC::UDT> ZfCf_Fmt(Interfaces *);
 

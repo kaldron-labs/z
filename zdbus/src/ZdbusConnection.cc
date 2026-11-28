@@ -32,7 +32,7 @@ static auto frameAllocator()
   return allocator;
 }
 
-struct StopDispatch : ZmNHeap<StopDispatch>, ZuObject {
+struct StopDispatch : ZmHeap<StopDispatch>, ZuObject {
 friend inline ZuStringT<"Zdbus.CxnStopDispatch"> ZmNHeapID(StopDispatch *);
 
   ZmScheduler	*sched;

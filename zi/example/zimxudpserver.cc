@@ -77,7 +77,7 @@ struct Packet : public ZiIOBuf {
 using RxAllocator = Zi::IOBufAllocator;
 using TxAllocator = Zi::IOBufAllocator;
 
-class Connection : public ZmNHeap<Connection>, public ZiConnection, public ZiTx<Connection> {
+class Connection : public ZmHeap<Connection>, public ZiConnection, public ZiTx<Connection> {
 friend inline ZuStringT<"zimxudpserver.Connection"> ZmNHeapID(Connection *);
 public:
   Connection(

@@ -238,7 +238,7 @@ struct ResponseParser : public Zhttp::Parser {
 struct Client;
 struct Pool;
 using TxQ = ZmPQTx<Pool, Requests, ZmPQTxOrdered<false>>;
-struct Pool : public ZmNHeap<Pool>,
+struct Pool : public ZmHeap<Pool>,
     public Zhttp::Pool<Client, TxQ, ResponseParser, Selection> {
   friend inline ZuStringT<"Zhttp.ClientStream.Pool"> ZmNHeapID(Pool *);
   Requests requests;

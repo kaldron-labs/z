@@ -134,11 +134,11 @@ struct MxTxBuf : public ZiIOBuf {
   }
 };
 
-class MxCxn : public ZmNHeap<MxCxn>, public ZiConnection {
+class MxCxn : public ZmHeap<MxCxn>, public ZiConnection {
 friend inline ZuStringT<"Zutcp.Test.MxCxn"> ZmNHeapID(MxCxn *);
 public:
-  using ZmNHeap<MxCxn>::operator new;
-  using ZmNHeap<MxCxn>::operator delete;
+  using ZmHeap<MxCxn>::operator new;
+  using ZmHeap<MxCxn>::operator delete;
   MxCxn(ZiMultiplex *mx, const ZiCxnInfo &info, MxEvents *events) :
     ZiConnection{mx, info}, m_events{events} { m_events->valid &= !plugin(); }
   void connected(ZiRxContext &context) override {
@@ -1526,12 +1526,12 @@ template <typename C> static int historyInput(
 using HistoryClient = Zutcp::MxPlugin;
 class HistorySrv;
 
-struct HistoryServer : public ZmNHeap<HistoryServer>,
+struct HistoryServer : public ZmHeap<HistoryServer>,
   public ZutcpTest::Listener<HistoryServer, HistorySrv> {
 friend inline ZuStringT<"Zutcp.MxTest.HistoryServer"> ZmNHeapID(HistoryServer *);
   using Base = ZutcpTest::Listener<HistoryServer, HistorySrv>;
-  using ZmNHeap<HistoryServer>::operator new;
-  using ZmNHeap<HistoryServer>::operator delete;
+  using ZmHeap<HistoryServer>::operator new;
+  using ZmHeap<HistoryServer>::operator delete;
   HistoryEvents events[3];
   ZmRef<HistorySrv> kept[3];
   unsigned acceptedCount = 0;
@@ -1546,13 +1546,13 @@ friend inline ZuStringT<"Zutcp.MxTest.HistoryServer"> ZmNHeapID(HistoryServer *)
   void listenFailed(bool) { ++errors; }
 };
 
-class HistoryCli : public ZmNHeap<HistoryCli>, public HistoryDtor,
+class HistoryCli : public ZmHeap<HistoryCli>, public HistoryDtor,
   public Zutcp::CliCxn<HistoryClient, HistoryCli> {
 friend inline ZuStringT<"Zutcp.Test.HistoryCli"> ZmNHeapID(HistoryCli *);
   using Base = Zutcp::CliCxn<HistoryClient, HistoryCli>;
 public:
-  using ZmNHeap<HistoryCli>::operator new;
-  using ZmNHeap<HistoryCli>::operator delete;
+  using ZmHeap<HistoryCli>::operator new;
+  using ZmHeap<HistoryCli>::operator delete;
   HistoryCli(HistoryClient *app, HistoryEvents *events, ZiSockAddr bind) :
     HistoryDtor{app->mx(), events}, Base{app}, m_events{events}, m_bind{bind} { }
   ZiSockAddr localBind() const { return m_bind; }
@@ -1621,13 +1621,13 @@ private:
   ZiSockAddr m_bind;
 };
 
-class HistorySrv : public ZmNHeap<HistorySrv>, public HistoryDtor,
+class HistorySrv : public ZmHeap<HistorySrv>, public HistoryDtor,
   public Zutcp::SrvCxn<Zutcp::MxPlugin, HistorySrv> {
 friend inline ZuStringT<"Zutcp.Test.HistorySrv"> ZmNHeapID(HistorySrv *);
   using Base = Zutcp::SrvCxn<Zutcp::MxPlugin, HistorySrv>;
 public:
-  using ZmNHeap<HistorySrv>::operator new;
-  using ZmNHeap<HistorySrv>::operator delete;
+  using ZmHeap<HistorySrv>::operator new;
+  using ZmHeap<HistorySrv>::operator delete;
   using Base::stageReuseISNRx;
   using Base::discardUnadoptedRx;
   using Base::releaseCxnRx;

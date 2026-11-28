@@ -157,11 +157,11 @@ ZfStruct(, (Options, CLI),
   (memDiag,    (CLI::Long<"mem-diag">),				UInt32),
   (help,       (CLI::Flag<'h'>, CLI::Long<"help">),		Bool));
 
-struct Empty : public ZmNHeap<Empty>, public ZmObject {
+struct Empty : public ZmHeap<Empty>, public ZmObject {
 friend inline ZuStringT<"zrestd.Empty"> ZmNHeapID(Empty *);
 };
 
-struct Text : public ZmNHeap<Text>, public ZmObject {
+struct Text : public ZmHeap<Text>, public ZmObject {
 friend inline ZuStringT<"zrestd.Text"> ZmNHeapID(Text *);
 
   OAuthString value;
@@ -172,20 +172,20 @@ friend inline ZuStringT<"zrestd.Text"> ZmNHeapID(Text *);
   }
 };
 
-struct Redirect : public ZmNHeap<Redirect>, public ZmObject {
+struct Redirect : public ZmHeap<Redirect>, public ZmObject {
 friend inline ZuStringT<"zrestd.Redirect"> ZmNHeapID(Redirect *);
 
   OAuthString location;
   OAuthString cookie;
 };
 
-struct BearerFailure : public ZmNHeap<BearerFailure>, public ZmObject {
+struct BearerFailure : public ZmHeap<BearerFailure>, public ZmObject {
 friend inline ZuStringT<"zrestd.BearerFailure"> ZmNHeapID(BearerFailure *);
 
   OAuthString challenge;
 };
 
-struct LoginForm : public ZmNHeap<LoginForm>, public ZmObject {
+struct LoginForm : public ZmHeap<LoginForm>, public ZmObject {
 friend inline ZuStringT<"zrestd.LoginForm"> ZmNHeapID(LoginForm *);
 
   OAuthString username;
@@ -198,7 +198,7 @@ ZfStruct(, (LoginForm, URI),
   (password, (Required),	String),
   (decision, (Required),	String));
 
-struct TokenForm : public ZmNHeap<TokenForm>, public ZmObject {
+struct TokenForm : public ZmHeap<TokenForm>, public ZmObject {
 friend inline ZuStringT<"zrestd.TokenForm"> ZmNHeapID(TokenForm *);
 
   OAuthString grantType;
@@ -649,7 +649,7 @@ static void expireState(Map &map, Index &index, int64_t now)
   }
 }
 
-struct Application : public ZmNHeap<Application>, public ZmObject {
+struct Application : public ZmHeap<Application>, public ZmObject {
 friend inline ZuStringT<"zrestd.Application"> ZmNHeapID(Application *);
 
   ZmRef<Ztls::PK::ECPrivate>	key;

@@ -51,7 +51,7 @@ ZmListDerive(ZList2, ZuCArray<20>, ZmListNode<ZuCArray<20>>);
 
 using ShadowList = ZmList<unsigned, ZmListShadow<>>;
 
-struct ShadowNode : ZmNHeap<ShadowNode>, ShadowList::Node {
+struct ShadowNode : ZmHeap<ShadowNode>, ShadowList::Node {
   unsigned *destroyed;
 
 friend inline ZuStringT<"ZmTest.ShadowNode"> ZmNHeapID(ShadowNode *);

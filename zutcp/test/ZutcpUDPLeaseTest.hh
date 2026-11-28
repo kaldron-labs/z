@@ -30,11 +30,11 @@ ZuUnion<IPPath, ZeException> resolveIPPath(unsigned, IPPath route)
 
 namespace UDPLeaseTest {
 
-class Cxn : public ZmNHeap<Cxn>, public ZiConnection, public ZiTx<Cxn> {
+class Cxn : public ZmHeap<Cxn>, public ZiConnection, public ZiTx<Cxn> {
 friend inline ZuStringT<"Zutcp.UDPTest.Cxn"> ZmNHeapID(Cxn *);
 public:
-  using ZmNHeap<Cxn>::operator new;
-  using ZmNHeap<Cxn>::operator delete;
+  using ZmHeap<Cxn>::operator new;
+  using ZmHeap<Cxn>::operator delete;
   Cxn(ZiMultiplex *mx, const ZiCxnInfo &info) : ZiConnection{mx, info} { }
   void connected(ZiRxContext &) override { }
   void disconnected(bool) override {

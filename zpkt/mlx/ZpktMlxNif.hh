@@ -23,12 +23,12 @@ namespace Zpkt::Mlx {
 
 class Env;
 
-class Nif final : public ZmNHeap<Nif>, public Zpkt::Nif {
+class Nif final : public ZmHeap<Nif>, public Zpkt::Nif {
 friend inline ZuStringT<"Zpkt.Mlx.Nif"> ZmNHeapID(Nif *);
 
 public:
-  using ZmNHeap<Nif>::operator new;
-  using ZmNHeap<Nif>::operator delete;
+  using ZmHeap<Nif>::operator new;
+  using ZmHeap<Nif>::operator delete;
   using Result = PoolSet::Result;
 
   Nif(Env &, ZiMultiplex *, const NifCf &, const NifInfo &, bool loopback);

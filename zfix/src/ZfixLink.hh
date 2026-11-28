@@ -111,7 +111,7 @@ public:
   NativeRx &nativeRx() { ZmAssert(app()->rxInvoked()); return m_native; }
 
 private:
-  struct AdmitReply : ZmNHeap<AdmitReply>, ZmPolymorph {
+  struct AdmitReply : ZmHeap<AdmitReply>, ZmPolymorph {
   friend inline ZuStringT<"Zfix.AdmitReply"> ZmNHeapID(AdmitReply *);
 
     const ZmRef<Impl>	owner;

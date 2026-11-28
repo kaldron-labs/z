@@ -57,7 +57,7 @@ struct PoolTest {
 };
 } // Zpkt::Xdp
 
-struct PlainPool : ZmNHeap<PlainPool>, Zi::IOBufPool {
+struct PlainPool : ZmHeap<PlainPool>, Zi::IOBufPool {
 friend inline ZuStringT<"Zpkt.Test.PlainPool"> ZmNHeapID(PlainPool *);
   PlainPool() : Zi::IOBufPool{Zi::IOBufType::TxTCP} { }
   uint8_t *alloc() override { return nullptr; }

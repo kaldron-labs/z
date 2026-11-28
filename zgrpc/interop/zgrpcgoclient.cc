@@ -71,7 +71,7 @@ struct State {
     done.post();
   }
 };
-struct Observer : ZmObject, ZmNHeap<Observer> {
+struct Observer : ZmObject, ZmHeap<Observer> {
 friend inline ZuStringT<"Zgrpc.Go.Observer"> ZmNHeapID(Observer *);
   explicit Observer(State *value) : state{value} { }
   void headers(const Metadata &meta) {

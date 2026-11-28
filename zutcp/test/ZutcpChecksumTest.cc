@@ -140,13 +140,13 @@ struct TCPChecksumTest {
     ZuCheck(MxPlugin::tcpChecksum(local, local, {frame + 34, 19}) != 0);
   }
 
-  struct Device : ZmNHeap<Device>, ZutcpTest::Xdp {
+  struct Device : ZmHeap<Device>, ZutcpTest::Xdp {
   friend inline ZuStringT<"Zutcp.ChecksumTest.Device"> ZmNHeapID(Device *);
     bool offload = false, exact = true;
     unsigned pending = 0, calls = 0, refusals = 0;
 
-    using ZmNHeap<Device>::operator new;
-    using ZmNHeap<Device>::operator delete;
+    using ZmHeap<Device>::operator new;
+    using ZmHeap<Device>::operator delete;
     using Xdp::Xdp;
     void advertise(bool enabled) { tcpChksumOffload(enabled); }
     Zu::IO::Result send(uint8_t *frame, unsigned wire) override {

@@ -26,11 +26,11 @@ struct LayoutStream :
   int process(Zquic::RxStream &) { return 0; }
 };
 struct LayoutLink :
-  ZmNHeap<LayoutLink>,
+  ZmHeap<LayoutLink>,
   Zquic::Link<LayoutApp, LayoutLink, LayoutStream> {
 friend inline ZuStringT<"Zquic.Layout.Link"> ZmNHeapID(LayoutLink *);
-  using ZmNHeap<LayoutLink>::operator new;
-  using ZmNHeap<LayoutLink>::operator delete;
+  using ZmHeap<LayoutLink>::operator new;
+  using ZmHeap<LayoutLink>::operator delete;
   using Base =
     Zquic::Link<LayoutApp, LayoutLink, LayoutStream>;
   using Base::Base;

@@ -12,7 +12,7 @@
 
 namespace Zum {
 
-struct SecretRekeySaga : public ZmNHeap<SecretRekeySaga>,
+struct SecretRekeySaga : public ZmHeap<SecretRekeySaga>,
     public ZdbSaga<SecretRekeySaga, DB> {
 friend inline ZuStringT<"Zum.SecretRekeySaga"> ZmNHeapID(SecretRekeySaga *);
 

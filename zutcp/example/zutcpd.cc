@@ -66,19 +66,19 @@ private:
   ZmAtomic<unsigned> m_doneCount = 0, m_error = 0;
 };
 
-class AppCxn : public ZmNHeap<AppCxn>, public Ztcp::SrvLink<App, AppCxn> {
+class AppCxn : public ZmHeap<AppCxn>, public Ztcp::SrvLink<App, AppCxn> {
 friend inline ZuStringT<"Zutcp.Example.SrvCxn"> ZmNHeapID(AppCxn *);
   using Base = Ztcp::SrvLink<App, AppCxn>;
 public:
-  using ZmNHeap<AppCxn>::operator new;
-  using ZmNHeap<AppCxn>::operator delete;
+  using ZmHeap<AppCxn>::operator new;
+  using ZmHeap<AppCxn>::operator delete;
   AppCxn(App *app) : Base{app} { }
-  class Wire : public ZmNHeap<Wire>, public Ztcp::SrvCxn<AppCxn> {
+  class Wire : public ZmHeap<Wire>, public Ztcp::SrvCxn<AppCxn> {
   friend inline ZuStringT<"Zutcp.Example.Wire"> ZmNHeapID(Wire *);
     using Base = Ztcp::SrvCxn<AppCxn>;
   public:
-    using ZmNHeap<Wire>::operator new;
-    using ZmNHeap<Wire>::operator delete;
+    using ZmHeap<Wire>::operator new;
+    using ZmHeap<Wire>::operator delete;
     Wire(AppCxn *link, const ZiCxnInfo &info) : Base{link, info}, m_link{link} { }
     void connected(ZiRxContext &io) override {
       Base::connected(io);

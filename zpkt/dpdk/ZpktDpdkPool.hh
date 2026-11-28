@@ -106,13 +106,13 @@ private:
   unsigned	m_shift = 0;
 };
 
-class ZpktDPDKAPI BufPool final : public ZmNHeap<BufPool>, public Zi::IOBufPool {
+class ZpktDPDKAPI BufPool final : public ZmHeap<BufPool>, public Zi::IOBufPool {
 friend inline ZuStringT<"Zpkt.DpdkPool"> ZmNHeapID(BufPool *);
 friend struct Slot;
 
 public:
-  using ZmNHeap<BufPool>::operator new;
-  using ZmNHeap<BufPool>::operator delete;
+  using ZmHeap<BufPool>::operator new;
+  using ZmHeap<BufPool>::operator delete;
   using Slot = Dpdk::Slot;
 
   class Prepared {

@@ -14,7 +14,7 @@
 #include <zlib/ZmObject.hh>
 
 template <ZuString ID, typename Base_>
-struct ZfMapTest : public ZmNHeap<ZfMapTest<ID, Base_>>, public Base_ {
+struct ZfMapTest : public ZmHeap<ZfMapTest<ID, Base_>>, public Base_ {
 friend inline ZuStringT<ID> ZmNHeapID(ZfMapTest *);
 
   using Base = Base_;

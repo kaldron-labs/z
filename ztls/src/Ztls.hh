@@ -364,7 +364,7 @@ struct TlsInfo {
 // ------------|-------------------------------------------------|------------
 
 template <typename Link_, typename LinkRef_>
-class LinkCxn : public ZmNHeap<LinkCxn<Link_, LinkRef_>>, public ZiConnection, public Ztls::Cxn {
+class LinkCxn : public ZmHeap<LinkCxn<Link_, LinkRef_>>, public ZiConnection, public Ztls::Cxn {
 friend inline ZuStringT<"Ztls.Cxn"> ZmNHeapID(LinkCxn *);
 public:
   using Link = Link_;
@@ -1317,7 +1317,7 @@ private:
   // Read-mostly connection reference; mutation remains Rx-owned.
   CxnRef		m_cxn = nullptr;
 
-  struct SignatureWatch : public ZmNHeap<SignatureWatch>, public ZmPolymorph {
+  struct SignatureWatch : public ZmHeap<SignatureWatch>, public ZmPolymorph {
   friend inline ZuStringT<"Ztls.AsyncWatch"> ZmNHeapID(SignatureWatch *);
     ZmRef<Impl>		link;
     ZmRef<Cxn>		cxn;

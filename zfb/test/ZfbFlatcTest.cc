@@ -279,7 +279,7 @@ static void emission()
   auto nh = Emit{names, 0, opts}.header();
   ZuCheckRT(nh.find("namespace Zflatc_::O0") >= 0);
   ZuCheckRT(nh.find("ZuDerive(Base_, (ZtArray<::uint32_t") >= 0);
-  ZuCheckRT(nh.find("E0_") >= 0 && nh.find("ZmNHeap<O_>") >= 0);
+  ZuCheckRT(nh.find("E0_") >= 0 && nh.find("ZmHeap<O_>") >= 0);
   ZuCheckRT(names.objects[0].fields[3].cpp == "foo_1");
   ZuCheckRT(names.objects[0].fields[4].cpp == "ipV4Address");
   Schema counts;

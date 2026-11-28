@@ -11,7 +11,7 @@
 
 namespace Zum {
 
-struct RoleAddSaga : public ZmNHeap<RoleAddSaga>,
+struct RoleAddSaga : public ZmHeap<RoleAddSaga>,
     public ZdbSaga<RoleAddSaga, DB> {
 friend inline ZuStringT<"Zum.RoleAddSaga"> ZmNHeapID(RoleAddSaga *);
 

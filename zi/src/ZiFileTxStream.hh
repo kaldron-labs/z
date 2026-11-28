@@ -37,7 +37,7 @@ namespace Zi {
 
 template <unsigned BufSize_>
 struct FileTxBuf :
-    public ZmNHeap<FileTxBuf<BufSize_>>, public ZuObject, public ZuBArray<BufSize_> {
+    public ZmHeap<FileTxBuf<BufSize_>>, public ZuObject, public ZuBArray<BufSize_> {
 friend inline ZuStringT<"ZiFile.TxBuf"> ZmNHeapID(FileTxBuf *);
 
   enum { BufSize = BufSize_ };

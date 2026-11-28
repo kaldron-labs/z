@@ -124,7 +124,7 @@ struct DiscoveryResolver {
 
 // One asynchronous HTTPS/SVCB lookup, alias traversal, and address resolution.
 // Cancellation completes once with Cancelled and suppresses resolver callbacks.
-class ZhttpAPI DiscoveryRequest : public ZmNHeap<DiscoveryRequest>, public ZmObject {
+class ZhttpAPI DiscoveryRequest : public ZmHeap<DiscoveryRequest>, public ZmObject {
 friend inline ZuStringT<"Zhttp.Discovery.Request"> ZmNHeapID(DiscoveryRequest *);
 public:
   DiscoveryRequest(

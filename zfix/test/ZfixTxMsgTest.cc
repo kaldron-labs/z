@@ -85,7 +85,7 @@ ZfStructImpl(GroupOrder);
 ZfStructImpl(GroupOrder, FIX);
 using GroupMsg = MT<GroupOrder, "D">;
 
-struct ArchiveComponent : ZmNHeap<ArchiveComponent> {
+struct ArchiveComponent : ZmHeap<ArchiveComponent> {
 friend ZuStringT<"Zfix.ArchiveComponent"> ZmNHeapID(ArchiveComponent *);
   int	value = 0;
 };

@@ -88,11 +88,11 @@ struct ClientApp : public AppIO::Client<ClientApp> {
   unsigned reconnFreq() const { return 0; }
 };
 
-struct ClientApp::Link : public ZmNHeap<Link>, public AppIO::CliLink<ClientApp, Link> {
+struct ClientApp::Link : public ZmHeap<Link>, public AppIO::CliLink<ClientApp, Link> {
 friend inline ZuStringT<"Zutcp.App.Client"> ZmNHeapID(Link *);
   using Base = AppIO::CliLink<ClientApp, Link>;
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   Link(ClientApp *app) : Base{app} { }
   void connected(AppIO::Connected info) {
     ::connected(this, info);
@@ -131,11 +131,11 @@ struct ServerApp : public AppIO::Server<ServerApp> {
   void listenFailed(bool) { ++state->errors; state->done.post(); }
 };
 
-struct ServerApp::Link : public ZmNHeap<Link>, public AppIO::SrvLink<ServerApp, Link> {
+struct ServerApp::Link : public ZmHeap<Link>, public AppIO::SrvLink<ServerApp, Link> {
 friend inline ZuStringT<"Zutcp.App.Server"> ZmNHeapID(Link *);
   using Base = AppIO::SrvLink<ServerApp, Link>;
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   Link(ServerApp *app) : Base{app} { }
   void connected(AppIO::Connected info) { ::connected(this, info); }
   int process(AppIO::RxStream &rx) {

@@ -54,7 +54,7 @@ static bool framedUDP(const ZiIOBuf *buf, ZuBSpan payload)
 template <bool UDP> struct Input : ZiIOBuf { using ZiIOBuf::ZiIOBuf; };
 
 struct Exchange;
-class Connection : public ZiConnection, public ZmNHeap<Connection> {
+class Connection : public ZiConnection, public ZmHeap<Connection> {
 friend inline ZuStringT<"Zutcp.UDPTest.Connection"> ZmNHeapID(Connection *);
 public:
   Connection(ZiMultiplex *mx, const ZiCxnInfo &info, Exchange *exchange) :

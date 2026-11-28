@@ -194,7 +194,7 @@ struct Server :
 
 template <typename Profile>
 struct ServerLink :
-  public ZmNHeap<ServerLink<Profile>>,
+  public ZmHeap<ServerLink<Profile>>,
   public Zhttp::ServerLink<
     Server<Profile>, ServerLink<Profile>, Profile, ServerSession> {
   using Base = Zhttp::ServerLink<
@@ -220,7 +220,7 @@ template <typename Profile>
 struct Client :
   public Zhttp::ClientHub<Client<Profile>, Profile> {
   struct Link :
-    public ZmNHeap<Link>,
+    public ZmHeap<Link>,
     public Zhttp::ClientLink<Client, Link, Profile> {
     friend inline ZuStringT<"Zhttp.Test.CliLink"> ZmNHeapID(Link *);
     using Base = Zhttp::ClientLink<Client, Link, Profile>;
@@ -273,7 +273,7 @@ struct Client :
 struct FailClient :
   public Zhttp::ClientHub<FailClient, Zhttp::H1TLS> {
   struct Link :
-    public ZmNHeap<Link>,
+    public ZmHeap<Link>,
     public Zhttp::ClientLink<FailClient, Link, Zhttp::H1TLS> {
     friend inline ZuStringT<"Zhttp.Test.FailLink"> ZmNHeapID(Link *);
     using Base = Zhttp::ClientLink<FailClient, Link, Zhttp::H1TLS>;
@@ -475,7 +475,7 @@ struct UpgradeServer :
 
 template <typename Profile>
 struct UpgradeSrvLink :
-  public ZmNHeap<UpgradeSrvLink<Profile>>,
+  public ZmHeap<UpgradeSrvLink<Profile>>,
   public Zhttp::ServerLink<
     UpgradeServer<Profile>, UpgradeSrvLink<Profile>,
     Profile, UpgradeSession> {
@@ -502,7 +502,7 @@ template <typename Profile>
 struct UpgradeClient :
   public Zhttp::ClientHub<UpgradeClient<Profile>, Profile> {
   struct Link :
-    public ZmNHeap<Link>,
+    public ZmHeap<Link>,
     public Zhttp::ClientLink<UpgradeClient, Link, Profile> {
     friend inline ZuStringT<"Zhttp.Test.UpCliLink"> ZmNHeapID(Link *);
     using Base = Zhttp::ClientLink<UpgradeClient, Link, Profile>;

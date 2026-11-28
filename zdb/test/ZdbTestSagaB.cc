@@ -10,7 +10,7 @@
 
 namespace zdbtest {
 
-struct SagaB : public ZmNHeap<SagaB>, public ZdbSaga<SagaB, SagaDB> {
+struct SagaB : public ZmHeap<SagaB>, public ZdbSaga<SagaB, SagaDB> {
 friend inline ZuStringT<"Zdb.Test.SagaB"> ZmNHeapID(SagaB *);
 
   using Base = ZdbSaga<SagaB, SagaDB>;

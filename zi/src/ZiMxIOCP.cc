@@ -946,7 +946,7 @@ bool ZiMxIOCP::initSocket(Socket s, const ZiCxnOptions &options)
   return true;
 }
 
-class ZiMxIOCP::Cxn : public ZmPolymorph, public ZmNHeap<Cxn> {
+class ZiMxIOCP::Cxn : public ZmPolymorph, public ZmHeap<Cxn> {
 friend ZiMxIOCP;
   friend inline ZuStringT<"ZiMxIOCP.Cxn"> ZmNHeapID(Cxn *);
 

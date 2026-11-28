@@ -61,7 +61,7 @@ struct ClientApp {
   }
 };
 template <typename M>
-struct RPCStream : ZmObject, ZmNHeap<RPCStream<M>> {
+struct RPCStream : ZmObject, ZmHeap<RPCStream<M>> {
 friend inline ZuStringT<"Zgrpc.ServerTest.Stream"> ZmNHeapID(RPCStream *);
   TestState *state;
   ZmRef<ServerCall<M>> call;
@@ -137,7 +137,7 @@ struct RPCApp {
   }
 
 };
-struct Call : ZmObject, ZmNHeap<Call> {
+struct Call : ZmObject, ZmHeap<Call> {
 friend inline ZuStringT<"Zgrpc.ClientTest.Call"> ZmNHeapID(Call *);
   explicit Call(TestState *s) : state{s} { }
   void headers(const Metadata &fields) {

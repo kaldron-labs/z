@@ -65,7 +65,7 @@ struct ReplDB : public ZdbSagaDB {
   PauseFn	pausedComplete;
 };
 
-struct LiveSaga : public ZmNHeap<LiveSaga>, public ZdbSaga<LiveSaga, ReplDB> {
+struct LiveSaga : public ZmHeap<LiveSaga>, public ZdbSaga<LiveSaga, ReplDB> {
 friend inline ZuStringT<"Zdb.Repl.LiveSaga"> ZmNHeapID(LiveSaga *);
 
   using Base = ZdbSaga<LiveSaga, ReplDB>;

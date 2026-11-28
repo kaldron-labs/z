@@ -201,14 +201,14 @@ struct Result {
 };
 using Results = ZtArray<Result, ZtArrayHeapID<"Zutcp.Bench.Results">>;
 class App;
-class Cxn : public ZmNHeap<Cxn>, public ZiConnection,
+class Cxn : public ZmHeap<Cxn>, public ZiConnection,
   public ZiRx<Cxn, MaxFrame>, public ZiTx<Cxn> {
 friend inline ZuStringT<"Zutcp.Bench.Cxn"> ZmNHeapID(Cxn *);
   using Rx = ZiRx<Cxn, MaxFrame>;
   using Tx = ZiTx<Cxn>;
 public:
-  using ZmNHeap<Cxn>::operator new;
-  using ZmNHeap<Cxn>::operator delete;
+  using ZmHeap<Cxn>::operator new;
+  using ZmHeap<Cxn>::operator delete;
   Cxn(App *, const ZiCxnInfo &, unsigned);
   void connected(ZiRxContext &) override;
   void disconnected(bool) override;

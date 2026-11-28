@@ -284,7 +284,7 @@ namespace ValueTC {
 }
 
 template <typename Data>
-class Node : public ZmNHeap<Node<Data>>, public AnyNode {
+class Node : public ZmHeap<Node<Data>>, public AnyNode {
 friend inline Node_HeapID ZmNHeapID(Node *);
 
   Node(const Node &) = delete;

@@ -32,10 +32,10 @@ using namespace ZuTestUtil;
 using TxBufAlloc = Zutcp::TxBufAlloc<>;
 
 struct TestLink;
-struct HubApp : public ZmNHeap<HubApp>, public ZutcpTest::MxPlugin {
+struct HubApp : public ZmHeap<HubApp>, public ZutcpTest::MxPlugin {
 friend inline ZuStringT<"Zutcp.APITest.HubApp"> ZmNHeapID(HubApp *);
-  using ZmNHeap<HubApp>::operator new;
-  using ZmNHeap<HubApp>::operator delete;
+  using ZmHeap<HubApp>::operator new;
+  using ZmHeap<HubApp>::operator delete;
   enum { Rx, Tx };
   using PendingQueue =
     ZmList<ZmFn<>, ZmListHeapID<"Zutcp.APITest.Pending">>;
@@ -87,12 +87,12 @@ friend inline ZuStringT<"Zutcp.APITest.HubApp"> ZmNHeapID(HubApp *);
   }
 
 };
-struct TestLink : public ZmNHeap<TestLink>,
+struct TestLink : public ZmHeap<TestLink>,
   public Zutcp::Cxn_<HubApp, TestLink, TxBufAlloc> {
 friend inline ZuStringT<"Zutcp.APITest.Link"> ZmNHeapID(TestLink *);
   using Base = Zutcp::Cxn_<HubApp, TestLink, TxBufAlloc>;
-  using ZmNHeap<TestLink>::operator new;
-  using ZmNHeap<TestLink>::operator delete;
+  using ZmHeap<TestLink>::operator new;
+  using ZmHeap<TestLink>::operator delete;
   unsigned rxCalls = 0;
 
   TestLink(HubApp *app, bool server = false) : Base{app, server} { configLocalParams(app); Base::resetPath(); }
@@ -523,13 +523,13 @@ void testCongestionControl()
 }
 
 // The membership hash cannot allocate its inner node: retain the concrete heap.
-struct HashMember : public ZmNHeap<HashMember>, public Zutcp_::ServerLinks::Node {
+struct HashMember : public ZmHeap<HashMember>, public Zutcp_::ServerLinks::Node {
 friend inline ZuStringT<"Zutcp.APITest.HashMember"> ZmNHeapID(HashMember *);
   void abortRx() override { }
   Zutcp::ClosedTupleKey closedKeyRx() const override { return {}; }
   bool established() const override { return false; }
-  using ZmNHeap<HashMember>::operator new;
-  using ZmNHeap<HashMember>::operator delete;
+  using ZmHeap<HashMember>::operator new;
+  using ZmHeap<HashMember>::operator delete;
 };
 
 void testHashSizing(bool tuned)

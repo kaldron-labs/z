@@ -74,7 +74,7 @@ ZfStruct(, (HeaderReq, JSON),
   (text, (Ctor<0>, MCP::Header<"Text">),	String),
   (nested, (Ctor<1>),				UDT));
 
-struct ThrowContext : public ZmNHeap<ThrowContext>, public ZmObject {
+struct ThrowContext : public ZmHeap<ThrowContext>, public ZmObject {
 friend inline ZuStringT<"ZmcpTest.ThrowContext"> ZmNHeapID(ThrowContext *);
 };
 
@@ -244,7 +244,7 @@ struct HTTPResponseHarness :
   bool acceptSSE = true;
 };
 
-struct PendingCall : public ZmNHeap<PendingCall>, public ZmObject {
+struct PendingCall : public ZmHeap<PendingCall>, public ZmObject {
 friend inline ZuStringT<"ZmcpTest.PendingCall"> ZmNHeapID(PendingCall *);
 
   void process(const Zjrpc::Reply<EchoOK> &reply) {

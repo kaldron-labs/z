@@ -85,7 +85,7 @@ struct Response : ZmObject, ResBuilder<Response, Unary> {
   void productionFailed(Code::T code) { log_("server output failure ", int(code)); ++state->errors; }
 };
 using Responses = Zhttp::ResponseQ<Response, ZuStringT<"Zgrpc.Wire.Response">>;
-struct ServerRx : ZmObject, ZmNHeap<ServerRx> {
+struct ServerRx : ZmObject, ZmHeap<ServerRx> {
 friend inline ZuStringT<"Zgrpc.Wire.ServerRx"> ZmNHeapID(ServerRx *);
   explicit ServerRx(State *value) : state{value} { }
   void accepted(Zhttp::Channel *channel, RxInput &) {

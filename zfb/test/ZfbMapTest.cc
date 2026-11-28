@@ -20,7 +20,7 @@ ZuStructFacet(MapWire);
 namespace MapTest {
 
 template <typename K, typename V, ZuString ID>
-struct Hash_ : public ZmNHeap<Hash_<K, V, ID>>, public ZmHashKV<K, V, ZmHashHeapID<ID>> {
+struct Hash_ : public ZmHeap<Hash_<K, V, ID>>, public ZmHashKV<K, V, ZmHashHeapID<ID>> {
 friend inline ZuStringT<ID + ".Obj"_z> ZmNHeapID(Hash_ *);
 
 };
@@ -44,7 +44,7 @@ ZfStruct(, (Row, FB), (map, (Mutable), UDT), (tree, (Mutable), UDT));
 Zfb::AsTable<"test.MapRow"> Zfb_Fmt(Row *);
 
 static int alive = 0;
-struct Item_ : public ZmNHeap<Item_> {
+struct Item_ : public ZmHeap<Item_> {
 friend inline ZuStringT<"ZfbMapTest.Item"> ZmNHeapID(Item_ *);
 
   int value;

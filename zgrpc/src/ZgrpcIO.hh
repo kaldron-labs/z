@@ -49,7 +49,7 @@ using RxChunks = ZmList<ZmRef<ZiIOBuf>, ZmListHeapID<"Zgrpc.RxChunks">>;
 // All members are Rx-owned. The parser and each scheduled continuation retain
 // this object independently, so HTTP reset cannot erase deferred input or its
 // completion marker. Callback owners must break any cycle at terminal delivery.
-class ZgrpcAPI RxInput : public ZmObject, public ZmNHeap<RxInput> {
+class ZgrpcAPI RxInput : public ZmObject, public ZmHeap<RxInput> {
 friend inline ZuStringT<"Zgrpc.RxInput"> ZmNHeapID(RxInput *);
 public:
   using FrameFn = ZmFn<bool(Frame), ZmFnHeapID<"Zgrpc.RxFrame">>;

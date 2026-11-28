@@ -139,7 +139,7 @@ struct ReleaseObservation {
   bool		cleared = false;
 };
 
-struct ObservedCipher : ZmNHeap<ObservedCipher>, OtherBase, CipherContext {
+struct ObservedCipher : ZmHeap<ObservedCipher>, OtherBase, CipherContext {
 friend inline ZuStringT<"Ztls.Test.Object"> ZmNHeapID(ObservedCipher *);
   CipherContext		*native;
   ReleaseObservation	*observer;

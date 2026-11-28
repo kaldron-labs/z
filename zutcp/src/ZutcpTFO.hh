@@ -84,10 +84,10 @@ class ZutcpAPI TFOCache {
     (ZmHashNode<TFOCacheEntry,
       ZmHashKey<tfoCacheKey,
 	ZmHashShadow<ZmHashLock<ZmNoLock, ZmHashHeapID<"">>>>>));
-  struct Index : public ZmNHeap<Index>, public IndexBase {
+  struct Index : public ZmHeap<Index>, public IndexBase {
   friend inline ZuStringT<"Zutcp.TFO.Index"> ZmNHeapID(Index *);
-    using ZmNHeap<Index>::operator new;
-    using ZmNHeap<Index>::operator delete;
+    using ZmHeap<Index>::operator new;
+    using ZmHeap<Index>::operator delete;
     using IndexBase::IndexBase;
   };
   ZmListDerive(Order, Index::Node,

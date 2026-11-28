@@ -31,12 +31,12 @@ namespace Zpkt::Dpdk {
 
 class EAL;
 
-class ZpktDPDKAPI Nif final : public ZmNHeap<Nif>, public Zpkt::Nif {
+class ZpktDPDKAPI Nif final : public ZmHeap<Nif>, public Zpkt::Nif {
 friend inline ZuStringT<"Zpkt.Dpdk.Nif"> ZmNHeapID(Nif *);
 
 public:
-  using ZmNHeap<Nif>::operator new;
-  using ZmNHeap<Nif>::operator delete;
+  using ZmHeap<Nif>::operator new;
+  using ZmHeap<Nif>::operator delete;
 
   Nif(EAL &, ZiMultiplex *, const NifCf &, bool loopback);
   ~Nif() override;

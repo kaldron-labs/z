@@ -16,7 +16,7 @@ namespace Zum {
 // One row and one saga in flight: offline traversal has bounded memory and
 // returns to the table scheduler between records. Never retain a scan iterator.
 template <typename Table, typename Apply>
-class RekeyScan : public ZmNHeap<RekeyScan<Table, Apply>>, public ZmObject  {
+class RekeyScan : public ZmHeap<RekeyScan<Table, Apply>>, public ZmObject  {
 friend inline ZuStringT<"Zum.zumd.rekey.RekeyScan"> ZmNHeapID(RekeyScan *);
 
   using Key = Table::template Key<0>;
@@ -66,7 +66,7 @@ private:
   bool m_found = false;
 };
 
-class Rekey : public ZmNHeap<Rekey>, public ZmObject  {
+class Rekey : public ZmHeap<Rekey>, public ZmObject  {
 friend inline ZuStringT<"Zum.zumd.rekey.Rekey"> ZmNHeapID(Rekey *);
 
 public:

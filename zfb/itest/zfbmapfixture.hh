@@ -17,7 +17,7 @@
 
 namespace MapFixture {
 
-struct Ints_ : public ZmNHeap<Ints_>,
+struct Ints_ : public ZmHeap<Ints_>,
   public ZmHashKV<int, int, ZmHashHeapID<"zfbmapfixture.Ints">> {
 friend inline ZuStringT<"zfbmapfixture.Ints.Obj"> ZmNHeapID(Ints_ *);
 
@@ -32,7 +32,7 @@ ZuDerive(Texts, (ZmRBTreeKV<ZtString<>, ZtString<>,
 Zfb::AsMap<"exchange.Texts", ZfFieldTC::String, ZfFieldTC::String>
   Zfb_Fmt(Texts *);
 
-struct Child_ : public ZmNHeap<Child_> {
+struct Child_ : public ZmHeap<Child_> {
 friend inline ZuStringT<"zfbmapfixture.Child"> ZmNHeapID(Child_ *);
 
   int value;

@@ -57,7 +57,7 @@ struct ClientSessionTxState {
 };
 
 template <typename AppLink>
-struct ClientH2ClearState : ZmNHeap<ClientH2ClearState<AppLink>>, ZmObject {
+struct ClientH2ClearState : ZmHeap<ClientH2ClearState<AppLink>>, ZmObject {
 friend inline ZuStringT<"Zhttp.H2.ClearState"> ZmNHeapID(ClientH2ClearState *);
 
   using Active =
@@ -388,7 +388,7 @@ private:
     }
   };
 
-  struct Producer : ZmNHeap<Producer>, ZmObject {
+  struct Producer : ZmHeap<Producer>, ZmObject {
   friend inline ZuStringT<"Zhttp.Client.Producer"> ZmNHeapID(Producer *);
     const int txThread;
     BodyEmitRecord record;
@@ -918,7 +918,7 @@ private:
 
 template <typename App>
 class CliLink :
-  public ZmNHeap<CliLink<App>>,
+  public ZmHeap<CliLink<App>>,
   public Ztls::CliLink<ClientHub<App>, CliLink<App>,
     Transport_::TLSRxBufAlloc>,
   public Wire<CliLink<App>, typename App::Link> {
@@ -1950,7 +1950,7 @@ private:
 template <
   typename App, typename H1AppLink_, typename H2AppLink_>
 class CliLink :
-  public ZmNHeap<CliLink<App, H1AppLink_, H2AppLink_>>,
+  public ZmHeap<CliLink<App, H1AppLink_, H2AppLink_>>,
   public Ztls::CliLink<
     ClientHub<App, H1AppLink_, H2AppLink_>,
     CliLink<App, H1AppLink_, H2AppLink_>,
@@ -2964,7 +2964,7 @@ struct ClientStream :
 
 template <typename App, typename AppLink>
 struct CliLink :
-  public ZmNHeap<CliLink<App, AppLink>>,
+  public ZmHeap<CliLink<App, AppLink>>,
   public Zquic::CliLink<ClientHub<App>, CliLink<App, AppLink>,
     ClientStream<App, AppLink>> {
 friend inline ZuStringT<"Zhttp.H3.Link"> ZmNHeapID(CliLink *);
@@ -3872,7 +3872,7 @@ public:
   using Base = ClientHub<Pool, Profile>;
 
   class Link_ :
-    public ZmNHeap<Link_>,
+    public ZmHeap<Link_>,
     public ClientLink<Pool, Link_, Profile_> {
   friend inline ZuStringT<"Zhttp.ClientPool.Link"> ZmNHeapID(Link_ *);
 
@@ -4356,7 +4356,7 @@ public:
   };
 
   class Operation :
-    public ZmNHeap<Operation>, public ZmObject, public OperationLinkData {
+    public ZmHeap<Operation>, public ZmObject, public OperationLinkData {
   friend inline ZuStringT<"Zhttp.H1.Operation"> ZmNHeapID(Operation *);
 
   public:
@@ -4524,7 +4524,7 @@ public:
   using OperationSlots =
     ZtArray<Operation *, ZtArrayHeapID<"Zhttp.H1.OperationSlots">>;
   class Link_ :
-    public ZmNHeap<Link_>,
+    public ZmHeap<Link_>,
     public ClientLink<Pool, Link_, Profile> {
   friend inline ZuStringT<"Zhttp.H1.Link"> ZmNHeapID(Link_ *);
 
@@ -5109,7 +5109,7 @@ template <
   typename Request, typename ResParser>
 class TLSClientPoolLink<
   Pool, Owner, LiveReq, Request, ResParser, H1TLS> :
-  public ZmNHeap<TLSClientPoolLink<
+  public ZmHeap<TLSClientPoolLink<
     Pool, Owner, LiveReq, Request, ResParser, H1TLS>>,
   public TLS_::ClientH1AppLink<
     Pool, TLSClientPoolLink<
@@ -5170,7 +5170,7 @@ template <
   typename Request, typename ResParser>
 class TLSClientPoolLink<
   Pool, Owner, LiveReq, Request, ResParser, H2TLS> :
-  public ZmNHeap<TLSClientPoolLink<
+  public ZmHeap<TLSClientPoolLink<
     Pool, Owner, LiveReq, Request, ResParser, H2TLS>>,
   public H2_::ClientAppLink<
     Pool, TLSClientPoolLink<
@@ -5447,7 +5447,7 @@ ZtEnumStruct(ZhttpAPI, Persistence, int8_t,
 ZtFlagsStruct(ZhttpAPI, AttemptEvent, int8_t,
   SelectionObserved, FailureObserved);
 
-class ClientRoute : public ZmNHeap<ClientRoute>, public ZmObject {
+class ClientRoute : public ZmHeap<ClientRoute>, public ZmObject {
 friend inline ZuStringT<"Zhttp.Client.Route"> ZmNHeapID(ClientRoute *);
 
 public:
@@ -5506,7 +5506,7 @@ struct ClientAttemptFailureState {
   bool			transient = false;
 };
 
-struct ClientDiscoveryPost : public ZmNHeap<ClientDiscoveryPost>, public ZmObject {
+struct ClientDiscoveryPost : public ZmHeap<ClientDiscoveryPost>, public ZmObject {
 friend inline ZuStringT<"Zhttp.Client.Discovery"> ZmNHeapID(ClientDiscoveryPost *);
 
   Endpoints		endpoints;
@@ -5579,7 +5579,7 @@ struct BoundResParser : public Zhttp::Parser {
   void reset() { binding.reset(); }
 };
 
-class PoolImpl : public ZmNHeap<PoolImpl>, public ZmEngine<PoolImpl> {
+class PoolImpl : public ZmHeap<PoolImpl>, public ZmEngine<PoolImpl> {
   friend ZmEngine<PoolImpl>;
   friend inline ZuStringT<"Zhttp.Pool"> ZmNHeapID(PoolImpl *);
   friend class PoolCore;
@@ -5609,7 +5609,7 @@ public:
   using AttemptFailureState = ClientAttemptFailureState;
 
 private:
-  class PoolLink : public ZmNHeap<PoolLink>, public ZmObject {
+  class PoolLink : public ZmHeap<PoolLink>, public ZmObject {
   friend inline ZuStringT<"Zhttp.Pool.Link"> ZmNHeapID(PoolLink *);
 
   public:
@@ -5743,7 +5743,7 @@ public:
   using QUICPool = ClientPool<
     Self, H3QUIC, LiveReq, ReqBuilder_, ResParser>;
 private:
-  class RequestSlot : public ZmNHeap<RequestSlot>, public ZmObject, public LiveReq {
+  class RequestSlot : public ZmHeap<RequestSlot>, public ZmObject, public LiveReq {
   friend inline ZuStringT<"Zhttp.Pool.Request"> ZmNHeapID(RequestSlot *);
 
   public:

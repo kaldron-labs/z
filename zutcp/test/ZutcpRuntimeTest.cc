@@ -33,11 +33,11 @@ struct Endpoint : Zutcp_::Endpoint_<Endpoint> {
   void endpointDatagram(Zutcp::Datagram) { }
 };
 
-class BurstXdp : public ZmNHeap<BurstXdp>, public ZutcpTest::Xdp {
+class BurstXdp : public ZmHeap<BurstXdp>, public ZutcpTest::Xdp {
 friend inline ZuStringT<"Zutcp.Test.BurstXdp"> ZmNHeapID(BurstXdp *);
 public:
-  using ZmNHeap<BurstXdp>::operator new;
-  using ZmNHeap<BurstXdp>::operator delete;
+  using ZmHeap<BurstXdp>::operator new;
+  using ZmHeap<BurstXdp>::operator delete;
   BurstXdp(ZiMultiplex *mx, ZmFn<void(unsigned)> done)
   : Xdp{mx}, m_done{ZuMv(done)} { }
   void rx() override {
@@ -153,10 +153,10 @@ static void testListenPublication()
   ZuCheck(successes == 2 && failures == 1);
 }
 
-struct RetryDevice : ZmNHeap<RetryDevice>, ZutcpTest::Xdp {
+struct RetryDevice : ZmHeap<RetryDevice>, ZutcpTest::Xdp {
 friend inline ZuStringT<"Zutcp.Test.RetryDevice"> ZmNHeapID(RetryDevice *);
-  using ZmNHeap<RetryDevice>::operator new;
-  using ZmNHeap<RetryDevice>::operator delete;
+  using ZmHeap<RetryDevice>::operator new;
+  using ZmHeap<RetryDevice>::operator delete;
   using Xdp::Xdp;
   unsigned pending = 0, completed = 0;
   ZmAtomic<unsigned> down{0};
@@ -179,10 +179,10 @@ struct RetryCxn : Zutcp::Cxn {
   Zu::IO::Result last = Zi::OK;
 };
 
-struct BatchDevice : ZmNHeap<BatchDevice>, ZutcpTest::Xdp {
+struct BatchDevice : ZmHeap<BatchDevice>, ZutcpTest::Xdp {
 friend inline ZuStringT<"Zutcp.Test.BatchDevice"> ZmNHeapID(BatchDevice *);
-  using ZmNHeap<BatchDevice>::operator new;
-  using ZmNHeap<BatchDevice>::operator delete;
+  using ZmHeap<BatchDevice>::operator new;
+  using ZmHeap<BatchDevice>::operator delete;
   using Xdp::Xdp;
 
   Zutcp::MxPlugin *stack = nullptr;
@@ -234,12 +234,12 @@ friend inline ZuStringT<"Zutcp.Test.BatchDevice"> ZmNHeapID(BatchDevice *);
   }
 };
 
-struct BatchCxn : ZmNHeap<BatchCxn>,
+struct BatchCxn : ZmHeap<BatchCxn>,
   Zutcp::Cxn_<Zutcp::MxPlugin, BatchCxn, Zutcp::TxBufAlloc<>> {
 friend inline ZuStringT<"Zutcp.Test.BatchCxn"> ZmNHeapID(BatchCxn *);
   using Base = Zutcp::Cxn_<Zutcp::MxPlugin, BatchCxn, Zutcp::TxBufAlloc<>>;
-  using ZmNHeap<BatchCxn>::operator new;
-  using ZmNHeap<BatchCxn>::operator delete;
+  using ZmHeap<BatchCxn>::operator new;
+  using ZmHeap<BatchCxn>::operator delete;
   using Base::txNext;
   explicit BatchCxn(Zutcp::MxPlugin *app) : Base{app, true} { }
   void prepareRx() {
@@ -513,11 +513,11 @@ static void testCompletionRetries()
     log_("ordinary owner work runs between completion retry batches under repeated refusal"));
 }
 
-class MulticastCxn : public ZmNHeap<MulticastCxn>, public ZiConnection {
+class MulticastCxn : public ZmHeap<MulticastCxn>, public ZiConnection {
 friend inline ZuStringT<"Zutcp.Test.Multicast"> ZmNHeapID(MulticastCxn *);
 public:
-  using ZmNHeap<MulticastCxn>::operator new;
-  using ZmNHeap<MulticastCxn>::operator delete;
+  using ZmHeap<MulticastCxn>::operator new;
+  using ZmHeap<MulticastCxn>::operator delete;
   MulticastCxn(ZiMultiplex *mx, const ZiCxnInfo &info) : ZiConnection{mx, info} { }
   void connected(ZiRxContext &) override { }
   void disconnected(bool) override { }
@@ -724,10 +724,10 @@ static void testMulticast()
 
 // Observe complete loopback frames at pool return, including a clone that is
 // discarded after synchronous send refusal. The saved comparison is fixture-only.
-struct LoopPool : ZmNHeap<LoopPool>, ZutcpTest::Pool {
+struct LoopPool : ZmHeap<LoopPool>, ZutcpTest::Pool {
 friend inline ZuStringT<"Zutcp.Test.LoopPool"> ZmNHeapID(LoopPool *);
-  using ZmNHeap<LoopPool>::operator new;
-  using ZmNHeap<LoopPool>::operator delete;
+  using ZmHeap<LoopPool>::operator new;
+  using ZmHeap<LoopPool>::operator delete;
   using ZutcpTest::Pool::Pool;
   uint8_t expected[1514];
   uint8_t *source = nullptr;
@@ -741,10 +741,10 @@ friend inline ZuStringT<"Zutcp.Test.LoopPool"> ZmNHeapID(LoopPool *);
   }
 };
 
-struct LoopDevice : ZmNHeap<LoopDevice>, ZutcpTest::Xdp {
+struct LoopDevice : ZmHeap<LoopDevice>, ZutcpTest::Xdp {
 friend inline ZuStringT<"Zutcp.Test.LoopDevice"> ZmNHeapID(LoopDevice *);
-  using ZmNHeap<LoopDevice>::operator new;
-  using ZmNHeap<LoopDevice>::operator delete;
+  using ZmHeap<LoopDevice>::operator new;
+  using ZmHeap<LoopDevice>::operator delete;
   using Xdp::Xdp;
   ZmRef<LoopPool> ingress;
   unsigned completions = 0;

@@ -139,11 +139,11 @@ struct CliHub : RawClient<CliHub, Dictionary, Network> {
   bool init(Network::ClientParams params);
 };
 
-struct CliHub::Link : public ZmNHeap<Link>, Peer<Link, RawCliLink<CliHub, Link, Dictionary,
+struct CliHub::Link : public ZmHeap<Link>, Peer<Link, RawCliLink<CliHub, Link, Dictionary,
   Network>> {
 friend inline ZuStringT<"Zfix.ingress_io_test.Link"> ZmNHeapID(Link *);
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete; using Peer::Peer; };
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete; using Peer::Peer; };
 
 bool CliHub::init(Network::ClientParams params) {
   Zi::IOBufAllocator *rx = nullptr;
@@ -181,11 +181,11 @@ struct SrvHub : RawServer<SrvHub, Dictionary, Network> {
   bool init(Network::ServerParams params);
 };
 
-struct SrvHub::Link : public ZmNHeap<Link>, Peer<Link, RawSrvLink<SrvHub, Link, Dictionary,
+struct SrvHub::Link : public ZmHeap<Link>, Peer<Link, RawSrvLink<SrvHub, Link, Dictionary,
   Network>> {
 friend inline ZuStringT<"Zfix.ingress_io_test.Link"> ZmNHeapID(Link *);
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete; using Peer::Peer; };
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete; using Peer::Peer; };
 
 bool SrvHub::init(Network::ServerParams params) {
   Zi::IOBufAllocator *rx = nullptr;

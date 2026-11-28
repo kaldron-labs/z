@@ -248,10 +248,10 @@ class ZutcpAPI ClosedTuples {
     (ZmHashNode<ClosedTuple,
       ZmHashKey<closedTupleKey,
 	ZmHashShadow<ZmHashLock<ZmNoLock, ZmHashHeapID<"">>>>>));
-  struct Index : public ZmNHeap<Index>, public IndexBase {
+  struct Index : public ZmHeap<Index>, public IndexBase {
   friend inline ZuStringT<"Zutcp.Closed.Index"> ZmNHeapID(Index *);
-    using ZmNHeap<Index>::operator new;
-    using ZmNHeap<Index>::operator delete;
+    using ZmHeap<Index>::operator new;
+    using ZmHeap<Index>::operator delete;
     using IndexBase::IndexBase;
   };
   ZmListDerive(Order, Index::Node,
@@ -316,7 +316,7 @@ ZuDerive(TxCtrlAllocator, (Zi::IOBufPoolAllocator<Zi::IOBufType::TxTCP,
     PacketBuf, TCPHeadRoom, ZiIOBuf_Align, ZuStringT<"Zutcp.Control.Tx">>));
 
 class ZutcpAPI MxPlugin :
-  public ZmNHeap<MxPlugin>,
+  public ZmHeap<MxPlugin>,
   public ZiMxPlugin,
   private ZmEngine<MxPlugin> {
 friend inline ZuStringT<"Zutcp.MxPlugin"> ZmNHeapID(MxPlugin *);

@@ -173,10 +173,10 @@ struct TimerMx : ZiMultiplex {
 };
 
 
-struct TimerApp : public ZmNHeap<TimerApp>, public ZutcpTest::Context<TimerMx> {
+struct TimerApp : public ZmHeap<TimerApp>, public ZutcpTest::Context<TimerMx> {
 friend inline ZuStringT<"Zutcp.TimerTest.TimerApp"> ZmNHeapID(TimerApp *);
-  using ZmNHeap<TimerApp>::operator new;
-  using ZmNHeap<TimerApp>::operator delete;
+  using ZmHeap<TimerApp>::operator new;
+  using ZmHeap<TimerApp>::operator delete;
   using Base = ZutcpTest::Context<TimerMx>;
   ZuTime clock;
 
@@ -219,11 +219,11 @@ friend inline ZuStringT<"Zutcp.TimerTest.TimerApp"> ZmNHeapID(TimerApp *);
 
 struct TimerLink;
 struct TimerLink :
-  public ZmNHeap<TimerLink>,
+  public ZmHeap<TimerLink>,
   public Zutcp::Cxn_<TimerApp, TimerLink, TxBufAlloc> {
 friend inline ZuStringT<"Zutcp.TimerTest.Link"> ZmNHeapID(TimerLink *);
-  using ZmNHeap<TimerLink>::operator new;
-  using ZmNHeap<TimerLink>::operator delete;
+  using ZmHeap<TimerLink>::operator new;
+  using ZmHeap<TimerLink>::operator delete;
 
   using Base = Zutcp::Cxn_<TimerApp, TimerLink, TxBufAlloc>;
   ZmSemaphore		event;

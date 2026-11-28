@@ -501,7 +501,7 @@ using StreamQ = ZmPQueue<StreamRequest, ZmPQueueOverlap<false,
 template <typename Profile>
 using StreamTxQ = ZmPQTx<StreamPool<Profile>, StreamQ, ZmPQTxOrdered<false>>;
 template <typename Profile>
-struct StreamPool : public ZmNHeap<StreamPool<Profile>>,
+struct StreamPool : public ZmHeap<StreamPool<Profile>>,
   public Zhttp::Pool<StreamClient<Profile>, StreamTxQ<Profile>, StreamParser,
     Zhttp::Profiles<Profile>> {
   using Base = Zhttp::Pool<StreamClient<Profile>, StreamTxQ<Profile>, StreamParser,
@@ -803,7 +803,7 @@ void retire(ZiMultiplex &mx)
 
 // Hold the actual response record at the native boundary so retirement can be
 // ordered independently of the REST work and transport stop prerequisites.
-class CancelChannel : public ZmNHeap<CancelChannel>, public ZmObject,
+class CancelChannel : public ZmHeap<CancelChannel>, public ZmObject,
     public Zhttp::Channel {
 friend inline ZuStringT<"Zrest.Test.CancelChannel"> ZmNHeapID(CancelChannel *);
 

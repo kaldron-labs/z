@@ -178,7 +178,7 @@ using GetNDP = GetNDP_<Field>::T;
 
 // data frame writer
 template <typename W>
-class DFWriter : public ZmNHeap<DFWriter<W>>, public ZmObject {
+class DFWriter : public ZmHeap<DFWriter<W>>, public ZmObject {
 friend inline ZuStringT<"Zdb.DFWriter"> ZmNHeapID(DFWriter *);
 
 public:

@@ -22,10 +22,10 @@ using namespace ZuTestUtil;
 #define ZUTCP_CHECK_RT_1(x, ...) ZuCheckRT(x, log_(__VA_ARGS__))
 
 
-struct PacketBacking : ZmNHeap<PacketBacking>, Zi::IOBufPool {
+struct PacketBacking : ZmHeap<PacketBacking>, Zi::IOBufPool {
 friend inline ZuStringT<"Zutcp.Test.PacketBacking"> ZmNHeapID(PacketBacking *);
-  using ZmNHeap<PacketBacking>::operator new;
-  using ZmNHeap<PacketBacking>::operator delete;
+  using ZmHeap<PacketBacking>::operator new;
+  using ZmHeap<PacketBacking>::operator delete;
   enum { Size = 1600, Head = 17, Tail = 11, Payload = 64 };
   alignas(ZiIOBuf_Align) uint8_t bytes[Size];
   unsigned acquired = 0, released = 0;
@@ -52,10 +52,10 @@ friend inline ZuStringT<"Zutcp.Test.PacketBacking"> ZmNHeapID(PacketBacking *);
 };
 
 // Exercise the ordinary mx factory, including its construction of Tx metadata.
-struct PacketPlugin : ZmNHeap<PacketPlugin>, ZiMxPlugin {
+struct PacketPlugin : ZmHeap<PacketPlugin>, ZiMxPlugin {
 friend inline ZuStringT<"Zutcp.Test.PacketPlugin"> ZmNHeapID(PacketPlugin *);
-  using ZmNHeap<PacketPlugin>::operator new;
-  using ZmNHeap<PacketPlugin>::operator delete;
+  using ZmHeap<PacketPlugin>::operator new;
+  using ZmHeap<PacketPlugin>::operator delete;
   ZmRef<PacketBacking> backing = new PacketBacking;
   Zi::IOBufType::T requestedType = Zi::IOBufType::App;
   unsigned requestedSize = 0, requestedAlign = 0, requestedCount = 0, requests = 0;
@@ -86,17 +86,17 @@ friend inline ZuStringT<"Zutcp.Test.PacketPlugin"> ZmNHeapID(PacketPlugin *);
   void wake() override { }
 };
 
-struct TestDataRx : ZmNHeap<TestDataRx>, Zutcp::DataRx {
+struct TestDataRx : ZmHeap<TestDataRx>, Zutcp::DataRx {
 friend inline ZuStringT<"Zutcp.Test.DataRx"> ZmNHeapID(TestDataRx *);
-  using ZmNHeap<TestDataRx>::operator new;
-  using ZmNHeap<TestDataRx>::operator delete;
+  using ZmHeap<TestDataRx>::operator new;
+  using ZmHeap<TestDataRx>::operator delete;
   using Zutcp::DataRx::DataRx;
 };
 
-struct App : public ZmNHeap<App>, public ZutcpTest::MxPlugin {
+struct App : public ZmHeap<App>, public ZutcpTest::MxPlugin {
 friend inline ZuStringT<"Zutcp.BufferTest.App"> ZmNHeapID(App *);
-  using ZmNHeap<App>::operator new;
-  using ZmNHeap<App>::operator delete;
+  using ZmHeap<App>::operator new;
+  using ZmHeap<App>::operator delete;
   using ZutcpTest::MxPlugin::MxPlugin;
 };
 

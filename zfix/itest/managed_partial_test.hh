@@ -85,11 +85,11 @@ struct PartialClient : Zfix::Client<PartialClient, Dictionary, Network> {
   bool init(Network::ClientParams params);
 };
 
-struct PartialServer::Link : ZmNHeap<Link>,
+struct PartialServer::Link : ZmHeap<Link>,
     Peer<Link, Zfix::SrvLink<PartialServer, Link, Dictionary, Network>, false> {
 friend inline ZuStringT<"Zfix.ManagedPartial.Server"> ZmNHeapID(Link *);
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   using Parent = Peer<Link, Zfix::SrvLink<PartialServer, Link, Dictionary, Network>, false>;
   using Parent::Peer;
 
@@ -165,10 +165,10 @@ inline bool PartialServer::init(Network::ServerParams params) {
   return Zfix::Server<PartialServer, Dictionary, Network>::init(ZuMv(params));
 }
 
-struct PartialServer::Cxn : ZmNHeap<Cxn>, Link::Cxn {
+struct PartialServer::Cxn : ZmHeap<Cxn>, Link::Cxn {
 friend inline ZuStringT<"Zfix.ManagedPartial.Cxn"> ZmNHeapID(Cxn *);
-  using ZmNHeap<Cxn>::operator new;
-  using ZmNHeap<Cxn>::operator delete;
+  using ZmHeap<Cxn>::operator new;
+  using ZmHeap<Cxn>::operator delete;
   using Base = Link::Cxn;
   PartialState	*const state;
   PartialServer	*const hub;
@@ -202,11 +202,11 @@ ZiConnection *PartialServer::accepted(const ZiCxnInfo &info)
   return new Cxn{session.ptr(), info, state->accepts.xchAdd(1) == 0};
 }
 
-struct PartialClient::Link : ZmNHeap<Link>,
+struct PartialClient::Link : ZmHeap<Link>,
     Peer<Link, Zfix::CliLink<PartialClient, Link, Dictionary, Network>, true> {
 friend inline ZuStringT<"Zfix.ManagedPartial.Client"> ZmNHeapID(Link *);
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   using Parent = Peer<Link, Zfix::CliLink<PartialClient, Link, Dictionary, Network>, true>;
   using Parent::Peer;
 

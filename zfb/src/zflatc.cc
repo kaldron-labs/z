@@ -1475,7 +1475,7 @@ void Emit::map(Text &out, const Object &o) const
     << "  using Key = " << mapValue(o.fields[0], "key") << ";\n"
     << "  using Val = " << mapValue(o.fields[1], "value") << ";\n};\n\n"
     << "template <ZuString HeapID_>\n"
-    << "struct Map_ : public ZmNHeap<Map_<HeapID_>>";
+    << "struct Map_ : public ZmHeap<Map_<HeapID_>>";
   if (m_opts.ref) out << ", public ::" << m_opts.ref;
   out << ", public ZmRBTreeKV<typename Types_<HeapID_>::Key, "
     << "typename Types_<HeapID_>::Val, ZmRBTreeHeapID<HeapID_>> {\n"
@@ -1550,7 +1550,7 @@ void Emit::object(Text &out, const Object &o) const
   out << "namespace Zflatc_::" << o.local << " {\n\n"
     << "struct ";
   if (m_opts.api) out << m_opts.api << ' ';
-  out << base << " : public ZmNHeap<" << base << ">";
+  out << base << " : public ZmHeap<" << base << ">";
   if (m_opts.ref) out << ", public ::" << m_opts.ref;
   out << " {\nfriend inline ZuStringT<\"" << o.name
     << "\"> ZmNHeapID(" << base << " *);\n\n";
@@ -1623,7 +1623,7 @@ void Emit::root(Text &out, const Object &o) const
     base << "ZtArray<::uint8_t, ZtArrayHeapID<\"" << o.name << ".data\">>";
   else base = "ZtBitmap";
   out << "namespace Zflatc_::" << o.local << " {\n\n"
-    << "struct O_ : public ZmNHeap<O_>, public " << base;
+    << "struct O_ : public ZmHeap<O_>, public " << base;
   if (m_opts.ref) out << ", public ::" << m_opts.ref;
   out << " {\nfriend inline ZuStringT<\"" << o.name
     << "\"> ZmNHeapID(O_ *);\n\n"

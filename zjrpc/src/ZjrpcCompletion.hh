@@ -103,7 +103,7 @@ struct CompletionRoute {
 };
 
 template <typename Token, typename Res>
-struct CompleteAction : public ZmNHeap<CompleteAction<Token, Res>>, public ZmObject {
+struct CompleteAction : public ZmHeap<CompleteAction<Token, Res>>, public ZmObject {
 friend inline ZuStringT<"Zjrpc.Complete"> ZmNHeapID(CompleteAction *);
 
   ZmRef<Token> token;
@@ -183,7 +183,7 @@ private:
 };
 
 template <typename Req, typename Owner>
-class Completion : public ZmNHeap<Completion<Req, Owner>>, public ZmObject,
+class Completion : public ZmHeap<Completion<Req, Owner>>, public ZmObject,
     public CompletionCore<Completion<Req, Owner>, Req, Owner> {
 friend inline ZuStringT<"Zjrpc.Completion"> ZmNHeapID(Completion *);
 

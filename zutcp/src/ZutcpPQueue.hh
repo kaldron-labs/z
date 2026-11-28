@@ -201,10 +201,10 @@ public:
 	  ZmPQueueBits<2,
 	    ZmPQueueLevels<3>>>>>;
 
-  struct Indexed : public ZmNHeap<Indexed>, public IndexedBase {
+  struct Indexed : public ZmHeap<Indexed>, public IndexedBase {
   friend inline ZuStringT<"Zutcp.TxUnackdIndex"> ZmNHeapID(Indexed *);
-    using ZmNHeap<Indexed>::operator new;
-    using ZmNHeap<Indexed>::operator delete;
+    using ZmHeap<Indexed>::operator new;
+    using ZmHeap<Indexed>::operator delete;
     using IndexedBase::IndexedBase;
   };
 

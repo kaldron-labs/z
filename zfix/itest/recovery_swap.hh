@@ -61,11 +61,11 @@ struct ReplayClient : Zfix::Client<ReplayClient, Dictionary, Network> {
   bool init(Network::ClientParams params);
 };
 
-struct ReplayServer::Link : ZmNHeap<Link>,
+struct ReplayServer::Link : ZmHeap<Link>,
     Peer<Link, Zfix::SrvLink<ReplayServer, Link, Dictionary, Network>, false> {
 friend inline ZuStringT<"Zfix.ReplaySwap.Server"> ZmNHeapID(Link *);
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   using Parent = Peer<Link, Zfix::SrvLink<ReplayServer, Link, Dictionary, Network>, false>;
   using Parent::Peer;
 
@@ -158,10 +158,10 @@ inline bool ReplayServer::init(Network::ServerParams params) {
   return Zfix::Server<ReplayServer, Dictionary, Network>::init(ZuMv(params));
 }
 
-struct ReplayServer::Cxn : ZmNHeap<Cxn>, Link::Cxn {
+struct ReplayServer::Cxn : ZmHeap<Cxn>, Link::Cxn {
 friend inline ZuStringT<"Zfix.ReplaySwap.Cxn"> ZmNHeapID(Cxn *);
-  using ZmNHeap<Cxn>::operator new;
-  using ZmNHeap<Cxn>::operator delete;
+  using ZmHeap<Cxn>::operator new;
+  using ZmHeap<Cxn>::operator delete;
   using Base = Link::Cxn;
   ReplayState	*const state;
   ReplayServer	*const hub;
@@ -195,11 +195,11 @@ ZiConnection *ReplayServer::accepted(const ZiCxnInfo &info)
   return new Cxn{session.ptr(), info, state->accepts.xchAdd(1) == 0};
 }
 
-struct ReplayClient::Link : ZmNHeap<Link>,
+struct ReplayClient::Link : ZmHeap<Link>,
     Peer<Link, Zfix::CliLink<ReplayClient, Link, Dictionary, Network>, true> {
 friend inline ZuStringT<"Zfix.ReplaySwap.Client"> ZmNHeapID(Link *);
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   using Parent = Peer<Link, Zfix::CliLink<ReplayClient, Link, Dictionary, Network>, true>;
   const bool	initial;
 

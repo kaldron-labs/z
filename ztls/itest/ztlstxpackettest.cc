@@ -161,7 +161,7 @@ struct Client : Ztls::Client<Client> {
     ZuStringT<"Ztls.ITest.Cli.Packet">>;
   State	&state;
   explicit Client(State &s) : state{s} { }
-  struct Link : ZmNHeap<Link>, PacketHooks<Ztls::CliLink<Client, Link>> {
+  struct Link : ZmHeap<Link>, PacketHooks<Ztls::CliLink<Client, Link>> {
   friend inline ZuStringT<"Ztls.TxPair.CliLink"> ZmNHeapID(Link *);
     using Base = PacketHooks<Ztls::CliLink<Client, Link>>;
     using Base::Base;
@@ -221,7 +221,7 @@ struct Server : Ztls::Server<Server> {
     ZuStringT<"Ztls.ITest.Srv.Packet">>;
   State	&state;
   explicit Server(State &s) : state{s} { }
-  struct Link : ZmNHeap<Link>, PacketHooks<Ztls::SrvLink<Server, Link>> {
+  struct Link : ZmHeap<Link>, PacketHooks<Ztls::SrvLink<Server, Link>> {
   friend inline ZuStringT<"Ztls.TxPair.SrvLink"> ZmNHeapID(Link *);
     using Base = PacketHooks<Ztls::SrvLink<Server, Link>>;
     using Base::Base;

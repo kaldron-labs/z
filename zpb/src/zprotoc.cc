@@ -42,7 +42,7 @@ ZuDerive(Text, (ZtString<ZtStringHeapID<"zprotoc.Text">>));
 ZuDerive(Input,
   (ZtString<ZtStringBuiltin<0, ZtStringHeapID<"zprotoc.Input">>>));
 ZuDerive(Inputs, (ZtArray<Input, ZtArrayHeapID<"zprotoc.Inputs">>));
-struct SyntheticText : ZmNHeap<SyntheticText>, Input {
+struct SyntheticText : ZmHeap<SyntheticText>, Input {
 friend inline ZuStringT<"zprotoc.SyntheticText"> ZmNHeapID(SyntheticText *);
   explicit SyntheticText(ZuCSpan text) : Input{text} { }
 };
@@ -1560,7 +1560,7 @@ static Text header(const FileDesc &file, const Decls &decls,
       out << ",\n    ZtArrayHeapID<\"" << heap << "\">>));\n\n";
     }
     out << "namespace Zprotoc_::" << decl.cpp << " {\n\n"
-      "struct O_ : ZmNHeap<O_> {\n"
+      "struct O_ : ZmHeap<O_> {\n"
       "friend inline ZuStringT<\"" << protoName(decl) << "\"> ZmNHeapID(O_ *);\n\n";
     bool ownsChild = false;
     for (unsigned f = 0, n = message.fields.length(); f < n; ++f) {

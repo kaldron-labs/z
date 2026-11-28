@@ -67,13 +67,13 @@ struct WireEndpoint : Zutcp_::Endpoint_<WireEndpoint> {
   void endpointDatagram(Zutcp::Datagram) { }
 };
 
-struct WriterCxn : public ZmNHeap<WriterCxn>,
+struct WriterCxn : public ZmHeap<WriterCxn>,
   public Zutcp::Cxn_<WriterApp, WriterCxn, Zutcp::TxBufAlloc<>> {
 friend inline ZuStringT<"Zutcp.StackTest.Writer"> ZmNHeapID(WriterCxn *);
   using Base = Zutcp::Cxn_<WriterApp, WriterCxn, Zutcp::TxBufAlloc<>>;
   using Base::txNext;
-  using ZmNHeap<WriterCxn>::operator new;
-  using ZmNHeap<WriterCxn>::operator delete;
+  using ZmHeap<WriterCxn>::operator new;
+  using ZmHeap<WriterCxn>::operator delete;
 
   Zutcp::SentFrameRef retry;
   unsigned extraAlloc = 0, submitted = 0, controls = 0, refused = 0;

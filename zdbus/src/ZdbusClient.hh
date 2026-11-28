@@ -45,7 +45,7 @@ ZmRBTreeDerive(SubTable, Sub_,
     ZmRBTreeUnique<true, ZmRBTreeHeapID<"Zdbus.Sub">>>>);
 using Sub = SubTable::Node;
 
-struct SubDrop : ZmNHeap<SubDrop> {
+struct SubDrop : ZmHeap<SubDrop> {
 friend inline ZuStringT<"Zdbus.SubDrop"> ZmNHeapID(SubDrop *);
 
   SubKeyText	parts;

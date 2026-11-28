@@ -956,7 +956,7 @@ struct App {
   }
 };
 
-class Listener : public ZmNHeap<Listener>, public ZmObject, public Zhttp::Hubs {
+class Listener : public ZmHeap<Listener>, public ZmObject, public Zhttp::Hubs {
 friend inline ZuStringT<"Ztc.Hub.Listener"> ZmNHeapID(Listener *);
 public:
   Listener(Ztc::Hubd *hub_, Ztc::ListenerCf cf_, ZmSemaphore *done_) :

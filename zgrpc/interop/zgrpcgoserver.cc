@@ -33,7 +33,7 @@ static Status status(unsigned code)
 }
 
 template <typename M>
-struct Stream : ZmObject, ZmNHeap<Stream<M>> {
+struct Stream : ZmObject, ZmHeap<Stream<M>> {
 friend inline ZuStringT<"Zgrpc.Go.Stream"> ZmNHeapID(Stream *);
   ZmRef<ServerCall<M>> call;
   Metadata trailers;

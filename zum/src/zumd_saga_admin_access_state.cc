@@ -14,7 +14,7 @@
 
 namespace Zum {
 
-struct AdminAccessStateSaga : public ZmNHeap<AdminAccessStateSaga>,
+struct AdminAccessStateSaga : public ZmHeap<AdminAccessStateSaga>,
     public ZdbSaga<AdminAccessStateSaga, DB> {
 friend inline ZuStringT<"Zum.AdminAccessStateSaga"> ZmNHeapID(AdminAccessStateSaga *);
 

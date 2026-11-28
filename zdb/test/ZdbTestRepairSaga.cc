@@ -9,7 +9,7 @@
 namespace zdbtest {
 
 // Exercise native row commits through saga intent/effect and compensation.
-struct RepairSaga : public ZmNHeap<RepairSaga>, public ZdbSaga<RepairSaga, RepairDB> {
+struct RepairSaga : public ZmHeap<RepairSaga>, public ZdbSaga<RepairSaga, RepairDB> {
 friend inline ZuStringT<"Zdb.Test.Repair"> ZmNHeapID(RepairSaga *);
 
   using Base = ZdbSaga<RepairSaga, RepairDB>;

@@ -33,7 +33,7 @@ void out(const Ts &...values) {
 
 static bool detailVerbose = false;
 
-struct S : public ZmNHeap<S> {
+struct S : public ZmHeap<S> {
 friend inline ZuStringT<"S"> ZmNHeapID(S *);
 
   S(int i) : m_i(i) { }

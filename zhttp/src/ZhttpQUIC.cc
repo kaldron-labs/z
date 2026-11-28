@@ -15,7 +15,7 @@
 
 namespace Zhttp {
 
-class QUICPool final : public ZmNHeap<QUICPool>,
+class QUICPool final : public ZmHeap<QUICPool>,
   public ClientPool<PoolImpl, H3QUIC, PoolImpl::LiveReq, RequestRecord, BoundResParser> {
   friend inline ZuStringT<"Zhttp.QUIC.Pool"> ZmNHeapID(QUICPool *);
 public:

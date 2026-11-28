@@ -310,7 +310,7 @@ private:
 };
 template <typename Decoder,
   typename PValue = Decoder::Value>
-class Writer_ : public ZmNHeap<Writer_<Decoder, PValue>>,
+class Writer_ : public ZmHeap<Writer_<Decoder, PValue>>,
     public Writer__<Decoder, PValue> {
 friend inline ZuStringT<"Zdf.Writer"> ZmNHeapID(Writer_ *);
 
@@ -324,7 +324,7 @@ public:
 };
 template <typename Decoder>
 class Writer_<Decoder, int64_t> :
-  public ZmNHeap<Writer_<Decoder, int64_t>>,
+  public ZmHeap<Writer_<Decoder, int64_t>>,
   public Writer__<Decoder, int64_t>
 {
 friend inline ZuStringT<"Zdf.Writer"> ZmNHeapID(Writer_ *);

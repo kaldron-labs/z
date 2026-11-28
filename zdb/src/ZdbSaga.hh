@@ -362,7 +362,7 @@ ZuDerive(SagaDefs,
   (ZtArray<SagaDef, ZtArrayHeapID<"Zdb.SagaDefs">>));
 
 ZmLHashKVDerive(SagaDefHash_, ZuCSpan, unsigned, ZmLHashLocal<>);
-struct SagaDefHashT : public ZmNHeap<SagaDefHashT>, public ZmPolymorph,
+struct SagaDefHashT : public ZmHeap<SagaDefHashT>, public ZmPolymorph,
     public SagaDefHash_ {
 friend inline ZuStringT<"Zdb.Saga.Def.Hash"> ZmNHeapID(SagaDefHashT *);
 
@@ -414,7 +414,7 @@ private:
   static void terminal_(DB *, ZmRef<AnySaga_>, SagaCompleteFn, bool);
 };
 
-struct SagaHashObj : public ZmNHeap<SagaHashObj>, public SagaHash {
+struct SagaHashObj : public ZmHeap<SagaHashObj>, public SagaHash {
 friend inline ZuStringT<"Zdb.Saga.Hash"> ZmNHeapID(SagaHashObj *);
 
   ZuDerive_(SagaHashObj, SagaHash)
@@ -440,7 +440,7 @@ struct SagaCatalog__ {
   ZdbAPI void load(const SagaDefs &, const SagaDefHash_ &, SagaTypeStep);
   ZdbAPI void end(unsigned);
 };
-struct SagaCatalog : public ZmNHeap<SagaCatalog>, public ZmPolymorph, public SagaCatalog__ {
+struct SagaCatalog : public ZmHeap<SagaCatalog>, public ZmPolymorph, public SagaCatalog__ {
 friend inline ZuStringT<"Zdb.Saga.Type"> ZmNHeapID(SagaCatalog *);
 
   ZuDerive_(SagaCatalog, SagaCatalog__)
@@ -480,13 +480,13 @@ ZmHashDerive(SagaStepHash, SagaUNHash::Node,
 
 ZuDerive(SagaRec, SagaStepHash::Node);
 
-struct SagaStepHashObj : public ZmNHeap<SagaStepHashObj>, public SagaStepHash {
+struct SagaStepHashObj : public ZmHeap<SagaStepHashObj>, public SagaStepHash {
 friend inline ZuStringT<"Zdb.Saga.StepHash"> ZmNHeapID(SagaStepHashObj *);
 
   ZuDerive_(SagaStepHashObj, SagaStepHash)
 };
 
-struct SagaUNHashObj : public ZmNHeap<SagaUNHashObj>, public SagaUNHash {
+struct SagaUNHashObj : public ZmHeap<SagaUNHashObj>, public SagaUNHash {
 friend inline ZuStringT<"Zdb.Saga.UNHash"> ZmNHeapID(SagaUNHashObj *);
 
   ZuDerive_(SagaUNHashObj, SagaUNHash)
@@ -507,7 +507,7 @@ struct SagaScan__ {
   unsigned	pending = 0;
   uint32_t	step = 0;
 };
-struct SagaScan : public ZmNHeap<SagaScan>, public ZmPolymorph, public SagaScan__ {
+struct SagaScan : public ZmHeap<SagaScan>, public ZmPolymorph, public SagaScan__ {
 friend inline ZuStringT<"Zdb.Saga.Scan"> ZmNHeapID(SagaScan *);
 
   ZuDerive_(SagaScan, SagaScan__)

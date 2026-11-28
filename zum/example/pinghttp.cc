@@ -37,7 +37,7 @@ enum {
 };
 
 template <unsigned Status_>
-struct ResponseData : public ZmNHeap<ResponseData<Status_>>, public ZmObject  {
+struct ResponseData : public ZmHeap<ResponseData<Status_>>, public ZmObject  {
 friend inline ZuStringT<"Zum.PingHTTP.Response"> ZmNHeapID(ResponseData *);
 
   enum { Status = Status_ };
@@ -97,7 +97,7 @@ struct CallReturn {
   ~CallReturn();
 };
 
-struct Call : public ZmNHeap<Call>, public ZmObject, public CallReturn {
+struct Call : public ZmHeap<Call>, public ZmObject, public CallReturn {
 friend inline ZuStringT<"Zum.pinghttp.Call"> ZmNHeapID(Call *);
 
   mutable ServiceHTTPRequest request;
@@ -225,7 +225,7 @@ ZmPQueueDerive(ReqBuilderQ, ReqBuilder_,
 using ReqBuilder = ReqBuilderQ::Node;
 ZuDerive(TxQ, (ZmPQTx<Pool, ReqBuilderQ, ZmPQTxOrdered<false>>));
 
-class Pool : public ZmNHeap<Pool>, public Zhttp::Pool<ClientBase, TxQ, ResParser,
+class Pool : public ZmHeap<Pool>, public Zhttp::Pool<ClientBase, TxQ, ResParser,
   Zhttp::Profiles<Zhttp::H1TCP, Zhttp::H1TLS, Zhttp::H2TLS>> {
 friend inline ZuStringT<"Zum.PingHTTP.Pool"> ZmNHeapID(Pool *);
 
@@ -312,7 +312,7 @@ private:
   bool m_secure = false;
 };
 
-class Client : public ZmNHeap<Client>, public ClientBase {
+class Client : public ZmHeap<Client>, public ClientBase {
 friend inline ZuStringT<"Zum.PingHTTP.Client"> ZmNHeapID(Client *);
 };
 
@@ -322,7 +322,7 @@ namespace PingHTTPCredit {
   enum : uint64_t { Closed = uint64_t{1} << 62, Count = Closed - 1 };
 }
 
-class PingHTTPState : public ZmNHeap<PingHTTPState>, public ZmObject,
+class PingHTTPState : public ZmHeap<PingHTTPState>, public ZmObject,
     private ZmEngine<PingHTTPState> {
 friend inline ZuStringT<"Zum.PingHTTP.State"> ZmNHeapID(PingHTTPState *);
 friend ZmEngine<PingHTTPState>;

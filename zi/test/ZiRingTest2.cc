@@ -151,7 +151,7 @@ private:
 template <typename Ring, typename Msg> class Work;
 
 template <typename Ring, typename Msg>
-class Thread : public ZmNHeap<Thread<Ring, Msg>>, public ZmObject {
+class Thread : public ZmHeap<Thread<Ring, Msg>>, public ZmObject {
 friend inline ZuStringT<"ZiRingTest2.Thread"> ZmNHeapID(Thread *);
 public:
   using App = ::App<Ring, Msg>;
@@ -244,7 +244,7 @@ struct WorkInsn {
 };
 
 template <typename Ring, typename Msg>
-class Work : public ZmNHeap<Work<Ring, Msg>>, public ZmObject, public WorkInsn {
+class Work : public ZmHeap<Work<Ring, Msg>>, public ZmObject, public WorkInsn {
 friend inline ZuStringT<"ZiRingTest2.Work"> ZmNHeapID(Work *);
 public:
   using Thread = ::Thread<Ring, Msg>;

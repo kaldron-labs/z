@@ -300,11 +300,11 @@ struct Client : public Net::Client<Client> {
   unsigned reconnFreq() const { return 0; }
 };
 
-struct Client::Link : public ZmNHeap<Link>, public Net::CliLink<Client, Link,
+struct Client::Link : public ZmHeap<Link>, public Net::CliLink<Client, Link,
   Net::RxBufAlloc<>, Net::TxBufAlloc<>> {
 friend inline ZuStringT<"Zfix.transport_test.Link"> ZmNHeapID(Link *);
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   using Base = Net::CliLink<Client, Link,
     Net::RxBufAlloc<>, Net::TxBufAlloc<>>;
   Output<Link>		output{this};
@@ -388,11 +388,11 @@ struct Server : public Net::Server<Server> {
   void listenFailed(bool) { state->fail(); state->listening.post(); }
 };
 
-struct Server::Link : public ZmNHeap<Link>, public Net::SrvLink<Server, Link,
+struct Server::Link : public ZmHeap<Link>, public Net::SrvLink<Server, Link,
   Net::RxBufAlloc<>, Net::TxBufAlloc<>> {
 friend inline ZuStringT<"Zfix.transport_test.Link"> ZmNHeapID(Link *);
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   using Base = Net::SrvLink<Server, Link,
     Net::RxBufAlloc<>, Net::TxBufAlloc<>>;
   Output<Link>		output{this};
@@ -621,10 +621,10 @@ struct SwapCli : Net::Client<SwapCli> {
   unsigned reconnFreq() const { return 0; }
 };
 
-struct SwapCli::Link : ZmNHeap<Link>, Net::CliLink<SwapCli, Link> {
+struct SwapCli::Link : ZmHeap<Link>, Net::CliLink<SwapCli, Link> {
 friend inline ZuStringT<"Zfix.TransportSwap.Cli"> ZmNHeapID(Link *);
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   using Base = Net::CliLink<SwapCli, Link>;
   Zfix::RxFramer	frame;
 
@@ -705,10 +705,10 @@ struct SwapSrv : Net::Server<SwapSrv> {
   void listenFailed(bool) { state->fail(); state->listening.post(); }
 };
 
-struct SwapSrv::Link : ZmNHeap<Link>, Net::SrvLink<SwapSrv, Link> {
+struct SwapSrv::Link : ZmHeap<Link>, Net::SrvLink<SwapSrv, Link> {
 friend inline ZuStringT<"Zfix.TransportSwap.Srv"> ZmNHeapID(Link *);
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   using Base = Net::SrvLink<SwapSrv, Link>;
   Zfix::RxFramer	frame;
   unsigned		sockets = 0; // App Rx-owned association count
@@ -903,7 +903,7 @@ void SwapSrv::retired() {
   });
 }
 
-struct SwapRun : ZmNHeap<SwapRun> {
+struct SwapRun : ZmHeap<SwapRun> {
 friend inline ZuStringT<"Zfix.TransportSwap.Run"> ZmNHeapID(SwapRun *);
   SwapState		state;
   ZfixTest::TransportFixture transport;

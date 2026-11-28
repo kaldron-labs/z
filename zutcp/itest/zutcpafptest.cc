@@ -73,11 +73,11 @@ struct Client : public Ztcp::Client<Client> {
   unsigned reconnFreq() const { return 0; }
 };
 
-struct Client::Link : public ZmNHeap<Link>, public Ztcp::CliLink<Client, Link> {
+struct Client::Link : public ZmHeap<Link>, public Ztcp::CliLink<Client, Link> {
 friend inline ZuStringT<"Zutcp.Afp.Client"> ZmNHeapID(Link *);
   using Base = Ztcp::CliLink<Client, Link>;
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
 
   explicit Link(Client *app) : Base{app} { }
 
@@ -110,11 +110,11 @@ struct Server : public Ztcp::Server<Server> {
   void listenFailed(bool) { ++exchange->errors; exchange->done.post(); }
 };
 
-struct Server::Link : public ZmNHeap<Link>, public Ztcp::SrvLink<Server, Link> {
+struct Server::Link : public ZmHeap<Link>, public Ztcp::SrvLink<Server, Link> {
 friend inline ZuStringT<"Zutcp.Afp.Server"> ZmNHeapID(Link *);
   using Base = Ztcp::SrvLink<Server, Link>;
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
 
   explicit Link(Server *app) : Base{app} { }
 

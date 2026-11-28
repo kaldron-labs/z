@@ -13,7 +13,7 @@
 
 namespace Zum {
 
-struct AssignmentAddResult : public ZmNHeap<AssignmentAddResult>, public ZmObject {
+struct AssignmentAddResult : public ZmHeap<AssignmentAddResult>, public ZmObject {
 friend inline ZuStringT<"Zum.AssignmentAddResult"> ZmNHeapID(AssignmentAddResult *);
 
   unsigned error = 503;

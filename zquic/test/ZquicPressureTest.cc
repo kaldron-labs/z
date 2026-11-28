@@ -27,11 +27,11 @@ struct PressureStream :
   using Base::Base;
   int process(Zquic::RxStream &) { return 0; }
 };
-struct PressureLink : ZmNHeap<PressureLink>,
+struct PressureLink : ZmHeap<PressureLink>,
   Zquic::Link<PressureApp, PressureLink, PressureStream> {
 friend inline ZuStringT<"Zquic.Pressure.Link"> ZmNHeapID(PressureLink *);
-  using ZmNHeap<PressureLink>::operator new;
-  using ZmNHeap<PressureLink>::operator delete;
+  using ZmHeap<PressureLink>::operator new;
+  using ZmHeap<PressureLink>::operator delete;
   using Base =
     Zquic::Link<PressureApp, PressureLink, PressureStream>;
   using Base::disconnect_;

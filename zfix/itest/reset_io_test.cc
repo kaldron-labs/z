@@ -262,11 +262,11 @@ struct CliHub : Zfix::Client<CliHub, Dictionary, Network> {
   bool init(Network::ClientParams params);
 };
 
-struct CliHub::Link : public ZmNHeap<Link>, Peer<Link, Zfix::CliLink<CliHub, Link, Dictionary,
+struct CliHub::Link : public ZmHeap<Link>, Peer<Link, Zfix::CliLink<CliHub, Link, Dictionary,
   Network>, true> {
 friend inline ZuStringT<"Zfix.reset_io_test.Link"> ZmNHeapID(Link *);
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   using Peer::Peer;
 };
 
@@ -304,11 +304,11 @@ struct SrvHub : Zfix::Server<SrvHub, Dictionary, Network> {
   bool init(Network::ServerParams params);
 };
 
-struct SrvHub::Link : public ZmNHeap<Link>, Peer<Link, Zfix::SrvLink<SrvHub, Link, Dictionary,
+struct SrvHub::Link : public ZmHeap<Link>, Peer<Link, Zfix::SrvLink<SrvHub, Link, Dictionary,
   Network>, false> {
 friend inline ZuStringT<"Zfix.reset_io_test.Link"> ZmNHeapID(Link *);
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   using Peer::Peer;
 };
 

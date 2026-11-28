@@ -69,7 +69,7 @@ static ZuCSpan serviceKeyID(const ServiceKey &key) { return key.id; }
 static const char *serviceKeysID() { return "Zum.Service.Keys"; }
 ZuDerive(ServiceKeysHash, (ZmLHash<ServiceKey,
   ZmLHashKey<serviceKeyID, ZmLHashID<serviceKeysID, ZmLHashLocal<>>>>));
-struct ServiceKeys : public ZmNHeap<ServiceKeys>, public ServiceKeysHash {
+struct ServiceKeys : public ZmHeap<ServiceKeys>, public ServiceKeysHash {
 friend inline ZuStringT<"Zum.Service.Keys"> ZmNHeapID(ServiceKeys *);
 
   using ServiceKeysHash::ServiceKeysHash;
@@ -389,7 +389,7 @@ namespace ServiceWork { enum { Batch = 64 }; }
 namespace ServiceIngress { enum { Closed = 1LL<<62, Count = Closed - 1 }; }
 
 template <typename Data, typename Done>
-struct ServiceAction : public ZmNHeap<ServiceAction<Data, Done>>, public ZmObject {
+struct ServiceAction : public ZmHeap<ServiceAction<Data, Done>>, public ZmObject {
 friend inline ZuStringT<"Zum.Service.Action"> ZmNHeapID(ServiceAction *);
 
   Data data;
@@ -398,7 +398,7 @@ friend inline ZuStringT<"Zum.Service.Action"> ZmNHeapID(ServiceAction *);
     data{ZuMv(data_)}, done{ZuMv(done_)} { }
 };
 
-struct ServiceState : public ZmNHeap<ServiceState> {
+struct ServiceState : public ZmHeap<ServiceState> {
 friend inline ZuStringT<"Zum.ZumService.ServiceState"> ZmNHeapID(ServiceState *);
 
   Service *owner;

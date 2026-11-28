@@ -62,7 +62,7 @@ ZmHashDerive(
   Entries, Entry_,
   (ZmHashNode<Entry_, ZmHashKey<Entry_::KeyAxor, ZmHashHeapID<"Ztls.Vault.Entry">>>));
 
-class Ephemeral_ : public ZmNHeap<Ephemeral_>, public Ztls_::VaultStore {
+class Ephemeral_ : public ZmHeap<Ephemeral_>, public Ztls_::VaultStore {
 friend inline ZuStringT<"Ztls.Vault.Ephemeral"> ZmNHeapID(Ephemeral_ *);
 public:
   VaultResult init(const VaultConfig &) override { return {}; }
@@ -169,7 +169,7 @@ VaultResult publish(const Zi::Path &dir, const Zi::Path &path, ZuCSpan prefix, L
   return {};
 }
 
-class File_ : public ZmNHeap<File_>, public Ztls_::VaultStore {
+class File_ : public ZmHeap<File_>, public Ztls_::VaultStore {
 friend inline ZuStringT<"Ztls.Vault.File"> ZmNHeapID(File_ *);
 public:
   File_(const Zi::Path &dir) : m_dir{dir} { }
@@ -295,7 +295,7 @@ ZuDerive(File, File_);
 
 VaultResult ensureDir(const Zi::Path &);
 
-class Auto_ : public ZmNHeap<Auto_>, public Ztls_::VaultStore {
+class Auto_ : public ZmHeap<Auto_>, public Ztls_::VaultStore {
 friend inline ZuStringT<"Ztls.Vault.Auto"> ZmNHeapID(Auto_ *);
 public:
   Auto_(const Zi::Path &home, ZiPIDFile *pid)
@@ -391,7 +391,7 @@ enum {
   RecordSize = sizeof(uint32_t) + sizeof(uint64_t)
 };
 
-class Indirect_ : public ZmNHeap<Indirect_>, public Ztls_::VaultStore {
+class Indirect_ : public ZmHeap<Indirect_>, public Ztls_::VaultStore {
 friend inline ZuStringT<"Ztls.Vault.Indirect"> ZmNHeapID(Indirect_ *);
 public:
   Indirect_(ZmRef<Ztls_::VaultStore> store, const Zi::Path &dir)
@@ -631,7 +631,7 @@ VaultResult ensureDir(const Zi::Path &path)
   return {};
 }
 
-struct State_ : public ZmNHeap<State_> {
+struct State_ : public ZmHeap<State_> {
 friend inline ZuStringT<"Ztls.Vault.State"> ZmNHeapID(State_ *);
 
   VaultConfig			config;

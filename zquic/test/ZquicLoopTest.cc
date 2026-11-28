@@ -63,13 +63,13 @@ struct TestStream :
   int process(Zquic::RxStream &) { ++processed; return 0; }
 };
 struct TestLink :
-  public ZmNHeap<TestLink>,
+  public ZmHeap<TestLink>,
   public Zquic::Link<App, TestLink, TestStream>
 {
   using Base = Zquic::Link<App, TestLink, TestStream>;
   friend inline ZuStringT<"Zquic.Loop.Link"> ZmNHeapID(TestLink *);
-  using ZmNHeap<TestLink>::operator new;
-  using ZmNHeap<TestLink>::operator delete;
+  using ZmHeap<TestLink>::operator new;
+  using ZmHeap<TestLink>::operator delete;
   TestLink(App *app) : Base{app} { }
   TestLink(App *app, bool isServer) : Base{app, isServer} { }
   void flushTx_(ZiSockAddr = {}) { }

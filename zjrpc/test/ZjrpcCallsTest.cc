@@ -21,7 +21,7 @@ struct Echo : public Zjrpc::Request {
   using Responses = ZuTypeList<OK>;
 };
 
-struct Call : public ZmNHeap<Call>, public ZmObject {
+struct Call : public ZmHeap<Call>, public ZmObject {
 friend inline ZuStringT<"Zjrpc.Test.Call"> ZmNHeapID(Call *);
 
   Zjrpc::PendingCalls *pending;
@@ -124,7 +124,7 @@ static void inboundTest()
   ZuCheckRT(inbound.close(1));
 }
 
-class Token : public ZmNHeap<Token>, public ZmObject {
+class Token : public ZmHeap<Token>, public ZmObject {
 friend inline ZuStringT<"Zjrpc.Test.Token"> ZmNHeapID(Token *);
 
   friend struct Zjrpc::CompletionEntry;
@@ -247,7 +247,7 @@ static void typedCompletionTest()
   ZuCheck(responder.completed == 1 && responder.cancelOK);
 }
 
-struct DeferredResponder : public ZmNHeap<DeferredResponder>, public Responder {
+struct DeferredResponder : public ZmHeap<DeferredResponder>, public Responder {
 friend inline ZuStringT<"Zjrpc.Test.Responder"> ZmNHeapID(DeferredResponder *);
 };
 

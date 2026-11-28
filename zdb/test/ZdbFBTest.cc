@@ -45,10 +45,10 @@ struct Large {
   friend ZuStringT<"Zdb.Test.Large"> ZdbBufHeapID(Large *);
 };
 
-struct Pool : ZmNHeap<Pool>, Zi::IOBufPool {
+struct Pool : ZmHeap<Pool>, Zi::IOBufPool {
 friend inline ZuStringT<"ZdbFBTest.Pool"> ZmNHeapID(Pool *);
-  using ZmNHeap<Pool>::operator new;
-  using ZmNHeap<Pool>::operator delete;
+  using ZmHeap<Pool>::operator new;
+  using ZmHeap<Pool>::operator delete;
 
   alignas(ZiIOBuf_Align) uint8_t bytes[ZdbBuf_Size<Small>{}];
   uint8_t *available = bytes;
@@ -66,10 +66,10 @@ friend inline ZuStringT<"ZdbFBTest.Pool"> ZmNHeapID(Pool *);
   void free(uint8_t *ptr) override { available = ptr; }
 };
 
-struct Plugin : ZmNHeap<Plugin>, ZiMxPlugin {
+struct Plugin : ZmHeap<Plugin>, ZiMxPlugin {
 friend inline ZuStringT<"ZdbFBTest.Plugin"> ZmNHeapID(Plugin *);
-  using ZmNHeap<Plugin>::operator new;
-  using ZmNHeap<Plugin>::operator delete;
+  using ZmHeap<Plugin>::operator new;
+  using ZmHeap<Plugin>::operator delete;
 
   ZmRef<Pool> pool = new Pool;
   Zi::IOBufType::T reqType = Zi::IOBufType::App;

@@ -291,7 +291,7 @@ private:
 };
 
 template <typename App, typename Profile>
-class ClientLink : public ZmNHeap<ClientLink<App, Profile>>,
+class ClientLink : public ZmHeap<ClientLink<App, Profile>>,
   public LinkState<App, Profile, false>, public Zhttp::ReqBuilder,
   public ZmPQueue_NodeExt<ClientLink<App, Profile>, ZmPQueue_Defaults::Levels> {
   using State = LinkState<App, Profile, false>;
@@ -399,7 +399,7 @@ using RequestQ = ZmPQueue<ClientLink<App, Profile>,
 template <typename App, typename Profile>
 using TxQ = ZmPQTx<Pool<App, Profile>, RequestQ<App, Profile>, ZmPQTxOrdered<false>>;
 template <typename App, typename Profile>
-class Pool : public ZmNHeap<Pool<App, Profile>>,
+class Pool : public ZmHeap<Pool<App, Profile>>,
   public Zhttp::Pool<Client<App, Profile>, TxQ<App, Profile>,
     ResponseParser<App, Profile>, Zhttp::Profiles<Profile>> {
   using Base = Zhttp::Pool<Client<App, Profile>, TxQ<App, Profile>,
@@ -487,7 +487,7 @@ struct Response : public ZmObject, public Zhttp::ResBuilder {
 };
 
 template <typename App, typename Profile>
-class ServerLink : public ZmNHeap<ServerLink<App, Profile>>,
+class ServerLink : public ZmHeap<ServerLink<App, Profile>>,
   public LinkState<App, Profile, true> {
   using State = LinkState<App, Profile, true>;
   friend inline ZuStringT<"Zws.Server.Link"> ZmNHeapID(ServerLink *);

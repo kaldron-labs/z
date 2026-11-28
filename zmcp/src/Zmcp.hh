@@ -1469,7 +1469,7 @@ inline void emitToolsList(S &s, int era)
 namespace Token_ {
 
 template <typename Token>
-class ProgressAction : public ZmNHeap<ProgressAction<Token>>, public ZmObject {
+class ProgressAction : public ZmHeap<ProgressAction<Token>>, public ZmObject {
 friend inline ZuStringT<"Zmcp.Progress"> ZmNHeapID(ProgressAction *);
 
 public:
@@ -1491,7 +1491,7 @@ private:
 };
 
 template <typename Token>
-class LogAction : public ZmNHeap<LogAction<Token>>, public ZmObject {
+class LogAction : public ZmHeap<LogAction<Token>>, public ZmObject {
 friend inline ZuStringT<"Zmcp.Log"> ZmNHeapID(LogAction *);
 
 public:
@@ -1514,7 +1514,7 @@ private:
 } // Token_
 
 template <typename Req, typename Owner>
-class Completion : public ZmNHeap<Completion<Req, Owner>>, public ZmObject,
+class Completion : public ZmHeap<Completion<Req, Owner>>, public ZmObject,
     public Zjrpc::CompletionCore<Completion<Req, Owner>, Req, Owner> {
 friend inline ZuStringT<"Zmcp.Completion"> ZmNHeapID(Completion *);
 

@@ -34,7 +34,7 @@ static void codeToken(
   int64_t now, int64_t accessExpires, int64_t refreshExpires,
   JWTLimits, SignFn, TokenFn);
 
-class TokenResult : public ZmNHeap<TokenResult>, public ZmObject  {
+class TokenResult : public ZmHeap<TokenResult>, public ZmObject  {
 friend inline ZuStringT<"Zum.zumd.token.TokenResult"> ZmNHeapID(TokenResult *);
 
 public:
@@ -47,7 +47,7 @@ public:
   TokenResponse	response;
 };
 
-class TokenComplete : public ZmNHeap<TokenComplete>, public ZmObject,
+class TokenComplete : public ZmHeap<TokenComplete>, public ZmObject,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.token.TokenComplete"> ZmNHeapID(TokenComplete *);
 
@@ -79,7 +79,7 @@ private:
   TokenFn	m_complete;
 };
 
-class ClientToken : public ZmNHeap<ClientToken>, public ZmPolymorph,
+class ClientToken : public ZmHeap<ClientToken>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.token.ClientToken"> ZmNHeapID(ClientToken *);
 
@@ -194,7 +194,7 @@ private:
   bool		m_done = false;
 };
 
-class RefreshToken_ : public ZmNHeap<RefreshToken_>, public ZmPolymorph,
+class RefreshToken_ : public ZmHeap<RefreshToken_>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.token.RefreshToken"> ZmNHeapID(RefreshToken_ *);
 
@@ -447,7 +447,7 @@ private:
   bool		m_done = false;
 };
 
-class CodeToken : public ZmNHeap<CodeToken>, public ZmPolymorph,
+class CodeToken : public ZmHeap<CodeToken>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.token.CodeToken"> ZmNHeapID(CodeToken *);
 
@@ -672,7 +672,7 @@ private:
   bool		m_done = false;
 };
 
-class TokenRequest : public ZmNHeap<TokenRequest>, public ZmPolymorph,
+class TokenRequest : public ZmHeap<TokenRequest>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.token.TokenRequest"> ZmNHeapID(TokenRequest *);
 
@@ -954,7 +954,7 @@ bool tokenRequest(
   }, [state]() mutable { state->cancel(); });
 }
 
-class RevokeComplete : public ZmNHeap<RevokeComplete>, public ZmObject,
+class RevokeComplete : public ZmHeap<RevokeComplete>, public ZmObject,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.token.RevokeComplete"> ZmNHeapID(RevokeComplete *);
 
@@ -985,7 +985,7 @@ private:
   RevokeFn	m_complete;
 };
 
-class RevokeRequest : public ZmNHeap<RevokeRequest>, public ZmPolymorph,
+class RevokeRequest : public ZmHeap<RevokeRequest>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.token.RevokeRequest"> ZmNHeapID(RevokeRequest *);
 

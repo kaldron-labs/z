@@ -176,14 +176,14 @@ struct RecoveryService {
 };
 
 struct TestLink :
-  public ZmNHeap<TestLink>,
+  public ZmHeap<TestLink>,
   public Zquic::Link<App, TestLink, TestStream>
 {
 friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmNHeapID(TestLink *);
 
   using Base = Zquic::Link<App, TestLink, TestStream>;
-  using ZmNHeap<TestLink>::operator new;
-  using ZmNHeap<TestLink>::operator delete;
+  using ZmHeap<TestLink>::operator new;
+  using ZmHeap<TestLink>::operator delete;
   using Base::send;
   using Base::send_;
   using Base::txRuntime;

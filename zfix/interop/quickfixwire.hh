@@ -46,7 +46,7 @@ private:
   unsigned	m_used = 0;
 };
 
-template <typename T> struct Input : public ZmNHeap<Input<T>>, public ZmObject {
+template <typename T> struct Input : public ZmHeap<Input<T>>, public ZmObject {
 friend inline ZuStringT<"Zfix.Qf.Input"> ZmNHeapID(Input *);
   T	value;
   Arena	arena;

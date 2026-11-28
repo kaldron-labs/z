@@ -56,7 +56,7 @@ inline void passkeyReply(ServerReply &reply)
 }
 
 template <bool Enabled = true>
-struct HTTPResponse_ : public ZmNHeap<HTTPResponse_<Enabled>, Enabled>,
+struct HTTPResponse_ : public ZmHeap<HTTPResponse_<Enabled>, Enabled>,
     public ZmObject {
 friend inline ZuStringT<"Zum.zumd.http.HTTPResponse"> ZmNHeapID(HTTPResponse_ *);
 
@@ -171,7 +171,7 @@ struct HTTPDataFields : public ZmObject {
   }
 };
 
-struct HTTPData : public ZmNHeap<HTTPData>, public HTTPDataFields {
+struct HTTPData : public ZmHeap<HTTPData>, public HTTPDataFields {
 friend inline ZuStringT<"Zum.zumd.http.HTTPData"> ZmNHeapID(HTTPData *);
 
   HTTPData &operator =(ZuSpan<uint8_t> data_) {
@@ -180,7 +180,7 @@ friend inline ZuStringT<"Zum.zumd.http.HTTPData"> ZmNHeapID(HTTPData *);
   }
 };
 
-struct HTTPQuery : public ZmNHeap<HTTPQuery>, public HTTPDataFields {
+struct HTTPQuery : public ZmHeap<HTTPQuery>, public HTTPDataFields {
 friend inline ZuStringT<"Zum.zumd.http.HTTPQuery"> ZmNHeapID(HTTPQuery *);
 
   HTTPQuery &operator =(ZuSpan<uint8_t> data_) {

@@ -32,15 +32,15 @@ class Nif;
 
 // Keep pool objects alive through instance close and final packet return.
 // Freeze the list/count/size while bound. Exhaustion never allocates backing.
-class ZpktXDPAPI BufPool final : public ZmNHeap<BufPool>, public Zi::IOBufPool {
+class ZpktXDPAPI BufPool final : public ZmHeap<BufPool>, public Zi::IOBufPool {
 friend inline ZuStringT<"Zpkt.Pool"> ZmNHeapID(BufPool *);
 friend class UMem;
 friend class Nif;
 friend struct PoolTest;
 
 public:
-  using ZmNHeap<BufPool>::operator new;
-  using ZmNHeap<BufPool>::operator delete;
+  using ZmHeap<BufPool>::operator new;
+  using ZmHeap<BufPool>::operator delete;
   BufPool(Zi::IOBufType::T, unsigned count, unsigned size);
   ~BufPool() override;
   BufPool(const BufPool &) = delete;

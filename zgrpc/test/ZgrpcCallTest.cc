@@ -238,10 +238,10 @@ static void invalidatedPosts()
   ZuCheck(scheduler.stop());
 }
 
-struct HeapRx : ZmNHeap<HeapRx>, RxOwner {
+struct HeapRx : ZmHeap<HeapRx>, RxOwner {
 friend inline ZuStringT<"Zgrpc.Test.Rx"> ZmNHeapID(HeapRx *);
 };
-struct HeapTx : ZmNHeap<HeapTx>, TxOwner {
+struct HeapTx : ZmHeap<HeapTx>, TxOwner {
 friend inline ZuStringT<"Zgrpc.Test.Tx"> ZmNHeapID(HeapTx *);
 };
 
@@ -288,7 +288,7 @@ struct CancelState {
   ZmSemaphore done;
   unsigned cancelled = 0, errors = 0;
 };
-struct CancelWork : WorkEntry, ZmNHeap<CancelWork> {
+struct CancelWork : WorkEntry, ZmHeap<CancelWork> {
 friend inline ZuStringT<"Zgrpc.Test.CancelWork"> ZmNHeapID(CancelWork *);
   CancelState *state;
   explicit CancelWork(CancelState *value) : state{value} {

@@ -90,7 +90,7 @@ template <typename App, typename Catalog> class Pool;
 template <typename App, typename Catalog>
 using ClientTxQ = ZmPQTx<Pool<App, Catalog>, ClientReqQ<App, Catalog>, ZmPQTxOrdered<false>>;
 template <typename App, typename Catalog>
-class Pool : public ZmNHeap<Pool<App, Catalog>>,
+class Pool : public ZmHeap<Pool<App, Catalog>>,
     public Zhttp::Pool<Client<App, Catalog>, ClientTxQ<App, Catalog>,
       ClientParser<App, Catalog>, Selection> {
 friend inline ZuStringT<"Zgrpc.Client.Pool"> ZmNHeapID(Pool *);
@@ -118,7 +118,7 @@ template <typename O> auto notifyFailed(O *o, Failure failure, int)
 template <typename O> void notifyFailed(O *o, Failure, long) { o->failed(); }
 
 template <typename App, typename Catalog, typename M, typename Observer>
-class ClientWorkT : public ClientWork<App, Catalog>, public ZmNHeap<ClientWorkT<App, Catalog, M, Observer>> {
+class ClientWorkT : public ClientWork<App, Catalog>, public ZmHeap<ClientWorkT<App, Catalog, M, Observer>> {
 friend inline ZuStringT<"Zgrpc.Client.Work"> ZmNHeapID(ClientWorkT *);
   using Self = ClientWorkT;
   using Base = ClientWork<App, Catalog>;
@@ -423,7 +423,7 @@ private:
 };
 
 template <typename Work, typename Req>
-struct ClientIngress : ZmObject, ZmNHeap<ClientIngress<Work, Req>> {
+struct ClientIngress : ZmObject, ZmHeap<ClientIngress<Work, Req>> {
 friend inline ZuStringT<"Zgrpc.Client.Ingress"> ZmNHeapID(ClientIngress *);
   ZmRef<Work> work;
   Metadata metadata;

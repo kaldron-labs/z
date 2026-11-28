@@ -23,7 +23,7 @@ using namespace ZuTestUtil;
 
 namespace Native {
 
-struct Ints_ : public ZmNHeap<Ints_>,
+struct Ints_ : public ZmHeap<Ints_>,
   public ZmHashKV<int, int, ZmHashHeapID<"zfbmapinterop.Ints">> {
 friend inline ZuStringT<"zfbmapinterop.Ints.Obj"> ZmNHeapID(Ints_ *);
 
@@ -37,7 +37,7 @@ ZuDerive(Texts, (ZmRBTreeKV<TextString, TextString,
   ZmRBTreeHeapID<"zfbmapinterop.Texts">>));
 Zfb::AsMap<"maps.TextMap", ZfFieldTC::String, ZfFieldTC::String> Zfb_Fmt(Texts *);
 
-struct Item_ : public ZmNHeap<Item_> {
+struct Item_ : public ZmHeap<Item_> {
 friend inline ZuStringT<"zfbmapinterop.Item"> ZmNHeapID(Item_ *);
 
   int value;

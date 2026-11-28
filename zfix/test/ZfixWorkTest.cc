@@ -44,7 +44,7 @@ struct State {
   unsigned	destroyed = 0, bad = 0;
 };
 
-struct Input : ZmNHeap<Input>, ZmObject {
+struct Input : ZmHeap<Input>, ZmObject {
 friend ZuStringT<"Zfix.WorkTest.Input"> ZmNHeapID(Input *);
   State		*state;
   unsigned	value;

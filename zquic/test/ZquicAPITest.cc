@@ -169,12 +169,12 @@ struct ServerAppStream :
   int process(Zquic::RxStream &) { return 0; }
 };
 struct ServerAppLink :
-  public ZmNHeap<ServerAppLink>,
+  public ZmHeap<ServerAppLink>,
     public Zquic::SrvLink<
       ServerApp, ServerAppLink, ServerAppStream> {
   friend inline ZuStringT<"Zquic.API.SrvLink"> ZmNHeapID(ServerAppLink *);
-  using ZmNHeap<ServerAppLink>::operator new;
-  using ZmNHeap<ServerAppLink>::operator delete;
+  using ZmHeap<ServerAppLink>::operator new;
+  using ZmHeap<ServerAppLink>::operator delete;
 
   using Base = Zquic::SrvLink<
     ServerApp, ServerAppLink, ServerAppStream>;
@@ -198,12 +198,12 @@ struct ClientShapeStream :
 };
 
 struct ClientShapeLink :
-    public ZmNHeap<ClientShapeLink>,
+    public ZmHeap<ClientShapeLink>,
     public Zquic::CliLink<
       ClientShapeApp, ClientShapeLink, ClientShapeStream> {
 friend inline ZuStringT<"Zquic.APITest.CliLink"> ZmNHeapID(ClientShapeLink *);
-  using ZmNHeap<ClientShapeLink>::operator new;
-  using ZmNHeap<ClientShapeLink>::operator delete;
+  using ZmHeap<ClientShapeLink>::operator new;
+  using ZmHeap<ClientShapeLink>::operator delete;
 
   using Base = Zquic::CliLink<
     ClientShapeApp, ClientShapeLink, ClientShapeStream>;
@@ -234,12 +234,12 @@ struct ServerShapeStream :
 };
 
 struct ServerShapeLink :
-    public ZmNHeap<ServerShapeLink>,
+    public ZmHeap<ServerShapeLink>,
     public Zquic::SrvLink<
       ServerShapeApp, ServerShapeLink, ServerShapeStream> {
 friend inline ZuStringT<"Zquic.APITest.SrvLink"> ZmNHeapID(ServerShapeLink *);
-  using ZmNHeap<ServerShapeLink>::operator new;
-  using ZmNHeap<ServerShapeLink>::operator delete;
+  using ZmHeap<ServerShapeLink>::operator new;
+  using ZmHeap<ServerShapeLink>::operator delete;
 
   using Base = Zquic::SrvLink<
     ServerShapeApp, ServerShapeLink, ServerShapeStream>;
@@ -284,13 +284,13 @@ friend inline ZuStringT<"Zquic.APITest.SrvLink"> ZmNHeapID(ServerShapeLink *);
 };
 
 struct TestLink :
-    public ZmNHeap<TestLink>,
+    public ZmHeap<TestLink>,
     public Zquic::Link<
       HubApp, TestLink,
       TestStream> {
 friend inline ZuStringT<"Zquic.APITest.Link"> ZmNHeapID(TestLink *);
-  using ZmNHeap<TestLink>::operator new;
-  using ZmNHeap<TestLink>::operator delete;
+  using ZmHeap<TestLink>::operator new;
+  using ZmHeap<TestLink>::operator delete;
 
   using Base = Zquic::Link<
     HubApp, TestLink,

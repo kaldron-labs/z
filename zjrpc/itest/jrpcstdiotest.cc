@@ -89,7 +89,7 @@ struct CliApp {
   void failed() { ++failures; }
 };
 
-struct Call : public ZmNHeap<Call>, public ZmObject {
+struct Call : public ZmHeap<Call>, public ZmObject {
 friend inline ZuStringT<"ZjrpcITest.Call"> ZmNHeapID(Call *);
 
   ZmSemaphore done;
@@ -100,7 +100,7 @@ friend inline ZuStringT<"ZjrpcITest.Call"> ZmNHeapID(Call *);
   void failed(const Zjrpc::Error &) { failed(); }
 };
 
-struct BatchCall : public ZmNHeap<BatchCall>, public ZmObject {
+struct BatchCall : public ZmHeap<BatchCall>, public ZmObject {
 friend inline ZuStringT<"ZjrpcITest.BatchCall"> ZmNHeapID(BatchCall *);
 
   ZmSemaphore done;

@@ -84,11 +84,11 @@ struct TimerStream :
 };
 
 struct TimerLink :
-  public ZmNHeap<TimerLink>,
+  public ZmHeap<TimerLink>,
   public Zquic::Link<TimerApp, TimerLink, TimerStream> {
 friend inline ZuStringT<"Zquic.TimerTest.Link"> ZmNHeapID(TimerLink *);
-  using ZmNHeap<TimerLink>::operator new;
-  using ZmNHeap<TimerLink>::operator delete;
+  using ZmHeap<TimerLink>::operator new;
+  using ZmHeap<TimerLink>::operator delete;
 
   using Base = Zquic::Link<TimerApp, TimerLink, TimerStream>;
   using Base::Base;

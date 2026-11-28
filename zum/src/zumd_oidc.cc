@@ -381,7 +381,7 @@ IDVec oidcMapRoles(
   return roles;
 }
 
-class OIDCUserLoad : public ZmNHeap<OIDCUserLoad>, public ZmObject  {
+class OIDCUserLoad : public ZmHeap<OIDCUserLoad>, public ZmObject  {
 friend inline ZuStringT<"Zum.zumd.oidc.OIDCUserLoad"> ZmNHeapID(OIDCUserLoad *);
 
 public:
@@ -752,7 +752,7 @@ struct OIDCWorkReturn {
   ~OIDCWorkReturn();
 };
 
-struct OIDCBeginWork : public ZmNHeap<OIDCBeginWork>, public ZmPolymorph, OIDCWorkReturn {
+struct OIDCBeginWork : public ZmHeap<OIDCBeginWork>, public ZmPolymorph, OIDCWorkReturn {
 friend inline ZuStringT<"Zum.OIDC.Begin"> ZmNHeapID(OIDCBeginWork *);
 
   Bytes grantID;
@@ -768,7 +768,7 @@ friend inline ZuStringT<"Zum.OIDC.Begin"> ZmNHeapID(OIDCBeginWork *);
   }
 };
 
-struct OIDCFinishWork : public ZmNHeap<OIDCFinishWork>, public ZmPolymorph, OIDCWorkReturn {
+struct OIDCFinishWork : public ZmHeap<OIDCFinishWork>, public ZmPolymorph, OIDCWorkReturn {
 friend inline ZuStringT<"Zum.OIDC.Finish"> ZmNHeapID(OIDCFinishWork *);
 
   OIDCFinishFn finish;
@@ -788,7 +788,7 @@ friend inline ZuStringT<"Zum.OIDC.Finish"> ZmNHeapID(OIDCFinishWork *);
   explicit OIDCFinishWork(OIDCState *owner_) : OIDCWorkReturn{owner_} { }
 };
 
-class OIDCState : public ZmNHeap<OIDCState>, public ZmObject,
+class OIDCState : public ZmHeap<OIDCState>, public ZmObject,
     private ZmEngine<OIDCState> {
 friend inline ZuStringT<"Zum.zumd.oidc.OIDCState"> ZmNHeapID(OIDCState *);
 
@@ -1362,7 +1362,7 @@ enum {
 };
 
 template <unsigned Status_>
-struct ResponseData : public ZmNHeap<ResponseData<Status_>>, public ZmObject  {
+struct ResponseData : public ZmHeap<ResponseData<Status_>>, public ZmObject  {
 friend inline ZuStringT<"Zum.zumd.oidc.ResponseData"> ZmNHeapID(ResponseData *);
 
   enum { Status = Status_ };
@@ -1414,7 +1414,7 @@ using Responses = ZuTypeList<Response<200>, Response<201>, Response<204>,
   Response<409>, Response<415>, Response<422>, Response<429>, Response<500>,
   Response<501>, Response<502>, Response<503>, Response<504>>;
 
-struct Call : public ZmNHeap<Call>, public ZmObject  {
+struct Call : public ZmHeap<Call>, public ZmObject  {
 friend inline ZuStringT<"Zum.zumd.oidc.Call"> ZmNHeapID(Call *);
 
   mutable String	contentType;
@@ -1509,7 +1509,7 @@ ZmPQueueDerive(ReqBuilderQ, ReqBuilder_,
 using ReqBuilder = ReqBuilderQ::Node;
 ZuDerive(TxQ, (ZmPQTx<Pool, ReqBuilderQ, ZmPQTxOrdered<false>>));
 
-class Pool : public ZmNHeap<Pool>, public Zhttp::Pool<OIDCClient, TxQ, ResParser,
+class Pool : public ZmHeap<Pool>, public Zhttp::Pool<OIDCClient, TxQ, ResParser,
   Zhttp::Profiles<Zhttp::H1TLS, Zhttp::H2TLS>> {
 friend inline ZuStringT<"Zum.OIDC.HTTP.Pool"> ZmNHeapID(Pool *);
 
@@ -1526,7 +1526,7 @@ private:
   ReqBuilderQ m_requests;
 };
 
-class OIDCClient : public ZmNHeap<OIDCClient>, public ZmObject,
+class OIDCClient : public ZmHeap<OIDCClient>, public ZmObject,
     public Zhttp::Client<OIDCClient, Pool> {
 friend inline ZuStringT<"Zum.zumd.oidc.Client"> ZmNHeapID(OIDCClient *);
 
@@ -1617,7 +1617,7 @@ namespace OIDCHTTPCredit { enum { Closed = 1LL<<62, Count = Closed - 1 }; }
 // the configured origin capacity.
 namespace OIDCHTTPWork { enum { Batch = 64 }; }
 
-struct OIDCHTTPAction : public ZmNHeap<OIDCHTTPAction>, public ZmObject {
+struct OIDCHTTPAction : public ZmHeap<OIDCHTTPAction>, public ZmObject {
 friend inline ZuStringT<"Zum.OIDC.HTTP.Action"> ZmNHeapID(OIDCHTTPAction *);
 
   OIDCHTTPRequest request;
@@ -1629,7 +1629,7 @@ friend inline ZuStringT<"Zum.OIDC.HTTP.Action"> ZmNHeapID(OIDCHTTPAction *);
     request{ZuMv(request_)}, complete{ZuMv(complete_)} { }
 };
 
-class OIDCHTTPState : public ZmNHeap<OIDCHTTPState>, public ZmObject,
+class OIDCHTTPState : public ZmHeap<OIDCHTTPState>, public ZmObject,
     private ZmEngine<OIDCHTTPState> {
 friend inline ZuStringT<"Zum.zumd.oidc.OIDCHTTPState"> ZmNHeapID(OIDCHTTPState *);
   using Engine = ZmEngine<OIDCHTTPState>;

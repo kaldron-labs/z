@@ -30,22 +30,22 @@
 
 namespace Ztls {
 
-struct CertStore : public ZmNHeap<CertStore> {
+struct CertStore : public ZmHeap<CertStore> {
 friend inline ZuStringT<"Ztls.CertStore"> ZmNHeapID(CertStore *);
   X509_STORE	*store = nullptr;
 };
 
-struct SignCert : public ZmNHeap<SignCert> {
+struct SignCert : public ZmHeap<SignCert> {
 friend inline ZuStringT<"Ztls.SignCert"> ZmNHeapID(SignCert *);
   Ztls_::OpenSSLSignCert	impl{};
 };
 
-struct VerifyCert : public ZmNHeap<VerifyCert> {
+struct VerifyCert : public ZmHeap<VerifyCert> {
 friend inline ZuStringT<"Ztls.VerifyCert"> ZmNHeapID(VerifyCert *);
   Ztls_::OpenSSLVerifyCert	impl{};
 };
 
-struct TicketKey : public ZmNHeap<TicketKey>, Ztls_::EncryptTicket {
+struct TicketKey : public ZmHeap<TicketKey>, Ztls_::EncryptTicket {
 friend inline ZuStringT<"Ztls.TicketKey"> ZmNHeapID(TicketKey *);
   uint8_t	name[16]{};
   uint8_t	aesKey[32]{};

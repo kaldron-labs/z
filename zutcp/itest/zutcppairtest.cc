@@ -41,11 +41,11 @@ ZuDerive(AppRequest,
 
 
 
-class App : public ZmNHeap<App>, public ZmPolymorph {
+class App : public ZmHeap<App>, public ZmPolymorph {
 friend inline ZuStringT<"Zutcp.Example.ClientApp"> ZmNHeapID(App *);
 public:
-  using ZmNHeap<App>::operator new;
-  using ZmNHeap<App>::operator delete;
+  using ZmHeap<App>::operator new;
+  using ZmHeap<App>::operator delete;
   class Cxn;
   bool tfo() const { return m_tfo; }
   bool earlyData(Cxn *);
@@ -77,13 +77,13 @@ private:
   ZmAtomic<unsigned>	m_error = 0;
 };
 
-class App::Cxn : public ZmNHeap<App::Cxn>,
+class App::Cxn : public ZmHeap<App::Cxn>,
   public Zutcp::CliCxn<Zutcp::MxPlugin, App::Cxn> {
 friend inline ZuStringT<"Zutcp.Example.CliCxn"> ZmNHeapID(Cxn *);
   using Base = Zutcp::CliCxn<Zutcp::MxPlugin, App::Cxn>;
 public:
-  using ZmNHeap<Cxn>::operator new;
-  using ZmNHeap<Cxn>::operator delete;
+  using ZmHeap<Cxn>::operator new;
+  using ZmHeap<Cxn>::operator delete;
   Cxn(App *app, unsigned tfoID = 0) : Base{app->stack()}, m_probe{app}, m_tfoID{tfoID} {
     txErrorFn(ZiTxErrorFn{[](ZeException &e) {
       ZiLOG(Error, "zutcp", ([e](auto &out) { out << "transmit error: " << e; }));
@@ -302,12 +302,12 @@ static int run(int argc, char **argv)
 namespace ProtocolServer {
 
 class AppCxn;
-class App : public ZmNHeap<App>, public ZutcpTest::Listener<App, AppCxn> {
+class App : public ZmHeap<App>, public ZutcpTest::Listener<App, AppCxn> {
 friend inline ZuStringT<"Zutcp.Example.ServerApp"> ZmNHeapID(App *);
   using Base = ZutcpTest::Listener<App, AppCxn>;
 public:
-  using ZmNHeap<App>::operator new;
-  using ZmNHeap<App>::operator delete;
+  using ZmHeap<App>::operator new;
+  using ZmHeap<App>::operator delete;
   bool tfo() const { return m_tfo; }
   uint32_t maxEarlyData(AppCxn *) { return m_tfo && m_service ? 400 : 0; }
   bool allowEarlyStream(AppCxn *, uint64_t, bool) { return m_tfo && m_allowEarly; }
@@ -350,12 +350,12 @@ private:
   alignas(Zm::CacheLineSize) unsigned m_nextCxn = 0; // Rx
 };
 
-class AppCxn : public ZmNHeap<AppCxn>, public Zutcp::SrvCxn<Zutcp::MxPlugin, AppCxn> {
+class AppCxn : public ZmHeap<AppCxn>, public Zutcp::SrvCxn<Zutcp::MxPlugin, AppCxn> {
 friend inline ZuStringT<"Zutcp.Example.SrvCxn"> ZmNHeapID(AppCxn *);
   using Base = Zutcp::SrvCxn<Zutcp::MxPlugin, AppCxn>;
 public:
-  using ZmNHeap<AppCxn>::operator new;
-  using ZmNHeap<AppCxn>::operator delete;
+  using ZmHeap<AppCxn>::operator new;
+  using ZmHeap<AppCxn>::operator delete;
   AppCxn(App *app, unsigned tfoID) : Base{app->stack()}, m_probe{app}, m_tfoID{tfoID} {
     txErrorFn(ZiTxErrorFn{[](ZeException &e) {
       ZiLOG(Error, "zutcpd", ([e](auto &out) { out << "transmit error: " << e; }));
@@ -564,11 +564,11 @@ private:
   ZmSemaphore	m_done, m_connected;
 };
 
-class ClientApp : public ZmNHeap<ClientApp>, public ZmPolymorph {
+class ClientApp : public ZmHeap<ClientApp>, public ZmPolymorph {
 friend inline ZuStringT<"Zutcp.NativePeer.ClientApp"> ZmNHeapID(ClientApp *);
 public:
-  using ZmNHeap<ClientApp>::operator new;
-  using ZmNHeap<ClientApp>::operator delete;
+  using ZmHeap<ClientApp>::operator new;
+  using ZmHeap<ClientApp>::operator delete;
   class Cxn;
   ClientApp(Zutcp::MxPlugin *stack, Result &result, const PeerBytes &request,
       unsigned windowChunk = 0) :
@@ -593,13 +593,13 @@ private:
   const bool	m_denyEarly = getenv("ZUTCP_KERNEL_TFO_DENY");
 };
 
-class ClientApp::Cxn : public ZmNHeap<ClientApp::Cxn>,
+class ClientApp::Cxn : public ZmHeap<ClientApp::Cxn>,
   public Zutcp::CliCxn<Zutcp::MxPlugin, ClientApp::Cxn> {
 friend inline ZuStringT<"Zutcp.KernelInterop.Client"> ZmNHeapID(Cxn *);
   using Base = Zutcp::CliCxn<Zutcp::MxPlugin, Cxn>;
 public:
-  using ZmNHeap<Cxn>::operator new;
-  using ZmNHeap<Cxn>::operator delete;
+  using ZmHeap<Cxn>::operator new;
+  using ZmHeap<Cxn>::operator delete;
   explicit Cxn(ClientApp *app, bool reset, unsigned id) :
     Base{app->stack()}, m_probe{app}, m_reset{reset}, m_id{id} { }
   ClientApp *probe() const { return m_probe; }
@@ -721,12 +721,12 @@ void ClientApp::earlyDataRejected(Cxn *link)
 }
 
 class ServerCxn;
-class ServerApp : public ZmNHeap<ServerApp>, public ZutcpTest::Listener<ServerApp, ServerCxn> {
+class ServerApp : public ZmHeap<ServerApp>, public ZutcpTest::Listener<ServerApp, ServerCxn> {
 friend inline ZuStringT<"Zutcp.NativePeer.ServerApp"> ZmNHeapID(ServerApp *);
   using Base = ZutcpTest::Listener<ServerApp, ServerCxn>;
 public:
-  using ZmNHeap<ServerApp>::operator new;
-  using ZmNHeap<ServerApp>::operator delete;
+  using ZmHeap<ServerApp>::operator new;
+  using ZmHeap<ServerApp>::operator delete;
   ServerApp(Zutcp::MxPlugin *stack, Result &result, ZiIP address, unsigned port, unsigned count) :
     Base{stack, address, uint16_t(port)}, m_result{result}, m_address{address},
     m_port{port}, m_target{count} { }
@@ -762,12 +762,12 @@ private:
   ZmRef<ServerCxn>	m_held; // Rx, fixture hold through the existing Reader only
 };
 
-class ServerCxn : public ZmNHeap<ServerCxn>, public Zutcp::SrvCxn<Zutcp::MxPlugin, ServerCxn> {
+class ServerCxn : public ZmHeap<ServerCxn>, public Zutcp::SrvCxn<Zutcp::MxPlugin, ServerCxn> {
 friend inline ZuStringT<"Zutcp.KernelInterop.Server"> ZmNHeapID(ServerCxn *);
   using Base = Zutcp::SrvCxn<Zutcp::MxPlugin, ServerCxn>;
 public:
-  using ZmNHeap<ServerCxn>::operator new;
-  using ZmNHeap<ServerCxn>::operator delete;
+  using ZmHeap<ServerCxn>::operator new;
+  using ZmHeap<ServerCxn>::operator delete;
   explicit ServerCxn(ServerApp *app, bool reset, unsigned id) :
     Base{app->stack()}, m_probe{app}, m_reset{reset}, m_id{id} { }
   ServerApp *probe() const { return m_probe; }

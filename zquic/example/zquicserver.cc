@@ -68,11 +68,11 @@ struct AppStream :
 };
 
 struct AppLink :
-  public ZmNHeap<AppLink>,
+  public ZmHeap<AppLink>,
   public Zquic::SrvLink<App, AppLink, AppStream> {
 friend inline ZuStringT<"Zquic.Example.SrvLink"> ZmNHeapID(AppLink *);
-  using ZmNHeap<AppLink>::operator new;
-  using ZmNHeap<AppLink>::operator delete;
+  using ZmHeap<AppLink>::operator new;
+  using ZmHeap<AppLink>::operator delete;
 
   using Base = Zquic::SrvLink<App, AppLink, AppStream>;
   using Base::Base;

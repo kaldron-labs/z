@@ -101,7 +101,7 @@ Zi::IOBufAllocator *allocator()
   return allocator;
 }
 
-struct TLSPeer : public ZmNHeap<TLSPeer> {
+struct TLSPeer : public ZmHeap<TLSPeer> {
 friend inline ZuStringT<"Zquic.Test.TLSPeer"> ZmNHeapID(TLSPeer *);
 
   Zquic::Crypto		*crypto;

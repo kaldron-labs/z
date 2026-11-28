@@ -29,7 +29,7 @@ ZfStruct(, (RoleDeleteError, JSON),
 // The scan is bounded per store request and posts the next page. Before-images
 // are revalidated by the saga's ordinary shard-owned mutation continuations.
 template <typename Table>
-class RoleScan : public ZmNHeap<RoleScan<Table>>, public ZmObject,
+class RoleScan : public ZmHeap<RoleScan<Table>>, public ZmObject,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.role.delete.RoleScan"> ZmNHeapID(RoleScan *);
 
@@ -109,7 +109,7 @@ private:
   bool		m_ok = true;
 };
 
-class RoleDelete : public ZmNHeap<RoleDelete>, public ZmObject,
+class RoleDelete : public ZmHeap<RoleDelete>, public ZmObject,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.role.delete.RoleDelete"> ZmNHeapID(RoleDelete *);
 

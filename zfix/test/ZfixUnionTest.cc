@@ -42,7 +42,7 @@ ZfStruct(, (DataMsg, FIX),
 ZfStructImpl(DataMsg);
 ZfStructImpl(DataMsg, FIX);
 
-struct Choice : ZmNHeap<Choice>, ZuUnion<void, ParseView, TextMsg, NumMsg, DataMsg> {
+struct Choice : ZmHeap<Choice>, ZuUnion<void, ParseView, TextMsg, NumMsg, DataMsg> {
   ZuDerive_(Choice, (ZuUnion<void, ParseView, TextMsg, NumMsg, DataMsg>));
 friend inline ZuStringT<"Zfix.TestChoice"> ZmNHeapID(Choice *);
 friend AsUnion Zfix_Fmt(Choice *);

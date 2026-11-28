@@ -355,7 +355,7 @@ template <typename Data_> struct Item_ : public Item__<Data_> {
 };
 
 template <typename T>
-struct SingletonItem : public ZmNHeap<SingletonItem<T>>, public Item_<T> {
+struct SingletonItem : public ZmHeap<SingletonItem<T>>, public Item_<T> {
 friend inline ZuStringT<"ZDash.Singleton"> ZmNHeapID(SingletonItem *);
 
   using Item_<T>::Item_;
@@ -455,7 +455,7 @@ struct Row {
 
 template <unsigned Depth, typename Item> struct Leaf;
 template <unsigned Depth, typename Item>
-struct Leaf : public ZmNHeap<Leaf<Depth, Item>>,
+struct Leaf : public ZmHeap<Leaf<Depth, Item>>,
     public Row<Leaf<Depth, Item>, Item>,
     public ZGtk::TreeHierarchy::Leaf<Leaf<Depth, Item>, Depth> {
 friend inline ZuStringT<"ZDash.Leaf"> ZmNHeapID(Leaf *);
@@ -467,7 +467,7 @@ friend inline ZuStringT<"ZDash.Leaf"> ZmNHeapID(Leaf *);
 
 template <unsigned Depth, typename Item, typename Child> struct Parent;
 template <unsigned Depth, typename Item, typename Child>
-struct Parent : public ZmNHeap<Parent<Depth, Item, Child>>,
+struct Parent : public ZmHeap<Parent<Depth, Item, Child>>,
     public Row<Parent<Depth, Item, Child>, Item>,
     public ZGtk::TreeHierarchy::Parent<
       Parent<Depth, Item, Child>, Depth, Child> {
@@ -483,7 +483,7 @@ friend inline ZuStringT<"ZDash.Parent"> ZmNHeapID(Parent *);
 
 template <unsigned Depth, typename Item, typename Tuple> struct Branch;
 template <unsigned Depth, typename Item, typename Tuple>
-struct Branch : public ZmNHeap<Branch<Depth, Item, Tuple>>,
+struct Branch : public ZmHeap<Branch<Depth, Item, Tuple>>,
     public Row<Branch<Depth, Item, Tuple>, Item>,
     public ZGtk::TreeHierarchy::Branch<
       Branch<Depth, Item, Tuple>, Depth, Tuple> {
@@ -542,7 +542,7 @@ using DBTableParent = Parent<4, DBTables, DBTable>;
 
 // heaps
 struct HeapIDParent;
-struct HeapIDParent : public ZmNHeap<HeapIDParent>,
+struct HeapIDParent : public ZmHeap<HeapIDParent>,
     public ZGtk::TreeHierarchy::Parent<HeapIDParent, 3, Heap> {
 friend inline ZuStringT<"ZDash.HeapID"> ZmNHeapID(HeapIDParent *);
   ZuID id;

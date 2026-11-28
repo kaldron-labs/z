@@ -194,7 +194,7 @@ struct StateData {
   ZmAtomic<unsigned>	posts = 0;
 };
 
-struct State : public ZmNHeap<State>, public ZmObject, public StateData {
+struct State : public ZmHeap<State>, public ZmObject, public StateData {
 friend inline ZuStringT<"Ztc.Hub.State"> ZmNHeapID(State *);
 
   void activate(bool active, HubCtrlFn complete = {}) {

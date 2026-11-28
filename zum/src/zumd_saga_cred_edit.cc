@@ -14,7 +14,7 @@
 
 namespace Zum {
 
-struct CredEditSaga : public ZmNHeap<CredEditSaga>,
+struct CredEditSaga : public ZmHeap<CredEditSaga>,
     public ZdbSaga<CredEditSaga, DB> {
 friend inline ZuStringT<"Zum.CredEditSaga"> ZmNHeapID(CredEditSaga *);
 

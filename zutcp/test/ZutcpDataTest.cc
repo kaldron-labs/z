@@ -460,10 +460,10 @@ struct TCPStateTest {
 };
 }
 
-struct App : public ZmNHeap<App>, public ZutcpTest::Context<> {
+struct App : public ZmHeap<App>, public ZutcpTest::Context<> {
 friend inline ZuStringT<"Zutcp.DataTest.App"> ZmNHeapID(App *);
-  using ZmNHeap<App>::operator new;
-  using ZmNHeap<App>::operator delete;
+  using ZmHeap<App>::operator new;
+  using ZmHeap<App>::operator delete;
   using Base = ZutcpTest::Context<>;
   Zi::IOBufAllocator *rx = nullptr, *control = nullptr, *nativeAllocator = nullptr,
     *nativeAllocator2 = nullptr;
@@ -528,11 +528,11 @@ friend inline ZuStringT<"Zutcp.DataTest.App"> ZmNHeapID(App *);
   void runRx() { while (auto f = rxJobs.shift()) f(); }
 };
 
-struct Link : ZmNHeap<Link>, Zutcp::Cxn_<App, Link, Zutcp::TxBufAlloc<>> {
+struct Link : ZmHeap<Link>, Zutcp::Cxn_<App, Link, Zutcp::TxBufAlloc<>> {
 friend inline ZuStringT<"Zutcp.DataTest.Link"> ZmNHeapID(Link *);
   using Base = Zutcp::Cxn_<App, Link, Zutcp::TxBufAlloc<>>;
-  using ZmNHeap<Link>::operator new;
-  using ZmNHeap<Link>::operator delete;
+  using ZmHeap<Link>::operator new;
+  using ZmHeap<Link>::operator delete;
   using Base::txNext;
   using Base::txAckd;
   unsigned processed = 0, finishes = 0, completions = 0, resets = 0, queued = 0;
@@ -596,10 +596,10 @@ friend inline ZuStringT<"Zutcp.DataTest.Link"> ZmNHeapID(Link *);
   }
 };
 
-struct Native : ZmNHeap<Native>, Zi::IOBufAllocator {
+struct Native : ZmHeap<Native>, Zi::IOBufAllocator {
 friend inline ZuStringT<"Zutcp.DataTest.Native"> ZmNHeapID(Native *);
-  using ZmNHeap<Native>::operator new;
-  using ZmNHeap<Native>::operator delete;
+  using ZmHeap<Native>::operator new;
+  using ZmHeap<Native>::operator delete;
   alignas(ZiIOBuf_Align) uint8_t bytes[512];
   unsigned returned = 0;
   bool valid = true;
@@ -2789,11 +2789,11 @@ static void testRxLeases()
   for (unsigned kind = 0; kind < 5; ++kind) checkRxLease(kind);
 }
 
-class MxRxCxn : public ZmNHeap<MxRxCxn>, public ZiConnection {
+class MxRxCxn : public ZmHeap<MxRxCxn>, public ZiConnection {
 friend inline ZuStringT<"Zutcp.Test.MxRx"> ZmNHeapID(MxRxCxn *);
 public:
-  using ZmNHeap<MxRxCxn>::operator new;
-  using ZmNHeap<MxRxCxn>::operator delete;
+  using ZmHeap<MxRxCxn>::operator new;
+  using ZmHeap<MxRxCxn>::operator delete;
   MxRxCxn(ZiMultiplex *mx) :
     ZiConnection{mx, {.type = ZiCxnType::TCPOut, .socket = Zi::nullSocket()}} { }
   void connected(ZiRxContext &) override { }

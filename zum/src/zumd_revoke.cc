@@ -42,7 +42,7 @@ static ZdbSagaID ssfSagaID(const SSFDelivery &delivery)
 // The last dependent release posts retirement while the owner's credit is
 // outstanding. One-shot callbacks consume their handle when invoked; selectors
 // release their captured handle on their explicit terminal result.
-struct SSFWork : public ZmNHeap<SSFWork>, public ZmObject {
+struct SSFWork : public ZmHeap<SSFWork>, public ZmObject {
 friend inline ZuStringT<"Zum.SSF.Work"> ZmNHeapID(SSFWork *);
 
   SSFTransmitter *const owner;

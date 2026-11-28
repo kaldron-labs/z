@@ -358,7 +358,7 @@ static void borrowedTest()
   ZuCheck(!harness.failed());
 }
 
-struct Aggregate : public ZmNHeap<Aggregate>, public ZmObject {
+struct Aggregate : public ZmHeap<Aggregate>, public ZmObject {
 friend inline ZuStringT<"Zjrpc.Test.Aggregate"> ZmNHeapID(Aggregate *);
 
   Harness *harness;
@@ -379,7 +379,7 @@ friend inline ZuStringT<"Zjrpc.Test.Aggregate"> ZmNHeapID(Aggregate *);
   }
 };
 
-struct Payload : public ZmNHeap<Payload>, public ZmObject {
+struct Payload : public ZmHeap<Payload>, public ZmObject {
 friend inline ZuStringT<"Zjrpc.Test.Payload"> ZmNHeapID(Payload *);
 
   unsigned *destroyed;

@@ -9,7 +9,7 @@
 
 namespace Zum {
 
-struct SSFDeliveryAddSaga : public ZmNHeap<SSFDeliveryAddSaga>,
+struct SSFDeliveryAddSaga : public ZmHeap<SSFDeliveryAddSaga>,
     public ZdbSaga<SSFDeliveryAddSaga, DB> {
 friend inline ZuStringT<"Zum.SSFDeliveryAddSaga"> ZmNHeapID(SSFDeliveryAddSaga *);
 

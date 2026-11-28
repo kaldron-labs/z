@@ -536,7 +536,7 @@ struct AdmitApp {
   void drain() { while (step()); }
 };
 
-struct AdmitLink : ZmNHeap<AdmitLink>, ZmObject, Link<AdmitLink> {
+struct AdmitLink : ZmHeap<AdmitLink>, ZmObject, Link<AdmitLink> {
 friend inline ZuStringT<"Zfix.WireTest.Link"> ZmNHeapID(AdmitLink *);
   using MessageCatalog = MTList<Entry>;
   using RxBufAlloc = Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiRxQueue::Node,

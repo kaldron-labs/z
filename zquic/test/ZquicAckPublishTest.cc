@@ -73,12 +73,12 @@ struct PublishStream :
   int process(Zquic::RxStream &) { return 0; }
 };
 
-class PublishLink : public ZmNHeap<PublishLink>,
+class PublishLink : public ZmHeap<PublishLink>,
     public Zquic::Link<PublishApp, PublishLink, PublishStream> {
 friend inline ZuStringT<"Zquic.Publish.Link"> ZmNHeapID(PublishLink *);
 public:
-  using ZmNHeap<PublishLink>::operator new;
-  using ZmNHeap<PublishLink>::operator delete;
+  using ZmHeap<PublishLink>::operator new;
+  using ZmHeap<PublishLink>::operator delete;
   using Base =
     Zquic::Link<PublishApp, PublishLink, PublishStream>;
   using Base::Base;

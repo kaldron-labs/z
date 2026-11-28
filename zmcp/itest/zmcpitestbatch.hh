@@ -14,7 +14,7 @@
 
 namespace ZmcpITest {
 
-struct BatchCall : public ZmNHeap<BatchCall>, public ZmObject {
+struct BatchCall : public ZmHeap<BatchCall>, public ZmObject {
 friend inline ZuStringT<"ZmcpITest.Batch"> ZmNHeapID(BatchCall *);
 
   ZmSemaphore done;
