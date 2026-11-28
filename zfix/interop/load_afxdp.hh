@@ -71,7 +71,7 @@ inline bool attachAFXDP(Zpkt::Env *env, ZiMultiplex &mx, bool encrypted)
   if (opened.is<ZeException>()) { ZiLogEvent(ZuMv(opened).p<ZeException>()); return false; }
   ZmRef<Zpkt::Nif> xdp = opened.p<Zpkt::Nif *>();
   auto tcp = static_cast<Zutcp::MxPlugin *>(mx.plugin());
-  try { tcp->init(&mx, env, ZuMv(xdp), Zutcp::MxParams{.packetCount = count}); }
+  try { tcp->init(&mx, env, ZmRef<Zpkt::Nif>{xdp}, Zutcp::MxParams{.packetCount = count}); }
   catch (ZeException &e) {
     xdp->final();
     if (auto error = xdp->error()) ZiLogEvent(ZuMv(error));
