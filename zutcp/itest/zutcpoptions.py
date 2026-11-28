@@ -268,7 +268,7 @@ def reneging_fault(directory, client_port, server_port):
                             'delay_from_original': now - originals[start][4],
                             'delay_from_first_false_sack': now - events[1]['monotonic']})
                     if claimed and start == claimed[0][0]:
-                        assert fake_count == 3 and frontier_seen is not None
+                        assert fake_count and frontier_seen is not None
                         assert events[-1]['name'] == 'reneging-frontier'
                         assert now - events[-1]['monotonic'] >= 0.15
                         assert evidence['unclaimed_hole_retry']['delay_from_first_false_sack'] < 0.15
@@ -305,7 +305,7 @@ def reneging_fault(directory, client_port, server_port):
                                  'originals_before_fake': len(originals)})
                 forward(frame, packet, [], 'reneging-primer')
                 primer = True
-            elif primer and fake_count < 3 and packet['ack'] == first_hole:
+            elif primer and frontier_seen is None and fake_count < 3 and packet['ack'] == first_hole:
                 name = 'reneged-sack' if not fake_count else 'reneged-sack-' + str(fake_count)
                 forward(frame, packet, claimed, name)
                 if not fake_count:
@@ -313,7 +313,10 @@ def reneging_fault(directory, client_port, server_port):
                                      'fake_sent_time': events[-1]['time'],
                                      'fake_actual_tsval': latest_ts.get('server')})
                 fake_count += 1
-            elif fake_count == 3 and packet['ack'] == claimed[0][0] and frontier_seen is None:
+            elif (fake_count and frontier_seen is None and packet['ack'] == claimed[0][0] and
+                    'unclaimed_hole_retry' in evidence):
+                # The receiver can advance its cumulative ACK after fewer than
+                # three duplicate ACKs once the sender repairs the first hole.
                 forward(frame, packet, [], 'reneging-frontier')
                 frontier_seen = packet['ack']
         else:
@@ -498,9 +501,10 @@ def sack_check(directory, mode):
         assert retry['delay_from_forwarded_frontier'] >= 0.15
         assert fault['unclaimed_hole_retry']['delay_from_first_false_sack'] < 0.15
         feedback = fault['controlled_feedback']
-        assert [event['name'] for event in feedback] == [
-            'reneging-primer', 'reneged-sack', 'reneged-sack-1',
-            'reneged-sack-2', 'reneging-frontier']
+        assert 3 <= len(feedback) <= 5
+        selective_names = ['reneged-sack', 'reneged-sack-1', 'reneged-sack-2']
+        assert [event['name'] for event in feedback] == (
+            ['reneging-primer'] + selective_names[:len(feedback) - 2] + ['reneging-frontier'])
         assert [event['ordinal'] for event in feedback] == list(range(len(feedback)))
         for event in feedback:
             source = (out / (event['name'] + '.source.packet')).read_bytes()
