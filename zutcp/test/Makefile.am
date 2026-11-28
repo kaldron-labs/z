@@ -56,7 +56,7 @@ test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
 	prove $(noinst_PROGRAMS)
 
-ZutcpDataTest_LDFLAGS = $(AM_LDFLAGS) -Wl,$(abs_top_builddir)/zpkt/xdp/.libs/libZpkt_xdp.so \
-	-Wl,-rpath,$(abs_top_builddir)/zpkt/xdp/.libs
-ZutcpHandshakeTest_LDFLAGS = $(AM_LDFLAGS) -Wl,$(abs_top_builddir)/zpkt/xdp/.libs/libZpkt_xdp.so \
-	-Wl,-rpath,$(abs_top_builddir)/zpkt/xdp/.libs
+XDP_PRIVATE_LINK = -Wl,--no-as-needed -Wl,$(abs_top_builddir)/zpkt/xdp/.libs/libZpkt_xdp.so \
+	-Wl,-rpath,$(abs_top_builddir)/zpkt/xdp/.libs -Wl,--as-needed
+ZutcpDataTest_LDFLAGS = $(AM_LDFLAGS) $(XDP_PRIVATE_LINK)
+ZutcpHandshakeTest_LDFLAGS = $(AM_LDFLAGS) $(XDP_PRIVATE_LINK)
