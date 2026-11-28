@@ -582,6 +582,43 @@ void testPTOReclaimUsesRetxQueue()
     "PTO retransmit fallback did not move to next outstanding packet");
 }
 
+void testSpareCIDPTOOrder()
+{
+  ZuTestScope(testSpareCIDPTOOrder);
+
+  Zquic::PktTxSpace tx;
+  auto packet = txPkt(0);
+  packet.frames.clear();
+  packet.addFrame(Zquic::SentFrameRef::handshakeDone());
+  for (unsigned sequence = 0; sequence < 4; ++sequence)
+    packet.addFrame(Zquic::SentFrameRef::newCxnID(
+      sequence, 0, Zquic::CxnID{"spare"}, Zquic::ResetToken{}));
+  Zquic::TxRange range;
+  range.offset = 0;
+  range.length = 22;
+  range.streamOffset = 0;
+  packet.addFrame(Zquic::SentFrameRef::stream(0, range, true));
+  ZuCHECK(tx.add(packet) && tx.reclaimOnPTO(1) == 1 &&
+      tx.retransmitPending() == 6,
+    "PTO did not retain mixed control and STREAM frames");
+
+  Zquic::SentFrameRef ref;
+  ZuCHECK(tx.nextRetransmit(ref) &&
+      ref.kind == Zquic::SentFrameKind::Control &&
+      ref.controlType() == Zquic::FrameType::HandshakeDone &&
+      tx.nextRetransmit(ref) &&
+      ref.kind == Zquic::SentFrameKind::Stream &&
+      ref.streamID == 0 && ref.length == 22 && ref.fin,
+    "PTO probes did not prioritize STREAM over spare CIDs");
+  for (unsigned sequence = 0; sequence < 4; ++sequence)
+    ZuCHECK(tx.nextRetransmit(ref) &&
+      ref.kind == Zquic::SentFrameKind::Control &&
+      ref.controlType() == Zquic::FrameType::NewCxnID &&
+      ref.streamID == sequence,
+      "PTO lost or reordered spare CID frames");
+  ZuCHECK(!tx.nextRetransmit(ref), "PTO retained duplicate frames");
+}
+
 void testAckLeavesOnlyRetxPending()
 {
   ZuTestScopeRT(testAckLeavesOnlyRetxPending);
@@ -1071,6 +1108,7 @@ int main(int argc, char **argv)
   ZuTestCall(outstandingLifecycleIndex);
   ZuTestCall(testPktNumSpaceAckLoss);
   ZuTestCall(testPTOReclaimUsesRetxQueue);
+  ZuTestCall(testSpareCIDPTOOrder);
   ZuTestCall(testAckLeavesOnlyRetxPending);
   ZuTestCall(retxSkipsUnackdStreamBytes);
   ZuTestCall(testTypedControlRefs);

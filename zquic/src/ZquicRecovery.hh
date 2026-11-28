@@ -2043,11 +2043,16 @@ private:
   }
 
   void enqueueRetransmit(const SentPkt &p) {
-    for (unsigned i = 0, n = p.framesUsed(); i < n; ++i) {
-      const SentFrameRef &frame = p.frame(i);
-      if (m_outstanding.outstanding(frame)) continue;
-      m_retransmit.push(frame);
-    }
+    // Defer spare connection IDs behind application data: a PTO can send
+    // only two probes, so several IDs in one packet could delay its STREAM.
+    for (unsigned pass = 0; pass < 2; ++pass)
+      for (unsigned i = 0, n = p.framesUsed(); i < n; ++i) {
+	const SentFrameRef &frame = p.frame(i);
+	bool spareCID = frame.kind == SentFrameKind::Control &&
+	  frame.controlType() == FrameType::NewCxnID;
+	if (spareCID != bool(pass) || m_outstanding.outstanding(frame)) continue;
+	m_retransmit.push(frame);
+      }
   }
 
   bool clipOutstanding(SentFrameRef &frame) {
