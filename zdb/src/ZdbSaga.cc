@@ -506,10 +506,11 @@ void SagaDB::sagaCatalog()
       return;
     }
   }
+  auto schema = Schema::from<SagaTypeStep>(context->schema);
   m_store->open(
     true, "saga_type", ZfVFields<SagaTypeStep>(),
     ZfVKeyFields<SagaTypeStep>(),
-    Schema::from<SagaTypeStep>(context->schema),
+    schema,
     localBufAllocFn<SagaTypeStep>(),
     [this, context = ZuMv(context)](OpenResult result) mutable {
       run([this, context = ZuMv(context), result = ZuMv(result)]() mutable {
