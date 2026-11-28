@@ -72,6 +72,8 @@ draft/**
 old/**
 
 /zfb/itest/zflatc-out/
+/zfb/itest/flatc*.expected.cc
+/zfb/itest/flatc*.expected.hh
 /zfb/itest/zflatcmap.hh
 /zfb/itest/zflatcmap.cc
 /zfb/itest/zflatcmapref.hh
@@ -83,7 +85,10 @@ old/**
 /zfb/itest/zfbmap_base.cc
 /zfb/itest/zfbmap_user.hh
 /zfb/itest/zfbmap_user.cc
-/zfb/interop/maps_generated.h
+/zdb/interop/*_generated.h
+/zfb/interop/*_generated.h
+/ztc/interop/*_generated.h
+/zgrpc/interop/go/pb/*.pb.go
 /zfb/itest/zflatcgen.hh
 /zfb/itest/zflatcgen.cc
 /zfb/itest/zflatcalt.hpp
