@@ -86,6 +86,17 @@ with tempfile.TemporaryDirectory(prefix="zinstall-") as scratch:
     check_clone("./z", 1, False)
     assert run("with space", "3").returncode == 42
     check_clone("with space", 3, False)
+    for args, destination in (
+        (("--directory=attached name", "--depth", "4"), "attached name"),
+        (("--directory", "separate name", "--depth=4"), "separate name"),
+        (("--", "--literal"), "--literal"),
+    ):
+        assert run(*args).returncode == 42
+        check_clone(destination, 1 if destination == "--literal" else 4, False)
+    for args in (("--directory", "--depth=2"), ("--depth",), ("--depth=",)):
+        result = run(*args)
+        assert result.returncode and "Usage:" in result.stderr
+    assert not log.exists() and not handoff.exists()
     for cwd in (work / "z", work / "z/zu/src"):
         assert "already inside a Z checkout" in run(cwd=cwd).stderr
     (work / "empty").mkdir()

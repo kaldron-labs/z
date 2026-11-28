@@ -47,6 +47,10 @@ with tempfile.TemporaryDirectory(prefix="zconfig-cli-") as scratch:
     assert [(indent, label) for line in lines for indent, label in outline
             if re.match(rf"^ {{{indent}}}{re.escape(label)}(?: |:)", line)] == outline
 
+    assert record("--target", "linux", "--architecture", "x86-64-v2",
+                  "--compiler", "clang", "--build", "debug") == record(
+        "--target=linux", "--architecture=x86-64-v2", "--compiler=clang", "--build=debug")
+
     legacy = (fixtures / "legacy.txt").read_text().strip()
     for entry in legacy.split("\n\n"):
         command, *output = entry.splitlines()

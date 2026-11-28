@@ -1,8 +1,11 @@
 #!/bin/sh
 
 usage() {
-  printf '%s\n' 'Usage: zinstall [DIRECTORY [DEPTH]]' \
-    'Clone Z into a new directory (default: ./z, depth: 1) and run its zconfig.'
+  printf '%s\n' 'Usage: zinstall [OPTIONS] [DIRECTORY [DEPTH]]' \
+    'Clone Z into a new directory and run its zconfig.' \
+    '  --directory DIRECTORY  Checkout directory (default: ./z)' \
+    '  --depth DEPTH           Clone depth (default: 1)' \
+    '  -h, --help              Show this help'
 }
 
 die() {
@@ -30,12 +33,34 @@ find_source_root() {
   done
 }
 
-case ${1-} in
-  -h|--help) usage; exit 0 ;;
-esac
-[ "$#" -le 2 ] || invalid_arguments 'too many arguments'
-destination=${1-./z}
-depth=${2-1}
+destination=./z
+depth=1
+position=0
+parse_options=yes
+while [ "$#" -gt 0 ]; do
+  arg=$1
+  shift
+  if [ "$parse_options" = yes ]; then
+    case $arg in
+      -h|--help) usage; exit 0 ;;
+      --) parse_options=no; continue ;;
+      --directory|--depth)
+        case ${1-} in ''|--*) invalid_arguments "$arg requires a value" ;; esac
+        arg=$arg=$1
+        shift ;;
+    esac
+    case $arg in
+      --directory=*) destination=${arg#*=}; continue ;;
+      --depth=*) depth=${arg#*=}; continue ;;
+      --*) invalid_arguments "unknown option: $arg" ;;
+    esac
+  fi
+  case $position in
+    0) destination=$arg; position=1 ;;
+    1) depth=$arg; position=2 ;;
+    *) invalid_arguments 'too many arguments' ;;
+  esac
+done
 [ -n "$destination" ] || invalid_arguments 'destination cannot be empty'
 case $depth in ''|*[!0-9]*) invalid_arguments 'depth must be a positive integer';; esac
 case $depth in *[1-9]*) ;; *) invalid_arguments 'depth must be a positive integer';; esac
