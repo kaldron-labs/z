@@ -100,9 +100,17 @@ static ZiMxParams muxParams() {
   }).rxThread(1).txThread(2);
 }
 
+static ZmRef<ZiMxPlugin> muxPlugin() {
+#ifdef ZFIX_LOAD_AFXDP
+  return new Zutcp::MxPlugin;
+#else
+  return {};
+#endif
+}
+
 template <typename Net> static int server(const Options &options, Ports ports) {
   NativeState state{options, ZuMv(ports), true};
-  ZiMultiplex mx{muxParams()};
+  ZiMultiplex mx{muxParams(), muxPlugin()};
 #ifdef ZFIX_LOAD_AFXDP
   if (!attachAFXDP(state.env, mx, Net::Encrypted)) return 1;
 #endif
@@ -175,7 +183,7 @@ template <typename Net> static int client(const Options &options, Ports ports) {
     ZiLOG(Error, "zfix", "invalid native workload checkpoint"); return 1;
   }
   NativeHub<Net, true> hub{&state};
-  ZiMultiplex mx{muxParams()};
+  ZiMultiplex mx{muxParams(), muxPlugin()};
 #ifdef ZFIX_LOAD_AFXDP
   if (!attachAFXDP(state.env, mx, Net::Encrypted)) return 1;
 #endif
