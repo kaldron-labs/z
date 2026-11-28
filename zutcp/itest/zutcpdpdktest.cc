@@ -900,7 +900,10 @@ static void testDpdk()
   auto fresh = fixture.runtime.env()->nif(&next, Links[0].selector);
   ZUTCP_CHECK_1(fresh.is<Zpkt::Nif *>(),
     "a fresh device can claim the port after mux finalization");
-  if (fresh.is<Zpkt::Nif *>()) fresh.p<Zpkt::Nif *>()->final();
+  if (fresh.is<Zpkt::Nif *>()) {
+    ZmRef<Zpkt::Nif> opened = fresh.p<Zpkt::Nif *>();
+    opened->final();
+  }
 }
 
 int main(int argc, char **argv)
