@@ -36,12 +36,13 @@ Follow the repository guidance in ../AGENTS.md and the caller-supplied
   across its simulated wire into an mbuf from the destination's Rx pool.
   Quiesce the software producer before draining that queue.
 
-## TCP checksum offload
+## Transport checksum offload
 
-* Discover device TCP checksum offload through DPDK / AF_XDP and enable it when
-  supported. `tcpChksumOffload()` reports active offload after start, including
-  configuration fallback; it does not merely report advertised capability.
-* Zpkt implements no software TCP checksum. The caller finalizes checksums when
+* Discover DPDK and AF_XDP device TCP and UDP checksum offload and enable each
+  supported capability. Physical mlx enables UDP checksum offload on capable
+  raw packet queue pairs. `tcpChksumOffload()` and `udpChksumOffload()`
+  report active offload after start, including configuration fallback.
+* Zpkt implements no software transport checksum. The caller finalizes checksums when
   offload is unavailable and supplies the pseudo-header seed when it is active.
   All output uses plain `send()`. DPDK installs native header lengths/flags and
   excludes Ethernet padding from the offloaded extent; clear stale metadata on

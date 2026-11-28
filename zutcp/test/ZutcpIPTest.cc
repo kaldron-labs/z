@@ -333,8 +333,16 @@ static void testUDP()
       ip.tos == 0xab && udp.srcPort == 2381 && udp.dstPort == 49252 &&
       udp.payload == "abcde" && udp.payload.data() == frame + head &&
       frame[ipv6 ? 21 : 22] == 17);
+    uint8_t offloaded[sizeof(frame)]{};
+    memcpy(offloaded + head, "abcde", 5);
+    auto offloadWire =
+      Zutcp::writeUDP(offloaded, sizeof(offloaded), route, 2381, 49252, 5, 0xab, 17, true);
+    ZuCheckRT(offloadWire == wire && memcmp(offloaded + head - 2, frame + head - 2, 2));
+    Zutcp::finishUDP(offloaded + head - 8, 13);
+    ZuCheckRT(!memcmp(offloaded, frame, wire));
     frame[head + 4] ^= 1;
     ZuCheckRT(!Zutcp::readUDP(ip, udp));
+    ZuCheckRT(Zutcp::readUDP(ip, udp, false));
     frame[head - 2] = frame[head - 1] = 0;
     ZuCheckRT(Zutcp::readUDP(ip, udp) == !ipv6);
     wire = Zutcp::writeUDP(frame, sizeof(frame), route, 2381, 49252, 0);
@@ -342,6 +350,39 @@ static void testUDP()
       !udp.payload.length());
     unsigned tooLarge = route.mtu - head + 15;
     ZuCheckRT(!Zutcp::writeUDP(frame, sizeof(frame), route, 2381, 49252, tooLarge));
+  }
+}
+
+static void testUDPChecksum()
+{
+  ZuTestScopeRT(testUDPChecksum);
+  constexpr unsigned lengths[] = {63, 64, 65, 255, 256, 257, 767, 768, 769};
+  for (bool ipv6 : {false, true}) {
+    auto route = path(ipv6);
+    unsigned head = Zutcp::udpHead(route.local.type());
+    bool exact = true;
+    for (auto length : lengths) {
+      alignas(32) uint8_t backing[1600]{};
+      auto frame = backing + 1;
+      auto datagram = frame + head - 8;
+      for (unsigned i = 8; i < length; ++i) datagram[i] = i ^ (i>>3);
+      auto wire = Zutcp::writeUDP(frame, sizeof(backing) - 1,
+	route, 2381, 49252, length - 8, 0, 64, true);
+      unsigned sum = 0;
+      for (unsigned i = 0; i < length; ++i)
+	sum += unsigned(datagram[i]) << ((i & 1) ? 0 : 8);
+      while (sum > 0xffff) sum = (sum & 0xffff) + (sum>>16);
+      unsigned expected = sum == 0xffff ? 0xffff : sum ^ 0xffff;
+      Zutcp::finishUDP(datagram, length);
+      exact &= ((unsigned(datagram[6])<<8) | datagram[7]) == expected;
+      Zutcp::IPView ip;
+      Zutcp::UDPView udp;
+      bool parsed = wire && Zutcp::readIP({frame, wire}, ip) && Zutcp::readUDP(ip, udp);
+      datagram[length - 1] ^= 1;
+      exact &= parsed && !Zutcp::readUDP(ip, udp);
+    }
+    ZuCheckRT(exact, log_("UDP matches scalar checksums around each CPU cutoff for IPv",
+      ipv6 ? 6 : 4));
   }
 }
 
@@ -359,6 +400,7 @@ int main(int argc, char **argv)
   ZuTestCall(testTCPOptions);
   ZuTestCall(testTCPOptionWire);
   ZuTestCall(testUDP);
+  ZuTestCall(testUDPChecksum);
   ZuTestCall(testUDPLeases);
   ZuTestCall(testUDPTimer);
   ZuTestCall(testUDPRetire);

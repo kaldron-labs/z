@@ -22,10 +22,14 @@ namespace Zpkt::Mlx {
 struct NifCf {
   unsigned	rxDepth = 512;
   unsigned	txDepth = 512;
+  unsigned	spin = Zi_DefltSpin;
+  unsigned	rxInterval = 50;
 };
 ZfStruct(, (NifCf, Cf),
   (rxDepth,	(Mutable),	UInt32),
-  (txDepth,	(Mutable),	UInt32));
+  (txDepth,	(Mutable),	UInt32),
+  (spin,	(Mutable),	UInt32),
+  (rxInterval,	(Mutable),	UInt32));
 
 using InterfaceMap = ZmHashKV<CfString, NifCf,
   ZmHashHeapID<"Zpkt.Mlx.Interfaces", ZmHashLock<ZmNoLock>>>;

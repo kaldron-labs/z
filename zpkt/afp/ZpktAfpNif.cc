@@ -117,6 +117,8 @@ void Nif::final()
     return;
   }
   m_reserves.null();
+  m_rx.msg.null();
+  m_rx.slots.null();
   if (m_fd >= 0) { ::close(m_fd); m_fd = -1; }
   ZmAssert_(!(uint64_t(m_gate) & (Ready | Armed | FinishWaiting | WriterMask)) && wakeFD() < 0);
   ::close(m_ingressFD); // releases the socket-owned nftables table and ingress hook
@@ -183,12 +185,17 @@ Nif::Result Nif::activate()
       return deviceError("enable PACKET_QDISC_BYPASS", errno);
   }
 
-  for (unsigned i = 0; i < RxBurst; ++i) {
+  unsigned limit = mx()->rxQuantum();
+  if (limit > m_pools.rx()->count) limit = m_pools.rx()->count;
+  m_rx.slots.length(limit);
+  m_rx.msg.length(limit);
+  for (unsigned i = 0; i < limit; ++i) {
     auto &msg = m_rx.msg[i].msg_hdr;
-    msg.msg_name = &m_rx.addr[i];
-    msg.msg_iov = &m_rx.iov[i];
+    auto &slot = m_rx.slots[i];
+    msg.msg_name = &slot.addr;
+    msg.msg_iov = &slot.iov;
     msg.msg_iovlen = 1;
-    msg.msg_control = m_rx.control[i].data;
+    msg.msg_control = slot.control;
   }
   for (unsigned i = 0; i < MaxTxBatch; ++i) {
     m_tx.msg[i].msg_hdr.msg_iov = &m_tx.iov[i];
@@ -228,6 +235,10 @@ void Nif::stop_()
 void Nif::finishTx()
 {
   pollTx();
+  if (m_pending.load_()) {
+    mx()->push([this] { finishTx(); }, mx()->txThread());
+    return;
+  }
   finishCallbacks();
   mx()->rxRun([this] { finishStop(); });
 }
@@ -362,15 +373,15 @@ unsigned Nif::rxLength(unsigned i) const
 {
   const auto &msg = m_rx.msg[i];
   const auto &header = msg.msg_hdr;
-  const auto &addr = m_rx.addr[i];
-  auto data = static_cast<uint8_t *>(m_rx.iov[i].iov_base);
+  const auto &slot = m_rx.slots[i];
+  auto data = static_cast<uint8_t *>(slot.iov.iov_base);
   unsigned length = msg.msg_len;
   unsigned capacity = m_pools.rx()->size;
   if (header.msg_flags & (MSG_TRUNC | MSG_CTRUNC) ||
       header.msg_namelen < offsetof(sockaddr_ll, sll_addr) ||
-      addr.sll_pkttype == PACKET_OUTGOING || length < ETH_HLEN || length > capacity ||
+      slot.addr.sll_pkttype == PACKET_OUTGOING || length < ETH_HLEN || length > capacity ||
       header.msg_controllen < CMSG_LEN(sizeof(tpacket_auxdata)) ||
-      header.msg_controllen > sizeof(m_rx.control[i].data))
+      header.msg_controllen > sizeof(slot.control))
     return 0;
 
   // With PACKET_AUXDATA the packet socket supplies a single SOL_PACKET record.
@@ -398,22 +409,22 @@ unsigned Nif::rxLength(unsigned i) const
 unsigned Nif::receive()
 {
   auto pool = m_pools.rx();
-  unsigned limit = mx()->rxQuantum();
-  if (limit > RxBurst) limit = RxBurst;
+  unsigned limit = m_rx.msg.length();
   unsigned prepared = 0;
   for (; prepared < limit; ++prepared) {
     auto p = pool->alloc();
     if (!p) break;
-    m_rx.iov[prepared] = {p, pool->size};
+    auto &slot = m_rx.slots[prepared];
+    slot.iov = {p, pool->size};
     auto &msg = m_rx.msg[prepared].msg_hdr;
     msg.msg_namelen = sizeof(sockaddr_ll);
-    msg.msg_controllen = sizeof(m_rx.control[prepared].data);
+    msg.msg_controllen = sizeof(slot.control);
     msg.msg_flags = 0;
   }
   if (!prepared) return 0;
   int received;
   do {
-    received = ::recvmmsg(m_fd, m_rx.msg, prepared, MSG_DONTWAIT | MSG_TRUNC, nullptr);
+    received = ::recvmmsg(m_fd, m_rx.msg.data(), prepared, MSG_DONTWAIT | MSG_TRUNC, nullptr);
   } while (received < 0 && errno == EINTR && ready() && !wakePending());
 
   if (received < 0) {
@@ -422,19 +433,19 @@ unsigned Nif::receive()
     received = 0;
   }
   ZmAssert_(unsigned(received) <= prepared);
-  auto data = [this](unsigned i) { return static_cast<uint8_t *>(m_rx.iov[i].iov_base); };
+  auto data = [this](unsigned i) { return static_cast<uint8_t *>(m_rx.slots[i].iov.iov_base); };
   for (unsigned i = received; i < prepared; ++i) pool->discard(data(i));
 
-  unsigned lengths[RxBurst];
   unsigned deliverable = 0;
-  for (int i = 0; i < received; ++i) deliverable += bool(lengths[i] = rxLength(i));
+  for (int i = 0; i < received; ++i) deliverable += bool(m_rx.msg[i].msg_len = rxLength(i));
   uint64_t delivered = 0, bytes = 0;
   ZiRxBurst burst;
   for (int i = 0; i < received; ++i) {
-    if (!ready() || !lengths[i]) { pool->discard(data(i)); continue; }
-    recv(data(i), lengths[i], deliverable > 1 ? &burst : nullptr);
+    auto length = m_rx.msg[i].msg_len;
+    if (!ready() || !length) { pool->discard(data(i)); continue; }
+    recv(data(i), length, deliverable > 1 ? &burst : nullptr);
     ++delivered;
-    bytes += lengths[i];
+    bytes += length;
   }
   burst.flush();
   m_rxPackets += delivered;
@@ -491,8 +502,9 @@ unsigned Nif::send(ZuSpan<const TxPacket> packets)
 
 unsigned Nif::send(ZuSpan<const TxPacket> packets, Zu::IO::Result &result)
 {
-  unsigned limit = packets.length();
-  if (limit > MaxTxBatch) limit = MaxTxBatch;
+  if (!ready()) return 0;
+  unsigned limit = mx()->txQuantum();
+  if (packets.length() < limit) limit = packets.length();
   unsigned prepared = 0;
   for (; prepared < limit && ready(); ++prepared) {
     const auto &frame = packets[prepared];
@@ -523,12 +535,14 @@ unsigned Nif::send(ZuSpan<const TxPacket> packets, Zu::IO::Result &result)
 
   if (accepted) {
     unsigned pending = m_pending.load_();
-    ZmAssert_(accepted <= m_pools.txCapacity() - pending);
-    auto completion = m_pools.completions() + pending;
+    unsigned capacity = m_pools.txCapacity();
+    ZmAssert_(accepted <= capacity - pending);
+    auto completion = m_pools.completions();
     uint64_t bytes = 0;
     for (unsigned i = 0; i < accepted; ++i) {
       auto length = unsigned(m_tx.iov[i].iov_len);
-      completion[i] = {m_tx.slots[i], length};
+      completion[m_txTail] = {m_tx.slots[i], length};
+      if (++m_txTail == capacity) m_txTail = 0;
       bytes += length;
     }
     m_pending.store_(pending + accepted);
@@ -548,16 +562,21 @@ unsigned Nif::pollTx()
 {
   unsigned pending = m_pending.load_();
   if (!pending) return 0;
+  unsigned count = mx()->txQuantum();
+  if (pending < count) count = pending;
+  unsigned capacity = m_pools.txCapacity();
   auto completion = m_pools.completions();
   uint64_t bytes = 0;
-  for (unsigned i = 0; i < pending; ++i) {
-    bytes += completion[i].length;
-    completion[i].slot->release(Slot::Submitted);
+  for (unsigned i = 0; i < count; ++i) {
+    auto &entry = completion[m_txHead];
+    bytes += entry.length;
+    entry.slot->release(Slot::Submitted);
+    if (++m_txHead == capacity) m_txHead = 0;
   }
-  m_pending.store_(0);
-  m_txRetired += pending;
+  m_pending.store_(pending - count);
+  m_txRetired += count;
   m_txRetiredBytes += bytes;
-  return pending;
+  return count;
 }
 
 uint64_t Nif::sampleDrops() const

@@ -60,8 +60,10 @@ private:
   void start_() override;
   void stop_() override;
   void finishStop();
+  bool retryStop(StartFn &) override;
+  void drainRun(StartFn);
   void fail(int);
-  unsigned drainTx();
+  unsigned drainTx(unsigned limit = MaxTxBatch);
   int activate();
   void signal();
   void returned();
@@ -69,6 +71,8 @@ private:
   bool admitWriter();
   unsigned receive();
   Slot *txSlot(uint8_t *) const;
+  Slot *txSlot(uint8_t *, unsigned length) const;
+  void sent(unsigned count, uint64_t bytes);
 
   Env			&m_env;
   NifCf			m_config;
@@ -80,13 +84,20 @@ private:
   int			m_ingressFD = -1;
   unsigned		m_port = 0;
   bool			m_finalizing = false;
+  bool			m_cleanup = false, m_runningCallbacks = false;
+  StopFn		m_pendingStopped;
   mutable ZmLock	m_observe;
   ZmAtomic<int>		m_serviceError{0};
   ZmAtomic<unsigned>	m_steering{0};
+  ZmAtomic<unsigned>	m_refillArmed{0};
   alignas(Zm::CacheLineSize) ZmAtomic<uint64_t> m_rxPackets{0}, m_rxBytes{0}, m_discards{0};
+  RxFrame		m_rxFrames[RxBurst];
+  unsigned		m_rxPos = 0, m_rxEnd = 0;
   alignas(Zm::CacheLineSize) ZmAtomic<uint64_t> m_txPackets{0}, m_txBytes{0};
   ZmAtomic<uint64_t>	m_txRetired{0}, m_txRetiredBytes{0};
   ZmAtomic<unsigned>	m_txPending{0};
+  ZmAtomic<unsigned>	m_unresolved{0};
+  ZuTime		m_txStopDeadline{};
   alignas(Zm::CacheLineSize) ZmAtomic<uint64_t> m_gate{0};
 };
 

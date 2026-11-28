@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-// Private kernel-interface query and rtnetlink transport.
+// Private frame layout and kernel-interface discovery.
 
 #ifndef ZpktNif_HH
 #define ZpktNif_HH
@@ -15,6 +15,7 @@
 
 #include <linux/if_ether.h>
 #include <linux/rtnetlink.h>
+#include <netinet/in.h>
 
 #include <zlib/ZtArray.hh>
 #include <zlib/Zpkt.hh>
@@ -33,6 +34,43 @@ inline bool frameFitsMTU(const uint8_t *data, unsigned length, unsigned mtu)
     header += 4;
   }
 }
+
+struct UdpTx {
+  unsigned	wire, ip, udp;
+  bool		v6;
+
+  // Ordinary unfragmented UDP with its complete payload in one frame.
+  bool init(const uint8_t *data, unsigned length) {
+    auto get16 = [](const uint8_t *p) { return (unsigned(p[0])<<8) | p[1]; };
+    if (!data || length < ETH_HLEN) return false;
+    ip = ETH_HLEN;
+    auto type = get16(data + 12);
+    for (unsigned i = 0; i < 2 && (type == ETH_P_8021Q || type == ETH_P_8021AD); ++i) {
+      if (length - ip < 4) return false;
+      type = get16(data + ip + 2);
+      ip += 4;
+    }
+    auto p = data + ip;
+    unsigned head, size;
+    v6 = type == ETH_P_IPV6;
+    if (v6) {
+      if (length - ip < 40 || p[0]>>4 != 6 || p[6] != IPPROTO_UDP) return false;
+      head = 40;
+      size = head + get16(p + 4);
+    } else {
+      if (type != ETH_P_IP || length - ip < 20 || p[0]>>4 != 4 ||
+	  p[9] != IPPROTO_UDP || (get16(p + 6) & 0x3fff)) return false;
+      head = unsigned(p[0] & 15)<<2;
+      if (head < 20) return false;
+      size = get16(p + 2);
+    }
+    if (size > length - ip || size < head + 8 || get16(p + head + 4) != size - head)
+      return false;
+    udp = ip + head;
+    wire = ip + size;
+    return true;
+  }
+};
 
 using NifReply = ZtArray<uint8_t, ZtArrayHeapID<"Zpkt.Nif.Reply">>;
 // Last close of the returned socket retires the netdev ingress guard.

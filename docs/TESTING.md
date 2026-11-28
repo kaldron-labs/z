@@ -88,6 +88,13 @@ sanitized or debug builds; record compiler, CPU, affinity and heap tuning.
 
 ## Zpkt packet tests
 
+With the Solarflare gate enabled, `ZpktSfTest` opens `_loop` through Env and
+exercises ef_vi operations with injected provider results. The optional
+`zpktsf_test` and `zutcpsftest` drivers are part of the Zpkt and Zutcp TAP
+suites. Both skip successfully when all three Solarflare fixture selectors
+are empty. See the [Zpkt wire fixture](../zpkt/itest/README.md#solarflare)
+and [Zutcp wire fixture](../zutcp/itest/README.md#solarflare-tcp-and-udp).
+
 After a top-level `make -j8`, run `make -C zpkt/test test` for the plugin loader,
 AF_XDP rings, pools and ownership. DPDK-enabled builds also exercise EAL
 initialization and native mbuf pools. [Zpkt unit tests](../zpkt/test/README.md)

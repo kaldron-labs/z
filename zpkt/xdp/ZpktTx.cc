@@ -51,10 +51,15 @@ bool TxTCP::init(const uint8_t *packet, unsigned length)
 
 void TxTCP::metadata(uint8_t *packet) const
 {
+  txChksumMetadata(packet, start, 16);
+}
+
+void txChksumMetadata(uint8_t *packet, uint16_t start, uint16_t offset)
+{
   xsk_tx_metadata value{};
   value.flags = XDP_TXMD_FLAGS_CHECKSUM;
   value.request.csum_start = start;
-  value.request.csum_offset = 16;
+  value.request.csum_offset = offset;
   // Retained frames can begin at a four-byte offset within aligned backing.
   // The UAPI area is byte-addressed; avoid imposing struct alignment on it.
   memcpy(packet - sizeof(value), &value, sizeof(value));
@@ -123,7 +128,7 @@ uint64_t genlScalar(ZuBSpan packet, unsigned family, unsigned sequence,
   return 0;
 }
 
-bool tcpChksumAvailable(unsigned ifindex)
+bool txChksumAvailable(unsigned ifindex)
 {
   if (!ifindex) return false;
   int fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_GENERIC);

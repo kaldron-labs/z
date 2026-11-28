@@ -10,6 +10,8 @@
 #include <infiniband/mlx5dv.h>
 
 #include <zlib/ZmAssert.hh>
+#include <zlib/Zpkt.hh>
+#include <zlib/ZpktNif.hh>
 
 #include "ZpktMlxQueue.hh"
 
@@ -48,8 +50,12 @@ Completion Queue::WorkSet::take(uint64_t id)
 
 void Queue::WorkSet::reclaim(unsigned lease)
 {
-  for (auto &work : m_work)
-    if (work.frame.slot) work.frame.slot->release(lease, false);
+  if (m_pending)
+    for (auto &work : m_work)
+      if (work.frame.slot) {
+	work.frame.slot->release(lease, false);
+	if (!--m_pending) break;
+      }
   m_work.null();
   m_head = m_pending = 0;
 }
@@ -60,8 +66,9 @@ int Queue::start(ibv_pd *pd, unsigned port, unsigned rxDepth, unsigned txDepth)
   if (!port || port > UINT8_MAX || !rxDepth || rxDepth > INT_MAX ||
       !txDepth || txDepth > INT_MAX) return EINVAL;
   auto ctx = pd->context;
-  ibv_device_attr limits{};
-  if (int rc = ibv_query_device(ctx, &limits)) return rc;
+  ibv_device_attr_ex device{};
+  if (int rc = ibv_query_device_ex(ctx, nullptr, &device)) return rc;
+  auto &limits = device.orig_attr;
   if (rxDepth > unsigned(limits.max_cqe) || rxDepth > unsigned(limits.max_qp_wr) ||
       txDepth > unsigned(limits.max_cqe) || txDepth > unsigned(limits.max_qp_wr))
     return EINVAL;
@@ -101,7 +108,8 @@ int Queue::start(ibv_pd *pd, unsigned port, unsigned rxDepth, unsigned txDepth)
   if (int rc = ibv_modify_qp(m_qp, &state, IBV_QP_STATE)) return rc;
 
   m_rx.init(rxDepth);
-  m_tx.init(txDepth);
+  m_txWork.length(txDepth);
+  m_udpChksumOffload = bool(device.raw_packet_caps & IBV_RAW_PACKET_CAP_IP_CSUM);
   return 0;
 }
 
@@ -138,12 +146,18 @@ int Queue::close()
     m_qp = nullptr;
     m_txQP = nullptr;
   }
-  m_tx.reclaim(Slot::Submitted);
+  m_udpChksumOffload = false;
+  while (txPending()) takeTx().slot->release(Slot::Submitted, false);
+  m_txWork.null();
+  m_txPosted = m_txCompleted = m_txRetired = 0;
+  m_txHead = m_txTail = 0;
+  m_txFault = false;
   m_rx.reclaim(Slot::Caller);
   if (m_rxCQ) {
     if (int rc = ack()) return rc;
     if (int rc = ibv_destroy_cq(m_rxCQ)) return rc;
     m_rxCQ = nullptr;
+    m_rxArmed = false;
   }
   if (m_txCQ) {
     if (int rc = ibv_destroy_cq(m_txCQ)) return rc;
@@ -158,40 +172,63 @@ int Queue::close()
 
 int Queue::refill(BufPool &pool)
 {
-  while (auto id = m_rx.next()) {
-    auto data = pool.alloc();
-    if (!data) break;
-    auto slot = pool.find(data);
-    auto size = pool.rxExtent();
-    ibv_sge sge{uintptr_t(data), size, pool.lkey()};
-    ibv_recv_wr wr{id, nullptr, &sge, 1}, *bad = nullptr;
-    if (int rc = ibv_post_recv(m_qp, &wr, &bad)) {
-      pool.discard(data);
+  enum { Batch = MaxTxBatch };
+  for (;;) {
+    ibv_sge sge[Batch];
+    ibv_recv_wr wr[Batch];
+    unsigned n = 0;
+    for (; n < Batch && m_rx.next(); ++n) {
+      auto data = pool.alloc();
+      if (!data) break;
+      auto id = m_rx.next();
+      auto size = pool.rxExtent();
+      sge[n] = {uintptr_t(data), size, pool.lkey()};
+      wr[n] = {id, nullptr, &sge[n], 1};
+      if (n) wr[n - 1].next = &wr[n];
+      m_rx.add({pool.find(data), size});
+    }
+    if (!n) return 0;
+    ibv_recv_wr *bad = nullptr;
+    if (int rc = ibv_post_recv(m_qp, wr, &bad)) {
+      ZmAssert_(bad && bad >= wr && bad < wr + n);
+      while (wr + n != bad) {
+	auto frame = m_rx.take(wr[--n].wr_id);
+	frame.slot->release(Slot::Caller, false);
+      }
       return rc;
     }
-    m_rx.add({slot, size});
+    if (n < Batch) return 0;
   }
-  return 0;
 }
 
 int Queue::receive(RxFrame *frames, unsigned limit, int &error)
 {
   error = 0;
-  unsigned count = 0;
-  while (count < limit) {
-    ibv_wc wc{};
-    int n = ibv_poll_cq(m_rxCQ, 1, &wc);
-    if (!n) break;
-    if (n < 0 || wc.status != IBV_WC_SUCCESS || wc.opcode != IBV_WC_RECV)
-      { error = EIO; break; }
+  ibv_wc events[MaxTxBatch];
+  ZmAssert_(limit <= MaxTxBatch);
+  int n = ibv_poll_cq(m_rxCQ, int(limit), events);
+  if (n < 0) { error = EIO; return 0; }
+  int count = 0;
+  for (int i = 0; i < n; ++i) {
+    const auto &wc = events[i];
+    if (wc.status != IBV_WC_SUCCESS || wc.opcode != IBV_WC_RECV) {
+      error = EIO;
+      continue;
+    }
     auto frame = m_rx.take(wc.wr_id);
-    if (!frame.slot) { error = EPROTO; break; }
+    if (!frame.slot) { error = EPROTO; continue; }
     frames[count++] = {frame.slot->packet(), wc.byte_len <= frame.length ? wc.byte_len : 0};
   }
-  return int(count);
+  return count;
 }
 
-int Queue::arm() { return ibv_req_notify_cq(m_rxCQ, 0); }
+int Queue::arm()
+{
+  if (m_rxArmed) return 0;
+  if (int rc = ibv_req_notify_cq(m_rxCQ, 0)) return rc;
+  m_rxArmed = true;
+  return 0;
+}
 
 int Queue::ack()
 {
@@ -204,41 +241,104 @@ int Queue::ack()
     }
     ibv_ack_cq_events(cq, 1);
     if (cq != m_rxCQ) return EPROTO;
+    m_rxArmed = false;
   }
 }
 
 int Queue::send(Slot *slot, const uint8_t *data, unsigned length)
 {
-  unsigned id = m_tx.next();
-  if (!id || !slot->submit()) return EAGAIN;
-  ibv_wr_start(m_txQP);
-  m_txQP->wr_id = id;
-  m_txQP->wr_flags = IBV_SEND_SIGNALED;
-  ibv_wr_send(m_txQP);
-  ibv_wr_set_sge(m_txQP, slot->pool->lkey(), uintptr_t(data), length);
-  if (int rc = ibv_wr_complete(m_txQP)) {
-    slot->release(Slot::Submitted, false);
-    return rc;
+  return stageTx(slot, data, length) ? pushTx() : EAGAIN;
+}
+
+bool Queue::stageTx(Slot *slot, const uint8_t *data, unsigned length)
+{
+  if (m_txFault || txPending() + m_txStaged == m_txWork.length() || !slot->submit())
+    return false;
+  // Hold back the last WR until the accepted prefix is known.
+  if (m_txStaged) emitTx(false);
+  else {
+    m_txBegin = m_txTail;
+    ibv_wr_start(m_txQP);
   }
-  m_tx.add({slot, length});
-  return 0;
+  m_txWork[m_txTail] = {slot, length};
+  m_txLast = m_txTail;
+  if (++m_txTail == m_txWork.length()) m_txTail = 0;
+  m_txData = data;
+  ++m_txStaged;
+  return true;
+}
+
+void Queue::emitTx(bool signalled)
+{
+  const auto &frame = m_txWork[m_txLast];
+  m_txQP->wr_id = m_txPosted + m_txStaged;
+  m_txQP->wr_flags = signalled ? IBV_SEND_SIGNALED : 0;
+  unsigned wire = frame.length;
+  if (m_udpChksumOffload) {
+    UdpTx udp;
+    if (udp.init(m_txData, frame.length)) {
+      m_txQP->wr_flags |= IBV_SEND_IP_CSUM;
+      wire = udp.wire;
+    }
+  }
+  ibv_wr_send(m_txQP);
+  ibv_wr_set_sge(m_txQP, frame.slot->pool->lkey(), uintptr_t(m_txData), wire);
+}
+
+int Queue::pushTx()
+{
+  if (!m_txStaged) return 0;
+  emitTx(true);
+  int rc = ibv_wr_complete(m_txQP);
+  if (!rc) m_txPosted += m_txStaged;
+  else {
+    auto i = m_txBegin;
+    for (unsigned count = m_txStaged; count; --count) {
+      m_txWork[i].slot->release(Slot::Submitted, false);
+      if (++i == m_txWork.length()) i = 0;
+    }
+    m_txTail = m_txBegin;
+  }
+  m_txStaged = 0;
+  return rc;
+}
+
+Completion Queue::takeTx()
+{
+  auto frame = m_txWork[m_txHead];
+  if (++m_txHead == m_txWork.length()) m_txHead = 0;
+  ++m_txRetired;
+  return frame;
 }
 
 int Queue::retire(Completion *retired, unsigned limit, int &error)
 {
   error = 0;
-  unsigned count = 0;
-  while (count < limit) {
-    ibv_wc wc{};
-    int n = ibv_poll_cq(m_txCQ, 1, &wc);
-    if (!n) break;
-    if (n < 0 || wc.status != IBV_WC_SUCCESS || wc.opcode != IBV_WC_SEND)
-      { error = EIO; break; }
-    auto frame = m_tx.take(wc.wr_id);
-    if (!frame.slot) { error = EPROTO; break; }
-    retired[count++] = frame;
+  ZmAssert_(limit <= MaxTxBatch);
+  if (m_txCompleted == m_txRetired && !m_txFault) {
+    ibv_wc events[MaxTxBatch];
+    int n = ibv_poll_cq(m_txCQ, int(limit), events);
+    if (n < 0) error = EIO;
+    for (int i = 0; i < n; ++i) {
+      const auto &wc = events[i];
+      if (wc.status != IBV_WC_SUCCESS || wc.opcode != IBV_WC_SEND) {
+	error = EIO;
+	break;
+      }
+      auto completed = wc.wr_id - m_txCompleted;
+      if (!completed || completed > m_txPosted - m_txCompleted) {
+	error = EPROTO;
+	break;
+      }
+      // This SQ completes in order. Its signalled tail confirms the prefix.
+      m_txCompleted = wc.wr_id;
+    }
+    if (error) m_txFault = true;
   }
-  return int(count);
+  unsigned count = unsigned(m_txCompleted - m_txRetired);
+  if (count > limit) count = limit;
+  for (unsigned i = 0; i < count; ++i) retired[i] = takeTx();
+  return count;
 }
 
 } // namespace Zpkt::Mlx

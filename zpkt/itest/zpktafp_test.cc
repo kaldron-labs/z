@@ -38,13 +38,16 @@ struct Endpoint {
   Frame input[4];
   unsigned received = 0;
 
+  explicit Endpoint(unsigned quantum = ZiMxParams::RxQuantum) :
+    mx{ZiMxParams{}.rxQuantum(quantum)} { }
+
   ~Endpoint() {
     if (nif && nif->ready()) nif->stop();
     if (nif) nif->final();
     if (mx.running()) mx.stop();
   }
 
-  bool init(const char *name, bool bypass, bool dpdk = false) {
+  bool init(const char *name, bool bypass, bool dpdk = false, unsigned rxCount = 8) {
     auto module = getenv("ZPKT_AFP_MODULE_PATH");
     auto cf = ZpktTest::object();
     ZpktTest::value(cf.ptr(), "module", dpdk ? ZPKT_DPDK_MODULE : module ? module : ZPKT_AFP_MODULE);
@@ -71,7 +74,7 @@ struct Endpoint {
     if (result.is<ZeException>()) { log(result.p<ZeException>()); return false; }
     nif = result.p<Zpkt::Nif *>();
     if (nif->zeroCopy() || nif->mtu() != 1500 || nif->rxQueues() != 1) return false;
-    ingress = nif->bufPool(Zi::IOBufType::Rx, 8, FullFrame, 32);
+    ingress = nif->bufPool(Zi::IOBufType::Rx, rxCount, FullFrame, 32);
     tx = nif->bufPool(Zi::IOBufType::TxTCP, 8, FullFrame);
     control = nif->bufPool(Zi::IOBufType::TxUDP, 1, ShortFrame, ShortFrame);
     txPools.pushNode(tx.ptr());
@@ -255,6 +258,30 @@ static void testWire()
   }
 }
 
+static void testQuantum()
+{
+  ZuTestScopeRT(testQuantum);
+  enum { Quantum = 40 };
+  Endpoint owner{Quantum}, peer;
+  bool running = owner.init("zafp0", false, false, Quantum + 8) &&
+    peer.init("zafp1", true) && owner.start() && peer.start();
+  ZuCheckRT(running, log_("start AF_PACKET with an Rx quantum above 32"));
+  if (!running) return;
+
+  auto frame = makeFrame(peer, owner, ShortFrame, 1);
+  bool sent = true;
+  for (unsigned i = 0; i < Quantum; ++i) sent &= peer.send(frame);
+  auto tail = makeFrame(peer, owner, ShortFrame, 2);
+  sent &= peer.send(tail);
+  ZuCheckRT(sent, log_("queue one full receive quantum and a trailing frame"));
+  if (!sent) return;
+
+  auto received = owner.receiveBurst();
+  ZuCheckRT(received == Quantum, log_("callback wake finishes exactly one Rx quantum"));
+  if (received == Quantum)
+    ZuCheckRT(owner.receive(tail), log_("next Rx turn receives the trailing frame"));
+}
+
 int main(int argc, char **argv)
 {
   if (!getenv("ZPKT_AFP_PRIVATE")) {
@@ -272,4 +299,5 @@ int main(int argc, char **argv)
   ZuTestCall(testIngress, true);
 #endif
   ZuTestCall(testWire);
+  ZuTestCall(testQuantum);
 }

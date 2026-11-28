@@ -113,6 +113,8 @@ struct Device {
   ZmRef<Zi::IOBufPool>		ingress, tx;
   Zi::IOBufPoolList		pools;
 
+  explicit Device(unsigned quantum = ZiMxParams::RxQuantum) :
+    mx{ZiMxParams{}.rxQuantum(quantum)} { }
   ~Device();
   Result init(const Runtime &, const char *, unsigned count = 32);
   Result start(Zpkt::RecvFn);

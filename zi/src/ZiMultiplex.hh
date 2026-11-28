@@ -789,6 +789,7 @@ public:
   unsigned rxBufSize() const { return m_rxBufSize; }
   unsigned txBufSize() const { return m_txBufSize; }
   unsigned rxQuantum() const { return m_rxQuantum; }
+  unsigned txQuantum() const { return m_txQuantum; }
 
   TelKey telKey() const override { return {id()}; }
   void telemetry(Ztc::MxTelemetry &data) const override;
@@ -830,6 +831,7 @@ private:
   unsigned		m_rxBufSize = 0; // setsockopt SO_RCVBUF option
   unsigned		m_txBufSize = 0; // setsockopt SO_SNDBUF option
   unsigned		m_rxQuantum = ZiMxParams::RxQuantum;
+  unsigned		m_txQuantum = ZiMxParams::TxQuantum;
 
   // mutable shared
   ZmSemaphore		*m_starting = nullptr;

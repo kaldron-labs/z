@@ -42,6 +42,7 @@ void Nif::resetInfo()
   m_ifindex = m_mtu = m_rxQueues = 0;
   memset(m_mac, 0, sizeof(m_mac));
   m_tcpChksumOffload = false;
+  m_udpChksumOffload = false;
 }
 
 void Nif::startRun()
@@ -62,6 +63,7 @@ bool Nif::stop()
 
 void Nif::stop(StartFn done)
 {
+  if (state() == ZmEngineState::Stopped && retryStop(done)) return;
   Callbacks canceled;
   Engine::stop(ZuMv(done), [this, &canceled] { canceled = ZuMv(m_next); });
 }

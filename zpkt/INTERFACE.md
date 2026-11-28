@@ -139,7 +139,9 @@ dequeue. Contiguous deliveries may hand off original buffer nodes together.
 The scope drains on return from that dequeue, including a wake or discard.
 
 Call `rx()` from the receive owner. It processes frames until `wake()`
-interrupts the loop. The receiver spins up to the configured idle budget and
+interrupts the loop. The multiplexer clamps `rxQuantum` to 1024 and each
+backend also limits it by its receive capacity. The receiver spins up to the
+configured idle budget and
 then blocks on packet readiness and eventfd. Receiving packets or reposting
 returned frames restarts that budget. If the common ingress pool is empty
 and any queue has at most half its receive supply, the first returned frame
@@ -148,8 +150,10 @@ available frames, in round-robin order.
 
 Allocate on a Tx pool and write the complete Ethernet frame directly into
 that backing. `send(packet, length)` accepts one outstanding kernel
-submission per slot. The Tx owner can submit up to `Zpkt::MaxTxBatch` frames
-with `send(ZuSpan<const Zpkt::TxPacket>)`. The returned count accepts exactly
+submission per slot. The Tx owner can submit up to the multiplexer's
+`txQuantum` frames with `send(ZuSpan<const Zpkt::TxPacket>)`. The multiplexer
+defaults `txQuantum` to 64 and clamps higher values to that limit. Device
+capacity may reduce the accepted prefix. The returned count accepts exactly
 that many leading entries. The caller retains the remaining entries in
 resubmittable form. DPDK makes one PMD call for the prepared prefix and
 AF_PACKET makes one nonblocking `sendmmsg()` call for its prepared prefix,
@@ -163,27 +167,32 @@ multiplexer slot. Each nonempty group adds its count once, release-publishes
 its producer index once, and schedules the sender after publication if the
 addition observed zero pending descriptors. Descriptor consumption
 tracks pending work. `pollTx()` separately retires kernel leases on the Tx
-owner. The caller returns its own allocation lease with the original pool.
+owner in batches bounded by `txQuantum` and the backend's completion capacity.
+The caller returns its own allocation lease with the original pool.
 Recycling waits for both leases.
 
-`bool Nif::tcpChksumOffload()` reports whether the started device is
-actually configured for TCP checksum offload. Query it after each start, including
-restart. Device capability discovery/enablement belongs to Zpkt; software TCP
-checksum calculation belongs to its caller. AF_XDP queries the netdev generic-
+`Nif::tcpChksumOffload()` and `Nif::udpChksumOffload()` report the respective
+active transport checksum offloads. Query them after each start, including
+restart. Zpkt discovers and enables device capabilities. The caller prepares
+the checksum field. AF_XDP queries the netdev generic-
 netlink XSK checksum capability, provisions a private Tx metadata prefix and
 registers its length with UMEM. It reports true only with successful metadata
 registration, native zero-copy service and current driver capability. Copy mode,
 unsupported registration and pools requiring a full-page frame report false.
-DPDK reports its enabled setting after configuration fallback. AF_PACKET
-always reports false. All frames use plain `send()`.
+DPDK reports its enabled settings after configuration fallback. The physical
+mlx backend reports UDP offload when the raw packet QP supports IP checksum
+offload. AF_PACKET, direct Solarflare and software loops report false for UDP.
+All frames use plain `send()`.
 
 When offload is false, supply a completed TCP checksum. When true, TCP frames
 must contain the pseudo-header seed; DPDK derives native header lengths/flags
 from the Ethernet/IP/TCP headers and leaves caller bytes untouched. It excludes
 software Ethernet padding from the mbuf extent; the NIC supplies wire padding.
-The native TCP caller emits contiguous IPv4/IPv6 TCP frames. UDP and other raw
-protocols retain their existing checksum contract. AF_XDP writes checksum start/
-offset metadata before accepted TCP frames and excludes software padding from
+When UDP offload is true, unfragmented IPv4 UDP and IPv6 UDP without extension
+headers must also contain a pseudo-header seed. The backend excludes Ethernet
+padding from the native UDP offload extent. Other UDP layouts and raw protocols
+retain their existing checksum contract. AF_XDP writes checksum start/offset
+metadata before accepted transport frames and excludes software padding from
 the descriptor extent. The private prefix preserves caller capacity, alignment
 and configured head/tail room. Every accepted descriptor selects fresh metadata
 options; refusal leaves caller bytes and the prefix unchanged. DPDK clears
@@ -282,9 +291,12 @@ no packet slots. Driver cleanup can make progress on an idle port. The same
 backing. `pollTx()` counts each retired submission once. A retained caller
 lease keeps the original bytes and address available for retransmission.
 
-The Rx owner checks counted wakes between bursts. It spins through the
-configured number of empty probes, then uses a receive interrupt fd when
-available and short timed eventfd waits capped by the configured `rxInterval`.
+The Rx owner checks counted wakes between callback batches, each limited by
+the multiplexer's Rx quantum. Native receives use a PMD-compatible burst size.
+The Rx owner retains any surplus mbufs for the next batch and releases them on
+stop. It spins through the configured number of empty probes, then uses a
+receive interrupt fd when available and short timed eventfd waits capped by
+the configured `rxInterval`.
 A zero interval keeps polling. Receive callbacks own the received mbuf through
 the common Rx pool. Return off the owner coalesces a wake while Rx is parked.
 
@@ -297,8 +309,9 @@ instance open the same port.
 `allQueues()` enumerates the configured Rx and Tx queues. Consume each view
 inside its callback. DPDK counters are available only as supplied by the PMD.
 `status()` reports the backend, opened device, link geometry, copy mode and
-the current queue setup. Ring uses direct mbuf forwarding. Pcap uses copies
-and supports finite capture input in this lifecycle.
+the current queue setup. PCI ports and `net_ring` report `zeroCopy()`. The
+ring PMD forwards the original mbuf. Pcap and `net_af_packet` report copy mode,
+and other software PMDs have an unverified mode.
 
 ## AF_PACKET lifecycle
 
@@ -335,8 +348,8 @@ ingress. Requested bypass is applied before the active bind on every run.
 An unsupported bypass option falls back to the default qdisc path.
 Other setup errors roll back activation and leave pools available for retry.
 
-Rx uses `recvmmsg()` in bursts bounded by 32, the receive quantum and
-available slots. It suppresses outgoing frames and restores VLAN tags
+Rx uses `recvmmsg()` in bursts bounded by the receive quantum and available
+pool slots. It suppresses outgoing frames and restores VLAN tags
 reported in packet auxdata. A public wake during delivery lets the active
 burst finish, then returns before the next dequeue. Stop releases the
 undelivered suffix. When slots run out, the next off-owner return wakes the
@@ -348,7 +361,9 @@ the remaining provisional leases. Temporary socket pressure reports
 `Zi::NotReady` in scalar sends. An oversize frame reports `Zi::IOError`
 and leaves the service running. Accepted frames hold a logical submission
 lease until `pollTx()` even though the kernel has already copied their bytes.
-Retirement permits rewriting and retransmission of caller-held backing.
+Each poll retires at most `txQuantum` submissions. Stop continues on the Tx
+owner until all submissions retire. Retirement permits rewriting and
+retransmission of caller-held backing.
 
 Stop and fatal error teardown close admission, interrupt and quiesce Rx,
 retire Tx on its owner and invoke `txStopped` there. Stop completes after the
@@ -379,12 +394,81 @@ references have been released. Shared contexts close after the last child retire
 Start creates one raw packet Rx queue and one Tx queue. It posts the Rx ring and
 installs catch-all Ethernet steering before reporting ready. The selected port
 and provider must support that steering. Physical packet buffers are registered
-and remain valid across runs. Each accepted send signals a completion and
-retains its submission lease until completion or safe queue teardown.
+and remain valid across runs. A scalar send or the last frame in a vector
+signals completion. The completion retires the accepted prefix in order.
+All frames retain their submission leases through completion or safe queue
+teardown.
 `tcpChksumOffload()` reports false. Supply a completed TCP checksum.
+
+The Tx owner publishes each scalar send immediately. A vector builds its
+eligible prefix and commits it in one verbs operation. A failed commit
+returns every staged submission lease. Rx replenishment posts a linked
+batch, and both owners poll completions in bounded groups by request ID.
+
+Set `spin` to tune idle polls and `rxInterval` to cap idle waits in
+microseconds. The default cap is 50 and zero selects busy polling. A callback
+wake preserves the pulled Rx suffix for the next turn. A failed device stop
+retains native resources and defers the Tx stopped callback until a successful
+retry. Keep the multiplexer running through the retry.
 
 Configure `interfaces { _loop { rxDepth 64 txDepth 64 } }` to enable the
 reserved test interface. Opening `_loop` skips host lookup. The software queue
 copies each accepted frame into the same Nif's Rx pool and retires the Tx
 lease through `pollTx()`. It reports ifindex 0, MTU 1500, one Rx queue, and
 copy mode. The loop can run on a machine with no Mellanox device.
+
+## Solarflare
+
+Build and install the Linux `libZpkt_sf.so` plugin with `z.config -s`. The
+application selects the module and supplies typed interface entries to Env.
+
+```text
+module libZpkt_sf.so
+interfaces {
+  enp65s0f0 { rxDepth 512 txDepth 512 datapath native }
+  _loop { rxDepth 64 txDepth 64 }
+}
+```
+
+Both depths default to 512. A physical entry selects the native datapath
+unless it requests `express`. The provider must advertise Express when
+requested. Use the entry's datapath setting and clear `EF_VI_PD_FLAGS`.
+The physical port must be dedicated to this interface's wire. The ingress
+guard suppresses Linux protocol delivery from named open through finalization.
+Activation requires promiscuous port sniff and one independent event queue per
+VI. An unsupported capture configuration fails activation.
+
+Physical receive uses posted DMA, SDK compatibility copies, or copies from
+provider references into writable Zpkt buffers. The provider reference is
+released before delivery. Physical transmit selects DMA or CTPIO and preserves
+caller checksum bytes. `status()` reports the requested and effective
+datapath, receive and transmit mode, steering and queue depths. An idle owner
+primes the VI and waits on the driver and Z event descriptors when hardware
+wake is available. Other physical paths repoll after a bounded eventfd wait.
+
+A scalar DMA send publishes immediately. The DMA vector overload stages the
+accepted prefix and publishes it with one ef_vi push. The Tx owner retires
+completions by request ID in bounded batches. The request table is sized by
+usable Tx credits and available backing. An empty completion poll does no
+slot lookup. During multiplexer shutdown a stalled completion queue can reach
+the VI flush while retaining its outstanding submission leases.
+
+Set the interface's `spin` to tune idle polling and `rxInterval` to cap idle
+parks in microseconds. The default cap is 50 and zero selects busy polling.
+Receive progress or publication of replenished descriptors restarts the
+spin budget. A park rechecks returned backing after arming, and a low
+posted supply arms one return wake. A callback wake ends the current
+delivery turn and the next turn resumes the retained suffix.
+
+A CTPIO frame is accepted when the provider write begins. A subsequent
+fallback error closes admission, records the native error and preserves the
+accepted prefix. The outstanding submission remains leased until correlated
+completion or a successful flush. Stop errors retain resources required for
+retry. Keep the multiplexer running until stop and any retry complete, then
+return all caller-held buffers before Env finalization.
+
+The reserved `_loop` entry opens without a driver or an ingress claim. It
+reports ifindex 0, MTU 1500, a local MAC and one Rx queue. The software queues
+copy bytes directly into reserved Rx backing, and `pollTx()` retires each
+accepted send including the last frame before idle. Both directions report
+copy mode and TCP checksum offload is disabled.

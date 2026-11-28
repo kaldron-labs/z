@@ -28,6 +28,19 @@ ZpktRingTest_SOURCES = ZpktRingTest.cc
 ZpktPoolTest_SOURCES = ZpktPoolTest.cc
 ZpktInstanceTest_SOURCES = ZpktInstanceTest.cc
 ZpktClassifierTest_SOURCES = ZpktClassifierTest.cc
+if SF
+noinst_PROGRAMS += ZpktSfTest
+ZpktSfTest_SOURCES = ZpktSfTest.cc ../sf/ZpktSfNif.cc ../sf/ZpktSfQueue.cc \
+	../sf/ZpktSfPool.cc ../sf/ZpktSfLoop.cc
+ZpktSfTest_CPPFLAGS = $(AM_CPPFLAGS) $(SF_CFLAGS) -I$(top_srcdir)/zpkt/sf \
+	-DZPKT_SF_MODULE='"$(abs_top_builddir)/zpkt/sf/.libs/libZpkt_sf.so"'
+SF_WRAPPED = ef_driver_open ef_driver_close ef_pd_capabilities_get ef_eventq_capacity \
+	ef_vi_alloc_from_pd ef_vi_free ef_vi_flush ef_vi_mtu ef_memreg_alloc ef_memreg_free \
+	efct_vi_rxpkt_get efct_vi_rxpkt_release ef_vi_transmit_unbundle ef_pd_free \
+	ef_vi_filter_add ef_vi_filter_del ef_vi_version_str
+ZpktSfTest_LDFLAGS = $(AM_LDFLAGS) $(foreach sym,$(SF_WRAPPED),-Xlinker --wrap=$(sym))
+ZpktSfTest_LDADD = $(LDADD) $(SF_LIBS)
+endif
 if MLX
 noinst_PROGRAMS += ZpktMlxTest
 ZpktMlxTest_SOURCES = ZpktMlxTest.cc ../mlx/ZpktMlx.cc \

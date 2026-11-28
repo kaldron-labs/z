@@ -22,6 +22,7 @@
 #include <zlib/ZmThread.hh>
 
 #include <zlib/ZiLog.hh>
+#include <zlib/ZiMxConfig.hh>
 #include <zlib/ZiMultiplex.hh>
 
 #include <zlib/ZpktEnv.hh>
@@ -270,12 +271,15 @@ static ZuUnion<Zpkt::NifInfo, ZeException> query(ZuCSpan name)
 
 struct Endpoint {
   Probe			probe;
-  ZiMultiplex		mx{ZiMxParams{}.rxQuantum(4)};
+  ZiMultiplex		mx;
   ZmRef<Zpkt::Plugin>	plugin;
   ZmRef<Zpkt::Nif>	nif;
   ZmRef<Zi::IOBufPool>	ingress, tx;
   Zi::IOBufPoolList	pools;
   ZmSemaphore		rxDone;
+
+  explicit Endpoint(unsigned txQuantum = ZiMxParams::TxQuantum) :
+    mx{ZiMxParams{}.rxQuantum(4).txQuantum(txQuantum)} { }
 
   ~Endpoint() {
     if (nif && nif->state() != ZmEngineState::Stopped) nif->stop();
@@ -665,6 +669,41 @@ static void vlanAndTelemetry()
     "stopped queues disappear and restart resets Rx and Tx statistics");
 }
 
+static void transmitQuantum()
+{
+  ZuTestScope(transmitQuantum);
+  auto cf = ZpktTest::object();
+  ZpktTest::value(cf.ptr(), "rxQuantum", "65536");
+  ZpktTest::value(cf.ptr(), "txQuantum", "65536");
+  ZiMxParams limits;
+  ZfCf::handler<ZiMxParams>(cf.ptr()).update(limits);
+  ZuCHECK(limits.rxQuantum() == ZiMxParams::MaxRxQuantum &&
+      limits.txQuantum() == ZiMxParams::MaxTxQuantum,
+    "oversized configuration values clamp to the multiplexer limits");
+  Endpoint e{2};
+  bool drained = false;
+  bool started = e.init() && e.nif->start(e.discard(), [&e, &drained] {
+    drained = e.mx.invoked(e.mx.txThread()) && !e.nif->pollTx();
+  });
+  ZuCHECK(started, "activate with a two-packet Tx quantum");
+  if (!started) return;
+
+  Zpkt::TxPacket packets[5];
+  for (auto &packet : packets) packet = {e.packet(), Control};
+  ZuCHECK(e.onTx([&e, &packets] {
+    return e.nif->send(packets) == 2 && e.nif->send({packets + 2, 3}) == 2 &&
+      e.nif->pollTx() == 2 && e.nif->txReady(packets[0].data) == Zi::OK &&
+      e.nif->txReady(packets[2].data) == Zi::NotReady &&
+      e.nif->send(packets[4].data, Control) == Zi::OK &&
+      e.nif->send(packets[0].data, Control) == Zi::OK;
+  }), "submissions and retirement honor the quantum through completion ring wrap");
+  for (const auto &packet : packets) e.tx->free(packet.data);
+  bool stopped = e.nif->stop();
+  e.nif->final();
+  ZuCHECK(stopped && drained && !e.nif->mx() && !e.nif->send(packets),
+    "stop retires the backlog before the Tx owner callback");
+}
+
 static void fatalStop()
 {
   ZuTestScope(fatalStop);
@@ -742,6 +781,7 @@ int main(int argc, char **argv)
   ZuTestCall(receiveBurst);
   ZuTestCall(replenish);
   ZuTestCall(vlanAndTelemetry);
+  ZuTestCall(transmitQuantum);
   ZuTestCall(fatalStop);
   ZiLog::stop();
 }

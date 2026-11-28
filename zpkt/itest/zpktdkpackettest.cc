@@ -10,6 +10,8 @@
 #include <unistd.h>
 #include <iostream>
 
+#include <rte_bus.h>
+#include <rte_dev.h>
 #include <rte_ethdev.h>
 #include <rte_flow.h>
 #include <rte_mbuf.h>
@@ -72,6 +74,7 @@ int rte_eth_dev_stop(uint16_t port)
 // Exercise bifurcated-port lifecycle on a real ethdev queue and private netdev.
 // Only the hardware match/action API and PMD identity are supplied by this test.
 static unsigned flowPort = RTE_MAX_ETHPORTS, flowIndex, creates, destroys;
+static const rte_device *flowDevice = nullptr;
 static bool isolated, rejectCreate, rejectDestroy;
 static rte_flow *flowHandle() { return reinterpret_cast<rte_flow *>(&flowPort); }
 
@@ -86,6 +89,14 @@ int rte_eth_dev_info_get(uint16_t port, rte_eth_dev_info *info)
     info->if_index = flowIndex;
   }
   return rc;
+}
+
+extern "C" __attribute__((visibility("default")))
+const rte_bus *rte_dev_bus(const rte_device *device)
+{
+  static const auto bus = reinterpret_cast<decltype(&rte_dev_bus)>(
+    dlsym(RTLD_NEXT, "rte_dev_bus"));
+  return device && device == flowDevice ? rte_bus_find_by_name("pci") : bus(device);
 }
 
 extern "C" __attribute__((visibility("default")))
@@ -152,15 +163,19 @@ static void testSteering(const Runtime &runtime)
   RingPort port;
   auto attached = port.init("packet", 128, {{2,0,0,0,0,1}});
   uint16_t id;
-  bool setup = attached.is<void>() && !rte_eth_dev_get_port_by_name(port.name(), &id);
+  rte_eth_dev_info info{};
+  bool setup = attached.is<void>() && !rte_eth_dev_get_port_by_name(port.name(), &id) &&
+    !rte_eth_dev_info_get(id, &info) && info.device && rte_bus_find_by_name("pci");
   ZuCheckRT(setup, log_("create ethdev for hardware steering fixture"));
   if (!setup) return;
   flowIndex = if_nametoindex("net_ring_packet");
+  flowDevice = info.device;
   flowPort = id;
   Device endpoint;
   auto opened = endpoint.init(runtime, port.name(), 128);
   ZuCheckRT(opened.is<void>(), log_("claim private host interface for simulated mlx5"));
   if (opened.is<void>()) {
+    ZuCheckRT(endpoint.device->zeroCopy(), log_("PCI PMD reports zero-copy before start"));
     auto discard = [&endpoint](uint8_t *p, unsigned, ZiRxBurst *) { endpoint.ingress->free(p); };
     rejectCreate = true;
     ZuCheckRT(endpoint.start(discard).is<ZeException>() && !endpoint.device->ready() && !creates,
@@ -176,6 +191,7 @@ static void testSteering(const Runtime &runtime)
     ZuCheckRT(endpoint.stop() && destroys == 2, log_("stop removes only this run's flow"));
     endpoint.device->final();
   }
+  flowDevice = nullptr;
   flowPort = RTE_MAX_ETHPORTS;
 }
 
@@ -314,7 +330,7 @@ static void testPrefix(const Runtime &runtime)
   auto attached = port.init("prefix", 4, {{0x02, 0, 0, 0, 0, 2}});
   ZuCheckRT(attached.is<void>(), log_(errorText(attached.p<ZeException>())));
   if (!attached.is<void>()) return;
-  Device endpoint;
+  Device endpoint{2};
   auto allocated = endpoint.init(runtime, port.name(), 6);
   ZuCheckRT(allocated.is<void>(), log_(errorText(allocated.p<ZeException>())));
   if (!allocated.is<void>()) return;
@@ -324,9 +340,10 @@ static void testPrefix(const Runtime &runtime)
       uint8_t *packet, unsigned length, ZiRxBurst *burst) {
     uint8_t expected[64];
     frame(expected, 0xb0 + received);
-    ordered &= burst && length == sizeof(expected) && !memcmp(packet, expected, sizeof(expected));
+    ordered &= bool(burst) == (received < 2) &&
+      length == sizeof(expected) && !memcmp(packet, expected, sizeof(expected));
     endpoint.ingress->free(packet);
-    if (++received == 3) endpoint.device->wake();
+    if (++received >= 2) endpoint.device->wake();
   });
   ZuCheckRT(started.is<void>(), log_(errorText(started.p<ZeException>())));
   if (!started.is<void>()) return;
@@ -390,23 +407,69 @@ static void testPrefix(const Runtime &runtime)
     }
   for (auto p : blockers) if (p) endpoint.tx->free(p);
   for (auto p : backing) if (p) endpoint.tx->free(p);
-  bool injected = true;
-  for (unsigned i = 0; i < 3; ++i) {
-    uint8_t input[Size];
-    frame(input, 0xb0 + i);
-    injected &= port.inject(native(endpoint.ingress), input);
-  }
-  if (injected) {
+  auto inject = [&endpoint, &port] {
+    bool injected = true;
+    for (unsigned i = 0; i < 3; ++i) {
+      uint8_t input[Size];
+      frame(input, 0xb0 + i);
+      injected &= port.inject(native(endpoint.ingress), input);
+    }
+    return injected;
+  };
+  auto receiveTurn = [&endpoint] {
     ZmSemaphore done;
     endpoint.mx.rxRun([&endpoint, &done] {
       endpoint.device->rx();
       done.post();
     });
     done.wait();
+  };
+  bool injected = inject();
+  if (injected) {
+    receiveTurn();
+    ZuCheckRT(received == 2, log_("Rx quantum bounds the callbacks before a wake"));
+    receiveTurn();
   }
   ZuCheckRT(injected && ordered && received == 3,
-    log_("a three-packet Rx dequeue delivers every packet in order within the burst scope"));
-  ZuCheckRT(endpoint.stop(), log_("stop after all prefix submissions retire"));
+    log_("a three-packet native dequeue delivers its retained suffix on the next turn"));
+  received = 0;
+  injected = inject();
+  if (injected) receiveTurn();
+  ZuCheckRT(endpoint.stop() && injected && received == 2 &&
+      rte_mempool_avail_count(native(endpoint.ingress)) == endpoint.ingress->count,
+    log_("stop returns the staged Rx suffix without delivering it"));
+}
+
+static void testLargeRxQuantum(const Runtime &runtime)
+{
+  ZuTestScopeRT(testLargeRxQuantum);
+  enum { Quantum = 40 };
+  RingPort port;
+  auto attached = port.init("prefix", 64, {{2, 0, 0, 0, 0, 2}});
+  Device endpoint{Quantum};
+  bool opened = attached.is<void>() && endpoint.init(runtime, port.name(), 64).is<void>();
+  ZuCheckRT(opened, log_("provision native Rx scratch for a quantum above 32"));
+  if (!opened) return;
+  unsigned received = 0;
+  auto started = endpoint.start([&endpoint, &received](uint8_t *p, unsigned, ZiRxBurst *) {
+    endpoint.ingress->free(p);
+    if (++received == 1) endpoint.device->wake();
+  });
+  ZuCheckRT(started.is<void>(), log_("start large-quantum receive queue"));
+  if (!started.is<void>()) return;
+  uint8_t input[64];
+  frame(input, 9);
+  bool posted = true;
+  for (unsigned i = 0; i <= Quantum; ++i)
+    posted &= port.inject(native(endpoint.ingress), input);
+  ZuCheckRT(posted, log_("queue enough mbufs to exceed the configured quantum"));
+  if (!posted) return;
+  ZmSemaphore done;
+  endpoint.mx.rxRun([&endpoint, &done] { endpoint.device->rx(); done.post(); });
+  done.wait();
+  ZuCheckRT(received == Quantum && endpoint.stop() &&
+      rte_mempool_avail_count(native(endpoint.ingress)) == endpoint.ingress->count,
+    log_("scratch receive honors the configured quantum and stop releases its suffix"));
 }
 
 static void testPcap(const Runtime &runtime)
@@ -758,6 +821,7 @@ int main(int argc, char **argv)
   ZuTestCall(testSteering, runtime);
   ZuTestCall(testRing, runtime);
   ZuTestCall(testPrefix, runtime);
+  ZuTestCall(testLargeRxQuantum, runtime);
   ZuTestCall(testLivePcap, runtime);
   ZuTestCall(testPcap, runtime);
   ZuTestCall(testManyReturns, runtime);

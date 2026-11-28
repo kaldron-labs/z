@@ -20,8 +20,10 @@ loaders resolve the `ZpktPlugin` initialization entry point.
 ## Modules and named interfaces
 
 Common code in `src` builds versioned `libZpkt`. The module-specific source
-directories `xdp`, `afp` and optional `dpdk` build unversioned libtool modules
-in the existing library installation directory.
+directories `xdp`, `afp`, optional `dpdk`, and optional `sf` build unversioned
+libtool modules in the existing library installation directory. The
+[`sf` backend](INTERFACE.md#solarflare) builds with `z.config -s` after common
+Zpkt, independently of DPDK.
 The installed headers are `ZpktLib.hh`, `Zpkt.hh`, `ZpktPlugin.hh` and `ZpktEnv.hh`.
 Backend headers and the core query header are private.
 

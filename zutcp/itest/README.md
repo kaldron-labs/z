@@ -260,3 +260,23 @@ it reports a TAP skip and exits successfully. A partial fixture configuration or
 fails TAP. Record the output of `ethtool -i "$MLX_IFACE"`,
 `pkg-config --modversion libibverbs libmlx5`, `ip link show "$MLX_IFACE"`, and
 `taskset -pc $$` with physical results.
+
+## Solarflare TCP and UDP
+
+Build `zutcpsftest` with the Solarflare gate enabled and provision the
+[dedicated port and named peer namespace](../../zpkt/itest/README.md#solarflare).
+Use `198.18.17.1/24` locally and `198.18.17.2/24` for the peer, with a 1500-byte
+MTU and a permanent neighbor for each address pointing at the opposite MAC.
+
+```sh
+sudo -n env ZPKT_SF_IFACE="$SF_IFACE" ZPKT_SF_PEER_IFACE="$PEER_IFACE" \
+  ZPKT_SF_PEER_NETNS="$PEER_NS" prove -v zutcp/itest/zutcpsftest
+```
+
+This driver exercises TCP and UDP with kernel sockets in the peer namespace,
+including retained TCP retransmission and another exchange after restart.
+Set `ZPKT_SF_DATAPATH=express` when qualifying that datapath. The fixture
+requires a usable ef_vi device, locked memory, the necessary provider queue
+and hugepage resources, `CAP_NET_ADMIN`, `CAP_NET_RAW` and access to the
+namespace. With all three fixture selectors empty it reports a TAP skip.
+Configured physical results are recorded separately from software acceptance.

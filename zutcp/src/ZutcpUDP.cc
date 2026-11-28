@@ -318,14 +318,18 @@ int MxPlugin::UdpCxn::submit(
   bool multicast = dest.ip().multicast();
   uint8_t hops = multicast ? (m_info.options.ttl() ? uint8_t(m_info.options.ttl()) : 1) : 64;
   uint8_t tos = io.tos.is<uint8_t>() ? io.tos.p<uint8_t>() : 0;
+  bool offload = m_owner->m_udpChksumOffload;
   unsigned wire = writeUDP(frame, capacity, path,
-    m_info.local.port(), dest.port(), length, tos, hops);
+    m_info.local.port(), dest.port(), length, tos, hops, offload);
   if (!wire) return -1;
   uint8_t *loop = nullptr;
   if (multicast && (!m_info.options.multicast() || m_info.options.loopBack()) &&
       wire <= m_owner->m_ingress->size) {
     loop = m_owner->m_ingress->alloc();
-    if (loop) memcpy(loop, frame, wire);
+    if (loop) {
+      memcpy(loop, frame, wire);
+      if (offload) finishUDP(loop + ipHead(path.local.type()), length + 8);
+    }
   }
   TxRetry retry{.spin = !m_parked};
   auto result = m_owner->submitPacket(frame, wire, false, nullptr, &retry);
@@ -502,7 +506,12 @@ void MxPlugin::udp(
 void MxPlugin::receivedUDP(uint8_t *frame, unsigned length, const IPView &ip, ZiRxBurst *burst)
 {
   UDPView udp;
-  if (readUDP(ip, udp)) {
+#if Zutcp_validateChksum
+  bool validate = !m_udpChksumOffload;
+#else
+  constexpr bool validate = false;
+#endif
+  if (readUDP(ip, udp, validate)) {
     ZiSockAddr peer{ip.remote, udp.srcPort};
     auto offset = unsigned(udp.payload.data() - frame);
     auto key = udpKey(ip.local.type(), udp.dstPort);

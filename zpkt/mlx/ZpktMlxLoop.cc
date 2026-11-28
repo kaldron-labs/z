@@ -34,6 +34,10 @@ int Loop::start(BufPool &pool, unsigned rxDepth, unsigned txDepth)
   m_txDepth = txDepth;
   m_rxSize = pool.size;
   refill(pool);
+  if (!m_rxPosted) {
+    stop(pool);
+    return EAGAIN;
+  }
   return 0;
 }
 

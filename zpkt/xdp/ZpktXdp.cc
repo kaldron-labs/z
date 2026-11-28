@@ -146,7 +146,7 @@ public:
   Zu::IO::Result send(uint8_t *, unsigned) override;
   unsigned send(ZuSpan<const TxPacket>) override;
   void rx() override;
-  unsigned pollTx() override { return ready() ? reapTx() : 0; }
+  unsigned pollTx() override { return ready() ? reapTx(mx()->txQuantum()) : 0; }
   unsigned allQueues(Ztc::QueueMgr::AllFn) const override;
 
   void reserveTxPools(ZuSpan<Zi::IOBufPool *const> pools) override {
@@ -190,7 +190,7 @@ public:
       new (txPools.push()) ZmRef<Zi::IOBufPool>{reserve};
     }
     auto created = UMem::create(txPools.cspan(), ingress, mtu(),
-      tcpChksumAvailable(ifindex()));
+      txChksumAvailable(ifindex()));
     if (created.is<ZeException>()) return ZuMv(created).p<ZeException>();
     auto arena = ZuMv(created).p<ZmRef<UMem>>();
     const auto &layout = arena->layout();
@@ -381,8 +381,10 @@ private:
     auto attached = m_attachment.attach(ifindex(), m_program);
     if (attached.is<ZeException>()) return attached;
 
-    tcpChksumOffload(m_queues[0]->owner.txMetadata() &&
-      m_queues[0]->service.zeroCopy() && tcpChksumAvailable(ifindex()));
+    bool offload = m_queues[0]->owner.txMetadata() &&
+      m_queues[0]->service.zeroCopy() && txChksumAvailable(ifindex());
+    tcpChksumOffload(offload);
+    udpChksumOffload(offload);
     m_txConsumed = m_queues[0]->service.tx().consumed();
     m_txExit = m_txExited = 0;
     m_ioState = Active;
@@ -569,7 +571,7 @@ private:
 #endif
     return m_queues[0]->owner.comp().available();
   }
-  unsigned reapTx();
+  unsigned reapTx(unsigned budget = Quantum);
 
 
   enum { Quantum = 64, End = unsigned(-1) };
@@ -631,14 +633,15 @@ void Nif::status()
     index = ifindex(), state = Engine::state(), mtu = mtu(),
     address = mac, allocated = allocated(), copy = !zeroCopy(),
     queues = rxQueues(), rxDesc = m_rxRingCount, txDesc = m_txRingCount,
-    tcpOffload = tcpChksumOffload()
+    tcpOffload = tcpChksumOffload(), udpOffload = udpChksumOffload()
   ](auto &out) {
     out << "AF_XDP ifindex " << ZuBoxed(index) << " state " << ZuBoxed(state)
       << " MTU " << ZuBoxed(mtu) << " MAC " << address
       << " mode " << (allocated ? (copy ? "copy" : "zero-copy") : "unallocated")
       << " Rx queues " << ZuBoxed(queues) << " Rx descriptors per queue " << ZuBoxed(rxDesc)
       << " Tx descriptors " << ZuBoxed(txDesc)
-      << " TCP checksum " << (tcpOffload ? "offload" : "offload unavailable");
+      << " TCP checksum " << (tcpOffload ? "offload" : "offload unavailable")
+      << " UDP checksum " << (udpOffload ? "offload" : "offload unavailable");
   }));
 }
 
@@ -711,6 +714,14 @@ ZuInline void Nif::prepareTx(
       options = XDP_TX_METADATA;
     }
   }
+  if (!options && configuredUDPChksumOffload()) {
+    UdpTx udp;
+    if (udp.init(packet, length)) {
+      txChksumMetadata(packet, uint16_t(udp.udp), 6);
+      length = udp.wire;
+      options = XDP_TX_METADATA;
+    }
+  }
   auto &entry = ring.entry(i);
   entry = {address, length, options};
 #ifdef ZPKT_XDP_TEST
@@ -745,7 +756,9 @@ Zu::IO::Result Nif::send(uint8_t *packet, unsigned length)
 
 unsigned Nif::send(ZuSpan<const TxPacket> packets)
 {
-  unsigned count = packets.length() < MaxTxBatch ? packets.length() : MaxTxBatch;
+  if (!ready()) return 0;
+  unsigned count = mx()->txQuantum();
+  if (packets.length() < count) count = packets.length();
   if (!count || send(packets[0].data, packets[0].length) != Zi::OK) return 0;
   auto &ring = m_queues[0]->service.tx();
   unsigned accepted = 1, target = 2;
@@ -846,7 +859,8 @@ unsigned Nif::consumeRx(Queue &queue, bool deliver)
   auto &ring = queue.service.rx();
   const auto &layout = m_arena->layout();
   unsigned limit = ring.available();
-  if (limit > Quantum) limit = Quantum;
+  unsigned budget = deliver ? mx()->rxQuantum() : unsigned(Quantum);
+  if (limit > budget) limit = budget;
   if (!limit) return 0;
   ZiRxBurst burst;
   unsigned n = 0;
@@ -878,14 +892,14 @@ unsigned Nif::consumeRx(Queue &queue, bool deliver)
   return n;
 }
 
-unsigned Nif::reapTx()
+unsigned Nif::reapTx(unsigned budget)
 {
 #ifdef ZPKT_XDP_TEST
   if (!ZpktTestXdpCQ()) return 0;
 #endif
   unsigned count = 0;
   auto &ring = m_queues[0]->owner.comp();
-  auto n = ring.reserve(Quantum);
+  auto n = ring.reserve(budget);
   const auto &layout = m_arena->layout();
   for (unsigned i = 0; i < n; ++i) {
     auto address = ring.entry(i);

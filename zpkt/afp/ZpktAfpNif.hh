@@ -17,6 +17,7 @@
 #include <sys/socket.h>
 
 #include <zlib/ZmLock.hh>
+#include <zlib/ZtArray.hh>
 #include <zlib/Zpkt.hh>
 
 #include "ZpktAfpCf.hh"
@@ -54,7 +55,6 @@ public:
   unsigned allQueues(Ztc::QueueMgr::AllFn) const override;
 
 private:
-  enum { RxBurst = 32 };
   enum { Ready = 1, Armed = 2, FinishWaiting = 4, Writer = 8 };
   enum { Receive = 1, Transmit, Wait };
   enum { BypassOff, BypassOn, BypassUnsupported };
@@ -87,14 +87,14 @@ private:
   unsigned send(ZuSpan<const TxPacket>, Zu::IO::Result &);
   uint64_t sampleDrops() const; // caller holds m_observe
 
-  struct RxControl {
-    alignas(cmsghdr) unsigned char data[CMSG_SPACE(sizeof(tpacket_auxdata))];
+  struct RxSlot {
+    iovec	iov;
+    sockaddr_ll	addr;
+    alignas(cmsghdr) unsigned char control[CMSG_SPACE(sizeof(tpacket_auxdata))];
   };
   struct RxVectors {
-    mmsghdr	msg[RxBurst]{};
-    iovec	iov[RxBurst]{};
-    sockaddr_ll	addr[RxBurst]{};
-    RxControl	control[RxBurst];
+    ZtArray<mmsghdr, ZtArrayHeapID<"Zpkt.Afp.RxMessages">> msg;
+    ZtArray<RxSlot, ZtArrayHeapID<"Zpkt.Afp.RxSlots">> slots;
   };
   struct TxVectors {
     mmsghdr	msg[MaxTxBatch]{};
@@ -121,6 +121,7 @@ private:
 
   alignas(Zm::CacheLineSize) TxVectors m_tx;
   ZmAtomic<unsigned>	m_pending{0};
+  unsigned		m_txHead = 0, m_txTail = 0;
   uint64_t		m_txAccepted = 0, m_txBytes = 0, m_txRetired = 0, m_txRetiredBytes = 0;
 };
 

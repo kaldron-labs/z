@@ -16,7 +16,7 @@
 
 #include <zlib/ZePlatform.hh>
 
-
+#include <zlib/ZutcpChecksum.hh>
 #include <zlib/ZutcpIP.hh>
 
 namespace Zutcp {
@@ -423,7 +423,7 @@ bool readIP(ZuBSpan frame, IPView &view)
 
 unsigned writeUDP(
   uint8_t *frame, unsigned capacity, const IPPath &path, uint16_t srcPort, uint16_t dstPort,
-  unsigned payload, uint8_t tos, uint8_t hops)
+  unsigned payload, uint8_t tos, uint8_t hops, bool offload)
 {
   if (!dstPort || payload > 65535 - 8) return 0;
   unsigned length = payload + 8;
@@ -433,14 +433,18 @@ unsigned writeUDP(
   put16(udp, srcPort);
   put16(udp + 2, dstPort);
   put16(udp + 4, length);
-  put16(udp + 6, 0);
-  auto check = checksum(sum(udp, length,
-    transportSum(path.local, path.remote, length, IPPROTO_UDP)));
-  put16(udp + 6, check ? check : 65535);
+  put16(udp + 6, checksum(transportSum(path.local, path.remote, length, IPPROTO_UDP)) ^ 0xffff);
+  if (!offload) finishUDP(udp, length);
   return wire;
 }
 
-bool readUDP(const IPView &ip, UDPView &view)
+void finishUDP(uint8_t *udp, unsigned length)
+{
+  auto check = TCPChecksum::sum(udp, length) ^ 0xffff;
+  put16(udp + 6, check ? check : 65535);
+}
+
+bool readUDP(const IPView &ip, UDPView &view, bool validate)
 {
   auto family = ip.local.type();
   if (ip.protocol != IPPROTO_UDP || ip.payload.length() < 8 ||
@@ -450,10 +454,12 @@ bool readUDP(const IPView &ip, UDPView &view)
   unsigned length = get16(udp + 4);
   uint16_t dstPort = get16(udp + 2);
   if (length < 8 || length > ip.payload.length() || !dstPort) return false;
-  if (!get16(udp + 6)) {
-    if (family == ZiIPType::V6) return false;
-  } else if (checksum(sum(udp, length,
-      transportSum(ip.local, ip.remote, length, IPPROTO_UDP)))) return false;
+  if (validate) {
+    if (!get16(udp + 6)) {
+      if (family == ZiIPType::V6) return false;
+    } else if (checksum(TCPChecksum::sum(udp, length) +
+	transportSum(ip.local, ip.remote, length, IPPROTO_UDP))) return false;
+  }
   view = {uint16_t(get16(udp)), dstPort, {udp + 8, length - 8}};
   return true;
 }

@@ -42,6 +42,12 @@ EXTRA_DIST = README.md zutcpipfixture.sh zutcppairfixture.sh zutcpmxfixture.sh \
 	zutcpappfixture.sh zutcpmxlossfixture.sh zutcprecovery.py zutcpoptions.py zutcptfo.py \
 	zutcpudpfixture.sh zutcpafpfixture.sh
 
+if SF
+noinst_PROGRAMS += zutcpsftest
+zutcpsftest_SOURCES = zutcpsftest.cc
+zutcpsftest_CPPFLAGS = $(AM_CPPFLAGS) \
+	-DZUTCP_SF_MODULE='"$(abs_top_builddir)/zpkt/sf/.libs/libZpkt_sf.so"'
+endif
 if MLX
 noinst_PROGRAMS += zutcpmlxtest
 zutcpmlxtest_SOURCES = zutcpmlxtest.cc

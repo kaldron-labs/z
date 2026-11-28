@@ -154,3 +154,25 @@ the driver and firmware with `ethtool -i`, and the receive miss counters
 with `ethtool -S` where exposed. Collect driver counters before and after
 the packet test and record unavailable counters as such. Record CPU
 affinity with `taskset -pc $$` in the launching shell.
+
+## Solarflare
+
+Build `zpktsf_test` with `z.config -s` and the matching OpenOnload SDK.
+Use a dedicated Solarflare Ethernet port and cable it to a separate peer
+interface in an existing named network namespace. Set the Solarflare MTU to
+1500 and ensure the peer can transmit frames with two VLAN tags. Configure
+IPv4 addresses on the link for the host protocol probe.
+Set the local port, peer interface and namespace when invoking the test.
+
+```sh
+sudo -n env ZPKT_SF_IFACE="$SF_IFACE" ZPKT_SF_PEER_IFACE="$PEER_IFACE" \
+  ZPKT_SF_PEER_NETNS="$PEER_NS" prove -v zpkt/itest/zpktsf_test
+```
+
+To select Express for qualification, also set `ZPKT_SF_DATAPATH=express`.
+The configured port must support requested promiscuous sniff. The test needs
+the ef_vi device, sufficient locked memory, the provider's queue resources,
+`CAP_NET_ADMIN` and `CAP_NET_RAW`, and permission to enter the peer namespace.
+Record the adapter and firmware, SDK and driver version, negotiated modes and
+queue depths, steering, MTU and affinity. Empty or absent fixture selectors
+produce a successful TAP skip. A partial or invalid configured fixture fails.

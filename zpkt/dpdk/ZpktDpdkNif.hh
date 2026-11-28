@@ -62,7 +62,7 @@ public:
 private:
   using Result = ZuUnion<void, ZeException>;
   using Pools = ZtArray<ZmRef<BufPool>, ZtArrayHeapID<"Zpkt.Dpdk.Pools">>;
-  enum { Burst = 32, NoPort = RTE_MAX_ETHPORTS };
+  enum { Burst = 32, RxBurstAlign = 32, NoPort = RTE_MAX_ETHPORTS };
 
   void start_() override;
   void stop_() override;
@@ -76,6 +76,8 @@ private:
   unsigned drainTx(unsigned budget);
   void cleanTx();
   unsigned receive(bool deliver);
+  unsigned receive(rte_mbuf **, unsigned request, unsigned quantum);
+  void deliverRx(rte_mbuf **, unsigned count);
   unsigned block(unsigned delay);
   void returned();
 
@@ -99,6 +101,8 @@ private:
   mutable ZmAtomic<unsigned> m_rxDepthRequested{0};
   ZmAtomic<unsigned> m_rxDepth{0};
   int		m_rxFD = -1;
+  rte_mbuf	*m_rxSuffix[RxBurstAlign];
+  unsigned	m_rxPos = 0, m_rxEnd = 0;
 
   alignas(Zm::CacheLineSize) unsigned m_txOutstanding = 0;
   unsigned	m_txCapacity = 0;

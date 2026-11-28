@@ -76,6 +76,10 @@ Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
 ## Quick commands
 
 - `./z.config /opt/z` configures the build with a prefix; use `./z.config -h` for options. Common flags include `-c` to rerun `autoreconf`, `-d` for debug, `-L` for clang, `-G` to disable Gtk, `-P` to disable PostgreSQL, and `-m` for MinGW. On Linux, `-M` enables Mellanox support.
+- On Linux, `./z.config -s /opt/z` adds the Solarflare packet plugin. Install
+  the ef_vi SDK first. Rebuild the Autotools files with `-c` after changing
+  build inputs. The private backend lives under `zpkt/sf` and builds after
+  common Zpkt independently of the DPDK setting.
 - `make -j8` builds all enabled modules plus their test binaries.
 - `make install` installs libraries/headers into the configured prefix.
 - `make test` runs tests.

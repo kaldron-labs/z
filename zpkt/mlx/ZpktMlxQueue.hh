@@ -13,6 +13,7 @@
 #include <zlib/ZpktLib.hh>
 #endif
 
+#include <zlib/ZuSpan.hh>
 #include <zlib/ZtArray.hh>
 
 #include "ZpktMlxPool.hh"
@@ -27,6 +28,7 @@ public:
   int close(); // both service owners quiesced
   bool open() const { return m_channel; }
   bool steered() const { return m_flow; }
+  bool udpChksumOffload() const { return m_udpChksumOffload; }
 
   int refill(BufPool &); // Rx owner
   unsigned rxPosted() const { return m_rx.pending(); }
@@ -36,8 +38,10 @@ public:
   int fd() const { return m_channel->fd; }
 
   int send(Slot *, const uint8_t *, unsigned); // Tx owner
+  bool stageTx(Slot *, const uint8_t *, unsigned);
+  int pushTx();
   int retire(Completion *, unsigned, int &error);
-  unsigned txPending() const { return m_tx.pending(); }
+  unsigned txPending() const { return unsigned(m_txPosted - m_txRetired); }
 
 private:
   struct Work {
@@ -59,13 +63,24 @@ private:
     unsigned	m_head = 0, m_pending = 0;
   };
 
+  void emitTx(bool signalled);
+  Completion takeTx();
+
   ibv_comp_channel	*m_channel = nullptr;
   ibv_cq		*m_rxCQ = nullptr, *m_txCQ = nullptr;
   ibv_qp		*m_qp = nullptr;
   ibv_qp_ex		*m_txQP = nullptr;
   ibv_flow		*m_flow = nullptr;
+  bool			m_rxArmed = false;
+  bool			m_udpChksumOffload = false;
   alignas(Zm::CacheLineSize) WorkSet m_rx;
-  alignas(Zm::CacheLineSize) WorkSet m_tx;
+  alignas(Zm::CacheLineSize)
+    ZtArray<Completion, ZtArrayHeapID<"Zpkt.Mlx.TxWork">> m_txWork;
+  uint64_t		m_txPosted = 0, m_txCompleted = 0, m_txRetired = 0;
+  unsigned		m_txHead = 0, m_txTail = 0, m_txBegin = 0;
+  unsigned		m_txStaged = 0, m_txLast = 0;
+  const uint8_t		*m_txData = nullptr;
+  bool			m_txFault = false;
 };
 
 } // namespace Zpkt::Mlx

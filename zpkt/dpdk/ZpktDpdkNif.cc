@@ -26,6 +26,7 @@
 #include <zlib/ZuBox.hh>
 #include <zlib/ZmAssert.hh>
 #include <zlib/ZmGuard.hh>
+#include <zlib/ZmScratch.hh>
 #include <zlib/ZiLog.hh>
 #include <zlib/ZiMultiplex.hh>
 #include <zlib/ZpktNif.hh>
@@ -159,7 +160,8 @@ Nif::Nif(EAL &eal, ZiMultiplex *mx, const NifCf &config, bool loopback)
       if (minRxSize < 0) throw deviceError("invalid AF_PACKET capture ring geometry", -minRxSize);
     }
     auto bus = info.device ? rte_dev_bus(info.device) : nullptr;
-    bool virtualPort = bus && !strcmp(rte_bus_name(bus), "vdev");
+    auto busName = bus ? rte_bus_name(bus) : "";
+    bool virtualPort = !strcmp(busName, "vdev");
     // Software-only ethdevs (e.g. memif) have no hardware Rx queues to steer.
     if (!ring && !pcap && (minRxSize || info.if_index || !virtualPort) &&
         !dedicatedPCI(info.device)) {
@@ -177,11 +179,12 @@ Nif::Nif(EAL &eal, ZiMultiplex *mx, const NifCf &config, bool loopback)
     nifInfo(geometry);
     m_port = port;
     tcpChksumOffload(bool(info.tx_offload_capa & RTE_ETH_TX_OFFLOAD_TCP_CKSUM));
+    udpChksumOffload(bool(info.tx_offload_capa & RTE_ETH_TX_OFFLOAD_UDP_CKSUM));
     wakeFD(fd);
     m_ring = ring;
     m_pcap = pcap;
     m_afPacketMinRxSize = minRxSize;
-    zeroCopy(m_ring);
+    zeroCopy(ring || !strcmp(busName, "pci"));
   } catch (...) {
     if (m_ingressFD >= 0) close(m_ingressFD);
     m_eal.release(port);
@@ -359,7 +362,8 @@ Nif::Result Nif::activate()
   }
   rte_eth_conf config{};
   config.rxmode.mtu = mtu();
-  config.txmode.offloads = info.tx_offload_capa & RTE_ETH_TX_OFFLOAD_TCP_CKSUM;
+  constexpr auto txChecksums = RTE_ETH_TX_OFFLOAD_TCP_CKSUM | RTE_ETH_TX_OFFLOAD_UDP_CKSUM;
+  config.txmode.offloads = info.tx_offload_capa & txChecksums;
   config.rxmode.offloads = info.rx_offload_capa & RTE_ETH_RX_OFFLOAD_TCP_CKSUM;
   // Try arrival interrupts where available. Software PMDs may also accept
   // this setting and supply no interrupt fd.
@@ -375,12 +379,21 @@ Nif::Result Nif::activate()
     config.rxmode.offloads = 0;
     rc = rte_eth_dev_configure(m_port, 1, 1, &config);
   }
+  if ((rc == -ENOTSUP || rc == -EINVAL) && config.txmode.offloads == txChecksums) {
+    config.txmode.offloads = RTE_ETH_TX_OFFLOAD_TCP_CKSUM;
+    rc = rte_eth_dev_configure(m_port, 1, 1, &config);
+    if (rc == -ENOTSUP || rc == -EINVAL) {
+      config.txmode.offloads = RTE_ETH_TX_OFFLOAD_UDP_CKSUM;
+      rc = rte_eth_dev_configure(m_port, 1, 1, &config);
+    }
+  }
   if ((rc == -ENOTSUP || rc == -EINVAL) && config.txmode.offloads) {
     config.txmode.offloads = 0;
     rc = rte_eth_dev_configure(m_port, 1, 1, &config);
   }
   if (rc) return deviceError("configure Ethernet port", -rc);
   tcpChksumOffload(bool(config.txmode.offloads & RTE_ETH_TX_OFFLOAD_TCP_CKSUM));
+  udpChksumOffload(bool(config.txmode.offloads & RTE_ETH_TX_OFFLOAD_UDP_CKSUM));
   auto rx = info.default_rxconf;
   unsigned rxCount = m_rxPool->count;
   if (!m_ring && !m_pcap && !m_afPacketMinRxSize) {
@@ -482,6 +495,10 @@ void Nif::stop_()
 
 void Nif::quiesceRx(unsigned left)
 {
+  if (m_rxPos < m_rxEnd) {
+    rte_pktmbuf_free_bulk(m_rxSuffix + m_rxPos, m_rxEnd - m_rxPos);
+    m_rxPos = m_rxEnd;
+  }
   if (left) {
     // The ring PMD does not drain its backing rings on stop. After the peer
     // stops publishing, one ingress-pool capacity covers all posted buffers.
@@ -570,10 +587,12 @@ Zu::IO::Result Nif::send(uint8_t *packet, unsigned length)
 unsigned Nif::send(ZuSpan<const TxPacket> packets)
 {
   if (!ready()) return 0;
-  unsigned count = RTE_MIN(packets.length(), uint64_t(MaxTxBatch));
+  unsigned count = RTE_MIN(packets.length(), uint64_t(mx()->txQuantum()));
   count = RTE_MIN(count, m_txCapacity - m_txOutstanding);
   if (!count) return 0;
-  rte_mbuf *mbufs[MaxTxBatch];
+  if (ZuUnlikely((ZmStackAvail()>>2) < count * sizeof(rte_mbuf *) + alignof(rte_mbuf *)))
+    return send(packets[0].data, packets[0].length) == Zi::OK;
+  auto mbufs = ZmScratch(rte_mbuf *, count);
   unsigned prepared = 0;
   for (; prepared < count; ++prepared) {
     const auto &packet = packets[prepared];
@@ -582,7 +601,7 @@ unsigned Nif::send(ZuSpan<const TxPacket> packets)
     mbufs[prepared] = slot->mbuf;
   }
   if (!prepared) return 0;
-  unsigned accepted = rte_eth_tx_burst(m_port, 0, mbufs, prepared);
+  unsigned accepted = rte_eth_tx_burst(m_port, 0, mbufs.data(), prepared);
   m_txOutstanding += accepted;
   while (prepared > accepted) refuseTx(BufPool::slot(mbufs[--prepared]));
   return accepted;
@@ -623,6 +642,18 @@ ZuInline Zu::IO::Result Nif::prepareTx(uint8_t *packet, unsigned length, Slot *&
       // The NIC supplies Ethernet minimum-frame padding after checksum work.
       // Do not include software padding in the offloaded transport extent.
       mbuf->data_len = mbuf->pkt_len = head.l2_len + size;
+      return Zi::OK;
+    }
+  }
+  if (configuredUDPChksumOffload()) {
+    UdpTx udp;
+    if (udp.init(packet, length)) {
+      mbuf->l2_len = udp.ip;
+      mbuf->l3_len = udp.udp - udp.ip;
+      mbuf->l4_len = 8;
+      mbuf->ol_flags |= RTE_MBUF_F_TX_UDP_CKSUM |
+	(udp.v6 ? RTE_MBUF_F_TX_IPV6 : RTE_MBUF_F_TX_IPV4);
+      mbuf->data_len = mbuf->pkt_len = udp.wire;
     }
   }
   return Zi::OK;
@@ -672,10 +703,11 @@ unsigned Nif::drainTx(unsigned budget)
 unsigned Nif::pollTx()
 {
   if (!ready() || !m_txOutstanding) return 0;
-  auto retired = drainTx(Burst);
-  if (m_txOutstanding && retired < Burst) {
+  unsigned budget = RTE_MIN(mx()->txQuantum(), unsigned(Burst));
+  auto retired = drainTx(budget);
+  if (m_txOutstanding && retired < budget) {
     cleanTx();
-    retired += drainTx(Burst - retired);
+    retired += drainTx(budget - retired);
   }
   if (!m_txOutstanding || retired || !mx()->stopping()) {
     m_stopDeadline = {};
@@ -695,13 +727,50 @@ unsigned Nif::pollTx()
 
 unsigned Nif::receive(bool deliver)
 {
-  rte_mbuf *packets[Burst];
-  unsigned count = rte_eth_rx_burst(m_port, 0, packets, Burst);
+  if (!deliver) {
+    auto count = rte_eth_rx_burst(m_port, 0, m_rxSuffix, RxBurstAlign);
+    rte_pktmbuf_free_bulk(m_rxSuffix, count);
+    return count;
+  }
+  unsigned quantum = RTE_MIN(mx()->rxQuantum(), m_rxPool->count);
+  if (m_rxPos < m_rxEnd) {
+    auto count = RTE_MIN(quantum, m_rxEnd - m_rxPos);
+    auto packets = m_rxSuffix + m_rxPos;
+    m_rxPos += count;
+    deliverRx(packets, count);
+    return count;
+  }
+  if (quantum <= RxBurstAlign) return receive(m_rxSuffix, RxBurstAlign, quantum);
+
+  // Vector PMDs need aligned bursts. Fit the request to the current stack
+  // before creating scratch so it never falls back to the heap here.
+  auto request = (quantum + RxBurstAlign - 1) & ~(RxBurstAlign - 1U);
+  if (ZuUnlikely((ZmStackAvail()>>2) < request * sizeof(rte_mbuf *) + alignof(rte_mbuf *)))
+    return receive(m_rxSuffix, RxBurstAlign, quantum);
+  auto packets = ZmScratch(rte_mbuf *, request);
+  return receive(packets.data(), request, quantum);
+}
+
+unsigned Nif::receive(rte_mbuf **packets, unsigned request, unsigned quantum)
+{
+  unsigned count = rte_eth_rx_burst(m_port, 0, packets, request);
   if (!count) return 0;
+  auto turn = RTE_MIN(count, quantum);
+  deliverRx(packets, turn);
+  if (count > turn) {
+    m_rxPos = 0;
+    m_rxEnd = count - turn;
+    memmove(m_rxSuffix, packets + turn, m_rxEnd * sizeof(*packets));
+  }
+  return turn;
+}
+
+void Nif::deliverRx(rte_mbuf **packets, unsigned count)
+{
   ZiRxBurst burst;
   for (unsigned i = 0; i < count; ++i) {
     auto mbuf = packets[i];
-    if (deliver && i + 1 < count) {
+    if (i + 1 < count) {
       auto next = packets[i + 1];
       rte_prefetch0(next);
       rte_prefetch0(rte_pktmbuf_mtod(next, const void *));
@@ -716,7 +785,7 @@ unsigned Nif::receive(bool deliver)
       mbuf->data_off += RTE_VLAN_HLEN;
       data += RTE_VLAN_HLEN;
     }
-    if (deliver && m_active && mbuf->nb_segs == 1 &&
+    if (m_active && mbuf->nb_segs == 1 &&
         (mbuf->ol_flags & RTE_MBUF_F_RX_L4_CKSUM_MASK) != RTE_MBUF_F_RX_L4_CKSUM_BAD &&
 	mbuf->data_len == mbuf->pkt_len && mbuf->pkt_len &&
 	mbuf->pkt_len <= m_rxPool->size &&
@@ -728,7 +797,6 @@ unsigned Nif::receive(bool deliver)
       rte_pktmbuf_free(mbuf);
     }
   }
-  return count;
 }
 
 void Nif::returned()
@@ -799,14 +867,16 @@ void Nif::status()
   ZiLOG(Info, "Zpkt.Dpdk", ([
     name = m_config.port, state = state(), index = ifindex(), mtu = mtu(),
     address = ZuCArray<RTE_ETHER_ADDR_FMT_SIZE>{mac},
-    mode = m_ring ? "zero-copy" : (m_pcap || m_afPacketMinRxSize) ? "copy" : "unverified",
+    mode = zeroCopy() ? "zero-copy" : (m_pcap || m_afPacketMinRxSize) ? "copy" : "unverified",
     guarded = m_ingressFD >= 0, catchAll = !!m_flow, captureFrames = m_captureFrames,
-    started = m_started, rxDesc = m_rxDesc, txDesc = m_txDesc, tcpOffload = configuredTCPChksumOffload()
+    started = m_started, rxDesc = m_rxDesc, txDesc = m_txDesc,
+    tcpOffload = configuredTCPChksumOffload(), udpOffload = configuredUDPChksumOffload()
   ](auto &out) {
     out << "DPDK " << name << " state " << ZuBoxed(state)
       << " ifindex " << ZuBoxed(index) << " MTU " << ZuBoxed(mtu)
       << " MAC " << address << " mode " << mode
-      << " TCP checksum " << (tcpOffload ? "offload" : "offload unavailable");
+      << " TCP checksum " << (tcpOffload ? "offload" : "offload unavailable")
+      << " UDP checksum " << (udpOffload ? "offload" : "offload unavailable");
     if (guarded) out << " netdev ingress guarded";
     if (catchAll) out << " Ethernet catch-all to queue 0";
     if (captureFrames) out << " PACKET_RX_RING frames " << ZuBoxed(captureFrames);

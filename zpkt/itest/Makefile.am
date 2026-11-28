@@ -44,6 +44,12 @@ zpktwaketest_LDFLAGS = $(AM_LDFLAGS) $(XDP_PRIVATE_LINK)
 zpktfiltertest_LDFLAGS = $(AM_LDFLAGS) $(XDP_PRIVATE_LINK)
 zpktlooptest_SOURCES = zpktlooptest.cc zpktlog.hh
 
+if SF
+noinst_PROGRAMS += zpktsf_test
+zpktsf_test_SOURCES = zpktsf_test.cc
+zpktsf_test_CPPFLAGS = $(AM_CPPFLAGS) \
+	-DZPKT_SF_MODULE='"$(abs_top_builddir)/zpkt/sf/.libs/libZpkt_sf.so"'
+endif
 if MLX
 noinst_PROGRAMS += zpktmlx_test
 zpktmlx_test_SOURCES = zpktmlx_test.cc

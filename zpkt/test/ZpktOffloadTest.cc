@@ -12,6 +12,7 @@
 #include <zlib/ZuTestUtil.hh>
 #include <zlib/ZtArray.hh>
 #include <zlib/Zpkt.hh>
+#include <zlib/ZpktNif.hh>
 #include <zlib/ZpktTx.hh>
 #include <zlib/ZpktUMem.hh>
 #include <zlib/ZpktPool.hh>
@@ -90,6 +91,37 @@ static void testBounds()
   ZuCheck(!layout.init(frame, sizeof(frame)));
 }
 
+static void testUDPMetadata()
+{
+  ZuTestScope(testUDPMetadata);
+  for (bool v6 : {false, true}) {
+    uint8_t backing[sizeof(xsk_tx_metadata) + 2 + 72]{};
+    auto frame = backing + sizeof(xsk_tx_metadata) + 2;
+    put16(frame + 12, ETH_P_8021Q);
+    put16(frame + 16, v6 ? ETH_P_IPV6 : ETH_P_IP);
+    unsigned ip = 18, udp = ip + (v6 ? 40 : 20);
+    auto head = frame + ip;
+    head[0] = v6 ? 0x60 : 0x45;
+    head[v6 ? 6 : 9] = IPPROTO_UDP;
+    put16(head + (v6 ? 4 : 2), v6 ? 9 : 29);
+    put16(frame + udp + 4, 9);
+    put16(frame + udp + 6, 0x1234);
+    Zpkt::UdpTx layout;
+    bool parsed = layout.init(frame, 72);
+    ZuCheck(parsed && layout.ip == ip && layout.udp == udp && layout.wire == udp + 9);
+    if (!parsed) continue;
+    txChksumMetadata(frame, uint16_t(layout.udp), 6);
+    xsk_tx_metadata metadata;
+    memcpy(&metadata, frame - sizeof(metadata), sizeof(metadata));
+    ZuCheck(metadata.flags == XDP_TXMD_FLAGS_CHECKSUM &&
+      metadata.request.csum_start == udp && metadata.request.csum_offset == 6 &&
+      frame[udp + 6] == 0x12 && frame[udp + 7] == 0x34);
+    ZuCheck(!layout.init(frame, udp + 8));
+    put16(frame + udp + 4, 8);
+    ZuCheck(!layout.init(frame, 72));
+  }
+}
+
 static void testCapabilityReply()
 {
   ZuTestScope(testCapabilityReply);
@@ -124,8 +156,8 @@ static void testCapabilityReply()
   memcpy(RTA_DATA(attr), &family, sizeof(family));
   bytes = {reinterpret_cast<uint8_t *>(&message), message.header.nlmsg_len};
   ZuCheck(genlScalar(bytes, GENL_ID_CTRL, 7, CTRL_ATTR_FAMILY_ID, 2) == family);
-  ZuCheck(!tcpChksumAvailable(0));
-  ZuCheck(!tcpChksumAvailable(unsigned(-1)));
+  ZuCheck(!txChksumAvailable(0));
+  ZuCheck(!txChksumAvailable(unsigned(-1)));
 }
 
 static void testArena()
@@ -174,6 +206,7 @@ int main(int argc, char **argv)
   ZuTestMain();
   ZuTestCall(testMetadata);
   ZuTestCall(testBounds);
+  ZuTestCall(testUDPMetadata);
   ZuTestCall(testCapabilityReply);
   ZuTestCall(testArena);
 }

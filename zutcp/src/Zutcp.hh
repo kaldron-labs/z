@@ -17,6 +17,10 @@
 #define ZutcpPassiveCacheSize 32
 #endif
 
+#ifndef Zutcp_validateChksum
+#define Zutcp_validateChksum 0
+#endif
+
 #include <stdint.h>
 
 #include <zlib/ZuSpan.hh>
@@ -579,6 +583,7 @@ private:
   ZmRef<Zpkt::Nif>			m_xdp;
   unsigned				m_mtu = 0;
   bool					m_tcpChksumOffload = false;
+  bool					m_udpChksumOffload = false;
 
   // Registered backing and native packet allocators.
   unsigned				m_ingressCount = 0;

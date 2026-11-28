@@ -34,6 +34,7 @@
 
 #include <zlib/ZtcQueue.hh>
 #include <zlib/ZiIOContext.hh>
+#include <zlib/ZiMxParams.hh>
 
 namespace Zpkt {
 
@@ -67,7 +68,7 @@ struct TxPacket {
   unsigned	length;
 };
 
-enum { MaxTxBatch = 64 };
+enum { MaxTxBatch = ZiMxParams::MaxTxQuantum };
 
 // The caller drives Rx/Tx on their respective single owners. Allocation/free
 // may run on other threads. Allocation holds backing until explicit pool return;
@@ -100,8 +101,9 @@ public:
   ZuBSpan mac() const { return m_mac; }
 
   bool zeroCopy() const { return m_flags & NifFlags::ZeroCopy(); }
-  // Active TCP checksum offload configuration, queried after start.
+  // Active transport checksum offload configuration, queried after start.
   bool tcpChksumOffload() const { return ready() && m_tcpChksumOffload; }
+  bool udpChksumOffload() const { return ready() && m_udpChksumOffload; }
 
   bool start(RecvFn, StopFn txStopped = {});
   void start(RecvFn, StopFn txStopped, StartFn completion);
@@ -133,7 +135,7 @@ public:
   // OK acquires the device lease. Keep bytes immutable until retirement.
   // NotReady indicates temporary pressure. IOError indicates terminal failure.
   virtual Zu::IO::Result send(uint8_t *packet, unsigned length) = 0;
-  // Tx owner: accepts exactly the leading entries up to MaxTxBatch.
+  // Tx owner: accepts a prefix of at most the multiplexer Tx quantum.
   // Refused entries retain their caller leases and can be resubmitted.
   virtual unsigned send(ZuSpan<const TxPacket>) = 0;
   virtual unsigned pollTx() = 0;
@@ -153,6 +155,8 @@ protected:
   }
   void tcpChksumOffload(bool on) { m_tcpChksumOffload = on; }
   bool configuredTCPChksumOffload() const { return m_tcpChksumOffload; }
+  void udpChksumOffload(bool on) { m_udpChksumOffload = on; }
+  bool configuredUDPChksumOffload() const { return m_udpChksumOffload; }
 
   void resetInfo();
   void final_();
@@ -164,6 +168,7 @@ protected:
     m_receive(packet, length, burst);
   }
   void clearCallbacks() { m_receive = {}; m_txStopped = {}; }
+  StopFn takeTxStopped() { return ZuMv(m_txStopped); }
   void notifyTxStopped() { if (m_txStopped) m_txStopped(); }
   void finishCallbacks() {
     auto txStopped = ZuMv(m_txStopped);
@@ -191,6 +196,7 @@ protected:
 private:
   virtual void start_() = 0;
   virtual void stop_() = 0;
+  virtual bool retryStop(StartFn &) { return false; }
 
   void startRun();
   void env(Env *env, ZuCSpan name) { m_env = env; m_name = name; }
@@ -208,6 +214,7 @@ private:
   unsigned		m_rxQueues;
   uint8_t		m_mac[6];
   bool			m_tcpChksumOffload = false;
+  bool			m_udpChksumOffload = false;
 
   ZeException		m_error;
   RecvFn		m_receive;

@@ -84,10 +84,13 @@ inline unsigned udpHead(ZiIPType::T type) {
 }
 
 // Like writeTCP, the payload is already positioned after the wire headers.
+// Offload writes a pseudo-header seed instead of checksumming the payload.
 ZutcpAPI unsigned writeUDP(
   uint8_t *frame, unsigned capacity, const IPPath &, uint16_t srcPort, uint16_t dstPort,
-  unsigned payload, uint8_t tos = 0, uint8_t hops = 64);
-ZutcpAPI bool readUDP(const IPView &, UDPView &);
+  unsigned payload, uint8_t tos = 0, uint8_t hops = 64, bool offload = false);
+// Finalize a seeded UDP datagram for local delivery.
+ZutcpAPI void finishUDP(uint8_t *udp, unsigned length);
+ZutcpAPI bool readUDP(const IPView &, UDPView &, bool validate = true);
 
 struct TCPHeader {
   uint16_t	srcPort = 0, dstPort = 0;

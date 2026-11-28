@@ -33,12 +33,14 @@ struct ZpktXDPAPI TxTCP {
   void metadata(uint8_t *) const;
 };
 
+ZpktXDPAPI void txChksumMetadata(uint8_t *, uint16_t start, uint16_t offset);
+
 // Bounded native-endian scalar attributes from the kernel's generic-netlink reply.
 ZpktXDPAPI uint64_t genlScalar(ZuBSpan, unsigned family, unsigned sequence,
   unsigned attribute, unsigned size);
 
 // Cold netdev generic-netlink query. Missing/unsupported discovery means false.
-ZpktXDPAPI bool tcpChksumAvailable(unsigned ifindex);
+ZpktXDPAPI bool txChksumAvailable(unsigned ifindex);
 
 } // namespace Zpkt::Xdp
 #endif /* ZpktTx_HH */

@@ -337,3 +337,12 @@ Native veth and independent Linux TCP fixtures cover both endpoint roles and IP
 families, including recovery, options, flow control and lifecycle. Physical
 Ethernet acceptance remains unverified. Performance tuning is separate; current
 veth measurements establish no latency or throughput advantage over kernel TCP.
+
+### Solarflare packet I/O
+
+Select `libZpkt_sf.so` and configure the physical interface through the
+[Zpkt Env interface](../zpkt/INTERFACE.md#solarflare). Zutcp uses its existing
+Rx, TxTCP and TxUDP allocators with this device and computes transport
+checksums in software. Use a dedicated Ethernet link and static neighbor
+entries when the independent kernel peer needs to reach the port while the
+ingress guard is active. See the [Solarflare fixtures](itest/README.md#solarflare-tcp-and-udp).

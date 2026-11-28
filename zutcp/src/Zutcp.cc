@@ -595,6 +595,7 @@ void MxPlugin::start_()
       if (ok && m_xdp->mtu() == m_mtu) {
 	openUDPRouteMonitor();
 	m_tcpChksumOffload = m_xdp->tcpChksumOffload();
+	m_udpChksumOffload = m_xdp->udpChksumOffload();
 	m_ioState = Up;
 	Engine::started(true);
 	return;
@@ -1097,7 +1098,7 @@ void MxPlugin::received(uint8_t *p, unsigned n, ZiRxBurst *burst)
   }
   if (burst) burst->flush();
   bool valid = validIP && readTCP(ip, tcp);
-#if 0
+#if Zutcp_validateChksum
   if (!m_tcpChksumOffload) {
     if (valid && tcpChecksum(ip.local, ip.remote, ip.payload)) valid = false;
   }
@@ -1366,7 +1367,10 @@ unsigned MxPlugin::txDataSlots() const
 {
   ZmAssert_(txInvoked());
   uint64_t limit = m_txCapacity - m_controlCredits;
-  return m_txPending < limit ? unsigned(limit - m_txPending) : 0;
+  if (m_txPending >= limit) return 0;
+  auto slots = limit - m_txPending;
+  auto quantum = mx()->txQuantum();
+  return slots < quantum ? unsigned(slots) : quantum;
 }
 
 unsigned MxPlugin::submitPackets(

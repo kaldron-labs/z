@@ -582,7 +582,8 @@ ZiMultiplex::ZiMultiplex(ZiMxParams mxParams, ZmRef<ZiMxPlugin> plugin) :
   m_txThread(mxParams.txThread()),
   m_rxBufSize(mxParams.rxBufSize()),
   m_txBufSize(mxParams.txBufSize()),
-  m_rxQuantum(mxParams.rxQuantum())
+  m_rxQuantum(mxParams.rxQuantum()),
+  m_txQuantum(mxParams.txQuantum())
 #ifdef ZiMultiplex_DEBUG
   , m_trace(mxParams.trace()),
   m_debug(mxParams.debug()),
@@ -664,8 +665,12 @@ bool ZiMultiplex::start__()
       return false;
     }
   }
-  if (!m_rxQuantum || m_rxQuantum > unsigned(INT_MAX)) {
+  if (!m_rxQuantum) {
     Error("rxQuantum", Zi::NotReady, ZeError{ZiEINVAL});
+    return false;
+  }
+  if (!m_txQuantum) {
+    Error("txQuantum", Zi::NotReady, ZeError{ZiEINVAL});
     return false;
   }
 

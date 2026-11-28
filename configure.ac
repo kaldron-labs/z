@@ -355,6 +355,78 @@ AS_CASE([$with_mlx],
   [AC_MSG_ERROR([--with-mlx requires yes or no])])
 AM_CONDITIONAL([MLX], [test "$with_mlx" = yes])
 
+# Solarflare ef_vi (optional, Linux only)
+AC_ARG_VAR([SF_CFLAGS], [compiler flags for the Solarflare ef_vi SDK])
+AC_ARG_VAR([SF_LIBS], [linker inputs for the Solarflare ef_vi SDK])
+AC_ARG_WITH([sf],
+  AS_HELP_STRING([--with-sf=yes|no], [Build with Solarflare support (default: no)]), [],
+  [with_sf=no])
+AS_CASE([$with_sf],
+  [yes], [
+    AS_IF([test "$z_linux" != yes], [AC_MSG_ERROR([Solarflare support requires Linux])])
+    AS_IF([test "${SF_CFLAGS+set}" != "${SF_LIBS+set}"],
+      [AC_MSG_ERROR([set SF_CFLAGS and SF_LIBS together])])
+    AS_IF([test "${SF_LIBS+set}" != set], [SF_LIBS="-l:libciul.so"])
+    z_save_CPPFLAGS=$CPPFLAGS
+    z_save_LDFLAGS=$LDFLAGS
+    z_save_LIBS=$LIBS
+    CPPFLAGS="$CPPFLAGS $SF_CFLAGS"
+    LDFLAGS="$LDFLAGS -fPIC -shared -Wl,-z,defs"
+    LIBS="$SF_LIBS $LIBS"
+    AC_MSG_CHECKING([whether the ef_vi SDK links into a shared module])
+    AC_LINK_IFELSE([AC_LANG_SOURCE([[
+#include <etherfabric/vi.h>
+#include <etherfabric/pd.h>
+#include <etherfabric/memreg.h>
+#include <etherfabric/capabilities.h>
+#include <etherfabric/efct_vi.h>
+
+extern "C" __attribute__((visibility("default")))
+int z_sf_probe(int ifindex, void *base, size_t size)
+{
+  ef_driver_handle driver;
+  ef_pd pd;
+  ef_vi vi;
+  ef_memreg mem;
+  int rc = ef_driver_open(&driver);
+  if (rc < 0) return rc;
+  rc = ef_pd_alloc(&pd, driver, ifindex, EF_PD_DEFAULT);
+  if (rc < 0) return rc;
+  rc = ef_vi_alloc_from_pd(&vi, driver, &pd, driver, -1, 512, 0,
+    nullptr, driver, EF_VI_FLAGS_DEFAULT);
+  if (rc < 0) return rc;
+  return ef_memreg_alloc(&mem, driver, &pd, driver, base, size);
+}
+
+extern "C" __attribute__((visibility("default")))
+int z_sf_datapath_probe(ef_driver_handle driver, ef_pd *pd, ef_vi *vi, unsigned id)
+{
+  unsigned long extra, rxRef;
+  ef_event event{};
+  event.rx_ref.pkt_id = id;
+  if (vi->compat_data || (pd->pd_flags & EF_PD_EXPRESS)) {
+    if (!efct_vi_rxpkt_get(vi, event.rx_ref.pkt_id)) return -1;
+    efct_vi_rxpkt_release(vi, event.rx_ref.pkt_id);
+  }
+  int rc = ef_vi_capabilities_get(driver, 1, EF_VI_CAP_EXTRA_DATAPATHS, &extra);
+  if (rc < 0) return rc;
+  rc = ef_pd_capabilities_get(driver, pd, driver, EF_VI_CAP_RX_REF, &rxRef);
+  if (rc < 0) return rc;
+  return (extra & EF_VI_EXTRA_DATAPATH_EXPRESS) && rxRef ?
+    ef_vi_transmit_space_bytes(vi) : ef_eventq_capacity(vi);
+}
+    ]])], [AC_MSG_RESULT([yes])], [
+      AC_MSG_RESULT([no])
+      AC_MSG_FAILURE([the ef_vi SDK failed the shared-module link probe (see config.log for the compiler diagnostic)])
+    ])
+    CPPFLAGS=$z_save_CPPFLAGS
+    LDFLAGS=$z_save_LDFLAGS
+    LIBS=$z_save_LIBS
+  ],
+  [no], [SF_CFLAGS=; SF_LIBS=],
+  [AC_MSG_ERROR([--with-sf requires yes or no])])
+AM_CONDITIONAL([SF], [test "$with_sf" = yes])
+
 # sqlite3 (enabled by default)
 AC_ARG_WITH([sqlite],
   AS_HELP_STRING([--without-sqlite], [Build without SQLite3]), [],
@@ -391,7 +463,7 @@ for i in zu zm zt ze zf zi zpkt zutcp zpb zfb zv zdbus ztcp ztls zfix zquic zhtt
     zpkt|zutcp) test "$z_linux" = yes || continue;;
   esac
   z_srcdirs="src ext"
-  if test "$i" = zpkt; then z_srcdirs="$z_srcdirs afp xdp dpdk mlx"; fi
+  if test "$i" = zpkt; then z_srcdirs="$z_srcdirs afp xdp dpdk mlx sf"; fi
   for j in $z_srcdirs; do {
     if test -d $i/$j -a ! -e $i/$j/AC_PACKAGE_NAME; then (
       cd $i/$j;
@@ -414,7 +486,7 @@ AC_CONFIG_FILES([Makefile \
 	zi/example/Makefile])
 AS_IF([test "$z_linux" = yes], [
   AC_CONFIG_FILES([zpkt/Makefile zpkt/src/Makefile zpkt/afp/Makefile zpkt/xdp/Makefile \
-	zpkt/dpdk/Makefile zpkt/mlx/Makefile zpkt/test/Makefile \
+	zpkt/dpdk/Makefile zpkt/mlx/Makefile zpkt/sf/Makefile zpkt/test/Makefile \
 	zpkt/util/Makefile zpkt/itest/Makefile \
 	zutcp/Makefile zutcp/src/Makefile zutcp/test/Makefile \
 	zutcp/util/Makefile zutcp/itest/Makefile zutcp/example/Makefile \

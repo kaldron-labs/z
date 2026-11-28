@@ -167,6 +167,72 @@ static void loop()
     "software Nif finalization retires the cached child and permits reopen");
 }
 
+static void loopBurst()
+{
+  ZuTestScope(loopBurst);
+  ZiMultiplex mx;
+  ZmRef<Zpkt::Env> env = new Zpkt::Env;
+  auto cf = ZpktTest::object();
+  ZpktTest::value(cf.ptr(), "module", ZPKT_MLX_MODULE);
+  auto entry = ZpktTest::object(ZpktTest::object(cf.ptr(), "interfaces"), "_loop");
+  ZpktTest::value(entry, "rxDepth", 2);
+  ZpktTest::value(entry, "txDepth", 2);
+  ZpktTest::value(entry, "spin", 0);
+  ZpktTest::value(entry, "rxInterval", 0);
+  env->init(cf.ptr());
+  auto opened = env->nif(&mx, "_loop");
+  ZmAssert_(opened.is<Zpkt::Nif *>());
+  auto nif = opened.p<Zpkt::Nif *>();
+  auto rx = nif->bufPool(Zi::IOBufType::Rx, 2, 1514);
+  auto tx = nif->bufPool(Zi::IOBufType::TxUDP, 2, 64);
+  Zi::IOBufPoolList pools;
+  pools.pushNode(tx.ptr());
+  ZmAssert_(nif->alloc(rx.ptr(), pools).is<void>() && mx.start());
+  unsigned count = 0;
+  uint8_t frames[2]{};
+  ZmAssert_(nif->start([nif, &rx, &count, &frames](uint8_t *p, unsigned, ZiRxBurst *) {
+    if (count < 2) frames[count++] = p[0];
+    rx->free(p);
+    nif->wake();
+  }));
+  auto a = tx->alloc(), b = tx->alloc();
+  ZmAssert_(a && b);
+  memset(a, 0x6a, 64);
+  memset(b, 0x6b, 64);
+  ZmAssert_(onTx(mx, [nif, a, b] {
+    const Zpkt::TxPacket packets[]{{a, 64}, {b, 64}};
+    return nif->send(packets) == 2;
+  }));
+  ZmSemaphore done;
+  auto receive = [&mx, &done, nif] {
+    mx.rxRun([&done, nif] { nif->rx(); done.post(); });
+    if (done.timedwait(Zm::now() + ZuTime{2})) {
+      nif->wake();
+      done.wait();
+      return false;
+    }
+    return true;
+  };
+  ZuCHECK(receive() && count == 1 && frames[0] == 0x6a,
+    "a callback wake ends delivery within a pulled burst");
+  ZuCHECK(receive() && count == 2 && frames[1] == 0x6b,
+    "the next Rx turn resumes the accepted suffix");
+  ZmAssert_(nif->stop());
+  auto held = rx->alloc(), returned = rx->alloc();
+  ZmAssert_(held && returned);
+  held[0] = 0x39;
+  auto release = [&rx](uint8_t *p, unsigned, ZiRxBurst *) { rx->free(p); };
+  ZuCHECK(!nif->start(release), "restart waits for a usable receive slot");
+  rx->free(returned);
+  ZuCHECK(nif->start(release) && nif->stop() && held[0] == 0x39,
+    "one returned Rx slot permits restart while the retained slot stays intact");
+  rx->free(held);
+  tx->free(a);
+  tx->free(b);
+  mx.stop();
+  ZmAssert_(env->final().is<void>());
+}
+
 static void portSelection()
 {
   ZuTestScope(portSelection);
@@ -201,17 +267,22 @@ static void portSelection()
 }
 
 struct Verbs {
-  ibv_context		context{};
+  verbs_context		extended{};
+  ibv_context		&context = extended.context;
   ibv_pd		pd{};
   ibv_comp_channel	channel{};
   ibv_cq		rx{}, tx{};
   ibv_qp_ex		qp{};
   ibv_mr		mr[2]{};
-  ibv_wc		rxWC{}, txWC{};
+  ibv_wc		rxWC{}, txWC{}, txMore{};
   ibv_sge		rxSGE{}, txSGE{};
   uint64_t		rxID = 0, txID = 0;
   unsigned		mrs = 0, destroys = 0, transitions = 0, acks = 0, arms = 0;
   unsigned		rxPosts = 0, creates = 0;
+  unsigned		rxDepth = 1, txDepth = 1, recvCalls = 0, rxFailAt = 0;
+  unsigned		txStarts = 0, txCommits = 0, txPolls = 0, txBuilt = 0;
+  uint64_t		txIDs[Zpkt::MaxTxBatch]{};
+  unsigned		txFlags[Zpkt::MaxTxBatch]{};
   bool			rxDone = false, txDone = false, event = false, qpOK = false;
   bool			badTransition = false, badDestroy = false, badReg = false;
   bool			badDereg = false, sendCalled = false;
@@ -268,7 +339,8 @@ extern "C" int __wrap_ibv_destroy_comp_channel(ibv_comp_channel *channel)
 extern "C" ibv_cq *__wrap_ibv_create_cq(
   ibv_context *ctx, int depth, void *, ibv_comp_channel *channel, int vector)
 {
-  ZmAssert_(ctx == &verbs->context && !vector && depth == 1);
+  ZmAssert_(ctx == &verbs->context && !vector &&
+    depth == int(channel ? verbs->rxDepth : verbs->txDepth));
   ZmAssert_(!channel || channel == &verbs->channel);
   auto &cq = channel ? verbs->rx : verbs->tx;
   cq.context = ctx;
@@ -308,7 +380,8 @@ extern "C" ibv_qp *__wrap_mlx5dv_create_qp(
     attr->send_cq == &verbs->tx && attr->recv_cq == &verbs->rx &&
     attr->comp_mask == (IBV_QP_INIT_ATTR_PD | IBV_QP_INIT_ATTR_SEND_OPS_FLAGS) &&
     attr->send_ops_flags == IBV_QP_EX_WITH_SEND && !attr->sq_sig_all &&
-    attr->cap.max_send_wr == 1 && attr->cap.max_recv_wr == 1 &&
+    attr->cap.max_send_wr == verbs->txDepth &&
+    attr->cap.max_recv_wr == verbs->rxDepth &&
     attr->cap.max_send_sge == 1 && attr->cap.max_recv_sge == 1 &&
     !attr->cap.max_inline_data;
   verbs->qp.qp_base.context = ctx;
@@ -344,20 +417,34 @@ extern "C" int __wrap_ibv_destroy_qp(ibv_qp *qp)
 static void wireOps(Verbs &v)
 {
   v.pd.context = &v.context;
-  v.context.ops.post_recv = [](ibv_qp *qp, ibv_recv_wr *wr, ibv_recv_wr **) {
-    ZmAssert_(qp == &verbs->qp.qp_base && wr->num_sge == 1 && !wr->next);
-    verbs->rxID = wr->wr_id;
-    verbs->rxSGE = *wr->sg_list;
-    ++verbs->rxPosts;
+  v.context.ops.post_recv = [](ibv_qp *qp, ibv_recv_wr *wr, ibv_recv_wr **bad) {
+    ZmAssert_(qp == &verbs->qp.qp_base);
+    ++verbs->recvCalls;
+    for (; wr; wr = wr->next) {
+      if (verbs->rxFailAt && verbs->rxPosts + 1 == verbs->rxFailAt) {
+	*bad = wr;
+	return ENOMEM;
+      }
+      ZmAssert_(wr->num_sge == 1);
+      verbs->rxID = wr->wr_id;
+      verbs->rxSGE = *wr->sg_list;
+      ++verbs->rxPosts;
+    }
     return 0;
   };
   v.context.ops.poll_cq = [](ibv_cq *cq, int count, ibv_wc *wc) {
-    ZmAssert_(count == 1 && (cq == &verbs->rx || cq == &verbs->tx));
+    ZmAssert_(count > 0 && (cq == &verbs->rx || cq == &verbs->tx));
     bool rx = cq == &verbs->rx;
+    if (!rx) ++verbs->txPolls;
     auto &pending = rx ? verbs->rxDone : verbs->txDone;
     if (!pending) return 0;
     pending = false;
     *wc = rx ? verbs->rxWC : verbs->txWC;
+    if (!rx && count > 1 && verbs->txMore.wr_id) {
+      wc[1] = verbs->txMore;
+      verbs->txMore = {};
+      return 2;
+    }
     return 1;
   };
   v.context.ops.req_notify_cq = [](ibv_cq *cq, int solicited) {
@@ -365,10 +452,15 @@ static void wireOps(Verbs &v)
     ++verbs->arms;
     return 0;
   };
-  v.qp.wr_start = [](ibv_qp_ex *) { verbs->sendCalled = false; };
+  v.qp.wr_start = [](ibv_qp_ex *) {
+    verbs->sendCalled = false;
+    verbs->txBuilt = 0;
+    ++verbs->txStarts;
+  };
   v.qp.wr_send = [](ibv_qp_ex *qp) {
-    ZmAssert_(qp->wr_flags == IBV_SEND_SIGNALED);
     verbs->txID = qp->wr_id;
+    verbs->txFlags[verbs->txBuilt] = qp->wr_flags;
+    verbs->txIDs[verbs->txBuilt++] = qp->wr_id;
     verbs->sendCalled = true;
   };
   v.qp.wr_set_sge = [](ibv_qp_ex *, uint32_t key, uint64_t address, uint32_t length) {
@@ -376,6 +468,7 @@ static void wireOps(Verbs &v)
   };
   v.qp.wr_complete = [](ibv_qp_ex *) {
     ZmAssert_(verbs->sendCalled);
+    ++verbs->txCommits;
     return verbs->sendError;
   };
 }
@@ -483,6 +576,88 @@ static void nativeQueues()
   verbs = nullptr;
 }
 
+static void nativeBurst()
+{
+  ZuTestScope(nativeBurst);
+  using namespace Zpkt::Mlx;
+  Verbs v;
+  verbs = &v;
+  v.rxDepth = v.txDepth = 2;
+  wireOps(v);
+  v.context.abi_compat = __VERBS_ABI_IS_EXTENDED;
+  v.extended.sz = sizeof(v.extended);
+  v.extended.query_device_ex = [](
+    ibv_context *ctx, const ibv_query_device_ex_input *, ibv_device_attr_ex *attr, size_t size) {
+    ZmAssert_(size >= sizeof(*attr));
+    attr->raw_packet_caps = IBV_RAW_PACKET_CAP_IP_CSUM;
+    return __wrap_ibv_query_device(ctx, &attr->orig_attr);
+  };
+  auto rx = ZmRef<BufPool>{new BufPool{Zi::IOBufType::Rx, 2, 1514, 0, 0, 64}};
+  auto tx = ZmRef<BufPool>{new BufPool{Zi::IOBufType::TxUDP, 3, 64, 0, 0, 64}};
+  Zi::IOBufPoolList list;
+  list.pushNode(tx.ptr());
+  PoolSet pools;
+  Queue queue;
+  ZmAssert_(pools.alloc(rx.ptr(), list, {}, 1500, &v.pd).is<void>() &&
+    !queue.start(&v.pd, 2, 2, 2));
+  v.rxFailAt = 2;
+  ZuCHECK(queue.refill(*rx) == ENOMEM && v.recvCalls == 1 && queue.rxPosted() == 1 &&
+    rx->used() == 1, "one Rx post preserves its accepted prefix on a provider failure");
+  v.rxFailAt = 0;
+  ZuCHECK(!queue.refill(*rx) && v.recvCalls == 2 && queue.rxPosted() == 2,
+    "an Rx post retry replenishes the refused suffix");
+  ZuCHECK(!queue.arm() && !queue.arm() && v.arms == 1,
+    "timed rechecks preserve an outstanding CQ arm");
+
+  auto a = tx->alloc(), b = tx->alloc(), c = tx->alloc();
+  auto aSlot = pools.findTx(a), bSlot = pools.findTx(b), cSlot = pools.findTx(c);
+  memset(a, 0, 64);
+  memset(b, 0, 64);
+  b[12] = 0x08;
+  b[14] = 0x45;
+  b[17] = 28;
+  b[23] = IPPROTO_UDP;
+  b[39] = 8;
+  ZmAssert_(queue.stageTx(aSlot, a, 64) && queue.stageTx(bSlot, b, 64));
+  ZuCHECK(!queue.stageTx(cSlot, c, 64) && v.txStarts == 1 && !v.txCommits &&
+    cSlot->leases.load_() == Slot::Caller, "descriptor pressure ends the eligible Tx prefix");
+  v.sendError = ENOMEM;
+  ZuCHECK(queue.pushTx() == ENOMEM && !queue.txPending() && v.txCommits == 1 &&
+      aSlot->leases.load_() == Slot::Caller && bSlot->leases.load_() == Slot::Caller,
+    "one failed verbs commit returns every staged lease");
+  v.sendError = 0;
+  ZmAssert_(queue.stageTx(aSlot, a, 64) && queue.stageTx(bSlot, b, 64) && !queue.pushTx());
+  ZuCHECK(v.txStarts == 2 && v.txCommits == 2 && v.txBuilt == 2 && queue.txPending() == 2,
+    "two Tx work requests publish through a single verbs commit");
+  ZuCHECK(queue.udpChksumOffload() && !v.txFlags[0] &&
+    v.txFlags[1] == (IBV_SEND_SIGNALED | IBV_SEND_IP_CSUM) && v.txSGE.length == 42,
+    "only the final WR signals, and its UDP offload excludes Ethernet padding");
+  v.txWC.wr_id = v.txIDs[1];
+  v.txWC.opcode = IBV_WC_SEND;
+  v.txDone = true;
+  Completion complete[2]{};
+  int rc = 0;
+  int first = queue.retire(complete, 1, rc);
+  ZuCHECK(first == 1 && !rc && queue.txPending() == 1 && complete[0].slot == aSlot,
+    "one CQE confirms the prefix without exceeding the poll budget");
+  int second = queue.retire(complete + 1, 1, rc);
+  ZuCHECK(second == 1 && !rc && !queue.txPending() && v.txPolls == 1 &&
+    complete[1].slot == bSlot, "the next poll retires the confirmed suffix without another CQE");
+  for (auto &completion : complete)
+    if (completion.slot) completion.slot->release(Slot::Submitted);
+  ZmAssert_(queue.stageTx(aSlot, a, 64) && queue.stageTx(bSlot, b, 64) && !queue.pushTx());
+  v.txMore = v.txWC;
+  v.txMore.wr_id = v.txIDs[1];
+  v.txWC.wr_id = v.txIDs[0];
+  v.txWC.status = IBV_WC_WR_FLUSH_ERR;
+  v.txDone = true;
+  ZuCHECK(!queue.retire(complete, 2, rc) && rc == EIO && queue.txPending() == 2,
+    "an error on an unsignalled WR leaves the batch leased through teardown");
+  for (auto p : {a, b, c}) tx->free(p);
+  ZmAssert_(!queue.close() && pools.final().is<void>());
+  verbs = nullptr;
+}
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
@@ -491,7 +666,9 @@ int main(int argc, char **argv)
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(loop);
+  ZuTestCall(loopBurst);
   ZuTestCall(portSelection);
   ZuTestCall(nativeQueues);
+  ZuTestCall(nativeBurst);
   ZiLog::stop();
 }

@@ -68,6 +68,32 @@ libssl. Its framework closure is Zu, Zm, Zt, Ze, Zf, Zi and Zpkt.
 
 ## Linux packet I/O
 
+### Solarflare ef_vi
+
+Solarflare support is optional. Enable it with `./z.config -s /opt/z` or
+`--with-sf=yes` in configure. Use the headers and ciul library from the same
+[AMD OpenOnload release](https://www.amd.com/en/support/downloads/solarflare-downloads.html/ethernet-adapters/solarflare/x4-series.html#software-and-downloads).
+The SDK targeted by the backend is OpenOnload 9.2.1.70. Install the matching
+`onload-dev` package if supplied. If the release bundles source, extract the
+TAR package and run `./scripts/onload_build --user`. The userspace tool build
+on Ubuntu also needs `libcap-dev`. Use `./scripts/mmaketool --userbuild` to
+identify the build under `build/`. Install `src/include/etherfabric/*.h`
+under `/usr/local/include/etherfabric` and the versioned shared library from
+the build's `lib/ciul` directory under `/usr/local/lib`. Recreate its SONAME
+and linker symlinks and run `sudo ldconfig`.
+
+Configure links an ef_vi probe as a shared object with unresolved symbols
+disallowed. It searches the compiler's system headers and shared libraries
+by default. Set both `SF_CFLAGS` and `SF_LIBS` for another SDK location.
+A position-independent ciul archive is usable if the same probe links.
+
+A physical port requires the matching AMD kernel driver and access to the
+ef_vi device. Size the locked-memory limit for all registered Rx and Tx
+backing, including page padding. Provider-reference receive also requires
+the hugepage and queue resources requested by the selected driver and
+datapath. The reserved software-loop interface needs only userspace libraries
+and ordinary memory.
+
 Applications link the common packet interface in `libZpkt`. Each `Zpkt::Env`
 loads one backend from the configured module path. [Zpkt module configuration](../zpkt/README.md#modules-and-named-interfaces)
 

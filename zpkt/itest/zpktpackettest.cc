@@ -1129,7 +1129,8 @@ static void testOffloadWire()
     }
     state.producer = 0;
     bool offload = run != 1;
-    exact &= instance->tcpChksumOffload() == offload;
+    exact &= instance->tcpChksumOffload() == offload &&
+      instance->udpChksumOffload() == offload;
     for (unsigned family = 4; family <= 6; family += 2) for (auto payload : payloads) {
       if (family == 6 && payload == 1460) payload = 1440;
       unsigned l3 = family == 4 ? 20 : 40, options = payload == 1 ? 12 : 0;
@@ -1253,7 +1254,7 @@ static void testMetadataRegistration()
   auto opened = owner.owner(arena, index, 0, 2, 2);
   bool registered = opened.is<void>();
   std::cout << "# metadata ABI=" << metadataReject << " registered=" << registered
-    << " enabled=" << owner.txMetadata() << " advertised=" << tcpChksumAvailable(index)
+    << " enabled=" << owner.txMetadata() << " advertised=" << txChksumAvailable(index)
     << " zero-copy=" << owner.zeroCopy() << '\n';
   if (!registered) std::cout << "# " << opened.p<ZeException>() << '\n';
   ZuCheckRT(registered && owner.txMetadata() == (metadataReject != 2) &&

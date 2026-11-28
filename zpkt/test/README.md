@@ -94,5 +94,16 @@ uses a software queue for packet delivery. The suite covers exact frame bytes,
 accepted-prefix backpressure, off-owner Rx replenishment, idle Tx completion,
 pool backing across restart, and removal of the finalized Nif from Env.
 It also checks RDMA netlink port matching and uses a simulated provider to
-exercise registration rollback, raw QP attributes, notification and completion
-handling, and safe retention when QP teardown fails.
+exercise registration rollback, raw QP attributes, partial Rx posting, a
+single verbs commit for a Tx burst, rollback on failed commit, and safe
+retention when QP teardown fails. A loopback wake check verifies that the
+next Rx turn resumes the pulled suffix.
+
+## Solarflare software and ef_vi tests
+
+With `z.config -s`, run `prove ./zpkt/test/ZpktSfTest` from the build root.
+The Env loopback cases use ordinary memory and need no Solarflare port or
+device permissions. Provider injection covers the physical pool transaction,
+page boundaries, posting groups, one push for a partially accepted DMA burst,
+bundled completions, reference release, and CTPIO refusal and teardown. The
+loopback cases check that a callback wake preserves the remainder of a burst.

@@ -281,8 +281,8 @@ composes those providers with one physical Rx reserve, accepted-output metadata
 detachment and mx owner lifecycle; see the current checkpoint in
 `../arc/zutcp/zutcp_plan.md`. The stripped transport remains subsequent work.
 `ZutcpIP` owns direct Ethernet/IP framing. Its writer receives payload already
-at the family-specific header offset and writes headers/padding only. It adds no
-UDP header or transport shim. `writeTCP` builds the TCP base header over payload
+at the family-specific header offset and writes headers/padding only.
+`writeTCP` builds the TCP base header over payload
 already at `tcpHead(type)`, with protocol 6 and source/destination ports.
 `MxPlugin::tcpChecksum(...)` owns software TCP checksum calculation and hardware
 pseudo-header seed preparation; `writeTCP` initially leaves the field zero.
@@ -291,8 +291,13 @@ start, caches the active state for that run, and refreshes it on restart. Every
 TCP submission uses plain device `send()`. Zpkt discovers/enables offload and
 supplies native submission flags/lengths; it performs no software checksum.
 `readTCP` parses borrowed option/payload spans without software checksum
-validation. The optional validation in MxPlugin remains under `#if 0` and guards
-its software check with `if (!m_tcpChksumOffload)`. Sequence, ACK, window and state semantics
+validation. The compile-time `Zutcp_validateChksum` tunable defaults to zero.
+When enabled, MxPlugin verifies a TCP or UDP checksum in software if the
+corresponding offload is inactive. MxPlugin also caches `udpChksumOffload()`
+at start. `writeUDP` writes a pseudo-header seed for offloaded transfers
+and a complete checksum for software transfers. Software TCP and UDP checksum
+calculation share the byte summation routine and its CPU-specific cutoffs.
+Sequence, ACK, window and state semantics
 belong to the connection; this codec alone does not establish TCP interoperability.
 The live endpoint and final-packet recovery lease integration are implemented;
 the retained protocol regression suite is the Phase 1 acceptance gate. Keep payload ownership and

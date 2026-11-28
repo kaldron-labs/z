@@ -26,7 +26,8 @@
 class ZiMxParams {
 public:
   enum { RxThread = 1, TxThread = 2 }; // defaults
-  enum { RxQuantum = 8 };
+  enum { RxQuantum = 8, MaxRxQuantum = 1024 };
+  enum { MaxTxQuantum = 64, TxQuantum = MaxTxQuantum };
   enum { EPollMaxFDs = 256 };
 
   ZiMxParams() :
@@ -56,8 +57,14 @@ public:
     { m_rxBufSize = v; return ZuMv(*this); }
   ZiMxParams &&txBufSize(unsigned v)
     { m_txBufSize = v; return ZuMv(*this); }
-  ZiMxParams &&rxQuantum(unsigned n)
-    { m_rxQuantum = n; return ZuMv(*this); }
+  ZiMxParams &&rxQuantum(unsigned n) {
+    m_rxQuantum = n > MaxRxQuantum ? unsigned(MaxRxQuantum) : n;
+    return ZuMv(*this);
+  }
+  ZiMxParams &&txQuantum(unsigned n) {
+    m_txQuantum = n > MaxTxQuantum ? unsigned(MaxTxQuantum) : n;
+    return ZuMv(*this);
+  }
 #ifdef ZiMultiplex_EPoll
   ZiMxParams &&epollMaxFDs(unsigned n)
     { m_epollMaxFDs = n; return ZuMv(*this); }
@@ -90,6 +97,7 @@ public:
   unsigned rxBufSize() const { return m_rxBufSize; }
   unsigned txBufSize() const { return m_txBufSize; }
   unsigned rxQuantum() const { return m_rxQuantum; }
+  unsigned txQuantum() const { return m_txQuantum; }
 #ifdef ZiMultiplex_EPoll
   unsigned epollMaxFDs() const { return m_epollMaxFDs; }
 #endif
@@ -110,6 +118,7 @@ private:
   unsigned		m_rxBufSize = 0;
   unsigned		m_txBufSize = 0;
   unsigned		m_rxQuantum = RxQuantum;
+  unsigned		m_txQuantum = TxQuantum;
 #ifdef ZiMultiplex_EPoll
   unsigned		m_epollMaxFDs = EPollMaxFDs;
 #endif
