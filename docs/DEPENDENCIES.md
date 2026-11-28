@@ -163,6 +163,27 @@ Use the distribution's development packages so their dependency closure and
 pkg-config flags agree. Similarly, OpenSSL, hwloc and database package closures
 are managed by their respective builds; they are not independently vendored by Z.
 
+### PostgreSQL server extensions
+
+The Zdb PostgreSQL backing store requires two extensions on the server:
+
+- [pguint128](https://github.com/kaldron-labs/pguint128) installs the SQL
+  extension `uint`. It supplies `int1`, `uint1`, `uint2`, `uint4`, `uint8`
+  and the signed and unsigned 128-bit types `int16` and `uint16`.
+- [Z's libz extension](../zdb_pq/ext/Makefile) supplies `zdecimal`, `ztime`
+  and `zbitmap`. It links against `libZu`, which the server must be able to load.
+
+Build and install both extensions using the target server's development
+headers and PGXS files. Select that installation with `pg_config` on `PATH`
+or pass `PG_CONFIG=/path/to/pg_config` to make. In each database used by
+the backing store, enable the extensions in the order used by the
+[database setup](../zdb_pq/README.md#test-database-setup):
+
+```sql
+CREATE EXTENSION uint;
+CREATE EXTENSION libz;
+```
+
 ## Test, interoperability and benchmark dependencies
 
 These are not production codec/network dependencies. Install the tools for the
