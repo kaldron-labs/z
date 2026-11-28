@@ -367,20 +367,22 @@ ZmRef<RxInput> makeInput(ZmRef<Receiver> receiver, Limits limits,
   ZmRef<RxInput> input = new RxInput{Response, Streamed, limits, headerMax};
   using Context = RxReceiver<Receiver>;
   ZmRef<Context> context = new Context{ZuMv(receiver)};
-  input->callbacks(
-    RxInput::FrameFn{RxInput::FrameFn::fn(context, [](Context *ctx, Frame frame) {
-	auto r = ctx->object.ptr();
-	if constexpr (Raw) return r->message(ZuMv(frame));
-	else {
-	  auto decoded = decodeFrame<Object, Facet, Borrowed>(frame);
-	  if (!decoded.template is<Message<Object>>()) return false;
-	  return r->message(ZuMv(decoded.template p<Message<Object>>()));
-	}
-    })},
-    RxInput::AcceptFn{RxInput::AcceptFn::fn(context,
-	[](Context *ctx, Zhttp::Channel *channel, RxInput &input) { ctx->object->accepted(channel, input); })},
-    RxInput::EndFn{RxInput::EndFn::fn(ZuMv(context),
-	[](Context *ctx, RxInput &input, bool ok) { ctx->object->finished(input, ok); })});
+  auto onFrame = RxInput::FrameFn::fn(context, [](Context *ctx, Frame frame) {
+    auto r = ctx->object.ptr();
+    if constexpr (Raw) return r->message(ZuMv(frame));
+    else {
+      auto decoded = decodeFrame<Object, Facet, Borrowed>(frame);
+      if (!decoded.template is<Message<Object>>()) return false;
+      return r->message(ZuMv(decoded.template p<Message<Object>>()));
+    }
+  });
+  auto onAccept = RxInput::AcceptFn::fn(context,
+    [](Context *ctx, Zhttp::Channel *channel, RxInput &input) {
+      ctx->object->accepted(channel, input);
+    });
+  input->callbacks(ZuMv(onFrame), ZuMv(onAccept),
+    RxInput::EndFn::fn(ZuMv(context),
+      [](Context *ctx, RxInput &input, bool ok) { ctx->object->finished(input, ok); }));
   return input;
 }
 
