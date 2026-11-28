@@ -4,7 +4,7 @@ ZdbPQ implements a PostgreSQL backing store for [Zdb](../zdb/README.md), using
 libpq asynchronously through `ZiEventLoop`. It translates reflected table/key
 metadata to prepared SQL and uses binary values for runtime I/O. The separate
 PostgreSQL `libz` extension supplies Z decimal, time and bitmap types.
-Enable PostgreSQL support when configuring; see [dependencies](docs/DEPENDENCIES.md).
+Enable PostgreSQL support when configuring; see [dependencies](../docs/DEPENDENCIES.md).
 
 ## Store integration
 
@@ -22,12 +22,17 @@ application activation, quiescence and finalization.
 
 ## PostgreSQL type extension
 
-The `ext/` directory is a PGXS extension build, separate from the normal C++
-library layout. Select the matching server development installation through
-`pg_config`, build/install `libz`, and enable it in each database that uses the
-Z types. The existing fixture also requires the `uint` extension. Extension
-SQL/control names follow PostgreSQL conventions; `ext/test/` holds regression
-inputs and expected output. The detailed local fixture setup follows.
+Initialize the pinned integer extension before building with PostgreSQL enabled:
+
+```sh
+git submodule update --init zdb_pq/ext/pguint128
+```
+
+The module builds both PGXS extensions, `ext/pguint128` (SQL name `uint`)
+and `ext/libz`, after the client library. Select the target server's
+development installation through `pg_config`. Running `make install`
+installs both extensions into that PostgreSQL installation. Enable them
+in each database as described below.
 
 ## Test database setup
 
@@ -39,8 +44,8 @@ For Postgres testing:
 4. Ensure postgres is running: `pg_ctl -D [datadir] start`
 5. Check databases: `psql 'host=/tmp dbname=postgres'`: `\l`
   - `CREATE DATABASE test;` to create a new test database
-6. Ensure `pguint`, `libz` extensions and their dependencies are installed:
-  - `uint.so`, `libz.so`, `libZu.so` should all exist in `pg_config --libdir`
+6. Ensure `pguint128`, `libz` extensions and their dependencies are installed:
+  - `uint.so` and `libz.so` should exist in `pg_config --pkglibdir`; the server must be able to load `libZu.so`
   - if not, install them using `make && make install && make installcheck`
 7. Ensure extensions are enabled in the test database:
   - `psql 'host=/tmp dbname=test'`:

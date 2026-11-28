@@ -524,7 +524,7 @@ AC_CONFIG_FILES([\
 	zdb/Makefile zdb/src/Makefile zdb/test/Makefile zdb/itest/Makefile \
 	zdb/example/Makefile zdb/interop/Makefile \
 	zdb_pq/Makefile zdb_pq/src/Makefile zdb_pq/test/Makefile \
-	zdb_pq/itest/Makefile zdb_pq/bench/Makefile \
+	zdb_pq/itest/Makefile zdb_pq/bench/Makefile zdb_pq/ext/Makefile \
 	zdb_sqlite/Makefile zdb_sqlite/src/Makefile zdb_sqlite/test/Makefile \
 	zdb_sqlite/itest/Makefile zdb_sqlite/bench/Makefile \
 	ztc/Makefile ztc/src/Makefile ztc/test/Makefile ztc/itest/Makefile \

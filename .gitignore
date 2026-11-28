@@ -61,7 +61,8 @@ tags
 *.orig
 *.old
 *~
-/zdb_pq/ext/libz--*.sql
+/zdb_pq/ext/libz/libz--*.sql
+/zdb_pq/ext/libz/results/
 !scripts/**
 !zhttp/itest/testdata/**
 zhttp/itest/zhttpmatrix.zhttpmatrix*

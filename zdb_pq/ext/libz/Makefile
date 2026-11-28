@@ -7,8 +7,10 @@ extension_version = 0
 EXTENSION = libz
 MODULE_big = libz
 OBJS = zdecimal.o ztime.o zbitmap.o magic.o
-PG_CPPFLAGS = -I../../zu/src
-SHLIB_LINK = -L../../zu/src/.libs -lZu
+ZU_SRCDIR ?= ../../../zu/src
+ZU_BUILDDIR ?= ../../../zu/src
+PG_CPPFLAGS = -I$(ZU_SRCDIR)
+SHLIB_LINK = -L$(ZU_BUILDDIR)/.libs -lZu
 DATA_built = libz--$(extension_version).sql
 
 REGRESS = init zdecimal ztime zbitmap drop
