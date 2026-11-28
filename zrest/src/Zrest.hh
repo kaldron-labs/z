@@ -431,7 +431,7 @@ int reqMatch(Zhttp::Method::T method, ZuBSpan path)
 	path.trunc(unsigned(query));
       using ExactReqs = ZuTypeGrep<ExactReq, MethodReqs>;
       if constexpr (ExactReqs::N) {
-	struct IDs { using Keys = ZuTypeMap<ReqPath, ExactReqs>; };
+	struct IDs { using Keys [[maybe_unused]] = ZuTypeMap<ReqPath, ExactReqs>; };
 	static constexpr auto matcher = ZuMatcher<IDs>();
 	int request = matcher.exact(path);
 	if (request >= 0)
@@ -532,7 +532,7 @@ int rootMatch(ZuBSpan root)
 {
   if constexpr (!Roots::N) return -1;
   else {
-    struct IDs { using Keys = ZuTypeMap<RootPath, Roots>; };
+    struct IDs { using Keys [[maybe_unused]] = ZuTypeMap<RootPath, Roots>; };
     static constexpr auto matcher = ZuMatcher<IDs>();
     return matcher.exact(root);
   }

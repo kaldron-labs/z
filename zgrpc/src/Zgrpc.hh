@@ -282,7 +282,7 @@ int methodMatch(ZuBSpan path)
 {
   if constexpr (!Methods::N) return -1;
   else {
-    struct IDs { using Keys = ZuTypeMap<MethodPath, Methods>; };
+    struct IDs { using Keys [[maybe_unused]] = ZuTypeMap<MethodPath, Methods>; };
     static constexpr auto matcher = ZuMatcher<IDs>();
     return matcher.exact(path);
   }
