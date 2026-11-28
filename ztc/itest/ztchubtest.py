@@ -907,9 +907,11 @@ def main():
         assert eos_front.returncode == 0
         agents.remove(agent_process1)
 
+        # Keep this burst below TLS's packet limit so the hub's four-frame
+        # egress queue reports overflow before transport capacity is exhausted.
         overflow_agent = run_wire(
             root, "agent", fixture.issuer(app_id), agent1["id"], wss2, cert,
-            token=token1, telemetry=128, payload=60000)
+            token=token1, telemetry=512, payload=1024)
         agents.append(overflow_agent)
         wait_line(overflow_agent, "agent ready")
         wait_line(hub, "agent accepted " + agent1["id"])
