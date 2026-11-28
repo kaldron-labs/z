@@ -1043,8 +1043,16 @@ static __m128i expandKey(__m128i key, __m128i temp)
   return key;
 }
 
+// GCC ignores the intrinsic vector types' aliasing attributes as template arguments.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wignored-attributes"
+#endif
 ZuDerive(Aes128Keys, (ZtArray<__m128i, ZtArrayHeapID<"Ztls.Fusion.AES128Keys">>));
 ZuDerive(Aes256Keys, (ZtArray<__m256i, ZtArrayHeapID<"Ztls.Fusion.AES256Keys">>));
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
 void fusionAesecbInit(
   FusionEcbContext *ctx, int isEnc, const void *key, size_t keySize, int aesni256)
