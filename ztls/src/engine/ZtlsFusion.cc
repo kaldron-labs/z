@@ -1364,7 +1364,7 @@ static void serialBlocks(
 	_mm256_loadu_si256(reinterpret_cast<const __m256i *>((const void *)(src + 32 * i))) :
 	enc;
       if (ctx->algo->nonTemporal && ((uintptr_t)(dst + 32 * i) & 31) == 0)
-	_mm256_stream_si256((void *)(dst + 32 * i), enc);
+	_mm256_stream_si256(reinterpret_cast<__m256i *>(dst + 32 * i), enc);
       else
 	_mm256_storeu_si256(reinterpret_cast<__m256i *>((void *)(dst + 32 * i)), enc);
       if (i == 0)
@@ -1392,7 +1392,7 @@ static void serialBlocks(
 	_mm_loadu_si128(reinterpret_cast<const __m128i *>((const void *)(src + 16 * i))) :
 	enc;
       if (ctx->algo->nonTemporal && ((uintptr_t)(dst + 16 * i) & 15) == 0)
-	_mm_stream_si128((void *)(dst + 16 * i), enc);
+	_mm_stream_si128(reinterpret_cast<__m128i *>(dst + 16 * i), enc);
       else
 	_mm_storeu_si128(reinterpret_cast<__m128i *>((void *)(dst + 16 * i)), enc);
       if (i == 0)
@@ -1752,9 +1752,10 @@ writeRemainingBytes(uint8_t *dst, const uint8_t *src, const uint8_t *end)
 
   for (; end - src >= 64; dst += 64, src += 64) {
     _mm256_stream_si256(
-      (void *)dst, _mm256_load_si256(reinterpret_cast<const __m256i *>((void *)src)));
+      reinterpret_cast<__m256i *>(dst),
+      _mm256_load_si256(reinterpret_cast<const __m256i *>((void *)src)));
     _mm256_stream_si256(
-      (void *)(dst + 32),
+      reinterpret_cast<__m256i *>(dst + 32),
       _mm256_load_si256(reinterpret_cast<const __m256i *>((void *)(src + 32))));
   }
   _mm_sfence();
@@ -1982,9 +1983,10 @@ Ztls_NoSanitizeAddress static void nonTemporalEncryptV128(
 	--ghashPrecompute);
       Ztls_AESECB6Update(3);
       _mm256_stream_si256(
-	(void *)output, _mm256_load_si256(reinterpret_cast<const __m256i *>((void *)encbuf)));
+	reinterpret_cast<__m256i *>(output),
+	_mm256_load_si256(reinterpret_cast<const __m256i *>((void *)encbuf)));
       _mm256_stream_si256(
-	(void *)(output + 32),
+	reinterpret_cast<__m256i *>(output + 32),
 	_mm256_load_si256(reinterpret_cast<const __m256i *>((void *)(encbuf + 32))));
       Ztls_AESECB6Update(4);
       gfmulNextstep128(
@@ -2001,10 +2003,10 @@ Ztls_NoSanitizeAddress static void nonTemporalEncryptV128(
       Ztls_AESECB6Update(7);
       if ((state & Ztls_StateCopy128b) != 0) {
 	_mm256_stream_si256(
-	  (void *)(output + 64),
+	  reinterpret_cast<__m256i *>(output + 64),
 	  _mm256_load_si256(reinterpret_cast<const __m256i *>((void *)(encbuf + 64))));
 	_mm256_stream_si256(
-	  (void *)(output + 96),
+	  reinterpret_cast<__m256i *>(output + 96),
 	  _mm256_load_si256(reinterpret_cast<const __m256i *>((void *)(encbuf + 96))));
 	output += 128;
 	encp -= 128;
@@ -2556,21 +2558,22 @@ Ztls_NoSanitizeAddress static void nonTemporalEncryptV256(
 	--ghashPrecompute);
       Ztls_AESECB6Update(4);
       _mm256_stream_si256(
-	(void *)output, _mm256_load_si256(reinterpret_cast<const __m256i *>((void *)encbuf)));
+	reinterpret_cast<__m256i *>(output),
+	_mm256_load_si256(reinterpret_cast<const __m256i *>((void *)encbuf)));
       _mm256_stream_si256(
-	(void *)(output + 32),
+	reinterpret_cast<__m256i *>(output + 32),
 	_mm256_load_si256(reinterpret_cast<const __m256i *>((void *)(encbuf + 32))));
       _mm256_stream_si256(
-	(void *)(output + 64),
+	reinterpret_cast<__m256i *>(output + 64),
 	_mm256_load_si256(reinterpret_cast<const __m256i *>((void *)(encbuf + 64))));
       _mm256_stream_si256(
-	(void *)(output + 96),
+	reinterpret_cast<__m256i *>(output + 96),
 	_mm256_load_si256(reinterpret_cast<const __m256i *>((void *)(encbuf + 96))));
       _mm256_stream_si256(
-	(void *)(output + 128),
+	reinterpret_cast<__m256i *>(output + 128),
 	_mm256_load_si256(reinterpret_cast<const __m256i *>((void *)(encbuf + 128))));
       _mm256_stream_si256(
-	(void *)(output + 160),
+	reinterpret_cast<__m256i *>(output + 160),
 	_mm256_load_si256(reinterpret_cast<const __m256i *>((void *)(encbuf + 160))));
       Ztls_AESECB6Update(5);
       gfmulNextstep256(
