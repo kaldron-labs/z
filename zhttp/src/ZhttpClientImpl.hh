@@ -201,8 +201,14 @@ private:
     void streamRx(Input &input) {
       if (link->channel().frameInput(input) < 0) link->channel().streamTxReset();
     }
-    void streamPeerEnd() { link->channel().frameEnd(); }
-    void streamError_() { link->channel().frameError(); }
+    void streamPeerEnd() {
+      frameEnded = true;
+      link->channel().frameEnd();
+    }
+    void streamError_() {
+      frameEnded = false;
+      link->channel().frameError();
+    }
     void header(FieldSection::T section, int id,
 	ZuBSpan key, ZuSpan<uint8_t> value) {
       app->header(*link, *request, sink(), section, id, key, value);
@@ -228,6 +234,7 @@ private:
     LiveReq	*request = nullptr;
     ResParser	*sink_ = nullptr;
     bool	*active = nullptr;
+    bool	frameEnded = false;
   };
 
   struct Parser :
@@ -316,6 +323,14 @@ public:
     m_responseActive = false;
     m_app->template complete<ParserState>(
       *m_link, *m_request, m_response, ParserState::Error);
+  }
+
+  void disconnected(bool transportError) {
+    if (!transportError && m_parser.frameEnded) {
+      m_parser.complete(ParserState::Complete);
+      return;
+    }
+    fail();
   }
 
   // Tx-owned synchronous request construction.
@@ -3929,6 +3944,12 @@ public:
     }
     template <typename L>
     void afterRequestWrites(L done) {
+      if constexpr (Message::ID == Version::H3)
+	if (channel().frameMode()) {
+	  // Keep the request attached until the upgraded channel's disconnect callback.
+	  Base::afterRequestWrites(ZuMv(done));
+	  return;
+	}
       // An early reset can close the transport before the parser completes.
       if (m_sent && !m_complete) m_session.fail();
       this->afterPoolWrites(ZuMv(done));
@@ -4006,7 +4027,8 @@ public:
 	  owner()->poolCloseDelimited(*m_request);
 	  m_session.eof();
 	}
-	if (m_request && !m_complete) m_session.fail();
+	if (m_request && !m_complete)
+	  m_session.disconnected(m_request->errorDomain != ErrorDomain::None);
       }
       notifyStopped();
     }
