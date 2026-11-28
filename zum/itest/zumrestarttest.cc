@@ -5,6 +5,7 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <zlib/ZuTestUtil.hh>
+#include <zlib/ZuPtr.hh>
 
 #include <stdlib.h>
 
@@ -82,18 +83,19 @@ static void dbDown(Zdb *db, bool)
 }
 
 static ZmRef<TestDB> startDB(
-    const ZfCf::AnyNode *cf, ZiMultiplex &mx, ZmRef<Zum::DB> &context)
+    const ZfCf::AnyNode *cf, ZuPtr<ZiMultiplex> &mx, ZmRef<Zum::DB> &context)
 {
-  if (!mx.stop()) return {};
+  if (mx && !mx->stop()) return {};
   auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
+  mx = new ZiMultiplex{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
   ZmRef<TestDB> db = new TestDB{};
   db->requests = new Zum::Requests{};
-  if (!db->requests->init(&mx, 5, 8)) return {};
-  db->init(ZdbCf{cfFields.zdb.p<const ZfCf::AnyNode *>()}, &mx,
+  if (!db->requests->init(mx, 5, 8)) return {};
+  db->init(ZdbCf{cfFields.zdb.p<const ZfCf::AnyNode *>()}, mx,
     ZdbHandler{.upFn = dbUp, .downFn = dbDown});
   Zum::registerSchema(db);
   context = db;
-  if (!mx.start()) return {};
+  if (!mx->start()) return {};
   if (!db->start()) return {};
   db->active.wait();
   return db;
@@ -662,10 +664,8 @@ static void memberRecovery()
 {
   ZuTestScopeRT(memberRecovery);
   auto cf = config();
-  auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
-  ZiMultiplex mx{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
-  ZuCheckRT(mx.start());
-  ZuGuard stopMx{[&mx] { mx.stop(); }};
+  ZuPtr<ZiMultiplex> mx;
+  ZuGuard stopMx{[&mx] { if (mx) mx->stop(); }};
   ZmRef<Zum::DB> context;
   auto db = startDB(cf, mx, context);
   ZuCheckRT(bool(db));
@@ -729,7 +729,7 @@ static void memberRecovery()
   ZuCheckRT(!failed.idempotence);
   ZuCheckRT(sagaEmpty(db));
   ZuCheckRT(stopDB(db, context));
-  ZuCheckRT(mx.stop());
+  ZuCheckRT(mx->stop());
   stopMx.cancel();
 }
 
@@ -789,10 +789,8 @@ static void rekeyRecovery()
 {
   ZuTestScopeRT(rekeyRecovery);
   auto cf = config();
-  auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
-  ZiMultiplex mx{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
-  ZuCheckRT(mx.start());
-  ZuGuard stopMx{[&mx] { mx.stop(); }};
+  ZuPtr<ZiMultiplex> mx;
+  ZuGuard stopMx{[&mx] { if (mx) mx->stop(); }};
   ZmRef<Zum::DB> context;
   auto db = startDB(cf, mx, context);
   ZuCheckRT(bool(db));
@@ -871,7 +869,7 @@ static void rekeyRecovery()
     }
   }
   ZuCheckRT(stopDB(db, context));
-  ZuCheckRT(mx.stop());
+  ZuCheckRT(mx->stop());
   stopMx.cancel();
 }
 
@@ -957,10 +955,8 @@ static void invitationRecovery()
 {
   ZuTestScopeRT(invitationRecovery);
   auto cf = config();
-  auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
-  ZiMultiplex mx{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
-  ZuCheckRT(mx.start());
-  ZuGuard stopMx{[&mx] { mx.stop(); }};
+  ZuPtr<ZiMultiplex> mx;
+  ZuGuard stopMx{[&mx] { if (mx) mx->stop(); }};
   ZmRef<Zum::DB> context;
   auto db = startDB(cf, mx, context);
   ZuCheckRT(bool(db));
@@ -1013,7 +1009,7 @@ static void invitationRecovery()
     ZuCheckRT(sagaEmpty(db));
   }
   ZuCheckRT(stopDB(db, context));
-  ZuCheckRT(mx.stop());
+  ZuCheckRT(mx->stop());
   stopMx.cancel();
 }
 
@@ -1092,10 +1088,8 @@ static void roleCreationRecovery()
 {
   ZuTestScopeRT(roleCreationRecovery);
   auto cf = config();
-  auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
-  ZiMultiplex mx{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
-  ZuCheckRT(mx.start());
-  ZuGuard stopMx{[&mx] { mx.stop(); }};
+  ZuPtr<ZiMultiplex> mx;
+  ZuGuard stopMx{[&mx] { if (mx) mx->stop(); }};
   ZmRef<Zum::DB> context;
   auto db = startDB(cf, mx, context);
   ZuCheckRT(bool(db));
@@ -1144,7 +1138,7 @@ static void roleCreationRecovery()
     ZuCheckRT(sagaEmpty(db));
   }
   ZuCheckRT(stopDB(db, context));
-  ZuCheckRT(mx.stop());
+  ZuCheckRT(mx->stop());
   stopMx.cancel();
 }
 
@@ -1255,10 +1249,8 @@ static void catalogRecovery(bool fail, unsigned cut = 0)
 {
   ZuTestScopeRT(catalogRecovery);
   auto cf = config();
-  auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
-  ZiMultiplex mx{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
-  ZuCheckRT(mx.start());
-  ZuGuard stopMx{[&mx] { mx.stop(); }};
+  ZuPtr<ZiMultiplex> mx;
+  ZuGuard stopMx{[&mx] { if (mx) mx->stop(); }};
   ZmRef<Zum::DB> context;
   auto db = startDB(cf, mx, context);
   ZuCheckRT(bool(db));
@@ -1343,7 +1335,7 @@ static void catalogRecovery(bool fail, unsigned cut = 0)
   ZuCheckRT(bool(addedRole.appID) == !fail && !addedRole.owner);
   ZuCheckRT(sagaEmpty(db));
   ZuCheckRT(stopDB(db, context));
-  ZuCheckRT(mx.stop());
+  ZuCheckRT(mx->stop());
   stopMx.cancel();
 }
 
@@ -1512,10 +1504,8 @@ static void roleRemoval(bool fail, bool empty, unsigned cut = UINT_MAX)
 {
   ZuTestScopeRT(roleRemoval);
   auto cf = config();
-  auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
-  ZiMultiplex mx{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
-  ZuCheckRT(mx.start());
-  ZuGuard stopMx{[&mx] { mx.stop(); }};
+  ZuPtr<ZiMultiplex> mx;
+  ZuGuard stopMx{[&mx] { if (mx) mx->stop(); }};
   ZmRef<Zum::DB> context;
   auto db = startDB(cf, mx, context);
   ZuCheckRT(bool(db));
@@ -1623,7 +1613,7 @@ static void roleRemoval(bool fail, bool empty, unsigned cut = UINT_MAX)
   }
   ZuCheckRT(sagaEmpty(db));
   ZuCheckRT(stopDB(db, context));
-  ZuCheckRT(mx.stop());
+  ZuCheckRT(mx->stop());
   stopMx.cancel();
 }
 
@@ -1657,10 +1647,8 @@ static void restart()
 {
   ZuTestScopeRT(restart);
   auto cf = config();
-  auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
-  ZiMultiplex mx{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
-  ZuCheckRT(mx.start());
-  ZuGuard stopMx{[&mx] { mx.stop(); }};
+  ZuPtr<ZiMultiplex> mx;
+  ZuGuard stopMx{[&mx] { if (mx) mx->stop(); }};
   ZmRef<Zum::DB> context;
   auto db = startDB(cf, mx, context);
   ZuCheckRT(bool(db));
@@ -1687,7 +1675,7 @@ static void restart()
     loadState(context, second).app.nextActionID == second + 1);
   ZuCheckRT(stopDB(db, context));
 
-  ZuCheckRT(mx.stop());
+  ZuCheckRT(mx->stop());
   stopMx.cancel();
 }
 
@@ -1695,10 +1683,8 @@ static void grantUpdate()
 {
   ZuTestScopeRT(grantUpdate);
   auto cf = config();
-  auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
-  ZiMultiplex mx{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
-  ZuCheckRT(mx.start());
-  ZuGuard stopMx{[&mx] { mx.stop(); }};
+  ZuPtr<ZiMultiplex> mx;
+  ZuGuard stopMx{[&mx] { if (mx) mx->stop(); }};
   ZmRef<Zum::DB> context;
   auto db = startDB(cf, mx, context);
   ZuCheckRT(bool(db));
@@ -1732,7 +1718,7 @@ static void grantUpdate()
     grant.authoritySource == Zum::UserSource::External &&
     grant.authorityProviderID == 8);
   ZuCheckRT(stopDB(db, context));
-  ZuCheckRT(mx.stop());
+  ZuCheckRT(mx->stop());
   stopMx.cancel();
 }
 
@@ -1740,10 +1726,8 @@ static void sagaRecovery()
 {
   ZuTestScopeRT(sagaRecovery);
   auto cf = config();
-  auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
-  ZiMultiplex mx{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
-  ZuCheckRT(mx.start());
-  ZuGuard stopMx{[&mx] { mx.stop(); }};
+  ZuPtr<ZiMultiplex> mx;
+  ZuGuard stopMx{[&mx] { if (mx) mx->stop(); }};
   ZmRef<Zum::DB> context;
   auto db = startDB(cf, mx, context);
   ZuCheckRT(bool(db));
@@ -1841,7 +1825,7 @@ static void sagaRecovery()
   ZuCheckRT(sagaEmpty(db));
   ZuCheckRT(stopDB(db, context));
 
-  ZuCheckRT(mx.stop());
+  ZuCheckRT(mx->stop());
   stopMx.cancel();
 }
 
