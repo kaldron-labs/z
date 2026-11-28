@@ -217,7 +217,9 @@ static void testCarriage(bool v6, bool tcp = false)
   if (tcp) params.packet = {};
   auto instance = ZutcpTest::initMxPlugin(env, &mx, index, 4, ZuMv(params), 0);
   auto stack = instance.ptr();
-  auto tx = mx.allocator<Zi::IOBufType::TxTCP, Zi::IOBuf, 2048>(4);
+  // Receiving a frame at the peer does not fence local Tx completion.
+  enum { Frames = 5 };
+  auto tx = mx.allocator<Zi::IOBufType::TxTCP, Zi::IOBuf, 2048>(Frames);
   bool started = mx.start();
   ZuCheckRT(started, log_("raw packet MxPlugin starts without a kernel Zutcp socket"));
   if (!started) { close(fd); alarm(0); return; }
@@ -274,7 +276,8 @@ static void testCarriage(bool v6, bool tcp = false)
   // Include a full IP MTU in each family. This low-level fixture constructs the
   // entire wire view in the advertised backing; it does not use ZiTxStream.
   unsigned head = tcp ? Zutcp::tcpHead(path.local.type()) : Zutcp::ipHead(path.local.type());
-  for (unsigned n : {0u, 1u, 5u, 127u, 1500u - head + 14}) {
+  const unsigned lengths[Frames] = {0, 1, 5, 127, 1500 - head + 14};
+  for (unsigned n : lengths) {
     uint8_t bytes[1600];
     unsigned peerLength = n + (tcp ? 20 : 0);
     if (tcp) peerTCP(bytes, path, n);
@@ -333,7 +336,7 @@ static void testCarriage(bool v6, bool tcp = false)
       controlDone.post();
     });
     controlDone.wait();
-    ZuCheckRT(removed && endpoint.packets == 5 && !wildcard.packets,
+    ZuCheckRT(removed && endpoint.packets == Frames && !wildcard.packets,
       log_("exact local membership wins over wildcard and only its owner can remove it"));
     uint8_t bytes[25];
     peerTCP(bytes, path, 5);
