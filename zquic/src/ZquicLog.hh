@@ -674,9 +674,10 @@ friend ZmEngine<ZquicLogger>;
     using Guard = ZmGuard<Lock>;
 
   public:
-    void push(Fn fn) {
+    void push(Fn fn, ZmAtomic<unsigned> &count) {
       Guard guard(m_lock);
       Queue_::push(ZuMv(fn));
+      ++count;
     }
     void unshift(Fn fn) {
       Guard guard(m_lock);
@@ -1005,9 +1006,15 @@ private:
 	l();
       };
       Fn fn{fn_};
-      // The writer can close the last trace and stop itself as soon as this
-      // record is visible. Keep its ring mapped through push2's bookkeeping.
-      log__(fn);
+      // Closing must follow all overflow records for this trace. A ring slot
+      // can reopen while the overflow queue is still nonempty.
+      m_coordination.queue.push(ZuMv(fn), m_coordination.queueCount);
+      ++m_producerStats.recordsEnqueued;
+      // Wake a writer that observed an empty queue before the close was
+      // published. A full ring already has work to wake it.
+      auto wake = [](ZquicLogger *) { };
+      Fn wakeFn{wake};
+      tryPush_(wakeFn);
     } else {
       guard.unlock();
       closeTrace(trace);
@@ -1054,8 +1061,7 @@ private:
       ++m_producerStats.recordsEnqueued;
     } else {
       ++m_producerStats.ringBackPressure;
-      m_coordination.queue.push(ZuMv(fn));
-      ++m_coordination.queueCount;
+      m_coordination.queue.push(ZuMv(fn), m_coordination.queueCount);
       ++m_producerStats.recordsEnqueued;
     }
   }

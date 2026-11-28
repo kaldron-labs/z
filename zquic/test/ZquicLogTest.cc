@@ -1964,6 +1964,40 @@ void testQLogStopDrain()
 #endif
 }
 
+void testQLogCloseOverflowOrder()
+{
+  ZuTestScope(testQLogCloseOverflowOrder);
+#ifdef Zquic_DEBUG
+  ZquicLogParams params;
+  params.enabled(true).path(testPath("ZquicLogCloseOverflow.sqlog")).ringSize(4096);
+  ZquicLogger::Trace trace;
+  ZuCheck(ZquicLogger::init(trace, params, Zquic::Vantage::Client));
+  ZuCheck(ZquicLogger::start());
+  ZmSemaphore firstHeld, firstRelease, secondHeld, secondRelease, closed;
+  ZmAtomic<unsigned> delivered = 0;
+  ZquicLogger::log(trace, [&firstHeld, &firstRelease](auto &, ZuTime) {
+    firstHeld.post();
+    firstRelease.wait();
+  });
+  ZuCheck(firstHeld.timedwait(Zm::now(10)) == 0);
+  ZquicLogger::log(trace, [&secondHeld, &secondRelease](auto &, ZuTime) {
+    secondHeld.post();
+    secondRelease.wait();
+  });
+  for (unsigned i = 0; i < 10000; ++i)
+    ZquicLogger::log(trace, [&delivered](auto &, ZuTime) { ++delivered; });
+  ZuCheck(ZquicLogger::diag().ringBackPressure > 0);
+  firstRelease.post();
+  ZuCheck(secondHeld.timedwait(Zm::now(10)) == 0);
+  ZquicLogger::close(trace, [&closed]() { closed.post(); });
+  secondRelease.post();
+  ZuCheck(closed.timedwait(Zm::now(10)) == 0);
+  ZuCheck(ZquicLogger::stop());
+  ZuCheck(delivered == 10000);
+  ZquicLogger::final(trace);
+#endif
+}
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
@@ -1974,6 +2008,7 @@ int main(int argc, char **argv)
   ZuTestMain();
   ZuTestCall(testQLogRestartDrain);
   ZuTestCall(testQLogStopDrain);
+  ZuTestCall(testQLogCloseOverflowOrder);
   ZuTestCall(testQLogFileOutput);
   ZuTestCall(testQLogBackPressure);
   ZuTestCall(testQLogAppTrace);
