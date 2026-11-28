@@ -142,19 +142,6 @@ static void cases(const Zi::Path &dir)
     Text output{reverse}; output << A{}();
     ZuCheckRT(run(save, cwd, log(), "--verify-facet", output) == 0);
   });
-  using Goldens = ZuStringTL<"flatcdep", "flatcroot">;
-  ZuUnroll::all<Goldens>([&]<typename G>() {
-    Text input; input << G{}() << ".fbs";
-    auto schema = ZiFile::append(Zi::Path{ZFLATC_FIXTURES}, Zi::Path{input});
-    ZuCheckRT(run(tool, cwd, log(), schema, "-o", G{}()) == 0);
-    using Exts = ZuStringTL<"hh", "cc">;
-    ZuUnroll::all<Exts>([&]<typename E>() {
-      Text output; output << G{}() << '.' << E{}();
-      Text golden; golden << G{}() << ".expected." << E{}();
-      auto expected = ZiFile::append(Zi::Path{ZFLATC_FIXTURES}, Zi::Path{golden});
-      ZuCheckRT(read(output) == FlatcFixture::read(Text{expected}));
-    });
-  });
   ZuCheckRT(ZiFile::mkdir(path("sub")) == Zi::OK);
   ZuCheckRT(ZiFile::mkdir(path("out")) == Zi::OK);
   ZuCheckRT(write("sub/foo.fbs", "// zflatc_source_only_6c4e\nnamespace test; table Row { display_name:string; } root_type test.Row;"));

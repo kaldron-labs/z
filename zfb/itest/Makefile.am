@@ -20,6 +20,7 @@ CLEANFILES =
 .PHONY: test
 test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
+	sha256sum -c $(srcdir)/flatc.sha256
 	prove -j1 $(tap_drivers)
 
 noinst_PROGRAMS += zfbsave zfbcheck zfbmapcheck zfbmapimport zfbmapref \
@@ -137,7 +138,6 @@ CLEANFILES += zflatczmpoly.hpp zflatczmpoly.cpp
 
 
 zflatctest_SOURCES = zflatctest.cc zflatcfixture.hh
-zflatctest_CPPFLAGS = $(AM_CPPFLAGS) -DZFLATC_FIXTURES=\"$(abs_srcdir)\"
 zflatctest_LDFLAGS = @Z_LDFLAGS@
 zflatctest_DEPENDENCIES = $(filter-out -%,$(LDADD)) \
 	zfbsave$(EXEEXT) zfbcheck$(EXEEXT) \
@@ -145,9 +145,7 @@ zflatctest_DEPENDENCIES = $(filter-out -%,$(LDADD)) \
 	zfbcheck_zupolymorph$(EXEEXT) zfbcheck_zmobject$(EXEEXT) \
 	zfbcheck_zmpolymorph$(EXEEXT)
 
-EXTRA_DIST += flatcdep.fbs flatcroot.fbs zflatcvec.hh \
-	flatcdep.expected.hh flatcdep.expected.cc \
-	flatcroot.expected.hh flatcroot.expected.cc
+EXTRA_DIST += flatcdep.fbs flatcroot.fbs zflatcvec.hh flatc.sha256
 noinst_PROGRAMS += zfbinclude zfbinclude_alt
 zfbinclude_SOURCES = zfbinclude.cc
 nodist_zfbinclude_SOURCES = zflatc-inc/flatcdep.hh zflatc-inc/flatcdep.cc \

@@ -11,9 +11,10 @@ make -C zgrpc/interop go-test
 make -C zgrpc/interop test
 ```
 
-The peers require Go 1.26 or later. Generated sources are checked in. Regeneration
-requires protoc, protoc-gen-go v1.36.12 and protoc-gen-go-grpc v1.6.2 on PATH:
-`make -C zgrpc/interop/go generate`. Ordinary peer builds need no generators.
+The peers require Go 1.26 or later. The build generates Go bindings from
+`zgrpc.proto` using `protoc`, `protoc-gen-go` v1.36.12 and
+`protoc-gen-go-grpc` v1.6.2 on PATH. To force regeneration, run
+`make -C zgrpc/interop/go generate`.
 
 `peer-test` tests the fixture over loopback TLS, including unary, server streaming,
 client streaming, duplex before request half-close, empty messages/streams,

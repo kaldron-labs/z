@@ -29,8 +29,8 @@ one namespace and materialize their tables, arrays and inline union payloads.
 They cover deprecated container metadata, fixed-array and deprecated aliases
 matching their containing type's name, and owning
 built-in roots reached through direct and indirect schema includes.
-Checked-in `flatcdep.expected.*` and `flatcroot.expected.*` declarations are
-compared with fresh output by the driver.
+`make test` checks the generated `flatcdep` and `flatcroot` headers and
+implementations against the reference digests in `flatc.sha256`.
 `zflatctest` drives these executables and checks CLI paths, include order,
 separate dependency generation, diagnostics and preservation of old outputs.
 `zfbmapcheck` builds `maps.fbs` through `zflatc` and exercises generated map
@@ -46,7 +46,7 @@ files and exporter artifacts are covered by Automake cleanup rules.
 ```sh
 make -C zfb/src -j4
 make -C zfb/itest -j4
-cd zfb/itest && prove ./zflatctest
+make -C zfb/itest test
 ```
 
 `zfbroot` and its extension/reference-base variants compile generated owning

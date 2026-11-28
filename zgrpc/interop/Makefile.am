@@ -22,8 +22,7 @@ zgrpcgoserver_SOURCES = zgrpcgoserver.cc
 zgrpcgoclient_SOURCES = zgrpcgoclient.cc
 
 EXTRA_DIST = run-go.py README.md zgrpc.proto go/Makefile go/go.mod go/go.sum go/h3/main.go go/h3/main_test.go \
-	go/main.go go/peer.go go/peer_test.go \
-	go/pb/zgrpc.pb.go go/pb/zgrpc_grpc.pb.go
+	go/main.go go/peer.go go/peer_test.go
 EXTRA_DIST += run-dotnet.py dotnet/Makefile dotnet/Peer.csproj \
 	dotnet/Program.cs dotnet/packages.lock.toml dotnet/.gitignore
 
