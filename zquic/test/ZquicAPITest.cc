@@ -1858,7 +1858,7 @@ void testRecoveryRuntimeOrdering()
   for (unsigned mode = 0; mode < 3; ++mode) {
     bool ecn = mode != 0;
     unsigned count = mode == 2 ? 2 : 4;
-    HubFixture fixture;
+    HubFixture fixture{true, false, false};
     ZmRef<TestLink> link = new TestLink{&fixture.app};
     link->recoveryReset();
     uint64_t initial = link->recoveryDiag().congestionWindow;
@@ -1874,7 +1874,7 @@ void testRecoveryRuntimeOrdering()
     link->recoveryStop();
   }
   for (bool reset : {false, true}) {
-    HubFixture fixture;
+    HubFixture fixture{true, false, false};
     ZmRef<TestLink> link = new TestLink{&fixture.app};
     link->recoveryReset();
     uint64_t initial = link->recoveryDiag().congestionWindow;
