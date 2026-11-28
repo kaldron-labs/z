@@ -1271,8 +1271,8 @@ void Agent::final()
   m_state = nullptr;
 }
 
-template <typename Link>
-void Agent::connected(Link &link, const Zhttp::ConnectedInfo &)
+template <typename Link_>
+void Agent::connected(Link_ &link, const Zhttp::ConnectedInfo &)
 {
   if (&link != m_state->link.ptr() || m_state->stop.load_()) return;
   uint64_t generation = m_state->nextGeneration++;
@@ -1288,8 +1288,8 @@ void Agent::connected(Link &link, const Zhttp::ConnectedInfo &)
   m_state->mx->del(&m_state->reconnectTimer);
 }
 
-template <typename Link>
-void Agent::disconnected(Link &link, bool)
+template <typename Link_>
+void Agent::disconnected(Link_ &link, bool)
 {
   if (&link != m_state->link.ptr()) return;
   auto generation = m_state->currentGeneration.load_();
@@ -1302,15 +1302,15 @@ void Agent::disconnected(Link &link, bool)
   Agent_::linkDown(m_state);
 }
 
-template <typename Link>
-void Agent::connectFailed(Link &link, bool)
+template <typename Link_>
+void Agent::connectFailed(Link_ &link, bool)
 {
   if (&link != m_state->link.ptr()) return;
   Agent_::linkDown(m_state);
 }
 
-template <typename Link>
-int Agent::messageStart(Link &link, Zws::Opcode::T opcode)
+template <typename Link_>
+int Agent::messageStart(Link_ &link, Zws::Opcode::T opcode)
 {
   if (&link != m_state->link.ptr()) return -1;
   if (opcode != Zws::Opcode::Binary) return -1;
@@ -1351,8 +1351,8 @@ int Agent::process(Link_ &link, Rx &rx)
   return 1;
 }
 
-template <typename Link>
-int Agent::messageEnd(Link &link)
+template <typename Link_>
+int Agent::messageEnd(Link_ &link)
 {
   if (m_state->stop.load_() || &link != m_state->link.ptr()) return -1;
   auto frame = ZuMv(m_state->rxFrame);
