@@ -31,8 +31,9 @@ zpktpackettest_CPPFLAGS = $(AM_CPPFLAGS) \
 noinst_LTLIBRARIES = libZpktTestXdp.la
 libZpktTestXdp_la_SOURCES = ../xdp/ZpktXdp.cc
 libZpktTestXdp_la_CPPFLAGS = $(AM_CPPFLAGS) -DZPKT_XDP_TEST
+# Keep the instrumented XDP scheduler callbacks in this module under GCC.
 libZpktTestXdp_la_LDFLAGS = $(AM_LDFLAGS) -module -avoid-version \
-	-rpath $(abs_builddir)/.libs $(XDP_PRIVATE_LINK)
+	-rpath $(abs_builddir)/.libs $(XDP_PRIVATE_LINK) -Wl,-Bsymbolic-functions
 libZpktTestXdp_la_LIBADD = $(LDADD)
 zpktwaketest_SOURCES = zpktwaketest.cc zpktfixture.hh
 zpktfiltertest_SOURCES = zpktfiltertest.cc
