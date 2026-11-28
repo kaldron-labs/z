@@ -105,7 +105,8 @@ public:
   bool flush() {
     if (m_finalized) return valid();
     unsigned emitted = m_emitted;
-    bool ok = Base::flush();
+    // A framed buffer or the empty final frame flushes the lower writer.
+    bool ok = ZiTxStream<Base>::flush();
     if (ok && m_valid && m_emitted == emitted) ok = emitEmpty();
     if (!ok || !m_valid) this->fail();
     m_finalized = true;
