@@ -7,8 +7,11 @@ import runpy
 import sys
 
 
-def values(layer, field):
-    value = getattr(layer, field, None)
+def values(packet, field):
+    get_all = getattr(packet, "get_all", None)
+    if get_all is not None:
+        return [str(value) for value in get_all("quic." + field)]
+    value = getattr(packet["quic"], field, None)
     if value is None:
         return []
     return [str(item.show) for item in value.all_fields]
@@ -30,13 +33,12 @@ def server_probes(packets, path_of):
         if path == original:
             continue
         paths.add(path)
-        quic = packet["quic"]
-        tokens = values(quic, "path_challenge.data")
+        tokens = values(packet, "path_challenge.data")
         if tokens:
             challenged.add(path)
             challenges.update(tokens)
         if path not in challenged:
-            frames = {int(value, 0) for value in values(quic, "frame_type")}
+            frames = {int(value, 0) for value in values(packet, "frame_type")}
             # PADDING, NEW_CONNECTION_ID, PATH_CHALLENGE, PATH_RESPONSE.
             if not frames or not frames <= {0, 0x18, 0x1a, 0x1b}:
                 logging.info("Server sent non-probing frames before PATH_CHALLENGE on %s", path)
@@ -48,7 +50,7 @@ def server_probes(packets, path_of):
 
 def matched_responses(challenges, packets):
     responses = {token for packet in packets
-                 for token in values(packet["quic"], "path_response.data")}
+                 for token in values(packet, "path_response.data")}
     return challenges <= responses
 
 

@@ -179,6 +179,15 @@ assert matched({"server-probe"}, [packet("original", [0x1b],
                                        response="server-probe")])
 assert not matched({"server-probe"}, [])
 assert not matched({"server-probe"}, [response])
+
+class Fields(dict):
+    def get_all(self, name):
+        return self.get(name, [])
+
+flat = Fields(path="preferred", **{"quic.frame_type": [0x1a, 0],
+                                   "quic.path_challenge.data": [b"probe"]})
+assert probes([original, flat, data], path_of) == {str(b"probe")}
+assert matched({str(b"probe")}, [Fields(**{"quic.path_response.data": [b"probe"]})])
 PYTEST
 
 mkdir -p "$tmp/runner/logs/a" "$tmp/runner/logs_extra/c" \
