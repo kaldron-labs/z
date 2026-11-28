@@ -49,8 +49,9 @@ static void transform(void *, ZuSpan<char> &output)
       splice(buf);
     });
 
+  // GCC can omit the empty ZuArray bases from demangled template values.
   // ZuArray compile-time strings
-  ZtREGEX("Zu_::Array<char,\s*(\d+)[uUlL]*>{Zu_::Array_<char>{},\s*ZuArrayFn<char,\s*ZuCmp<char>\s*>{},\s*\d+[uUlL]*,\s*(?:ZuElem|Z_)<char>\s*\[\d+\]({(?:[^{}]++|(?-1))*+})}").sg(
+  ZtREGEX("Zu_::Array<char,\s*(\d+)[uUlL]*>{(?:Zu_::Array_<char>{},\s*ZuArrayFn<char,\s*ZuCmp<char>\s*>{},\s*)?\d+[uUlL]*,\s*(?:ZuElem|Z_)<char>\s*\[\d+\]({(?:[^{}]++|(?-1))*+})}").sg(
     output, []<typename Splice>(ZtRegex::CaptureSpan c, Splice &&splice) {
       ZuBox<unsigned> n(c[2]);
       auto buf = ZtScratch(BufScratch, n.val() + 8);
@@ -62,7 +63,7 @@ static void transform(void *, ZuSpan<char> &output)
     });
 
   // ZuArray compile-time arrays (other than strings)
-  ZtREGEX("Zu_::Array<(\w+),\s*(\d+)[uUlL]*>{Zu_::Array_<(?1)>{},\s*ZuArrayFn<(?1),\s*ZuCmp<(?1)>\s*>{},\s*\d+[uUlL]*,\s*(?:ZuElem|Z_)<(?1)>\s*\[\d+\]({(?:[^{}]++|(?-1))*+})}").sg(
+  ZtREGEX("Zu_::Array<(\w+),\s*(\d+)[uUlL]*>{(?:Zu_::Array_<(?1)>{},\s*ZuArrayFn<(?1),\s*ZuCmp<(?1)>\s*>{},\s*)?\d+[uUlL]*,\s*(?:ZuElem|Z_)<(?1)>\s*\[\d+\]({(?:[^{}]++|(?-1))*+})}").sg(
     output, []<typename Splice>(ZtRegex::CaptureSpan c, Splice &&splice) {
       ZuBox<unsigned> n(c[3]);
       auto buf = ZtScratch(BufScratch, n.val() * 8 + 32); // estimated buffer size
