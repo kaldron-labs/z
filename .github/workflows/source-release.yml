@@ -159,7 +159,18 @@ jobs:
               cmake --build /tmp/build --parallel 1 --target zrest-integration-tests \
                 zrest-interop-tests zfix-benchmark
               for role in integration interop; do
-                ctest --test-dir /tmp/build -L "^zrest-$role\$" --no-tests=error --output-on-failure
+                report="/tmp/zrest-$role.xml"
+                ctest --test-dir /tmp/build -L "^zrest-$role\$" --no-tests=error \
+                  --output-on-failure --output-junit "$report"
+                python3 - "$report" << "PY"
+          import sys
+          from xml.etree import ElementTree
+
+          report = sys.argv[1]
+          tests = ElementTree.parse(report).iter("testcase")
+          if not any(test.find("skipped") is None for test in tests):
+              sys.exit(f"No tests ran in {report}")
+          PY
               done
             '
           packaging/images/export "$RUNNER_TEMP/release/zframework-$version.tar.xz" "$RUNNER_TEMP/contributor-images"
