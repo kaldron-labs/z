@@ -236,6 +236,28 @@ missing_capabilities() {
   done
 }
 
+install_debian_packages() {
+  sudo apt-get --error-on=any update ||
+    die 'APT could not refresh its package index. Restore package repository access and rerun setup-deps.'
+  if printf '%s\n' "$requested" | grep -qx libpcre3-dev; then
+    candidate=$(LC_ALL=C apt-cache policy libpcre3-dev | sed -n 's/^  Candidate: //p')
+    if [ -z "$candidate" ] || [ "$candidate" = '(none)' ]; then
+      set -- $(printf '%s\n' "$requested" | sed '/^libpcre3-dev$/d')
+      sudo apt-get install -y -- "$@" ca-certificates curl dpkg-dev file gcc make xz-utils || return 1
+      "$source_root/scripts/setup-deps" fetch --cache "$probe/dependencies" pcre || return 1
+      "$source_root/scripts/setup-deps" build --cache "$probe/dependencies" \
+        --prefix "$probe/pcre" --jobs 1 pcre || return 1
+      cmake -S "$source_root/packaging/debian/pcre" -B "$probe/pcre-build" -G Ninja \
+        -DCMAKE_INSTALL_PREFIX=/usr "-DZ_PCRE_PREFIX=$probe/pcre" \
+        '-DZ_DEBIAN_MAINTAINER=Huw Rogers <hrogers@kaldron.io>' || return 1
+      cpack --config "$probe/pcre-build/CPackConfig.cmake" -B "$probe/packages" || return 1
+      sudo apt-get install -y -- "$probe/packages/"*.deb
+      return
+    fi
+  fi
+  sudo apt-get install -y -- $requested
+}
+
 ensure() {
   missing=$(missing_capabilities "$@")
   [ -n "$missing" ] || return 0
@@ -256,11 +278,20 @@ ensure() {
   if ! ( : </dev/tty ) 2>/dev/null; then
     die 'package installation requires a terminal for approval'
   fi
+  if [ "$manager" = apt-get ]; then
+    printf '%s\n' 'APT will refresh package metadata before installation.' > /dev/tty
+    if printf '%s\n' "$requested" | grep -qx libpcre3-dev; then
+      printf '%s\n' \
+        'If libpcre3-dev is unavailable, APT will install the PCRE build tools:' \
+        'ca-certificates curl dpkg-dev file gcc make xz-utils' \
+        'Setup will then build pinned PCRE 8.45 as your user and install the resulting Debian packages.' > /dev/tty
+    fi
+  fi
   printf '%s would install:\n%s\nApprove sudo? [y/N] ' "$manager" "$requested" > /dev/tty
   IFS= read -r answer < /dev/tty || answer=
   case $answer in y|Y|yes|YES) ;; *) die 'package installation declined' ;; esac
   case $manager in
-    apt-get) sudo apt-get install -y -- $requested ;;
+    apt-get) install_debian_packages ;;
     dnf) sudo dnf install -y -- $requested ;;
     pacman) sudo pacman -S --needed --noconfirm -- $requested ;;
     zypper) sudo zypper --non-interactive install -- $requested ;;

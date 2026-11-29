@@ -104,6 +104,9 @@ if ! git --version >/dev/null 2>&1; then
   [ -n "$manager" ] || die 'Install Git with your distribution package manager and rerun zinstall.sh.'
   command -v sudo >/dev/null 2>&1 ||
     die 'sudo is unavailable. Install Git and rerun zinstall.sh.'
+  if [ "$manager" = apt-get ]; then
+    printf '%s\n' 'APT will refresh package metadata before installing Git.' >&3
+  fi
   printf '%s would install:\ngit\nApprove sudo? [y/N] ' "$manager" >&3
   IFS= read -r answer <&3 || answer=
   case $answer in
@@ -111,7 +114,10 @@ if ! git --version >/dev/null 2>&1; then
     *) die 'Git installation declined. Install Git and rerun zinstall.sh.' ;;
   esac
   case $manager in
-    apt-get) sudo apt-get install -y -- git <&3 ;;
+    apt-get)
+      sudo apt-get --error-on=any update <&3 ||
+        die 'APT could not refresh its package index. Restore package repository access and rerun zinstall.sh.'
+      sudo apt-get install -y -- git <&3 ;;
     dnf) sudo dnf install -y -- git <&3 ;;
     pacman) sudo pacman -S --needed --noconfirm -- git <&3 ;;
     zypper) sudo zypper --non-interactive install -- git <&3 ;;
