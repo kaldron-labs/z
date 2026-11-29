@@ -112,9 +112,24 @@ including its ServeHTTP handler. References:
 [HTTP/3 handling request](https://github.com/grpc/grpc-go/issues/9103),
 [quic-go HTTP/3](https://quic-go.net/docs/http3/).
 
-The additional `dotnet` peer uses canonical grpc-dotnet over .NET HTTP/3 and
-MsQuic in both endpoint roles. It is part of the explicit interop `test` target,
-with dedicated entry points:
+The additional `dotnet` peer uses grpc-dotnet over .NET HTTP/3 and MsQuic in
+both endpoint roles. On Linux, enable it explicitly with CMake:
+
+```sh
+cmake -S . -B ../z-grpc-dotnet -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DZ_COMPONENTS=grpc -DZ_INTEROP_MODULES=zgrpc -DZ_GRPC_DOTNET_INTEROP=ON
+cmake --build ../z-grpc-dotnet --target zgrpc-interop-tests --parallel 1
+ctest --test-dir ../z-grpc-dotnet -R '^zgrpc-dotnet-h3$' --output-on-failure
+```
+
+`Z_GRPC_DOTNET_INTEROP` defaults to off. Before configuring with it enabled,
+install .NET SDK 10 and MsQuic, then populate the user NuGet cache with the
+locked packages. The Make `dotnet` target can populate that cache from a
+separate source copy. CMake restores in locked mode from the cache, with an
+empty local package feed and no network access required.
+
+The Make `test` target includes this peer. The dedicated Make and Python entry
+points are:
 
 ```
 make -C zgrpc/interop dotnet-peer-test

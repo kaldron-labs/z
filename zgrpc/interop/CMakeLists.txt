@@ -66,3 +66,28 @@ endfunction()
 z_add_grpc_peer_test(zgrpc-go-h2 run-go.py "${go_directory}/zgrpcpeer" zgrpc-go-peers)
 z_add_grpc_peer_test(zgrpc-go-h3 run-go.py "${go_directory}/zgrpch3peer" zgrpc-go-peers)
 set_property(TEST zgrpc-go-h3 APPEND PROPERTY ENVIRONMENT "Z_GRPC_GO_H3=1")
+
+option(Z_GRPC_DOTNET_INTEROP "Add the independent grpc-dotnet HTTP/3 peer" OFF)
+if(Z_GRPC_DOTNET_INTEROP)
+  find_program(Z_GRPC_DOTNET NAMES dotnet REQUIRED)
+  set(dotnet_root "${CMAKE_CURRENT_BINARY_DIR}/dotnet-peer")
+  set(dotnet_project "${dotnet_root}/dotnet/Peer.csproj")
+  set(dotnet_lock "${dotnet_root}/packages.lock.toml")
+  configure_file(dotnet/Peer.csproj "${dotnet_project}" COPYONLY)
+  configure_file(dotnet/Program.cs "${dotnet_root}/dotnet/Program.cs" COPYONLY)
+  configure_file(dotnet/packages.lock.toml "${dotnet_lock}" COPYONLY)
+  configure_file(zgrpc.proto "${dotnet_root}/zgrpc.proto" COPYONLY)
+  file(MAKE_DIRECTORY "${dotnet_root}/dotnet/obj" "${dotnet_root}/empty-feed")
+  execute_process(COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/toml-to-json" "${dotnet_lock}"
+    OUTPUT_FILE "${dotnet_root}/dotnet/obj/packages.lock.json" COMMAND_ERROR_IS_FATAL ANY)
+  set(dotnet_environment "${CMAKE_COMMAND}" -E env DOTNET_CLI_TELEMETRY_OPTOUT=1)
+  set(dotnet_binary "${dotnet_root}/dotnet/bin/Release/net10.0/Peer")
+  add_custom_command(OUTPUT "${dotnet_binary}"
+    COMMAND ${dotnet_environment} "${Z_GRPC_DOTNET}" restore --locked-mode
+      --source "${dotnet_root}/empty-feed" -p:NuGetAudit=false "${dotnet_project}"
+    COMMAND ${dotnet_environment} "${Z_GRPC_DOTNET}" build --no-restore -c Release -m:1 "${dotnet_project}"
+    DEPENDS "${dotnet_project}" "${dotnet_lock}" "${dotnet_root}/dotnet/Program.cs" "${dotnet_root}/zgrpc.proto"
+    VERBATIM)
+  add_custom_target(zgrpc-dotnet-peer DEPENDS "${dotnet_binary}")
+  z_add_grpc_peer_test(zgrpc-dotnet-h3 run-dotnet.py "${dotnet_binary}" zgrpc-dotnet-peer)
+endif()
