@@ -76,14 +76,17 @@ compile() (
     openssl)
       ./Configure --prefix="$prefix" --libdir=lib shared
       make -j"$jobs"
-      make install_sw ;;
+      make install_sw
+      install -D -m 0644 LICENSE.txt "$prefix/share/licenses/openssl/LICENSE.txt" ;;
     binutils)
       mkdir build
       cd build
       ../configure --prefix="$prefix" --enable-shared --enable-install-libiberty \
         --disable-gdb --disable-gprofng --disable-sim --disable-werror
       make -j"$jobs"
-      make install ;;
+      make install
+      install -D -m 0644 ../COPYING3 "$prefix/share/licenses/binutils/COPYING3"
+      install -D -m 0644 ../COPYING.LIB "$prefix/share/licenses/binutils/COPYING.LIB" ;;
     pcre)
       ./configure --prefix="$prefix" --enable-shared --disable-static \
         --disable-cpp --enable-utf --enable-unicode-properties --enable-jit

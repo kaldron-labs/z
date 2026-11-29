@@ -7,9 +7,9 @@ libraries and pkg-config metadata, not just runtime packages. Z does not require
 Boost, Folly or BDE for its production libraries.
 
 For a fresh Linux checkout, see the [zinstall instructions](../README.md#install-z-on-linux).
-Run `./zconfig` directly in an existing checkout. Interactive native setup
-can offer to install missing dependencies. Provision them in advance for
-`./zconfig --non-interactive`.
+Run `./zconfig.sh` directly in an existing checkout. Interactive setup can
+offer to install missing dependencies. Provision them in advance for
+`./zconfig.sh --non-interactive`.
 
 For native Linux CMake builds, run `./scripts/setup-deps` with the component,
 profile, and suite selectors you intend to pass to CMake. It checks the
@@ -18,6 +18,11 @@ Add `--compiler clang` for Clang. Add `--install` to review and approve
 installation of the missing distribution packages. The default is a check
 that also works in unattended runs. Exceptions such as the Solarflare SDK
 use the setup instructions below.
+
+On Debian-family systems, approval covers refreshing the APT package index.
+If the configured repositories lack `libpcre3-dev`, the same prompt lists the
+build tools for the pinned PCRE fallback. Setup builds PCRE as the regular
+user and installs its runtime and development packages through APT.
 
 ```sh
 ./scripts/setup-deps --install -DZ_COMPONENTS=http -DZ_TEST_MODULES=zhttp
@@ -43,6 +48,9 @@ its shared library visible to the runtime loader, for example through
 For native Windows CMake builds, use the PowerShell setup in
 [MinGW support files](../mingw/README.md#powershell-and-cmake).
 
+To build Z and pinned dependency recipes from an offline Conan cache, see
+[Conan 2 packages](../packaging/conan/README.md).
+
 ## Toolchain
 
 - Current [GCC](https://gcc.gnu.org/) or [Clang/LLVM](https://clang.llvm.org/),
@@ -62,9 +70,10 @@ For native Windows CMake builds, use the PowerShell setup in
   `PKG_CONFIG=pkgconf` when configuring.
 - [GNU Binutils](https://www.gnu.org/software/binutils/) or suitable LLVM
   tools. Linux link flags request Zstandard-compressed debug sections.
-- On Windows: [MSYS2](https://www.msys2.org/) and
-  [MinGW-w64](https://www.mingw-w64.org/). For Linux-to-Windows builds, supply
-  the MinGW SDK flags and any required linker selection as target inputs.
+- The Windows PowerShell installer provisions a standalone MinGW-w64 UCRT
+  toolchain and matching SDKs for CMake. For Linux-to-Windows CMake builds,
+  supply a target toolchain file and SDK. The legacy Windows Autotools
+  baseline uses the MSYS2 MinGW64 shell. [Linux-to-Windows build guide](BUILD.md#linux-to-windows-cmake-configuration)
 
 ## Required libraries
 
