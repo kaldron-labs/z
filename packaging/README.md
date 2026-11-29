@@ -39,6 +39,8 @@ The HTTP sanitizer job runs the unit suite under Clang ASan and LSan, then
 checks that Ninja reuses the separate GCC release build.
 The FIX interoperability job builds the pinned QuickFIX SDK from its cache
 and runs the native integration and independent peer suites offline.
+The Windows job checks the PowerShell installer with an empty cache and again
+with cached downloads, and verifies the HTTP SDK from the source archive.
 The Debian and contributor image manifests record the digest of the source
 archive they used. The Debian manifest also identifies its build container.
 

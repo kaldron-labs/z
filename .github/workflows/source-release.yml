@@ -436,6 +436,24 @@ jobs:
               throw 'Windows SDK qualification changed the source tree'
           }
 
+      - name: Verify piped and downloaded Windows installer handoffs
+        shell: powershell
+        run: |
+          $source = Join-Path $env:RUNNER_TEMP 'z-source'
+          $script = Join-Path $source 'packaging/windows/verify-installer.ps1'
+          $installer = Join-Path $source 'zinstall.ps1'
+          $work = Join-Path $env:RUNNER_TEMP 'installer smoke test'
+          $stdin = [IO.Path]::GetTempFileName()
+          try {
+              $arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass ' +
+                  "-File `"$script`" -Installer `"$installer`" -WorkDirectory `"$work`""
+              $probe = Start-Process -FilePath "$PSHOME/powershell.exe" -ArgumentList $arguments `
+                  -RedirectStandardInput $stdin -NoNewWindow -Wait -PassThru
+              if ($probe.ExitCode) { throw "Windows installer verification failed with exit code $($probe.ExitCode)" }
+          } finally {
+              Remove-Item -LiteralPath $stdin
+          }
+
       - name: Verify optional Windows SDK dependencies
         shell: powershell
         run: |
