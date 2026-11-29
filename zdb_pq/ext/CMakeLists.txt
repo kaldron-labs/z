@@ -31,7 +31,7 @@ set(uint_stage "${CMAKE_CURRENT_BINARY_DIR}/pguint128")
 set(libz_stage "${CMAKE_CURRENT_BINARY_DIR}/libz")
 set(uint_make ${make} -C "${uint_stage}" "PYTHON=${Python3_EXECUTABLE}")
 set(libz_make ${make} -C "${libz_stage}"
-  "ZU_SRCDIR=${PROJECT_SOURCE_DIR}/zu/src" "ZU_LIBS=\"$<TARGET_FILE:Zu>\"")
+  "ZU_CPPFLAGS=-I\"${Z_BUILD_INCLUDE}\"" "ZU_LIBS=\"$<TARGET_FILE:Zu>\"")
 add_custom_target(zdb-pgxs ALL
   COMMAND ${uint_make} operators.c
   COMMAND ${uint_make} all

@@ -7,10 +7,10 @@ extension_version = 0
 EXTENSION = libz
 MODULE_big = libz
 OBJS = zdecimal.o ztime.o zbitmap.o magic.o
-ZU_SRCDIR ?= ../../../zu/src
-ZU_BUILDDIR ?= ../../../zu/src
-ZU_LIBS ?= -L"$(ZU_BUILDDIR)/.libs" -lZu
-PG_CPPFLAGS = -I"$(ZU_SRCDIR)"
+PKG_CONFIG ?= pkg-config
+ZU_CPPFLAGS ?= $(shell $(PKG_CONFIG) --cflags Zu)
+ZU_LIBS ?= $(shell $(PKG_CONFIG) --libs Zu)
+PG_CPPFLAGS = $(ZU_CPPFLAGS)
 SHLIB_LINK = $(ZU_LIBS)
 DATA_built = libz--$(extension_version).sql
 
