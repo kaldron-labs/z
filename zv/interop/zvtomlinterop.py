@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 
+import os
+import subprocess
 import sys
 
 try:
@@ -15,7 +17,10 @@ v11 = tomli.loads('value = {\n text = "\\e\\x41",\n time = 12:34,\n}\n')
 assert v11["value"]["text"] == "\x1bA"
 assert v11["value"]["time"].isoformat() == "12:34:00"
 
-doc = tomli.loads(sys.stdin.read())
+producer = os.environ.get("ZV_TOML_PRODUCER")
+text = (subprocess.run([producer, "--interop"], stdout=subprocess.PIPE,
+                       check=True, text=True).stdout if producer else sys.stdin.read())
+doc = tomli.loads(text)
 assert doc["title"] == "tools"
 assert doc["enabled"] is True
 assert doc["values"] == ["one", "two"]

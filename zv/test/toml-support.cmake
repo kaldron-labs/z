@@ -1,0 +1,11 @@
+include_guard(GLOBAL)
+
+function(z_require_zv_toml_test)
+  if(NOT TARGET ZvTOMLTest)
+    z_require_zi_test_support()
+    z_add_test_executable(ZvTOMLTest "${PROJECT_SOURCE_DIR}/zv/test/ZvTOMLTest.cc")
+    target_link_libraries(ZvTOMLTest PRIVATE Zv ZiTest)
+    target_include_directories(ZvTOMLTest PRIVATE "${PROJECT_SOURCE_DIR}/zf/test")
+    target_compile_definitions(ZvTOMLTest PRIVATE ZV_TOML_TEST_SRCDIR="${PROJECT_SOURCE_DIR}/zv/test")
+  endif()
+endfunction()

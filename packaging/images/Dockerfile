@@ -63,7 +63,7 @@ FROM base AS fixtures
 ENV GOMODCACHE=/opt/z/go-mod GOTOOLCHAIN=local
 RUN apt-get update && apt-get install -y --no-install-recommends \
       dbus-daemon ethtool gnome-keyring golang-go iproute2 libdbus-1-dev nodejs npm openssl \
-      protobuf-compiler tcpdump time \
+      protobuf-compiler python3-tomli tcpdump time \
     && cd /opt/z/source/zrest/interop/go && go mod download && go mod verify \
     && cd /opt/z/source/zgrpc/interop/go && go mod download && go mod verify \
     && GOBIN=/usr/local/bin go install -p 1 google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12 \

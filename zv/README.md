@@ -75,7 +75,9 @@ promise a transactional temporary-file-and-rename update.
 
 See [TOML tests](test/ZvTOMLTest.cc), [YAML tests](test/ZvYAMLTest.cc), and the
 [TOML coverage audit](test/TOML-docs/AUDIT.md) for supported syntax and limits.
-The `interop/` directory compares TOML output against an independent parser.
+On Linux, select `-DZ_INTEROP_MODULES=zv`, build `zv-interop-tests`, and run the
+`zv-interop` CTest label to compare Zv output against Python's independent
+TOML 1.1 parser, `tomli`.
 
 ## Examples and tests
 
