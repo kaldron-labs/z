@@ -39,6 +39,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends clang libclang-
     && install -d -m 1777 /opt/z/source-build \
     && rm -rf /var/lib/apt/lists/*
 
+FROM base AS fix-interop
+ENV ZPROVE_CACHE=/opt/z/zprove
+RUN apt-get update && apt-get install -y --no-install-recommends curl nodejs npm openssl patch \
+    && node /opt/z/source/scripts/setup-zprove.mjs \
+    && sh /opt/z/source/zfix/interop/build-quickfix.sh --fetch /opt/z/quickfix \
+    && chmod -R a+rX /opt/z/zprove /opt/z/quickfix \
+    && rm -rf /var/lib/apt/lists/*
+
 FROM base AS optional-sdk
 ENV ZPROVE_CACHE=/opt/z/zprove
 RUN apt-get update && apt-get install -y --no-install-recommends \

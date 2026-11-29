@@ -278,6 +278,52 @@ jobs:
               cmake --build --preset gcc-release --parallel 1 --target Zhttp
             '
 
+  verify-fix-interop:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: source-release
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: debian-sdk-amd64
+          path: debian-sdk
+      - name: Build the pinned QuickFIX SDK and run the FIX interoperability suite offline
+        shell: bash
+        run: |
+          (cd release && sha256sum --check SHA256SUMS)
+          (cd debian-sdk && sha256sum --check SHA256SUMS)
+          context="$RUNNER_TEMP/fix-interop"
+          mkdir -p "$context/pcre" "$context/source"
+          cp release/zframework-*.tar.xz "$context/zframework.tar.xz"
+          tar -xf "$context/zframework.tar.xz" -C "$context/source" --strip-components=1
+          cp debian-sdk/libzframework-pcre_*.deb debian-sdk/libzframework-pcre-dev_*.deb "$context/pcre/"
+          docker build --target fix-interop --build-arg "Z_VERSION=$(cat "$context/source/VERSION")" \
+            -t z-fix-interop -f "$context/source/packaging/images/Dockerfile" "$context"
+          docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp z-fix-interop sh -ec '
+              mkdir /tmp/quickfix
+              cp /opt/z/quickfix/*.tar.gz /tmp/quickfix/
+              export quickfix_ROOT=/tmp/quickfix-sdk
+              CMAKE_GENERATOR=Ninja CMAKE_BUILD_PARALLEL_LEVEL=1 \
+                sh zfix/interop/build-quickfix.sh --offline /tmp/quickfix "$quickfix_ROOT"
+              cmake -S . -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                -DZ_COMPONENTS=fix -DZ_INTEROP_MODULES=zfix
+              cmake --build /tmp/build --parallel 1 --target zfix-interop-tests
+              ctest --test-dir /tmp/build -L "^zfix-interop\$" --parallel 1 \
+                --no-tests=error --output-on-failure --output-junit /tmp/fix-interop.xml
+              python3 - /tmp/fix-interop.xml << "PY"
+          import sys
+          from xml.etree import ElementTree
+
+          tests = list(ElementTree.parse(sys.argv[1]).iter("testcase"))
+          if not tests or any(test.find("skipped") is not None for test in tests):
+              sys.exit("The FIX interoperability suite did not run all its tests")
+          PY
+            '
+
   verify-contributor-images:
     needs: verify
     runs-on: ubuntu-24.04
@@ -410,7 +456,7 @@ jobs:
 
   attest:
     if: github.ref_type == 'tag'
-    needs: [verify, verify-optional-sdk, verify-http-sanitizers, verify-contributor-images]
+    needs: [verify, verify-optional-sdk, verify-http-sanitizers, verify-fix-interop, verify-contributor-images]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
