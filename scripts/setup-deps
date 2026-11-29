@@ -93,6 +93,9 @@ CPP
       ;;
     pkg-config) have "$pkg_config" ;;
     openssl-cli) have openssl ;;
+    dbus-daemon) have dbus-daemon ;;
+    dbus-devel) "$pkg_config" --exists dbus-1 ;;
+    gnome-keyring) have gnome-keyring-daemon ;;
     python-cryptography) python3 -c 'import cryptography' >/dev/null 2>&1 ;;
     go1.*)
       minimum_go_minor=${1#go1.}
@@ -209,6 +212,9 @@ packages_for() {
     c-ares) packages='libc-ares-dev|c-ares-devel|c-ares|c-ares-devel' ;;
     openssl) packages='libssl-dev|openssl-devel|openssl|libopenssl-devel' ;;
     openssl-cli) packages='openssl|openssl|openssl|openssl' ;;
+    dbus-daemon) packages='dbus-daemon|dbus-daemon|dbus|dbus-1' ;;
+    dbus-devel) packages='libdbus-1-dev|dbus-devel|dbus|dbus-1-devel' ;;
+    gnome-keyring) packages='gnome-keyring|gnome-keyring|gnome-keyring|gnome-keyring' ;;
     go1.*) packages='golang-go|golang|go|go' ;;
     brotli) packages='libbrotli-dev|brotli-devel|brotli|brotli-devel' ;;
     dpdk) packages='libdpdk-dev|dpdk-devel||dpdk-devel' ;;

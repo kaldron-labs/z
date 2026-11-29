@@ -8,7 +8,6 @@ and exercises both `KeyRing + Direct` and `KeyRing + Indirect`, including
 the daemon and does not use the desktop keyring. The TAP test skips when
 `dbus-daemon` or `gnome-keyring-daemon` is unavailable.
 
-Build `zdbus/util/zdbusbus` first, then run
-`make -C ztls/interop -j8 && make -C ztls/interop test` in the current build.
-The existing `ztlsageinterop` driver remains a separate optional age-format
-interoperability tool.
+On Linux, select `-DZ_INTEROP_MODULES=ztls`, build `ztls-interop-tests`, and run
+the `ztls-interop` CTest label. Build the separate `ztlsageinterop` target
+when running age-format interoperability checks.

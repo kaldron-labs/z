@@ -1,8 +1,8 @@
 # `zdbus` interoperability tests
 
-Build `zdbus/util` first, then run `make -C zdbus/interop test` in the current
-Linux configuration. If `libdbus-1` is absent, this directory has no test
-target. The TAP driver launches the reusable private-bus fixture and the
+On Linux, install the `dbus-1` development package and configure with
+`-DZ_INTEROP_MODULES=zdbus`. Build `zdbus-interop-tests` and run the
+`zdbus-interop` CTest label. The TAP driver launches the private-bus fixture and the
 libdbus reference peer. It checks calls, returns, structured named errors,
 signals, routing headers, signatures, and reply-serial correlation in both
 native-client/libdbus-service and libdbus-caller/native-service directions.

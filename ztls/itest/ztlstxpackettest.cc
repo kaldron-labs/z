@@ -72,6 +72,8 @@ struct TrackedPacket : ZiIOBuf {
 struct SendControl {
   ZmAtomic<int>		socket{-1};
   ZmAtomic<unsigned>	shortWrites{0}, blocked{0}, injected{0};
+  ZmSemaphore		retry;
+  ZmRef<ZiConnection>	connection;
   unsigned		mode = Normal;
 };
 static SendControl *sendControl = nullptr;
@@ -174,6 +176,7 @@ struct Client : Ztls::Client<Client> {
 	return;
       }
       state.output.socket = this->cxn()->info().socket;
+      if (state.mode == Partial) state.output.connection = this->cxn();
       if (state.mode == Exhaustion || state.mode == FlushFail || state.mode == Limited) {
 	state.fault.armed = 1;
 	auto buf = this->app()->txBufAllocator->allocBuf(this, PlainSize);
@@ -323,6 +326,15 @@ void workingPair(unsigned mode, unsigned failAt = unsigned(-1))
 	  return true;
 	});
       link->connect("127.0.0.1", state.port);
+      if (mode == Partial) {
+	bool blocked = !state.output.retry.timedwait(Zm::now(Timeout));
+	ZuCheckRT(blocked && state.output.connection);
+	if (blocked && state.output.connection) {
+	  // A synthetic EAGAIN does not create a new kernel writability edge.
+	  auto connection = ZuMv(state.output.connection);
+	  connection->sync();
+	}
+      }
       ZuCheckRT(!state.done.timedwait(Zm::now(Timeout)));
       ZuCheckRT(!state.done.timedwait(Zm::now(Timeout)));
       ZuCheckRT(!state.errors.load_());
@@ -371,6 +383,7 @@ void workingPair(unsigned mode, unsigned failAt = unsigned(-1))
   client.final();
   server.final();
   ZuCheckRT(mx.stop());
+  state.output.connection = nullptr;
   ZuCheckRT(!state.fault.live.load_());
   ZuCheckRT(state.fault.acquired.load_() == state.fault.released.load_());
   faultControl = nullptr;
@@ -403,6 +416,7 @@ extern "C" __attribute__((visibility("default"))) ssize_t send(
     auto call = ctl->injected.xchAdd(1);
     if ((ctl->mode == Overflow && call) || call == 1) {
       ++ctl->blocked;
+      if (ctl->mode == Partial) ctl->retry.post();
       errno = EAGAIN;
       return -1;
     }

@@ -1,7 +1,7 @@
 # `zdbus` test utilities
 
-Build with `make -C zdbus/util -j8` before the integration and interoperability
-tests. `zdbusbus` launches a private `dbus-daemon`, writes one address line to
+The integration and interoperability CMake targets build the utilities they
+need. `zdbusbus` launches a private `dbus-daemon`, writes one address line to
 stdout when ready, and stops and reaps the daemon when its stdin closes.
 `ZdbusTestTool` waits for control-pipe lines and child exit through
 `ZiEventLoop`; its pidfd child wait escalates to `SIGKILL` after a bounded

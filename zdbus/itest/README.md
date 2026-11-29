@@ -1,6 +1,7 @@
 # `zdbus` integration tests
 
-Run `make -C zdbus/itest test` in the configured build tree. The current
+On Linux, configure with `-DZ_INTEGRATION_MODULES=zdbus`, build
+`zdbus-integration-tests`, and run the `zdbus-integration` CTest label.
 `zdbusconnectiontest` uses a private abstract AF_UNIX listener to exercise
 connection, EXTERNAL authentication, `BEGIN`, bidirectional frames, callback
 completion, peer EOF failure, and stop, with three-byte I/O budgets forcing
