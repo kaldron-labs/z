@@ -121,7 +121,8 @@ try {
         $edited = Read-Host "Clone directory [$destination]"
         if ($edited) { $destination = $edited }
     }
-    $git = Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue
+    $git = Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
     if ($git) {
         $git = $git.Source
         & $git --version *> $null

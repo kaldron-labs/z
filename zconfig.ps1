@@ -28,7 +28,8 @@ $cache = $env:Z_DEPENDENCY_CACHE
 if (!$cache) { $cache = Join-Path $env:LOCALAPPDATA 'Z/dependencies' }
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("z-configure-" + [Guid]::NewGuid().ToString('N'))
 try {
-    $cmake = Get-Command cmake.exe -CommandType Application -ErrorAction SilentlyContinue
+    $cmake = Get-Command cmake.exe -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
     if ($cmake) {
         $version = (& $cmake.Source --version | Select-Object -First 1)
         if ($version -notmatch '^cmake version ([0-9]+\.[0-9]+)' -or

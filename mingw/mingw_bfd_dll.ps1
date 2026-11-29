@@ -2,7 +2,7 @@ param([Parameter(Mandatory = $true)] [string] $Prefix)
 
 $ErrorActionPreference = 'Stop'
 $Prefix = Convert-Path -LiteralPath $Prefix
-$cCompiler = (Get-Command gcc.exe -CommandType Application).Source
+$cCompiler = (Get-Command gcc.exe -CommandType Application | Select-Object -First 1).Source
 $dlltool = Join-Path (Split-Path -Parent $cCompiler) 'dlltool.exe'
 $lib = Join-Path $Prefix lib
 $bin = Join-Path $Prefix bin
