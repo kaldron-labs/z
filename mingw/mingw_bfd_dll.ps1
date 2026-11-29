@@ -1,6 +1,7 @@
 param([Parameter(Mandatory = $true)] [string] $Prefix)
 
 $ErrorActionPreference = 'Stop'
+$Prefix = Convert-Path -LiteralPath $Prefix
 $cCompiler = (Get-Command gcc.exe -CommandType Application).Source
 $dlltool = Join-Path (Split-Path -Parent $cCompiler) 'dlltool.exe'
 $lib = Join-Path $Prefix lib
@@ -13,18 +14,22 @@ function Invoke-ZTool($Program, [string[]] $Arguments) {
 }
 
 [void] [IO.Directory]::CreateDirectory($stage)
+Push-Location -LiteralPath $stage
 try {
     foreach ($name in @('libsframe', 'libbfd')) {
         $archive = Join-Path $lib "$name.a"
-        $exports = Join-Path $stage "$name.o"
+        $exports = "$name.o"
         $dll = Join-Path $bin "$name.dll"
-        $import = Join-Path $lib "$name.dll.a"
+        # dlltool derives temporary assembler names from the import library argument.
+        $import = "$name.dll.a"
         Invoke-ZTool $dlltool @('--export-all-symbols', '-e', $exports,
             '-l', $import, '-D', "$name.dll", $archive)
         $link = @('-shared', '-o', $dll, $exports, $archive, '-L', $lib)
         if ($name -eq 'libbfd') { $link += @('-liberty', '-lintl', '-lz', '-lzstd', '-lsframe') }
         Invoke-ZTool $cCompiler $link
+        Move-Item -LiteralPath $import -Destination (Join-Path $lib $import) -Force
     }
 } finally {
+    Pop-Location
     Remove-Item -LiteralPath $stage -Recurse
 }

@@ -56,11 +56,36 @@ function Expand-ZArchive($Archive, $Directory, [string[]] $Options) {
     if ($LASTEXITCODE -ne 0) { throw "Cannot extract $Archive" }
 }
 
+function Set-ZGccManifestSpec([string] $Gcc) {
+    $manifest = & $Gcc '-print-file-name=default-manifest.o'
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot locate the GCC default manifest' }
+    if (!(Test-Path -LiteralPath $manifest.Trim() -PathType Leaf)) { return }
+
+    $dump = & $Gcc -dumpspecs
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot read the GCC specs' }
+    $endfile = [regex]::Match(($dump -join "`n"), '(?m)^\*endfile:\n([^\n]+)').Groups[1].Value
+    $optional = '%{!shared:%:if-exists(default-manifest.o%s)}'
+    if (!$endfile.Contains($optional)) { return }
+
+    # The pinned WinLibs driver splits paths returned by if-exists at spaces.
+    # Ordinary startup-file lookup preserves the path and the manifest.
+    $libgcc = & $Gcc -print-libgcc-file-name
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot locate the GCC runtime directory' }
+    $specs = Join-Path (Split-Path -Parent $libgcc.Trim()) specs
+    if (Test-Path -LiteralPath $specs) { throw "Unexpected GCC specs file at $specs" }
+    $resolved = $endfile.Replace($optional, '%{!shared:default-manifest.o%s}')
+    [IO.File]::WriteAllText($specs, "*endfile:`n$resolved`n")
+}
+
 if ($TestModules -and $Tools -notcontains 'node') { $Tools += 'node' }
-$toolBins = foreach ($name in $Tools) {
+# Compiler bundles can also contain CMake and Ninja. Prefer the separately
+# pinned build tools whenever the selection requests them.
+$toolBins = foreach ($name in @('cmake', 'ninja', 'git', 'node', 'perl', 'gcc', 'clang')) {
+    if ($name -notin $Tools) { continue }
     $tool = $lock.$name
     $archive = Save-ZArchive $name $tool
-    $install = Join-Path $installs "$name-$($tool.sha256.Substring(0, 16))"
+    $revision = if ($name -eq 'gcc') { '-2' } else { '' }
+    $install = Join-Path $installs "$name-$($tool.sha256.Substring(0, 16))$revision"
     $executable = Join-Path $install $tool.executable
     if (!(Test-Path -LiteralPath $executable -PathType Leaf)) {
         $stage = Join-Path $installs ([Guid]::NewGuid().ToString('N'))
@@ -70,6 +95,7 @@ $toolBins = foreach ($name in $Tools) {
             if (!(Test-Path -LiteralPath (Join-Path $stage $tool.executable) -PathType Leaf)) {
                 throw "Archive for $name is missing $($tool.executable)"
             }
+            if ($name -eq 'gcc') { Set-ZGccManifestSpec (Join-Path $stage $tool.executable) }
             try { [IO.Directory]::Move($stage, $install) }
             catch { if (!(Test-Path -LiteralPath $executable -PathType Leaf)) { throw } }
         } finally {
