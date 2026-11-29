@@ -1,5 +1,31 @@
 # MinGW support files
 
+## PowerShell and CMake
+
+From the repository root, run the dependency setup in the PowerShell session
+that will run CMake.
+
+```powershell
+./scripts/setup-windows-tools.ps1 -Cache "$env:LOCALAPPDATA/ZFramework/cache" -Foundation
+cmake --preset mingw-release
+cmake --build --preset mingw-release
+```
+
+Setup verifies the pinned Windows archives and adds the tool and SDK paths to
+the current session. Add `-Offline` to reuse a populated cache.
+Use `-TLS` to provision OpenSSL for the TLS, QUIC and HTTP components.
+Use `-Brotli` with `-DZ_TLS_BROTLI=ON` to enable TLS certificate compression.
+Alternatively, pass the intended build selection to setup. For example,
+`-Components http -TestModules zhttp` provisions the HTTP closure, Node.js,
+and the locked zprove TAP runner.
+
+The SDK uses native UCRT packages from the MSYS2 package repository and a
+standalone WinLibs compiler. `mingw_bfd_dll.ps1` generates the BFD and SFrame
+DLLs and matching import libraries from the pinned Binutils archives. The
+PowerShell workflow requires neither an MSYS2 installation nor an MSYS2 shell.
+
+## Autotools baseline
+
 MSYS2/Mingw64 ships `libbfd.a` and related headers through the
 `mingw-w64-x86_64-binutils` package, but it does not provide `libbfd.dll`.
 Z uses BFD for backtracing, so `mingw_bfd_dll.sh` builds local DLLs and import

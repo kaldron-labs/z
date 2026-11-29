@@ -8,6 +8,67 @@ reflection metadata, buffers, scheduling and resource tuning, so applications
 can carry data from a socket through a codec into storage without assembling
 unrelated runtime frameworks.
 
+## Install Z
+
+Run the installer from the directory where you want the source checkout. Both
+installers clone into `./z` by default and configure a separate CMake build.
+
+### Install Z on Linux
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.sh | sh
+```
+
+Run as your regular user. The installer detects missing dependencies and asks
+before using `sudo` to install packages through your distribution’s package
+manager. To set the checkout directory and clone depth, download the script
+and pass options to it. [Download zinstall.sh](https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.sh)
+
+```sh
+sh ./zinstall.sh --directory ./z-dev --depth 10
+```
+
+With the default checkout and GCC release configuration, build and install with
+CMake. The default install prefix is `$HOME/.local`.
+
+```sh
+cd z
+cmake --build ../z-build/gcc-release
+cmake --install ../z-build/gcc-release
+```
+
+### Install Z on Windows
+
+Run from PowerShell.
+
+```powershell
+irm https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.ps1 | iex
+```
+
+The installer provisions Git when it is missing. Configuration provisions the
+standalone MinGW-w64 UCRT compiler, CMake, Ninja, and the selected SDKs in a
+verified local cache. To set the checkout directory and clone depth, download
+the script and pass options to it. [Download zinstall.ps1](https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.ps1)
+
+```powershell
+.\zinstall.ps1 --directory .\z-dev --depth 10
+```
+
+With the default checkout and GCC release configuration, build and install in
+the same PowerShell session. The default install prefix is `$env:LOCALAPPDATA/Z`.
+
+```powershell
+Set-Location .\z
+cmake --build ..\z-build\mingw-release
+cmake --install ..\z-build\mingw-release
+```
+
+### Configure an existing checkout
+
+From the checkout, run `./zconfig.sh` on Linux or `.\zconfig.ps1` in PowerShell.
+Both accept the same options. Use `--help` to list them or `--non-interactive`
+to use provisioned dependencies without prompts. [Build guide](docs/BUILD.md) · [Dependency inventory](docs/DEPENDENCIES.md)
+
 ## User-mode networking from Ethernet to TCP and QUIC
 
 On Linux, Z integrates raw Ethernet I/O, user-mode transports, and application
@@ -30,7 +91,7 @@ depend on the selected adapter, driver, and device. [Packet I/O contract](zpkt/I
 ## Platforms and developer resources
 
 Z targets current GCC and Clang in GNU C++23 mode on Linux and Windows
-(MSYS2/MinGW), with x64 and ARM as target architectures. It combines templates
+(MinGW-w64), with x64 and ARM as target architectures. It combines templates
 and headers with versioned shared libraries/DLLs. Development is active;
 individual module documentation describes supported protocol profiles and
 limitations.
@@ -264,48 +325,7 @@ and [BDE striped hash maps](https://bloomberg.github.io/bde-resources/doxygen/bd
 | [zrl](zrl/README.md), [zgtk](zgtk/README.md) | Terminal line editing/CLI and GTK application/model integration |
 | [zdash](zdash/README.md) | Telemetry dashboard; currently outside the default top-level build |
 
-## Install Z on Linux
-
-From the directory where you want the source checkout, run:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall | sh
-```
-
-`zinstall` uses Git to create a shallow checkout in `./z` and runs its
-`zconfig`. With a terminal, you can change the checkout directory and choose
-build options. Run the installer as your regular user. To specify a new
-directory and clone depth, pass them after `sh -s --`:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall | sh -s -- ./z-dev 10
-```
-
-The installer finishes after configuration. To build and install with the
-default checkout and user-local prefix:
-
-```sh
-cd z
-make -j8
-make install
-```
-
-## Configure an existing checkout
-
-Run `./zconfig` from the checkout to configure it again. The terminal menu
-shows defaults and skips options you already supplied. The Linux install
-prefix defaults to `$HOME/.local`. Run `./zconfig --help` for all options.
-
-For unattended builds, provision the compiler and SDKs first, then pass
-`--non-interactive`. This example configures a release build without GTK
-or PostgreSQL:
-
-```sh
-./zconfig --non-interactive --build=release --no-gtk --no-postgres "$HOME/.local"
-```
-
-See the [build guide](docs/BUILD.md) for Linux-to-Windows configuration and
-the [dependency inventory](docs/DEPENDENCIES.md) for SDK requirements.
+## Using the installed libraries
 
 Installed headers use `<zlib/Component.hh>` and applications link the owning
 module libraries. Start with the [reflection examples](zf/README.md),

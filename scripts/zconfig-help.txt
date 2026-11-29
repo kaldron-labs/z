@@ -1,0 +1,34 @@
+Usage: zconfig [OPTIONS] [PREFIX]
+Configure Z in a separate Ninja build directory.
+  --target linux|windows      Target operating system (default: host); -m selects Windows
+  --compiler gcc|clang        Compiler family (default: gcc); -L selects Clang
+  --architecture ARCH         CPU baseline; -a ARCH
+  --build debug|release       Build type (default: release); -d selects debug
+  --build-asan                Enable AddressSanitizer; -D selects Clang, debug and ASan
+  --build-dir DIRECTORY       Out-of-source build directory
+  --toolchain FILE            CMake toolchain file, required for cross builds
+  --build-tools-dir DIRECTORY Native build containing host code generators
+  --prefix DIRECTORY          Installation prefix
+  --components LIST           Production components or bundles (default: foundation)
+  --disable-components LIST   Components excluded from the dependency closure
+  --profile PROFILE           consumer, contributor, integration, interoperability, benchmark
+  --test-modules LIST         Unit test modules
+  --integration-modules LIST  Integration test modules
+  --interop-modules LIST       Interoperability modules
+  --example-modules LIST       Example modules
+  --benchmark-modules LIST     Benchmark modules
+  --sqlite                     Enable SQLite; -S disables it
+  --postgres                   Enable PostgreSQL; -P disables it
+  --gtk                        Enable GTK; -G disables it
+  --zutcp                      Enable the user-mode TCP stack on Linux
+  --pkt-packet, --pkt-xdp      Enable a Linux packet backend
+  --pkt-dpdk                   Enable DPDK; -K disables it
+  --pkt-mlx, --pkt-sf          Enable Mellanox (-M) or Solarflare (-s)
+  --brotli                    Enable TLS Brotli support
+  --pgext                     Enable PostgreSQL server extensions
+  --net-filter                 Enable network filtering; -F
+  --qlog                      Enable QUIC qlog; -Q
+  --no-FLAG                   Disable a boolean option
+  --non-interactive           Disable prompts and use provisioned dependencies
+  -h, --help                  Show this help
+Lists accept commas or semicolons. Scalar options accept a separate or attached value.

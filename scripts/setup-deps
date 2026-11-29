@@ -1,0 +1,287 @@
+#!/bin/sh
+set -eu
+
+usage() {
+  cat <<'HELP'
+Usage: setup-deps [--install] [--compiler gcc|clang] [-DNAME=VALUE ...]
+       setup-deps fetch --cache DIRECTORY DEPENDENCY...
+       setup-deps build --cache DIRECTORY --prefix DIRECTORY [--jobs N] DEPENDENCY...
+Check the native Linux prerequisites for a Z CMake selection.
+  --install             Offer to install missing distribution packages
+  --compiler COMPILER   Select gcc (default) or clang
+  -DNAME=VALUE          Pass a CMake component, profile, or role selection
+  --cmake-only          Check CMake before resolving a build selection
+  -h, --help            Show this help
+HELP
+}
+
+die() {
+  printf 'setup-deps: %s\n' "$*" >&2
+  exit 1
+}
+
+prepare_selection() {
+  install=no
+  compiler=gcc
+  count=$#
+  while [ "$count" -gt 0 ]; do
+    option=$1
+    shift
+    count=$((count - 1))
+    case $option in
+      -h|--help) usage; exit 0 ;;
+      --cmake-only) cmake_only=yes ;;
+      --install) install=yes ;;
+      --compiler)
+        [ "$count" -gt 0 ] || die '--compiler requires a value'
+        compiler=$1
+        shift
+        count=$((count - 1))
+        ;;
+      --compiler=*) compiler=${option#*=} ;;
+      -DZ_PG_CONFIG=*)
+        Z_SETUP_PG_CONFIG=${option#*=}
+        set -- "$@" "$option" ;;
+      -DZ_COMPONENTS=*|-DZ_DISABLED_COMPONENTS=*|-DZ_BUILD_PROFILE=*|\
+      -DZ_TEST_MODULES=*|-DZ_INTEGRATION_MODULES=*|-DZ_INTEROP_MODULES=*|\
+      -DZ_EXAMPLE_MODULES=*|-DZ_BENCHMARK_MODULES=*|-DZ_TLS_BROTLI=*|\
+      -DZ_PB_CANONICAL_INTEROP=*|-DZ_PB_GO_INTEROP=*|-DZ_PGXS_EXTENSIONS=*)
+        set -- "$@" "$option" ;;
+      *) die "unknown option: $option" ;;
+    esac
+  done
+  if [ "${cmake_only:-no}" = yes ]; then
+    ensure cmake
+    return
+  fi
+  case $compiler in
+    gcc) cxx=g++ ;;
+    clang) cxx=clang++ ;;
+    *) die "unsupported compiler: $compiler" ;;
+  esac
+  ensure "$compiler" cmake ninja
+  selection=$(cmake "$@" -DCMAKE_SYSTEM_NAME=Linux -P "$source_root/cmake/ResolveBuild.cmake") ||
+    die 'cannot resolve the requested CMake selection'
+  # ResolveBuild emits capability names without whitespace.
+  ensure $(printf '%s\n' "$selection" | tr ';' ' ')
+}
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+have_node() {
+  have node && node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22 || (a===22 && b>=12) ? 0 : 1)'
+}
+
+link_cpp() {
+  # Honor conventional shell SDK flags supplied by the caller.
+  "$cxx" -std=gnu++23 ${CPPFLAGS-} -x c++ - -x none ${LDFLAGS-} "$@" -o "$probe/exe" \
+    >"$probe/compiler.log" 2>&1
+}
+
+probe_capability() {
+  case $1 in
+    gcc|clang)
+      have "$compiler" && have "$cxx" && link_cpp -Wl,--compress-debug-sections=zstd <<'CPP'
+#include <bit>
+static_assert(std::bit_width(16u) == 5);
+struct Probe { int f(this const Probe &) { return 0; } };
+int main() { __int128 value = 0; return int(value) + Probe{}.f(); }
+CPP
+      ;;
+    cmake)
+      have cmake && cmake -P "$source_root/cmake/ResolveBuild.cmake" >/dev/null 2>&1
+      ;;
+    pkg-config) have "$pkg_config" ;;
+    openssl-cli) have openssl ;;
+    python-cryptography) python3 -c 'import cryptography' >/dev/null 2>&1 ;;
+    go1.*)
+      minimum_go_minor=${1#go1.}
+      go_version=$(GOTOOLCHAIN=local go env GOVERSION 2>/dev/null) || return 1
+      go_major=${go_version#go}
+      go_minor=${go_major#*.}
+      go_major=${go_major%%.*}
+      go_minor=${go_minor%%[!0-9]*}
+      [ "$go_major" -gt 1 ] ||
+        { [ "$go_major" -eq 1 ] && [ "$go_minor" -ge "$minimum_go_minor" ]; } ;;
+    iproute2) have ip ;;
+    time) [ -x /usr/bin/time ] ;;
+    zprove)
+      have_node && { zprove --version ||
+        node "${ZPROVE_JS:-$(node "$source_root/scripts/setup-zprove.mjs" --path)}" --version; } ;;
+    ck) "$pkg_config" --exists 'ck >= 0.6' ;;
+    hwloc) "$pkg_config" --exists 'hwloc >= 2' ;;
+    pcre) "$pkg_config" --exists libpcre ;;
+    c-ares) "$pkg_config" --exists libcares ;;
+    openssl) "$pkg_config" --exists 'libcrypto >= 3.5' ;;
+    brotli) "$pkg_config" --exists libbrotlienc libbrotlidec ;;
+    dpdk) "$pkg_config" --exists 'libdpdk >= 25.11' ;;
+    rdma-core) "$pkg_config" --exists libibverbs libmlx5 ;;
+    flatbuffers)
+      "$pkg_config" --exists 'flatbuffers >= 24' || return 1
+      flatc_version=$("${FLATC:-flatc}" --version) || return 1
+      flatc_version=${flatc_version#flatc version }
+      [ "${flatc_version%%.*}" -ge 24 ] ;;
+    protobuf) "$pkg_config" --exists 'protobuf >= 25' ;;
+    sqlite) "$pkg_config" --exists 'sqlite3 >= 3.37.0' ;;
+    libpq) "$pkg_config" --exists 'libpq >= 16' ;;
+    gtk) "$pkg_config" --exists 'gtk+-3.0 >= 3.24.0' ;;
+    pgxs)
+      pgxs=$("${Z_SETUP_PG_CONFIG:-pg_config}" --pgxs) && [ -f "$pgxs" ] ;;
+    ncurses) "$pkg_config" --exists ncurses ;;
+    terminfo) infocmp hz1500 >/dev/null && infocmp vt100 >/dev/null ;;
+    threads) printf 'int main() { return 0; }\n' | link_cpp -pthread ;;
+    binutils)
+      link_cpp -lbfd -liberty <<'CPP'
+#include <bfd.h>
+extern "C" char *cplus_demangle(const char *, int);
+int main() { bfd_init(); return cplus_demangle("_Z1fv", 0) == nullptr; }
+CPP
+      ;;
+    iconv)
+      link_cpp <<'CPP'
+#include <iconv.h>
+int main() { return iconv_close(iconv_open("UTF-8", "ASCII")); }
+CPP
+      ;;
+    linux-headers)
+      link_cpp <<'CPP'
+#include <linux/netfilter/nf_tables.h>
+int main() { return NFT_TABLE_F_OWNER; }
+CPP
+      ;;
+    linux-xdp)
+      link_cpp <<'CPP'
+#include <linux/bpf.h>
+#include <linux/if_xdp.h>
+#include <linux/netdev.h>
+#include <sys/socket.h>
+int main() {
+  xdp_umem_reg reg{};
+  reg.tx_metadata_len = XDP_PACKET_HEADROOM;
+  return reg.tx_metadata_len + NETDEV_XSK_FLAGS_TX_CHECKSUM + SO_NETNS_COOKIE;
+}
+CPP
+      ;;
+    openonload)
+      CPPFLAGS="${CPPFLAGS-} ${SF_CFLAGS-}" link_cpp ${SF_LIBS--lciul} <<'CPP'
+#include <etherfabric/vi.h>
+#include <etherfabric/efct_vi.h>
+int main() { ef_driver_handle driver; return ef_driver_open(&driver); }
+CPP
+      ;;
+    *) have "$1" ;;
+  esac
+}
+
+detect_manager() {
+  release=${Z_SETUP_OS_RELEASE-/etc/os-release}
+  [ -r "$release" ] || return 1
+  for distro in $(sed -n 's/^ID=//p; s/^ID_LIKE=//p' "$release" | tr -d '"'); do
+    case $distro in
+      debian|ubuntu) manager=apt-get; column=1 ;;
+      fedora|rhel|centos|rocky|almalinux) manager=dnf; column=2 ;;
+      arch|manjaro) manager=pacman; column=3 ;;
+      opensuse*|suse|sles) manager=zypper; column=4 ;;
+      *) continue ;;
+    esac
+    have "$manager" && return 0
+  done
+  return 1
+}
+
+packages_for() {
+  # Distribution columns are Debian/Ubuntu, Fedora/RHEL, Arch, and openSUSE.
+  case $1 in
+    gcc) packages='gcc g++|gcc gcc-c++|gcc|gcc gcc-c++' ;;
+    clang) packages='clang g++|clang gcc-c++|clang gcc|clang gcc-c++' ;;
+    cmake) packages='cmake|cmake|cmake|cmake' ;;
+    ninja) packages='ninja-build|ninja-build|ninja|ninja' ;;
+    zprove) packages='nodejs npm|nodejs npm|nodejs npm|nodejs npm' ;;
+    pkg-config) packages='pkgconf|pkgconf-pkg-config|pkgconf|/usr/bin/pkg-config' ;;
+    binutils) packages='binutils-dev libiberty-dev|binutils-devel libiberty-devel|binutils|binutils-devel' ;;
+    ck) packages='libck-dev|ck-devel|libck|libck-devel' ;;
+    hwloc) packages='libhwloc-dev|hwloc-devel|hwloc|hwloc-devel' ;;
+    pcre) packages='libpcre3-dev|pcre-devel|pcre|pcre-devel' ;;
+    c-ares) packages='libc-ares-dev|c-ares-devel|c-ares|c-ares-devel' ;;
+    openssl) packages='libssl-dev|openssl-devel|openssl|libopenssl-devel' ;;
+    openssl-cli) packages='openssl|openssl|openssl|openssl' ;;
+    go1.*) packages='golang-go|golang|go|go' ;;
+    brotli) packages='libbrotli-dev|brotli-devel|brotli|brotli-devel' ;;
+    dpdk) packages='libdpdk-dev|dpdk-devel||dpdk-devel' ;;
+    rdma-core) packages='libibverbs-dev|rdma-core-devel|rdma-core|rdma-core-devel' ;;
+    flatbuffers) packages='libflatbuffers-dev flatbuffers-compiler|flatbuffers-devel flatbuffers-compiler|flatbuffers|flatbuffers-devel flatbuffers' ;;
+    protobuf) packages='libprotobuf-dev|protobuf-devel|protobuf|protobuf-devel' ;;
+    sqlite) packages='libsqlite3-dev|sqlite-devel|sqlite|sqlite3-devel' ;;
+    sqlite3) packages='sqlite3|sqlite|sqlite|sqlite3' ;;
+    libpq) packages='libpq-dev|libpq-devel|postgresql-libs|postgresql-devel' ;;
+    gtk) packages='libgtk-3-dev|gtk3-devel|gtk3|gtk3-devel' ;;
+    xvfb-run) packages='xvfb xauth|xorg-x11-server-Xvfb xorg-x11-xauth|xorg-server-xvfb xorg-xauth|xorg-x11-server-extra xauth' ;;
+    pgxs) packages='postgresql-server-dev-all|postgresql-server-devel|postgresql|postgresql-server-devel' ;;
+    ncurses) packages='libncurses-dev|ncurses-devel|ncurses|ncurses-devel' ;;
+    terminfo) packages='ncurses-bin ncurses-term|ncurses ncurses-term|ncurses|ncurses-utils terminfo' ;;
+    linux-headers|linux-xdp) packages='linux-libc-dev|kernel-headers|linux-api-headers|linux-glibc-devel' ;;
+    iconv|threads) packages='libc6-dev|glibc-devel|glibc|glibc-devel' ;;
+    iproute2) packages='iproute2|iproute|iproute2|iproute2' ;;
+    python3) packages='python3|python3|python|python3' ;;
+    python-cryptography) packages='python3-cryptography|python3-cryptography|python-cryptography|python3-cryptography' ;;
+    openonload) return 0 ;;
+    *) printf '%s\n' "$1"; return ;;
+  esac
+  printf '%s\n' "$packages" | cut -d '|' -f "$column"
+}
+
+missing_capabilities() {
+  for capability in "$@"; do
+    probe_capability "$capability" >/dev/null 2>&1 || printf '%s\n' "$capability"
+  done
+}
+
+ensure() {
+  missing=$(missing_capabilities "$@")
+  [ -n "$missing" ] || return 0
+  printf 'Missing prerequisites:\n%s\n' "$missing" >&2
+  [ "$install" = yes ] || die 'provision these prerequisites or run setup-deps --install'
+  if printf '%s\n' "$missing" | grep -qx zprove && have_node && have npm; then
+    node "$source_root/scripts/setup-zprove.mjs"
+    missing=$(missing_capabilities "$@")
+    [ -n "$missing" ] || return 0
+  fi
+  detect_manager || die 'no supported distribution package manager is available'
+  requested=$(
+    for capability in $missing; do packages_for "$capability"; done |
+      tr ' ' '\n' | sed '/^$/d' | sort -u
+  )
+  [ -n "$requested" ] || die 'install the required SDKs using docs/DEPENDENCIES.md'
+  have sudo || die 'sudo is unavailable. Install the listed packages and rerun setup-deps'
+  if ! ( : </dev/tty ) 2>/dev/null; then
+    die 'package installation requires a terminal for approval'
+  fi
+  printf '%s would install:\n%s\nApprove sudo? [y/N] ' "$manager" "$requested" > /dev/tty
+  IFS= read -r answer < /dev/tty || answer=
+  case $answer in y|Y|yes|YES) ;; *) die 'package installation declined' ;; esac
+  case $manager in
+    apt-get) sudo apt-get install -y -- $requested ;;
+    dnf) sudo dnf install -y -- $requested ;;
+    pacman) sudo pacman -S --needed --noconfirm -- $requested ;;
+    zypper) sudo zypper --non-interactive install -- $requested ;;
+  esac || die 'package installation failed. Install the listed prerequisites and rerun setup-deps'
+  case " $(printf '%s' "$missing" | tr '\n' ' ') " in
+    *' zprove '*) node "$source_root/scripts/setup-zprove.mjs" ;;
+  esac
+  missing=$(missing_capabilities "$@")
+  [ -z "$missing" ] || die "required versions or capabilities are still unavailable:
+$missing
+See docs/DEPENDENCIES.md and rerun setup-deps after provisioning."
+}
+
+case $(uname -s) in Linux) ;; *) die 'this command requires native Linux' ;; esac
+source_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+case ${1-} in
+  fetch|build) exec sh "$source_root/scripts/setup-linux-sources" "$@" ;;
+esac
+pkg_config=${PKG_CONFIG:-pkg-config}
+probe=$(mktemp -d "${TMPDIR:-/tmp}/z-deps.XXXXXXXX")
+trap 'rm -rf -- "$probe"' EXIT
+trap 'exit 1' HUP INT TERM
+prepare_selection "$@"
+printf '%s\n' 'Selected build prerequisites are available.'

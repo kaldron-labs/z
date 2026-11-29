@@ -1,0 +1,116 @@
+#!/bin/sh
+set -eu
+
+die() {
+  printf 'setup-deps: %s\n' "$*" >&2
+  exit 1
+}
+
+operation=$1
+shift
+cache=
+prefix=
+jobs=8
+while [ "$#" -gt 0 ]; do
+  case $1 in
+    --cache|--prefix|--jobs)
+      [ "$#" -ge 2 ] && [ -n "$2" ] || die "$1 requires a value"
+      case $1 in
+        --cache) cache=$2 ;;
+        --prefix) prefix=$2 ;;
+        --jobs) jobs=$2 ;;
+      esac
+      shift 2 ;;
+    --) shift; break ;;
+    --*) die "unknown option: $1" ;;
+    *) break ;;
+  esac
+done
+[ -n "$cache" ] || die "$operation requires --cache DIRECTORY"
+[ "$#" -gt 0 ] || die "$operation requires at least one dependency name"
+case $jobs in ''|*[!0-9]*) die '--jobs must be a positive integer' ;; esac
+[ "$jobs" -gt 0 ] || die '--jobs must be a positive integer'
+if [ "$operation" = build ]; then
+  [ -n "$prefix" ] || die 'build requires --prefix DIRECTORY'
+  mkdir -p -- "$prefix"
+  prefix=$(realpath -- "$prefix")
+fi
+mkdir -p -- "$cache"
+cache=$(realpath -- "$cache")
+source_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+lock=$source_root/packaging/dependencies/linux-source.lock
+
+read_pin() {
+  while IFS='|' read -r name version url digest notices; do
+    [ "$name" = "$1" ] && return 0
+  done < "$lock"
+  die "no pinned Linux source recipe for $1"
+}
+
+verify() {
+  [ -f "$1" ] || die "missing cached archive: $1"
+  actual=$(sha256sum -- "$1")
+  [ "${actual%% *}" = "$digest" ] || die "checksum mismatch: $1"
+}
+
+fetch() (
+  if [ ! -f "$archive" ]; then
+    download=$(mktemp "$cache/.download.XXXXXXXX")
+    trap 'rm -f -- "$download"' EXIT
+    curl -fsSL --retry 2 --max-time 240 "$url" -o "$download"
+    verify "$download"
+    mv -f -- "$download" "$archive"
+  fi
+  verify "$archive"
+  printf 'Verified %s %s in %s\n' "$name" "$version" "$cache"
+)
+
+compile() (
+  verify "$archive"
+  work=$(mktemp -d "${TMPDIR:-/tmp}/z-source-$name.XXXXXXXX")
+  trap 'status=$?; if [ "$status" = 0 ]; then rm -rf -- "$work"; else
+    printf "Source build retained at %s\n" "$work" >&2; fi' EXIT
+  tar -xf "$archive" --strip-components=1 -C "$work"
+  cd "$work"
+  case $name in
+    openssl)
+      ./Configure --prefix="$prefix" --libdir=lib shared
+      make -j"$jobs"
+      make install_sw ;;
+    binutils)
+      mkdir build
+      cd build
+      ../configure --prefix="$prefix" --enable-shared --enable-install-libiberty \
+        --disable-gdb --disable-gprofng --disable-sim --disable-werror
+      make -j"$jobs"
+      make install ;;
+    pcre)
+      ./configure --prefix="$prefix" --enable-shared --disable-static \
+        --disable-cpp --enable-utf --enable-unicode-properties --enable-jit
+      make -j"$jobs"
+      make check
+      make install
+      install -D -m 0644 LICENCE "$prefix/share/licenses/pcre/LICENCE" ;;
+    dpdk)
+      meson setup build --prefix "$prefix" --libdir lib --wrap-mode=nodownload \
+        -Dplatform=generic -Dtests=false
+      meson compile -C build -j "$jobs"
+      meson install -C build --no-rebuild ;;
+    rdma-core)
+      cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+        "-DCMAKE_INSTALL_PREFIX=$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
+        -DNO_PYVERBS=ON -DNO_MAN_PAGES=ON -DENABLE_STATIC=OFF
+      cmake --build build -j"$jobs"
+      cmake --install build ;;
+  esac
+  printf 'Installed %s %s at %s\n' "$name" "$version" "$prefix"
+)
+
+for package in "$@"; do
+  read_pin "$package"
+  archive="$cache/$name-$digest-${url##*/}"
+  case $operation in
+    fetch) fetch ;;
+    build) compile ;;
+  esac
+done

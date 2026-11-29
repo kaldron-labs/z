@@ -11,6 +11,38 @@ Run `./zconfig` directly in an existing checkout. Interactive native setup
 can offer to install missing dependencies. Provision them in advance for
 `./zconfig --non-interactive`.
 
+For native Linux CMake builds, run `./scripts/setup-deps` with the component,
+profile, and suite selectors you intend to pass to CMake. It checks the
+required compiler, build tools, headers, libraries, and fixture programs.
+Add `--compiler clang` for Clang. Add `--install` to review and approve
+installation of the missing distribution packages. The default is a check
+that also works in unattended runs. Exceptions such as the Solarflare SDK
+use the setup instructions below.
+
+```sh
+./scripts/setup-deps --install -DZ_COMPONENTS=http -DZ_TEST_MODULES=zhttp
+```
+
+For a pinned source fallback, fetch the verified archives into a local cache
+first. The build command uses those archives and installs into the prefix you
+choose. The source recipes cover OpenSSL, Binutils, PCRE, DPDK, and rdma-core.
+Use the pinned PCRE 8.45 recipe when the distribution lacks the original
+`libpcre` development package.
+
+```sh
+./scripts/setup-deps fetch --cache "$HOME/.cache/z/dependencies" openssl
+./scripts/setup-deps build --cache "$HOME/.cache/z/dependencies" \
+  --prefix "$HOME/.local/z-dependencies" openssl
+```
+
+Pass `pcre` in place of `openssl` to fetch and build PCRE. For a custom PCRE
+prefix, add its `lib/pkgconfig` directory to `PKG_CONFIG_PATH` and make
+its shared library visible to the runtime loader, for example through
+`LD_LIBRARY_PATH` while building and testing.
+
+For native Windows CMake builds, use the PowerShell setup in
+[MinGW support files](../mingw/README.md#powershell-and-cmake).
+
 ## Toolchain
 
 - Current [GCC](https://gcc.gnu.org/) or [Clang/LLVM](https://clang.llvm.org/),
@@ -136,7 +168,7 @@ facilities and permit the setup operations. Driver-supported zero-copy is querie
 at runtime; veth exercises software copy mode.
 
 The scoped packet fixtures need root privileges (normally through sudo),
-`unshare`, `iproute2`, Bash, Perl/prove and coreutils. They create anonymous
+`unshare`, `iproute2`, Bash, zprove and coreutils. They create anonymous
 network namespaces and their own veth/dummy links. Physical tests additionally
 need caller-provisioned interfaces, queue steering, addressing and static kernel
 neighbors on two hosts; the helper does not reconfigure those interfaces.
@@ -155,7 +187,7 @@ Native and independent-kernel fixtures also require ethtool, tcpdump and Python3
 
 | Dependency | Selection | Used for |
 | --- | --- | --- |
-| [SQLite](https://sqlite.org/) | `sqlite3 >= 3.37.0`; enabled by default; disable with `zconfig -S` or `configure --without-sqlite` | Zdb SQLite backing store |
+| [SQLite](https://sqlite.org/) | `sqlite3 >= 3.37.0`; select the CMake `sqlite` bundle for the store and inspector. The Linux integration suite also needs the `sqlite3` CLI. | Zdb SQLite backing store |
 | [PostgreSQL](https://www.postgresql.org/) | `libpq >= 16`; wrapper enables it unless `-P`; direct configure requires `--with-pq=yes` | Zdb PostgreSQL backing store and PostgreSQL integration; extension builds also need server development headers/tools |
 | [GTK 3](https://www.gtk.org/) | `gtk+-3.0 >= 3.24.0`; wrapper enables it unless `-G`; direct configure uses `--with-gtk=yes` | ZGtk and GUI tooling |
 | [GNOME Keyring](https://gitlab.gnome.org/GNOME/gnome-keyring) / [Secret Service](https://specifications.freedesktop.org/secret-service/latest/) | Linux Vault keyring backend/service | Desktop credential storage and isolated Vault interoperability tests |
@@ -201,9 +233,9 @@ suites you intend to run; [TESTING.md](TESTING.md) covers environment and ports.
 | Dependency | Consumers / purpose |
 | --- | --- |
 | [libdbus](https://www.freedesktop.org/wiki/Software/dbus/) | `dbus-1` development package detected by configure; builds the independent `zdbuspeer` reference peer for Zdbus interoperability tests, which also require `dbus-daemon` |
-| [Perl Test::Harness / prove](https://metacpan.org/pod/prove) | TAP test execution |
+| [zprove](https://github.com/kaldron-labs/zprove) and Node.js 22.12+ | TAP unit, integration, and interoperability tests |
 | [Python 3](https://www.python.org/), [cryptography](https://cryptography.io/), [Tomli](https://github.com/hukkin/tomli) | Integration drivers; Zum cryptographic fixtures; independent TOML parser (must support the TOML 1.1 cases in the fixture) |
-| [Go](https://go.dev/) | REST and MCP reference peers; versions are declared in each `go.mod` |
+| [Go](https://go.dev/) | REST, Protobuf, gRPC, and MCP reference peers. Each `go.mod` declares its required Go version. |
 | [FlatBuffers](https://github.com/google/flatbuffers) and `flatc` | `flatbuffers >= 24`; explicit Zfb/Zdb/Ztc interoperability and comparison targets only |
 | [Protocol Buffers](https://github.com/protocolbuffers/protobuf) and `protoc` | Zpb interoperability requires `protobuf >= 25`. The Zgrpc Go interop peer uses `protoc` with the Go plugins listed in its [README](../zgrpc/interop/README.md). |
 | [curl](https://curl.se/), [Caddy](https://caddyserver.com/), [nghttp2](https://nghttp2.org/) (`nghttp`, `nghttpd`), [h2spec](https://github.com/summerwind/h2spec), [darkhttpd](https://github.com/emikulic/darkhttpd) | HTTP reference clients, servers and conformance/compatibility fixtures; curl needs the protocol support being exercised |

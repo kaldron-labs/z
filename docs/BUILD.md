@@ -4,6 +4,43 @@ Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
 
 ## Build system
 
+### CMake migration
+
+Use a separate Ninja build directory and select the libraries with
+`Z_COMPONENTS`. Configure each compiler, build type, or sanitizer in its own
+directory. The CMake targets available during the migration can be selected
+independently of the legacy Make targets.
+
+| Profile (`Z_BUILD_PROFILE`) | Roles enabled by default for selected components |
+| --- | --- |
+| `consumer` | Production libraries and tools |
+| `contributor` | Unit tests and examples |
+| `integration` | Integration fixtures |
+| `interoperability` | External peer suites |
+| `benchmark` | Performance harnesses |
+
+The profile exposes migrated targets. Build the target or suite you want
+explicitly. A nonempty role selector replaces that role's profile selection.
+`Z_TEST_MODULES`, `Z_INTEGRATION_MODULES`, `Z_INTEROP_MODULES`,
+`Z_EXAMPLE_MODULES`, and `Z_BENCHMARK_MODULES` are semicolon-separated.
+Selecting a suite enables its module and required libraries. You select the
+dependency modules' suites separately. A selection that requires a component
+listed in `Z_DISABLED_COMPONENTS` fails configuration.
+
+On Linux, the `packet` bundle includes Zpkt, AF_PACKET, and AF_XDP.
+Add `pkt_dpdk`, `pkt_sf`, or `pkt_mlx` explicitly to build those plugins.
+Select `utcp` for the native TCP/UDP library. Install the chosen plugins with
+the matching Zpkt release and pass the appropriate driver path to the Env.
+[Packet I/O dependencies](DEPENDENCIES.md#linux-packet-io)
+
+The `telemetry` bundle includes the telemetry libraries and the `ztcagent`
+and `ztchub` programs. The `identity` bundle includes the identity client and
+daemon. Select `tc`, `tc_app`, or `um` to build the corresponding SDK
+library and its dependencies.
+
+For split Linux SDK binaries and package-manager removal, see
+[Debian SDK packages](../packaging/native/README.md).
+
 ### Module layout
 - The Z modules are bundles of libraries and programs
 - Every Z module is succinctly named `z*`, e.g. `zu`, `zdb`
