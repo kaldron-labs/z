@@ -14,7 +14,11 @@ enum { MaxFileSize = 1<<20 }; // 1Mb
 
 ZuDerive(Paths, (ZtArray<Zi::Path, ZtArrayHeapID<"ZvCf.Paths">>));
 
+#ifdef _WIN32
+static void setDefine(Defines *defines, ZuCSpan key, const Zi::Path &value)
+#else
 static void setDefine(Defines *defines, ZuCSpan key, ZuCSpan value)
+#endif
 {
   if (auto node = defines->findPtr(key)) {
     node->val() = value;
@@ -55,10 +59,15 @@ public:
       const auto &error = scan.error();
       if (!error.failed) throw;
       const auto &errorPath = m_errorPath ? m_errorPath : root;
+#ifdef _WIN32
+      ZeString pathText{errorPath};
+#else
+      const auto &pathText = errorPath;
+#endif
       throw ZeMkException(
 	Ze::Error, __FILE__, __LINE__, ZuFnName, ZfCfError::Component,
 	ZfCfError::badSyntax(
-	  error.line, error.column, error.offset, error.ch, errorPath));
+	  error.line, error.column, error.offset, error.ch, pathText));
     }
   }
 

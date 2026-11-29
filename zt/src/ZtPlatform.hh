@@ -16,8 +16,7 @@
 #include <stdlib.h>
 
 #ifdef _WIN32
-#include <zlib/ZtString.hh>
-#include <zlib/ZtScratch.hh>
+#include <zlib/ZuSpan.hh>
 #endif
 
 namespace Zt {
@@ -40,22 +39,11 @@ inline auto getpath(const char *key) {
 inline void setenv(const char *key, const char *value) {
   _putenv_s(key, value ? value : "");
 }
-ZuDerive(EnvWScratch, (ZtWString<ZtStringSharded<true,
-  ZtStringHeapID<"Zt.EnvWString">>>));
-inline void setenv(ZuCSpan key_, const wchar_t *value) {
-  auto key = ZtScratch(EnvWScratch, key_.length());
-  key = key_;
-  _wputenv_s(key, value ? value : L"");
-}
+ZtAPI void setenv(ZuCSpan key, const wchar_t *value);
 inline void unsetenv(const char *key) {
   _putenv_s(key, "");
 }
-inline auto getpath(const char *name) {
-  ZuCSpan key_{name};
-  auto key = ZtScratch(EnvWScratch, key_.length());
-  key = key_;
-  return _wgetenv(key);
-}
+ZtAPI wchar_t *getpath(const char *name);
 #endif
 
 } // namespace Zt

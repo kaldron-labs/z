@@ -434,17 +434,17 @@ void traversal()
       result = error;
       endpoints = ZuMv(value);
     }}, &resolver.ops);
-  ZuCHECK(resolver.queries == 1 && resolver.queryHost == "example.com",
+  ZuCHECK(resolver.queries == 1 && resolver.queryHost == ZiResolver_::Host{"example.com"},
     "query origin");
 
   Bytes alias = rdata(0, 0, {}, true, "alias.example");
   resolver.answer(message(&alias, 1, "example.com"));
-  ZuCHECK(resolver.queries == 2 && resolver.queryHost == "alias.example",
+  ZuCHECK(resolver.queries == 2 && resolver.queryHost == ZiResolver_::Host{"alias.example"},
     "traverse AliasMode target");
 
   Bytes service = rdata(2, 0, "h3", true, "svc.example");
   resolver.answer(message(&service, 1, "alias.example"));
-  ZuCHECK(resolver.resolves == 1 && resolver.resolveHost == "svc.example",
+  ZuCHECK(resolver.resolves == 1 && resolver.resolveHost == ZiResolver_::Host{"svc.example"},
     "resolve ServiceMode target");
 
   resolver.address(ZiIP{"5.6.7.8"});

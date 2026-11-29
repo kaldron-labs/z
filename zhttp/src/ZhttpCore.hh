@@ -33,6 +33,11 @@
 #include <zlib/ZiRxStream.hh>
 #include <zlib/ZiTxStream.hh>
 
+// Win32 exposes DELETE as an access mask macro.
+#if defined(_WIN32) && defined(DELETE)
+#undef DELETE
+#endif
+
 // Headers typelist definition.  Each key is followed by a value typelist;
 // headers without fixed values use ZuTypeList<>.  For example:
 // - keys (variable values):

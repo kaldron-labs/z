@@ -66,12 +66,7 @@ Zi::Hostname Zi::hostname(ZeError *e)
   Zi::Hostname name;
   ZuCArray<Zi::NameMax + 1> buf;
   name.size(Zi::NameMax + 1);
-  if (gethostname(buf.data(), Zi::NameMax))
-    buf.null();
-  else {
-    buf.calcLength();
-  }
-  name = buf;
+  if (!gethostname(buf.data(), Zi::NameMax)) name = buf.data();
   return name;
 }
 

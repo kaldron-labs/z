@@ -40,24 +40,12 @@ static ZeError aresError(int status)
 
 static Zi::Name hostName(const Host &host)
 {
-#ifndef _WIN32
   return Zi::Name{host};
-#else
-  Zi::Name name;
-  name.length(ZuUTF<char, wchar_t>::cvt(name.span(), host));
-  name.truncate();
-  return name;
-#endif
 }
 
 static void setHost(Host &host, ZuCSpan s)
 {
-#ifndef _WIN32
   host = s;
-#else
-  host.length(ZuUTF<wchar_t, char>::cvt(host.span(), s));
-  host.truncate();
-#endif
 }
 
 static Zi::Socket ziSocket(ares_socket_t s)
@@ -395,7 +383,7 @@ void Main::txt_(const DNSMsg &dns, TxtFn fn)
       unsigned rdlen = u16(msg + off + 8);
       off += 10;
       if (off + rdlen > len) { fail(ZiEINVAL); return; }
-      if (type == DNSType::TXT && class_ == DNSClass::IN) {
+      if (type == DNSType::TXT && class_ == DNSClass::Internet) {
 	unsigned end = off + rdlen;
 	unsigned pos = off;
 	while (pos < end) {
@@ -768,7 +756,11 @@ void Main::armTimer_()
     return;
   }
 
+#ifdef _WIN32
+  ZuTime when = Zm::now() + ZuTime{timeout->tv_sec, int32_t(timeout->tv_usec * 1000)};
+#else
   ZuTime when = Zm::now() + ZuTime{*timeout};
+#endif
   m_sched->add(&m_timer, when, ZmScheduler::Update,
     [this](auto &&arm) {
       return arm([this]() { timeout_(); });

@@ -93,8 +93,13 @@ inline bool writeLocalhostCert_(
     "-addext basicConstraints=critical,CA:TRUE "
     "-addext keyUsage=critical,digitalSignature,keyEncipherment,keyCertSign "
     "-addext subjectAltName=DNS:localhost,IP:127.0.0.1,IP:::1 "
-    "-keyout " << keyPath << ' ' <<
-    "-out " << certPath << " >/dev/null 2>&1";
+    "-keyout \"" << keyPath << "\" "
+    "-out \"" << certPath << '"';
+#ifdef _WIN32
+  cmd << " >NUL 2>&1";
+#else
+  cmd << " >/dev/null 2>&1";
+#endif
   return systemOK(::system(cmd.data()));
 }
 

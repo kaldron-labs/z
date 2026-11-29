@@ -10,6 +10,7 @@
 #include <zlib/ZmPLock.hh>
 
 #ifdef _WIN32
+#include <zlib/ZmGuard.hh>
 
 #include <intrin.h>
 
@@ -95,7 +96,7 @@ private:
 
     // adjust FT start to Unix epoch (FT epoch is Jan 1 1601)
  
-    ftStart -= Zm_FT_Epoch;
+    ftStart -= ZuTime_FT_Epoch;
 
     // calculate QPC/FT and nsec/QPC ratios
  
@@ -185,7 +186,6 @@ private:
 
 ZuTime Zm_now_slow(const Zm_WinTimer *this_)
 {
-  ZuTime t;
   uint64_t qpc;
   QueryPerformanceCounter((LARGE_INTEGER *)&qpc);
   qpc *= 1000U;
@@ -193,22 +193,16 @@ ZuTime Zm_now_slow(const Zm_WinTimer *this_)
   uint64_t ft = qpc / this_->m_qpc_ft;
   qpc %= this_->m_qpc_ft;
   ft += this_->m_ftOffset;
-  t.tv_sec = ft / 10000000U;
-  ft %= 10000000U;
-  t.tv_nsec = (qpc * this_->m_ns_qpc) / 1000000U + ft * 100U;
-  return t;
+  return ZuTime{int64_t(ft / 10000000U),
+    int32_t((qpc * this_->m_ns_qpc) / 1000000U + (ft % 10000000U) * 100U)};
 }
 
 ZuTime Zm_now_fast(const Zm_WinTimer *this_)
 {
-  ZuTime t;
   uint64_t qpc;
   QueryPerformanceCounter((LARGE_INTEGER *)&qpc);
   qpc += this_->m_ftOffset;
-  t.tv_sec = qpc / 10000000U;
-  qpc %= 10000000U;
-  t.tv_nsec = qpc * 100U;
-  return t;
+  return ZuTime{int64_t(qpc / 10000000U), int32_t((qpc % 10000000U) * 100U)};
 }
 
 static Zm_WinTimer Zm_winTimer;

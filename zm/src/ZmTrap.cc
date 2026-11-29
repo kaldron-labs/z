@@ -18,6 +18,11 @@
 #include <zlib/ZmAtomic.hh>
 #include <zlib/ZmBackTrace.hh>
 
+#ifdef _WIN32
+#include <zlib/ZmGuard.hh>
+#include <zlib/ZmPLock.hh>
+#endif
+
 static ZmTrap::Fn ZmTrap_sigintFn;
 static ZmTrap::Fn ZmTrap_sighupFn;
 
@@ -114,7 +119,6 @@ void ZmTrap::winErrLog(int type, ZuCSpan s)
   using WBuf = ZuWArray<BufSize>;
   using Buf = ZuCArray<BufSize>;
 
-  static Program program;
   static WBuf wbuf;
   static Buf buf;
   static HANDLE handle = INVALID_HANDLE_VALUE;
@@ -125,16 +129,14 @@ void ZmTrap::winErrLog(int type, ZuCSpan s)
     handle = RegisterEventSource(0, L"EventSystem");
 
   if (ZuUnlikely(!ZmTrap_program)) {
-    buf.null();
-    GetModuleFileNameA(0, buf.data(), BufSize);
-    buf.calcLength();
+    buf.length(GetModuleFileNameA(0, buf.data(), BufSize));
     int i = buf.length();
     while (i > 0) { if (buf[--i] == '\\') break; }
     if (i) ++i;
     ZuCSpan program_ = buf;
     program_.offset(i);
     if (program_.length() > 64) program_.offset(program_.length() - 64);
-    program = program_;
+    ZmTrap_program = program_;
   }
 
   buf.null();

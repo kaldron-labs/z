@@ -67,7 +67,14 @@ public:
   Params_ &operator =(const Params_ &) = default;
   Params_ &operator =(Params_ &&) = default;
 
+#ifdef _WIN32
+  template <typename S> Derived &&name(S &&s) {
+    Data::name = ZuFwd<S>(s);
+    return derived();
+  }
+#else
   Derived &&name(ZuCSpan s) { Data::name = s; return derived(); }
+#endif
   Derived &&initial(unsigned n) { Data::initial = n; return derived(); }
   Derived &&killWait(unsigned n) { Data::killWait = n; return derived(); }
   Derived &&coredump(bool b) { Data::coredump = b; return derived(); }

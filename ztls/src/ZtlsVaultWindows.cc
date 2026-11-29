@@ -7,6 +7,8 @@
 // Windows Credential Manager backing for ZtlsVault.
 
 #include <string.h>
+#include <winsock2.h>
+#include <windows.h>
 #include <wincred.h>
 
 #include <zlib/ZuDerive.hh>

@@ -748,7 +748,7 @@ bool ZmBackTrace_Mgr::printFrame_(ZuVStream &s, void *addr)
 	  (HINSTANCE)si->ModBase, nameBuf.data(), nameBuf.size() - 1)) {
     nameBuf.length(n + 1);
     nameBuf[n] = 0;
-    module = nameBuf;
+    module = nameBuf.data();
   } else {
     module = "?";
   }

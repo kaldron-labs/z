@@ -42,16 +42,12 @@ Zi::Name ZiProgram::name(const Zi::Path &cmdLine_)
   auto cmdLine = cmdLine_.cspan();
   if (!cmdLine) return {};
 
-  if (cmdLine[0] == L'"') {
-    cmdLine.offset(1);
-    auto n = cmdLine.find(L'"');
-    if (n < 0) n = cmdLine.length();
-    return Zi::Name{cmdLine.left(n)};
-  }
-
-  auto n = cmdLine.find(L' ');
-  if (n < 0) n = cmdLine.length();
-  return Zi::Name{cmdLine.left(n)};
+  bool quoted = cmdLine[0] == L'"';
+  if (quoted) cmdLine.offset(1);
+  auto delimiter = quoted ? L'"' : L' ';
+  auto n = cmdLine.find([delimiter](wchar_t c) { return c == delimiter; });
+  if (n >= 0) cmdLine.trunc(n);
+  return Zi::Name{cmdLine};
 }
 
 #endif /* !_WIN32 */

@@ -138,7 +138,7 @@ private:
       if (qName && qType == ZiDNSType::A) {
 	put16(ptr, 0xc00c);
 	put16(ptr, ZiDNSType::A);
-	put16(ptr, ZiDNSClass::IN);
+	put16(ptr, ZiDNSClass::Internet);
 	put32(ptr, 0);
 	put16(ptr, 4);
 	*ptr++ = 192; *ptr++ = 0; *ptr++ = 2; *ptr++ = 53;

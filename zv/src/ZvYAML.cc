@@ -59,10 +59,15 @@ ZuTuple<int, ZuPtr<AnyNode>> load(
   } catch (const ZeException &) {
     const auto &error = scan.error();
     if (!error.failed) throw;
+#ifdef _WIN32
+    ZeString pathText{resolved};
+#else
+    const auto &pathText = resolved;
+#endif
     throw ZeMkException(
       Ze::Error, __FILE__, __LINE__, ZuFnName, ZfYAMLError::Component,
       ZfYAMLError::badSyntax(
-	error.line, error.column, error.offset, error.ch, error.code, resolved));
+	error.line, error.column, error.offset, error.ch, error.code, pathText));
   }
 }
 

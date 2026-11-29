@@ -49,6 +49,9 @@
 #include <tmmintrin.h>
 #include <nmmintrin.h>
 #include <wmmintrin.h>
+#ifdef _WIN32
+#include <cpuid.h>
+#endif
 
 #include <zlib/ZuAssert.hh>
 
@@ -2714,38 +2717,14 @@ const AeadAlgo		   &nonTemporalAes256gcm = nonTemporalAes256gcmAlgo;
 // little known CPU brands or some VM
 int fusionSupported(void)
 {
-  uint32_t cpuInfo[4];
-  uint32_t nbIds;
-  int	   isSupported = 0;
-
-  __cpuid(cpuInfo, 0);
-  nbIds = cpuInfo[0];
-
-  if (nbIds >= 7) {
-    uint32_t leaf1Ecx;
-    __cpuid(cpuInfo, 1);
-    leaf1Ecx = cpuInfo[2];
-
-    if (
-      // PCLMUL
-      (leaf1Ecx & (1 << 5)) != 0 &&
-      // AES
-      (leaf1Ecx & (1 << 25)) != 0) {
-      uint32_t leaf7Ebx, leaf7Ecx;
-      __cpuid(cpuInfo, 7);
-      leaf7Ebx = cpuInfo[1];
-      leaf7Ecx = cpuInfo[2];
-
-      isSupported =
-	// AVX2
-	(leaf7Ebx & (1 << 5)) != 0;
-
-      // enable 256-bit mode if possible
-      if (isSupported && (leaf7Ecx & 0x600) != 0 && !fusionCanAesni256) fusionCanAesni256 = 1;
-    }
-  }
-
-  return isSupported;
+  if (__get_cpuid_max(0, nullptr) < 7) return 0;
+  unsigned eax, ebx, ecx, edx;
+  __cpuid_count(1, 0, eax, ebx, ecx, edx);
+  if (!(ecx & bit_PCLMUL) || !(ecx & bit_AES)) return 0;
+  __cpuid_count(7, 0, eax, ebx, ecx, edx);
+  if (!(ebx & bit_AVX2)) return 0;
+  if ((ecx & 0x600) != 0 && !fusionCanAesni256) fusionCanAesni256 = 1;
+  return 1;
 }
 #else
 int fusionSupported(void)

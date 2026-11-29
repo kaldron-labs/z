@@ -60,14 +60,24 @@ Zt_TzGuard::~Zt_TzGuard()
 
 int Zt::tzOffset(ZuDateTime value, const char *tz)
 {
+  auto standardOffset = []() -> ZuTuple<int, bool> {
+#ifdef _WIN32
+    long bias = 0;
+    _get_timezone(&bias);
+    return {int(-bias), false};
+#else
+    return {int(-timezone), false};
+#endif
+  };
+
   // 2-pass algorithm
-  auto calc = [](const ZuDateTime &value) -> ZuTuple<int, bool> {
+  auto calc = [standardOffset](const ZuDateTime &value) -> ZuTuple<int, bool> {
     int year, month, day, hour, minute, second;
 
     value.ymd(year, month, day);
     value.hms(hour, minute, second);
 
-    if (year < 1900) return {int(-timezone), false};
+    if (year < 1900) return standardOffset();
 
     struct tm tm_ {
       .tm_sec = second,
@@ -82,12 +92,12 @@ int Zt::tzOffset(ZuDateTime value, const char *tz)
     time_t t = mktime(&tm_);
 
     if (ZuUnlikely(t == (time_t)-1 && tm_.tm_isdst < 0)) // mktime() error
-      return {int(-timezone), false};
+      return standardOffset();
 
     time_t t_ = value.as_time_t();
 
     if (ZuUnlikely(ZuNull(t_)))
-      return {int(-timezone), false};
+      return standardOffset();
 
     return {int(t_ - t), tm_.tm_isdst > 0};
   };

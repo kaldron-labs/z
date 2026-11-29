@@ -89,12 +89,12 @@ inline ZiCxnOptions ZiCxnOptions_load(
 	  auto &mreq = field.p<1>();
 	  if (!mreq->has<ZfCf::AnyNode::Object>())
 	    throw ZfCf_EXCEPT(ZfCfError::badType(mreq, "object"));
-	  const ZfCf::AnyNode *interface = nullptr;
+	  const ZfCf::AnyNode *interfaceNode = nullptr;
 	  for (auto &f: mreq->data<ZfCf::AnyNode::Object>())
-	    if (f.p<0>() == "interface") interface = f.p<1>().ptr();
-	  if (!interface)
+	    if (f.p<0>() == "interface") interfaceNode = f.p<1>().ptr();
+	  if (!interfaceNode)
 	    throw ZfCf_EXCEPT(ZfCfError::required(mreq, "interface"));
-	  ZiIP addr{field.p<0>()}, mif{ZiIP_load(interface)};
+	  ZiIP addr{field.p<0>()}, mif{ZiIP_load(interfaceNode)};
 	  if (!addr || !addr.multicast())
 	    throw ZeEXCEPT(Error, "ZiCxnOptions_load", ([
 	      key = ZfCfError::fullKey(field.p<1>()), addr

@@ -406,6 +406,8 @@ ZmAPI unsigned __stdcall ZmThread_start(void *c_)
   auto lambda = c->m_lambda;
   c->m_lambda = nullptr;
   c->m_result = c->m_callFn(lambda);
+  // Registry removal can use the current thread's heap cache.
+  c->final();
   _endthreadex(0);
   return 0;
 #endif

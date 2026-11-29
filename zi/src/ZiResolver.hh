@@ -79,7 +79,10 @@ private:
 
 namespace DNSClass {
   enum {
-    IN = 1
+    Internet = 1,
+#ifndef _WIN32
+    IN = Internet
+#endif
   };
 }
 

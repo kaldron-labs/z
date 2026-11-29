@@ -29,6 +29,7 @@ libZtls_la_SOURCES += engine/ZtlsTLS13.cc engine/ZtlsEngineOpenSSL.cc engine/Ztl
 	engine/ZtlsCertCompression.cc
 if !LINUX
 libZtls_la_SOURCES += ZtlsVaultWindows.cc
+ZTLS_WIN_LIBS = -lcrypt32
 endif
 if LINUX
 libZtls_la_SOURCES += ZtlsVaultLinux.cc
@@ -40,7 +41,7 @@ libZtls_la_LIBADD = libZtlsFusion.la $(top_builddir)/zi/src/libZi.la \
 	$(top_builddir)/zt/src/libZt.la \
 	$(top_builddir)/zm/src/libZm.la \
 	$(top_builddir)/zu/src/libZu.la \
-	$(ZTLS_DBUS_LIB) $(BROTLI_LIBS) \
+	$(ZTLS_DBUS_LIB) $(ZTLS_WIN_LIBS) $(BROTLI_LIBS) \
 	@CRYPTO_LIBS@ @Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
 bin_PROGRAMS = ztotp
 ztotp_LDADD = libZtls.la $(libZtls_la_LIBADD)

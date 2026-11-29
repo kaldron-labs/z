@@ -268,7 +268,7 @@ DiscoveryError parseHTTPS(
     if (i < an && sameName(name_, owner) &&
 	(type == ZiResolver_::DNSType::HTTPS ||
 	type == ZiResolver_::DNSType::SVCB) &&
-	class_ == ZiResolver_::DNSClass::IN) {
+	class_ == ZiResolver_::DNSClass::Internet) {
       if (records.length() >= limits.maxRecords)
 	return error(DiscoveryCode::RecordLimit, off);
       SvcRecord record;
@@ -339,7 +339,7 @@ void DiscoveryRequest::query()
   uint64_t generation = ++m_resolverGeneration;
   auto resolver = m_resolverOps->query(
     m_resolverOps->context, m_query,
-    ZiResolver_::DNSType::HTTPS, ZiResolver_::DNSClass::IN,
+    ZiResolver_::DNSType::HTTPS, ZiResolver_::DNSClass::Internet,
     ZiResolver_::QueryFn{[
       request = ZmRef<DiscoveryRequest>{this}, generation
     ](auto result) mutable {

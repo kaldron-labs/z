@@ -28,6 +28,10 @@
 #include <zlib/ZtlsEngineOpenSSL.hh>
 #include <zlib/ZtlsRandom.hh>
 
+#ifdef _WIN32
+#include <wincrypt.h>
+#endif
+
 namespace Ztls {
 
 struct CertStore : public ZmHeap<CertStore> {
@@ -164,6 +168,27 @@ bool certStoreAddDER(CertStore *store, ZuBSpan data)
   X509_free(cert);
   return ok;
 }
+
+#ifdef _WIN32
+ZuUnion<void, ZeException> certStoreLoadWindowsRoots(CertStore *store)
+{
+  auto roots = CertOpenSystemStoreW(0, L"ROOT");
+  if (!roots)
+    return ZeEXCEPT(Error, "Ztls", ([e = ZeLastError](auto &s) {
+      s << "CertOpenSystemStoreW(ROOT) failed: " << e;
+    }));
+  PCCERT_CONTEXT context = nullptr;
+  while ((context = CertEnumCertificatesInStore(roots, context))) {
+    if (!certStoreAddDER(store, {context->pbCertEncoded, context->cbCertEncoded})) {
+      CertFreeCertificateContext(context);
+      CertCloseStore(roots, 0);
+      return ZeEXCEPT(Error, "Ztls", "certStoreAddDER() failed");
+    }
+  }
+  CertCloseStore(roots, 0);
+  return {};
+}
+#endif
 
 bool certStoreAddCA(CertStore *store, ZuBSpan data)
 {

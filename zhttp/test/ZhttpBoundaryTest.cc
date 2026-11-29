@@ -17,6 +17,9 @@ static void boundary()
   ZtString<> cmd;
   cmd << "sh \"" << ZHTTP_TEST_SRCDIR << "/ZhttpBoundaryFixture.sh\" \"" <<
     ZHTTP_UTIL_SRCDIR << "\" \"" << ZHTTP_LIB_SRCDIR << '"';
+#ifdef ZHTTP_CMAKE_BOUNDARY
+  cmd << " cmake";
+#endif
   ZuCHECK(!::system(cmd.data()), "zhttp utility boundary violation");
 }
 

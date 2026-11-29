@@ -217,7 +217,7 @@ struct ReqBuilder_ : public ZmObject, public Zhttp::ReqBuilder {
   bool			replayable_ = true;
 };
 
-int listenerAt(uint16_t);
+Zi::Socket listenerAt(uint16_t);
 
 struct ResParser : public Zhttp::Parser {
   using HdrCatalog = ResHeaders;
@@ -324,7 +324,7 @@ struct App : public Zhttp::Client<App, Pool> {
   uint64_t	retriedPreviousAttempt = 0;
   bool		failureTransient = false;
   uint16_t	retryPort = 0;
-  int		retryFD = -1;
+  Zi::Socket	retryFD = Zi::nullSocket();
   Pool		*poolImpl = nullptr;
 
   void idle() {
@@ -382,7 +382,7 @@ void ReqBuilder_::attemptFailed(
   app->failedRequest = request;
   app->failedAttempt = attempt;
   app->failureTransient = transient;
-  if (app->retryPort && app->retryFD < 0) {
+  if (app->retryPort && Zi::nullSocket(app->retryFD)) {
     app->retryFD = listenerAt(app->retryPort);
     app->serverReady.post();
   }
@@ -611,71 +611,73 @@ void attemptState()
     "close-delimited framing remains orthogonal to persistence");
 }
 
-int listener(uint16_t &port)
+Zi::Socket listener(uint16_t &port)
 {
   static uint16_t nextPort = TestPortBegin;
-  if (nextPort > TestPortEnd) { port = 0; return -1; }
+  if (nextPort > TestPortEnd) { port = 0; return Zi::nullSocket(); }
   port = nextPort++;
-  int fd = ::socket(AF_INET, SOCK_STREAM, 0);
-  if (fd < 0) return -1;
+  Zi::Socket fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  if (Zi::nullSocket(fd)) return Zi::nullSocket();
   int one = 1;
-  ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+  ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR,
+    reinterpret_cast<const char *>(&one), sizeof(one));
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
   addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   addr.sin_port = htons(port);
   if (::bind(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) < 0 ||
       ::listen(fd, 32) < 0) {
-    ::close(fd);
-    return -1;
+    Zi::closeSocket(fd);
+    return Zi::nullSocket();
   }
   return fd;
 }
 
-int listenerAt(uint16_t port)
+Zi::Socket listenerAt(uint16_t port)
 {
-  int fd = ::socket(AF_INET, SOCK_STREAM, 0);
-  if (fd < 0) return -1;
+  Zi::Socket fd = ::socket(AF_INET, SOCK_STREAM, 0);
+  if (Zi::nullSocket(fd)) return Zi::nullSocket();
   int one = 1;
-  ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
+  ::setsockopt(fd, SOL_SOCKET, SO_REUSEADDR,
+    reinterpret_cast<const char *>(&one), sizeof(one));
   sockaddr_in addr{};
   addr.sin_family = AF_INET;
   addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
   addr.sin_port = htons(port);
   if (::bind(fd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) < 0 ||
       ::listen(fd, 1) < 0) {
-    ::close(fd);
-    return -1;
+    Zi::closeSocket(fd);
+    return Zi::nullSocket();
   }
   return fd;
 }
 
 class ServerSockets {
 public:
-  using FDs = ZtArray<int, ZtArrayHeapID<"Zhttp.Test.ServerFDs">>;
+  using FDs = ZtArray<Zi::Socket, ZtArrayHeapID<"Zhttp.Test.ServerFDs">>;
 
-  ServerSockets(int listener = -1) : m_listener{listener} { }
+  ServerSockets(Zi::Socket listener = Zi::nullSocket()) : m_listener{listener} { }
   ~ServerSockets() { stop(); }
 
-  bool reset(int listener) {
+  bool reset(Zi::Socket listener) {
     ZmGuard<ZmLock> guard(m_lock);
-    if (m_stopping || m_listener >= 0) {
+    if (m_stopping || !Zi::nullSocket(m_listener)) {
       closeFD(listener);
       return false;
     }
     m_listener = listener;
-    return listener >= 0;
+    return !Zi::nullSocket(listener);
   }
 
-  int accept() {
-    int listener;
+  Zi::Socket accept() {
+    Zi::Socket listener;
     {
       ZmGuard<ZmLock> guard(m_lock);
-      if (m_stopping || m_listener < 0) return -1;
+      if (m_stopping || Zi::nullSocket(m_listener)) return Zi::nullSocket();
       listener = m_listener;
     }
-    int fd = ::accept(listener, nullptr, nullptr);
-    if (fd < 0) return -1;
+    Zi::Socket fd = ::accept(listener, nullptr, nullptr);
+    if (Zi::nullSocket(fd)) return Zi::nullSocket();
     {
       ZmGuard<ZmLock> guard(m_lock);
       if (!m_stopping) {
@@ -684,21 +686,21 @@ public:
       }
     }
     closeFD(fd);
-    return -1;
+    return Zi::nullSocket();
   }
 
   void closeListener() {
-    int fd = -1;
+    Zi::Socket fd = Zi::nullSocket();
     {
       ZmGuard<ZmLock> guard(m_lock);
       fd = m_listener;
-      m_listener = -1;
+      m_listener = Zi::nullSocket();
     }
     closeFD(fd);
   }
 
-  void close(int fd) {
-    if (fd < 0) return;
+  void close(Zi::Socket fd) {
+    if (Zi::nullSocket(fd)) return;
     bool owned = false;
     {
       ZmGuard<ZmLock> guard(m_lock);
@@ -713,31 +715,35 @@ public:
   }
 
   void stop() {
-    int listener = -1;
+    Zi::Socket listener = Zi::nullSocket();
     FDs fds;
     {
       ZmGuard<ZmLock> guard(m_lock);
       if (m_stopping) return;
       m_stopping = true;
       listener = m_listener;
-      m_listener = -1;
+      m_listener = Zi::nullSocket();
       fds = ZuMv(m_fds);
       m_fds.init_();
     }
     closeFD(listener);
-    for (int fd: fds) closeFD(fd);
+    for (Zi::Socket fd: fds) closeFD(fd);
   }
 
 private:
-  static void closeFD(int fd) {
-    if (fd < 0) return;
+  static void closeFD(Zi::Socket fd) {
+    if (Zi::nullSocket(fd)) return;
+#ifdef _WIN32
+    ::shutdown(fd, SD_BOTH);
+#else
     ::shutdown(fd, SHUT_RDWR);
-    ::close(fd);
+#endif
+    Zi::closeSocket(fd);
   }
 
   ZmLock	m_lock;
   FDs		m_fds;
-  int		m_listener = -1;
+  Zi::Socket	m_listener = Zi::nullSocket();
   bool		m_stopping = false;
 };
 
@@ -746,25 +752,25 @@ enum : unsigned {
   RequestReadMax = 64U * 1024U
 };
 using RequestReadBuf =
-  ZtArray<uint8_t, ZtArrayHeapID<"Zhttp.Test.RequestRead">>;
+  ZtArray<char, ZtArrayHeapID<"Zhttp.Test.RequestRead">>;
 
-bool readRequest(int fd)
+bool readRequest(Zi::Socket fd)
 {
   RequestReadBuf buf;
   buf.size(RequestReadMax);
   unsigned l = buf.size();
   unsigned length = 0;
   while (length < l) {
-    ssize_t n = ::recv(fd, buf.data() + length, l - length, 0);
+    auto n = ::recv(fd, buf.data() + length, l - length, 0);
     if (n <= 0) return false;
     length += unsigned(n);
-    if (length >= 4 && ::memmem(buf.data(), length, "\r\n\r\n", 4))
+    if (ZuCSpan{buf.data(), length}.find("\r\n\r\n") >= 0)
       return true;
   }
   return false;
 }
 
-bool readRequest(int fd, ZuCSpan target, ZuCSpan authority)
+bool readRequest(Zi::Socket fd, ZuCSpan target, ZuCSpan authority)
 {
   RequestReadBuf buf;
   buf.size(RequestReadMax);
@@ -774,37 +780,34 @@ bool readRequest(int fd, ZuCSpan target, ZuCSpan authority)
   requestLine << "GET " << target << " HTTP/1.1\r\n";
   authorityLine << authority << "\r\n";
   while (length < l) {
-    ssize_t n = ::recv(fd, buf.data() + length, l - length, 0);
+    auto n = ::recv(fd, buf.data() + length, l - length, 0);
     if (n <= 0) return false;
     length += unsigned(n);
-    if (length >= 4 && ::memmem(buf.data(), length, "\r\n\r\n", 4))
-      return ::memmem(
-	buf.data(), length, requestLine.data(), requestLine.length()) &&
-	::memmem(
-	  buf.data(), length, authorityLine.data(), authorityLine.length());
+    ZuCSpan request{buf.data(), length};
+    if (request.find("\r\n\r\n") >= 0)
+      return request.find(requestLine) >= 0 && request.find(authorityLine) >= 0;
   }
   return false;
 }
 
-bool readRequests(int fd, unsigned count)
+bool readRequests(Zi::Socket fd, unsigned count)
 {
   RequestReadBuf buf;
   buf.size(RequestReadMax);
   unsigned l = buf.size();
   unsigned length = 0;
   while (length < l) {
-    ssize_t n = ::recv(fd, buf.data() + length, l - length, 0);
+    auto n = ::recv(fd, buf.data() + length, l - length, 0);
     if (n <= 0) return false;
     length += unsigned(n);
     unsigned found = 0;
-    const uint8_t *ptr = buf.data();
+    const char *ptr = buf.data();
     unsigned left = length;
     while (left >= 4) {
-      auto end = static_cast<const uint8_t *>(
-	::memmem(ptr, left, "\r\n\r\n", 4));
-      if (!end) break;
+      auto end = ZuCSpan{ptr, left}.find("\r\n\r\n");
+      if (end < 0) break;
       ++found;
-      unsigned used = unsigned(end + 4 - ptr);
+      unsigned used = unsigned(end + 4);
       ptr += used;
       left -= used;
     }
@@ -813,31 +816,30 @@ bool readRequests(int fd, unsigned count)
   return false;
 }
 
-bool readRequestBody(int fd, ZuCSpan body)
+bool readRequestBody(Zi::Socket fd, ZuCSpan body)
 {
   RequestReadBuf buf;
   buf.size(RequestReadMax);
   unsigned l = buf.size();
   unsigned length = 0;
   while (length < l) {
-    ssize_t n = ::recv(fd, buf.data() + length, l - length, 0);
+    auto n = ::recv(fd, buf.data() + length, l - length, 0);
     if (n <= 0) return false;
     length += unsigned(n);
-    auto end = static_cast<const uint8_t *>(
-      ::memmem(buf.data(), length, "\r\n\r\n", 4));
-    if (!end) continue;
-    unsigned offset = unsigned(end + 4 - buf.data());
+    auto end = ZuCSpan{buf.data(), length}.find("\r\n\r\n");
+    if (end < 0) continue;
+    unsigned offset = unsigned(end + 4);
     if (length < offset + body.length()) continue;
     return !memcmp(buf.data() + offset, body.data(), body.length());
   }
   return false;
 }
 
-bool sendResponse(int fd, ZuCSpan response)
+bool sendResponse(Zi::Socket fd, ZuCSpan response)
 {
   unsigned offset = 0, l = response.length();
   while (offset < l) {
-    ssize_t n = ::send(
+    auto n = ::send(
       fd, response.data() + offset, l - offset, 0);
     if (n <= 0) return false;
     offset += unsigned(n);
@@ -845,23 +847,24 @@ bool sendResponse(int fd, ZuCSpan response)
   return true;
 }
 
-bool readRequestKey(int fd, unsigned &key)
+bool readRequestKey(Zi::Socket fd, unsigned &key)
 {
   RequestReadBuf buf;
   buf.size(RequestReadMax);
   unsigned l = buf.size();
   unsigned length = 0;
   while (length < l) {
-    ssize_t n = ::recv(fd, buf.data() + length, l - length, 0);
+    auto n = ::recv(fd, buf.data() + length, l - length, 0);
     if (n <= 0) return false;
     length += unsigned(n);
-    if (length >= 4 && ::memmem(buf.data(), length, "\r\n\r\n", 4)) {
-      auto target = static_cast<const uint8_t *>(
-	::memmem(buf.data(), length, "GET /", 5));
-      if (!target || target + 6 >= buf.data() + length ||
-	target[5] < '0' || target[5] > '9' || target[6] != ' ')
+    ZuCSpan request{buf.data(), length};
+    if (request.find("\r\n\r\n") >= 0) {
+      auto target = request.find("GET /");
+      if (target < 0 || target + 6 >= length ||
+	request[target + 5] < '0' || request[target + 5] > '9' ||
+	request[target + 6] != ' ')
 	return false;
-      key = target[5] - '0';
+      key = request[target + 5] - '0';
       return true;
     }
   }
@@ -870,10 +873,10 @@ bool readRequestKey(int fd, unsigned &key)
 
 bool serveOutOfOrder(ServerSockets &sockets, App &app)
 {
-  int a = sockets.accept();
-  int b = sockets.accept();
+  Zi::Socket a = sockets.accept();
+  Zi::Socket b = sockets.accept();
   sockets.closeListener();
-  if (a < 0 || b < 0) {
+  if (Zi::nullSocket(a) || Zi::nullSocket(b)) {
     sockets.close(a);
     sockets.close(b);
     return false;
@@ -884,8 +887,8 @@ bool serveOutOfOrder(ServerSockets &sockets, App &app)
     sockets.close(b);
     return false;
   }
-  int fd0 = aKey ? b : a;
-  int fd1 = aKey ? a : b;
+  Zi::Socket fd0 = aKey ? b : a;
+  Zi::Socket fd1 = aKey ? a : b;
   static constexpr char response[] =
     "HTTP/1.1 200 OK\r\n"
     "Content-Length: 2\r\n"
@@ -902,9 +905,9 @@ bool serveOutOfOrder(ServerSockets &sockets, App &app)
 
 bool serve(ServerSockets &sockets)
 {
-  int fd = sockets.accept();
+  Zi::Socket fd = sockets.accept();
   sockets.closeListener();
-  if (fd < 0) return false;
+  if (Zi::nullSocket(fd)) return false;
   static constexpr char response[] =
     "HTTP/1.1 200 OK\r\n"
     "Content-Length: 2\r\n"
@@ -918,9 +921,9 @@ bool serve(ServerSockets &sockets)
 
 bool serve(ServerSockets &sockets, ZuCSpan target, ZuCSpan authority)
 {
-  int fd = sockets.accept();
+  Zi::Socket fd = sockets.accept();
   sockets.closeListener();
-  if (fd < 0) return false;
+  if (Zi::nullSocket(fd)) return false;
   static constexpr char response[] =
     "HTTP/1.1 200 OK\r\n"
     "Content-Length: 2\r\n"
@@ -935,9 +938,9 @@ bool serve(ServerSockets &sockets, ZuCSpan target, ZuCSpan authority)
 
 bool serveBody(ServerSockets &sockets)
 {
-  int fd = sockets.accept();
+  Zi::Socket fd = sockets.accept();
   sockets.closeListener();
-  if (fd < 0) return false;
+  if (Zi::nullSocket(fd)) return false;
   static constexpr char response[] =
     "HTTP/1.1 200 OK\r\n"
     "Content-Length: 5\r\n"
@@ -951,9 +954,9 @@ bool serveBody(ServerSockets &sockets)
 
 bool serveRequestBody(ServerSockets &sockets, ZuCSpan body)
 {
-  int fd = sockets.accept();
+  Zi::Socket fd = sockets.accept();
   sockets.closeListener();
-  if (fd < 0) return false;
+  if (Zi::nullSocket(fd)) return false;
   static constexpr char response[] =
     "HTTP/1.1 200 OK\r\n"
     "Content-Length: 0\r\n"
@@ -974,8 +977,8 @@ bool serveTwo(ServerSockets &sockets)
     "ok";
   bool ok = true;
   for (unsigned i = 0; i < 2; ++i) {
-    int fd = sockets.accept();
-    if (fd < 0) {
+    Zi::Socket fd = sockets.accept();
+    if (Zi::nullSocket(fd)) {
       ok = false;
       break;
     }
@@ -989,9 +992,9 @@ bool serveTwo(ServerSockets &sockets)
 
 bool serveRedirect(ServerSockets &sockets, bool follow)
 {
-  int fd = sockets.accept();
+  Zi::Socket fd = sockets.accept();
   sockets.closeListener();
-  if (fd < 0) return false;
+  if (Zi::nullSocket(fd)) return false;
   static constexpr char redirect[] =
     "HTTP/1.1 302 Found\r\n"
     "Location: /next\r\n"
@@ -1012,9 +1015,9 @@ bool serveRedirect(ServerSockets &sockets, bool follow)
 
 bool serveCrossOriginRedirect(ServerSockets &sockets)
 {
-  int fd = sockets.accept();
+  Zi::Socket fd = sockets.accept();
   sockets.closeListener();
-  if (fd < 0) return false;
+  if (Zi::nullSocket(fd)) return false;
   static constexpr char redirect[] =
     "HTTP/1.1 302 Found\r\n"
     "Location: http://example.com/next\r\n"
@@ -1028,9 +1031,9 @@ bool serveCrossOriginRedirect(ServerSockets &sockets)
 
 bool servePipeline(ServerSockets &sockets)
 {
-  int fd = sockets.accept();
+  Zi::Socket fd = sockets.accept();
   sockets.closeListener();
-  if (fd < 0) return false;
+  if (Zi::nullSocket(fd)) return false;
   static constexpr char responses[] =
     "HTTP/1.1 200 OK\r\n"
     "Content-Length: 2\r\n"
@@ -1049,12 +1052,12 @@ bool servePipeline(ServerSockets &sockets)
 bool servePipelineStall(
     ServerSockets &sockets, ZmSemaphore &ready, unsigned count)
 {
-  int fd = sockets.accept();
+  Zi::Socket fd = sockets.accept();
   sockets.closeListener();
-  if (fd < 0) return false;
+  if (Zi::nullSocket(fd)) return false;
   bool ok = readRequests(fd, count);
   ready.post();
-  uint8_t byte;
+  char byte;
   if (ok) ok = ::recv(fd, &byte, 1, 0) <= 0;
   sockets.close(fd);
   return ok;
@@ -1062,9 +1065,9 @@ bool servePipelineStall(
 
 bool serveWaves(ServerSockets &sockets)
 {
-  int fd = sockets.accept();
+  Zi::Socket fd = sockets.accept();
   sockets.closeListener();
-  if (fd < 0) return false;
+  if (Zi::nullSocket(fd)) return false;
   static constexpr char response[] =
     "HTTP/1.1 200 OK\r\n"
     "Content-Length: 2\r\n"
@@ -1084,9 +1087,9 @@ bool serveWaves(ServerSockets &sockets)
 
 bool serveIdleStop(ServerSockets &sockets, ZmSemaphore &idle)
 {
-  int fd = sockets.accept();
+  Zi::Socket fd = sockets.accept();
   sockets.closeListener();
-  if (fd < 0) return false;
+  if (Zi::nullSocket(fd)) return false;
   static constexpr char response[] =
     "HTTP/1.1 200 OK\r\n"
     "Content-Length: 2\r\n"
@@ -1094,7 +1097,7 @@ bool serveIdleStop(ServerSockets &sockets, ZmSemaphore &idle)
     "ok";
   bool ok = readRequest(fd) && sendResponse(fd, response);
   idle.post();
-  uint8_t byte;
+  char byte;
   if (ok) ok = ::recv(fd, &byte, 1, 0) <= 0;
   sockets.close(fd);
   return ok;
@@ -1116,8 +1119,8 @@ bool serveParallel(
     "ok";
   bool ok = true;
   for (unsigned i = 0; i < links; ++i) {
-    int fd = sockets.accept();
-    if (fd < 0) {
+    Zi::Socket fd = sockets.accept();
+    if (Zi::nullSocket(fd)) {
       ok = false;
       break;
     }
@@ -1135,9 +1138,9 @@ bool serveLimitedCombinations(
     ServerSockets &sockets, ZmSemaphore &ready,
     ZmSemaphore &release0, ZmSemaphore &release1)
 {
-  int a = sockets.accept();
-  int b = sockets.accept();
-  if (a < 0 || b < 0) {
+  Zi::Socket a = sockets.accept();
+  Zi::Socket b = sockets.accept();
+  if (Zi::nullSocket(a) || Zi::nullSocket(b)) {
     sockets.close(a);
     sockets.close(b);
     return false;
@@ -1149,8 +1152,8 @@ bool serveLimitedCombinations(
     sockets.close(b);
     return false;
   }
-  int fd0 = aKey ? b : a;
-  int fd1 = aKey ? a : b;
+  Zi::Socket fd0 = aKey ? b : a;
+  Zi::Socket fd1 = aKey ? a : b;
   static constexpr char response[] =
     "HTTP/1.1 200 OK\r\n"
     "Content-Length: 0\r\n"
@@ -1171,8 +1174,8 @@ bool serveLimitedCombinations(
   if (ok) ok = readRequestKey(fd1, key) && key == 2 &&
     sendResponse(fd1, closeResponse);
   sockets.close(fd1);
-  int fd3 = ok ? sockets.accept() : -1;
-  if (fd3 < 0)
+  Zi::Socket fd3 = ok ? sockets.accept() : Zi::nullSocket();
+  if (Zi::nullSocket(fd3))
     ok = false;
   else {
     ok = readRequestKey(fd3, key) && key == 3 &&
@@ -1188,9 +1191,9 @@ void cancel()
   ZuTestScope(cancel);
 
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port, "create stalled loopback listener");
-  if (fd < 0) return;
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port, "create stalled loopback listener");
+  if (Zi::nullSocket(fd)) return;
 
   ZiMultiplex mx{mxParams()};
 
@@ -1227,7 +1230,7 @@ void cancel()
 
   app.final();
   mx.stop();
-  ::close(fd);
+  Zi::closeSocket(fd);
 }
 
 void outOfOrder()
@@ -1235,9 +1238,9 @@ void outOfOrder()
   ZuTestScope(outOfOrder);
 
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port, "create out-of-order loopback listener");
-  if (fd < 0) return;
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port, "create out-of-order loopback listener");
+  if (Zi::nullSocket(fd)) return;
 
   ZiMultiplex mx{mxParams()};
 
@@ -1285,9 +1288,9 @@ void pipeline()
   ZuTestScope(pipeline);
 
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port, "create pipeline loopback listener");
-  if (fd < 0) return;
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port, "create pipeline loopback listener");
+  if (Zi::nullSocket(fd)) return;
 
   ZiMultiplex mx{mxParams()};
 
@@ -1334,9 +1337,9 @@ void pipelineTxError()
   ZuTestScope(pipelineTxError);
 
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port, "create pipeline Tx-error listener");
-  if (fd < 0) return;
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port, "create pipeline Tx-error listener");
+  if (Zi::nullSocket(fd)) return;
 
   ZiMultiplex mx{mxParams()};
 
@@ -1423,10 +1426,10 @@ void pipelineCancellation(unsigned cancelAt)
 
   enum { Requests = 3 };
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port,
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port,
     "create FIFO-cancellation listener for position ", cancelAt);
-  if (fd < 0) return;
+  if (Zi::nullSocket(fd)) return;
 
   ZiMultiplex mx{mxParams()};
 
@@ -1490,9 +1493,9 @@ void limited()
   ZuTestScope(limited);
 
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port, "create rate-limit loopback listener");
-  if (fd < 0) return;
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port, "create rate-limit loopback listener");
+  if (Zi::nullSocket(fd)) return;
 
   ZiMultiplex mx{mxParams()};
 
@@ -1568,9 +1571,9 @@ void limitedSaturated()
   ZuTestScope(limitedSaturated);
 
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port, "create combined capacity-gate listener");
-  if (fd < 0) return;
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port, "create combined capacity-gate listener");
+  if (Zi::nullSocket(fd)) return;
 
   ZiMultiplex mx{mxParams()};
 
@@ -1655,9 +1658,9 @@ void parallelism()
 
   enum { Links = 10, PerLink = 10, Requests = Links * PerLink };
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port, "create parallelism loopback listener");
-  if (fd < 0) return;
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port, "create parallelism loopback listener");
+  if (Zi::nullSocket(fd)) return;
 
   ZiMultiplex mx{mxParams()};
 
@@ -1720,9 +1723,9 @@ void waves()
   ZuTestScope(waves);
 
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port, "create successive-wave listener");
-  if (fd < 0) return;
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port, "create successive-wave listener");
+  if (Zi::nullSocket(fd)) return;
 
   App app;
   uint64_t heapBaseline = zhttpClientAllocated();
@@ -1871,9 +1874,9 @@ void stopActivePipeline()
 
   enum { Requests = 2 };
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port, "create active-stop listener");
-  if (fd < 0) return;
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port, "create active-stop listener");
+  if (Zi::nullSocket(fd)) return;
   ZiMultiplex mx{mxParams()};
 
   App app;
@@ -1930,9 +1933,9 @@ void stopReusableIdle()
   ZuTestScope(stopReusableIdle);
 
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port, "create reusable-idle stop listener");
-  if (fd < 0) return;
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port, "create reusable-idle stop listener");
+  if (Zi::nullSocket(fd)) return;
   App app;
   uint64_t heapBaseline = zhttpClientAllocated();
   {
@@ -1995,9 +1998,9 @@ void boundedLinkScan()
     Links = Limited + 6
   };
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port, "create bounded-scan loopback listener");
-  if (fd < 0) return;
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port, "create bounded-scan loopback listener");
+  if (Zi::nullSocket(fd)) return;
 
   ZiMultiplex mx{mxParams()};
 
@@ -2045,9 +2048,9 @@ void timeout()
   ZuTestScope(timeout);
 
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port, "create stalled loopback listener");
-  if (fd < 0) return;
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port, "create stalled loopback listener");
+  if (Zi::nullSocket(fd)) return;
 
   ZiMultiplex mx{mxParams()};
 
@@ -2076,7 +2079,7 @@ void timeout()
     "typed timeout completion event");
   app.final();
   mx.stop();
-  ::close(fd);
+  Zi::closeSocket(fd);
 }
 
 void retry()
@@ -2084,10 +2087,10 @@ void retry()
   ZuTestScope(retry);
 
   uint16_t port;
-  int reserve = listener(port);
-  ZuCHECK(reserve >= 0 && port, "reserve retry port");
-  if (reserve < 0) return;
-  ::close(reserve);
+  Zi::Socket reserve = listener(port);
+  ZuCHECK(!Zi::nullSocket(reserve) && port, "reserve retry port");
+  if (Zi::nullSocket(reserve)) return;
+  Zi::closeSocket(reserve);
 
   ZiMultiplex mx{mxParams()};
 
@@ -2148,9 +2151,9 @@ void redirectUnsafe(bool noReplay = false)
   ZuTestScope(redirectUnsafe);
 
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port, "create unsafe redirect listener");
-  if (fd < 0) return;
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port, "create unsafe redirect listener");
+  if (Zi::nullSocket(fd)) return;
   ZmAtomic<unsigned> serverOK = 0;
   ServerSockets sockets{fd};
   ZmThread server{[&sockets, &serverOK]() {
@@ -2203,9 +2206,9 @@ void redirect()
   ZuTestScope(redirect);
 
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port, "create redirect listener");
-  if (fd < 0) return;
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port, "create redirect listener");
+  if (Zi::nullSocket(fd)) return;
   ZmAtomic<unsigned> serverOK = 0;
   ServerSockets sockets{fd};
   ZmThread server{[&sockets, &serverOK]() {
@@ -2261,9 +2264,9 @@ void crossOriginRedirect()
   ZuTestScope(crossOriginRedirect);
 
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port, "create cross-origin redirect listener");
-  if (fd < 0) return;
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port, "create cross-origin redirect listener");
+  if (Zi::nullSocket(fd)) return;
   ZmAtomic<unsigned> serverOK = 0;
   ServerSockets sockets{fd};
   ZmThread server{[&sockets, &serverOK]() {
@@ -2310,10 +2313,10 @@ void retryLimit(bool noReplay = false, bool tls = false)
   ZuTestScopeRT(retryLimit);
 
   uint16_t port;
-  int reserve = listener(port);
-  ZuCheckRT(reserve >= 0 && port, log_( "reserve closed retry port"));
-  if (reserve < 0) return;
-  ::close(reserve);
+  Zi::Socket reserve = listener(port);
+  ZuCheckRT(!Zi::nullSocket(reserve) && port, log_( "reserve closed retry port"));
+  if (Zi::nullSocket(reserve)) return;
+  Zi::closeSocket(reserve);
 
   ZiMultiplex mx{mxParams()};
   App app;
@@ -2559,13 +2562,13 @@ void multiplePools()
   ZuTestScope(multiplePools);
 
   uint16_t port0, port1;
-  int fd0 = listener(port0);
-  int fd1 = listener(port1);
-  ZuCHECK(fd0 >= 0 && fd1 >= 0 && port0 && port1,
+  Zi::Socket fd0 = listener(port0);
+  Zi::Socket fd1 = listener(port1);
+  ZuCHECK(!Zi::nullSocket(fd0) && !Zi::nullSocket(fd1) && port0 && port1,
     "create independent pool listeners");
-  if (fd0 < 0 || fd1 < 0) {
-    if (fd0 >= 0) ::close(fd0);
-    if (fd1 >= 0) ::close(fd1);
+  if (Zi::nullSocket(fd0) || Zi::nullSocket(fd1)) {
+    if (!Zi::nullSocket(fd0)) Zi::closeSocket(fd0);
+    if (!Zi::nullSocket(fd1)) Zi::closeSocket(fd1);
     return;
   }
   Zhttp::Destination dest0{ZuBSpan{"127.0.0.1"}, port0};
@@ -2640,9 +2643,9 @@ void sameOriginPools()
   ZuTestScope(sameOriginPools);
 
   uint16_t port;
-  int fd = listener(port);
-  ZuCHECK(fd >= 0 && port, "create shared-origin listener");
-  if (fd < 0) return;
+  Zi::Socket fd = listener(port);
+  ZuCHECK(!Zi::nullSocket(fd) && port, "create shared-origin listener");
+  if (Zi::nullSocket(fd)) return;
   ZmAtomic<unsigned> serverOK = 0;
   ServerSockets sockets{fd};
   ZmThread server{[&sockets, &serverOK]() {
@@ -2693,14 +2696,14 @@ void poolTimeoutOverride()
   ZuTestScope(poolTimeoutOverride);
 
   uint16_t stalledPort, responsivePort;
-  int stalledFD = listener(stalledPort);
-  int responsiveFD = listener(responsivePort);
-  ZuCHECK(stalledFD >= 0 && responsiveFD >= 0 &&
+  Zi::Socket stalledFD = listener(stalledPort);
+  Zi::Socket responsiveFD = listener(responsivePort);
+  ZuCHECK(!Zi::nullSocket(stalledFD) && !Zi::nullSocket(responsiveFD) &&
       stalledPort && responsivePort,
     "create stalled and responsive pool listeners");
-  if (stalledFD < 0 || responsiveFD < 0) {
-    if (stalledFD >= 0) ::close(stalledFD);
-    if (responsiveFD >= 0) ::close(responsiveFD);
+  if (Zi::nullSocket(stalledFD) || Zi::nullSocket(responsiveFD)) {
+    if (!Zi::nullSocket(stalledFD)) Zi::closeSocket(stalledFD);
+    if (!Zi::nullSocket(responsiveFD)) Zi::closeSocket(responsiveFD);
     return;
   }
 
@@ -2737,7 +2740,7 @@ void poolTimeoutOverride()
   app.stop();
   responsive.stop();
   server.join();
-  ::close(stalledFD);
+  Zi::closeSocket(stalledFD);
 
   const Zhttp::Result *stalled = nullptr;
   const Zhttp::Result *completed = nullptr;
@@ -2763,17 +2766,17 @@ void poolRetryOverride()
   ZuTestScope(poolRetryOverride);
 
   uint16_t defaultPort, overridePort;
-  int defaultFD = listener(defaultPort);
-  int overrideFD = listener(overridePort);
-  ZuCHECK(defaultFD >= 0 && overrideFD >= 0 && defaultPort && overridePort,
+  Zi::Socket defaultFD = listener(defaultPort);
+  Zi::Socket overrideFD = listener(overridePort);
+  ZuCHECK(!Zi::nullSocket(defaultFD) && !Zi::nullSocket(overrideFD) && defaultPort && overridePort,
     "reserve two closed retry destinations");
-  if (defaultFD < 0 || overrideFD < 0) {
-    if (defaultFD >= 0) ::close(defaultFD);
-    if (overrideFD >= 0) ::close(overrideFD);
+  if (Zi::nullSocket(defaultFD) || Zi::nullSocket(overrideFD)) {
+    if (!Zi::nullSocket(defaultFD)) Zi::closeSocket(defaultFD);
+    if (!Zi::nullSocket(overrideFD)) Zi::closeSocket(overrideFD);
     return;
   }
-  ::close(defaultFD);
-  ::close(overrideFD);
+  Zi::closeSocket(defaultFD);
+  Zi::closeSocket(overrideFD);
 
   ZiMultiplex mx{mxParams()};
   auto defaults = Zhttp::Config()
@@ -2824,13 +2827,13 @@ void poolRedirectOverride()
   ZuTestScope(poolRedirectOverride);
 
   uint16_t defaultPort, overridePort;
-  int defaultFD = listener(defaultPort);
-  int overrideFD = listener(overridePort);
-  ZuCHECK(defaultFD >= 0 && overrideFD >= 0 && defaultPort && overridePort,
+  Zi::Socket defaultFD = listener(defaultPort);
+  Zi::Socket overrideFD = listener(overridePort);
+  ZuCHECK(!Zi::nullSocket(defaultFD) && !Zi::nullSocket(overrideFD) && defaultPort && overridePort,
     "create two redirect policy listeners");
-  if (defaultFD < 0 || overrideFD < 0) {
-    if (defaultFD >= 0) ::close(defaultFD);
-    if (overrideFD >= 0) ::close(overrideFD);
+  if (Zi::nullSocket(defaultFD) || Zi::nullSocket(overrideFD)) {
+    if (!Zi::nullSocket(defaultFD)) Zi::closeSocket(defaultFD);
+    if (!Zi::nullSocket(overrideFD)) Zi::closeSocket(overrideFD);
     return;
   }
 
@@ -2904,13 +2907,13 @@ void poolBodyMaxOverride()
   ZuTestScope(poolBodyMaxOverride);
 
   uint16_t defaultPort, overridePort;
-  int defaultFD = listener(defaultPort);
-  int overrideFD = listener(overridePort);
-  ZuCHECK(defaultFD >= 0 && overrideFD >= 0 && defaultPort && overridePort,
+  Zi::Socket defaultFD = listener(defaultPort);
+  Zi::Socket overrideFD = listener(overridePort);
+  ZuCHECK(!Zi::nullSocket(defaultFD) && !Zi::nullSocket(overrideFD) && defaultPort && overridePort,
     "create two response-body limit listeners");
-  if (defaultFD < 0 || overrideFD < 0) {
-    if (defaultFD >= 0) ::close(defaultFD);
-    if (overrideFD >= 0) ::close(overrideFD);
+  if (Zi::nullSocket(defaultFD) || Zi::nullSocket(overrideFD)) {
+    if (!Zi::nullSocket(defaultFD)) Zi::closeSocket(defaultFD);
+    if (!Zi::nullSocket(overrideFD)) Zi::closeSocket(overrideFD);
     return;
   }
 
@@ -2977,13 +2980,13 @@ void poolRetainedMessageOverride()
   ZuTestScope(poolRetainedMessageOverride);
 
   uint16_t defaultPort, overridePort;
-  int defaultFD = listener(defaultPort);
-  int overrideFD = listener(overridePort);
-  ZuCHECK(defaultFD >= 0 && overrideFD >= 0 && defaultPort && overridePort,
+  Zi::Socket defaultFD = listener(defaultPort);
+  Zi::Socket overrideFD = listener(overridePort);
+  ZuCHECK(!Zi::nullSocket(defaultFD) && !Zi::nullSocket(overrideFD) && defaultPort && overridePort,
     "create two retained-message limit listeners");
-  if (defaultFD < 0 || overrideFD < 0) {
-    if (defaultFD >= 0) ::close(defaultFD);
-    if (overrideFD >= 0) ::close(overrideFD);
+  if (Zi::nullSocket(defaultFD) || Zi::nullSocket(overrideFD)) {
+    if (!Zi::nullSocket(defaultFD)) Zi::closeSocket(defaultFD);
+    if (!Zi::nullSocket(overrideFD)) Zi::closeSocket(overrideFD);
     return;
   }
 
@@ -3026,7 +3029,7 @@ void poolRetainedMessageOverride()
   app.stop();
   overrideSockets.stop();
   overrideServer.join();
-  ::close(defaultFD);
+  Zi::closeSocket(defaultFD);
 
   const Zhttp::Result *defaulted = nullptr;
   const Zhttp::Result *overridden = nullptr;
@@ -3051,13 +3054,13 @@ void poolLinkMaxOverride()
 
   enum { Requests = 3 };
   uint16_t defaultPort, overridePort;
-  int defaultFD = listener(defaultPort);
-  int overrideFD = listener(overridePort);
-  ZuCHECK(defaultFD >= 0 && overrideFD >= 0 && defaultPort && overridePort,
+  Zi::Socket defaultFD = listener(defaultPort);
+  Zi::Socket overrideFD = listener(overridePort);
+  ZuCHECK(!Zi::nullSocket(defaultFD) && !Zi::nullSocket(overrideFD) && defaultPort && overridePort,
     "create two per-link concurrency listeners");
-  if (defaultFD < 0 || overrideFD < 0) {
-    if (defaultFD >= 0) ::close(defaultFD);
-    if (overrideFD >= 0) ::close(overrideFD);
+  if (Zi::nullSocket(defaultFD) || Zi::nullSocket(overrideFD)) {
+    if (!Zi::nullSocket(defaultFD)) Zi::closeSocket(defaultFD);
+    if (!Zi::nullSocket(overrideFD)) Zi::closeSocket(overrideFD);
     return;
   }
 
@@ -3094,7 +3097,7 @@ void poolLinkMaxOverride()
   app.stop();
   overrideSockets.stop();
   server.join();
-  ::close(defaultFD);
+  Zi::closeSocket(defaultFD);
 
   bool resultsOK = app.results.length() == Requests;
   for (const auto &result: app.results)
@@ -3186,6 +3189,11 @@ int main(int argc, char **argv)
 
   (void)argc;
   (void)argv;
+#ifdef _WIN32
+  // These blocking peer sockets can open before the IOCP multiplexer starts.
+  WSADATA data;
+  if (WSAStartup(MAKEWORD(2, 2), &data)) return 1;
+#endif
   ZiLog::init(
 #ifdef ZHTTP_CLIENT_POOL_TEST
       "ZhttpClientPoolTest"
@@ -3239,5 +3247,8 @@ int main(int argc, char **argv)
   ZuTestCall(resolverLifecycle);
 #endif
   ZiLog::stop();
+#ifdef _WIN32
+  WSACleanup();
+#endif
   return 0;
 }

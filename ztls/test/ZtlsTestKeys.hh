@@ -26,8 +26,11 @@ inline Zi::Path path(ZuCSpan name) { return ZiFile::append(ZtlsFixtureDir, name)
 inline bool init()
 {
   if (ZiStat{ZtlsFixtureDir}.isdir()) return true;
+  Zi::Path dir{ZtlsFixtureDir};
+  if (!ZiFile::absolute(dir)) dir = ZiFile::append(ZiFile::cwd(), dir);
+  ZtString<> output{dir};
   const char *args[] = {ZtlsFixtureGo, "-C", ZtlsFixtureSource, "run", "-mod=readonly", ".",
-    ZtlsFixtureDir, ZtlsFixtureKeygen, nullptr};
+    output.data(), ZtlsFixtureKeygen, nullptr};
 #ifdef _WIN32
   return _spawnvp(_P_WAIT, args[0], args) == 0;
 #else

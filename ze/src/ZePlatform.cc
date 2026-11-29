@@ -20,6 +20,11 @@
 
 #include <zlib/ZePlatform.hh>
 
+#ifdef _WIN32
+#include <zlib/ZmLHash.hh>
+#include <zlib/ZmSpecific.hh>
+#endif
+
 ZtEnumImplNS(Ze);
 
 ZuCSpan Ze::severity(unsigned i)
@@ -132,22 +137,21 @@ public:
       ZmLHashLock<ZmNoLock>>);
 
   ZePlatform_WSAErrors() {
-    m_hash = new Hash();
     const char *msg;
     for (unsigned i = 0; msg = ZePlatform_WSAErrors_[i].msg; i++)
-      m_hash->add(ZePlatform_WSAErrors_[i].code, msg);
+      m_hash.add(ZePlatform_WSAErrors_[i].code, msg);
   }
   ZuInline const char *lookup(DWORD i) {
-    return m_hash->findVal(i);
+    return m_hash.findVal(i);
   }
 
 private:
-  ZmRef<Hash>	m_hash;
+  Hash	m_hash;
 };
 
 struct ZePlatform_FMBuf : public ZmObject {
-  ZuWArray<ZiLog_BUFSIZ / 2>	w;
-  ZuCArray<ZiLog_BUFSIZ>	s;
+  ZuWArray<ZeLog_BUFSIZ / 2>	w;
+  ZuCArray<ZeLog_BUFSIZ>	s;
 };
 static ZePlatform_FMBuf *fmBuf()
 {
@@ -188,22 +192,18 @@ const char *Ze::strerror(ErrNo e)
 
   // FormatMessage() often returns verbose junk; clean it up
   {
-    char *ptr = buf->s.data();
-    char *end = ptr + buf->s.length();
-    int c;
-    while (ptr < end) {
-      if (ZuUnlikely(isspace__(c = *ptr++))) {
-	char *ws = --ptr;
-	while (ZuLikely(ws < end) && ZuUnlikely(isspace__(c = *++ws)));
-	*ptr++ = ' ';
-	if (ZuUnlikely(ws > ptr)) {
-	  memmove(ptr, ws, end - ws);
-	  end -= (ws - ptr);
-	}
-      }
+    auto start = buf->s.data();
+    auto end = start + buf->s.length();
+    auto out = start;
+    for (auto ptr = start; ptr < end; ++ptr) {
+      if (!isspace__(*ptr))
+	*out++ = *ptr;
+      else if (out == start || out[-1] != ' ')
+	*out++ = ' ';
     }
-    while (ZuUnlikely(isspace__(c = *--end) || c == '.'));
-    buf->s.length(++end - buf->s.data());
+    while (out > start && (out[-1] == ' ' || out[-1] == '.')) --out;
+    *out = 0;
+    buf->s.length(out - start);
   }
 
   return buf->s.data();

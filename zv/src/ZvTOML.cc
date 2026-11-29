@@ -57,10 +57,15 @@ ZuTuple<int, ZuPtr<const AnyNode>> load(
   auto out = scan.scan();
   if (out.p<0>() >= 0) return out;
   const auto &error = scan.error();
+#ifdef _WIN32
+  ZeString pathText{resolved};
+#else
+  const auto &pathText = resolved;
+#endif
   throw ZeMkException(
     Ze::Error, __FILE__, __LINE__, ZuFnName, ZfTOMLError::Component,
     ZfTOMLError::badSyntax(
-      error.line, error.column, error.offset, error.ch, error.code, resolved));
+      error.line, error.column, error.offset, error.ch, error.code, pathText));
 }
 
 } // ZvTOML

@@ -172,7 +172,7 @@ private:
 	  qType == ZiDNSType::PTR) {
 	put16(ptr, 0xc00c);
 	put16(ptr, qType);
-	put16(ptr, ZiDNSClass::IN);
+	put16(ptr, ZiDNSClass::Internet);
 	put32(ptr, 0);
 	if (qType == ZiDNSType::A) {
 	  put16(ptr, 4);
@@ -665,7 +665,7 @@ void testNoCallbackAfterStop()
   ZiResolver::init(ZiResolverParams{}.timeoutMS(1000).tries(1).
     servers(dns.servers()));
   ZiResolver::query("resolver.test",
-    ZiDNSType::TXT, ZiDNSClass::IN,
+    ZiDNSType::TXT, ZiDNSClass::Internet,
     ZiResolver_::QueryFn{[&callbacks, &callback](auto) {
       ++callbacks;
       callback.post();
@@ -693,7 +693,7 @@ void testCancel()
   ZiResolver::init(ZiResolverParams{}.timeoutMS(1000).tries(1).
     servers(dns.servers()));
   auto handle = ZiResolver::query("resolver.test",
-    ZiDNSType::TXT, ZiDNSClass::IN,
+    ZiDNSType::TXT, ZiDNSClass::Internet,
     ZiResolver_::QueryFn{[&callbacks, &callback](auto) {
       ++callbacks;
       callback.post();
@@ -731,7 +731,7 @@ void testTXTParse()
   ZiDNSMsg msg;
   msg.name = "example.com";
   msg.type = ZiDNSType::TXT;
-  msg.class_ = ZiDNSClass::IN;
+  msg.class_ = ZiDNSClass::Internet;
   msg.buf.length(sizeof(payload));
   for (unsigned i = 0; i < sizeof(payload); i++) msg.buf[i] = payload[i];
 

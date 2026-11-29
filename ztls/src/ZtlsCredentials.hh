@@ -13,6 +13,11 @@
 #include <zlib/ZtlsLib.hh>
 #endif
 
+#ifdef _WIN32
+#include <zlib/ZuUnion.hh>
+#include <zlib/ZePlatform.hh>
+#endif
+
 #include <zlib/ZtlsEngine.hh>
 #include <zlib/ZtlsPKOps.hh>
 
@@ -29,6 +34,9 @@ Ztls_Extern bool certStoreLoadPath(CertStore *, const char *path);
 Ztls_Extern bool certStoreLoadFile(CertStore *, const char *path);
 Ztls_Extern bool certStoreAddDER(CertStore *, ZuBSpan cert);
 Ztls_Extern bool certStoreAddCA(CertStore *, ZuBSpan cert);
+#ifdef _WIN32
+Ztls_Extern ZuUnion<void, ZeException> certStoreLoadWindowsRoots(CertStore *);
+#endif
 
 Ztls_Extern VerifyCert *verifyCertNew(CertStore *);
 Ztls_Extern void verifyCertFree(VerifyCert *);

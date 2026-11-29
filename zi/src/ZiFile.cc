@@ -598,8 +598,10 @@ int ZiFile::dup(const ZiFile &file, unsigned flags)
 #else
   if (!DuplicateHandle(
 	GetCurrentProcess(), file.m_handle, GetCurrentProcess(), &h,
-	0, FALSE, DUPLICATE_SAME_ACCESS))
-    goto error;
+	0, FALSE, DUPLICATE_SAME_ACCESS)) {
+    m_error = ZeLastError;
+    return Zi::IOError;
+  }
 #endif
 
   unsigned flags_ =
@@ -615,11 +617,6 @@ int ZiFile::dup(const ZiFile &file, unsigned flags)
   }
   return r;
 
-#ifdef _WIN32
-error:
-  m_error = ZeLastError;
-  return Zi::IOError;
-#endif
 }
 
 int ZiMMapFile::mmap(
@@ -1830,7 +1827,11 @@ static int removeTree_(const Zi::Path &name, ZeError *e)
       int result = dir.read(entry, e);
       if (result == Zi::EndOfFile) break;
       if (result != Zi::OK) return Zi::IOError;
+#ifdef _WIN32
+      if (entry == L"." || entry == L"..") continue;
+#else
       if (entry == "." || entry == "..") continue;
+#endif
       entries.push(ZiFile::append(name, entry));
     }
     dir.close();

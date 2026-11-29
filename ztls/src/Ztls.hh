@@ -2118,25 +2118,11 @@ protected:
       else // unknown - default to LSB
 	path = "/etc/ssl/certs";
 #else
-      auto store = CertOpenSystemStore(nullptr, "ROOT"); // Windows
-      if (!store) {
-	error_(ZeEXCEPT(Error, "Ztls", ([e = ZeLastError](auto &s) {
-	  s << "CertOpenSystemStore(nullptr, \"ROOT\") failed: " << e;
-	})));
+      auto result = certStoreLoadWindowsRoots(m_cacert);
+      if (result.is<ZeException>()) {
+	error_(ZuMv(result).p<ZeException>());
 	return false;
       }
-
-      PCCERT_CONTEXT context = nullptr;
-      while (context = CertEnumCertificatesInStore(store, context)) {
-	if (!certStoreAddDER(m_cacert, {context->pbCertEncoded, context->cbCertEncoded})) {
-	  error_(ZeEXCEPT(Error, "Ztls", "certStoreAddDER() failed"));
-	  CertFreeCertificateContext(context);
-	  CertCloseStore(store, 0);
-	  return false;
-	}
-      }
-
-      CertCloseStore(store, 0);
 #endif
     }
     if (path) {

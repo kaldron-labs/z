@@ -139,9 +139,7 @@ int ZiIP::resolve_(Zi::Hostname host, ZeError *e)
 #ifndef _WIN32
   ZuCSpan text{host};
 #else
-  Zi::Name name;
-  name.length(ZuUTF<char, wchar_t>::cvt(name.span(), host));
-  name.truncate();
+  Zi::Name name{host};
   ZuCSpan text{name};
 #endif
   if (parse(*this, text)) return Zi::OK;

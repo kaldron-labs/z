@@ -28,6 +28,12 @@ struct ZiLogFacilityIDs {
 
 ZtEnumImplNS(ZiSinkType);
 
+#ifdef _WIN32
+static constexpr auto &ZiLog_stderrPath = L"&2";
+#else
+static constexpr auto &ZiLog_stderrPath = "&2";
+#endif
+
 ZiLog::ZiLog() : m_level{1}
 {
   init_();
@@ -326,7 +332,7 @@ void ZiFileSink::init()
 {
   if (!m_path) m_path << ZiLog::program() << ".log";
 
-  if (m_path != "&2") {
+  if (m_path != ZiLog_stderrPath) {
     ZiFile::age(m_path, m_age);
     m_file.open(m_path, ZiFile::Write | ZiFile::GC);
   }
@@ -364,7 +370,7 @@ void ZiFileSink::post(ZeLogBuf &buf, const ZeEventInfo &info)
 
 void ZiFileSink::age()
 {
-  if (m_path == "&2") return;
+  if (m_path == ZiLog_stderrPath) return;
 
   m_file.close();
   ZiFile::age(m_path, m_age);
