@@ -18,6 +18,13 @@ configured_source=$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$cache")
 grep -Fxq 'CMAKE_GENERATOR:INTERNAL=Ninja' "$cache" ||
   die 'The source-root Make entry points require a CMake Ninja build.'
 
+if [ -n "${Z_LOGDIR-}" ]; then
+  case $Z_LOGDIR in
+    /*) ;;
+    *) export Z_LOGDIR="$PWD/$Z_LOGDIR" ;;
+  esac
+fi
+
 # Forward the GNU Make FIFO to Ninja without an explicit -j override.
 unset CMAKE_BUILD_PARALLEL_LEVEL
 case " ${MAKEFLAGS-} " in

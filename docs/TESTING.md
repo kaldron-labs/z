@@ -169,20 +169,17 @@ the software fixture. Use physical NICs for hardware comparisons.
 
 ## Logs and cleanup
 
-Make test targets use the build tree's `logs` directory in an out-of-source
-build and a build-specific directory under `${TMPDIR:-/tmp}` in an in-source
-build. The test targets export that directory as both `Z_LOGDIR` and `TMPDIR`.
-CTest sets `Z_LOGDIR` to the build tree's `logs` directory and gives each
-TAP test a separate working and temporary directory inside it. CTest removes
-that directory on success and prints its path on failure.
+The Make test targets run CTest. Its TAP runner defaults `Z_LOGDIR` to the
+build tree's `logs` directory and gives each test a separate working and
+temporary directory inside it. The runner removes that directory on success
+and prints its path on failure.
 
 The packaging workflow verifies this behavior on Linux and Windows with
 `node packaging/tests/tap-residue.mjs PATH_TO_ZPROVE_JS`. The check includes
 relative outputs from a child process and tests both success and failure.
 
-Set `Z_LOGDIR` to select an explicit artifact directory. Make resolves a
-relative override from the directory where its first `test` target runs and
-shares that absolute path with recursive tests. For direct
+Set `Z_LOGDIR` to select an explicit artifact directory. Use an absolute
+path with CTest, or a path relative to the source root with Make. For direct
 invocations of test executables, residue helpers use the working directory
 when `Z_LOGDIR` is unset. Tests using those helpers
 remove owned artifacts on success, retain and print them on failure, and keep
