@@ -56,6 +56,10 @@ current thread and when a worker exits before key retirement. It verifies each
 record is destroyed once, including a key used by both threads. This test runs
 on POSIX platforms only.
 
+`ZmBTTest` captures a stack that crosses the executable and two shared
+libraries. In a PowerShell build configured with the `zm` unit suite, build
+the `ZmBTTest` target and run `ctest --preset mingw-release -R '^ZmBTTest$'`.
+
 `ZmPolyHashTest` verifies both owner-named derive nodes and direct
 `ZmPolyHash` nodes across all four indexes, including secondary-index removal.
 The node resolver aliases the native node instead of adding another layer of

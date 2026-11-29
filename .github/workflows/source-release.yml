@@ -230,10 +230,10 @@ jobs:
               '--components', 'http', '--test-modules', 'zhttp;zm', '--build-dir', $build)
           Invoke-Native cmake.exe @('--build', '--preset', 'mingw-release', '--parallel', '1')
           Invoke-Native cmake.exe @('--build', '--preset', 'mingw-release', '--parallel', '1',
-              '--target', 'zhttp-unit-tests', 'ZmThreadExitTest')
+              '--target', 'zhttp-unit-tests', 'ZmThreadExitTest', 'ZmBTTest')
           Remove-Item Env:Z_LOGDIR -ErrorAction SilentlyContinue
           Invoke-Native ctest.exe @('--preset', 'mingw-release', '-L', '^zhttp-unit$', '--output-on-failure')
-          Invoke-Native ctest.exe @('--preset', 'mingw-release', '-R', '^ZmThreadExitTest$', '--output-on-failure')
+          Invoke-Native ctest.exe @('--preset', 'mingw-release', '-R', '^Zm(ThreadExit|BT)Test$', '--output-on-failure')
           if (Get-ChildItem -LiteralPath (Join-Path $build 'logs') -Directory -Filter 'work-*') {
               throw 'Successful Windows tests retained TAP working directories'
           }
