@@ -20,6 +20,7 @@
 #define ZiFile_CopyBufSize	(128<<10)	// 128k
 
 #ifndef _WIN32
+#include <stdlib.h>
 #include <sys/uio.h>
 #endif
 
@@ -1914,6 +1915,10 @@ ZiFile::Path ZiFile::cwd()
 ZiFile::Path ZiFile::tmpDir()
 {
 #ifndef _WIN32
+  if (const char *directory = ::getenv("TMPDIR"); directory && directory[0] == '/') {
+    Path path{directory};
+    if (ZiStat{path}.isdir()) return path;
+  }
   return "/tmp";
 #else
   Path ret(Zi::PathMax + 1);

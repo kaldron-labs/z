@@ -73,11 +73,20 @@ The rule suppresses `Memcheck:Cond` on the reviewed libcrypto tag-verification
 stack; invalid accesses, allocation errors and leaks remain checked. Revalidate the
 rule when OpenSSL or Valgrind changes. Keep accelerated crypto enabled.
 
-For a Clang AddressSanitizer build, reconfigure with `./zconfig -c -D -G -P
-/opt/z`, then rebuild. `-D` selects Clang and enables debug assertions and ASan;
-use leak detection where supported. See [GUIDELINES.md](GUIDELINES.md) for
-acceptance criteria. Compare performance with matching release builds, not
-sanitized or debug builds; record compiler, CPU, affinity and heap tuning.
+Use the `clang-asan` CMake preset for AddressSanitizer and leak detection.
+It keeps the instrumented build separate from GCC release builds.
+
+```sh
+cmake --preset clang-asan -DZ_COMPONENTS=http -DZ_TEST_MODULES=zhttp
+cmake --build --preset clang-asan --parallel 1 --target zhttp-unit-tests
+ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+  ctest --preset clang-asan -L '^zhttp-unit$' --output-on-failure
+```
+
+For the Autotools baseline, `./zconfig -c -D -G -P /opt/z` selects Clang,
+debug assertions, and ASan. Rebuild before testing. See
+[GUIDELINES.md](GUIDELINES.md) for acceptance criteria. Compare performance
+with matching release builds. Record compiler, CPU, affinity and heap tuning.
 
 ## Environment and fixtures
 
@@ -166,7 +175,9 @@ CTest sets `Z_LOGDIR` to the build tree's `logs` directory and gives each
 TAP test a separate working and temporary directory inside it. CTest removes
 that directory on success and prints its path on failure.
 
-Set `Z_LOGDIR` to select an explicit artifact directory. For direct
+Set `Z_LOGDIR` to select an explicit artifact directory. Make resolves a
+relative override from the directory where its first `test` target runs and
+shares that absolute path with recursive tests. For direct
 invocations of test executables, residue helpers use the working directory
 when `Z_LOGDIR` is unset. Tests using those helpers
 remove owned artifacts on success, retain and print them on failure, and keep
