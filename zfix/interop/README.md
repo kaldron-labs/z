@@ -44,15 +44,19 @@ file or disabling validation globally.
 Build the independent peer library with verified source, dictionary and patch hashes:
 
 ```sh
-sh zfix/interop/build-quickfix.sh /tmp/zfix-deps
+sh zfix/interop/build-quickfix.sh --fetch "$HOME/.cache/z/quickfix"
+CMAKE_BUILD_PARALLEL_LEVEL=1 sh zfix/interop/build-quickfix.sh --offline \
+  "$HOME/.cache/z/quickfix" "$HOME/.local/z-quickfix"
 ```
 
-This requires curl, SHA-256 tools, tar, patch, cmp, CMake, a C++17 compiler and OpenSSL
-headers/libraries. It builds Release with SSL, without upstream example/test
-programs, and installs only under the selected root's `install` directory.
-The exact dictionary remains under that root's pinned source directory. The
-script preserves configured network proxy and CA trust. QuickFIX is a fixture
-dependency; `libZfix` never links it.
+Fetching uses curl and SHA-256 tools and preserves configured proxy and CA
+settings. The offline build verifies the cached archive and requires tar,
+patch, cmp, CMake, a C++17 compiler, and OpenSSL headers and libraries. It
+builds Release with SSL and skips the upstream example and test programs. The
+optional install prefix receives `share/quickfix/FIX44.xml`. With only a build
+root, the helper installs the SDK under that root's `install` directory and
+reports the dictionary in the pinned source directory. QuickFIX is a fixture
+dependency.
 
 The first upstream SDK build emits OpenSSL deprecation warnings. Repository-owned
 helper/framework builds are warning-free. One early provisional SDK TCP process
