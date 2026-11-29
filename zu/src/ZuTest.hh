@@ -172,8 +172,9 @@ namespace ZuTest_ {
 // in the image without COMDAT or ODR conflicts
 // - gcc: cannot place vague-linkage template statics in the shared ZuTest
 //   section without a COMDAT conflict; internal linkage avoids that conflict.
-// - clang: retains external linkage to coalesce inline-header registrations.
-#if defined(__GNUC__) && !defined(__clang__)
+// - clang/COFF: needs internal linkage for steps in templated test scopes.
+// - clang/ELF: retains external linkage to coalesce inline-header registrations.
+#if defined(_WIN32) || (defined(__GNUC__) && !defined(__clang__))
 #define ZuTest_Linkage static
 #else
 #define ZuTest_Linkage
