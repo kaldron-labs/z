@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Build, test, install, and consume a Z source archive in a scratch directory."""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tarfile
+import tempfile
+import xml.etree.ElementTree as ET
+
+
+SELECTORS = {
+    "unit": "Z_TEST_MODULES",
+    "integration": "Z_INTEGRATION_MODULES",
+    "interop": "Z_INTEROP_MODULES",
+}
+BUILD_OUTPUT = re.compile(r"\.(?:a|bc|dll|dylib|exe|la|o|obj|so(?:\..*)?)$")
+
+
+def suite_option(value):
+    role, separator, module = value.partition(":")
+    if not separator or role not in SELECTORS or not re.fullmatch(r"z[a-z][a-z0-9_]*", module):
+        raise argparse.ArgumentTypeError("expected unit:zu, integration:zrest, or interop:zrest")
+    return role, module
+
+
+def run(*command, env=None):
+    print("+", *command, flush=True)
+    subprocess.run(command, env=env, check=True)
+
+
+def extract(archive, destination):
+    with tarfile.open(archive, "r:xz") as source:
+        prefix = archive.name.removesuffix(".tar.xz")
+        if not re.fullmatch(r"zframework-[0-9]+\.[0-9]+\.[0-9]+", prefix):
+            raise ValueError(f"invalid Z source archive name: {archive.name}")
+        members = source.getmembers()
+        for member in members:
+            parts = Path(member.name).parts
+            if (not member.isfile() or not parts or parts[0] != prefix or ".." in parts or
+                    any(path in parts for path in (".git", ".gitmodules", "CMakeCache.txt",
+                                                   "configure.ac", "Makefile.am")) or
+                    BUILD_OUTPUT.search(parts[-1])):
+                raise ValueError(f"invalid source archive entry: {member.name}")
+        source.extractall(destination, filter="data")
+    checkout = destination / prefix
+    if (checkout / "VERSION").read_text().strip() != prefix.removeprefix("zframework-"):
+        raise ValueError("archive filename and VERSION disagree")
+    for path in [*checkout.rglob("*"), checkout]:
+        path.chmod(path.stat().st_mode & ~0o222)
+    return checkout
+
+
+def configure(args, source, build):
+    settings = [f"-DZ_COMPONENTS={args.components}"]
+    for role, selector in SELECTORS.items():
+        selected = ";".join(module for suite_role, module in args.suite if suite_role == role)
+        settings.append(f"-D{selector}={selected}")
+    run("cmake", "-S", source, "-B", build, "-G", "Ninja", *args.cmake_arg, *settings,
+        "-DCMAKE_INSTALL_PREFIX=/usr", "-DZ_BUILD_PROFILE=consumer")
+
+
+def suites(args, build, work):
+    run("cmake", "--build", build, "--parallel", str(args.jobs))
+    test_env = {**os.environ, "Z_LOGDIR": os.fspath(work / "logs")}
+    for role, module in args.suite:
+        label = f"{module}-{role}"
+        run("cmake", "--build", build, "--parallel", str(args.jobs), "--target", f"{label}-tests")
+        report = work / f"{label}.xml"
+        run("ctest", "--test-dir", build, "--parallel", "1", "-L", f"^{label}$",
+            "--output-on-failure", "--no-tests=error", "--output-junit", report, env=test_env)
+        if not any(test.find("skipped") is None for test in ET.parse(report).iter("testcase")):
+            raise ValueError(f"no test ran in the required suite {label}")
+
+
+def verify_metadata(prefix, config, pc, version):
+    inventory = config.parent / "ZFrameworkLibraries.tsv"
+    components = {}
+    for line in inventory.read_text().splitlines():
+        component, library, _ = line.split("\t")
+        if component in components or library in components.values():
+            raise ValueError(f"duplicate installed SDK library {component} / {library}")
+        components[component] = library
+    if not components:
+        raise ValueError("empty installed SDK library inventory")
+
+    exports = (config.parent / "ZFrameworkTargets.cmake").read_text()
+    targets = re.findall(r"(?m)^add_library\(Z::([a-z0-9_]+) SHARED IMPORTED\)$", exports)
+    if sorted(targets) != sorted(components):
+        raise ValueError("CMake targets differ from the installed SDK library inventory")
+
+    metadata = {path.stem: path for path in pc.parent.glob("*.pc")}
+    if metadata.keys() != set(components.values()):
+        raise ValueError("pkg-config modules differ from the installed SDK library inventory")
+    for library, path in metadata.items():
+        if f"Version: {version}" not in path.read_text().splitlines():
+            raise ValueError(f"pkg-config version mismatch for {library}")
+        binary = (pc.parent.parent / f"lib{library}.so").resolve()
+        if not binary.is_relative_to(prefix) or not binary.is_file():
+            raise ValueError(f"installed library is missing or escapes the SDK: {library}")
+
+
+def installed_consumers(args, source, build, work):
+    stage = work / "staged"
+    run("cmake", "--install", build, env={**os.environ, "DESTDIR": os.fspath(stage)})
+    sdk = work / "relocated SDK"
+    stage.rename(sdk)
+    prefix = sdk / "usr"
+    config, = prefix.rglob("ZFrameworkConfig.cmake")
+    pc, = prefix.rglob("Zu.pc")
+    verify_metadata(prefix, config, pc, (source / "VERSION").read_text().strip())
+    metadata = [*config.parent.glob("*.cmake"), *pc.parent.glob("*.pc")]
+    for path in metadata:
+        if os.fsencode(work) in path.read_bytes():
+            raise ValueError(f"temporary build path in installed metadata: {path}")
+
+    samples = work / "samples"
+    samples.mkdir()
+    for consumer in args.consumer or ["foundation"]:
+        sample = source / "packaging/tests" / consumer
+        if not (sample / "CMakeLists.txt").is_file():
+            raise ValueError(f"unknown installed consumer: {consumer}")
+        shutil.copytree(sample, samples / consumer)
+
+    source.rename(work / "source-verified")
+    build.rename(work / "build-verified")
+    env = {**os.environ, "PKG_CONFIG_PATH": os.pathsep.join(filter(None, [
+        os.fspath(pc.parent), os.environ.get("PKG_CONFIG_PATH")
+    ]))}
+    for sample in sorted(samples.iterdir()):
+        for pkg_config in ("OFF", "ON"):
+            output = work / f"consumer-{sample.name}-{pkg_config.lower()}"
+            settings = [f"-DZ_CONSUMER_PKG_CONFIG={pkg_config}"]
+            if pkg_config == "OFF":
+                settings.append(f"-DCMAKE_PREFIX_PATH={prefix}")
+            run("cmake", "-S", sample, "-B", output, "-G", "Ninja", *settings, env=env)
+            if pkg_config == "OFF":
+                cache = (output / "CMakeCache.txt").read_text().splitlines()
+                if f"ZFramework_DIR:PATH={config.parent}" not in cache:
+                    raise ValueError(f"consumer {sample.name} did not discover the relocated SDK")
+            run("cmake", "--build", output, "--parallel", str(args.jobs), env=env)
+            run("ctest", "--test-dir", output, "--no-tests=error", "--output-on-failure", env=env)
+
+
+def remove_verified_work(work):
+    for tree in (work / "source-verified", work / "samples"):
+        for directory, _, _ in os.walk(tree):
+            path = Path(directory)
+            path.chmod(path.stat().st_mode | stat.S_IWUSR)
+    shutil.rmtree(work)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    parser.add_argument("--components", default="foundation")
+    parser.add_argument("--suite", type=suite_option, action="append", default=[])
+    parser.add_argument("--consumer", action="append", default=[])
+    parser.add_argument("--cmake-arg", action="append", default=[])
+    parser.add_argument("--jobs", type=int, default=1)
+    parser.add_argument("--scratch", type=Path)
+    args = parser.parse_args()
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
+    if os.geteuid() == 0:
+        parser.error("run as a regular user so read-only source permissions are enforced")
+    if any(not re.fullmatch(r"[a-z][a-z0-9_-]*", consumer) for consumer in args.consumer):
+        parser.error("--consumer must name a directory under packaging/tests")
+
+    work = Path(tempfile.mkdtemp(prefix="z-archive-check-", dir=args.scratch)).resolve()
+    build = work / "build"
+    try:
+        source = extract(args.archive, work)
+        configure(args, source, build)
+        suites(args, build, work)
+        installed_consumers(args, source, build, work)
+        remove_verified_work(work)
+    except (OSError, ValueError, tarfile.TarError, ET.ParseError, subprocess.CalledProcessError) as error:
+        print(f"{error}\nArchive verification retained at {work}", file=sys.stderr)
+        return 1
+    print("Source archive verification passed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

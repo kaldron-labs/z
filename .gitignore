@@ -9,6 +9,7 @@
 !.lsan-suppressions
 .*/
 !/.valgrind/
+!/.github/
 **/zlib
 GPATH
 GRTAGS
@@ -203,9 +204,18 @@ zhttp/itest/zhttpserverstreamtest.ZhttpServerStop-*/
 !/packaging/dependencies/zprove/package-lock.json
 !/packaging/**/README.md
 !/packaging/source-archive
+!/packaging/verify-source-archive
+!/packaging/verify-pgxs
 !/packaging/release-manifest
 !/packaging/images/Dockerfile
+!/packaging/images/export
+!/packaging/debian/verify-sdk
 /packaging/dependencies/zprove/node_modules/
+!/zfix/test/fuzz/Frame
+!/zfix/test/fuzz/Scalar
+!/zfix/test/fuzz/SubIdsFrame
+!/zfix/test/fuzz/TruncatedType
+!/zfix/test/fuzz/Zero
 *.jsonl
 *.ndjson
 !/docs/

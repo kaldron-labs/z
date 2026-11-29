@@ -6,7 +6,6 @@ from fnmatch import fnmatchcase
 import os
 from pathlib import Path
 import re
-import stat
 import subprocess
 import tarfile
 import tempfile
@@ -15,37 +14,46 @@ import tempfile
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def git(*args):
-    return subprocess.check_output(("git", *args), cwd=ROOT)
+def git(*args, root=ROOT):
+    return subprocess.check_output(("git", *args), cwd=root)
 
 
-def sources():
-    exclusions = (ROOT / "packaging/source-excludes.txt").read_text().splitlines()
-    names = map(os.fsdecode, git("ls-files", "--cached", "--recurse-submodules", "-z").split(b"\0"))
-    return sorted({
-        name for name in names
-        if name and not any(fnmatchcase(name, pattern) for pattern in exclusions)
-    })
+def archive_tree(archive, root, commit, folder, prefix, epoch, exclusions, names):
+    command = ("git", "archive", "--format=tar", commit)
+    with subprocess.Popen(command, cwd=root, stdout=subprocess.PIPE) as tree:
+        with tarfile.open(fileobj=tree.stdout, mode="r|") as source:
+            for entry in source:
+                name = f"{folder}{entry.name}"
+                if entry.isdir() or any(fnmatchcase(name, pattern) for pattern in exclusions):
+                    continue
+                if not entry.isfile():
+                    raise ValueError(f"expected a regular source file: {name}")
+                if name in names:
+                    raise ValueError(f"duplicate archive member: {name}")
+                names.add(name)
+                member = tarfile.TarInfo(f"{prefix}/{name}")
+                member.mtime = epoch
+                member.size = entry.size
+                member.mode = 0o755 if entry.mode & 0o100 else 0o644
+                with source.extractfile(entry) as data:
+                    archive.addfile(member, data)
+        if tree.wait():
+            raise ValueError(f"cannot archive {commit} from {root}")
 
 
-def create_archive(output, epoch, names):
+def create_archive(output, epoch, revisions, exclusions, required):
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as temporary:
         pending = Path(temporary.name)
     try:
         with tarfile.open(pending, "w:xz", format=tarfile.PAX_FORMAT) as archive:
             prefix = output.name.removesuffix(".tar.xz")
-            for name in names:
-                source = ROOT / name
-                metadata = source.lstat()
-                if not stat.S_ISREG(metadata.st_mode):
-                    raise ValueError(f"expected a regular source file: {name}")
-                member = tarfile.TarInfo(f"{prefix}/{name}")
-                member.mtime = epoch
-                member.size = metadata.st_size
-                member.mode = 0o755 if metadata.st_mode & stat.S_IXUSR else 0o644
-                with source.open("rb") as data:
-                    archive.addfile(member, data)
+            names = set()
+            for folder, commit in revisions.items():
+                root = ROOT / folder
+                archive_tree(archive, root, commit, folder, prefix, epoch, exclusions, names)
+            if missing := required.difference(names):
+                raise ValueError(f"incomplete Git source inventory: {', '.join(sorted(missing))}")
         pending.chmod(0o644)
         os.replace(pending, output)
     finally:
@@ -55,16 +63,18 @@ def create_archive(output, epoch, names):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output_dir", type=Path)
+    parser.add_argument("--revision", default="HEAD", help="Git commit or tag to archive")
     args = parser.parse_args()
-    version = (ROOT / "VERSION").read_text().strip()
+    head = git("rev-parse", "--verify", "--end-of-options", f"{args.revision}^{{commit}}").decode().strip()
+    version = git("show", f"{head}:VERSION").decode().strip()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
         parser.error(f"invalid version in VERSION: {version!r}")
     epoch = os.getenv("SOURCE_DATE_EPOCH")
     if epoch is None:
-        epoch = git("show", "-s", "--format=%ct", "HEAD").decode().strip()
+        epoch = git("show", "-s", "--format=%ct", head).decode().strip()
     if not epoch.isdecimal():
         parser.error("SOURCE_DATE_EPOCH must be a Unix timestamp")
-    names = sources()
+    exclusions = git("show", f"{head}:packaging/source-excludes.txt").decode().splitlines()
     pguint = "zdb_pq/ext/pguint128"
     required = {
         "CMakeLists.txt", "CMakePresets.json", "LICENSE", "VERSION",
@@ -76,13 +86,13 @@ def main():
         *(f"{pguint}/{name}" for name in ("Makefile", "LICENSE", "generate.py")),
         *(f"zpkt/{backend}/CMakeLists.txt" for backend in ("afp", "xdp", "dpdk", "sf", "mlx")),
     }
-    if missing := required.difference(names):
-        parser.error(f"incomplete Git source inventory: {', '.join(sorted(missing))}")
-    if git("rev-parse", f":{pguint}") != git("-C", pguint, "rev-parse", "HEAD"):
-        parser.error(f"check out the recorded {pguint} revision")
+    pguint_revision = git("rev-parse", f"{head}:{pguint}").decode().strip()
+    if not (ROOT / pguint / ".git").exists():
+        parser.error(f"initialize the {pguint} submodule")
     output = args.output_dir / f"zframework-{version}.tar.xz"
     try:
-        create_archive(output, int(epoch), names)
+        revisions = {"": head, f"{pguint}/": pguint_revision}
+        create_archive(output, int(epoch), revisions, exclusions, required)
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(output)

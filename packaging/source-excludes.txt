@@ -9,6 +9,7 @@ libtool.m4.mingw_patch
 scripts/mingw_fixm4.sh
 zconfig
 zinstall
+*.a
 *.bc
 *.dll
 *.dll.a
