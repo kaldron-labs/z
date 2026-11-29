@@ -98,6 +98,8 @@ zpktdklooptest_LDADD = $(DPDK_FIXTURE_LIBS)
 zpktdklooptest_LDFLAGS = $(AM_LDFLAGS) $(DPDK_PRIVATE_LINK)
 endif
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: $(noinst_PROGRAMS) $(noinst_LTLIBRARIES)
-	@if test -n "$(noinst_PROGRAMS)"; then prove $(noinst_PROGRAMS); fi
+	@if test -n "$(noinst_PROGRAMS)"; then zprove $(noinst_PROGRAMS); fi

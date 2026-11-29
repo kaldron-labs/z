@@ -15,8 +15,10 @@ zutcpkerneltest_SOURCES = zutcpkerneltest.cc
 endif
 EXTRA_DIST = README.md zutcpkernelfixture.sh zutcptcp.py
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: all
 if PKT_XDP
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)
 endif

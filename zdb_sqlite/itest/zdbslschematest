@@ -7,6 +7,7 @@ trap 'status=$?; test "$failed" -ne 0 && status=1; zi_residue_finish "$status"' 
 trap 'exit 130' INT
 trap 'exit 143' TERM
 failed=0
+sqlite3() { "${Z_SQLITE3:-sqlite3}" "$@"; }
 fail() { failed=1; echo "$*"; }
 
 echo 'TAP version 14'
@@ -16,7 +17,7 @@ db="$ZI_RESIDUE_DIR/test.db"
 
 run()
 {
-  "$test_dir/zdbsltest" -c "$db" >/dev/null 2>&1
+  "${ZDBSL_TEST_PROGRAM:-$test_dir/zdbsltest}" -c "$db" >/dev/null 2>&1
 }
 
 if run && run; then

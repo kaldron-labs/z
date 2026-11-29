@@ -59,18 +59,20 @@ EXTRA_DIST = README.md zumhttp.py zumssf.py zumdvault.py zumdrekey.py \
 	zumd.cf zumidp.py zumfederation.py \
 	zumcluster.py zumpingdiscoverytest.py
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: $(noinst_PROGRAMS)
 	@set -e; \
 	export PYTHONDONTWRITEBYTECODE=1; \
 	export PYTHONPATH="$(abs_top_srcdir)/zi/itest:$${PYTHONPATH:-}"; \
-	prove ./zumdztcgctest.py; \
+	zprove ./zumdztcgctest.py; \
 	ZDB_MODULE="$(abs_top_builddir)/zdb_sqlite/src/.libs/libZdbSL.so" \
-	  prove ./zumdztctest.py; \
+	  zprove ./zumdztctest.py; \
 	ZDB_MODULE="$(abs_top_builddir)/zdb_sqlite/src/.libs/libZdbSL.so" \
-	  prove ./zumdztccluster.py; \
-	prove ./zumpingdiscoverytest.py; \
-	prove ./zumvaulttest; \
+	  zprove ./zumdztccluster.py; \
+	zprove ./zumpingdiscoverytest.py; \
+	zprove ./zumvaulttest; \
 	. "$(abs_top_srcdir)/zi/itest/zi-test-residue.sh"; \
 	zi_residue_init zum-itest-databases; \
 	trap 'status=$$?; zi_residue_finish "$$status"' EXIT; \
@@ -78,18 +80,18 @@ test: $(noinst_PROGRAMS)
 	dir=$$ZI_RESIDUE_DIR; \
 	module=$(abs_top_builddir)/zdb_sqlite/src/.libs/libZdbSL.so; \
 	ZDB_MODULE="$$module" ZDB_CONNECT="$$dir/restart.db" \
-	  prove ./zumrestarttest; \
+	  zprove ./zumrestarttest; \
 	ZDB_MODULE="$$module" ZDB_CONNECT="$$dir/http.db" \
-	  prove ./zumhttptest; \
+	  zprove ./zumhttptest; \
 	ZDB_MODULE="$$module" ZDB_CONNECT="$$dir/vault.db" \
-	  prove ./zumdvault.py; \
+	  zprove ./zumdvault.py; \
 	ZDB_MODULE="$$module" ZDB_CONNECT="$$dir/rekey.db" \
-	  prove ./zumdrekey.py; \
+	  zprove ./zumdrekey.py; \
 	ZDB_MODULE="$$module" ZDB_CONNECT="$$dir/ssf.db" \
-	  prove ./zumssf.py; \
-	prove ./zumoidchttptest; \
+	  zprove ./zumssf.py; \
+	zprove ./zumoidchttptest; \
 	ZDB_MODULE="$$module" ZDB_CONNECT="$$dir/federation.db" \
-	  prove ./zumfederationtest; \
+	  zprove ./zumfederationtest; \
 	ZDB_MODULE="$$module" ZDB_CONNECT="$$dir/cluster-a.db" \
 	  ZUM_CLUSTER_PEER_CONNECT="$$dir/cluster-b.db" \
-	  prove ./zumclustertest
+	  zprove ./zumclustertest

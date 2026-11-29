@@ -15,6 +15,8 @@ ZpbIOTest_SOURCES = ZpbIOTest.cc
 ZpbReflectTest_SOURCES = ZpbReflectTest.cc
 ZpbBench_SOURCES = ZpbBench.cc
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: $(noinst_PROGRAMS)
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)

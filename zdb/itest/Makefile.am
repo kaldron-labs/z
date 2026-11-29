@@ -23,7 +23,8 @@ zdbsagareptest_SOURCES = zdbsagareptest.cc
 dist_noinst_SCRIPTS = 1.sh 2.sh 3.sh
 dist_noinst_DATA = README.md 3.cf db.cf zdbreptest.cf
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
-	prove -j1 $(noinst_PROGRAMS)
+	zprove -j1 $(noinst_PROGRAMS)

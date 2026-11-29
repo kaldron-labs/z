@@ -1,0 +1,7 @@
+{
+  "name": "zframework-test-tools",
+  "private": true,
+  "dependencies": {
+    "zprove": "https://github.com/kaldron-labs/zprove/releases/download/v0.1.0/zprove-0.1.0.tgz"
+  }
+}

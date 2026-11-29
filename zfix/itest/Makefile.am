@@ -103,29 +103,30 @@ afxdp_recovery_tls_test_LDADD = libZfixITest.la $(AFXDP_LDADD)
 afxdp-programs: $(AFXDP_TCP_TESTS) $(AFXDP_TLS_TESTS)
 
 afxdp-test: afxdp-programs
-	sudo -n unshare --net -- env ZI_LOGDIR="$(abs_top_builddir)/logs" \
-	  bash "$(srcdir)/transport-fixture.sh" prove $(AFXDP_TCP_TESTS)
-	sudo -n unshare --net -- env ZI_LOGDIR="$(abs_top_builddir)/logs" \
+	sudo -n unshare --net -- env Z_LOGDIR="$(z_test_logdir)" \
+	  bash "$(srcdir)/transport-fixture.sh" zprove $(AFXDP_TCP_TESTS)
+	sudo -n unshare --net -- env Z_LOGDIR="$(z_test_logdir)" \
 	  bash "$(srcdir)/transport-fixture.sh" $(SHELL) "$(srcdir)/tls-test.sh" $(AFXDP_TLS_TESTS)
 endif
 
 .PHONY: test $(AFXDP_TARGETS)
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
+include $(top_srcdir)/scripts/test-logdir.mk
+
 test: all
-	prove ./ingress_tcp_test ./tcp_test ./session_tcp_test ./recovery_tcp_test ./raw_tcp_test ./reset_tcp_test
+	zprove ./ingress_tcp_test ./tcp_test ./session_tcp_test ./recovery_tcp_test ./raw_tcp_test ./reset_tcp_test
 	$(SHELL) $(srcdir)/tls-test.sh ./ingress_tls_test ./tls_test ./session_tls_test ./recovery_tls_test ./raw_tls_test ./reset_tls_test
-	ZFIX_DEMO_DIR=$(srcdir) prove ./zfix_demo_test
+	ZFIX_DEMO_DIR=$(srcdir) zprove ./zfix_demo_test
 	$(MAKE) $(AM_MAKEFLAGS) io-test
 
 ZFIX_IO_SRC = $(top_srcdir)/zfix/util
 .PHONY: io-test asan-io-test installed-io-test
-io-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
+io-test: export Z_LOGDIR = $(z_test_logdir)
 io-test: all
 	ZFIX_IO_DIR=$(srcdir) ZFIX_IO_CLIENT=$(top_builddir)/zfix/util/zfix \
-	  ZFIX_IO_SERVER=$(top_builddir)/zfix/util/zfixd prove ./native_io_test
+	  ZFIX_IO_SERVER=$(top_builddir)/zfix/util/zfixd zprove ./native_io_test
 
 CLEANFILES += native_io_asan_test native_io_inst_test zfix_asan_native.o zfix_asan zfixd_asan zfix_inst_native.o zfix_inst zfixd_inst
-asan-io-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
+asan-io-test: export Z_LOGDIR = $(z_test_logdir)
 asan-io-test:
 	$(CXX) $(DEFS) $(AM_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) \
 	  -fsanitize=address -fno-omit-frame-pointer -c $(ZFIX_IO_SRC)/load_native.cc \
@@ -142,12 +143,12 @@ asan-io-test:
 	  $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -fsanitize=address -fno-omit-frame-pointer \
 	  $(srcdir)/native_io_test.cc $(native_io_test_LDADD) -o native_io_asan_test
 	ASAN_OPTIONS=detect_leaks=1:exitcode=99 LSAN_OPTIONS=exitcode=99 \
-	  ZFIX_IO_DIR=$(srcdir) ZFIX_IO_CLIENT=./zfix_asan ZFIX_IO_SERVER=./zfixd_asan prove ./native_io_asan_test
+	  ZFIX_IO_DIR=$(srcdir) ZFIX_IO_CLIENT=./zfix_asan ZFIX_IO_SERVER=./zfixd_asan zprove ./native_io_asan_test
 
 ZFIX_IO_INST_LIBS = -L$(ZFIX_PREFIX)/lib -Wl,-rpath-link,$(ZFIX_PREFIX)/lib \
 	-lZfix -lZfixFmt -lZtls -lZtcp -lZi -lZf -lZe -lZt -lZm -lZu \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
-installed-io-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
+installed-io-test: export Z_LOGDIR = $(z_test_logdir)
 installed-io-test:
 	$(CXX) $(DEFS) $(CPPFLAGS) @Z_CPPFLAGS@ $(AM_CXXFLAGS) $(CXXFLAGS) \
 	  -I$(ZFIX_PREFIX)/include -c $(ZFIX_IO_SRC)/load_native.cc -o zfix_inst_native.o
@@ -163,12 +164,12 @@ installed-io-test:
 	  -I$(ZFIX_PREFIX)/include $(srcdir)/native_io_test.cc \
 	  -L$(ZFIX_PREFIX)/lib -Wl,-rpath-link,$(ZFIX_PREFIX)/lib -lZu @Z_LIBS@ -o native_io_inst_test
 	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" \
-	  ZFIX_IO_DIR=$(srcdir) ZFIX_IO_CLIENT=./zfix_inst ZFIX_IO_SERVER=./zfixd_inst prove ./native_io_inst_test
+	  ZFIX_IO_DIR=$(srcdir) ZFIX_IO_CLIENT=./zfix_inst ZFIX_IO_SERVER=./zfixd_inst zprove ./native_io_inst_test
 
 # Rich application-policy regression fixtures, separate from public examples.
 CLEANFILES += zfix_asan_demo zfix_asan_demo_test zfix_inst_demo zfix_inst_demo_test
 .PHONY: asan-demo-test installed-demo-test
-asan-demo-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
+asan-demo-test: export Z_LOGDIR = $(z_test_logdir)
 asan-demo-test:
 	$(LIBTOOL) --tag=CXX --mode=link $(CXX) $(DEFS) $(AM_CPPFLAGS) \
 	  $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -fsanitize=address \
@@ -179,9 +180,9 @@ asan-demo-test:
 	  -fno-omit-frame-pointer $(srcdir)/zfix_demo_test.cc \
 	  $(zfix_demo_test_LDADD) -o zfix_asan_demo_test
 	ASAN_OPTIONS=detect_leaks=1:exitcode=99 LSAN_OPTIONS=exitcode=99 \
-	  ZFIX_DEMO_DIR=$(srcdir) ZFIX_DEMO_PROGRAM=./zfix_asan_demo prove ./zfix_asan_demo_test
+	  ZFIX_DEMO_DIR=$(srcdir) ZFIX_DEMO_PROGRAM=./zfix_asan_demo zprove ./zfix_asan_demo_test
 
-installed-demo-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
+installed-demo-test: export Z_LOGDIR = $(z_test_logdir)
 installed-demo-test:
 	$(CXX) $(CPPFLAGS) @Z_CPPFLAGS@ $(AM_CXXFLAGS) $(CXXFLAGS) \
 	  -I$(ZFIX_PREFIX)/include $(srcdir)/zfix_demo.cc \
@@ -194,7 +195,7 @@ installed-demo-test:
 	  -L$(ZFIX_PREFIX)/lib -Wl,-rpath-link,$(ZFIX_PREFIX)/lib \
 	  -lZu @Z_LIBS@ -o zfix_inst_demo_test
 	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" \
-	  ZFIX_DEMO_DIR=$(srcdir) ZFIX_DEMO_PROGRAM=./zfix_inst_demo prove ./zfix_inst_demo_test
+	  ZFIX_DEMO_DIR=$(srcdir) ZFIX_DEMO_PROGRAM=./zfix_inst_demo zprove ./zfix_inst_demo_test
 
 # Instrument fixture and adapter code; configured dependency DSOs are unchanged.
 CLEANFILES += asan_tcp_test asan_tls_test asan_session_tcp_test asan_session_tls_test
@@ -216,7 +217,7 @@ asan-test:
 	  $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -DZFIX_TEST_TLS -fsanitize=address \
 	  -fno-omit-frame-pointer $(srcdir)/session_io_test.cc $(LDADD) \
 	  -o asan_session_tls_test
-	ASAN_OPTIONS=detect_leaks=1 prove ./asan_tcp_test ./asan_session_tcp_test
+	ASAN_OPTIONS=detect_leaks=1 zprove ./asan_tcp_test ./asan_session_tcp_test
 	ASAN_OPTIONS=detect_leaks=1 $(SHELL) $(srcdir)/tls-test.sh ./asan_tls_test ./asan_session_tls_test
 
 ZFIX_PREFIX = $(prefix)
@@ -235,13 +236,13 @@ installed-test:
 	  -lZfix -lZfixFmt -lZtls -lZtcp -lZi -lZf -lZe -lZt -lZm -lZu \
 	  @Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ \
 	  -o inst_session_tls_test
-	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" prove ./inst_session_tcp_test
+	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" zprove ./inst_session_tcp_test
 	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" \
 	  $(SHELL) $(srcdir)/tls-test.sh ./inst_session_tls_test
 
 CLEANFILES += asan_recovery_tcp_test asan_recovery_tls_test
 .PHONY: asan-recovery-test
-asan-recovery-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
+asan-recovery-test: export Z_LOGDIR = $(z_test_logdir)
 asan-recovery-test: libZfixITest.la
 	$(LIBTOOL) --tag=CXX --mode=link $(CXX) $(DEFS) $(AM_CPPFLAGS) \
 	  $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -fsanitize=address \
@@ -251,12 +252,12 @@ asan-recovery-test: libZfixITest.la
 	  $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -DZFIX_TEST_TLS -fsanitize=address \
 	  -fno-omit-frame-pointer $(srcdir)/recovery_io_test.cc \
 	  libZfixITest.la $(LDADD) -o asan_recovery_tls_test
-	ASAN_OPTIONS=detect_leaks=1 prove ./asan_recovery_tcp_test
+	ASAN_OPTIONS=detect_leaks=1 zprove ./asan_recovery_tcp_test
 	ASAN_OPTIONS=detect_leaks=1 $(SHELL) $(srcdir)/tls-test.sh ./asan_recovery_tls_test
 
 CLEANFILES += inst_recovery_tcp_test inst_recovery_tls_test
 .PHONY: installed-recovery-test
-installed-recovery-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
+installed-recovery-test: export Z_LOGDIR = $(z_test_logdir)
 installed-recovery-test: libZfixITest.la
 	$(CXX) $(CPPFLAGS) @Z_CPPFLAGS@ $(AM_CXXFLAGS) $(CXXFLAGS) \
 	  -I$(top_srcdir)/zi/test -I$(ZFIX_PREFIX)/include $(srcdir)/recovery_io_test.cc \
@@ -272,7 +273,7 @@ installed-recovery-test: libZfixITest.la
 	  -lZfix -lZfixFmt -lZtls -lZtcp -lZi -lZf -lZe -lZt -lZm -lZu \
 	  @Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ \
 	  -o inst_recovery_tls_test
-	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" prove ./inst_recovery_tcp_test
+	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" zprove ./inst_recovery_tcp_test
 	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" \
 	  $(SHELL) $(srcdir)/tls-test.sh ./inst_recovery_tls_test
 
@@ -285,7 +286,7 @@ asan-raw-test:
 	$(LIBTOOL) --tag=CXX --mode=link $(CXX) $(DEFS) $(AM_CPPFLAGS) \
 	  $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -DZFIX_TEST_TLS -fsanitize=address \
 	  -fno-omit-frame-pointer $(srcdir)/raw_io_test.cc $(LDADD) -o asan_raw_tls_test
-	ASAN_OPTIONS=detect_leaks=1 prove ./asan_raw_tcp_test
+	ASAN_OPTIONS=detect_leaks=1 zprove ./asan_raw_tcp_test
 	ASAN_OPTIONS=detect_leaks=1 $(SHELL) $(srcdir)/tls-test.sh ./asan_raw_tls_test
 
 CLEANFILES += inst_raw_tcp_test inst_raw_tls_test
@@ -303,7 +304,7 @@ installed-raw-test:
 	  -lZfix -lZfixFmt -lZtls -lZtcp -lZi -lZf -lZe -lZt -lZm -lZu \
 	  @Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ \
 	  -o inst_raw_tls_test
-	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" prove ./inst_raw_tcp_test
+	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" zprove ./inst_raw_tcp_test
 	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" \
 	  $(SHELL) $(srcdir)/tls-test.sh ./inst_raw_tls_test
 
@@ -316,7 +317,7 @@ asan-reset-test:
 	$(LIBTOOL) --tag=CXX --mode=link $(CXX) $(DEFS) $(AM_CPPFLAGS) \
 	  $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -DZFIX_TEST_TLS -fsanitize=address \
 	  -fno-omit-frame-pointer $(srcdir)/reset_io_test.cc $(LDADD) -o asan_reset_tls_test
-	ASAN_OPTIONS=detect_leaks=1 prove ./asan_reset_tcp_test
+	ASAN_OPTIONS=detect_leaks=1 zprove ./asan_reset_tcp_test
 	ASAN_OPTIONS=detect_leaks=1 $(SHELL) $(srcdir)/tls-test.sh ./asan_reset_tls_test
 
 CLEANFILES += inst_reset_tcp_test inst_reset_tls_test
@@ -334,7 +335,7 @@ installed-reset-test:
 	  -lZfix -lZfixFmt -lZtls -lZtcp -lZi -lZf -lZe -lZt -lZm -lZu \
 	  @Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ \
 	  -o inst_reset_tls_test
-	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" prove ./inst_reset_tcp_test
+	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" zprove ./inst_reset_tcp_test
 	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" \
 	  $(SHELL) $(srcdir)/tls-test.sh ./inst_reset_tls_test
 
@@ -347,7 +348,7 @@ asan-ingress-test:
 	$(LIBTOOL) --tag=CXX --mode=link $(CXX) $(DEFS) $(AM_CPPFLAGS) \
 	  $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -DZFIX_TEST_TLS -fsanitize=address \
 	  -fno-omit-frame-pointer $(srcdir)/ingress_io_test.cc $(top_srcdir)/zfix/src/ZfixIngress.cc $(LDADD) -o asan_ingress_tls_test
-	ASAN_OPTIONS=detect_leaks=1 prove ./asan_ingress_tcp_test
+	ASAN_OPTIONS=detect_leaks=1 zprove ./asan_ingress_tcp_test
 	ASAN_OPTIONS=detect_leaks=1 $(SHELL) $(srcdir)/tls-test.sh ./asan_ingress_tls_test
 
 CLEANFILES += inst_ingress_tcp_test inst_ingress_tls_test
@@ -365,6 +366,6 @@ installed-ingress-test:
 	  -lZfix -lZfixFmt -lZtls -lZtcp -lZi -lZf -lZe -lZt -lZm -lZu \
 	  @Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ \
 	  -o inst_ingress_tls_test
-	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" prove ./inst_ingress_tcp_test
+	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" zprove ./inst_ingress_tcp_test
 	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" \
 	  $(SHELL) $(srcdir)/tls-test.sh ./inst_ingress_tls_test

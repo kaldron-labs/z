@@ -17,10 +17,12 @@ zdbusinteroptest_SOURCES = zdbusinteroptest.cc
 endif
 endif
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: all
 if LINUX
 if HAVE_DBUS
-	prove zdbusinteroptest
+	zprove zdbusinteroptest
 endif
 endif

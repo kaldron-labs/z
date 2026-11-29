@@ -304,6 +304,13 @@ extern "C" ibv_mr *__wrap_ibv_reg_mr(ibv_pd *pd, void *address, size_t length, i
   return &mr;
 }
 
+extern "C" ibv_mr *__wrap_ibv_reg_mr_iova2(
+  ibv_pd *pd, void *address, size_t length, uint64_t iova, unsigned access)
+{
+  ZmAssert_(iova == reinterpret_cast<uintptr_t>(address));
+  return __wrap_ibv_reg_mr(pd, address, length, access);
+}
+
 extern "C" int __wrap_ibv_dereg_mr(ibv_mr *mr)
 {
   ZmAssert_(verbs->mrs && mr == &verbs->mr[verbs->mrs - 1]);

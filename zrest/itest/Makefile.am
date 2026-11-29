@@ -39,7 +39,8 @@ endif
 
 EXTRA_DIST = README.md zrestprobe.go zrestua.go
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: all
-	prove -j1 zrestmatrix zrestendpoint
+	zprove -j1 zrestmatrix zrestendpoint

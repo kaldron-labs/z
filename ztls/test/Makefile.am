@@ -60,7 +60,8 @@ ZtlsRxPacketTest_SOURCES = ZtlsRxPacketTest.cc
 ZtlsRxStubTest_SOURCES = ZtlsRxStubTest.cc
 dist_noinst_SCRIPTS = ZtlsKeygen.sh
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS) $(noinst_LTLIBRARIES)
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)

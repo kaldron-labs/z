@@ -24,6 +24,8 @@ dist_noinst_SCRIPTS = zwsbinancetest.sh \
 EXTRA_DIST = autobahn/fuzzingclient.toml autobahn/fuzzingserver.toml \
 	autobahn/README.md
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: $(noinst_PROGRAMS)
 	ZWS_CLIENT="$(top_builddir)/zws/src/zws" \

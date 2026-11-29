@@ -18,10 +18,11 @@ noinst_PROGRAMS = \
 	ZiRxTest ZiTxTest ZiTxStreamTest ZiRxStreamTest ZiLogTest ZiMxLoopTest \
 	ZiDaemonTest ZiPIDFileTest ZiResolverTest
 noinst_HEADERS = ZiTestPorts.hh ZiTestResidue.hh
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)
 ZiFileTest_SOURCES = ZiFileTest.cc
 ZiFileAgeTest_SOURCES = ZiFileAgeTest.cc
 ZiGlobTest_SOURCES = ZiGlobTest.cc

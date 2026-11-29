@@ -25,6 +25,7 @@
 #include <zlib/ZmAtomic.hh>
 
 #include <zlib/ZiMultiplex.hh>
+#include <zlib/ZiPlatform.hh>
 #include <zlib/Zpkt.hh>
 #include "ZpktDpdk.hh"
 #include "ZpktTestCf.hh"
@@ -332,9 +333,12 @@ static void testEAL()
     "automatic", "raw", "duplicate", "alias", "core-alias", "optional", "native-error", "cleanup",
     "config-empty", "config-long", "config-nul"
   };
+  const char *root = getenv("Z_LOGDIR");
   for (auto scenario : cases) {
-    char dir[] = "/tmp/ZpktDpdkInstanceTest.XXXXXX";
-    if (!mkdtemp(dir)) {
+    Zi::Path path;
+    path << (root && *root ? root : "/tmp") << "/ZpktDpdkInstanceTest.XXXXXX";
+    auto dir = mkdtemp(path.data());
+    if (!dir) {
       ZuCheckRT(false, log_("create isolated DPDK runtime directory"));
       continue;
     }

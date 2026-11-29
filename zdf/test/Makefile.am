@@ -25,7 +25,8 @@ ZdfTest_SOURCES = ZdfTest.cc
 ZdfTest_LDADD = $(top_builddir)/zdb/src/libZdbMem.la ${LDADD}
 ZdfStatsTest_SOURCES = ZdfStatsTest.cc
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
-	prove -j1 $(noinst_PROGRAMS)
+	zprove -j1 $(noinst_PROGRAMS)

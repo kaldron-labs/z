@@ -29,10 +29,11 @@ noinst_PROGRAMS = ZtcMgrTest ZtcSchemaTest \
 	ZtcFilterTest ZtcAppTest ZtcAlertTest ZtcAgentTest ZtcHubTest ZtcHubRxTest ZtcHubRoleTest
 EXTRA_DIST = README.md
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)
 
 ZtcMgrTest_SOURCES = ZtcMgrTest.cc
 ZtcSchemaTest_SOURCES = ZtcSchemaTest.cc

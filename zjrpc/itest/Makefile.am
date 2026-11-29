@@ -25,6 +25,8 @@ jrpcstdiotest_SOURCES = jrpcstdiotest.cc
 jrpchttptest_SOURCES = jrpchttptest.cc
 jrpcwstest_SOURCES = jrpcwstest.cc
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: $(noinst_PROGRAMS)
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)

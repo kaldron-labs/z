@@ -13,6 +13,16 @@ fixture launcher with `ZPKT_RUN_FIXTURE=1`. An intentionally unavailable
 privileged environment produces a visible driver skip; such a skip is not
 interoperability acceptance.
 
+In a CMake build, select `-DZ_INTEROP_MODULES=zutcp` and build
+`zutcp-interop-tests`. The suite selects Ztcp and the AF_XDP backend and
+builds the native and kernel helper programs. Run it from the source root
+with the configured build directory:
+
+```sh
+sudo -n unshare --net bash zutcp/util/zutcpfixture.sh \
+  ctest --test-dir build/packet -L '^zutcp-interop$' --output-on-failure
+```
+
 The application sends a binary request followed by FIN. After EOF, the server
 sends `echo: ` followed by exactly those bytes and FIN. The baseline request is
 8192 bytes and includes NUL and every byte value. Both utilities also support

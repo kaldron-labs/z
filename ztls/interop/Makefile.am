@@ -22,8 +22,10 @@ noinst_PROGRAMS = ztlsvaultinterop
 ztlsvaultinterop_SOURCES = ztlsvaultinterop.cc
 endif
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: all
 if LINUX
-	prove ztlsvaultinterop
+	zprove ztlsvaultinterop
 endif

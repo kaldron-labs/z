@@ -118,7 +118,7 @@ static bool noShm_(const Zi::Name &base)
 
 static Zi::Path root_()
 {
-  auto env = Zt::getpath("ZI_LOGDIR");
+  auto env = Zt::getpath("Z_LOGDIR");
   Zi::Path root = env && *env ? Zi::Path{env} : ZiFile::cwd();
   if (!ZiFile::absolute(root)) root = ZiFile::append(ZiFile::cwd(), root);
   return ZiFile::canonical(root);

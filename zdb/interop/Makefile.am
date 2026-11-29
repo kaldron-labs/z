@@ -21,8 +21,10 @@ endif
 
 EXTRA_DIST = dbmsg.fbs README.md results.txt
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: all
 if HAVE_FB_INTEROP
-	prove ./zdbmsginterop
+	zprove ./zdbmsginterop
 endif

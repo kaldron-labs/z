@@ -250,10 +250,12 @@ def service_token(fixture, app_id, client):
 def hub_command(root, config, directory):
     command = [str(root / "ztc" / "src" / "ztchub"), "--config", str(config)]
     if os.environ.get("ZTC_VALGRIND"):
-        command = [str(root / "libtool"), "exec", "valgrind",
+        command = ["valgrind",
                    "--leak-check=full", "--errors-for-leak-kinds=definite",
                    "--error-exitcode=97",
                    "--log-file=" + str(directory / "valgrind-%p.log")] + command
+        if (root / "libtool").is_file():
+            command = [str(root / "libtool"), "exec"] + command
     return command
 
 

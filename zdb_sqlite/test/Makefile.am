@@ -18,6 +18,8 @@ LDADD = $(top_builddir)/zdb_sqlite/src/libZdbSL.la \
 noinst_PROGRAMS = ZdbSLTest
 ZdbSLTest_SOURCES = ZdbSLTest.cc ../src/ZdbSLCodec.cc
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: $(noinst_PROGRAMS)
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)

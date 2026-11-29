@@ -4,7 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#ifdef HAVE_CONFIG_H
 #include "config.h"
+#endif
 #include <arpa/inet.h>
 #include <poll.h>
 #include <stdlib.h>

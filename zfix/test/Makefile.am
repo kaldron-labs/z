@@ -78,9 +78,12 @@ ZfixDeclTest_LDADD = $(top_builddir)/zfix/src/libZfixFmt.la \
 	$(top_builddir)/zu/src/libZu.la @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
 ZfixLinkTest_LDADD = $(top_builddir)/zfix/src/libZfix.la $(ZfixDeclTest_LDADD)
 
+include $(top_srcdir)/scripts/test-logdir.mk
+schema-test send-schema-test reply-schema-test: export Z_LOGDIR = $(z_test_logdir)
+
 .PHONY: test
 test: all schema-test send-schema-test reply-schema-test
-	prove ./ZfixLoadTest ./ZfixLoadFIXTest ./ZfixLoadRunTest ./ZfixDemoTest ./ZfixWorkTest ./ZfixSelectTest ./ZfixContextTest ./ZfixDispatchTest ./ZfixTraceTest ./ZfixIngressTest ./ZfixRawTest ./ZfixWireTest ./ZfixRxFramerTest ./ZfixDeclTest ./ZfixLinkTest ./ZfixCodecTest ./ZfixGroupTest ./ZfixUnionTest ./ZfixFrameTest ./ZfixSessionTest ./ZfixSeqTest ./ZfixSeqTxTest ./ZfixLinkStateTest ./ZfixRxTest ./ZfixTxMsgTest ./ZfixTxTest ./ZfixLinkTxTest ./ZfixManagedTest ./ZfixRestoreTest
+	zprove ./ZfixLoadTest ./ZfixLoadFIXTest ./ZfixLoadRunTest ./ZfixDemoTest ./ZfixWorkTest ./ZfixSelectTest ./ZfixContextTest ./ZfixDispatchTest ./ZfixTraceTest ./ZfixIngressTest ./ZfixRawTest ./ZfixWireTest ./ZfixRxFramerTest ./ZfixDeclTest ./ZfixLinkTest ./ZfixCodecTest ./ZfixGroupTest ./ZfixUnionTest ./ZfixFrameTest ./ZfixSessionTest ./ZfixSeqTest ./ZfixSeqTxTest ./ZfixLinkStateTest ./ZfixRxTest ./ZfixTxMsgTest ./ZfixTxTest ./ZfixLinkTxTest ./ZfixManagedTest ./ZfixRestoreTest
 
 # Recompile the boundary consumers using only installed Z headers/libraries.
 # Override ZFIX_PREFIX to point at a staged installation.
@@ -117,7 +120,7 @@ installed-test:
 	    @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ -o ZfixInst$${zfix_test}Test || exit $$?; \
 	done
 	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" \
-	  prove ./ZfixInstRawTest ./ZfixInstWireTest ./ZfixInstRxFramerTest ./ZfixInstDeclTest ./ZfixInstLinkTest ./ZfixInstCodecTest \
+	  zprove ./ZfixInstRawTest ./ZfixInstWireTest ./ZfixInstRxFramerTest ./ZfixInstDeclTest ./ZfixInstLinkTest ./ZfixInstCodecTest \
 	    ./ZfixInstGroupTest ./ZfixInstUnionTest ./ZfixInstFrameTest ./ZfixInstSessionTest ./ZfixInstSeqTest ./ZfixInstSeqTxTest ./ZfixInstLinkStateTest ./ZfixInstRxTest ./ZfixInstTxMsgTest ./ZfixInstTxTest ./ZfixInstLinkTxTest ./ZfixInstManagedTest ./ZfixInstRestoreTest
 
 # Check a positive fixture first so toolchain/include failures cannot count as
@@ -128,18 +131,19 @@ CLEANFILES += ZfixSchemaTest*.log
 schema-test:
 	$(CXX) $(DEFS) $(AM_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) \
 	  -fsyntax-only -DZFIX_SCHEMA_CASE=0 $(srcdir)/ZfixSchemaTest.cc
-	@for zfix_case in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38; do \
+	@zfix_log=$$(mktemp "$$Z_LOGDIR/ZfixSchemaTest.XXXXXXXX") || exit 1; \
+	for zfix_case in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38; do \
 	  if $(CXX) $(DEFS) $(AM_CPPFLAGS) $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) \
 	    -fsyntax-only -DZFIX_SCHEMA_CASE=$$zfix_case \
-	    $(srcdir)/ZfixSchemaTest.cc > ZfixSchemaTest$$zfix_case.log 2>&1; then \
-	    echo "schema case $$zfix_case unexpectedly compiled"; exit 1; \
+	    $(srcdir)/ZfixSchemaTest.cc > "$$zfix_log" 2>&1; then \
+	    echo "schema case $$zfix_case unexpectedly compiled (log: $$zfix_log)"; exit 1; \
 	  fi; \
-	  if ! grep -q 'static assertion failed' ZfixSchemaTest$$zfix_case.log || \
+	  if ! grep -q 'static assertion failed' "$$zfix_log" || \
 	    grep -Eq 'frontend command failed|internal compiler error|PLEASE submit' \
-	      ZfixSchemaTest$$zfix_case.log; then \
-	    cat ZfixSchemaTest$$zfix_case.log; exit 1; \
+	      "$$zfix_log"; then \
+	    cat "$$zfix_log"; echo "Compiler log retained at $$zfix_log"; exit 1; \
 	  fi; \
-	done
+	done; rm -f "$$zfix_log"
 
 # Optional Clang libFuzzer/ASan target. Compile codec sources into the instrumented
 # executable; foundation dependencies remain the configured build's libraries.
@@ -206,7 +210,7 @@ installed-ingress-test:
 	  -L$(ZFIX_PREFIX)/lib -Wl,-rpath-link,$(ZFIX_PREFIX)/lib \
 	  -lZfix -lZfixFmt -lZi -lZf -lZe -lZt -lZm -lZu \
 	  @Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ -o ZfixInstIngressTest
-	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" prove ./ZfixInstIngressTest
+	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" zprove ./ZfixInstIngressTest
 
 CLEANFILES += ZfixAsanTraceTest ZfixInstTraceTest
 .PHONY: asan-trace-test installed-trace-test
@@ -216,14 +220,14 @@ asan-trace-test:
 	  -DZFIX_EXPORTS -fsanitize=address -fno-omit-frame-pointer \
 	  $(srcdir)/ZfixTraceTest.cc $(top_srcdir)/zfix/src/ZfixTrace.cc \
 	  $(ZfixRxTest_LDADD) -o ZfixAsanTraceTest
-	ASAN_OPTIONS=detect_leaks=1 prove ./ZfixAsanTraceTest
+	ASAN_OPTIONS=detect_leaks=1 zprove ./ZfixAsanTraceTest
 installed-trace-test:
 	$(CXX) $(CPPFLAGS) @Z_CPPFLAGS@ $(AM_CXXFLAGS) $(CXXFLAGS) \
 	  -I$(ZFIX_PREFIX)/include $(srcdir)/ZfixTraceTest.cc \
 	  -L$(ZFIX_PREFIX)/lib -Wl,-rpath-link,$(ZFIX_PREFIX)/lib \
 	  -lZfix -lZfixFmt -lZi -lZf -lZe -lZt -lZm -lZu \
 	  @Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ -o ZfixInstTraceTest
-	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" prove ./ZfixInstTraceTest
+	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" zprove ./ZfixInstTraceTest
 
 CLEANFILES += ZfixAsanDispatchTest ZfixInstDispatchTest
 .PHONY: asan-dispatch-test installed-dispatch-test
@@ -233,14 +237,14 @@ asan-dispatch-test:
 	  -fno-omit-frame-pointer $(srcdir)/ZfixDispatchTest.cc \
 	  $(top_srcdir)/zfix/src/ZfixFmt.cc $(top_srcdir)/zfix/src/ZfixFrame.cc \
 	  $(ZfixDeclTest_LDADD) -o ZfixAsanDispatchTest
-	ASAN_OPTIONS=detect_leaks=1 prove ./ZfixAsanDispatchTest
+	ASAN_OPTIONS=detect_leaks=1 zprove ./ZfixAsanDispatchTest
 installed-dispatch-test:
 	$(CXX) $(CPPFLAGS) @Z_CPPFLAGS@ $(AM_CXXFLAGS) $(CXXFLAGS) \
 	  -I$(ZFIX_PREFIX)/include $(srcdir)/ZfixDispatchTest.cc \
 	  -L$(ZFIX_PREFIX)/lib -Wl,-rpath-link,$(ZFIX_PREFIX)/lib \
 	  -lZfix -lZfixFmt -lZi -lZf -lZe -lZt -lZm -lZu \
 	  @Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ -o ZfixInstDispatchTest
-	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" prove ./ZfixInstDispatchTest
+	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" zprove ./ZfixInstDispatchTest
 
 CLEANFILES += ZfixAsanContextTest ZfixInstContextTest
 .PHONY: asan-context-test installed-context-test
@@ -249,14 +253,14 @@ asan-context-test:
 	  -I$(top_srcdir)/zi/src $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) \
 	  -fsanitize=address -fno-omit-frame-pointer $(srcdir)/ZfixContextTest.cc \
 	  $(ZfixRxTest_LDADD) -o ZfixAsanContextTest
-	ASAN_OPTIONS=detect_leaks=1 prove ./ZfixAsanContextTest
+	ASAN_OPTIONS=detect_leaks=1 zprove ./ZfixAsanContextTest
 installed-context-test:
 	$(CXX) $(CPPFLAGS) @Z_CPPFLAGS@ $(AM_CXXFLAGS) $(CXXFLAGS) \
 	  -I$(ZFIX_PREFIX)/include $(srcdir)/ZfixContextTest.cc \
 	  -L$(ZFIX_PREFIX)/lib -Wl,-rpath-link,$(ZFIX_PREFIX)/lib \
 	  -lZfix -lZfixFmt -lZi -lZf -lZe -lZt -lZm -lZu \
 	  @Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ -o ZfixInstContextTest
-	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" prove ./ZfixInstContextTest
+	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" zprove ./ZfixInstContextTest
 
 CLEANFILES += ZfixAsanSelectTest ZfixInstSelectTest
 .PHONY: asan-select-test installed-select-test
@@ -267,46 +271,47 @@ asan-select-test:
 	  $(srcdir)/ZfixSelectTest.cc $(top_srcdir)/zfix/src/ZfixTxMsg.cc \
 	  $(top_srcdir)/zfix/src/ZfixFmt.cc $(top_srcdir)/zfix/src/ZfixFrame.cc \
 	  $(ZfixRxTest_LDADD) -o ZfixAsanSelectTest
-	ASAN_OPTIONS=detect_leaks=1 prove ./ZfixAsanSelectTest
+	ASAN_OPTIONS=detect_leaks=1 zprove ./ZfixAsanSelectTest
 installed-select-test:
 	$(CXX) $(CPPFLAGS) @Z_CPPFLAGS@ $(AM_CXXFLAGS) $(CXXFLAGS) \
 	  -I$(ZFIX_PREFIX)/include $(srcdir)/ZfixSelectTest.cc \
 	  -L$(ZFIX_PREFIX)/lib -Wl,-rpath-link,$(ZFIX_PREFIX)/lib \
 	  -lZfix -lZfixFmt -lZi -lZf -lZe -lZt -lZm -lZu \
 	  @Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ -o ZfixInstSelectTest
-	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" prove ./ZfixInstSelectTest
+	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" zprove ./ZfixInstSelectTest
 
 EXTRA_DIST += ZfixSendSchemaTest.cc
 CLEANFILES += ZfixSendSchemaTest.log
 .PHONY: send-schema-test
 send-schema-test:
-	@if $(CXX) $(DEFS) $(AM_CPPFLAGS) -I$(top_srcdir)/zi/src \
+	@zfix_log=$$(mktemp "$$Z_LOGDIR/ZfixSendSchemaTest.XXXXXXXX") || exit 1; \
+	if $(CXX) $(DEFS) $(AM_CPPFLAGS) -I$(top_srcdir)/zi/src \
 	  -I$(top_srcdir)/ztcp/src -I$(top_srcdir)/ztls/src \
 	  $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -fsyntax-only \
-	  $(srcdir)/ZfixSendSchemaTest.cc > ZfixSendSchemaTest.log 2>&1; then \
-	  cat ZfixSendSchemaTest.log; exit 1; \
-	fi
-	@grep -q 'ZuTypeIn<Entry' ZfixSendSchemaTest.log || \
-	  { cat ZfixSendSchemaTest.log; exit 1; }
+	  $(srcdir)/ZfixSendSchemaTest.cc > "$$zfix_log" 2>&1 || \
+	  ! grep -q 'ZuTypeIn<Entry' "$$zfix_log"; then \
+	  cat "$$zfix_log"; echo "Compiler log retained at $$zfix_log"; exit 1; \
+	fi; rm -f "$$zfix_log"
 	@echo 'typed send outside catalog: expected failure'
 
 EXTRA_DIST += ZfixReplySchemaTest.cc
 CLEANFILES += ZfixReplySchemaTest-0.log ZfixReplySchemaTest-1.log ZfixReplySchemaTest-2.log
 .PHONY: reply-schema-test
 reply-schema-test:
-	@for zfix_case in 0 1 2; do \
+	@zfix_log=$$(mktemp "$$Z_LOGDIR/ZfixReplySchemaTest.XXXXXXXX") || exit 1; \
+	for zfix_case in 0 1 2; do \
 	  if $(CXX) $(DEFS) $(AM_CPPFLAGS) -I$(top_srcdir)/zi/src \
 	    -I$(top_srcdir)/ztcp/src -I$(top_srcdir)/ztls/src \
 	    $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -fsyntax-only \
 	    -DZFIX_REPLY_CASE=$$zfix_case $(srcdir)/ZfixReplySchemaTest.cc \
-	    > ZfixReplySchemaTest-$$zfix_case.log 2>&1; then \
-	    test $$zfix_case = 0 || exit 1; \
+	    > "$$zfix_log" 2>&1; then \
+	    test $$zfix_case = 0 || { echo "Unexpected success in case $$zfix_case (log: $$zfix_log)"; exit 1; }; \
 	  else \
-	    test $$zfix_case != 0 || { cat ZfixReplySchemaTest-0.log; exit 1; }; \
-	    grep -q 'ZuTypeIn<Response' ZfixReplySchemaTest-$$zfix_case.log || \
-	      { cat ZfixReplySchemaTest-$$zfix_case.log; exit 1; }; \
+	    if test $$zfix_case = 0 || ! grep -q 'ZuTypeIn<Response' "$$zfix_log"; then \
+	      cat "$$zfix_log"; echo "Compiler log retained at $$zfix_log"; exit 1; \
+	    fi; \
 	  fi; \
-	done
+	done; rm -f "$$zfix_log"
 	@echo 'typed reply: positive fixture and two expected failures'
 
 CLEANFILES += ZfixAsanWorkTest ZfixInstWorkTest
@@ -316,14 +321,14 @@ asan-work-test:
 	  $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -fsanitize=address \
 	  -fno-omit-frame-pointer -DZFIX_EXPORTS $(srcdir)/ZfixWorkTest.cc \
 	  $(top_srcdir)/zfix/src/ZfixWork.cc $(ZfixLinkTest_LDADD) -o ZfixAsanWorkTest
-	ASAN_OPTIONS=detect_leaks=1 prove ./ZfixAsanWorkTest
+	ASAN_OPTIONS=detect_leaks=1 zprove ./ZfixAsanWorkTest
 installed-work-test:
 	$(CXX) $(CPPFLAGS) @Z_CPPFLAGS@ $(AM_CXXFLAGS) $(CXXFLAGS) \
 	  -I$(ZFIX_PREFIX)/include $(srcdir)/ZfixWorkTest.cc \
 	  -L$(ZFIX_PREFIX)/lib -Wl,-rpath-link,$(ZFIX_PREFIX)/lib \
 	  -lZfix -lZfixFmt -lZi -lZf -lZe -lZt -lZm -lZu \
 	  @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ -o ZfixInstWorkTest
-	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" prove ./ZfixInstWorkTest
+	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" zprove ./ZfixInstWorkTest
 
 CLEANFILES += ZfixAsanDemoTest ZfixInstDemoTest
 .PHONY: asan-demo-test installed-demo-test
@@ -332,7 +337,7 @@ asan-demo-test:
 	  $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -fsanitize=address \
 	  -fno-omit-frame-pointer $(srcdir)/ZfixDemoTest.cc \
 	  $(srcdir)/ZfixDemo.cc $(ZfixDemoTest_LDADD) -o ZfixAsanDemoTest
-	ASAN_OPTIONS=detect_leaks=1 prove ./ZfixAsanDemoTest
+	ASAN_OPTIONS=detect_leaks=1 zprove ./ZfixAsanDemoTest
 installed-demo-test:
 	$(CXX) $(CPPFLAGS) @Z_CPPFLAGS@ $(AM_CXXFLAGS) $(CXXFLAGS) \
 	  -I$(ZFIX_PREFIX)/include $(srcdir)/ZfixDemoTest.cc \
@@ -340,7 +345,7 @@ installed-demo-test:
 	  -L$(ZFIX_PREFIX)/lib -Wl,-rpath-link,$(ZFIX_PREFIX)/lib \
 	  -lZfix -lZfixFmt -lZi -lZf -lZe -lZt -lZm -lZu \
 	  @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ -o ZfixInstDemoTest
-	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" prove ./ZfixInstDemoTest
+	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" zprove ./ZfixInstDemoTest
 
 # Utility policy/mapping tests compile their own utility sources: test precedes
 # util in the clean module traversal and must not require its convenience libs.
@@ -370,7 +375,7 @@ asan-load-test:
 	  $(CPPFLAGS) $(AM_CXXFLAGS) $(CXXFLAGS) -fsanitize=address -fno-omit-frame-pointer \
 	  $(srcdir)/ZfixLoadRunTest.cc $(top_srcdir)/zfix/util/load_run.cc $(top_srcdir)/zfix/util/load.cc \
 	  $(ZFIX_LOAD_LIBS) -o ZfixAsanRunTest
-	ASAN_OPTIONS=detect_leaks=1:exitcode=99 LSAN_OPTIONS=exitcode=99 prove ./ZfixAsanLoadTest ./ZfixAsanLoadFIXTest ./ZfixAsanRunTest
+	ASAN_OPTIONS=detect_leaks=1:exitcode=99 LSAN_OPTIONS=exitcode=99 zprove ./ZfixAsanLoadTest ./ZfixAsanLoadFIXTest ./ZfixAsanRunTest
 
 installed-test: installed-load-test
 installed-load-test:
@@ -386,7 +391,7 @@ installed-load-test:
 	  -I$(ZFIX_PREFIX)/include $(srcdir)/ZfixLoadRunTest.cc $(top_srcdir)/zfix/util/load_run.cc $(top_srcdir)/zfix/util/load.cc \
 	  -L$(ZFIX_PREFIX)/lib -Wl,-rpath-link,$(ZFIX_PREFIX)/lib \
 	  -lZf -lZe -lZt -lZm -lZu @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ -o ZfixInstRunTest
-	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" prove ./ZfixInstLoadTest ./ZfixInstLoadFIXTest ./ZfixInstRunTest
+	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" zprove ./ZfixInstLoadTest ./ZfixInstLoadFIXTest ./ZfixInstRunTest
 
 ZfixSignTest_SOURCES = ZfixSignTest.cc
 ZfixSignTest_CPPFLAGS = $(AM_CPPFLAGS) -I$(top_srcdir)/zi/src -I$(top_srcdir)/ztls/src
@@ -394,7 +399,7 @@ ZfixSignTest_LDADD = $(ZfixRxTest_LDADD) $(top_builddir)/ztls/src/libZtls.la
 test: sign-test
 .PHONY: sign-test
 sign-test: all
-	prove ./ZfixSignTest
+	zprove ./ZfixSignTest
 CLEANFILES += ZfixInstSignTest
 installed-test: installed-sign-test
 .PHONY: installed-sign-test
@@ -404,4 +409,4 @@ installed-sign-test:
 	  -L$(ZFIX_PREFIX)/lib -Wl,-rpath-link,$(ZFIX_PREFIX)/lib \
 	  -lZfix -lZfixFmt -lZtls -lZi -lZf -lZe -lZt -lZm -lZu \
 	  @Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@ -o ZfixInstSignTest
-	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" prove ./ZfixInstSignTest
+	LD_LIBRARY_PATH="$(ZFIX_PREFIX)/lib:$${LD_LIBRARY_PATH}" zprove ./ZfixInstSignTest

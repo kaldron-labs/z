@@ -18,6 +18,8 @@ LDADD = $(top_builddir)/zgtk/src/libZGtk.la \
 noinst_PROGRAMS = ZGtkValueTest
 ZGtkValueTest_SOURCES = ZGtkValueTest.cc
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: $(noinst_PROGRAMS)
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)

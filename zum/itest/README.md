@@ -26,7 +26,7 @@ All three are run by `make test`; a focused run after building
 
 ```sh
 export ZDB_MODULE=$PWD/../../zdb_sqlite/src/.libs/libZdbSL.so
-prove ./zumdztctest.py ./zumdztccluster.py ./zumdztcgctest.py
+zprove ./zumdztctest.py ./zumdztccluster.py ./zumdztcgctest.py
 ```
 
 `zumvaulttest` exercises OAuth-token and service-secret persistence through
@@ -156,7 +156,7 @@ These tests do not establish TLS certificate validation or OIDC interoperability
 
 `zumfederationtest` invokes `zumfederation.py` and requires a separate fresh
 SQLite file in `ZDB_CONNECT`, plus `ZDB_MODULE` and the
-same Python dependencies as `zumhttptest`. Run `prove -v -j1 zumfederationtest`.
+same Python dependencies as `zumhttptest`. Run `zprove -v -j1 zumfederationtest`.
 It uses `zumidp.py`, an independent local TLS/OIDC fixture with an ephemeral CA
 and ES256 signing key. The daemon's non-secret `oidc.caPath` configuration
 selects that CA; certificate verification is not bypassed and system trust is
@@ -206,7 +206,7 @@ The optional manual transport probe in `ZumOIDCHTTPTest` also accepts
 package, `sqlite3` on `PATH`, plus the already-built `../src/zumd`, `../src/zum` and
 `../example/zumpingd` and `../example/zumping`. It uses a separate fresh
 SQLite file selected by `ZDB_CONNECT` and the configured store module. For
-a focused run, use `prove -v -j1 zumhttptest` here.
+a focused run, use `zprove -v -j1 zumhttptest` here.
 After draining/stopping the daemon, the fixture changes only the disposable
 store's issuer version marker, checks explicit unsupported-schema refusal with
 no listener activation or added users/apps, and restores the marker. Runtime

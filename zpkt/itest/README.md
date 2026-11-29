@@ -1,5 +1,19 @@
 # Zpkt integration tests
 
+For a CMake build, configure with `-DZ_COMPONENTS=packet` and
+`-DZ_INTEGRATION_MODULES=zpkt`. Add the optional backend components to
+`Z_COMPONENTS` for the fixtures you intend to use. Build `zpkt-integration-tests`
+and select the tests with the `zpkt-integration` CTest label. The fixtures use
+the same environment controls described below. Run AF_XDP interface tests
+inside a fresh private veth namespace. For example, from the source root with
+`build/packet` as the build directory:
+
+```sh
+cmake --build build/packet --target zpkt-integration-tests -j8
+sudo -n unshare --net bash zutcp/util/zutcpfixture.sh \
+  ctest --test-dir build/packet -R '^zpkt(packet|wake|filter)test$' --output-on-failure
+```
+
 ## AF_XDP
 
 Build the configured dependency layers, then the common library, XDP module
@@ -77,7 +91,7 @@ in TAP diagnostics.
 
 ```sh
 make -C zpkt/itest -j8
-sudo -n prove ./zpkt/itest/zpktdkpackettest ./zpkt/itest/zpktdkwaketest \
+sudo -n zprove ./zpkt/itest/zpktdkpackettest ./zpkt/itest/zpktdkwaketest \
   ./zpkt/itest/zpktdklooptest ./zpkt/itest/zpktniftest
 ```
 
@@ -121,12 +135,12 @@ valid frames into an idle 64-frame ring must yield 64 deliveries, one overflow,
 and continued delivery after draining.
 
 ```sh
-sudo -n env ZPKT_RUN_FIXTURE=1 prove ./zpkt/itest/zpktafp_test
+sudo -n env ZPKT_RUN_FIXTURE=1 zprove ./zpkt/itest/zpktafp_test
 ```
 
 The fixture checks the software socket path. For a loader smoke test with
 the installed module on the library search path, run
-`ZPKT_NATIVE_MODULE=libZpkt_afp.so prove ./zpkt/test/ZpktEnvTest`.
+`ZPKT_NATIVE_MODULE=libZpkt_afp.so zprove ./zpkt/test/ZpktEnvTest`.
 
 ## Mellanox physical wire
 
@@ -139,7 +153,7 @@ kernel socket checks. Use test links that can be claimed for the entire run.
 
 ```sh
 sudo -n env ZPKT_MLX_IFACE=enp1s0 ZPKT_MLX_PEER_IFACE=enp2s0 \
-  ZPKT_MLX_PEER_NETNS=mlx-peer prove ./zpkt/itest/zpktmlx_test
+  ZPKT_MLX_PEER_NETNS=mlx-peer zprove ./zpkt/itest/zpktmlx_test
 ```
 
 The test needs access to the mlx uverbs device, sufficient locked memory,
@@ -166,7 +180,7 @@ Set the local port, peer interface and namespace when invoking the test.
 
 ```sh
 sudo -n env ZPKT_SF_IFACE="$SF_IFACE" ZPKT_SF_PEER_IFACE="$PEER_IFACE" \
-  ZPKT_SF_PEER_NETNS="$PEER_NS" prove -v zpkt/itest/zpktsf_test
+  ZPKT_SF_PEER_NETNS="$PEER_NS" zprove -v zpkt/itest/zpktsf_test
 ```
 
 To select Express for qualification, also set `ZPKT_SF_DATAPATH=express`.

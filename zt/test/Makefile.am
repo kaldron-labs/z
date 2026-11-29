@@ -17,10 +17,11 @@ noinst_PROGRAMS = \
 	ZtQuoteTest ZtRegexTest ZtScanBoolTest \
 	ZtStringHash ZtStringTest ZtWindowTest
 dist_noinst_DATA = ZtWords
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)
 ZtArrayTest_SOURCES = ZtArrayTest.cc
 ZtBitWindowTest_SOURCES = ZtBitWindowTest.cc
 ZtBitmapTest_SOURCES = ZtBitmapTest.cc

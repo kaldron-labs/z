@@ -19,10 +19,11 @@ noinst_PROGRAMS = \
 	ZuInvokeSwitchTest ZuMArrayIterTest ZuMatchTest ZuLibTest \
 	ZuNumConvTest ZuNXTest ZuFPTest ZuIntrinTest ZuPreprocTest \
 	ZuTimeCTest ZuTokenizerTest ZuTest ZuDemangleTest ZuSemVerTest
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)
 ZuInspectTest_SOURCES = ZuInspectTest.cc
 ZuHashTest_SOURCES = ZuHashTest.cc
 ZuCmpTest_SOURCES = ZuCmpTest.cc

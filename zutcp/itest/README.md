@@ -8,7 +8,7 @@ paths are supplied per target. Stop/drain and buffer-return ordering is unchange
 
 These Linux tests exercise actual MxPlugin/Zpkt packet I/O, standard TCP headers
 and raw application bytes. They require sudo/root, network namespaces, iproute2,
-ethtool, tcpdump, Python3 and Perl/prove. AF_XDP cases require usable AF_XDP/BPF.
+ethtool, tcpdump, Python3 and zprove. AF_XDP cases require usable AF_XDP/BPF.
 AFP cases require kernel nftables netdev ingress and owned-table support. Missing privileges or fixture variables produce
 visible skips.
 See the [kernel/native quickstart](../util/README.md) for application integration,
@@ -16,6 +16,21 @@ provider lifetime, interface ownership, routes, static neighbors and sudo setup.
 Physical Ethernet operation remains unverified in the current environment.
 
 ## Build and run
+
+For CMake, select `-DZ_COMPONENTS=packet;utcp;tcp;tls` (quote the argument
+in the shell) and `-DZ_INTEGRATION_MODULES=zutcp`. Build
+`zutcp-integration-tests` and run the `zutcp-integration` CTest label inside
+the existing private network fixture chain. Select `pkt_dpdk`, `pkt_sf` and
+`pkt_mlx` when testing those backends. The Ztcp and Ztls application drivers
+are available when those libraries are selected.
+
+```sh
+cmake --build build/packet --target zutcp-integration-tests -j8
+sudo -n unshare --net bash zutcp/util/zutcpfixture.sh \
+  bash zutcp/itest/zutcpmxfixture.sh \
+  bash zutcp/itest/zutcpipfixture.sh \
+  ctest --test-dir build/packet -L '^zutcp-integration$' --output-on-failure
+```
 
 Follow [the repository rebuild](../../REBUILD.md#phase-6) through Phase 7 in
 the current configuration. Rebuild the allowed
@@ -165,7 +180,7 @@ both directions over IPv4 and IPv6 using the AFP socket backend.
 
 ```sh
 make -C zutcp/itest zutcpafptest
-sudo -n env ZPKT_RUN_FIXTURE=1 prove -v zutcp/itest/zutcpafptest
+sudo -n env ZPKT_RUN_FIXTURE=1 zprove -v zutcp/itest/zutcpafptest
 ```
 
 Each exchange gives the client and server their own namespaces and veth
@@ -185,7 +200,7 @@ to create a private network namespace.
 
 ```sh
 make -C zutcp/itest -j8 zutcpdpdktest
-sudo -n prove -v zutcp/itest/zutcpdpdktest
+sudo -n zprove -v zutcp/itest/zutcpdpdktest
 ```
 
 `zutcpdpdktest` creates its own namespace with `iproute2`. It opens `net_ring_loopa`
@@ -241,7 +256,7 @@ sudo ip -n "$PEER_NS" addr replace 198.18.17.2/24 dev "$PEER_IFACE"
 sudo ip -n "$PEER_NS" neigh replace 198.18.17.1 lladdr "$MLX_MAC" nud permanent dev "$PEER_IFACE"
 make -C zutcp/itest zutcpmlxtest
 sudo -n env ZPKT_MLX_IFACE="$MLX_IFACE" ZPKT_MLX_PEER_IFACE="$PEER_IFACE" \
-  ZPKT_MLX_PEER_NETNS="$PEER_NS" prove -v zutcp/itest/zutcpmlxtest
+  ZPKT_MLX_PEER_NETNS="$PEER_NS" zprove -v zutcp/itest/zutcpmlxtest
 ```
 
 The driver opens the physical mlx Nif through Env and registers typed TCP and
@@ -270,7 +285,7 @@ MTU and a permanent neighbor for each address pointing at the opposite MAC.
 
 ```sh
 sudo -n env ZPKT_SF_IFACE="$SF_IFACE" ZPKT_SF_PEER_IFACE="$PEER_IFACE" \
-  ZPKT_SF_PEER_NETNS="$PEER_NS" prove -v zutcp/itest/zutcpsftest
+  ZPKT_SF_PEER_NETNS="$PEER_NS" zprove -v zutcp/itest/zutcpsftest
 ```
 
 This driver exercises TCP and UDP with kernel sockets in the peer namespace,

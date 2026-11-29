@@ -46,7 +46,7 @@ zutcpafptest_LDADD = $(LDADD) $(top_builddir)/ztcp/src/libZtcp.la
 zutcpudptest_SOURCES = zutcpudptest.cc
 EXTRA_DIST = README.md zutcpipfixture.sh zutcppairfixture.sh zutcpmxfixture.sh \
 	zutcpappfixture.sh zutcpmxlossfixture.sh zutcprecovery.py zutcpoptions.py zutcptfo.py \
-	zutcpudpfixture.sh zutcpafpfixture.sh
+	zutcpudpfixture.sh zutcpudpdriver.sh zutcpafpfixture.sh
 
 if SF
 noinst_PROGRAMS += zutcpsftest
@@ -71,6 +71,8 @@ zutcpdpdktest_LDADD = $(top_builddir)/zpkt/itest/libZpktDpdkFixture.la \
 	$(LDADD) $(top_builddir)/ztcp/src/libZtcp.la $(DPDK_LIBS) -lrte_net_ring
 endif
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: all
-	@if test -n "$(noinst_PROGRAMS)"; then prove $(noinst_PROGRAMS); fi
+	@if test -n "$(noinst_PROGRAMS)"; then zprove $(noinst_PROGRAMS); fi

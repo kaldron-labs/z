@@ -116,8 +116,8 @@ void testSharedStats()
   ZmHeapMgr::init("ZmAllocatorTest.Shared", partition, 0, {2});
   auto cache = Cache::instance()->cache();
   ZmSemaphore ready, resume;
-  auto work = [cache, &ready, &resume] {
-    ZuCheck(Cache::instance()->cache() == cache);
+  auto work = [cache, &ready, &resume](bool &matches) {
+    matches = Cache::instance()->cache() == cache;
     auto first = Cache::alloc();
     auto second = Cache::alloc();
     ready.post();
@@ -129,8 +129,9 @@ void testSharedStats()
       Cache::free(ptr);
     }
   };
-  ZmThread first{work, ZmThreadParams{}.partition(partition)};
-  ZmThread second{work, ZmThreadParams{}.partition(partition)};
+  bool firstMatches = false, secondMatches = false;
+  ZmThread first{[&] { work(firstMatches); }, ZmThreadParams{}.partition(partition)};
+  ZmThread second{[&] { work(secondMatches); }, ZmThreadParams{}.partition(partition)};
   ready.wait();
   ready.wait();
   Ztc::HeapTelemetry data;
@@ -141,6 +142,7 @@ void testSharedStats()
   resume.post();
   first.join();
   second.join();
+  ZuCheck(firstMatches && secondMatches);
   cache->telemetry(data);
   ZuCheck(data.cacheAllocs + data.heapAllocs == 20004);
   ZuCheck(data.cacheAllocs == data.cacheFrees);
@@ -162,10 +164,11 @@ void testCrossStats()
   auto first = Cache::alloc();
   auto second = Cache::alloc();
   Ztc::HeapTelemetry other;
-  ZmThread consumer{[cache, cached, first, second, &other] {
+  bool commonStats = false, separateStats = false;
+  ZmThread consumer{[&] {
     auto remote = Cache::instance()->cache();
-    ZuCheck(&remote->globalStats() == &cache->globalStats());
-    ZuCheck(&remote->stats() != &cache->stats());
+    commonStats = &remote->globalStats() == &cache->globalStats();
+    separateStats = &remote->stats() != &cache->stats();
     Cache::free(cached);
     Cache::free(first);
     Cache::free(second);
@@ -176,6 +179,8 @@ void testCrossStats()
     Cache::instance()->cache()->telemetry(other);
   }, ZmThreadParams{}.partition(partition + 1)};
   consumer.join();
+  ZuCheck(commonStats);
+  ZuCheck(separateStats);
   Ztc::HeapTelemetry data;
   cache->telemetry(data);
   ZuCheck(data.cacheAllocs == 1 && data.cacheFrees == 1 && data.crossFrees == 1);

@@ -20,11 +20,12 @@ zdbpqtest_SOURCES = zdbpqtest.cc
 zdbsagatest_SOURCES = zdbsagatest.cc
 zdbpqcontinuationtest_SOURCES = zdbpqcontinuationtest.cc
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
 	@if test -n "$$ZDB_MODULE" && test -n "$$ZDB_CONNECT"; then \
-	  prove -j1 ./zdbpqtest ./zdbsagatest ./zdbpqcontinuationtest; \
+	  zprove -j1 ./zdbpqtest ./zdbsagatest ./zdbpqcontinuationtest; \
 	else \
 	  echo '1..0 # SKIP ZDB_MODULE and ZDB_CONNECT are required'; \
 	fi

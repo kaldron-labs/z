@@ -24,6 +24,8 @@ ZjrpcCallsTest_SOURCES = ZjrpcCallsTest.cc
 ZjrpcWireTest_SOURCES = ZjrpcWireTest.cc
 ZjrpcDispatchTest_SOURCES = ZjrpcDispatchTest.cc
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: $(noinst_PROGRAMS)
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)

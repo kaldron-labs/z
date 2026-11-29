@@ -52,8 +52,10 @@ static int fixture(const char *output, const char *mode, const char *payload,
 static void testProcesses()
 {
   ZuTestScopeRT(testProcesses);
-  char directory[] = "/tmp/zpkt-loop.XXXXXX";
-  auto parent = mkdtemp(directory);
+  const char *root = getenv("Z_LOGDIR");
+  Zi::Path directory;
+  directory << (root && *root ? root : "/tmp") << "/zpkt-loop.XXXXXX";
+  auto parent = mkdtemp(directory.data());
   ZuCheckRT(!!parent, log_("private fixture artifact parent created"));
   if (!parent) return;
   auto beforeA = if_nametoindex("zpktp0"), beforeB = if_nametoindex("zpktp1");

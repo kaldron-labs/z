@@ -24,6 +24,8 @@ zdbsltest_SOURCES = zdbsltest.cc
 zdbsagatest_SOURCES = zdbsagatest.cc
 zdbslrepltest_SOURCES = zdbslrepltest.cc
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: $(noinst_PROGRAMS)
 	@set -e; \
@@ -35,6 +37,6 @@ test: $(noinst_PROGRAMS)
 	ZDB_MODULE=$(abs_top_builddir)/zdb_sqlite/src/.libs/libZdbSL.so \
 	ZDB_CONNECT="$$db" \
 	ZDBSL_INSPECT=$(abs_top_builddir)/zdb_sqlite/src/.libs/libZdbSLInspect.so \
-	prove -j1 ./zdbsltest ./zdbsagatest ./zdbslrepltest \
+	zprove -j1 ./zdbsltest ./zdbsagatest ./zdbslrepltest \
 	  ./zdbslconfigtest \
 	  ./zdbslinspecttest ./zdbslschematest ./zdbslplantest

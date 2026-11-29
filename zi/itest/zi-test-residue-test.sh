@@ -6,7 +6,7 @@ here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(mktemp -d)
 trap 'rm -rf "$root"' EXIT
 
-ZI_LOGDIR=$root sh -c '
+Z_LOGDIR=$root sh -c '
   . "$1"
   zi_residue_init shell-pass
   : >"$(zi_residue_path output)"
@@ -14,7 +14,7 @@ ZI_LOGDIR=$root sh -c '
 ' sh "$here/zi-test-residue.sh"
 test -z "$(find "$root" -mindepth 1 -maxdepth 1 -name 'shell-pass.*' -print)"
 
-out=$(ZI_LOGDIR=$root sh -c '
+out=$(Z_LOGDIR=$root sh -c '
   . "$1"
   zi_residue_init shell-fail
   trap '\''status=$?; zi_residue_finish "$status"'\'' EXIT
@@ -27,7 +27,7 @@ case "$out" in
 esac
 test "$(find "$root" -mindepth 2 -maxdepth 2 -name output | wc -l)" -eq 1
 
-out=$(ZI_LOGDIR=$root sh -c '
+out=$(Z_LOGDIR=$root sh -c '
   . "$1"
   zi_residue_init shell-term
   trap '\''status=$?; zi_residue_finish "$status"'\'' EXIT
@@ -41,7 +41,7 @@ case "$out" in
 esac
 
 for i in 1 2 3 4 5 6 7 8 9 10; do
-  ZI_LOGDIR=$root sh -c '
+  Z_LOGDIR=$root sh -c '
     . "$1"
     zi_residue_init shell-age
     zi_residue_finish 1
@@ -50,7 +50,7 @@ done
 test "$(find "$root" -mindepth 1 -maxdepth 1 -name 'shell-age.*' | wc -l)" -eq 8
 
 if test -d /dev/shm && test -w /dev/shm; then
-  ZI_LOGDIR=$root sh -c '
+  Z_LOGDIR=$root sh -c '
     . "$1"
     zi_residue_init shell-shm
     name="shell-residue-$$"
@@ -64,7 +64,7 @@ fi
 
 (
   cd "$root"
-  ZI_LOGDIR=. sh -c '
+  Z_LOGDIR=. sh -c '
     . "$1"
     zi_residue_init shell-relative
     : >"$(zi_residue_path output)"

@@ -16,7 +16,7 @@ zi_residue_init()
   zi_residue_name "$1" || return 2
   ZI_RESIDUE_NAME=$1
   ZI_RESIDUE_SHM_NAMES=
-  zi_residue_root=${ZI_LOGDIR:-.}
+  zi_residue_root=${Z_LOGDIR:-.}
   mkdir -p "$zi_residue_root" || return
   zi_residue_root=$(CDPATH= cd -P -- "$zi_residue_root" && pwd) || return
   ZI_RESIDUE_DIR=$(mktemp -d "$zi_residue_root/$ZI_RESIDUE_NAME.XXXXXXXX") || return

@@ -20,5 +20,5 @@ if ! "$zfix_peer" "$zfix_dict" "$zfix_tmp/order.fix" "$zfix_tmp/groups.fix" \
   cat "$zfix_tmp/peer.tap"
   exit 1
 fi
-prove --exec cat "$zfix_tmp/peer.tap"
+zprove --exec cat "$zfix_tmp/peer.tap"
 "$zfix_native" --check-frames "$zfix_tmp"

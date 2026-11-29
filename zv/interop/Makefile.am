@@ -1,5 +1,7 @@
 METASOURCES = AUTO
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test:
 	$(SHELL) $(srcdir)/zvtomlinteroptest.sh \

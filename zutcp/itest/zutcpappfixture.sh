@@ -79,4 +79,4 @@ ip netns exec "$cli" timeout 25 "$program" "$client_role" zutcpac "$server" 1818
   > "$out/client.tap" 2> "$out/client.err"
 wait "$server_pid"
 server_pid=
-prove --exec cat "$out/client.tap" "$out/server.tap"
+zprove --exec cat "$out/client.tap" "$out/server.tap"

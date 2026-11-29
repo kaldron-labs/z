@@ -19,7 +19,7 @@ class ResidueTest(unittest.TestCase):
     def setUp(self):
         self.base = tempfile.TemporaryDirectory()
         self.addCleanup(self.base.cleanup)
-        self.env = patch.dict(os.environ, ZI_LOGDIR=self.base.name)
+        self.env = patch.dict(os.environ, Z_LOGDIR=self.base.name)
         self.env.start()
         self.addCleanup(self.env.stop)
 
@@ -141,7 +141,7 @@ with Residue('python-term') as run:
         self.assertEqual(failed[0].read_text(), "interrupted")
 
     def test_relative_root(self):
-        os.environ["ZI_LOGDIR"] = os.path.relpath(self.base.name)
+        os.environ["Z_LOGDIR"] = os.path.relpath(self.base.name)
         run = Residue("python-relative")
         self.assertEqual(run.root, Path(self.base.name).resolve())
         run.finish(True)

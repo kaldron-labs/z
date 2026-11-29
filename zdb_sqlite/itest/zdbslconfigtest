@@ -17,7 +17,7 @@ test_mode()
   n=$1
   mode=$2
   db="$ZI_RESIDUE_DIR/test-$mode.db"
-  if ZDB_SYNCHRONOUS=$mode "$test_dir/zdbsltest" -c "$db" >/dev/null 2>&1; then
+  if ZDB_SYNCHRONOUS=$mode "${ZDBSL_TEST_PROGRAM:-$test_dir/zdbsltest}" -c "$db" >/dev/null 2>&1; then
     echo "ok $n - synchronous=$mode"
   else
     fail "not ok $n - synchronous=$mode"
@@ -29,7 +29,7 @@ test_mode 2 FULL
 test_mode 3 OFF
 
 db="$ZI_RESIDUE_DIR/test.db"
-if ZDB_SYNCHRONOUS=INVALID "$test_dir/zdbsltest" -c "$db" >/dev/null 2>&1; then
+if ZDB_SYNCHRONOUS=INVALID "${ZDBSL_TEST_PROGRAM:-$test_dir/zdbsltest}" -c "$db" >/dev/null 2>&1; then
   fail 'not ok 4 - reject invalid synchronous mode'
 else
   echo 'ok 4 - reject invalid synchronous mode'

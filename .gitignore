@@ -23,6 +23,7 @@ Makefile.in
 aclocal.m4
 config.*
 /zu/src/ZBuildConfig.hh
+/zu/src/ZVersion.hh
 configure*
 autom4te.cache
 compile
@@ -193,6 +194,18 @@ zhttp/itest/zhttpserverstreamtest.ZhttpServerStop-*/
 # Local Markdown/JSON reports stay untracked; existing tracked files are unaffected.
 *.md
 *.json
+!/CMakePresets.json
+!/packaging/dependencies/windows-tools.json
+!/packaging/dependencies/windows-foundation.json
+!/packaging/dependencies/windows-tls.json
+!/packaging/dependencies/windows-brotli.json
+!/packaging/dependencies/zprove/package.json
+!/packaging/dependencies/zprove/package-lock.json
+!/packaging/**/README.md
+!/packaging/source-archive
+!/packaging/release-manifest
+!/packaging/images/Dockerfile
+/packaging/dependencies/zprove/node_modules/
 *.jsonl
 *.ndjson
 !/docs/

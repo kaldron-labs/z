@@ -24,9 +24,11 @@ zdashoauthtest_LDADD = $(top_builddir)/ztc/src/libZtc.la \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
 EXTRA_DIST = README.md zdashoauthtest.py zdashlivetest.py
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: all
 	ZDASH_OAUTH_BIN='$(abs_builddir)/zdashoauthtest' \
 	  PYTHONPATH='$(abs_top_srcdir)/zi/itest' \
-	  prove ./zdashoauthtest
-	prove --exec python3 $(srcdir)/zdashlivetest.py
+	  zprove ./zdashoauthtest
+	zprove --exec python3 $(srcdir)/zdashlivetest.py

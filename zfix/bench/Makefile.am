@@ -72,6 +72,8 @@ quickfixcodec_LDADD = $(top_builddir)/zfix/interop/libquickfixload.la \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
 endif
 .PHONY: test codec-bench heaptrace
+include $(top_srcdir)/scripts/test-logdir.mk
+
 test:
 codec-bench: all
 	./nativecodec

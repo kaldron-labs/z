@@ -1,5 +1,24 @@
 # zrest interoperability tests
 
+For an out-of-source CMake build, the native endpoint suite is independent of
+the Go peers:
+
+```sh
+cmake --preset gcc-release -DZ_INTEGRATION_MODULES=zrest
+cmake --build --preset gcc-release --target zrest-integration-tests -j8
+ctest --preset gcc-release -L '^zrest-integration$' --output-on-failure
+```
+
+On Linux, the interop role builds and runs the Go matrix. Populate the Go
+module cache explicitly before building it:
+
+```sh
+(cd zrest/interop/go && GOTOOLCHAIN=local go mod download)
+cmake --preset gcc-release -DZ_INTEROP_MODULES=zrest
+cmake --build --preset gcc-release --target zrest-interop-tests -j8
+ctest --preset gcc-release -L '^zrest-interop$' --output-on-failure
+```
+
 `make -C zrest/itest test` runs `zrestendpoint` and `zrestmatrix`.
 `zrestendpoint` exercises the reusable REST client and server on localhost
 HTTP/1.1, HTTP/2 and HTTP/3. It checks fixed JSON/raw request and response

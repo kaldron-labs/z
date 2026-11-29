@@ -5,7 +5,7 @@ EXTRA_DIST = docs/TESTING.md docs/DEPENDENCIES.md docs/GUIDELINES.md zinstall zc
 	.valgrind/helgrind.supp \
 	scripts/qir-build-image scripts/qir-upload-image \
 	scripts/qir-run-local scripts/qir-collect-results scripts/qir-report \
-	scripts/toml-to-json
+	scripts/toml-to-json scripts/test-logdir
 SUBDIRS = zu zm zt ze zf zi
 if LINUX
 SUBDIRS += zpkt
@@ -45,8 +45,9 @@ DIST_SUBDIRS += zpb zfb zv zrl zdbus ztcp ztls zfix zquic \
 	zhttp zws zgrpc zrest zjrpc zmcp zdb ztc \
 	zdb_pq zdb_sqlite zdf zum zgtk # zdash
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: all
 	@for subdir in $(SUBDIRS); do \
 	  $(MAKE) $(AM_MAKEFLAGS) -C $$subdir test || exit $$?; \

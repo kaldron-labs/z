@@ -6,6 +6,8 @@ SUBDIRS =
 endif
 DIST_SUBDIRS = src test util itest example interop
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: all
 if LINUX

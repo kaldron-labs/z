@@ -25,6 +25,8 @@ zquicnativeudpqueuetest_LDADD = $(top_builddir)/zutcp/src/libZutcp.la \
 endif
 EXTRA_DIST = README.md
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: all
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)

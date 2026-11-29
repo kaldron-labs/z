@@ -29,7 +29,8 @@ noinst_HEADERS = zmcpitestports.hh zmcpitestbatch.hh
 
 EXTRA_DIST = README.md
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)

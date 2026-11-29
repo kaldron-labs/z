@@ -30,12 +30,13 @@ EXTRA_DIST = README.md zi_test_residue.py zi_test_residue_test.py \
 ZiRingTest:
 	$(MAKE) $(AM_MAKEFLAGS) -C $(top_builddir)/zi/test ZiRingTest
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS) ZiRingTest
-	prove -j1 $(tap_drivers)
+	zprove -j1 $(tap_drivers)
 	PYTHONDONTWRITEBYTECODE=1 python3 $(srcdir)/zi_test_residue_test.py
 	$(SHELL) $(srcdir)/zi-test-residue-test.sh
 if HAVE_GO
-	cd $(srcdir)/residue && GOCACHE=$(abs_top_builddir)/.go-cache $(GO) test ./...
+	cd $(srcdir)/residue && GOCACHE="$$Z_LOGDIR/go-cache" $(GO) test ./...
 endif

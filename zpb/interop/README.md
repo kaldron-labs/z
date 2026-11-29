@@ -51,6 +51,17 @@ delimited-message helpers, covering empty messages and prefix-width boundaries.
 
 ## Go interoperability
 
+Select the Go peer explicitly in a CMake build. To run only that peer, disable
+the canonical C++ peer using the option below:
+
+```sh
+(cd zpb/interop/go && GOTOOLCHAIN=local go mod download)
+cmake --preset gcc-release -DZ_INTEROP_MODULES=zpb \
+  -DZ_PB_GO_INTEROP=ON -DZ_PB_CANONICAL_INTEROP=OFF
+cmake --build --preset gcc-release --target zpb-interop-tests -j8
+ctest --preset gcc-release -L '^zpb-interop$' --output-on-failure
+```
+
 `go/zpbpeer` uses `google.golang.org/protobuf` (pinned in `go.mod` and `go.sum`)
 to import native-exported descriptors and independently check and construct
 messages. It uses `proto` for raw messages and `protodelim` for varint-prefixed

@@ -20,8 +20,10 @@ ztlsrxpackettest_SOURCES = ztlsrxpackettest.cc
 ztlsvaultdbustest_SOURCES = ztlsvaultdbustest.cc
 endif
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: all
 if LINUX
-	prove ztlsvaultdbustest ztlstxpackettest ztlsrxpackettest
+	zprove ztlsvaultdbustest ztlstxpackettest ztlsrxpackettest
 endif

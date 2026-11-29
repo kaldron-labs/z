@@ -54,4 +54,6 @@ dotnet-peer-test:
 	$(MAKE) -C $(srcdir)/dotnet test
 dotnet-test: all dotnet-peer
 	python3 $(srcdir)/run-dotnet.py --peer=$(srcdir)/dotnet/bin/Release/net10.0/Peer --client=./zgrpcgoclient$(EXEEXT) --server=./zgrpcgoserver$(EXEEXT)
+include $(top_srcdir)/scripts/test-logdir.mk
+
 test: go-test dotnet-test

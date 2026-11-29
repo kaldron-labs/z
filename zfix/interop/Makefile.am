@@ -4,6 +4,8 @@ EXTRA_DIST = README.md quickfix.lock build-quickfix.sh codec-test.sh \
 	afxdp-fixture.sh load_afxdp.hh
 
 .PHONY: test codec-test $(AFXDP_TARGETS)
+include $(top_srcdir)/scripts/test-logdir.mk
+
 test: codec-test load-test dependency-test
 
 AM_CPPFLAGS = -I$(top_srcdir)/zu/src -I$(top_srcdir)/zm/src -I$(top_srcdir)/zt/src -I$(top_srcdir)/ze/src -I$(top_srcdir)/zf/src -I$(top_srcdir)/zi/src @Z_CPPFLAGS@
@@ -89,7 +91,7 @@ endif
 .PHONY: load-test
 load-test: all
 if HAVE_QUICKFIX
-	prove ./quickfixloadtest
+	zprove ./quickfixloadtest
 else
 	@echo "configure --with-quickfix=PREFIX to run independent FIX load tests" >&2
 	@exit 1
@@ -132,7 +134,7 @@ else
 	@exit 1
 endif
 asan-load-test: asan-tools
-	ASAN_OPTIONS=detect_leaks=1:exitcode=99 LSAN_OPTIONS=exitcode=99 prove ./quickfixloadasan
+	ASAN_OPTIONS=detect_leaks=1:exitcode=99 LSAN_OPTIONS=exitcode=99 zprove ./quickfixloadasan
 
 .PHONY: process-test fault-test security-test duplicate-test
 process-test: all

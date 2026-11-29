@@ -20,9 +20,11 @@ zdash_test_la_LIBADD = $(top_builddir)/ztc/src/libZtc.la \
 	$(top_builddir)/zf/src/libZf.la $(LDADD) @GTK_LIBS@
 EXTRA_DIST = ZdashTest.sh fontconfig.lsan fontconfig.valgrind README.md
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: all
 	ZDASH_BIN='$(abs_top_builddir)/zdash/src/zdash' \
 	ZDASH_TEST='$(abs_builddir)/.libs/zdash_test.so' \
 	ZDASH_SRCDIR='$(abs_top_srcdir)/zdash/src' \
-	prove --exec '$(SHELL)' $(srcdir)/ZdashTest.sh
+	zprove --exec '$(SHELL)' $(srcdir)/ZdashTest.sh

@@ -12,10 +12,11 @@ noinst_PROGRAMS = \
 	ZfASN1Test ZfCBORTest ZfDBUSTest ZfCfTest ZfCLITest ZfCSVTest ZfStructTest ZfTreeTest \
 	ZfURITest ZfYAMLTest ZfConfigTest ZfSkipTest
 noinst_HEADERS = ZfHeapTest.hh ZfMapTest.hh
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)
 ZfASN1Test_SOURCES = ZfASN1Test.cc
 ZfCBORTest_SOURCES = ZfCBORTest.cc
 ZfDBUSTest_SOURCES = ZfDBUSTest.cc

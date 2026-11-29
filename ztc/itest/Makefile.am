@@ -58,9 +58,11 @@ ztcagenttest_LDADD = $(top_builddir)/zi/test/libZiTest.la \
 	$(top_builddir)/zu/src/libZu.la \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: $(noinst_PROGRAMS)
-	prove ./ztcagenttest ./ztchubitest
+	zprove ./ztcagenttest ./ztchubitest
 	@set -e; if test -n "$$ZDB_MODULE"; then \
 	  . "$(abs_top_srcdir)/zi/itest/zi-test-residue.sh"; \
 	  zi_residue_init ztc-itest-databases; \

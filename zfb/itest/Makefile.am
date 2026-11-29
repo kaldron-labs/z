@@ -27,11 +27,12 @@ tap_drivers = zflatctest
 noinst_PROGRAMS = $(tap_drivers)
 EXTRA_DIST = README.md
 CLEANFILES =
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
 	sha256sum -c $(srcdir)/flatc.sha256
-	prove -j1 $(tap_drivers)
+	zprove -j1 $(tap_drivers)
 
 noinst_PROGRAMS += zfbsave zfbcheck zfbmapcheck zfbmapimport zfbmapref \
 	zfbmapexport zfbmapgenerated

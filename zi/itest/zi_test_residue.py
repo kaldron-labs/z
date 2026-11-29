@@ -32,7 +32,7 @@ def _name(value):
 
 
 def _root():
-    root = Path(os.environ.get("ZI_LOGDIR") or os.getcwd()).resolve()
+    root = Path(os.environ.get("Z_LOGDIR") or os.getcwd()).resolve()
     root.mkdir(parents=True, exist_ok=True)
     return root
 

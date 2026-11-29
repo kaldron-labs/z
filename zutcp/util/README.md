@@ -116,7 +116,7 @@ sudo -n unshare --net bash zutcp/util/zutcpfixture.sh \
 
 The same launcher can run existing `zpkt/test` and `zpkt/itest` targets. A skipped
 privileged case is not a successful native/backend test. Required fixture tools
-include sudo/root, unshare, iproute2, ethtool, tcpdump, Bash, Python3 and Perl/prove.
+include sudo/root, unshare, iproute2, ethtool, tcpdump, Bash, Python3 and zprove.
 The kernel must supply usable AF_XDP/BPF and namespace facilities; see
 [Linux packet prerequisites](../../docs/DEPENDENCIES.md#linux-packet-io).
 

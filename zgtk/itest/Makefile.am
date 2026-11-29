@@ -19,7 +19,9 @@ noinst_PROGRAMS = zgtkstartuptest
 zgtkstartuptest_SOURCES = zgtkstartuptest.cc
 EXTRA_DIST = zgtkstartuptest.sh README.md
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: all
 	ZGTK_STARTUP_BIN='$(abs_builddir)/zgtkstartuptest' \
-	  prove $(srcdir)/zgtkstartuptest.sh
+	  zprove $(srcdir)/zgtkstartuptest.sh

@@ -19,11 +19,12 @@ LDADD = $(top_builddir)/zdf/src/libZdf.la \
 noinst_PROGRAMS = zdffptest
 zdffptest_SOURCES = zdffptest.cc
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
 	@if test -n "$$ZDB_MODULE" && test -n "$$ZDB_CONNECT"; then \
-	  prove ./zdffptest; \
+	  zprove ./zdffptest; \
 	else \
 	  echo '1..0 # SKIP ZDB_MODULE and ZDB_CONNECT are required'; \
 	fi

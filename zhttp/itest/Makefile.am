@@ -47,7 +47,7 @@ zhttpdarkhttpdcompattest_SOURCES = zhttpdarkhttpdcompattest.cc
 zhttpfallbacktest_SOURCES = zhttpfallbacktest.cc
 
 dist_noinst_SCRIPTS = zhttph2interoptest.sh
-EXTRA_DIST = qir-script-test.sh \
+EXTRA_DIST = qir-script-test.sh qir-script-tap.sh \
 	testdata/qir-results/fixture/metadata.env \
 	testdata/qir-results/fixture/zquic-server_ngtcp2-client/client \
 	testdata/qir-results/fixture/zquic-server_ngtcp2-client/collected_at \
@@ -60,11 +60,12 @@ EXTRA_DIST = qir-script-test.sh \
 	testdata/qir-results/fixture/zquic-server_ngtcp2-client/stdout \
 	testdata/qir-results/fixture/zquic-server_ngtcp2-client/tests
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS) $(top_builddir)/zhttp/interop/zhttpqir
 	LSAN_OPTIONS="$${LSAN_OPTIONS:+$$LSAN_OPTIONS:}suppressions=$(top_builddir)/.lsan-suppressions" \
-	prove -j1 $(noinst_PROGRAMS)
+	zprove -j1 $(noinst_PROGRAMS)
 	$(SHELL) "$(srcdir)/qir-script-test.sh" "$(top_srcdir)" "$(top_builddir)"
 	ZHTTP_MATRIX="./zhttpmatrix" \
 	ZHTTP_CLIENT="$(top_builddir)/zhttp/util/zhttp" \

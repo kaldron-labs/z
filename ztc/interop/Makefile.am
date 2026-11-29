@@ -24,8 +24,10 @@ endif
 
 EXTRA_DIST = telemetry.fbs README.md
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: all
 if HAVE_FB_INTEROP
-	prove ./ztcmsginterop
+	zprove ./ztcmsginterop
 endif

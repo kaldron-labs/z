@@ -47,7 +47,7 @@ pool/ring/offload tests include private headers and link their one backend direc
 `ZpktTestCf.hh` builds owned ZfCf trees shared with native fixtures.
 
 For a native module loading smoke test, set `ZPKT_NATIVE_MODULE` to its explicit
-shared-library path and run `ZpktEnvTest` through `prove`. This mode runs only
+shared-library path and run `ZpktEnvTest` through `zprove`. This mode runs only
 module initialization, finalization and last-reference release through common
 Env, with an empty interface map. Set `ZPKT_NATIVE_DPDK=1` for DPDK; it supplies
 regular-memory, no-PCI, no-shared-configuration EAL options. Give that run a
@@ -83,14 +83,14 @@ with regular memory and software ports.
 After a DPDK-enabled build, run both programs from the repository root.
 
 ```sh
-prove ./zpkt/test/ZpktDpdkInstanceTest ./zpkt/test/ZpktDpdkPoolTest
+zprove ./zpkt/test/ZpktDpdkInstanceTest ./zpkt/test/ZpktDpdkPoolTest
 ```
 
 ## Mellanox software loopback
 
 With an mlx enabled build, `ZpktMlxTest` loads the mlx module through common
 Zpkt and opens the configured `_loop` interface. Run it as an unprivileged user
-with `prove ./zpkt/test/ZpktMlxTest`. It requires the mlx userspace libraries and
+with `zprove ./zpkt/test/ZpktMlxTest`. It requires the mlx userspace libraries and
 uses a software queue for packet delivery. The suite covers exact frame bytes,
 accepted-prefix backpressure, off-owner Rx replenishment, idle Tx completion,
 pool backing across restart, and removal of the finalized Nif from Env.
@@ -102,7 +102,7 @@ next Rx turn resumes the pulled suffix.
 
 ## Solarflare software and ef_vi tests
 
-With `zconfig -s`, run `prove ./zpkt/test/ZpktSfTest` from the build root.
+With `zconfig -s`, run `zprove ./zpkt/test/ZpktSfTest` from the build root.
 The Env loopback cases use ordinary memory and need no Solarflare port or
 device permissions. Provider injection covers the physical pool transaction,
 page boundaries, posting groups, one push for a partially accepted DMA burst,

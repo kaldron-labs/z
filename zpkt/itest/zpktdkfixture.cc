@@ -5,6 +5,7 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <errno.h>
+#include <fcntl.h>
 #include <sched.h>
 #include <net/if.h>
 #include <sys/wait.h>
@@ -58,11 +59,11 @@ static void removeDir(const char *dir)
 
 Runtime::~Runtime()
 {
-  if (!*m_dir) return;
+  if (!m_dir) return;
   auto finalized = m_env->final();
   if (finalized.is<ZeException>()) std::cerr << finalized.p<ZeException>() << '\n';
   m_env = nullptr;
-  ZtString<> dpdk{ZuCSpan{m_dir}};
+  Zi::Path dpdk = m_dir;
   dpdk << "/dpdk";
   ZtString<> prefix = dpdk;
   prefix << "/zpkt";
@@ -86,9 +87,10 @@ Result Runtime::init(bool isolated, const char *module)
 {
   if (isolated && unshare(CLONE_NEWNET)) return error("isolate dummy kernel Nifs", errno);
 
-  memcpy(m_dir, "/tmp/zpktdk.XXXXXX", sizeof(m_dir));
-  if (!mkdtemp(m_dir)) {
-    *m_dir = 0;
+  const char *root = getenv("Z_LOGDIR");
+  m_dir << (root && *root ? root : "/tmp") << "/zpktdk.XXXXXX";
+  if (!mkdtemp(m_dir.data())) {
+    m_dir = {};
     return error("create test directory", errno);
   }
   auto cf = ZpktTest::config(module ? module : ZPKT_DPDK_MODULE);
@@ -133,7 +135,7 @@ Result Runtime::init(bool isolated, const char *module)
   }
   auto runtime = getenv("RUNTIME_DIRECTORY");
   ZtString<> previous{ZuCSpan{runtime}};
-  if (setenv("RUNTIME_DIRECTORY", m_dir, 1) < 0)
+  if (setenv("RUNTIME_DIRECTORY", m_dir.data(), 1) < 0)
     return error("set fixture runtime directory", errno);
   Result result;
   try { m_env->init(cf.ptr()); }
@@ -289,6 +291,7 @@ PcapPort::~PcapPort()
   if (m_attached) detach(name());
   if (m_input) unlink(m_input);
   if (m_output) unlink(m_output);
+  if (m_directory >= 0) close(m_directory);
 }
 
 Result PcapPort::init(const Runtime &runtime, ZuBSpan input)
@@ -306,8 +309,12 @@ Result PcapPort::init(const Runtime &runtime, ZuBSpan input)
     return error("write pcap input fixture", file.error().errNo());
   if (file.close() != Zi::OK) return error("close pcap input fixture", file.error().errNo());
 
-  ZtString<> args;
-  args << "rx_pcap=" << m_input << ",tx_pcap=" << m_output;
+  m_directory = open(runtime.dir(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  if (m_directory < 0) return error("open pcap fixture directory", errno);
+  // EAL limits the combined PMD arguments even when the artifact root is long.
+  ZtString<> directory, args;
+  directory << "/proc/self/fd/" << m_directory;
+  args << "rx_pcap=" << directory << "/input.pcap,tx_pcap=" << directory << "/output.pcap";
   int rc = rte_eal_hotplug_add("vdev", name(), args);
   if (rc) return error("attach fixture pcap port", -rc);
   m_attached = true;

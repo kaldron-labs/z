@@ -15,8 +15,10 @@ zdbusconnectiontest_SOURCES = zdbusconnectiontest.cc
 zdbusclienttest_SOURCES = zdbusclienttest.cc
 endif
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: all
 if LINUX
-	prove zdbusconnectiontest zdbusclienttest
+	zprove zdbusconnectiontest zdbusclienttest
 endif

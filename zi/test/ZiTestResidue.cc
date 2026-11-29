@@ -313,7 +313,7 @@ void init(const char *testName)
   ZiAssert(name != "." && name != "..", "ZiTestResidue", (name),
       "invalid test name: " << name, ::abort());
 
-  auto env = Zt::getpath("ZI_LOGDIR");
+  auto env = Zt::getpath("Z_LOGDIR");
   Zi::Path root = env && *env ? Zi::Path{env} : ZiFile::cwd();
   if (!ZiFile::absolute(root)) root = ZiFile::append(ZiFile::cwd(), root);
   mkdir_(root);

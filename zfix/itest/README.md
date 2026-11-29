@@ -22,7 +22,7 @@ make -C zfix/itest test
 On Linux, `make -C zfix/itest afxdp-test` runs the TCP and TLS transport,
 ingress, raw, reset, managed-session and recovery drivers through Zutcp and
 AF_XDP. It compiles the same driver sources and uses `sudo -n`, `unshare`,
-`ip`, `tc`, `ethtool`, OpenSSL and `prove`. The launcher makes a private veth
+`ip`, `tc`, `ethtool`, OpenSSL and `zprove`. The launcher makes a private veth
 and reflects IPv4 frames at its peer. Both FIX hubs share the same multiplexer
 and owner threads, as they do in the kernel tests. The reflection sends every
 frame through the native transmit and receive queues. Each independent mux opens

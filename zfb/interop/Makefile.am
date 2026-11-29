@@ -29,8 +29,10 @@ $(am_zfbmapbench_OBJECTS): maps_generated.h
 endif
 
 EXTRA_DIST = README.md bench.fbs maps.fbs trace-growth.py codec-history.md
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: all
 if HAVE_FB_INTEROP
-	prove zfbinterop zfbmapinterop
+	zprove zfbinterop zfbmapinterop
 endif

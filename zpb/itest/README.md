@@ -1,5 +1,13 @@
 # Zpb integration tests
 
+Build and run the generator drivers from an out-of-source build:
+
+```sh
+cmake --preset gcc-release -DZ_INTEGRATION_MODULES=zpb
+cmake --build --preset gcc-release --target zpb-integration-tests -j8
+ctest --preset gcc-release -L '^zpb-integration$' --output-on-failure
+```
+
 ## Go interoperability
 
 `zpbgotest` launches the independent [Go protobuf peer](../interop/README.md#go-interoperability)

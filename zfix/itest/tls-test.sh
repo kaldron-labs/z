@@ -8,4 +8,4 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 \
   > "$zfix_tmp/openssl.log" 2>&1
 export ZFIX_TEST_CERT="$zfix_tmp/cert.pem"
 export ZFIX_TEST_KEY="$zfix_tmp/key.pem"
-prove "$@"
+zprove "$@"

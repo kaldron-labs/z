@@ -41,7 +41,7 @@ func New(t *testing.T, name string) *Residue {
 	if !valid(name) {
 		t.Fatalf("invalid residue name %q", name)
 	}
-	root := os.Getenv("ZI_LOGDIR")
+	root := os.Getenv("Z_LOGDIR")
 	if root == "" {
 		root = "."
 	}

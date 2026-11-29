@@ -16,12 +16,13 @@ LDADD = $(top_builddir)/zi/test/libZiTest.la \
 	$(top_builddir)/zm/src/libZm.la $(top_builddir)/zu/src/libZu.la \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
 noinst_PROGRAMS = ZvCfTest ZvYAMLTest ZvTOMLTest
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
-	prove ZvCfTest
-	prove ZvYAMLTest
-	prove ZvTOMLTest
+	zprove ZvCfTest
+	zprove ZvYAMLTest
+	zprove ZvTOMLTest
 ZvCfTest_SOURCES = ZvCfTest.cc
 ZvYAMLTest_SOURCES = ZvYAMLTest.cc
 ZvTOMLTest_SOURCES = ZvTOMLTest.cc

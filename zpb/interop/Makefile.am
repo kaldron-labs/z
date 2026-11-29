@@ -80,17 +80,19 @@ all-local:
 clean-local:
 	$(MAKE) -C $(srcdir)/go GO="$(GO)" EXEEXT="$(EXEEXT)" clean
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 test: test-go
-test-go: export ZI_LOGDIR = $(abs_top_builddir)/logs
+test-go: export Z_LOGDIR = $(z_test_logdir)
 test-go:
 	$(MAKE) -C $(top_builddir)/zpb/itest $(AM_MAKEFLAGS) zpbgotest
-	prove $(top_builddir)/zpb/itest/zpbgotest
+	zprove $(top_builddir)/zpb/itest/zpbgotest
 endif
 
 .PHONY: test test-go
 if HAVE_PB_INTEROP
 test: zpbinterop
-	prove zpbinterop
+	zprove zpbinterop
 else
 test:
 	@:

@@ -112,6 +112,8 @@ ZumClientTest_LDADD = $(top_builddir)/zum/src/libZum.la \
 	$(top_builddir)/zu/src/libZu.la \
 	@Z_IO_LIBS@ @Z_ZT_LIBS@ @Z_MT_LIBS@ @Z_LIBS@
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: $(noinst_PROGRAMS)
-	prove -j1 $(noinst_PROGRAMS)
+	zprove -j1 $(noinst_PROGRAMS)

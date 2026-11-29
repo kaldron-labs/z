@@ -122,7 +122,7 @@ if [[ $mode == passive-tuple || $mode == paws-wrap ]]; then
   for side in client server; do
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
-  prove --exec cat "$out/native.out" > "$out/tapcheck.log"
+  zprove --exec cat "$out/native.out" > "$out/tapcheck.log"
   python3 ./zutcprecovery.py "$mode" "$out"
   exit 0
 fi
@@ -161,7 +161,7 @@ if [[ $mode == positive-window ]]; then
   for side in client server; do
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
-  prove --exec cat "$out/native.out" > "$out/tapcheck.log"
+  zprove --exec cat "$out/native.out" > "$out/tapcheck.log"
   python3 ./zutcprecovery.py positive-window "$out"
   exit 0
 fi
@@ -226,7 +226,7 @@ if [[ $mode == native-zero-close || $mode == native-hub-stop ||
   for side in client server; do
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
-  prove --exec cat "$out/native.out" > "$out/tapcheck.log"
+  zprove --exec cat "$out/native.out" > "$out/tapcheck.log"
   python3 ./zutcprecovery.py native-lifecycle "$out"
   exit 0
 fi
@@ -259,7 +259,7 @@ if [[ $mode == shared-active || $mode == shared-passive || $mode == conservative
   for side in client server; do
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
-  prove --exec cat "$out/native.out" > "$out/tapcheck.log"
+  zprove --exec cat "$out/native.out" > "$out/tapcheck.log"
   if [[ $mode == conservative-tuple ]]; then
     grep -q 'client tuple remains in closed history' "$out/native.err"
     python3 ./zutcprecovery.py conservative-tuple "$out"
@@ -332,7 +332,7 @@ if [[ $mode == native-history-client || $mode == native-history-server ]]; then
   for side in client server; do
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
-  prove --exec cat "$out/native.out" > "$out/tapcheck.log"
+  zprove --exec cat "$out/native.out" > "$out/tapcheck.log"
   python3 ./zutcprecovery.py native-history "$out"
   exit 0
 fi
@@ -414,7 +414,7 @@ if [[ $mode == abort-reject || $mode == abort-fatal-client || $mode == abort-fat
   for side in client server; do
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
-  prove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
+  zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
   python3 ./zutcprecovery.py abort "$out"
   exit 0
 fi
@@ -472,7 +472,7 @@ if [[ $mode == rst-client || $mode == rst-server ]]; then
   for direction in client server; do
     grep -q '0 packets dropped by kernel' "$out/$direction-side.capture"
   done
-  prove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
+  zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
   python3 ./zutcprecovery.py rst "$out"
   exit 0
 fi
@@ -519,7 +519,7 @@ if [[ $mode == fin-window-client || $mode == fin-window-server ]]; then
   for direction in client server; do
     grep -q '0 packets dropped by kernel' "$out/to-$direction.capture"
   done
-  prove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
+  zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
   python3 ./zutcprecovery.py fin-window "$out"
   exit 0
 fi
@@ -585,7 +585,7 @@ if [[ $mode == fin-client || $mode == fin-server ]]; then
   sleep 1.1
   stop_capture
   grep -q '0 packets dropped by kernel' "$out/final-ack.capture"
-  prove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
+  zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
   python3 ./zutcprecovery.py final-ack "$out"
   exit 0
 fi
@@ -653,7 +653,7 @@ if [[ $mode == window || $mode == restart || $mode == lost-window ]]; then
   child=
   sleep 1.1 # final libpcap drain on the fixture control caller
   stop_capture
-  prove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
+  zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
   python3 ./zutcprecovery.py "$mode" "$out"
   exit 0
 fi
@@ -691,4 +691,4 @@ for dev in zutcpmlpa zutcpmlpb; do
 done
 wait "$child"
 child=
-prove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
+zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"

@@ -15,6 +15,7 @@
 #include <zlib/ZmThread.hh>
 
 #include <zlib/ZiLog.hh>
+#include <zlib/ZiPlatform.hh>
 
 #include "ZpktDpdk.hh"
 #include "ZpktDpdkPool.hh"
@@ -235,10 +236,12 @@ static void testRollback()
 static void testDpdkPools()
 {
   ZuTestScope(testDpdkPools);
-  char dir[] = "/tmp/ZpktDpdkPoolTest.XXXXXX";
-  auto made = mkdtemp(dir);
-  ZuCHECK(made, "create isolated EAL runtime directory");
-  if (!made) return;
+  const char *root = getenv("Z_LOGDIR");
+  Zi::Path path;
+  path << (root && *root ? root : "/tmp") << "/ZpktDpdkPoolTest.XXXXXX";
+  auto dir = mkdtemp(path.data());
+  ZuCHECK(dir, "create isolated EAL runtime directory");
+  if (!dir) return;
   auto env = setenv("RUNTIME_DIRECTORY", dir, 1);
   ZuCHECK(!env, "configure isolated EAL runtime directory");
   if (!env) {

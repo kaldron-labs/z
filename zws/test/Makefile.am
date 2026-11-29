@@ -37,7 +37,8 @@ ZwsSourceBoundaryTest_CPPFLAGS = $(AM_CPPFLAGS) \
 	-DZWS_TEST_SRCDIR='"$(abs_srcdir)"' \
 	-DZWS_LIB_SRCDIR='"$(abs_top_srcdir)/zws/src"'
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
-	prove -j1 $(noinst_PROGRAMS)
+	zprove -j1 $(noinst_PROGRAMS)

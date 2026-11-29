@@ -10,8 +10,8 @@ nghttpd_port=${ZHTTP_H2_NGHTTPD_PORT:-18444}
 here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 . "$here/../../zi/itest/zi-test-residue.sh"
 if test -n "${ZHTTP_H2_ARTIFACTS:-}"; then
-  ZI_LOGDIR=$ZHTTP_H2_ARTIFACTS
-  export ZI_LOGDIR
+  Z_LOGDIR=$ZHTTP_H2_ARTIFACTS
+  export Z_LOGDIR
 fi
 zi_residue_init zhttp-h2-interop
 work=$ZI_RESIDUE_DIR

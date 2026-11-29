@@ -28,11 +28,21 @@ Initialize the pinned integer extension before building with PostgreSQL enabled:
 git submodule update --init zdb_pq/ext/pguint128
 ```
 
-The module builds both PGXS extensions, `ext/pguint128` (SQL name `uint`)
-and `ext/libz`, after the client library. Select the target server's
-development installation through `pg_config`. Running `make install`
-installs both extensions into that PostgreSQL installation. Enable them
-in each database as described below.
+For CMake, select the client component and enable the server extension build.
+Use `-DZ_PG_CONFIG=/path/to/pg_config` to select a particular target server
+installation. The server install paths come from that installation. Stage
+them with `DESTDIR` and the dedicated install component.
+
+```sh
+cmake --preset gcc-release -DZ_COMPONENTS=db_pq -DZ_PGXS_EXTENSIONS=ON
+cmake --build --preset gcc-release --target zdb-pgxs -j8
+DESTDIR="$PWD/pgxs-stage" cmake --install "../${PWD##*/}-build/gcc-release" --component zdb-pgxs
+```
+
+After deploying the staged extensions to the test server, use the
+`zdb-pgxs-installcheck` target to run both PGXS regression suites. The
+server needs access to the matching `libZu`. Enable both extensions in each
+database as described below.
 
 ## Test database setup
 

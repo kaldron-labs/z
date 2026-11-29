@@ -19,6 +19,8 @@
 #include <rte_ethdev.h>
 #include <rte_mbuf.h>
 
+#include <zlib/ZiPlatform.hh>
+
 #include "zutcpdpdkfixture.hh"
 
 namespace ZutcpDpdkTest {
@@ -224,8 +226,11 @@ int fatalHandoff(ZuCSpan scenario)
 
 bool checksFatalHandoff(const char *scenario, const char *assertion)
 {
-  char dir[] = "/tmp/zutcpdpdk-fatal.XXXXXX";
-  if (!mkdtemp(dir)) return false;
+  const char *root = getenv("Z_LOGDIR");
+  Zi::Path directory;
+  directory << (root && *root ? root : "/tmp") << "/zutcpdpdk-fatal.XXXXXX";
+  auto dir = mkdtemp(directory.data());
+  if (!dir) return false;
   int diagnostic[2];
   if (pipe(diagnostic) < 0) { rmdir(dir); return false; }
   auto pid = fork();

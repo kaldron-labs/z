@@ -50,7 +50,7 @@ case "$mode" in wait|spin|ll) ;; *) usage;; esac
 [[ $(id -u) == 0 ]] || { echo 'fixture requires network-namespace setup privileges' >&2; exit 1; }
 if [[ ${ZPKT_FIXTURE_INNER:-0} != 1 ]]; then
   if [[ -z $output ]]; then
-    output=$(mktemp -d /tmp/zpkt-fixture-parent.XXXXXX)/run
+    output=$(mktemp -d "${Z_LOGDIR:-/tmp}/zpkt-fixture-parent.XXXXXX")/run
   fi
   # The entire resource-owning shell runs inside this anonymous namespace.
   # No named namespace, host route, interface, neighbor or attachment is changed.

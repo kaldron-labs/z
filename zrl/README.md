@@ -83,6 +83,12 @@ parser. Release terminal resources during shutdown so modes are restored.
 
 ## Examples and tests
 
+For CMake, configure with `-DZ_COMPONENTS=rl -DZ_TEST_MODULES=zrl` and
+build `zrl-unit-tests`. Select the tests with the `zrl-unit` CTest label.
+Run `ZrlTerminfoTest` from a controlling terminal to exercise the Unix
+capability assertions. Add `-DZ_EXAMPLE_MODULES=zrl` to make the
+`zrl-examples` target available.
+
 Run `make -C zrl test` from a configured build tree. The [test directory](test/)
 contains executable API examples and boundary cases. See the top-level
 [testing guide](docs/TESTING.md) for environment, diagnostics and port allocations,

@@ -42,4 +42,4 @@ Sharded database tables and caches, pluggable storage, host replication/recovery
 
 ## Verification
 
-From the configured repository root, run `make -j8 && make -C zdb test`. The module target runs unit and integration suites with ZI_LOGDIR configured. Commands were not executed for this documentation change. [../Makefile.am:test]
+From the configured repository root, run `make -j8 && make -C zdb test`. The module target runs unit and integration suites with Z_LOGDIR configured. Commands were not executed for this documentation change. [../Makefile.am:test]

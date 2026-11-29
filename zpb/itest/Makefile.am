@@ -24,10 +24,11 @@ noinst_PROGRAMS = $(tap_drivers)
 EXTRA_DIST = README.md
 noinst_HEADERS = zpbtestutil.hh
 CLEANFILES =
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
-	prove -j1 $(tap_drivers)
+	zprove -j1 $(tap_drivers)
 
 if HAVE_GO
 tap_drivers += zpbgotest

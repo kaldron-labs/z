@@ -15,6 +15,7 @@
 #include <zlib/ZmThread.hh>
 
 #include <zlib/ZiMultiplex.hh>
+#include <zlib/ZiPlatform.hh>
 
 #include <zlib/ZpktEnv.hh>
 
@@ -35,11 +36,11 @@ public:
 
   Result init(bool isolated = true, const char *module = nullptr);
   Zpkt::Env *env() const { return m_env; }
-  const char *dir() const { return m_dir; }
+  const char *dir() const { return m_dir.data(); }
 
 private:
   ZmRef<Zpkt::Env> m_env = new Zpkt::Env;
-  char m_dir[sizeof("/tmp/zpktdk.XXXXXX")] = "";
+  Zi::Path m_dir;
 };
 
 class RingPort {
@@ -104,6 +105,7 @@ public:
 
 private:
   ZtString<>	m_input, m_output;
+  int		m_directory = -1;
   bool		m_attached = false;
 };
 

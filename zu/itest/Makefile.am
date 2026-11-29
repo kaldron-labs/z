@@ -12,8 +12,10 @@ noinst_PROGRAMS = zconfigtest
 zconfigtest_SOURCES = zconfigtest.cc
 endif
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: all
 if LINUX
-	prove ./zconfigtest
+	zprove ./zconfigtest
 endif

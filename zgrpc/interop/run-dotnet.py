@@ -69,7 +69,7 @@ def main():
             return report(result, 1, "grpc-dotnet H3 peer self-test")
         client, server = Path(args.client).resolve(), Path(args.server).resolve()
         env = dict(os.environ, ZGRPC_GO_H3="1", ZGRPC_GO_CA=str(cert),
-                   ZGRPC_GO_CERT=str(cert), ZGRPC_GO_KEY=str(key), ZI_LOGDIR=str(root / "logs"))
+                   ZGRPC_GO_CERT=str(cert), ZGRPC_GO_KEY=str(key), Z_LOGDIR=str(root / "logs"))
         if args.valgrind:
             env["OPENSSL_ia32cap"] = "0"
             env["ZGRPC_PEER_TIMEOUT"] = "60"

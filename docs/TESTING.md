@@ -7,6 +7,21 @@ Their READMEs describe individual entry points and coverage.
 
 ## Build and run
 
+Install Node.js 22.12 or later and npm, then provision the locked
+zprove release before configuring test suites. Add the cached command to
+`PATH` for legacy Make recipes and direct invocations.
+
+```sh
+zprove_js=$(node scripts/setup-zprove.mjs)
+export PATH="$(dirname "$zprove_js")/../../.bin:$PATH"
+```
+
+Use `--cache DIRECTORY` to choose a cache and `--offline` to reuse it without
+fetching. CMake finds zprove in the default cache or at the path provided in
+`ZPROVE_JS`. The Windows PowerShell setup provisions both tools for selected suites.
+For a global installation with npm or pnpm, use the tarball command in the
+[zprove installation instructions](https://github.com/kaldron-labs/zprove#install).
+
 From the repository root, after installing dependencies:
 
 ```sh
@@ -17,8 +32,9 @@ make test
 
 This example enables debug assertions and SQLite, and disables GTK and
 PostgreSQL. Omit `-G` or `-P` to exercise those components with their dependencies
-installed. `./zconfig -h` lists all switches. `make test` builds first, traverses
-the enabled modules, and sets `ZI_LOGDIR` to the build tree's `logs` directory.
+installed. `./zconfig -h` lists all switches. The top-level `make test` builds
+first and traverses the enabled modules. Top-level, module, and suite test
+targets set `Z_LOGDIR` automatically for their tests and child processes.
 Optional interoperability and benchmark targets have their own prerequisites;
 a passing default suite does not imply that every optional peer was exercised.
 
@@ -143,8 +159,16 @@ speedup; performance tuning is separate from functional TCP acceptance.
 
 ## Logs and cleanup
 
-For direct invocations, set `ZI_LOGDIR` to a writable artifact directory;
-otherwise residue helpers use the working directory. Tests using those helpers
+Make test targets use the build tree's `logs` directory in an out-of-source
+build and a build-specific directory under `${TMPDIR:-/tmp}` in an in-source
+build. The test targets export that directory as both `Z_LOGDIR` and `TMPDIR`.
+CTest sets `Z_LOGDIR` to the build tree's `logs` directory and gives each
+TAP test a separate working and temporary directory inside it. CTest removes
+that directory on success and prints its path on failure.
+
+Set `Z_LOGDIR` to select an explicit artifact directory. For direct
+invocations of test executables, residue helpers use the working directory
+when `Z_LOGDIR` is unset. Tests using those helpers
 remove owned artifacts on success, retain and print them on failure, and keep
 at most eight completed failed directories per test name. Registered shared
 memory is unlinked on either outcome. Caller-owned database paths and explicit

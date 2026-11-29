@@ -288,6 +288,22 @@ Docker image.
 
 ## Docker Image Lifecycle
 
+For the CMake build, use a dedicated HTTP selection with qlog enabled.
+Build `zhttp-interop-tests` and run the `zhttp-interop` CTest label for the
+local QIR protocol, loopback, and runner-script fixtures. Stage the endpoint
+component separately when building a QIR image.
+
+```sh
+cmake --preset gcc-release -B build/qir -DZ_COMPONENTS=http \
+  -DZ_INTEROP_MODULES=zhttp -DZ_QUIC_QLOG=ON
+cmake --build build/qir --target all zhttp-interop-tests -j8
+ctest --test-dir build/qir -L '^zhttp-interop$' --output-on-failure
+qir_root=$(mktemp -d)
+DESTDIR="$qir_root" cmake --install build/qir --prefix /usr/local
+DESTDIR="$qir_root" cmake --install build/qir --prefix /usr/local --component zhttp-qir
+scripts/qir-build-image --root "$qir_root" --tag zhttp-qir:local
+```
+
 Build the image through the top-level automake target:
 
 ```sh
@@ -384,12 +400,16 @@ local lifecycle wrapper. The wrapper temporarily adds a `zquic` entry to the
 runner's `implementations_quic.json`, runs the selected matrix, collects logs,
 and restores the runner file on exit.
 
+Install the runner's Python requirements in a virtual environment and pass
+its Python executable to the wrapper.
+
 Run the local lifecycle wrapper:
 
 ```sh
 scripts/qir-run-local --runner /path/to/quic-interop-runner \
   --image zhttp-qir:local \
   --url https://github.com/<final-upstream>/z \
+  --python /path/to/qir-venv/bin/python \
   --peers ngtcp2,quiche,quic-go,msquic \
   --build-type release
 ```

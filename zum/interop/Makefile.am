@@ -16,6 +16,8 @@ noinst_PROGRAMS = zumjwtinterop
 zumjwtinterop_SOURCES = zumjwtinterop.cc
 dist_noinst_SCRIPTS = jwt-openssl.sh jwt-fixture.py
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: $(noinst_PROGRAMS)
 	$(SHELL) $(srcdir)/jwt-openssl.sh \

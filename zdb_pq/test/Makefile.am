@@ -17,7 +17,8 @@ LDADD = $(top_builddir)/zdb_pq/src/libZdbPQ.la \
 noinst_PROGRAMS = ZdbPQTest
 ZdbPQTest_SOURCES = ZdbPQTest.cc
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)

@@ -19,6 +19,8 @@ ZfbFlatcTest_SOURCES = ZfbFlatcTest.cc
 ZfbReflectTest_SOURCES = ZfbReflectTest.cc
 ZfbIOTest_SOURCES = ZfbIOTest.cc
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
 test: $(noinst_PROGRAMS)
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)

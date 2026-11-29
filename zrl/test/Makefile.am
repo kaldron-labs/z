@@ -15,7 +15,8 @@ noinst_PROGRAMS = \
 ZrlLineTest_SOURCES = ZrlLineTest.cc
 ZrlTerminfoTest_SOURCES = ZrlTerminfoTest.cc
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
-	prove $(noinst_PROGRAMS)
+	zprove $(noinst_PROGRAMS)

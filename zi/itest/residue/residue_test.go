@@ -12,7 +12,7 @@ import (
 
 func TestPass(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("ZI_LOGDIR", root)
+	t.Setenv("Z_LOGDIR", root)
 	res := New(t, "go-pass")
 	if err := os.WriteFile(res.Path("output"), []byte("pass"), 0600); err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestFailureRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(exe, "-test.run=^TestFailureChild$")
-	cmd.Env = append(os.Environ(), "GO_WANT_RESIDUE_FAIL=1", "ZI_LOGDIR="+root)
+	cmd.Env = append(os.Environ(), "GO_WANT_RESIDUE_FAIL=1", "Z_LOGDIR="+root)
 	out, err := cmd.CombinedOutput()
 	if err == nil {
 		t.Fatal("failure child unexpectedly passed")
@@ -63,7 +63,7 @@ func TestFailureRetention(t *testing.T) {
 
 func TestAgingAndLiveRun(t *testing.T) {
 	root := t.TempDir()
-	t.Setenv("ZI_LOGDIR", root)
+	t.Setenv("Z_LOGDIR", root)
 	live := New(t, "go-age")
 	for i := 0; i < Age+2; i++ {
 		run := New(t, "go-age")
@@ -99,7 +99,7 @@ func TestSharedMemory(t *testing.T) {
 		t.Skip("POSIX shared memory location is Linux-specific")
 	}
 	root := t.TempDir()
-	t.Setenv("ZI_LOGDIR", root)
+	t.Setenv("Z_LOGDIR", root)
 	run := New(t, "go-shm")
 	name := run.Shm("go-shm-" + strconv.Itoa(os.Getpid()))
 	path := filepath.Join("/dev/shm", name+".ctrl")
@@ -123,7 +123,7 @@ func TestRelativeRoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("ZI_LOGDIR", relative)
+	t.Setenv("Z_LOGDIR", relative)
 	run := New(t, "go-relative")
 	if !filepath.IsAbs(run.Root) {
 		t.Fatalf("root is not absolute: %s", run.Root)

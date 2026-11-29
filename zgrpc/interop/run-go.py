@@ -61,7 +61,7 @@ def main():
             if not line.startswith("READY "):
                 raise RuntimeError("Go server startup failed: " + line)
             env = dict(os.environ, ZGRPC_GO_PORT=line.rsplit(":", 1)[1],
-                       ZGRPC_GO_CA=str(cert), ZI_LOGDIR=str(root / "logs"))
+                       ZGRPC_GO_CA=str(cert), Z_LOGDIR=str(root / "logs"))
             if opts.h3:
                 env["ZGRPC_GO_H3"] = "1"
             client = Path(opts.client).resolve()
@@ -86,7 +86,7 @@ def main():
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
         env = dict(os.environ, ZGRPC_GO_PORT=str(port), ZGRPC_GO_CERT=str(cert),
-                   ZGRPC_GO_KEY=str(key), ZI_LOGDIR=str(root / "logs"))
+                   ZGRPC_GO_KEY=str(key), Z_LOGDIR=str(root / "logs"))
         if opts.h3:
             env["ZGRPC_GO_H3"] = "1"
         server = Path(opts.server).resolve()

@@ -26,4 +26,4 @@ Header-defined CRTP TCP client/server transport over `ZiMultiplex`, with applica
 
 ## Verification
 
-From a configured repository root, run `make -j8 && make -C ztcp/test test`. The test Makefile runs `ZtcpInitTest`, `ZtcpLoopTest`, and `ZtcpStreamTest` through `prove`. Commands were not run for this documentation change.
+From a configured repository root, run `make -j8 && make -C ztcp/test test`. The test Makefile runs `ZtcpInitTest`, `ZtcpLoopTest`, and `ZtcpStreamTest` through `zprove`. Commands were not run for this documentation change.

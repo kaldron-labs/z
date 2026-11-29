@@ -2,7 +2,7 @@
 
 `make -C zdash test` runs the real dashboard with the libtool-built
 `test/.libs/zdash_test.so` module, which emits TAP evaluated by
-`prove`. The shell fixture requires `xvfb-run`, forces X11 on a disposable
+`zprove`. The shell fixture requires `xvfb-run`, forces X11 on a disposable
 display and never maps the dashboard onto the desktop. The synthetic window
 is mapped on Xvfb and must paint after detail records populate its model;
 `ZDASH_TEST_MAPPED` selects this check in the module. The small mirrored

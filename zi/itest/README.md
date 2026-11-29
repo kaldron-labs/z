@@ -1,7 +1,7 @@
 # Test residue helpers
 
 C++ tests use `ZiTestResidue` from `zi/test`. Python, shell, and Go tests use
-the helpers in this directory. Set `ZI_LOGDIR` to choose the artifact root;
+the helpers in this directory. Set `Z_LOGDIR` to choose the artifact root;
 otherwise it is the current directory. Each test creates an owned directory,
 removes it on success, and prints and retains it on failure. At most eight
 completed failed directories per test name are retained. Shared-memory names
@@ -37,12 +37,12 @@ QIR output path, or runner-owned `/logs` mount.
 
 Build the configured module tree using the job counts in
 [heaptune.md](../../heaptune.md), then run `./zi/itest/zheaptune` or
-`prove -v ./zi/itest/zheaptune`. It also runs from `make -C zi/itest test`
+`zprove -v ./zi/itest/zheaptune`. It also runs from `make -C zi/itest test`
 and `make -C zi test`. The `zheapwork` fixture is built alongside the TAP
 driver and is launched by it; it is not a standalone TAP driver.
 Set `Z_HEAPTUNE_CASE` to a case name (for example `cold`, `selective`, or
 `cpuset`) to run that case alone. Unknown names fail the driver.
-Use separate `ZI_LOGDIR` roots when running multiple copies concurrently;
+Use separate `Z_LOGDIR` roots when running multiple copies concurrently;
 residue paths use the test name.
 
 Each case runs the fixture in fresh processes: call `ZiHeapTune::load()` first
@@ -92,7 +92,7 @@ and headroom, allowing shrinkage below the default.
 
 Once rebuilding is resumed, build with Clang/debug, `-j8` through `ztc` and
 `-j4` thereafter, then run `./zi/itest/zhashtune` or
-`prove -v ./zi/itest/zhashtune`. It is also included in `make -C zi/itest test`
+`zprove -v ./zi/itest/zhashtune`. It is also included in `make -C zi/itest test`
 and `make -C zi test`. Set `Z_HASHTUNE_CASE` to a named case such as `grown`,
 `below-default`, `same-id-overlap`, `linear-load`, or `utility` for a focused
 run. Unknown case names fail.
@@ -102,7 +102,7 @@ The fixture syntax is
 The driver supplies child-only configuration paths. It retains every input
 and output generation, structured snapshot, diagnostic hash CSV, and child
 TAP log on failure through `ZiTestResidue`, and removes owned residue on
-success. Use separate `ZI_LOGDIR` roots for concurrent driver runs.
+success. Use separate `Z_LOGDIR` roots for concurrent driver runs.
 
 `Z_HASHTUNE_TIMEOUT` sets the child timeout (default 30 seconds, valid range
 1–3600). `Z_HASHTUNE_CHILD` supplies an optional instrumentation command

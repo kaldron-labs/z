@@ -71,8 +71,9 @@ ZhttpClientPoolTest_CPPFLAGS = $(AM_CPPFLAGS) -DZHTTP_CLIENT_POOL_TEST
 ZhttpServerIdleTest_SOURCES = ZhttpServerIdleTest.cc
 ZhttpBoundaryTest_SOURCES = ZhttpBoundaryTest.cc
 
+include $(top_srcdir)/scripts/test-logdir.mk
+
 .PHONY: test
-test: export ZI_LOGDIR = $(abs_top_builddir)/logs
 test: $(noinst_PROGRAMS)
 	LSAN_OPTIONS="$${LSAN_OPTIONS:+$$LSAN_OPTIONS:}suppressions=$(top_builddir)/.lsan-suppressions" \
-	prove -j1 $(noinst_PROGRAMS)
+	zprove -j1 $(noinst_PROGRAMS)
