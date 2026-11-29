@@ -29,9 +29,17 @@ if test -n "${ZWS_CA_PATH:-}"; then
   set -- --ca="$ZWS_CA_PATH" "$@"
 fi
 
-"${ZWS_TIMEOUT:-timeout}" 30 "$client" "$@" >"$output"
-
-LC_ALL=C grep -Eq '"(result":null|"e":"trade")' "$output"
-if test "${ZWS_BINANCE_TAP:-0}" = 1; then
-  printf '1..1\nok 1 - WebSocket subscription reply or trade message\n'
+status=0
+"${ZWS_TIMEOUT:-timeout}" 30 "$client" "$@" >"$output" || status=$?
+if test "$status" -eq 0; then
+  LC_ALL=C grep -Eq '"(result":null|"e":"trade")' "$output" || status=$?
 fi
+if test "${ZWS_BINANCE_TAP:-0}" = 1; then
+  printf '1..1\n'
+  if test "$status" -eq 0; then
+    printf 'ok 1 - WebSocket subscription reply or trade message\n'
+  else
+    printf 'not ok 1 - WebSocket subscription reply or trade message\n'
+  fi
+fi
+exit "$status"
