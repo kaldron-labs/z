@@ -11,8 +11,28 @@ into the selected link, without session-key matching, saved wire headers/mode or
 old queued-memory debt. Ordinary Ready follows actual owner recovery;
 only explicit liveness/progress/drain probes require their matching echo.
 
-Reuse compatible dependencies and build `zfix/src`
-first, then run:
+On Linux, build and run the kernel TCP and TLS fixtures, the demo, and the
+native client/server process test with CMake and CTest.
+
+```sh
+cmake -S . -B ../z-fix-integration -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DZ_COMPONENTS=fix -DZ_INTEGRATION_MODULES=zfix
+cmake --build ../z-fix-integration --target zfix-integration-tests --parallel 1
+ctest --test-dir ../z-fix-integration -L '^zfix-integration$' --output-on-failure
+```
+
+Select `fix;packet;utcp` and the same integration module to expose the
+separate AF_XDP target. Run it in a private network namespace.
+
+```sh
+cmake -S . -B ../z-fix-afxdp -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  '-DZ_COMPONENTS=fix;packet;utcp' -DZ_INTEGRATION_MODULES=zfix
+cmake --build ../z-fix-afxdp --target zfix-afxdp-tests --parallel 1
+sudo -n unshare --net -- env ZFIX_RUN_AFXDP=1 \
+  ctest --test-dir ../z-fix-afxdp -L '^zfix-afxdp$' --output-on-failure
+```
+
+For the Autotools baseline, build `zfix/src` and then run the integration suite.
 
 ```sh
 make -C zfix/itest -j8
