@@ -2,8 +2,9 @@
 
 The Ubuntu 26.04 base contains the GCC and Ninja toolchain and dependencies
 for foundation, REST, FIX, and AF_PACKET. The fixtures image adds TAP, the
-REST Go reference peer, and the network bench tools. Both images record their
-installed package versions in `/usr/share/zframework/packages.tsv`.
+Go modules for the REST and gRPC peers, the gRPC protobuf generators, and the
+network benchmark tools. Both images record their installed distribution
+packages in `/usr/share/zframework/packages.tsv`.
 
 Build from the source archive and the matching PCRE runtime and development
 `.deb` packages. Put only those two files in the image context's `pcre/`
@@ -26,11 +27,11 @@ release workflow builds the targets serially.
 ```sh
 docker run --rm --network none "zframework-fixtures:$version" sh -ec '
   cmake -S . -B /tmp/build -G Ninja "-DZ_COMPONENTS=foundation;rest;fix;packet;utcp" \
-    -DZ_TEST_MODULES=zu -DZ_INTEGRATION_MODULES=zrest -DZ_INTEROP_MODULES=zrest \
+    -DZ_TEST_MODULES=zu -DZ_INTEGRATION_MODULES=zrest "-DZ_INTEROP_MODULES=zrest;zgrpc" \
     -DZ_BENCHMARK_MODULES=zfix
   cmake --build /tmp/build --parallel 1 --target zu-unit-tests zrest-integration-tests \
-    zrest-interop-tests zfix-benchmark
-  ctest --test-dir /tmp/build -L "^zu-unit$|^zrest-(integration|interop)$" \
+    zrest-interop-tests zgrpc-interop-tests zfix-benchmark
+  ctest --test-dir /tmp/build -L "^zu-unit$|^zrest-(integration|interop)$|^zgrpc-interop$" \
     --no-tests=error --output-on-failure
 '
 ```
