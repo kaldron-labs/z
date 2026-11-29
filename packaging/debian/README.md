@@ -24,6 +24,15 @@ A fully selected bundle has a metapackage. The corresponding `.ddeb` files
 contain debug symbols. Install the desired packages with APT so it resolves their
 system and Z dependencies. Use the package manager to remove them.
 
+The [release workflow](../../.github/workflows/source-release.yml) builds the
+`foundation;http;pkt_afp` selection from the qualified source archive. It runs
+`packaging/debian/verify-sdk PACKAGES SOURCE` as root in a fresh offline
+container with the build prerequisites and original PCRE already installed.
+The verifier installs the SDK with APT, builds the foundation and HTTP examples
+through CMake and pkg-config, then installs the AF_PACKET plugin and initializes
+it through `Zpkt::Env`. It also checks the missing-module diagnostic and the
+debug packages and removes the SDK packages after the checks pass.
+
 ## Original PCRE fallback
 
 On a distribution without original PCRE, build it from the verified dependency

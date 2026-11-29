@@ -1,0 +1,73 @@
+#!/bin/bash
+# Export the qualified contributor images and their package inventory.
+set -euo pipefail
+
+if [[ $# != 2 ]]; then
+    printf 'Usage: %s SOURCE_ARCHIVE NEW_OUTPUT_DIRECTORY\n' "$0" >&2
+    exit 2
+fi
+root=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
+version=$(cat "$root/VERSION")
+source=$1
+if [[ $(basename -- "$source") != "zframework-$version.tar.xz" ]]; then
+    printf 'Source archive must match VERSION (%s)\n' "$version" >&2
+    exit 1
+fi
+digest=$(sha256sum < "$source")
+digest=${digest%% *}
+output=$(realpath -m -- "$2")
+mkdir -p -- "$(dirname -- "$output")"
+if [[ -e $output ]]; then
+    printf 'Output already exists: %s\n' "$output" >&2
+    exit 1
+fi
+stage=$(mktemp -d "$(dirname -- "$output")/.z-images.XXXXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+
+for role in contributor fixtures; do
+    tag="zframework-$role:$version"
+    name="zframework-$role-$version-linux-amd64"
+    read -r image_id platform installed_version < <(docker image inspect --format \
+        '{{.Id}} {{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.version"}}' "$tag")
+    recorded=$(docker run --rm --network none "$tag" cat /usr/share/zframework/source.sha256)
+    if [[ $platform != linux/amd64 || $installed_version != "$version" || $recorded != "$digest" ]]; then
+        printf 'Image %s must match the source archive and linux/amd64 release\n' "$tag" >&2
+        exit 1
+    fi
+    docker run --rm --network none "$tag" cat /usr/share/zframework/packages.tsv > "$stage/$name.packages.tsv"
+    test -s "$stage/$name.packages.tsv"
+    docker image save "$tag" | gzip -n > "$stage/$name.tar.gz"
+    printf '%s\t%s\t%s\t%s\n' "$tag" "$image_id" "$name.tar.gz" "$name.packages.tsv" >> "$stage/image-list"
+done
+
+python3 - "$stage" "$version" "$digest" <<'PY'
+import hashlib
+import json
+from pathlib import Path
+import sys
+
+stage = Path(sys.argv[1])
+index = stage / "image-list"
+images = []
+checksums = {}
+
+
+def checksum(name):
+    with (stage / name).open("rb") as artifact:
+        checksums[name] = hashlib.file_digest(artifact, "sha256").hexdigest()
+    return checksums[name]
+
+
+for entry in index.read_text().splitlines():
+    tag, config_digest, archive, packages = entry.split("\t")
+    images.append({"tag": tag, "config_digest": config_digest,
+                   "archive": archive, "archive_sha256": checksum(archive),
+                   "packages": packages, "packages_sha256": checksum(packages)})
+manifest = {"version": sys.argv[2], "platform": "linux/amd64",
+            "source_archive_sha256": sys.argv[3], "images": images}
+(stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
+checksum("manifest.json")
+(stage / "SHA256SUMS").write_text("".join(f"{checksums[name]}  {name}\n" for name in sorted(checksums)))
+index.unlink()
+PY
+mv -T -- "$stage" "$output"

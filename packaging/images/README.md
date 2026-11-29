@@ -21,14 +21,15 @@ docker build -f packaging/images/Dockerfile --build-arg "Z_VERSION=$version" \
   --target fixtures -t "zframework-fixtures:$version" image-context
 ```
 
-Build selected suites offline in a directory outside the source tree.
+Build selected suites offline in a directory outside the source tree. The
+release workflow builds the targets serially.
 
 ```sh
 docker run --rm --network none "zframework-fixtures:$version" sh -ec '
   cmake -S . -B /tmp/build -G Ninja "-DZ_COMPONENTS=foundation;rest;fix;packet;utcp" \
     -DZ_TEST_MODULES=zu -DZ_INTEGRATION_MODULES=zrest -DZ_INTEROP_MODULES=zrest \
     -DZ_BENCHMARK_MODULES=zfix
-  cmake --build /tmp/build --target zu-unit-tests zrest-integration-tests \
+  cmake --build /tmp/build --parallel 1 --target zu-unit-tests zrest-integration-tests \
     zrest-interop-tests zfix-benchmark
   ctest --test-dir /tmp/build -L "^zu-unit$|^zrest-(integration|interop)$" \
     --no-tests=error --output-on-failure
@@ -37,3 +38,20 @@ docker run --rm --network none "zframework-fixtures:$version" sh -ec '
 
 The command builds the FIX benchmark. Running its packet backends requires a
 suitable host and network fixture. See [Z networking tests](../../docs/TESTING.md).
+
+## Export and load the release images
+
+Export the tested image tags with the source archive used to build them.
+The manifest records each image's Docker configuration digest and package
+inventory, and the SHA256 file covers the exports and metadata.
+
+```sh
+packaging/images/export "release/zframework-$version.tar.xz" release/contributor-images
+cd release/contributor-images
+sha256sum --check SHA256SUMS
+docker load --input "zframework-contributor-$version-linux-amd64.tar.gz"
+docker load --input "zframework-fixtures-$version-linux-amd64.tar.gz"
+```
+
+Use `docker image inspect --format '{{.Id}}' IMAGE` to compare a loaded image
+with the configuration digest in `manifest.json`.

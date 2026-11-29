@@ -38,8 +38,36 @@ and `ztchub` programs. The `identity` bundle includes the identity client and
 daemon. Select `tc`, `tc_app`, or `um` to build the corresponding SDK
 library and its dependencies.
 
-For split Linux SDK binaries and package-manager removal, see
-[Debian SDK packages](../packaging/debian/README.md).
+See [Packaging Z](../packaging/README.md) for the SDK package recipes by
+platform or distribution family.
+
+### Source archive verification
+
+Create the archive from the release commit, then verify it as a regular
+user in the prepared offline Linux build environment. Run a consumer job and a
+contributor job with explicit suites.
+
+```sh
+archive=$(packaging/source-archive /tmp/z-release)
+packaging/verify-source-archive "$archive"
+packaging/verify-source-archive "$archive" --suite unit:zu
+```
+
+The verifier uses read-only sources, a separate build directory, and a
+staged install. It runs each selected SDK consumer through CMake and
+pkg-config after relocating the install. Use `--components` and `--consumer`
+to qualify another selection, such as `--components http --consumer http`.
+The verifier removes its scratch directory after a successful run and keeps
+it on failure.
+
+Use `--components u --consumer u` for the standalone Zu SDK, or
+`--components mcp --consumer mcp` to verify the MCP and JSON-RPC consumers.
+Use `--components gtk --consumer gtk` for GTK or
+`--components db_sqlite_inspect --consumer sqlite-inspect` for the SQLite
+inspection extension. On Linux, `--components 'packet;utcp' --consumer packet`
+checks the installed AF_PACKET and AF_XDP plugins and the Zutcp API.
+On Linux, SDKs installed with `CMAKE_INSTALL_LIBDIR=lib64` place their CMake
+configuration in `share/cmake/ZFramework` so `CMAKE_PREFIX_PATH` can find it.
 
 ### Module layout
 - The Z modules are bundles of libraries and programs
@@ -113,7 +141,17 @@ For split Linux SDK binaries and package-manager removal, see
 
 ## First checkout and configuration
 
-Run the installer as a regular user from outside a Z checkout:
+Follow the [Linux or Windows quick start](../README.md#install-z) from outside
+a Z checkout. The installers clone into a new directory and configure CMake.
+Use `./zconfig.sh` on Linux or `./zconfig.ps1` in PowerShell to configure an
+existing checkout. Use `--help` to list the shared options or
+`--non-interactive` to configure with provisioned tools and dependencies.
+
+### Autotools baseline
+
+The extensionless `zinstall` and `zconfig` entry points remain available for
+Autotools parity checks during the migration. Run the baseline installer as a
+regular user from outside a Z checkout.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall | sh
@@ -136,7 +174,7 @@ menu even when a terminal is attached. Missing prerequisites fail before
 configuration. Both entry points finish at configure. Build and install
 are separate commands.
 
-## Quick commands
+### Autotools quick commands
 
 - `./zconfig /opt/z` configures the build with a prefix. Common flags include
   `-c` to rerun `autoreconf`, `-d` for debug, `-L` for Clang, `-G` to disable GTK,
@@ -152,7 +190,32 @@ are separate commands.
 - Some optional features (for example libbfd backtracing) require external builds; see [README.md](../README.md) for platform-specific steps.
 
 
-## Linux-to-Windows configuration
+## Linux-to-Windows CMake configuration
+
+Use a MinGW-w64 cross toolchain file with `CMAKE_SYSTEM_NAME=Windows` and a
+compiler that supports the C++23 feature checks. Configure the file to search
+the target SDK for packages, headers, and libraries while finding programs on
+the Linux host. Set `Z_WINDRES` to the cross toolchain's `windres` executable.
+Clear host entries from `PKG_CONFIG_PATH` and point `PKG_CONFIG_LIBDIR` at the
+target SDK's pkg-config directories.
+
+Generated-code targets use Linux executables from the same Z revision. Build
+the host generators after provisioning the dependencies for the `zfb` unit
+suite.
+
+```sh
+cmake --preset gcc-release '-DZ_COMPONENTS=fb;pb' -DZ_TEST_MODULES=zfb
+cmake --build --preset gcc-release --parallel 1 --target zflatc zfbsave zfbmapexport zprotoc
+./zconfig.sh --non-interactive --target windows --compiler gcc \
+  --toolchain /path/to/mingw-toolchain.cmake \
+  --build-tools-dir "../${PWD##*/}-build/gcc-release" \
+  --components 'fb;pb' --example-modules zpb --prefix /path/to/staged-sdk
+```
+
+The Windows build can generate and compile the target example without running
+its Windows executable. Qualify the target binaries on Windows.
+
+## Autotools Linux-to-Windows configuration
 
 Prepare a separate native build tree from the same sources. Its absolute
 path goes in `Z_BUILD_TOOLS_DIR`. Target generation uses the Linux executables

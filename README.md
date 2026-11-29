@@ -69,6 +69,14 @@ From the checkout, run `./zconfig.sh` on Linux or `.\zconfig.ps1` in PowerShell.
 Both accept the same options. Use `--help` to list them or `--non-interactive`
 to use provisioned dependencies without prompts. [Build guide](docs/BUILD.md) · [Dependency inventory](docs/DEPENDENCIES.md)
 
+### Use an SDK or contributor image
+
+Install the SDK for your platform to build an external application with CMake
+or pkg-config. The package examples show both ways to link. [SDK packages and examples](packaging/README.md)
+
+Use the contributor images to build Z and run selected suites with the toolchain
+and test dependencies already installed. [Contributor images](packaging/images/README.md)
+
 ## User-mode networking from Ethernet to TCP and QUIC
 
 On Linux, Z integrates raw Ethernet I/O, user-mode transports, and application

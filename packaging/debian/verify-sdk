@@ -1,0 +1,92 @@
+#!/bin/sh
+# Verify the foundation, HTTP, and AF_PACKET package selection in a disposable system.
+set -eu
+
+if [ "$#" -ne 2 ] || [ "$(id -u)" -ne 0 ]; then
+  printf 'Usage (root in a disposable Debian-family environment): %s PACKAGES SOURCE\n' "$0" >&2
+  exit 2
+fi
+packages=$(realpath "$1")
+source=$(realpath "$2")
+release=$(cat "$source/VERSION")
+scratch=$(mktemp -d)
+trap 'rm -rf -- "$scratch"' EXIT
+
+set --
+packet_pkg=
+for archive in "$packages"/*.deb; do
+  name=$(dpkg-deb --field "$archive" Package)
+  version=$(dpkg-deb --field "$archive" Version)
+  case $name in
+    libzframework-pcre|libzframework-pcre-dev) continue ;;
+    libzframework-*|zframework-*) ;;
+    *) printf 'Unexpected SDK package %s\n' "$name" >&2; exit 1 ;;
+  esac
+  test "${version%-*}" = "$release"
+  if [ "$name" = libzframework-tls ]; then
+    dpkg-deb --contents "$archive" > "$scratch/tls-contents"
+    grep -q '/usr/share/doc/libzframework-tls/LICENSE\.Apache-2\.0$' "$scratch/tls-contents"
+  fi
+  installed=$(dpkg-query -W -f='${db:Status-Status}' "$name" 2>/dev/null || :)
+  if [ "$installed" = installed ]; then
+    printf 'SDK package %s is already installed\n' "$name" >&2
+    exit 1
+  fi
+  printf '%s\n' "$name" >> "$scratch/packages"
+  if [ "$name" = zframework-pkt-afp ]; then
+    packet_pkg=$archive
+  else
+    set -- "$@" "$archive"
+  fi
+done
+test -n "$packet_pkg"
+test "$#" -gt 0
+for name in zframework-dev zframework-foundation zframework-tls-tools libzframework-http libzframework-pkt; do
+  grep -Fx "$name" "$scratch/packages"
+done
+for name in libzframework-u libzframework-http zframework-pkt-afp; do
+  debug=$(find "$packages" -maxdepth 1 -name "$name-dbgsym_*.ddeb" -print -quit)
+  test -n "$debug"
+  version=$(dpkg-deb --field "$debug" Version)
+  test "${version%-*}" = "$release"
+  dpkg-deb --contents "$debug" > "$scratch/debug-contents"
+  grep -q '/usr/lib/debug/\.build-id/.*\.debug$' "$scratch/debug-contents"
+done
+
+apt-get --yes --no-install-recommends install "$@"
+test -z "$(dpkg --audit)"
+test "$(dpkg-query -W -f='${db:Status-Status}' zframework-pkt-afp 2>/dev/null || :)" != installed
+tool=$(command -v ztotp)
+test "$tool" = /usr/bin/ztotp
+
+verify_consumer() {
+  sample=$1
+  shift
+  cp -R "$source/packaging/tests/$sample" "$scratch/$sample"
+  for method in OFF ON; do
+    build="$scratch/$sample-$method"
+    cmake -S "$scratch/$sample" -B "$build" -G Ninja "-DZ_CONSUMER_PKG_CONFIG=$method" "$@"
+    cmake --build "$build" --parallel 1
+    ctest --test-dir "$build" --no-tests=error --output-on-failure
+  done
+}
+
+verify_consumer foundation
+verify_consumer http
+
+apt-get --yes --no-install-recommends install "$packet_pkg"
+test -z "$(dpkg --audit)"
+plugin=$(dpkg-query -L zframework-pkt-afp | grep '/libZpkt_afp\.so$')
+verify_consumer packet -DZ_PACKET_CHECK_UTCP=OFF -DZ_PACKET_BACKENDS=afp \
+  "-DZ_PACKET_PLUGIN_DIR=$(dirname -- "$plugin")"
+
+set --
+while IFS= read -r name; do
+  set -- "$@" "$name"
+done < "$scratch/packages"
+apt-get --yes --no-download purge "$@"
+test -z "$(dpkg --audit)"
+test ! -e "$plugin"
+test ! -e "$tool"
+test ! -e /usr/include/zlib/ZuLib.hh
+printf 'Debian SDK install, consumers, AF_PACKET load, and removal passed\n'
