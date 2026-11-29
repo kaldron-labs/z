@@ -32,6 +32,8 @@ separate containers. It runs the REST integration and interoperability suites
 in the [contributor image](images/), builds the FIX benchmark, and exports the
 image builds with their package inventories. The workflow keeps those artifacts
 and checksums for 30 days.
+The optional SDK job runs the GTK and SQLite suites offline and checks the
+staged PostgreSQL extensions with both PGXS regression suites and ZdbPQ.
 The Debian and contributor image manifests record the digest of the source
 archive they used. The Debian manifest also identifies its build container.
 

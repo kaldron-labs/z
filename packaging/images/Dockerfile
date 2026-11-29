@@ -31,6 +31,17 @@ FROM base AS debian-packager
 RUN apt-get update && apt-get install -y --no-install-recommends dpkg-dev file \
     && rm -rf /var/lib/apt/lists/*
 
+FROM base AS optional-sdk
+ENV ZPROVE_CACHE=/opt/z/zprove
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libgtk-3-dev libpq-dev libsqlite3-dev make nodejs npm postgresql \
+      postgresql-server-dev-all sqlite3 xauth xvfb \
+    && node /opt/z/source/scripts/setup-zprove.mjs \
+    && chmod -R a+rX /opt/z/zprove \
+    && useradd --create-home --shell /bin/sh zverify \
+    && rm -rf /var/lib/apt/lists/*
+USER zverify
+
 FROM base AS fixtures
 
 ENV GOMODCACHE=/opt/z/go-mod GOTOOLCHAIN=local

@@ -184,6 +184,55 @@ jobs:
           compression-level: 0
           retention-days: 30
 
+  verify-optional-sdk:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: source-release
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: debian-sdk-amd64
+          path: debian-sdk
+      - name: Verify staged storage extensions and GTK and SQLite suites offline
+        shell: bash
+        run: |
+          (cd release && sha256sum --check SHA256SUMS)
+          (cd debian-sdk && sha256sum --check SHA256SUMS)
+          archive=$(realpath release/zframework-*.tar.xz)
+          context="$RUNNER_TEMP/optional-sdk"
+          mkdir -p "$context/pcre" "$context/source"
+          tar -xf "$archive" -C "$context/source" --strip-components=1
+          cp "$archive" "$context/zframework.tar.xz"
+          cp debian-sdk/libzframework-pcre_*.deb debian-sdk/libzframework-pcre-dev_*.deb "$context/pcre/"
+          docker build --target optional-sdk --build-arg "Z_VERSION=$(cat "$context/source/VERSION")" \
+            -t z-optional-sdk -f "$context/source/packaging/images/Dockerfile" "$context"
+          docker run --rm --network none z-optional-sdk sh -ec '
+              cmake -S . -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+                "-DZ_COMPONENTS=db_pq;sqlite;gtk" -DZ_PGXS_EXTENSIONS=ON \
+                -DZ_TEST_MODULES=zgtk "-DZ_INTEGRATION_MODULES=zdb_pq;zdb_sqlite;zgtk"
+              cmake --build /tmp/build --parallel 1 --target zdb-pgxs zdb_pq-integration-tests \
+                zdb_sqlite-integration-tests zgtk-unit-tests zgtk-integration-tests
+              packaging/verify-pgxs /tmp/build
+              for label in zdb_sqlite-integration zgtk-unit zgtk-integration; do
+                report="/tmp/$label.xml"
+                ctest --test-dir /tmp/build -L "^$label\$" --parallel 1 \
+                  --no-tests=error --output-on-failure --output-junit "$report"
+                python3 - "$report" << "PY"
+          import sys
+          from xml.etree import ElementTree
+
+          report = sys.argv[1]
+          tests = list(ElementTree.parse(report).iter("testcase"))
+          if not tests or any(test.find("skipped") is not None for test in tests):
+              sys.exit(f"Required tests did not all run in {report}")
+          PY
+              done
+            '
+
   verify-contributor-images:
     needs: verify
     runs-on: ubuntu-24.04
@@ -290,7 +339,7 @@ jobs:
 
   attest:
     if: github.ref_type == 'tag'
-    needs: [verify, verify-contributor-images]
+    needs: [verify, verify-optional-sdk, verify-contributor-images]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
