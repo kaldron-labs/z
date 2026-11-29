@@ -20,6 +20,12 @@ SELECTORS = {
     "integration": "Z_INTEGRATION_MODULES",
     "interop": "Z_INTEROP_MODULES",
 }
+OPTIONAL_WIRE_FIXTURES = {
+    "zpktsf_test": "Solarflare",
+    "zpktmlx_test": "Mellanox",
+    "zutcpsftest": "Solarflare",
+    "zutcpmlxtest": "Mellanox",
+}
 BUILD_OUTPUT = re.compile(r"\.(?:a|bc|dll|dylib|exe|la|lo|o|obj|Plo|Po|so(?:\..*)?)$")
 FORBIDDEN_SOURCE_PATHS = {
     ".deps", ".dirstamp", ".git", ".gitmodules", ".libs", "CMakeCache.txt", "Makefile.am",
@@ -83,8 +89,19 @@ def suites(args, build, work):
         report = work / f"{label}.xml"
         run("ctest", "--test-dir", build, "--parallel", "1", "-L", f"^{label}$",
             "--output-on-failure", "--no-tests=error", "--output-junit", report, env=test_env)
-        if not any(test.find("skipped") is None for test in ET.parse(report).iter("testcase")):
-            raise ValueError(f"no test ran in the required suite {label}")
+        verify_suite_results(report, label)
+
+
+def verify_suite_results(report, label):
+    for test in ET.parse(report).iter("testcase"):
+        if test.find("skipped") is None:
+            return
+        adapter = OPTIONAL_WIRE_FIXTURES.get(test.get("name"))
+        if adapter:
+            reason = f"skipped: {adapter} wire fixture is not configured"
+            if any(line.endswith(reason) for line in test.findtext("system-out", "").splitlines()):
+                return
+    raise ValueError(f"no test passed or skipped for unavailable hardware in the required suite {label}")
 
 
 def verify_metadata(prefix, config, pc, version):

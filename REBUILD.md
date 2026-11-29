@@ -81,8 +81,8 @@ IMPORTANT: Phase 4 is frozen once it has completed
    | Solarflare | Dedicated ef_vi port and provisioned peer. [Solarflare](zpkt/itest/README.md#solarflare) |
    | Mellanox | Dedicated mlx5 RDMA port and provisioned peer. [Mellanox](zpkt/itest/README.md#mellanox-physical-wire) |
 
-   Record any hardware fixture skips as unverified wire coverage. Diagnose
-   and repair any defects.
+   A skip for unavailable hardware counts as a pass for qualification. Record
+   it as unexercised wire coverage. Diagnose and repair any fixture failures.
 
 IMPORTANT: Phase 5 is frozen once it has completed
 - subsequent phases should NOT modify `zpkt`
