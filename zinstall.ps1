@@ -73,7 +73,7 @@ $unattended = $false
 $parseOptions = $true
 try {
     for ($i = 0; $i -lt $args.Count; ++$i) {
-        $arg = $args[$i]
+        $arg = [string] $args[$i]
         if ($parseOptions) {
             if ($arg -ceq '--' ) { $parseOptions = $false; continue }
             if ($arg -cin @('-h', '--help')) { Show-ZInstallUsage; exit 0 }
@@ -101,7 +101,7 @@ try {
         }
     }
     if (!$destination) { throw 'destination cannot be empty' }
-    if ($depth -cnotmatch '^[0-9]*[1-9][0-9]*$') { throw 'depth must be a positive integer' }
+    if ($depth -cnotmatch '\A[0-9]*[1-9][0-9]*\z') { throw 'depth must be a positive integer' }
 } catch {
     Show-ZInstallUsage | ForEach-Object { [Console]::Error.WriteLine($_) }
     [Console]::Error.WriteLine("zinstall: $($_.Exception.Message)")
