@@ -5,9 +5,9 @@ one connection, and one configured isolated `ZmScheduler` thread per store.
 The store reports `replicated=false`; when replication is configured, Zdb
 performs it between hosts and each host uses its own SQLite file.
 
-SQLite 3.37 or newer is required by default and must be available through
-pkg-config. Pass `-S` to `zconfig` or `--without-sqlite` to `configure` to
-disable the module. PostgreSQL is independent and may be disabled with `-P`.
+Select the SQLite store and inspection extension with `./zconfig.sh --sqlite`
+on Linux or `./zconfig.ps1 --sqlite` on Windows. The `sqlite` CMake bundle
+selects both components. SQLite 3.37 or newer must be available through pkg-config.
 
 ## Configuration
 
@@ -87,11 +87,12 @@ and topology validation run.
 ## Tests
 
 ```sh
-make -C zdb_sqlite test
-./zdb_sqlite/itest/zdbsltest \
-  -m "$PWD/zdb_sqlite/src/.libs/libZdbSL.so" \
-  -c /tmp/zdbsltest.db
+./zconfig.sh --components sqlite --integration-modules zdb_sqlite
+make -C zdb_sqlite/itest test
 ```
+
+CTest supplies the built store's path and places each fixture database under
+the build directory's log root.
 
 The suite covers codecs, schema validation and repair, durability configuration,
 CLI inspection and dump/restore, persistence and recovery, saga failure/crash

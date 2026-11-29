@@ -752,7 +752,7 @@ passing an explicit store instance.
 The standard environment-variable convention for loadable stores is:
 
 - `ZDB_MODULE`: module path used for `store.module`, for example
-  `$PWD/zdb_pq/src/.libs/libZdbPQ.so`.
+  `/opt/z/lib/libZdbPQ.so` for an SDK installed under `/opt/z`.
 - `ZDB_CONNECT`: backend connection string used for `store.connect`, for
   example `host=/tmp dbname=test` for PostgreSQL.
 

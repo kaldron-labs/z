@@ -22,7 +22,8 @@ application activation, quiescence and finalization.
 
 ## PostgreSQL type extension
 
-Initialize the pinned integer extension before building with PostgreSQL enabled:
+Initialize the pinned integer extension before building the server extensions
+from a Git checkout:
 
 ```sh
 git submodule update --init zdb_pq/ext/pguint128
@@ -65,7 +66,7 @@ For Postgres testing:
   - `CREATE DATABASE test;` to create a new test database
 6. Ensure `pguint128`, `libz` extensions and their dependencies are installed:
   - `uint.so` and `libz.so` should exist in `pg_config --pkglibdir`; the server must be able to load `libZu.so`
-  - if not, install them using `make && make install && make installcheck`
+  - Otherwise stage and deploy them using the `zdb-pgxs` commands above.
 7. Ensure extensions are enabled in the test database:
   - `psql 'host=/tmp dbname=test'`:
     ```
@@ -73,18 +74,19 @@ For Postgres testing:
     CREATE EXTENSION libz;
     ```
     - Check enabled extensions with `\dx`
-8. Run `zdbpqtest` with `-m zdb_pq/src/.libs/libZdbPQ.so` `-c 'host=/tmp dbname=test'`
+8. Run the integration suite below with `ZDB_CONNECT='host=/tmp dbname=test'`.
 
 ## Continuation benchmark
 
-`zdb_pq/bench/zdbpqbench` prints the generated mixed-direction continuation
+`zdbpqbench` prints the generated mixed-direction continuation
 SQL and its size for two, four, and eight fields. With a libpq connection
 string it also creates and analyzes a disposable temporary 100,000-row table,
 then prints `EXPLAIN (ANALYZE, BUFFERS)` for the eight-field continuation:
 
 ```sh
-make -C zdb_pq/bench -j8
-./zdb_pq/bench/zdbpqbench 'host=/tmp dbname=test'
+./zconfig.sh --components db_pq --benchmark-modules zdb_pq
+cmake --build --preset gcc-release --target zdb_pq-benchmark
+"../${PWD##*/}-build/gcc-release/bin/zdbpqbench" 'host=/tmp dbname=test'
 ```
 
 The PostgreSQL fixture is session-local and disappears when the benchmark
@@ -94,15 +96,11 @@ not part of `make test` and has no timing threshold.
 ## Integration tests
 
 Use a disposable database: these tests create tables and modify fixture rows.
-From the repository root, after building prerequisites through `zdb_pq`:
+From the repository root, after deploying the extensions to the test server:
 
 ```sh
-export PATH=/home/count0/postgres/bin:$PATH
-export PGDATA=/home/count0/postgres/data
-export ZDB_MODULE=$PWD/zdb_pq/src/.libs/libZdbPQ.so
-export ZDB_CONNECT='host=/tmp dbname=test'
-make -C zdb_pq -j8
-make -C zdb_pq test
+./zconfig.sh --components db_pq --integration-modules zdb_pq
+ZDB_CONNECT='host=/tmp dbname=test' make -C zdb_pq/itest test
 ```
 
 `itest/zdbsagatest` uses four DB shards on distinct scheduler threads. The
