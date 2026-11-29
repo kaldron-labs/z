@@ -20,6 +20,7 @@ SELECTORS = {
     "interop": "Z_INTEROP_MODULES",
 }
 BUILD_OUTPUT = re.compile(r"\.(?:a|bc|dll|dylib|exe|la|o|obj|so(?:\..*)?)$")
+SDK_INCLUDE = re.compile(r"(?m)^\s*#\s*include\s+<zlib/([^>]+)>")
 
 
 def suite_option(value):
@@ -105,6 +106,17 @@ def verify_metadata(prefix, config, pc, version):
             raise ValueError(f"installed library is missing or escapes the SDK: {library}")
 
 
+def verify_headers(prefix):
+    version_header, = prefix.rglob("ZVersion.hh")
+    include = version_header.parent
+    headers = {path.relative_to(include).as_posix(): path for path in include.rglob("*")
+               if path.suffix in (".h", ".hh") and path.is_file()}
+    for name, path in sorted(headers.items()):
+        missing = set(SDK_INCLUDE.findall(path.read_text())).difference(headers)
+        if missing:
+            raise ValueError(f"installed header {name} requires missing headers: {', '.join(sorted(missing))}")
+
+
 def installed_consumers(args, source, build, work):
     stage = work / "staged"
     run("cmake", "--install", build, env={**os.environ, "DESTDIR": os.fspath(stage)})
@@ -114,6 +126,7 @@ def installed_consumers(args, source, build, work):
     config, = prefix.rglob("ZFrameworkConfig.cmake")
     pc, = prefix.rglob("Zu.pc")
     verify_metadata(prefix, config, pc, (source / "VERSION").read_text().strip())
+    verify_headers(prefix)
     metadata = [*config.parent.glob("*.cmake"), *pc.parent.glob("*.pc")]
     for path in metadata:
         if os.fsencode(work) in path.read_bytes():
