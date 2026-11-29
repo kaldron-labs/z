@@ -23,6 +23,7 @@
 
 #include <zlib/ZtString.hh>
 
+#include <zlib/ZGtkCallback.hh>
 #include <zlib/ZGtkValue.hh>
 
 namespace ZGtk {

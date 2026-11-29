@@ -63,6 +63,7 @@ z_add_library(Zu
     ZuDecimal.hh
     ZuSwitch.hh
     ZuSort.hh
+    ZuSearch.hh
     ZuPtr.hh
     ZuNorm.hh
     ZuEquiv.hh
@@ -92,7 +93,6 @@ z_add_library(Zu
     zu_time.h
     zu_bitmap.h
   PRIVATE_HEADERS
-    ZuSearch.hh
     ZuTokenizer.hh
 )
 target_link_libraries(Zu PRIVATE m)

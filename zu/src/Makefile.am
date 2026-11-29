@@ -13,7 +13,7 @@ pkginclude_HEADERS = \
 	ZuPrint.hh ZuRef.hh ZuStdString.hh \
 	ZuStringFn.hh ZuTraits.hh ZuTuple.hh ZuUnion.hh ZuPercent.hh \
 	Zu_aton.hh Zu_ntoa.hh ZuDecimalFn.hh ZuUTF.hh \
-	ZuDecimal.hh ZuSwitch.hh ZuSort.hh ZuPtr.hh \
+	ZuDecimal.hh ZuSwitch.hh ZuSort.hh ZuSearch.hh ZuPtr.hh \
 	ZuNorm.hh ZuEquiv.hh ZuStruct.hh ZuIOResult.hh ZuUnroll.hh \
 	ZuBitStream.hh ZuStream.hh ZuMostAligned.hh \
 	ZuVStream.hh ZuVArray.hh ZuMArray.hh ZuIter.hh ZuJoin.hh \
