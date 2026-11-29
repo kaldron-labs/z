@@ -54,19 +54,26 @@ try {
     $env:CMAKE_PREFIX_PATH = "$sdk;$env:CMAKE_PREFIX_PATH"
     $env:PKG_CONFIG_PATH = "$(Join-Path $sdk 'lib/pkgconfig');$env:PKG_CONFIG_PATH"
 
-    $consumer = Join-Path $work 'HTTP consumer'
-    Copy-Item -LiteralPath (Join-Path $root 'packaging/tests/http') -Destination $consumer -Recurse
-    $config = Join-Path $sdk 'lib/cmake/ZFramework'
-    foreach ($mode in @('OFF', 'ON')) {
-        $build = Join-Path $work "consumer-$mode"
-        $configure = @('-S', $consumer, '-B', $build, '-G', 'Ninja', "-DZ_CONSUMER_PKG_CONFIG=$mode")
-        if ($mode -ceq 'OFF') { $configure += "-DZFramework_DIR=$config" }
-        Invoke-ZNative cmake.exe $configure
-        Invoke-ZNative cmake.exe @('--build', $build, '--parallel', '1')
-        Invoke-ZNative ctest.exe @('--test-dir', $build, '--no-tests=error', '--output-on-failure')
+    $config = (Join-Path $sdk 'lib/cmake/ZFramework').Replace('\', '/')
+    foreach ($sample in @('http', 'network')) {
+        $consumer = Join-Path $work "$sample consumer"
+        Copy-Item -LiteralPath (Join-Path $root "packaging/tests/$sample") -Destination $consumer -Recurse
+        foreach ($mode in @('OFF', 'ON')) {
+            $build = Join-Path $work "$sample-$mode"
+            Invoke-ZNative cmake.exe @('-S', $consumer, '-B', $build, '-G', 'Ninja',
+                "-DZ_CONSUMER_PKG_CONFIG=$mode")
+            if ($mode -ceq 'OFF') {
+                $settings = Get-Content -LiteralPath (Join-Path $build 'CMakeCache.txt')
+                if ($settings -notcontains "ZFramework_DIR:PATH=$config") {
+                    throw "$sample did not discover the relocated SDK"
+                }
+            }
+            Invoke-ZNative cmake.exe @('--build', $build, '--parallel', '1')
+            Invoke-ZNative ctest.exe @('--test-dir', $build, '--no-tests=error', '--output-on-failure')
+        }
     }
     $passed = $true
-    Write-Output 'Windows SDK checksum, dependency locks, and relocated HTTP consumers passed'
+    Write-Output 'Windows SDK checksum, dependency locks, and relocated network consumers passed'
 } finally {
     $env:PATH = $savedPath
     $env:CMAKE_PREFIX_PATH = $savedPrefix

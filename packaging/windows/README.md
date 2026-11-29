@@ -29,12 +29,12 @@ Provision the matching dependency cache in the consumer session. Extract the
 ZIP into the installation directory, add its `bin` directory to `PATH`, and
 point CMake at the installation with `CMAKE_PREFIX_PATH`. For pkg-config,
 prepend the installation's `lib/pkgconfig` directory to `PKG_CONFIG_PATH`.
-The `packaging/tests/http` consumer can exercise either interface.
+The HTTP and network examples under `packaging/tests` exercise both interfaces.
 
 Verify the HTTP SDK ZIP in a new PowerShell session using the populated cache.
 The verifier checks the checksum and dependency locks, then builds and runs the
-HTTP sample against an extracted SDK in a path containing spaces. It exercises
-both CMake and pkg-config.
+HTTP, TCP, TLS, and QUIC samples against an extracted SDK in a path containing
+spaces. It exercises both CMake and pkg-config.
 
 ```powershell
 $cache = "$env:LOCALAPPDATA/Z/dependencies"
