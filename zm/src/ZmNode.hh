@@ -104,7 +104,14 @@ public:
   using Base = ZuDecay<T_>;
   // ZuDerive_() causes gcc to choke on ZmPolyHash
   using Base::Base;
+#if defined(_WIN32) && defined(__clang__)
+  // Clang instantiates DLL-exported moves. Let special members decide whether
+  // a node can be copied or moved instead of forwarding it to the payload.
+  template <typename ...Args,
+    ZuIfT<!(sizeof...(Args) == 1 && (ZuIsSame<ZuRDecay<Args>, ZmNode_>{} || ...)), int> = 0>
+#else
   template <typename ...Args>
+#endif
   ZmNode_(Args &&...args) : Base(ZuFwd<Args>(args)...) { }
 
   using T = T_;
