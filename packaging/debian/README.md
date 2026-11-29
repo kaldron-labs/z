@@ -34,7 +34,7 @@ network access is available. The build and package steps use local inputs.
 ./scripts/setup-deps fetch --cache "$PWD/dependency-cache" pcre
 ./scripts/setup-deps build --cache "$PWD/dependency-cache" \
   --prefix "$PWD/pcre-sdk" pcre
-cmake -S packaging/native/pcre -B build-pcre-deb -G Ninja \
+cmake -S packaging/debian/pcre -B build-pcre-deb -G Ninja \
   -DCMAKE_INSTALL_PREFIX=/usr -DZ_PCRE_PREFIX="$PWD/pcre-sdk" \
   -DZ_DEBIAN_MAINTAINER='Name <maintainer@example.org>'
 cpack --config build-pcre-deb/CPackConfig.cmake -B packages

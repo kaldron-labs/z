@@ -7,7 +7,7 @@ installed package versions in `/usr/share/zframework/packages.tsv`.
 
 Build from the source archive and the matching native PCRE runtime and
 development packages. The dependency recipe and native packages are described
-in [Debian SDK packages](../native/README.md). Put only the two PCRE `.deb`
+in [Debian SDK packages](../debian/README.md). Put only the two PCRE `.deb`
 files in the image context's `pcre/` directory.
 
 ```sh

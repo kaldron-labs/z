@@ -132,5 +132,5 @@ install(FILES cmake/ZDependencies.cmake
 install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/zframework"
   COMPONENT development)
 if(Z_DEBIAN_PACKAGES)
-  include(packaging/native/Debian.cmake)
+  include(packaging/debian/Debian.cmake)
 endif()

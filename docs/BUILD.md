@@ -39,7 +39,7 @@ daemon. Select `tc`, `tc_app`, or `um` to build the corresponding SDK
 library and its dependencies.
 
 For split Linux SDK binaries and package-manager removal, see
-[Debian SDK packages](../packaging/native/README.md).
+[Debian SDK packages](../packaging/debian/README.md).
 
 ### Module layout
 - The Z modules are bundles of libraries and programs
