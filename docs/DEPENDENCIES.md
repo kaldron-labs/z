@@ -17,7 +17,9 @@ required compiler, build tools, headers, libraries, and fixture programs.
 Add `--compiler clang` for Clang. Add `--install` to review and approve
 installation of the missing distribution packages. The default is a check
 that also works in unattended runs. Exceptions such as the Solarflare SDK
-use the setup instructions below.
+use the setup instructions below. For SDKs installed under a user prefix, set
+`CMAKE_PREFIX_PATH` to that prefix so both setup and the build can discover
+its pkg-config metadata.
 
 On Debian-family systems, approval covers refreshing the APT package index.
 If the configured repositories lack `libpcre3-dev`, the same prompt lists the

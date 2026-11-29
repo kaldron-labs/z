@@ -60,6 +60,7 @@ prepare_selection() {
     *) die "unsupported compiler: $compiler" ;;
   esac
   ensure "$compiler" cmake ninja
+  use_cmake_pkg_config_prefixes
   selection=$(cmake "$@" -DCMAKE_SYSTEM_NAME=Linux -P "$source_root/cmake/ResolveBuild.cmake") ||
     die 'cannot resolve the requested CMake selection'
   # ResolveBuild emits capability names without whitespace.
@@ -67,6 +68,35 @@ prepare_selection() {
 }
 
 have() { command -v "$1" >/dev/null 2>&1; }
+
+use_cmake_pkg_config_prefixes() {
+  prefixes=${CMAKE_PREFIX_PATH-}
+  [ -n "$prefixes" ] || return 0
+  multiarch=
+  if [ -f /etc/debian_version ]; then
+    multiarch=$("${cxx:-c++}" -print-multiarch 2>/dev/null || gcc -print-multiarch 2>/dev/null || :)
+    lib_dir=lib${multiarch:+/$multiarch}
+  else
+    lib_dir=lib64
+  fi
+  while [ -n "$prefixes" ]; do
+    prefix=${prefixes%%:*}
+    case $prefixes in
+      *:*) prefixes=${prefixes#*:} ;;
+      *) prefixes= ;;
+    esac
+    [ -n "$prefix" ] || continue
+    for subdir in "$lib_dir" lib share; do
+      pkg_dir=$prefix/$subdir/pkgconfig
+      [ -d "$pkg_dir" ] || continue
+      case ":${PKG_CONFIG_PATH-}:" in
+        *":$pkg_dir:"*) ;;
+        *) PKG_CONFIG_PATH=${PKG_CONFIG_PATH:+$PKG_CONFIG_PATH:}$pkg_dir ;;
+      esac
+    done
+  done
+  if [ -n "${PKG_CONFIG_PATH-}" ]; then export PKG_CONFIG_PATH; fi
+}
 
 have_node() {
   have node && node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22 || (a===22 && b>=12) ? 0 : 1)'
@@ -341,6 +371,7 @@ trap 'rm -rf -- "$probe"' EXIT
 trap 'exit 1' HUP INT TERM
 if [ "${1-}" = probe-suite ]; then
   [ "$#" -eq 6 ] || die 'invalid suite probe'
+  use_cmake_pkg_config_prefixes
   set -- "$(cmake "-DZ_PROBE_ROLE=$2" "-DZ_PROBE_MODULE=$3" "-Dcomponents=$4" \
     "-DZ_PB_CANONICAL_INTEROP=${5:-ON}" "-DZ_PB_GO_INTEROP=$6" -P "$source_root/cmake/ResolveBuild.cmake")"
   missing_capabilities $(printf '%s\n' "$1" | tr ';' ' ')

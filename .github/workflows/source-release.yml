@@ -115,6 +115,21 @@ jobs:
               zprove_js=$(node scripts/setup-zprove.mjs --offline)
               node packaging/tests/tap-residue.mjs "$zprove_js"
             '
+          docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            z-source-base sh -ec '
+              work=$(mktemp -d)
+              prefix="$work/user SDK"
+              pc_dir="$prefix/lib/$(g++ -print-multiarch)/pkgconfig"
+              mkdir -p "$pc_dir" "$work/empty"
+              ln -s /usr/include "$prefix/include"
+              for module in ck hwloc libpcre libcares; do
+                cp "$(pkg-config --path "$module")" "$pc_dir/"
+              done
+              export CMAKE_PREFIX_PATH="$prefix" PKG_CONFIG_LIBDIR="$work/empty"
+              unset PKG_CONFIG_PATH
+              scripts/setup-deps --install -DZ_COMPONENTS=foundation
+              ./zconfig.sh --non-interactive --components foundation --build-dir "$work/build"
+            '
 
       - name: Build the Debian SDK from the qualified source archive
         shell: bash
