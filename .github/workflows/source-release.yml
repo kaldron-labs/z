@@ -312,16 +312,19 @@ jobs:
               cmake -S . -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
                 -DZ_COMPONENTS=fix -DZ_INTEGRATION_MODULES=zfix -DZ_INTEROP_MODULES=zfix
               cmake --build /tmp/build --parallel 1 --target zfix-integration-tests zfix-interop-tests
-              ctest --test-dir /tmp/build -L "^zfix-(integration|interop)\$" --parallel 1 \
-                --no-tests=error --output-on-failure --output-junit /tmp/fix-interop.xml
-              python3 - /tmp/fix-interop.xml << "PY"
+              for role in integration interop; do
+                report="/tmp/fix-$role.xml"
+                ctest --test-dir /tmp/build -L "^zfix-$role\$" --parallel 1 \
+                  --no-tests=error --output-on-failure --output-junit "$report"
+                python3 - "$report" << "PY"
           import sys
           from xml.etree import ElementTree
 
           tests = list(ElementTree.parse(sys.argv[1]).iter("testcase"))
           if not tests or any(test.find("skipped") is not None for test in tests):
-              sys.exit("The FIX integration and interoperability suites did not run all their tests")
+              sys.exit(f"Required FIX tests did not all run in {sys.argv[1]}")
           PY
+              done
             '
 
   verify-contributor-images:
