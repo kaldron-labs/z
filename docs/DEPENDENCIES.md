@@ -163,7 +163,9 @@ and ordinary memory.
 - `libZpkt_dpdk.so` additionally requires `libdpdk >= 25.11` via pkg-config.
   The pinned DPDK 25.11.3 source recipe uses Meson, Ninja, and Python
   `pyelftools`. Install the libpcap development files to build the `net_pcap`
-  driver used alongside `net_ring` in the software fixtures.
+  driver used alongside `net_ring` in the software fixtures. Use a prefix
+  beneath `$HOME` for the shared SDK. DPDK's EAL rejects driver paths under
+  world-writable directories such as `/tmp` and `/var/tmp`.
   Zconfig enables DPDK by default when its SDK passes the native probe. Use
   `-K` to omit it.
   Direct `configure` builds enable DPDK with `--with-dpdk=yes`.
