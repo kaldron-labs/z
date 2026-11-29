@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Write release metadata and SHA256 checksums for a package build."""
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+
+
+ROOT = Path(__file__).resolve().parent.parent
+BUILD_FIELDS = {
+    "version", "components", "system", "architecture", "cpu_baseline",
+    "compiler", "configuration",
+}
+
+
+def digest(path):
+    checksum = hashlib.sha256()
+    with path.open("rb") as data:
+        for block in iter(lambda: data.read(1024 * 1024), b""):
+            checksum.update(block)
+    return checksum.hexdigest()
+
+
+def read_build_info(path):
+    fields = {}
+    for line in path.read_text().splitlines():
+        key, value = line.split("\t", 1)
+        if key in fields:
+            raise ValueError(f"duplicate build field {key}")
+        fields[key] = value
+    if fields.keys() != BUILD_FIELDS or not all(fields.values()):
+        raise ValueError("invalid or incomplete CMake build information")
+    fields["components"] = fields["components"].split(";")
+    return fields
+
+
+def image_digest(value):
+    name, separator, checksum = value.rpartition("=")
+    if not name or not separator or not re.fullmatch(r"sha256:[0-9a-f]{64}", checksum):
+        raise argparse.ArgumentTypeError("expected IMAGE=sha256:DIGEST")
+    return name, checksum
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--build-info", type=Path, required=True)
+    parser.add_argument("--dependencies", type=Path, required=True,
+                        help="inventory of installed dependency versions")
+    parser.add_argument("--runtime", required=True, help="C and C++ runtime used by the build")
+    parser.add_argument("--image", type=image_digest, action="append", default=[])
+    parser.add_argument("output_dir", type=Path)
+    parser.add_argument("artifacts", type=Path, nargs="+")
+    args = parser.parse_args()
+
+    manifest_file = args.output_dir / "manifest.json"
+    checksums_file = args.output_dir / "SHA256SUMS"
+    try:
+        build = read_build_info(args.build_info)
+        if build["version"] != (ROOT / "VERSION").read_text().strip():
+            raise ValueError("the build version differs from the release source")
+        dependencies = args.dependencies.read_text().splitlines()
+        if not dependencies:
+            raise ValueError("empty dependency inventory")
+        images = dict(args.image)
+        if len(images) != len(args.image):
+            raise ValueError("duplicate image name")
+        artifacts = {}
+        for path in args.artifacts:
+            name = path.name
+            if not re.fullmatch(r"[a-zA-Z0-9_.+-]+", name):
+                raise ValueError(f"invalid artifact name: {name}")
+            if name in artifacts or name in (manifest_file.name, checksums_file.name):
+                raise ValueError(f"duplicate or reserved artifact name: {name}")
+            artifacts[name] = {"sha256": digest(path), "bytes": path.stat().st_size}
+        pins = {
+            str(path.relative_to(ROOT / "packaging/dependencies")): digest(path)
+            for pattern in ("*.json", "*.lock", "*/package-lock.json")
+            for path in sorted((ROOT / "packaging/dependencies").glob(pattern))
+        }
+        manifest = {
+            "build": build,
+            "runtime": args.runtime,
+            "dependencies": dependencies,
+            "dependency_locks": pins,
+            "images": images,
+            "artifacts": artifacts,
+        }
+        args.output_dir.mkdir(parents=True, exist_ok=True)
+        manifest_file.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+        checksums = {name: data["sha256"] for name, data in artifacts.items()}
+        checksums[manifest_file.name] = digest(manifest_file)
+        checksums_file.write_text("".join(
+            f"{checksum}  {name}\n" for name, checksum in sorted(checksums.items())
+        ))
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Create a CMake source distribution from the Git source inventory."""
+
+import argparse
+from fnmatch import fnmatchcase
+import os
+from pathlib import Path
+import re
+import stat
+import subprocess
+import tarfile
+import tempfile
+
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def git(*args):
+    return subprocess.check_output(("git", *args), cwd=ROOT)
+
+
+def sources():
+    exclusions = (ROOT / "packaging/source-excludes.txt").read_text().splitlines()
+    names = map(os.fsdecode, git("ls-files", "--cached", "--recurse-submodules", "-z").split(b"\0"))
+    return sorted({
+        name for name in names
+        if name and not any(fnmatchcase(name, pattern) for pattern in exclusions)
+    })
+
+
+def create_archive(output, epoch, names):
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=output.parent, delete=False) as temporary:
+        pending = Path(temporary.name)
+    try:
+        with tarfile.open(pending, "w:xz", format=tarfile.PAX_FORMAT) as archive:
+            prefix = output.name.removesuffix(".tar.xz")
+            for name in names:
+                source = ROOT / name
+                metadata = source.lstat()
+                if not stat.S_ISREG(metadata.st_mode):
+                    raise ValueError(f"expected a regular source file: {name}")
+                member = tarfile.TarInfo(f"{prefix}/{name}")
+                member.mtime = epoch
+                member.size = metadata.st_size
+                member.mode = 0o755 if metadata.st_mode & stat.S_IXUSR else 0o644
+                with source.open("rb") as data:
+                    archive.addfile(member, data)
+        pending.chmod(0o644)
+        os.replace(pending, output)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output_dir", type=Path)
+    args = parser.parse_args()
+    version = (ROOT / "VERSION").read_text().strip()
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        parser.error(f"invalid version in VERSION: {version!r}")
+    epoch = os.getenv("SOURCE_DATE_EPOCH")
+    if epoch is None:
+        epoch = git("show", "-s", "--format=%ct", "HEAD").decode().strip()
+    if not epoch.isdecimal():
+        parser.error("SOURCE_DATE_EPOCH must be a Unix timestamp")
+    names = sources()
+    pguint = "zdb_pq/ext/pguint128"
+    required = {
+        "CMakeLists.txt", "CMakePresets.json", "LICENSE", "VERSION",
+        "zconfig.sh", "zconfig.ps1", "zinstall.sh", "zinstall.ps1",
+        "packaging/dependencies/zprove/package.json",
+        "packaging/dependencies/zprove/package-lock.json",
+        "ztls/src/engine/LICENSE.Apache-2.0",
+        *(f"packaging/tests/foundation/{name}" for name in ("CMakeLists.txt", "main.cc", "sample.cf")),
+        *(f"{pguint}/{name}" for name in ("Makefile", "LICENSE", "generate.py")),
+        *(f"zpkt/{backend}/CMakeLists.txt" for backend in ("afp", "xdp", "dpdk", "sf", "mlx")),
+    }
+    if missing := required.difference(names):
+        parser.error(f"incomplete Git source inventory: {', '.join(sorted(missing))}")
+    if git("rev-parse", f":{pguint}") != git("-C", pguint, "rev-parse", "HEAD"):
+        parser.error(f"check out the recorded {pguint} revision")
+    output = args.output_dir / f"zframework-{version}.tar.xz"
+    try:
+        create_archive(output, int(epoch), names)
+    except (OSError, ValueError) as error:
+        parser.error(str(error))
+    print(output)
+
+
+if __name__ == "__main__":
+    main()

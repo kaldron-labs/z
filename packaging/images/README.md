@@ -1,0 +1,39 @@
+# Contributor images
+
+The Ubuntu 26.04 base contains the GCC and Ninja toolchain and dependencies
+for foundation, REST, FIX, and AF_PACKET. The fixtures image adds TAP, the
+REST Go reference peer, and the network bench tools. Both images record their
+installed package versions in `/usr/share/zframework/packages.tsv`.
+
+Build from the source archive and the matching native PCRE runtime and
+development packages. The dependency recipe and native packages are described
+in [Debian SDK packages](../native/README.md). Put only the two PCRE `.deb`
+files in the image context's `pcre/` directory.
+
+```sh
+version=$(cat VERSION)
+mkdir -p image-context/pcre
+cp "release/zframework-$version.tar.xz" image-context/zframework.tar.xz
+cp packages/libzframework-pcre_*.deb packages/libzframework-pcre-dev_*.deb image-context/pcre/
+docker build -f packaging/images/Dockerfile --build-arg "Z_VERSION=$version" \
+  --target base -t "zframework-contributor:$version" image-context
+docker build -f packaging/images/Dockerfile --build-arg "Z_VERSION=$version" \
+  --target fixtures -t "zframework-fixtures:$version" image-context
+```
+
+Build selected suites offline in a directory outside the source tree.
+
+```sh
+docker run --rm --network none "zframework-fixtures:$version" sh -ec '
+  cmake -S . -B /tmp/build -G Ninja "-DZ_COMPONENTS=foundation;rest;fix;packet;utcp" \
+    -DZ_TEST_MODULES=zu -DZ_INTEGRATION_MODULES=zrest -DZ_INTEROP_MODULES=zrest \
+    -DZ_BENCHMARK_MODULES=zfix
+  cmake --build /tmp/build --target zu-unit-tests zrest-integration-tests \
+    zrest-interop-tests zfix-benchmark
+  ctest --test-dir /tmp/build -L "^zu-unit$|^zrest-(integration|interop)$" \
+    --no-tests=error --output-on-failure
+'
+```
+
+The command builds the FIX benchmark. Running its packet backends requires a
+suitable host and network fixture. See [Z networking tests](../../docs/TESTING.md).
