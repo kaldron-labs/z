@@ -6,26 +6,23 @@ usage()
   cat >&2 <<'EOF'
 Usage: scripts/qir-build-image [OPTION]...
 
-Configure, rebuild, and build the zhttp QUIC interop Docker image through the
-top-level automake target, or build directly from an existing staged root.
+Build the zhttp QUIC interop Docker image from a CMake build or a staged root.
 
 Options:
   --tag TAG          Docker image tag, default zhttp-qir:<git-short-rev>
-  --jobs N          make parallelism, default MAKE_JOBS or 8
+  --jobs N          build parallelism, default MAKE_JOBS or 8
+  --build-dir DIR   CMake build directory, default the qir build next to the source
   --prefix PREFIX   install prefix, must be /usr/local for image builds
   --root DIR         staged DESTDIR root containing usr/local
   --platform LIST    docker buildx platforms, for example linux/amd64
   --push            push with docker buildx build --push
-  --no-configure    skip ./zconfig
-  --no-clean        skip make clean
+  --no-configure    reuse the configured CMake build directory
   --allow-dirty     allow a dirty git worktree
   -h, --help        show this help
 
 Environment:
   ZHTTP_QIR_ALLOW_DIRTY=1 also allows a dirty git worktree
 
-Required make target:
-  make zhttp-qir-image
 EOF
 }
 
@@ -123,12 +120,12 @@ cd "$root"
 short_rev=$(git rev-parse --short HEAD 2>/dev/null || echo local)
 tag="zhttp-qir:$short_rev"
 jobs=${MAKE_JOBS:-8}
+build_dir="$root-build/qir"
 prefix=/usr/local
 root_dir=
 platform=
 push=0
 configure=1
-clean=1
 allow_dirty=0
 
 case ${ZHTTP_QIR_ALLOW_DIRTY:-0} in
@@ -147,6 +144,11 @@ while [ $# -gt 0 ]; do
     --jobs)
       [ $# -ge 2 ] || die "--jobs requires an argument"
       jobs=$2
+      shift 2
+      ;;
+    --build-dir)
+      [ $# -ge 2 ] || die "--build-dir requires an argument"
+      build_dir=$2
       shift 2
       ;;
     --prefix)
@@ -172,10 +174,6 @@ while [ $# -gt 0 ]; do
       configure=0
       shift
       ;;
-    --no-clean)
-      clean=0
-      shift
-      ;;
     --allow-dirty)
       allow_dirty=1
       shift
@@ -197,6 +195,23 @@ if [ "$allow_dirty" -ne 1 ] && [ -n "$(git status --porcelain)" ]; then
   die "worktree is dirty; commit/stash changes or pass --allow-dirty"
 fi
 
+stage_dir=
+ctx=
+trap 'if [ -n "$ctx" ]; then rm -rf -- "$ctx"; fi
+      if [ -n "$stage_dir" ]; then rm -rf -- "$stage_dir"; fi' EXIT
+trap 'exit 1' HUP INT TERM
+if [ -z "$root_dir" ]; then
+  if [ "$configure" -eq 1 ]; then
+    run cmake --preset gcc-release -B "$build_dir" -DZ_COMPONENTS=http \
+      -DZ_INTEROP_MODULES=zhttp -DZ_QUIC_QLOG=ON -DCMAKE_INSTALL_LIBDIR=lib
+  fi
+  run cmake --build "$build_dir" --parallel "$jobs" --target all zhttpqir
+  stage_dir=$(mktemp -d "${TMPDIR:-/tmp}/zhttp-qir-stage.XXXXXXXX")
+  DESTDIR=$stage_dir run cmake --install "$build_dir" --prefix "$prefix"
+  DESTDIR=$stage_dir run cmake --install "$build_dir" --prefix "$prefix" --component zhttp-qir
+  root_dir=$stage_dir
+fi
+
 if [ -n "$root_dir" ]; then
   [ -x "$root_dir/usr/local/bin/zhttpqir" ] ||
     die "$root_dir/usr/local/bin/zhttpqir is missing or not executable"
@@ -205,9 +220,7 @@ if [ -n "$root_dir" ]; then
   [ -d "$root_dir/usr/local/lib" ] ||
     die "$root_dir/usr/local/lib is missing"
 
-  ctx=${TMPDIR:-/tmp}/zhttp-qir-build.$$
-  trap 'rm -rf "$ctx"' EXIT HUP INT TERM
-  mkdir -p "$ctx"
+  ctx=$(mktemp -d "${TMPDIR:-/tmp}/zhttp-qir-build.XXXXXXXX")
   cp "$root/zhttp/interop/Dockerfile.interop" "$ctx/Dockerfile.interop"
   copy_root "$root_dir" "$ctx/qir-root"
   stage_runtime_deps "$ctx/qir-root"
@@ -239,20 +252,4 @@ if [ -n "$root_dir" ]; then
     run "$@"
   fi
 
-  exit 0
 fi
-
-if [ "$configure" -eq 1 ]; then
-  run ./zconfig --non-interactive -c -Q -L "$prefix"
-fi
-
-if [ "$clean" -eq 1 ]; then
-  run make clean
-fi
-
-if ! grep -q '^zhttp-qir-image:' Makefile; then
-  die "top-level make target zhttp-qir-image is not available yet"
-fi
-
-echo "+ ZHTTP_QIR_IMAGE=$tag make -j$jobs zhttp-qir-image" >&2
-ZHTTP_QIR_IMAGE=$tag make "-j$jobs" zhttp-qir-image

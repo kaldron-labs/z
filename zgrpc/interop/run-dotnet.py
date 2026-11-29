@@ -37,7 +37,7 @@ def report(result, number, name, extra=0):
 def native(command, valgrind):
     if not valgrind:
         return [str(command)]
-    return [str(command.parents[2] / "libtool"), "exec", "valgrind", "--vgdb=no",
+    return ["valgrind", "--vgdb=no",
             "--error-exitcode=99", "--leak-check=full", "--show-leak-kinds=definite,indirect,possible",
             "--errors-for-leak-kinds=definite,indirect,possible", str(command)]
 

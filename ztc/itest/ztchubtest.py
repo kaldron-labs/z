@@ -254,8 +254,6 @@ def hub_command(root, config, directory):
                    "--leak-check=full", "--errors-for-leak-kinds=definite",
                    "--error-exitcode=97",
                    "--log-file=" + str(directory / "valgrind-%p.log")] + command
-        if (root / "libtool").is_file():
-            command = [str(root / "libtool"), "exec"] + command
     return command
 
 

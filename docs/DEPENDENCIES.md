@@ -1,8 +1,8 @@
 # Z dependencies
 
 This inventory separates production/build dependencies from optional test and
-interoperability tools. Native version and capability checks live in [zconfig](../zconfig);
-link requirements also appear in module `src/Makefile.am` files. Install headers,
+interoperability tools. See the native capability checks in [ZDependencies.cmake](../cmake/ZDependencies.cmake)
+and each module's `CMakeLists.txt`. Install headers,
 libraries and pkg-config metadata, not just runtime packages. Z does not require
 Boost, Folly or BDE for its production libraries.
 
@@ -58,12 +58,10 @@ To build Z and pinned dependency recipes from an offline Conan cache, see
   with GNU C++23 (`-std=gnu++2b`) support. The source uses modern features such
   as explicit object parameters; an older compiler accepting the flag may still
   be insufficient.
-- [GNU Make](https://www.gnu.org/software/make/),
-  [Autoconf](https://www.gnu.org/software/autoconf/),
-  [Automake](https://www.gnu.org/software/automake/),
-  [Libtool](https://www.gnu.org/software/libtool/),
-  [GNU M4](https://www.gnu.org/software/m4/), and
-  [Perl](https://www.perl.org/). `zconfig -c` runs `autoreconf -i`.
+- [CMake](https://cmake.org/) and [Ninja](https://ninja-build.org/) generate and
+  execute the build. The Linux source-root Make commands use
+  [GNU Make](https://www.gnu.org/software/make/) 4.4 and Ninja 1.13 or later for
+  the shared jobserver. Some standalone scripts still use [Perl](https://www.perl.org/).
 - A pkg-config-compatible tool for dependency discovery: either the original
   [pkg-config](https://www.freedesktop.org/wiki/Software/pkg-config/) or
   [pkgconf](https://github.com/pkgconf/pkgconf). Only one is required. The build
@@ -73,8 +71,7 @@ To build Z and pinned dependency recipes from an offline Conan cache, see
   tools. Linux link flags request Zstandard-compressed debug sections.
 - The Windows PowerShell installer provisions a standalone MinGW-w64 UCRT
   toolchain and matching SDKs for CMake. For Linux-to-Windows CMake builds,
-  supply a target toolchain file and SDK. The legacy Windows Autotools
-  baseline uses the MSYS2 MinGW64 shell. [Linux-to-Windows build guide](BUILD.md#linux-to-windows-cmake-configuration)
+  supply a target toolchain file and SDK. [Linux-to-Windows build guide](BUILD.md#linux-to-windows-cmake-configuration)
 
 ## Required libraries
 
@@ -85,7 +82,7 @@ To build Z and pinned dependency recipes from an offline Conan cache, see
 | [PCRE](https://www.pcre.org/) | Original `libpcre`, the `libpcre` pkg-config module and `pcre_compile2` | `ZtRegex`; PCRE2 is not a drop-in replacement for this build |
 | [c-ares](https://c-ares.org/) | `libcares` | Asynchronous DNS resolution |
 | [OpenSSL](https://openssl-library.org/) | `libcrypto >= 3.5`, with working ML-KEM-768 provider/API | Embedded Ztls TLS 1.3 engine and direct Z cryptographic operations |
-| [BFD and libiberty](https://www.gnu.org/software/binutils/) | `-lbfd -liberty` in `zm/src/Makefile.am` | Backtraces and symbol handling; current Zm build links both unconditionally |
+| [BFD and libiberty](https://www.gnu.org/software/binutils/) | CMake Binutils dependency | Backtraces and symbol handling |
 | [ncurses/terminfo](https://invisible-island.net/ncurses/) | Linux `-lncurses`; other Unix branch uses `-lterminfo` | Terminal capabilities for Zrl |
 | [GNU libiconv](https://www.gnu.org/software/libiconv/) | MinGW `-liconv`; libc supplies iconv on Linux | Character encoding conversion |
 
@@ -121,8 +118,7 @@ loads one of five backend modules from the configured module path.
 
 ### Solarflare ef_vi
 
-Solarflare support is optional. Enable it with `./zconfig -s /opt/z` or
-`--with-sf=yes` in configure. Use the headers and ciul library from the same
+Solarflare support is optional. Add `pkt_sf` to `Z_COMPONENTS`. Use the headers and ciul library from the same
 [AMD OpenOnload release](https://www.amd.com/en/support/downloads/solarflare-downloads.html/ethernet-adapters/solarflare/x4-series.html#software-and-downloads).
 The SDK targeted by the backend is OpenOnload 9.2.1.70. Install the matching
 `onload-dev` package if supplied, or build the pinned AMD archive. The source
@@ -326,8 +322,7 @@ See [mingw/README.md](../mingw/README.md) for installation and rebuild behavior.
 
 For a nonstandard prefix, configure `PKG_CONFIG_PATH`, compiler include/library
 search paths, and the platform runtime loader consistently. See
-[zconfig](../zconfig) for the wrapper's feature defaults and
-[configure.ac](../configure.ac) for exact checks.
+[the CMake dependency checks](../cmake/ZDependencies.cmake).
 
 ## Zfix independent FIX peer
 
@@ -337,6 +332,5 @@ The pinned version, source/dictionary checksums and SSL build helper are in
 compiler, OpenSSL development files, curl, tar and SHA-256 tools. The helper
 uses a caller-selected installation root and verifies the canonical FIX 4.4
 dictionary. For CMake interoperability tests on Linux, set `quickfix_ROOT` to
-the installed SDK and select `Z_INTEROP_MODULES=zfix`. For the Autotools
-baseline, configure with `--with-quickfix=PREFIX` and use `QUICKFIX_DICT` for a
-separate copy of the pinned dictionary.
+the installed SDK and select `Z_INTEROP_MODULES=zfix`. Set `Z_QUICKFIX_DICTIONARY`
+to use a separate copy of the pinned dictionary.

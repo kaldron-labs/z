@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import platform
-import shlex
 import subprocess
 import sys
 import tempfile
@@ -72,23 +71,26 @@ def command_output(command):
 
 def metadata(options, pair, programs):
     variables = {}
-    makefile = HERE / "Makefile"
-    if makefile.exists():
-        for line in makefile.read_text().splitlines():
-            name, separator, value = line.partition(" = ")
-            if separator and name in ("CXX", "CXXFLAGS", "Z_CXXFLAGS", "Z_LDFLAGS",
-                                       "QUICKFIX_CFLAGS", "QUICKFIX_LIBS", "QUICKFIX_DICT"):
-                variables[name] = value
+    for program in programs.values():
+        cache = program.parent.parent / "CMakeCache.txt"
+        if cache.is_file():
+            for line in cache.read_text().splitlines():
+                key, separator, value = line.partition("=")
+                name = key.partition(":")[0]
+                if separator and name.startswith(("CMAKE_CXX_COMPILER", "CMAKE_CXX_FLAGS",
+                                                  "CMAKE_EXE_LINKER_FLAGS")):
+                    variables[name] = value
+            break
     cpu = Path("/proc/cpuinfo")
     hardware = sorted({line for line in cpu.read_text().splitlines()
                        if line.startswith(("model name", "Hardware", "CPU implementer",
                                            "CPU part"))}) if cpu.exists() else []
-    extensions = {".cc", ".hh", ".py", ".am", ".patch", ".lock", ".sh"}
+    extensions = {".cc", ".hh", ".py", ".cmake", ".patch", ".lock", ".sh"}
     excluded = {".libs", ".deps", "zlib", "__pycache__", "build", "generated"}
-    sources = [BASE / "Makefile.am"]
+    sources = []
     for role in ("src", "test", "util", "example", "itest", "interop", "bench"):
         sources += [path for path in (BASE / role).rglob("*")
-                    if path.is_file() and path.suffix in extensions and
+                    if path.is_file() and (path.suffix in extensions or path.name == "CMakeLists.txt") and
                     not excluded.intersection(path.relative_to(BASE).parts)]
     sources += [BASE.parent / name for name in
                 ("zm/src/ZmPQueue.hh", "ztcp/src/Ztcp.hh", "ztls/src/Ztls.hh")]
@@ -97,8 +99,7 @@ def metadata(options, pair, programs):
               "affinity": sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity")
                           else None,
               "buildLabel": options.build_label, "buildFlags": variables,
-              "compiler": command_output(shlex.split(variables.get("CXX", "c++")) +
-                                         ["--version"]),
+              "compiler": command_output([variables.get("CMAKE_CXX_COMPILER", "c++"), "--version"]),
               "git": command_output(["git", "-C", str(BASE.parent), "rev-parse", "HEAD"]),
               "dictionary": str(options.dictionary.resolve()),
               "dictionarySha256": pair.digest(options.dictionary),
@@ -129,7 +130,7 @@ def metadata(options, pair, programs):
                                     "measured start through last session's measured finish; "
                                     "sum of session rates also reported",
                   "resources": "wait4 whole process including startup/warmup/shutdown and "
-                               "libtool wrapper/fork-exec highwater; inherited pre-exec RSS can "
+                               "fork-exec highwater; inherited pre-exec RSS can "
                                "dominate small cases; latency/throughput cover measured workload",
                   "relay": "fragmentation/replay traverse Python and, for TLS, verified "
                            "termination/re-encryption; compare to same relay profile only",
@@ -142,8 +143,7 @@ def metadata(options, pair, programs):
             "elf": str(binary), "elfSha256": pair.digest(binary),
             "fileBytes": binary.stat().st_size,
             "sections": command_output(["size", "-A", str(binary)]),
-            "dependencies": command_output([str(BASE.parent / "libtool"),
-                                             "--mode=execute", "ldd", str(path)])}
+            "dependencies": command_output(["ldd", str(binary)])}
         libraries = result["programs"][name]["dependencies"]["output"]
         for token in libraries.split():
             path = Path(token)
@@ -173,9 +173,7 @@ def peer_command(options, command, directory, role, diagnostic):
             environment += [f"LD_PRELOAD={options.heaptrace.resolve()}",
                             f"ZFIX_HEAPTRACE_FILE={directory / (role + '-heap.json')}"]
     if environment:
-        # Resolve the peer before installing its observer, inside its namespace.
-        command = [str(BASE.parent / "libtool"), "--mode=execute", "env",
-                   *environment, *command]
+        command = ["env", *environment, *command]
     if options.network == "fixture-veth":
         namespace = options.client_namespace if role == "client" else options.server_namespace
         command = ["ip", "netns", "exec", namespace, *command]

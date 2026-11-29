@@ -1,0 +1,47 @@
+#!/bin/sh
+set -eu
+
+die() {
+  printf 'make: %s\n' "$*" >&2
+  exit 1
+}
+
+mode=$1
+build=$2
+source=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+cache=$build/CMakeCache.txt
+[ -r "$cache" ] || die "Configure $build using zconfig.sh or select a configured build with Z_BUILD_DIR."
+configured_source=$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$cache")
+[ -n "$configured_source" ] &&
+  [ "$(CDPATH= cd -- "$configured_source" && pwd -P)" = "$source" ] ||
+  die "$build is configured for a different source tree."
+grep -Fxq 'CMAKE_GENERATOR:INTERNAL=Ninja' "$cache" ||
+  die 'The source-root Make entry points require a CMake Ninja build.'
+
+# Forward the GNU Make FIFO to Ninja without an explicit -j override.
+unset CMAKE_BUILD_PARALLEL_LEVEL
+case " ${MAKEFLAGS-} " in
+  *' --jobserver-auth=fifo:'*)
+    ninja=$(sed -n 's/^CMAKE_MAKE_PROGRAM:[^=]*=//p' "$cache")
+    [ -n "$ninja" ] && version=$("$ninja" --version) ||
+      die "Cannot find the configured Ninja executable in $build."
+    major=${version%%.*}
+    minor=${version#*.}
+    minor=${minor%%.*}
+    if [ "$major" -lt 1 ] || { [ "$major" -eq 1 ] && [ "$minor" -lt 13 ]; }; then
+      die 'The shared GNU Make jobserver requires Ninja 1.13 or newer.'
+    fi
+    set -- ;;
+  *' -j1 '*) set -- --parallel 1 ;;
+  *) die 'Use GNU Make 4.4 or newer with the FIFO jobserver, or request a serial build with -j1.' ;;
+esac
+
+export Z_CMAKE_MAKE_MODE=$mode
+cmake -S "$source" -B "$build"
+cmake --build "$build" "$@"
+[ "$mode" != all ] || exit 0
+while IFS= read -r suite; do
+  cmake --build "$build" "$@" --target "$suite-tests"
+  ctest --test-dir "$build" --parallel 1 --stop-on-failure --no-tests=error \
+    --output-on-failure -L "^$suite$"
+done < "$build/ZMakeSuites.txt"

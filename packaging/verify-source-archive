@@ -45,7 +45,9 @@ def extract(archive, destination):
             parts = Path(member.name).parts
             if (not member.isfile() or not parts or parts[0] != prefix or ".." in parts or
                     any(path in parts for path in (".git", ".gitmodules", "CMakeCache.txt",
-                                                   "configure.ac", "Makefile.am")) or
+                                                   "configure", "configure.ac", "Makefile.am",
+                                                   "Makefile.in", "aclocal.m4", "autom4te.cache",
+                                                   "libtool", "ltmain.sh", "m4")) or
                     BUILD_OUTPUT.search(parts[-1])):
                 raise ValueError(f"invalid source archive entry: {member.name}")
         source.extractall(destination, filter="data")

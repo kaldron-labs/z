@@ -68,7 +68,7 @@ def main():
             command = [str(client)]
             if opts.valgrind:
                 env["OPENSSL_ia32cap"] = "0"
-                command = [str(client.parents[2] / "libtool"), "exec", "valgrind",
+                command = ["valgrind",
                            "--vgdb=no", "--error-exitcode=99", "--leak-check=full",
                            "--show-leak-kinds=definite,indirect,possible",
                            "--errors-for-leak-kinds=definite,indirect,possible"] + command
@@ -93,7 +93,7 @@ def main():
         command = [str(server)]
         if opts.valgrind:
             env["OPENSSL_ia32cap"] = "0"
-            command = [str(server.parents[2] / "libtool"), "exec", "valgrind",
+            command = ["valgrind",
                        "--vgdb=no", "--error-exitcode=99", "--leak-check=full",
                        "--show-leak-kinds=definite,indirect,possible",
                        "--errors-for-leak-kinds=definite,indirect,possible"] + command

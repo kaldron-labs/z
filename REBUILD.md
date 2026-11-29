@@ -3,10 +3,10 @@
 Execute Phases 1-20 (see below), exploiting concurrency (see below).
 
 IMPORTANT use current build configuration only; other build configurations are out of scope
-- skip modules that would be skipped by top-level `Makefile.am`
+- skip modules outside the configured CMake component selection
   - example: if postgres is not enabled, skip `zdb_pq`
 
-IMPORTANT re-use builds, don't `make clean` unnecessarily
+IMPORTANT reuse the configured build directory and its objects
 
 IMPORTANT batch rebuilds, they are expensive
 
@@ -30,7 +30,7 @@ IMPORTANT use valgrind for debugging memory corruption
 
 1. build `zu`, `zm`, `zt`, `ze`, `zf`, `zi`, `zv`
 
-2. run test suites for `zu`, `zm`, `zt`, `ze`, `zf`, `zi`, `zv` (`make -C .../test test`)
+2. run test suites for `zu`, `zm`, `zt`, `ze`, `zf`, `zi`, `zv`
   - root cause diagnose and repair any defects
 
 IMPORTANT: Phase 1 is frozen once it has completed
@@ -38,7 +38,7 @@ IMPORTANT: Phase 1 is frozen once it has completed
 
 # Phase 2 - depends on Phase 1
 
-1. build and run test suites for `ztcp` (`make -C .../test test`)
+1. build and run test suites for `ztcp`
   - root cause diagnose and repair any defects
 
 IMPORTANT: Phase 2 is frozen once it has completed
@@ -46,10 +46,10 @@ IMPORTANT: Phase 2 is frozen once it has completed
 
 # Phase 3 - depends on Phase 1
 
-1. build and run test suites for `zdbus` (`make -C .../test test`)
+1. build and run test suites for `zdbus`
   - root cause diagnose and repair any defects
 
-2. build and run test suites for `ztls` (`make -C .../test test`)
+2. build and run test suites for `ztls`
   - root cause diagnose and repair any defects
 
 IMPORTANT: Phase 3 is frozen once it has completed
@@ -57,7 +57,7 @@ IMPORTANT: Phase 3 is frozen once it has completed
 
 # Phase 4 - depends on Phases 2, 3
 
-1. build and run test suites for `zquic` (`make -C .../test test`)
+1. build and run test suites for `zquic`
   - root cause diagnose and repair any defects
 
 IMPORTANT: Phase 4 is frozen once it has completed
@@ -65,10 +65,10 @@ IMPORTANT: Phase 4 is frozen once it has completed
 
 # Phase 5 - depends on Phase 1 (Linux only)
 
-1. Build `zpkt` through its configured module Makefile. It builds common
+1. Build `zpkt` through the configured CMake graph. It builds common
    `libZpkt` first, then AF_PACKET and AF_XDP and any enabled optional modules
    (DPDK, Solarflare ef_vi, and Mellanox mlx5). [Backend build options](zpkt/README.md#modules-and-named-interfaces)
-2. Run `make -C zpkt/test test`. When enabled, DPDK exercises EAL and native
+2. Run the `zpkt-unit` CTest suite. When enabled, DPDK exercises EAL and native
    mbuf pools. Solarflare and Mellanox exercise software loopback and simulated
    provider operations without physical NICs. [Unit tests](zpkt/test/README.md)
 3. Run the integration fixtures for each built backend.
@@ -89,7 +89,7 @@ IMPORTANT: Phase 5 is frozen once it has completed
 
 # Phase 6 - depends on Phases 2, 3, 5 (Linux only)
 
-1. build `zutcp` and run its unit tests (`make -C zutcp/test test`)
+1. build `zutcp` and run its `zutcp-unit` CTest suite
 2. Run the [Zutcp integration tests](zutcp/itest/README.md) with the documented
    private network fixtures and the Ztcp and Ztls application drivers.
    Include AF_XDP and
@@ -103,17 +103,17 @@ IMPORTANT: Phase 5 is frozen once it has completed
 
 # Phase 7 - depends on Phases 2, 3, and Phase 6 when enabled
 
-1. build and run test suites for `zfix` (`make -C .../test test`)
+1. build and run test suites for `zfix`
   - root cause diagnose and repair any defects
 
-2. On Linux, build `zfixbench` (`make -C zfix/bench zfixbench`) and compare
+2. On Linux, build `zfixbench` (`cmake --build BUILD --target zfixbench`) and compare
    kernel TCP, AF_PACKET, and AF_XDP, plus DPDK when enabled in the current
    build. Use the Phase 5 and 6 wire fixtures for Solarflare and Mellanox.
    [Zfix benchmark instructions](zfix/bench/README.md#managed-plain-fix-over-tcp)
 
 # Phase 8 - depends on Phase 4
 
-1. build and run test suites for `zhttp` (`make -C .../test test`)
+1. build and run test suites for `zhttp`
   - root cause diagnose and repair any defects
 
 2. build and run the QIR interoperability suite
@@ -124,7 +124,7 @@ IMPORTANT: Phase 8 is frozen once it has completed
 
 # Phase 9 - depends on Phase 8
 
-1. build and run test suites for `zws` (`make -C .../test test`)
+1. build and run test suites for `zws`
   - root cause diagnose and repair any defects
 
 IMPORTANT: Phase 9 is frozen once it has completed
@@ -132,7 +132,7 @@ IMPORTANT: Phase 9 is frozen once it has completed
 
 # Phase 10 - depends on Phase 8
 
-1. build and run test suites for `zfb` (`make -C .../test test`)
+1. build and run test suites for `zfb`
   - root cause diagnose and repair any defects
 
 IMPORTANT: Phase 10 is frozen once it has completed
@@ -140,10 +140,10 @@ IMPORTANT: Phase 10 is frozen once it has completed
 
 # Phase 11 - depends on Phase 8
 
-1. build and run test suites for `zpb` (`make -C .../test test`)
+1. build and run test suites for `zpb`
   - root cause diagnose and repair any defects
 
-2. build and run test suites for `zgrpc` (`make -C .../test test`)
+2. build and run test suites for `zgrpc`
   - root cause diagnose and repair any defects
 
 IMPORTANT: Phase 11 is frozen once it has completed
@@ -151,7 +151,7 @@ IMPORTANT: Phase 11 is frozen once it has completed
 
 # Phase 12 - depends on Phase 9
 
-1. build and run test suites for `zrest` (`make -C .../test test`)
+1. build and run test suites for `zrest`
   - root cause diagnose and repair any defects
 
 IMPORTANT: Phase 12 is frozen once it has completed
@@ -159,10 +159,10 @@ IMPORTANT: Phase 12 is frozen once it has completed
 
 # Phase 13 - depends on Phase 9
 
-1. build and run test suites for `zjrpc` (`make -C .../test test`)
+1. build and run test suites for `zjrpc`
   - root cause diagnose and repair any defects
 
-2. build and run test suites for `zmcp` (`make -C .../test test`)
+2. build and run test suites for `zmcp`
   - root cause diagnose and repair any defects
 
 IMPORTANT: Phase 13 is frozen once it has completed
@@ -170,7 +170,7 @@ IMPORTANT: Phase 13 is frozen once it has completed
 
 # Phase 14 - depends on Phases 2, 3
 
-1. build and run test suites for `zdb` (`make -C .../test test`)
+1. build and run test suites for `zdb`
   - root cause diagnose and repair any defects
 
 # Phase 15 - depends on Phase 14
@@ -217,6 +217,9 @@ jobserver with eight slots by default. `make test` runs the enabled modules'
 unit suites in phase order after production builds. `make itest` follows the
 unit suites with the enabled integration and interoperability suites in the
 same order. Both test entry points stop at the first failed module suite.
+For a targeted phase build, use `cmake --build BUILD --target zMODULE-unit-tests`
+and `ctest --test-dir BUILD -L '^zMODULE-unit$' --output-on-failure`. Select
+the corresponding module role with `zconfig.sh` or `zconfig.ps1` first.
 
 - Phases 2, 3, and 5 can run concurrently after Phase 1
 - Phase 4 can run alongside Phases 6 and 7 once each phase's dependencies are met

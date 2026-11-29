@@ -157,7 +157,7 @@ Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
 - Repository-owned code/data basenames in `util`, `itest`, `example`, `bench`,
   and `interop` are lowercase.
 - Flabuffers schema files are snake-case.
-- Conventional control filenames such as `Makefile.am`, `README.md`,
+- Conventional control filenames such as `CMakeLists.txt`, `README.md`,
   `Dockerfile.*`, and `.gitignore` retain their conventional casing.
 - Source filenames must be unique within their directory under
   case-insensitive comparison.

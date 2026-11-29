@@ -25,8 +25,9 @@
 | Reviewing code for repository policy violations, auditing, or fixing flagged code | [docs/AUDIT.md](docs/AUDIT.md), especially the sections that match the change. |
 
 Library code lives in `<module>/src` and unit tests in `<module>/test`.
-Top-level build inputs are `configure.ac`, `Makefile.am`, and `m4/`.
-`zconfig` centralizes configuration. See [README.md](README.md) for platform setup.
+Top-level build inputs are `CMakeLists.txt`, `CMakePresets.json`, and `cmake/`.
+Use `zconfig.sh` on Linux and `zconfig.ps1` on Windows. See [README.md](README.md)
+for platform setup.
 
 ## Before handing back code
 

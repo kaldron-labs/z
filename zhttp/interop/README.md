@@ -133,9 +133,9 @@ terminate the server for these cases:
 ## Executable Contract
 
 ```sh
-libtool exec ./zhttp/interop/zhttpqir --help
-libtool exec ./zhttp/interop/zhttpqir server
-libtool exec ./zhttp/interop/zhttpqir client
+../z-build/qir/bin/zhttpqir --help
+../z-build/qir/bin/zhttpqir server
+../z-build/qir/bin/zhttpqir client
 ```
 
 Exit statuses:
@@ -248,7 +248,7 @@ ZHTTP_QIR_WWW="$tmp/www" \
 ZHTTP_QIR_CERT="$tmp/certs/cert.pem" \
 ZHTTP_QIR_KEY="$tmp/certs/priv.key" \
 ZHTTP_QIR_PORT=9443 \
-libtool exec ./zhttp/interop/zhttpqir server
+../z-build/qir/bin/zhttpqir server
 ```
 
 In another shell:
@@ -258,7 +258,7 @@ TESTCASE=http3 \
 REQUESTS=https://127.0.0.1:9443/file.txt \
 ZHTTP_QIR_DOWNLOADS="$tmp/downloads" \
 ZHTTP_QIR_CA="$tmp/certs/ca.pem" \
-libtool exec ./zhttp/interop/zhttpqir client
+../z-build/qir/bin/zhttpqir client
 ```
 
 Stop the server with SIGTERM after the client exits.
@@ -268,23 +268,6 @@ with only `/CN=localhost` is rejected by the QUIC/TLS verifier and looks like a
 transfer timeout.
 Interop-runner clients trust `/certs/ca.pem`; servers present
 `/certs/cert.pem` and `/certs/priv.key`.
-
-## Docker Prefix
-
-Interop Docker images must be built with:
-
-```sh
-./zconfig -c -Q -L /usr/local
-make clean
-make -j8 zhttp-qir-image
-```
-
-Use `/usr/local` because the image entrypoint invokes
-`/usr/local/bin/qir_endpoint.sh`, which executes `/usr/local/bin/zhttpqir`, and
-the staged shared libraries are expected under `/usr/local/lib`.
-
-`/opt/z` remains fine for host-side developer builds that do not create the
-Docker image.
 
 ## Docker Image Lifecycle
 
@@ -304,25 +287,10 @@ DESTDIR="$qir_root" cmake --install build/qir --prefix /usr/local --component zh
 scripts/qir-build-image --root "$qir_root" --tag zhttp-qir:local
 ```
 
-Build the image through the top-level automake target:
+The image helper can also configure, build, and stage the endpoint in one command.
 
 ```sh
-./zconfig -c -Q -L /usr/local
-make clean
-make -j8 zhttp-qir-image
-```
-
-Use a revisioned tag by setting `ZHTTP_QIR_IMAGE`:
-
-```sh
-ZHTTP_QIR_IMAGE=zhttp-qir:$(git rev-parse --short HEAD) \
-  make -j8 zhttp-qir-image
-```
-
-Build from an existing staged root for debugging:
-
-```sh
-scripts/qir-build-image --root zhttp/interop/qir-root --tag zhttp-qir:local
+scripts/qir-build-image --tag zhttp-qir:local
 ```
 
 Upload only an image that has already been validated:

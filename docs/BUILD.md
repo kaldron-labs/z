@@ -8,8 +8,19 @@ Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
 
 Use a separate Ninja build directory and select the libraries with
 `Z_COMPONENTS`. Configure each compiler, build type, or sanitizer in its own
-directory. The CMake targets available during the migration can be selected
-independently of the legacy Make targets.
+directory. CMake owns the production and test dependency graph. Ninja executes
+it on Linux and Windows.
+
+After running `./zconfig.sh`, Linux users can invoke `make`, `make test`, and
+`make itest` from the source root. GNU Make 4.4 and Ninja 1.13 or later share
+an eight-slot jobserver by default. Plain `make` builds production.
+`make test` builds and runs the selected unit suites through CTest and zprove,
+stopping at the first failure. `make itest` runs the unit suites before the
+enabled integration and interoperability suites. Automatic selection uses
+migrated suites for the configured components and skips optional suites with
+unavailable prerequisites. Explicit suite selectors remain required to pass.
+`Z_BUILD_DIR` selects a configured directory other than the default GCC release
+directory. Use `make -j1` to run serially.
 
 | Profile (`Z_BUILD_PROFILE`) | Roles enabled by default for selected components |
 | --- | --- |
@@ -96,13 +107,12 @@ configuration in `share/cmake/ZFramework` so `CMAKE_PREFIX_PATH` can find it.
   interoperability tooling.
 - Repository-owned unit and integration test programs use
   `ZuTest`/`ZuTestUtil`, emit valid TAP, and run from the corresponding
-  directory's `make test` target. Shell scripts may be fixtures invoked by a
+  module's CTest suite. Shell scripts may be fixtures invoked by a
   ZuTest driver; external harness scripts in `interop` may remain native.
 - `util` is independently buildable. `itest` may depend on programs or scripts
   built by `util`; `util` must not depend on `itest`.
-- Module build traversal starts with `src`, `test`, `util`, followed by `itest`
-  and other directories in dependency order. Build `interop` before `itest`
-  when `itest` uses its tooling.
+- Declare link, generator, and fixture dependencies in CMake so each target
+  builds the libraries and tools it needs.
 - Headers should be organized as a directed acyclic graph with idempotent
   inclusion guards. Tail inclusion should NOT be used unless there is an
   exceptional reason. Circular depndencies should be avoided by factoring
@@ -110,24 +120,14 @@ configuration in `share/cmake/ZFramework` so `CMAKE_PREFIX_PATH` can find it.
   avoid inducing circular dependencies in dependents).
 
 ### Build configuration
-- use the `configure` wrapper named `zconfig` to reconfigure the build
-  - usage: `zconfig -h`
-- Linux executables and shared libraries use zstd-compressed DWARF at link time
-  - requires a linker and debugger with zstd-compressed ELF debug-section support
-  - retains full debug information; existing input objects can be reused
-- this is a hierarchy of Makefiles that **intentionally** do not automatically rebuild dependencies in other directories
-  - use a top-level `make -j8` to ensure all dependencies are rebuilt/refreshed
-- put native SDK discovery and capability checks in `zconfig`
-  - use the pkg-config metadata shipped by the development package
-  - have `configure.ac` consume the resulting switches and flags as explicit inputs
-- always recompile with `make -j8`
-  - if not rebuilding everything, if library code has changed in a layer under development, always rebuild `src` before dependent `test`/`util`/`itest`/`example`/`bench`/`interop`, e.g. `make -C zquic/src -j8`
-  - always build default target `all` before `make test`, e.g. `make -C zquic/test -j8 && make -C zquic/test test`
-  - after build type has changed (release, debug, asan, etc.) do a top-level `make clean && make -j8` to rebuild
-  - release-build verification must be configured through `zconfig`; after configuring the release build, run top-level `make clean` and then top-level `make -j8` so all dependent Z libraries and tests are rebuilt consistently
-  - do not verify a release build by manually compiling selected modules or by rebuilding only dependent subdirectories; that can mix stale objects, stale generated dependency files, or libraries built under a different build type
-- no warnings in build
-  - they should be suppressed in the code if false-positive
+
+- Configure Linux with `zconfig.sh` and Windows with `zconfig.ps1`.
+- Keep separate build directories for release, debug, and sanitizer builds.
+  Reuse those directories when changing configurations.
+- Declare native SDK discovery and capability checks in CMake. Prefer the
+  development package's pkg-config metadata.
+- Linux executables and libraries use Zstandard-compressed DWARF at link time.
+  Use a linker and debugger with support for compressed debug sections.
 
 ## Acceptance
 - test suites must pass
@@ -135,10 +135,9 @@ configuration in `share/cmake/ZFramework` so `CMAKE_PREFIX_PATH` can find it.
   - valgrind: memcheck with leak checking
 
 ## Debugging
-- use `libtool exec` to run programs from `src`, `test`, `util`, `itest`,
-  `example`, `bench`, or `interop` under debugging tools within the source tree
-  - do not run the binaries in  `.libs` directly - library paths will be incorrect
-  - `libtool exec` should be used to run `gdb`, `valgrind`, etc.
+
+Run `gdb` or `valgrind` directly against an executable from the build directory's
+`bin/` subdirectory.
 
 ## First checkout and configuration
 
@@ -147,53 +146,6 @@ a Z checkout. The installers clone into a new directory and configure CMake.
 Use `./zconfig.sh` on Linux or `./zconfig.ps1` in PowerShell to configure an
 existing checkout. Use `--help` to list the shared options or
 `--non-interactive` to configure with provisioned tools and dependencies.
-
-### Autotools baseline
-
-The extensionless `zinstall` and `zconfig` entry points remain available for
-Autotools parity checks during the migration. Run the baseline installer as a
-regular user from outside a Z checkout.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall | sh
-```
-
-`zinstall [DIRECTORY [DEPTH]]` defaults to `./z` and depth `1`. It requires
-a new directory, offers to edit the destination on a terminal, and runs the
-checkout's `zconfig` after Git succeeds. With the piped form, append
-`-s -- DIRECTORY DEPTH` to the `sh` command to supply either argument.
-
-Developers with a source tree can run `./zconfig` directly. It configures
-that checkout and leaves its Git revision in place. On Linux the default
-prefix is `$HOME/.local`. Use a positional argument to select another
-prefix. Run `./zconfig --help` to see option values and defaults.
-
-A terminal invocation can offer to install missing native dependencies. A
-system-wide install requires explicit confirmation before sudo. For CI,
-provision dependencies first and use `--non-interactive`, which skips the
-menu even when a terminal is attached. Missing prerequisites fail before
-configuration. Both entry points finish at configure. Build and install
-are separate commands.
-
-### Autotools quick commands
-
-- `./zconfig /opt/z` configures the build with a prefix. Common flags include
-  `-c` to rerun `autoreconf`, `-d` for debug, `-L` for Clang, `-G` to disable GTK,
-  and `-P` to disable PostgreSQL. See `./zconfig -h` for all options.
-- On Linux, AF_PACKET and AF_XDP default to enabled. Zconfig enables DPDK when
-  its SDK passes the native probe. Use `-K` to disable it. Use `-s` for Solarflare ef_vi and `-M` for
-  Mellanox mlx5 after installing their dependencies. The backends build after
-  common Zpkt. [Packet I/O dependencies](DEPENDENCIES.md#linux-packet-io)
-- `make` builds enabled production targets in dependency order with a shared
-  eight-job jobserver. An explicit `-j` or an inherited jobserver takes precedence.
-- `make install` installs libraries/headers into the configured prefix.
-- `make test` builds production and runs only unit tests, stopping at the first
-  failure.
-- `make itest` runs the unit tests first, followed by integration and
-  interoperability. Fixtures for disabled dependencies are skipped.
-- Use `libtool exec` to run source-tree test binaries under `gdb`, `valgrind`, and similar tools; do not run binaries from `.libs` directly.
-- Some optional features (for example libbfd backtracing) require external builds; see [README.md](../README.md) for platform-specific steps.
-
 
 ## Linux-to-Windows CMake configuration
 
@@ -219,31 +171,6 @@ cmake --build --preset gcc-release --parallel 1 --target zflatc zfbsave zfbmapex
 
 The Windows build can generate and compile the target example without running
 its Windows executable. Qualify the target binaries on Windows.
-
-## Autotools Linux-to-Windows configuration
-
-Prepare a separate native build tree from the same sources. Its absolute
-path goes in `Z_BUILD_TOOLS_DIR`. Target generation uses the Linux executables
-`zfb/itest/zfbsave`, `zfb/itest/zfbmapexport`, `zfb/src/zflatc`, and
-`zpb/src/zprotoc` from that tree.
-
-Set `CK_CFLAGS`, `CK_LIBS`, `HWLOC_CFLAGS`, `HWLOC_LIBS`, `CARES_CFLAGS`,
-`CARES_LIBS`, `CRYPTO_CFLAGS`, `CRYPTO_LIBS`, `PCRE_CPPFLAGS`,
-`PCRE_LDFLAGS`, and `PCRE_LIBS` for the target SDK. An explicitly set empty
-value is valid where the toolchain supplies the search path. When an optional
-SDK is enabled, also supply its `*_CFLAGS` and `*_LIBS` values. Use the
-`SQLITE`, `PQ`, `GTK`, `BROTLI`, `FB_INTEROP`, `PB_INTEROP`, or
-`QUICKFIX` stem. Supply `FLATC`, `PG_CONFIG`, or `QUICKFIX_DICT` when the
-corresponding consumer is enabled. The native generators use their own build
-tree and SDK.
-
-```sh
-export Z_BUILD_TOOLS_DIR=/absolute/path/to/native-build
-# Export CK, HWLOC, CARES, CRYPTO, and PCRE target flags as described above.
-./zconfig --non-interactive --target=windows --architecture=x86-64 --compiler=gcc \
-  --no-sqlite --no-postgres --no-gtk --no-brotli \
-  --no-flatbuffers-interop --no-protobuf-interop --no-quickfix /target/z
-```
 
 ## Testing Guidelines
 - Tests are built as standalone binaries under each module’s `test/` directory.

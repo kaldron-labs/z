@@ -35,22 +35,9 @@ grep -q 'zhttpd' README.md
 grep -q 'zhttpd.hh' README.md
 grep -q 'zhttpput.hh' README.md
 
-if [ "${3:-}" = cmake ]; then
-  grep -Eq '^add_executable\(zhttp EXCLUDE_FROM_ALL zhttp\.cc\)$' CMakeLists.txt
-  grep -Eq '^add_executable\(zhttpd EXCLUDE_FROM_ALL zhttpd\.cc\)$' CMakeLists.txt
-  grep -Eq '^add_library\(ZhttpFixtureServer STATIC EXCLUDE_FROM_ALL zhttpd\.cc zhttpdutil\.cc\)$' CMakeLists.txt
-else
-  sources=$(
-  sed -n \
-    -e 's/^zhttp_SOURCES[[:space:]]*=[[:space:]]*//p' \
-    -e 's/^zhttpd_SOURCES[[:space:]]*=[[:space:]]*//p' \
-    Makefile.am | tr '\n' ' ' | sed 's/[[:space:]]*$//'
-  )
-  test "$sources" = 'zhttp.cc zhttpd.cc'
-  grep -Eq \
-    '^libzhttputil_la_SOURCES[[:space:]]*=[[:space:]]*zhttpd\.cc zhttpdutil\.cc$' \
-    Makefile.am
-fi
+grep -Eq '^add_executable\(zhttp EXCLUDE_FROM_ALL zhttp\.cc\)$' CMakeLists.txt
+grep -Eq '^add_executable\(zhttpd EXCLUDE_FROM_ALL zhttpd\.cc\)$' CMakeLists.txt
+grep -Eq '^add_library\(ZhttpFixtureServer STATIC EXCLUDE_FROM_ALL zhttpd\.cc zhttpdutil\.cc\)$' CMakeLists.txt
 
 stream_policy='websocket|sec-websocket|permessage-deflate|continuation[ _-]+opcode|binary[ _-]+opcode|text[ _-]+opcode|close[ _-]+code|masking[ _-]+key'
 reject -Ein "$stream_policy" "$src"/*.cc "$src"/*.hh

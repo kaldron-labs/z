@@ -24,6 +24,11 @@ include(cmake/ZDependencies.cmake)
 include(cmake/ZTargets.cmake)
 include(cmake/ZTests.cmake)
 
+set(Z_CMAKE_MAKE_MODE "$ENV{Z_CMAKE_MAKE_MODE}")
+if(Z_CMAKE_MAKE_MODE AND (CMAKE_CROSSCOMPILING OR NOT CMAKE_SYSTEM_NAME STREQUAL "Linux"))
+  message(FATAL_ERROR "The GNU Make entry points require a native Linux build")
+endif()
+
 set(Z_COMPONENTS foundation CACHE STRING "Z components or bundles (semicolon-separated)")
 set(Z_DISABLED_COMPONENTS "" CACHE STRING "Components that must remain disabled")
 set(Z_TEST_MODULES "" CACHE STRING "Modules whose unit tests are available")

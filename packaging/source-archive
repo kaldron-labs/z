@@ -77,7 +77,8 @@ def main():
     exclusions = git("show", f"{head}:packaging/source-excludes.txt").decode().splitlines()
     pguint = "zdb_pq/ext/pguint128"
     required = {
-        "CMakeLists.txt", "CMakePresets.json", "LICENSE", "VERSION",
+        "CMakeLists.txt", "CMakePresets.json", "GNUmakefile", "LICENSE", "VERSION",
+        "scripts/cmake-make",
         "zconfig.sh", "zconfig.ps1", "zinstall.sh", "zinstall.ps1",
         "packaging/dependencies/zprove/package.json",
         "packaging/dependencies/zprove/package-lock.json",

@@ -9,7 +9,7 @@ Their READMEs describe individual entry points and coverage.
 
 Install Node.js 22.12 or later and npm, then provision the locked
 zprove release before configuring test suites. Add the cached command to
-`PATH` for legacy Make recipes and direct invocations.
+`PATH` for direct invocations.
 
 ```sh
 zprove_js=$(node scripts/setup-zprove.mjs)
@@ -25,15 +25,14 @@ For a global installation with npm or pnpm, use the tarball command in the
 From the repository root, after installing dependencies:
 
 ```sh
-./zconfig -c -d -G -P /opt/z
+./zconfig.sh --components foundation
 make
 make test
 make itest
 ```
 
-This example enables debug assertions and SQLite, and disables GTK and
-PostgreSQL. Omit `-G` or `-P` to exercise those components with their dependencies
-installed. `./zconfig -h` lists all switches. Plain `make` builds production
+Select components such as SQLite or GTK explicitly when their dependencies
+are available. `./zconfig.sh -h` lists all switches. Plain `make` builds production
 targets using the module dependency graph and an eight-job GNU Make jobserver
 by default. `make test` runs the enabled modules' unit suites in order and
 stops at the first failure. `make itest` runs the unit suites first and
@@ -46,16 +45,16 @@ a passing default suite does not imply that every optional peer was exercised.
 Run narrower suites or individual binaries from the configured build tree:
 
 ```sh
-make -C zm/test test
-make -C zhttp/itest test
-./zt/test/ZtArrayTest
+cmake --preset gcc-release -DZ_TEST_MODULES=zm -DZ_INTEGRATION_MODULES=zhttp
+cmake --build --preset gcc-release --target zm-unit-tests zhttp-integration-tests
+ctest --preset gcc-release -L '^(zm-unit|zhttp-integration)$' --output-on-failure
 ```
 
-Use the source-tree libtool wrappers when debugging, never `.libs` binaries:
+Run test executables from the configured build tree when debugging:
 
 ```sh
-./libtool exec gdb --args ./zt/test/ZtArrayTest
-./libtool exec valgrind --leak-check=full ./zt/test/ZtArrayTest
+gdb --args ../z-build/gcc-release/bin/ZtArrayTest
+valgrind --leak-check=full ../z-build/gcc-release/bin/ZtArrayTest
 ```
 
 Shared Valgrind suppression files live in `.valgrind/`. Valgrind does not
@@ -69,9 +68,9 @@ For TLS Memcheck runs with the dependency/tool pair documented in
 `.valgrind/openssl.valgrind.supp`, enable that reviewed suppression explicitly:
 
 ```sh
-./libtool exec valgrind --error-exitcode=99 --leak-check=full \
+valgrind --error-exitcode=99 --leak-check=full \
   --errors-for-leak-kinds=definite,indirect \
-  --suppressions=.valgrind/openssl.valgrind.supp ./ztls/test/ZtlsBufHookTest -q
+  --suppressions=.valgrind/openssl.valgrind.supp ../z-build/gcc-release/bin/ZtlsBufHookTest -q
 ```
 
 The rule suppresses `Memcheck:Cond` on the reviewed libcrypto tag-verification
@@ -88,9 +87,7 @@ ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
   ctest --preset clang-asan -L '^zhttp-unit$' --output-on-failure
 ```
 
-For the Autotools baseline, `./zconfig -c -D -G -P /opt/z` selects Clang,
-debug assertions, and ASan. Rebuild before testing. See
-[GUIDELINES.md](GUIDELINES.md) for acceptance criteria. Compare performance
+See [GUIDELINES.md](GUIDELINES.md) for acceptance criteria. Compare performance
 with matching release builds. Record compiler, CPU, affinity and heap tuning.
 
 ## Environment and fixtures
@@ -118,8 +115,8 @@ with matching release builds. Record compiler, CPU, affinity and heap tuning.
 
 ## Zpkt packet tests
 
-After a top-level `make -j8`, run `make -C zpkt/test test` for the plugin loader,
-packet pools, ownership, and the enabled backend tests.
+Build `zpkt-unit-tests` and run the `zpkt-unit` CTest label for the plugin
+loader, packet pools, ownership, and the enabled backend tests.
 [Zpkt unit tests](../zpkt/test/README.md)
 
 - **AF_PACKET** integration tests use a private veth pair to exercise burst
@@ -155,7 +152,7 @@ interfaces, peers, affinity and actual copy mode.
 
 Build its dependency closure before `zutcp/src`, then the affected `test`, `util`,
 `itest`, `example`, `interop` and `bench` targets, using `-j8` in each directory.
-`make -C zutcp/test test` runs isolated TCP state, sequence, options, recovery,
+The `zutcp-unit` CTest suite runs isolated TCP state, sequence, options, recovery,
 flow-control and ownership checks. Native fixtures cover AF_XDP and AF_PACKET
 over veth, DPDK software ports, and optional Solarflare and Mellanox hardware.
 The independent Linux TCP peer matrix covers both roles over IPv4 and IPv6.
@@ -166,10 +163,9 @@ shipped launcher, privilege requirements and kernel/native application setup.
 Ztcp and Ztls application checks are optional consumers, not Zutcp dependencies.
 
 Use a separate consistent optimized closure for [benchmarks](../zutcp/bench/README.md):
-`zconfig -L` selects Clang release (`-O3 -DNDEBUG`), and `-p` adds profiling.
-Do not compare ASan timings with release timings or change build modes without
-cleaning and rebuilding the closure. Veth measurements establish no physical NIC
-speedup; performance tuning is separate from functional TCP acceptance.
+Select a separate Clang release directory using `zconfig.sh --compiler clang`.
+Compare timings from matching release builds. Veth measurements describe
+the software fixture. Use physical NICs for hardware comparisons.
 
 ## Logs and cleanup
 

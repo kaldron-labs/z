@@ -326,5 +326,12 @@ pkg_config=${PKG_CONFIG:-pkg-config}
 probe=$(mktemp -d "${TMPDIR:-/tmp}/z-deps.XXXXXXXX")
 trap 'rm -rf -- "$probe"' EXIT
 trap 'exit 1' HUP INT TERM
+if [ "${1-}" = probe-suite ]; then
+  [ "$#" -eq 6 ] || die 'invalid suite probe'
+  set -- "$(cmake "-DZ_PROBE_ROLE=$2" "-DZ_PROBE_MODULE=$3" "-Dcomponents=$4" \
+    "-DZ_PB_CANONICAL_INTEROP=${5:-ON}" "-DZ_PB_GO_INTEROP=$6" -P "$source_root/cmake/ResolveBuild.cmake")"
+  missing_capabilities $(printf '%s\n' "$1" | tr ';' ' ')
+  exit 0
+fi
 prepare_selection "$@"
 printf '%s\n' 'Selected build prerequisites are available.'

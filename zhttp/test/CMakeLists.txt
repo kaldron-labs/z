@@ -28,7 +28,6 @@ z_http_test(ZhttpClientPoolTest ZhttpClientCancelTest.cc ZHTTP_CLIENT_POOL_TEST)
 
 if(NOT WIN32)
   z_http_test(ZhttpBoundaryTest ZhttpBoundaryTest.cc
-    ZHTTP_CMAKE_BOUNDARY
     "ZHTTP_TEST_SRCDIR=\"${CMAKE_CURRENT_SOURCE_DIR}\""
     "ZHTTP_UTIL_SRCDIR=\"${PROJECT_SOURCE_DIR}/zhttp/util\""
     "ZHTTP_LIB_SRCDIR=\"${PROJECT_SOURCE_DIR}/zhttp/src\"")
