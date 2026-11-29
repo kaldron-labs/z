@@ -155,10 +155,14 @@ jobs:
             "zframework-fixtures:$version" sh -ec '
               cmake -S . -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
                 "-DZ_COMPONENTS=foundation;rest;fix;packet;utcp" \
-                "-DZ_INTEGRATION_MODULES=zrest;zquic" "-DZ_INTEROP_MODULES=zrest;zgrpc" -DZ_BENCHMARK_MODULES=zfix
-              cmake --build /tmp/build --parallel 1 --target zrest-integration-tests \
+                "-DZ_INTEGRATION_MODULES=zdbus;ztls;zhttp;zrest;zquic" \
+                "-DZ_INTEROP_MODULES=zdbus;ztls;zrest;zgrpc" \
+                -DZ_BENCHMARK_MODULES=zfix
+              cmake --build /tmp/build --parallel 1 --target zdbus-integration-tests zdbus-interop-tests \
+                ztls-integration-tests ztls-interop-tests zhttp-integration-tests zrest-integration-tests \
                 zrest-interop-tests zquic-integration-tests zgrpc-interop-tests zfix-benchmark
-              for suite in zrest-integration zrest-interop zquic-integration zgrpc-interop; do
+              for suite in zdbus-integration zdbus-interop ztls-integration ztls-interop \
+                zhttp-integration zrest-integration zrest-interop zquic-integration zgrpc-interop; do
                 report="/tmp/$suite.xml"
                 ctest --test-dir /tmp/build -L "^$suite\$" --no-tests=error \
                   --output-on-failure --output-junit "$report"
@@ -171,8 +175,20 @@ jobs:
                  if test.find("skipped") is None}
           if not ran:
               sys.exit(f"No tests ran in {report}")
-          if suite == "zquic-integration" and not {"zquictxqueuetest", "zquicnativeudpqueuetest"} <= ran:
-              sys.exit(f"The kernel and native QUIC endpoint tests must both run in {report}")
+          required_tests = {
+              "zdbus-integration": {"zdbusconnectiontest", "zdbusclienttest"},
+              "zdbus-interop": {"zdbusinteroptest"},
+              "ztls-integration": {"ztlsvaultdbustest", "ztlstxpackettest", "ztlsrxpackettest"},
+              "ztls-interop": {"ztlsvaultinterop"},
+              "zhttp-integration": {
+                  "zhttpapptest", "zhttpmultirequesttest", "zhttpdtest", "zhttplifecycletest",
+                  "zhttpclientfallbacktest", "zhttpserverstreamtest", "zhttpclientstreamtest",
+              },
+              "zquic-integration": {"zquictxqueuetest", "zquicnativeudpqueuetest"},
+          }
+          missing = required_tests.get(suite, set()) - ran
+          if missing:
+              sys.exit(f"Required tests did not run in {report}: {sorted(missing)}")
           if suite == "zgrpc-interop" and ran != {"zgrpc-go-h2", "zgrpc-go-h3"}:
               sys.exit(f"The Go HTTP/2 and HTTP/3 gRPC peers must both run in {report}")
           PY
