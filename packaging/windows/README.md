@@ -30,6 +30,9 @@ ZIP into the installation directory, add its `bin` directory to `PATH`, and
 point CMake at the installation with `CMAKE_PREFIX_PATH`. For pkg-config,
 prepend the installation's `lib/pkgconfig` directory to `PKG_CONFIG_PATH`.
 The HTTP and network examples under `packaging/tests` exercise both interfaces.
+To remove the SDK, delete the extracted directory and remove its entries from
+those environment variables if you saved them in your PowerShell profile or
+Windows environment settings.
 
 Verify the HTTP SDK ZIP in a new PowerShell session using the populated cache.
 The verifier checks the checksum and dependency locks, then builds and runs the

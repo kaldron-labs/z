@@ -5,10 +5,9 @@ for foundation, REST, FIX, and AF_PACKET. The fixtures image adds TAP, the
 REST Go reference peer, and the network bench tools. Both images record their
 installed package versions in `/usr/share/zframework/packages.tsv`.
 
-Build from the source archive and the matching native PCRE runtime and
-development packages. The dependency recipe and native packages are described
-in [Debian SDK packages](../debian/README.md). Put only the two PCRE `.deb`
-files in the image context's `pcre/` directory.
+Build from the source archive and the matching PCRE runtime and development
+`.deb` packages. Put only those two files in the image context's `pcre/`
+directory. See [Debian SDK packages](../debian/README.md) for the PCRE recipe.
 
 ```sh
 version=$(cat VERSION)
