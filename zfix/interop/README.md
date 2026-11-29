@@ -365,21 +365,17 @@ summary mode to avoid per-message transcript work.
 
 ## Bidirectional canonical codec check
 
-Enable the fixture dependency when configuring the repository:
+Build and run the codec fixture in the QuickFIX build directory configured above:
 
 ```sh
-./configure [your existing options] --with-quickfix=/tmp/zfix-deps/install
-make -C zfix -j8
-make -C zfix/interop codec-test
+cmake --build ../z-fix-interop --target zfix-quickfix-codec-test --parallel 1
+ctest --test-dir ../z-fix-interop -R '^zfix-quickfix-codec-test$' --no-tests=error --output-on-failure
 ```
 
-`--with-quickfix=yes` uses pkg-config (`quickfix >= 1.16.0`); the prefix form
-also supports the pinned CMake installation. Configure checks the peer's actual
-SSL configuration/header and link boundary. `QUICKFIX_DICT` can supply the
-canonical dictionary path; by default it is `PREFIX/share/quickfix/FIX44.xml`.
-The codec runner verifies the dictionary's pinned SHA-256 before using it.
-QuickFIX flags belong only to the independent fixture, and an unconfigured
-`codec-test` fails explicitly.
+Set `quickfix_ROOT` to the pinned CMake installation when configuring.
+The suite builds the independent peer with OpenSSL. Set `Z_QUICKFIX_DICTIONARY`
+to override the canonical dictionary at `PREFIX/share/quickfix/FIX44.xml`.
+The configure step verifies the dictionary's pinned SHA-256.
 
 The native helper writes twelve FIX 4.4 frames: scalar, text, nested groups,
 a 32-party/eight-subparty group-heavy shape, acknowledgement/fill reports,

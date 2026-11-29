@@ -346,7 +346,8 @@ jobs:
               CMAKE_GENERATOR=Ninja CMAKE_BUILD_PARALLEL_LEVEL=1 \
                 sh zfix/interop/build-quickfix.sh --offline /tmp/quickfix "$quickfix_ROOT"
               cmake -S . -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-                -DZ_COMPONENTS=fix -DZ_INTEGRATION_MODULES=zfix -DZ_INTEROP_MODULES=zfix
+                -DZ_COMPONENTS=fix -DZ_INTEGRATION_MODULES=zfix -DZ_INTEROP_MODULES=zfix \
+                -DZ_BENCHMARK_MODULES=zfix
               cmake --build /tmp/build --parallel 1 --target zfix-integration-tests zfix-interop-tests
               for role in integration interop; do
                 report="/tmp/fix-$role.xml"

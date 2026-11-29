@@ -31,8 +31,8 @@ z_require_zi_test_support()
 z_add_tap_test(quickfixloadtest)
 target_compile_definitions(quickfixloadtest PRIVATE "QUICKFIX_DICT_PATH=\"${Z_QUICKFIX_DICTIONARY}\"")
 target_link_libraries(quickfixloadtest PRIVATE ZfixQuickFIXPeer ZiTest)
-z_add_test_executable(nativecodec nativecodec.cc)
-target_link_libraries(nativecodec PRIVATE ZfixLoadFIX)
+z_add_test_executable(zfix-interop-nativecodec nativecodec.cc)
+target_link_libraries(zfix-interop-nativecodec PRIVATE ZfixLoadFIX)
 z_add_test_executable(codec_test codec_test.cc)
 target_link_libraries(codec_test PRIVATE quickfix ZfixLoad)
 z_add_test_executable(quickfixprobe quickfixprobe.cc)
@@ -50,10 +50,10 @@ foreach(fixture IN ITEMS codec dependency process fault security duplicate lifec
     "Z_FIX_NATIVE_CLIENT=$<TARGET_FILE:zfix>" "Z_FIX_NATIVE_SERVER=$<TARGET_FILE:zfixd>"
     "Z_FIX_PEER_CLIENT=$<TARGET_FILE:zfix-quickfix-client>"
     "Z_FIX_PEER_SERVER=$<TARGET_FILE:zfix-quickfix-server>"
-    "Z_FIX_NATIVE_CODEC=$<TARGET_FILE:nativecodec>" "Z_FIX_PEER_CODEC=$<TARGET_FILE:codec_test>"
+    "Z_FIX_NATIVE_CODEC=$<TARGET_FILE:zfix-interop-nativecodec>" "Z_FIX_PEER_CODEC=$<TARGET_FILE:codec_test>"
     "Z_FIX_PEER_PROBE=$<TARGET_FILE:quickfixprobe>" "PYTHONDONTWRITEBYTECODE=1")
   if(fixture STREQUAL "codec")
-    add_dependencies("${test}" nativecodec codec_test)
+    add_dependencies("${test}" zfix-interop-nativecodec codec_test)
   elseif(fixture STREQUAL "dependency")
     add_dependencies("${test}" quickfixprobe)
   else()

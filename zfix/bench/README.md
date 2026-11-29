@@ -139,7 +139,7 @@ python3 zfix/bench/load.py \
 ```
 
 The default matrix includes all four initiator/acceptor pairings over TCP and
-verified TLS. Separate local peer processes use their ordinary libtool wrappers.
+verified TLS. The harness starts a separate process for each local peer.
 Each pairing receives the same profile parameters: scalar orders; group-heavy
 orders (32 parties/eight subparties); 4096 text bytes; fragmentation of text
 orders; recovery of one lost first-measured acknowledgement; and scalar overload
@@ -165,8 +165,8 @@ unavailable. Quantiles remain separate per session and repeat. Shared-window
 and sum-of-session order rates use client measured phases; wire rates use the complete case wall
 interval, including setup, warmup and teardown.
 
-The harness uses `wait4` to measure each local child, including the libtool
-wrapper's startup, warmup and shutdown. CPU/RSS therefore cover a broader interval
+The harness uses `wait4` to measure each local child, including startup,
+warmup and shutdown. CPU/RSS therefore cover a broader interval
 than the client's measured latency phase. The fork/exec RSS high-water mark can
 include an inherited pre-exec memory baseline, which can dominate small runs;
 it does not isolate workload resident memory. Local resources are reported for the
@@ -248,10 +248,9 @@ but cannot be mixed with annotated runs as if their topology were known.
 ## Separate allocation/copy diagnostics
 
 Add `--heaptrace /absolute/path/to/heaptrace.so` to repeat each case in a
-separate diagnostic process. The harness uses `libtool --mode=execute env` to
-set the observer environment only after resolving the real peer executable.
-Python, libtool and the relay are not preloaded. Diagnostic rows are excluded
-from timing results and must not be combined with ASan/Valgrind instrumentation.
+separate diagnostic process. The harness sets the observer environment for
+the configured peer executable. Use uninstrumented peers for these diagnostics
+and collect timing results separately.
 
 The Linux/glibc observer counts successful dynamic allocation calls, non-null
 free calls and memcpy/memmove calls, requested allocation bytes and copied bytes
@@ -265,9 +264,8 @@ For instrumented peers, use the mutually exclusive
 `--audittrace /absolute/path/to/audittrace.so` instead. The Linux x64/glibc audit
 observer uses `LD_AUDIT` without replacing the allocator, and ASan/LSan remain
 enabled. The harness installs `LD_AUDIT` and an absolute `ZFIX_AUDITTRACE_FILE`
-only for each real peer through `libtool --mode=execute env`; Python, libtool
-and the relay remain unobserved. It runs separate diagnostic copies of the same
-workload and excludes them from timing tables and the report reducer.
+for each peer process. It runs separate diagnostic copies of the same workload
+and excludes them from timing tables and the report reducer.
 
 The audit scope is main-namespace PLT entries from `la_preinit` through its exit
 hook. Selected entries are malloc/calloc/realloc/aligned_alloc/posix_memalign,
@@ -310,20 +308,21 @@ See [status](../STATUS.md) and [the plan](../../zfix_plan.md) for configuration,
 instrumentation scope and delivery evidence. Verification is scoped to Linux
 x64; ARM and Windows are outside this task.
 
-Use `zconfig -k PREFIX` to select the isolated QuickFIX installation.
+Set `quickfix_ROOT` to the isolated QuickFIX installation before configuring.
 
 The release example requires matching uninstrumented dependencies already
 available. With existing ASan artifacts, preserve sanitizer compile/link flags
 and label measurements accordingly instead of applying this example unchanged.
 
 ```sh
-./zconfig -L -G -P -k /tmp/zfix-qf-release/install /opt/z
-make -C zfix clean
-make -C zfix -j8
+export quickfix_ROOT=/tmp/zfix-qf-release/install
+./zconfig.sh --compiler clang --components fix --benchmark-modules zfix \
+  --interop-modules zfix --build-dir ../z-fix-benchmark --prefix /opt/z
+cmake --build ../z-fix-benchmark --target zfix-benchmark zfix-interop-tests --parallel 1
 ```
 
-This selects Clang for the Zfix-only build, reusing compatible dependencies. Repeat through
-the wrapper's GCC configuration for that compiler gate. Sanitizer configurations
+This selects Clang for the Zfix build and its dependencies. Select `--compiler gcc`
+and another build directory for the GCC compiler gate. Sanitizer configurations
 use their own instrumented SDK prefix and compiler/link flags, separate from
 release measurements; preserve each actual configuration and build log.
 
