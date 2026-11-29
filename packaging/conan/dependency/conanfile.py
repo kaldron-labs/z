@@ -4,8 +4,12 @@ import shlex
 
 from conan import ConanFile
 from conan.errors import ConanInvalidConfiguration
+from conan.tools.build.flags import (
+    architecture_flag, architecture_link_flag, build_type_flags,
+    build_type_link_flags, cppstd_flag, cstd_flag, libcxx_flags, threads_flags,
+)
+from conan.tools.env import Environment
 from conan.tools.files import check_sha256, copy
-from conan.tools.gnu import AutotoolsToolchain
 
 
 class ZDependency(ConanFile):
@@ -55,7 +59,36 @@ class ZDependency(ConanFile):
             raise ConanInvalidConfiguration("The pinned Linux source recipes require a native Linux build")
 
     def generate(self):
-        AutotoolsToolchain(self).generate()
+        env = Environment()
+        executables = self.conf.get("tools.build:compiler_executables", default={}, check_type=dict)
+        for language, variable in (("c", "CC"), ("cpp", "CXX"), ("asm", "AS")):
+            if language in executables:
+                env.define(variable, executables[language])
+
+        libcxx, abi = libcxx_flags(self)
+        sysroot = self.conf.get("tools.build:sysroot")
+        common = [architecture_flag(self), f"--sysroot={shlex.quote(sysroot)}" if sysroot else None]
+        common += threads_flags(self)
+        compile_flags = common + build_type_flags(self)
+        link_flags = common + [architecture_link_flag(self)] + build_type_link_flags(self.settings)
+        defines = self.conf.get("tools.build:defines", default=[], check_type=list)
+        if str(self.settings.build_type) in ("Release", "RelWithDebInfo", "MinSizeRel"):
+            defines = ["NDEBUG", *defines]
+        flags = {
+            "CPPFLAGS": [f"-D{define}" for define in [abi, *defines] if define],
+            "CFLAGS": [cstd_flag(self), *compile_flags],
+            "CXXFLAGS": [libcxx, cppstd_flag(self), *compile_flags],
+            "LDFLAGS": link_flags,
+        }
+        for variable, options in (("CFLAGS", ("cflags",)), ("CXXFLAGS", ("cxxflags",)),
+                                  ("LDFLAGS", ("sharedlinkflags", "exelinkflags"))):
+            for option in options:
+                flags[variable] += self.conf.get(f"tools.build:{option}", default=[], check_type=list)
+        linker_scripts = self.conf.get("tools.build:linker_scripts", default=[], check_type=list)
+        flags["LDFLAGS"] += [f"-T{shlex.quote(path)}" for path in linker_scripts]
+        for variable, values in flags.items():
+            env.append(variable, [value for value in values if value])
+        env.vars(self).save_script("z-dependency-build")
 
     def build(self):
         dependency, _, _, _ = self._pin()
