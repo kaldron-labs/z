@@ -37,8 +37,10 @@ targets using the module dependency graph and an eight-job GNU Make jobserver
 by default. `make test` runs the enabled modules' unit suites in order and
 stops at the first failure. `make itest` runs the unit suites first and
 then runs the modules' enabled integration and interoperability suites.
-Top-level, module, and suite test targets set `Z_LOGDIR` automatically for
-their tests and child processes.
+Run `make test` or `make itest` in a module directory to select that module.
+Run `make test` in a module's `test`, `itest`, or `interop` directory to
+select that suite alone. These entry points set `Z_LOGDIR` automatically for
+tests and child processes and default to the configured build tree's `logs` directory.
 Optional interoperability and benchmark targets have their own prerequisites;
 a passing default suite does not imply that every optional peer was exercised.
 

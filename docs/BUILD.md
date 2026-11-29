@@ -19,6 +19,8 @@ stopping at the first failure. `make itest` runs the unit suites before the
 enabled integration and interoperability suites. Automatic selection uses
 migrated suites for the configured components and skips optional suites with
 unavailable prerequisites. Explicit suite selectors remain required to pass.
+From a module root, `make test` and `make itest` select that module's suites.
+From its `test`, `itest`, or `interop` directory, `make test` selects that suite.
 `Z_BUILD_DIR` selects a configured directory other than the default GCC release
 directory. Use `make -j1` to run serially.
 

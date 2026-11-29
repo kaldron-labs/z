@@ -8,6 +8,8 @@ die() {
 
 mode=$1
 build=$2
+module=${3-}
+suite_directory=${4-}
 source=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
 cache=$build/CMakeCache.txt
 [ -r "$cache" ] || die "Configure $build using zconfig.sh or select a configured build with Z_BUILD_DIR."
@@ -44,9 +46,16 @@ case " ${MAKEFLAGS-} " in
 esac
 
 export Z_CMAKE_MAKE_MODE=$mode
+export Z_CMAKE_MAKE_MODULE=$module
+export Z_CMAKE_MAKE_SUITE=$suite_directory
 cmake -S "$source" -B "$build"
-cmake --build "$build" "$@"
+if [ -z "$module" ] || [ "$mode" = all ]; then
+  cmake --build "$build" "$@"
+fi
 [ "$mode" != all ] || exit 0
+if [ -n "$module" ] && [ ! -s "$build/ZMakeSuites.txt" ]; then
+  die "No $mode suites are enabled for $module${suite_directory:+/$suite_directory} in $build."
+fi
 while IFS= read -r suite; do
   cmake --build "$build" "$@" --target "$suite-tests"
   ctest --test-dir "$build" --parallel 1 --stop-on-failure --no-tests=error \
