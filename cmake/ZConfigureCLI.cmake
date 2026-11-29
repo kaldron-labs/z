@@ -273,11 +273,11 @@ endif()
 if(DEFINED qlog)
   string(APPEND compiler_arguments "-DZ_QUIC_QLOG=${qlog}\n")
 endif()
-file(WRITE "${Z_CLI_OUTPUT}/selection" "")
+file(WRITE "${Z_CLI_OUTPUT}/selection" "-DCMAKE_BUILD_TYPE=${build_type}\n")
 foreach(key IN ITEMS COMPONENTS DISABLED_COMPONENTS BUILD_PROFILE TEST_MODULES
     INTEGRATION_MODULES INTEROP_MODULES EXAMPLE_MODULES BENCHMARK_MODULES TLS_BROTLI PGXS_EXTENSIONS)
   file(APPEND "${Z_CLI_OUTPUT}/selection" "-DZ_${key}=${Z_${key}}\n")
 endforeach()
 file(WRITE "${Z_CLI_OUTPUT}/configure"
-  "-DCMAKE_BUILD_TYPE=${build_type}\n-DCMAKE_INSTALL_PREFIX=${prefix}\n-DZ_ASAN=${asan}\n${compiler_arguments}")
+  "-DCMAKE_INSTALL_PREFIX=${prefix}\n-DZ_ASAN=${asan}\n${compiler_arguments}")
 file(WRITE "${Z_CLI_OUTPUT}/host" "${host}\n${target}\n${compiler}\n${build_dir}\n")

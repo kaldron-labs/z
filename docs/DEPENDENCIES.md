@@ -62,6 +62,9 @@ To build Z and pinned dependency recipes from an offline Conan cache, see
   execute the build. The Linux source-root Make commands use
   [GNU Make](https://www.gnu.org/software/make/) 4.4 and Ninja 1.13 or later for
   the shared jobserver. Some standalone scripts still use [Perl](https://www.perl.org/).
+- Linux x86 Debug builds that include Zm use Valgrind's `helgrind.h` client
+  annotations. `zconfig.sh --build debug` and the Clang Debug ASan shortcut
+  `zconfig.sh -D` check for the headers.
 - A pkg-config-compatible tool for dependency discovery: either the original
   [pkg-config](https://www.freedesktop.org/wiki/Software/pkg-config/) or
   [pkgconf](https://github.com/pkgconf/pkgconf). Only one is required. The build

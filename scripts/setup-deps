@@ -9,7 +9,7 @@ Usage: setup-deps [--install] [--compiler gcc|clang] [-DNAME=VALUE ...]
 Check the native Linux prerequisites for a Z CMake selection.
   --install             Offer to install missing distribution packages
   --compiler COMPILER   Select gcc (default) or clang
-  -DNAME=VALUE          Pass a CMake component, profile, or role selection
+  -DNAME=VALUE          Pass a CMake build type, component, profile, or role selection
   --cmake-only          Check CMake before resolving a build selection
   -h, --help            Show this help
 HELP
@@ -42,7 +42,7 @@ prepare_selection() {
       -DZ_PG_CONFIG=*)
         Z_SETUP_PG_CONFIG=${option#*=}
         set -- "$@" "$option" ;;
-      -DZ_COMPONENTS=*|-DZ_DISABLED_COMPONENTS=*|-DZ_BUILD_PROFILE=*|\
+      -DCMAKE_BUILD_TYPE=*|-DZ_COMPONENTS=*|-DZ_DISABLED_COMPONENTS=*|-DZ_BUILD_PROFILE=*|\
       -DZ_TEST_MODULES=*|-DZ_INTEGRATION_MODULES=*|-DZ_INTEROP_MODULES=*|\
       -DZ_EXAMPLE_MODULES=*|-DZ_BENCHMARK_MODULES=*|-DZ_TLS_BROTLI=*|\
       -DZ_PB_CANONICAL_INTEROP=*|-DZ_PB_GO_INTEROP=*|-DZ_PGXS_EXTENSIONS=*)
@@ -138,6 +138,12 @@ CPP
     ncurses) "$pkg_config" --exists ncurses ;;
     terminfo) infocmp hz1500 >/dev/null && infocmp vt100 >/dev/null ;;
     threads) printf 'int main() { return 0; }\n' | link_cpp -pthread ;;
+    helgrind-headers)
+      link_cpp <<'CPP'
+#include <valgrind/helgrind.h>
+int main() { return 0; }
+CPP
+      ;;
     binutils)
       link_cpp -lbfd -liberty <<'CPP'
 #include <bfd.h>
@@ -209,6 +215,7 @@ packages_for() {
     binutils) packages='binutils-dev libiberty-dev|binutils-devel libiberty-devel|binutils|binutils-devel' ;;
     ck) packages='libck-dev|ck-devel|libck|libck-devel' ;;
     hwloc) packages='libhwloc-dev|hwloc-devel|hwloc|hwloc-devel' ;;
+    helgrind-headers) packages='valgrind|valgrind-devel|valgrind|valgrind-client-headers' ;;
     pcre) packages='libpcre3-dev|pcre-devel|pcre|pcre-devel' ;;
     c-ares) packages='libc-ares-dev|c-ares-devel|c-ares|c-ares-devel' ;;
     openssl) packages='libssl-dev|openssl-devel|openssl|libopenssl-devel' ;;
