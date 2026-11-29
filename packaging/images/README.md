@@ -55,3 +55,5 @@ docker load --input "zframework-fixtures-$version-linux-amd64.tar.gz"
 
 Use `docker image inspect --format '{{.Id}}' IMAGE` to compare a loaded image
 with the configuration digest in `manifest.json`.
+The release workflow loads the uploaded images in a separate job, checks their
+source digest and package inventories, and configures the foundation offline.

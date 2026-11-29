@@ -173,6 +173,37 @@ jobs:
           compression-level: 0
           retention-days: 30
 
+  verify-contributor-images:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: source-release
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: contributor-images-linux-amd64
+          path: contributor-images
+      - name: Verify downloaded contributor images offline
+        shell: bash
+        run: |
+          (cd release && sha256sum --check SHA256SUMS)
+          read -r source_sha _ < release/SHA256SUMS
+          cd contributor-images
+          sha256sum --check SHA256SUMS
+          jq -e --arg sha "$source_sha" '.source_archive_sha256 == $sha and .platform == "linux/amd64"' manifest.json
+          jq -er '.images[] | [.archive, .tag, .config_digest, .packages] | @tsv' manifest.json > "$RUNNER_TEMP/z-images.tsv"
+          while IFS=$'\t' read -r archive tag config packages; do
+            docker load --input "$archive"
+            test "$(docker image inspect --format '{{.Id}}' "$tag")" = "$config"
+            docker run --rm --network none "$tag" cat /usr/share/zframework/packages.tsv | cmp "$packages" -
+            test "$(docker run --rm --network none "$tag" cat /usr/share/zframework/source.sha256)" = "$source_sha"
+            docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp \
+              "$tag" cmake -S . -B /tmp/build -G Ninja -DZ_COMPONENTS=foundation
+          done < "$RUNNER_TEMP/z-images.tsv"
+
   windows-sdk:
     needs: verify
     runs-on: windows-2025
@@ -248,7 +279,7 @@ jobs:
 
   attest:
     if: github.ref_type == 'tag'
-    needs: verify
+    needs: [verify, verify-contributor-images]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
