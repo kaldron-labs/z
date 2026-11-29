@@ -62,6 +62,7 @@ it on failure.
 
 Use `--components u --consumer u` for the standalone Zu SDK, or
 `--components mcp --consumer mcp` to verify the MCP and JSON-RPC consumers.
+Use `--components 'tcp;quic' --consumer network` for TCP, TLS, QUIC, and D-Bus.
 Use `--components gtk --consumer gtk` for GTK or
 `--components db_sqlite_inspect --consumer sqlite-inspect` for the SQLite
 inspection extension. On Linux, `--components 'packet;utcp' --consumer packet`
