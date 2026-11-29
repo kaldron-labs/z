@@ -19,7 +19,14 @@ SELECTORS = {
     "integration": "Z_INTEGRATION_MODULES",
     "interop": "Z_INTEROP_MODULES",
 }
-BUILD_OUTPUT = re.compile(r"\.(?:a|bc|dll|dylib|exe|la|o|obj|so(?:\..*)?)$")
+BUILD_OUTPUT = re.compile(r"\.(?:a|bc|dll|dylib|exe|la|lo|o|obj|Plo|Po|so(?:\..*)?)$")
+FORBIDDEN_SOURCE_PATHS = {
+    ".deps", ".dirstamp", ".git", ".gitmodules", ".libs", "CMakeCache.txt", "Makefile.am",
+    "Makefile.in", "ar-lib", "autom4te.cache", "compile", "config.guess",
+    "config.cache", "config.log", "config.status", "config.sub", "configure", "configure.ac",
+    "configure.in", "depcomp", "install-sh", "libtool", "ltmain.sh", "m4",
+    "missing", "stamp-h1", "test-driver", "ylwrap",
+}
 SDK_INCLUDE = re.compile(r"(?m)^\s*#\s*include\s+<zlib/([^>]+)>")
 
 
@@ -44,10 +51,7 @@ def extract(archive, destination):
         for member in members:
             parts = Path(member.name).parts
             if (not member.isfile() or not parts or parts[0] != prefix or ".." in parts or
-                    any(path in parts for path in (".git", ".gitmodules", "CMakeCache.txt",
-                                                   "configure", "configure.ac", "Makefile.am",
-                                                   "Makefile.in", "aclocal.m4", "autom4te.cache",
-                                                   "libtool", "ltmain.sh", "m4")) or
+                    FORBIDDEN_SOURCE_PATHS.intersection(parts) or parts[-1].endswith(".m4") or
                     BUILD_OUTPUT.search(parts[-1])):
                 raise ValueError(f"invalid source archive entry: {member.name}")
         source.extractall(destination, filter="data")

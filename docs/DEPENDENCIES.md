@@ -162,9 +162,8 @@ and ordinary memory.
   driver used alongside `net_ring` in the software fixtures. Use a prefix
   beneath `$HOME` for the shared SDK. DPDK's EAL rejects driver paths under
   world-writable directories such as `/tmp` and `/var/tmp`.
-  Zconfig enables DPDK by default when its SDK passes the native probe. Use
-  `-K` to omit it.
-  Direct `configure` builds enable DPDK with `--with-dpdk=yes`.
+  Enable it with `--pkt-dpdk` in the configuration script or `pkt_dpdk` in
+  `Z_COMPONENTS`.
   The selected DPDK port requires its corresponding poll-mode driver.
   Bifurcated hardware and `net_af_packet` use the same kernel nftables ingress
   support and `CAP_NET_ADMIN` as AFP. Bifurcated ports also require PMD
@@ -173,7 +172,8 @@ and ordinary memory.
   Use the `rdma-core` source recipe above to install v65.0 into a private
   prefix. Put its `lib/pkgconfig` directory on `PKG_CONFIG_PATH` when
   configuring and make its shared libraries available to the runtime loader.
-  Use `zconfig -M` or `configure --with-mlx=yes` to enable the module.
+  Enable it with `--pkt-mlx` in the configuration script or `pkt_mlx` in
+  `Z_COMPONENTS`.
   A physical port requires the kernel mlx5 RDMA driver, access to its uverbs
   device, sufficient locked memory, `CAP_NET_RAW` for raw packet QPs, and
   `CAP_NET_ADMIN` for the ingress claim. The software `_loop` requires the
@@ -206,8 +206,8 @@ Native and independent-kernel fixtures also require ethtool, tcpdump and Python3
 | Dependency | Selection | Used for |
 | --- | --- | --- |
 | [SQLite](https://sqlite.org/) | `sqlite3 >= 3.37.0`; select the CMake `sqlite` bundle for the store and inspector. The Linux integration suite also needs the `sqlite3` CLI. | Zdb SQLite backing store |
-| [PostgreSQL](https://www.postgresql.org/) | `libpq >= 16`; wrapper enables it unless `-P`; direct configure requires `--with-pq=yes` | Zdb PostgreSQL backing store and PostgreSQL integration; extension builds also need server development headers/tools |
-| [GTK 3](https://www.gtk.org/) | `gtk+-3.0 >= 3.24.0`; wrapper enables it unless `-G`; direct configure uses `--with-gtk=yes` | ZGtk and GUI tooling |
+| [PostgreSQL](https://www.postgresql.org/) | `libpq >= 16`; use `--postgres` or select `db_pq` in `Z_COMPONENTS` | Zdb PostgreSQL backing store and PostgreSQL integration; extension builds also need server development headers/tools |
+| [GTK 3](https://www.gtk.org/) | `gtk+-3.0 >= 3.24.0`; use `--gtk` or select `gtk` in `Z_COMPONENTS` | ZGtk and GUI tooling |
 | [GNOME Keyring](https://gitlab.gnome.org/GNOME/gnome-keyring) / [Secret Service](https://specifications.freedesktop.org/secret-service/latest/) | Linux Vault keyring backend/service | Desktop credential storage and isolated Vault interoperability tests |
 
 GTK brings its normal transitive dependencies, including

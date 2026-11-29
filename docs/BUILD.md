@@ -188,6 +188,9 @@ its Windows executable. Qualify the target binaries on Windows.
 
 
 ## Dependencies & Configuration Notes
-Core dependencies include `libck`, `hwloc`, `pcre`, and OpenSSL libcrypto. Ztls builds its TLS 1.3 engine into `libZtls`, which provides Zquic's raw handshake driver. Canonical `flatbuffers` and `flatc` are used only by explicit FlatBuffers interop targets. Optional components include `libpq` (PostgreSQL) and `gtk+3`; enable/disable via `zconfig` (`-P`, `-G`) or `configure` flags.
-Direct configure callers supply the SDK flags for enabled features.
-Run `./configure --help` to list the switches and environment variables.
+Core dependencies include `libck`, `hwloc`, `pcre`, and OpenSSL libcrypto.
+Ztls builds its TLS 1.3 engine into `libZtls`, which provides Zquic's raw
+handshake driver. Canonical `flatbuffers` and `flatc` are used only by explicit
+FlatBuffers interoperability targets. For PostgreSQL and GTK, pass `--postgres`
+and `--gtk` to the configuration script or select `db_pq` and `gtk` in
+`Z_COMPONENTS`. Make dependency SDKs available to CMake through its search paths.
