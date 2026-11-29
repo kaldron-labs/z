@@ -15,6 +15,37 @@ using namespace ZuTestUtil;
 
 namespace ZmThreadExitTest_ {
 
+#ifdef _WIN32
+void joinAfterExit()
+{
+  ZuTestScope(joinAfterExit);
+
+  ZmSemaphore ready, stop;
+  ZmThread thread{[&ready, &stop]() {
+    ready.post();
+    stop.wait();
+  }};
+  ZuCheck(bool(thread));
+  if (!thread) return;
+  ready.wait();
+  auto tid = thread.tid();
+  auto observer = OpenThread(SYNCHRONIZE, FALSE, tid);
+  stop.post();
+  ZuCheck(bool(observer));
+  if (!observer) {
+    thread.join();
+    return;
+  }
+  auto observed = WaitForSingleObject(observer, INFINITE);
+  CloseHandle(observer);
+  ZuCheck(observed == WAIT_OBJECT_0);
+  if (observed != WAIT_OBJECT_0) return;
+  bool sameThread = GetThreadId(thread.context()->handle()) == tid;
+  ZuCheck(sameThread);
+  if (sameThread) ZuCheck(thread.join() == 0);
+}
+#endif
+
 class Worker {
 public:
   Worker() {
@@ -49,6 +80,10 @@ int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
+#ifdef _WIN32
+  using ZmThreadExitTest_::joinAfterExit;
+  ZuTestCall(joinAfterExit);
+#endif
   ZuCheck(ZmThreadExitTest_::Worker::instance()->started());
   // Deliberately leave the worker to its library cleanup, after application
   // globals have retired. Run under Valgrind to check the TLS exit ownership.

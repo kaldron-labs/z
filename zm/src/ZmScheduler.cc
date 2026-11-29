@@ -222,19 +222,7 @@ void ZmScheduler::serviceFn(unsigned sid, ServiceFn fn)
 
 void ZmScheduler::timer()
 {
-#ifdef _WIN32
-  const auto self = Zm::getTID();
-  auto ownsTimer = [this, self]() {
-    SpawnReadGuard guard(m_spawnLock);
-    return m_thread && m_thread.tid() == self;
-  };
-#endif
   for (;;) {
-#ifdef _WIN32
-    // A startup callback can stop and restart the scheduler before this
-    // control thread reaches the timer loop.
-    if (!ownsTimer() || state() == ZmEngineState::Stopped) return;
-#endif
     if (stopped()) return;
 
     {
@@ -252,9 +240,6 @@ void ZmScheduler::timer()
 	m_pending.wait();
     }
 
-#ifdef _WIN32
-    if (!ownsTimer() || state() == ZmEngineState::Stopped) return;
-#endif
     if (stopped()) return;
 
     ZuTime now = Zm::now();

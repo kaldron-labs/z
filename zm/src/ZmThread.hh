@@ -36,6 +36,10 @@
 #include <zlib/ZmFn.hh>
 #include <zlib/ZmTime.hh>
 
+#ifdef _WIN32
+#include <zlib/ZmAtomic.hh>
+#endif
+
 #include <zlib/ZtcThread.hh>
 
 #ifdef _MSC_VER
@@ -355,6 +359,9 @@ public:
   ~ZmThreadContext() noexcept {
     final();
     if (m_dtorFn) (*m_dtorFn)(m_lambda);
+#ifdef _WIN32
+    if (m_handle) CloseHandle(m_handle);
+#endif
   }
 
   void init();
@@ -423,7 +430,11 @@ private:
 
   void			*m_result = nullptr;
 
+#ifdef _WIN32
+  ZmAtomic<unsigned>	m_detached{0};
+#else
   bool			m_detached = false;
+#endif
   bool			m_published = false;
 };
 

@@ -72,13 +72,6 @@ void ZmTopology::error(int errNo)
   if (ErrorFn fn = instance()->m_errorFn) (*fn)(errNo);
 }
 
-#ifdef _WIN32
-struct HandleCloser : public ZmObject {
-  ~HandleCloser() { if (h) CloseHandle(h); }
-  HANDLE h = 0;
-};
-#endif
-
 struct ZmThread_Main {
   // Library/platform cleanup can still join workers. Their TLS key must
   // outlive those joins and the thread-context cleanup that follows them.
@@ -195,15 +188,11 @@ void ZmThreadContext_::init()
   m_rtLast = Zm::now();
 #else /* !_WIN32 */
   m_tid = GetCurrentThreadId();
-  DuplicateHandle(
-    GetCurrentProcess(),
-    GetCurrentThread(),
-    GetCurrentProcess(),
-    &m_handle,
-    0,
-    FALSE,
-    DUPLICATE_SAME_ACCESS);
-  ZmSpecific<HandleCloser>::instance()->h = m_handle;
+  // Managed threads already own the handle from _beginthreadex.
+  if (!m_handle)
+    DuplicateHandle(
+      GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &m_handle,
+      0, FALSE, DUPLICATE_SAME_ACCESS);
   m_rtLast = __rdtsc();
 #endif /* !_WIN32 */
 
@@ -399,10 +388,6 @@ ZmAPI unsigned __stdcall ZmThread_start(void *c_)
   return c->m_result = c->m_callFn(lambda);
 #else
   c->bind();
-  if (c->m_detached) {
-    CloseHandle(c->m_handle);
-    c->m_handle = 0;
-  }
   auto lambda = c->m_lambda;
   c->m_lambda = nullptr;
   c->m_result = c->m_callFn(lambda);
@@ -459,8 +444,9 @@ int ZmThread::join(void **status)
   m_context = nullptr;
   return r;
 #else
-  WaitForSingleObject(m_context->m_handle, INFINITE);
-  CloseHandle(m_context->m_handle);
+  // Keep the handle valid until other holders of the context release it.
+  if (WaitForSingleObject(m_context->m_handle, INFINITE) != WAIT_OBJECT_0)
+    return -1;
   if (status) *status = m_context->m_result;
   m_context = nullptr;
   return 0;
@@ -473,9 +459,9 @@ int ZmThreadContext::detach()
 #ifndef _WIN32
   return pthread_detach(m_pthread);
 #else
-  int r = CloseHandle(m_handle) ? 0 : -1;
-  m_handle = 0;
-  return r;
+  if (!m_handle) return -1;
+  m_detached = 1;
+  return 0;
 #endif
 }
 
