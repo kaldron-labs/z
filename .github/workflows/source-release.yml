@@ -110,8 +110,10 @@ jobs:
           cp "$RUNNER_TEMP/pcre-packages/"*.deb "$RUNNER_TEMP/pcre-packages/"*.ddeb "$RUNNER_TEMP/debian-sdk/"
           docker build --target debian-packager --build-arg "Z_VERSION=$version" \
             -t z-debian-packager -f packaging/images/Dockerfile "$RUNNER_TEMP/image-context"
+          image_id=$(docker image inspect --format '{{.Id}}' z-debian-packager)
           docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp \
             --env "Z_DEBIAN_MAINTAINER=$Z_DEBIAN_MAINTAINER" \
+            --env "Z_DEBIAN_BUILD_IMAGE=$image_id" \
             --volume "$RUNNER_TEMP/debian-sdk:/release" z-debian-packager sh -ec '
               cmake -S . -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
                 "-DZ_COMPONENTS=foundation;http;pkt_afp" -DZ_DEBIAN_PACKAGES=ON \
@@ -123,6 +125,8 @@ jobs:
               dpkg-query -W -f="\${binary:Package}\t\${Version}\n" > /tmp/dependencies.tsv
               packaging/release-manifest --build-info /tmp/build/ZBuildInfo.tsv \
                 --dependencies /tmp/dependencies.tsv --runtime "$(getconf GNU_LIBC_VERSION) with libstdc++" \
+                --source-sha256 "$(cat /usr/share/zframework/source.sha256)" \
+                --image "debian-packager=$Z_DEBIAN_BUILD_IMAGE" \
                 /release /release/*.deb /release/*.ddeb
             '
 
@@ -132,6 +136,8 @@ jobs:
           docker run --rm --network none --volume "$RUNNER_TEMP/debian-sdk:/release:ro" \
             z-source-base packaging/debian/verify-sdk /release /opt/z/source
           (cd "$RUNNER_TEMP/debian-sdk" && sha256sum --check SHA256SUMS)
+          read -r source_sha _ < "$RUNNER_TEMP/release/SHA256SUMS"
+          jq -e --arg sha "$source_sha" '.source_archive_sha256 == $sha' "$RUNNER_TEMP/debian-sdk/manifest.json"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -271,6 +277,12 @@ jobs:
       - name: Check contributor image digests
         working-directory: contributor-images
         run: sha256sum --check SHA256SUMS
+      - name: Check that both manifests use the qualified source archive
+        run: |
+          read -r source_sha _ < release/SHA256SUMS
+          for manifest in debian-sdk/manifest.json contributor-images/manifest.json; do
+            jq -e --arg sha "$source_sha" '.source_archive_sha256 == $sha' "$manifest"
+          done
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: |

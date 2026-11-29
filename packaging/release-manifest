@@ -49,6 +49,7 @@ def main():
     parser.add_argument("--dependencies", type=Path, required=True,
                         help="inventory of installed dependency versions")
     parser.add_argument("--runtime", required=True, help="C and C++ runtime used by the build")
+    parser.add_argument("--source-sha256", help="SHA256 of the source archive used for the build")
     parser.add_argument("--image", type=image_digest, action="append", default=[])
     parser.add_argument("output_dir", type=Path)
     parser.add_argument("artifacts", type=Path, nargs="+")
@@ -87,6 +88,10 @@ def main():
             "images": images,
             "artifacts": artifacts,
         }
+        if args.source_sha256 is not None:
+            if not re.fullmatch(r"[0-9a-f]{64}", args.source_sha256):
+                raise ValueError("invalid source archive SHA256")
+            manifest["source_archive_sha256"] = args.source_sha256
         args.output_dir.mkdir(parents=True, exist_ok=True)
         manifest_file.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
         checksums = {name: data["sha256"] for name, data in artifacts.items()}

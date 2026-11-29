@@ -30,6 +30,8 @@ separate containers. It runs the REST integration and interoperability suites
 in the [contributor image](images/), builds the FIX benchmark, and exports the
 image builds with their package inventories. The workflow keeps those artifacts
 and checksums for 30 days.
+The Debian and contributor image manifests record the digest of the source
+archive they used. The Debian manifest also identifies its build container.
 
 A `v<version>` tag must match `VERSION`. The tagged workflow also signs a
 GitHub build provenance attestation for the source archive, Debian packages,
