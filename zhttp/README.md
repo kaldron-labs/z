@@ -668,6 +668,16 @@ zhttp -3 force -c cert.pem --quic-migration=active \
   -o body https://localhost:8443/
 ```
 
+On Linux, select the native HTTP integration suite to exercise the client and
+server executables, connection lifecycle, fallback, and request and response
+streaming. The suite needs the OpenSSL command-line tool and uses loopback.
+
+```sh
+cmake -S . -B ../z-http-tests -G Ninja -DZ_COMPONENTS=http -DZ_INTEGRATION_MODULES=zhttp
+cmake --build ../z-http-tests --target zhttp-integration-tests --parallel 1
+ctest --test-dir ../z-http-tests -L '^zhttp-integration$' --no-tests=error --output-on-failure
+```
+
 The repeatable H2 interoperability gate runs the in-tree client/server pair,
 curl against `zhttpd`, and `zhttp` against Caddy.  When `h2spec`, `nghttp`, or
 `nghttpd` are already installed, it also runs those roles; absent optional
