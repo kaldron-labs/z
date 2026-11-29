@@ -109,9 +109,7 @@ CPP
         { [ "$go_major" -eq 1 ] && [ "$go_minor" -ge "$minimum_go_minor" ]; } ;;
     iproute2) have ip ;;
     time) [ -x /usr/bin/time ] ;;
-    zprove)
-      have_node && { zprove --version ||
-        node "${ZPROVE_JS:-$(node "$source_root/scripts/setup-zprove.mjs" --path)}" --version; } ;;
+    zprove) have_node && node "$source_root/scripts/setup-zprove.mjs" --find ;;
     ck) "$pkg_config" --exists 'ck >= 0.6' ;;
     hwloc) "$pkg_config" --exists 'hwloc >= 2' ;;
     pcre) "$pkg_config" --exists libpcre ;;
@@ -290,8 +288,8 @@ ensure() {
     printf '%s\n' 'Install the pinned protoc-gen-go and protoc-gen-go-grpc tools. See zgrpc/interop/README.md.' >&2
   fi
   [ "$install" = yes ] || die 'provision these prerequisites or run setup-deps --install'
-  if printf '%s\n' "$missing" | grep -qx zprove && have_node && have npm; then
-    node "$source_root/scripts/setup-zprove.mjs"
+  if printf '%s\n' "$missing" | grep -qx zprove && have_node && { have npm || have pnpm; }; then
+    node "$source_root/scripts/setup-zprove.mjs" --global
     missing=$(missing_capabilities "$@")
     [ -n "$missing" ] || return 0
   fi
@@ -324,7 +322,7 @@ ensure() {
     zypper) sudo zypper --non-interactive install -- $requested ;;
   esac || die 'package installation failed. Install the listed prerequisites and rerun setup-deps'
   case " $(printf '%s' "$missing" | tr '\n' ' ') " in
-    *' zprove '*) node "$source_root/scripts/setup-zprove.mjs" ;;
+    *' zprove '*) node "$source_root/scripts/setup-zprove.mjs" --global ;;
   esac
   missing=$(missing_capabilities "$@")
   [ -z "$missing" ] || die "required versions or capabilities are still unavailable:

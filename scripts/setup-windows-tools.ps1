@@ -9,7 +9,8 @@ param(
     [switch] $Foundation,
     [switch] $TLS,
     [switch] $Brotli,
-    [switch] $Offline
+    [switch] $Offline,
+    [switch] $PreferInstalled
 )
 
 $ErrorActionPreference = 'Stop'
@@ -77,11 +78,44 @@ function Set-ZGccManifestSpec([string] $Gcc) {
     [IO.File]::WriteAllText($specs, "*endfile:`n$resolved`n")
 }
 
+function Find-ZInstalledTool([string] $Name) {
+    :candidates foreach ($candidate in @(Get-Command "$Name.exe" -CommandType Application -All -ErrorAction SilentlyContinue)) {
+        $program = $candidate.Source
+        $versionOutput = & $program --version 2>$null
+        if ($LASTEXITCODE -ne 0) { continue }
+        $version = $versionOutput | Where-Object { $_ } | Select-Object -First 1
+        if (!$version) { continue }
+        switch ($Name) {
+            'cmake' { if ($version -notmatch '^cmake version (\d+\.\d+)' -or [Version] $Matches[1] -lt [Version] '3.25') { continue candidates } }
+            'node' { if ($version -notmatch '^v(\d+\.\d+)' -or [Version] $Matches[1] -lt [Version] '22.12') { continue candidates } }
+            { $_ -in 'gcc', 'clang' } {
+                $directory = Split-Path -Parent $program
+                $cxx = if ($Name -eq 'gcc') { Join-Path $directory 'g++.exe' } else { Join-Path $directory 'clang++.exe' }
+                if (!(Test-Path -LiteralPath $cxx -PathType Leaf)) { continue candidates }
+                $target = (& $program -dumpmachine 2>$null | Out-String).Trim()
+                if ($LASTEXITCODE -ne 0 -or $target -notmatch '^x86_64-.*(mingw32|windows-gnu)$') { continue candidates }
+                $macros = & $cxx -std=gnu++23 -dM -E -include _mingw.h -x c++ NUL 2>$null
+                if ($LASTEXITCODE -ne 0 -or !($macros -match '^#define _UCRT\b') -or
+                    !($macros -match '^#define __cpp_explicit_this_parameter\b')) { continue candidates }
+            }
+        }
+        return $program
+    }
+}
+
 if ($TestModules -and $Tools -notcontains 'node') { $Tools += 'node' }
 # Compiler bundles can also contain CMake and Ninja. Prefer the separately
 # pinned build tools whenever the selection requests them.
 $toolBins = foreach ($name in @('cmake', 'ninja', 'git', 'node', 'perl', 'gcc', 'clang')) {
     if ($name -notin $Tools) { continue }
+    if ($PreferInstalled) {
+        $installed = Find-ZInstalledTool $name
+        if ($installed) {
+            Write-Host "Using installed $name at $installed"
+            Split-Path -Parent $installed
+            continue
+        }
+    }
     $tool = $lock.$name
     $archive = Save-ZArchive $name $tool
     $revision = if ($name -eq 'gcc') { '-2' } else { '' }
@@ -126,7 +160,79 @@ function Initialize-ZGtkSdk([string] $Prefix) {
     if ($LASTEXITCODE) { throw 'Cannot compile the GTK MIME database' }
 }
 
+function Use-ZInstalledSdk([string] $Name, [string[]] $Requirements) {
+    $pkgConfig = if ($env:PKG_CONFIG) { $env:PKG_CONFIG.Trim('"') } else {
+        (Get-Command pkgconf.exe, pkg-config.exe -CommandType Application -ErrorAction SilentlyContinue |
+            Select-Object -First 1).Source
+    }
+    if (!$pkgConfig) { return $false }
+    $prefixes = @($env:CMAKE_PREFIX_PATH -split ';' | Where-Object { $_ })
+    $compiler = Get-Command gcc.exe, clang.exe -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($compiler) { $prefixes += Split-Path -Parent (Split-Path -Parent $compiler.Source) }
+    $previousPkgPath = $env:PKG_CONFIG_PATH
+    $pkgDirectories = foreach ($prefix in $prefixes) {
+        foreach ($directory in 'lib/pkgconfig', 'share/pkgconfig') {
+            $candidate = Join-Path $prefix $directory
+            if (Test-Path -LiteralPath $candidate -PathType Container) { $candidate }
+        }
+    }
+    $env:PKG_CONFIG_PATH = ((@($previousPkgPath -split ';') + @($pkgDirectories)) |
+        Where-Object { $_ } | Select-Object -Unique) -join ';'
+    $found = $false
+    try {
+        $modules = @(switch ($Name) {
+            'foundation' {
+                if (!$Requirements -or $Requirements -contains 'hwloc') { 'hwloc >= 2' }
+                if (!$Requirements -or $Requirements -contains 'pcre') { 'libpcre' }
+                if (!$Requirements -or $Requirements -contains 'c-ares') { 'libcares' }
+            }
+            'tls' { 'libcrypto >= 3.5' }
+            'brotli' { 'libbrotlienc'; 'libbrotlidec' }
+            'sqlite' { 'sqlite3 >= 3.37.0' }
+            'postgresql' { 'libpq >= 16' }
+            'gtk' { 'gtk+-3.0 >= 3.24.0' }
+        })
+        foreach ($module in $modules) {
+            & $pkgConfig --exists $module 2>$null
+            if ($LASTEXITCODE -ne 0) { return $false }
+            $prefix = (& $pkgConfig --variable=prefix ($module -split ' ')[0] 2>$null | Select-Object -First 1)
+            if ($prefix) { $prefixes += $prefix }
+        }
+        if ($Name -eq 'foundation') {
+            if (!$Requirements -or $Requirements -contains 'binutils') {
+                $bfd = $prefixes | Where-Object {
+                    (Test-Path -LiteralPath (Join-Path $_ 'include/bfd.h') -PathType Leaf) -and
+                    (Test-Path -LiteralPath (Join-Path $_ 'lib/libbfd.dll.a') -PathType Leaf) -and
+                    (Test-Path -LiteralPath (Join-Path $_ 'lib/libiberty.a') -PathType Leaf)
+                }
+                if (!$bfd) { return $false }
+            }
+            if (!$Requirements -or $Requirements -contains 'iconv') {
+                $iconv = $prefixes | Where-Object {
+                    (Test-Path -LiteralPath (Join-Path $_ 'include/iconv.h') -PathType Leaf) -and
+                    (Test-Path -LiteralPath (Join-Path $_ 'lib/libiconv.dll.a') -PathType Leaf)
+                }
+                if (!$iconv) { return $false }
+            }
+        }
+        $env:CMAKE_PREFIX_PATH = ($prefixes | Select-Object -Unique) -join ';'
+        foreach ($prefix in $prefixes) {
+            $bin = Join-Path $prefix bin
+            if ((Test-Path -LiteralPath $bin -PathType Container) -and ($env:PATH -split ';') -notcontains $bin) {
+                $env:PATH = "$env:PATH;$bin"
+            }
+        }
+        Write-Host "Using the installed $Name SDK"
+        $found = $true
+        return $true
+    } finally {
+        if (!$found) { $env:PKG_CONFIG_PATH = $previousPkgPath }
+    }
+}
+
 function Install-ZSdk($Name) {
+    if ($PreferInstalled -and (Use-ZInstalledSdk $Name $requirements)) { return }
     $sdkLockPath = Join-Path $PSScriptRoot "../packaging/dependencies/windows-$Name.json"
     $sdkLock = Get-Content -Raw -LiteralPath $sdkLockPath | ConvertFrom-Json
     $sdkId = (Get-FileHash -Algorithm SHA256 -LiteralPath $sdkLockPath).Hash.Substring(0, 16)
@@ -185,9 +291,10 @@ if ($Components -or $TestModules -or $Selection) {
     if ($requirements -contains 'openssl') { $TLS = $true }
     if ($requirements -contains 'zprove') {
         if ($Tools -notcontains 'node') {
-            & $PSCommandPath -Cache $Cache -Tools @('node') -Offline:$Offline
+            & $PSCommandPath -Cache $Cache -Tools @('node') -Offline:$Offline -PreferInstalled:$PreferInstalled
         }
         $zproveArgs = @('--cache', (Join-Path $Cache 'zprove'))
+        if ($PreferInstalled) { $zproveArgs += '--global' }
         if ($Offline) { $zproveArgs += '--offline' }
         $env:ZPROVE_JS = & node (Join-Path $PSScriptRoot 'setup-zprove.mjs') @zproveArgs
         if ($LASTEXITCODE -ne 0) { throw 'Cannot provision zprove' }

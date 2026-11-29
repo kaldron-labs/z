@@ -513,6 +513,14 @@ jobs:
           ctest --test-dir $probe --no-tests=error --output-on-failure
           if ($LASTEXITCODE) { throw 'Could not run the external SDK consumer' }
 
+          $env:Z_DEPENDENCY_CACHE = Join-Path $env:RUNNER_TEMP 'unused dependency cache'
+          $reuseBuild = Join-Path $env:RUNNER_TEMP 'existing SDKs'
+          ./zconfig.ps1 --non-interactive --components $components --build-dir $reuseBuild
+          if ($LASTEXITCODE) { throw 'Could not configure with the current tools and SDKs' }
+          if (Get-ChildItem -LiteralPath $env:Z_DEPENDENCY_CACHE -File -Recurse) {
+              throw 'Configuration duplicated an installed tool or SDK'
+          }
+
       - name: Verify the native Clang toolchain and Zu SDK
         shell: powershell
         run: |

@@ -7,20 +7,21 @@ Their READMEs describe individual entry points and coverage.
 
 ## Build and run
 
-Install Node.js 22.12 or later and npm, then provision the locked
-zprove release before configuring test suites. CMake and CTest use the cached
-copy. To run `zprove` directly, add its bin directory to your shell's `PATH`.
+Test suites need Node.js 22.12 or later and zprove. Configuration reuses a
+working npm, pnpm, or `PATH` installation of zprove. Interactive setup can
+install it into the user package manager's global prefix. See the
+[zprove installation instructions](https://github.com/kaldron-labs/zprove#install)
+to install the command yourself.
+
+For a build environment that pins the runner, provision Z's locked release:
 
 ```sh
-zprove_js=$(node scripts/setup-zprove.mjs)
-export PATH="$(dirname "$zprove_js")/../../.bin:$PATH"
+export ZPROVE_JS=$(node scripts/setup-zprove.mjs)
 ```
 
-Use `--cache DIRECTORY` to choose a cache and `--offline` to reuse it without
-fetching. CMake finds zprove in the default cache or at the path provided in
-`ZPROVE_JS`. The Windows PowerShell setup provisions both tools for selected suites.
-For a `zprove` command on your usual `PATH`, see the npm and pnpm commands in
-the [zprove installation instructions](https://github.com/kaldron-labs/zprove#install).
+Use `--cache DIRECTORY` to choose an archive staging directory and `--offline`
+to reuse the pinned release without fetching. `ZPROVE_JS` selects an exact CLI
+for CMake and CTest.
 
 From the repository root, after installing dependencies:
 

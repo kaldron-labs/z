@@ -27,15 +27,9 @@ $setup = Join-Path $sourceRoot 'scripts/setup-windows-tools.ps1'
 $cache = $env:Z_DEPENDENCY_CACHE
 if (!$cache) { $cache = Join-Path $env:LOCALAPPDATA 'Z/dependencies' }
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("z-configure-" + [Guid]::NewGuid().ToString('N'))
+$savedZprove = $env:ZPROVE_JS
 try {
-    $cmake = Get-Command cmake.exe -CommandType Application -ErrorAction SilentlyContinue |
-        Select-Object -First 1
-    if ($cmake) {
-        $version = (& $cmake.Source --version | Select-Object -First 1)
-        if ($version -notmatch '^cmake version ([0-9]+\.[0-9]+)' -or
-            [Version] $Matches[1] -lt [Version] '3.25') { $cmake = $null }
-    }
-    if (!$cmake) { & $setup -Cache $cache -Tools @('cmake') -Offline:$unattended }
+    & $setup -Cache $cache -Tools @('cmake') -Offline:$unattended -PreferInstalled
 
     [void] [IO.Directory]::CreateDirectory($scratch)
     $driver = Join-Path $sourceRoot 'cmake/ZConfigureCLI.cmake'
@@ -47,9 +41,9 @@ try {
     $selection = @(Get-Content -LiteralPath (Join-Path $scratch selection))
     $configure = @(Get-Content -LiteralPath (Join-Path $scratch configure))
     if ($target -ceq $buildHost) {
-        & $setup -Cache $cache -Tools @('cmake', 'ninja', $compiler) -Selection $selection -Offline:$unattended
-    } elseif (!(Get-Command ninja.exe -CommandType Application -ErrorAction SilentlyContinue)) {
-        & $setup -Cache $cache -Tools @('ninja') -Offline:$unattended
+        & $setup -Cache $cache -Tools @('cmake', 'ninja', $compiler) -Selection $selection -Offline:$unattended -PreferInstalled
+    } else {
+        & $setup -Cache $cache -Tools @('ninja') -Offline:$unattended -PreferInstalled
     }
     & cmake -S $sourceRoot -B $buildDir -G Ninja @selection @configure
     exit $LASTEXITCODE
@@ -57,5 +51,6 @@ try {
     [Console]::Error.WriteLine("zconfig: $($_.Exception.Message)")
     exit 1
 } finally {
+    $env:ZPROVE_JS = $savedZprove
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse }
 }

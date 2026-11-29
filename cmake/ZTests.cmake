@@ -102,48 +102,9 @@ function(z_add_selected_roles)
             CMAKE_MATCH_1 VERSION_LESS "22.12")
           message(FATAL_ERROR "Selected test suites require Node.js 22.12 or later")
         endif()
-        if(NOT ZPROVE_JS AND DEFINED ENV{ZPROVE_JS})
-          set(ZPROVE_JS "$ENV{ZPROVE_JS}")
-        endif()
         if(NOT ZPROVE_JS)
-          execute_process(COMMAND "${Z_NODE_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/setup-zprove.mjs" --path
-            OUTPUT_VARIABLE installed_zprove OUTPUT_STRIP_TRAILING_WHITESPACE)
-          if(EXISTS "${installed_zprove}")
-            set(ZPROVE_JS "${installed_zprove}")
-          endif()
-        endif()
-        if(CMAKE_HOST_WIN32)
-          find_file(ZPROVE_JS NAMES zprove.js
-            HINTS "$ENV{APPDATA}/npm/node_modules/zprove/bin"
-            NO_CMAKE_FIND_ROOT_PATH NO_CACHE)
-        endif()
-        if(NOT ZPROVE_JS)
-          foreach(manager IN ITEMS npm pnpm)
-            find_program(z_package_manager NAMES "${manager}" "${manager}.cmd"
-              NO_CACHE NO_CMAKE_FIND_ROOT_PATH)
-            if(z_package_manager)
-              if(manager STREQUAL "npm")
-                execute_process(COMMAND "${z_package_manager}" root --global
-                  OUTPUT_VARIABLE global_modules OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-                set(zprove_package "${global_modules}/zprove")
-              else()
-                execute_process(COMMAND "${z_package_manager}" list --global --json
-                  OUTPUT_VARIABLE installed_packages ERROR_QUIET)
-                string(JSON zprove_package ERROR_VARIABLE package_error
-                  GET "${installed_packages}" 0 dependencies zprove path)
-              endif()
-              if(EXISTS "${zprove_package}/bin/zprove.js")
-                set(ZPROVE_JS "${zprove_package}/bin/zprove.js")
-                break()
-              endif()
-            endif()
-            unset(z_package_manager)
-          endforeach()
-        endif()
-        if(NOT CMAKE_HOST_WIN32 AND NOT ZPROVE_JS)
-          find_program(ZPROVE_JS NAMES zprove
-            HINTS "$ENV{HOME}/.local/bin"
-            NO_CMAKE_FIND_ROOT_PATH NO_CACHE)
+          execute_process(COMMAND "${Z_NODE_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/setup-zprove.mjs" --find
+            OUTPUT_VARIABLE ZPROVE_JS OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
         endif()
         if(NOT EXISTS "${ZPROVE_JS}")
           message(FATAL_ERROR "Selected test suites require zprove. See docs/DEPENDENCIES.md or set ZPROVE_JS.")

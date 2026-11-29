@@ -2,8 +2,12 @@
 
 ## PowerShell and CMake
 
+Use `./zconfig.ps1` for normal development. It checks `PATH` for compatible
+native tools and uses installed SDKs visible through pkg-config or
+`CMAKE_PREFIX_PATH`. It provisions missing dependencies for the selection.
+
 From the repository root, run the dependency setup in the PowerShell session
-that will run CMake.
+that will run CMake to provision a pinned toolchain and SDK for release checks.
 
 ```powershell
 ./scripts/setup-windows-tools.ps1 -Cache "$env:LOCALAPPDATA/ZFramework/cache" -Foundation
