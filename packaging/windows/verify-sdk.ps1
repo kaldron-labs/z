@@ -2,7 +2,10 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $Archive,
     [Parameter(Mandatory = $true)]
-    [string] $Cache
+    [string] $Cache,
+
+    [ValidatePattern('^[0-9a-fA-F]{64}$')]
+    [string] $SourceSha256
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,6 +38,9 @@ try {
     if ($manifest.build.version -cne $release -or $manifest.runtime -cne 'UCRT' -or
         $manifest.build.components -cnotcontains 'http') {
         throw 'Expected the matching Windows UCRT HTTP SDK'
+    }
+    if ($SourceSha256 -and $manifest.source_archive_sha256 -cne $SourceSha256.ToLowerInvariant()) {
+        throw 'Windows SDK source archive digest mismatch'
     }
     $locks = Join-Path $root 'packaging/dependencies'
     foreach ($lock in Get-ChildItem -LiteralPath $locks -Filter 'windows-*.json') {

@@ -10,11 +10,9 @@ permissions:
   contents: read
 
 jobs:
-  verify:
+  source:
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
-    env:
-      Z_DEBIAN_MAINTAINER: 'Huw Rogers <hrogers@kaldron.io>'
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -32,13 +30,37 @@ jobs:
           replica=$(packaging/source-archive "$RUNNER_TEMP/replica")
           cmp "$archive" "$replica"
           rm -f -- "$replica"
-          mkdir -p "$RUNNER_TEMP/image-context/pcre" "$RUNNER_TEMP/dependency-cache"
-          cp "$archive" "$RUNNER_TEMP/image-context/zframework.tar.xz"
           (cd "$RUNNER_TEMP/release" && sha256sum "$(basename -- "$archive")" > SHA256SUMS)
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: source-release
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+  verify:
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      Z_DEBIAN_MAINTAINER: 'Huw Rogers <hrogers@kaldron.io>'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: source-release
+          path: ${{ runner.temp }}/release
 
       - name: Build the original PCRE packages
         shell: bash
         run: |
+          (cd "$RUNNER_TEMP/release" && sha256sum --check SHA256SUMS)
+          mkdir -p "$RUNNER_TEMP/image-context/pcre" "$RUNNER_TEMP/dependency-cache"
+          cp "$RUNNER_TEMP/release/zframework-$(cat VERSION).tar.xz" "$RUNNER_TEMP/image-context/zframework.tar.xz"
           docker build --target pcre-builder -t z-pcre-builder -f packaging/images/Dockerfile "$RUNNER_TEMP/image-context"
           user=(--user "$(id -u):$(id -g)" --env HOME=/tmp)
           mounts=(--volume "$PWD:/source:ro" --volume "$RUNNER_TEMP:/work")
@@ -93,14 +115,6 @@ jobs:
               zprove_js=$(node scripts/setup-zprove.mjs --offline)
               node packaging/tests/tap-residue.mjs "$zprove_js"
             '
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: source-release
-          path: ${{ runner.temp }}/release
-          if-no-files-found: error
-          compression-level: 0
-          retention-days: 30
 
       - name: Build the Debian SDK from the qualified source archive
         shell: bash
@@ -381,7 +395,7 @@ jobs:
           done < "$RUNNER_TEMP/z-images.tsv"
 
   windows-sdk:
-    needs: verify
+    needs: source
     runs-on: windows-2025
     timeout-minutes: 180
     steps:
@@ -444,9 +458,10 @@ jobs:
           if (Get-ChildItem -LiteralPath (Join-Path $build 'logs') -Directory -Filter 'work-*') {
               throw 'Successful Windows tests retained TAP working directories'
           }
-          $sdk = ./packaging/windows/package-sdk.ps1 -BuildDirectory $build -OutputDirectory $output |
+          $sdk = ./packaging/windows/package-sdk.ps1 -BuildDirectory $build -OutputDirectory $output `
+              -SourceSha256 $hash |
               Select-Object -Last 1
-          ./packaging/windows/verify-sdk.ps1 -Archive $sdk -Cache $cache
+          ./packaging/windows/verify-sdk.ps1 -Archive $sdk -Cache $cache -SourceSha256 $hash
           $changes = @(Compare-Object $inventory @(Get-SourceInventory $source))
           if ($changes.Count) {
               $changes | Format-Table
@@ -497,9 +512,17 @@ jobs:
           ctest --test-dir $probe --no-tests=error --output-on-failure
           if ($LASTEXITCODE) { throw 'Could not run the external SDK consumer' }
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: windows-sdk-x64-gcc
+          path: ${{ runner.temp }}/z-sdk
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
   attest:
     if: github.ref_type == 'tag'
-    needs: [verify, verify-optional-sdk, verify-http-sanitizers, verify-fix-interop, verify-contributor-images]
+    needs: [verify, verify-optional-sdk, verify-http-sanitizers, verify-fix-interop, verify-contributor-images, windows-sdk]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -523,17 +546,35 @@ jobs:
         run: sha256sum --check SHA256SUMS
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
+          name: windows-sdk-x64-gcc
+          path: windows-sdk
+      - name: Check Windows SDK candidate digest
+        working-directory: windows-sdk
+        run: sha256sum --check zframework-*-windows-x64-gcc.zip.sha256
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
           name: contributor-images-linux-amd64
           path: contributor-images
       - name: Check contributor image digests
         working-directory: contributor-images
         run: sha256sum --check SHA256SUMS
-      - name: Check that both manifests use the qualified source archive
+      - name: Check that the manifests use the qualified source archive
         run: |
           read -r source_sha _ < release/SHA256SUMS
           for manifest in debian-sdk/manifest.json contributor-images/manifest.json; do
             jq -e --arg sha "$source_sha" '.source_archive_sha256 == $sha' "$manifest"
           done
+          python3 - "$source_sha" windows-sdk/zframework-*-windows-x64-gcc.zip <<'PY'
+          import json
+          import sys
+          import zipfile
+
+          source_sha, archive = sys.argv[1:]
+          with zipfile.ZipFile(archive) as package:
+              entries = [entry for entry in package.namelist() if entry.removeprefix("./") == "manifest.json"]
+              if len(entries) != 1 or json.loads(package.read(entries[0])).get("source_archive_sha256") != source_sha:
+                  sys.exit("Windows SDK source archive digest mismatch")
+          PY
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: |
@@ -541,5 +582,6 @@ jobs:
             debian-sdk/*.deb
             debian-sdk/*.ddeb
             debian-sdk/manifest.json
+            windows-sdk/*.zip
             contributor-images/*.tar.gz
             contributor-images/manifest.json

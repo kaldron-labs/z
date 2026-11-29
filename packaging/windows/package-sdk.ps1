@@ -2,7 +2,10 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $BuildDirectory,
     [Parameter(Mandatory = $true)]
-    [string] $OutputDirectory
+    [string] $OutputDirectory,
+
+    [ValidatePattern('^[0-9a-fA-F]{64}$')]
+    [string] $SourceSha256
 )
 
 $ErrorActionPreference = 'Stop'
@@ -76,6 +79,7 @@ try {
     }
     $metadata.components = $metadata.components -split ';'
     $manifest = [ordered] @{ build = $metadata; runtime = 'UCRT'; dependency_locks = $locks }
+    if ($SourceSha256) { $manifest.source_archive_sha256 = $SourceSha256.ToLowerInvariant() }
     [IO.File]::WriteAllText((Join-Path $stage 'manifest.json'), ($manifest | ConvertTo-Json -Depth 5),
         [Text.UTF8Encoding]::new($false))
 
