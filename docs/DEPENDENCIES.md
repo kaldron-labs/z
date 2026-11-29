@@ -336,8 +336,7 @@ The pinned version, source/dictionary checksums and SSL build helper are in
 [zfix/interop](../zfix/interop/README.md). Build prerequisites are CMake, a C++17
 compiler, OpenSSL development files, curl, tar and SHA-256 tools. The helper
 uses a caller-selected installation root and verifies the canonical FIX 4.4
-dictionary. Configure `--with-quickfix=PREFIX` to enable the independent codec
-fixture (or `--with-quickfix=yes` with pkg-config); omit it for the production
-build. `QUICKFIX_DICT` selects the canonical FIX44.xml path. The runner verifies
-the pinned dictionary checksum. Dependency setup and codec checks alone do not
-satisfy the live interoperability gate.
+dictionary. For CMake interoperability tests on Linux, set `quickfix_ROOT` to
+the installed SDK and select `Z_INTEROP_MODULES=zfix`. For the Autotools
+baseline, configure with `--with-quickfix=PREFIX` and use `QUICKFIX_DICT` for a
+separate copy of the pinned dictionary.

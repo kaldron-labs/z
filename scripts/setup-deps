@@ -123,6 +123,9 @@ CPP
       [ "${flatc_version%%.*}" -ge 24 ] ;;
     protobuf) "$pkg_config" --exists 'protobuf >= 25' ;;
     sqlite) "$pkg_config" --exists 'sqlite3 >= 3.37.0' ;;
+    quickfix)
+      (cd "$probe" && cmake --find-package -DNAME=quickfix -DCOMPILER_ID=GNU -DLANGUAGE=CXX -DMODE=EXIST)
+      ;;
     libpq) "$pkg_config" --exists 'libpq >= 16' ;;
     gtk) "$pkg_config" --exists 'gtk+-3.0 >= 3.24.0' ;;
     pgxs)
@@ -224,7 +227,7 @@ packages_for() {
     iproute2) packages='iproute2|iproute|iproute2|iproute2' ;;
     python3) packages='python3|python3|python|python3' ;;
     python-cryptography) packages='python3-cryptography|python3-cryptography|python-cryptography|python3-cryptography' ;;
-    openonload) return 0 ;;
+    openonload|quickfix) return 0 ;;
     *) printf '%s\n' "$1"; return ;;
   esac
   printf '%s\n' "$packages" | cut -d '|' -f "$column"
@@ -262,6 +265,9 @@ ensure() {
   missing=$(missing_capabilities "$@")
   [ -n "$missing" ] || return 0
   printf 'Missing prerequisites:\n%s\n' "$missing" >&2
+  if printf '%s\n' "$missing" | grep -qx quickfix; then
+    printf '%s\n' 'Build the pinned QuickFIX fixture SDK and set quickfix_ROOT. See docs/DEPENDENCIES.md.' >&2
+  fi
   [ "$install" = yes ] || die 'provision these prerequisites or run setup-deps --install'
   if printf '%s\n' "$missing" | grep -qx zprove && have_node && have npm; then
     node "$source_root/scripts/setup-zprove.mjs"

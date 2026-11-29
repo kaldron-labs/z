@@ -2,6 +2,7 @@
 """Check the patched independent SDK with real TCP/TLS sessions and JSON output."""
 import argparse
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -61,7 +62,8 @@ def main():
         print(result.stdout, end="", flush=True)
         if result.returncode:
             raise AssertionError(f"TAP probe exited {result.returncode}; see {root / 'probe.log'}")
-        checked = subprocess.run(["zprove", "--exec", "cat", str(root / "probe.tap")],
+        zprove = ["node", os.environ["ZPROVE_JS"]] if os.environ.get("ZPROVE_JS") else ["zprove"]
+        checked = subprocess.run([*zprove, "--exec", "cat", str(root / "probe.tap")],
                                  capture_output=True, text=True, timeout=20)
         (root / "tap-check.log").write_text(checked.stdout + checked.stderr)
         assert checked.returncode == 0, "invalid or failing TAP plan"

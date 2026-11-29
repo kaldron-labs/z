@@ -20,5 +20,9 @@ if ! "$zfix_peer" "$zfix_dict" "$zfix_tmp/order.fix" "$zfix_tmp/groups.fix" \
   cat "$zfix_tmp/peer.tap"
   exit 1
 fi
-zprove --exec cat "$zfix_tmp/peer.tap"
+if test -n "${ZPROVE_JS-}"; then
+  node "$ZPROVE_JS" --exec cat "$zfix_tmp/peer.tap"
+else
+  zprove --exec cat "$zfix_tmp/peer.tap"
+fi
 "$zfix_native" --check-frames "$zfix_tmp"

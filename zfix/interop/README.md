@@ -58,6 +58,23 @@ root, the helper installs the SDK under that root's `install` directory and
 reports the dictionary in the pinned source directory. QuickFIX is a fixture
 dependency.
 
+On Linux, select the QuickFIX interoperability suite in a separate CMake
+build directory. The installed package supplies the pinned dictionary. Set
+`Z_QUICKFIX_DICTIONARY` at CMake configuration time to use a separate copy.
+
+```sh
+export quickfix_ROOT="$HOME/.local/z-quickfix"
+./zconfig.sh --non-interactive --components fix --interop-modules zfix \
+  --build-dir ../z-fix-interop
+cmake --build ../z-fix-interop --target zfix-interop-tests --parallel 1
+ctest --test-dir ../z-fix-interop -L '^zfix-interop$' --output-on-failure
+```
+
+The CMake suite runs the independent codec, load, and dependency checks, the
+process and fault matrices, and the security, duplicate, lifecycle, and probe
+fixtures. CTest provides a separate temporary directory for each case and
+prints its path on failure.
+
 The first upstream SDK build emits OpenSSL deprecation warnings. Repository-owned
 helper/framework builds are warning-free. One early provisional SDK TCP process
 ended with SIGSEGV without a core; its cause remains undiagnosed. It did not recur
