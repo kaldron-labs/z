@@ -1,0 +1,80 @@
+param(
+    [Parameter(Mandatory = $true)]
+    [string] $Archive,
+    [Parameter(Mandatory = $true)]
+    [string] $Cache
+)
+
+$ErrorActionPreference = 'Stop'
+
+function Invoke-ZNative([string] $Program, [string[]] $Arguments) {
+    & $Program @Arguments
+    if ($LASTEXITCODE) { throw "$Program failed with exit code $LASTEXITCODE" }
+}
+
+$root = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '../..')).FullName
+$release = (Get-Content -Raw -LiteralPath (Join-Path $root VERSION)).Trim()
+$package = Get-Item -LiteralPath $Archive
+$name = "zframework-$release-windows-x64-gcc.zip"
+if ($package.Name -cne $name) { throw "Expected $name" }
+$checksum = (Get-Content -Raw -LiteralPath "$($package.FullName).sha256").Trim()
+$hash = (Get-FileHash -LiteralPath $package.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($checksum -cne "$hash  $name") { throw "SHA256 checksum mismatch for $name" }
+
+$work = Join-Path ([IO.Path]::GetTempPath()) ('Z SDK check ' + [Guid]::NewGuid().ToString('N'))
+$sdk = Join-Path $work 'relocated SDK'
+$savedPath = $env:PATH
+$savedPrefix = $env:CMAKE_PREFIX_PATH
+$savedPkg = $env:PKG_CONFIG
+$savedPkgPath = $env:PKG_CONFIG_PATH
+$passed = $false
+try {
+    [void] [IO.Directory]::CreateDirectory($sdk)
+    Invoke-ZNative "$env:SystemRoot/System32/tar.exe" @('-xf', $package.FullName, '-C', $sdk)
+    $manifest = Get-Content -Raw -LiteralPath (Join-Path $sdk 'manifest.json') | ConvertFrom-Json
+    if ($manifest.build.version -cne $release -or $manifest.runtime -cne 'UCRT' -or
+        $manifest.build.components -cnotcontains 'http') {
+        throw 'Expected the matching Windows UCRT HTTP SDK'
+    }
+    $locks = Join-Path $root 'packaging/dependencies'
+    foreach ($lock in Get-ChildItem -LiteralPath $locks -Filter 'windows-*.json') {
+        $expected = (Get-FileHash -LiteralPath $lock.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($manifest.dependency_locks.($lock.Name) -cne $expected) {
+            throw "Dependency lock mismatch for $($lock.Name)"
+        }
+    }
+
+    $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+    $env:CMAKE_PREFIX_PATH = ''
+    $env:PKG_CONFIG = ''
+    $env:PKG_CONFIG_PATH = ''
+    & (Join-Path $root 'scripts/setup-windows-tools.ps1') -Cache $Cache `
+        -Tools @('cmake', 'ninja', 'gcc') -Components @('http') -Offline
+    $env:PATH = "$(Join-Path $sdk bin);$env:PATH"
+    $env:CMAKE_PREFIX_PATH = "$sdk;$env:CMAKE_PREFIX_PATH"
+    $env:PKG_CONFIG_PATH = "$(Join-Path $sdk 'lib/pkgconfig');$env:PKG_CONFIG_PATH"
+
+    $consumer = Join-Path $work 'HTTP consumer'
+    Copy-Item -LiteralPath (Join-Path $root 'packaging/tests/http') -Destination $consumer -Recurse
+    $config = Join-Path $sdk 'lib/cmake/ZFramework'
+    foreach ($mode in @('OFF', 'ON')) {
+        $build = Join-Path $work "consumer-$mode"
+        $configure = @('-S', $consumer, '-B', $build, '-G', 'Ninja', "-DZ_CONSUMER_PKG_CONFIG=$mode")
+        if ($mode -ceq 'OFF') { $configure += "-DZFramework_DIR=$config" }
+        Invoke-ZNative cmake.exe $configure
+        Invoke-ZNative cmake.exe @('--build', $build, '--parallel', '1')
+        Invoke-ZNative ctest.exe @('--test-dir', $build, '--no-tests=error', '--output-on-failure')
+    }
+    $passed = $true
+    Write-Output 'Windows SDK checksum, dependency locks, and relocated HTTP consumers passed'
+} finally {
+    $env:PATH = $savedPath
+    $env:CMAKE_PREFIX_PATH = $savedPrefix
+    $env:PKG_CONFIG = $savedPkg
+    $env:PKG_CONFIG_PATH = $savedPkgPath
+    if ($passed) {
+        Remove-Item -LiteralPath $work -Recurse
+    } elseif (Test-Path -LiteralPath $work) {
+        Write-Host "Windows SDK verification retained at $work"
+    }
+}

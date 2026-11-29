@@ -1,0 +1,47 @@
+# Windows SDK packages
+
+The x64 Windows SDK recipe produces a ZIP containing the selected Z DLLs,
+MinGW-w64 import libraries, public headers, build metadata, and the UTF-8
+manifest object. The native UCRT dependency cache supplies the matching
+toolchain and third-party libraries. The ZIP ships the Z files and records the
+dependency locks in its manifest.
+
+Extract the source release. Provision its pinned Windows toolchain and SDKs
+from PowerShell. After the cache is populated, use the same selection in an
+offline session.
+
+```powershell
+$cache = "$env:LOCALAPPDATA/Z/dependencies"
+./scripts/setup-windows-tools.ps1 -Cache $cache -Components http -TestModules zhttp
+```
+
+```powershell
+./scripts/setup-windows-tools.ps1 -Cache $cache -Components http -TestModules zhttp -Offline
+cmake --preset mingw-release -DZ_COMPONENTS=http -DZ_TEST_MODULES=zhttp
+cmake --build --preset mingw-release --parallel 1
+cmake --build --preset mingw-release --parallel 1 --target zhttp-unit-tests
+ctest --preset mingw-release -L '^zhttp-unit$' --output-on-failure
+./packaging/windows/package-sdk.ps1 -BuildDirectory "../$(Split-Path -Leaf $PWD)-build/mingw-release" `
+    -OutputDirectory ../release
+```
+
+Provision the matching dependency cache in the consumer session. Extract the
+ZIP into the installation directory, add its `bin` directory to `PATH`, and
+point CMake at the installation with `CMAKE_PREFIX_PATH`. For pkg-config,
+prepend the installation's `lib/pkgconfig` directory to `PKG_CONFIG_PATH`.
+The `packaging/tests/http` consumer can exercise either interface.
+
+Verify the HTTP SDK ZIP in a new PowerShell session using the populated cache.
+The verifier checks the checksum and dependency locks, then builds and runs the
+HTTP sample against an extracted SDK in a path containing spaces. It exercises
+both CMake and pkg-config.
+
+```powershell
+$cache = "$env:LOCALAPPDATA/Z/dependencies"
+$release = (Get-Content -Raw ./VERSION).Trim()
+./packaging/windows/verify-sdk.ps1 -Archive "../release/zframework-$release-windows-x64-gcc.zip" -Cache $cache
+```
+
+The [release workflow](../../.github/workflows/source-release.yml) runs the
+HTTP SDK checks on a Windows runner using the checksummed source archive.
+Clean-host qualification is required before publishing Windows SDK binaries.

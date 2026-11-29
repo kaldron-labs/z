@@ -23,6 +23,10 @@ The SDK uses native UCRT packages from the MSYS2 package repository and a
 standalone WinLibs compiler. `mingw_bfd_dll.ps1` generates the BFD and SFrame
 DLLs and matching import libraries from the pinned Binutils archives. The
 PowerShell workflow requires neither an MSYS2 installation nor an MSYS2 shell.
+The GCC setup adjusts WinLibs' default manifest lookup for cache paths that
+contain spaces and preserves that executable manifest.
+
+See [Windows SDK packages](../packaging/windows/README.md) for the ZIP recipe.
 
 ## Autotools baseline
 
