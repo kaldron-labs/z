@@ -106,13 +106,7 @@ static ZtString<> executableDir(const char *argv0)
   if (!argv0 || !argv0[0]) return ".";
   ZuCSpan arg0{argv0};
   if (!hasDirSep(arg0)) return ".";
-  ZtString<> dir = pathDirname(pathAbs(arg0).cspan());
-#ifndef _WIN32
-  ZiFile::Path p;
-  p << dir;
-  if (ZiFile::leafname(p) == ".libs") return ZiFile::dirname(p);
-#endif
-  return dir;
+  return pathDirname(pathAbs(arg0).cspan());
 }
 
 static void shellQuote(ZtString<> &s, ZuCSpan value)
@@ -185,7 +179,7 @@ struct CaseScript {
   {
     ring = ZiTestResidue::uniqueName("ring");
     ZiTestResidue::addShm(Zi::Name{ring});
-    exe << matrixDir << "/../test/ZiRingTest";
+    exe << matrixDir << "/ZiRingTest";
     log = temp.log;
     ready << temp.log << ".ready";
     text <<

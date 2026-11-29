@@ -87,7 +87,7 @@ jobs:
               ' sh "$(id -u)" "$(id -g)" packaging/verify-source-archive "$archive" "$@"
           }
           verify_archive z-source-base
-          verify_archive "zframework-fixtures:$version" --suite unit:zu
+          verify_archive "zframework-fixtures:$version" --suite unit:zu --suite integration:zi
           docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp \
             "zframework-fixtures:$version" sh -ec '
               zprove_js=$(node scripts/setup-zprove.mjs --offline)

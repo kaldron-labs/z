@@ -27,6 +27,16 @@ write beneath `r.Directory` or `r.Path("name")`. The helper's `t.Cleanup`
 observes `t.Failed()` after later cleanup callbacks have run. Consumer Go
 modules use a local `replace` directive to point at this directory.
 
+Select `zi` integration to build and run the residue, heap, and hash tests.
+On Linux the suite also runs the shared-memory ring matrix and the shell and
+Python residue checks. Go 1.22 or later enables the Go residue checks on Linux.
+
+```sh
+cmake --preset gcc-release -DZ_INTEGRATION_MODULES=zi
+cmake --build --preset gcc-release --target zi-integration-tests
+ctest --preset gcc-release -L '^zi-integration$' --no-tests=error --output-on-failure
+```
+
 The QIR runner `scripts/qir-run-local` publishes results below
 `zhttp/interop/qir-results` by default, or at its caller's `--out` path.
 Those are explicit results rather than test residue and are retained until
@@ -35,11 +45,8 @@ QIR output path, or runner-owned `/logs` mount.
 
 ## Heap tuning
 
-Build the configured module tree using the job counts in
-[heaptune.md](../../heaptune.md), then run `./zi/itest/zheaptune` or
-`zprove -v ./zi/itest/zheaptune`. It also runs from `make -C zi/itest test`
-and `make -C zi test`. The `zheapwork` fixture is built alongside the TAP
-driver and is launched by it; it is not a standalone TAP driver.
+Run the `zheaptune` CTest case to focus on heap tuning. The `zheapwork`
+fixture is built alongside the TAP driver, which launches it as a child.
 Set `Z_HEAPTUNE_CASE` to a case name (for example `cold`, `selective`, or
 `cpuset`) to run that case alone. Unknown names fail the driver.
 Use separate `Z_LOGDIR` roots when running multiple copies concurrently;
@@ -75,12 +82,10 @@ To instrument both the parent and children, for example:
 
 ```sh
 Z_HEAPTUNE_TIMEOUT=120 \
-Z_HEAPTUNE_CHILD='libtool exec valgrind --leak-check=full --error-exitcode=99' \
-  libtool exec valgrind --leak-check=full --error-exitcode=99 ./zi/itest/zheaptune
+Z_HEAPTUNE_CHILD='valgrind --leak-check=full --error-exitcode=99' \
+  valgrind --leak-check=full --error-exitcode=99 ../z-build/gcc-release/bin/zheaptune
 ```
 
-Use the configured build's `libtool` by absolute path if it is not on `PATH`.
-Never launch `.libs` binaries directly.
 ## Hash tuning
 
 The `zhashtune` TAP driver launches `zhashwork` in fresh processes, starting
@@ -90,10 +95,8 @@ while its workload tables remain registered. Only `bits` changes: a resized
 run exports its final bits; a run without resizing uses the retained peak
 and headroom, allowing shrinkage below the default.
 
-Once rebuilding is resumed, build with Clang/debug, `-j8` through `ztc` and
-`-j4` thereafter, then run `./zi/itest/zhashtune` or
-`zprove -v ./zi/itest/zhashtune`. It is also included in `make -C zi/itest test`
-and `make -C zi test`. Set `Z_HASHTUNE_CASE` to a named case such as `grown`,
+Run the `zhashtune` CTest case to focus on hash tuning.
+Set `Z_HASHTUNE_CASE` to a named case such as `grown`,
 `below-default`, `same-id-overlap`, `linear-load`, or `utility` for a focused
 run. Unknown case names fail.
 

@@ -118,7 +118,6 @@ Zi::Path executable(const char *argv0) {
   Zi::Path path{argv0};
   if (!ZiFile::absolute(path)) path = ZiFile::append(ZiFile::cwd(), path);
   path = ZiFile::dirname(path);
-  if (ZiFile::leafname(path) == ".libs") path = ZiFile::dirname(path);
 #ifdef _WIN32
   return ZiFile::append(path, "zheapwork.exe");
 #else

@@ -1,0 +1,52 @@
+z_require_zi_test_support()
+
+foreach(test IN ITEMS zitestresidue zheaptune zhashtune)
+  z_add_tap_test("${test}")
+  target_link_libraries("${test}" PRIVATE ZiTest)
+  set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
+endforeach()
+foreach(tool IN ITEMS zheapwork zhashwork)
+  z_add_test_executable("${tool}" "${tool}.cc")
+  target_link_libraries("${tool}" PRIVATE Zi)
+endforeach()
+add_dependencies(zheaptune zheapwork)
+add_dependencies(zhashtune zhashwork)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_program(zi_test_shell sh REQUIRED)
+  find_program(zi_test_timeout timeout REQUIRED)
+  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  get_filename_component(timeout_directory "${zi_test_timeout}" DIRECTORY)
+
+  if(NOT TARGET ZiRingTest)
+    z_add_test_executable(ZiRingTest ../test/ZiRingTest.cc)
+    target_link_libraries(ZiRingTest PRIVATE ZiTest)
+  endif()
+  z_add_tap_test(zringmatrix)
+  target_link_libraries(zringmatrix PRIVATE ZiTest)
+  add_dependencies(zringmatrix ZiRingTest)
+  set_tests_properties(zringmatrix PROPERTIES RUN_SERIAL TRUE)
+  set_property(TEST zringmatrix APPEND PROPERTY ENVIRONMENT_MODIFICATION
+    "PATH=path_list_prepend:${timeout_directory}")
+
+  function(z_add_residue_helper_test language executable)
+    set(test "zi-${language}-residue")
+    add_custom_target("${test}")
+    set_target_properties("${test}" PROPERTIES Z_TAP_RUNNER "${CMAKE_CURRENT_SOURCE_DIR}/run-residue-test.sh")
+    z_register_tap_test("${test}")
+    set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT
+      "Z_TAP_INTERPRETER=${zi_test_shell}" "Z_ZI_RESIDUE_TOOL=${executable}"
+      "Z_ZI_RESIDUE_LANGUAGE=${language}" "Z_ZI_RESIDUE_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}")
+  endfunction()
+
+  z_add_residue_helper_test(shell "${zi_test_shell}")
+  z_add_residue_helper_test(python "${Python3_EXECUTABLE}")
+  find_program(zi_test_go go)
+  if(zi_test_go)
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env GOTOOLCHAIN=local "${zi_test_go}" env GOVERSION
+      OUTPUT_VARIABLE go_version OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(go_version MATCHES "^go([0-9]+\\.[0-9]+)" AND NOT CMAKE_MATCH_1 VERSION_LESS "1.22")
+      z_add_residue_helper_test(go "${zi_test_go}")
+    endif()
+  endif()
+endif()
