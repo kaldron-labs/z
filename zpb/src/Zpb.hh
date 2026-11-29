@@ -874,8 +874,16 @@ class AsMessage<Name, Meta...>::Handler {
   struct CtorArg {
     using T = F::T;
     static T initial() {
-      if constexpr (F::Code == ZfFieldTC::UDT && !ZuTraits<T>::IsPointer &&
-	!ZuFieldProp::HasDeflt<typename F::Props>{}) {
+      using Props = F::Props;
+      // A rendered facet can override the default of its underlying field.
+      if constexpr (F::Code >= ZfFieldTC::Int8 && F::Code <= ZfFieldTC::UInt64 &&
+	ZuFieldProp::HasDeflt<Props>{})
+	return T(ZuFieldProp::GetDeflt<Props>::deflt());
+      // Canonical peers can omit either zero-valued half of a mapped number.
+      else if constexpr (ZuTypeIn<ZuFieldProp::PB::WireWord, Props>{})
+	return T{};
+      else if constexpr (F::Code == ZfFieldTC::UDT && !ZuTraits<T>::IsPointer &&
+	!ZuFieldProp::HasDeflt<Props>{}) {
 	if constexpr (!As<T>::Union && !As<T>::Repeated)
 	  return typename As<T>::template Handler<T, Facet>{ZuBSpan{}}.ctor();
 	else return F::deflt();

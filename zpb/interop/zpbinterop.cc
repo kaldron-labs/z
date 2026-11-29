@@ -190,7 +190,7 @@ struct FacetRow {
   uint32_t hidden = 0;
 };
 ZfStruct(, (FacetRow, PB),
-  (first,,			UInt32),
+  (first, (Deflt<0>),		UInt32),
   ((retired, Skip, int),,	Int32),
   (last,,			UInt32),
   (hidden,,			UInt32));
