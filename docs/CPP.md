@@ -67,7 +67,7 @@ Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
 
 ### Portability and compiler features
 - Target gcc and clang; use `__GNUC__`, intrinsics, `int128_t`, and `uint128_t` where appropriate.
-- Target Linux and Windows via msys2/mingw 64-bit; use `_WIN32` for Windows-specific paths.
+- Target Linux and native Windows with MinGW-w64. Use `_WIN32` for Windows-specific paths.
 
 ### Enums
 - do not use `enum class` or `enum T`

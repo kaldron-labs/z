@@ -75,7 +75,8 @@ def configure(args, source, build):
 
 def suites(args, build, work):
     run("cmake", "--build", build, "--parallel", str(args.jobs))
-    test_env = {**os.environ, "Z_LOGDIR": os.fspath(work / "logs")}
+    test_env = dict(os.environ)
+    test_env.pop("Z_LOGDIR", None)
     for role, module in args.suite:
         label = f"{module}-{role}"
         run("cmake", "--build", build, "--parallel", str(args.jobs), "--target", f"{label}-tests")

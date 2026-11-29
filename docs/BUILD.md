@@ -67,10 +67,12 @@ packaging/verify-source-archive "$archive" --suite unit:zu
 ```
 
 The verifier uses read-only sources, a separate build directory, and a
-staged install. It runs each selected SDK consumer through CMake and
-pkg-config after relocating the install. The default foundation check links
-each foundation library directly. Use `--components` and `--consumer` to
-qualify another selection, such as `--components http --consumer http`.
+staged install. It runs selected CTest suites with `Z_LOGDIR` unset to
+exercise the build directory's default log root. It runs each SDK consumer
+through CMake and pkg-config after relocating the install. The default
+foundation check links each foundation library directly. Use `--components`
+and `--consumer` to qualify another selection, such as
+`--components http --consumer http`.
 The verifier removes its scratch directory after a successful run and keeps
 it on failure.
 
