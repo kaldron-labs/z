@@ -108,6 +108,24 @@ $toolBins = foreach ($name in @('cmake', 'ninja', 'git', 'node', 'perl', 'gcc', 
 }
 $env:PATH = ((@($toolBins) + ($env:PATH -split ';')) | Select-Object -Unique) -join ';'
 
+function Initialize-ZGtkSdk([string] $Prefix) {
+    $moduleDir = $env:GDK_PIXBUF_MODULEDIR
+    $moduleFile = $env:GDK_PIXBUF_MODULE_FILE
+    try {
+        $env:GDK_PIXBUF_MODULEDIR = $null
+        $env:GDK_PIXBUF_MODULE_FILE = $null
+        & (Join-Path $Prefix 'bin/gdk-pixbuf-query-loaders.exe') --update-cache
+        if ($LASTEXITCODE) { throw 'Cannot initialize the GTK image loaders' }
+    } finally {
+        $env:GDK_PIXBUF_MODULEDIR = $moduleDir
+        $env:GDK_PIXBUF_MODULE_FILE = $moduleFile
+    }
+    & (Join-Path $Prefix 'bin/glib-compile-schemas.exe') (Join-Path $Prefix 'share/glib-2.0/schemas')
+    if ($LASTEXITCODE) { throw 'Cannot compile the GTK settings schemas' }
+    & (Join-Path $Prefix 'bin/update-mime-database.exe') (Join-Path $Prefix 'share/mime')
+    if ($LASTEXITCODE) { throw 'Cannot compile the GTK MIME database' }
+}
+
 function Install-ZSdk($Name) {
     $sdkLockPath = Join-Path $PSScriptRoot "../packaging/dependencies/windows-$Name.json"
     $sdkLock = Get-Content -Raw -LiteralPath $sdkLockPath | ConvertFrom-Json
@@ -135,6 +153,8 @@ function Install-ZSdk($Name) {
                 $lines = Get-Content -LiteralPath $metadata |
                     Where-Object { $_ -notmatch '^(Requires|Libs)\.private:' }
                 [IO.File]::WriteAllLines($metadata, [string[]] $lines)
+            } elseif ($Name -eq 'gtk') {
+                Initialize-ZGtkSdk $stage
             }
             try { [IO.Directory]::Move($stage, $sdk) }
             catch { if (!(Test-Path -LiteralPath $sdk -PathType Container)) { throw } }
@@ -177,6 +197,7 @@ if ($Components -or $TestModules -or $Selection) {
 
 if ($Foundation -or $TLS -or $Brotli) { Install-ZSdk foundation }
 if ($TLS -or $Brotli) { Install-ZSdk tls }
-if ($Brotli) { Install-ZSdk brotli }
+if ($Brotli -or $requirements -contains 'gtk') { Install-ZSdk brotli }
 if ($requirements -contains 'sqlite') { Install-ZSdk sqlite }
 if ($requirements -contains 'libpq') { Install-ZSdk postgresql }
+if ($requirements -contains 'gtk') { Install-ZSdk gtk }

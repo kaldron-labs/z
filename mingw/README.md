@@ -20,7 +20,8 @@ Alternatively, pass the intended build selection to setup. For example,
 and the locked zprove TAP runner. `-Components sqlite` provisions the SQLite
 SDK for the store and inspection extension. `-Components db_pq` provisions the
 PostgreSQL client SDK and its DLLs. For PostgreSQL integration tests, supply the
-test server connection using `ZDB_CONNECT`.
+test server connection using `ZDB_CONNECT`. `-Components gtk` provisions GTK 3
+and its image loaders, MIME database, and settings schemas.
 
 The SDK uses native UCRT packages from the MSYS2 package repository and a
 standalone WinLibs compiler. `mingw_bfd_dll.ps1` generates the BFD and SFrame
