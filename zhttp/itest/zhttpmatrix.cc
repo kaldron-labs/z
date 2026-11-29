@@ -436,25 +436,13 @@ ZtString<> pathDirname(ZuCSpan path)
 #endif
 }
 
-ZtString<> executableBinDir(ZuCSpan dir)
-{
-#ifndef _WIN32
-  ZiFile::Path p;
-  p << dir;
-  if (ZiFile::leafname(p) == ".libs") return ZiFile::dirname(p);
-#endif
-  ZtString<> out;
-  out << dir;
-  return out;
-}
-
 ZtString<> executableDir(const char *argv0)
 {
   if (!argv0 || !argv0[0]) return ".";
 
   ZuCSpan arg0{argv0};
   if (hasDirSep(arg0))
-    return executableBinDir(pathDirname(pathAbs(arg0).cspan()).cspan());
+    return pathDirname(pathAbs(arg0).cspan());
 
   if (const char *path_ = ::getenv("PATH")) {
     ZuCSpan path{path_};
@@ -470,7 +458,7 @@ ZtString<> executableDir(const char *argv0)
       candidate << dir << '/' << arg0;
       ZtString<> abs = pathAbs(candidate.cspan());
       if (pathExists(abs.cspan()))
-	return executableBinDir(pathDirname(abs.cspan()).cspan());
+	return pathDirname(abs.cspan());
       begin = i + 1;
     }
   }
@@ -974,8 +962,6 @@ bool writeScript(
 {
   bool caddy = c.pair == Pair::ZhttpCaddy || c.pair == Pair::CurlCaddy;
   bool zhttp = c.pair == Pair::ZhttpCaddy || c.pair == Pair::ZhttpZhttpd;
-  ZtString<> utilDir;
-  utilDir << exeDir << "/../util";
   ZtString<> script;
   script <<
     "#!/bin/sh\n"
@@ -1027,7 +1013,7 @@ bool writeScript(
     "}\n"
     "trap cleanup EXIT INT TERM\n"
     "bin_dir=";
-  appendShellQuote(script, utilDir);
+  appendShellQuote(script, exeDir);
   script <<
     "\n"
     "server=gzhttpd\n"

@@ -156,13 +156,13 @@ jobs:
               cmake -S . -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
                 "-DZ_COMPONENTS=foundation;rest;fix;packet;utcp" \
                 "-DZ_INTEGRATION_MODULES=zdbus;ztls;zhttp;zrest;zquic" \
-                "-DZ_INTEROP_MODULES=zdbus;ztls;zrest;zgrpc" \
+                "-DZ_INTEROP_MODULES=zdbus;ztls;zhttp;zrest;zgrpc" \
                 -DZ_BENCHMARK_MODULES=zfix
               cmake --build /tmp/build --parallel 1 --target zdbus-integration-tests zdbus-interop-tests \
-                ztls-integration-tests ztls-interop-tests zhttp-integration-tests zrest-integration-tests \
+                ztls-integration-tests ztls-interop-tests zhttp-integration-tests zhttp-interop-tests zrest-integration-tests \
                 zrest-interop-tests zquic-integration-tests zgrpc-interop-tests zfix-benchmark
               for suite in zdbus-integration zdbus-interop ztls-integration ztls-interop \
-                zhttp-integration zrest-integration zrest-interop zquic-integration zgrpc-interop; do
+                zhttp-integration zhttp-interop zrest-integration zrest-interop zquic-integration zgrpc-interop; do
                 report="/tmp/$suite.xml"
                 ctest --test-dir /tmp/build -L "^$suite\$" --no-tests=error \
                   --output-on-failure --output-junit "$report"
@@ -184,6 +184,7 @@ jobs:
                   "zhttpapptest", "zhttpmultirequesttest", "zhttpdtest", "zhttplifecycletest",
                   "zhttpclientfallbacktest", "zhttpserverstreamtest", "zhttpclientstreamtest",
               },
+              "zhttp-interop": {"zhttp-h2-interop", "zhttpqirtest", "zhttpqirsmoketest", "zhttpqir-script-test"},
               "zquic-integration": {"zquictxqueuetest", "zquicnativeudpqueuetest"},
           }
           missing = required_tests.get(suite, set()) - ran

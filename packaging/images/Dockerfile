@@ -62,8 +62,8 @@ FROM base AS fixtures
 
 ENV GOMODCACHE=/opt/z/go-mod GOTOOLCHAIN=local
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      dbus-daemon ethtool gnome-keyring golang-go iproute2 libdbus-1-dev nodejs npm openssl \
-      protobuf-compiler python3-tomli tcpdump time \
+      caddy curl dbus-daemon ethtool gnome-keyring golang-go iproute2 libdbus-1-dev \
+      nghttp2-client nghttp2-server nodejs npm openssl protobuf-compiler python3-tomli tcpdump time \
     && cd /opt/z/source/zrest/interop/go && go mod download && go mod verify \
     && cd /opt/z/source/zgrpc/interop/go && go mod download && go mod verify \
     && GOBIN=/usr/local/bin go install -p 1 google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12 \
@@ -73,7 +73,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && chmod -R a+rX /opt/z/zprove \
     && ZPROVE_CACHE=/opt/z/zprove /opt/z/source/scripts/setup-deps '-DZ_COMPONENTS=foundation;rest;fix;packet;utcp' \
       -DZ_TEST_MODULES=zu '-DZ_INTEGRATION_MODULES=zdbus;ztls;zhttp;zrest' \
-      '-DZ_INTEROP_MODULES=zdbus;ztls;zrest;zgrpc' -DZ_BENCHMARK_MODULES=zfix \
+      '-DZ_INTEROP_MODULES=zdbus;ztls;zhttp;zrest;zgrpc' -DZ_BENCHMARK_MODULES=zfix \
     && dpkg-query -W -f='${binary:Package}\t${Version}\n' > /usr/share/zframework/packages.tsv \
     && rm -rf /var/lib/apt/lists/*
 ENV GOPROXY=off ZPROVE_CACHE=/opt/z/zprove

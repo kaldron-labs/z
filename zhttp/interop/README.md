@@ -105,20 +105,21 @@ captures, TLS key logs, and peer logs are retained beside each runner result.
 
 ## Local Tests
 
-Run the integration tests that exercise the interoperability tooling:
+On Linux, build the QIR fixtures and available HTTP peers:
 
 ```sh
-make -C zhttp/itest test
+cmake --preset gcc-release -DZ_COMPONENTS=http -DZ_INTEROP_MODULES=zhttp
+cmake --build --preset gcc-release --target zhttp-interop-tests
+ctest --preset gcc-release -L '^zhttp-interop$' --output-on-failure
 ```
 
-Run the wider zhttp module path:
-
-```sh
-make -C zhttp test
-```
-
-Docker and upstream runner checks are interop lifecycle steps and are not
-prerequisites of `make test`.
+The HTTP/2 gate uses curl with HTTP2 support and exercises Caddy, h2spec,
+nghttp, and nghttpd when present. The HTTP/3 fallback checks use curl built
+with ngtcp2 and nghttp3. With that curl and Caddy installed, the suite runs
+the HTTP/3 peers. The full request matrix also requires HTTP2 support in curl.
+With darkhttpd and curl
+installed, it also compares the static servers. Set `Z_HTTP_INTEROP_CURL` to
+the path of a particular curl build before configuring.
 
 The automated interop smoke tests create local www/download/cert directories,
 start `zhttpqir server`, run `zhttpqir client`, compare downloaded files, and
@@ -222,14 +223,15 @@ and the final 176-cell report remain the interoperability evidence.
 
 ## Local Non-Docker Smoke
 
-The normal smoke path is:
+To focus on the in-tree QIR endpoint, run:
 
 ```sh
-make -C zhttp/itest test
+cmake --build --preset gcc-release --target zhttpqirsmoketest
+ctest --preset gcc-release -R '^zhttpqirsmoketest$' --output-on-failure
 ```
 
-For manual debugging, create temporary directories and run the endpoint through
-libtool:
+For manual debugging, create temporary directories and run the endpoint from
+the build tree:
 
 ```sh
 tmp=$(mktemp -d)

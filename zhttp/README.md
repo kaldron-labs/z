@@ -686,13 +686,12 @@ tools are reported as TAP skips and are never downloaded. Use a TLS 1.3-enabled
 requires `GODEBUG=tls13=1`; rebuilding with current Go also enables negotiation.
 See the [Go 1.12 TLS notes](https://go.dev/doc/go1.12#tls_1_3).
 
-Run the gate with:
+Configure `-DZ_INTEROP_MODULES=zhttp` with curl and OpenSSL available, then
+run the H2 gate with:
 
 ```sh
-ZHTTP_MATRIX=./zhttp/itest/zhttpmatrix \
-ZHTTP_CLIENT=./zhttp/util/zhttp \
-ZHTTP_SERVER=./zhttp/util/zhttpd \
-sh ./zhttp/itest/zhttph2interoptest.sh
+cmake --build --preset gcc-release --target zhttp-h2-interop
+ctest --preset gcc-release -R '^zhttp-h2-interop$' --output-on-failure
 ```
 
 Set `ZHTTP_H2_ARTIFACTS` to the failure-residue directory and

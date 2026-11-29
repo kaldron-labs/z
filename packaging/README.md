@@ -30,7 +30,8 @@ the archive in separate offline consumer and contributor containers with Git
 and Autotools removed. It builds and verifies the [Debian SDK](debian/) in
 separate containers. The [contributor image](images/) runs the D-Bus, TLS,
 HTTP, REST, and QUIC integration suites. It also runs D-Bus, Secret Service,
-and REST interoperability and both Go gRPC peers over HTTP/2 and HTTP/3.
+REST, and HTTP/2 interoperability, QIR fixtures, and both Go gRPC peers over
+HTTP/2 and HTTP/3.
 The workflow builds the FIX benchmark and exports the images with their
 package inventories. It keeps those artifacts and checksums for 30 days.
 The optional SDK job runs the GTK and SQLite suites offline and checks the
