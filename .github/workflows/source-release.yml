@@ -209,10 +209,14 @@ jobs:
           $inventory = @(Get-SourceInventory $source)
 
           $systemPath = "$env:SystemRoot\System32;$env:SystemRoot"
+          $tools = @('cmake', 'ninja', 'gcc')
           $env:PATH = $systemPath
-          ./scripts/setup-windows-tools.ps1 -Cache $cache -Components http -TestModules zhttp,zm
+          ./scripts/setup-windows-tools.ps1 -Cache $cache -Tools $tools -Components http -TestModules zhttp,zm
           $env:PATH = $systemPath
-          ./scripts/setup-windows-tools.ps1 -Cache $cache -Components http -TestModules zhttp,zm -Offline
+          ./scripts/setup-windows-tools.ps1 -Cache $cache -Tools $tools -Components http -TestModules zhttp,zm -Offline
+          if (Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue) {
+              throw 'Git is available on PATH during Windows source archive qualification'
+          }
           Invoke-Native node.exe @('packaging/tests/tap-residue.mjs', $env:ZPROVE_JS)
           $env:Z_DEPENDENCY_CACHE = $cache
           $build = Join-Path $env:RUNNER_TEMP 'z-source-build/mingw-release'

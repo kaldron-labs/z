@@ -12,11 +12,11 @@ offline session.
 
 ```powershell
 $cache = "$env:LOCALAPPDATA/Z/dependencies"
-./scripts/setup-windows-tools.ps1 -Cache $cache -Components http -TestModules zhttp
+./scripts/setup-windows-tools.ps1 -Cache $cache -Tools cmake,ninja,gcc -Components http -TestModules zhttp
 ```
 
 ```powershell
-./scripts/setup-windows-tools.ps1 -Cache $cache -Components http -TestModules zhttp -Offline
+./scripts/setup-windows-tools.ps1 -Cache $cache -Tools cmake,ninja,gcc -Components http -TestModules zhttp -Offline
 cmake --preset mingw-release -DZ_COMPONENTS=http -DZ_TEST_MODULES=zhttp
 cmake --build --preset mingw-release --parallel 1
 cmake --build --preset mingw-release --parallel 1 --target zhttp-unit-tests
