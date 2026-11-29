@@ -873,18 +873,15 @@ protected:
   template <typename L>
   void startQLog(L &&l) {
     if (!m_qlogParams.enabled()) { l(); return; }
-    ZquicLogger::start([this, l = ZuFwd<L>(l)](bool) mutable {
-      rxRun(ZuMv(l));
-    });
+    ZquicLogger::start();
+    rxRun(ZuFwd<L>(l));
   }
 
   template <typename L>
   void stopQLog(L &&l) {
     if (!m_qlogParams.enabled()) { l(); return; }
     ZquicLogger::close(m_qlogTrace, [this, l = ZuFwd<L>(l)]() mutable {
-      ZquicLogger::stopIdle([this, l = ZuMv(l)](bool) mutable {
-	rxRun(ZuMv(l));
-      });
+      rxRun(ZuMv(l));
     });
   }
 

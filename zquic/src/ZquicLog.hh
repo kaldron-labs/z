@@ -14,7 +14,6 @@
 #include <zlib/ZuArray.hh>
 
 #include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
 #include <zlib/ZmGuard.hh>
 #include <zlib/ZmPLock.hh>
 #include <zlib/ZmQueue.hh>
@@ -661,11 +660,7 @@ private:
   ZiFile	m_file;
 };
 
-class ZquicAPI ZquicLogger : private ZmEngine<ZquicLogger> {
-friend ZmEngine<ZquicLogger>;
-  using Engine = ZmEngine<ZquicLogger>;
-  using Lock = ZmPLock;
-  using Guard = ZmGuard<Lock>;
+class ZquicAPI ZquicLogger {
   using Ring = ZmRing<ZmRingMW<true>>;
   using Fn = ZmRingFn<ZquicLogger *>;
   ZmQueueDerive(Queue_, Fn, ZmQueueHeapID<"Zquic.Log.Queue">);
@@ -693,8 +688,6 @@ friend ZmEngine<ZquicLogger>;
   };
 
 public:
-  using CtrlFn = ZmFn<void(bool), ZmFnHeapID<"ZmEngine.CtrlFn">>;
-
   struct Trace {
     bool		configured = false;
     bool		sinkOpened = false;
@@ -717,17 +710,8 @@ public:
     Trace &trace, const ZquicLogParams &params, Zquic::Vantage::T vantage) {
     return instance()->init_(trace, params, vantage);
   }
-  static bool start() { return instance()->Engine::start(); }
-  static void start(CtrlFn fn) {
-    instance()->Engine::start(ZuMv(fn));
-  }
-  static bool stop() { return instance()->Engine::stop(); }
-  static void stop(CtrlFn fn) {
-    instance()->Engine::stop(ZuMv(fn));
-  }
-  static void stopIdle(CtrlFn fn) {
-    instance()->stopIdle_(ZuMv(fn));
-  }
+  static bool start() { return instance()->start_(); }
+  static bool stop() { return instance()->stop_(); }
   template <typename L>
   static void close(Trace &trace, L &&l) {
     instance()->close_(trace, ZuFwd<L>(l));
@@ -736,7 +720,10 @@ public:
   static ZquicLogDiag diag() { return instance()->diag_(); }
 
   template <typename L> void ownerLayout(L l) const {
-    l(&m_lifecycle, sizeof(m_lifecycle));
+    l(&m_thread, sizeof(m_thread));
+    l(&m_params, sizeof(m_params));
+    l(&m_configured, sizeof(m_configured));
+    l(&m_running, sizeof(m_running));
     l(&m_coordination, sizeof(m_coordination));
     l(&m_producerStats, sizeof(m_producerStats));
     l(&m_writerStats, sizeof(m_writerStats));
@@ -974,32 +961,13 @@ public:
 private:
   ZquicLogger();
 
-  bool enabled_() const { return state() == ZmEngineState::Running; }
+  bool enabled_() const { return m_running.load_(); }
   bool init_(Trace &, const ZquicLogParams &, Zquic::Vantage::T);
-  void start_();
-  void stop_();
-  void stopIdle_(CtrlFn);
-  void wake();
-  template <typename L>
-  bool spawn(L &&l) {
-    Guard guard(m_lifecycle.lock);
-    // A completion callback may start the successor before this thread exits.
-    auto previous = ZuMv(m_lifecycle.thread);
-    m_lifecycle.thread = ZmThread{
-      [l = ZuFwd<L>(l), previous]() mutable {
-	l();
-	if (previous) previous.join();
-      }, ZmThreadParams().name("zquic-qlog").priority(ZmThreadPriority::Low)};
-    if (!m_lifecycle.thread) {
-      m_lifecycle.thread = ZuMv(previous);
-      return false;
-    }
-    return true;
-  }
+  bool start_();
+  bool stop_();
   template <typename L>
   void close_(Trace &trace, L &&l) {
-    Guard guard(m_lifecycle.lock);
-    if (!trace.configured) { guard.unlock(); l(); return; }
+    if (!trace.configured) { l(); return; }
     if (enabled_()) {
       auto fn_ = [trace = &trace, l = ZuFwd<L>(l)](ZquicLogger *this_) mutable {
 	this_->closeTrace(*trace);
@@ -1016,7 +984,6 @@ private:
       Fn wakeFn{wake};
       tryPush_(wakeFn);
     } else {
-      guard.unlock();
       closeTrace(trace);
       l();
     }
@@ -1126,12 +1093,10 @@ private:
     ZquicLog_::EvtName::T, const ZquicLog_::CxnStateEvt &, ZuTime);
 
 private:
-  struct alignas(Zm::CacheLineSize) Lifecycle {
-    unsigned		configured = 0;
-    ZquicLogParams	params;
-    ZmThread		thread;
-    mutable Lock	lock;
-  } m_lifecycle;
+  ZmThread		m_thread;
+  ZquicLogParams	m_params;
+  ZmAtomic<unsigned>	m_configured = 0;
+  ZmAtomic<unsigned>	m_running = 0;
   struct alignas(Zm::CacheLineSize) Coordination {
     Ring			ring;
     Queue		queue;
@@ -1156,8 +1121,6 @@ private:
 #else /* Zquic_DEBUG */
 
 struct ZquicLogger {
-  using CtrlFn = ZmFn<void(bool), ZmFnHeapID<"ZmEngine.CtrlFn">>;
-
   struct Trace { };
   static constexpr bool enabled() { return false; }
   static bool init(
@@ -1165,10 +1128,7 @@ struct ZquicLogger {
     return true;
   }
   static bool start() { return true; }
-  static void start(CtrlFn fn) { fn(true); }
   static bool stop() { return true; }
-  static void stop(CtrlFn fn) { fn(true); }
-  static void stopIdle(CtrlFn fn) { fn(true); }
   template <typename L>
   static void close(Trace &, L &&l) { l(); }
   static void final(Trace &) { }

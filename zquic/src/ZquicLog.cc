@@ -6,6 +6,7 @@
 
 // Z QUIC qlog
 
+#include <zlib/ZmSemaphore.hh>
 #include <zlib/ZmSingleton.hh>
 
 #include <zlib/ZfJSON.hh>
@@ -992,12 +993,7 @@ ZquicLogger::ZquicLogger()
 
 ZquicLogger::~ZquicLogger()
 {
-  // The writer join is the completion fence. Thread-local state may already be gone.
-  if (m_lifecycle.thread && m_lifecycle.thread.tid() != Zm::getTID()) {
-    Engine::stop({});
-    m_lifecycle.thread.join();
-  }
-  if (!m_coordination.ring.closed()) m_coordination.ring.close();
+  stop_();
 }
 
 ZquicLogger *ZquicLogger::instance()
@@ -1012,10 +1008,9 @@ ZquicLogger *ZquicLogger::instance()
 bool ZquicLogger::init_(
   Trace &trace, const ZquicLogParams &params, Zquic::Vantage::T vantage)
 {
-  Guard guard(m_lifecycle.lock);
   if (!params.enabled()) return true;
-  if (!m_lifecycle.configured) {
-    m_lifecycle.params = params;
+  if (!m_configured.load_()) {
+    m_params = params;
     m_producerStats.recordsEnqueued.store_(0);
     m_writerStats.recordsWritten.store_(0);
     m_producerStats.recordsDropped.store_(0);
@@ -1023,7 +1018,7 @@ bool ZquicLogger::init_(
     m_writerStats.writerFailures.store_(0);
     m_writerStats.bytesWritten.store_(0);
   }
-  if (!trace.configured) ++m_lifecycle.configured;
+  if (!trace.configured) ++m_configured;
   trace.sink.final();
   trace.configured = true;
   trace.sinkOpened = false;
@@ -1033,56 +1028,54 @@ bool ZquicLogger::init_(
   return true;
 }
 
-void ZquicLogger::start_()
+bool ZquicLogger::start_()
 {
-  bool ok = false;
-  {
-    Guard guard(m_lifecycle.lock);
-    if (m_lifecycle.configured) {
-      m_coordination.ring.init(ZmRingParams{m_lifecycle.params.ringSize()});
-      ok = m_coordination.ring.open(Ring::Read | Ring::Write) == Zu::OK;
-      if (!ok) ++m_writerStats.writerFailures;
-    }
+  if (m_thread) return true;
+  if (!m_configured.load_()) return false;
+  m_coordination.ring.init(ZmRingParams{m_params.ringSize()});
+  if (m_coordination.ring.open(Ring::Read | Ring::Write) != Zu::OK) {
+    ++m_writerStats.writerFailures;
+    return false;
   }
-  started(ok);
-  if (ok) {
-    workLoop();
-    Engine::stopped();
-  }
-}
-
-void ZquicLogger::wake()
-{
-  Guard guard(m_lifecycle.lock);
-  m_coordination.ring.eof(true);
-}
-
-void ZquicLogger::stop_()
-{
-  {
-    Guard guard(m_lifecycle.lock);
+  m_thread = ZmThread{[this]() { workLoop(); },
+    ZmThreadParams().name("zquic-qlog").priority(ZmThreadPriority::Low)};
+  if (!m_thread) {
     m_coordination.ring.close();
-    m_writer.activeTrace = nullptr;
+    ++m_writerStats.writerFailures;
+    return false;
   }
-  Engine::stopped(true);
+  m_running = 1;
+  return true;
 }
 
-void ZquicLogger::stopIdle_(CtrlFn fn)
+bool ZquicLogger::stop_()
 {
-  {
-    Guard guard(m_lifecycle.lock);
-    if (m_lifecycle.configured) {
-      guard.unlock();
-      fn(true);
-      return;
-    }
+  if (!m_thread) return true;
+  m_running = 0;
+  ZmSemaphore drained;
+  if (m_coordination.queueCount.load_()) {
+    // The overflow FIFO executes this sentinel after all earlier entries.
+    auto complete = [&drained](ZquicLogger *) { drained.post(); };
+    Fn fn{complete};
+    m_coordination.queue.push(ZuMv(fn), m_coordination.queueCount);
+    // A full ring already wakes the writer; an empty one needs a nudge.
+    auto noop = [](ZquicLogger *) { };
+    Fn wake{noop};
+    tryPush_(wake);
+    drained.wait();
   }
-  Engine::stop(ZuMv(fn));
+  m_coordination.ring.eof(true);
+  m_thread.join();
+  m_thread = {};
+  m_coordination.ring.close();
+  m_writer.activeTrace = nullptr;
+  return true;
 }
 
 void ZquicLogger::final_(Trace &trace)
 {
   closeTrace(trace);
+  if (!m_configured.load_()) stop_();
 }
 
 ZquicLogDiag ZquicLogger::diag_() const
@@ -1506,7 +1499,6 @@ void ZquicLogger::cxnStateUpd_(Trace &trace,
 
 void ZquicLogger::workLoop()
 {
-  bool draining = false;
   for (;;) {
     if (ZuLikely(!m_coordination.queueCount.load_())) goto shift;
     if (Fn fn = m_coordination.queue.shift()) {
@@ -1516,17 +1508,11 @@ void ZquicLogger::workLoop()
 	m_coordination.queue.unshift(ZuMv(fn));
     }
 shift:
-    if (draining && !m_coordination.queueCount.load_()) m_coordination.ring.eof(true);
     if (void *ptr = m_coordination.ring.shift()) {
       m_writer.activeTrace = nullptr;
       m_coordination.ring.shift2(Fn::invoke(ptr, this));
     } else {
-      if (m_coordination.ring.readStatus() == Zu::EndOfFile) {
-	if (!m_coordination.queueCount.load_()) break;
-	// Reopen admission only for the writer's overflow drain.
-	draining = true;
-	m_coordination.ring.eof(false);
-      }
+      if (m_coordination.ring.readStatus() == Zu::EndOfFile) break;
     }
   }
   m_writer.activeTrace = nullptr;
@@ -1561,16 +1547,13 @@ void ZquicLogger::closeTrace(Trace &trace)
 {
   if (trace.sinkOpened)
     trace.sink.final();
-  Guard guard(m_lifecycle.lock);
-  if (trace.configured && m_lifecycle.configured) --m_lifecycle.configured;
+  if (trace.configured) --m_configured;
   trace.configured = false;
   trace.sinkOpened = false;
   trace.headerWritten = false;
   trace.vantage = Zquic::Vantage::Unknown;
   trace.params = {};
-  if (!m_lifecycle.configured) {
-    m_lifecycle.params = {};
-  }
+  if (!m_configured.load_()) m_params = {};
 }
 
 bool ZquicLogger::write_(Trace *trace, ZuCSpan data)

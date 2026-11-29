@@ -8,6 +8,9 @@
 
 #include <zlib/ZfJSON.hh>
 
+#include <zlib/ZmSpecific.hh>
+#include <zlib/ZmThread.hh>
+
 #include <zlib/ZiFile.hh>
 
 #include <zlib/Zquic.hh>
@@ -1865,65 +1868,69 @@ void testQLogRestartDrain()
   params.enabled(true).path(path).ringSize(1<<15);
   ZquicLogger::Trace first, next;
   ZuCheck(ZquicLogger::init(first, params, Zquic::Vantage::Client));
-  ZquicLogger::start();
-  ZmSemaphore held, release, stopped, restarted;
-  ZquicLogger::close(first, [&held, &release]() { held.post(); release.wait(); });
-  ZuCheck(held.timedwait(Zm::now(10)) == 0);
-  ZmAtomic<unsigned> completions = 0;
-  ZquicLogger::stopIdle([&stopped, &completions](bool ok) {
-    if (ok) ++completions;
-    stopped.post();
-  });
+  ZuCheck(ZquicLogger::start());
+  closeQLog(first);
+  ZuCheck(ZquicLogger::stop());
   ZuCheck(!ZquicLogger::enabled());
   ZuCheck(ZquicLogger::init(next, params, Zquic::Vantage::Server));
-  ZquicLogger::start([&restarted, &completions](bool ok) {
-    if (ok) ++completions;
-    restarted.post();
-  });
-  // Both requests returned while the old writer is still held.
-  ZuCheck(completions == 0);
-  ZuCheck(!ZquicLogger::enabled());
-  release.post();
-  ZuCheck(stopped.timedwait(Zm::now(10)) == 0);
-  ZuCheck(restarted.timedwait(Zm::now(10)) == 0);
-  ZuCheck(completions == 2);
-  ZuCheck(ZquicLogger::enabled());
-  ZquicLogger::Trace sibling;
-  ZuCheck(ZquicLogger::init(sibling, params, Zquic::Vantage::Client));
-  ZmSemaphore nextClosed, siblingClosed;
-  // Match Hub shutdown: trace close immediately requests idle stop from the
-  // writer callback, potentially before the producer has returned from push2.
-  ZquicLogger::close(next, [&nextClosed, &completions]() {
-    ZquicLogger::stopIdle([&nextClosed, &completions](bool ok) {
-      if (ok) ++completions;
-      nextClosed.post();
-    });
-  });
-  ZuCheck(nextClosed.timedwait(Zm::now(10)) == 0);
-  ZuCheck(completions == 3);
-  ZuCheck(ZquicLogger::enabled());
-  ZquicLogger::close(sibling, [&siblingClosed, &completions]() {
-    ZquicLogger::stopIdle([&siblingClosed, &completions](bool ok) {
-      if (ok) ++completions;
-      siblingClosed.post();
-    });
-  });
-  ZuCheck(siblingClosed.timedwait(Zm::now(10)) == 0);
-  ZuCheck(completions == 4);
-  ZuCheck(!ZquicLogger::enabled());
-  // A stopped final-close callback must leave the singleton reusable.
-  ZuCheck(ZquicLogger::init(first, params, Zquic::Vantage::Client));
   ZuCheck(ZquicLogger::start());
   ZmAtomic<unsigned> delivered = 0;
-  ZquicLogger::log(first, [&delivered](auto &, ZuTime) { ++delivered; });
-  closeQLog(first);
+  ZquicLogger::log(next, [&delivered](auto &, ZuTime) { ++delivered; });
+  closeQLog(next);
   ZuCheck(ZquicLogger::stop());
   ZuCheck(ZquicLogger::stop());
   ZuCheck(delivered == 1);
   ZquicLogger::final(first);
   ZquicLogger::final(next);
-  ZquicLogger::final(sibling);
   ZuCheck(!ZquicLogger::enabled());
+#endif
+}
+
+#if Zquic_DEBUG
+struct QLogExitRecord : ZmSpecific_Object {
+  ZmSemaphore *entered;
+  ZmSemaphore *release;
+
+  QLogExitRecord(ZmSemaphore *entered_, ZmSemaphore *release_)
+  :
+    entered{entered_}, release{release_} { }
+
+  ~QLogExitRecord() {
+    entered->post();
+    release->wait();
+  }
+};
+#endif
+
+void testQLogStopJoinsWriter()
+{
+  ZuTestScope(testQLogStopJoinsWriter);
+#if Zquic_DEBUG
+  ZquicLogParams params;
+  params.enabled(true).path(testPath("ZquicLogStopJoin.sqlog"));
+  ZquicLogger::Trace trace;
+  ZuCheck(ZquicLogger::init(trace, params, Zquic::Vantage::Server));
+  ZuCheck(ZquicLogger::start());
+  ZmSpecific_Allocator<QLogExitRecord> allocator;
+  ZmSemaphore installed, entered, release, done;
+  ZmAtomic<unsigned> installOK = 0, stopped = 0;
+  ZquicLogger::log(trace, [&allocator, &installed, &entered, &release,
+      &installOK](auto &, ZuTime) {
+    installOK = allocator.set(new QLogExitRecord{&entered, &release}) == 0;
+    installed.post();
+  });
+  ZuCheck(installed.timedwait(Zm::now(10)) == 0 && installOK);
+  closeQLog(trace);
+  ZmThread stopper{[&done, &stopped]() {
+    stopped = ZquicLogger::stop();
+    done.post();
+  }};
+  ZuCheck(entered.timedwait(Zm::now(10)) == 0);
+  ZuCheck(done.trywait() != 0);
+  release.post();
+  stopper.join();
+  ZuCheck(done.trywait() == 0 && stopped);
+  ZquicLogger::final(trace);
 #endif
 }
 
@@ -1948,13 +1955,14 @@ void testQLogStopDrain()
   for (unsigned i = 0; i < 10000; ++i)
     ZquicLogger::log(trace, [&written](auto &, ZuTime) { ++written; });
   ZuCheck(ZquicLogger::diag().ringBackPressure > 0);
-  ZquicLogger::stop([&done, &stopped](bool ok) {
-    done = ok;
+  ZmThread stopper{[&done, &stopped]() {
+    done = ZquicLogger::stop();
     stopped.post();
-  });
+  }};
   ZuCheck(!done);
   release.post();
-  ZuCheck(stopped.timedwait(Zm::now(10)) == 0);
+  stopper.join();
+  ZuCheck(stopped.trywait() == 0);
   ZuCheck(done);
   ZuCheck(written == 10000);
   // The same configured trace can reopen the singleton's queues after drain.
@@ -2007,6 +2015,7 @@ int main(int argc, char **argv)
 #endif
   ZuTestMain();
   ZuTestCall(testQLogRestartDrain);
+  ZuTestCall(testQLogStopJoinsWriter);
   ZuTestCall(testQLogStopDrain);
   ZuTestCall(testQLogCloseOverflowOrder);
   ZuTestCall(testQLogFileOutput);
