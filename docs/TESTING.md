@@ -175,6 +175,10 @@ CTest sets `Z_LOGDIR` to the build tree's `logs` directory and gives each
 TAP test a separate working and temporary directory inside it. CTest removes
 that directory on success and prints its path on failure.
 
+The packaging workflow verifies this behavior on Linux and Windows with
+`node packaging/tests/tap-residue.mjs PATH_TO_ZPROVE_JS`. The check includes
+relative outputs from a child process and tests both success and failure.
+
 Set `Z_LOGDIR` to select an explicit artifact directory. Make resolves a
 relative override from the directory where its first `test` target runs and
 shares that absolute path with recursive tests. For direct
