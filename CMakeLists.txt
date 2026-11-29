@@ -117,17 +117,25 @@ enable_testing()
 z_add_selected_roles()
 
 set(Z_CMAKE_INSTALL_DIR "${CMAKE_INSTALL_LIBDIR}/cmake/ZFramework")
+if(NOT WIN32 AND CMAKE_INSTALL_LIBDIR STREQUAL "lib64")
+  # CMake's prefix search uses lib64 only on platforms that enable it.
+  set(Z_CMAKE_INSTALL_DIR "${CMAKE_INSTALL_DATADIR}/cmake/ZFramework")
+endif()
 configure_package_config_file(cmake/ZFrameworkConfig.cmake.in
   "${PROJECT_BINARY_DIR}/ZFrameworkConfig.cmake"
   INSTALL_DESTINATION "${Z_CMAKE_INSTALL_DIR}"
   PATH_VARS CMAKE_INSTALL_LIBDIR)
 write_basic_package_version_file("${PROJECT_BINARY_DIR}/ZFrameworkConfigVersion.cmake"
   COMPATIBILITY ExactVersion)
+get_property(libraries GLOBAL PROPERTY Z_PACKAGE_LIBRARIES)
+list(JOIN libraries "" libraries)
+file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/ZFrameworkLibraries.tsv" CONTENT "${libraries}")
 install(EXPORT ZFrameworkTargets NAMESPACE Z:: DESTINATION "${Z_CMAKE_INSTALL_DIR}"
   COMPONENT development)
 install(FILES cmake/ZDependencies.cmake
   "${PROJECT_BINARY_DIR}/ZFrameworkConfig.cmake"
   "${PROJECT_BINARY_DIR}/ZFrameworkConfigVersion.cmake"
+  "${PROJECT_BINARY_DIR}/ZFrameworkLibraries.tsv"
   DESTINATION "${Z_CMAKE_INSTALL_DIR}" COMPONENT development)
 install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/zframework"
   COMPONENT development)
