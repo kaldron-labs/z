@@ -1,0 +1,90 @@
+#!/bin/bash
+# Qualify staged PostgreSQL extensions using a private server and database.
+set -euo pipefail
+
+if [[ $# != 1 || $(id -u) == 0 ]]; then
+    printf 'Usage (as a regular user): %s BUILD_DIRECTORY\n' "$0" >&2
+    exit 2
+fi
+build=$(realpath -- "$1")
+cache="$build/CMakeCache.txt"
+pg_config=$(sed -n 's/^Z_PG_CONFIG:FILEPATH=//p' "$cache")
+make=$(sed -n 's/^Z_PGXS_MAKE:FILEPATH=//p' "$cache")
+if [[ ! -x $pg_config || ! -x $make ]]; then
+    printf 'Configure the build with Z_PGXS_EXTENSIONS and build zdb-pgxs first\n' >&2
+    exit 1
+fi
+bindir=$("$pg_config" --bindir)
+sharedir=$("$pg_config" --sharedir)
+pkglibdir=$("$pg_config" --pkglibdir)
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/z-pgxs-verify.XXXXXXXX")
+stage="$work/stage"
+server="$work/server"
+bin="$server$bindir"
+data="$work/data"
+finish() {
+    result=$?
+    if [[ -f $data/postmaster.pid ]]; then
+        "$bin/pg_ctl" -D "$data" -m fast -w stop || result=1
+    fi
+    if [[ $result == 0 ]]; then
+        rm -rf -- "$work"
+    else
+        printf 'PostgreSQL verification retained at %s\n' "$work" >&2
+    fi
+    exit "$result"
+}
+trap finish EXIT
+
+DESTDIR="$stage" cmake --install "$build" --component runtime-u
+DESTDIR="$stage" cmake --install "$build" --component zdb-pgxs
+zu=$(find "$stage" -type f -name 'libZu-*.so' -print -quit)
+test -n "$zu"
+
+# Preserve the relative layout expected by the relocated PostgreSQL tools.
+for directory in "$bindir" "$sharedir" "$pkglibdir"; do
+    mkdir -p -- "$server$directory"
+    cp -a -- "$directory/." "$server$directory/"
+done
+for extension in uint libz; do
+    cp -- "$stage$pkglibdir/$extension.so" "$server$pkglibdir/"
+    cp -- "$stage$sharedir/extension/$extension.control" "$stage$sharedir/extension/$extension"--*.sql \
+        "$server$sharedir/extension/"
+done
+
+export LD_LIBRARY_PATH="$(dirname -- "$zu"):$("$pg_config" --libdir)"
+unset PGDATABASE PGHOSTADDR PGOPTIONS PGSERVICE PGSERVICEFILE
+export PGUSER="$(id -un)" PGHOST="$data/socket" PGPORT=5432
+"$bin/initdb" -D "$data" --no-locale --encoding=UTF8 --auth=trust
+mkdir -- "$PGHOST"
+printf "\nlisten_addresses = ''\nunix_socket_directories = 'socket'\n" >> "$data/postgresql.conf"
+"$bin/pg_ctl" -D "$data" -l "$work/postgres.log" -w start
+configured_dirs=$("$bin/psql" -XAt -d postgres -v ON_ERROR_STOP=1 -c \
+    "SELECT setting FROM pg_config WHERE name IN ('PKGLIBDIR', 'SHAREDIR') ORDER BY name")
+if [[ $configured_dirs != "$server$pkglibdir"$'\n'"$server$sharedir" ]]; then
+    printf 'The PostgreSQL server did not relocate its extension directories:\n%s\n' "$configured_dirs" >&2
+    exit 1
+fi
+
+for extension in pguint128 libz; do
+    cp -a -- "$build/zdb_pq/ext/$extension" "$work/"
+    "$make" -j1 -C "$work/$extension" "PG_CONFIG=$pg_config" installcheck
+done
+"$bin/createdb" zdb_packaging
+"$bin/psql" -X -d zdb_packaging -v ON_ERROR_STOP=1 \
+    -c 'CREATE EXTENSION uint' -c 'CREATE EXTENSION libz'
+
+ZDB_CONNECT='dbname=zdb_packaging' Z_LOGDIR="$work/logs" \
+    ctest --test-dir "$build/zdb_pq/itest" -L '^zdb_pq-integration$' --parallel 1 \
+        --no-tests=error --output-on-failure --output-junit "$work/zdb-pq.xml"
+python3 - "$work/zdb-pq.xml" <<'PY'
+from pathlib import Path
+import sys
+from xml.etree import ElementTree
+
+tests = ElementTree.parse(Path(sys.argv[1])).findall(".//testcase")
+if not tests or any(test.find("skipped") is not None for test in tests):
+    sys.exit("PostgreSQL integration tests must run without skips")
+PY
+printf 'Staged PostgreSQL extension regressions and ZdbPQ integration passed\n'

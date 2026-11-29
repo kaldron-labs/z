@@ -44,6 +44,15 @@ After deploying the staged extensions to the test server, use the
 server needs access to the matching `libZu`. Enable both extensions in each
 database as described below.
 
+For release verification, build `zdb-pgxs` and `zdb_pq-integration-tests` in a
+tree configured with `-DZ_INTEGRATION_MODULES=zdb_pq`. Run
+`packaging/verify-pgxs BUILD_DIRECTORY` as a regular user. It stages both
+extensions and `libZu`, copies the configured PostgreSQL installation into a
+scratch directory, and starts a server with a private Unix socket. It then
+runs both PGXS regression suites and the ZdbPQ integration tests with the
+staged extensions installed. The verifier removes its scratch directory on
+success and retains it on failure.
+
 ## Test database setup
 
 For Postgres testing:
