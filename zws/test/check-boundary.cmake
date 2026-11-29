@@ -1,0 +1,8 @@
+set(forbidden "Ztcp|Ztls|Zquic|Zhttp::H2|Zhttp::H3|H2::|H3::|HPack|QPack|disconnect[ \t]*\\(|flowControl|flow_control")
+foreach(header IN ITEMS ZwsCodec.hh ZwsTx.hh)
+  file(STRINGS "${SOURCE}/${header}" violations REGEX "${forbidden}")
+  if(violations)
+    string(JOIN "\n  " details ${violations})
+    message(FATAL_ERROR "${header} crosses the WebSocket stream boundary\n  ${details}")
+  endif()
+endforeach()

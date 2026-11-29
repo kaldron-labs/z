@@ -243,7 +243,11 @@ static void cases(const Zi::Path &dir)
 {
   ZuTestScopeRT(cases);
   auto cwd = ZiTestResidue::dir("cases");
+#ifdef ZPROTOC_PROGRAM
+  Zi::Path tool{ZPROTOC_PROGRAM};
+#else
   auto tool = executable(ZiFile::append(dir, "../src"), "zprotoc");
+#endif
   auto consumer = executable(dir, "zprotocconsumer");
   auto imported = executable(dir, "zprotocimport");
   unsigned seq = 0;

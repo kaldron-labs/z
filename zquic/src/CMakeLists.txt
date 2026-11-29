@@ -1,0 +1,40 @@
+z_add_library(Zquic
+  EXPORTS ZQUIC_EXPORTS
+  SOURCES
+    ZquicLib.cc
+    ZquicTypes.cc
+    ZquicLink.cc
+    ZquicSock.cc
+    ZquicPacket.cc
+    ZquicFrame.cc
+    ZquicTransport.cc
+    ZquicCrypto.cc
+    Zquic.cc
+    ZquicDiag.cc
+    ZquicLog.cc
+  HEADERS
+    ZquicLib.hh
+    ZquicTypes.hh
+    ZquicBuf.hh
+    ZquicPQueue.hh
+    Zquic.hh
+    Zquic_.hh
+    ZquicStream.hh
+    ZquicLink.hh
+    ZquicCliLink.hh
+    ZquicSrvLink.hh
+    ZquicPath.hh
+    ZquicSock.hh
+    ZquicPacket.hh
+    ZquicFrame.hh
+    ZquicTransport.hh
+    ZquicCrypto.hh
+    ZquicStreamUtil.hh
+    ZquicSched.hh
+    ZquicLog.hh
+    ZquicRecovery.hh
+    ZquicDiag.hh
+  PRIVATE_HEADERS
+    ZquicOpenSSL.hh
+)
+target_link_libraries(Zquic PRIVATE OpenSSL::Crypto)

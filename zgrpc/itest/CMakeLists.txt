@@ -1,0 +1,8 @@
+z_require_zi_test_support()
+set(tests zgrpcpipetest zgrpcwiretest zgrpcclienttest zgrpcservertest zgrpcdeadlinetest zgrpcflowtest)
+foreach(test IN LISTS tests)
+  z_add_tap_test("${test}")
+  target_include_directories("${test}" PRIVATE "${PROJECT_SOURCE_DIR}/zhttp/test" "${PROJECT_SOURCE_DIR}/zquic/test")
+  target_link_libraries("${test}" PRIVATE Zgrpc ZiTest)
+  set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
+endforeach()

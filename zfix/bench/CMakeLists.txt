@@ -1,0 +1,26 @@
+foreach(program IN ITEMS nativecodec dispatchcodec binarycodec txbodycodec)
+  add_executable("${program}" EXCLUDE_FROM_ALL "${program}.cc")
+  z_target_build_options("${program}")
+  target_link_libraries("${program}" PRIVATE ZfixLoad ZfixFmt)
+  add_dependencies("${Z_ROLE_TARGET}" "${program}")
+endforeach()
+foreach(program IN ITEMS nativecodec dispatchcodec txbodycodec)
+  target_link_libraries("${program}" PRIVATE Zfix)
+endforeach()
+
+if(TARGET Zutcp AND TARGET Zpkt_afp AND TARGET Zpkt_xdp)
+  add_executable(zfixbench EXCLUDE_FROM_ALL zfixbench.cc)
+  z_target_build_options(zfixbench)
+  target_link_libraries(zfixbench PRIVATE Zfix Zutcp)
+  target_compile_definitions(zfixbench PRIVATE
+    ZFIX_XDP_MODULE="$<TARGET_FILE:Zpkt_xdp>" ZFIX_AFP_MODULE="$<TARGET_FILE:Zpkt_afp>")
+  add_dependencies(zfixbench Zpkt_afp Zpkt_xdp)
+  if(TARGET Zpkt_dpdk AND TARGET Zv)
+    z_require_pkt_dpdk_fixture()
+    target_compile_definitions(zfixbench PRIVATE HAVE_DPDK ALLOW_EXPERIMENTAL_API
+      ZFIX_DPDK_MODULE="$<TARGET_FILE:Zpkt_dpdk>")
+    target_link_libraries(zfixbench PRIVATE Zv ZpktDpdkFixture
+      "-Wl,--no-as-needed" Zpkt_dpdk "-Wl,--as-needed")
+  endif()
+  add_dependencies("${Z_ROLE_TARGET}" zfixbench)
+endif()

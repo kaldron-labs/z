@@ -5,7 +5,9 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 // Plain, managed FIX over Zi kernel TCP or Zutcp/Zpkt.
+#ifdef HAVE_CONFIG_H
 #include "config.h"
+#endif
 
 #include <net/if.h>
 #include <fcntl.h>

@@ -9,8 +9,9 @@ MODULE_big = libz
 OBJS = zdecimal.o ztime.o zbitmap.o magic.o
 ZU_SRCDIR ?= ../../../zu/src
 ZU_BUILDDIR ?= ../../../zu/src
-PG_CPPFLAGS = -I$(ZU_SRCDIR)
-SHLIB_LINK = -L$(ZU_BUILDDIR)/.libs -lZu
+ZU_LIBS ?= -L"$(ZU_BUILDDIR)/.libs" -lZu
+PG_CPPFLAGS = -I"$(ZU_SRCDIR)"
+SHLIB_LINK = $(ZU_LIBS)
 DATA_built = libz--$(extension_version).sql
 
 REGRESS = init zdecimal ztime zbitmap drop

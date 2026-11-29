@@ -1,0 +1,6 @@
+include("${PROJECT_SOURCE_DIR}/cmake/ZCanonicalFlatBuffers.cmake")
+z_require_canonical_flatbuffers()
+z_canonical_flatbuffers_header(dbmsg)
+z_add_tap_test(zdbmsginterop "${CMAKE_CURRENT_BINARY_DIR}/dbmsg_generated.h")
+target_include_directories(zdbmsginterop PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(zdbmsginterop PRIVATE Zdb PkgConfig::ZFlatBuffers)

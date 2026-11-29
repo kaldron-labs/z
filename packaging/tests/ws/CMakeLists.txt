@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.25)
+project(ZFrameworkWebSocketConsumer LANGUAGES CXX)
+
+option(Z_CONSUMER_PKG_CONFIG "Use pkg-config instead of the CMake package" OFF)
+add_executable(zframework-websocket-consumer main.cc)
+set_target_properties(zframework-websocket-consumer PROPERTIES
+  CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS ON)
+if(Z_CONSUMER_PKG_CONFIG)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(ZFramework REQUIRED IMPORTED_TARGET Zws)
+  target_link_libraries(zframework-websocket-consumer PRIVATE PkgConfig::ZFramework)
+else()
+  find_package(ZFramework CONFIG REQUIRED COMPONENTS ws)
+  target_link_libraries(zframework-websocket-consumer PRIVATE Z::ws)
+endif()
+enable_testing()
+add_test(NAME installed-websocket COMMAND zframework-websocket-consumer)

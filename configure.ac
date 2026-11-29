@@ -98,8 +98,10 @@ Z_OPTIONAL_SDK([protobuf-interop], [Build canonical protobuf interop fixtures],
 Z_VMAJOR=`echo $Z_VERSION | cut -d. -f1`
 Z_VMINOR=`echo $Z_VERSION | cut -d. -f2`
 Z_VPATCH=`echo $Z_VERSION | cut -d. -f3`
-
-CPPFLAGS="-DZ_VMAJOR=$Z_VMAJOR -DZ_VMINOR=$Z_VMINOR -DZ_VPATCH=$Z_VPATCH $CPPFLAGS"
+AC_SUBST([Z_VMAJOR])
+AC_SUBST([Z_VMINOR])
+AC_SUBST([Z_VPATCH])
+AC_CONFIG_FILES([zu/src/ZVersion.hh])
 
 AX_C_VA_LIST_IS_ARRAY
 

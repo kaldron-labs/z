@@ -1,0 +1,52 @@
+{
+  "version": 6,
+  "configurePresets": [
+    {
+      "name": "ninja",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceParentDir}/${sourceDirName}-build/${presetName}"
+    },
+    {
+      "name": "gcc-release",
+      "inherits": "ninja",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_CXX_COMPILER": "g++",
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "gcc-debug",
+      "inherits": "gcc-release",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "clang-asan",
+      "inherits": "ninja",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "CMAKE_BUILD_TYPE": "Debug",
+        "Z_ASAN": true
+      }
+    },
+    {
+      "name": "mingw-release",
+      "inherits": "gcc-release",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "gcc-release", "configurePreset": "gcc-release" },
+    { "name": "gcc-debug", "configurePreset": "gcc-debug" },
+    { "name": "clang-asan", "configurePreset": "clang-asan" },
+    { "name": "mingw-release", "configurePreset": "mingw-release" }
+  ],
+  "testPresets": [
+    { "name": "gcc-release", "configurePreset": "gcc-release", "execution": { "noTestsAction": "error" } },
+    { "name": "gcc-debug", "configurePreset": "gcc-debug", "execution": { "noTestsAction": "error" } },
+    { "name": "clang-asan", "configurePreset": "clang-asan", "execution": { "noTestsAction": "error" } },
+    { "name": "mingw-release", "configurePreset": "mingw-release", "execution": { "noTestsAction": "error" } }
+  ]
+}

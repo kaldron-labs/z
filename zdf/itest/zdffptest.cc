@@ -282,6 +282,14 @@ ZfStruct(, Options,
 
 int main(int argc_, char **argv)
 {
+  if (argc_ == 1) {
+    const char *module = getenv("ZDB_MODULE");
+    const char *connect = getenv("ZDB_CONNECT");
+    if (!module || !*module || !connect || !*connect) {
+      std::cout << "1..0 # SKIP ZDB_MODULE and ZDB_CONNECT are required\n";
+      return 0;
+    }
+  }
   ZuTestMain();
   Options options;
   int argc;

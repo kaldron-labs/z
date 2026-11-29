@@ -1,0 +1,7 @@
+z_require_zi_test_support()
+foreach(test IN ITEMS jrpcstdiotest jrpchttptest jrpcwstest)
+  z_add_tap_test("${test}")
+  target_link_libraries("${test}" PRIVATE Zjrpc ZiTest)
+  target_include_directories("${test}" PRIVATE "${PROJECT_SOURCE_DIR}/zquic/test")
+  set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
+endforeach()

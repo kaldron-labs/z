@@ -1,0 +1,8 @@
+add_executable(zgtkdemo EXCLUDE_FROM_ALL zgtkdemo.cc)
+z_target_build_options(zgtkdemo)
+target_link_libraries(zgtkdemo PRIVATE ZGtk)
+if(WIN32)
+  target_link_options(zgtkdemo PRIVATE -mwindows)
+endif()
+configure_file(zgtkdemo.glade zgtkdemo.glade COPYONLY)
+add_dependencies("${Z_ROLE_TARGET}" zgtkdemo)

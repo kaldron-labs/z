@@ -22,7 +22,7 @@ pkginclude_HEADERS = \
 	ZuElem.hh \
 	\
 	zu_lib.h zu_decimal.h zu_time.h zu_bitmap.h
-nodist_pkginclude_HEADERS = ZBuildConfig.hh
+nodist_pkginclude_HEADERS = ZBuildConfig.hh ZVersion.hh
 lib_LTLIBRARIES = libZu.la
 libZu_la_SOURCES = \
 	ZuLib.cc ZuUTF.cc ZuTime.cc ZuDateTime.cc ZuTest.cc \

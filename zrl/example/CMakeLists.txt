@@ -1,0 +1,6 @@
+foreach(program IN ITEMS zrl zrlcli zrleditor zrlterminal)
+  add_executable("${program}" EXCLUDE_FROM_ALL "${program}.cc")
+  z_target_build_options("${program}")
+  target_link_libraries("${program}" PRIVATE Zrl)
+  add_dependencies("${Z_ROLE_TARGET}" "${program}")
+endforeach()

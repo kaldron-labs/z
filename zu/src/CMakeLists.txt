@@ -1,0 +1,112 @@
+z_add_library(Zu
+  EXPORTS ZU_EXPORTS
+  PC_LIBS_PRIVATE -lm
+  SOURCES
+    ZuLib.cc
+    ZuUTF.cc
+    ZuTime.cc
+    ZuDateTime.cc
+    ZuTest.cc
+    ZuDemangle.cc
+    zu_decimal.cc
+    zu_time.cc
+    zu_bitmap.cc
+  HEADERS
+    ZuLib.hh
+    ZuIntrin.hh
+    ZuTL.hh
+    ZuSeq.hh
+    ZuString.hh
+    ZuDeduce.hh
+    ZuFixed.hh
+    ZuArrayFn.hh
+    ZuSpan.hh
+    ZuArray.hh
+    ZuAssert.hh
+    ZuBox.hh
+    ZuBitmap.hh
+    ZuBitfield.hh
+    ZuByteSwap.hh
+    ZuCmp.hh
+    ZuICmp.hh
+    ZuFnName.hh
+    ZuFmt.hh
+    ZuFP.hh
+    ZuFP_.hh
+    ZuHash.hh
+    ZuID.hh
+    ZuInvoke.hh
+    ZuInt.hh
+    ZuLargest.hh
+    ZuDemangle.hh
+    ZuTime.hh
+    ZuDateTime.hh
+    ZuLambdaTraits.hh
+    ZuReserved.hh
+    ZuSemVer.hh
+    ZuObjectTraits.hh
+    ZuObject.hh
+    ZuPolymorph.hh
+    ZuPP.hh
+    ZuPrint.hh
+    ZuRef.hh
+    ZuStdString.hh
+    ZuStringFn.hh
+    ZuTraits.hh
+    ZuTuple.hh
+    ZuUnion.hh
+    ZuPercent.hh
+    Zu_aton.hh
+    Zu_ntoa.hh
+    ZuDecimalFn.hh
+    ZuUTF.hh
+    ZuDecimal.hh
+    ZuSwitch.hh
+    ZuSort.hh
+    ZuPtr.hh
+    ZuNorm.hh
+    ZuEquiv.hh
+    ZuStruct.hh
+    ZuIOResult.hh
+    ZuUnroll.hh
+    ZuBitStream.hh
+    ZuStream.hh
+    ZuMostAligned.hh
+    ZuVStream.hh
+    ZuVArray.hh
+    ZuMArray.hh
+    ZuIter.hh
+    ZuJoin.hh
+    ZuBase32.hh
+    ZuBase64.hh
+    ZuBase64URL.hh
+    ZuHex.hh
+    ZuMatcher.hh
+    ZuDerive.hh
+    ZuAlt.hh
+    ZuTest.hh
+    ZuTestUtil.hh
+    ZuElem.hh
+    zu_lib.h
+    zu_decimal.h
+    zu_time.h
+    zu_bitmap.h
+  PRIVATE_HEADERS
+    ZuSearch.hh
+    ZuTokenizer.hh
+)
+target_link_libraries(Zu PRIVATE m)
+
+if(WIN32)
+  find_program(Z_WINDRES NAMES windres REQUIRED)
+  set(z_utf8_object "${CMAKE_CURRENT_BINARY_DIR}/ZuUTF8.o")
+  add_custom_command(OUTPUT "${z_utf8_object}"
+    COMMAND "${Z_WINDRES}" -i "${CMAKE_CURRENT_SOURCE_DIR}/ZuUTF8.rc"
+      -I "${CMAKE_CURRENT_SOURCE_DIR}" -O coff -o "${z_utf8_object}"
+    DEPENDS ZuUTF8.rc ZuUTF8.manifest
+    VERBATIM)
+  add_custom_target(zu-utf8-manifest ALL DEPENDS "${z_utf8_object}")
+  add_dependencies(Zu zu-utf8-manifest)
+  install(FILES "${z_utf8_object}" DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    COMPONENT development)
+endif()

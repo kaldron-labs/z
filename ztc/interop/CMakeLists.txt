@@ -1,0 +1,6 @@
+include("${PROJECT_SOURCE_DIR}/cmake/ZCanonicalFlatBuffers.cmake")
+z_require_canonical_flatbuffers()
+z_canonical_flatbuffers_header(telemetry)
+z_add_tap_test(ztcmsginterop "${CMAKE_CURRENT_BINARY_DIR}/telemetry_generated.h")
+target_include_directories(ztcmsginterop PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(ztcmsginterop PRIVATE Ztc PkgConfig::ZFlatBuffers)

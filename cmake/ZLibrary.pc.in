@@ -1,0 +1,12 @@
+prefix=${pcfiledir}/@pc_to_prefix@
+libdir=@pc_libdir@
+includedir=@pc_includedir@
+
+Name: @target@
+Description: Z Framework @target@ library
+Version: @PROJECT_VERSION@
+Requires: @pc_requires@
+Requires.private: @pc_requires_private@
+Libs: -L${libdir} -l@target@ @pc_libs@
+Libs.private: @pc_libs_private@
+Cflags: -I${includedir} -I${includedir}/zlib @pc_cflags@

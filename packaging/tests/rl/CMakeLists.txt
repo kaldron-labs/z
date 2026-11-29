@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.25)
+project(ZFrameworkTerminalConsumer LANGUAGES CXX)
+
+option(Z_CONSUMER_PKG_CONFIG "Use pkg-config instead of the CMake package" OFF)
+add_executable(zframework-terminal-consumer main.cc)
+set_target_properties(zframework-terminal-consumer PROPERTIES
+  CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS ON)
+if(Z_CONSUMER_PKG_CONFIG)
+  find_package(PkgConfig REQUIRED)
+  pkg_check_modules(ZFramework REQUIRED IMPORTED_TARGET Zrl)
+  target_link_libraries(zframework-terminal-consumer PRIVATE PkgConfig::ZFramework)
+else()
+  find_package(ZFramework CONFIG REQUIRED COMPONENTS rl)
+  target_link_libraries(zframework-terminal-consumer PRIVATE Z::rl)
+endif()
+enable_testing()
+add_test(NAME installed-terminal COMMAND zframework-terminal-consumer)

@@ -1,0 +1,30 @@
+z_add_library(Zf
+  EXPORTS ZF_EXPORTS
+  SOURCES
+    ZfLib.cc
+    ZfStruct.cc
+    ZfJSON.cc
+    ZfURI.cc
+    ZfCBOR.cc
+    ZfDBUS.cc
+    ZfCLI.cc
+    ZfCSV.cc
+    ZfCf.cc
+    ZfYAML.cc
+    ZfTOML.cc
+  HEADERS
+    ZfLib.hh
+    ZfStruct.hh
+    ZfJSON.hh
+    ZfURI.hh
+    ZfCBOR.hh
+    ZfDBUS.hh
+    ZfCLI.hh
+    ZfASN1.hh
+    ZfCSV.hh
+    ZfTree.hh
+    ZfTreeLoad.hh
+    ZfCf.hh
+    ZfYAML.hh
+    ZfTOML.hh
+)

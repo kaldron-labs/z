@@ -1,0 +1,3 @@
+z_add_unit_tests(LIBRARIES Zdbus TESTS
+  ZdbusAddressTest ZdbusAuthTest ZdbusEnvelopeTest ZdbusMessageTest ZdbusAdapterTest
+  ZdbusClientTest ZdbusServerTest)

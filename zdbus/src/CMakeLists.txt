@@ -1,0 +1,30 @@
+z_add_library(Zdbus
+  EXPORTS ZDBUS_EXPORTS
+  SOURCES
+    ZdbusLib.cc
+    ZdbusAddress.cc
+    ZdbusAuth.cc
+    ZdbusEnvelope.cc
+    ZdbusMessage.cc
+    ZdbusAdapter.cc
+    ZdbusConnection.cc
+    ZdbusClient.cc
+    ZdbusServer.cc
+  HEADERS
+    ZdbusLib.hh
+    Zdbus.hh
+    ZdbusAddress.hh
+    ZdbusAuth.hh
+    ZdbusEnvelope.hh
+    ZdbusMessage.hh
+    ZdbusAdapter.hh
+    ZdbusCatalog.hh
+    ZdbusConnection.hh
+    ZdbusClient.hh
+    ZdbusServer.hh
+  PRIVATE_HEADERS
+    ZdbusName.hh
+    ZdbusSerial.hh
+    ZdbusStop.hh
+    ZdbusValue.hh
+)

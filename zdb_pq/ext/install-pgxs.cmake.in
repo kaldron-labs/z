@@ -1,0 +1,5 @@
+execute_process(COMMAND "@Z_PGXS_MAKE@" -C "@uint_stage@" "PG_CONFIG=@Z_PG_CONFIG@"
+  "CC=@CMAKE_C_COMPILER@" "PYTHON=@Python3_EXECUTABLE@" install COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "@Z_PGXS_MAKE@" -C "@libz_stage@" "PG_CONFIG=@Z_PG_CONFIG@"
+  "CC=@CMAKE_C_COMPILER@" "ZU_SRCDIR=@PROJECT_SOURCE_DIR@/zu/src"
+  "ZU_LIBS=\"$<TARGET_FILE:Zu>\"" install COMMAND_ERROR_IS_FATAL ANY)

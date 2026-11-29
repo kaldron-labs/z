@@ -1,0 +1,8 @@
+z_require_zi_test_support()
+
+z_add_unit_tests(LIBRARIES Zquic ZiTest TESTS
+  ZquicAPITest ZquicSockTest ZquicCodecTest ZquicCryptoTest ZquicPacketProtectionTest
+  ZquicHandshakeTest ZquicRecoveryTest ZquicRttLossTest ZquicStreamStateTest ZquicPMTUDTest
+  ZquicVersionTest ZquicCIDTest ZquicStreamTest ZquicFlowTest ZquicBufferTest
+  ZquicCongestionTest ZquicPQueueTest ZquicLoopTest ZquicRuntimeTest ZquicTimerTest
+  ZquicLogTest ZquicLayoutTest ZquicPressureTest ZquicQueueTest ZquicAckPublishTest)

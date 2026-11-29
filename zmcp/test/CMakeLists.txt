@@ -1,0 +1,3 @@
+z_add_unit_tests(LIBRARIES Zmcp TESTS ZmcpJSONTest ZmcpPeerTest ZmcpSchemaTest ZmcpToolTest)
+z_add_unit_test(ZmcpZrestTest)
+target_link_libraries(ZmcpZrestTest PRIVATE Zmcp Zrest)

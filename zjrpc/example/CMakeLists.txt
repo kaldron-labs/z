@@ -1,0 +1,6 @@
+foreach(program IN ITEMS zjrpc zjrpcd)
+  add_executable("${program}" EXCLUDE_FROM_ALL "${program}.cc")
+  z_target_build_options("${program}")
+  target_link_libraries("${program}" PRIVATE Zjrpc)
+  add_dependencies("${Z_ROLE_TARGET}" "${program}")
+endforeach()

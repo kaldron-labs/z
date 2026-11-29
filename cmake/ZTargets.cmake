@@ -1,0 +1,143 @@
+function(z_target_build_options target)
+  set(gcc_options -fstrict-aliasing -Wno-class-memaccess -Wno-non-template-friend
+    -Wno-enum-compare -Wno-deprecated-enum-enum-conversion -Wno-int-in-bool-context -Wno-unused-value)
+  set(clang_options -fconstexpr-steps=10000000 -Wno-unused-private-field
+    -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare
+    -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted
+    -Wno-unknown-warning-option -Wno-ignored-optimization-argument
+    -Wno-int-in-bool-context -Wno-varargs
+    -Wno-unneeded-internal-declaration)
+  target_compile_options("${target}" PRIVATE
+    -Wall -Wno-parentheses -Wno-sign-compare -Wno-unused-function
+    -Wno-empty-body -Wno-misleading-indentation
+    -fno-math-errno -fno-trapping-math -fno-rounding-math
+    $<$<COMPILE_LANGUAGE:CXX>:-Wno-invalid-offsetof>
+    $<$<CXX_COMPILER_ID:GNU>:-fno-signaling-nans>
+    "$<$<COMPILE_LANG_AND_ID:CXX,GNU>:${gcc_options}>"
+    $<$<AND:$<COMPILE_LANG_AND_ID:CXX,GNU>,$<VERSION_GREATER_EQUAL:$<CXX_COMPILER_VERSION>,16>>:-Wno-sfinae-incomplete>
+    "$<$<COMPILE_LANG_AND_ID:CXX,Clang>:${clang_options}>"
+    $<$<CONFIG:Release>:-g>
+    $<$<COMPILE_LANGUAGE:CXX>:-ftemplate-backtrace-limit=0>)
+  target_compile_definitions("${target}" PRIVATE _REENTRANT _GNU_SOURCE)
+  if(ZBuildDebug)
+    target_compile_definitions("${target}" PRIVATE ZDEBUG)
+  endif()
+  if(Z_CPU_BASELINE)
+    target_compile_options("${target}" PRIVATE "-march=${Z_CPU_BASELINE}")
+  endif()
+  if(Z_ASAN)
+    target_compile_options("${target}" PRIVATE -O1 -g -fsanitize=address -fno-omit-frame-pointer)
+    target_link_options("${target}" PRIVATE -fsanitize=address)
+  endif()
+  if(WIN32)
+    target_compile_definitions("${target}" PRIVATE UNICODE)
+    target_link_options("${target}" PRIVATE LINKER:--enable-auto-import)
+    if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(AMD64|amd64|x86_64|i.86)$")
+      target_compile_options("${target}" PRIVATE -mstackrealign)
+    endif()
+  else()
+    set_target_properties("${target}" PROPERTIES C_VISIBILITY_PRESET hidden CXX_VISIBILITY_PRESET hidden)
+    target_link_options("${target}" PRIVATE LINKER:--compress-debug-sections=zstd)
+  endif()
+endfunction()
+
+function(z_add_library target)
+  cmake_parse_arguments(PARSE_ARGV 1 lib "" "EXPORTS"
+    "SOURCES;HEADERS;PRIVATE_HEADERS;PC_REQUIRES;PC_REQUIRES_PRIVATE;PC_LIBS;PC_LIBS_PRIVATE")
+  add_library("${target}" SHARED ${lib_SOURCES})
+  add_library("Z::${Z_COMPONENT}" ALIAS "${target}")
+  set_target_properties("${target}" PROPERTIES EXPORT_NAME "${Z_COMPONENT}")
+  z_target_build_options("${target}")
+  target_compile_definitions("${target}" PRIVATE "${lib_EXPORTS}")
+  target_compile_features("${target}" PUBLIC cxx_std_23)
+  if(Z_COMPONENT STREQUAL "u")
+    if(ZBuildDebug)
+      target_compile_definitions("${target}" INTERFACE ZDEBUG)
+    endif()
+    if(Z_ASAN)
+      target_link_options("${target}" INTERFACE -fsanitize=address)
+    endif()
+  endif()
+  target_include_directories("${target}" PUBLIC
+    "$<BUILD_INTERFACE:${Z_BUILD_INCLUDE}>" "$<BUILD_INTERFACE:${Z_BUILD_INCLUDE}/zlib>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>" "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/zlib>")
+  if(WIN32)
+    target_compile_definitions("${target}" PUBLIC UNICODE)
+  else()
+    set_target_properties("${target}" PROPERTIES
+      OUTPUT_NAME "${target}-${PROJECT_VERSION}" INSTALL_RPATH "$ORIGIN")
+  endif()
+  foreach(dependency IN LISTS Z_PUBLIC_${Z_COMPONENT})
+    target_link_libraries("${target}" PUBLIC "Z::${dependency}")
+  endforeach()
+  foreach(dependency IN LISTS Z_PRIVATE_${Z_COMPONENT})
+    target_link_libraries("${target}" PRIVATE "Z::${dependency}")
+  endforeach()
+  foreach(header IN LISTS lib_HEADERS lib_PRIVATE_HEADERS)
+    configure_file("${header}" "${Z_BUILD_INCLUDE}/zlib/${header}" COPYONLY)
+  endforeach()
+  install(FILES ${lib_HEADERS} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/zlib"
+    COMPONENT development)
+  install(TARGETS "${target}" EXPORT ZFrameworkTargets
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT "runtime-${Z_COMPONENT}"
+    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT "runtime-${Z_COMPONENT}"
+    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT development)
+  if(NOT WIN32)
+    install(CODE "
+      set(libdir \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_LIBDIR}\")
+      file(MAKE_DIRECTORY \"\${libdir}\")
+      file(CREATE_LINK \"$<TARGET_FILE_NAME:${target}>\" \"\${libdir}/lib${target}.so\" SYMBOLIC)
+    " COMPONENT development)
+  endif()
+  z_install_pkg_config("${target}" "${lib_PC_REQUIRES}" "${lib_PC_REQUIRES_PRIVATE}"
+    "${lib_PC_LIBS}" "${lib_PC_LIBS_PRIVATE}")
+endfunction()
+
+function(z_install_pkg_config target requires requires_private libs libs_private)
+  foreach(dependency IN LISTS Z_PUBLIC_${Z_COMPONENT})
+    get_target_property(library "Z::${dependency}" ALIASED_TARGET)
+    list(APPEND requires "${library} = ${PROJECT_VERSION}")
+  endforeach()
+  foreach(dependency IN LISTS Z_PRIVATE_${Z_COMPONENT})
+    get_target_property(library "Z::${dependency}" ALIASED_TARGET)
+    list(APPEND requires_private "${library} = ${PROJECT_VERSION}")
+  endforeach()
+  file(RELATIVE_PATH pc_to_prefix "${CMAKE_INSTALL_FULL_LIBDIR}/pkgconfig" "${CMAKE_INSTALL_PREFIX}")
+  set(pc_libdir "${CMAKE_INSTALL_LIBDIR}")
+  if(NOT IS_ABSOLUTE "${pc_libdir}")
+    set(pc_libdir "\${prefix}/${pc_libdir}")
+  endif()
+  set(pc_includedir "${CMAKE_INSTALL_INCLUDEDIR}")
+  if(NOT IS_ABSOLUTE "${pc_includedir}")
+    set(pc_includedir "\${prefix}/${pc_includedir}")
+  endif()
+  set(pc_cflags "")
+  if(Z_COMPONENT STREQUAL "u")
+    if(WIN32)
+      list(APPEND pc_cflags -DUNICODE)
+    endif()
+    if(ZBuildDebug)
+      list(APPEND pc_cflags -DZDEBUG)
+    endif()
+    if(Z_ASAN)
+      list(APPEND libs -fsanitize=address)
+    endif()
+  endif()
+  list(JOIN requires ", " pc_requires)
+  list(JOIN requires_private ", " pc_requires_private)
+  list(JOIN libs " " pc_libs)
+  list(JOIN libs_private " " pc_libs_private)
+  list(JOIN pc_cflags " " pc_cflags)
+  configure_file("${PROJECT_SOURCE_DIR}/cmake/ZLibrary.pc.in" "${target}.pc" @ONLY)
+  install(FILES "${CMAKE_CURRENT_BINARY_DIR}/${target}.pc"
+    DESTINATION "${CMAKE_INSTALL_LIBDIR}/pkgconfig" COMPONENT development)
+endfunction()
+
+function(z_install_programs)
+  if(NOT WIN32)
+    file(RELATIVE_PATH library_path "${CMAKE_INSTALL_FULL_BINDIR}" "${CMAKE_INSTALL_FULL_LIBDIR}")
+    set_target_properties(${ARGN} PROPERTIES INSTALL_RPATH "$ORIGIN/${library_path}")
+  endif()
+  install(TARGETS ${ARGN} RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+    COMPONENT "tools-${Z_COMPONENT}")
+endfunction()

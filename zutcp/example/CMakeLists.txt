@@ -1,0 +1,5 @@
+include(../fixtures.cmake)
+if(TARGET Zpkt_xdp AND TARGET Ztcp)
+  z_require_utcp_examples()
+  add_dependencies("${Z_ROLE_TARGET}" zutcp zutcpd)
+endif()

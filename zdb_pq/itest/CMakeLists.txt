@@ -1,0 +1,10 @@
+include("${PROJECT_SOURCE_DIR}/zdb/test/support.cmake")
+z_add_tap_test(zdbpqtest)
+z_add_tap_test(zdbpqcontinuationtest)
+z_add_test_executable(zdbpqsagatest zdbsagatest.cc)
+z_register_tap_test(zdbpqsagatest)
+foreach(test IN ITEMS zdbpqtest zdbpqcontinuationtest zdbpqsagatest)
+  target_link_libraries("${test}" PRIVATE ZdbTest ZdbPQ)
+  set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE
+    ENVIRONMENT "ZDB_MODULE=$<TARGET_FILE:ZdbPQ>;Z_TAP_REQUIRED_ENV=ZDB_CONNECT")
+endforeach()

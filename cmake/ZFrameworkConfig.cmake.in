@@ -1,0 +1,23 @@
+@PACKAGE_INIT@
+
+set(z_installed_components "@Z_RESOLVED_COMPONENTS@")
+set(z_installed_libdir "@PACKAGE_CMAKE_INSTALL_LIBDIR@")
+
+include("${CMAKE_CURRENT_LIST_DIR}/ZDependencies.cmake")
+z_find_dependencies("${z_installed_components}" "@Z_TLS_BROTLI@")
+include("${CMAKE_CURRENT_LIST_DIR}/ZFrameworkTargets.cmake")
+
+foreach(component IN LISTS ZFramework_FIND_COMPONENTS)
+  set("ZFramework_${component}_FOUND" FALSE)
+  if(TARGET "Z::${component}")
+    set("ZFramework_${component}_FOUND" TRUE)
+  elseif(component MATCHES "^pkt_(afp|xdp|dpdk|sf|mlx)$")
+    if(component IN_LIST z_installed_components AND
+        EXISTS "${z_installed_libdir}/libZ${component}.so")
+      set("ZFramework_${component}_FOUND" TRUE)
+    endif()
+  endif()
+endforeach()
+unset(z_installed_components)
+unset(z_installed_libdir)
+check_required_components(ZFramework)

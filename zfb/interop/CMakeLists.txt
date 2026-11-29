@@ -1,0 +1,13 @@
+include("${PROJECT_SOURCE_DIR}/cmake/ZCanonicalFlatBuffers.cmake")
+z_require_canonical_flatbuffers()
+z_canonical_flatbuffers_header(bench)
+z_canonical_flatbuffers_header(maps)
+
+z_add_tap_test(zfbinterop)
+z_add_tap_test(zfbmapinterop "${CMAKE_CURRENT_BINARY_DIR}/maps_generated.h")
+z_add_test_executable(zfbiobench zfbiobench.cc "${CMAKE_CURRENT_BINARY_DIR}/bench_generated.h")
+z_add_test_executable(zfbmapbench zfbmapbench.cc "${CMAKE_CURRENT_BINARY_DIR}/maps_generated.h")
+foreach(target IN ITEMS zfbinterop zfbmapinterop zfbiobench zfbmapbench)
+  target_include_directories("${target}" PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+  target_link_libraries("${target}" PRIVATE Zfb PkgConfig::ZFlatBuffers)
+endforeach()

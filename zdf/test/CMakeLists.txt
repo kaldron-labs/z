@@ -1,0 +1,5 @@
+z_add_unit_tests(LIBRARIES Zdf TESTS ZdfCompressTest ZdfStatsTest)
+z_add_unit_tests(LIBRARIES Zdf ZdbMem TESTS ZdfSeriesTest ZdfStoreTest ZdfTest)
+foreach(test IN ITEMS ZdfCompressTest ZdfStatsTest ZdfSeriesTest ZdfStoreTest ZdfTest)
+  set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
+endforeach()

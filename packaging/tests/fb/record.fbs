@@ -1,0 +1,7 @@
+namespace Example;
+
+table Record {
+  value:uint;
+}
+
+root_type Record;

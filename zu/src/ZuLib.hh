@@ -12,11 +12,8 @@
 #ifndef ZuLib_HH
 #define ZuLib_HH
 
-#include "ZBuildConfig.hh"
-
-#if !defined(Z_VMAJOR) || !defined(Z_VMINOR) || !defined(Z_VPATCH)
-#error "define Z_VMAJOR, Z_VMINOR and Z_VPATCH"
-#endif
+#include <zlib/ZBuildConfig.hh>
+#include <zlib/ZVersion.hh>
 #if Z_VMINOR > 99
 #error "Z_VMINOR > 99"
 #endif
