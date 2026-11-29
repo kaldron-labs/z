@@ -24,15 +24,6 @@ def digest(path):
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def executable(path):
-    candidate = path.parent / ".libs" / path.name
-    if candidate.is_file():
-        with candidate.open("rb") as source:
-            if source.read(4) == b"\x7fELF":
-                return candidate
-    return path
-
-
 def stop(process):
     if process is None or process.poll() is not None:
         return
@@ -294,13 +285,13 @@ def run_pair(client, server, root, cases, *, pair="native-native", tcp_only=Fals
     if any(root.iterdir()):
         raise ValueError(f"artifact directory must be empty: {root}")
     deadline = time.monotonic() + timeout if timeout is not None else None
+    client_hash = digest(Path(client))
+    server_hash = digest(Path(server))
     manifest = {"pair": pair, "platform": platform.platform(),
-                "client": client, "server": server, "client_sha256": digest(Path(client)),
-                "server_sha256": digest(Path(server)), "canonical": canonical,
-                "client_binary": str(executable(Path(client))),
-                "server_binary": str(executable(Path(server))),
-                "client_binary_sha256": digest(executable(Path(client))),
-                "server_binary_sha256": digest(executable(Path(server))),
+                "client": client, "server": server, "client_sha256": client_hash,
+                "server_sha256": server_hash, "canonical": canonical,
+                "client_binary": client, "server_binary": server,
+                "client_binary_sha256": client_hash, "server_binary_sha256": server_hash,
                 "workflows": workflows, "arguments": arguments or {}}
     if not tcp_only:
         certificate(root, server_ip)

@@ -246,7 +246,7 @@ static void cases(const Zi::Path &dir)
 #ifdef ZPROTOC_PROGRAM
   Zi::Path tool{ZPROTOC_PROGRAM};
 #else
-  auto tool = executable(ZiFile::append(dir, "../src"), "zprotoc");
+  auto tool = executable(dir, "zprotoc");
 #endif
   auto consumer = executable(dir, "zprotocconsumer");
   auto imported = executable(dir, "zprotocimport");
@@ -908,7 +908,6 @@ int main(int argc, char **argv)
   Zi::Path self{argv[0]};
   if (!ZiFile::absolute(self)) self = ZiFile::append(ZiFile::cwd(), self);
   auto dir = ZiFile::dirname(self);
-  if (ZiFile::leafname(dir) == ".libs") dir = ZiFile::dirname(dir);
   ZuTestMain();
   ZuTestCall(cases, dir);
 }

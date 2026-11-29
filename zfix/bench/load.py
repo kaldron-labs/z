@@ -137,13 +137,13 @@ def metadata(options, pair, programs):
                   "remote": "remote server resources and binary identity unmeasured unless "
                             "provided separately; remote service lifecycle externally managed"}}
     for name, path in programs.items():
-        binary = pair.executable(path)
+        digest = pair.digest(path)
         result["programs"][name] = {
-            "path": str(path), "wrapperSha256": pair.digest(path),
-            "elf": str(binary), "elfSha256": pair.digest(binary),
-            "fileBytes": binary.stat().st_size,
-            "sections": command_output(["size", "-A", str(binary)]),
-            "dependencies": command_output(["ldd", str(binary)])}
+            "path": str(path), "wrapperSha256": digest,
+            "elf": str(path), "elfSha256": digest,
+            "fileBytes": path.stat().st_size,
+            "sections": command_output(["size", "-A", str(path)]),
+            "dependencies": command_output(["ldd", str(path)])}
         libraries = result["programs"][name]["dependencies"]["output"]
         for token in libraries.split():
             path = Path(token)

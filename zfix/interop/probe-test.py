@@ -170,7 +170,7 @@ def main():
     manifest = {"platform": platform.platform(), "quickfix_lock": lock,
                 "dictionary_sha256": expected, "relay_sha256": pair.digest(HERE / "fault-proxy.py"),
                 "programs": {name: {"path": str(path), "sha256": pair.digest(path),
-                                    "binary_sha256": pair.digest(pair.executable(path))}
+                                    "binary_sha256": pair.digest(path)}
                              for name, path in programs.items()},
                 "phase": "receive-idle liveness; ordinary readiness requires no probe echo",
                 "quickfix-quickfix": "excluded: this gate requires a Native session timeout",

@@ -215,7 +215,7 @@ def main():
     manifest = {"platform": platform.platform(), "dictionary": str(options.dictionary.resolve()),
                 "dictionary_sha256": expected, "quickfix_lock": lock,
                 "programs": {name: {"path": str(path), "sha256": pair.digest(path),
-                                    "binary_sha256": pair.digest(pair.executable(path))}
+                                    "binary_sha256": pair.digest(path)}
                              for name, path in programs.items()},
                 "certificate_sha256": pair.digest(root / "cert.pem"),
                 "harness_sha256": pair.digest(Path(__file__).resolve()),

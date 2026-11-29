@@ -262,7 +262,7 @@ def main():
     manifest = {"platform": platform.platform(), "dictionary_sha256": expected,
                 "quickfix_lock": lock, "harness_sha256": pair.digest(Path(__file__).resolve()),
                 "programs": {p: {"wrapper_sha256": pair.digest(Path(p)),
-                                  "binary_sha256": pair.digest(pair.executable(Path(p)))}
+                                  "binary_sha256": pair.digest(Path(p))}
                              for values in programs.values() for p in values},
                 "verification": "TLS relay validates upstream CA and localhost; "
                                 "client validates relay",

@@ -89,7 +89,7 @@ static void cases(const Zi::Path &dir)
 #ifdef ZFLATC_PROGRAM
   Zi::Path tool{ZFLATC_PROGRAM};
 #else
-  auto tool = executable(ZiFile::append(dir, "../src"), "zflatc");
+  auto tool = executable(dir, "zflatc");
 #endif
   auto save = executable(dir, "zfbsave");
   unsigned seq = 0;
@@ -198,7 +198,6 @@ int main(int argc, char **argv)
   Zi::Path self{argv[0]};
   if (!ZiFile::absolute(self)) self = ZiFile::append(ZiFile::cwd(), self);
   auto dir = ZiFile::dirname(self);
-  if (ZiFile::leafname(dir) == ".libs") dir = ZiFile::dirname(dir);
   ZuTestMain();
   ZuTestCall(cases, dir);
 }

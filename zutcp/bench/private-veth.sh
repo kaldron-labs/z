@@ -163,8 +163,6 @@ if [[ $topology == bridge ]]; then
 fi
 uname -a > "$out/kernel.version"
 sha256sum "$binary" > "$out/binary.sha256"
-object=$(dirname "$binary")/.libs/$(basename "$binary")
-if [[ -f $object ]]; then sha256sum "$object" >> "$out/binary.sha256"; fi
 printf '%s\n' "backend=$backend" "family=$family" "build_label=$label" "topology=$topology" \
   "client_backend=$client_backend" "server_backend=$server_backend" \
   "performance_comparison=$matched" \
