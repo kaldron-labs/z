@@ -291,7 +291,7 @@ jobs:
         with:
           name: debian-sdk-amd64
           path: debian-sdk
-      - name: Build the pinned QuickFIX SDK and run the FIX interoperability suite offline
+      - name: Run native and QuickFIX FIX suites offline
         shell: bash
         run: |
           (cd release && sha256sum --check SHA256SUMS)
@@ -310,9 +310,9 @@ jobs:
               CMAKE_GENERATOR=Ninja CMAKE_BUILD_PARALLEL_LEVEL=1 \
                 sh zfix/interop/build-quickfix.sh --offline /tmp/quickfix "$quickfix_ROOT"
               cmake -S . -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-                -DZ_COMPONENTS=fix -DZ_INTEROP_MODULES=zfix
-              cmake --build /tmp/build --parallel 1 --target zfix-interop-tests
-              ctest --test-dir /tmp/build -L "^zfix-interop\$" --parallel 1 \
+                -DZ_COMPONENTS=fix -DZ_INTEGRATION_MODULES=zfix -DZ_INTEROP_MODULES=zfix
+              cmake --build /tmp/build --parallel 1 --target zfix-integration-tests zfix-interop-tests
+              ctest --test-dir /tmp/build -L "^zfix-(integration|interop)\$" --parallel 1 \
                 --no-tests=error --output-on-failure --output-junit /tmp/fix-interop.xml
               python3 - /tmp/fix-interop.xml << "PY"
           import sys
@@ -320,7 +320,7 @@ jobs:
 
           tests = list(ElementTree.parse(sys.argv[1]).iter("testcase"))
           if not tests or any(test.find("skipped") is not None for test in tests):
-              sys.exit("The FIX interoperability suite did not run all its tests")
+              sys.exit("The FIX integration and interoperability suites did not run all their tests")
           PY
             '
 
