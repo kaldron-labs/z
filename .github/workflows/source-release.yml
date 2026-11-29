@@ -521,6 +521,42 @@ jobs:
               throw 'Configuration duplicated an installed tool or SDK'
           }
 
+          $cache = Join-Path $env:RUNNER_TEMP 'z dependency cache'
+          $env:PATH = $systemPath
+          Remove-Item Env:CMAKE_PREFIX_PATH, Env:PKG_CONFIG_PATH, Env:PKG_CONFIG -ErrorAction SilentlyContinue
+          ./scripts/setup-windows-tools.ps1 -Cache $cache -Tools cmake,ninja,gcc -Components sqlite,db_pq -Offline
+          $work = Join-Path $env:RUNNER_TEMP 'partial GTK'
+          $preinstalled = Join-Path $work 'installed SDK'
+          $env:Z_DEPENDENCY_CACHE = Join-Path $work 'managed dependencies'
+          $downloads = Join-Path $env:Z_DEPENDENCY_CACHE downloads
+          [void] [IO.Directory]::CreateDirectory($preinstalled)
+          [void] [IO.Directory]::CreateDirectory($downloads)
+          foreach ($sdk in 'gtk', 'brotli') {
+              $lock = Get-Content -Raw "packaging/dependencies/windows-$sdk.json" | ConvertFrom-Json
+              foreach ($package in $lock.PSObject.Properties) {
+                  $archive = Join-Path $cache "downloads/$($package.Name)-$($package.Value.sha256).zst"
+                  if ($package.Name -in 'libpng', 'pixman') {
+                      & tar.exe -xf $archive -C $preinstalled --strip-components 1 ucrt64
+                      if ($LASTEXITCODE) { throw "Cannot stage installed $($package.Name)" }
+                  }
+                  Copy-Item -LiteralPath $archive -Destination $downloads
+              }
+          }
+          $env:PKG_CONFIG_PATH = "$(Join-Path $preinstalled 'lib/pkgconfig');$env:PKG_CONFIG_PATH"
+          ./zconfig.ps1 --non-interactive --components $components --build-dir (Join-Path $work build)
+          if ($LASTEXITCODE) { throw 'Could not configure with the partially installed GTK SDK' }
+          if (Get-ChildItem -LiteralPath (Join-Path $env:Z_DEPENDENCY_CACHE tools) -Recurse -File |
+              Where-Object { $_.Name -like '*libpng*' -or $_.Name -like '*pixman*' }) {
+              throw 'Configuration duplicated an installed GTK package'
+          }
+          $probe = Join-Path $work consumer
+          cmake -S packaging/tests/windows-dependencies -B $probe -G Ninja -DCMAKE_C_COMPILER=gcc
+          if ($LASTEXITCODE) { throw 'Could not find the mixed GTK SDK' }
+          cmake --build $probe --parallel 1
+          if ($LASTEXITCODE) { throw 'Could not link the mixed GTK SDK' }
+          ctest --test-dir $probe --no-tests=error --output-on-failure
+          if ($LASTEXITCODE) { throw 'Could not run the mixed GTK SDK' }
+
       - name: Verify reuse of a partially installed Windows foundation SDK
         shell: powershell
         run: |

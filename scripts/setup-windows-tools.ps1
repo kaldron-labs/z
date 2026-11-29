@@ -252,6 +252,49 @@ function Test-ZInstalledRuntime([string[]] $Paths) {
     return $true
 }
 
+function Find-ZInstalledGtkPackage([string] $Archive, [string[]] $Prefixes) {
+    # The verified archive's manifest identifies the exact UCRT build, including
+    # its headers and import libraries. GTK's own schemas, loaders and data
+    # packages stay together in the prefix initialized below.
+    $temporary = Join-Path $installs ([Guid]::NewGuid().ToString('N'))
+    [void] [IO.Directory]::CreateDirectory($temporary)
+    try {
+        Expand-ZArchive $Archive $temporary @('.MTREE')
+        $stream = [IO.File]::OpenRead((Join-Path $temporary '.MTREE'))
+        try {
+            $gzip = [IO.Compression.GZipStream]::new($stream, [IO.Compression.CompressionMode]::Decompress)
+            $reader = [IO.StreamReader]::new($gzip)
+            try {
+                $files = @(foreach ($line in ($reader.ReadToEnd() -split "\n")) {
+                    if ($line -match '^\./ucrt64/(bin/[^ /]+\.dll|include/[^ ]+|lib/[^ ]+) .*\bsha256digest=([a-f0-9]{64})\b') {
+                        @{ Path = $Matches[1]; Hash = $Matches[2] }
+                    }
+                })
+            } finally { $reader.Dispose() }
+        } finally { $stream.Dispose() }
+    } finally { Remove-Item -LiteralPath $temporary -Recurse }
+
+    $dlls = @($files | Where-Object { $_.Path -like 'bin/*' })
+    if (!$dlls -or !($files | Where-Object { $_.Path -like 'lib/*.dll.a' })) { return }
+    $pathBins = @($env:PATH -split ';' | ForEach-Object { $_.Trim('"') } |
+        Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container -ErrorAction SilentlyContinue) })
+    :prefixes foreach ($prefix in $Prefixes) {
+        foreach ($dll in $dlls) {
+            $runtime = foreach ($bin in $pathBins) {
+                $candidate = Join-Path $bin (Split-Path -Leaf $dll.Path)
+                if (Test-Path -LiteralPath $candidate -PathType Leaf) { $candidate; break }
+            }
+            if ($runtime -and (Get-FileHash -Algorithm SHA256 -LiteralPath $runtime).Hash -ne $dll.Hash) { continue prefixes }
+        }
+        foreach ($file in $files) {
+            $candidate = Join-Path $prefix $file.Path
+            if (!(Test-Path -LiteralPath $candidate -PathType Leaf) -or
+                (Get-FileHash -Algorithm SHA256 -LiteralPath $candidate).Hash -ne $file.Hash) { continue prefixes }
+        }
+        return $prefix
+    }
+}
+
 function Install-ZSdk($Name) {
     if ($PreferInstalled -and (Use-ZInstalledSdk $Name $requirements)) { return }
     $sdkLockPath = Join-Path $PSScriptRoot "../packaging/dependencies/windows-$Name.json"
@@ -279,6 +322,38 @@ function Install-ZSdk($Name) {
         Write-Host 'Reusing the installed OpenSSL runtime for PostgreSQL'
         $packages = @($packages | Where-Object Name -ne 'openssl-runtime')
     }
+    $archives = @{}
+    if ($PreferInstalled -and $Name -eq 'gtk') {
+        $prefixes = @($env:CMAKE_PREFIX_PATH -split ';')
+        foreach ($bin in ($env:PATH -split ';' | ForEach-Object { $_.Trim('"') })) {
+            if ($bin -and (Split-Path -Leaf $bin) -eq 'bin') { $prefixes += Split-Path -Parent $bin }
+        }
+        foreach ($directory in ($env:PKG_CONFIG_PATH -split ';')) {
+            if ($directory -and (Split-Path -Leaf $directory) -eq 'pkgconfig') {
+                $prefixes += Split-Path -Parent (Split-Path -Parent $directory)
+            }
+        }
+        $prefixes = @($prefixes | Where-Object {
+            $_ -and (Test-Path -LiteralPath (Join-Path $_ 'include') -PathType Container) -and
+            (Test-Path -LiteralPath (Join-Path $_ 'lib') -PathType Container)
+        } | Select-Object -Unique)
+        $packages = @(foreach ($package in $packages) {
+            if ($prefixes -and $package.Name -in 'expat', 'freetype', 'fribidi', 'libdeflate',
+                    'libjpeg-turbo', 'libpng', 'libxml2', 'pcre2', 'pixman') {
+                $archives[$package.Name] = Save-ZArchive $package.Name $package.Value
+                $prefix = Find-ZInstalledGtkPackage $archives[$package.Name] $prefixes
+                if ($prefix) {
+                    Write-Host "Reusing installed $($package.Name) from $prefix"
+                    $env:PATH = ((@($env:PATH -split ';') + (Join-Path $prefix bin)) | Select-Object -Unique) -join ';'
+                    $env:CMAKE_PREFIX_PATH = ((@($env:CMAKE_PREFIX_PATH -split ';') + $prefix) | Select-Object -Unique) -join ';'
+                    $env:PKG_CONFIG_PATH = ((@($env:PKG_CONFIG_PATH -split ';') + (Join-Path $prefix 'lib/pkgconfig')) |
+                        Select-Object -Unique) -join ';'
+                    continue
+                }
+            }
+            $package
+        })
+    }
     if ($packages.Count -lt @($sdkLock.PSObject.Properties).Count) {
         $hash = [Security.Cryptography.SHA256]::Create()
         try {
@@ -289,9 +364,10 @@ function Install-ZSdk($Name) {
         }
     }
     $sdk = Join-Path $installs "ucrt-$sdkId"
-    $archives = @{}
     foreach ($package in $packages) {
-        $archives[$package.Name] = Save-ZArchive $package.Name $package.Value
+        if (!$archives.ContainsKey($package.Name)) {
+            $archives[$package.Name] = Save-ZArchive $package.Name $package.Value
+        }
     }
     if (!(Test-Path -LiteralPath $sdk -PathType Container)) {
         $stage = Join-Path $installs ([Guid]::NewGuid().ToString('N'))

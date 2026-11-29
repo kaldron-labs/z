@@ -6,7 +6,10 @@ Use `./zconfig.ps1` for normal development. It checks `PATH` for compatible
 native tools and uses installed SDKs visible through pkg-config or
 `CMAKE_PREFIX_PATH`. It fills missing foundation packages individually when
 the other packages are already installed. The PostgreSQL client can reuse the
-matching OpenSSL DLLs on `PATH`.
+matching OpenSSL DLLs on `PATH`. A partial GTK SDK can reuse matching UCRT
+libraries such as libpng and Pixman. Setup verifies their DLLs, headers and
+libraries against the pinned archive before using the installed files. GTK's
+settings schemas, image loaders and MIME database are initialized together.
 
 From the repository root, run the dependency setup in the PowerShell session
 that will run CMake to provision a pinned toolchain and SDK for release checks.
