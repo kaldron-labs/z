@@ -111,9 +111,13 @@ compile() (
     rdma-core)
       cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
         "-DCMAKE_INSTALL_PREFIX=$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
+        "-DSYSUSERS_DIR=$prefix/lib/sysusers.d" \
+        "-DCMAKE_INSTALL_SYSTEMD_BINDIR=$prefix/lib/systemd" \
         -DNO_PYVERBS=ON -DNO_MAN_PAGES=ON -DENABLE_STATIC=OFF
       cmake --build build -j"$jobs"
-      cmake --install build ;;
+      cmake --install build
+      mkdir -p -- "$prefix/share/licenses/rdma-core"
+      install -m 0644 COPYING.* "$prefix/share/licenses/rdma-core/" ;;
     onload)
       export PATH="$work/scripts:$PATH" NDEBUG=1 MMAKE_LIBERAL=1 NOWERROR=1
       platform=$(mmaketool --userbuild)

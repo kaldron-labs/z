@@ -161,6 +161,9 @@ and ordinary memory.
   nftables tables (`NFT_TABLE_F_OWNER`). Interface open requires
   `CAP_NET_RAW` and `CAP_NET_ADMIN` in the governing user namespace.
 - `libZpkt_dpdk.so` additionally requires `libdpdk >= 25.11` via pkg-config.
+  The pinned DPDK 25.11.3 source recipe uses Meson, Ninja, and Python
+  `pyelftools`. Install the libpcap development files to build the `net_pcap`
+  driver used alongside `net_ring` in the software fixtures.
   Zconfig enables DPDK by default when its SDK passes the native probe. Use
   `-K` to omit it.
   Direct `configure` builds enable DPDK with `--with-dpdk=yes`.
@@ -169,10 +172,9 @@ and ordinary memory.
   support and `CAP_NET_ADMIN` as AFP. Bifurcated ports also require PMD
   flow isolation and a wildcard Ethernet flow with a queue action.
 - `libZpkt_mlx.so` requires `libibverbs` and `libmlx5` via pkg-config.
-  Install rdma-core v65.0 into `/usr/local` using the
-  [upstream source release](https://github.com/linux-rdma/rdma-core/releases/tag/v65.0).
-  Select the installed pkg-config metadata with
-  `PKG_CONFIG_PATH=/usr/local/lib/pkgconfig` when configuring.
+  Use the `rdma-core` source recipe above to install v65.0 into a private
+  prefix. Put its `lib/pkgconfig` directory on `PKG_CONFIG_PATH` when
+  configuring and make its shared libraries available to the runtime loader.
   Use `zconfig -M` or `configure --with-mlx=yes` to enable the module.
   A physical port requires the kernel mlx5 RDMA driver, access to its uverbs
   device, sufficient locked memory, `CAP_NET_RAW` for raw packet QPs, and
