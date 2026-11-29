@@ -2,6 +2,7 @@
 """Build, test, install, and consume a Z source archive in a scratch directory."""
 
 import argparse
+import json
 import os
 from pathlib import Path
 import re
@@ -110,6 +111,7 @@ def verify_metadata(prefix, config, pc, version):
         binary = (pc.parent.parent / f"lib{library}.so").resolve()
         if not binary.is_relative_to(prefix) or not binary.is_file():
             raise ValueError(f"installed library is missing or escapes the SDK: {library}")
+    return set(components.values())
 
 
 def verify_headers(prefix):
@@ -123,6 +125,20 @@ def verify_headers(prefix):
             raise ValueError(f"installed header {name} requires missing headers: {', '.join(sorted(missing))}")
 
 
+def verify_runtime_paths(output, prefix, libraries, env):
+    tests = subprocess.check_output(
+        ("ctest", "--test-dir", output, "--show-only=json-v1"), text=True, env=env)
+    for test in json.loads(tests)["tests"]:
+        program = test["command"][0]
+        links = subprocess.check_output(("ldd", program), text=True, env=env)
+        for line in links.splitlines():
+            soname, separator, location = line.strip().partition(" => ")
+            if separator and soname in libraries:
+                path = Path(location.partition(" (0x")[0]).resolve()
+                if not path.is_relative_to(prefix) or not path.is_file():
+                    raise ValueError(f"{test['name']} loads {soname} outside the relocated SDK: {location}")
+
+
 def installed_consumers(args, source, build, work):
     stage = work / "staged"
     run("cmake", "--install", build, env={**os.environ, "DESTDIR": os.fspath(stage)})
@@ -131,7 +147,9 @@ def installed_consumers(args, source, build, work):
     prefix = sdk / "usr"
     config, = prefix.rglob("ZFrameworkConfig.cmake")
     pc, = prefix.rglob("Zu.pc")
-    verify_metadata(prefix, config, pc, (source / "VERSION").read_text().strip())
+    version = (source / "VERSION").read_text().strip()
+    libraries = verify_metadata(prefix, config, pc, version)
+    sonames = {f"lib{name}-{version}.so" for name in libraries}
     verify_headers(prefix)
     metadata = [*config.parent.glob("*.cmake"), *pc.parent.glob("*.pc")]
     for path in metadata:
@@ -140,7 +158,7 @@ def installed_consumers(args, source, build, work):
 
     samples = work / "samples"
     samples.mkdir()
-    for consumer in args.consumer or ["foundation"]:
+    for consumer in args.consumer or ["foundation", "u"]:
         sample = source / "packaging/tests" / consumer
         if not (sample / "CMakeLists.txt").is_file():
             raise ValueError(f"unknown installed consumer: {consumer}")
@@ -163,6 +181,7 @@ def installed_consumers(args, source, build, work):
                 if f"ZFramework_DIR:PATH={config.parent}" not in cache:
                     raise ValueError(f"consumer {sample.name} did not discover the relocated SDK")
             run("cmake", "--build", output, "--parallel", str(args.jobs), env=env)
+            verify_runtime_paths(output, prefix, sonames, env)
             run("ctest", "--test-dir", output, "--no-tests=error", "--output-on-failure", env=env)
 
 

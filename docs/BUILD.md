@@ -68,14 +68,16 @@ packaging/verify-source-archive "$archive" --suite unit:zu
 
 The verifier uses read-only sources, a separate build directory, and a
 staged install. It runs each selected SDK consumer through CMake and
-pkg-config after relocating the install. Use `--components` and `--consumer`
-to qualify another selection, such as `--components http --consumer http`.
+pkg-config after relocating the install. The default foundation check links
+each foundation library directly. Use `--components` and `--consumer` to
+qualify another selection, such as `--components http --consumer http`.
 The verifier removes its scratch directory after a successful run and keeps
 it on failure.
 
 Use `--components u --consumer u` for the standalone Zu SDK, or
 `--components mcp --consumer mcp` to verify the MCP and JSON-RPC consumers.
 Use `--components 'tcp;quic' --consumer network` for TCP, TLS, QUIC, and D-Bus.
+Use `--components 'tc_app;um' --consumer telemetry` for Ztc, ZtcApp, and Zum.
 Use `--components gtk --consumer gtk` for GTK or
 `--components db_sqlite_inspect --consumer sqlite-inspect` for the SQLite
 inspection extension. On Linux, `--components 'packet;utcp' --consumer packet`
