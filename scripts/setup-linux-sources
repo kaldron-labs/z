@@ -57,7 +57,10 @@ fetch() (
   if [ ! -f "$archive" ]; then
     download=$(mktemp "$cache/.download.XXXXXXXX")
     trap 'rm -f -- "$download"' EXIT
-    curl -fsSL --retry 2 --max-time 240 "$url" -o "$download"
+    if [ "$name" = onload ]; then
+      set -- --http1.1 --user-agent 'Mozilla/5.0'
+    fi
+    curl -fsSL --retry 2 --max-time 240 "$@" "$url" -o "$download"
     verify "$download"
     mv -f -- "$download" "$archive"
   fi
@@ -70,7 +73,13 @@ compile() (
   work=$(mktemp -d "${TMPDIR:-/tmp}/z-source-$name.XXXXXXXX")
   trap 'status=$?; if [ "$status" = 0 ]; then rm -rf -- "$work"; else
     printf "Source build retained at %s\n" "$work" >&2; fi' EXIT
-  tar -xf "$archive" --strip-components=1 -C "$work"
+  if [ "$name" = onload ]; then
+    unzip -p "$archive" "onload-$version.tgz" > "$work/source.tgz"
+    tar -xf "$work/source.tgz" --strip-components=1 -C "$work"
+    rm -f -- "$work/source.tgz"
+  else
+    tar -xf "$archive" --strip-components=1 -C "$work"
+  fi
   cd "$work"
   case $name in
     openssl)
@@ -105,6 +114,17 @@ compile() (
         -DNO_PYVERBS=ON -DNO_MAN_PAGES=ON -DENABLE_STATIC=OFF
       cmake --build build -j"$jobs"
       cmake --install build ;;
+    onload)
+      export PATH="$work/scripts:$PATH" NDEBUG=1 MMAKE_LIBERAL=1 NOWERROR=1
+      platform=$(mmaketool --userbuild)
+      mkdir build
+      cd build
+      mmakebuildtree "$platform"
+      make -C "$platform/lib/ciul" -j"$jobs" ONLOAD_ONLY=1 MMAKE_NO_DEPS=1
+      mkdir -p -- "$prefix/include/etherfabric" "$prefix/lib" "$prefix/share/licenses/onload"
+      install -m 0644 ../src/include/etherfabric/*.h "$prefix/include/etherfabric/"
+      cp -P -- "$platform"/lib/ciul/libciul.so* "$prefix/lib/"
+      install -m 0644 ../LICENSE ../LICENSES-ALL "$prefix/share/licenses/onload/" ;;
   esac
   printf 'Installed %s %s at %s\n' "$name" "$version" "$prefix"
 )

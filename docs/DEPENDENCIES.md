@@ -30,7 +30,8 @@ user and installs its runtime and development packages through APT.
 
 For a pinned source fallback, fetch the verified archives into a local cache
 first. The build command uses those archives and installs into the prefix you
-choose. The source recipes cover OpenSSL, Binutils, PCRE, DPDK, and rdma-core.
+choose. The source recipes cover OpenSSL, Binutils, PCRE, DPDK, rdma-core,
+and the OpenOnload ef_vi SDK.
 Use the pinned PCRE 8.45 recipe when the distribution lacks the original
 `libpcre` development package.
 
@@ -124,13 +125,21 @@ Solarflare support is optional. Enable it with `./zconfig -s /opt/z` or
 `--with-sf=yes` in configure. Use the headers and ciul library from the same
 [AMD OpenOnload release](https://www.amd.com/en/support/downloads/solarflare-downloads.html/ethernet-adapters/solarflare/x4-series.html#software-and-downloads).
 The SDK targeted by the backend is OpenOnload 9.2.1.70. Install the matching
-`onload-dev` package if supplied. If the release bundles source, extract the
-TAR package and run `./scripts/onload_build --user`. The userspace tool build
-on Ubuntu also needs `libcap-dev`. Use `./scripts/mmaketool --userbuild` to
-identify the build under `build/`. Install `src/include/etherfabric/*.h`
-under `/usr/local/include/etherfabric` and the versioned shared library from
-the build's `lib/ciul` directory under `/usr/local/lib`. Recreate its SONAME
-and linker symlinks and run `sudo ldconfig`.
+`onload-dev` package if supplied, or build the pinned AMD archive. The source
+recipe uses `unzip`, a C compiler and Make to install the ef_vi headers and
+shared `ciul` library into the requested prefix.
+
+```sh
+cache="$HOME/.cache/z/dependencies"
+prefix="$HOME/.local/z-onload-9.2.1.70"
+./scripts/setup-deps fetch --cache "$cache" onload
+./scripts/setup-deps build --cache "$cache" --prefix "$prefix" --jobs 1 onload
+cmake --preset gcc-release -DZ_COMPONENTS=pkt_sf \
+  "-DZ_SF_INCLUDE_DIR=$prefix/include" "-DZ_SF_LIBRARY=$prefix/lib/libciul.so"
+```
+
+For an SDK in a private prefix, include its `lib` directory in the runtime
+loader search path when running applications that load the Solarflare plugin.
 
 Zconfig links an ef_vi probe as a shared object with unresolved symbols
 disallowed. It searches the compiler's system headers and shared libraries
