@@ -69,6 +69,7 @@ class WireOrigins:
     """Tuple and SYN sequence origins; no fabricated packet/CID identity."""
     def __init__(self):
         self.flows = {}
+        self.data_spans = {}
 
     @staticmethod
     def reverse(key):
@@ -91,12 +92,40 @@ class WireOrigins:
         candidates = [f for f in self.flows.values()
                       if f['client'] == self.reverse(key) and
                       (packet['wire_ack'] - f['client_isn'] - 1) & MASK32 <= f['early_bytes']]
+        if not candidates:
+            candidates = [f for identity, f in self.flows.items()
+                          if f['client'] == self.reverse(key) and
+                          f['synacks'] and f['server_isn'] == packet['wire_seq'] and
+                          self.data_covered(identity,
+                              (packet['wire_ack'] - f['client_isn'] - 1) & MASK32)]
         assert len(candidates) == 1, (packet, candidates)
         flow = candidates[0]
         if flow['synacks']:
             assert flow['server_isn'] == packet['wire_seq'], (flow, packet)
         flow['server_isn'] = packet['wire_seq']
         flow['synacks'] += 1
+
+    def data(self, frame):
+        packet = wire_tcp(frame)
+        if packet is None or packet['flags'] & 2 or not packet['body']:
+            return
+        for identity, flow in self.flows.items():
+            if packet['key'] != flow['client']:
+                continue
+            first = (packet['wire_seq'] - flow['client_isn'] - 1) & MASK32
+            if first < 1 << 31:
+                self.data_spans.setdefault(identity, []).append(
+                    (first, first + len(packet['body'])))
+
+    def data_covered(self, identity, end):
+        if not end:
+            return True
+        frontier = self.flows[identity]['early_bytes']
+        for first, last in sorted(self.data_spans.get(identity, [])):
+            if first > frontier:
+                break
+            frontier = max(frontier, last)
+        return end <= frontier
 
     def relative(self, frame):
         packet = wire_tcp(frame)
@@ -149,18 +178,21 @@ class WireOrigins:
 
 
 def capture_origins(path):
-    frames = [frame for capture in sorted(Path(path).parent.glob('*.pcap'))
-              for _, frame in pcap_frames(capture)]
+    records = [(stamp, frame) for capture in sorted(Path(path).parent.glob('*.pcap'))
+               for stamp, frame in pcap_frames(capture)]
+    frames = [frame for _, frame in records]
     origins = WireOrigins()
     # Direction-only captures may list SYNACK before the other file's SYN.
     for frame in frames:
         packet = wire_tcp(frame)
         if packet is not None and packet['flags'] & 0x17 == 0x02:
             origins.observe(frame)
-    for frame in frames:
+    for _, frame in sorted(records, key=lambda record: record[0]):
         packet = wire_tcp(frame)
         if packet is not None and packet['flags'] & 0x17 == 0x12:
             origins.observe(frame)
+        else:
+            origins.data(frame)
     for frame in frames:
         origins.final_ack(frame)
     assert origins.flows, ('no captured TCP SYN bootstrap', path)

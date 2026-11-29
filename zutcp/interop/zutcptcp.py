@@ -698,6 +698,7 @@ def check(directory, direction, family, profile='baseline'):
         assert '0 packets dropped by kernel' in capture_log
         for stamp, frame in capture(directory / ('to-' + side + '.pcap')):
             packet = tcp(frame, loss_native_client or fallback_native_client or baseline_native_client or
+                         (profile == 'repeat' and direction == 'native-client') or
                          profile in ('reset', 'reorder'))
             if packet is None:
                 continue
@@ -740,7 +741,11 @@ def check(directory, direction, family, profile='baseline'):
                 reports.append(report)
                 continue
             closed_reply = None
-            if fallback_native_client and any(p['flags'] & 4 for p in flow):
+            # A repeated native send can reach the kernel after its first FIN
+            # reply closed the tuple. Validate that exact post-close RST chain.
+            if (fallback_native_client or
+                    (profile == 'repeat' and direction == 'native-client')) and any(
+                        p['flags'] & 4 for p in flow):
                 closed_reply = native_client_closed_reply(flow)
                 flow = [p for p in flow if not p['flags'] & 4]
             report = check_flow(directory, direction, family, 'baseline', flow, request,
