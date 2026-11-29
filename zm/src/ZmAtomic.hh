@@ -298,16 +298,29 @@ struct ZmAtomicOps<Int128, 16> {
   }
 
   static Int128 atomicXch(volatile Int128 *ptr, Int128 value) {
+#ifdef __GCC_HAVE_SYNC_COMPARE_AND_SWAP_16
     return __sync_lock_test_and_set(ptr, value);
+#else
+    return __atomic_exchange_n(ptr, value, __ATOMIC_ACQUIRE);
+#endif
   }
 
   static Int128 atomicXchAdd(volatile Int128 *ptr, Int128 value) {
+#ifdef __GCC_HAVE_SYNC_COMPARE_AND_SWAP_16
     return __sync_fetch_and_add(ptr, value);
+#else
+    return __atomic_fetch_add(ptr, value, __ATOMIC_SEQ_CST);
+#endif
   }
 
   static Int128 atomicCmpXch(
       volatile Int128 *ptr, Int128 value, Int128 cmp) {
+#ifdef __GCC_HAVE_SYNC_COMPARE_AND_SWAP_16
     return __sync_val_compare_and_swap(ptr, cmp, value);
+#else
+    __atomic_compare_exchange_n(ptr, &cmp, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
+    return cmp;
+#endif
   }
 };
 #endif /* ZmAtomic_GccBuiltins128 */
