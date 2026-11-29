@@ -337,6 +337,31 @@ jobs:
               throw 'Windows SDK qualification changed the source tree'
           }
 
+      - name: Verify optional Windows storage dependencies
+        shell: powershell
+        run: |
+          $systemPath = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:PATH = $systemPath
+          $env:Z_DEPENDENCY_CACHE = Join-Path $env:RUNNER_TEMP 'z dependency cache'
+          Set-Location -LiteralPath (Join-Path $env:RUNNER_TEMP 'z-source')
+          $onlineBuild = Join-Path $env:RUNNER_TEMP 'storage online'
+          ./zconfig.ps1 --components 'sqlite;db_pq' --build-dir $onlineBuild
+          if ($LASTEXITCODE) { throw 'Could not configure with the downloaded storage SDKs' }
+
+          $env:PATH = $systemPath
+          Remove-Item Env:CMAKE_PREFIX_PATH, Env:PKG_CONFIG_PATH, Env:PKG_CONFIG -ErrorAction SilentlyContinue
+          $offlineBuild = Join-Path $env:RUNNER_TEMP 'storage offline'
+          ./zconfig.ps1 --non-interactive --components 'sqlite;db_pq' --build-dir $offlineBuild
+          if ($LASTEXITCODE) { throw 'Could not configure from the cached storage SDKs' }
+
+          $probe = Join-Path $env:RUNNER_TEMP 'storage consumer'
+          cmake -S packaging/tests/windows-storage -B $probe -G Ninja -DCMAKE_C_COMPILER=gcc
+          if ($LASTEXITCODE) { throw 'Could not find the storage SDKs in an external CMake build' }
+          cmake --build $probe --parallel 1
+          if ($LASTEXITCODE) { throw 'Could not link the storage SDKs' }
+          ctest --test-dir $probe --no-tests=error --output-on-failure
+          if ($LASTEXITCODE) { throw 'Could not run the external storage consumer' }
+
   attest:
     if: github.ref_type == 'tag'
     needs: [verify, verify-optional-sdk, verify-contributor-images]
