@@ -512,6 +512,41 @@ jobs:
           ctest --test-dir $probe --no-tests=error --output-on-failure
           if ($LASTEXITCODE) { throw 'Could not run the external SDK consumer' }
 
+      - name: Verify the native Clang toolchain and Zu SDK
+        shell: powershell
+        run: |
+          function Invoke-Native([string] $Program, [string[]] $Arguments) {
+              & $Program @Arguments
+              if ($LASTEXITCODE) { throw "$Program failed with exit code $LASTEXITCODE" }
+          }
+
+          $systemPath = "$env:SystemRoot\System32;$env:SystemRoot"
+          $env:PATH = $systemPath
+          $env:Z_DEPENDENCY_CACHE = Join-Path $env:RUNNER_TEMP 'z dependency cache'
+          Set-Location -LiteralPath (Join-Path $env:RUNNER_TEMP 'z-source')
+          $build = Join-Path $env:RUNNER_TEMP 'clang build'
+          $selection = @('--compiler=clang', '--components=zu', '--test-modules=zu', '--build-dir', $build)
+          Invoke-Native './zconfig.ps1' $selection
+          $env:PATH = $systemPath
+          Invoke-Native './zconfig.ps1' ($selection + '--non-interactive')
+          Invoke-Native cmake.exe @('--build', $build, '--parallel', '1', '--target', 'ZuHashTest', 'ZuUTFTest')
+          Remove-Item Env:Z_LOGDIR -ErrorAction SilentlyContinue
+          Invoke-Native ctest.exe @('--test-dir', $build, '--no-tests=error', '--output-on-failure',
+              '-R', '^Zu(Hash|UTF)Test$')
+
+          $sdk = Join-Path $env:RUNNER_TEMP 'clang SDK'
+          Invoke-Native cmake.exe @('--install', $build, '--prefix', $sdk)
+          $env:PATH = "$(Join-Path $sdk bin);$env:PATH"
+          $env:CMAKE_PREFIX_PATH = "$sdk;$env:CMAKE_PREFIX_PATH"
+          $env:PKG_CONFIG_PATH = "$(Join-Path $sdk 'lib/pkgconfig');$env:PKG_CONFIG_PATH"
+          foreach ($mode in @('OFF', 'ON')) {
+              $consumer = Join-Path $env:RUNNER_TEMP "clang consumer $mode"
+              Invoke-Native cmake.exe @('-S', 'packaging/tests/u', '-B', $consumer, '-G', 'Ninja',
+                  '-DCMAKE_CXX_COMPILER=clang++', "-DZ_CONSUMER_PKG_CONFIG=$mode")
+              Invoke-Native cmake.exe @('--build', $consumer, '--parallel', '1')
+              Invoke-Native ctest.exe @('--test-dir', $consumer, '--no-tests=error', '--output-on-failure')
+          }
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: windows-sdk-x64-gcc

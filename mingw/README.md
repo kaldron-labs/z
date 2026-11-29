@@ -32,7 +32,8 @@ contain spaces and preserves that executable manifest.
 
 To use GNU-mode Clang, configure a separate build directory from the repository
 root. The Windows foundation build and Zu suite were verified with WinLibs
-Clang 23.1.3 and MinGW-w64 UCRT 14.0.0.
+Clang 23.1.3 and MinGW-w64 UCRT 14.0.0. The pinned Clang bundle includes
+`llvm-windres`, which CMake uses to compile the UTF-8 manifest on Windows.
 
 ```powershell
 ./zconfig.ps1 --compiler clang --components foundation --test-modules zu --build-dir ../z-clang

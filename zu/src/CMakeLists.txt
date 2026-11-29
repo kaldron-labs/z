@@ -98,10 +98,18 @@ z_add_library(Zu
 target_link_libraries(Zu PRIVATE m)
 
 if(WIN32)
-  find_program(Z_WINDRES NAMES windres REQUIRED)
+  if(CMAKE_HOST_WIN32 AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
+    get_filename_component(clang_bin "${CMAKE_C_COMPILER}" DIRECTORY)
+    # LLVM's resource compiler handles paths with spaces in native Clang installations.
+    find_program(Z_LLVM_WINDRES NAMES llvm-windres HINTS "${clang_bin}" REQUIRED)
+    set(windres "${Z_LLVM_WINDRES}")
+  else()
+    find_program(Z_WINDRES NAMES windres REQUIRED)
+    set(windres "${Z_WINDRES}")
+  endif()
   set(z_utf8_object "${CMAKE_CURRENT_BINARY_DIR}/ZuUTF8.o")
   add_custom_command(OUTPUT "${z_utf8_object}"
-    COMMAND "${Z_WINDRES}" -i "${CMAKE_CURRENT_SOURCE_DIR}/ZuUTF8.rc"
+    COMMAND "${windres}" -i "${CMAKE_CURRENT_SOURCE_DIR}/ZuUTF8.rc"
       -I "${CMAKE_CURRENT_SOURCE_DIR}" -O coff -o "${z_utf8_object}"
     DEPENDS ZuUTF8.rc ZuUTF8.manifest
     VERBATIM)
