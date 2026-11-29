@@ -1,6 +1,6 @@
 # TODO
 
-- rename `ZmNHeap` to `ZmHeap`
+- `packaging_plan.md`
 
 - `ZiTx` needs `Ztc::Queue` telemetry
 
@@ -28,7 +28,6 @@
 
 ## Packaging, Dependencies, CI/CD, Benchmarking, Containerization
 
-- `packaging_plan.md`
 - CI/CD
 - Nanobench
 - Containerize?
