@@ -21,7 +21,7 @@ noinst_PROGRAMS = zwsautobahnclient
 zwsautobahnclient_SOURCES = zwsautobahnclient.cc
 dist_noinst_SCRIPTS = zwsbinancetest.sh \
 	autobahn/run-server.sh autobahn/run-client.sh
-EXTRA_DIST = autobahn/fuzzingclient.toml autobahn/fuzzingserver.toml \
+EXTRA_DIST = autobahn/fuzzingclient.toml autobahn/fuzzingserver.toml autobahn/image.lock \
 	autobahn/README.md
 
 include $(top_srcdir)/scripts/test-logdir.mk

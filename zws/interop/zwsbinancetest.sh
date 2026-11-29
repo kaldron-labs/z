@@ -3,6 +3,10 @@
 set -eu
 
 if test "${ZWS_BINANCE:-0}" != 1; then
+  if test "${ZWS_BINANCE_TAP:-0}" = 1; then
+    printf '1..0 # SKIP set ZWS_BINANCE=1 to run the public Binance integration test\n'
+    exit 0
+  fi
   echo "set ZWS_BINANCE=1 to run the public Binance integration test" >&2
   exit 77
 fi
@@ -25,6 +29,9 @@ if test -n "${ZWS_CA_PATH:-}"; then
   set -- --ca="$ZWS_CA_PATH" "$@"
 fi
 
-timeout 30 "$client" "$@" >"$output"
+"${ZWS_TIMEOUT:-timeout}" 30 "$client" "$@" >"$output"
 
 LC_ALL=C grep -Eq '"(result":null|"e":"trade")' "$output"
+if test "${ZWS_BINANCE_TAP:-0}" = 1; then
+  printf '1..1\nok 1 - WebSocket subscription reply or trade message\n'
+fi

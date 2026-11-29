@@ -227,6 +227,7 @@ packages_for() {
     iproute2) packages='iproute2|iproute|iproute2|iproute2' ;;
     python3) packages='python3|python3|python|python3' ;;
     python-cryptography) packages='python3-cryptography|python3-cryptography|python-cryptography|python3-cryptography' ;;
+    timeout) printf '%s\n' coreutils; return ;;
     openonload|quickfix) return 0 ;;
     *) printf '%s\n' "$1"; return ;;
   esac
