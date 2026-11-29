@@ -20,7 +20,9 @@ locks and installed SDK consumers.
 The Linux x86-64 SDK checks use GCC 15.2.0 on Ubuntu 26.04 LTS. The Windows
 GCC pilot uses WinLibs GCC 16.2.0 with MinGW-w64 UCRT 14.0.0. The local
 qualification runs use CMake 4.2.3 and Ninja 1.13.2 on both platforms. The
-release records the toolchain and the installed dependency versions.
+Linux debug check used GNU Binutils 2.46 and GDB 17.1 to verify
+Zstandard-compressed DWARF. The release records the toolchain and the installed
+dependency versions.
 
 Run the [source release workflow](../.github/workflows/source-release.yml) on
 the candidate commit. It compares two archives byte for byte and verifies
