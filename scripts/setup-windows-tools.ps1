@@ -113,18 +113,28 @@ function Install-ZSdk($Name) {
     $sdkLock = Get-Content -Raw -LiteralPath $sdkLockPath | ConvertFrom-Json
     $sdkId = (Get-FileHash -Algorithm SHA256 -LiteralPath $sdkLockPath).Hash.Substring(0, 16)
     $sdk = Join-Path $installs "ucrt-$sdkId"
-    $archives = foreach ($package in $sdkLock.PSObject.Properties) {
-        Save-ZArchive $package.Name $package.Value
+    $archives = @{}
+    foreach ($package in $sdkLock.PSObject.Properties) {
+        $archives[$package.Name] = Save-ZArchive $package.Name $package.Value
     }
     if (!(Test-Path -LiteralPath $sdk -PathType Container)) {
         $stage = Join-Path $installs ([Guid]::NewGuid().ToString('N'))
         try {
             [void] [IO.Directory]::CreateDirectory($stage)
-            foreach ($archive in $archives) {
-                Expand-ZArchive $archive $stage @('--strip-components', '1', 'ucrt64')
+            foreach ($package in $sdkLock.PSObject.Properties) {
+                $paths = @('ucrt64')
+                if ($package.Value.paths) { $paths = @($package.Value.paths) }
+                Expand-ZArchive $archives[$package.Name] $stage (@('--strip-components', '1') + $paths)
             }
             if ($Name -eq 'foundation') {
                 & (Join-Path $PSScriptRoot '../mingw/mingw_bfd_dll.ps1') -Prefix $stage
+            } elseif ($Name -eq 'postgresql') {
+                # This SDK ships the libpq import library. The upstream private
+                # flags describe the static libpq library.
+                $metadata = Join-Path $stage 'lib/pkgconfig/libpq.pc'
+                $lines = Get-Content -LiteralPath $metadata |
+                    Where-Object { $_ -notmatch '^(Requires|Libs)\.private:' }
+                [IO.File]::WriteAllLines($metadata, [string[]] $lines)
             }
             try { [IO.Directory]::Move($stage, $sdk) }
             catch { if (!(Test-Path -LiteralPath $sdk -PathType Container)) { throw } }
@@ -169,3 +179,4 @@ if ($Foundation -or $TLS -or $Brotli) { Install-ZSdk foundation }
 if ($TLS -or $Brotli) { Install-ZSdk tls }
 if ($Brotli) { Install-ZSdk brotli }
 if ($requirements -contains 'sqlite') { Install-ZSdk sqlite }
+if ($requirements -contains 'libpq') { Install-ZSdk postgresql }

@@ -1,0 +1,24 @@
+{
+  "postgresql": {
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-postgresql-18.7-2-any.pkg.tar.zst",
+    "sha256": "c51ff813af13e57807c9f3f3daf3cc0620f17cca03ec20481647b373adda0ab5",
+    "paths": [
+      "ucrt64/bin/libpq.dll",
+      "ucrt64/include/libpq",
+      "ucrt64/include/libpq-events.h",
+      "ucrt64/include/libpq-fe.h",
+      "ucrt64/include/postgres_ext.h",
+      "ucrt64/lib/libpq.dll.a",
+      "ucrt64/lib/pkgconfig/libpq.pc"
+    ]
+  },
+  "openssl-runtime": {
+    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-openssl-4.1.0-1-any.pkg.tar.zst",
+    "sha256": "e4b35719e68c9d27ec0c36b6f38a16970dd875554401ef35e14c6d35ad2a9429",
+    "paths": [
+      "ucrt64/bin/libcrypto-4-x64.dll",
+      "ucrt64/bin/libssl-4-x64.dll",
+      "ucrt64/share/licenses/openssl/LICENSE"
+    ]
+  }
+}
