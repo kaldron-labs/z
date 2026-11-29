@@ -1009,8 +1009,8 @@ bool ZquicLogger::init_(
   Trace &trace, const ZquicLogParams &params, Zquic::Vantage::T vantage)
 {
   if (!params.enabled()) return true;
-  if (!m_configured.load_()) {
-    m_params = params;
+  if (!m_lifecycle.configured.load_()) {
+    m_lifecycle.params = params;
     m_producerStats.recordsEnqueued.store_(0);
     m_writerStats.recordsWritten.store_(0);
     m_producerStats.recordsDropped.store_(0);
@@ -1018,7 +1018,7 @@ bool ZquicLogger::init_(
     m_writerStats.writerFailures.store_(0);
     m_writerStats.bytesWritten.store_(0);
   }
-  if (!trace.configured) ++m_configured;
+  if (!trace.configured) ++m_lifecycle.configured;
   trace.sink.final();
   trace.configured = true;
   trace.sinkOpened = false;
@@ -1030,28 +1030,28 @@ bool ZquicLogger::init_(
 
 bool ZquicLogger::start_()
 {
-  if (m_thread) return true;
-  if (!m_configured.load_()) return false;
-  m_coordination.ring.init(ZmRingParams{m_params.ringSize()});
+  if (m_lifecycle.thread) return true;
+  if (!m_lifecycle.configured.load_()) return false;
+  m_coordination.ring.init(ZmRingParams{m_lifecycle.params.ringSize()});
   if (m_coordination.ring.open(Ring::Read | Ring::Write) != Zu::OK) {
     ++m_writerStats.writerFailures;
     return false;
   }
-  m_thread = ZmThread{[this]() { workLoop(); },
+  m_lifecycle.thread = ZmThread{[this]() { workLoop(); },
     ZmThreadParams().name("zquic-qlog").priority(ZmThreadPriority::Low)};
-  if (!m_thread) {
+  if (!m_lifecycle.thread) {
     m_coordination.ring.close();
     ++m_writerStats.writerFailures;
     return false;
   }
-  m_running = 1;
+  m_lifecycle.running = 1;
   return true;
 }
 
 bool ZquicLogger::stop_()
 {
-  if (!m_thread) return true;
-  m_running = 0;
+  if (!m_lifecycle.thread) return true;
+  m_lifecycle.running = 0;
   ZmSemaphore drained;
   if (m_coordination.queueCount.load_()) {
     // The overflow FIFO executes this sentinel after all earlier entries.
@@ -1065,8 +1065,8 @@ bool ZquicLogger::stop_()
     drained.wait();
   }
   m_coordination.ring.eof(true);
-  m_thread.join();
-  m_thread = {};
+  m_lifecycle.thread.join();
+  m_lifecycle.thread = {};
   m_coordination.ring.close();
   m_writer.activeTrace = nullptr;
   return true;
@@ -1075,7 +1075,7 @@ bool ZquicLogger::stop_()
 void ZquicLogger::final_(Trace &trace)
 {
   closeTrace(trace);
-  if (!m_configured.load_()) stop_();
+  if (!m_lifecycle.configured.load_()) stop_();
 }
 
 ZquicLogDiag ZquicLogger::diag_() const
@@ -1547,13 +1547,13 @@ void ZquicLogger::closeTrace(Trace &trace)
 {
   if (trace.sinkOpened)
     trace.sink.final();
-  if (trace.configured) --m_configured;
+  if (trace.configured) --m_lifecycle.configured;
   trace.configured = false;
   trace.sinkOpened = false;
   trace.headerWritten = false;
   trace.vantage = Zquic::Vantage::Unknown;
   trace.params = {};
-  if (!m_configured.load_()) m_params = {};
+  if (!m_lifecycle.configured.load_()) m_lifecycle.params = {};
 }
 
 bool ZquicLogger::write_(Trace *trace, ZuCSpan data)

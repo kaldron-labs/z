@@ -720,10 +720,7 @@ public:
   static ZquicLogDiag diag() { return instance()->diag_(); }
 
   template <typename L> void ownerLayout(L l) const {
-    l(&m_thread, sizeof(m_thread));
-    l(&m_params, sizeof(m_params));
-    l(&m_configured, sizeof(m_configured));
-    l(&m_running, sizeof(m_running));
+    l(&m_lifecycle, sizeof(m_lifecycle));
     l(&m_coordination, sizeof(m_coordination));
     l(&m_producerStats, sizeof(m_producerStats));
     l(&m_writerStats, sizeof(m_writerStats));
@@ -961,7 +958,7 @@ public:
 private:
   ZquicLogger();
 
-  bool enabled_() const { return m_running.load_(); }
+  bool enabled_() const { return m_lifecycle.running.load_(); }
   bool init_(Trace &, const ZquicLogParams &, Zquic::Vantage::T);
   bool start_();
   bool stop_();
@@ -1093,10 +1090,12 @@ private:
     ZquicLog_::EvtName::T, const ZquicLog_::CxnStateEvt &, ZuTime);
 
 private:
-  ZmThread		m_thread;
-  ZquicLogParams	m_params;
-  ZmAtomic<unsigned>	m_configured = 0;
-  ZmAtomic<unsigned>	m_running = 0;
+  struct alignas(Zm::CacheLineSize) Lifecycle {
+    ZmThread		thread;
+    ZquicLogParams	params;
+    ZmAtomic<unsigned>	configured = 0;
+    ZmAtomic<unsigned>	running = 0;
+  } m_lifecycle;
   struct alignas(Zm::CacheLineSize) Coordination {
     Ring			ring;
     Queue		queue;
