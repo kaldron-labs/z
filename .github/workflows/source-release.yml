@@ -185,6 +185,13 @@ jobs:
               if ($LASTEXITCODE) { throw "$Program failed with exit code $LASTEXITCODE" }
           }
 
+          function Get-SourceInventory([string] $Directory) {
+              Get-ChildItem -LiteralPath $Directory -Recurse -File -Force | ForEach-Object {
+                  $hash = Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256
+                  "$($hash.Hash) $($hash.Path)"
+              }
+          }
+
           $release = Join-Path $env:RUNNER_TEMP 'release'
           $archive = @(Get-ChildItem -LiteralPath $release -File -Filter 'zframework-*.tar.xz')
           if ($archive.Count -ne 1) { throw 'Expected one qualified source archive' }
@@ -199,6 +206,7 @@ jobs:
           Invoke-Native "$env:SystemRoot/System32/tar.exe" @('-xf', $archive[0].FullName,
               '--strip-components', '1', '-C', $source)
           Set-Location -LiteralPath $source
+          $inventory = @(Get-SourceInventory $source)
 
           $systemPath = "$env:SystemRoot\System32;$env:SystemRoot"
           $env:PATH = $systemPath
@@ -213,11 +221,20 @@ jobs:
           Invoke-Native cmake.exe @('--build', '--preset', 'mingw-release', '--parallel', '1')
           Invoke-Native cmake.exe @('--build', '--preset', 'mingw-release', '--parallel', '1',
               '--target', 'zhttp-unit-tests', 'ZmThreadExitTest')
+          Remove-Item Env:Z_LOGDIR -ErrorAction SilentlyContinue
           Invoke-Native ctest.exe @('--preset', 'mingw-release', '-L', '^zhttp-unit$', '--output-on-failure')
           Invoke-Native ctest.exe @('--preset', 'mingw-release', '-R', '^ZmThreadExitTest$', '--output-on-failure')
+          if (Get-ChildItem -LiteralPath (Join-Path $build 'logs') -Directory -Filter 'work-*') {
+              throw 'Successful Windows tests retained TAP working directories'
+          }
           $sdk = ./packaging/windows/package-sdk.ps1 -BuildDirectory $build -OutputDirectory $output |
               Select-Object -Last 1
           ./packaging/windows/verify-sdk.ps1 -Archive $sdk -Cache $cache
+          $changes = @(Compare-Object $inventory @(Get-SourceInventory $source))
+          if ($changes.Count) {
+              $changes | Format-Table
+              throw 'Windows SDK qualification changed the source tree'
+          }
 
   attest:
     if: github.ref_type == 'tag'
