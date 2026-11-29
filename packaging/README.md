@@ -28,10 +28,10 @@ Run the [source release workflow](../.github/workflows/source-release.yml) on
 the candidate commit. It compares two archives byte for byte and verifies
 the archive in separate offline consumer and contributor containers with Git
 and Autotools removed. It builds and verifies the [Debian SDK](debian/) in
-separate containers. It runs the REST integration and interoperability suites
-in the [contributor image](images/), builds the FIX benchmark, and exports the
-image builds with their package inventories. The workflow keeps those artifacts
-and checksums for 30 days.
+separate containers. It runs the REST and QUIC integration suites and REST
+interoperability in the [contributor image](images/), builds the FIX benchmark,
+and exports the images with their package inventories. The workflow keeps
+those artifacts and checksums for 30 days.
 The optional SDK job runs the GTK and SQLite suites offline and checks the
 staged PostgreSQL extensions with both PGXS regression suites and ZdbPQ.
 The HTTP sanitizer job runs the unit suite under Clang ASan and LSan, then

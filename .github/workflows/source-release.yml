@@ -155,21 +155,24 @@ jobs:
             "zframework-fixtures:$version" sh -ec '
               cmake -S . -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
                 "-DZ_COMPONENTS=foundation;rest;fix;packet;utcp" \
-                -DZ_INTEGRATION_MODULES=zrest -DZ_INTEROP_MODULES=zrest -DZ_BENCHMARK_MODULES=zfix
+                "-DZ_INTEGRATION_MODULES=zrest;zquic" -DZ_INTEROP_MODULES=zrest -DZ_BENCHMARK_MODULES=zfix
               cmake --build /tmp/build --parallel 1 --target zrest-integration-tests \
-                zrest-interop-tests zfix-benchmark
-              for role in integration interop; do
-                report="/tmp/zrest-$role.xml"
-                ctest --test-dir /tmp/build -L "^zrest-$role\$" --no-tests=error \
+                zrest-interop-tests zquic-integration-tests zfix-benchmark
+              for suite in zrest-integration zrest-interop zquic-integration; do
+                report="/tmp/$suite.xml"
+                ctest --test-dir /tmp/build -L "^$suite\$" --no-tests=error \
                   --output-on-failure --output-junit "$report"
-                python3 - "$report" << "PY"
+                python3 - "$report" "$suite" << "PY"
           import sys
           from xml.etree import ElementTree
 
-          report = sys.argv[1]
-          tests = ElementTree.parse(report).iter("testcase")
-          if not any(test.find("skipped") is None for test in tests):
+          report, suite = sys.argv[1:]
+          ran = {test.get("name") for test in ElementTree.parse(report).iter("testcase")
+                 if test.find("skipped") is None}
+          if not ran:
               sys.exit(f"No tests ran in {report}")
+          if suite == "zquic-integration" and not {"zquictxqueuetest", "zquicnativeudpqueuetest"} <= ran:
+              sys.exit(f"The kernel and native QUIC endpoint tests must both run in {report}")
           PY
               done
             '

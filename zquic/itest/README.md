@@ -1,6 +1,15 @@
 # QUIC endpoint integration
 
-Build with `make -C zquic/itest -j8`, then run
+Select the QUIC integration suite in a separate CMake build directory.
+
+```sh
+cmake -S . -B ../z-quic-integration -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DZ_COMPONENTS=quic -DZ_INTEGRATION_MODULES=zquic
+cmake --build ../z-quic-integration --target zquic-integration-tests --parallel 1
+ctest --test-dir ../z-quic-integration -L '^zquic-integration$' --output-on-failure
+```
+
+For the Autotools baseline, build with `make -C zquic/itest -j8`, then run
 `make -C zquic/itest test`.
 
 `zquictxqueuetest` uses real endpoints on ephemeral loopback ports. It checks
@@ -51,7 +60,8 @@ turn with a release throughput result or infer protocol pacing from it.
 Runtime output uses admission, congestion credit and bounded batching;
 `Pacer` remains a helper without runtime integration.
 
-On Linux, `zquicnativeudpqueuetest` sends two protected short-header packets
+On Linux, select `quic;utcp;pkt_xdp` to include `zquicnativeudpqueuetest`. It
+sends two protected short-header packets
 through one QUIC endpoint and a published Zutcp UDP adapter. A scripted Zpkt
 provider refuses the first submission. The test checks the parked queue, releases
 capacity, compares both accepted UDP payloads with the original ciphertext in
