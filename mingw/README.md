@@ -17,7 +17,8 @@ Use `-TLS` to provision OpenSSL for the TLS, QUIC and HTTP components.
 Use `-Brotli` with `-DZ_TLS_BROTLI=ON` to enable TLS certificate compression.
 Alternatively, pass the intended build selection to setup. For example,
 `-Components http -TestModules zhttp` provisions the HTTP closure, Node.js,
-and the locked zprove TAP runner.
+and the locked zprove TAP runner. `-Components sqlite` provisions the SQLite
+SDK for the store and inspection extension.
 
 The SDK uses native UCRT packages from the MSYS2 package repository and a
 standalone WinLibs compiler. `mingw_bfd_dll.ps1` generates the BFD and SFrame

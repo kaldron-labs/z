@@ -143,6 +143,7 @@ function Install-ZSdk($Name) {
     Write-Output $sdk
 }
 
+$requirements = @()
 if ($Components -or $TestModules -or $Selection) {
     $resolverArgs = @('-DCMAKE_SYSTEM_NAME=Windows', "-DZ_TEST_MODULES=$($TestModules -join ';')",
         "-DZ_TLS_BROTLI=$($Brotli.IsPresent)") + @($Selection)
@@ -167,3 +168,4 @@ if ($Components -or $TestModules -or $Selection) {
 if ($Foundation -or $TLS -or $Brotli) { Install-ZSdk foundation }
 if ($TLS -or $Brotli) { Install-ZSdk tls }
 if ($Brotli) { Install-ZSdk brotli }
+if ($requirements -contains 'sqlite') { Install-ZSdk sqlite }
