@@ -4,7 +4,9 @@
 
 Use `./zconfig.ps1` for normal development. It checks `PATH` for compatible
 native tools and uses installed SDKs visible through pkg-config or
-`CMAKE_PREFIX_PATH`. It provisions missing dependencies for the selection.
+`CMAKE_PREFIX_PATH`. It fills missing foundation packages individually when
+the other packages are already installed. The PostgreSQL client can reuse the
+matching OpenSSL DLLs on `PATH`.
 
 From the repository root, run the dependency setup in the PowerShell session
 that will run CMake to provision a pinned toolchain and SDK for release checks.

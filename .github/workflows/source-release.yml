@@ -521,6 +521,40 @@ jobs:
               throw 'Configuration duplicated an installed tool or SDK'
           }
 
+      - name: Verify reuse of a partially installed Windows foundation SDK
+        shell: powershell
+        run: |
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:CMAKE_PREFIX_PATH, Env:PKG_CONFIG_PATH, Env:PKG_CONFIG -ErrorAction SilentlyContinue
+          Set-Location -LiteralPath (Join-Path $env:RUNNER_TEMP 'z-source')
+          $cache = Join-Path $env:RUNNER_TEMP 'z dependency cache'
+          ./scripts/setup-windows-tools.ps1 -Cache $cache -Tools cmake,ninja,gcc -Offline
+          $work = Join-Path $env:RUNNER_TEMP 'partial foundation'
+          $preinstalled = Join-Path $work 'installed SDK'
+          $env:Z_DEPENDENCY_CACHE = Join-Path $work 'managed dependencies'
+          $downloads = Join-Path $env:Z_DEPENDENCY_CACHE downloads
+          [void] [IO.Directory]::CreateDirectory($preinstalled)
+          [void] [IO.Directory]::CreateDirectory($downloads)
+
+          $foundation = Get-Content -Raw packaging/dependencies/windows-foundation.json | ConvertFrom-Json
+          foreach ($package in $foundation.PSObject.Properties) {
+              $archive = Join-Path $cache "downloads/$($package.Name)-$($package.Value.sha256).zst"
+              if ($package.Name -in 'hwloc', 'pkgconf') {
+                  & tar.exe -xf $archive -C $preinstalled --strip-components 1 ucrt64
+                  if ($LASTEXITCODE) { throw "Cannot stage installed $($package.Name)" }
+              } else {
+                  Copy-Item -LiteralPath $archive -Destination $downloads
+              }
+          }
+          $env:PATH = "$(Join-Path $preinstalled bin);$env:PATH"
+          $env:CMAKE_PREFIX_PATH = $preinstalled
+          ./zconfig.ps1 --non-interactive --components foundation --build-dir (Join-Path $work build)
+          if ($LASTEXITCODE) { throw 'Could not fill the missing foundation dependencies' }
+          if (Get-ChildItem -LiteralPath (Join-Path $env:Z_DEPENDENCY_CACHE tools) -Recurse -File |
+              Where-Object { $_.Name -like '*hwloc*' -or $_.Name -eq 'pkgconf.exe' }) {
+              throw 'Configuration duplicated an installed foundation package'
+          }
+
       - name: Verify the native Clang toolchain and Zu SDK
         shell: powershell
         run: |

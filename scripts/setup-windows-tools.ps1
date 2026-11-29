@@ -160,11 +160,15 @@ function Initialize-ZGtkSdk([string] $Prefix) {
     if ($LASTEXITCODE) { throw 'Cannot compile the GTK MIME database' }
 }
 
+function Find-ZPkgConfig {
+    $names = @('pkgconf.exe', 'pkg-config.exe')
+    if ($env:PKG_CONFIG) { $names = @($env:PKG_CONFIG.Trim('"')) + $names }
+    (Get-Command $names -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1).Source
+}
+
 function Use-ZInstalledSdk([string] $Name, [string[]] $Requirements) {
-    $pkgConfig = if ($env:PKG_CONFIG) { $env:PKG_CONFIG.Trim('"') } else {
-        (Get-Command pkgconf.exe, pkg-config.exe -CommandType Application -ErrorAction SilentlyContinue |
-            Select-Object -First 1).Source
-    }
+    $pkgConfig = Find-ZPkgConfig
     if (!$pkgConfig) { return $false }
     $prefixes = @($env:CMAKE_PREFIX_PATH -split ';' | Where-Object { $_ })
     $compiler = Get-Command gcc.exe, clang.exe -CommandType Application -ErrorAction SilentlyContinue |
@@ -216,6 +220,7 @@ function Use-ZInstalledSdk([string] $Name, [string[]] $Requirements) {
                 if (!$iconv) { return $false }
             }
         }
+        $env:PKG_CONFIG = '"' + $pkgConfig + '"'
         $env:CMAKE_PREFIX_PATH = ($prefixes | Select-Object -Unique) -join ';'
         foreach ($prefix in $prefixes) {
             $bin = Join-Path $prefix bin
@@ -231,26 +236,73 @@ function Use-ZInstalledSdk([string] $Name, [string[]] $Requirements) {
     }
 }
 
+function Test-ZInstalledRuntime([string[]] $Paths) {
+    $files = @($Paths | Where-Object { $_ -match '/bin/[^/]+\.dll$' })
+    if (!$files) { return $false }
+    $directories = @($env:PATH -split ';' | ForEach-Object { $_.Trim('"') } |
+        Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container -ErrorAction SilentlyContinue) })
+    foreach ($file in $files) {
+        $dll = Split-Path -Leaf $file
+        if (!($directories | Where-Object {
+            Test-Path -LiteralPath (Join-Path $_ $dll) -PathType Leaf -ErrorAction SilentlyContinue
+        })) {
+            return $false
+        }
+    }
+    return $true
+}
+
 function Install-ZSdk($Name) {
     if ($PreferInstalled -and (Use-ZInstalledSdk $Name $requirements)) { return }
     $sdkLockPath = Join-Path $PSScriptRoot "../packaging/dependencies/windows-$Name.json"
     $sdkLock = Get-Content -Raw -LiteralPath $sdkLockPath | ConvertFrom-Json
     $sdkId = (Get-FileHash -Algorithm SHA256 -LiteralPath $sdkLockPath).Hash.Substring(0, 16)
+    $packages = @($sdkLock.PSObject.Properties)
+    if ($PreferInstalled -and $Name -eq 'foundation') {
+        $capabilities = @{ hwloc = 'hwloc'; pcre = 'pcre'; 'c-ares' = 'c-ares'; libiconv = 'iconv'; binutils = 'binutils' }
+        $packages = @(foreach ($package in $packages) {
+            $installed = $false
+            if ($package.Name -eq 'pkgconf') {
+                $program = Find-ZPkgConfig
+                if ($program) {
+                    & $program --version 2>$null | Out-Null
+                    $installed = $LASTEXITCODE -eq 0
+                    if ($installed) { $env:PKG_CONFIG = '"' + $program + '"' }
+                }
+            } elseif ($capabilities.ContainsKey($package.Name)) {
+                $installed = Use-ZInstalledSdk foundation @($capabilities[$package.Name])
+            }
+            if ($installed) { Write-Host "Reusing installed $($package.Name)" } else { $package }
+        })
+    }
+    if ($PreferInstalled -and $Name -eq 'postgresql' -and (Test-ZInstalledRuntime $sdkLock.'openssl-runtime'.paths)) {
+        Write-Host 'Reusing the installed OpenSSL runtime for PostgreSQL'
+        $packages = @($packages | Where-Object Name -ne 'openssl-runtime')
+    }
+    if ($packages.Count -lt @($sdkLock.PSObject.Properties).Count) {
+        $hash = [Security.Cryptography.SHA256]::Create()
+        try {
+            $contents = [Text.Encoding]::UTF8.GetBytes("$sdkId $($packages.Name -join ';')")
+            $sdkId = [BitConverter]::ToString($hash.ComputeHash($contents)).Replace('-', '').Substring(0, 16)
+        } finally {
+            $hash.Dispose()
+        }
+    }
     $sdk = Join-Path $installs "ucrt-$sdkId"
     $archives = @{}
-    foreach ($package in $sdkLock.PSObject.Properties) {
+    foreach ($package in $packages) {
         $archives[$package.Name] = Save-ZArchive $package.Name $package.Value
     }
     if (!(Test-Path -LiteralPath $sdk -PathType Container)) {
         $stage = Join-Path $installs ([Guid]::NewGuid().ToString('N'))
         try {
             [void] [IO.Directory]::CreateDirectory($stage)
-            foreach ($package in $sdkLock.PSObject.Properties) {
+            foreach ($package in $packages) {
                 $paths = @('ucrt64')
                 if ($package.Value.paths) { $paths = @($package.Value.paths) }
                 Expand-ZArchive $archives[$package.Name] $stage (@('--strip-components', '1') + $paths)
             }
-            if ($Name -eq 'foundation') {
+            if ($Name -eq 'foundation' -and $packages.Name -contains 'binutils') {
                 & (Join-Path $PSScriptRoot '../mingw/mingw_bfd_dll.ps1') -Prefix $stage
             } elseif ($Name -eq 'postgresql') {
                 # This SDK ships the libpq import library. The upstream private
@@ -273,8 +325,9 @@ function Install-ZSdk($Name) {
     if (($env:PATH -split ';') -notcontains $sdkBin) { $env:PATH = "$env:PATH;$sdkBin" }
     $env:CMAKE_PREFIX_PATH = "$sdk;$env:CMAKE_PREFIX_PATH"
     $env:PKG_CONFIG_PATH = "$(Join-Path $sdk 'lib/pkgconfig');$env:PKG_CONFIG_PATH"
-    if ($Name -eq 'foundation') {
-        $env:PKG_CONFIG = '"' + (Join-Path $sdkBin 'pkgconf.exe') + '"'
+    $pkgConfig = Join-Path $sdkBin 'pkgconf.exe'
+    if ($Name -eq 'foundation' -and (Test-Path -LiteralPath $pkgConfig -PathType Leaf)) {
+        $env:PKG_CONFIG = '"' + $pkgConfig + '"'
     }
     Write-Output $sdk
 }
