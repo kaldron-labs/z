@@ -233,6 +233,51 @@ jobs:
               done
             '
 
+  verify-http-sanitizers:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: source-release
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: debian-sdk-amd64
+          path: debian-sdk
+      - name: Verify ASan and LSan and switch back to the GCC release build offline
+        shell: bash
+        run: |
+          (cd release && sha256sum --check SHA256SUMS)
+          (cd debian-sdk && sha256sum --check SHA256SUMS)
+          context="$RUNNER_TEMP/http-sanitizers"
+          mkdir -p "$context/pcre" "$context/source"
+          cp release/zframework-*.tar.xz "$context/zframework.tar.xz"
+          tar -xf "$context/zframework.tar.xz" -C "$context/source" --strip-components=1
+          cp debian-sdk/libzframework-pcre_*.deb debian-sdk/libzframework-pcre-dev_*.deb "$context/pcre/"
+          docker build --target http-sanitizers --build-arg "Z_VERSION=$(cat "$context/source/VERSION")" \
+            -t z-http-sanitizers -f "$context/source/packaging/images/Dockerfile" "$context"
+          docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            z-http-sanitizers sh -ec '
+              cmake --preset gcc-release -DZ_COMPONENTS=http
+              cmake --build --preset gcc-release --parallel 1 --target Zhttp
+              cmake --preset clang-asan -DZ_COMPONENTS=http -DZ_TEST_MODULES=zhttp
+              cmake --build --preset clang-asan --parallel 1 --target zhttp-unit-tests
+              ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 ctest --preset clang-asan -L "^zhttp-unit\$" \
+                --parallel 1 --no-tests=error --output-on-failure --output-junit /tmp/http-asan.xml
+              python3 - /tmp/http-asan.xml << "PY"
+          import sys
+          from xml.etree import ElementTree
+
+          tests = list(ElementTree.parse(sys.argv[1]).iter("testcase"))
+          if not tests or any(test.find("skipped") is not None for test in tests):
+              sys.exit("The HTTP sanitizer suite did not run all its tests")
+          PY
+              LC_ALL=C ninja -C /opt/z/source-build/gcc-release -n Zhttp | grep -Fx "ninja: no work to do."
+              cmake --build --preset gcc-release --parallel 1 --target Zhttp
+            '
+
   verify-contributor-images:
     needs: verify
     runs-on: ubuntu-24.04
@@ -365,7 +410,7 @@ jobs:
 
   attest:
     if: github.ref_type == 'tag'
-    needs: [verify, verify-optional-sdk, verify-contributor-images]
+    needs: [verify, verify-optional-sdk, verify-http-sanitizers, verify-contributor-images]
     runs-on: ubuntu-24.04
     permissions:
       actions: read

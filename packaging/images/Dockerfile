@@ -31,6 +31,14 @@ FROM base AS debian-packager
 RUN apt-get update && apt-get install -y --no-install-recommends dpkg-dev file \
     && rm -rf /var/lib/apt/lists/*
 
+FROM base AS http-sanitizers
+ENV ZPROVE_CACHE=/opt/z/zprove
+RUN apt-get update && apt-get install -y --no-install-recommends clang libclang-rt-dev nodejs npm \
+    && node /opt/z/source/scripts/setup-zprove.mjs \
+    && chmod -R a+rX /opt/z/zprove \
+    && install -d -m 1777 /opt/z/source-build \
+    && rm -rf /var/lib/apt/lists/*
+
 FROM base AS optional-sdk
 ENV ZPROVE_CACHE=/opt/z/zprove
 RUN apt-get update && apt-get install -y --no-install-recommends \

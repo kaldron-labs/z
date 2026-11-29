@@ -34,6 +34,8 @@ image builds with their package inventories. The workflow keeps those artifacts
 and checksums for 30 days.
 The optional SDK job runs the GTK and SQLite suites offline and checks the
 staged PostgreSQL extensions with both PGXS regression suites and ZdbPQ.
+The HTTP sanitizer job runs the unit suite under Clang ASan and LSan, then
+checks that Ninja reuses the separate GCC release build.
 The Debian and contributor image manifests record the digest of the source
 archive they used. The Debian manifest also identifies its build container.
 
