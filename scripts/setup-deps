@@ -122,6 +122,7 @@ CPP
       flatc_version=${flatc_version#flatc version }
       [ "${flatc_version%%.*}" -ge 24 ] ;;
     protobuf) "$pkg_config" --exists 'protobuf >= 25' ;;
+    grpc-go-generators) have protoc-gen-go && have protoc-gen-go-grpc ;;
     sqlite) "$pkg_config" --exists 'sqlite3 >= 3.37.0' ;;
     quickfix)
       (cd "$probe" && cmake --find-package -DNAME=quickfix -DCOMPILER_ID=GNU -DLANGUAGE=CXX -DMODE=EXIST)
@@ -214,6 +215,7 @@ packages_for() {
     rdma-core) packages='libibverbs-dev|rdma-core-devel|rdma-core|rdma-core-devel' ;;
     flatbuffers) packages='libflatbuffers-dev flatbuffers-compiler|flatbuffers-devel flatbuffers-compiler|flatbuffers|flatbuffers-devel flatbuffers' ;;
     protobuf) packages='libprotobuf-dev|protobuf-devel|protobuf|protobuf-devel' ;;
+    protoc) packages='protobuf-compiler|protobuf-compiler|protobuf|protobuf-devel' ;;
     sqlite) packages='libsqlite3-dev|sqlite-devel|sqlite|sqlite3-devel' ;;
     sqlite3) packages='sqlite3|sqlite|sqlite|sqlite3' ;;
     libpq) packages='libpq-dev|libpq-devel|postgresql-libs|postgresql-devel' ;;
@@ -228,7 +230,7 @@ packages_for() {
     python3) packages='python3|python3|python|python3' ;;
     python-cryptography) packages='python3-cryptography|python3-cryptography|python-cryptography|python3-cryptography' ;;
     timeout) printf '%s\n' coreutils; return ;;
-    openonload|quickfix) return 0 ;;
+    openonload|quickfix|grpc-go-generators) return 0 ;;
     *) printf '%s\n' "$1"; return ;;
   esac
   printf '%s\n' "$packages" | cut -d '|' -f "$column"
@@ -268,6 +270,9 @@ ensure() {
   printf 'Missing prerequisites:\n%s\n' "$missing" >&2
   if printf '%s\n' "$missing" | grep -qx quickfix; then
     printf '%s\n' 'Build the pinned QuickFIX fixture SDK and set quickfix_ROOT. See docs/DEPENDENCIES.md.' >&2
+  fi
+  if printf '%s\n' "$missing" | grep -qx grpc-go-generators; then
+    printf '%s\n' 'Install the pinned protoc-gen-go and protoc-gen-go-grpc tools. See zgrpc/interop/README.md.' >&2
   fi
   [ "$install" = yes ] || die 'provision these prerequisites or run setup-deps --install'
   if printf '%s\n' "$missing" | grep -qx zprove && have_node && have npm; then

@@ -1,5 +1,23 @@
 # Zgrpc external interoperability
 
+For CMake on Linux, provision Go 1.26 or newer, `protoc`, Python, OpenSSL,
+and zprove. Fetch the pinned Go modules and install the two generators into
+a directory on `PATH` before configuring.
+
+```sh
+(cd zgrpc/interop/go && GOTOOLCHAIN=local go mod download && go mod verify)
+go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
+export PATH="$(go env GOPATH)/bin:$PATH"
+cmake -S . -B ../z-grpc-interop -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  -DZ_COMPONENTS=grpc -DZ_INTEROP_MODULES=zgrpc
+cmake --build ../z-grpc-interop --target zgrpc-interop-tests --parallel 1
+ctest --test-dir ../z-grpc-interop -L '^zgrpc-interop$' --output-on-failure
+```
+
+CMake generates the bindings under the build directory and uses the local
+Go module cache for both the grpc-go HTTP/2 and Connect HTTP/3 peers.
+
 The Go client/server peer uses canonical grpc-go and protobuf generated from
 `zgrpc.proto`. It is isolated from the production library and default build:
 
