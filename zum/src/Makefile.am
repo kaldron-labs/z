@@ -113,8 +113,7 @@ zumd_SOURCES = zumd.cc zumd_bootstrap.cc zumd_daemon.cc \
 	zumd_passkey.cc zumd_request.cc zumd_server.cc zumd_session.cc zumd_token.cc \
 	zumd_webauthn.cc zumd_revoke.cc
 
-# The top-level traversal reaches Zum before Ztc. Build only the Ztc
-# libraries here; ztc/src builds its Zum-dependent executables later.
+# A direct build in this directory needs only the Ztc libraries for zumd.
 $(top_builddir)/ztc/src/libZtcApp.la: libZum.la
 	$(MAKE) -C $(top_builddir)/ztc/src lib-stage
 zumd-zumd.$(OBJEXT): $(top_builddir)/ztc/src/libZtcApp.la

@@ -212,6 +212,12 @@ IMPORTANT: Phase 17 is frozen once it has completed
 
 # Phase Concurrency
 
+Top-level `make` uses the module production dependencies and one GNU Make
+jobserver with eight slots by default. `make test` runs the enabled modules'
+unit suites in phase order after production builds. `make itest` follows the
+unit suites with the enabled integration and interoperability suites in the
+same order. Both test entry points stop at the first failed module suite.
+
 - Phases 2, 3, and 5 can run concurrently after Phase 1
 - Phase 4 can run alongside Phases 6 and 7 once each phase's dependencies are met
 - Phases 9, 10, 11 can be concurrent

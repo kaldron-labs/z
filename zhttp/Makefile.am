@@ -1,9 +1,8 @@
 METASOURCES = AUTO
 SUBDIRS = src test util interop itest bench
 
-include $(top_srcdir)/scripts/test-logdir.mk
+if LINUX
+z_integration_targets = util:all interop:all itest:test itest:peer-test
+endif
 
-.PHONY: test
-test: all
-	$(MAKE) $(AM_MAKEFLAGS) -C test test
-	$(MAKE) $(AM_MAKEFLAGS) -C itest test
+include $(top_srcdir)/scripts/module-tests.mk

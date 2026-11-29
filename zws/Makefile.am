@@ -1,9 +1,6 @@
 METASOURCES = AUTO
 SUBDIRS = src test bench interop
 
-include $(top_srcdir)/scripts/test-logdir.mk
+z_integration_targets = interop:test
 
-.PHONY: test
-test: all
-	$(MAKE) $(AM_MAKEFLAGS) -C test test
-	$(MAKE) $(AM_MAKEFLAGS) -C interop test
+include $(top_srcdir)/scripts/module-tests.mk

@@ -54,6 +54,15 @@ dotnet-peer-test:
 	$(MAKE) -C $(srcdir)/dotnet test
 dotnet-test: all dotnet-peer
 	python3 $(srcdir)/run-dotnet.py --peer=$(srcdir)/dotnet/bin/Release/net10.0/Peer --client=./zgrpcgoclient$(EXEEXT) --server=./zgrpcgoserver$(EXEEXT)
+z_test_targets = test go-itest go-test
 include $(top_srcdir)/scripts/test-logdir.mk
+
+.PHONY: go-itest
+go-itest:
+	@set -e; \
+	  if command -v protoc >/dev/null && command -v protoc-gen-go >/dev/null && \
+	     command -v protoc-gen-go-grpc >/dev/null; then \
+	    $(MAKE) $(AM_MAKEFLAGS) go-test; \
+	  else echo 'SKIP Go gRPC peers require protoc and both Go generators'; fi
 
 test: go-test dotnet-test

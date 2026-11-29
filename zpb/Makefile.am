@@ -3,9 +3,9 @@ SUBDIRS = src test itest example
 DIST_SUBDIRS = src test itest example interop
 EXTRA_DIST = README.md
 
-include $(top_srcdir)/scripts/test-logdir.mk
+z_integration_targets = itest:test
+if HAVE_PB_INTEROP
+z_integration_targets += interop:canonical-test
+endif
 
-.PHONY: test
-test: all
-	$(MAKE) $(AM_MAKEFLAGS) -C test test
-	$(MAKE) $(AM_MAKEFLAGS) -C itest test
+include $(top_srcdir)/scripts/module-tests.mk

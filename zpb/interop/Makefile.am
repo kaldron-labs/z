@@ -80,6 +80,7 @@ all-local:
 clean-local:
 	$(MAKE) -C $(srcdir)/go GO="$(GO)" EXEEXT="$(EXEEXT)" clean
 
+z_test_targets = test canonical-test test-go
 include $(top_srcdir)/scripts/test-logdir.mk
 
 test: test-go
@@ -89,9 +90,10 @@ test-go:
 	zprove $(top_builddir)/zpb/itest/zpbgotest
 endif
 
-.PHONY: test test-go
+.PHONY: test test-go canonical-test
 if HAVE_PB_INTEROP
-test: zpbinterop
+test: canonical-test
+canonical-test: zpbinterop
 	zprove zpbinterop
 else
 test:

@@ -2,9 +2,9 @@ METASOURCES = AUTO
 SUBDIRS = src test util itest example interop bench
 EXTRA_DIST = README.md CONTRACTS.md STATUS.md ENDPOINTS.md AUDIT.md STATE_AUDIT.md ENUM_AUDIT.md
 
-include $(top_srcdir)/scripts/test-logdir.mk
+z_integration_targets = util:all itest:test
+if HAVE_QUICKFIX
+z_integration_targets += interop:test
+endif
 
-.PHONY: test
-test: all
-	$(MAKE) $(AM_MAKEFLAGS) -C test test
-	$(MAKE) $(AM_MAKEFLAGS) -C itest test
+include $(top_srcdir)/scripts/module-tests.mk

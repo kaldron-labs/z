@@ -3,9 +3,9 @@ SUBDIRS = src test itest
 DIST_SUBDIRS = src test itest interop
 EXTRA_DIST = README.md
 
-include $(top_srcdir)/scripts/test-logdir.mk
+z_integration_targets = itest:test
+if HAVE_FB_INTEROP
+z_integration_targets += interop:test
+endif
 
-.PHONY: test
-test: all
-	$(MAKE) $(AM_MAKEFLAGS) -C test test
-	$(MAKE) $(AM_MAKEFLAGS) -C itest test
+include $(top_srcdir)/scripts/module-tests.mk

@@ -3,9 +3,6 @@ SUBDIRS = src test itest bench
 if PGEXT
 SUBDIRS += ext
 endif
-include $(top_srcdir)/scripts/test-logdir.mk
+z_integration_targets = itest:test
 
-.PHONY: test
-test: all
-	$(MAKE) $(AM_MAKEFLAGS) -C test test
-	$(MAKE) $(AM_MAKEFLAGS) -C itest test
+include $(top_srcdir)/scripts/module-tests.mk

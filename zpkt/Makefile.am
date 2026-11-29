@@ -17,9 +17,18 @@ SUBDIRS += mlx
 endif
 SUBDIRS += test util itest
 
-include $(top_srcdir)/scripts/test-logdir.mk
+z_integration_targets = util:all itest:test
 
-.PHONY: test
-test: all
-	$(MAKE) $(AM_MAKEFLAGS) -C test test
-	$(MAKE) $(AM_MAKEFLAGS) -C itest test
+z_packet_targets = $(addprefix production-,$(filter-out test util itest,$(SUBDIRS)))
+.PHONY: production $(z_packet_targets)
+production: $(z_packet_targets)
+
+$(z_packet_targets): production-%:
+	+$(MAKE) $(AM_MAKEFLAGS) -C $* all
+
+production-afp production-xdp production-sf production-dpdk production-mlx: production-src
+
+z_module_production_dirs =
+module-test-production: production
+
+include $(top_srcdir)/scripts/module-tests.mk

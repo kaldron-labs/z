@@ -6,12 +6,14 @@ SUBDIRS =
 endif
 DIST_SUBDIRS = src test util itest example interop
 
-include $(top_srcdir)/scripts/test-logdir.mk
-
-.PHONY: test
-test: all
 if LINUX
-	$(MAKE) $(AM_MAKEFLAGS) -C test test
-	$(MAKE) $(AM_MAKEFLAGS) -C itest test
-	$(MAKE) $(AM_MAKEFLAGS) -C interop test
+z_integration_targets = util:all itest:test
+if HAVE_DBUS
+z_integration_targets += interop:test
 endif
+else
+z_unit_dirs =
+z_module_production_dirs =
+endif
+
+include $(top_srcdir)/scripts/module-tests.mk

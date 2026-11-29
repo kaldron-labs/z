@@ -184,9 +184,13 @@ are separate commands.
   its SDK passes the native probe. Use `-K` to disable it. Use `-s` for Solarflare ef_vi and `-M` for
   Mellanox mlx5 after installing their dependencies. The backends build after
   common Zpkt. [Packet I/O dependencies](DEPENDENCIES.md#linux-packet-io)
-- `make -j8` builds all enabled modules plus their test binaries.
+- `make` builds enabled production targets in dependency order with a shared
+  eight-job jobserver. An explicit `-j` or an inherited jobserver takes precedence.
 - `make install` installs libraries/headers into the configured prefix.
-- `make test` runs tests.
+- `make test` builds production and runs only unit tests, stopping at the first
+  failure.
+- `make itest` runs the unit tests first, followed by integration and
+  interoperability. Fixtures for disabled dependencies are skipped.
 - Use `libtool exec` to run source-tree test binaries under `gdb`, `valgrind`, and similar tools; do not run binaries from `.libs` directly.
 - Some optional features (for example libbfd backtracing) require external builds; see [README.md](../README.md) for platform-specific steps.
 

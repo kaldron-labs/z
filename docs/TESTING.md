@@ -26,15 +26,20 @@ From the repository root, after installing dependencies:
 
 ```sh
 ./zconfig -c -d -G -P /opt/z
-make -j
+make
 make test
+make itest
 ```
 
 This example enables debug assertions and SQLite, and disables GTK and
 PostgreSQL. Omit `-G` or `-P` to exercise those components with their dependencies
-installed. `./zconfig -h` lists all switches. The top-level `make test` builds
-first and traverses the enabled modules. Top-level, module, and suite test
-targets set `Z_LOGDIR` automatically for their tests and child processes.
+installed. `./zconfig -h` lists all switches. Plain `make` builds production
+targets using the module dependency graph and an eight-job GNU Make jobserver
+by default. `make test` runs the enabled modules' unit suites in order and
+stops at the first failure. `make itest` runs the unit suites first and
+then runs the modules' enabled integration and interoperability suites.
+Top-level, module, and suite test targets set `Z_LOGDIR` automatically for
+their tests and child processes.
 Optional interoperability and benchmark targets have their own prerequisites;
 a passing default suite does not imply that every optional peer was exercised.
 

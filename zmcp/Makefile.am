@@ -1,9 +1,9 @@
 METASOURCES = AUTO
 SUBDIRS = src test itest example interop
 
-include $(top_srcdir)/scripts/test-logdir.mk
+z_integration_targets = itest:test
+if HAVE_GO
+z_integration_targets += interop:test
+endif
 
-.PHONY: test
-test: all
-	$(MAKE) $(AM_MAKEFLAGS) -C test test
-	$(MAKE) $(AM_MAKEFLAGS) -C itest test
+include $(top_srcdir)/scripts/module-tests.mk

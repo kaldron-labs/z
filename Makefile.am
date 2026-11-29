@@ -5,7 +5,7 @@ EXTRA_DIST = docs/TESTING.md docs/DEPENDENCIES.md docs/GUIDELINES.md zinstall zc
 	.valgrind/helgrind.supp \
 	scripts/qir-build-image scripts/qir-upload-image \
 	scripts/qir-run-local scripts/qir-collect-results scripts/qir-report \
-	scripts/toml-to-json scripts/test-logdir
+	scripts/toml-to-json scripts/test-logdir scripts/production.mk +	scripts/module-tests.mk
 SUBDIRS = zu zm zt ze zf zi
 if LINUX
 SUBDIRS += zpkt
@@ -45,12 +45,27 @@ DIST_SUBDIRS += zpb zfb zv zrl zdbus ztcp ztls zfix zquic \
 	zhttp zws zgrpc zrest zjrpc zmcp zdb ztc \
 	zdb_pq zdb_sqlite zdf zum zgtk # zdash
 
+z_test_targets = run-test run-itest
 include $(top_srcdir)/scripts/test-logdir.mk
+include $(top_srcdir)/scripts/production.mk
 
-.PHONY: test
-test: all
-	@for subdir in $(SUBDIRS); do \
-	  $(MAKE) $(AM_MAKEFLAGS) -C $$subdir test || exit $$?; \
+.PHONY: test itest run-test run-itest
+z_phase_modules = zu zm zt ze zf zi zv ztcp zdbus ztls zquic zpkt zutcp zfix \
+	zhttp zws zfb zpb zgrpc zrest zjrpc zmcp zdb zdb_pq zdb_sqlite zdf \
+	zrl ztc zum zgtk zdash
+z_test_modules = $(filter $(SUBDIRS),$(z_phase_modules))
+
+test itest: config.h
+	+$(MAKE) $(AM_MAKEFLAGS) $(z_make_parallelism) run-$@
+
+run-test: production-graph
+	@for subdir in $(z_test_modules); do \
+	  $(MAKE) $(AM_MAKEFLAGS) -C $$subdir test z_make_production_ready=1 || exit $$?; \
+	done
+
+run-itest: run-test
+	@for subdir in $(z_test_modules); do \
+	  $(MAKE) $(AM_MAKEFLAGS) -C $$subdir itest z_make_production_ready=1 || exit $$?; \
 	done
 
 ZHTTP_QIR_INSTALL_DIRS = zu/src zm/src zt/src ze/src zf/src zi/src zdbus/src ztcp/src \
