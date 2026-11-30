@@ -66,7 +66,8 @@ To build Z and pinned dependency recipes from an offline Conan cache, see
 - [CMake](https://cmake.org/) and [Ninja](https://ninja-build.org/) generate and
   execute the build. The Linux source-root Make commands use
   [GNU Make](https://www.gnu.org/software/make/) 4.4 and Ninja 1.13 or later for
-  the shared jobserver. Some standalone scripts still use [Perl](https://www.perl.org/).
+  the shared jobserver.
+- The GNU Global tag hook uses Python 3.
 - Linux x86 Debug builds that include Zm use Valgrind's `helgrind.h` client
   annotations. `zconfig.sh --build debug` and the Clang Debug ASan shortcut
   `zconfig.sh -D` check for the headers.
