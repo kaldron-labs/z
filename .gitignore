@@ -7,7 +7,6 @@
 !/.clang-sanitize-ignorelist
 !/.lsan-suppressions
 !/.valgrind/
-!GNUmakefile
 !Makefile
 !/scripts/**
 !/packaging/debian/verify-sdk

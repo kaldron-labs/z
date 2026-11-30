@@ -34,6 +34,13 @@ Make uses the build directory selected by the last successful native
 `zconfig.sh` run. Set `Z_BUILD_DIR` to use another configured directory. Use
 `make -j1` to run serially.
 
+Run `make clean` to remove compiler intermediates, Ninja build history, and
+test output from the selected build tree. The linked libraries, programs
+(including test executables), SDK headers, and CMake configuration stay in place.
+The next `make` recompiles the production objects. Cleanup has the same scope
+when invoked from a module or suite directory. External `Z_LOGDIR` destinations
+are caller-owned.
+
 | Profile (`Z_BUILD_PROFILE`) | Roles enabled by default for selected components |
 | --- | --- |
 | `consumer` | Production libraries and tools |

@@ -52,6 +52,9 @@ def create_archive(output, epoch, revisions, exclusions, required):
             for folder, commit in revisions.items():
                 root = ROOT / folder
                 archive_tree(archive, root, commit, folder, prefix, epoch, exclusions, names)
+            # --revision also accepts commits from before the Makefile rename.
+            if not names.intersection(("Makefile", "GNUmakefile")):
+                raise ValueError("incomplete Git source inventory: Makefile")
             if missing := required.difference(names):
                 raise ValueError(f"incomplete Git source inventory: {', '.join(sorted(missing))}")
         pending.chmod(0o644)
@@ -77,7 +80,7 @@ def main():
     exclusions = git("show", f"{head}:packaging/source-excludes.txt").decode().splitlines()
     pguint = "zdb_pq/ext/pguint128"
     required = {
-        "CMakeLists.txt", "CMakePresets.json", "GNUmakefile", "LICENSE", "VERSION",
+        "CMakeLists.txt", "CMakePresets.json", "LICENSE", "VERSION",
         "cmake/ZDependencyEnv.cmake",
         "scripts/cmake-make", "scripts/install-user-packages.sh", "scripts/user-dependencies.sh",
         "scripts/setup-python-packages.py",
