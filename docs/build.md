@@ -49,10 +49,20 @@ Selecting a suite enables its module and required libraries. You select the
 dependency modules' suites separately. A selection that requires a component
 listed in `Z_DISABLED_COMPONENTS` fails configuration.
 
-On Linux, the `packet` bundle includes Zpkt, AF_PACKET, and AF_XDP.
-Add `pkt_dpdk`, `pkt_sf`, or `pkt_mlx` explicitly to build those plugins.
-Select `utcp` for the native TCP/UDP library. Install the chosen plugins with
-the matching Zpkt release and pass the appropriate driver path to the Env.
+The `networking` bundle includes TCP, TLS, QUIC, HTTP, WebSockets, REST,
+JSON-RPC, MCP, gRPC, Protobuf, FlatBuffers, and FIX on Linux and Windows.
+
+Select `all` for every production library and application supported on the
+target platform, including the `zdash` GTK dashboard. On Linux, this also
+includes all packet backends. The build profile still controls which tests,
+examples, or benchmarks are enabled.
+
+On Linux, the `packet` bundle includes Zpkt, AF_PACKET, AF_XDP, and Zutcp's
+user-mode TCP/IP and UDP stack.
+Add `pkt_dpdk`, `pkt_sf`, or `pkt_mlx` to the `packet` selection for those
+additional plugins.
+Install the chosen plugins with the matching Zpkt release and pass the
+appropriate driver path to the Env.
 [Packet I/O dependencies](dependencies.md#linux-packet-io)
 
 The `telemetry` bundle includes the telemetry libraries and the `ztcagent`

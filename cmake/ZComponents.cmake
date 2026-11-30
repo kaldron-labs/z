@@ -3,14 +3,19 @@ set(Z_COMPONENT_NAMES u m t e f i v fb pb grpc dbus db db_mem db_sqlite db_sqlit
   tc tc_app tc_tools um um_cli um_daemon
   tcp tls quic http ws rest jrpc mcp fix_fmt fix rl gtk dash
   pkt pkt_afp pkt_xdp pkt_dpdk pkt_sf pkt_mlx utcp)
-set(Z_BUNDLE_NAMES foundation networking packet sqlite telemetry identity)
+set(Z_BUNDLE_NAMES foundation networking packet sqlite postgres telemetry identity all)
 set(Z_BUNDLE_foundation u m t e f i v)
-set(Z_BUNDLE_networking tcp tls quic http ws fix)
-set(Z_BUNDLE_packet pkt pkt_afp pkt_xdp)
+set(Z_BUNDLE_networking tcp tls quic http ws rest jrpc mcp grpc pb fb fix)
+set(Z_BUNDLE_packet pkt pkt_afp pkt_xdp utcp)
 set(Z_BUNDLE_sqlite db_sqlite db_sqlite_inspect)
+set(Z_BUNDLE_postgres db_pq)
 set(Z_BUNDLE_telemetry tc_app tc_tools)
 set(Z_BUNDLE_identity um_cli um_daemon)
 set(Z_LINUX_COMPONENTS dbus pkt pkt_afp pkt_xdp pkt_dpdk pkt_sf pkt_mlx utcp)
+set(Z_BUNDLE_all ${Z_COMPONENT_NAMES})
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  list(REMOVE_ITEM Z_BUNDLE_all ${Z_LINUX_COMPONENTS})
+endif()
 
 set(Z_PUBLIC_u "")
 set(Z_PUBLIC_m u)
