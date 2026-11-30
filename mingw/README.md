@@ -2,9 +2,11 @@
 
 ## PowerShell and CMake
 
-Use `./zconfig.ps1` for normal development. It checks `PATH` for compatible
-native tools and uses installed SDKs visible through pkg-config or
-`CMAKE_PREFIX_PATH`. It fills missing foundation packages individually when
+Use `./zconfig.ps1` for normal development. It checks `PATH` and the user and
+system program directories for compatible native tools. It uses installed
+SDKs visible through pkg-config or `CMAKE_PREFIX_PATH`. Choose an installation
+scope if prerequisites are missing, or pass `--global` to select the system
+scope. Setup fills missing foundation packages individually when
 the other packages are already installed. The PostgreSQL client can reuse the
 matching OpenSSL DLLs on `PATH`. A partial GTK SDK can reuse matching UCRT
 libraries such as libpng and Pixman. Setup verifies their DLLs, headers and
@@ -18,13 +20,15 @@ From the repository root, run the dependency setup in the PowerShell session
 that will run CMake to provision a pinned toolchain and SDK for release checks.
 
 ```powershell
-./scripts/setup-windows-tools.ps1 -Cache "$env:LOCALAPPDATA/zof/cache" -Foundation
+$fixture = Join-Path $env:TEMP 'zof-release-fixture'
+./scripts/setup-windows-tools.ps1 -Cache $fixture -FixtureInstallRoot (Join-Path $fixture tools) `
+    -Tools cmake,ninja,gcc -Foundation
 cmake --preset mingw-release
 cmake --build --preset mingw-release
 ```
 
-Setup verifies the pinned Windows archives and adds the tool and SDK paths to
-the current session. Add `-Offline` to reuse a populated cache.
+Release setup verifies the pinned Windows archives and adds the staged tool
+and SDK paths to the current session. Add `-Offline` to reuse the fixture.
 Use `-TLS` to provision OpenSSL for the TLS, QUIC and HTTP components.
 Use `-Brotli` with `-DZ_TLS_BROTLI=ON` to enable TLS certificate compression.
 Alternatively, pass the intended build selection to setup. For example,
@@ -39,7 +43,7 @@ The SDK uses native UCRT packages from the MSYS2 package repository and a
 standalone WinLibs compiler. `mingw_bfd_dll.ps1` generates the BFD and SFrame
 DLLs and matching import libraries from the pinned Binutils archives. The
 PowerShell workflow requires neither an MSYS2 installation nor an MSYS2 shell.
-The GCC setup adjusts WinLibs' default manifest lookup for cache paths that
+The GCC setup adjusts WinLibs' default manifest lookup for paths that
 contain spaces and preserves that executable manifest.
 
 To use GNU-mode Clang, configure a separate build directory from the repository
