@@ -46,7 +46,7 @@ subsystems.
   because the frame format already supports it, but `zquic` should not emit ECT1
   until there is a concrete reason.
 
-## GUIDELINES.md Audit
+## guidelines.md Audit
 
 The ECN work should be reviewed against these repository constraints before
 implementation and again before commit.

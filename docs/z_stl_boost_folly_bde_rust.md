@@ -1,6 +1,6 @@
 # Z, STL, Boost, Folly, BDE/NTF and Rust equivalents
 
-See the [container verb Rosetta stone](ROSETTA.md) for Z and STL insertion,
+See the [container verb Rosetta stone](rosetta.md) for Z and STL insertion,
 lookup, iteration and removal idioms.
 
 The Rust column prefers language and standard-library APIs, then Cargo crates.
@@ -5181,7 +5181,7 @@ Used by the Linux [Ztls](https://github.com/kaldron-labs/z/blob/main/ztls/src/Zt
 
 [Public headers](https://github.com/kaldron-labs/z/blob/main/ztls/src/) · [Module guide](../ztls/README.md).
 Ztls embeds its TLS 1.3 engine and uses OpenSSL libcrypto. See the
-[dependency inventory](DEPENDENCIES.md). Hash/MAC comparisons use
+[dependency inventory](dependencies.md). Hash/MAC comparisons use
 [Boost.Hash2](https://www.boost.org/doc/libs/latest/libs/hash2/doc/html/hash2.html).
 
 <table>

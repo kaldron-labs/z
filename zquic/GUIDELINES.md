@@ -1,7 +1,7 @@
 # zquic supplementary guidelines
 
 These guidelines are the audit checklist for code changes in `zquic`.  They
-supplement the repo-wide rules in `../docs/GUIDELINES.md`; follow both when editing
+supplement the repo-wide rules in `../docs/guidelines.md`; follow both when editing
 or reviewing `zquic` code.  Implementation discovery and source navigation live
 in `README.md`.
 

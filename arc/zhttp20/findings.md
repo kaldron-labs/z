@@ -3,7 +3,7 @@
 Audit date: 2026-10-18.
 
 Scope: the current working-tree contents of 26 headers, 19 implementations,
-and `zhttp/src/Makefile.am`, audited against the current `docs/GUIDELINES.md` and
+and `zhttp/src/Makefile.am`, audited against the current `docs/guidelines.md` and
 `AGENTS.md`. Existing modifications were included. The audit made no source
 edits. References identify representative occurrences where a pattern repeats.
 
@@ -3101,7 +3101,7 @@ for these progress and lifetime arguments.
   The semaphore survives through worker join. New test handshakes model a
   blocking dedicated log sink; production scheduler shards do not block.
 
-These changes apply GUIDELINES.md's Repair procedure, Liveness, Algorithm and
+These changes apply guidelines.md's Repair procedure, Liveness, Algorithm and
 control flow, Callbacks, I/O sharding/Lifetime/Teardown, Storage and lifetime,
 Containers and intrusion, and Class and struct shape. Scratch arrays formerly
 used for REST cancellation are deleted; no scratch escapes callback scope,

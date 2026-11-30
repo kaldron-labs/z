@@ -1,6 +1,6 @@
 # C++ language and portability
 
-Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
+Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 
 ## Use of C++ language
 ### Core language
@@ -107,7 +107,7 @@ Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
   - `T` is the normal return, `ZeException` is the type-erased `ZeEvent` for the error
   - EXCEPT prefer exceptions to `ZuUnion<T, ZeException>` return values:
     - during one-time initialization or configuration occurring exclusively during program startup
-- see also [Errors and events](FRAMEWORK.md#errors-and-events).
+- see also [Errors and events](framework.md#errors-and-events).
 
 ## Windows
 - MSVC/Intel compatibility is a non-goal

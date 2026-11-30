@@ -50,7 +50,7 @@ The directory contracts below are the architectural index. Source contracts iden
 - Borrowed wire views require surviving backing storage; verification and materialization are distinct operations in the [protobuf](./zpb/src/EGM.md) and [FlatBuffers](./zfb/src/EGM.md) codecs.
 - Thread ownership and shutdown ordering are explicit component contracts. Drain pending work before finalization as required by the [D-Bus](./zdbus/src/EGM.md), [gRPC](./zgrpc/src/EGM.md), and [REST](./zrest/src/EGM.md) endpoints; retained buffers and application objects must survive their callbacks.
 - Storage completion semantics are backend-specific. Follow the documented transaction and recovery behavior of [SQLite](./zdb_sqlite/src/EGM.md) and [PostgreSQL](./zdb_pq/src/EGM.md), rather than inferring durability from a generic callback.
-- Build dependencies are not automatically refreshed across sibling directories. Follow [build guidance](./docs/BUILD.md) when changing a lower layer and rebuilding dependents.
+- Build dependencies are not automatically refreshed across sibling directories. Follow [build guidance](./docs/build.md) when changing a lower layer and rebuilding dependents.
 
 ## Global Side Effects
 
@@ -67,7 +67,7 @@ make -j8
 make test
 ```
 
-See [build guidance](./docs/BUILD.md) and [test setup](./docs/TESTING.md) for configuration and environment requirements. Module contracts provide narrower commands checked against their manifests. Builds, tests, network examples, and database workloads were not executed during this documentation-only bootstrap.
+See [build guidance](./docs/build.md) and [test setup](./docs/testing.md) for configuration and environment requirements. Module contracts provide narrower commands checked against their manifests. Builds, tests, network examples, and database workloads were not executed during this documentation-only bootstrap.
 
 ## Contract Scope
 

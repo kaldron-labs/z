@@ -10,7 +10,7 @@ operating system or distribution family.
 | [`arch/`](arch/) | Arch Linux | `PKGBUILD` planned |
 | [`redhat/`](redhat/) | Red Hat family | RPM planned |
 
-See the [build guide](../docs/BUILD.md) for source archive verification.
+See the [build guide](../docs/build.md) for source archive verification.
 The [Conan recipe](conan/) and [contributor images](images/) have their own
 directories. The `dependencies/` and `tests/` directories hold shared dependency
 locks and installed SDK consumers.

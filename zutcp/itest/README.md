@@ -32,7 +32,7 @@ sudo -n unshare --net bash zutcp/util/zutcpfixture.sh \
   ctest --test-dir build/packet -L '^zutcp-integration$' --output-on-failure
 ```
 
-Follow [the repository rebuild](../../REBUILD.md#phase-6) through Phase 7 in
+Follow [the repository rebuild](../../docs/rebuilding.md#phase-6---depends-on-phases-2-3-5-linux-only) through Phase 7 in
 the current configuration. Select the five native drivers explicitly for this
 run. CMake builds their configured library dependencies.
 

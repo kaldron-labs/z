@@ -325,7 +325,7 @@ ensure() {
   [ -n "$missing" ] || return 0
   printf 'Missing prerequisites:\n%s\n' "$missing" >&2
   if printf '%s\n' "$missing" | grep -qx quickfix; then
-    printf '%s\n' 'Build the pinned QuickFIX fixture SDK and set quickfix_ROOT. See docs/DEPENDENCIES.md.' >&2
+    printf '%s\n' 'Build the pinned QuickFIX fixture SDK and set quickfix_ROOT. See docs/dependencies.md.' >&2
   fi
   if printf '%s\n' "$missing" | grep -qx grpc-go-generators; then
     printf '%s\n' 'Install the pinned protoc-gen-go and protoc-gen-go-grpc tools. See zgrpc/interop/README.md.' >&2
@@ -368,7 +368,7 @@ ensure() {
   missing=$(missing_capabilities "$@")
   [ -z "$missing" ] || die "required versions or capabilities are still unavailable:
 $missing
-See docs/DEPENDENCIES.md and rerun setup-deps after provisioning."
+See docs/dependencies.md and rerun setup-deps after provisioning."
 }
 
 install_user_packages() {
@@ -422,7 +422,7 @@ install_user_packages() {
           *) packages= ;;
         esac
         sources="$sources $source_name" ;;
-      *) die "A user-local install recipe is unavailable for $capability. See docs/DEPENDENCIES.md." ;;
+      *) die "A user-local install recipe is unavailable for $capability. See docs/dependencies.md." ;;
     esac
     if [ -n "$packages" ]; then set_packages="$set_packages $packages"; fi
   done

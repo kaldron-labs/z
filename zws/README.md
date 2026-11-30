@@ -102,5 +102,5 @@ the timeout and close-deadline paths as well as normal shutdown.
 
 Run `make -C zws test` from a configured build tree. The [test directory](test/)
 contains executable API examples and boundary cases. See the top-level
-[testing guide](docs/TESTING.md) for environment, diagnostics and port allocations,
-and [dependencies](docs/DEPENDENCIES.md) for build prerequisites.
+[testing guide](../docs/testing.md) for environment, diagnostics and port allocations,
+and [dependencies](../docs/dependencies.md) for build prerequisites.

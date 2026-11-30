@@ -350,4 +350,4 @@ I/O telemetry vocabulary consumed by the telemetry layer.
 [example/](example/README.md) contains complete logging/network programs.
 Run `make -C zi test` from a configured build tree; [test/README.md](test/README.md)
 and [itest/README.md](itest/README.md) describe focused fixtures and residue.
-See [TESTING.md](../docs/TESTING.md) for environment, logs and ports.
+See [testing.md](../docs/testing.md) for environment, logs and ports.

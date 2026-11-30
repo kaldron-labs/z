@@ -1,6 +1,6 @@
 # Build, test, and development
 
-Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
+Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 
 ## Build system
 
@@ -48,7 +48,7 @@ On Linux, the `packet` bundle includes Zpkt, AF_PACKET, and AF_XDP.
 Add `pkt_dpdk`, `pkt_sf`, or `pkt_mlx` explicitly to build those plugins.
 Select `utcp` for the native TCP/UDP library. Install the chosen plugins with
 the matching Zpkt release and pass the appropriate driver path to the Env.
-[Packet I/O dependencies](DEPENDENCIES.md#linux-packet-io)
+[Packet I/O dependencies](dependencies.md#linux-packet-io)
 
 The `telemetry` bundle includes the telemetry libraries and the `ztcagent`
 and `ztchub` programs. The `identity` bundle includes the identity client and
@@ -110,7 +110,7 @@ configuration in `share/cmake/zof` so `CMAKE_PREFIX_PATH` can find it.
   distinct facility does not fit a standard role; for example, `zdb_pq/ext`
   contains the libz and pguint128 PGXS extensions and is built
   after the standard directories. Document each exception in the module's
-  README or `GUIDELINES.md`, including its naming and build convention.
+  README or `guidelines.md`, including its naming and build convention.
 - `test` is for isolated unit tests. Tests which launch complete programs,
   require multiple services, exercise persistence or networking end to end, or
   require environment setup belong in `itest`, including tests that use
@@ -155,7 +155,9 @@ Follow the [Linux or Windows quick start](../README.md#installation) from outsid
 a Z checkout. The installers clone into a new directory and configure CMake.
 Use `./zconfig.sh` on Linux or `./zconfig.ps1` in PowerShell to configure an
 existing checkout. Use `--help` to list the shared options or
-`--non-interactive` to configure with provisioned tools and dependencies.
+`--non-interactive` to suppress prompts. Both default to `--scope local`.
+The build and test entry points search the checkout dependency prefix alongside
+user and system installations.
 
 ## Linux-to-Windows CMake configuration
 

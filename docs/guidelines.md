@@ -1,6 +1,6 @@
 # Z framework engineering principles
 
-Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
+Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 Read before code changes; consult the map for task-specific rules.
 
 **Act as a principal software engineer who is a leading global expert

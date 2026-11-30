@@ -150,8 +150,8 @@ I’m using the EGM brainstorm skill to inspect the current API and loopback pla
 
 ## Activity
 
-    $ git status --short; git config user.name; rg --files -g 'Zpkt.hh' -g '*dpdk*' -g 'GUIDELINES.md' -g 'AGENTS.md' -g 'BUILD.md'
-     M docs/Z_STL_BOOST_FOLLY_BDE_RUST.md
+    $ git status --short; git config user.name; rg --files -g 'Zpkt.hh' -g '*dpdk*' -g 'GUIDELINES.md' -g 'AGENTS.md' -g 'build.md'
+     M docs/z_stl_boost_folly_bde_rust.md
      M gtags.conf
      M zpkt/README.md
      M zpkt/itest/zpktpackettest.cc
@@ -164,15 +164,15 @@ I’m using the EGM brainstorm skill to inspect the current API and loopback pla
     zpkt/src/Zpkt.hh
     zpkt/GUIDELINES.md
     zquic/GUIDELINES.md
-    docs/BUILD.md
-    docs/GUIDELINES.md
+    docs/build.md
+    docs/guidelines.md
     zutcp/GUIDELINES.md
     dpdk_loopback.md
     ✓ • 0ms
 
 ## Activity
 
-    $ cat docs/GUIDELINES.md zpkt/GUIDELINES.md
+    $ cat docs/guidelines.md zpkt/GUIDELINES.md
     # Z framework engineering principles
     
     Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
@@ -366,7 +366,7 @@ I’m using the EGM brainstorm skill to inspect the current API and loopback pla
     ## Activity
     
         $ rg -n -i 'dpdk|loopback' docs z.config configure.ac
-        docs/TESTING.md:68:- Network tests need permission to bind loopback TCP/UDP sockets and the ports
+        docs/testing.md:68:- Network tests need permission to bind loopback TCP/UDP sockets and the ports
         ✓ • 0ms
     
     ## Activity
@@ -594,7 +594,7 @@ I’m using the EGM brainstorm skill to inspect the current API and loopback pla
 
 ## Activity
 
-    $ cat zpkt/README.md; rg -n 'Instance|Params|rx\(|tx\(|alloc|free|init|final' zpkt/src/Zpkt.cc; rg --files zpkt; rg -n '^#' docs/CPP.md docs/IO.md docs/BUILD.md
+    $ cat zpkt/README.md; rg -n 'Instance|Params|rx\(|tx\(|alloc|free|init|final' zpkt/src/Zpkt.cc; rg --files zpkt; rg -n '^#' docs/cpp.md docs/io.md docs/build.md
     # Zpkt: Linux AF_XDP packet I/O
     
     Zpkt supplies raw AF_XDP packet arenas, intrusive pools and kernel ring service.
@@ -746,35 +746,35 @@ I’m using the EGM brainstorm skill to inspect the current API and loopback pla
     zpkt/test/ZpktClassifierTest.cc
     zpkt/test/ZpktInstanceTest.cc
     zpkt/test/ZpktPoolTest.cc
-    docs/BUILD.md:1:# Build, test, and development
-    docs/BUILD.md:5:## Build system
-    docs/BUILD.md:7:### Module layout
-    docs/BUILD.md:45:### Build configuration
-    docs/BUILD.md:64:## Acceptance
-    docs/BUILD.md:69:## Debugging
-    docs/BUILD.md:75:## Quick commands
-    docs/BUILD.md:85:## Testing Guidelines
-    docs/BUILD.md:93:## Commit & Pull Request Guidelines
-    docs/BUILD.md:100:## Dependencies & Configuration Notes
-    docs/IO.md:1:# I/O ownership and lifecycle
-    docs/IO.md:5:## I/O sharding
-    docs/IO.md:49:### Allocator registration
-    docs/IO.md:68:### I/O Function Organization
-    docs/IO.md:94:### Cross-Shard Handoffs
-    docs/IO.md:108:### Lifetime
-    docs/IO.md:115:### Teardown
-    docs/CPP.md:1:# C++ language and portability
-    docs/CPP.md:5:## Use of C++ language
-    docs/CPP.md:6:### Core language
-    docs/CPP.md:22:### Primitive integer types
-    docs/CPP.md:34:### Static polymorphism and constraints
-    docs/CPP.md:52:### ADL tagging
-    docs/CPP.md:57:### Style
-    docs/CPP.md:68:### Portability and compiler features
-    docs/CPP.md:72:### Enums
-    docs/CPP.md:83:### Constant literals
-    docs/CPP.md:91:## Use of STL and other dependencies
-    docs/CPP.md:102:## Windows
+    docs/build.md:1:# Build, test, and development
+    docs/build.md:5:## Build system
+    docs/build.md:7:### Module layout
+    docs/build.md:45:### Build configuration
+    docs/build.md:64:## Acceptance
+    docs/build.md:69:## Debugging
+    docs/build.md:75:## Quick commands
+    docs/build.md:85:## Testing Guidelines
+    docs/build.md:93:## Commit & Pull Request Guidelines
+    docs/build.md:100:## Dependencies & Configuration Notes
+    docs/io.md:1:# I/O ownership and lifecycle
+    docs/io.md:5:## I/O sharding
+    docs/io.md:49:### Allocator registration
+    docs/io.md:68:### I/O Function Organization
+    docs/io.md:94:### Cross-Shard Handoffs
+    docs/io.md:108:### Lifetime
+    docs/io.md:115:### Teardown
+    docs/cpp.md:1:# C++ language and portability
+    docs/cpp.md:5:## Use of C++ language
+    docs/cpp.md:6:### Core language
+    docs/cpp.md:22:### Primitive integer types
+    docs/cpp.md:34:### Static polymorphism and constraints
+    docs/cpp.md:52:### ADL tagging
+    docs/cpp.md:57:### Style
+    docs/cpp.md:68:### Portability and compiler features
+    docs/cpp.md:72:### Enums
+    docs/cpp.md:83:### Constant literals
+    docs/cpp.md:91:## Use of STL and other dependencies
+    docs/cpp.md:102:## Windows
     ✓ • 0ms
 
 ## Activity
@@ -1192,7 +1192,7 @@ I’ll reread the merged API and ownership contract, then use that as the brains
 ## Activity
 
     $ git status --short; cat zpkt/src/Zpkt.hh; cat zpkt/INTERFACE.md
-     M docs/Z_STL_BOOST_FOLLY_BDE_RUST.md
+     M docs/z_stl_boost_folly_bde_rust.md
      M gtags.conf
     //  -*- mode:c++; indent-tabs-mode:t; tab-width:8; c-basic-offset:2; -*-
     //  vi: noet ts=8 sw=2 cino=+0,(s,l1,m1,g0,N-s,j1,U1,W2,i2
@@ -1455,7 +1455,7 @@ I’ll derive the DPDK fields from its port and EAL APIs, including the software
 
 ## Activity
 
-    $ sed -n '1,130p' zpkt/src/ZpktUMem.hh; sed -n '1,105p' docs/CPP.md; cat zpkt/src/Makefile.am
+    $ sed -n '1,130p' zpkt/src/ZpktUMem.hh; sed -n '1,105p' docs/cpp.md; cat zpkt/src/Makefile.am
     //  -*- mode:c++; indent-tabs-mode:t; tab-width:8; c-basic-offset:2; -*-
     //  vi: noet ts=8 sw=2 cino=+0,(s,l1,m1,g0,N-s,j1,U1,W2,i2
     
@@ -2102,7 +2102,7 @@ I’ll run the Goldfish reviews against the working brief, then fold their findi
 
 ## Activity
 
-    $ rg -n 'Zpkt::Instance::create|\.ifindex\(|->ifindex\(|\.interface\s*=' zpkt zutcp zquic --glob '*.{hh,cc}'; sed -n '318,400p' zpkt/src/Zpkt.cc; sed -n '1,145p' zpkt/src/ZpktAlloc.cc; sed -n '1,110p' docs/BUILD.md
+    $ rg -n 'Zpkt::Instance::create|\.ifindex\(|->ifindex\(|\.interface\s*=' zpkt zutcp zquic --glob '*.{hh,cc}'; sed -n '318,400p' zpkt/src/Zpkt.cc; sed -n '1,145p' zpkt/src/ZpktAlloc.cc; sed -n '1,110p' docs/build.md
     zutcp/util/zutcppair.cc:434:  auto stack = new Zutcp::Stack{&mx, {.interface = interface, .txSid = 4}};
     zpkt/util/zpktpacket.cc:87:      case 'i': out.interface = optarg; break;
     zpkt/util/zpktpacket.cc:211:    Zpkt::Params params{.interface = index, .txPools = &tx, .rxPool = &rx,
@@ -2635,7 +2635,7 @@ Four lenses have completed. Their proposals converge on reusing the existing poo
     Evidence: `concepts_brief.md:9–13,30–33`; `zpkt/src/ZpktAlloc.hh:60–70`; `zpkt/src/ZpktAlloc.cc:19–29,51,59,83–90`; `zpkt/src/ZpktUMem.cc:27–40`. `BufPool` depends directly on AF_XDP `UMem` layout and lease state. A derived DPDK instance alone cannot provide its storage semantics.
     **Mitigation:** Define the shared arena/slot lifetime boundary alongside the virtual instance boundary. Keep pool allocation/free and direct-slot writable queries allocation-free and constant-time; avoid a second unrelated allocator implementation. Also specify DPDK meanings for `ifindex()`, `zeroCopy()`, queue telemetry and `netmask`, which are currently tied to Linux link/BPF behavior.
     
-    **Read manifest:** Read persona `agents/design_critic.md`; target `concepts_brief.md`; standards `docs/GUIDELINES.md`, `docs/CPP.md`, `docs/IO.md`, `zpkt/GUIDELINES.md`; `docs/BUILD.md` and applicable ownership, storage, allocation, framework and liveness sections of `docs/AUDIT.md`; `zpkt/INTERFACE.md`; all six requested source/header files (`Zpkt`, `ZpktAlloc`, `ZpktUMem`); and `dpdk_loopback.md`, focusing on its final usable guidance at lines 195–254. The latter also contains captured tool output and embedded webpage noise. All requested files were accessible. No files changed; no builds or tests run.
+    **Read manifest:** Read persona `agents/design_critic.md`; target `concepts_brief.md`; standards `docs/guidelines.md`, `docs/cpp.md`, `docs/io.md`, `zpkt/GUIDELINES.md`; `docs/build.md` and applicable ownership, storage, allocation, framework and liveness sections of `docs/audit.md`; `zpkt/INTERFACE.md`; all six requested source/header files (`Zpkt`, `ZpktAlloc`, `ZpktUMem`); and `dpdk_loopback.md`, focusing on its final usable guidance at lines 195–254. The latter also contains captured tool output and embedded webpage noise. All requested files were accessible. No files changed; no builds or tests run.
     No blocker to continued concept development. These are requirements for resolving the brief’s acknowledged design questions, not requests to revisit confirmed author choices.
     
     1. **Major — UX & Developer Ergonomics: failure and cleanup need one actionable workflow.**
@@ -2654,7 +2654,7 @@ Four lenses have completed. Their proposals converge on reusing the existing poo
     Evidence: `concepts_brief.md:43–44` promises driver-aware provisioning without public duplicate sizing; current `ZpktUMem.cc:40,56` has broad pool-size/busy errors.
     **Ergonomic requirement:** when a selected driver cannot satisfy pool-derived provisioning, report the backend/device, offending pool/count/size and supported constraint. This needs cold-path diagnostics, not additional hot-path checks or public sizing knobs.
     
-    **Read manifest:** persona `agents/comprehension.md`; complete target `concepts_brief.md`; complete requested standards `docs/GUIDELINES.md`, `docs/CPP.md`, `docs/IO.md`, `zpkt/GUIDELINES.md`; `zpkt/INTERFACE.md`; selected source files `Zpkt.hh/.cc`, `ZpktAlloc.hh/.cc`, `ZpktUMem.hh/.cc`; `dpdk_loopback.md:195–254` and earlier conversation/provenance inspection; complete `docs/BUILD.md`; relevant `docs/AUDIT.md` scope/repair procedure and applicable lifecycle/storage/concurrency guidance. All requested standards were accessible and read. No edits or builds.
+    **Read manifest:** persona `agents/comprehension.md`; complete target `concepts_brief.md`; complete requested standards `docs/guidelines.md`, `docs/cpp.md`, `docs/io.md`, `zpkt/GUIDELINES.md`; `zpkt/INTERFACE.md`; selected source files `Zpkt.hh/.cc`, `ZpktAlloc.hh/.cc`, `ZpktUMem.hh/.cc`; `dpdk_loopback.md:195–254` and earlier conversation/provenance inspection; complete `docs/build.md`; relevant `docs/audit.md` scope/repair procedure and applicable lifecycle/storage/concurrency guidance. All requested standards were accessible and read. No edits or builds.
     ✓ • 0ms
 
 ## Assistant
@@ -2664,7 +2664,7 @@ Six lenses are complete; the final lens is checking whether the proposed abstrac
 ## Activity
 
     $ git status --short; wc -l concepts_brief.md; rg --files /tmp/zpkt-brainstorm-review
-     M docs/Z_STL_BOOST_FOLLY_BDE_RUST.md
+     M docs/z_stl_boost_folly_bde_rust.md
      M gtags.conf
     88 concepts_brief.md
     /tmp/zpkt-brainstorm-review/egm-codebase-details.md
@@ -2902,7 +2902,7 @@ All seven reviews are complete, with no failed reviewers. I’m checking the con
        no-traffic completion; Rx exhaustion; preposted/continuous-traffic/wait-transition
        wakes; packet arrival after idle; failed setup with rollback pending; two instances;
        and repeated close/recreate with shared EAL. Build/test according to
-       [docs/BUILD.md](docs/BUILD.md), keeping environment-dependent cases in `itest`.
+       [docs/build.md](../../docs/build.md), keeping environment-dependent cases in `itest`.
     
     ### Software fixture boundary
     
@@ -2954,26 +2954,26 @@ All seven reviews are complete, with no failed reviewers. I’m checking the con
 
     $ rg -n 'Read manifest|[Rr]ead' /tmp/zpkt-brainstorm-review/*.md; git diff --stat
     /tmp/zpkt-brainstorm-review/egm-zoom-out.md:7:3. **Major: avoid reproducing AF_XDP’s sender machinery mechanically.** DPDK `rte_eth_tx_burst()` may accept fewer packets than requested; placing the commit hook immediately before that call cannot promise no refusal after true. A bounded preallocated descriptor admission queue is a plausible bridge, with PMD retries owned by the sender. That is a meaningful extra ownership stage and must be justified explicitly rather than hidden behind the virtual API. **Resolution:** define acceptance as admission to a capacity-reserved internal queue, derive capacity from the authored pools, and state when its submission lease ends. Preserve the caller Tx owner versus sender separation, shutdown barrier, and asynchronous error path. Reuse the existing scheduler slot and lease accounting concepts; add no sender thread or application runtime. Evidence: `Zpkt.cc:172–205,295–318,366–395`, [official `rte_eth_tx_burst()` contract](https://doc.dpdk.org/api/rte__ethdev_8h.html). The external-buffer release callback offers a potential direct-slot retirement mechanism, subject to driver reclamation/close verification: [official mbuf API](https://doc.dpdk.org/api/rte__mbuf_8h.html).
-    /tmp/zpkt-brainstorm-review/egm-zoom-out.md:11:Read manifest: complete `concepts_brief.md`; persona `agents/zoom_out.md`; complete requested standards `docs/GUIDELINES.md`, `docs/CPP.md`, `docs/IO.md`, `zpkt/GUIDELINES.md`; complete `zpkt/INTERFACE.md`, `Zpkt.hh`, `Zpkt.cc`, `ZpktAlloc.hh/.cc`, `ZpktUMem.hh/.cc`; `dpdk_loopback.md:195–254` substantive guidance, with earlier conversation/provenance inspected (long embedded source excerpts narrowed); relevant `docs/BUILD.md` module/testing/dependency guidance and `docs/AUDIT.md` repair/ownership/reuse guidance. Additional searches covered zpkt tests, Zutcp integration, Zi wake implementations, and repository DPDK symbols. All four requested standards were accessible and read. No edits or builds.
+    /tmp/zpkt-brainstorm-review/egm-zoom-out.md:11:Read manifest: complete `concepts_brief.md`; persona `agents/zoom_out.md`; complete requested standards `docs/guidelines.md`, `docs/cpp.md`, `docs/io.md`, `zpkt/GUIDELINES.md`; complete `zpkt/INTERFACE.md`, `Zpkt.hh`, `Zpkt.cc`, `ZpktAlloc.hh/.cc`, `ZpktUMem.hh/.cc`; `dpdk_loopback.md:195–254` substantive guidance, with earlier conversation/provenance inspected (long embedded source excerpts narrowed); relevant `docs/build.md` module/testing/dependency guidance and `docs/audit.md` repair/ownership/reuse guidance. Additional searches covered zpkt tests, Zutcp integration, Zi wake implementations, and repository DPDK symbols. All four requested standards were accessible and read. No edits or builds.
     /tmp/zpkt-brainstorm-review/egm-implementation-readiness.md:2:Evidence: `Zpkt.hh:57–60`, `Zpkt.cc:318–334` deliberately return a non-ready handle when initialization cleanup remains pending. `zutcp/src/ZutcpMx.cc:1051–1070` retains that handle and enters asynchronous shutdown. The proposed one-argument factory must not reduce failure to null or destroy partially initialized backend resources.
     /tmp/zpkt-brainstorm-review/egm-implementation-readiness.md:3:**Migration requirement:** keep the author’s exact namespace factory; specify how its result exposes initialization failure and retains retryable cleanup ownership. Include a failed-init/rollback-pending/retry-close test before migrating callers. This is already identified in the brief; it needs a concrete design resolution.
-    /tmp/zpkt-brainstorm-review/egm-implementation-readiness.md:21:Read manifest: persona; `concepts_brief.md`; all of `docs/GUIDELINES.md`, `docs/CPP.md`, `docs/IO.md`, `zpkt/GUIDELINES.md`, `zpkt/INTERFACE.md`, and all six requested source files. Read `dpdk_loopback.md:195–254`; inspected earlier conversation/activity provenance, including its embedded search output, without treating it as current code evidence. Read `docs/BUILD.md`; applied `docs/AUDIT.md` scope/repair procedure. Additionally inspected factory callers, `zpkt/src/Makefile.am`, and relevant configure declarations. No requested standard was inaccessible. Read-only; no edits or builds.
+    /tmp/zpkt-brainstorm-review/egm-implementation-readiness.md:21:Read manifest: persona; `concepts_brief.md`; all of `docs/guidelines.md`, `docs/cpp.md`, `docs/io.md`, `zpkt/GUIDELINES.md`, `zpkt/INTERFACE.md`, and all six requested source files. Read `dpdk_loopback.md:195–254`; inspected earlier conversation/activity provenance, including its embedded search output, without treating it as current code evidence. Read `docs/build.md`; applied `docs/audit.md` scope/repair procedure. Additionally inspected factory callers, `zpkt/src/Makefile.am`, and relevant configure declarations. No requested standard was inaccessible. Read-only; no edits or builds.
     /tmp/zpkt-brainstorm-review/egm-design.md:13:**Mitigation:** Choose a concrete direct-slot retirement mechanism, such as preallocated external-buffer shared-info callbacks, and assign its execution/thread ownership. DPDK invokes that callback when all attached mbufs detach. [Official mbuf API](https://doc.dpdk.org/api/rte__mbuf_8h.html). Keep the external-buffer submission lifetime distinct from the caller lease, so retained caller ownership does not prevent observing driver release. Specify how callback retirement reaches Tx-owned `pending`/active bookkeeping without cross-shard mutation. Test retirement with no further sends and no incoming traffic.
-    /tmp/zpkt-brainstorm-review/egm-design.md:31:**Read manifest:** Read persona `agents/design_critic.md`; target `concepts_brief.md`; standards `docs/GUIDELINES.md`, `docs/CPP.md`, `docs/IO.md`, `zpkt/GUIDELINES.md`; `docs/BUILD.md` and applicable ownership, storage, allocation, framework and liveness sections of `docs/AUDIT.md`; `zpkt/INTERFACE.md`; all six requested source/header files (`Zpkt`, `ZpktAlloc`, `ZpktUMem`); and `dpdk_loopback.md`, focusing on its final usable guidance at lines 195–254. The latter also contains captured tool output and embedded webpage noise. All requested files were accessible. No files changed; no builds or tests run.
+    /tmp/zpkt-brainstorm-review/egm-design.md:31:**Read manifest:** Read persona `agents/design_critic.md`; target `concepts_brief.md`; standards `docs/guidelines.md`, `docs/cpp.md`, `docs/io.md`, `zpkt/GUIDELINES.md`; `docs/build.md` and applicable ownership, storage, allocation, framework and liveness sections of `docs/audit.md`; `zpkt/INTERFACE.md`; all six requested source/header files (`Zpkt`, `ZpktAlloc`, `ZpktUMem`); and `dpdk_loopback.md`, focusing on its final usable guidance at lines 195–254. The latter also contains captured tool output and embedded webpage noise. All requested files were accessible. No files changed; no builds or tests run.
     /tmp/zpkt-brainstorm-review/egm-structural.md:1:Read-only review complete. Preserve the author’s virtual interface, explicit backend/tagged selector, pool-driven provisioning and singular `rxPool`.
     /tmp/zpkt-brainstorm-review/egm-structural.md:5:**Proposed requirement:** define the storage/lease boundary as part of this concept, including who owns backing after instance close, how direct slot identity reaches backend metadata, and how final pool return works on any thread. Share backend-independent recycling and lease invariants without forcing DPDK through AF_XDP layout or duplicating the entire allocator. No additional public sizing is needed.
     /tmp/zpkt-brainstorm-review/egm-structural.md:13:**Proposed requirement:** accompany the completion design with an owner map for producer, driver service, retirement, `writable()` and any-thread final return. Specify the bounded handoff where those owners differ; do not make shared locks or packet searches the default adaptation. Treat this as resolving an acknowledged question, not evidence the proposed backend is infeasible.
-    /tmp/zpkt-brainstorm-review/egm-structural.md:19:**Read manifest:** persona `agents/structural.md`; complete `concepts_brief.md`, `docs/GUIDELINES.md`, `docs/CPP.md`, `docs/IO.md`, `zpkt/GUIDELINES.md`, `docs/BUILD.md`, `docs/AUDIT.md`, `zpkt/INTERFACE.md`, `Zpkt.hh/.cc`, `ZpktAlloc.hh/.cc`, `ZpktUMem.hh/.cc`; `dpdk_loopback.md` opening provenance and substantive lines 195–254. Earlier embedded web/activity dumps were treated as provenance, not project requirements. All requested standards were accessible and read. No edits or builds.
+    /tmp/zpkt-brainstorm-review/egm-structural.md:19:**Read manifest:** persona `agents/structural.md`; complete `concepts_brief.md`, `docs/guidelines.md`, `docs/cpp.md`, `docs/io.md`, `zpkt/GUIDELINES.md`, `docs/build.md`, `docs/audit.md`, `zpkt/INTERFACE.md`, `Zpkt.hh/.cc`, `ZpktAlloc.hh/.cc`, `ZpktUMem.hh/.cc`; `dpdk_loopback.md` opening provenance and substantive lines 195–254. Earlier embedded web/activity dumps were treated as provenance, not project requirements. All requested standards were accessible and read. No edits or builds.
     /tmp/zpkt-brainstorm-review/egm-comprehension.md:4:Evidence: `concepts_brief.md:46–49`; current `Zpkt.hh:55–57,85–89` distinguishes null creation failure, a non-ready handle retaining pending rollback, successful close, pending retirement, and close errors. Removing the error argument without defining its replacement leaves callers unable to diagnose failure or safely retain cleanup responsibility.
-    /tmp/zpkt-brainstorm-review/egm-comprehension.md:19:**Read manifest:** persona `agents/comprehension.md`; complete target `concepts_brief.md`; complete requested standards `docs/GUIDELINES.md`, `docs/CPP.md`, `docs/IO.md`, `zpkt/GUIDELINES.md`; `zpkt/INTERFACE.md`; selected source files `Zpkt.hh/.cc`, `ZpktAlloc.hh/.cc`, `ZpktUMem.hh/.cc`; `dpdk_loopback.md:195–254` and earlier conversation/provenance inspection; complete `docs/BUILD.md`; relevant `docs/AUDIT.md` scope/repair procedure and applicable lifecycle/storage/concurrency guidance. All requested standards were accessible and read. No edits or builds.
+    /tmp/zpkt-brainstorm-review/egm-comprehension.md:19:**Read manifest:** persona `agents/comprehension.md`; complete target `concepts_brief.md`; complete requested standards `docs/guidelines.md`, `docs/cpp.md`, `docs/io.md`, `zpkt/GUIDELINES.md`; `zpkt/INTERFACE.md`; selected source files `Zpkt.hh/.cc`, `ZpktAlloc.hh/.cc`, `ZpktUMem.hh/.cc`; `dpdk_loopback.md:195–254` and earlier conversation/provenance inspection; complete `docs/build.md`; relevant `docs/audit.md` scope/repair procedure and applicable lifecycle/storage/concurrency guidance. All requested standards were accessible and read. No edits or builds.
     /tmp/zpkt-brainstorm-review/egm-codebase-details.md:9:Evidence: `concepts_brief.md:46–49,74–77`; existing construction preserves both the original failure and rollback-pending handle (`zpkt/src/Zpkt.cc:318–331`). Runtime failure records `ioError`, changes readiness and wakes Rx (`:180–190,419–425`), with text delivered during close (`:285–289`).
     /tmp/zpkt-brainstorm-review/egm-codebase-details.md:10:**Risk:** A null factory result or `ready()==false` alone leaves operators unable to distinguish invalid selection, unavailable PMD, EAL failure, device loss and incomplete rollback.
-    /tmp/zpkt-brainstorm-review/egm-codebase-details.md:25:**Read manifest:** Persona `agents/codebase_details.md`; complete `concepts_brief.md`, `docs/GUIDELINES.md`, `docs/CPP.md`, `docs/IO.md`, `zpkt/GUIDELINES.md`, `zpkt/INTERFACE.md`, `zpkt/src/Zpkt.hh`, `zpkt/src/Zpkt.cc`, `zpkt/src/ZpktAlloc.hh`, `zpkt/src/ZpktAlloc.cc`, `zpkt/src/ZpktUMem.hh`, `zpkt/src/ZpktUMem.cc`, `docs/BUILD.md`. Read `docs/AUDIT.md` repair guidance and relevant allocation/logging/telemetry/liveness sections. Read `dpdk_loopback.md` substantive answer at lines 195–254 and inspected preceding transcript provenance; large embedded historical output was truncated. Additional targeted read: `zpkt/src/ZpktRing.hh:30–81,175–217`. Official DPDK ring and statistics references opened.
+    /tmp/zpkt-brainstorm-review/egm-codebase-details.md:25:**Read manifest:** Persona `agents/codebase_details.md`; complete `concepts_brief.md`, `docs/guidelines.md`, `docs/cpp.md`, `docs/io.md`, `zpkt/GUIDELINES.md`, `zpkt/INTERFACE.md`, `zpkt/src/Zpkt.hh`, `zpkt/src/Zpkt.cc`, `zpkt/src/ZpktAlloc.hh`, `zpkt/src/ZpktAlloc.cc`, `zpkt/src/ZpktUMem.hh`, `zpkt/src/ZpktUMem.cc`, `docs/build.md`. Read `docs/audit.md` repair guidance and relevant allocation/logging/telemetry/liveness sections. Read `dpdk_loopback.md` substantive answer at lines 195–254 and inspected preceding transcript provenance; large embedded historical output was truncated. Additional targeted read: `zpkt/src/ZpktRing.hh:30–81,175–217`. Official DPDK ring and statistics references opened.
     /tmp/zpkt-brainstorm-review/egm-inventive-catalyst.md:3:Two actionable design options merit evaluation; these are advisory resolutions to acknowledged questions, not defects already committed by the brief:
     /tmp/zpkt-brainstorm-review/egm-inventive-catalyst.md:17:**Pattern: Extraction + Preliminary Action.** Investigate preallocated per-slot external-buffer shared information and mbuf metadata, with an internal release callback mapped directly to the slot. Keep arena lifetime independent of instance lifetime so caller-held packets survive close. Publish any completion event to the Tx owner before mutating Tx-owned pending lists; an arbitrary-thread callback must not edit those lists.
     /tmp/zpkt-brainstorm-review/egm-inventive-catalyst.md:19:**Secondary tradeoffs:** external-buffer/refcount and DMA-registration requirements; preallocated mbuf/shared-info memory; driver capability restrictions; callback thread context and orderly teardown require explicit proof. A private release callback does not change the rejected public transmit-completion callback choice.
-    /tmp/zpkt-brainstorm-review/egm-inventive-catalyst.md:25:**Read manifest:** persona read; complete target brief; complete `docs/GUIDELINES.md`, `docs/CPP.md`, `docs/IO.md`, `zpkt/GUIDELINES.md`; complete `zpkt/INTERFACE.md`, `Zpkt.hh/.cc`, `ZpktAlloc.hh/.cc`, `ZpktUMem.hh/.cc`; `dpdk_loopback.md` final lines 195–254 read, earlier conversation/tool provenance inspected; `docs/BUILD.md` read; `docs/AUDIT.md` relevant repair, storage, heap, ownership, control-flow and liveness guidance read. No files changed or builds run.
-     docs/Z_STL_BOOST_FOLLY_BDE_RUST.md | 67 +++++++++++++++++++++-----------------
+    /tmp/zpkt-brainstorm-review/egm-inventive-catalyst.md:25:**Read manifest:** persona read; complete target brief; complete `docs/guidelines.md`, `docs/cpp.md`, `docs/io.md`, `zpkt/GUIDELINES.md`; complete `zpkt/INTERFACE.md`, `Zpkt.hh/.cc`, `ZpktAlloc.hh/.cc`, `ZpktUMem.hh/.cc`; `dpdk_loopback.md` final lines 195–254 read, earlier conversation/tool provenance inspected; `docs/build.md` read; `docs/audit.md` relevant repair, storage, heap, ownership, control-flow and liveness guidance read. No files changed or builds run.
+     docs/z_stl_boost_folly_bde_rust.md | 67 +++++++++++++++++++++-----------------
      gtags.conf                         |  2 +-
      2 files changed, 39 insertions(+), 30 deletions(-)
     ✓ • 0ms
@@ -2988,9 +2988,9 @@ All seven reviews are complete, with no failed reviewers. I’m checking the con
     $ ls -l /tmp/zpkt-brainstorm-review/consolidated.md concepts_brief.md; tail -n 3 /tmp/zpkt-brainstorm-review/egm-structural.md
     ls: cannot access '/tmp/zpkt-brainstorm-review/consolidated.md': No such file or directory
     -rw-r--r-- 1 count0 count0 15266 Nov 16 19:53 concepts_brief.md
-    **Proposed requirement:** reuse backend-parameterized ownership/lifecycle cases and reserve PMD-specific fixtures for driver behavior. Document the DPDK version and required PMDs. Follow `BUILD.md`’s distinction between isolated `test` cases and environment-dependent `itest` cases.
+    **Proposed requirement:** reuse backend-parameterized ownership/lifecycle cases and reserve PMD-specific fixtures for driver behavior. Document the DPDK version and required PMDs. Follow `build.md`’s distinction between isolated `test` cases and environment-dependent `itest` cases.
     
-    **Read manifest:** persona `agents/structural.md`; complete `concepts_brief.md`, `docs/GUIDELINES.md`, `docs/CPP.md`, `docs/IO.md`, `zpkt/GUIDELINES.md`, `docs/BUILD.md`, `docs/AUDIT.md`, `zpkt/INTERFACE.md`, `Zpkt.hh/.cc`, `ZpktAlloc.hh/.cc`, `ZpktUMem.hh/.cc`; `dpdk_loopback.md` opening provenance and substantive lines 195–254. Earlier embedded web/activity dumps were treated as provenance, not project requirements. All requested standards were accessible and read. No edits or builds.
+    **Read manifest:** persona `agents/structural.md`; complete `concepts_brief.md`, `docs/guidelines.md`, `docs/cpp.md`, `docs/io.md`, `zpkt/GUIDELINES.md`, `docs/build.md`, `docs/audit.md`, `zpkt/INTERFACE.md`, `Zpkt.hh/.cc`, `ZpktAlloc.hh/.cc`, `ZpktUMem.hh/.cc`; `dpdk_loopback.md` opening provenance and substantive lines 195–254. Earlier embedded web/activity dumps were treated as provenance, not project requirements. All requested standards were accessible and read. No edits or builds.
     ✓ • 0ms
 
 ## Activity
@@ -3363,14 +3363,14 @@ I’ll check where Zutcp uses the hook and whether it can safely move that work 
     lookup or independent protocol owner thread belongs on the packet path.
     
     Reuse Clang/debug/ASan for development and acceptance with leak detection enabled.
-    Apply `../REBUILD.md` dependency order, freezes, batching and build reuse with the
+    Apply `../docs/rebuilding.md` dependency order, freezes, batching and build reuse with the
     author's ASan override; avoid unnecessary clean builds. Separate optional release
     profiling and any non-ASan Memcheck build from the active development tree.
     
     # zutcp supplementary guidelines
     
     These guidelines are the audit checklist for code changes in `zutcp`.  They
-    supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
+    supplement the repo-wide rules in `../docs/guidelines.md`; follow both when editing
     or reviewing `zutcp` code.  Implementation discovery and source navigation live
     in `README.md`.
     
@@ -4758,7 +4758,7 @@ I’ll update the brief to remove frontier-based ACK rejection as a requirement 
        no-traffic completion; Rx exhaustion; preposted/continuous-traffic/wait-transition
        wakes; packet arrival after idle; failed setup with rollback pending; two instances;
        and repeated close/recreate with shared EAL. Build/test according to
-       [docs/BUILD.md](docs/BUILD.md), keeping environment-dependent cases in `itest`.
+       [docs/build.md](../../docs/build.md), keeping environment-dependent cases in `itest`.
     
     ### Software fixture boundary
     
@@ -5094,7 +5094,7 @@ I’ll write a short plan to `zutcp_fix.md`, checking the current ACK publicatio
        ACK publication only after successful return, immediate peer ACK handling,
        generation changes and retransmission. Search for remaining `CommitFn`
        references. Rebuild dependencies and affected modules according to
-       `docs/BUILD.md`; run zpkt/Zutcp unit tests and affected integration tests.
+       `docs/build.md`; run zpkt/Zutcp unit tests and affected integration tests.
        The updated zpicotls is already installed locally.
 
 ## Assistant
@@ -5301,7 +5301,7 @@ I’ll treat `zutcp_fix.md` as implemented, mark the commit-hook issue resolved 
        no-traffic completion; Rx exhaustion; preposted/continuous-traffic/wait-transition
        wakes; packet arrival after idle; failed setup with rollback pending; two instances;
        and repeated close/recreate with shared EAL. Build/test according to
-       [docs/BUILD.md](docs/BUILD.md), keeping environment-dependent cases in `itest`.
+       [docs/build.md](../../docs/build.md), keeping environment-dependent cases in `itest`.
     
     ### Software fixture boundary
     
@@ -5741,7 +5741,7 @@ I’ll check the repository’s singleton cleanup ordering, then record `Instanc
 
 ## Activity
 
-    $ rg -n 'ZmCleanup|ZmSingleton' docs/FRAMEWORK.md zm/src/ZmCleanup.hh zm/src/ZmSingleton.hh; cat zm/src/ZmCleanup.hh; rg -n 'ZmCleanup::|ZmCleanupLevel|ZmCleanupLevel\(' zpkt zi/src zm/src --glob '*.{hh,cc}'
+    $ rg -n 'ZmCleanup|ZmSingleton' docs/framework.md zm/src/ZmCleanup.hh zm/src/ZmSingleton.hh; cat zm/src/ZmCleanup.hh; rg -n 'ZmCleanup::|ZmCleanupLevel|ZmCleanupLevel\(' zpkt zi/src zm/src --glob '*.{hh,cc}'
     zm/src/ZmSingleton.hh:9:// ZmSingleton<T>::instance() returns T * pointer
     zm/src/ZmSingleton.hh:11:// ZmSingleton<T, ZmSingletonNoCtor<>>::instance() can return null
     zm/src/ZmSingleton.hh:18:// auto &v = *ZmSingleton<T>::instance(); // if T is unique
@@ -5783,8 +5783,8 @@ I’ll check the repository’s singleton cleanup ordering, then record `Instanc
     zm/src/ZmCleanup.hh:10:#define ZmCleanup_HH
     zm/src/ZmCleanup.hh:16:namespace ZmCleanup {
     zm/src/ZmCleanup.hh:20:#endif /* ZmCleanup_HH */
-    docs/FRAMEWORK.md:81:    `ZmSingleton` or `ZmSpecific`, which do not require heap identification
-    docs/FRAMEWORK.md:100:- Use `ZmSingleton` for global singletons.
+    docs/framework.md:81:    `ZmSingleton` or `ZmSpecific`, which do not require heap identification
+    docs/framework.md:100:- Use `ZmSingleton` for global singletons.
     //  -*- mode:c++; indent-tabs-mode:t; tab-width:8; c-basic-offset:2; -*-
     //  vi: noet ts=8 sw=2 cino=+0,(s,l1,m1,g0,N-s,j1,U1,W2,i2
     
@@ -5835,7 +5835,7 @@ I’ll check the repository’s singleton cleanup ordering, then record `Instanc
 
 ## Activity
 
-    $ sed -n '28,75p' zm/src/ZmGlobal.cc; sed -n '78,115p' zi/src/ZiMultiplex.cc; sed -n '250,285p' zi/src/ZiMultiplex.cc; sed -n '94,112p' docs/FRAMEWORK.md; sed -n '155,182p' zi/src/ZiFile.cc
+    $ sed -n '28,75p' zm/src/ZmGlobal.cc; sed -n '78,115p' zi/src/ZiMultiplex.cc; sed -n '250,285p' zi/src/ZiMultiplex.cc; sed -n '94,112p' docs/framework.md; sed -n '155,182p' zi/src/ZiFile.cc
     #define lock() \
       auto lock = \
         ZuLaunder(reinterpret_cast<ZmAtomic<uint32_t> *>(&ZmGlobal_lock)); \
@@ -6460,7 +6460,7 @@ I’ll inspect the existing parameter types in Z and propose a `DPDKParams` stru
 
 ## Activity
 
-    $ cat docs/STYLE.md; rg -n 'struct .*Params|class .*Params' zm/src/ZmScheduler.hh zi/src/ZiMultiplex.hh zi/src/ZiMxParams.hh zutcp/src/ZutcpMx.hh zpkt/src/Zpkt.hh; sed -n '1,200p' zi/src/ZiMxParams.hh
+    $ cat docs/style.md; rg -n 'struct .*Params|class .*Params' zm/src/ZmScheduler.hh zi/src/ZiMultiplex.hh zi/src/ZiMxParams.hh zutcp/src/ZutcpMx.hh zpkt/src/Zpkt.hh; sed -n '1,200p' zi/src/ZiMxParams.hh
     # Code layout and naming
     
     Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
@@ -6984,7 +6984,7 @@ The nearby `Zpkt::Params` and `Zutcp::StackParams` use aggregate structs, while 
 
 ## Activity
 
-    $ sed -n '95,135p' docs/FRAMEWORK.md; sed -n '1,100p' zt/src/ZtArray.hh; rg -n 'initializer_list|ZtArray\(' zt/src/ZtArray.hh | head -25
+    $ sed -n '95,135p' docs/framework.md; sed -n '1,100p' zt/src/ZtArray.hh; rg -n 'initializer_list|ZtArray\(' zt/src/ZtArray.hh | head -25
       or use `if (!result)` failure branches. `ZmHeapFail` handles allocation
       failure; it is not a caller concern.
     - Use `ZtBuiltin` for builtin arrays with heap-allocation fallback.
@@ -7449,7 +7449,7 @@ explain 1
            coverage reference and provide corresponding NIC-free DPDK cases through
            software ring/pcap PMDs. Adapt test fixtures and expected backend details;
            do not expand this feature into a broader validation project. Build and run
-           tests according to [docs/BUILD.md](docs/BUILD.md).
+           tests according to [docs/build.md](../../docs/build.md).
         
         ### Software fixture boundary
         
@@ -10826,7 +10826,7 @@ I’ll extend that shape with `Type::Dpdk` and `Dpdk::Params`, and keep EAL conf
 
 ## Activity
 
-    $ sed -n '1,115p' docs/GUIDELINES.md; rg -n 'ZeException|ZeEXCEPT|ZeString|error' docs/FRAMEWORK.md | head -20; sed -n '170,310p' concepts_brief.md; sed -n '1030,1085p' zutcp/src/ZutcpMx.cc; sed -n '1,105p' zpkt/test/ZpktInstanceTest.cc
+    $ sed -n '1,115p' docs/guidelines.md; rg -n 'ZeException|ZeEXCEPT|ZeString|error' docs/framework.md | head -20; sed -n '170,310p' concepts_brief.md; sed -n '1030,1085p' zutcp/src/ZutcpMx.cc; sed -n '1,105p' zpkt/test/ZpktInstanceTest.cc
     # Z framework engineering principles
     
     Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
@@ -11458,7 +11458,7 @@ I’ll extend that shape with `Type::Dpdk` and `Dpdk::Params`, and keep EAL conf
         5. Mirror existing AF_XDP unit/integration coverage using ring/pcap fixtures
            through the same DPDK path. Keep peer progress, Rx-pool provenance and queued
            mbuf draining in fixture implementation; do not expand the validation scope.
-           Follow `docs/BUILD.md` for dependency builds and relevant tests.
+           Follow `docs/build.md` for dependency builds and relevant tests.
         
         ## Reviewer Status and Evidence
         
@@ -11631,7 +11631,7 @@ I’ll extend that shape with `Type::Dpdk` and `Dpdk::Params`, and keep EAL conf
     5. Mirror existing AF_XDP unit/integration coverage using ring/pcap fixtures
        through the same DPDK path. Keep peer progress, Rx-pool provenance and queued
        mbuf draining in fixture implementation; do not expand the validation scope.
-       Follow `docs/BUILD.md` for dependency builds and relevant tests.
+       Follow `docs/build.md` for dependency builds and relevant tests.
     
      M gtags.conf
      M zutcp/src/ZutcpMx.cc
@@ -12394,7 +12394,7 @@ I’ll include the approved DPDK sources and run the three implementation-readin
          parser=Text(); parser.feed((d/(name+'.html')).read_text())
          text=re.sub(r'\n[ \t]*\n+', '\n\n', ''.join(parser.parts))
          (d/(name+'.txt')).write_text(text)
-        (d/'reading_list.md').write_text('''# Review context\n\nTarget: /home/count0/src/z/concepts_brief.md\nImplementation target: lines 347–365 (Key Decisions & Staging for Next Steps).\nRead the full target as design context, but report readiness findings against the implementation target with related design references where needed.\n\nRepository standards (read all): docs/GUIDELINES.md, docs/CPP.md, docs/STYLE.md, docs/FRAMEWORK.md relevant sections, docs/BUILD.md, docs/IO.md, docs/AUDIT.md relevant sections, zpkt/GUIDELINES.md, zpkt/INTERFACE.md. All relative paths are under /home/count0/src/z.\n\nSelected baseline files: zpkt/src/Zpkt.hh, Zpkt.cc, ZpktPool.hh, ZpktPool.cc, ZpktUMem.hh, ZpktUMem.cc, ZpktRing.hh, ZpktBPF.hh, ZpktBPF.cc, ZpktRetire.hh, ZpktRetire.cc, Makefile.am, EGM.md (all under zpkt/src). Relevant consumers: zi/src/ZiIOBuf.hh, zutcp/src/ZutcpMx.hh, zutcp/src/ZutcpMx.cc. Build inputs: configure.ac, z.config. Tests/context: zpkt/test/Makefile.am, zpkt/test/ZpktInstanceTest.cc, zpkt/itest/Makefile.am, zpkt/itest/zpktpackettest.cc, zpkt/itest/zpktwaketest.cc, dpdk_loopback.md. Read source sections relevant to your lens. Do not bulk-read irrelevant guidance.\n\nApproved external sources saved in this directory: ethdev.html/.txt, mbuf.html/.txt, power.html/.txt, eal.html/.txt, ring.c. Raw HTML and raw upstream source are preserved; .txt files are mechanically extracted readable copies. Use relevant sections; no need to read the entire ethdev reference. No additional external URLs have been approved for context.\n\nSource URLs: https://doc.dpdk.org/api-25.11/rte__ethdev_8h.html ; https://doc.dpdk.org/api-25.11/rte__mbuf_8h.html ; https://doc.dpdk.org/api-25.11/rte__power__intrinsics_8h.html ; https://doc.dpdk.org/guides-25.11/linux_gsg/linux_eal_parameters.html ; https://github.com/DPDK/dpdk/blob/v25.11/drivers/net/ring/rte_eth_ring.c (raw fetched from raw.githubusercontent.com).\n''')
+        (d/'reading_list.md').write_text('''# Review context\n\nTarget: /home/count0/src/z/concepts_brief.md\nImplementation target: lines 347–365 (Key Decisions & Staging for Next Steps).\nRead the full target as design context, but report readiness findings against the implementation target with related design references where needed.\n\nRepository standards (read all): docs/guidelines.md, docs/cpp.md, docs/style.md, docs/framework.md relevant sections, docs/build.md, docs/io.md, docs/audit.md relevant sections, zpkt/GUIDELINES.md, zpkt/INTERFACE.md. All relative paths are under /home/count0/src/z.\n\nSelected baseline files: zpkt/src/Zpkt.hh, Zpkt.cc, ZpktPool.hh, ZpktPool.cc, ZpktUMem.hh, ZpktUMem.cc, ZpktRing.hh, ZpktBPF.hh, ZpktBPF.cc, ZpktRetire.hh, ZpktRetire.cc, Makefile.am, EGM.md (all under zpkt/src). Relevant consumers: zi/src/ZiIOBuf.hh, zutcp/src/ZutcpMx.hh, zutcp/src/ZutcpMx.cc. Build inputs: configure.ac, z.config. Tests/context: zpkt/test/Makefile.am, zpkt/test/ZpktInstanceTest.cc, zpkt/itest/Makefile.am, zpkt/itest/zpktpackettest.cc, zpkt/itest/zpktwaketest.cc, dpdk_loopback.md. Read source sections relevant to your lens. Do not bulk-read irrelevant guidance.\n\nApproved external sources saved in this directory: ethdev.html/.txt, mbuf.html/.txt, power.html/.txt, eal.html/.txt, ring.c. Raw HTML and raw upstream source are preserved; .txt files are mechanically extracted readable copies. Use relevant sections; no need to read the entire ethdev reference. No additional external URLs have been approved for context.\n\nSource URLs: https://doc.dpdk.org/api-25.11/rte__ethdev_8h.html ; https://doc.dpdk.org/api-25.11/rte__mbuf_8h.html ; https://doc.dpdk.org/api-25.11/rte__power__intrinsics_8h.html ; https://doc.dpdk.org/guides-25.11/linux_gsg/linux_eal_parameters.html ; https://github.com/DPDK/dpdk/blob/v25.11/drivers/net/ring/rte_eth_ring.c (raw fetched from raw.githubusercontent.com).\n''')
         print('Saved approved source snapshots and review reading list.')
         PY
     Saved approved source snapshots and review reading list.
@@ -12660,7 +12660,7 @@ The style review is complete. It found one scope ambiguity: “mirror AF_XDP tes
        361    5. Mirror existing AF_XDP unit/integration coverage using ring/pcap fixtures
        362       through the same DPDK path. Keep peer progress, Rx-pool provenance and queued
        363       mbuf draining in fixture implementation; do not expand the validation scope.
-       364       Follow `docs/BUILD.md` for dependency builds and relevant tests.
+       364       Follow `docs/build.md` for dependency builds and relevant tests.
        365
     
     ◆ rte_eth_tx_done_cleanup()
@@ -12973,9 +12973,9 @@ All three reviewers have completed. None found a blocker requiring a change to t
         ('style-1-1','egm-style','Major','361–363','Inherited testing scope is ambiguous','CALIBRATE: “Mirror existing AF_XDP unit/integration coverage” includes classifier/filter targets, but the design adopts no DPDK filtering facility. Say “Mirror applicable backend behavior; exclude AF_XDP classifier/filter cases unless DPDK filtering is explicitly added.” Keep the existing validation scope.','concepts_brief.md:197–204; zpkt/test/Makefile.am; zpkt/itest/Makefile.am','A6'),
         ]
         reads={
-        'egm-implementation-readiness':'''Persona and mandatory readiness standard, complete; full target and context manifest; docs/GUIDELINES.md, CPP.md, STYLE.md, BUILD.md, IO.md, complete; relevant FRAMEWORK.md and AUDIT.md sections; zpkt/GUIDELINES.md and INTERFACE.md, complete. All selected zpkt baseline files were read in full or in relevant source sections. Consumers: zi/src/ZiIOBuf.hh pool contract and zutcp/src/ZutcpMx.hh/.cc provisioning, service and lifecycle. Configure/wrapper and selected test infrastructure plus final loopback guidance. Approved ethdev/mbuf/power/EAL text snapshots and ring source sections. No missing/inaccessible required sources.''',
-        'egm-codebase-details':'''Persona and mandatory readiness standard; full target and context manifest; docs/GUIDELINES.md, CPP.md, STYLE.md, BUILD.md, IO.md and relevant FRAMEWORK.md/AUDIT.md sections; zpkt/GUIDELINES.md and INTERFACE.md. Relevant declarations, lifetime, allocation, send/Rx/wake/reclamation, telemetry, BPF and build sections in every selected zpkt baseline file. Zi pool contract, Zutcp initial/restart selection/provisioning/shutdown, listed build and test infrastructure, loopback guidance and approved external snapshots. No missing mandatory sources.''',
-        'egm-style':'''Persona, full target and context manifest; docs/GUIDELINES.md, STYLE.md and BUILD.md; zpkt/test/Makefile.am and zpkt/itest/Makefile.am, complete. dpdk_loopback.md output was partially truncated and not relied upon for the finding. No inaccessible sources. No separate standard was mapped to this editorial lens.'''
+        'egm-implementation-readiness':'''Persona and mandatory readiness standard, complete; full target and context manifest; docs/guidelines.md, cpp.md, style.md, build.md, io.md, complete; relevant framework.md and audit.md sections; zpkt/GUIDELINES.md and INTERFACE.md, complete. All selected zpkt baseline files were read in full or in relevant source sections. Consumers: zi/src/ZiIOBuf.hh pool contract and zutcp/src/ZutcpMx.hh/.cc provisioning, service and lifecycle. Configure/wrapper and selected test infrastructure plus final loopback guidance. Approved ethdev/mbuf/power/EAL text snapshots and ring source sections. No missing/inaccessible required sources.''',
+        'egm-codebase-details':'''Persona and mandatory readiness standard; full target and context manifest; docs/guidelines.md, cpp.md, style.md, build.md, io.md and relevant framework.md/audit.md sections; zpkt/GUIDELINES.md and INTERFACE.md. Relevant declarations, lifetime, allocation, send/Rx/wake/reclamation, telemetry, BPF and build sections in every selected zpkt baseline file. Zi pool contract, Zutcp initial/restart selection/provisioning/shutdown, listed build and test infrastructure, loopback guidance and approved external snapshots. No missing mandatory sources.''',
+        'egm-style':'''Persona, full target and context manifest; docs/guidelines.md, style.md and build.md; zpkt/test/Makefile.am and zpkt/itest/Makefile.am, complete. dpdk_loopback.md output was partially truncated and not relied upon for the finding. No inaccessible sources. No separate standard was mapped to this editorial lens.'''
         }
         for lens in reads:
          entries=[f for f in findings if f[1]==lens]
@@ -14811,7 +14811,7 @@ I treated the current implementation as justification for the API, but it crosse
     5. Mirror existing AF_XDP unit/integration coverage using ring/pcap fixtures
        through the same DPDK path. Keep peer progress, Rx-pool provenance and queued
        mbuf draining in fixture implementation; do not expand the validation scope.
-       Follow `docs/BUILD.md` for dependency builds and relevant tests.
+       Follow `docs/build.md` for dependency builds and relevant tests.
     
     ## Reviewer Status and Evidence
     
@@ -15251,7 +15251,7 @@ I’ll resume the implementation review with your correction as the baseline. I�
     5. Mirror existing AF_XDP unit/integration coverage using ring/pcap fixtures
        through the same DPDK path. Keep peer progress, Rx-pool provenance and queued
        mbuf draining in fixture implementation; do not expand the validation scope.
-       Follow `docs/BUILD.md` for dependency builds and relevant tests.
+       Follow `docs/build.md` for dependency builds and relevant tests.
     
     ## Reviewer Status and Evidence
     
@@ -16776,15 +16776,15 @@ Recorded as a [proposed resolution](/home/count0/src/z/dpdk_implementation_revie
 
 ## User
 
-"Instance close() stops it and retires queue-held buffers" - yes, but this should drain (see teardown in `docs/IO.md`)
+"Instance close() stops it and retires queue-held buffers" - yes, but this should drain (see teardown in `docs/io.md`)
 
 ## Assistant
 
-I’ll read the teardown rules in `docs/IO.md` and revise the port-lifetime proposal to use the required drain sequence.
+I’ll read the teardown rules in `docs/io.md` and revise the port-lifetime proposal to use the required drain sequence.
 
 ## Activity
 
-    $ sed -n '94,175p' docs/IO.md; tail -n 32 dpdk_implementation_review_report.md; sed -n '175,225p' concepts_brief.md
+    $ sed -n '94,175p' docs/io.md; tail -n 32 dpdk_implementation_review_report.md; sed -n '175,225p' concepts_brief.md
     ### Cross-Shard Handoffs
     Small fixed-size information may be snapshotted and captured by value when
     posting to another shard. Examples include scalar counters, packet numbers, or
@@ -16912,7 +16912,7 @@ otherwise adopt this ownership model; continue with implementation review
 
 ## Assistant
 
-I’ll adopt the ownership model with the three-phase drain from `docs/IO.md`, then move to queue provisioning. I’ll keep that discussion limited to descriptor counts derived from the supplied pools.
+I’ll adopt the ownership model with the three-phase drain from `docs/io.md`, then move to queue provisioning. I’ll keep that discussion limited to descriptor counts derived from the supplied pools.
 
 ## Activity
 
@@ -16927,7 +16927,7 @@ I’ll adopt the ownership model with the three-phase drain from `docs/IO.md`, t
         exclusive use of one named port; another live instance cannot bind that port.
         An instance releases exclusive use only after its asynchronous drain completes.
         
-        Follow `docs/IO.md` teardown ordering:
+        Follow `docs/io.md` teardown ordering:
         
         1. Gate new ingress, timer and I/O work; wake the receiver and post a teardown
            continuation on the Rx owner to drain already queued Rx activity.
@@ -16960,9 +16960,9 @@ I’ll adopt the ownership model with the three-phase drain from `docs/IO.md`, t
         s=s.replace(anchor,section+anchor,1)
         p.write_text(s)
         p=Path('dpdk_implementation_review_report.md')
-        s=p.read_text().replace('| A4: port lifecycle | open | Specify stop/reuse versus destruction/recreation, partial-init rollback and private mbuf retirement. EAL persistence remains settled. |', '| A4: port lifecycle | resolved | EAL owns devices; instance exclusively uses a port, asynchronously gates/drains Rx then Tx per docs/IO.md, stops/releases it for reuse; destructive port close belongs to final EAL teardown. |')
+        s=p.read_text().replace('| A4: port lifecycle | open | Specify stop/reuse versus destruction/recreation, partial-init rollback and private mbuf retirement. EAL persistence remains settled. |', '| A4: port lifecycle | resolved | EAL owns devices; instance exclusively uses a port, asynchronously gates/drains Rx then Tx per docs/io.md, stops/releases it for reuse; destructive port close belongs to final EAL teardown. |')
         s=s.replace('## A4 proposed resolution: reusable ports', '## A4 adopted resolution: reusable ports')
-        s=s.replace('* Instance close quiesces Rx/Tx/wake callers, stops the port, and retires its\n  queue-held mbuf references. It returns pending/error until safe retirement\n  is established, then releases exclusive use. Caller-held buffer references\n  remain valid independently.', '* Instance teardown follows docs/IO.md: gate new ingress/timer/I/O work and\n  post an Rx drain continuation; from Rx post a Tx drain continuation; drain\n  queued Tx and accepted device work on Tx, then complete queue retirement,\n  stop the port and release exclusive use. Keep completion progress alive while\n  closing. Return pending/error until safe retirement; do not block I/O owners\n  or discard accepted work in place of draining. Caller-held backing remains\n  valid independently; raw owner back-pointers are protected by drain ordering.')
+        s=s.replace('* Instance close quiesces Rx/Tx/wake callers, stops the port, and retires its\n  queue-held mbuf references. It returns pending/error until safe retirement\n  is established, then releases exclusive use. Caller-held buffer references\n  remain valid independently.', '* Instance teardown follows docs/io.md: gate new ingress/timer/I/O work and\n  post an Rx drain continuation; from Rx post a Tx drain continuation; drain\n  queued Tx and accepted device work on Tx, then complete queue retirement,\n  stop the port and release exclusive use. Keep completion progress alive while\n  closing. Return pending/error until safe retirement; do not block I/O owners\n  or discard accepted work in place of draining. Caller-held backing remains\n  valid independently; raw owner back-pointers are protected by drain ordering.')
         s=s.replace('Status: proposed; awaiting author adoption. This records port ownership/reuse,', 'Status: adopted with author-required asynchronous draining. This records port ownership/reuse,')
         p.write_text(s)
         print('Adopted port ownership with asynchronous Rx→Tx drain; A4 resolved.')
@@ -16983,7 +16983,7 @@ I’ll adopt the ownership model with the three-phase drain from `docs/IO.md`, t
 
 ## Assistant
 
-Adopted, including asynchronous **gate → Rx drain → Tx drain → release** teardown from `docs/IO.md`.
+Adopted, including asynchronous **gate → Rx drain → Tx drain → release** teardown from `docs/io.md`.
 
 Next is queue provisioning. I propose:
 
@@ -17019,7 +17019,7 @@ I’ll verify the AF_XDP allocation and receive path as the reference for DPDK. 
 
 ## Activity
 
-    $ rg -n 'bufPool\(|rxPool|txPools|allocator\(|received\(|RecvFn|m_receive|RxAllocator' zutcp/src/ZutcpMx.cc zutcp/src/ZutcpAlloc.hh zi/src/ZiIOBuf.hh zpkt/itest/zpktwaketest.cc zpkt/test/ZpktInstanceTest.cc; rg -n 'zpktfiltertest|Rx.only|receive.only|empty Tx|no Tx' zpkt --glob '*.md'; cat zpkt/GUIDELINES.md; sed -n '45,74p' docs/FRAMEWORK.md
+    $ rg -n 'bufPool\(|rxPool|txPools|allocator\(|received\(|RecvFn|m_receive|RxAllocator' zutcp/src/ZutcpMx.cc zutcp/src/ZutcpAlloc.hh zi/src/ZiIOBuf.hh zpkt/itest/zpktwaketest.cc zpkt/test/ZpktInstanceTest.cc; rg -n 'zpktfiltertest|Rx.only|receive.only|empty Tx|no Tx' zpkt --glob '*.md'; cat zpkt/GUIDELINES.md; sed -n '45,74p' docs/framework.md
     zpkt/test/ZpktInstanceTest.cc:39:  auto rx = factory->bufPool(2, 1514);
     zpkt/test/ZpktInstanceTest.cc:40:  auto tx = factory->bufPool(1, 128);
     zpkt/test/ZpktInstanceTest.cc:41:  auto control = factory->bufPool(1, 64);
@@ -17869,7 +17869,7 @@ I’ll verify the AF_XDP allocation and receive path as the reference for DPDK. 
 
 ## Activity
 
-    $ cat zpkt/test/ZpktPoolTest.cc; sed -n '95,155p' zpkt/itest/zpktwaketest.cc; sed -n '240,285p' zpkt/itest/zpktwaketest.cc; rg -n '^##|^###' docs/AUDIT.md; git diff --stat
+    $ cat zpkt/test/ZpktPoolTest.cc; sed -n '95,155p' zpkt/itest/zpktwaketest.cc; sed -n '240,285p' zpkt/itest/zpktwaketest.cc; rg -n '^##|^###' docs/audit.md; git diff --stat
     //  -*- mode:c++; indent-tabs-mode:t; tab-width:8; c-basic-offset:2; -*-
     //  vi: noet ts=8 sw=2 cino=+0,(s,l1,m1,g0,N-s,j1,U1,W2,i2
     
@@ -18278,7 +18278,7 @@ I also checked my earlier “Rx-only tests” claim: the filter case tests faile
 
 ## Activity
 
-    $ sed -n '1,31p' docs/AUDIT.md; sed -n '85,112p' docs/AUDIT.md; cat zpkt/itest/README.md; cat zpkt/util/README.md | head -95; sed -n '1,105p' zutcp/src/ZutcpAlloc.cc; sed -n '30,105p' zpkt/src/ZpktUMem.cc
+    $ sed -n '1,31p' docs/audit.md; sed -n '85,112p' docs/audit.md; cat zpkt/itest/README.md; cat zpkt/util/README.md | head -95; sed -n '1,105p' zutcp/src/ZutcpAlloc.cc; sed -n '30,105p' zpkt/src/ZpktUMem.cc
     # Audit flags and fixes
     
     Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
@@ -19697,7 +19697,7 @@ I’ll continue without approval prompts. The build, unit suite, and native filt
 
 ## Activity
 
-    $ git status --short; sed -n '1,115p' zpkt/itest/zpktpackettest.cc; rg -n 'ZuTest.*(filter|name|case)|--.*test|test.*name|case.*t|option' zu/src/ZuTest* docs/FRAMEWORK.md | head -45; rg -n 'ZPKT|testLeaseRace|ZuTestCall' zpkt/itest/zpktpackettest.cc; sed -n '35,100p' zpkt/itest/zpktwaketest.cc; sed -n '200,253p' zpkt/src/Zpkt.cc; git diff -- zpkt/test/ZpktPoolTest.cc
+    $ git status --short; sed -n '1,115p' zpkt/itest/zpktpackettest.cc; rg -n 'ZuTest.*(filter|name|case)|--.*test|test.*name|case.*t|option' zu/src/ZuTest* docs/framework.md | head -45; rg -n 'ZPKT|testLeaseRace|ZuTestCall' zpkt/itest/zpktpackettest.cc; sed -n '35,100p' zpkt/itest/zpktwaketest.cc; sed -n '200,253p' zpkt/src/Zpkt.cc; git diff -- zpkt/test/ZpktPoolTest.cc
      M TODO.md
      M gtags.conf
      M zpkt/GUIDELINES.md
@@ -19825,7 +19825,7 @@ I’ll continue without approval prompts. The build, unit suite, and native filt
       ZuCheckRT(queried && local.rxQueues == 2, log_("fixture provides two Rx queues: ", error));
       if (!queried) return;
       int wire = socket(AF_PACKET, SOCK_RAW | SOCK_NONBLOCK | SOCK_CLOEXEC, htons(ETH_P_ALL));
-    docs/FRAMEWORK.md:256:- Z iterators are usually optionally mutable and can delete while iterating.
+    docs/framework.md:256:- Z iterators are usually optionally mutable and can delete while iterating.
     zu/src/ZuTest.hh:21:// - an inline block sub-test named "sub":
     zu/src/ZuTest.hh:23:// - a sub-test named "loop" with N fixed variations/iterations:
     zu/src/ZuTest.hh:26:// - call a sub-test written in a callable named fn:
@@ -20207,7 +20207,7 @@ The packet failure occurs when the last subtest immediately rebinds after the pr
 
 ## Activity
 
-    $ rg -n -A7 -B3 'auto initialized = instance->init' zpkt/itest/zpktpackettest.cc; sed -n '1,100p' docs/IO.md; sed -n '1,60p' docs/CPP.md
+    $ rg -n -A7 -B3 'auto initialized = instance->init' zpkt/itest/zpktpackettest.cc; sed -n '1,100p' docs/io.md; sed -n '1,60p' docs/cpp.md
     146-  bool started = scheduler.start();
     147-  ZuCheckRT(started);
     148-  if (!started) { close(wire); return; }
@@ -20800,14 +20800,14 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     lookup or independent protocol owner thread belongs on the packet path.
     
     Reuse Clang/debug/ASan for development and acceptance with leak detection enabled.
-    Apply `../REBUILD.md` dependency order, freezes, batching and build reuse with the
+    Apply `../docs/rebuilding.md` dependency order, freezes, batching and build reuse with the
     author's ASan override; avoid unnecessary clean builds. Separate optional release
     profiling and any non-ASan Memcheck build from the active development tree.
     
     # zutcp supplementary guidelines
     
     These guidelines are the audit checklist for code changes in `zutcp`.  They
-    supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
+    supplement the repo-wide rules in `../docs/guidelines.md`; follow both when editing
     or reviewing `zutcp` code.  Implementation discovery and source navigation live
     in `README.md`.
     
@@ -21907,7 +21907,7 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     ./zutcp/example/zutcpclient.cc
     ./zutcp/example/zutcpserver.cc
     ./zutcp/bench/README.md
-    ./docs/Z_STL_BOOST_FOLLY_BDE_RUST.md
+    ./docs/z_stl_boost_folly_bde_rust.md
     ./zutcp/bench/zutcpbench.cc
     ./zutcp/itest/zutcpiptest.cc
     ./zutcp/itest/zutcpmxtest.cc
@@ -21937,7 +21937,7 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
         PY
         rg -n 'class Stack|\bm_stack\b|\bStack\b' zutcp/src/Zutcp_.hh zutcp/src/ZutcpCliCxn.hh zutcp/src/ZutcpSrvCxn.hh | head -40
         rg -n '\bStack\b|StackConfig|StackParams' zfix/bench/zfixbench.cc
-    2 docs/Z_STL_BOOST_FOLLY_BDE_RUST.md
+    2 docs/z_stl_boost_folly_bde_rust.md
     2 zfix/bench/zfixbench.cc
     1 zutcp/GUIDELINES.md
     3 zutcp/README.md
@@ -21989,7 +21989,7 @@ I’ll rename the related public types and accessor too: `InstanceParams`, `Inst
         for p in files:
          if not p.is_file() or p.suffix not in ('.hh','.cc','.h','.cpp','.md','.sh','.py'): continue
          scoped=p.parts[0]=='zutcp'
-         outside=p.as_posix() in ('zfix/bench/zfixbench.cc','docs/Z_STL_BOOST_FOLLY_BDE_RUST.md')
+         outside=p.as_posix() in ('zfix/bench/zfixbench.cc','docs/z_stl_boost_folly_bde_rust.md')
          if not scoped and not outside: continue
          s=p.read_text(); t=s
          t=re.sub(r'\bStackParams\b','InstanceParams',t)
@@ -22008,7 +22008,7 @@ I’ll rename the related public types and accessor too: `InstanceParams`, `Inst
         rg -n '\bStack\b|\bStackParams\b|\bStackConfig\b|\bnativeStack\b|\bm_stack\b' zutcp --glob '*.{hh,cc,md,py,sh}'
         git diff --check
         git diff --stat
-    docs/Z_STL_BOOST_FOLLY_BDE_RUST.md
+    docs/z_stl_boost_folly_bde_rust.md
     zfix/bench/zfixbench.cc
     zutcp/GUIDELINES.md
     zutcp/README.md
@@ -22042,7 +22042,7 @@ I’ll rename the related public types and accessor too: `InstanceParams`, `Inst
     zutcp/util/zutcppair.cc
     Changed 32 files
      TODO.md                                |   3 +
-     docs/Z_STL_BOOST_FOLLY_BDE_RUST.md     |   2 +-
+     docs/z_stl_boost_folly_bde_rust.md     |   2 +-
      gtags.conf                             |   2 +-
      zfix/bench/zfixbench.cc                |   4 +-
      zutcp/GUIDELINES.md                    |  22 ++--
@@ -22095,7 +22095,7 @@ I’ll rename the related public types and accessor too: `InstanceParams`, `Inst
 
     $ git diff --check && git diff --stat
      TODO.md                                |   3 +
-     docs/Z_STL_BOOST_FOLLY_BDE_RUST.md     |   2 +-
+     docs/z_stl_boost_folly_bde_rust.md     |   2 +-
      gtags.conf                             |   2 +-
      zfix/bench/zfixbench.cc                |   4 +-
      zutcp/GUIDELINES.md                    |  22 ++--
@@ -23025,7 +23025,7 @@ I’ll rename the related public types and accessor too: `InstanceParams`, `Inst
 
 ## Activity
 
-    $ sed -n '1,100p' docs/BUILD.md; sed -n '1,95p' docs/GUIDELINES.md
+    $ sed -n '1,100p' docs/build.md; sed -n '1,95p' docs/guidelines.md
     # Build, test, and development
     
     Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
@@ -23198,7 +23198,7 @@ The class and related APIs are renamed, and all code references have been update
 
     $ git status --short
      M TODO.md
-     M docs/Z_STL_BOOST_FOLLY_BDE_RUST.md
+     M docs/z_stl_boost_folly_bde_rust.md
      M gtags.conf
      M zfix/bench/zfixbench.cc
      M zutcp/GUIDELINES.md
@@ -23402,7 +23402,7 @@ I’ll resume the implementation review, checking the current code against the a
 
 ## Activity
 
-    $ cat docs/AUDIT.md
+    $ cat docs/audit.md
     # Audit flags and fixes
     
     Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
@@ -23441,7 +23441,7 @@ I’ll resume the implementation review, checking the current code against the a
       callbacks. `ZeString` and named string heaps do not exempt this pattern.
       Problem: formatting discards structured error identity and provenance, and
       callers cannot propagate or inspect the original error.
-      Fix: follow [Errors and events](FRAMEWORK.md#errors-and-events). Higher-level
+      Fix: follow [Errors and events](framework.md#errors-and-events). Higher-level
       fallible functions normally return `ZuUnion<T, ZeException>` (or
       `ZuUnion<void, ZeException>`); low-level OS wrappers may use a `ZeError`
       output parameter. Preserve typed `ZeEvent`-derived events or type-erased
@@ -23455,12 +23455,12 @@ I’ll resume the implementation review, checking the current code against the a
       merely because it contains an error message.
     
     ### Code structure
-    - Red Flag: long names that violate [STYLE.md's length and abbreviation guidelines](STYLE.md#length-and-abbreviations), including the 28-byte hard upper limit.
+    - Red Flag: long names that violate [style.md's length and abbreviation guidelines](style.md#length-and-abbreviations), including the 28-byte hard upper limit.
       Problem: verbose names obscure meaning and make declarations and uses harder to scan.
       Fix: shorten names using the approved industry-standard abbreviations in the naming guidelines and elide redundant words; avoid ambiguous or obfuscated abbreviations and update all affected declarations and uses.
-    - Red Flag: trailing underscores without a related wrapper or API counterpart, or multi-step functions and variable-argument macros that do not use numbered suffixes, contrary to [STYLE.md's trailing-underscore guidelines](STYLE.md#trailing-underscores).
+    - Red Flag: trailing underscores without a related wrapper or API counterpart, or multi-step functions and variable-argument macros that do not use numbered suffixes, contrary to [style.md's trailing-underscore guidelines](style.md#trailing-underscores).
       Problem: the suffix implies a wrapper or API relationship that does not exist, or obscures the step or argument count.
-      Fix: rename declarations and uses per [STYLE.md's trailing-underscore guidelines](STYLE.md#trailing-underscores).
+      Fix: rename declarations and uses per [style.md's trailing-underscore guidelines](style.md#trailing-underscores).
     - Amber Flag: a data-member type is too long to preserve tabular member alignment.
       Problem: the member name and initializer no longer align with adjacent declarations, obscuring the composite layout.
       Fix: introduce a concise local `using` alias, then declare the member with that alias; place the alias immediately before the exposed data it supports.
@@ -23536,7 +23536,7 @@ I’ll resume the implementation review, checking the current code against the a
       Fix: use `ZmNHeap`-optimized buffer and queue-node management.
     - Amber Flag: heap allocation in hot paths or for scratch state.
       Problem: allocator latency and contention directly hurt tail latency and throughput.
-      Fix: use stack scratch such as `ZtScratch` and pass it through callbacks; I/O buffers are the exception, see [I/O ownership and lifecycle](IO.md).
+      Fix: use stack scratch such as `ZtScratch` and pass it through callbacks; I/O buffers are the exception, see [I/O ownership and lifecycle](io.md).
     - Red Flag: heap allocation without `ZmNHeap`, `ZmVHeap`, or `ZmNHeapID`,
       except for objects managed by `ZmSingleton` or `ZmSpecific`.
       Problem: allocation behavior becomes opaque and loses Z heap telemetry/tuning.
@@ -23703,7 +23703,7 @@ I’ll resume the implementation review, checking the current code against the a
 
     $ git status --short; ls dpdk* *review*md; sed -n '1,220p' dpdk_implementation_review_report.md
      M TODO.md
-     M docs/Z_STL_BOOST_FOLLY_BDE_RUST.md
+     M docs/z_stl_boost_folly_bde_rust.md
      M gtags.conf
      M zfix/bench/zfixbench.cc
      M zutcp/GUIDELINES.md
@@ -23781,7 +23781,7 @@ I’ll resume the implementation review, checking the current code against the a
     | A1: exact file inventory | open | Enumerate exact create/modify paths after consumer/backend details are settled. |
     | A2: buildable phases | open | Group API, overrides, build wiring and tests into buildable checkpoints. |
     | A3: queue provisioning | open | Specify descriptor topology/count adjustment using supplied pool geometry. No backing-based transport accounting or public pool queries. |
-    | A4: port lifecycle | resolved | EAL owns devices; instance exclusively uses a port, asynchronously gates/drains Rx then Tx per docs/IO.md, stops/releases it for reuse; destructive port close belongs to final EAL teardown. |
+    | A4: port lifecycle | resolved | EAL owns devices; instance exclusively uses a port, asynchronously gates/drains Rx then Tx per docs/io.md, stops/releases it for reuse; destructive port close belongs to final EAL teardown. |
     | A5: receive segments | closed as separate design issue | Existing contiguous-frame contract applies. Size usable mbuf capacity for MTU/frame overhead and leave scatter/coalescing disabled; ordinary setup, not a new receive feature or rejection subsystem. |
     | A6: fixture mapping | open | Map applicable AF_XDP behavior to named DPDK tests; preserve node-based retention and direct Tx; exclude Xdp-only filter/sender assertions. |
     | A7: consumer scope | scope resolved | Include Zutcp; define concrete selection/device geometry/startup/restart changes. |
@@ -23858,7 +23858,7 @@ I’ll resume the implementation review, checking the current code against the a
     * `Dpdk::EAL` owns the configured device registrations for its lifetime.
     * An instance acquires exclusive use of one named port; concurrent binding of
       another instance to that port fails with a structured error.
-    * Instance teardown follows docs/IO.md: gate new ingress/timer/I/O work and
+    * Instance teardown follows docs/io.md: gate new ingress/timer/I/O work and
       post an Rx drain continuation; from Rx post a Tx drain continuation; drain
       queued Tx and accepted device work on Tx, then complete queue retirement,
       stop the port and release exclusive use. Keep completion progress alive while
@@ -24852,7 +24852,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     5. Mirror existing AF_XDP unit/integration coverage using ring/pcap fixtures
        through the same DPDK path. Keep peer progress, Rx-pool provenance and queued
        mbuf draining in fixture implementation; do not expand the validation scope.
-       Follow `docs/BUILD.md` for dependency builds and relevant tests.
+       Follow `docs/build.md` for dependency builds and relevant tests.
     
     ## Reviewer Status and Evidence
     
@@ -24886,7 +24886,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     ## Activity
     
         $ rg -n -i 'dpdk|loopback' docs z.config configure.ac
-        docs/TESTING.md:68:- Network tests need permission to bind loopback TCP/UDP sockets and the ports
+        docs/testing.md:68:- Network tests need permission to bind loopback TCP/UDP sockets and the ports
         ✓ • 0ms
     
     ## Activity
@@ -25430,7 +25430,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     5. Mirror existing AF_XDP unit/integration coverage using ring/pcap fixtures
        through the same DPDK path. Keep peer progress, Rx-pool provenance and queued
        mbuf draining in fixture implementation; do not expand the validation scope.
-       Follow `docs/BUILD.md` for dependency builds and relevant tests.
+       Follow `docs/build.md` for dependency builds and relevant tests.
     
     ## Reviewer Status and Evidence
     
@@ -28347,7 +28347,7 @@ I’ll run the final readiness review against the updated brief, treating the re
     | A1: exact file inventory | specified | Backend/build/test paths and affected consumer callers are enumerated in the brief. |
     | A2: buildable phases | specified | Four buildable checkpoints are in the brief. |
     | A3: queue provisioning | closed | Routine pool-derived queue setup subject to driver requirements; the entire Rx pool is available to the PMD. No reserved subset or new application sizing policy. |
-    | A4: port lifecycle | resolved | EAL owns devices; instance exclusively uses a port, asynchronously gates/drains Rx then Tx per docs/IO.md, stops/releases it for reuse; destructive port close belongs to final EAL teardown. |
+    | A4: port lifecycle | resolved | EAL owns devices; instance exclusively uses a port, asynchronously gates/drains Rx then Tx per docs/io.md, stops/releases it for reuse; destructive port close belongs to final EAL teardown. |
     | A5: receive segments | closed as separate design issue | Existing contiguous-frame contract applies. Size usable mbuf capacity for MTU/frame overhead and leave scatter/coalescing disabled; ordinary setup, not a new receive feature or rejection subsystem. |
     | A6: fixture mapping | specified; ownership resolved | Named backend coverage is in the brief, using the adopted destination Rx-pool fixture ownership. |
     | A7: consumer scope | resolved | Include Zutcp backend startup/restart. Preserve Linux routing/static neighbors with an explicit routing-interface/DPDK-port association; no new resolver or ARP/ND feature. |
@@ -28378,7 +28378,7 @@ I’ll run the final readiness review against the updated brief, treating the re
     582:## Consumer integration: Linux routes and static neighbors — adopted
     631:## Reviewer Status and Evidence
      M TODO.md
-     M docs/Z_STL_BOOST_FOLLY_BDE_RUST.md
+     M docs/z_stl_boost_folly_bde_rust.md
      M gtags.conf
     ?? cscope.out
     ?? review_context/zpkt-dpdk-readiness/
@@ -28393,7 +28393,7 @@ I’ll run the final readiness review against the updated brief, treating the re
     Implementation target: lines 347–365 (Key Decisions & Staging for Next Steps).
     Read the full target as design context, but report readiness findings against the implementation target with related design references where needed.
     
-    Repository standards (read all): docs/GUIDELINES.md, docs/CPP.md, docs/STYLE.md, docs/FRAMEWORK.md relevant sections, docs/BUILD.md, docs/IO.md, docs/AUDIT.md relevant sections, zpkt/GUIDELINES.md, zpkt/INTERFACE.md. All relative paths are under /home/count0/src/z.
+    Repository standards (read all): docs/guidelines.md, docs/cpp.md, docs/style.md, docs/framework.md relevant sections, docs/build.md, docs/io.md, docs/audit.md relevant sections, zpkt/GUIDELINES.md, zpkt/INTERFACE.md. All relative paths are under /home/count0/src/z.
     
     Selected baseline files: zpkt/src/Zpkt.hh, Zpkt.cc, ZpktPool.hh, ZpktPool.cc, ZpktUMem.hh, ZpktUMem.cc, ZpktRing.hh, ZpktBPF.hh, ZpktBPF.cc, ZpktRetire.hh, ZpktRetire.cc, Makefile.am, EGM.md (all under zpkt/src). Relevant consumers: zi/src/ZiIOBuf.hh, zutcp/src/ZutcpMx.hh, zutcp/src/ZutcpMx.cc. Build inputs: configure.ac, z.config. Tests/context: zpkt/test/Makefile.am, zpkt/test/ZpktInstanceTest.cc, zpkt/itest/Makefile.am, zpkt/itest/zpktpackettest.cc, zpkt/itest/zpktwaketest.cc, dpdk_loopback.md. Read source sections relevant to your lens. Do not bulk-read irrelevant guidance.
     
@@ -28606,7 +28606,7 @@ I’ll run the final readiness review against the updated brief, treating the re
 
 ## Activity
 
-    $ sed -n '156,177p' concepts_brief.md; sed -n '362,478p' concepts_brief.md; sed -n '310,352p' concepts_brief.md; sed -n '1,75p' docs/IO.md
+    $ sed -n '156,177p' concepts_brief.md; sed -n '362,478p' concepts_brief.md; sed -n '310,352p' concepts_brief.md; sed -n '1,75p' docs/io.md
     ### Explicit EAL ownership
     
     Move the previously adopted DPDK-only configuration and lifecycle under
@@ -30838,7 +30838,7 @@ I’ll trace their uses, fold the necessary internal behavior into `Instance`, a
 
 ## Activity
 
-    $ cat docs/GUIDELINES.md; sed -n '1,150p' docs/CPP.md; sed -n '1,115p' docs/STYLE.md; rg -n '^#|Hub|Client|Server' zutcp/GUIDELINES.md | head -n 50; sed -n '120,240p' zutcp/src/ZutcpMx.cc; sed -n '720,815p' zutcp/src/Zutcp.hh
+    $ cat docs/guidelines.md; sed -n '1,150p' docs/cpp.md; sed -n '1,115p' docs/style.md; rg -n '^#|Hub|Client|Server' zutcp/GUIDELINES.md | head -n 50; sed -n '120,240p' zutcp/src/ZutcpMx.cc; sed -n '720,815p' zutcp/src/Zutcp.hh
     # Z framework engineering principles
     
     Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
@@ -31391,7 +31391,7 @@ I’ll trace their uses, fold the necessary internal behavior into `Instance`, a
     # zutcp supplementary guidelines
     
     These guidelines are the audit checklist for code changes in `zutcp`.  They
-    supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
+    supplement the repo-wide rules in `../docs/guidelines.md`; follow both when editing
     or reviewing `zutcp` code.  Implementation discovery and source navigation live
     in `README.md`.
     
@@ -31960,7 +31960,7 @@ I’ll trace their uses, fold the necessary internal behavior into `Instance`, a
     zutcp/itest/zutcpapptest.cc:79:struct ClientApp : public AppIO::Client<ClientApp> {
     zutcp/itest/zutcpapptest.cc:108:struct ServerApp : public AppIO::Server<ServerApp> {
      M TODO.md
-     M docs/Z_STL_BOOST_FOLLY_BDE_RUST.md
+     M docs/z_stl_boost_folly_bde_rust.md
      M gtags.conf
      M zutcp/GUIDELINES.md
      M zutcp/interop/README.md
@@ -33244,7 +33244,7 @@ I’ll make that a hard boundary in the plan: applications use Ztcp and ZiMultip
 
 ## Activity
 
-    $ rg -n 'ZiMxPlugin|ZiModule|plugin\(' zi/src/ZiMultiplex.hh zutcp/src/ZutcpLib.cc zutcp/src/ZutcpLib.hh zi/src/ZiModule.hh | head -n 70; sed -n '745,796p' zi/src/ZiMultiplex.hh; cat zutcp/src/ZutcpLib.cc; rg -n 'module|factory|plugin' docs/FRAMEWORK.md | tail -n 20; rg -n 'Module.*Factory|ZiModule|loadModule' zi/src --glob '*.{hh,cc}' | head -n 35
+    $ rg -n 'ZiMxPlugin|ZiModule|plugin\(' zi/src/ZiMultiplex.hh zutcp/src/ZutcpLib.cc zutcp/src/ZutcpLib.hh zi/src/ZiModule.hh | head -n 70; sed -n '745,796p' zi/src/ZiMultiplex.hh; cat zutcp/src/ZutcpLib.cc; rg -n 'module|factory|plugin' docs/framework.md | tail -n 20; rg -n 'Module.*Factory|ZiModule|loadModule' zi/src --glob '*.{hh,cc}' | head -n 35
     zi/src/ZiModule.hh:9:#ifndef ZiModule_HH
     zi/src/ZiModule.hh:10:#define ZiModule_HH
     zi/src/ZiModule.hh:28:class ZiAPI ZiModule {
@@ -33589,7 +33589,7 @@ I’ll make that a hard boundary in the plan: applications use Ztcp and ZiMultip
     test: all
         prove $(noinst_PROGRAMS)
      M TODO.md
-     M docs/Z_STL_BOOST_FOLLY_BDE_RUST.md
+     M docs/z_stl_boost_folly_bde_rust.md
      M gtags.conf
      M zutcp/GUIDELINES.md
      M zutcp/interop/README.md
@@ -33634,7 +33634,7 @@ I’ll make that a hard boundary in the plan: applications use Ztcp and ZiMultip
         The current generic plugin setter accepts an already constructed object; the
         examples therefore construct Zutcp::Instance themselves. Supply a generic module
         loading/configuration entry point so applications need no concrete backend type.
-        Use ZiModule and the canonical factory/interface pattern from docs/FRAMEWORK.md.
+        Use ZiModule and the canonical factory/interface pattern from docs/framework.md.
         
         * Add a generic owning plugin configuration in ZiMultiplex.hh: module path plus
           a ZtArray of named string-value options. These are backend configuration data,
@@ -33700,7 +33700,7 @@ I’ll make that a hard boundary in the plan: applications use Ztcp and ZiMultip
           synthetic client/listener hub registrations and their counters/configuration.
         * Drive all transport ownership from the existing mx Rx/Tx threads and plugin
           start/stop callbacks. Preserve the asynchronous Rx-to-Tx drain, accepted Tx
-          retirement, delayed owner destruction and restart behavior in docs/IO.md.
+          retirement, delayed owner destruction and restart behavior in docs/io.md.
           stopListening affects its listener; stopping the instance drains every role.
         
         Keep internal protocol types in their existing files where practical. Make the
@@ -33809,7 +33809,7 @@ I’ll make that a hard boundary in the plan: applications use Ztcp and ZiMultip
            run the complete Zutcp unit suite before native verification.
         3. Run existing privileged AF_XDP native drivers in the repository's isolated
            namespace fixtures, independent kernel-peer interop, and Ztcp/Ztls application
-           drivers. Use docs/BUILD.md and the current test READMEs for exact commands.
+           drivers. Use docs/build.md and the current test READMEs for exact commands.
            Skips are not acceptance. Preserve existing protocol/wire checks and record
            any environmental limitation separately from passed tests.
         
@@ -33866,7 +33866,7 @@ I’ll read the repaired Zutcp implementation, reconcile the DPDK plan with its 
 
     $ git status --short; git log -5 --oneline; sed -n '1,220p' zutcp/src/Zutcp.hh; sed -n '1,230p' zutcp/src/ZutcpMx.hh; rg -n '^##|^###|final-M[123]|Status' dpdk_implementation_review_report.md concepts_brief.md
      M TODO.md
-     M docs/Z_STL_BOOST_FOLLY_BDE_RUST.md
+     M docs/z_stl_boost_folly_bde_rust.md
      M gtags.conf
      M zutcp/GUIDELINES.md
      M zutcp/README.md
@@ -34805,7 +34805,7 @@ I’ll read the repaired Zutcp implementation, reconcile the DPDK plan with its 
     
     ## Run a self-contained privileged interoperability check
     
-    Install the [dependencies](../../docs/DEPENDENCIES.md) first. On a fresh Linux
+    Install the [dependencies](../../docs/dependencies.md) first. On a fresh Linux
     release tree, configure and build this explicit closure unprivileged:
     
     ```sh
@@ -35061,7 +35061,7 @@ I’ll read the repaired Zutcp implementation, reconcile the DPDK plan with its 
     5. Mirror existing AF_XDP unit/integration coverage using ring/pcap fixtures
        through the same DPDK path. Keep peer progress, Rx-pool provenance and queued
        mbuf draining in fixture implementation; do not expand the validation scope.
-       Follow `docs/BUILD.md` for dependency builds and relevant tests.
+       Follow `docs/build.md` for dependency builds and relevant tests.
     
     ## Implementation file boundary and build checkpoints
     
@@ -35375,7 +35375,7 @@ I’ll read the repaired Zutcp implementation, reconcile the DPDK plan with its 
       existing ownership/lifetime rules during traversal; do not change frozen Zi.
     * Drive all transport ownership from the existing mx Rx/Tx threads and plugin
       start/stop callbacks. Preserve the asynchronous Rx-to-Tx drain, accepted Tx
-      retirement, delayed owner destruction and restart behavior in docs/IO.md.
+      retirement, delayed owner destruction and restart behavior in docs/io.md.
       stopListening affects its listener; stopping the instance drains every role.
     
     Keep internal protocol types in their existing files where practical. Make the
@@ -36328,7 +36328,7 @@ I’ll read the repaired Zutcp implementation, reconcile the DPDK plan with its 
         for fixture arrival notification; do not modify the stock ring PMD.
         
         stopTx() gates submission and honors txStopped completion without a sender
-        thread. Keep completion progress alive while draining. Follow docs/IO.md: gate
+        thread. Keep completion progress alive while draining. Follow docs/io.md: gate
         new Rx/setup work, complete the Rx continuation, then drain Tx/accepted device
         work on Tx and retire queues. close() returns true/pending/ZeException under the
         existing retry contract. On success stop the port and release exclusive use;
@@ -37529,7 +37529,7 @@ I’ll compare the current Zutcp interfaces with the DPDK plan and update the af
 
     $ git status --short --untracked-files=no; git log -4 --oneline; sed -n '1,165p' zutcp/src/Zutcp.hh; sed -n '235,420p' zutcp/src/Zutcp.hh
      M TODO.md
-     M docs/Z_STL_BOOST_FOLLY_BDE_RUST.md
+     M docs/z_stl_boost_folly_bde_rust.md
      M gtags.conf
      M zfix/bench/zfixbench.cc
      M zutcp/GUIDELINES.md

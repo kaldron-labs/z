@@ -81,7 +81,7 @@ historical checkpoint findings; the final checklist records current gate status.
   documented in CONTRACTS.md before state-machine implementation.
 - [x] FIX Session Layer June 2020 and TagValue v1.0 June 2020 downloaded and
   inspected; SHA-256 and conformance/test references recorded in CONTRACTS.md.
-- [x] GUIDELINES.md and the now-available TESTING.md read. The revised plan
+- [x] guidelines.md and the now-available testing.md read. The revised plan
   removes legacy-source dependencies; the previous missing-source blocker is
   superseded.
 - [x] Rebuilt and installed skeleton libraries; standalone and session consumers
@@ -107,7 +107,7 @@ plan was read:
 Reproducible commands are in test/README.md. Session logs:
 `/tmp/zfix-resume-stage1.log`; earlier dependency build/install logs remain in
 `/tmp/zfix-deps-build.log` and `/tmp/zfix-install.log`. The initial missing UFix
-and TESTING.md impediments were recorded during previous work; they no longer
+and testing.md impediments were recorded during previous work; they no longer
 apply to the updated requirements and current files.
 
 The skeleton consumers verify declarations/linkage only. Conversion, framing,
@@ -2710,7 +2710,7 @@ Stage 7's typed operation/server-work admission remains a later deliverable.
 | Reconnect/failover, delayed storage and durable restart | RecoveryIO recovery/failover covers warm/cold standby, failed primary retry, held association/native output, one-shot stale guards and fresh stores read from fixture-owned files. |
 | Overload, actual partial sends and pending stop | Ingress/Session limit matrices; TransportTest pauses native Rx, observes real kernel short writes/EAGAIN, resumes exact bytes or cancels pending frames once. |
 | Continuing sequences and reset-handshake failures | Association hooks assert monotonic sequences within epochs; RecoveryIO checks original history and replay delivery; 54 ResetIO scopes include 30 real failure/reconnect cases and cancellation of old-epoch deadlines. |
-| Test ports and cleanup | TESTING.md permits fixture-local ephemeral ports; native tests bind loopback/port zero and use disposable TLS credentials. Each fixture drains before releasing owners. |
+| Test ports and cleanup | testing.md permits fixture-local ephemeral ports; native tests bind loopback/port zero and use disposable TLS credentials. Each fixture drains before releasing owners. |
 
 Acceptance evidence remains the terminal commands recorded above: latest full
 source I/O has 12 programs/208 scopes, ASan/LSan reset and installed reset each
@@ -3168,7 +3168,7 @@ canonical order/execution interop matrix.
 - `interop/build-quickfix.sh` verifies both hashes, builds Release with SSL and
   installs under the caller-selected root. Upstream examples/tests are disabled;
   no QuickFIX parser/session code is linked into Zfix. Dependency prerequisites
-  and exact paths are documented in `interop/README.md` and `docs/DEPENDENCIES.md`.
+  and exact paths are documented in `interop/README.md` and `docs/dependencies.md`.
 - Actual build: /tmp/zfix-quickfix-build.log; prefix /tmp/zfix-deps/install.
   GNU C++ 15.2.0, upstream C++17 mode, OpenSSL 3.5.5. Upstream OpenSSL deprecated
   API warnings are present; compilation/install succeed. Installed config defines
@@ -4398,7 +4398,7 @@ is inferred.
 
 ## Implementation pressure audit — 2026-10-29
 
-The separate post-delivery audit is complete. [AUDIT.md](docs/AUDIT.md) records the
+The separate post-delivery audit is complete. [audit.md](../../docs/audit.md) records the
 full guideline coverage, concrete cost removals, justified storage/validation
 boundaries and current verification. It covers all 126 C++ files across the
 seven source roles and the plan-owned transport integration hunks.
@@ -4444,7 +4444,7 @@ The current workspace now passes the combined member-layout and performance-path
 gate. [STATE_AUDIT.md](STATE_AUDIT.md) records the corrected packed scheduler
 group and native Rx storage: complete managed TCP/TLS links shrink another
 256 bytes from the earlier isolation layout, while Raw sizes remain unchanged.
-[AUDIT.md](docs/AUDIT.md) records native-width integer scanning, one-tree identical
+[audit.md](../../docs/audit.md) records native-width integer scanning, one-tree identical
 source dispatch, one-pass archive restoration, fewer steady-input clock reads
 and reference operations, and reused workload values/byte/group storage.
 

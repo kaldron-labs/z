@@ -1,6 +1,6 @@
 # Audit flags and fixes
 
-Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
+Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 
 ## Audit flags
 - Audit scope: unless a request explicitly narrows it, every audit against these
@@ -36,7 +36,7 @@ Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
   callbacks. `ZeString` and named string heaps do not exempt this pattern.
   Problem: formatting discards structured error identity and provenance, and
   callers cannot propagate or inspect the original error.
-  Fix: follow [Errors and events](FRAMEWORK.md#errors-and-events). Higher-level
+  Fix: follow [Errors and events](framework.md#errors-and-events). Higher-level
   functions used only for startup initialization/configuration may throw
   `ZeException`. Fallible functions callable during steady operation return
   `ZuUnion<T, ZeException>` (or `ZuUnion<void, ZeException>`) instead of throwing;
@@ -52,12 +52,12 @@ Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
   merely because it contains an error message.
 
 ### Code structure
-- Red Flag: long names that violate [STYLE.md's length and abbreviation guidelines](STYLE.md#length-and-abbreviations), including the 28-byte hard upper limit.
+- Red Flag: long names that violate [style.md's length and abbreviation guidelines](style.md#length-and-abbreviations), including the 28-byte hard upper limit.
   Problem: verbose names obscure meaning and make declarations and uses harder to scan.
   Fix: shorten names using the approved industry-standard abbreviations in the naming guidelines and elide redundant words; avoid ambiguous or obfuscated abbreviations and update all affected declarations and uses.
-- Red Flag: trailing underscores without a related wrapper or API counterpart, or multi-step functions and variable-argument macros that do not use numbered suffixes, contrary to [STYLE.md's trailing-underscore guidelines](STYLE.md#trailing-underscores).
+- Red Flag: trailing underscores without a related wrapper or API counterpart, or multi-step functions and variable-argument macros that do not use numbered suffixes, contrary to [style.md's trailing-underscore guidelines](style.md#trailing-underscores).
   Problem: the suffix implies a wrapper or API relationship that does not exist, or obscures the step or argument count.
-  Fix: rename declarations and uses per [STYLE.md's trailing-underscore guidelines](STYLE.md#trailing-underscores).
+  Fix: rename declarations and uses per [style.md's trailing-underscore guidelines](style.md#trailing-underscores).
 - Amber Flag: a data-member type is too long to preserve tabular member alignment.
   Problem: the member name and initializer no longer align with adjacent declarations, obscuring the composite layout.
   Fix: introduce a concise local `using` alias, then declare the member with that alias; place the alias immediately before the exposed data it supports.
@@ -90,7 +90,7 @@ Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
   Repeating the lookup exposes the lifetime policy and can select a different
   singleton specialization. Define one accessor in the owner's `.cc`,
   normally `T::instance()`, and route all callers through it. Preserve the
-  constructor and cleanup policy. See [Storage and lifetime](FRAMEWORK.md#storage-and-lifetime)
+  constructor and cleanup policy. See [Storage and lifetime](framework.md#storage-and-lifetime)
   for the rule for template-dependent singleton types.
 - Red Flag: `operator new` overload outside `ZmNHeap`, except for objects
   managed by `ZmSingleton` or `ZmSpecific`
@@ -140,7 +140,7 @@ Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
   Fix: use `ZmNHeap`-optimized buffer and queue-node management.
 - Amber Flag: heap allocation in hot paths or for scratch state.
   Problem: allocator latency and contention directly hurt tail latency and throughput.
-  Fix: use stack scratch such as `ZtScratch` and pass it through callbacks; I/O buffers are the exception, see [I/O ownership and lifecycle](IO.md).
+  Fix: use stack scratch such as `ZtScratch` and pass it through callbacks; I/O buffers are the exception, see [I/O ownership and lifecycle](io.md).
 - Red Flag: heap allocation without `ZmNHeap`, `ZmVHeap`, or `ZmNHeapID`,
   except for objects managed by `ZmSingleton` or `ZmSpecific`.
   Problem: allocation behavior becomes opaque and loses Z heap telemetry/tuning.

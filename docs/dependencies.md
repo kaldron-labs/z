@@ -7,33 +7,30 @@ libraries and pkg-config metadata, not just runtime packages. Z does not require
 Boost, Folly or BDE for its production libraries.
 
 For a fresh Linux checkout, see the [zinstall instructions](../README.md#install-z-on-linux).
-Run `./zconfig.sh` directly in an existing checkout. Setup checks tools on
-`PATH` and in standard user locations before offering to install missing
-prerequisites. Select `system` to use the distribution package manager with
-`sudo`, or `user` to install into your shared Micromamba environment and
-`$HOME/.local`. The Micromamba environment defaults to
-`$HOME/.local/share/mamba` and honors `MAMBA_ROOT_PREFIX`. A user-local setup
-can bootstrap Micromamba with `curl`. Use `-g` or `--global` to select
-system-wide installation in advance. Use `--non-interactive` alone for a
-dependency check without prompts.
+Run `./zconfig.sh` directly in an existing checkout. Setup checks all scopes
+for compatible dependencies. With no scope specified, it prompts in an
+interactive session and defaults to `local`. The `--non-interactive` option
+suppresses prompts and uses the same default.
+
+- `--scope local` installs missing dependencies under the checkout's `deps/`.
+- `--scope user` (`-u`) installs missing dependencies available in the
+  distribution's package repositories under `$HOME/.local`.
+- `--scope system` (`-s`) installs missing dependencies available in those
+  repositories with the distribution package manager through `sudo`.
+
+Setup installs dependencies outside the distribution repositories under
+`deps/` regardless of scope. Linux prefix installs use pinned source recipes
+or Micromamba packages. Setup links packaged files into the prefix's standard
+`bin`, `include`, `lib`, and `share` directories. Have an HTTPS-capable `curl`
+available to bootstrap prefix installs.
 
 For native Linux CMake builds, run `./scripts/setup-deps` with the component,
-profile, and suite selectors you intend to pass to CMake. It checks the
-required compiler, build tools, headers, libraries, and fixture programs.
-Add `--compiler gcc` for GCC and `--install` to review the system package
-list and choose an installation scope.
-If you use a custom SDK prefix, set `CMAKE_PREFIX_PATH` so setup and the build
-can discover it. Some optional interoperability fixtures and system headers
-may need to be provisioned manually as described below.
-
-On Debian-family systems, system-wide installation refreshes the APT package
-index and accepts package configuration defaults after your approval. If the
-configured repositories lack `libpcre3-dev`, setup builds the pinned PCRE
-fallback as your regular user and installs its runtime and development
-packages through APT.
+profile, and suite selectors you intend to pass to CMake. The command checks
+requirements. Pass `--scope` to also install missing requirements and
+`--compiler gcc` to check GCC. Use `CMAKE_PREFIX_PATH` for additional SDKs.
 
 ```sh
-./scripts/setup-deps --install -DZ_COMPONENTS=http -DZ_TEST_MODULES=zhttp
+./scripts/setup-deps --scope local -DZ_COMPONENTS=http -DZ_TEST_MODULES=zhttp
 ```
 
 For a pinned source fallback, fetch the verified archives into a local cache
@@ -82,7 +79,7 @@ To build Z and pinned dependency recipes from an offline Conan cache, see
   tools. Linux link flags request Zstandard-compressed debug sections.
 - The Windows PowerShell installer provisions a standalone MinGW-w64 UCRT
   toolchain and matching SDKs for CMake. For Linux-to-Windows CMake builds,
-  supply a target toolchain file and SDK. [Linux-to-Windows build guide](BUILD.md#linux-to-windows-cmake-configuration)
+  supply a target toolchain file and SDK. [Linux-to-Windows build guide](build.md#linux-to-windows-cmake-configuration)
 
 ## Required libraries
 
@@ -257,7 +254,7 @@ CREATE EXTENSION libz;
 ## Test, interoperability and benchmark dependencies
 
 These are not production codec/network dependencies. Install the tools for the
-suites you intend to run; [TESTING.md](TESTING.md) covers environment and ports.
+suites you intend to run; [testing.md](testing.md) covers environment and ports.
 
 | Dependency | Consumers / purpose |
 | --- | --- |

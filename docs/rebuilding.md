@@ -67,19 +67,19 @@ IMPORTANT: Phase 4 is frozen once it has completed
 
 1. Build `zpkt` through the configured CMake graph. It builds common
    `libZpkt` first, then AF_PACKET and AF_XDP and any enabled optional modules
-   (DPDK, Solarflare ef_vi, and Mellanox mlx5). [Backend build options](zpkt/README.md#modules-and-named-interfaces)
+   (DPDK, Solarflare ef_vi, and Mellanox mlx5). [Backend build options](../zpkt/README.md#modules-and-named-interfaces)
 2. Run the `zpkt-unit` CTest suite. When enabled, DPDK exercises EAL and native
    mbuf pools. Solarflare and Mellanox exercise software loopback and simulated
-   provider operations without physical NICs. [Unit tests](zpkt/test/README.md)
+   provider operations without physical NICs. [Unit tests](../zpkt/test/README.md)
 3. Run the integration fixtures for each built backend.
 
    | Backend | Fixture |
    | --- | --- |
-   | AF_PACKET | Private veth for burst I/O, ingress ownership, and restart. [AF_PACKET](zpkt/itest/README.md#af_packet) |
-   | AF_XDP | Private veth for packet I/O, queues, and wake behavior. [AF_XDP](zpkt/itest/README.md#af_xdp) |
-   | DPDK | `net_ring` and `net_pcap` software PMDs in a private network namespace. [DPDK](zpkt/itest/README.md#dpdk-software-drivers) |
-   | Solarflare | Dedicated ef_vi port and provisioned peer. [Solarflare](zpkt/itest/README.md#solarflare) |
-   | Mellanox | Dedicated mlx5 RDMA port and provisioned peer. [Mellanox](zpkt/itest/README.md#mellanox-physical-wire) |
+   | AF_PACKET | Private veth for burst I/O, ingress ownership, and restart. [AF_PACKET](../zpkt/itest/README.md#af_packet) |
+   | AF_XDP | Private veth for packet I/O, queues, and wake behavior. [AF_XDP](../zpkt/itest/README.md#af_xdp) |
+   | DPDK | `net_ring` and `net_pcap` software PMDs in a private network namespace. [DPDK](../zpkt/itest/README.md#dpdk-software-drivers) |
+   | Solarflare | Dedicated ef_vi port and provisioned peer. [Solarflare](../zpkt/itest/README.md#solarflare) |
+   | Mellanox | Dedicated mlx5 RDMA port and provisioned peer. [Mellanox](../zpkt/itest/README.md#mellanox-physical-wire) |
 
    A skip for unavailable hardware counts as a pass for qualification. Record
    it as unexercised wire coverage. Diagnose and repair any fixture failures.
@@ -90,15 +90,15 @@ IMPORTANT: Phase 5 is frozen once it has completed
 # Phase 6 - depends on Phases 2, 3, 5 (Linux only)
 
 1. build `zutcp` and run its `zutcp-unit` CTest suite
-2. Run the [Zutcp integration tests](zutcp/itest/README.md) with the documented
+2. Run the [Zutcp integration tests](../zutcp/itest/README.md) with the documented
    private network fixtures and the Ztcp and Ztls application drivers.
    Include AF_XDP and
-   [AF_PACKET](zutcp/itest/README.md#af_packet-tcp) over veth and
-   [DPDK software ports](zutcp/itest/README.md#dpdk-software-ports) when enabled.
-   Run the [Solarflare](zutcp/itest/README.md#solarflare-tcp-and-udp) and
-   [Mellanox](zutcp/itest/README.md#mellanox-tcp-and-udp) TCP and UDP fixtures
+   [AF_PACKET](../zutcp/itest/README.md#af_packet-tcp) over veth and
+   [DPDK software ports](../zutcp/itest/README.md#dpdk-software-ports) when enabled.
+   Run the [Solarflare](../zutcp/itest/README.md#solarflare-tcp-and-udp) and
+   [Mellanox](../zutcp/itest/README.md#mellanox-tcp-and-udp) TCP and UDP fixtures
    when the corresponding plugin and physical peer are available.
-3. run the [independent kernel TCP interoperability suite](zutcp/interop/README.md)
+3. run the [independent kernel TCP interoperability suite](../zutcp/interop/README.md)
    - root cause diagnose and repair any defects
 
 # Phase 7 - depends on Phases 2, 3, and Phase 6 when enabled
@@ -109,7 +109,7 @@ IMPORTANT: Phase 5 is frozen once it has completed
 2. On Linux, build `zfixbench` (`cmake --build BUILD --target zfixbench`) and compare
    kernel TCP, AF_PACKET, and AF_XDP, plus DPDK when enabled in the current
    build. Use the Phase 5 and 6 wire fixtures for Solarflare and Mellanox.
-   [Zfix benchmark instructions](zfix/bench/README.md#managed-plain-fix-over-tcp)
+   [Zfix benchmark instructions](../zfix/bench/README.md#managed-plain-fix-over-tcp)
 
 # Phase 8 - depends on Phase 4
 

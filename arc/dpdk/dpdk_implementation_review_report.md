@@ -29,7 +29,7 @@ report preserves the DPDK review without replacing those artifacts.
 | A1: exact file inventory | specified | Backend/build/test paths and affected consumer callers are enumerated in the brief. |
 | A2: buildable phases | specified | Four buildable checkpoints are in the brief. |
 | A3: queue provisioning | closed | Routine pool-derived queue setup subject to driver requirements; the entire Rx pool is available to the PMD. No reserved subset or new application sizing policy. |
-| A4: port lifecycle | resolved | EAL owns devices; instance exclusively uses a port, asynchronously gates/drains Rx then Tx per docs/IO.md, stops/releases it for reuse; destructive port close belongs to final EAL teardown. |
+| A4: port lifecycle | resolved | EAL owns devices; instance exclusively uses a port, asynchronously gates/drains Rx then Tx per docs/io.md, stops/releases it for reuse; destructive port close belongs to final EAL teardown. |
 | A5: receive segments | closed as separate design issue | Existing contiguous-frame contract applies. Size usable mbuf capacity for MTU/frame overhead and leave scatter/coalescing disabled; ordinary setup, not a new receive feature or rejection subsystem. |
 | A6: fixture mapping | specified; ownership resolved | Named backend coverage is in the brief, using the adopted destination Rx-pool fixture ownership. |
 | A7: consumer scope | resolved | Include Zutcp backend startup/restart. Preserve Linux routing/static neighbors with an explicit routing-interface/DPDK-port association; no new resolver or ARP/ND feature. |
@@ -106,7 +106,7 @@ Tx requests to MTU. The receive-segment question stays closed.
 * `Dpdk::EAL` owns the configured device registrations for its lifetime.
 * An instance acquires exclusive use of one named port; concurrent binding of
   another instance to that port fails with a structured error.
-* Instance teardown follows docs/IO.md: gate new ingress/timer/I/O work and
+* Instance teardown follows docs/io.md: gate new ingress/timer/I/O work and
   post an Rx drain continuation; from Rx post a Tx drain continuation; drain
   queued Tx and accepted device work on Tx, then complete queue retirement,
   stop the port and release exclusive use. Keep completion progress alive while

@@ -1,4 +1,4 @@
-# Formatting counterpart to docs/STYLE.md and docs/CPP.md (clang-format 22+).
+# Formatting counterpart to docs/style.md and docs/cpp.md (clang-format 22+).
 # Local code precedent takes priority; review formatter output before applying it.
 # clang-format cannot express size-dependent namespace indentation, flush friend
 # declarations, a constructor ':' alone on its line, or operator-specific spacing

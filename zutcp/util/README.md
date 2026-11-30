@@ -64,7 +64,7 @@ See the [DPDK bootstrap](../README.md#dpdk-device-selection) and
 
 ## Run a self-contained privileged interoperability check
 
-Install the [dependencies](../../docs/DEPENDENCIES.md) first. On a fresh Linux
+Install the [dependencies](../../docs/dependencies.md) first. On a fresh Linux
 release tree, configure and build this explicit closure unprivileged:
 
 ```sh
@@ -75,7 +75,7 @@ cmake --build build/packet --target zutcp-examples zutcp-integration-tests zutcp
 ```
 
 Reuse a build directory for its configured compiler and build type. Use a
-separate directory for sanitizer or profiling builds. See [BUILD.md](../../docs/BUILD.md).
+separate directory for sanitizer or profiling builds. See [build.md](../../docs/build.md).
 
 Run the privileged checks from the repository root:
 
@@ -108,7 +108,7 @@ The same launcher can run existing `zpkt/test` and `zpkt/itest` targets. A skipp
 privileged case is not a successful native/backend test. Required fixture tools
 include sudo/root, unshare, iproute2, ethtool, tcpdump, Bash, Python3 and zprove.
 The kernel must supply usable AF_XDP/BPF and namespace facilities; see
-[Linux packet prerequisites](../../docs/DEPENDENCIES.md#linux-packet-io).
+[Linux packet prerequisites](../../docs/dependencies.md#linux-packet-io).
 
 ## Use the endpoint tools on an owned topology
 

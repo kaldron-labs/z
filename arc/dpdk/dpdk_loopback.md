@@ -11,7 +11,7 @@ I’ll check the repository’s DPDK support and the upstream options for testin
 ## Activity
 
     $ rg -n -i 'dpdk|loopback' docs z.config configure.ac
-    docs/TESTING.md:68:- Network tests need permission to bind loopback TCP/UDP sockets and the ports
+    docs/testing.md:68:- Network tests need permission to bind loopback TCP/UDP sockets and the ports
     ✓ • 0ms
 
 ## Activity

@@ -23,7 +23,7 @@ producers to adopt the new writer's layout choices.
 
 The primary benefits are a single source of truth and dependency removal.
 Improved latency and reduced serialization overhead are measurable objectives,
-not assumptions. Follow `AGENTS.md` and the authoritative `docs/GUIDELINES.md`.
+not assumptions. Follow `AGENTS.md` and the authoritative `docs/guidelines.md`.
 
 ## Existing foundation
 

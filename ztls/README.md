@@ -224,7 +224,7 @@ keyring. [Vault tests](test/README.md) cover store variants and encrypted files.
 Run `make -C ztls test` from a configured build tree. See
 [test/README.md](test/README.md), [itest/README.md](itest/README.md) and
 [interop/README.md](interop/README.md) for vectors, transport fixtures and
-external peers. Environment and ports are centralized in [TESTING.md](../docs/TESTING.md).
+external peers. Environment and ports are centralized in [testing.md](../docs/testing.md).
 
 Outgoing TLS links resolve hostnames asynchronously and consume the resolver's
 terminal continuation before submitting a socket connect. Submitted DNS and TCP

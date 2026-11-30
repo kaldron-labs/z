@@ -161,7 +161,7 @@ sudo -n env ZPKT_MLX_IFACE=enp1s0 ZPKT_MLX_PEER_IFACE=enp2s0 \
 
 The test needs access to the mlx uverbs device, sufficient locked memory,
 permission to enter the peer namespace, and the raw socket and ingress
-privileges in [dependencies](../../docs/DEPENDENCIES.md#linux-packet-io).
+privileges in [dependencies](../../docs/dependencies.md#linux-packet-io).
 With all three variables absent the test reports a TAP skip and exits successfully. A partial or
 unusable fixture fails. The test reports the Rx burst depth and the mean of
 16 single-frame round trips across the software owners and cabled peer, with

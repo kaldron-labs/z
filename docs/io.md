@@ -1,6 +1,6 @@
 # I/O ownership and lifecycle
 
-Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
+Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 
 ## I/O errors
 All low-level I/O operations that can succeed, fail transiently and/or fail

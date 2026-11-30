@@ -1,6 +1,6 @@
 # Testing Z
 
-See [DEPENDENCIES.md](DEPENDENCIES.md) for build requirements and optional test
+See [dependencies.md](dependencies.md) for build requirements and optional test
 peers. Module `test/`, `itest/`, `interop/`, and `bench/` directories contain
 unit tests, integration tests, interoperability tooling, and benchmarks.
 Their READMEs describe individual entry points and coverage.
@@ -90,7 +90,7 @@ ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
   ctest --preset clang-asan -L '^zhttp-unit$' --output-on-failure
 ```
 
-See [GUIDELINES.md](GUIDELINES.md) for acceptance criteria. Compare performance
+See [guidelines.md](guidelines.md) for acceptance criteria. Compare performance
 with matching release builds. Record compiler, CPU, affinity and heap tuning.
 
 ## Environment and fixtures

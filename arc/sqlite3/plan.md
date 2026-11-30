@@ -24,7 +24,7 @@ does for PostgreSQL.
 
 This plan uses the current working-tree versions of `zdb/README.md`,
 `zdb/src/ZdbStore.hh`, `zdb/src/ZdbTypes.hh`, and `zdb_pq/src/ZdbPQ.{hh,cc}`.
-Implementation must follow `docs/GUIDELINES.md`; unrelated working-tree changes
+Implementation must follow `docs/guidelines.md`; unrelated working-tree changes
 must be preserved.
 
 ### Guideline constraints used throughout
@@ -67,7 +67,7 @@ than a final review checklist:
   This applies `General principles / No dogma`, `Audit flags / Algorithm and
   control flow`, and `Audit flags / Scope and cleanup`.
 
-The implementation review must use this complete `GUIDELINES.md / Audit flags`
+The implementation review must use this complete `guidelines.md / Audit flags`
 disposition; an item fails review if it introduces the prohibited shape:
 
 | Audit flag group | ZdbSL disposition |

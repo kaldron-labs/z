@@ -1,6 +1,6 @@
 # Z framework facilities
 
-Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
+Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 
 ## Leveraging Key Z Framework Capabilities
 
@@ -194,7 +194,7 @@ Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
     - they are referenced by raw pointer from the scheduler
   - `Timer`s must be cancelled with `del` before owner destruction during close/shutdown/stop to prevent stale pointer dereference
 #### Timer Teardown
-- timer teardown requires a 3-phase process, similar to [I/O teardown](IO.md#teardown)
+- timer teardown requires a 3-phase process, similar to [I/O teardown](io.md#teardown)
   1. cancel the timer (`ZmScheduler::del`) and set a flag preventing timer callbacks from doing further work
   2. post a teardown continuation on the thread to drain any late callbacks
   3. (in the continuation) complete the teardown with late callbacks drained

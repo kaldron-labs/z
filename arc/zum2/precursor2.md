@@ -146,7 +146,7 @@ worker.
 
 ## Framework audit contract
 
-Apply these GUIDELINES.md requirements to this precursor:
+Apply these guidelines.md requirements to this precursor:
 
 | Area | Required implementation |
 |---|---|

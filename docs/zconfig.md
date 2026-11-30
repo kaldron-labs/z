@@ -1,0 +1,32 @@
+`zconfig` options (both `.sh` and `.ps1`):
+- `--scope SCOPE`
+- `SCOPE` values:
+  - `system`: installs missing canonical dependencies for all users on local system
+  - `user`: installs missing canonical dependencies in user's environment (like `npm -g`)
+  - `local`: installs all missing dependencies in a local directory (default)
+- `-s` is short for `--scope system`
+- `-u` is short for `--scope user`
+
+default `z` clone location is `z` in current working directory (no change)
+
+Linux:
+- "canonical" means "available via package manager"
+- non-canonical dependencies are always installed with local scope
+- scopes:
+  - `system`: attempt `sudo` with appropriate package manager (`pacman`, `apt`, `dnf`, etc.), fail on error
+  - `user`: install in `~/.local/{bin,lib,share,...}`
+  - `local`: install in Z-specific `.local` (`.../z/deps/{bin,lib,share,...}`)
+- Z tests etc. run with path set to include all scopes
+
+Windows:
+- "canonical" means "available via winget"
+- non-canonical dependencies are always installed with local scope
+- scopes:
+  - `system`: attempt `winget --scope machine`, fail on error
+  - `user`: `winget --scope user`
+  - `local`: install in Z-specific `.local` (`.../z/deps/{bin,lib,share,...}`)
+- Z tests etc. run with path set to include all scopes
+
+Both installers accept the same scope options and pass the selected scope to
+`zconfig`. Without an explicit option, an interactive session prompts for
+scope with `local` as the default. `--non-interactive` suppresses the prompt.

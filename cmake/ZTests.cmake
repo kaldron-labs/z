@@ -107,7 +107,7 @@ function(z_add_selected_roles)
             OUTPUT_VARIABLE ZPROVE_JS OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
         endif()
         if(NOT EXISTS "${ZPROVE_JS}")
-          message(FATAL_ERROR "Selected test suites require zprove. See docs/DEPENDENCIES.md or set ZPROVE_JS.")
+          message(FATAL_ERROR "Selected test suites require zprove. See docs/dependencies.md or set ZPROVE_JS.")
         endif()
         execute_process(COMMAND "${Z_NODE_EXECUTABLE}" "${ZPROVE_JS}" --version
           RESULT_VARIABLE zprove_status OUTPUT_VARIABLE zprove_version ERROR_VARIABLE zprove_error)

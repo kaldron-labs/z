@@ -621,7 +621,7 @@ make test
 ```
 
 Release validation must use the repository-wide sequence required by
-`docs/GUIDELINES.md`:
+`docs/guidelines.md`:
 
 ```sh
 ./z.config /opt/z

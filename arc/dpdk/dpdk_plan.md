@@ -392,7 +392,7 @@ documented example configuration. No additional public pool APIs are authorized.
 ## Rebuild and verification sequence
 
 Use Clang release builds configured through `z.config`. Reuse compatible build
-products and batch rebuilds. Follow the [build guidance](../../docs/BUILD.md)
+products and batch rebuilds. Follow the [build guidance](../../docs/build.md)
 for a clean rebuild when establishing the release configuration or changing
 build mode. At each DPDK checkpoint refresh the dependency closure with a
 top-level build. Build changed libraries before their consumers and build each

@@ -37,7 +37,7 @@ docker run --rm --network none "zof-fixtures:$version" sh -ec '
 ```
 
 The command builds the FIX benchmark. Running its packet backends requires a
-suitable host and network fixture. See [Z networking tests](../../docs/TESTING.md).
+suitable host and network fixture. See [Z networking tests](../../docs/testing.md).
 
 ## Export and load the release images
 

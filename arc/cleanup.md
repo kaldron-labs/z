@@ -15,7 +15,7 @@ binaries are build outputs, not test residue.
 
 This is a source and `Makefile.am` audit of repository-owned `test`, `itest`,
 and `interop` programs and their shared fixtures. It does not claim a runtime
-inventory of every optional service or Docker combination. `docs/GUIDELINES.md`
+inventory of every optional service or Docker combination. `docs/guidelines.md`
 puts end-to-end tests in `itest`, permits native external harnesses in
 `interop`, and requires `make test` to run repository-owned test programs.
 

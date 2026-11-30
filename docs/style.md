@@ -1,6 +1,6 @@
 # Code layout and naming
 
-Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
+Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 
 ## Code style
 ### Header layout

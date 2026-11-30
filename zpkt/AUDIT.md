@@ -2,7 +2,7 @@
 
 Status: in progress. This is not a completed audit or acceptance report.
 Scope: all repository-owned source in `src`, `test`, `util`, and `itest`,
-against every flag in `../docs/AUDIT.md`. Repository source changes stay in `zpkt`.
+against every flag in `../docs/audit.md`. Repository source changes stay in `zpkt`.
 
 ## Receive/wake API correction — 2026-11-12
 

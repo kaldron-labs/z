@@ -7,8 +7,8 @@ formatting, time, encoding and ownership. Include individual headers as
 runtime and dynamically growing containers live in [Zm](../zm/README.md)
 and [Zt](../zt/README.md).
 
-See [Z, STL, Boost, Folly, BDE/NTF and Rust equivalents](../docs/Z_STL_BOOST_FOLLY_BDE_RUST.md#zu---framework-underlying-foundation)
-for feature comparisons, and the [container verb Rosetta stone](../docs/ROSETTA.md)
+See [Z, STL, Boost, Folly, BDE/NTF and Rust equivalents](../docs/z_stl_boost_folly_bde_rust.md#zu---framework-underlying-foundation)
+for feature comparisons, and the [container verb Rosetta stone](../docs/rosetta.md)
 for insertion, lookup, iteration and removal idioms.
 
 ## Forwarding, constants and type transformations
@@ -318,6 +318,6 @@ and [zu_time.h](https://github.com/kaldron-labs/z/blob/main/zu/src/zu_time.h) ex
 [`ZuTest`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuTest.hh#L255) and [`ZuTestUtil`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuTestUtil.hh) provide TAP output, static nested test counts and
 shared test-program utilities. Run `make -C zu test` from a configured build
 tree. The [test directory](test/) contains executable API examples and boundary
-cases. See the top-level [testing guide](../docs/TESTING.md) for environment,
-diagnostics and port allocations, and [dependencies](../docs/DEPENDENCIES.md)
+cases. See the top-level [testing guide](../docs/testing.md) for environment,
+diagnostics and port allocations, and [dependencies](../docs/dependencies.md)
 for build prerequisites.

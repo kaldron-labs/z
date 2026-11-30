@@ -140,7 +140,7 @@ Resolve the numbered open questions with the user; retain their numbers and reco
   - simplify the design as much as possible
   - do not overengineer
   - do not redundantly over-validate
-2. align each implementation element with `docs/GUIDELINES.md`
+2. align each implementation element with `docs/guidelines.md`
   - align all names to naming rules
   - check intended implementation against all audit flags
   - add references to specific guidelines that apply in each case
@@ -189,8 +189,8 @@ IMPORTANT
 - FOLLOW the "Detailed Design and Implementation Plan" section in `plan.md`
   - execute the plan phase by phase
 - Think deeply when executing the plan
-- Read `AGENTS.md`, `docs/GUIDELINES.md` and relevant EGM contracts to understand the existing codebase
-- Align with `AGENTS.md` and `docs/GUIDELINES.md`
+- Read `AGENTS.md`, `docs/guidelines.md` and relevant EGM contracts to understand the existing codebase
+- Align with `AGENTS.md` and `docs/guidelines.md`
 - This is an intentional breaking change: do not retain legacy compatibility
   - propagate API changes to dependent code
 - Re-use existing utilities, implementations, libraries and code modules as needed
@@ -231,7 +231,7 @@ Task Steps:
 1. Read `plan.md`
 2. Use version control to understand the code changes associated with implementing `plan.md`
 3. SCRUTINIZE the modified modules, functions and logic
-4. AUDIT code against `docs/GUIDELINES.md`, checking all audit flags: repair any findings
+4. AUDIT code against `docs/guidelines.md`, checking all audit flags: repair any findings
 5. UNIFY repeated code/logic by factoring out common code:
   - move common code to the most appropriate source file based on the structure and conventions of the existing codebase
 6. SIMPLIFY and shorten redundant/complex logic such as:
@@ -244,7 +244,7 @@ Task Steps:
 ### Detailed implementation audit
 
 act as a skeptical principal software engineer
-- audit the implementation of `plan.md` against **all** `docs/GUIDELINES.md` flags and guidelines
+- audit the implementation of `plan.md` against **all** `docs/guidelines.md` flags and guidelines
 - scrutinize all new in-memory containers
   - can they be replaced by better code algorithms?
   - can they be made leaner or simpler?
@@ -276,7 +276,7 @@ scrutinize link, session and connection state (member data):
   - unclean snapshots are permitted for telemetry, logging, etc.
 - evaluate if shared/contended data should be rx- or tx-owned and sharded:
   - shared/contended data should be minimized
-  - follow `docs/GUIDELINES.md` guidance in this regard
+  - follow `docs/guidelines.md` guidance in this regard
 - rx-owned, tx-owned and shared member data members should be:
   - grouped together largest to smallest
   - cache-line aligned in the usual way (refer to existing examples)

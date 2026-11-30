@@ -4,7 +4,7 @@ Configure the `packet` bundle and select any optional backends for the run.
 Use `make -C zpkt/test test` from the repository root, or select
 `-DZ_TEST_MODULES=zpkt`, build `zpkt-unit-tests`, and run the
 `zpkt-unit` CTest label. The build graph includes the common library and the
-enabled backends. Follow the [repository rebuild guide](../../REBUILD.md).
+enabled backends. Follow the [repository rebuild guide](../../docs/rebuilding.md).
 These TAP programs need no network privileges.
 
 * `ZpktRingTest`: queried layouts, capacity, descriptor/cursor wrap, exact and partial reservations,

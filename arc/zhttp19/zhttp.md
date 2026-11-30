@@ -23,7 +23,7 @@ The principal missing wire capability is outbound trailers: ordinary builders
 currently emit only initial fields. Extend existing production and completion
 paths using the implementation contracts below. They prescribe the API and
 owning paths without requiring a shared client/server producer rewrite.
-[GUIDELINES.md](docs/GUIDELINES.md) is authoritative, including ownership, allocation,
+[guidelines.md](../../docs/guidelines.md) is authoritative, including ownership, allocation,
 formatting and teardown rules. Propagate necessary API changes directly through
 affected dependents.
 
@@ -278,7 +278,7 @@ H2/H3 output if necessary; preserve pooled allocation tuning and avoid a
 whole-payload staging copy. Transport framing and encryption copies remain
 transport responsibilities.
 
-Follow GUIDELINES.md's Tx-stream contract: sticky `failed()`, explicit checked
+Follow guidelines.md's Tx-stream contract: sticky `failed()`, explicit checked
 `flush()` at completion, and false/result reporting for queue refusal. Allocation
 uses the framework heap failure path, without nullable-allocation checks or new
 exception handling. Partial output acceptance is not transactional rollback.

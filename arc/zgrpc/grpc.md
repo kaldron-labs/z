@@ -16,7 +16,7 @@ Neither the canonical gRPC runtime nor libprotobuf is a dependency.
 
 ## Basis and correspondence with existing libraries
 
-The design follows [GUIDELINES.md](docs/GUIDELINES.md), including its authoritative
+The design follows [guidelines.md](../../docs/guidelines.md), including its authoritative
 28-byte name limit, and the metadata/facet model in [zf/README.md](zf/README.md).
 Scope is gRPC protocol behavior and the endpoint capabilities now shared by
 Zrest and Zjrpc: bounded admission, deferred completion, typed replies,
@@ -687,7 +687,7 @@ Implement send-post admission in Zgrpc's `send`, only when dispatch to Tx is
 needed. Each call token holds a `ZmAtomic<unsigned>` pending-send counter and
 an immutable `maxQueue` snapshot. Colocate the counter with the token's other
 Tx-related member data, beginning that group with `alignas(Zm::CacheLineSize)`
-and separating it from Rx-owned data, per GUIDELINES.md's sharded member layout
+and separating it from Rx-owned data, per guidelines.md's sharded member layout
 rules. The counter alone is shared atomic admission accounting; it does not
 change ownership of the surrounding Tx state. Increment before allocating/posting
 the owning command. If the incremented count exceeds `maxQueue`, decrement it

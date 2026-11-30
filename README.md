@@ -2,8 +2,8 @@
 
 [![Packaging qualification](https://github.com/kaldron-labs/z/actions/workflows/source-release.yml/badge.svg?branch=main)](https://github.com/kaldron-labs/z/actions/workflows/source-release.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
-[![C++23](https://img.shields.io/badge/C%2B%2B-23-00599C?logo=cplusplus)](docs/CPP.md)
-[![Platforms: Linux and Windows](https://img.shields.io/badge/Platforms-Linux%20%7C%20Windows-4c1)](docs/BUILD.md)
+[![C++23](https://img.shields.io/badge/C%2B%2B-23-00599C?logo=cplusplus)](docs/cpp.md)
+[![Platforms: Linux and Windows](https://img.shields.io/badge/Platforms-Linux%20%7C%20Windows-4c1)](docs/build.md)
 
 Z is a vertically integrated C++ framework for latency-sensitive applications
 and services: from vocabulary types, intrusive containers and NUMA-aware memory
@@ -23,24 +23,24 @@ and headers with versioned shared libraries/DLLs. Development is active;
 individual module documentation describes supported protocol profiles and
 limitations.
 
-[Build dependencies](docs/DEPENDENCIES.md) · [Testing and environment setup](docs/TESTING.md) ·
+[Build dependencies](docs/dependencies.md) · [Testing and environment setup](docs/testing.md) ·
 [Repository guidance map](AGENTS.md)
 
 Find equivalents for familiar APIs and compare their tradeoffs in the
-[Z, STL, Boost, Folly, BDE/NTF and Rust comparison guide](docs/Z_STL_BOOST_FOLLY_BDE_RUST.md#contents).
+[Z, STL, Boost, Folly, BDE/NTF and Rust comparison guide](docs/z_stl_boost_folly_bde_rust.md#contents).
 
 Agentic software engineering is a game changer: Z reinvents multiple wheels, intentionally, for efficient vertical integration. Built with Codex, Elephant/Goldfish Model and Devlayer.
 
 Development guidance is split by task; start with the map and read the relevant
 documents:
 
-- [Engineering principles](docs/GUIDELINES.md): performance priorities and target systems.
-- [Build and development](docs/BUILD.md): module layout, commands, verification and PR conventions.
-- [C++ rules](docs/CPP.md): language idioms, constraints and portability.
-- [Code style](docs/STYLE.md): header layout, indentation, class shape and naming.
-- [Framework facilities](docs/FRAMEWORK.md): Z types, storage, concurrency and other APIs.
-- [I/O ownership](docs/IO.md): Rx/Tx sharding, handoffs, lifetime and teardown.
-- [Audit flags and fixes](docs/AUDIT.md): audit scope, repair procedure and review criteria.
+- [Engineering principles](docs/guidelines.md): performance priorities and target systems.
+- [Build and development](docs/build.md): module layout, commands, verification and PR conventions.
+- [C++ rules](docs/cpp.md): language idioms, constraints and portability.
+- [Code style](docs/style.md): header layout, indentation, class shape and naming.
+- [Framework facilities](docs/framework.md): Z types, storage, concurrency and other APIs.
+- [I/O ownership](docs/io.md): Rx/Tx sharding, handoffs, lifetime and teardown.
+- [Audit flags and fixes](docs/audit.md): audit scope, repair procedure and review criteria.
 
 Individual modules may also provide a `GUIDELINES.md` with library-specific rules.
 
@@ -239,7 +239,7 @@ cmake --install ..\z-build\clang-release
 From the checkout, run `./zconfig.sh` on Linux or `.\zconfig.ps1` in PowerShell.
 Both accept the same options. Use `-g` or `--global` to install missing
 dependencies system-wide. Use `--non-interactive` by itself to require existing
-dependencies and suppress prompts. [Build guide](docs/BUILD.md) · [Dependency inventory](docs/DEPENDENCIES.md)
+dependencies and suppress prompts. [Build guide](docs/build.md) · [Dependency inventory](docs/dependencies.md)
 
 ### Use an SDK or contributor image
 
@@ -290,4 +290,4 @@ module libraries. Start with the [reflection examples](zf/README.md),
 [HTTP applications](zhttp/README.md), [REST examples](zrest/example/), or
 [database lifecycle](zdb/README.md). Module `example/` directories contain
 runnable programs. Test commands, fixture services, logs and port assignments
-are in [TESTING.md](docs/TESTING.md).
+are in [testing.md](docs/testing.md).

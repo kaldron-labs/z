@@ -364,14 +364,14 @@ MxPlugin stop waits for pending setup before the Tx/backend drain. No blocking r
 lookup or independent protocol owner thread belongs on the packet path.
 
 Reuse Clang/debug/ASan for development and acceptance with leak detection enabled.
-Apply `../REBUILD.md` dependency order, freezes, batching and build reuse with the
+Apply `../docs/rebuilding.md` dependency order, freezes, batching and build reuse with the
 author's ASan override; avoid unnecessary clean builds. Separate optional release
 profiling and any non-ASan Memcheck build from the active development tree.
 
 # zutcp supplementary guidelines
 
 These guidelines are the audit checklist for code changes in `zutcp`.  They
-supplement the repo-wide rules in `../GUIDELINES.md`; follow both when editing
+supplement the repo-wide rules in `../docs/guidelines.md`; follow both when editing
 or reviewing `zutcp` code.  Implementation discovery and source navigation live
 in `README.md`.
 
