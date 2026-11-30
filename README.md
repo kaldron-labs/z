@@ -239,10 +239,8 @@ in the Components menu to enter a comma-separated list. Command-line options
 skip the corresponding prompts.
 Both installers and configuration scripts accept `--scope system` (`-s`),
 `--scope user` (`-u`), and `--scope local`. Use `--non-interactive` to
-suppress prompts. It uses local scope when no scope is supplied. On Linux,
-unattended configuration requires the dependencies to be available already.
-It reports missing prerequisites and exits. To provision them interactively,
-run `./zconfig.sh` in a terminal.
+skip the configuration prompts. Setup still installs missing dependencies
+using the supplied scope, defaulting to `local`.
 
 | Scope | Linux | Windows |
 | --- | --- | --- |

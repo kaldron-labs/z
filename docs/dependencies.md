@@ -10,8 +10,8 @@ For a fresh Linux checkout, see the [zinstall instructions](../README.md#install
 Run `./zconfig.sh` directly in an existing checkout. Setup checks all scopes
 for compatible dependencies. With no scope specified, it prompts in an
 interactive session and defaults to `local`. With `--non-interactive` or
-without a terminal on standard input, Linux configuration checks the same
-locations and exits with a list of any missing prerequisites.
+without a terminal on standard input, Linux configuration uses the supplied
+scope or `local` and installs missing prerequisites without setup prompts.
 
 - `--scope local` installs missing dependencies under the checkout's `deps/`.
 - `--scope user` (`-u`) installs missing dependencies available in the

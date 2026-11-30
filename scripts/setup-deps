@@ -3,12 +3,11 @@ set -eu
 
 usage() {
   cat <<'HELP'
-Usage: setup-deps [--check] [--scope system|user|local] [--compiler gcc|clang] [-DNAME=VALUE ...]
+Usage: setup-deps [--scope system|user|local] [--compiler gcc|clang] [-DNAME=VALUE ...]
        setup-deps fetch --cache DIRECTORY DEPENDENCY...
        setup-deps build --cache DIRECTORY --prefix DIRECTORY [--jobs N] DEPENDENCY...
 Check the native Linux prerequisites for a Z CMake selection.
   --scope SCOPE         Install missing prerequisites in system, user, or local
-  --check               Check without installing, using scope for dependency lookup
   --compiler COMPILER   Select clang (default) or gcc
   -DNAME=VALUE          Pass a CMake build type, component, profile, or role selection
   --cmake-only          Check CMake before resolving a build selection
@@ -23,7 +22,6 @@ die() {
 
 prepare_selection() {
   install=
-  provision=yes
   compiler=clang
   count=$#
   while [ "$count" -gt 0 ]; do
@@ -34,7 +32,6 @@ prepare_selection() {
       -h|--help) usage; exit 0 ;;
       --cmake-only) check_only=cmake ;;
       --ninja-only) check_only=ninja ;;
-      --check) provision=no ;;
       --scope)
         [ "$count" -gt 0 ] || die '--scope requires a value'
         install=$1
@@ -341,7 +338,6 @@ ensure() {
   missing=$(missing_capabilities "$@")
   [ -n "$missing" ] || return 0
   printf 'Missing prerequisites:\n%s\n' "$missing" >&2
-  [ "$provision" = yes ] || die 'install the missing prerequisites before running unattended configuration'
   [ -n "$install" ] || die 'provision these prerequisites or rerun with --scope'
   requested=
   user_capabilities=
