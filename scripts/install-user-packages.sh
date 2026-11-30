@@ -3,7 +3,14 @@ set -eu
 
 install_prefix=$1
 shift
-prefix=$install_prefix/.packages
+prefix=$install_prefix/pkg
+lock=$install_prefix/.pkg.lock
+# Existing environments can contain absolute paths to their installed prefix.
+if [ ! -f "$prefix/conda-meta/history" ] &&
+   [ -f "$install_prefix/.packages/conda-meta/history" ]; then
+  prefix=$install_prefix/.packages
+  lock=$install_prefix/.packages.lock
+fi
 root=${XDG_CACHE_HOME:-$HOME/.cache}/zof/mamba
 local_bin=$root/bin
 PATH="$local_bin:$PATH"
@@ -25,7 +32,7 @@ if ! command -v micromamba >/dev/null 2>&1; then
   mv -f "$staged" "$local_bin/micromamba"
 fi
 mkdir -p -- "$install_prefix"
-exec 9>"$install_prefix/.packages.lock"
+exec 9>"$lock"
 flock 9
 operation=create
 if [ -f "$prefix/conda-meta/history" ]; then operation=install; fi
@@ -82,13 +89,14 @@ for directory in bin include lib lib64 share; do
   [ -d "$prefix/$directory" ] || continue
   find "$prefix/$directory" \( -type f -o -type l \) -exec sh -c '
     install_prefix=$1
-    shift
+    prefix=$2
+    shift 2
     for source do
-      target=$install_prefix/${source#"$install_prefix/.packages/"}
+      target=$install_prefix/${source#"$prefix/"}
       if [ ! -e "$target" ] && [ ! -L "$target" ]; then
         mkdir -p -- "${target%/*}"
         ln -s -- "$source" "$target" || [ -e "$target" ] || [ -L "$target" ] || exit 1
       fi
     done
-  ' sh "$install_prefix" {} +
+  ' sh "$install_prefix" "$prefix" {} +
 done

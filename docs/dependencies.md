@@ -22,9 +22,12 @@ scope or `local` and installs missing prerequisites without setup prompts.
 Setup installs dependencies outside the distribution repositories under
 `deps/`. Node and Python packages use their own package managers and the
 scope rules below. Linux prefix installs use pinned source recipes
-or Micromamba packages. Setup links packaged files into the prefix's standard
-`bin`, `include`, `lib`, and `share` directories. Have an HTTPS-capable `curl`
-available to bootstrap prefix installs.
+or Micromamba packages. New Micromamba environments live in `deps/pkg` for
+local scope and `$HOME/.local/pkg` for user scope. Setup links packaged files
+into the parent prefix's standard `bin`, `include`, `lib`, and `share`
+directories. Existing `.packages` environments are reused at their original
+paths because installed files can contain absolute paths. Have an HTTPS-capable
+`curl` available to bootstrap prefix installs.
 
 For native Linux CMake builds, run `./scripts/setup-deps` with the component,
 profile, and suite selectors you intend to pass to CMake. The command checks

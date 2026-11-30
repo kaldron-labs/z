@@ -261,7 +261,7 @@ case $destination in
 esac
 [ ! -e "$clone_path" ] && [ ! -L "$clone_path" ] ||
   die "cannot claim new destination: $destination"
-PATH="$HOME/.local/.packages/bin:$HOME/.local/bin:$PATH"
+PATH="$HOME/.local/pkg/bin:$HOME/.local/.packages/bin:$HOME/.local/bin:$PATH"
 export PATH
 local_git=no
 if ! git --version >/dev/null 2>&1; then
@@ -280,7 +280,7 @@ if ! git --version >/dev/null 2>&1; then
         curl -fsSL 'https://raw.githubusercontent.com/kaldron-labs/z/main/scripts/install-user-packages.sh' -o "$bootstrap" &&
           sh "$bootstrap" "$prefix" git
       ) || die "Git installation failed in $prefix."
-      PATH="$prefix/.packages/bin:$prefix/bin:$PATH" ;;
+      PATH="$prefix/pkg/bin:$prefix/.packages/bin:$prefix/bin:$PATH" ;;
   esac
   git --version >/dev/null 2>&1 || die 'Git is still unavailable after installation.'
 fi

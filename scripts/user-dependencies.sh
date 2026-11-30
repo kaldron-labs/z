@@ -4,7 +4,7 @@ z_local_prefix=$source_root/deps
 
 use_user_dependencies() {
   for z_prefix in "$z_user_prefix" "$z_local_prefix"; do
-    for z_bin in "$z_prefix/bin" "$z_prefix/.packages/bin"; do
+    for z_bin in "$z_prefix/bin" "$z_prefix/.packages/bin" "$z_prefix/pkg/bin"; do
       [ -d "$z_bin" ] || continue
       case ":$PATH:" in
         *":$z_bin:"*) ;;

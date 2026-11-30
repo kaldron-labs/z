@@ -547,7 +547,9 @@ provision_python_packages() {
   # Some distribution interpreters ship ensurepip separately.
   sh "$source_root/scripts/install-user-packages.sh" "$z_local_prefix" python ||
     die 'could not provision Python for the checkout virtual environment'
-  "$z_local_prefix/.packages/bin/python3" -I "$helper" --scope "$install" "$@" ||
+  python=$z_local_prefix/pkg/bin/python3
+  [ -x "$python" ] || python=$z_local_prefix/.packages/bin/python3
+  "$python" -I "$helper" --scope "$install" "$@" ||
     die 'Python package installation failed'
 }
 
