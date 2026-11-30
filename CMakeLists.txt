@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.25)
 
-include(cmake/ZDependencyEnvironment.cmake)
+include(cmake/ZDependencyEnv.cmake)
 
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" Z_VERSION LIMIT_COUNT 1)
 project(zof VERSION "${Z_VERSION}" LANGUAGES C CXX)
