@@ -41,12 +41,12 @@ translation units. `zfbmapexport` writes a handwritten map schema and payload;
 changed payload for the handwritten checker. These run under `zflatctest` and
 `make -C zfb/itest test`.
 Runtime artifacts belong to its `ZiTestResidue` directory; build-time generated
-files and exporter artifacts are covered by Automake cleanup rules.
+files and exporter artifacts stay in the CMake build directory.
 
 ```sh
-make -C zfb/src -j4
-make -C zfb/itest -j4
-make -C zfb/itest test
+./zconfig.sh --components fb --integration-modules zfb --build-dir ../z-fb-build
+cmake --build ../z-fb-build --target zfb-integration-tests
+ctest --test-dir ../z-fb-build -L '^zfb-integration$' --output-on-failure
 ```
 
 `zfbroot` and its extension/reference-base variants compile generated owning
