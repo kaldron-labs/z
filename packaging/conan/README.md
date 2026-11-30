@@ -35,3 +35,7 @@ export the corresponding recipe as `z-binutils` or `z-openssl`. Select the
 providers with `binutils_provider=conan` or `openssl_provider=conan`.
 The Windows recipe uses the native MinGW-w64 SDK provisioned by
 `scripts/setup-windows-tools.ps1`.
+
+The recipe metadata lists the licenses for the supported component selections.
+Each binary package carries the root license and the installed notices of its
+selected libraries in `licenses/`.

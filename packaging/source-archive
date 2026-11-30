@@ -84,6 +84,7 @@ def main():
         "packaging/dependencies/zprove/package-lock.json",
         "zm/src/LICENSE.MersenneTwister",
         "ztls/src/engine/LICENSE.Apache-2.0", "ztls/src/engine/NOTICE.txt",
+        "zdf/src/LICENSE.GPL-3.0", "zdf/src/LICENSE.GCC-exception-3.1", "zdf/src/NOTICE.txt",
         *(f"packaging/tests/foundation/{name}" for name in ("CMakeLists.txt", "main.cc", "sample.cf")),
         *(f"{pguint}/{name}" for name in ("Makefile", "LICENSE", "generate.py")),
         *(f"zpkt/{backend}/CMakeLists.txt" for backend in ("afp", "xdp", "dpdk", "sf", "mlx")),

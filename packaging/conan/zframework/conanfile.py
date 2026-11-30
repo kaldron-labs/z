@@ -12,7 +12,10 @@ from conan.tools.gnu import PkgConfigDeps
 
 class ZFramework(ConanFile):
     name = "zframework"
-    license = "MIT"
+    license = (
+        "MIT, BSD-3-Clause, Apache-2.0, "
+        "GPL-3.0-or-later WITH GCC-exception-3.1, LicenseRef-IBM-HRL"
+    )
     package_type = "shared-library"
     settings = "os", "arch", "compiler", "build_type"
     options = {
@@ -116,7 +119,12 @@ class ZFramework(ConanFile):
 
     def package(self):
         CMake(self).install()
-        copy(self, "LICENSE", self.source_folder, Path(self.package_folder) / "licenses")
+        package = Path(self.package_folder)
+        licenses = package / "licenses"
+        copy(self, "LICENSE", self.source_folder, licenses)
+        for directory in (package / "share/doc").glob("libzframework-*"):
+            if directory.is_dir():
+                copy(self, "*", directory, licenses / directory.name)
 
     def package_info(self):
         self.cpp_info.set_property("cmake_find_mode", "none")

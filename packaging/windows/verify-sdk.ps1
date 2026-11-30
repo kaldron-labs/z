@@ -48,6 +48,11 @@ try {
         'libzframework-tls/LICENSE.Apache-2.0' = 'ztls/src/engine/LICENSE.Apache-2.0'
         'libzframework-tls/NOTICE.txt' = 'ztls/src/engine/NOTICE.txt'
     }
+    if ($manifest.build.components -ccontains 'df') {
+        foreach ($filename in 'LICENSE.GPL-3.0', 'LICENSE.GCC-exception-3.1', 'NOTICE.txt') {
+            $notices["libzframework-df/$filename"] = "zdf/src/$filename"
+        }
+    }
     foreach ($notice in $notices.GetEnumerator()) {
         $installed = Join-Path $sdk "share/doc/$($notice.Key)"
         if (!(Test-Path -LiteralPath $installed -PathType Leaf) -or

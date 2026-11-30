@@ -1,0 +1,19 @@
+ZdfStatsTree.hh contains an adaptation of the GNU libstdc++ order statistics
+tree. The source header carries the following copyright and license terms.
+
+Copyright (C) 2005-2020 Free Software Foundation, Inc.
+GPL version 3 or later with the GCC Runtime Library Exception, version 3.1.
+See LICENSE.GPL-3.0 and LICENSE.GCC-exception-3.1.
+
+LicenseRef-IBM-HRL
+
+Copyright (C) 2004 Ami Tavory and Vladimir Dreizin, IBM-HRL.
+
+Permission to use, copy, modify, sell, and distribute this software
+is hereby granted without fee, provided that the above copyright
+notice appears in all copies, and that both that copyright notice
+and this permission notice appear in supporting documentation. None
+of the above authors, nor IBM Haifa Research Laboratories, make any
+representation about the suitability of this software for any
+purpose. It is provided "as is" without express or implied
+warranty.

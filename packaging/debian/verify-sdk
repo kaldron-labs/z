@@ -78,6 +78,11 @@ done < "$scratch/packages"
 cmp "$source/zm/src/LICENSE.MersenneTwister" /usr/share/doc/libzframework-m/LICENSE.MersenneTwister
 cmp "$source/ztls/src/engine/LICENSE.Apache-2.0" /usr/share/doc/libzframework-tls/LICENSE.Apache-2.0
 cmp "$source/ztls/src/engine/NOTICE.txt" /usr/share/doc/libzframework-tls/NOTICE.txt
+if grep -Fxq libzframework-df "$scratch/packages"; then
+  for notice in LICENSE.GPL-3.0 LICENSE.GCC-exception-3.1 NOTICE.txt; do
+    cmp "$source/zdf/src/$notice" "/usr/share/doc/libzframework-df/$notice"
+  done
+fi
 plugin=$(dpkg-query -L zframework-pkt-afp | grep '/libZpkt_afp\.so$')
 verify_consumer packet -DZ_PACKET_CHECK_UTCP=OFF -DZ_PACKET_BACKENDS=afp \
   "-DZ_PACKET_PLUGIN_DIR=$(dirname -- "$plugin")"
