@@ -7,7 +7,6 @@ ifneq ($(z_entry_dir),$(z_source_dir))
   z_make_module := $(word 1,$(z_entry_path))
   z_make_suite := $(word 2,$(z_entry_path))
 endif
-Z_BUILD_DIR ?= $(z_source_dir)/build/clang-release
 z_make_parallelism = $(if $(filter -j% --jobserver%,$(MAKEFLAGS)),,-j8)
 
 .PHONY: all test itest z-cmake-all z-cmake-test z-cmake-itest

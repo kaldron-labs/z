@@ -3,6 +3,7 @@
 ## Checkout and update
 
 - Both installers clone when the destination is absent. For an existing Z Git checkout, pull from its configured upstream using `git pull --ff-only --no-rebase`, then configure. Reject destinations that do not contain a Z checkout and stop if Git cannot update it.
+- After native Linux setup succeeds, Make entry points in the checkout use that build without a separate configuration step. An explicit `Z_BUILD_DIR` takes precedence.
 
 ## Dependency setup on Linux and Windows
 

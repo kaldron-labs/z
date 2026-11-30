@@ -196,7 +196,8 @@ sh ./zinstall.sh --directory ./z-dev --depth 10 --scope user
 
 With the default checkout and Clang configuration, build and install from the
 source root. Add the dependency prefixes to your shell's `PATH` if you need
-tools such as CMake or Make there. The default Z install prefix is `$HOME/.local`.
+tools such as CMake or Make there. Plain `make` builds the configuration
+selected during setup. The default Z install prefix is `$HOME/.local`.
 
 ```sh
 cd z

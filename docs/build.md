@@ -30,7 +30,9 @@ To provision specific suites, use the `consumer` profile with selectors such
 as `--integration-modules` or `--interop-modules`.
 From a module root, `make test` and `make itest` select that module's suites.
 From its `test`, `itest`, or `interop` directory, `make test` selects that suite.
-`Z_BUILD_DIR` selects a configured directory other than `build/clang-release`. Use `make -j1` to run serially.
+Make uses the build directory selected by the last successful native
+`zconfig.sh` run. Set `Z_BUILD_DIR` to use another configured directory. Use
+`make -j1` to run serially.
 
 | Profile (`Z_BUILD_PROFILE`) | Roles enabled by default for selected components |
 | --- | --- |

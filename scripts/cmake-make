@@ -7,18 +7,48 @@ die() {
 }
 
 mode=$1
-build=$2
+build=${2:-}
 module=${3-}
 suite_directory=${4-}
 source_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
 # shellcheck source=scripts/user-dependencies.sh
 . "$source_root/scripts/user-dependencies.sh"
 use_user_dependencies
+
+is_checkout_cache() {
+  configured_source=$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$1")
+  [ -n "$configured_source" ] &&
+    [ "$(CDPATH= cd -- "$configured_source" 2>/dev/null && pwd -P)" = "$source_root" ]
+}
+
+is_native_build_cache() {
+  [ -r "$1" ] && is_checkout_cache "$1" &&
+    grep -Fxq 'CMAKE_GENERATOR:INTERNAL=Ninja' "$1" &&
+    ! grep -Eq '^Z_CONFIG_TARGET:[^=]*=Windows$' "$1"
+}
+
+if [ -z "$build" ]; then
+  selected=$source_root/build/.z-build-dir
+  if [ -r "$selected" ]; then IFS= read -r build < "$selected" || build=; fi
+fi
+if [ -z "$build" ]; then
+  default=$source_root/build/clang-release
+  if is_native_build_cache "$default/CMakeCache.txt"; then
+    build=$default
+  else
+    # Older configurations have no recorded selection. Reuse a single native
+    # Ninja build in the checkout when its location is unambiguous.
+    for candidate in "$source_root"/build/*/CMakeCache.txt; do
+      is_native_build_cache "$candidate" || continue
+      [ -z "$build" ] || die "Multiple configured builds under $source_root/build. Select one with Z_BUILD_DIR."
+      build=${candidate%/*}
+    done
+    [ -n "$build" ] || die "No configured Linux Ninja build found under $source_root/build. Use Z_BUILD_DIR to select an external build."
+  fi
+fi
 cache=$build/CMakeCache.txt
-[ -r "$cache" ] || die "Configure $build using zconfig.sh or select a configured build with Z_BUILD_DIR."
-configured_source=$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$cache")
-[ -n "$configured_source" ] &&
-  [ "$(CDPATH= cd -- "$configured_source" && pwd -P)" = "$source_root" ] ||
+[ -r "$cache" ] || die "No CMake cache found in $build. Select an existing build with Z_BUILD_DIR."
+is_checkout_cache "$cache" ||
   die "$build is configured for a different source tree."
 grep -Fxq 'CMAKE_GENERATOR:INTERNAL=Ninja' "$cache" ||
   die 'The source-root Make entry points require a CMake Ninja build.'

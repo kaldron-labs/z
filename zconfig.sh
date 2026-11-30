@@ -97,7 +97,8 @@ prepare_dependencies --cmake-only
 use_user_dependencies
 
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/z-configure.XXXXXXXX")
-trap 'rm -rf -- "$scratch"' EXIT
+build_selection=
+trap 'rm -rf -- "$scratch"; if [ -n "$build_selection" ]; then rm -f -- "$build_selection"; fi' EXIT
 trap 'exit 1' HUP INT TERM
 cmake "-DZ_CLI_SOURCE=$source_root" "-DZ_CLI_CWD=$(pwd -P)" "-DZ_CLI_OUTPUT=$scratch" \
   -P "$source_root/cmake/ZConfigureCLI.cmake" -- "$@"
@@ -126,3 +127,12 @@ cmake "$@" "-DZ_DEPENDENCY_PREFIX_PATH=${CMAKE_PREFIX_PATH-}" \
   "-DZ_DEPENDENCY_PKG_CONFIG_PATH=${PKG_CONFIG_PATH-}" \
   "-DZ_DEPENDENCY_PYTHON_EXECUTABLE=$z_python" \
   "-DZ_DEPENDENCY_PKG_CONFIG=$z_pkg_config_env"
+
+# Record only a successful native configuration. An external build can also
+# be configured with a read-only source checkout and selected via Z_BUILD_DIR.
+if [ "$target" = "$host" ] && mkdir -p -- "$source_root/build" 2>/dev/null &&
+   build_selection=$(mktemp "$source_root/build/.z-build-dir.XXXXXXXX" 2>/dev/null); then
+  printf '%s\n' "$build_dir" > "$build_selection"
+  mv -fT -- "$build_selection" "$source_root/build/.z-build-dir"
+  build_selection=
+fi
