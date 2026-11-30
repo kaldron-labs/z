@@ -11,7 +11,6 @@ default `z` clone location is `z` in current working directory (no change)
 
 Linux:
 - "canonical" means "available via package manager"
-- non-canonical dependencies are always installed with local scope
 - scopes:
   - `system`: attempt `sudo` with appropriate package manager (`pacman`, `apt`, `dnf`, etc.), fail on error
   - `user`: install in `~/.local/{bin,lib,share,...}`
@@ -30,3 +29,12 @@ Windows:
 Both installers accept the same scope options and pass the selected scope to
 `zconfig`. Without an explicit option, an interactive session prompts for
 scope with `local` as the default. `--non-interactive` suppresses the prompt.
+
+Node package dependencies:
+- if requested scope is either `system` or `user`, node packages are installed with `user` scope (`npm -g` or `pnpm -g`)
+- probe the node package manager, preferring `pnpm` to `npm`
+- install `local` scope node package dependencies in `.../z/deps/npm` or `.../z/deps/pnpm` (depending on the node package manager)
+
+Python package dependencies:
+- if requested scope is either `system` or `user`, probe for a user-local venv in the path that should be used as `user` scope, falling back to `local` scope
+- install `local` scope python packages in a venv named `.../z/deps/python`
