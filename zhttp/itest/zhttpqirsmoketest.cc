@@ -427,9 +427,10 @@ static void testH3MultiFile()
   ZuCHECK(server > 0, "H3 server forked");
 
   ZtString<> cmd;
-  cmd << "TESTCASE=http3 REQUESTS='https://localhost:" << port <<
-    "/a.bin https://localhost:" << port <<
-    "/nested/b.bin https://localhost:" << port <<
+  // The QIR HTTP/3 server binds IPv4. localhost can resolve to ::1 first.
+  cmd << "TESTCASE=http3 REQUESTS='https://127.0.0.1:" << port <<
+    "/a.bin https://127.0.0.1:" << port <<
+    "/nested/b.bin https://127.0.0.1:" << port <<
     "/c.bin' ZHTTP_QIR_DOWNLOADS=" << downloads <<
     " ZHTTP_QIR_CA=" << certPath <<
     " QLOGDIR=" << qlogDir <<
@@ -437,7 +438,7 @@ static void testH3MultiFile()
 
   bool ok = runStatus(cmd, 0);
   bool stopped = stopServer_(server);
-  ZuCHECK(ok, "H3 hostname client downloaded files and exited cleanly");
+  ZuCHECK(ok, "H3 client downloaded files and exited cleanly");
   ZuCHECK(stopped, "H3 server stopped");
 
   ZtString<> dst0, dst1, dst2;
