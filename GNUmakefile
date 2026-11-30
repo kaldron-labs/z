@@ -3,7 +3,7 @@
 z_source_dir := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 z_entry_dir := $(abspath $(dir $(firstword $(MAKEFILE_LIST))))
 ifneq ($(z_entry_dir),$(z_source_dir))
-  z_entry_path := $(subst /, ,$(patsubst $(z_source_dir)/%,%,$(z_entry_dir)))
+  z_entry_path := $(subst /, ,$(subst $(z_source_dir)/,,$(z_entry_dir)))
   z_make_module := $(word 1,$(z_entry_path))
   z_make_suite := $(word 2,$(z_entry_path))
 endif
