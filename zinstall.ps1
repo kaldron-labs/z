@@ -8,8 +8,10 @@ Clone Z into a new directory and configure it.
   --directory DIRECTORY  Checkout directory (default: ./z)
   --depth DEPTH           Clone depth (default: 1)
   --compiler gcc|clang   Compiler family (default: clang)
-  -g, --global           Install missing dependencies system-wide
-  --non-interactive      Disable prompts and use provisioned tools
+  --scope SCOPE          Install missing dependencies in system, user, or local
+  -s                    Select system scope
+  -u                    Select user scope
+  --non-interactive      Disable prompts (scope defaults to local)
   -h, --help              Show this help
 '@
 }
@@ -19,6 +21,9 @@ function Find-ZGit {
     foreach ($scope in 'HKCU:', 'HKLM:') {
         $install = Get-ItemPropertyValue -LiteralPath "$scope\Software\GitForWindows" -Name InstallPath -ErrorAction SilentlyContinue
         if ($install) { $candidates += Join-Path $install 'cmd/git.exe' }
+    }
+    foreach ($root in (Join-Path $env:LOCALAPPDATA 'Microsoft/WinGet'), (Join-Path $env:ProgramFiles WinGet)) {
+        $candidates += Join-Path $root 'Links/git.exe'
     }
     foreach ($programs in (Join-Path $env:LOCALAPPDATA 'Programs'), $env:ProgramFiles) {
         $candidates += Join-Path $programs 'Git/cmd/git.exe'
@@ -74,7 +79,7 @@ $depth = '1'
 $compiler = ''
 $position = 0
 $unattended = $false
-$globalInstall = $false
+$scope = ''
 $parseOptions = $true
 try {
     for ($i = 0; $i -lt $args.Count; ++$i) {
@@ -82,10 +87,11 @@ try {
         if ($parseOptions) {
             if ($arg -ceq '--' ) { $parseOptions = $false; continue }
             if ($arg -cin @('-h', '--help')) { Show-ZInstallUsage; exit 0 }
-            if ($arg -cin @('-g', '--global')) { $globalInstall = $true; continue }
+            if ($arg -ceq '-s') { $scope = 'system'; continue }
+            if ($arg -ceq '-u') { $scope = 'user'; continue }
             if ($arg -ceq '--non-interactive') { $unattended = $true; continue }
-            if ($arg -cin @('--directory', '--depth', '--compiler')) {
-                if ($i + 1 -ge $args.Count -or !$args[$i + 1] -or $args[$i + 1] -like '--*') {
+            if ($arg -cin @('--directory', '--depth', '--compiler', '--scope')) {
+                if ($i + 1 -ge $args.Count -or !$args[$i + 1] -or $args[$i + 1] -like '-*') {
                     throw "$arg requires a value"
                 }
                 $arg = "$arg=$($args[++$i])"
@@ -103,7 +109,12 @@ try {
                 if ($compiler -cnotin 'gcc', 'clang') { throw 'compiler must be gcc or clang' }
                 continue
             }
-            if ($arg -like '--*') { throw "unknown option: $arg" }
+            if ($arg.StartsWith('--scope=', [StringComparison]::Ordinal)) {
+                $scope = $arg.Substring(8)
+                if ($scope -cnotin 'system', 'user', 'local') { throw 'scope must be system, user, or local' }
+                continue
+            }
+            if ($arg -like '-*') { throw "unknown option: $arg" }
         }
         switch ($position++) {
             0 { $destination = $arg }
@@ -131,50 +142,54 @@ try {
     if (!$unattended -and ![Console]::IsInputRedirected) {
         $edited = Read-Host "Clone directory [$destination]"
         if ($edited) { $destination = $edited }
+        if (!$scope) { $scope = Read-Host 'Dependency scope [local] (system/user/local)' }
     }
+    if (!$scope) { $scope = 'local' }
+    if ($scope -cnotin 'system', 'user', 'local') { throw 'scope must be system, user, or local' }
+    $clonePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($destination)
+    if (Test-Path -LiteralPath $clonePath) { throw "cannot claim new destination: $destination" }
     $git = Find-ZGit
     if ($git) {
         Write-Host "Using installed Git at $git"
-    } else {
-        if ($globalInstall) {
-            $scope = 'system'
-        } elseif ($unattended -or [Console]::IsInputRedirected) {
-            throw 'Git is required. Install it and rerun zinstall.ps1.'
-        } else {
-            $scope = Read-Host 'Install missing Git? [user/system/no]'
-        }
-        if ($scope -eq 'global') { $scope = 'system' }
-        if ($scope -notin 'user', 'system') { throw 'Git installation declined' }
+    } elseif ($scope -ne 'local') {
         $appAlias = Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/winget.exe'
         $winget = Get-Command winget.exe, $appAlias -CommandType Application -ErrorAction SilentlyContinue |
             Select-Object -First 1
-        if ($winget) {
-            $scopeValue = if ($scope -eq 'system') { 'machine' } else { 'user' }
-            & $winget.Source install --id Git.Git --exact --source winget --scope $scopeValue --architecture x64 `
-                --silent --disable-interactivity --accept-source-agreements --accept-package-agreements | Out-Host
-            if (!$LASTEXITCODE) {
-                $git = Find-ZGit
-                if (!$git) { throw 'WinGet installed Git.Git, but git.exe was not found' }
-            } elseif ($LASTEXITCODE -notin 0x8A150010, 0x8A150014, 0x8A150017) {
-                throw "WinGet could not install Git.Git for scope $scopeValue ($LASTEXITCODE)"
-            }
-        }
-        if (!$git) {
-            $programs = if ($scope -eq 'system') { $env:ProgramFiles } else { Join-Path $env:LOCALAPPDATA Programs }
-            $git = Install-ZGit (Join-Path $programs 'Portable Tools')
+        if (!$winget) { throw "WinGet is required for $scope scope. Install App Installer or select local scope." }
+        $scopeValue = if ($scope -eq 'system') { 'machine' } else { 'user' }
+        & $winget.Source install --id Git.Git --exact --source winget --scope $scopeValue --architecture x64 `
+            --silent --disable-interactivity --accept-source-agreements --accept-package-agreements | Out-Host
+        if (!$LASTEXITCODE) {
+            $git = Find-ZGit
+            if (!$git) { throw 'WinGet installed Git.Git, but git.exe was not found' }
+        } elseif ($LASTEXITCODE -notin 0x8A150014, 0x8A150017) {
+            throw "WinGet could not install Git.Git for scope $scopeValue ($LASTEXITCODE)"
         }
     }
-    $env:PATH = "$(Split-Path -Parent $git);$env:PATH"
-    $clonePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($destination)
-    if (Test-Path -LiteralPath $clonePath) { throw "cannot claim new destination: $destination" }
+
     [void] (New-Item -ItemType Directory -Path $clonePath)
-    & $git clone --depth $depth -- https://github.com/kaldron-labs/z $clonePath
-    if ($LASTEXITCODE) { throw "Git clone failed for $destination" }
+    $cloneTarget = $clonePath
+    if (!$git) {
+        $git = Install-ZGit (Join-Path $clonePath deps)
+        $cloneTarget = Join-Path $clonePath ('.checkout-' + [Guid]::NewGuid().ToString('N'))
+    }
+    $env:PATH = "$(Split-Path -Parent $git);$env:PATH"
+    try {
+        & $git clone --depth $depth -- https://github.com/kaldron-labs/z $cloneTarget
+        if ($LASTEXITCODE) { throw "Git clone failed for $destination" }
+        if ($cloneTarget -ne $clonePath) {
+            Get-ChildItem -LiteralPath $cloneTarget -Force |
+                Move-Item -Destination $clonePath -ErrorAction Stop
+        }
+    } finally {
+        if ($cloneTarget -ne $clonePath -and (Test-Path -LiteralPath $cloneTarget)) {
+            Remove-Item -LiteralPath $cloneTarget -Recurse -Force
+        }
+    }
     Push-Location -LiteralPath $clonePath
     try {
-        $options = @()
+        $options = @("--scope=$scope")
         if ($compiler) { $options += "--compiler=$compiler" }
-        if ($globalInstall) { $options += '--global' }
         if ($unattended) { $options += '--non-interactive' }
         & ./zconfig.ps1 @options
         if ($LASTEXITCODE) { exit $LASTEXITCODE }

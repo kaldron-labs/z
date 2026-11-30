@@ -27,6 +27,7 @@ function(z_add_fix_schema_tests test define failure first last)
       "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/${test}.cc"
       "-DDEFINITION=${definition}" "-DEXPECTED=${failure}" "-DSHOULD_COMPILE=${should_compile}"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/compile-schema.cmake")
+    z_set_test_dependency_path("${test}-${case}")
     set_tests_properties("${test}-${case}" PROPERTIES LABELS zfix-unit)
   endforeach()
 endfunction()

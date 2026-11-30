@@ -147,6 +147,12 @@ function(z_add_selected_roles)
   endif()
 endfunction()
 
+function(z_set_test_dependency_path target)
+  foreach(directory IN LISTS Z_DEPENDENCY_TEST_BIN_PATH)
+    set_property(TEST "${target}" APPEND PROPERTY ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${directory}")
+  endforeach()
+endfunction()
+
 function(z_register_tap_test target)
   add_dependencies("${Z_ROLE_TARGET}" "${target}")
   get_target_property(runner "${target}" Z_TAP_RUNNER)
@@ -159,8 +165,9 @@ function(z_register_tap_test target)
     "$<TARGET_GENEX_EVAL:${target},$<TARGET_PROPERTY:${target},Z_TAP_FILES>>"
     COMMAND_EXPAND_LISTS)
   set_tests_properties("${target}" PROPERTIES LABELS "z${Z_TEST_COMPONENT}-${Z_ROLE}" SKIP_RETURN_CODE 77)
+  z_set_test_dependency_path("${target}")
   if(Z_ASAN AND NOT WIN32)
-    set_tests_properties("${target}" PROPERTIES ENVIRONMENT_MODIFICATION
+    set_property(TEST "${target}" APPEND PROPERTY ENVIRONMENT_MODIFICATION
       "LSAN_OPTIONS=string_append::suppressions=${PROJECT_SOURCE_DIR}/.lsan-suppressions")
   endif()
 endfunction()

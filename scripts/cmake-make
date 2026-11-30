@@ -10,12 +10,15 @@ mode=$1
 build=$2
 module=${3-}
 suite_directory=${4-}
-source=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+source_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
+# shellcheck source=scripts/user-dependencies.sh
+. "$source_root/scripts/user-dependencies.sh"
+use_user_dependencies
 cache=$build/CMakeCache.txt
 [ -r "$cache" ] || die "Configure $build using zconfig.sh or select a configured build with Z_BUILD_DIR."
 configured_source=$(sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$cache")
 [ -n "$configured_source" ] &&
-  [ "$(CDPATH= cd -- "$configured_source" && pwd -P)" = "$source" ] ||
+  [ "$(CDPATH= cd -- "$configured_source" && pwd -P)" = "$source_root" ] ||
   die "$build is configured for a different source tree."
 grep -Fxq 'CMAKE_GENERATOR:INTERNAL=Ninja' "$cache" ||
   die 'The source-root Make entry points require a CMake Ninja build.'
@@ -65,7 +68,7 @@ export Z_CMAKE_MAKE_MODE=$mode
 export Z_CMAKE_MAKE_MODULE=$module
 export Z_CMAKE_MAKE_SUITE=$suite_directory
 status=0
-cmake -S "$source" -B "$build" || status=$?
+cmake -S "$source_root" -B "$build" || status=$?
 if [ "$status" -ne 0 ]; then
   test_dependency_hint
   exit "$status"

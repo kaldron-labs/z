@@ -4,9 +4,10 @@
 
 Use `./zconfig.ps1` for normal development. It checks `PATH` and the user and
 system program directories for compatible native tools. It uses installed
-SDKs visible through pkg-config or `CMAKE_PREFIX_PATH`. Choose an installation
-scope if prerequisites are missing, or pass `--global` to select the system
-scope. WinGet installs the standard tool packages when available. Clang is the
+SDKs visible through pkg-config or `CMAKE_PREFIX_PATH`. Setup defaults
+to `--scope local` and installs missing dependencies under the checkout's
+`deps/` directory. For packages available through WinGet, select `--scope user`
+or `--scope system` to install with WinGet. Clang is the
 default and `--compiler gcc` selects GCC. Both use MinGW-w64 UCRT. Setup checks
 the compiler bundle’s CMake for a known WinLibs patch that breaks SDK paths
 containing spaces. Kitware CMake supports those paths. Setup fills missing

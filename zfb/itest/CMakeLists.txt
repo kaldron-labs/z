@@ -27,13 +27,13 @@ function(z_fb_export stem)
   add_custom_command(OUTPUT "${stem}.fbs" "${stem}.rootbytes.fbs" "${stem}.rootbitmap.fbs"
     BYPRODUCTS "${stem}.bfbs" "${stem}.contract" "${stem}.manifest" "${stem}.bin"
       "${stem}.point.bin" "${stem}.wide.bin" "${stem}.bytes.bin" "${stem}.none.bin"
-    COMMAND "$<TARGET_FILE:${save}>" ${ARGN} "${stem}" DEPENDS "${save}" VERBATIM)
+    COMMAND ${Z_DEPENDENCY_COMMAND} "$<TARGET_FILE:${save}>" ${ARGN} "${stem}" DEPENDS "${save}" VERBATIM)
 endfunction()
 z_fb_export("${original}")
 z_fb_export("${facet}" --facet)
 add_custom_command(OUTPUT "${map}.fbs"
   BYPRODUCTS "${map}.bfbs" "${map}.bin"
-  COMMAND "$<TARGET_FILE:${map_export}>" "${map}" DEPENDS "${map_export}" VERBATIM)
+  COMMAND ${Z_DEPENDENCY_COMMAND} "$<TARGET_FILE:${map_export}>" "${map}" DEPENDS "${map_export}" VERBATIM)
 
 function(z_fb_generate result stem schema)
   cmake_parse_arguments(PARSE_ARGV 3 options "ALT" "REF;EXPORT" "DEPENDS")
@@ -55,7 +55,7 @@ function(z_fb_generate result stem schema)
   get_filename_component(directory "${out}/${stem}" DIRECTORY)
   add_custom_command(OUTPUT "${out}/${header}" "${out}/${source}"
     COMMAND "${CMAKE_COMMAND}" -E make_directory "${directory}"
-    COMMAND "$<TARGET_FILE:${flatc}>" "${schema}" -o "${stem}" ${args}
+    COMMAND ${Z_DEPENDENCY_COMMAND} "$<TARGET_FILE:${flatc}>" "${schema}" -o "${stem}" ${args}
     WORKING_DIRECTORY "${out}"
     DEPENDS "${flatc}" "${schema}" ${options_DEPENDS} VERBATIM)
   set("${result}" "${out}/${header};${out}/${source}" PARENT_SCOPE)

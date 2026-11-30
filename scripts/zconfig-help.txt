@@ -23,13 +23,15 @@ Configure Z in a separate Ninja build directory.
   --zutcp                      Enable the user-mode TCP stack on Linux
   --pkt-packet, --pkt-xdp      Enable a Linux packet backend
   --pkt-dpdk                   Enable DPDK; -K disables it
-  --pkt-mlx, --pkt-sf          Enable Mellanox (-M) or Solarflare (-s)
+  --pkt-mlx, --pkt-sf          Enable Mellanox (-M) or Solarflare
   --brotli                    Enable TLS Brotli support
   --pgext                     Enable PostgreSQL server extensions
   --net-filter                 Enable network filtering; -F
   --qlog                      Enable QUIC qlog; -Q
   --no-FLAG                   Disable a boolean option
-  -g, --global                Install missing dependencies system-wide
-  --non-interactive           Disable prompts and use provisioned dependencies
+  --scope SCOPE               Install missing dependencies in system, user, or local
+  -s                          Select system scope
+  -u                          Select user scope
+  --non-interactive           Disable prompts (scope defaults to local)
   -h, --help                  Show this help
 Lists accept commas or semicolons. Scalar options accept a separate or attached value.

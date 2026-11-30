@@ -14,6 +14,12 @@
     "sha256": "07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65",
     "executable": "ninja.exe"
   },
+  "python": {
+    "url": "https://api.nuget.org/v3-flatcontainer/python/3.13.17/python.3.13.17.nupkg",
+    "sha256": "dce409744b088f94c6e37ba41f8100c384c27e029e843237364c602d30d475e5",
+    "executable": "tools/python.exe",
+    "paths": ["tools"]
+  },
   "perl": {
     "url": "https://github.com/StrawberryPerl/Perl-Dist-Strawberry/releases/download/SP_54231_64bit/strawberry-perl-5.42.3.1-64bit-portable.zip",
     "sha256": "6a081a811781c30aca51dbc036afd93092af91e3297901f02c17043795a10690",

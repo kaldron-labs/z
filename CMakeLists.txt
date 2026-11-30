@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
+include(cmake/ZDependencyEnvironment.cmake)
+
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" Z_VERSION LIMIT_COUNT 1)
 project(zof VERSION "${Z_VERSION}" LANGUAGES C CXX)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS VERSION)
@@ -23,6 +25,12 @@ include(cmake/ZComponents.cmake)
 include(cmake/ZDependencies.cmake)
 include(cmake/ZTargets.cmake)
 include(cmake/ZTests.cmake)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  foreach(directory IN LISTS Z_DEPENDENCY_LINK_PATH)
+    add_link_options("LINKER:-rpath-link,${directory}")
+  endforeach()
+endif()
 
 set(Z_CMAKE_MAKE_MODE "$ENV{Z_CMAKE_MAKE_MODE}")
 set(Z_CMAKE_MAKE_SUITE "$ENV{Z_CMAKE_MAKE_SUITE}")

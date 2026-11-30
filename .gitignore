@@ -20,6 +20,7 @@ Makefile
 !zgrpc/interop/dotnet/Makefile
 tags
 /logs/
+/deps/
 **/__pycache__/
 *.pyc
 *.tmp

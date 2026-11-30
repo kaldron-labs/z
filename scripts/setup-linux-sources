@@ -81,6 +81,10 @@ compile() (
     tar -xf "$archive" --strip-components=1 -C "$work"
   fi
   cd "$work"
+  source_prefix=$prefix
+  case "$name:$prefix" in
+    binutils:*[[:space:]]*|ck:*[[:space:]]*) source_prefix=$work/install ;;
+  esac
   case $name in
     openssl)
       ./Configure --prefix="$prefix" --libdir=lib shared
@@ -88,16 +92,44 @@ compile() (
       make install_sw
       install -D -m 0644 LICENSE.txt "$prefix/share/licenses/openssl/LICENSE.txt" ;;
     binutils)
+      binutils_linker=${LD:-$("${CC:-cc}" -print-prog-name=ld 2>/dev/null || :)}
+      case $binutils_linker in
+        *[[:space:]]*)
+          export Z_BFD_LINKER="$binutils_linker"
+          cat >"$work/linker-wrapper" <<'SH'
+#!/bin/sh
+exec "$Z_BFD_LINKER" "$@"
+SH
+          chmod 755 "$work/linker-wrapper"
+          export LD="$work/linker-wrapper" ;;
+      esac
       mkdir build
       cd build
-      ../configure --prefix="$prefix" --enable-shared --enable-install-libiberty \
+      # Zm links the installed libiberty archive into a shared library.
+      CFLAGS="${CFLAGS:--g -O2} -fPIC" ../configure --prefix="$source_prefix" --enable-shared --enable-install-libiberty \
         --disable-gdb --disable-gprofng --disable-sim --disable-werror
-      make -j"$jobs"
-      make install
+      if [ "${Z_BINUTILS_LIBRARIES_ONLY:-0}" = 1 ]; then
+        make -j"$jobs" MAKEINFO=true all-bfd all-libiberty all-libsframe
+        make MAKEINFO=true install-bfd install-libiberty install-libsframe
+      else
+        make -j"$jobs"
+        make install
+      fi
       install -D -m 0644 ../COPYING3 "$prefix/share/licenses/binutils/COPYING3"
       install -D -m 0644 ../COPYING.LIB "$prefix/share/licenses/binutils/COPYING.LIB" ;;
     ck)
-      ./configure --prefix="$prefix"
+      ck_compiler=$(command -v "${CC:-cc}")
+      case $ck_compiler in
+        *[[:space:]]*)
+          export Z_CK_COMPILER="$ck_compiler"
+          cat >"$work/cc" <<'SH'
+#!/bin/sh
+exec "$Z_CK_COMPILER" "$@"
+SH
+          chmod 755 "$work/cc"
+          export CC="$work/cc" ;;
+      esac
+      ./configure --prefix="$source_prefix"
       make -j"$jobs"
       make install
       install -D -m 0644 LICENSE "$prefix/share/licenses/ck/LICENSE" ;;
@@ -135,6 +167,29 @@ compile() (
       cp -P -- "$platform"/lib/ciul/libciul.so* "$prefix/lib/"
       install -m 0644 ../LICENSE ../LICENSES-ALL "$prefix/share/licenses/onload/" ;;
   esac
+  if [ "$source_prefix" != "$prefix" ]; then
+    case $name in
+      binutils)
+        # Libtool's install command splits destinations containing spaces.
+        # Relocate installed ELF files before publishing the staged prefix.
+        for library in "$source_prefix"/lib/*.so "$source_prefix"/lib/*.so.*; do
+          [ -f "$library" ] && [ ! -L "$library" ] || continue
+          patchelf --set-rpath '$ORIGIN' "$library"
+        done
+        for program in "$source_prefix"/bin/*; do
+          [ -f "$program" ] && [ ! -L "$program" ] || continue
+          if patchelf --print-rpath "$program" >/dev/null 2>&1; then
+            patchelf --set-rpath '$ORIGIN/../lib' "$program"
+          fi
+        done
+        rm -f -- "$source_prefix"/lib/*.la ;;
+      ck)
+        sed -i -e 's|^prefix=.*|prefix=${pcfiledir}/../..|' \
+          -e 's|^includedir=.*|includedir=${prefix}/include|' \
+          -e 's|^libdir=.*|libdir=${prefix}/lib|' "$source_prefix/lib/pkgconfig/ck.pc" ;;
+    esac
+    cp -a --remove-destination "$source_prefix/." "$prefix"
+  fi
   printf 'Installed %s %s at %s\n' "$name" "$version" "$prefix"
 )
 

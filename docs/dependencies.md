@@ -19,7 +19,8 @@ suppresses prompts and uses the same default.
   repositories with the distribution package manager through `sudo`.
 
 Setup installs dependencies outside the distribution repositories under
-`deps/` regardless of scope. Linux prefix installs use pinned source recipes
+`deps/`. Node and Python packages use their own package managers and the
+scope rules below. Linux prefix installs use pinned source recipes
 or Micromamba packages. Setup links packaged files into the prefix's standard
 `bin`, `include`, `lib`, and `share` directories. Have an HTTPS-capable `curl`
 available to bootstrap prefix installs.
@@ -32,6 +33,16 @@ requirements. Pass `--scope` to also install missing requirements and
 ```sh
 ./scripts/setup-deps --scope local -DZ_COMPONENTS=http -DZ_TEST_MODULES=zhttp
 ```
+
+Node packages such as zprove use pnpm when available and npm otherwise.
+System and user scope both install missing packages for the current user
+using `pnpm -g` or `npm -g`. Local scope installs them under the checkout's
+`deps/pnpm` or `deps/npm`, respectively.
+
+Python packages use a user-owned virtual environment on `PATH` in system
+and user scope. When no user environment is available, setup creates
+`deps/python`. Local scope always uses that checkout virtual environment.
+The configured build and tests use the selected interpreter.
 
 For a pinned source fallback, fetch the verified archives into a local cache
 first. The build command uses those archives and installs into the prefix you
@@ -253,6 +264,13 @@ CREATE EXTENSION libz;
 ```
 
 ## Test, interoperability and benchmark dependencies
+
+`zconfig` determines prerequisites from the selected components, build profile,
+and explicit suite selectors. The default `consumer` profile checks production
+build requirements. Enabling a test suite adds that suite's prerequisites. For
+example, a consumer build of Zhttp requires its TLS libraries. A containerized
+QUIC interoperability run gets external peers such as quiche from the QIR
+configuration for that run.
 
 These are not production codec/network dependencies. Install the tools for the
 suites you intend to run; [testing.md](testing.md) covers environment and ports.

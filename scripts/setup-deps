@@ -3,12 +3,11 @@ set -eu
 
 usage() {
   cat <<'HELP'
-Usage: setup-deps [--install|-g|--global] [--compiler gcc|clang] [-DNAME=VALUE ...]
+Usage: setup-deps [--scope system|user|local] [--compiler gcc|clang] [-DNAME=VALUE ...]
        setup-deps fetch --cache DIRECTORY DEPENDENCY...
        setup-deps build --cache DIRECTORY --prefix DIRECTORY [--jobs N] DEPENDENCY...
 Check the native Linux prerequisites for a Z CMake selection.
-  --install             Offer to install missing prerequisites
-  -g, --global          Install missing dependencies system-wide using sudo
+  --scope SCOPE         Install missing prerequisites in system, user, or local
   --compiler COMPILER   Select clang (default) or gcc
   -DNAME=VALUE          Pass a CMake build type, component, profile, or role selection
   --cmake-only          Check CMake before resolving a build selection
@@ -22,7 +21,7 @@ die() {
 }
 
 prepare_selection() {
-  install=no
+  install=
   compiler=clang
   count=$#
   while [ "$count" -gt 0 ]; do
@@ -33,8 +32,13 @@ prepare_selection() {
       -h|--help) usage; exit 0 ;;
       --cmake-only) check_only=cmake ;;
       --ninja-only) check_only=ninja ;;
-      -g|--global) install=system ;;
-      --install) install=yes ;;
+      --scope)
+        [ "$count" -gt 0 ] || die '--scope requires a value'
+        install=$1
+        shift
+        count=$((count - 1))
+        ;;
+      --scope=*) install=${option#*=} ;;
       --compiler)
         [ "$count" -gt 0 ] || die '--compiler requires a value'
         compiler=$1
@@ -53,6 +57,7 @@ prepare_selection() {
       *) die "unknown option: $option" ;;
     esac
   done
+  case $install in ''|system|user|local) ;; *) die 'scope must be system, user, or local' ;; esac
   if [ -n "${check_only-}" ]; then
     ensure "$check_only"
     return
@@ -63,6 +68,7 @@ prepare_selection() {
     *) die "unsupported compiler: $compiler" ;;
   esac
   ensure "$compiler" cmake ninja make
+  use_scope_python "${install:-local}"
   use_cmake_pkg_config_prefixes
   selection=$(cmake "$@" -DCMAKE_SYSTEM_NAME=Linux -P "$source_root/cmake/ResolveBuild.cmake") ||
     die 'cannot resolve the requested CMake selection'
@@ -109,7 +115,8 @@ link_cpp() {
   # Honor conventional shell SDK flags supplied by the caller.
   "$cxx" -std=gnu++23 ${CPPFLAGS-} -I"$z_local_prefix/include" -I"$z_user_prefix/include" \
     -x c++ - -x none ${LDFLAGS-} -L"$z_local_prefix/lib" -L"$z_local_prefix/lib64" \
-    -L"$z_user_prefix/lib" -L"$z_user_prefix/lib64" "$@" -o "$probe/exe" \
+    -L"$z_user_prefix/lib" -L"$z_user_prefix/lib64" \
+    "-Wl,-rpath-link,$z_local_prefix/lib" "-Wl,-rpath-link,$z_user_prefix/lib" "$@" -o "$probe/exe" \
     >"$probe/compiler.log" 2>&1
 }
 
@@ -129,7 +136,7 @@ CPP
     make)
       case $(make --version 2>/dev/null) in 'GNU Make '*) return 0 ;; *) return 1 ;; esac
       ;;
-    pkg-config) have "$pkg_config" ;;
+    pkg-config) "$pkg_config" --version ;;
     openssl-cli) have openssl ;;
     dbus-daemon) have dbus-daemon ;;
     dbus-devel) "$pkg_config" --exists dbus-1 ;;
@@ -148,7 +155,8 @@ CPP
       [ "$go_major" -gt 1 ] ||
         { [ "$go_major" -eq 1 ] && [ "$go_minor" -ge "$minimum_go_minor" ]; } ;;
     iproute2) have ip ;;
-    time) [ -x /usr/bin/time ] ;;
+    time) [ -x /usr/bin/time ] || [ -x "$z_local_prefix/bin/time" ] || [ -x "$z_user_prefix/bin/time" ] ;;
+    node) have_node && { COREPACK_ENABLE_NETWORK=0 pnpm --version >/dev/null 2>&1 || have npm; } ;;
     zprove) have_node && node "$source_root/scripts/setup-zprove.mjs" --find ;;
     ck) "$pkg_config" --exists 'ck >= 0.6' ;;
     hwloc) "$pkg_config" --exists 'hwloc >= 2' ;;
@@ -183,7 +191,7 @@ int main() { return 0; }
 CPP
       ;;
     binutils)
-      link_cpp -lbfd -liberty <<'CPP'
+      link_cpp -fPIC -shared -Wl,--no-undefined -liberty -lbfd <<'CPP'
 #define PACKAGE Zm
 #include <bfd.h>
 extern "C" char *cplus_demangle(const char *, int);
@@ -250,7 +258,8 @@ packages_for() {
     cmake) packages='cmake|cmake|cmake|cmake' ;;
     ninja) packages='ninja-build|ninja-build|ninja|ninja' ;;
     make) packages='make|make|make|make' ;;
-    zprove) packages='nodejs npm|nodejs npm|nodejs npm|nodejs npm' ;;
+    node) packages='nodejs npm|nodejs npm|nodejs npm|nodejs npm' ;;
+    zprove) return 0 ;;
     pkg-config) packages='pkgconf|pkgconf-pkg-config|pkgconf|/usr/bin/pkg-config' ;;
     binutils) packages='binutils-dev libiberty-dev|binutils-devel libiberty-devel|binutils|binutils-devel' ;;
     ck) packages='libck-dev|ck-devel|libck|libck-devel' ;;
@@ -286,6 +295,7 @@ packages_for() {
     python-cryptography) packages='python3-cryptography|python3-cryptography|python-cryptography|python3-cryptography' ;;
     python-tomli) packages='python3-tomli|python3-tomli|python-tomli|python3-tomli' ;;
     timeout) printf '%s\n' coreutils; return ;;
+    time) packages='time|time|time|time' ;;
     openonload|quickfix|grpc-go-generators) return 0 ;;
     *) printf '%s\n' "$1"; return ;;
   esac
@@ -298,106 +308,165 @@ missing_capabilities() {
   done
 }
 
-install_debian_packages() {
-  sudo apt-get --error-on=any update ||
-    die 'APT could not refresh its package index. Restore package repository access and rerun setup-deps.'
-  if printf '%s\n' "$requested" | grep -qx libpcre3-dev; then
-    candidate=$(LC_ALL=C apt-cache policy libpcre3-dev | sed -n 's/^  Candidate: //p')
-    if [ -z "$candidate" ] || [ "$candidate" = '(none)' ]; then
-      set -- $(printf '%s\n' "$requested" | sed '/^libpcre3-dev$/d')
-      sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -- "$@" ca-certificates curl dpkg-dev file gcc make xz-utils || return 1
-      "$source_root/scripts/setup-deps" fetch --cache "$probe/dependencies" pcre || return 1
-      "$source_root/scripts/setup-deps" build --cache "$probe/dependencies" \
-        --prefix "$probe/pcre" --jobs 1 pcre || return 1
-      cmake -S "$source_root/packaging/debian/pcre" -B "$probe/pcre-build" -G Ninja \
-        -DCMAKE_INSTALL_PREFIX=/usr "-DZ_PCRE_PREFIX=$probe/pcre" \
-        '-DZ_DEBIAN_MAINTAINER=Huw Rogers <hrogers@kaldron.io>' || return 1
-      cpack --config "$probe/pcre-build/CPackConfig.cmake" -B "$probe/packages" || return 1
-      sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -- "$probe/packages/"*.deb
-      return
-    fi
+prepare_user_apt_index() {
+  if [ -n "$apt_lists" ] ||
+    find /var/lib/apt/lists -maxdepth 1 -name '*_Packages*' -print -quit 2>/dev/null | grep -q .; then
+    return
   fi
-  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -- $requested
+  apt_lists=$probe/apt-lists
+  mkdir -p "$apt_lists/partial"
+  apt-get -o "Dir::State::Lists=$apt_lists" -o "APT::Sandbox::User=$(id -un)" \
+    -o Debug::NoLocking=true --error-on=any update ||
+    die 'APT could not read the configured package repositories.'
+}
+
+package_available() {
+  case $manager in
+    apt-get)
+      LC_ALL=C apt-cache ${apt_lists:+-o "Dir::State::Lists=$apt_lists"} policy "$1" | grep -Eq '^  Candidate: [^(]' ;;
+    dnf)
+      dnf -q list --available "$1" >/dev/null 2>&1 ||
+        dnf -q list --installed "$1" >/dev/null 2>&1 ;;
+    pacman) pacman -Si -- "$1" >/dev/null 2>&1 ;;
+    zypper)
+      LC_ALL=C zypper --non-interactive search --match-exact -- "$1" |
+        grep -Eq '\|[[:space:]]*package[[:space:]]*\|' ;;
+  esac
 }
 
 ensure() {
   missing=$(missing_capabilities "$@")
   [ -n "$missing" ] || return 0
   printf 'Missing prerequisites:\n%s\n' "$missing" >&2
-  if printf '%s\n' "$missing" | grep -qx quickfix; then
-    printf '%s\n' 'Build the pinned QuickFIX fixture SDK and set quickfix_ROOT. See docs/dependencies.md.' >&2
+  [ -n "$install" ] || die 'provision these prerequisites or rerun with --scope'
+  requested=
+  user_capabilities=
+  local_capabilities=
+  if printf '%s\n' "$missing" | grep -qx zprove && ! probe_capability node; then
+    missing="node
+$missing"
   fi
-  if printf '%s\n' "$missing" | grep -qx grpc-go-generators; then
-    printf '%s\n' 'Install the pinned protoc-gen-go and protoc-gen-go-grpc tools. See zgrpc/interop/README.md.' >&2
-  fi
-  [ "$install" != no ] || die 'provision these prerequisites or rerun interactively with setup-deps --install'
-  system_available=no
-  if detect_manager; then
-    system_available=yes
-    requested=$(
-      for capability in $missing; do
-        if [ "$capability" = zprove ] && have_node && have npm; then continue; fi
-        packages_for "$capability"
-      done | tr ' ' '\n' | sed '/^$/d' | sort -u
-    )
-  fi
-  needs_zprove=no
-  if printf '%s\n' "$missing" | grep -qx zprove; then needs_zprove=yes; fi
-  scope=$install
-  if [ "$scope" = yes ]; then
-    if ! ( : </dev/tty ) 2>/dev/null; then
-      die 'package installation requires a terminal for approval'
+  apt_lists=
+  manager=
+  if [ "$install" != local ]; then
+    if ! detect_manager &&
+      printf '%s\n' "$missing" | grep -qvE '^(zprove|python-cryptography|python-tomli|openonload|quickfix|grpc-go-generators)$'; then
+      die 'no supported distribution package manager is available'
     fi
-    show_system_installation > /dev/tty
-    printf 'Install missing prerequisites? [user/system/no] ' > /dev/tty
-    IFS= read -r scope < /dev/tty || scope=
-  else
-    show_system_installation >&2
+    if [ "$manager" = apt-get ] &&
+      { for capability in $missing; do packages_for "$capability"; done; } | grep -q .; then
+      if [ "$install" = system ]; then
+        have sudo || die 'sudo is unavailable'
+        sudo apt-get --error-on=any update ||
+          die 'APT could not refresh its package index. Restore package repository access and rerun setup-deps.'
+      else
+        prepare_user_apt_index
+      fi
+    fi
   fi
-  case $scope in
-    user)
-      install_user_packages $missing
-      ;;
-    system|global)
-      install_system_packages
-      ;;
-    *) die 'package installation declined' ;;
-  esac
+  python_packages=
+  for capability in $missing; do
+    case $capability in
+      python-cryptography|python-tomli)
+        python_packages="$python_packages ${capability#python-}"
+        continue ;;
+    esac
+    packages=
+    if [ "$install" != local ]; then
+      packages=$(packages_for "$capability")
+      for package in $packages; do
+        if ! package_available "$package"; then packages=; break; fi
+      done
+    fi
+    if [ -z "$packages" ]; then
+      local_capabilities="$local_capabilities $capability"
+    elif [ "$install" = user ]; then
+      user_capabilities="$user_capabilities $capability"
+    else
+      requested="$requested $packages"
+    fi
+  done
+  if [ -n "$requested" ]; then
+    requested=$(printf '%s\n' $requested | sort -u)
+    install_system_packages
+  fi
+  if [ -n "$user_capabilities" ]; then
+    install_prefix=$z_user_prefix install_prefix_packages $user_capabilities
+  fi
   use_user_dependencies
+  if [ -n "$local_capabilities" ]; then
+    install_prefix=$z_local_prefix install_prefix_packages $local_capabilities
+  fi
+  use_user_dependencies
+  if [ -n "$python_packages" ]; then
+    python_packages=$(for capability do
+      case $capability in python-cryptography|python-tomli) printf '%s\n' "${capability#python-}" ;; esac
+    done)
+    provision_python_packages $python_packages
+  fi
+  use_scope_python "$install"
+  use_scope_pkg_config
   use_cmake_pkg_config_prefixes
   missing=$(missing_capabilities "$@")
-  [ -z "$missing" ] || die "required versions or capabilities are still unavailable:
+  if [ -n "$missing" ]; then
+    if printf '%s\n' "$missing" | grep -qx binutils; then
+      probe_capability binutils || :
+    fi
+    if printf '%s\n' "$missing" | grep -Fxqe "$compiler" -e binutils && [ -s "$probe/compiler.log" ]; then
+      cat "$probe/compiler.log" >&2
+    fi
+    die "required versions or capabilities are still unavailable:
 $missing
 See docs/dependencies.md and rerun setup-deps after provisioning."
+  fi
 }
 
-install_user_packages() {
+install_prefix_packages() {
   needs_zprove=no
+  needs_go_generators=no
+  needs_quickfix=no
   sources=
   set_packages=
+  native_tools=
   for capability do
     case $capability in
-      gcc)
+      gcc|clang)
         case $(uname -m) in
           x86_64) target=linux-64 ;;
           aarch64) target=linux-aarch64 ;;
-          *) die 'No user-local GCC package for this architecture.' ;;
+          *) die 'No prefix compiler package for this architecture.' ;;
         esac
-        packages="gcc>=14 gxx>=14 binutils_impl_${target}=*=default_*" ;;
-      clang) packages='clang>=19 clangxx>=19' ;;
+        if [ "$capability" = gcc ]; then
+          packages='gcc>=14 gxx>=14'
+        else
+          packages='clang>=19 clangxx>=19'
+        fi
+        # The bootstrap linker variant lacks Zstandard DWARF support.
+        packages="$packages binutils_impl_${target}=*=default_*" ;;
       cmake) packages='cmake>=3.25' ;;
-      ninja|make|pkg-config|openssl-cli|dbus-daemon|dbus-devel|python3|python-cryptography|python-tomli)
+      ninja|make|pkg-config|openssl-cli|dbus-daemon|dbus-devel|python3)
         case $capability in
-          pkg-config) packages=pkg-config ;;
+          pkg-config) packages=pkgconf ;;
           openssl-cli) packages=openssl ;;
           dbus-*) packages=dbus ;;
           python3) packages=python ;;
-          python-*) packages=${capability#python-} ;;
           *) packages=$capability ;;
         esac ;;
-      zprove)
-        needs_zprove=yes
-        if have_node && have npm; then packages=; else packages='nodejs>=22.12'; fi ;;
+      node) packages='nodejs>=22.12' ;;
+      zprove) needs_zprove=yes; packages= ;;
+      quickfix) needs_quickfix=yes; packages= ;;
+      grpc-go-generators) packages=; needs_go_generators=yes ;;
+      linux-headers|linux-xdp)
+        case $(uname -m) in
+          x86_64) packages=kernel-headers_linux-64 ;;
+          aarch64) packages=kernel-headers_linux-aarch64 ;;
+          *) die 'No prefix Linux kernel headers for this architecture.' ;;
+        esac ;;
+      iproute2|ethtool|tcpdump|gnome-keyring|xvfb-run)
+        native_tools="$native_tools $capability"
+        packages= ;;
+      pgxs) packages='postgresql>=16' ;;
+      timeout) packages=coreutils ;;
       hwloc) packages='libhwloc=*=nocuda_*' ;;
       gdbus) packages=glib-tools ;;
       iconv) packages=libiconv ;;
@@ -417,71 +486,152 @@ install_user_packages() {
       binutils|ck|dpdk|openonload)
         source_name=$capability
         case $source_name in
-          dpdk) packages='meson ninja pkg-config pyelftools' ;;
+          binutils)
+            packages=
+            if ! have xz; then packages=xz; fi
+            case $install_prefix in
+              *[[:space:]]*) if ! have patchelf; then packages="$packages patchelf"; fi ;;
+            esac ;;
+          dpdk) packages='meson ninja pkgconf pyelftools' ;;
           openonload) source_name=onload; packages=unzip ;;
           *) packages= ;;
         esac
         sources="$sources $source_name" ;;
-      *) die "A user-local install recipe is unavailable for $capability. See docs/dependencies.md." ;;
+      *) packages=$capability ;;
     esac
     if [ -n "$packages" ]; then set_packages="$set_packages $packages"; fi
   done
   if [ -n "$set_packages" ]; then
-    printf 'Installing user-local packages in %s:%s\n' "$z_user_prefix" "$set_packages"
+    printf 'Installing packages in %s:%s\n' "$install_prefix" "$set_packages"
     (
       set -f
-      sh "$source_root/scripts/install-user-packages.sh" $set_packages
+      sh "$source_root/scripts/install-user-packages.sh" "$install_prefix" $set_packages
     ) ||
-      die 'user-local package installation failed'
+      die "package installation failed in $install_prefix"
+    use_user_dependencies
+  fi
+  if [ -n "$native_tools" ]; then
+    install_prefix_native_tools $native_tools
     use_user_dependencies
   fi
   if [ -n "$sources" ]; then
     "$source_root/scripts/setup-deps" fetch --cache "$probe/archives" $sources ||
-      die 'could not fetch user-local source dependencies'
-    "$source_root/scripts/setup-deps" build --cache "$probe/archives" \
-      --prefix "$z_local_prefix" --jobs 1 $sources ||
-      die 'could not build user-local source dependencies'
+      die 'could not fetch source dependencies'
+    CC="$compiler" CXX="$cxx" Z_BINUTILS_LIBRARIES_ONLY=1 \
+      "$source_root/scripts/setup-deps" build --cache "$probe/archives" \
+      --prefix "$install_prefix" --jobs 4 $sources ||
+      die 'could not build source dependencies'
+  fi
+  if [ "$needs_quickfix" = yes ]; then
+    CC="$compiler" CXX="$cxx" CMAKE_BUILD_PARALLEL_LEVEL=1 "$source_root/zfix/interop/build-quickfix.sh" "$probe/quickfix" "$install_prefix"
+  fi
+  if [ "$needs_go_generators" = yes ]; then
+    mkdir -p "$install_prefix/bin"
+    GOBIN="$install_prefix/bin" go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
+    GOBIN="$install_prefix/bin" go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
   fi
   if [ "$needs_zprove" = yes ]; then
-    node "$source_root/scripts/setup-zprove.mjs" --prefix "$z_local_prefix" ||
-      die 'user-local zprove installation failed'
+    node "$source_root/scripts/setup-zprove.mjs" --scope "$install" ||
+      die 'zprove installation failed'
   fi
 }
 
-show_system_installation() {
-  if [ "$system_available" = no ]; then
-    printf '%s\n' 'System-wide installation requires a supported distribution package manager.'
+provision_python_packages() {
+  helper=$source_root/scripts/setup-python-packages.py
+  if python3 -I "$helper" --scope "$install" "$@"; then
     return
+  else
+    status=$?
   fi
-  if [ -n "$requested" ]; then
-    printf 'The system-wide option uses sudo %s to install:\n%s\n' "$manager" "$requested"
-    if [ "$manager" = apt-get ] && printf '%s\n' "$requested" | grep -qx libpcre3-dev; then
-      printf '%s\n' 'If APT lacks libpcre3-dev, the PCRE recipe may also install ca-certificates curl dpkg-dev file gcc make xz-utils.'
-    fi
-  fi
-  if [ "$needs_zprove" = yes ]; then
-    printf '%s\n' 'The system-wide option installs zprove under /usr/local using sudo npm.'
-  fi
+  [ "$status" -eq 2 ] || die 'Python package installation failed'
+  # Some distribution interpreters ship ensurepip separately.
+  sh "$source_root/scripts/install-user-packages.sh" "$z_local_prefix" python ||
+    die 'could not provision Python for the checkout virtual environment'
+  "$z_local_prefix/.packages/bin/python3" -I "$helper" --scope "$install" "$@" ||
+    die 'Python package installation failed'
+}
+
+install_prefix_native_tools() {
+  detect_manager || die 'a supported distribution package manager is required to download native runtime tools'
+  archives=$(mktemp -d "$probe/native-tools.XXXXXXXX")
+  payload=$archives/payload
+  mkdir -p "$payload"
+  set -- $(for capability do packages_for "$capability"; done | tr ' ' '\n' | sort -u)
+  case $manager in
+    apt-get)
+      prepare_user_apt_index
+      mkdir -p "$archives/partial"
+      apt-get ${apt_lists:+-o "Dir::State::Lists=$apt_lists"} -o "Dir::Cache::Archives=$archives" \
+        -o Debug::NoLocking=true -o "APT::Sandbox::User=$(id -un)" \
+        --download-only --reinstall --yes --no-install-recommends install -- "$@" ||
+        die 'APT could not download the native runtime tools.'
+      for archive in "$archives/"*.deb; do dpkg-deb --extract "$archive" "$payload"; done ;;
+    dnf)
+      dnf -y download --resolve --destdir "$archives" -- "$@" ||
+        die 'DNF could not download the native runtime tools.'
+      for archive in "$archives/"*.rpm; do
+        (cd "$payload" && rpm2cpio "$archive" | cpio -idmu --quiet) || die "Cannot extract $archive"
+      done ;;
+    pacman)
+      pacman -Sp --print-format '%h %l' -- "$@" >"$archives/plan" ||
+        die 'Pacman could not resolve the native runtime tools.'
+      while read -r checksum url; do
+        curl -fsSL "$url" -o "$archives/package"
+        printf '%s  %s\n' "$checksum" "$archives/package" | sha256sum --check --status ||
+          die "checksum mismatch for $url"
+        tar -xf "$archives/package" -C "$payload" usr
+      done < "$archives/plan" ;;
+    zypper)
+      zypper --non-interactive --pkg-cache-dir "$archives" download -- "$@" ||
+        die 'Zypper could not download the native runtime tools.'
+      find "$archives" -name '*.rpm' -exec sh -c '
+        cd "$1" || exit
+        shift
+        for archive do rpm2cpio "$archive" | cpio -idmu --quiet || exit; done
+      ' sh "$payload" {} + ;;
+  esac
+  # Keep the distribution package layout for shared libraries and data.
+  native_root=$install_prefix/.distribution
+  mkdir -p "$native_root" "$install_prefix/bin"
+  cp -a "$payload/." "$native_root"
+  for directory in bin sbin usr/bin usr/sbin; do
+    for program in "$payload/$directory/"*; do
+      [ -f "$program" ] && [ -x "$program" ] || continue
+      name=${program##*/}
+      launcher=$install_prefix/bin/$name
+      if [ -e "$launcher" ] || [ -L "$launcher" ]; then continue; fi
+      # The launcher resolves its prefix from its own location and keeps the
+      # native runtime search paths scoped to this program and its children.
+      staged=$(mktemp "$install_prefix/bin/.tool.XXXXXXXX")
+      {
+        cat <<'SH'
+#!/bin/sh
+prefix=$(CDPATH= cd -- "$(dirname -- "$0")/../.distribution" && pwd -P) || exit
+libraries=
+for directory in "$prefix"/lib "$prefix"/usr/lib "$prefix"/lib64 "$prefix"/usr/lib64 "$prefix"/usr/lib/*-linux-gnu; do
+  if [ -d "$directory" ]; then libraries=${libraries:+$libraries:}$directory; fi
+done
+export LD_LIBRARY_PATH="$libraries${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export XDG_DATA_DIRS="$prefix/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+SH
+        printf 'exec "$prefix/%s/%s" "$@"\n' "$directory" "$name"
+      } >"$staged"
+      chmod 755 "$staged"
+      ln -- "$staged" "$launcher" || [ -e "$launcher" ] || die "cannot install $launcher"
+      rm -f -- "$staged"
+    done
+  done
 }
 
 install_system_packages() {
-  [ "$system_available" = yes ] || die 'no supported distribution package manager is available'
   have sudo || die 'sudo is unavailable. Install the listed packages and rerun setup-deps'
-  if [ -n "$requested" ]; then
-    case $manager in
-      apt-get) install_debian_packages ;;
-      dnf) sudo dnf install -y -- $requested ;;
-      pacman) sudo pacman -S --needed --noconfirm -- $requested ;;
-      zypper) sudo zypper --non-interactive install -- $requested ;;
-    esac || die 'system-wide installation failed'
-  fi
-  if [ "$needs_zprove" = yes ]; then
-    have_node && have npm || die 'system-wide zprove installation requires Node.js 22.12+ and npm'
-    release=$(node -p 'require(process.argv[1]).dependencies.zprove' \
-      "$source_root/packaging/dependencies/zprove/package.json")
-    sudo npm install --global --prefix /usr/local --ignore-scripts --no-audit --no-fund "$release" ||
-      die 'system-wide zprove installation failed'
-  fi
+  printf 'Installing system packages using sudo %s:\n%s\n' "$manager" "$requested"
+  case $manager in
+    apt-get) sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -- $requested ;;
+    dnf) sudo dnf install -y -- $requested ;;
+    pacman) sudo pacman -S --needed --noconfirm -- $requested ;;
+    zypper) sudo zypper --non-interactive install -- $requested ;;
+  esac || die 'system-wide installation failed'
 }
 
 case $(uname -s) in Linux) ;; *) die 'this command requires native Linux' ;; esac
@@ -492,12 +642,17 @@ esac
 # shellcheck source=scripts/user-dependencies.sh
 . "$source_root/scripts/user-dependencies.sh"
 use_user_dependencies
-pkg_config=${PKG_CONFIG:-pkg-config}
+use_scope_pkg_config
 probe=$(mktemp -d "${TMPDIR:-/tmp}/z-deps.XXXXXXXX")
 trap 'rm -rf -- "$probe"' EXIT
 trap 'exit 1' HUP INT TERM
 if [ "${1-}" = probe-suite ]; then
   [ "$#" -eq 6 ] || die 'invalid suite probe'
+  if [ -n "${Z_DEPENDENCY_PYTHON-}" ]; then
+    export PATH="${Z_DEPENDENCY_PYTHON%/*}:$PATH"
+  else
+    use_scope_python local
+  fi
   use_cmake_pkg_config_prefixes
   set -- "$(cmake "-DZ_PROBE_ROLE=$2" "-DZ_PROBE_MODULE=$3" "-Dcomponents=$4" \
     "-DZ_PB_CANONICAL_INTEROP=${5:-ON}" "-DZ_PB_GO_INTEROP=$6" -P "$source_root/cmake/ResolveBuild.cmake")"

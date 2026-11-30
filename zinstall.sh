@@ -6,8 +6,10 @@ usage() {
     '  --directory DIRECTORY  Checkout directory (default: ./z)' \
     '  --depth DEPTH           Clone depth (default: 1)' \
     '  --compiler gcc|clang   Compiler family (default: clang)' \
-    '  -g, --global           Install missing dependencies system-wide' \
-    '  --non-interactive      Disable prompts and use provisioned tools' \
+    '  --scope SCOPE          Install missing dependencies in system, user, or local' \
+    '  -s                    Select system scope' \
+    '  -u                    Select user scope' \
+    '  --non-interactive      Disable prompts (scope defaults to local)' \
     '  -h, --help              Show this help'
 }
 
@@ -68,7 +70,7 @@ depth=1
 compiler=
 position=0
 unattended=no
-global_install=no
+scope=
 parse_options=yes
 while [ "$#" -gt 0 ]; do
   arg=$1
@@ -76,11 +78,12 @@ while [ "$#" -gt 0 ]; do
   if [ "$parse_options" = yes ]; then
     case $arg in
       -h|--help) usage; exit 0 ;;
-      -g|--global) global_install=yes; continue ;;
+      -s) scope=system; continue ;;
+      -u) scope=user; continue ;;
       --non-interactive) unattended=yes; continue ;;
       --) parse_options=no; continue ;;
-      --directory|--depth|--compiler)
-        case ${1-} in ''|--*) invalid_arguments "$arg requires a value" ;; esac
+      --directory|--depth|--compiler|--scope)
+        case ${1-} in ''|-*) invalid_arguments "$arg requires a value" ;; esac
         arg=$arg=$1
         shift ;;
     esac
@@ -88,7 +91,11 @@ while [ "$#" -gt 0 ]; do
       --directory=*) destination=${arg#*=}; continue ;;
       --depth=*) depth=${arg#*=}; continue ;;
       --compiler=*) compiler=${arg#*=}; case $compiler in gcc|clang) ;; *) invalid_arguments 'compiler must be gcc or clang' ;; esac; continue ;;
-      --*) invalid_arguments "unknown option: $arg" ;;
+      --scope=*)
+        scope=${arg#*=}
+        case $scope in system|user|local) ;; *) invalid_arguments 'scope must be system, user, or local' ;; esac
+        continue ;;
+      -*) invalid_arguments "unknown option: $arg" ;;
     esac
   fi
   case $position in
@@ -120,53 +127,68 @@ if [ "$unattended" = no ] && ( : </dev/tty ) 2>/dev/null; then
   fi
 fi
 
-z_user_bin=${MAMBA_ROOT_PREFIX:-$HOME/.local/share/mamba}/bin
-PATH="$HOME/.local/bin:$z_user_bin:$PATH"
-export PATH
-if ! git --version >/dev/null 2>&1; then
-  if [ "$global_install" = yes ]; then
-    scope=system
-  elif [ "$interactive" = yes ]; then
-    printf '%s\n' 'The system-wide option installs the git package through the distribution package manager using sudo.' >&3
-    printf 'Install missing Git? [user/system/no] ' >&3
-    IFS= read -r scope <&3 || scope=
-  else
-    die 'Git is required. Install it and rerun zinstall.sh.'
-  fi
-  case $scope in
-    user)
-      (
-        bootstrap=$(mktemp "${TMPDIR:-/tmp}/z-user-packages.XXXXXXXX") || exit 1
-        trap 'rm -f -- "$bootstrap"' EXIT
-        curl -fsSL 'https://raw.githubusercontent.com/kaldron-labs/z/main/scripts/install-user-packages.sh' -o "$bootstrap" &&
-          sh "$bootstrap" git
-      ) || die 'User-local Git installation failed.' ;;
-    system|global)
-      install_system_git || die 'System-wide Git installation failed.' ;;
-    *) die 'Git installation declined. Install Git and rerun zinstall.sh.' ;;
-  esac
-  git --version >/dev/null 2>&1 || die 'Git is still unavailable after installation.'
+if [ "$interactive" = yes ] && [ -z "$scope" ]; then
+  printf 'Dependency scope [local] (system/user/local): ' >&3
+  IFS= read -r scope <&3 || scope=
 fi
+scope=${scope:-local}
+case $scope in system|user|local) ;; *) invalid_arguments 'scope must be system, user, or local' ;; esac
+
 # A relative path that starts with a dash must still be a directory operand.
 case $destination in
   /*) clone_path=$destination ;;
   *) clone_path=./$destination ;;
 esac
-mkdir "$clone_path" || die "cannot claim new destination: $destination"
+[ ! -e "$clone_path" ] && [ ! -L "$clone_path" ] ||
+  die "cannot claim new destination: $destination"
+PATH="$HOME/.local/.packages/bin:$HOME/.local/bin:$PATH"
+export PATH
+local_git=no
+if ! git --version >/dev/null 2>&1; then
+  case $scope in
+    system) install_system_git || die 'System-wide Git installation failed.' ;;
+    user|local)
+      prefix=$HOME/.local
+      if [ "$scope" = local ]; then
+        mkdir "$clone_path" || die "cannot claim new destination: $destination"
+        prefix=$(CDPATH= cd "$clone_path" && pwd -P)/deps
+        local_git=yes
+      fi
+      (
+        bootstrap=$(mktemp "${TMPDIR:-/tmp}/z-user-packages.XXXXXXXX") || exit 1
+        trap 'rm -f -- "$bootstrap"' EXIT
+        curl -fsSL 'https://raw.githubusercontent.com/kaldron-labs/z/main/scripts/install-user-packages.sh' -o "$bootstrap" &&
+          sh "$bootstrap" "$prefix" git
+      ) || die "Git installation failed in $prefix."
+      PATH="$prefix/.packages/bin:$prefix/bin:$PATH" ;;
+  esac
+  git --version >/dev/null 2>&1 || die 'Git is still unavailable after installation.'
+fi
 
+clone_target=$clone_path
+if [ "$local_git" = yes ]; then
+  clone_target=$(mktemp -d "$clone_path/.checkout.XXXXXXXX") || die 'cannot stage the Git checkout'
+  trap 'rm -rf -- "$clone_target"' EXIT
+else
+  mkdir "$clone_path" || die "cannot claim new destination: $destination"
+fi
 clone() {
-  git clone --depth "$depth" -- https://github.com/kaldron-labs/z "$clone_path"
+  git clone --depth "$depth" -- https://github.com/kaldron-labs/z "$clone_target"
 }
-
 if [ "$interactive" = yes ]; then
   clone <&3 || die "Git clone failed for $destination"
 else
   clone || die "Git clone failed for $destination"
 fi
+if [ "$local_git" = yes ]; then
+  find "$clone_target" -mindepth 1 -maxdepth 1 -exec mv -t "$clone_path" -- {} + ||
+    die "cannot move the staged checkout into $destination"
+  rmdir "$clone_target" || die 'cannot remove the empty checkout staging directory'
+  trap - EXIT
+fi
 CDPATH= cd "$clone_path" || die "cannot enter $destination"
-set --
+set -- --scope "$scope"
 if [ -n "$compiler" ]; then set -- "$@" "--compiler=$compiler"; fi
-if [ "$global_install" = yes ]; then set -- "$@" --global; fi
 if [ "$unattended" = yes ]; then set -- "$@" --non-interactive; fi
 if [ "$interactive" = yes ]; then
   exec ./zconfig.sh "$@" <&3 3>&-

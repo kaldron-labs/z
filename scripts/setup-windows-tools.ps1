@@ -2,7 +2,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $Cache,
     [string] $FixtureInstallRoot,
-    [ValidateSet('git', 'cmake', 'ninja', 'gcc', 'clang', 'perl', 'node')]
+    [ValidateSet('git', 'cmake', 'ninja', 'gcc', 'clang', 'perl', 'node', 'python')]
     [string[]] $Tools = @('git', 'cmake', 'ninja', 'clang'),
     [string[]] $Components,
     [string[]] $TestModules,
@@ -12,9 +12,8 @@ param(
     [switch] $Brotli,
     [switch] $Offline,
     [switch] $PreferInstalled,
-    [switch] $Interactive,
-    [switch] $InstalledOnly,
-    [switch] $GlobalInstall
+    [ValidateSet('system', 'user', 'local')]
+    [string] $Scope = 'local'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,9 +27,9 @@ $scopeRoots = @{
     user = Join-Path $env:LOCALAPPDATA 'Programs/Portable Tools'
     system = Join-Path $env:ProgramFiles 'Portable Tools'
 }
-if (!$Interactive -and !$InstalledOnly -and !$GlobalInstall -and !$FixtureInstallRoot) {
-    throw 'Specify an installation scope or a release fixture installation directory.'
-}
+$localRoot = Join-Path $PSScriptRoot '../deps'
+$localRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($localRoot)
+$sdkRoot = if ($FixtureInstallRoot) { $FixtureInstallRoot } else { $localRoot }
 
 $wingetIds = @{
     git = 'Git.Git'
@@ -40,34 +39,19 @@ $wingetIds = @{
     clang = 'BrechtSanders.WinLibs.POSIX.UCRT.LLVM'
     perl = 'StrawberryPerl.StrawberryPerl'
     node = 'OpenJS.NodeJS.LTS'
+    python = 'Python.Python.3.13'
 }
 $programRoots = @{
     user = Join-Path $env:LOCALAPPDATA Programs
     system = $env:ProgramFiles
 }
 
-function Select-ZInstallScope([string] $Description) {
-    if ($InstalledOnly) { throw "$Description is required. Install it or rerun configuration interactively." }
-    if ($GlobalInstall) { return 'system' }
-    if (!$Interactive) { return 'fixture' }
-    $scope = Read-Host "Install missing ${Description}? [user/system/no]"
-    if ($scope -eq 'global') { $scope = 'system' }
-    if ($scope -notin 'user', 'system') { throw "$Description installation declined" }
-    return $scope
-}
-
-function Select-ZInstallDirectory([string] $Description) {
-    $scope = Select-ZInstallScope $Description
-    if ($scope -eq 'fixture') { return $FixtureInstallRoot }
-    return $scopeRoots[$scope]
-}
-
 function Install-ZWinGetTool([string] $Name, [string] $Scope) {
-    if ($Scope -eq 'fixture' -or $Offline) { return $false }
+    if ($Scope -eq 'local' -or $FixtureInstallRoot -or $Offline) { return $false }
     $appAlias = Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/winget.exe'
     $winget = Get-Command winget.exe, $appAlias -CommandType Application -ErrorAction SilentlyContinue |
         Select-Object -First 1
-    if (!$winget) { return $false }
+    if (!$winget) { throw "WinGet is required for $Scope scope. Install App Installer or select local scope." }
     $scopeValue = if ($Scope -eq 'system') { 'machine' } else { 'user' }
     $options = @('install', '--id', $wingetIds[$Name], '--exact', '--source', 'winget',
         '--scope', $scopeValue, '--architecture', 'x64', '--silent', '--disable-interactivity',
@@ -77,8 +61,9 @@ function Install-ZWinGetTool([string] $Name, [string] $Scope) {
     if ($Name -eq 'gcc') { $options += @('--version', '16.2.0-14.0.0-r3') }
     if ($Name -eq 'clang') { $options += @('--version', '16.2.0-23.1.3-14.0.0-r3') }
     & $winget.Source @options | Out-Host
-    # No applicable installer, application, or manifest in the selected source.
-    if ($LASTEXITCODE -in 0x8A150010, 0x8A150014, 0x8A150017) {
+    # A missing package or release can use its upstream archive. An installer
+    # that cannot run at the requested scope is an installation failure.
+    if ($LASTEXITCODE -in 0x8A150014, 0x8A150017) {
         Write-Host "No matching WinGet installer for $($wingetIds[$Name]); using its upstream archive"
         return $false
     }
@@ -86,8 +71,14 @@ function Install-ZWinGetTool([string] $Name, [string] $Scope) {
     return $true
 }
 
+function Add-ZDependencyBins([string[]] $Bins) {
+    $env:Z_DEPENDENCY_PATH = ((@($env:Z_DEPENDENCY_PATH -split ';') + $Bins) |
+        Where-Object { $_ } | Select-Object -Unique) -join ';'
+}
+
 function Add-ZSdkPrefix([string] $Sdk) {
     $bin = Join-Path $Sdk bin
+    Add-ZDependencyBins @($bin)
     if (($env:PATH -split ';') -notcontains $bin) { $env:PATH = "$env:PATH;$bin" }
     $env:CMAKE_PREFIX_PATH = ((@($env:CMAKE_PREFIX_PATH -split ';') + $Sdk) |
         Where-Object { $_ } | Select-Object -Unique) -join ';'
@@ -95,8 +86,22 @@ function Add-ZSdkPrefix([string] $Sdk) {
         Where-Object { $_ } | Select-Object -Unique) -join ';'
 }
 
-if ($Interactive -or $InstalledOnly -or $GlobalInstall) {
-    foreach ($root in $scopeRoots.user, $scopeRoots.system) {
+function Add-ZNodePackageBins {
+    $pnpmHome = if ($env:PNPM_HOME) { $env:PNPM_HOME } else { Join-Path $env:LOCALAPPDATA pnpm }
+    $nodeBins = @($pnpmHome, (Join-Path $pnpmHome bin),
+        (Join-Path $localRoot 'pnpm/node_modules/.bin'), (Join-Path $localRoot 'npm/node_modules/.bin'))
+    if ($env:APPDATA) { $nodeBins += Join-Path $env:APPDATA npm }
+    $nodeBins = @($nodeBins | Where-Object { Test-Path -LiteralPath $_ -PathType Container })
+    Add-ZDependencyBins $nodeBins
+    $env:PATH = ((@($env:PATH -split ';') + $nodeBins) | Select-Object -Unique) -join ';'
+}
+
+if (!$FixtureInstallRoot) {
+    Add-ZNodePackageBins
+    if (Test-Path -LiteralPath (Join-Path $localRoot bin) -PathType Container) {
+        Add-ZSdkPrefix $localRoot
+    }
+    foreach ($root in $localRoot, $scopeRoots.user, $scopeRoots.system) {
         foreach ($sdk in @(Get-ChildItem -LiteralPath $root -Directory -Filter 'ucrt-*' -ErrorAction SilentlyContinue)) {
             Add-ZSdkPrefix $sdk.FullName
         }
@@ -196,13 +201,20 @@ function Find-ZInstalledTool([string] $Name) {
         $candidates += Join-Path $root "Links/$Name.exe"
     }
     if ($Name -eq 'perl') { $candidates += "$systemRoot/Strawberry/perl/bin/perl.exe" }
+    if ($Name -eq 'python') {
+        foreach ($root in (Join-Path $programRoots.user Python), $programRoots.system) {
+            foreach ($distribution in @(Get-ChildItem -LiteralPath $root -Directory -Filter 'Python3*' -ErrorAction SilentlyContinue)) {
+                $candidates += Join-Path $distribution.FullName 'python.exe'
+            }
+        }
+    }
     if ($Name -eq 'git') {
         foreach ($hive in 'HKCU:', 'HKLM:') {
             $installPath = Get-ItemPropertyValue -LiteralPath "$hive\Software\GitForWindows" -Name InstallPath -ErrorAction SilentlyContinue
             if ($installPath) { $candidates += Join-Path $installPath 'cmd/git.exe' }
         }
     }
-    foreach ($root in $scopeRoots.user, $scopeRoots.system) {
+    foreach ($root in $localRoot, $scopeRoots.user, $scopeRoots.system) {
         foreach ($toolDirectory in @(Get-ChildItem -LiteralPath $root -Directory -Filter "$Name-*" -ErrorAction SilentlyContinue)) {
             $candidates += Join-Path $toolDirectory.FullName $lock.$Name.executable
         }
@@ -215,6 +227,7 @@ function Find-ZInstalledTool([string] $Name) {
     }
     :candidates foreach ($program in ($candidates | Where-Object { $_ } | Select-Object -Unique)) {
         if (!(Test-Path -LiteralPath $program -PathType Leaf)) { continue }
+        if ($Name -eq 'python' -and $program -like '*\Microsoft\WindowsApps\python.exe') { continue }
         $versionOutput = & $program --version 2>$null
         if ($LASTEXITCODE -ne 0) { continue }
         $version = $versionOutput | Where-Object { $_ } | Select-Object -First 1
@@ -240,6 +253,7 @@ function Find-ZInstalledTool([string] $Name) {
                     }
                 }
             }
+            'python' { if ($version -notmatch '^Python 3\.') { continue candidates } }
             'node' { if ($version -notmatch '^v(\d+\.\d+)' -or [Version] $Matches[1] -lt [Version] '22.12') { continue candidates } }
             { $_ -in 'gcc', 'clang' } {
                 $directory = Split-Path -Parent $program
@@ -259,7 +273,7 @@ function Find-ZInstalledTool([string] $Name) {
 if ($TestModules -and $Tools -notcontains 'node') { $Tools += 'node' }
 # Compiler bundles can also contain CMake and Ninja. Prefer the separately
 # pinned build tools whenever the selection requests them.
-$toolBins = foreach ($name in @('cmake', 'ninja', 'git', 'node', 'perl', 'gcc', 'clang')) {
+$toolBins = foreach ($name in @('cmake', 'ninja', 'git', 'node', 'python', 'perl', 'gcc', 'clang')) {
     if ($name -notin $Tools) { continue }
     if ($PreferInstalled) {
         $installed = Find-ZInstalledTool $name
@@ -270,8 +284,7 @@ $toolBins = foreach ($name in @('cmake', 'ninja', 'git', 'node', 'perl', 'gcc', 
         }
     }
     $tool = $lock.$name
-    $scope = Select-ZInstallScope $name
-    if (Install-ZWinGetTool $name $scope) {
+    if (Install-ZWinGetTool $name $Scope) {
         $installed = Find-ZInstalledTool $name
         if (!$installed) { throw "WinGet installed $($wingetIds[$name]), but its supported executable was not found" }
         if ($name -in 'gcc', 'clang') {
@@ -282,21 +295,9 @@ $toolBins = foreach ($name in @('cmake', 'ninja', 'git', 'node', 'perl', 'gcc', 
         Split-Path -Parent $installed
         continue
     }
-    $toolRoot = if ($scope -eq 'fixture') { $FixtureInstallRoot } else { $scopeRoots[$scope] }
+    $toolRoot = $sdkRoot
     $revision = if ($name -eq 'gcc') { '-2' } else { '' }
     $install = Join-Path $toolRoot "$name-$($tool.sha256.Substring(0, 16))$revision"
-    if ($scope -ne 'fixture') {
-        switch ($name) {
-            'cmake' {
-                $install = Join-Path $programRoots[$scope] CMake
-                if (Test-Path -LiteralPath $install) { $install = Join-Path $install Portable }
-            }
-            'ninja' { $install = Join-Path $programRoots[$scope] Ninja }
-            'gcc' { $install = Join-Path $programRoots[$scope] 'WinLibs/GCC' }
-            'clang' { $install = Join-Path $programRoots[$scope] 'WinLibs/Clang' }
-        }
-        $toolRoot = Split-Path -Parent $install
-    }
     $executable = Join-Path $install $tool.executable
     if (!(Test-Path -LiteralPath $executable -PathType Leaf)) {
         $stage = Join-Path $toolRoot ([Guid]::NewGuid().ToString('N'))
@@ -321,6 +322,7 @@ $toolBins = foreach ($name in @('cmake', 'ninja', 'git', 'node', 'perl', 'gcc', 
     Write-Host $executable
     Split-Path -Parent $executable
 }
+Add-ZDependencyBins @($toolBins)
 $env:PATH = ((@($toolBins) + ($env:PATH -split ';')) | Select-Object -Unique) -join ';'
 
 function Initialize-ZGtkSdk([string] $Prefix) {
@@ -409,6 +411,7 @@ function Use-ZInstalledSdk([string] $Name, [string[]] $Requirements) {
             if ((Test-Path -LiteralPath $bin -PathType Container) -and ($env:PATH -split ';') -notcontains $bin) {
                 $env:PATH = "$env:PATH;$bin"
             }
+            if (Test-Path -LiteralPath $bin -PathType Container) { Add-ZDependencyBins @($bin) }
         }
         Write-Host "Using the installed $Name SDK"
         $found = $true
@@ -505,8 +508,6 @@ function Install-ZSdk($Name) {
         $packages = @($packages | Where-Object Name -ne 'openssl-runtime')
     }
     if (!$packages.Count) { return }
-    $description = "$Name SDK ($($packages.Name -join ', '))"
-    $sdkRoot = Select-ZInstallDirectory $description
     $archives = @{}
     if ($PreferInstalled -and $Name -eq 'gtk') {
         $prefixes = @($env:CMAKE_PREFIX_PATH -split ';')
@@ -529,6 +530,7 @@ function Install-ZSdk($Name) {
                 $prefix = Find-ZInstalledGtkPackage $archives[$package.Name] $prefixes
                 if ($prefix) {
                     Write-Host "Reusing installed $($package.Name) from $prefix"
+                    Add-ZDependencyBins @((Join-Path $prefix bin))
                     $env:PATH = ((@($env:PATH -split ';') + (Join-Path $prefix bin)) | Select-Object -Unique) -join ';'
                     $env:CMAKE_PREFIX_PATH = ((@($env:CMAKE_PREFIX_PATH -split ';') + $prefix) | Select-Object -Unique) -join ';'
                     $env:PKG_CONFIG_PATH = ((@($env:PKG_CONFIG_PATH -split ';') + (Join-Path $prefix 'lib/pkgconfig')) |
@@ -601,23 +603,46 @@ if ($Components -or $TestModules -or $Selection) {
     if ($requirements -contains 'openssl') { $TLS = $true }
     if ($requirements -contains 'zprove') {
         if ($Tools -notcontains 'node') {
-            & $PSCommandPath -Cache $Cache -FixtureInstallRoot $FixtureInstallRoot -Tools @('node') -Offline:$Offline -PreferInstalled:$PreferInstalled -Interactive:$Interactive -InstalledOnly:$InstalledOnly -GlobalInstall:$GlobalInstall
+            & $PSCommandPath -Cache $Cache -FixtureInstallRoot $FixtureInstallRoot -Tools @('node') -Offline:$Offline -PreferInstalled:$PreferInstalled -Scope $Scope
         }
         $zproveSetup = Join-Path $PSScriptRoot 'setup-zprove.mjs'
-        if ($Interactive -or $InstalledOnly -or $GlobalInstall) {
-            $program = & node $zproveSetup --find 2>$null
-            if ($LASTEXITCODE) {
-                $root = Select-ZInstallDirectory zprove
-                $program = & node $zproveSetup --prefix (Join-Path $root 'npm')
-            }
+        if (!$FixtureInstallRoot) {
+            $program = & node $zproveSetup --scope $Scope
         } else {
             $zproveArgs = @('--cache', (Join-Path $Cache 'zprove'))
-            if ($PreferInstalled) { $zproveArgs += '--global' }
             if ($Offline) { $zproveArgs += '--offline' }
-            $program = & node $zproveSetup @zproveArgs
+            if ($PreferInstalled) { $program = & node $zproveSetup --find 2>$null }
+            if (!$PreferInstalled -or $LASTEXITCODE) { $program = & node $zproveSetup @zproveArgs }
         }
         if ($LASTEXITCODE) { throw 'Cannot provision zprove' }
         $env:ZPROVE_JS = $program
+        if (!$FixtureInstallRoot) { Add-ZNodePackageBins }
+    }
+    $pythonPackages = @($requirements | Where-Object { $_ -in 'python-cryptography', 'python-tomli' } |
+        ForEach-Object { $_.Substring(7) })
+    if ($requirements -contains 'python3' -or $pythonPackages) {
+        if ($Tools -notcontains 'python') {
+            & $PSCommandPath -Cache $Cache -FixtureInstallRoot $FixtureInstallRoot -Tools @('python') `
+                -Offline:$Offline -PreferInstalled:$PreferInstalled -Scope $Scope
+        }
+        if ($pythonPackages) {
+            $helper = Join-Path $PSScriptRoot 'setup-python-packages.py'
+            $python = & python -I $helper --scope $Scope --select
+            if ($LASTEXITCODE) { throw 'Cannot select a Python virtual environment' }
+            if ($python) { $probe = $python } else { $probe = (Get-Command python.exe).Source }
+            $imports = 'import ' + ($pythonPackages -join ', ')
+            & $probe -I -c $imports 2>$null
+            if ($LASTEXITCODE) {
+                $python = & python -I $helper --scope $Scope @pythonPackages
+                if ($LASTEXITCODE) { throw 'Cannot provision Python packages' }
+            }
+            if ($python) {
+                $env:Z_DEPENDENCY_PYTHON = $python
+                $bin = Split-Path -Parent $python
+                Add-ZDependencyBins @($bin)
+                $env:PATH = "$bin;$env:PATH"
+            }
+        }
     }
     if ($resolverArgs -contains '-DZ_TLS_BROTLI=ON') { $Brotli = $true }
 }

@@ -8,8 +8,9 @@ Their READMEs describe individual entry points and coverage.
 ## Build and run
 
 Test suites need Node.js 22.12 or later and zprove. Configuration reuses a
-working npm, pnpm, or `PATH` installation of zprove. Interactive setup can
-install it into the user package manager's global prefix. See the
+working installation of zprove. With local scope, configuration can install
+it under `deps/pnpm` or `deps/npm`. System and user scope use the current
+user's global package prefix. See the
 [zprove installation instructions](https://github.com/kaldron-labs/zprove#install)
 to install the command yourself.
 

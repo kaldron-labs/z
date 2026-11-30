@@ -3,7 +3,7 @@ z_host_tool(zprotoc zpb/src protoc)
 set(schema "${CMAKE_CURRENT_SOURCE_DIR}/zpbexample.proto")
 set(output "${CMAKE_CURRENT_BINARY_DIR}/note")
 add_custom_command(OUTPUT "${output}.cc" "${output}.hh"
-  COMMAND "$<TARGET_FILE:${protoc}>" "${schema}" -o note
+  COMMAND ${Z_DEPENDENCY_COMMAND} "$<TARGET_FILE:${protoc}>" "${schema}" -o note
   WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
   DEPENDS "${protoc}" "${schema}" VERBATIM)
 add_executable(zpbexample EXCLUDE_FROM_ALL zpbexample.cc "${output}.cc" "${output}.hh")

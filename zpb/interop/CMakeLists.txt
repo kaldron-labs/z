@@ -47,7 +47,7 @@ foreach(stem IN ITEMS interop zprotoc_values zprotoc_address zprotoc_values_row)
   endif()
   set(output "${CMAKE_CURRENT_BINARY_DIR}/${stem}")
   add_custom_command(OUTPUT "${output}.hh" "${output}.cc"
-    COMMAND "$<TARGET_FILE:${protoc}>" -I "${fixture}" "${input}" -o "${stem}"
+    COMMAND ${Z_DEPENDENCY_COMMAND} "$<TARGET_FILE:${protoc}>" -I "${fixture}" "${input}" -o "${stem}"
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
     DEPENDS "${protoc}" "${input}" "${values}" "${address}" VERBATIM)
   list(APPEND generated "${output}.hh" "${output}.cc")

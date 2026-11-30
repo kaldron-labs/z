@@ -1,18 +1,26 @@
-# The per-user package environment can be shared with other projects.
-z_user_prefix=${MAMBA_ROOT_PREFIX:-$HOME/.local/share/mamba}
-z_local_prefix=$HOME/.local
+# The scope prefixes are searched on every invocation, regardless of install scope.
+z_user_prefix=$HOME/.local
+z_local_prefix=$source_root/deps
 
 use_user_dependencies() {
-  case ":$PATH:" in
-    *":$z_local_prefix/bin:"*) ;;
-    *) PATH="$z_local_prefix/bin:$PATH" ;;
-  esac
-  if [ -d "$z_user_prefix/conda-meta" ]; then
+  for z_prefix in "$z_user_prefix" "$z_local_prefix"; do
+    for z_bin in "$z_prefix/bin" "$z_prefix/.packages/bin"; do
+      [ -d "$z_bin" ] || continue
+      case ":$PATH:" in
+        *":$z_bin:"*) ;;
+        *) PATH="$z_bin:$PATH" ;;
+      esac
+    done
+  done
+  z_pnpm_home=${PNPM_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/pnpm}
+  for z_bin in "$z_pnpm_home" "$z_pnpm_home/bin" \
+      "$z_local_prefix/npm/node_modules/.bin" "$z_local_prefix/pnpm/node_modules/.bin"; do
+    [ -d "$z_bin" ] || continue
     case ":$PATH:" in
-      *":$z_user_prefix/bin:"*) ;;
-      *) PATH="$z_user_prefix/bin:$PATH" ;;
+      *":$z_bin:"*) ;;
+      *) PATH="$z_bin:$PATH" ;;
     esac
-  fi
+  done
   export PATH
   for z_prefix in "$z_local_prefix" "$z_user_prefix"; do
     [ -d "$z_prefix" ] || continue
@@ -22,4 +30,23 @@ use_user_dependencies() {
     esac
   done
   if [ -n "${CMAKE_PREFIX_PATH-}" ]; then export CMAKE_PREFIX_PATH; fi
+}
+
+use_scope_python() {
+  z_python=
+  command -v python3 >/dev/null 2>&1 || return 0
+  z_python=$(python3 -I "$source_root/scripts/setup-python-packages.py" --select --scope "$1") ||
+    return 1
+  if [ -n "$z_python" ]; then export PATH="${z_python%/*}:$PATH"; fi
+}
+
+use_scope_pkg_config() {
+  pkg_config=${PKG_CONFIG:-pkg-config}
+  z_pkg_config_env=${PKG_CONFIG-}
+  if [ -z "$z_pkg_config_env" ] && ! pkg-config --version >/dev/null 2>&1; then
+    if command -v pkgconf >/dev/null 2>&1; then
+      pkg_config=pkgconf
+      z_pkg_config_env=\"$(command -v pkgconf)\"
+    fi
+  fi
 }

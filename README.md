@@ -176,24 +176,24 @@ installers clone into `./z` by default and configure a separate CMake build.
 curl -fsSL https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.sh | sh
 ```
 
-The installer checks for usable system-wide and user-local dependencies first.
-For missing prerequisites, choose a user-local or system-wide installation.
-System-wide installation uses your distribution’s package manager through `sudo`.
-User-local installation uses a shared Micromamba environment and installs source
-SDKs under `$HOME/.local`. Download the script to set the checkout directory,
-clone depth, or compiler. [Download zinstall.sh](https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.sh)
+The installer reuses compatible tools and libraries from the checkout, your
+user environment, and the system. The default dependency scope is `local`,
+which installs missing dependencies under `z/deps`. Setup prompts for the
+scope in an interactive session. Download the script to set the checkout
+directory, clone depth, compiler, or dependency scope.
+[Download zinstall.sh](https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.sh)
 
 ```sh
-sh ./zinstall.sh --directory ./z-dev --depth 10
+sh ./zinstall.sh --directory ./z-dev --depth 10 --scope user
 ```
 
-If you installed tools for your user, add their directories to your shell’s
-search path. With the default checkout and Clang release configuration, build
-and install with CMake. The default Z install prefix is `$HOME/.local`.
+With the default checkout and Clang configuration, build and install from the
+source root. Add the dependency prefixes to your shell's `PATH` if you need
+tools such as CMake or Make there. The default Z install prefix is `$HOME/.local`.
 
 ```sh
-export PATH="${MAMBA_ROOT_PREFIX:-$HOME/.local/share/mamba}/bin:$HOME/.local/bin:$PATH"
 cd z
+export PATH="$PWD/deps/bin:$HOME/.local/bin:$PATH"
 cmake --build ../z-build/clang-release
 cmake --install ../z-build/clang-release
 ```
@@ -206,23 +206,17 @@ Run from PowerShell.
 irm https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.ps1 | iex
 ```
 
-Setup reuses compatible installations and offers to install missing standard
-packages through WinGet. That includes Git, Kitware CMake, Ninja, and the
-selected WinLibs toolchain. WinGet can install CMake through Kitware’s MSI
-for all users and manages Ninja as a portable executable. Clang is the default
-on Linux and Windows. Use `--compiler gcc` to select GCC. On Windows both
+Setup reuses compatible installations and prompts for a dependency scope,
+with `local` as the default. The `system` and `user` scopes use WinGet for
+standard packages such as Git, Kitware CMake, Ninja, and the selected
+WinLibs toolchain. The `system` scope needs an Administrator PowerShell
+session if a machine-wide install is required. Clang is the default on
+Linux and Windows. Use `--compiler gcc` to select GCC. Both Windows
 compilers target x64 MinGW-w64 with the Universal C Runtime (UCRT).
-
-Choose user-local or system-wide installation when prompted. A system-wide
-install requires Administrator privileges. Setup can use upstream portable
-releases when WinGet is unavailable or a package has no installer for the
-selected scope. SDKs that WinGet does not provide come from their upstream
-package archives. Download the script to set the checkout directory, clone
-depth, or compiler.
 [Download zinstall.ps1](https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.ps1)
 
 ```powershell
-.\zinstall.ps1 --directory .\z-dev --depth 10
+.\zinstall.ps1 --directory .\z-dev --depth 10 --scope user
 ```
 
 With the default checkout and Clang release configuration, build and install in
@@ -237,9 +231,26 @@ cmake --install ..\z-build\clang-release
 ### Configure an existing checkout
 
 From the checkout, run `./zconfig.sh` on Linux or `.\zconfig.ps1` in PowerShell.
-Both accept the same options. Use `-g` or `--global` to install missing
-dependencies system-wide. Use `--non-interactive` by itself to require existing
-dependencies and suppress prompts. [Build guide](docs/build.md) · [Dependency inventory](docs/dependencies.md)
+Both installers and configuration scripts accept `--scope system` (`-s`),
+`--scope user` (`-u`), and `--scope local`. Use `--non-interactive` to
+suppress prompts. It uses local scope when no scope is supplied.
+
+| Scope | Linux | Windows |
+| --- | --- | --- |
+| `local` | Checkout's `deps/` directory | Checkout's `deps/` directory |
+| `user` | `$HOME/.local` | `winget install --scope user` |
+| `system` | Distribution package manager through `sudo` | `winget install --scope machine` |
+
+Dependencies unavailable through the distribution package manager or WinGet
+go under the checkout's `deps/`. Node packages such as zprove use pnpm when
+available and npm otherwise. For `system` and `user`, they install for the
+current user with the package manager's global mode. For `local`, they go
+under `deps/pnpm` or `deps/npm`.
+
+Python packages use a user virtual environment on `PATH` for `system` and
+`user` when one is available. Setup uses `deps/python` for local scope and
+when no user virtual environment is found.
+[Build guide](docs/build.md) · [Dependency inventory](docs/dependencies.md)
 
 ### Use an SDK or contributor image
 

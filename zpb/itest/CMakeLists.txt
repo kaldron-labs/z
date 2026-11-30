@@ -13,7 +13,7 @@ function(z_pb_generate result stem schema)
   endforeach()
   set(output "${CMAKE_CURRENT_BINARY_DIR}/${stem}")
   add_custom_command(OUTPUT "${output}.hh" "${output}.cc"
-    COMMAND "$<TARGET_FILE:${protoc}>" -I "${CMAKE_CURRENT_SOURCE_DIR}"
+    COMMAND ${Z_DEPENDENCY_COMMAND} "$<TARGET_FILE:${protoc}>" -I "${CMAKE_CURRENT_SOURCE_DIR}"
       "${CMAKE_CURRENT_SOURCE_DIR}/${schema}" -o "${stem}" ${export_args}
     WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
     DEPENDS "${protoc}" ${inputs} VERBATIM)
