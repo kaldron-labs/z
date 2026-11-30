@@ -9,7 +9,7 @@ Configure Z in a separate Ninja build directory.
   --toolchain FILE            CMake toolchain file, required for cross builds
   --build-tools-dir DIRECTORY Native build containing host code generators
   --prefix DIRECTORY          Installation prefix
-  --components LIST           Production components or bundles (default: foundation)
+  --components LIST           Production components or bundles (unattended default: foundation)
   --disable-components LIST   Components excluded from the dependency closure
   --profile PROFILE           consumer, contributor, integration, interoperability, benchmark
   --test-modules LIST         Unit test modules

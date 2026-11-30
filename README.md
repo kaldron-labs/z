@@ -234,10 +234,11 @@ cmake --install build\clang-release
 
 From the checkout, run `./zconfig.sh` on Linux or `.\zconfig.ps1` in PowerShell.
 In interactive menus, use Up/Down or Tab/Shift+Tab to move, Enter to select
-the highlighted choice, or a number to select immediately. In the Components
-menu, choose `all` for every library and application supported on the target
-platform, including `zdash`, or `custom` to enter a comma-separated list.
-Command-line options skip the corresponding prompts.
+the highlighted choice, or a number to select immediately. The Components
+menu highlights `all` by default. It selects every library and application
+supported on the target platform, including `zdash`. Choose `custom` to
+enter a comma-separated list. Command-line options skip the corresponding
+prompts. Unattended configuration defaults to `foundation`.
 Both installers and configuration scripts accept `--scope system` (`-s`),
 `--scope user` (`-u`), and `--scope local`. Use `--non-interactive` to
 skip the configuration prompts. Setup still installs missing dependencies
