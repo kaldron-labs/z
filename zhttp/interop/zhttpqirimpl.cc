@@ -13,14 +13,14 @@
 #include <netdb.h>
 #include <arpa/inet.h>
 
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuTokenizer.hh>
-#include <zlib/ZtPlatform.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/Zquic.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuTokenizer.hh>
+#include <zof/ZtPlatform.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/Zquic.hh>
 #include "../src/ZhttpWire.hh"
 
 #include "zhttpd.hh"

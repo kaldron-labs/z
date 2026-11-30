@@ -6,34 +6,34 @@
 
 // OAuth/WSS agent transport and local publisher routing
 
-#include <zlib/ztcagent_daemon.hh>
+#include <zof/ztcagent_daemon.hh>
 
 #include <limits.h>
 #include <string.h>
 
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuID.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuID.hh>
 
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmScheduler.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiRxStream.hh>
-#include <zlib/ZiDir.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZfJSON.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiRxStream.hh>
+#include <zof/ZiDir.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/ZtcAppTypes.hh>
-#include <zlib/ZtcFB.hh>
-#include <zlib/ZtcMsg.hh>
-#include <zlib/ZumURI.hh>
+#include <zof/ZtcAppTypes.hh>
+#include <zof/ZtcFB.hh>
+#include <zof/ZtcMsg.hh>
+#include <zof/ZumURI.hh>
 
 #include "../../zum/example/pinghttp.hh"
 

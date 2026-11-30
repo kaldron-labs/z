@@ -10,17 +10,17 @@
 #define ZdbusClient_HH
 
 #ifndef ZdbusLib_HH
-#include <zlib/ZdbusLib.hh>
+#include <zof/ZdbusLib.hh>
 #endif
 
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/Zdbus.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/Zdbus.hh>
 
 namespace Zdbus_ {
 

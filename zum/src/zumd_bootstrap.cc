@@ -5,33 +5,33 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include "zumd_bootstrap.hh"
-#include <zlib/zumd_db.hh>
-#include <zlib/zumd_identity_db.hh>
-#include <zlib/zumd_app_db.hh>
-#include <zlib/zumd_key_db.hh>
-#include <zlib/zumd_oauth.hh>
+#include <zof/zumd_db.hh>
+#include <zof/zumd_identity_db.hh>
+#include <zof/zumd_app_db.hh>
+#include <zof/zumd_key_db.hh>
+#include <zof/zumd_oauth.hh>
 
 #include <fcntl.h>
 #include <errno.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuBase64URL.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZePlatform.hh>
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZtlsCOSE.hh>
-#include <zlib/ZtlsMD.hh>
-#include <zlib/ZtlsPK.hh>
-#include <zlib/ZtlsSec.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuBase64URL.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZePlatform.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZtlsCOSE.hh>
+#include <zof/ZtlsMD.hh>
+#include <zof/ZtlsPK.hh>
+#include <zof/ZtlsSec.hh>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZumMgmt.hh>
-#include <zlib/zumd_discovery.hh>
-#include <zlib/zumd_passkey.hh>
-#include <zlib/zumd_jwt.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZumMgmt.hh>
+#include <zof/zumd_discovery.hh>
+#include <zof/zumd_passkey.hh>
+#include <zof/zumd_jwt.hh>
 
 namespace Zum {
 

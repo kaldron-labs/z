@@ -9,15 +9,15 @@
 #include <openssl/evp.h>
 #include <openssl/x509.h>
 
-#include <zlib/ZuLib.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuLib.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
-#include <zlib/ZtlsCredentials.hh>
-#include <zlib/ZtlsPK.hh>
+#include <zof/ZtlsCredentials.hh>
+#include <zof/ZtlsPK.hh>
 
 #include <iostream>
 

@@ -6,9 +6,9 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/Zpb.hh>
-#include <zlib/ZpbReflect.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/Zpb.hh>
+#include <zof/ZpbReflect.hh>
 
 #include <simple.hh>
 

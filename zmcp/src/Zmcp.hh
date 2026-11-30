@@ -10,37 +10,37 @@
 #define Zmcp_HH
 
 #ifndef ZmcpLib_HH
-#include <zlib/ZmcpLib.hh>
+#include <zof/ZmcpLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZuUnroll.hh>
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/Zjrpc.hh>
-#include <zlib/ZjrpcCompletion.hh>
-#include <zlib/ZjrpcHTTP.hh>
+#include <zof/Zjrpc.hh>
+#include <zof/ZjrpcCompletion.hh>
+#include <zof/ZjrpcHTTP.hh>
 
-#include <zlib/Zhttp.hh>
+#include <zof/Zhttp.hh>
 
 namespace ZuFieldProp::MCP {
 

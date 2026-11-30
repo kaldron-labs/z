@@ -6,8 +6,8 @@
 
 // Z User Management library main header
 
-#include <zlib/ZumLib.hh>
-#include <zlib/zum_cli.hh>
+#include <zof/ZumLib.hh>
+#include <zof/zum_cli.hh>
 
 ZumExtern const char ZumLib[] = "@(#) Z User Management Library v" Z_VERNAME;
 

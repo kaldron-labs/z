@@ -179,7 +179,7 @@ the incremental current-configuration rebuild/test results are clean.
 - Integration tests: `make -C zum/itest test` passed for discovery, restart,
   HTTP, OIDC HTTP, federation, and cluster coverage.
 - Standalone header check: a configured `clang++ -fsyntax-only` translation unit
-  including only `zlib/zumd_saga_image.hh` passed.
+  including only `zof/zumd_saga_image.hh` passed.
 - `git diff --check` passed. Repository-wide searches found no remaining named
   `enum T` declarations, removed enum type references, or legacy compatibility
   wrappers for the changed APIs. Generated files were not hand-edited.

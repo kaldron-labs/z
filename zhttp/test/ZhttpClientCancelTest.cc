@@ -10,27 +10,27 @@
 
 #include <string.h>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
 
-#include <zlib/ZtcHeap.hh>
+#include <zof/ZtcHeap.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiPlatform.hh>
-#include <zlib/ZiResolver.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiPlatform.hh>
+#include <zof/ZiResolver.hh>
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpDiscovery.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpDiscovery.hh>
 #include "../src/ZhttpClientImpl.hh"
 
 #include "ZhttpTestPorts.hh"

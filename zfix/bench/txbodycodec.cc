@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZfixTxMsg.hh>
+#include <zof/ZfixTxMsg.hh>
 #include "codec.hh"
 
 using namespace Zfix;

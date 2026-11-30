@@ -1,8 +1,8 @@
 #include <limits.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtBitWindow.hh>
+#include <zof/ZtBitWindow.hh>
 
 using namespace ZuTestUtil;
 

@@ -10,15 +10,15 @@
 #define ZjrpcCompletion_HH
 
 #ifndef ZjrpcLib_HH
-#include <zlib/ZjrpcLib.hh>
+#include <zof/ZjrpcLib.hh>
 #endif
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmScheduler.hh>
 
-#include <zlib/Zjrpc.hh>
+#include <zof/Zjrpc.hh>
 
 namespace Zjrpc {
 

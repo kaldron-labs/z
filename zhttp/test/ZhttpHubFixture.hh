@@ -11,21 +11,21 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/ZhttpClient.hh>
+#include <zof/ZhttpClient.hh>
 #include "../src/ZhttpServerImpl.hh"
 #include "../src/ZhttpClientImpl.hh"
-#include <zlib/ZhttpServer.hh>
+#include <zof/ZhttpServer.hh>
 
 #include "ZhttpTestUtil.hh"
 

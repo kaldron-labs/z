@@ -7,7 +7,7 @@
 #ifndef ZhttpPut_HH
 #define ZhttpPut_HH
 
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfJSON.hh>
 
 namespace ZhttpPut {
 

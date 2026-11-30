@@ -8,11 +8,11 @@
 
 #include <iostream>
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmThread.hh>
 
 struct Connection : public ZmObject { };
 

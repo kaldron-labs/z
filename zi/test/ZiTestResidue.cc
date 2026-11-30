@@ -21,20 +21,20 @@
 #include <windows.h>
 #endif
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuSort.hh>
-#include <zlib/ZuTest.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuSort.hh>
+#include <zof/ZuTest.hh>
 
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmSingleton.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmSingleton.hh>
 
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZtPlatform.hh>
 
-#include <zlib/ZiAssert.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiGlob.hh>
+#include <zof/ZiAssert.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiGlob.hh>
 
 namespace ZiTestResidue {
 

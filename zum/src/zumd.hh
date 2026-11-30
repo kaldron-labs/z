@@ -10,16 +10,16 @@
 #define zumd_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZtBitmap.hh>
-#include <zlib/ZtEnum.hh>
+#include <zof/ZtBitmap.hh>
+#include <zof/ZtEnum.hh>
 
-#include <zlib/ZumTypes.hh>
+#include <zof/ZumTypes.hh>
 
-#include <zlib/Zfb.hh>
-#include <zlib/ZfJSON.hh>
+#include <zof/Zfb.hh>
+#include <zof/ZfJSON.hh>
 
 
 namespace Zum {

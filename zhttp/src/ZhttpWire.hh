@@ -12,39 +12,39 @@
 #define ZhttpWire_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
-#include <zlib/Zhttp.hh>
+#include <zof/Zhttp.hh>
 
 #include <string.h>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuFmt.hh>
-#include <zlib/ZuSeq.hh>
-#include <zlib/ZuStream.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuFmt.hh>
+#include <zof/ZuSeq.hh>
+#include <zof/ZuStream.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZuUnroll.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiAssert.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiTxStream.hh>
+#include <zof/ZiAssert.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiTxStream.hh>
 
-#include <zlib/ZhttpCore.hh>
-#include <zlib/ZhttpURL.hh>
-#include <zlib/ZhttpH1.hh>
-#include <zlib/ZhttpH2.hh>
-#include <zlib/ZhttpHPack.hh>
-#include <zlib/ZhttpH3.hh>
+#include <zof/ZhttpCore.hh>
+#include <zof/ZhttpURL.hh>
+#include <zof/ZhttpH1.hh>
+#include <zof/ZhttpH2.hh>
+#include <zof/ZhttpHPack.hh>
+#include <zof/ZhttpH3.hh>
 #include "ZhttpNative.hh"
 
 namespace Zhttp {// Low-level protocol Parser CRTP contract for the H1/H2/H3 aliases below.

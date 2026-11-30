@@ -8,7 +8,7 @@
 #include <limits.h>
 #include <string.h>
 
-#include <zlib/ZmAssert.hh>
+#include <zof/ZmAssert.hh>
 
 #include "ZpktSfLoop.hh"
 

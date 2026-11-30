@@ -6,8 +6,8 @@
 
 // nanosecond precision time class
 
-#include <zlib/ZuTime.hh>
-#include <zlib/ZuDateTime.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZuDateTime.hh>
 
 int ZuTime::scan(ZuCSpan s)
 {

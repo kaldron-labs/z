@@ -4,16 +4,16 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiRxStream.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiRxStream.hh>
 
-#include <zlib/ZrestClient.hh>
-#include <zlib/ZrestServer.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmcpClient.hh>
+#include <zof/ZrestClient.hh>
+#include <zof/ZrestServer.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmcpClient.hh>
 
 using namespace ZuTestUtil;
 

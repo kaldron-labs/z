@@ -10,19 +10,19 @@
 #define ZiFileTxStream_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuObject.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuRef.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuObject.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuRef.hh>
 
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiTxStream.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiTxStream.hh>
 
 struct ZiFileTxStream_Defaults {
   enum { BufSize = (8<<10) }; // 8k

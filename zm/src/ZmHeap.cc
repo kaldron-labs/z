@@ -8,18 +8,18 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTuple.hh>
 
-#include <zlib/ZmScratch.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmTopology.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmLHash.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmTopology.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmLHash.hh>
 
 class ZmHeapMgr;
 class ZmHeapCache;

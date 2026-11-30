@@ -10,7 +10,7 @@
 #define ZrlConfig_HH
 
 #ifndef ZrlLib_HH
-#include <zlib/ZrlLib.hh>
+#include <zof/ZrlLib.hh>
 #endif
 
 namespace Zrl {

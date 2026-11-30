@@ -10,12 +10,12 @@
 #define ZdfBlk_HH
 
 #ifndef ZdfLib_HH
-#include <zlib/ZdfLib.hh>
+#include <zof/ZdfLib.hh>
 #endif
 
-#include <zlib/ZdfTypes.hh>
-#include <zlib/ZdfCompress.hh>
-#include <zlib/ZdfSchema.hh>
+#include <zof/ZdfTypes.hh>
+#include <zof/ZdfCompress.hh>
+#include <zof/ZdfSchema.hh>
 
 namespace Zdf {
 

@@ -8,9 +8,9 @@
 
 #include <openssl/crypto.h>
 
-#include <zlib/ZtlsKDF.hh>
-#include <zlib/ZtlsRandom.hh>
-#include <zlib/ZtlsSec.hh>
+#include <zof/ZtlsKDF.hh>
+#include <zof/ZtlsRandom.hh>
+#include <zof/ZtlsSec.hh>
 
 namespace Ztls {
 

@@ -10,10 +10,10 @@
 #define ZuDecimalFn_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuAssert.hh>
+#include <zof/ZuAssert.hh>
 
 namespace Zu_ { template <typename T> struct IsTuple; }
 

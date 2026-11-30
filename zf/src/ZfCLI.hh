@@ -38,29 +38,29 @@
 #define ZfCLI_HH
 
 #ifndef ZfLib_HH
-#include <zlib/ZfLib.hh>
+#include <zof/ZfLib.hh>
 #endif
 
 #include <math.h>
 
-#include <zlib/ZuDecimal.hh>
-#include <zlib/ZuMArray.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuHex.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuBase32.hh>
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuBase64URL.hh>
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuMArray.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuHex.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuBase32.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuBase64URL.hh>
 
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtBuiltin.hh>
-#include <zlib/ZePlatform.hh>
-#include <zlib/ZfStruct.hh>
-#include <zlib/ZfJSON.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtBuiltin.hh>
+#include <zof/ZePlatform.hh>
+#include <zof/ZfStruct.hh>
+#include <zof/ZfJSON.hh>
 
 #ifndef ZfCLI_MutableArgv 
 // the argv parameter to main() is mutable on modern operating systems and

@@ -9,11 +9,11 @@
 #ifndef ZpktDpdkCf_HH
 #define ZpktDpdkCf_HH
 
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmNoLock.hh>
-#include <zlib/ZfCf.hh>
-#include <zlib/ZiPlatform.hh>
-#include <zlib/ZpktEnv.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmNoLock.hh>
+#include <zof/ZfCf.hh>
+#include <zof/ZiPlatform.hh>
+#include <zof/ZpktEnv.hh>
 #include "ZpktDpdkLib.hh"
 
 namespace Zpkt::Dpdk {

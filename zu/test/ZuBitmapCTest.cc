@@ -7,9 +7,9 @@
 #include <cstdlib>
 #include <cstring>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/zu_lib.h>
-#include <zlib/zu_bitmap.h>
+#include <zof/ZuTestUtil.hh>
+#include <zof/zu_lib.h>
+#include <zof/zu_bitmap.h>
 
 using namespace ZuTestUtil;
 

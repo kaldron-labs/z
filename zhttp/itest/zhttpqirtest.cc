@@ -6,9 +6,9 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/Zquic.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZiFile.hh>
+#include <zof/Zquic.hh>
 
 #include "ZhttpTestUtil.hh"
 #include "zhttpqir.hh"

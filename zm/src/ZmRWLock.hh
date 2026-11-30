@@ -10,13 +10,13 @@
 #define ZmRWLock_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuArray.hh>
+#include <zof/ZuArray.hh>
 
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmLockTraits.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmLockTraits.hh>
 
 #if ZBuildDebug && !defined(ZmRWLock_DEBUG)
 #define ZmRWLock_DEBUG	// enable testing / debugging
@@ -115,8 +115,8 @@ private:
 #pragma warning(disable:4251)
 #endif
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmAtomic.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmAtomic.hh>
 
 class ZmPRWLock { // non-recursive
 public:

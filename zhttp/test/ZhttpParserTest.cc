@@ -8,15 +8,15 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiRxStream.hh>
-#include <zlib/Zhttp.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiRxStream.hh>
+#include <zof/Zhttp.hh>
 #include "../src/ZhttpServerImpl.hh"
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZtString.hh>
 
 using namespace ZuTestUtil;
 

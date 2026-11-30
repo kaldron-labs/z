@@ -7,31 +7,31 @@
 #include <string.h>
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiLog.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiLog.hh>
 #ifdef ZFIX_TEST_TLS
-#include <zlib/ZfixNet.hh>
+#include <zof/ZfixNet.hh>
 using Net = Zfix::TLS;
 #else
-#include <zlib/ZfixNet.hh>
+#include <zof/ZfixNet.hh>
 using Net = Zfix::TCP;
 #endif
-#include <zlib/ZtlsHMAC.hh>
-#include <zlib/ZfixClient.hh>
-#include <zlib/ZfixRx.hh>
-#include <zlib/ZfixSeq.hh>
-#include <zlib/ZfixServer.hh>
+#include <zof/ZtlsHMAC.hh>
+#include <zof/ZfixClient.hh>
+#include <zof/ZfixRx.hh>
+#include <zof/ZfixSeq.hh>
+#include <zof/ZfixServer.hh>
 
 #include "transport_fixture.hh"
 

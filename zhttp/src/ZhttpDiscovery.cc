@@ -6,16 +6,16 @@
 
 // Z http library - HTTPS/SVCB records and HTTP endpoint discovery
 
-#include <zlib/ZhttpDiscovery.hh>
+#include <zof/ZhttpDiscovery.hh>
 
 #include <string.h>
 
-#include <zlib/ZuICmp.hh>
-#include <zlib/ZuSort.hh>
+#include <zof/ZuICmp.hh>
+#include <zof/ZuSort.hh>
 
-#include <zlib/ZiResolver.hh>
+#include <zof/ZiResolver.hh>
 
-#include <zlib/ZhttpCore.hh>
+#include <zof/ZhttpCore.hh>
 #include "ZhttpFieldImpl.hh"
 
 namespace Zhttp {

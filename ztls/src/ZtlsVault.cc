@@ -8,32 +8,32 @@
 #include <limits.h>
 #include <string.h>
 
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuHex.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuHex.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtPlatform.hh>
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtPlatform.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiModule.hh>
-#include <zlib/ZiPIDFile.hh>
-#include <zlib/ZiPlatform.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiModule.hh>
+#include <zof/ZiPIDFile.hh>
+#include <zof/ZiPlatform.hh>
 
-#include <zlib/ZtlsAge.hh>
-#include <zlib/ZtlsMD.hh>
-#include <zlib/ZtlsRandom.hh>
-#include <zlib/ZtlsVaultStore.hh>
+#include <zof/ZtlsAge.hh>
+#include <zof/ZtlsMD.hh>
+#include <zof/ZtlsRandom.hh>
+#include <zof/ZtlsVaultStore.hh>
 
 #if defined(_WIN32) || defined(__linux__)
 namespace Ztls_ {

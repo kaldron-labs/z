@@ -6,7 +6,7 @@
 
 // hex dumper
 
-#include <zlib/ZtHexDump.hh>
+#include <zof/ZtHexDump.hh>
 
 void ZtHexDump_::print(ZuVStream &s) const
 {

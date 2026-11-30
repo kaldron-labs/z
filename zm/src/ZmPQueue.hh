@@ -26,22 +26,22 @@
 #define ZmPQueue_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuBox.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuBox.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmNoLock.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmNode.hh>
-#include <zlib/ZmNodeFn.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmNoLock.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmNode.hh>
+#include <zof/ZmNodeFn.hh>
 
 // the application will normally substitute ZmPQueueDefaultFn with
 // a type that is specific to the queued Item; it must conform to

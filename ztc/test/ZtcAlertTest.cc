@@ -6,17 +6,17 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuTestUtil.hh>
 
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/ZtcApp.hh>
-#include <zlib/ZtcAlert.hh>
-#include <zlib/ZtcMsg.hh>
+#include <zof/ZtcApp.hh>
+#include <zof/ZtcAlert.hh>
+#include <zof/ZtcMsg.hh>
 
 #include "ZiTestResidue.hh"
 

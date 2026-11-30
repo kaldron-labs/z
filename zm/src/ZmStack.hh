@@ -16,17 +16,17 @@
 #define ZmStack_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuArrayFn.hh>
-#include <zlib/ZuCmp.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuArrayFn.hh>
+#include <zof/ZuCmp.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmNoLock.hh>
-#include <zlib/ZmVHeap.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmNoLock.hh>
+#include <zof/ZmVHeap.hh>
 
 // defaults
 #define ZmStackMaxFrag		50.0

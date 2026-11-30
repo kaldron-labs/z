@@ -10,7 +10,7 @@
 #define ZmGlobal_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 #include <stdlib.h>
@@ -18,9 +18,9 @@
 #include <typeinfo>
 #include <typeindex>
 
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmCleanup.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmCleanup.hh>
 
 extern "C" {
   ZmExtern void ZmGlobal_atexit();

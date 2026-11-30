@@ -10,7 +10,7 @@
 #define ZePlatform_HH
 
 #ifndef ZeLib_HH
-#include <zlib/ZeLib.hh>
+#include <zof/ZeLib.hh>
 #endif
 
 #ifndef _WIN32
@@ -24,22 +24,22 @@
 #include <ws2tcpip.h>
 #endif
 
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuFnName.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuDateTime.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuFnName.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuDateTime.hh>
 
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmLocal.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmLocal.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtBuiltin.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZtEnum.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtBuiltin.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtEnum.hh>
 
 // Ze::ErrNo is a regular native OS error code
 //

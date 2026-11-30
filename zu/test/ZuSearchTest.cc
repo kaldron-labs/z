@@ -9,11 +9,11 @@
 
 #include <iostream>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuSort.hh>
-#include <zlib/ZuSearch.hh>
-#include <zlib/ZuJoin.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuSort.hh>
+#include <zof/ZuSearch.hh>
+#include <zof/ZuJoin.hh>
 
 using namespace ZuTestUtil;
 

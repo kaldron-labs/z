@@ -7,14 +7,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuLib.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuLib.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtRegex.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtRegex.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/Ztls.hh>
+#include <zof/Ztls.hh>
 
 #include <iostream>
 

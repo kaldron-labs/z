@@ -6,13 +6,13 @@
 
 // Z QUIC library
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 #include "ZquicOpenSSL.hh"
 
 ZquicExtern const char ZquicLib[] = "@(#) Z QUIC Library v" Z_VERNAME;

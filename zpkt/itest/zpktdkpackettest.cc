@@ -16,7 +16,7 @@
 #include <rte_flow.h>
 #include <rte_mbuf.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
 #include "../dpdk/ZpktDpdkPool.hh"
 #include "zpktdkfixture.hh"

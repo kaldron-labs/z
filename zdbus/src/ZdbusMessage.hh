@@ -10,16 +10,16 @@
 #define ZdbusMessage_HH
 
 #ifndef ZdbusLib_HH
-#include <zlib/ZdbusLib.hh>
+#include <zof/ZdbusLib.hh>
 #endif
 
 #include <string.h>
 
-#include <zlib/ZuIntrin.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZfDBUS.hh>
-#include <zlib/ZdbusEnvelope.hh>
+#include <zof/ZuIntrin.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZfDBUS.hh>
+#include <zof/ZdbusEnvelope.hh>
 
 namespace Zdbus_ {
 

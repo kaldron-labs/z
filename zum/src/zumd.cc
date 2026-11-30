@@ -7,35 +7,35 @@
 #include <iostream>
 #include <string.h>
 
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTrap.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZtPlatform.hh>
 
-#include <zlib/ZfCLI.hh>
-#include <zlib/ZfCf.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/ZfCf.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiRxStream.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiHeapTune.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiRxStream.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiHeapTune.hh>
 
-#include <zlib/ZtlsVault.hh>
+#include <zof/ZtlsVault.hh>
 
-#include <zlib/ZiMxConfig.hh>
-#include <zlib/ZhttpNative.hh>
+#include <zof/ZiMxConfig.hh>
+#include <zof/ZhttpNative.hh>
 
-#include <zlib/ZtcApp.hh>
+#include <zof/ZtcApp.hh>
 
-#include <zlib/zumd_db.hh>
-#include <zlib/zumd_request.hh>
+#include <zof/zumd_db.hh>
+#include <zof/zumd_request.hh>
 
 #include "zumd_bootstrap.hh"
 #include "zumd_daemon.hh"

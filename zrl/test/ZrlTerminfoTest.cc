@@ -1,4 +1,4 @@
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
 using namespace ZuTestUtil;
 
@@ -22,11 +22,11 @@ static void terminfo() {
 #include <sys/stat.h>
 #include <linux/unistd.h>
 
-#include <zlib/ZuArray.hh>
+#include <zof/ZuArray.hh>
 
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZtPlatform.hh>
 
-#include <zlib/ZrlTerminfo.hh>
+#include <zof/ZrlTerminfo.hh>
 
 #define CHECK(x) ZuCHECK(x, #x)
 

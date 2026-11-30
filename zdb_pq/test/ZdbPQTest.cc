@@ -6,13 +6,13 @@
 
 #include <alloca.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmStackAvail.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZfbReflect.hh>
-#include <zlib/ZdbPQ.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmStackAvail.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZfbReflect.hh>
+#include <zof/ZdbPQ.hh>
 
 static auto localBufAllocator()
 {

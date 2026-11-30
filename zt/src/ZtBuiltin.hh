@@ -13,7 +13,7 @@
 #define ZtBuiltin_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
 template <typename Array, unsigned BuiltinSize_>

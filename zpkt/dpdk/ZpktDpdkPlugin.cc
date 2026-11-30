@@ -9,8 +9,8 @@
 
 #include <rte_ethdev.h>
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZpktPlugin.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZpktPlugin.hh>
 
 #include "ZpktDpdkCf.hh"
 #include "ZpktDpdk.hh"

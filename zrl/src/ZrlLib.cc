@@ -6,6 +6,6 @@
 
 // Z Command Line Library
 
-#include <zlib/ZrlLib.hh>
+#include <zof/ZrlLib.hh>
 
 ZrlExtern const char ZrlLib[] = "@(#) Z Command Line Library v" Z_VERNAME;

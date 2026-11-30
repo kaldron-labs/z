@@ -4,17 +4,17 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuID.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmDemangle.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmLHash.hh>
-#include <zlib/ZmRBTree.hh>
+#include <zof/ZmDemangle.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmLHash.hh>
+#include <zof/ZmRBTree.hh>
 
-#include <zlib/ZfStruct.hh>
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfStruct.hh>
+#include <zof/ZfJSON.hh>
 
 #include "ZfMapTest.hh"
 

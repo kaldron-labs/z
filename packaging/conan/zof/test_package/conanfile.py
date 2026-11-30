@@ -7,7 +7,7 @@ from conan.tools.env import VirtualRunEnv
 from conan.tools.gnu import PkgConfigDeps
 
 
-class ZFrameworkTest(ConanFile):
+class ZofTest(ConanFile):
     settings = "os", "arch", "compiler", "build_type"
     test_type = "explicit"
 

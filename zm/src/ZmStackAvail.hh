@@ -10,10 +10,10 @@
 #define ZmStackAvail_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZmThread.hh>
+#include <zof/ZmThread.hh>
 
 // assumes a downwards-growing stack (i.e. the stack address is the limit)
 // - this is true for all modern architectures, including x86 and ARM

@@ -6,17 +6,17 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtlsBuf.hh>
-#include <zlib/ZtlsEngineOpenSSL.hh>
+#include <zof/ZtlsBuf.hh>
+#include <zof/ZtlsEngineOpenSSL.hh>
 
 #if ZtlsFusion
-#include <zlib/ZtlsFusion.hh>
+#include <zof/ZtlsFusion.hh>
 
 #endif
 
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiMultiplex.hh>
 
 using namespace ZuTestUtil;
 

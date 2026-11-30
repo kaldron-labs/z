@@ -4,9 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZhttpSSE.hh>
+#include <zof/ZhttpSSE.hh>
 
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuMatcher.hh>
 
 namespace Zhttp { namespace Private {
 

@@ -8,11 +8,11 @@
 #include <flatbuffers/reflection.h>
 #include <flatbuffers/reflection_generated.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/Zfb.hh>
-#include <zlib/ZfbReflect.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/Zfb.hh>
+#include <zof/ZfbReflect.hh>
 
 using namespace ZuTestUtil;
 

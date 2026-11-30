@@ -7,12 +7,12 @@
 // Z QUIC OpenSSL internal utilities
 
 #ifndef Zquic_HH
-#error "include zlib/Zquic.hh before this header"
+#error "include zof/Zquic.hh before this header"
 #endif
 
 #include <openssl/evp.h>
 
-#include <zlib/ZmSpecific.hh>
+#include <zof/ZmSpecific.hh>
 
 namespace Zquic {
 

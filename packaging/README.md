@@ -58,7 +58,7 @@ promoting it.
 
 ```sh
 sha256sum --check SHA256SUMS
-gh attestation verify ./zframework-*.tar.xz --repo kaldron-labs/z
+gh attestation verify ./zof-*.tar.xz --repo kaldron-labs/z
 ```
 
 Publish the source archive, its checksum, and the build provenance with the

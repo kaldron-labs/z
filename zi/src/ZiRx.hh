@@ -15,19 +15,19 @@
 #define ZiRx_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZuInvoke.hh>
+#include <zof/ZuInvoke.hh>
 
-#include <zlib/ZmRef.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZiIOContext.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiRxStream.hh>
+#include <zof/ZiIOContext.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiRxStream.hh>
 
 using ZiRxBuf = ZiRxQueue::Node;
 

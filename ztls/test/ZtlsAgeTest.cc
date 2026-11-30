@@ -6,14 +6,14 @@
 
 #include <string.h>
 
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZtlsAge.hh>
-#include <zlib/ZtlsKEM.hh>
-#include <zlib/ZtlsPK.hh>
+#include <zof/ZtlsAge.hh>
+#include <zof/ZtlsKEM.hh>
+#include <zof/ZtlsPK.hh>
 
 #include "ZiTestResidue.hh"
 

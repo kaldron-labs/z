@@ -10,17 +10,17 @@
 
 #include <iostream>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
 
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmLHash.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmTime.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmLHash.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmTime.hh>
 
 template <typename... Ts>
 void out(const Ts &...values) {

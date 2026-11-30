@@ -6,7 +6,7 @@
 
 // command line interface
 
-#include <zlib/ZrlGlobber.hh>
+#include <zof/ZrlGlobber.hh>
 
 namespace Zrl {
 

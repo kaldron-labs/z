@@ -10,14 +10,14 @@
 #define ZfixDispatch_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/Zfix.hh>
-#include <zlib/ZfixFrame.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/Zfix.hh>
+#include <zof/ZfixFrame.hh>
 
 namespace Zfix::Dispatch_ {
 

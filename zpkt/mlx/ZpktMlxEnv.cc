@@ -7,7 +7,7 @@
 #include <errno.h>
 #include <infiniband/mlx5dv.h>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
 #include "ZpktMlxEnv.hh"
 

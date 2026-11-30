@@ -10,24 +10,24 @@
 #define ZtcAppTypes_HH
 
 #ifndef ZtcLib_HH
-#include <zlib/ZtcLib.hh>
+#include <zof/ZtcLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZuSemVer.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuTime.hh>
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuSemVer.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuTuple.hh>
 
-#include <zlib/ZmEngine.hh>
+#include <zof/ZmEngine.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfStruct.hh>
+#include <zof/ZfStruct.hh>
 
-#include <zlib/ZtcTypes.hh>
+#include <zof/ZtcTypes.hh>
 
 namespace Ztc {
 

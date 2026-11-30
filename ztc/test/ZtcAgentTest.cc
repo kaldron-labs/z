@@ -4,15 +4,15 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZfCf.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiResolver.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZfCf.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiResolver.hh>
 
-#include <zlib/ztcagent_daemon.hh>
+#include <zof/ztcagent_daemon.hh>
 
 #include "../../zum/example/pinghttp.hh"
 #include "ZiTestResidue.hh"

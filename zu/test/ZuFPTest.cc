@@ -7,11 +7,11 @@
 #include <iostream>
 #include <cmath>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuFP.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/Zu_aton.hh>
-#include <zlib/Zu_ntoa.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuFP.hh>
+#include <zof/ZuBox.hh>
+#include <zof/Zu_aton.hh>
+#include <zof/Zu_ntoa.hh>
 
 void edgeCases();
 

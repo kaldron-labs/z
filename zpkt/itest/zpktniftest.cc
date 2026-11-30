@@ -27,13 +27,13 @@
 #include <rte_ethdev.h>
 #endif
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZpktNif.hh>
-#include <zlib/ZpktEnv.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZpktNif.hh>
+#include <zof/ZpktEnv.hh>
 
 #include "ZpktTestCf.hh"
 #ifdef HAVE_DPDK

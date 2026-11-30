@@ -13,17 +13,17 @@
 #define ZuArrayFn_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <stdlib.h>
 #include <string.h>
 #include <stddef.h>
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
 
 // array initialization / destruction / move / copy operations
 // - generally equivalent to std::copy etc.

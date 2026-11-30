@@ -6,7 +6,7 @@
 
 // thread class
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #include <stdio.h>
 
@@ -21,15 +21,15 @@
 
 #include <iostream>
 
-#include <zlib/ZmScratch.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmSpecific.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmRWLock.hh>
-#include <zlib/ZmTopology.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmTime.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmSpecific.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmRWLock.hh>
+#include <zof/ZmTopology.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmTime.hh>
 
 #ifdef _MSC_VER
 #pragma warning(push)

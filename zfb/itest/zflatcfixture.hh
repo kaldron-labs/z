@@ -10,11 +10,11 @@
 #include <limits.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZtCase.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZfbReflect.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZtCase.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZfbReflect.hh>
 
 namespace FlatcFixture {
 

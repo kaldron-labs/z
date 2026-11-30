@@ -8,8 +8,8 @@
 
 #include <openssl/err.h>
 
-#include <zlib/ZtlsEngine.hh>
-#include <zlib/ZtlsError.hh>
+#include <zof/ZtlsEngine.hh>
+#include <zof/ZtlsError.hh>
 
 namespace Ztls {
 

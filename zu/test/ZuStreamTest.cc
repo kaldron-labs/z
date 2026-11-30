@@ -7,11 +7,11 @@
 #include <iostream>
 #include <sstream>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuStream.hh>
-#include <zlib/ZuVStream.hh>
-#include <zlib/ZuArray.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuStream.hh>
+#include <zof/ZuVStream.hh>
+#include <zof/ZuArray.hh>
 
 using namespace ZuTestUtil;
 

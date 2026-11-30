@@ -33,15 +33,15 @@
 // if leader and not replicating, then no host is a replica, so leader runs
 // as standalone until peers have recovered
 
-#include <zlib/Zdb.hh>
+#include <zof/Zdb.hh>
 
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZtBitWindow.hh>
-#include <zlib/ZtHexDump.hh>
+#include <zof/ZtBitWindow.hh>
+#include <zof/ZtHexDump.hh>
 
-#include <zlib/ZiDir.hh>
-#include <zlib/ZiModule.hh>
+#include <zof/ZiDir.hh>
+#include <zof/ZiModule.hh>
 
 #include <assert.h>
 #include <errno.h>

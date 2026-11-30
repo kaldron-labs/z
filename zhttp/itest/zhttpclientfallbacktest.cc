@@ -17,19 +17,19 @@
 #endif
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpDiscovery.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpDiscovery.hh>
 
 #include "ZhttpTestUtil.hh"
 #include "zhttpitestports.hh"

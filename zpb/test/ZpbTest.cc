@@ -7,22 +7,22 @@
 #include <stdint.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuRef.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuRef.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmRBTree.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmRBTree.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/Zpb.hh>
+#include <zof/Zpb.hh>
 
 static auto localBufAllocator()
 {

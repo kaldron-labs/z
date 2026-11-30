@@ -10,14 +10,14 @@
 #define ZfixSeq_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmPQueue.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmPQueue.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZfixFmt.hh>
+#include <zof/ZfixFmt.hh>
 
 namespace Zfix {
 

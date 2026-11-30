@@ -9,10 +9,10 @@
 #ifndef ZfHeapTest_HH
 #define ZfHeapTest_HH
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuString.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuString.hh>
 
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmHeap.hh>
 
 template <ZuString ID, typename Base_>
 struct ZfHeapTest : public ZmHeap<ZfHeapTest<ID, Base_>>, public Base_ {

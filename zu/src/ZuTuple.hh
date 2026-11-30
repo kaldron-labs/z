@@ -39,18 +39,18 @@
 #define ZuTuple_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <type_traits>
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuLargest.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuLargest.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuUnroll.hh>
 
 namespace std {
   template <typename ...> class tuple;

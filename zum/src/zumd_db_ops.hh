@@ -10,17 +10,17 @@
 #define zumd_db_ops_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/zumd_scope.hh>
-#include <zlib/zumd_identity_db.hh>
-#include <zlib/zumd_app_db.hh>
-#include <zlib/zumd_oauth.hh>
-#include <zlib/zumd_webauthn.hh>
-#include <zlib/ZtlsSec.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZmFn.hh>
+#include <zof/zumd_scope.hh>
+#include <zof/zumd_identity_db.hh>
+#include <zof/zumd_app_db.hh>
+#include <zof/zumd_oauth.hh>
+#include <zof/zumd_webauthn.hh>
+#include <zof/ZtlsSec.hh>
 
 namespace Zum {
 

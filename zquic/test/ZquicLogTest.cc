@@ -4,16 +4,16 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/ZmSpecific.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmSpecific.hh>
+#include <zof/ZmThread.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 
 #include "ZiTestResidue.hh"
 
@@ -81,7 +81,7 @@ static bool hasQLogHeaderMetadata(ZuCSpan data)
     data.find<"vantage_point">() >= 0 &&
     data.find<"event_schemas">() >= 0 &&
     data.find<"urn:ietf:params:qlog:events:quic-12">() >= 0 &&
-    data.find<"urn:zlib:zquic:qlog:events:zquic">() >= 0 &&
+    data.find<"urn:zof:zquic:qlog:events:zquic">() >= 0 &&
     data.find<"time_format">() >= 0 &&
     data.find<"relative_to_epoch">() >= 0 &&
     data.find<"reference_time">() >= 0 &&

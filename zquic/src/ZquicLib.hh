@@ -9,7 +9,7 @@
 #ifndef ZquicLib_HH
 #define ZquicLib_HH
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #ifdef _WIN32
 

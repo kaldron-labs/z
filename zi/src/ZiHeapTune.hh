@@ -10,22 +10,22 @@
 #define ZiHeapTune_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZuID.hh>
+#include <zof/ZuID.hh>
 
-#include <zlib/ZmBitmap.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZtcHeap.hh>
+#include <zof/ZmBitmap.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZtcHeap.hh>
 
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZtPlatform.hh>
 
-#include <zlib/ZfStruct.hh>
+#include <zof/ZfStruct.hh>
 
-#include <zlib/ZiCSV.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiFileTxStream.hh>
+#include <zof/ZiCSV.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiFileTxStream.hh>
 
 namespace ZiHeapTune {
 

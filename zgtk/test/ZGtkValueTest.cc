@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZGtkValue.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZGtkValue.hh>
 
 using namespace ZuTestUtil;
 

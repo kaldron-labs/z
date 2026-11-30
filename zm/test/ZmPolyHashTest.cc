@@ -4,12 +4,12 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuDemangle.hh>
-#include <zlib/ZuPrint.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuDemangle.hh>
+#include <zof/ZuPrint.hh>
 
-#include <zlib/ZmPolyHash.hh>
+#include <zof/ZmPolyHash.hh>
 
 using namespace ZuTestUtil;
 

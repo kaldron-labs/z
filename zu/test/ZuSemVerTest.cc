@@ -4,9 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuSemVer.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuSemVer.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuTestUtil.hh>
 
 using namespace ZuTestUtil;
 

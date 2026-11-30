@@ -6,9 +6,9 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZiModule.hh>
+#include <zof/ZiModule.hh>
 
 using namespace ZuTestUtil;
 

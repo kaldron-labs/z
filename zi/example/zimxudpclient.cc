@@ -4,26 +4,26 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #include <stdlib.h>
 #include <signal.h>
 #include <iostream>
 
-#include <zlib/ZuTime.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmTrap.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtRegex.hh>
-#include <zlib/ZtHexDump.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtRegex.hh>
+#include <zof/ZtHexDump.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiRx.hh>
-#include <zlib/ZiTx.hh>
-#include <zlib/ZiTxStream.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiRx.hh>
+#include <zof/ZiTx.hh>
+#include <zof/ZiTxStream.hh>
 
 #include "global.hh"
 

@@ -10,16 +10,16 @@
 #define ZmAllocator_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 #include <new>
 #include <memory>
 
-#include <zlib/ZuTL.hh>
+#include <zof/ZuTL.hh>
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmVHeap.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmVHeap.hh>
 
 #define ZmAllocator_DefltMin 8
 #define ZmAllocator_DefltMax 1024

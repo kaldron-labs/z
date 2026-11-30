@@ -9,24 +9,24 @@
 #include <unistd.h>
 #include <linux/bpf.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuLib.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuLib.hh>
 
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
-#include <zlib/ZpktUMem.hh>
-#include <zlib/Zpkt.hh>
-#include <zlib/ZpktPool.hh>
+#include <zof/ZpktUMem.hh>
+#include <zof/Zpkt.hh>
+#include <zof/ZpktPool.hh>
 
 using namespace ZuTestUtil;
 

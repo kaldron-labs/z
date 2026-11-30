@@ -6,15 +6,15 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZiEventLoop.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiEventLoop.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
 
 #include "ZiTestPorts.hh"
 

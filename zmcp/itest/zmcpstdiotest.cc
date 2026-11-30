@@ -6,26 +6,26 @@
 
 #include <string.h>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuObject.hh>
-#include <zlib/ZuRef.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuObject.hh>
+#include <zof/ZuRef.hh>
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiPlatform.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiPlatform.hh>
 
-#include <zlib/Zmcp.hh>
-#include <zlib/ZmcpClient.hh>
-#include <zlib/ZmcpServer.hh>
+#include <zof/Zmcp.hh>
+#include <zof/ZmcpClient.hh>
+#include <zof/ZmcpServer.hh>
 
 #include "zmcpitestbatch.hh"
 

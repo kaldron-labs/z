@@ -4,11 +4,11 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/Zfb.hh>
-#include <zlib/ZiTxStream.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/Zfb.hh>
+#include <zof/ZiTxStream.hh>
 
 static auto localBufAllocator()
 {

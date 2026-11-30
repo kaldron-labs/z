@@ -7,9 +7,9 @@
 #ifndef zgrpcwire_HH
 #define zgrpcwire_HH
 
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZiPlatform.hh>
-#include <zlib/ZgrpcHTTP.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZiPlatform.hh>
+#include <zof/ZgrpcHTTP.hh>
 
 using namespace Zgrpc;
 using namespace ZuTestUtil;

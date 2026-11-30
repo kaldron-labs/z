@@ -8,19 +8,19 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmSpecific.hh>
-#include <zlib/ZmBackoff.hh>
-#include <zlib/ZmTimeout.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmSpecific.hh>
+#include <zof/ZmBackoff.hh>
+#include <zof/ZmTimeout.hh>
 
-#include <zlib/ZtcQueue.hh>
+#include <zof/ZtcQueue.hh>
 
 using namespace ZuTestUtil;
 

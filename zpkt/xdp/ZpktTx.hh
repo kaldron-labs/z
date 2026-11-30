@@ -10,7 +10,7 @@
 #define ZpktTx_HH
 
 #ifndef ZpktXdpLib_HH
-#include <zlib/ZpktXdpLib.hh>
+#include <zof/ZpktXdpLib.hh>
 #endif
 
 #ifndef ZpktXDPGenlReplySize
@@ -20,7 +20,7 @@
 #include <stdint.h>
 #include <linux/if_xdp.h>
 
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 
 namespace Zpkt::Xdp {
 

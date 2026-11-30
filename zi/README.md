@@ -2,7 +2,7 @@
 
 Zi integrates files, sockets, DNS, event loops, shared-memory rings and logging
 with Z's scheduler and allocation model. Include individual headers such as
-`<zlib/ZiMultiplex.hh>` and link `libZi` with its dependencies. Application TCP,
+`<zof/ZiMultiplex.hh>` and link `libZi` with its dependencies. Application TCP,
 TLS, HTTP and WebSocket protocols live in their own modules; serialization
 lives in [Zf](../zf/README.md), [Zfb](../zfb/README.md) and [Zpb](../zpb/README.md).
 
@@ -12,7 +12,7 @@ lives in [Zf](../zf/README.md), [Zfb](../zfb/README.md) and [Zpb](../zpb/README.
 operations. Check `Zi::OK` and inspect `file.error()` on failure:
 
 ```cpp
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
 bool writeFile(const Zi::Path &path, ZuCSpan bytes) {
   ZiFile file;
@@ -306,7 +306,7 @@ of this facility for telemetry publication.
 producers, register sinks, start, and stop it after producers have drained:
 
 ```cpp
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
 void logExample() {
   ZiLog::init("example");

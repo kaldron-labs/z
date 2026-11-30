@@ -11,13 +11,13 @@
 #include <cstring>
 #include <limits>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuFmt.hh>
-#include <zlib/Zu_aton.hh>
-#include <zlib/Zu_ntoa.hh>
-#include <zlib/ZuDecimalFn.hh>
-#include <zlib/ZuStringFn.hh>
-#include <zlib/ZuICmp.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuFmt.hh>
+#include <zof/Zu_aton.hh>
+#include <zof/Zu_ntoa.hh>
+#include <zof/ZuDecimalFn.hh>
+#include <zof/ZuStringFn.hh>
+#include <zof/ZuICmp.hh>
 
 using namespace ZuTestUtil;
 

@@ -10,7 +10,7 @@
 #include <openssl/err.h>
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
 Ztls_Extern const char ZtlsLib[] = "@(#) Z TLS Library v" Z_VERNAME;

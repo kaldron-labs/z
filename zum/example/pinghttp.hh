@@ -7,8 +7,8 @@
 #ifndef PingHTTP_HH
 #define PingHTTP_HH
 
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZumService.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZumService.hh>
 
 class ZiMultiplex;
 

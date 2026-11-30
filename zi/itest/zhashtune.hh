@@ -7,9 +7,9 @@
 #ifndef zhashtune_HH
 #define zhashtune_HH
 
-#include <zlib/ZtcHash.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZfStruct.hh>
+#include <zof/ZtcHash.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZfStruct.hh>
 
 namespace HashTest {
 

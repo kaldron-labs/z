@@ -10,16 +10,16 @@
 #define ZiDir_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmGuard.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmGuard.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiPlatform.hh>
+#include <zof/ZiPlatform.hh>
 
 #ifndef _WIN32
 #include <sys/types.h>

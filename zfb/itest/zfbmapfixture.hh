@@ -7,13 +7,13 @@
 #ifndef zfbmapfixture_HH
 #define zfbmapfixture_HH
 
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/Zfb.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZtString.hh>
+#include <zof/Zfb.hh>
 
 namespace MapFixture {
 

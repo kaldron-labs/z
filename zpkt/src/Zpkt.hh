@@ -10,31 +10,31 @@
 #define Zpkt_HH
 
 #ifndef ZpktLib_HH
-#include <zlib/ZpktLib.hh>
+#include <zof/ZpktLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuIOResult.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTime.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuIOResult.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmPolymorph.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmPolymorph.hh>
 
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZtcQueue.hh>
-#include <zlib/ZiIOContext.hh>
-#include <zlib/ZiMxParams.hh>
+#include <zof/ZtcQueue.hh>
+#include <zof/ZiIOContext.hh>
+#include <zof/ZiMxParams.hh>
 
 namespace Zpkt {
 

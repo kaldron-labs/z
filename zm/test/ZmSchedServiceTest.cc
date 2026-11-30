@@ -6,11 +6,11 @@
 
 // Owner service progress, queued-work fairness and deterministic unregistration.
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmSemaphore.hh>
 
 using namespace ZuTestUtil;
 

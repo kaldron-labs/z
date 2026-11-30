@@ -4,9 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuUTF.hh>
+#include <zof/ZuUTF.hh>
 
-#include <zlib/ZfDBUS.hh>
+#include <zof/ZfDBUS.hh>
 
 namespace ZfDBUS {
 

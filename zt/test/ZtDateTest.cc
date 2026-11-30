@@ -4,15 +4,15 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZuDateTime.hh>
+#include <zof/ZuDateTime.hh>
 
-#include <zlib/ZmSpecific.hh>
-#include <zlib/ZmTime.hh>
+#include <zof/ZmSpecific.hh>
+#include <zof/ZmTime.hh>
 
-#include <zlib/ZtString.hh>
-#include <zlib/ZtTimeZone.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtTimeZone.hh>
 
 using namespace ZuTestUtil;
 

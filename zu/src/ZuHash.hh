@@ -27,15 +27,15 @@
 #define ZuHash_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <math.h>
 
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuEquiv.hh>
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuCmp.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuEquiv.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuCmp.hh>
 
 template <typename T, bool = ZuTraits<T>::IsString> struct ZuHash_;
 

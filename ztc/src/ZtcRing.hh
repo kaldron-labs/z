@@ -10,14 +10,14 @@
 #define ZtcRing_HH
 
 #ifndef ZtcLib_HH
-#include <zlib/ZtcLib.hh>
+#include <zof/ZtcLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZiRing.hh>
+#include <zof/ZiRing.hh>
 
-#include <zlib/ZtcMsg.hh>
+#include <zof/ZtcMsg.hh>
 
 namespace Ztc {
 

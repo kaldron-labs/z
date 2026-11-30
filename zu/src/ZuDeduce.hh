@@ -16,10 +16,10 @@
 #define ZuDeduce_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuTL.hh>
+#include <zof/ZuTL.hh>
 
 template <typename> struct ZuDeduce;
 template <typename O_, typename R_, typename ...Args_>

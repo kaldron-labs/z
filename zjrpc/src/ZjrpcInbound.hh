@@ -10,13 +10,13 @@
 #define ZjrpcInbound_HH
 
 #ifndef ZjrpcLib_HH
-#include <zlib/ZjrpcLib.hh>
+#include <zof/ZjrpcLib.hh>
 #endif
 
-#include <zlib/ZmCache.hh>
-#include <zlib/ZmNoLock.hh>
+#include <zof/ZmCache.hh>
+#include <zof/ZmNoLock.hh>
 
-#include <zlib/Zjrpc.hh>
+#include <zof/Zjrpc.hh>
 
 namespace Zjrpc {
 

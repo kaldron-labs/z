@@ -3,7 +3,7 @@
 
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/Ztcp.hh>
+#include <zof/Ztcp.hh>
 
 int main()
 {

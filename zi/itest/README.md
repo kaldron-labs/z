@@ -21,7 +21,7 @@ stops children, and calls `zi_residue_finish "$status"`.
 Call `zi_residue_shm "$name"` before starting any process that creates a
 named ring.
 
-Go tests import the local `zlib/zi/itest/residue` module, use
+Go tests import the local `zof/zi/itest/residue` module, use
 `residue.New(t, "test-name")` before registering child-process cleanup, and
 write beneath `r.Directory` or `r.Path("name")`. The helper's `t.Cleanup`
 observes `t.Failed()` after later cleanup callbacks have run. Consumer Go

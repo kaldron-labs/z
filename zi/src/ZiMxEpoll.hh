@@ -10,14 +10,14 @@
 #define ZiMxEpoll_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPLock.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPLock.hh>
 
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiMultiplex.hh>
 
 class ZiMxEpoll final : public ZiMxPlugin, public ZmHeap<ZiMxEpoll> {
 friend inline ZuStringT<"ZiMxEpoll"> ZmNHeapID(ZiMxEpoll *);

@@ -1,4 +1,4 @@
-# Z — Zero Overhead framework
+# Z — Zero Overhead Framework
 
 Z is a vertically integrated C++ framework for latency-sensitive applications
 and services: from vocabulary types, intrusive containers and NUMA-aware memory
@@ -335,7 +335,7 @@ and [BDE striped hash maps](https://bloomberg.github.io/bde-resources/doxygen/bd
 
 ## Using the installed libraries
 
-Installed headers use `<zlib/Component.hh>` and applications link the owning
+Installed headers use `<zof/Component.hh>` and applications link the owning
 module libraries. Start with the [reflection examples](zf/README.md),
 [HTTP applications](zhttp/README.md), [REST examples](zrest/example/), or
 [database lifecycle](zdb/README.md). Module `example/` directories contain

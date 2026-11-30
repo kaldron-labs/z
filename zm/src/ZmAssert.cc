@@ -9,13 +9,13 @@
 #include <stdio.h>
 #include <assert.h>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmTrap.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmTrap.hh>
+#include <zof/ZmScratch.hh>
 
 #ifdef _WIN32
 #define snprintf _snprintf

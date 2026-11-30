@@ -12,13 +12,13 @@
 #include <spinlock/ticket.h>
 #endif
 
-#include <zlib/ZuTime.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZmPLock.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmSpinLock.hh>
-#include <zlib/ZmSpecific.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmPLock.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmSpinLock.hh>
+#include <zof/ZmSpecific.hh>
+#include <zof/ZmThread.hh>
 
 template <typename... Ts>
 void out(const Ts &...values) {

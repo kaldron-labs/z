@@ -9,13 +9,13 @@
 
 #include <rte_mempool.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmThread.hh>
 
-#include <zlib/Ztcp.hh>
-#include <zlib/ZutcpCxn.hh>
-#include <zlib/Zutcp_.hh>
-#include <zlib/ZpktDpdkPool.hh>
+#include <zof/Ztcp.hh>
+#include <zof/ZutcpCxn.hh>
+#include <zof/Zutcp_.hh>
+#include <zof/ZpktDpdkPool.hh>
 
 #include "zutcpdpdkfixture.hh"
 

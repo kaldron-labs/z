@@ -9,23 +9,23 @@
 #ifndef Zutcp__HH
 #define Zutcp__HH
 
-#include <zlib/ZutcpLib.hh>
-#include <zlib/ZutcpBuf.hh>
-#include <zlib/ZutcpSock.hh>
-#include <zlib/ZutcpRecovery.hh>
+#include <zof/ZutcpLib.hh>
+#include <zof/ZutcpBuf.hh>
+#include <zof/ZutcpSock.hh>
+#include <zof/ZutcpRecovery.hh>
 
-#include <zlib/ZutcpTypes.hh>
-#include <zlib/ZutcpDiag.hh>
-#include <zlib/ZutcpPath.hh>
+#include <zof/ZutcpTypes.hh>
+#include <zof/ZutcpDiag.hh>
+#include <zof/ZutcpPath.hh>
 
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZmQueue.hh>
-#include <zlib/Zutcp.hh>
+#include <zof/ZmQueue.hh>
+#include <zof/Zutcp.hh>
 
 namespace Zutcp {
 

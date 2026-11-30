@@ -10,32 +10,32 @@
 #define zumd_daemon_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZumLib.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZuTraits.hh>
+#include <zof/ZuTraits.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZhttpServer.hh>
-#include <zlib/ZrestServer.hh>
-#include <zlib/ZfJSON.hh>
+#include <zof/ZhttpServer.hh>
+#include <zof/ZrestServer.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/zumd_http.hh>
-#include <zlib/zumd_identity_db.hh>
-#include <zlib/ZumMgmt.hh>
-#include <zlib/zumd_jwt.hh>
-#include <zlib/zumd_request.hh>
+#include <zof/zumd_http.hh>
+#include <zof/zumd_identity_db.hh>
+#include <zof/ZumMgmt.hh>
+#include <zof/zumd_jwt.hh>
+#include <zof/zumd_request.hh>
 
-#include <zlib/ZtlsPK.hh>
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZtlsPK.hh>
+#include <zof/ZtlsRandom.hh>
 
 #include "zumd_bootstrap.hh"
 #include "zumd_revoke.hh"

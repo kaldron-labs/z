@@ -6,13 +6,13 @@
 
 // Z QUIC qlog
 
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmSingleton.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmSingleton.hh>
 
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZtBuiltin.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZtBuiltin.hh>
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 
 #if Zquic_DEBUG
 
@@ -1587,7 +1587,7 @@ bool ZquicLogger::writeHeader(Trace *trace)
       },
       QLogEvtSchemas{
 	"urn:ietf:params:qlog:events:quic-12",
-	"urn:zlib:zquic:qlog:events:zquic"
+	"urn:zof:zquic:qlog:events:zquic"
       }
     }
   };

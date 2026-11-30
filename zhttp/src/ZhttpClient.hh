@@ -10,16 +10,16 @@
 #define ZhttpClient_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
-#include <zlib/ZuObjectTraits.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmNoLock.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPQueue.hh>
-#include <zlib/Zhttp.hh>
+#include <zof/ZuObjectTraits.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmNoLock.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPQueue.hh>
+#include <zof/Zhttp.hh>
 
 namespace Zhttp {
 

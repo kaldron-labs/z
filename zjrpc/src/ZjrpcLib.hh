@@ -9,7 +9,7 @@
 #ifndef ZjrpcLib_HH
 #define ZjrpcLib_HH
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #ifdef _WIN32
 

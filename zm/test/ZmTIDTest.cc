@@ -4,10 +4,10 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZmPlatform.hh>
+#include <zof/ZmPlatform.hh>
 
 using namespace ZuTestUtil;
 

@@ -9,13 +9,13 @@
 #include <net/if.h>
 #include <iostream>
 
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmQueue.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/Ztcp.hh>
-#include <zlib/Zutcp.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmQueue.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZtString.hh>
+#include <zof/Ztcp.hh>
+#include <zof/Zutcp.hh>
 
 class AppCxn;
 class App : public Ztcp::Server<App> {

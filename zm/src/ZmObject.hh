@@ -14,15 +14,15 @@
 #define ZmObject_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 #include <stddef.h>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmRef.hh>
 #ifdef ZmObject_DEBUG
-#include <zlib/ZmObjectDebug.hh>
+#include <zof/ZmObjectDebug.hh>
 #endif
 
 class ZmObject 

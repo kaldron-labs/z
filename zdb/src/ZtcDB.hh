@@ -10,31 +10,31 @@
 #define ZtcDB_HH
 
 #ifndef ZdbLib_HH
-#include <zlib/ZdbLib.hh>
+#include <zof/ZdbLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTuple.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZmFn_.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmRWLock.hh>
+#include <zof/ZmFn_.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmRWLock.hh>
 
-#include <zlib/ZfStruct.hh>
+#include <zof/ZfStruct.hh>
 
-#include <zlib/Zfb.hh>
+#include <zof/Zfb.hh>
 
-#include <zlib/ZdbTypes.hh>
+#include <zof/ZdbTypes.hh>
 
-#include <zlib/ZtcDBTable.hh>
-#include <zlib/ZtcDBHost.hh>
-#include <zlib/ZtcRAGMap.hh>
-#include <zlib/ZtcTypes.hh>
+#include <zof/ZtcDBTable.hh>
+#include <zof/ZtcDBHost.hh>
+#include <zof/ZtcRAGMap.hh>
+#include <zof/ZtcTypes.hh>
 
 
 namespace Ztc {

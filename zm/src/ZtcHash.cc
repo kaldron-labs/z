@@ -8,12 +8,12 @@
 
 #include <math.h>
 
-#include <zlib/ZuBox.hh>
+#include <zof/ZuBox.hh>
 
-#include <zlib/ZtcHash.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmHashMgr.hh>
-#include <zlib/ZmRBTree.hh>
+#include <zof/ZtcHash.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmHashMgr.hh>
+#include <zof/ZmRBTree.hh>
 
 namespace Ztc {
 

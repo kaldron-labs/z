@@ -23,15 +23,15 @@
 #define ZdfCompress_HH
 
 #ifndef ZdfLib_HH
-#include <zlib/ZdfLib.hh>
+#include <zof/ZdfLib.hh>
 #endif
 
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/ZuIntrin.hh>
-#include <zlib/ZuBitStream.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/ZuIntrin.hh>
+#include <zof/ZuBitStream.hh>
 
-#include <zlib/ZmAssert.hh>
+#include <zof/ZmAssert.hh>
 
 namespace Zdf {
 

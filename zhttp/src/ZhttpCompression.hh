@@ -10,23 +10,23 @@
 #define ZhttpCompression_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
 #include <limits.h>
 #include <string.h>
 
-#include <zlib/ZuBitStream.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuTraits.hh>
+#include <zof/ZuBitStream.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuTraits.hh>
 
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
 namespace Zhttp {
 

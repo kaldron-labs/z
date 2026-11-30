@@ -4,11 +4,11 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuPtr.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuPtr.hh>
 
-#include <zlib/ZmcpClient.hh>
-#include <zlib/ZmcpServer.hh>
+#include <zof/ZmcpClient.hh>
+#include <zof/ZmcpServer.hh>
 
 using namespace ZuTestUtil;
 

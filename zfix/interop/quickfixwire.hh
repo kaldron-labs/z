@@ -10,10 +10,10 @@
 #include <string>
 #include <quickfix/config.h>
 #include <quickfix/Message.h>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtBuiltin.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtBuiltin.hh>
 #include "../util/load.hh"
 
 #ifdef ZfixFmtLib_HH

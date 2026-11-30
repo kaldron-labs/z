@@ -13,20 +13,20 @@
 #define ZiGlob_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZmNoLock.hh>
-#include <zlib/ZmRBTree.hh>
+#include <zof/ZmNoLock.hh>
+#include <zof/ZmRBTree.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiDir.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiDir.hh>
 
 class ZiAPI ZiGlob {
   ZiGlob(ZiGlob &) = delete;

@@ -4,6 +4,6 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZdbusLib.hh>
+#include <zof/ZdbusLib.hh>
 
 ZdbusExtern const char ZdbusLib[] = "@(#) Z D-Bus Library v" Z_VERNAME;

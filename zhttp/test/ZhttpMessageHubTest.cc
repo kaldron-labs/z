@@ -4,20 +4,20 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiResolver.hh>
-#include <zlib/ZtcHub.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiResolver.hh>
+#include <zof/ZtcHub.hh>
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpServer.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpServer.hh>
 
 #include "ZhttpTestUtil.hh"
 

@@ -11,18 +11,18 @@
 #define ZuDecimal_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuIntrin.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuDecimalFn.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuFmt.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuIntrin.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuDecimalFn.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuFmt.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuTuple.hh>
 
 template <typename Fmt> struct ZuDecimalFmt;	// internal
 class ZuDecimalVFmt;				// ''

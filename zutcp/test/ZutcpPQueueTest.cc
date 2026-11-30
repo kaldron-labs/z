@@ -4,13 +4,13 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/Zutcp.hh>
-#include <zlib/ZutcpPQueue.hh>
-#include <zlib/ZutcpRecovery.hh>
+#include <zof/Zutcp.hh>
+#include <zof/ZutcpPQueue.hh>
+#include <zof/ZutcpRecovery.hh>
 
 #include "ZutcpTestAlloc.hh"
 

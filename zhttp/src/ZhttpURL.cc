@@ -6,16 +6,16 @@
 
 // Z http library - HTTP URL, origin, and request-target values
 
-#include <zlib/ZhttpURL.hh>
+#include <zof/ZhttpURL.hh>
 
 #include <string.h>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZiIP.hh>
+#include <zof/ZiIP.hh>
 
-#include <zlib/ZhttpCore.hh>
+#include <zof/ZhttpCore.hh>
 #include "ZhttpFieldImpl.hh"
 
 namespace Zhttp {

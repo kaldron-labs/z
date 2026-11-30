@@ -6,12 +6,12 @@
 
 #include <iostream>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiResolver.hh>
-#include <zlib/Ztcp.hh>
-#include <zlib/Ztls.hh>
-#include <zlib/Zquic.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiResolver.hh>
+#include <zof/Ztcp.hh>
+#include <zof/Ztls.hh>
+#include <zof/Zquic.hh>
 #include "../src/ZhttpWire.hh"
 
 #include "ZhttpTestUtil.hh"

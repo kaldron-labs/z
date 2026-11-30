@@ -8,23 +8,23 @@
 
 #include <new>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmRWLock.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmRWLock.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiIOContext.hh>
-#include <zlib/ZiTxStream.hh>
-#include <zlib/ZiAssert.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiIOContext.hh>
+#include <zof/ZiTxStream.hh>
+#include <zof/ZiAssert.hh>
 
 #if defined(__linux__)
 #include "ZiMxEpoll.hh"

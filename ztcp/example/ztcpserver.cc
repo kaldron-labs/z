@@ -6,13 +6,13 @@
 
 #include <iostream>
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/Ztcp.hh>
+#include <zof/Ztcp.hh>
 
 struct App : public Ztcp::Server<App> {
   struct Link;

@@ -105,5 +105,5 @@ z_add_library(Zm
 )
 target_link_libraries(Zm PUBLIC PkgConfig::ZHwloc ZDeps::Libiberty ${z_mt_libs}
   PRIVATE ZDeps::Bfd ${CMAKE_DL_LIBS})
-install(FILES LICENSE.MersenneTwister DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/libzframework-m"
+install(FILES LICENSE.MersenneTwister DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/libzof-m"
   COMPONENT runtime-m)

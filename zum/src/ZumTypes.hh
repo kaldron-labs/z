@@ -10,13 +10,13 @@
 #define ZumTypes_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtFmt.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtFmt.hh>
+#include <zof/ZtString.hh>
 
 namespace Zum {
 

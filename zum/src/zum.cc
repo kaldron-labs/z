@@ -13,52 +13,52 @@
 #include <unistd.h>
 #endif
 
-#include <zlib/ZuBase64URL.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuLib.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuICmp.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuPercent.hh>
-#include <zlib/ZuPtr.hh>
+#include <zof/ZuBase64URL.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuLib.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuICmp.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuPercent.hh>
+#include <zof/ZuPtr.hh>
 
-#include <zlib/ZmList.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPQueue.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTrap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPQueue.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfCLI.hh>
-#include <zlib/ZfCf.hh>
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZfURI.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/ZfCf.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZfURI.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiRxStream.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiRx.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiRxStream.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiRx.hh>
 
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpNative.hh>
-#include <zlib/ZhttpServer.hh>
-#include <zlib/ZrestClient.hh>
-#include <zlib/ZrestServer.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpNative.hh>
+#include <zof/ZhttpServer.hh>
+#include <zof/ZrestClient.hh>
+#include <zof/ZrestServer.hh>
 
-#include <zlib/ZtlsMD.hh>
-#include <zlib/ZtlsRandom.hh>
-#include <zlib/ZtlsVault.hh>
+#include <zof/ZtlsMD.hh>
+#include <zof/ZtlsRandom.hh>
+#include <zof/ZtlsVault.hh>
 
-#include <zlib/ZumMgmt.hh>
-#include <zlib/ZumURI.hh>
+#include <zof/ZumMgmt.hh>
+#include <zof/ZumURI.hh>
 
-#include <zlib/ZumVaultClient.hh>
-#include <zlib/zum_cli.hh>
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZumVaultClient.hh>
+#include <zof/zum_cli.hh>
+#include <zof/ZtPlatform.hh>
 
 ZuDerive(String, ZtString<ZtStringHeapID<"zumc.String">>);
 ZuDerive(Bytes, (ZtArray<uint8_t, ZtArrayHeapID<"zumc.Bytes">>));

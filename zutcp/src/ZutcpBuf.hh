@@ -10,25 +10,25 @@
 #define ZutcpBuf_HH
 
 #ifndef ZutcpLib_HH
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 #endif
 
-#include <zlib/ZutcpTypes.hh>
+#include <zof/ZutcpTypes.hh>
 
 #include <string.h>
 
-#include <zlib/ZuTime.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmPolymorph.hh>
 
-#include <zlib/ZiAssert.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiIP.hh>
-#include <zlib/ZiRxStream.hh>
-#include <zlib/ZiTxStream.hh>
+#include <zof/ZiAssert.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiIP.hh>
+#include <zof/ZiRxStream.hh>
+#include <zof/ZiTxStream.hh>
 
-#include <zlib/ZutcpAlloc.hh>
+#include <zof/ZutcpAlloc.hh>
 
 namespace Zutcp_ {
 

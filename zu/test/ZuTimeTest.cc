@@ -12,10 +12,10 @@
 #include <utility>
 #include <array>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuTime.hh>
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZuArray.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuArray.hh>
 
 using namespace ZuTestUtil;
 

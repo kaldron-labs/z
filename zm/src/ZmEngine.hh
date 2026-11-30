@@ -10,15 +10,15 @@
 #define ZmEngine_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmQueue.hh>
-#include <zlib/ZmRWLock.hh>
-#include <zlib/ZmBlock.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmQueue.hh>
+#include <zof/ZmRWLock.hh>
+#include <zof/ZmBlock.hh>
 
 namespace ZmEngineState {
   using T = int8_t;

@@ -10,9 +10,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZtString.hh>
 
 #include "ZhttpTestUtil.hh"
 #include "zhttpinteropports.hh"

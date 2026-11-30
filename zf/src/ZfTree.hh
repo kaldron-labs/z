@@ -10,20 +10,20 @@
 #define ZfTree_HH
 
 #ifndef ZfLib_HH
-#include <zlib/ZfLib.hh>
+#include <zof/ZfLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtBuiltin.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtBuiltin.hh>
+#include <zof/ZtString.hh>
 
 namespace ZfTree {
 

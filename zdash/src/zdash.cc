@@ -10,47 +10,47 @@
 
 #include <libintl.h>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuSearch.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuSearch.hh>
 
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmTrap.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmRing.hh>
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmTrap.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmRing.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZtString.hh>
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtPlatform.hh>
 
-#include <zlib/ZfCf.hh>
-#include <zlib/ZfCLI.hh>
+#include <zof/ZfCf.hh>
+#include <zof/ZfCLI.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiRxStream.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiRxStream.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/ZiRingParams.hh>
+#include <zof/ZiRingParams.hh>
 
-#include <zlib/ZhttpNative.hh>
-#include <zlib/Zws.hh>
+#include <zof/ZhttpNative.hh>
+#include <zof/Zws.hh>
 
-#include <zlib/ZtcFB.hh>
-#include <zlib/ZtcDB.hh>
-#include <zlib/ZtcMsg.hh>
+#include <zof/ZtcFB.hh>
+#include <zof/ZtcDB.hh>
+#include <zof/ZtcMsg.hh>
 
-#include <zlib/ZGtkApp.hh>
-#include <zlib/ZGtkCallback.hh>
-#include <zlib/ZGtkTreeModel.hh>
-#include <zlib/ZGtkValue.hh>
+#include <zof/ZGtkApp.hh>
+#include <zof/ZGtkCallback.hh>
+#include <zof/ZGtkTreeModel.hh>
+#include <zof/ZGtkValue.hh>
 
 #include "zdash_oauth.hh"
 #include "zdash_module.hh"
-#include <zlib/ZiModule.hh>
+#include <zof/ZiModule.hh>
 
 // FIXME
 // - right-click row selection in tree -> watch

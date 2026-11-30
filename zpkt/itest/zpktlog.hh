@@ -9,7 +9,7 @@
 #ifndef zpktlog_HH
 #define zpktlog_HH
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
 namespace ZpktTest {
 

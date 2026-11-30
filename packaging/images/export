@@ -9,7 +9,7 @@ fi
 root=$(cd -- "$(dirname -- "$0")/../.." && pwd -P)
 version=$(cat "$root/VERSION")
 source=$1
-if [[ $(basename -- "$source") != "zframework-$version.tar.xz" ]]; then
+if [[ $(basename -- "$source") != "zof-$version.tar.xz" ]]; then
     printf 'Source archive must match VERSION (%s)\n' "$version" >&2
     exit 1
 fi
@@ -25,16 +25,16 @@ stage=$(mktemp -d "$(dirname -- "$output")/.z-images.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 
 for role in contributor fixtures; do
-    tag="zframework-$role:$version"
-    name="zframework-$role-$version-linux-amd64"
+    tag="zof-$role:$version"
+    name="zof-$role-$version-linux-amd64"
     read -r image_id platform installed_version < <(docker image inspect --format \
         '{{.Id}} {{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.version"}}' "$tag")
-    recorded=$(docker run --rm --network none "$tag" cat /usr/share/zframework/source.sha256)
+    recorded=$(docker run --rm --network none "$tag" cat /usr/share/zof/source.sha256)
     if [[ $platform != linux/amd64 || $installed_version != "$version" || $recorded != "$digest" ]]; then
         printf 'Image %s must match the source archive and linux/amd64 release\n' "$tag" >&2
         exit 1
     fi
-    docker run --rm --network none "$tag" cat /usr/share/zframework/packages.tsv > "$stage/$name.packages.tsv"
+    docker run --rm --network none "$tag" cat /usr/share/zof/packages.tsv > "$stage/$name.packages.tsv"
     test -s "$stage/$name.packages.tsv"
     docker image save "$tag" | gzip -n > "$stage/$name.tar.gz"
     printf '%s\t%s\t%s\t%s\n' "$tag" "$image_id" "$name.tar.gz" "$name.packages.tsv" >> "$stage/image-list"

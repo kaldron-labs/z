@@ -7,9 +7,9 @@
 #ifndef zumd_ssf_db_HH
 #define zumd_ssf_db_HH
 
-#include <zlib/Zdb.hh>
-#include <zlib/zumd.hh>
-#include <zlib/zumd_db.hh>
+#include <zof/Zdb.hh>
+#include <zof/zumd.hh>
+#include <zof/zumd_db.hh>
 
 namespace Zum {
 

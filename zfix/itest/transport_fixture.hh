@@ -17,13 +17,13 @@
 #include <unistd.h>
 #endif
 
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiMultiplex.hh>
 
 #ifdef ZFIX_TEST_AFXDP
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/Zutcp.hh>
-#include <zlib/Zpkt.hh>
-#include <zlib/ZpktEnv.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/Zutcp.hh>
+#include <zof/Zpkt.hh>
+#include <zof/ZpktEnv.hh>
 #include "ZpktTestCf.hh"
 #include "afxdp_wire.hh"
 #endif

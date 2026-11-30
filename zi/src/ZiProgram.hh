@@ -10,10 +10,10 @@
 #define ZiProgram_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZiPlatform.hh>
+#include <zof/ZiPlatform.hh>
 
 class ZiAPI ZiProgram {
   ZiProgram() = delete;

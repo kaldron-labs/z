@@ -6,7 +6,7 @@
 
 #include <limits.h>
 
-#include <zlib/Zpb.hh>
+#include <zof/Zpb.hh>
 
 namespace Zpb::Wire {
 

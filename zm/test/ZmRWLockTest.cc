@@ -4,11 +4,11 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmRWLock.hh>
-#include <zlib/ZmLockTraits.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmRWLock.hh>
+#include <zof/ZmLockTraits.hh>
+#include <zof/ZmThread.hh>
 
 using namespace ZuTestUtil;
 

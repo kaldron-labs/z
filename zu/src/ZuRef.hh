@@ -16,10 +16,10 @@
 #define ZuRef_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuTraits.hh>
+#include <zof/ZuTraits.hh>
 
 // rules for using ZuRef
 // - always point to objects allocated using new

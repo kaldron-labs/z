@@ -4,12 +4,12 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuHex.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuHex.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZumJWTVerify.hh>
+#include <zof/ZumJWTVerify.hh>
 
-#include <zlib/ZtlsCOSE.hh>
+#include <zof/ZtlsCOSE.hh>
 
 using namespace ZuTestUtil;
 

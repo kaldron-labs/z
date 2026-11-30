@@ -248,7 +248,7 @@ static Span span(ZuBSpan src) {
 
 ### Phase 2: Replace ZtURI Encode/Decode Internals
 
-- Include `<zlib/ZuPercent.hh>` from `zt/src/ZtURI.hh`.
+- Include `<zof/ZuPercent.hh>` from `zt/src/ZtURI.hh`.
 - Move `ZtURI::hex()` to `ZuPercent::hex()` as the percent decode helper.
   Remove `ZtURI::hex()` and update the local decode sites to use
   `ZuPercent::hex()` through `ZuPercent::Codec`.

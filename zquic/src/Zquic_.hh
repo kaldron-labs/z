@@ -7,11 +7,11 @@
 // Z QUIC private implementation helpers
 
 #ifndef Zquic_HH
-#error "include zlib/Zquic.hh before this header"
+#error "include zof/Zquic.hh before this header"
 #endif
 
-#include <zlib/ZiIOContext.hh>
-#include <zlib/ZiTx.hh>
+#include <zof/ZiIOContext.hh>
+#include <zof/ZiTx.hh>
 
 namespace Zquic_ {
 

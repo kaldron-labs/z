@@ -92,7 +92,7 @@ def main():
     pguint_revision = git("rev-parse", f"{head}:{pguint}").decode().strip()
     if not (ROOT / pguint / ".git").exists():
         parser.error(f"initialize the {pguint} submodule")
-    output = args.output_dir / f"zframework-{version}.tar.xz"
+    output = args.output_dir / f"zof-{version}.tar.xz"
     try:
         revisions = {"": head, f"{pguint}/": pguint_revision}
         create_archive(output, int(epoch), revisions, exclusions, required)

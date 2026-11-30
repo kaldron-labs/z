@@ -6,19 +6,19 @@
 
 #include <cstring>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZuBase32.hh>
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuHex.hh>
-#include <zlib/ZuPtr.hh>
+#include <zof/ZuBase32.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuHex.hh>
+#include <zof/ZuPtr.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZfCSV.hh>
-#include <zlib/ZtQuote.hh>
-#include <zlib/ZtScanBool.hh>
-#include <zlib/ZtBytesFmt.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZfCSV.hh>
+#include <zof/ZtQuote.hh>
+#include <zof/ZtScanBool.hh>
+#include <zof/ZtBytesFmt.hh>
 
 using namespace ZuTestUtil;
 

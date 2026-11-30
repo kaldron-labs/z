@@ -7,14 +7,14 @@
 // Z QUIC priority-queue item contracts
 
 #ifndef Zquic_HH
-#error "include zlib/Zquic.hh before this header"
+#error "include zof/Zquic.hh before this header"
 #endif
 
-#include <zlib/ZuPtr.hh>
+#include <zof/ZuPtr.hh>
 
-#include <zlib/ZmPQueue.hh>
+#include <zof/ZmPQueue.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
 namespace Zquic {
 

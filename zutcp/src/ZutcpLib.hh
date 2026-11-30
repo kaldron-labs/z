@@ -9,7 +9,7 @@
 #ifndef ZutcpLib_HH
 #define ZutcpLib_HH
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #ifdef _WIN32
 

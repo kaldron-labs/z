@@ -6,11 +6,11 @@
 
 // Z HTTP/2 native Stream and queue-admission test
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmObject.hh>
+#include <zof/ZmObject.hh>
 
-#include <zlib/ZhttpH2Hub.hh>
+#include <zof/ZhttpH2Hub.hh>
 #include "../src/ZhttpServerImpl.hh"
 
 using namespace ZuTestUtil;

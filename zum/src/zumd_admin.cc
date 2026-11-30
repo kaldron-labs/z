@@ -4,10 +4,10 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/zumd_admin.hh>
+#include <zof/zumd_admin.hh>
 
-#include <zlib/ZuBase64URL.hh>
-#include <zlib/ZiLog.hh>
+#include <zof/ZuBase64URL.hh>
+#include <zof/ZiLog.hh>
 
 namespace Zum {
 

@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <iostream>
 #include <string.h>
-#include <zlib/ZfixDispatch.hh>
+#include <zof/ZfixDispatch.hh>
 #include "../util/zfix_load_frame.hh"
 using namespace ZfixLoad;
 // Ordinary metadata covers fields that QuickFIX classifies as header/body/

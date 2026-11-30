@@ -6,12 +6,12 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZtlsHMAC.hh>
-#include <zlib/ZtlsMD.hh>
+#include <zof/ZtlsHMAC.hh>
+#include <zof/ZtlsMD.hh>
 
 using namespace ZuTestUtil;
 

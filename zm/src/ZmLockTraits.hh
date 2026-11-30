@@ -10,7 +10,7 @@
 #define ZmLockTraits_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 template <class Lock_> struct ZmGenericLockTraits {

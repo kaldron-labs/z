@@ -10,16 +10,16 @@
 #define ZjrpcIO_HH
 
 #ifndef ZjrpcLib_HH
-#include <zlib/ZjrpcLib.hh>
+#include <zof/ZjrpcLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiRxStream.hh>
-#include <zlib/Zjrpc.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiRxStream.hh>
+#include <zof/Zjrpc.hh>
 
 namespace Zjrpc {
 

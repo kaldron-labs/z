@@ -10,12 +10,12 @@
 #define ZgrpcMeta_HH
 
 #ifndef ZgrpcLib_HH
-#include <zlib/ZgrpcLib.hh>
+#include <zof/ZgrpcLib.hh>
 #endif
 
-#include <zlib/ZuArray.hh>
-#include <zlib/Zhttp.hh>
-#include <zlib/Zgrpc.hh>
+#include <zof/ZuArray.hh>
+#include <zof/Zhttp.hh>
+#include <zof/Zgrpc.hh>
 
 namespace Zgrpc {
 

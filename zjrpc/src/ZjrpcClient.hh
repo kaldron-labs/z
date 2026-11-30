@@ -10,17 +10,17 @@
 #define ZjrpcClient_HH
 
 #ifndef ZjrpcLib_HH
-#include <zlib/ZjrpcLib.hh>
+#include <zof/ZjrpcLib.hh>
 #endif
 
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmFn.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmFn.hh>
 
-#include <zlib/ZjrpcDispatch.hh>
-#include <zlib/ZjrpcPending.hh>
-#include <zlib/ZjrpcStdio.hh>
-#include <zlib/ZjrpcHTTP.hh>
-#include <zlib/ZjrpcWS.hh>
+#include <zof/ZjrpcDispatch.hh>
+#include <zof/ZjrpcPending.hh>
+#include <zof/ZjrpcStdio.hh>
+#include <zof/ZjrpcHTTP.hh>
+#include <zof/ZjrpcWS.hh>
 
 namespace Zjrpc {
 

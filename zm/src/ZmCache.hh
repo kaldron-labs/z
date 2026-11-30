@@ -10,19 +10,19 @@
 #define ZmCache_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZmLockTraits.hh>
-#include <zlib/ZmPLock.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmScratch.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmCacheStats.hh>
+#include <zof/ZmLockTraits.hh>
+#include <zof/ZmPLock.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmCacheStats.hh>
 
 // NTP defaults
 struct ZmCache_Defaults : public ZmHash_Defaults {

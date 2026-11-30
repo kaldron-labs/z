@@ -10,7 +10,7 @@
 #define zu_decimal_H
 
 #ifndef zu_lib_H
-#include <zlib/zu_lib.h>
+#include <zof/zu_lib.h>
 #endif
 
 #ifdef __cplusplus

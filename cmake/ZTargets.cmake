@@ -62,8 +62,8 @@ function(z_add_library target)
     endif()
   endif()
   target_include_directories("${target}" PUBLIC
-    "$<BUILD_INTERFACE:${Z_BUILD_INCLUDE}>" "$<BUILD_INTERFACE:${Z_BUILD_INCLUDE}/zlib>"
-    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>" "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/zlib>")
+    "$<BUILD_INTERFACE:${Z_BUILD_INCLUDE}>" "$<BUILD_INTERFACE:${Z_BUILD_INCLUDE}/zof>"
+    "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>" "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/zof>")
   if(WIN32)
     target_compile_definitions("${target}" PUBLIC UNICODE)
   else()
@@ -77,11 +77,11 @@ function(z_add_library target)
     target_link_libraries("${target}" PRIVATE "Z::${dependency}")
   endforeach()
   foreach(header IN LISTS lib_HEADERS lib_PRIVATE_HEADERS)
-    configure_file("${header}" "${Z_BUILD_INCLUDE}/zlib/${header}" COPYONLY)
+    configure_file("${header}" "${Z_BUILD_INCLUDE}/zof/${header}" COPYONLY)
   endforeach()
-  install(FILES ${lib_HEADERS} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/zlib"
+  install(FILES ${lib_HEADERS} DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/zof"
     COMPONENT development)
-  install(TARGETS "${target}" EXPORT ZFrameworkTargets
+  install(TARGETS "${target}" EXPORT zofTargets
     RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}" COMPONENT "runtime-${Z_COMPONENT}"
     LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT "runtime-${Z_COMPONENT}"
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}" COMPONENT development)

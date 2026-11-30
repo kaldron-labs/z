@@ -8,16 +8,16 @@
 #include <flatbuffers/idl.h>
 #include <flatbuffers/reflection_generated.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/Zfb.hh>
-#include <zlib/ZdbBuf.hh>
-#include <zlib/ZdbSaga.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZmTime.hh>
+#include <zof/Zfb.hh>
+#include <zof/ZdbBuf.hh>
+#include <zof/ZdbSaga.hh>
 
 #include "dbmsg_generated.h"
 #include "../../zfb/interop/iobaseline.hh"
-#include <zlib/ZfbReflect.hh>
+#include <zof/ZfbReflect.hh>
 
 using namespace ZuTestUtil;
 namespace M = Zdb_::Msg;

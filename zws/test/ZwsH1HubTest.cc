@@ -6,20 +6,20 @@
 
 // WebSocket-over-HTTP/1 hub integration tests
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/Zws.hh>
-#include <zlib/Ztcp.hh>
-#include <zlib/Ztls.hh>
+#include <zof/Zws.hh>
+#include <zof/Ztcp.hh>
+#include <zof/Ztls.hh>
 
 #include "ZhttpTestUtil.hh"
 #include "ZwsTestPorts.hh"

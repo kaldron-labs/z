@@ -52,11 +52,11 @@ Proposed contents:
 #define ZiTransport_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZtEnum.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZtEnum.hh>
 
 namespace Zi {
 

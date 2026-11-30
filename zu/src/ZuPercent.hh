@@ -10,13 +10,13 @@
 #define ZuPercent_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <string.h>
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTuple.hh>
 
 namespace ZuPercent {
 

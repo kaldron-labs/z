@@ -10,13 +10,13 @@
 #define ZutcpPath_HH
 
 #ifndef ZutcpLib_HH
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 #endif
 
-#include <zlib/ZutcpTypes.hh>
+#include <zof/ZutcpTypes.hh>
 
-#include <zlib/ZiIP.hh>
-#include <zlib/ZiAssert.hh>
+#include <zof/ZiIP.hh>
+#include <zof/ZiAssert.hh>
 
 namespace Zutcp {
 

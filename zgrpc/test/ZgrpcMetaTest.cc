@@ -5,8 +5,8 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <limits.h>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZgrpcMeta.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZgrpcMeta.hh>
 
 using namespace ZuTestUtil;
 using namespace Zgrpc;

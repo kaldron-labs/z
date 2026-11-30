@@ -4,13 +4,13 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/zumd_secret.hh>
+#include <zof/zumd_secret.hh>
 
 #include <limits.h>
 #include <openssl/evp.h>
 
-#include <zlib/ZtlsHMAC.hh>
-#include <zlib/ZtlsMD.hh>
+#include <zof/ZtlsHMAC.hh>
+#include <zof/ZtlsMD.hh>
 
 namespace Zum {
 

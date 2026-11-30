@@ -4,14 +4,14 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmRing.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmSpinLock.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmTimeInterval.hh>
+#include <zof/ZmRing.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmSpinLock.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmTimeInterval.hh>
 
 using namespace ZuTestUtil;
 

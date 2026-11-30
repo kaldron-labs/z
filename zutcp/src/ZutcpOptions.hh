@@ -10,12 +10,12 @@
 #define ZutcpOptions_HH
 
 #ifndef ZutcpLib_HH
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 
 namespace Zutcp {
 

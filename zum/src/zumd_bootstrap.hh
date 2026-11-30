@@ -10,18 +10,18 @@
 #define zumd_bootstrap_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZmFn.hh>
+#include <zof/ZmFn.hh>
 
-#include <zlib/zumd.hh>
-#include <zlib/zumd_request.hh>
-#include <zlib/zumd_secret.hh>
+#include <zof/zumd.hh>
+#include <zof/zumd_request.hh>
+#include <zof/zumd_secret.hh>
 
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZtlsRandom.hh>
 
 namespace Zum {
 

@@ -3,11 +3,11 @@
 Ztls supplies asynchronous TLS links, cryptographic primitives, key encoding,
 HPKE, age-format encryption, TOTP and a credential Vault. `libZtls` includes
 the TLS 1.3 engine and its OpenSSL and Fusion backends. Include
-`<zlib/Ztls.hh>` for transport or individual facility headers and link
+`<zof/Ztls.hh>` for transport or individual facility headers and link
 `libZtls`. OpenSSL libcrypto supplies native cryptographic operations.
 
 The same engine drives QUIC through the raw handshake API in
-`<zlib/ZtlsEngine.hh>`. The caller owns the connection and output storage.
+`<zof/ZtlsEngine.hh>`. The caller owns the connection and output storage.
 The engine reports output ranges by encryption level and delivers traffic
 secrets to the caller. See the [engine notes](src/engine/README.md) for the
 raw output contract.

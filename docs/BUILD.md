@@ -85,7 +85,7 @@ Use `--components gtk --consumer gtk` for GTK or
 inspection extension. On Linux, `--components 'packet;utcp' --consumer packet`
 checks the installed AF_PACKET and AF_XDP plugins and the Zutcp API.
 On Linux, SDKs installed with `CMAKE_INSTALL_LIBDIR=lib64` place their CMake
-configuration in `share/cmake/ZFramework` so `CMAKE_PREFIX_PATH` can find it.
+configuration in `share/cmake/zof` so `CMAKE_PREFIX_PATH` can find it.
 
 ### Module layout
 - The Z modules are bundles of libraries and programs

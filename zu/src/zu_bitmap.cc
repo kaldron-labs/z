@@ -6,12 +6,12 @@
 
 // ZuBitmap - C API
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuStream.hh>
-#include <zlib/ZuBitmap.hh>
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuStream.hh>
+#include <zof/ZuBitmap.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/zu_bitmap.h>
+#include <zof/zu_bitmap.h>
 
 #define BitShift 6
 #define ByteShift 3

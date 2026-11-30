@@ -10,20 +10,20 @@
 #define ZmPolyCache_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuID.hh>
-#include <zlib/ZuStruct.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuStruct.hh>
 
-#include <zlib/ZmLockTraits.hh>
-#include <zlib/ZmPLock.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmScratch.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmPolyHash.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmCacheStats.hh>
+#include <zof/ZmLockTraits.hh>
+#include <zof/ZmPLock.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmPolyHash.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmCacheStats.hh>
 
 // NTP defaults
 struct ZmPolyCache_Defaults : public ZmPolyHash_Defaults {

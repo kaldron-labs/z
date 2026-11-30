@@ -7,10 +7,10 @@
 #ifndef ZmcpITestBatch_HH
 #define ZmcpITestBatch_HH
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZjrpcPending.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZjrpcPending.hh>
 
 namespace ZmcpITest {
 

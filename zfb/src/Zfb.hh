@@ -14,49 +14,49 @@
 #define Zfb_HH
 
 #ifndef ZfbLib_HH
-#include <zlib/ZfbLib.hh>
+#include <zof/ZfbLib.hh>
 #endif
 
 #include <stdint.h>
 #include <string.h>
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuBitmap.hh>
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZuDecimal.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuFixed.hh>
-#include <zlib/ZuIter.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuSort.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuStruct.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuTime.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuBitmap.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuFixed.hh>
+#include <zof/ZuIter.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuSort.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuStruct.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuUnroll.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmBitmap.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmBitmap.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtBitmap.hh>
-#include <zlib/ZtBuiltin.hh>
-#include <zlib/ZtCase.hh>
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtBitmap.hh>
+#include <zof/ZtBuiltin.hh>
+#include <zof/ZtCase.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZfStruct.hh>
+#include <zof/ZfStruct.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiIP.hh>
-#include <zlib/ZiTxStream.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiIP.hh>
+#include <zof/ZiTxStream.hh>
 
 ZuStructFacet(FB);
 

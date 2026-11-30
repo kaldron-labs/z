@@ -6,13 +6,13 @@
 
 #include "ZfixTestAllocator.hh"
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZfixSession.hh>
-#include <zlib/ZfixTrace.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZfixSession.hh>
+#include <zof/ZfixTrace.hh>
 
 using namespace ZuTestUtil;
 using namespace Zfix;

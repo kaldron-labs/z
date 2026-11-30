@@ -3,14 +3,14 @@
 
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZGtkApp.hh>
-#include <zlib/ZGtkTreeModel.hh>
-#include <zlib/ZGtkValue.hh>
+#include <zof/ZGtkApp.hh>
+#include <zof/ZGtkTreeModel.hh>
+#include <zof/ZGtkValue.hh>
 
 int main()
 {
   ZGtk::App app;
-  app.i18n("zframework", ".");
+  app.i18n("zof", ".");
   ZGtk::Value value{G_TYPE_INT};
   value.set_int(42);
   return value.get_int() == 42 ? 0 : 1;

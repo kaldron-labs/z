@@ -6,6 +6,6 @@
 
 // Z DataFrame Library
 
-#include <zlib/ZdfLib.hh>
+#include <zof/ZdfLib.hh>
 
 ZdfExtern const char ZdfLib[] = "@(#) Z DataFrame Library v" Z_VERNAME;

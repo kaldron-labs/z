@@ -6,19 +6,19 @@
 
 #include "ZhttpTestAllocator.hh"
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZhttpClient.hh>
+#include <zof/ZhttpClient.hh>
 #include "../src/ZhttpServerImpl.hh"
 #include "../src/ZhttpClientImpl.hh"
-#include <zlib/ZhttpServer.hh>
+#include <zof/ZhttpServer.hh>
 
 #include "ZhttpTestUtil.hh"
 

@@ -10,22 +10,22 @@
 #define ZtcMsg_HH
 
 #ifndef ZtcLib_HH
-#include <zlib/ZtcLib.hh>
+#include <zof/ZtcLib.hh>
 #endif
 
 #include <limits.h>
 #include <new>
 #include <stdint.h>
 
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZmRef.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtBuiltin.hh>
+#include <zof/ZtBuiltin.hh>
 
-#include <zlib/ZtcFB.hh>
-#include <zlib/ZtcDB.hh>
+#include <zof/ZtcFB.hh>
+#include <zof/ZtcDB.hh>
 
 namespace Ztc {
 

@@ -6,9 +6,9 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZutcpTFO.hh>
+#include <zof/ZutcpTFO.hh>
 
 using namespace ZuTestUtil;
 

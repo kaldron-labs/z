@@ -6,8 +6,8 @@
 
 #include <iostream>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuAssert.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuAssert.hh>
 
 using namespace ZuTestUtil;
 

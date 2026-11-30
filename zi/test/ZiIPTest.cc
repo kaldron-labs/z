@@ -6,13 +6,13 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmThread.hh>
 
-#include <zlib/ZiIP.hh>
-#include <zlib/ZiResolver.hh>
+#include <zof/ZiIP.hh>
+#include <zof/ZiResolver.hh>
 
 #include "ZiTestPorts.hh"
 

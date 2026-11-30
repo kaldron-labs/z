@@ -6,18 +6,18 @@
 
 // Linux Secret Service store, transported by the in-tree D-Bus client.
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZdbusClient.hh>
+#include <zof/ZdbusClient.hh>
 
-#include <zlib/ZtlsVaultStore.hh>
+#include <zof/ZtlsVaultStore.hh>
 
 #include "ZtlsVaultSS.hh"
 

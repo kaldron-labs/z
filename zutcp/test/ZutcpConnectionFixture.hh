@@ -7,10 +7,10 @@
 #ifndef ZutcpConnectionFixture_HH
 #define ZutcpConnectionFixture_HH
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/Zutcp.hh>
+#include <zof/Zutcp.hh>
 
 #include "ZutcpTestAlloc.hh"
 #include "ZutcpTestMxPlugin.hh"

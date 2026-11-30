@@ -11,12 +11,12 @@
 #define ZmPLock_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmLockTraits.hh>
-#include <zlib/ZmAtomic.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmLockTraits.hh>
+#include <zof/ZmAtomic.hh>
 
 // Linux x86 - uses Nick Piggin's 2008 reference implementation of ticket
 // spinlocks for the Linux kernel, see http://lwn.net/Articles/267968/

@@ -4,9 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/Zpb.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZiFile.hh>
+#include <zof/Zpb.hh>
 
 #include <note.hh>
 

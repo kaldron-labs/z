@@ -6,13 +6,13 @@
 
 // Z HTTP Alt-Svc field values and cache
 
-#include <zlib/ZhttpDiscovery.hh>
+#include <zof/ZhttpDiscovery.hh>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZhttpCore.hh>
+#include <zof/ZhttpCore.hh>
 #include "ZhttpFieldImpl.hh"
 
 namespace Zhttp {

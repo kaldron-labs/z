@@ -10,14 +10,14 @@
 #include <unistd.h>
 #endif
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmPlatform.hh>
+#include <zof/ZmPlatform.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiPIDFile.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiPIDFile.hh>
 
 #include "ZiTestResidue.hh"
 

@@ -6,12 +6,12 @@
 
 // Overflow publication between the last queue check and empty-ring polling.
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmRingFn.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmRingFn.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
 
 #include "ZmSchedProgressTest.hh"
 

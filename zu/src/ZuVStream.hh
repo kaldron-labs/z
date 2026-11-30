@@ -12,14 +12,14 @@
 #define ZuVStream_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuUTF.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuUTF.hh>
 
 class ZuVStreamBuf {
 public:

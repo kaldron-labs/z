@@ -7,18 +7,18 @@
 // Z QUIC protocol vocabulary
 
 #ifndef Zquic_HH
-#error "include zlib/Zquic.hh before this header"
+#error "include zof/Zquic.hh before this header"
 #endif
 
 #include <stddef.h>
 #include <stdint.h>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtString.hh>
 
 namespace Zquic {
 

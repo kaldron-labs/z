@@ -10,28 +10,28 @@
 #define ZhttpFields_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/Zu_aton.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/Zu_aton.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmSingleton.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmSingleton.hh>
 
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtArray.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiRxStream.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiRxStream.hh>
 
-#include <zlib/ZhttpCore.hh>
-#include <zlib/ZhttpURL.hh>
+#include <zof/ZhttpCore.hh>
+#include <zof/ZhttpURL.hh>
 
 namespace Zhttp {
 

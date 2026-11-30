@@ -10,16 +10,16 @@
 #define ZiThreadParams_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
 #include <limits.h>
 
-#include <zlib/ZmThread.hh>
+#include <zof/ZmThread.hh>
 
-#include <zlib/ZtEnum.hh>
+#include <zof/ZtEnum.hh>
 
-#include <zlib/ZfCf.hh>
+#include <zof/ZfCf.hh>
 
 namespace ZmThreadPriority {
   using T = int8_t;

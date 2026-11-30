@@ -12,18 +12,18 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 #ifdef ZUTCP_APP_TLS
-#include <zlib/Ztls.hh>
+#include <zof/Ztls.hh>
 #else
-#include <zlib/Ztcp.hh>
+#include <zof/Ztcp.hh>
 #endif
 
-#include <zlib/Zutcp.hh>
+#include <zof/Zutcp.hh>
 
 #include "../test/ZutcpTestMxPlugin.hh"
 

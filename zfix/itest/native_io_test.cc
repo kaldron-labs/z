@@ -5,7 +5,7 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <stdlib.h>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
 using namespace ZuTestUtil;
 

@@ -4,22 +4,22 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZfCf.hh>
+#include <zof/ZfCf.hh>
 
 #include "../../zdb/test/ZdbTestCf.hh"
 
-#include <zlib/ZiMxConfig.hh>
+#include <zof/ZiMxConfig.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/Zdb.hh>
+#include <zof/Zdb.hh>
 
 #include "ZdbMockStore.hh"
 #include "ZdbTest.hh"
 #include "ZdbRepairTest.hh"
-#include <zlib/ZfbReflect.hh>
+#include <zof/ZfbReflect.hh>
 
 #include "ZdbSagaTestDefs.hh"
 #include "ZdbPolicyTable.hh"

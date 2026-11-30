@@ -10,14 +10,14 @@
 #define ZdfSchema_HH
 
 #ifndef ZdfLib_HH
-#include <zlib/ZdfLib.hh>
+#include <zof/ZdfLib.hh>
 #endif
 
-#include <zlib/Zfb.hh>
+#include <zof/Zfb.hh>
 
-#include <zlib/Zdb.hh>
+#include <zof/Zdb.hh>
 
-#include <zlib/ZdfTypes.hh>
+#include <zof/ZdfTypes.hh>
 
 
 namespace Zdf::DB {

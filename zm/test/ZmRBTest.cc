@@ -9,15 +9,15 @@
 #include <stdlib.h>
 #include <time.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuCmp.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuCmp.hh>
 
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmNoLock.hh>
-#include <zlib/ZmAssert.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmNoLock.hh>
+#include <zof/ZmAssert.hh>
 
 using namespace ZuTestUtil;
 

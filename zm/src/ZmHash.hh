@@ -18,23 +18,23 @@
 #define ZmHash_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuID.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuID.hh>
 
-#include <zlib/ZmNoLock.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmLockTraits.hh>
-#include <zlib/ZmNode.hh>
-#include <zlib/ZmNodeFn.hh>
+#include <zof/ZmNoLock.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmLockTraits.hh>
+#include <zof/ZmNode.hh>
+#include <zof/ZmNodeFn.hh>
 
-#include <zlib/ZmHashMgr.hh>
+#include <zof/ZmHashMgr.hh>
 
 // hash bits function
 

@@ -6,10 +6,10 @@
 
 #include <cstring>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/zu_lib.h>
-#include <zlib/zu_decimal.h>
-#include <zlib/zu_time.h>
+#include <zof/ZuTestUtil.hh>
+#include <zof/zu_lib.h>
+#include <zof/zu_decimal.h>
+#include <zof/zu_time.h>
 
 using namespace ZuTestUtil;
 

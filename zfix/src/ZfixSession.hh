@@ -10,13 +10,13 @@
 #define ZfixSession_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/Zfix.hh>
-#include <zlib/ZfixFrame.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/Zfix.hh>
+#include <zof/ZfixFrame.hh>
 
 ZuStructFacet(FIXLogon);
 ZuStructFacet(FIXLogonSync);

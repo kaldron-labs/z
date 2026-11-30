@@ -10,24 +10,24 @@
 #define ZtcDBHost_HH
 
 #ifndef ZdbLib_HH
-#include <zlib/ZdbLib.hh>
+#include <zof/ZdbLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTuple.hh>
 
-#include <zlib/ZtEnum.hh>
+#include <zof/ZtEnum.hh>
 
-#include <zlib/ZiIP.hh>
+#include <zof/ZiIP.hh>
 
-#include <zlib/ZfStruct.hh>
+#include <zof/ZfStruct.hh>
 
-#include <zlib/Zfb.hh>
+#include <zof/Zfb.hh>
 
-#include <zlib/ZtcTypes.hh>
-#include <zlib/ZtcRAGMap.hh>
+#include <zof/ZtcTypes.hh>
+#include <zof/ZtcRAGMap.hh>
 
 
 namespace Ztc {

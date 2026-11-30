@@ -9,13 +9,13 @@
 #ifndef ZfixLoad_HH
 #define ZfixLoad_HH
 
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZuDecimal.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZfJSON.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuDecimal.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZfJSON.hh>
 
 namespace ZfixLoad {
 

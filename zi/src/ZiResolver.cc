@@ -8,17 +8,17 @@
 
 #include <ares.h>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuUTF.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuUTF.hh>
 
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmSingleton.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmSingleton.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiResolver.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiResolver.hh>
 
 extern "C" {
   void ZiResolver_AQueryCB(

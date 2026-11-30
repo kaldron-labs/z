@@ -9,7 +9,7 @@
 #ifndef ZdbPolicyTable_HH
 #define ZdbPolicyTable_HH
 
-#include <zlib/Zdb.hh>
+#include <zof/Zdb.hh>
 
 namespace zdbtest {
 

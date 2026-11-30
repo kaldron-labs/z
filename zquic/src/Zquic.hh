@@ -10,7 +10,7 @@
 #define Zquic_HH
 
 #ifndef ZquicLib_HH
-#include <zlib/ZquicLib.hh>
+#include <zof/ZquicLib.hh>
 #endif
 
 #include <string.h>
@@ -19,29 +19,29 @@
 #include <sys/socket.h>
 #endif
 
-#include <zlib/ZuObject.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuObject.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZuUnroll.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmQueue.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmQueue.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZmScratch.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/ZtlsCredentials.hh>
+#include <zof/ZtlsCredentials.hh>
 
 
 namespace Zquic {
@@ -49,20 +49,20 @@ namespace Zquic {
 }
 namespace Zquic_ { using namespace Zquic; }
 
-#include <zlib/ZquicTypes.hh>
-#include <zlib/ZquicBuf.hh>
-#include <zlib/ZquicPacket.hh>
-#include <zlib/ZquicFrame.hh>
-#include <zlib/ZquicPQueue.hh>
-#include <zlib/ZquicStreamUtil.hh>
-#include <zlib/ZquicSched.hh>
-#include <zlib/ZquicTransport.hh>
-#include <zlib/ZquicLog.hh>
-#include <zlib/ZquicCrypto.hh>
-#include <zlib/ZquicRecovery.hh>
-#include <zlib/ZquicPath.hh>
-#include <zlib/ZquicSock.hh>
-#include <zlib/ZquicDiag.hh>
+#include <zof/ZquicTypes.hh>
+#include <zof/ZquicBuf.hh>
+#include <zof/ZquicPacket.hh>
+#include <zof/ZquicFrame.hh>
+#include <zof/ZquicPQueue.hh>
+#include <zof/ZquicStreamUtil.hh>
+#include <zof/ZquicSched.hh>
+#include <zof/ZquicTransport.hh>
+#include <zof/ZquicLog.hh>
+#include <zof/ZquicCrypto.hh>
+#include <zof/ZquicRecovery.hh>
+#include <zof/ZquicPath.hh>
+#include <zof/ZquicSock.hh>
+#include <zof/ZquicDiag.hh>
 
 namespace Zquic {
 
@@ -248,7 +248,7 @@ struct ZquicAPI StatelessReset {
 
 } // namespace Zquic
 
-#include <zlib/Zquic_.hh>
+#include <zof/Zquic_.hh>
 
 namespace Zquic {
 
@@ -1946,9 +1946,9 @@ private:
 
 } // namespace Zquic
 
-#include <zlib/ZquicStream.hh>
-#include <zlib/ZquicLink.hh>
-#include <zlib/ZquicCliLink.hh>
-#include <zlib/ZquicSrvLink.hh>
+#include <zof/ZquicStream.hh>
+#include <zof/ZquicLink.hh>
+#include <zof/ZquicCliLink.hh>
+#include <zof/ZquicSrvLink.hh>
 
 #endif /* Zquic_HH */

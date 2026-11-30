@@ -10,17 +10,17 @@
 #define zumd_oidc_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/zumd_oauth.hh>
-#include <zlib/zumd_jwt.hh>
+#include <zof/zumd_oauth.hh>
+#include <zof/zumd_jwt.hh>
 
 class ZiMultiplex;
 

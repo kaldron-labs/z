@@ -10,7 +10,7 @@
 #define ZmTrap_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 #ifdef _MSC_VER

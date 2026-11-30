@@ -4,10 +4,10 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZmCache.hh>
-#include <zlib/ZmScratch.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmRBTree.hh>
+#include <zof/ZmCache.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmRBTree.hh>
 
 #include <iostream>
 

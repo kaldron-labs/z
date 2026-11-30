@@ -12,15 +12,15 @@
 #define ZuDemangle_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <typeinfo>
 #include <string.h>
 #include <cxxabi.h>
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuPrint.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuPrint.hh>
 
 class ZuAPI ZuDemangle_ : public ZuPrintable {
   ZuDemangle_(const ZuDemangle_ &) = delete;

@@ -12,7 +12,7 @@
 #ifndef ZdbMockStore_HH
 #define ZdbMockStore_HH
 
-#include <zlib/ZdbMemStore.hh>
+#include <zof/ZdbMemStore.hh>
 
 namespace zdbtest {
 

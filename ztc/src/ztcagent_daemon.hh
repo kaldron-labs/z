@@ -9,17 +9,17 @@
 #ifndef ztcagent_daemon_HH
 #define ztcagent_daemon_HH
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZtlsVault.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtlsVault.hh>
 
-#include <zlib/Zws.hh>
-#include <zlib/ztcagent_config.hh>
-#include <zlib/ZtcMsg.hh>
-#include <zlib/ZtcRing.hh>
+#include <zof/Zws.hh>
+#include <zof/ztcagent_config.hh>
+#include <zof/ZtcMsg.hh>
+#include <zof/ZtcRing.hh>
 
 namespace Ztc {
 

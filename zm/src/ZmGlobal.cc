@@ -12,11 +12,11 @@
 
 // #include <stdio.h>
 
-#include <zlib/ZmGlobal.hh>
+#include <zof/ZmGlobal.hh>
 
 #ifdef ZDEBUG
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuVStream.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuVStream.hh>
 #endif
 
 // statically-initialized spinlock to guard initial singleton registration

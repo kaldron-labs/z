@@ -4,11 +4,11 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZfixFmt.hh>
-#include <zlib/ZfixFrame.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZfixFmt.hh>
+#include <zof/ZfixFrame.hh>
 
 // This consumer deliberately has neither session headers nor session linkage.
 #if defined(ZfixLib_HH) || defined(ZiLib_HH) || defined(ZtcpLib_HH)

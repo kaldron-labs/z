@@ -366,11 +366,11 @@ payload state and service policy.
 - Update `Zhttp.hh` to include:
 
 ```c++
-#include <zlib/ZhttpUtil.hh>
-#include <zlib/ZhttpHPack.hh>
-#include <zlib/ZhttpQPack.hh>
-#include <zlib/ZhttpH1.hh>
-#include <zlib/ZhttpH3.hh>
+#include <zof/ZhttpUtil.hh>
+#include <zof/ZhttpHPack.hh>
+#include <zof/ZhttpQPack.hh>
+#include <zof/ZhttpH1.hh>
+#include <zof/ZhttpH3.hh>
 ```
 
 - Ensure new headers include only their direct dependencies. For example,

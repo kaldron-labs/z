@@ -10,27 +10,27 @@
 #define ZuBox_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <limits.h>
 #include <math.h>
 #include <float.h>
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTuple.hh>
 
-#include <zlib/ZuFP.hh>
-#include <zlib/ZuFmt.hh>
+#include <zof/ZuFP.hh>
+#include <zof/ZuFmt.hh>
 
-#include <zlib/Zu_ntoa.hh>
-#include <zlib/Zu_aton.hh>
+#include <zof/Zu_ntoa.hh>
+#include <zof/Zu_aton.hh>
 
 #ifdef _MSC_VER
 #pragma warning(push)

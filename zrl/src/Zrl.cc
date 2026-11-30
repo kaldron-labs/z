@@ -6,18 +6,18 @@
 
 // command line interface
 
-#include <zlib/Zrl.hh>
+#include <zof/Zrl.hh>
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmCondition.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmCondition.hh>
 
-#include <zlib/ZrlCLI.hh>
-#include <zlib/ZrlGlobber.hh>
-#include <zlib/ZrlHistory.hh>
+#include <zof/ZrlCLI.hh>
+#include <zof/ZrlGlobber.hh>
+#include <zof/ZrlHistory.hh>
 
 namespace {
 

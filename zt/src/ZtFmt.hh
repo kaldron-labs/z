@@ -11,13 +11,13 @@
 #define ZtFmt_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
-#include <zlib/ZuFmt.hh>
-#include <zlib/ZuDateTime.hh>
+#include <zof/ZuFmt.hh>
+#include <zof/ZuDateTime.hh>
 
-#include <zlib/ZmSpecific.hh>
+#include <zof/ZmSpecific.hh>
 
 namespace ZtFmt {
 

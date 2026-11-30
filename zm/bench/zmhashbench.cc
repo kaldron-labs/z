@@ -9,19 +9,19 @@
 #include <stdlib.h>
 #include <iostream>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuHash.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuHash.hh>
 
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmSpecific.hh>
-#include <zlib/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmSpecific.hh>
+#include <zof/ZmPolymorph.hh>
 
 template <typename... Ts>
 void out(const Ts &...values) {

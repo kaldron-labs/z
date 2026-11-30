@@ -8,7 +8,7 @@
 
 #include <iostream>
 
-#include <zlib/ZdbPQ.hh>
+#include <zof/ZdbPQ.hh>
 
 static ZdbPQ::XFields fields(unsigned n)
 {

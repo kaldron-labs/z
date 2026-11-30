@@ -4,16 +4,16 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuVArray.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuVArray.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZtRegex.hh>
-#include <zlib/ZtDemangle.hh>
+#include <zof/ZtRegex.hh>
+#include <zof/ZtDemangle.hh>
 
 using namespace ZuTestUtil;
 

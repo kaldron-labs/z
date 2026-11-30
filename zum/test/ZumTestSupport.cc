@@ -6,12 +6,12 @@
 
 #include "ZumTestSupport.hh"
 
-#include <zlib/ZuBase64URL.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZfJSON.hh>
-#include <zlib/zumd_oauth.hh>
-#include <zlib/ZtlsMD.hh>
-#include <zlib/ZtlsCOSE.hh>
+#include <zof/ZuBase64URL.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/zumd_oauth.hh>
+#include <zof/ZtlsMD.hh>
+#include <zof/ZtlsCOSE.hh>
 
 #include <string.h>
 

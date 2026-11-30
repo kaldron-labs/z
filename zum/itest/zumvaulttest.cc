@@ -4,15 +4,15 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuHex.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZuHex.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZtPlatform.hh>
 #include "ZiTestResidue.hh"
-#include <zlib/ZiFile.hh>
-#include <zlib/ZtlsRandom.hh>
-#include <zlib/ZumTypes.hh>
-#include <zlib/ZumVaultClient.hh>
-#include <zlib/ZumVaultService.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZtlsRandom.hh>
+#include <zof/ZumTypes.hh>
+#include <zof/ZumVaultClient.hh>
+#include <zof/ZumVaultService.hh>
 
 using namespace ZuTestUtil;
 

@@ -13,9 +13,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZiPlatform.hh>
+#include <zof/ZiPlatform.hh>
 
 #include "zpktlog.hh"
 

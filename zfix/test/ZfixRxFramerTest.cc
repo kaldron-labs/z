@@ -8,10 +8,10 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZfixRxFramer.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZfixRxFramer.hh>
 
 using namespace ZuTestUtil;
 using namespace Zfix;

@@ -10,24 +10,24 @@
 #define ZtcFB_HH
 
 #ifndef ZtcLib_HH
-#include <zlib/ZtcLib.hh>
+#include <zof/ZtcLib.hh>
 #endif
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuStruct.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuStruct.hh>
 
-#include <zlib/Zfb.hh>
+#include <zof/Zfb.hh>
 
-#include <zlib/ZtcHeap.hh>
-#include <zlib/ZtcHash.hh>
-#include <zlib/ZtcThread.hh>
-#include <zlib/ZtcQueue.hh>
-#include <zlib/ZtcMx.hh>
-#include <zlib/ZtcHub.hh>
-#include <zlib/ZtcAppTypes.hh>
-#include <zlib/ZtcRAGMap.hh>
+#include <zof/ZtcHeap.hh>
+#include <zof/ZtcHash.hh>
+#include <zof/ZtcThread.hh>
+#include <zof/ZtcQueue.hh>
+#include <zof/ZtcMx.hh>
+#include <zof/ZtcHub.hh>
+#include <zof/ZtcAppTypes.hh>
+#include <zof/ZtcRAGMap.hh>
 
-#include <zlib/ZiThreadParams.hh>
+#include <zof/ZiThreadParams.hh>
 
 // SemVer retains the packed uint32 wire representation.
 namespace Ztc {

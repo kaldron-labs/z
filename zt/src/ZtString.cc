@@ -6,7 +6,7 @@
 
 // fast, lightweight string class
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
 namespace Zt_ {
 

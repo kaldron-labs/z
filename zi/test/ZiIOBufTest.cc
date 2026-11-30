@@ -7,14 +7,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuPtr.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuPtr.hh>
 
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
 
 using namespace ZuTestUtil;
 

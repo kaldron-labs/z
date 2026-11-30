@@ -6,8 +6,8 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZpbReflect.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZpbReflect.hh>
 
 #include <zprotoc_base.hh>
 #include <zprotoc_user.hh>

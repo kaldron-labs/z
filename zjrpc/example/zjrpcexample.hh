@@ -7,8 +7,8 @@
 #ifndef zjrpcexample_HH
 #define zjrpcexample_HH
 
-#include <zlib/Zjrpc.hh>
-#include <zlib/ZtScratch.hh>
+#include <zof/Zjrpc.hh>
+#include <zof/ZtScratch.hh>
 
 using TextScratch = ZtBArray<ZtArrayHeapID<"ZjrpcExample.Text">>;
 

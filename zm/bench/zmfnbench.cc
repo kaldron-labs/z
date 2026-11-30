@@ -4,10 +4,10 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmAtomic.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmAtomic.hh>
 
 struct Base {
   Base(ZmAtomic<uint64_t> &i_) : i(i_) { }

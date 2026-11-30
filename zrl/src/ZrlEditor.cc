@@ -8,15 +8,15 @@
 
 #include <signal.h>
 
-#include <zlib/ZuSort.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuSort.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZtRegex.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZtRegex.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
-#include <zlib/ZrlEditor.hh>
+#include <zof/ZrlEditor.hh>
 
 namespace Zrl {
 

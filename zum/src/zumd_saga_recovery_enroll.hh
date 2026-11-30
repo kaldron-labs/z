@@ -7,10 +7,10 @@
 #ifndef zumd_saga_recovery_enroll_HH
 #define zumd_saga_recovery_enroll_HH
 
-#include <zlib/zumd_saga.hh>
-#include <zlib/zumd.hh>
-#include <zlib/zumd_webauthn.hh>
-#include <zlib/zumd_identity_db.hh>
+#include <zof/zumd_saga.hh>
+#include <zof/zumd.hh>
+#include <zof/zumd_webauthn.hh>
+#include <zof/zumd_identity_db.hh>
 
 namespace Zum {
 

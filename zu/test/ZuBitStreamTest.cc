@@ -7,11 +7,11 @@
 #include <iostream>
 #include <sstream>
 
-#include <zlib/ZuBitStream.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuHex.hh>
+#include <zof/ZuBitStream.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuHex.hh>
 
 using namespace ZuTestUtil;
 using namespace ZuBitStream;

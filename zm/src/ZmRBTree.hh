@@ -13,19 +13,19 @@
 #define ZmRBTree_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuArray.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuArray.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmNoLock.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmNode.hh>
-#include <zlib/ZmNodeFn.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmNoLock.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmNode.hh>
+#include <zof/ZmNodeFn.hh>
 
 // uses NTP (named template parameters):
 //

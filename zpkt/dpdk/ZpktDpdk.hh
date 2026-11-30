@@ -15,19 +15,19 @@
 
 #include <stdint.h>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuFmt.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuFmt.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmAtomic.hh>
+#include <zof/ZmAtomic.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZfCLI.hh>
+#include <zof/ZfCLI.hh>
 
 namespace Zpkt::Dpdk {
 

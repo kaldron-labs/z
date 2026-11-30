@@ -18,13 +18,13 @@
 #include <sys/socket.h>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiRxStream.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiRxStream.hh>
 #include "../src/ZhttpWire.hh"
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
 #include "ZhttpTestUtil.hh"
 

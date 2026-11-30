@@ -18,7 +18,7 @@ function Invoke-ZNative([string] $Program, [string[]] $Arguments) {
 $root = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '../..')).FullName
 $release = (Get-Content -Raw -LiteralPath (Join-Path $root VERSION)).Trim()
 $package = Get-Item -LiteralPath $Archive
-$name = "zframework-$release-windows-x64-gcc.zip"
+$name = "zof-$release-windows-x64-gcc.zip"
 if ($package.Name -cne $name) { throw "Expected $name" }
 $checksum = (Get-Content -Raw -LiteralPath "$($package.FullName).sha256").Trim()
 $hash = (Get-FileHash -LiteralPath $package.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -43,14 +43,14 @@ try {
         throw 'Windows SDK source archive digest mismatch'
     }
     $notices = @{
-        'zframework/LICENSE' = 'LICENSE'
-        'libzframework-m/LICENSE.MersenneTwister' = 'zm/src/LICENSE.MersenneTwister'
-        'libzframework-tls/LICENSE.Apache-2.0' = 'ztls/src/engine/LICENSE.Apache-2.0'
-        'libzframework-tls/NOTICE.txt' = 'ztls/src/engine/NOTICE.txt'
+        'zof/LICENSE' = 'LICENSE'
+        'libzof-m/LICENSE.MersenneTwister' = 'zm/src/LICENSE.MersenneTwister'
+        'libzof-tls/LICENSE.Apache-2.0' = 'ztls/src/engine/LICENSE.Apache-2.0'
+        'libzof-tls/NOTICE.txt' = 'ztls/src/engine/NOTICE.txt'
     }
     if ($manifest.build.components -ccontains 'df') {
         foreach ($filename in 'LICENSE.GPL-3.0', 'LICENSE.GCC-exception-3.1', 'NOTICE.txt') {
-            $notices["libzframework-df/$filename"] = "zdf/src/$filename"
+            $notices["libzof-df/$filename"] = "zdf/src/$filename"
         }
     }
     foreach ($notice in $notices.GetEnumerator()) {
@@ -78,7 +78,7 @@ try {
     $env:CMAKE_PREFIX_PATH = "$sdk;$env:CMAKE_PREFIX_PATH"
     $env:PKG_CONFIG_PATH = "$(Join-Path $sdk 'lib/pkgconfig');$env:PKG_CONFIG_PATH"
 
-    $config = (Join-Path $sdk 'lib/cmake/ZFramework').Replace('\', '/')
+    $config = (Join-Path $sdk 'lib/cmake/zof').Replace('\', '/')
     foreach ($sample in @('http', 'network')) {
         $consumer = Join-Path $work "$sample consumer"
         Copy-Item -LiteralPath (Join-Path $root "packaging/tests/$sample") -Destination $consumer -Recurse
@@ -88,7 +88,7 @@ try {
                 "-DZ_CONSUMER_PKG_CONFIG=$mode")
             if ($mode -ceq 'OFF') {
                 $settings = Get-Content -LiteralPath (Join-Path $build 'CMakeCache.txt')
-                if ($settings -notcontains "ZFramework_DIR:PATH=$config") {
+                if ($settings -notcontains "zof_DIR:PATH=$config") {
                     throw "$sample did not discover the relocated SDK"
                 }
             }

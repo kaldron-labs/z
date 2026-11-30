@@ -7,18 +7,18 @@
 #include <vector>
 #include <list>
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAllocator.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmLocal.hh>
-#include <zlib/ZmStackAvail.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmVHeap.hh>
-#include <zlib/ZtcHeap.hh>
+#include <zof/ZmAllocator.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmLocal.hh>
+#include <zof/ZmStackAvail.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmVHeap.hh>
+#include <zof/ZtcHeap.hh>
 
 using namespace ZuTestUtil;
 

@@ -21,13 +21,13 @@
 #include <rte_mbuf.h>
 #include <rte_ring.h>
 
-#include <zlib/ZmAssert.hh>
+#include <zof/ZmAssert.hh>
 
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
-#include <zlib/ZpktDpdkPool.hh>
+#include <zof/ZpktDpdkPool.hh>
 
 #include "zpktdkfixture.hh"
 #include "ZpktTestCf.hh"

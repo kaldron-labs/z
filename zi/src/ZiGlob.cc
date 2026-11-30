@@ -6,7 +6,7 @@
 
 // file system pathname auto-completion and directory scanning
 
-#include <zlib/ZiGlob.hh>
+#include <zof/ZiGlob.hh>
 
 bool ZiGlob::init(Zi::Path prefix, ZeError *e)
 {

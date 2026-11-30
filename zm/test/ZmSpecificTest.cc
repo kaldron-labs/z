@@ -6,9 +6,9 @@
 
 // POSIX TLS records must retire on key deletion as well as thread exit.
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSpecific.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSpecific.hh>
+#include <zof/ZmThread.hh>
 
 using namespace ZuTestUtil;
 

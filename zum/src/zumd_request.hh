@@ -10,20 +10,20 @@
 #define zumd_request_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZumLib.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmScheduler.hh>
 
 namespace Zum {
 

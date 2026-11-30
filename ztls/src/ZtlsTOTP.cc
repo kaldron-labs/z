@@ -6,9 +6,9 @@
 
 // time-based one time password (Google Authenticator compatible)
 
-#include <zlib/ZmTime.hh>
+#include <zof/ZmTime.hh>
 
-#include <zlib/ZtlsTOTP.hh>
+#include <zof/ZtlsTOTP.hh>
 
 namespace Ztls::TOTP {
 

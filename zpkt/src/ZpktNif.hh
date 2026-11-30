@@ -10,15 +10,15 @@
 #define ZpktNif_HH
 
 #ifndef ZpktLib_HH
-#include <zlib/ZpktLib.hh>
+#include <zof/ZpktLib.hh>
 #endif
 
 #include <linux/if_ether.h>
 #include <linux/rtnetlink.h>
 #include <netinet/in.h>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/Zpkt.hh>
+#include <zof/ZtArray.hh>
+#include <zof/Zpkt.hh>
 
 namespace Zpkt {
 

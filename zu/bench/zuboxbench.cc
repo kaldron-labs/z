@@ -4,7 +4,7 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #include <assert.h>
 #include <stdio.h>
@@ -12,11 +12,11 @@
 #include <unistd.h>
 #include <time.h>
 
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuDerive.hh>
 
 #include <string>
 #include <sstream>

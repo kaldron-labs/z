@@ -6,7 +6,7 @@
 
 // Z REST library
 
-#include <zlib/Zrest.hh>
+#include <zof/Zrest.hh>
 
 ZrestExtern const char ZrestLib[] = "@(#) Z REST Library v" Z_VERNAME;
 

@@ -18,12 +18,12 @@
 #include <rte_ethdev.h>
 #include <rte_ether.h>
 
-#include <zlib/ZuTime.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/Zpkt.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZtArray.hh>
+#include <zof/Zpkt.hh>
 #include "ZpktDpdkPool.hh"
 #include "ZpktDpdkCf.hh"
 

@@ -589,7 +589,7 @@ existing Z framework boundaries:
 - `Zhttp` core currently does not link `libZquic.la` and its library Makefile
   does not include `zquic/src`.  Therefore `zhttp/src/Zhttp.hh`,
   `ZhttpH3.hh`, `ZhttpH3Session.hh`, and `ZhttpQPack.hh` must not include
-  `<zlib/Zquic.hh>` or name `Zquic::*` types.  Put QUIC-specific policy wiring
+  `<zof/Zquic.hh>` or name `Zquic::*` types.  Put QUIC-specific policy wiring
   in `zhttp`/`zhttpd` integration code or in a separate optional adapter header
   that explicitly includes `Zquic.hh`.
 - If a future change intentionally makes `libZhttp` depend on `libZquic`, add
@@ -1357,7 +1357,7 @@ the full event-sourcing contract above.
 ## Zhttp Library Changes
 
 Keep the core `Zhttp` library transport-neutral.  Do not include
-`<zlib/Zquic.hh>` from `Zhttp.hh`, `ZhttpH3.hh`, `ZhttpH3Session.hh`, or
+`<zof/Zquic.hh>` from `Zhttp.hh`, `ZhttpH3.hh`, `ZhttpH3Session.hh`, or
 `ZhttpQPack.hh`, because `libZhttp.la` currently does not depend on
 `libZquic.la`.
 
@@ -1382,7 +1382,7 @@ unchanged unless QUIC disconnects.
 Add an optional adapter header only if shared QUIC/H3 policy helpers are needed:
 
 - file: `zhttp/src/ZhttpH3Quic.hh`;
-- include order: `#include <zlib/Zquic.hh>` then `#include <zlib/Zhttp.hh>`;
+- include order: `#include <zof/Zquic.hh>` then `#include <zof/Zhttp.hh>`;
 - add it to `pkginclude_HEADERS`;
 - do not add a `.cc` file or link `libZhttp.la` to `libZquic.la` for this
   header-only adapter.

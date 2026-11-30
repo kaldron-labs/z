@@ -5,7 +5,7 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 // Probe the shared utility layout with native QUIC included first.
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 #include "zhttpd.hh"
 
 unsigned zhttpdOptionsSize() { return sizeof(Zhttpd::Options); }

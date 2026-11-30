@@ -10,22 +10,22 @@
 #define ZtRegex_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
 #include <pcre.h>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuPrint.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuPrint.hh>
 
-#include <zlib/ZmCleanup.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmCleanup.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZmScratch.hh>
 
 struct ZtAPI ZtRegexError {
   const char	*message = 0;

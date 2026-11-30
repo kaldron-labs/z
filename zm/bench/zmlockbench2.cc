@@ -9,14 +9,14 @@
 
 #include <iostream>
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmRandom.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmRandom.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRef.hh>
 
 struct Lock : public ZmObject {
   ZmLock		lock_;

@@ -13,7 +13,7 @@
 #error Zdbus is supported only on Linux
 #endif
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #define ZdbusAPI ZuExport_API
 #define ZdbusExtern extern ZdbusAPI

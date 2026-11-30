@@ -16,8 +16,8 @@
 #include <string.h>
 #include <unistd.h>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZpktNif.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZpktNif.hh>
 
 namespace Zpkt {
 

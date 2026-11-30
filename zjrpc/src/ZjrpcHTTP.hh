@@ -10,31 +10,31 @@
 #define ZjrpcHTTP_HH
 
 #ifndef ZjrpcLib_HH
-#include <zlib/ZjrpcLib.hh>
+#include <zof/ZjrpcLib.hh>
 #endif
 
-#include <zlib/ZuObject.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuRef.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTraits.hh>
+#include <zof/ZuObject.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuRef.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTraits.hh>
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmPolymorph.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmPolymorph.hh>
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
-#include <zlib/Zhttp.hh>
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpServer.hh>
-#include <zlib/ZhttpSSE.hh>
+#include <zof/Zhttp.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpServer.hh>
+#include <zof/ZhttpSSE.hh>
 
-#include <zlib/Zjrpc.hh>
-#include <zlib/ZjrpcDispatch.hh>
-#include <zlib/ZjrpcIO.hh>
-#include <zlib/ZjrpcPending.hh>
+#include <zof/Zjrpc.hh>
+#include <zof/ZjrpcDispatch.hh>
+#include <zof/ZjrpcIO.hh>
+#include <zof/ZjrpcPending.hh>
 
 namespace Zjrpc {
 

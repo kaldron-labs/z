@@ -10,7 +10,7 @@
 #define ZfixStats_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 #include <stdint.h>
 

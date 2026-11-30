@@ -1,5 +1,5 @@
-#include <zlib/Zjrpc.hh>
-#include <zlib/Zmcp.hh>
+#include <zof/Zjrpc.hh>
+#include <zof/Zmcp.hh>
 
 int main()
 {

@@ -6,11 +6,11 @@
 
 #include <iostream>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmScheduler.hh>
 
 template <typename... Ts>
 void out(const Ts &...values) {

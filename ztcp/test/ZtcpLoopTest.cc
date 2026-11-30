@@ -12,17 +12,17 @@
 
 #include <iostream>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmPlatform.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmPlatform.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/Ztcp.hh>
+#include <zof/Ztcp.hh>
 
 #include "ZtcpTestPorts.hh"
 

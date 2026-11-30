@@ -6,13 +6,13 @@
 
 // ZuTime - C API
 
-#include <zlib/ZuTime.hh>
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZuStream.hh>
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/Zu_ntoa.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuStream.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/Zu_ntoa.hh>
 
-#include <zlib/zu_time.h>
+#include <zof/zu_time.h>
 
 ZuAssert(sizeof(zu_time) == sizeof(ZuTime));
 

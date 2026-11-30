@@ -9,14 +9,14 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuObject.hh>
-#include <zlib/ZuRef.hh>
-#include <zlib/ZiAssert.hh>
-#include <zlib/ZdbusConnection.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuObject.hh>
+#include <zof/ZuRef.hh>
+#include <zof/ZiAssert.hh>
+#include <zof/ZdbusConnection.hh>
 
 #include "ZdbusStop.hh"
 

@@ -8,11 +8,11 @@
 
 #include <iostream>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmRWLock.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmRWLock.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZuTime.hh>
 
 struct Shared {
   unsigned		value = 0;

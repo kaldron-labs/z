@@ -10,11 +10,11 @@
 #include <openssl/evp.h>
 #include <openssl/params.h>
 
-#include <zlib/ZmSingleton.hh>
+#include <zof/ZmSingleton.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZtlsHMAC.hh>
+#include <zof/ZtlsHMAC.hh>
 
 namespace Ztls {
 

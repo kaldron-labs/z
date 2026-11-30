@@ -4,22 +4,22 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiRxStream.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiRxStream.hh>
 #include <string.h>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtcHeap.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZtcHeap.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZmcpClient.hh>
-#include <zlib/ZmcpServer.hh>
-#include <zlib/Zmcp.hh>
+#include <zof/ZmcpClient.hh>
+#include <zof/ZmcpServer.hh>
+#include <zof/Zmcp.hh>
 
 using namespace ZuTestUtil;
 

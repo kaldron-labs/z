@@ -10,17 +10,17 @@
 #define ZmLock_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZmPLock.hh>
+#include <zof/ZmPLock.hh>
 
 #if ZBuildDebug && !defined(ZmLock_DEBUG)
 #define ZmLock_DEBUG	// enable testing / debugging
 #endif
 
 #ifdef ZmLock_DEBUG
-#include <zlib/ZmBackTracer.hh>
+#include <zof/ZmBackTracer.hh>
 #endif
 
 class ZmLock;

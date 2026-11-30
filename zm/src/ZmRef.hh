@@ -16,13 +16,13 @@
 #define ZmRef_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuTraits.hh>
+#include <zof/ZuTraits.hh>
 
 #ifdef ZmObject_DEBUG
-#include <zlib/ZmObjectDebug.hh>
+#include <zof/ZmObjectDebug.hh>
 #endif
 
 // ZmRef can be used with ZmPolymorph, ZmObject, ZuPolymorph or ZuObject

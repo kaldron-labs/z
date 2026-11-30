@@ -10,23 +10,23 @@
 #define ZfTreeLoad_HH
 
 #ifndef ZfLib_HH
-#include <zlib/ZfLib.hh>
+#include <zof/ZfLib.hh>
 #endif
 
-#include <zlib/ZuDecimal.hh>
-#include <zlib/ZuMArray.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuHex.hh>
-#include <zlib/ZuBase32.hh>
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuBase64URL.hh>
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuMArray.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuHex.hh>
+#include <zof/ZuBase32.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuBase64URL.hh>
 
-#include <zlib/ZfStruct.hh>
-#include <zlib/ZtBytesFmt.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZfTree.hh>
-#include <zlib/ZePlatform.hh>
+#include <zof/ZfStruct.hh>
+#include <zof/ZtBytesFmt.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZfTree.hh>
+#include <zof/ZePlatform.hh>
 
 namespace ZfTreeLoad {
 

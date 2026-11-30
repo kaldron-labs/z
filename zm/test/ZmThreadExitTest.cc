@@ -6,10 +6,10 @@
 
 // A library worker must retain its TLS keys until its exit destructors drain.
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmThread.hh>
 
 using namespace ZuTestUtil;
 

@@ -6,12 +6,12 @@
 
 #include <iostream>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmDemangle.hh>
+#include <zof/ZmDemangle.hh>
 
-#include <zlib/ZdfCompress.hh>
+#include <zof/ZdfCompress.hh>
 
 using namespace ZuTestUtil;
 

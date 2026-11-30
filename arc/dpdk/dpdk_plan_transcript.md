@@ -282,18 +282,18 @@ I’m using the EGM brainstorm skill to inspect the current API and loopback pla
     #define Zpkt_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
     #include <stdint.h>
-    #include <zlib/ZuSpan.hh>
-    #include <zlib/ZuUnion.hh>
-    #include <zlib/ZmFn.hh>
-    #include <zlib/ZmRef.hh>
-    #include <zlib/ZmPolymorph.hh>
-    #include <zlib/ZtString.hh>
-    #include <zlib/ZePlatform.hh>
-    #include <zlib/ZpktAlloc.hh>
+    #include <zof/ZuSpan.hh>
+    #include <zof/ZuUnion.hh>
+    #include <zof/ZmFn.hh>
+    #include <zof/ZmRef.hh>
+    #include <zof/ZmPolymorph.hh>
+    #include <zof/ZtString.hh>
+    #include <zof/ZePlatform.hh>
+    #include <zof/ZpktAlloc.hh>
     
     namespace Zpkt {
     
@@ -600,7 +600,7 @@ I’m using the EGM brainstorm skill to inspect the current API and loopback pla
     Zpkt supplies raw AF_XDP packet arenas, intrusive pools and kernel ring service.
     The [interface contract](INTERFACE.md) defines its boundary. The caller supplies
     transport state, application adaptation and scheduling.
-    Include `<zlib/Zpkt.hh>` and link `libZpkt` and its framework dependencies.
+    Include `<zof/Zpkt.hh>` and link `libZpkt` and its framework dependencies.
     For Zi provider and transport integration see [Zutcp](../zutcp/README.md).
     Both modules are Linux-only and are excluded from Windows builds.
     
@@ -793,14 +793,14 @@ I’m using the EGM brainstorm skill to inspect the current API and loopback pla
     #define ZpktAlloc_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
     #include <stdint.h>
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmPlatform.hh>
-    #include <zlib/ZmRef.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmPlatform.hh>
+    #include <zof/ZmRef.hh>
     
     namespace Zpkt {
     
@@ -868,12 +868,12 @@ I’m using the EGM brainstorm skill to inspect the current API and loopback pla
     #include <sys/eventfd.h>
     #include <unistd.h>
     #include <poll.h>
-    #include <zlib/ZmAssert.hh>
-    #include <zlib/ZtArray.hh>
-    #include <zlib/Zpkt.hh>
-    #include <zlib/ZpktBPF.hh>
-    #include <zlib/ZpktUMem.hh>
-    #include <zlib/ZpktRetire.hh>
+    #include <zof/ZmAssert.hh>
+    #include <zof/ZtArray.hh>
+    #include <zof/Zpkt.hh>
+    #include <zof/ZpktBPF.hh>
+    #include <zof/ZpktUMem.hh>
+    #include <zof/ZpktRetire.hh>
     
     namespace Zpkt {
     
@@ -1206,20 +1206,20 @@ I’ll reread the merged API and ownership contract, then use that as the brains
     #define Zpkt_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
     #include <stdint.h>
-    #include <zlib/ZuSpan.hh>
-    #include <zlib/ZuUnion.hh>
-    #include <zlib/ZmFn.hh>
-    #include <zlib/ZmRef.hh>
-    #include <zlib/ZmScheduler.hh>
-    #include <zlib/ZmPolymorph.hh>
-    #include <zlib/ZtcQueue.hh>
-    #include <zlib/ZtString.hh>
-    #include <zlib/ZePlatform.hh>
-    #include <zlib/ZpktAlloc.hh>
+    #include <zof/ZuSpan.hh>
+    #include <zof/ZuUnion.hh>
+    #include <zof/ZmFn.hh>
+    #include <zof/ZmRef.hh>
+    #include <zof/ZmScheduler.hh>
+    #include <zof/ZmPolymorph.hh>
+    #include <zof/ZtcQueue.hh>
+    #include <zof/ZtString.hh>
+    #include <zof/ZePlatform.hh>
+    #include <zof/ZpktAlloc.hh>
     
     namespace Zpkt {
     
@@ -1468,23 +1468,23 @@ I’ll derive the DPDK fields from its port and EAL APIs, including the software
     #define ZpktUMem_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
     #include <stddef.h>
     #include <stdint.h>
     
-    #include <zlib/ZuSpan.hh>
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmObject.hh>
-    #include <zlib/ZmPlatform.hh>
-    #include <zlib/ZmRef.hh>
-    #include <zlib/ZtArray.hh>
-    #include <zlib/ZtString.hh>
+    #include <zof/ZuSpan.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmObject.hh>
+    #include <zof/ZmPlatform.hh>
+    #include <zof/ZmRef.hh>
+    #include <zof/ZtArray.hh>
+    #include <zof/ZtString.hh>
     
-    #include <zlib/Zpkt.hh>
-    #include <zlib/ZpktRing.hh>
+    #include <zof/Zpkt.hh>
+    #include <zof/ZpktRing.hh>
     
     namespace Zpkt {
     
@@ -2251,9 +2251,9 @@ I’ll run the Goldfish reviews against the working brief, then fold their findi
     // (c) Copyright 2026 Huw Rogers
     // This code is licensed by the MIT license (see LICENSE for details)
     
-    #include <zlib/ZmAssert.hh>
-    #include <zlib/ZpktAlloc.hh>
-    #include <zlib/ZpktUMem.hh>
+    #include <zof/ZmAssert.hh>
+    #include <zof/ZpktAlloc.hh>
+    #include <zof/ZpktUMem.hh>
     
     namespace Zpkt {
     
@@ -2531,8 +2531,8 @@ I’ll run the Goldfish reviews against the working brief, then fold their findi
     // (c) Copyright 2026 Huw Rogers
     // This code is licensed by the MIT license (see LICENSE for details)
     
-    #include <zlib/ZuTestUtil.hh>
-    #include <zlib/Zpkt.hh>
+    #include <zof/ZuTestUtil.hh>
+    #include <zof/Zpkt.hh>
     
     using namespace ZuTestUtil;
     
@@ -5747,7 +5747,7 @@ I’ll check the repository’s singleton cleanup ordering, then record `Instanc
     zm/src/ZmSingleton.hh:18:// auto &v = *ZmSingleton<T>::instance(); // if T is unique
     zm/src/ZmSingleton.hh:24:#ifndef ZmSingleton_HH
     zm/src/ZmSingleton.hh:25:#define ZmSingleton_HH
-    zm/src/ZmSingleton.hh:36:#include <zlib/ZmCleanup.hh>
+    zm/src/ZmSingleton.hh:36:#include <zof/ZmCleanup.hh>
     zm/src/ZmSingleton.hh:40:  ZmExtern void ZmSingleton_ctor();
     zm/src/ZmSingleton.hh:41:  ZmExtern void ZmSingleton_dtor();
     zm/src/ZmSingleton.hh:45:struct ZmSingleton_ {
@@ -5797,7 +5797,7 @@ I’ll check the repository’s singleton cleanup ordering, then record `Instanc
     #define ZmCleanup_HH
     
     #ifndef ZmLib_HH
-    #include <zlib/ZmLib.hh>
+    #include <zof/ZmLib.hh>
     #endif
     
     namespace ZmCleanup {
@@ -6481,7 +6481,7 @@ I’ll inspect the existing parameter types in Z and propose a `DPDKParams` stru
       #define [header]_HH
     
       #ifndef [component]Lib_HH
-      #include <zlib/[component]Lib.hh>
+      #include <zof/[component]Lib.hh>
       #endif
     
       [lowest-level includes, e.g. system library includes]
@@ -7048,7 +7048,7 @@ The nearby `Zpkt::Params` and `Zutcp::StackParams` use aggregate structs, while 
     #define ZtArray_HH
     
     #ifndef ZtLib_HH
-    #include <zlib/ZtLib.hh>
+    #include <zof/ZtLib.hh>
     #endif
     
     #include <initializer_list>
@@ -7056,23 +7056,23 @@ The nearby `Zpkt::Params` and `Zutcp::StackParams` use aggregate structs, while 
     #include <stdlib.h>
     #include <string.h>
     
-    #include <zlib/ZuInt.hh>
-    #include <zlib/ZuTraits.hh>
-    #include <zlib/ZuCmp.hh>
-    #include <zlib/ZuHash.hh>
-    #include <zlib/ZuArrayFn.hh>
-    #include <zlib/ZuUTF.hh>
-    #include <zlib/ZuPrint.hh>
-    #include <zlib/ZuBox.hh>
-    #include <zlib/ZuEquiv.hh>
-    #include <zlib/ZuAlt.hh>
+    #include <zof/ZuInt.hh>
+    #include <zof/ZuTraits.hh>
+    #include <zof/ZuCmp.hh>
+    #include <zof/ZuHash.hh>
+    #include <zof/ZuArrayFn.hh>
+    #include <zof/ZuUTF.hh>
+    #include <zof/ZuPrint.hh>
+    #include <zof/ZuBox.hh>
+    #include <zof/ZuEquiv.hh>
+    #include <zof/ZuAlt.hh>
     
-    #include <zlib/ZmAssert.hh>
-    #include <zlib/ZmVHeap.hh>
-    #include <zlib/ZmScratch.hh>
+    #include <zof/ZmAssert.hh>
+    #include <zof/ZmVHeap.hh>
+    #include <zof/ZmScratch.hh>
     
-    #include <zlib/ZtPlatform.hh>
-    #include <zlib/ZtIconv.hh>
+    #include <zof/ZtPlatform.hh>
+    #include <zof/ZtIconv.hh>
     
     // uses NTP (named template parameters):
     //
@@ -7770,20 +7770,20 @@ I’ll update the brief to use `Instance::bufPool(...)` as the pool factory, ret
     #define Zpkt_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
     #include <stdint.h>
-    #include <zlib/ZuSpan.hh>
-    #include <zlib/ZuUnion.hh>
-    #include <zlib/ZmFn.hh>
-    #include <zlib/ZmRef.hh>
-    #include <zlib/ZmScheduler.hh>
-    #include <zlib/ZmPolymorph.hh>
-    #include <zlib/ZtcQueue.hh>
-    #include <zlib/ZtString.hh>
-    #include <zlib/ZePlatform.hh>
-    #include <zlib/ZiIOBuf.hh>
+    #include <zof/ZuSpan.hh>
+    #include <zof/ZuUnion.hh>
+    #include <zof/ZmFn.hh>
+    #include <zof/ZmRef.hh>
+    #include <zof/ZmScheduler.hh>
+    #include <zof/ZmPolymorph.hh>
+    #include <zof/ZtcQueue.hh>
+    #include <zof/ZtString.hh>
+    #include <zof/ZePlatform.hh>
+    #include <zof/ZiIOBuf.hh>
     
     namespace Zpkt {
     
@@ -8041,25 +8041,25 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
     #define Zpkt_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZuSpan.hh>
-    #include <zlib/ZuUnion.hh>
+    #include <zof/ZuSpan.hh>
+    #include <zof/ZuUnion.hh>
     
-    #include <zlib/ZmFn.hh>
-    #include <zlib/ZmRef.hh>
-    #include <zlib/ZmScheduler.hh>
-    #include <zlib/ZmPolymorph.hh>
+    #include <zof/ZmFn.hh>
+    #include <zof/ZmRef.hh>
+    #include <zof/ZmScheduler.hh>
+    #include <zof/ZmPolymorph.hh>
     
-    #include <zlib/ZtEnum.hh>
+    #include <zof/ZtEnum.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZtcQueue.hh>
-    #include <zlib/ZiIOBuf.hh>
+    #include <zof/ZtcQueue.hh>
+    #include <zof/ZiIOBuf.hh>
     
     namespace Zpkt {
     
@@ -8207,17 +8207,17 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
     #define ZpktPool_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmPlatform.hh>
-    #include <zlib/ZmRef.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmPlatform.hh>
+    #include <zof/ZmRef.hh>
     
-    #include <zlib/ZiIOBuf.hh>
+    #include <zof/ZiIOBuf.hh>
     
     namespace Zpkt::Xdp {
     
@@ -8275,10 +8275,10 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
     // (c) Copyright 2026 Huw Rogers
     // This code is licensed by the MIT license (see LICENSE for details)
     
-    #include <zlib/ZmAssert.hh>
+    #include <zof/ZmAssert.hh>
     
-    #include <zlib/ZpktPool.hh>
-    #include <zlib/ZpktUMem.hh>
+    #include <zof/ZpktPool.hh>
+    #include <zof/ZpktUMem.hh>
     
     namespace Zpkt::Xdp {
     
@@ -8375,27 +8375,27 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
     #define ZpktUMem_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
     #include <stddef.h>
     #include <stdint.h>
     
-    #include <zlib/ZuSpan.hh>
+    #include <zof/ZuSpan.hh>
     
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmObject.hh>
-    #include <zlib/ZmPlatform.hh>
-    #include <zlib/ZmRef.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmObject.hh>
+    #include <zof/ZmPlatform.hh>
+    #include <zof/ZmRef.hh>
     
-    #include <zlib/ZtArray.hh>
+    #include <zof/ZtArray.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/Zpkt.hh>
-    #include <zlib/ZpktRing.hh>
-    #include <zlib/ZpktPool.hh>
+    #include <zof/Zpkt.hh>
+    #include <zof/ZpktRing.hh>
+    #include <zof/ZpktPool.hh>
     
     namespace Zpkt::Xdp {
     
@@ -8530,21 +8530,21 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
     #include <unistd.h>
     #include <poll.h>
     
-    #include <zlib/ZuBox.hh>
+    #include <zof/ZuBox.hh>
     
-    #include <zlib/ZmAssert.hh>
-    #include <zlib/ZmLock.hh>
-    #include <zlib/ZmGuard.hh>
+    #include <zof/ZmAssert.hh>
+    #include <zof/ZmLock.hh>
+    #include <zof/ZmGuard.hh>
     
-    #include <zlib/ZtArray.hh>
+    #include <zof/ZtArray.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/Zpkt.hh>
-    #include <zlib/ZpktBPF.hh>
-    #include <zlib/ZpktUMem.hh>
-    #include <zlib/ZpktRetire.hh>
-    #include <zlib/ZpktPool.hh>
+    #include <zof/Zpkt.hh>
+    #include <zof/ZpktBPF.hh>
+    #include <zof/ZpktUMem.hh>
+    #include <zof/ZpktRetire.hh>
+    #include <zof/ZpktPool.hh>
     
     namespace Zpkt {
     
@@ -9353,17 +9353,17 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
     #define ZpktPool_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmPlatform.hh>
-    #include <zlib/ZmRef.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmPlatform.hh>
+    #include <zof/ZmRef.hh>
     
-    #include <zlib/ZiIOBuf.hh>
+    #include <zof/ZiIOBuf.hh>
     
     namespace Zpkt::Xdp {
     
@@ -9421,10 +9421,10 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
     // (c) Copyright 2026 Huw Rogers
     // This code is licensed by the MIT license (see LICENSE for details)
     
-    #include <zlib/ZmAssert.hh>
+    #include <zof/ZmAssert.hh>
     
-    #include <zlib/ZpktPool.hh>
-    #include <zlib/ZpktUMem.hh>
+    #include <zof/ZpktPool.hh>
+    #include <zof/ZpktUMem.hh>
     
     namespace Zpkt::Xdp {
     
@@ -9521,27 +9521,27 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
     #define ZpktUMem_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
     #include <stddef.h>
     #include <stdint.h>
     
-    #include <zlib/ZuSpan.hh>
+    #include <zof/ZuSpan.hh>
     
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmObject.hh>
-    #include <zlib/ZmPlatform.hh>
-    #include <zlib/ZmRef.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmObject.hh>
+    #include <zof/ZmPlatform.hh>
+    #include <zof/ZmRef.hh>
     
-    #include <zlib/ZtArray.hh>
+    #include <zof/ZtArray.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/Zpkt.hh>
-    #include <zlib/ZpktRing.hh>
-    #include <zlib/ZpktPool.hh>
+    #include <zof/Zpkt.hh>
+    #include <zof/ZpktRing.hh>
+    #include <zof/ZpktPool.hh>
     
     namespace Zpkt::Xdp {
     
@@ -9674,14 +9674,14 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
     #define ZpktRetire_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
-    #include <zlib/ZuUnion.hh>
+    #include <zof/ZuUnion.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZpktUMem.hh>
+    #include <zof/ZpktUMem.hh>
     
     namespace Zpkt::Xdp {
     
@@ -9721,11 +9721,11 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
     // (c) Copyright 2026 Huw Rogers
     // This code is licensed by the MIT license (see LICENSE for details)
     
-    #include <zlib/ZmAssert.hh>
+    #include <zof/ZmAssert.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZpktRetire.hh>
+    #include <zof/ZpktRetire.hh>
     
     namespace Zpkt::Xdp {
     
@@ -9791,18 +9791,18 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
     #define ZpktBPF_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
     #include <stdint.h>
     #include <linux/bpf.h>
     
-    #include <zlib/ZuSpan.hh>
-    #include <zlib/ZuUnion.hh>
+    #include <zof/ZuSpan.hh>
+    #include <zof/ZuUnion.hh>
     
-    #include <zlib/ZtArray.hh>
+    #include <zof/ZtArray.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
     namespace Zpkt::Xdp {
     
@@ -9883,14 +9883,14 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
     @@ -20,12 +20,17 @@
      #include <linux/if_xdp.h>
     
-     #include <zlib/ZuID.hh>
-    +#include <zlib/ZuLib.hh>
+     #include <zof/ZuID.hh>
+    +#include <zof/ZuLib.hh>
     +
-     #include <zlib/ZmAssert.hh>
-     #include <zlib/ZmAtomic.hh>
-     #include <zlib/ZmPlatform.hh>
+     #include <zof/ZmAssert.hh>
+     #include <zof/ZmAtomic.hh>
+     #include <zof/ZmPlatform.hh>
     +
-     #include <zlib/ZtcQueue.hh>
+     #include <zof/ZtcQueue.hh>
     
     -namespace Zpkt {
     +namespace Zpkt::Xdp {
@@ -9945,11 +9945,11 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
     #include <unistd.h>
     #include <linux/bpf.h>
     
-    #include <zlib/ZmAssert.hh>
+    #include <zof/ZmAssert.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZpktUMem.hh>
+    #include <zof/ZpktUMem.hh>
     
     namespace Zpkt::Xdp {
     
@@ -10257,14 +10257,14 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
      #include <linux/if_arp.h>
      #include <linux/rtnetlink.h>
     +
-     #include <zlib/Zu_aton.hh>
-    +#include <zlib/ZuString.hh>
+     #include <zof/Zu_aton.hh>
+    +#include <zof/ZuString.hh>
     +
-     #include <zlib/ZmAssert.hh>
+     #include <zof/ZmAssert.hh>
     +
-    +#include <zlib/ZePlatform.hh>
+    +#include <zof/ZePlatform.hh>
     +
-     #include <zlib/ZpktBPF.hh>
+     #include <zof/ZpktBPF.hh>
     
     -namespace Zpkt {
     +namespace Zpkt::Xdp {
@@ -11108,13 +11108,13 @@ I’ll extend that shape with `Type::Dpdk` and `Dpdk::Params`, and keep EAL conf
     // (c) Copyright 2026 Huw Rogers
     // This code is licensed by the MIT license (see LICENSE for details)
     
-    #include <zlib/ZuTestUtil.hh>
+    #include <zof/ZuTestUtil.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZiIOBuf.hh>
+    #include <zof/ZiIOBuf.hh>
     
-    #include <zlib/Zpkt.hh>
+    #include <zof/Zpkt.hh>
     
     using namespace ZuTestUtil;
     
@@ -13873,10 +13873,10 @@ I’ll trace `slot()` callers and its introduction to distinguish the current us
     // (c) Copyright 2026 Huw Rogers
     // This code is licensed by the MIT license (see LICENSE for details)
     
-    #include <zlib/ZmAssert.hh>
+    #include <zof/ZmAssert.hh>
     
-    #include <zlib/ZutcpAlloc.hh>
-    #include <zlib/ZutcpMx.hh>
+    #include <zof/ZutcpAlloc.hh>
+    #include <zof/ZutcpMx.hh>
     
     namespace Zutcp {
     
@@ -14188,10 +14188,10 @@ I’ll trace `slot()` callers and its introduction to distinguish the current us
     @@ -5,6 +5,7 @@
      // This code is licensed by the MIT license (see LICENSE for details)
     
-     #include <zlib/ZmAssert.hh>
+     #include <zof/ZmAssert.hh>
     +
-     #include <zlib/ZutcpAlloc.hh>
-     #include <zlib/ZutcpMx.hh>
+     #include <zof/ZutcpAlloc.hh>
+     #include <zof/ZutcpMx.hh>
     
     @@ -91,15 +92,6 @@ void RxFrames::limit(unsigned value)
        m_limit = value;
@@ -14231,24 +14231,24 @@ I’ll trace `slot()` callers and its introduction to distinguish the current us
     #define ZutcpAlloc_HH
     
     #ifndef ZutcpLib_HH
-    #include <zlib/ZutcpLib.hh>
+    #include <zof/ZutcpLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmFn.hh>
-    #include <zlib/ZmList.hh>
-    #include <zlib/ZmObject.hh>
-    #include <zlib/ZmRef.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmFn.hh>
+    #include <zof/ZmList.hh>
+    #include <zof/ZmObject.hh>
+    #include <zof/ZmRef.hh>
     
-    #include <zlib/ZtArray.hh>
+    #include <zof/ZtArray.hh>
     
-    #include <zlib/ZiIOBuf.hh>
+    #include <zof/ZiIOBuf.hh>
     
-    #include <zlib/ZutcpIP.hh>
-    #include <zlib/ZutcpQueue.hh>
+    #include <zof/ZutcpIP.hh>
+    #include <zof/ZutcpQueue.hh>
     
     namespace Zutcp {
     
@@ -15348,25 +15348,25 @@ I’ll resume the implementation review with your correction as the baseline. I�
     #define Zpkt_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZuSpan.hh>
-    #include <zlib/ZuUnion.hh>
+    #include <zof/ZuSpan.hh>
+    #include <zof/ZuUnion.hh>
     
-    #include <zlib/ZmFn.hh>
-    #include <zlib/ZmRef.hh>
-    #include <zlib/ZmScheduler.hh>
-    #include <zlib/ZmPolymorph.hh>
+    #include <zof/ZmFn.hh>
+    #include <zof/ZmRef.hh>
+    #include <zof/ZmScheduler.hh>
+    #include <zof/ZmPolymorph.hh>
     
-    #include <zlib/ZtEnum.hh>
+    #include <zof/ZtEnum.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZtcQueue.hh>
-    #include <zlib/ZiIOBuf.hh>
+    #include <zof/ZtcQueue.hh>
+    #include <zof/ZiIOBuf.hh>
     
     namespace Zpkt {
     
@@ -15804,17 +15804,17 @@ The current code has already been repaired: `Zi::IOBufPool` now exposes geometry
     #define ZpktPool_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmPlatform.hh>
-    #include <zlib/ZmRef.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmPlatform.hh>
+    #include <zof/ZmRef.hh>
     
-    #include <zlib/ZiIOBuf.hh>
+    #include <zof/ZiIOBuf.hh>
     
     namespace Zpkt::Xdp {
     
@@ -16237,7 +16237,7 @@ I’ll use the existing PostgreSQL dependency pattern for optional DPDK support,
     #ifndef ZpktLib_HH
     #define ZpktLib_HH
     
-    #include <zlib/ZuLib.hh>
+    #include <zof/ZuLib.hh>
     
     #ifdef _WIN32
     
@@ -17164,18 +17164,18 @@ I’ll verify the AF_XDP allocation and receive path as the reference for DPDK. 
     #include <sys/syscall.h>
     #include <unistd.h>
     
-    #include <zlib/ZuTestUtil.hh>
-    #include <zlib/ZuLib.hh>
+    #include <zof/ZuTestUtil.hh>
+    #include <zof/ZuLib.hh>
     
-    #include <zlib/ZmScheduler.hh>
-    #include <zlib/ZmRef.hh>
+    #include <zof/ZmScheduler.hh>
+    #include <zof/ZmRef.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZiIOBuf.hh>
+    #include <zof/ZiIOBuf.hh>
     
-    #include <zlib/Zpkt.hh>
-    #include <zlib/ZpktBPF.hh>
+    #include <zof/Zpkt.hh>
+    #include <zof/ZpktBPF.hh>
     
     using namespace ZuTestUtil;
     
@@ -17787,13 +17787,13 @@ I’ll verify the AF_XDP allocation and receive path as the reference for DPDK. 
     // (c) Copyright 2026 Huw Rogers
     // This code is licensed by the MIT license (see LICENSE for details)
     
-    #include <zlib/ZuTestUtil.hh>
+    #include <zof/ZuTestUtil.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZiIOBuf.hh>
+    #include <zof/ZiIOBuf.hh>
     
-    #include <zlib/Zpkt.hh>
+    #include <zof/Zpkt.hh>
     
     using namespace ZuTestUtil;
     
@@ -17880,22 +17880,22 @@ I’ll verify the AF_XDP allocation and receive path as the reference for DPDK. 
     #include <string.h>
     #include <unistd.h>
     
-    #include <zlib/ZuTestUtil.hh>
-    #include <zlib/ZuLib.hh>
+    #include <zof/ZuTestUtil.hh>
+    #include <zof/ZuLib.hh>
     
-    #include <zlib/ZmThread.hh>
-    #include <zlib/ZmPlatform.hh>
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmRef.hh>
+    #include <zof/ZmThread.hh>
+    #include <zof/ZmPlatform.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmRef.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZiIOBuf.hh>
+    #include <zof/ZiIOBuf.hh>
     
-    #include <zlib/ZpktUMem.hh>
-    #include <zlib/Zpkt.hh>
-    #include <zlib/ZpktPool.hh>
+    #include <zof/ZpktUMem.hh>
+    #include <zof/Zpkt.hh>
+    #include <zof/ZpktPool.hh>
     
     using namespace ZuTestUtil;
     
@@ -18410,10 +18410,10 @@ I also checked my earlier “Rx-only tests” claim: the filter case tests faile
     // (c) Copyright 2026 Huw Rogers
     // This code is licensed by the MIT license (see LICENSE for details)
     
-    #include <zlib/ZmAssert.hh>
+    #include <zof/ZmAssert.hh>
     
-    #include <zlib/ZutcpAlloc.hh>
-    #include <zlib/ZutcpMx.hh>
+    #include <zof/ZutcpAlloc.hh>
+    #include <zof/ZutcpMx.hh>
     
     namespace Zutcp {
     
@@ -18786,21 +18786,21 @@ I also checked my earlier “Rx-only tests” claim: the filter case tests faile
     #include <unistd.h>
     #include <poll.h>
     
-    #include <zlib/ZuBox.hh>
+    #include <zof/ZuBox.hh>
     
-    #include <zlib/ZmAssert.hh>
-    #include <zlib/ZmLock.hh>
-    #include <zlib/ZmGuard.hh>
+    #include <zof/ZmAssert.hh>
+    #include <zof/ZmLock.hh>
+    #include <zof/ZmGuard.hh>
     
-    #include <zlib/ZtArray.hh>
+    #include <zof/ZtArray.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/Zpkt.hh>
-    #include <zlib/ZpktBPF.hh>
-    #include <zlib/ZpktUMem.hh>
-    #include <zlib/ZpktRetire.hh>
-    #include <zlib/ZpktPool.hh>
+    #include <zof/Zpkt.hh>
+    #include <zof/ZpktBPF.hh>
+    #include <zof/ZpktUMem.hh>
+    #include <zof/ZpktRetire.hh>
+    #include <zof/ZpktPool.hh>
     
     namespace Zpkt {
     
@@ -18899,14 +18899,14 @@ I also checked my earlier “Rx-only tests” claim: the filter case tests faile
     #define ZpktRetire_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
-    #include <zlib/ZuUnion.hh>
+    #include <zof/ZuUnion.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZpktUMem.hh>
+    #include <zof/ZpktUMem.hh>
     
     namespace Zpkt::Xdp {
     
@@ -19181,9 +19181,9 @@ I also checked my earlier “Rx-only tests” claim: the filter case tests faile
     #include <sys/wait.h>
     #include <unistd.h>
     
-    #include <zlib/ZuTestUtil.hh>
+    #include <zof/ZuTestUtil.hh>
     
-    #include <zlib/ZiPlatform.hh>
+    #include <zof/ZiPlatform.hh>
     
     #include "zpktlog.hh"
     
@@ -19729,27 +19729,27 @@ I’ll continue without approval prompts. The build, unit suite, and native filt
     #include <linux/if_packet.h>
     #include <linux/if_xdp.h>
     
-    #include <zlib/ZuBox.hh>
-    #include <zlib/ZuID.hh>
-    #include <zlib/ZuTestUtil.hh>
-    #include <zlib/ZuTime.hh>
-    #include <zlib/ZuLib.hh>
+    #include <zof/ZuBox.hh>
+    #include <zof/ZuID.hh>
+    #include <zof/ZuTestUtil.hh>
+    #include <zof/ZuTime.hh>
+    #include <zof/ZuLib.hh>
     
-    #include <zlib/ZmAssert.hh>
-    #include <zlib/ZmScheduler.hh>
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmTime.hh>
-    #include <zlib/ZmThread.hh>
-    #include <zlib/ZmSemaphore.hh>
-    #include <zlib/ZmRef.hh>
+    #include <zof/ZmAssert.hh>
+    #include <zof/ZmScheduler.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmTime.hh>
+    #include <zof/ZmThread.hh>
+    #include <zof/ZmSemaphore.hh>
+    #include <zof/ZmRef.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZiIOBuf.hh>
-    #include <zlib/ZtcQueue.hh>
+    #include <zof/ZiIOBuf.hh>
+    #include <zof/ZtcQueue.hh>
     
-    #include <zlib/Zpkt.hh>
-    #include <zlib/ZpktBPF.hh>
+    #include <zof/Zpkt.hh>
+    #include <zof/ZpktBPF.hh>
     
     using namespace ZuTestUtil;
     
@@ -19872,7 +19872,7 @@ I’ll continue without approval prompts. The build, unit suite, and native filt
     563:  ZuTestCall(testPackets);
     564:  ZuTestCall(testSenderProgress);
     565:  ZuTestCall(testLeaseRace);
-    #include <zlib/Zpkt.hh>
+    #include <zof/Zpkt.hh>
     
     using namespace ZuTestUtil;
     
@@ -20042,7 +20042,7 @@ I’ll continue without approval prompts. The build, unit suite, and native filt
     #define ZuTestUtil_HH
     
     #ifndef ZuLib_HH
-    #include <zlib/ZuLib.hh>
+    #include <zof/ZuLib.hh>
     #endif
     
     #include <cstdarg>
@@ -20052,7 +20052,7 @@ I’ll continue without approval prompts. The build, unit suite, and native filt
     #include <streambuf>
     #include <string>
     
-    #include <zlib/ZuTest.hh>
+    #include <zof/ZuTest.hh>
     
     namespace ZuTestUtil {
     
@@ -20117,9 +20117,9 @@ I’ll continue without approval prompts. The build, unit suite, and native filt
     
     #include <assert.h>
     
-    #include <zlib/ZuTest.hh>
-    #include <zlib/ZuSort.hh>
-    #include <zlib/ZuSort.hh>
+    #include <zof/ZuTest.hh>
+    #include <zof/ZuSort.hh>
+    #include <zof/ZuSort.hh>
     
     struct ZuTestMgr::Section {
       ZuTest_Step    *begin;
@@ -21514,7 +21514,7 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
 ## Activity
 
     $ sed -n '42,95p' zutcp/src/ZutcpMx.hh; sed -n '250,430p' zutcp/src/ZutcpMx.hh; sed -n '35,110p' zutcp/src/Zutcp_.hh; sed -n '490,525p' zutcp/src/Zutcp.hh; rg -n 'Stack|stack' zutcp/src/ZutcpAlloc.hh zutcp/src/ZutcpAlloc.cc zutcp/src/ZutcpIP.hh zutcp/itest/*.sh zutcp/itest/*.py zfix/bench/*.sh zfix/bench/README.md | head -55
-    #include <zlib/ZutcpISN.hh>
+    #include <zof/ZutcpISN.hh>
     
     namespace Zutcp_ { struct EndpointLink; }
     
@@ -22556,7 +22556,7 @@ I’ll rename the related public types and accessor too: `InstanceParams`, `Inst
     zrl/src/ZrlEditor.hh:403:  ModeStack        stack;        // mode stack
     zrl/src/ZrlConfig.hh:24:  unsigned    maxStackDepth = 10;    // maximum mode stack depth
     zrl/src/ZrlEditor.cc:977:  if (ZuLikely(m_context.stack.length() < m_config.maxStackDepth)) {
-    zfix/src/ZfixFmt.hh:43:#include <zlib/ZmStackAvail.hh>
+    zfix/src/ZfixFmt.hh:43:#include <zof/ZmStackAvail.hh>
     zfix/src/ZfixFmt.hh:267:    bool heap = (ZmStackAvail()>>1) < n;
     ztc/src/ZtcFB.hh:173:  (allocStack,    (Ctor<5>, Mutable, Series),            UInt64),
     zutcp/itest/zutcpmxtest.cc:447:  ZmRef<Zutcp::Instance> clientStack = new Zutcp::Instance{&client, {
@@ -22690,7 +22690,7 @@ I’ll rename the related public types and accessor too: `InstanceParams`, `Inst
     zv/src/ZvStackParams.hh:7:// ZmStack configuration
     zv/src/ZvStackParams.hh:9:#ifndef ZvStackParams_HH
     zv/src/ZvStackParams.hh:10:#define ZvStackParams_HH
-    zv/src/ZvStackParams.hh:16:#include <zlib/ZmStack.hh>
+    zv/src/ZvStackParams.hh:16:#include <zof/ZmStack.hh>
     zv/src/ZvStackParams.hh:21:ZfStruct(ZvAPI, (ZmStackParams, Cf),
     zv/src/ZvStackParams.hh:25:inline ZmStackParams ZvStackParams(
     zv/src/ZvStackParams.hh:26:    const ZfCf::AnyNode *cf, ZmStackParams params = {})
@@ -22700,7 +22700,7 @@ I’ll rename the related public types and accessor too: `InstanceParams`, `Inst
     ztls/src/ZtlsAge.cc:248:  HeaderStackSize = 4096, // common headers stay on the stack
     ztls/src/ZtlsAge.cc:863:  auto header = ZtScratch(AgeHeaderScratch, HeaderStackSize);
     ztls/src/ZtlsAge.cc:1109:  auto header = ZtScratch(AgeHeaderScratch, HeaderStackSize);
-    zm/src/ZmLocal.hh:19:#include <zlib/ZmStackAvail.hh>
+    zm/src/ZmLocal.hh:19:#include <zof/ZmStackAvail.hh>
     zm/src/ZmLocal.hh:47:      ++self->m_allocStack;
     zm/src/ZmLocal.hh:62:    (((ZmStackAvail()>>1) < (sizeof(T) + alignof(T))) ? \
     zm/src/ZmStack.hh:15:#ifndef ZmStack_HH
@@ -22786,7 +22786,7 @@ I’ll rename the related public types and accessor too: `InstanceParams`, `Inst
     zm/src/ZmStack.hh:449:    ZmStackDeriveT_4(__VA_ARGS__))
     zm/src/ZmStack.hh:451:#endif /* ZmStack_HH */
     zf/src/ZfYAML.cc:1328:using FTasks = ZtArray<FTask, ZtArrayHeapID<"ZfYAML.FlattenStack">>;
-    zm/test/ZmStackTest.cc:13:#include <zlib/ZmStack.hh>
+    zm/test/ZmStackTest.cc:13:#include <zof/ZmStack.hh>
     zm/test/ZmStackTest.cc:41:ZmStackDerive(S, C, ZmStack_Defaults);
     zm/test/ZmStackTest.cc:47:  ZmStackParams params;
     zm/test/ZmStackTest.cc:49:  ZuCheck(params.maxFrag() == ZmStackMaxFrag);
@@ -22797,7 +22797,7 @@ I’ll rename the related public types and accessor too: `InstanceParams`, `Inst
     zm/test/ZmStackTest.cc:146:  ZmStack<C> s{ZmStackParams{}.initial(2).maxFrag(30)};
     zm/test/ZmStackTest.cc:150:  ZmStack<C> moved{ZuMv(s)};
     zm/test/ZmStackTest.cc:154:  ZmStack<C> assigned;
-    zm/test/ZmAllocatorTest.cc:17:#include <zlib/ZmStackAvail.hh>
+    zm/test/ZmAllocatorTest.cc:17:#include <zof/ZmStackAvail.hh>
     zm/test/ZmAllocatorTest.cc:273:void testLocalAndStackAvail()
     zm/test/ZmAllocatorTest.cc:275:  ZuTestScope(testLocalAndStackAvail);
     zm/test/ZmAllocatorTest.cc:282:  ZuCheck(ZmStackAvail() > 0);
@@ -22808,7 +22808,7 @@ I’ll rename the related public types and accessor too: `InstanceParams`, `Inst
     zm/test/ZmAllocTest.cc:30:  log("stack available: ", ZuBoxed(ZmStackAvail()).hex());
     zm/src/ZmBackTrace.hh:16://   Stack Walker
     zm/src/ZmBackTrace.hh:17://   - http://www.codeproject.com/KB/threads/StackWalker.aspx
-    zm/src/ZmAlloc.hh:28:#include <zlib/ZmStackAvail.hh>
+    zm/src/ZmAlloc.hh:28:#include <zof/ZmStackAvail.hh>
     zm/src/ZmAlloc.hh:47:      ++self->m_allocStack;
     zm/src/ZmAlloc.hh:64:    (((ZmStackAvail()>>1) < ((n) * sizeof(T) + alignof(T))) ? \
     zm/src/ZmAlloc.hh:70:    (((ZmStackAvail()>>1) < ((n) * sizeof(T) + alignof(T))) ? \
@@ -22840,7 +22840,7 @@ I’ll rename the related public types and accessor too: `InstanceParams`, `Inst
     zm/src/ZmStackAvail.hh:10:#define ZmStackAvail_HH
     zm/src/ZmStackAvail.hh:20:inline unsigned ZmStackAvail()
     zm/src/ZmStackAvail.hh:35:#endif /* ZmStackAvail_HH */
-    zm/src/ZmScratch.hh:34:#include <zlib/ZmStackAvail.hh>
+    zm/src/ZmScratch.hh:34:#include <zof/ZmStackAvail.hh>
     zm/src/ZmScratch.hh:68:      ++self->m_allocStack;
     zm/src/ZmScratch.hh:579:    (((ZmStackAvail()>>1) < ((n) * sizeof(T) + alignof(T))) ? \
     zm/src/ZmScratch.hh:585:    (((ZmStackAvail()>>1) < ((n) * sizeof(T) + alignof(T))) ? \
@@ -24425,25 +24425,25 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     #define Zpkt_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZuSpan.hh>
-    #include <zlib/ZuUnion.hh>
+    #include <zof/ZuSpan.hh>
+    #include <zof/ZuUnion.hh>
     
-    #include <zlib/ZmFn.hh>
-    #include <zlib/ZmRef.hh>
-    #include <zlib/ZmScheduler.hh>
-    #include <zlib/ZmPolymorph.hh>
+    #include <zof/ZmFn.hh>
+    #include <zof/ZmRef.hh>
+    #include <zof/ZmScheduler.hh>
+    #include <zof/ZmPolymorph.hh>
     
-    #include <zlib/ZtEnum.hh>
+    #include <zof/ZtEnum.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZtcQueue.hh>
-    #include <zlib/ZiIOBuf.hh>
+    #include <zof/ZtcQueue.hh>
+    #include <zof/ZiIOBuf.hh>
     
     namespace Zpkt {
     
@@ -25106,7 +25106,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     libZpkt_la-ZpktPool.lo
     libZpkt_la-ZpktRetire.lo
     libZpkt_la-ZpktUMem.lo
-    zlib
+    zof
     //  -*- mode:c++; indent-tabs-mode:t; tab-width:8; c-basic-offset:2; -*-
     //  vi: noet ts=8 sw=2 cino=+0,(s,l1,m1,g0,N-s,j1,U1,W2,i2
     
@@ -25121,11 +25121,11 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     #include <unistd.h>
     #include <linux/bpf.h>
     
-    #include <zlib/ZmAssert.hh>
+    #include <zof/ZmAssert.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZpktUMem.hh>
+    #include <zof/ZpktUMem.hh>
     
     namespace Zpkt::Xdp {
     
@@ -25463,17 +25463,17 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     #define ZpktPool_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmPlatform.hh>
-    #include <zlib/ZmRef.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmPlatform.hh>
+    #include <zof/ZmRef.hh>
     
-    #include <zlib/ZiIOBuf.hh>
+    #include <zof/ZiIOBuf.hh>
     
     namespace Zpkt::Xdp {
     
@@ -25767,21 +25767,21 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     #include <unistd.h>
     #include <poll.h>
     
-    #include <zlib/ZuBox.hh>
+    #include <zof/ZuBox.hh>
     
-    #include <zlib/ZmAssert.hh>
-    #include <zlib/ZmLock.hh>
-    #include <zlib/ZmGuard.hh>
+    #include <zof/ZmAssert.hh>
+    #include <zof/ZmLock.hh>
+    #include <zof/ZmGuard.hh>
     
-    #include <zlib/ZtArray.hh>
+    #include <zof/ZtArray.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/Zpkt.hh>
-    #include <zlib/ZpktBPF.hh>
-    #include <zlib/ZpktUMem.hh>
-    #include <zlib/ZpktRetire.hh>
-    #include <zlib/ZpktPool.hh>
+    #include <zof/Zpkt.hh>
+    #include <zof/ZpktBPF.hh>
+    #include <zof/ZpktUMem.hh>
+    #include <zof/ZpktRetire.hh>
+    #include <zof/ZpktPool.hh>
     
     namespace Zpkt {
     
@@ -25978,36 +25978,36 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     #define ZutcpMx_HH
     
     #ifndef ZutcpLib_HH
-    #include <zlib/ZutcpLib.hh>
+    #include <zof/ZutcpLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZuArray.hh>
-    #include <zlib/ZuTuple.hh>
-    #include <zlib/ZuTime.hh>
-    #include <zlib/ZuUnion.hh>
+    #include <zof/ZuArray.hh>
+    #include <zof/ZuTuple.hh>
+    #include <zof/ZuTime.hh>
+    #include <zof/ZuUnion.hh>
     
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmFn.hh>
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmHash.hh>
-    #include <zlib/ZmList.hh>
-    #include <zlib/ZmRef.hh>
-    #include <zlib/ZmRWLock.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmFn.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmHash.hh>
+    #include <zof/ZmList.hh>
+    #include <zof/ZmRef.hh>
+    #include <zof/ZmRWLock.hh>
     
-    #include <zlib/ZtArray.hh>
+    #include <zof/ZtArray.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZiMultiplex.hh>
+    #include <zof/ZiMultiplex.hh>
     
-    #include <zlib/Zpkt.hh>
+    #include <zof/Zpkt.hh>
     
-    #include <zlib/ZutcpAlloc.hh>
-    #include <zlib/ZutcpIP.hh>
-    #include <zlib/ZutcpTFO.hh>
-    #include <zlib/ZutcpISN.hh>
+    #include <zof/ZutcpAlloc.hh>
+    #include <zof/ZutcpIP.hh>
+    #include <zof/ZutcpTFO.hh>
+    #include <zof/ZutcpISN.hh>
     
     namespace Zutcp_ { struct EndpointLink; }
     
@@ -26521,19 +26521,19 @@ I’ll finish the consumer integration details, incorporate the file and test ma
     #define ZutcpIP_HH
     
     #ifndef ZutcpLib_HH
-    #include <zlib/ZutcpLib.hh>
+    #include <zof/ZutcpLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZuSpan.hh>
-    #include <zlib/ZuUnion.hh>
+    #include <zof/ZuSpan.hh>
+    #include <zof/ZuUnion.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZiIP.hh>
+    #include <zof/ZiIP.hh>
     
-    #include <zlib/ZutcpOptions.hh>
+    #include <zof/ZutcpOptions.hh>
     
     namespace Zutcp {
     
@@ -26948,15 +26948,15 @@ I’ll finish the consumer integration details, incorporate the file and test ma
     #define ZutcpISN_HH
     
     #ifndef ZutcpLib_HH
-    #include <zlib/ZutcpLib.hh>
+    #include <zof/ZutcpLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZuSpan.hh>
-    #include <zlib/ZuTime.hh>
+    #include <zof/ZuSpan.hh>
+    #include <zof/ZuTime.hh>
     
-    #include <zlib/ZiIP.hh>
+    #include <zof/ZiIP.hh>
     
     namespace Zutcp {
     
@@ -27001,9 +27001,9 @@ I’ll finish the consumer integration details, incorporate the file and test ma
     #include <openssl/hmac.h>
     #include <openssl/rand.h>
     
-    #include <zlib/ZmTime.hh>
+    #include <zof/ZmTime.hh>
     
-    #include <zlib/ZutcpISN.hh>
+    #include <zof/ZutcpISN.hh>
     
     namespace Zutcp {
     
@@ -28883,25 +28883,25 @@ I’ll run the final readiness review against the updated brief, treating the re
     #define Zpkt_HH
     
     #ifndef ZpktLib_HH
-    #include <zlib/ZpktLib.hh>
+    #include <zof/ZpktLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZuSpan.hh>
-    #include <zlib/ZuUnion.hh>
+    #include <zof/ZuSpan.hh>
+    #include <zof/ZuUnion.hh>
     
-    #include <zlib/ZmFn.hh>
-    #include <zlib/ZmRef.hh>
-    #include <zlib/ZmScheduler.hh>
-    #include <zlib/ZmPolymorph.hh>
+    #include <zof/ZmFn.hh>
+    #include <zof/ZmRef.hh>
+    #include <zof/ZmScheduler.hh>
+    #include <zof/ZmPolymorph.hh>
     
-    #include <zlib/ZtEnum.hh>
+    #include <zof/ZtEnum.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZtcQueue.hh>
-    #include <zlib/ZiIOBuf.hh>
+    #include <zof/ZtcQueue.hh>
+    #include <zof/ZiIOBuf.hh>
     
     namespace Zpkt {
     
@@ -29070,20 +29070,20 @@ I’ll run the final readiness review against the updated brief, treating the re
     #define ZutcpAlloc_HH
     
     #ifndef ZutcpLib_HH
-    #include <zlib/ZutcpLib.hh>
+    #include <zof/ZutcpLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmFn.hh>
-    #include <zlib/ZmList.hh>
-    #include <zlib/ZmObject.hh>
-    #include <zlib/ZmRef.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmFn.hh>
+    #include <zof/ZmList.hh>
+    #include <zof/ZmObject.hh>
+    #include <zof/ZmRef.hh>
     
-    #include <zlib/ZiIOBuf.hh>
+    #include <zof/ZiIOBuf.hh>
     
-    #include <zlib/ZutcpIP.hh>
+    #include <zof/ZutcpIP.hh>
     
     namespace Zutcp {
     
@@ -31024,7 +31024,7 @@ I’ll trace their uses, fold the necessary internal behavior into `Instance`, a
       #define [header]_HH
     
       #ifndef [component]Lib_HH
-      #include <zlib/[component]Lib.hh>
+      #include <zof/[component]Lib.hh>
       #endif
     
       [lowest-level includes, e.g. system library includes]
@@ -32214,45 +32214,45 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
     #define Zutcp_HH
     
     #ifndef ZutcpLib_HH
-    #include <zlib/ZutcpLib.hh>
+    #include <zof/ZutcpLib.hh>
     #endif
     
     #include <string.h>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
     #ifndef _WIN32
     #include <sys/socket.h>
     #endif
     
     
-    #include <zlib/ZuObject.hh>
-    #include <zlib/ZuUnion.hh>
-    #include <zlib/ZuUnroll.hh>
+    #include <zof/ZuObject.hh>
+    #include <zof/ZuUnion.hh>
+    #include <zof/ZuUnroll.hh>
     
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmEngine.hh>
-    #include <zlib/ZmFn.hh>
-    #include <zlib/ZmGuard.hh>
-    #include <zlib/ZmHash.hh>
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmList.hh>
-    #include <zlib/ZmLock.hh>
-    #include <zlib/ZmPLock.hh>
-    #include <zlib/ZmPolymorph.hh>
-    #include <zlib/ZmQueue.hh>
-    #include <zlib/ZmScheduler.hh>
-    #include <zlib/ZmTime.hh>
-    #include <zlib/ZmScratch.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmEngine.hh>
+    #include <zof/ZmFn.hh>
+    #include <zof/ZmGuard.hh>
+    #include <zof/ZmHash.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmList.hh>
+    #include <zof/ZmLock.hh>
+    #include <zof/ZmPLock.hh>
+    #include <zof/ZmPolymorph.hh>
+    #include <zof/ZmQueue.hh>
+    #include <zof/ZmScheduler.hh>
+    #include <zof/ZmTime.hh>
+    #include <zof/ZmScratch.hh>
     
-    #include <zlib/ZtArray.hh>
-    #include <zlib/ZtString.hh>
+    #include <zof/ZtArray.hh>
+    #include <zof/ZtString.hh>
     
-    #include <zlib/ZiLog.hh>
-    #include <zlib/ZiMultiplex.hh>
-    #include <zlib/ZtcHub.hh>
+    #include <zof/ZiLog.hh>
+    #include <zof/ZiMultiplex.hh>
+    #include <zof/ZtcHub.hh>
     
-    #include <zlib/Zpkt.hh>
+    #include <zof/Zpkt.hh>
     
     #if defined(ZDEBUG) && !defined(Zutcp_DEBUG)
     #define Zutcp_DEBUG    // enable testing / debugging
@@ -32263,18 +32263,18 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
     }
     namespace Zutcp_ { using namespace Zutcp; }
     
-    #include <zlib/ZutcpIP.hh>
-    #include <zlib/ZutcpOptions.hh>
-    #include <zlib/ZutcpMx.hh>
-    #include <zlib/ZutcpTypes.hh>
-    #include <zlib/ZutcpBuf.hh>
-    #include <zlib/ZutcpPQueue.hh>
-    #include <zlib/ZutcpConnectionUtil.hh>
-    #include <zlib/ZutcpSched.hh>
-    #include <zlib/ZutcpRecovery.hh>
-    #include <zlib/ZutcpPath.hh>
-    #include <zlib/ZutcpSock.hh>
-    #include <zlib/ZutcpDiag.hh>
+    #include <zof/ZutcpIP.hh>
+    #include <zof/ZutcpOptions.hh>
+    #include <zof/ZutcpMx.hh>
+    #include <zof/ZutcpTypes.hh>
+    #include <zof/ZutcpBuf.hh>
+    #include <zof/ZutcpPQueue.hh>
+    #include <zof/ZutcpConnectionUtil.hh>
+    #include <zof/ZutcpSched.hh>
+    #include <zof/ZutcpRecovery.hh>
+    #include <zof/ZutcpPath.hh>
+    #include <zof/ZutcpSock.hh>
+    #include <zof/ZutcpDiag.hh>
     
     namespace Zutcp_ {
     
@@ -32458,10 +32458,10 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
         } else if (getenv("ZUTCP_WIRE_GATE_DIR")) {
           auto out = writer(); // Empty public Writer observes the published producer geometry.
           unsigned capacity = out.maxSize() - out.headRoom() - out.tailRoom();
-    #include <zlib/ZmPlatform.hh>
-    #include <zlib/ZmRef.hh>
+    #include <zof/ZmPlatform.hh>
+    #include <zof/ZmRef.hh>
     
-    #include <zlib/Zutcp.hh>
+    #include <zof/Zutcp.hh>
     
     class AppCxn;
     class App : public ZmNHeap<App>, public Zutcp::Server<App, AppCxn> {
@@ -32509,20 +32509,20 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
     };
     
     class AppCxn : public ZmNHeap<AppCxn>, public Zutcp::SrvCxn<App, AppCxn> {
-    64:#include <zlib/ZutcpMx.hh>
-    65:#include <zlib/ZutcpTypes.hh>
-    66:#include <zlib/ZutcpBuf.hh>
-    67:#include <zlib/ZutcpPQueue.hh>
-    68:#include <zlib/ZutcpConnectionUtil.hh>
-    69:#include <zlib/ZutcpSched.hh>
-    70:#include <zlib/ZutcpRecovery.hh>
-    71:#include <zlib/ZutcpPath.hh>
-    72:#include <zlib/ZutcpSock.hh>
-    73:#include <zlib/ZutcpDiag.hh>
+    64:#include <zof/ZutcpMx.hh>
+    65:#include <zof/ZutcpTypes.hh>
+    66:#include <zof/ZutcpBuf.hh>
+    67:#include <zof/ZutcpPQueue.hh>
+    68:#include <zof/ZutcpConnectionUtil.hh>
+    69:#include <zof/ZutcpSched.hh>
+    70:#include <zof/ZutcpRecovery.hh>
+    71:#include <zof/ZutcpPath.hh>
+    72:#include <zof/ZutcpSock.hh>
+    73:#include <zof/ZutcpDiag.hh>
     77:struct PendingInitial {
     85:struct PendingTable : public ZmNHeap<PendingTable>, public PendingIndex {
     101:struct InitialInfo {
-    123:#include <zlib/Zutcp_.hh>
+    123:#include <zof/Zutcp_.hh>
     131:class HubParams {
     255:using ClientParams = HubParams;
     256:using ServerParams = HubParams;
@@ -32534,9 +32534,9 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
     749:struct App : public Zutcp::Server<App, AppCxn> {
     752:class AppCxn : public ZmNHeap<AppCxn>, public Zutcp::SrvCxn<App, AppCxn> {
     764:template <typename App_, typename Link_> class Server :
-    1123:#include <zlib/ZutcpConnection.hh>
-    1124:#include <zlib/ZutcpCliCxn.hh>
-    1125:#include <zlib/ZutcpSrvCxn.hh>
+    1123:#include <zof/ZutcpConnection.hh>
+    1124:#include <zof/ZutcpCliCxn.hh>
+    1125:#include <zof/ZutcpSrvCxn.hh>
     //  -*- mode:c++; indent-tabs-mode:t; tab-width:8; c-basic-offset:2; -*-
     //  vi: noet ts=8 sw=2 cino=+0,(s,l1,m1,g0,N-s,j1,U1,W2,i2
     
@@ -32551,18 +32551,18 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
     #include <sys/wait.h>
     #include <unistd.h>
     
-    #include <zlib/ZuTestUtil.hh>
+    #include <zof/ZuTestUtil.hh>
     
-    #include <zlib/ZmSemaphore.hh>
+    #include <zof/ZmSemaphore.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     #ifdef ZUTCP_APP_TLS
-    #include <zlib/Ztls.hh>
+    #include <zof/Ztls.hh>
     #else
-    #include <zlib/Ztcp.hh>
+    #include <zof/Ztcp.hh>
     #endif
     
-    #include <zlib/Zutcp.hh>
+    #include <zof/Zutcp.hh>
     
     #include "ZiTestResidue.hh"
     
@@ -32754,10 +32754,10 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
     #ifndef ZutcpConnectionFixture_HH
     #define ZutcpConnectionFixture_HH
     
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmRef.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmRef.hh>
     
-    #include <zlib/Zutcp.hh>
+    #include <zof/Zutcp.hh>
     
     #include "ZutcpTestAlloc.hh"
     
@@ -32846,31 +32846,31 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
     #ifndef Ztcp_HH
     #define Ztcp_HH
     
-    #include <zlib/ZtcpLib.hh>
+    #include <zof/ZtcpLib.hh>
     
-    #include <zlib/ZuDerive.hh>
-    #include <zlib/ZuSpan.hh>
+    #include <zof/ZuDerive.hh>
+    #include <zof/ZuSpan.hh>
     
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmAssert.hh>
-    #include <zlib/ZmHash.hh>
-    #include <zlib/ZmBlock.hh>
-    #include <zlib/ZmEngine.hh>
-    #include <zlib/ZmPLock.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmAssert.hh>
+    #include <zof/ZmHash.hh>
+    #include <zof/ZmBlock.hh>
+    #include <zof/ZmEngine.hh>
+    #include <zof/ZmPLock.hh>
     
-    #include <zlib/ZtArray.hh>
-    #include <zlib/ZtScratch.hh>
-    #include <zlib/ZtString.hh>
+    #include <zof/ZtArray.hh>
+    #include <zof/ZtScratch.hh>
+    #include <zof/ZtString.hh>
     
-    #include <zlib/ZiAssert.hh>
-    #include <zlib/ZiIOBuf.hh>
-    #include <zlib/ZiLog.hh>
-    #include <zlib/ZiMultiplex.hh>
-    #include <zlib/ZiResolver.hh>
-    #include <zlib/ZiRxStream.hh>
-    #include <zlib/ZiTx.hh>
-    #include <zlib/ZiTxStream.hh>
-    #include <zlib/ZtcHub.hh>
+    #include <zof/ZiAssert.hh>
+    #include <zof/ZiIOBuf.hh>
+    #include <zof/ZiLog.hh>
+    #include <zof/ZiMultiplex.hh>
+    #include <zof/ZiResolver.hh>
+    #include <zof/ZiRxStream.hh>
+    #include <zof/ZiTx.hh>
+    #include <zof/ZiTxStream.hh>
+    #include <zof/ZtcHub.hh>
     
     namespace Ztcp_ {
     
@@ -32983,7 +32983,7 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
     
     } // namespace Zutcp
     
-    #include <zlib/Zutcp_.hh>
+    #include <zof/Zutcp_.hh>
     
     namespace Zutcp {
     
@@ -33022,12 +33022,12 @@ The examples and `zutcppair` use the copied API too. Moving them to Ztcp also re
 ## Activity
 
     $ rg -n 'struct ZiCxnOptions|class ZiCxnOptions|early|replay|tfo|FastOpen' zi/src/ZiMultiplex.hh | head -n 30; rg -n 'early|tfo|replay' zutcp/src/ZutcpMx.cc | head -n 35; sed -n '1060,1122p' zutcp/src/Zutcp.hh; sed -n '326,357p' zutcp/src/ZutcpMx.hh; sed -n '121,215p' zutcp/src/Zutcp.hh
-    42:#include <zlib/ZmPlatform.hh>
-    49:#include <zlib/ZePlatform.hh>
-    52:#include <zlib/ZiPlatform.hh>
+    42:#include <zof/ZmPlatform.hh>
+    49:#include <zof/ZePlatform.hh>
+    52:#include <zof/ZiPlatform.hh>
     102:class ZiCxnOptions;
     277:class ZiCxnOptions {
-    14:#include <zlib/ZePlatform.hh>
+    14:#include <zof/ZePlatform.hh>
     380:    .tfoCookieCacheSize(config.tfoCookieCacheSize)
     674:static unsigned requireTCPSecrets(ISN &isn, TFOKey &tfo, unsigned interface)
     678:  if (!tfo.init())
@@ -33139,7 +33139,7 @@ The examples and `zutcppair` use the copied API too. Moving them to Ztcp also re
       class Connections;
     } // namespace Zutcp
     
-    #include <zlib/Zutcp_.hh>
+    #include <zof/Zutcp_.hh>
     
     namespace Zutcp {
     
@@ -33323,7 +33323,7 @@ I’ll make that a hard boundary in the plan: applications use Ztcp and ZiMultip
     
     // Z TCP library
     
-    #include <zlib/ZutcpLib.hh>
+    #include <zof/ZutcpLib.hh>
     
     ZutcpExtern const char ZutcpLib[] = "@(#) Z User-mode TCP Library v" Z_VERNAME;
     218:### Dynamic modules
@@ -33346,7 +33346,7 @@ I’ll make that a hard boundary in the plan: applications use Ztcp and ZiMultip
     zi/src/ZiModule.hh:61:  ZiModule(const ZiModule &) = delete;
     zi/src/ZiModule.hh:62:  ZiModule &operator =(const ZiModule &) = delete;
     zi/src/ZiModule.hh:103:#endif /* ZiModule_HH */
-    zi/src/ZiModule.cc:9:#include <zlib/ZiModule.hh>
+    zi/src/ZiModule.cc:9:#include <zof/ZiModule.hh>
     zi/src/ZiModule.cc:13:int ZiModule::load(const Path &name, unsigned flags, ZeString *e)
     zi/src/ZiModule.cc:24:int ZiModule::unload(ZeString *e)
     zi/src/ZiModule.cc:38:void *ZiModule::resolve(const char *symbol, ZeString *e)
@@ -33504,15 +33504,15 @@ I’ll make that a hard boundary in the plan: applications use Ztcp and ZiMultip
     #define ZiModule_HH
     
     #ifndef ZiLib_HH
-    #include <zlib/ZiLib.hh>
+    #include <zof/ZiLib.hh>
     #endif
     
-    #include <zlib/ZmLock.hh>
-    #include <zlib/ZmTopology.hh>
+    #include <zof/ZmLock.hh>
+    #include <zof/ZmTopology.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZiPlatform.hh>
+    #include <zof/ZiPlatform.hh>
     
     #ifdef _MSC_VER
     #pragma warning(push)
@@ -34081,10 +34081,10 @@ I’ll read the repaired Zutcp implementation, reconcile the DPDK plan with its 
     #define Zutcp_HH
     
     #ifndef ZutcpLib_HH
-    #include <zlib/ZutcpLib.hh>
+    #include <zof/ZutcpLib.hh>
     #endif
     
-    #include <zlib/ZutcpMx.hh>
+    #include <zof/ZutcpMx.hh>
     
     #endif /* Zutcp_HH */
     //  -*- mode:c++; indent-tabs-mode:t; tab-width:8; c-basic-offset:2; -*-
@@ -34099,38 +34099,38 @@ I’ll read the repaired Zutcp implementation, reconcile the DPDK plan with its 
     #define ZutcpMx_HH
     
     #ifndef ZutcpLib_HH
-    #include <zlib/ZutcpLib.hh>
+    #include <zof/ZutcpLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZuArray.hh>
-    #include <zlib/ZuTuple.hh>
-    #include <zlib/ZuTime.hh>
-    #include <zlib/ZuUnion.hh>
+    #include <zof/ZuArray.hh>
+    #include <zof/ZuTuple.hh>
+    #include <zof/ZuTime.hh>
+    #include <zof/ZuUnion.hh>
     
-    #include <zlib/ZmAssert.hh>
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmTime.hh>
-    #include <zlib/ZmFn.hh>
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmHash.hh>
-    #include <zlib/ZmList.hh>
-    #include <zlib/ZmRef.hh>
-    #include <zlib/ZmRWLock.hh>
+    #include <zof/ZmAssert.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmTime.hh>
+    #include <zof/ZmFn.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmHash.hh>
+    #include <zof/ZmList.hh>
+    #include <zof/ZmRef.hh>
+    #include <zof/ZmRWLock.hh>
     
-    #include <zlib/ZtArray.hh>
+    #include <zof/ZtArray.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZiMultiplex.hh>
+    #include <zof/ZiMultiplex.hh>
     
-    #include <zlib/Zpkt.hh>
+    #include <zof/Zpkt.hh>
     
-    #include <zlib/ZutcpAlloc.hh>
-    #include <zlib/ZutcpIP.hh>
-    #include <zlib/ZutcpTFO.hh>
-    #include <zlib/ZutcpISN.hh>
+    #include <zof/ZutcpAlloc.hh>
+    #include <zof/ZutcpIP.hh>
+    #include <zof/ZutcpTFO.hh>
+    #include <zof/ZutcpISN.hh>
     
     namespace Zutcp_ { struct EndpointLink; }
     namespace ZutcpTest { class Instance; }
@@ -34744,9 +34744,9 @@ I’ll read the repaired Zutcp implementation, reconcile the DPDK plan with its 
     
     ```cpp
     #include <net/if.h>
-    #include <zlib/ZiRx.hh>
-    #include <zlib/ZiTx.hh>
-    #include <zlib/Zutcp.hh>
+    #include <zof/ZiRx.hh>
+    #include <zof/ZiTx.hh>
+    #include <zof/Zutcp.hh>
     
     ZiMultiplex mx{ZiMxParams{}.rxThread(1).txThread(2).scheduler([](auto &s) {
       s.nThreads(3)
@@ -34930,7 +34930,7 @@ I’ll read the repaired Zutcp implementation, reconcile the DPDK plan with its 
     
     // Z TCP library
     
-    #include <zlib/ZutcpLib.hh>
+    #include <zof/ZutcpLib.hh>
     
     ZutcpExtern const char ZutcpLib[] = "@(#) Z User-mode TCP Library v" Z_VERNAME;
     zutcp/README.md:71:constructs and configures it statically; no module loader or factory is involved.
@@ -36768,24 +36768,24 @@ I’ll read the repaired Zutcp implementation, reconcile the DPDK plan with its 
     #define Zutcp_HH
     
     #ifndef ZutcpLib_HH
-    #include <zlib/ZutcpLib.hh>
+    #include <zof/ZutcpLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZuArray.hh>
-    #include <zlib/ZuTuple.hh>
-    #include <zlib/ZuTime.hh>
-    #include <zlib/ZuUnion.hh>
-    
-    #include <zlib/ZmAssert.hh>
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmTime.hh>
-    #include <zlib/ZmFn.hh>
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmHash.hh>
-    #include <zlib/ZmList.hh>
-    #include <zlib/ZmRef.hh>
+    #include <zof/ZuArray.hh>
+    #include <zof/ZuTuple.hh>
+    #include <zof/ZuTime.hh>
+    #include <zof/ZuUnion.hh>
+
+    #include <zof/ZmAssert.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmTime.hh>
+    #include <zof/ZmFn.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmHash.hh>
+    #include <zof/ZmList.hh>
+    #include <zof/ZmRef.hh>
     D    zutcp/src/ZutcpLog.hh
     D    zutcp/src/ZutcpMx.cc
     D    zutcp/src/ZutcpMx.hh
@@ -37617,43 +37617,43 @@ I’ll compare the current Zutcp interfaces with the DPDK plan and update the af
     #define Zutcp_HH
     
     #ifndef ZutcpLib_HH
-    #include <zlib/ZutcpLib.hh>
+    #include <zof/ZutcpLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZuSpan.hh>
-    #include <zlib/ZuTuple.hh>
-    #include <zlib/ZuTime.hh>
-    #include <zlib/ZuUnion.hh>
+    #include <zof/ZuSpan.hh>
+    #include <zof/ZuTuple.hh>
+    #include <zof/ZuTime.hh>
+    #include <zof/ZuUnion.hh>
     
-    #include <zlib/ZmAssert.hh>
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmFn.hh>
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmHash.hh>
-    #include <zlib/ZmList.hh>
-    #include <zlib/ZmRef.hh>
-    #include <zlib/ZmRWLock.hh>
-    #include <zlib/ZmScheduler.hh>
-    #include <zlib/ZmTime.hh>
+    #include <zof/ZmAssert.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmFn.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmHash.hh>
+    #include <zof/ZmList.hh>
+    #include <zof/ZmRef.hh>
+    #include <zof/ZmRWLock.hh>
+    #include <zof/ZmScheduler.hh>
+    #include <zof/ZmTime.hh>
     
-    #include <zlib/ZtArray.hh>
+    #include <zof/ZtArray.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZiIOBuf.hh>
-    #include <zlib/ZiMultiplex.hh>
-    #include <zlib/ZtcMx.hh>
+    #include <zof/ZiIOBuf.hh>
+    #include <zof/ZiMultiplex.hh>
+    #include <zof/ZtcMx.hh>
     
-    #include <zlib/Zpkt.hh>
+    #include <zof/Zpkt.hh>
     
-    #include <zlib/ZutcpAlloc.hh>
-    #include <zlib/ZutcpIP.hh>
-    #include <zlib/ZutcpISN.hh>
-    #include <zlib/ZutcpOptions.hh>
-    #include <zlib/ZutcpQueue.hh>
-    #include <zlib/ZutcpTFO.hh>
+    #include <zof/ZutcpAlloc.hh>
+    #include <zof/ZutcpIP.hh>
+    #include <zof/ZutcpISN.hh>
+    #include <zof/ZutcpOptions.hh>
+    #include <zof/ZutcpQueue.hh>
+    #include <zof/ZutcpTFO.hh>
     
     namespace Zutcp_ { struct EndpointLink; }
     namespace ZutcpTest { class Instance; }
@@ -38454,11 +38454,11 @@ I’ll compare the current Zutcp interfaces with the DPDK plan and update the af
     --- a/zutcp/src/ZutcpAlloc.cc
     +++ b/zutcp/src/ZutcpAlloc.cc
     @@ -7,7 +7,7 @@
-     #include <zlib/ZmAssert.hh>
+     #include <zof/ZmAssert.hh>
     
-     #include <zlib/ZutcpAlloc.hh>
-    -#include <zlib/ZutcpMx.hh>
-    +#include <zlib/Zutcp.hh>
+     #include <zof/ZutcpAlloc.hh>
+    -#include <zof/ZutcpMx.hh>
+    +#include <zof/Zutcp.hh>
     
      namespace Zutcp {
     
@@ -38474,20 +38474,20 @@ I’ll compare the current Zutcp interfaces with the DPDK plan and update the af
     #define ZutcpAlloc_HH
     
     #ifndef ZutcpLib_HH
-    #include <zlib/ZutcpLib.hh>
+    #include <zof/ZutcpLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmFn.hh>
-    #include <zlib/ZmList.hh>
-    #include <zlib/ZmObject.hh>
-    #include <zlib/ZmRef.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmFn.hh>
+    #include <zof/ZmList.hh>
+    #include <zof/ZmObject.hh>
+    #include <zof/ZmRef.hh>
     
-    #include <zlib/ZiIOBuf.hh>
+    #include <zof/ZiIOBuf.hh>
     
-    #include <zlib/ZutcpIP.hh>
+    #include <zof/ZutcpIP.hh>
     
     namespace Zutcp {
     
@@ -38623,14 +38623,14 @@ I’ll compare the current Zutcp interfaces with the DPDK plan and update the af
     #ifndef ZutcpTestInstance_HH
     #define ZutcpTestInstance_HH
     
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmBlock.hh>
-    #include <zlib/ZmRef.hh>
-    #include <zlib/ZmVHeap.hh>
-    #include <zlib/Zutcp.hh>
-    #include <zlib/ZutcpConnection.hh>
-    #include <zlib/ZutcpCliCxn.hh>
-    #include <zlib/ZutcpSrvCxn.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmBlock.hh>
+    #include <zof/ZmRef.hh>
+    #include <zof/ZmVHeap.hh>
+    #include <zof/Zutcp.hh>
+    #include <zof/ZutcpConnection.hh>
+    #include <zof/ZutcpCliCxn.hh>
+    #include <zof/ZutcpSrvCxn.hh>
     
     namespace ZutcpTest {
     
@@ -38741,23 +38741,23 @@ I’ll compare the current Zutcp interfaces with the DPDK plan and update the af
     #include <string.h>
     #include <unistd.h>
     
-    #include <zlib/ZuTestUtil.hh>
-    #include <zlib/ZuTime.hh>
+    #include <zof/ZuTestUtil.hh>
+    #include <zof/ZuTime.hh>
     
-    #include <zlib/ZmAssert.hh>
-    #include <zlib/ZmBlock.hh>
-    #include <zlib/ZmScheduler.hh>
-    #include <zlib/ZmSemaphore.hh>
-    #include <zlib/ZmTime.hh>
+    #include <zof/ZmAssert.hh>
+    #include <zof/ZmBlock.hh>
+    #include <zof/ZmScheduler.hh>
+    #include <zof/ZmSemaphore.hh>
+    #include <zof/ZmTime.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZiMultiplex.hh>
+    #include <zof/ZiMultiplex.hh>
     
-    #include <zlib/Zpkt.hh>
+    #include <zof/Zpkt.hh>
     
-    #include <zlib/ZutcpAlloc.hh>
-    #include <zlib/Zutcp.hh>
+    #include <zof/ZutcpAlloc.hh>
+    #include <zof/Zutcp.hh>
     
     using namespace ZuTestUtil;
     
@@ -38962,19 +38962,19 @@ Zutcp now exposes `params()` for its unified `InstanceParams`; `configure()` upd
     #include <stdint.h>
     #include <unistd.h>
     
-    #include <zlib/ZmAssert.hh>
-    #include <zlib/ZmTime.hh>
+    #include <zof/ZmAssert.hh>
+    #include <zof/ZmTime.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZiLog.hh>
+    #include <zof/ZiLog.hh>
     
-    #include <zlib/ZpktBPF.hh>
+    #include <zof/ZpktBPF.hh>
     
-    #include <zlib/ZutcpIP.hh>
-    #include <zlib/Zutcp.hh>
-    #include <zlib/ZutcpCliCxn.hh>
-    #include <zlib/ZutcpSrvCxn.hh>
+    #include <zof/ZutcpIP.hh>
+    #include <zof/Zutcp.hh>
+    #include <zof/ZutcpCliCxn.hh>
+    #include <zof/ZutcpSrvCxn.hh>
     
     namespace Zutcp {
     
@@ -39606,43 +39606,43 @@ I’ll check the latest Zutcp interfaces and startup, allocation and teardown pa
     #define Zutcp_HH
     
     #ifndef ZutcpLib_HH
-    #include <zlib/ZutcpLib.hh>
+    #include <zof/ZutcpLib.hh>
     #endif
     
     #include <stdint.h>
     
-    #include <zlib/ZuSpan.hh>
-    #include <zlib/ZuTuple.hh>
-    #include <zlib/ZuTime.hh>
-    #include <zlib/ZuUnion.hh>
+    #include <zof/ZuSpan.hh>
+    #include <zof/ZuTuple.hh>
+    #include <zof/ZuTime.hh>
+    #include <zof/ZuUnion.hh>
     
-    #include <zlib/ZmAssert.hh>
-    #include <zlib/ZmAtomic.hh>
-    #include <zlib/ZmFn.hh>
-    #include <zlib/ZmHeap.hh>
-    #include <zlib/ZmHash.hh>
-    #include <zlib/ZmList.hh>
-    #include <zlib/ZmRef.hh>
-    #include <zlib/ZmRWLock.hh>
-    #include <zlib/ZmScheduler.hh>
-    #include <zlib/ZmTime.hh>
+    #include <zof/ZmAssert.hh>
+    #include <zof/ZmAtomic.hh>
+    #include <zof/ZmFn.hh>
+    #include <zof/ZmHeap.hh>
+    #include <zof/ZmHash.hh>
+    #include <zof/ZmList.hh>
+    #include <zof/ZmRef.hh>
+    #include <zof/ZmRWLock.hh>
+    #include <zof/ZmScheduler.hh>
+    #include <zof/ZmTime.hh>
     
-    #include <zlib/ZtArray.hh>
+    #include <zof/ZtArray.hh>
     
-    #include <zlib/ZePlatform.hh>
+    #include <zof/ZePlatform.hh>
     
-    #include <zlib/ZiIOBuf.hh>
-    #include <zlib/ZiMultiplex.hh>
-    #include <zlib/ZtcMx.hh>
+    #include <zof/ZiIOBuf.hh>
+    #include <zof/ZiMultiplex.hh>
+    #include <zof/ZtcMx.hh>
     
-    #include <zlib/Zpkt.hh>
+    #include <zof/Zpkt.hh>
     
-    #include <zlib/ZutcpAlloc.hh>
-    #include <zlib/ZutcpIP.hh>
-    #include <zlib/ZutcpISN.hh>
-    #include <zlib/ZutcpOptions.hh>
-    #include <zlib/ZutcpQueue.hh>
-    #include <zlib/ZutcpTFO.hh>
+    #include <zof/ZutcpAlloc.hh>
+    #include <zof/ZutcpIP.hh>
+    #include <zof/ZutcpISN.hh>
+    #include <zof/ZutcpOptions.hh>
+    #include <zof/ZutcpQueue.hh>
+    #include <zof/ZutcpTFO.hh>
     
     namespace Zutcp_ { struct EndpointLink; }
     namespace ZutcpTest { class Instance; }
@@ -40276,11 +40276,11 @@ I’ll check the latest Zutcp interfaces and startup, allocation and teardown pa
     
     ```cpp
     #include <net/if.h>
-    #include <zlib/ZmRef.hh>
-    #include <zlib/ZiLog.hh>
-    #include <zlib/ZiRx.hh>
-    #include <zlib/ZiTx.hh>
-    #include <zlib/Zutcp.hh>
+    #include <zof/ZmRef.hh>
+    #include <zof/ZiLog.hh>
+    #include <zof/ZiRx.hh>
+    #include <zof/ZiTx.hh>
+    #include <zof/Zutcp.hh>
     
     ZiMultiplex mx{ZiMxParams{}.rxThread(1).txThread(2).scheduler([](auto &s) {
       s.nThreads(3)

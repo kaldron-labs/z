@@ -10,19 +10,19 @@
 #define ZtlsVault_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmFn.hh>
+#include <zof/ZmFn.hh>
 
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
 namespace Ztls {
 

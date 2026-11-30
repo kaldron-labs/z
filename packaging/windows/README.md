@@ -42,7 +42,7 @@ spaces. It exercises both CMake and pkg-config.
 ```powershell
 $cache = "$env:LOCALAPPDATA/Z/dependencies"
 $release = (Get-Content -Raw ./VERSION).Trim()
-./packaging/windows/verify-sdk.ps1 -Archive "../release/zframework-$release-windows-x64-gcc.zip" -Cache $cache
+./packaging/windows/verify-sdk.ps1 -Archive "../release/zof-$release-windows-x64-gcc.zip" -Cache $cache
 ```
 
 The [release workflow](../../.github/workflows/source-release.yml) runs the

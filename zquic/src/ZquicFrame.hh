@@ -7,11 +7,11 @@
 // Z QUIC frame codec
 
 #ifndef Zquic_HH
-#error "include zlib/Zquic.hh before this header"
+#error "include zof/Zquic.hh before this header"
 #endif
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtBuiltin.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtBuiltin.hh>
 
 namespace Zquic {
 

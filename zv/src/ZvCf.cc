@@ -4,9 +4,9 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZvCf.hh>
+#include <zof/ZvCf.hh>
 
 namespace ZvCf {
 

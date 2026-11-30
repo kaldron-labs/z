@@ -13,17 +13,17 @@
 #define ZdfStats_HH
 
 #ifndef ZdfLib_HH
-#include <zlib/ZdfLib.hh>
+#include <zof/ZdfLib.hh>
 #endif
 
 #include <math.h>
 
 #include <ZdfStatsTree.hh>
 
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuFP.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuFP.hh>
 
-#include <zlib/ZmAllocator.hh>
+#include <zof/ZmAllocator.hh>
 
 namespace Zdf {
 

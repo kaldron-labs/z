@@ -10,7 +10,7 @@
 #define ZdbusSerial_HH
 
 #ifndef ZdbusLib_HH
-#include <zlib/ZdbusLib.hh>
+#include <zof/ZdbusLib.hh>
 #endif
 
 #include <stdint.h>

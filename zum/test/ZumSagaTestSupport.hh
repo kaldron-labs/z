@@ -7,8 +7,8 @@
 #ifndef ZumSagaTestSupport_HH
 #define ZumSagaTestSupport_HH
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/zumd_saga.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/zumd_saga.hh>
 
 using namespace ZuTestUtil;
 

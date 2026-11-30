@@ -14,7 +14,7 @@ const { values: options } = parseArgs({ options: {
   find: { type: 'boolean' }, global: { type: 'boolean' }
 } });
 const cache = path.resolve(options.cache || process.env.ZPROVE_CACHE ||
-  path.join(process.env.XDG_CACHE_HOME || path.join(homedir(), '.cache'), 'zframework', 'zprove'));
+  path.join(process.env.XDG_CACHE_HOME || path.join(homedir(), '.cache'), 'zof', 'zprove'));
 const digest = createHash('sha256').update(readFileSync(path.join(lock, 'package-lock.json')))
   .digest('hex').slice(0, 16);
 const install = path.join(cache, `${process.platform}-${process.arch}-${digest}`);

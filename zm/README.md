@@ -2,7 +2,7 @@
 
 Zm supplies Z's execution and allocation runtime: policy-based containers,
 intrusive ownership, delegates, threads, rings, scheduling, named heaps and
-diagnostics. Include individual headers such as `<zlib/ZmHash.hh>` and link
+diagnostics. Include individual headers such as `<zof/ZmHash.hh>` and link
 `libZm` with its dependencies. Networking builds on these facilities in
 [Zi](../zi/README.md); owning text and arrays are in [Zt](../zt/README.md).
 
@@ -30,7 +30,7 @@ for the sequence being represented.
 A simple hash of unsigned keys uses the default value-as-key accessor:
 
 ```cpp
-#include <zlib/ZmHash.hh>
+#include <zof/ZmHash.hh>
 
 void lookup() {
   ZmHash<unsigned> values;
@@ -81,8 +81,8 @@ provides shared runtime instances.
 `ZmScheduler` owns a configured set of destinations and timer dispatch:
 
 ```cpp
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmSemaphore.hh>
 
 void schedule() {
   ZmSemaphore done;

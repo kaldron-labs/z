@@ -10,23 +10,23 @@
 #define ZfCBOR_HH
 
 #ifndef ZfLib_HH
-#include <zlib/ZfLib.hh>
+#include <zof/ZfLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuIntrin.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/ZuMArray.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuIntrin.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/ZuMArray.hh>
 
-#include <zlib/ZfStruct.hh>
+#include <zof/ZfStruct.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZmLHash.hh>
+#include <zof/ZmLHash.hh>
 
 ZuStructFacet(CBOR);
 

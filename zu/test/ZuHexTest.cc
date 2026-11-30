@@ -6,9 +6,9 @@
 
 #include <iostream>
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuHex.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuHex.hh>
 
 inline void encOut_(const char *msg, ZuCSpan actual)
 {

@@ -10,7 +10,7 @@
 #define ZfixFmt_HH
 
 #ifndef ZfixFmtLib_HH
-#include <zlib/ZfixFmtLib.hh>
+#include <zof/ZfixFmtLib.hh>
 #endif
 
 #include <limits.h>
@@ -18,38 +18,38 @@
 #include <string.h>
 #include <stdlib.h>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuBitmap.hh>
-#include <zlib/ZuBase32.hh>
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuBase64URL.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZuDecimal.hh>
-#include <zlib/ZuFixed.hh>
-#include <zlib/ZuHex.hh>
-#include <zlib/ZuIntrin.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/Zu_aton.hh>
-#include <zlib/Zu_ntoa.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuBitmap.hh>
+#include <zof/ZuBase32.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuBase64URL.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuFixed.hh>
+#include <zof/ZuHex.hh>
+#include <zof/ZuIntrin.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/Zu_aton.hh>
+#include <zof/Zu_ntoa.hh>
 
-#include <zlib/ZmLHash.hh>
-#include <zlib/ZmStackAvail.hh>
-#include <zlib/ZmSpecific.hh>
-#include <zlib/ZmVHeap.hh>
+#include <zof/ZmLHash.hh>
+#include <zof/ZmStackAvail.hh>
+#include <zof/ZmSpecific.hh>
+#include <zof/ZmVHeap.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtBuiltin.hh>
-#include <zlib/ZtBytesFmt.hh>
-#include <zlib/ZtFmt.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtBuiltin.hh>
+#include <zof/ZtBytesFmt.hh>
+#include <zof/ZtFmt.hh>
 
-#include <zlib/ZfStruct.hh>
+#include <zof/ZfStruct.hh>
 
 ZuStructFacet(FIX);
 

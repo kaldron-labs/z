@@ -3,7 +3,7 @@
 Zu provides the vocabulary and compile-time machinery used throughout Z:
 traits, spans, structural strings, matching, reflection, numeric types,
 formatting, time, encoding and ownership. Include individual headers as
-[`<zlib/ZuSpan.hh>`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuSpan.hh) and link `libZu` for out-of-line facilities. The threaded
+[`<zof/ZuSpan.hh>`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuSpan.hh) and link `libZu` for out-of-line facilities. The threaded
 runtime and dynamically growing containers live in [Zm](../zm/README.md)
 and [Zt](../zt/README.md).
 
@@ -175,8 +175,8 @@ Choose the representation according to ownership and when its size is known:
 | [`ZuInterSearch`](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuSearch.hh#L66) | Search sorted data by interpolation when the key distribution makes it useful |
 
 ```cpp
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
 
 template <ZuString Name> struct Field {
   static constexpr auto name = Name;
@@ -289,7 +289,7 @@ Keep the backing text alive while consuming borrowed tokens.
 fixed strings to their list indices, with `-1` for no match:
 
 ```cpp
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuMatcher.hh>
 
 struct Fields { using Keys = ZuStringTL<"price", "size">; };
 constexpr auto fields = ZuMatcher<Fields>();

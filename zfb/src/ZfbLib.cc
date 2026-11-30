@@ -6,6 +6,6 @@
 
 // Z FlatBuffers library
 
-#include <zlib/ZfbLib.hh>
+#include <zof/ZfbLib.hh>
 
 ZfbExtern const char ZfbLib[] = "@(#) Z FlatBuffers Library v" Z_VERNAME;

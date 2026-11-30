@@ -10,37 +10,37 @@
 #define ZhttpH2Hub_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
 #include <string.h>
 
-#include <zlib/ZuByteSwap.hh>
+#include <zof/ZuByteSwap.hh>
 
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmContext.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmQueue.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmContext.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmQueue.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmScheduler.hh>
 
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiAssert.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiTx.hh>
-#include <zlib/ZiTxStream.hh>
+#include <zof/ZiAssert.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiTx.hh>
+#include <zof/ZiTxStream.hh>
 
-#include <zlib/ZhttpCore.hh>
-#include <zlib/ZhttpTransport.hh>
+#include <zof/ZhttpCore.hh>
+#include <zof/ZhttpTransport.hh>
 #include "ZhttpNative.hh"
-#include <zlib/ZhttpH2.hh>
-#include <zlib/ZhttpHPack.hh>
+#include <zof/ZhttpH2.hh>
+#include <zof/ZhttpHPack.hh>
 
 namespace Zhttp {
 

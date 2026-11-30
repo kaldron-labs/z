@@ -4,9 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZwsProtocol.hh>
-#include <zlib/ZwsExtended.hh>
-#include <zlib/ZwsH1.hh>
+#include <zof/ZwsProtocol.hh>
+#include <zof/ZwsExtended.hh>
+#include <zof/ZwsH1.hh>
 
 ZhttpHdrCatalogImpl(Zws::H1::ClientHdrCatalog)
 ZhttpHdrCatalogImpl(Zws::H1::ServerHdrCatalog)

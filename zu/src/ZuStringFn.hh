@@ -10,7 +10,7 @@
 #define ZuStringFn_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <string.h>

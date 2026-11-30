@@ -9,22 +9,22 @@
 #ifndef ZrestSSE_HH
 #define ZrestSSE_HH
 
-#include <zlib/Zrest.hh>
+#include <zof/Zrest.hh>
 
-#include <zlib/ZhttpSSE.hh>
+#include <zof/ZhttpSSE.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmSpinLock.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmSpinLock.hh>
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
 namespace Zrest {
 

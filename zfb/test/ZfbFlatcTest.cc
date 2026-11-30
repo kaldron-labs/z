@@ -7,7 +7,7 @@
 // FBS to native Z declarations and Zfb metadata.
 // Parsing, resolution and emission are separate passes over stable handles.
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 #include "ZiTestResidue.hh"
 
 #define ZFLATC_TEST

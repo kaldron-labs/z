@@ -6,9 +6,9 @@
 
 // ZmHeap telemetry
 
-#include <zlib/ZtcHeap.hh>
+#include <zof/ZtcHeap.hh>
 
-#include <zlib/ZmRBTree.hh>
+#include <zof/ZmRBTree.hh>
 
 namespace Ztc {
 

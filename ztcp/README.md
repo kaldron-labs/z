@@ -3,7 +3,7 @@
 Ztcp provides CRTP client/server links over `ZiMultiplex`, with pooled receive
 and transmit streams and explicit Rx/Tx ownership. It supplies TCP connection
 lifecycle and byte transport; application framing belongs in the link's parser.
-Include `<zlib/Ztcp.hh>` and link `libZtcp` and its framework dependencies.
+Include `<zof/Ztcp.hh>` and link `libZtcp` and its framework dependencies.
 For encrypted transport see [Ztls](../ztls/README.md); for HTTP applications use
 [Zhttp](../zhttp/README.md).
 

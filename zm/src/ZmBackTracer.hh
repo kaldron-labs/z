@@ -10,16 +10,16 @@
 #define ZmBackTracer_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZuID.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZuID.hh>
 
-#include <zlib/ZmBackTrace.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmPLock.hh>
+#include <zof/ZmBackTrace.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmPLock.hh>
 
 template <unsigned N = 64> class ZmBackTracer {
 public:

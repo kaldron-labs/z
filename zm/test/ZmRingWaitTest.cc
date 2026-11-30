@@ -7,8 +7,8 @@
 // Deterministic LL0 spin, registration and expected-value wait handoffs.
 
 #include "ZmRingWaitTest.hh"
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmThread.hh>
 
 using namespace ZuTestUtil;
 

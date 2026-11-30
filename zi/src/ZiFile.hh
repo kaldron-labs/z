@@ -13,16 +13,16 @@
 #define ZiFile_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiPlatform.hh>
+#include <zof/ZiPlatform.hh>
 
 #ifndef _WIN32
 #include <sys/mman.h>

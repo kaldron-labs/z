@@ -7,9 +7,9 @@
 #include <limits.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZiRing.hh>
-#include <zlib/ZtcRing.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZiRing.hh>
+#include <zof/ZtcRing.hh>
 
 #include "ZiTestResidue.hh"
 

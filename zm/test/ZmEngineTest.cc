@@ -4,11 +4,11 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmEngine.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmEngine.hh>
 
 using namespace ZuTestUtil;
 

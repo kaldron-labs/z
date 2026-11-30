@@ -7,15 +7,15 @@
 #include <sys/mman.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmAtomic.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmAtomic.hh>
 
-#include <zlib/ZtcQueue.hh>
+#include <zof/ZtcQueue.hh>
 
-#include <zlib/ZpktRing.hh>
+#include <zof/ZpktRing.hh>
 
 using namespace ZuTestUtil;
 

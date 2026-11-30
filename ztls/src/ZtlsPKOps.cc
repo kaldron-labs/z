@@ -17,7 +17,7 @@
 #include <limits.h>
 #include <string.h>
 
-#include <zlib/ZtlsPKOps.hh>
+#include <zof/ZtlsPKOps.hh>
 
 namespace Ztls::PK {
 

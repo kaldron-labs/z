@@ -7,7 +7,7 @@
 // Native OAuth and protected HTTP example
 
 #include "native.hh"
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuMatcher.hh>
 
 namespace ZumNative {
 

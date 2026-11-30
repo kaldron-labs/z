@@ -34,11 +34,11 @@
 #define ZuTest_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
 
 struct ZuTest_Scope {
   const char	*name;

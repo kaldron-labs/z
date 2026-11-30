@@ -12,20 +12,20 @@
 #include <utility>
 #include <array>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuSort.hh>
-#include <zlib/ZuSearch.hh>
-#include <zlib/ZuObject.hh>
-#include <zlib/ZuRef.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZuDemangle.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuSort.hh>
+#include <zof/ZuSearch.hh>
+#include <zof/ZuObject.hh>
+#include <zof/ZuRef.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuDemangle.hh>
 
 using namespace ZuTestUtil;
 
@@ -217,7 +217,7 @@ inline bool operator ==(const M &, const M &) { return true; }
 
 struct O : public ZuObject { };
 
-#include <zlib/ZuLambdaTraits.hh>
+#include <zof/ZuLambdaTraits.hh>
 
 template <typename L>
 void foo(L l) {

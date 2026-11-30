@@ -10,31 +10,31 @@
 #define Zjrpc_HH
 
 #ifndef ZjrpcLib_HH
-#include <zlib/ZjrpcLib.hh>
+#include <zof/ZjrpcLib.hh>
 #endif
 
 #include <stdint.h>
 #include <limits.h>
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/Zu_ntoa.hh>
-#include <zlib/Zu_aton.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/Zu_ntoa.hh>
+#include <zof/Zu_aton.hh>
 
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfJSON.hh>
 
 namespace Zjrpc {
 

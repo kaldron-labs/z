@@ -10,11 +10,11 @@
 #include <sys/eventfd.h>
 #include <unistd.h>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZpktNif.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZpktNif.hh>
 
 #include "ZpktMlx.hh"
 #include "ZpktMlxEnv.hh"

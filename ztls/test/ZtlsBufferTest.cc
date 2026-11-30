@@ -14,25 +14,25 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include <zlib/ZuLib.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuLib.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmSingleton.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmSingleton.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/Ztls.hh>
-#include <zlib/ZtlsBuf.hh>
-#include <zlib/ZtlsCredentials.hh>
-#include <zlib/ZtlsEngineOpenSSL.hh>
-#include <zlib/ZtlsPK.hh>
+#include <zof/Ztls.hh>
+#include <zof/ZtlsBuf.hh>
+#include <zof/ZtlsCredentials.hh>
+#include <zof/ZtlsEngineOpenSSL.hh>
+#include <zof/ZtlsPK.hh>
 
 #include "ZiTestResidue.hh"
 #include "ZtlsTestHandshake.hh"

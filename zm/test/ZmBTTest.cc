@@ -12,16 +12,16 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmBackTrace.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmBackTrace.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRef.hh>
 
 using namespace ZuTestUtil;
 
 #ifdef ZDEBUG
-#include <zlib/ZmTrap.hh>
+#include <zof/ZmTrap.hh>
 #endif
 
 extern

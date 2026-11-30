@@ -61,19 +61,19 @@
 #define ZtEnum_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuObject.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuObject.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtFmt.hh>
+#include <zof/ZtFmt.hh>
 
 // ZtEnum class declaration macros
 //   Note: use in this order: Values; Map; Flags;...

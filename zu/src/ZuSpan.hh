@@ -17,7 +17,7 @@
 #define ZuSpan_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <initializer_list>
@@ -25,15 +25,15 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuArrayFn.hh>
-#include <zlib/ZuEquiv.hh>
-#include <zlib/ZuElem.hh>
-#include <zlib/ZuSeq.hh>
-#include <zlib/ZuSwitch.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuArrayFn.hh>
+#include <zof/ZuEquiv.hh>
+#include <zof/ZuElem.hh>
+#include <zof/ZuSeq.hh>
+#include <zof/ZuSwitch.hh>
 
 template <unsigned> struct ZuString;
 

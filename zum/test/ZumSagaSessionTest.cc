@@ -5,13 +5,13 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include "ZumSagaTestSupport.hh"
-#include <zlib/zumd_saga_revoke.hh>
-#include <zlib/zumd_saga_grant_cleanup.hh>
-#include <zlib/zumd_saga_session_cleanup.hh>
-#include <zlib/zumd_saga_refresh_cleanup.hh>
-#include <zlib/zumd_saga_app_cleanup.hh>
-#include <zlib/zumd_saga_consent_code.hh>
-#include <zlib/zumd_saga_image.hh>
+#include <zof/zumd_saga_revoke.hh>
+#include <zof/zumd_saga_grant_cleanup.hh>
+#include <zof/zumd_saga_session_cleanup.hh>
+#include <zof/zumd_saga_refresh_cleanup.hh>
+#include <zof/zumd_saga_app_cleanup.hh>
+#include <zof/zumd_saga_consent_code.hh>
+#include <zof/zumd_saga_image.hh>
 
 static void session()
 {

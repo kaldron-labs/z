@@ -4,11 +4,11 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiRxStream.hh>
-#include <zlib/Zquic.hh>
-#include <zlib/ZhttpConfig.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiRxStream.hh>
+#include <zof/Zquic.hh>
+#include <zof/ZhttpConfig.hh>
 
 #include "ZhttpServerImpl.hh"
 #include "ZhttpClientImpl.hh"

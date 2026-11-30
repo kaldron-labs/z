@@ -8,10 +8,10 @@
 #include <limits.h>
 #include <stdlib.h>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmPlatform.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmPlatform.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
 #include "ZpktMlxPool.hh"
 

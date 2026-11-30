@@ -6,24 +6,24 @@
 
 // Zhttp Server HTTP/3 idle-expiry test
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 #ifndef _WIN32
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <unistd.h>
 #endif
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiResolver.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiResolver.hh>
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpServer.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpServer.hh>
 // Raw protocol peers keep the server-only idle and partial-message workloads.
 #include "../src/ZhttpWire.hh"
 #include "../src/ZhttpServerImpl.hh"

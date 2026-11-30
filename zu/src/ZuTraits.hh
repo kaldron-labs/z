@@ -56,7 +56,7 @@
 #define ZuTraits_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <wchar.h>
@@ -64,7 +64,7 @@
 #include <limits.h>
 #include <string.h>
 
-#include <zlib/ZuFP_.hh>
+#include <zof/ZuFP_.hh>
 
 // generic traits (overridden by specializations)
 
@@ -618,7 +618,7 @@ struct ZuStdVectorTraits : public ZuStdArrayTraits_<T, Elem> { };
 template <typename T, typename Elem, size_t N>
 struct ZuStdArrayTraits : public ZuStdArrayTraits_<T, Elem> { };
 
-#include <zlib/ZuStdString.hh>
+#include <zof/ZuStdString.hh>
 
 namespace std {
   template <typename, class> class vector;

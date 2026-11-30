@@ -10,17 +10,17 @@
 #define Zfix_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/ZtEnum.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/ZtEnum.hh>
 
-#include <zlib/ZfixFmt.hh>
-#include <zlib/ZfixFields.hh>
+#include <zof/ZfixFmt.hh>
+#include <zof/ZfixFields.hh>
 
 namespace Zfix {
 

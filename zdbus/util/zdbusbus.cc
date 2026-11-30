@@ -14,7 +14,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include <zlib/ZdbusAddress.hh>
+#include <zof/ZdbusAddress.hh>
 
 #include "zdbustesttool.hh"
 

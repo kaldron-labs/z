@@ -6,6 +6,6 @@
 
 // Zdb Postgres library
 
-#include <zlib/ZdbPQLib.hh>
+#include <zof/ZdbPQLib.hh>
 
 ZdbPQExtern const char ZdbPQLib[] = "@(#) Zdb Postgres Library v" Z_VERNAME;

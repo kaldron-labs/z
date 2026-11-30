@@ -4,23 +4,23 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuObject.hh>
-#include <zlib/ZuRef.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuObject.hh>
+#include <zof/ZuRef.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/Zquic.hh>
-#include <zlib/ZhttpNative.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/Zquic.hh>
+#include <zof/ZhttpNative.hh>
 
-#include <zlib/ZmcpClient.hh>
-#include <zlib/ZmcpServer.hh>
+#include <zof/ZmcpClient.hh>
+#include <zof/ZmcpServer.hh>
 
 #include "../../zquic/test/ZquicInteropTest.hh"
 

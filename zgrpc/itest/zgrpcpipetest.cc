@@ -7,12 +7,12 @@
 #include "../test/ZgrpcTestAllocator.hh"
 
 #include <string.h>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZgrpcCall.hh>
-#include <zlib/ZgrpcFrame.hh>
-#include <zlib/ZgrpcMeta.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZgrpcCall.hh>
+#include <zof/ZgrpcFrame.hh>
+#include <zof/ZgrpcMeta.hh>
 
 using namespace ZuTestUtil;
 using namespace Zgrpc;

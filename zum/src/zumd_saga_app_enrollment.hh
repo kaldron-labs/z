@@ -7,10 +7,10 @@
 #ifndef zumd_saga_app_enrollment_HH
 #define zumd_saga_app_enrollment_HH
 
-#include <zlib/zumd_saga.hh>
-#include <zlib/zumd.hh>
-#include <zlib/zumd_key_db.hh>
-#include <zlib/zumd_request_db.hh>
+#include <zof/zumd_saga.hh>
+#include <zof/zumd.hh>
+#include <zof/zumd_key_db.hh>
+#include <zof/zumd_request_db.hh>
 
 namespace Zum {
 

@@ -10,17 +10,17 @@
 #define zumd_key_db_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/Zdb.hh>
-#include <zlib/ZtlsRandom.hh>
-#include <zlib/zumd.hh>
-#include <zlib/zumd_db.hh>
-#include <zlib/ZumJWTVerify.hh>
+#include <zof/Zdb.hh>
+#include <zof/ZtlsRandom.hh>
+#include <zof/zumd.hh>
+#include <zof/zumd_db.hh>
+#include <zof/ZumJWTVerify.hh>
 
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
 
 namespace Zum {
 

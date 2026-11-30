@@ -10,13 +10,13 @@
 #define ZwsExtended_HH
 
 #ifndef ZwsLib_HH
-#include <zlib/ZwsLib.hh>
+#include <zof/ZwsLib.hh>
 #endif
 
-#include <zlib/Zhttp.hh>
+#include <zof/Zhttp.hh>
 
-#include <zlib/ZwsHandshake.hh>
-#include <zlib/ZwsURI.hh>
+#include <zof/ZwsHandshake.hh>
+#include <zof/ZwsURI.hh>
 
 namespace Zws {
 namespace Extended {

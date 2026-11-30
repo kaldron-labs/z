@@ -38,7 +38,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 // FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 // IN THE SOFTWARE.
-#include <zlib/ZtlsEngine.hh>
+#include <zof/ZtlsEngine.hh>
 
 #if ZtlsFusion
 
@@ -53,14 +53,14 @@
 #include <cpuid.h>
 #endif
 
-#include <zlib/ZuAssert.hh>
+#include <zof/ZuAssert.hh>
 
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZtlsFusion.hh>
-#include <zlib/ZtlsSec.hh>
+#include <zof/ZtlsFusion.hh>
+#include <zof/ZtlsSec.hh>
 
 namespace Ztls_ {
 

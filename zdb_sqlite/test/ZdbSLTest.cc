@@ -8,10 +8,10 @@
 #include <limits.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZdbSLCodec.hh>
-#include <zlib/ZdbBuf.hh>
+#include <zof/ZdbSLCodec.hh>
+#include <zof/ZdbBuf.hh>
 
 using namespace ZuTestUtil;
 

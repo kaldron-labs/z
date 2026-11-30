@@ -10,16 +10,16 @@
 #define ZfixLinkState_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZuTime.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZtEnum.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtEnum.hh>
 
-#include <zlib/Zfix.hh>
-#include <zlib/ZfixFrame.hh>
-#include <zlib/ZfixSession.hh>
+#include <zof/Zfix.hh>
+#include <zof/ZfixFrame.hh>
+#include <zof/ZfixSession.hh>
 
 namespace Zfix {
 

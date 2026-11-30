@@ -14,11 +14,11 @@
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <unistd.h>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZiEventLoop.hh>
-#include <zlib/ZiFile.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZiEventLoop.hh>
+#include <zof/ZiFile.hh>
 
 namespace ZdbusTestTool {
 

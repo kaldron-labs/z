@@ -10,13 +10,13 @@
 #define ZdbusAdapter_HH
 
 #ifndef ZdbusLib_HH
-#include <zlib/ZdbusLib.hh>
+#include <zof/ZdbusLib.hh>
 #endif
 
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/ZfDBUS.hh>
-#include <zlib/ZdbusMessage.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/ZfDBUS.hh>
+#include <zof/ZdbusMessage.hh>
 
 namespace Zdbus_ {
 

@@ -8,10 +8,10 @@
 #include <openssl/evp.h>
 #include <openssl/x509.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtlsCredentials.hh>
-#include <zlib/ZtlsPKOps.hh>
+#include <zof/ZtlsCredentials.hh>
+#include <zof/ZtlsPKOps.hh>
 
 #include "../src/engine/ZtlsCertCompression.hh"
 #include "ZtlsTestHandshake.hh"

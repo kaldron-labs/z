@@ -17,8 +17,8 @@
 #include <unistd.h>
 #include <errno.h>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuStream.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuStream.hh>
 
 #ifndef __GLIBC__
 #error heaptrace requires Linux glibc allocator entry points

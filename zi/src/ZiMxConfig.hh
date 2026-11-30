@@ -10,14 +10,14 @@
 #define ZiMxConfig_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
 #include <limits.h>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiThreadParams.hh>
-#include <zlib/ZfCf.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiThreadParams.hh>
+#include <zof/ZfCf.hh>
 
 ZfStruct(ZiAPI, (ZiCxnOptions, Cf),
   ((options, AliasFn, flags, flags),

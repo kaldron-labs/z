@@ -4,19 +4,19 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZtcHub.hh>
+#include <zof/ZtcHub.hh>
 
 namespace Ztc {
 ZtEnumImplNS(HubState);
 }
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmRWLock.hh>
-#include <zlib/ZmSingleton.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmRWLock.hh>
+#include <zof/ZmSingleton.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZmScratch.hh>
 
 class ZtcHubMgr_ {
 friend Ztc::HubMgr;

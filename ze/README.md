@@ -2,7 +2,7 @@
 
 Ze represents native operating-system errors and structured diagnostic events.
 It supplies severity, timestamp, source location, component identity and message
-formatting for exceptions and logs. Include `<zlib/ZePlatform.hh>` and link
+formatting for exceptions and logs. Include `<zof/ZePlatform.hh>` and link
 `libZe`. Actual asynchronous logging and sinks belong to
 [ZiLog](../zi/README.md#logging), not a separate Ze logging runtime.
 
@@ -14,7 +14,7 @@ the numeric code and `message()` supplies readable text.
 
 ```cpp
 #include <errno.h>
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
 ZeError invalid{EINVAL};
 if (invalid) {
@@ -37,7 +37,7 @@ The severity vocabulary is `Ze::Debug`, `Info`, `Warning`, `Error`, and `Fatal`.
 formatter. `ZeEVENT` captures file, line and function at the call site:
 
 ```cpp
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
 auto event = ZeEVENT(Warning, "orders", "queue nearing capacity");
 ```
@@ -64,7 +64,7 @@ Severity alone is not a request to terminate the process.
 
 ## Passing events to logging
 
-Applications that need sinks include `<zlib/ZiLog.hh>` and initialize/start
+Applications that need sinks include `<zof/ZiLog.hh>` and initialize/start
 `ZiLog`. `ZiLOG(Error, "orders", error)` emits an event through that runtime;
 `ZiLogEvent` forwards an existing event/exception. See the
 [Zi logging guide](../zi/README.md#logging) for setup and shutdown. Keeping

@@ -4,10 +4,10 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmHeap.hh>
 
 template <typename T>
 struct Foo : public ZmHeap<Foo<T>> {

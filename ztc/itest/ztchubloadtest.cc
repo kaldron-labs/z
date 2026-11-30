@@ -11,22 +11,22 @@
 
 #include <iostream>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuSort.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZfCf.hh>
-#include <zlib/ZvCf.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZtcAppTypes.hh>
-#include <zlib/ZtcFB.hh>
-#include <zlib/ZtcMsg.hh>
-#include <zlib/Zws.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuSort.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZfCf.hh>
+#include <zof/ZvCf.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZtcAppTypes.hh>
+#include <zof/ZtcFB.hh>
+#include <zof/ZtcMsg.hh>
+#include <zof/Zws.hh>
 
 namespace ZtcHubLoad_ {
 

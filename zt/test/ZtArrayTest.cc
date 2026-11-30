@@ -10,21 +10,21 @@
 #include <vector>
 #include <cassert>
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuJoin.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuJoin.hh>
 
-#include <zlib/ZmList.hh>
+#include <zof/ZmList.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtBuiltin.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZtHexDump.hh>
-#include <zlib/ZtCase.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtBuiltin.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtHexDump.hh>
+#include <zof/ZtCase.hh>
 
 #ifdef _MSC_VER
 #pragma warning(disable:4355)

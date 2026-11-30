@@ -11,13 +11,13 @@
 #define ZuBitfield_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuBox.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuBox.hh>
 
 template <unsigned Width> struct ZuBitfield_;
 template <> struct ZuBitfield_<1> {

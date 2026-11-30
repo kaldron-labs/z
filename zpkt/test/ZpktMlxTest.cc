@@ -14,13 +14,13 @@
 
 #include <infiniband/mlx5dv.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZpktEnv.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZpktEnv.hh>
 
 #include "ZpktMlx.hh"
 #include "ZpktMlxQueue.hh"

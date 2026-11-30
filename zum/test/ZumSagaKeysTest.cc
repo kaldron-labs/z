@@ -5,9 +5,9 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include "ZumSagaTestSupport.hh"
-#include <zlib/zumd_saga_key_binding.hh>
-#include <zlib/zumd_saga_secret_rekey.hh>
-#include <zlib/zumd_saga_ssf_delivery_add.hh>
+#include <zof/zumd_saga_key_binding.hh>
+#include <zof/zumd_saga_secret_rekey.hh>
+#include <zof/zumd_saga_ssf_delivery_add.hh>
 
 namespace Zum {
 ZfStruct(, (KeyBindingArgs, FB),

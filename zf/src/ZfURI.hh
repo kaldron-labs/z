@@ -119,29 +119,29 @@
 #define ZfURI_HH
 
 #ifndef ZfLib_HH
-#include <zlib/ZfLib.hh>
+#include <zof/ZfLib.hh>
 #endif
 
 #include <math.h>
 
-#include <zlib/ZuDecimal.hh>
-#include <zlib/ZuMArray.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuHex.hh>
-#include <zlib/ZuPercent.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZuBase32.hh>
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuBase64URL.hh>
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuMArray.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuHex.hh>
+#include <zof/ZuPercent.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZuBase32.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuBase64URL.hh>
 
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZfStruct.hh>
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZePlatform.hh>
+#include <zof/ZfStruct.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZePlatform.hh>
 
 ZuStructFacet(URI); // canonical URI facet, others can be defined
 

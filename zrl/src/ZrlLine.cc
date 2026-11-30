@@ -6,7 +6,7 @@
 
 // command line interface
 
-#include <zlib/ZrlLine.hh>
+#include <zof/ZrlLine.hh>
 
 namespace Zrl {
 

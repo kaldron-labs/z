@@ -9,26 +9,26 @@
 #include <iostream>
 #include <stdlib.h>
 
-#include <zlib/ZuCmp.hh>
+#include <zof/ZuCmp.hh>
 
-#include <zlib/ZmList.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTrap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/ZfCf.hh>
-#include <zlib/ZfCLI.hh>
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfCf.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiLog.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZhttpServer.hh>
+#include <zof/ZhttpServer.hh>
 
-#include <zlib/ZrestServer.hh>
+#include <zof/ZrestServer.hh>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZumService.hh>
-#include <zlib/ZumVaultService.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZumService.hh>
+#include <zof/ZumVaultService.hh>
 
 #include "pinghttp.hh"
 

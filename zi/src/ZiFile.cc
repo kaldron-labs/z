@@ -6,16 +6,16 @@
 
 // file I/O
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
-#include <zlib/ZiDir.hh>
+#include <zof/ZiDir.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZtRegex.hh>
+#include <zof/ZtRegex.hh>
 
 #define ZiFile_CopyBufSize	(128<<10)	// 128k
 
@@ -29,9 +29,9 @@
 #include <stdlib.h>
 #include <sddl.h>
 
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmNoLock.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmNoLock.hh>
 
 static bool islower__(wchar_t c) { return c >= 'a' && c <= 'z'; }
 

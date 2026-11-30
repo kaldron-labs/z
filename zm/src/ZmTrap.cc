@@ -6,21 +6,21 @@
 
 // low-level last-ditch error logging and signal trapping
 
-#include <zlib/ZmTrap.hh>
+#include <zof/ZmTrap.hh>
 
 #include <stdio.h>
 #include <signal.h>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmBackTrace.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmBackTrace.hh>
 
 #ifdef _WIN32
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmPLock.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmPLock.hh>
 #endif
 
 static ZmTrap::Fn ZmTrap_sigintFn;

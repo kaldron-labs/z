@@ -6,11 +6,11 @@
 
 #include "ZfixTestAllocator.hh"
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZfixTxMsg.hh>
-#include <zlib/ZfixRxMsg.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZfixTxMsg.hh>
+#include <zof/ZfixRxMsg.hh>
 
 using namespace ZuTestUtil;
 using namespace Zfix;

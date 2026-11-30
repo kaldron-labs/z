@@ -9,10 +9,10 @@
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZpktEnv.hh>
-#include <zlib/ZpktXdpCf.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZpktEnv.hh>
+#include <zof/ZpktXdpCf.hh>
 #include "ZpktTestPlugin.hh"
 
 namespace Zpkt::Xdp {

@@ -9,7 +9,7 @@
 #ifndef ZfixFmtLib_HH
 #define ZfixFmtLib_HH
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #if defined(_WIN32) && !defined(ZFIXFMT_EXPORTS)
 #define ZfixFmtAPI ZuImport_API

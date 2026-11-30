@@ -6,6 +6,6 @@
 
 // Z Error Library
 
-#include <zlib/ZeLib.hh>
+#include <zof/ZeLib.hh>
 
 ZeExtern const char ZeLib[] = "@(#) Z Error Library v" Z_VERNAME;

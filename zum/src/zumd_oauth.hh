@@ -10,14 +10,14 @@
 #define zumd_oauth_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/zumd.hh>
+#include <zof/zumd.hh>
 
 namespace Ztls { class Random; }
 

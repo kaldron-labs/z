@@ -9,7 +9,7 @@
 #ifndef ZdbTestCf_HH
 #define ZdbTestCf_HH
 
-#include <zlib/ZfCf.hh>
+#include <zof/ZfCf.hh>
 
 namespace zdbtest {
 

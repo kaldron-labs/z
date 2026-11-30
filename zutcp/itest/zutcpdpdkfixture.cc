@@ -19,7 +19,7 @@
 #include <rte_ethdev.h>
 #include <rte_mbuf.h>
 
-#include <zlib/ZiPlatform.hh>
+#include <zof/ZiPlatform.hh>
 
 #include "zutcpdpdkfixture.hh"
 

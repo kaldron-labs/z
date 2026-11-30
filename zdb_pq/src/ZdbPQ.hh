@@ -8,38 +8,38 @@
 #define ZdbPQ_HH
 
 #ifndef ZdbPQLib_HH
-#include <zlib/ZdbPQLib.hh>
+#include <zof/ZdbPQLib.hh>
 #endif
 
 #include <limits.h>
 
 #include <libpq-fe.h>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuDecimal.hh>
-#include <zlib/ZuFixed.hh>
-#include <zlib/ZuTime.hh>
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZuIntrin.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuFixed.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuIntrin.hh>
 
-#include <zlib/ZmLHash.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmLHash.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZiAssert.hh>
-#include <zlib/ZiEventLoop.hh>
+#include <zof/ZiAssert.hh>
+#include <zof/ZiEventLoop.hh>
 
-#include <zlib/ZiIP.hh>
+#include <zof/ZiIP.hh>
 
-#include <zlib/Zfb.hh>
+#include <zof/Zfb.hh>
 
-#include <zlib/ZdbStore.hh>
-#include <zlib/ZfbReflect.hh>
+#include <zof/ZdbStore.hh>
+#include <zof/ZfbReflect.hh>
 
 namespace ZdbPQ {
 

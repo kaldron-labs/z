@@ -4,17 +4,17 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 #include "zumd_daemon.hh"
-#include <zlib/zumd_app_db.hh>
-#include <zlib/zumd_identity_db.hh>
-#include <zlib/zumd_key_db.hh>
-#include <zlib/zumd_provider_db.hh>
-#include <zlib/zumd_secret.hh>
+#include <zof/zumd_app_db.hh>
+#include <zof/zumd_identity_db.hh>
+#include <zof/zumd_key_db.hh>
+#include <zof/zumd_provider_db.hh>
+#include <zof/zumd_secret.hh>
 
-#include <zlib/ZuBase64URL.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZhttpURL.hh>
+#include <zof/ZuBase64URL.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZhttpURL.hh>
 
 namespace Zum {
 

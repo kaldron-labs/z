@@ -10,20 +10,20 @@
 #define ZdbMsg_HH
 
 #ifndef ZdbLib_HH
-#include <zlib/ZdbLib.hh>
+#include <zof/ZdbLib.hh>
 #endif
 
 #include <limits.h>
 
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmRef.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/Zfb.hh>
+#include <zof/Zfb.hh>
 
-#include <zlib/ZdbTypes.hh>
+#include <zof/ZdbTypes.hh>
 
 namespace Zdb_ {
 

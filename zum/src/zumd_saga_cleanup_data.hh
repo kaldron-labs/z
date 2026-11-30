@@ -7,8 +7,8 @@
 #ifndef zumd_saga_cleanup_data_HH
 #define zumd_saga_cleanup_data_HH
 
-#include <zlib/zumd.hh>
-#include <zlib/ZfbReflect.hh>
+#include <zof/zumd.hh>
+#include <zof/ZfbReflect.hh>
 
 namespace Zum {
 

@@ -7,9 +7,9 @@
 #ifndef ztccontrolled_HH
 #define ztccontrolled_HH
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZtcDB.hh>
-#include <zlib/ZtcHub.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZtcDB.hh>
+#include <zof/ZtcHub.hh>
 
 // Controlled telemetry sources, enumerated by the production publisher.
 namespace ZtcControlled {

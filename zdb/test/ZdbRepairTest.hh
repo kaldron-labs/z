@@ -12,14 +12,14 @@
 
 #include <string.h>
 
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZfCf.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiMxConfig.hh>
-#include <zlib/Zdb.hh>
-#include <zlib/ZfbReflect.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZfCf.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiMxConfig.hh>
+#include <zof/Zdb.hh>
+#include <zof/ZfbReflect.hh>
 
 namespace zdbtest {
 

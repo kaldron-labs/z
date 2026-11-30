@@ -10,12 +10,12 @@
 #define ZpktSfQueue_HH
 
 #ifndef ZpktLib_HH
-#include <zlib/ZpktLib.hh>
+#include <zof/ZpktLib.hh>
 #endif
 
 #include <etherfabric/vi.h>
 
-#include <zlib/Zpkt.hh>
+#include <zof/Zpkt.hh>
 
 #include "ZpktSfPool.hh"
 

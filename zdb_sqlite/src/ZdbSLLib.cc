@@ -6,6 +6,6 @@
 
 // Zdb SQLite library
 
-#include <zlib/ZdbSLLib.hh>
+#include <zof/ZdbSLLib.hh>
 
 ZdbSLExtern const char ZdbSLLib[] = "@(#) Zdb SQLite Library v" Z_VERNAME;

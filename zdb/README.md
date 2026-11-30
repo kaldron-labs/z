@@ -30,7 +30,7 @@ Principal features:
 - Front-end shares threads with the application
 - Optional data sharding for multi-threaded concurrency
 
-Include `<zlib/Zdb.hh>`. The complete runnable application example is
+Include `<zof/Zdb.hh>`. The complete runnable application example is
 [zdbsaga.cc](example/zdbsaga.cc), with its schemas and build rules in
 [example/](example/). Public implementation contracts are in
 [Zdb.hh](src/Zdb.hh), [ZdbSaga.hh](src/ZdbSaga.hh), and
@@ -763,7 +763,7 @@ defaults.
 
 ### In-memory
 
-`ZdbMem::Store` from `<zlib/ZdbMemStore.hh>` is useful for tests and embedded
+`ZdbMem::Store` from `<zof/ZdbMemStore.hh>` is useful for tests and embedded
 applications that do not require disk persistence. Supply `store.thread` and pass
 `new ZdbMem::Store{}` via a `ZmRef`. Process loss loses that store's data; replication
 can preserve copies only on surviving hosts. Do not confuse a test store that

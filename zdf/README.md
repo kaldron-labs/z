@@ -37,7 +37,7 @@ then read individual fields and use the common value offset to align columns.
 Most applications need:
 
 ```c++
-#include <zlib/ZdfStore.hh>
+#include <zof/ZdfStore.hh>
 ```
 
 `ZdfStore.hh` includes the dataframe, series, compression, schema, and basic

@@ -9,11 +9,11 @@
 
 #include <stdint.h>
 #include <gtk/gtk.h>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZiIOBuf.hh>
 
 namespace ZDash {
 

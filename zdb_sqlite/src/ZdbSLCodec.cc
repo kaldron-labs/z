@@ -7,7 +7,7 @@
 #include <math.h>
 #include <string.h>
 
-#include <zlib/ZdbSLCodec.hh>
+#include <zof/ZdbSLCodec.hh>
 
 namespace ZdbSL {
 

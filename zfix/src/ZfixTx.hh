@@ -10,16 +10,16 @@
 #define ZfixTx_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZtEnum.hh>
+#include <zof/ZtEnum.hh>
 
-#include <zlib/ZfixNotice.hh>
-#include <zlib/ZfixSeq.hh>
-#include <zlib/ZfixLinkState.hh>
-#include <zlib/ZfixTxMsg.hh>
-#include <zlib/ZfixStats.hh>
+#include <zof/ZfixNotice.hh>
+#include <zof/ZfixSeq.hh>
+#include <zof/ZfixLinkState.hh>
+#include <zof/ZfixTxMsg.hh>
+#include <zof/ZfixStats.hh>
 
 namespace Zfix {
 

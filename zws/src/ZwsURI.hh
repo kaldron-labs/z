@@ -10,14 +10,14 @@
 #define ZwsURI_HH
 
 #ifndef ZwsLib_HH
-#include <zlib/ZwsLib.hh>
+#include <zof/ZwsLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
 namespace Zws {
 

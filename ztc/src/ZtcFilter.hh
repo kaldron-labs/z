@@ -10,19 +10,19 @@
 #define ZtcFilter_HH
 
 #ifndef ZtcLib_HH
-#include <zlib/ZtcLib.hh>
+#include <zof/ZtcLib.hh>
 #endif
 
-#include <zlib/ZuPercent.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/Zu_aton.hh>
+#include <zof/ZuPercent.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/Zu_aton.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZtcLink.hh>
-#include <zlib/ZtcQueue.hh>
+#include <zof/ZtcLink.hh>
+#include <zof/ZtcQueue.hh>
 
-#include <zlib/ZtcFB.hh>
+#include <zof/ZtcFB.hh>
 
 namespace Ztc {
 namespace Filter_ {

@@ -10,20 +10,20 @@
 #define ZtlsAge_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZtEnum.hh>
+#include <zof/ZtEnum.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
-#include <zlib/ZtlsPK.hh>
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZtlsPK.hh>
+#include <zof/ZtlsRandom.hh>
 
 namespace Ztls_ {
 

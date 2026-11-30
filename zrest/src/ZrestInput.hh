@@ -9,27 +9,27 @@
 #ifndef ZrestInput_HH
 #define ZrestInput_HH
 
-#include <zlib/ZrestLib.hh>
+#include <zof/ZrestLib.hh>
 
 #include <limits.h>
 #include <stdint.h>
 
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTraits.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTraits.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZfURI.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZfURI.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiRxStream.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiRxStream.hh>
 
 namespace Zrest {
 

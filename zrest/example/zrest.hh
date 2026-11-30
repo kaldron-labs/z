@@ -7,13 +7,13 @@
 #ifndef zrest_example_HH
 #define zrest_example_HH
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZfURI.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZfURI.hh>
 
 enum {
   OAuthAppIDMax = 64,

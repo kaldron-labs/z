@@ -14,7 +14,7 @@
 #define ZrlLine_HH
 
 #ifndef ZrlLib_HH
-#include <zlib/ZrlLib.hh>
+#include <zof/ZrlLib.hh>
 #endif
 
 #include <ZtArray.hh>

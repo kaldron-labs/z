@@ -1,4 +1,4 @@
-#include <zlib/Zrest.hh>
+#include <zof/Zrest.hh>
 
 int main()
 {

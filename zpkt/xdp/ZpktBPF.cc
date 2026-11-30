@@ -17,16 +17,16 @@
 #include <linux/membarrier.h>
 #include <linux/rtnetlink.h>
 
-#include <zlib/ZuString.hh>
+#include <zof/ZuString.hh>
 
-#include <zlib/ZmAssert.hh>
+#include <zof/ZmAssert.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZpktBPF.hh>
-#include <zlib/ZpktNif.hh>
+#include <zof/ZpktBPF.hh>
+#include <zof/ZpktNif.hh>
 
 namespace Zpkt::Xdp {
 

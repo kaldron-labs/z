@@ -12,10 +12,10 @@
 #define ZuID_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuArray.hh>
+#include <zof/ZuArray.hh>
 
 #define ZuIDSize 60
 using ZuID = ZuCArray<ZuIDSize>;

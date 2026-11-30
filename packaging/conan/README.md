@@ -14,22 +14,22 @@ archive=$(packaging/source-archive "$PWD/release")
 scripts/setup-deps fetch --cache "$PWD/dependency-cache" pcre
 Z_CONAN_DEPENDENCY_CACHE="$PWD/dependency-cache" \
   conan export packaging/conan/dependency --name=z-pcre
-Z_CONAN_SOURCE_ARCHIVE="$archive" conan export packaging/conan/zframework
+Z_CONAN_SOURCE_ARCHIVE="$archive" conan export packaging/conan/zof
 ```
 
 Use the exported cache to build and run the installed consumer offline.
 
 ```sh
 version=$(cat VERSION)
-conan install --requires="zframework/$version" --build=missing --no-remote \
+conan install --requires="zof/$version" --build=missing --no-remote \
   -s compiler.cppstd=gnu23 -c tools.build:jobs=1
-conan test packaging/conan/zframework/test_package "zframework/$version" --no-remote \
+conan test packaging/conan/zof/test_package "zof/$version" --no-remote \
   -s compiler.cppstd=gnu23 -c tools.build:jobs=1 \
   -c 'tools.cmake.cmake_layout:test_folder=$TMP'
 ```
 
-Select a different library closure with `-o 'zframework/*:components=http'` in
-both commands. Use `-o 'zframework/*:pcre_provider=system'` to use a compatible
+Select a different library closure with `-o 'zof/*:components=http'` in
+both commands. Use `-o 'zof/*:pcre_provider=system'` to use a compatible
 distribution PCRE. To use pinned Binutils or OpenSSL, fetch their archives and
 export the corresponding recipe as `z-binutils` or `z-openssl`. Select the
 providers with `binutils_provider=conan` or `openssl_provider=conan`.

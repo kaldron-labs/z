@@ -27,14 +27,14 @@
 #define ZiAssert_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZuFnName.hh>
+#include <zof/ZuFnName.hh>
 
-#include <zlib/ZmAssert.hh>
+#include <zof/ZmAssert.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
 #ifdef ZDEBUG
 #define ZiAssert(x, captures, component, msg, fallback) \

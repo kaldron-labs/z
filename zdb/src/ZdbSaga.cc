@@ -6,7 +6,7 @@
 
 // Z Database sagas
 
-#include <zlib/Zdb.hh>
+#include <zof/Zdb.hh>
 
 namespace Zdb_ {
 

@@ -4,13 +4,13 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuBase64URL.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuBase64URL.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZfURI.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZfURI.hh>
 
-#include <zlib/ZtlsMD.hh>
+#include <zof/ZtlsMD.hh>
 
 #include "zrest.hh"
 

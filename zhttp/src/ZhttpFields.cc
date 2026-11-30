@@ -8,10 +8,10 @@
 
 #include <string.h>
 
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZhttpFields.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZhttpFields.hh>
 
 #include "ZhttpNative.hh"
 #include "ZhttpFieldImpl.hh"

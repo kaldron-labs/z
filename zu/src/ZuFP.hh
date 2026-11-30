@@ -10,11 +10,11 @@
 #define ZuFP_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuFP_.hh>
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuFP_.hh>
+#include <zof/ZuTuple.hh>
 
 // floating point support for all IEEE 754 sizes
 // - x86, x86_64, ARM/Android and ARM/MacOSX are all IEEE754 little-endian

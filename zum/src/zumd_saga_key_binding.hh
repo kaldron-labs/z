@@ -7,8 +7,8 @@
 #ifndef zumd_saga_key_binding_HH
 #define zumd_saga_key_binding_HH
 
-#include <zlib/zumd_saga.hh>
-#include <zlib/ZumTypes.hh>
+#include <zof/zumd_saga.hh>
+#include <zof/ZumTypes.hh>
 
 namespace Zum {
 

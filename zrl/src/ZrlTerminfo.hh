@@ -10,7 +10,7 @@
 #define ZrlTerminfo_HH
 
 #ifndef ZrlLib_HH
-#include <zlib/ZrlLib.hh>
+#include <zof/ZrlLib.hh>
 #endif
 
 #ifndef _WIN32

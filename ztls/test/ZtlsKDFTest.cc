@@ -6,10 +6,10 @@
 
 #include <string.h>
 
-#include <zlib/ZuHex.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuHex.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtlsKDF.hh>
+#include <zof/ZtlsKDF.hh>
 
 using namespace ZuTestUtil;
 

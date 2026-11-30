@@ -8,8 +8,8 @@
 
 #include <iostream>
 
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuTestUtil.hh>
 
 using namespace ZuTestUtil;
 

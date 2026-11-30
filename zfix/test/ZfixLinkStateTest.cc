@@ -4,9 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZfixLinkState.hh>
-#include <zlib/ZfixRxMsg.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZfixLinkState.hh>
+#include <zof/ZfixRxMsg.hh>
 
 using namespace ZuTestUtil;
 using namespace Zfix;

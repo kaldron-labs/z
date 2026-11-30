@@ -7,7 +7,7 @@
 // Z QUIC server link API implementation
 
 #ifndef Zquic_HH
-#error "include zlib/Zquic.hh before this header"
+#error "include zof/Zquic.hh before this header"
 #endif
 
 namespace Zquic_ {

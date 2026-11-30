@@ -10,32 +10,32 @@
 #define ZutcpCxn_HH
 
 #ifndef ZutcpLib_HH
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 #endif
 
-#include <zlib/ZuObject.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmScratch.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZutcpTypes.hh>
-#include <zlib/ZutcpBuf.hh>
-#include <zlib/ZutcpPQueue.hh>
-#include <zlib/ZutcpConnectionUtil.hh>
-#include <zlib/ZutcpSched.hh>
-#include <zlib/ZutcpRecovery.hh>
-#include <zlib/ZutcpPath.hh>
-#include <zlib/ZutcpSock.hh>
-#include <zlib/ZutcpDiag.hh>
-#include <zlib/Zutcp_.hh>
+#include <zof/ZuObject.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZutcpTypes.hh>
+#include <zof/ZutcpBuf.hh>
+#include <zof/ZutcpPQueue.hh>
+#include <zof/ZutcpConnectionUtil.hh>
+#include <zof/ZutcpSched.hh>
+#include <zof/ZutcpRecovery.hh>
+#include <zof/ZutcpPath.hh>
+#include <zof/ZutcpSock.hh>
+#include <zof/ZutcpDiag.hh>
+#include <zof/Zutcp_.hh>
 
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZmAtomic.hh>
+#include <zof/ZmAtomic.hh>
 
-#include <zlib/ZutcpTFO.hh>
+#include <zof/ZutcpTFO.hh>
 
 namespace Zutcp {
 

@@ -10,10 +10,10 @@
 #define ZuIOResult_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuPrint.hh>
+#include <zof/ZuPrint.hh>
 
 namespace Zu {
 

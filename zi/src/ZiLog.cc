@@ -6,20 +6,20 @@
 
 // singleton logger
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmTrap.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZtRegex.hh>
-#include <zlib/ZfJSON.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtRegex.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
 struct ZiLogFacilityIDs {
   using Keys = ZuStringTL<"daemon", "local0", "local1", "local2", "local3",

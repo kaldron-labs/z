@@ -16,14 +16,14 @@
 #endif
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 #include <hwloc.h>
 
-#include <zlib/ZmPLock.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmCleanup.hh>
+#include <zof/ZmPLock.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmCleanup.hh>
 
 class ZmAPI ZmTopology {
   ZmTopology(const ZmTopology &) = delete;

@@ -8,12 +8,12 @@
 #include <limits.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmBlock.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmBlock.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiRx.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiRx.hh>
 
 using namespace ZuTestUtil;
 

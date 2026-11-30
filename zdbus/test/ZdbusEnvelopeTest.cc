@@ -4,9 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZdbusAdapter.hh>
-#include <zlib/ZdbusEnvelope.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZdbusAdapter.hh>
+#include <zof/ZdbusEnvelope.hh>
 
 using namespace ZuTestUtil;
 

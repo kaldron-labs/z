@@ -7,9 +7,9 @@
 #ifndef ZdbRepairDefs_HH
 #define ZdbRepairDefs_HH
 
-#include <zlib/Zdb.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZfbReflect.hh>
+#include <zof/Zdb.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZfbReflect.hh>
 
 namespace zdbtest {
 

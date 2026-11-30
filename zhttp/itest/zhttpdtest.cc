@@ -10,7 +10,7 @@
 #include <unistd.h>
 #endif
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
 #include "zhttpd.hh"
 #include "ZhttpTestUtil.hh"

@@ -4,12 +4,12 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZfCf.hh>
-#include <zlib/ZfCLI.hh>
-#include <zlib/ZfTOML.hh>
-#include <zlib/ZfYAML.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZfCf.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/ZfTOML.hh>
+#include <zof/ZfYAML.hh>
 
 using namespace ZuTestUtil;
 

@@ -11,7 +11,7 @@
 #include <unistd.h>
 #include <iostream>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
 #include "ZiTestResidue.hh"
 

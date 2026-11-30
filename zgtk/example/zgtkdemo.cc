@@ -1,15 +1,15 @@
-#include <zlib/ZuArray.hh>
+#include <zof/ZuArray.hh>
 
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmTrap.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZGtkApp.hh>
-#include <zlib/ZGtkCallback.hh>
-#include <zlib/ZGtkTreeModel.hh>
-#include <zlib/ZGtkValue.hh>
+#include <zof/ZGtkApp.hh>
+#include <zof/ZGtkCallback.hh>
+#include <zof/ZGtkTreeModel.hh>
+#include <zof/ZGtkValue.hh>
 
 ZmSemaphore done;
 

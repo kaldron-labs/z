@@ -10,13 +10,13 @@
 #define ZpktEnv_HH
 
 #ifndef ZpktLib_HH
-#include <zlib/ZpktLib.hh>
+#include <zof/ZpktLib.hh>
 #endif
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZfCf.hh>
-#include <zlib/ZpktPlugin.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZfCf.hh>
+#include <zof/ZpktPlugin.hh>
 
 namespace Zpkt {
 

@@ -10,16 +10,16 @@
 #define ZwsHub_HH
 
 #ifndef ZwsLib_HH
-#include <zlib/ZwsLib.hh>
+#include <zof/ZwsLib.hh>
 #endif
 
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpServer.hh>
-#include <zlib/ZtlsRandom.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZwsCodec.hh>
-#include <zlib/ZwsH1.hh>
-#include <zlib/ZwsExtended.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpServer.hh>
+#include <zof/ZtlsRandom.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZwsCodec.hh>
+#include <zof/ZwsH1.hh>
+#include <zof/ZwsExtended.hh>
 
 namespace Zws {
 namespace H1_ {

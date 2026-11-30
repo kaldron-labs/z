@@ -10,7 +10,7 @@
 #define ZmBackTrace__HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 #define ZmBackTrace_DEPTH 64

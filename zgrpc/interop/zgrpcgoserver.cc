@@ -7,9 +7,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZiResolver.hh>
-#include <zlib/ZgrpcServer.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZiResolver.hh>
+#include <zof/ZgrpcServer.hh>
 
 #include "zgrpcmatrix.hh"
 

@@ -6,10 +6,10 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/Zpb.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZtArray.hh>
+#include <zof/Zpb.hh>
 
 using namespace ZuTestUtil;
 

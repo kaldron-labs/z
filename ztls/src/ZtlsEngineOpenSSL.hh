@@ -28,7 +28,7 @@
 #define ZtlsEngineOpenSSL_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
 #include <openssl/async.h>
@@ -38,7 +38,7 @@
 #include <openssl/x509.h>
 #include <openssl/opensslconf.h>
 
-#include <zlib/ZtlsEngine.hh>
+#include <zof/ZtlsEngine.hh>
 
 #ifndef ZtlsOpenSSLHaveChaCha
 #if !defined(OPENSSL_NO_CHACHA) && !defined(OPENSSL_NO_POLY1305)

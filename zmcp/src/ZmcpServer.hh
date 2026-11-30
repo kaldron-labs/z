@@ -10,40 +10,40 @@
 #define ZmcpServer_HH
 
 #ifndef ZmcpLib_HH
-#include <zlib/ZmcpLib.hh>
+#include <zof/ZmcpLib.hh>
 #endif
 
 #include <limits.h>
 
-#include <zlib/Zmcp.hh>
-#include <zlib/ZjrpcInbound.hh>
-#include <zlib/ZjrpcDispatch.hh>
-#include <zlib/ZjrpcWS.hh>
-#include <zlib/ZjrpcStdio.hh>
+#include <zof/Zmcp.hh>
+#include <zof/ZjrpcInbound.hh>
+#include <zof/ZjrpcDispatch.hh>
+#include <zof/ZjrpcWS.hh>
+#include <zof/ZjrpcStdio.hh>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuObject.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuRef.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuObject.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuRef.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmScheduler.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtQuote.hh>
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtQuote.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZhttpServer.hh>
+#include <zof/ZhttpServer.hh>
 
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZtlsRandom.hh>
 
 namespace Zmcp {
 

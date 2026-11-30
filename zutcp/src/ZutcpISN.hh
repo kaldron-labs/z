@@ -10,15 +10,15 @@
 #define ZutcpISN_HH
 
 #ifndef ZutcpLib_HH
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZiIP.hh>
+#include <zof/ZiIP.hh>
 
 namespace Zutcp {
 

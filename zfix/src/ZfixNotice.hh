@@ -10,11 +10,11 @@
 #define ZfixNotice_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZuDateTime.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZuDateTime.hh>
 
 namespace Zfix {
 

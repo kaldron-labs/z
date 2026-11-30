@@ -10,19 +10,19 @@
 #define ZutcpPQueue_HH
 
 #ifndef ZutcpLib_HH
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 #endif
 
-#include <zlib/ZutcpBuf.hh>
+#include <zof/ZutcpBuf.hh>
 
-#include <zlib/ZuPtr.hh>
+#include <zof/ZuPtr.hh>
 
-#include <zlib/ZmPQueue.hh>
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmPQueue.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZutcpOptions.hh>
+#include <zof/ZutcpOptions.hh>
 
 namespace Zutcp {
 

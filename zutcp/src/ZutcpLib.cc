@@ -6,6 +6,6 @@
 
 // Z TCP library
 
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 
 ZutcpExtern const char ZutcpLib[] = "@(#) Z User-mode TCP Library v" Z_VERNAME;

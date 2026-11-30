@@ -13,12 +13,12 @@
 #define ZmDemangle_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuDemangle.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuDemangle.hh>
 
 // Note: __cxxabiv1::__cxa_demangle() doesn't correctly demangle
 // "Z1XvEUlTyOT_E_" to

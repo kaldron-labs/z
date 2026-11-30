@@ -8,8 +8,8 @@
 #include <quickfix/config.h>
 #include <quickfix/fix44/NewOrderSingle.h>
 #include <quickfix/fix44/OrderCancelReplaceRequest.h>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuPtr.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuPtr.hh>
 #include "quickfixwire.hh"
 
 namespace QfLoad {

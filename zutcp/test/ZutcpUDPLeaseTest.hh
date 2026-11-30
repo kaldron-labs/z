@@ -7,7 +7,7 @@
 #ifndef ZutcpUDPLeaseTest_HH
 #define ZutcpUDPLeaseTest_HH
 
-#include <zlib/ZiTx.hh>
+#include <zof/ZiTx.hh>
 
 #include "ZutcpTestUDPDevice.hh"
 

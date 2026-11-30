@@ -10,14 +10,14 @@
 #define ZrlHistory_HH
 
 #ifndef ZrlLib_HH
-#include <zlib/ZrlLib.hh>
+#include <zof/ZrlLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZtWindow.hh>
+#include <zof/ZtWindow.hh>
 
-#include <zlib/ZrlApp.hh>
+#include <zof/ZrlApp.hh>
 
 namespace Zrl {
 

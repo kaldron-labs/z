@@ -121,40 +121,40 @@
 #define ZfStruct_HH
 
 #ifndef ZfLib_HH
-#include <zlib/ZfLib.hh>
+#include <zof/ZfLib.hh>
 #endif
 
 #include <string.h>
 
 #include <typeinfo>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuDecimal.hh>
-#include <zlib/ZuFixed.hh>
-#include <zlib/ZuTime.hh>
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuStruct.hh>
-#include <zlib/ZuVArray.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuVStream.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuFixed.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuStruct.hh>
+#include <zof/ZuVArray.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuVStream.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZmScratch.hh>
-#include <zlib/ZmSingleton.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZmSingleton.hh>
 
-#include <zlib/ZtQuote.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZtRegex.hh>
-#include <zlib/ZtScanBool.hh>
-#include <zlib/ZtFmt.hh>
+#include <zof/ZtQuote.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtRegex.hh>
+#include <zof/ZtScanBool.hh>
+#include <zof/ZtFmt.hh>
 
 namespace ZfFieldTC {
 

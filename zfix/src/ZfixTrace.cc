@@ -4,12 +4,12 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuFmt.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZfixTrace.hh>
-#include <zlib/ZfixIOBuf.hh>
-#include <zlib/ZfixSession.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuFmt.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZfixTrace.hh>
+#include <zof/ZfixIOBuf.hh>
+#include <zof/ZfixSession.hh>
 
 namespace Zfix {
 

@@ -13,13 +13,13 @@
 #include <string.h>
 #include <unistd.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmBlock.hh>
+#include <zof/ZmBlock.hh>
 
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/ZpktEnv.hh>
+#include <zof/ZpktEnv.hh>
 #include "ZpktTestCf.hh"
 
 using namespace ZuTestUtil;

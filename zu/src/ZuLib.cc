@@ -6,7 +6,7 @@
 
 // Z U-Layer Library
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 ZuExtern const char ZuLib[] = "@(#) Z U-Layer Library v" Z_VERNAME;
 
@@ -17,7 +17,7 @@ ZuExtern const char ZuLib[] = "@(#) Z U-Layer Library v" Z_VERNAME;
 #include <stdarg.h>
 #include <stdio.h>
 
-#include <zlib/ZuStringFn.hh>
+#include <zof/ZuStringFn.hh>
 
 #ifndef va_copy
 #ifdef __va_copy

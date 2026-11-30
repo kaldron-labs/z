@@ -4,9 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZtArray.hh>
-#include <zlib/Zfix.hh>
-#include <zlib/ZfixFrame.hh>
+#include <zof/ZtArray.hh>
+#include <zof/Zfix.hh>
+#include <zof/ZfixFrame.hh>
 
 using namespace Zfix::Fmt;
 

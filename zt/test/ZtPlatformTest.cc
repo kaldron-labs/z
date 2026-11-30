@@ -7,10 +7,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtLib.hh>
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZtLib.hh>
+#include <zof/ZtPlatform.hh>
 
 using namespace ZuTestUtil;
 

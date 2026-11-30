@@ -5,8 +5,8 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <string.h>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZgrpcFrame.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZgrpcFrame.hh>
 
 namespace Zgrpc {
 

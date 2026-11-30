@@ -5,14 +5,14 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include "ZumSagaTestSupport.hh"
-#include <zlib/ZumMgmt.hh>
-#include <zlib/zumd_saga_enrollment.hh>
-#include <zlib/zumd_saga_credential_add.hh>
-#include <zlib/zumd_saga_recovery_start.hh>
-#include <zlib/zumd_saga_recovery_enroll.hh>
-#include <zlib/zumd_saga_code_family.hh>
-#include <zlib/zumd_saga_app_enrollment.hh>
-#include <zlib/zumd_saga_external_projection.hh>
+#include <zof/ZumMgmt.hh>
+#include <zof/zumd_saga_enrollment.hh>
+#include <zof/zumd_saga_credential_add.hh>
+#include <zof/zumd_saga_recovery_start.hh>
+#include <zof/zumd_saga_recovery_enroll.hh>
+#include <zof/zumd_saga_code_family.hh>
+#include <zof/zumd_saga_app_enrollment.hh>
+#include <zof/zumd_saga_external_projection.hh>
 
 static void identity()
 {

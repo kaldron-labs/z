@@ -21,23 +21,23 @@
 #include <unistd.h>
 #endif
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmTrap.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmTrap.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtPlatform.hh>
 
-#include <zlib/ZfCLI.hh>
+#include <zof/ZfCLI.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiGlob.hh>
-#include <zlib/ZiEventLoop.hh>
-#include <zlib/ZiLog.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiGlob.hh>
+#include <zof/ZiEventLoop.hh>
+#include <zof/ZiLog.hh>
 
 #include "ZiTestResidue.hh"
 

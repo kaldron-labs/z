@@ -6,9 +6,9 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtlsKEM.hh>
+#include <zof/ZtlsKEM.hh>
 
 #include "ZtlsTestKeys.hh"
 

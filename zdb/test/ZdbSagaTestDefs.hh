@@ -7,8 +7,8 @@
 #ifndef ZdbSagaTestDefs_HH
 #define ZdbSagaTestDefs_HH
 
-#include <zlib/Zdb.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/Zdb.hh>
+#include <zof/ZmSemaphore.hh>
 #include "ZdbTest.hh"
 
 namespace zdbtest {

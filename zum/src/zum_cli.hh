@@ -9,14 +9,14 @@
 #ifndef zum_cli_HH
 #define zum_cli_HH
 
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/ZfCLI.hh>
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZumMgmt.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZumMgmt.hh>
 
 namespace ZumCLI {
 

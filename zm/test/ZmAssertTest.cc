@@ -1,7 +1,7 @@
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmAssert.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmAssert.hh>
 
 using namespace ZuTestUtil;
 

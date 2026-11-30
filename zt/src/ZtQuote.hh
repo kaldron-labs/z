@@ -10,15 +10,15 @@
 #define ZtQuote_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuBase32.hh>
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuHex.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuBase32.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuHex.hh>
 
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmScratch.hh>
 
 namespace ZtQuote {
 

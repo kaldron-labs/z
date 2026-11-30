@@ -8,10 +8,10 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmBitmap.hh>
+#include <zof/ZmBitmap.hh>
 
 using namespace ZuTestUtil;
 

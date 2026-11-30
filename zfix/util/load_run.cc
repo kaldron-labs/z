@@ -7,10 +7,10 @@
 #include <iostream>
 #include <stdlib.h>
 #include <string.h>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZtcHeap.hh>
-#include <zlib/ZePlatform.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZtcHeap.hh>
+#include <zof/ZePlatform.hh>
 #include "load_run.hh"
 
 namespace ZfixLoad {

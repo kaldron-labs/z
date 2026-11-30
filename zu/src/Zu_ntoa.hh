@@ -54,15 +54,15 @@
 #define Zu_ntoa_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <string.h>
 
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuFP.hh>
-#include <zlib/ZuFmt.hh>
-#include <zlib/ZuDecimalFn.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuFP.hh>
+#include <zof/ZuFmt.hh>
+#include <zof/ZuDecimalFn.hh>
 
 #ifdef __GNUC__
 #pragma GCC diagnostic push

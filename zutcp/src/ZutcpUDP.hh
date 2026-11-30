@@ -20,11 +20,11 @@
 #define ZutcpUDPMcastMatchMax 64
 #endif
 
-#include <zlib/ZuAssert.hh>
+#include <zof/ZuAssert.hh>
 
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmScheduler.hh>
 
-#include <zlib/Zutcp.hh>
+#include <zof/Zutcp.hh>
 
 ZuAssert(ZutcpUDPPathCacheSize >= 2);
 ZuAssert(ZutcpUDPRouteRxBudget > 0);

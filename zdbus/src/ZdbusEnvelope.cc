@@ -6,7 +6,7 @@
 
 #include <string.h>
 
-#include <zlib/ZdbusEnvelope.hh>
+#include <zof/ZdbusEnvelope.hh>
 
 #include "ZdbusName.hh"
 

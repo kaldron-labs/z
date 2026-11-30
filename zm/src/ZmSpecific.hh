@@ -56,7 +56,7 @@
 #define ZmSpecific_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 #ifndef _WIN32
@@ -65,17 +65,17 @@
 
 #include <typeinfo>
 
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuSort.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuDeduce.hh>
-#include <zlib/ZuLambdaTraits.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuSort.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuDeduce.hh>
+#include <zof/ZuLambdaTraits.hh>
 
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmFn_.hh>		// avoid circular dependency
-#include <zlib/ZmCleanup.hh>
-#include <zlib/ZmGlobal.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmFn_.hh>		// avoid circular dependency
+#include <zof/ZmCleanup.hh>
+#include <zof/ZmGlobal.hh>
 
 class ZmSpecific_;
 struct ZmSpecific_Object;

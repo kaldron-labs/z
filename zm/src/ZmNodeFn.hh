@@ -10,11 +10,11 @@
 #define ZmNodeFn_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuObjectTraits.hh>
-#include <zlib/ZuPtr.hh>
+#include <zof/ZuObjectTraits.hh>
+#include <zof/ZuPtr.hh>
 
 template <bool Shadow, bool IsObject>
 struct ZmNodeFn_;

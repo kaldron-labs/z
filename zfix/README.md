@@ -39,7 +39,7 @@ fault, security, duplicate-session and checkpoint/restart/reset cases. See
 [interop/README.md](interop/README.md) for exact scope and reproducible commands.
 
 The source directories have separate README files describing their roles.
-Installed headers use `<zlib/Zfix*.hh>`. `Zfix::Fmt` does not include session or
+Installed headers use `<zof/Zfix*.hh>`. `Zfix::Fmt` does not include session or
 network headers. ADL `Zfix_Fmt(T *)` selects object/array/union/string handling;
 `Zfix_Config(Facet *)` selects facet configuration and `Zfix_StringFmt(T *)`
 supplies checked custom scalar handling. Managed and raw endpoint hubs/links are described in [ENDPOINTS.md](ENDPOINTS.md). The shared `RxFramer` adapter extracts

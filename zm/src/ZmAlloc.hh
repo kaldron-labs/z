@@ -21,11 +21,11 @@
 #define ZmAlloc_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmStackAvail.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmStackAvail.hh>
 
 template <typename T, typename VHeap = ZuVoid>
 struct ZmAlloc_ {

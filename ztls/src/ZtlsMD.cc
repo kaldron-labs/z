@@ -8,9 +8,9 @@
 #include <openssl/err.h>
 #include <openssl/evp.h>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZtlsMD.hh>
+#include <zof/ZtlsMD.hh>
 
 namespace Ztls {
 

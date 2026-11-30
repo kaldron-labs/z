@@ -13,16 +13,16 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTime.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTime.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZutcpIP.hh>
-#include <zlib/Zutcp.hh>
+#include <zof/ZutcpIP.hh>
+#include <zof/Zutcp.hh>
 
 #include "../test/ZutcpTestMxPlugin.hh"
 

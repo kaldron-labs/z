@@ -13,26 +13,26 @@
 #include <unistd.h>
 #endif
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmBitmap.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTrap.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmBitmap.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZtPlatform.hh>
 
-#include <zlib/ZtcHash.hh>
-#include <zlib/ZtcHeap.hh>
+#include <zof/ZtcHash.hh>
+#include <zof/ZtcHeap.hh>
 
-#include <zlib/ZiDaemon.hh>
-#include <zlib/ZiHashTune.hh>
-#include <zlib/ZiHeapTune.hh>
+#include <zof/ZiDaemon.hh>
+#include <zof/ZiHashTune.hh>
+#include <zof/ZiHeapTune.hh>
 
-#include <zlib/ZhttpServer.hh>
+#include <zof/ZhttpServer.hh>
 
 #include "runtime.hh"
 #include "zhttpd.hh"

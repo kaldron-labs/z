@@ -6,10 +6,10 @@
 
 #include <stdint.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZfCf.hh>
-#include <zlib/ZfTreeLoad.hh>
+#include <zof/ZfCf.hh>
+#include <zof/ZfTreeLoad.hh>
 
 using namespace ZuTestUtil;
 

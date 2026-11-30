@@ -7,12 +7,12 @@
 #ifndef zfix_example_HH
 #define zfix_example_HH
 
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZuDecimal.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/Zfix.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/Zfix.hh>
 
 namespace Example {
 

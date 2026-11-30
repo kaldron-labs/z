@@ -4,12 +4,12 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuLib.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/zumd_db.hh>
-#include <zlib/zumd_request.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuLib.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/zumd_db.hh>
+#include <zof/zumd_request.hh>
 
 #include "../src/zumd_daemon.hh"
 

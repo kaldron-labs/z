@@ -7,10 +7,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZfCf.hh>
+#include <zof/ZfCf.hh>
 
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZmScratch.hh>
 
 namespace ZfCf {
 

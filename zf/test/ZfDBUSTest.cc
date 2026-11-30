@@ -4,15 +4,15 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmLHash.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZfCBOR.hh>
-#include <zlib/ZfDBUS.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmLHash.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZfCBOR.hh>
+#include <zof/ZfDBUS.hh>
 
 #include "ZfMapTest.hh"
 

@@ -13,15 +13,15 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/Ztcp.hh>
-#include <zlib/Zutcp.hh>
+#include <zof/Ztcp.hh>
+#include <zof/Zutcp.hh>
 
 #include "ZiTestResidue.hh"
 #include "ZpktTestCf.hh"

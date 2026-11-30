@@ -10,24 +10,24 @@
 #define ZhttpSSE_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuIntrin.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTraits.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuIntrin.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTraits.hh>
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
 
 namespace Zhttp {
 

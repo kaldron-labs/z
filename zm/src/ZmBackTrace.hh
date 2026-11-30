@@ -22,10 +22,10 @@
 #define ZmBackTrace_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZmBackTrace_.hh>
-#include <zlib/ZmBackTrace_print.hh>
+#include <zof/ZmBackTrace_.hh>
+#include <zof/ZmBackTrace_print.hh>
 
 #endif /* ZmBackTrace_HH */

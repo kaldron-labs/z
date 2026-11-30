@@ -3,8 +3,8 @@
 
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuLib.hh>
-#include <zlib/zu_decimal.h>
+#include <zof/ZuLib.hh>
+#include <zof/zu_decimal.h>
 
 int main()
 {

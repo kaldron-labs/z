@@ -4,14 +4,14 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmScratch.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/Zutcp.hh>
+#include <zof/Zutcp.hh>
 
 #include "ZutcpTestMxPlugin.hh"
 

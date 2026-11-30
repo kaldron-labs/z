@@ -6,11 +6,11 @@
 
 #include <linux/if_link.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZpktBPF.hh>
+#include <zof/ZpktBPF.hh>
 
 using namespace ZuTestUtil;
 

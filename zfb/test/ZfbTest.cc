@@ -7,20 +7,20 @@
 #include <stdint.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuPtr.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuPtr.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtCase.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtCase.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfJSON.hh>
 
 #include "ZfbTest.hh"
 

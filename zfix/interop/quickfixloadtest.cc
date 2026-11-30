@@ -6,9 +6,9 @@
 
 #include <quickfix/config.h>
 #include <quickfix/DataDictionary.h>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZiFile.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZiFile.hh>
 #include "../../zi/test/ZiTestResidue.hh"
 #include "quickfixapp.hh"
 #include "../util/load_run.hh"

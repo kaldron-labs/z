@@ -6,12 +6,12 @@
 
 // ws:// and wss:// URI parsing
 
-#include <zlib/ZwsURI.hh>
+#include <zof/ZwsURI.hh>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZiPlatform.hh>
+#include <zof/ZiPlatform.hh>
 
 namespace Zws {
 namespace URI_ {

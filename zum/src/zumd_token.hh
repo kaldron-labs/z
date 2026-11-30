@@ -10,14 +10,14 @@
 #define zumd_token_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/zumd_oauth.hh>
-#include <zlib/zumd_jwt.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/zumd_request.hh>
+#include <zof/zumd_oauth.hh>
+#include <zof/zumd_jwt.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
+#include <zof/zumd_request.hh>
 
 namespace Zum {
 

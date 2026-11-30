@@ -6,8 +6,8 @@
 
 #include <iostream>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZmSingleton.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZmSingleton.hh>
 
 #include "global.hh"
 

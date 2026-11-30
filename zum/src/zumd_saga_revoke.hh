@@ -7,9 +7,9 @@
 #ifndef zumd_saga_revoke_HH
 #define zumd_saga_revoke_HH
 
-#include <zlib/zumd_saga.hh>
-#include <zlib/zumd_saga_revoke_result.hh>
-#include <zlib/zumd.hh>
+#include <zof/zumd_saga.hh>
+#include <zof/zumd_saga_revoke_result.hh>
+#include <zof/zumd.hh>
 
 namespace Zum {
 

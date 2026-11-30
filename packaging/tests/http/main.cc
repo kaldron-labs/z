@@ -3,9 +3,9 @@
 
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZmDemangle.hh>
-#include <zlib/ZhttpURL.hh>
-#include <zlib/ZtlsMD.hh>
+#include <zof/ZmDemangle.hh>
+#include <zof/ZhttpURL.hh>
+#include <zof/ZtlsMD.hh>
 
 int main()
 {

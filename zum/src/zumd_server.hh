@@ -10,23 +10,23 @@
 #define zumd_server_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/zumd_authorize.hh>
-#include <zlib/zumd_discovery.hh>
-#include <zlib/zumd_oidc.hh>
-#include <zlib/zumd_passkey.hh>
-#include <zlib/zumd_request.hh>
-#include <zlib/zumd_session.hh>
-#include <zlib/zumd_token.hh>
+#include <zof/zumd_authorize.hh>
+#include <zof/zumd_discovery.hh>
+#include <zof/zumd_oidc.hh>
+#include <zof/zumd_passkey.hh>
+#include <zof/zumd_request.hh>
+#include <zof/zumd_session.hh>
+#include <zof/zumd_token.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZtlsRandom.hh>
 
 namespace Zum {
 

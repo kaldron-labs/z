@@ -7,13 +7,13 @@
 // Z QUIC Tx scheduling utilities
 
 #ifndef Zquic_HH
-#error "include zlib/Zquic.hh before this header"
+#error "include zof/Zquic.hh before this header"
 #endif
 
 #include <string.h>
 
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmQueue.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmQueue.hh>
 
 namespace Zquic {
 

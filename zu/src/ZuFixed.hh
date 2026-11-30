@@ -35,18 +35,18 @@
 #define ZuFixed_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuDecimalFn.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuFmt.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuDecimal.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuDecimalFn.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuFmt.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuDecimal.hh>
 
 // ZuFixedVal value range is +/- 10^18
 

@@ -10,7 +10,7 @@
 #define ZutcpIP_HH
 
 #ifndef ZutcpLib_HH
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 #endif
 
 #ifndef ZutcpRouteReplySize
@@ -19,14 +19,14 @@
 
 #include <stdint.h>
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiIP.hh>
+#include <zof/ZiIP.hh>
 
-#include <zlib/ZutcpOptions.hh>
+#include <zof/ZutcpOptions.hh>
 
 namespace Zutcp {
 

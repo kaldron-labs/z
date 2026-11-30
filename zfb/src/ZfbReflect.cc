@@ -4,10 +4,10 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuSearch.hh>
-#include <zlib/ZfbReflect.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuSearch.hh>
+#include <zof/ZfbReflect.hh>
 
 namespace Zfb::Reflect {
 

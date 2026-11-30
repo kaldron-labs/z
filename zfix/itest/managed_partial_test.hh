@@ -18,8 +18,8 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZiTx.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZiTx.hh>
 
 // Real kernel backpressure is the only injected output condition. The native
 // close callback is retained separately, after displacement physically closes A.

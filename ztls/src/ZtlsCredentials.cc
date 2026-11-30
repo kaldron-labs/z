@@ -14,19 +14,19 @@
 #include <openssl/err.h>
 #include <openssl/x509v3.h>
 
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuLib.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuLib.hh>
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmSpecific.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmSpecific.hh>
 
-#include <zlib/ZfASN1.hh>
+#include <zof/ZfASN1.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
-#include <zlib/ZtlsCredentials.hh>
-#include <zlib/ZtlsEngineOpenSSL.hh>
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZtlsCredentials.hh>
+#include <zof/ZtlsEngineOpenSSL.hh>
+#include <zof/ZtlsRandom.hh>
 
 #ifdef _WIN32
 #include <wincrypt.h>

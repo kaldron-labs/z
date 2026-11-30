@@ -10,14 +10,14 @@
 #include <net/if.h>
 #include <iostream>
 
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmQueue.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/Ztcp.hh>
-#include <zlib/Zutcp.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmQueue.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZiFile.hh>
+#include <zof/Ztcp.hh>
+#include <zof/Zutcp.hh>
 
 ZuDerive(PeerBytes, (ZtString<ZtStringHeapID<"Zutcp.NativePeer.Bytes">>));
 enum { MaxRequest = 1<<20, ReadSize = 4096, AppTx = 4, Sender = 5 };

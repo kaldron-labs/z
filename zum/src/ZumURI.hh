@@ -10,12 +10,12 @@
 #define ZumURI_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZumTypes.hh>
+#include <zof/ZumTypes.hh>
 
-#include <zlib/ZfURI.hh>
+#include <zof/ZfURI.hh>
 
 namespace Zum {
 

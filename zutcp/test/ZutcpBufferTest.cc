@@ -6,13 +6,13 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/Zutcp.hh>
+#include <zof/Zutcp.hh>
 
 #include "ZutcpTestAlloc.hh"
 #include "ZutcpTestMxPlugin.hh"

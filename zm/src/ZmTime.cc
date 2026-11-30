@@ -6,11 +6,11 @@
 
 // high resolution timer, which is challenging on Windows
 
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmPLock.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmPLock.hh>
 
 #ifdef _WIN32
-#include <zlib/ZmGuard.hh>
+#include <zof/ZmGuard.hh>
 
 #include <intrin.h>
 

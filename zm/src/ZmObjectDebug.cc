@@ -6,14 +6,14 @@
 
 // object base class
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZmObjectDebug.hh>
+#include <zof/ZmObjectDebug.hh>
 
 #ifdef ZmObject_DEBUG
-#include <zlib/ZmBackTrace.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmPLock.hh>
+#include <zof/ZmBackTrace.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmPLock.hh>
 
 ZmRBTreeKVDerive(DebugTree, const void *, const ZmBackTrace *,
   ZmRBTreeUnique<true,

@@ -10,10 +10,10 @@
 #define ZdbusStop_HH
 
 #ifndef ZdbusLib_HH
-#include <zlib/ZdbusLib.hh>
+#include <zof/ZdbusLib.hh>
 #endif
 
-#include <zlib/ZdbusConnection.hh>
+#include <zof/ZdbusConnection.hh>
 
 namespace Zdbus_ {
 

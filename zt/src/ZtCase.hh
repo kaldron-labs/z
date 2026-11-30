@@ -10,13 +10,13 @@
 #define ZtCase_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
-#include <zlib/ZuString.hh>
+#include <zof/ZuString.hh>
 
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZtString.hh>
 
 namespace ZtCase {
 

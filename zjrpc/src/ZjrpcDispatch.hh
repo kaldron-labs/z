@@ -10,28 +10,28 @@
 #define ZjrpcDispatch_HH
 
 #ifndef ZjrpcLib_HH
-#include <zlib/ZjrpcLib.hh>
+#include <zof/ZjrpcLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuVStream.hh>
-#include <zlib/ZtArray.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuVStream.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZmContext.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmPolymorph.hh>
+#include <zof/ZmContext.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmPolymorph.hh>
 
-#include <zlib/ZiAssert.hh>
+#include <zof/ZiAssert.hh>
 
-#include <zlib/Zjrpc.hh>
-#include <zlib/ZjrpcCompletion.hh>
-#include <zlib/ZjrpcPending.hh>
-#include <zlib/ZjrpcInbound.hh>
-#include <zlib/ZjrpcIO.hh>
+#include <zof/Zjrpc.hh>
+#include <zof/ZjrpcCompletion.hh>
+#include <zof/ZjrpcPending.hh>
+#include <zof/ZjrpcInbound.hh>
+#include <zof/ZjrpcIO.hh>
 
 namespace Zjrpc {
 

@@ -10,21 +10,21 @@
 #define ZdbSL_HH
 
 #ifndef ZdbSLLib_HH
-#include <zlib/ZdbSLLib.hh>
+#include <zof/ZdbSLLib.hh>
 #endif
 
 #include <sqlite3.h>
 
-#include <zlib/ZmHash.hh>
+#include <zof/ZmHash.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/Zfb.hh>
+#include <zof/Zfb.hh>
 
-#include <zlib/ZdbStore.hh>
-#include <zlib/ZfbReflect.hh>
+#include <zof/ZdbStore.hh>
+#include <zof/ZfbReflect.hh>
 
 namespace ZdbSL {
 

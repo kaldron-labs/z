@@ -14,10 +14,10 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZutcpChecksum.hh>
-#include <zlib/ZutcpIP.hh>
+#include <zof/ZutcpChecksum.hh>
+#include <zof/ZutcpIP.hh>
 
 namespace Zutcp {
 

@@ -10,23 +10,23 @@
 #define ZwsCodec_HH
 
 #ifndef ZwsLib_HH
-#include <zlib/ZwsLib.hh>
+#include <zof/ZwsLib.hh>
 #endif
 
-#include <zlib/ZuArray.hh>
+#include <zof/ZuArray.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiIOBuf.hh>
 
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmScheduler.hh>
 
-#include <zlib/ZhttpFields.hh>
-#include <zlib/Zhttp.hh>
+#include <zof/ZhttpFields.hh>
+#include <zof/Zhttp.hh>
 
-#include <zlib/ZwsProtocol.hh>
-#include <zlib/ZwsTx.hh>
+#include <zof/ZwsProtocol.hh>
+#include <zof/ZwsTx.hh>
 
 namespace Zws {
 

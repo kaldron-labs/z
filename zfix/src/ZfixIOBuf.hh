@@ -10,10 +10,10 @@
 #define ZfixIOBuf_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
 namespace Zfix {
 

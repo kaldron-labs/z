@@ -9,8 +9,8 @@
 #ifndef ZfixLoadFIX_HH
 #define ZfixLoadFIX_HH
 
-#include <zlib/Zfix.hh>
-#include <zlib/ZfixFields.hh>
+#include <zof/Zfix.hh>
+#include <zof/ZfixFields.hh>
 #include "load.hh"
 
 ZuStructFacet(LoadScalar);

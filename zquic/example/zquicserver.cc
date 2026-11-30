@@ -4,16 +4,16 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #include <stdlib.h>
 
 #include <iostream>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/Zquic.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZtString.hh>
+#include <zof/Zquic.hh>
 
 ZuDerive(ResponseString, (ZtString<ZtStringHeapID<"Zquic.Example.Response">>));
 

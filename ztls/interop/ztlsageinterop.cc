@@ -8,10 +8,10 @@
 
 #include <string.h>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZtlsAge.hh>
-#include <zlib/ZtlsKEM.hh>
+#include <zof/ZtlsAge.hh>
+#include <zof/ZtlsKEM.hh>
 
 #include <iostream>
 

@@ -4,10 +4,10 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZhttpTransport.hh>
+#include <zof/ZhttpTransport.hh>
 
 namespace Zhttp {
 

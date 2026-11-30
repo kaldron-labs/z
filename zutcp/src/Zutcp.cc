@@ -8,19 +8,19 @@
 #include <stdint.h>
 #include <unistd.h>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmTime.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmTime.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZutcpIP.hh>
-#include <zlib/Zutcp.hh>
-#include <zlib/ZutcpCliCxn.hh>
-#include <zlib/ZutcpSrvCxn.hh>
-#include <zlib/ZutcpUDP.hh>
+#include <zof/ZutcpIP.hh>
+#include <zof/Zutcp.hh>
+#include <zof/ZutcpCliCxn.hh>
+#include <zof/ZutcpSrvCxn.hh>
+#include <zof/ZutcpUDP.hh>
 
 namespace Zutcp {
 

@@ -3,7 +3,7 @@
 ZGtk connects GTK 3's main context and object interfaces to Z scheduling and
 C++ application types. Its facilities cover scheduler integration, signal
 callbacks, `GValue` handling and custom tree models. Include individual headers
-such as `<zlib/ZGtkApp.hh>` and link `libZGtk` with GTK and framework dependencies.
+such as `<zof/ZGtkApp.hh>` and link `libZGtk` with GTK and framework dependencies.
 Enable GTK when configuring (do not pass `zconfig -G`).
 
 ## Application scheduling
@@ -11,7 +11,7 @@ Enable GTK when configuring (do not pass `zconfig -G`).
 `ZGtk::App` attaches the GTK main loop to a selected `ZmScheduler` destination:
 
 ```cpp
-#include <zlib/ZGtkApp.hh>
+#include <zof/ZGtkApp.hh>
 
 // scheduler is an existing, running ZmScheduler.
 ZGtk::App app;
@@ -38,7 +38,7 @@ directory, so run the demo from `zgtk/example` after building.
 signal registration:
 
 ```cpp
-#include <zlib/ZGtkCallback.hh>
+#include <zof/ZGtkCallback.hh>
 
 g_signal_connect(button, "clicked", ZGtk::callback(
   [](GtkButton *, gpointer context) {
@@ -58,8 +58,8 @@ all callbacks.
 destruction. Use the getter/setter matching the active `GType`:
 
 ```cpp
-#include <zlib/ZuLib.hh>
-#include <zlib/ZGtkValue.hh>
+#include <zof/ZuLib.hh>
+#include <zof/ZGtkValue.hh>
 
 ZGtk::Value value{G_TYPE_INT};
 value.set_int(42);

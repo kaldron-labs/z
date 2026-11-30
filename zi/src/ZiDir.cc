@@ -6,9 +6,9 @@
 
 // directory scanning
 
-#include <zlib/ZiDir.hh>
+#include <zof/ZiDir.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
 int ZiDir::open(const Path &name, ZeError *e)
 {

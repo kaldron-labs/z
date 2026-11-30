@@ -5,11 +5,11 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <stdint.h>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtBitmap.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtBitmap.hh>
 
 #include "zflatcfixture.hh"
 #include "zflatcvec.hh"

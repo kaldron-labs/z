@@ -8,9 +8,9 @@
 
 #include <stdio.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/Zhttp.hh>
+#include <zof/Zhttp.hh>
 #include "../src/ZhttpServerImpl.hh"
 
 using namespace ZuTestUtil;

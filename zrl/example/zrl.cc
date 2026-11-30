@@ -1,4 +1,4 @@
-#include <zlib/Zrl.hh>
+#include <zof/Zrl.hh>
 
 int main()
 {

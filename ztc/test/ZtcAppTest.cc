@@ -6,20 +6,20 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmBlock.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmBlock.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiPIDFile.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiPIDFile.hh>
 
-#include <zlib/ZtcApp.hh>
-#include <zlib/ZfCf.hh>
-#include <zlib/ZtcMsg.hh>
+#include <zof/ZtcApp.hh>
+#include <zof/ZfCf.hh>
+#include <zof/ZtcMsg.hh>
 
 #include "ZiTestResidue.hh"
 #include "ZtcTestClient.hh"

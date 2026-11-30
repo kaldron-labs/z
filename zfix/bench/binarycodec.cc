@@ -9,9 +9,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZfixFmt.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZfixFmt.hh>
 
 #include "codec.hh"
 

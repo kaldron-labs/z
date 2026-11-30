@@ -11,20 +11,20 @@
 #define ZiIOContext_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmAssert.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmAssert.hh>
 
-#include <zlib/ZtEnum.hh>
+#include <zof/ZtEnum.hh>
 
-#include <zlib/ZiIP.hh>
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIP.hh>
+#include <zof/ZiIOBuf.hh>
 
 class ZiConnection;
 

@@ -19,20 +19,20 @@
 #define ZmRing_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuIOResult.hh>
+#include <zof/ZuIOResult.hh>
 
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmBitmap.hh>
-#include <zlib/ZmTopology.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmBackTrace.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmBitmap.hh>
+#include <zof/ZmTopology.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmBackTrace.hh>
 
 #ifdef ZmRing_FUNCTEST
 #define ZmRing_bp(this_, name) this_->bp_##name.reached(#name)

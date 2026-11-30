@@ -6,18 +6,18 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmThread.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiRxStream.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiRxStream.hh>
 
 using namespace ZuTestUtil;
 

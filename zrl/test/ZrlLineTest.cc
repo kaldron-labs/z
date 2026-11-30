@@ -1,7 +1,7 @@
 #include <stdio.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZrlLine.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZrlLine.hh>
 
 using namespace ZuTestUtil;
 

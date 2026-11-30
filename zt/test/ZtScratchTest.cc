@@ -4,13 +4,13 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZtBuiltin.hh>
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtBuiltin.hh>
+#include <zof/ZtScratch.hh>
 
 using namespace ZuTestUtil;
 

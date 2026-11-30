@@ -20,7 +20,7 @@ function(z_add_packet_backend target)
   z_target_build_options("${target}")
   target_link_libraries("${target}" PRIVATE Zpkt)
   foreach(header IN LISTS backend_HEADERS)
-    configure_file("${header}" "${Z_BUILD_INCLUDE}/zlib/${header}" COPYONLY)
+    configure_file("${header}" "${Z_BUILD_INCLUDE}/zof/${header}" COPYONLY)
   endforeach()
   install(TARGETS "${target}" LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
     COMPONENT "${Z_COMPONENT}")

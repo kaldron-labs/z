@@ -11,7 +11,7 @@
 #define ZtBytesFmt_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
 namespace ZtBytesFmt {

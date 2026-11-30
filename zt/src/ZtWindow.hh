@@ -10,12 +10,12 @@
 #define ZtWindow_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
-#include <zlib/ZuIter.hh>
+#include <zof/ZuIter.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
 namespace ZtWindow_ {
 

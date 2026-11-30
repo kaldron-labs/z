@@ -8,11 +8,11 @@
 #include <net/if.h>
 #include <iostream>
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/Ztcp.hh>
-#include <zlib/Zutcp.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZtString.hh>
+#include <zof/Ztcp.hh>
+#include <zof/Zutcp.hh>
 
 ZuDerive(AppRequest, (ZtString<ZtStringHeapID<"Zutcp.Example.Request">>));
 

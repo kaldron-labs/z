@@ -10,15 +10,15 @@
 #define zumd_saga_image_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZumTypes.hh>
+#include <zof/ZumTypes.hh>
 
-#include <zlib/Zfb.hh>
+#include <zof/Zfb.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
 
 namespace Zum {
 

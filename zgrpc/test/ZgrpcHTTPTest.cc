@@ -6,10 +6,10 @@
 
 #include "ZgrpcTestAllocator.hh"
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZgrpcMulti.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZgrpcMulti.hh>
 
 using namespace ZuTestUtil;
 using namespace Zgrpc;

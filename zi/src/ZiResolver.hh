@@ -10,32 +10,32 @@
 #define ZiResolver_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
 #include <ares.h>
 
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmPLock.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmPLock.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmScheduler.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtBuiltin.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtBuiltin.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiEventLoop.hh>
-#include <zlib/ZiIP.hh>
+#include <zof/ZiEventLoop.hh>
+#include <zof/ZiIP.hh>
 
 namespace ZiResolver_ {
 

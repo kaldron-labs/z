@@ -10,10 +10,10 @@
 #define ZpktSfNif_HH
 
 #ifndef ZpktLib_HH
-#include <zlib/ZpktLib.hh>
+#include <zof/ZpktLib.hh>
 #endif
 
-#include <zlib/ZmLock.hh>
+#include <zof/ZmLock.hh>
 
 #include "ZpktSfCf.hh"
 #include "ZpktSfLoop.hh"

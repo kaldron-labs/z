@@ -4,11 +4,11 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZjrpcClient.hh>
-#include <zlib/ZjrpcServer.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZjrpcClient.hh>
+#include <zof/ZjrpcServer.hh>
 
 using namespace ZuTestUtil;
 

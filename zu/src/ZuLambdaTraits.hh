@@ -13,11 +13,11 @@
 #define ZuLambdaTraits_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuTL.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuTL.hh>
 
 #ifdef _MSC_VER
 #pragma once

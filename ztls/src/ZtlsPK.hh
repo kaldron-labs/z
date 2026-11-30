@@ -18,24 +18,24 @@
 #define ZtlsPK_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZmCodec.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmCodec.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZfASN1.hh>
+#include <zof/ZfASN1.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiLog.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZtlsMD.hh>
-#include <zlib/ZtlsPKOps.hh>
-#include <zlib/ZtlsPKData.hh>
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZtlsMD.hh>
+#include <zof/ZtlsPKOps.hh>
+#include <zof/ZtlsPKData.hh>
+#include <zof/ZtlsRandom.hh>
 
 namespace Ztls::PK {
 

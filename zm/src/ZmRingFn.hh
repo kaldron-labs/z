@@ -39,12 +39,12 @@
 #define ZmRingFn_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuLambdaTraits.hh>
+#include <zof/ZuLambdaTraits.hh>
 
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmHeap.hh>
 
 // NTP (named template parameters):
 //

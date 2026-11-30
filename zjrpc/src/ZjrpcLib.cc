@@ -6,7 +6,7 @@
 
 // Z JSON-RPC library
 
-#include <zlib/ZjrpcLib.hh>
+#include <zof/ZjrpcLib.hh>
 
 #include <stdint.h>
 

@@ -10,20 +10,20 @@
 #define Zdbus_HH
 
 #ifndef ZdbusLib_HH
-#include <zlib/ZdbusLib.hh>
+#include <zof/ZdbusLib.hh>
 #endif
 
 #include <string.h>
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZfDBUS.hh>
-#include <zlib/ZdbusConnection.hh>
-#include <zlib/ZdbusCatalog.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZfDBUS.hh>
+#include <zof/ZdbusConnection.hh>
+#include <zof/ZdbusCatalog.hh>
 
 namespace Zdbus_ {
 

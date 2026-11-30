@@ -6,9 +6,9 @@
 
 // HTTP URL, redirect, and request-target tests
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZhttpURL.hh>
+#include <zof/ZhttpURL.hh>
 
 using namespace ZuTestUtil;
 

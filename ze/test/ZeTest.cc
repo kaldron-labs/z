@@ -6,8 +6,8 @@
 
 #include <errno.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZePlatform.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZePlatform.hh>
 
 using namespace ZuTestUtil;
 

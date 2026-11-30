@@ -10,17 +10,17 @@
 #define ZmFn__HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuLambdaTraits.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuLambdaTraits.hh>
 
-#include <zlib/ZmContext.hh>
+#include <zof/ZmContext.hh>
 
 // NTP defaults
 struct ZmFn_Defaults {

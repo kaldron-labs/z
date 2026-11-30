@@ -10,17 +10,17 @@
 #define ZpktBPF_HH
 
 #ifndef ZpktXdpLib_HH
-#include <zlib/ZpktXdpLib.hh>
+#include <zof/ZpktXdpLib.hh>
 #endif
 
 #include <stdint.h>
 #include <linux/bpf.h>
 
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
 namespace Zpkt::Xdp {
 

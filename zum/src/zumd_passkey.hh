@@ -10,14 +10,14 @@
 #define zumd_passkey_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/zumd.hh>
-#include <zlib/zumd_webauthn.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/zumd_request.hh>
+#include <zof/zumd.hh>
+#include <zof/zumd_webauthn.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
+#include <zof/zumd_request.hh>
 
 namespace Zum {
 

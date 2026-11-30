@@ -10,19 +10,19 @@
 #define ZtcQueue_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuTuple.hh>
 
-#include <zlib/ZmFn_.hh>
+#include <zof/ZmFn_.hh>
 
-#include <zlib/ZtcTypes.hh>
+#include <zof/ZtcTypes.hh>
 
 namespace Ztc {
 

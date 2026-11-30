@@ -7,9 +7,9 @@
 #include <iostream>
 #include <stdlib.h>
 #include <string.h>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZfJSON.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZfJSON.hh>
 #include "zfix_demo_io.hh"
 
 namespace ZfixDemo {

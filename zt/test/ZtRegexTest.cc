@@ -4,10 +4,10 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtString.hh>
-#include <zlib/ZtRegex.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtRegex.hh>
 
 using namespace ZuTestUtil;
 

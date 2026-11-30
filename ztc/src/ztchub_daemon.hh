@@ -12,28 +12,28 @@
 #include <limits.h>
 #include <stdint.h>
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmScheduler.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiRxStream.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiRxStream.hh>
 
-#include <zlib/ZfStruct.hh>
-#include <zlib/ZfCf.hh>
+#include <zof/ZfStruct.hh>
+#include <zof/ZfCf.hh>
 
-#include <zlib/ZumService.hh>
+#include <zof/ZumService.hh>
 
-#include <zlib/ZtcMsg.hh>
-#include <zlib/ZtcAppTypes.hh>
+#include <zof/ZtcMsg.hh>
+#include <zof/ZtcAppTypes.hh>
 
 namespace Ztc {
 

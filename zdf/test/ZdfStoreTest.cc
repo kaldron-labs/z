@@ -6,23 +6,23 @@
 
 #include <atomic>
 
-#include <zlib/ZuLib.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuLib.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmTrap.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/ZtcHash.hh>
+#include <zof/ZtcHash.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZfCf.hh>
+#include <zof/ZfCf.hh>
 
 #include "../../zdb/test/ZdbTestCf.hh"
-#include <zlib/ZiMxConfig.hh>
+#include <zof/ZiMxConfig.hh>
 
-#include <zlib/ZdbMemStore.hh>
+#include <zof/ZdbMemStore.hh>
 
-#include <zlib/ZdfStore.hh>
+#include <zof/ZdfStore.hh>
 
 // database
 ZmRef<Zdb> db;

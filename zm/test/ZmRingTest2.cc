@@ -6,13 +6,13 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuUnroll.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmThread.hh>
 
 using namespace ZuTestUtil;
 
@@ -42,7 +42,7 @@ private:
 };
 
 #define ZmRing_FUNCTEST
-#include <zlib/ZmRing.hh>
+#include <zof/ZmRing.hh>
 // #include "../src/ZmRing.cpp"
 
 #define ensure(x) check_(x, __LINE__, #x)

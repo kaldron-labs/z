@@ -11,13 +11,13 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/Zquic.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZtString.hh>
+#include <zof/Zquic.hh>
 
 #include "ZiTestResidue.hh"
 

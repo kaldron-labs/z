@@ -4,9 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZjrpcDispatch.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZjrpcDispatch.hh>
 
 using namespace ZuTestUtil;
 

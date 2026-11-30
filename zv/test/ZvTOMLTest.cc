@@ -6,18 +6,18 @@
 
 #include <iostream>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAlloc.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmPlatform.hh>
+#include <zof/ZmAlloc.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmPlatform.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
-#include <zlib/ZfCf.hh>
-#include <zlib/ZfTOML.hh>
+#include <zof/ZfCf.hh>
+#include <zof/ZfTOML.hh>
 
-#include <zlib/ZvTOML.hh>
+#include <zof/ZvTOML.hh>
 
 #include "ZiTestResidue.hh"
 #include "ZfHeapTest.hh"

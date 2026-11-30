@@ -14,14 +14,14 @@
 #include <etherfabric/capabilities.h>
 #include <etherfabric/efct_vi.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZpktEnv.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZpktEnv.hh>
 
 #include "ZpktSfCf.hh"
 #include "ZpktSfNif.hh"

@@ -4,10 +4,10 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZhttpCompression.hh>
+#include <zof/ZhttpCompression.hh>
 #include "ZhttpWire.hh"
 
-#include <zlib/ZuArray.hh>
+#include <zof/ZuArray.hh>
 
 namespace Zhttp { namespace Compression {
 

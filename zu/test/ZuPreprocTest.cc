@@ -4,9 +4,9 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuPP.hh>
-#include <zlib/ZuReserved.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuPP.hh>
+#include <zof/ZuReserved.hh>
 
 using namespace ZuTestUtil;
 

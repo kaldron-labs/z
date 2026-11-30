@@ -12,13 +12,13 @@
 #include <string.h>
 #include <unistd.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/Ztls.hh>
-#include <zlib/ZtlsEngineOpenSSL.hh>
+#include <zof/Ztls.hh>
+#include <zof/ZtlsEngineOpenSSL.hh>
 
 #include "ZtlsPacketCert.hh"
 

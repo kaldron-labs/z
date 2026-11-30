@@ -6,9 +6,9 @@
 
 // Z HTTP wire-neutral field semantics test
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/Zhttp.hh>
+#include <zof/Zhttp.hh>
 #include "../src/ZhttpFieldImpl.hh"
 
 using namespace ZuTestUtil;

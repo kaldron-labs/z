@@ -6,13 +6,13 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZtcAppTypes.hh>
-#include <zlib/ZtcMsg.hh>
-#include <zlib/ZtcFB.hh>
-#include <zlib/ztchub_daemon.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZtcAppTypes.hh>
+#include <zof/ZtcMsg.hh>
+#include <zof/ZtcFB.hh>
+#include <zof/ztchub_daemon.hh>
 
 static ZmRef<ZiIOBuf> allocFrame()
 {

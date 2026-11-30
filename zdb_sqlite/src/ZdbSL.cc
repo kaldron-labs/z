@@ -6,19 +6,19 @@
 
 #include <string.h>
 
-#include <zlib/ZuJoin.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuSwitch.hh>
+#include <zof/ZuJoin.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuSwitch.hh>
 
-#include <zlib/ZmRBTree.hh>
+#include <zof/ZmRBTree.hh>
 
-#include <zlib/ZtCase.hh>
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtCase.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZdbSL.hh>
-#include <zlib/ZdbSLCodec.hh>
+#include <zof/ZdbSL.hh>
+#include <zof/ZdbSLCodec.hh>
 
 namespace ZdbSL {
 

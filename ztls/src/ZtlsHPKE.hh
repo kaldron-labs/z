@@ -10,12 +10,12 @@
 #define ZtlsHPKE_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
 #include <stddef.h>
 
-#include <zlib/ZtlsKEM.hh>
+#include <zof/ZtlsKEM.hh>
 
 namespace Ztls::HPKE {
 

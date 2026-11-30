@@ -7,7 +7,7 @@
 #ifndef zdbsltypes_HH
 #define zdbsltypes_HH
 
-#include <zlib/Zdb.hh>
+#include <zof/Zdb.hh>
 
 
 namespace zdbsltest {

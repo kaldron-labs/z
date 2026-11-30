@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZfixFrame.hh>
-#include <zlib/Zu_ntoa.hh>
+#include <zof/ZfixFrame.hh>
+#include <zof/Zu_ntoa.hh>
 
 namespace Zfix::Fmt {
 

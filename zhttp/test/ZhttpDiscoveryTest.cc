@@ -6,11 +6,11 @@
 
 // HTTPS/SVCB wire-format tests
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZiResolver.hh>
+#include <zof/ZiResolver.hh>
 
-#include <zlib/ZhttpDiscovery.hh>
+#include <zof/ZhttpDiscovery.hh>
 
 using namespace ZuTestUtil;
 

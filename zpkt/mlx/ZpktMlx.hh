@@ -9,8 +9,8 @@
 #ifndef ZpktMlx_HH
 #define ZpktMlx_HH
 
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZePlatform.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZePlatform.hh>
 
 struct nlmsghdr;
 

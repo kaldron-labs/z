@@ -14,7 +14,7 @@
 #include <quickfix/DataDictionary.h>
 #include <quickfix/Group.h>
 #include <quickfix/Message.h>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 #include "../util/load.hh"
 #ifdef ZfixFmtLib_HH
 #error QuickFIX fixtures must not include the Zfix parser

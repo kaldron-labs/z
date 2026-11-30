@@ -27,10 +27,10 @@
 #define ZtlsFusion_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
-#include <zlib/ZtlsEngine.hh>
+#include <zof/ZtlsEngine.hh>
 
 #if ZtlsFusion
 #include <stddef.h>

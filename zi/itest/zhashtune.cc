@@ -21,11 +21,11 @@
 #include <unistd.h>
 #endif
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZtPlatform.hh>
-#include <zlib/ZfCLI.hh>
-#include <zlib/ZiCSV.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZtPlatform.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/ZiCSV.hh>
 
 #include "ZiTestResidue.hh"
 #include "zhashtune.hh"

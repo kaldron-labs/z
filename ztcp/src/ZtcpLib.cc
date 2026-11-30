@@ -6,7 +6,7 @@
 
 // Raw TCP/IP transport
 
-#include <zlib/ZtcpLib.hh>
+#include <zof/ZtcpLib.hh>
 
 ZtcpExtern const char ZtcpLib[] = "@(#) Z TCP Library v" Z_VERNAME;
 

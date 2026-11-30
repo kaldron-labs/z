@@ -6,9 +6,9 @@
 
 #include <iostream>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuBase32.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuBase32.hh>
 
 inline void encOut_(const char *msg, ZuCSpan actual) {
   std::cerr << msg << '\n';

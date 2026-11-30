@@ -4,9 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZhttpH2Hub.hh>
+#include <zof/ZhttpH2Hub.hh>
 
 namespace Zhttp { namespace H2 {
 

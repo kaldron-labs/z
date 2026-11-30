@@ -57,17 +57,17 @@
 #define ZfASN1_HH
 
 #ifndef ZfLib_HH
-#include <zlib/ZfLib.hh>
+#include <zof/ZfLib.hh>
 #endif
 
-#include <zlib/ZuDecimal.hh>
-#include <zlib/ZuFixed.hh>
-#include <zlib/ZuMArray.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuFixed.hh>
+#include <zof/ZuMArray.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZfStruct.hh>
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZtHexDump.hh>
+#include <zof/ZfStruct.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZtHexDump.hh>
 
 ZuStructFacet(ASN1); // canonical ASN.1 facet, others can be defined
 

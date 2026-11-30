@@ -21,13 +21,13 @@
 #include <iostream>
 #include <string>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZpbReflect.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZpbReflect.hh>
 
 #include <interop.hh>
 #include <zprotoc_values_row.hh>

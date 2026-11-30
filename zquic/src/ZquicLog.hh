@@ -7,26 +7,26 @@
 // Z QUIC qlog
 
 #ifndef Zquic_HH
-#error "include zlib/Zquic.hh before this header"
+#error "include zof/Zquic.hh before this header"
 #endif
 
-#include <zlib/ZuTime.hh>
-#include <zlib/ZuArray.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZuArray.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmPLock.hh>
-#include <zlib/ZmQueue.hh>
-#include <zlib/ZmRing.hh>
-#include <zlib/ZmRingFn.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmPLock.hh>
+#include <zof/ZmQueue.hh>
+#include <zof/ZmRing.hh>
+#include <zof/ZmRingFn.hh>
+#include <zof/ZmThread.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiIP.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiIP.hh>
 
 
 namespace ZquicLog_ {

@@ -3,7 +3,7 @@
 Zv adds file loading/saving and runtime parameter adapters to Zf's configuration
 codecs. It supports Z's native configuration syntax, TOML and YAML, and maps
 configuration nodes into thread, scheduler, multiplexer, ring and stack
-parameters. Include the relevant `<zlib/Zv*.hh>` header and link `libZv`.
+parameters. Include the relevant `<zof/Zv*.hh>` header and link `libZv`.
 The object metadata and in-memory codecs are documented in [Zf](../zf/README.md).
 
 ## Loading native configuration
@@ -12,7 +12,7 @@ The object metadata and in-memory codecs are documented in [Zf](../zf/README.md)
 an owning configuration tree. File and parse failures throw `ZeException`.
 
 ```cpp
-#include <zlib/ZvCf.hh>
+#include <zof/ZvCf.hh>
 
 void readConfig(const Zi::Path &path) {
   auto result = ZvCf::load(path);
@@ -40,7 +40,7 @@ to running services; arrange those updates on each component's owning thread.
 The runtime adapters accept a node and optional existing parameter object:
 
 ```cpp
-#include <zlib/ZvThreadParams.hh>
+#include <zof/ZvThreadParams.hh>
 
 ZmThreadParams threadParams(const ZfCf::AnyNode *node) {
   return ZvThreadParams(node, ZmThreadParams{});

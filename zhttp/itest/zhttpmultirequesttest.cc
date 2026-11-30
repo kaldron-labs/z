@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZiFile.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZiFile.hh>
 
 #include "ZhttpTestUtil.hh"
 #include "zhttpitestports.hh"

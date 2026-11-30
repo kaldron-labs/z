@@ -6,7 +6,7 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
 int main(int argc, char **argv)
 {

@@ -10,10 +10,10 @@
 #define ZuBase32_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 
 struct ZuBase32 {
 

@@ -10,16 +10,16 @@
 #define ZfixRxMsg_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPQueue.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZfixFrame.hh>
-#include <zlib/ZfixSession.hh>
-#include <zlib/ZfixLinkState.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPQueue.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZfixFrame.hh>
+#include <zof/ZfixSession.hh>
+#include <zof/ZfixLinkState.hh>
 
 namespace Zfix {
 

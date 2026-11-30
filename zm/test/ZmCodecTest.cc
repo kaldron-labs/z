@@ -4,10 +4,10 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuArray.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuArray.hh>
 
-#include <zlib/ZmCodec.hh>
+#include <zof/ZmCodec.hh>
 
 using namespace ZuTestUtil;
 

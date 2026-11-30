@@ -13,7 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#include <zlib/ZiModule.hh>
+#include <zof/ZiModule.hh>
 
 #include "../../zdb/test/ZdbTestCf.hh"
 

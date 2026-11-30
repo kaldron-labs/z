@@ -10,15 +10,15 @@
 #define ZmHashMgr_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZmNoLock.hh>
-#include <zlib/ZmRBTree.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZmNoLock.hh>
+#include <zof/ZmRBTree.hh>
 
-#include <zlib/ZtcHash.hh>
+#include <zof/ZtcHash.hh>
 
 class ZmHashParams {
 public:

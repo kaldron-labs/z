@@ -6,7 +6,7 @@
 
 // OAuth authorization server and ping resource server example
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 #include <iostream>
 #include <string.h>
 
@@ -14,38 +14,38 @@
 #include <unistd.h>
 #endif
 
-#include <zlib/ZuBase64URL.hh>
+#include <zof/ZuBase64URL.hh>
 
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmTrap.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZtPlatform.hh>
 
-#include <zlib/ZtcHash.hh>
-#include <zlib/ZtcHeap.hh>
+#include <zof/ZtcHash.hh>
+#include <zof/ZtcHeap.hh>
 
-#include <zlib/ZfCLI.hh>
+#include <zof/ZfCLI.hh>
 
-#include <zlib/ZiDaemon.hh>
-#include <zlib/ZiHashTune.hh>
-#include <zlib/ZiHeapTune.hh>
-#include <zlib/ZiLog.hh>
+#include <zof/ZiDaemon.hh>
+#include <zof/ZiHashTune.hh>
+#include <zof/ZiHeapTune.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/ZhttpServer.hh>
-#include <zlib/ZrestServer.hh>
+#include <zof/ZhttpServer.hh>
+#include <zof/ZrestServer.hh>
 
-#include <zlib/ZtlsCOSE.hh>
-#include <zlib/ZtlsMD.hh>
-#include <zlib/ZtlsPK.hh>
-#include <zlib/ZtlsRandom.hh>
-#include <zlib/ZtlsSec.hh>
+#include <zof/ZtlsCOSE.hh>
+#include <zof/ZtlsMD.hh>
+#include <zof/ZtlsPK.hh>
+#include <zof/ZtlsRandom.hh>
+#include <zof/ZtlsSec.hh>
 
 #include "zrest.hh"
 

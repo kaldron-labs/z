@@ -10,7 +10,7 @@
 #define ZmAtomic_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 #ifdef _MSC_VER
@@ -19,9 +19,9 @@
 #pragma warning(disable:4996 4311 4312)
 #endif
 
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuAssert.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuAssert.hh>
 
 // Memory Barriers
 // ---------------

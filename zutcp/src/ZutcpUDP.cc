@@ -11,9 +11,9 @@
 #include <time.h>
 #include <unistd.h>
 
-#include <zlib/ZuArray.hh>
+#include <zof/ZuArray.hh>
 
-#include <zlib/ZutcpUDP.hh>
+#include <zof/ZutcpUDP.hh>
 
 namespace Zutcp {
 

@@ -9,7 +9,7 @@
 #ifndef zumd_saga_HH
 #define zumd_saga_HH
 
-#include <zlib/ZdbSaga.hh>
+#include <zof/ZdbSaga.hh>
 
 namespace Zum {
 

@@ -10,24 +10,24 @@
 #define ZutcpRecovery_HH
 
 #ifndef ZutcpLib_HH
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 #endif
 
-#include <zlib/ZutcpTypes.hh>
-#include <zlib/ZutcpPQueue.hh>
-#include <zlib/ZutcpSched.hh>
+#include <zof/ZutcpTypes.hh>
+#include <zof/ZutcpPQueue.hh>
+#include <zof/ZutcpSched.hh>
 
 #include <string.h>
 
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuTuple.hh>
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmQueue.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmQueue.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZutcpAlloc.hh>
+#include <zof/ZutcpAlloc.hh>
 
 namespace Zutcp {
 

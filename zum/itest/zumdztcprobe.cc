@@ -11,15 +11,15 @@
 
 #include <iostream>
 
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuLib.hh>
-#include <zlib/ZiRing.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZtcApp.hh>
-#include <zlib/ZtcFB.hh>
-#include <zlib/ZtcMsg.hh>
-#include <zlib/ZtcRing.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuLib.hh>
+#include <zof/ZiRing.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZtcApp.hh>
+#include <zof/ZtcFB.hh>
+#include <zof/ZtcMsg.hh>
+#include <zof/ZtcRing.hh>
 
 static ZmRef<ZiIOBuf> allocFrame()
 {

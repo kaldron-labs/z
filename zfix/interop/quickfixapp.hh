@@ -11,7 +11,7 @@
 #include <quickfix/config.h>
 #include <quickfix/MessageStore.h>
 #include <quickfix/Mutex.h>
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmHeap.hh>
 #include "quickfixwire.hh"
 #include "../util/load_cache.hh"
 

@@ -10,10 +10,10 @@
 #define ZmGuard_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZmLockTraits.hh>
+#include <zof/ZmLockTraits.hh>
 
 #ifdef _MSC_VER
 #pragma warning(push)

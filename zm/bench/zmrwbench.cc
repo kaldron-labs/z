@@ -10,10 +10,10 @@
 
 #include <iostream>
 
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmRWLock.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmRWLock.hh>
+#include <zof/ZuTime.hh>
 
 struct Shared {
   unsigned	counter = 0;

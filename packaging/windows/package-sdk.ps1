@@ -36,7 +36,7 @@ foreach ($program in @('cmake.exe', 'objdump.exe', 'ar.exe')) {
     Get-Command $program -CommandType Application -ErrorAction Stop | Out-Null
 }
 
-$name = "zframework-$($metadata.version)-windows-x64-gcc"
+$name = "zof-$($metadata.version)-windows-x64-gcc"
 [void] [IO.Directory]::CreateDirectory($output)
 $archive = Join-Path $output "$name.zip"
 $checksum = "$archive.sha256"
@@ -47,9 +47,9 @@ $stage = Join-Path ([IO.Path]::GetTempPath()) ("Z SDK " + [Guid]::NewGuid().ToSt
 $pending = Join-Path $output ('.' + [Guid]::NewGuid().ToString('N') + '.zip')
 try {
     Invoke-ZNative cmake.exe @('--install', $build, '--prefix', $stage)
-    foreach ($file in @('include/zlib/ZuLib.hh', 'include/zlib/ZBuildConfig.hh',
-                        'include/zlib/ZVersion.hh', 'lib/ZuUTF8.o',
-                        'lib/cmake/ZFramework/ZFrameworkConfig.cmake', 'lib/pkgconfig/Zu.pc',
+    foreach ($file in @('include/zof/ZuLib.hh', 'include/zof/ZBuildConfig.hh',
+                        'include/zof/ZVersion.hh', 'lib/ZuUTF8.o',
+                        'lib/cmake/zof/zofConfig.cmake', 'lib/pkgconfig/Zu.pc',
                         'bin/libZu.dll')) {
         if (!(Test-Path -LiteralPath (Join-Path $stage $file) -PathType Leaf)) {
             throw "The staged SDK is missing $file"

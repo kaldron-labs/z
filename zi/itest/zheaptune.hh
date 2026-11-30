@@ -7,9 +7,9 @@
 #ifndef zheaptune_HH
 #define zheaptune_HH
 
-#include <zlib/ZtcHeap.hh>
-#include <zlib/ZfStruct.hh>
-#include <zlib/ZtArray.hh>
+#include <zof/ZtcHeap.hh>
+#include <zof/ZfStruct.hh>
+#include <zof/ZtArray.hh>
 
 namespace HeapTest {
 

@@ -9,7 +9,7 @@
 #ifndef ZtlsLib_HH
 #define ZtlsLib_HH
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #ifndef ZtlsExports
 #define ZtlsExports 0

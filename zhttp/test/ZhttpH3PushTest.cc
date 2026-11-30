@@ -6,12 +6,12 @@
 
 #include "ZhttpTestAllocator.hh"
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZiRxStream.hh>
-#include <zlib/Zhttp.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZiRxStream.hh>
+#include <zof/Zhttp.hh>
 #include "../src/ZhttpServerImpl.hh"
 
 using namespace ZuTestUtil;

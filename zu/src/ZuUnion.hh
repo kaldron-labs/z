@@ -47,17 +47,17 @@
 #define ZuUnion_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuLargest.hh>
-#include <zlib/ZuMostAligned.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuSwitch.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuLargest.hh>
+#include <zof/ZuMostAligned.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuSwitch.hh>
 
 namespace Zu_ {
 

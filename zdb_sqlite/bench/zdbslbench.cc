@@ -12,8 +12,8 @@
 
 #include <sqlite3.h>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
 
 ZuDerive(Text, ZtString<ZtStringHeapID<"ZdbSL.BenchText">>);
 ZuDerive(Samples, (ZtArray<uint64_t, ZtArrayHeapID<"ZdbSL.BenchSamples">>));

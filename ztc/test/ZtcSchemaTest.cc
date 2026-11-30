@@ -7,13 +7,13 @@
 #include <limits.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZtcDB.hh>
-#include <zlib/ZtcFB.hh>
-#include <zlib/ZtcMsg.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZtcDB.hh>
+#include <zof/ZtcFB.hh>
+#include <zof/ZtcMsg.hh>
 
 static ZmRef<ZiIOBuf> allocFrame()
 {

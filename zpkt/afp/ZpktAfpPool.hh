@@ -10,23 +10,23 @@
 #define ZpktAfpPool_HH
 
 #ifndef ZpktLib_HH
-#include <zlib/ZpktLib.hh>
+#include <zof/ZpktLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
 namespace Zpkt::Afp {
 

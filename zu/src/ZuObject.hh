@@ -14,13 +14,13 @@
 #define ZuObject_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <stddef.h>
 
-#include <zlib/ZuObjectTraits.hh>
-#include <zlib/ZuRef.hh>
+#include <zof/ZuObjectTraits.hh>
+#include <zof/ZuRef.hh>
 
 class ZuObject {
 public:

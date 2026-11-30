@@ -1,7 +1,6 @@
 # Debian SDK packages
 
-Z uses the `zframework` package name because Debian already uses `zlib` for
-its compression library source package. [Debian package tracker](https://tracker.debian.org/pkg/zlib)
+The Debian package family uses the `zof` name.
 
 Build from the extracted Z source archive in a separate build directory.
 Use a native Debian-family build environment with the selected build
@@ -17,7 +16,7 @@ cmake --build build-deb
 cpack --config build-deb/CPackConfig.cmake -B packages
 ```
 
-Each selected library has a runtime package. `zframework-dev` contains the
+Each selected library has a runtime package. `zof-dev` contains the
 selected headers and build metadata and depends on the corresponding runtime
 packages at the same release. Tools and packet plugins have their own packages.
 A fully selected bundle has a metapackage. The corresponding `.ddeb` files
@@ -49,8 +48,8 @@ cmake -S packaging/debian/pcre -B build-pcre-deb -G Ninja \
 cpack --config build-pcre-deb/CPackConfig.cmake -B packages
 ```
 
-Install the resulting `libzframework-pcre` and `libzframework-pcre-dev` packages
+Install the resulting `libzof-pcre` and `libzof-pcre-dev` packages
 in the Z build environment, then add
-`-DZ_DEBIAN_PCRE_DEV_PACKAGE=libzframework-pcre-dev` when configuring Z. The PCRE
+`-DZ_DEBIAN_PCRE_DEV_PACKAGE=libzof-pcre-dev` when configuring Z. The PCRE
 runtime package provides Debian shared-library dependency metadata so CPack can
 record it in the Z runtime packages that use it.

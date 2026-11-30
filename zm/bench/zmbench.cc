@@ -6,14 +6,14 @@
 
 #include <iostream>
 
-#include <zlib/ZuTime.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmSpecific.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmSpecific.hh>
 
 #define mb() __asm__ __volatile__("":::"memory")
 

@@ -10,25 +10,25 @@
 #define ZtcHub_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTuple.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmFn_.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmRWLock.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmFn_.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmRWLock.hh>
 
-#include <zlib/ZtEnum.hh>
+#include <zof/ZtEnum.hh>
 
-#include <zlib/ZtcLink.hh>
-#include <zlib/ZtcPool.hh>
-#include <zlib/ZtcTypes.hh>
+#include <zof/ZtcLink.hh>
+#include <zof/ZtcPool.hh>
+#include <zof/ZtcTypes.hh>
 
 namespace Ztc {
 

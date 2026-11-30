@@ -10,12 +10,12 @@
 #define ZtcRAGMap_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
-#include <zlib/ZtEnum.hh>
+#include <zof/ZtEnum.hh>
 
-#include <zlib/ZtcTypes.hh>
+#include <zof/ZtcTypes.hh>
 
 namespace Ztc {
 namespace RAG {

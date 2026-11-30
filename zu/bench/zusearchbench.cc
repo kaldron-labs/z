@@ -4,15 +4,15 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #include <stdlib.h>
 
 #include <iostream>
 
-#include <zlib/ZuSort.hh>
-#include <zlib/ZuSearch.hh>
-#include <zlib/ZuBox.hh>
+#include <zof/ZuSort.hh>
+#include <zof/ZuSearch.hh>
+#include <zof/ZuBox.hh>
 
 inline void out(const char *s) { std::cout << s << '\n'; }
 

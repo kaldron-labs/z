@@ -11,16 +11,16 @@
 #include <windows.h>
 #include <wincred.h>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuHex.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuHex.hh>
 
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZiPlatform.hh>
+#include <zof/ZiPlatform.hh>
 
-#include <zlib/ZtlsVaultStore.hh>
+#include <zof/ZtlsVaultStore.hh>
 
 namespace Ztls_ {
 

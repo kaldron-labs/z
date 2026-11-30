@@ -8,14 +8,14 @@
 
 #include <iostream>
 
-#include <zlib/ZfCLI.hh>
+#include <zof/ZfCLI.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/ZmTrap.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/Zws.hh>
+#include <zof/Zws.hh>
 
 namespace ZwsClient_ {
 

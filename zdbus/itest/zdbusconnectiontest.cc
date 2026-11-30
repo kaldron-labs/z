@@ -11,14 +11,14 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZdbusConnection.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZdbusConnection.hh>
 
 #include "../util/zdbustesttool.hh"
 

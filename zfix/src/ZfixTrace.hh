@@ -10,16 +10,16 @@
 #define ZfixTrace_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZfixDispatch.hh>
-#include <zlib/ZfixNotice.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZfixDispatch.hh>
+#include <zof/ZfixNotice.hh>
 
 namespace Zfix {
 

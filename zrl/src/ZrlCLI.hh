@@ -27,19 +27,19 @@
 #define ZrlCLI_HH
 
 #ifndef ZrlLib_HH
-#include <zlib/ZrlLib.hh>
+#include <zof/ZrlLib.hh>
 #endif
 
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmGuard.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmGuard.hh>
 
-#include <zlib/ZrlEditor.hh>
+#include <zof/ZrlEditor.hh>
 
 namespace Zrl {
 

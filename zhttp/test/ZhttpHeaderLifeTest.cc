@@ -6,11 +6,11 @@
 
 // Staged actual-descriptor destruction regressions. No production hooks.
 #include <string.h>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZiIOContext.hh>
-#include <zlib/ZhttpNative.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZiIOContext.hh>
+#include <zof/ZhttpNative.hh>
 
 using namespace ZuTestUtil;
 namespace HeaderLifeTest {

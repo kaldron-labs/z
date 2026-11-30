@@ -15,10 +15,10 @@
 #define ZuPrint_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuTraits.hh>
+#include <zof/ZuTraits.hh>
 
 struct ZuPrintable { };
 
@@ -103,7 +103,7 @@ template <typename Impl, typename S> struct ZuStdStream_ {
 
 #include <iostream>
 
-#include <zlib/ZuStdString.hh>
+#include <zof/ZuStdString.hh>
 
 template <typename S, bool = ZuIsBase<S, std::ios_base>{}>
 struct ZuStdStream { enum { OK = 0 }; };

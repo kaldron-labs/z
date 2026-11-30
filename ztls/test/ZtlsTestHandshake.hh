@@ -9,10 +9,10 @@
 #ifndef ZtlsTestHandshake_HH
 #define ZtlsTestHandshake_HH
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
-#include <zlib/ZtlsCxn.hh>
-#include <zlib/ZtlsEngineOpenSSL.hh>
+#include <zof/ZtlsCxn.hh>
+#include <zof/ZtlsEngineOpenSSL.hh>
 
 namespace ZtlsTest {
 

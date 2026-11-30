@@ -2,7 +2,7 @@
 
 Zrl provides a terminal abstraction, editable lines, key maps, history and
 completion, with both a blocking readline-style API and a callback-driven CLI.
-Include `<zlib/Zrl.hh>` for the simple interface or the individual editor/CLI
+Include `<zof/Zrl.hh>` for the simple interface or the individual editor/CLI
 headers for integration, and link `libZrl` with its dependencies.
 
 ## Blocking line input
@@ -10,7 +10,7 @@ headers for integration, and link `libZrl` with its dependencies.
 ```cpp
 #include <stdio.h>
 #include <stdlib.h>
-#include <zlib/Zrl.hh>
+#include <zof/Zrl.hh>
 
 int main() {
   while (auto line = Zrl::readline("app> ")) {
@@ -32,7 +32,7 @@ callbacks. Initialize it with prompt, enter, error and signal handlers:
 
 ```cpp
 #include <iostream>
-#include <zlib/ZrlCLI.hh>
+#include <zof/ZrlCLI.hh>
 
 Zrl::CLI cli;
 cli.init(Zrl::App{

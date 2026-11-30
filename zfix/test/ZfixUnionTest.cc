@@ -4,12 +4,12 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZfixFmt.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZfixFmt.hh>
 
 using namespace ZuTestUtil;
 using namespace Zfix::Fmt;

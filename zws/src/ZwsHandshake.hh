@@ -10,12 +10,12 @@
 #define ZwsHandshake_HH
 
 #ifndef ZwsLib_HH
-#include <zlib/ZwsLib.hh>
+#include <zof/ZwsLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
 namespace Ztls { class Random; }
 

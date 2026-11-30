@@ -10,7 +10,7 @@
 #include ZFLATC_HEADER
 #include ZFLATC_BUILTIN
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
 using namespace ZuTestUtil;
 using flatcdep::H0;

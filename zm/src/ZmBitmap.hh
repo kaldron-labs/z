@@ -16,17 +16,17 @@
 #endif
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 #include <hwloc.h>
 
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuBitmap.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuBitmap.hh>
 
 namespace ZmBitmap_ {
 

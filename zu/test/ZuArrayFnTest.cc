@@ -6,8 +6,8 @@
 
 #include <cstdint>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuArrayFn.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuArrayFn.hh>
 
 using namespace ZuTestUtil;
 

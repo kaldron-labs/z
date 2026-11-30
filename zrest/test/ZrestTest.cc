@@ -4,16 +4,16 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuHex.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuHex.hh>
 
-#include <zlib/ZrestClient.hh>
-#include <zlib/ZrestServer.hh>
+#include <zof/ZrestClient.hh>
+#include <zof/ZrestServer.hh>
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZtlsHMAC.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZtlsHMAC.hh>
 
 using namespace ZuTestUtil;
 

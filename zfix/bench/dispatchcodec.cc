@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZfixDispatch.hh>
-#include <zlib/ZfixRxMsg.hh>
+#include <zof/ZfixDispatch.hh>
+#include <zof/ZfixRxMsg.hh>
 #include "../example/zfix.hh"
 #include "codec.hh"
 

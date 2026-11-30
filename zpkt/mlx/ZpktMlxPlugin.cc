@@ -6,7 +6,7 @@
 
 #include <limits.h>
 
-#include <zlib/ZpktPlugin.hh>
+#include <zof/ZpktPlugin.hh>
 
 #include "ZpktMLXCf.hh"
 #include "ZpktMlxEnv.hh"

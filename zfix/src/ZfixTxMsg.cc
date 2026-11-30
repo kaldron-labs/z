@@ -4,9 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZfixTxMsg.hh>
-#include <zlib/ZfixIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZfixTxMsg.hh>
+#include <zof/ZfixIOBuf.hh>
 
 namespace Zfix {
 

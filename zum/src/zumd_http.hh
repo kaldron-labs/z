@@ -10,16 +10,16 @@
 #define zumd_http_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZumLib.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/ZhttpServer.hh>
-#include <zlib/ZrestServer.hh>
+#include <zof/ZhttpServer.hh>
+#include <zof/ZrestServer.hh>
 
-#include <zlib/zumd_server.hh>
+#include <zof/zumd_server.hh>
 
 namespace Zum {
 

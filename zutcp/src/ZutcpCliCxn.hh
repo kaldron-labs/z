@@ -9,7 +9,7 @@
 #ifndef ZutcpCliCxn_HH
 #define ZutcpCliCxn_HH
 
-#include <zlib/ZutcpCxn.hh>
+#include <zof/ZutcpCxn.hh>
 
 namespace Zutcp {
 

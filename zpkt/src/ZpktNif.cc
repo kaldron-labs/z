@@ -12,8 +12,8 @@
 #include <linux/if_link.h>
 #include <linux/if_arp.h>
 
-#include <zlib/ZuString.hh>
-#include <zlib/ZpktNif.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZpktNif.hh>
 
 namespace Zpkt {
 

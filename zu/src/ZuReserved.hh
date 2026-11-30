@@ -13,10 +13,10 @@
 #define ZuReserved_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuPP.hh>
+#include <zof/ZuPP.hh>
 
 // all C++ reserved words as of C++23
 #define ZuReserved__alignas ,

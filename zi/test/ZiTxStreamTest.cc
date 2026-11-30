@@ -8,13 +8,13 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiTxStream.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiTxStream.hh>
 
 using namespace ZuTestUtil;
 

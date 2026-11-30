@@ -4,18 +4,18 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
 
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmLHash.hh>
-#include <zlib/ZmNoLock.hh>
-#include <zlib/ZmDemangle.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmLHash.hh>
+#include <zof/ZmNoLock.hh>
+#include <zof/ZmDemangle.hh>
 
 using namespace ZuTestUtil;
 

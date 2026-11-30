@@ -15,12 +15,12 @@
 #include <unistd.h>
 #endif
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
 
 #include "ZiTestPorts.hh"
 

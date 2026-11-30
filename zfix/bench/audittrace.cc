@@ -21,8 +21,8 @@
 #include <unistd.h>
 #include <errno.h>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuStream.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuStream.hh>
 
 #if !defined(__linux__) || !defined(__x86_64__) || !defined(__GLIBC__) || defined(__ILP32__)
 #error audittrace requires Linux x64 glibc

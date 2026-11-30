@@ -4,6 +4,6 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 
 ZfixExtern const char ZfixLib[] = "@(#) Z FIX session library v" Z_VERNAME;

@@ -16,19 +16,19 @@
 #include <unistd.h>
 #endif
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZtPlatform.hh>
-#include <zlib/ZfCf.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZtPlatform.hh>
+#include <zof/ZfCf.hh>
 
 #include "../../zdb/test/ZdbTestCf.hh"
-#include <zlib/ZfCLI.hh>
-#include <zlib/ZiMxConfig.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/Zdb.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/ZiMxConfig.hh>
+#include <zof/ZiLog.hh>
+#include <zof/Zdb.hh>
 
 #include "ZdbTest.hh"
 #include "ZdbRepairTest.hh"
-#include <zlib/ZfbReflect.hh>
+#include <zof/ZfbReflect.hh>
 
 using namespace ZuTestUtil;
 

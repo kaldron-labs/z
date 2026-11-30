@@ -272,12 +272,12 @@ factored.
 
 Add or use minimal compile-only translation units for these assertions:
 
-1. `#include <zlib/Zhttp.hh>` compiles and provides the core macros, common
+1. `#include <zof/Zhttp.hh>` compiles and provides the core macros, common
    types, parser aliases, and builder aliases, but not `Zhttp::Client` or
    `Zhttp::Server`.
-2. `#include <zlib/ZhttpClient.hh>` compiles standalone and can instantiate a
+2. `#include <zof/ZhttpClient.hh>` compiles standalone and can instantiate a
    representative request/client without pre-including `Zhttp.hh`.
-3. `#include <zlib/ZhttpServer.hh>` compiles standalone and can instantiate a
+3. `#include <zof/ZhttpServer.hh>` compiles standalone and can instantiate a
    representative workload/server without pre-including `Zhttp.hh`.
 4. Compiler include tracing or preprocessor dependency output confirms that a
    client-only translation unit does not include `ZhttpServer.hh`, and the

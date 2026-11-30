@@ -6,7 +6,7 @@
 
 // current program
 
-#include <zlib/ZiProgram.hh>
+#include <zof/ZiProgram.hh>
 
 #ifndef _WIN32
 

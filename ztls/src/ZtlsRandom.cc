@@ -6,7 +6,7 @@
 
 #include <openssl/rand.h>
 
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZtlsRandom.hh>
 
 namespace Ztls {
 

@@ -3,7 +3,7 @@
 Zws implements WebSocket handshakes, framing and message lifecycle over Zhttp
 channels. It supports HTTP/1 Upgrade and HTTP/2/3 Extended CONNECT bindings,
 with masking, fragmented messages, ping/pong and close handling. Include
-`<zlib/Zws.hh>` and link `libZws` with its framework dependencies. HTTP session
+`<zof/Zws.hh>` and link `libZws` with its framework dependencies. HTTP session
 and transport ownership remain in [Zhttp](../zhttp/README.md).
 
 ## Clients and servers

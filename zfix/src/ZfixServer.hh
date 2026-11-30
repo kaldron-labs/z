@@ -10,11 +10,11 @@
 #define ZfixServer_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZiTx.hh>
-#include <zlib/ZfixLib.hh>
+#include <zof/ZiTx.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZfixNet.hh>
+#include <zof/ZfixNet.hh>
 
 namespace Zfix {
 

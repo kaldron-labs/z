@@ -6,9 +6,9 @@
 
 #include <iostream>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuIntrin.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuIntrin.hh>
 
 using namespace ZuTestUtil;
 

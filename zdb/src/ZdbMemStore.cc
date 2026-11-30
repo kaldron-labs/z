@@ -6,11 +6,11 @@
 
 // Zdb in-memory data store
 
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZdbMemStore.hh>
+#include <zof/ZdbMemStore.hh>
 
-#include <zlib/ZuJoin.hh>
+#include <zof/ZuJoin.hh>
 
 Zdb_::Store *ZdbStore()
 {

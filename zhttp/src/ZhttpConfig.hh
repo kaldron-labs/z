@@ -10,21 +10,21 @@
 #define ZhttpConfig_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZmRef.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiIP.hh>
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIP.hh>
+#include <zof/ZiIOBuf.hh>
 
-#include <zlib/ZhttpProfiles.hh>
+#include <zof/ZhttpProfiles.hh>
 
 class ZiMultiplex;
 

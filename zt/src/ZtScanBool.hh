@@ -10,11 +10,11 @@
 #define ZtScanBool_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
-#include <zlib/ZuICmp.hh>
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuICmp.hh>
+#include <zof/ZuSpan.hh>
 
 struct ZtBadBool { };
 

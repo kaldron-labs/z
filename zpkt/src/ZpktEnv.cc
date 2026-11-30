@@ -10,11 +10,11 @@
 #include "config.h"
 #endif
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiModule.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZpktEnv.hh>
-#include <zlib/ZpktNif.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiModule.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZpktEnv.hh>
+#include <zof/ZpktNif.hh>
 
 namespace Zpkt {
 

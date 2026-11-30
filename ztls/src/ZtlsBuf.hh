@@ -10,12 +10,12 @@
 #define ZtlsBuf_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
-#include <zlib/ZtlsEngine.hh>
+#include <zof/ZtlsEngine.hh>
 
 namespace Ztls {
 

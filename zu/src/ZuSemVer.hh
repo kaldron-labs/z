@@ -12,15 +12,15 @@
 #define ZuSemVer_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuTraits.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuTraits.hh>
 
 class ZuSemVer {
 public:

@@ -8,10 +8,10 @@
 #define ZgrpcClient_HH
 
 #ifndef ZgrpcLib_HH
-#include <zlib/ZgrpcLib.hh>
+#include <zof/ZgrpcLib.hh>
 #endif
 
-#include <zlib/ZgrpcEndpoint.hh>
+#include <zof/ZgrpcEndpoint.hh>
 
 namespace Zgrpc {
 

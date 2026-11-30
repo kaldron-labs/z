@@ -10,16 +10,16 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmHashMgr.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmHashMgr.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmRef.hh>
 
 
-#include <zlib/Zutcp.hh>
+#include <zof/Zutcp.hh>
 
 #include "ZutcpTestAlloc.hh"
 #include "ZutcpTestMxPlugin.hh"

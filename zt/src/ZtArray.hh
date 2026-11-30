@@ -20,7 +20,7 @@
 #define ZtArray_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
 #include <initializer_list>
@@ -28,23 +28,23 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuArrayFn.hh>
-#include <zlib/ZuUTF.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuEquiv.hh>
-#include <zlib/ZuAlt.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuArrayFn.hh>
+#include <zof/ZuUTF.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuEquiv.hh>
+#include <zof/ZuAlt.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmVHeap.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmVHeap.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZtPlatform.hh>
-#include <zlib/ZtIconv.hh>
+#include <zof/ZtPlatform.hh>
+#include <zof/ZtIconv.hh>
 
 // uses NTP (named template parameters):
 //

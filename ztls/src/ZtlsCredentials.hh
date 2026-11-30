@@ -10,16 +10,16 @@
 #define ZtlsCredentials_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
 #ifdef _WIN32
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZePlatform.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZePlatform.hh>
 #endif
 
-#include <zlib/ZtlsEngine.hh>
-#include <zlib/ZtlsPKOps.hh>
+#include <zof/ZtlsEngine.hh>
+#include <zof/ZtlsPKOps.hh>
 
 namespace Ztls {
 

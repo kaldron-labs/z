@@ -10,14 +10,14 @@
 #define ZtlsKEM_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
 #include <string.h>
 
-#include <zlib/ZmVHeap.hh>
+#include <zof/ZmVHeap.hh>
 
-#include <zlib/ZtlsPK.hh>
+#include <zof/ZtlsPK.hh>
 
 namespace Ztls::PK {
 

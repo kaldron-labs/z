@@ -28,13 +28,13 @@
 #define ZuSort_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <utility>
 
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuArrayFn.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuArrayFn.hh>
 
 template <typename T, typename Cmp, unsigned N>
 struct ZuSort_Fn {

@@ -8,8 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZdbusAddress.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZdbusAddress.hh>
 
 namespace Zdbus_ {
 

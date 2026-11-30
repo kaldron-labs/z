@@ -7,9 +7,9 @@
 #ifndef zumd_saga_external_projection_HH
 #define zumd_saga_external_projection_HH
 
-#include <zlib/zumd_saga.hh>
-#include <zlib/zumd.hh>
-#include <zlib/zumd_identity_db.hh>
+#include <zof/zumd_saga.hh>
+#include <zof/zumd.hh>
+#include <zof/zumd_identity_db.hh>
 
 namespace Zum {
 

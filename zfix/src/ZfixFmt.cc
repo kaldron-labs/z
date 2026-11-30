@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZfixFmt.hh>
+#include <zof/ZfixFmt.hh>
 
 namespace Zfix::Fmt {
 

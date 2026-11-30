@@ -9,7 +9,7 @@
 #define ZhttpTLSImpl_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 #include "ZhttpServerImpl.hh"
 namespace Zhttp {

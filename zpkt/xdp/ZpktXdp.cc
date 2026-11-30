@@ -18,29 +18,29 @@
 #include <poll.h>
 #include <time.h>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmGuard.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmGuard.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/Zpkt.hh>
-#include <zlib/ZpktXdpCf.hh>
-#include <zlib/ZpktNif.hh>
-#include <zlib/ZpktBPF.hh>
-#include <zlib/ZpktUMem.hh>
-#include <zlib/ZpktPool.hh>
-#include <zlib/ZpktTx.hh>
+#include <zof/Zpkt.hh>
+#include <zof/ZpktXdpCf.hh>
+#include <zof/ZpktNif.hh>
+#include <zof/ZpktBPF.hh>
+#include <zof/ZpktUMem.hh>
+#include <zof/ZpktPool.hh>
+#include <zof/ZpktTx.hh>
 
 #ifdef ZPKT_XDP_TEST
 extern "C" void ZpktTestXdpDesc(const xdp_desc &);

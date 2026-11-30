@@ -10,12 +10,12 @@
 #define ZtlsVaultStore_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
-#include <zlib/ZmPolymorph.hh>
+#include <zof/ZmPolymorph.hh>
 
-#include <zlib/ZtlsVault.hh>
+#include <zof/ZtlsVault.hh>
 
 namespace Ztls_ {
 

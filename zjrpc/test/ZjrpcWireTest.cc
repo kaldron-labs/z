@@ -4,13 +4,13 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZhttpSSE.hh>
-#include <zlib/ZjrpcHTTP.hh>
-#include <zlib/ZjrpcStdio.hh>
-#include <zlib/ZjrpcWS.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZhttpSSE.hh>
+#include <zof/ZjrpcHTTP.hh>
+#include <zof/ZjrpcStdio.hh>
+#include <zof/ZjrpcWS.hh>
 
 using namespace ZuTestUtil;
 

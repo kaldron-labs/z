@@ -7,7 +7,7 @@
 #ifndef zutcpdpdkfixture_HH
 #define zutcpdpdkfixture_HH
 
-#include <zlib/Zutcp.hh>
+#include <zof/Zutcp.hh>
 
 #include "zpktdkfixture.hh"
 

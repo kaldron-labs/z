@@ -13,10 +13,10 @@
 #define ZuMostAligned_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuTL.hh>
+#include <zof/ZuTL.hh>
 
 template <typename ...Ts> struct ZuMostAligned_;
 template <> struct ZuMostAligned_<> { using T = void; };

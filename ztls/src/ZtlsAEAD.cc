@@ -8,7 +8,7 @@
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
 
-#include <zlib/ZtlsAEAD.hh>
+#include <zof/ZtlsAEAD.hh>
 
 namespace Ztls {
 

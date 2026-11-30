@@ -4,18 +4,18 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZuID.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuUnroll.hh>
 
-#include <zlib/ZmTime.hh>
+#include <zof/ZmTime.hh>
 
-#include <zlib/ZfStruct.hh>
-#include <zlib/ZfASN1.hh>
-#include <zlib/ZtHexDump.hh>
+#include <zof/ZfStruct.hh>
+#include <zof/ZfASN1.hh>
+#include <zof/ZtHexDump.hh>
 
 using namespace ZuTestUtil;
 

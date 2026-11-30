@@ -10,27 +10,27 @@
 #define ZpktUMem_HH
 
 #ifndef ZpktXdpLib_HH
-#include <zlib/ZpktXdpLib.hh>
+#include <zof/ZpktXdpLib.hh>
 #endif
 
 #include <stddef.h>
 #include <stdint.h>
 
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/Zpkt.hh>
-#include <zlib/ZpktRing.hh>
-#include <zlib/ZpktPool.hh>
+#include <zof/Zpkt.hh>
+#include <zof/ZpktRing.hh>
+#include <zof/ZpktPool.hh>
 
 namespace Zpkt::Xdp {
 

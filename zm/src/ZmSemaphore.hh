@@ -10,14 +10,14 @@
 #define ZmSemaphore_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuTime.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZmPlatform.hh>
+#include <zof/ZmPlatform.hh>
 #ifdef _WIN32
-#include <zlib/ZmTime.hh>
+#include <zof/ZmTime.hh>
 #endif
 
 class

@@ -8,10 +8,10 @@
 #include <stdint.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmThread.hh>
 
 #include "ZpktAfpPool.hh"
 

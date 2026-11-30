@@ -10,13 +10,13 @@
 #define ZvCf_HH
 
 #ifndef ZvLib_HH
-#include <zlib/ZvLib.hh>
+#include <zof/ZvLib.hh>
 #endif
 
-#include <zlib/ZfCf.hh>
+#include <zof/ZfCf.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiFileTxStream.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiFileTxStream.hh>
 
 namespace ZvCfError {
 

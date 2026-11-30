@@ -4,10 +4,10 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZhttpQPack.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZhttpQPack.hh>
 #include "../src/ZhttpServerImpl.hh"
 
 using namespace ZuTestUtil;

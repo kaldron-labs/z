@@ -6,10 +6,10 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/Zquic.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/ZtlsEngineOpenSSL.hh>
+#include <zof/ZtlsEngineOpenSSL.hh>
 
 using namespace ZuTestUtil;
 

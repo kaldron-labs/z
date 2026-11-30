@@ -4,12 +4,12 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/zumd_db.hh>
-#include <zlib/zumd_rekey.hh>
-#include <zlib/zumd_saga_key_binding.hh>
-#include <zlib/zumd_saga_secret_rekey.hh>
-#include <zlib/ZtlsSec.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/zumd_db.hh>
+#include <zof/zumd_rekey.hh>
+#include <zof/zumd_saga_key_binding.hh>
+#include <zof/zumd_saga_secret_rekey.hh>
+#include <zof/ZtlsSec.hh>
 
 namespace Zum {
 

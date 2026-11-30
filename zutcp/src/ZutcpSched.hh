@@ -10,18 +10,18 @@
 #define ZutcpSched_HH
 
 #ifndef ZutcpLib_HH
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 #endif
 
-#include <zlib/ZutcpTypes.hh>
-#include <zlib/ZutcpPQueue.hh>
+#include <zof/ZutcpTypes.hh>
+#include <zof/ZutcpPQueue.hh>
 
 #include <string.h>
 
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmQueue.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmQueue.hh>
 
-#include <zlib/ZutcpAlloc.hh>
+#include <zof/ZutcpAlloc.hh>
 
 namespace Zutcp {
 

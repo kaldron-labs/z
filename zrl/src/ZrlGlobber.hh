@@ -10,15 +10,15 @@
 #define ZrlGlobber_HH
 
 #ifndef ZrlLib_HH
-#include <zlib/ZrlLib.hh>
+#include <zof/ZrlLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuUTF.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuUTF.hh>
 
-#include <zlib/ZiGlob.hh>
+#include <zof/ZiGlob.hh>
 
-#include <zlib/ZrlApp.hh>
+#include <zof/ZrlApp.hh>
 
 namespace Zrl {
 

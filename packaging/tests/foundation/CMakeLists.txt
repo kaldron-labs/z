@@ -1,12 +1,12 @@
 cmake_minimum_required(VERSION 3.25)
-project(ZFrameworkFoundationConsumer LANGUAGES CXX)
+project(zofFoundationConsumer LANGUAGES CXX)
 
 option(Z_CONSUMER_PKG_CONFIG "Use pkg-config instead of the CMake package" OFF)
 set(components t e f i)
 if(Z_CONSUMER_PKG_CONFIG)
   find_package(PkgConfig REQUIRED)
 else()
-  find_package(ZFramework CONFIG REQUIRED COMPONENTS m ${components} v)
+  find_package(zof CONFIG REQUIRED COMPONENTS m ${components} v)
 endif()
 
 configure_file(sample.cf sample.cf COPYONLY)
@@ -24,9 +24,9 @@ function(foundation_consumer component target source test)
   add_test(NAME "${test}" COMMAND "${target}" ${ARGN})
 endfunction()
 
-foundation_consumer(m zframework-m-consumer m.cc installed-zm _Z3foov)
+foundation_consumer(m zof-m-consumer m.cc installed-zm _Z3foov)
 foreach(component IN LISTS components)
-  foundation_consumer("${component}" "zframework-${component}-consumer" "${component}.cc"
+  foundation_consumer("${component}" "zof-${component}-consumer" "${component}.cc"
     "installed-z${component}")
 endforeach()
-foundation_consumer(v zframework-foundation-consumer main.cc installed-foundation)
+foundation_consumer(v zof-foundation-consumer main.cc installed-foundation)

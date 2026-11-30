@@ -6,8 +6,8 @@
 
 // ZiMultiplexer configuration
 
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZiMxConfig.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZiMxConfig.hh>
 
 struct CxnKeys {
   using Keys = ZuStringTL<"mif", "mreqs">;

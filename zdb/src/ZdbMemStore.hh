@@ -10,25 +10,25 @@
 #define ZdbMemStore_HH
 
 #ifndef ZdbLib_HH
-#include <zlib/ZdbLib.hh>
+#include <zof/ZdbLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuJoin.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuJoin.hh>
 
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZtCase.hh>
+#include <zof/ZtCase.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/Zfb.hh>
-#include <zlib/ZfbReflect.hh>
+#include <zof/Zfb.hh>
+#include <zof/ZfbReflect.hh>
 
-#include <zlib/ZdbStore.hh>
+#include <zof/ZdbStore.hh>
 
 namespace ZdbMem {
 

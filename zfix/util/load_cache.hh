@@ -7,9 +7,9 @@
 #ifndef ZfixLoadCache_HH
 #define ZfixLoadCache_HH
 
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmObject.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
 
 namespace ZfixLoad {
 

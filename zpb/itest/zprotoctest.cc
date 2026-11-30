@@ -4,9 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZpbReflect.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZpbReflect.hh>
 
 #include "ZiTestResidue.hh"
 #include "zpbtestutil.hh"

@@ -6,9 +6,9 @@
 
 // scheduler with thread pool
 
-#include <zlib/ZuBox.hh>
+#include <zof/ZuBox.hh>
 
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmScheduler.hh>
 
 #ifdef ZmSchedProgress_TEST
 #include "ZmSchedProgressTest.hh"

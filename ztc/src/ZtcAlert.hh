@@ -10,11 +10,11 @@
 #define ZtcAlert_HH
 
 #ifndef ZtcLib_HH
-#include <zlib/ZtcLib.hh>
+#include <zof/ZtcLib.hh>
 #endif
 
-#include <zlib/ZiPlatform.hh>
-#include <zlib/ZuDateTime.hh>
+#include <zof/ZiPlatform.hh>
+#include <zof/ZuDateTime.hh>
 
 namespace Ztc {
 namespace Alert_ {

@@ -6,12 +6,12 @@
 
 // ZuDecimal - C API
 
-#include <zlib/ZuDecimal.hh>
-#include <zlib/ZuStream.hh>
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/Zu_ntoa.hh>
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuStream.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/Zu_ntoa.hh>
 
-#include <zlib/zu_decimal.h>
+#include <zof/zu_decimal.h>
 
 int zu_decimal_in(zu_decimal *v_, const char *s)
 {

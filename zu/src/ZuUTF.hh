@@ -10,12 +10,12 @@
 #define ZuUTF_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTuple.hh>
 
 struct ZuUTF8 {
   using Elem = uint8_t;

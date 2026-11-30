@@ -106,13 +106,13 @@
 #define ZuStruct_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuReserved.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuReserved.hh>
 
 // sentinel pseudo key IDs
 

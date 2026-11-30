@@ -10,12 +10,12 @@
 #define ZfixIngress_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZfixFrame.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZfixFrame.hh>
 
 namespace Zfix {
 

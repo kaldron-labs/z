@@ -6,7 +6,7 @@
 
 // Phoenix / Double-Checked Locking Singleton
 
-#include <zlib/ZmSingleton.hh>
+#include <zof/ZmSingleton.hh>
 
 void ZmSingleton_ctor()
 {

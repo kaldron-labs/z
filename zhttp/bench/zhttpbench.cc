@@ -9,18 +9,18 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZtcHeap.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiResolver.hh>
-#include <zlib/Zquic.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZtcHeap.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiResolver.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpServer.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpServer.hh>
 #include "ZhttpTestUtil.hh"
 
 namespace ZhttpBench_ {

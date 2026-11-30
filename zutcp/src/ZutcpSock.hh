@@ -10,13 +10,13 @@
 #define ZutcpSock_HH
 
 #ifndef ZutcpLib_HH
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 #endif
 
-#include <zlib/ZutcpTypes.hh>
-#include <zlib/ZutcpIP.hh>
+#include <zof/ZutcpTypes.hh>
+#include <zof/ZutcpIP.hh>
 
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiMultiplex.hh>
 
 namespace Zutcp {
 

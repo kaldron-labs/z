@@ -16,16 +16,16 @@
 
 #include <openssl/evp.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZtlsEngineOpenSSL.hh>
+#include <zof/ZtlsEngineOpenSSL.hh>
 
 #if ZtlsFusion
-#include <zlib/ZtlsFusion.hh>
+#include <zof/ZtlsFusion.hh>
 
 #endif
 

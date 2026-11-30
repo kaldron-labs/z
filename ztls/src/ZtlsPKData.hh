@@ -13,13 +13,13 @@
 #define ZtlsPKData_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZfASN1.hh>
-#include <zlib/ZfStruct.hh>
+#include <zof/ZfASN1.hh>
+#include <zof/ZfStruct.hh>
 
 namespace Ztls::PK {
 

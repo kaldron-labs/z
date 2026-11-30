@@ -30,23 +30,23 @@
 #define ZiRxStream_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
 #include <stdint.h>
 #include <string.h>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmNoLock.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmNoLock.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
 ZmListDerive(ZiRxQueue, ZiIOBuf, ZmListNode<ZiIOBuf, ZmListHeapID<"">>);
 

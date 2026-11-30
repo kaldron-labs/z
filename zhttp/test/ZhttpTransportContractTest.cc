@@ -15,30 +15,30 @@
 #include <unistd.h>
 #endif
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZiResolver.hh>
-#include <zlib/ZiRxStream.hh>
-#include <zlib/ZiTxStream.hh>
+#include <zof/ZiResolver.hh>
+#include <zof/ZiRxStream.hh>
+#include <zof/ZiTxStream.hh>
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpDiscovery.hh>
-#include <zlib/ZhttpServer.hh>
-#include <zlib/ZhttpTransport.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpDiscovery.hh>
+#include <zof/ZhttpServer.hh>
+#include <zof/ZhttpTransport.hh>
 #include "../src/ZhttpServerImpl.hh"
 #include "../src/ZhttpH2Hub.hh"
 #include "ZhttpTestUtil.hh"
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 using namespace ZuTestUtil;
 namespace ZhttpContractTCP_ {
 

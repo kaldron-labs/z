@@ -8,16 +8,16 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/Zquic.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZiFile.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/ZtlsEngineOpenSSL.hh>
+#include <zof/ZtlsEngineOpenSSL.hh>
 
 #include "ZiTestResidue.hh"
 

@@ -10,12 +10,12 @@
 #define ZuAssert_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <assert.h>
 
-#include <zlib/ZuPP.hh>
+#include <zof/ZuPP.hh>
 
 #define ZuAssert_1(x) static_assert((x), #x)
 #define ZuAssert_2(x, d) static_assert((x), d)

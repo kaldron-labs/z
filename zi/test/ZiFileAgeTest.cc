@@ -12,9 +12,9 @@
 #include <unistd.h>
 #endif
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmTrap.hh>
-#include <zlib/ZiFile.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmTrap.hh>
+#include <zof/ZiFile.hh>
 
 #include "ZiTestResidue.hh"
 

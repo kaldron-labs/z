@@ -11,12 +11,12 @@
 
 #include <assert.h>
 
-#include <zlib/ZuIntrin.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZuIntrin.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
 
 class ZquicFiniteProvider :
   public ZmHeap<ZquicFiniteProvider>, public Zi::IOBufPool {

@@ -4,9 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZfCBOR.hh>
+#include <zof/ZfCBOR.hh>
 
 using namespace ZuTestUtil;
 using namespace ZuFieldProp;

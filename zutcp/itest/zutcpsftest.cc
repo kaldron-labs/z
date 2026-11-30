@@ -21,12 +21,12 @@
 
 #include <iostream>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/Zutcp.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZiLog.hh>
+#include <zof/Zutcp.hh>
 
 #include "ZpktTestCf.hh"
 

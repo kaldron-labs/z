@@ -9,35 +9,35 @@
 #ifndef Zrest_HH
 #define Zrest_HH
 
-#include <zlib/ZrestLib.hh>
+#include <zof/ZrestLib.hh>
 
 #include <limits.h>
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuEquiv.hh>
-#include <zlib/ZuIntrin.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuEquiv.hh>
+#include <zof/ZuIntrin.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuUnroll.hh>
 
-#include <zlib/ZmLHash.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmLHash.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfStruct.hh>
-#include <zlib/ZfURI.hh>
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfStruct.hh>
+#include <zof/ZfURI.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
-#include <zlib/Zhttp.hh>
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpServer.hh>
+#include <zof/Zhttp.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpServer.hh>
 
 namespace ZuFieldProp::REST {
   struct Signature { }; // loaded normally; emitted only by signing hooks

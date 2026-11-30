@@ -10,19 +10,19 @@
 #define ZtlsCOSE_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
 #include <string.h>
 
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZfCBOR.hh>
+#include <zof/ZfCBOR.hh>
 
-#include <zlib/ZtlsPK.hh>
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZtlsPK.hh>
+#include <zof/ZtlsRandom.hh>
 
 namespace Ztls::COSE {
 

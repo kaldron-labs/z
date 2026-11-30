@@ -6,6 +6,6 @@
 
 // Z V-Layer Library
 
-#include <zlib/ZvLib.hh>
+#include <zof/ZvLib.hh>
 
 ZvExtern const char ZvLib[] = "@(#) Z V-Layer Library v" Z_VERNAME;

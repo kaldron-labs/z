@@ -4,10 +4,10 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZmRandom.hh>
+#include <zof/ZmRandom.hh>
 
-#include <zlib/ZfixLinkState.hh>
-#include <zlib/ZfixRxMsg.hh>
+#include <zof/ZfixLinkState.hh>
+#include <zof/ZfixRxMsg.hh>
 
 namespace Zfix {
 

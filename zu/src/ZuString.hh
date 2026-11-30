@@ -14,14 +14,14 @@
 #define ZuString_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuArrayFn.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuArrayFn.hh>
 
 template <unsigned N_> struct ZuString {
   ZuAssert(N_ > 0);

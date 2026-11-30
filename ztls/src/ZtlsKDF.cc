@@ -10,9 +10,9 @@
 #include <openssl/kdf.h>
 #include <openssl/params.h>
 
-#include <zlib/ZmSingleton.hh>
+#include <zof/ZmSingleton.hh>
 
-#include <zlib/ZtlsKDF.hh>
+#include <zof/ZtlsKDF.hh>
 
 namespace Ztls::KDF {
 

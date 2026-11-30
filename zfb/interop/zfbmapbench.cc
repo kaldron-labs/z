@@ -13,13 +13,13 @@
 #include <flatbuffers/flatbuffer_builder.h>
 #include "maps_generated.h"
 
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/Zfb.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZtArray.hh>
+#include <zof/Zfb.hh>
 
 namespace MapBench {
 

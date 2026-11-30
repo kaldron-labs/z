@@ -10,12 +10,12 @@
 #define ZuJoin_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuPrint.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuPrint.hh>
 
 template <typename Array>
 struct ZuJoin {

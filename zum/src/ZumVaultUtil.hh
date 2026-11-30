@@ -9,9 +9,9 @@
 #ifndef ZumVaultUtil_HH
 #define ZumVaultUtil_HH
 
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 
-#include <zlib/ZtlsVault.hh>
+#include <zof/ZtlsVault.hh>
 
 namespace ZumVaultUtil {
 

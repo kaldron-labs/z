@@ -17,11 +17,11 @@
 #include <linux/unistd.h>
 #endif
 
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 
-#include <zlib/ZrlTerminal.hh>
+#include <zof/ZrlTerminal.hh>
 
 namespace Zrl {
 

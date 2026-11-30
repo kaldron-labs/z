@@ -6,14 +6,14 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/Zquic.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/ZtlsEngineOpenSSL.hh>
+#include <zof/ZtlsEngineOpenSSL.hh>
 
 using namespace ZuTestUtil;
 

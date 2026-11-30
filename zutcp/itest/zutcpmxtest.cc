@@ -12,23 +12,23 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
-#include <zlib/Zutcp.hh>
-#include <zlib/ZutcpCxn.hh>
-#include <zlib/ZutcpCliCxn.hh>
-#include <zlib/ZutcpSrvCxn.hh>
+#include <zof/Zutcp.hh>
+#include <zof/ZutcpCxn.hh>
+#include <zof/ZutcpCliCxn.hh>
+#include <zof/ZutcpSrvCxn.hh>
 
 #include "../test/ZutcpTestMxPlugin.hh"
 

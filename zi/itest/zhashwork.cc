@@ -7,16 +7,16 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmLHash.hh>
-#include <zlib/ZmPLock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZtPlatform.hh>
-#include <zlib/ZiCSV.hh>
-#include <zlib/ZiFileTxStream.hh>
-#include <zlib/ZiHashTune.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmLHash.hh>
+#include <zof/ZmPLock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZtPlatform.hh>
+#include <zof/ZiCSV.hh>
+#include <zof/ZiFileTxStream.hh>
+#include <zof/ZiHashTune.hh>
 
 #include "zhashtune.hh"
 

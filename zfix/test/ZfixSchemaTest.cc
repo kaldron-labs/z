@@ -5,8 +5,8 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 // Compilation fixtures: case 0 must compile, cases 1–38 must fail.
-#include <zlib/ZtArray.hh>
-#include <zlib/Zfix.hh>
+#include <zof/ZtArray.hh>
+#include <zof/Zfix.hh>
 
 struct Child {
   int	n;
@@ -158,7 +158,7 @@ struct Entries : ZtArray<Entry, ZtArrayHeapID<"Zfix.Schema">> {
 };
 
 #if ZFIX_SCHEMA_CASE == 10
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuUnion.hh>
 struct Choice : ZuUnion<Entry> {
   ZuDerive_(Choice, (ZuUnion<Entry>));
 friend Zfix::Fmt::AsUnion Zfix_Fmt(Choice *);

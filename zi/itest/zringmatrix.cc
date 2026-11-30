@@ -17,15 +17,15 @@
 #include <iostream>
 
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmRing.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmRing.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 #include "ZiTestResidue.hh"
 
 using namespace ZuTestUtil;

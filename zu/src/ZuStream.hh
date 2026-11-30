@@ -11,20 +11,20 @@
 #define ZuStream_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuStringFn.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuUTF.hh>
-#include <zlib/ZuEquiv.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuAlt.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuStringFn.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuUTF.hh>
+#include <zof/ZuEquiv.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuAlt.hh>
 
 template <typename Char_>
 class ZuStream_ : public ZuSpan<Char_> {

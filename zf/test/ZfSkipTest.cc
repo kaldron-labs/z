@@ -4,18 +4,18 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZfASN1.hh>
-#include <zlib/ZfCBOR.hh>
-#include <zlib/ZfCf.hh>
-#include <zlib/ZfCLI.hh>
-#include <zlib/ZfCSV.hh>
-#include <zlib/ZfDBUS.hh>
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZfTOML.hh>
-#include <zlib/ZfURI.hh>
-#include <zlib/ZfYAML.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZfASN1.hh>
+#include <zof/ZfCBOR.hh>
+#include <zof/ZfCf.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/ZfCSV.hh>
+#include <zof/ZfDBUS.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZfTOML.hh>
+#include <zof/ZfURI.hh>
+#include <zof/ZfYAML.hh>
 
 using namespace ZuTestUtil;
 

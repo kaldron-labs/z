@@ -6,14 +6,14 @@
 
 #include <thread>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmPLock.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmCondition.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmPLock.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmCondition.hh>
 
 using namespace ZuTestUtil;
 

@@ -10,23 +10,23 @@
 #define ZiIP_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZuPrint.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZuPrint.hh>
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZtEnum.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZtEnum.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiPlatform.hh>
+#include <zof/ZiPlatform.hh>
 
 class ZiIP;
 

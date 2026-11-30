@@ -8,9 +8,9 @@
 
 #include <float.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/ZuArray.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/ZuArray.hh>
 
 ZuAssert((ZuIsSame<ZuByteSwap<ZuByteSwap<uint32_t>>, uint32_t>{}));
 ZuAssert((ZuIsSame<ZuByteSwap<ZuByteSwap<ZuBox<uint32_t>>>,

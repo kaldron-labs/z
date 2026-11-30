@@ -10,20 +10,20 @@
 #define ZutcpAlloc_HH
 
 #ifndef ZutcpLib_HH
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
-#include <zlib/ZutcpIP.hh>
+#include <zof/ZutcpIP.hh>
 
 namespace Zutcp {
 

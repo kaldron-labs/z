@@ -10,13 +10,13 @@
 #define ZdbusCatalog_HH
 
 #ifndef ZdbusLib_HH
-#include <zlib/ZdbusLib.hh>
+#include <zof/ZdbusLib.hh>
 #endif
 
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZfDBUS.hh>
-#include <zlib/ZdbusAdapter.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZfDBUS.hh>
+#include <zof/ZdbusAdapter.hh>
 
 namespace Zdbus_ {
 

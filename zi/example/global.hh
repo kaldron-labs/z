@@ -4,11 +4,11 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmPLock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTimeInterval.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmPLock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTimeInterval.hh>
 
 class Global {
   Global() :

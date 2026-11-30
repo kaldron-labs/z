@@ -4,51 +4,51 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/zumd_oidc.hh>
-#include <zlib/zumd_db.hh>
-#include <zlib/zumd_identity_db.hh>
-#include <zlib/zumd_provider_db.hh>
-#include <zlib/zumd_saga_external_projection.hh>
+#include <zof/zumd_oidc.hh>
+#include <zof/zumd_db.hh>
+#include <zof/zumd_identity_db.hh>
+#include <zof/zumd_provider_db.hh>
+#include <zof/zumd_saga_external_projection.hh>
 
 #include <limits.h>
 #include <string.h>
 
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuBase64URL.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuBase64URL.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZhttpDiscovery.hh>
-#include <zlib/ZfURI.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZhttpDiscovery.hh>
+#include <zof/ZfURI.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmPQueue.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmPQueue.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmScheduler.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiRx.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiResolver.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiRx.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiResolver.hh>
 
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpNative.hh>
-#include <zlib/ZhttpURL.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpNative.hh>
+#include <zof/ZhttpURL.hh>
 
-#include <zlib/ZrestClient.hh>
+#include <zof/ZrestClient.hh>
 
-#include <zlib/ZtlsMD.hh>
-#include <zlib/ZtlsCOSE.hh>
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZtlsMD.hh>
+#include <zof/ZtlsCOSE.hh>
+#include <zof/ZtlsRandom.hh>
 
 namespace Zum {
 

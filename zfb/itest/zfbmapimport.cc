@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZfbReflect.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZfbReflect.hh>
 #include "zfbmap_base.hh"
 #include "zfbmap_user.hh"
 #include "zfbmap_base.hh"

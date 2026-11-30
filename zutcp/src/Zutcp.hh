@@ -10,7 +10,7 @@
 #define Zutcp_HH
 
 #ifndef ZutcpLib_HH
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 #endif
 
 #ifndef ZutcpPassiveCacheSize
@@ -23,39 +23,39 @@
 
 #include <stdint.h>
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuTime.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmTime.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmTime.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/Zpkt.hh>
-#include <zlib/ZpktEnv.hh>
+#include <zof/Zpkt.hh>
+#include <zof/ZpktEnv.hh>
 
-#include <zlib/ZutcpAlloc.hh>
-#include <zlib/ZutcpChecksum.hh>
-#include <zlib/ZutcpIP.hh>
-#include <zlib/ZutcpISN.hh>
-#include <zlib/ZutcpOptions.hh>
-#include <zlib/ZutcpTFO.hh>
+#include <zof/ZutcpAlloc.hh>
+#include <zof/ZutcpChecksum.hh>
+#include <zof/ZutcpIP.hh>
+#include <zof/ZutcpISN.hh>
+#include <zof/ZutcpOptions.hh>
+#include <zof/ZutcpTFO.hh>
 
 namespace Zutcp_ {
   class CliCxn;

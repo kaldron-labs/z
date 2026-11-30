@@ -10,12 +10,12 @@
 #define ZtlsAlg_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
 #include <openssl/types.h>
 
-#include <zlib/ZtEnum.hh>
+#include <zof/ZtEnum.hh>
 
 namespace Ztls {
 

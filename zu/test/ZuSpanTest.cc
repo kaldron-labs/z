@@ -4,9 +4,9 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
 
 struct IntSink {
   enum { Cap = 8 };

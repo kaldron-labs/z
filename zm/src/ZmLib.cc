@@ -6,11 +6,11 @@
 
 // Z Multithreading Library
 
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 
 ZmExtern const char ZmLib[] = "@(#) Z Multithreading Library v" Z_VERNAME;
 
 // force DLL inclusion of ZmBackoff and ZmTimeout
 
-#include <zlib/ZmBackoff.hh>
-#include <zlib/ZmTimeout.hh>
+#include <zof/ZmBackoff.hh>
+#include <zof/ZmTimeout.hh>

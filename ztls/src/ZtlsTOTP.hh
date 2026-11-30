@@ -10,15 +10,15 @@
 #define ZtlsTOTP_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
 #include <stdlib.h>
 
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZtlsHMAC.hh>
+#include <zof/ZtlsHMAC.hh>
 
 namespace Ztls::TOTP {
 

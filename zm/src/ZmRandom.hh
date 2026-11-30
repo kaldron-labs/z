@@ -70,7 +70,7 @@
 #define ZmRandom_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 #include <limits.h>
@@ -79,10 +79,10 @@
 #include <stdio.h>
 #endif
 
-#include <zlib/ZuInt.hh>
+#include <zof/ZuInt.hh>
 
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmTime.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmTime.hh>
 
 class ZmAPI ZmRandom {
 public:
@@ -283,7 +283,7 @@ protected:
       { return m ^ (mixBits(s0,s1)>>1) ^ (-(int32_t)loBit(s1) & 0x9908b0df); }
 };
 
-#include <zlib/ZmCleanup.hh>
+#include <zof/ZmCleanup.hh>
 
 class ZmAPI ZmRand : public ZmObject, public ZmRandom {
   ZmRand(const ZmRand &) = delete;

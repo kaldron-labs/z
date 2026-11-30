@@ -10,25 +10,25 @@
 #define ZhttpQPack_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuString.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuString.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmLHash.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmLHash.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZiAssert.hh>
+#include <zof/ZiAssert.hh>
 
-#include <zlib/ZhttpCompression.hh>
+#include <zof/ZhttpCompression.hh>
 
 namespace Zhttp {
 

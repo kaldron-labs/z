@@ -14,12 +14,12 @@
 #include <iostream>
 #include <iomanip>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuDerive.hh>
 
 using namespace ZuTestUtil;
 

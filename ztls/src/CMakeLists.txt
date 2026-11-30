@@ -85,5 +85,5 @@ z_target_build_options(ztotp)
 target_link_libraries(ztotp PRIVATE Ztls)
 z_install_programs(ztotp)
 install(FILES engine/LICENSE.Apache-2.0 engine/NOTICE.txt
-  DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/libzframework-tls"
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/libzof-tls"
   COMPONENT runtime-tls)

@@ -28,19 +28,19 @@
 #define Zdf_HH
 
 #ifndef ZdfLib_HH
-#include <zlib/ZdfLib.hh>
+#include <zof/ZdfLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuUnroll.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZdfTypes.hh>
-#include <zlib/ZdfSchema.hh>
-#include <zlib/ZdfCompress.hh>
-#include <zlib/ZdfSeries.hh>
+#include <zof/ZdfTypes.hh>
+#include <zof/ZdfSchema.hh>
+#include <zof/ZdfCompress.hh>
+#include <zof/ZdfSeries.hh>
 
 namespace Zdf {
 

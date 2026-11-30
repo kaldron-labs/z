@@ -4,10 +4,10 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZmAssert.hh>
+#include <zof/ZmAssert.hh>
 
-#include <zlib/ZpktPool.hh>
-#include <zlib/ZpktUMem.hh>
+#include <zof/ZpktPool.hh>
+#include <zof/ZpktUMem.hh>
 
 namespace Zpkt::Xdp {
 

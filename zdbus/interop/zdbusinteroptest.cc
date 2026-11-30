@@ -13,13 +13,13 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmLHash.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZdbusClient.hh>
-#include <zlib/ZdbusServer.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmLHash.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZdbusClient.hh>
+#include <zof/ZdbusServer.hh>
 
 #include "ZfMapTest.hh"
 #include "../util/zdbustesttool.hh"

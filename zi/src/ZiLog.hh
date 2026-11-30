@@ -25,31 +25,31 @@
 #define ZiLog_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmBackTrace.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmCleanup.hh>
-#include <zlib/ZmQueue.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZuTime.hh>
-#include <zlib/ZmRing.hh>
-#include <zlib/ZmRingFn.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmBackTrace.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmCleanup.hh>
+#include <zof/ZmQueue.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZmRing.hh>
+#include <zof/ZmRingFn.hh>
 
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiCSV.hh>
-#include <zlib/ZiProgram.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiCSV.hh>
+#include <zof/ZiProgram.hh>
 
 class ZiLog;
 

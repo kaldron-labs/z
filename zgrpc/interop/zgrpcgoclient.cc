@@ -6,10 +6,10 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZiResolver.hh>
-#include <zlib/ZgrpcClient.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZiResolver.hh>
+#include <zof/ZgrpcClient.hh>
 
 #include "zgrpcmatrix.hh"
 

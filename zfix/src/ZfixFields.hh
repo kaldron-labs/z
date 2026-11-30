@@ -10,10 +10,10 @@
 #define ZfixFields_HH
 
 #ifndef ZfixFmtLib_HH
-#include <zlib/ZfixFmtLib.hh>
+#include <zof/ZfixFmtLib.hh>
 #endif
 
-#include <zlib/ZfixFmt.hh>
+#include <zof/ZfixFmt.hh>
 
 namespace Zfix {
 

@@ -6,11 +6,11 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/Ztcp.hh>
+#include <zof/Ztcp.hh>
 
 using namespace ZuTestUtil;
 

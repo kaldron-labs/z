@@ -11,8 +11,8 @@
 #define IOBaseline_HH
 
 #include <flatbuffers/flatbuffers.h>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZiIOBuf.hh>
 
 namespace Bench {
 

@@ -10,22 +10,22 @@
 #define ZdbusConnection_HH
 
 #ifndef ZdbusLib_HH
-#include <zlib/ZdbusLib.hh>
+#include <zof/ZdbusLib.hh>
 #endif
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZiEventLoop.hh>
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZiEventLoop.hh>
+#include <zof/ZiIOBuf.hh>
 
-#include <zlib/ZdbusAddress.hh>
+#include <zof/ZdbusAddress.hh>
 
-#include <zlib/ZdbusAuth.hh>
-#include <zlib/ZdbusEnvelope.hh>
+#include <zof/ZdbusAuth.hh>
+#include <zof/ZdbusEnvelope.hh>
 
 namespace Zdbus_ {
 

@@ -10,12 +10,12 @@
 #define ZdbusServer_HH
 
 #ifndef ZdbusLib_HH
-#include <zlib/ZdbusLib.hh>
+#include <zof/ZdbusLib.hh>
 #endif
 
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/Zdbus.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZmHash.hh>
+#include <zof/Zdbus.hh>
 
 namespace Zdbus_ {
 

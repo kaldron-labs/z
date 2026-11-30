@@ -4,17 +4,17 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZdbPQ.hh>
+#include <zof/ZdbPQ.hh>
 
 
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZmDemangle.hh>
+#include <zof/ZmDemangle.hh>
 
-#include <zlib/ZtCase.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZtCase.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
 namespace ZdbPQ {
 

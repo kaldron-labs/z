@@ -4,14 +4,14 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/zumd_session.hh>
-#include <zlib/zumd_identity_db.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/zumd_session.hh>
+#include <zof/zumd_identity_db.hh>
 
-#include <zlib/zumd_oauth.hh>
+#include <zof/zumd_oauth.hh>
 
-#include <zlib/ZuBase64URL.hh>
+#include <zof/ZuBase64URL.hh>
 
 namespace Zum {
 

@@ -14,11 +14,11 @@
 #include <rte_ethdev.h>
 #include <rte_lcore.h>
 
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPLock.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPLock.hh>
 
 #include "ZpktDpdk.hh"
 

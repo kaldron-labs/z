@@ -6,9 +6,9 @@
 #include <string.h>
 #include <iostream>
 
-#include <zlib/ZpktEnv.hh>
+#include <zof/ZpktEnv.hh>
 #ifdef Z_PACKET_CHECK_UTCP
-#include <zlib/ZutcpChecksum.hh>
+#include <zof/ZutcpChecksum.hh>
 #endif
 
 static auto configuration(ZuCSpan path, bool dpdk)

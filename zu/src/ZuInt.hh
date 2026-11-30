@@ -10,7 +10,7 @@
 #define ZuInt_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 using int128_t = __int128_t;

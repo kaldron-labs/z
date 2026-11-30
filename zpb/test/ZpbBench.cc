@@ -7,16 +7,16 @@
 #include <string.h>
 #include <iostream>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZpbReflect.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZpbReflect.hh>
 
 static auto localBufAllocator()
 {

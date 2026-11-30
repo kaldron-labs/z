@@ -4,12 +4,12 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 
 #include <string.h>
 
-#include <zlib/ZtlsRandom.hh>
-#include <zlib/ZtlsHMAC.hh>
+#include <zof/ZtlsRandom.hh>
+#include <zof/ZtlsHMAC.hh>
 
 namespace Zquic {
 

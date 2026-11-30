@@ -13,28 +13,28 @@
 #define ZfYAML_HH
 
 #ifndef ZfLib_HH
-#include <zlib/ZfLib.hh>
+#include <zof/ZfLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmBackTrace.hh>
+#include <zof/ZmBackTrace.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfStruct.hh>
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZfTree.hh>
-#include <zlib/ZfTreeLoad.hh>
-#include <zlib/ZePlatform.hh>
+#include <zof/ZfStruct.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZfTree.hh>
+#include <zof/ZfTreeLoad.hh>
+#include <zof/ZePlatform.hh>
 
 ZuStructFacet(YAML);
 

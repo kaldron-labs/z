@@ -6,15 +6,15 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
 
-#include <zlib/ZtlsCxn.hh>
-#include <zlib/ZtlsHMAC.hh>
-#include <zlib/ZtlsMD.hh>
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZtlsCxn.hh>
+#include <zof/ZtlsHMAC.hh>
+#include <zof/ZtlsMD.hh>
+#include <zof/ZtlsRandom.hh>
 
 using namespace ZuTestUtil;
 

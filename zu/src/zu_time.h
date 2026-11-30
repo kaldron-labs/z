@@ -10,10 +10,10 @@
 #define zu_time_H
 
 #ifndef zu_lib_H
-#include <zlib/zu_lib.h>
+#include <zof/zu_lib.h>
 #endif
 
-#include <zlib/zu_decimal.h>
+#include <zof/zu_decimal.h>
 
 #ifdef __cplusplus
 extern "C" {

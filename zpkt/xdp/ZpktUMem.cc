@@ -12,11 +12,11 @@
 #include <unistd.h>
 #include <linux/bpf.h>
 
-#include <zlib/ZmAssert.hh>
+#include <zof/ZmAssert.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZpktUMem.hh>
+#include <zof/ZpktUMem.hh>
 
 namespace Zpkt::Xdp {
 

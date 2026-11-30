@@ -6,6 +6,6 @@
 
 // Z Protocol Buffers library
 
-#include <zlib/ZpbLib.hh>
+#include <zof/ZpbLib.hh>
 
 ZpbExtern const char ZpbLib[] = "@(#) Z Protocol Buffers Library v" Z_VERNAME;

@@ -6,6 +6,6 @@
 
 // Z data format library
 
-#include <zlib/ZfLib.hh>
+#include <zof/ZfLib.hh>
 
 ZfExtern const char ZfLib[] = "@(#) Z Data Format Library v" Z_VERNAME;

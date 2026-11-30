@@ -9,13 +9,13 @@
 #include <linux/netdev.h>
 #include <linux/rtnetlink.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/Zpkt.hh>
-#include <zlib/ZpktNif.hh>
-#include <zlib/ZpktTx.hh>
-#include <zlib/ZpktUMem.hh>
-#include <zlib/ZpktPool.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZtArray.hh>
+#include <zof/Zpkt.hh>
+#include <zof/ZpktNif.hh>
+#include <zof/ZpktTx.hh>
+#include <zof/ZpktUMem.hh>
+#include <zof/ZpktPool.hh>
 
 using namespace ZuTestUtil;
 using namespace Zpkt::Xdp;

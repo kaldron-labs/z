@@ -10,11 +10,11 @@
 #define ZmCacheStats_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuPrint.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuPrint.hh>
 
 struct ZmCacheStats {
   unsigned	size;

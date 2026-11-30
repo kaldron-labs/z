@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 project(ZConanConsumer LANGUAGES CXX)
 
-find_package(ZFramework CONFIG REQUIRED COMPONENTS u)
+find_package(zof CONFIG REQUIRED COMPONENTS u)
 add_executable(z-conan-consumer main.cc)
 target_link_libraries(z-conan-consumer PRIVATE Z::u)
 if(TARGET Z::m)

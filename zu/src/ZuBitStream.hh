@@ -12,10 +12,10 @@
 #define ZuBitStream_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuTuple.hh>
 
 namespace ZuBitStream {
 

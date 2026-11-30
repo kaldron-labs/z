@@ -30,7 +30,7 @@ set(zumd_headers
 )
 list(APPEND zumd_headers zumd_daemon.hh)
 foreach(header IN LISTS zumd_headers)
-  configure_file("${CMAKE_CURRENT_LIST_DIR}/${header}" "${Z_BUILD_INCLUDE}/zlib/${header}" COPYONLY)
+  configure_file("${CMAKE_CURRENT_LIST_DIR}/${header}" "${Z_BUILD_INCLUDE}/zof/${header}" COPYONLY)
 endforeach()
 
 set(zumd_sources

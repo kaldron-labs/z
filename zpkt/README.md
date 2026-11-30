@@ -3,8 +3,8 @@
 Zpkt supplies raw Ethernet I/O on Linux through five loadable backends. It
 provides packet pools, burst submission and completion, and named interfaces
 through `Zpkt::Env`. Applications link common `libZpkt`, `libZi`, and their
-framework dependencies. Include `<zlib/ZpktEnv.hh>` for construction and
-`<zlib/Zpkt.hh>` for device operations. [Interface contract](INTERFACE.md)
+framework dependencies. Include `<zof/ZpktEnv.hh>` for construction and
+`<zof/Zpkt.hh>` for device operations. [Interface contract](INTERFACE.md)
 
 [Zutcp](../zutcp/README.md) provides user-mode TCP/IP and UDP over these
 adapters. [Zquic](../zquic/README.md) can use the Zutcp UDP provider through

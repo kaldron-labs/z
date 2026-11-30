@@ -4,16 +4,16 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/zumd_discovery.hh>
-#include <zlib/zumd_key_db.hh>
+#include <zof/zumd_discovery.hh>
+#include <zof/zumd_key_db.hh>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZmRBTree.hh>
+#include <zof/ZmRBTree.hh>
 
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZfURI.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZfURI.hh>
 namespace Zum {
 
 using ScopeIndex = ZmRBTree<ZuCSpan,

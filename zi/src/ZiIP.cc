@@ -6,14 +6,14 @@
 
 // IP address
 
-#include <zlib/ZiIP.hh>
+#include <zof/ZiIP.hh>
 
 #include <string.h>
 
-#include <zlib/Zu_aton.hh>
-#include <zlib/ZuUTF.hh>
+#include <zof/Zu_aton.hh>
+#include <zof/ZuUTF.hh>
 
-#include <zlib/ZiResolver.hh>
+#include <zof/ZiResolver.hh>
 
 ZtEnumImplNS(ZiIPType);
 

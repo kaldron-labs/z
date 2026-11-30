@@ -11,17 +11,17 @@
 #include <unistd.h>
 #endif
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmPlatform.hh>
+#include <zof/ZmPlatform.hh>
 
-#include <zlib/ZfCLI.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiDaemon.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiPIDFile.hh>
+#include <zof/ZiDaemon.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiPIDFile.hh>
 
 #include "ZiTestResidue.hh"
 

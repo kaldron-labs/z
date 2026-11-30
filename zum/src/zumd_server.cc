@@ -4,24 +4,24 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/zumd_server.hh>
-#include <zlib/zumd_identity_db.hh>
-#include <zlib/zumd_app_db.hh>
-#include <zlib/zumd_key_db.hh>
+#include <zof/zumd_server.hh>
+#include <zof/zumd_identity_db.hh>
+#include <zof/zumd_app_db.hh>
+#include <zof/zumd_key_db.hh>
 
-#include <zlib/ZuBase64URL.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuICmp.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuBase64URL.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuICmp.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/ZmPolymorph.hh>
+#include <zof/ZmPolymorph.hh>
 
-#include <zlib/ZtlsHMAC.hh>
-#include <zlib/ZtlsMD.hh>
-#include <zlib/ZtlsSec.hh>
+#include <zof/ZtlsHMAC.hh>
+#include <zof/ZtlsMD.hh>
+#include <zof/ZtlsSec.hh>
 
 namespace Zum {
 

@@ -10,15 +10,15 @@
 #define ZfixRaw_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZiTx.hh>
-#include <zlib/ZfixLib.hh>
+#include <zof/ZiTx.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZfixContext.hh>
-#include <zlib/ZfixIOBuf.hh>
-#include <zlib/ZfixLink.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZfixContext.hh>
+#include <zof/ZfixIOBuf.hh>
+#include <zof/ZfixLink.hh>
 
 namespace Zfix {
 

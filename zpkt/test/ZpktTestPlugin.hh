@@ -8,7 +8,7 @@
 
 #ifndef ZpktTestPlugin_HH
 #define ZpktTestPlugin_HH
-#include <zlib/Zpkt.hh>
+#include <zof/Zpkt.hh>
 namespace ZpktTest {
 struct Stats {
   unsigned queries = 0, creates = 0, finals = 0, destroys = 0;

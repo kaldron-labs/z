@@ -6,8 +6,8 @@
 
 #include <iostream>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZdfStats.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZdfStats.hh>
 
 using namespace ZuTestUtil;
 

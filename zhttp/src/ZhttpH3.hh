@@ -10,26 +10,26 @@
 #define ZhttpH3_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/Zu_aton.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/Zu_aton.hh>
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmRandom.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmRandom.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZhttpCore.hh>
-#include <zlib/ZhttpFields.hh>
+#include <zof/ZhttpCore.hh>
+#include <zof/ZhttpFields.hh>
 #include "ZhttpFieldImpl.hh"
 #include "ZhttpNative.hh"
-#include <zlib/ZhttpQPack.hh>
-#include <zlib/ZhttpTransport.hh>
+#include <zof/ZhttpQPack.hh>
+#include <zof/ZhttpTransport.hh>
 
 namespace Zhttp {
 

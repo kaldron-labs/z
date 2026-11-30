@@ -8,13 +8,13 @@
 
 #include <iostream>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuDemangle.hh>
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuDemangle.hh>
+#include <zof/ZuDerive.hh>
 
 using namespace ZuTestUtil;
 

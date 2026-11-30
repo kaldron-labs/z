@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/zumd_saga_key_binding.hh>
-#include <zlib/zumd_identity_db.hh>
+#include <zof/zumd_saga_key_binding.hh>
+#include <zof/zumd_identity_db.hh>
 
 namespace Zum {
 

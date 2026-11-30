@@ -12,27 +12,27 @@
 #define Zhttp_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuFmt.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuStream.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZiAssert.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZhttpCore.hh>
-#include <zlib/ZhttpFields.hh>
-#include <zlib/ZhttpProfiles.hh>
-#include <zlib/ZhttpConfig.hh>
-#include <zlib/ZhttpURL.hh>
-#include <zlib/ZhttpTransport.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuFmt.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuStream.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZiAssert.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZhttpCore.hh>
+#include <zof/ZhttpFields.hh>
+#include <zof/ZhttpProfiles.hh>
+#include <zof/ZhttpConfig.hh>
+#include <zof/ZhttpURL.hh>
+#include <zof/ZhttpTransport.hh>
 
 namespace Zhttp {
 

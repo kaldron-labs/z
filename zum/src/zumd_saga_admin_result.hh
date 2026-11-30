@@ -7,7 +7,7 @@
 #ifndef zumd_saga_admin_result_HH
 #define zumd_saga_admin_result_HH
 
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmHeap.hh>
 
 namespace Zum {
 

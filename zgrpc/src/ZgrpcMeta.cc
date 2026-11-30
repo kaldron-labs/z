@@ -5,10 +5,10 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <limits.h>
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuPercent.hh>
-#include <zlib/ZgrpcMeta.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuPercent.hh>
+#include <zof/ZgrpcMeta.hh>
 
 namespace Zgrpc {
 

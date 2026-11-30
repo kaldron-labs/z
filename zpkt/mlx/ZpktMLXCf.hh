@@ -10,12 +10,12 @@
 #define ZpktMLXCf_HH
 
 #ifndef ZpktLib_HH
-#include <zlib/ZpktLib.hh>
+#include <zof/ZpktLib.hh>
 #endif
 
-#include <zlib/ZmHash.hh>
-#include <zlib/ZfCf.hh>
-#include <zlib/Zpkt.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZfCf.hh>
+#include <zof/Zpkt.hh>
 
 namespace Zpkt::Mlx {
 

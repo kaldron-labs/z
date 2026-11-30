@@ -9,7 +9,7 @@
 #ifndef ZwsLib_HH
 #define ZwsLib_HH
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #ifdef _WIN32
 

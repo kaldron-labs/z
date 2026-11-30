@@ -10,13 +10,13 @@
 #define zumd_jwt_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZuArray.hh>
+#include <zof/ZuArray.hh>
 
-#include <zlib/zumd.hh>
-#include <zlib/ZumJWTVerify.hh>
+#include <zof/zumd.hh>
+#include <zof/ZumJWTVerify.hh>
 
 namespace Ztls { class Random; }
 

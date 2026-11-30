@@ -7,10 +7,10 @@
 #include <iostream>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/Zutcp.hh>
-#include <zlib/ZutcpChecksum.hh>
+#include <zof/Zutcp.hh>
+#include <zof/ZutcpChecksum.hh>
 
 #include "ZutcpTestMxPlugin.hh"
 

@@ -10,25 +10,25 @@
 #define ZfDBUS_HH
 
 #ifndef ZfLib_HH
-#include <zlib/ZfLib.hh>
+#include <zof/ZfLib.hh>
 #endif
 
 #include <string.h>
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuIntrin.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/ZuFP.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZfStruct.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuIntrin.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/ZuFP.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZfStruct.hh>
 
 ZuStructFacet(DBUS);
 

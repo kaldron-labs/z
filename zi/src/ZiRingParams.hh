@@ -10,16 +10,16 @@
 #define ZiRingParams_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
 #include <limits.h>
 
-#include <zlib/ZmRing.hh>
+#include <zof/ZmRing.hh>
 
-#include <zlib/ZiPlatform.hh>
+#include <zof/ZiPlatform.hh>
 
-#include <zlib/ZfCf.hh>
+#include <zof/ZfCf.hh>
 
 namespace ZiRing_ {
 

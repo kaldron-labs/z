@@ -3,7 +3,7 @@
 Zt supplies dynamically sized arrays and strings, scratch storage, regular
 expressions, bitmaps/windows, text formatting, time-zone and platform utilities.
 It builds on Zu's traits and views and Zm's allocators. Include individual
-headers such as `<zlib/ZtString.hh>` and link `libZt` with its dependencies.
+headers such as `<zof/ZtString.hh>` and link `libZt` with its dependencies.
 
 ## Arrays and strings
 
@@ -11,8 +11,8 @@ headers such as `<zlib/ZtString.hh>` and link `libZt` with its dependencies.
 Z's stream formatting syntax:
 
 ```cpp
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
 
 ZtArray<unsigned> values;
 values.push(7);
@@ -41,8 +41,8 @@ object. Both let ordinary container operations use initial storage before
 falling back to allocation when growth requires it.
 
 ```cpp
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZtString.hh>
 
 void format(unsigned value) {
   auto text = ZtScratch(ZtString<>, 64);
@@ -62,8 +62,8 @@ cover growth, copy/move behavior and element lifetime.
 `s()`/`sg()` substitute once/globally, and `split()` separates text.
 
 ```cpp
-#include <zlib/ZtRegex.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtRegex.hh>
+#include <zof/ZtString.hh>
 
 ZtString<> path{"/foo/bar"};
 const auto &separator = ZtREGEX("/");

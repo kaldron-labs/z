@@ -10,7 +10,7 @@
 #define ZrlTerminal_HH
 
 #ifndef ZrlLib_HH
-#include <zlib/ZrlLib.hh>
+#include <zof/ZrlLib.hh>
 #endif
 
 #include <string.h>
@@ -34,22 +34,22 @@
 #include <unistd.h>	// for isatty
 #endif
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuUTF.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuRef.hh>
-#include <zlib/ZuPolymorph.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuUTF.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuRef.hh>
+#include <zof/ZuPolymorph.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmScheduler.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZrlTerminfo.hh>
-#include <zlib/ZrlLine.hh>
-#include <zlib/ZrlTypes.hh>
+#include <zof/ZrlTerminfo.hh>
+#include <zof/ZrlLine.hh>
+#include <zof/ZrlTypes.hh>
 
 namespace Zrl {
 

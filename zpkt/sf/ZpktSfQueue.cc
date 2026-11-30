@@ -11,7 +11,7 @@
 #include <etherfabric/capabilities.h>
 #include <etherfabric/efct_vi.h>
 
-#include <zlib/ZmAssert.hh>
+#include <zof/ZmAssert.hh>
 
 #include "ZpktSfCf.hh"
 #include "ZpktSfQueue.hh"

@@ -6,11 +6,11 @@ requirements below remain the completion criteria; this document alone does
 not certify their current status.
 
 Build `zgrpc` as a traditional Z shared library, `libZgrpc`, with installed
-`<zlib/Zgrpc*.hh>` headers and the `Zgrpc` namespace. It supplies typed RPC
+`<zof/Zgrpc*.hh>` headers and the `Zgrpc` namespace. It supplies typed RPC
 contracts, client builders, server dispatch, streaming, metadata and completion
 over `Zhttp` HTTP/2 and HTTP/3. The standalone [zpb module](zpb/README.md)
 provides the sole production protobuf codec, `Zpb`, through `libZpb` and
-`<zlib/Zpb.hh>`. `zf` supplies field metadata; the protobuf codec and reflection
+`<zof/Zpb.hh>`. `zf` supplies field metadata; the protobuf codec and reflection
 belong to `zpb`.
 Neither the canonical gRPC runtime nor libprotobuf is a dependency.
 
@@ -226,8 +226,8 @@ operations valid for the role and kind. CRTP defaults are no-ops where safe;
 missing mandatory dispatch must fail compilation.
 
 ```cpp
-#include <zlib/Zpb.hh>
-#include <zlib/Zgrpc.hh>
+#include <zof/Zpb.hh>
+#include <zof/Zgrpc.hh>
 
 struct LookupReq { uint64_t id; };
 ZfStruct(, (LookupReq, PB),
@@ -786,7 +786,7 @@ their necessary drain events. No new grace-period policy is required.
 Applications supply Zpb message types/facets and method descriptors matching
 the peer's protobuf schema. Runtime dispatch uses native `ZfStruct` PB mappings
 and method descriptors. The [zpb module](zpb/README.md) provides
-`Zpb::Reflect::exportSchema` in `<zlib/ZpbReflect.hh>` for native message schemas.
+`Zpb::Reflect::exportSchema` in `<zof/ZpbReflect.hh>` for native message schemas.
 Reflection also links through `libZpb`; it is not a runtime dispatch dependency.
 Service-schema export and service generation are outside this library's
 requirements. Interoperability fixtures supply matching `.proto` service

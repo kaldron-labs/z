@@ -10,28 +10,28 @@
 #define ZfixLink_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmRingFn.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZiAssert.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZfixContext.hh>
-#include <zlib/ZfixIOBuf.hh>
-#include <zlib/ZfixLinkTx.hh>
-#include <zlib/ZfixDispatch.hh>
-#include <zlib/ZfixRx.hh>
-#include <zlib/ZfixRxFramer.hh>
-#include <zlib/ZfixWire.hh>
-#include <zlib/ZfixWork.hh>
-#include <zlib/ZfixIngress.hh>
-#include <zlib/ZfixTrace.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmRingFn.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZiAssert.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZfixContext.hh>
+#include <zof/ZfixIOBuf.hh>
+#include <zof/ZfixLinkTx.hh>
+#include <zof/ZfixDispatch.hh>
+#include <zof/ZfixRx.hh>
+#include <zof/ZfixRxFramer.hh>
+#include <zof/ZfixWire.hh>
+#include <zof/ZfixWork.hh>
+#include <zof/ZfixIngress.hh>
+#include <zof/ZfixTrace.hh>
 
 namespace Zfix {
 

@@ -10,8 +10,8 @@
 
 #include <rte_mbuf.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmAssert.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmAssert.hh>
 
 #include "zpktdkfixture.hh"
 

@@ -10,46 +10,46 @@
 #define Zpb_HH
 
 #ifndef ZpbLib_HH
-#include <zlib/ZpbLib.hh>
+#include <zof/ZpbLib.hh>
 #endif
 
 #include <limits.h>
 #include <stdint.h>
 #include <string.h>
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuBitmap.hh>
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuIntrin.hh>
-#include <zlib/ZuSeq.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuStruct.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuBitmap.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuIntrin.hh>
+#include <zof/ZuSeq.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuStruct.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuUnroll.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmBitmap.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmBitmap.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtBitmap.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtBitmap.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfStruct.hh>
+#include <zof/ZfStruct.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiIP.hh>
-#include <zlib/ZiTxStream.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiIP.hh>
+#include <zof/ZiTxStream.hh>
 
 ZuStructFacet(PB);
 

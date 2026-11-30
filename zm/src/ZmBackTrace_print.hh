@@ -10,18 +10,18 @@
 #define ZmBackTrace_print_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 #ifndef ZmBackTrace__HH
-#include <zlib/ZmBackTrace_.hh>
+#include <zof/ZmBackTrace_.hh>
 #endif
 
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuArray.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuArray.hh>
 
-#include <zlib/ZuVStream.hh>
+#include <zof/ZuVStream.hh>
 
 ZmExtern void ZmBackTrace_print(ZuVStream &s, const ZmBackTrace &bt);
 

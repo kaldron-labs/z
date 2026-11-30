@@ -30,19 +30,19 @@
 #define ZiTxStream_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuPrint.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuPrint.hh>
 
-#include <zlib/ZmFn.hh>
+#include <zof/ZmFn.hh>
 
-#include <zlib/ZtEnum.hh>
+#include <zof/ZtEnum.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
 // ADL tag for streams accepting ownership of transmit buffers.
 inline ZuFalse ZiIsTxStream_(...);

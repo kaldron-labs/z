@@ -10,15 +10,15 @@
 #define ZpktAfpNif_HH
 
 #ifndef ZpktLib_HH
-#include <zlib/ZpktLib.hh>
+#include <zof/ZpktLib.hh>
 #endif
 
 #include <linux/if_packet.h>
 #include <sys/socket.h>
 
-#include <zlib/ZmLock.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/Zpkt.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZtArray.hh>
+#include <zof/Zpkt.hh>
 
 #include "ZpktAfpCf.hh"
 #include "ZpktAfpPool.hh"

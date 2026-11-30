@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/zumd_request.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/zumd_request.hh>
 
 namespace Zum {
 

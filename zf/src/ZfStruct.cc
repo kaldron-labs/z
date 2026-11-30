@@ -7,7 +7,7 @@
 
 // ZfStruct
 
-#include <zlib/ZfStruct.hh>
+#include <zof/ZfStruct.hh>
 
 ZtEnumImplNS(ZfFieldTC);
 ZtEnumImplNS(ZfVFieldProp);

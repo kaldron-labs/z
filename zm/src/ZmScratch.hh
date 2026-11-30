@@ -15,23 +15,23 @@
 #define ZmScratch_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 #include <iterator>
 #include <limits.h>
 
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuArrayFn.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuUTF.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuAlt.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuArrayFn.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuUTF.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuAlt.hh>
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmStackAvail.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmStackAvail.hh>
 
 template <typename> struct ZmScratch_Print { };
 template <> struct ZmScratch_Print<char> {

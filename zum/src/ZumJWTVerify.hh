@@ -10,13 +10,13 @@
 #define ZumJWTVerify_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
 
-#include <zlib/ZumTypes.hh>
+#include <zof/ZumTypes.hh>
 
 namespace Zum {
 

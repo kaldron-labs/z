@@ -10,9 +10,9 @@
 #include <openssl/hmac.h>
 #include <openssl/rand.h>
 
-#include <zlib/ZmAssert.hh>
+#include <zof/ZmAssert.hh>
 
-#include <zlib/ZutcpTFO.hh>
+#include <zof/ZutcpTFO.hh>
 
 namespace Zutcp {
 

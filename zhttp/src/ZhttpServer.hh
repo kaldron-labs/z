@@ -10,14 +10,14 @@
 #define ZhttpServer_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
-#include <zlib/ZuObjectTraits.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmNode.hh>
-#include <zlib/ZiTx.hh>
-#include <zlib/Zhttp.hh>
+#include <zof/ZuObjectTraits.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmNode.hh>
+#include <zof/ZiTx.hh>
+#include <zof/Zhttp.hh>
 
 namespace Zhttp {
 

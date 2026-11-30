@@ -8,9 +8,9 @@
 #ifndef ZmRingWaitTest_HH
 #define ZmRingWaitTest_HH
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTime.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTime.hh>
 
 class ZmRing_Breakpoint {
 public:
@@ -28,7 +28,7 @@ private:
 };
 
 #define ZmRing_FUNCTEST
-#include <zlib/ZmRing.hh>
+#include <zof/ZmRing.hh>
 
 struct WaitCounts {
   ZmAtomic<unsigned> waits{0}, wakes{0};

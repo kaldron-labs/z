@@ -10,16 +10,16 @@
 #define ZGtkApp_HH
 
 #ifndef ZGtkLib_HH
-#include <zlib/ZGtkLib.hh>
+#include <zof/ZGtkLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZiPlatform.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmLock.hh>
+#include <zof/ZiPlatform.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmLock.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
 namespace ZGtk {
 

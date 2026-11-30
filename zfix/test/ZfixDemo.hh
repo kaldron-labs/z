@@ -7,14 +7,14 @@
 #ifndef ZfixDemo_HH
 #define ZfixDemo_HH
 
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZfJSON.hh>
-#include <zlib/Zfix.hh>
-#include <zlib/ZfixSession.hh>
-#include <zlib/ZfixTx.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/Zfix.hh>
+#include <zof/ZfixSession.hh>
+#include <zof/ZfixTx.hh>
 
 namespace ZfixDemo {
 

@@ -10,10 +10,10 @@
 #define ZuEquiv_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuNorm.hh>
+#include <zof/ZuNorm.hh>
 
 template <typename U1, typename U2>
 struct ZuEquiv : public ZuIsSame<ZuNorm<U1>, ZuNorm<U2>> { };

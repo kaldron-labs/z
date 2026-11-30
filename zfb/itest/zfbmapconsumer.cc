@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/Zfb.hh>
+#include <zof/Zfb.hh>
 #include "zfbmap_user.hh"
 
 bool mapConsume(const ZuBSpan &bytes)

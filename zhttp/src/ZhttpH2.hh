@@ -10,20 +10,20 @@
 #define ZhttpH2_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/Zu_aton.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/Zu_aton.hh>
 
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZhttpCore.hh>
-#include <zlib/ZhttpFields.hh>
-#include <zlib/ZhttpHPack.hh>
+#include <zof/ZhttpCore.hh>
+#include <zof/ZhttpFields.hh>
+#include <zof/ZhttpHPack.hh>
 #include "ZhttpFieldImpl.hh"
 #include "ZhttpNative.hh"
 

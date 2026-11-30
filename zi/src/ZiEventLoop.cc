@@ -17,10 +17,10 @@
 
 #endif // !_WIN32
 
-#include <zlib/ZiEventLoop.hh>
+#include <zof/ZiEventLoop.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiAssert.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiAssert.hh>
 
 namespace ZiEvent {
 

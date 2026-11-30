@@ -10,13 +10,13 @@
 #define ZgrpcFrame_HH
 
 #ifndef ZgrpcLib_HH
-#include <zlib/ZgrpcLib.hh>
+#include <zof/ZgrpcLib.hh>
 #endif
 
 #include <limits.h>
-#include <zlib/Zgrpc.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/Zpb.hh>
+#include <zof/Zgrpc.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/Zpb.hh>
 
 namespace Zgrpc {
 

@@ -4,7 +4,7 @@ Ztc exposes framework resource measurements and application health through a
 publisher, shared-memory transport, collector agent and authenticated hub.
 Publishers observe heaps, hashes, threads, queues, I/O and database resources;
 clients subscribe to the attributed telemetry through the hub. Include
-`<zlib/ZtcApp.hh>` for publication and link `libZtc` with its dependencies.
+`<zof/ZtcApp.hh>` for publication and link `libZtc` with its dependencies.
 
 ## Application publication
 

@@ -10,19 +10,19 @@
 #define ZumService_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuPtr.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuPtr.hh>
 
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZfJSON.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/ZumJWTVerify.hh>
-#include <zlib/ZumMgmt.hh>
+#include <zof/ZumJWTVerify.hh>
+#include <zof/ZumMgmt.hh>
 
 namespace Zum {
 

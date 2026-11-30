@@ -10,7 +10,7 @@
 #define ZmPlatform_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 // The scheduler is below Zi. Honor the I/O spin override in a whole-tree build.
@@ -36,7 +36,7 @@
 #include <process.h>
 #endif
 
-#include <zlib/ZuInt.hh>
+#include <zof/ZuInt.hh>
 #ifdef linux
 #include <sys/types.h>
 #include <linux/unistd.h>

@@ -9,14 +9,14 @@
 #ifndef ZumVaultService_HH
 #define ZumVaultService_HH
 
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 
-#include <zlib/ZtString.hh>
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/ZumVaultUtil.hh>
+#include <zof/ZumVaultUtil.hh>
 
 namespace ZumVaultService {
 

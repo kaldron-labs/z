@@ -10,8 +10,8 @@ from conan.tools.files import copy, unzip
 from conan.tools.gnu import PkgConfigDeps
 
 
-class ZFramework(ConanFile):
-    name = "zframework"
+class Zof(ConanFile):
+    name = "zof"
     license = (
         "MIT, BSD-3-Clause, Apache-2.0, "
         "GPL-3.0-or-later WITH GCC-exception-3.1, LicenseRef-IBM-HRL"
@@ -50,12 +50,12 @@ class ZFramework(ConanFile):
         if not archive:
             raise ConanInvalidConfiguration("Set Z_CONAN_SOURCE_ARCHIVE to the Z source archive")
         archive = Path(archive)
-        if not archive.is_file() or archive.name != f"zframework-{self.version}.tar.xz":
-            raise ConanInvalidConfiguration(f"Expected zframework-{self.version}.tar.xz")
+        if not archive.is_file() or archive.name != f"zof-{self.version}.tar.xz":
+            raise ConanInvalidConfiguration(f"Expected zof-{self.version}.tar.xz")
         copy(self, archive.name, archive.parent, self.export_sources_folder)
 
     def source(self):
-        unzip(self, f"zframework-{self.version}.tar.xz", strip_root=True)
+        unzip(self, f"zof-{self.version}.tar.xz", strip_root=True)
 
     def layout(self):
         cmake_layout(self, generator="Ninja")
@@ -122,19 +122,19 @@ class ZFramework(ConanFile):
         package = Path(self.package_folder)
         licenses = package / "licenses"
         copy(self, "LICENSE", self.source_folder, licenses)
-        for directory in (package / "share/doc").glob("libzframework-*"):
+        for directory in (package / "share/doc").glob("libzof-*"):
             if directory.is_dir():
                 copy(self, "*", directory, licenses / directory.name)
 
     def package_info(self):
         self.cpp_info.set_property("cmake_find_mode", "none")
-        self.cpp_info.builddirs = ["lib/cmake/ZFramework"]
-        metadata = Path(self.package_folder) / "lib/cmake/ZFramework/ZFrameworkLibraries.tsv"
+        self.cpp_info.builddirs = ["lib/cmake/zof"]
+        metadata = Path(self.package_folder) / "lib/cmake/zof/zofLibraries.tsv"
         for line in metadata.read_text().splitlines():
             component, library, dependencies = line.split("\t")
             info = self.cpp_info.components[component]
             info.libs = [library]
-            info.includedirs = ["include", "include/zlib"]
+            info.includedirs = ["include", "include/zof"]
             info.builddirs = self.cpp_info.builddirs
             info.requires = dependencies.split(",") if dependencies else []
             info.set_property("cmake_target_name", f"Z::{component}")

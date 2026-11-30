@@ -6,8 +6,8 @@
 
 #include <errno.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSemaphore.hh>
 #ifdef _WIN32
 #include <process.h>
 #else

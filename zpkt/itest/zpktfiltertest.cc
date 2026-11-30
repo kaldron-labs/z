@@ -9,18 +9,18 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuLib.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuLib.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
-#include <zlib/Zpkt.hh>
-#include <zlib/ZpktBPF.hh>
+#include <zof/Zpkt.hh>
+#include <zof/ZpktBPF.hh>
 
 #include "zpktfixture.hh"
 

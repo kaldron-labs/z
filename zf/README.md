@@ -1,7 +1,7 @@
 # Zf: Structured metadata and format adapters
 
 `zf` supplies field metadata, serialization, command-line binding, and
-configuration parsing. Include the installed headers as `<zlib/ZfJSON.hh>`
+configuration parsing. Include the installed headers as `<zof/ZfJSON.hh>`
 (and similarly for other components) and link with `libZf` and its framework
 dependencies. The library is not header-only.
 
@@ -20,7 +20,7 @@ defaults, bounds, keys, formatting, and type-erased runtime introspection.
 Describe an existing C++ type; the macro does not define its storage:
 
 ```cpp
-#include <zlib/ZfStruct.hh>
+#include <zof/ZfStruct.hh>
 
 struct Config {
   unsigned value = 4;
@@ -53,7 +53,7 @@ reorder, rename, or add format properties to a subset, include that format's
 header and render a facet explicitly:
 
 ```cpp
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfJSON.hh>
 
 ZfStructRender(, Config, JSON,
   value,
@@ -280,7 +280,7 @@ They share the scan, handler, and save pattern. With the original `Config`
 metadata above, explicitly select `Core`:
 
 ```cpp
-#include <zlib/ZfTOML.hh>
+#include <zof/ZfTOML.hh>
 
 auto parsed = ZfTOML::scan("value = 8\nrole = 'client'\n");
 if (parsed.p<0>() >= 0) {

@@ -12,7 +12,7 @@
 #include <windows.h>
 #endif
 
-#include <zlib/ZfCLI.hh>
+#include <zof/ZfCLI.hh>
 #include "ZiTestResidue.hh"
 #include "zflatcfixture.hh"
 

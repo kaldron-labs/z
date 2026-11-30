@@ -25,16 +25,16 @@
 #define ZmSingleton_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuObjectTraits.hh>
-#include <zlib/ZuLambdaTraits.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuObjectTraits.hh>
+#include <zof/ZuLambdaTraits.hh>
 
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmCleanup.hh>
-#include <zlib/ZmGlobal.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmCleanup.hh>
+#include <zof/ZmGlobal.hh>
 
 extern "C" {
   ZmExtern void ZmSingleton_ctor();

@@ -9,15 +9,15 @@
 #ifndef Zws_HH
 #define Zws_HH
 
-#include <zlib/ZwsLib.hh>
+#include <zof/ZwsLib.hh>
 
-#include <zlib/ZwsProtocol.hh>
-#include <zlib/ZwsURI.hh>
-#include <zlib/ZwsHandshake.hh>
-#include <zlib/ZwsTx.hh>
-#include <zlib/ZwsCodec.hh>
-#include <zlib/ZwsH1.hh>
-#include <zlib/ZwsExtended.hh>
-#include <zlib/ZwsHub.hh>
+#include <zof/ZwsProtocol.hh>
+#include <zof/ZwsURI.hh>
+#include <zof/ZwsHandshake.hh>
+#include <zof/ZwsTx.hh>
+#include <zof/ZwsCodec.hh>
+#include <zof/ZwsH1.hh>
+#include <zof/ZwsExtended.hh>
+#include <zof/ZwsHub.hh>
 
 #endif /* Zws_HH */

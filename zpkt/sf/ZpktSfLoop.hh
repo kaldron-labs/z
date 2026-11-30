@@ -10,10 +10,10 @@
 #define ZpktSfLoop_HH
 
 #ifndef ZpktLib_HH
-#include <zlib/ZpktLib.hh>
+#include <zof/ZpktLib.hh>
 #endif
 
-#include <zlib/ZmRing.hh>
+#include <zof/ZmRing.hh>
 
 #include "ZpktSfPool.hh"
 

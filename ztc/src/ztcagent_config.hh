@@ -10,24 +10,24 @@
 #define ztcagent_config_HH
 
 #ifndef ZtcLib_HH
-#include <zlib/ZtcLib.hh>
+#include <zof/ZtcLib.hh>
 #endif
 
 #include <limits.h>
 #include <stdint.h>
 
-#include <zlib/ZuID.hh>
+#include <zof/ZuID.hh>
 
-#include <zlib/ZmFn.hh>
+#include <zof/ZmFn.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfStruct.hh>
-#include <zlib/ZfCf.hh>
+#include <zof/ZfStruct.hh>
+#include <zof/ZfCf.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
-#include <zlib/ZtcLib.hh>
+#include <zof/ZtcLib.hh>
 
 namespace Ztc {
 

@@ -7,8 +7,8 @@
 #ifndef zmcpexample_HH
 #define zmcpexample_HH
 
-#include <zlib/Zmcp.hh>
-#include <zlib/ZtScratch.hh>
+#include <zof/Zmcp.hh>
+#include <zof/ZtScratch.hh>
 
 using TextScratch = ZtBArray<ZtArrayHeapID<"ZmcpExample.Text">>;
 

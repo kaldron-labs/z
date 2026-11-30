@@ -6,15 +6,15 @@
 
 // RFC 6455 protocol, URI, handshake, and stream tests
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmList.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmList.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/Zws.hh>
+#include <zof/Zws.hh>
 #include "../../zhttp/src/ZhttpWire.hh"
 #include "../../zhttp/src/ZhttpNative.hh"
 

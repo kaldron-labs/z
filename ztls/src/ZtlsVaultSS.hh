@@ -10,20 +10,20 @@
 #define ZtlsVaultSS_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmRBTree.hh>
+#include <zof/ZmRBTree.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfDBUS.hh>
+#include <zof/ZfDBUS.hh>
 
 namespace Ztls_::SS {
 

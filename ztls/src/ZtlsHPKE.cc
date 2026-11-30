@@ -7,12 +7,12 @@
 #include <limits.h>
 #include <string.h>
 
-#include <zlib/ZmScratch.hh>
-#include <zlib/ZmVHeap.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZmVHeap.hh>
 
-#include <zlib/ZtlsAEAD.hh>
-#include <zlib/ZtlsHPKE.hh>
-#include <zlib/ZtlsKDF.hh>
+#include <zof/ZtlsAEAD.hh>
+#include <zof/ZtlsHPKE.hh>
+#include <zof/ZtlsKDF.hh>
 
 namespace Ztls::HPKE {
 

@@ -4,14 +4,14 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZuBox.hh>
+#include <zof/ZuBox.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/ztchub_daemon.hh>
+#include <zof/ztchub_daemon.hh>
 
 using namespace ZuTestUtil;
 

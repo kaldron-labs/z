@@ -6,8 +6,8 @@
 
 #include <cstdint>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuBitfield.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuBitfield.hh>
 
 using namespace ZuTestUtil;
 

@@ -4,12 +4,12 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuSwitch.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuSwitch.hh>
 
-#include <zlib/ZmAssert.hh>
+#include <zof/ZmAssert.hh>
 
-#include <zlib/ZhttpHPack.hh>
+#include <zof/ZhttpHPack.hh>
 
 namespace Zhttp { namespace H2 {
 

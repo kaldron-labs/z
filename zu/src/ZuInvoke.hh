@@ -15,10 +15,10 @@
 #define ZuInvoke_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuTL.hh>
+#include <zof/ZuTL.hh>
 
 template <auto Fn, typename O, typename Ts, typename = void>
 struct ZuInvoke_MemberFn_;

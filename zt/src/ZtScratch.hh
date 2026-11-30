@@ -13,15 +13,15 @@
 #define ZtScratch_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTraits.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTraits.hh>
 
-#include <zlib/ZmAlloc.hh>
+#include <zof/ZmAlloc.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
 template <typename U, typename = void>
 struct ZtScratch_CanInit : public ZuFalse { };

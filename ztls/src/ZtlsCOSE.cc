@@ -7,8 +7,8 @@
 #include <openssl/ecdsa.h>
 #include <string.h>
 
-#include <zlib/ZtlsCOSE.hh>
-#include <zlib/ZtlsMD.hh>
+#include <zof/ZtlsCOSE.hh>
+#include <zof/ZtlsMD.hh>
 
 namespace Ztls::COSE::ES256 {
 

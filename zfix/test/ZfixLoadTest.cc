@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 #include "../util/load.hh"
 #ifdef ZfixFmtLib_HH
 #error Shared workloads must not include the native FIX codec

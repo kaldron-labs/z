@@ -12,26 +12,26 @@
 #define ZfCSV_HH
 
 #ifndef ZfLib_HH
-#include <zlib/ZfLib.hh>
+#include <zof/ZfLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZuStream.hh>
-#include <zlib/ZuMArray.hh>
-#include <zlib/ZuHex.hh>
-#include <zlib/ZuBase32.hh>
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuBase64URL.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuStream.hh>
+#include <zof/ZuMArray.hh>
+#include <zof/ZuHex.hh>
+#include <zof/ZuBase32.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuBase64URL.hh>
 
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZfStruct.hh>
-#include <zlib/ZtBytesFmt.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZfStruct.hh>
+#include <zof/ZtBytesFmt.hh>
 
 ZuStructFacet(CSV); // canonical CSV facet, others can be defined
 

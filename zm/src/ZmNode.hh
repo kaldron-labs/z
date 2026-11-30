@@ -10,11 +10,11 @@
 #define ZmNode_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZmHeap.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZmHeap.hh>
 
 template <
   typename T,

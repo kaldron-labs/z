@@ -7,14 +7,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmVHeap.hh>
-#include <zlib/ZtPlatform.hh>
-#include <zlib/ZiCSV.hh>
-#include <zlib/ZiFileTxStream.hh>
-#include <zlib/ZiHeapTune.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmVHeap.hh>
+#include <zof/ZtPlatform.hh>
+#include <zof/ZiCSV.hh>
+#include <zof/ZiFileTxStream.hh>
+#include <zof/ZiHeapTune.hh>
 
 #include "zheaptune.hh"
 

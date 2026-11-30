@@ -4,11 +4,11 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/Zfix.hh>
-#include <zlib/ZfixFrame.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/Zfix.hh>
+#include <zof/ZfixFrame.hh>
 
 using namespace ZuTestUtil;
 using namespace Zfix::Fmt;

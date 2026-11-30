@@ -8,16 +8,16 @@
 #include <openssl/evp.h>
 #include <openssl/err.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZtlsAEAD.hh>
-#include <zlib/ZtlsEngine.hh>
-#include <zlib/ZtlsError.hh>
-#include <zlib/ZtlsHMAC.hh>
-#include <zlib/ZtlsKDF.hh>
-#include <zlib/ZtlsMD.hh>
+#include <zof/ZtlsAEAD.hh>
+#include <zof/ZtlsEngine.hh>
+#include <zof/ZtlsError.hh>
+#include <zof/ZtlsHMAC.hh>
+#include <zof/ZtlsKDF.hh>
+#include <zof/ZtlsMD.hh>
 
 using namespace ZuTestUtil;
 

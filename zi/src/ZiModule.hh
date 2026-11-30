@@ -10,15 +10,15 @@
 #define ZiModule_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmTopology.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmTopology.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiPlatform.hh>
+#include <zof/ZiPlatform.hh>
 
 #ifdef _MSC_VER
 #pragma warning(push)

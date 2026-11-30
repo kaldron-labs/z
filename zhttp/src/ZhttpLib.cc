@@ -6,6 +6,6 @@
 
 // Z HTTP library
 
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 
 ZhttpExtern const char ZhttpLib[] = "@(#) Z HTTP Library v" Z_VERNAME;

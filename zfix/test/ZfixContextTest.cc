@@ -6,13 +6,13 @@
 
 #include "ZfixTestAllocator.hh"
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZiTx.hh>
-#include <zlib/ZfixContext.hh>
-#include <zlib/ZfixTxMsg.hh>
-#include <zlib/ZfixLinkState.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZiTx.hh>
+#include <zof/ZfixContext.hh>
+#include <zof/ZfixTxMsg.hh>
+#include <zof/ZfixLinkState.hh>
 
 static ZmRef<ZiIOBuf> frameBuf() {
   using Allocator = Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize>;

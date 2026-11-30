@@ -10,40 +10,40 @@
 #define ZtcApp_HH
 
 #ifndef ZtcLib_HH
-#include <zlib/ZtcLib.hh>
+#include <zof/ZtcLib.hh>
 #endif
 
 #include <limits.h>
 
-#include <zlib/ZuID.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmTime.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmTime.hh>
 
-#include <zlib/ZfStruct.hh>
+#include <zof/ZfStruct.hh>
 
-#include <zlib/ZiIP.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiProgram.hh>
+#include <zof/ZiIP.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiProgram.hh>
 
-#include <zlib/ZiThreadParams.hh>
+#include <zof/ZiThreadParams.hh>
 
-#include <zlib/ZtcAppTypes.hh>
-#include <zlib/ZtcDB.hh>
-#include <zlib/ZtcHash.hh>
-#include <zlib/ZtcHeap.hh>
-#include <zlib/ZtcHub.hh>
-#include <zlib/ZtcMx.hh>
-#include <zlib/ZtcThread.hh>
-#include <zlib/ZtcMsg.hh>
+#include <zof/ZtcAppTypes.hh>
+#include <zof/ZtcDB.hh>
+#include <zof/ZtcHash.hh>
+#include <zof/ZtcHeap.hh>
+#include <zof/ZtcHub.hh>
+#include <zof/ZtcMx.hh>
+#include <zof/ZtcThread.hh>
+#include <zof/ZtcMsg.hh>
 
 namespace Ztc {
 

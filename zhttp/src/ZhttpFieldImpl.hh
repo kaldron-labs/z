@@ -10,19 +10,19 @@
 #define ZhttpFieldImpl_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
 #include <limits.h>
 #include <string.h>
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiRxStream.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiRxStream.hh>
 
-#include <zlib/ZhttpCore.hh>
-#include <zlib/ZhttpFields.hh>
+#include <zof/ZhttpCore.hh>
+#include <zof/ZhttpFields.hh>
 
 namespace Zhttp {
 

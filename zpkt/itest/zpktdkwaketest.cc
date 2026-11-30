@@ -14,7 +14,7 @@
 
 #include <rte_mbuf.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
 #include "zpktdkfixture.hh"
 

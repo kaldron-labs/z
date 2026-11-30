@@ -6,10 +6,10 @@
 
 // HTTP Alt-Svc parsing, printing, and cache tests
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuStream.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuStream.hh>
 
-#include <zlib/ZhttpDiscovery.hh>
+#include <zof/ZhttpDiscovery.hh>
 
 using namespace ZuTestUtil;
 

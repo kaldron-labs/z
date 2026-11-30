@@ -11,23 +11,23 @@
 
 #include <stdint.h>
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuBitmap.hh>
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZuDecimal.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuFixed.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuStruct.hh>
-#include <zlib/ZuTime.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuBitmap.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuFixed.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuStruct.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmBitmap.hh>
+#include <zof/ZmBitmap.hh>
 
-#include <zlib/ZtBitmap.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtBitmap.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/Zfb.hh>
+#include <zof/Zfb.hh>
 
 ZuStructFacet(Wire);
 

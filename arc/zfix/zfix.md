@@ -103,7 +103,7 @@ original sending timestamp, and TestReqID must not be constrained to an integer.
 ## Layer boundaries and proposed files
 
 Use `Zfix` as the module's public prefix and namespace. Proposed lower-level
-entry point: `<zlib/ZfixFmt.hh>`, namespace `Zfix::Fmt`; proposed ADL hook:
+entry point: `<zof/ZfixFmt.hh>`, namespace `Zfix::Fmt`; proposed ADL hook:
 `Zfix_Fmt(T *)`. The `Zfix` prefix is resolved by Q002; the adapter entry
 point and hook are proposed APIs.
 

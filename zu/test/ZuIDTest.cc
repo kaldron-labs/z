@@ -9,9 +9,9 @@
 
 #include <iostream>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZuArray.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuArray.hh>
 
 using namespace ZuTestUtil;
 

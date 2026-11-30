@@ -6,12 +6,12 @@
 
 // OIDC HTTP lifecycle against reserved loopback endpoints, not an IdP.
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiPlatform.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiPlatform.hh>
 #include "../src/zumd_oidc.hh"
 
 using namespace ZuTestUtil;

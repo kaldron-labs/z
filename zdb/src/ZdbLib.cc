@@ -6,6 +6,6 @@
 
 // Z DB Library
 
-#include <zlib/ZdbLib.hh>
+#include <zof/ZdbLib.hh>
 
 ZdbExtern const char ZdbLib[] = "@(#) Z DB Library v" Z_VERNAME;

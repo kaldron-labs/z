@@ -4,11 +4,11 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #include <stdio.h>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
 #ifdef _WIN32
 #define TestError ERROR_FILE_NOT_FOUND

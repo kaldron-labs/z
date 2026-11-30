@@ -17,22 +17,22 @@
 #define ZiEventLoop_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmScheduler.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiPlatform.hh>
-#include <zlib/ZiAssert.hh>
+#include <zof/ZiPlatform.hh>
+#include <zof/ZiAssert.hh>
 
 namespace ZiEvent {
 

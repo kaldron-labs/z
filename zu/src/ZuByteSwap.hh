@@ -29,10 +29,10 @@
 
 #include <stddef.h>
 
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuIntrin.hh>
-#include <zlib/ZuAssert.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuIntrin.hh>
+#include <zof/ZuAssert.hh>
 
 template <unsigned> struct ZuByteSwap_UInt;
 template <> struct ZuByteSwap_UInt<2> { using T = uint16_t; };

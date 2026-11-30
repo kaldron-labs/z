@@ -10,11 +10,11 @@
 #define zumd_secret_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZumTypes.hh>
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZumTypes.hh>
+#include <zof/ZtlsRandom.hh>
 
 namespace Zum {
 

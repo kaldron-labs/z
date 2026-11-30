@@ -8,9 +8,9 @@
 
 #include <assert.h>
 
-#include <zlib/ZuTest.hh>
-#include <zlib/ZuSort.hh>
-#include <zlib/ZuSort.hh>
+#include <zof/ZuTest.hh>
+#include <zof/ZuSort.hh>
+#include <zof/ZuSort.hh>
 
 struct ZuTestMgr::Section {
   ZuTest_Step	*begin;

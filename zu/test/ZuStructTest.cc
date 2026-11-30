@@ -6,12 +6,12 @@
 
 #include <iostream>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuFmt.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuStruct.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/ZuDemangle.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuFmt.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuStruct.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/ZuDemangle.hh>
 
 using namespace ZuTestUtil;
 

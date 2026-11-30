@@ -6,11 +6,11 @@
 
 // shared memory IPC ring buffer
 
-#include <zlib/ZiRing.hh>
+#include <zof/ZiRing.hh>
 
-#include <zlib/ZmTime.hh>
+#include <zof/ZmTime.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
 #ifdef linux
 

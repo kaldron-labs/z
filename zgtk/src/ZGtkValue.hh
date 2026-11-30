@@ -10,7 +10,7 @@
 #define ZGtkValue_HH
 
 #ifndef ZGtkLib_HH
-#include <zlib/ZGtkLib.hh>
+#include <zof/ZGtkLib.hh>
 #endif
 
 #include <glib.h>

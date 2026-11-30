@@ -6,14 +6,14 @@
 
 // Z HTTP/2 frame and connection-control test
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZhttpH2.hh>
+#include <zof/ZhttpH2.hh>
 #include "../src/ZhttpServerImpl.hh"
-#include <zlib/ZhttpHPack.hh>
+#include <zof/ZhttpHPack.hh>
 
 using namespace ZuTestUtil;
 

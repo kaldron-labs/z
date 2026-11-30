@@ -21,22 +21,22 @@
 #define ZuArray_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <initializer_list>
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuArrayFn.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuUTF.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuAlt.hh>
-#include <zlib/ZuElem.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuArrayFn.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuUTF.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuAlt.hh>
+#include <zof/ZuElem.hh>
 
 namespace Zu_ {
 

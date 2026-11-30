@@ -1,8 +1,8 @@
-#include <zlib/ZuArray.hh>
+#include <zof/ZuArray.hh>
 
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZrlTerminal.hh>
+#include <zof/ZrlTerminal.hh>
 
 bool process(Zrl::Terminal &tty, ZmSemaphore &done, int32_t key)
 {

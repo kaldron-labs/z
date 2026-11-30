@@ -18,8 +18,8 @@ for archive in "$packages"/*.deb; do
   name=$(dpkg-deb --field "$archive" Package)
   version=$(dpkg-deb --field "$archive" Version)
   case $name in
-    libzframework-pcre|libzframework-pcre-dev) continue ;;
-    libzframework-*|zframework-*) ;;
+    libzof-pcre|libzof-pcre-dev) continue ;;
+    libzof-*|zof-*) ;;
     *) printf 'Unexpected SDK package %s\n' "$name" >&2; exit 1 ;;
   esac
   test "${version%-*}" = "$release"
@@ -29,7 +29,7 @@ for archive in "$packages"/*.deb; do
     exit 1
   fi
   printf '%s\n' "$name" >> "$scratch/packages"
-  if [ "$name" = zframework-pkt-afp ]; then
+  if [ "$name" = zof-pkt-afp ]; then
     packet_pkg=$archive
   else
     set -- "$@" "$archive"
@@ -37,10 +37,10 @@ for archive in "$packages"/*.deb; do
 done
 test -n "$packet_pkg"
 test "$#" -gt 0
-for name in zframework-dev zframework-foundation zframework-tls-tools libzframework-http libzframework-pkt; do
+for name in zof-dev zof-foundation zof-tls-tools libzof-http libzof-pkt; do
   grep -Fx "$name" "$scratch/packages"
 done
-for name in libzframework-u libzframework-http zframework-pkt-afp; do
+for name in libzof-u libzof-http zof-pkt-afp; do
   debug=$(find "$packages" -maxdepth 1 -name "$name-dbgsym_*.ddeb" -print -quit)
   test -n "$debug"
   version=$(dpkg-deb --field "$debug" Version)
@@ -51,7 +51,7 @@ done
 
 apt-get --yes --no-install-recommends install "$@"
 test -z "$(dpkg --audit)"
-test "$(dpkg-query -W -f='${db:Status-Status}' zframework-pkt-afp 2>/dev/null || :)" != installed
+test "$(dpkg-query -W -f='${db:Status-Status}' zof-pkt-afp 2>/dev/null || :)" != installed
 tool=$(command -v ztotp)
 test "$tool" = /usr/bin/ztotp
 
@@ -75,15 +75,15 @@ test -z "$(dpkg --audit)"
 while IFS= read -r name; do
   cmp "$source/LICENSE" "/usr/share/doc/$name/copyright"
 done < "$scratch/packages"
-cmp "$source/zm/src/LICENSE.MersenneTwister" /usr/share/doc/libzframework-m/LICENSE.MersenneTwister
-cmp "$source/ztls/src/engine/LICENSE.Apache-2.0" /usr/share/doc/libzframework-tls/LICENSE.Apache-2.0
-cmp "$source/ztls/src/engine/NOTICE.txt" /usr/share/doc/libzframework-tls/NOTICE.txt
-if grep -Fxq libzframework-df "$scratch/packages"; then
+cmp "$source/zm/src/LICENSE.MersenneTwister" /usr/share/doc/libzof-m/LICENSE.MersenneTwister
+cmp "$source/ztls/src/engine/LICENSE.Apache-2.0" /usr/share/doc/libzof-tls/LICENSE.Apache-2.0
+cmp "$source/ztls/src/engine/NOTICE.txt" /usr/share/doc/libzof-tls/NOTICE.txt
+if grep -Fxq libzof-df "$scratch/packages"; then
   for notice in LICENSE.GPL-3.0 LICENSE.GCC-exception-3.1 NOTICE.txt; do
-    cmp "$source/zdf/src/$notice" "/usr/share/doc/libzframework-df/$notice"
+    cmp "$source/zdf/src/$notice" "/usr/share/doc/libzof-df/$notice"
   done
 fi
-plugin=$(dpkg-query -L zframework-pkt-afp | grep '/libZpkt_afp\.so$')
+plugin=$(dpkg-query -L zof-pkt-afp | grep '/libZpkt_afp\.so$')
 verify_consumer packet -DZ_PACKET_CHECK_UTCP=OFF -DZ_PACKET_BACKENDS=afp \
   "-DZ_PACKET_PLUGIN_DIR=$(dirname -- "$plugin")"
 
@@ -95,5 +95,5 @@ apt-get --yes --no-download purge "$@"
 test -z "$(dpkg --audit)"
 test ! -e "$plugin"
 test ! -e "$tool"
-test ! -e /usr/include/zlib/ZuLib.hh
+test ! -e /usr/include/zof/ZuLib.hh
 printf 'Debian SDK install, consumers, AF_PACKET load, and removal passed\n'

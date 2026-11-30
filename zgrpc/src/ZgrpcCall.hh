@@ -10,15 +10,15 @@
 #define ZgrpcCall_HH
 
 #ifndef ZgrpcLib_HH
-#include <zlib/ZgrpcLib.hh>
+#include <zof/ZgrpcLib.hh>
 #endif
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZiAssert.hh>
-#include <zlib/Zgrpc.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZiAssert.hh>
+#include <zof/Zgrpc.hh>
 
 namespace Zgrpc {
 

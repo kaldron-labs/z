@@ -4,16 +4,16 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/zumd_key_db.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuBase64URL.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZtlsRandom.hh>
-#include <zlib/ZtlsCOSE.hh>
-#include <zlib/ZtlsPK.hh>
-#include <zlib/ZtlsSec.hh>
-#include <zlib/ZfJSON.hh>
+#include <zof/zumd_key_db.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuBase64URL.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZtlsRandom.hh>
+#include <zof/ZtlsCOSE.hh>
+#include <zof/ZtlsPK.hh>
+#include <zof/ZtlsSec.hh>
+#include <zof/ZfJSON.hh>
 
 namespace Zum {
 

@@ -4,11 +4,11 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmTrap.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/ZiGlob.hh>
-#include <zlib/ZiFile.hh>
+#include <zof/ZiGlob.hh>
+#include <zof/ZiFile.hh>
 
 #include "ZiTestResidue.hh"
 

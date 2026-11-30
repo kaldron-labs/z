@@ -9,7 +9,7 @@
 #ifndef ZpktLib_HH
 #define ZpktLib_HH
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #ifdef _WIN32
 

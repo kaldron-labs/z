@@ -10,34 +10,34 @@
 #define ZjrpcStdio_HH
 
 #ifndef ZjrpcLib_HH
-#include <zlib/ZjrpcLib.hh>
+#include <zof/ZjrpcLib.hh>
 #endif
 
-#include <zlib/ZuID.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuTraits.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuTraits.hh>
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmPLock.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmPLock.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZiAssert.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiAssert.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/Zjrpc.hh>
-#include <zlib/ZjrpcCompletion.hh>
-#include <zlib/ZjrpcIO.hh>
+#include <zof/Zjrpc.hh>
+#include <zof/ZjrpcCompletion.hh>
+#include <zof/ZjrpcIO.hh>
 
 namespace Zjrpc {
 

@@ -5,18 +5,18 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <stdlib.h>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuLib.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZtcFB.hh>
-#include <zlib/ZtcDB.hh>
-#include <zlib/ZtcMsg.hh>
-#include <zlib/ZGtkValue.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuLib.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZtcFB.hh>
+#include <zof/ZtcDB.hh>
+#include <zof/ZtcMsg.hh>
+#include <zof/ZGtkValue.hh>
 #include "../src/zdash_module.hh"
 
 using namespace ZuTestUtil;

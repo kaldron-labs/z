@@ -10,10 +10,10 @@
 #define ZdbusValue_HH
 
 #ifndef ZdbusLib_HH
-#include <zlib/ZdbusLib.hh>
+#include <zof/ZdbusLib.hh>
 #endif
 
-#include <zlib/ZfDBUS.hh>
+#include <zof/ZfDBUS.hh>
 
 namespace Zdbus_ {
 

@@ -4,11 +4,11 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZgrpcCall.hh>
-#include <zlib/ZgrpcEndpoint.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZgrpcCall.hh>
+#include <zof/ZgrpcEndpoint.hh>
 
 using namespace ZuTestUtil;
 using namespace Zgrpc;

@@ -6,18 +6,18 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmQueue.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmQueue.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/Zutcp.hh>
+#include <zof/Zutcp.hh>
 
 #include "ZutcpTestAlloc.hh"
 #include "ZutcpTestMxPlugin.hh"

@@ -1,6 +1,6 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZtcApp.hh>
+#include <zof/ZtcApp.hh>
 
 int main()
 {

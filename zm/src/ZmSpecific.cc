@@ -6,9 +6,9 @@
 
 // Meyers / Phoenix TLS "Multiton"
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
-#include <zlib/ZmSpecific.hh>
+#include <zof/ZmSpecific.hh>
 
 [[noreturn]] ZmAPI void ZmSpecific_allocFail()
 {

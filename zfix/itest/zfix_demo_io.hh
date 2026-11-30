@@ -7,18 +7,18 @@
 #ifndef zfix_demo_io_HH
 #define zfix_demo_io_HH
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZfixClient.hh>
-#include <zlib/ZfixServer.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZfixClient.hh>
+#include <zof/ZfixServer.hh>
 #include "../test/ZfixDemo.hh"
 
 namespace ZfixDemo {

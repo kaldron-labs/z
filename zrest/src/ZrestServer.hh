@@ -9,22 +9,22 @@
 #ifndef ZrestServer_HH
 #define ZrestServer_HH
 
-#include <zlib/Zrest.hh>
-#include <zlib/ZrestInput.hh>
-#include <zlib/ZrestSSE.hh>
+#include <zof/Zrest.hh>
+#include <zof/ZrestInput.hh>
+#include <zof/ZrestSSE.hh>
 
-#include <zlib/ZhttpServer.hh>
+#include <zof/ZhttpServer.hh>
 
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmQueue.hh>
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmQueue.hh>
+#include <zof/ZmScheduler.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
 namespace Zrest {
 

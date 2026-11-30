@@ -4,13 +4,13 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/Zquic.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/Zquic.hh>
 
 #include "ZquicFiniteProvider.hh"
 
-#include <zlib/ZtlsEngineOpenSSL.hh>
+#include <zof/ZtlsEngineOpenSSL.hh>
 
 using namespace ZuTestUtil;
 

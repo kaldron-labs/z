@@ -8,10 +8,10 @@
 
 #include <iostream>
 
-#include <zlib/ZuSort.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuSort.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZdbPQ.hh>
+#include <zof/ZdbPQ.hh>
 
 using namespace ZuTestUtil;
 

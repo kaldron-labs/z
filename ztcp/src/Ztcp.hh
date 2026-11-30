@@ -9,31 +9,31 @@
 #ifndef Ztcp_HH
 #define Ztcp_HH
 
-#include <zlib/ZtcpLib.hh>
+#include <zof/ZtcpLib.hh>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmPLock.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmPLock.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiAssert.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiResolver.hh>
-#include <zlib/ZiRxStream.hh>
-#include <zlib/ZiTx.hh>
-#include <zlib/ZiTxStream.hh>
-#include <zlib/ZtcHub.hh>
+#include <zof/ZiAssert.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiResolver.hh>
+#include <zof/ZiRxStream.hh>
+#include <zof/ZiTx.hh>
+#include <zof/ZiTxStream.hh>
+#include <zof/ZtcHub.hh>
 
 namespace Ztcp_ {
 

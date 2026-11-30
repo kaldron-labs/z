@@ -9,8 +9,8 @@
 #ifndef zhttp_runtime_HH
 #define zhttp_runtime_HH
 
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTime.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTime.hh>
 
 namespace ZhttpUtil {
 

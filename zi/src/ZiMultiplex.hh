@@ -10,55 +10,55 @@
 #define ZiMultiplex_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
 #include <stdint.h>
 #include <string.h>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuFmt.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuObject.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuFmt.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuObject.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmRWLock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmList.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmRWLock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmList.hh>
 
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtArray.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiPlatform.hh>
-#include <zlib/ZiIP.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiIOContext.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMxParams.hh>
-#include <zlib/ZtcMx.hh>
+#include <zof/ZiPlatform.hh>
+#include <zof/ZiIP.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiIOContext.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMxParams.hh>
+#include <zof/ZtcMx.hh>
 
 
 #if ZiMultiplex_DEBUG
-#include <zlib/ZmBackTracer.hh>
+#include <zof/ZmBackTracer.hh>
 #endif
 
 #if ZiMultiplex_DEBUG

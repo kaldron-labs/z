@@ -8,12 +8,12 @@
 #define ZgrpcEndpoint_HH
 
 #ifndef ZgrpcLib_HH
-#include <zlib/ZgrpcLib.hh>
+#include <zof/ZgrpcLib.hh>
 #endif
 
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZgrpcMulti.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZgrpcMulti.hh>
 
 namespace Zgrpc {
 

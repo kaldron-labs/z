@@ -7,7 +7,7 @@
 #ifndef ZpktTestCf_HH
 #define ZpktTestCf_HH
 
-#include <zlib/ZfCf.hh>
+#include <zof/ZfCf.hh>
 
 namespace ZpktTest {
 

@@ -7,12 +7,12 @@
 #include <stdint.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfbReflect.hh>
+#include <zof/ZfbReflect.hh>
 
 #include "ZfbTest.hh"
 

@@ -23,12 +23,12 @@
 #define ZuUnroll_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <initializer_list>
 
-#include <zlib/ZuSeq.hh>
+#include <zof/ZuSeq.hh>
 
 namespace ZuUnroll {
 

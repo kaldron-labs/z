@@ -8,14 +8,14 @@
 #define ZhttpQIR_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
-#include <zlib/ZuTime.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZiPlatform.hh>
-#include <zlib/Zquic.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZiPlatform.hh>
+#include <zof/Zquic.hh>
 
 namespace Zhttp::QIR {
 

@@ -7,10 +7,10 @@
 // Z QUIC diagnostics
 
 #ifndef Zquic_HH
-#error "include zlib/Zquic.hh before this header"
+#error "include zof/Zquic.hh before this header"
 #endif
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
 namespace Zquic {
 

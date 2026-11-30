@@ -17,7 +17,7 @@
 extern char **environ;
 #endif
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
 namespace ZtlsTestKeys {
 

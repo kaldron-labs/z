@@ -12,19 +12,19 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include <zlib/ZuHex.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuHex.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
-#include <zlib/ZdbusServer.hh>
+#include <zof/ZdbusServer.hh>
 
-#include <zlib/ZtlsRandom.hh>
-#include <zlib/ZtlsVault.hh>
+#include <zof/ZtlsRandom.hh>
+#include <zof/ZtlsVault.hh>
 
 #include "../../zdbus/util/zdbustesttool.hh"
 #include "../src/ZtlsVaultSS.hh"

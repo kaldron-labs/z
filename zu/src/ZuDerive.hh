@@ -36,10 +36,10 @@
 #define ZuDerive_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuPP.hh>
+#include <zof/ZuPP.hh>
 
 // caution: this macro is carefully crafted to navigate multiple obscure pitfalls
 #define ZuDerive_(Derived, Base_) \

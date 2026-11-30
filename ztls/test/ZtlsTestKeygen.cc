@@ -5,7 +5,7 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 // Run in the fixture generator's private staging directory.
-#include <zlib/ZtlsAge.hh>
+#include <zof/ZtlsAge.hh>
 
 static bool writeFile(const char *name, ZuBSpan data)
 {

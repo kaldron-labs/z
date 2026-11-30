@@ -6,6 +6,6 @@
 
 // Z Gtk Library
 
-#include <zlib/ZGtkLib.hh>
+#include <zof/ZGtkLib.hh>
 
 ZGtkExtern const char ZGtkLib[] = "@(#) Z Gtk Library v" Z_VERNAME;

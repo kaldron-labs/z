@@ -11,13 +11,13 @@
 #define ZiTx_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZiIOContext.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZmList.hh>
+#include <zof/ZiIOContext.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZmList.hh>
 
 // CRTP - implementation must conform to the following interface:
 #if 0

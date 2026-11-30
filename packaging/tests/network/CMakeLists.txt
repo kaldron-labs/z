@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(ZFrameworkNetworkConsumers LANGUAGES CXX)
+project(zofNetworkConsumers LANGUAGES CXX)
 
 option(Z_CONSUMER_PKG_CONFIG "Use pkg-config instead of the CMake package" OFF)
 set(components tcp tls quic)
@@ -9,7 +9,7 @@ endif()
 if(Z_CONSUMER_PKG_CONFIG)
   find_package(PkgConfig REQUIRED)
 else()
-  find_package(ZFramework CONFIG REQUIRED COMPONENTS ${components})
+  find_package(zof CONFIG REQUIRED COMPONENTS ${components})
 endif()
 
 enable_testing()

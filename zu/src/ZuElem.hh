@@ -11,7 +11,7 @@
 #define ZuElem_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 // this type ID needs to be as short as possible to minimize

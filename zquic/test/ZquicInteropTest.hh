@@ -28,14 +28,14 @@
 #include <windows.h>
 #endif
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
 #include "ZiTestResidue.hh"
 

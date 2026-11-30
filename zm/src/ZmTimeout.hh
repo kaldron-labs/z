@@ -10,12 +10,12 @@
 #define ZmTimeout_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmBackoff.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmBackoff.hh>
 
 #ifdef _MSC_VER
 #pragma warning(push)

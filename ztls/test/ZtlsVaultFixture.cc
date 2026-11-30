@@ -8,13 +8,13 @@
 
 #include <string.h>
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZtlsVaultStore.hh>
+#include <zof/ZtlsVaultStore.hh>
 
 namespace ZtlsVaultFixture_ {
 

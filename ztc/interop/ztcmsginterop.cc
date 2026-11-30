@@ -8,16 +8,16 @@
 #include <flatbuffers/idl.h>
 #include <flatbuffers/reflection.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZtcMsg.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZtcMsg.hh>
 
 #include "telemetry_generated.h"
 #include "../../zfb/interop/iobaseline.hh"
-#include <zlib/ZfbReflect.hh>
+#include <zof/ZfbReflect.hh>
 
 static ZmRef<ZiIOBuf> allocFrame()
 {

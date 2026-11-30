@@ -10,23 +10,23 @@
 #define ZutcpTypes_HH
 
 #ifndef ZutcpLib_HH
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 #endif
 
-#include <zlib/ZuCmp.hh>
-#include <zlib/Zutcp.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/Zutcp.hh>
 
 #include <stddef.h>
 #include <stdint.h>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiIP.hh>
+#include <zof/ZiIP.hh>
 
 namespace Zutcp {
 

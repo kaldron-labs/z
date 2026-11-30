@@ -6,7 +6,7 @@
 
 // command line interface - in-memory history
 
-#include <zlib/ZrlHistory.hh>
+#include <zof/ZrlHistory.hh>
 
 namespace Zrl {
 

@@ -19,17 +19,17 @@
 #include <rte_lcore.h>
 #include <rte_vect.h>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAtomic.hh>
+#include <zof/ZmAtomic.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiPlatform.hh>
-#include <zlib/Zpkt.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiPlatform.hh>
+#include <zof/Zpkt.hh>
 #include "ZpktDpdk.hh"
 #include "ZpktTestCf.hh"
-#include <zlib/ZpktEnv.hh>
+#include <zof/ZpktEnv.hh>
 
 using namespace ZuTestUtil;
 using namespace Zpkt::Dpdk;

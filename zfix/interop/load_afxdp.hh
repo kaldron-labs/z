@@ -12,12 +12,12 @@
 #include <string.h>
 #include <iostream>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/Zutcp.hh>
-#include <zlib/Zpkt.hh>
-#include <zlib/ZpktEnv.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/Zutcp.hh>
+#include <zof/Zpkt.hh>
+#include <zof/ZpktEnv.hh>
 #include "ZpktTestCf.hh"
 
 namespace ZfixLoad {

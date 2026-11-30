@@ -31,10 +31,10 @@
 #define ZuSwitch_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuSeq.hh>
+#include <zof/ZuSeq.hh>
 
 #include <initializer_list>
 

@@ -9,7 +9,7 @@
 #include <stdio.h>
 #include <ctype.h>
 
-#include <zlib/ZfCSV.hh>
+#include <zof/ZfCSV.hh>
 
 namespace ZfCSV {
 

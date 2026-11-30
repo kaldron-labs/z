@@ -11,14 +11,14 @@
 #define ZiCSV_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZfCSV.hh>
+#include <zof/ZfCSV.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
 namespace ZiCSV {
 

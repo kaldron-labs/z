@@ -10,13 +10,13 @@
 #define ZdbusAuth_HH
 
 #ifndef ZdbusLib_HH
-#include <zlib/ZdbusLib.hh>
+#include <zof/ZdbusLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZtString.hh>
 
 namespace Zdbus_ {
 

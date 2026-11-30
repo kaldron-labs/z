@@ -18,7 +18,7 @@ From the repository root, run the dependency setup in the PowerShell session
 that will run CMake to provision a pinned toolchain and SDK for release checks.
 
 ```powershell
-./scripts/setup-windows-tools.ps1 -Cache "$env:LOCALAPPDATA/ZFramework/cache" -Foundation
+./scripts/setup-windows-tools.ps1 -Cache "$env:LOCALAPPDATA/zof/cache" -Foundation
 cmake --preset mingw-release
 cmake --build --preset mingw-release
 ```

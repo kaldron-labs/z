@@ -6,9 +6,9 @@
 
 // Mersenne Twister RNG
 
-#include <zlib/ZmSpecific.hh>
+#include <zof/ZmSpecific.hh>
 
-#include <zlib/ZmRandom.hh>
+#include <zof/ZmRandom.hh>
 
 ZmRandom *ZmRand::instance()
 {

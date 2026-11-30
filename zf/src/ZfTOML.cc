@@ -6,16 +6,16 @@
 
 #include <limits.h>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuUTF.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuUTF.hh>
 
-#include <zlib/ZmRBTree.hh>
+#include <zof/ZmRBTree.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZfTOML.hh>
+#include <zof/ZfTOML.hh>
 
 namespace ZfTOMLError {
 

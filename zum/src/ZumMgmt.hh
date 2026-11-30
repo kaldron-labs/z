@@ -10,17 +10,17 @@
 #define ZumMgmt_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZumTypes.hh>
+#include <zof/ZumTypes.hh>
 
-#include <zlib/ZtString.hh>
-#include <zlib/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/ZhttpCore.hh>
+#include <zof/ZhttpCore.hh>
 
 namespace Zum {
 

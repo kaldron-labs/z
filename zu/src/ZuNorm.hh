@@ -17,12 +17,12 @@
 #define ZuNorm_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <wchar.h>
 
-#include <zlib/ZuInt.hh>
+#include <zof/ZuInt.hh>
 
 template <typename U, typename W = wchar_t,
   bool = bool(ZuIsSame<U, char>{}) ||

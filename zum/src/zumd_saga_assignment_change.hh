@@ -7,9 +7,9 @@
 #ifndef zumd_saga_assignment_change_HH
 #define zumd_saga_assignment_change_HH
 
-#include <zlib/zumd_saga.hh>
-#include <zlib/zumd.hh>
-#include <zlib/zumd_saga_admin_result.hh>
+#include <zof/zumd_saga.hh>
+#include <zof/zumd.hh>
+#include <zof/zumd_saga_admin_result.hh>
 
 namespace Zum {
 

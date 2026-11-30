@@ -10,22 +10,22 @@
 #define ZfixRx_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZmPQueue.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZmPQueue.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZiIOBuf.hh>
 
-#include <zlib/ZfixFrame.hh>
-#include <zlib/ZfixDispatch.hh>
-#include <zlib/ZfixRxMsg.hh>
-#include <zlib/ZfixSession.hh>
-#include <zlib/ZfixHooks.hh>
-#include <zlib/ZfixNotice.hh>
-#include <zlib/ZfixSeq.hh>
-#include <zlib/ZfixLinkState.hh>
-#include <zlib/ZfixStats.hh>
+#include <zof/ZfixFrame.hh>
+#include <zof/ZfixDispatch.hh>
+#include <zof/ZfixRxMsg.hh>
+#include <zof/ZfixSession.hh>
+#include <zof/ZfixHooks.hh>
+#include <zof/ZfixNotice.hh>
+#include <zof/ZfixSeq.hh>
+#include <zof/ZfixLinkState.hh>
+#include <zof/ZfixStats.hh>
 
 namespace Zfix {
 

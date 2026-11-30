@@ -12,15 +12,15 @@
 #ifndef ZuLib_HH
 #define ZuLib_HH
 
-#include <zlib/ZBuildConfig.hh>
-#include <zlib/ZVersion.hh>
+#include <zof/ZBuildConfig.hh>
+#include <zof/ZVersion.hh>
 #if Z_VMINOR > 99
 #error "Z_VMINOR > 99"
 #endif
 #if Z_VPATCH > 999
 #error "Z_VPATCH > 999"
 #endif
-#include <zlib/ZuPP.hh>
+#include <zof/ZuPP.hh>
 #define Z_VERSION ((Z_VMAJOR * 100000) + (Z_VMINOR * 1000) + Z_VPATCH)
 #define Z_VERNAME ZuPP_Eval( \
   ZuPP_Defer(ZuPP_Q)(Z_VMAJOR) "." \

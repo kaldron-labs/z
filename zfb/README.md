@@ -1,6 +1,6 @@
 # Zfb: Flatbuffers
 
-`zfb` provides the FlatBuffers codec. Include `<zlib/Zfb.hh>` and link with
+`zfb` provides the FlatBuffers codec. Include `<zof/Zfb.hh>` and link with
 `libZfb`. It depends on `zi` for I/O and `zf` for field metadata.
 
 ## FlatBuffers
@@ -16,7 +16,7 @@ allow serialization into framework I/O storage.
 Describe fields with `ZfStruct`, then associate a FlatBuffers type through ADL:
 
 ```cpp
-#include <zlib/Zfb.hh>
+#include <zof/Zfb.hh>
 
 struct Record {
   unsigned value;

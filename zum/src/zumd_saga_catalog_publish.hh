@@ -7,8 +7,8 @@
 #ifndef zumd_saga_catalog_publish_HH
 #define zumd_saga_catalog_publish_HH
 
-#include <zlib/zumd_saga.hh>
-#include <zlib/zumd_catalog.hh>
+#include <zof/zumd_saga.hh>
+#include <zof/zumd_catalog.hh>
 
 namespace Zum {
 

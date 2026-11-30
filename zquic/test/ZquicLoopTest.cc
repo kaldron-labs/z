@@ -7,10 +7,10 @@
 #include <string.h>
 #include <errno.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/Zquic.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZiLog.hh>
+#include <zof/Zquic.hh>
 
 using namespace ZuTestUtil;
 

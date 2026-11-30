@@ -10,29 +10,29 @@
 #define zumd_revoke_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZumLib.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZumMgmt.hh>
-#include <zlib/zumd_secret.hh>
-#include <zlib/zumd_identity_db.hh>
-#include <zlib/zumd_provider_db.hh>
-#include <zlib/zumd_request_db.hh>
-#include <zlib/zumd_oidc.hh>
-#include <zlib/zumd_key_db.hh>
-#include <zlib/zumd_token.hh>
-#include <zlib/zumd_request.hh>
-#include <zlib/zumd_ssf_db.hh>
-#include <zlib/ZuBase64URL.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZtlsCOSE.hh>
-#include <zlib/ZtlsMD.hh>
+#include <zof/ZumMgmt.hh>
+#include <zof/zumd_secret.hh>
+#include <zof/zumd_identity_db.hh>
+#include <zof/zumd_provider_db.hh>
+#include <zof/zumd_request_db.hh>
+#include <zof/zumd_oidc.hh>
+#include <zof/zumd_key_db.hh>
+#include <zof/zumd_token.hh>
+#include <zof/zumd_request.hh>
+#include <zof/zumd_ssf_db.hh>
+#include <zof/ZuBase64URL.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZtlsCOSE.hh>
+#include <zof/ZtlsMD.hh>
 
 namespace Zum {
 

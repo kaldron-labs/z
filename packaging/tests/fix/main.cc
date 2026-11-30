@@ -3,9 +3,9 @@
 
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZfixFrame.hh>
+#include <zof/ZfixFrame.hh>
 #ifdef Z_FIX_SESSION
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
 int main()

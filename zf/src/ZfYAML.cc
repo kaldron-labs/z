@@ -6,15 +6,15 @@
 
 #include <limits.h>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZmRBTree.hh>
+#include <zof/ZmRBTree.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfYAML.hh>
+#include <zof/ZfYAML.hh>
 
 namespace ZfYAMLError {
 

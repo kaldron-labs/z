@@ -6,24 +6,24 @@
 
 // Zhttp server stream lifecycle integration test
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuID.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuID.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
 
-#include <zlib/ZtcHeap.hh>
+#include <zof/ZtcHeap.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiResolver.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiResolver.hh>
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/ZhttpClient.hh>
+#include <zof/ZhttpClient.hh>
 #include "../src/ZhttpServerImpl.hh"
 #include "../src/ZhttpClientImpl.hh"
-#include <zlib/ZhttpServer.hh>
+#include <zof/ZhttpServer.hh>
 
 #include "ZhttpTestUtil.hh"
 #include "zhttpitestports.hh"

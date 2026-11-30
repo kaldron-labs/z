@@ -10,10 +10,10 @@
 #define ZuIntrin_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuInt.hh>
+#include <zof/ZuInt.hh>
 
 // --- clz
 

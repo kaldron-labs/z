@@ -60,8 +60,8 @@ jobs:
           work="$RUNNER_TEMP/linux-installer"
           mkdir -p "$work/input" "$work/context"
           (cd "$RUNNER_TEMP/release" && sha256sum --check SHA256SUMS)
-          tar -xOf "$RUNNER_TEMP/release/zframework-$version.tar.xz" \
-            "zframework-$version/zinstall.sh" > "$work/input/zinstall.sh"
+          tar -xOf "$RUNNER_TEMP/release/zof-$version.tar.xz" \
+            "zof-$version/zinstall.sh" > "$work/input/zinstall.sh"
           git clone --bare --no-tags --depth 1 "file://$PWD" "$work/input/repository.git"
           if ! /usr/bin/python3 -c 'import pexpect'; then
             sudo apt-get update
@@ -91,7 +91,7 @@ jobs:
         run: |
           (cd "$RUNNER_TEMP/release" && sha256sum --check SHA256SUMS)
           mkdir -p "$RUNNER_TEMP/image-context/pcre" "$RUNNER_TEMP/dependency-cache"
-          cp "$RUNNER_TEMP/release/zframework-$(cat VERSION).tar.xz" "$RUNNER_TEMP/image-context/zframework.tar.xz"
+          cp "$RUNNER_TEMP/release/zof-$(cat VERSION).tar.xz" "$RUNNER_TEMP/image-context/zof.tar.xz"
           docker build --target pcre-builder -t z-pcre-builder -f packaging/images/Dockerfile "$RUNNER_TEMP/image-context"
           user=(--user "$(id -u):$(id -g)" --env HOME=/tmp)
           mounts=(--volume "$PWD:/source:ro" --volume "$RUNNER_TEMP:/work")
@@ -113,11 +113,11 @@ jobs:
           version=$(cat VERSION)
           context="$RUNNER_TEMP/image-context"
           docker build --target base --build-arg "Z_VERSION=$version" \
-            -t z-source-base -t "zframework-contributor:$version" \
+            -t z-source-base -t "zof-contributor:$version" \
             -f packaging/images/Dockerfile "$context"
           docker build --target fixtures --build-arg "Z_VERSION=$version" \
-            -t "zframework-fixtures:$version" -f packaging/images/Dockerfile "$context"
-          archive="/release/zframework-$version.tar.xz"
+            -t "zof-fixtures:$version" -f packaging/images/Dockerfile "$context"
+          archive="/release/zof-$version.tar.xz"
           verify_archive() {
             local image=$1
             shift
@@ -140,9 +140,9 @@ jobs:
               ' sh "$(id -u)" "$(id -g)" packaging/verify-source-archive "$archive" "$@"
           }
           verify_archive z-source-base
-          verify_archive "zframework-fixtures:$version" --suite unit:zu --suite integration:zi --suite interop:zv
+          verify_archive "zof-fixtures:$version" --suite unit:zu --suite integration:zi --suite interop:zv
           docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp \
-            "zframework-fixtures:$version" sh -ec '
+            "zof-fixtures:$version" sh -ec '
               zprove_js=$(node scripts/setup-zprove.mjs --offline)
               node packaging/tests/tap-residue.mjs "$zprove_js"
             '
@@ -168,11 +168,11 @@ jobs:
           version=$(cat VERSION)
           work="$RUNNER_TEMP/make qualification"
           mkdir -p "$work/source" "$work/output"
-          tar -xf "$RUNNER_TEMP/release/zframework-$version.tar.xz" --strip-components=1 -C "$work/source"
+          tar -xf "$RUNNER_TEMP/release/zof-$version.tar.xz" --strip-components=1 -C "$work/source"
           docker run --rm --network none --read-only --tmpfs /tmp:rw,exec,size=512m \
             --user "$(id -u):$(id -g)" --env HOME=/tmp \
             --volume "$work/source:/opt/z/read only source:ro" --workdir '/opt/z/read only source' \
-            --volume "$work/output:/work" "zframework-fixtures:$version" sh -ec '
+            --volume "$work/output:/work" "zof-fixtures:$version" sh -ec '
               unset Z_LOGDIR
               export Z_BUILD_DIR="/work/build with spaces"
               export ZPROVE_JS="$(node scripts/setup-zprove.mjs --offline)"
@@ -203,7 +203,7 @@ jobs:
             --volume "$RUNNER_TEMP/debian-sdk:/release" z-debian-packager sh -ec '
               cmake -S . -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr \
                 "-DZ_COMPONENTS=foundation;http;pkt_afp" -DZ_DEBIAN_PACKAGES=ON \
-                -DZ_DEBIAN_PCRE_DEV_PACKAGE=libzframework-pcre-dev \
+                -DZ_DEBIAN_PCRE_DEV_PACKAGE=libzof-pcre-dev \
                 "-DZ_DEBIAN_MAINTAINER=$Z_DEBIAN_MAINTAINER"
               cmake --build /tmp/build --parallel 1
               cpack --config /tmp/build/CPackConfig.cmake -B /tmp/packages
@@ -211,7 +211,7 @@ jobs:
               dpkg-query -W -f="\${binary:Package}\t\${Version}\n" > /tmp/dependencies.tsv
               packaging/release-manifest --build-info /tmp/build/ZBuildInfo.tsv \
                 --dependencies /tmp/dependencies.tsv --runtime "$(getconf GNU_LIBC_VERSION) with libstdc++" \
-                --source-sha256 "$(cat /usr/share/zframework/source.sha256)" \
+                --source-sha256 "$(cat /usr/share/zof/source.sha256)" \
                 --image "debian-packager=$Z_DEBIAN_BUILD_IMAGE" \
                 /release /release/*.deb /release/*.ddeb
             '
@@ -238,7 +238,7 @@ jobs:
         run: |
           version=$(cat VERSION)
           docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp \
-            "zframework-fixtures:$version" sh -ec '
+            "zof-fixtures:$version" sh -ec '
               cmake -S . -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
                 "-DZ_COMPONENTS=foundation;rest;fix;packet;utcp" \
                 "-DZ_INTEGRATION_MODULES=zdbus;ztls;zhttp;zrest;zquic" \
@@ -281,7 +281,7 @@ jobs:
           PY
               done
             '
-          packaging/images/export "$RUNNER_TEMP/release/zframework-$version.tar.xz" "$RUNNER_TEMP/contributor-images"
+          packaging/images/export "$RUNNER_TEMP/release/zof-$version.tar.xz" "$RUNNER_TEMP/contributor-images"
           (cd "$RUNNER_TEMP/contributor-images" && sha256sum --check SHA256SUMS)
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -310,12 +310,12 @@ jobs:
         run: |
           (cd release && sha256sum --check SHA256SUMS)
           (cd debian-sdk && sha256sum --check SHA256SUMS)
-          archive=$(realpath release/zframework-*.tar.xz)
+          archive=$(realpath release/zof-*.tar.xz)
           context="$RUNNER_TEMP/optional-sdk"
           mkdir -p "$context/pcre" "$context/source"
           tar -xf "$archive" -C "$context/source" --strip-components=1
-          cp "$archive" "$context/zframework.tar.xz"
-          cp debian-sdk/libzframework-pcre_*.deb debian-sdk/libzframework-pcre-dev_*.deb "$context/pcre/"
+          cp "$archive" "$context/zof.tar.xz"
+          cp debian-sdk/libzof-pcre_*.deb debian-sdk/libzof-pcre-dev_*.deb "$context/pcre/"
           docker build --target optional-sdk --build-arg "Z_VERSION=$(cat "$context/source/VERSION")" \
             -t z-optional-sdk -f "$context/source/packaging/images/Dockerfile" "$context"
           docker run --rm --network none z-optional-sdk sh -ec '
@@ -361,9 +361,9 @@ jobs:
           (cd debian-sdk && sha256sum --check SHA256SUMS)
           context="$RUNNER_TEMP/http-sanitizers"
           mkdir -p "$context/pcre" "$context/source"
-          cp release/zframework-*.tar.xz "$context/zframework.tar.xz"
-          tar -xf "$context/zframework.tar.xz" -C "$context/source" --strip-components=1
-          cp debian-sdk/libzframework-pcre_*.deb debian-sdk/libzframework-pcre-dev_*.deb "$context/pcre/"
+          cp release/zof-*.tar.xz "$context/zof.tar.xz"
+          tar -xf "$context/zof.tar.xz" -C "$context/source" --strip-components=1
+          cp debian-sdk/libzof-pcre_*.deb debian-sdk/libzof-pcre-dev_*.deb "$context/pcre/"
           docker build --target http-sanitizers --build-arg "Z_VERSION=$(cat "$context/source/VERSION")" \
             -t z-http-sanitizers -f "$context/source/packaging/images/Dockerfile" "$context"
           docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp \
@@ -406,9 +406,9 @@ jobs:
           (cd debian-sdk && sha256sum --check SHA256SUMS)
           context="$RUNNER_TEMP/fix-interop"
           mkdir -p "$context/pcre" "$context/source"
-          cp release/zframework-*.tar.xz "$context/zframework.tar.xz"
-          tar -xf "$context/zframework.tar.xz" -C "$context/source" --strip-components=1
-          cp debian-sdk/libzframework-pcre_*.deb debian-sdk/libzframework-pcre-dev_*.deb "$context/pcre/"
+          cp release/zof-*.tar.xz "$context/zof.tar.xz"
+          tar -xf "$context/zof.tar.xz" -C "$context/source" --strip-components=1
+          cp debian-sdk/libzof-pcre_*.deb debian-sdk/libzof-pcre-dev_*.deb "$context/pcre/"
           docker build --target fix-interop --build-arg "Z_VERSION=$(cat "$context/source/VERSION")" \
             -t z-fix-interop -f "$context/source/packaging/images/Dockerfile" "$context"
           docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp z-fix-interop sh -ec '
@@ -461,8 +461,8 @@ jobs:
           while IFS=$'\t' read -r archive tag config packages; do
             docker load --input "$archive"
             test "$(docker image inspect --format '{{.Id}}' "$tag")" = "$config"
-            docker run --rm --network none "$tag" cat /usr/share/zframework/packages.tsv | cmp "$packages" -
-            test "$(docker run --rm --network none "$tag" cat /usr/share/zframework/source.sha256)" = "$source_sha"
+            docker run --rm --network none "$tag" cat /usr/share/zof/packages.tsv | cmp "$packages" -
+            test "$(docker run --rm --network none "$tag" cat /usr/share/zof/source.sha256)" = "$source_sha"
             docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp \
               "$tag" cmake -S . -B /tmp/build -G Ninja -DZ_COMPONENTS=foundation
           done < "$RUNNER_TEMP/z-images.tsv"
@@ -493,7 +493,7 @@ jobs:
           }
 
           $release = Join-Path $env:RUNNER_TEMP 'release'
-          $archive = @(Get-ChildItem -LiteralPath $release -File -Filter 'zframework-*.tar.xz')
+          $archive = @(Get-ChildItem -LiteralPath $release -File -Filter 'zof-*.tar.xz')
           if ($archive.Count -ne 1) { throw 'Expected one qualified source archive' }
           $hash = (Get-FileHash -LiteralPath $archive[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           $checksum = (Get-Content -Raw -LiteralPath (Join-Path $release 'SHA256SUMS')).Trim()
@@ -736,7 +736,7 @@ jobs:
           path: windows-sdk
       - name: Check Windows SDK candidate digest
         working-directory: windows-sdk
-        run: sha256sum --check zframework-*-windows-x64-gcc.zip.sha256
+        run: sha256sum --check zof-*-windows-x64-gcc.zip.sha256
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: contributor-images-linux-amd64
@@ -750,7 +750,7 @@ jobs:
           for manifest in debian-sdk/manifest.json contributor-images/manifest.json; do
             jq -e --arg sha "$source_sha" '.source_archive_sha256 == $sha' "$manifest"
           done
-          python3 - "$source_sha" windows-sdk/zframework-*-windows-x64-gcc.zip <<'PY'
+          python3 - "$source_sha" windows-sdk/zof-*-windows-x64-gcc.zip <<'PY'
           import json
           import sys
           import zipfile
@@ -764,7 +764,7 @@ jobs:
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           subject-path: |
-            release/zframework-*.tar.xz
+            release/zof-*.tar.xz
             debian-sdk/*.deb
             debian-sdk/*.ddeb
             debian-sdk/manifest.json

@@ -12,7 +12,7 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
 struct ZtlsPacketCert {
   using Path = ZtString<ZtStringHeapID<"Ztls.ITest.CertPath">>;

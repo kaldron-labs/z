@@ -7,8 +7,8 @@
 #ifndef zgrpcmatrix_HH
 #define zgrpcmatrix_HH
 
-#include <zlib/Zquic.hh>
-#include <zlib/Zgrpc.hh>
+#include <zof/Zquic.hh>
+#include <zof/Zgrpc.hh>
 
 using namespace Zgrpc;
 

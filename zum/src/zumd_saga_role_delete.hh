@@ -7,8 +7,8 @@
 #ifndef zumd_saga_role_delete_HH
 #define zumd_saga_role_delete_HH
 
-#include <zlib/zumd_saga.hh>
-#include <zlib/zumd.hh>
+#include <zof/zumd_saga.hh>
+#include <zof/zumd.hh>
 
 namespace Zum {
 

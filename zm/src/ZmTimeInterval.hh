@@ -10,14 +10,14 @@
 #define ZmTimeInterval_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuPrint.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuPrint.hh>
 
-#include <zlib/ZmLock.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZuTime.hh>
 
 #include <stdio.h>
 #include <limits.h>

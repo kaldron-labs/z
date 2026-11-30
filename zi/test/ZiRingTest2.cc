@@ -6,17 +6,17 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmTrap.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmHashMgr.hh>
-#include <zlib/ZtArray.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmTrap.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmHashMgr.hh>
+#include <zof/ZtArray.hh>
 
 using namespace ZuTestUtil;
 
@@ -46,11 +46,11 @@ private:
 };
 
 #define ZmRing_FUNCTEST
-#include <zlib/ZmRing.hh>
+#include <zof/ZmRing.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZiRing.hh>
+#include <zof/ZiRing.hh>
 
 #include "ZiTestResidue.hh"
 

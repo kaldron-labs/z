@@ -10,5 +10,5 @@ z_add_library(Zrl
 if(NOT WIN32)
   target_link_libraries(Zrl PUBLIC PkgConfig::ZCurses)
 endif()
-install(FILES ZrlEmacs.map ZrlVi.map DESTINATION "${CMAKE_INSTALL_DATADIR}/zlib"
+install(FILES ZrlEmacs.map ZrlVi.map DESTINATION "${CMAKE_INSTALL_DATADIR}/zof"
   COMPONENT runtime-rl)

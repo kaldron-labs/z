@@ -18,20 +18,20 @@ FROM ${UBUNTU_IMAGE} AS base
 ARG Z_VERSION
 LABEL org.opencontainers.image.title="Z contributor toolchain" org.opencontainers.image.version="${Z_VERSION}"
 
-COPY zframework.tar.xz /tmp/zframework.tar.xz
+COPY zof.tar.xz /tmp/zof.tar.xz
 COPY pcre/*.deb /tmp/z-pcre/
 RUN apt-get update && apt-get install -y --no-install-recommends \
       binutils-dev ca-certificates cmake g++ gcc git libc-ares-dev libc6-dev \
       libck-dev libhwloc-dev libiberty-dev libssl-dev linux-libc-dev make \
       ninja-build pkgconf python3 xz-utils \
     && dpkg -i /tmp/z-pcre/*.deb \
-    && mkdir -p /opt/z/source /usr/share/zframework \
-    && tar -xf /tmp/zframework.tar.xz -C /opt/z/source --strip-components=1 \
+    && mkdir -p /opt/z/source /usr/share/zof \
+    && tar -xf /tmp/zof.tar.xz -C /opt/z/source --strip-components=1 \
     && test "$(cat /opt/z/source/VERSION)" = "$Z_VERSION" \
-    && sha256sum /tmp/zframework.tar.xz | cut -d ' ' -f 1 > /usr/share/zframework/source.sha256 \
+    && sha256sum /tmp/zof.tar.xz | cut -d ' ' -f 1 > /usr/share/zof/source.sha256 \
     && /opt/z/source/scripts/setup-deps '-DZ_COMPONENTS=foundation;rest;fix;pkt_afp' \
-    && dpkg-query -W -f='${binary:Package}\t${Version}\n' > /usr/share/zframework/packages.tsv \
-    && rm -rf /tmp/z-pcre /tmp/zframework.tar.xz /var/lib/apt/lists/*
+    && dpkg-query -W -f='${binary:Package}\t${Version}\n' > /usr/share/zof/packages.tsv \
+    && rm -rf /tmp/z-pcre /tmp/zof.tar.xz /var/lib/apt/lists/*
 
 WORKDIR /opt/z/source
 
@@ -82,6 +82,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && ZPROVE_CACHE=/opt/z/zprove /opt/z/source/scripts/setup-deps '-DZ_COMPONENTS=foundation;rest;fix;packet;utcp' \
       -DZ_TEST_MODULES=zu '-DZ_INTEGRATION_MODULES=zdbus;ztls;zhttp;zrest' \
       '-DZ_INTEROP_MODULES=zdbus;ztls;zhttp;zrest;zgrpc' -DZ_BENCHMARK_MODULES=zfix \
-    && dpkg-query -W -f='${binary:Package}\t${Version}\n' > /usr/share/zframework/packages.tsv \
+    && dpkg-query -W -f='${binary:Package}\t${Version}\n' > /usr/share/zof/packages.tsv \
     && rm -rf /var/lib/apt/lists/*
 ENV GOPROXY=off ZPROVE_CACHE=/opt/z/zprove

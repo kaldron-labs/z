@@ -10,18 +10,18 @@
 #define ZgrpcIO_HH
 
 #ifndef ZgrpcLib_HH
-#include <zlib/ZgrpcLib.hh>
+#include <zof/ZgrpcLib.hh>
 #endif
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZiRx.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZgrpcCall.hh>
-#include <zlib/ZgrpcFrame.hh>
-#include <zlib/ZgrpcMeta.hh>
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpServer.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZiRx.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZgrpcCall.hh>
+#include <zof/ZgrpcFrame.hh>
+#include <zof/ZgrpcMeta.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpServer.hh>
 
 namespace Zgrpc {
 

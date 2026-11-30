@@ -14,20 +14,20 @@
 #define ZuTime_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <time.h>
 
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuIntrin.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuDecimal.hh>
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuIntrin.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuTuple.hh>
 
 #ifdef _WIN32
 #define ZuTime_FT_Epoch	0x019db1ded53e8000ULL	// 00:00:00 Jan 1 1970

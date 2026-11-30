@@ -10,12 +10,12 @@
 #define ZtlsHMAC_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZtlsAlg.hh>
+#include <zof/ZtlsAlg.hh>
 
 namespace Ztls {
 

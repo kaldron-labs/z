@@ -22,24 +22,24 @@
 #define ZmHeap_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 #include <new>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuString.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuString.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmBitmap.hh>
-#include <zlib/ZmSpecific.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmBitmap.hh>
+#include <zof/ZmSpecific.hh>
 
-#include <zlib/ZtcHeap.hh>
+#include <zof/ZtcHeap.hh>
 
 #ifdef ZmHeap_TEST
 #include <ZmHeapTest.hh>
@@ -412,6 +412,6 @@ ZuInline void ZmHeap<T, Enabled>::operator delete(void *p) noexcept {
     return ::operator delete(p);
 }
 
-#include <zlib/ZmFn.hh>
+#include <zof/ZmFn.hh>
 
 #endif /* ZmHeap_HH */

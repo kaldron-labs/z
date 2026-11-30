@@ -13,10 +13,10 @@
 #define ZuPtr_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuTraits.hh>
+#include <zof/ZuTraits.hh>
 
 struct ZuPtr_ { }; // compile-time tag
 

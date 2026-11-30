@@ -14,13 +14,13 @@
 #define ZuMArray_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <iterator>
 
-#include <zlib/ZuFmt.hh>
-#include <zlib/ZuIter.hh>
+#include <zof/ZuFmt.hh>
+#include <zof/ZuIter.hh>
 
 namespace ZuMArray_ {
 

@@ -10,35 +10,35 @@
 #define ZhttpNative_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
 #include <stdint.h>
 #include <limits.h>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmScheduler.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiIOContext.hh>
-#include <zlib/ZiRxStream.hh>
+#include <zof/ZiIOContext.hh>
+#include <zof/ZiRxStream.hh>
 
-#include <zlib/Ztcp.hh>
+#include <zof/Ztcp.hh>
 
-#include <zlib/Ztls.hh>
+#include <zof/Ztls.hh>
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/ZhttpTransport.hh>
-#include <zlib/ZhttpCore.hh>
-#include <zlib/ZhttpProfiles.hh>
-#include <zlib/ZhttpConfig.hh>
+#include <zof/ZhttpTransport.hh>
+#include <zof/ZhttpCore.hh>
+#include <zof/ZhttpProfiles.hh>
+#include <zof/ZhttpConfig.hh>
 #include "ZhttpCompression.hh"
 #include "ZhttpFieldImpl.hh"
 

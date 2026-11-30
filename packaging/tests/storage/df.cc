@@ -1,4 +1,4 @@
-#include <zlib/ZdfStore.hh>
+#include <zof/ZdfStore.hh>
 
 int main()
 {

@@ -6,7 +6,7 @@
 
 #include <openssl/evp.h>
 
-#include <zlib/ZtlsAlg.hh>
+#include <zof/ZtlsAlg.hh>
 
 namespace Ztls {
 

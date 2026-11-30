@@ -17,28 +17,28 @@
 #include <unistd.h>
 #endif
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiTx.hh>
-#include <zlib/ZfixIOBuf.hh>
-#include <zlib/ZtlsHMAC.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiTx.hh>
+#include <zof/ZfixIOBuf.hh>
+#include <zof/ZtlsHMAC.hh>
 #ifdef ZFIX_TEST_TLS
-#include <zlib/ZfixNet.hh>
+#include <zof/ZfixNet.hh>
 using Net = Zfix::TLS;
 #else
-#include <zlib/ZfixNet.hh>
+#include <zof/ZfixNet.hh>
 using Net = Zfix::TCP;
 #endif
-#include <zlib/ZfixRxFramer.hh>
-#include <zlib/ZfixTxMsg.hh>
-#include <zlib/ZfixWire.hh>
+#include <zof/ZfixRxFramer.hh>
+#include <zof/ZfixTxMsg.hh>
+#include <zof/ZfixWire.hh>
 
 static ZmRef<ZiIOBuf> frameBuf() {
   using Allocator = Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize>;

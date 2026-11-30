@@ -7,8 +7,8 @@
 #ifndef zumd_saga_ssf_delivery_add_HH
 #define zumd_saga_ssf_delivery_add_HH
 
-#include <zlib/zumd_saga.hh>
-#include <zlib/zumd.hh>
+#include <zof/zumd_saga.hh>
+#include <zof/zumd.hh>
 
 namespace Zum {
 

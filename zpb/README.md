@@ -2,7 +2,7 @@
 
 Zpb supplies a native protobuf codec driven by `ZfStruct` metadata, wire
 verification and views, pooled output, reflection and the `zprotoc` compiler.
-Include `<zlib/Zpb.hh>` and link `libZpb`. Ordinary use does not require the
+Include `<zof/Zpb.hh>` and link `libZpb`. Ordinary use does not require the
 canonical protobuf C++ library or generated canonical headers. Canonical
 protobuf is an optional interoperability oracle.
 
@@ -11,7 +11,7 @@ protobuf is an optional interoperability oracle.
 Declare a PB facet and associate the C++ type with its protobuf name through ADL:
 
 ```cpp
-#include <zlib/Zpb.hh>
+#include <zof/Zpb.hh>
 
 struct Note {
   unsigned id;

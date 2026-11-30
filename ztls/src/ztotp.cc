@@ -1,9 +1,9 @@
-#include <zlib/ZuBase32.hh>
-#include <zlib/ZuBox.hh>
+#include <zof/ZuBase32.hh>
+#include <zof/ZuBox.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZtlsTOTP.hh>
+#include <zof/ZtlsTOTP.hh>
 
 #include <iostream>
 

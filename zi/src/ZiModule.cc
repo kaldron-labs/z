@@ -6,7 +6,7 @@
 
 // dynamic loading of shared objects / DLLs
 
-#include <zlib/ZiModule.hh>
+#include <zof/ZiModule.hh>
 
 #ifdef _WIN32
 

@@ -25,24 +25,24 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTraits.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTraits.hh>
 
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmVHeap.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmVHeap.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiIP.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiIP.hh>
 
-#include <zlib/ZtlsCxn.hh>
-#include <zlib/ZtlsSec.hh>
+#include <zof/ZtlsCxn.hh>
+#include <zof/ZtlsSec.hh>
 
 namespace Ztls_ {
 

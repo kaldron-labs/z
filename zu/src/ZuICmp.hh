@@ -10,13 +10,13 @@
 #define ZuICmp_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuStringFn.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuStringFn.hh>
 
 template <typename T>
 struct ZuICmp : public ZuCmp<T> {

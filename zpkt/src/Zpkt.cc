@@ -13,10 +13,10 @@
 #include <time.h>
 #include <unistd.h>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmBlock.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmBlock.hh>
 
-#include <zlib/Zpkt.hh>
+#include <zof/Zpkt.hh>
 
 namespace Zpkt {
 

@@ -15,16 +15,16 @@
 #include <vector>
 #include <list>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmAllocator.hh>
-#include <zlib/ZmVHeap.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmAllocator.hh>
+#include <zof/ZmVHeap.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmScratch.hh>
 
 template <typename... Ts>
 void out(const Ts &...values) {

@@ -1,6 +1,6 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZtcFB.hh>
+#include <zof/ZtcFB.hh>
 
 int main()
 {

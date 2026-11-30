@@ -4,10 +4,10 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZumMgmt.hh>
+#include <zof/ZumMgmt.hh>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuCmp.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuCmp.hh>
 
 namespace Zum {
 

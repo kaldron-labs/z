@@ -7,25 +7,25 @@
 #include <stdint.h>
 #include <string.h>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZmScratch.hh>
-#include <zlib/ZmVHeap.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZmVHeap.hh>
 
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZtlsAEAD.hh>
-#include <zlib/ZtlsAge.hh>
-#include <zlib/ZtlsHMAC.hh>
-#include <zlib/ZtlsHPKE.hh>
-#include <zlib/ZtlsKDF.hh>
-#include <zlib/ZtlsKEM.hh>
-#include <zlib/ZtlsMD.hh>
-#include <zlib/ZtlsPK.hh>
-#include <zlib/ZtlsSec.hh>
+#include <zof/ZtlsAEAD.hh>
+#include <zof/ZtlsAge.hh>
+#include <zof/ZtlsHMAC.hh>
+#include <zof/ZtlsHPKE.hh>
+#include <zof/ZtlsKDF.hh>
+#include <zof/ZtlsKEM.hh>
+#include <zof/ZtlsMD.hh>
+#include <zof/ZtlsPK.hh>
+#include <zof/ZtlsSec.hh>
 
 namespace Ztls_ {
 

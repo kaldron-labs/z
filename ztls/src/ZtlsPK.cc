@@ -4,10 +4,10 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuSwitch.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuSwitch.hh>
 
-#include <zlib/ZtlsPK.hh>
+#include <zof/ZtlsPK.hh>
 
 namespace Ztls::PK {
 

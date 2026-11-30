@@ -12,8 +12,8 @@
 #include <arm_neon.h>
 #endif
 
-#include <zlib/Zutcp.hh>
-#include <zlib/ZutcpChecksum.hh>
+#include <zof/Zutcp.hh>
+#include <zof/ZutcpChecksum.hh>
 
 namespace Zutcp {
 

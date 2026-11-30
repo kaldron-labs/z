@@ -10,11 +10,11 @@
 #define ZrlTypes_HH
 
 #ifndef ZrlLib_HH
-#include <zlib/ZrlLib.hh>
+#include <zof/ZrlLib.hh>
 #endif
 
-#include <zlib/ZtString.hh>
-#include <zlib/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtArray.hh>
 
 namespace Zrl {
 

@@ -4,38 +4,38 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuPtr.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuPtr.hh>
 
 #include <stdlib.h>
 
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZtPlatform.hh>
 
-#include <zlib/ZfCf.hh>
+#include <zof/ZfCf.hh>
 
 #include "../../zdb/test/ZdbTestCf.hh"
 
-#include <zlib/ZiMxConfig.hh>
+#include <zof/ZiMxConfig.hh>
 
-#include <zlib/zumd_db.hh>
-#include <zlib/zumd_db_ops.hh>
-#include <zlib/zumd_key_db.hh>
-#include <zlib/zumd_provider_db.hh>
-#include <zlib/ZumMgmt.hh>
-#include <zlib/zumd_request.hh>
-#include <zlib/zumd_saga_enrollment.hh>
-#include <zlib/zumd_saga_app_enrollment.hh>
-#include <zlib/zumd_saga_app_action_add.hh>
-#include <zlib/zumd_saga_assignment_change.hh>
-#include <zlib/zumd_saga_secret_rekey.hh>
-#include <zlib/zumd_saga_key_binding.hh>
-#include <zlib/zumd_saga_user_invite.hh>
-#include <zlib/zumd_saga_role_add.hh>
-#include <zlib/zumd_saga_catalog_publish.hh>
-#include <zlib/zumd_saga_role_delete.hh>
+#include <zof/zumd_db.hh>
+#include <zof/zumd_db_ops.hh>
+#include <zof/zumd_key_db.hh>
+#include <zof/zumd_provider_db.hh>
+#include <zof/ZumMgmt.hh>
+#include <zof/zumd_request.hh>
+#include <zof/zumd_saga_enrollment.hh>
+#include <zof/zumd_saga_app_enrollment.hh>
+#include <zof/zumd_saga_app_action_add.hh>
+#include <zof/zumd_saga_assignment_change.hh>
+#include <zof/zumd_saga_secret_rekey.hh>
+#include <zof/zumd_saga_key_binding.hh>
+#include <zof/zumd_saga_user_invite.hh>
+#include <zof/zumd_saga_role_add.hh>
+#include <zof/zumd_saga_catalog_publish.hh>
+#include <zof/zumd_saga_role_delete.hh>
 
 using namespace ZuTestUtil;
 

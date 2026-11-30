@@ -7,9 +7,9 @@
 // Exercise actual role handlers and retirement without a DB election/socket.
 #include "../src/ztchub_daemon.cc"
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
 
 using namespace ZuTestUtil;
 

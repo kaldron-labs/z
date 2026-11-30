@@ -10,19 +10,19 @@
 #define ZjrpcWS_HH
 
 #ifndef ZjrpcLib_HH
-#include <zlib/ZjrpcLib.hh>
+#include <zof/ZjrpcLib.hh>
 #endif
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZiAssert.hh>
+#include <zof/ZiAssert.hh>
 
-#include <zlib/Zws.hh>
+#include <zof/Zws.hh>
 
-#include <zlib/ZjrpcIO.hh>
+#include <zof/ZjrpcIO.hh>
 
 namespace Zjrpc {
 

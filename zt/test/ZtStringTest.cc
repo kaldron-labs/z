@@ -8,19 +8,19 @@
 #include <sstream>
 #include <iostream>
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuJoin.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuJoin.hh>
 
-#include <zlib/ZmList.hh>
+#include <zof/ZmList.hh>
 
-#include <zlib/ZtString.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZtHexDump.hh>
-#include <zlib/ZtCase.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZtHexDump.hh>
+#include <zof/ZtCase.hh>
 
 using namespace ZuTestUtil;
 

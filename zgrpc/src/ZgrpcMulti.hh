@@ -10,10 +10,10 @@
 #define ZgrpcMulti_HH
 
 #ifndef ZgrpcLib_HH
-#include <zlib/ZgrpcLib.hh>
+#include <zof/ZgrpcLib.hh>
 #endif
 
-#include <zlib/ZgrpcHTTP.hh>
+#include <zof/ZgrpcHTTP.hh>
 
 namespace Zgrpc {
 

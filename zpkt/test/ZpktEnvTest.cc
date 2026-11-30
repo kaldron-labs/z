@@ -6,10 +6,10 @@
 
 #include <stdlib.h>
 #include <string.h>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZiModule.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZpktEnv.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZiModule.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZpktEnv.hh>
 #include "ZpktTestCf.hh"
 #include "ZpktTestPlugin.hh"
 

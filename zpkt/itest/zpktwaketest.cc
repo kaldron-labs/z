@@ -17,22 +17,22 @@
 #include <linux/if_ether.h>
 #include <linux/if_packet.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
-#include <zlib/Zpkt.hh>
+#include <zof/Zpkt.hh>
 
 #include "zpktfixture.hh"
 

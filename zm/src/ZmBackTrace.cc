@@ -6,16 +6,16 @@
 
 // stack backtrace
 
-#include <zlib/ZmBackTrace.hh>
+#include <zof/ZmBackTrace.hh>
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZmCleanup.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmPLock.hh>
-#include <zlib/ZmGuard.hh>
+#include <zof/ZmCleanup.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmPLock.hh>
+#include <zof/ZmGuard.hh>
 
 #ifdef linux
 #include <execinfo.h>
@@ -29,7 +29,7 @@
 #ifdef _WIN32
 #define ZmBackTrace_BFD
 #endif
-#include <zlib/ZmDemangle.hh>
+#include <zof/ZmDemangle.hh>
 #endif
 
 #ifdef ZmBackTrace_BFD

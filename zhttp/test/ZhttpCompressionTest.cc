@@ -6,10 +6,10 @@
 
 #include "ZhttpTestAllocator.hh"
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZhttpCompression.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZhttpCompression.hh>
 
 using namespace ZuTestUtil;
 

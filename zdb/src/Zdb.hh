@@ -33,57 +33,57 @@
 #define Zdb_HH
 
 #ifndef ZdbLib_HH
-#include <zlib/ZdbLib.hh>
+#include <zof/ZdbLib.hh>
 #endif
 
 #include <limits.h>
 
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmSpecific.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmPolyCache.hh>
-#include <zlib/ZmPLock.hh>
-#include <zlib/ZmLHash.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmSpecific.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmPolyCache.hh>
+#include <zof/ZmPLock.hh>
+#include <zof/ZmLHash.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZtString.hh>
-#include <zlib/ZtEnum.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtEnum.hh>
 
-#include <zlib/ZePlatform.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiAssert.hh>
+#include <zof/ZePlatform.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiAssert.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiRx.hh>
-#include <zlib/ZiTx.hh>
-#include <zlib/Zfb.hh>
-#include <zlib/ZfbReflect.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiRx.hh>
+#include <zof/ZiTx.hh>
+#include <zof/Zfb.hh>
+#include <zof/ZfbReflect.hh>
 
-#include <zlib/ZfCf.hh>
+#include <zof/ZfCf.hh>
 
-#include <zlib/ZdbTypes.hh>
-#include <zlib/ZtcDB.hh>
-#include <zlib/ZdbBuf.hh>
-#include <zlib/ZdbMsg.hh>
-#include <zlib/ZdbStore.hh>
-#include <zlib/ZdbSaga.hh>
+#include <zof/ZdbTypes.hh>
+#include <zof/ZtcDB.hh>
+#include <zof/ZdbBuf.hh>
+#include <zof/ZdbMsg.hh>
+#include <zof/ZdbStore.hh>
+#include <zof/ZdbSaga.hh>
 
 #define ZdbTableDerive(Name, T_) \
   struct Name; \

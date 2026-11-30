@@ -10,33 +10,33 @@
 
 #include <iostream>
 
-#include <zlib/ZuLib.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZtcFB.hh>
-#include <zlib/ZtcMsg.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmQueue.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTrap.hh>
+#include <zof/ZuLib.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZtcFB.hh>
+#include <zof/ZtcMsg.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmQueue.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/ZfCLI.hh>
-#include <zlib/ZvCf.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiRxStream.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZhttpServer.hh>
-#include <zlib/ZhttpTransport.hh>
-#include <zlib/ZrestServer.hh>
-#include <zlib/Zws.hh>
-#include <zlib/ZumVaultService.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/ZvCf.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiRxStream.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZhttpServer.hh>
+#include <zof/ZhttpTransport.hh>
+#include <zof/ZrestServer.hh>
+#include <zof/Zws.hh>
+#include <zof/ZumVaultService.hh>
 
-#include <zlib/ztchub_daemon.hh>
-#include <zlib/ZtcDB.hh>
+#include <zof/ztchub_daemon.hh>
+#include <zof/ZtcDB.hh>
 
 #include "../../zum/example/pinghttp.hh"
 

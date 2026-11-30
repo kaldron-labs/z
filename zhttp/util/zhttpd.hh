@@ -13,32 +13,32 @@
 #include <string.h>
 #include <time.h>
 
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuSort.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuSort.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuUnroll.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZfCLI.hh>
-#include <zlib/ZfURI.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/ZfURI.hh>
 
-#include <zlib/ZiDir.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiLog.hh>
+#include <zof/ZiDir.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZhttpServer.hh>
+#include <zof/ZhttpServer.hh>
 
 #include "zhttpput.hh"
 

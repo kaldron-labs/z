@@ -12,9 +12,9 @@
 
 #include "ZiMxEpoll.hh"
 
-#include <zlib/ZmGuard.hh>
+#include <zof/ZmGuard.hh>
 
-#include <zlib/ZtHexDump.hh>
+#include <zof/ZtHexDump.hh>
 
 #if !defined(IPV6_JOIN_GROUP) && defined(IPV6_ADD_MEMBERSHIP)
 #define IPV6_JOIN_GROUP IPV6_ADD_MEMBERSHIP

@@ -83,11 +83,11 @@
 #define ZmFn_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZmFn_.hh>
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmFn_.hh>
+#include <zof/ZmHeap.hh>
 
 // heap-allocated reference-counted stateful lambda
 template <typename HeapID, bool Sharded, typename L, typename ArgList>

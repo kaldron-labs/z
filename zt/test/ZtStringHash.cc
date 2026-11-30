@@ -6,10 +6,10 @@
 
 #include <string_view>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmHash.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZtString.hh>
 
 using namespace ZuTestUtil;
 

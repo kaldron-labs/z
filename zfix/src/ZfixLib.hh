@@ -9,7 +9,7 @@
 #ifndef ZfixLib_HH
 #define ZfixLib_HH
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #if defined(_WIN32) && !defined(ZFIX_EXPORTS)
 #define ZfixAPI ZuImport_API

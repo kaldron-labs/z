@@ -10,13 +10,13 @@
 #define ZtPlatform_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
 #include <stdlib.h>
 
 #ifdef _WIN32
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 #endif
 
 namespace Zt {

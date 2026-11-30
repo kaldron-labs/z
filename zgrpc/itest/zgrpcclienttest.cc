@@ -6,15 +6,15 @@
 
 #include "../test/ZgrpcTestAllocator.hh"
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmContext.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZiResolver.hh>
-#include <zlib/ZiTx.hh>
-#include <zlib/Zquic.hh>
-#include <zlib/ZgrpcHTTP.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmContext.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZiResolver.hh>
+#include <zof/ZiTx.hh>
+#include <zof/Zquic.hh>
+#include <zof/ZgrpcHTTP.hh>
 #include "ZhttpTestUtil.hh"
 
 using namespace ZuTestUtil;
@@ -22,7 +22,7 @@ using namespace Zgrpc;
 
 #include "zgrpcwire.hh"
 
-#include <zlib/ZgrpcClient.hh>
+#include <zof/ZgrpcClient.hh>
 #include "../../zhttp/src/ZhttpServerImpl.hh"
 
 using Methods = ZuTypeList<Unary>;

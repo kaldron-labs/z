@@ -4,9 +4,9 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZtDemangle.hh>
-#include <zlib/ZtRegex.hh>
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtDemangle.hh>
+#include <zof/ZtRegex.hh>
+#include <zof/ZtScratch.hh>
 
 ZuDerive(BufScratch,
   (ZtArray<char, ZtArrayHeapID<"ZtDemangle.Buf", ZtArraySharded<true>>>));

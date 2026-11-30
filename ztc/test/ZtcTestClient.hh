@@ -12,17 +12,17 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
 
-#include <zlib/ZiProgram.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZtcApp.hh>
-#include <zlib/ZtcFB.hh>
-#include <zlib/ZtcMsg.hh>
-#include <zlib/ZtcRing.hh>
+#include <zof/ZiProgram.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZtcApp.hh>
+#include <zof/ZtcFB.hh>
+#include <zof/ZtcMsg.hh>
+#include <zof/ZtcRing.hh>
 
 #include "ZiTestResidue.hh"
 

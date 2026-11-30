@@ -22,15 +22,15 @@
 #define ZiRing_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZmRing.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZmRing.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZiPlatform.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiRingParams.hh>
+#include <zof/ZiPlatform.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiRingParams.hh>
 
 namespace ZiRing_ {
 

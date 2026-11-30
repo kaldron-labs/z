@@ -10,7 +10,7 @@
 #define ZuFP__HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <math.h>
@@ -23,9 +23,9 @@
 #define isnan _isnan
 #endif
 
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuIntrin.hh>
-#include <zlib/ZuMostAligned.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuIntrin.hh>
+#include <zof/ZuMostAligned.hh>
 
 template <unsigned Size> struct ZuFPType_;
 template <> struct ZuFPType_<sizeof(float)> { using T = float; };

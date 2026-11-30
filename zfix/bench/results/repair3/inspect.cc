@@ -8,7 +8,7 @@
 
 #include <stdlib.h>
 #include <stdio.h>
-#include <zlib/ZfixFmt.hh>
+#include <zof/ZfixFmt.hh>
 int main(int argc, char **argv) {
   unsigned n = argc > 1 ? atoi(argv[1]) : 1;
   constexpr char text[] = "49=CLIENT\1" "56=SERVER\1" "34=7\1" "11=42\1" "150=F\1";

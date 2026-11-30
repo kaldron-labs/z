@@ -6,11 +6,11 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiTx.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiTx.hh>
 
 using namespace ZuTestUtil;
 

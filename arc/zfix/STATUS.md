@@ -1977,7 +1977,7 @@ overlay and disables only that credit barrier. Both TCP and TLS controls fail
 exactly the physicalDown-and-not-stopped assertion; all production headers remain
 unchanged. This demonstrates that the test detects premature retirement rather
 than merely checking a quiet final counter. Overlay/build recipe and expected
-failure logs are /tmp/zfix-post-no-barrier{,/zlib},
+failure logs are /tmp/zfix-post-no-barrier{,/zof},
 /tmp/zfix-post-no-barrier.mk and /tmp/zfix-post-negative-{build,tcp,tls}.log.
 
 ZfixIngressTest covers full/zero budgets, release/reuse, refused live shrinking,
@@ -2076,7 +2076,7 @@ scopes (/tmp/zfix-submit-repeat-{tcp,tls}-{1..20}.log). ASan/LSan frame/managed
 consumers pass another 66 scopes, 74 with the ingress suite; dependency DSOs stay
 uninstrumented (/tmp/zfix-submit-managed-asan.log). Staged installed consumers
 pass four programs/68 scopes (/tmp/zfix-submit-installed.log), and all 24 Zfix
-headers match /tmp/zfix-stage/opt/z/include/zlib. The final staging log is
+headers match /tmp/zfix-stage/opt/z/include/zof. The final staging log is
 /tmp/zfix-submit-final-install.log; /opt/z remains untouched. git diff --check
 passes. All launched jobs reached terminal status; no background work remains.
 
@@ -2298,7 +2298,7 @@ Validation (Clang debug/GNU C++2b, Linux x64):
   possible loss: /tmp/zfix-failover-final-vg-{tcp,tls}{,-memory}.log.
 - Installed recovery/failover: two programs/24 scopes pass against the existing
   staged libraries/headers: /tmp/zfix-failover-final-installed.log. All 26 Zfix
-  headers still match /tmp/zfix-stage/opt/z/include/zlib. /opt/z is untouched.
+  headers still match /tmp/zfix-stage/opt/z/include/zof. /opt/z is untouched.
 - Negative control: removing only WireTx's token equality check from a copied
   header fails exactly the selected failover scope against its live held head.
   Production is unchanged. Current retained-work overlay/recipe:
@@ -2997,7 +2997,7 @@ Validation:
   configured dependency DSOs remain uninstrumented.
 - A header overlay removing context discriminator matching fails exactly the
   selection scope. Production headers remain unchanged. Recipe:
-  /tmp/zfix-reply-negative.mk; overlay: /tmp/zfix-reply-negative/zlib/;
+  /tmp/zfix-reply-negative.mk; overlay: /tmp/zfix-reply-negative/zof/;
   terminal expected failure: /tmp/zfix-reply-negative-tap.log;
   clean control build/result: /tmp/zfix-reply-negative-clean.log.
 - Staged installation after all source/control work terminated:
@@ -3066,7 +3066,7 @@ Validation:
 - An overlay releases input in the final deref caller before Rx retirement.
   It fails exactly retirement/callable scopes 3–4, without changing production
   headers. Recipe: /tmp/zfix-work-negative.mk; overlay:
-  /tmp/zfix-work-negative/zlib/; result: /tmp/zfix-work-negative-final.log;
+  /tmp/zfix-work-negative/zof/; result: /tmp/zfix-work-negative-final.log;
   expected-failure TAP: /tmp/zfix-work-negative-tap.log. Both debug/non-debug
   deref branches are modified by the control.
 - Clang/Linux layout probe reproduces the prior input shape and asserts equal

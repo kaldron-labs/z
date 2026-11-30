@@ -10,12 +10,12 @@
 #define ZuPolymorph_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <stddef.h>
 
-#include <zlib/ZuObjectTraits.hh>
+#include <zof/ZuObjectTraits.hh>
 
 class ZuPolymorph {
   ZuPolymorph(const ZuPolymorph &) = delete;

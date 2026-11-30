@@ -13,10 +13,10 @@
 #define ZmLocal_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZmStackAvail.hh>
+#include <zof/ZmStackAvail.hh>
 
 template <typename T>
 struct ZmLocal_ {

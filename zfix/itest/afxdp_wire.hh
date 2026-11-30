@@ -7,9 +7,9 @@
 #ifndef ZfixAFXDPWire_HH
 #define ZfixAFXDPWire_HH
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZfixWire.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZfixWire.hh>
 
 namespace ZfixTest {
 

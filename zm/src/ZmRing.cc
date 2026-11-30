@@ -1,4 +1,4 @@
-#include <zlib/ZmRing.hh>
+#include <zof/ZmRing.hh>
 
 #ifdef linux
 #include <sys/syscall.h>

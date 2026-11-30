@@ -9,11 +9,11 @@
 #ifndef ZpktXdpCf_HH
 #define ZpktXdpCf_HH
 
-#include <zlib/ZpktXdpLib.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZfCf.hh>
-#include <zlib/ZiPlatform.hh>
-#include <zlib/ZpktEnv.hh>
+#include <zof/ZpktXdpLib.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZfCf.hh>
+#include <zof/ZiPlatform.hh>
+#include <zof/ZpktEnv.hh>
 
 namespace Zpkt::Xdp {
 

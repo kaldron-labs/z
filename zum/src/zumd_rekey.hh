@@ -10,15 +10,15 @@
 #define zumd_rekey_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZuTuple.hh>
-#include <zlib/zumd_identity_db.hh>
-#include <zlib/zumd_provider_db.hh>
-#include <zlib/zumd_key_db.hh>
-#include <zlib/zumd_ssf_db.hh>
-#include <zlib/zumd_secret.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/zumd_identity_db.hh>
+#include <zof/zumd_provider_db.hh>
+#include <zof/zumd_key_db.hh>
+#include <zof/zumd_ssf_db.hh>
+#include <zof/zumd_secret.hh>
 
 namespace Zum {
 

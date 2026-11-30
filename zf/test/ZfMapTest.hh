@@ -9,9 +9,9 @@
 #ifndef ZfMapTest_HH
 #define ZfMapTest_HH
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmObject.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
 
 template <ZuString ID, typename Base_>
 struct ZfMapTest : public ZmHeap<ZfMapTest<ID, Base_>>, public Base_ {

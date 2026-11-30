@@ -10,10 +10,10 @@
 #define ZtcTypes_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZmFn_.hh>
+#include <zof/ZmFn_.hh>
 
 namespace Ztc {
 

@@ -10,13 +10,13 @@
 #define ZfixNet_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/Ztcp.hh>
-#include <zlib/Ztls.hh>
-#include <zlib/ZfixLink.hh>
-#include <zlib/ZfixRaw.hh>
+#include <zof/Ztcp.hh>
+#include <zof/Ztls.hh>
+#include <zof/ZfixLink.hh>
+#include <zof/ZfixRaw.hh>
 
 namespace Zfix {
 

@@ -7,16 +7,16 @@
 // Z QUIC recovery utilities
 
 #ifndef Zquic_HH
-#error "include zlib/Zquic.hh before this header"
+#error "include zof/Zquic.hh before this header"
 #endif
 
 #include <string.h>
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmQueue.hh>
-#include <zlib/ZmRBTree.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmQueue.hh>
+#include <zof/ZmRBTree.hh>
 
 namespace Zquic {
 

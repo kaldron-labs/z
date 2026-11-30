@@ -10,11 +10,11 @@
 #define zumd_admin_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/zumd.hh>
-#include <zlib/ZumMgmt.hh>
+#include <zof/zumd.hh>
+#include <zof/ZumMgmt.hh>
 
 namespace Zum {
 

@@ -11,11 +11,11 @@
 
 #include <iostream>
 
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZfCLI.hh>
-#include <zlib/Zquic.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/Zquic.hh>
 
 #include "ZhttpTestUtil.hh"
 #include "zhttpitestports.hh"

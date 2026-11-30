@@ -15,13 +15,13 @@
 #define ZmVHeap_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuSwitch.hh>
+#include <zof/ZuSwitch.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmHeap.hh>
 
 constexpr unsigned ZmVHeap_DefltMin = (1U<<10); // 1k
 constexpr unsigned ZmVHeap_DefltMax = (1U<<20); // 1M

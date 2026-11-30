@@ -18,7 +18,7 @@ notices for the picotls-derived code and the OpenSSL-derived portion of Fusion.
 Backend implementations live in `ztls/src/engine`; installed headers live in
 `ztls/src`. No external TLS engine checkout, headers, or libraries are required.
 
-Transport clients include `<zlib/Ztls.hh>` and link `libZtls`. The
+Transport clients include `<zof/Ztls.hh>` and link `libZtls`. The
 engine's backend descriptors and implementation are part of that library.
 Fusion compilation uses per-translation-unit ISA flags, and backend selection
 checks CPU capabilities. Brotli is used when available for TLS certificate

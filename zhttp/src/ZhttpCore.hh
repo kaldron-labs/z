@@ -10,28 +10,28 @@
 #define ZhttpCore_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuUnroll.hh>
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZiIP.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiRxStream.hh>
-#include <zlib/ZiTxStream.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZiIP.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiRxStream.hh>
+#include <zof/ZiTxStream.hh>
 
 // Win32 exposes DELETE as an access mask macro.
 #if defined(_WIN32) && defined(DELETE)

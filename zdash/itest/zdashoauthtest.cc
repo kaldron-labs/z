@@ -7,7 +7,7 @@
 #include <string.h>
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
 #include "../src/zdash_oauth.hh"
 

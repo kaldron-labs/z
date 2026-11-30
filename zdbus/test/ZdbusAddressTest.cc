@@ -7,8 +7,8 @@
 #include <stddef.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZdbusAddress.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZdbusAddress.hh>
 
 using namespace ZuTestUtil;
 

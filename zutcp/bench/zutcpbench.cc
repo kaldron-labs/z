@@ -21,38 +21,38 @@
 #include <sys/socket.h>
 #include <iostream>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuStream.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuStream.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmBitmap.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTime.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmBitmap.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTime.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZfCf.hh>
+#include <zof/ZfCf.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiRx.hh>
-#include <zlib/ZiTx.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiRx.hh>
+#include <zof/ZiTx.hh>
 
-#include <zlib/Zpkt.hh>
-#include <zlib/ZpktEnv.hh>
+#include <zof/Zpkt.hh>
+#include <zof/ZpktEnv.hh>
 
 #ifdef HAVE_DPDK
-#include <zlib/ZvCf.hh>
+#include <zof/ZvCf.hh>
 #endif
 
-#include <zlib/Zutcp.hh>
+#include <zof/Zutcp.hh>
 
 namespace FixBench {
 // Existing fixture bounds: short FIX records and capped cold sample/config storage.

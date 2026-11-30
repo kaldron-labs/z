@@ -1,4 +1,4 @@
-#include <zlib/ZdbTypes.hh>
+#include <zof/ZdbTypes.hh>
 
 int main()
 {

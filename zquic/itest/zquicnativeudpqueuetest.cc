@@ -4,9 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/Zquic.hh>
-#include <zlib/ZtlsEngineOpenSSL.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/Zquic.hh>
+#include <zof/ZtlsEngineOpenSSL.hh>
 
 #include "ZutcpTestUDPDevice.hh"
 

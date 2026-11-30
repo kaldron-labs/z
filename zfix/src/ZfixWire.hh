@@ -10,14 +10,14 @@
 #define ZfixWire_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZiTx.hh>
-#include <zlib/ZfixTx.hh>
-#include <zlib/ZfixStats.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZiTx.hh>
+#include <zof/ZfixTx.hh>
+#include <zof/ZfixStats.hh>
 
 namespace Zfix {
 

@@ -4,13 +4,13 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/Zfix.hh>
-#include <zlib/ZfixClient.hh>
-#include <zlib/ZfixHooks.hh>
-#include <zlib/ZfixSession.hh>
-#include <zlib/ZfixServer.hh>
-#include <zlib/ZfixLinkState.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/Zfix.hh>
+#include <zof/ZfixClient.hh>
+#include <zof/ZfixHooks.hh>
+#include <zof/ZfixSession.hh>
+#include <zof/ZfixServer.hh>
+#include <zof/ZfixLinkState.hh>
 
 using namespace ZuTestUtil;
 

@@ -4,19 +4,19 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuBase64URL.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZtlsCOSE.hh>
-#include <zlib/ZtlsMD.hh>
-#include <zlib/ZtlsPK.hh>
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuBase64URL.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZtlsCOSE.hh>
+#include <zof/ZtlsMD.hh>
+#include <zof/ZtlsPK.hh>
+#include <zof/ZtlsRandom.hh>
 
-#include <zlib/ZumService.hh>
-#include <zlib/zum_cli.hh>
-#include <zlib/zumd_revoke.hh>
+#include <zof/ZumService.hh>
+#include <zof/zum_cli.hh>
+#include <zof/zumd_revoke.hh>
 
 using namespace ZuTestUtil;
 

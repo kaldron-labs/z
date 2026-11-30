@@ -25,32 +25,32 @@
 #include <linux/netdev.h>
 #include <linux/rtnetlink.h>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuTime.hh>
-#include <zlib/ZuLib.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZuLib.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZtcQueue.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZtcQueue.hh>
 
-#include <zlib/Zpkt.hh>
-#include <zlib/ZpktBPF.hh>
-#include <zlib/ZpktNif.hh>
-#include <zlib/ZpktUMem.hh>
-#include <zlib/ZpktPool.hh>
-#include <zlib/ZpktTx.hh>
-#include <zlib/ZtArray.hh>
+#include <zof/Zpkt.hh>
+#include <zof/ZpktBPF.hh>
+#include <zof/ZpktNif.hh>
+#include <zof/ZpktUMem.hh>
+#include <zof/ZpktPool.hh>
+#include <zof/ZpktTx.hh>
+#include <zof/ZtArray.hh>
 
 #include "zpktfixture.hh"
 

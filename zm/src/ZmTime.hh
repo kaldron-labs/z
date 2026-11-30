@@ -10,10 +10,10 @@
 #define ZmTime_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuTime.hh>
+#include <zof/ZuTime.hh>
 
 namespace Zm {
 

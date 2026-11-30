@@ -1,3 +1,3 @@
-module zlib/zi/itest/residue
+module zof/zi/itest/residue
 
 go 1.22

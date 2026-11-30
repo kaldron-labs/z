@@ -9,9 +9,9 @@
 #include <limits.h>
 #include <infiniband/mlx5dv.h>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/Zpkt.hh>
-#include <zlib/ZpktNif.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/Zpkt.hh>
+#include <zof/ZpktNif.hh>
 
 #include "ZpktMlxQueue.hh"
 

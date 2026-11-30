@@ -5,14 +5,14 @@
 
 #include <string.h>
 
-#include <zlib/ZdbusAddress.hh>
+#include <zof/ZdbusAddress.hh>
 
 int main()
 {
   ZdbusAddress address;
-  if (!ZdbusAddress::parse(address, "unix:path=/tmp/zframework-sdk")) return 1;
+  if (!ZdbusAddress::parse(address, "unix:path=/tmp/zof-sdk")) return 1;
   sockaddr_un socket{};
   socklen_t length = 0;
   return address && address.socketAddr(socket, length) && socket.sun_family == AF_UNIX &&
-    !strcmp(socket.sun_path, "/tmp/zframework-sdk") ? 0 : 2;
+    !strcmp(socket.sun_path, "/tmp/zof-sdk") ? 0 : 2;
 }

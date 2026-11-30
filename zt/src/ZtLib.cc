@@ -6,14 +6,14 @@
 
 // Z Type Library
 
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 
 ZtExtern const char ZtLib[] = "@(#) Z Type Library v" Z_VERNAME;
 
 #ifdef _WIN32
-#include <zlib/ZtPlatform.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtPlatform.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZtString.hh>
 
 namespace Zt {
 

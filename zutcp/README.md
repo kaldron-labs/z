@@ -342,7 +342,7 @@ Unbinding removes the endpoint’s own node before teardown.
 
 ## Source and verification
 
-Include `<zlib/Zutcp.hh>` for the transport. Connection and endpoint
+Include `<zof/Zutcp.hh>` for the transport. Connection and endpoint
 implementations remain in private source-tree headers. IP framing and route helpers
 live in `ZutcpIP.hh`. Link `libZutcp`, `libZpkt` and their framework
 dependencies. Both modules are Linux-only and are excluded from Windows builds.

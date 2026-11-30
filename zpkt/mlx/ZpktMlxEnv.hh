@@ -10,14 +10,14 @@
 #define ZpktMlxEnv_HH
 
 #ifndef ZpktLib_HH
-#include <zlib/ZpktLib.hh>
+#include <zof/ZpktLib.hh>
 #endif
 
 #include <infiniband/verbs.h>
 
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZePlatform.hh>
-#include <zlib/ZtArray.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZePlatform.hh>
+#include <zof/ZtArray.hh>
 
 namespace Zpkt::Mlx {
 

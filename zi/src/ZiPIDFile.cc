@@ -6,15 +6,15 @@
 
 // PID file creation and ownership
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuBox.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuBox.hh>
 
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmTime.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmTime.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiPIDFile.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiPIDFile.hh>
 
 #ifndef _WIN32
 #include <errno.h>

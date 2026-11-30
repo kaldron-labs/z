@@ -7,7 +7,7 @@
 #ifndef ZfixTestAllocator_HH
 #define ZfixTestAllocator_HH
 
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiMultiplex.hh>
 
 namespace ZfixTest {
 

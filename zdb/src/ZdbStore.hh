@@ -10,29 +10,29 @@
 #define ZdbStore_HH
 
 #ifndef ZdbLib_HH
-#include <zlib/ZdbLib.hh>
+#include <zof/ZdbLib.hh>
 #endif
 
 #include <limits.h>
 
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmPolymorph.hh>
+#include <zof/ZmPolymorph.hh>
 
-#include <zlib/ZfStruct.hh>
-#include <zlib/ZfbReflect.hh>
+#include <zof/ZfStruct.hh>
+#include <zof/ZfbReflect.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/ZfCf.hh>
+#include <zof/ZfCf.hh>
 
-#include <zlib/ZdbBuf.hh>
-#include <zlib/ZdbMsg.hh>
-#include <zlib/ZdbTypes.hh>
+#include <zof/ZdbBuf.hh>
+#include <zof/ZdbMsg.hh>
+#include <zof/ZdbTypes.hh>
 
 namespace Zdb_ {
 

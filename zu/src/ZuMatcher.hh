@@ -36,16 +36,16 @@
 #define ZuMatcher_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuSeq.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuSeq.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuUnroll.hh>
 
 namespace Zu_::AhoCorasick {
 

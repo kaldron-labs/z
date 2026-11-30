@@ -15,12 +15,12 @@
 #include <sys/socket.h>
 #include <iostream>
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiLog.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiLog.hh>
 
 ZuDerive(PeerBytes, (ZtString<ZtStringHeapID<"Zutcp.KernelPeer.Bytes">>));
 // Existing bounded utility request/prefix and ordinary kernel accept backlog.

@@ -4,22 +4,22 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZfCf.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZfCf.hh>
 #include "../../zdb/test/ZdbTestCf.hh"
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiRxStream.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMxConfig.hh>
-#include <zlib/ZhttpNative.hh>
-#include <zlib/ZdbMemStore.hh>
-#include <zlib/zumd_db.hh>
-#include <zlib/zumd_request.hh>
-#include <zlib/zumd_token.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiRxStream.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMxConfig.hh>
+#include <zof/ZhttpNative.hh>
+#include <zof/ZdbMemStore.hh>
+#include <zof/zumd_db.hh>
+#include <zof/zumd_request.hh>
+#include <zof/zumd_token.hh>
 
 #include "ZumTestSupport.hh"
 

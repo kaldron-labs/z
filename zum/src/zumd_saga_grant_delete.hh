@@ -7,7 +7,7 @@
 #ifndef zumd_saga_grant_delete_HH
 #define zumd_saga_grant_delete_HH
 
-#include <zlib/zumd_identity_db.hh>
+#include <zof/zumd_identity_db.hh>
 
 namespace Zum {
 

@@ -10,25 +10,25 @@
 #define ZrlEditor_HH
 
 #ifndef ZrlLib_HH
-#include <zlib/ZrlLib.hh>
+#include <zof/ZrlLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuPrint.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuPrint.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZmLHash.hh>
-#include <zlib/ZmRBTree.hh>
+#include <zof/ZmLHash.hh>
+#include <zof/ZmRBTree.hh>
 
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtWindow.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtWindow.hh>
 
-#include <zlib/ZrlLine.hh>
-#include <zlib/ZrlTerminal.hh>
-#include <zlib/ZrlApp.hh>
-#include <zlib/ZrlConfig.hh>
+#include <zof/ZrlLine.hh>
+#include <zof/ZrlTerminal.hh>
+#include <zof/ZrlApp.hh>
+#include <zof/ZrlConfig.hh>
 
 namespace Zrl {
 

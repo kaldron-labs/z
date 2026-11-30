@@ -7,7 +7,7 @@
 // Z QUIC stream API implementation
 
 #ifndef Zquic_HH
-#error "include zlib/Zquic.hh before this header"
+#error "include zof/Zquic.hh before this header"
 #endif
 
 #ifndef ZquicStreamDefltTxQueueMax

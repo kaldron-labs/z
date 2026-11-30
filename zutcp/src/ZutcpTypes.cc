@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/Zutcp.hh>
-#include <zlib/ZutcpTypes.hh>
+#include <zof/Zutcp.hh>
+#include <zof/ZutcpTypes.hh>
 
 namespace Zutcp {
 

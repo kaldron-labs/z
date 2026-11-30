@@ -4,13 +4,13 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/zumd_daemon.hh>
-#include <zlib/zumd_db.hh>
-#include <zlib/zumd_saga_role_delete.hh>
-#include <zlib/zumd_app_db.hh>
-#include <zlib/zumd_provider_db.hh>
-#include <zlib/zumd_saga_image.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/zumd_daemon.hh>
+#include <zof/zumd_db.hh>
+#include <zof/zumd_saga_role_delete.hh>
+#include <zof/zumd_app_db.hh>
+#include <zof/zumd_provider_db.hh>
+#include <zof/zumd_saga_image.hh>
 
 namespace Zum {
 

@@ -6,11 +6,11 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZtlsPK.hh>
+#include <zof/ZtlsPK.hh>
 
 #include "ZtlsTestKeys.hh"
 

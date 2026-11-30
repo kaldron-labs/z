@@ -5,21 +5,21 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <stdlib.h>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiMultiplex.hh>
 #include "ZiTestResidue.hh"
-#include <zlib/ZfixClient.hh>
-#include <zlib/ZfixServer.hh>
+#include <zof/ZfixClient.hh>
+#include <zof/ZfixServer.hh>
 
 #include "transport_fixture.hh"
 

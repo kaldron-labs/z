@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.25)
-project(ZFrameworkTelemetryConsumer LANGUAGES CXX)
+project(zofTelemetryConsumer LANGUAGES CXX)
 
 option(Z_CONSUMER_PKG_CONFIG "Use pkg-config instead of the CMake package" OFF)
 if(Z_CONSUMER_PKG_CONFIG)
   find_package(PkgConfig REQUIRED)
 else()
-  find_package(ZFramework CONFIG REQUIRED COMPONENTS tc tc_app um)
+  find_package(zof CONFIG REQUIRED COMPONENTS tc tc_app um)
 endif()
 
 enable_testing()

@@ -9,7 +9,7 @@
 #ifndef ZiLib_HH
 #define ZiLib_HH
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #ifdef _WIN32
 
@@ -30,7 +30,7 @@
 
 #endif
 
-#include <zlib/ZuIOResult.hh>
+#include <zof/ZuIOResult.hh>
 
 namespace Zi {
   using namespace Zu::IO;

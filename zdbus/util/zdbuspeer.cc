@@ -11,7 +11,7 @@
 
 #include <dbus/dbus.h>
 
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuMatcher.hh>
 
 namespace Peer {
 

@@ -6,15 +6,15 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmContext.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmAtomic.hh>
+#include <zof/ZmContext.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmAtomic.hh>
 
 using namespace ZuTestUtil;
 

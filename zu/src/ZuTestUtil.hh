@@ -11,7 +11,7 @@
 #define ZuTestUtil_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <cstdarg>
@@ -21,7 +21,7 @@
 #include <streambuf>
 #include <string>
 
-#include <zlib/ZuTest.hh>
+#include <zof/ZuTest.hh>
 
 namespace ZuTestUtil {
 

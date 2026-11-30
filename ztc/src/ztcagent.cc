@@ -8,21 +8,21 @@
 
 #include <iostream>
 
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTrap.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZtPlatform.hh>
 
-#include <zlib/ZfCLI.hh>
+#include <zof/ZfCLI.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZtlsVault.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZtlsVault.hh>
 
-#include <zlib/ZvCf.hh>
+#include <zof/ZvCf.hh>
 
-#include <zlib/ztcagent_daemon.hh>
+#include <zof/ztcagent_daemon.hh>
 
 struct Options {
   Ztc::AgentString	config{"ztcagent.conf"};

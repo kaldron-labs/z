@@ -11,14 +11,14 @@
 #include <unistd.h>
 #include <iostream>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmBlock.hh>
+#include <zof/ZmBlock.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/Zutcp.hh>
-#include <zlib/ZutcpUDP.hh>
+#include <zof/Zutcp.hh>
+#include <zof/ZutcpUDP.hh>
 
 #include "ZutcpTestAlloc.hh"
 #include "ZutcpTestMxPlugin.hh"

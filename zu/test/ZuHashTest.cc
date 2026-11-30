@@ -12,10 +12,10 @@
 #include <iostream>
 #include <sstream>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuSpan.hh>
 
 using namespace ZuTestUtil;
 

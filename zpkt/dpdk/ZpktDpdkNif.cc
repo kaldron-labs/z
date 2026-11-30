@@ -23,13 +23,13 @@
 #include <rte_mbuf.h>
 #include <rte_prefetch.h>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmScratch.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZpktNif.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZpktNif.hh>
 #include "ZpktDpdk.hh"
 #include "ZpktDpdkNif.hh"
 #include <rte_net.h>

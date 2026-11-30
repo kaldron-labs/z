@@ -28,7 +28,7 @@
 #define ZtlsEngine_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
 #include <assert.h>
@@ -37,17 +37,17 @@
 #include <string.h>
 #include <sys/types.h>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuLib.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuLib.hh>
 
-#include <zlib/ZmLHash.hh>
+#include <zof/ZmLHash.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtBuiltin.hh>
-#include <zlib/ZtEnum.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtBuiltin.hh>
+#include <zof/ZtEnum.hh>
 
 #ifndef ZtlsFusion
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)

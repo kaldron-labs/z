@@ -6,8 +6,8 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZtString.hh>
 
 using namespace ZuTestUtil;
 

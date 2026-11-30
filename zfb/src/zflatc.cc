@@ -11,27 +11,27 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuFP.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuUTF.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuFP.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuUTF.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmRBTree.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmRBTree.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtCase.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtCase.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfCLI.hh>
-#include <zlib/ZfStruct.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/ZfStruct.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
 ZuDerive(Text, (ZtString<ZtStringHeapID<"zflatc.Text">>));
 // Source token spans must survive file-array growth, including short inputs.
@@ -1658,22 +1658,22 @@ Text Emit::header()
   guard << (m_opts.alt ? "_HPP" : "_HH");
   out << "#ifndef " << guard << "\n#define " << guard << "\n\n"
     << "#include <stdint.h>\n\n"
-    << "#include <zlib/ZuDateTime.hh>\n#include <zlib/ZuDecimal.hh>\n#include <zlib/ZuDerive.hh>\n"
-    << "#include <zlib/ZuFixed.hh>\n#include <zlib/ZuFP.hh>\n#include <zlib/ZuPtr.hh>\n"
-    << "#include <zlib/ZuTime.hh>\n#include <zlib/ZuUnion.hh>\n\n"
-    << "#include <zlib/ZmHeap.hh>\n";
+    << "#include <zof/ZuDateTime.hh>\n#include <zof/ZuDecimal.hh>\n#include <zof/ZuDerive.hh>\n"
+    << "#include <zof/ZuFixed.hh>\n#include <zof/ZuFP.hh>\n#include <zof/ZuPtr.hh>\n"
+    << "#include <zof/ZuTime.hh>\n#include <zof/ZuUnion.hh>\n\n"
+    << "#include <zof/ZmHeap.hh>\n";
   if (m_opts.ref) {
     if (refHeader(m_opts.ref))
-      out << "#include <zlib/" << m_opts.ref << ".hh>\n";
-    out << "#include <zlib/ZmRef.hh>\n";
+      out << "#include <zof/" << m_opts.ref << ".hh>\n";
+    out << "#include <zof/ZmRef.hh>\n";
   }
   for (const auto &o : m_schema.objects)
     if (own(o) && mapEntry(m_schema, o)) {
-      out << "#include <zlib/ZmRBTree.hh>\n";
+      out << "#include <zof/ZmRBTree.hh>\n";
       break;
     }
-  out << "\n#include <zlib/ZtArray.hh>\n#include <zlib/ZtBitmap.hh>\n#include <zlib/ZtEnum.hh>\n"
-    << "#include <zlib/ZtString.hh>\n\n#include <zlib/Zfb.hh>\n#include <zlib/ZiIP.hh>\n";
+  out << "\n#include <zof/ZtArray.hh>\n#include <zof/ZtBitmap.hh>\n#include <zof/ZtEnum.hh>\n"
+    << "#include <zof/ZtString.hh>\n\n#include <zof/Zfb.hh>\n#include <zof/ZiIP.hh>\n";
   const auto &file = m_schema.files[m_file];
   for (unsigned i = 0; i < file.includes.length(); ++i) {
     auto name = file.includes[i].name;

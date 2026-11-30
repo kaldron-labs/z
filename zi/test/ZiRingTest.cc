@@ -12,20 +12,20 @@
 #include <unistd.h>
 #endif
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmTrap.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmSpinLock.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmTimeInterval.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmTrap.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmSpinLock.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmTimeInterval.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZiRing.hh>
+#include <zof/ZiRing.hh>
 
 #include "ZiTestResidue.hh"
 

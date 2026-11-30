@@ -6,11 +6,11 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmTrap.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/ZiDir.hh>
-#include <zlib/ZiFile.hh>
+#include <zof/ZiDir.hh>
+#include <zof/ZiFile.hh>
 
 #include "ZiTestResidue.hh"
 

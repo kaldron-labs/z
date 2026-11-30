@@ -10,13 +10,13 @@
 #define zumd_scope_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/zumd.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/zumd.hh>
 
 namespace Zum {
 

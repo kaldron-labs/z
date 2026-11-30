@@ -68,14 +68,14 @@
 #define ZuCmp_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #include <string.h>
 #include <wchar.h>
 
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuInt.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuInt.hh>
 
 template <typename T, bool = ZuTraits<T>::IsString> struct ZuCmp_;
 

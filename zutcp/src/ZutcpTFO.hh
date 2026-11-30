@@ -10,22 +10,22 @@
 #define ZutcpTFO_HH
 
 #ifndef ZutcpLib_HH
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTuple.hh>
 
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZiIP.hh>
+#include <zof/ZiIP.hh>
 
 
 namespace Zutcp {

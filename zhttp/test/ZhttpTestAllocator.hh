@@ -7,7 +7,7 @@
 #ifndef ZhttpTestAllocator_HH
 #define ZhttpTestAllocator_HH
 
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiMultiplex.hh>
 
 namespace ZhttpTest {
 

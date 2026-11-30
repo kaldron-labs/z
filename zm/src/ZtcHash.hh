@@ -10,21 +10,21 @@
 #define ZtcHash_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuVStream.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuVStream.hh>
 
-#include <zlib/ZmFn_.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmPLock.hh>
+#include <zof/ZmFn_.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmPLock.hh>
 
-#include <zlib/ZtcTypes.hh>
+#include <zof/ZtcTypes.hh>
 
 namespace Ztc {
 

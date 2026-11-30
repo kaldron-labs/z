@@ -7,9 +7,9 @@
 #ifndef zumd_saga_grant_cleanup_HH
 #define zumd_saga_grant_cleanup_HH
 
-#include <zlib/zumd_saga.hh>
-#include <zlib/zumd_saga_cleanup_data.hh>
-#include <zlib/zumd_saga_revoke_result.hh>
+#include <zof/zumd_saga.hh>
+#include <zof/zumd_saga_cleanup_data.hh>
+#include <zof/zumd_saga_revoke_result.hh>
 
 namespace Zum {
 

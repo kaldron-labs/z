@@ -10,21 +10,21 @@
 #define ZGtkTreeModel_HH
 
 #ifndef ZGtkLib_HH
-#include <zlib/ZGtkLib.hh>
+#include <zof/ZGtkLib.hh>
 #endif
 
 #include <typeinfo>
 
-#include <zlib/ZuSort.hh>
-#include <zlib/ZuSearch.hh>
-#include <zlib/ZuInvoke.hh>
+#include <zof/ZuSort.hh>
+#include <zof/ZuSearch.hh>
+#include <zof/ZuInvoke.hh>
 
-#include <zlib/ZmPLock.hh>
+#include <zof/ZmPLock.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZGtkCallback.hh>
-#include <zlib/ZGtkValue.hh>
+#include <zof/ZGtkCallback.hh>
+#include <zof/ZGtkValue.hh>
 
 namespace ZGtk {
 

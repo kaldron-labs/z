@@ -10,23 +10,23 @@
 
 #include <iostream>
 
-#include <zlib/ZuLib.hh>
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuLib.hh>
+#include <zof/ZuTuple.hh>
 
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZfCf.hh>
+#include <zof/ZfCf.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZiMxConfig.hh>
+#include <zof/ZiMxConfig.hh>
 
-#include <zlib/Zfb.hh>
+#include <zof/Zfb.hh>
 
-#include <zlib/Zdb.hh>
-#include <zlib/ZdbMemStore.hh>
+#include <zof/Zdb.hh>
+#include <zof/ZdbMemStore.hh>
 
 
 namespace zdbsaga {

@@ -10,31 +10,31 @@
 #define ZhttpDiscovery_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtEnum.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtEnum.hh>
 
-#include <zlib/ZiIP.hh>
-#include <zlib/ZiResolver.hh>
+#include <zof/ZiIP.hh>
+#include <zof/ZiResolver.hh>
 
-#include <zlib/ZhttpCore.hh>
-#include <zlib/ZhttpConfig.hh>
-#include <zlib/ZhttpURL.hh>
+#include <zof/ZhttpCore.hh>
+#include <zof/ZhttpConfig.hh>
+#include <zof/ZhttpURL.hh>
 
 namespace Zhttp {
 

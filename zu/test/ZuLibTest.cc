@@ -7,20 +7,20 @@
 #include <memory>
 #include <string>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuAlt.hh>
-#include <zlib/ZuDeduce.hh>
-#include <zlib/ZuEquiv.hh>
-#include <zlib/ZuLargest.hh>
-#include <zlib/ZuMostAligned.hh>
-#include <zlib/ZuNorm.hh>
-#include <zlib/ZuObjectTraits.hh>
-#include <zlib/ZuSeq.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuPolymorph.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuStdString.hh>
-#include <zlib/ZuFnName.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuAlt.hh>
+#include <zof/ZuDeduce.hh>
+#include <zof/ZuEquiv.hh>
+#include <zof/ZuLargest.hh>
+#include <zof/ZuMostAligned.hh>
+#include <zof/ZuNorm.hh>
+#include <zof/ZuObjectTraits.hh>
+#include <zof/ZuSeq.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuPolymorph.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuStdString.hh>
+#include <zof/ZuFnName.hh>
 
 using namespace ZuTestUtil;
 

@@ -6,16 +6,16 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmBlock.hh>
 
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZtPlatform.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiResolver.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiResolver.hh>
 
 #include "../src/zumd_oidc.hh"
 

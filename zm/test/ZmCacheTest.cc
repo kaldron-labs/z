@@ -4,12 +4,12 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmCache.hh>
-#include <zlib/ZmContext.hh>
-#include <zlib/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmCache.hh>
+#include <zof/ZmContext.hh>
+#include <zof/ZmPolymorph.hh>
 
 using namespace ZuTestUtil;
 

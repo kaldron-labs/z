@@ -10,19 +10,19 @@
 #define ZhttpURL_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtArray.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZhttpCore.hh>
+#include <zof/ZhttpCore.hh>
 
 namespace Zhttp {
 

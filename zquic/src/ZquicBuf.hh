@@ -7,19 +7,19 @@
 // Z QUIC buffer ownership
 
 #ifndef Zquic_HH
-#error "include zlib/Zquic.hh before this header"
+#error "include zof/Zquic.hh before this header"
 #endif
 
 #include <string.h>
 
-#include <zlib/ZmRef.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZiAssert.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiIP.hh>
-#include <zlib/ZiRxStream.hh>
-#include <zlib/ZiTx.hh>
-#include <zlib/ZiTxStream.hh>
+#include <zof/ZiAssert.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiIP.hh>
+#include <zof/ZiRxStream.hh>
+#include <zof/ZiTx.hh>
+#include <zof/ZiTxStream.hh>
 
 namespace Zquic_ {
 

@@ -17,10 +17,10 @@
 #define Zrl_HH
 
 #ifndef ZrlLib_HH
-#include <zlib/ZrlLib.hh>
+#include <zof/ZrlLib.hh>
 #endif
 
-#include <zlib/ZrlCLI.hh>
+#include <zof/ZrlCLI.hh>
 
 extern "C" {
   ZrlExtern char *Zrl_readline(const char *prompt);

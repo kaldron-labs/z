@@ -6,6 +6,6 @@
 
 // Z AF_XDP library
 
-#include <zlib/ZpktLib.hh>
+#include <zof/ZpktLib.hh>
 
 ZpktExtern const char ZpktLib[] = "@(#) Z AF_XDP Library v" Z_VERNAME;

@@ -10,15 +10,15 @@
 #define zumd_discovery_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/ZumTypes.hh>
-#include <zlib/ZumURI.hh>
-#include <zlib/zumd_request.hh>
+#include <zof/ZumTypes.hh>
+#include <zof/ZumURI.hh>
+#include <zof/zumd_request.hh>
 
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
 
 namespace Zum {
 

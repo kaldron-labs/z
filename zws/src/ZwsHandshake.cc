@@ -6,13 +6,13 @@
 
 // RFC 6455 opening-handshake utilities
 
-#include <zlib/ZwsHandshake.hh>
+#include <zof/ZwsHandshake.hh>
 
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuICmp.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuICmp.hh>
 
-#include <zlib/ZtlsMD.hh>
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZtlsMD.hh>
+#include <zof/ZtlsRandom.hh>
 
 namespace Zws {
 

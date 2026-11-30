@@ -1,7 +1,7 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZmDemangle.hh>
-#include <zlib/ZmTopology.hh>
+#include <zof/ZmDemangle.hh>
+#include <zof/ZmTopology.hh>
 
 int main(int argc, char **argv)
 {

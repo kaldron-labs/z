@@ -10,15 +10,15 @@
 
 #include <iostream>
 
-#include <zlib/ZfCLI.hh>
-#include <zlib/ZmBlock.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/ZmBlock.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/ZtcHeap.hh>
+#include <zof/ZtcHeap.hh>
 
-#include <zlib/Zws.hh>
+#include <zof/Zws.hh>
 
 #include "ZhttpTestUtil.hh"
 #include "ZwsTestPorts.hh"

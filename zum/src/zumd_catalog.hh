@@ -10,12 +10,12 @@
 #define zumd_catalog_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/zumd_app_db.hh>
-#include <zlib/zumd_saga_image.hh>
-#include <zlib/zumd_request_db.hh>
+#include <zof/zumd_app_db.hh>
+#include <zof/zumd_saga_image.hh>
+#include <zof/zumd_request_db.hh>
 
 namespace Zum {
 

@@ -10,11 +10,11 @@
 #define ZpktMlxQueue_HH
 
 #ifndef ZpktLib_HH
-#include <zlib/ZpktLib.hh>
+#include <zof/ZpktLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZtArray.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZtArray.hh>
 
 #include "ZpktMlxPool.hh"
 

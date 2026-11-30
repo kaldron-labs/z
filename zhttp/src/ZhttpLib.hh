@@ -9,7 +9,7 @@
 #ifndef ZhttpLib_HH
 #define ZhttpLib_HH
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
 #ifdef _WIN32
 

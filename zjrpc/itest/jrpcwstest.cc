@@ -4,11 +4,11 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/Zquic.hh>
-#include <zlib/ZjrpcClient.hh>
-#include <zlib/ZjrpcServer.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/Zquic.hh>
+#include <zof/ZjrpcClient.hh>
+#include <zof/ZjrpcServer.hh>
 
 #include "ZiTestResidue.hh"
 #include "ZquicInteropTest.hh"

@@ -537,7 +537,7 @@ Delete superseded application-dependent hubs, links, factories and public heavy
 includes. Replace obsolete API-shape tests while preserving their behavior
 coverage. Update source/install lists, noninstalled private-header distribution,
 README examples and test entry points. The current include-link mechanism is a
-module source-directory link (`src/zlib -> .`), not one generated link per header;
+module source-directory link (`src/zof -> .`), not one generated link per header;
 reuse it without inventing a new generator. Verify the installed public/private
 boundary with a staged install/header consumer using the current artifacts.
 

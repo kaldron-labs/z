@@ -4,35 +4,35 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 #include <string.h>
 #include <stdlib.h>
 
-#include <zlib/ZuDateTime.hh>
+#include <zof/ZuDateTime.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtPlatform.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPLock.hh>
-#include <zlib/ZmQueue.hh>
-#include <zlib/ZmVHeap.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPLock.hh>
+#include <zof/ZmQueue.hh>
+#include <zof/ZmVHeap.hh>
 
 
-#include <zlib/ZiAssert.hh>
-#include <zlib/ZiDir.hh>
-#include <zlib/ZiPIDFile.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiAssert.hh>
+#include <zof/ZiDir.hh>
+#include <zof/ZiPIDFile.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/ZtcApp.hh>
-#include <zlib/ZtcAlert.hh>
-#include <zlib/ZtcFB.hh>
-#include <zlib/ZtcFilter.hh>
-#include <zlib/ZtcMsg.hh>
-#include <zlib/ZtcRing.hh>
+#include <zof/ZtcApp.hh>
+#include <zof/ZtcAlert.hh>
+#include <zof/ZtcFB.hh>
+#include <zof/ZtcFilter.hh>
+#include <zof/ZtcMsg.hh>
+#include <zof/ZtcRing.hh>
 
 namespace Ztc {
 

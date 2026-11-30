@@ -12,7 +12,7 @@
 #include <linux/netdev.h>
 #include <linux/rtnetlink.h>
 
-#include <zlib/ZpktTx.hh>
+#include <zof/ZpktTx.hh>
 
 namespace Zpkt::Xdp {
 

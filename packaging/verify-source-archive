@@ -34,7 +34,7 @@ FORBIDDEN_SOURCE_PATHS = {
     "configure.in", "depcomp", "install-sh", "libtool", "ltmain.sh", "m4",
     "missing", "stamp-h1", "test-driver", "ylwrap",
 }
-SDK_INCLUDE = re.compile(r"(?m)^\s*#\s*include\s+<zlib/([^>]+)>")
+SDK_INCLUDE = re.compile(r"(?m)^\s*#\s*include\s+<zof/([^>]+)>")
 
 
 def suite_option(value):
@@ -52,7 +52,7 @@ def run(*command, env=None):
 def extract(archive, destination):
     with tarfile.open(archive, "r:xz") as source:
         prefix = archive.name.removesuffix(".tar.xz")
-        if not re.fullmatch(r"zframework-[0-9]+\.[0-9]+\.[0-9]+", prefix):
+        if not re.fullmatch(r"zof-[0-9]+\.[0-9]+\.[0-9]+", prefix):
             raise ValueError(f"invalid Z source archive name: {archive.name}")
         members = source.getmembers()
         for member in members:
@@ -63,7 +63,7 @@ def extract(archive, destination):
                 raise ValueError(f"invalid source archive entry: {member.name}")
         source.extractall(destination, filter="data")
     checkout = destination / prefix
-    if (checkout / "VERSION").read_text().strip() != prefix.removeprefix("zframework-"):
+    if (checkout / "VERSION").read_text().strip() != prefix.removeprefix("zof-"):
         raise ValueError("archive filename and VERSION disagree")
     for path in [*checkout.rglob("*"), checkout]:
         path.chmod(path.stat().st_mode & ~0o222)
@@ -105,7 +105,7 @@ def verify_suite_results(report, label):
 
 
 def verify_metadata(prefix, config, pc, version):
-    inventory = config.parent / "ZFrameworkLibraries.tsv"
+    inventory = config.parent / "zofLibraries.tsv"
     components = {}
     for line in inventory.read_text().splitlines():
         component, library, _ = line.split("\t")
@@ -115,7 +115,7 @@ def verify_metadata(prefix, config, pc, version):
     if not components:
         raise ValueError("empty installed SDK library inventory")
 
-    exports = (config.parent / "ZFrameworkTargets.cmake").read_text()
+    exports = (config.parent / "zofTargets.cmake").read_text()
     targets = re.findall(r"(?m)^add_library\(Z::([a-z0-9_]+) SHARED IMPORTED\)$", exports)
     if sorted(targets) != sorted(components):
         raise ValueError("CMake targets differ from the installed SDK library inventory")
@@ -163,7 +163,7 @@ def installed_consumers(args, source, build, work):
     sdk = work / "relocated SDK"
     stage.rename(sdk)
     prefix = sdk / "usr"
-    config, = prefix.rglob("ZFrameworkConfig.cmake")
+    config, = prefix.rglob("zofConfig.cmake")
     pc, = prefix.rglob("Zu.pc")
     version = (source / "VERSION").read_text().strip()
     libraries = verify_metadata(prefix, config, pc, version)
@@ -196,7 +196,7 @@ def installed_consumers(args, source, build, work):
             run("cmake", "-S", sample, "-B", output, "-G", "Ninja", *settings, env=env)
             if pkg_config == "OFF":
                 cache = (output / "CMakeCache.txt").read_text().splitlines()
-                if f"ZFramework_DIR:PATH={config.parent}" not in cache:
+                if f"zof_DIR:PATH={config.parent}" not in cache:
                     raise ValueError(f"consumer {sample.name} did not discover the relocated SDK")
             run("cmake", "--build", output, "--parallel", str(args.jobs), env=env)
             verify_runtime_paths(output, prefix, sonames, env)

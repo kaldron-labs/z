@@ -4,11 +4,11 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZdbusAdapter.hh>
-#include <zlib/ZdbusConnection.hh>
-#include <zlib/ZdbusMessage.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZdbusAdapter.hh>
+#include <zof/ZdbusConnection.hh>
+#include <zof/ZdbusMessage.hh>
 
 using namespace ZuTestUtil;
 

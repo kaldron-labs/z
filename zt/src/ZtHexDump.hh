@@ -22,10 +22,10 @@
 #define ZtHexDump_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
 ZuDerive(ZtHexDumpStr, ZtString<ZtStringHeapID<"ZtHexDump">>);
 

@@ -12,12 +12,12 @@
 #include <string.h>
 #include <stdint.h>
 
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZuDecimal.hh>
-#include <zlib/ZuFixed.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuFixed.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTime.hh>
 
 namespace ZdbSL {
 

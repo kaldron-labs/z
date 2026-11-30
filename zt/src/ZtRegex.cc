@@ -8,7 +8,7 @@
 
 #define ZtRegex_CC
 
-#include <zlib/ZtRegex.hh>
+#include <zof/ZtRegex.hh>
 
 ZtRegex::ZtRegex(const char *pattern, int options) : m_extra(0)
 {

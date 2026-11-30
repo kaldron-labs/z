@@ -4,9 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZiAssert.hh>
-#include <zlib/ZdbusAdapter.hh>
-#include <zlib/ZdbusClient.hh>
+#include <zof/ZiAssert.hh>
+#include <zof/ZdbusAdapter.hh>
+#include <zof/ZdbusClient.hh>
 
 #include "ZdbusName.hh"
 #include "ZdbusSerial.hh"

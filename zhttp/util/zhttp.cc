@@ -9,26 +9,26 @@
 #include <iostream>
 #include <string.h>
 
-#include <zlib/ZuLib.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZmBitmap.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmTrap.hh>
+#include <zof/ZuLib.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZmBitmap.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZtPlatform.hh>
 
-#include <zlib/ZtcHash.hh>
-#include <zlib/ZtcHeap.hh>
+#include <zof/ZtcHash.hh>
+#include <zof/ZtcHeap.hh>
 
-#include <zlib/ZfCLI.hh>
+#include <zof/ZfCLI.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiHashTune.hh>
-#include <zlib/ZiHeapTune.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiHashTune.hh>
+#include <zof/ZiHeapTune.hh>
 
-#include <zlib/ZhttpClient.hh>
+#include <zof/ZhttpClient.hh>
 
 #include "runtime.hh"
 #include "zhttpput.hh"

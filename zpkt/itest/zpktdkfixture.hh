@@ -11,13 +11,13 @@
 
 #include <rte_ether.h>
 
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiPlatform.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiPlatform.hh>
 
-#include <zlib/ZpktEnv.hh>
+#include <zof/ZpktEnv.hh>
 
 struct rte_mbuf;
 struct rte_mempool;

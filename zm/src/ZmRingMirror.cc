@@ -6,7 +6,7 @@
 
 // ring buffer - intra-process mirrored memory region
 
-#include <zlib/ZmRingMirror.hh>
+#include <zof/ZmRingMirror.hh>
 
 bool ZmRingMirror::open(unsigned size)
 {

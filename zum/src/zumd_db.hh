@@ -10,11 +10,11 @@
 #define zumd_db_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/Zdb.hh>
-#include <zlib/zumd_saga.hh>
+#include <zof/Zdb.hh>
+#include <zof/zumd_saga.hh>
 
 namespace Zum {
 

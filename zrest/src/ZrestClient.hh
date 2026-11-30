@@ -9,16 +9,16 @@
 #ifndef ZrestClient_HH
 #define ZrestClient_HH
 
-#include <zlib/Zrest.hh>
-#include <zlib/ZrestInput.hh>
+#include <zof/Zrest.hh>
+#include <zof/ZrestInput.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPQueue.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPQueue.hh>
 
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpSSE.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpSSE.hh>
 
 namespace Zrest {
 

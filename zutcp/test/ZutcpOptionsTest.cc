@@ -6,10 +6,10 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZutcpOptions.hh>
-#include <zlib/Zutcp.hh>
+#include <zof/ZutcpOptions.hh>
+#include <zof/Zutcp.hh>
 
 using namespace ZuTestUtil;
 using Zutcp::TCPOptions;

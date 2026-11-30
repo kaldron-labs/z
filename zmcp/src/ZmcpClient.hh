@@ -10,35 +10,35 @@
 #define ZmcpClient_HH
 
 #ifndef ZmcpLib_HH
-#include <zlib/ZmcpLib.hh>
+#include <zof/ZmcpLib.hh>
 #endif
 
 #include <limits.h>
 
-#include <zlib/Zmcp.hh>
-#include <zlib/ZjrpcPending.hh>
-#include <zlib/ZjrpcDispatch.hh>
-#include <zlib/ZjrpcWS.hh>
-#include <zlib/ZjrpcStdio.hh>
+#include <zof/Zmcp.hh>
+#include <zof/ZjrpcPending.hh>
+#include <zof/ZjrpcDispatch.hh>
+#include <zof/ZjrpcWS.hh>
+#include <zof/ZjrpcStdio.hh>
 
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuPtr.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuPtr.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPQueue.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPQueue.hh>
 
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpSSE.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpSSE.hh>
 
 namespace Zmcp {
 

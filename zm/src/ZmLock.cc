@@ -6,11 +6,11 @@
 
 // ZmLock debugging
 
-#include <zlib/ZmLock.hh>
+#include <zof/ZmLock.hh>
 
 #ifdef ZmLock_DEBUG
-#include <zlib/ZmBackTracer.hh>
-#include <zlib/ZmSingleton.hh>
+#include <zof/ZmBackTracer.hh>
+#include <zof/ZmSingleton.hh>
 
 class ZmLock_Debug_ {
 public:

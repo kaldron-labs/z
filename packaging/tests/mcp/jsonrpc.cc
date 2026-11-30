@@ -3,7 +3,7 @@
 
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/Zjrpc.hh>
+#include <zof/Zjrpc.hh>
 
 int main()
 {

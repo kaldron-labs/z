@@ -7,14 +7,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmScratch.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTrap.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiCSV.hh>
-#include <zlib/ZiFile.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiCSV.hh>
+#include <zof/ZiFile.hh>
 
 #include "ZiTestResidue.hh"
 

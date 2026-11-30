@@ -10,24 +10,24 @@
 #define ZjrpcPending_HH
 
 #ifndef ZjrpcLib_HH
-#include <zlib/ZjrpcLib.hh>
+#include <zof/ZjrpcLib.hh>
 #endif
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmNoLock.hh>
-#include <zlib/ZmPlatform.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmNoLock.hh>
+#include <zof/ZmPlatform.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZuVStream.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZuVStream.hh>
 
-#include <zlib/Zjrpc.hh>
-#include <zlib/ZjrpcIO.hh>
+#include <zof/Zjrpc.hh>
+#include <zof/ZjrpcIO.hh>
 
 namespace Zjrpc {
 

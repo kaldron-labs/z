@@ -9,10 +9,10 @@
 #include "../src/ztchub.cc"
 #undef main
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZtScratch.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZtScratch.hh>
 
 using namespace ZuTestUtil;
 

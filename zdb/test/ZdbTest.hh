@@ -7,16 +7,16 @@
 #ifndef zdbtest_HH
 #define zdbtest_HH
 
-#include <zlib/ZuLib.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuInt.hh>
+#include <zof/ZuLib.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuInt.hh>
 
-#include <zlib/ZfStruct.hh>
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfStruct.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/Zfb.hh>
+#include <zof/Zfb.hh>
 
-#include <zlib/Zdb.hh>
+#include <zof/Zdb.hh>
 
 
 namespace zdbtest {

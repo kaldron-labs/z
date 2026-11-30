@@ -6,14 +6,14 @@
 
 // hash table
 
-#include <zlib/ZmHashMgr.hh>
+#include <zof/ZmHashMgr.hh>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuArray.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuArray.hh>
 
-#include <zlib/ZmScratch.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmSingleton.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmSingleton.hh>
 
 class ZmHashMgr_ : public ZmObject {
 friend ZmHashMgr;

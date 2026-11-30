@@ -3,15 +3,15 @@
 
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuDemangle.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuDemangle.hh>
 
 #ifdef Z_CONSUMER_ZM
-#include <zlib/ZmDemangle.hh>
+#include <zof/ZmDemangle.hh>
 #endif
 
 #ifdef Z_CONSUMER_ZT
-#include <zlib/ZtRegex.hh>
+#include <zof/ZtRegex.hh>
 #endif
 
 int main()

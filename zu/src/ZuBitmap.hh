@@ -10,18 +10,18 @@
 #define ZuBitmap_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuIter.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuUnroll.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/Zu_ntoa.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuIter.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuUnroll.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/Zu_ntoa.hh>
 
 namespace ZuBitmap_ {
 

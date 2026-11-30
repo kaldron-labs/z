@@ -14,33 +14,33 @@
 #define ZmThread_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 #include <cstddef>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuLambdaTraits.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuLambdaTraits.hh>
 
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmBitmap.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmCleanup.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmTime.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmBitmap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmCleanup.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmTime.hh>
 
 #ifdef _WIN32
-#include <zlib/ZmAtomic.hh>
+#include <zof/ZmAtomic.hh>
 #endif
 
-#include <zlib/ZtcThread.hh>
+#include <zof/ZtcThread.hh>
 
 #ifdef _MSC_VER
 #pragma warning(push)
@@ -519,7 +519,7 @@ private:
 #pragma warning(pop)
 #endif
 
-#include <zlib/ZmSpecific.hh>
+#include <zof/ZmSpecific.hh>
 
 inline ZmThreadContext *ZmThreadContext_new() {
   return new ZmThreadContext();

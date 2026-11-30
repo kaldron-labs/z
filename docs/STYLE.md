@@ -18,7 +18,7 @@ Part of the repository guidance mapped in [AGENTS.md](AGENTS.md).
   #define [header]_HH
 
   #ifndef [component]Lib_HH
-  #include <zlib/[component]Lib.hh>
+  #include <zof/[component]Lib.hh>
   #endif
 
   [lowest-level includes, e.g. system library includes]

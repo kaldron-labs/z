@@ -10,7 +10,7 @@
 #define ZpktRing_HH
 
 #ifndef ZpktXdpLib_HH
-#include <zlib/ZpktXdpLib.hh>
+#include <zof/ZpktXdpLib.hh>
 #endif
 
 #include <stddef.h>
@@ -19,14 +19,14 @@
 #include <sys/socket.h>
 #include <linux/if_xdp.h>
 
-#include <zlib/ZuID.hh>
-#include <zlib/ZuLib.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuLib.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmPlatform.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmPlatform.hh>
 
-#include <zlib/ZtcQueue.hh>
+#include <zof/ZtcQueue.hh>
 
 namespace Zpkt::Xdp {
 

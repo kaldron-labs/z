@@ -6,6 +6,6 @@
 
 // Z Telemetry and Control Library
 
-#include <zlib/ZtcLib.hh>
+#include <zof/ZtcLib.hh>
 
 ZtcExtern const char ZtcLib[] = "@(#) Z Telemetry and Control Library v" Z_VERNAME;

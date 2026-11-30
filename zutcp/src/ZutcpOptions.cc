@@ -6,7 +6,7 @@
 
 #include <string.h>
 
-#include <zlib/ZutcpOptions.hh>
+#include <zof/ZutcpOptions.hh>
 
 namespace Zutcp {
 

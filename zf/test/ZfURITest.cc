@@ -4,15 +4,15 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
 #include <string.h>
 
-#include <zlib/ZuID.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuUnroll.hh>
 
-#include <zlib/ZfStruct.hh>
-#include <zlib/ZfURI.hh>
+#include <zof/ZfStruct.hh>
+#include <zof/ZfURI.hh>
 
 #include "ZfHeapTest.hh"
 

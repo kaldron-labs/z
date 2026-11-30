@@ -6,17 +6,17 @@
 
 #include <string.h>
 
-#include <zlib/ZuHex.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuHex.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZtlsCOSE.hh>
-#include <zlib/ZtlsHMAC.hh>
-#include <zlib/ZtlsMD.hh>
-#include <zlib/ZtlsPK.hh>
-#include <zlib/ZtlsRandom.hh>
-#include <zlib/ZtlsSec.hh>
+#include <zof/ZtlsCOSE.hh>
+#include <zof/ZtlsHMAC.hh>
+#include <zof/ZtlsMD.hh>
+#include <zof/ZtlsPK.hh>
+#include <zof/ZtlsRandom.hh>
+#include <zof/ZtlsSec.hh>
 
 using namespace ZuTestUtil;
 

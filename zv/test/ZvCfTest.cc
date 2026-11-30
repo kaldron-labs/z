@@ -4,13 +4,13 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmPlatform.hh>
+#include <zof/ZmPlatform.hh>
 
-#include <zlib/ZvCf.hh>
-#include <zlib/ZiThreadParams.hh>
-#include <zlib/ZiMxConfig.hh>
+#include <zof/ZvCf.hh>
+#include <zof/ZiThreadParams.hh>
+#include <zof/ZiMxConfig.hh>
 
 #include "ZiTestResidue.hh"
 

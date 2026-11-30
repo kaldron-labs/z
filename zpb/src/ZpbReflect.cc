@@ -4,13 +4,13 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZmLHash.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZpbReflect.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZmLHash.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZpbReflect.hh>
 
 namespace Zpb::Reflect {
 

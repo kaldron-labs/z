@@ -8,16 +8,16 @@
 #include "config.h"
 #endif
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
-#include <zlib/Zpkt.hh>
-#include <zlib/ZpktPool.hh>
+#include <zof/Zpkt.hh>
+#include <zof/ZpktPool.hh>
 
 using namespace ZuTestUtil;
 

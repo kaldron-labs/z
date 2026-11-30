@@ -6,6 +6,6 @@
 
 // Z I/O Library
 
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 
 ZiExtern const char ZiLib[] = "@(#) Z I/O Library v" Z_VERNAME;

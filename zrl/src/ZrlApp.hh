@@ -10,7 +10,7 @@
 #define ZrlApp_HH
 
 #ifndef ZrlLib_HH
-#include <zlib/ZrlLib.hh>
+#include <zof/ZrlLib.hh>
 #endif
 
 #include <signal.h>
@@ -21,9 +21,9 @@
 #define SIGTSTP 20
 #endif
 
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
 namespace Zrl {
 

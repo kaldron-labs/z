@@ -6,10 +6,10 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/Zutcp.hh>
-#include <zlib/ZutcpRecovery.hh>
+#include <zof/Zutcp.hh>
+#include <zof/ZutcpRecovery.hh>
 
 #include "ZutcpTestAlloc.hh"
 

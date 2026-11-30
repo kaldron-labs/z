@@ -8,16 +8,16 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuObject.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuObject.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZmPQueue.hh>
-#include <zlib/ZmNoLock.hh>
-#include <zlib/ZmHash.hh>
+#include <zof/ZmPQueue.hh>
+#include <zof/ZmNoLock.hh>
+#include <zof/ZmHash.hh>
 
 using namespace ZuTestUtil;
 

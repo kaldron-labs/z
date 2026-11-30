@@ -24,10 +24,10 @@
 #define ZtlsCertCompression_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
-#include <zlib/ZtlsEngine.hh>
+#include <zof/ZtlsEngine.hh>
 
 namespace Ztls_ {
 

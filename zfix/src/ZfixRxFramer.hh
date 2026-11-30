@@ -10,15 +10,15 @@
 #define ZfixRxFramer_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
 #include <string.h>
 
-#include <zlib/ZmRef.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiRxStream.hh>
-#include <zlib/ZfixFrame.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiRxStream.hh>
+#include <zof/ZfixFrame.hh>
 
 namespace Zfix {
 

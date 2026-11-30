@@ -10,31 +10,31 @@
 #define ZfbReflect_HH
 
 #ifndef ZfbLib_HH
-#include <zlib/ZfbLib.hh>
+#include <zof/ZfbLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuByteSwap.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuFmt.hh>
-#include <zlib/ZuFP.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuStruct.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuByteSwap.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuFmt.hh>
+#include <zof/ZuFP.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuStruct.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuUnroll.hh>
 
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfStruct.hh>
+#include <zof/ZfStruct.hh>
 
-#include <zlib/Zfb.hh>
+#include <zof/Zfb.hh>
 
 // --- Canonical BFBS wire declarations; no owning runtime schema graph
 

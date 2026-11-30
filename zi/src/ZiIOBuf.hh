@@ -10,23 +10,23 @@
 #define ZiIOBuf_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
 #include <stdint.h>
 #include <string.h>
 
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmVHeap.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmVHeap.hh>
 
-#include <zlib/ZtEnum.hh>
+#include <zof/ZtEnum.hh>
 
 // TCP over Ethernet maximum payload is 1460 (without Jumbo frames)
 // - ... but the vast majority of small messages are under 1k

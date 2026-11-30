@@ -10,16 +10,16 @@
 #define ZwsTx_HH
 
 #ifndef ZwsLib_HH
-#include <zlib/ZwsLib.hh>
+#include <zof/ZwsLib.hh>
 #endif
 
-#include <zlib/ZmRef.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZiAssert.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiTxStream.hh>
+#include <zof/ZiAssert.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiTxStream.hh>
 
-#include <zlib/ZwsProtocol.hh>
+#include <zof/ZwsProtocol.hh>
 
 namespace Zws {
 

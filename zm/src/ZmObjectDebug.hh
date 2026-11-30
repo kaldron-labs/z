@@ -10,7 +10,7 @@
 #define ZmObjectDebug_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 #ifdef ZmObject_DEBUG
@@ -18,9 +18,9 @@
 #include <stddef.h>
 #include <stdlib.h>
 
-#include <zlib/ZmAtomic.hh>
+#include <zof/ZmAtomic.hh>
 
-#include <zlib/ZmBackTrace_.hh>
+#include <zof/ZmBackTrace_.hh>
 
 class ZmObjectDebug;
 

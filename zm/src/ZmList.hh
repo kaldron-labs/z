@@ -11,19 +11,19 @@
 #define ZmList_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuObject.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuObject.hh>
 
-#include <zlib/ZmNoLock.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmNode.hh>
-#include <zlib/ZmNodeFn.hh>
+#include <zof/ZmNoLock.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmNode.hh>
+#include <zof/ZmNodeFn.hh>
 
 // NTP (named template parameters) convention:
 //

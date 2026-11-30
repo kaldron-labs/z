@@ -10,15 +10,15 @@
 #define ZutcpDiag_HH
 
 #ifndef ZutcpLib_HH
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZutcpRecovery.hh>
-#include <zlib/ZutcpPath.hh>
+#include <zof/ZutcpRecovery.hh>
+#include <zof/ZutcpPath.hh>
 
 #if defined(ZDEBUG) && !defined(Zutcp_DEBUG)
 #define Zutcp_DEBUG

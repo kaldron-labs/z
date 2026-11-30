@@ -5,17 +5,17 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <iostream>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZePlatform.hh>
-#include <zlib/ZfCLI.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZfixServer.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZePlatform.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZfixServer.hh>
 #include "zfix.hh"
 
 namespace Example {

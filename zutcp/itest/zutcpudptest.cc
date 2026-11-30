@@ -11,10 +11,10 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/Zutcp.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTime.hh>
+#include <zof/Zutcp.hh>
 
 #include "ZutcpTestMxPlugin.hh"
 

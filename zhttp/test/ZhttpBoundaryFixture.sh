@@ -22,7 +22,7 @@ reject()
 cd "$util"
 
 reject -En "$bad" $files
-reject -En '#include <zlib/(Ztcp|Ztls|Zquic)' $files
+reject -En '#include <zof/(Ztcp|Ztls|Zquic)' $files
 grep -Eq 'Zhttp::Client<' zhttp.cc
 grep -Eq 'Zhttp::Server<' zhttpd.cc
 reject -En \

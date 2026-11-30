@@ -22,7 +22,7 @@
 #define ZtString_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
 #include <string.h>
@@ -31,25 +31,25 @@
 #include <stdarg.h>
 #include <stdio.h>
 
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuTraits.hh>
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuStringFn.hh>
-#include <zlib/ZuUTF.hh>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuEquiv.hh>
-#include <zlib/ZuAlt.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuTraits.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuStringFn.hh>
+#include <zof/ZuUTF.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuEquiv.hh>
+#include <zof/ZuAlt.hh>
 
-#include <zlib/ZuVStream.hh>
-#include <zlib/ZmVHeap.hh>
-#include <zlib/ZmAlloc.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZuVStream.hh>
+#include <zof/ZmVHeap.hh>
+#include <zof/ZmAlloc.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZtPlatform.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtIconv.hh>
+#include <zof/ZtPlatform.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtIconv.hh>
 
 // built-in buffer size (before falling back to ZmVHeap)
 #ifndef ZtString_Builtin

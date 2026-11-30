@@ -14,7 +14,7 @@
 #define ZmAssert_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 // need to export regardless of NDEBUG to support debug build application
@@ -26,7 +26,7 @@ extern "C" {
   ZmExtern void ZmAssert_failed();
 }
 
-#include <zlib/ZuFnName.hh>
+#include <zof/ZuFnName.hh>
 
 #define ZmFail(x) \
   (ZmAssert_fail(#x, __FILE__, __LINE__, ZuFnName))

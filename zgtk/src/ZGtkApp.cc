@@ -1,6 +1,6 @@
-#include <zlib/ZGtkApp.hh>
+#include <zof/ZGtkApp.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
 #include <locale.h>
 #include <libintl.h>

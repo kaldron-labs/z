@@ -14,20 +14,20 @@
 #include <sys/eventfd.h>
 #include <unistd.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiMxConfig.hh>
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiMxConfig.hh>
+#include <zof/ZiMultiplex.hh>
 
-#include <zlib/ZpktEnv.hh>
+#include <zof/ZpktEnv.hh>
 #include "ZpktTestCf.hh"
-#include <zlib/ZpktNif.hh>
+#include <zof/ZpktNif.hh>
 
 using namespace ZuTestUtil;
 

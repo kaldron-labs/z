@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZdbTypes.hh>
-#include <zlib/ZdbMsg.hh>
+#include <zof/ZdbTypes.hh>
+#include <zof/ZdbMsg.hh>
 
 namespace Zdb_ {
 

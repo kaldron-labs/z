@@ -10,14 +10,14 @@
 #define ZtIconv_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
 #include <stdlib.h>	// for size_t
 
 #include <iconv.h>
 
-#include <zlib/ZmLock.hh>
+#include <zof/ZmLock.hh>
 
 // specialize ZtIconvFn for any output buffer type
 template <class Out> struct ZtIconvFn {

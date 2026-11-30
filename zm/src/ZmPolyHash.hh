@@ -17,14 +17,14 @@
 #define ZmPolyHash_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuStruct.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuStruct.hh>
+#include <zof/ZuUnroll.hh>
 
-#include <zlib/ZmHash.hh>
+#include <zof/ZmHash.hh>
 
 // NTP (named template parameters) defaults
 struct ZmPolyHash_Defaults {

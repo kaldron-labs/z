@@ -9,15 +9,15 @@
 #ifndef ZfixWork_HH
 #define ZfixWork_HH
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZfixFrame.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZfixFrame.hh>
 
 namespace Zfix {
 

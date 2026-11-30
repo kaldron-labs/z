@@ -10,11 +10,11 @@
 #define ZmSpinLock_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmLockTraits.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmLockTraits.hh>
 
 #ifdef _WIN32
 using ZmSpinLock = ZmPLock;

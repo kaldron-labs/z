@@ -10,13 +10,13 @@
 #define ZfixFrame_HH
 
 #ifndef ZfixFmtLib_HH
-#include <zlib/ZfixFmtLib.hh>
+#include <zof/ZfixFmtLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZtBuiltin.hh>
-#include <zlib/ZfixFmt.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZtBuiltin.hh>
+#include <zof/ZfixFmt.hh>
 
 namespace Zfix::Fmt {
 

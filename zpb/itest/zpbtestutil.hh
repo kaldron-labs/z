@@ -16,10 +16,10 @@
 #include <windows.h>
 #endif
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZfCLI.hh>
-#include <zlib/ZiFile.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/ZiFile.hh>
 
 namespace ZpbTest {
 

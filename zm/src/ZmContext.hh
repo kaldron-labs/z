@@ -19,14 +19,14 @@
 #define ZmContext_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmPolymorph.hh>
 
 #ifdef ZmObject_DEBUG
-#include <zlib/ZmObjectDebug.hh>
+#include <zof/ZmObjectDebug.hh>
 #endif
 
 class ZmContext {

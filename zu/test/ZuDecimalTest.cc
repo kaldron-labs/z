@@ -6,12 +6,12 @@
 
 #include <iostream>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuDecimal.hh>
-#include <zlib/ZuFixed.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuFixed.hh>
 
-#include <zlib/zu_decimal.h>
+#include <zof/zu_decimal.h>
 
 template <typename ...Args>
 static void log_(Args &&...args) {

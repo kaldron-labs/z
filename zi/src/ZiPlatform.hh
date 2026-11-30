@@ -10,7 +10,7 @@
 #define ZiPlatform_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
 #ifndef _WIN32
@@ -39,14 +39,14 @@
 
 #endif /* !_WIN32 */
 
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuTraits.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuTraits.hh>
 
-#include <zlib/ZmPlatform.hh>
+#include <zof/ZmPlatform.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
 #ifndef Zi_DefltSpin
 #define Zi_DefltSpin Zm_DefltSpin
@@ -123,7 +123,7 @@ inline void ZiVec_init(ZiVec &vec, void *ptr, size_t len) {
 
 #ifndef _WIN32
 #include <dlfcn.h>	// dlerror()
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 #endif
 
 #endif /* ZiPlatform_HH */

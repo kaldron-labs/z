@@ -6,8 +6,8 @@
 
 // Julian date based date/time class
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuDateTime.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuDateTime.hh>
 
 int ZuDateTime::m_reformationYear = 1752;
 int ZuDateTime::m_reformationMonth = 9;

@@ -6,12 +6,12 @@
 
 #include <sstream>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAlloc.hh>
-#include <zlib/ZmRingFn.hh>
-#include <zlib/ZmBackTrace.hh>
-#include <zlib/ZmBackTracer.hh>
+#include <zof/ZmAlloc.hh>
+#include <zof/ZmRingFn.hh>
+#include <zof/ZmBackTrace.hh>
+#include <zof/ZmBackTracer.hh>
 
 using namespace ZuTestUtil;
 

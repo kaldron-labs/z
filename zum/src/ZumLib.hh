@@ -9,11 +9,11 @@
 #ifndef ZumLib_HH
 #define ZumLib_HH
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPolymorph.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPolymorph.hh>
 
 #ifdef _WIN32
 

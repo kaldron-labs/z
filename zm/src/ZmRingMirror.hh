@@ -10,18 +10,18 @@
 #define ZmRingMirror_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmBitmap.hh>
-#include <zlib/ZmTopology.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZuTime.hh>
-#include <zlib/ZmBackTrace.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmBitmap.hh>
+#include <zof/ZmTopology.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZmBackTrace.hh>
 
 class ZmAPI ZmRingMirror {
 public:

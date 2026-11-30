@@ -10,16 +10,16 @@
 #define ZtlsCxn_HH
 
 #ifndef ZtlsLib_HH
-#include <zlib/ZtlsLib.hh>
+#include <zof/ZtlsLib.hh>
 #endif
 
 #include <openssl/async.h>
 #include <openssl/types.h>
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmLib.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmLib.hh>
 
-#include <zlib/ZtlsBuf.hh>
+#include <zof/ZtlsBuf.hh>
 
 namespace Ztls_ {
 

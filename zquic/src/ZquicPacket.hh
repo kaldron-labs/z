@@ -7,20 +7,20 @@
 // Z QUIC packet codec
 
 #ifndef Zquic_HH
-#error "include zlib/Zquic.hh before this header"
+#error "include zof/Zquic.hh before this header"
 #endif
 
 #include <string.h>
 
 #include <limits.h>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuSpan.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuSpan.hh>
 
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtlsEngine.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtlsEngine.hh>
 
 namespace Zquic {
 

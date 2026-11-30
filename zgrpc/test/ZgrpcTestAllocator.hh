@@ -7,7 +7,7 @@
 #ifndef ZgrpcTestAllocator_HH
 #define ZgrpcTestAllocator_HH
 
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiMultiplex.hh>
 
 namespace ZgrpcTest {
 

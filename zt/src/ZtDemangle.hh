@@ -4,7 +4,7 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-// injects zlib-specific post-processing into ZuDemangle/ZmDemangle
+// injects zof-specific post-processing into ZuDemangle/ZmDemangle
 // - uses ZtRegex
 // - correctly and concisely demangles:
 //   - NTTP values that are ZuString/ZuArray
@@ -15,10 +15,10 @@
 #define ZtDemangle_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
-#include <zlib/ZmDemangle.hh>
+#include <zof/ZmDemangle.hh>
 
 namespace ZtDemangle {
 

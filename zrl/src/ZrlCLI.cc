@@ -6,9 +6,9 @@
 
 // command line interface
 
-#include <zlib/ZrlCLI.hh>
+#include <zof/ZrlCLI.hh>
 
-#include <zlib/ZtRegex.hh>
+#include <zof/ZtRegex.hh>
 
 using namespace Zrl;
 

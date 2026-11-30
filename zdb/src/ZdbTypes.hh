@@ -10,15 +10,15 @@
 #define ZdbTypes_HH
 
 #ifndef ZdbLib_HH
-#include <zlib/ZdbLib.hh>
+#include <zof/ZdbLib.hh>
 #endif
 
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuCmp.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuCmp.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtString.hh>
 
 namespace Zdb_ {
 

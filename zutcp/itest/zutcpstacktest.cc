@@ -14,25 +14,25 @@
 #include <linux/if_ether.h>
 #include <linux/if_packet.h>
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuMatcher.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuMatcher.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/Zutcp.hh>
+#include <zof/Zutcp.hh>
 
 #include "../test/ZutcpTestMxPlugin.hh"
-#include <zlib/ZutcpCxn.hh>
+#include <zof/ZutcpCxn.hh>
 
 using namespace ZuTestUtil;
 

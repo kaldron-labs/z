@@ -9,13 +9,13 @@
 #include <string.h>
 #include <unistd.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiPlatform.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiPlatform.hh>
 
 #include "ZpktDpdk.hh"
 #include "ZpktDpdkPool.hh"

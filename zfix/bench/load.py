@@ -86,7 +86,7 @@ def metadata(options, pair, programs):
                        if line.startswith(("model name", "Hardware", "CPU implementer",
                                            "CPU part"))}) if cpu.exists() else []
     extensions = {".cc", ".hh", ".py", ".cmake", ".patch", ".lock", ".sh"}
-    excluded = {".libs", ".deps", "zlib", "__pycache__", "build", "generated"}
+    excluded = {".libs", ".deps", "zof", "__pycache__", "build", "generated"}
     sources = []
     for role in ("src", "test", "util", "example", "itest", "interop", "bench"):
         sources += [path for path in (BASE / role).rglob("*")

@@ -15,27 +15,27 @@
 
 #include <iostream>
 
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmTrap.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmTrap.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfCLI.hh>
-#include <zlib/ZfURI.hh>
-#include <zlib/ZhttpURL.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZtcAppTypes.hh>
-#include <zlib/ZtcApp.hh>
-#include <zlib/ZtcFB.hh>
-#include <zlib/ztchub_daemon.hh>
-#include <zlib/ZtcMsg.hh>
-#include <zlib/ZtcRing.hh>
-#include <zlib/ZumURI.hh>
-#include <zlib/Zws.hh>
+#include <zof/ZfCLI.hh>
+#include <zof/ZfURI.hh>
+#include <zof/ZhttpURL.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZtcAppTypes.hh>
+#include <zof/ZtcApp.hh>
+#include <zof/ZtcFB.hh>
+#include <zof/ztchub_daemon.hh>
+#include <zof/ZtcMsg.hh>
+#include <zof/ZtcRing.hh>
+#include <zof/ZumURI.hh>
+#include <zof/Zws.hh>
 
 #include "ztccontrolled.hh"
 

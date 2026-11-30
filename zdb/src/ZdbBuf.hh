@@ -10,21 +10,21 @@
 #define ZdbBuf_HH
 
 #ifndef ZdbLib_HH
-#include <zlib/ZdbLib.hh>
+#include <zof/ZdbLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmPolyHash.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmPolyHash.hh>
 
-#include <zlib/Zfb.hh>
-#include <zlib/ZiIOBuf.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiTx.hh>
-#include <zlib/ZiRxStream.hh>
+#include <zof/Zfb.hh>
+#include <zof/ZiIOBuf.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiTx.hh>
+#include <zof/ZiRxStream.hh>
 
-#include <zlib/ZdbMsg.hh>
+#include <zof/ZdbMsg.hh>
 
 namespace Zdb_ {
 

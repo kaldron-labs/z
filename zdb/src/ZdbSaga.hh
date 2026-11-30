@@ -10,43 +10,43 @@
 #define ZdbSaga_HH
 
 #ifndef ZdbLib_HH
-#include <zlib/ZdbLib.hh>
+#include <zof/ZdbLib.hh>
 #endif
 
 #include <string.h>
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuInt.hh>
-#include <zlib/ZuPP.hh>
-#include <zlib/ZuSeq.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuTime.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuPP.hh>
+#include <zof/ZuSeq.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuUnroll.hh>
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmLHash.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmLHash.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtBuiltin.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtBuiltin.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/Zfb.hh>
-#include <zlib/ZfbReflect.hh>
+#include <zof/Zfb.hh>
+#include <zof/ZfbReflect.hh>
 
-#include <zlib/ZdbBuf.hh>
-#include <zlib/ZdbTypes.hh>
+#include <zof/ZdbBuf.hh>
+#include <zof/ZdbTypes.hh>
 
 #ifndef ZdbSaga_BuiltinSize
 // Initial inline payload allocation, not a payload limit. 256 bytes covers

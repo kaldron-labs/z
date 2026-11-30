@@ -12,15 +12,15 @@
 #define ZmCodec_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuBase32.hh>
-#include <zlib/ZuHex.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuBase32.hh>
+#include <zof/ZuHex.hh>
 
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmScratch.hh>
 
 #define ZmCodec_Fn \
 template <typename L> \

@@ -10,12 +10,12 @@
 #define ZpktPlugin_HH
 
 #ifndef ZpktLib_HH
-#include <zlib/ZpktLib.hh>
+#include <zof/ZpktLib.hh>
 #endif
 
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZfCf.hh>
-#include <zlib/Zpkt.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZfCf.hh>
+#include <zof/Zpkt.hh>
 
 namespace Zpkt {
 

@@ -10,29 +10,29 @@
 #define ZpbReflect_HH
 
 #ifndef ZpbLib_HH
-#include <zlib/ZpbLib.hh>
+#include <zof/ZpbLib.hh>
 #endif
 
 #include <stdint.h>
 #include <string.h>
 
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuString.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuString.hh>
 
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfStruct.hh>
+#include <zof/ZfStruct.hh>
 
-#include <zlib/Zpb.hh>
+#include <zof/Zpb.hh>
 
 namespace Zpb::Reflect {
 

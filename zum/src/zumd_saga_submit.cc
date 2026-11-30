@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/zumd_db.hh>
+#include <zof/zumd_db.hh>
 
 namespace Zum {
 

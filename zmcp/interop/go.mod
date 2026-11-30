@@ -1,4 +1,4 @@
-module zlib/zmcp/interop
+module zof/zmcp/interop
 
 go 1.26.0
 

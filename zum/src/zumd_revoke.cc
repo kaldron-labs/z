@@ -4,12 +4,12 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/zumd_revoke.hh>
-#include <zlib/zumd_saga_ssf_delivery_add.hh>
-#include <zlib/zumd_app_db.hh>
-#include <zlib/zumd_db.hh>
+#include <zof/zumd_revoke.hh>
+#include <zof/zumd_saga_ssf_delivery_add.hh>
+#include <zof/zumd_app_db.hh>
+#include <zof/zumd_db.hh>
 
-#include <zlib/ZhttpURL.hh>
+#include <zof/ZhttpURL.hh>
 
 namespace Zum {
 

@@ -10,17 +10,17 @@
 #define ZiMxIOCP_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
 #include <winsock2.h>
 #include <mswsock.h>
 
-#include <zlib/ZmHash.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPLock.hh>
+#include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPLock.hh>
 
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiMultiplex.hh>
 
 class ZiMxIOCP final : public ZiMxPlugin, public ZmHeap<ZiMxIOCP> {
 friend inline ZuStringT<"ZiMxIOCP"> ZmNHeapID(ZiMxIOCP *);

@@ -15,12 +15,12 @@
 #include <rte_memzone.h>
 #include <rte_ring.h>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuHash.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuHash.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmAtomic.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmAtomic.hh>
 
 #include "ZpktDpdkPool.hh"
 

@@ -14,13 +14,13 @@
 
 #include <iostream>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmBitmap.hh>
+#include <zof/ZmBitmap.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
 
 #include "ZhttpTestUtil.hh"
 #include "zrestitestports.hh"

@@ -10,15 +10,15 @@
 #define zumd_session_HH
 
 #ifndef ZumLib_HH
-#include <zlib/ZumLib.hh>
+#include <zof/ZumLib.hh>
 #endif
 
-#include <zlib/zumd.hh>
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/zumd_request.hh>
+#include <zof/zumd.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZmRef.hh>
+#include <zof/zumd_request.hh>
 
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZtlsRandom.hh>
 
 namespace Zum {
 

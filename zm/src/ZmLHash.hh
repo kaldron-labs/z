@@ -18,25 +18,25 @@
 #define ZmLHash_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuCmp.hh>
-#include <zlib/ZuHash.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuArrayFn.hh>
-#include <zlib/ZuAssert.hh>
+#include <zof/ZuCmp.hh>
+#include <zof/ZuHash.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuArrayFn.hh>
+#include <zof/ZuAssert.hh>
 
-#include <zlib/ZmNoLock.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmLockTraits.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmNoLock.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmLockTraits.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZmHashMgr.hh>
+#include <zof/ZmHashMgr.hh>
 
 // NTP (named template parameters):
 //

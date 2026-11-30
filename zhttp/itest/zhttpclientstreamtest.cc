@@ -6,16 +6,16 @@
 
 // Retained ordinary request producers and response/retirement ordering
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZtcHeap.hh>
-#include <zlib/ZiResolver.hh>
-#include <zlib/Zquic.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZtcHeap.hh>
+#include <zof/ZiResolver.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpServer.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpServer.hh>
 #include "../src/ZhttpClientImpl.hh"
 
 #include "ZhttpTestUtil.hh"

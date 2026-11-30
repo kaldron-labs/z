@@ -6,6 +6,6 @@
 
 // Z gRPC library
 
-#include <zlib/ZgrpcLib.hh>
+#include <zof/ZgrpcLib.hh>
 
 ZgrpcExtern const char ZgrpcLib[] = "@(#) Z gRPC Library v" Z_VERNAME;

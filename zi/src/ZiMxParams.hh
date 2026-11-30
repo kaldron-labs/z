@@ -10,10 +10,10 @@
 #define ZiMxParams_HH
 
 #ifndef ZiLib_HH
-#include <zlib/ZiLib.hh>
+#include <zof/ZiLib.hh>
 #endif
 
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmScheduler.hh>
 
 #ifdef linux
 #define ZiMultiplex_EPoll

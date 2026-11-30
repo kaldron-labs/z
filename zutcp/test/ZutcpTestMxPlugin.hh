@@ -13,18 +13,18 @@
 
 #include "ZpktTestCf.hh"
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmVHeap.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmVHeap.hh>
 
-#include <zlib/Zutcp.hh>
-#include <zlib/ZutcpCxn.hh>
-#include <zlib/ZutcpCliCxn.hh>
-#include <zlib/ZutcpSrvCxn.hh>
-#include <zlib/ZutcpUDP.hh>
+#include <zof/Zutcp.hh>
+#include <zof/ZutcpCxn.hh>
+#include <zof/ZutcpCliCxn.hh>
+#include <zof/ZutcpSrvCxn.hh>
+#include <zof/ZutcpUDP.hh>
 
 namespace ZutcpTest {
 

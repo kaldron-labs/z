@@ -10,11 +10,11 @@
 #define ZmBackoff_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuTime.hh>
-#include <zlib/ZmRandom.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZmRandom.hh>
 
 // ZmBackoff(minimum, maximum, backoff multiplier, random offset)
 

@@ -6,6 +6,6 @@
 
 // Z websockets library
 
-#include <zlib/ZwsLib.hh>
+#include <zof/ZwsLib.hh>
 
 ZwsExtern const char ZwsLib[] = "@(#) Z Websockets Library v" Z_VERNAME;

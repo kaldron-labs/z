@@ -5,8 +5,8 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <iostream>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/Zutcp.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/Zutcp.hh>
 
 #include "ZutcpTestMxPlugin.hh"
 

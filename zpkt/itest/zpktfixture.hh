@@ -7,10 +7,10 @@
 #ifndef zpktfixture_HH
 #define zpktfixture_HH
 
-#include <zlib/ZiMultiplex.hh>
+#include <zof/ZiMultiplex.hh>
 #include <net/if.h>
-#include <zlib/ZpktEnv.hh>
-#include <zlib/ZpktPool.hh>
+#include <zof/ZpktEnv.hh>
+#include <zof/ZpktPool.hh>
 #include "ZpktTestCf.hh"
 
 namespace ZpktTest {

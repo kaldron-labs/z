@@ -10,7 +10,7 @@
 #define ZuFnName_HH
 
 #ifndef ZuLib_HH
-#include <zlib/ZuLib.hh>
+#include <zof/ZuLib.hh>
 #endif
 
 #define ZuFnName nullptr

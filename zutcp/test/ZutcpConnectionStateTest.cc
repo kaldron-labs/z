@@ -4,10 +4,10 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/Zutcp.hh>
-#include <zlib/ZutcpConnectionUtil.hh>
+#include <zof/Zutcp.hh>
+#include <zof/ZutcpConnectionUtil.hh>
 
 #include "ZutcpTestMxPlugin.hh"
 

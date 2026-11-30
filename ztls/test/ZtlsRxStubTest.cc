@@ -6,15 +6,15 @@
 
 #include <string.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPLock.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPLock.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/Ztls.hh>
-#include <zlib/ZtlsEngineOpenSSL.hh>
+#include <zof/Ztls.hh>
+#include <zof/ZtlsEngineOpenSSL.hh>
 
 #include "ZtlsTestHandshake.hh"
 

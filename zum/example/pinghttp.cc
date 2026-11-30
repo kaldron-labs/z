@@ -4,27 +4,27 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 #include "pinghttp.hh"
 
-#include <zlib/ZuBase64URL.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPQueue.hh>
+#include <zof/ZuBase64URL.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPQueue.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiRx.hh>
-#include <zlib/ZiResolver.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiRx.hh>
+#include <zof/ZiResolver.hh>
 
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpNative.hh>
-#include <zlib/ZhttpDiscovery.hh>
-#include <zlib/ZhttpURL.hh>
-#include <zlib/ZrestClient.hh>
-#include <zlib/ZtlsMD.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpNative.hh>
+#include <zof/ZhttpDiscovery.hh>
+#include <zof/ZhttpURL.hh>
+#include <zof/ZrestClient.hh>
+#include <zof/ZtlsMD.hh>
 
 namespace Zum {
 namespace PingHTTP_ {

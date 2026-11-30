@@ -7,14 +7,14 @@
 #ifndef ZumTestSupport_HH
 #define ZumTestSupport_HH
 
-#include <zlib/ZumLib.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZtlsCOSE.hh>
-#include <zlib/ZtlsPK.hh>
-#include <zlib/ZtlsRandom.hh>
-#include <zlib/zumd_db.hh>
-#include <zlib/zumd_request.hh>
-#include <zlib/zumd_webauthn.hh>
+#include <zof/ZumLib.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZtlsCOSE.hh>
+#include <zof/ZtlsPK.hh>
+#include <zof/ZtlsRandom.hh>
+#include <zof/zumd_db.hh>
+#include <zof/zumd_request.hh>
+#include <zof/zumd_webauthn.hh>
 
 namespace zumtest {
 

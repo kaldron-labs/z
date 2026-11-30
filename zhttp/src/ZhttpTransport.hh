@@ -10,16 +10,16 @@
 #define ZhttpTransport_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZhttpCore.hh>
-#include <zlib/ZhttpProfiles.hh>
-#include <zlib/ZhttpConfig.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZhttpCore.hh>
+#include <zof/ZhttpProfiles.hh>
+#include <zof/ZhttpConfig.hh>
 
 namespace Zhttp {
 

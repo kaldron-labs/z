@@ -10,23 +10,23 @@
 
 #include <iostream>
 
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmScratch.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZtScratch.hh>
-#include <zlib/ZtArray.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZtScratch.hh>
+#include <zof/ZtArray.hh>
 #include <flatbuffers/idl.h>
 #include <flatbuffers/reflection.h>
-#include <zlib/Zfb.hh>
-#include <zlib/ZfbReflect.hh>
-#include <zlib/ZiTxStream.hh>
-#include <zlib/ZfJSON.hh>
+#include <zof/Zfb.hh>
+#include <zof/ZfbReflect.hh>
+#include <zof/ZiTxStream.hh>
+#include <zof/ZfJSON.hh>
 #include "iobaseline.hh"
 
 #include "bench_generated.h"

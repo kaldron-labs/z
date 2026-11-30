@@ -4,6 +4,6 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZfixFmtLib.hh>
+#include <zof/ZfixFmtLib.hh>
 
 ZfixFmtExtern const char ZfixFmtLib[] = "@(#) Z FIX format library v" Z_VERNAME;

@@ -10,11 +10,11 @@
 #define ZhttpStreamState_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
-#include <zlib/ZmThread.hh>
-#include <zlib/ZiAssert.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZiAssert.hh>
 
 namespace Zhttp {
 

@@ -15,33 +15,33 @@
 #define ZmScheduler_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
 #include <stdarg.h>
 
-#include <zlib/ZuTuple.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuArray.hh>
-#include <zlib/ZuID.hh>
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuTuple.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuArray.hh>
+#include <zof/ZuID.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmNoLock.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmRingFn.hh>
-#include <zlib/ZmRing.hh>
-#include <zlib/ZmQueue.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZuTime.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmEngine.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmNoLock.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmRingFn.hh>
+#include <zof/ZmRing.hh>
+#include <zof/ZmQueue.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmEngine.hh>
 
-#include <zlib/ZtcQueue.hh>
+#include <zof/ZtcQueue.hh>
 
 #ifdef _MSC_VER
 #pragma warning(push)

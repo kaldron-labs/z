@@ -8,7 +8,6 @@
 .*/
 !/.valgrind/
 !/.github/
-**/zlib
 GPATH
 GRTAGS
 GTAGS

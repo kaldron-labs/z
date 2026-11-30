@@ -10,9 +10,9 @@
 #include <openssl/hmac.h>
 #include <openssl/rand.h>
 
-#include <zlib/ZmTime.hh>
+#include <zof/ZmTime.hh>
 
-#include <zlib/ZutcpISN.hh>
+#include <zof/ZutcpISN.hh>
 
 namespace Zutcp {
 

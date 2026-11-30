@@ -6,15 +6,15 @@
 
 // daemon-ization
 
-#include <zlib/ZiDaemon.hh>
+#include <zof/ZiDaemon.hh>
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZtString.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiPIDFile.hh>
-#include <zlib/ZiProgram.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiPIDFile.hh>
+#include <zof/ZiProgram.hh>
 
 #ifndef _WIN32
 #include <sys/types.h>

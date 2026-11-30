@@ -10,15 +10,15 @@
 #define ZvYAML_HH
 
 #ifndef ZvLib_HH
-#include <zlib/ZvLib.hh>
+#include <zof/ZvLib.hh>
 #endif
 
-#include <zlib/ZuString.hh>
+#include <zof/ZuString.hh>
 
-#include <zlib/ZfYAML.hh>
+#include <zof/ZfYAML.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiFileTxStream.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiFileTxStream.hh>
 
 namespace ZvYAMLError {
 

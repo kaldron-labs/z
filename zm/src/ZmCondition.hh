@@ -10,15 +10,15 @@
 #define ZmCondition_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZuTime.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmSpecific.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmSpecific.hh>
+#include <zof/ZmSemaphore.hh>
 
 #ifdef _MSC_VER
 #pragma warning(push)

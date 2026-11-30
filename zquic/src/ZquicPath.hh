@@ -7,10 +7,10 @@
 // Z QUIC path state
 
 #ifndef Zquic_HH
-#error "include zlib/Zquic.hh before this header"
+#error "include zof/Zquic.hh before this header"
 #endif
 
-#include <zlib/ZiIP.hh>
+#include <zof/ZiIP.hh>
 
 namespace Zquic {
 

@@ -6,23 +6,23 @@
 
 // platform-specific
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuUTF.hh>
-#include <zlib/ZuIntrin.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuUTF.hh>
+#include <zof/ZuIntrin.hh>
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmLock.hh>
-#include <zlib/ZmGuard.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmLock.hh>
+#include <zof/ZmGuard.hh>
 
-#include <zlib/ZtPlatform.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZtRegex.hh>
+#include <zof/ZtPlatform.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtRegex.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
 #ifdef _WIN32
-#include <zlib/ZmLHash.hh>
-#include <zlib/ZmSpecific.hh>
+#include <zof/ZmLHash.hh>
+#include <zof/ZmSpecific.hh>
 #endif
 
 ZtEnumImplNS(Ze);

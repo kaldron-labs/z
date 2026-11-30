@@ -10,14 +10,14 @@
 #define ZdbusAddress_HH
 
 #ifndef ZdbusLib_HH
-#include <zlib/ZdbusLib.hh>
+#include <zof/ZdbusLib.hh>
 #endif
 
 #include <sys/socket.h>
 #include <sys/un.h>
 
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZtString.hh>
 
 namespace Zdbus_ {
 

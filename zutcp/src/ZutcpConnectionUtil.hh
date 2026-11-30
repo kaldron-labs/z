@@ -10,12 +10,12 @@
 #define ZutcpConnectionUtil_HH
 
 #ifndef ZutcpLib_HH
-#include <zlib/ZutcpLib.hh>
+#include <zof/ZutcpLib.hh>
 #endif
 
-#include <zlib/ZutcpTypes.hh>
+#include <zof/ZutcpTypes.hh>
 
-#include <zlib/ZuTime.hh>
+#include <zof/ZuTime.hh>
 
 namespace Zutcp {
 

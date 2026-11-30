@@ -11,15 +11,15 @@
 #define ZmBlock_HH
 
 #ifndef ZmLib_HH
-#include <zlib/ZmLib.hh>
+#include <zof/ZmLib.hh>
 #endif
 
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuTuple.hh>
 
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmSpecific.hh>
-#include <zlib/ZmScratch.hh>
-#include <zlib/ZmVHeap.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmSpecific.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZmVHeap.hh>
 
 namespace ZmBlock_ {
   inline ZmSemaphore &sem() { return ZmTLS<ZmSemaphore, sem>(); }

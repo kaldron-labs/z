@@ -40,16 +40,16 @@
 #include <openssl/x509v3.h>
 #include <openssl/x509_vfy.h>
 
-#include <zlib/ZuAssert.hh>
+#include <zof/ZuAssert.hh>
 
-#include <zlib/ZmHeap.hh>
+#include <zof/ZmHeap.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/ZtlsCxn.hh>
-#include <zlib/ZtlsEngineOpenSSL.hh>
-#include <zlib/ZtlsRandom.hh>
-#include <zlib/ZtlsSec.hh>
+#include <zof/ZtlsCxn.hh>
+#include <zof/ZtlsEngineOpenSSL.hh>
+#include <zof/ZtlsRandom.hh>
+#include <zof/ZtlsSec.hh>
 
 namespace Ztls_ {
 

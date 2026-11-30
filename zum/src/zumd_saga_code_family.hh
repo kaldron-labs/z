@@ -7,11 +7,11 @@
 #ifndef zumd_saga_code_family_HH
 #define zumd_saga_code_family_HH
 
-#include <zlib/zumd_saga.hh>
-#include <zlib/zumd.hh>
-#include <zlib/zumd_oauth.hh>
-#include <zlib/zumd_identity_db.hh>
-#include <zlib/ZtlsRandom.hh>
+#include <zof/zumd_saga.hh>
+#include <zof/zumd.hh>
+#include <zof/zumd_oauth.hh>
+#include <zof/zumd_identity_db.hh>
+#include <zof/ZtlsRandom.hh>
 
 namespace Zum {
 

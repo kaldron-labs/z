@@ -6,19 +6,19 @@
 
 // A transport-stalled response beside an active RPC on the same connection
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZiResolver.hh>
-#include <zlib/ZiTx.hh>
-#include <zlib/Zquic.hh>
-#include <zlib/ZgrpcHTTP.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZiResolver.hh>
+#include <zof/ZiTx.hh>
+#include <zof/Zquic.hh>
+#include <zof/ZgrpcHTTP.hh>
 #include "ZhttpTestUtil.hh"
 
 using namespace ZuTestUtil;
 using namespace Zgrpc;
 
 #include "zgrpcwire.hh"
-#include <zlib/ZgrpcServer.hh>
+#include <zof/ZgrpcServer.hh>
 
 struct Flow : Unary {
   using Name = ZuStringT<"Flow">;

@@ -7,18 +7,18 @@
 // Application HMAC policy; the codec imposes no cryptographic algorithm.
 #include "ZfixTestAllocator.hh"
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZuHex.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZmSingleton.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZtlsHMAC.hh>
-#include <zlib/ZiTx.hh>
-#include <zlib/ZfixRaw.hh>
-#include <zlib/ZfixTx.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZuHex.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtlsHMAC.hh>
+#include <zof/ZiTx.hh>
+#include <zof/ZfixRaw.hh>
+#include <zof/ZfixTx.hh>
 
 static ZmRef<ZiIOBuf> frameBuf() {
   using Allocator = Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize>;

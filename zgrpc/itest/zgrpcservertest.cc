@@ -4,14 +4,14 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZtcHeap.hh>
-#include <zlib/ZiResolver.hh>
-#include <zlib/ZiTx.hh>
-#include <zlib/Zquic.hh>
-#include <zlib/ZgrpcHTTP.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZtcHeap.hh>
+#include <zof/ZiResolver.hh>
+#include <zof/ZiTx.hh>
+#include <zof/Zquic.hh>
+#include <zof/ZgrpcHTTP.hh>
 #include "ZhttpTestUtil.hh"
 
 using namespace ZuTestUtil;
@@ -19,8 +19,8 @@ using namespace Zgrpc;
 
 #include "zgrpcwire.hh"
 
-#include <zlib/ZgrpcClient.hh>
-#include <zlib/ZgrpcServer.hh>
+#include <zof/ZgrpcClient.hh>
+#include <zof/ZgrpcServer.hh>
 
 struct ServerStream : Unary {
   using Name = ZuStringT<"ServerStream">;

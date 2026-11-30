@@ -6,7 +6,7 @@
 
 #include "zhttpqir.hh"
 
-#include <zlib/ZiResolver.hh>
+#include <zof/ZiResolver.hh>
 
 #include <stdio.h>
 

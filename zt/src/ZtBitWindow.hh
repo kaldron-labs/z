@@ -13,7 +13,7 @@
 #define ZtBitWindow_HH
 
 #ifndef ZtLib_HH
-#include <zlib/ZtLib.hh>
+#include <zof/ZtLib.hh>
 #endif
 
 #include <stdlib.h>
@@ -21,9 +21,9 @@
 
 // #include <iostream>
 
-#include <zlib/ZuInt.hh>
+#include <zof/ZuInt.hh>
 
-#include <zlib/ZmVHeap.hh>
+#include <zof/ZmVHeap.hh>
 
 template <unsigned> struct ZtBitWindow_ { enum { OK = 0 }; };
 template <> struct ZtBitWindow_<1>  { enum { OK = 1, Pow2 = 1, Shift =  0 }; };

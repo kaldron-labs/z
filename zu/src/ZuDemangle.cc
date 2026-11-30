@@ -4,7 +4,7 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuDemangle.hh>
+#include <zof/ZuDemangle.hh>
 
 static void *context = nullptr;
 static ZuDemangle_::TransformFn transformFn__ = nullptr;

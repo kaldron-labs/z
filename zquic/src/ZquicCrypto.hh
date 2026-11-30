@@ -7,19 +7,19 @@
 // Z QUIC crypto integration shell
 
 #ifndef Zquic_HH
-#error "include zlib/Zquic.hh before this header"
+#error "include zof/Zquic.hh before this header"
 #endif
 
 #include <string.h>
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZiRxStream.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZiRxStream.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtBuiltin.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtBuiltin.hh>
 
-#include <zlib/ZtlsCxn.hh>
-#include <zlib/ZtlsCredentials.hh>
+#include <zof/ZtlsCxn.hh>
+#include <zof/ZtlsCredentials.hh>
 
 namespace Zquic {
 

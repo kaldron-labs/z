@@ -6,8 +6,8 @@
 
 // Z MCP library
 
-#include <zlib/ZmcpLib.hh>
-#include <zlib/Zmcp.hh>
+#include <zof/ZmcpLib.hh>
+#include <zof/Zmcp.hh>
 
 ZmcpExtern const char ZmcpLib[] = "@(#) Z MCP Library v" Z_VERNAME;
 

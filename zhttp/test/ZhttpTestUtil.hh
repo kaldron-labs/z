@@ -7,10 +7,10 @@
 #ifndef ZhttpTestUtil_HH
 #define ZhttpTestUtil_HH
 
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmLock.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmLock.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
 #include "ZquicInteropTest.hh"
 #include "ZhttpTestPorts.hh"

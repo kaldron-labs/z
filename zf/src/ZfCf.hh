@@ -14,30 +14,30 @@
 #define ZfCf_HH
 
 #ifndef ZfLib_HH
-#include <zlib/ZfLib.hh>
+#include <zof/ZfLib.hh>
 #endif
 
-#include <zlib/ZuUTF.hh>
-#include <zlib/ZuPtr.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuSwitch.hh>
-#include <zlib/ZuUnion.hh>
+#include <zof/ZuUTF.hh>
+#include <zof/ZuPtr.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuSwitch.hh>
+#include <zof/ZuUnion.hh>
 
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmBackTrace.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmBackTrace.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtBuiltin.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtBuiltin.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZfStruct.hh>
-#include <zlib/ZfJSON.hh>
-#include <zlib/ZfTree.hh>
-#include <zlib/ZfTreeLoad.hh>
+#include <zof/ZfStruct.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/ZfTree.hh>
+#include <zof/ZfTreeLoad.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
 ZuStructFacet(Cf); // canonical Cf facet, others can be defined
 

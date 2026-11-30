@@ -9,11 +9,11 @@
 #include <sqlite3ext.h>
 SQLITE_EXTENSION_INIT1
 
-#include <zlib/ZtString.hh>
-#include <zlib/ZtScratch.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZtScratch.hh>
 
-#include <zlib/ZdbSLLib.hh>
-#include <zlib/ZdbSLCodec.hh>
+#include <zof/ZdbSLLib.hh>
+#include <zof/ZdbSLCodec.hh>
 
 namespace ZdbSL {
 

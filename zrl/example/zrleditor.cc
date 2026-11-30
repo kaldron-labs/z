@@ -1,9 +1,9 @@
-#include <zlib/ZuArray.hh>
+#include <zof/ZuArray.hh>
 
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZrlEditor.hh>
-#include <zlib/ZrlHistory.hh>
+#include <zof/ZrlEditor.hh>
+#include <zof/ZrlHistory.hh>
 
 int main()
 {

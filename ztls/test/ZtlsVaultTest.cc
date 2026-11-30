@@ -27,21 +27,21 @@
 
 #endif
 
-#include <zlib/ZuBase64.hh>
-#include <zlib/ZuHex.hh>
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuBase64.hh>
+#include <zof/ZuHex.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZtPlatform.hh>
 
-#include <zlib/ZfJSON.hh>
+#include <zof/ZfJSON.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiPlatform.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiPlatform.hh>
 
-#include <zlib/ZtlsAge.hh>
-#include <zlib/ZtlsMD.hh>
-#include <zlib/ZtlsRandom.hh>
-#include <zlib/ZtlsVault.hh>
+#include <zof/ZtlsAge.hh>
+#include <zof/ZtlsMD.hh>
+#include <zof/ZtlsRandom.hh>
+#include <zof/ZtlsVault.hh>
 
 #include "ZiTestResidue.hh"
 

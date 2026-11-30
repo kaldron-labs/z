@@ -11,10 +11,10 @@
 
 #include <etherfabric/vi.h>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmPlatform.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmPlatform.hh>
 
-#include <zlib/ZiLog.hh>
+#include <zof/ZiLog.hh>
 
 #include "ZpktSfPool.hh"
 

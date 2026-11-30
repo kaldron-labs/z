@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 #include "../util/load_run.hh"
 #include "../util/load_cache.hh"
 #ifdef ZfixFmtLib_HH

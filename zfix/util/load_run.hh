@@ -8,10 +8,10 @@
 #define ZfixLoadRun_HH
 
 #include <iostream>
-#include <zlib/ZuPrint.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZtArray.hh>
-#include <zlib/ZfCLI.hh>
+#include <zof/ZuPrint.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZfCLI.hh>
 #include "load.hh"
 #include "load_cache.hh"
 

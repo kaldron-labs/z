@@ -17,37 +17,37 @@
 #include <time.h>
 #include <unistd.h>
 
-#include <zlib/ZuBase64URL.hh>
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuPercent.hh>
+#include <zof/ZuBase64URL.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuPercent.hh>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmPQueue.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmTrap.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmPQueue.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmTrap.hh>
 
-#include <zlib/ZtArray.hh>
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZtPlatform.hh>
+#include <zof/ZtArray.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZtPlatform.hh>
 
-#include <zlib/ZfCLI.hh>
+#include <zof/ZfCLI.hh>
 
-#include <zlib/ZiHashTune.hh>
-#include <zlib/ZiHeapTune.hh>
-#include <zlib/ZiLog.hh>
+#include <zof/ZiHashTune.hh>
+#include <zof/ZiHeapTune.hh>
+#include <zof/ZiLog.hh>
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/ZhttpClient.hh>
-#include <zlib/ZhttpServer.hh>
-#include <zlib/ZrestClient.hh>
-#include <zlib/ZrestServer.hh>
+#include <zof/ZhttpClient.hh>
+#include <zof/ZhttpServer.hh>
+#include <zof/ZrestClient.hh>
+#include <zof/ZrestServer.hh>
 
-#include <zlib/ZtlsMD.hh>
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZtlsMD.hh>
+#include <zof/ZtlsRandom.hh>
 
 #include "zrest.hh"
 

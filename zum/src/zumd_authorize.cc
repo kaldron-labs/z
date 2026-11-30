@@ -4,20 +4,20 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/zumd_authorize.hh>
-#include <zlib/zumd_db.hh>
-#include <zlib/zumd_db_ops.hh>
-#include <zlib/zumd_jwt.hh>
-#include <zlib/zumd_provider_db.hh>
-#include <zlib/zumd_saga_consent_code.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/zumd_authorize.hh>
+#include <zof/zumd_db.hh>
+#include <zof/zumd_db_ops.hh>
+#include <zof/zumd_jwt.hh>
+#include <zof/zumd_provider_db.hh>
+#include <zof/zumd_saga_consent_code.hh>
 
-#include <zlib/zumd_admin.hh>
-#include <zlib/ZuBox.hh>
+#include <zof/zumd_admin.hh>
+#include <zof/ZuBox.hh>
 
 
-#include <zlib/ZmPolymorph.hh>
-#include <zlib/ZtlsRandom.hh>
+#include <zof/ZmPolymorph.hh>
+#include <zof/ZtlsRandom.hh>
 
 namespace Zum {
 

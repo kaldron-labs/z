@@ -10,35 +10,35 @@
 #define ZhttpServerImpl_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuObject.hh>
-#include <zlib/ZuObjectTraits.hh>
-#include <zlib/ZuRef.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuObject.hh>
+#include <zof/ZuObjectTraits.hh>
+#include <zof/ZuRef.hh>
 
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmEngine.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmList.hh>
-#include <zlib/ZmObject.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmRBTree.hh>
-#include <zlib/ZmScheduler.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmEngine.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
+#include <zof/ZmObject.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmRBTree.hh>
+#include <zof/ZmScheduler.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
-#include <zlib/ZhttpServer.hh>
+#include <zof/ZhttpServer.hh>
 #include "ZhttpWire.hh"
-#include <zlib/ZhttpCore.hh>
-#include <zlib/ZhttpURL.hh>
-#include <zlib/ZhttpH2Hub.hh>
-#include <zlib/ZhttpH3.hh>
+#include <zof/ZhttpCore.hh>
+#include <zof/ZhttpURL.hh>
+#include <zof/ZhttpH2Hub.hh>
+#include <zof/ZhttpH3.hh>
 #include "ZhttpNative.hh"
 #include "ZhttpStreamState.hh"
 

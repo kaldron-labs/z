@@ -10,15 +10,15 @@
 #define ZvTOML_HH
 
 #ifndef ZvLib_HH
-#include <zlib/ZvLib.hh>
+#include <zof/ZvLib.hh>
 #endif
 
-#include <zlib/ZuString.hh>
+#include <zof/ZuString.hh>
 
-#include <zlib/ZfTOML.hh>
+#include <zof/ZfTOML.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiFileTxStream.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiFileTxStream.hh>
 
 namespace ZvTOMLError {
 

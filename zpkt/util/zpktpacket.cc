@@ -18,28 +18,28 @@
 #include <string.h>
 #include <unistd.h>
 
-#include <zlib/ZuMatcher.hh>
-#include <zlib/ZuLib.hh>
-#include <zlib/ZuString.hh>
-#include <zlib/ZuTime.hh>
+#include <zof/ZuMatcher.hh>
+#include <zof/ZuLib.hh>
+#include <zof/ZuString.hh>
+#include <zof/ZuTime.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZmTime.hh>
-#include <zlib/ZmThread.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmSemaphore.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZmTime.hh>
+#include <zof/ZmThread.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmSemaphore.hh>
 
-#include <zlib/ZePlatform.hh>
+#include <zof/ZePlatform.hh>
 
-#include <zlib/ZiFile.hh>
-#include <zlib/ZiLog.hh>
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiFile.hh>
+#include <zof/ZiLog.hh>
+#include <zof/ZiIOBuf.hh>
 
-#include <zlib/Zpkt.hh>
-#include <zlib/ZpktEnv.hh>
+#include <zof/Zpkt.hh>
+#include <zof/ZpktEnv.hh>
 
 // Stop-and-wait can prepare the next packet while the previous kernel lease retires.
 enum { TxSlots = 2 };

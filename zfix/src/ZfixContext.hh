@@ -10,15 +10,15 @@
 #define ZfixContext_HH
 
 #ifndef ZfixLib_HH
-#include <zlib/ZfixLib.hh>
+#include <zof/ZfixLib.hh>
 #endif
 
-#include <zlib/ZuDateTime.hh>
-#include <zlib/ZuSpan.hh>
-#include <zlib/ZuTime.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmRef.hh>
-#include <zlib/ZfixRxMsg.hh>
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuSpan.hh>
+#include <zof/ZuTime.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZfixRxMsg.hh>
 
 namespace Zfix {
 

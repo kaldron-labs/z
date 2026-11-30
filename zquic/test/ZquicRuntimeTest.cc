@@ -16,15 +16,15 @@
 
 #include <iostream>
 
-#include <zlib/ZuBox.hh>
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZtString.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmBlock.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZfJSON.hh>
-#include <zlib/Zquic.hh>
+#include <zof/ZuBox.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZtString.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmBlock.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZfJSON.hh>
+#include <zof/Zquic.hh>
 
 #include "ZiTestResidue.hh"
 

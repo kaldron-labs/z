@@ -8,9 +8,9 @@
 
 #include <iostream>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZdbusClient.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZdbusClient.hh>
 
 namespace ZdbusGetId {
 

@@ -4,18 +4,18 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 
 #include "ZquicOpenSSL.hh"
 
-#include <zlib/ZuDerive.hh>
+#include <zof/ZuDerive.hh>
 
-#include <zlib/ZmScratch.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZtPlatform.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtPlatform.hh>
+#include <zof/ZtString.hh>
 
-#include <zlib/ZiFile.hh>
+#include <zof/ZiFile.hh>
 
 #include <sys/stat.h>
 #include <stdlib.h>
@@ -23,7 +23,7 @@
 
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
-#include <zlib/ZtlsEngineOpenSSL.hh>
+#include <zof/ZtlsEngineOpenSSL.hh>
 
 namespace Zquic {
 

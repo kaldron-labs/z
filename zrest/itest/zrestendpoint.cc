@@ -4,18 +4,18 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/Zquic.hh>
+#include <zof/Zquic.hh>
 
-#include <zlib/ZrestClient.hh>
-#include <zlib/ZrestServer.hh>
+#include <zof/ZrestClient.hh>
+#include <zof/ZrestServer.hh>
 
-#include <zlib/ZiMultiplex.hh>
-#include <zlib/ZiResolver.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZtcHeap.hh>
-#include <zlib/ZtcQueue.hh>
+#include <zof/ZiMultiplex.hh>
+#include <zof/ZiResolver.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZtcHeap.hh>
+#include <zof/ZtcQueue.hh>
 
 #include <stdio.h>
 

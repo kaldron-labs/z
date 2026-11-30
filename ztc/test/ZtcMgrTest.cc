@@ -4,18 +4,18 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmPLock.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZmThread.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmPLock.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZmThread.hh>
 
-#include <zlib/ZtArray.hh>
+#include <zof/ZtArray.hh>
 
-#include <zlib/ZtcDB.hh>
-#include <zlib/ZtcHub.hh>
-#include <zlib/ZtcMx.hh>
+#include <zof/ZtcDB.hh>
+#include <zof/ZtcHub.hh>
+#include <zof/ZtcMx.hh>
 
 using namespace ZuTestUtil;
 

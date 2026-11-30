@@ -8,10 +8,10 @@
 
 #include "ZhttpTestAllocator.hh"
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmSingleton.hh>
-#include <zlib/Zhttp.hh>
+#include <zof/ZmSingleton.hh>
+#include <zof/Zhttp.hh>
 #include "../src/ZhttpServerImpl.hh"
 
 using namespace ZuTestUtil;

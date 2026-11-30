@@ -6,10 +6,10 @@
 
 // GTK startup queue and wake-source ordering
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZmScheduler.hh>
-#include <zlib/ZmSemaphore.hh>
-#include <zlib/ZGtkApp.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZmScheduler.hh>
+#include <zof/ZmSemaphore.hh>
+#include <zof/ZGtkApp.hh>
 
 using namespace ZuTestUtil;
 

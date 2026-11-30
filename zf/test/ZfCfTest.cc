@@ -6,12 +6,12 @@
 
 #include <stdlib.h>
 
-#include <zlib/ZuTestUtil.hh>
+#include <zof/ZuTestUtil.hh>
 
-#include <zlib/ZmAlloc.hh>
-#include <zlib/ZmHash.hh>
+#include <zof/ZmAlloc.hh>
+#include <zof/ZmHash.hh>
 
-#include <zlib/ZfCf.hh>
+#include <zof/ZfCf.hh>
 
 #include "ZfHeapTest.hh"
 #include "ZfMapTest.hh"

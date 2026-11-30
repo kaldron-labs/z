@@ -8,7 +8,7 @@
 #define ZfixLoadFrame_HH
 
 #include <string.h>
-#include <zlib/ZfixTxMsg.hh>
+#include <zof/ZfixTxMsg.hh>
 #include "load_fix.hh"
 
 namespace ZfixLoad {

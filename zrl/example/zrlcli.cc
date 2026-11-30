@@ -1,6 +1,6 @@
-#include <zlib/ZrlCLI.hh>
-#include <zlib/ZrlHistory.hh>
-#include <zlib/ZrlGlobber.hh>
+#include <zof/ZrlCLI.hh>
+#include <zof/ZrlHistory.hh>
+#include <zof/ZrlGlobber.hh>
 
 int main()
 {

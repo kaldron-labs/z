@@ -6,17 +6,17 @@
 
 #include <time.h>
 
-#include <zlib/ZuTuple.hh>
+#include <zof/ZuTuple.hh>
 
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmGuard.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPLock.hh>
-#include <zlib/ZmSingleton.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmGuard.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPLock.hh>
+#include <zof/ZmSingleton.hh>
 
-#include <zlib/ZtTimeZone.hh>
-#include <zlib/ZtPlatform.hh>
-#include <zlib/ZtString.hh>
+#include <zof/ZtTimeZone.hh>
+#include <zof/ZtPlatform.hh>
+#include <zof/ZtString.hh>
 
 struct Zt_TzLock : public ZmPLock {
   static Zt_TzLock *instance() {

@@ -4,9 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zlib/ZuTestUtil.hh>
-#include <zlib/ZiMxConfig.hh>
-#include <zlib/ZiLog.hh>
+#include <zof/ZuTestUtil.hh>
+#include <zof/ZiMxConfig.hh>
+#include <zof/ZiLog.hh>
 
 #include "ZdbMockStore.hh"
 #include "ZdbTestCf.hh"

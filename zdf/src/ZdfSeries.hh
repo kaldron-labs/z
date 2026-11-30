@@ -16,25 +16,25 @@
 #define ZdfSeries_HH
 
 #ifndef ZdfLib_HH
-#include <zlib/ZdfLib.hh>
+#include <zof/ZdfLib.hh>
 #endif
 
-#include <zlib/ZuDerive.hh>
-#include <zlib/ZuAssert.hh>
-#include <zlib/ZuUnion.hh>
-#include <zlib/ZuFixed.hh>
-#include <zlib/ZuSort.hh>
-#include <zlib/ZuSearch.hh>
+#include <zof/ZuDerive.hh>
+#include <zof/ZuAssert.hh>
+#include <zof/ZuUnion.hh>
+#include <zof/ZuFixed.hh>
+#include <zof/ZuSort.hh>
+#include <zof/ZuSearch.hh>
 
-#include <zlib/ZmRef.hh>
-#include <zlib/ZmPQueue.hh>
+#include <zof/ZmRef.hh>
+#include <zof/ZmPQueue.hh>
 
-#include <zlib/ZtEnum.hh>
-#include <zlib/ZmScratch.hh>
+#include <zof/ZtEnum.hh>
+#include <zof/ZmScratch.hh>
 
-#include <zlib/ZdfTypes.hh>
-#include <zlib/ZdfSchema.hh>
-#include <zlib/ZdfBlk.hh>
+#include <zof/ZdfTypes.hh>
+#include <zof/ZdfSchema.hh>
+#include <zof/ZdfBlk.hh>
 
 namespace Zdf {
 

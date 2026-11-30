@@ -10,19 +10,19 @@
 #define ZpktPool_HH
 
 #ifndef ZpktXdpLib_HH
-#include <zlib/ZpktXdpLib.hh>
+#include <zof/ZpktXdpLib.hh>
 #endif
 
 #include <stdint.h>
 
-#include <zlib/ZmAtomic.hh>
-#include <zlib/ZmAssert.hh>
-#include <zlib/ZmFn.hh>
-#include <zlib/ZmHeap.hh>
-#include <zlib/ZmPlatform.hh>
-#include <zlib/ZmRef.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmAssert.hh>
+#include <zof/ZmFn.hh>
+#include <zof/ZmHeap.hh>
+#include <zof/ZmPlatform.hh>
+#include <zof/ZmRef.hh>
 
-#include <zlib/ZiIOBuf.hh>
+#include <zof/ZiIOBuf.hh>
 
 namespace Zpkt::Xdp {
 

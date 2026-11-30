@@ -10,13 +10,13 @@
 #define ZhttpProfiles_HH
 
 #ifndef ZhttpLib_HH
-#include <zlib/ZhttpLib.hh>
+#include <zof/ZhttpLib.hh>
 #endif
 
-#include <zlib/ZuTL.hh>
-#include <zlib/ZuUnroll.hh>
+#include <zof/ZuTL.hh>
+#include <zof/ZuUnroll.hh>
 
-#include <zlib/ZhttpCore.hh>
+#include <zof/ZhttpCore.hh>
 
 namespace Zhttp {
 

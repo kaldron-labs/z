@@ -6,7 +6,7 @@
 
 #ifndef flatcref_HH
 #define flatcref_HH
-#include <zlib/ZmObject.hh>
+#include <zof/ZmObject.hh>
 namespace flatcref {
 struct Base : public ZmObject { };
 }
