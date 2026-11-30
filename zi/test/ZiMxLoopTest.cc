@@ -720,7 +720,11 @@ static void testUdpTOSIPv4()
   ZuCheck(mx.payloadOK_());
   ZuCheck(mx.mpsOK_());
   ZuCheck(mx.haveTOS_());
+#ifdef _WIN32
+  ZuCheck((mx.tos_() & 0x03) == 0x02);
+#else
   ZuCheck(mx.tos_() == 0x2e);
+#endif
 }
 
 static void testUdpTOSMappedIPv4()
@@ -736,7 +740,11 @@ static void testUdpTOSMappedIPv4()
   ZuCheck(!mx.failed_());
   ZuCheck(mx.payloadOK_());
   ZuCheck(mx.haveTOS_());
+#ifdef _WIN32
+  ZuCheck((mx.tos_() & 0x03) == 0x02);
+#else
   ZuCheck(mx.tos_() == 0x2e);
+#endif
 }
 
 static void testUdpMPSIPv6()
@@ -752,6 +760,10 @@ static void testUdpMPSIPv6()
   ZuCheck(!mx.failed_());
   ZuCheck(mx.payloadOK_());
   ZuCheck(mx.mpsOK_());
+#ifdef _WIN32
+  ZuCheck(mx.haveTOS_());
+  ZuCheck((mx.tos_() & 0x03) == 0x02);
+#endif
 }
 
 template <int Type> struct EndpointRxBuf : ZiIOBuf {

@@ -4,7 +4,10 @@
 slot return using a Zi-only plugin and in-memory backing.
 
 `ZiMxLoopTest` covers IPv4 and IPv6 TCP loopback, UDP payload and TOS,
-multicast options, telemetry and scheduler wakeups. Its
+multicast options, telemetry and scheduler wakeups. Windows verifies the
+outgoing ECN bits and IPv4-mapped reception. `ZiMxStopTest` exercises Windows
+shutdown with an outstanding accept on an idle listener.
+`ZiMxLoopTest`'s
 `testEndpointRxAllocators` uses different typed Rx policies for a TCP
 listener, an outbound TCP connection and a UDP endpoint on one kernel
 multiplexer. It checks that the accepted connection inherits the listener's
@@ -15,12 +18,12 @@ stop, and that an existing App handle can still allocate after stop.
 The implicit path also closes the registry, including after a failed native
 start.
 
-Build the provider and the test binaries before running the isolated suite.
+Configure a separate build and build the Zi unit suite before running CTest.
 
 ```sh
-make -C zi/src -j8
-make -C zi/test -j8
-make -C zi/test test
+./zconfig.sh --components zi --test-modules zi --build-dir ../z-zi-test-build
+cmake --build ../z-zi-test-build --target zi-unit-tests
+ctest --test-dir ../z-zi-test-build -L '^zi-unit$' --output-on-failure
 ```
 
 `ZiIOContextTest` covers directional receive/transmit context moves, last-owner

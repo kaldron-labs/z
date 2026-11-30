@@ -64,6 +64,12 @@ transport attaches packet storage from the common ingress pool on arrival.
 Applications can allocate outgoing and local buffers directly through their
 `TxTCP`, `TxUDP`, and `App` handles.
 
+The Windows kernel backend reads the received UDP traffic-class byte and
+sets the outgoing ECN bits per datagram. Configure outgoing DSCP through
+Windows QoS policy. IPv6 wildcard UDP sockets accept IPv4-mapped peers.
+[Winsock ECN](https://learn.microsoft.com/en-us/windows/win32/winsock/winsock-ecn) ·
+[Windows QoS policy](https://learn.microsoft.com/en-us/windows-server/networking/technologies/qos/qos-policy-manage)
+
 The first `Rx` request sets the plugin's common ingress pool, which later Rx
 specializations share. Each native Tx request can contribute a distinct pool,
 including multiple pools with the same role. Each pool exposes its immutable

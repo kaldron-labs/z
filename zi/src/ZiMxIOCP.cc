@@ -310,7 +310,7 @@ static ZiTOS getTOS(WSAMSG &msg)
   return {};
 }
 
-static void putTOS(WSAMSG &msg, WSABUF &control, ZiTOS tos, int level, int type)
+static void putECN(WSAMSG &msg, WSABUF &control, ZiTOS tos, int level, int type)
 {
   if (!tos.template is<uint8_t>()) return;
   msg.Control = control;
@@ -318,7 +318,7 @@ static void putTOS(WSAMSG &msg, WSABUF &control, ZiTOS tos, int level, int type)
   cmsg->cmsg_level = level;
   cmsg->cmsg_type = type;
   cmsg->cmsg_len = WSA_CMSG_LEN(sizeof(int));
-  *reinterpret_cast<int *>(WSA_CMSG_DATA(cmsg)) = tos.template p<uint8_t>();
+  *reinterpret_cast<int *>(WSA_CMSG_DATA(cmsg)) = tos.template p<uint8_t>() & 0x03;
   msg.Control.len = WSA_CMSG_SPACE(sizeof(int));
 }
 ZiMxIOCP::ZiMxIOCP(const ZiMxParams &params) :
@@ -411,6 +411,18 @@ void ZiMxIOCP::udp(ZiConnectFn fn, ZiFailFn failFn,
     Error("socket", Zi::IOError, ZeLastSockError);
     failFn(false);
     return;
+  }
+
+  if (ipType == ZiIPType::V6 && localIP.wildcard()) {
+    DWORD ipv6Only = 0;
+    if (setsockopt(s, IPPROTO_IPV6, IPV6_V6ONLY,
+	(const char *)&ipv6Only, sizeof(ipv6Only))) {
+      ZeError e(WSAGetLastError());
+      ::closesocket(s);
+      Error("setsockopt(IPV6_V6ONLY)", Zi::IOError, e);
+      failFn(false);
+      return;
+    }
   }
 
   if (options.multicast()) {
@@ -1210,7 +1222,7 @@ retry:
   }));
 
   if (m_cxn->info().options.udp()) {
-    uint8_t controlBuf[WSA_CMSG_SPACE(sizeof(int))];
+    alignas(WSACMSGHDR) uint8_t controlBuf[WSA_CMSG_SPACE(sizeof(int))];
     WSABUF control;
     control.buf = reinterpret_cast<char *>(controlBuf);
     control.len = sizeof(controlBuf);
@@ -1225,12 +1237,11 @@ retry:
     msg.dwFlags = 0;
     ZiIPType::T type = txTOSType(
       m_cxn->txContext().addr, m_cxn->info().local.ip(), m_cxn->info().remote.ip());
-    if (type == ZiIPType::V6) {
-#ifdef IPV6_TCLASS
-      putTOS(msg, control, m_cxn->txContext().tos, IPPROTO_IPV6, IPV6_TCLASS);
-#endif
-    } else
-      putTOS(msg, control, m_cxn->txContext().tos, IPPROTO_IP, IP_TOS);
+    // Winsock exposes per-datagram ECN. QoS policy controls DSCP.
+    if (type == ZiIPType::V6)
+      putECN(msg, control, m_cxn->txContext().tos, IPPROTO_IPV6, IPV6_ECN);
+    else
+      putECN(msg, control, m_cxn->txContext().tos, IPPROTO_IP, IP_ECN);
     if (ZuUnlikely(WSASendMsg(m_cxn->info().socket, &msg, 0, &n_, 0, 0) ==
 	  SOCKET_ERROR)) {
       e = WSAGetLastError();
