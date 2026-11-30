@@ -1,7 +1,9 @@
 # Dashboard module tests
 
-`make -C zdash test` runs the real dashboard with the libtool-built
-`test/.libs/zdash_test.so` module, which emits TAP evaluated by
+Select `dash` in a Linux CMake configuration. Run
+`make -C zdash Z_BUILD_DIR=/path/to/build test`, or build `zdash-unit-tests`
+and run `ctest --test-dir /path/to/build -L '^zdash-unit$'`. The test runs
+the real dashboard with the `zdash_test` module and evaluates its TAP with
 `zprove`. The shell fixture requires `xvfb-run`, forces X11 on a disposable
 display and never maps the dashboard onto the desktop. The synthetic window
 is mapped on Xvfb and must paint after detail records populate its model;
@@ -85,8 +87,8 @@ The report retains 44,324 possibly lost bytes in 44 blocks: Rust/glycin
 allocations, Mesa ralloc/GLSL contexts, and three glibc dynamic TLS allocations.
 All 33 loss records were reviewed by allocation stack; none originates in a
 Z allocator. These are not suppressed or counted as proven leak-free.
-The [allocation-stack record](../../zfb/interop/evidence/m2-dashboard-memory.txt)
-attributes 40,228 bytes to Rust/glycin, 2,608 to Mesa, and 1,488 to glibc TLS.
+The allocation-stack record attributes 40,228 bytes to Rust/glycin, 2,608 to
+Mesa, and 1,488 to glibc TLS.
 The run used `libtool exec valgrind --leak-check=full
 --show-leak-kinds=definite,indirect,possible
 --errors-for-leak-kinds=definite,indirect --error-exitcode=97`, with

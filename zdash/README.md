@@ -22,21 +22,19 @@ the authorization server as well.
 
 ## Build and prepare a local workspace
 
-Build with GTK and SQLite enabled (do not pass `-G` or `-S` to `zconfig`). See
-the [repository README](../README.md) for dependencies. In an already configured
-checkout, run `make -j4` followed by `make -C zdash -j4`; for a new build,
-for example:
+Configure the dashboard, telemetry, identity, and SQLite components. See the
+[repository README](../README.md) for dependency setup.
 
 ```sh
-./zconfig -P /opt/z
-make -j4
-make -C zdash -j4
+export ZBUILD="$PWD/../z-dashboard-build"
+./zconfig.sh --components 'dash;telemetry;identity;sqlite' --build-dir "$ZBUILD"
+cmake --build "$ZBUILD"
 ```
 
 The remaining commands run from the repository root in Bash. They require
 `jq`, OpenSSL, curl, a graphical desktop and a browser with a usable passkey
-authenticator. Source-tree executable wrappers load the build's shared libraries;
-installation is not required. Current `zum`/`zumd` JSON represents 64-bit IDs as
+authenticator. Run the binaries from the CMake build directory.
+Current `zum`/`zumd` JSON represents 64-bit IDs as
 strings. The `jq -r` filters below extract their decimal text directly; no
 arithmetic or special jq number support is needed.
 
@@ -77,16 +75,17 @@ needed for the HTTP login origin.
 
 ## Start `zumd` and bootstrap the administrator
 
-In a dedicated terminal, set `ZROOT` and `ZLOCAL` to the same absolute paths and
+In a dedicated terminal, set `ZROOT`, `ZBUILD`, and `ZLOCAL` to the same absolute paths and
 run:
 
 ```sh
 export ZUM_DB_KEY="$(cat "$ZLOCAL/db.key")"
-export ZDB_MODULE="$ZROOT/zdb_sqlite/src/.libs/libZdbSL.so"
+ZDB_MODULE="$(find "$ZBUILD/zdb_sqlite/src" -maxdepth 1 -name 'libZdbSL-*.so' -type f -print -quit)"
+export ZDB_MODULE
 export ZDB_CONNECT="$ZLOCAL/iam.db"
 export ZTC_RING=zdash-local ZTC_DIR=zdash-local
 
-"$ZROOT/zum/src/zumd" --config="$ZLOCAL/zumd.cf" \
+"$ZBUILD/bin/zumd" --config="$ZLOCAL/zumd.cf" \
   --vault-store=keyring \
   --issuer=http://localhost:8090 --addr=127.0.0.1 --port=8090 \
   --rp-id=localhost --admin=admin@localhost \
@@ -142,7 +141,7 @@ callbackPort: 8081,
 loginTimeout: 180,
 loopbackTest: true
 EOF
-"$ZROOT/zum/src/zum" --config="$ZLOCAL/admin.cf" login
+"$ZBUILD/bin/zum" --config="$ZLOCAL/admin.cf" login
 ```
 
 Complete the browser passkey login and consent. The consent page identifies the
@@ -161,7 +160,7 @@ with the same environment, database key and issuer. The database must already
 be at the current schema version:
 
 ```sh
-"$ZROOT/zum/src/zumd" --config="$ZLOCAL/zumd.cf" \
+"$ZBUILD/bin/zumd" --config="$ZLOCAL/zumd.cf" \
   --vault-store=keyring --issuer=http://localhost:8090 \
   --admin=admin@localhost --bootstrap-output="$ZLOCAL/bootstrap-url" \
   --once --repair-admin-client
@@ -176,7 +175,7 @@ raw values, preserving embedded quotes in strings such as ETags:
 
 ```sh
 export ZUM_CONFIG="$ZLOCAL/admin.cf"
-export PATH="$ZROOT/zum/src:$PATH"
+export PATH="$ZBUILD/bin:$PATH"
 umask 077
 ```
 
@@ -257,12 +256,12 @@ activeFrontEnds: 2, subscriptionsPerFrontEnd: 16
 EOF
 ```
 
-In a second service terminal, with the same `ZROOT` and `ZLOCAL`, start the hub:
+In a second service terminal, with the same `ZBUILD` and `ZLOCAL`, start the hub:
 
 ```sh
 export ZUM_CLIENT_SECRET=$(jq -er '.item.client_secret' "$ZLOCAL/hub-enrollment.json")
 export ZUM_SSF_AUTH="Bearer $(cat "$ZLOCAL/ssf.secret")"
-"$ZROOT/ztc/src/ztchub" --config="$ZLOCAL/ztchub.cf"
+"$ZBUILD/bin/ztchub" --config="$ZLOCAL/ztchub.cf"
 ```
 
 Wait for `ztchub ready`. Startup idempotently publishes the `Request` and
@@ -325,7 +324,7 @@ filter: "*", interval: 1000, maxSubscriptions: 16
 EOF
 
 export ZDASH_HOME="$ZLOCAL/dashboard-home"
-"$ZROOT/zdash/src/zdash" --config="$ZLOCAL/zdash.cf"
+"$ZBUILD/bin/zdash" --config="$ZLOCAL/zdash.cf"
 ```
 
 Complete browser login as the user assigned above and approve consent. The
@@ -333,6 +332,9 @@ dashboard sends its access token only in the WSS upgrade Authorization header;
 the hub's `/session` cookie endpoint is for browser WSS clients and is not
 needed here. `caPath` (or `--ca`) configures dashboard trust for both OAuth
 HTTPS and WSS. The absolute `gtkGlade` path allows launching from any directory.
+For an installed dashboard, set `gtkGlade` to the absolute path to
+`share/zof/zdash.glade` under the installation prefix. The `zof-dash-tools`
+Debian package installs it at `/usr/share/zof/zdash.glade`.
 
 The dashboard maintains an `App` inventory subscription across devices and
 automatically subscribes to the configured detail groups for each publisher.
@@ -409,7 +411,7 @@ export ZTCAGENT_HOME="$ZLOCAL/agent-vault"
 export ZTC_RING=zdash-local ZTC_DIR=zdash-local
 printf 'loopbackTest: true, maxFrame: 65536, vaultStore: "file", vaultTestStore: true\n' > "$ZLOCAL/agent.cf"
 
-"$ZROOT/ztc/src/ztcagent" --config="$ZLOCAL/agent.cf" &
+"$ZBUILD/bin/ztcagent" --config="$ZLOCAL/agent.cf" &
 AGENT_PID=$!
 ```
 

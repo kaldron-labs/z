@@ -22,4 +22,5 @@ GTK telemetry dashboard with OAuth authentication, WebSocket subscriptions, and 
 
 ## Verification
 
-With GTK enabled in the configured build, run `make -j8 && make -C zdash test` from the repository root. Zdash is excluded from the default top-level SUBDIRS, so the explicit module test invocation builds and verifies it. Commands were not executed for this documentation change. [Makefile.am:test]
+Select the `dash` component and build `zdash-unit-tests`. Run the
+`zdash-unit` CTest label on Linux. [Dashboard tests](test/README.md)

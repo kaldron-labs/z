@@ -10,7 +10,7 @@ GTK telemetry dashboard with OAuth authentication, WebSocket subscriptions, and 
 - OAuth configuration supplies issuer/client identity, scope, callback port, timeout, and loopback testing; loadConfig reads and parses a bounded configuration file. [zdash_oauth.hh:Config] [zdash_oauth.hh:loadConfig]
 - Subscription frames use Ztc envelopes; reply acceptance matches subscription, source generation, publisher and group. Source containers hold application, alert, heap/hash/thread/queue, multiplexer, engine, and database telemetry. [zdash.cc:requestFrame] [zdash.cc:accepts] [zdash.cc:Containers]
 - GTK Model/View/Details expose hierarchical telemetry keys and printable detail fields, with grouping for heaps, links, and databases. [zdash.cc:Model] [zdash.cc:View] [zdash.cc:Details]
-- `zdash` accepts config, WebSocket URL, device ID, CA, browser-suppression, and help options; normal sessions use an OAuth lease, while ZDASH_TEST loads a module factory. The build installs zdash, zdash_module.hh, and zdash.glade. [zdash.cc:main] [zdash.cc:Options] [Makefile.am:bin_PROGRAMS] [Makefile.am:dist_pkgdata_DATA]
+- `zdash` accepts config, WebSocket URL, device ID, CA, browser-suppression, and help options; normal sessions use an OAuth lease, while ZDASH_TEST loads a module factory. The build installs zdash, zdash_module.hh, and zdash.glade. [zdash.cc:main] [zdash.cc:Options] [CMakeLists.txt](CMakeLists.txt)
 
 ## Invariants
 
@@ -31,4 +31,6 @@ GTK telemetry dashboard with OAuth authentication, WebSocket subscriptions, and 
 
 ## Verification
 
-With GTK enabled in the configured build, run `make -j8 && make -C zdash test` from the repository root. Zdash is excluded from the default top-level SUBDIRS, so the explicit module test invocation builds and verifies it. The module target includes unit and integration suites. Commands were not executed for this documentation change. [../Makefile.am:test]
+Select `dash` in the CMake configuration. Build `zdash` for the application
+and use the Linux CTest labels described in the dashboard test guides.
+[Unit tests](../test/README.md) · [Integration tests](../itest/README.md)

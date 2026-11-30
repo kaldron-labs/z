@@ -1,7 +1,7 @@
 # The names are the module suffixes, used in both selectors and installed targets.
 set(Z_COMPONENT_NAMES u m t e f i v fb pb grpc dbus db db_mem db_sqlite db_sqlite_inspect db_pq df
   tc tc_app tc_tools um um_cli um_daemon
-  tcp tls quic http ws rest jrpc mcp fix_fmt fix rl gtk
+  tcp tls quic http ws rest jrpc mcp fix_fmt fix rl gtk dash
   pkt pkt_afp pkt_xdp pkt_dpdk pkt_sf pkt_mlx utcp)
 set(Z_BUNDLE_NAMES foundation networking packet sqlite telemetry identity)
 set(Z_BUNDLE_foundation u m t e f i v)
@@ -77,6 +77,8 @@ set(Z_PUBLIC_fix_fmt f)
 set(Z_PUBLIC_fix fix_fmt tcp tls)
 set(Z_PUBLIC_rl i)
 set(Z_PUBLIC_gtk i)
+set(Z_PRIVATE_dash gtk tc um rest ws)
+set(Z_ROLE_DEPENDENCIES_integration_dash tc_tools um_cli um_daemon db_sqlite)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   set(Z_ROLE_DEPENDENCIES_benchmark_fix utcp pkt_afp pkt_xdp)
   set(Z_ROLE_DEPENDENCIES_benchmark_fix_with_pkt_dpdk v)
@@ -85,7 +87,8 @@ set(Z_PUBLIC_pkt i)
 set(Z_PUBLIC_utcp pkt)
 set(Z_ROLE_DEPENDENCIES_interop_utcp tcp pkt_xdp)
 set(Z_LINUX_ROLE_interop dbus tls fix grpc http ws rest mcp um v)
-set(Z_LINUX_ROLE_integration dbus tls fix http tc um gtk)
+set(Z_LINUX_ROLE_unit dash)
+set(Z_LINUX_ROLE_integration dbus tls fix http tc um gtk dash)
 set(Z_LINUX_ROLE_examples rest)
 set(Z_ROLE_DEPENDENCIES_examples_utcp tcp pkt_xdp)
 foreach(backend IN ITEMS afp xdp dpdk sf mlx)
