@@ -197,7 +197,7 @@ Its frame writer is shared with the mapping unit suite through
 See [interop](../interop/README.md) for the bidirectional check and default
 QuickFIX negative expectations.
 
-`libZfixLoad.la` and `libZfixLoadFIX.la` are private reusable convenience libraries
+The `ZfixLoad` and `ZfixLoadFIX` CMake targets are private static libraries
 for tools, examples, integration tests and benchmarks. They add no pending-call
 registry or dependency to `libZfix`. Installed-consumer checks compile these
 helper sources against installed framework headers/libraries.

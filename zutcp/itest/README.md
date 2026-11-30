@@ -33,21 +33,16 @@ sudo -n unshare --net bash zutcp/util/zutcpfixture.sh \
 ```
 
 Follow [the repository rebuild](../../REBUILD.md#phase-6) through Phase 7 in
-the current configuration. Rebuild the allowed
-configured dependencies before `zutcp/src` and its consumers, sharing one make
-jobserver with total concurrency 8. The
-commands below illustrate directory targets; when run concurrently they must
-inherit that jobserver rather than create independent -j8 pools. Build the five
-native drivers explicitly to avoid requiring optional application consumers:
+the current configuration. Select the five native drivers explicitly for this
+run. CMake builds their configured library dependencies.
 
 ```sh
-make -C zi/test -j8 libZiTest.la
-make -C zutcp/itest -j8 zutcppairtest zutcppooltest zutcpstacktest zutcpiptest zutcpmxtest
+cmake --build build/packet --target zutcppairtest zutcppooltest zutcpstacktest zutcpiptest zutcpmxtest
 sudo -n unshare --net bash zutcp/util/zutcpfixture.sh \
   bash zutcp/itest/zutcpmxfixture.sh \
   bash zutcp/itest/zutcpipfixture.sh \
-  bash -c 'cd zutcp/itest && prove \
-    zutcppairtest zutcppooltest zutcpstacktest zutcpiptest zutcpmxtest'
+  ctest --test-dir build/packet -R '^zutcp(pair|pool|stack|ip|mx)test$' \
+    --no-tests=error --output-on-failure
 ```
 
 Compilation runs unprivileged. The launcher creates anonymous private veth/dummy
@@ -141,9 +136,9 @@ libraries to extend coverage. Record missing optional prerequisites separately
 from passed native/Ztcp checks.
 
 ```sh
-make -C zutcp/itest -j8 zutcpapptest zutcptlsapptest
+cmake --build build/packet --target zutcpapptest zutcptlsapptest
 sudo -n unshare --net bash zutcp/util/zutcpfixture.sh \
-  bash -c 'cd zutcp/itest && prove zutcpapptest zutcptlsapptest'
+  ctest --test-dir build/packet -R '^zutcp(tls)?apptest$' --no-tests=error --output-on-failure
 ```
 
 For latency/throughput/profiling use the [benchmark](../bench/README.md) in a
@@ -163,14 +158,12 @@ neighbor and replaces its route on a live socket. It also alternates between two
 peer IPs and checks that Tx opens no additional route-query sockets.
 
 ```sh
-make -C zutcp/itest zutcpudptest
-sudo -n unshare --mount --net --propagation private \
-  env ZPKT_RUN_FIXTURE=1 bash zutcp/itest/zutcpudpfixture.sh 4 mixed
-sudo -n unshare --mount --net --propagation private \
-  env ZPKT_RUN_FIXTURE=1 bash zutcp/itest/zutcpudpfixture.sh 6 udp
+cmake --build build/packet --target zutcpudptest
+sudo -n env ZPKT_RUN_FIXTURE=1 ctest --test-dir build/packet -R '^zutcpudptest$' \
+  --no-tests=error --output-on-failure
 ```
 
-The runner accepts either address family with either mode.
+The runner exercises both address families in both modes.
 
 ## AF_PACKET TCP
 
@@ -179,8 +172,9 @@ Ztcp allocators through ZiMultiplex. It transfers distinct 4,096-byte streams in
 both directions over IPv4 and IPv6 using the AFP socket backend.
 
 ```sh
-make -C zutcp/itest zutcpafptest
-sudo -n env ZPKT_RUN_FIXTURE=1 zprove -v zutcp/itest/zutcpafptest
+cmake --build build/packet --target zutcpafptest
+sudo -n env ZPKT_RUN_FIXTURE=1 ctest --test-dir build/packet -R '^zutcpafptest$' \
+  --no-tests=error --output-on-failure
 ```
 
 Each exchange gives the client and server their own namespaces and veth
@@ -199,8 +193,8 @@ zfix, sharing the eight-job make jobserver, then run the driver with privileges
 to create a private network namespace.
 
 ```sh
-make -C zutcp/itest -j8 zutcpdpdktest
-sudo -n zprove -v zutcp/itest/zutcpdpdktest
+cmake --build build/packet --target zutcpdpdktest
+sudo -n ctest --test-dir build/packet -R '^zutcpdpdktest$' --no-tests=error --output-on-failure
 ```
 
 `zutcpdpdktest` creates its own namespace with `iproute2`. It opens `net_ring_loopa`
@@ -254,9 +248,10 @@ sudo ip neigh replace 198.18.17.2 lladdr "$PEER_MAC" nud permanent dev "$MLX_IFA
 sudo ip -n "$PEER_NS" link set dev "$PEER_IFACE" mtu 1500 up
 sudo ip -n "$PEER_NS" addr replace 198.18.17.2/24 dev "$PEER_IFACE"
 sudo ip -n "$PEER_NS" neigh replace 198.18.17.1 lladdr "$MLX_MAC" nud permanent dev "$PEER_IFACE"
-make -C zutcp/itest zutcpmlxtest
+cmake --build build/packet --target zutcpmlxtest
 sudo -n env ZPKT_MLX_IFACE="$MLX_IFACE" ZPKT_MLX_PEER_IFACE="$PEER_IFACE" \
-  ZPKT_MLX_PEER_NETNS="$PEER_NS" zprove -v zutcp/itest/zutcpmlxtest
+  ZPKT_MLX_PEER_NETNS="$PEER_NS" ctest --test-dir build/packet \
+  -R '^zutcpmlxtest$' --no-tests=error --output-on-failure
 ```
 
 The driver opens the physical mlx Nif through Env and registers typed TCP and

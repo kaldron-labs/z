@@ -68,31 +68,21 @@ Install the [dependencies](../../docs/DEPENDENCIES.md) first. On a fresh Linux
 release tree, configure and build this explicit closure unprivileged:
 
 ```sh
-./zconfig -c -L /chosen/install/prefix
-for module in zu zm zt ze zf zi zv zpkt ztcp zutcp; do
-  make -C "$module/src" -j8 || exit
-done
-make -C zpkt/xdp -j8
-# Build zpkt/dpdk here as well when DPDK is enabled in this configuration.
-make -C zi/test -j8 libZiTest.la
-make -C zutcp/util -j8
-make -C zutcp/example -j8
-make -C zutcp/itest -j8
-make -C zutcp/interop -j8
+cmake -S . -B build/packet -G Ninja -DCMAKE_BUILD_TYPE=Release \
+  '-DZ_COMPONENTS=packet;utcp;tcp' -DZ_EXAMPLE_MODULES=zutcp \
+  -DZ_INTEGRATION_MODULES=zutcp -DZ_INTEROP_MODULES=zutcp
+cmake --build build/packet --target zutcp-examples zutcp-integration-tests zutcp-interop-tests
 ```
 
-For an existing build, retain its current `zconfig` options and prefix when
-regenerating with `-c`; avoid mixing build modes. The first command above selects
-Clang release (`-O3 -DNDEBUG`, without ASan); adding `-p` enables profiling in a
-separate consistent build. See [BUILD.md](../../docs/BUILD.md). `libZiTest` supplies
-the shared fixture/residue helper, not an additional transport dependency.
+Reuse a build directory for its configured compiler and build type. Use a
+separate directory for sanitizer or profiling builds. See [BUILD.md](../../docs/BUILD.md).
 
 Run the privileged checks from the repository root:
 
 ```sh
 sudo -n unshare --net bash zutcp/util/zutcpfixture.sh \
   env ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
-  bash -c 'cd zutcp/interop && make test'
+  ctest --test-dir build/packet -L '^zutcp-interop$' --no-tests=error --output-on-failure
 ```
 
 This uses the existing configured build; it does not configure or rebuild libraries
@@ -110,8 +100,8 @@ sudo -n unshare --net bash zutcp/util/zutcpfixture.sh \
   bash zutcp/itest/zutcpmxfixture.sh \
   bash zutcp/itest/zutcpipfixture.sh \
   env ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
-  bash -c 'cd zutcp/itest && prove \
-    zutcppairtest zutcppooltest zutcpstacktest zutcpiptest zutcpmxtest'
+  ctest --test-dir build/packet -R '^zutcp(pair|pool|stack|ip|mx)test$' \
+    --no-tests=error --output-on-failure
 ```
 
 The same launcher can run existing `zpkt/test` and `zpkt/itest` targets. A skipped

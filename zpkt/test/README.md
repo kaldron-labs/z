@@ -1,10 +1,11 @@
 # Zpkt isolated tests
 
-Build the configured dependencies, common `zpkt/src`, and the enabled
-AF_PACKET, AF_XDP, DPDK, Solarflare, and Mellanox modules before the default
-`zpkt/test` target, then run
-`make -C zpkt/test test`. Follow the [scoped rebuild](../../zpkt_rebuild.md)
-with one eight-job jobserver. These TAP programs need no network privileges:
+Configure the `packet` bundle and select any optional backends for the run.
+Use `make -C zpkt/test test` from the repository root, or select
+`-DZ_TEST_MODULES=zpkt`, build `zpkt-unit-tests`, and run the
+`zpkt-unit` CTest label. The build graph includes the common library and the
+enabled backends. Follow the [repository rebuild guide](../../REBUILD.md).
+These TAP programs need no network privileges.
 
 * `ZpktRingTest`: queried layouts, capacity, descriptor/cursor wrap, exact and partial reservations,
   cancellation and release/acquire publication between concurrent kernel peers.
@@ -55,12 +56,11 @@ private `RUNTIME_DIRECTORY` and remove its empty runtime directories afterward.
 The executable links common Zpkt only, so the same mode checks staged installed
 modules and each backend in a directory without the other backend's file.
 
-Run a selected binary in the current build configuration under Memcheck with
-the repository wrapper:
+Run a selected binary from the configured build under Memcheck.
 
 ```
-./libtool exec valgrind --error-exitcode=99 --leak-check=full \
-  --errors-for-leak-kinds=definite,indirect ./zpkt/test/ZpktPoolTest
+valgrind --error-exitcode=99 --leak-check=full \
+  --errors-for-leak-kinds=definite,indirect build/packet/bin/ZpktPoolTest
 ```
 
 ## DPDK
@@ -83,14 +83,15 @@ with regular memory and software ports.
 After a DPDK-enabled build, run both programs from the repository root.
 
 ```sh
-zprove ./zpkt/test/ZpktDpdkInstanceTest ./zpkt/test/ZpktDpdkPoolTest
+ctest --test-dir build/packet -R '^ZpktDpdk(Instance|Pool)Test$' \
+  --no-tests=error --output-on-failure
 ```
 
 ## Mellanox software loopback
 
 With an mlx enabled build, `ZpktMlxTest` loads the mlx module through common
 Zpkt and opens the configured `_loop` interface. Run it as an unprivileged user
-with `zprove ./zpkt/test/ZpktMlxTest`. It requires the mlx userspace libraries and
+with `ctest --test-dir build/packet -R '^ZpktMlxTest$'`. It requires the mlx userspace libraries and
 uses a software queue for packet delivery. The suite covers exact frame bytes,
 accepted-prefix backpressure, off-owner Rx replenishment, idle Tx completion,
 pool backing across restart, and removal of the finalized Nif from Env.
@@ -102,7 +103,7 @@ next Rx turn resumes the pulled suffix.
 
 ## Solarflare software and ef_vi tests
 
-With `zconfig -s`, run `zprove ./zpkt/test/ZpktSfTest` from the build root.
+Select `pkt_sf` and run `ctest --test-dir build/packet -R '^ZpktSfTest$'`.
 The Env loopback cases use ordinary memory and need no Solarflare port or
 device permissions. Provider injection covers the physical pool transaction,
 page boundaries, posting groups, one push for a partially accepted DMA burst,

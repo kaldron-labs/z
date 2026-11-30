@@ -68,7 +68,8 @@ traffic you need to retain: AF_XDP redirects all its traffic.
   and smaller packets, three application wait policies and oversized input.
 
 ```
-sudo -n env ZPKT_RUN_FIXTURE=1 ./zpkt/itest/zpktlooptest
+sudo -n env ZPKT_RUN_FIXTURE=1 ctest --test-dir build/packet \
+  -R '^zpktlooptest$' --no-tests=error --output-on-failure
 ```
 
 The tests drive the raw `rx()`/`wake()` pair and Tx completion service.
@@ -90,9 +91,9 @@ the selected native port and takes geometry from ethdev. Setup failures appear
 in TAP diagnostics.
 
 ```sh
-make -C zpkt/itest -j8
-sudo -n zprove ./zpkt/itest/zpktdkpackettest ./zpkt/itest/zpktdkwaketest \
-  ./zpkt/itest/zpktdklooptest ./zpkt/itest/zpktniftest
+cmake --build build/packet --target zpktdkpackettest zpktdkwaketest zpktdklooptest zpktniftest
+sudo -n ctest --test-dir build/packet -R '^zpkt(dk(packet|wake|loop)|nif)test$' \
+  --no-tests=error --output-on-failure
 ```
 
 * `zpktniftest` checks named DPDK creation without host lookup, absent native
@@ -135,12 +136,13 @@ valid frames into an idle 64-frame ring must yield 64 deliveries, one overflow,
 and continued delivery after draining.
 
 ```sh
-sudo -n env ZPKT_RUN_FIXTURE=1 zprove ./zpkt/itest/zpktafp_test
+sudo -n env ZPKT_RUN_FIXTURE=1 ctest --test-dir build/packet \
+  -R '^zpktafp_test$' --no-tests=error --output-on-failure
 ```
 
 The fixture checks the software socket path. For a loader smoke test with
 the installed module on the library search path, run
-`ZPKT_NATIVE_MODULE=libZpkt_afp.so zprove ./zpkt/test/ZpktEnvTest`.
+`ZPKT_NATIVE_MODULE=libZpkt_afp.so ctest --test-dir build/packet -R '^ZpktEnvTest$'`.
 
 ## Mellanox physical wire
 
@@ -153,7 +155,8 @@ kernel socket checks. Use test links that can be claimed for the entire run.
 
 ```sh
 sudo -n env ZPKT_MLX_IFACE=enp1s0 ZPKT_MLX_PEER_IFACE=enp2s0 \
-  ZPKT_MLX_PEER_NETNS=mlx-peer zprove ./zpkt/itest/zpktmlx_test
+  ZPKT_MLX_PEER_NETNS=mlx-peer ctest --test-dir build/packet \
+  -R '^zpktmlx_test$' --no-tests=error --output-on-failure
 ```
 
 The test needs access to the mlx uverbs device, sufficient locked memory,
@@ -171,7 +174,8 @@ affinity with `taskset -pc $$` in the launching shell.
 
 ## Solarflare
 
-Build `zpktsf_test` with `zconfig -s` and the matching OpenOnload SDK.
+Select the `pkt_sf` component with the matching OpenOnload SDK and build
+`zpktsf_test`.
 Use a dedicated Solarflare Ethernet port and cable it to a separate peer
 interface in an existing named network namespace. Set the Solarflare MTU to
 1500 and ensure the peer can transmit frames with two VLAN tags. Configure
@@ -180,7 +184,8 @@ Set the local port, peer interface and namespace when invoking the test.
 
 ```sh
 sudo -n env ZPKT_SF_IFACE="$SF_IFACE" ZPKT_SF_PEER_IFACE="$PEER_IFACE" \
-  ZPKT_SF_PEER_NETNS="$PEER_NS" zprove -v zpkt/itest/zpktsf_test
+  ZPKT_SF_PEER_NETNS="$PEER_NS" ctest --test-dir build/packet \
+  -R '^zpktsf_test$' --no-tests=error --output-on-failure
 ```
 
 To select Express for qualification, also set `ZPKT_SF_DATAPATH=express`.
