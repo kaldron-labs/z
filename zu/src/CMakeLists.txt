@@ -107,11 +107,25 @@ if(WIN32)
     find_program(Z_WINDRES NAMES windres REQUIRED)
     set(windres "${Z_WINDRES}")
   endif()
+  set(resource_command "${windres}")
+  set(resource_input -i "${CMAKE_CURRENT_SOURCE_DIR}/ZuUTF8.rc" -I "${CMAKE_CURRENT_SOURCE_DIR}")
+  set(resource_directory "${CMAKE_CURRENT_BINARY_DIR}")
+  if(CMAKE_HOST_WIN32 AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    # GNU windres splits paths with spaces when it invokes the preprocessor.
+    get_filename_component(gcc_directory "${CMAKE_C_COMPILER}" DIRECTORY)
+    get_filename_component(gcc_name "${CMAKE_C_COMPILER}" NAME)
+    list(PREPEND resource_command "${CMAKE_COMMAND}" -E env --modify
+      "PATH=path_list_prepend:${gcc_directory}")
+    set(resource_input "--preprocessor=${gcc_name}"
+      --preprocessor-arg=-E --preprocessor-arg=-xc-header --preprocessor-arg=-DRC_INVOKED
+      -i ZuUTF8.rc)
+    set(resource_directory "${CMAKE_CURRENT_SOURCE_DIR}")
+  endif()
   set(z_utf8_object "${CMAKE_CURRENT_BINARY_DIR}/ZuUTF8.o")
   add_custom_command(OUTPUT "${z_utf8_object}"
-    COMMAND "${windres}" -i "${CMAKE_CURRENT_SOURCE_DIR}/ZuUTF8.rc"
-      -I "${CMAKE_CURRENT_SOURCE_DIR}" -O coff -o "${z_utf8_object}"
+    COMMAND ${resource_command} ${resource_input} -O coff -o "${z_utf8_object}"
     DEPENDS ZuUTF8.rc ZuUTF8.manifest
+    WORKING_DIRECTORY "${resource_directory}"
     VERBATIM)
   add_custom_target(zu-utf8-manifest ALL DEPENDS "${z_utf8_object}")
   add_dependencies(Zu zu-utf8-manifest)
