@@ -1,0 +1,2 @@
+consumer - Build production libraries and applications
+contributor - Include test, interoperability and benchmarking dependencies

@@ -11,7 +11,7 @@ Configure Z in a separate Ninja build directory.
   --prefix DIRECTORY          Installation prefix
   --components LIST           Production components or bundles (unattended default: foundation)
   --disable-components LIST   Components excluded from the dependency closure
-  --profile PROFILE           consumer, contributor, integration, interoperability, benchmark
+  --profile PROFILE           consumer (default) or contributor
   --test-modules LIST         Unit test modules
   --integration-modules LIST  Integration test modules
   --interop-modules LIST       Interoperability modules

@@ -85,7 +85,8 @@ try {
             $options = @("--components=$components") + $options
         }
         if ($promptProfile) {
-            $profile = & $menu --select-z-choice 'Profile' consumer contributor integration interoperability benchmark
+            $choices = @(Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/zconfig-profiles.txt'))
+            $profile = & $menu --select-z-choice 'Profile' @choices
             $options = @("--profile=$profile") + $options
         }
     }

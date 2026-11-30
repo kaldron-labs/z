@@ -24,11 +24,10 @@ stopping at the first failure. `make itest` runs the unit suites before the
 enabled integration and interoperability suites. Automatic selection uses
 migrated suites for the configured components and skips optional suites with
 unavailable prerequisites. Explicit suite selectors remain required to pass.
-For missing unit test dependencies, reconfigure with
-`./zconfig.sh --profile contributor` and your existing build options. Use
-`--profile integration` or `--profile interoperability` for the respective
-suites, or add `--integration-modules` and `--interop-modules` to a
-contributor configuration to provision the selected suites together.
+For missing test dependencies, reconfigure with
+`./zconfig.sh --profile contributor` and your existing build options.
+To provision specific suites, use the `consumer` profile with selectors such
+as `--integration-modules` or `--interop-modules`.
 From a module root, `make test` and `make itest` select that module's suites.
 From its `test`, `itest`, or `interop` directory, `make test` selects that suite.
 `Z_BUILD_DIR` selects a configured directory other than `build/clang-release`. Use `make -j1` to run serially.
@@ -36,10 +35,7 @@ From its `test`, `itest`, or `interop` directory, `make test` selects that suite
 | Profile (`Z_BUILD_PROFILE`) | Roles enabled by default for selected components |
 | --- | --- |
 | `consumer` | Production libraries and tools |
-| `contributor` | Unit tests and examples |
-| `integration` | Integration fixtures |
-| `interoperability` | External peer suites |
-| `benchmark` | Performance harnesses |
+| `contributor` | Unit, integration, and interoperability tests, examples, and benchmarks |
 
 The profile exposes migrated targets. Build the target or suite you want
 explicitly. A nonempty role selector replaces that role's profile selection.
@@ -48,6 +44,10 @@ explicitly. A nonempty role selector replaces that role's profile selection.
 Selecting a suite enables its module and required libraries. You select the
 dependency modules' suites separately. A selection that requires a component
 listed in `Z_DISABLED_COMPONENTS` fails configuration.
+
+On Windows, make compatible MinGW-w64 UCRT FlatBuffers and Protobuf SDKs
+available to CMake when the selected interoperability suites require them.
+The FlatBuffers suites also need `flatc` on `PATH`.
 
 The `networking` bundle includes TCP, TLS, QUIC, HTTP, WebSockets, REST,
 JSON-RPC, MCP, gRPC, Protobuf, FlatBuffers, and FIX on Linux and Windows.

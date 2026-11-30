@@ -239,6 +239,9 @@ menu highlights `all` by default. It selects every library and application
 supported on the target platform, including `zdash`. Choose `custom` to
 enter a comma-separated list. Command-line options skip the corresponding
 prompts. Unattended configuration defaults to `foundation`.
+The Profile menu defaults to `consumer` for production libraries and
+applications. Choose `contributor` to include unit, integration, and
+interoperability tests, examples, and benchmarks.
 Both installers and configuration scripts accept `--scope system` (`-s`),
 `--scope user` (`-u`), and `--scope local`. Use `--non-interactive` to
 skip the configuration prompts. Setup still installs missing dependencies

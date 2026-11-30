@@ -49,18 +49,9 @@ case " ${MAKEFLAGS-} " in
 esac
 
 test_dependency_hint() {
-  case "$mode:$suite_directory" in
-    test:itest|itest:itest)
-      printf '%s\n' 'For missing integration test dependencies, rerun ./zconfig.sh --profile integration from the repository root with your build options.' >&2 ;;
-    test:interop|itest:interop)
-      printf '%s\n' 'For missing interoperability test dependencies, rerun ./zconfig.sh --profile interoperability from the repository root with your build options.' >&2 ;;
-    test:|test:test|itest:test)
-      printf '%s\n' 'For missing unit test dependencies, rerun ./zconfig.sh --profile contributor from the repository root with your build options.' >&2 ;;
-    itest:)
-      printf '%s\n' \
-        'For missing unit test dependencies, rerun ./zconfig.sh --profile contributor from the repository root with your build options.' \
-        'For missing integration or interoperability dependencies, use --profile integration or --profile interoperability, respectively.' \
-        'To provision all three in one configuration, use --profile contributor with --integration-modules and --interop-modules for the suites you need.' >&2 ;;
+  case $mode in
+    test|itest)
+      printf '%s\n' 'For missing test dependencies, rerun ./zconfig.sh --profile contributor from the repository root with your build options.' >&2 ;;
   esac
 }
 

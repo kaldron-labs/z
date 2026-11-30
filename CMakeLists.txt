@@ -49,7 +49,7 @@ set(Z_INTEROP_MODULES "" CACHE STRING "Modules whose interoperability suites are
 set(Z_EXAMPLE_MODULES "" CACHE STRING "Modules whose examples are available")
 set(Z_BENCHMARK_MODULES "" CACHE STRING "Modules whose benchmarks are available")
 set(Z_BUILD_PROFILE consumer CACHE STRING "Available roles for selected Z components")
-set_property(CACHE Z_BUILD_PROFILE PROPERTY STRINGS consumer contributor integration interoperability benchmark)
+set_property(CACHE Z_BUILD_PROFILE PROPERTY STRINGS consumer contributor)
 set(Z_CPU_BASELINE "" CACHE STRING "CPU architecture passed to -march")
 option(Z_TLS_BROTLI "Enable Brotli TLS certificate compression" OFF)
 option(Z_PGXS_EXTENSIONS "Build the native PostgreSQL server extensions" OFF)

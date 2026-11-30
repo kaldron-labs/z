@@ -103,7 +103,8 @@ esac
             child.send("9")
             child.expect_exact("Component or bundle names (comma-separated): ")
             child.sendline("foundation,sqlite")
-            child.expect_exact("> 1. consumer")
+            child.expect_exact("> 1. consumer - Build production libraries and applications")
+            child.expect_exact("2. contributor - Include test, interoperability and benchmarking dependencies")
             child.send("1")
             child.expect(pexpect.EOF)
         else:

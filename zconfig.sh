@@ -51,9 +51,11 @@ if [ "$need_scope" = yes ]; then printf 'zconfig: --scope requires a value\n' >&
 if [ "$unattended" = no ] && [ -t 0 ] && ( : </dev/tty ) 2>/dev/null; then
   exec 3<>/dev/tty
   choose() { sh "$source_root/zinstall.sh" --select-z-choice "$@"; }
-  choose_components() {
-    while IFS= read -r choice; do set -- "$@" "$choice"; done < "$source_root/scripts/zconfig-components.txt"
-    choose 'Components' "$@"
+  choose_from_file() {
+    menu_title=$1
+    shift
+    while IFS= read -r choice; do set -- "$@" "$choice"; done
+    choose "$menu_title" "$@"
   }
   if [ -z "$scope" ]; then
     scope=$(choose 'Dependency scope' local user system)
@@ -67,7 +69,7 @@ if [ "$unattended" = no ] && [ -t 0 ] && ( : </dev/tty ) 2>/dev/null; then
     set -- "--build=$build" "$@"
   fi
   if [ "$prompt_components" = yes ]; then
-    components=$(choose_components)
+    components=$(choose_from_file 'Components' < "$source_root/scripts/zconfig-components.txt")
     if [ "$components" = custom ]; then
       printf 'Component or bundle names (comma-separated): ' >&3
       IFS= read -r components <&3
@@ -75,7 +77,7 @@ if [ "$unattended" = no ] && [ -t 0 ] && ( : </dev/tty ) 2>/dev/null; then
     set -- "--components=$components" "$@"
   fi
   if [ "$prompt_profile" = yes ]; then
-    profile=$(choose 'Profile' consumer contributor integration interoperability benchmark)
+    profile=$(choose_from_file 'Profile' < "$source_root/scripts/zconfig-profiles.txt")
     set -- "--profile=$profile" "$@"
   fi
   exec 3>&-

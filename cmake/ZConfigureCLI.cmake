@@ -136,7 +136,7 @@ endif()
 if(NOT build MATCHES "^(debug|release)$")
   z_cli_error("build must be debug or release")
 endif()
-if(NOT profile MATCHES "^(consumer|contributor|integration|interoperability|benchmark)$")
+if(NOT profile MATCHES "^(consumer|contributor)$")
   z_cli_error("unknown profile: ${profile}")
 endif()
 
