@@ -42,6 +42,19 @@ try {
     if ($SourceSha256 -and $manifest.source_archive_sha256 -cne $SourceSha256.ToLowerInvariant()) {
         throw 'Windows SDK source archive digest mismatch'
     }
+    $notices = @{
+        'zframework/LICENSE' = 'LICENSE'
+        'libzframework-m/LICENSE.MersenneTwister' = 'zm/src/LICENSE.MersenneTwister'
+        'libzframework-tls/LICENSE.Apache-2.0' = 'ztls/src/engine/LICENSE.Apache-2.0'
+        'libzframework-tls/NOTICE.txt' = 'ztls/src/engine/NOTICE.txt'
+    }
+    foreach ($notice in $notices.GetEnumerator()) {
+        $installed = Join-Path $sdk "share/doc/$($notice.Key)"
+        if (!(Test-Path -LiteralPath $installed -PathType Leaf) -or
+            (Get-FileHash -LiteralPath $installed).Hash -cne (Get-FileHash -LiteralPath (Join-Path $root $notice.Value)).Hash) {
+            throw "Missing or altered SDK license notice: $($notice.Key)"
+        }
+    }
     $locks = Join-Path $root 'packaging/dependencies'
     foreach ($lock in Get-ChildItem -LiteralPath $locks -Filter 'windows-*.json') {
         $expected = (Get-FileHash -LiteralPath $lock.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -79,7 +92,7 @@ try {
         }
     }
     $passed = $true
-    Write-Output 'Windows SDK checksum, dependency locks, and relocated network consumers passed'
+    Write-Output 'Windows SDK checksum, license notices, dependency locks, and relocated network consumers passed'
 } finally {
     $env:PATH = $savedPath
     $env:CMAKE_PREFIX_PATH = $savedPrefix

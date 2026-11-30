@@ -1,10 +1,10 @@
 # Embedded TLS 1.3 engine
 
-The TLS 1.3 engine and its backends are built directly into `libZtls` from
-the sources and headers in `ztls/src`. Retained source files carry their
-upstream copyright and license notices. The portions of
-Fusion identified in its source header also carry the Apache 2.0 terms.
-[Apache 2.0 license](LICENSE.Apache-2.0)
+The TLS 1.3 engine originated in picotls and has been extensively rewritten
+for Z. The engine and its backends build directly into `libZtls` from the
+sources and headers in `ztls/src`. The TLS runtime package carries the
+notices for the picotls-derived code and the OpenSSL-derived portion of Fusion.
+[TLS notices](NOTICE.txt) · [Apache 2.0 license](LICENSE.Apache-2.0)
 
 | Component | Sources and headers |
 | --- | --- |

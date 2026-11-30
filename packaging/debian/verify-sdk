@@ -23,10 +23,6 @@ for archive in "$packages"/*.deb; do
     *) printf 'Unexpected SDK package %s\n' "$name" >&2; exit 1 ;;
   esac
   test "${version%-*}" = "$release"
-  if [ "$name" = libzframework-tls ]; then
-    dpkg-deb --contents "$archive" > "$scratch/tls-contents"
-    grep -q '/usr/share/doc/libzframework-tls/LICENSE\.Apache-2\.0$' "$scratch/tls-contents"
-  fi
   installed=$(dpkg-query -W -f='${db:Status-Status}' "$name" 2>/dev/null || :)
   if [ "$installed" = installed ]; then
     printf 'SDK package %s is already installed\n' "$name" >&2
@@ -76,6 +72,12 @@ verify_consumer http
 
 apt-get --yes --no-install-recommends install "$packet_pkg"
 test -z "$(dpkg --audit)"
+while IFS= read -r name; do
+  cmp "$source/LICENSE" "/usr/share/doc/$name/copyright"
+done < "$scratch/packages"
+cmp "$source/zm/src/LICENSE.MersenneTwister" /usr/share/doc/libzframework-m/LICENSE.MersenneTwister
+cmp "$source/ztls/src/engine/LICENSE.Apache-2.0" /usr/share/doc/libzframework-tls/LICENSE.Apache-2.0
+cmp "$source/ztls/src/engine/NOTICE.txt" /usr/share/doc/libzframework-tls/NOTICE.txt
 plugin=$(dpkg-query -L zframework-pkt-afp | grep '/libZpkt_afp\.so$')
 verify_consumer packet -DZ_PACKET_CHECK_UTCP=OFF -DZ_PACKET_BACKENDS=afp \
   "-DZ_PACKET_PLUGIN_DIR=$(dirname -- "$plugin")"
