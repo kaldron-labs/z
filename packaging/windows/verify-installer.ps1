@@ -37,6 +37,17 @@ function Get-InstallInventory {
         ForEach-Object { "$($_.FullName) $($_.Length) $($_.LastWriteTimeUtc.Ticks)" }
 }
 
+function Assert-RejectedArgument([string] $Option, [string] $Value, [string] $Diagnostic) {
+    $errorLog = Join-Path $WorkDirectory 'invalid-argument.log'
+    $arguments = '-NoProfile -NonInteractive -ExecutionPolicy Bypass ' +
+        "-File `"$Installer`" $Option $Value"
+    $process = Start-Process "$PSHOME/powershell.exe" -ArgumentList $arguments -NoNewWindow -Wait -PassThru `
+        -RedirectStandardError $errorLog
+    if ($process.ExitCode -ne 1 -or !(Select-String -LiteralPath $errorLog -SimpleMatch "zinstall: $Diagnostic")) {
+        throw "The installer did not reject $Option $Value"
+    }
+}
+
 $systemPath = "$env:SystemRoot\System32;$env:SystemRoot"
 $savedPath = $env:PATH
 $savedProgramFiles = $env:ProgramFiles
@@ -51,6 +62,16 @@ try {
         if (Get-Command "$tool.exe" -CommandType Application -ErrorAction SilentlyContinue) {
             throw "$tool is available before Windows onboarding"
         }
+    }
+    $usage = 'Usage: zinstall [OPTIONS] [DIRECTORY [DEPTH]]'
+    $help = & $Installer --help
+    if ($LASTEXITCODE -or !($help -split '\r?\n' -ccontains $usage)) {
+        throw 'The installer did not show usage for --help'
+    }
+    Assert-RejectedArgument '--compiler' 'msvc' 'compiler must be gcc or clang'
+    Assert-RejectedArgument '--depth=0' '' 'depth must be a positive integer'
+    if (Test-Path -LiteralPath (Join-Path $WorkDirectory z)) {
+        throw 'An installer argument check created a checkout'
     }
     # The runner redirects input, so give the streamed installer the scope
     # explicitly. Keep the installer text itself unchanged.

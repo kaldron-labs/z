@@ -14,6 +14,19 @@ for tool in git gcc clang cmake ninja make; do
 done
 """
 PIPED = "cat /input/zinstall.sh | sh -s --"
+CHECK_ARGUMENTS = """
+sh /input/zinstall.sh --help | grep -Fx 'Usage: zinstall [OPTIONS] [DIRECTORY [DEPTH]]'
+reject_argument() {
+    diagnostic=$1
+    shift
+    status=0
+    sh /input/zinstall.sh "$@" 2>/tmp/z-install-argument.log || status=$?
+    test "$status" -eq 1
+    grep -Fx "zinstall: $diagnostic" /tmp/z-install-argument.log
+}
+reject_argument 'compiler must be gcc or clang' --compiler msvc
+reject_argument 'depth must be a positive integer' --depth=0
+"""
 
 
 def exercise(image, work, scenario):
@@ -40,7 +53,9 @@ git -C downloaded rev-parse --is-shallow-repository | grep -Fx true
 """
     else:
         options = " --non-interactive" if scenario == "unattended" else ""
+        argument_checks = CHECK_ARGUMENTS if scenario == "unattended" else ""
         command = f"""{CHECK_MISSING}
+{argument_checks}
 status=0
 {PIPED}{options} || status=$?
 test "$status" -eq 1
