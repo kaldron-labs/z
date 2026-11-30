@@ -302,7 +302,7 @@ install_debian_packages() {
     candidate=$(LC_ALL=C apt-cache policy libpcre3-dev | sed -n 's/^  Candidate: //p')
     if [ -z "$candidate" ] || [ "$candidate" = '(none)' ]; then
       set -- $(printf '%s\n' "$requested" | sed '/^libpcre3-dev$/d')
-      sudo apt-get install -y -- "$@" ca-certificates curl dpkg-dev file gcc make xz-utils || return 1
+      sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -- "$@" ca-certificates curl dpkg-dev file gcc make xz-utils || return 1
       "$source_root/scripts/setup-deps" fetch --cache "$probe/dependencies" pcre || return 1
       "$source_root/scripts/setup-deps" build --cache "$probe/dependencies" \
         --prefix "$probe/pcre" --jobs 1 pcre || return 1
@@ -310,11 +310,11 @@ install_debian_packages() {
         -DCMAKE_INSTALL_PREFIX=/usr "-DZ_PCRE_PREFIX=$probe/pcre" \
         '-DZ_DEBIAN_MAINTAINER=Huw Rogers <hrogers@kaldron.io>' || return 1
       cpack --config "$probe/pcre-build/CPackConfig.cmake" -B "$probe/packages" || return 1
-      sudo apt-get install -y -- "$probe/packages/"*.deb
+      sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -- "$probe/packages/"*.deb
       return
     fi
   fi
-  sudo apt-get install -y -- $requested
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -- $requested
 }
 
 ensure() {

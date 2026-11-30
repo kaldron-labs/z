@@ -3,7 +3,7 @@ ARG UBUNTU_IMAGE=ubuntu@sha256:c098726dd9b9733f3e885f8de0ef375206a311b0a317eadc4
 FROM ${UBUNTU_IMAGE} AS installer-bootstrap
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates sudo \
     && printf '%s\n' 'Defaults:ubuntu logfile=/var/log/z-bootstrap-sudo' \
-        'ubuntu ALL=(root) NOPASSWD: /usr/bin/apt-get' > /etc/sudoers.d/z-bootstrap \
+        'ubuntu ALL=(root) NOPASSWD: SETENV: /usr/bin/apt-get' > /etc/sudoers.d/z-bootstrap \
     && chmod 0440 /etc/sudoers.d/z-bootstrap \
     && visudo -cf /etc/sudoers.d/z-bootstrap \
     && rm -rf /var/lib/apt/lists/*

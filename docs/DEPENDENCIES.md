@@ -27,9 +27,10 @@ can discover it. Some optional interoperability fixtures and system headers
 may need to be provisioned manually as described below.
 
 On Debian-family systems, system-wide installation refreshes the APT package
-index. If the configured repositories lack `libpcre3-dev`, setup builds the
-pinned PCRE fallback as your regular user and installs its runtime and
-development packages through APT.
+index and accepts package configuration defaults after your approval. If the
+configured repositories lack `libpcre3-dev`, setup builds the pinned PCRE
+fallback as your regular user and installs its runtime and development
+packages through APT.
 
 ```sh
 ./scripts/setup-deps --install -DZ_COMPONENTS=http -DZ_TEST_MODULES=zhttp

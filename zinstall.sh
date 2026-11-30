@@ -56,7 +56,7 @@ install_system_git() {
     apt-get)
       sudo apt-get --error-on=any update ||
         die 'APT could not refresh its package index. Restore package repository access and rerun zinstall.sh.'
-      sudo apt-get install -y -- git ;;
+      sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -- git ;;
     dnf) sudo dnf install -y -- git ;;
     pacman) sudo pacman -S --needed --noconfirm -- git ;;
     zypper) sudo zypper --non-interactive install -- git ;;
