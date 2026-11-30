@@ -85,7 +85,7 @@ To instrument both the parent and children, for example:
 ```sh
 Z_HEAPTUNE_TIMEOUT=120 \
 Z_HEAPTUNE_CHILD='valgrind --leak-check=full --error-exitcode=99' \
-  valgrind --leak-check=full --error-exitcode=99 ../z-build/gcc-release/bin/zheaptune
+  valgrind --leak-check=full --error-exitcode=99 build/gcc-release/bin/zheaptune
 ```
 
 ## Hash tuning

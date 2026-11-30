@@ -22,7 +22,7 @@ cmake --preset mingw-release -DZ_COMPONENTS=http -DZ_TEST_MODULES=zhttp
 cmake --build --preset mingw-release --parallel 1
 cmake --build --preset mingw-release --parallel 1 --target zhttp-unit-tests
 ctest --preset mingw-release -L '^zhttp-unit$' --output-on-failure
-./packaging/windows/package-sdk.ps1 -BuildDirectory "../$(Split-Path -Leaf $PWD)-build/mingw-release" `
+./packaging/windows/package-sdk.ps1 -BuildDirectory "build/mingw-release" `
     -OutputDirectory ../release
 ```
 

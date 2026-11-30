@@ -1,7 +1,7 @@
 """GDB-only growth counters for zfbiobench; run separately from timing.
 
 gdb -q -batch -x zfb/interop/trace-growth.py --args \
-  ../z-build/gcc-release/bin/zfbiobench 3 65536 1
+  build/gcc-release/bin/zfbiobench 3 65536 1
 
 Counts Z allocator requests made inside Bench::run,
 including run setup/teardown. Fixed-pool requests and variable-size requests

@@ -32,7 +32,7 @@ The kernel pair also runs with duplicate TCP delivery in an isolated network
 namespace. This keeps host interfaces unchanged:
 
 ```sh
-sudo unshare --net -- sh -c 'ip link set lo up && tc qdisc add dev lo root netem duplicate 100% && ../z-build/gcc-release/bin/ztlstxpackettest'
+sudo unshare --net -- sh -c 'ip link set lo up && tc qdisc add dev lo root netem duplicate 100% && build/gcc-release/bin/ztlstxpackettest'
 ```
 
 Capture that namespace's loopback traffic with tcpdump to verify identical

@@ -15,7 +15,7 @@ function Assert-Checkout([string] $Parent, [string] $Name, [ValidateSet('clang',
     $checkout = Join-Path $Parent $Name
     $preset = if ($Compiler -eq 'gcc') { 'mingw-release' } else { 'clang-release' }
     $cxx = if ($Compiler -eq 'gcc') { 'g++' } else { 'clang++' }
-    $cacheFile = Join-Path $Parent "$Name-build/$preset/CMakeCache.txt"
+    $cacheFile = Join-Path $checkout "build/$preset/CMakeCache.txt"
     if (!(Test-Path -LiteralPath $cacheFile -PathType Leaf)) {
         throw "The installer did not configure $checkout"
     }

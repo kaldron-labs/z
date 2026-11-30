@@ -134,9 +134,9 @@ terminate the server for these cases:
 ## Executable Contract
 
 ```sh
-../z-build/qir/bin/zhttpqir --help
-../z-build/qir/bin/zhttpqir server
-../z-build/qir/bin/zhttpqir client
+build/qir/bin/zhttpqir --help
+build/qir/bin/zhttpqir server
+build/qir/bin/zhttpqir client
 ```
 
 Exit statuses:
@@ -250,7 +250,7 @@ ZHTTP_QIR_WWW="$tmp/www" \
 ZHTTP_QIR_CERT="$tmp/certs/cert.pem" \
 ZHTTP_QIR_KEY="$tmp/certs/priv.key" \
 ZHTTP_QIR_PORT=9443 \
-../z-build/qir/bin/zhttpqir server
+build/qir/bin/zhttpqir server
 ```
 
 In another shell:
@@ -260,7 +260,7 @@ TESTCASE=http3 \
 REQUESTS=https://127.0.0.1:9443/file.txt \
 ZHTTP_QIR_DOWNLOADS="$tmp/downloads" \
 ZHTTP_QIR_CA="$tmp/certs/ca.pem" \
-../z-build/qir/bin/zhttpqir client
+build/qir/bin/zhttpqir client
 ```
 
 Stop the server with SIGTERM after the client exits.

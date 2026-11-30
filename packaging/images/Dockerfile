@@ -44,7 +44,7 @@ ENV ZPROVE_CACHE=/opt/z/zprove
 RUN apt-get update && apt-get install -y --no-install-recommends clang libclang-rt-dev nodejs npm valgrind \
     && node /opt/z/source/scripts/setup-zprove.mjs \
     && chmod -R a+rX /opt/z/zprove \
-    && install -d -m 1777 /opt/z/source-build \
+    && install -d -m 1777 /opt/z/source/build \
     && rm -rf /var/lib/apt/lists/*
 
 FROM base AS fix-interop

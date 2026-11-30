@@ -9,7 +9,8 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 Use a separate Ninja build directory and select the libraries with
 `Z_COMPONENTS`. Configure each compiler, build type, or sanitizer in its own
 directory. CMake owns the production and test dependency graph. Ninja executes
-it on Linux and Windows.
+it on Linux and Windows. The configuration scripts and presets place builds
+under the checkout's Git-ignored `build/` directory by default.
 
 With dependencies already available, `cmake --preset clang-release` selects
 the same compiler and build directory as the default configuration scripts.
@@ -30,8 +31,7 @@ suites, or add `--integration-modules` and `--interop-modules` to a
 contributor configuration to provision the selected suites together.
 From a module root, `make test` and `make itest` select that module's suites.
 From its `test`, `itest`, or `interop` directory, `make test` selects that suite.
-`Z_BUILD_DIR` selects a configured directory other than the default Clang release
-directory. Use `make -j1` to run serially.
+`Z_BUILD_DIR` selects a configured directory other than `build/clang-release`. Use `make -j1` to run serially.
 
 | Profile (`Z_BUILD_PROFILE`) | Roles enabled by default for selected components |
 | --- | --- |
@@ -182,7 +182,7 @@ cmake --preset gcc-release '-DZ_COMPONENTS=fb;pb' -DZ_TEST_MODULES=zfb
 cmake --build --preset gcc-release --parallel 1 --target zflatc zfbsave zfbmapexport zprotoc
 ./zconfig.sh --non-interactive --target windows --compiler gcc \
   --toolchain /path/to/mingw-toolchain.cmake \
-  --build-tools-dir "../${PWD##*/}-build/gcc-release" \
+  --build-tools-dir "build/gcc-release" \
   --components 'fb;pb' --example-modules zpb --prefix /path/to/staged-sdk
 ```
 

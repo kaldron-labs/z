@@ -57,8 +57,8 @@ ctest --preset gcc-release -L '^(zm-unit|zhttp-integration)$' --output-on-failur
 Run test executables from the configured build tree when debugging:
 
 ```sh
-gdb --args ../z-build/gcc-release/bin/ZtArrayTest
-valgrind --leak-check=full ../z-build/gcc-release/bin/ZtArrayTest
+gdb --args build/gcc-release/bin/ZtArrayTest
+valgrind --leak-check=full build/gcc-release/bin/ZtArrayTest
 ```
 
 Shared Valgrind suppression files live in `.valgrind/`. Valgrind does not
@@ -74,7 +74,7 @@ For TLS Memcheck runs with the dependency/tool pair documented in
 ```sh
 valgrind --error-exitcode=99 --leak-check=full \
   --errors-for-leak-kinds=definite,indirect \
-  --suppressions=.valgrind/openssl.valgrind.supp ../z-build/gcc-release/bin/ZtlsBufHookTest -q
+  --suppressions=.valgrind/openssl.valgrind.supp build/gcc-release/bin/ZtlsBufHookTest -q
 ```
 
 The rule suppresses `Memcheck:Cond` on the reviewed libcrypto tag-verification

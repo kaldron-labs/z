@@ -120,7 +120,7 @@ cd "$root"
 short_rev=$(git rev-parse --short HEAD 2>/dev/null || echo local)
 tag="zhttp-qir:$short_rev"
 jobs=${MAKE_JOBS:-8}
-build_dir="$root-build/qir"
+build_dir="$root/build/qir"
 prefix=/usr/local
 root_dir=
 platform=

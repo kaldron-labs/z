@@ -44,14 +44,14 @@ def exercise(image, work, scenario):
     if scenario == "approve":
         command = f"""{CHECK_MISSING}
 {PIPED} --depth=1 --directory 'piped checkout'
-grep -Fx 'Z_COMPONENTS:STRING=foundation;sqlite' 'piped checkout-build/clang-release/CMakeCache.txt'
-grep -Eq '^CMAKE_CXX_COMPILER:[^=]+=.*/clang\\+\\+$' 'piped checkout-build/clang-release/CMakeCache.txt'
+grep -Fx 'Z_COMPONENTS:STRING=foundation;sqlite' 'piped checkout/build/clang-release/CMakeCache.txt'
+grep -Eq '^CMAKE_CXX_COMPILER:[^=]+=.*/clang\\+\\+$' 'piped checkout/build/clang-release/CMakeCache.txt'
 pkg-config --exists 'sqlite3 >= 3.37.0'
 PKG_CONFIG_PATH="$PWD/piped checkout/deps/lib/pkgconfig" pkg-config --exists libpcre
 make --version
 git -C 'piped checkout' rev-parse --is-shallow-repository | grep -Fx true
 sh /input/zinstall.sh --non-interactive --directory=downloaded --depth 1 --compiler=clang
-grep -Fx 'Z_COMPONENTS:STRING=foundation' downloaded-build/clang-release/CMakeCache.txt
+grep -Fx 'Z_COMPONENTS:STRING=foundation' downloaded/build/clang-release/CMakeCache.txt
 git -C downloaded rev-parse --is-shallow-repository | grep -Fx true
 """
     else:

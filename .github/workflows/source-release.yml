@@ -387,7 +387,7 @@ jobs:
           if not tests or any(test.find("skipped") is not None for test in tests):
               sys.exit("The HTTP sanitizer suite did not run all its tests")
           PY
-              LC_ALL=C ninja -C /opt/z/source-build/gcc-release -n Zhttp | grep -Fx "ninja: no work to do."
+              LC_ALL=C ninja -C /opt/z/source/build/gcc-release -n Zhttp | grep -Fx "ninja: no work to do."
               cmake --build --preset gcc-release --parallel 1 --target Zhttp
             '
 
@@ -524,15 +524,15 @@ jobs:
           }
           Invoke-Native node.exe @('packaging/tests/tap-residue.mjs', $env:ZPROVE_JS)
           $env:Z_DEPENDENCY_CACHE = $cache
-          $build = Join-Path $env:RUNNER_TEMP 'z source-build/mingw-release'
+          $build = Join-Path $env:RUNNER_TEMP 'Windows HTTP SDK build'
           Invoke-Native './zconfig.ps1' @('--non-interactive', '--compiler', 'gcc',
               '--components', 'http', '--test-modules', 'zhttp;zm;zi', '--build-dir', $build)
-          Invoke-Native cmake.exe @('--build', '--preset', 'mingw-release', '--parallel', '1')
-          Invoke-Native cmake.exe @('--build', '--preset', 'mingw-release', '--parallel', '1',
+          Invoke-Native cmake.exe @('--build', $build, '--parallel', '1')
+          Invoke-Native cmake.exe @('--build', $build, '--parallel', '1',
               '--target', 'zhttp-unit-tests', 'ZmThreadExitTest', 'ZmBTTest', 'ZiMxLoopTest', 'ZiMxStopTest')
           Remove-Item Env:Z_LOGDIR -ErrorAction SilentlyContinue
-          Invoke-Native ctest.exe @('--preset', 'mingw-release', '-L', '^zhttp-unit$', '--output-on-failure')
-          Invoke-Native ctest.exe @('--preset', 'mingw-release', '-R', '^(Zm(ThreadExit|BT)Test|ZiMx(Loop|Stop)Test)$',
+          Invoke-Native ctest.exe @('--test-dir', $build, '-L', '^zhttp-unit$', '--output-on-failure')
+          Invoke-Native ctest.exe @('--test-dir', $build, '-R', '^(Zm(ThreadExit|BT)Test|ZiMx(Loop|Stop)Test)$',
               '--output-on-failure')
           if (Get-ChildItem -LiteralPath (Join-Path $build 'logs') -Directory -Filter 'work-*') {
               throw 'Successful Windows tests retained TAP working directories'

@@ -37,7 +37,7 @@ them with `DESTDIR` and the dedicated install component.
 ```sh
 cmake --preset gcc-release -DZ_COMPONENTS=db_pq -DZ_PGXS_EXTENSIONS=ON
 cmake --build --preset gcc-release --target zdb-pgxs -j8
-DESTDIR="$PWD/pgxs-stage" cmake --install "../${PWD##*/}-build/gcc-release" --component zdb-pgxs
+DESTDIR="$PWD/pgxs-stage" cmake --install "build/gcc-release" --component zdb-pgxs
 ```
 
 After deploying the staged extensions to the test server, use the
@@ -86,7 +86,7 @@ then prints `EXPLAIN (ANALYZE, BUFFERS)` for the eight-field continuation:
 ```sh
 ./zconfig.sh --components db_pq --benchmark-modules zdb_pq
 cmake --build --preset gcc-release --target zdb_pq-benchmark
-"../${PWD##*/}-build/gcc-release/bin/zdbpqbench" 'host=/tmp dbname=test'
+"build/gcc-release/bin/zdbpqbench" 'host=/tmp dbname=test'
 ```
 
 The PostgreSQL fixture is session-local and disappears when the benchmark

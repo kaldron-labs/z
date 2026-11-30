@@ -168,7 +168,9 @@ depend on the selected adapter, driver, and device. [Packet I/O contract](zpkt/I
 ## Installation
 
 Run the installer from the directory where you want the source checkout. Both
-installers clone into `./z` by default and configure a separate CMake build.
+installers clone into `./z` by default. CMake uses `build/` inside the chosen
+checkout. For example, `--directory ./z-dev` puts the build under
+`./z-dev/build/`.
 
 ### Install Z on Linux
 
@@ -194,8 +196,8 @@ tools such as CMake or Make there. The default Z install prefix is `$HOME/.local
 ```sh
 cd z
 export PATH="$PWD/deps/bin:$HOME/.local/bin:$PATH"
-cmake --build ../z-build/clang-release
-cmake --install ../z-build/clang-release
+cmake --build build/clang-release
+cmake --install build/clang-release
 ```
 
 ### Install Z on Windows
@@ -224,8 +226,8 @@ the same PowerShell session. The default install prefix is `$env:LOCALAPPDATA/Z`
 
 ```powershell
 Set-Location .\z
-cmake --build ..\z-build\clang-release
-cmake --install ..\z-build\clang-release
+cmake --build build\clang-release
+cmake --install build\clang-release
 ```
 
 ### Configure an existing checkout
