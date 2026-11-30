@@ -1,18 +1,8 @@
 # TODO
 
-- `zpkt` Windows:
-  - XDP for windows and its XSK
-  - DPDK
-
-- `packaging_plan.md`
-
-- `ZiTx` needs `Ztc::Queue` telemetry
-
 - fix `ZmList<X, ZmListNode<X>>` to be `ZmList<X, ZmListNode<>>`
   - needlessly repeating X is elided
   - apply this to all the other containers with this pattern (`ZmHash`, etc.)
-
-- `Zsbe`: SBE (simple binary encoding)
 
 ## zdash
 
@@ -30,12 +20,6 @@
 - vector print/scan tests
 - vector ZfCf and ZvCSV tests
 
-## Packaging, Dependencies, CI/CD, Benchmarking, Containerization
-
-- CI/CD
-- Nanobench
-- Containerize?
-
 ## Zdf
 
 - permit app to specify dataframe and/or series epoch, so
@@ -44,6 +28,23 @@
 - need single call to load cudf table from zdf dataframe
 - cudf, dlpack integration (in that priority order)
 - TA_Lib (https://ta-lib.org/) integration
+
+## Integrations
+
+- python
+- node.js / v8
+
+## `zpkt` for Windows:
+
+- XDP for windows and its XSK
+- DPDK
+
+## `Zsbe`: SBE (simple binary encoding)
+
+## Benchmarking, Containerization
+
+- Nanobench?
+- Containerize?
 
 ## MxMD
 
@@ -59,10 +60,6 @@
 
 - postgresql extension productization
 - register at rds-postgres-extensions-request@amazon.com
-
-## Mx Work
-
-- Binance feed handler
 
 ## Documentation
 
@@ -87,13 +84,13 @@
   - original motivation for this was to elide the thread-contention on pulling from a
     shared pool queue, but this is no longer true for a sharded architecture
 
-### Documentation organization
+### Documentation Future Work
 
 - internals docs
-- doxygen + htags
+- doxygen + htags?
 - shields.io badges (see README.md for reflect-cpp)
 
-## devlayer
+### devlayer
 
 L-sized work:
 - initial plan
@@ -108,18 +105,6 @@ L-sized work:
 
 - start with a new working branch
   - commit after each phase
-
-## Integrations
-- python
-- node.js / v8
-
-# Z Deferred Work
-
-# Notes
-- https://verdagon.dev/blog/when-to-use-memory-safe-part-2
-
-## I/O
-https://www.youtube.com/watch?v=w61NXrYIx6Y
 
 ---
 
