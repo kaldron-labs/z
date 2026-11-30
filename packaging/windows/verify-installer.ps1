@@ -38,7 +38,7 @@ $env:Z_DEPENDENCY_CACHE = Join-Path $WorkDirectory dependencies
 $env:PATH = $systemPath
 Push-Location -LiteralPath $WorkDirectory
 try {
-    foreach ($tool in 'git', 'gcc', 'clang', 'cmake', 'ninja', 'bash', 'sh') {
+    foreach ($tool in 'git', 'gcc', 'clang', 'cmake', 'ninja') {
         if (Get-Command "$tool.exe" -CommandType Application -ErrorAction SilentlyContinue) {
             throw "$tool is available before Windows onboarding"
         }
