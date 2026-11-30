@@ -1,5 +1,10 @@
 # Z — Zero Overhead Framework
 
+[![Packaging qualification](https://github.com/kaldron-labs/z/actions/workflows/source-release.yml/badge.svg?branch=main)](https://github.com/kaldron-labs/z/actions/workflows/source-release.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
+[![C++23](https://img.shields.io/badge/C%2B%2B-23-00599C?logo=cplusplus)](docs/CPP.md)
+[![Platforms: Linux and Windows](https://img.shields.io/badge/Platforms-Linux%20%7C%20Windows-4c1)](docs/BUILD.md)
+
 Z is a vertically integrated C++ framework for latency-sensitive applications
 and services: from vocabulary types, intrusive containers and NUMA-aware memory
 management to sharded I/O, modern network protocols, replicated databases,
