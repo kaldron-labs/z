@@ -11,7 +11,7 @@ const lock = fileURLToPath(new URL('../packaging/dependencies/zprove/', import.m
 const windows = process.platform === 'win32';
 const { values: options } = parseArgs({ options: {
   cache: { type: 'string' }, offline: { type: 'boolean' }, path: { type: 'boolean' },
-  find: { type: 'boolean' }, global: { type: 'boolean' }
+  find: { type: 'boolean' }, global: { type: 'boolean' }, prefix: { type: 'string' }
 } });
 const cache = path.resolve(options.cache || process.env.ZPROVE_CACHE ||
   path.join(process.env.XDG_CACHE_HOME || path.join(homedir(), '.cache'), 'zof', 'zprove'));
@@ -26,16 +26,16 @@ function verify(program) {
   return result.status === 0 && result.stdout?.startsWith('zprove ');
 }
 
-function npmCommand(args, stdio) {
+function npmCommand(args, stdio, env = commandEnv(stdio)) {
   const cli = path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
-  if (windows && existsSync(cli)) return spawnSync(process.execPath, [cli, ...args], { stdio, encoding: 'utf8' });
-  if (windows) return windowsCommand('npm', args, stdio);
-  return spawnSync('npm', args, { stdio, encoding: 'utf8', env: commandEnv(stdio) });
+  if (windows && existsSync(cli)) return spawnSync(process.execPath, [cli, ...args], { stdio, encoding: 'utf8', env });
+  if (windows) return windowsCommand('npm', args, stdio, env);
+  return spawnSync('npm', args, { stdio, encoding: 'utf8', env });
 }
 
-function windowsCommand(command, args, stdio) {
+function windowsCommand(command, args, stdio, env = commandEnv(stdio)) {
   // Invocations through cmd use fixed options and the release URL from the lock.
-  return spawnSync('cmd.exe', ['/d', '/c', command, ...args], { stdio, encoding: 'utf8', env: commandEnv(stdio) });
+  return spawnSync('cmd.exe', ['/d', '/c', command, ...args], { stdio, encoding: 'utf8', env });
 }
 
 function pnpmCommand(args, stdio) {
@@ -101,20 +101,47 @@ function installGlobal() {
   return globalProgram() || userNpmProgram();
 }
 
-function userNpmProgram() {
-  if (windows && !process.env.APPDATA) return;
-  const prefix = windows ? path.join(process.env.APPDATA, 'npm') : path.join(homedir(), '.local/lib');
-  const program = path.join(prefix, 'node_modules/zprove/bin/zprove.js');
+function prefixProgram(prefix) {
+  if (!prefix) return;
+  const directory = windows ? prefix : path.join(prefix, 'lib');
+  const program = path.join(directory, cli);
   if (existsSync(program) && verify(program)) return program;
 }
 
+function userNpmProgram() {
+  if (!windows) return prefixProgram(path.join(homedir(), '.local'));
+  if (process.env.APPDATA) return prefixProgram(path.join(process.env.APPDATA, 'npm'));
+}
+
+function scopedNpmProgram() {
+  if (!windows) return prefixProgram('/usr/local');
+  const prefixes = [
+    process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs'),
+    process.env.ProgramFiles
+  ];
+  for (const prefix of prefixes) {
+    if (!prefix) continue;
+    const program = prefixProgram(path.join(prefix, 'Portable Tools/npm'));
+    if (program) return program;
+  }
+}
+
+function installPrefix(prefix) {
+  const release = JSON.parse(readFileSync(path.join(lock, 'package.json'))).dependencies.zprove;
+  const result = npmCommand(['install', '--global', '--ignore-scripts', '--no-audit', '--no-fund', release],
+    ['ignore', 2, 2], { ...process.env, npm_config_prefix: prefix });
+  if (result.status !== 0) throw new Error(`Cannot install zprove under ${prefix}`);
+  return prefixProgram(prefix);
+}
+
 try {
-  if (options.find || options.global) {
+  if (options.find || options.global || options.prefix) {
     const existing = process.env.ZPROVE_JS ||
       (options.find && (options.cache || process.env.ZPROVE_CACHE) &&
         existsSync(executable) && verify(executable) && executable) ||
-      globalProgram() || userNpmProgram() || (existsSync(executable) && verify(executable) && executable);
-    const program = existing || (options.global && !options.offline && installGlobal());
+      globalProgram() || userNpmProgram() || scopedNpmProgram();
+    const program = existing || (options.prefix && installPrefix(options.prefix)) ||
+      (options.global && !options.offline && installGlobal());
     if (!program || !verify(program)) throw new Error('Install zprove with npm or pnpm, or provision the locked release');
     console.log(program);
   } else if (!options.path) {
@@ -149,6 +176,6 @@ try {
     console.log(executable);
   }
 } catch (error) {
-  console.error(`setup-zprove: ${error.message}`);
+  if (!options.find) console.error(`setup-zprove: ${error.message}`);
   process.exitCode = 1;
 }

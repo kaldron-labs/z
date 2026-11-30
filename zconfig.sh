@@ -1,24 +1,24 @@
 #!/bin/sh
 set -eu
 
-die() {
-  printf 'zconfig: %s\n' "$*" >&2
-  exit 1
-}
-
 source_root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+# shellcheck source=scripts/user-dependencies.sh
+. "$source_root/scripts/user-dependencies.sh"
+use_user_dependencies
 unattended=no
+global_install=no
 for arg do
   case $arg in
     --) break ;;
     -h|--help) cat "$source_root/scripts/zconfig-help.txt"; exit 0 ;;
     --non-interactive) unattended=yes ;;
+    -g|--global) global_install=yes ;;
   esac
 done
 
-install_deps=no
+install_deps=
 if [ "$unattended" = no ] && ( : </dev/tty ) 2>/dev/null; then
-  install_deps=yes
+  install_deps=--install
   if [ "$#" -eq 0 ]; then
     exec 3<>/dev/tty
     printf 'Compiler [gcc]: ' >&3
@@ -35,11 +35,9 @@ if [ "$unattended" = no ] && ( : </dev/tty ) 2>/dev/null; then
   fi
 fi
 
-if [ "$install_deps" = yes ]; then
-  "$source_root/scripts/setup-deps" --cmake-only --install
-else
-  "$source_root/scripts/setup-deps" --cmake-only
-fi
+[ "$global_install" = no ] || install_deps=--global
+"$source_root/scripts/setup-deps" --cmake-only ${install_deps:+"$install_deps"}
+use_user_dependencies
 
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/z-configure.XXXXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
@@ -55,13 +53,14 @@ cmake "-DZ_CLI_SOURCE=$source_root" "-DZ_CLI_CWD=$(pwd -P)" "-DZ_CLI_OUTPUT=$scr
 
 if [ "$target" = "$host" ]; then
   set -- --compiler "$compiler"
-  if [ "$install_deps" = yes ]; then set -- "$@" --install; fi
+  if [ -n "$install_deps" ]; then set -- "$@" "$install_deps"; fi
   while IFS= read -r option; do set -- "$@" "$option"; done < "$scratch/selection"
   "$source_root/scripts/setup-deps" "$@"
 else
-  command -v ninja >/dev/null 2>&1 || die 'Install Ninja and rerun zconfig.sh.'
+  "$source_root/scripts/setup-deps" --ninja-only ${install_deps:+"$install_deps"}
 fi
 
+use_user_dependencies
 set -- -S "$source_root" -B "$build_dir" -G Ninja
 while IFS= read -r option; do set -- "$@" "$option"; done < "$scratch/selection"
 while IFS= read -r option; do set -- "$@" "$option"; done < "$scratch/configure"

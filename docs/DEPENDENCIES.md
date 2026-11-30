@@ -7,24 +7,28 @@ libraries and pkg-config metadata, not just runtime packages. Z does not require
 Boost, Folly or BDE for its production libraries.
 
 For a fresh Linux checkout, see the [zinstall instructions](../README.md#install-z-on-linux).
-Run `./zconfig.sh` directly in an existing checkout. Interactive setup can
-offer to install missing dependencies. Provision them in advance for
-`./zconfig.sh --non-interactive`.
+Run `./zconfig.sh` directly in an existing checkout. Setup checks tools on
+`PATH` and in standard user locations before offering to install missing
+prerequisites. Select `system` to use the distribution package manager with
+`sudo`, or `user` to install into your shared Micromamba environment and
+`$HOME/.local`. The Micromamba environment defaults to
+`$HOME/.local/share/mamba` and honors `MAMBA_ROOT_PREFIX`. A user-local setup
+can bootstrap Micromamba with `curl`. Use `-g` or `--global` to select
+system-wide installation in advance. Use `--non-interactive` alone for a
+dependency check without prompts.
 
 For native Linux CMake builds, run `./scripts/setup-deps` with the component,
 profile, and suite selectors you intend to pass to CMake. It checks the
 required compiler, build tools, headers, libraries, and fixture programs.
-Add `--compiler clang` for Clang. Add `--install` to review and approve
-installation of the missing distribution packages. The default is a check
-that also works in unattended runs. Exceptions such as the Solarflare SDK
-use the setup instructions below. For SDKs installed under a user prefix, set
-`CMAKE_PREFIX_PATH` to that prefix so both setup and the build can discover
-its pkg-config metadata.
+Add `--compiler clang` for Clang and `--install` for the scope prompt.
+If you use a custom SDK prefix, set `CMAKE_PREFIX_PATH` so setup and the build
+can discover it. Some optional interoperability fixtures and system headers
+may need to be provisioned manually as described below.
 
-On Debian-family systems, approval covers refreshing the APT package index.
-If the configured repositories lack `libpcre3-dev`, the same prompt lists the
-build tools for the pinned PCRE fallback. Setup builds PCRE as the regular
-user and installs its runtime and development packages through APT.
+On Debian-family systems, system-wide installation refreshes the APT package
+index. If the configured repositories lack `libpcre3-dev`, setup builds the
+pinned PCRE fallback as your regular user and installs its runtime and
+development packages through APT.
 
 ```sh
 ./scripts/setup-deps --install -DZ_COMPONENTS=http -DZ_TEST_MODULES=zhttp
@@ -33,14 +37,14 @@ user and installs its runtime and development packages through APT.
 For a pinned source fallback, fetch the verified archives into a local cache
 first. The build command uses those archives and installs into the prefix you
 choose. The source recipes cover OpenSSL, Binutils, PCRE, DPDK, rdma-core,
-and the OpenOnload ef_vi SDK.
+Concurrency Kit, and the OpenOnload ef_vi SDK.
 Use the pinned PCRE 8.45 recipe when the distribution lacks the original
 `libpcre` development package.
 
 ```sh
 ./scripts/setup-deps fetch --cache "$HOME/.cache/z/dependencies" openssl
 ./scripts/setup-deps build --cache "$HOME/.cache/z/dependencies" \
-  --prefix "$HOME/.local/z-dependencies" openssl
+  --prefix "$HOME/.local" openssl
 ```
 
 Pass `pcre` in place of `openssl` to fetch and build PCRE. For a custom PCRE

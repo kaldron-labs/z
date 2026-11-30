@@ -5,3 +5,4 @@ pcre|8.45|https://ftp.exim.org/pub/pcre/pcre-8.45.tar.bz2|4dae6fdcd2bb0bb6c37b5f
 dpdk|25.11.3|https://fast.dpdk.org/rel/dpdk-25.11.3.tar.xz|3719acc586b310c4f60ba230683bf4f1e12c6f2f5bee11f7c01b1bbd0ded7490|license/
 rdma-core|65.0|https://github.com/linux-rdma/rdma-core/releases/download/v65.0/rdma-core-65.0.tar.gz|8eb93c14740146e04c28ac25874e106b61c7d3ab66a36d07099e938985ef0680|COPYING.*
 onload|9.2.1.70|https://www.amd.com/content/dam/amd/en/support/downloads/solarflare/onload/openonload/9-2-1-70/SF-109585-LS-52-OpenOnload-Release-Package.zip|92188d279b7e63af0727025cf537351b543be380dd73414d9b09bca5c1d64877|LICENSE,LICENSES-ALL
+ck|0.7.2|https://codeload.github.com/concurrencykit/ck/tar.gz/refs/tags/0.7.2|568ebe0bc1988a23843fce6426602e555b7840bf6714edcdf0ed530214977f1b|LICENSE

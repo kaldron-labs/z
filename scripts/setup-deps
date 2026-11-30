@@ -3,11 +3,12 @@ set -eu
 
 usage() {
   cat <<'HELP'
-Usage: setup-deps [--install] [--compiler gcc|clang] [-DNAME=VALUE ...]
+Usage: setup-deps [--install|-g|--global] [--compiler gcc|clang] [-DNAME=VALUE ...]
        setup-deps fetch --cache DIRECTORY DEPENDENCY...
        setup-deps build --cache DIRECTORY --prefix DIRECTORY [--jobs N] DEPENDENCY...
 Check the native Linux prerequisites for a Z CMake selection.
-  --install             Offer to install missing distribution packages
+  --install             Offer to install missing prerequisites
+  -g, --global          Install missing dependencies system-wide using sudo
   --compiler COMPILER   Select gcc (default) or clang
   -DNAME=VALUE          Pass a CMake build type, component, profile, or role selection
   --cmake-only          Check CMake before resolving a build selection
@@ -30,7 +31,9 @@ prepare_selection() {
     count=$((count - 1))
     case $option in
       -h|--help) usage; exit 0 ;;
-      --cmake-only) cmake_only=yes ;;
+      --cmake-only) check_only=cmake ;;
+      --ninja-only) check_only=ninja ;;
+      -g|--global) install=system ;;
       --install) install=yes ;;
       --compiler)
         [ "$count" -gt 0 ] || die '--compiler requires a value'
@@ -50,8 +53,8 @@ prepare_selection() {
       *) die "unknown option: $option" ;;
     esac
   done
-  if [ "${cmake_only:-no}" = yes ]; then
-    ensure cmake
+  if [ -n "${check_only-}" ]; then
+    ensure "$check_only"
     return
   fi
   case $compiler in
@@ -104,7 +107,8 @@ have_node() {
 
 link_cpp() {
   # Honor conventional shell SDK flags supplied by the caller.
-  "$cxx" -std=gnu++23 ${CPPFLAGS-} -x c++ - -x none ${LDFLAGS-} "$@" -o "$probe/exe" \
+  "$cxx" -std=gnu++23 ${CPPFLAGS-} -I"$z_local_prefix/include" -I"$z_user_prefix/include" \
+    -x c++ - -x none ${LDFLAGS-} -L"$z_local_prefix/lib" -L"$z_user_prefix/lib" "$@" -o "$probe/exe" \
     >"$probe/compiler.log" 2>&1
 }
 
@@ -183,10 +187,10 @@ int main() { bfd_init(); return cplus_demangle("_Z1fv", 0) == nullptr; }
 CPP
       ;;
     iconv)
-      link_cpp <<'CPP'
-#include <iconv.h>
-int main() { return iconv_close(iconv_open("UTF-8", "ASCII")); }
-CPP
+      iconv_source='#include <iconv.h>
+int main() { return iconv_close(iconv_open("UTF-8", "ASCII")); }'
+      printf '%s\n' "$iconv_source" | link_cpp ||
+        printf '%s\n' "$iconv_source" | link_cpp -liconv
       ;;
     linux-headers)
       link_cpp <<'CPP'
@@ -321,47 +325,137 @@ ensure() {
   if printf '%s\n' "$missing" | grep -qx grpc-go-generators; then
     printf '%s\n' 'Install the pinned protoc-gen-go and protoc-gen-go-grpc tools. See zgrpc/interop/README.md.' >&2
   fi
-  [ "$install" = yes ] || die 'provision these prerequisites or run setup-deps --install'
-  if printf '%s\n' "$missing" | grep -qx zprove && have_node && { have npm || have pnpm; }; then
-    node "$source_root/scripts/setup-zprove.mjs" --global
-    missing=$(missing_capabilities "$@")
-    [ -n "$missing" ] || return 0
-  fi
-  detect_manager || die 'no supported distribution package manager is available'
-  requested=$(
-    for capability in $missing; do packages_for "$capability"; done |
-      tr ' ' '\n' | sed '/^$/d' | sort -u
-  )
-  [ -n "$requested" ] || die 'install the required SDKs using docs/DEPENDENCIES.md'
-  have sudo || die 'sudo is unavailable. Install the listed packages and rerun setup-deps'
-  if ! ( : </dev/tty ) 2>/dev/null; then
-    die 'package installation requires a terminal for approval'
-  fi
-  if [ "$manager" = apt-get ]; then
-    printf '%s\n' 'APT will refresh package metadata before installation.' > /dev/tty
-    if printf '%s\n' "$requested" | grep -qx libpcre3-dev; then
-      printf '%s\n' \
-        'If libpcre3-dev is unavailable, APT will install the PCRE build tools:' \
-        'ca-certificates curl dpkg-dev file gcc make xz-utils' \
-        'Setup will then build pinned PCRE 8.45 as your user and install the resulting Debian packages.' > /dev/tty
+  [ "$install" != no ] || die 'provision these prerequisites or rerun interactively with setup-deps --install'
+  scope=$install
+  if [ "$scope" = yes ]; then
+    if ! ( : </dev/tty ) 2>/dev/null; then
+      die 'package installation requires a terminal for approval'
     fi
+    printf 'Install missing prerequisites? [user/system/no] ' > /dev/tty
+    IFS= read -r scope < /dev/tty || scope=
   fi
-  printf '%s would install:\n%s\nApprove sudo? [y/N] ' "$manager" "$requested" > /dev/tty
-  IFS= read -r answer < /dev/tty || answer=
-  case $answer in y|Y|yes|YES) ;; *) die 'package installation declined' ;; esac
-  case $manager in
-    apt-get) install_debian_packages ;;
-    dnf) sudo dnf install -y -- $requested ;;
-    pacman) sudo pacman -S --needed --noconfirm -- $requested ;;
-    zypper) sudo zypper --non-interactive install -- $requested ;;
-  esac || die 'package installation failed. Install the listed prerequisites and rerun setup-deps'
-  case " $(printf '%s' "$missing" | tr '\n' ' ') " in
-    *' zprove '*) node "$source_root/scripts/setup-zprove.mjs" --global ;;
+  case $scope in
+    user)
+      install_user_packages $missing
+      ;;
+    system|global)
+      install_system_packages $missing
+      ;;
+    *) die 'package installation declined' ;;
   esac
+  use_user_dependencies
+  use_cmake_pkg_config_prefixes
   missing=$(missing_capabilities "$@")
   [ -z "$missing" ] || die "required versions or capabilities are still unavailable:
 $missing
 See docs/DEPENDENCIES.md and rerun setup-deps after provisioning."
+}
+
+install_user_packages() {
+  needs_zprove=no
+  sources=
+  set_packages=
+  for capability do
+    case $capability in
+      gcc)
+        case $(uname -m) in
+          x86_64) target=linux-64 ;;
+          aarch64) target=linux-aarch64 ;;
+          *) die 'No user-local GCC package for this architecture.' ;;
+        esac
+        packages="gcc>=14 gxx>=14 binutils_impl_${target}=*=default_*" ;;
+      clang) packages='clang>=19 clangxx>=19' ;;
+      cmake) packages='cmake>=3.25' ;;
+      ninja|make|pkg-config|openssl-cli|dbus-daemon|dbus-devel|python3|python-cryptography|python-tomli)
+        case $capability in
+          pkg-config) packages=pkg-config ;;
+          openssl-cli) packages=openssl ;;
+          dbus-*) packages=dbus ;;
+          python3) packages=python ;;
+          python-*) packages=${capability#python-} ;;
+          *) packages=$capability ;;
+        esac ;;
+      zprove)
+        needs_zprove=yes
+        if have_node && have npm; then packages=; else packages='nodejs>=22.12'; fi ;;
+      hwloc) packages='libhwloc=*=nocuda_*' ;;
+      iconv) packages=libiconv ;;
+      pcre) packages=pcre ;;
+      c-ares) packages=c-ares ;;
+      openssl) packages='openssl>=3.5' ;;
+      brotli) packages=libbrotli ;;
+      go1.*) packages="go>=${capability#go}" ;;
+      flatbuffers) packages='flatbuffers>=24' ;;
+      protobuf|protoc) packages='libprotobuf>=25' ;;
+      sqlite|sqlite3) packages='sqlite>=3.37' ;;
+      libpq) packages='libpq>=16' ;;
+      gtk) packages='gtk3>=3.24' ;;
+      ncurses|terminfo) packages=ncurses ;;
+      helgrind-headers) packages=valgrind ;;
+      rdma-core) packages=rdma-core ;;
+      binutils|ck|dpdk|openonload)
+        source_name=$capability
+        case $source_name in
+          dpdk) packages='meson ninja pkg-config pyelftools' ;;
+          openonload) source_name=onload; packages=unzip ;;
+          *) packages= ;;
+        esac
+        sources="$sources $source_name" ;;
+      *) die "A user-local install recipe is unavailable for $capability. See docs/DEPENDENCIES.md." ;;
+    esac
+    if [ -n "$packages" ]; then set_packages="$set_packages $packages"; fi
+  done
+  if [ -n "$set_packages" ]; then
+    printf 'Installing user-local packages in %s:%s\n' "$z_user_prefix" "$set_packages"
+    (
+      set -f
+      sh "$source_root/scripts/install-user-packages.sh" $set_packages
+    ) ||
+      die 'user-local package installation failed'
+    use_user_dependencies
+  fi
+  if [ -n "$sources" ]; then
+    "$source_root/scripts/setup-deps" fetch --cache "$probe/archives" $sources ||
+      die 'could not fetch user-local source dependencies'
+    "$source_root/scripts/setup-deps" build --cache "$probe/archives" \
+      --prefix "$z_local_prefix" --jobs 1 $sources ||
+      die 'could not build user-local source dependencies'
+  fi
+  if [ "$needs_zprove" = yes ]; then
+    node "$source_root/scripts/setup-zprove.mjs" --prefix "$z_local_prefix" ||
+      die 'user-local zprove installation failed'
+  fi
+}
+
+install_system_packages() {
+  detect_manager || die 'no supported distribution package manager is available'
+  have sudo || die 'sudo is unavailable. Install the listed packages and rerun setup-deps'
+  needs_zprove=no
+  requested=$(
+    for capability do
+      if [ "$capability" = zprove ] && have_node && have npm; then continue; fi
+      packages_for "$capability"
+    done | tr ' ' '\n' | sed '/^$/d' | sort -u
+  )
+  for capability do
+    [ "$capability" != zprove ] || needs_zprove=yes
+  done
+  if [ -n "$requested" ]; then
+    printf '%s would install:\n%s\n' "$manager" "$requested"
+    case $manager in
+      apt-get) install_debian_packages ;;
+      dnf) sudo dnf install -y -- $requested ;;
+      pacman) sudo pacman -S --needed --noconfirm -- $requested ;;
+      zypper) sudo zypper --non-interactive install -- $requested ;;
+    esac || die 'system-wide installation failed'
+  fi
+  if [ "$needs_zprove" = yes ]; then
+    have_node && have npm || die 'system-wide zprove installation requires Node.js 22.12+ and npm'
+    release=$(node -p 'require(process.argv[1]).dependencies.zprove' \
+      "$source_root/packaging/dependencies/zprove/package.json")
+    sudo npm install --global --prefix /usr/local --ignore-scripts --no-audit --no-fund "$release" ||
+      die 'system-wide zprove installation failed'
+  fi
 }
 
 case $(uname -s) in Linux) ;; *) die 'this command requires native Linux' ;; esac
@@ -369,6 +463,9 @@ source_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
 case ${1-} in
   fetch|build) exec sh "$source_root/scripts/setup-linux-sources" "$@" ;;
 esac
+# shellcheck source=scripts/user-dependencies.sh
+. "$source_root/scripts/user-dependencies.sh"
+use_user_dependencies
 pkg_config=${PKG_CONFIG:-pkg-config}
 probe=$(mktemp -d "${TMPDIR:-/tmp}/z-deps.XXXXXXXX")
 trap 'rm -rf -- "$probe"' EXIT

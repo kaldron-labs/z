@@ -5,6 +5,7 @@ usage() {
     'Clone Z into a new directory and configure it.' \
     '  --directory DIRECTORY  Checkout directory (default: ./z)' \
     '  --depth DEPTH           Clone depth (default: 1)' \
+    '  -g, --global           Install missing dependencies system-wide' \
     '  --non-interactive      Disable prompts and use provisioned tools' \
     '  -h, --help              Show this help'
 }
@@ -34,10 +35,38 @@ find_source_root() {
   done
 }
 
+install_system_git() {
+  manager=
+  release=${Z_SETUP_OS_RELEASE:-/etc/os-release}
+  for distro in $(sed -n 's/^ID=//p; s/^ID_LIKE=//p' "$release" | tr -d '"'); do
+    case $distro in
+      debian|ubuntu) candidate=apt-get ;;
+      fedora|rhel|centos|rocky|almalinux) candidate=dnf ;;
+      arch|manjaro) candidate=pacman ;;
+      opensuse*|suse|sles) candidate=zypper ;;
+      *) continue ;;
+    esac
+    if command -v "$candidate" >/dev/null 2>&1; then manager=$candidate; break; fi
+  done
+  [ -n "$manager" ] || die 'Install Git with your distribution package manager and rerun zinstall.sh.'
+  command -v sudo >/dev/null 2>&1 ||
+    die 'sudo is unavailable. Install Git and rerun zinstall.sh.'
+  case $manager in
+    apt-get)
+      sudo apt-get --error-on=any update ||
+        die 'APT could not refresh its package index. Restore package repository access and rerun zinstall.sh.'
+      sudo apt-get install -y -- git ;;
+    dnf) sudo dnf install -y -- git ;;
+    pacman) sudo pacman -S --needed --noconfirm -- git ;;
+    zypper) sudo zypper --non-interactive install -- git ;;
+  esac
+}
+
 destination=./z
 depth=1
 position=0
 unattended=no
+global_install=no
 parse_options=yes
 while [ "$#" -gt 0 ]; do
   arg=$1
@@ -45,6 +74,7 @@ while [ "$#" -gt 0 ]; do
   if [ "$parse_options" = yes ]; then
     case $arg in
       -h|--help) usage; exit 0 ;;
+      -g|--global) global_install=yes; continue ;;
       --non-interactive) unattended=yes; continue ;;
       --) parse_options=no; continue ;;
       --directory|--depth)
@@ -87,41 +117,30 @@ if [ "$unattended" = no ] && ( : </dev/tty ) 2>/dev/null; then
   fi
 fi
 
+z_user_bin=${MAMBA_ROOT_PREFIX:-$HOME/.local/share/mamba}/bin
+PATH="$HOME/.local/bin:$z_user_bin:$PATH"
+export PATH
 if ! git --version >/dev/null 2>&1; then
-  [ "$interactive" = yes ] || die 'Git is required. Install it and rerun zinstall.sh.'
-  manager=
-  release=${Z_SETUP_OS_RELEASE:-/etc/os-release}
-  for distro in $(sed -n 's/^ID=//p; s/^ID_LIKE=//p' "$release" | tr -d '"'); do
-    case $distro in
-      debian|ubuntu) candidate=apt-get ;;
-      fedora|rhel|centos|rocky|almalinux) candidate=dnf ;;
-      arch|manjaro) candidate=pacman ;;
-      opensuse*|suse|sles) candidate=zypper ;;
-      *) continue ;;
-    esac
-    if command -v "$candidate" >/dev/null 2>&1; then manager=$candidate; break; fi
-  done
-  [ -n "$manager" ] || die 'Install Git with your distribution package manager and rerun zinstall.sh.'
-  command -v sudo >/dev/null 2>&1 ||
-    die 'sudo is unavailable. Install Git and rerun zinstall.sh.'
-  if [ "$manager" = apt-get ]; then
-    printf '%s\n' 'APT will refresh package metadata before installing Git.' >&3
+  if [ "$global_install" = yes ]; then
+    scope=system
+  elif [ "$interactive" = yes ]; then
+    printf 'Install missing Git? [user/system/no] ' >&3
+    IFS= read -r scope <&3 || scope=
+  else
+    die 'Git is required. Install it and rerun zinstall.sh.'
   fi
-  printf '%s would install:\ngit\nApprove sudo? [y/N] ' "$manager" >&3
-  IFS= read -r answer <&3 || answer=
-  case $answer in
-    y|Y|yes|YES) ;;
+  case $scope in
+    user)
+      (
+        bootstrap=$(mktemp "${TMPDIR:-/tmp}/z-user-packages.XXXXXXXX") || exit 1
+        trap 'rm -f -- "$bootstrap"' EXIT
+        curl -fsSL 'https://raw.githubusercontent.com/kaldron-labs/z/main/scripts/install-user-packages.sh' -o "$bootstrap" &&
+          sh "$bootstrap" git
+      ) || die 'User-local Git installation failed.' ;;
+    system|global)
+      install_system_git || die 'System-wide Git installation failed.' ;;
     *) die 'Git installation declined. Install Git and rerun zinstall.sh.' ;;
   esac
-  case $manager in
-    apt-get)
-      sudo apt-get --error-on=any update <&3 ||
-        die 'APT could not refresh its package index. Restore package repository access and rerun zinstall.sh.'
-      sudo apt-get install -y -- git <&3 ;;
-    dnf) sudo dnf install -y -- git <&3 ;;
-    pacman) sudo pacman -S --needed --noconfirm -- git <&3 ;;
-    zypper) sudo zypper --non-interactive install -- git <&3 ;;
-  esac || die 'Git installation failed. Install Git and rerun zinstall.sh.'
   git --version >/dev/null 2>&1 || die 'Git is still unavailable after installation.'
 fi
 # A relative path that starts with a dash must still be a directory operand.
@@ -141,10 +160,10 @@ else
   clone || die "Git clone failed for $destination"
 fi
 CDPATH= cd "$clone_path" || die "cannot enter $destination"
+set --
+if [ "$global_install" = yes ]; then set -- "$@" --global; fi
+if [ "$unattended" = yes ]; then set -- "$@" --non-interactive; fi
 if [ "$interactive" = yes ]; then
-  exec ./zconfig.sh <&3 3>&-
+  exec ./zconfig.sh "$@" <&3 3>&-
 fi
-if [ "$unattended" = yes ]; then
-  exec ./zconfig.sh --non-interactive
-fi
-exec ./zconfig.sh
+exec ./zconfig.sh "$@"

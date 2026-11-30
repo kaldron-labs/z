@@ -96,6 +96,11 @@ compile() (
       make install
       install -D -m 0644 ../COPYING3 "$prefix/share/licenses/binutils/COPYING3"
       install -D -m 0644 ../COPYING.LIB "$prefix/share/licenses/binutils/COPYING.LIB" ;;
+    ck)
+      ./configure --prefix="$prefix"
+      make -j"$jobs"
+      make install
+      install -D -m 0644 LICENSE "$prefix/share/licenses/ck/LICENSE" ;;
     pcre)
       ./configure --prefix="$prefix" --enable-shared --disable-static \
         --disable-cpp --enable-utf --enable-unicode-properties --enable-jit

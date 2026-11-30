@@ -6,7 +6,8 @@ import sys
 import pexpect
 
 
-PROMPT = "Approve sudo? [y/N] "
+GIT_SCOPE = "Install missing Git? [user/system/no] "
+DEPENDENCY_SCOPE = "Install missing prerequisites? [user/system/no] "
 CHECK_MISSING = """
 for tool in git gcc clang cmake ninja make; do
     if command -v "$tool"; then exit 1; fi
@@ -62,16 +63,16 @@ esac
         if scenario != "unattended":
             child.expect_exact("Clone directory [")
             child.sendline("")
-            child.expect_exact(PROMPT)
-            child.sendline("n" if scenario == "decline" else "y")
+            child.expect_exact(GIT_SCOPE)
+            child.sendline("no" if scenario == "decline" else "system")
         if scenario == "approve":
             for prompt, answer in (("Compiler [gcc]: ", ""), ("Build [release]: ", ""),
                                    ("Components [foundation]: ", "foundation,sqlite"),
                                    ("Profile [consumer]: ", "")):
                 child.expect_exact(prompt)
                 child.sendline(answer)
-            while child.expect_exact([PROMPT, pexpect.EOF]) == 0:
-                child.sendline("y")
+            while child.expect_exact([DEPENDENCY_SCOPE, pexpect.EOF]) == 0:
+                child.sendline("system")
         else:
             diagnostic = {
                 "unattended": "Git is required. Install it and rerun zinstall.sh.",

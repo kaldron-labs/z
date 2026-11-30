@@ -66,7 +66,7 @@ while(i LESS CMAKE_ARGC)
       set(compiler clang)
       set(build debug)
       set(asan ON)
-    elseif(arg STREQUAL "--non-interactive")
+    elseif(arg MATCHES "^(-g|--global|--non-interactive)$")
       # The invoking shell handles terminal and package-manager interaction.
     elseif(arg STREQUAL "-F")
       set(net_filter ON)

@@ -29,6 +29,7 @@ Configure Z in a separate Ninja build directory.
   --net-filter                 Enable network filtering; -F
   --qlog                      Enable QUIC qlog; -Q
   --no-FLAG                   Disable a boolean option
+  -g, --global                Install missing dependencies system-wide
   --non-interactive           Disable prompts and use provisioned dependencies
   -h, --help                  Show this help
 Lists accept commas or semicolons. Scalar options accept a separate or attached value.
