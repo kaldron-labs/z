@@ -1,5 +1,9 @@
 # TODO
 
+- `zpkt` Windows:
+  - XDP for windows and its XSK
+  - DPDK
+
 - `packaging_plan.md`
 
 - `ZiTx` needs `Ztc::Queue` telemetry
