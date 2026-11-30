@@ -14,7 +14,7 @@ COPY zframework.tar.xz /tmp/zframework.tar.xz
 COPY pcre/*.deb /tmp/z-pcre/
 RUN apt-get update && apt-get install -y --no-install-recommends \
       binutils-dev ca-certificates cmake g++ gcc git libc-ares-dev libc6-dev \
-      libck-dev libhwloc-dev libiberty-dev libssl-dev linux-libc-dev \
+      libck-dev libhwloc-dev libiberty-dev libssl-dev linux-libc-dev make \
       ninja-build pkgconf python3 xz-utils \
     && dpkg -i /tmp/z-pcre/*.deb \
     && mkdir -p /opt/z/source /usr/share/zframework \

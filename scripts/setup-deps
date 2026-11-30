@@ -59,7 +59,7 @@ prepare_selection() {
     clang) cxx=clang++ ;;
     *) die "unsupported compiler: $compiler" ;;
   esac
-  ensure "$compiler" cmake ninja
+  ensure "$compiler" cmake ninja make
   use_cmake_pkg_config_prefixes
   selection=$(cmake "$@" -DCMAKE_SYSTEM_NAME=Linux -P "$source_root/cmake/ResolveBuild.cmake") ||
     die 'cannot resolve the requested CMake selection'
@@ -120,6 +120,9 @@ CPP
       ;;
     cmake)
       have cmake && cmake -P "$source_root/cmake/ResolveBuild.cmake" >/dev/null 2>&1
+      ;;
+    make)
+      case $(make --version 2>/dev/null) in 'GNU Make '*) return 0 ;; *) return 1 ;; esac
       ;;
     pkg-config) have "$pkg_config" ;;
     openssl-cli) have openssl ;;
@@ -238,6 +241,7 @@ packages_for() {
     clang) packages='clang g++|clang gcc-c++|clang gcc|clang gcc-c++' ;;
     cmake) packages='cmake|cmake|cmake|cmake' ;;
     ninja) packages='ninja-build|ninja-build|ninja|ninja' ;;
+    make) packages='make|make|make|make' ;;
     zprove) packages='nodejs npm|nodejs npm|nodejs npm|nodejs npm' ;;
     pkg-config) packages='pkgconf|pkgconf-pkg-config|pkgconf|/usr/bin/pkg-config' ;;
     binutils) packages='binutils-dev libiberty-dev|binutils-devel libiberty-devel|binutils|binutils-devel' ;;

@@ -1,6 +1,6 @@
 # Contributor images
 
-The Ubuntu 26.04 base contains the GCC and Ninja toolchain and dependencies
+The Ubuntu 26.04 base contains GCC, CMake, Ninja, GNU Make, and dependencies
 for foundation, REST, FIX, and AF_PACKET. The fixtures image adds TAP, the
 Go modules for the REST and gRPC peers, the gRPC protobuf generators, and the
 network benchmark tools. Both images record their installed distribution
