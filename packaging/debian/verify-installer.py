@@ -63,6 +63,7 @@ esac
         if scenario != "unattended":
             child.expect_exact("Clone directory [")
             child.sendline("")
+            child.expect_exact("The system-wide option installs the git package")
             child.expect_exact(GIT_SCOPE)
             child.sendline("no" if scenario == "decline" else "system")
         if scenario == "approve":

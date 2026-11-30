@@ -328,20 +328,35 @@ ensure() {
     printf '%s\n' 'Install the pinned protoc-gen-go and protoc-gen-go-grpc tools. See zgrpc/interop/README.md.' >&2
   fi
   [ "$install" != no ] || die 'provision these prerequisites or rerun interactively with setup-deps --install'
+  system_available=no
+  if detect_manager; then
+    system_available=yes
+    requested=$(
+      for capability in $missing; do
+        if [ "$capability" = zprove ] && have_node && have npm; then continue; fi
+        packages_for "$capability"
+      done | tr ' ' '\n' | sed '/^$/d' | sort -u
+    )
+  fi
+  needs_zprove=no
+  if printf '%s\n' "$missing" | grep -qx zprove; then needs_zprove=yes; fi
   scope=$install
   if [ "$scope" = yes ]; then
     if ! ( : </dev/tty ) 2>/dev/null; then
       die 'package installation requires a terminal for approval'
     fi
+    show_system_installation > /dev/tty
     printf 'Install missing prerequisites? [user/system/no] ' > /dev/tty
     IFS= read -r scope < /dev/tty || scope=
+  else
+    show_system_installation >&2
   fi
   case $scope in
     user)
       install_user_packages $missing
       ;;
     system|global)
-      install_system_packages $missing
+      install_system_packages
       ;;
     *) die 'package installation declined' ;;
   esac
@@ -429,21 +444,26 @@ install_user_packages() {
   fi
 }
 
-install_system_packages() {
-  detect_manager || die 'no supported distribution package manager is available'
-  have sudo || die 'sudo is unavailable. Install the listed packages and rerun setup-deps'
-  needs_zprove=no
-  requested=$(
-    for capability do
-      if [ "$capability" = zprove ] && have_node && have npm; then continue; fi
-      packages_for "$capability"
-    done | tr ' ' '\n' | sed '/^$/d' | sort -u
-  )
-  for capability do
-    [ "$capability" != zprove ] || needs_zprove=yes
-  done
+show_system_installation() {
+  if [ "$system_available" = no ]; then
+    printf '%s\n' 'System-wide installation requires a supported distribution package manager.'
+    return
+  fi
   if [ -n "$requested" ]; then
-    printf '%s would install:\n%s\n' "$manager" "$requested"
+    printf 'The system-wide option uses sudo %s to install:\n%s\n' "$manager" "$requested"
+    if [ "$manager" = apt-get ] && printf '%s\n' "$requested" | grep -qx libpcre3-dev; then
+      printf '%s\n' 'If APT lacks libpcre3-dev, the PCRE recipe may also install ca-certificates curl dpkg-dev file gcc make xz-utils.'
+    fi
+  fi
+  if [ "$needs_zprove" = yes ]; then
+    printf '%s\n' 'The system-wide option installs zprove under /usr/local using sudo npm.'
+  fi
+}
+
+install_system_packages() {
+  [ "$system_available" = yes ] || die 'no supported distribution package manager is available'
+  have sudo || die 'sudo is unavailable. Install the listed packages and rerun setup-deps'
+  if [ -n "$requested" ]; then
     case $manager in
       apt-get) install_debian_packages ;;
       dnf) sudo dnf install -y -- $requested ;;

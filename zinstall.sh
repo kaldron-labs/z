@@ -124,6 +124,7 @@ if ! git --version >/dev/null 2>&1; then
   if [ "$global_install" = yes ]; then
     scope=system
   elif [ "$interactive" = yes ]; then
+    printf '%s\n' 'The system-wide option installs the git package through the distribution package manager using sudo.' >&3
     printf 'Install missing Git? [user/system/no] ' >&3
     IFS= read -r scope <&3 || scope=
   else

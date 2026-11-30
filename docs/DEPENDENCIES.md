@@ -20,7 +20,8 @@ dependency check without prompts.
 For native Linux CMake builds, run `./scripts/setup-deps` with the component,
 profile, and suite selectors you intend to pass to CMake. It checks the
 required compiler, build tools, headers, libraries, and fixture programs.
-Add `--compiler clang` for Clang and `--install` for the scope prompt.
+Add `--compiler clang` for Clang and `--install` to review the system package
+list and choose an installation scope.
 If you use a custom SDK prefix, set `CMAKE_PREFIX_PATH` so setup and the build
 can discover it. Some optional interoperability fixtures and system headers
 may need to be provisioned manually as described below.
