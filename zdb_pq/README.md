@@ -141,10 +141,12 @@ table-ID length, exercising the namespace marker and SQL suffix budget.
 The integration target runs these programs serially because they share the
 configured database and its schema bootstrap.
 
-Both programs emit TAP and run through the module's `make test` target, which
-skips them unless `ZDB_MODULE` and `ZDB_CONNECT` are set. For memory checks:
+Build `zdb_pq-integration-tests` and run the `zdb_pq-integration` CTest label.
+CTest supplies the built PostgreSQL plugin. Set `ZDB_CONNECT` to exercise the
+database fixtures. For a direct memory check, use the same database connection
+and supply the plugin path yourself.
 
 ```sh
-./libtool --mode=execute valgrind --error-exitcode=99 --leak-check=full \
-  ./zdb_pq/itest/zdbsagatest
+ZDB_MODULE=/path/to/libZdbPQ.so ZDB_CONNECT='host=/tmp dbname=test' \
+  valgrind --error-exitcode=99 --leak-check=full "$ZBUILD/bin/zdbpqsagatest"
 ```

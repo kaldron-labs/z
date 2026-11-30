@@ -215,16 +215,24 @@ The default sizing is 2048 agents, 256 publishers per agent, 32 front ends and
 and telemetry capacity under a configured 4 GiB queue budget. Limits and
 scheduler-turn work are tunable in the native configuration.
 
-Build with `make -C ztc -j2`. Run `make -C ztc -j2 test`; set `ZDB_MODULE` to
-an available persistent store module to include the Zum/WSS process fixture.
-The fixture supplies a fresh `ZDB_CONNECT`. Unit and integration tests use
-source-tree executable wrappers; use `libtool exec` with diagnostic tools.
+Select the telemetry component and Ztc unit and integration suites. Build the
+suite targets, then run their CTest labels.
+
+```sh
+./zconfig.sh --components telemetry --test-modules ztc --integration-modules ztc \
+  --build-dir ../z-telemetry-build
+cmake --build ../z-telemetry-build --target ztc-unit-tests ztc-integration-tests
+ctest --test-dir ../z-telemetry-build -L '^ztc-(unit|integration)$' --output-on-failure
+```
+
+The Zum/WSS fixture supplies a SQLite plugin and a fresh `ZDB_CONNECT`.
+Run diagnostic tools against the binaries in the build tree's `bin/` directory.
 Set `ZTC_VALGRIND=1` to run both hub lifetimes in the process fixture under
 Memcheck. The fixture checks shutdown exit status and retains diagnostics on
 failure.
 
-Run the separate network workload with `ZTC_LOAD=1` and `ZDB_MODULE` set:
-`make -C ztc/itest -j2 test`. It provisions 2048 independent agent accounts,
+Run the network workload with `ZTC_LOAD=1 ctest --test-dir ../z-telemetry-build
+-R '^ztchub-routing$' --output-on-failure`. It provisions 2048 independent agent accounts,
 opens 32 clients with 32 subscriptions each, and sends 256 synthetic publisher
 records per subscription per second for three rounds. It checks source IDs,
 generations, ordering, exact delivery counts, and the maximum 200 ms scheduled

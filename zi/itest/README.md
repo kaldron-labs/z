@@ -1,8 +1,10 @@
 # Test residue helpers
 
 C++ tests use `ZiTestResidue` from `zi/test`. Python, shell, and Go tests use
-the helpers in this directory. Set `Z_LOGDIR` to choose the artifact root;
-otherwise it is the current directory. Each test creates an owned directory,
+the helpers in this directory. Set `Z_LOGDIR` to choose the artifact root.
+CTest and Make use the build tree's `logs` directory by default. When run
+directly with `Z_LOGDIR` unset, the helpers use the current directory.
+Each test creates an owned directory,
 removes it on success, and prints and retains it on failure. At most eight
 completed failed directories per test name are retained. Shared-memory names
 registered with a helper are unlinked on either outcome.
@@ -111,8 +113,8 @@ success. Use separate `Z_LOGDIR` roots for concurrent driver runs.
 1–3600). `Z_HASHTUNE_CHILD` supplies an optional instrumentation command
 prefix. The launcher kills and reaps timed-out children using the established
 heap harness process-group/job conventions. Use Valgrind only if needed to
-investigate observed corruption or crashes, through `libtool exec` and normal
-wrapper paths. Do not launch `.libs` binaries directly.
+investigate observed corruption or crashes. Pass the executable from the
+configured build tree's `bin/` directory directly to Valgrind.
 
 `make -C zi/itest test-examples` builds and runs all four multiplexer examples
 against real TCP/UDP peers. The fixtures use readiness pipes, exercise concurrent

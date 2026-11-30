@@ -9,8 +9,8 @@ cmake --build ../z-quic-integration --target zquic-integration-tests --parallel 
 ctest --test-dir ../z-quic-integration -L '^zquic-integration$' --output-on-failure
 ```
 
-For the Autotools baseline, build with `make -C zquic/itest -j8`, then run
-`make -C zquic/itest test`.
+From a configured Linux build, `make -C zquic/itest test` selects the same
+integration suite. Set `Z_BUILD_DIR` if the build uses a different directory.
 
 `zquictxqueuetest` uses real endpoints on ephemeral loopback ports. It checks
 FIFO datagram delivery through the common ZiTx completion path.
@@ -51,12 +51,12 @@ supported UDP behavior, and this does not identify a ZiTx defect. Native UDP out
 the full datagram or fail. Zi production code remains unchanged by this
 characterization, and the normal output tests never inject a short result.
 
-For a repeatable profiling sample after the combined ZiRx/Zquic repairs have
-both been built, run `./zquic/itest/zquictxqueuetest` and retain its TAP
-diagnostic line. For syscall/CPU profiling, run
-`./libtool --mode=execute perf stat -e task-clock,context-switches,cpu-migrations ./zquic/itest/zquictxqueuetest`
-where host perf permissions permit. Do not compare the measured debug drain
-turn with a release throughput result or infer protocol pacing from it.
+Run `../z-quic-integration/bin/zquictxqueuetest` and retain its TAP diagnostic
+line for a repeatable profiling sample. For syscall and CPU profiling, use
+`perf stat -e task-clock,context-switches,cpu-migrations ../z-quic-integration/bin/zquictxqueuetest`
+where host permissions permit. The measured debug drain turn describes this
+fixture's workload. Use a release workload for throughput comparisons and
+protocol measurements for pacing.
 Runtime output uses admission, congestion credit and bounded batching;
 `Pacer` remains a helper without runtime integration.
 

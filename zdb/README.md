@@ -831,9 +831,8 @@ DB's final shard drain can safely release tables.
 - [../zdb_pq/itest/zdbsagatest.cc](../zdb_pq/itest/zdbsagatest.cc): persistent backend
   restart/reconnect and saga recovery scenarios.
 
-Run the relevant binaries from the configured build tree. For debugging or memory
-checks, use `./libtool exec gdb ...` or `./libtool exec valgrind ...`; do not invoke
-`.libs` binaries directly.
+For debugging or memory checks, pass the executable from the configured
+build tree's `bin/` directory directly to `gdb` or `valgrind`.
 ## Repair2 performance fixture
 
 The `bench/` directory contains a shared workload header used by the existing
