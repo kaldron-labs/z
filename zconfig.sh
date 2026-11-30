@@ -9,7 +9,10 @@ unattended=no
 scope=
 need_scope=no
 skip_config_value=no
-configure_options=no
+prompt_compiler=yes
+prompt_build=yes
+prompt_components=yes
+prompt_profile=yes
 for arg do
   if [ "$skip_config_value" = yes ]; then skip_config_value=no; continue; fi
   if [ "$need_scope" = yes ]; then
@@ -17,8 +20,15 @@ for arg do
     arg=--scope=$arg
     need_scope=no
   fi
+  case ${arg%%=*} in
+    --compiler|-L) prompt_compiler=no ;;
+    --build|-d) prompt_build=no ;;
+    -D) prompt_compiler=no; prompt_build=no ;;
+    --components) prompt_components=no ;;
+    --profile) prompt_profile=no ;;
+  esac
   case $arg in
-    --) configure_options=yes; break ;;
+    --) break ;;
     -h|--help) cat "$source_root/scripts/zconfig-help.txt"; exit 0 ;;
     --non-interactive) unattended=yes ;;
     --scope) need_scope=yes ;;
@@ -33,33 +43,36 @@ for arg do
     --target|--compiler|-a|--architecture|--build|--build-dir|--toolchain|--build-tools-dir|\
     --prefix|--components|--disable-components|--profile|--test-modules|--integration-modules|\
     --interop-modules|--example-modules|--benchmark-modules)
-      configure_options=yes; skip_config_value=yes ;;
+      skip_config_value=yes ;;
     -g|--global|--global=*) printf 'zconfig: unknown option: %s\n' "$arg" >&2; exit 1 ;;
-    *) configure_options=yes ;;
   esac
 done
 if [ "$need_scope" = yes ]; then printf 'zconfig: --scope requires a value\n' >&2; exit 1; fi
 if [ "$unattended" = no ] && ( : </dev/tty ) 2>/dev/null; then
   exec 3<>/dev/tty
+  choose() { sh "$source_root/zinstall.sh" --select-z-choice "$@"; }
   if [ -z "$scope" ]; then
-    printf 'Dependency scope [local] (system/user/local): ' >&3
-    IFS= read -r scope <&3 || scope=
-    case $scope in
-      ''|system|user|local) ;;
-      *) printf 'zconfig: scope must be system, user, or local\n' >&2; exit 1 ;;
-    esac
+    scope=$(choose 'Dependency scope' local user system)
   fi
-  if [ "$configure_options" = no ]; then
-    printf 'Compiler [clang]: ' >&3
-    IFS= read -r compiler <&3 || compiler=
-    printf 'Build [release]: ' >&3
-    IFS= read -r build <&3 || build=
-    printf 'Components [foundation]: ' >&3
-    IFS= read -r components <&3 || components=
-    printf 'Profile [consumer]: ' >&3
-    IFS= read -r profile <&3 || profile=
-    set -- "--compiler=${compiler:-clang}" "--build=${build:-release}" \
-      "--components=${components:-foundation}" "--profile=${profile:-consumer}"
+  if [ "$prompt_compiler" = yes ]; then
+    compiler=$(choose 'Compiler' clang gcc)
+    set -- "--compiler=$compiler" "$@"
+  fi
+  if [ "$prompt_build" = yes ]; then
+    build=$(choose 'Build' release debug)
+    set -- "--build=$build" "$@"
+  fi
+  if [ "$prompt_components" = yes ]; then
+    components=$(choose 'Components' foundation networking packet sqlite telemetry identity custom)
+    if [ "$components" = custom ]; then
+      printf 'Component or bundle names (comma-separated): ' >&3
+      IFS= read -r components <&3
+    fi
+    set -- "--components=$components" "$@"
+  fi
+  if [ "$prompt_profile" = yes ]; then
+    profile=$(choose 'Profile' consumer contributor integration interoperability benchmark)
+    set -- "--profile=$profile" "$@"
   fi
   exec 3>&-
 fi

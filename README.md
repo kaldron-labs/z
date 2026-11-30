@@ -233,6 +233,10 @@ cmake --install build\clang-release
 ### Configure an existing checkout
 
 From the checkout, run `./zconfig.sh` on Linux or `.\zconfig.ps1` in PowerShell.
+In interactive menus, use Up/Down or Tab/Shift+Tab to move, Enter to select
+the highlighted choice, or a number to select immediately. Choose `custom`
+in the Components menu to enter a comma-separated list. Command-line options
+skip the corresponding prompts.
 Both installers and configuration scripts accept `--scope system` (`-s`),
 `--scope user` (`-u`), and `--scope local`. Use `--non-interactive` to
 suppress prompts. It uses local scope when no scope is supplied.

@@ -16,6 +16,63 @@ Clone Z into a new directory and configure it.
 '@
 }
 
+# The bootstrap also provides the menu to the checkout's zconfig.ps1.
+function Select-ZChoice([string] $Title, [string[]] $Choices) {
+    $selected = 0
+    $cursorMenu = ![Console]::IsOutputRedirected -and [Console]::BufferWidth -ge 24
+    Write-Host $Title
+    if ($cursorMenu) {
+        Write-Host '  Up/Down or Tab/Shift+Tab to move'
+        Write-Host '  Enter or a number to select'
+    }
+    for ($i = 0; $i -lt $Choices.Count; ++$i) {
+        $marker = if ($i -eq $selected) { '>' } else { ' ' }
+        Write-Host ("{0} {1}. {2}" -f $marker, ($i + 1), $Choices[$i])
+    }
+    if ($cursorMenu) {
+        $bottom = [Console]::CursorTop
+        $first = $bottom - $Choices.Count
+        while ($true) {
+            $key = [Console]::ReadKey($true)
+            if ($key.Key -eq 'Enter') { break }
+            if ($key.Key -eq 'Escape') { throw 'Selection cancelled' }
+            $number = [int] $key.KeyChar - [int][char]'0'
+            if ($number -ge 1 -and $number -le $Choices.Count) {
+                $selected = $number - 1
+                break
+            }
+            $previous = $selected
+            if ($key.Key -eq 'UpArrow' -or ($key.Key -eq 'Tab' -and ($key.Modifiers -band [ConsoleModifiers]::Shift))) {
+                $selected = ($selected + $Choices.Count - 1) % $Choices.Count
+            } elseif ($key.Key -in 'DownArrow', 'Tab') {
+                $selected = ($selected + 1) % $Choices.Count
+            } else { continue }
+            [Console]::SetCursorPosition(0, $first + $previous)
+            [Console]::Write(' ')
+            [Console]::SetCursorPosition(0, $first + $selected)
+            [Console]::Write('>')
+            [Console]::SetCursorPosition(0, $bottom)
+        }
+    } else {
+        do {
+            $answer = Read-Host 'Enter a number [1]'
+            if (!$answer) { break }
+            if ($answer -cmatch '^[1-9]$' -and [int] $answer -le $Choices.Count) {
+                $selected = [int] $answer - 1
+                break
+            }
+        } while ($true)
+    }
+    Write-Host "${Title}: $($Choices[$selected])"
+    return $Choices[$selected]
+}
+
+if ($args.Count -gt 0 -and $args[0] -ceq '--select-z-choice') {
+    if ($args.Count -lt 3 -or $args.Count -gt 11) { throw 'A menu requires a title and one to nine choices' }
+    Select-ZChoice $args[1] $args[2..($args.Count - 1)]
+    return
+}
+
 function Find-ZGit {
     $candidates = @((Get-Command git.exe -CommandType Application -All -ErrorAction SilentlyContinue).Source)
     foreach ($scope in 'HKCU:', 'HKLM:') {
@@ -75,6 +132,7 @@ function Install-ZGit([string] $Tools) {
 }
 
 $destination = './z'
+$promptDirectory = $true
 $depth = '1'
 $compiler = ''
 $position = 0
@@ -98,6 +156,7 @@ try {
             }
             if ($arg.StartsWith('--directory=', [StringComparison]::Ordinal)) {
                 $destination = $arg.Substring(12)
+                $promptDirectory = $false
                 continue
             }
             if ($arg.StartsWith('--depth=', [StringComparison]::Ordinal)) {
@@ -117,7 +176,7 @@ try {
             if ($arg -like '-*') { throw "unknown option: $arg" }
         }
         switch ($position++) {
-            0 { $destination = $arg }
+            0 { $destination = $arg; $promptDirectory = $false }
             1 { $depth = $arg }
             default { throw 'too many arguments' }
         }
@@ -140,9 +199,11 @@ try {
         }
     }
     if (!$unattended -and ![Console]::IsInputRedirected) {
-        $edited = Read-Host "Clone directory [$destination]"
-        if ($edited) { $destination = $edited }
-        if (!$scope) { $scope = Read-Host 'Dependency scope [local] (system/user/local)' }
+        if ($promptDirectory) {
+            $edited = Read-Host "Clone directory [$destination]"
+            if ($edited) { $destination = $edited }
+        }
+        if (!$scope) { $scope = Select-ZChoice 'Dependency scope' @('local', 'user', 'system') }
     }
     if (!$scope) { $scope = 'local' }
     if ($scope -cnotin 'system', 'user', 'local') { throw 'scope must be system, user, or local' }

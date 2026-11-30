@@ -6,7 +6,6 @@ import sys
 import pexpect
 
 
-SCOPE = "Dependency scope [local] (system/user/local): "
 CHECK_MISSING = """
 for tool in git gcc clang cmake ninja make; do
     if command -v "$tool"; then exit 1; fi
@@ -34,6 +33,7 @@ reject_argument 'unknown option: -g' -g
 def exercise(image, work, scenario):
     args = ["run", "--rm", "-it", "--memory", "4g", "--memory-swap", "4g",
             "--volume", f"{work}:/input:ro", "--workdir", "/home/ubuntu",
+            "--env", "TERM=xterm",
             "--env", "GIT_CONFIG_COUNT=2",
             "--env", "GIT_CONFIG_KEY_0=url.file:///input/repository.git.insteadOf",
             "--env", "GIT_CONFIG_VALUE_0=https://github.com/kaldron-labs/z",
@@ -80,21 +80,34 @@ esac
     child.logfile_read = sys.stdout
     try:
         if scenario != "unattended":
-            child.expect_exact("Clone directory [")
-            child.sendline("")
-            child.expect_exact(SCOPE)
-            child.sendline("invalid" if scenario == "decline" else "system")
+            child.expect_exact(["> 1. local", "Clone directory ["])
+            if scenario == "approve":
+                if child.match != "> 1. local":
+                    raise AssertionError("The installer prompted for an explicit checkout directory")
+            else:
+                if child.match != "Clone directory [":
+                    raise AssertionError("The installer skipped the default checkout directory prompt")
+                child.sendline("")
+                child.expect_exact("> 1. local")
+            child.send("\x1b" if scenario == "decline" else "\x1b[A\r")
         if scenario == "approve":
-            for prompt, answer in (("Compiler [clang]: ", ""), ("Build [release]: ", ""),
-                                   ("Components [foundation]: ", "foundation,sqlite"),
-                                   ("Profile [consumer]: ", "")):
-                child.expect_exact(prompt)
-                child.sendline(answer)
+            child.expect_exact("> 1. clang")
+            child.send("\x1b[B")
+            child.expect_exact("> 2. gcc")
+            child.send("\x1b[Z\r")
+            child.expect_exact("> 1. release")
+            child.send("\r")
+            child.expect_exact("7. custom")
+            child.send("7")
+            child.expect_exact("Component or bundle names (comma-separated): ")
+            child.sendline("foundation,sqlite")
+            child.expect_exact("> 1. consumer")
+            child.send("1")
             child.expect(pexpect.EOF)
         else:
             diagnostic = {
                 "unattended": "scope must be system, user, or local",
-                "decline": "scope must be system, user, or local",
+                "decline": "Selection cancelled.",
                 "unavailable": "APT could not refresh its package index.",
             }[scenario]
             child.expect_exact(diagnostic)

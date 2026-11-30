@@ -23,6 +23,102 @@ invalid_arguments() {
   die "$1"
 }
 
+# The bootstrap also provides the menu to the checkout's zconfig.sh.
+# Only the selected value is written to stdout.
+select_z_choice() (
+  title=$1
+  shift
+  count=$#
+  selected=1
+  exec 3<>/dev/tty
+
+  draw_choices() {
+    index=0
+    for choice do
+      index=$((index + 1))
+      if [ "$index" -eq "$selected" ]; then marker='>'; else marker=' '; fi
+      printf '%s %s. %s\n' "$marker" "$index" "$choice" >&3
+    done
+  }
+
+  columns=$(stty size <&3) || exit 1
+  columns=${columns#* }
+  if [ "${TERM:-dumb}" = dumb ] || { [ "$columns" -gt 0 ] && [ "$columns" -lt 40 ]; }; then
+    printf '%s\n' "$title" >&3
+    draw_choices "$@"
+    while :; do
+      printf 'Enter a number [1]: ' >&3
+      IFS= read -r key <&3 || exit 1
+      case $key in
+        '') break ;;
+        [1-9]) if [ "$key" -le "$count" ]; then selected=$key; break; fi ;;
+      esac
+    done
+  else
+    saved_tty=$(stty -g <&3) || exit 1
+    trap 'stty "$saved_tty" <&3' EXIT
+    trap 'exit 129' HUP
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    stty -icanon -echo min 1 time 0 <&3 || exit 1
+    esc=$(printf '\033')
+    tab=$(printf '\t')
+    eof=$(printf '\004')
+    newline='
+'
+    # Preserve an Enter byte through command substitution.
+    read_key() {
+      key=$(dd bs=1 count=1 <&3 2>/dev/null && printf '.') || exit 1
+      key=${key%.}
+    }
+
+    printf '%s\n  ↑/↓ or Tab/Shift+Tab to move\n  Enter or a number to select\n' "$title" >&3
+    draw_choices "$@"
+    while :; do
+      read_key
+      if [ "$key" = "$esc" ]; then
+        # A lone Escape cancels. Allow time for the rest of a terminal key sequence.
+        stty min 0 time 1 <&3 || exit 1
+        read_key
+        case $key in
+          '')
+            printf 'Selection cancelled.\n' >&3
+            exit 1 ;;
+          '['|O)
+            while :; do
+              read_key
+              case $key in [0-9]|';'|'?') continue ;; *) break ;; esac
+            done
+            case $key in A|Z) key=up ;; B) key=down ;; *) key=ignored ;; esac ;;
+          *) key=ignored ;;
+        esac
+        stty min 1 time 0 <&3 || exit 1
+      fi
+      case $key in
+        "$newline") break ;;
+        ''|"$eof") exit 1 ;;
+        [1-9]) if [ "$key" -le "$count" ]; then selected=$key; break; fi ;;
+        up) selected=$(( (selected + count - 2) % count + 1 )) ;;
+        down|"$tab") selected=$((selected % count + 1)) ;;
+        *) continue ;;
+      esac
+      printf '\033[%sA\r\033[J' "$count" >&3
+      draw_choices "$@"
+    done
+    printf '\033[%sA\r\033[J' "$((count + 3))" >&3
+  fi
+  shift "$((selected - 1))"
+  printf '%s: %s\n' "$title" "$1" >&3
+  printf '%s\n' "$1"
+)
+
+if [ "${1-}" = --select-z-choice ]; then
+  shift
+  [ "$#" -ge 2 ] && [ "$#" -le 10 ] || die 'a menu requires a title and one to nine choices'
+  select_z_choice "$@"
+  exit $?
+fi
+
 # Keep this predicate in sync with zconfig. Both scripts run independently.
 find_source_root() {
   root_candidate=$(pwd -P) || return 1
@@ -66,6 +162,7 @@ install_system_git() {
 }
 
 destination=./z
+prompt_directory=yes
 depth=1
 compiler=
 position=0
@@ -88,7 +185,7 @@ while [ "$#" -gt 0 ]; do
         shift ;;
     esac
     case $arg in
-      --directory=*) destination=${arg#*=}; continue ;;
+      --directory=*) destination=${arg#*=}; prompt_directory=no; continue ;;
       --depth=*) depth=${arg#*=}; continue ;;
       --compiler=*) compiler=${arg#*=}; case $compiler in gcc|clang) ;; *) invalid_arguments 'compiler must be gcc or clang' ;; esac; continue ;;
       --scope=*)
@@ -99,7 +196,7 @@ while [ "$#" -gt 0 ]; do
     esac
   fi
   case $position in
-    0) destination=$arg; position=1 ;;
+    0) destination=$arg; prompt_directory=no; position=1 ;;
     1) depth=$arg; position=2 ;;
     *) invalid_arguments 'too many arguments' ;;
   esac
@@ -121,22 +218,23 @@ interactive=no
 if [ "$unattended" = no ] && ( : </dev/tty ) 2>/dev/null; then
   exec 3<>/dev/tty
   interactive=yes
-  printf 'Clone directory [%s]: ' "$destination" >&3
-  if IFS= read -r edited <&3 && [ -n "$edited" ]; then
-    destination=$edited
+  if [ "$prompt_directory" = yes ]; then
+    printf 'Clone directory [%s]: ' "$destination" >&3
+    if IFS= read -r edited <&3 && [ -n "$edited" ]; then
+      destination=$edited
+    fi
   fi
 fi
 
 if [ "$interactive" = yes ] && [ -z "$scope" ]; then
-  printf 'Dependency scope [local] (system/user/local): ' >&3
-  IFS= read -r scope <&3 || scope=
+  scope=$(select_z_choice 'Dependency scope' local user system) || exit 1
 fi
 scope=${scope:-local}
 case $scope in system|user|local) ;; *) invalid_arguments 'scope must be system, user, or local' ;; esac
 
 # A relative path that starts with a dash must still be a directory operand.
 case $destination in
-  /*) clone_path=$destination ;;
+  /*|./*|../*) clone_path=$destination ;;
   *) clone_path=./$destination ;;
 esac
 [ ! -e "$clone_path" ] && [ ! -L "$clone_path" ] ||

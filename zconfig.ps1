@@ -4,10 +4,13 @@ $sourceRoot = $PSScriptRoot
 $unattended = $false
 $scope = ''
 $options = @($args)
-$configureOptions = $false
+$promptCompiler = $true
+$promptBuild = $true
+$promptComponents = $true
+$promptProfile = $true
 for ($i = 0; $i -lt $options.Count; ++$i) {
     $argument = [string] $options[$i]
-    if ($argument -ceq '--') { $configureOptions = $true; break }
+    if ($argument -ceq '--') { break }
     if ($argument -cin @('-h', '--help')) {
         Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/zconfig-help.txt')
         exit 0
@@ -33,7 +36,15 @@ for ($i = 0; $i -lt $options.Count; ++$i) {
         [Console]::Error.WriteLine("zconfig: unknown option: $argument")
         exit 1
     } else {
-        $configureOptions = $true
+        switch -CaseSensitive ($argument.Split('=')[0]) {
+            '--compiler' { $promptCompiler = $false }
+            '-L' { $promptCompiler = $false }
+            '--build' { $promptBuild = $false }
+            '-d' { $promptBuild = $false }
+            '-D' { $promptCompiler = $false; $promptBuild = $false }
+            '--components' { $promptComponents = $false }
+            '--profile' { $promptProfile = $false }
+        }
         if ($argument -cmatch '^(-a|--(target|compiler|architecture|build|build-dir|toolchain|build-tools-dir|prefix|components|disable-components|profile|test-modules|integration-modules|interop-modules|example-modules|benchmark-modules))$') {
             ++$i
         }
@@ -41,32 +52,12 @@ for ($i = 0; $i -lt $options.Count; ++$i) {
 }
 
 $interactive = !$unattended -and ![Console]::IsInputRedirected
-if ($interactive -and !$scope) {
-    $scope = Read-Host 'Dependency scope [local] (system/user/local)'
-    if ($scope -and $scope -cnotin 'system', 'user', 'local') {
-        [Console]::Error.WriteLine('zconfig: scope must be system, user, or local')
-        exit 1
-    }
-}
-if (!$scope) { $scope = 'local' }
-if ($interactive -and !$configureOptions) {
-    $compiler = Read-Host 'Compiler [clang]'
-    $build = Read-Host 'Build [release]'
-    $components = Read-Host 'Components [foundation]'
-    $profile = Read-Host 'Profile [consumer]'
-    if ($compiler) { $options += "--compiler=$compiler" }
-    if ($build) { $options += "--build=$build" }
-    if ($components) { $options += "--components=$components" }
-    if ($profile) { $options += "--profile=$profile" }
-}
-
 $setup = Join-Path $sourceRoot 'scripts/setup-windows-tools.ps1'
 $cache = $env:Z_DEPENDENCY_CACHE
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("z-configure-" + [Guid]::NewGuid().ToString('N'))
 if (!$cache) { $cache = Join-Path $scratch archives }
 $setupOptions = @{
     Cache = $cache
-    Scope = $scope
     PreferInstalled = $true
 }
 $savedZprove = $env:ZPROVE_JS
@@ -75,6 +66,29 @@ $savedPython = $env:Z_DEPENDENCY_PYTHON
 $env:Z_DEPENDENCY_PYTHON = ''
 $env:Z_DEPENDENCY_PATH = ''
 try {
+    if ($interactive) {
+        $menu = Join-Path $sourceRoot 'zinstall.ps1'
+        if (!$scope) { $scope = & $menu --select-z-choice 'Dependency scope' local user system }
+        if ($promptCompiler) {
+            $compiler = & $menu --select-z-choice 'Compiler' clang gcc
+            $options = @("--compiler=$compiler") + $options
+        }
+        if ($promptBuild) {
+            $build = & $menu --select-z-choice 'Build' release debug
+            $options = @("--build=$build") + $options
+        }
+        if ($promptComponents) {
+            $components = & $menu --select-z-choice 'Components' foundation networking sqlite telemetry identity custom
+            if ($components -ceq 'custom') { $components = Read-Host 'Component or bundle names (comma-separated)' }
+            $options = @("--components=$components") + $options
+        }
+        if ($promptProfile) {
+            $profile = & $menu --select-z-choice 'Profile' consumer contributor integration interoperability benchmark
+            $options = @("--profile=$profile") + $options
+        }
+    }
+    if (!$scope) { $scope = 'local' }
+    $setupOptions.Scope = $scope
     & $setup @setupOptions -Tools @('cmake')
 
     [void] [IO.Directory]::CreateDirectory($scratch)
