@@ -515,9 +515,9 @@ jobs:
           $systemPath = "$env:SystemRoot\System32;$env:SystemRoot"
           $tools = @('cmake', 'ninja', 'gcc')
           $env:PATH = $systemPath
-          ./scripts/setup-windows-tools.ps1 -Cache $cache -FixtureInstallRoot (Join-Path $cache tools) -Tools $tools -Components http -TestModules zhttp,zm
+          ./scripts/setup-windows-tools.ps1 -Cache $cache -FixtureInstallRoot (Join-Path $cache tools) -Tools $tools -Components http -TestModules zhttp,zm,zi
           $env:PATH = $systemPath
-          ./scripts/setup-windows-tools.ps1 -Cache $cache -FixtureInstallRoot (Join-Path $cache tools) -Tools $tools -Components http -TestModules zhttp,zm -Offline
+          ./scripts/setup-windows-tools.ps1 -Cache $cache -FixtureInstallRoot (Join-Path $cache tools) -Tools $tools -Components http -TestModules zhttp,zm,zi -Offline
           if (Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue) {
               throw 'Git is available on PATH during Windows source archive qualification'
           }
@@ -525,13 +525,13 @@ jobs:
           $env:Z_DEPENDENCY_CACHE = $cache
           $build = Join-Path $env:RUNNER_TEMP 'z source-build/mingw-release'
           Invoke-Native './zconfig.ps1' @('--non-interactive', '--compiler', 'gcc',
-              '--components', 'http', '--test-modules', 'zhttp;zm', '--build-dir', $build)
+              '--components', 'http', '--test-modules', 'zhttp;zm;zi', '--build-dir', $build)
           Invoke-Native cmake.exe @('--build', '--preset', 'mingw-release', '--parallel', '1')
           Invoke-Native cmake.exe @('--build', '--preset', 'mingw-release', '--parallel', '1',
-              '--target', 'zhttp-unit-tests', 'ZmThreadExitTest', 'ZmBTTest')
+              '--target', 'zhttp-unit-tests', 'ZmThreadExitTest', 'ZmBTTest', 'ZiMxStopTest')
           Remove-Item Env:Z_LOGDIR -ErrorAction SilentlyContinue
           Invoke-Native ctest.exe @('--preset', 'mingw-release', '-L', '^zhttp-unit$', '--output-on-failure')
-          Invoke-Native ctest.exe @('--preset', 'mingw-release', '-R', '^Zm(ThreadExit|BT)Test$', '--output-on-failure')
+          Invoke-Native ctest.exe @('--preset', 'mingw-release', '-R', '^(Zm(ThreadExit|BT)Test|ZiMxStopTest)$', '--output-on-failure')
           if (Get-ChildItem -LiteralPath (Join-Path $build 'logs') -Directory -Filter 'work-*') {
               throw 'Successful Windows tests retained TAP working directories'
           }

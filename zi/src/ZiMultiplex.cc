@@ -706,7 +706,12 @@ void ZiMultiplex::pluginStarted(ZiMxPlugin::StartResult result)
 
 bool ZiMultiplex::stop()
 {
+#ifdef _WIN32
+  // Pair the IOCP wake with a poll so shutdown can drain cancellations.
+  wakeRx();
+#else
   wake();
+#endif
   return ZmScheduler::stop();
 }
 
