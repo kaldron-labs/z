@@ -168,9 +168,10 @@ jobs:
           version=$(cat VERSION)
           work="$RUNNER_TEMP/make qualification"
           mkdir -p "$work/source" "$work/output"
+          sudo chown 65534:65534 "$work/output"
           tar -xf "$RUNNER_TEMP/release/zof-$version.tar.xz" --strip-components=1 -C "$work/source"
           docker run --rm --network none --read-only --tmpfs /tmp:rw,exec,size=512m \
-            --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            --user nobody --env HOME=/tmp \
             --volume "$work/source:/opt/z/read only source:ro" --workdir '/opt/z/read only source' \
             --volume "$work/output:/work" "zof-fixtures:$version" sh -ec '
               unset Z_LOGDIR
@@ -179,7 +180,9 @@ jobs:
               ./zconfig.sh --non-interactive --components foundation --build-dir "$Z_BUILD_DIR"
               make -j1
               make
-              test -z "$(find "$Z_BUILD_DIR/bin" -name "*Test" -type f -print)"
+              if [ -d "$Z_BUILD_DIR/bin" ]; then
+                test -z "$(find "$Z_BUILD_DIR/bin" -name "*Test" -type f -print)"
+              fi
               make -j1 test
               make -j1 itest
               make -j1 -C zi itest
