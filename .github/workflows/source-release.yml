@@ -511,9 +511,9 @@ jobs:
           $systemPath = "$env:SystemRoot\System32;$env:SystemRoot"
           $tools = @('cmake', 'ninja', 'gcc')
           $env:PATH = $systemPath
-          ./scripts/setup-windows-tools.ps1 -Cache $cache -Tools $tools -Components http -TestModules zhttp,zm
+          ./scripts/setup-windows-tools.ps1 -Cache $cache -FixtureInstallRoot (Join-Path $cache tools) -Tools $tools -Components http -TestModules zhttp,zm
           $env:PATH = $systemPath
-          ./scripts/setup-windows-tools.ps1 -Cache $cache -Tools $tools -Components http -TestModules zhttp,zm -Offline
+          ./scripts/setup-windows-tools.ps1 -Cache $cache -FixtureInstallRoot (Join-Path $cache tools) -Tools $tools -Components http -TestModules zhttp,zm -Offline
           if (Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue) {
               throw 'Git is available on PATH during Windows source archive qualification'
           }
@@ -565,17 +565,18 @@ jobs:
           $systemPath = "$env:SystemRoot\System32;$env:SystemRoot"
           $env:PATH = $systemPath
           $env:Z_DEPENDENCY_CACHE = Join-Path $env:RUNNER_TEMP 'z dependency cache'
+          $env:ProgramFiles = Join-Path $env:RUNNER_TEMP 'fixture Program Files'
           Set-Location -LiteralPath (Join-Path $env:RUNNER_TEMP 'z source')
           $components = 'sqlite;db_pq;gtk'
           $onlineBuild = Join-Path $env:RUNNER_TEMP 'optional SDKs online'
-          ./zconfig.ps1 --components $components --build-dir $onlineBuild
+          ./zconfig.ps1 --global --components $components --build-dir $onlineBuild
           if ($LASTEXITCODE) { throw 'Could not configure with the downloaded optional SDKs' }
 
           $env:PATH = $systemPath
           Remove-Item Env:CMAKE_PREFIX_PATH, Env:PKG_CONFIG_PATH, Env:PKG_CONFIG -ErrorAction SilentlyContinue
           $offlineBuild = Join-Path $env:RUNNER_TEMP 'optional SDKs offline'
           ./zconfig.ps1 --non-interactive --components $components --build-dir $offlineBuild
-          if ($LASTEXITCODE) { throw 'Could not configure from the cached optional SDKs' }
+          if ($LASTEXITCODE) { throw 'Could not configure with the installed optional SDKs' }
 
           $probe = Join-Path $env:RUNNER_TEMP 'optional SDK consumer'
           cmake -S packaging/tests/windows-dependencies -B $probe -G Ninja -DCMAKE_C_COMPILER=gcc
@@ -589,17 +590,18 @@ jobs:
           $reuseBuild = Join-Path $env:RUNNER_TEMP 'existing SDKs'
           ./zconfig.ps1 --non-interactive --components $components --build-dir $reuseBuild
           if ($LASTEXITCODE) { throw 'Could not configure with the current tools and SDKs' }
-          if (Get-ChildItem -LiteralPath $env:Z_DEPENDENCY_CACHE -File -Recurse) {
+          if (Test-Path -LiteralPath $env:Z_DEPENDENCY_CACHE) {
               throw 'Configuration duplicated an installed tool or SDK'
           }
 
           $cache = Join-Path $env:RUNNER_TEMP 'z dependency cache'
           $env:PATH = $systemPath
           Remove-Item Env:CMAKE_PREFIX_PATH, Env:PKG_CONFIG_PATH, Env:PKG_CONFIG -ErrorAction SilentlyContinue
-          ./scripts/setup-windows-tools.ps1 -Cache $cache -Tools cmake,ninja,gcc -Components sqlite,db_pq -Offline
+          ./scripts/setup-windows-tools.ps1 -Cache $cache -FixtureInstallRoot (Join-Path $cache tools) -Tools cmake,ninja,gcc -Components sqlite,db_pq -Offline
           $work = Join-Path $env:RUNNER_TEMP 'partial GTK'
           $preinstalled = Join-Path $work 'installed SDK'
-          $env:Z_DEPENDENCY_CACHE = Join-Path $work 'managed dependencies'
+          $env:ProgramFiles = Join-Path $work 'fixture Program Files'
+          $env:Z_DEPENDENCY_CACHE = Join-Path $work archives
           $downloads = Join-Path $env:Z_DEPENDENCY_CACHE downloads
           [void] [IO.Directory]::CreateDirectory($preinstalled)
           [void] [IO.Directory]::CreateDirectory($downloads)
@@ -615,9 +617,9 @@ jobs:
               }
           }
           $env:PKG_CONFIG_PATH = "$(Join-Path $preinstalled 'lib/pkgconfig');$env:PKG_CONFIG_PATH"
-          ./zconfig.ps1 --non-interactive --components $components --build-dir (Join-Path $work build)
+          ./zconfig.ps1 --global --components $components --build-dir (Join-Path $work build)
           if ($LASTEXITCODE) { throw 'Could not configure with the partially installed GTK SDK' }
-          if (Get-ChildItem -LiteralPath (Join-Path $env:Z_DEPENDENCY_CACHE tools) -Recurse -File |
+          if (Get-ChildItem -LiteralPath (Join-Path $env:ProgramFiles 'Portable Tools') -Recurse -File |
               Where-Object { $_.Name -like '*libpng*' -or $_.Name -like '*pixman*' }) {
               throw 'Configuration duplicated an installed GTK package'
           }
@@ -636,10 +638,11 @@ jobs:
           Remove-Item Env:CMAKE_PREFIX_PATH, Env:PKG_CONFIG_PATH, Env:PKG_CONFIG -ErrorAction SilentlyContinue
           Set-Location -LiteralPath (Join-Path $env:RUNNER_TEMP 'z source')
           $cache = Join-Path $env:RUNNER_TEMP 'z dependency cache'
-          ./scripts/setup-windows-tools.ps1 -Cache $cache -Tools cmake,ninja,gcc -Offline
+          ./scripts/setup-windows-tools.ps1 -Cache $cache -FixtureInstallRoot (Join-Path $cache tools) -Tools cmake,ninja,gcc -Offline
           $work = Join-Path $env:RUNNER_TEMP 'partial foundation'
           $preinstalled = Join-Path $work 'installed SDK'
-          $env:Z_DEPENDENCY_CACHE = Join-Path $work 'managed dependencies'
+          $env:ProgramFiles = Join-Path $work 'fixture Program Files'
+          $env:Z_DEPENDENCY_CACHE = Join-Path $work archives
           $downloads = Join-Path $env:Z_DEPENDENCY_CACHE downloads
           [void] [IO.Directory]::CreateDirectory($preinstalled)
           [void] [IO.Directory]::CreateDirectory($downloads)
@@ -656,9 +659,9 @@ jobs:
           }
           $env:PATH = "$(Join-Path $preinstalled bin);$env:PATH"
           $env:CMAKE_PREFIX_PATH = $preinstalled
-          ./zconfig.ps1 --non-interactive --components foundation --build-dir (Join-Path $work build)
+          ./zconfig.ps1 --global --components foundation --build-dir (Join-Path $work build)
           if ($LASTEXITCODE) { throw 'Could not fill the missing foundation dependencies' }
-          if (Get-ChildItem -LiteralPath (Join-Path $env:Z_DEPENDENCY_CACHE tools) -Recurse -File |
+          if (Get-ChildItem -LiteralPath (Join-Path $env:ProgramFiles 'Portable Tools') -Recurse -File |
               Where-Object { $_.Name -like '*hwloc*' -or $_.Name -eq 'pkgconf.exe' }) {
               throw 'Configuration duplicated an installed foundation package'
           }
@@ -674,10 +677,11 @@ jobs:
           $systemPath = "$env:SystemRoot\System32;$env:SystemRoot"
           $env:PATH = $systemPath
           $env:Z_DEPENDENCY_CACHE = Join-Path $env:RUNNER_TEMP 'z dependency cache'
+          $env:ProgramFiles = Join-Path $env:RUNNER_TEMP 'fixture Program Files'
           Set-Location -LiteralPath (Join-Path $env:RUNNER_TEMP 'z source')
           $build = Join-Path $env:RUNNER_TEMP 'clang build'
           $selection = @('--compiler=clang', '--components=zu', '--test-modules=zu', '--build-dir', $build)
-          Invoke-Native './zconfig.ps1' $selection
+          Invoke-Native './zconfig.ps1' ($selection + '--global')
           $env:PATH = $systemPath
           Invoke-Native './zconfig.ps1' ($selection + '--non-interactive')
           Invoke-Native cmake.exe @('--build', $build, '--parallel', '1', '--target', 'ZuHashTest', 'ZuUTFTest')

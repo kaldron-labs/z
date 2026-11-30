@@ -72,7 +72,7 @@ try {
     $env:CMAKE_PREFIX_PATH = ''
     $env:PKG_CONFIG = ''
     $env:PKG_CONFIG_PATH = ''
-    & (Join-Path $root 'scripts/setup-windows-tools.ps1') -Cache $Cache `
+    & (Join-Path $root 'scripts/setup-windows-tools.ps1') -Cache $Cache -FixtureInstallRoot (Join-Path $Cache tools) `
         -Tools @('cmake', 'ninja', 'gcc') -Components @('http') -Offline
     $env:PATH = "$(Join-Path $sdk bin);$env:PATH"
     $env:CMAKE_PREFIX_PATH = "$sdk;$env:CMAKE_PREFIX_PATH"

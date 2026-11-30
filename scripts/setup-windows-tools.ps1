@@ -1,6 +1,7 @@
 param(
     [Parameter(Mandatory = $true)]
     [string] $Cache,
+    [string] $FixtureInstallRoot,
     [ValidateSet('git', 'cmake', 'ninja', 'gcc', 'clang', 'perl', 'node')]
     [string[]] $Tools = @('git', 'cmake', 'ninja', 'gcc'),
     [string[]] $Components,
@@ -10,7 +11,10 @@ param(
     [switch] $TLS,
     [switch] $Brotli,
     [switch] $Offline,
-    [switch] $PreferInstalled
+    [switch] $PreferInstalled,
+    [switch] $Interactive,
+    [switch] $InstalledOnly,
+    [switch] $GlobalInstall
 )
 
 $ErrorActionPreference = 'Stop'
@@ -20,9 +24,40 @@ $lockPath = Join-Path $PSScriptRoot '../packaging/dependencies/windows-tools.jso
 $lock = Get-Content -Raw -LiteralPath $lockPath | ConvertFrom-Json
 $Cache = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Cache)
 $downloads = Join-Path $Cache downloads
-$installs = Join-Path $Cache tools
-[void] [IO.Directory]::CreateDirectory($downloads)
-[void] [IO.Directory]::CreateDirectory($installs)
+$scopeRoots = @{
+    user = Join-Path $env:LOCALAPPDATA 'Programs/Portable Tools'
+    system = Join-Path $env:ProgramFiles 'Portable Tools'
+}
+if (!$Interactive -and !$InstalledOnly -and !$GlobalInstall -and !$FixtureInstallRoot) {
+    throw 'Specify an installation scope or a release fixture installation directory.'
+}
+
+function Select-ZInstallDirectory([string] $Description) {
+    if ($InstalledOnly) { throw "$Description is required. Install it or rerun configuration interactively." }
+    if ($GlobalInstall) { return $scopeRoots.system }
+    if (!$Interactive) { return $FixtureInstallRoot }
+    $scope = Read-Host "Install missing ${Description}? [user/system/no]"
+    if ($scope -eq 'global') { $scope = 'system' }
+    if ($scope -notin 'user', 'system') { throw "$Description installation declined" }
+    return $scopeRoots[$scope]
+}
+
+function Add-ZSdkPrefix([string] $Sdk) {
+    $bin = Join-Path $Sdk bin
+    if (($env:PATH -split ';') -notcontains $bin) { $env:PATH = "$env:PATH;$bin" }
+    $env:CMAKE_PREFIX_PATH = ((@($env:CMAKE_PREFIX_PATH -split ';') + $Sdk) |
+        Where-Object { $_ } | Select-Object -Unique) -join ';'
+    $env:PKG_CONFIG_PATH = ((@($env:PKG_CONFIG_PATH -split ';') + (Join-Path $Sdk 'lib/pkgconfig')) |
+        Where-Object { $_ } | Select-Object -Unique) -join ';'
+}
+
+if ($Interactive -or $InstalledOnly -or $GlobalInstall) {
+    foreach ($root in $scopeRoots.user, $scopeRoots.system) {
+        foreach ($sdk in @(Get-ChildItem -LiteralPath $root -Directory -Filter 'ucrt-*' -ErrorAction SilentlyContinue)) {
+            Add-ZSdkPrefix $sdk.FullName
+        }
+    }
+}
 
 function Save-ZArchive($Name, $Pin) {
     $extension = [IO.Path]::GetExtension(([Uri] $Pin.url).AbsolutePath)
@@ -33,6 +68,7 @@ function Save-ZArchive($Name, $Pin) {
         }
     } else {
         if ($Offline) { throw "Missing cached archive for $Name at $archive" }
+        [void] [IO.Directory]::CreateDirectory($downloads)
         $download = Join-Path $downloads ([Guid]::NewGuid().ToString('N'))
         try {
             Write-Host "Downloading $Name"
@@ -79,8 +115,19 @@ function Set-ZGccManifestSpec([string] $Gcc) {
 }
 
 function Find-ZInstalledTool([string] $Name) {
-    :candidates foreach ($candidate in @(Get-Command "$Name.exe" -CommandType Application -All -ErrorAction SilentlyContinue)) {
-        $program = $candidate.Source
+    $candidates = @((Get-Command "$Name.exe" -CommandType Application -All -ErrorAction SilentlyContinue).Source)
+    foreach ($directory in (Join-Path $env:LOCALAPPDATA Programs), $env:ProgramFiles) {
+        foreach ($relative in "CMake/bin/$Name.exe", "nodejs/$Name.exe", "LLVM/bin/$Name.exe", "Git/cmd/$Name.exe") {
+            $candidates += Join-Path $directory $relative
+        }
+    }
+    foreach ($root in $scopeRoots.user, $scopeRoots.system) {
+        foreach ($toolDirectory in @(Get-ChildItem -LiteralPath $root -Directory -Filter "$Name-*" -ErrorAction SilentlyContinue)) {
+            $candidates += Join-Path $toolDirectory.FullName $lock.$Name.executable
+        }
+    }
+    :candidates foreach ($program in ($candidates | Where-Object { $_ } | Select-Object -Unique)) {
+        if (!(Test-Path -LiteralPath $program -PathType Leaf)) { continue }
         $versionOutput = & $program --version 2>$null
         if ($LASTEXITCODE -ne 0) { continue }
         $version = $versionOutput | Where-Object { $_ } | Select-Object -First 1
@@ -117,14 +164,15 @@ $toolBins = foreach ($name in @('cmake', 'ninja', 'git', 'node', 'perl', 'gcc', 
         }
     }
     $tool = $lock.$name
-    $archive = Save-ZArchive $name $tool
+    $toolRoot = Select-ZInstallDirectory $name
     $revision = if ($name -eq 'gcc') { '-2' } else { '' }
-    $install = Join-Path $installs "$name-$($tool.sha256.Substring(0, 16))$revision"
+    $install = Join-Path $toolRoot "$name-$($tool.sha256.Substring(0, 16))$revision"
     $executable = Join-Path $install $tool.executable
     if (!(Test-Path -LiteralPath $executable -PathType Leaf)) {
-        $stage = Join-Path $installs ([Guid]::NewGuid().ToString('N'))
+        $stage = Join-Path $toolRoot ([Guid]::NewGuid().ToString('N'))
         try {
             [void] [IO.Directory]::CreateDirectory($stage)
+            $archive = Save-ZArchive $name $tool
             Expand-ZArchive $archive $stage $tool.paths
             if (!(Test-Path -LiteralPath (Join-Path $stage $tool.executable) -PathType Leaf)) {
                 throw "Archive for $name is missing $($tool.executable)"
@@ -256,7 +304,7 @@ function Find-ZInstalledGtkPackage([string] $Archive, [string[]] $Prefixes) {
     # The verified archive's manifest identifies the exact UCRT build, including
     # its headers and import libraries. GTK's own schemas, loaders and data
     # packages stay together in the prefix initialized below.
-    $temporary = Join-Path $installs ([Guid]::NewGuid().ToString('N'))
+    $temporary = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
     [void] [IO.Directory]::CreateDirectory($temporary)
     try {
         Expand-ZArchive $Archive $temporary @('.MTREE')
@@ -322,6 +370,9 @@ function Install-ZSdk($Name) {
         Write-Host 'Reusing the installed OpenSSL runtime for PostgreSQL'
         $packages = @($packages | Where-Object Name -ne 'openssl-runtime')
     }
+    if (!$packages.Count) { return }
+    $description = "$Name SDK ($($packages.Name -join ', '))"
+    $sdkRoot = Select-ZInstallDirectory $description
     $archives = @{}
     if ($PreferInstalled -and $Name -eq 'gtk') {
         $prefixes = @($env:CMAKE_PREFIX_PATH -split ';')
@@ -363,17 +414,15 @@ function Install-ZSdk($Name) {
             $hash.Dispose()
         }
     }
-    $sdk = Join-Path $installs "ucrt-$sdkId"
-    foreach ($package in $packages) {
-        if (!$archives.ContainsKey($package.Name)) {
-            $archives[$package.Name] = Save-ZArchive $package.Name $package.Value
-        }
-    }
+    $sdk = Join-Path $sdkRoot "ucrt-$sdkId"
     if (!(Test-Path -LiteralPath $sdk -PathType Container)) {
-        $stage = Join-Path $installs ([Guid]::NewGuid().ToString('N'))
+        $stage = Join-Path $sdkRoot ([Guid]::NewGuid().ToString('N'))
         try {
             [void] [IO.Directory]::CreateDirectory($stage)
             foreach ($package in $packages) {
+                if (!$archives.ContainsKey($package.Name)) {
+                    $archives[$package.Name] = Save-ZArchive $package.Name $package.Value
+                }
                 $paths = @('ucrt64')
                 if ($package.Value.paths) { $paths = @($package.Value.paths) }
                 Expand-ZArchive $archives[$package.Name] $stage (@('--strip-components', '1') + $paths)
@@ -398,9 +447,7 @@ function Install-ZSdk($Name) {
     }
 
     $sdkBin = Join-Path $sdk bin
-    if (($env:PATH -split ';') -notcontains $sdkBin) { $env:PATH = "$env:PATH;$sdkBin" }
-    $env:CMAKE_PREFIX_PATH = "$sdk;$env:CMAKE_PREFIX_PATH"
-    $env:PKG_CONFIG_PATH = "$(Join-Path $sdk 'lib/pkgconfig');$env:PKG_CONFIG_PATH"
+    Add-ZSdkPrefix $sdk
     $pkgConfig = Join-Path $sdkBin 'pkgconf.exe'
     if ($Name -eq 'foundation' -and (Test-Path -LiteralPath $pkgConfig -PathType Leaf)) {
         $env:PKG_CONFIG = '"' + $pkgConfig + '"'
@@ -420,13 +467,23 @@ if ($Components -or $TestModules -or $Selection) {
     if ($requirements -contains 'openssl') { $TLS = $true }
     if ($requirements -contains 'zprove') {
         if ($Tools -notcontains 'node') {
-            & $PSCommandPath -Cache $Cache -Tools @('node') -Offline:$Offline -PreferInstalled:$PreferInstalled
+            & $PSCommandPath -Cache $Cache -FixtureInstallRoot $FixtureInstallRoot -Tools @('node') -Offline:$Offline -PreferInstalled:$PreferInstalled -Interactive:$Interactive -InstalledOnly:$InstalledOnly -GlobalInstall:$GlobalInstall
         }
-        $zproveArgs = @('--cache', (Join-Path $Cache 'zprove'))
-        if ($PreferInstalled) { $zproveArgs += '--global' }
-        if ($Offline) { $zproveArgs += '--offline' }
-        $env:ZPROVE_JS = & node (Join-Path $PSScriptRoot 'setup-zprove.mjs') @zproveArgs
-        if ($LASTEXITCODE -ne 0) { throw 'Cannot provision zprove' }
+        $zproveSetup = Join-Path $PSScriptRoot 'setup-zprove.mjs'
+        if ($Interactive -or $InstalledOnly -or $GlobalInstall) {
+            $program = & node $zproveSetup --find 2>$null
+            if ($LASTEXITCODE) {
+                $root = Select-ZInstallDirectory zprove
+                $program = & node $zproveSetup --prefix (Join-Path $root 'npm')
+            }
+        } else {
+            $zproveArgs = @('--cache', (Join-Path $Cache 'zprove'))
+            if ($PreferInstalled) { $zproveArgs += '--global' }
+            if ($Offline) { $zproveArgs += '--offline' }
+            $program = & node $zproveSetup @zproveArgs
+        }
+        if ($LASTEXITCODE) { throw 'Cannot provision zprove' }
+        $env:ZPROVE_JS = $program
     }
     if ($resolverArgs -contains '-DZ_TLS_BROTLI=ON') { $Brotli = $true }
 }

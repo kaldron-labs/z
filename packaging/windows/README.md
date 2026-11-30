@@ -2,21 +2,22 @@
 
 The x64 Windows SDK recipe produces a ZIP containing the selected Z DLLs,
 MinGW-w64 import libraries, public headers, build metadata, and the UTF-8
-manifest object. The native UCRT dependency cache supplies the matching
-toolchain and third-party libraries. The ZIP ships the Z files and records the
+manifest object. The consumer provides the matching UCRT toolchain and
+third-party libraries. The ZIP ships the Z files and records the
 dependency locks in its manifest.
 
-Extract the source release. Provision its pinned Windows toolchain and SDKs
-from PowerShell. After the cache is populated, use the same selection in an
-offline session.
+For a regular source build, use `zconfig.ps1` as described in the
+[installation instructions](../../README.md#install-z-on-windows).
+Release qualification can stage the exact pinned toolchain and SDKs in a
+separate test directory. After staging, repeat the same selection offline.
 
 ```powershell
-$cache = "$env:LOCALAPPDATA/Z/dependencies"
-./scripts/setup-windows-tools.ps1 -Cache $cache -Tools cmake,ninja,gcc -Components http -TestModules zhttp
+$cache = "$env:TEMP/zof-release-fixture"
+./scripts/setup-windows-tools.ps1 -Cache $cache -FixtureInstallRoot (Join-Path $cache tools) -Tools cmake,ninja,gcc -Components http -TestModules zhttp
 ```
 
 ```powershell
-./scripts/setup-windows-tools.ps1 -Cache $cache -Tools cmake,ninja,gcc -Components http -TestModules zhttp -Offline
+./scripts/setup-windows-tools.ps1 -Cache $cache -FixtureInstallRoot (Join-Path $cache tools) -Tools cmake,ninja,gcc -Components http -TestModules zhttp -Offline
 cmake --preset mingw-release -DZ_COMPONENTS=http -DZ_TEST_MODULES=zhttp
 cmake --build --preset mingw-release --parallel 1
 cmake --build --preset mingw-release --parallel 1 --target zhttp-unit-tests
@@ -25,7 +26,7 @@ ctest --preset mingw-release -L '^zhttp-unit$' --output-on-failure
     -OutputDirectory ../release
 ```
 
-Provision the matching dependency cache in the consumer session. Extract the
+Make the matching toolchain and SDKs available in the consumer session. Extract the
 ZIP into the installation directory, add its `bin` directory to `PATH`, and
 point CMake at the installation with `CMAKE_PREFIX_PATH`. For pkg-config,
 prepend the installation's `lib/pkgconfig` directory to `PKG_CONFIG_PATH`.
@@ -40,7 +41,7 @@ HTTP, TCP, TLS, and QUIC samples against an extracted SDK in a path containing
 spaces. It exercises both CMake and pkg-config.
 
 ```powershell
-$cache = "$env:LOCALAPPDATA/Z/dependencies"
+$cache = "$env:TEMP/zof-release-fixture"
 $release = (Get-Content -Raw ./VERSION).Trim()
 ./packaging/windows/verify-sdk.ps1 -Archive "../release/zof-$release-windows-x64-gcc.zip" -Cache $cache
 ```

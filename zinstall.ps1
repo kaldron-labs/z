@@ -7,6 +7,7 @@ Usage: zinstall [OPTIONS] [DIRECTORY [DEPTH]]
 Clone Z into a new directory and configure it.
   --directory DIRECTORY  Checkout directory (default: ./z)
   --depth DEPTH           Clone depth (default: 1)
+  -g, --global           Install missing dependencies system-wide
   --non-interactive      Disable prompts and use provisioned tools
   -h, --help              Show this help
 '@
@@ -18,6 +19,13 @@ function Find-ZGit {
         $install = Get-ItemPropertyValue -LiteralPath "$scope\Software\GitForWindows" -Name InstallPath -ErrorAction SilentlyContinue
         if ($install) { $candidates += Join-Path $install 'cmd/git.exe' }
     }
+    foreach ($programs in (Join-Path $env:LOCALAPPDATA 'Programs'), $env:ProgramFiles) {
+        $candidates += Join-Path $programs 'Git/cmd/git.exe'
+        $root = Join-Path $programs 'Portable Tools'
+        foreach ($directory in @(Get-ChildItem -LiteralPath $root -Directory -Filter 'git-*' -ErrorAction SilentlyContinue)) {
+            $candidates += Join-Path $directory.FullName 'cmd/git.exe'
+        }
+    }
     foreach ($git in ($candidates | Select-Object -Unique)) {
         if (!$git -or !(Test-Path -LiteralPath $git -PathType Leaf)) { continue }
         $version = & $git --version 2>$null
@@ -25,42 +33,24 @@ function Find-ZGit {
     }
 }
 
-function Install-ZGit($Offline) {
+function Install-ZGit([string] $Tools) {
     $url = 'https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.1/MinGit-2.56.1-64-bit.zip'
     $sha256 = '4a92850b6e917da4fd010669b614b55dccf5b0ec333a534cc4be4700dfefdafd'
-    $cache = $env:Z_DEPENDENCY_CACHE
-    if (!$cache) { $cache = Join-Path $env:LOCALAPPDATA 'Z/dependencies' }
-    $downloads = Join-Path $cache downloads
-    $tools = Join-Path $cache tools
-    $archive = Join-Path $downloads "git-$sha256.zip"
+    $archive = [IO.Path]::GetTempFileName()
     $stage = Join-Path $tools ([Guid]::NewGuid().ToString('N'))
     $install = Join-Path $tools "git-$($sha256.Substring(0, 16))"
     $git = Join-Path $install 'cmd/git.exe'
 
-    if (!(Test-Path -LiteralPath $archive -PathType Leaf)) {
-        if ($Offline) { throw "Git is required. Install Git or provision $archive and rerun zinstall.ps1." }
-        [void] [IO.Directory]::CreateDirectory($downloads)
-        $pending = Join-Path $downloads ([Guid]::NewGuid().ToString('N'))
-        try {
-            [Net.ServicePointManager]::SecurityProtocol =
-                [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-            Write-Host 'Downloading Git'
-            Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $pending
-            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $pending).Hash -ne $sha256) {
-                throw 'Git archive checksum mismatch'
-            }
-            try { [IO.File]::Move($pending, $archive) }
-            catch {
-                if (!(Test-Path -LiteralPath $archive -PathType Leaf)) { throw }
-            }
-        } finally {
-            if (Test-Path -LiteralPath $pending) { Remove-Item -LiteralPath $pending }
+    try {
+        [void] [IO.Directory]::CreateDirectory($Tools)
+        if (Test-Path -LiteralPath $git -PathType Leaf) { return $git }
+        [Net.ServicePointManager]::SecurityProtocol =
+            [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+        Write-Host 'Downloading Git'
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $archive
+        if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne $sha256) {
+            throw 'Git archive checksum mismatch'
         }
-    }
-    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash -ne $sha256) {
-        throw "Git archive checksum mismatch for $archive"
-    }
-    if (!(Test-Path -LiteralPath $git -PathType Leaf)) {
         try {
             [void] [IO.Directory]::CreateDirectory($stage)
             & "$env:SystemRoot/System32/tar.exe" -xf $archive -C $stage
@@ -74,7 +64,7 @@ function Install-ZGit($Offline) {
         } finally {
             if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse }
         }
-    }
+    } finally { Remove-Item -LiteralPath $archive }
     return $git
 }
 
@@ -82,6 +72,7 @@ $destination = './z'
 $depth = '1'
 $position = 0
 $unattended = $false
+$globalInstall = $false
 $parseOptions = $true
 try {
     for ($i = 0; $i -lt $args.Count; ++$i) {
@@ -89,6 +80,7 @@ try {
         if ($parseOptions) {
             if ($arg -ceq '--' ) { $parseOptions = $false; continue }
             if ($arg -cin @('-h', '--help')) { Show-ZInstallUsage; exit 0 }
+            if ($arg -cin @('-g', '--global')) { $globalInstall = $true; continue }
             if ($arg -ceq '--non-interactive') { $unattended = $true; continue }
             if ($arg -cin @('--directory', '--depth')) {
                 if ($i + 1 -ge $args.Count -or !$args[$i + 1] -or $args[$i + 1] -like '--*') {
@@ -137,7 +129,21 @@ try {
     if ($git) {
         Write-Host "Using installed Git at $git"
     } else {
-        $git = Install-ZGit $unattended
+        if ($globalInstall) {
+            $scope = 'system'
+        } elseif ($unattended -or [Console]::IsInputRedirected) {
+            throw 'Git is required. Install it and rerun zinstall.ps1.'
+        } else {
+            $scope = Read-Host 'Install missing Git? [user/system/no]'
+        }
+        if ($scope -in 'system', 'global') {
+            $tools = Join-Path $env:ProgramFiles 'Portable Tools'
+        } elseif ($scope -eq 'user') {
+            $tools = Join-Path $env:LOCALAPPDATA 'Programs/Portable Tools'
+        } else {
+            throw 'Git installation declined'
+        }
+        $git = Install-ZGit $tools
     }
     $env:PATH = "$(Split-Path -Parent $git);$env:PATH"
     $clonePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($destination)
@@ -148,6 +154,7 @@ try {
     Push-Location -LiteralPath $clonePath
     try {
         $options = @()
+        if ($globalInstall) { $options += '--global' }
         if ($unattended) { $options += '--non-interactive' }
         & ./zconfig.ps1 @options
         if ($LASTEXITCODE) { exit $LASTEXITCODE }

@@ -24,19 +24,23 @@ installers clone into `./z` by default and configure a separate CMake build.
 curl -fsSL https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.sh | sh
 ```
 
-Run as your regular user. The installer detects missing dependencies and asks
-before using `sudo` to install packages through your distribution’s package
-manager. To set the checkout directory and clone depth, download the script
+The installer checks for usable system-wide and user-local dependencies first.
+For missing prerequisites, choose a user-local or system-wide installation.
+System-wide installation uses your distribution’s package manager through `sudo`.
+User-local installation uses a shared Micromamba environment and installs source
+SDKs under `$HOME/.local`. To set the checkout directory and clone depth, download the script
 and pass options to it. [Download zinstall.sh](https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.sh)
 
 ```sh
 sh ./zinstall.sh --directory ./z-dev --depth 10
 ```
 
-With the default checkout and GCC release configuration, build and install with
-CMake. The default install prefix is `$HOME/.local`.
+If you installed tools for your user, add their directories to your shell’s
+search path. With the default checkout and GCC release configuration, build
+and install with CMake. The default Z install prefix is `$HOME/.local`.
 
 ```sh
+export PATH="${MAMBA_ROOT_PREFIX:-$HOME/.local/share/mamba}/bin:$HOME/.local/bin:$PATH"
 cd z
 cmake --build ../z-build/gcc-release
 cmake --install ../z-build/gcc-release
@@ -50,9 +54,12 @@ Run from PowerShell.
 irm https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.ps1 | iex
 ```
 
-The installer provisions Git when it is missing. Configuration provisions the
-standalone MinGW-w64 UCRT compiler, CMake, Ninja, and the selected SDKs in a
-verified local cache. To set the checkout directory and clone depth, download
+The installer checks for Git. Configuration checks for a compatible MinGW-w64
+UCRT compiler, CMake, Ninja, and the selected SDKs. Setup reports missing
+prerequisites and lets you choose where to install them. Portable tools and
+SDKs go under `%LOCALAPPDATA%/Programs/Portable Tools` for the current user
+or `%ProgramFiles%/Portable Tools` for all users. System-wide installation
+requires an Administrator PowerShell session. To set the checkout directory and clone depth, download
 the script and pass options to it. [Download zinstall.ps1](https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.ps1)
 
 ```powershell
@@ -71,8 +78,9 @@ cmake --install ..\z-build\mingw-release
 ### Configure an existing checkout
 
 From the checkout, run `./zconfig.sh` on Linux or `.\zconfig.ps1` in PowerShell.
-Both accept the same options. Use `--help` to list them or `--non-interactive`
-to use provisioned dependencies without prompts. [Build guide](docs/BUILD.md) · [Dependency inventory](docs/DEPENDENCIES.md)
+Both accept the same options. Use `-g` or `--global` to install missing
+dependencies system-wide. Use `--non-interactive` by itself to require existing
+dependencies and suppress prompts. [Build guide](docs/BUILD.md) · [Dependency inventory](docs/DEPENDENCIES.md)
 
 ### Use an SDK or contributor image
 

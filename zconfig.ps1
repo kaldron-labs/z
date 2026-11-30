@@ -2,6 +2,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $sourceRoot = $PSScriptRoot
 $unattended = $false
+$globalInstall = $false
 $options = @($args)
 foreach ($argument in $options) {
     if ($argument -ceq '--') { break }
@@ -9,6 +10,7 @@ foreach ($argument in $options) {
         Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/zconfig-help.txt')
         exit 0
     }
+    if ($argument -cin @('-g', '--global')) { $globalInstall = $true }
     if ($argument -ceq '--non-interactive') { $unattended = $true }
 }
 
@@ -25,11 +27,19 @@ if (!$unattended -and !$options.Count -and ![Console]::IsInputRedirected) {
 
 $setup = Join-Path $sourceRoot 'scripts/setup-windows-tools.ps1'
 $cache = $env:Z_DEPENDENCY_CACHE
-if (!$cache) { $cache = Join-Path $env:LOCALAPPDATA 'Z/dependencies' }
 $scratch = Join-Path ([IO.Path]::GetTempPath()) ("z-configure-" + [Guid]::NewGuid().ToString('N'))
+if (!$cache) { $cache = Join-Path $scratch archives }
+$interactive = !$unattended -and ![Console]::IsInputRedirected
+$setupOptions = @{
+    Cache = $cache
+    Interactive = $interactive
+    InstalledOnly = !$interactive -and !$globalInstall
+    GlobalInstall = $globalInstall
+    PreferInstalled = $true
+}
 $savedZprove = $env:ZPROVE_JS
 try {
-    & $setup -Cache $cache -Tools @('cmake') -Offline:$unattended -PreferInstalled
+    & $setup @setupOptions -Tools @('cmake')
 
     [void] [IO.Directory]::CreateDirectory($scratch)
     $driver = Join-Path $sourceRoot 'cmake/ZConfigureCLI.cmake'
@@ -41,9 +51,9 @@ try {
     $selection = @(Get-Content -LiteralPath (Join-Path $scratch selection))
     $configure = @(Get-Content -LiteralPath (Join-Path $scratch configure))
     if ($target -ceq $buildHost) {
-        & $setup -Cache $cache -Tools @('cmake', 'ninja', $compiler) -Selection $selection -Offline:$unattended -PreferInstalled
+        & $setup @setupOptions -Tools @('cmake', 'ninja', $compiler) -Selection $selection
     } else {
-        & $setup -Cache $cache -Tools @('ninja') -Offline:$unattended -PreferInstalled
+        & $setup @setupOptions -Tools @('ninja')
     }
     & cmake -S $sourceRoot -B $buildDir -G Ninja @selection @configure
     exit $LASTEXITCODE

@@ -26,15 +26,18 @@ function Assert-Checkout([string] $Parent, [string] $Name) {
     }
 }
 
-function Get-DownloadInventory {
-    Get-ChildItem -LiteralPath (Join-Path $env:Z_DEPENDENCY_CACHE downloads) -File |
-        ForEach-Object { "$($_.Name) $($_.Length) $($_.LastWriteTimeUtc.Ticks)" }
+function Get-InstallInventory {
+    Get-ChildItem -LiteralPath $installRoot -File -Recurse |
+        ForEach-Object { "$($_.FullName) $($_.Length) $($_.LastWriteTimeUtc.Ticks)" }
 }
 
 $systemPath = "$env:SystemRoot\System32;$env:SystemRoot"
 $savedPath = $env:PATH
-$savedCache = $env:Z_DEPENDENCY_CACHE
-$env:Z_DEPENDENCY_CACHE = Join-Path $WorkDirectory dependencies
+$savedProgramFiles = $env:ProgramFiles
+$savedLocalAppData = $env:LOCALAPPDATA
+$env:ProgramFiles = Join-Path $WorkDirectory 'fixture Program Files'
+$env:LOCALAPPDATA = Join-Path $WorkDirectory 'fixture LocalAppData'
+$installRoot = Join-Path $env:ProgramFiles 'Portable Tools'
 $env:PATH = $systemPath
 Push-Location -LiteralPath $WorkDirectory
 try {
@@ -43,29 +46,31 @@ try {
             throw "$tool is available before Windows onboarding"
         }
     }
-    Get-Content -Raw -LiteralPath $Installer | Invoke-Expression
+    # The runner redirects input, so give the streamed installer the scope
+    # explicitly. Keep the installer text itself unchanged.
+    $installation = [ScriptBlock]::Create((Get-Content -Raw -LiteralPath $Installer))
+    Invoke-Expression '& $installation --global'
     Assert-Checkout $WorkDirectory z
     foreach ($tool in 'git', 'gcc', 'cmake', 'ninja') {
         $command = Get-Command "$tool.exe" -CommandType Application | Select-Object -First 1
-        if ($tool -eq 'git' -and !$command.Source.StartsWith("$env:Z_DEPENDENCY_CACHE\", [StringComparison]::OrdinalIgnoreCase)) {
+        if ($tool -eq 'git' -and !$command.Source.StartsWith("$installRoot\", [StringComparison]::OrdinalIgnoreCase)) {
             $registered = foreach ($scope in 'HKCU:', 'HKLM:') {
                 $path = Get-ItemPropertyValue -LiteralPath "$scope\Software\GitForWindows" -Name InstallPath -ErrorAction SilentlyContinue
                 if ($path) { [IO.Path]::GetFullPath((Join-Path $path 'cmd/git.exe')) }
             }
-            if ($command.Source -notin $registered -or
-                (Get-ChildItem -LiteralPath (Join-Path $env:Z_DEPENDENCY_CACHE downloads) -Filter 'git-*.zip')) {
+            if ($command.Source -notin $registered) {
                 throw 'Configuration failed to reuse the existing Git for Windows installation'
             }
             Write-Host "Piped Windows installer reused Git at $($command.Source)"
             continue
         }
-        if (!$command.Source.StartsWith("$env:Z_DEPENDENCY_CACHE\", [StringComparison]::OrdinalIgnoreCase)) {
-            throw "$tool did not come from the isolated dependency cache"
+        if (!$command.Source.StartsWith("$installRoot\", [StringComparison]::OrdinalIgnoreCase)) {
+            throw "$tool did not come from the isolated system installation prefix"
         }
     }
-    Write-Host 'Piped Windows installer configured a fresh clone from an empty cache'
+    Write-Host 'Piped Windows installer configured a fresh clone using the explicit system scope'
 
-    $inventory = @(Get-DownloadInventory)
+    $inventory = @(Get-InstallInventory)
     $direct = Join-Path $WorkDirectory direct
     [void] [IO.Directory]::CreateDirectory($direct)
     Set-Location -LiteralPath $direct
@@ -73,12 +78,13 @@ try {
     & $Installer --directory=downloaded --depth 1 --non-interactive
     if ($LASTEXITCODE) { throw 'The downloaded Windows installer failed' }
     Assert-Checkout $direct downloaded
-    if (Compare-Object $inventory @(Get-DownloadInventory)) {
-        throw 'The installer changed the download inventory of the populated cache'
+    if (Compare-Object $inventory @(Get-InstallInventory)) {
+        throw 'The installer changed the installed files'
     }
-    Write-Host 'Downloaded Windows installer reused the populated cache'
+    Write-Host 'Downloaded Windows installer reused the existing installation'
 } finally {
     Pop-Location
     $env:PATH = $savedPath
-    $env:Z_DEPENDENCY_CACHE = $savedCache
+    $env:ProgramFiles = $savedProgramFiles
+    $env:LOCALAPPDATA = $savedLocalAppData
 }
