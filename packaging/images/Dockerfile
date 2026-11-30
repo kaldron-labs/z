@@ -70,7 +70,7 @@ FROM base AS fixtures
 
 ENV GOMODCACHE=/opt/z/go-mod GOTOOLCHAIN=local
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      caddy curl dbus-daemon ethtool gnome-keyring golang-go iproute2 libdbus-1-dev \
+      caddy curl dbus-daemon ethtool gnome-keyring golang-go iproute2 libdbus-1-dev libglib2.0-bin \
       nghttp2-client nghttp2-server nodejs npm openssl protobuf-compiler python3-tomli tcpdump time \
     && cd /opt/z/source/zrest/interop/go && go mod download && go mod verify \
     && cd /opt/z/source/zgrpc/interop/go && go mod download && go mod verify \

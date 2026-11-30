@@ -240,8 +240,9 @@ static void native()
 int main()
 {
   if (!ZdbusTestTool::available("dbus-daemon") ||
+    !ZdbusTestTool::available("gdbus") ||
     !ZdbusTestTool::available("gnome-keyring-daemon")) {
-    std::cout << "1..0 # SKIP dbus-daemon or gnome-keyring-daemon unavailable\n";
+    std::cout << "1..0 # SKIP dbus-daemon, gdbus, or gnome-keyring-daemon unavailable\n";
     return 0;
   }
   ZiTestResidue::init("ztlsvaultinterop");

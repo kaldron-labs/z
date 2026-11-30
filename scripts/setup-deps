@@ -133,6 +133,7 @@ CPP
     openssl-cli) have openssl ;;
     dbus-daemon) have dbus-daemon ;;
     dbus-devel) "$pkg_config" --exists dbus-1 ;;
+    gdbus) have gdbus ;;
     gnome-keyring) have gnome-keyring-daemon ;;
     xvfb-run) have xvfb-run && have Xvfb && have xauth ;;
     python-cryptography) python3 -c 'import cryptography' >/dev/null 2>&1 ;;
@@ -261,6 +262,7 @@ packages_for() {
     openssl-cli) packages='openssl|openssl|openssl|openssl' ;;
     dbus-daemon) packages='dbus-daemon|dbus-daemon|dbus|dbus-1' ;;
     dbus-devel) packages='libdbus-1-dev|dbus-devel|dbus|dbus-1-devel' ;;
+    gdbus) packages='libglib2.0-bin|glib2|glib2|/usr/bin/gdbus' ;;
     gnome-keyring) packages='gnome-keyring|gnome-keyring|gnome-keyring|gnome-keyring' ;;
     go1.*) packages='golang-go|golang|go|go' ;;
     brotli) packages='libbrotli-dev|brotli-devel|brotli|brotli-devel' ;;
@@ -397,6 +399,7 @@ install_user_packages() {
         needs_zprove=yes
         if have_node && have npm; then packages=; else packages='nodejs>=22.12'; fi ;;
       hwloc) packages='libhwloc=*=nocuda_*' ;;
+      gdbus) packages=glib-tools ;;
       iconv) packages=libiconv ;;
       pcre) packages=pcre ;;
       c-ares) packages=c-ares ;;
