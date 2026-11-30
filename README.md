@@ -240,7 +240,7 @@ skip the corresponding prompts.
 Both installers and configuration scripts accept `--scope system` (`-s`),
 `--scope user` (`-u`), and `--scope local`. Use `--non-interactive` to
 skip the configuration prompts. Setup still installs missing dependencies
-using the supplied scope, defaulting to `local`.
+using the supplied scope, defaulting to `local` on both platforms.
 
 | Scope | Linux | Windows |
 | --- | --- | --- |
@@ -249,8 +249,10 @@ using the supplied scope, defaulting to `local`.
 | `system` | Distribution package manager through `sudo` | `winget install --scope machine` |
 
 Dependencies unavailable through the distribution package manager or WinGet
-go under the checkout's `deps/`. Node packages such as zprove use pnpm when
-available and npm otherwise. For `system` and `user`, they install for the
+go under the checkout's `deps/` when a local recipe is available. An
+installation or permission failure stops setup with a nonzero exit status.
+Node packages such as zprove use pnpm when available and npm otherwise.
+For `system` and `user`, they install for the
 current user with the package manager's global mode. For `local`, they go
 under `deps/pnpm` or `deps/npm`.
 

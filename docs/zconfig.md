@@ -26,9 +26,12 @@ Windows:
   - `local`: install in Z-specific `.local` (`.../z/deps/{bin,lib,share,...}`)
 - Z tests etc. run with path set to include all scopes
 
-Both installers accept the same scope options and pass the selected scope to
-`zconfig`. Without an explicit option, an interactive session prompts for
-scope with `local` as the default. `--non-interactive` suppresses the prompt.
+The Linux and Windows installers accept the same scope options and pass the
+selected scope to their configuration scripts. Without an explicit scope,
+interactive setup offers a menu with `local` highlighted. Unattended setup
+uses the supplied scope or defaults to `local`. On both platforms,
+`--non-interactive` suppresses setup menus and still installs missing
+dependencies. A failed installation exits nonzero.
 
 Node package dependencies:
 - if requested scope is either `system` or `user`, node packages are installed with `user` scope (`npm -g` or `pnpm -g`)
