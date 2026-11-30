@@ -9,7 +9,7 @@ Usage: setup-deps [--install|-g|--global] [--compiler gcc|clang] [-DNAME=VALUE .
 Check the native Linux prerequisites for a Z CMake selection.
   --install             Offer to install missing prerequisites
   -g, --global          Install missing dependencies system-wide using sudo
-  --compiler COMPILER   Select gcc (default) or clang
+  --compiler COMPILER   Select clang (default) or gcc
   -DNAME=VALUE          Pass a CMake build type, component, profile, or role selection
   --cmake-only          Check CMake before resolving a build selection
   -h, --help            Show this help
@@ -23,7 +23,7 @@ die() {
 
 prepare_selection() {
   install=no
-  compiler=gcc
+  compiler=clang
   count=$#
   while [ "$count" -gt 0 ]; do
     option=$1

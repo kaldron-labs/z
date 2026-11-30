@@ -3,7 +3,7 @@ param(
     [string] $Cache,
     [string] $FixtureInstallRoot,
     [ValidateSet('git', 'cmake', 'ninja', 'gcc', 'clang', 'perl', 'node')]
-    [string[]] $Tools = @('git', 'cmake', 'ninja', 'gcc'),
+    [string[]] $Tools = @('git', 'cmake', 'ninja', 'clang'),
     [string[]] $Components,
     [string[]] $TestModules,
     [string[]] $Selection,
@@ -32,14 +32,52 @@ if (!$Interactive -and !$InstalledOnly -and !$GlobalInstall -and !$FixtureInstal
     throw 'Specify an installation scope or a release fixture installation directory.'
 }
 
-function Select-ZInstallDirectory([string] $Description) {
+$wingetIds = @{
+    git = 'Git.Git'
+    cmake = 'Kitware.CMake'
+    ninja = 'Ninja-build.Ninja'
+    gcc = 'BrechtSanders.WinLibs.POSIX.UCRT'
+    clang = 'BrechtSanders.WinLibs.POSIX.UCRT.LLVM'
+    perl = 'StrawberryPerl.StrawberryPerl'
+    node = 'OpenJS.NodeJS.LTS'
+}
+$programRoots = @{
+    user = Join-Path $env:LOCALAPPDATA Programs
+    system = $env:ProgramFiles
+}
+
+function Select-ZInstallScope([string] $Description) {
     if ($InstalledOnly) { throw "$Description is required. Install it or rerun configuration interactively." }
-    if ($GlobalInstall) { return $scopeRoots.system }
-    if (!$Interactive) { return $FixtureInstallRoot }
+    if ($GlobalInstall) { return 'system' }
+    if (!$Interactive) { return 'fixture' }
     $scope = Read-Host "Install missing ${Description}? [user/system/no]"
     if ($scope -eq 'global') { $scope = 'system' }
     if ($scope -notin 'user', 'system') { throw "$Description installation declined" }
+    return $scope
+}
+
+function Select-ZInstallDirectory([string] $Description) {
+    $scope = Select-ZInstallScope $Description
+    if ($scope -eq 'fixture') { return $FixtureInstallRoot }
     return $scopeRoots[$scope]
+}
+
+function Install-ZWinGetTool([string] $Name, [string] $Scope) {
+    if ($Scope -eq 'fixture' -or $Offline -or
+        ($Scope -eq 'user' -and $Name -in 'node', 'perl')) { return $false }
+    $winget = Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue
+    if (!$winget) { return $false }
+    $scopeValue = if ($Scope -eq 'system') { 'machine' } else { 'user' }
+    $options = @('install', '--id', $wingetIds[$Name], '--exact', '--source', 'winget',
+        '--scope', $scopeValue, '--architecture', 'x64', '--silent', '--disable-interactivity',
+        '--accept-source-agreements', '--accept-package-agreements')
+    if ($Name -eq 'cmake' -and $scopeValue -eq 'machine') { $options += @('--installer-type', 'wix') }
+    # Keep the WinLibs release aligned with the UCRT compiler validated by Z.
+    if ($Name -eq 'gcc') { $options += @('--version', '16.2.0-14.0.0-r3') }
+    if ($Name -eq 'clang') { $options += @('--version', '16.2.0-23.1.3-14.0.0-r3') }
+    & $winget.Source @options | Out-Host
+    if ($LASTEXITCODE) { throw "WinGet could not install $($wingetIds[$Name]) for scope $scopeValue ($LASTEXITCODE)" }
+    return $true
 }
 
 function Add-ZSdkPrefix([string] $Sdk) {
@@ -109,16 +147,54 @@ function Set-ZGccManifestSpec([string] $Gcc) {
     $libgcc = & $Gcc -print-libgcc-file-name
     if ($LASTEXITCODE -ne 0) { throw 'Cannot locate the GCC runtime directory' }
     $specs = Join-Path (Split-Path -Parent $libgcc.Trim()) specs
-    if (Test-Path -LiteralPath $specs) { throw "Unexpected GCC specs file at $specs" }
+    if (Test-Path -LiteralPath $specs) { return }
     $resolved = $endfile.Replace($optional, '%{!shared:default-manifest.o%s}')
     [IO.File]::WriteAllText($specs, "*endfile:`n$resolved`n")
 }
 
 function Find-ZInstalledTool([string] $Name) {
     $candidates = @((Get-Command "$Name.exe" -CommandType Application -All -ErrorAction SilentlyContinue).Source)
-    foreach ($directory in (Join-Path $env:LOCALAPPDATA Programs), $env:ProgramFiles) {
-        foreach ($relative in "CMake/bin/$Name.exe", "nodejs/$Name.exe", "LLVM/bin/$Name.exe", "Git/cmd/$Name.exe") {
+    foreach ($directory in $programRoots.user, $programRoots.system) {
+        foreach ($relative in "CMake/bin/$Name.exe", "Ninja/$Name.exe", "nodejs/$Name.exe",
+            "LLVM/bin/$Name.exe", "Git/cmd/$Name.exe", "WinLibs/mingw64/bin/$Name.exe",
+            "WinLibs/GCC/mingw64/bin/$Name.exe", "WinLibs/Clang/mingw64/bin/$Name.exe") {
             $candidates += Join-Path $directory $relative
+        }
+        if ($Name -eq 'cmake') {
+            $cmakeRoots = (Join-Path $directory CMake), (Join-Path $directory 'CMake/Portable')
+            foreach ($distribution in @(Get-ChildItem -LiteralPath $cmakeRoots -Directory -Filter 'cmake-*-windows-x86_64' -ErrorAction SilentlyContinue)) {
+                $candidates += Join-Path $distribution.FullName 'bin/cmake.exe'
+            }
+        }
+    }
+    $systemRoot = Split-Path -Qualifier $env:SystemRoot
+    if ($systemRoot -and $Name -in 'gcc', 'clang') {
+        $candidates += "$systemRoot/mingw64/bin/$Name.exe"
+        $candidates += "$systemRoot/msys64/ucrt64/bin/$Name.exe"
+        $candidates += "$systemRoot/msys64/clang64/bin/$Name.exe"
+    }
+    foreach ($root in (Join-Path $env:LOCALAPPDATA 'Microsoft/WinGet'), (Join-Path $env:ProgramFiles WinGet)) {
+        $packages = Join-Path $root Packages
+        $prefixes = @($wingetIds[$Name])
+        if ($Name -eq 'gcc') { $prefixes += $wingetIds.clang }
+        foreach ($id in $prefixes) {
+            foreach ($package in @(Get-ChildItem -LiteralPath $packages -Directory -Filter "${id}_*" -ErrorAction SilentlyContinue)) {
+                if ($Name -eq 'cmake') {
+                    foreach ($distribution in @(Get-ChildItem -LiteralPath $package.FullName -Directory -Filter 'cmake-*-windows-x86_64')) {
+                        $candidates += Join-Path $distribution.FullName 'bin/cmake.exe'
+                    }
+                } else {
+                    $candidates += Join-Path $package.FullName $lock.$Name.executable
+                }
+            }
+        }
+        $candidates += Join-Path $root "Links/$Name.exe"
+    }
+    if ($Name -eq 'perl') { $candidates += "$systemRoot/Strawberry/perl/bin/perl.exe" }
+    if ($Name -eq 'git') {
+        foreach ($hive in 'HKCU:', 'HKLM:') {
+            $installPath = Get-ItemPropertyValue -LiteralPath "$hive\Software\GitForWindows" -Name InstallPath -ErrorAction SilentlyContinue
+            if ($installPath) { $candidates += Join-Path $installPath 'cmd/git.exe' }
         }
     }
     foreach ($root in $scopeRoots.user, $scopeRoots.system) {
@@ -164,9 +240,33 @@ $toolBins = foreach ($name in @('cmake', 'ninja', 'git', 'node', 'perl', 'gcc', 
         }
     }
     $tool = $lock.$name
-    $toolRoot = Select-ZInstallDirectory $name
+    $scope = Select-ZInstallScope $name
+    if (Install-ZWinGetTool $name $scope) {
+        $installed = Find-ZInstalledTool $name
+        if (!$installed) { throw "WinGet installed $($wingetIds[$name]), but its supported executable was not found" }
+        if ($name -in 'gcc', 'clang') {
+            $gcc = Join-Path (Split-Path -Parent $installed) 'gcc.exe'
+            if (Test-Path -LiteralPath $gcc -PathType Leaf) { Set-ZGccManifestSpec $gcc }
+        }
+        Write-Host "Using installed $name at $installed"
+        Split-Path -Parent $installed
+        continue
+    }
+    $toolRoot = if ($scope -eq 'fixture') { $FixtureInstallRoot } else { $scopeRoots[$scope] }
     $revision = if ($name -eq 'gcc') { '-2' } else { '' }
     $install = Join-Path $toolRoot "$name-$($tool.sha256.Substring(0, 16))$revision"
+    if ($scope -ne 'fixture') {
+        switch ($name) {
+            'cmake' {
+                $install = Join-Path $programRoots[$scope] CMake
+                if (Test-Path -LiteralPath $install) { $install = Join-Path $install Portable }
+            }
+            'ninja' { $install = Join-Path $programRoots[$scope] Ninja }
+            'gcc' { $install = Join-Path $programRoots[$scope] 'WinLibs/GCC' }
+            'clang' { $install = Join-Path $programRoots[$scope] 'WinLibs/Clang' }
+        }
+        $toolRoot = Split-Path -Parent $install
+    }
     $executable = Join-Path $install $tool.executable
     if (!(Test-Path -LiteralPath $executable -PathType Leaf)) {
         $stage = Join-Path $toolRoot ([Guid]::NewGuid().ToString('N'))
@@ -177,7 +277,10 @@ $toolBins = foreach ($name in @('cmake', 'ninja', 'git', 'node', 'perl', 'gcc', 
             if (!(Test-Path -LiteralPath (Join-Path $stage $tool.executable) -PathType Leaf)) {
                 throw "Archive for $name is missing $($tool.executable)"
             }
-            if ($name -eq 'gcc') { Set-ZGccManifestSpec (Join-Path $stage $tool.executable) }
+            if ($name -in 'gcc', 'clang') {
+                $gcc = Join-Path $stage $lock.gcc.executable
+                if (Test-Path -LiteralPath $gcc -PathType Leaf) { Set-ZGccManifestSpec $gcc }
+            }
             try { [IO.Directory]::Move($stage, $install) }
             catch { if (!(Test-Path -LiteralPath $executable -PathType Leaf)) { throw } }
         } finally {

@@ -6,7 +6,9 @@ Use `./zconfig.ps1` for normal development. It checks `PATH` and the user and
 system program directories for compatible native tools. It uses installed
 SDKs visible through pkg-config or `CMAKE_PREFIX_PATH`. Choose an installation
 scope if prerequisites are missing, or pass `--global` to select the system
-scope. Setup fills missing foundation packages individually when
+scope. WinGet installs the standard tool packages when available. Clang is the
+default and `--compiler gcc` selects GCC. Both use MinGW-w64 UCRT. Setup fills
+missing foundation packages individually when
 the other packages are already installed. The PostgreSQL client can reuse the
 matching OpenSSL DLLs on `PATH`. A partial GTK SDK can reuse matching UCRT
 libraries such as libpng and Pixman. Setup verifies their DLLs, headers and

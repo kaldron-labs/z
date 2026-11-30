@@ -1,7 +1,7 @@
 Usage: zconfig [OPTIONS] [PREFIX]
 Configure Z in a separate Ninja build directory.
   --target linux|windows      Target operating system (default: host); -m selects Windows
-  --compiler gcc|clang        Compiler family (default: gcc); -L selects Clang
+  --compiler gcc|clang        Compiler family (default: clang); -L selects Clang
   --architecture ARCH         CPU baseline; -a ARCH
   --build debug|release       Build type (default: release); -d selects debug
   --build-asan                Enable AddressSanitizer; -D selects Clang, debug and ASan

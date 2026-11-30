@@ -13,13 +13,16 @@ if (Test-Path -LiteralPath $WorkDirectory) { throw "Installer test directory alr
 
 function Assert-Checkout([string] $Parent, [string] $Name) {
     $checkout = Join-Path $Parent $Name
-    $cacheFile = Join-Path $Parent "$Name-build/mingw-release/CMakeCache.txt"
+    $cacheFile = Join-Path $Parent "$Name-build/clang-release/CMakeCache.txt"
     if (!(Test-Path -LiteralPath $cacheFile -PathType Leaf)) {
         throw "The installer did not configure $checkout"
     }
     $configuredSource = (Select-String -LiteralPath $cacheFile -Pattern '^CMAKE_HOME_DIRECTORY:INTERNAL=').Line
     if ($configuredSource -ine "CMAKE_HOME_DIRECTORY:INTERNAL=$($checkout.Replace('\', '/'))") {
         throw "The build directory does not refer to $checkout"
+    }
+    if (!(Select-String -LiteralPath $cacheFile -Pattern '^CMAKE_CXX_COMPILER:[^=]+=.*[/\\]clang\+\+\.exe$')) {
+        throw 'The installer did not select MinGW-w64 Clang'
     }
     if ((git.exe -C $checkout rev-parse --is-shallow-repository) -cne 'true') {
         throw "The installer did not make a shallow clone at $checkout"
@@ -37,7 +40,7 @@ $savedProgramFiles = $env:ProgramFiles
 $savedLocalAppData = $env:LOCALAPPDATA
 $env:ProgramFiles = Join-Path $WorkDirectory 'fixture Program Files'
 $env:LOCALAPPDATA = Join-Path $WorkDirectory 'fixture LocalAppData'
-$installRoot = Join-Path $env:ProgramFiles 'Portable Tools'
+$installRoot = $env:ProgramFiles
 $env:PATH = $systemPath
 Push-Location -LiteralPath $WorkDirectory
 try {
@@ -51,7 +54,7 @@ try {
     $installation = [ScriptBlock]::Create((Get-Content -Raw -LiteralPath $Installer))
     Invoke-Expression '& $installation --global'
     Assert-Checkout $WorkDirectory z
-    foreach ($tool in 'git', 'gcc', 'cmake', 'ninja') {
+    foreach ($tool in 'git', 'clang', 'cmake', 'ninja') {
         $command = Get-Command "$tool.exe" -CommandType Application | Select-Object -First 1
         if ($tool -eq 'git' -and !$command.Source.StartsWith("$installRoot\", [StringComparison]::OrdinalIgnoreCase)) {
             $registered = foreach ($scope in 'HKCU:', 'HKLM:') {
@@ -75,7 +78,7 @@ try {
     [void] [IO.Directory]::CreateDirectory($direct)
     Set-Location -LiteralPath $direct
     $env:PATH = $systemPath
-    & $Installer --directory=downloaded --depth 1 --non-interactive
+    & $Installer --directory=downloaded --depth 1 --compiler clang --non-interactive
     if ($LASTEXITCODE) { throw 'The downloaded Windows installer failed' }
     Assert-Checkout $direct downloaded
     if (Compare-Object $inventory @(Get-InstallInventory)) {

@@ -28,22 +28,22 @@ The installer checks for usable system-wide and user-local dependencies first.
 For missing prerequisites, choose a user-local or system-wide installation.
 System-wide installation uses your distribution’s package manager through `sudo`.
 User-local installation uses a shared Micromamba environment and installs source
-SDKs under `$HOME/.local`. To set the checkout directory and clone depth, download the script
-and pass options to it. [Download zinstall.sh](https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.sh)
+SDKs under `$HOME/.local`. Download the script to set the checkout directory,
+clone depth, or compiler. [Download zinstall.sh](https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.sh)
 
 ```sh
 sh ./zinstall.sh --directory ./z-dev --depth 10
 ```
 
 If you installed tools for your user, add their directories to your shell’s
-search path. With the default checkout and GCC release configuration, build
+search path. With the default checkout and Clang release configuration, build
 and install with CMake. The default Z install prefix is `$HOME/.local`.
 
 ```sh
 export PATH="${MAMBA_ROOT_PREFIX:-$HOME/.local/share/mamba}/bin:$HOME/.local/bin:$PATH"
 cd z
-cmake --build ../z-build/gcc-release
-cmake --install ../z-build/gcc-release
+cmake --build ../z-build/clang-release
+cmake --install ../z-build/clang-release
 ```
 
 ### Install Z on Windows
@@ -54,25 +54,32 @@ Run from PowerShell.
 irm https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.ps1 | iex
 ```
 
-The installer checks for Git. Configuration checks for a compatible MinGW-w64
-UCRT compiler, CMake, Ninja, and the selected SDKs. Setup reports missing
-prerequisites and lets you choose where to install them. Portable tools and
-SDKs go under `%LOCALAPPDATA%/Programs/Portable Tools` for the current user
-or `%ProgramFiles%/Portable Tools` for all users. System-wide installation
-requires an Administrator PowerShell session. To set the checkout directory and clone depth, download
-the script and pass options to it. [Download zinstall.ps1](https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.ps1)
+Setup reuses compatible installations and offers to install missing standard
+packages through WinGet. That includes Git, Kitware CMake, Ninja, and the
+selected WinLibs toolchain. WinGet can install CMake through Kitware’s MSI
+for all users and manages Ninja as a portable executable. Clang is the default
+on Linux and Windows. Use `--compiler gcc` to select GCC. On Windows both
+compilers target x64 MinGW-w64 with the Universal C Runtime (UCRT).
+
+Choose user-local or system-wide installation when prompted. A system-wide
+install requires Administrator privileges. Setup can use upstream portable
+releases when WinGet is unavailable or a package has no installer for the
+selected scope. SDKs that WinGet does not provide come from their upstream
+package archives. Download the script to set the checkout directory, clone
+depth, or compiler.
+[Download zinstall.ps1](https://raw.githubusercontent.com/kaldron-labs/z/main/zinstall.ps1)
 
 ```powershell
 .\zinstall.ps1 --directory .\z-dev --depth 10
 ```
 
-With the default checkout and GCC release configuration, build and install in
+With the default checkout and Clang release configuration, build and install in
 the same PowerShell session. The default install prefix is `$env:LOCALAPPDATA/Z`.
 
 ```powershell
 Set-Location .\z
-cmake --build ..\z-build\mingw-release
-cmake --install ..\z-build\mingw-release
+cmake --build ..\z-build\clang-release
+cmake --install ..\z-build\clang-release
 ```
 
 ### Configure an existing checkout

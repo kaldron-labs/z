@@ -15,7 +15,7 @@ foreach ($argument in $options) {
 }
 
 if (!$unattended -and !$options.Count -and ![Console]::IsInputRedirected) {
-    $compiler = Read-Host 'Compiler [gcc]'
+    $compiler = Read-Host 'Compiler [clang]'
     $build = Read-Host 'Build [release]'
     $components = Read-Host 'Components [foundation]'
     $profile = Read-Host 'Profile [consumer]'

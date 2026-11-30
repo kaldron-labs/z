@@ -5,6 +5,7 @@ usage() {
     'Clone Z into a new directory and configure it.' \
     '  --directory DIRECTORY  Checkout directory (default: ./z)' \
     '  --depth DEPTH           Clone depth (default: 1)' \
+    '  --compiler gcc|clang   Compiler family (default: clang)' \
     '  -g, --global           Install missing dependencies system-wide' \
     '  --non-interactive      Disable prompts and use provisioned tools' \
     '  -h, --help              Show this help'
@@ -64,6 +65,7 @@ install_system_git() {
 
 destination=./z
 depth=1
+compiler=
 position=0
 unattended=no
 global_install=no
@@ -77,7 +79,7 @@ while [ "$#" -gt 0 ]; do
       -g|--global) global_install=yes; continue ;;
       --non-interactive) unattended=yes; continue ;;
       --) parse_options=no; continue ;;
-      --directory|--depth)
+      --directory|--depth|--compiler)
         case ${1-} in ''|--*) invalid_arguments "$arg requires a value" ;; esac
         arg=$arg=$1
         shift ;;
@@ -85,6 +87,7 @@ while [ "$#" -gt 0 ]; do
     case $arg in
       --directory=*) destination=${arg#*=}; continue ;;
       --depth=*) depth=${arg#*=}; continue ;;
+      --compiler=*) compiler=${arg#*=}; case $compiler in gcc|clang) ;; *) invalid_arguments 'compiler must be gcc or clang' ;; esac; continue ;;
       --*) invalid_arguments "unknown option: $arg" ;;
     esac
   fi
@@ -162,6 +165,7 @@ else
 fi
 CDPATH= cd "$clone_path" || die "cannot enter $destination"
 set --
+if [ -n "$compiler" ]; then set -- "$@" "--compiler=$compiler"; fi
 if [ "$global_install" = yes ]; then set -- "$@" --global; fi
 if [ "$unattended" = yes ]; then set -- "$@" --non-interactive; fi
 if [ "$interactive" = yes ]; then

@@ -29,7 +29,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && tar -xf /tmp/zof.tar.xz -C /opt/z/source --strip-components=1 \
     && test "$(cat /opt/z/source/VERSION)" = "$Z_VERSION" \
     && sha256sum /tmp/zof.tar.xz | cut -d ' ' -f 1 > /usr/share/zof/source.sha256 \
-    && /opt/z/source/scripts/setup-deps '-DZ_COMPONENTS=foundation;rest;fix;pkt_afp' \
+    && /opt/z/source/scripts/setup-deps --compiler gcc '-DZ_COMPONENTS=foundation;rest;fix;pkt_afp' \
     && dpkg-query -W -f='${binary:Package}\t${Version}\n' > /usr/share/zof/packages.tsv \
     && rm -rf /tmp/z-pcre /tmp/zof.tar.xz /var/lib/apt/lists/*
 
@@ -79,7 +79,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && chmod -R a+rX /opt/z/go-mod \
     && ZPROVE_CACHE=/opt/z/zprove node /opt/z/source/scripts/setup-zprove.mjs \
     && chmod -R a+rX /opt/z/zprove \
-    && ZPROVE_CACHE=/opt/z/zprove /opt/z/source/scripts/setup-deps '-DZ_COMPONENTS=foundation;rest;fix;packet;utcp' \
+    && ZPROVE_CACHE=/opt/z/zprove /opt/z/source/scripts/setup-deps --compiler gcc '-DZ_COMPONENTS=foundation;rest;fix;packet;utcp' \
       -DZ_TEST_MODULES=zu '-DZ_INTEGRATION_MODULES=zdbus;ztls;zhttp;zrest' \
       '-DZ_INTEROP_MODULES=zdbus;ztls;zhttp;zrest;zgrpc' -DZ_BENCHMARK_MODULES=zfix \
     && dpkg-query -W -f='${binary:Package}\t${Version}\n' > /usr/share/zof/packages.tsv \

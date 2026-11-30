@@ -21,7 +21,7 @@ if [ "$unattended" = no ] && ( : </dev/tty ) 2>/dev/null; then
   install_deps=--install
   if [ "$#" -eq 0 ]; then
     exec 3<>/dev/tty
-    printf 'Compiler [gcc]: ' >&3
+    printf 'Compiler [clang]: ' >&3
     IFS= read -r compiler <&3 || compiler=
     printf 'Build [release]: ' >&3
     IFS= read -r build <&3 || build=
@@ -30,7 +30,7 @@ if [ "$unattended" = no ] && ( : </dev/tty ) 2>/dev/null; then
     printf 'Profile [consumer]: ' >&3
     IFS= read -r profile <&3 || profile=
     exec 3>&-
-    set -- "--compiler=${compiler:-gcc}" "--build=${build:-release}" \
+    set -- "--compiler=${compiler:-clang}" "--build=${build:-release}" \
       "--components=${components:-foundation}" "--profile=${profile:-consumer}"
   fi
 fi

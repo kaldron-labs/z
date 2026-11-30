@@ -6,7 +6,7 @@ endfunction()
 
 string(TOLOWER "${CMAKE_HOST_SYSTEM_NAME}" host)
 set(target "${host}")
-set(compiler gcc)
+set(compiler clang)
 set(build release)
 set(asan OFF)
 set(components foundation)

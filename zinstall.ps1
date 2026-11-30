@@ -7,6 +7,7 @@ Usage: zinstall [OPTIONS] [DIRECTORY [DEPTH]]
 Clone Z into a new directory and configure it.
   --directory DIRECTORY  Checkout directory (default: ./z)
   --depth DEPTH           Clone depth (default: 1)
+  --compiler gcc|clang   Compiler family (default: clang)
   -g, --global           Install missing dependencies system-wide
   --non-interactive      Disable prompts and use provisioned tools
   -h, --help              Show this help
@@ -70,6 +71,7 @@ function Install-ZGit([string] $Tools) {
 
 $destination = './z'
 $depth = '1'
+$compiler = ''
 $position = 0
 $unattended = $false
 $globalInstall = $false
@@ -82,7 +84,7 @@ try {
             if ($arg -cin @('-h', '--help')) { Show-ZInstallUsage; exit 0 }
             if ($arg -cin @('-g', '--global')) { $globalInstall = $true; continue }
             if ($arg -ceq '--non-interactive') { $unattended = $true; continue }
-            if ($arg -cin @('--directory', '--depth')) {
+            if ($arg -cin @('--directory', '--depth', '--compiler')) {
                 if ($i + 1 -ge $args.Count -or !$args[$i + 1] -or $args[$i + 1] -like '--*') {
                     throw "$arg requires a value"
                 }
@@ -94,6 +96,11 @@ try {
             }
             if ($arg.StartsWith('--depth=', [StringComparison]::Ordinal)) {
                 $depth = $arg.Substring(8)
+                continue
+            }
+            if ($arg.StartsWith('--compiler=', [StringComparison]::Ordinal)) {
+                $compiler = $arg.Substring(11)
+                if ($compiler -cnotin 'gcc', 'clang') { throw 'compiler must be gcc or clang' }
                 continue
             }
             if ($arg -like '--*') { throw "unknown option: $arg" }
@@ -136,14 +143,20 @@ try {
         } else {
             $scope = Read-Host 'Install missing Git? [user/system/no]'
         }
-        if ($scope -in 'system', 'global') {
-            $tools = Join-Path $env:ProgramFiles 'Portable Tools'
-        } elseif ($scope -eq 'user') {
-            $tools = Join-Path $env:LOCALAPPDATA 'Programs/Portable Tools'
+        if ($scope -eq 'global') { $scope = 'system' }
+        if ($scope -notin 'user', 'system') { throw 'Git installation declined' }
+        $winget = Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue
+        if ($winget) {
+            $scopeValue = if ($scope -eq 'system') { 'machine' } else { 'user' }
+            & $winget.Source install --id Git.Git --exact --source winget --scope $scopeValue --architecture x64 `
+                --silent --disable-interactivity --accept-source-agreements --accept-package-agreements | Out-Host
+            if ($LASTEXITCODE) { throw "WinGet could not install Git.Git for scope $scopeValue ($LASTEXITCODE)" }
+            $git = Find-ZGit
+            if (!$git) { throw 'WinGet installed Git.Git, but git.exe was not found' }
         } else {
-            throw 'Git installation declined'
+            $programs = if ($scope -eq 'system') { $env:ProgramFiles } else { Join-Path $env:LOCALAPPDATA Programs }
+            $git = Install-ZGit (Join-Path $programs 'Portable Tools')
         }
-        $git = Install-ZGit $tools
     }
     $env:PATH = "$(Split-Path -Parent $git);$env:PATH"
     $clonePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($destination)
@@ -154,6 +167,7 @@ try {
     Push-Location -LiteralPath $clonePath
     try {
         $options = @()
+        if ($compiler) { $options += "--compiler=$compiler" }
         if ($globalInstall) { $options += '--global' }
         if ($unattended) { $options += '--non-interactive' }
         & ./zconfig.ps1 @options
