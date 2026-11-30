@@ -56,7 +56,6 @@
 #define ZmAtomic_GccBuiltins32
 #if !defined(__i386__) || defined(__x86_64__)
 #define ZmAtomic_GccBuiltins64
-#define ZmAtomic_GccBuiltins128
 #endif
 #endif
 
@@ -274,59 +273,9 @@ template <typename Int64> struct ZmAtomicOps<Int64, 8> {
 #endif /* _WIN32 && _MSC_VER */
 };
 
-// 128bit atomic operations
-#ifdef ZmAtomic_GccBuiltins128
-template <typename Int128>
-struct ZmAtomicOps<Int128, 16> {
-  using S = int128_t;
-  using U = uint128_t;
-
-  static Int128 load_(const Int128 *ptr) {
-    return ZmAtomic_load(ptr);
-  }
-  static Int128 load(const Int128 *ptr) {
-    Int128 i = ZmAtomic_load(ptr);
-    ZmAtomic_acquire();
-    return i;
-  }
-  static void store_(Int128 *ptr, Int128 value) {
-    ZmAtomic_store(ptr, value);
-  }
-  static void store(Int128 *ptr, Int128 value) {
-    ZmAtomic_release();
-    ZmAtomic_store(ptr, value);
-  }
-
-  static Int128 atomicXch(volatile Int128 *ptr, Int128 value) {
-#ifdef __GCC_HAVE_SYNC_COMPARE_AND_SWAP_16
-    return __sync_lock_test_and_set(ptr, value);
-#else
-    return __atomic_exchange_n(ptr, value, __ATOMIC_ACQUIRE);
-#endif
-  }
-
-  static Int128 atomicXchAdd(volatile Int128 *ptr, Int128 value) {
-#ifdef __GCC_HAVE_SYNC_COMPARE_AND_SWAP_16
-    return __sync_fetch_and_add(ptr, value);
-#else
-    return __atomic_fetch_add(ptr, value, __ATOMIC_SEQ_CST);
-#endif
-  }
-
-  static Int128 atomicCmpXch(
-      volatile Int128 *ptr, Int128 value, Int128 cmp) {
-#ifdef __GCC_HAVE_SYNC_COMPARE_AND_SWAP_16
-    return __sync_val_compare_and_swap(ptr, cmp, value);
-#else
-    __atomic_compare_exchange_n(ptr, &cmp, value, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST);
-    return cmp;
-#endif
-  }
-};
-#endif /* ZmAtomic_GccBuiltins128 */
-
 template <typename T>
 class ZmAtomic {
+  ZuAssert(sizeof(T) <= 8);
   ZuAssert(ZuTraits<T>::IsPrimitive && ZuTraits<T>::IsIntegral);
 
 public:
@@ -425,6 +374,8 @@ private:
 };
 
 template <typename T> class ZmAtomic<T *> {
+  ZuAssert(sizeof(T *) <= 8);
+
 public:
   using Ops = ZmAtomicOps<uintptr_t, sizeof(T *)>;
 
