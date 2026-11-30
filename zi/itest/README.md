@@ -116,11 +116,8 @@ heap harness process-group/job conventions. Use Valgrind only if needed to
 investigate observed corruption or crashes. Pass the executable from the
 configured build tree's `bin/` directory directly to Valgrind.
 
-`make -C zi/itest test-examples` builds and runs all four multiplexer examples
-against real TCP/UDP peers. The fixtures use readiness pipes, exercise concurrent
-HTTP clients, split request delimiters, early TCP close, repeated UDP, empty
-packets and queued UDP replies to distinct destinations. This also runs as part
-of `make -C zi/itest test`. No sleeps are used for server startup.
+Build the [multiplexer examples](../example/README.md) with `zi-examples`.
+The example guide gives commands for running the TCP and UDP pairs on loopback.
 
 ## Independent Tx bindings on one TCP connection
 

@@ -3,6 +3,13 @@
 These programs demonstrate logging and network I/O in `libZi`. The protobuf
 example lives in [zpb/example](../../zpb/example/README.md).
 
+Select the examples explicitly and build `zi-examples`. The resulting binaries
+are in the build tree's `bin/` directory.
+
+```sh
+./zconfig.sh --components zi --example-modules zi --build-dir ../z-zi-build
+cmake --build ../z-zi-build --target zi-examples
+```
 
 The TCP examples (`zimxclient`, `zimxserver`) and UDP examples
 (`zimxudpclient`, `zimxudpserver`) own compatible Rx and Tx policies. They

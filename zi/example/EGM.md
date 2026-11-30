@@ -8,7 +8,7 @@ Standalone TCP/UDP client/server workloads and a logging demonstration. These ex
 
 - `zimxclient IP PORT` and `zimxserver IP PORT` exercise fixed HTTP/1.0-style traffic with connection, retry, buffer, and epoll controls; client adds concurrency and server adds accept-queue configuration. [zimxclient.cc:usage] [zimxserver.cc:usage]
 - UDP programs accept endpoint, message-count, buffer, multicast, and debug controls. Client defaults to an ephemeral local endpoint and destination 127.0.0.1:27413; server defaults to that bind address and one completed send. [zimxudpclient.cc:main] [zimxudpserver.cc:main]
-- `zilogtest` selects file logging by default, system logging with `-s`, or CSV with `-c`. All five programs and their shared helper headers are non-installed. [zilogtest.cc:main] [Makefile.am:noinst_PROGRAMS] [Makefile.am:noinst_HEADERS]
+- `zilogtest` selects file logging by default, system logging with `-s`, or CSV with `-c`. The `zi-examples` target builds all five programs for local use. [zilogtest.cc:main] [CMakeLists.txt]
 
 ## Invariants
 
@@ -26,4 +26,4 @@ Standalone TCP/UDP client/server workloads and a logging demonstration. These ex
 
 ## Verification
 
-From the configured repository root, run `make -j8 && make -C zi/test test` for the separate unit suite. The examples build through the default target and perform network or logging effects when run. They were not executed for this documentation change.
+Use `cmake --build BUILD --target zi-examples` after selecting that role. The [example guide](README.md) gives commands for running the programs. Run `make -C zi/test test` for the separate Zi unit suite on Linux.

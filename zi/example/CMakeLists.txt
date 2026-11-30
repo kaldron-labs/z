@@ -1,0 +1,11 @@
+foreach(program IN ITEMS zimxclient zimxserver zimxudpclient zimxudpserver)
+  add_executable("${program}" EXCLUDE_FROM_ALL "${program}.cc" global.cc)
+  z_target_build_options("${program}")
+  target_link_libraries("${program}" PRIVATE Zi)
+  add_dependencies("${Z_ROLE_TARGET}" "${program}")
+endforeach()
+
+add_executable(zilogtest EXCLUDE_FROM_ALL zilogtest.cc)
+z_target_build_options(zilogtest)
+target_link_libraries(zilogtest PRIVATE Zi)
+add_dependencies("${Z_ROLE_TARGET}" zilogtest)
