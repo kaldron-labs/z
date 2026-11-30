@@ -27,7 +27,10 @@ dependency versions.
 Run the [source release workflow](../.github/workflows/source-release.yml) on
 the candidate commit. It compares two archives byte for byte and verifies
 the archive in separate offline consumer and contributor containers with Git
-and Autotools removed. It builds and verifies the [Debian SDK](debian/) in
+and Autotools removed. The Linux installer job exercises piped and downloaded
+onboarding in a minimal Ubuntu container, including approval, declined and
+unavailable package installation, and unattended setup.
+The workflow builds and verifies the [Debian SDK](debian/) in
 separate containers. The [contributor image](images/) runs the D-Bus, TLS,
 HTTP, REST, and QUIC integration suites. It also runs D-Bus, Secret Service,
 REST, and HTTP/2 interoperability, QIR fixtures, and both Go gRPC peers over

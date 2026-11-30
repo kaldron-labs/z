@@ -40,6 +40,37 @@ jobs:
           compression-level: 0
           retention-days: 30
 
+  verify-linux-installer:
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: source-release
+          path: ${{ runner.temp }}/release
+
+      - name: Verify Linux installation and package approval on minimal Ubuntu
+        shell: bash
+        run: |
+          version=$(cat VERSION)
+          work="$RUNNER_TEMP/linux-installer"
+          mkdir -p "$work/input" "$work/context"
+          (cd "$RUNNER_TEMP/release" && sha256sum --check SHA256SUMS)
+          tar -xOf "$RUNNER_TEMP/release/zframework-$version.tar.xz" \
+            "zframework-$version/zinstall.sh" > "$work/input/zinstall.sh"
+          git clone --bare --no-tags --depth 1 "file://$PWD" "$work/input/repository.git"
+          if ! /usr/bin/python3 -c 'import pexpect'; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends python3-pexpect
+          fi
+          docker build --target installer-bootstrap -t z-installer-bootstrap \
+            -f packaging/images/Dockerfile "$work/context"
+          /usr/bin/python3 packaging/debian/verify-installer.py z-installer-bootstrap "$work/input"
+
   verify:
     needs: source
     runs-on: ubuntu-24.04
@@ -677,7 +708,7 @@ jobs:
 
   attest:
     if: github.ref_type == 'tag'
-    needs: [verify, verify-optional-sdk, verify-http-sanitizers, verify-fix-interop, verify-contributor-images, windows-sdk]
+    needs: [verify, verify-linux-installer, verify-optional-sdk, verify-http-sanitizers, verify-fix-interop, verify-contributor-images, windows-sdk]
     runs-on: ubuntu-24.04
     permissions:
       actions: read
