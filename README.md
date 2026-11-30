@@ -13,7 +13,7 @@ reflection metadata, buffers, scheduling and resource tuning, so applications
 can carry data between a NIC, application logic and data storage through
 multiple protocol layers without transiting external libraries or frameworks.
 
-[Install Z](#install-z)
+## [Install Z](#install-z)
 
 ## Platforms and developer resources
 
