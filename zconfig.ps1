@@ -59,7 +59,7 @@ if (!$cache) { $cache = Join-Path $scratch archives }
 $setupOptions = @{
     Cache = $cache
     PreferInstalled = $true
-    OfferSystemPackages = $interactive
+    OfferPackageScopes = $interactive
 }
 $savedZprove = $env:ZPROVE_JS
 $savedDependencyPath = $env:Z_DEPENDENCY_PATH

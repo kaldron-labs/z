@@ -77,17 +77,39 @@ function Find-ZWinGet {
         Select-Object -First 1
 }
 
-function Select-ZPackageScope([string] $Scope, [string] $Id, [string[]] $InstallerOptions) {
+function Select-ZPackageScope([string] $Scope, [string] $Id, [string] $MachineInstallerType,
+                              [string[]] $InstallerOptions) {
     $winget = Find-ZWinGet
-    if (!$winget) { return $Scope }
-    $options = @('show', '--id', $Id, '--exact', '--source', 'winget', '--scope', 'machine',
+    if (!$winget) { return }
+    $options = @('show', '--id', $Id, '--exact', '--source', 'winget',
         '--architecture', 'x64', '--accept-source-agreements', '--disable-interactivity')
     if ($InstallerOptions) { $options += $InstallerOptions }
-    $details = & $winget.Source @options 2>$null
-    # WinGet can show package metadata even without an applicable installer.
-    # The installer SHA-256 is independent of the display locale.
-    if ($LASTEXITCODE -or !($details -match '^\s+[^:]+:\s+[0-9a-fA-F]{64}\s*$')) { return $Scope }
-    Select-ZChoice "Install $Id" @("$Scope - Keep $Scope scope", 'system - Install with WinGet for all users')
+    $available = @{}
+    foreach ($candidate in 'user', 'system') {
+        $scopeValue = if ($candidate -eq 'system') { 'machine' } else { 'user' }
+        $query = $options + @('--scope', $scopeValue)
+        if ($candidate -eq 'system' -and $MachineInstallerType) {
+            $query += @('--installer-type', $MachineInstallerType)
+        }
+        $details = & $winget.Source @query 2>$null
+        # WinGet shows package metadata even without an applicable installer.
+        if (!$LASTEXITCODE -and ($details -match '^\s+[^:]+:\s+[0-9a-fA-F]{64}\s*$')) {
+            $available[$candidate] = $true
+        }
+    }
+    if (!$available.Count) { return }
+    if ($available.Count -eq 1 -and $available[$Scope]) { return $Scope }
+    $labels = @{
+        local = 'local - Install in the checkout'
+        user = 'user - Install with WinGet for the current user'
+        system = 'system - Install with WinGet for all users'
+    }
+    $default = if ($available[$Scope]) { $Scope } else { 'local' }
+    $choices = @($labels[$default])
+    foreach ($candidate in 'user', 'system') {
+        if ($candidate -ne $default -and $available[$candidate]) { $choices += $labels[$candidate] }
+    }
+    Select-ZChoice "Install $Id" $choices
 }
 
 if ($args.Count -gt 0 -and $args[0] -ceq '--select-z-choice') {
@@ -95,9 +117,9 @@ if ($args.Count -gt 0 -and $args[0] -ceq '--select-z-choice') {
     Select-ZChoice $args[1] $args[2..($args.Count - 1)]
     return
 }
-if ($args.Count -ge 3 -and $args[0] -ceq '--offer-system-package') {
-    $installerOptions = @($args | Select-Object -Skip 3)
-    Select-ZPackageScope $args[1] $args[2] $installerOptions
+if ($args.Count -ge 4 -and $args[0] -ceq '--offer-package-scopes') {
+    $installerOptions = @($args | Select-Object -Skip 4)
+    Select-ZPackageScope $args[1] $args[2] $args[3] $installerOptions
     return
 }
 
@@ -242,8 +264,9 @@ try {
     if ($git) {
         Write-Host "Using installed Git at $git"
     } else {
+        $selected = if ($interactive) { Select-ZPackageScope $scope 'Git.Git' }
         $gitScope = $scope
-        if ($interactive -and $scope -ne 'system') { $gitScope = Select-ZPackageScope $scope 'Git.Git' }
+        if ($selected) { $gitScope = $selected }
         if ($gitScope -ne 'local') {
             $winget = Find-ZWinGet
             if (!$winget) { throw "WinGet is required for $gitScope scope. Install App Installer or select local scope." }
@@ -253,7 +276,7 @@ try {
             if (!$LASTEXITCODE) {
                 $git = Find-ZGit
                 if (!$git) { throw 'WinGet installed Git.Git, but git.exe was not found' }
-            } elseif ($gitScope -ne $scope -or $LASTEXITCODE -notin 0x8A150014, 0x8A150017) {
+            } elseif ($selected -or $LASTEXITCODE -notin 0x8A150014, 0x8A150017) {
                 throw "WinGet could not install Git.Git for scope $scopeValue ($LASTEXITCODE)"
             }
         }

@@ -22,8 +22,10 @@ scope or `local` and installs missing prerequisites without setup prompts.
 Interactive setup offers a system-wide install for each missing prerequisite
 with an available distribution package when the selected scope is `local`
 or `user`. The default keeps the selected scope. Accepting uses `sudo`
-for that package. On Windows the offer uses a matching WinGet installer with
-machine scope. A failed system install stops setup.
+for that package. On Windows, the menu offers the available WinGet scopes for
+each missing tool. Choose `user` for your account or `system` for all users.
+With local scope, keeping the checkout-local install is the default.
+A failed system install stops setup.
 
 Setup installs dependencies outside the distribution repositories under
 `deps/`. Node and Python packages use their own package managers and the
