@@ -89,7 +89,7 @@ use_cmake_pkg_config_prefixes() {
       *) prefixes= ;;
     esac
     [ -n "$prefix" ] || continue
-    for subdir in "$lib_dir" lib share; do
+    for subdir in "$lib_dir" lib64 lib share; do
       pkg_dir=$prefix/$subdir/pkgconfig
       [ -d "$pkg_dir" ] || continue
       case ":${PKG_CONFIG_PATH-}:" in
@@ -108,7 +108,8 @@ have_node() {
 link_cpp() {
   # Honor conventional shell SDK flags supplied by the caller.
   "$cxx" -std=gnu++23 ${CPPFLAGS-} -I"$z_local_prefix/include" -I"$z_user_prefix/include" \
-    -x c++ - -x none ${LDFLAGS-} -L"$z_local_prefix/lib" -L"$z_user_prefix/lib" "$@" -o "$probe/exe" \
+    -x c++ - -x none ${LDFLAGS-} -L"$z_local_prefix/lib" -L"$z_local_prefix/lib64" \
+    -L"$z_user_prefix/lib" -L"$z_user_prefix/lib64" "$@" -o "$probe/exe" \
     >"$probe/compiler.log" 2>&1
 }
 
@@ -181,6 +182,7 @@ CPP
       ;;
     binutils)
       link_cpp -lbfd -liberty <<'CPP'
+#define PACKAGE Zm
 #include <bfd.h>
 extern "C" char *cplus_demangle(const char *, int);
 int main() { bfd_init(); return cplus_demangle("_Z1fv", 0) == nullptr; }
