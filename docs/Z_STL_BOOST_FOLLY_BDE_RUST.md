@@ -6,11 +6,11 @@ lookup, iteration and removal idioms.
 The Rust column prefers language and standard-library APIs, then Cargo crates.
 Links lead to canonical reference or crate documentation; `latest` follows releases.
 
-**Partial** names the nearest facility or building blocks; custom integration may
-be needed. **None** / **N/A** means no direct equivalent; any links provide
-related language rules or alternatives. These entries do not imply matching wire
-formats, allocation, ownership or lifecycle guarantees. Scroll wide tables
-horizontally to compare columns.
+The tables compare facilities by purpose. **Partial** names the nearest facility
+or building blocks, which may need custom integration. **None** / **N/A** means
+no direct equivalent. Any links provide related language rules or alternatives.
+These entries do not imply matching wire formats, allocation, ownership or
+lifecycle guarantees. Scroll wide tables horizontally to compare columns.
 
 <!-- Nonbreaking header padding sets column minima on GitHub, which removes
      inline CSS. Keep the padding when editing table headings. -->
@@ -2143,7 +2143,7 @@ Relevant counterparts: [standard containers](https://eel.is/c++draft/containers)
 </tr>
 <tr valign="top">
   <td><a href="https://github.com/kaldron-labs/z/blob/main/zu/src/ZuArray.hh"><code>ZuArray</code></a><br>➕ inline capacity with logical length; structural representation</td>
-  <td>Partial: <a href="https://en.cppreference.com/cpp/container/array"><code>std::array</code></a>, <a href="https://en.cppreference.com/cpp/container/inplace_vector"><code>std::inplace_vector</code></a></td>
+  <td>Partial: <a href="https://en.cppreference.com/cpp/container/array"><code>std::array</code></a> (fixed logical size), <a href="https://en.cppreference.com/cpp/container/inplace_vector"><code>std::inplace_vector</code></a> (C++26)</td>
   <td><a href="https://github.com/boostorg/container/blob/master/include/boost/container/static_vector.hpp"><code>boost::container::static_vector</code></a><br>➖ different structural/NTTP contract</td>
   <td>Partial: <a href="https://github.com/facebook/folly/blob/main/folly/small_vector.h"><code>folly::small_vector</code></a></td>
   <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bsl+bslhdrs/bsl_array.h"><code>bsl::array</code></a></td>
@@ -2793,7 +2793,7 @@ Relevant counterparts: [standard containers](https://eel.is/c++draft/containers)
 <tr valign="top">
   <td><a href="https://github.com/kaldron-labs/z/blob/main/zu/src/ZuMatcher.hh#L447"><code>ZuMatcher</code></a><br>➕ compile-time Aho–Corasick for fixed multiple keys<br>➖ large instantiations increase compile cost</td>
   <td>Partial: <a href="https://en.cppreference.com/cpp/algorithm/search"><code>std::search</code></a></td>
-  <td>Partial: <a href="https://github.com/boostorg/algorithm/blob/master/include/boost/algorithm/string.hpp">Boost.Algorithm</a>, <a href="https://github.com/boostorg/spirit/blob/master/include/boost/spirit.hpp">Boost.Spirit</a></td>
+  <td>Partial: <a href="https://github.com/boostorg/algorithm/blob/master/include/boost/algorithm/string.hpp">Boost.Algorithm</a>, <a href="https://github.com/boostorg/spirit/blob/master/include/boost/spirit.hpp">Boost.Spirit</a>. <a href="https://www.boost.org/doc/libs/latest/libs/regex/doc/html/boost_regex/ref.html">Boost.Regex</a> and <a href="https://www.boost.org/doc/libs/latest/doc/html/xpressive/reference.html">Xpressive</a> provide related regular-expression matching.</td>
   <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bsl+bslhdrs/bsl_functional.h"><code>bsl::boyer_moore_horspool_searcher</code></a></td>
   <td>Partial: <a href="https://docs.rs/aho-corasick/latest/aho_corasick/"><code>aho-corasick</code></a> (runtime construction)</td>
 </tr>
@@ -3111,7 +3111,7 @@ Relevant counterparts: [Boost.Container](https://www.boost.org/doc/libs/latest/d
   <td>Partial: <a href="https://en.cppreference.com/cpp/memory/allocator"><code>std::allocator</code></a>, <a href="https://en.cppreference.com/cpp/memory/synchronized_pool_resource"><code>std::pmr::synchronized_pool_resource</code></a></td>
   <td><a href="https://github.com/boostorg/pool/blob/master/include/boost/pool/pool.hpp">Boost.Pool</a><br>➕ reusable pool allocator vocabulary<br>➖ no equivalent integrated naming/NUMA/telemetry layer</td>
   <td>Partial: <a href="https://github.com/facebook/folly/blob/main/folly/memory/Arena.h"><code>folly::Arena / ThreadCachedArena</code></a></td>
-  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlma/bdlma_concurrentpool.h"><code>bdlma::ConcurrentPool</code></a></td>
+  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlma/bdlma_concurrentpool.h"><code>bdlma::ConcurrentPool</code></a>, <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlma/bdlma_concurrentpoolallocator.h"><code>bdlma::ConcurrentPoolAllocator</code></a></td>
   <td>Partial: <a href="https://docs.rs/slab/latest/slab/"><code>slab</code></a>, <a href="https://docs.rs/bumpalo/latest/bumpalo/"><code>bumpalo</code></a> (custom NUMA/tuning)</td>
 </tr>
 <tr valign="top">
@@ -3188,10 +3188,10 @@ Relevant counterparts: [Boost.Container](https://www.boost.org/doc/libs/latest/d
 </tr>
 <tr valign="top">
   <td><a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmRef.hh"><code>ZmRef</code></a><br>➕ intrusive shared ownership<br>➖ no weak observers</td>
-  <td><a href="https://en.cppreference.com/cpp/memory/shared_ptr"><code>std::shared_ptr</code></a><br>➕ arbitrary pointees and <a href="https://en.cppreference.com/cpp/memory/weak_ptr"><code>std::weak_ptr</code></a></td>
+  <td><a href="https://en.cppreference.com/cpp/memory/shared_ptr"><code>std::shared_ptr</code></a><br>➕ arbitrary pointees and <a href="https://en.cppreference.com/cpp/memory/weak_ptr"><code>std::weak_ptr</code></a><br>➖ control block for the ownership state</td>
   <td><a href="https://github.com/boostorg/smart_ptr/blob/master/include/boost/smart_ptr/intrusive_ptr.hpp"><code>boost::intrusive_ptr</code></a> with atomic hooks</td>
   <td>N/A</td>
-  <td>N/A</td>
+  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bsl+bslhdrs/bsl_memory.h"><code>bsl::shared_ptr</code></a> (control-block ownership)</td>
   <td>Partial: <a href="https://doc.rust-lang.org/std/sync/struct.Arc.html"><code>Arc</code></a> (non-intrusive)</td>
 </tr>
 <tr valign="top">
@@ -3329,6 +3329,9 @@ Relevant counterparts: [Boost.Container](https://www.boost.org/doc/libs/latest/d
 
 ## Containers, indices and caches
 
+The counterparts for `ZmPQueue` provide ordered storage or interval handling.
+Sequence reassembly and message retention require additional logic.
+
 <table>
 <thead>
 <tr>
@@ -3354,7 +3357,7 @@ Relevant counterparts: [Boost.Container](https://www.boost.org/doc/libs/latest/d
   <td><a href="https://en.cppreference.com/cpp/container/list"><code>std::list</code></a><br>➕ standard iterators and algorithms</td>
   <td><a href="https://github.com/boostorg/intrusive/blob/master/include/boost/intrusive/list.hpp"><code>boost::intrusive::list</code></a></td>
   <td><a href="https://github.com/facebook/folly/blob/main/folly/container/IntrusiveList.h"><code>folly::IntrusiveList / CountedIntrusiveList</code></a><br>➖ different locking/allocation/ownership policies</td>
-  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bslalg/bslalg_bidirectionallink.h"><code>bslalg::BidirectionalLink</code></a>, <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bslalg/bslalg_bidirectionallinklistutil.h"><code>BidirectionalLinkListUtil</code></a></td>
+  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bslalg/bslalg_bidirectionallink.h"><code>bslalg::BidirectionalLink</code></a>, <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bslalg/bslalg_bidirectionallinklistutil.h"><code>BidirectionalLinkListUtil</code></a>. Owning alternative: <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bsl+bslhdrs/bsl_list.h"><code>bsl::list</code></a></td>
   <td><a href="https://docs.rs/intrusive-collections/latest/intrusive_collections/linked_list/struct.LinkedList.html"><code>intrusive_collections::LinkedList</code></a></td>
 </tr>
 <tr valign="top">
@@ -3368,17 +3371,17 @@ Relevant counterparts: [Boost.Container](https://www.boost.org/doc/libs/latest/d
 <tr valign="top">
   <td><a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmQueue.hh"><code>ZmQueue</code></a><br>➕ FIFO/LIFO operations without shifting remaining items<br>➖ sentinel-null value contract</td>
   <td><a href="https://en.cppreference.com/cpp/container/deque"><code>std::deque</code></a>, <a href="https://en.cppreference.com/cpp/container/queue"><code>std::queue</code></a></td>
-  <td><a href="https://github.com/boostorg/circular_buffer/blob/master/include/boost/circular_buffer.hpp">Boost.CircularBuffer</a> / <a href="https://www.boost.org/doc/libs/latest/doc/html/container.html">Container</a> deque</td>
+  <td><a href="https://github.com/boostorg/circular_buffer/blob/master/include/boost/circular_buffer.hpp">Boost.CircularBuffer</a> / <a href="https://github.com/boostorg/container/blob/master/include/boost/container/deque.hpp"><code>boost::container::deque</code></a></td>
   <td>Partial: <a href="https://github.com/facebook/folly/blob/main/folly/MPMCQueue.h"><code>folly::MPMCQueue</code></a></td>
-  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlcc/bdlcc_deque.h"><code>bdlcc::Deque</code></a></td>
+  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlcc/bdlcc_deque.h"><code>bdlcc::Deque</code></a>, <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlcc/bdlcc_boundedqueue.h"><code>bdlcc::BoundedQueue</code></a></td>
   <td><a href="https://doc.rust-lang.org/std/collections/struct.VecDeque.html"><code>VecDeque</code></a></td>
 </tr>
 <tr valign="top">
   <td><a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmRBTree.hh"><code>ZmRBTree</code></a><br>➕ intrusive nodes and configurable locking/ownership</td>
   <td><a href="https://en.cppreference.com/cpp/container/map"><code>std::map</code></a>, <a href="https://en.cppreference.com/cpp/container/set"><code>std::set</code></a>, multi variants</td>
-  <td><a href="https://github.com/boostorg/intrusive/blob/master/include/boost/intrusive/rbtree.hpp"><code>boost::intrusive::rbtree</code></a> / set</td>
+  <td><a href="https://github.com/boostorg/intrusive/blob/master/include/boost/intrusive/rbtree.hpp"><code>boost::intrusive::rbtree</code></a>, <a href="https://github.com/boostorg/intrusive/blob/master/include/boost/intrusive/set.hpp"><code>boost::intrusive::set</code></a></td>
   <td>Partial: <a href="https://github.com/facebook/folly/blob/main/folly/ConcurrentSkipList.h"><code>folly::ConcurrentSkipList</code></a></td>
-  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bslalg/bslalg_rbtreenode.h"><code>bslalg::RbTreeNode</code></a>, <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bslalg/bslalg_rbtreeutil.h"><code>RbTreeUtil</code></a></td>
+  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bslalg/bslalg_rbtreenode.h"><code>bslalg::RbTreeNode</code></a>, <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bslalg/bslalg_rbtreeutil.h"><code>RbTreeUtil</code></a>. Owning alternatives: <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bsl+bslhdrs/bsl_map.h"><code>bsl::map</code></a>, <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bsl+bslhdrs/bsl_set.h"><code>bsl::set</code></a></td>
   <td><a href="https://docs.rs/intrusive-collections/latest/intrusive_collections/rbtree/struct.RBTree.html"><code>intrusive_collections::RBTree</code></a></td>
 </tr>
 <tr valign="top">
@@ -3393,8 +3396,8 @@ Relevant counterparts: [Boost.Container](https://www.boost.org/doc/libs/latest/d
   <td><a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmHash.hh"><code>ZmHash</code></a><br>➕ intrusive chaining, lock striping and named tuning</td>
   <td><a href="https://en.cppreference.com/cpp/container/unordered_map"><code>std::unordered_map</code></a> / <a href="https://en.cppreference.com/cpp/container/unordered_set"><code>std::unordered_set</code></a><br>➖ caller supplies synchronization</td>
   <td><a href="https://github.com/boostorg/intrusive/blob/master/include/boost/intrusive/unordered_set.hpp"><code>boost::intrusive::unordered_set</code></a>; partial: <a href="https://www.boost.org/doc/libs/latest/libs/unordered/doc/html/unordered.html">Boost.Unordered</a> concurrent containers</td>
-  <td>Partial: <a href="https://github.com/facebook/folly/blob/main/folly/concurrency/ConcurrentHashMap.h"><code>folly::ConcurrentHashMap</code></a></td>
-  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlcc/bdlcc_stripedunorderedmap.h"><code>bdlcc::StripedUnorderedMap</code></a></td>
+  <td>Partial: <a href="https://github.com/facebook/folly/blob/main/folly/concurrency/ConcurrentHashMap.h"><code>folly::ConcurrentHashMap</code></a>, <a href="https://github.com/facebook/folly/blob/main/folly/container/F14Map.h"><code>folly::F14NodeMap</code></a></td>
+  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlcc/bdlcc_stripedunorderedmap.h"><code>bdlcc::StripedUnorderedMap</code></a>. Owning alternative: <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bsl+bslhdrs/bsl_unordered_map.h"><code>bsl::unordered_map</code></a></td>
   <td>Partial: <a href="https://docs.rs/dashmap/latest/dashmap/"><code>dashmap</code></a></td>
 </tr>
 <tr valign="top">
@@ -3407,10 +3410,10 @@ Relevant counterparts: [Boost.Container](https://www.boost.org/doc/libs/latest/d
 </tr>
 <tr valign="top">
   <td><a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmPolyHash.hh"><code>ZmPolyHash</code></a><br>➕ reflected multiple intrusive hash indices in one allocation</td>
-  <td>N/A</td>
+  <td>Partial: multiple containers with coordinated index maintenance</td>
   <td><a href="https://www.boost.org/doc/libs/latest/libs/multi_index/doc/reference/index.html">Boost.MultiIndex</a><br>➕ also supports ordered, sequenced and other index kinds</td>
   <td>N/A</td>
-  <td>N/A</td>
+  <td>Partial: multiple indices with application coordination</td>
   <td>Partial: <a href="https://docs.rs/multi_index_map/latest/multi_index_map/"><code>multi_index_map</code></a></td>
 </tr>
 <tr valign="top">
@@ -3431,14 +3434,14 @@ Relevant counterparts: [Boost.Container](https://www.boost.org/doc/libs/latest/d
 </tr>
 <tr valign="top">
   <td><a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmPolyCache.hh"><code>ZmPolyCache</code></a><br>➕ reflected multiple keys with LRU eviction</td>
-  <td>N/A</td>
-  <td>Partial: <a href="https://www.boost.org/doc/libs/latest/libs/multi_index/doc/reference/index.html">Boost.MultiIndex</a></td>
-  <td>Partial: <a href="https://github.com/facebook/folly/blob/main/folly/container/EvictingCacheMap.h"><code>folly::EvictingCacheMap</code></a></td>
-  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlcc/bdlcc_cache.h"><code>bdlcc::Cache</code></a></td>
+  <td>Partial: multiple hash indices and a list with coordinated eviction</td>
+  <td>Partial: <a href="https://www.boost.org/doc/libs/latest/libs/multi_index/doc/reference/index.html">Boost.MultiIndex</a> with hashed and sequenced indices plus an eviction policy</td>
+  <td>Partial: <a href="https://github.com/facebook/folly/blob/main/folly/container/EvictingCacheMap.h"><code>folly::EvictingCacheMap</code></a> (single-key cache)</td>
+  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlcc/bdlcc_cache.h"><code>bdlcc::Cache</code></a> (single-key cache)</td>
   <td>Partial: <a href="https://docs.rs/multi_index_map/latest/multi_index_map/"><code>multi_index_map</code></a>, <a href="https://docs.rs/lru/latest/lru/"><code>lru</code></a></td>
 </tr>
 <tr valign="top">
-  <td><a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmPQueue.hh"><code>ZmPQueue</code></a>, <a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmPQueue.hh"><code>ZmPQRx</code></a>, <a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmPQueue.hh"><code>ZmPQTx</code></a><br>➕ deterministic skip-list sequence reassembly; gaps and overlaps</td>
+  <td><a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmPQueue.hh"><code>ZmPQueue</code></a>, <a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmPQueue.hh"><code>ZmPQRx</code></a>, <a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmPQueue.hh"><code>ZmPQTx</code></a><br>➕ deterministic skip-list sequence reassembly; gaps, overlaps and retained messages</td>
   <td>Partial: <a href="https://en.cppreference.com/cpp/container/map"><code>std::map</code></a></td>
   <td>Partial: <a href="https://github.com/boostorg/icl/blob/master/include/boost/icl/interval_set.hpp">Boost.ICL</a></td>
   <td>Partial: <a href="https://github.com/facebook/folly/blob/main/folly/ConcurrentSkipList.h"><code>folly::ConcurrentSkipList</code></a></td>
@@ -3452,7 +3455,9 @@ Relevant counterparts: [Boost.Container](https://www.boost.org/doc/libs/latest/d
 
 [`ZmRing`](https://github.com/kaldron-labs/z/blob/main/zm/src/ZmRing.hh) carries records between threads; [`ZmRingFn`](https://github.com/kaldron-labs/z/blob/main/zm/src/ZmRingFn.hh) adds in-ring callable
 dispatch. Folly provides related fixed-record ring facilities: its FIFO
-`ProducerConsumerQueue` and cursor-based overwrite-history `LockFreeRingBuffer`.
+`ProducerConsumerQueue` for one producer and one consumer, and the cursor-based
+overwrite-history `LockFreeRingBuffer`. Each `ZmRing` broadcast reader explicitly
+retires its records.
 
 <table>
 <thead>
@@ -3477,17 +3482,17 @@ dispatch. Folly provides related fixed-record ring facilities: its FIFO
 <tr valign="top">
   <td><a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmRing.hh"><code>ZmRing</code></a><br>➕ fixed/variable records, producer policies and broadcast readers</td>
   <td>N/A</td>
-  <td>Partial: <a href="https://www.boost.org/doc/libs/latest/doc/html/lockfree.html">Boost.Lockfree</a></td>
+  <td>Partial: <a href="https://www.boost.org/doc/libs/latest/doc/html/lockfree.html">Boost.Lockfree</a> <a href="https://github.com/boostorg/lockfree/blob/master/include/boost/lockfree/spsc_queue.hpp"><code>spsc_queue</code></a>, <a href="https://github.com/boostorg/lockfree/blob/master/include/boost/lockfree/queue.hpp"><code>queue</code></a> for FIFO communication</td>
   <td>Partial: <a href="https://github.com/facebook/folly/blob/main/folly/ProducerConsumerQueue.h"><code>folly::ProducerConsumerQueue</code></a>, <a href="https://github.com/facebook/folly/blob/main/folly/concurrency/container/LockFreeRingBuffer.h"><code>folly::LockFreeRingBuffer</code></a></td>
-  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlcc/bdlcc_singleproducersingleconsumerboundedqueue.h"><code>bdlcc::SingleProducerSingleConsumerBoundedQueue</code></a></td>
+  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlcc/bdlcc_singleproducersingleconsumerboundedqueue.h"><code>bdlcc::SingleProducerSingleConsumerBoundedQueue</code></a>, <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlcc/bdlcc_fixedqueue.h"><code>bdlcc::FixedQueue</code></a> for typed bounded communication</td>
   <td>Partial: <a href="https://docs.rs/crossbeam-channel/latest/crossbeam_channel/"><code>crossbeam-channel</code></a>, <a href="https://docs.rs/ringbuf/latest/ringbuf/"><code>ringbuf</code></a>, <a href="https://docs.rs/tokio/latest/tokio/sync/broadcast/index.html"><code>broadcast</code></a> (different record/broadcast models)</td>
 </tr>
 <tr valign="top">
   <td><a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmRingFn.hh"><code>ZmRingFn</code></a><br>➕ captured callable payloads stored in variable-record rings</td>
   <td>Partial: callable wrapper queued in a container</td>
-  <td>Partial: <a href="https://www.boost.org/doc/libs/latest/doc/html/function.html">Boost.Function</a>, <a href="https://www.boost.org/doc/libs/latest/doc/html/lockfree.html">Lockfree</a></td>
+  <td>Partial: <a href="https://www.boost.org/doc/libs/latest/doc/html/function.html">Boost.Function</a> with a <a href="https://www.boost.org/doc/libs/latest/doc/html/lockfree.html">Lockfree</a> queue</td>
   <td>Partial: <a href="https://github.com/facebook/folly/blob/main/folly/Function.h"><code>folly::Function with a Folly queue</code></a></td>
-  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlcc/bdlcc_boundedqueue.h"><code>bdlcc::BoundedQueue</code></a>, <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bsl+bslhdrs/bsl_functional.h"><code>bsl::function</code></a></td>
+  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlcc/bdlcc_boundedqueue.h"><code>bdlcc::BoundedQueue</code></a> with <a href="https://github.com/bloomberg/bde/blob/main/groups/bsl/bsl+bslhdrs/bsl_functional.h"><code>bsl::function</code></a></td>
   <td>Partial: <a href="https://docs.rs/crossbeam-channel/latest/crossbeam_channel/"><code>crossbeam-channel</code></a>, <a href="https://doc.rust-lang.org/std/boxed/struct.Box.html"><code>Box&lt;dyn FnOnce() + Send&gt;</code></a> (boxed captures)</td>
 </tr>
 </tbody>
@@ -3550,8 +3555,8 @@ dispatch. Folly provides related fixed-record ring facilities: its FIFO
 <tbody>
 <tr valign="top">
   <td><a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmScheduler.hh"><code>ZmScheduler</code></a> / <a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmScheduler.hh"><code>ZmSchedParams</code></a><br>➕ named destinations, dedicated threads, timers and ring dispatch<br>➕ affinity/partition/queue configuration</td>
-  <td>None: <a href="https://en.cppreference.com/cpp/execution"><code>std::execution</code></a></td>
-  <td><a href="https://www.boost.org/doc/libs/latest/doc/html/boost_asio/reference.html">Boost.Asio</a> <a href="https://github.com/boostorg/asio/blob/master/include/boost/asio/io_context.hpp"><code>io_context</code></a>, thread pool, timers and strands<br>➕ executor/completion-token ecosystem<br>➖ matching Z destination/affinity policies needs composition</td>
+  <td>Partial: standard threads and synchronization primitives</td>
+  <td><a href="https://www.boost.org/doc/libs/latest/doc/html/boost_asio/reference.html">Boost.Asio</a> <a href="https://github.com/boostorg/asio/blob/master/include/boost/asio/io_context.hpp"><code>io_context</code></a>, <a href="https://github.com/boostorg/asio/blob/master/include/boost/asio/thread_pool.hpp"><code>thread_pool</code></a>, timers and strands<br>➕ executor/completion-token ecosystem<br>➖ matching Z destination/affinity policies needs composition</td>
   <td>Partial: <a href="https://github.com/facebook/folly/blob/main/folly/executors/IOThreadPoolExecutor.h"><code>folly::IOThreadPoolExecutor / CPUThreadPoolExecutor</code></a></td>
   <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlmt/bdlmt_multiqueuethreadpool.h"><code>bdlmt::MultiQueueThreadPool</code></a>, <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlmt/bdlmt_eventscheduler.h"><code>EventScheduler</code></a></td>
   <td>Partial: <a href="https://docs.rs/tokio/latest/tokio/runtime/struct.Builder.html"><code>Tokio runtime builder</code></a>, <a href="https://docs.rs/rayon/latest/rayon/struct.ThreadPoolBuilder.html"><code>Rayon ThreadPoolBuilder</code></a></td>
@@ -4431,9 +4436,9 @@ The STL has no C++23 socket/event-loop API.
 <tr valign="top">
   <td><a href="https://github.com/kaldron-labs/z/blob/main/zi/src/ZiIOBuf.hh"><code>ZiIOBuf</code></a><br>➕ reference-owned packet backing and allocator integration</td>
   <td>Partial: <a href="https://en.cppreference.com/cpp/container/span"><code>std::span</code></a></td>
-  <td>Partial: <a href="https://www.boost.org/doc/libs/latest/doc/html/boost_asio/reference.html">Asio</a></td>
+  <td>Partial: <a href="https://www.boost.org/doc/libs/latest/doc/html/boost_asio/reference.html">Asio</a> buffer sequences</td>
   <td><a href="https://github.com/facebook/folly/blob/main/folly/io/IOBuf.h"><code>folly::IOBuf</code></a><br>➕ chainable buffers with shared storage, headroom and tailroom</td>
-  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlbb/bdlbb_blob.h"><code>bdlbb::Blob</code></a>, <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlbb/bdlbb_blob.h"><code>BlobBuffer</code></a></td>
+  <td>Partial: <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlbb/bdlbb_blob.h"><code>bdlbb::Blob</code></a> for segmented buffers, <a href="https://github.com/bloomberg/bde/blob/main/groups/bdl/bdlbb/bdlbb_blob.h"><code>BlobBuffer</code></a></td>
   <td><a href="https://docs.rs/bytes/latest/bytes/struct.Bytes.html"><code>Bytes</code></a> / <a href="https://docs.rs/bytes/latest/bytes/struct.BytesMut.html"><code>BytesMut</code></a>; pool and packet ownership policy differ</td>
 </tr>
 <tr valign="top">
@@ -4569,6 +4574,9 @@ The STL has no C++23 socket/event-loop API.
 
 ## ZiRing — inter-process communication using shared memory
 
+`ZiRing` uses the [ZmRing record model](#zmring--inter-thread-communication)
+with named shared-memory mappings.
+
 <table>
 <thead>
 <tr>
@@ -4582,7 +4590,7 @@ The STL has no C++23 socket/event-loop API.
 <tr valign="top">
   <td><a href="https://github.com/kaldron-labs/z/blob/main/zi/src/ZiRing.hh"><code>ZiRing</code></a><br>➕ named cross-process variable-record broadcast ring<br>➖ processes must agree on layout and payload protocol</td>
   <td>N/A</td>
-  <td>Partial: <a href="https://www.boost.org/doc/libs/latest/doc/html/interprocess.html">Boost.Interprocess</a></td>
+  <td>Partial: <a href="https://www.boost.org/doc/libs/latest/doc/html/interprocess.html">Boost.Interprocess</a> shared memory and message queues</td>
   <td>Partial: <a href="https://docs.rs/shared_memory/latest/shared_memory/"><code>shared_memory</code></a>, <a href="https://docs.rs/raw_sync/latest/raw_sync/"><code>raw_sync</code></a></td>
 </tr>
 </tbody>
