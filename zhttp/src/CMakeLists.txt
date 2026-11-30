@@ -49,3 +49,8 @@ z_add_library(Zhttp
     ZhttpServerImpl.hh
     ZhttpTLSImpl.hh
 )
+
+if(WIN32 AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+  # GNU ld cannot relocate Clang's large HTTP template objects on MinGW.
+  target_link_options(Zhttp PRIVATE -fuse-ld=lld)
+endif()
