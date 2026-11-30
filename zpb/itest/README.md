@@ -24,14 +24,9 @@ prefixes, truncated payloads, overflowing varints and messages above its
 configured size limit. Process execution has a timeout; `ZiTestResidue` retains
 failed fixtures and peer diagnostics under the usual test log directory.
 
-When Go is configured, the normal `all` target builds the peer and driver,
-and `make test` runs the driver alongside the generator integration tests:
-
-```sh
-make -C zpb/src -j4
-make -C zpb/itest -j4
-make -C zpb/itest test
-```
+The Go peer belongs to the Zpb interoperability suite. Configure and build
+it separately when you want to run that peer.
+[Go build and test commands](../interop/README.md#go-interoperability)
 
 The process/file helpers in `zpbtestutil.hh` are shared with `zprotoctest`.
 
@@ -75,14 +70,12 @@ proto2 enum fields and map values used by a proto3 message,
 unsupported Editions, import qualifiers, services, extension ranges, groups,
 and field options in text; descriptor input now reports recognized unsupported
 features such as services before replacing output,
-and checks that a handled output failure preserves existing files. Build and run just these
-Zpb targets with the configured Clang debug build:
+and checks that a handled output failure preserves existing files. Build
+`zprotoctest` to include the generator and its import and consumer helpers.
 
 ```sh
-make -C zpb/src -j4 zprotoc
-make -C zpb/itest -j4 zprotoctest zprotocimport
-./zpb/itest/zprotoctest
-./zpb/itest/zprotocimport
+cmake --build --preset gcc-release --target zprotoctest
+ctest --preset gcc-release -R '^zprotoctest$' --no-tests=error --output-on-failure
 ```
 
 `zprotocvalues` compiles the six numeric/temporal mapped-value schemas, the
@@ -92,8 +85,8 @@ mappings. Invalid canonical value shapes fail in `zprotoctest` before output
 replacement.
 
 ```sh
-make -C zpb/itest -j4 zprotocvalues
-./zpb/itest/zprotocvalues
+cmake --build --preset gcc-release --target zprotocvalues
+ctest --preset gcc-release -R '^zprotocvalues$' --no-tests=error --output-on-failure
 ```
 
 The CLI is `zprotoc [-I dir]... [-o stem] [--syntax proto2|proto3]
