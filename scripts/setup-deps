@@ -543,7 +543,8 @@ install_prefix_packages() {
       die 'could not build source dependencies'
   fi
   if [ "$needs_quickfix" = yes ]; then
-    CC="$compiler" CXX="$cxx" CMAKE_BUILD_PARALLEL_LEVEL=1 "$source_root/zfix/interop/build-quickfix.sh" "$probe/quickfix" "$install_prefix"
+    CC="$compiler" CXX="$cxx" CMAKE_BUILD_PARALLEL_LEVEL=1 \
+      sh "$source_root/zfix/interop/build-quickfix.sh" "$probe/quickfix" "$install_prefix"
   fi
   if [ "$needs_go_generators" = yes ]; then
     mkdir -p "$install_prefix/bin"
