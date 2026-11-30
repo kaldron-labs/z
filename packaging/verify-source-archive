@@ -184,9 +184,13 @@ def installed_consumers(args, source, build, work):
 
     source.rename(work / "source-verified")
     build.rename(work / "build-verified")
-    env = {**os.environ, "PKG_CONFIG_PATH": os.pathsep.join(filter(None, [
-        os.fspath(pc.parent), os.environ.get("PKG_CONFIG_PATH")
-    ]))}
+    env = {
+        **os.environ,
+        "PATH": os.pathsep.join((os.fspath(prefix / "bin"), os.environ.get("PATH", os.defpath))),
+        "PKG_CONFIG_PATH": os.pathsep.join(filter(None, [
+            os.fspath(pc.parent), os.environ.get("PKG_CONFIG_PATH")
+        ])),
+    }
     for sample in sorted(samples.iterdir()):
         for pkg_config in ("OFF", "ON"):
             output = work / f"consumer-{sample.name}-{pkg_config.lower()}"
