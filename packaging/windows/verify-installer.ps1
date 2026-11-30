@@ -47,6 +47,18 @@ try {
     Assert-Checkout $WorkDirectory z
     foreach ($tool in 'git', 'gcc', 'cmake', 'ninja') {
         $command = Get-Command "$tool.exe" -CommandType Application | Select-Object -First 1
+        if ($tool -eq 'git' -and !$command.Source.StartsWith("$env:Z_DEPENDENCY_CACHE\", [StringComparison]::OrdinalIgnoreCase)) {
+            $registered = foreach ($scope in 'HKCU:', 'HKLM:') {
+                $path = Get-ItemPropertyValue -LiteralPath "$scope\Software\GitForWindows" -Name InstallPath -ErrorAction SilentlyContinue
+                if ($path) { [IO.Path]::GetFullPath((Join-Path $path 'cmd/git.exe')) }
+            }
+            if ($command.Source -notin $registered -or
+                (Get-ChildItem -LiteralPath (Join-Path $env:Z_DEPENDENCY_CACHE downloads) -Filter 'git-*.zip')) {
+                throw 'Configuration failed to reuse the existing Git for Windows installation'
+            }
+            Write-Host "Piped Windows installer reused Git at $($command.Source)"
+            continue
+        }
         if (!$command.Source.StartsWith("$env:Z_DEPENDENCY_CACHE\", [StringComparison]::OrdinalIgnoreCase)) {
             throw "$tool did not come from the isolated dependency cache"
         }

@@ -12,6 +12,19 @@ Clone Z into a new directory and configure it.
 '@
 }
 
+function Find-ZGit {
+    $candidates = @((Get-Command git.exe -CommandType Application -All -ErrorAction SilentlyContinue).Source)
+    foreach ($scope in 'HKCU:', 'HKLM:') {
+        $install = Get-ItemPropertyValue -LiteralPath "$scope\Software\GitForWindows" -Name InstallPath -ErrorAction SilentlyContinue
+        if ($install) { $candidates += Join-Path $install 'cmd/git.exe' }
+    }
+    foreach ($git in ($candidates | Select-Object -Unique)) {
+        if (!$git -or !(Test-Path -LiteralPath $git -PathType Leaf)) { continue }
+        $version = & $git --version 2>$null
+        if (!$LASTEXITCODE -and $version -match '^git version ') { return $git }
+    }
+}
+
 function Install-ZGit($Offline) {
     $url = 'https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.1/MinGit-2.56.1-64-bit.zip'
     $sha256 = '4a92850b6e917da4fd010669b614b55dccf5b0ec333a534cc4be4700dfefdafd'
@@ -62,7 +75,6 @@ function Install-ZGit($Offline) {
             if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse }
         }
     }
-    $env:PATH = "$(Split-Path -Parent $git);$env:PATH"
     return $git
 }
 
@@ -121,14 +133,13 @@ try {
         $edited = Read-Host "Clone directory [$destination]"
         if ($edited) { $destination = $edited }
     }
-    $git = Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue |
-        Select-Object -First 1
+    $git = Find-ZGit
     if ($git) {
-        $git = $git.Source
-        & $git --version *> $null
-        if ($LASTEXITCODE) { $git = $null }
+        Write-Host "Using installed Git at $git"
+    } else {
+        $git = Install-ZGit $unattended
     }
-    if (!$git) { $git = Install-ZGit $unattended }
+    $env:PATH = "$(Split-Path -Parent $git);$env:PATH"
     $clonePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($destination)
     if (Test-Path -LiteralPath $clonePath) { throw "cannot claim new destination: $destination" }
     [void] (New-Item -ItemType Directory -Path $clonePath)

@@ -11,6 +11,9 @@ libraries such as libpng and Pixman. Setup verifies their DLLs, headers and
 libraries against the pinned archive before using the installed files. GTK's
 settings schemas, image loaders and MIME database are initialized together.
 
+`zinstall.ps1` also checks the Git for Windows user and machine installer
+registrations before provisioning portable Git.
+
 From the repository root, run the dependency setup in the PowerShell session
 that will run CMake to provision a pinned toolchain and SDK for release checks.
 
