@@ -273,7 +273,7 @@ suites you intend to run; [TESTING.md](TESTING.md) covers environment and ports.
 | [Autobahn Testsuite](https://github.com/crossbario/autobahn-testsuite) | Opt-in WebSocket interoperability via Docker |
 | [age](https://github.com/FiloSottile/age) | Independent encrypted-file interoperability; local age vectors also originate from [C2SP CCTV](https://github.com/C2SP/CCTV) |
 | [OpenSSH](https://www.openssh.com/) | SSH-key fixtures/tools for age/key-loading tests |
-| [X.Org Xvfb](https://www.x.org/), `xvfb-run` | Headless GTK/dashboard tests |
+| [X.Org Xvfb](https://www.x.org/), `xvfb-run`, `xauth` | Headless GTK/dashboard tests |
 | [GDB](https://www.gnu.org/software/gdb/), [Valgrind](https://valgrind.org/), [LLVM sanitizers](https://clang.llvm.org/docs/AddressSanitizer.html) | Debugging, allocation tracing, memory/leak checks |
 
 The QIR image additionally installs [ethtool](https://www.kernel.org/pub/software/network/ethtool/),

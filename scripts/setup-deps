@@ -134,6 +134,7 @@ CPP
     dbus-daemon) have dbus-daemon ;;
     dbus-devel) "$pkg_config" --exists dbus-1 ;;
     gnome-keyring) have gnome-keyring-daemon ;;
+    xvfb-run) have xvfb-run && have Xvfb && have xauth ;;
     python-cryptography) python3 -c 'import cryptography' >/dev/null 2>&1 ;;
     python-tomli) python3 -c 'import tomli; tomli.loads("text = {\n time = 12:34,\n}")' ;;
     go1.*)
