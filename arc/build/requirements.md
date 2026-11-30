@@ -4,6 +4,7 @@
 
 - The shell and PowerShell installers and configuration scripts must detect terminal input and honor `--non-interactive`. Unattended runs use command-line values and defaults without showing setup menus. They still reuse compatible dependencies and install missing required dependencies in the selected scope.
 - All four entry points accept `--scope local|user|system`. With no scope supplied, interactive runs offer the scope menu with `local` highlighted, and unattended runs use `local`.
+- For a missing dependency with an available system package, interactive setup in local or user scope offers a per-dependency system install. Default to the selected scope and preserve it for other dependencies. If approved, attempt installation through `sudo` on Linux or WinGet with machine scope on Windows.
 - Install standard dependencies in the selected scope. For system installs, use the Linux distribution package manager through `sudo` or WinGet with `--scope machine` on Windows. Setup may use a checkout-local package or archive if the dependency has no matching package for the requested scope. Report installation failures and exit nonzero. A permission error or failed package installation must stop setup.
 
 ## Interactive prompts

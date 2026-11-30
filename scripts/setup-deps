@@ -8,6 +8,7 @@ Usage: setup-deps [--scope system|user|local] [--compiler gcc|clang] [-DNAME=VAL
        setup-deps build --cache DIRECTORY --prefix DIRECTORY [--jobs N] DEPENDENCY...
 Check the native Linux prerequisites for a Z CMake selection.
   --scope SCOPE         Install missing prerequisites in system, user, or local
+  --offer-system-packages  Offer system installation for missing distro packages
   --compiler COMPILER   Select clang (default) or gcc
   -DNAME=VALUE          Pass a CMake build type, component, profile, or role selection
   --cmake-only          Check CMake before resolving a build selection
@@ -22,6 +23,7 @@ die() {
 
 prepare_selection() {
   install=
+  offer_system=no
   compiler=clang
   count=$#
   while [ "$count" -gt 0 ]; do
@@ -32,6 +34,7 @@ prepare_selection() {
       -h|--help) usage; exit 0 ;;
       --cmake-only) check_only=cmake ;;
       --ninja-only) check_only=ninja ;;
+      --offer-system-packages) if [ -t 0 ]; then offer_system=yes; fi ;;
       --scope)
         [ "$count" -gt 0 ] || die '--scope requires a value'
         install=$1
@@ -275,7 +278,7 @@ packages_for() {
     gnome-keyring) packages='gnome-keyring|gnome-keyring|gnome-keyring|gnome-keyring' ;;
     go1.*) packages='golang-go|golang|go|go' ;;
     brotli) packages='libbrotli-dev|brotli-devel|brotli|brotli-devel' ;;
-    dpdk) packages='libdpdk-dev|dpdk-devel||dpdk-devel' ;;
+    dpdk) packages='libdpdk-dev|dpdk-devel|dpdk|dpdk-devel' ;;
     rdma-core) packages='libibverbs-dev|rdma-core-devel|rdma-core|rdma-core-devel' ;;
     flatbuffers) packages='libflatbuffers-dev flatbuffers-compiler|flatbuffers-devel flatbuffers-compiler|flatbuffers|flatbuffers-devel flatbuffers' ;;
     protobuf) packages='libprotobuf-dev|protobuf-devel|protobuf|protobuf-devel' ;;
@@ -316,8 +319,10 @@ prepare_user_apt_index() {
   apt_lists=$probe/apt-lists
   mkdir -p "$apt_lists/partial"
   apt-get -o "Dir::State::Lists=$apt_lists" -o "APT::Sandbox::User=$(id -un)" \
-    -o Debug::NoLocking=true --error-on=any update ||
-    die 'APT could not read the configured package repositories.'
+    -o Debug::NoLocking=true --error-on=any update || {
+      apt_lists=
+      return 1
+    }
 }
 
 package_available() {
@@ -334,6 +339,12 @@ package_available() {
   esac
 }
 
+refresh_system_apt_index() {
+  have sudo || die 'sudo is unavailable'
+  sudo apt-get --error-on=any update ||
+    die 'APT could not refresh its package index. Restore package repository access and rerun setup-deps.'
+}
+
 ensure() {
   missing=$(missing_capabilities "$@")
   [ -n "$missing" ] || return 0
@@ -348,19 +359,22 @@ $missing"
   fi
   apt_lists=
   manager=
-  if [ "$install" != local ]; then
-    if ! detect_manager &&
-      printf '%s\n' "$missing" | grep -qvE '^(zprove|python-cryptography|python-tomli|openonload|quickfix|grpc-go-generators)$'; then
-      die 'no supported distribution package manager is available'
+  if [ "$install" != local ] || [ "$offer_system" = yes ]; then
+    if ! detect_manager; then
+      manager=
+      if [ "$install" != local ] &&
+        printf '%s\n' "$missing" | grep -qvE '^(zprove|python-cryptography|python-tomli|openonload|quickfix|grpc-go-generators)$'; then
+        die 'no supported distribution package manager is available'
+      fi
     fi
     if [ "$manager" = apt-get ] &&
       { for capability in $missing; do packages_for "$capability"; done; } | grep -q .; then
       if [ "$install" = system ]; then
-        have sudo || die 'sudo is unavailable'
-        sudo apt-get --error-on=any update ||
-          die 'APT could not refresh its package index. Restore package repository access and rerun setup-deps.'
-      else
-        prepare_user_apt_index
+        refresh_system_apt_index
+      elif ! prepare_user_apt_index; then
+        [ "$install" = local ] || die 'APT could not read the configured package repositories.'
+        printf '%s\n' 'APT package discovery failed. Continuing with local scope.' >&2
+        manager=
       fi
     fi
   fi
@@ -372,22 +386,28 @@ $missing"
         continue ;;
     esac
     packages=
-    if [ "$install" != local ]; then
+    if [ -n "$manager" ]; then
       packages=$(packages_for "$capability")
       for package in $packages; do
         if ! package_available "$package"; then packages=; break; fi
       done
     fi
+    dependency_scope=$install
     if [ -z "$packages" ]; then
-      local_capabilities="$local_capabilities $capability"
-    elif [ "$install" = user ]; then
-      user_capabilities="$user_capabilities $capability"
-    else
-      requested="$requested $packages"
+      dependency_scope=local
+    elif [ "$offer_system" = yes ] && [ "$install" != system ]; then
+      dependency_scope=$(sh "$source_root/zinstall.sh" --select-z-choice "Install $capability ($packages)" \
+        "$install - Keep $install scope" "system - Install with sudo $manager")
     fi
+    case $dependency_scope in
+      system) requested="$requested $packages" ;;
+      user) user_capabilities="$user_capabilities $capability" ;;
+      local) local_capabilities="$local_capabilities $capability" ;;
+    esac
   done
   if [ -n "$requested" ]; then
     requested=$(printf '%s\n' $requested | sort -u)
+    if [ "$manager" = apt-get ] && [ "$install" != system ]; then refresh_system_apt_index; fi
     install_system_packages
   fi
   if [ -n "$user_capabilities" ]; then
@@ -561,7 +581,7 @@ install_prefix_native_tools() {
   set -- $(for capability do packages_for "$capability"; done | tr ' ' '\n' | sort -u)
   case $manager in
     apt-get)
-      prepare_user_apt_index
+      prepare_user_apt_index || die 'APT could not read the configured package repositories.'
       mkdir -p "$archives/partial"
       apt-get ${apt_lists:+-o "Dir::State::Lists=$apt_lists"} -o "Dir::Cache::Archives=$archives" \
         -o Debug::NoLocking=true -o "APT::Sandbox::User=$(id -un)" \

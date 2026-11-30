@@ -90,7 +90,14 @@ esac
                     raise AssertionError("The installer skipped the default checkout directory prompt")
                 child.sendline("")
                 child.expect_exact("> 1. local")
-            child.send("\x1b" if scenario == "decline" else "\x1b[A\r")
+            if scenario == "unavailable":
+                child.send("\r")
+                child.expect_exact("Install Git")
+                child.expect_exact("> 1. local - Keep local scope")
+                child.expect_exact("2. system - Install with sudo apt-get")
+                child.send("2")
+            else:
+                child.send("\x1b" if scenario == "decline" else "\x1b[A\r")
         if scenario == "approve":
             child.expect_exact("> 1. clang")
             child.send("\x1b[B")

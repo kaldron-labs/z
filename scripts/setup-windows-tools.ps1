@@ -12,6 +12,7 @@ param(
     [switch] $Brotli,
     [switch] $Offline,
     [switch] $PreferInstalled,
+    [switch] $OfferSystemPackages,
     [ValidateSet('system', 'user', 'local')]
     [string] $Scope = 'local'
 )
@@ -47,7 +48,23 @@ $programRoots = @{
 }
 
 function Install-ZWinGetTool([string] $Name, [string] $Scope) {
-    if ($Scope -eq 'local' -or $FixtureInstallRoot -or $Offline) { return $false }
+    if ($FixtureInstallRoot -or $Offline) { return $false }
+    # Keep the WinLibs release aligned with the UCRT compiler validated by Z.
+    $version = @()
+    if ($Name -eq 'gcc') { $version = @('--version', '16.2.0-14.0.0-r3') }
+    if ($Name -eq 'clang') { $version = @('--version', '16.2.0-23.1.3-14.0.0-r3') }
+    $machineOptions = $version
+    if ($Name -eq 'cmake') { $machineOptions += @('--installer-type', 'wix') }
+    $requireMachine = $false
+    if ($OfferSystemPackages -and $Scope -ne 'system') {
+        $menu = Join-Path $PSScriptRoot '../zinstall.ps1'
+        $selected = & $menu --offer-system-package $Scope $wingetIds[$Name] @machineOptions
+        if ($selected -eq 'system') {
+            $Scope = 'system'
+            $requireMachine = $true
+        }
+    }
+    if ($Scope -eq 'local') { return $false }
     $appAlias = Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/winget.exe'
     $winget = Get-Command winget.exe, $appAlias -CommandType Application -ErrorAction SilentlyContinue |
         Select-Object -First 1
@@ -56,14 +73,11 @@ function Install-ZWinGetTool([string] $Name, [string] $Scope) {
     $options = @('install', '--id', $wingetIds[$Name], '--exact', '--source', 'winget',
         '--scope', $scopeValue, '--architecture', 'x64', '--silent', '--disable-interactivity',
         '--accept-source-agreements', '--accept-package-agreements')
-    if ($Name -eq 'cmake' -and $scopeValue -eq 'machine') { $options += @('--installer-type', 'wix') }
-    # Keep the WinLibs release aligned with the UCRT compiler validated by Z.
-    if ($Name -eq 'gcc') { $options += @('--version', '16.2.0-14.0.0-r3') }
-    if ($Name -eq 'clang') { $options += @('--version', '16.2.0-23.1.3-14.0.0-r3') }
+    if ($scopeValue -eq 'machine') { $options += $machineOptions } else { $options += $version }
     & $winget.Source @options | Out-Host
     # A missing package or release can use its upstream archive. An installer
     # that cannot run at the requested scope is an installation failure.
-    if ($LASTEXITCODE -in 0x8A150014, 0x8A150017) {
+    if (!$requireMachine -and $LASTEXITCODE -in 0x8A150014, 0x8A150017) {
         Write-Host "No matching WinGet installer for $($wingetIds[$Name]); using its upstream archive"
         return $false
     }
@@ -603,7 +617,8 @@ if ($Components -or $TestModules -or $Selection) {
     if ($requirements -contains 'openssl') { $TLS = $true }
     if ($requirements -contains 'zprove') {
         if ($Tools -notcontains 'node') {
-            & $PSCommandPath -Cache $Cache -FixtureInstallRoot $FixtureInstallRoot -Tools @('node') -Offline:$Offline -PreferInstalled:$PreferInstalled -Scope $Scope
+            & $PSCommandPath -Cache $Cache -FixtureInstallRoot $FixtureInstallRoot -Tools @('node') `
+                -Offline:$Offline -PreferInstalled:$PreferInstalled -OfferSystemPackages:$OfferSystemPackages -Scope $Scope
         }
         $zproveSetup = Join-Path $PSScriptRoot 'setup-zprove.mjs'
         if (!$FixtureInstallRoot) {
@@ -623,7 +638,7 @@ if ($Components -or $TestModules -or $Selection) {
     if ($requirements -contains 'python3' -or $pythonPackages) {
         if ($Tools -notcontains 'python') {
             & $PSCommandPath -Cache $Cache -FixtureInstallRoot $FixtureInstallRoot -Tools @('python') `
-                -Offline:$Offline -PreferInstalled:$PreferInstalled -Scope $Scope
+                -Offline:$Offline -PreferInstalled:$PreferInstalled -OfferSystemPackages:$OfferSystemPackages -Scope $Scope
         }
         if ($pythonPackages) {
             $helper = Join-Path $PSScriptRoot 'setup-python-packages.py'

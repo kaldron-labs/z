@@ -47,6 +47,7 @@ select_z_choice() (
   rows=${size% *}
   columns=${size#* }
   min_columns=40
+  if [ "${#title}" -ge "$min_columns" ]; then min_columns=$((${#title} + 1)); fi
   for choice do
     # Leave one column free after the numbered label to avoid wrapping.
     width=$((${#choice} + 6))
@@ -156,7 +157,7 @@ find_source_root() {
   done
 }
 
-install_system_git() {
+find_system_git_manager() {
   manager=
   release=${Z_SETUP_OS_RELEASE:-/etc/os-release}
   for distro in $(sed -n 's/^ID=//p; s/^ID_LIKE=//p' "$release" | tr -d '"'); do
@@ -167,9 +168,13 @@ install_system_git() {
       opensuse*|suse|sles) candidate=zypper ;;
       *) continue ;;
     esac
-    if command -v "$candidate" >/dev/null 2>&1; then manager=$candidate; break; fi
+    if command -v "$candidate" >/dev/null 2>&1; then manager=$candidate; return 0; fi
   done
-  [ -n "$manager" ] || die 'Install Git with your distribution package manager and rerun zinstall.sh.'
+  return 1
+}
+
+install_system_git() {
+  find_system_git_manager || die 'Install Git with your distribution package manager and rerun zinstall.sh.'
   command -v sudo >/dev/null 2>&1 ||
     die 'sudo is unavailable. Install Git and rerun zinstall.sh.'
   case $manager in
@@ -265,11 +270,17 @@ PATH="$HOME/.local/pkg/bin:$HOME/.local/.packages/bin:$HOME/.local/bin:$PATH"
 export PATH
 local_git=no
 if ! git --version >/dev/null 2>&1; then
-  case $scope in
+  git_scope=$scope
+  # Git is a standard package on the distributions recognized above.
+  if [ "$interactive" = yes ] && [ "$scope" != system ] && find_system_git_manager; then
+    git_scope=$(select_z_choice 'Install Git' "$scope - Keep $scope scope" \
+      "system - Install with sudo $manager") || exit 1
+  fi
+  case $git_scope in
     system) install_system_git || die 'System-wide Git installation failed.' ;;
     user|local)
       prefix=$HOME/.local
-      if [ "$scope" = local ]; then
+      if [ "$git_scope" = local ]; then
         mkdir "$clone_path" || die "cannot claim new destination: $destination"
         prefix=$(CDPATH= cd "$clone_path" && pwd -P)/deps
         local_git=yes

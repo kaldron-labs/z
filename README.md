@@ -246,6 +246,9 @@ Both installers and configuration scripts accept `--scope system` (`-s`),
 `--scope user` (`-u`), and `--scope local`. Use `--non-interactive` to
 skip the configuration prompts. Setup still installs missing dependencies
 using the supplied scope, defaulting to `local` on both platforms.
+In an interactive session, setup offers system-wide installation for a
+missing dependency with a matching system package. Keep the selected scope
+or choose system installation for that dependency.
 
 | Scope | Linux | Windows |
 | --- | --- | --- |

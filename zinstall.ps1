@@ -71,9 +71,33 @@ function Select-ZChoice([string] $Title, [string[]] $Choices) {
     return $choice
 }
 
+function Find-ZWinGet {
+    $appAlias = Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/winget.exe'
+    Get-Command winget.exe, $appAlias -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+}
+
+function Select-ZPackageScope([string] $Scope, [string] $Id, [string[]] $InstallerOptions) {
+    $winget = Find-ZWinGet
+    if (!$winget) { return $Scope }
+    $options = @('show', '--id', $Id, '--exact', '--source', 'winget', '--scope', 'machine',
+        '--architecture', 'x64', '--accept-source-agreements', '--disable-interactivity')
+    if ($InstallerOptions) { $options += $InstallerOptions }
+    $details = & $winget.Source @options 2>$null
+    # WinGet can show package metadata even without an applicable installer.
+    # The installer SHA-256 is independent of the display locale.
+    if ($LASTEXITCODE -or !($details -match '^\s+[^:]+:\s+[0-9a-fA-F]{64}\s*$')) { return $Scope }
+    Select-ZChoice "Install $Id" @("$Scope - Keep $Scope scope", 'system - Install with WinGet for all users')
+}
+
 if ($args.Count -gt 0 -and $args[0] -ceq '--select-z-choice') {
     if ($args.Count -lt 3 -or $args.Count -gt 11) { throw 'A menu requires a title and one to nine choices' }
     Select-ZChoice $args[1] $args[2..($args.Count - 1)]
+    return
+}
+if ($args.Count -ge 3 -and $args[0] -ceq '--offer-system-package') {
+    $installerOptions = @($args | Select-Object -Skip 3)
+    Select-ZPackageScope $args[1] $args[2] $installerOptions
     return
 }
 
@@ -202,7 +226,8 @@ try {
             throw "already inside a Z checkout; run $(Join-Path $directory.FullName 'zconfig.ps1')"
         }
     }
-    if (!$unattended -and ![Console]::IsInputRedirected) {
+    $interactive = !$unattended -and ![Console]::IsInputRedirected
+    if ($interactive) {
         if ($promptDirectory) {
             $edited = Read-Host "Clone directory [$destination]"
             if ($edited) { $destination = $edited }
@@ -216,19 +241,21 @@ try {
     $git = Find-ZGit
     if ($git) {
         Write-Host "Using installed Git at $git"
-    } elseif ($scope -ne 'local') {
-        $appAlias = Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/winget.exe'
-        $winget = Get-Command winget.exe, $appAlias -CommandType Application -ErrorAction SilentlyContinue |
-            Select-Object -First 1
-        if (!$winget) { throw "WinGet is required for $scope scope. Install App Installer or select local scope." }
-        $scopeValue = if ($scope -eq 'system') { 'machine' } else { 'user' }
-        & $winget.Source install --id Git.Git --exact --source winget --scope $scopeValue --architecture x64 `
-            --silent --disable-interactivity --accept-source-agreements --accept-package-agreements | Out-Host
-        if (!$LASTEXITCODE) {
-            $git = Find-ZGit
-            if (!$git) { throw 'WinGet installed Git.Git, but git.exe was not found' }
-        } elseif ($LASTEXITCODE -notin 0x8A150014, 0x8A150017) {
-            throw "WinGet could not install Git.Git for scope $scopeValue ($LASTEXITCODE)"
+    } else {
+        $gitScope = $scope
+        if ($interactive -and $scope -ne 'system') { $gitScope = Select-ZPackageScope $scope 'Git.Git' }
+        if ($gitScope -ne 'local') {
+            $winget = Find-ZWinGet
+            if (!$winget) { throw "WinGet is required for $gitScope scope. Install App Installer or select local scope." }
+            $scopeValue = if ($gitScope -eq 'system') { 'machine' } else { 'user' }
+            & $winget.Source install --id Git.Git --exact --source winget --scope $scopeValue --architecture x64 `
+                --silent --disable-interactivity --accept-source-agreements --accept-package-agreements | Out-Host
+            if (!$LASTEXITCODE) {
+                $git = Find-ZGit
+                if (!$git) { throw 'WinGet installed Git.Git, but git.exe was not found' }
+            } elseif ($gitScope -ne $scope -or $LASTEXITCODE -notin 0x8A150014, 0x8A150017) {
+                throw "WinGet could not install Git.Git for scope $scopeValue ($LASTEXITCODE)"
+            }
         }
     }
 

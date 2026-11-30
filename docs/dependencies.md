@@ -19,6 +19,12 @@ scope or `local` and installs missing prerequisites without setup prompts.
 - `--scope system` (`-s`) installs missing dependencies available in those
   repositories with the distribution package manager through `sudo`.
 
+Interactive setup offers a system-wide install for each missing prerequisite
+with an available distribution package when the selected scope is `local`
+or `user`. The default keeps the selected scope. Accepting uses `sudo`
+for that package. On Windows the offer uses a matching WinGet installer with
+machine scope. A failed system install stops setup.
+
 Setup installs dependencies outside the distribution repositories under
 `deps/`. Node and Python packages use their own package managers and the
 scope rules below. Linux prefix installs use pinned source recipes
