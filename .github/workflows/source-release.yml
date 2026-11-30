@@ -176,7 +176,8 @@ jobs:
             --volume "$work/output:/work" "zof-fixtures:$version" sh -ec '
               unset Z_LOGDIR
               export Z_BUILD_DIR="/work/build with spaces"
-              export ZPROVE_JS="$(node scripts/setup-zprove.mjs --offline)"
+              ZPROVE_JS="$(node scripts/setup-zprove.mjs --offline)"
+              export ZPROVE_JS
               ./zconfig.sh --non-interactive --components foundation --build-dir "$Z_BUILD_DIR"
               make -j1
               make
