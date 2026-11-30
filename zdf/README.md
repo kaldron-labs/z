@@ -525,25 +525,27 @@ Use `StatsTree<StatsTreeHeapID<"App.Window">>` to customize the Z heap ID.
 
 ## Building and testing
 
-Build the repository before running module tests so all dependent libraries
-and generated FlatBuffers headers are current:
+Configure Zdf in a separate build directory. The suite target also builds
+the libraries and generated headers the tests need.
 
 ```sh
-./zconfig /opt/z
-make -j8
-make -C zdf/test test
+ZBUILD=../z-dataframe-build
+./zconfig.sh --components df --test-modules zdf --integration-modules zdf --build-dir "$ZBUILD"
+cmake --build "$ZBUILD" --target zdf-unit-tests
+ctest --test-dir "$ZBUILD" -L '^zdf-unit$' --no-tests=error --output-on-failure
 ```
 
 The unit binaries cover codecs, statistics, store lifecycle, standalone
 series, dataframe writes, offset/value searches, and the in-memory `Zdb`
 backend.
 
-`zdf/itest/zdffptest` exercises a persistent external `Zdb` backend, reopening
-data, float search, rolling statistics, and live tailing.  It is skipped unless
+`zdffptest` exercises a persistent external `Zdb` backend, reopening
+data, float search, rolling statistics, and live tailing. It is skipped unless
 both backend variables are set:
 
 ```sh
+cmake --build "$ZBUILD" --target zdf-integration-tests
 ZDB_MODULE=/path/to/libZdbPQ.so \
 ZDB_CONNECT='host=/tmp dbname=test' \
-make -C zdf/itest test
+ctest --test-dir "$ZBUILD" -R '^zdffptest$' --no-tests=error --output-on-failure
 ```

@@ -21,12 +21,14 @@ and serve readiness. The ahead peer is made from a
 disposable SQLite snapshot followed by a real isolated IAM write; Zdb ranks
 database state before active status and host priority.
 
-All three are run by `make test`; a focused run after building
-`zumdztcprobe` is:
+Run the focused checks from the repository root. Select `zum` integration
+when configuring the build so CMake stages the SQLite backend and test tools.
 
 ```sh
-export ZDB_MODULE=$PWD/../../zdb_sqlite/src/.libs/libZdbSL.so
-zprove ./zumdztctest.py ./zumdztccluster.py ./zumdztcgctest.py
+ZBUILD=../z-identity-build
+./zconfig.sh --components identity --integration-modules zum --build-dir "$ZBUILD"
+cmake --build "$ZBUILD" --target zum-integration-tests
+ctest --test-dir "$ZBUILD" -R '^zumdztc(test|cluster|gctest)$' --no-tests=error --output-on-failure
 ```
 
 `zumvaulttest` exercises OAuth-token and service-secret persistence through
@@ -65,15 +67,12 @@ removal, and durable notification delivery across daemon restart.
 These fixtures never use a real home or native credential store.
 
 `zumrestarttest` uses SQLite for both the basic restart and saga recovery
-scenarios. There is no in-memory fallback. `make test` creates fresh disposable
-SQLite files and supplies all test-specific variables. For a focused manual run
-from `zum/itest`:
+scenarios. CTest gives each invocation fresh SQLite files and supplies the
+test-specific environment. Run the restart test from the same build.
 
 ```sh
-export ZDB_MODULE=$PWD/../../zdb_sqlite/src/.libs/libZdbSL.so
-export ZDB_CONNECT=/tmp/zum-restart.db
-export ZUM_CLUSTER_PEER_CONNECT=/tmp/zum-cluster-b.db
-make -j1 && make -j1 test
+cmake --build "$ZBUILD" --target zumrestarttest
+ctest --test-dir "$ZBUILD" -R '^zumrestarttest$' --no-tests=error --output-on-failure
 ```
 
 The fixture loads the configured store module, reconstructs the Zdb instance

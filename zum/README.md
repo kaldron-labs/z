@@ -465,12 +465,12 @@ certificate and hostname verification remain enabled.
 
 ### Starting the daemon
 
-Build the module with the normal Z build:
+Configure and install the identity tools from a separate build directory.
 
 ```sh
-./zconfig /opt/z
-make -j
-make install
+./zconfig.sh --components identity --prefix /opt/z --build-dir ../z-identity-build
+cmake --build ../z-identity-build
+cmake --install ../z-identity-build
 ```
 
 On the first start, supply a base64-encoded 256-bit `ZUM_DB_KEY`. A successful
