@@ -241,7 +241,8 @@ jobs:
         shell: bash
         run: |
           version=$(cat VERSION)
-          docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp \
+          # The private D-Bus fixture requires an account in the image's user database.
+          docker run --rm --network none --user nobody --env HOME=/tmp \
             "zof-fixtures:$version" sh -ec '
               cmake -S . -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
                 "-DZ_COMPONENTS=foundation;rest;fix;packet;utcp" \
