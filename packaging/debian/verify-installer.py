@@ -51,7 +51,8 @@ PKG_CONFIG_PATH="$PWD/piped checkout/deps/lib/pkgconfig" pkg-config --exists lib
 make --version
 git -C 'piped checkout' rev-parse --is-shallow-repository | grep -Fx true
 sh /input/zinstall.sh --non-interactive --directory=downloaded --depth 1 --compiler=clang
-grep -Fx 'Z_COMPONENTS:STRING=foundation' downloaded/build/clang-release/CMakeCache.txt
+grep -Fx 'Z_COMPONENTS:STRING=all' downloaded/build/clang-release/CMakeCache.txt
+grep -q '^build bin/zdash:' downloaded/build/clang-release/build.ninja
 git -C downloaded rev-parse --is-shallow-repository | grep -Fx true
 """
     else:

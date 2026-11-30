@@ -238,7 +238,7 @@ the highlighted choice, or a number to select immediately. The Components
 menu highlights `all` by default. It selects every library and application
 supported on the target platform, including `zdash`. Choose `custom` to
 enter a comma-separated list. Command-line options skip the corresponding
-prompts. Unattended configuration defaults to `foundation`.
+prompts. Unattended configuration also defaults to `all`.
 The Profile menu defaults to `consumer` for production libraries and
 applications. Choose `contributor` to include unit, integration, and
 interoperability tests, examples, and benchmarks.

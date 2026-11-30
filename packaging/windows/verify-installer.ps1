@@ -19,6 +19,9 @@ function Assert-Checkout([string] $Parent, [string] $Name, [ValidateSet('clang',
     if (!(Test-Path -LiteralPath $cacheFile -PathType Leaf)) {
         throw "The installer did not configure $checkout"
     }
+    if (!(Select-String -LiteralPath $cacheFile -Pattern '^Z_COMPONENTS:STRING=all$')) {
+        throw "The installer did not select all components in $checkout"
+    }
     $configuredSource = (Select-String -LiteralPath $cacheFile -Pattern '^CMAKE_HOME_DIRECTORY:INTERNAL=').Line
     if ($configuredSource -ine "CMAKE_HOME_DIRECTORY:INTERNAL=$($checkout.Replace('\', '/'))") {
         throw "The build directory does not refer to $checkout"
