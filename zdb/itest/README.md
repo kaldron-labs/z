@@ -19,9 +19,10 @@ replays the saga without repeating either mutation. Completion must precede
 the follower's `up` callback, and the row must retain exactly one increment.
 Coordination uses scheduler callbacks and semaphores, without sleeps.
 
-The test uses loopback ports 9945 and 9946. Run it directly with
-`zprove -j1 zdb/itest/zdbsagareptest`; use `./libtool exec` for debugging or
-Valgrind. It does not need PostgreSQL and does not change an external database.
+The test uses loopback ports 9945 and 9946. Select it with
+`ctest --preset gcc-release -R '^zdbsagareptest$' --no-tests=error`. For
+debugging or Valgrind, use `bin/zdbsagareptest` in the configured build
+directory. It uses the in-memory store and leaves external databases alone.
 
 `zdbsagareptest` also runs `policyReplication` through three hosts. It replicates two row types with distinct ADL sizes/heaps and two
 instances of the smaller type, checking typed producer/store allocations,

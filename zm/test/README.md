@@ -4,12 +4,14 @@
 iteration followed by cache access, including the deleting `ZmCache` variants.
 These regressions ensure empty scratch storage does not leave the cache locked.
 
-Build the library before the test programs:
+Select the Zm unit suite in a separate build directory. The suite target
+builds the required libraries.
 
 ```sh
-make -C zm/src -j8
-make -C zm/test -j8
-make -C zm/test test
+ZBUILD=../z-zm-build
+./zconfig.sh --components zm --test-modules zm --build-dir "$ZBUILD"
+cmake --build "$ZBUILD" --target zm-unit-tests
+ctest --test-dir "$ZBUILD" -L '^zm-unit$' --no-tests=error --output-on-failure
 ```
 
 `ZmSchedProgressTest` gates overflow publication after the worker's last queue
@@ -32,8 +34,7 @@ release builds check that rejection leaves the configuration and cache unchanged
 It emits TAP and runs in the regular `make test` target. For focused validation:
 
 ```sh
-./zm/test/ZmHeapTest
-./zm/test/ZmAllocatorTest
+ctest --test-dir "$ZBUILD" -R '^Zm(Heap|Allocator)Test$' --no-tests=error --output-on-failure
 ```
 
 The heap test executable compiles a separate copy of Zm with `ZmHeap_TEST`.
@@ -43,12 +44,12 @@ ranges to test bucket boundaries without depending on OS allocation layout.
 The installed library contains none of these hooks. No alternate library is
 loaded alongside `libZm` in the test process.
 
-Use `./libtool exec` to run test binaries under debugging or memory-checking
-tools. Windows/msys2-mingw uses the same test sources and cases.
+Run test binaries from the build directory's `bin` directory under a debugger
+or memory-checking tool. Native Windows builds use the same applicable suites.
 
 `ZmThreadExitTest` leaves a worker to library-level singleton cleanup, after
 application globals have retired. It verifies startup through TAP; run it with
-`./libtool exec valgrind --leak-check=full ./zm/test/ZmThreadExitTest` to verify
+`valgrind --leak-check=full "$ZBUILD/bin/ZmThreadExitTest"` to verify
 that the thread's exit destructors release their TLS records before key cleanup.
 
 `ZmSpecificTest` checks POSIX TLS-record destruction when a key retires on its

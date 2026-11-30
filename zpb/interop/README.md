@@ -12,11 +12,15 @@ dynamic messages in both directions. Generated built-in value schemas now
 also compile into the target and exchange a `ValueRow` with canonical dynamic
 protobuf in both directions. The same program checks canonical correctness
 for the four `ZpbBench` workload shapes without running comparative timings.
-Build and run only this Zpb target with the configured Clang debug build:
+Configure a separate Clang Debug tree and run the canonical C++ peer.
 
 ```sh
-make -C zpb/interop -j4 zpbinterop
-./zpb/interop/zpbinterop
+ZBUILD=../z-protobuf-interop-build
+cmake -S . -B "$ZBUILD" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+  -DZ_COMPONENTS=zpb -DZ_INTEROP_MODULES=zpb
+cmake --build "$ZBUILD" --target zpbinterop
+ctest --test-dir "$ZBUILD" -R '^zpbinterop$' --no-tests=error --output-on-failure
 ```
 
 Build canonical protobuf and its Abseil dependencies with the same compiler,
@@ -26,20 +30,9 @@ Older Abseil binaries can therefore leave unresolved `LogMessage` symbols when
 linked from current Clang in GNU C++23 mode. Rebuild the dependencies together;
 do not change Z's ABI flags to accommodate those binaries. An isolated install
 prefix avoids replacing dependencies used by unrelated programs.
-Point `PKG_CONFIG_PATH` at that prefix when running `zconfig`. For static
-canonical libraries, also set `PB_INTEROP_LIBS` to `pkg-config --static --libs
-protobuf` so their transitive dependencies are included. These flags affect
-only the explicit C++ interop target.
-
-For example, after installing a matching static dependency build:
-
-```sh
-pb_prefix="$HOME/.local/zpb-interop"
-export PKG_CONFIG_PATH="$pb_prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
-PB_INTEROP_CFLAGS="-isystem $pb_prefix/include" \
-PB_INTEROP_LIBS="$(pkg-config --static --libs protobuf)" \
-  ./zconfig -L -d /usr
-```
+Set `PKG_CONFIG_PATH` to the protobuf and Abseil metadata in that prefix.
+For static dependencies, add `-DPKG_CONFIG_ARGN=--static` to the CMake
+configuration so pkg-config includes their transitive libraries.
 
 The repaired dependency build uses protobuf 25.3 and Abseil 20230802.1 with
 Clang 21 and CMake's `CMAKE_CXX_STANDARD=23`, `CMAKE_CXX_EXTENSIONS=ON` and
@@ -66,43 +59,19 @@ ctest --preset gcc-release -L '^zpb-interop$' --output-on-failure
 to import native-exported descriptors and independently check and construct
 messages. It uses `proto` for raw messages and `protodelim` for varint-prefixed
 message sequences. No Go code generator or canonical C++ library is needed.
-Go 1.23 or later is required; configuration's existing `HAVE_GO` condition
-controls the peer and its TAP integration driver, `zpb/itest/zpbgotest`.
+Go 1.23 or later is required. Enable both peer options to include the
+canonical C++ and Go checks under the same CTest label.
+[Go fixture coverage](../itest/README.md#go-interoperability)
+
+## Canonical protobuf coverage
+
+Run the built binary under Valgrind from the repository root.
 
 ```sh
-make -C zpb/src -j4
-make -C zpb/itest -j4
-make -C zpb/interop test-go
-```
-
-`make -C zpb/interop -j4` builds the Go peer alongside enabled canonical C++
-targets. `make -C zpb/interop test` runs both peer suites when their dependencies
-are configured. The Go suite also runs through `make -C zpb/itest test`.
-See [the integration-test coverage](../itest/README.md#go-interoperability)
-for fixtures and malformed-input cases. The first Go build downloads the pinned
-module dependencies through the normal Go module cache.
-
-
----
-
-## Zpb canonical interoperability
-
-`zpbinterop` is an explicit Zpb target in `zpb/interop`. It is built when
-canonical `protobuf` development files are available; production `libZpb` does
-not link them. In the Clang debug build, run:
-
-```
-make -C zpb/interop -j4 zpbinterop
-./zpb/interop/zpbinterop
-```
-
-For the Zpb memory check, run from the repository root:
-
-```
-./libtool --mode=execute valgrind --leak-check=full \
+valgrind --leak-check=full \
   --errors-for-leak-kinds=definite,indirect,possible \
   --suppressions=zpb/interop/zpbinterop.valgrind.supp \
-  --error-exitcode=99 ./zpb/interop/zpbinterop
+  --error-exitcode=99 "$ZBUILD/bin/zpbinterop"
 ```
 
 The program calls `google::protobuf::ShutdownProtobufLibrary()` after its
@@ -257,10 +226,10 @@ a correctness fixture for later comparisons and runs no timing loops.
 An optional timing entry point uses those same shapes:
 
 ```
-./zpb/interop/zpbinterop 10000 small parse
-./zpb/interop/zpbinterop 10000 nested serialize
-./zpb/interop/zpbinterop 10000 repeated parse
-./zpb/interop/zpbinterop 1000 large serialize
+"$ZBUILD/bin/zpbinterop" 10000 small parse
+"$ZBUILD/bin/zpbinterop" 10000 nested serialize
+"$ZBUILD/bin/zpbinterop" 10000 repeated parse
+"$ZBUILD/bin/zpbinterop" 1000 large serialize
 ```
 
 It exports and compiles the schema outside timing, then checks native-to-
