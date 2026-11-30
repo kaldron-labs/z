@@ -30,6 +30,8 @@ select_z_choice() (
   shift
   count=$#
   selected=1
+  yes_no=no
+  if [ "$count" -eq 2 ] && [ "$1" = yes ] && [ "$2" = no ]; then yes_no=yes; fi
   exec 3<>/dev/tty
 
   draw_choices() {
@@ -41,17 +43,22 @@ select_z_choice() (
     done
   }
 
-  columns=$(stty size <&3) || exit 1
-  columns=${columns#* }
-  if [ "${TERM:-dumb}" = dumb ] || { [ "$columns" -gt 0 ] && [ "$columns" -lt 40 ]; }; then
+  size=$(stty size <&3) || exit 1
+  rows=${size% *}
+  columns=${size#* }
+  if [ "${TERM:-dumb}" = dumb ] ||
+     { [ "$columns" -gt 0 ] && [ "$columns" -lt 40 ]; } ||
+     { [ "$rows" -gt 0 ] && [ "$rows" -le "$((count + 3))" ]; }; then
     printf '%s\n' "$title" >&3
     draw_choices "$@"
     while :; do
-      printf 'Enter a number [1]: ' >&3
+      printf 'Type a choice [1] and press Enter: ' >&3
       IFS= read -r key <&3 || exit 1
       case $key in
         '') break ;;
         [1-9]) if [ "$key" -le "$count" ]; then selected=$key; break; fi ;;
+        y|Y) if [ "$yes_no" = yes ]; then selected=1; break; fi ;;
+        n|N) if [ "$yes_no" = yes ]; then selected=2; break; fi ;;
       esac
     done
   else
@@ -60,10 +67,11 @@ select_z_choice() (
     trap 'exit 129' HUP
     trap 'exit 130' INT
     trap 'exit 143' TERM
-    stty -icanon -echo min 1 time 0 <&3 || exit 1
+    stty -icanon -echo isig min 1 time 0 <&3 || exit 1
     esc=$(printf '\033')
     tab=$(printf '\t')
     eof=$(printf '\004')
+    carriage_return=$(printf '\r')
     newline='
 '
     # Preserve an Enter byte through command substitution.
@@ -72,13 +80,18 @@ select_z_choice() (
       key=${key%.}
     }
 
-    printf '%s\n  ↑/↓ or Tab/Shift+Tab to move\n  Enter or a number to select\n' "$title" >&3
+    printf '%s\n  ↑/↓ or Tab/Shift+Tab to move\n' "$title" >&3
+    if [ "$yes_no" = yes ]; then
+      printf '  Enter, a number, or Y/N to select\n' >&3
+    else
+      printf '  Enter or a number to select\n' >&3
+    fi
     draw_choices "$@"
     while :; do
       read_key
       if [ "$key" = "$esc" ]; then
         # A lone Escape cancels. Allow time for the rest of a terminal key sequence.
-        stty min 0 time 1 <&3 || exit 1
+        stty min 0 time 2 <&3 || exit 1
         read_key
         case $key in
           '')
@@ -95,9 +108,11 @@ select_z_choice() (
         stty min 1 time 0 <&3 || exit 1
       fi
       case $key in
-        "$newline") break ;;
+        "$newline"|"$carriage_return") break ;;
         ''|"$eof") exit 1 ;;
         [1-9]) if [ "$key" -le "$count" ]; then selected=$key; break; fi ;;
+        y|Y) if [ "$yes_no" = yes ]; then selected=1; break; fi ;;
+        n|N) if [ "$yes_no" = yes ]; then selected=2; break; fi ;;
         up) selected=$(( (selected + count - 2) % count + 1 )) ;;
         down|"$tab") selected=$((selected % count + 1)) ;;
         *) continue ;;

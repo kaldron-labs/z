@@ -48,7 +48,9 @@ for arg do
   esac
 done
 if [ "$need_scope" = yes ]; then printf 'zconfig: --scope requires a value\n' >&2; exit 1; fi
-if [ "$unattended" = no ] && ( : </dev/tty ) 2>/dev/null; then
+interactive=no
+if [ "$unattended" = no ] && [ -t 0 ] && ( : </dev/tty ) 2>/dev/null; then
+  interactive=yes
   exec 3<>/dev/tty
   choose() { sh "$source_root/zinstall.sh" --select-z-choice "$@"; }
   if [ -z "$scope" ]; then
@@ -78,7 +80,12 @@ if [ "$unattended" = no ] && ( : </dev/tty ) 2>/dev/null; then
 fi
 scope=${scope:-local}
 
-"$source_root/scripts/setup-deps" --cmake-only --scope "$scope"
+prepare_dependencies() {
+  if [ "$interactive" = no ]; then set -- --check "$@"; fi
+  "$source_root/scripts/setup-deps" --scope "$scope" "$@"
+}
+
+prepare_dependencies --cmake-only
 use_user_dependencies
 
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/z-configure.XXXXXXXX")
@@ -94,11 +101,11 @@ cmake "-DZ_CLI_SOURCE=$source_root" "-DZ_CLI_CWD=$(pwd -P)" "-DZ_CLI_OUTPUT=$scr
 } < "$scratch/host"
 
 if [ "$target" = "$host" ]; then
-  set -- --compiler "$compiler" --scope "$scope"
+  set -- --compiler "$compiler"
   while IFS= read -r option; do set -- "$@" "$option"; done < "$scratch/selection"
-  "$source_root/scripts/setup-deps" "$@"
+  prepare_dependencies "$@"
 else
-  "$source_root/scripts/setup-deps" --ninja-only --scope "$scope"
+  prepare_dependencies --ninja-only
 fi
 
 use_user_dependencies

@@ -9,8 +9,9 @@ Boost, Folly or BDE for its production libraries.
 For a fresh Linux checkout, see the [zinstall instructions](../README.md#install-z-on-linux).
 Run `./zconfig.sh` directly in an existing checkout. Setup checks all scopes
 for compatible dependencies. With no scope specified, it prompts in an
-interactive session and defaults to `local`. The `--non-interactive` option
-suppresses prompts and uses the same default.
+interactive session and defaults to `local`. With `--non-interactive` or
+without a terminal on standard input, Linux configuration checks the same
+locations and exits with a list of any missing prerequisites.
 
 - `--scope local` installs missing dependencies under the checkout's `deps/`.
 - `--scope user` (`-u`) installs missing dependencies available in the

@@ -50,7 +50,16 @@ pkg-config --exists 'sqlite3 >= 3.37.0'
 PKG_CONFIG_PATH="$PWD/piped checkout/deps/lib/pkgconfig" pkg-config --exists libpcre
 make --version
 git -C 'piped checkout' rev-parse --is-shallow-repository | grep -Fx true
-sh /input/zinstall.sh --non-interactive --directory=downloaded --depth 1 --compiler=clang
+status=0
+PKG_CONFIG=/bin/false 'piped checkout/zconfig.sh' --non-interactive --scope system \
+    --build-dir 'unattended build' > unattended.log 2>&1 || status=$?
+test "$status" -eq 1
+grep -Fx 'Missing prerequisites:' unattended.log
+grep -Fx 'ck' unattended.log
+grep -Fx 'setup-deps: install the missing prerequisites before running unattended configuration' unattended.log
+test ! -e 'unattended build'
+CMAKE_PREFIX_PATH="$PWD/piped checkout/deps" \
+    sh /input/zinstall.sh --non-interactive --directory=downloaded --depth 1 --compiler=clang
 grep -Fx 'Z_COMPONENTS:STRING=foundation' downloaded/build/clang-release/CMakeCache.txt
 git -C downloaded rev-parse --is-shallow-repository | grep -Fx true
 """
