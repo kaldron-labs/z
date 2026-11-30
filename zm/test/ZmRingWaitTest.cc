@@ -43,7 +43,7 @@ static void readerWake(unsigned phase, bool eof)
   gate.proceed();
   thread.join();
   if (phase == WaitPhase::Spin)
-    log_("reader spin MW=", MW, " MR=", MR, " EOF=", eof,
+    log("reader spin MW=", MW, " MR=", MR, " EOF=", eof,
       " registered=", registered, " wakes=", wakes, " blocker_entries=", unsigned(head.waits));
   ZuCHECK(reached && sent && (eof ? ended && !received : received && !ended),
     "publication/EOF at a controlled wait boundary completes without losing progress");
@@ -81,7 +81,7 @@ static void writerWake(unsigned phase)
   gate.proceed();
   thread.join();
   if (phase == WaitPhase::Spin)
-    log_("writer spin MW=", MW, " MR=", MR,
+    log("writer spin MW=", MW, " MR=", MR,
       " wakes=", wakes, " blocker_entries=", unsigned(tail.waits));
   bool ordered = true;
   for (unsigned i = 1; i < count; ++i) ordered &= shiftValue(reader, 31);

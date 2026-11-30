@@ -12,6 +12,7 @@
 #include <process.h>
 #else
 #include <signal.h>
+#include <stdio.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #endif
@@ -488,6 +489,10 @@ int ZmHeapTest::duplicate(bool fail)
   auto indexes = manager->m_lookups.count_();
   auto index = manager->m_lookups.find(ZuFwdTuple(cache->info().id, 64U));
   auto entries = index ? index->val().m_hash.count_() : 0;
+#if defined(ZDEBUG) && !defined(_WIN32)
+  // Silence the expected assertion only after the child has finished setup.
+  if (!freopen("/dev/null", "w", stderr)) return 2;
+#endif
   ZmHeapMgr::init(id, partition, 1, {9});
   // Reached only in release: duplicate rejection must preserve stored config,
   // including a positive row whose arena allocation failed.
