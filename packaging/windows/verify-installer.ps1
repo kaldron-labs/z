@@ -11,9 +11,11 @@ $WorkDirectory = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFr
 if (Test-Path -LiteralPath $WorkDirectory) { throw "Installer test directory already exists: $WorkDirectory" }
 [void] [IO.Directory]::CreateDirectory($WorkDirectory)
 
-function Assert-Checkout([string] $Parent, [string] $Name) {
+function Assert-Checkout([string] $Parent, [string] $Name, [ValidateSet('clang', 'gcc')] [string] $Compiler) {
     $checkout = Join-Path $Parent $Name
-    $cacheFile = Join-Path $Parent "$Name-build/clang-release/CMakeCache.txt"
+    $preset = if ($Compiler -eq 'gcc') { 'mingw-release' } else { 'clang-release' }
+    $cxx = if ($Compiler -eq 'gcc') { 'g++' } else { 'clang++' }
+    $cacheFile = Join-Path $Parent "$Name-build/$preset/CMakeCache.txt"
     if (!(Test-Path -LiteralPath $cacheFile -PathType Leaf)) {
         throw "The installer did not configure $checkout"
     }
@@ -21,8 +23,9 @@ function Assert-Checkout([string] $Parent, [string] $Name) {
     if ($configuredSource -ine "CMAKE_HOME_DIRECTORY:INTERNAL=$($checkout.Replace('\', '/'))") {
         throw "The build directory does not refer to $checkout"
     }
-    if (!(Select-String -LiteralPath $cacheFile -Pattern '^CMAKE_CXX_COMPILER:[^=]+=.*[/\\]clang\+\+\.exe$')) {
-        throw 'The installer did not select MinGW-w64 Clang'
+    $compilerPattern = '^CMAKE_CXX_COMPILER:[^=]+=.*[/\\]' + [Regex]::Escape("$cxx.exe") + '$'
+    if (!(Select-String -LiteralPath $cacheFile -Pattern $compilerPattern)) {
+        throw "The installer did not select MinGW-w64 $Compiler"
     }
     if ((git.exe -C $checkout rev-parse --is-shallow-repository) -cne 'true') {
         throw "The installer did not make a shallow clone at $checkout"
@@ -53,7 +56,7 @@ try {
     # explicitly. Keep the installer text itself unchanged.
     $installation = [ScriptBlock]::Create((Get-Content -Raw -LiteralPath $Installer))
     Invoke-Expression '& $installation --global'
-    Assert-Checkout $WorkDirectory z
+    Assert-Checkout $WorkDirectory z clang
     foreach ($tool in 'git', 'clang', 'cmake', 'ninja') {
         $command = Get-Command "$tool.exe" -CommandType Application | Select-Object -First 1
         if ($tool -eq 'git' -and !$command.Source.StartsWith("$installRoot\", [StringComparison]::OrdinalIgnoreCase)) {
@@ -80,11 +83,17 @@ try {
     $env:PATH = $systemPath
     & $Installer --directory=downloaded --depth 1 --compiler clang --non-interactive
     if ($LASTEXITCODE) { throw 'The downloaded Windows installer failed' }
-    Assert-Checkout $direct downloaded
+    Assert-Checkout $direct downloaded clang
     if (Compare-Object $inventory @(Get-InstallInventory)) {
         throw 'The installer changed the installed files'
     }
     Write-Host 'Downloaded Windows installer reused the existing installation'
+
+    $env:PATH = $systemPath
+    & $Installer --directory=explicit-gcc --compiler=gcc --global
+    if ($LASTEXITCODE) { throw 'The Windows installer failed with GCC explicitly selected' }
+    Assert-Checkout $direct explicit-gcc gcc
+    Write-Host 'Downloaded Windows installer configured a fresh clone with GCC explicitly selected'
 } finally {
     Pop-Location
     $env:PATH = $savedPath
