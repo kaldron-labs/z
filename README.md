@@ -13,7 +13,7 @@ reflection metadata, buffers, scheduling and resource tuning, so applications
 can carry data between a NIC, application logic and data storage through
 multiple protocol layers without transiting external libraries or frameworks.
 
-## [Install Z](#install-z)
+## [Install Z](#installation)
 
 ## Platforms and developer resources
 
@@ -164,7 +164,7 @@ supported datapaths, registered packet backing can pass between the NIC and
 the transport without a packet-data copy. Copy modes and checksum offloads
 depend on the selected adapter, driver, and device. [Packet I/O contract](zpkt/INTERFACE.md)
 
-## Install Z
+## Installation
 
 Run the installer from the directory where you want the source checkout. Both
 installers clone into `./z` by default and configure a separate CMake build.
