@@ -131,6 +131,32 @@ jobs:
               ./zconfig.sh --non-interactive --components foundation --build-dir "$work/build"
             '
 
+      - name: Verify the Make entry points against read-only source
+        shell: bash
+        run: |
+          version=$(cat VERSION)
+          work="$RUNNER_TEMP/make qualification"
+          mkdir -p "$work/source" "$work/output"
+          tar -xf "$RUNNER_TEMP/release/zframework-$version.tar.xz" --strip-components=1 -C "$work/source"
+          docker run --rm --network none --read-only --tmpfs /tmp:rw,exec,size=512m \
+            --user "$(id -u):$(id -g)" --env HOME=/tmp \
+            --volume "$work/source:/opt/z/read only source:ro" --workdir '/opt/z/read only source' \
+            --volume "$work/output:/work" "zframework-fixtures:$version" sh -ec '
+              unset Z_LOGDIR
+              export Z_BUILD_DIR="/work/build with spaces"
+              export ZPROVE_JS="$(node scripts/setup-zprove.mjs --offline)"
+              ./zconfig.sh --non-interactive --components foundation --build-dir "$Z_BUILD_DIR"
+              make -j1
+              make
+              test -z "$(find "$Z_BUILD_DIR/bin" -name "*Test" -type f -print)"
+              make -j1 test
+              make -j1 itest
+              make -j1 -C zi itest
+              make -j1 -C zv/interop test
+              ctest --test-dir "$Z_BUILD_DIR" -R '^zvtomlinterop$' --no-tests=error --output-on-failure
+              test -d "$Z_BUILD_DIR/logs"
+            '
+
       - name: Build the Debian SDK from the qualified source archive
         shell: bash
         run: |
