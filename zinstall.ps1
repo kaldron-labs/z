@@ -4,7 +4,7 @@ $ProgressPreference = 'SilentlyContinue'
 function Show-ZInstallUsage {
     @'
 Usage: zinstall [OPTIONS] [DIRECTORY [DEPTH]]
-Clone Z into a new directory and configure it.
+Clone or update Z, then configure it.
   --directory DIRECTORY  Checkout directory (default: ./z)
   --depth DEPTH           Clone depth (default: 1)
   --compiler gcc|clang   Compiler family (default: clang)
@@ -123,8 +123,19 @@ if ($args.Count -ge 4 -and $args[0] -ceq '--offer-package-scopes') {
     return
 }
 
-function Find-ZGit {
+function Test-ZSourceRoot([string] $Path) {
+    (Test-Path -LiteralPath (Join-Path $Path 'CMakeLists.txt') -PathType Leaf) -and
+    (Test-Path -LiteralPath (Join-Path $Path 'zu/src') -PathType Container) -and
+    (Test-Path -LiteralPath (Join-Path $Path 'zfb/src') -PathType Container)
+}
+
+function Find-ZGit([string] $CheckoutDeps) {
     $candidates = @((Get-Command git.exe -CommandType Application -All -ErrorAction SilentlyContinue).Source)
+    if ($CheckoutDeps) {
+        foreach ($directory in @(Get-ChildItem -LiteralPath $CheckoutDeps -Directory -Filter 'git-*' -ErrorAction SilentlyContinue)) {
+            $candidates += Join-Path $directory.FullName 'cmd/git.exe'
+        }
+    }
     foreach ($scope in 'HKCU:', 'HKLM:') {
         $install = Get-ItemPropertyValue -LiteralPath "$scope\Software\GitForWindows" -Name InstallPath -ErrorAction SilentlyContinue
         if ($install) { $candidates += Join-Path $install 'cmd/git.exe' }
@@ -242,16 +253,14 @@ try {
 try {
     $directory = (Get-Item -LiteralPath (Get-Location).Path)
     for (; $directory; $directory = $directory.Parent) {
-        if ((Test-Path -LiteralPath (Join-Path $directory.FullName 'CMakeLists.txt') -PathType Leaf) -and
-            (Test-Path -LiteralPath (Join-Path $directory.FullName 'zu/src') -PathType Container) -and
-            (Test-Path -LiteralPath (Join-Path $directory.FullName 'zfb/src') -PathType Container)) {
+        if (Test-ZSourceRoot $directory.FullName) {
             throw "already inside a Z checkout; run $(Join-Path $directory.FullName 'zconfig.ps1')"
         }
     }
     $interactive = !$unattended -and ![Console]::IsInputRedirected
     if ($interactive) {
         if ($promptDirectory) {
-            $edited = Read-Host "Clone directory [$destination]"
+            $edited = Read-Host "Checkout directory [$destination]"
             if ($edited) { $destination = $edited }
         }
         if (!$scope) { $scope = Select-ZChoice 'Dependency scope' @('local', 'user', 'system') }
@@ -259,8 +268,15 @@ try {
     if (!$scope) { $scope = 'local' }
     if ($scope -cnotin 'system', 'user', 'local') { throw 'scope must be system, user, or local' }
     $clonePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($destination)
-    if (Test-Path -LiteralPath $clonePath) { throw "cannot claim new destination: $destination" }
-    $git = Find-ZGit
+    $entry = Get-Item -LiteralPath $clonePath -Force -ErrorAction SilentlyContinue
+    $existingCheckout = $null -ne $entry
+    $checkoutDeps = Join-Path $clonePath deps
+    if ($existingCheckout -and
+        (!$entry.PSIsContainer -or ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            !(Test-ZSourceRoot $clonePath) -or !(Test-Path -LiteralPath (Join-Path $clonePath '.git')))) {
+        throw "destination is not a Z checkout: $destination"
+    }
+    $git = Find-ZGit $checkoutDeps
     if ($git) {
         Write-Host "Using installed Git at $git"
     } else {
@@ -282,23 +298,37 @@ try {
         }
     }
 
-    [void] (New-Item -ItemType Directory -Path $clonePath)
-    $cloneTarget = $clonePath
-    if (!$git) {
-        $git = Install-ZGit (Join-Path $clonePath deps)
-        $cloneTarget = Join-Path $clonePath ('.checkout-' + [Guid]::NewGuid().ToString('N'))
+    if (!$existingCheckout) { [void] (New-Item -ItemType Directory -Path $clonePath) }
+    $portableGit = !$git
+    if ($portableGit) {
+        $git = Install-ZGit $checkoutDeps
     }
     $env:PATH = "$(Split-Path -Parent $git);$env:PATH"
-    try {
-        & $git clone --depth $depth -- https://github.com/kaldron-labs/z $cloneTarget
-        if ($LASTEXITCODE) { throw "Git clone failed for $destination" }
-        if ($cloneTarget -ne $clonePath) {
-            Get-ChildItem -LiteralPath $cloneTarget -Force |
-                Move-Item -Destination $clonePath -ErrorAction Stop
+    if ($existingCheckout) {
+        $gitRoot = & $git -C $clonePath rev-parse --show-toplevel
+        if ($LASTEXITCODE -or !$gitRoot -or
+            [IO.Path]::GetFullPath($gitRoot) -ine [IO.Path]::GetFullPath($entry.FullName)) {
+            throw "destination is not a Z checkout: $destination"
         }
-    } finally {
-        if ($cloneTarget -ne $clonePath -and (Test-Path -LiteralPath $cloneTarget)) {
-            Remove-Item -LiteralPath $cloneTarget -Recurse -Force
+        Write-Host "Updating existing Z checkout in $destination"
+        & $git -C $clonePath pull --ff-only --no-rebase
+        if ($LASTEXITCODE) { throw "Git pull failed for $destination" }
+    } else {
+        $cloneTarget = $clonePath
+        if ($portableGit) {
+            $cloneTarget = Join-Path $clonePath ('.checkout-' + [Guid]::NewGuid().ToString('N'))
+        }
+        try {
+            & $git clone --depth $depth -- https://github.com/kaldron-labs/z $cloneTarget
+            if ($LASTEXITCODE) { throw "Git clone failed for $destination" }
+            if ($portableGit) {
+                Get-ChildItem -LiteralPath $cloneTarget -Force |
+                    Move-Item -Destination $clonePath -ErrorAction Stop
+            }
+        } finally {
+            if ($portableGit -and (Test-Path -LiteralPath $cloneTarget)) {
+                Remove-Item -LiteralPath $cloneTarget -Recurse -Force
+            }
         }
     }
     Push-Location -LiteralPath $clonePath

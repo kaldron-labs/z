@@ -54,6 +54,11 @@ sh /input/zinstall.sh --non-interactive --directory=downloaded --depth 1 --compi
 grep -Fx 'Z_COMPONENTS:STRING=all' downloaded/build/clang-release/CMakeCache.txt
 grep -q '^build bin/zdash:' downloaded/build/clang-release/build.ninja
 git -C downloaded rev-parse --is-shallow-repository | grep -Fx true
+touch downloaded/local-marker
+sh /input/zinstall.sh --non-interactive --directory=downloaded --compiler=clang > installer-rerun.log
+grep -Fx 'Updating existing Z checkout in downloaded' installer-rerun.log
+test -f downloaded/local-marker
+grep -Fx 'Z_COMPONENTS:STRING=all' downloaded/build/clang-release/CMakeCache.txt
 """
     else:
         options = " --non-interactive --scope invalid" if scenario == "unattended" else ""
@@ -81,12 +86,12 @@ esac
     child.logfile_read = sys.stdout
     try:
         if scenario != "unattended":
-            child.expect_exact(["> 1. local", "Clone directory ["])
+            child.expect_exact(["> 1. local", "Checkout directory ["])
             if scenario == "approve":
                 if child.match != "> 1. local":
                     raise AssertionError("The installer prompted for an explicit checkout directory")
             else:
-                if child.match != "Clone directory [":
+                if child.match != "Checkout directory [":
                     raise AssertionError("The installer skipped the default checkout directory prompt")
                 child.sendline("")
                 child.expect_exact("> 1. local")

@@ -172,6 +172,11 @@ installers clone into `./z` by default. CMake uses `build/` inside the chosen
 checkout. For example, `--directory ./z-dev` puts the build under
 `./z-dev/build/`.
 
+Run the installer again with the same destination to pull updates from the
+checkout's configured upstream and rerun configuration. The pull requires a
+fast-forward. If the branches diverge or local changes block the update, the
+installer reports the Git error and stops.
+
 ### Install Z on Linux
 
 ```sh

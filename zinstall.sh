@@ -2,7 +2,7 @@
 
 usage() {
   printf '%s\n' 'Usage: zinstall [OPTIONS] [DIRECTORY [DEPTH]]' \
-    'Clone Z into a new directory and configure it.' \
+    'Clone or update Z, then configure it.' \
     '  --directory DIRECTORY  Checkout directory (default: ./z)' \
     '  --depth DEPTH           Clone depth (default: 1)' \
     '  --compiler gcc|clang   Compiler family (default: clang)' \
@@ -142,12 +142,14 @@ if [ "${1-}" = --select-z-choice ]; then
   exit $?
 fi
 
-# Keep this predicate in sync with zconfig. Both scripts run independently.
+is_z_source_root() {
+  [ -f "$1/CMakeLists.txt" ] && [ -d "$1/zu/src" ] && [ -d "$1/zfb/src" ]
+}
+
 find_source_root() {
   root_candidate=$(pwd -P) || return 1
   while :; do
-    if [ -f "$root_candidate/CMakeLists.txt" ] &&
-       [ -d "$root_candidate/zu/src" ] && [ -d "$root_candidate/zfb/src" ]; then
+    if is_z_source_root "$root_candidate"; then
       printf '%s\n' "$root_candidate"
       return 0
     fi
@@ -246,7 +248,7 @@ if [ "$unattended" = no ] && ( : </dev/tty ) 2>/dev/null; then
   exec 3<>/dev/tty
   interactive=yes
   if [ "$prompt_directory" = yes ]; then
-    printf 'Clone directory [%s]: ' "$destination" >&3
+    printf 'Checkout directory [%s]: ' "$destination" >&3
     if IFS= read -r edited <&3 && [ -n "$edited" ]; then
       destination=$edited
     fi
@@ -264,9 +266,17 @@ case $destination in
   /*|./*|../*) clone_path=$destination ;;
   *) clone_path=./$destination ;;
 esac
-[ ! -e "$clone_path" ] && [ ! -L "$clone_path" ] ||
-  die "cannot claim new destination: $destination"
+existing_checkout=no
+if [ -e "$clone_path" ] || [ -L "$clone_path" ]; then
+  [ ! -L "$clone_path" ] && is_z_source_root "$clone_path" && [ -e "$clone_path/.git" ] ||
+    die "destination is not a Z checkout: $destination"
+  existing_checkout=yes
+fi
 PATH="$HOME/.local/pkg/bin:$HOME/.local/.packages/bin:$HOME/.local/bin:$PATH"
+if [ "$existing_checkout" = yes ]; then
+  clone_path=$(CDPATH= cd "$clone_path" && pwd -P) || die "cannot enter $destination"
+  PATH="$clone_path/deps/pkg/bin:$clone_path/deps/.packages/bin:$clone_path/deps/bin:$PATH"
+fi
 export PATH
 local_git=no
 if ! git --version >/dev/null 2>&1; then
@@ -281,9 +291,11 @@ if ! git --version >/dev/null 2>&1; then
     user|local)
       prefix=$HOME/.local
       if [ "$git_scope" = local ]; then
-        mkdir "$clone_path" || die "cannot claim new destination: $destination"
+        if [ "$existing_checkout" = no ]; then
+          mkdir "$clone_path" || die "cannot claim new destination: $destination"
+          local_git=yes
+        fi
         prefix=$(CDPATH= cd "$clone_path" && pwd -P)/deps
-        local_git=yes
       fi
       (
         bootstrap=$(mktemp "${TMPDIR:-/tmp}/z-user-packages.XXXXXXXX") || exit 1
@@ -296,26 +308,35 @@ if ! git --version >/dev/null 2>&1; then
   git --version >/dev/null 2>&1 || die 'Git is still unavailable after installation.'
 fi
 
-clone_target=$clone_path
-if [ "$local_git" = yes ]; then
-  clone_target=$(mktemp -d "$clone_path/.checkout.XXXXXXXX") || die 'cannot stage the Git checkout'
-  trap 'rm -rf -- "$clone_target"' EXIT
-else
-  mkdir "$clone_path" || die "cannot claim new destination: $destination"
-fi
-clone() {
-  git clone --depth "$depth" -- https://github.com/kaldron-labs/z "$clone_target"
+prepare_checkout() {
+  if [ "$existing_checkout" = yes ]; then
+    git_root=$(git -C "$clone_path" rev-parse --show-toplevel) &&
+      [ "$git_root" = "$clone_path" ] || die "destination is not a Z checkout: $destination"
+    printf 'Updating existing Z checkout in %s\n' "$destination"
+    git -C "$clone_path" pull --ff-only --no-rebase || die "Git pull failed for $destination"
+    return
+  fi
+
+  clone_target=$clone_path
+  if [ "$local_git" = yes ]; then
+    clone_target=$(mktemp -d "$clone_path/.checkout.XXXXXXXX") || die 'cannot stage the Git checkout'
+    trap 'rm -rf -- "$clone_target"' EXIT
+  else
+    mkdir "$clone_path" || die "cannot claim new destination: $destination"
+  fi
+  git clone --depth "$depth" -- https://github.com/kaldron-labs/z "$clone_target" ||
+    die "Git clone failed for $destination"
+  if [ "$local_git" = yes ]; then
+    find "$clone_target" -mindepth 1 -maxdepth 1 -exec mv -t "$clone_path" -- {} + ||
+      die "cannot move the staged checkout into $destination"
+    rmdir "$clone_target" || die 'cannot remove the empty checkout staging directory'
+    trap - EXIT
+  fi
 }
 if [ "$interactive" = yes ]; then
-  clone <&3 || die "Git clone failed for $destination"
+  prepare_checkout <&3
 else
-  clone || die "Git clone failed for $destination"
-fi
-if [ "$local_git" = yes ]; then
-  find "$clone_target" -mindepth 1 -maxdepth 1 -exec mv -t "$clone_path" -- {} + ||
-    die "cannot move the staged checkout into $destination"
-  rmdir "$clone_target" || die 'cannot remove the empty checkout staging directory'
-  trap - EXIT
+  prepare_checkout
 fi
 CDPATH= cd "$clone_path" || die "cannot enter $destination"
 set -- --scope "$scope"

@@ -92,14 +92,13 @@ try {
     Write-Host 'Piped Windows installer configured a fresh clone using the default local scope'
 
     $inventory = @(Get-InstallInventory $checkout)
-    Push-Location -LiteralPath $checkout
-    try {
-        $env:PATH = $systemPath
-        & ./zconfig.ps1 --non-interactive --scope local
-        if ($LASTEXITCODE) { throw 'Local reconfiguration failed' }
-    } finally {
-        Pop-Location
-    }
+    $marker = Join-Path $checkout 'local-marker'
+    [void] (New-Item -ItemType File -Path $marker)
+    $env:PATH = $systemPath
+    Invoke-Expression '& $installation --non-interactive'
+    if ($LASTEXITCODE) { throw 'Updating the existing checkout failed' }
+    Assert-Checkout $WorkDirectory z clang
+    if (!(Test-Path -LiteralPath $marker)) { throw 'Updating the checkout removed a local file' }
     if (Compare-Object $inventory @(Get-InstallInventory $checkout)) {
         throw 'Reconfiguration changed the installed dependency files'
     }

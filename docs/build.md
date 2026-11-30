@@ -167,7 +167,8 @@ Run `gdb` or `valgrind` directly against an executable from the build directory'
 ## First checkout and configuration
 
 Follow the [Linux or Windows quick start](../README.md#installation) from outside
-a Z checkout. The installers clone into a new directory and configure CMake.
+a Z checkout. The installers clone a new destination or fast-forward an
+existing checkout from its configured upstream, then configure CMake.
 Use `./zconfig.sh` on Linux or `./zconfig.ps1` in PowerShell to configure an
 existing checkout. Use `--help` to list the shared options or
 `--non-interactive` to suppress prompts. Both default to `--scope local`.

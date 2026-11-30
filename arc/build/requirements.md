@@ -1,5 +1,9 @@
 # Build and installer requirements
 
+## Checkout and update
+
+- Both installers clone when the destination is absent. For an existing Z Git checkout, pull from its configured upstream using `git pull --ff-only --no-rebase`, then configure. Reject destinations that do not contain a Z checkout and stop if Git cannot update it.
+
 ## Dependency setup on Linux and Windows
 
 - The shell and PowerShell installers and configuration scripts must detect terminal input and honor `--non-interactive`. Unattended runs use command-line values and defaults without showing setup menus. They still reuse compatible dependencies and install missing required dependencies in the selected scope.
