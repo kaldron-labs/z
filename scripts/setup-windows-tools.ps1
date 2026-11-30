@@ -63,9 +63,10 @@ function Select-ZInstallDirectory([string] $Description) {
 }
 
 function Install-ZWinGetTool([string] $Name, [string] $Scope) {
-    if ($Scope -eq 'fixture' -or $Offline -or
-        ($Scope -eq 'user' -and $Name -in 'node', 'perl')) { return $false }
-    $winget = Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue
+    if ($Scope -eq 'fixture' -or $Offline) { return $false }
+    $appAlias = Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/winget.exe'
+    $winget = Get-Command winget.exe, $appAlias -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
     if (!$winget) { return $false }
     $scopeValue = if ($Scope -eq 'system') { 'machine' } else { 'user' }
     $options = @('install', '--id', $wingetIds[$Name], '--exact', '--source', 'winget',
@@ -76,6 +77,11 @@ function Install-ZWinGetTool([string] $Name, [string] $Scope) {
     if ($Name -eq 'gcc') { $options += @('--version', '16.2.0-14.0.0-r3') }
     if ($Name -eq 'clang') { $options += @('--version', '16.2.0-23.1.3-14.0.0-r3') }
     & $winget.Source @options | Out-Host
+    # No applicable installer, application, or manifest in the selected source.
+    if ($LASTEXITCODE -in 0x8A150010, 0x8A150014, 0x8A150017) {
+        Write-Host "No matching WinGet installer for $($wingetIds[$Name]); using its upstream archive"
+        return $false
+    }
     if ($LASTEXITCODE) { throw "WinGet could not install $($wingetIds[$Name]) for scope $scopeValue ($LASTEXITCODE)" }
     return $true
 }
@@ -156,8 +162,7 @@ function Find-ZInstalledTool([string] $Name) {
     $candidates = @((Get-Command "$Name.exe" -CommandType Application -All -ErrorAction SilentlyContinue).Source)
     foreach ($directory in $programRoots.user, $programRoots.system) {
         foreach ($relative in "CMake/bin/$Name.exe", "Ninja/$Name.exe", "nodejs/$Name.exe",
-            "LLVM/bin/$Name.exe", "Git/cmd/$Name.exe", "WinLibs/mingw64/bin/$Name.exe",
-            "WinLibs/GCC/mingw64/bin/$Name.exe", "WinLibs/Clang/mingw64/bin/$Name.exe") {
+            "LLVM/bin/$Name.exe", "Git/cmd/$Name.exe") {
             $candidates += Join-Path $directory $relative
         }
         if ($Name -eq 'cmake') {
@@ -202,6 +207,12 @@ function Find-ZInstalledTool([string] $Name) {
             $candidates += Join-Path $toolDirectory.FullName $lock.$Name.executable
         }
     }
+    foreach ($directory in $programRoots.user, $programRoots.system) {
+        foreach ($relative in "WinLibs/mingw64/bin/$Name.exe", "WinLibs/GCC/mingw64/bin/$Name.exe",
+            "WinLibs/Clang/mingw64/bin/$Name.exe") {
+            $candidates += Join-Path $directory $relative
+        }
+    }
     :candidates foreach ($program in ($candidates | Where-Object { $_ } | Select-Object -Unique)) {
         if (!(Test-Path -LiteralPath $program -PathType Leaf)) { continue }
         $versionOutput = & $program --version 2>$null
@@ -209,7 +220,26 @@ function Find-ZInstalledTool([string] $Name) {
         $version = $versionOutput | Where-Object { $_ } | Select-Object -First 1
         if (!$version) { continue }
         switch ($Name) {
-            'cmake' { if ($version -notmatch '^cmake version (\d+\.\d+)' -or [Version] $Matches[1] -lt [Version] '3.25') { continue candidates } }
+            'cmake' {
+                if ($version -notmatch '^cmake version (\d+\.\d+)' -or [Version] $Matches[1] -lt [Version] '3.25') {
+                    continue candidates
+                }
+                $cmakeVersion = $Matches[1]
+                $target = (Get-Item -LiteralPath $program).Target | Select-Object -First 1
+                if ($target -and ![IO.Path]::IsPathRooted($target)) {
+                    $target = Join-Path (Split-Path -Parent $program) $target
+                }
+                $location = if ($target) { $target } else { $program }
+                $prefix = Split-Path -Parent (Split-Path -Parent $location)
+                # A WinLibs patch replaces pkgconf's backslash escapes before CMake parses the flags.
+                if ($prefix) {
+                    $module = Join-Path $prefix "share/cmake-$cmakeVersion/Modules/FindPkgConfig.cmake"
+                    if ((Test-Path -LiteralPath $module -PathType Leaf) -and
+                        (Select-String -LiteralPath $module -Pattern 'string\(REGEX REPLACE ".+" "/" _pkgconfig_invoke_result')) {
+                        continue candidates
+                    }
+                }
+            }
             'node' { if ($version -notmatch '^v(\d+\.\d+)' -or [Version] $Matches[1] -lt [Version] '22.12') { continue candidates } }
             { $_ -in 'gcc', 'clang' } {
                 $directory = Split-Path -Parent $program
@@ -352,7 +382,8 @@ function Use-ZInstalledSdk([string] $Name, [string[]] $Requirements) {
             & $pkgConfig --exists $module 2>$null
             if ($LASTEXITCODE -ne 0) { return $false }
             $prefix = (& $pkgConfig --variable=prefix ($module -split ' ')[0] 2>$null | Select-Object -First 1)
-            if ($prefix) { $prefixes += $prefix }
+            # pkgconf escapes spaces in its output. Environment paths need the literal spelling.
+            if ($prefix) { $prefixes += $prefix.Trim('"').Replace('\ ', ' ') }
         }
         if ($Name -eq 'foundation') {
             if (!$Requirements -or $Requirements -contains 'binutils') {

@@ -145,15 +145,21 @@ try {
         }
         if ($scope -eq 'global') { $scope = 'system' }
         if ($scope -notin 'user', 'system') { throw 'Git installation declined' }
-        $winget = Get-Command winget.exe -CommandType Application -ErrorAction SilentlyContinue
+        $appAlias = Join-Path $env:LOCALAPPDATA 'Microsoft/WindowsApps/winget.exe'
+        $winget = Get-Command winget.exe, $appAlias -CommandType Application -ErrorAction SilentlyContinue |
+            Select-Object -First 1
         if ($winget) {
             $scopeValue = if ($scope -eq 'system') { 'machine' } else { 'user' }
             & $winget.Source install --id Git.Git --exact --source winget --scope $scopeValue --architecture x64 `
                 --silent --disable-interactivity --accept-source-agreements --accept-package-agreements | Out-Host
-            if ($LASTEXITCODE) { throw "WinGet could not install Git.Git for scope $scopeValue ($LASTEXITCODE)" }
-            $git = Find-ZGit
-            if (!$git) { throw 'WinGet installed Git.Git, but git.exe was not found' }
-        } else {
+            if (!$LASTEXITCODE) {
+                $git = Find-ZGit
+                if (!$git) { throw 'WinGet installed Git.Git, but git.exe was not found' }
+            } elseif ($LASTEXITCODE -notin 0x8A150010, 0x8A150014, 0x8A150017) {
+                throw "WinGet could not install Git.Git for scope $scopeValue ($LASTEXITCODE)"
+            }
+        }
+        if (!$git) {
             $programs = if ($scope -eq 'system') { $env:ProgramFiles } else { Join-Path $env:LOCALAPPDATA Programs }
             $git = Install-ZGit (Join-Path $programs 'Portable Tools')
         }
