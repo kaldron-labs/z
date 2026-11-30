@@ -23,6 +23,11 @@ stopping at the first failure. `make itest` runs the unit suites before the
 enabled integration and interoperability suites. Automatic selection uses
 migrated suites for the configured components and skips optional suites with
 unavailable prerequisites. Explicit suite selectors remain required to pass.
+For missing unit test dependencies, reconfigure with
+`./zconfig.sh --profile contributor` and your existing build options. Use
+`--profile integration` or `--profile interoperability` for the respective
+suites, or add `--integration-modules` and `--interop-modules` to a
+contributor configuration to provision the selected suites together.
 From a module root, `make test` and `make itest` select that module's suites.
 From its `test`, `itest`, or `interop` directory, `make test` selects that suite.
 `Z_BUILD_DIR` selects a configured directory other than the default Clang release
