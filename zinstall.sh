@@ -24,7 +24,7 @@ invalid_arguments() {
 }
 
 # The bootstrap also provides the menu to the checkout's zconfig.sh.
-# Only the selected value is written to stdout.
+# Choices can include a " - description" suffix. Return the value alone.
 select_z_choice() (
   title=$1
   shift
@@ -46,8 +46,14 @@ select_z_choice() (
   size=$(stty size <&3) || exit 1
   rows=${size% *}
   columns=${size#* }
+  min_columns=40
+  for choice do
+    # Leave one column free after the numbered label to avoid wrapping.
+    width=$((${#choice} + 6))
+    if [ "$width" -gt "$min_columns" ]; then min_columns=$width; fi
+  done
   if [ "${TERM:-dumb}" = dumb ] ||
-     { [ "$columns" -gt 0 ] && [ "$columns" -lt 40 ]; } ||
+     { [ "$columns" -gt 0 ] && [ "$columns" -lt "$min_columns" ]; } ||
      { [ "$rows" -gt 0 ] && [ "$rows" -le "$((count + 3))" ]; }; then
     printf '%s\n' "$title" >&3
     draw_choices "$@"
@@ -123,8 +129,9 @@ select_z_choice() (
     printf '\033[%sA\r\033[J' "$((count + 3))" >&3
   fi
   shift "$((selected - 1))"
-  printf '%s: %s\n' "$title" "$1" >&3
-  printf '%s\n' "$1"
+  choice=${1%% - *}
+  printf '%s: %s\n' "$title" "$choice" >&3
+  printf '%s\n' "$choice"
 )
 
 if [ "${1-}" = --select-z-choice ]; then

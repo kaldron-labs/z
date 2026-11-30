@@ -17,9 +17,12 @@ Clone Z into a new directory and configure it.
 }
 
 # The bootstrap also provides the menu to the checkout's zconfig.ps1.
+# Choices can include a " - description" suffix. Return the value alone.
 function Select-ZChoice([string] $Title, [string[]] $Choices) {
     $selected = 0
-    $cursorMenu = ![Console]::IsOutputRedirected -and [Console]::BufferWidth -ge 24
+    $minimumWidth = 24
+    foreach ($choice in $Choices) { $minimumWidth = [Math]::Max($minimumWidth, $choice.Length + 6) }
+    $cursorMenu = ![Console]::IsOutputRedirected -and [Console]::BufferWidth -ge $minimumWidth
     Write-Host $Title
     if ($cursorMenu) {
         Write-Host '  Up/Down or Tab/Shift+Tab to move'
@@ -63,8 +66,9 @@ function Select-ZChoice([string] $Title, [string[]] $Choices) {
             }
         } while ($true)
     }
-    Write-Host "${Title}: $($Choices[$selected])"
-    return $Choices[$selected]
+    $choice = ($Choices[$selected] -split ' - ', 2)[0]
+    Write-Host "${Title}: $choice"
+    return $choice
 }
 
 if ($args.Count -gt 0 -and $args[0] -ceq '--select-z-choice') {

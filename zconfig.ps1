@@ -78,7 +78,9 @@ try {
             $options = @("--build=$build") + $options
         }
         if ($promptComponents) {
-            $components = & $menu --select-z-choice 'Components' foundation networking sqlite telemetry identity custom
+            $choices = @(Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/zconfig-components.txt') |
+                Where-Object { $_ -cnotlike 'packet - *' })
+            $components = & $menu --select-z-choice 'Components' @choices
             if ($components -ceq 'custom') { $components = Read-Host 'Component or bundle names (comma-separated)' }
             $options = @("--components=$components") + $options
         }

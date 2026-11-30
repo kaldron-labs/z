@@ -1,0 +1,9 @@
+foundation - Core libraries for types, threading, I/O, and configuration
+networking - TCP/TLS/QUIC, HTTP/1-3, WebSockets, gRPC/JRPC, REST, MCP, FIX
+packet - Linux AF_PACKET/AF_XDP packet I/O and user-mode TCP/UDP
+sqlite - Z database with the SQLite backing store and inspection tool
+postgres - Z database with the PostgreSQL backing store and native types
+telemetry - Telemetry libraries and the ztcagent and ztchub programs
+identity - OAuth 2.0 and OpenID Connect server and management tools
+all - All libraries and applications for this platform, including zdash
+custom - Enter a comma-separated list of bundles or individual modules

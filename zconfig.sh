@@ -51,6 +51,10 @@ if [ "$need_scope" = yes ]; then printf 'zconfig: --scope requires a value\n' >&
 if [ "$unattended" = no ] && [ -t 0 ] && ( : </dev/tty ) 2>/dev/null; then
   exec 3<>/dev/tty
   choose() { sh "$source_root/zinstall.sh" --select-z-choice "$@"; }
+  choose_components() {
+    while IFS= read -r choice; do set -- "$@" "$choice"; done < "$source_root/scripts/zconfig-components.txt"
+    choose 'Components' "$@"
+  }
   if [ -z "$scope" ]; then
     scope=$(choose 'Dependency scope' local user system)
   fi
@@ -63,7 +67,7 @@ if [ "$unattended" = no ] && [ -t 0 ] && ( : </dev/tty ) 2>/dev/null; then
     set -- "--build=$build" "$@"
   fi
   if [ "$prompt_components" = yes ]; then
-    components=$(choose 'Components' foundation networking packet sqlite telemetry identity custom)
+    components=$(choose_components)
     if [ "$components" = custom ]; then
       printf 'Component or bundle names (comma-separated): ' >&3
       IFS= read -r components <&3
