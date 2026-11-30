@@ -22,14 +22,18 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
     },
     {
-      "name": "clang-asan",
+      "name": "clang-release",
       "inherits": "ninja",
       "cacheVariables": {
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_CXX_COMPILER": "clang++",
-        "CMAKE_BUILD_TYPE": "Debug",
-        "Z_ASAN": true
+        "CMAKE_BUILD_TYPE": "Release"
       }
+    },
+    {
+      "name": "clang-asan",
+      "inherits": "clang-release",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug", "Z_ASAN": true }
     },
     {
       "name": "mingw-release",
@@ -40,12 +44,14 @@
   "buildPresets": [
     { "name": "gcc-release", "configurePreset": "gcc-release" },
     { "name": "gcc-debug", "configurePreset": "gcc-debug" },
+    { "name": "clang-release", "configurePreset": "clang-release" },
     { "name": "clang-asan", "configurePreset": "clang-asan" },
     { "name": "mingw-release", "configurePreset": "mingw-release" }
   ],
   "testPresets": [
     { "name": "gcc-release", "configurePreset": "gcc-release", "execution": { "noTestsAction": "error" } },
     { "name": "gcc-debug", "configurePreset": "gcc-debug", "execution": { "noTestsAction": "error" } },
+    { "name": "clang-release", "configurePreset": "clang-release", "execution": { "noTestsAction": "error" } },
     { "name": "clang-asan", "configurePreset": "clang-asan", "execution": { "noTestsAction": "error" } },
     { "name": "mingw-release", "configurePreset": "mingw-release", "execution": { "noTestsAction": "error" } }
   ]

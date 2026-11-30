@@ -11,6 +11,10 @@ Use a separate Ninja build directory and select the libraries with
 directory. CMake owns the production and test dependency graph. Ninja executes
 it on Linux and Windows.
 
+With dependencies already available, `cmake --preset clang-release` selects
+the same compiler and build directory as the default configuration scripts.
+On Windows, put GNU-mode Clang from a MinGW-w64 UCRT toolchain on `PATH`.
+
 After running `./zconfig.sh`, Linux users can invoke `make`, `make test`, and
 `make itest` from the source root. GNU Make 4.4 and Ninja 1.13 or later share
 an eight-slot jobserver by default. Plain `make` builds production.
