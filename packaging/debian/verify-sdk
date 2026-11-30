@@ -49,7 +49,10 @@ for name in libzof-u libzof-http zof-pkt-afp; do
   grep -q '/usr/lib/debug/\.build-id/.*\.debug$' "$scratch/debug-contents"
 done
 
-apt-get --yes --no-install-recommends install "$@"
+# Minimal images can filter documentation by default. Keep the SDK notices
+# available so this check can compare the installed files with the source.
+apt-get --yes --no-install-recommends \
+  -o 'Dpkg::Options::=--path-include=/usr/share/doc/libzof-*/*' install "$@"
 test -z "$(dpkg --audit)"
 test "$(dpkg-query -W -f='${db:Status-Status}' zof-pkt-afp 2>/dev/null || :)" != installed
 tool=$(command -v ztotp)
