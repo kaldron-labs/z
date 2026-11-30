@@ -624,26 +624,32 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmNHeapID(TestLink *);
     initial->length = 100;
     memset(initial->data(), 0x11, initial->length);
     Base::beginLongCoalesce();
+    Zquic_::PktAllocTarget target{.physical = this, .generation = 1};
     bool ok = Base::holdInitialForCoalesce(
-      ZuMv(initial), ZiSockAddr{},
-      [&sends, &bytes](auto buf, ZiSockAddr) {
+      target, ZuMv(initial), ZiSockAddr{},
+      [&sends, &bytes](const auto &, auto buf, ZiSockAddr) {
 	++sends;
 	bytes += buf->length;
 	return true;
       });
     unsigned offset = 0, allocations = 0;
-    auto handshake = Base::allocLongPkt(40, ZiSockAddr{}, offset,
+    auto replacement = target;
+    ++replacement.generation;
+    auto separate = Base::allocLongPkt(40, ZiSockAddr{}, offset, replacement,
       [&allocations]() -> ZmRef<ZiIOBuf> { ++allocations; return nullptr; });
-    if (!handshake || handshake.ptr() != identity || allocations || offset != 100)
+    if (separate || offset || allocations != 1) return false;
+    auto handshake = Base::allocLongPkt(40, ZiSockAddr{}, offset, target,
+      [&allocations]() -> ZmRef<ZiIOBuf> { ++allocations; return nullptr; });
+    if (!handshake || handshake.ptr() != identity || allocations != 1 || offset != 100)
       return false;
     memset(handshake->data() + offset, 0x22, 40);
     handshake->length = offset + 40;
     ok = Base::sendHandshakeCoalesced(
-      ZuMv(handshake), ZiSockAddr{},
-      [&sends, &bytes](auto buf, ZiSockAddr) {
+      target, ZuMv(handshake), ZiSockAddr{},
+      [&sends, &bytes, target](const auto &selected, auto buf, ZiSockAddr) {
 	++sends;
 	bytes += buf->length;
-	return buf->length == 140 &&
+	return selected == target && buf->length == 140 &&
 	  buf->data_()[99] == 0x11 &&
 	  buf->data_()[100] == 0x22 &&
 	  buf->data_()[139] == 0x22;
@@ -657,7 +663,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmNHeapID(TestLink *);
   bool coalesceMarkAck = false;
   bool coalesceRecover = false;
 
-  bool sendPathBuf(ZmRef<ZiIOBuf> buf, ZiSockAddr addr) {
+  bool sendPathBuf(const Zquic_::PktAllocTarget &, ZmRef<ZiIOBuf> buf, ZiSockAddr addr) {
     return Base::template submitPathPkt<Base::PathTx::Direct>(
       ZuMv(buf), ZuMv(addr),
       [this](auto packet, auto remote, Zquic::EcnMark::T) {
@@ -677,9 +683,9 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmNHeapID(TestLink *);
       ackEliciting, [this] { return coalesceAlloc(); },
       [this](auto buf, ZiSockAddr remote) {
 	coalesceInitialSize = buf->length;
-	return Base::holdInitialForCoalesce(ZuMv(buf), ZuMv(remote),
-	  [this](auto packet, auto address) {
-	    return sendPathBuf(ZuMv(packet), ZuMv(address));
+	return Base::holdInitialForCoalesce({}, ZuMv(buf), ZuMv(remote),
+	  [this](const auto &target, auto packet, auto address) {
+	    return sendPathBuf(target, ZuMv(packet), ZuMv(address));
 	  });
       });
   }
@@ -694,9 +700,9 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmNHeapID(TestLink *);
       payload, ZuMv(addr), frame, ref ? &refs : nullptr, ackEliciting,
       [this] { return coalesceAlloc(); },
       [this](auto buf, ZiSockAddr remote) {
-	return Base::sendHandshakeCoalesced(ZuMv(buf), ZuMv(remote),
-	  [this](auto packet, auto address) {
-	    return sendPathBuf(ZuMv(packet), ZuMv(address));
+	return Base::sendHandshakeCoalesced({}, ZuMv(buf), ZuMv(remote),
+	  [this](const auto &target, auto packet, auto address) {
+	    return sendPathBuf(target, ZuMv(packet), ZuMv(address));
 	  });
       });
   }
@@ -817,8 +823,8 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmNHeapID(TestLink *);
 	return Base::sendCryptoPkt_(level, prefix, data, ref, ZuMv(addr));
       });
     if (mode != 4)
-      completed = Base::flushCoalescedInitial([this](auto packet, auto address) {
-	return sendPathBuf(ZuMv(packet), ZuMv(address));
+      completed = Base::flushCoalescedInitial([this](const auto &target, auto packet, auto address) {
+	return sendPathBuf(target, ZuMv(packet), ZuMv(address));
       }) && completed;
     Base::endLongCoalesce();
     coalesceAlloc = {};

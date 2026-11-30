@@ -27,6 +27,8 @@ struct TestEndpoint : public Zquic_::Endpoint_<TestEndpoint> {
   unsigned datagrams = 0, groups = 0, more = 0;
   unsigned order = 0;
 
+  Zquic_::PktAllocTarget activeTarget;
+  void endpointTargetRx(Zquic_::PktAllocTarget target) { activeTarget = target; }
   void endpointReady(Endpoint *) {
     ++ready;
     ReadyFn fn = ZuMv(readyFn);
@@ -403,25 +405,26 @@ static void testPostedAdmission()
     endpoint.openUDP(Zquic::PathMode::ServerUnconnected, ZiIP{"127.0.0.1"}, 12001);
   });
   ZuCheck(open);
+  const auto target = endpoint.activeTarget;
   ZiSockAddr destination{ZiIP{"127.0.0.1"}, 12002};
-  auto filled = ZmBlock<bool>{}([&endpoint, &mx, destination](auto wake) {
-    mx.txRun([&endpoint, destination, wake = ZuMv(wake)]() mutable {
+  auto filled = ZmBlock<bool>{}([&endpoint, &mx, target, destination](auto wake) {
+    mx.txRun([&endpoint, target, destination, wake = ZuMv(wake)]() mutable {
       bool ok = true;
       for (unsigned i = 0; i < Cxn::EndpointTxQueueLimit; ++i) {
-	auto buf = endpoint.allocTxPkt();
+	auto buf = target.alloc();
 	uint8_t value = 'x';
 	buf->append(&value, 1);
-	ok &= endpoint.send(ZuMv(buf), destination);
+	ok &= endpoint.send(target, ZuMv(buf), destination);
       }
       wake(ok);
     });
   });
   ZuCheck(filled);
-  auto rejected = endpoint.allocTxPkt();
+  auto rejected = target.alloc();
   uint8_t value = 'y';
   rejected->append(&value, 1);
   // Public off-owner submission acknowledges posting, then Tx rejects capacity.
-  ZuCheck(endpoint.send(rejected, destination, Zquic::EcnMark::ECT1, true));
+  ZuCheck(endpoint.send(target, rejected, destination, Zquic::EcnMark::ECT1, true));
   auto pressure = ZmBlock<bool>{}([&endpoint, &mx, &rejected](auto wake) {
     mx.txRun([&endpoint, &rejected, wake = ZuMv(wake)]() mutable {
       auto d = endpoint.diag();
@@ -435,10 +438,10 @@ static void testPostedAdmission()
   // Post from the rebind provider's Rx turn before it publishes replacement.
   // Tx may reject the full old queue before publication or drop the stale post
   // afterward; neither legitimate interleaving may send on the new socket.
-  auto stale = endpoint.allocTxPkt();
+  auto stale = target.alloc();
   stale->append(&value, 1);
-  provider->beforeBind = [&endpoint, &stale, destination]() {
-    endpoint.send(stale, destination);
+  provider->beforeBind = [&endpoint, &stale, target, destination]() {
+    endpoint.send(target, stale, destination);
   };
   auto generation = endpoint.generation();
   auto rebound = ZmBlock<bool>{}([&endpoint](auto wake) {
@@ -458,6 +461,18 @@ static void testPostedAdmission()
   ZuCheck(isolated);
   ZuCheck(pressureAfter == 1 || pressureAfter == 2);
   log("# rebind post: stale=", pressureAfter == 1, " physical pressure=", pressureAfter);
+  // A hook can hold an allocated packet until after the physical rebind.
+  // The old packet has no reservation. Fresh output must still be admitted.
+  bool bound = ZmBlock<bool>{}([&mx, &endpoint, &stale, target, destination](auto wake) {
+    mx.txRun([&endpoint, &stale, target, destination, wake = ZuMv(wake)]() mutable {
+      auto current = endpoint.activeTarget;
+      auto fresh = current.alloc();
+      fresh->length = 1;
+      wake(!endpoint.send(target, stale, destination) &&
+        endpoint.send(current, ZuMv(fresh), destination));
+    });
+  });
+  ZuCheck(bound);
   unsigned notified = 0;
   ZmBlock<>{}([&endpoint, &mx, &notified](auto wake) {
     mx.rxRun([&endpoint, &notified, wake = ZuMv(wake)]() mutable {
@@ -586,7 +601,7 @@ void testEndpointRebind()
     "endpoint UDP rebind did not refresh local endpoint");
 
   ZiSockAddr original = endpoint.local();
-  auto originalTarget = endpoint.pktAllocTarget();
+  auto originalTarget = endpoint.activeTarget;
   auto probe = [&endpoint, localIP]() {
     return ZmBlock<ZiSockAddr>{}([&endpoint, localIP](auto wake) {
       endpoint.rebindUDP(localIP, 0, {}, 0,
@@ -610,11 +625,10 @@ void testEndpointRebind()
 	    d->data()[0] == 0x42);
 	};
 	mx.txRun([&endpoint, target, dst, wake = ZuMv(wake)]() mutable {
-	  auto buf = endpoint.allocTxPkt();
+	  auto buf = target.alloc();
 	  buf->data()[0] = 0x42;
 	  buf->length = 1;
-	  if (!endpoint.send(ZuMv(buf), dst, Zquic::EcnMark::NotECT,
-	      false, {}, nullptr, target)) wake(false);
+	  if (!endpoint.send(target, ZuMv(buf), dst)) wake(false);
 	});
       });
     });
@@ -631,10 +645,9 @@ void testEndpointRebind()
     "discarding a probe did not preserve the original endpoint");
   bool staleAccepted = ZmBlock<bool>{}([&endpoint, &mx, original, candidateTarget](auto wake) {
     mx.txRun([&endpoint, original, candidateTarget, wake = ZuMv(wake)]() mutable {
-      auto buf = endpoint.allocTxPkt();
+      auto buf = candidateTarget.alloc();
       buf->length = 1;
-      wake(endpoint.send(ZuMv(buf), original, Zquic::EcnMark::NotECT,
-	false, {}, nullptr, candidateTarget));
+      wake(endpoint.send(candidateTarget, ZuMv(buf), original));
     });
   });
   ZuCHECK(!staleAccepted, "discarded probe accepted stale output");
@@ -650,9 +663,19 @@ void testEndpointRebind()
       transfer(promotedTarget, candidate, candidate),
     "validated probe did not become the active endpoint");
   ZuCHECK(probe(), "probe before endpoint shutdown failed");
+  auto lastProbe = endpoint.probeTarget();
 
   ZmBlock<>{}([&endpoint](auto wake) {
     endpoint.disconnect([wake = ZuMv(wake)]() mutable { wake(); });
+  });
+  bool reopened = ZmBlock<bool>{}([&endpoint, localIP](auto wake) {
+    endpoint.readyFn = [wake](bool ok) mutable { wake(ok); };
+    endpoint.openUDP(Zquic::PathMode::ServerUnconnected, localIP, 0);
+  });
+  ZuCHECK(reopened && endpoint.generation() > lastProbe.generation,
+    "restart reused the generation of a retired candidate socket");
+  ZmBlock<>{}([&endpoint](auto wake) {
+    endpoint.disconnect([wake]() mutable { wake(); });
   });
   mx.stop();
 }

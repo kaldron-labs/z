@@ -35,6 +35,7 @@ struct alignas(Zm::CacheLineSize) CliRxStorage {
 
 struct alignas(Zm::CacheLineSize) CliTxStorage {
   TokenBytes		initialToken;
+  PktAllocTarget	activeTarget;
   PktAllocTarget	probeTarget;
   ZiSockAddr		probeRemote;
   bool			preferred = false;
@@ -73,7 +74,7 @@ public:
   CliLink(App *app) : Base{app, false} { Base::initCryptoDelivery(); }
 
   Zquic_::PktAllocTarget pktAllocTarget() const {
-    return m_cliTx.probeOutput ? m_cliTx.probeTarget : Endpoint::pktAllocTarget();
+    return m_cliTx.probeOutput ? m_cliTx.probeTarget : m_cliTx.activeTarget;
   }
   void pktPressureResume() {
     uint64_t runtime = Base::txRuntime();
@@ -85,17 +86,16 @@ public:
   void waitPktTx(Zquic_::EndpointTxWait &wait, uint64_t epoch, Zquic_::EndpointTxFn fn) {
     Endpoint::waitTx(wait, app()->txThread(), epoch, ZuMv(fn), pktAllocTarget());
   }
-  bool sendEndpointPkt(ZmRef<ZiIOBuf> buf, ZiSockAddr addr,
+  bool sendEndpointPkt(
+    const Zquic_::PktAllocTarget &target, ZmRef<ZiIOBuf> buf, ZiSockAddr addr,
     EcnMark::T ecn, bool priority = false) {
     // Socket promotion and CID commit cross owners. Resume ordinary output
     // only when both have completed on protocol Tx.
     if (ZuUnlikely(m_cliTx.probeCommit)) return false;
-    return Base::submitPktTx(ZuMv(buf), ZuMv(addr), ecn, priority,
-      [this](auto buf, ZiSockAddr addr, EcnMark::T ecn, bool priority,
+    return Base::submitPktTx(target, ZuMv(buf), ZuMv(addr), ecn, priority,
+      [this, &target](auto buf, ZiSockAddr addr, EcnMark::T ecn, bool priority,
 	Zquic_::EndpointTxToken token, bool *blocked) {
-	return Endpoint::send(
-	  ZuMv(buf), ZuMv(addr), ecn, priority, token, blocked,
-	  m_cliTx.probeOutput ? m_cliTx.probeTarget : Zquic_::PktAllocTarget{});
+	return Endpoint::send(target, ZuMv(buf), ZuMv(addr), ecn, priority, token, blocked);
       });
   }
   void pktAllocFailed() {
@@ -1001,70 +1001,74 @@ private:
     Base::newTokenRx();
   }
 
-  bool sendPathBuf(ZmRef<ZiIOBuf> buf, ZiSockAddr addr) {
+  bool sendPathBuf(
+    const Zquic_::PktAllocTarget &target, ZmRef<ZiIOBuf> buf, ZiSockAddr addr) {
     ZiAssert(app()->txInvoked(), "Zquic", (),
       "QUIC client path send outside Tx thread", return false);
     return Base::template submitPathPkt<Base::PathTx::Direct>(
       ZuMv(buf), ZuMv(addr),
-      [this](auto buf_, ZiSockAddr addr_, EcnMark::T ecn) {
+      [this, &target](auto buf_, ZiSockAddr addr_, EcnMark::T ecn) {
 	if (!app()->sendPkt(buf_)) return true;
-	return sendEndpointPkt(ZuMv(buf_), ZuMv(addr_), ecn);
+	return sendEndpointPkt(target, ZuMv(buf_), ZuMv(addr_), ecn);
       });
   }
 
-  bool sendPathProbeBuf(ZmRef<ZiIOBuf> buf, ZiSockAddr addr) {
+  bool sendPathProbeBuf(
+    const Zquic_::PktAllocTarget &target, ZmRef<ZiIOBuf> buf, ZiSockAddr addr) {
     ZiAssert(app()->txInvoked(), "Zquic", (),
       "QUIC client path probe send outside Tx thread", return false);
     return Base::template submitPathPkt<Base::PathTx::Probe>(
       ZuMv(buf), ZuMv(addr),
-      [this](auto buf_, ZiSockAddr addr_, EcnMark::T ecn) {
+      [this, &target](auto buf_, ZiSockAddr addr_, EcnMark::T ecn) {
 	if (!app()->sendPkt(buf_)) return true;
-	return sendEndpointPkt(ZuMv(buf_), ZuMv(addr_), ecn);
+	return sendEndpointPkt(target, ZuMv(buf_), ZuMv(addr_), ecn);
       });
   }
 
-  bool sendInitialBuf(ZmRef<ZiIOBuf> buf, ZiSockAddr addr) {
+  bool sendInitialBuf(
+    const Zquic_::PktAllocTarget &target, ZmRef<ZiIOBuf> buf, ZiSockAddr addr) {
     ZiAssert(app()->txInvoked(), "Zquic", (),
       "QUIC client Initial buffer send outside Tx thread", return false);
     return Base::holdInitialForCoalesce(
-      ZuMv(buf), ZuMv(addr),
-      [this](auto buf_, ZiSockAddr addr_) {
-	return sendPathBuf(ZuMv(buf_), ZuMv(addr_));
+      target, ZuMv(buf), ZuMv(addr),
+      [this](const auto &target, auto buf_, ZiSockAddr addr_) {
+	return sendPathBuf(target, ZuMv(buf_), ZuMv(addr_));
       });
   }
 
-  bool sendHandshakeBuf(ZmRef<ZiIOBuf> buf, ZiSockAddr addr) {
+  bool sendHandshakeBuf(
+    const Zquic_::PktAllocTarget &target, ZmRef<ZiIOBuf> buf, ZiSockAddr addr) {
     ZiAssert(app()->txInvoked(), "Zquic", (),
       "QUIC client Handshake buffer send outside Tx thread", return false);
     return Base::sendHandshakeCoalesced(
-      ZuMv(buf), ZuMv(addr),
-      [this](auto buf_, ZiSockAddr addr_) {
-	return sendPathBuf(ZuMv(buf_), ZuMv(addr_));
+      target, ZuMv(buf), ZuMv(addr),
+      [this](const auto &target, auto buf_, ZiSockAddr addr_) {
+	return sendPathBuf(target, ZuMv(buf_), ZuMv(addr_));
       });
   }
 
   bool sendShortBuf(
-    ZmRef<ZiIOBuf> buf, ZiSockAddr addr, EcnMark::T ecn,
+    const Zquic_::PktAllocTarget &target, ZmRef<ZiIOBuf> buf, ZiSockAddr addr, EcnMark::T ecn,
     unsigned pmtudSize = 0) {
     ZiAssert(app()->txInvoked(), "Zquic", (),
       "QUIC client Short buffer send outside Tx thread", return false);
-    if (pmtudSize) return sendPathProbeBuf(ZuMv(buf), ZuMv(addr));
+    if (pmtudSize) return sendPathProbeBuf(target, ZuMv(buf), ZuMv(addr));
     return Base::template submitPathPkt<Base::PathTx::Direct>(
       ZuMv(buf), ZuMv(addr),
-      [this](auto buf_, ZiSockAddr addr_, EcnMark::T ecn_) {
+      [this, &target](auto buf_, ZiSockAddr addr_, EcnMark::T ecn_) {
 	if (!app()->sendPkt(buf_)) return true;
-	return sendEndpointPkt(ZuMv(buf_), ZuMv(addr_), ecn_);
+	return sendEndpointPkt(target, ZuMv(buf_), ZuMv(addr_), ecn_);
       },
       ecn);
   }
   bool sendStrictShortBuf(
-    ZmRef<ZiIOBuf> buf, ZiSockAddr addr, EcnMark::T ecn) {
+    const Zquic_::PktAllocTarget &target, ZmRef<ZiIOBuf> buf, ZiSockAddr addr, EcnMark::T ecn) {
     ZiAssert(app()->txInvoked(), "Zquic", (),
       "QUIC client strict Short buffer send outside Tx thread", return false);
     return Base::template submitPathPkt<Base::PathTx::Validation>(
       ZuMv(buf), ZuMv(addr),
-      [this](auto buf_, ZiSockAddr addr_, EcnMark::T ecn_, bool &sent) {
-	sent = sendEndpointPkt(ZuMv(buf_), ZuMv(addr_), ecn_, true);
+      [this, &target](auto buf_, ZiSockAddr addr_, EcnMark::T ecn_, bool &sent) {
+	sent = sendEndpointPkt(target, ZuMv(buf_), ZuMv(addr_), ecn_, true);
 	return sent;
       },
       ecn);
@@ -1090,15 +1094,16 @@ private:
       recordRefs = &refs;
     }
     if (ackEliciting) recordRefs = &refs;
+    const auto target = pktAllocTarget();
     return Base::sendProtInitialPkt(
       CIDSel::Initial, CIDSel::Local,
       Base::txPNLength(PktNumSpace::Initial), initialTxToken(), true,
       payload, ZuMv(addr),
       recordFrame, recordRefs, ackEliciting,
-      [this]() { return Base::allocPktTx(); },
-      [this, coalesce](auto buf, ZiSockAddr addr_) {
-	if (!coalesce) return sendPathBuf(ZuMv(buf), ZuMv(addr_));
-	return sendInitialBuf(ZuMv(buf), ZuMv(addr_));
+      [this, &target]() { return Base::allocPktTx(target); },
+      [this, &target, coalesce](auto buf, ZiSockAddr addr_) {
+	if (!coalesce) return sendPathBuf(target, ZuMv(buf), ZuMv(addr_));
+	return sendInitialBuf(target, ZuMv(buf), ZuMv(addr_));
       });
   }
 
@@ -1122,30 +1127,32 @@ private:
       recordRefs = &refs;
     }
     if (ackEliciting) recordRefs = &refs;
+    const auto target = pktAllocTarget();
     return Base::template sendProtLongPkt<Zquic::PktType::Handshake>(
       CIDSel::Peer, CIDSel::Local,
       Base::txPNLength(PktNumSpace::Handshake),
       payload, ZuMv(addr), recordFrame, recordRefs,
       ackEliciting,
-      [this]() { return Base::allocPktTx(); },
-      [this, coalesce](auto buf, ZiSockAddr addr_) {
-	if (!coalesce) return sendPathBuf(ZuMv(buf), ZuMv(addr_));
-	return sendHandshakeBuf(ZuMv(buf), ZuMv(addr_));
-      });
+      [this, &target]() { return Base::allocPktTx(target); },
+      [this, &target, coalesce](auto buf, ZiSockAddr addr_) {
+	if (!coalesce) return sendPathBuf(target, ZuMv(buf), ZuMv(addr_));
+	return sendHandshakeBuf(target, ZuMv(buf), ZuMv(addr_));
+      }, target);
   }
 
   bool sendZeroRTTPkt(
     PktBuild &payload, ZiSockAddr addr, ZuBSpan recordFrame,
     const Base::TxPktRefs *recordRefs, bool ackEliciting) {
     if (!Endpoint::connected()) return false;
+    const auto target = pktAllocTarget();
     return Base::template sendProtLongPkt<Zquic::PktType::ZeroRTT>(
       CIDSel::Peer, CIDSel::Local,
       Base::txPNLength(PktNumSpace::AppData),
       payload, ZuMv(addr), recordFrame, recordRefs,
       ackEliciting,
-      [this]() { return Base::allocPktTx(); },
-      [this](auto buf, ZiSockAddr addr_) {
-	return sendShortBuf(ZuMv(buf), ZuMv(addr_), EcnMark::NotECT);
+      [this, &target]() { return Base::allocPktTx(target); },
+      [this, &target](auto buf, ZiSockAddr addr_) {
+	return sendShortBuf(target, ZuMv(buf), ZuMv(addr_), EcnMark::NotECT);
       });
   }
 
@@ -1181,13 +1188,14 @@ private:
     if (m_cliTx.probeOutput)
       return sendShortPkt(Base::migPeerCID(), payload, ZuMv(addr),
 	recordFrame, recordRefs, ackEliciting, pmtudSize);
+    const auto target = pktAllocTarget();
     return Base::sendProtShortPkt(
       CIDSel::Peer, Base::txPNLength(PktNumSpace::AppData),
       payload, ZuMv(addr), recordFrame, recordRefs, ackEliciting,
-      [this]() { return Base::allocPktTx(); },
-      [this, pmtudSize](auto buf, ZiSockAddr addr_, EcnMark::T ecn) {
+      [this, &target]() { return Base::allocPktTx(target); },
+      [this, &target, pmtudSize](auto buf, ZiSockAddr addr_, EcnMark::T ecn) {
 	return sendShortBuf(
-	  ZuMv(buf), ZuMv(addr_), ecn, pmtudSize);
+	  target, ZuMv(buf), ZuMv(addr_), ecn, pmtudSize);
       },
       pmtudSize);
   }
@@ -1198,13 +1206,14 @@ private:
     bool ackEliciting, unsigned pmtudSize = 0) {
     if (!Endpoint::connected()) return false;
     m_cliTx.probeOutput = m_cliTx.preferred && addr == m_cliTx.probeRemote;
+    const auto target = pktAllocTarget();
     return Base::sendProtShortPkt(
       dcid, Base::txPNLength(PktNumSpace::AppData),
       payload, ZuMv(addr), recordFrame, recordRefs, ackEliciting,
-      [this]() { return Base::allocPktTx(); },
-      [this, pmtudSize](auto buf, ZiSockAddr addr_, EcnMark::T ecn) {
+      [this, &target]() { return Base::allocPktTx(target); },
+      [this, &target, pmtudSize](auto buf, ZiSockAddr addr_, EcnMark::T ecn) {
 	return sendShortBuf(
-	  ZuMv(buf), ZuMv(addr_), ecn, pmtudSize);
+	  target, ZuMv(buf), ZuMv(addr_), ecn, pmtudSize);
       },
       pmtudSize);
   }
@@ -1213,12 +1222,13 @@ private:
     const Base::TxPktRefs *recordRefs) {
     if (!Endpoint::connected()) return false;
     m_cliTx.probeOutput = false;
+    const auto target = pktAllocTarget();
     return Base::sendProtShortPkt(
       CIDSel::Peer, Base::txPNLength(PktNumSpace::AppData),
       payload, ZuMv(addr), {}, recordRefs, true,
-      [this]() { return Base::allocPktTx(); },
-      [this](auto buf, ZiSockAddr addr_, EcnMark::T ecn) {
-	return sendStrictShortBuf(ZuMv(buf), ZuMv(addr_), ecn);
+      [this, &target]() { return Base::allocPktTx(target); },
+      [this, &target](auto buf, ZiSockAddr addr_, EcnMark::T ecn) {
+	return sendStrictShortBuf(target, ZuMv(buf), ZuMv(addr_), ecn);
       });
   }
 
@@ -1297,8 +1307,8 @@ private:
       (void)flushPendingAck(PktNumSpace::AppData, ZuMv(addr), sent);
     if (sent)
       (void)Base::flushCoalescedInitial(
-	[this](auto buf, ZiSockAddr addr_) {
-	  return sendPathBuf(ZuMv(buf), ZuMv(addr_));
+	[this](const auto &target, auto buf, ZiSockAddr addr_) {
+	  return sendPathBuf(target, ZuMv(buf), ZuMv(addr_));
 	});
     return sent;
   }
@@ -1506,6 +1516,12 @@ public:
 	link->received_(ZuMv(pkt));
 	link->endAckRx();
       });
+      return link;
+    });
+  }
+  void endpointTargetRx(Zquic_::PktAllocTarget target) {
+    app()->txInvoke(impl(), [link = impl(), target] {
+      link->m_cliTx.activeTarget = target;
       return link;
     });
   }

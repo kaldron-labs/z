@@ -388,6 +388,7 @@ struct alignas(Zm::CacheLineSize) LinkTxStorage {
   PktProtState		txEarlyProt;
   TxEarlyData		txEarlyData;
   ZmRef<ZiIOBuf>	coalesceInitial;
+  PktAllocTarget	coalesceTarget;
   ZiSockAddr		coalesceAddr;
   uint64_t		coalescePN = 0;
   unsigned		coalesceBytes = 0;
@@ -8405,11 +8406,12 @@ nextSpace:
 
   template <typename AllocTxPkt>
   ZmRef<ZiIOBuf> allocLongPkt(
-    unsigned required, const ZiSockAddr &addr, unsigned &offset, AllocTxPkt allocTxPkt) {
+    unsigned required, const ZiSockAddr &addr, unsigned &offset,
+    const Zquic_::PktAllocTarget &target, AllocTxPkt allocTxPkt) {
     ZmRef<ZiIOBuf> buf;
     offset = 0;
     if (m_linkTx.coalesceLong && m_linkTx.coalesceInitial &&
-	m_linkTx.coalesceAddr == addr) {
+	m_linkTx.coalesceAddr == addr && m_linkTx.coalesceTarget == target) {
       auto initial = m_linkTx.coalesceInitial.ptr();
       unsigned limit = txPktCapacity(initial);
       unsigned mtu = activePathMaxUDP_();
@@ -8425,9 +8427,9 @@ nextSpace:
 
   template <typename SendPkt>
   bool holdInitialForCoalesce(
-    ZmRef<ZiIOBuf> buf, ZiSockAddr addr, SendPkt sendPkt) {
+    const Zquic_::PktAllocTarget &target, ZmRef<ZiIOBuf> buf, ZiSockAddr addr, SendPkt sendPkt) {
     if (!m_linkTx.coalesceLong || m_linkTx.coalesceInitial)
-      return sendPkt(ZuMv(buf), ZuMv(addr));
+      return sendPkt(target, ZuMv(buf), ZuMv(addr));
     ZquicLOG(app()->qlogTrace(), ([
       packetBytes = buf->length,
       reason = Reason::Coalescing,
@@ -8445,6 +8447,7 @@ nextSpace:
     m_linkTx.coalescePN = m_linkTx.txPN[PktNumSpace::Initial] - 1;
     m_linkTx.coalesceBytes = buf->length;
     m_linkTx.coalesceAckGen = U64Null;
+    m_linkTx.coalesceTarget = target;
     m_linkTx.coalesceInitial = ZuMv(buf);
     m_linkTx.coalesceAddr = ZuMv(addr);
     return true;
@@ -8452,8 +8455,9 @@ nextSpace:
 
   template <typename SendPkt>
   bool sendHandshakeCoalesced(
-    ZmRef<ZiIOBuf> buf, ZiSockAddr addr, SendPkt sendPkt) {
-    if (!m_linkTx.coalesceInitial) return sendPkt(ZuMv(buf), ZuMv(addr));
+    const Zquic_::PktAllocTarget &target, ZmRef<ZiIOBuf> buf, ZiSockAddr addr, SendPkt sendPkt) {
+    if (!m_linkTx.coalesceInitial) return sendPkt(target, ZuMv(buf), ZuMv(addr));
+    auto initialTarget = m_linkTx.coalesceTarget;
     ZmRef<ZiIOBuf> initial = ZuMv(m_linkTx.coalesceInitial);
     ZiSockAddr initialAddr = ZuMv(m_linkTx.coalesceAddr);
     uint64_t runtime = txRuntime();
@@ -8466,14 +8470,14 @@ nextSpace:
       refuseHeldInitial(pn, bytes, ackEliciting);
       return false;
     }
-    bool sent = sendPkt(ZuMv(initial), ZuMv(initialAddr));
+    bool sent = sendPkt(initialTarget, ZuMv(initial), ZuMv(initialAddr));
     if (runtime != txRuntime()) return sent;
     if (!sent) {
       refuseHeldInitial(pn, bytes, ackEliciting);
       return false;
     }
     if (ackGen != U64Null) ackSentTx(PktNumSpace::Initial, ackGen);
-    return combined || sendPkt(ZuMv(buf), ZuMv(addr));
+    return combined || sendPkt(target, ZuMv(buf), ZuMv(addr));
   }
 
   void refuseHeldInitial(uint64_t pn, unsigned bytes, bool ackEliciting) {
@@ -8491,6 +8495,7 @@ nextSpace:
     bool prepared = finishInitialDraft();
     if (runtime != txRuntime()) return false;
     if (!m_linkTx.coalesceInitial) return prepared;
+    auto initialTarget = m_linkTx.coalesceTarget;
     ZmRef<ZiIOBuf> initial = ZuMv(m_linkTx.coalesceInitial);
     ZiSockAddr addr = ZuMv(m_linkTx.coalesceAddr);
     uint64_t pn = m_linkTx.coalescePN;
@@ -8501,7 +8506,7 @@ nextSpace:
       refuseHeldInitial(pn, bytes, ackEliciting);
       return false;
     }
-    bool sent = sendPkt(ZuMv(initial), ZuMv(addr));
+    bool sent = sendPkt(initialTarget, ZuMv(initial), ZuMv(addr));
     if (runtime != txRuntime()) return sent;
     if (!sent) refuseHeldInitial(pn, bytes, ackEliciting);
     else if (ackGen != U64Null) ackSentTx(PktNumSpace::Initial, ackGen);
@@ -8551,8 +8556,8 @@ nextSpace:
 	  return false;
 	if (runtime != txRuntime()) return false;
 	return impl()->sendHandshakePkt(next, ZuMv(addr), {}, &ref, true);
-      } else if (!flushCoalescedInitial([this](auto buf, ZiSockAddr remote) {
-	  return impl()->sendPathBuf(ZuMv(buf), ZuMv(remote));
+      } else if (!flushCoalescedInitial([this](const auto &target, auto buf, ZiSockAddr remote) {
+	  return impl()->sendPathBuf(target, ZuMv(buf), ZuMv(remote));
 	})) return false;
       if (runtime != txRuntime()) return false;
     }
@@ -8625,8 +8630,8 @@ nextSpace:
       });
     if (runtime != txRuntime()) return ok;
     ok = flushCoalescedInitial(
-      [this](auto buf, ZiSockAddr addr_) {
-	return impl()->sendPathBuf(ZuMv(buf), ZuMv(addr_));
+      [this](const auto &target, auto buf, ZiSockAddr addr_) {
+	return impl()->sendPathBuf(target, ZuMv(buf), ZuMv(addr_));
       }) && ok;
     endLongCoalesce();
     return ok;
@@ -9052,12 +9057,11 @@ protected:
     return m_pressure.pending ||
       (m_capacity.needed && m_capacity.wait.busy());
   }
-  ZmRef<ZiIOBuf> allocPktTx() {
+  ZmRef<ZiIOBuf> allocPktTx(const Zquic_::PktAllocTarget &target) {
     ZiAssert(txInvoked_(), "Zquic", (),
       "QUIC packet allocation outside Tx thread", return nullptr);
     if (m_pressure.pending) { m_pressure.restart = true; return nullptr; }
     bool probing = m_config.isServer && impl()->probingOutput();
-    auto target = impl()->pktAllocTarget();
     if (!probing && (m_capacity.wait.busy() || m_capacity.token) &&
 	!(m_capacity.target == target)) {
       cancelCapacityTx([link = impl()] { link->pktPressureResume(); });
@@ -9072,11 +9076,11 @@ protected:
   }
 
   template <typename Send> bool submitPktTx(
-    ZmRef<ZiIOBuf> buf, ZiSockAddr addr, EcnMark::T ecn, bool priority, Send send) {
+    const Zquic_::PktAllocTarget &target, ZmRef<ZiIOBuf> buf, ZiSockAddr addr,
+    EcnMark::T ecn, bool priority, Send send) {
     if (m_pressure.pending) { m_pressure.restart = true; return false; }
     uint64_t runtime = m_linkTx.txRuntimeGen;
     bool probing = m_config.isServer && impl()->probingOutput();
-    auto target = impl()->pktAllocTarget();
     if (!probing && m_capacity.token && !(m_capacity.target == target)) {
       cancelCapacityTx([link = impl()] { link->pktPressureResume(); });
       return false;
@@ -9319,7 +9323,7 @@ protected:
     CIDSel::T dcid, CIDSel::T scid, unsigned pnLength,
     PktBuild &payload, ZiSockAddr addr, ZuBSpan recordFrame,
     const TxPktRefs *recordRefs, bool ackEliciting,
-    AllocTxPkt allocTxPkt, SendPkt sendPkt) {
+    AllocTxPkt allocTxPkt, SendPkt sendPkt, const Zquic_::PktAllocTarget &target = {}) {
     ZiAssert(txInvoked_(), "Zquic", (),
       "QUIC Handshake packet protection outside Tx thread", return false);
     constexpr PktKeyLevel::T keyLevel = Type == PktType::Handshake ?
@@ -9357,7 +9361,7 @@ protected:
     unsigned required = unsigned(headerLen) + pnLength + protectedBytes;
     unsigned offset = 0;
     auto buf = Type == PktType::Handshake ?
-      allocLongPkt(required, addr, offset, allocTxPkt) : allocTxPkt();
+      allocLongPkt(required, addr, offset, target, allocTxPkt) : allocTxPkt();
     if (ZuUnlikely(!buf || runtime != txRuntime())) return false;
     unsigned capacity = txPktCapacity(buf) - offset;
     auto out = buf->data() + offset;

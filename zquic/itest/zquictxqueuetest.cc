@@ -89,6 +89,8 @@ struct Endpoint : public Zquic_::Endpoint_<Endpoint> {
   bool ordered = true, gaps = false;
   ZiConnection *physical = nullptr; // valid until endpoint close/rebind
 
+  Zquic_::PktAllocTarget activeTarget;
+  void endpointTargetRx(Zquic_::PktAllocTarget value) { activeTarget = value; }
   void endpointReady(Base *) { auto fn = ZuMv(readyFn); fn(true); }
   void endpointFailed(bool) { auto fn = ZuMv(readyFn); fn(false); }
   void endpointDown_(Base *) { auto fn = ZuMv(downFn); if (fn) fn(); }
@@ -122,13 +124,14 @@ struct Endpoint : public Zquic_::Endpoint_<Endpoint> {
   }
   bool packet(unsigned value, ZiSockAddr addr,
       Zquic_::EndpointTxToken token = {}, bool *blocked = nullptr) {
-    auto buf = allocTxPkt();
+    auto dest = activeTarget;
+    auto buf = dest.alloc();
     if (!buf) return false;
     memcpy(buf->end(), &value, sizeof(value));
     buf->length = sizeof(value);
     // Retain only for inspection of ZiTx's final physical owner handoff.
     auto observer = buf;
-    bool ok = send(ZuMv(buf), ZuMv(addr), Zquic::EcnMark::NotECT, false, token, blocked);
+    bool ok = send(dest, ZuMv(buf), ZuMv(addr), Zquic::EcnMark::NotECT, false, token, blocked);
     if (ok && observer->owner != static_cast<Base *>(this))
       physical = static_cast<Zquic_::EndpointCxn<Base> *>(observer->owner);
     return ok;
@@ -341,7 +344,7 @@ static void testCapacityReturn()
 	  ++ready[i];
 	} else if (result == Zquic_::EndpointTxResult::Retired) ++retired[i];
 	else { ++cancelled[i]; terminal.post(); }
-      });
+      }, tx.activeTarget);
   };
   ZuCheck(mx.start(), (return));
   bool opened = rx.init(&mx, rxAllocator, txAllocator) &&
@@ -540,7 +543,7 @@ static void testSharedBindingCompletion()
 	sendProbe = {original.local().port(), -1, true};
 	bool ok = true;
 	for (unsigned i = 0; i < 2; ++i) {
-	  auto target = original.pktAllocTarget();
+	  auto target = original.activeTarget;
 	  auto buf = allocator.allocBuf(target.owner, 0, target.mps);
 	  if (!buf) { ok = false; break; }
 	  unsigned value = i + 1;
@@ -549,8 +552,7 @@ static void testSharedBindingCompletion()
 	  observed[i] = buf;
 	  data[i] = buf->data();
 	  ok &= buf->registered() && buf->skip == ZquicFiniteProvider::HeadRoom &&
-	    original.send(ZuMv(buf), originalRx.local(), Zquic::EcnMark::NotECT,
-	      false, {}, nullptr, target);
+	    original.send(target, ZuMv(buf), originalRx.local());
 	}
 	auto d = original.diag();
 	if (observed[0]) original.physical =

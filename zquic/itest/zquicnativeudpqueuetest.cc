@@ -31,6 +31,8 @@ struct Endpoint : Zquic_::Endpoint_<Endpoint> {
   enum { EndpointRef = false };
   ZmSemaphore opened;
   bool ready = false;
+  Zquic_::PktAllocTarget activeTarget;
+  void endpointTargetRx(Zquic_::PktAllocTarget value) { activeTarget = value; }
   void endpointReady(Endpoint_ *) { ready = true; opened.post(); }
   void endpointFailed(bool) { opened.post(); }
   void endpointDown_(Endpoint_ *) { }
@@ -67,7 +69,7 @@ void testNativeQueue()
       ep.waitTx(wait, mx.txThread(), 1, [&](int result, auto value) {
 	if (result == Zquic_::EndpointTxResult::Ready) { token = value; granted.post(); }
 	else { consumed = result == Zquic_::EndpointTxResult::Retired; retired.post(); }
-      });
+      }, ep.activeTarget);
     });
     bool reserved = !granted.timedwait(Zm::now(3)) && token;
     ZuCheck(reserved);
@@ -83,7 +85,7 @@ void testNativeQueue()
 	device->refuse = true;
 	for (unsigned i = 0; ok && i < 2; ++i) {
 	  unsigned pn = i + 1;
-	  auto buf = ep.allocTxPkt();
+	  auto buf = ep.activeTarget.alloc();
 	  int h = Zquic::Pkt::writeShort(header, sizeof(header), Zquic::CxnID{"server01"}, pn, 2);
 	  if (!buf || h < 2) { ok = false; break; }
 	  int n = Zquic::PktProt::protectShort(buf->data(), buf->size - buf->skip, keys, pn,
@@ -91,7 +93,7 @@ void testNativeQueue()
 	  if (n <= 0) { ok = false; break; }
 	  buf->length = unsigned(n);
 	  expected[i].append(buf->data(), n);
-	  ok = ep.send(ZuMv(buf), peer, Zquic::EcnMark::ECT0, false,
+	  ok = ep.send(ep.activeTarget, ZuMv(buf), peer, Zquic::EcnMark::ECT0, false,
 	    i ? Zquic_::EndpointTxToken{} : token);
 	}
 	auto d = ep.diag();
@@ -99,7 +101,7 @@ void testNativeQueue()
 	  !d.tx.txDropped && !d.failures() && device->calls == 1 && !device->frames.length();
 	device->refuse = false;
 	using Cxn = Zquic_::EndpointCxn<Zquic_::Endpoint_<Endpoint>>;
-	auto cxn = static_cast<Cxn *>(ep.pktAllocTarget().physical);
+	auto cxn = static_cast<Cxn *>(ep.activeTarget.physical);
 	ok &= cxn && ZutcpTest::MxPlugin::expireUDP(*stack, cxn);
 	d = ep.diag();
 	ok &= !d.txPending && !d.txQueued && d.tx.datagramsTx == 2 &&

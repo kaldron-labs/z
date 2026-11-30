@@ -218,7 +218,9 @@ struct TestClient : public Zquic::Client<TestClient> {
     });
   }
 
+  ZmFn<> beforeSend; // one-shot reentrant hook, protocol Tx only
   bool sendPkt(const ZmRef<ZiIOBuf> &buf) {
+    if (auto fn = ZuMv(beforeSend)) fn();
     if (holdOneRTT && buf && buf->length && !Zquic::Pkt::isLong(buf->cspan())) return false;
     if (holdEarlyFinished && buf) {
       auto packet = buf->cspan();
@@ -590,9 +592,9 @@ friend inline ZuStringT<"Zquic.Runtime.CliLink"> ZmNHeapID(Link *);
       auto local = Base::activePathInfo().local;
       Base::updateMigLocal(local);
 #ifdef linux
-      auto target = Base::Endpoint::pktAllocTarget();
+      auto target = Base::pktAllocTarget();
       app()->mx()->rxRun([this, local, target] {
-	if (Base::Endpoint::pktAllocTarget() == target && target.physical) {
+	if (Base::Endpoint::activeTargetRx() == target && target.physical) {
 	  using Physical = Zquic_::EndpointCxn<Base::Endpoint>;
 	  auto cxn = static_cast<Physical *>(target.physical);
 	  reuseTuple.originalFD = cxn->info().socket;
@@ -700,7 +702,7 @@ friend inline ZuStringT<"Zquic.Runtime.SrvLink"> ZmNHeapID(TestServerLink *);
     heldTarget = Base::pktAllocTarget();
     // Install the real protocol LinkCapacity waiter by refusing physical
     // admission. The synthetic gate stays full throughout preferred migration.
-    bool sent = Base::submitPktTx({}, Base::activePathRemote_(),
+    bool sent = Base::submitPktTx(heldTarget, {}, Base::activePathRemote_(),
       Zquic::EcnMark::NotECT, false,
       [](auto, ZiSockAddr, Zquic::EcnMark::T, bool,
 	  Zquic_::EndpointTxToken, bool *blocked) {
@@ -1696,6 +1698,30 @@ void testEndpointOpen()
       });
     });
   };
+  // Force the address-reuse case: allocate against an obsolete generation,
+  // then install the live generation inside the application hook. The first
+  // PING must still drop at socket Tx. The next one must reach admission.
+  bool bound = ZmBlock<bool>{}([&client, clientLink](auto wake) {
+    client.txRun([&client, clientLink, wake = ZuMv(wake)]() mutable {
+      auto active = clientLink->pktAllocTarget();
+      auto stale = active;
+      --stale.generation;
+      auto before = cxnDiag(clientLink).tx;
+      clientLink->endpointTargetRx(stale);
+      client.beforeSend = [clientLink, active] { clientLink->endpointTargetRx(active); };
+      bool posted = clientLink->sendPingProbe(Zquic::PktNumSpace::AppData);
+      bool hooked = !client.beforeSend;
+      client.beforeSend = {};
+      clientLink->endpointTargetRx(active);
+      auto dropped = cxnDiag(clientLink).tx;
+      bool fresh = clientLink->sendPingProbe(Zquic::PktNumSpace::AppData);
+      auto after = cxnDiag(clientLink).tx;
+      wake(posted && hooked && dropped.txDropped == before.txDropped + 1 &&
+        dropped.submittedTx == before.submittedTx && fresh &&
+        after.submittedTx == dropped.submittedTx + 1);
+    });
+  });
+  ZuCHECK(bound, "application send hook redirected a protected packet");
   auto routeStart = routeCounts();
   auto clientDuplex = openStream(clientLink, Zquic::StreamType::Duplex);
   auto clientUni = openStream(clientLink, Zquic::StreamType::Simplex);

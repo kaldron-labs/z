@@ -519,6 +519,9 @@ struct PktAllocTarget {
   unsigned generation = 0;
   unsigned mps = ~unsigned(0);
 
+  ZmRef<ZiIOBuf> alloc() const {
+    return allocator ? allocator->allocBuf(owner, 0, mps) : nullptr;
+  }
   bool operator ==(const PktAllocTarget &) const = default;
 };
 
@@ -548,8 +551,7 @@ struct alignas(Zm::CacheLineSize) EndpointConfig {
   Zi::IOBufAllocator	*txBufAllocator = nullptr;
 };
 
-struct alignas(Zm::CacheLineSize) EndpointTargetPub {
-  ZmAtomic<uint128_t> value = 0;
+struct alignas(Zm::CacheLineSize) EndpointStatus {
   ZmAtomic<unsigned> ready = 0;
 };
 
@@ -801,9 +803,10 @@ public:
     if (localIP.v6() || remoteIP.v6()) family = IPFamily::IPv6;
     m_endpointRx.sockConfig = SockConfig{family, mode, true, true};
     m_endpointRx.sockDiag = {};
-    m_target.ready = false;
+    m_status.ready = false;
     m_endpointRx.open = true;
-    unsigned generation = ++m_endpointRx.generation;
+    unsigned generation = ++m_endpointRx.lastGeneration;
+    m_endpointRx.generation = generation;
     ++m_endpointRx.pendingUDP;
 
     m_config.mx->txInvoke([this]() mutable {
@@ -873,8 +876,9 @@ public:
   // Rx snapshot, transferred once to protocol Tx when the probe is ready.
   PktAllocTarget probeTarget() const {
     auto cxn = m_endpointRx.rebindCxn.ptr();
+    if (!cxn) return {};
     return {m_config.txBufAllocator, const_cast<Endpoint_ *>(this), cxn,
-      m_endpointRx.rebindGeneration, cxn ? cxn->info().mps : ~unsigned(0)};
+      cxn->generation(), cxn->info().mps};
   }
   void finishProbe(bool promote, EndpointProbeFn done = {}) {
     if (!endpointRxInvoked()) {
@@ -889,7 +893,7 @@ public:
       if (promote && m_endpointRx.rebindCxn && !m_endpointRx.rebinding) {
 	close = ZuMv(m_endpointRx.cxn);
 	m_endpointRx.cxn = ZuMv(m_endpointRx.rebindCxn);
-	m_endpointRx.generation = m_endpointRx.rebindGeneration;
+	m_endpointRx.generation = m_endpointRx.lastGeneration;
 	m_endpointRx.local = m_endpointRx.rebindLocal;
 	m_endpointRx.remote = m_endpointRx.rebindRemote;
 	m_endpointRx.sockConfig = m_endpointRx.rebindSockConfig;
@@ -916,7 +920,7 @@ protected:
     l(&m_endpointRx, sizeof(m_endpointRx));
     l(&m_endpointRx.diag, sizeof(m_endpointRx.diag));
     l(&m_endpointTx, sizeof(m_endpointTx));
-    l(&m_target, sizeof(m_target));
+    l(&m_status, sizeof(m_status));
   }
 
 private:
@@ -941,9 +945,7 @@ private:
     else
       m_endpointRx.rebindRemote.null();
     m_endpointRx.rebindSockConfig = SockConfig{family, m_endpointRx.mode, true, true};
-    if (m_endpointRx.rebindGeneration < m_endpointRx.generation)
-      m_endpointRx.rebindGeneration = m_endpointRx.generation;
-    unsigned generation = ++m_endpointRx.rebindGeneration;
+    unsigned generation = ++m_endpointRx.lastGeneration;
     ++m_endpointRx.pendingUDP;
     m_endpointRx.rebindFn = ZuMv(fn);
     m_endpointRx.rebinding = true;
@@ -954,7 +956,7 @@ private:
     m_config.mx->udp(
       ZiConnectFn{[this, generation](const ZiCxnInfo &ci) -> ZiConnection * {
 	--m_endpointRx.pendingUDP;
-	if (!m_endpointRx.rebinding || generation != m_endpointRx.rebindGeneration) {
+	if (!m_endpointRx.rebinding || generation != m_endpointRx.lastGeneration) {
 	  if (!m_endpointRx.open) discFns();
 	  return nullptr;
 	}
@@ -964,7 +966,7 @@ private:
       }},
       ZiFailFn{[this, generation](bool) {
 	--m_endpointRx.pendingUDP;
-	if (generation == m_endpointRx.rebindGeneration) failedRebind(false);
+	if (generation == m_endpointRx.lastGeneration) failedRebind(false);
 	if (!m_endpointRx.open) discFns();
       }},
       localIP, localPort,
@@ -985,7 +987,7 @@ public:
   template <typename L>
   void disconnect_(L &&l) {
     if (!m_config.mx) {
-      m_target.ready = false;
+      m_status.ready = false;
       m_endpointRx.open = false;
       l();
       return;
@@ -999,37 +1001,30 @@ public:
     });
   }
 
-  bool listening() const { return m_target.ready; }
-  bool connected() const { return m_target.ready; }
+  bool listening() const { return m_status.ready; }
+  bool connected() const { return m_status.ready; }
   const ZiSockAddr &local() const { return m_endpointRx.local; }
   const ZiSockAddr &remote() const { return m_endpointRx.remote; }
   PathMode::T mode() const { return m_endpointRx.mode; }
   unsigned generation() const { return m_endpointRx.generation; }
   EndpointDiag diag() const {
-    auto target = pktAllocTarget();
-    auto cxn = txCxn(target.physical, target.generation);
+    auto cxn = m_endpointTx.active.ptr();
     return {m_endpointRx.diag, m_endpointTx.diag,
       cxn ? unsigned(cxn->txPending()) : 0, cxn ? cxn->txQueued() : 0};
   }
   SockDiag sockDiag() const { return m_endpointRx.sockDiag; }
   void failure() { ++m_endpointRx.diag.failures; }
 
-  PktAllocTarget pktAllocTarget() const {
-    uint128_t target = m_target.value;
-    return {m_config.txBufAllocator, const_cast<Endpoint_ *>(this),
-      reinterpret_cast<void *>(uintptr_t(target)),
-      unsigned(target >> 64), unsigned(target >> 96)};
+  // Snapshot only on socket Rx. Protocol producers receive it at bind time.
+  PktAllocTarget activeTargetRx() const {
+    auto cxn = m_endpointRx.cxn.ptr();
+    if (!cxn) return {};
+    return {m_config.txBufAllocator, const_cast<Endpoint_ *>(this), cxn,
+      cxn->generation(), cxn->info().mps};
   }
-
-  ZmRef<ZiIOBuf> allocTxPkt() {
-    auto target = pktAllocTarget();
-    return target.allocator->allocBuf(target.owner, 0, target.mps);
-  }
-
   void waitTx(EndpointTxWait &wait, unsigned sid, uint64_t epoch, EndpointTxFn fn,
-      PktAllocTarget target = {}) {
+      PktAllocTarget target) {
     wait.start(m_config.mx, sid, epoch, ZuMv(fn));
-    if (!target.physical) target = pktAllocTarget();
     m_config.mx->txRun([this, wait = &wait, target] {
       auto cxn = txCxn(target.physical, target.generation);
       if (!cxn) {
@@ -1044,14 +1039,12 @@ public:
   }
 
   bool send(
-      ZmRef<ZiIOBuf> buf, ZiSockAddr addr,
+      const PktAllocTarget &target, ZmRef<ZiIOBuf> buf, ZiSockAddr addr,
       EcnMark::T ecn = EcnMark::NotECT, bool priority = false,
-      EndpointTxToken token = {}, bool *blocked = nullptr,
-      PktAllocTarget target = {}) {
+      EndpointTxToken token = {}, bool *blocked = nullptr) {
     if (blocked) *blocked = false;
     if (!buf) return false;
     ZiAssert(m_config.mx, "Zquic", (), "null endpoint multiplexer", return false);
-    if (!target.physical) target = pktAllocTarget();
     if (endpointTxInvoked())
       return send_(
 	ZuMv(buf), ZuMv(addr), ecn, true, priority,
@@ -1087,7 +1080,7 @@ private:
   void connected_(Cxn_ *cxn, ZiRxContext &io) {
     bool rebind = false;
     CxnRef oldCxn;
-    if (m_endpointRx.rebindCxn == cxn && cxn->generation() == m_endpointRx.rebindGeneration) {
+    if (m_endpointRx.rebindCxn == cxn && cxn->generation() == m_endpointRx.lastGeneration) {
       if (m_endpointRx.probing) {
 	Sock::initUDP(cxn->info().socket, m_endpointRx.rebindSockConfig);
 	ZiSockAddr local = cxnLocal(cxn, m_endpointRx.rebindLocal);
@@ -1108,7 +1101,7 @@ private:
       rebind = true;
       oldCxn = ZuMv(m_endpointRx.cxn);
       m_endpointRx.cxn = cxn;
-      m_endpointRx.generation = m_endpointRx.rebindGeneration;
+      m_endpointRx.generation = m_endpointRx.lastGeneration;
       m_endpointRx.sockConfig = m_endpointRx.rebindSockConfig;
       m_endpointRx.sockDiag = {};
       m_endpointRx.local = m_endpointRx.rebindLocal;
@@ -1124,7 +1117,7 @@ private:
     cxn->local(m_endpointRx.local);
 
     publishTargetRx();
-    m_target.ready = true;
+    m_status.ready = true;
     cxn->recv_0(io);
     impl()->endpointReady(this);
     if (rebind) {
@@ -1179,7 +1172,7 @@ private:
       cxn->closeRx();
       m_endpointRx.cxn = nullptr;
       publishTargetRx();
-      m_target.ready = false;
+      m_status.ready = false;
       m_endpointRx.open = false;
       m_endpointRx.downPending = true;
       closeCxn(ZuMv(m_endpointRx.rebindCxn));
@@ -1225,7 +1218,7 @@ private:
 
   void failed_(bool transient) {
     ++m_endpointRx.diag.failures;
-    m_target.ready = false;
+    m_status.ready = false;
     m_endpointRx.open = false;
     m_endpointRx.cxn = nullptr;
     publishTargetRx();
@@ -1275,16 +1268,10 @@ private:
     return cxn;
   }
   void publishTargetRx() {
-    // Identity only: a sender never dereferences this cross-owner snapshot.
-    // mx Tx admits against its own retained connection and immutable generation.
-    auto cxn = m_endpointRx.cxn.ptr();
-    uint128_t target = uintptr_t(cxn);
-    target |= uint128_t(m_endpointRx.generation) << 64;
-    target |= uint128_t(cxn ? cxn->info().mps : ~unsigned(0)) << 96;
-    m_config.mx->txRun([this, cxn = m_endpointRx.cxn] {
+    m_config.mx->txInvoke([this, cxn = m_endpointRx.cxn] {
       m_endpointTx.active = cxn;
     });
-    m_target.value = target;
+    impl()->endpointTargetRx(activeTargetRx());
   }
 
   bool send_(
@@ -1309,7 +1296,7 @@ private:
 
   void disconnectRx(EndpointDiscFn fn) {
     m_endpointRx.discFns.push(ZuMv(fn));
-    m_target.ready = false;
+    m_status.ready = false;
     m_endpointRx.open = false;
     EndpointRebindFn rebindFn;
     rebindFn = ZuMv(m_endpointRx.rebindFn);
@@ -1367,7 +1354,7 @@ private:
   // Stable after init; the preceding application/base tail has its own extent.
   Zquic_::EndpointConfig m_config;
 
-  Zquic_::EndpointTargetPub m_target;
+  Zquic_::EndpointStatus m_status;
 
   // Physical identity and status are Rx-written with existing advisory readers.
   struct alignas(Zm::CacheLineSize) RxStorage {
@@ -1381,7 +1368,7 @@ private:
     SockConfig		sockConfig;
     CxnRef		rebindCxn;
     EndpointDiscFns	discFns;
-    unsigned		rebindGeneration = 0;
+    unsigned		lastGeneration = 0;
     unsigned		ioCxns = 0;
     unsigned		pendingUDP = 0;
     bool			unbinding = false;
@@ -1414,6 +1401,9 @@ public:
 
   ServerEP(Server_ *server, unsigned slot) : m_server{server}, m_slot{slot} { }
   unsigned slot() const { return m_slot; }
+  void endpointTargetRx(PktAllocTarget target) {
+    m_server->endpointTargetRx(m_slot, target);
+  }
   void endpointReady(Base *) { m_server->endpointReady(this); }
   void endpointFailed(bool transient) { m_server->endpointFailed(this, transient); }
   void endpointDown_(Base *) { m_server->endpointDown_(this); }

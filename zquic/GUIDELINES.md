@@ -56,6 +56,10 @@ inserts immediately after the active head, newest priority first among pending
 packets. Ordinary submissions remain FIFO. Address and ECN stay immutable while
 queued and are installed afresh for every selected head.
 
+A bind, promotion or disconnect posts its allocation target to the protocol
+owners. Select the target once when building output and carry it through
+protection and application callbacks to admission. A held Initial retains that
+target and can share its buffer only with a Handshake on the same target.
 Posted output snapshots only raw physical identity and generation. Compare that
 identity on Tx without dereferencing or retaining the old connection; obtain the
 current connection locally at admission. Existing endpoint owner-drain rules

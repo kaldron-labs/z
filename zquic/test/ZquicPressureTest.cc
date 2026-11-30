@@ -70,9 +70,9 @@ friend inline ZuStringT<"Zquic.Pressure.Link"> ZmNHeapID(PressureLink *);
   bool sendWire(Zquic::PktBuild &build, const Base::TxPktRefs &refs) {
     bool ok = Base::sendProtShortPkt(
       Zquic::CxnID{}, 1, build, {}, {}, &refs, true,
-      [this] { return Base::allocPktTx(); },
+      [this] { return Base::allocPktTx(target); },
       [this](auto buf, ZiSockAddr addr, Zquic::EcnMark::T ecn) {
-	return Base::submitPktTx(ZuMv(buf), ZuMv(addr), ecn, false,
+	return Base::submitPktTx(target, ZuMv(buf), ZuMv(addr), ecn, false,
 	  [this](auto buf, ZiSockAddr, Zquic::EcnMark::T, bool,
 	      Zquic_::EndpointTxToken token, bool *blocked) {
 	    if (gate) {
@@ -124,7 +124,7 @@ friend inline ZuStringT<"Zquic.Pressure.Link"> ZmNHeapID(PressureLink *);
   void pktPressureResume() {
     ++resumes;
     if (wire) flushTx_();
-    else if (pending) output = allocPktTx();
+    else if (pending) output = allocPktTx(target);
   }
   void pktAllocFailed() {
     ++failures;
@@ -168,13 +168,13 @@ void testBufferReturn()
   ZuCheck(bool(held));
   ZuCheck(mx.start());
   bool refused = false;
-  on(mx, 4, [&link, &refused] { refused = !link->allocPktTx(); });
+  on(mx, 4, [&link, &refused] { refused = !link->allocPktTx(link->target); });
   drain(mx);
   ZuCheck(refused && link->failures == 1 && !link->resumes);
   held = nullptr;
   drain(mx);
   ZuCheck(link->failures == 1 && !link->resumes && !link->output);
-  on(mx, 4, [&link] { link->output = link->allocPktTx(); });
+  on(mx, 4, [&link] { link->output = link->allocPktTx(link->target); });
   ZuCheck(link->output && link->output->registered() && link->output->owner == link.ptr() &&
     link->output->skip == ZquicFiniteProvider::HeadRoom &&
     link->output->size == 1024 + ZquicFiniteProvider::HeadRoom + ZquicFiniteProvider::TailRoom);
@@ -306,7 +306,7 @@ static void testProviderFailureCloses()
   ZmRef<PressureLink> link = new PressureLink{&app, true};
   link->target = {&unsupported, link.ptr(), &unsupported, 1, 1024};
   ZuCheck(mx.start());
-  on(mx, 4, [&link] { (void)link->allocPktTx(); });
+  on(mx, 4, [&link] { (void)link->allocPktTx(link->target); });
   drain(mx);
   on(mx, 3, [] {}); // drain the public close-state publication
   ZuCheck(link->closed() && link->closeError() == Zquic::TransportError::InternalError &&

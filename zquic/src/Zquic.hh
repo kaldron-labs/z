@@ -1292,24 +1292,26 @@ friend ZmEngine<App>;
       if (m_bindings[i] == local) return i;
     return ~unsigned(0);
   }
-  Zquic_::PktAllocTarget pktAllocTarget() const {
-    return m_primary.pktAllocTarget();
-  }
   Zquic_::PktAllocTarget pktAllocTarget(unsigned slot, unsigned runtime) const {
     if (runtime != m_runtimeGeneration || slot >= m_endpointCount) return {};
-    return m_endpoints[slot]->pktAllocTarget();
+    return m_rxTargets[slot];
   }
   Zquic_::PktAllocTarget pktAllocTarget(const ZiSockAddr &local) const {
     return pktAllocTarget(endpointSlot(local), m_runtimeGeneration);
   }
-  ZmRef<ZiIOBuf> allocTxPkt_(Zquic_::PktAllocTarget target = {}) {
-    if (!target.owner && !m_serverAddrs) target = pktAllocTarget();
-    if (!target.allocator || !target.physical || !targetEndpoint(target)) return {};
-    return target.allocator->allocBuf(target.owner, 0, target.mps);
+  Zquic_::PktAllocTarget pktAllocTargetTx(unsigned slot, unsigned runtime) const {
+    if (runtime != m_runtimeGeneration || slot >= m_endpointCount) return {};
+    return m_txTargets[slot];
+  }
+  Zquic_::PktAllocTarget pktAllocTargetTx(const ZiSockAddr &local) const {
+    return pktAllocTargetTx(endpointSlot(local), m_runtimeGeneration);
+  }
+  ZmRef<ZiIOBuf> allocTxPkt_(const Zquic_::PktAllocTarget &target) {
+    if (!target.physical || !targetEndpoint(target)) return {};
+    return target.alloc();
   }
   void waitTx(Zquic_::EndpointTxWait &wait, unsigned sid, uint64_t epoch,
-      Zquic_::EndpointTxFn fn, Zquic_::PktAllocTarget target = {}) {
-    if (!target.owner && !m_serverAddrs) target = pktAllocTarget();
+      Zquic_::EndpointTxFn fn, Zquic_::PktAllocTarget target) {
     if (auto ep = targetEndpoint(target)) {
       ep->waitTx(wait, sid, epoch, ZuMv(fn), target);
     } else {
@@ -1320,22 +1322,21 @@ friend ZmEngine<App>;
   Ztls_::EncryptTicket *ticketEncryptCB() {
     return Ztls::ticketEncryptHook(m_ticketKey);
   }
-  bool sendPkt_(ZmRef<ZiIOBuf> buf, ZiSockAddr addr, bool priority = false,
-      Zquic_::PktAllocTarget target = {}) {
+  bool sendPkt_(ZmRef<ZiIOBuf> buf, ZiSockAddr addr, bool priority,
+      Zquic_::PktAllocTarget target) {
     if (!this->app()->sendPkt(buf)) return true;
     return sendPktRaw(ZuMv(buf), ZuMv(addr), EcnMark::NotECT, priority,
       {}, nullptr, target);
   }
   bool sendPktRaw(
       ZmRef<ZiIOBuf> buf, ZiSockAddr addr,
-      EcnMark::T ecn = EcnMark::NotECT, bool priority = false,
-      Zquic_::EndpointTxToken token = {}, bool *blocked = nullptr,
-      Zquic_::PktAllocTarget target = {}) {
+      EcnMark::T ecn, bool priority,
+      Zquic_::EndpointTxToken token, bool *blocked,
+      const Zquic_::PktAllocTarget &target) {
     if (blocked) *blocked = false;
-    if (!target.owner && !m_serverAddrs) target = pktAllocTarget();
     auto ep = targetEndpoint(target);
     if (!ep || !target.physical) return false;
-    return ep->send(ZuMv(buf), ZuMv(addr), ecn, priority, token, blocked, target);
+    return ep->send(target, ZuMv(buf), ZuMv(addr), ecn, priority, token, blocked);
   }
   void tombstoneRoute(const CxnID &id) {
     m_routes.tombstone(id);
@@ -1350,6 +1351,15 @@ public:
       Zquic_::forRxPackets(ZuMv(packets), [this, slot](ZmRef<RxPkt> pkt, bool more) {
 	received_(slot, ZuMv(pkt), more);
       });
+    });
+  }
+  void endpointTargetRx(unsigned slot, Zquic_::PktAllocTarget target) {
+    unsigned runtime = m_runtimeGeneration;
+    this->txInvoke([this, runtime, slot, target] {
+      if (runtime == m_runtimeGeneration) m_txTargets[slot] = target;
+    });
+    this->rxInvoke([this, runtime, slot, target] {
+      if (runtime == m_runtimeGeneration) m_rxTargets[slot] = target;
     });
   }
   void endpointReady(Endpoint *ep) {
@@ -1654,8 +1664,14 @@ private:
   void endpointDrained(unsigned slot) {
     m_drainMask &= ~(1U << slot);
     if (m_drainMask) return;
-    auto fn = ZuMv(m_drainDone);
-    if (fn) fn();
+    // All socket Rx publications have been posted. Retire both protocol
+    // owners' updates before releasing the listeners or starting a new runtime.
+    this->txRun([this] {
+      this->rxRun([this] {
+        auto fn = ZuMv(m_drainDone);
+        if (fn) fn();
+      });
+    });
   }
 
   void stop_() {		// hub callback - enter Rx thread
@@ -1923,6 +1939,8 @@ private:
   // Frozen while the runtime is active; endpoint objects remain server-owned
   // until explicit finalization, after all owner drains.
   ServerAddrs m_serverAddrs;
+  alignas(Zm::CacheLineSize) Zquic_::PktAllocTarget m_rxTargets[4];
+  alignas(Zm::CacheLineSize) Zquic_::PktAllocTarget m_txTargets[4];
   ZiSockAddr m_bindings[4];
   unsigned m_endpointCount = 1;
   unsigned m_runtimeGeneration = 0;
