@@ -178,7 +178,7 @@ build tree's `logs` directory and gives each test a separate working and
 temporary directory inside it. The runner removes that directory on success
 and prints its path on failure.
 
-The packaging workflow verifies this behavior on Linux and Windows with
+To verify this behavior locally on Linux or Windows, run
 `node packaging/tests/tap-residue.mjs PATH_TO_ZPROVE_JS`. The check includes
 relative outputs from a child process and tests both success and failure.
 

@@ -1,6 +1,6 @@
 # Z — Zero Overhead Framework
 
-[![Packaging qualification](https://github.com/kaldron-labs/z/actions/workflows/source-release.yml/badge.svg?branch=main)](https://github.com/kaldron-labs/z/actions/workflows/source-release.yml)
+[![Build and unit tests](https://github.com/kaldron-labs/z/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/kaldron-labs/z/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue)](LICENSE)
 [![C++23](https://img.shields.io/badge/C%2B%2B-23-00599C?logo=cplusplus)](docs/cpp.md)
 [![Platforms: Linux and Windows](https://img.shields.io/badge/Platforms-Linux%20%7C%20Windows-4c1)](docs/build.md)

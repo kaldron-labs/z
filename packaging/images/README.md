@@ -21,8 +21,7 @@ docker build -f packaging/images/Dockerfile --build-arg "Z_VERSION=$version" \
   --target fixtures -t "zof-fixtures:$version" image-context
 ```
 
-Build selected suites offline in a directory outside the source tree. The
-release workflow builds the targets serially.
+Build selected suites offline in a directory outside the source tree.
 
 ```sh
 docker run --rm --network none "zof-fixtures:$version" sh -ec '
@@ -55,5 +54,3 @@ docker load --input "zof-fixtures-$version-linux-amd64.tar.gz"
 
 Use `docker image inspect --format '{{.Id}}' IMAGE` to compare a loaded image
 with the configuration digest in `manifest.json`.
-The release workflow loads the uploaded images in a separate job, checks their
-source digest and package inventories, and configures the foundation offline.

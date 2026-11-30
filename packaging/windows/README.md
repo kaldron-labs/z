@@ -46,9 +46,6 @@ $release = (Get-Content -Raw ./VERSION).Trim()
 ./packaging/windows/verify-sdk.ps1 -Archive "../release/zof-$release-windows-x64-gcc.zip" -Cache $cache
 ```
 
-The [release workflow](../../.github/workflows/source-release.yml) runs the
-HTTP SDK checks on a Windows runner using the checksummed source archive.
-Download the verified ZIP and SHA-256 file from the `windows-sdk-x64-gcc` run
-artifact. When building from the source archive, pass its SHA-256 digest as
+When building from the source archive, pass its SHA-256 digest as
 `-SourceSha256` to the packager and verifier to record and check the build input.
 Clean-host qualification is required before publishing Windows SDK binaries.
