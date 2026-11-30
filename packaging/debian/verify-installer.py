@@ -6,8 +6,7 @@ import sys
 import pexpect
 
 
-GIT_SCOPE = "Install missing Git? [user/system/no] "
-DEPENDENCY_SCOPE = "Install missing prerequisites? [user/system/no] "
+SCOPE = "Dependency scope [local] (system/user/local): "
 CHECK_MISSING = """
 for tool in git gcc clang cmake ninja make; do
     if command -v "$tool"; then exit 1; fi
@@ -26,6 +25,9 @@ reject_argument() {
 }
 reject_argument 'compiler must be gcc or clang' --compiler msvc
 reject_argument 'depth must be a positive integer' --depth=0
+reject_argument 'scope must be system, user, or local' --scope invalid
+reject_argument 'unknown option: --global' --global
+reject_argument 'unknown option: -g' -g
 """
 
 
@@ -37,14 +39,15 @@ def exercise(image, work, scenario):
             "--env", "GIT_CONFIG_VALUE_0=https://github.com/kaldron-labs/z",
             "--env", "GIT_CONFIG_KEY_1=safe.directory",
             "--env", "GIT_CONFIG_VALUE_1=/input/repository.git"]
-    if scenario == "unavailable":
+    if scenario in ("unavailable", "decline"):
         args += ["--network", "none"]
     if scenario == "approve":
         command = f"""{CHECK_MISSING}
 {PIPED} --depth=1 --directory 'piped checkout'
 grep -Fx 'Z_COMPONENTS:STRING=foundation;sqlite' 'piped checkout-build/clang-release/CMakeCache.txt'
 grep -Eq '^CMAKE_CXX_COMPILER:[^=]+=.*/clang\\+\\+$' 'piped checkout-build/clang-release/CMakeCache.txt'
-pkg-config --exists 'sqlite3 >= 3.37.0' libpcre
+pkg-config --exists 'sqlite3 >= 3.37.0'
+PKG_CONFIG_PATH="$PWD/piped checkout/deps/lib/pkgconfig" pkg-config --exists libpcre
 make --version
 git -C 'piped checkout' rev-parse --is-shallow-repository | grep -Fx true
 sh /input/zinstall.sh --non-interactive --directory=downloaded --depth 1 --compiler=clang
@@ -52,7 +55,7 @@ grep -Fx 'Z_COMPONENTS:STRING=foundation' downloaded-build/clang-release/CMakeCa
 git -C downloaded rev-parse --is-shallow-repository | grep -Fx true
 """
     else:
-        options = " --non-interactive" if scenario == "unattended" else ""
+        options = " --non-interactive --scope invalid" if scenario == "unattended" else ""
         argument_checks = CHECK_ARGUMENTS if scenario == "unattended" else ""
         command = f"""{CHECK_MISSING}
 {argument_checks}
@@ -79,21 +82,19 @@ esac
         if scenario != "unattended":
             child.expect_exact("Clone directory [")
             child.sendline("")
-            child.expect_exact("The system-wide option installs the git package")
-            child.expect_exact(GIT_SCOPE)
-            child.sendline("no" if scenario == "decline" else "system")
+            child.expect_exact(SCOPE)
+            child.sendline("invalid" if scenario == "decline" else "system")
         if scenario == "approve":
             for prompt, answer in (("Compiler [clang]: ", ""), ("Build [release]: ", ""),
                                    ("Components [foundation]: ", "foundation,sqlite"),
                                    ("Profile [consumer]: ", "")):
                 child.expect_exact(prompt)
                 child.sendline(answer)
-            while child.expect_exact([DEPENDENCY_SCOPE, pexpect.EOF]) == 0:
-                child.sendline("system")
+            child.expect(pexpect.EOF)
         else:
             diagnostic = {
-                "unattended": "Git is required. Install it and rerun zinstall.sh.",
-                "decline": "Git installation declined.",
+                "unattended": "scope must be system, user, or local",
+                "decline": "scope must be system, user, or local",
                 "unavailable": "APT could not refresh its package index.",
             }[scenario]
             child.expect_exact(diagnostic)

@@ -78,7 +78,9 @@ def main():
     pguint = "zdb_pq/ext/pguint128"
     required = {
         "CMakeLists.txt", "CMakePresets.json", "GNUmakefile", "LICENSE", "VERSION",
+        "cmake/ZDependencyEnvironment.cmake",
         "scripts/cmake-make", "scripts/install-user-packages.sh", "scripts/user-dependencies.sh",
+        "scripts/setup-python-packages.py",
         "zconfig.sh", "zconfig.ps1", "zinstall.sh", "zinstall.ps1",
         "packaging/dependencies/zprove/package.json",
         "packaging/dependencies/zprove/package-lock.json",

@@ -32,8 +32,8 @@ function Assert-Checkout([string] $Parent, [string] $Name, [ValidateSet('clang',
     }
 }
 
-function Get-InstallInventory {
-    Get-ChildItem -LiteralPath $installRoot -File -Recurse |
+function Get-InstallInventory([string] $Checkout) {
+    Get-ChildItem -LiteralPath (Join-Path $Checkout deps) -File -Recurse |
         ForEach-Object { "$($_.FullName) $($_.Length) $($_.LastWriteTimeUtc.Ticks)" }
 }
 
@@ -54,7 +54,6 @@ $savedProgramFiles = $env:ProgramFiles
 $savedLocalAppData = $env:LOCALAPPDATA
 $env:ProgramFiles = Join-Path $WorkDirectory 'fixture Program Files'
 $env:LOCALAPPDATA = Join-Path $WorkDirectory 'fixture LocalAppData'
-$installRoot = $env:ProgramFiles
 $env:PATH = $systemPath
 Push-Location -LiteralPath $WorkDirectory
 try {
@@ -70,51 +69,44 @@ try {
     }
     Assert-RejectedArgument '--compiler' 'msvc' 'compiler must be gcc or clang'
     Assert-RejectedArgument '--depth=0' '' 'depth must be a positive integer'
+    Assert-RejectedArgument '--scope' 'invalid' 'scope must be system, user, or local'
+    Assert-RejectedArgument '--global' '' 'unknown option: --global'
+    Assert-RejectedArgument '-g' '' 'unknown option: -g'
     if (Test-Path -LiteralPath (Join-Path $WorkDirectory z)) {
         throw 'An installer argument check created a checkout'
     }
-    # The runner redirects input, so give the streamed installer the scope
-    # explicitly. Keep the installer text itself unchanged.
     $installation = [ScriptBlock]::Create((Get-Content -Raw -LiteralPath $Installer))
-    Invoke-Expression '& $installation --global'
+    Invoke-Expression '& $installation --non-interactive'
     Assert-Checkout $WorkDirectory z clang
-    foreach ($tool in 'git', 'clang', 'cmake', 'ninja') {
+    $checkout = Join-Path $WorkDirectory z
+    foreach ($tool in 'clang', 'cmake', 'ninja') {
         $command = Get-Command "$tool.exe" -CommandType Application | Select-Object -First 1
-        if ($tool -eq 'git' -and !$command.Source.StartsWith("$installRoot\", [StringComparison]::OrdinalIgnoreCase)) {
-            $registered = foreach ($scope in 'HKCU:', 'HKLM:') {
-                $path = Get-ItemPropertyValue -LiteralPath "$scope\Software\GitForWindows" -Name InstallPath -ErrorAction SilentlyContinue
-                if ($path) { [IO.Path]::GetFullPath((Join-Path $path 'cmd/git.exe')) }
-            }
-            if ($command.Source -notin $registered) {
-                throw 'Configuration failed to reuse the existing Git for Windows installation'
-            }
-            Write-Host "Piped Windows installer reused Git at $($command.Source)"
-            continue
-        }
-        if (!$command.Source.StartsWith("$installRoot\", [StringComparison]::OrdinalIgnoreCase)) {
-            throw "$tool did not come from the isolated system installation prefix"
+        $prefix = Join-Path $checkout deps
+        if (!$command.Source.StartsWith("$prefix\", [StringComparison]::OrdinalIgnoreCase)) {
+            throw "$tool did not come from the checkout dependency prefix"
         }
     }
-    Write-Host 'Piped Windows installer configured a fresh clone using the explicit system scope'
+    Write-Host 'Piped Windows installer configured a fresh clone using the default local scope'
 
-    $inventory = @(Get-InstallInventory)
-    $direct = Join-Path $WorkDirectory direct
-    [void] [IO.Directory]::CreateDirectory($direct)
-    Set-Location -LiteralPath $direct
-    $env:PATH = $systemPath
-    & $Installer --directory=downloaded --depth 1 --compiler clang --non-interactive
-    if ($LASTEXITCODE) { throw 'The downloaded Windows installer failed' }
-    Assert-Checkout $direct downloaded clang
-    if (Compare-Object $inventory @(Get-InstallInventory)) {
-        throw 'The installer changed the installed files'
+    $inventory = @(Get-InstallInventory $checkout)
+    Push-Location -LiteralPath $checkout
+    try {
+        $env:PATH = $systemPath
+        & ./zconfig.ps1 --non-interactive --scope local
+        if ($LASTEXITCODE) { throw 'Local reconfiguration failed' }
+    } finally {
+        Pop-Location
     }
-    Write-Host 'Downloaded Windows installer reused the existing installation'
+    if (Compare-Object $inventory @(Get-InstallInventory $checkout)) {
+        throw 'Reconfiguration changed the installed dependency files'
+    }
 
     $env:PATH = $systemPath
-    & $Installer --directory=explicit-gcc --compiler=gcc --global
-    if ($LASTEXITCODE) { throw 'The Windows installer failed with GCC explicitly selected' }
-    Assert-Checkout $direct explicit-gcc gcc
+    & $Installer --directory=downloaded --depth 1 --compiler gcc --scope=local --non-interactive
+    if ($LASTEXITCODE) { throw 'The downloaded Windows installer failed with GCC explicitly selected' }
+    Assert-Checkout $WorkDirectory downloaded gcc
     Write-Host 'Downloaded Windows installer configured a fresh clone with GCC explicitly selected'
+
 } finally {
     Pop-Location
     $env:PATH = $savedPath
