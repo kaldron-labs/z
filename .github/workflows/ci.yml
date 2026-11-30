@@ -18,7 +18,7 @@ jobs:
         run: >
           dnf install -y git clang gcc-c++ cmake make ninja-build pkgconf-pkg-config
           binutils-devel ck-devel hwloc-devel pcre-devel c-ares-devel nodejs npm shadow-utils util-linux
-          tar xz diffutils findutils file
+          tar xz diffutils findutils file glibc-gconv-extra
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
