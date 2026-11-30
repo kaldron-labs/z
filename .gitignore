@@ -48,6 +48,7 @@ review_context
 # CMake build trees and checkout-local dependencies.
 /build/
 /build-*/
+/packages/
 /cmake-build-*/
 CMakeCache.txt
 CMakeFiles/

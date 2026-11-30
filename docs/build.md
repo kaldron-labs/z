@@ -72,8 +72,9 @@ and `ztchub` programs. The `identity` bundle includes the identity client and
 daemon. Select `tc`, `tc_app`, or `um` to build the corresponding SDK
 library and its dependencies.
 
-See [Packaging Z](../packaging/README.md) for the SDK package recipes by
-platform or distribution family.
+On Linux, `make pkg` builds packages for the selected production components
+and writes them to `packages/` in the checkout. It detects the Debian, Arch,
+or Red Hat family from the host distribution. [Packaging Z](../packaging/README.md)
 
 ### Source archive verification
 

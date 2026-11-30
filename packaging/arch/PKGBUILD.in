@@ -1,0 +1,13 @@
+pkgname=zof
+pkgver=@PROJECT_VERSION@
+pkgrel=1
+pkgdesc='Z C++ framework and development files'
+arch=('@CMAKE_SYSTEM_PROCESSOR@')
+url='https://github.com/kaldron-labs/z'
+license=('@package_license@')
+depends=('@arch_dependencies@')
+
+package() {
+  DESTDIR="$pkgdir" cmake --install "${Z_PACKAGE_BUILD:?run make pkg from the Z checkout}"
+  install -Dm644 "$pkgdir/usr/share/doc/zof/LICENSE" "$pkgdir/usr/share/licenses/zof/LICENSE"
+}

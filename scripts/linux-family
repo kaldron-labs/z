@@ -1,0 +1,23 @@
+#!/bin/sh
+# os-release defines ID_LIKE in order of decreasing similarity.
+set -eu
+release=${Z_SETUP_OS_RELEASE:-/etc/os-release}
+if [ ! -r "$release" ] && [ -z "${Z_SETUP_OS_RELEASE:-}" ]; then
+  release=/usr/lib/os-release
+fi
+families=$(awk -F= '
+  $1 == "ID" { id = $2 }
+  $1 == "ID_LIKE" { like = $2 }
+  END { gsub(/["\047]/, "", id); gsub(/["\047]/, "", like); print id, like }
+' "$release")
+set -f
+set -- $families
+for name do
+  case $name in
+    debian|ubuntu) echo debian; exit 0 ;;
+    fedora|rhel|centos|rocky|almalinux) echo redhat; exit 0 ;;
+    arch|manjaro) echo arch; exit 0 ;;
+    opensuse*|suse|sles) echo suse; exit 0 ;;
+  esac
+done
+echo "${1:-unknown}"

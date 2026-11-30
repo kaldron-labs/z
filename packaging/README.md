@@ -1,16 +1,23 @@
 # Packaging Z
 
-Put platform-specific package recipes in a directory named for the target
-operating system or distribution family.
+After configuring Z on Linux, run `make pkg` from the checkout. It reads the
+host distribution ID and its family from `os-release` and writes the finished
+packages to `packages/` in the checkout.
 
-| Directory | Target | Package format |
+| Linux family | Native recipe | Output |
 | --- | --- | --- |
-| [`debian/`](debian/) | Debian and Ubuntu | `.deb` packages and `.ddeb` debug symbols |
-| [`windows/`](windows/) | Windows x64 with MinGW-w64 UCRT | SDK ZIP |
-| [`arch/`](arch/) | Arch Linux | `PKGBUILD` planned |
-| [`redhat/`](redhat/) | Red Hat family | RPM planned |
+| [Debian and Ubuntu](debian/) | CPack DEB | Per-module runtime packages, tools, bundle metapackages, `zof-dev`, and debug symbols |
+| [Arch](arch/) | makepkg with a generated PKGBUILD | `zof` SDK in `.pkg.tar.zst` format with the default makepkg compression |
+| [Red Hat, Fedora and derivatives](redhat/) | CPack RPM using rpmbuild | `zof` SDK in RPM format |
 
-See the [build guide](../docs/build.md) for source archive verification.
-The [Conan recipe](conan/) and [contributor images](images/) have their own
-directories. The `dependencies/` and `tests/` directories hold shared dependency
-locks and installed SDK consumers.
+`make pkg` uses the same native configuration selection as `make`. Set
+`Z_BUILD_DIR` to select another build. Packaging compiles the selected
+production components with the configured compiler in a separate Release tree
+under `<selected-build>/pkg/<family>`, using the distribution's `/usr`
+layout. Run the build on the distribution and architecture where the packages
+will be installed. Dependencies used by the SDK must also be available on the
+installation host at compatible versions. PostgreSQL server extensions use their
+[separate PGXS install component](../zdb_pq/README.md#postgresql-type-extension).
+
+The [Windows SDK ZIP](windows/), [Conan recipe](conan/), and
+[contributor images](images/) have separate local build instructions.

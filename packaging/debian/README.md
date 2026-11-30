@@ -1,8 +1,11 @@
 # Debian SDK packages
 
-The Debian package family uses the `zof` name.
+Run `make pkg` in a configured checkout to build the selected Debian packages
+under `packages/`. The maintainer defaults to the project author. Set
+`Z_DEBIAN_MAINTAINER` to supply a different contact. For the original PCRE
+fallback below, set `Z_DEBIAN_PCRE_DEV_PACKAGE=libzof-pcre-dev`.
 
-Build from the extracted Z source archive in a separate build directory.
+To use CPack directly, build from the extracted Z source archive in a separate build directory.
 Use a native Debian-family build environment with the selected build
 prerequisites and `dpkg-dev`, `file`, and the Binutils debug tools installed.
 Supply the maintainer contact used for the packages.

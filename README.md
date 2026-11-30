@@ -280,6 +280,9 @@ when no user virtual environment is found.
 
 Install the SDK for your platform to build an external application with CMake
 or pkg-config. The package examples show both ways to link. [SDK packages and examples](packaging/README.md)
+On Linux, run `make pkg` to build packages for the configured components.
+It detects Debian, Arch, or Red Hat derivatives and writes the packages to
+`packages/` in the checkout.
 
 Use the contributor images to build Z and run selected suites with the toolchain
 and test dependencies already installed. [Contributor images](packaging/images/README.md)

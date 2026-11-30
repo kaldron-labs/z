@@ -78,6 +78,10 @@ case " ${MAKEFLAGS-} " in
   *) die 'Use GNU Make 4.4 or newer with the FIFO jobserver, or request a serial build with -j1.' ;;
 esac
 
+if [ "$mode" = pkg ]; then
+  exec python3 "$source_root/scripts/make-pkg.py" "$build" "$@"
+fi
+
 test_dependency_hint() {
   case $mode in
     test|itest)

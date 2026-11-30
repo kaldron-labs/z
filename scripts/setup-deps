@@ -238,19 +238,15 @@ CPP
 }
 
 detect_manager() {
-  release=${Z_SETUP_OS_RELEASE-/etc/os-release}
-  [ -r "$release" ] || return 1
-  for distro in $(sed -n 's/^ID=//p; s/^ID_LIKE=//p' "$release" | tr -d '"'); do
-    case $distro in
-      debian|ubuntu) manager=apt-get; column=1 ;;
-      fedora|rhel|centos|rocky|almalinux) manager=dnf; column=2 ;;
-      arch|manjaro) manager=pacman; column=3 ;;
-      opensuse*|suse|sles) manager=zypper; column=4 ;;
-      *) continue ;;
-    esac
-    have "$manager" && return 0
-  done
-  return 1
+  family=$("$source_root/scripts/linux-family") || return 1
+  case $family in
+    debian) manager=apt-get; column=1 ;;
+    redhat) manager=dnf; column=2 ;;
+    arch) manager=pacman; column=3 ;;
+    suse) manager=zypper; column=4 ;;
+    *) return 1 ;;
+  esac
+  have "$manager"
 }
 
 packages_for() {

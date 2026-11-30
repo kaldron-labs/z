@@ -1,0 +1,13 @@
+set(CPACK_GENERATOR RPM)
+set(CPACK_PACKAGE_NAME zof)
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Z C++ framework and development files")
+set(CPACK_RPM_PACKAGE_DESCRIPTION "Libraries, headers, programs and build metadata for the selected Z framework components.")
+set(CPACK_PACKAGE_HOMEPAGE_URL "https://github.com/kaldron-labs/z")
+set(CPACK_PACKAGING_INSTALL_PREFIX "/usr")
+set(CPACK_RPM_PACKAGE_LICENSE "${package_license}")
+set(CPACK_RPM_FILE_NAME RPM-DEFAULT)
+set(CPACK_RPM_PACKAGE_RELEASE_DIST ON)
+list(JOIN dependencies ", " CPACK_RPM_PACKAGE_REQUIRES)
+set(CPACK_RPM_EXCLUDE_FROM_AUTO_FILELIST_ADDITION
+  "/usr/${CMAKE_INSTALL_LIBDIR}/pkgconfig" "/usr/share/cmake")
+include(CPack)
