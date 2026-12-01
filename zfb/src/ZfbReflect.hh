@@ -26,6 +26,7 @@
 #include <zof/ZuStruct.hh>
 #include <zof/ZuTL.hh>
 #include <zof/ZuTraits.hh>
+#include <zof/ZuTuple.hh>
 #include <zof/ZuUnroll.hh>
 
 #include <zof/ZtEnum.hh>
@@ -397,8 +398,17 @@ struct Table {
     });
     return n;
   }
+  template <typename G>
+  using Value = ZuIf<FieldWire<G>::Kind == ValueKind::Scalar,
+    FieldWire<G>, Scalar<Offset>>::WireType;
+  struct Row { ZuTuple<Value<F>...> cells; };
+
   template <typename S, typename Values>
   static void emit(S &stream, Values &&values) {
+    emitRow(stream, Row{{Value<F>(values.template operator()<F>())...}});
+  }
+  template <typename S>
+  static void emitRow(S &stream, const Row &row) {
     scalar<VOffset>(stream, VSize);
     scalar<VOffset>(stream, ObjectSize);
     ZuUnroll::all<M::N>([&stream](auto id) {
@@ -406,13 +416,9 @@ struct Table {
     });
     zero(stream, Data - VSize);
     scalar<SOffset>(stream, Data);
-    ZuUnroll::all<Fields>([&stream, &values]<typename G>() {
-      using V = FieldWire<G>;
+    ZuUnroll::all<Fields>([&stream, &row]<typename G>() {
       zero(stream, offset<G>() - previousEnd<G>());
-      if constexpr (V::Kind == ValueKind::Scalar)
-	scalar<typename V::WireType>(stream, values.template operator()<G>());
-      else
-	scalar<Offset>(stream, values.template operator()<G>());
+      scalar<Value<G>>(stream, row.cells.template p<ZuTypeIndex<G, Fields>{}>());
     });
     zero(stream, ObjectSize - End);
   }
