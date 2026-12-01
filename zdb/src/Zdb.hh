@@ -929,6 +929,8 @@ struct Select : public ZmHeap<Select<Tuple>>, public ZmPolymorph, public Select_
 friend inline ZuStringT<"Zdb.Select"> ZmHeapID(Select *);
 
   ZuDerive_(Select, Select__<Tuple>)
+
+  void receive(TupleResult);
 };
 
 // backing data store find() context
@@ -2375,32 +2377,32 @@ inline void Table_<Impl_>::select_(
   fbb.finish(Zfb::save(fbb, selectKey));
   auto keyBuf = fbb.buf();
 
-  auto tupleFn = TupleFn{ZuMv(context),
-    [](Context *context, TupleResult result) {
-      if (ZuUnlikely(result.is<Event>())) { // error
-	ZiLogEvent(ZuMv(result).p<Event>());
-	auto table = context->table;
-	auto db = table->db();
-	ZiLOG(Fatal, "Zdb", ([id = table->id()](auto &s) {
-	  s << "select from " << id << " failed";
-	}));
-	db->run([db]() { db->fail(); });
-	context->fn(typename Context::Result{}, 0);
-	return;
-      }
-      if (ZuUnlikely(!result.is<TupleData>())) { // end of results
-	context->fn(typename Context::Result{}, 0);
-	return;
-      }
-      const auto &tupleData = result.p<TupleData>();
-      typename Context::Result output;
-      Zfb::handler<Tuple_>(tupleData.buf->cspan()).new_(output.template new_<Tuple_>());
-      context->fn(ZuMv(output), tupleData.count);
-    }};
+  storeTbl()->select(SelectRow, SelectNext, inclusive, KeyID, ZuMv(keyBuf), limit,
+    TupleFn{ZuMv(context), ZmFnPtr<&Context::receive>{}});
+}
 
-  storeTbl()->select(
-    SelectRow, SelectNext, inclusive,
-    KeyID, ZuMv(keyBuf), limit, ZuMv(tupleFn));
+template <typename Tuple>
+inline void Select<Tuple>::receive(TupleResult result)
+{
+  using Result = Select__<Tuple>::Result;
+  if (ZuUnlikely(result.is<Event>())) {
+    ZiLogEvent(ZuMv(result).p<Event>());
+    auto db = this->table->db();
+    ZiLOG(Fatal, "Zdb", ([id = this->table->id()](auto &s) {
+      s << "select from " << id << " failed";
+    }));
+    db->run([db]() { db->fail(); });
+    this->fn(Result{}, 0);
+    return;
+  }
+  if (ZuUnlikely(!result.is<TupleData>())) { // end of results
+    this->fn(Result{}, 0);
+    return;
+  }
+  const auto &tupleData = result.p<TupleData>();
+  Result output;
+  Zfb::handler<Tuple>(tupleData.buf->cspan()).new_(output.template new_<Tuple>());
+  this->fn(ZuMv(output), tupleData.count);
 }
 
 template <typename Impl_>
