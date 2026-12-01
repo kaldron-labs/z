@@ -100,7 +100,7 @@ Extend `BodyEmit`/`StreamBody` to enqueue the terminal section and invalidate
 producer admission through their existing state changes.
 
 Embed the single terminal command in existing producer storage where its drain
-lifetime allows; otherwise use a concrete identified `ZmNHeap` intrusive node.
+lifetime allows; otherwise use a concrete identified `ZmHeap` intrusive node.
 Use pooled `ZiIOBuf` storage for rendered fields, storing offsets/lengths and
 field metadata, never printable contexts or caller pointers. Use framework
 arrays for variable field counts bounded by existing header/queue limits.
@@ -181,7 +181,7 @@ fixed-body work. Streaming policies use the retained producer path whether the
 first writer returns `End` or `Stream`; a single-turn `End` remains valid. Bind
 the same public `BodyEmitter` to a client producer record instead of the current
 stack-borrowed emitter. Allocate that producer from a concrete identified
-`ZmNHeap`. Reuse the server's
+`ZmHeap`. Reuse the server's
 `StreamState` transition helpers for initial/open/writing/terminal transitions;
 factor only helpers genuinely common to both roles. The native request driver
 stays behind an invalidatable raw back-pointer under the existing owner drain.

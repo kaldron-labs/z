@@ -125,7 +125,7 @@ construct is necessary; do not turn the checklist into extra runtime checks.
   loop invariants; use switch for discrete dispatch and flatten control flow.
 - Storage: scrutinize fixed capacities, separate nodes/credits, initialization
   before overwrite, temporary copies and heap allocation. Fixed concrete
-  allocated objects require their own first-base ZmNHeap and heap ID; genuine
+  allocated objects require their own first-base ZmHeap and heap ID; genuine
   variable-size storage uses the existing identified variable heap facilities.
 - Concurrency: remove unnecessary diagnostic atomics/locks; preserve required
   admission synchronization, shard ownership, raw back-pointers with proven

@@ -55,7 +55,7 @@ audit. The guideline categories were checked as follows:
 | Repeated-division digit sizing, scalar delimiter loops, manual hex output | Use exact `Zu_ntoa` width, bounded `memchr`, shared token splitting and `ZuBox` formatting. No claim that every short-field case is faster without measurement. |
 | Attachment release finds and deletes the same key separately | One framework `del(key, owner)` operation validates ownership and removes the node. |
 | Owner-owned reconnect timers retain their link | Raw back-pointers with existing cancellation, serial guards and owner-shard teardown barriers. Removes timer reference churn/cycles. DNS/connect operation ownership remains independent. |
-| Concrete objects allocate through a polymorphic fallback heap | Direct first-base `ZmNHeap<Concrete>` and ADL heap IDs; no generic allocator wrapper. |
+| Concrete objects allocate through a polymorphic fallback heap | Direct first-base `ZmHeap<Concrete>` and ADL heap IDs; no generic allocator wrapper. |
 | Actual Rx/Tx cache-line sharing | Separate complete owner groups. Layout probes show no size growth for managed links and 64 bytes for raw links. |
 | TLS/trace jumbo accounting ignores allocation size classes | Use existing `jumboBytes` and rounded concrete allocator sizes. Fixes known-backing admission accounting without inventing opaque allocator introspection. |
 | Repeated stable expressions, broad enum branches, nested private access | Cache loop invariants, use tagged-union switches and narrow owner operations. No extra state, queue, lock or cross-shard post. |

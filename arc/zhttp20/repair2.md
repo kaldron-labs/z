@@ -136,7 +136,7 @@ resource initialization and finalization in their owning component.
 - Use Z containers, callbacks (`ZmFn`), formatting, logging, and type mechanics.
   Minimize STL. Keep template-independent declarations outside templates.
   Use sentinel state instead of redundant initialized/null flags.
-- Minimize allocation and copies. Use concrete `ZmNHeap` as the first base
+- Minimize allocation and copies. Use concrete `ZmHeap` as the first base
   with ADL heap identification for fixed-size allocated types; use `ZmVHeap`
   only for variable-sized allocations. Honor the `ZmSingleton`/`ZmSpecific`
   exceptions. Do not check framework allocation results for null.

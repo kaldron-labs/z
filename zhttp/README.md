@@ -172,9 +172,9 @@ using ReqBuilderQ = ZmPQueue<ReqBuilder_,
   ZmPQueueOverlap<false, ZmPQueueNode<ReqBuilder_>>>;
 using ReqBuilder = ReqBuilderQ::Node;
 using TxQ = ZmPQTx<Pool, ReqBuilderQ, ZmPQTxOrdered<false>>;
-struct Pool : ZmNHeap<Pool>,
+struct Pool : ZmHeap<Pool>,
   Zhttp::Pool<App, TxQ, ResParser, Zhttp::AllProfiles> {
-  friend inline ZuStringT<"App.Pool"> ZmNHeapID(Pool *);
+  friend inline ZuStringT<"App.Pool"> ZmHeapID(Pool *);
   using Base = Zhttp::Pool<App, TxQ, ResParser, Zhttp::AllProfiles>;
   Pool(App *app) : Base{app} { }
   ReqBuilderQ *txQueue() { return &requests; }

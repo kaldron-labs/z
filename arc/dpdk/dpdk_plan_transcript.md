@@ -684,8 +684,8 @@ I’m using the EGM brainstorm skill to inspect the current API and loopback pla
     The implementation targets Linux AF_XDP with single-frame packets fitting one
     kernel chunk. Physical NIC zero-copy requires driver support and separate hardware
     validation; veth verifies software-copy operation only.
-    34:struct InstanceData : public ZmNHeap<InstanceData>, public Instance {
-    35:friend inline ZuStringT<"Zpkt.Instance"> ZmNHeapID(InstanceData *);
+    34:struct InstanceData : public ZmHeap<InstanceData>, public Instance {
+    35:friend inline ZuStringT<"Zpkt.Instance"> ZmHeapID(InstanceData *);
     63:  InstanceData(Params params) : Instance{this}, txPools{params.txPools}, rxPool{params.rxPool},
     66:  ~InstanceData() override {
     71:  bool init(ZuCSpan mask, ZtString<> &error) {
@@ -816,8 +816,8 @@ I’m using the EGM brainstorm skill to inspect the current API and loopback pla
     
     // Keep pool objects alive through instance close and final packet return.
     // Freeze the list/count/size while bound. Exhaustion never allocates backing.
-    class ZpktAPI BufPool : public ZmNHeap<BufPool>, public PoolParams {
-    friend inline ZuStringT<"Zpkt.Pool"> ZmNHeapID(BufPool *);
+    class ZpktAPI BufPool : public ZmHeap<BufPool>, public PoolParams {
+    friend inline ZuStringT<"Zpkt.Pool"> ZmHeapID(BufPool *);
     friend class UMem;
     friend struct InstanceData;
     
@@ -878,8 +878,8 @@ I’m using the EGM brainstorm skill to inspect the current API and loopback pla
     namespace Zpkt {
     
     // One kernel ring set per hardware Rx queue, sharing one UMEM registration.
-    struct Queue : public ZmNHeap<Queue> {
-    friend inline ZuStringT<"Zpkt.Queue"> ZmNHeapID(Queue *);
+    struct Queue : public ZmHeap<Queue> {
+    friend inline ZuStringT<"Zpkt.Queue"> ZmHeapID(Queue *);
       Xsk        socket;
       KernelRetirement retirement;
       unsigned    rxHeld = 0, quota = 0;
@@ -888,8 +888,8 @@ I’m using the EGM brainstorm skill to inspect the current API and loopback pla
       ~Queue() { ZmAssert_(socket.fd() < 0); }
     };
     
-    struct InstanceData : public ZmNHeap<InstanceData>, public Instance {
-    friend inline ZuStringT<"Zpkt.Instance"> ZmNHeapID(InstanceData *);
+    struct InstanceData : public ZmHeap<InstanceData>, public Instance {
+    friend inline ZuStringT<"Zpkt.Instance"> ZmHeapID(InstanceData *);
       // Bound each service/retirement turn independently of arena capacity.
       enum { Quantum = 64, End = unsigned(-1) };
       enum { Cold, Active, Closing, Closed };
@@ -1159,8 +1159,8 @@ I’ll reread the merged API and ownership contract, then use that as the brains
     zpkt/src/ZpktAlloc.hh:26:struct InstanceData;
     zpkt/src/ZpktAlloc.hh:39:friend struct InstanceData;
     zpkt/src/ZpktAlloc.hh:55:  // Tx owner, with the caller allocation lease held. True only after all
-    zpkt/src/Zpkt.cc:38:struct InstanceData : public ZmNHeap<InstanceData>, public Instance {
-    zpkt/src/Zpkt.cc:39:friend inline ZuStringT<"Zpkt.Instance"> ZmNHeapID(InstanceData *);
+    zpkt/src/Zpkt.cc:38:struct InstanceData : public ZmHeap<InstanceData>, public Instance {
+    zpkt/src/Zpkt.cc:39:friend inline ZuStringT<"Zpkt.Instance"> ZmHeapID(InstanceData *);
     zpkt/src/Zpkt.cc:74:  InstanceData(Params params) : Instance{this}, txPools{params.txPools}, rxPool{params.rxPool},
     zpkt/src/Zpkt.cc:78:  ~InstanceData() override {
     zpkt/src/Zpkt.cc:306:        // owns every submitted backing lease.
@@ -1500,8 +1500,8 @@ I’ll derive the DPDK fields from its port and EAL APIs, including the software
       bool pending = false;
     };
     
-    class ZpktAPI UMem : public ZmNHeap<UMem>, public ZmObject {
-    friend inline ZuStringT<"Zpkt.UMem"> ZmNHeapID(UMem *);
+    class ZpktAPI UMem : public ZmHeap<UMem>, public ZmObject {
+    friend inline ZuStringT<"Zpkt.UMem"> ZmHeapID(UMem *);
     
     public:
       ~UMem();
@@ -5462,9 +5462,9 @@ I had the storage boundary wrong. I’ll update the brief so DPDK mbufs supply t
     zi/src/ZiIOBuf.hh:519:  virtual IOBufPlugin *provider() const { return nullptr; }
     zi/src/ZiIOBuf.hh:583:struct ZiAPI IOBufPlugin : public ZmPolymorph {
     zi/src/ZiIOBuf.hh:605:struct IOBufPluginAllocator :
-    zi/src/ZiIOBuf.hh:606:  public ZmNHeap<IOBufPluginAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
-    zi/src/ZiIOBuf.hh:608:friend inline ZuStringT<"Zi.IOBufPluginAllocator"> ZmNHeapID(IOBufPluginAllocator *);
-    zi/src/ZiIOBuf.hh:609:  using Heap = ZmNHeap<IOBufPluginAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
+    zi/src/ZiIOBuf.hh:606:  public ZmHeap<IOBufPluginAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
+    zi/src/ZiIOBuf.hh:608:friend inline ZuStringT<"Zi.IOBufPluginAllocator"> ZmHeapID(IOBufPluginAllocator *);
+    zi/src/ZiIOBuf.hh:609:  using Heap = ZmHeap<IOBufPluginAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
     zi/src/ZiIOBuf.hh:621:  ZmRef<IOBufPlugin>    plugin;
     zi/src/ZiIOBuf.hh:626:  IOBufPluginAllocator(ZiMultiplex *mx, IOBufPlugin *plugin_) :
     zi/src/ZiIOBuf.hh:631:  IOBufPlugin *provider() const override { return plugin; }
@@ -7728,9 +7728,9 @@ I’ll update the brief to use `Instance::bufPool(...)` as the pool factory, ret
     zi/src/ZiIOBuf.hh:609:  ZmListNode<IOBufPool_, ZmListHeapID<"">>>;
     zi/src/ZiIOBuf.hh:610:ZuDerive(IOBufPool, (IOBufPoolList::Node));
     zi/src/ZiIOBuf.hh:621:struct IOBufPoolAllocator :
-    zi/src/ZiIOBuf.hh:622:  public ZmNHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
-    zi/src/ZiIOBuf.hh:624:friend inline ZuStringT<"Zi.IOBufPoolAllocator"> ZmNHeapID(IOBufPoolAllocator *);
-    zi/src/ZiIOBuf.hh:625:  using Heap = ZmNHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
+    zi/src/ZiIOBuf.hh:622:  public ZmHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
+    zi/src/ZiIOBuf.hh:624:friend inline ZuStringT<"Zi.IOBufPoolAllocator"> ZmHeapID(IOBufPoolAllocator *);
+    zi/src/ZiIOBuf.hh:625:  using Heap = ZmHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
     zi/src/ZiIOBuf.hh:637:  ZmRef<IOBufPool>    pool;
     zi/src/ZiIOBuf.hh:642:  IOBufPoolAllocator(ZiMultiplex *mx, IOBufPool *pool_) :
     zi/src/ZiIOBuf.hh:647:  IOBufPool *provider() const override { return pool; }
@@ -8227,14 +8227,14 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
     
     // Keep pool objects alive through instance close and final packet return.
     // Freeze the list/count/size while bound. Exhaustion never allocates backing.
-    class BufPool final : public ZmNHeap<BufPool>, public Zi::IOBufPool {
-    friend inline ZuStringT<"Zpkt.Pool"> ZmNHeapID(BufPool *);
+    class BufPool final : public ZmHeap<BufPool>, public Zi::IOBufPool {
+    friend inline ZuStringT<"Zpkt.Pool"> ZmHeapID(BufPool *);
     friend class UMem;
     friend class Instance;
     
     public:
-      using ZmNHeap<BufPool>::operator new;
-      using ZmNHeap<BufPool>::operator delete;
+      using ZmHeap<BufPool>::operator new;
+      using ZmHeap<BufPool>::operator delete;
       BufPool(unsigned count = 0, unsigned size = 0);
       ~BufPool() override;
       BufPool(const BufPool &) = delete;
@@ -8411,8 +8411,8 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
       bool pending = false;
     };
     
-    class ZpktAPI UMem : public ZmNHeap<UMem>, public ZmObject {
-    friend inline ZuStringT<"Zpkt.UMem"> ZmNHeapID(UMem *);
+    class ZpktAPI UMem : public ZmHeap<UMem>, public ZmObject {
+    friend inline ZuStringT<"Zpkt.UMem"> ZmHeapID(UMem *);
     
     public:
       ~UMem();
@@ -8553,8 +8553,8 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
     namespace Xdp {
     
     // One kernel ring set per hardware Rx queue, sharing one UMEM registration.
-    struct Queue : public ZmNHeap<Queue> {
-    friend inline ZuStringT<"Zpkt.Queue"> ZmNHeapID(Queue *);
+    struct Queue : public ZmHeap<Queue> {
+    friend inline ZuStringT<"Zpkt.Queue"> ZmHeapID(Queue *);
       using Retirement = KernelRetirement;
       Xsk        socket;
       Retirement    retirement;
@@ -8564,12 +8564,12 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
       ~Queue() { ZmAssert_(socket.fd() < 0); }
     };
     
-    class Instance final : public ZmNHeap<Instance>, public Zpkt::Instance {
-    friend inline ZuStringT<"Zpkt.Instance"> ZmNHeapID(Instance *);
+    class Instance final : public ZmHeap<Instance>, public Zpkt::Instance {
+    friend inline ZuStringT<"Zpkt.Instance"> ZmHeapID(Instance *);
     
     public:
-      using ZmNHeap<Instance>::operator new;
-      using ZmNHeap<Instance>::operator delete;
+      using ZmHeap<Instance>::operator new;
+      using ZmHeap<Instance>::operator delete;
       Instance() = default;
       ~Instance() override {
         ZmAssert_(m_state == Cold || m_state == Closed);
@@ -9373,14 +9373,14 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
     
     // Keep pool objects alive through instance close and final packet return.
     // Freeze the list/count/size while bound. Exhaustion never allocates backing.
-    class BufPool final : public ZmNHeap<BufPool>, public Zi::IOBufPool {
-    friend inline ZuStringT<"Zpkt.Pool"> ZmNHeapID(BufPool *);
+    class BufPool final : public ZmHeap<BufPool>, public Zi::IOBufPool {
+    friend inline ZuStringT<"Zpkt.Pool"> ZmHeapID(BufPool *);
     friend class UMem;
     friend class Instance;
     
     public:
-      using ZmNHeap<BufPool>::operator new;
-      using ZmNHeap<BufPool>::operator delete;
+      using ZmHeap<BufPool>::operator new;
+      using ZmHeap<BufPool>::operator delete;
       BufPool(unsigned count = 0, unsigned size = 0);
       ~BufPool() override;
       BufPool(const BufPool &) = delete;
@@ -9557,8 +9557,8 @@ I’ll read the updated public API and changed files in `zpkt/src`, then revise 
       bool pending = false;
     };
     
-    class ZpktAPI UMem : public ZmNHeap<UMem>, public ZmObject {
-    friend inline ZuStringT<"Zpkt.UMem"> ZmNHeapID(UMem *);
+    class ZpktAPI UMem : public ZmHeap<UMem>, public ZmObject {
+    friend inline ZuStringT<"Zpkt.UMem"> ZmHeapID(UMem *);
     
     public:
       ~UMem();
@@ -13228,10 +13228,10 @@ I’ll trace `ZiMultiplex::allocator()` through the Zutcp pool provider and comp
         return ZeEXCEPT(Error, "Zutcp", "invalid closed tuple ring size");
       auto Grow = ZmGrow>
     struct IOBufPoolAllocator :
-      public ZmNHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
+      public ZmHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
       public IOBufAllocator {
-    friend inline ZuStringT<"Zi.IOBufPoolAllocator"> ZmNHeapID(IOBufPoolAllocator *);
-      using Heap = ZmNHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
+    friend inline ZuStringT<"Zi.IOBufPoolAllocator"> ZmHeapID(IOBufPoolAllocator *);
+      using Heap = ZmHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
       ZuAssert(
         Type == IOBufType::RxUDP ||
         Type == IOBufType::TxUDP ||
@@ -13696,8 +13696,8 @@ I’ll trace `ZiMultiplex::allocator()` through the Zutcp pool provider and comp
     
     // This owns native application lifetimes. Association callbacks navigate the
     // existing Connection pointer; the lists are cold ownership/iteration state.
-    class Stack::Connections : public ZmNHeap<Connections> {
-    friend inline ZuStringT<"Zutcp.Mx.Connections"> ZmNHeapID(Connections *);
+    class Stack::Connections : public ZmHeap<Connections> {
+    friend inline ZuStringT<"Zutcp.Mx.Connections"> ZmHeapID(Connections *);
     public:
       class Client;
       class Cli;
@@ -13743,11 +13743,11 @@ I’ll trace `ZiMultiplex::allocator()` through the Zutcp pool provider and comp
       Done m_done;
     };
     
-    class Stack::Connections::Client : public ZmNHeap<Client>, public Zutcp::Client<Client> {
-    friend inline ZuStringT<"Zutcp.Mx.Client"> ZmNHeapID(Client *);
+    class Stack::Connections::Client : public ZmHeap<Client>, public Zutcp::Client<Client> {
+    friend inline ZuStringT<"Zutcp.Mx.Client"> ZmHeapID(Client *);
     public:
-      using ZmNHeap<Client>::operator new;
-      using ZmNHeap<Client>::operator delete;
+      using ZmHeap<Client>::operator new;
+      using ZmHeap<Client>::operator delete;
       bool ioActive() const { return mx(); }
       bool init(ClientParams params, Stack *stack) {
         return init_(ZuMv(params), Vantage::Client,
@@ -13756,8 +13756,8 @@ I’ll trace `ZiMultiplex::allocator()` through the Zutcp pool provider and comp
     };
     
     class Stack::Connections::Cli :
-      public ZmNHeap<Cli>, public CliLinks, public CliCxn<Client, Cli> {
-    friend inline ZuStringT<"Zutcp.Mx.CliCxn"> ZmNHeapID(Cli *);
+      public ZmHeap<Cli>, public CliLinks, public CliCxn<Client, Cli> {
+    friend inline ZuStringT<"Zutcp.Mx.CliCxn"> ZmHeapID(Cli *);
     friend class Connections;
       using Base = CliCxn<Client, Cli>;
     public:
@@ -14073,7 +14073,7 @@ I’ll trace `slot()` callers and its introduction to distinguish the current us
        virtual ZmRef<IOBuf> allocBuf(
          void *owner = nullptr, uint32_t length = 0, uint32_t mps = ~uint32_t(0)) = 0;
     
-    @@ -580,20 +580,36 @@ friend inline ZuStringT<"Zi.IOBufBuiltinAllocator"> ZmNHeapID(IOBufBuiltinAlloca
+    @@ -580,20 +580,36 @@ friend inline ZuStringT<"Zi.IOBufBuiltinAllocator"> ZmHeapID(IOBufBuiltinAlloca
        }
      };
     
@@ -14117,18 +14117,18 @@ I’ll trace `slot()` callers and its introduction to distinguish the current us
        unsigned VHMaxSize_ = ZiIOBuf_DefltVHMaxSize,
        auto Grow = ZmGrow>
     -struct IOBufPluginAllocator :
-    -  public ZmNHeap<IOBufPluginAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
+    -  public ZmHeap<IOBufPluginAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
     +struct IOBufPoolAllocator :
-    +  public ZmNHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
+    +  public ZmHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
        public IOBufAllocator {
-    -friend inline ZuStringT<"Zi.IOBufPluginAllocator"> ZmNHeapID(IOBufPluginAllocator *);
-    -  using Heap = ZmNHeap<IOBufPluginAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
-    +friend inline ZuStringT<"Zi.IOBufPoolAllocator"> ZmNHeapID(IOBufPoolAllocator *);
-    +  using Heap = ZmNHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
+    -friend inline ZuStringT<"Zi.IOBufPluginAllocator"> ZmHeapID(IOBufPluginAllocator *);
+    -  using Heap = ZmHeap<IOBufPluginAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
+    +friend inline ZuStringT<"Zi.IOBufPoolAllocator"> ZmHeapID(IOBufPoolAllocator *);
+    +  using Heap = ZmHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
        ZuAssert(
          Type == IOBufType::RxUDP ||
          Type == IOBufType::TxUDP ||
-    @@ -618,17 +634,17 @@ friend inline ZuStringT<"Zi.IOBufPluginAllocator"> ZmNHeapID(IOBufPluginAllocato
+    @@ -618,17 +634,17 @@ friend inline ZuStringT<"Zi.IOBufPluginAllocator"> ZmHeapID(IOBufPluginAllocato
        enum { VHMaxSize = BuiltinSize<Buf, Align>(VHMaxSize_) };
        using VHeap = ZmVHeap_<HeapID, Size, VHMaxSize, Align>;
     
@@ -14151,7 +14151,7 @@ I’ll trace `slot()` callers and its introduction to distinguish the current us
     
        void waitBuf_(IOBufWait &request) override {
          if constexpr (Type == IOBufType::TxUDP || Type == IOBufType::TxTCP) {
-    @@ -636,9 +652,9 @@ friend inline ZuStringT<"Zi.IOBufPluginAllocator"> ZmNHeapID(IOBufPluginAllocato
+    @@ -636,9 +652,9 @@ friend inline ZuStringT<"Zi.IOBufPluginAllocator"> ZmHeapID(IOBufPluginAllocato
          request.fail();
          return;
            }
@@ -14163,7 +14163,7 @@ I’ll trace `slot()` callers and its introduction to distinguish the current us
            data, owner, length, mps);
            });
          } else {
-    @@ -667,7 +683,7 @@ friend inline ZuStringT<"Zi.IOBufPluginAllocator"> ZmNHeapID(IOBufPluginAllocato
+    @@ -667,7 +683,7 @@ friend inline ZuStringT<"Zi.IOBufPluginAllocator"> ZmHeapID(IOBufPluginAllocato
            uint32_t ps = capacity();
            if (ps > mps) ps = mps;
            if (length > ps) return nullptr;
@@ -14172,7 +14172,7 @@ I’ll trace `slot()` callers and its introduction to distinguish the current us
            if (ZuUnlikely(!data)) return nullptr;
            return grantBuf(data, owner, length, mps);
          } else {
-    @@ -685,7 +701,7 @@ friend inline ZuStringT<"Zi.IOBufPluginAllocator"> ZmNHeapID(IOBufPluginAllocato
+    @@ -685,7 +701,7 @@ friend inline ZuStringT<"Zi.IOBufPluginAllocator"> ZmHeapID(IOBufPluginAllocato
        }
        void free(uint8_t *ptr, uint32_t size, bool registered) const override {
          if (registered)
@@ -14260,8 +14260,8 @@ I’ll trace `slot()` callers and its introduction to distinguish the current us
     
     // Rx-owned identity, independent of Connection lifetime. A slot retains this
     // account while application aliases hold its original registered packet.
-    struct ZutcpAPI RxAccount : public ZmNHeap<RxAccount>, public ZmObject {
-    friend inline ZuStringT<"Zutcp.RxAccount"> ZmNHeapID(RxAccount *);
+    struct ZutcpAPI RxAccount : public ZmHeap<RxAccount>, public ZmObject {
+    friend inline ZuStringT<"Zutcp.RxAccount"> ZmHeapID(RxAccount *);
       uint64_t generation;
       unsigned limit, frames = 0;
     
@@ -14278,9 +14278,9 @@ I’ll trace `slot()` callers and its introduction to distinguish the current us
     
     // One preallocated entry per physical ingress slot, not per packet/slice.
     // All operations except returned() run on Rx (or serialized stopped control).
-    class ZutcpAPI RxFrames final : public ZmNHeap<RxFrames>, public ZmObject,
+    class ZutcpAPI RxFrames final : public ZmHeap<RxFrames>, public ZmObject,
       public QueueTelemetry<"rx-returns", Ztc::QueueType::Rx> {
-    friend inline ZuStringT<"Zutcp.RxFrames"> ZmNHeapID(RxFrames *);
+    friend inline ZuStringT<"Zutcp.RxFrames"> ZmHeapID(RxFrames *);
     public:
       RxFrames(unsigned count, unsigned limit);
       ~RxFrames();
@@ -14344,10 +14344,10 @@ I’ll trace `slot()` callers and its introduction to distinguish the current us
     using AllocatorList = ZmList<AllocatorData,
       ZmListNode<AllocatorData, ZmListShadow<>>>;
     
-    struct ZutcpAPI Allocator : public ZmNHeap<Allocator>, public AllocatorList::Node {
-    friend inline ZuStringT<"Zutcp.Allocator"> ZmNHeapID(Allocator *);
-      using ZmNHeap<Allocator>::operator new;
-      using ZmNHeap<Allocator>::operator delete;
+    struct ZutcpAPI Allocator : public ZmHeap<Allocator>, public AllocatorList::Node {
+    friend inline ZuStringT<"Zutcp.Allocator"> ZmHeapID(Allocator *);
+      using ZmHeap<Allocator>::operator new;
+      using ZmHeap<Allocator>::operator delete;
     
       using AllocatorList::Node::Node;
       ~Allocator();
@@ -15512,10 +15512,10 @@ I’ll resume the implementation review with your correction as the baseline. I�
       unsigned VHMaxSize_ = ZiIOBuf_DefltVHMaxSize,
       auto Grow = ZmGrow>
     struct IOBufPoolAllocator :
-      public ZmNHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
+      public ZmHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
       public IOBufAllocator {
-    friend inline ZuStringT<"Zi.IOBufPoolAllocator"> ZmNHeapID(IOBufPoolAllocator *);
-      using Heap = ZmNHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
+    friend inline ZuStringT<"Zi.IOBufPoolAllocator"> ZmHeapID(IOBufPoolAllocator *);
+      using Heap = ZmHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
       ZuAssert(
         Type == IOBufType::RxUDP ||
         Type == IOBufType::TxUDP ||
@@ -15824,14 +15824,14 @@ The current code has already been repaired: `Zi::IOBufPool` now exposes geometry
     
     // Keep pool objects alive through instance close and final packet return.
     // Freeze the list/count/size while bound. Exhaustion never allocates backing.
-    class BufPool final : public ZmNHeap<BufPool>, public Zi::IOBufPool {
-    friend inline ZuStringT<"Zpkt.Pool"> ZmNHeapID(BufPool *);
+    class BufPool final : public ZmHeap<BufPool>, public Zi::IOBufPool {
+    friend inline ZuStringT<"Zpkt.Pool"> ZmHeapID(BufPool *);
     friend class UMem;
     friend class Instance;
     
     public:
-      using ZmNHeap<BufPool>::operator new;
-      using ZmNHeap<BufPool>::operator delete;
+      using ZmHeap<BufPool>::operator new;
+      using ZmHeap<BufPool>::operator delete;
       BufPool(unsigned count = 0, unsigned size = 0);
       ~BufPool() override;
       BufPool(const BufPool &) = delete;
@@ -17029,10 +17029,10 @@ I’ll verify the AF_XDP allocation and receive path as the reference for DPDK. 
     zpkt/test/ZpktInstanceTest.cc:65:  auto pools = configured.txPools.citer();
     zpkt/test/ZpktInstanceTest.cc:66:  ZuCHECK(configured.rxPool.ptr() == rx.ptr() && configured.txPools.count_() == 2 &&
     zpkt/test/ZpktInstanceTest.cc:67:      configured.txPools.headPtr() == tx.ptr() && pools() == tx.ptr() &&
-    zutcp/src/ZutcpAlloc.hh:104:struct ZutcpAPI RxAllocator : public ZmNHeap<RxAllocator>, public Zi::IOBufPool {
-    zutcp/src/ZutcpAlloc.hh:105:friend inline ZuStringT<"Zutcp.RxAllocator"> ZmNHeapID(RxAllocator *);
-    zutcp/src/ZutcpAlloc.hh:106:  using ZmNHeap<RxAllocator>::operator new;
-    zutcp/src/ZutcpAlloc.hh:107:  using ZmNHeap<RxAllocator>::operator delete;
+    zutcp/src/ZutcpAlloc.hh:104:struct ZutcpAPI RxAllocator : public ZmHeap<RxAllocator>, public Zi::IOBufPool {
+    zutcp/src/ZutcpAlloc.hh:105:friend inline ZuStringT<"Zutcp.RxAllocator"> ZmHeapID(RxAllocator *);
+    zutcp/src/ZutcpAlloc.hh:106:  using ZmHeap<RxAllocator>::operator new;
+    zutcp/src/ZutcpAlloc.hh:107:  using ZmHeap<RxAllocator>::operator delete;
     zutcp/src/ZutcpAlloc.hh:110:  RxAllocator(Allocator *, unsigned head, unsigned count, unsigned align);
     zpkt/itest/zpktwaketest.cc:124:  auto pool = backend->bufPool(8, 1514); // two queues, four receive slots each
     zpkt/itest/zpktwaketest.cc:131:  params.rxPool = pool;
@@ -17112,7 +17112,7 @@ I’ll verify the AF_XDP allocation and receive path as the reference for DPDK. 
       must interrupt spinning and blocking promptly, including under continuous
       traffic and at the transition into the wait. Internal batches do not cause
       `rx()` to return on their own. The caller owns scheduling and lifecycle retries.
-        - `ZtString` and `ZtArray` can be tagged with a compile-time `ZmNHeapID`
+        - `ZtString` and `ZtArray` can be tagged with a compile-time `ZmHeapID`
         - certain types with specific heap IDs are re-used throughout the framework:
           - `ZeString`: `ZtString` with heap ID for error messages, logs and diagnostics
     
@@ -17624,10 +17624,10 @@ I’ll verify the AF_XDP allocation and receive path as the reference for DPDK. 
     
     // Logical Rx context providers own metadata only and retain the single physical
     // ingress provider. Final returns reach that original pool after stub attachment.
-    struct ZutcpAPI RxAllocator : public ZmNHeap<RxAllocator>, public Zi::IOBufPool {
-    friend inline ZuStringT<"Zutcp.RxAllocator"> ZmNHeapID(RxAllocator *);
-      using ZmNHeap<RxAllocator>::operator new;
-      using ZmNHeap<RxAllocator>::operator delete;
+    struct ZutcpAPI RxAllocator : public ZmHeap<RxAllocator>, public Zi::IOBufPool {
+    friend inline ZuStringT<"Zutcp.RxAllocator"> ZmHeapID(RxAllocator *);
+      using ZmHeap<RxAllocator>::operator new;
+      using ZmHeap<RxAllocator>::operator delete;
       ZmRef<Allocator> ingress;
     
       RxAllocator(Allocator *, unsigned head, unsigned count, unsigned align);
@@ -17638,10 +17638,10 @@ I’ll verify the AF_XDP allocation and receive path as the reference for DPDK. 
     } // namespace Zutcp
     
     #endif /* ZutcpAlloc_HH */
-      public ZmNHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
+      public ZmHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
       public IOBufAllocator {
-    friend inline ZuStringT<"Zi.IOBufPoolAllocator"> ZmNHeapID(IOBufPoolAllocator *);
-      using Heap = ZmNHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
+    friend inline ZuStringT<"Zi.IOBufPoolAllocator"> ZmHeapID(IOBufPoolAllocator *);
+      using Heap = ZmHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
       ZuAssert(
         Type == IOBufType::RxUDP ||
         Type == IOBufType::TxUDP ||
@@ -17899,8 +17899,8 @@ I’ll verify the AF_XDP allocation and receive path as the reference for DPDK. 
     
     using namespace ZuTestUtil;
     
-    struct PlainPool : ZmNHeap<PlainPool>, Zi::IOBufPool {
-    friend inline ZuStringT<"Zpkt.Test.PlainPool"> ZmNHeapID(PlainPool *);
+    struct PlainPool : ZmHeap<PlainPool>, Zi::IOBufPool {
+    friend inline ZuStringT<"Zpkt.Test.PlainPool"> ZmHeapID(PlainPool *);
       uint8_t *alloc() override { return nullptr; }
       void free(uint8_t *) override { }
     };
@@ -18311,19 +18311,19 @@ I also checked my earlier “Rx-only tests” claim: the filter case tests faile
     
     ### Error representation
     ### Storage and capacity
-    - Red Flag: `operator new` overload outside `ZmNHeap`, except for objects
+    - Red Flag: `operator new` overload outside `ZmHeap`, except for objects
       managed by `ZmSingleton` or `ZmSpecific`
       Problem: fixed-size allocations outside `ZmSingleton` and `ZmSpecific`
-      should be trackable with `ZmNHeap`
-      Fix: replace other custom overloads with use of `ZmNHeap`
-    - Red Flag: a module-local object allocator/base class which hides `ZmNHeap` or
+      should be trackable with `ZmHeap`
+      Fix: replace other custom overloads with use of `ZmHeap`
+    - Red Flag: a module-local object allocator/base class which hides `ZmHeap` or
       `ZmVHeap` behind inherited `operator new`.
       Problem: it erases the concrete allocation size and heap identity, permits a
       variable-size heap for fixed-size objects, and makes allocation audits miss
       dependents.
-      Fix: each fixed-size concrete type inherits its own `ZmNHeap` specialization
+      Fix: each fixed-size concrete type inherits its own `ZmHeap` specialization
       (first base), with the concrete type as its CRTP argument and a
-      `friend inline ZuStringT<"..."> ZmNHeapID(Type *);` declaration. Do not declare
+      `friend inline ZuStringT<"..."> ZmHeapID(Type *);` declaration. Do not declare
       `operator new`/`operator delete` merely to forward to a heap, and do not
       introduce generic `Object`, `ObjectAlloc`, or equivalent allocation bases.
     - Red Flag: hard-coded capacities such as `16`.
@@ -18809,8 +18809,8 @@ I also checked my earlier “Rx-only tests” claim: the filter case tests faile
     namespace Xdp {
     
     // One kernel ring set per hardware Rx queue, sharing one UMEM registration.
-    struct Queue : public ZmNHeap<Queue> {
-    friend inline ZuStringT<"Zpkt.Queue"> ZmNHeapID(Queue *);
+    struct Queue : public ZmHeap<Queue> {
+    friend inline ZuStringT<"Zpkt.Queue"> ZmHeapID(Queue *);
       using Retirement = KernelRetirement;
       Xsk        socket;
       Retirement    retirement;
@@ -18820,12 +18820,12 @@ I also checked my earlier “Rx-only tests” claim: the filter case tests faile
       ~Queue() { ZmAssert_(socket.fd() < 0); }
     };
     
-    class Instance final : public ZmNHeap<Instance>, public Zpkt::Instance {
-    friend inline ZuStringT<"Zpkt.Instance"> ZmNHeapID(Instance *);
+    class Instance final : public ZmHeap<Instance>, public Zpkt::Instance {
+    friend inline ZuStringT<"Zpkt.Instance"> ZmHeapID(Instance *);
     
     public:
-      using ZmNHeap<Instance>::operator new;
-      using ZmNHeap<Instance>::operator delete;
+      using ZmHeap<Instance>::operator new;
+      using ZmHeap<Instance>::operator delete;
       Instance() = default;
       ~Instance() override {
         ZmAssert_(m_state == Cold || m_state == Closed);
@@ -21287,16 +21287,16 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     zutcp/src/Zutcp_.hh:236:    // until admission; accepted Stack output detaches its backing immediately.
     zutcp/src/Zutcp_.hh:373:  Stack *m_stack = nullptr;
     zutcp/example/zutcpclient.cc:192:  mx.plugin(new Zutcp::Stack{&mx, {.interface = interface, .txSid = 4}});
-    zutcp/src/ZutcpMx.cc:167:class Stack::Connections : public ZmNHeap<Connections> {
+    zutcp/src/ZutcpMx.cc:167:class Stack::Connections : public ZmHeap<Connections> {
     zutcp/src/ZutcpMx.cc:184:  Connections(Stack *stack) : m_stack{stack} { }
     zutcp/src/ZutcpMx.cc:186:  Stack *stack() const { return m_stack; }
     zutcp/src/ZutcpMx.cc:205:  Stack *m_stack;
-    zutcp/src/ZutcpMx.cc:214:class Stack::Connections::Client : public ZmNHeap<Client>, public Zutcp::Client<Client> {
+    zutcp/src/ZutcpMx.cc:214:class Stack::Connections::Client : public ZmHeap<Client>, public Zutcp::Client<Client> {
     zutcp/src/ZutcpMx.cc:220:  bool init(ClientParams params, Stack *stack) {
     zutcp/src/ZutcpMx.cc:226:class Stack::Connections::Cli :
-    zutcp/src/ZutcpMx.cc:286:class Stack::Connections::Listener : public ZmNHeap<Listener>,
+    zutcp/src/ZutcpMx.cc:286:class Stack::Connections::Listener : public ZmHeap<Listener>,
     zutcp/src/ZutcpMx.cc:301:  bool init(ServerParams params, Stack *stack) {
-    zutcp/src/ZutcpMx.cc:342:class Stack::Connections::Srv : public ZmNHeap<Srv>, public SrvCxn<Listener, Srv> {
+    zutcp/src/ZutcpMx.cc:342:class Stack::Connections::Srv : public ZmHeap<Srv>, public SrvCxn<Listener, Srv> {
     zutcp/src/ZutcpMx.cc:372:template <typename P> P Stack::Connections::params() const
     zutcp/src/ZutcpMx.cc:387:Stack::Connections::~Connections()
     zutcp/src/ZutcpMx.cc:393:void Stack::Connections::connect(
@@ -21386,8 +21386,8 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     zutcp/src/ZutcpMx.hh:243:// Cold binding policy shared by Stack and deterministic storage tests. Mutation
     zutcp/src/ZutcpMx.hh:244:// in production is confined to Stack's Rx boundary; this owns no extra registry.
     zutcp/src/ZutcpMx.hh:249:// Scalar timestamp clock; Stack samples it only on Tx using the existing clock.
-    zutcp/src/ZutcpMx.hh:282:class ZutcpAPI Stack : public ZmNHeap<Stack>, public ZiMxPlugin {
-    zutcp/src/ZutcpMx.hh:283:friend inline ZuStringT<"Zutcp.Stack"> ZmNHeapID(Stack *);
+    zutcp/src/ZutcpMx.hh:282:class ZutcpAPI Stack : public ZmHeap<Stack>, public ZiMxPlugin {
+    zutcp/src/ZutcpMx.hh:283:friend inline ZuStringT<"Zutcp.Stack"> ZmHeapID(Stack *);
     zutcp/src/ZutcpMx.hh:286:  Stack(ZiMultiplex *, StackParams);
     zutcp/src/ZutcpMx.hh:287:  ~Stack() override;
     zutcp/example/zutcpserver.cc:170:  mx.plugin(new Zutcp::Stack{&mx, {.interface = interface, .txSid = 4}});
@@ -21540,10 +21540,10 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
       (ZmHashNode<EndpointBinding,
         ZmHashKey<bindingKey, ZmHashHeapID<"Zutcp.Endpoints">>>));
     
-    struct EndpointBindings : public ZmNHeap<EndpointBindings>, public EndpointBindingsBase {
-    friend inline ZuStringT<"Zutcp.EndpointBindings"> ZmNHeapID(EndpointBindings *);
-      using ZmNHeap<EndpointBindings>::operator new;
-      using ZmNHeap<EndpointBindings>::operator delete;
+    struct EndpointBindings : public ZmHeap<EndpointBindings>, public EndpointBindingsBase {
+    friend inline ZuStringT<"Zutcp.EndpointBindings"> ZmHeapID(EndpointBindings *);
+      using ZmHeap<EndpointBindings>::operator new;
+      using ZmHeap<EndpointBindings>::operator delete;
       using EndpointBindingsBase::EndpointBindingsBase;
     };
     
@@ -21600,8 +21600,8 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
       bool congestionControl = true;
     };
     
-    class ZutcpAPI Stack : public ZmNHeap<Stack>, public ZiMxPlugin {
-    friend inline ZuStringT<"Zutcp.Stack"> ZmNHeapID(Stack *);
+    class ZutcpAPI Stack : public ZmHeap<Stack>, public ZiMxPlugin {
+    friend inline ZuStringT<"Zutcp.Stack"> ZmHeapID(Stack *);
     
     public:
       Stack(ZiMultiplex *, StackParams);
@@ -21784,10 +21784,10 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
     
     private:
       using RoutesBase = TupleRoutes<Link_>;
-      struct Routes : public ZmNHeap<Routes>, public RoutesBase {
-      friend inline ZuStringT<"Zutcp.TupleRoutes"> ZmNHeapID(Routes *);
-        using ZmNHeap<Routes>::operator new;
-        using ZmNHeap<Routes>::operator delete;
+      struct Routes : public ZmHeap<Routes>, public RoutesBase {
+      friend inline ZuStringT<"Zutcp.TupleRoutes"> ZmHeapID(Routes *);
+        using ZmHeap<Routes>::operator new;
+        using ZmHeap<Routes>::operator delete;
         using RoutesBase::RoutesBase;
       };
       ZmRef<Routes> m_routes;
@@ -21811,11 +21811,11 @@ I’ll rename `Zutcp::Stack` to `Zutcp::Instance`, update its declarations and c
         ZmHashKey<EndpointLinkKey,
           ZmHashID<"Zutcp.ServerLinks", ZmHashHeapID<"">>>>));
     
-    struct ServerLinkTable : public ZmNHeap<ServerLinkTable>, public ServerLinks {
-    friend inline ZuStringT<"Zutcp.ServerLinkTable"> ZmNHeapID(ServerLinkTable *);
+    struct ServerLinkTable : public ZmHeap<ServerLinkTable>, public ServerLinks {
+    friend inline ZuStringT<"Zutcp.ServerLinkTable"> ZmHeapID(ServerLinkTable *);
       using ServerLinks::ServerLinks;
-      using ZmNHeap<ServerLinkTable>::operator new;
-      using ZmNHeap<ServerLinkTable>::operator delete;
+      using ZmHeap<ServerLinkTable>::operator new;
+      using ZmHeap<ServerLinkTable>::operator delete;
     };
     
     using EndpointDiscFn = ZmFn<void(), ZmFnHeapID<"Zutcp.Endpoint.DiscFn">>;
@@ -22251,7 +22251,7 @@ I’ll rename the related public types and accessor too: `InstanceParams`, `Inst
     index 7a2aeaff..f65dd4f4 100644
     --- a/zutcp/src/ZutcpMx.hh
     +++ b/zutcp/src/ZutcpMx.hh
-    @@ -72,7 +72,7 @@ friend inline ZuStringT<"Zutcp.EndpointBindings"> ZmNHeapID(EndpointBindings *);
+    @@ -72,7 +72,7 @@ friend inline ZuStringT<"Zutcp.EndpointBindings"> ZmHeapID(EndpointBindings *);
        using EndpointBindingsBase::EndpointBindingsBase;
      };
     
@@ -22308,10 +22308,10 @@ I’ll rename the related public types and accessor too: `InstanceParams`, `Inst
        bool congestionControl = true;
      };
     
-    -class ZutcpAPI Stack : public ZmNHeap<Stack>, public ZiMxPlugin {
-    -friend inline ZuStringT<"Zutcp.Stack"> ZmNHeapID(Stack *);
-    +class ZutcpAPI Instance : public ZmNHeap<Instance>, public ZiMxPlugin {
-    +friend inline ZuStringT<"Zutcp.Instance"> ZmNHeapID(Instance *);
+    -class ZutcpAPI Stack : public ZmHeap<Stack>, public ZiMxPlugin {
+    -friend inline ZuStringT<"Zutcp.Stack"> ZmHeapID(Stack *);
+    +class ZutcpAPI Instance : public ZmHeap<Instance>, public ZiMxPlugin {
+    +friend inline ZuStringT<"Zutcp.Instance"> ZmHeapID(Instance *);
     
      public:
     -  Stack(ZiMultiplex *, StackParams);
@@ -22674,8 +22674,8 @@ I’ll rename the related public types and accessor too: `InstanceParams`, `Inst
     zutcp/itest/zutcpmxtest.cc:3152:  ZuCHECK(started, "passive tuple fixture must start wildcard listeners and real AF_XDP Stacks");
     ztc/test/ZtcSchemaTest.cc:547:    data.allocStack = uint64_t(0x200000006);
     ztc/test/ZtcSchemaTest.cc:566:      fbo.get<Ztc::ZfField(ThreadTelemetry, allocStack)>() == data.allocStack &&
-    zutcp/itest/zutcpstacktest.cc:56:friend inline ZuStringT<"Zutcp.StackTest.WriterApp"> ZmNHeapID(WriterApp *);
-    zutcp/itest/zutcpstacktest.cc:63:friend inline ZuStringT<"Zutcp.StackTest.Writer"> ZmNHeapID(WriterCxn *);
+    zutcp/itest/zutcpstacktest.cc:56:friend inline ZuStringT<"Zutcp.StackTest.WriterApp"> ZmHeapID(WriterApp *);
+    zutcp/itest/zutcpstacktest.cc:63:friend inline ZuStringT<"Zutcp.StackTest.Writer"> ZmHeapID(WriterCxn *);
     zutcp/itest/zutcpstacktest.cc:321:static void testStack()
     zutcp/itest/zutcpstacktest.cc:323:  ZuTestScopeRT(testStack);
     zutcp/itest/zutcpstacktest.cc:809:  ZmRef<Zutcp::Instance> freshStack = new Zutcp::Instance{&mx,
@@ -23488,19 +23488,19 @@ I’ll resume the implementation review, checking the current code against the a
       array and convert each element to a span only at its use boundary.
     
     ### Storage and capacity
-    - Red Flag: `operator new` overload outside `ZmNHeap`, except for objects
+    - Red Flag: `operator new` overload outside `ZmHeap`, except for objects
       managed by `ZmSingleton` or `ZmSpecific`
       Problem: fixed-size allocations outside `ZmSingleton` and `ZmSpecific`
-      should be trackable with `ZmNHeap`
-      Fix: replace other custom overloads with use of `ZmNHeap`
-    - Red Flag: a module-local object allocator/base class which hides `ZmNHeap` or
+      should be trackable with `ZmHeap`
+      Fix: replace other custom overloads with use of `ZmHeap`
+    - Red Flag: a module-local object allocator/base class which hides `ZmHeap` or
       `ZmVHeap` behind inherited `operator new`.
       Problem: it erases the concrete allocation size and heap identity, permits a
       variable-size heap for fixed-size objects, and makes allocation audits miss
       dependents.
-      Fix: each fixed-size concrete type inherits its own `ZmNHeap` specialization
+      Fix: each fixed-size concrete type inherits its own `ZmHeap` specialization
       (first base), with the concrete type as its CRTP argument and a
-      `friend inline ZuStringT<"..."> ZmNHeapID(Type *);` declaration. Do not declare
+      `friend inline ZuStringT<"..."> ZmHeapID(Type *);` declaration. Do not declare
       `operator new`/`operator delete` merely to forward to a heap, and do not
       introduce generic `Object`, `ObjectAlloc`, or equivalent allocation bases.
     - Red Flag: hard-coded capacities such as `16`.
@@ -23533,17 +23533,17 @@ I’ll resume the implementation review, checking the current code against the a
     ### Heap allocation
     - Red Flag: buffer or queue-node management bypassing optimized Z heap paths.
       Problem: common data-path allocations miss pooling and telemetry.
-      Fix: use `ZmNHeap`-optimized buffer and queue-node management.
+      Fix: use `ZmHeap`-optimized buffer and queue-node management.
     - Amber Flag: heap allocation in hot paths or for scratch state.
       Problem: allocator latency and contention directly hurt tail latency and throughput.
       Fix: use stack scratch such as `ZtScratch` and pass it through callbacks; I/O buffers are the exception, see [I/O ownership and lifecycle](io.md).
-    - Red Flag: heap allocation without `ZmNHeap`, `ZmVHeap`, or `ZmNHeapID`,
+    - Red Flag: heap allocation without `ZmHeap`, `ZmVHeap`, or `ZmHeapID`,
       except for objects managed by `ZmSingleton` or `ZmSpecific`.
       Problem: allocation behavior becomes opaque and loses Z heap telemetry/tuning.
-      Fix: use `ZmNHeap` for fixed-size allocations, `ZmVHeap` for variable-size allocations, and identify allocations with `ZmNHeapID`. Objects managed by `ZmSingleton` or `ZmSpecific` are exempt from heap identification.
+      Fix: use `ZmHeap` for fixed-size allocations, `ZmVHeap` for variable-size allocations, and identify allocations with `ZmHeapID`. Objects managed by `ZmSingleton` or `ZmSpecific` are exempt from heap identification.
     - Red Flag: a fixed-size object type allocated through `ZmVHeap`.
       Problem: a variable-size heap loses fixed-size allocation telemetry and tuning.
-      Fix: use a concrete `ZmNHeap`; reserve `ZmVHeap` for allocations whose size
+      Fix: use a concrete `ZmHeap`; reserve `ZmVHeap` for allocations whose size
       genuinely varies at run time.
     - Amber Flag: separate allocations for object, refcount, and container nodes.
       Problem: fragmented allocation adds memory overhead and pointer chasing.
@@ -25483,14 +25483,14 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     
     // Keep pool objects alive through instance close and final packet return.
     // Freeze the list/count/size while bound. Exhaustion never allocates backing.
-    class BufPool final : public ZmNHeap<BufPool>, public Zi::IOBufPool {
-    friend inline ZuStringT<"Zpkt.Pool"> ZmNHeapID(BufPool *);
+    class BufPool final : public ZmHeap<BufPool>, public Zi::IOBufPool {
+    friend inline ZuStringT<"Zpkt.Pool"> ZmHeapID(BufPool *);
     friend class UMem;
     friend class Instance;
     
     public:
-      using ZmNHeap<BufPool>::operator new;
-      using ZmNHeap<BufPool>::operator delete;
+      using ZmHeap<BufPool>::operator new;
+      using ZmHeap<BufPool>::operator delete;
       BufPool(unsigned count = 0, unsigned size = 0);
       ~BufPool() override;
       BufPool(const BufPool &) = delete;
@@ -25790,8 +25790,8 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
     namespace Xdp {
     
     // One kernel ring set per hardware Rx queue, sharing one UMEM registration.
-    struct Queue : public ZmNHeap<Queue> {
-    friend inline ZuStringT<"Zpkt.Queue"> ZmNHeapID(Queue *);
+    struct Queue : public ZmHeap<Queue> {
+    friend inline ZuStringT<"Zpkt.Queue"> ZmHeapID(Queue *);
       using Retirement = KernelRetirement;
       Xsk        socket;
       Retirement    retirement;
@@ -25801,12 +25801,12 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
       ~Queue() { ZmAssert_(socket.fd() < 0); }
     };
     
-    class Instance final : public ZmNHeap<Instance>, public Zpkt::Instance {
-    friend inline ZuStringT<"Zpkt.Instance"> ZmNHeapID(Instance *);
+    class Instance final : public ZmHeap<Instance>, public Zpkt::Instance {
+    friend inline ZuStringT<"Zpkt.Instance"> ZmHeapID(Instance *);
     
     public:
-      using ZmNHeap<Instance>::operator new;
-      using ZmNHeap<Instance>::operator delete;
+      using ZmHeap<Instance>::operator new;
+      using ZmHeap<Instance>::operator delete;
       Instance() = default;
       ~Instance() override {
         ZmAssert_(m_state == Cold || m_state == Closed);
@@ -26033,10 +26033,10 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
       (ZmHashNode<EndpointBinding,
         ZmHashKey<bindingKey, ZmHashHeapID<"Zutcp.Endpoints">>>));
     
-    struct EndpointBindings : public ZmNHeap<EndpointBindings>, public EndpointBindingsBase {
-    friend inline ZuStringT<"Zutcp.EndpointBindings"> ZmNHeapID(EndpointBindings *);
-      using ZmNHeap<EndpointBindings>::operator new;
-      using ZmNHeap<EndpointBindings>::operator delete;
+    struct EndpointBindings : public ZmHeap<EndpointBindings>, public EndpointBindingsBase {
+    friend inline ZuStringT<"Zutcp.EndpointBindings"> ZmHeapID(EndpointBindings *);
+      using ZmHeap<EndpointBindings>::operator new;
+      using ZmHeap<EndpointBindings>::operator delete;
       using EndpointBindingsBase::EndpointBindingsBase;
     };
     
@@ -29113,10 +29113,10 @@ I’ll run the final readiness review against the updated brief, treating the re
       }
     };
     
-    struct ZutcpAPI Allocator : public ZmNHeap<Allocator>, public AllocatorData {
-    friend inline ZuStringT<"Zutcp.Allocator"> ZmNHeapID(Allocator *);
-      using ZmNHeap<Allocator>::operator new;
-      using ZmNHeap<Allocator>::operator delete;
+    struct ZutcpAPI Allocator : public ZmHeap<Allocator>, public AllocatorData {
+    friend inline ZuStringT<"Zutcp.Allocator"> ZmHeapID(Allocator *);
+      using ZmHeap<Allocator>::operator new;
+      using ZmHeap<Allocator>::operator delete;
     
       using AllocatorData::AllocatorData;
       uint8_t *alloc() override;
@@ -29161,10 +29161,10 @@ I’ll run the final readiness review against the updated brief, treating the re
     
     // Logical Rx context providers own metadata only and retain the single physical
     // ingress provider. Final returns reach that original pool after stub attachment.
-    struct ZutcpAPI RxAllocator : public ZmNHeap<RxAllocator>, public Zi::IOBufPool {
-    friend inline ZuStringT<"Zutcp.RxAllocator"> ZmNHeapID(RxAllocator *);
-      using ZmNHeap<RxAllocator>::operator new;
-      using ZmNHeap<RxAllocator>::operator delete;
+    struct ZutcpAPI RxAllocator : public ZmHeap<RxAllocator>, public Zi::IOBufPool {
+    friend inline ZuStringT<"Zutcp.RxAllocator"> ZmHeapID(RxAllocator *);
+      using ZmHeap<RxAllocator>::operator new;
+      using ZmHeap<RxAllocator>::operator delete;
       ZmRef<Allocator> ingress;
     
       RxAllocator(Allocator *, unsigned head, unsigned count, unsigned align);
@@ -30256,7 +30256,7 @@ I’ll trace the responsibilities of `Hub` and `Instance`, and how `nativeInstan
     $ rg -n '^class .*Hub|^class .*Instance|nativeInstance|class .*Cli|class .*Srv|class Hub|m_instance|dynamic_cast<Instance' zutcp/src/Zutcp.hh zutcp/src/ZutcpMx.hh zutcp/src/ZutcpConnection.hh zutcp/src/ZutcpCliCxn.hh zutcp/src/ZutcpSrvCxn.hh; sed -n '220,310p' zutcp/src/Zutcp.hh; sed -n '345,430p' zutcp/src/Zutcp.hh; sed -n '495,554p' zutcp/src/Zutcp.hh; sed -n '278,345p' zutcp/src/ZutcpMx.hh
     zutcp/src/ZutcpSrvCxn.hh:18:class SrvCxn :
     zutcp/src/ZutcpSrvCxn.hh:282:      if (auto stack = app()->nativeInstance())
-    zutcp/src/ZutcpMx.hh:282:class ZutcpAPI Instance : public ZmNHeap<Instance>, public ZiMxPlugin {
+    zutcp/src/ZutcpMx.hh:282:class ZutcpAPI Instance : public ZmHeap<Instance>, public ZiMxPlugin {
     zutcp/src/ZutcpCliCxn.hh:18:class CliCxn :
     zutcp/src/ZutcpCliCxn.hh:322:    if (auto stack = app()->nativeInstance()) {
     zutcp/src/ZutcpCliCxn.hh:619:      if (auto stack = app()->nativeInstance())
@@ -30271,9 +30271,9 @@ I’ll trace the responsibilities of `Hub` and `Instance`, and how `nativeInstan
     zutcp/src/Zutcp.hh:486:      auto stack = native ? native : dynamic_cast<Instance *>(mx->plugin());
     zutcp/src/Zutcp.hh:508:      m_instance = stack;
     zutcp/src/Zutcp.hh:685:  Instance        *m_instance = nullptr;
-    zutcp/src/Zutcp.hh:715:class App::Cxn : public ZmNHeap<Cxn>, public Zutcp::CliCxn<App, Cxn> {
+    zutcp/src/Zutcp.hh:715:class App::Cxn : public ZmHeap<Cxn>, public Zutcp::CliCxn<App, Cxn> {
     zutcp/src/Zutcp.hh:729:template <typename App_> class Client : public Hub<App_> {
-    zutcp/src/Zutcp.hh:752:class AppCxn : public ZmNHeap<AppCxn>, public Zutcp::SrvCxn<App, AppCxn> {
+    zutcp/src/Zutcp.hh:752:class AppCxn : public ZmHeap<AppCxn>, public Zutcp::SrvCxn<App, AppCxn> {
     zutcp/src/Zutcp.hh:781:friend class SrvCxn;
     zutcp/src/Zutcp.hh:930:    auto stack = this->nativeInstance();
     zutcp/src/Zutcp.hh:941:    if (!link->acceptsLiveTCP(d) && this->nativeInstance()->recoverClosed(d)) return;
@@ -30531,8 +30531,8 @@ I’ll trace the responsibilities of `Hub` and `Instance`, and how `nativeInstan
       bool congestionControl = true;
     };
     
-    class ZutcpAPI Instance : public ZmNHeap<Instance>, public ZiMxPlugin {
-    friend inline ZuStringT<"Zutcp.Instance"> ZmNHeapID(Instance *);
+    class ZutcpAPI Instance : public ZmHeap<Instance>, public ZiMxPlugin {
+    friend inline ZuStringT<"Zutcp.Instance"> ZmHeapID(Instance *);
     
     public:
       Instance(ZiMultiplex *, InstanceParams);
@@ -31177,8 +31177,8 @@ I’ll trace their uses, fold the necessary internal behavior into `Instance`, a
     
     // This owns native application lifetimes. Association callbacks navigate the
     // existing Connection pointer; the lists are cold ownership/iteration state.
-    class Instance::Connections : public ZmNHeap<Connections> {
-    friend inline ZuStringT<"Zutcp.Mx.Connections"> ZmNHeapID(Connections *);
+    class Instance::Connections : public ZmHeap<Connections> {
+    friend inline ZuStringT<"Zutcp.Mx.Connections"> ZmHeapID(Connections *);
     public:
       class Client;
       class Cli;
@@ -31224,11 +31224,11 @@ I’ll trace their uses, fold the necessary internal behavior into `Instance`, a
       Done m_done;
     };
     
-    class Instance::Connections::Client : public ZmNHeap<Client>, public Zutcp::Client<Client> {
-    friend inline ZuStringT<"Zutcp.Mx.Client"> ZmNHeapID(Client *);
+    class Instance::Connections::Client : public ZmHeap<Client>, public Zutcp::Client<Client> {
+    friend inline ZuStringT<"Zutcp.Mx.Client"> ZmHeapID(Client *);
     public:
-      using ZmNHeap<Client>::operator new;
-      using ZmNHeap<Client>::operator delete;
+      using ZmHeap<Client>::operator new;
+      using ZmHeap<Client>::operator delete;
       bool ioActive() const { return mx(); }
       bool init(ClientParams params, Instance *stack) {
         return init_(ZuMv(params),
@@ -31237,15 +31237,15 @@ I’ll trace their uses, fold the necessary internal behavior into `Instance`, a
     };
     
     class Instance::Connections::Cli :
-      public ZmNHeap<Cli>, public CliLinks, public CliCxn<Client, Cli> {
-    friend inline ZuStringT<"Zutcp.Mx.CliCxn"> ZmNHeapID(Cli *);
+      public ZmHeap<Cli>, public CliLinks, public CliCxn<Client, Cli> {
+    friend inline ZuStringT<"Zutcp.Mx.CliCxn"> ZmHeapID(Cli *);
     friend class Connections;
       using Base = CliCxn<Client, Cli>;
     public:
       using State = Base::Base;
       using Base::connectReserved;
-      using ZmNHeap<Cli>::operator new;
-      using ZmNHeap<Cli>::operator delete;
+      using ZmHeap<Cli>::operator new;
+      using ZmHeap<Cli>::operator delete;
       Cli(Connections *owner, ZiConnectFn connected, ZiFailFn fail,
         ZiSockAddr local, Zi::IOBufAllocator *allocator, ZiCxnOptions options)
       : Base{owner->client()}, m_owner{owner}, m_connected{ZuMv(connected)},
@@ -31283,11 +31283,11 @@ I’ll trace their uses, fold the necessary internal behavior into `Instance`, a
     struct App : public Zutcp::Server<App, AppCxn> {
       ZmRef<AppCxn> accepted(const Zutcp::InitialInfo &);
     };
-    class AppCxn : public ZmNHeap<AppCxn>, public Zutcp::SrvCxn<App, AppCxn> {
-    friend inline ZuStringT<"App.Cxn"> ZmNHeapID(AppCxn *);
+    class AppCxn : public ZmHeap<AppCxn>, public Zutcp::SrvCxn<App, AppCxn> {
+    friend inline ZuStringT<"App.Cxn"> ZmHeapID(AppCxn *);
     public:
-      using ZmNHeap<AppCxn>::operator new;
-      using ZmNHeap<AppCxn>::operator delete;
+      using ZmHeap<AppCxn>::operator new;
+      using ZmHeap<AppCxn>::operator delete;
       AppCxn(App *);
       // Rx: consume bytes, then retire their credit. Tx: writer_()/send_().
       int process(Zutcp::Reader &reader);
@@ -31465,13 +31465,13 @@ I’ll trace their uses, fold the necessary internal behavior into `Instance`, a
       bool m_closing = false, m_stopping = false, m_stopped = false, m_finalQueued = false;
     };
     
-    class Instance::Connections::Srv : public ZmNHeap<Srv>, public SrvCxn<Listener, Srv> {
-    friend inline ZuStringT<"Zutcp.Mx.SrvCxn"> ZmNHeapID(Srv *);
+    class Instance::Connections::Srv : public ZmHeap<Srv>, public SrvCxn<Listener, Srv> {
+    friend inline ZuStringT<"Zutcp.Mx.SrvCxn"> ZmHeapID(Srv *);
       using Base = SrvCxn<Listener, Srv>;
     public:
       using State = Base::Base;
-      using ZmNHeap<Srv>::operator new;
-      using ZmNHeap<Srv>::operator delete;
+      using ZmHeap<Srv>::operator new;
+      using ZmHeap<Srv>::operator delete;
       Srv(Listener *listener, ZiCxnInfo info) : Base{listener}, m_info{ZuMv(info)} {
         listener->objectAdded();
       }
@@ -31928,14 +31928,14 @@ I’ll trace their uses, fold the necessary internal behavior into `Instance`, a
       bool m_transient = false, m_finishing = false, m_peer = false;
     };
     
-    class Instance::Connections::Listener : public ZmNHeap<Listener>,
+    class Instance::Connections::Listener : public ZmHeap<Listener>,
       public ListenerLinks, public Server<Listener, Srv> {
-    friend inline ZuStringT<"Zutcp.Mx.Listener"> ZmNHeapID(Listener *);
+    friend inline ZuStringT<"Zutcp.Mx.Listener"> ZmHeapID(Listener *);
     friend class Connections;
       using Base = Server<Listener, Srv>;
     public:
-      using ZmNHeap<Listener>::operator new;
-      using ZmNHeap<Listener>::operator delete;
+      using ZmHeap<Listener>::operator new;
+      using ZmHeap<Listener>::operator delete;
       Listener(Connections *owner, ZiListenFn listening, ZiFailFn fail, ZiConnectFn accept,
         ZiSockAddr local, unsigned count, Zi::IOBufAllocator *allocator, ZiCxnOptions options)
       : m_owner{owner}, m_listening{ZuMv(listening)}, m_fail{ZuMv(fail)},
@@ -31956,7 +31956,7 @@ I’ll trace their uses, fold the necessary internal behavior into `Instance`, a
         Zi::IOBufAllocator *allocator, ZiCxnOptions options) {
         m_accept = ZuMv(accept);
         m_allocator = allocator;
-    zutcp/example/zutcpclient.cc:29:class App : public ZmNHeap<App>, public Zutcp::Client<App> {
+    zutcp/example/zutcpclient.cc:29:class App : public ZmHeap<App>, public Zutcp::Client<App> {
     zutcp/itest/zutcpapptest.cc:79:struct ClientApp : public AppIO::Client<ClientApp> {
     zutcp/itest/zutcpapptest.cc:108:struct ServerApp : public AppIO::Server<ServerApp> {
      M TODO.md
@@ -32286,11 +32286,11 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
     };
     
     using PendingIndex = ZmHashKV<ClosedTupleKey, PendingInitial, ZmHashHeapID<"Zutcp.Pending">>;
-    struct PendingTable : public ZmNHeap<PendingTable>, public PendingIndex {
-    friend inline ZuStringT<"Zutcp.PendingTable"> ZmNHeapID(PendingTable *);
+    struct PendingTable : public ZmHeap<PendingTable>, public PendingIndex {
+    friend inline ZuStringT<"Zutcp.PendingTable"> ZmHeapID(PendingTable *);
       using PendingIndex::PendingIndex;
-      using ZmNHeap<PendingTable>::operator new;
-      using ZmNHeap<PendingTable>::operator delete;
+      using ZmHeap<PendingTable>::operator new;
+      using ZmHeap<PendingTable>::operator delete;
     };
     
     } // namespace Zutcp_
@@ -32402,10 +32402,10 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
 ## Activity
 
     $ sed -n '30,85p' zutcp/example/zutcpclient.cc; sed -n '15,65p' zutcp/example/zutcpserver.cc; rg -n '^template.*class|^class|^struct|^using.*Params|#include' zutcp/src/Zutcp.hh | tail -n 28; sed -n '1,110p' zutcp/itest/zutcpapptest.cc; rg -n 'Zutcp::|HubParams|ClientParams|ServerParams' zutcp/util/zutcppair.cc zutcp/bench/zutcpbench.cc zfix/bench/zfixbench.cc | head -n 35
-    friend inline ZuStringT<"Zutcp.Example.ClientApp"> ZmNHeapID(App *);
+    friend inline ZuStringT<"Zutcp.Example.ClientApp"> ZmHeapID(App *);
     public:
-      using ZmNHeap<App>::operator new;
-      using ZmNHeap<App>::operator delete;
+      using ZmHeap<App>::operator new;
+      using ZmHeap<App>::operator delete;
       class Cxn;
       bool tfo() const { return m_tfo; }
       bool earlyData(Cxn *);
@@ -32434,13 +32434,13 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
       ZmAtomic<unsigned>    m_error = 0;
     };
     
-    class App::Cxn : public ZmNHeap<App::Cxn>,
+    class App::Cxn : public ZmHeap<App::Cxn>,
       public Zutcp::CliCxn<App, App::Cxn> {
-    friend inline ZuStringT<"Zutcp.Example.CliCxn"> ZmNHeapID(Cxn *);
+    friend inline ZuStringT<"Zutcp.Example.CliCxn"> ZmHeapID(Cxn *);
       using Base = Zutcp::CliCxn<App, App::Cxn>;
     public:
-      using ZmNHeap<Cxn>::operator new;
-      using ZmNHeap<Cxn>::operator delete;
+      using ZmHeap<Cxn>::operator new;
+      using ZmHeap<Cxn>::operator delete;
       Cxn(App *app, unsigned tfoID = 0) : Base{app}, m_tfoID{tfoID} {
         txErrorFn(ZiTxErrorFn{[](ZeException &e) {
           ZiLOG(Error, "zutcpclient", ([e](auto &out) { out << "transmit error: " << e; }));
@@ -32464,11 +32464,11 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
     #include <zof/Zutcp.hh>
     
     class AppCxn;
-    class App : public ZmNHeap<App>, public Zutcp::Server<App, AppCxn> {
-    friend inline ZuStringT<"Zutcp.Example.ServerApp"> ZmNHeapID(App *);
+    class App : public ZmHeap<App>, public Zutcp::Server<App, AppCxn> {
+    friend inline ZuStringT<"Zutcp.Example.ServerApp"> ZmHeapID(App *);
     public:
-      using ZmNHeap<App>::operator new;
-      using ZmNHeap<App>::operator delete;
+      using ZmHeap<App>::operator new;
+      using ZmHeap<App>::operator delete;
       bool tfo() const { return m_tfo; }
       uint32_t maxEarlyData(AppCxn *) { return m_tfo && m_service ? 400 : 0; }
       bool allowEarlyStream(AppCxn *, uint64_t, bool) { return m_tfo && m_allowEarly; }
@@ -32508,7 +32508,7 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
       alignas(Zm::CacheLineSize) unsigned m_nextCxn = 0; // Rx
     };
     
-    class AppCxn : public ZmNHeap<AppCxn>, public Zutcp::SrvCxn<App, AppCxn> {
+    class AppCxn : public ZmHeap<AppCxn>, public Zutcp::SrvCxn<App, AppCxn> {
     64:#include <zof/ZutcpMx.hh>
     65:#include <zof/ZutcpTypes.hh>
     66:#include <zof/ZutcpBuf.hh>
@@ -32520,7 +32520,7 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
     72:#include <zof/ZutcpSock.hh>
     73:#include <zof/ZutcpDiag.hh>
     77:struct PendingInitial {
-    85:struct PendingTable : public ZmNHeap<PendingTable>, public PendingIndex {
+    85:struct PendingTable : public ZmHeap<PendingTable>, public PendingIndex {
     101:struct InitialInfo {
     123:#include <zof/Zutcp_.hh>
     131:class HubParams {
@@ -32528,11 +32528,11 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
     256:using ServerParams = HubParams;
     258:template <typename App_> class Hub :
     714:struct App : public Zutcp::Client<App> { class Cxn; };
-    715:class App::Cxn : public ZmNHeap<Cxn>, public Zutcp::CliCxn<App, Cxn> {
+    715:class App::Cxn : public ZmHeap<Cxn>, public Zutcp::CliCxn<App, Cxn> {
     729:template <typename App_> class Client : public Hub<App_> {
     748:class AppCxn;
     749:struct App : public Zutcp::Server<App, AppCxn> {
-    752:class AppCxn : public ZmNHeap<AppCxn>, public Zutcp::SrvCxn<App, AppCxn> {
+    752:class AppCxn : public ZmHeap<AppCxn>, public Zutcp::SrvCxn<App, AppCxn> {
     764:template <typename App_, typename Link_> class Server :
     1123:#include <zof/ZutcpConnection.hh>
     1124:#include <zof/ZutcpCliCxn.hh>
@@ -32622,11 +32622,11 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
       unsigned reconnFreq() const { return 0; }
     };
     
-    struct ClientApp::Link : public ZmNHeap<Link>, public AppIO::CliLink<ClientApp, Link> {
-    friend inline ZuStringT<"Zutcp.App.Client"> ZmNHeapID(Link *);
+    struct ClientApp::Link : public ZmHeap<Link>, public AppIO::CliLink<ClientApp, Link> {
+    friend inline ZuStringT<"Zutcp.App.Client"> ZmHeapID(Link *);
       using Base = AppIO::CliLink<ClientApp, Link>;
-      using ZmNHeap<Link>::operator new;
-      using ZmNHeap<Link>::operator delete;
+      using ZmHeap<Link>::operator new;
+      using ZmHeap<Link>::operator delete;
       Link(ClientApp *app) : Base{app} { }
       void connected(AppIO::Connected info) {
         ::connected(this, info);
@@ -32658,15 +32658,15 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
     zutcp/bench/zutcpbench.cc:230:      m_instance = new Zutcp::Instance{this,
     zutcp/bench/zutcpbench.cc:234:      Zutcp::InstanceConfig settings;
     zutcp/bench/zutcpbench.cc:341:  Zutcp::Instance    *m_instance = nullptr; // owned by the existing plugin binding
-    zutcp/util/zutcppair.cc:62:class ClientApp : public ZmNHeap<ClientApp>, public Zutcp::Client<ClientApp> {
+    zutcp/util/zutcppair.cc:62:class ClientApp : public ZmHeap<ClientApp>, public Zutcp::Client<ClientApp> {
     zutcp/util/zutcppair.cc:87:  public Zutcp::CliCxn<ClientApp, ClientApp::Cxn> {
     zutcp/util/zutcppair.cc:89:  using Base = Zutcp::CliCxn<ClientApp, Cxn>;
     zutcp/util/zutcppair.cc:95:  void connected(Zutcp::Connected) {
     zutcp/util/zutcppair.cc:144:  int process(Zutcp::Reader &reader) {
-    zutcp/util/zutcppair.cc:206:class ServerApp : public ZmNHeap<ServerApp>, public Zutcp::Server<ServerApp, ServerCxn> {
+    zutcp/util/zutcppair.cc:206:class ServerApp : public ZmHeap<ServerApp>, public Zutcp::Server<ServerApp, ServerCxn> {
     zutcp/util/zutcppair.cc:208:  using Base = Zutcp::Server<ServerApp, ServerCxn>;
     zutcp/util/zutcppair.cc:216:  ZmRef<ServerCxn> accepted(const Zutcp::InitialInfo &);
-    zutcp/util/zutcppair.cc:245:class ServerCxn : public ZmNHeap<ServerCxn>, public Zutcp::SrvCxn<ServerApp, ServerCxn> {
+    zutcp/util/zutcppair.cc:245:class ServerCxn : public ZmHeap<ServerCxn>, public Zutcp::SrvCxn<ServerApp, ServerCxn> {
     zutcp/util/zutcppair.cc:247:  using Base = Zutcp::SrvCxn<ServerApp, ServerCxn>;
     zutcp/util/zutcppair.cc:253:  void connected(Zutcp::Connected) {
     zutcp/util/zutcppair.cc:263:      Zutcp::ClosedTuple indexed;
@@ -32761,11 +32761,11 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
     
     #include "ZutcpTestAlloc.hh"
     
-    class TestApp : public ZmNHeap<TestApp>, public Zutcp::Hub<TestApp> {
-    friend inline ZuStringT<"Zutcp.ConnectionFixture.TestApp"> ZmNHeapID(TestApp *);
+    class TestApp : public ZmHeap<TestApp>, public Zutcp::Hub<TestApp> {
+    friend inline ZuStringT<"Zutcp.ConnectionFixture.TestApp"> ZmHeapID(TestApp *);
     public:
-      using ZmNHeap<TestApp>::operator new;
-      using ZmNHeap<TestApp>::operator delete;
+      using ZmHeap<TestApp>::operator new;
+      using ZmHeap<TestApp>::operator delete;
       Zi::IOBufAllocator *dataTxAllocator() const { return Zutcp::inlineAllocator(); }
       TestApp() {
         ZiAssert(init(Zutcp::HubParams{&m_mx}.maxData(16)), "Zutcp", (),
@@ -32783,13 +32783,13 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
       ZiMultiplex m_mx;
     };
     
-    class TestConnection : public ZmNHeap<TestConnection>,
+    class TestConnection : public ZmHeap<TestConnection>,
       public Zutcp::Connection<TestApp, TestConnection, Zutcp::TxBufAlloc<>> {
-    friend ZuStringT<"Zutcp.ConnectionTest"> ZmNHeapID(TestConnection *);
+    friend ZuStringT<"Zutcp.ConnectionTest"> ZmHeapID(TestConnection *);
       using Base = Zutcp::Connection<TestApp, TestConnection, Zutcp::TxBufAlloc<>>;
     public:
-      using ZmNHeap<TestConnection>::operator new;
-      using ZmNHeap<TestConnection>::operator delete;
+      using ZmHeap<TestConnection>::operator new;
+      using ZmHeap<TestConnection>::operator delete;
       TestConnection(TestApp *app) : Base{app} { configLocalParams(app); }
       int process(Zutcp::Reader &) { return 0; }
       bool flushTx() { return false; }
@@ -33010,8 +33010,8 @@ I’ll write `zutcp_repair3.md` as a repair plan to complete before DPDK, with t
       bool congestionControl = true;
     };
     
-    class ZutcpAPI Instance : public ZmNHeap<Instance>, public ZiMxPlugin {
-    friend inline ZuStringT<"Zutcp.Instance"> ZmNHeapID(Instance *);
+    class ZutcpAPI Instance : public ZmHeap<Instance>, public ZiMxPlugin {
+    friend inline ZuStringT<"Zutcp.Instance"> ZmHeapID(Instance *);
     rg: zi/src/ZiCxnOptions.hh: No such file or directory (os error 2)
     ✓ • 0ms
 
@@ -34156,10 +34156,10 @@ I’ll read the repaired Zutcp implementation, reconcile the DPDK plan with its 
       (ZmHashNode<EndpointBinding,
         ZmHashKey<bindingKey, ZmHashHeapID<"Zutcp.Endpoints">>>));
     
-    struct EndpointBindings : public ZmNHeap<EndpointBindings>, public EndpointBindingsBase {
-    friend inline ZuStringT<"Zutcp.EndpointBindings"> ZmNHeapID(EndpointBindings *);
-      using ZmNHeap<EndpointBindings>::operator new;
-      using ZmNHeap<EndpointBindings>::operator delete;
+    struct EndpointBindings : public ZmHeap<EndpointBindings>, public EndpointBindingsBase {
+    friend inline ZuStringT<"Zutcp.EndpointBindings"> ZmHeapID(EndpointBindings *);
+      using ZmHeap<EndpointBindings>::operator new;
+      using ZmHeap<EndpointBindings>::operator delete;
       using EndpointBindingsBase::EndpointBindingsBase;
     };
     
@@ -34292,10 +34292,10 @@ I’ll read the repaired Zutcp implementation, reconcile the DPDK plan with its 
         (ZmHashNode<ClosedTuple,
           ZmHashKey<closedTupleKey,
         ZmHashShadow<ZmHashLock<ZmNoLock, ZmHashHeapID<"">>>>>));
-      struct Index : public ZmNHeap<Index>, public IndexBase {
-      friend inline ZuStringT<"Zutcp.Closed.Index"> ZmNHeapID(Index *);
-        using ZmNHeap<Index>::operator new;
-        using ZmNHeap<Index>::operator delete;
+      struct Index : public ZmHeap<Index>, public IndexBase {
+      friend inline ZuStringT<"Zutcp.Closed.Index"> ZmHeapID(Index *);
+        using ZmHeap<Index>::operator new;
+        using ZmHeap<Index>::operator delete;
         using IndexBase::IndexBase;
       };
       ZmListDerive(Order, Index::Node,
@@ -34453,8 +34453,8 @@ I’ll read the repaired Zutcp implementation, reconcile the DPDK plan with its 
       bool sackPermitted = true, windowScale = true, timestamps = true, ecn = false;
     };
     
-    class ZutcpAPI Instance : public ZmNHeap<Instance>, public ZiMxPlugin {
-    friend inline ZuStringT<"Zutcp.Instance"> ZmNHeapID(Instance *);
+    class ZutcpAPI Instance : public ZmHeap<Instance>, public ZiMxPlugin {
+    friend inline ZuStringT<"Zutcp.Instance"> ZmHeapID(Instance *);
     friend class ZutcpTest::Instance;
     
     public:
@@ -36895,20 +36895,20 @@ The shared workspace changed during the final checks: the repaired implementatio
 
     $ ls zutcp/src/Zutcp.cc; rg -n 'struct DpdkParams|struct InstanceParams|Instance::Instance|Instance::resolve|Instance::allocator|class .*Instance' zutcp/src/Zutcp.hh zutcp/src/Zutcp.cc; sed -n '72,92p' zutcp/src/Zutcp.hh; sed -n '1,32p' zutcp/src/Makefile.am; rg -n 'ZutcpMx|umbrella' zutcp/README.md concepts_brief.md dpdk_plan.md dpdk_implementation_review_report.md | tail -n 30
     zutcp/src/Zutcp.cc
-    zutcp/src/Zutcp.cc:168:class Instance::Connections : public ZmNHeap<Connections> {
+    zutcp/src/Zutcp.cc:168:class Instance::Connections : public ZmHeap<Connections> {
     zutcp/src/Zutcp.cc:222:class Instance::Connections::Cli :
-    zutcp/src/Zutcp.cc:279:class Instance::Connections::Listener : public ZmNHeap<Listener>, public ZmPolymorph,
-    zutcp/src/Zutcp.cc:341:class Instance::Connections::Srv : public ZmNHeap<Srv>, public Cxn,
+    zutcp/src/Zutcp.cc:279:class Instance::Connections::Listener : public ZmHeap<Listener>, public ZmPolymorph,
+    zutcp/src/Zutcp.cc:341:class Instance::Connections::Srv : public ZmHeap<Srv>, public Cxn,
     zutcp/src/Zutcp.cc:732:Instance::Instance(ZiMultiplex *mx, InstanceParams params)
     zutcp/src/Zutcp.cc:771:Instance::Instance(ZiMultiplex *mx, unsigned mtu, ZmRef<Zi::IOBufPool> ingress,
     zutcp/src/Zutcp.cc:813:Zi::IOBufPool *Instance::allocator(
     zutcp/src/Zutcp.cc:1071:ZuUnion<IPPath, ZeException> Instance::resolve(ZiIP remote, ZiIP local)
     zutcp/src/Zutcp.hh:47:namespace ZutcpTest { class Instance; }
     zutcp/src/Zutcp.hh:276:struct InstanceParams {
-    zutcp/src/Zutcp.hh:304:class ZutcpAPI Instance : public ZmNHeap<Instance>, public ZiMxPlugin {
+    zutcp/src/Zutcp.hh:304:class ZutcpAPI Instance : public ZmHeap<Instance>, public ZiMxPlugin {
     zutcp/src/Zutcp.hh:306:friend class ZutcpTest::Instance;
-      using ZmNHeap<EndpointBindings>::operator new;
-      using ZmNHeap<EndpointBindings>::operator delete;
+      using ZmHeap<EndpointBindings>::operator new;
+      using ZmHeap<EndpointBindings>::operator delete;
       using EndpointBindingsBase::EndpointBindingsBase;
     };
     
@@ -37026,8 +37026,8 @@ The shared workspace changed during the final checks: the repaired implementatio
       bool sackPermitted = true, windowScale = true, timestamps = true, ecn = false;
     };
     
-    class ZutcpAPI Instance : public ZmNHeap<Instance>, public ZiMxPlugin {
-    friend inline ZuStringT<"Zutcp.Instance"> ZmNHeapID(Instance *);
+    class ZutcpAPI Instance : public ZmHeap<Instance>, public ZiMxPlugin {
+    friend inline ZuStringT<"Zutcp.Instance"> ZmHeapID(Instance *);
     friend class ZutcpTest::Instance;
     
     }
@@ -37737,10 +37737,10 @@ I’ll compare the current Zutcp interfaces with the DPDK plan and update the af
       (ZmHashNode<EndpointBinding,
         ZmHashKey<bindingKey, ZmHashHeapID<"Zutcp.Endpoints">>>));
     
-    struct EndpointBindings : public ZmNHeap<EndpointBindings>, public EndpointBindingsBase {
-    friend inline ZuStringT<"Zutcp.EndpointBindings"> ZmNHeapID(EndpointBindings *);
-      using ZmNHeap<EndpointBindings>::operator new;
-      using ZmNHeap<EndpointBindings>::operator delete;
+    struct EndpointBindings : public ZmHeap<EndpointBindings>, public EndpointBindingsBase {
+    friend inline ZuStringT<"Zutcp.EndpointBindings"> ZmHeapID(EndpointBindings *);
+      using ZmHeap<EndpointBindings>::operator new;
+      using ZmHeap<EndpointBindings>::operator delete;
       using EndpointBindingsBase::EndpointBindingsBase;
     };
     
@@ -37798,10 +37798,10 @@ I’ll compare the current Zutcp interfaces with the DPDK plan and update the af
         (ZmHashNode<ClosedTuple,
           ZmHashKey<closedTupleKey,
         ZmHashShadow<ZmHashLock<ZmNoLock, ZmHashHeapID<"">>>>>));
-      struct Index : public ZmNHeap<Index>, public IndexBase {
-      friend inline ZuStringT<"Zutcp.Closed.Index"> ZmNHeapID(Index *);
-        using ZmNHeap<Index>::operator new;
-        using ZmNHeap<Index>::operator delete;
+      struct Index : public ZmHeap<Index>, public IndexBase {
+      friend inline ZuStringT<"Zutcp.Closed.Index"> ZmHeapID(Index *);
+        using ZmHeap<Index>::operator new;
+        using ZmHeap<Index>::operator delete;
         using IndexBase::IndexBase;
       };
       ZmListDerive(Order, Index::Node,
@@ -37868,8 +37868,8 @@ I’ll compare the current Zutcp interfaces with the DPDK plan and update the af
       bool        m_known = false;
     };
     
-    class ZutcpAPI Instance : public ZmNHeap<Instance>, public ZiMxPlugin {
-    friend inline ZuStringT<"Zutcp.Instance"> ZmNHeapID(Instance *);
+    class ZutcpAPI Instance : public ZmHeap<Instance>, public ZiMxPlugin {
+    friend inline ZuStringT<"Zutcp.Instance"> ZmHeapID(Instance *);
     friend class ZutcpTest::Instance;
     
     public:
@@ -38517,10 +38517,10 @@ I’ll compare the current Zutcp interfaces with the DPDK plan and update the af
       }
     };
     
-    struct ZutcpAPI Allocator : public ZmNHeap<Allocator>, public AllocatorData {
-    friend inline ZuStringT<"Zutcp.Allocator"> ZmNHeapID(Allocator *);
-      using ZmNHeap<Allocator>::operator new;
-      using ZmNHeap<Allocator>::operator delete;
+    struct ZutcpAPI Allocator : public ZmHeap<Allocator>, public AllocatorData {
+    friend inline ZuStringT<"Zutcp.Allocator"> ZmHeapID(Allocator *);
+      using ZmHeap<Allocator>::operator new;
+      using ZmHeap<Allocator>::operator delete;
     
       using AllocatorData::AllocatorData;
       uint8_t *alloc() override;
@@ -38565,10 +38565,10 @@ I’ll compare the current Zutcp interfaces with the DPDK plan and update the af
     
     // Logical Rx context providers own metadata only and retain the single physical
     // ingress provider. Final returns reach that original pool after stub attachment.
-    struct ZutcpAPI RxAllocator : public ZmNHeap<RxAllocator>, public Zi::IOBufPool {
-    friend inline ZuStringT<"Zutcp.RxAllocator"> ZmNHeapID(RxAllocator *);
-      using ZmNHeap<RxAllocator>::operator new;
-      using ZmNHeap<RxAllocator>::operator delete;
+    struct ZutcpAPI RxAllocator : public ZmHeap<RxAllocator>, public Zi::IOBufPool {
+    friend inline ZuStringT<"Zutcp.RxAllocator"> ZmHeapID(RxAllocator *);
+      using ZmHeap<RxAllocator>::operator new;
+      using ZmHeap<RxAllocator>::operator delete;
       ZmRef<Allocator> ingress;
     
       RxAllocator(Allocator *, unsigned head, unsigned count, unsigned align);
@@ -38636,8 +38636,8 @@ I’ll compare the current Zutcp interfaces with the DPDK plan and update the af
     
     // Heap-backed registered storage for deterministic protocol fixtures; no XDP
     // socket, link query or Linux interface is involved.
-    struct Pool : ZmNHeap<Pool>, Zi::IOBufPool {
-    friend inline ZuStringT<"Zutcp.Test.Pool"> ZmNHeapID(Pool *);
+    struct Pool : ZmHeap<Pool>, Zi::IOBufPool {
+    friend inline ZuStringT<"Zutcp.Test.Pool"> ZmHeapID(Pool *);
       using Heap = ZmVHeap<"Zutcp.Test.Backing", 2048, 2048, ZiIOBuf_Align>;
       explicit Pool(unsigned n = ZiIOBuf_DefltCount) {
         count = n;
@@ -39726,10 +39726,10 @@ I’ll check the latest Zutcp interfaces and startup, allocation and teardown pa
       (ZmHashNode<EndpointBinding,
         ZmHashKey<bindingKey, ZmHashHeapID<"Zutcp.Endpoints">>>));
     
-    struct EndpointBindings : public ZmNHeap<EndpointBindings>, public EndpointBindingsBase {
-    friend inline ZuStringT<"Zutcp.EndpointBindings"> ZmNHeapID(EndpointBindings *);
-      using ZmNHeap<EndpointBindings>::operator new;
-      using ZmNHeap<EndpointBindings>::operator delete;
+    struct EndpointBindings : public ZmHeap<EndpointBindings>, public EndpointBindingsBase {
+    friend inline ZuStringT<"Zutcp.EndpointBindings"> ZmHeapID(EndpointBindings *);
+      using ZmHeap<EndpointBindings>::operator new;
+      using ZmHeap<EndpointBindings>::operator delete;
       using EndpointBindingsBase::EndpointBindingsBase;
     };
     
@@ -39753,7 +39753,7 @@ I’ll check the latest Zutcp interfaces and startup, allocation and teardown pa
     140:// Tx-owned runtime snapshot, or cold control access while stopped.
     151:// Rx-owned admission snapshot, or cold control access while stopped.
     280:  void resize(unsigned); // stopped, preserve newest records in order
-    333:class ZutcpAPI Instance : public ZmNHeap<Instance>, public ZiMxPlugin {
+    333:class ZutcpAPI Instance : public ZmHeap<Instance>, public ZiMxPlugin {
     340:  explicit Instance(ZiMultiplex *);
     341:  ~Instance() override;
     343:  // Initialize while stopped, before plugin/allocator registration.
@@ -39787,8 +39787,8 @@ I’ll check the latest Zutcp interfaces and startup, allocation and teardown pa
 ## Activity
 
     $ sed -n '333,375p' zutcp/src/Zutcp.hh; sed -n '730,944p' zutcp/src/Zutcp.cc; sed -n '1074,1178p' zutcp/src/Zutcp.cc; sed -n '520,583p' zutcp/src/Zutcp.hh; sed -n '67,107p' zutcp/README.md; sed -n '1,61p' zutcp/util/README.md
-    class ZutcpAPI Instance : public ZmNHeap<Instance>, public ZiMxPlugin {
-    friend inline ZuStringT<"Zutcp.Instance"> ZmNHeapID(Instance *);
+    class ZutcpAPI Instance : public ZmHeap<Instance>, public ZiMxPlugin {
+    friend inline ZuStringT<"Zutcp.Instance"> ZmHeapID(Instance *);
     friend class ZutcpTest::Instance;
     
     public:

@@ -92,19 +92,19 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
   normally `T::instance()`, and route all callers through it. Preserve the
   constructor and cleanup policy. See [Storage and lifetime](framework.md#storage-and-lifetime)
   for the rule for template-dependent singleton types.
-- Red Flag: `operator new` overload outside `ZmNHeap`, except for objects
+- Red Flag: `operator new` overload outside `ZmHeap`, except for objects
   managed by `ZmSingleton` or `ZmSpecific`
   Problem: fixed-size allocations outside `ZmSingleton` and `ZmSpecific`
-  should be trackable with `ZmNHeap`
-  Fix: replace other custom overloads with use of `ZmNHeap`
-- Red Flag: a module-local object allocator/base class which hides `ZmNHeap` or
+  should be trackable with `ZmHeap`
+  Fix: replace other custom overloads with use of `ZmHeap`
+- Red Flag: a module-local object allocator/base class which hides `ZmHeap` or
   `ZmVHeap` behind inherited `operator new`.
   Problem: it erases the concrete allocation size and heap identity, permits a
   variable-size heap for fixed-size objects, and makes allocation audits miss
   dependents.
-  Fix: each fixed-size concrete type inherits its own `ZmNHeap` specialization
+  Fix: each fixed-size concrete type inherits its own `ZmHeap` specialization
   (first base), with the concrete type as its CRTP argument and a
-  `friend inline ZuStringT<"..."> ZmNHeapID(Type *);` declaration. Do not declare
+  `friend inline ZuStringT<"..."> ZmHeapID(Type *);` declaration. Do not declare
   `operator new`/`operator delete` merely to forward to a heap, and do not
   introduce generic `Object`, `ObjectAlloc`, or equivalent allocation bases.
 - Red Flag: hard-coded capacities such as `16`.
@@ -137,17 +137,17 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 ### Heap allocation
 - Red Flag: buffer or queue-node management bypassing optimized Z heap paths.
   Problem: common data-path allocations miss pooling and telemetry.
-  Fix: use `ZmNHeap`-optimized buffer and queue-node management.
+  Fix: use `ZmHeap`-optimized buffer and queue-node management.
 - Amber Flag: heap allocation in hot paths or for scratch state.
   Problem: allocator latency and contention directly hurt tail latency and throughput.
   Fix: use stack scratch such as `ZtScratch` and pass it through callbacks; I/O buffers are the exception, see [I/O ownership and lifecycle](io.md).
-- Red Flag: heap allocation without `ZmNHeap`, `ZmVHeap`, or `ZmNHeapID`,
+- Red Flag: heap allocation without `ZmHeap`, `ZmVHeap`, or `ZmHeapID`,
   except for objects managed by `ZmSingleton` or `ZmSpecific`.
   Problem: allocation behavior becomes opaque and loses Z heap telemetry/tuning.
-  Fix: use `ZmNHeap` for fixed-size allocations, `ZmVHeap` for variable-size allocations, and identify allocations with `ZmNHeapID`. Objects managed by `ZmSingleton` or `ZmSpecific` are exempt from heap identification.
+  Fix: use `ZmHeap` for fixed-size allocations, `ZmVHeap` for variable-size allocations, and identify allocations with `ZmHeapID`. Objects managed by `ZmSingleton` or `ZmSpecific` are exempt from heap identification.
 - Red Flag: a fixed-size object type allocated through `ZmVHeap`.
   Problem: a variable-size heap loses fixed-size allocation telemetry and tuning.
-  Fix: use a concrete `ZmNHeap`; reserve `ZmVHeap` for allocations whose size
+  Fix: use a concrete `ZmHeap`; reserve `ZmVHeap` for allocations whose size
   genuinely varies at run time.
 - Amber Flag: separate allocations for object, refcount, and container nodes.
   Problem: fragmented allocation adds memory overhead and pointer chasing.

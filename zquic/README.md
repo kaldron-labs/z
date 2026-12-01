@@ -43,7 +43,7 @@ diagnostics, and qlog support.
 Initialize the QUIC hub before starting its multiplexer. Hub initialization uses
 `Zquic::pktRxAllocator(mx)` and `Zquic::pktTxAllocator(mx)`, which create and
 register packet allocators through `ZiMultiplex::allocator` on that multiplexer.
-Concrete application links use their own first-base `ZmNHeap<Link>` so cache-line
+Concrete application links use their own first-base `ZmHeap<Link>` so cache-line
 alignment and allocation size match the actual link type; the examples demonstrate
 both policies.
 

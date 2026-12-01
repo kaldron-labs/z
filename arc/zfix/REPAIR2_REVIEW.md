@@ -27,7 +27,7 @@ to Rx before opening transport; stale socket completions are ignored.
 ## State and allocation dispositions
 
 - AdmitRequest is borrowed stack state; synchronous admission allocates nothing.
-  defer() allocates one concrete ZmNHeap/HeapID AdmitReply, retained through a
+  defer() allocates one concrete ZmHeap/HeapID AdmitReply, retained through a
   ZmPolymorph-compatible callback. Its owning Link reference is necessary for
   arbitrary-shard completion. Rx-only done suppresses repeat completions;
   m_admissions counts all outstanding replies, unlike the current ticket.
@@ -48,7 +48,7 @@ to Rx before opening transport; stale socket completions are ignored.
 - Persistent consumer handles reuse the existing application route. The test
   TestState handle is cleared after stop and before hub finalization. Explicit
   cold retirement captures the old handle and validates its acceptance round.
-- NativeCxn has one pointer-sized observer token, named concrete ZmNHeap and no
+- NativeCxn has one pointer-sized observer token, named concrete ZmHeap and no
   second connection registry/generation. Physical-close observer posts before
   native cleanup; only logical stopped callback can finish the workload.
 - Posted data is handles and fixed metadata; no new cross-shard payload/config

@@ -288,8 +288,8 @@ struct DB : public ZdbSagaDB {
   ZdbTable<Transfer> *transfers = nullptr;
 };
 
-struct BalanceTransfer : public ZmNHeap<BalanceTransfer>, public ZdbAnySaga<DB> {
-  friend inline ZuStringT<"Zdb.Example.BalanceTransfer"> ZmNHeapID(BalanceTransfer *);
+struct BalanceTransfer : public ZmHeap<BalanceTransfer>, public ZdbAnySaga<DB> {
+  friend inline ZuStringT<"Zdb.Example.BalanceTransfer"> ZmHeapID(BalanceTransfer *);
 
   using Base = ZdbAnySaga<DB>;
   using Base::db;

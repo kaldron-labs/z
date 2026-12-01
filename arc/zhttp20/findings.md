@@ -72,7 +72,7 @@ before implementation; this report does not authorize speculative repairs.
 7. **Concrete allocations bypass identified Z heaps.** `DiscoveryRequest`
    derives only from `ZmObject` but is allocated with ordinary `new`. HPACK
    and QPACK allocate their `ZmLHash` objects with ordinary `new`; those aliases
-   do not supply concrete `ZmNHeap` specializations. Their table-storage
+   do not supply concrete `ZmHeap` specializations. Their table-storage
    allocation also follows `ZmLHash`'s allocator rather than a
    module-identified heap. Use concrete allocation types and appropriate heap
    identities. See
@@ -284,11 +284,11 @@ major build and test milestone.
   QPACK `Params::detach_()` traversal already uses this order. No additional
   allocation, copy, reference, lookup, or scheduler work is introduced.
 - **Finding 7, fixed-size object subissues — repaired by static review.**
-  `DiscoveryRequest` now inherits `ZmNHeap<DiscoveryRequest>` as its first
+  `DiscoveryRequest` now inherits `ZmHeap<DiscoveryRequest>` as its first
   base and declares its ADL heap ID. Both `discoverH3()` and `resolveH3()`
   allocate this concrete type; its `ZmRef<DiscoveryRequest>` owns deletion.
   HPACK exact/name and QPACK exact/name/section hashes now use concrete
-  `ZmNHeap` derived types, with `ZuPtr` pointing to those concrete types so
+  `ZmHeap` derived types, with `ZuPtr` pointing to those concrete types so
   their deletion paths match allocation. Inheriting each hash constructor
   preserves its configured capacity and hash behavior. This adds five heap
   identities and no additional object allocation, reference, lookup, or post.
@@ -2215,7 +2215,7 @@ failed isolated test; lifecycle synchronization uses the synchronous main-thread
 engine boundary. This regression has not run.
 
 Resolver scheduler objects now allocate through concrete first-base
-ZiResolver_Sched/ZmNHeap with ID ZiResolver.Sched. Both initial configuration and
+ZiResolver_Sched/ZmHeap with ID ZiResolver.Sched. Both initial configuration and
 restart use this type; deletion through the virtual ZmScheduler destructor
 selects the concrete deallocation path. It adds no data members or additional
 allocation. Existing numeric resolve semantics are preserved: numeric resolution

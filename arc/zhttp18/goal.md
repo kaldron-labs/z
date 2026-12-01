@@ -279,7 +279,7 @@ backends. Blocking wrappers remain restricted to appropriate non-I/O callers.
 
 Keep core state inline where public layout can remain lightweight. Opaque
 protocol implementations may use one pooled allocation per enabled hub/pool,
-with existing heap IDs and tuning preserved or explicit new `ZmNHeapID`s.
+with existing heap IDs and tuning preserved or explicit new `ZmHeapID`s.
 Avoid per-call erasure allocations and extra per-packet reference churn.
 Connection and stream storage must track workload/configuration bounds.
 

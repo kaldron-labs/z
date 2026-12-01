@@ -119,7 +119,7 @@ ring when defining a record protocol. For cross-process broadcast see `ZiRing`.
 
 ## Heap tuning
 
-`ZmNHeap<T>` supplies pooled fixed-size object allocation; `ZmVHeap` supplies
+`ZmHeap<T>` supplies pooled fixed-size object allocation; `ZmVHeap` supplies
 variable-size classes. Assign meaningful heap IDs and configure each logical
 partition's reserve before the workload starts. Reserves recycle storage and
 fall back to ordinary allocation when exhausted: they are not admission limits.
@@ -130,7 +130,7 @@ and measurement utilities are exposed by [ZiHeapTune](../zi/README.md#resource-t
 
 ### Heap arena sizing
 
-`ZmNHeap` uses `ZmHeapCacheT` to retain a thread-local pointer to a
+`ZmHeap` uses `ZmHeapCacheT` to retain a thread-local pointer to a
 `ZmHeapCache` arena. The arena owns its atomic local counters and points
 to atomic fallback counters shared by all arenas of the same ID. The arena
 is selected using the calling thread's logical partition. Configuration is
@@ -197,22 +197,22 @@ divide capacity by thread or partition count.
 
 ### Fixed-size object allocation
 
-Inherit `ZmNHeap` with the concrete type and declare its heap ID through ADL:
+Inherit `ZmHeap` with the concrete type and declare its heap ID through ADL:
 
 ```c++
-struct Item : public ZmNHeap<Item> {
-  friend inline ZuStringT<"App.Item"> ZmNHeapID(Item *);
+struct Item : public ZmHeap<Item> {
+  friend inline ZuStringT<"App.Item"> ZmHeapID(Item *);
 
   uint64_t value;
 };
 ```
 
-Declare `friend inline ZuTrue ZmNHeapSharded(Item *);` for partition-local
+Declare `friend inline ZuTrue ZmHeapSharded(Item *);` for partition-local
 allocation and freeing. The default is non-sharded. An omitted ID or an empty
-ID disables recycling and uses ordinary allocation. `ZmNHeapID_<Item>` and
-`ZmNHeapSharded_<Item>` expose the selected metadata.
+ID disables recycling and uses ordinary allocation. `ZmHeapID_<Item>` and
+`ZmHeapSharded_<Item>` expose the selected metadata.
 
-`ZmNHeap<T, false>` declares no allocation operators. Disable the base heap
+`ZmHeap<T, false>` declares no allocation operators. Disable the base heap
 when a derived class supplies its own allocator; shadow nodes use this form.
 
 ### Capacity and fallback allocation
@@ -223,7 +223,7 @@ heap usage.
 
 ### Freeing across partitions
 
-The `ZmNHeap` base class routes `operator new` and `operator delete` through
+The `ZmHeap` base class routes `operator new` and `operator delete` through
 the same cache specialization, including size, alignment, and sharding.
 The freeing thread resolves that specialization's arena for its own logical
 partition.

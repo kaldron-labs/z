@@ -3107,7 +3107,7 @@ Relevant counterparts: [Boost.Container](https://www.boost.org/doc/libs/latest/d
 </thead>
 <tbody>
 <tr valign="top">
-  <td><a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmHeap.hh"><code>ZmHeap</code></a> / <a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmHeap.hh"><code>ZmNHeap</code></a><br>➕ named fixed-block arenas, partitions and telemetry<br>➕ CPU/NUMA-aware reserves<br>➖ reserves can fall back to ordinary allocation</td>
+  <td><a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmHeap.hh"><code>ZmHeap</code></a><br>➕ named fixed-block arenas, partitions and telemetry<br>➕ CPU/NUMA-aware reserves<br>➖ reserves can fall back to ordinary allocation</td>
   <td>Partial: <a href="https://en.cppreference.com/cpp/memory/allocator"><code>std::allocator</code></a>, <a href="https://en.cppreference.com/cpp/memory/synchronized_pool_resource"><code>std::pmr::synchronized_pool_resource</code></a></td>
   <td><a href="https://github.com/boostorg/pool/blob/master/include/boost/pool/pool.hpp">Boost.Pool</a><br>➕ reusable pool allocator vocabulary<br>➖ no equivalent integrated naming/NUMA/telemetry layer</td>
   <td>Partial: <a href="https://github.com/facebook/folly/blob/main/folly/memory/Arena.h"><code>folly::Arena / ThreadCachedArena</code></a></td>

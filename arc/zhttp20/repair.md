@@ -152,7 +152,7 @@ argument, and destruction cannot race any remaining raw-pointer continuation.
 
 ### Finding 7: concrete heap identity
 
-Give `DiscoveryRequest` its own first-base `ZmNHeap` specialization and ADL
+Give `DiscoveryRequest` its own first-base `ZmHeap` specialization and ADL
 heap ID. For dynamically allocated codec hashes, use concrete heap-identified
 types whose CRTP argument and deletion path name the actual allocation type.
 Preserve hash semantics, sizing, and ownership; add no generic allocation base

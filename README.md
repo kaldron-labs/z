@@ -77,7 +77,7 @@ and its statistics feed telemetry. [`ZmList`](https://github.com/kaldron-labs/z/
 framework approach to linked lists and ordered indices (red/black trees).
 
 [`ZmRef`](https://github.com/kaldron-labs/z/blob/main/zm/src/ZmRef.hh) supplies intrusive reference counting; [`ZmFn`](https://github.com/kaldron-labs/z/blob/main/zm/src/ZmFn_.hh) stores a function and
-small context directly, allocating only for larger captures. [`ZmNHeap`](https://github.com/kaldron-labs/z/blob/main/zm/src/ZmHeap.hh) and
+small context directly, allocating only for larger captures. [`ZmHeap`](https://github.com/kaldron-labs/z/blob/main/zm/src/ZmHeap.hh) and
 [`ZmVHeap`](https://github.com/kaldron-labs/z/blob/main/zm/src/ZmVHeap.hh) provide named fixed- and variable-size allocation pools with partition
 and NUMA-aware tuning. [`ZiHeapTune`](https://github.com/kaldron-labs/z/blob/main/zi/src/ZiHeapTune.hh) connects runtime allocation measurements
 to configuration. See [heap sizing](zm/README.md) for the precise capacity model.

@@ -42,7 +42,7 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
   - scratch strings/buffers:
     - `ZtScratch` (macro) - scratch on-stack `ZtArray`/`ZtString` with heap fallback
   - specific-purpose strings:
-    - `ZtString` and `ZtArray` can be tagged with a compile-time `ZmNHeapID`
+    - `ZtString` and `ZtArray` can be tagged with a compile-time `ZmHeapID`
     - certain types with specific heap IDs are re-used throughout the framework:
       - `ZeString`: `ZtString` with heap ID for error messages, logs and diagnostics
 - Reserve `ZuString` and the `_z` suffix for compile-time operations such as
@@ -115,21 +115,21 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
   unrecognized keys is a non-goal.
 
 ### Storage and lifetime
-- Use `ZmNHeap` and `ZmVHeap` to adopt a recycling zero-overhead block allocator, with heap identification, telemetry and configurable tuning
-  - Use `ZmNHeap` for fixed-size concrete types, except objects managed by
+- Use `ZmHeap` and `ZmVHeap` to adopt a recycling zero-overhead block allocator, with heap identification, telemetry and configurable tuning
+  - Use `ZmHeap` for fixed-size concrete types, except objects managed by
     `ZmSingleton` or `ZmSpecific`, which do not require heap identification
     - Inherit the heap directly with the concrete type and tag its ID with ADL:
     ```
-    class X : public ZmNHeap<X> {
-    friend inline ZuStringT<"X"> ZmNHeapID(X *);
+    class X : public ZmHeap<X> {
+    friend inline ZuStringT<"X"> ZmHeapID(X *);
       ...
     };
     ```
-    - Declare `friend inline ZuTrue ZmNHeapSharded(X *);` for sharded heaps.
+    - Declare `friend inline ZuTrue ZmHeapSharded(X *);` for sharded heaps.
     - An omitted or empty ID disables recycling.
   - Use `ZmVHeap` for variable-sized dynamic allocations (strings, etc.)
 - Use `ZtScratch` for stack scratch with heap fallback; ensure the underlying array has appropriate heap identification.
-- Dependents of `ZmNHeap`, `ZmVHeap`, `ZmScratch`, `ZtScratch`, and related
+- Dependents of `ZmHeap`, `ZmVHeap`, `ZmScratch`, `ZtScratch`, and related
   heap or scratch allocators must not check allocation results for `nullptr`
   or use `if (!result)` failure branches. `ZmHeapFail` handles allocation
   failure; it is not a caller concern.
@@ -275,7 +275,7 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 - Z iterators are usually optionally mutable and can delete while iterating.
 - `del()`/`delNode()` usually returns a movable reference to the deleted node/value.
 - Stack container intrusions when one application node participates in multiple containers, example: `ZmCache` has nodes that participate in both an LRU `ZmList` and `ZmHash`.
-- Use `HeapID<"">` to disable inner-container `ZmNHeap` allocation when the full node size is only available at the outermost container.
+- Use `HeapID<"">` to disable inner-container `ZmHeap` allocation when the full node size is only available at the outermost container.
 
 ### Callbacks
 - Use `ZmFn` for type-erased lambdas.
