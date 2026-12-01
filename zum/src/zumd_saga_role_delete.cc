@@ -107,7 +107,7 @@ friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmHeapID(RoleDeleteSaga *);
   }
 
   ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, ZuMv(complete));
+    requestInsert<Fwd>(this, request, ZuMv(complete));
     return {};
   }
 
@@ -248,7 +248,7 @@ friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmHeapID(RoleDeleteSaga *);
     return {};
   }
   ZdbSagaPhase(12, zum.request, Update) {
-    requestComplete(this, {}, updated, ZuMv(complete));
+    requestComplete(this, request, {}, updated, ZuMv(complete));
     return {};
   }
 

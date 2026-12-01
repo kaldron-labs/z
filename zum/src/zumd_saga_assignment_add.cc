@@ -42,7 +42,7 @@ friend inline ZuStringT<"Zum.AssignmentAddSaga"> ZmHeapID(AssignmentAddSaga *);
   }
 
   ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, ZuMv(complete));
+    requestInsert<Fwd>(this, request, ZuMv(complete));
     return {};
   }
 
@@ -106,7 +106,7 @@ friend inline ZuStringT<"Zum.AssignmentAddSaga"> ZmHeapID(AssignmentAddSaga *);
   ZdbSagaPhase(3, zum.request, Update) {
     StringVec ids;
     ids.push(String{} << appID << ':' << userID);
-    requestComplete(this, ZuMv(ids), created, ZuMv(complete));
+    requestComplete(this, request, ZuMv(ids), created, ZuMv(complete));
     return {};
   }
 

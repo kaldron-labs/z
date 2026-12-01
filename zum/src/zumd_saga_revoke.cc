@@ -84,7 +84,7 @@ friend inline ZuStringT<"Zum.RevokeSaga"> ZmHeapID(RevokeSaga *);
   }
 
   ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, ZuMv(complete)); return {};
+    requestInsert<Fwd>(this, request, ZuMv(complete)); return {};
   }
   ZdbSagaRepeatPhase(1, zum.session, Update, sessions.length()) {
     change<Fwd, false>(db()->sessions, sessions, ZuMv(complete)); return {};
@@ -105,7 +105,7 @@ friend inline ZuStringT<"Zum.RevokeSaga"> ZmHeapID(RevokeSaga *);
     change<Fwd, true>(db()->grants, grants, ZuMv(complete)); return {};
   }
   ZdbSagaPhase(7, zum.request, Update) {
-    requestComplete(this, {}, updated, ZuMv(complete)); return {};
+    requestComplete(this, request, {}, updated, ZuMv(complete)); return {};
   }
 
   RevokeSaga() = default;

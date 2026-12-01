@@ -40,7 +40,7 @@ friend inline ZuStringT<"Zum.GrantCleanupSaga"> ZmHeapID(GrantCleanupSaga *);
   }
 
   ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, ZuMv(complete)); return {};
+    requestInsert<Fwd>(this, request, ZuMv(complete)); return {};
   }
   ZdbSagaRepeatPhase(1, zum.grant, Delete, grants.length()) {
     if constexpr (!Fwd) { complete(true); return {}; }
@@ -66,7 +66,7 @@ friend inline ZuStringT<"Zum.GrantCleanupSaga"> ZmHeapID(GrantCleanupSaga *);
     return {};
   }
   ZdbSagaPhase(2, zum.request, Update) {
-    requestComplete(this, {}, updated, ZuMv(complete)); return {};
+    requestComplete(this, request, {}, updated, ZuMv(complete)); return {};
   }
 
   GrantCleanupSaga() = default;

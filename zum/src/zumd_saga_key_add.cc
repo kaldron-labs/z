@@ -44,7 +44,7 @@ friend inline ZuStringT<"Zum.KeyAddSaga"> ZmHeapID(KeyAddSaga *);
   ZumAPI SignKey result() const;
 
   ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, ZuMv(complete));
+    requestInsert<Fwd>(this, request, ZuMv(complete));
     return {};
   }
   ZdbSagaPhase(1, zum.sign_key, Insert) {
@@ -71,7 +71,7 @@ friend inline ZuStringT<"Zum.KeyAddSaga"> ZmHeapID(KeyAddSaga *);
   ZdbSagaPhase(2, zum.request, Update) {
     StringVec ids;
     ids.push(values.id);
-    requestComplete(this, ZuMv(ids), updated, ZuMv(complete));
+    requestComplete(this, request, ZuMv(ids), updated, ZuMv(complete));
     return {};
   }
 

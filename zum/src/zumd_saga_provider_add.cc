@@ -43,7 +43,7 @@ friend inline ZuStringT<"Zum.ProviderAddSaga"> ZmHeapID(ProviderAddSaga *);
   ZumAPI Provider result() const;
 
   ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, ZuMv(complete));
+    requestInsert<Fwd>(this, request, ZuMv(complete));
     return {};
   }
   ZdbSagaPhase(1, zum.provider, Insert) {
@@ -57,7 +57,7 @@ friend inline ZuStringT<"Zum.ProviderAddSaga"> ZmHeapID(ProviderAddSaga *);
   ZdbSagaPhase(3, zum.request, Update) {
     StringVec ids;
     ids.push(String{} << values.id);
-    requestComplete(this, ZuMv(ids), updated, ZuMv(complete));
+    requestComplete(this, request, ZuMv(ids), updated, ZuMv(complete));
     return {};
   }
 

@@ -48,7 +48,7 @@ friend inline ZuStringT<"Zum.ClientAccessStateSaga"> ZmHeapID(ClientAccessStateS
   }
 
   ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, ZuMv(complete));
+    requestInsert<Fwd>(this, request, ZuMv(complete));
     return {};
   }
   ZdbSagaPhase(1, zum.client_access, Update) {
@@ -60,7 +60,7 @@ friend inline ZuStringT<"Zum.ClientAccessStateSaga"> ZmHeapID(ClientAccessStateS
     return {};
   }
   ZdbSagaPhase(3, zum.request, Update) {
-    requestComplete(this, {}, updated, ZuMv(complete));
+    requestComplete(this, request, {}, updated, ZuMv(complete));
     return {};
   }
 

@@ -60,7 +60,7 @@ friend inline ZuStringT<"Zum.AssignmentChangeSaga"> ZmHeapID(AssignmentChangeSag
   bool unchanged() const { return oldRoles == newRoles && oldState == newState; }
 
   ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, ZuMv(complete));
+    requestInsert<Fwd>(this, request, ZuMv(complete));
     return {};
   }
 
@@ -174,7 +174,7 @@ friend inline ZuStringT<"Zum.AssignmentChangeSaga"> ZmHeapID(AssignmentChangeSag
   }
 
   ZdbSagaPhase(5, zum.request, Update) {
-    requestComplete(this, {}, updated, ZuMv(complete));
+    requestComplete(this, request, {}, updated, ZuMv(complete));
     return {};
   }
 

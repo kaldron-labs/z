@@ -43,7 +43,7 @@ friend inline ZuStringT<"Zum.KeyRetireSaga"> ZmHeapID(KeyRetireSaga *);
   ZumAPI unsigned recordError(const SignKey &) const;
 
   ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, ZuMv(complete));
+    requestInsert<Fwd>(this, request, ZuMv(complete));
     return {};
   }
   ZdbSagaPhase(1, zum.sign_key, Update) {
@@ -71,7 +71,7 @@ friend inline ZuStringT<"Zum.KeyRetireSaga"> ZmHeapID(KeyRetireSaga *);
     return {};
   }
   ZdbSagaPhase(2, zum.request, Update) {
-    requestComplete(this, {}, updated, ZuMv(complete));
+    requestComplete(this, request, {}, updated, ZuMv(complete));
     return {};
   }
 

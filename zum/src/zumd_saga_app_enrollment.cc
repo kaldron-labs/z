@@ -46,7 +46,7 @@ friend inline ZuStringT<"Zum.AppEnrollmentSaga"> ZmHeapID(AppEnrollmentSaga *);
   IdemRequest	request;
 
   ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, ZuMv(complete));
+    requestInsert<Fwd>(this, request, ZuMv(complete));
     return {};
   }
 
@@ -249,7 +249,7 @@ friend inline ZuStringT<"Zum.AppEnrollmentSaga"> ZmHeapID(AppEnrollmentSaga *);
     StringVec ids;
     ids.push(String{} << appID);
     ids.push(clientID);
-    requestComplete(this, ZuMv(ids), created, ZuMv(complete));
+    requestComplete(this, request, ZuMv(ids), created, ZuMv(complete));
     return {};
   }
 

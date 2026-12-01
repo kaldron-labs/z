@@ -46,7 +46,7 @@ friend inline ZuStringT<"Zum.ClientAddSaga"> ZmHeapID(ClientAddSaga *);
   ZumAPI Client result() const;
 
   ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, ZuMv(complete));
+    requestInsert<Fwd>(this, request, ZuMv(complete));
     return {};
   }
   ZdbSagaPhase(1, zum.app, Update) {
@@ -68,7 +68,7 @@ friend inline ZuStringT<"Zum.ClientAddSaga"> ZmHeapID(ClientAddSaga *);
   ZdbSagaPhase(5, zum.request, Update) {
     StringVec ids;
     ids.push(values.id);
-    requestComplete(this, ZuMv(ids), updated, ZuMv(complete));
+    requestComplete(this, request, ZuMv(ids), updated, ZuMv(complete));
     return {};
   }
 

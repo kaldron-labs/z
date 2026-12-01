@@ -74,7 +74,7 @@ friend inline ZuStringT<"Zum.UserInviteSaga"> ZmHeapID(UserInviteSaga *);
   }
 
   ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, ZuMv(complete));
+    requestInsert<Fwd>(this, request, ZuMv(complete));
     return {};
   }
   ZdbSagaPhase(1, zum.user, Insert) {
@@ -132,7 +132,7 @@ friend inline ZuStringT<"Zum.UserInviteSaga"> ZmHeapID(UserInviteSaga *);
   ZdbSagaPhase(7, zum.request, Update) {
     StringVec ids;
     ids.push(String{} << values.id);
-    requestComplete(this, ZuMv(ids), updated, ZuMv(complete));
+    requestComplete(this, request, ZuMv(ids), updated, ZuMv(complete));
     return {};
   }
 

@@ -167,7 +167,7 @@ friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *)
   }
 
   ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, ZuMv(complete));
+    requestInsert<Fwd>(this, request, ZuMv(complete));
     return {};
   }
 
@@ -268,7 +268,7 @@ friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *)
   ZdbSagaPhase(19, zum.request, Update) {
     StringVec ids;
     ids.push(String{} << before.id);
-    requestComplete(this, ZuMv(ids),
+    requestComplete(this, request, ZuMv(ids),
       before.version == after.version ? request.created : after.updated,
       ZuMv(complete));
     return {};

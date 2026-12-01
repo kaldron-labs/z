@@ -47,7 +47,7 @@ friend inline ZuStringT<"Zum.UserEditSaga"> ZmHeapID(UserEditSaga *);
   ZumAPI unsigned userError(const User &) const;
 
   ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, ZuMv(complete));
+    requestInsert<Fwd>(this, request, ZuMv(complete));
     return {};
   }
   ZdbSagaPhase(1, zum.user, Update) {
@@ -98,7 +98,7 @@ friend inline ZuStringT<"Zum.UserEditSaga"> ZmHeapID(UserEditSaga *);
     return {};
   }
   ZdbSagaPhase(3, zum.request, Update) {
-    requestComplete(this, {}, updated, ZuMv(complete));
+    requestComplete(this, request, {}, updated, ZuMv(complete));
     return {};
   }
 

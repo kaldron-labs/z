@@ -7,7 +7,7 @@ zumd_saga_names = \
 	admin_access_state role_map_delete role_map_put policy_put client_access_put \
 	admin_access_put provider_add role_add user_invite client_add key_add revoke \
 	grant_cleanup session_cleanup refresh_cleanup app_cleanup consent_code \
-	key_binding secret_rekey ssf_delivery_add
+	key_binding secret_rekey ssf_delivery_add request
 zumd_saga_objects = \
 	$(addprefix $(zumd_objdir)/zumd-zumd_saga_,$(addsuffix .$(OBJEXT),$(zumd_saga_names))) \
 	$(zumd_objdir)/zumd-zumd_saga_catalog.$(OBJEXT) \

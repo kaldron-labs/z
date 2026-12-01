@@ -52,9 +52,9 @@ friend inline ZuStringT<"Zum.RecoveryStartSaga"> ZmHeapID(RecoveryStartSaga *);
     if constexpr (Fwd) {
       validate([this, complete = ZuMv(complete)](bool ok) mutable {
 	if (!ok) { complete(false); return; }
-	requestInsert<Fwd>(this, ZuMv(complete));
+	requestInsert<Fwd>(this, request, ZuMv(complete));
       });
-    } else requestInsert<Fwd>(this, ZuMv(complete));
+    } else requestInsert<Fwd>(this, request, ZuMv(complete));
     return {};
   }
   ZdbSagaPhase(1, zum.user, Update) {
@@ -166,7 +166,7 @@ friend inline ZuStringT<"Zum.RecoveryStartSaga"> ZmHeapID(RecoveryStartSaga *);
     return {};
   }
   ZdbSagaPhase(5, zum.request, Update) {
-    requestComplete(this, {}, created, ZuMv(complete));
+    requestComplete(this, request, {}, created, ZuMv(complete));
     return {};
   }
 
