@@ -164,14 +164,17 @@ static bool certificate(Context &server, const Ztls::PK::Key &key)
   auto cert = X509_new();
   if (!cert) return false;
   ZuGuard cleanup{[cert]() { X509_free(cert); }};
-  auto	  name = X509_get_subject_name(cert);
+  auto name = X509_NAME_new();
+  if (!name) return false;
+  ZuGuard freeName{[name]() { X509_NAME_free(name); }};
   if (X509_set_version(cert, 2) != 1 || ASN1_INTEGER_set(X509_get_serialNumber(cert), 1) != 1 ||
     !X509_gmtime_adj(X509_getm_notBefore(cert), -60) ||
     !X509_gmtime_adj(X509_getm_notAfter(cert), 3600) ||
     X509_NAME_add_entry_by_txt(
       name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char *>("localhost"), -1, -1,
       0) != 1 ||
-    X509_set_issuer_name(cert, name) != 1 || X509_set_pubkey(cert, key.get()) != 1 ||
+    X509_set_subject_name(cert, name) != 1 || X509_set_issuer_name(cert, name) != 1 ||
+    X509_set_pubkey(cert, key.get()) != 1 ||
     X509_sign(cert, key.get(), EVP_sha256()) <= 0)
     return false;
   auto length = i2d_X509(cert, nullptr);
