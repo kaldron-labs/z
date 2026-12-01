@@ -3,7 +3,9 @@ import os
 
 def main():
     suffixes = (".h", ".hh", ".c", ".cc", ".fbs", ".sql")
-    for directory, _, files in os.walk("."):
+    excluded_dirs = {"build", "review_context"}
+    for directory, subdirs, files in os.walk("."):
+        subdirs[:] = [name for name in subdirs if name not in excluded_dirs]
         for name in files:
             if name.endswith(suffixes):
                 path = os.path.join(directory, name)
