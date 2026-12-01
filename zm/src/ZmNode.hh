@@ -53,9 +53,8 @@ public:
   using T = T_;
   static constexpr auto KeyAxor = KeyAxor_;
   static constexpr auto ValAxor = ValAxor_;
-  using U = ZuDecay<T>;
-  using Impl = ZuIf<ZuIsSame<Impl_, void>{}, ZmNode_, Impl_>;
-  using Ext = NodeExt<Impl>;
+  using Data_ = ZuDecay<T>;
+  using Ext = NodeExt<ZuIf<ZuIsSame<Impl_, void>{}, ZmNode_, Impl_>>;
 
   ZmNode_() = default;
   ZmNode_(const ZmNode_ &) = default;
@@ -63,7 +62,7 @@ public:
   ZmNode_(ZmNode_ &&) = default;
   ZmNode_ &operator =(ZmNode_ &&) = default;
   template <typename ...Args,
-    decltype(U(ZuDeclVal<Args &&>()...), int()) = 0>
+    decltype(Data_(ZuDeclVal<Args &&>()...), int()) = 0>
   ZmNode_(Args &&...args) : m_data{ZuFwd<Args>(args)...} { }
   template <typename Arg>
   ZmNode_ &operator =(Arg &&arg) {
@@ -78,14 +77,14 @@ public:
 
   ZuInline decltype(auto) key() const & { return KeyAxor(data()); }
   ZuInline decltype(auto) key() & { return KeyAxor(data()); }
-  ZuInline decltype(auto) key() && { return KeyAxor(data()); }
+  ZuInline decltype(auto) key() && { return KeyAxor(ZuMv(*this).data()); }
 
   ZuInline decltype(auto) val() const & { return ValAxor(data()); }
   ZuInline decltype(auto) val() & { return ValAxor(data()); }
-  ZuInline decltype(auto) val() && { return ValAxor(data()); }
+  ZuInline decltype(auto) val() && { return ValAxor(ZuMv(*this).data()); }
 
 private:
-  U	m_data;
+  Data_	m_data;
 };
 
 // node derives from type
@@ -127,8 +126,7 @@ public:
   static constexpr auto KeyAxor = KeyAxor_;
   static constexpr auto ValAxor = ValAxor_;
   using U = ZuDecay<T>;
-  using Impl = ZuIf<ZuIsSame<Impl_, void>{}, ZmNode_, Impl_>;
-  using Ext = NodeExt<Impl>;
+  using Ext = NodeExt<ZuIf<ZuIsSame<Impl_, void>{}, ZmNode_, Impl_>>;
 
   virtual ~ZmNode_() = default;
 
@@ -140,11 +138,11 @@ public:
 
   ZuInline decltype(auto) key() const & { return KeyAxor(data()); }
   ZuInline decltype(auto) key() & { return KeyAxor(data()); }
-  ZuInline decltype(auto) key() && { return KeyAxor(data()); }
+  ZuInline decltype(auto) key() && { return KeyAxor(ZuMv(*this).data()); }
 
   ZuInline decltype(auto) val() const & { return ValAxor(data()); }
   ZuInline decltype(auto) val() & { return ValAxor(data()); }
-  ZuInline decltype(auto) val() && { return ValAxor(data()); }
+  ZuInline decltype(auto) val() && { return ValAxor(ZuMv(*this).data()); }
 };
 
 template <

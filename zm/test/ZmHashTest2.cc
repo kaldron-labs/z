@@ -46,6 +46,13 @@ ZuAssert((ZuIsSame<OrdersExplicit::NodeMvRef, Orders::NodeMvRef>{}));
 ZuAssert((sizeof(Orders::Node) == sizeof(OrdersDefault::Node)));
 ZuAssert((alignof(Orders::Node) == alignof(OrdersDefault::Node)));
 
+using ValueNode = ZmHash<int>::Node;
+using IntrusiveNode = ZmHash<Order, ZmHashNode<Order>>::Node;
+ZuAssert((ZuIsSame<decltype(ZuDeclVal<ValueNode &&>().key()), int &&>{}));
+ZuAssert((ZuIsSame<decltype(ZuDeclVal<ValueNode &&>().val()), int &&>{}));
+ZuAssert((ZuIsSame<decltype(ZuDeclVal<IntrusiveNode &&>().key()), Order &&>{}));
+ZuAssert((ZuIsSame<decltype(ZuDeclVal<IntrusiveNode &&>().val()), Order &&>{}));
+
 static void concurrentCount()
 {
   ZuTestScope(concurrentCount);
