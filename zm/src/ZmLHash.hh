@@ -27,6 +27,7 @@
 #include <zof/ZuTuple.hh>
 #include <zof/ZuArrayFn.hh>
 #include <zof/ZuAssert.hh>
+#include <zof/ZuDerive.hh>
 
 #include <zof/ZmNoLock.hh>
 #include <zof/ZmAtomic.hh>
@@ -138,16 +139,16 @@ struct alignas(T) ZmLHash_Data {
   union { T v; };
 };
 
-template <typename T, typename NTP, typename Impl> class ZmLHash;
+template <typename T, typename NTP, typename Impl, typename Node> class ZmLHash;
 
-template <typename T, typename NTP, typename Impl>
+template <typename T, typename NTP, typename Impl, typename Node>
 struct ZmLHash_Impl { using Type = Impl; };
-template <typename T, typename NTP>
-struct ZmLHash_Impl<T, NTP, void> { using Type = ZmLHash<T, NTP, void>; };
+template <typename T, typename NTP, typename Node>
+struct ZmLHash_Impl<T, NTP, void, Node> { using Type = ZmLHash<T, NTP, void, Node>; };
 
 template <typename T_, auto KeyAxor, auto ValAxor>
 class ZmLHash_Node {
-template <typename, typename, typename> friend class ZmLHash;
+template <typename, typename, typename, typename> friend class ZmLHash;
 template <typename, typename, typename, unsigned> friend class ZmLHash_;
 
 public:
@@ -249,6 +250,12 @@ private:
   uint32_t	m_u = 0;
 };
 
+template <typename T, typename NTP>
+using ZmLHash_Slot = ZmLHash_Node<T, NTP::KeyAxor, NTP::ValAxor>;
+
+template <typename T, typename NTP, typename Node>
+using ZmLHash_SlotT = ZuIf<ZuIsSame<Node, void>{}, ZmLHash_Slot<T, NTP>, Node>;
+
 template <
   typename Hash, typename NTP,
   bool Local = NTP::Local, bool Static = bool(NTP::Static)>
@@ -330,17 +337,8 @@ private:
 };
 
 // statically allocated hash table base class
-template <typename Hash, typename T, typename NTP, unsigned Static>
+template <typename Hash, typename NTP, typename Node, unsigned Static>
 class ZmLHash_ : public ZmLHash__<Hash, NTP> {
-  using Base = ZmLHash__<Hash, NTP>;
-  static constexpr auto KeyAxor = NTP::KeyAxor;
-  static constexpr auto ValAxor = NTP::ValAxor;
-  using Key = ZuRDecay<decltype(KeyAxor(ZuDeclVal<const T &>()))>;
-  using Val = ZuRDecay<decltype(ValAxor(ZuDeclVal<const T &>()))>;
-  using Cmp = NTP::template CmpT<Key>;
-  using ValCmp = NTP::template ValCmpT<Val>;
-  using HashFn = NTP::template HashFnT<Key>;
-  using Node = ZmLHash_Node<T, KeyAxor, ValAxor>;
   using Ops = ZmLHash_Ops<Node>;
 
 public:
@@ -358,17 +356,13 @@ protected:
 };
 
 // dynamically allocated hash table base class
-template <class Hash, typename T, typename NTP>
-class ZmLHash_<Hash, T, NTP, 0> : public ZmLHash__<Hash, NTP> {
+template <typename Hash, typename NTP, typename Node>
+class ZmLHash_<Hash, NTP, Node, 0> : public ZmLHash__<Hash, NTP> {
   using Base = ZmLHash__<Hash, NTP>;
+  using T = Node::T;
   static constexpr auto KeyAxor = NTP::KeyAxor;
-  static constexpr auto ValAxor = NTP::ValAxor;
   using Key = ZuRDecay<decltype(KeyAxor(ZuDeclVal<const T &>()))>;
-  using Val = ZuRDecay<decltype(ValAxor(ZuDeclVal<const T &>()))>;
-  using Cmp = NTP::template CmpT<Key>;
-  using ValCmp = NTP::template ValCmpT<Val>;
   using HashFn = NTP::template HashFnT<Key>;
-  using Node = ZmLHash_Node<T, KeyAxor, ValAxor>;
   using Ops = ZmLHash_Ops<Node>;
   enum { Local = NTP::Local };
 
@@ -419,15 +413,18 @@ protected:
   Node	 		*m_table = nullptr;
 };
 
-template <typename T_, typename NTP = ZmLHash_Defaults, typename Impl_ = void>
+template <
+  typename T_, typename NTP = ZmLHash_Defaults,
+  typename Impl_ = void, typename Node_ = void>
 class ZmLHash : public ZmLHash_<
-  typename ZmLHash_Impl<T_, NTP, Impl_>::Type, T_, NTP, NTP::Static> {
+  typename ZmLHash_Impl<T_, NTP, Impl_, Node_>::Type,
+  NTP, ZmLHash_SlotT<T_, NTP, Node_>, NTP::Static> {
 template <typename, typename, typename, unsigned> friend class ZmLHash_;
 
-friend class ZmLHash__<typename ZmLHash_Impl<T_, NTP, Impl_>::Type, NTP>;
+friend class ZmLHash__<typename ZmLHash_Impl<T_, NTP, Impl_, Node_>::Type, NTP>;
 
-  using Impl = ZmLHash_Impl<T_, NTP, Impl_>::Type;
-  using Base = ZmLHash_<Impl, T_, NTP, NTP::Static>;
+  using Impl = ZmLHash_Impl<T_, NTP, Impl_, Node_>::Type;
+  using Base = ZmLHash_<Impl, NTP, ZmLHash_SlotT<T_, NTP, Node_>, NTP::Static>;
 
 public:
   using T = T_;
@@ -448,7 +445,7 @@ public:
   using Guard = ZmGuard<Lock>;
   using ReadGuard = ZmReadGuard<Lock>;
 
-  using Node = ZmLHash_Node<T, KeyAxor, ValAxor>;
+  using Node = ZmLHash_SlotT<T, NTP, Node_>;
   using Ops = ZmLHash_Ops<Node>;
 
 private:
@@ -1262,18 +1259,23 @@ using ZmLHashKV =
 
 #define ZmLHashDerive(Name, T_, ...) \
   ZuDerive(Name ## _NTP, (__VA_ARGS__)); \
-  ZuDerive(Name, (ZmLHash<ZuPP_Strip(T_), Name ## _NTP, Name>));
+  struct Name ## _Node : public ZmLHash_Slot<ZuPP_Strip(T_), Name ## _NTP> { }; \
+  ZuDerive(Name, (ZmLHash<ZuPP_Strip(T_), Name ## _NTP, Name, Name ## _Node>));
 
 #define ZmLHashDeriveT_4(Args, Name, T_, NTP) \
   ZuPP_PfxTypename(Args) ZuDerive(Name ## _NTP, NTP); \
+  ZuPP_PfxTypename(Args) struct Name ## _Node : public \
+    ZmLHash_Slot<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>> { }; \
   ZuPP_PfxTypename(Args) ZuDerive(Name, \
     (ZmLHash<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
-      Name<ZuPP_Strip(Args)>>));
+      Name<ZuPP_Strip(Args)>, Name ## _Node<ZuPP_Strip(Args)>>));
 #define ZmLHashDeriveT_5(Args, XArgs, Name, T_, NTP) \
   ZuPP_PfxTypename(Args) ZuDerive(Name ## _NTP, NTP); \
+  ZuPP_PfxTypename(Args) struct Name ## _Node : public \
+    ZmLHash_Slot<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>> { }; \
   ZuPP_PfxTypename((ZuPP_Strip(Args) ZuPP_StripAppend(XArgs))) ZuDerive(Name, \
     (ZmLHash<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
-      Name<ZuPP_Strip(Args) ZuPP_StripAppend(XArgs)>>));
+      Name<ZuPP_Strip(Args) ZuPP_StripAppend(XArgs)>, Name ## _Node<ZuPP_Strip(Args)>>));
 #define ZmLHashDeriveT_N(_0, _1, _2, _3, _4, Fn, ...) Fn
 #define ZmLHashDeriveT(...) \
   ZmLHashDeriveT_N(__VA_ARGS__, \
@@ -1283,8 +1285,10 @@ using ZmLHashKV =
 #define ZmLHashKVDerive(Name, P0_, P1_, ...) \
   ZuDerive(Name ## _NTP, \
     (ZmLHashKeyVal<ZuTupleAxor<0>(), ZuTupleAxor<1>(), __VA_ARGS__>)); \
+  struct Name ## _Node : public ZmLHash_Slot< \
+    ZuTuple<ZuPP_Strip(P0_), ZuPP_Strip(P1_)>, Name ## _NTP> { }; \
   ZuDerive(Name, \
     (ZmLHash<ZuTuple<ZuPP_Strip(P0_), ZuPP_Strip(P1_)>, \
-      Name ## _NTP, Name>));
+      Name ## _NTP, Name, Name ## _Node>));
 
 #endif /* ZmLHash_HH */

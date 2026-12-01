@@ -58,6 +58,9 @@ Individual modules may also provide a `GUIDELINES.md` with library-specific rule
   blocks and allowing nodes to participate in multiple indices.
 - **Compile-time specialization.** CRTP, traits, SFINAE, ADL and named template
   policies select behavior; reflection drives dispatch and serialization.
+- **Symbol bloat mitigation.** Z's `...Derive` macros give template-heavy
+  types short, concrete type IDs that carry through to linker symbols and
+  debugger output. [Type mechanics](docs/framework.md#type-mechanics)
 - **Direct access to data.** Borrow spans, decode mutable input in place, and
   serialize into destination buffers when lifetimes permit. Pooled I/O buffers
   pass by reference through asynchronous operations.

@@ -52,19 +52,8 @@ struct ZmPolyCacheEvict : public NTP {
   enum { Evict = Evict_ };
 };
 
-template <typename T_>
-struct ZmPolyCache_LRUList_NTP : public
-    ZmListNode<T_, ZmListShadow<>> {
-  ZuDerive_(ZmPolyCache_LRUList_NTP, (ZmListNode<T_, ZmListShadow<>>))
-};
-template <typename T_>
-struct ZmPolyCache_LRUList : public
-    ZmList<T_, ZmPolyCache_LRUList_NTP<T_>, void,
-      ZmPolyCache_LRUList<T_>> {
-  using Base = ZmList<T_, ZmPolyCache_LRUList_NTP<T_>, void,
-    ZmPolyCache_LRUList<T_>>;
-  using Base::Base;
-};
+ZmListDeriveT((T_), ZmPolyCache_LRUList, T_, (ZmListNode<T_, ZmListShadow<>>));
+
 template <typename T_>
 struct ZmPolyCache_LRUDisable {
   using Node = T_;
@@ -79,8 +68,14 @@ struct ZmPolyCache_LRUT<T_, true> { using T = ZmPolyCache_LRUList<T_>; };
 template <typename T_>
 struct ZmPolyCache_LRUT<T_, false> { using T = ZmPolyCache_LRUDisable<T_>; };
 
-ZmPolyHashDeriveT((NTP_, LRU_), (T_), ZmPolyCache_Hash,
-  (typename LRU_::Node), (ZmPolyHashLock<ZmNoLock, NTP_>));
+template <typename T, typename NTP>
+using ZmPolyCache_LRUNode = typename ZmPolyCache_LRUT<T, NTP::Evict>::T::Node;
+
+template <typename NTP>
+using ZmPolyCache_HashNTP = ZmPolyHashLock<ZmNoLock, NTP>;
+
+ZmPolyHashDeriveIndexT((T_, NTP_), ZmPolyCache,
+  (ZmPolyCache_LRUNode<T_, NTP_>), (ZmPolyCache_HashNTP<NTP_>))
 
 template <typename Node_, typename HeapID_, bool Sharded_>
 struct ZmPolyCache_FindFn : public ZmFn<void(Node_ *),
@@ -89,25 +84,20 @@ struct ZmPolyCache_FindFn : public ZmFn<void(Node_ *),
     (ZmFn<void(Node_ *),
       ZmFnHeapID<HeapID_{}() + ".FindFn"_z, ZmFnSharded<Sharded_>>>) )
 };
-template <typename FindFn_, typename HeapID_>
-struct ZmPolyCache_FindFnList_NTP : public ZmList_Defaults {
+template <typename HeapID_>
+struct ZmPolyCache_FindListNTP : public ZmList_Defaults {
   using HeapID = HeapID_;
 };
-template <typename FindFn_, typename HeapID_>
-struct ZmPolyCache_FindFnList : public ZmList<
-    FindFn_, ZmPolyCache_FindFnList_NTP<FindFn_, HeapID_>, void,
-    ZmPolyCache_FindFnList<FindFn_, HeapID_>> {
-  using Base = ZmList<
-    FindFn_, ZmPolyCache_FindFnList_NTP<FindFn_, HeapID_>, void,
-    ZmPolyCache_FindFnList<FindFn_, HeapID_>>;
-  using Base::Base;
-};
+ZmListDeriveT((FindFn_, HeapID_), ZmPolyCache_FindFnList, FindFn_,
+  (ZmPolyCache_FindListNTP<HeapID_>));
 
 ZmHashDeriveT((Key_, FindFnList_, HeapID_), ZmPolyCache_LoadHash,
   (ZuTuple<Key_, FindFnList_>),
   (ZmHashKeyVal<ZuTupleAxor<0>(), ZuTupleAxor<1>(), ZmHashHeapID_<HeapID_>>));
 
-template <typename T_, typename NTP = ZmPolyCache_Defaults>
+template <
+  typename T_, typename NTP = ZmPolyCache_Defaults,
+  typename Index = ZmPolyCache_Index<T_, NTP>>
 class ZmPolyCache {
 public:
   using T = T_;
@@ -118,7 +108,7 @@ private:
   using Guard = ZmGuard<Lock>;
   using ReadGuard = ZmReadGuard<Lock>;
   using LRU = ZmPolyCache_LRUT<T, Evict>::T;
-  using PolyHash = ZmPolyCache_Hash<NTP, LRU, T>;
+  using PolyHash = ZmPolyHash<typename LRU::Node, typename Index::NTP, Index>;
 
 public:
   using HeapID = PolyHash::HeapID;
@@ -447,16 +437,26 @@ private:
 
 #define ZmPolyCacheDerive(Name, T_, ...) \
   ZuDerive(Name ## _NTP, (__VA_ARGS__)); \
-  ZuDerive(Name, (ZmPolyCache<ZuPP_Strip(T_), Name ## _NTP>));
+  ZmPolyHashDeriveIndex(Name, (ZmPolyCache_LRUNode<ZuPP_Strip(T_), Name ## _NTP>), \
+    (ZmPolyCache_HashNTP<Name ## _NTP>)) \
+  ZuDerive(Name, (ZmPolyCache<ZuPP_Strip(T_), Name ## _NTP, Name ## _Index>));
 
 #define ZmPolyCacheDeriveT_4(Args, Name, T_, NTP) \
   ZuPP_PfxTypename(Args) ZuDerive(Name ## _NTP, NTP); \
+  ZmPolyHashDeriveIndexT(Args, Name, \
+    (ZmPolyCache_LRUNode<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>>), \
+    (ZmPolyCache_HashNTP<Name ## _NTP<ZuPP_Strip(Args)>>)) \
   ZuPP_PfxTypename(Args) ZuDerive(Name, \
-    (ZmPolyCache<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>>));
+    (ZmPolyCache<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Index<ZuPP_Strip(Args)>>));
 #define ZmPolyCacheDeriveT_5(Args, XArgs, Name, T_, NTP) \
   ZuPP_PfxTypename(Args) ZuDerive(Name ## _NTP, NTP); \
+  ZmPolyHashDeriveIndexT(Args, Name, \
+    (ZmPolyCache_LRUNode<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>>), \
+    (ZmPolyCache_HashNTP<Name ## _NTP<ZuPP_Strip(Args)>>)) \
   ZuPP_PfxTypename((ZuPP_Strip(Args) ZuPP_StripAppend(XArgs))) ZuDerive(Name, \
-    (ZmPolyCache<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>>));
+    (ZmPolyCache<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Index<ZuPP_Strip(Args)>>));
 #define ZmPolyCacheDeriveT_N(_0, _1, _2, _3, _4, Fn, ...) Fn
 #define ZmPolyCacheDeriveT(...) \
   ZmPolyCacheDeriveT_N(__VA_ARGS__, \

@@ -60,6 +60,8 @@ Zfb::AsTable<"zdbtest.fbs.Order"> Zfb_Fmt(Order *);
 
 
 ZdbTableDerive(OrderTable, Order);
+ZuAssert((ZuIsSame<ZdbRow<Order>, OrderTable_Row>{}));
+ZuAssert((ZuIsSame<Zdb_::Cache<Order>::Node, OrderTable_Row>{}));
 
 }
 

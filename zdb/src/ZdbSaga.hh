@@ -67,7 +67,10 @@ class Host;
 class StoreTbl;
 template <typename Impl_> class Table_;
 template <typename T_, typename Impl_ = void> class Table;
-template <typename T> struct Row;
+template <typename T, typename Impl> struct RowBase;
+template <typename T> RowBase<T, void> *ZdbRowType(T *);
+template <typename T>
+using Row = ZuDecay<decltype(*ZdbRowType(ZuDeclVal<T *>()))>;
 
 using SagaID = uint128_t;
 
@@ -241,17 +244,17 @@ public:
 
   template <typename Complete>
   void skip(Complete &&);
-  template <typename T, typename Impl, typename Complete, typename L>
-  void insert(Impl *, ZmRef<Row<T>>, Complete &&, L &&);
-  template <typename KeyIDs_ = ZuSeq<>, typename T, typename Impl,
+  template <typename Impl, typename Complete, typename L>
+  void insert(Impl *, ZmRef<typename Impl::Row>, Complete &&, L &&);
+  template <typename KeyIDs_ = ZuSeq<>, typename Impl,
     typename Complete, typename L>
-  void update(Impl *, ZmRef<Row<T>>, Complete &&, L &&);
+  void update(Impl *, ZmRef<typename Impl::Row>, Complete &&, L &&);
   template <unsigned KeyID, typename KeyIDs_ = ZuSeq<>, typename Impl,
     typename Complete, typename L>
   void findUpd(Impl *, Shard,
     Impl::template Key<KeyID>, Complete &&, L &&);
-  template <typename T, typename Impl, typename Complete, typename L>
-  void del(Impl *, ZmRef<Row<T>>, Complete &&, L &&);
+  template <typename Impl, typename Complete, typename L>
+  void del(Impl *, ZmRef<typename Impl::Row>, Complete &&, L &&);
   template <unsigned KeyID, typename Impl, typename Complete, typename L>
   void findDel(
     Impl *, Shard, Impl::template Key<KeyID>,
@@ -266,14 +269,14 @@ private:
   ZdbAPI void intent_(Shard, UN);
   ZdbAPI void replay_(OpResult::T, Shard);
 
-  template <typename T, typename Impl, typename Call>
-  void insert_(Impl *, Shard, ZmRef<Row<T>>, UN, bool, Call);
-  template <typename KeyIDs_, typename T, typename Impl, typename Call>
-  void update_(Impl *, Shard, ZmRef<Row<T>>, UN, bool, Call);
+  template <typename Impl, typename Call>
+  void insert_(Impl *, Shard, ZmRef<typename Impl::Row>, UN, bool, Call);
+  template <typename KeyIDs_, typename Impl, typename Call>
+  void update_(Impl *, Shard, ZmRef<typename Impl::Row>, UN, bool, Call);
   template <unsigned KeyID, typename KeyIDs_, typename Impl, typename Call>
   void findUpd_(Impl *, Shard, Impl::template Key<KeyID>, Call);
-  template <typename T, typename Impl, typename Call>
-  void del_(Impl *, Shard, ZmRef<Row<T>>, UN, bool, Call);
+  template <typename Impl, typename Call>
+  void del_(Impl *, Shard, ZmRef<typename Impl::Row>, UN, bool, Call);
   template <unsigned KeyID, typename Impl, typename Call>
   void findDel_(Impl *, Shard, Impl::template Key<KeyID>, Call);
 
@@ -379,7 +382,7 @@ struct SagaFindUpdate {
   bool		saved;
   Call		call;
 
-  void operator ()(ZmRef<Row<typename Impl::T>>);
+  void operator ()(ZmRef<typename Impl::Row>);
 };
 
 template <typename Impl, typename Call>
@@ -391,7 +394,7 @@ struct SagaFindDelete {
   bool		saved;
   Call		call;
 
-  void operator ()(ZmRef<Row<typename Impl::T>>);
+  void operator ()(ZmRef<typename Impl::Row>);
 };
 
 struct SagaDriver {

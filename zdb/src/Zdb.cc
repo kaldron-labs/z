@@ -504,7 +504,10 @@ void DB::final()
     }
     m_cxns.clean(); m_hostIndex.clean(); m_hosts->clean(); m_hosts = {};
     // reset tables
-    m_nextSN = 0;
+    {
+      ZmGuard guard{m_snLock};
+      m_nextSN = 0;
+    }
     m_tables.clean();
     m_sagaTable = nullptr;
     m_sagaStepTable = nullptr;
@@ -1967,7 +1970,12 @@ void DB::dbStateRefresh()
   ZmAssert(invoked());
 
   DBState &dbState = m_self->dbState();
-  dbState.updateSN(m_nextSN);
+  SN nextSN;
+  {
+    ZmGuard guard{m_snLock};
+    nextSN = m_nextSN;
+  }
+  dbState.updateSN(nextSN);
   all_([this, &dbState](AnyTable *table) {
     for (Shard i = 0, n = nShards(); i < n; i++)
       dbState.update(table->config().id, i, table->nextUN(i));

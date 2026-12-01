@@ -59,6 +59,7 @@
 #include <zof/ZmEngine.hh>
 #include <zof/ZmPolyCache.hh>
 #include <zof/ZmPLock.hh>
+#include <zof/ZmSpinLock.hh>
 #include <zof/ZmLHash.hh>
 #include <zof/ZmScratch.hh>
 
@@ -87,8 +88,14 @@
 
 #define ZdbTableDerive(Name, T_) \
   struct Name; \
+  struct Name ## _Row; \
   ZuPP_Strip(T_) *ZdbTableModel(Name *); \
   Name *ZdbTableType(ZuPP_Strip(T_) *); \
+  Name ## _Row *ZdbRowType(ZuPP_Strip(T_) *); \
+  struct Name ## _Row : public Zdb_::RowBase<ZuPP_Strip(T_), Name ## _Row> { \
+    using Base = Zdb_::RowBase<ZuPP_Strip(T_), Name ## _Row>; \
+    using Base::Base; \
+  }; \
   ZuDerive(Name, (Zdb_::Table<ZuPP_Strip(T_), Name>))
 
 #if defined(ZDEBUG) && !defined(Zdb_DEBUG)
@@ -557,19 +564,34 @@ private:
   alignas(T) uint8_t	m_data[sizeof(T)];
 };
 
-// typed row cache
-ZmPolyCacheDeriveT((T), Cache, (Row_<T>),
-  (ZmPolyCacheHeapID_<Zdb_HeapID<T>>));
-
-// typed row
+// The primary index stores the row itself. Secondary indexes use the
+// ordinary cache nodes and share the same allocation.
 template <typename T>
-struct Row : public Cache<T>::Node {
-  ZuDerive_(Row, Cache<T>::Node)
+struct CacheNTP : public ZmPolyCacheHeapID_<Zdb_HeapID<T>> { };
+
+template <typename T>
+struct CacheIndex : public ZmPolyCache_Index<Row_<T>, CacheNTP<T>> {
+  using Base = ZmPolyCache_Index<Row_<T>, CacheNTP<T>>;
+  template <unsigned KeyID>
+  using Node = ZuIf<!KeyID, Row<T>, typename Base::template Node<KeyID>>;
+};
+
+template <typename T>
+ZuDerive(Cache, (ZmPolyCache<Row_<T>, CacheNTP<T>, CacheIndex<T>>));
+
+template <typename T, typename Impl_>
+using RowNode = ZmPolyHash_NodeT<CacheIndex<T>, 0, Impl_>::T;
+
+template <typename T, typename Impl_>
+struct RowBase : public RowNode<T, ZuIf<ZuIsSame<Impl_, void>{}, RowBase<T, Impl_>, Impl_>> {
+  using Impl = ZuIf<ZuIsSame<Impl_, void>{}, RowBase, Impl_>;
+  using Base = RowNode<T, Impl>;
+  using Base::Base;
   using Row_<T>::data;	// disambiguate from Node::data
 
   void evict() {
     using Hook = Zdb_EvictHook<T>;
-    if constexpr (!ZuIsSame<void, Hook>{}) Hook::evict(this);
+    if constexpr (!ZuIsSame<void, Hook>{}) Hook::evict(static_cast<Impl *>(this));
     AnyRow::evict();
   }
 };
@@ -981,6 +1003,7 @@ template <typename> friend class Row_;
 public:
   using Impl = Impl_;
   using T = TableModelT<Impl>;
+  using Row = Zdb_::Row<T>;
 
   ZuInline auto impl() { return static_cast<Impl *>(this); }
   ZuInline auto impl() const { return static_cast<const Impl *>(this); }
@@ -1035,7 +1058,7 @@ private:
     auto fbo = Zfb::view<T>(data);
     ZiAssert(fbo, "Zdb",
       (id = this->id()), "bad record data in table " << id, return {});
-    ZmRef<Row<T>> row = new Row<T>(impl(), shard);
+    ZmRef<Row> row = new Row(impl(), shard);
     Zfb::handler(fbo).new_(row->ptr());
     row->init(
       record.get<Msg::ZfField(Record, shard)>(), record.get<Msg::ZfField(Record, un)>(),
@@ -1076,10 +1099,10 @@ private:
     // maintain cache consistency
     if (record.get<Msg::ZfField(Record, vn)>() >= 0) {
       // Primary key is immutable. No load or eviction here.
-      if (ZmRef<Row<T>> row = m_cache[shard].find(ZuStructKey<0>(fbo))) {
+      if (ZmRef<Row> row = m_cache[shard].find(ZuStructKey<0>(fbo))) {
 	if constexpr (KeyIDs::N > 1)
 	  m_cache[shard].template update<ZuTypeTail<1, KeyIDs>>(ZuMv(row),
-	    [fbo](const ZmRef<Row<T>> &row) {
+	    [fbo](const ZmRef<Row> &row) {
 	      Zfb::handler(fbo).update(row->data());
 	    });
 	else
@@ -1258,14 +1281,14 @@ public:
   void evict(Shard shard, const Key<KeyID> &key) {
     ZmAssert(invoked(shard));
 
-    ZmRef<Row<T>> row = m_cache[shard].template del<KeyID>(key);
+    ZmRef<Row> row = m_cache[shard].template del<KeyID>(key);
     if (row) {
       if (row->pinned()) row->unpin();
       evictUN(shard, row->un());
       row->evict();
     }
   }
-  void evict(Row<T> *row) {
+  void evict(Row *row) {
     auto shard = row->shard();
 
     ZmAssert(invoked(shard));
@@ -1281,7 +1304,7 @@ public:
   // - caller ensures supplied data is consistent with an existing durable row
   // - insert lambda(ZdbRow<T> *)
   template <typename L>
-  void insert(ZmRef<Row<T>> row, L &&l) {
+  void insert(ZmRef<Row> row, L &&l) {
     auto shard = row->shard();
 
     ZmAssert(invoked(shard));
@@ -1291,7 +1314,7 @@ public:
   // create new row at an intended UN
   // - lambda(OpResult::T, ZdbRow<T> *, UN)
   template <typename L>
-  void insert(UN un, ZmRef<Row<T>> row, L &&l) {
+  void insert(UN un, ZmRef<Row> row, L &&l) {
     auto shard = row->shard();
 
     ZiAssert(invoked(shard), "Zdb", (shard),
@@ -1301,7 +1324,7 @@ public:
     auto result = cmpUN_(next, un);
     switch (result) {
       case OpResult::Executed: {
-	auto l_ = [&l, next](Row<T> *row_) {
+	auto l_ = [&l, next](Row *row_) {
 	  l(OpResult::Executed, row_, next);
 	};
 	if (!insert_(un, row.ptr(), l_))
@@ -1318,7 +1341,7 @@ public:
 
   // update row
   template <typename KeyIDs_ = ZuSeq<>, typename L>
-  void update(ZmRef<Row<T>> row, L &&l) {
+  void update(ZmRef<Row> row, L &&l) {
     auto shard = row->shard();
 
     ZmAssert(invoked(shard));
@@ -1328,7 +1351,7 @@ public:
   // update row at an intended UN
   // - lambda(OpResult::T, ZdbRow<T> *, UN)
   template <typename KeyIDs_ = ZuSeq<>, typename L>
-  void update(ZmRef<Row<T>> row, UN un, L &&l) {
+  void update(ZmRef<Row> row, UN un, L &&l) {
     auto shard = row->shard();
 
     ZiAssert(invoked(shard), "Zdb", (shard),
@@ -1338,7 +1361,7 @@ public:
     auto result = cmpUN_(next, un);
     switch (result) {
       case OpResult::Executed: {
-	auto l_ = [&l, next](Row<T> *row_) {
+	auto l_ = [&l, next](Row *row_) {
 	  l(OpResult::Executed, row_, next);
 	};
 	if (!update_<KeyIDs_>(un, row.ptr(), l_))
@@ -1356,7 +1379,7 @@ public:
     unsigned KeyID, typename KeyIDs_ = ZuSeq<>, typename L>
   inline void findUpd(Shard shard, Key<KeyID> key, L &&l) {
     findUpd_<KeyID>(shard, ZuMv(key),
-	[this, l = ZuFwd<L>(l)](ZmRef<Row<T>> row) mutable {
+	[this, l = ZuFwd<L>(l)](ZmRef<Row> row) mutable {
 	if (ZuUnlikely(!row)) { l(row.ptr()); return; }
 	update<KeyIDs_>(ZuMv(row), ZuMv(l));
       });
@@ -1377,7 +1400,7 @@ public:
     }
     findUpd_<KeyID>(shard, ZuMv(key),
       [this, shard, un, l = ZuFwd<L>(l)](
-	ZmRef<Row<T>> row) mutable {
+	ZmRef<Row> row) mutable {
 	if (ZuLikely(row)) {
 	  update<KeyIDs_>(ZuMv(row), un, ZuMv(l));
 	  return;
@@ -1393,7 +1416,7 @@ public:
 
   // delete record
   template <typename L>
-  void del(ZmRef<Row<T>> row, L &&l) {
+  void del(ZmRef<Row> row, L &&l) {
     auto shard = row->shard();
 
     ZmAssert(invoked(shard));
@@ -1403,7 +1426,7 @@ public:
   // delete record at an intended UN
   // - lambda(OpResult::T, ZdbRow<T> *, UN)
   template <typename L>
-  void del(ZmRef<Row<T>> row, UN un, L &&l) {
+  void del(ZmRef<Row> row, UN un, L &&l) {
     auto shard = row->shard();
 
     ZiAssert(invoked(shard), "Zdb", (shard),
@@ -1413,7 +1436,7 @@ public:
     auto result = cmpUN_(next, un);
     switch (result) {
       case OpResult::Executed: {
-	auto l_ = [&l, next](Row<T> *row_) {
+	auto l_ = [&l, next](Row *row_) {
 	  l(OpResult::Executed, row_, next);
 	};
 	if (!del_(un, row.ptr(), l_))
@@ -1431,7 +1454,7 @@ public:
   inline void findDel(Shard shard, Key<KeyID> key, L &&l)
   {
     findUpd_<KeyID>(shard, ZuMv(key),
-	[this, l = ZuFwd<L>(l)](ZmRef<Row<T>> row) mutable {
+	[this, l = ZuFwd<L>(l)](ZmRef<Row> row) mutable {
 	if (ZuUnlikely(!row)) { l(row.ptr()); return; }
 	del(ZuMv(row), ZuMv(l));
       });
@@ -1452,7 +1475,7 @@ public:
     }
     findUpd_<KeyID>(shard, ZuMv(key),
       [this, shard, un, l = ZuFwd<L>(l)](
-	ZmRef<Row<T>> row) mutable {
+	ZmRef<Row> row) mutable {
 	if (ZuLikely(row)) {
 	  del(ZuMv(row), un, ZuMv(l));
 	  return;
@@ -1466,7 +1489,7 @@ public:
 
 private:
   template <typename L>
-  bool insert_(UN un, Row<T> *row, L &l) {
+  bool insert_(UN un, Row *row, L &l) {
     if (!row->insert_(un)) return false;
     try {
       l(row);
@@ -1476,7 +1499,7 @@ private:
   }
 
   template <typename KeyIDs_, typename L>
-  bool update_(UN un, Row<T> *row, L &l) {
+  bool update_(UN un, Row *row, L &l) {
     if (!update_(row, un)) return false;
     // keep stale buffers alive until commit or rollback is complete
     auto bufs = ZmScratch(ZmRef<RepBuf<T>>, KeyIDs::N);	// undo buffer
@@ -1500,17 +1523,14 @@ private:
       }
     });
     try {
-      m_cache[shard].template update<KeyIDs_>(row,
-	[&l](Cache<T>::Node *node) {
-	  l(static_cast<Row<T> *>(node));
-	});
+      m_cache[shard].template update<KeyIDs_>(row, [&l](Row *node) { l(node); });
     } catch (...) { abort(); throw; }
     abort();
     return true;
   }
 
   template <typename L>
-  bool del_(UN un, Row<T> *row, L &l) {
+  bool del_(UN un, Row *row, L &l) {
     if (!del_(row, un)) return false;
     // all row keys are being invalidated, need to:
     // - evict from cache
@@ -1573,7 +1593,7 @@ private:
 	break;
       case RowState::Delete:
 	// evictUN() already called from del_()
-	if (m_cache[shard].delNode(static_cast<Row<T> *>(row)))
+	if (m_cache[shard].delNode(static_cast<Row *>(row)))
 	  row->evict();
 	decCount();
 	break;
@@ -1591,7 +1611,7 @@ private:
   }
 
   // low-level update, calls AnyRow::update_()
-  bool update_(Row<T> *row, UN un) {
+  bool update_(Row *row, UN un) {
     auto prevUN = row->un();
     if (!row->update_(un)) return false;
     evictUN(row->shard(), prevUN);
@@ -1599,7 +1619,7 @@ private:
   }
 
   // low-level delete, calls AnyRow::del_()
-  bool del_(Row<T> *row, UN un) {
+  bool del_(Row *row, UN un) {
     auto prevUN = row->un();
     if (!row->del_(un)) return false;
     evictUN(row->shard(), prevUN);
@@ -2195,10 +2215,14 @@ private:
   bool isStandalone() const { return m_standalone; }
 
   // SN
-  SN allocSN() { return m_nextSN++; }
+  SN allocSN() {
+    ZmGuard guard{m_snLock};
+    return m_nextSN++;
+  }
   void recoveredSN(SN sn) {
     if (ZuUnlikely(sn == nullSN())) return;
-    m_nextSN.maximum(sn + 1);
+    ZmGuard guard{m_snLock};
+    if (m_nextSN <= sn) m_nextSN = sn + 1;
   }
 
   // data store
@@ -2226,8 +2250,9 @@ private:
   ZmRef<Hosts>		m_hosts;
   HostIndex		m_hostIndex;
 
-  // SN allocator - atomic
-  ZmAtomic<SN>		m_nextSN = 0;
+  // SN allocator shared by the DB and shard threads
+  ZmSpinLock		m_snLock;
+  SN			m_nextSN = 0;
 
   // DB thread
   Tables		m_tables;
@@ -2411,9 +2436,9 @@ inline void Table_<Impl_>::retrieve(
   AnyTable::retrieve(KeyID, ZuMv(keyBuf), ZuMv(context));
 }
 
-template <typename T_, typename Impl, typename Complete, typename L>
+template <typename Impl, typename Complete, typename L>
 inline void AnySaga__::insert(
-    Impl *table, ZmRef<Row<T_>> row, Complete &&complete, L &&l)
+    Impl *table, ZmRef<typename Impl::Row> row, Complete &&complete, L &&l)
 {
   using Complete_ = ZuDecay<Complete>;
   using Fn = ZuDecay<L>;
@@ -2430,15 +2455,15 @@ inline void AnySaga__::insert(
   UN un = nullUN();
   bool saved = false;
   if (!prepare_(table, shard, SagaOp::Insert, bool(row), un, saved)) {
-    if (row) new (row->ptr()) T_{};
+    if (row) new (row->ptr()) typename Impl::T{};
     return;
   }
   insert_(table, shard, ZuMv(row), un, saved, ZuMv(call));
 }
 
-template <typename T_, typename Impl, typename Call>
+template <typename Impl, typename Call>
 inline void AnySaga__::insert_(
-    Impl *table, Shard shard, ZmRef<Row<T_>> row,
+    Impl *table, Shard shard, ZmRef<typename Impl::Row> row,
     UN un, bool saved, Call call)
 {
   if (!row) {
@@ -2458,14 +2483,14 @@ inline void AnySaga__::insert_(
   }
   OpResult::T result = OpResult::Invalid;
   table->insert(un, row, [this, &call, &result, shard](
-      OpResult::T r, Row<T_> *o, UN) mutable {
+      OpResult::T r, typename Impl::Row *o, UN) mutable {
     result = r;
     if (r != OpResult::Executed) return;
     stepShard(m_step, shard);
     call(o);
   });
   if (result == OpResult::Executed) return;
-  new (row->ptr()) T_{};
+  new (row->ptr()) typename Impl::T{};
   replay_(result, shard);
 }
 
@@ -2479,10 +2504,10 @@ inline void AnySaga__::skip(Complete &&complete)
   ZuFwd<Complete>(complete)(true);
 }
 
-template <typename KeyIDs_, typename T_, typename Impl,
+template <typename KeyIDs_, typename Impl,
   typename Complete, typename L>
 inline void AnySaga__::update(
-    Impl *table, ZmRef<Row<T_>> row, Complete &&complete, L &&l)
+    Impl *table, ZmRef<typename Impl::Row> row, Complete &&complete, L &&l)
 {
   using Complete_ = ZuDecay<Complete>;
   using Fn = ZuDecay<L>;
@@ -2503,9 +2528,9 @@ inline void AnySaga__::update(
   update_<KeyIDs_>(table, shard, ZuMv(row), un, saved, ZuMv(call));
 }
 
-template <typename KeyIDs_, typename T_, typename Impl, typename Call>
+template <typename KeyIDs_, typename Impl, typename Call>
 inline void AnySaga__::update_(
-    Impl *table, Shard shard, ZmRef<Row<T_>> row,
+    Impl *table, Shard shard, ZmRef<typename Impl::Row> row,
     UN un, bool saved, Call call)
 {
   if (!row) {
@@ -2526,7 +2551,7 @@ inline void AnySaga__::update_(
   OpResult::T result = OpResult::Invalid;
   table->template update<KeyIDs_>(row, un, [
     this, &call, &result, shard
-  ](OpResult::T r, Row<T_> *o, UN) mutable {
+  ](OpResult::T r, typename Impl::Row *o, UN) mutable {
     result = r;
     if (r != OpResult::Executed) return;
     stepShard(m_step, shard);
@@ -2581,9 +2606,9 @@ inline void AnySaga__::findUpd_(
       this, table, shard, un, saved, ZuMv(call)});
 }
 
-template <typename T_, typename Impl, typename Complete, typename L>
+template <typename Impl, typename Complete, typename L>
 inline void AnySaga__::del(
-    Impl *table, ZmRef<Row<T_>> row, Complete &&complete, L &&l)
+    Impl *table, ZmRef<typename Impl::Row> row, Complete &&complete, L &&l)
 {
   using Complete_ = ZuDecay<Complete>;
   using Fn = ZuDecay<L>;
@@ -2607,9 +2632,9 @@ inline void AnySaga__::del(
   del_(table, shard, ZuMv(row), un, saved, ZuMv(call));
 }
 
-template <typename T_, typename Impl, typename Call>
+template <typename Impl, typename Call>
 inline void AnySaga__::del_(
-    Impl *table, Shard shard, ZmRef<Row<T_>> row,
+    Impl *table, Shard shard, ZmRef<typename Impl::Row> row,
     UN un, bool saved, Call call)
 {
   if (saved && un == nullUN()) {
@@ -2634,7 +2659,7 @@ inline void AnySaga__::del_(
   }
   OpResult::T result = OpResult::Invalid;
   table->del(row, un, [this, &call, &result, shard](
-      OpResult::T r, Row<T_> *o, UN) mutable {
+      OpResult::T r, typename Impl::Row *o, UN) mutable {
     result = r;
     if (r != OpResult::Executed) return;
     stepShard(m_step, shard);
@@ -2688,7 +2713,7 @@ inline void AnySaga__::findDel_(
 
 template <typename KeyIDs, typename Impl, typename Call>
 inline void SagaFindUpdate<KeyIDs, Impl, Call>::operator ()(
-    ZmRef<Row<typename Impl::T>> row)
+    ZmRef<typename Impl::Row> row)
 {
   if (!saved) {
     UN un_ = nullUN();
@@ -2705,7 +2730,7 @@ inline void SagaFindUpdate<KeyIDs, Impl, Call>::operator ()(
 
 template <typename Impl, typename Call>
 inline void SagaFindDelete<Impl, Call>::operator ()(
-    ZmRef<Row<typename Impl::T>> row)
+    ZmRef<typename Impl::Row> row)
 {
   if (!saved) {
     UN un_ = nullUN();

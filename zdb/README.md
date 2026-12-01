@@ -131,7 +131,10 @@ See the account/transfer types in the example and
 [ZdbTest.hh](test/ZdbTest.hh) for composite keys and grouped indices.
 
 The main application types are `ZdbTable<T>`, `ZdbTblRef<T>`, `ZdbRow<T>`, and
-`ZdbRowRef<T>`. Configure row and buffer heaps through the ADL hooks
+`ZdbRowRef<T>`. Declare `ZdbTableDerive(OrderTable, Order)` alongside the
+model before using those types. This gives the table and row concrete names
+in symbols, and `ZdbRow<Order>` refers to `OrderTable_Row`, the type stored in
+the primary cache index. Configure row and buffer heaps through the ADL hooks
 `ZdbHeapID(T *)`, `ZdbBufSize(T *)`, and `ZdbBufHeapID(T *)` as in the example.
 
 The application chooses the logical shard for each row and must use that same

@@ -61,17 +61,8 @@ struct ZmCacheEvict : public NTP {
   enum { Evict = Evict_ };
 };
 
-template <typename T_>
-struct ZmCache_LRU_NTP : public ZmListNode<T_, ZmListShadow<>> {
-  ZuDerive_(ZmCache_LRU_NTP, (ZmListNode<T_, ZmListShadow<>>))
-};
-template <typename T_>
-struct ZmCache_LRU : public ZmList<
-    T_, ZmCache_LRU_NTP<T_>, void, ZmCache_LRU<T_>> {
-  using Base = ZmList<
-    T_, ZmCache_LRU_NTP<T_>, void, ZmCache_LRU<T_>>;
-  using Base::Base;
-};
+ZmListDeriveT((T_), ZmCache_LRU, T_, (ZmListNode<T_, ZmListShadow<>>));
+
 template <typename T_>
 struct ZmCache_LRUDisable {
   using Node = T_;
@@ -86,8 +77,18 @@ struct ZmCache_LRUT<T_, true> { using T = ZmCache_LRU<T_>; };
 template <typename T_>
 struct ZmCache_LRUT<T_, false> { using T = ZmCache_LRUDisable<T_>; };
 
-ZmHashDeriveT((Node_, NTP_), (T_, LRU_), ZmCache_Hash, Node_,
-  (ZmHashNode<Node_, ZmHashLock<ZmNoLock, NTP_>>));
+template <typename T, typename NTP>
+using ZmCache_LRUNode = typename ZmCache_LRUT<T, NTP::Evict>::T::Node;
+
+template <typename T, typename NTP>
+struct ZmCache_HashNTP :
+    public ZmHashNode<ZmCache_LRUNode<T, NTP>, ZmHashLock<ZmNoLock, NTP>> { };
+
+template <typename T, typename NTP, typename Impl>
+using ZmCache_Node = ZmHash_Node<ZmCache_LRUNode<T, NTP>, ZmCache_HashNTP<T, NTP>, Impl>;
+
+template <typename T, typename NTP>
+ZuDerive(ZmCache_DefaultNode, (ZmCache_Node<T, NTP, ZmCache_DefaultNode<T, NTP>>));
 
 template <typename Node_, typename HeapID_, bool Sharded_>
 struct ZmCache_FindFn : public ZmFn<void(Node_ *),
@@ -96,26 +97,16 @@ struct ZmCache_FindFn : public ZmFn<void(Node_ *),
     (ZmFn<void(Node_ *),
       ZmFnHeapID<HeapID_{}() + ".FindFn"_z, ZmFnSharded<Sharded_>>>) )
 };
-template <typename FindFn_>
-struct ZmCache_FindFnList_NTP : public ZmList_Defaults {
-  ZuDerive_(ZmCache_FindFnList_NTP, ZmList_Defaults)
-};
-template <typename FindFn_>
-struct ZmCache_FindFnList : public ZmList<
-    FindFn_, ZmCache_FindFnList_NTP<FindFn_>, void,
-    ZmCache_FindFnList<FindFn_>> {
-  using Base = ZmList<
-    FindFn_, ZmCache_FindFnList_NTP<FindFn_>, void,
-    ZmCache_FindFnList<FindFn_>>;
-  using Base::Base;
-};
+ZmListDeriveT((FindFn_), ZmCache_FindFnList, FindFn_, ZmList_Defaults);
 
 ZmHashDeriveT((Key_, FindFnList_, HeapID_, Sharded_), ZmCache_LoadHash,
   (ZuTuple<Key_, FindFnList_>),
   (ZmHashKeyVal<ZuTupleAxor<0>(), ZuTupleAxor<1>(),
     ZmHashHeapID_<HeapID_, ZmHashSharded<Sharded_{}>>>));
 
-template <typename T_, typename NTP = ZmCache_Defaults, typename Impl_ = void>
+template <
+  typename T_, typename NTP = ZmCache_Defaults,
+  typename Impl_ = void, typename Node_ = void>
 class ZmCache {
 public:
   using T = T_;
@@ -127,7 +118,8 @@ private:
   using Guard = ZmGuard<Lock>;
   using ReadGuard = ZmReadGuard<Lock>;
   using LRU = ZmCache_LRUT<T, Evict>::T;
-  using Hash = ZmCache_Hash<typename LRU::Node, NTP, T, LRU>;
+  using HashNode = ZuIf<ZuIsSame<Node_, void>{}, ZmCache_DefaultNode<T, NTP>, Node_>;
+  using Hash = ZmHash<typename LRU::Node, ZmCache_HashNTP<T, NTP>, HashNode>;
 
 public:
   using Key = Hash::Key;
@@ -461,18 +453,25 @@ struct ZmCacheKV : public ZmCache<
 
 #define ZmCacheDerive(Name, T_, ...) \
   ZuDerive(Name ## _NTP, (__VA_ARGS__)); \
-  ZuDerive(Name, (ZmCache<ZuPP_Strip(T_), Name ## _NTP, Name>));
+  ZuDerive(Name ## _Node, (ZmCache_Node<ZuPP_Strip(T_), Name ## _NTP, Name ## _Node>)); \
+  ZuDerive(Name, (ZmCache<ZuPP_Strip(T_), Name ## _NTP, Name, Name ## _Node>));
 
 #define ZmCacheDeriveT_4(Args, Name, T_, NTP) \
   ZuPP_PfxTypename(Args) ZuDerive(Name ## _NTP, NTP); \
+  ZuPP_PfxTypename(Args) ZuDerive(Name ## _Node, \
+    (ZmCache_Node<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Node<ZuPP_Strip(Args)>>)); \
   ZuPP_PfxTypename(Args) ZuDerive(Name, \
     (ZmCache<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
-      Name<ZuPP_Strip(Args)>>));
+      Name<ZuPP_Strip(Args)>, Name ## _Node<ZuPP_Strip(Args)>>));
 #define ZmCacheDeriveT_5(Args, XArgs, Name, T_, NTP) \
   ZuPP_PfxTypename(Args) ZuDerive(Name ## _NTP, NTP); \
+  ZuPP_PfxTypename(Args) ZuDerive(Name ## _Node, \
+    (ZmCache_Node<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Node<ZuPP_Strip(Args)>>)); \
   ZuPP_PfxTypename((ZuPP_Strip(Args) ZuPP_StripAppend(XArgs))) ZuDerive(Name, \
     (ZmCache<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
-      Name<ZuPP_Strip(Args) ZuPP_StripAppend(XArgs)>>));
+      Name<ZuPP_Strip(Args) ZuPP_StripAppend(XArgs)>, Name ## _Node<ZuPP_Strip(Args)>>));
 #define ZmCacheDeriveT_N(_0, _1, _2, _3, _4, Fn, ...) Fn
 #define ZmCacheDeriveT(...) \
   ZmCacheDeriveT_N(__VA_ARGS__, \

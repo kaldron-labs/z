@@ -77,6 +77,23 @@ ZuDerive(S, String<16>);
 
 ZmHashKVDerive(Hash, S, int, (ZmHashLock<ZmNoLock>));
 ZmLHashKVDerive(LHash, S, int, ZmLHashLock<ZmNoLock>);
+ZuAssert((ZuIsSame<LHash::Node, LHash_Node>{}));
+
+ZmLHashDeriveT((T_), (Tag_), StaticHash, T_,
+  (ZmLHashLocal<ZmLHashStatic<3>>));
+
+static void testStaticHash()
+{
+  ZuTestScope(testStaticHash);
+  using Table = StaticHash<int, void>;
+  ZuAssert((ZuIsSame<Table::Node, StaticHash_Node<int>>{}));
+  Table table;
+  table.add(17);
+  auto found = table.find(17);
+  ZuCheck(found && *found == 17);
+  table.del(17);
+  ZuCheck(!table.find(17));
+}
 
 template <typename H>
 struct HashAdapter {
@@ -263,4 +280,5 @@ int main(int argc, char **argv)
 
   ZuTestCall_("funcTest<Hash, HashAdapter>", (funcTest<Hash, HashAdapter>));
   ZuTestCall_("funcTest<LHash, LHashAdapter>", (funcTest<LHash, LHashAdapter>));
+  ZuTestCall(testStaticHash);
 }

@@ -104,9 +104,9 @@ Zfb::AsTable<"Zdf.DB.fbs.BlkFloat"> Zfb_Fmt(BlkFloat *);
 
 using BlkDataBuf = ZuArray<uint8_t, BlkSize>;
 
-struct BlkData;
+struct BlkDataTable_Row;
 struct BlkData_Evict { // Zdb evict hook
-  static void evict(ZdbRow<BlkData> *);
+  static void evict(BlkDataTable_Row *);
 };
 struct BlkData {
   BlkOffset		blkOffset;

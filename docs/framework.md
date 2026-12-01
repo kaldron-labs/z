@@ -14,7 +14,22 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
     - at or above `zi`: use `ZiAssert` (logs via `ZiLog` in addition to release build fallback)
 
 ### Type mechanics
-- For complex template aliases, prefer `ZuDerive(x, ([complex template instantiation]))` over `using X = ...`; the explicit type ID reduces compiler/linker symbol lengths and eases debugging.
+- Use the framework's `...Derive` macros to give complex template
+  instantiations concrete type IDs. A `using` alias keeps the original type
+  identity, so its full template arguments can appear in mangled symbols and
+  debugger output wherever the type is used.
+- Prefer the component macro when it exists. For example,
+  `ZmHashDerive(Orders, Order, ZmHash_Defaults)` declares concrete
+  `Orders`, `Orders_NTP`, and `Orders_Node` types. The hash uses
+  `Orders_Node` for storage and exposes it as `Orders::Node`.
+  `ZmCacheDerive`, `ZmPolyCacheDerive`, and `ZmLHashDerive` apply the
+  same pattern to cache nodes, per-index nodes, and table slots.
+  `ZdbTableDerive(OrderTable, Order)` gives the table and its stored row
+  concrete names, with `ZdbRow<Order>` resolving to `OrderTable_Row`.
+- Use `ZuDerive(Name, (Base<Args...>))` for other template-heavy types,
+  or `ZuDerive_` in a class that needs additional members. Pass the
+  concrete types to backing containers and callbacks so the short type IDs
+  carry through to their symbols. [ZuDerive.hh](../zu/src/ZuDerive.hh)
 - Comparisons and sentinels: use `operator *` to detect sentinel null, use `ZuCmp` sentinel logic, and prefer `ZuCmp::cmp` over `operator <=>` because it returns plain `int`.
   - some types have two different sentinel values: zero, and a default-constructed null value
     - `bool operator !()` evaluates "is this false/zero": `!(T(0))` should be `true`

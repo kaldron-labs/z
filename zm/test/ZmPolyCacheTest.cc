@@ -30,6 +30,7 @@ ZuStruct(Foo_,
 
 ZmPolyCacheDerive(Cache, Foo_, ZmPolyCache_Defaults);
 using Foo = Cache::Node;
+ZuAssert((ZuIsSame<Foo, Cache_Node<0>>{}));
 
 void testEmptyIteration()
 {

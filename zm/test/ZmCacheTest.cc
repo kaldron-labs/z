@@ -29,7 +29,8 @@ using CacheNTP = ZmCacheKey<
     ZmCacheHeapID<"ZmCacheTest">>>;
 
 using Cache = ZmCache<ZmRef<Item>, CacheNTP>;
-using CacheNoEvict = ZmCache<ZmRef<Item>, ZmCacheEvict<false, CacheNTP>>;
+ZmCacheDerive(CacheNoEvict, ZmRef<Item>, ZmCacheEvict<false, CacheNTP>);
+ZuAssert((ZuIsSame<CacheNoEvict::Node, CacheNoEvict_Node>{}));
 
 template <typename C>
 static C::Node *mkNode(unsigned id)
