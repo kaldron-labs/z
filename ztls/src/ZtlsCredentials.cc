@@ -10,8 +10,11 @@
 #include <stddef.h>
 #include <limits.h>
 #include <string.h>
+#include <time.h>
+#include <openssl/asn1.h>
 #include <openssl/core_names.h>
 #include <openssl/err.h>
+#include <openssl/opensslv.h>
 #include <openssl/x509v3.h>
 
 #include <zof/ZuBase64.hh>
@@ -190,13 +193,34 @@ ZuUnion<void, ZeException> certStoreLoadWindowsRoots(CertStore *store)
 }
 #endif
 
+static int certTimeCmp(const ASN1_TIME *value, time_t now)
+{
+  // X.509 validity requires seconds and a UTC designator.
+#if OPENSSL_VERSION_PREREQ(4, 1)
+  auto len = ASN1_STRING_get_length(value);
+#else
+  auto len = ASN1_STRING_length(value);
+#endif
+  int type = ASN1_STRING_type(value);
+  if (!((type == V_ASN1_UTCTIME && len == 13) ||
+	(type == V_ASN1_GENERALIZEDTIME && len == 15))) return -2;
+  auto data = ASN1_STRING_get0_data(value);
+  if (data[len - 1] != 'Z') return -2;
+  for (unsigned i = 0; i < len - 1; ++i)
+    if (data[i] < '0' || data[i] > '9') return -2;
+  return ASN1_TIME_cmp_time_t(value, now);
+}
+
 bool certStoreAddCA(CertStore *store, ZuBSpan data)
 {
   if (!store || !store->store) return false;
   X509 *cert = x509DER(data);
   if (!cert) return false;
-  bool ok = X509_cmp_current_time(X509_get0_notBefore(cert)) < 0 &&
-    X509_cmp_current_time(X509_get0_notAfter(cert)) > 0 && X509_check_ca(cert) > 0 &&
+  auto now = time(nullptr);
+  int before = certTimeCmp(X509_get0_notBefore(cert), now);
+  // The validity window includes notBefore and excludes notAfter.
+  bool ok = now != time_t(-1) && (before == -1 || before == 0) &&
+    certTimeCmp(X509_get0_notAfter(cert), now) == 1 && X509_check_ca(cert) > 0 &&
     certStoreAdd(store, cert);
   X509_free(cert);
   return ok;
