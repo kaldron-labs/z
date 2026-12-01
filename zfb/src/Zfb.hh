@@ -1794,19 +1794,20 @@ struct ObjectHandler {
 
   static consteval bool namesUnique() {
     using namespace ZuFieldProp::FB;
-    bool ok = true;
-    ZuUnroll::all<SchemaFields>([&ok]<typename F>() {
-      ZuUnroll::all<SchemaFields>([&ok]<typename G>() {
-	if constexpr (ZuTypeIndex<F, SchemaFields>{} < ZuTypeIndex<G, SchemaFields>{}) {
-	  if (name<F>() == name<G>()) ok = false;
-	  if constexpr (IsUnion<typename F::T>{})
-	    if (name<F>() + "_type"_z == name<G>()) ok = false;
-	  if constexpr (IsUnion<typename G::T>{})
-	    if (name<F>() == name<G>() + "_type"_z) ok = false;
-	}
-      });
+    ZuCSpan names[(SchemaFields::N<<1) + 1];
+    unsigned n = 0;
+    ZuUnroll::all<SchemaFields>([&names, &n]<typename F>() {
+      static constexpr auto field = name<F>();
+      names[n++] = field.cspan();
+      if constexpr (IsUnion<typename F::T>{}) {
+	static constexpr auto tag = field + "_type"_z;
+	names[n++] = tag.cspan();
+      }
     });
-    return ok;
+    for (unsigned i = 0; i < n; ++i)
+      for (unsigned j = 0; j < i; ++j)
+	if (names[i] == names[j]) return false;
+    return true;
   }
   ZuAssert(namesUnique());
 
