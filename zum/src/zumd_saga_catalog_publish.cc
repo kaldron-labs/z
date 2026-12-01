@@ -130,6 +130,22 @@ friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *)
     });
   }
 
+  template <bool Fwd> struct Release {
+    CatalogPublishSaga	*saga;
+    uint64_t		version;
+
+    template <typename Row>
+    void operator ()(Row *row, Zdb_::SagaCompleteFn &&complete) {
+      if (!row) { complete(!Fwd); return; }
+      if (row->data().owner != (Fwd ? saga->id() : uint128_t{0}) ||
+	  row->data().version != version) {
+	complete(false); return;
+      }
+      row->data().owner = Fwd ? uint128_t{0} : saga->id();
+      complete(row->commit());
+    }
+  };
+
   template <bool Fwd, bool Added, typename Table, typename Complete>
   void release(Table *table, const BytesVec &images, Complete complete)
   {
@@ -146,15 +162,7 @@ friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *)
       if (!loaded || !valid(next)) { complete(false); return; }
       ZuStructKeyT<T, 0> key{ZuStructKey<0>(next)};
       this->template findUpd<0>(table, 0, ZuMv(key), ZuMv(complete),
-	[this, version = next.version](ZdbRow<T> *row, auto &&complete) mutable {
-	  if (!row) { complete(!Fwd); return; }
-	  if (row->data().owner != (Fwd ? id() : uint128_t{0}) ||
-	      row->data().version != version) {
-	    complete(false); return;
-	  }
-	  row->data().owner = Fwd ? uint128_t{0} : id();
-	  complete(row->commit());
-	});
+	Release<Fwd>{this, next.version});
     });
   }
 
