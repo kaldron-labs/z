@@ -92,9 +92,11 @@ struct WireNames<Catalog, ZuTypeList<N...>> {
   using Keys = ZuTypeConcat<Configured, Extra>;
 };
 
+template <typename Catalog> struct WireIDs : public WireNames<Catalog> { };
+
 template <typename Catalog>
 int fieldMatch(ZuBSpan name) {
-  static constexpr auto matcher = ZuMatcher<WireNames<Catalog>>();
+  static constexpr auto matcher = ZuMatcher<WireIDs<Catalog>>();
   return matcher.exact(name);
 }
 
