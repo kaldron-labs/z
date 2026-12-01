@@ -82,7 +82,7 @@ private:
 };
 
 class ZiAPI ZiFileSink : public ZmHeap<ZiFileSink>, public ZiSink {
-friend inline ZuStringT<"ZiFileSink"> ZmNHeapID(ZiFileSink *);
+friend inline ZuStringT<"ZiFileSink"> ZmHeapID(ZiFileSink *);
   using Lock = ZmPLock;
   using Guard = ZmGuard<Lock>;
 
@@ -109,7 +109,7 @@ private:
 };
 
 class ZiAPI ZiDebugSink : public ZmHeap<ZiDebugSink>, public ZiSink {
-friend inline ZuStringT<"ZiDebugSink"> ZmNHeapID(ZiDebugSink *);
+friend inline ZuStringT<"ZiDebugSink"> ZmHeapID(ZiDebugSink *);
   using Lock = ZmPLock;
   using Guard = ZmGuard<Lock>;
 
@@ -150,7 +150,7 @@ ZfStruct(ZiAPI, ZiSinkEvent,
   ((msg,       Rd),,				String));
 
 class ZiAPI ZiCSVSink : public ZmHeap<ZiCSVSink>, public ZiSink {
-friend inline ZuStringT<"ZiCSVSink"> ZmNHeapID(ZiCSVSink *);
+friend inline ZuStringT<"ZiCSVSink"> ZmHeapID(ZiCSVSink *);
   using Lock = ZmPLock;
   using Guard = ZmGuard<Lock>;
 
@@ -178,7 +178,7 @@ private:
 };
 
 struct ZiAPI ZiSysSink : public ZmHeap<ZiSysSink>, public ZiSink {
-friend inline ZuStringT<"ZiSysSink"> ZmNHeapID(ZiSysSink *);
+friend inline ZuStringT<"ZiSysSink"> ZmHeapID(ZiSysSink *);
   ZiSysSink() : ZiSink{ZiSinkType::System} { }
 
   void pre(ZeLogBuf &, const ZeEventInfo &);
@@ -199,7 +199,7 @@ private:
 
 template <typename L>
 struct ZiLambdaSink : public ZmHeap<ZiLambdaSink<L>>, public ZiLambdaSink_ {
-friend inline ZuStringT<"ZiLambdaSink"> ZmNHeapID(ZiLambdaSink *);
+friend inline ZuStringT<"ZiLambdaSink"> ZmHeapID(ZiLambdaSink *);
   L	l;
 
   ZiLambdaSink(L l_, int tzOffset = 0) :

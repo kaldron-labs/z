@@ -19,7 +19,7 @@ namespace MapFixture {
 
 struct Ints_ : public ZmHeap<Ints_>,
   public ZmHashKV<int, int, ZmHashHeapID<"zfbmapfixture.Ints">> {
-friend inline ZuStringT<"zfbmapfixture.Ints.Obj"> ZmNHeapID(Ints_ *);
+friend inline ZuStringT<"zfbmapfixture.Ints.Obj"> ZmHeapID(Ints_ *);
 
 };
 
@@ -33,7 +33,7 @@ Zfb::AsMap<"exchange.Texts", ZfFieldTC::String, ZfFieldTC::String>
   Zfb_Fmt(Texts *);
 
 struct Child_ : public ZmHeap<Child_> {
-friend inline ZuStringT<"zfbmapfixture.Child"> ZmNHeapID(Child_ *);
+friend inline ZuStringT<"zfbmapfixture.Child"> ZmHeapID(Child_ *);
 
   int value;
   explicit Child_(int v = 0) : value{v} { }

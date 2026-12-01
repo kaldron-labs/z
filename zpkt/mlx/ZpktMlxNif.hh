@@ -24,7 +24,7 @@ namespace Zpkt::Mlx {
 class Env;
 
 class Nif final : public ZmHeap<Nif>, public Zpkt::Nif {
-friend inline ZuStringT<"Zpkt.Mlx.Nif"> ZmNHeapID(Nif *);
+friend inline ZuStringT<"Zpkt.Mlx.Nif"> ZmHeapID(Nif *);
 
 public:
   using ZmHeap<Nif>::operator new;

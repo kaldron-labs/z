@@ -75,7 +75,7 @@ ZfStruct(, (HeaderReq, JSON),
   (nested, (Ctor<1>),				UDT));
 
 struct ThrowContext : public ZmHeap<ThrowContext>, public ZmObject {
-friend inline ZuStringT<"ZmcpTest.ThrowContext"> ZmNHeapID(ThrowContext *);
+friend inline ZuStringT<"ZmcpTest.ThrowContext"> ZmHeapID(ThrowContext *);
 };
 
 struct ThrowContextApp {
@@ -245,7 +245,7 @@ struct HTTPResponseHarness :
 };
 
 struct PendingCall : public ZmHeap<PendingCall>, public ZmObject {
-friend inline ZuStringT<"ZmcpTest.PendingCall"> ZmNHeapID(PendingCall *);
+friend inline ZuStringT<"ZmcpTest.PendingCall"> ZmHeapID(PendingCall *);
 
   void process(const Zjrpc::Reply<EchoOK> &reply) {
     value = reply.body.value;

@@ -14,7 +14,7 @@
 namespace Zum {
 
 struct AssignmentAddResult : public ZmHeap<AssignmentAddResult>, public ZmObject {
-friend inline ZuStringT<"Zum.AssignmentAddResult"> ZmNHeapID(AssignmentAddResult *);
+friend inline ZuStringT<"Zum.AssignmentAddResult"> ZmHeapID(AssignmentAddResult *);
 
   unsigned error = 503;
 };

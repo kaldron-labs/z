@@ -32,7 +32,7 @@ namespace Zpkt::Dpdk {
 class EAL;
 
 class ZpktDPDKAPI Nif final : public ZmHeap<Nif>, public Zpkt::Nif {
-friend inline ZuStringT<"Zpkt.Dpdk.Nif"> ZmNHeapID(Nif *);
+friend inline ZuStringT<"Zpkt.Dpdk.Nif"> ZmHeapID(Nif *);
 
 public:
   using ZmHeap<Nif>::operator new;

@@ -15,7 +15,7 @@
 
 template <ZuString ID, typename Base_>
 struct ZfMapTest : public ZmHeap<ZfMapTest<ID, Base_>>, public Base_ {
-friend inline ZuStringT<ID> ZmNHeapID(ZfMapTest *);
+friend inline ZuStringT<ID> ZmHeapID(ZfMapTest *);
 
   using Base = Base_;
   using Base::Base;

@@ -124,7 +124,7 @@ struct Client : Ztls::Client<Client> {
   State	&state;
   explicit Client(State &s) : state{s} { }
   struct Link : ZmHeap<Link>, Ztls::CliLink<Client, Link> {
-  friend inline ZuStringT<"Ztls.RxPair.CliLink"> ZmNHeapID(Link *);
+  friend inline ZuStringT<"Ztls.RxPair.CliLink"> ZmHeapID(Link *);
     using Base = Ztls::CliLink<Client, Link>;
     using Base::Base;
     void connected(Ztls::Connected)
@@ -153,7 +153,7 @@ struct Server : Ztls::Server<Server> {
   State	&state;
   explicit Server(State &s) : state{s} { }
   struct Link : ZmHeap<Link>, Ztls::SrvLink<Server, Link> {
-  friend inline ZuStringT<"Ztls.RxPair.SrvLink"> ZmNHeapID(Link *);
+  friend inline ZuStringT<"Ztls.RxPair.SrvLink"> ZmHeapID(Link *);
     using Base = Ztls::SrvLink<Server, Link>;
     using Base::Base;
     void connected(Ztls::Connected) { }
@@ -169,7 +169,7 @@ struct Server : Ztls::Server<Server> {
   // deliberately suspends once on an fd, then delegates the actual signature
   // to the configured key callback, making owner resume/teardown observable.
   struct SignJob : ZmHeap<SignJob> {
-  friend inline ZuStringT<"Ztls.RxPair.SignJob"> ZmNHeapID(SignJob *);
+  friend inline ZuStringT<"Ztls.RxPair.SignJob"> ZmHeapID(SignJob *);
     State			*state;
     Ztls_::SignCertificate	*original;
     int				fd[2];

@@ -20,7 +20,7 @@ void out(const Ts &...values) {
 static bool detailVerbose = false;
 
 struct S : public ZmHeap<S> {
-friend inline ZuStringT<"S"> ZmNHeapID(S *);
+friend inline ZuStringT<"S"> ZmHeapID(S *);
 
   S(int i) : m_i(i) { }
   ~S() { m_i = -1; }

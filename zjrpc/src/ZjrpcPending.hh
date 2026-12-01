@@ -175,7 +175,7 @@ ZmHashDerive(PendingHash, PendingEntry,
 	  ZmHashHeapID<"Zjrpc.Pending">>>>));
 
 struct PendingTable : public ZmHeap<PendingTable>, public PendingHash {
-friend inline ZuStringT<"Zjrpc.Pending.Table"> ZmNHeapID(PendingTable *);
+friend inline ZuStringT<"Zjrpc.Pending.Table"> ZmHeapID(PendingTable *);
 
   ZuDerive_(PendingTable, PendingHash)
 };
@@ -418,7 +418,7 @@ private:
 
 template <typename Req, typename Call>
 struct CallAction : public ZmHeap<CallAction<Req, Call>>, public ZmObject {
-friend inline ZuStringT<"Zjrpc.Call"> ZmNHeapID(CallAction *);
+friend inline ZuStringT<"Zjrpc.Call"> ZmHeapID(CallAction *);
 
   ObjectValue<typename Req::Object> object;
   ZmRef<Call> call;
@@ -428,7 +428,7 @@ friend inline ZuStringT<"Zjrpc.Call"> ZmNHeapID(CallAction *);
 
 template <typename Req>
 struct NotifyAction : public ZmHeap<NotifyAction<Req>>, public ZmObject {
-friend inline ZuStringT<"Zjrpc.Notify"> ZmNHeapID(NotifyAction *);
+friend inline ZuStringT<"Zjrpc.Notify"> ZmHeapID(NotifyAction *);
 
   ObjectValue<typename Req::Object> object;
   explicit NotifyAction(ObjectValue<typename Req::Object> object_) : object{ZuMv(object_)} { }
@@ -436,7 +436,7 @@ friend inline ZuStringT<"Zjrpc.Notify"> ZmNHeapID(NotifyAction *);
 
 template <typename B>
 struct BatchAction : public ZmHeap<BatchAction<B>>, public ZmObject {
-friend inline ZuStringT<"Zjrpc.Batch.Notify"> ZmNHeapID(BatchAction *);
+friend inline ZuStringT<"Zjrpc.Batch.Notify"> ZmHeapID(BatchAction *);
 
   B batch;
   explicit BatchAction(B batch_) : batch{ZuMv(batch_)} { }
@@ -574,7 +574,7 @@ private:
 
   template <typename B, typename Call>
   class BatchCall : public ZmHeap<BatchCall<B, Call>>, public ZmObject {
-  friend inline ZuStringT<"Zjrpc.Batch.Call"> ZmNHeapID(BatchCall *);
+  friend inline ZuStringT<"Zjrpc.Batch.Call"> ZmHeapID(BatchCall *);
 
     using IDs = ZtArray<ID, ZtArrayHeapID<"Zjrpc.Batch.IDs">>;
   public:

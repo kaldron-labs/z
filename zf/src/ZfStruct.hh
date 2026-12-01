@@ -1534,7 +1534,7 @@ struct ZfField_String_Get {
 	return v;
       } else {
 	// field get returns a wide string - copy it and stash it
-	using String = ZtString<ZtStringHeapID_<ZmNHeapID_<ZuDecay<T>>>>;
+	using String = ZtString<ZtStringHeapID_<ZmHeapID_<ZuDecay<T>>>>;
 	auto &v = ZmTLS<String, getFn>();
 	v = Base::get(*static_cast<const O *>(o));
 	return v;

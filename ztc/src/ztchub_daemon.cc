@@ -195,7 +195,7 @@ struct StateData {
 };
 
 struct State : public ZmHeap<State>, public ZmObject, public StateData {
-friend inline ZuStringT<"Ztc.Hub.State"> ZmNHeapID(State *);
+friend inline ZuStringT<"Ztc.Hub.State"> ZmHeapID(State *);
 
   void activate(bool active, HubCtrlFn complete = {}) {
     if (!activateFn) { if (complete) complete(true); return; }

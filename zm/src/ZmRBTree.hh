@@ -124,6 +124,9 @@ struct ZmRBTreeSharded : public NTP {
   enum { Sharded = Sharded_ };
 };
 
+template <typename T_, class NTP_, typename Node_, typename Impl_>
+class ZmRBTree;
+
 // ZmRBTree node
 template <typename Node>
 struct ZmRBTree_NodeExt_Dup {
@@ -143,10 +146,12 @@ struct ZmRBTree_NodeExt_Unique {
   ZuInline void clear() { }
 };
 template <typename Node, bool Unique>
-struct ZmRBTree_NodeExt :
-    public ZuIf<Unique,
+class ZmRBTree_NodeExt :
+    private ZuIf<Unique,
       ZmRBTree_NodeExt_Unique<Node>,
       ZmRBTree_NodeExt_Dup<Node>> {
+template <typename, class, typename, typename> friend class ZmRBTree;
+
   // 64bit pointer-packing - uses bit 63
   static constexpr uintptr_t Black() { return uintptr_t(1)<<63; }
   static constexpr uintptr_t Black(bool b) { return uintptr_t(b)<<63; }
@@ -154,6 +159,7 @@ struct ZmRBTree_NodeExt :
   using Base = ZuIf<Unique,
     ZmRBTree_NodeExt_Unique<Node>,
     ZmRBTree_NodeExt_Dup<Node>>;
+  using Base::dup;
 
   ZuInline bool black() { return m_parent &Black(); }
   ZuInline void black(bool b) {
@@ -194,43 +200,21 @@ private:
   uintptr_t	m_parent = 0;
 };
 
-template <typename T_, class NTP_, typename Node_, typename Impl_>
-class ZmRBTree;
-
-// ZmRBTree_NodeT - the concrete tree node selected by an NTP
-template <typename T_, typename NTP_>
-struct ZmRBTree_NodeT {
-private:
-  static constexpr auto KeyAxor = NTP_::KeyAxor;
-  static constexpr auto ValAxor = NTP_::ValAxor;
-  enum { Unique = NTP_::Unique };
-  using NodeBase = NTP_::Node;
-  using HeapID = NTP_::HeapID;
-  enum { Sharded = NTP_::Sharded };
-
-  struct Node;
-  using NodeExt = ZmRBTree_NodeExt<Node, Unique>;
-  using NodeImpl = ZmNode<
-    T_, KeyAxor, ValAxor, NodeBase, NodeExt, HeapID, Sharded>;
-
-  struct Node : public NodeImpl {
-    template <typename, class, typename, typename> friend class ZmRBTree;
-    ZuDerive_(Node, NodeImpl)
-  private:
-    using NodeExt::black;
-    using NodeExt::setBlack;
-    using NodeExt::clrBlack;
-    using NodeExt::right;
-    using NodeExt::left;
-    using NodeExt::parent;
-    using NodeExt::dup;
-    using NodeExt::clearDup;
-    using NodeExt::clear;
-  };
-
-public:
-  using T = Node;
+template <bool Unique>
+struct ZmRBTree_Ext {
+  template <typename Node> using T = ZmRBTree_NodeExt<Node, Unique>;
 };
+
+template <typename T, typename NTP, typename Impl = void>
+using ZmRBTree_Node = ZmNode<
+  T,
+  NTP::KeyAxor,
+  NTP::ValAxor,
+  typename NTP::Node,
+  ZmRBTree_Ext<NTP::Unique>::template T,
+  Impl,
+  typename NTP::HeapID,
+  NTP::Sharded>;
 
 // ZmRBTree search and iteration comparators
 enum {
@@ -358,8 +342,10 @@ struct ZmRBTree_IsStaticEquals<T, Cmp, decltype(
   void())> : public ZuTrue { };
 
 // red/black tree
-template <typename T_, class NTP = ZmRBTree_Defaults,
-  typename Node_ = ZmRBTree_NodeT<T_, NTP>::T,
+template <
+  typename T_,
+  class NTP = ZmRBTree_Defaults,
+  typename Node_ = void,
   typename Impl_ = void>
 class ZmRBTree : public ZmNodeFn<NTP::Shadow, typename NTP::Node> {
   template <typename, int> friend class ZmRBTreeIter_;
@@ -396,12 +382,15 @@ public:
   template <int Direction = ZmRBTreeGreaterEqual>
   using CIter = ZmRBTreeCIter<Impl, Direction>;
 
-  using Node = Node_;
+  using Node = ZuIf<ZuIsSame<Node_, void>{}, ZmRBTree_Node<T, NTP>, Node_>;
   using NodeRef = NodeFn::template Ref<Node>;
   using NodeMvRef = NodeFn::template MvRef<Node>;
   using NodePtr = Node *;
 
 private:
+  using NodeExt = ZmRBTree_NodeExt<Node, Unique>;
+  using TreeExt = ZuIf<ZuIs_<Node, NodeExt>{}, NodeExt, Node>;
+
   using NodeFn::nodeRef;
   using NodeFn::nodeDeref;
   using NodeFn::nodeDelete;
@@ -567,16 +556,16 @@ public:
   }
 private:
   void addNode_(Node *newNode) {
-    if constexpr (Unique) ZmAssert(!newNode->dup());
-    ZmAssert(!newNode->left());
-    ZmAssert(!newNode->right());
-    ZmAssert(!newNode->parent());
-    ZmAssert(!newNode->black());
+    if constexpr (Unique) ZmAssert(!newNode->TreeExt::dup());
+    ZmAssert(!newNode->TreeExt::left());
+    ZmAssert(!newNode->TreeExt::right());
+    ZmAssert(!newNode->TreeExt::parent());
+    ZmAssert(!newNode->TreeExt::black());
 
     Node *node;
 
     if (!(node = m_root)) {
-      newNode->setBlack();
+      newNode->TreeExt::setBlack();
       m_root = m_minimum = m_maximum = newNode;
       ++m_count;
       return;
@@ -592,34 +581,34 @@ private:
 	if (!c) {
 	  Node *child;
 
-	  newNode->dup(child = node->dup());
-	  if (child) child->parent(newNode);
-	  node->dup(newNode);
-	  newNode->parent(node);
+	  newNode->TreeExt::dup(child = node->TreeExt::dup());
+	  if (child) child->TreeExt::parent(newNode);
+	  node->TreeExt::dup(newNode);
+	  newNode->TreeExt::parent(node);
 	  ++m_count;
 	  return;
 	}
       }
 
       if (c >= 0) {
-	if (!node->left()) {
-	  node->left(newNode);
-	  newNode->parent(node);
+	if (!node->TreeExt::left()) {
+	  node->TreeExt::left(newNode);
+	  newNode->TreeExt::parent(node);
 	  if (minimum) m_minimum = newNode;
 	  break;
 	}
 
-	node = node->left();
+	node = node->TreeExt::left();
 	maximum = false;
       } else {
-	if (!node->right()) {
-	  node->right(newNode);
-	  newNode->parent(node);
+	if (!node->TreeExt::right()) {
+	  node->TreeExt::right(newNode);
+	  newNode->TreeExt::parent(node);
 	  if (maximum) m_maximum = newNode;
 	  break;
 	}
 
-	node = node->right();
+	node = node->TreeExt::right();
 	minimum = false;
       }
     }
@@ -648,13 +637,13 @@ private:
 	    if (matchEquals(node)) return node;
 	    return nullptr;
 	  } else {
-	    while (!matchEquals(node)) if (!(node = node->dup())) break;
+	    while (!matchEquals(node)) if (!(node = node->TreeExt::dup())) break;
 	    return node;
 	  }
 	} else if (c > 0) {
-	  node = node->left();
+	  node = node->TreeExt::left();
 	} else {
-	  node = node->right();
+	  node = node->TreeExt::right();
 	}
       }
     } else if constexpr (Direction == ZmRBTreeGreaterEqual) {
@@ -666,9 +655,9 @@ private:
 	  return node;
 	} else if (c > 0) {
 	  foundNode = node;
-	  node = node->left();
+	  node = node->TreeExt::left();
 	} else {
-	  node = node->right();
+	  node = node->TreeExt::right();
 	}
       }
     } else if constexpr (Direction == ZmRBTreeGreater) {
@@ -677,12 +666,12 @@ private:
 	if (!node) return foundNode;
 	int c = matchCmp(node);
 	if (!c) {
-	  node = node->right();
+	  node = node->TreeExt::right();
 	} else if (c > 0) {
 	  foundNode = node;
-	  node = node->left();
+	  node = node->TreeExt::left();
 	} else {
-	  node = node->right();
+	  node = node->TreeExt::right();
 	}
       }
     } else if constexpr (Direction == ZmRBTreeLessEqual) {
@@ -693,10 +682,10 @@ private:
 	if (!c) {
 	  return node;
 	} else if (c > 0) {
-	  node = node->left();
+	  node = node->TreeExt::left();
 	} else {
 	  foundNode = node;
-	  node = node->right();
+	  node = node->TreeExt::right();
 	}
       }
     } else {
@@ -705,12 +694,12 @@ private:
 	if (!node) return foundNode;
 	int c = matchCmp(node);
 	if (!c) {
-	  node = node->left();
+	  node = node->TreeExt::left();
 	} else if (c > 0) {
-	  node = node->left();
+	  node = node->TreeExt::left();
 	} else {
 	  foundNode = node;
-	  node = node->right();
+	  node = node->TreeExt::right();
 	}
       }
     }
@@ -887,7 +876,8 @@ public:
   NodeMvRef delNode(Node *node) {
     if (ZuUnlikely(!node)) return {};
     Guard guard(m_lock);
-    if (!node->right() && !node->left() && !node->parent() && node != m_root)
+    if (!node->TreeExt::right() && !node->TreeExt::left() &&
+        !node->TreeExt::parent() && node != m_root)
       return {};
     delNode_(node);
     return nodeAcquire(node);
@@ -896,51 +886,51 @@ public:
 private:
   void delNode_(Node *node) {
     if constexpr (!Unique) {
-      Node *parent = node->parent();
-      Node *dup = node->dup();
+      Node *parent = node->TreeExt::parent();
+      Node *dup = node->TreeExt::dup();
 
-      if (parent && parent->dup() == node) {
-	parent->dup(dup);
-	if (dup) dup->parent(parent);
+      if (parent && parent->TreeExt::dup() == node) {
+	parent->TreeExt::dup(dup);
+	if (dup) dup->TreeExt::parent(parent);
 	--m_count;
-	node->clearDup();
+	node->TreeExt::clearDup();
 	return;
       }
       if (dup) {
 	{
 	  Node *child;
 
-	  dup->left(child = node->left());
+	  dup->TreeExt::left(child = node->TreeExt::left());
 	  if (child) {
-	    node->left(nullptr);
-	    child->parent(dup);
+	    node->TreeExt::left(nullptr);
+	    child->TreeExt::parent(dup);
 	  }
-	  dup->right(child = node->right());
+	  dup->TreeExt::right(child = node->TreeExt::right());
 	  if (child) {
-	    node->right(nullptr);
-	    child->parent(dup);
+	    node->TreeExt::right(nullptr);
+	    child->TreeExt::parent(dup);
 	  }
 	}
 	if (!parent) {
 	  m_root = dup;
-	  dup->parent(0);
-	} else if (node == parent->right()) {
-	  parent->right(dup);
-	  dup->parent(parent);
+	  dup->TreeExt::parent(0);
+	} else if (node == parent->TreeExt::right()) {
+	  parent->TreeExt::right(dup);
+	  dup->TreeExt::parent(parent);
 	} else {
-	  parent->left(dup);
-	  dup->parent(parent);
+	  parent->TreeExt::left(dup);
+	  dup->TreeExt::parent(parent);
 	}
-	dup->black(node);
+	dup->TreeExt::black(node);
 	if (node == m_minimum) m_minimum = dup;
 	if (node == m_maximum) m_maximum = dup;
 	--m_count;
-	node->clearDup();
+	node->TreeExt::clearDup();
 	return;
       }
     }
     delRebalance(node);
-    node->clear();
+    node->TreeExt::clear();
     --m_count;
   }
 
@@ -977,19 +967,19 @@ private:
     Node *node = m_root, *next;
     if (!node) return;
     do {
-      if (next = node->left()) { node = next; continue; }
-      if (next = node->dup()) { node = next; continue; }
-      if (next = node->right()) { node = next; continue; }
-      if (next = node->parent()) {
-	if (node == next->left())
-	  next->left(nullptr);
+      if (next = node->TreeExt::left()) { node = next; continue; }
+      if (next = node->TreeExt::dup()) { node = next; continue; }
+      if (next = node->TreeExt::right()) { node = next; continue; }
+      if (next = node->TreeExt::parent()) {
+	if (node == next->TreeExt::left())
+	  next->TreeExt::left(nullptr);
 	else if constexpr (!Unique) {
-	  if (node == next->dup())
-	    next->dup(nullptr);
+	  if (node == next->TreeExt::dup())
+	    next->TreeExt::dup(nullptr);
 	  else
-	    next->right(nullptr);
+	    next->TreeExt::right(nullptr);
 	} else
-	  next->right(nullptr);
+	  next->TreeExt::right(nullptr);
       }
       ZuFwd<L>(l)(NodeMvRef{nodeAcquire(node)});
       node = next;
@@ -997,53 +987,53 @@ private:
   }
 
   void rotateRight(Node *node, Node *parent) {
-    Node *left = node->left();
-    Node *mid = left->right();
+    Node *left = node->TreeExt::left();
+    Node *mid = left->TreeExt::right();
 
   // move left to the right, under node's parent
   // (make left the root if node is the root)
 
     if (parent) {
-      if (parent->left() == node)
-	parent->left(left);
+      if (parent->TreeExt::left() == node)
+	parent->TreeExt::left(left);
       else
-	parent->right(left);
+	parent->TreeExt::right(left);
     } else
       m_root = left;
-    left->parent(parent);
+    left->TreeExt::parent(parent);
 
   // node descends to left's right
 
-    left->right(node), node->parent(left);
+    left->TreeExt::right(node), node->TreeExt::parent(left);
 
   // mid switches from left's right to node's left
 
-    node->left(mid); if (mid) mid->parent(node);
+    node->TreeExt::left(mid); if (mid) mid->TreeExt::parent(node);
   }
 
   void rotateLeft(Node *node, Node *parent) {
-    Node *right = node->right();
-    Node *mid = right->left();
+    Node *right = node->TreeExt::right();
+    Node *mid = right->TreeExt::left();
 
   // move right to the left, under node's parent
   // (make right the root if node is the root)
 
     if (parent) {
-      if (parent->right() == node)
-	parent->right(right);
+      if (parent->TreeExt::right() == node)
+	parent->TreeExt::right(right);
       else
-	parent->left(right);
+	parent->TreeExt::left(right);
     } else
       m_root = right;
-    right->parent(parent);
+    right->TreeExt::parent(parent);
 
   // node descends to right's left
 
-    right->left(node), node->parent(right);
+    right->TreeExt::left(node), node->TreeExt::parent(right);
 
   // mid switches from right's left to node's right
 
-    node->right(mid); if (mid) mid->parent(node);
+    node->TreeExt::right(mid); if (mid) mid->TreeExt::parent(node);
   }
 
   void rebalance(Node *node) {
@@ -1051,48 +1041,48 @@ private:
   // rebalance until we hit a black node (the root is always black)
 
     for (;;) {
-      Node *parent = node->parent();
+      Node *parent = node->TreeExt::parent();
 
-      if (!parent) { node->setBlack(); return; }// force root to black
+      if (!parent) { node->TreeExt::setBlack(); return; }// force root to black
 
-      if (parent->black()) return;
+      if (parent->TreeExt::black()) return;
 
-      Node *gParent = parent->parent();
+      Node *gParent = parent->TreeExt::parent();
 
-      if (parent == gParent->left()) {
-	Node *uncle = gParent->right();
+      if (parent == gParent->TreeExt::left()) {
+	Node *uncle = gParent->TreeExt::right();
 
-	if (uncle && !uncle->black()) {
-	  parent->setBlack();
-	  uncle->setBlack();
-	  (node = gParent)->clrBlack();
+	if (uncle && !uncle->TreeExt::black()) {
+	  parent->TreeExt::setBlack();
+	  uncle->TreeExt::setBlack();
+	  (node = gParent)->TreeExt::clrBlack();
 	} else {
-	  if (node == parent->right()) {
+	  if (node == parent->TreeExt::right()) {
 	    rotateLeft(node = parent, gParent);
-	    gParent = (parent = node->parent())->parent();
+	    gParent = (parent = node->TreeExt::parent())->TreeExt::parent();
 	  }
-	  parent->setBlack();
-	  gParent->clrBlack();
-	  rotateRight(gParent, gParent->parent());
-	  m_root->setBlack();			// force root to black
+	  parent->TreeExt::setBlack();
+	  gParent->TreeExt::clrBlack();
+	  rotateRight(gParent, gParent->TreeExt::parent());
+	  m_root->TreeExt::setBlack();			// force root to black
 	  return;
 	}
       } else {
-	Node *uncle = gParent->left();
+	Node *uncle = gParent->TreeExt::left();
 
-	if (uncle && !uncle->black()) {
-	  parent->setBlack();
-	  uncle->setBlack();
-	  (node = gParent)->clrBlack();
+	if (uncle && !uncle->TreeExt::black()) {
+	  parent->TreeExt::setBlack();
+	  uncle->TreeExt::setBlack();
+	  (node = gParent)->TreeExt::clrBlack();
 	} else {
-	  if (node == parent->left()) {
+	  if (node == parent->TreeExt::left()) {
 	    rotateRight(node = parent, gParent);
-	    gParent = (parent = node->parent())->parent();
+	    gParent = (parent = node->TreeExt::parent())->TreeExt::parent();
 	  }
-	  parent->setBlack();
-	  gParent->clrBlack();
-	  rotateLeft(gParent, gParent->parent());
-	  m_root->setBlack();			// force root to black
+	  parent->TreeExt::setBlack();
+	  gParent->TreeExt::clrBlack();
+	  rotateLeft(gParent, gParent->TreeExt::parent());
+	  m_root->TreeExt::setBlack();			// force root to black
 	  return;
 	}
       }
@@ -1103,153 +1093,153 @@ private:
     Node *successor = node;
     Node *child, *parent;
 
-    if (!successor->left())
-      child = successor->right();
-    else if (!successor->right())
-      child = successor->left();
+    if (!successor->TreeExt::left())
+      child = successor->TreeExt::right();
+    else if (!successor->TreeExt::right())
+      child = successor->TreeExt::left();
     else {
-      successor = successor->right();
-      while (successor->left()) successor = successor->left();
-      child = successor->right();
+      successor = successor->TreeExt::right();
+      while (successor->TreeExt::left()) successor = successor->TreeExt::left();
+      child = successor->TreeExt::right();
     }
 
     if (successor != node) {
-      node->left()->parent(successor);
-      successor->left(node->left());
-      if (successor != node->right()) {
-	parent = successor->parent();
-	if (child) child->parent(parent);
-	successor->parent()->left(child);
-	successor->right(node->right());
-	node->right()->parent(successor);
+      node->TreeExt::left()->TreeExt::parent(successor);
+      successor->TreeExt::left(node->TreeExt::left());
+      if (successor != node->TreeExt::right()) {
+	parent = successor->TreeExt::parent();
+	if (child) child->TreeExt::parent(parent);
+	successor->TreeExt::parent()->TreeExt::left(child);
+	successor->TreeExt::right(node->TreeExt::right());
+	node->TreeExt::right()->TreeExt::parent(successor);
       } else
 	parent = successor;
 
       Node *childParent = parent;
 
-      parent = node->parent();
+      parent = node->TreeExt::parent();
 
       if (!parent)
 	m_root = successor;
-      else if (node == parent->left())
-	parent->left(successor);
+      else if (node == parent->TreeExt::left())
+	parent->TreeExt::left(successor);
       else
-	parent->right(successor);
-      successor->parent(parent);
+	parent->TreeExt::right(successor);
+      successor->TreeExt::parent(parent);
 
-      bool black = node->black();
+      bool black = node->TreeExt::black();
 
-      node->black(successor);
-      successor->black(black);
+      node->TreeExt::black(successor);
+      successor->TreeExt::black(black);
 
       successor = node;
 
       parent = childParent;
     } else {
-      parent = node->parent();
+      parent = node->TreeExt::parent();
 
-      if (child) child->parent(parent);
+      if (child) child->TreeExt::parent(parent);
 
       if (!parent)
 	m_root = child;
-      else if (node == parent->left())
-	parent->left(child);
+      else if (node == parent->TreeExt::left())
+	parent->TreeExt::left(child);
       else
-	parent->right(child);
+	parent->TreeExt::right(child);
 
       if (node == m_minimum) {
-	if (!node->right())
+	if (!node->TreeExt::right())
 	  m_minimum = parent;
 	else {
 	  Node *minimum = child;
 
 	  do {
 	    m_minimum = minimum;
-	  } while (minimum = minimum->left());
+	  } while (minimum = minimum->TreeExt::left());
 	}
       }
 
       if (node == m_maximum) {
-	if (!node->left())
+	if (!node->TreeExt::left())
 	  m_maximum = parent;
 	else {
 	  Node *maximum = child;
 
 	  do {
 	    m_maximum = maximum;
-	  } while (maximum = maximum->right());
+	  } while (maximum = maximum->TreeExt::right());
 	}
       }
     }
 
-    if (successor->black()) {
+    if (successor->TreeExt::black()) {
       Node *sibling;
 
-      while (parent && (!child || child->black()))
-	if (child == parent->left()) {
-	  sibling = parent->right();
-	  if (!sibling->black()) {
-	    sibling->setBlack();
-	    parent->clrBlack();
-	    rotateLeft(parent, parent->parent());
-	    sibling = parent->right();
+      while (parent && (!child || child->TreeExt::black()))
+	if (child == parent->TreeExt::left()) {
+	  sibling = parent->TreeExt::right();
+	  if (!sibling->TreeExt::black()) {
+	    sibling->TreeExt::setBlack();
+	    parent->TreeExt::clrBlack();
+	    rotateLeft(parent, parent->TreeExt::parent());
+	    sibling = parent->TreeExt::right();
 	  }
-	  if ((!sibling->left() ||
-		sibling->left()->black()) &&
-	      (!sibling->right() ||
-		sibling->right()->black())) {
-	    sibling->clrBlack();
+	  if ((!sibling->TreeExt::left() ||
+		sibling->TreeExt::left()->TreeExt::black()) &&
+	      (!sibling->TreeExt::right() ||
+		sibling->TreeExt::right()->TreeExt::black())) {
+	    sibling->TreeExt::clrBlack();
 	    child = parent;
-	    parent = child->parent();
+	    parent = child->TreeExt::parent();
 	  } else {
-	    if (!sibling->right() ||
-		sibling->right()->black()) {
-	      if (sibling->left())
-		sibling->left()->setBlack();
-	      sibling->clrBlack();
+	    if (!sibling->TreeExt::right() ||
+		sibling->TreeExt::right()->TreeExt::black()) {
+	      if (sibling->TreeExt::left())
+		sibling->TreeExt::left()->TreeExt::setBlack();
+	      sibling->TreeExt::clrBlack();
 	      rotateRight(sibling, parent);
-	      sibling = parent->right();
+	      sibling = parent->TreeExt::right();
 	    }
-	    sibling->black(parent);
-	    parent->setBlack();
-	    if (sibling->right())
-	      sibling->right()->setBlack();
-	    rotateLeft(parent, parent->parent());
+	    sibling->TreeExt::black(parent);
+	    parent->TreeExt::setBlack();
+	    if (sibling->TreeExt::right())
+	      sibling->TreeExt::right()->TreeExt::setBlack();
+	    rotateLeft(parent, parent->TreeExt::parent());
 	    break;
 	  }
 	} else {
-	  sibling = parent->left();
-	  if (!sibling->black()) {
-	    sibling->setBlack();
-	    parent->clrBlack();
-	    rotateRight(parent, parent->parent());
-	    sibling = parent->left();
+	  sibling = parent->TreeExt::left();
+	  if (!sibling->TreeExt::black()) {
+	    sibling->TreeExt::setBlack();
+	    parent->TreeExt::clrBlack();
+	    rotateRight(parent, parent->TreeExt::parent());
+	    sibling = parent->TreeExt::left();
 	  }
-	  if ((!sibling->right() ||
-		sibling->right()->black()) &&
-	      (!sibling->left() ||
-		sibling->left()->black())) {
-	    sibling->clrBlack();
+	  if ((!sibling->TreeExt::right() ||
+		sibling->TreeExt::right()->TreeExt::black()) &&
+	      (!sibling->TreeExt::left() ||
+		sibling->TreeExt::left()->TreeExt::black())) {
+	    sibling->TreeExt::clrBlack();
 	    child = parent;
-	    parent = child->parent();
+	    parent = child->TreeExt::parent();
 	  } else {
-	    if (!sibling->left() ||
-		sibling->left()->black()) {
-	      if (sibling->right())
-		sibling->right()->setBlack();
-	      sibling->clrBlack();
+	    if (!sibling->TreeExt::left() ||
+		sibling->TreeExt::left()->TreeExt::black()) {
+	      if (sibling->TreeExt::right())
+		sibling->TreeExt::right()->TreeExt::setBlack();
+	      sibling->TreeExt::clrBlack();
 	      rotateLeft(sibling, parent);
-	      sibling = parent->left();
+	      sibling = parent->TreeExt::left();
 	    }
-	    sibling->black(parent);
-	    parent->setBlack();
-	    if (sibling->left())
-	      sibling->left()->setBlack();
-	    rotateRight(parent, parent->parent());
+	    sibling->TreeExt::black(parent);
+	    parent->TreeExt::setBlack();
+	    if (sibling->TreeExt::left())
+	      sibling->TreeExt::left()->TreeExt::setBlack();
+	    rotateRight(parent, parent->TreeExt::parent());
 	    break;
 	  }
 	}
-      if (child) child->setBlack();
+      if (child) child->TreeExt::setBlack();
     }
   }
 
@@ -1258,26 +1248,26 @@ public:
     Node *next;
 
     if constexpr (!Unique) {
-      if (next = node->dup()) return next;
+      if (next = node->TreeExt::dup()) return next;
 
-      if (next = node->parent())
-	while (node == next->dup()) {
+      if (next = node->TreeExt::parent())
+	while (node == next->TreeExt::dup()) {
 	  node = next;
-	  if (!(next = node->parent())) break;
+	  if (!(next = node->TreeExt::parent())) break;
 	}
     }
 
-    if (next = node->right()) {
+    if (next = node->TreeExt::right()) {
       node = next;
-      while (node = node->left()) next = node;
+      while (node = node->TreeExt::left()) next = node;
       return next;
     }
 
-    if (!(next = node->parent())) return nullptr;
+    if (!(next = node->TreeExt::parent())) return nullptr;
 
-    while (node == next->right()) {
+    while (node == next->TreeExt::right()) {
       node = next;
-      if (!(next = node->parent())) return nullptr;
+      if (!(next = node->TreeExt::parent())) return nullptr;
     }
 
     return next;
@@ -1287,26 +1277,26 @@ public:
     Node *prev;
 
     if constexpr (!Unique) {
-      if (prev = node->dup()) return prev;
+      if (prev = node->TreeExt::dup()) return prev;
 
-      if (prev = node->parent())
-	while (node == prev->dup()) {
+      if (prev = node->TreeExt::parent())
+	while (node == prev->TreeExt::dup()) {
 	  node = prev;
-	  if (!(prev = node->parent())) break;
+	  if (!(prev = node->TreeExt::parent())) break;
 	}
     }
 
-    if (prev = node->left()) {
+    if (prev = node->TreeExt::left()) {
       node = prev;
-      while (node = node->right()) prev = node;
+      while (node = node->TreeExt::right()) prev = node;
       return prev;
     }
 
-    if (!(prev = node->parent())) return nullptr;
+    if (!(prev = node->TreeExt::parent())) return nullptr;
 
-    while (node == prev->left()) {
+    while (node == prev->TreeExt::left()) {
       node = prev;
-      if (!(prev = node->parent())) return nullptr;
+      if (!(prev = node->TreeExt::parent())) return nullptr;
     }
 
     return prev;
@@ -1347,7 +1337,7 @@ private:
     } else if constexpr ((!Direction)) {
       Node *node = iter.m_node;
       if (!node) return nullptr;
-      iter.m_node = node->dup();
+      iter.m_node = node->TreeExt::dup();
       return node;
     } else {
       Node *node = iter.m_node;
@@ -1378,23 +1368,31 @@ using ZmRBTreeKV =
 
 #define ZmRBTreeDerive(Name, T_, ...) \
   ZuDerive(Name ## _NTP, (__VA_ARGS__)); \
-  using Name ## _Node = ZmRBTree_NodeT<ZuPP_Strip(T_), Name ## _NTP>::T; \
+  ZuDerive(Name ## _Node, \
+    (ZmRBTree_Node<ZuPP_Strip(T_), Name ## _NTP, Name ## _Node>)); \
   ZuDerive(Name, \
     (ZmRBTree<ZuPP_Strip(T_), Name ## _NTP, Name ## _Node, Name>));
 
 #define ZmRBTreeDeriveT_4(Args, Name, T_, NTP) \
   ZuPP_PfxTypename(Args) ZuDerive(Name ## _NTP, NTP); \
-  ZuPP_PfxTypename(Args) using Name ## _Node = \
-    ZmRBTree_NodeT<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>>::T; \
+  ZuPP_PfxTypename(Args) \
+    ZuDerive(Name ## _Node, (ZmRBTree_Node<ZuPP_Strip(T_), \
+      Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Node<ZuPP_Strip(Args)>>)); \
   ZuPP_PfxTypename(Args) ZuDerive(Name, \
-    (ZmRBTree<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
-      Name ## _Node<ZuPP_Strip(Args)>, Name<ZuPP_Strip(Args)>>));
+    (ZmRBTree<ZuPP_Strip(T_), \
+      Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Node<ZuPP_Strip(Args)>, \
+      Name<ZuPP_Strip(Args)>>));
 #define ZmRBTreeDeriveT_5(Args, XArgs, Name, T_, NTP) \
   ZuPP_PfxTypename(Args) ZuDerive(Name ## _NTP, NTP); \
-  ZuPP_PfxTypename(Args) using Name ## _Node = \
-    ZmRBTree_NodeT<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>>::T; \
-  ZuPP_PfxTypename((ZuPP_Strip(Args) ZuPP_StripAppend(XArgs))) ZuDerive(Name, \
-    (ZmRBTree<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
+  ZuPP_PfxTypename(Args) \
+    ZuDerive(Name ## _Node, (ZmRBTree_Node<ZuPP_Strip(T_), \
+      Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Node<ZuPP_Strip(Args)>>)); \
+  ZuPP_PfxTypename((ZuPP_Strip(Args) ZuPP_StripAppend(XArgs))) \
+    ZuDerive(Name, (ZmRBTree<ZuPP_Strip(T_), \
+      Name ## _NTP<ZuPP_Strip(Args)>, \
       Name ## _Node<ZuPP_Strip(Args)>, \
       Name<ZuPP_Strip(Args) ZuPP_StripAppend(XArgs)>>));
 #define ZmRBTreeDeriveT_N(_0, _1, _2, _3, _4, Fn, ...) Fn
@@ -1406,9 +1404,9 @@ using ZmRBTreeKV =
 #define ZmRBTreeKVDerive(Name, P0_, P1_, ...) \
   ZuDerive(Name ## _NTP, \
     (ZmRBTreeKeyVal<ZuTupleAxor<0>(), ZuTupleAxor<1>(), __VA_ARGS__>)); \
-  using Name ## _Node = ZmRBTree_NodeT< \
-    ZuTuple<ZuPP_Strip(P0_), ZuPP_Strip(P1_)>, \
-    Name ## _NTP>::T; \
+  ZuDerive(Name ## _Node, \
+    (ZmRBTree_Node<ZuTuple<ZuPP_Strip(P0_), ZuPP_Strip(P1_)>, \
+      Name ## _NTP, Name ## _Node>)); \
   ZuDerive(Name, \
     (ZmRBTree<ZuTuple<ZuPP_Strip(P0_), ZuPP_Strip(P1_)>, \
       Name ## _NTP, Name ## _Node, Name>))

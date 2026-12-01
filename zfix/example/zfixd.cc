@@ -60,7 +60,7 @@ static Zfix::SessionConfig config() {
 template <typename Net> struct Server;
 template <typename Net> class Link :
     public ZmHeap<Link<Net>>, public Zfix::SrvLink<Server<Net>, Link<Net>, MTList, Net> {
-friend inline ZuStringT<"Zfix.Example.SrvLink"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zfix.Example.SrvLink"> ZmHeapID(Link *);
   using Base = Zfix::SrvLink<Server<Net>, Link<Net>, MTList, Net>;
 public:
   using ZmHeap<Link>::operator new;

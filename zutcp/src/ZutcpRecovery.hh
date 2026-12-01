@@ -489,7 +489,7 @@ ZmHashDerive(SentFrameAckHashBase, SentFrameKey,
 	ZmHashHeapID<"Zutcp.Pkt.AckdFrame">>>));
 
 struct SentFrameAckHash : public ZmHeap<SentFrameAckHash>, public SentFrameAckHashBase {
-friend inline ZuStringT<"Zutcp.AckdFrameHash"> ZmNHeapID(SentFrameAckHash *);
+friend inline ZuStringT<"Zutcp.AckdFrameHash"> ZmHeapID(SentFrameAckHash *);
   using ZmHeap<SentFrameAckHash>::operator new;
   using ZmHeap<SentFrameAckHash>::operator delete;
   using SentFrameAckHashBase::SentFrameAckHashBase;
@@ -563,7 +563,7 @@ class OutstandingFrames {
     ZmHashNode<FlowData,
       ZmHashKey<flowID, ZmHashHeapID<"Zutcp.Pkt.OutstandingFlow">>>>;
   struct Flows : public ZmHeap<Flows>, public FlowsBase {
-  friend inline ZuStringT<"Zutcp.OutstandingFlows"> ZmNHeapID(Flows *);
+  friend inline ZuStringT<"Zutcp.OutstandingFlows"> ZmHeapID(Flows *);
     using ZmHeap<Flows>::operator new;
     using ZmHeap<Flows>::operator delete;
     using FlowsBase::FlowsBase;
@@ -574,7 +574,7 @@ class OutstandingFrames {
     ZmHashHeapID<"Zutcp.Pkt.OutstandingExact">>;
 
   struct Exact : public ZmHeap<Exact>, public ExactBase {
-  friend inline ZuStringT<"Zutcp.OutstandingExact"> ZmNHeapID(Exact *);
+  friend inline ZuStringT<"Zutcp.OutstandingExact"> ZmHeapID(Exact *);
     using ZmHeap<Exact>::operator new;
     using ZmHeap<Exact>::operator delete;
     using ExactBase::ExactBase;

@@ -66,7 +66,7 @@ struct ReplDB : public ZdbSagaDB {
 };
 
 struct LiveSaga : public ZmHeap<LiveSaga>, public ZdbSaga<LiveSaga, ReplDB> {
-friend inline ZuStringT<"Zdb.Repl.LiveSaga"> ZmNHeapID(LiveSaga *);
+friend inline ZuStringT<"Zdb.Repl.LiveSaga"> ZmHeapID(LiveSaga *);
 
   using Base = ZdbSaga<LiveSaga, ReplDB>;
   using Base::db;

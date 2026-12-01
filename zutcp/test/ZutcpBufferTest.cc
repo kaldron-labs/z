@@ -23,7 +23,7 @@ using namespace ZuTestUtil;
 
 
 struct PacketBacking : ZmHeap<PacketBacking>, Zi::IOBufPool {
-friend inline ZuStringT<"Zutcp.Test.PacketBacking"> ZmNHeapID(PacketBacking *);
+friend inline ZuStringT<"Zutcp.Test.PacketBacking"> ZmHeapID(PacketBacking *);
   using ZmHeap<PacketBacking>::operator new;
   using ZmHeap<PacketBacking>::operator delete;
   enum { Size = 1600, Head = 17, Tail = 11, Payload = 64 };
@@ -53,7 +53,7 @@ friend inline ZuStringT<"Zutcp.Test.PacketBacking"> ZmNHeapID(PacketBacking *);
 
 // Exercise the ordinary mx factory, including its construction of Tx metadata.
 struct PacketPlugin : ZmHeap<PacketPlugin>, ZiMxPlugin {
-friend inline ZuStringT<"Zutcp.Test.PacketPlugin"> ZmNHeapID(PacketPlugin *);
+friend inline ZuStringT<"Zutcp.Test.PacketPlugin"> ZmHeapID(PacketPlugin *);
   using ZmHeap<PacketPlugin>::operator new;
   using ZmHeap<PacketPlugin>::operator delete;
   ZmRef<PacketBacking> backing = new PacketBacking;
@@ -87,14 +87,14 @@ friend inline ZuStringT<"Zutcp.Test.PacketPlugin"> ZmNHeapID(PacketPlugin *);
 };
 
 struct TestDataRx : ZmHeap<TestDataRx>, Zutcp::DataRx {
-friend inline ZuStringT<"Zutcp.Test.DataRx"> ZmNHeapID(TestDataRx *);
+friend inline ZuStringT<"Zutcp.Test.DataRx"> ZmHeapID(TestDataRx *);
   using ZmHeap<TestDataRx>::operator new;
   using ZmHeap<TestDataRx>::operator delete;
   using Zutcp::DataRx::DataRx;
 };
 
 struct App : public ZmHeap<App>, public ZutcpTest::MxPlugin {
-friend inline ZuStringT<"Zutcp.BufferTest.App"> ZmNHeapID(App *);
+friend inline ZuStringT<"Zutcp.BufferTest.App"> ZmHeapID(App *);
   using ZmHeap<App>::operator new;
   using ZmHeap<App>::operator delete;
   using ZutcpTest::MxPlugin::MxPlugin;

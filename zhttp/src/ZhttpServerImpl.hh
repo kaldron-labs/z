@@ -155,7 +155,7 @@ enum { StreamStopBatch = 64 };
 
 template <typename AppLink>
 struct H2ClearState : ZmHeap<H2ClearState<AppLink>>, ZmObject {
-friend inline ZuStringT<"Zhttp.Server.H2Clear"> ZmNHeapID(H2ClearState *);
+friend inline ZuStringT<"Zhttp.Server.H2Clear"> ZmHeapID(H2ClearState *);
 
   using Active =
     ZtArray<ZmRef<AppLink>, ZtArrayHeapID<"Zhttp.Server.H2Clear">>;
@@ -369,7 +369,7 @@ class SrvLink :
   public Ztls::SrvLink<ServerHub<App, AppLink>, SrvLink<App, AppLink>,
     Transport_::TLSRxBufAlloc>,
   public Wire<SrvLink<App, AppLink>, AppLink> {
-  friend inline ZuStringT<"Zhttp.Server.H2Link"> ZmNHeapID(SrvLink *);
+  friend inline ZuStringT<"Zhttp.Server.H2Link"> ZmHeapID(SrvLink *);
 public:
   using Hub = ServerHub<App, AppLink>;
   using Base = Ztls::SrvLink<Hub, SrvLink,
@@ -996,7 +996,7 @@ class SrvLink :
     Transport_::TLSRxBufAlloc>,
   public H2_::Wire<SrvLink<App>, typename App::H2Link>,
   public Transport_::TLSClose<SrvLink<App>> {
-  friend inline ZuStringT<"Zhttp.Server.TLSLink"> ZmNHeapID(SrvLink *);
+  friend inline ZuStringT<"Zhttp.Server.TLSLink"> ZmHeapID(SrvLink *);
 public:
   using Hub = ServerHub<App>;
   using H1AppLink = App::H1Link;
@@ -1901,7 +1901,7 @@ struct BoundReqParser : public Zhttp::Parser {
 };
 
 class ServerImpl : public ZmHeap<ServerImpl>, public ZmEngine<ServerImpl> {
-  friend inline ZuStringT<"Zhttp.Server"> ZmNHeapID(ServerImpl *);
+  friend inline ZuStringT<"Zhttp.Server"> ZmHeapID(ServerImpl *);
   friend class ServerCore;
   friend struct TCPBackend;
   friend struct TLSBackend;
@@ -2207,7 +2207,7 @@ private:
 
   template <typename Driver>
   struct BodyEmit : public ZmHeap<BodyEmit<Driver>>, public ZmObject {
-  friend inline ZuStringT<"Zhttp.Server.BodyEmit"> ZmNHeapID(BodyEmit *);
+  friend inline ZuStringT<"Zhttp.Server.BodyEmit"> ZmHeapID(BodyEmit *);
 
     BodyEmitRecord record;
     Driver	*driver;
@@ -2255,7 +2255,7 @@ private:
 
   template <typename Profile, typename Link_>
   struct StreamBody : public ZmHeap<StreamBody<Profile, Link_>>, public ZuObject {
-  friend inline ZuStringT<"Zhttp.Server.StreamBody"> ZmNHeapID(StreamBody *);
+  friend inline ZuStringT<"Zhttp.Server.StreamBody"> ZmHeapID(StreamBody *);
 
     using Self = StreamBody<Profile, Link_>;
     using Emit = BodyEmit<Self>;
@@ -2898,7 +2898,7 @@ private:
   struct Hub : public ZmHeap<Hub<Profile>>, public ProtocolServer<
       Hub<Profile>, Profile,
       typename ServerImpl::template Link<Profile>> {
-    friend inline ZuStringT<"Zhttp.Server.Hub"> ZmNHeapID(Hub *);
+    friend inline ZuStringT<"Zhttp.Server.Hub"> ZmHeapID(Hub *);
 
     using HTTP = NativeTraits<Profile>;
     using Link_ = ServerImpl::template Link<Profile>;
@@ -2954,7 +2954,7 @@ private:
     public ServerLink<
       Hub<Profile>, Link<Profile>, Profile, Session<Profile, Link<Profile>>>,
     public Responses<Profile, Link<Profile>> {
-    friend inline ZuStringT<"Zhttp.Server.Link"> ZmNHeapID(Link *);
+    friend inline ZuStringT<"Zhttp.Server.Link"> ZmHeapID(Link *);
     using Base = ServerLink<
       Hub<Profile>, Link, Profile, Session<Profile, Link>>;
     template <typename ...Args>

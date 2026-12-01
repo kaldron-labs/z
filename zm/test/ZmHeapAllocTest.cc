@@ -11,15 +11,15 @@
 
 template <typename T>
 struct Foo : public ZmHeap<Foo<T>> {
-friend inline ZuStringT<"Foo"> ZmNHeapID(Foo *);
+friend inline ZuStringT<"Foo"> ZmHeapID(Foo *);
 
   T	value;
 };
 
 template <typename T>
 struct Bar : public ZmHeap<Bar<T>> {
-friend inline ZuStringT<"Bar"> ZmNHeapID(Bar *);
-friend inline ZuTrue ZmNHeapSharded(Bar *);
+friend inline ZuStringT<"Bar"> ZmHeapID(Bar *);
+friend inline ZuTrue ZmHeapSharded(Bar *);
 
   T	value;
 };
@@ -32,31 +32,31 @@ struct PlainExt : public Plain {
 };
 
 struct EmptyID : public ZmHeap<EmptyID> {
-friend inline ZuStringT<""> ZmNHeapID(EmptyID *);
+friend inline ZuStringT<""> ZmHeapID(EmptyID *);
 
   int	value;
 };
 
 struct alignas(Zm::CacheLineSize) Aligned : public ZmHeap<Aligned> {
-friend inline ZuStringT<"ZmNHeapTest.Aligned"> ZmNHeapID(Aligned *);
+friend inline ZuStringT<"ZmHeapAllocTest.Aligned"> ZmHeapID(Aligned *);
   uint64_t value = 0;
 };
 struct alignas(Zm::CacheLineSize) AlignedPlain : public ZmHeap<AlignedPlain> {
   uint64_t value = 0;
 };
 struct alignas(Zm::CacheLineSize) AlignedEmpty : public ZmHeap<AlignedEmpty> {
-friend inline ZuStringT<""> ZmNHeapID(AlignedEmpty *);
+friend inline ZuStringT<""> ZmHeapID(AlignedEmpty *);
   uint64_t value = 0;
 };
 struct alignas(Zm::CacheLineSize) AlignedOff : public ZmHeap<AlignedOff, false> {
   uint64_t value = 0;
 };
 
-ZuAssert((ZuIsSame<ZmNHeapID_<Foo<int>>, ZuStringT<"Foo">>{}));
-ZuAssert((ZuIsSame<ZmNHeapID_<Plain>, ZmNHeapDisable>{}));
-ZuAssert((ZuIsSame<ZmNHeapID_<EmptyID>, ZmNHeapDisable>{}));
-ZuAssert(!ZmNHeapSharded_<Foo<int>>{});
-ZuAssert(ZmNHeapSharded_<Bar<int>>{});
+ZuAssert((ZuIsSame<ZmHeapID_<Foo<int>>, ZuStringT<"Foo">>{}));
+ZuAssert((ZuIsSame<ZmHeapID_<Plain>, ZmHeapDisable>{}));
+ZuAssert((ZuIsSame<ZmHeapID_<EmptyID>, ZmHeapDisable>{}));
+ZuAssert(!ZmHeapSharded_<Foo<int>>{});
+ZuAssert(ZmHeapSharded_<Bar<int>>{});
 
 using namespace ZuTestUtil;
 
@@ -120,7 +120,7 @@ int main()
 {
   ZuTestMain();
   ZuTestCall(heapTest);
-  ZmHeapMgr::init("ZmNHeapTest.Aligned", 0, 0, ZmHeapConfig{8, {}});
+  ZmHeapMgr::init("ZmHeapAllocTest.Aligned", 0, 0, ZmHeapConfig{8, {}});
   ZuTestCall(alignedHeap<Aligned>);
   ZuTestCall(alignedHeap<AlignedPlain>);
   ZuTestCall(alignedHeap<AlignedEmpty>);

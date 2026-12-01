@@ -35,7 +35,7 @@ namespace Zutcp {
 class MxPlugin::UdpCxn :
   public ZmHeap<UdpCxn>, public Cxn, public UdpBindings::Node {
 friend class ZutcpTest::MxPlugin;
-friend inline ZuStringT<"Zutcp.UDP.Cxn"> ZmNHeapID(UdpCxn *);
+friend inline ZuStringT<"Zutcp.UDP.Cxn"> ZmHeapID(UdpCxn *);
 
 public:
   using ZmHeap<UdpCxn>::operator new;

@@ -31,7 +31,7 @@ static bool wait(ZmSemaphore &semaphore)
 }
 
 struct Call : public ZmHeap<Call>, public ZmObject {
-friend inline ZuStringT<"ZjrpcWSTest.Call"> ZmNHeapID(Call *);
+friend inline ZuStringT<"ZjrpcWSTest.Call"> ZmHeapID(Call *);
 
   ZmSemaphore done;
   int value = 0;
@@ -42,7 +42,7 @@ friend inline ZuStringT<"ZjrpcWSTest.Call"> ZmNHeapID(Call *);
 };
 
 struct Aggregate : public ZmHeap<Aggregate>, public ZmObject {
-friend inline ZuStringT<"ZjrpcWSTest.Aggregate"> ZmNHeapID(Aggregate *);
+friend inline ZuStringT<"ZjrpcWSTest.Aggregate"> ZmHeapID(Aggregate *);
 
   ZmSemaphore done;
   Zjrpc::BatchReply reply;

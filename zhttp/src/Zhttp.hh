@@ -516,7 +516,7 @@ template <typename P, typename Context, auto ContextAxor = ZuDefaultAxor()>
 struct TypedParser : public ZmHeap<TypedParser<P, Context, ContextAxor>> {
   P parser;
 
-  friend inline ZuStringT<"Zhttp.Parser"> ZmNHeapID(TypedParser *);
+  friend inline ZuStringT<"Zhttp.Parser"> ZmHeapID(TypedParser *);
 
   static ParserBinding create(const CatalogView &catalog) {
     static constexpr ParserOps ops = []() {

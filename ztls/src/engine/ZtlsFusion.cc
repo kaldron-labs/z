@@ -95,7 +95,7 @@ struct FusionGhash128 {
 ZuDerive(Ghash128, (ZtArray<FusionGhash128, ZtArrayHeapID<"Ztls.Fusion.GHASH128">>));
 
 struct FusionGcm128 : ZmHeap<FusionGcm128>, FusionGcmContext {
-friend inline ZuStringT<"Ztls.Fusion.GCM128"> ZmNHeapID(FusionGcm128 *);
+friend inline ZuStringT<"Ztls.Fusion.GCM128"> ZmHeapID(FusionGcm128 *);
   Ghash128	ghash;
 
   ~FusionGcm128() override { ZuClear(ghash.data(), ghash.length() * sizeof(*ghash.data())); }
@@ -118,7 +118,7 @@ union FusionGhash256 {
 ZuDerive(Ghash256, (ZtArray<FusionGhash256, ZtArrayHeapID<"Ztls.Fusion.GHASH256">>));
 
 struct FusionGcm256 : ZmHeap<FusionGcm256>, FusionGcmContext {
-friend inline ZuStringT<"Ztls.Fusion.GCM256"> ZmNHeapID(FusionGcm256 *);
+friend inline ZuStringT<"Ztls.Fusion.GCM256"> ZmHeapID(FusionGcm256 *);
   Ghash256	ghash;
 
   ~FusionGcm256() override { ZuClear(ghash.data(), ghash.length() * sizeof(*ghash.data())); }
@@ -131,7 +131,7 @@ ZuAssert(alignof(FusionGcm128) >= 32);
 ZuAssert(alignof(FusionGcm256) >= 32);
 
 struct FusionCtrContext : ZmHeap<FusionCtrContext>, CipherContext {
-friend inline ZuStringT<"Ztls.Engine.Cipher.Fusion"> ZmNHeapID(FusionCtrContext *);
+friend inline ZuStringT<"Ztls.Engine.Cipher.Fusion"> ZmHeapID(FusionCtrContext *);
   FusionEcbContext	fusion;
   __m128i		bits;
   uint8_t		isReady = 0;
@@ -143,7 +143,7 @@ friend inline ZuStringT<"Ztls.Engine.Cipher.Fusion"> ZmNHeapID(FusionCtrContext 
 };
 
 struct FusionAeadContext : ZmHeap<FusionAeadContext>, AeadContext {
-friend inline ZuStringT<"Ztls.Engine.AEAD.Fusion"> ZmNHeapID(FusionAeadContext *);
+friend inline ZuStringT<"Ztls.Engine.AEAD.Fusion"> ZmHeapID(FusionAeadContext *);
   FusionGcmContext	*aesgcm = nullptr;
 
   // retains the static IV in the upper 96 bits (in little endian)

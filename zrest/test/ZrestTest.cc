@@ -1486,7 +1486,7 @@ static void inputOwnedTest()
 }
 
 struct OwnedRaw : public ZmHeap<OwnedRaw>, public ZmObject {
-  friend inline ZuStringT<"Zrest.Test.OwnedRaw"> ZmNHeapID(OwnedRaw *);
+  friend inline ZuStringT<"Zrest.Test.OwnedRaw"> ZmHeapID(OwnedRaw *);
   TestString data;
   OwnedRaw &operator =(ZuSpan<uint8_t> span) { data = span; return *this; }
 };

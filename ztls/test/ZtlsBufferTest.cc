@@ -429,7 +429,7 @@ template <typename State> struct BaseClient : public Ztls::Client<BaseClient<Sta
   { return Base::init(buffers(ZuMv(params))); }
 
   struct Link : ZmHeap<Link>, Ztls::CliLink<BaseClient, Link, RxBufAlloc> {
-  friend inline ZuStringT<"Ztls.BufferTest.CliLink"> ZmNHeapID(Link *);
+  friend inline ZuStringT<"Ztls.BufferTest.CliLink"> ZmHeapID(Link *);
     using BaseLink = Ztls::CliLink<BaseClient, Link, RxBufAlloc>;
     Link(BaseClient *app) : BaseLink{app, ZuID{"client"}} { }
     ZmAtomic<unsigned>	rxOffset{0};
@@ -545,7 +545,7 @@ template <typename State> struct BaseServer : public Ztls::Server<BaseServer<Sta
   { return Base::init(buffers(ZuMv(params))); }
 
   struct Link : ZmHeap<Link>, Ztls::SrvLink<BaseServer, Link, RxBufAlloc> {
-  friend inline ZuStringT<"Ztls.BufferTest.SrvLink"> ZmNHeapID(Link *);
+  friend inline ZuStringT<"Ztls.BufferTest.SrvLink"> ZmHeapID(Link *);
     using BaseLink = Ztls::SrvLink<BaseServer, Link, RxBufAlloc>;
     Link(BaseServer *app) : BaseLink{app} { }
     ZmAtomic<unsigned>	rxOffset{0};

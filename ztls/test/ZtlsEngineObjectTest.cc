@@ -140,7 +140,7 @@ struct ReleaseObservation {
 };
 
 struct ObservedCipher : ZmHeap<ObservedCipher>, OtherBase, CipherContext {
-friend inline ZuStringT<"Ztls.Test.Object"> ZmNHeapID(ObservedCipher *);
+friend inline ZuStringT<"Ztls.Test.Object"> ZmHeapID(ObservedCipher *);
   CipherContext		*native;
   ReleaseObservation	*observer;
   uint8_t		secret[Ztls_AES128KeySize];
@@ -175,7 +175,7 @@ static void ciphers()
   const uint8_t ciphertext[] = {0x69, 0xc4, 0xe0, 0xd8, 0x6a, 0x7b, 0x04, 0x30, 0xd8, 0xcd, 0xb7,
     0x80, 0x70, 0xb4, 0xc5, 0x5a};
   using Cache = ZmHeapCacheT<
-    ZmNHeapID_<ObservedCipher>, ZmHeapAllocSize<sizeof(ObservedCipher)>{},
+    ZmHeapID_<ObservedCipher>, ZmHeapAllocSize<sizeof(ObservedCipher)>{},
     alignof(ObservedCipher), false>;
   auto		     cache = Cache::instance()->cache();
   auto		     frees = uint64_t(cache->stats().frees) + uint64_t(cache->stats().heapFrees);

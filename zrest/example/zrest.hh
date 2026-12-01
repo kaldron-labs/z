@@ -72,7 +72,7 @@ ZfStruct(, (OAuthMetadataPath, URI),
   (app,       (URI::PathIndex<3>, Required),		String));
 
 struct OAuthAuthorizeReq : public ZmHeap<OAuthAuthorizeReq>, public ZmObject {
-friend inline ZuStringT<"zrest.OAuthAuthorizeReq"> ZmNHeapID(OAuthAuthorizeReq *);
+friend inline ZuStringT<"zrest.OAuthAuthorizeReq"> ZmHeapID(OAuthAuthorizeReq *);
 
   OAuthString responseType;
   OAuthString clientID;
@@ -94,7 +94,7 @@ ZfStruct(, (OAuthAuthorizeReq, URI),
     (URI::ID<"code_challenge_method">, Required),		String));
 
 struct OAuthCodeTokenReq : public ZmHeap<OAuthCodeTokenReq>, public ZmObject {
-friend inline ZuStringT<"zrest.OAuthCodeTokenReq"> ZmNHeapID(OAuthCodeTokenReq *);
+friend inline ZuStringT<"zrest.OAuthCodeTokenReq"> ZmHeapID(OAuthCodeTokenReq *);
 
   OAuthString grantType;
   OAuthString code;
@@ -111,7 +111,7 @@ ZfStruct(, (OAuthCodeTokenReq, URI),
   (codeVerifier, (URI::ID<"code_verifier">, Required),		String));
 
 struct OAuthRefreshTokenReq : public ZmHeap<OAuthRefreshTokenReq>, public ZmObject {
-friend inline ZuStringT<"zrest.OAuthRefreshTokenReq"> ZmNHeapID(OAuthRefreshTokenReq *);
+friend inline ZuStringT<"zrest.OAuthRefreshTokenReq"> ZmHeapID(OAuthRefreshTokenReq *);
 
   OAuthString grantType;
   OAuthString refreshToken;
@@ -126,7 +126,7 @@ ZfStruct(, (OAuthRefreshTokenReq, URI),
   (clientID, (URI::ID<"client_id">, Required),			String));
 
 struct OAuthRevokeReq : public ZmHeap<OAuthRevokeReq>, public ZmObject {
-friend inline ZuStringT<"zrest.OAuthRevokeReq"> ZmNHeapID(OAuthRevokeReq *);
+friend inline ZuStringT<"zrest.OAuthRevokeReq"> ZmHeapID(OAuthRevokeReq *);
 
   OAuthString token;
   OAuthString tokenTypeHint;
@@ -162,7 +162,7 @@ ZfStruct(, (OAuthAuthorizeErrorRes, URI),
   (issuerURL, (URI::ID<"iss">, Required),	String));
 
 struct OAuthTokenRes : public ZmHeap<OAuthTokenRes>, public ZmObject {
-friend inline ZuStringT<"zrest.OAuthTokenRes"> ZmNHeapID(OAuthTokenRes *);
+friend inline ZuStringT<"zrest.OAuthTokenRes"> ZmHeapID(OAuthTokenRes *);
 
   OAuthSecret accessToken;
   OAuthString tokenType;
@@ -179,7 +179,7 @@ ZfStruct(, (OAuthTokenRes, JSON),
   (scope, (Required),						String));
 
 struct OAuthError : public ZmHeap<OAuthError>, public ZmObject {
-friend inline ZuStringT<"zrest.OAuthError"> ZmNHeapID(OAuthError *);
+friend inline ZuStringT<"zrest.OAuthError"> ZmHeapID(OAuthError *);
 
   OAuthString error;
   OAuthString errorDescription;
@@ -191,7 +191,7 @@ ZfStruct(, (OAuthError, JSON),
     (JSON::ID<"error_description">, JSON::Opt),		String));
 
 struct OAuthMetadata : public ZmHeap<OAuthMetadata>, public ZmObject {
-friend inline ZuStringT<"zrest.OAuthMetadata"> ZmNHeapID(OAuthMetadata *);
+friend inline ZuStringT<"zrest.OAuthMetadata"> ZmHeapID(OAuthMetadata *);
 
   OAuthString issuerURL;
   OAuthString authorizationEndpoint;
@@ -273,7 +273,7 @@ struct OAuthJWKVec : public OAuthJWKArray {
   friend ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(OAuthJWKVec *);
 };
 struct OAuthJWKS : public ZmHeap<OAuthJWKS>, public ZmObject {
-friend inline ZuStringT<"zrest.OAuthJWKS"> ZmNHeapID(OAuthJWKS *);
+friend inline ZuStringT<"zrest.OAuthJWKS"> ZmHeapID(OAuthJWKS *);
  OAuthJWKVec keys; };
 
 ZfStruct(, (OAuthJWKS, JSON), (keys, (Required), UDT));
@@ -281,11 +281,11 @@ ZfStruct(, (OAuthJWKS, JSON), (keys, (Required), UDT));
 using PingPath = ZuStringT<"/api/ping">;
 
 struct Ping : public ZmHeap<Ping>, public ZmObject {
-friend inline ZuStringT<"zrest.Ping"> ZmNHeapID(Ping *);
+friend inline ZuStringT<"zrest.Ping"> ZmHeapID(Ping *);
  bool ping = false; };
 
 struct Pong : public ZmHeap<Pong>, public ZmObject {
-friend inline ZuStringT<"zrest.Pong"> ZmNHeapID(Pong *);
+friend inline ZuStringT<"zrest.Pong"> ZmHeapID(Pong *);
  bool pong = false; };
 
 ZfStruct(, (Ping, URI), (ping, (Required), Bool));

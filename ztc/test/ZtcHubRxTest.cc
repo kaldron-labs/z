@@ -64,7 +64,7 @@ struct Sink {
   void flush() { }
 };
 struct Link_ : public ZmHeap<Link_>, public ZmObject {
-friend inline ZuStringT<"Ztc.Test.HubLink"> ZmNHeapID(Link_ *);
+friend inline ZuStringT<"Ztc.Test.HubLink"> ZmHeapID(Link_ *);
 
   enum { TLS = true };
   Server *server;

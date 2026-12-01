@@ -68,7 +68,7 @@ struct GateMx : ZiMultiplex {
 };
 
 struct GateApp : public ZmHeap<GateApp>, public ZutcpTest::Context<GateMx> {
-friend inline ZuStringT<"Zutcp.HandshakeTest.GateApp"> ZmNHeapID(GateApp *);
+friend inline ZuStringT<"Zutcp.HandshakeTest.GateApp"> ZmHeapID(GateApp *);
   using ZmHeap<GateApp>::operator new;
   using ZmHeap<GateApp>::operator delete;
   using Fn = ZmFn<>;
@@ -157,7 +157,7 @@ friend inline ZuStringT<"Zutcp.HandshakeTest.GateApp"> ZmNHeapID(GateApp *);
 };
 
 struct AbortCli : ZmHeap<AbortCli>, Zutcp::CliCxn<GateApp, AbortCli> {
-friend ZuStringT<"Zutcp.Handshake.AbortCli"> ZmNHeapID(AbortCli *);
+friend ZuStringT<"Zutcp.Handshake.AbortCli"> ZmHeapID(AbortCli *);
   using Base = Zutcp::CliCxn<GateApp, AbortCli>;
   using State = Base::Base;
   using State::closingRx;
@@ -229,7 +229,7 @@ friend ZuStringT<"Zutcp.Handshake.AbortCli"> ZmNHeapID(AbortCli *);
 };
 
 struct CloseSrv : ZmHeap<CloseSrv>, Zutcp::SrvCxn<GateApp, CloseSrv> {
-friend inline ZuStringT<"Zutcp.Handshake.CloseSrv"> ZmNHeapID(CloseSrv *);
+friend inline ZuStringT<"Zutcp.Handshake.CloseSrv"> ZmHeapID(CloseSrv *);
   using Base = Zutcp::SrvCxn<GateApp, CloseSrv>;
   using State = Base::Base;
   unsigned resetPackets = 0;
@@ -1039,7 +1039,7 @@ static void testNativeSetupFailureDrain()
 }
 
 struct GateCxn : ZmHeap<GateCxn>, Zutcp::SrvCxn<GateApp, GateCxn> {
-friend ZuStringT<"Zutcp.Handshake.Gate"> ZmNHeapID(GateCxn *);
+friend ZuStringT<"Zutcp.Handshake.Gate"> ZmHeapID(GateCxn *);
   unsigned connections = 0, deliveries = 0;
   unsigned *destroyed = nullptr;
   bool early = false, resetOnProcess = false, reply = false;
@@ -1089,7 +1089,7 @@ friend ZuStringT<"Zutcp.Handshake.Gate"> ZmNHeapID(GateCxn *);
 };
 
 struct EarlyBacking : ZmHeap<EarlyBacking>, Zi::IOBufPool {
-friend inline ZuStringT<"Zutcp.Handshake.EarlyBacking"> ZmNHeapID(EarlyBacking *);
+friend inline ZuStringT<"Zutcp.Handshake.EarlyBacking"> ZmHeapID(EarlyBacking *);
   using ZmHeap<EarlyBacking>::operator new;
   using ZmHeap<EarlyBacking>::operator delete;
   alignas(ZiIOBuf_Align) uint8_t bytes[512];

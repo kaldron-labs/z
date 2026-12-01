@@ -135,7 +135,7 @@ struct MxTxBuf : public ZiIOBuf {
 };
 
 class MxCxn : public ZmHeap<MxCxn>, public ZiConnection {
-friend inline ZuStringT<"Zutcp.Test.MxCxn"> ZmNHeapID(MxCxn *);
+friend inline ZuStringT<"Zutcp.Test.MxCxn"> ZmHeapID(MxCxn *);
 public:
   using ZmHeap<MxCxn>::operator new;
   using ZmHeap<MxCxn>::operator delete;
@@ -1528,7 +1528,7 @@ class HistorySrv;
 
 struct HistoryServer : public ZmHeap<HistoryServer>,
   public ZutcpTest::Listener<HistoryServer, HistorySrv> {
-friend inline ZuStringT<"Zutcp.MxTest.HistoryServer"> ZmNHeapID(HistoryServer *);
+friend inline ZuStringT<"Zutcp.MxTest.HistoryServer"> ZmHeapID(HistoryServer *);
   using Base = ZutcpTest::Listener<HistoryServer, HistorySrv>;
   using ZmHeap<HistoryServer>::operator new;
   using ZmHeap<HistoryServer>::operator delete;
@@ -1548,7 +1548,7 @@ friend inline ZuStringT<"Zutcp.MxTest.HistoryServer"> ZmNHeapID(HistoryServer *)
 
 class HistoryCli : public ZmHeap<HistoryCli>, public HistoryDtor,
   public Zutcp::CliCxn<HistoryClient, HistoryCli> {
-friend inline ZuStringT<"Zutcp.Test.HistoryCli"> ZmNHeapID(HistoryCli *);
+friend inline ZuStringT<"Zutcp.Test.HistoryCli"> ZmHeapID(HistoryCli *);
   using Base = Zutcp::CliCxn<HistoryClient, HistoryCli>;
 public:
   using ZmHeap<HistoryCli>::operator new;
@@ -1623,7 +1623,7 @@ private:
 
 class HistorySrv : public ZmHeap<HistorySrv>, public HistoryDtor,
   public Zutcp::SrvCxn<Zutcp::MxPlugin, HistorySrv> {
-friend inline ZuStringT<"Zutcp.Test.HistorySrv"> ZmNHeapID(HistorySrv *);
+friend inline ZuStringT<"Zutcp.Test.HistorySrv"> ZmHeapID(HistorySrv *);
   using Base = Zutcp::SrvCxn<Zutcp::MxPlugin, HistorySrv>;
 public:
   using ZmHeap<HistorySrv>::operator new;

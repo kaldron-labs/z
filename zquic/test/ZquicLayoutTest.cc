@@ -28,7 +28,7 @@ struct LayoutStream :
 struct LayoutLink :
   ZmHeap<LayoutLink>,
   Zquic::Link<LayoutApp, LayoutLink, LayoutStream> {
-friend inline ZuStringT<"Zquic.Layout.Link"> ZmNHeapID(LayoutLink *);
+friend inline ZuStringT<"Zquic.Layout.Link"> ZmHeapID(LayoutLink *);
   using ZmHeap<LayoutLink>::operator new;
   using ZmHeap<LayoutLink>::operator delete;
   using Base =

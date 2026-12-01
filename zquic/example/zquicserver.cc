@@ -70,7 +70,7 @@ struct AppStream :
 struct AppLink :
   public ZmHeap<AppLink>,
   public Zquic::SrvLink<App, AppLink, AppStream> {
-friend inline ZuStringT<"Zquic.Example.SrvLink"> ZmNHeapID(AppLink *);
+friend inline ZuStringT<"Zquic.Example.SrvLink"> ZmHeapID(AppLink *);
   using ZmHeap<AppLink>::operator new;
   using ZmHeap<AppLink>::operator delete;
 

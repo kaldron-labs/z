@@ -119,13 +119,13 @@ ZfStruct(, (YAMLPtrHolder, YAML),
   (text, (Mutable),		UDT));
 
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<YAMLIntMap>, ZuStringT<"ZfTest.YAML.IntMap">>{}));
+  ZmHeapID_<YAMLIntMap>, ZuStringT<"ZfTest.YAML.IntMap">>{}));
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<YAMLPtrObj>, ZuStringT<"ZfTest.YAML.PtrObj">>{}));
+  ZmHeapID_<YAMLPtrObj>, ZuStringT<"ZfTest.YAML.PtrObj">>{}));
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<YAMLPtrText>, ZuStringT<"ZfTest.YAML.PtrText">>{}));
+  ZmHeapID_<YAMLPtrText>, ZuStringT<"ZfTest.YAML.PtrText">>{}));
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<YAMLPtrArray>, ZuStringT<"ZfTest.YAML.PtrArray">>{}));
+  ZmHeapID_<YAMLPtrArray>, ZuStringT<"ZfTest.YAML.PtrArray">>{}));
 
 struct YAMLJSON {
   int value = 0;

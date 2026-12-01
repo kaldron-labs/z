@@ -15,7 +15,7 @@ ZfStructImpl(NifCf, Cf);
 ZfStructImpl(PluginCf, Cf);
 
 class Plugin final : public ZmHeap<Plugin>, public Zpkt::Plugin {
-friend inline ZuStringT<"Zpkt.Afp.Plugin"> ZmNHeapID(Plugin *);
+friend inline ZuStringT<"Zpkt.Afp.Plugin"> ZmHeapID(Plugin *);
 
 public:
   using ZmHeap<Plugin>::operator new;

@@ -174,7 +174,7 @@ struct TimerMx : ZiMultiplex {
 
 
 struct TimerApp : public ZmHeap<TimerApp>, public ZutcpTest::Context<TimerMx> {
-friend inline ZuStringT<"Zutcp.TimerTest.TimerApp"> ZmNHeapID(TimerApp *);
+friend inline ZuStringT<"Zutcp.TimerTest.TimerApp"> ZmHeapID(TimerApp *);
   using ZmHeap<TimerApp>::operator new;
   using ZmHeap<TimerApp>::operator delete;
   using Base = ZutcpTest::Context<TimerMx>;
@@ -221,7 +221,7 @@ struct TimerLink;
 struct TimerLink :
   public ZmHeap<TimerLink>,
   public Zutcp::Cxn_<TimerApp, TimerLink, TxBufAlloc> {
-friend inline ZuStringT<"Zutcp.TimerTest.Link"> ZmNHeapID(TimerLink *);
+friend inline ZuStringT<"Zutcp.TimerTest.Link"> ZmHeapID(TimerLink *);
   using ZmHeap<TimerLink>::operator new;
   using ZmHeap<TimerLink>::operator delete;
 

@@ -28,7 +28,7 @@ struct OpenedPort {
 };
 
 class Nif final : public ZmHeap<Nif>, public Zpkt::Nif {
-friend inline ZuStringT<"Zpkt.Sf.Nif"> ZmNHeapID(Nif *);
+friend inline ZuStringT<"Zpkt.Sf.Nif"> ZmHeapID(Nif *);
 
 public:
   using ZmHeap<Nif>::operator new;

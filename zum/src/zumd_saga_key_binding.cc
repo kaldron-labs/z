@@ -11,7 +11,7 @@ namespace Zum {
 
 struct KeyBindingSaga : public ZmHeap<KeyBindingSaga>,
     public ZdbSaga<KeyBindingSaga, DB> {
-friend inline ZuStringT<"Zum.KeyBindingSaga"> ZmNHeapID(KeyBindingSaga *);
+friend inline ZuStringT<"Zum.KeyBindingSaga"> ZmHeapID(KeyBindingSaga *);
 
   using Base = ZdbSaga<KeyBindingSaga, DB>;
   using Base::db;

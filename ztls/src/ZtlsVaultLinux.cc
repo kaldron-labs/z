@@ -50,7 +50,7 @@ constexpr char PromptIF[] = "org.freedesktop.Secret.Prompt";
 enum { TimeoutSeconds = 5 };
 
 class KeyRing_ : public ZmHeap<KeyRing_>, public VaultStore {
-friend inline ZuStringT<"Ztls.Vault.KeyRing.Linux"> ZmNHeapID(KeyRing_ *);
+friend inline ZuStringT<"Ztls.Vault.KeyRing.Linux"> ZmHeapID(KeyRing_ *);
 public:
   Ztls::VaultResult init(const Ztls::VaultConfig &cf) override
   {

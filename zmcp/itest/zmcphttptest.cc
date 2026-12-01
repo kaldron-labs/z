@@ -56,18 +56,18 @@ struct EchoStream : public Zmcp::Request {
 using Catalog = ZuTypeList<Echo, EchoStream>;
 
 struct TransportContext : public ZmHeap<TransportContext>, public ZuObject {
-friend inline ZuStringT<"ZmcpITest.Transport"> ZmNHeapID(TransportContext *);
+friend inline ZuStringT<"ZmcpITest.Transport"> ZmHeapID(TransportContext *);
 
   TransportContext(uintptr_t id_) : id{id_} { }
   uintptr_t id;
 };
 
 struct SessionContext : public ZmHeap<SessionContext>, public ZuObject {
-friend inline ZuStringT<"ZmcpITest.Session"> ZmNHeapID(SessionContext *);
+friend inline ZuStringT<"ZmcpITest.Session"> ZmHeapID(SessionContext *);
 };
 
 struct StreamContext : public ZmHeap<StreamContext>, public ZuObject {
-friend inline ZuStringT<"ZmcpITest.Stream"> ZmNHeapID(StreamContext *);
+friend inline ZuStringT<"ZmcpITest.Stream"> ZmHeapID(StreamContext *);
 };
 
 struct App {
@@ -245,7 +245,7 @@ struct ClientApp {
 };
 
 struct ClientCall : public ZmHeap<ClientCall>, public ZmObject {
-friend inline ZuStringT<"ZmcpITest.ClientCall"> ZmNHeapID(ClientCall *);
+friend inline ZuStringT<"ZmcpITest.ClientCall"> ZmHeapID(ClientCall *);
 
   void started(const Zjrpc::ID &id_) {
     id = id_;

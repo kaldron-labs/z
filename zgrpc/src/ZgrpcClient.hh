@@ -93,7 +93,7 @@ template <typename App, typename Catalog>
 class Pool : public ZmHeap<Pool<App, Catalog>>,
     public Zhttp::Pool<Client<App, Catalog>, ClientTxQ<App, Catalog>,
       ClientParser<App, Catalog>, Selection> {
-friend inline ZuStringT<"Zgrpc.Client.Pool"> ZmNHeapID(Pool *);
+friend inline ZuStringT<"Zgrpc.Client.Pool"> ZmHeapID(Pool *);
   using Base = Zhttp::Pool<Client<App, Catalog>, ClientTxQ<App, Catalog>,
     ClientParser<App, Catalog>, Selection>;
 public:
@@ -119,7 +119,7 @@ template <typename O> void notifyFailed(O *o, Failure, long) { o->failed(); }
 
 template <typename App, typename Catalog, typename M, typename Observer>
 class ClientWorkT : public ClientWork<App, Catalog>, public ZmHeap<ClientWorkT<App, Catalog, M, Observer>> {
-friend inline ZuStringT<"Zgrpc.Client.Work"> ZmNHeapID(ClientWorkT *);
+friend inline ZuStringT<"Zgrpc.Client.Work"> ZmHeapID(ClientWorkT *);
   using Self = ClientWorkT;
   using Base = ClientWork<App, Catalog>;
   using Request = Base::Request;
@@ -424,7 +424,7 @@ private:
 
 template <typename Work, typename Req>
 struct ClientIngress : ZmObject, ZmHeap<ClientIngress<Work, Req>> {
-friend inline ZuStringT<"Zgrpc.Client.Ingress"> ZmNHeapID(ClientIngress *);
+friend inline ZuStringT<"Zgrpc.Client.Ingress"> ZmHeapID(ClientIngress *);
   ZmRef<Work> work;
   Metadata metadata;
   Decoded<Req> initial;

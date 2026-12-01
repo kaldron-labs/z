@@ -17,7 +17,7 @@ namespace Zum {
 
 struct ExternalProjectionSaga : public ZmHeap<ExternalProjectionSaga>,
     public ZdbSaga<ExternalProjectionSaga, DB> {
-friend inline ZuStringT<"Zum.ExternalProjectionSaga"> ZmNHeapID(ExternalProjectionSaga *);
+friend inline ZuStringT<"Zum.ExternalProjectionSaga"> ZmHeapID(ExternalProjectionSaga *);
 
   using Base = ZdbSaga<ExternalProjectionSaga, DB>;
   using Base::db;

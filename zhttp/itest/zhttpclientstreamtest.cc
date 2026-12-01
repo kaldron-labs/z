@@ -240,7 +240,7 @@ struct Pool;
 using TxQ = ZmPQTx<Pool, Requests, ZmPQTxOrdered<false>>;
 struct Pool : public ZmHeap<Pool>,
     public Zhttp::Pool<Client, TxQ, ResponseParser, Selection> {
-  friend inline ZuStringT<"Zhttp.ClientStream.Pool"> ZmNHeapID(Pool *);
+  friend inline ZuStringT<"Zhttp.ClientStream.Pool"> ZmHeapID(Pool *);
   Requests requests;
   explicit Pool(Client *);
   Requests *txQueue() { return &requests; }

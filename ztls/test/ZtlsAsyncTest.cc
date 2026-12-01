@@ -31,7 +31,7 @@ struct ClientApp : public Ztls::Client<ClientApp> {
   { return Ztls::Client<ClientApp>::init(buffers(ZuMv(params))); }
 
   struct Link : ZmHeap<Link>, Ztls::CliLink<ClientApp, Link, RxBufAlloc> {
-  friend inline ZuStringT<"Ztls.AsyncTest.CliLink"> ZmNHeapID(Link *);
+  friend inline ZuStringT<"Ztls.AsyncTest.CliLink"> ZmHeapID(Link *);
     using Base = Ztls::CliLink<ClientApp, Link, RxBufAlloc>;
     Link(ClientApp *app) : Base(app) { }
     void connected(Ztls::Connected) { }
@@ -60,7 +60,7 @@ struct ServerApp : public Ztls::Server<ServerApp> {
   { return Ztls::Server<ServerApp>::init(buffers(ZuMv(params))); }
 
   struct Link : ZmHeap<Link>, Ztls::SrvLink<ServerApp, Link, RxBufAlloc> {
-  friend inline ZuStringT<"Ztls.AsyncTest.SrvLink"> ZmNHeapID(Link *);
+  friend inline ZuStringT<"Ztls.AsyncTest.SrvLink"> ZmHeapID(Link *);
     using Base = Ztls::SrvLink<ServerApp, Link, RxBufAlloc>;
     Link(ServerApp *app) : Base(app) { }
     void connected(Ztls::Connected) { }

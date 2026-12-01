@@ -146,7 +146,7 @@ ZuDerive(ReservedNames,
 AsArray<"google.protobuf.ReservedNames"> Zpb_Fmt(ReservedNames *);
 
 struct MsgOpts : ZmHeap<MsgOpts> {
-friend inline ZuStringT<"Zpb.Reflect.MsgOpts"> ZmNHeapID(MsgOpts *);
+friend inline ZuStringT<"Zpb.Reflect.MsgOpts"> ZmHeapID(MsgOpts *);
 
   bool mapEntry = false;
 
@@ -158,7 +158,7 @@ ZfStruct(ZpbAPI, (MsgOpts, PB),
 AsMessage<"google.protobuf.MessageOptions"> Zpb_Fmt(MsgOpts *);
 
 struct MsgDesc : ZmHeap<MsgDesc> {
-friend inline ZuStringT<"Zpb.Reflect.MsgDesc"> ZmNHeapID(MsgDesc *);
+friend inline ZuStringT<"Zpb.Reflect.MsgDesc"> ZmHeapID(MsgDesc *);
 
   ZuCSpan		name;
   Fields		fields;
@@ -189,7 +189,7 @@ ZuDerive(Dependencies,
   (ZtArray<ZuCSpan, ZtArrayHeapID<"Zpb.Reflect.Dependencies">>));
 struct RetainedText : ZmHeap<RetainedText>,
   ZtString<ZtStringHeapID<"Zpb.Reflect.RetainedText">> {
-friend inline ZuStringT<"Zpb.Reflect.RetainedText"> ZmNHeapID(RetainedText *);
+friend inline ZuStringT<"Zpb.Reflect.RetainedText"> ZmHeapID(RetainedText *);
 
 };
 

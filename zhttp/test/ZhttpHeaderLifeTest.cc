@@ -91,7 +91,7 @@ void registeredLifetime(bool jumbo)
 }
 
 struct Cxn : ZmHeap<Cxn>, ZiConnection {
-  friend inline ZuStringT<"Zhttp.Header.LifeCxn"> ZmNHeapID(Cxn *) { return {}; }
+  friend inline ZuStringT<"Zhttp.Header.LifeCxn"> ZmHeapID(Cxn *) { return {}; }
   using ZmHeap<Cxn>::operator new;
   using ZmHeap<Cxn>::operator delete;
   Cxn(ZiMultiplex *mx) : ZiConnection{mx, ZiCxnInfo{.socket = Zi::nullSocket()}} { }

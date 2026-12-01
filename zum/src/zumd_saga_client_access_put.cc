@@ -16,7 +16,7 @@ namespace Zum {
 
 struct ClientAccessPutSaga : public ZmHeap<ClientAccessPutSaga>,
     public ZdbSaga<ClientAccessPutSaga, DB> {
-friend inline ZuStringT<"Zum.ClientAccessPutSaga"> ZmNHeapID(ClientAccessPutSaga *);
+friend inline ZuStringT<"Zum.ClientAccessPutSaga"> ZmHeapID(ClientAccessPutSaga *);
 
   using Base = ZdbSaga<ClientAccessPutSaga, DB>;
   using Base::db;

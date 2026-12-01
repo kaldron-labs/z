@@ -42,7 +42,7 @@ ZuDerive(ResponseString, (ZtString<ZtStringHeapID<"Ztls.Example.Response">>));
 struct App : public Ztls::Server<App> {
   Zi::IOBufAllocator	*txBufAllocator = nullptr;
   struct Link : ZmHeap<Link>, Ztls::SrvLink<App, Link> {
-  friend inline ZuStringT<"Ztls.Example.SrvLink"> ZmNHeapID(Link *);
+  friend inline ZuStringT<"Ztls.Example.SrvLink"> ZmHeapID(Link *);
     Link(App *app) : Ztls::SrvLink<App, Link>(app)
     {
       txErrorFn(

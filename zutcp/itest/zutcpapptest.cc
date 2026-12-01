@@ -89,7 +89,7 @@ struct ClientApp : public AppIO::Client<ClientApp> {
 };
 
 struct ClientApp::Link : public ZmHeap<Link>, public AppIO::CliLink<ClientApp, Link> {
-friend inline ZuStringT<"Zutcp.App.Client"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zutcp.App.Client"> ZmHeapID(Link *);
   using Base = AppIO::CliLink<ClientApp, Link>;
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete;
@@ -132,7 +132,7 @@ struct ServerApp : public AppIO::Server<ServerApp> {
 };
 
 struct ServerApp::Link : public ZmHeap<Link>, public AppIO::SrvLink<ServerApp, Link> {
-friend inline ZuStringT<"Zutcp.App.Server"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zutcp.App.Server"> ZmHeapID(Link *);
   using Base = AppIO::SrvLink<ServerApp, Link>;
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete;

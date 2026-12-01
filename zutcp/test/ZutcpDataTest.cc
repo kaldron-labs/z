@@ -461,7 +461,7 @@ struct TCPStateTest {
 }
 
 struct App : public ZmHeap<App>, public ZutcpTest::Context<> {
-friend inline ZuStringT<"Zutcp.DataTest.App"> ZmNHeapID(App *);
+friend inline ZuStringT<"Zutcp.DataTest.App"> ZmHeapID(App *);
   using ZmHeap<App>::operator new;
   using ZmHeap<App>::operator delete;
   using Base = ZutcpTest::Context<>;
@@ -529,7 +529,7 @@ friend inline ZuStringT<"Zutcp.DataTest.App"> ZmNHeapID(App *);
 };
 
 struct Link : ZmHeap<Link>, Zutcp::Cxn_<App, Link, Zutcp::TxBufAlloc<>> {
-friend inline ZuStringT<"Zutcp.DataTest.Link"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zutcp.DataTest.Link"> ZmHeapID(Link *);
   using Base = Zutcp::Cxn_<App, Link, Zutcp::TxBufAlloc<>>;
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete;
@@ -597,7 +597,7 @@ friend inline ZuStringT<"Zutcp.DataTest.Link"> ZmNHeapID(Link *);
 };
 
 struct Native : ZmHeap<Native>, Zi::IOBufAllocator {
-friend inline ZuStringT<"Zutcp.DataTest.Native"> ZmNHeapID(Native *);
+friend inline ZuStringT<"Zutcp.DataTest.Native"> ZmHeapID(Native *);
   using ZmHeap<Native>::operator new;
   using ZmHeap<Native>::operator delete;
   alignas(ZiIOBuf_Align) uint8_t bytes[512];
@@ -2790,7 +2790,7 @@ static void testRxLeases()
 }
 
 class MxRxCxn : public ZmHeap<MxRxCxn>, public ZiConnection {
-friend inline ZuStringT<"Zutcp.Test.MxRx"> ZmNHeapID(MxRxCxn *);
+friend inline ZuStringT<"Zutcp.Test.MxRx"> ZmHeapID(MxRxCxn *);
 public:
   using ZmHeap<MxRxCxn>::operator new;
   using ZmHeap<MxRxCxn>::operator delete;

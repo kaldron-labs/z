@@ -15,7 +15,7 @@
 namespace Zhttp {
 struct ServerImpl::TLSHub final : public ZmHeap<ServerImpl::TLSHub>,
   public TLS_::ServerHub<TLSHub> {
-    friend inline ZuStringT<"Zhttp.Server.TLSHub"> ZmNHeapID(TLSHub *);
+    friend inline ZuStringT<"Zhttp.Server.TLSHub"> ZmHeapID(TLSHub *);
     using H1Link = TLSH1Link;
     using H2Link = TLSH2Link;
     using ResponseHeaders = ServerImpl::ResponseHeaders;
@@ -63,7 +63,7 @@ struct ServerImpl::TLSH1Link :
       TLSHub, TLSH1Link, Session<H1TLS>,
       TLS_::SrvLink<TLSHub>>,
     public Responses<H1TLS, TLSH1Link> {
-    friend inline ZuStringT<"Zhttp.Server.TLSH1"> ZmNHeapID(TLSH1Link *);
+    friend inline ZuStringT<"Zhttp.Server.TLSH1"> ZmHeapID(TLSH1Link *);
     using Base = TLS_::ServerH1AppLink<
       TLSHub, TLSH1Link, Session<H1TLS>,
       TLS_::SrvLink<TLSHub>>;
@@ -84,7 +84,7 @@ struct ServerImpl::TLSH2Link :
       TLSHub, TLSH2Link, Session<H2TLS>,
       TLS_::SrvLink<TLSHub>>,
     public Responses<H2TLS, TLSH2Link> {
-    friend inline ZuStringT<"Zhttp.Server.TLSH2"> ZmNHeapID(TLSH2Link *);
+    friend inline ZuStringT<"Zhttp.Server.TLSH2"> ZmHeapID(TLSH2Link *);
     using Base = H2_::ServerAppLink<
       TLSHub, TLSH2Link, Session<H2TLS>,
       TLS_::SrvLink<TLSHub>>;

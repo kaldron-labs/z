@@ -374,7 +374,7 @@ ZuAssert((ZuIsSame<IntHash::Key, MapKey>{}));
 ZuAssert((ZuIsSame<IntHash::Val, int>{}));
 ZuAssert(ZuTraits<IntHash::Key>::IsString);
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<IntHash>, ZuStringT<"ZfTest.JSON.IntHash">>{}));
+  ZmHeapID_<IntHash>, ZuStringT<"ZfTest.JSON.IntHash">>{}));
 
 struct UnionA { int foo; };
 struct UnionB { int bar; };

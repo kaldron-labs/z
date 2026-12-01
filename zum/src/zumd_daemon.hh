@@ -86,7 +86,7 @@ namespace DaemonCleanupLimit { enum { Rows = 512 }; }
 namespace DaemonCleanupState { enum { Idle, Running, Stopping }; }
 
 struct DaemonResponse : public ZmHeap<DaemonResponse>, public HTTPResponse_<false> {
-friend inline ZuStringT<"zumd.DaemonResponse"> ZmNHeapID(DaemonResponse *);
+friend inline ZuStringT<"zumd.DaemonResponse"> ZmHeapID(DaemonResponse *);
 
   String	allow;
 };
@@ -216,7 +216,7 @@ struct OAuthMetadataReq : public Zrest::ReqParser<OAuthMetadataReq, HTTPData> {
 };
 
 struct AdminData : public ZmHeap<AdminData>, public HTTPDataFields {
-friend inline ZuStringT<"zumd.AdminData"> ZmNHeapID(AdminData *);
+friend inline ZuStringT<"zumd.AdminData"> ZmHeapID(AdminData *);
 
   String target;
   String query;
@@ -379,7 +379,7 @@ class Daemon;
 namespace DaemonCredit { enum { Closed = 1LL<<62, Count = Closed - 1 }; }
 
 struct DaemonWork : ZmHeap<DaemonWork>, ZmPolymorph {
-friend inline ZuStringT<"Zum.Daemon.Work"> ZmNHeapID(DaemonWork *);
+friend inline ZuStringT<"Zum.Daemon.Work"> ZmHeapID(DaemonWork *);
   Daemon *owner;
   explicit DaemonWork(Daemon *owner_) : owner{owner_} { }
   ~DaemonWork();

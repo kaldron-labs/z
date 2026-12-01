@@ -193,14 +193,21 @@ struct ZmPQueueSharded : public NTP {
   enum { Sharded = Sharded_ };
 };
 
+template <typename Item, class NTP, typename Node, typename Impl>
+class ZmPQueue;
+
 // ZmPQueue node
 template <typename Node, unsigned Levels>
-struct ZmPQueue_NodeExt {
+class ZmPQueue_NodeExt {
+template <typename, class, typename, typename> friend class ZmPQueue;
+
+public:
   ZmPQueue_NodeExt() {
     memset(m_next, 0, sizeof(Node *) *Levels);
     memset(m_prev, 0, sizeof(Node *) *Levels);
   }
 
+private:
   // access to Node instances is always guarded, so no need to protect
   // the returned object against concurrent deletion
   Node *next(unsigned i) { return m_next[i]; }
@@ -209,12 +216,10 @@ struct ZmPQueue_NodeExt {
   void next(unsigned i, Node *n) { m_next[i] = n; }
   void prev(unsigned i, Node *n) { m_prev[i] = n; }
 
+private:
   Node	*m_next[Levels];
   Node	*m_prev[Levels];
 };
-
-template <typename Item, class NTP, typename Node, typename Impl>
-class ZmPQueue;
 
 template <typename Item, class NTP, typename Node, typename Impl>
 struct ZmPQueue_Impl { using Type = Impl; };
@@ -223,35 +228,21 @@ struct ZmPQueue_Impl<Item, NTP, Node, void> {
   using Type = ZmPQueue<Item, NTP, Node, void>;
 };
 
-template <typename Item_, class NTP_>
-struct ZmPQueue_NodeT {
-private:
-  using Item = Item_;
-  enum { Levels = NTP_::Levels };
-  using Fn = NTP_::template ZmPQueueFnT<Item>;
-  static constexpr auto KeyAxor = Fn::KeyAxor;
-  using NodeBase = NTP_::Node;
-  using HeapID = NTP_::HeapID;
-  enum { Sharded = NTP_::Sharded };
-
-  struct Node;
-  using NodeExt = ZmPQueue_NodeExt<Node, Levels>;
-  using NodeImpl = ZmNode<
-    Item, KeyAxor, ZuDefaultAxor(), NodeBase, NodeExt, HeapID, Sharded>;
-  struct Node : public NodeImpl {
-    template <typename, class, typename, typename> friend class ZmPQueue;
-    ZuDerive_(Node, NodeImpl)
-    using Ext = NodeExt;
-  private:
-    using NodeExt::next;
-    using NodeExt::prev;
-    using NodeExt::m_next;
-    using NodeExt::m_prev;
-  };
-
-public:
-  using T = Node;
+template <unsigned Levels>
+struct ZmPQueue_Ext {
+  template <typename Node> using T = ZmPQueue_NodeExt<Node, Levels>;
 };
+
+template <typename Item, class NTP, typename Impl = void>
+using ZmPQueue_Node = ZmNode<
+  Item,
+  NTP::template ZmPQueueFnT<Item>::KeyAxor,
+  ZuDefaultAxor(),
+  typename NTP::Node,
+  ZmPQueue_Ext<NTP::Levels>::template T,
+  Impl,
+  typename NTP::HeapID,
+  NTP::Sharded>;
 
 // utility namespace
 namespace ZmPQueue_ {
@@ -314,8 +305,10 @@ namespace ZmPQResult {
   using T = uint8_t;
 }
 
-template <typename Item_, class NTP = ZmPQueue_Defaults,
-  typename Node_ = ZmPQueue_NodeT<Item_, NTP>::T,
+template <
+  typename Item_,
+  class NTP = ZmPQueue_Defaults,
+  typename Node_ = void,
   typename Impl_ = void>
 class ZmPQueue :
   public ZmNodeFn<NTP::Shadow, typename NTP::Node>,
@@ -349,7 +342,7 @@ private:
   using ReadGuard = ZmReadGuard<Lock>;
 
 public:
-  using Node = Node_;
+  using Node = ZuIf<ZuIsSame<Node_, void>{}, ZmPQueue_Node<Item, NTP>, Node_>;
   using NodeRef = NodeFn::template Ref<Node>;
   using NodeMvRef = NodeFn::template MvRef<Node>;
   using NodePtr = Node *;
@@ -1823,22 +1816,31 @@ private:
 
 #define ZmPQueueDerive(Name, T_, ...) \
   ZuDerive(Name ## _NTP, (__VA_ARGS__)); \
-  using Name ## _Node = ZmPQueue_NodeT<ZuPP_Strip(T_), Name ## _NTP>::T; \
-  ZuDerive(Name, (ZmPQueue<ZuPP_Strip(T_), Name ## _NTP, Name ## _Node, Name>));
+  ZuDerive(Name ## _Node, \
+    (ZmPQueue_Node<ZuPP_Strip(T_), Name ## _NTP, Name ## _Node>)); \
+  ZuDerive(Name, \
+    (ZmPQueue<ZuPP_Strip(T_), Name ## _NTP, Name ## _Node, Name>));
 
 #define ZmPQueueDeriveT_4(Args, Name, T_, NTP) \
   ZuPP_PfxTypename(Args) ZuDerive(Name ## _NTP, NTP); \
-  ZuPP_PfxTypename(Args) using Name ## _Node = \
-    ZmPQueue_NodeT<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>>::T; \
+  ZuPP_PfxTypename(Args) \
+    ZuDerive(Name ## _Node, (ZmPQueue_Node<ZuPP_Strip(T_), \
+      Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Node<ZuPP_Strip(Args)>>)); \
   ZuPP_PfxTypename(Args) ZuDerive(Name, \
-    (ZmPQueue<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
-      Name ## _Node<ZuPP_Strip(Args)>, Name<ZuPP_Strip(Args)>>));
+    (ZmPQueue<ZuPP_Strip(T_), \
+      Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Node<ZuPP_Strip(Args)>, \
+      Name<ZuPP_Strip(Args)>>));
 #define ZmPQueueDeriveT_5(Args, XArgs, Name, T_, NTP) \
   ZuPP_PfxTypename(Args) ZuDerive(Name ## _NTP, NTP); \
-  ZuPP_PfxTypename(Args) using Name ## _Node = \
-    ZmPQueue_NodeT<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>>::T; \
-  ZuPP_PfxTypename((ZuPP_Strip(Args) ZuPP_StripAppend(XArgs))) ZuDerive(Name, \
-    (ZmPQueue<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
+  ZuPP_PfxTypename(Args) \
+    ZuDerive(Name ## _Node, (ZmPQueue_Node<ZuPP_Strip(T_), \
+      Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Node<ZuPP_Strip(Args)>>)); \
+  ZuPP_PfxTypename((ZuPP_Strip(Args) ZuPP_StripAppend(XArgs))) \
+    ZuDerive(Name, (ZmPQueue<ZuPP_Strip(T_), \
+      Name ## _NTP<ZuPP_Strip(Args)>, \
       Name ## _Node<ZuPP_Strip(Args)>, \
       Name<ZuPP_Strip(Args) ZuPP_StripAppend(XArgs)>>));
 #define ZmPQueueDeriveT_N(_0, _1, _2, _3, _4, Fn, ...) Fn

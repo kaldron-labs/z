@@ -345,7 +345,7 @@ private:
 // Arbitrary intrusive receiver types need not derive from ZmPolymorph.
 template <typename Receiver>
 struct RxReceiver : ZmPolymorph, ZmHeap<RxReceiver<Receiver>> {
-friend inline ZuStringT<"Zgrpc.RxReceiver"> ZmNHeapID(RxReceiver *);
+friend inline ZuStringT<"Zgrpc.RxReceiver"> ZmHeapID(RxReceiver *);
   explicit RxReceiver(ZmRef<Receiver> value) : object{ZuMv(value)} { }
   ZmRef<Receiver> object;
 };

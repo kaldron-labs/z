@@ -19,7 +19,7 @@ using namespace Zgrpc;
 #include "zgrpcwire.hh"
 
 struct ClientRx : ZmObject, ZmHeap<ClientRx> {
-friend inline ZuStringT<"Zgrpc.Wire.ClientRx"> ZmNHeapID(ClientRx *);
+friend inline ZuStringT<"Zgrpc.Wire.ClientRx"> ZmHeapID(ClientRx *);
   explicit ClientRx(State *value) : state{value} { }
   void accepted(Zhttp::Channel *, RxInput &) {
     if (!state->mx->invoked(3)) ++state->errors;
@@ -79,7 +79,7 @@ struct Client;
 struct Pool;
 using TxQ = ZmPQTx<Pool, Requests, ZmPQTxOrdered<false>>;
 struct Pool : ZmHeap<Pool>, Zhttp::Pool<Client, TxQ, ReplyParser, Selection> {
-friend inline ZuStringT<"Zgrpc.Wire.Pool"> ZmNHeapID(Pool *);
+friend inline ZuStringT<"Zgrpc.Wire.Pool"> ZmHeapID(Pool *);
   using Base = Zhttp::Pool<Client, TxQ, ReplyParser, Selection>;
   explicit Pool(Client *client) : Base{client} { }
   Requests *txQueue() { return &requests; }

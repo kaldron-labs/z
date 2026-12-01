@@ -62,7 +62,7 @@ struct ClientApp {
 };
 template <typename M>
 struct RPCStream : ZmObject, ZmHeap<RPCStream<M>> {
-friend inline ZuStringT<"Zgrpc.ServerTest.Stream"> ZmNHeapID(RPCStream *);
+friend inline ZuStringT<"Zgrpc.ServerTest.Stream"> ZmHeapID(RPCStream *);
   TestState *state;
   ZmRef<ServerCall<M>> call;
   Decoded<Packet> last;
@@ -138,7 +138,7 @@ struct RPCApp {
 
 };
 struct Call : ZmObject, ZmHeap<Call> {
-friend inline ZuStringT<"Zgrpc.ClientTest.Call"> ZmNHeapID(Call *);
+friend inline ZuStringT<"Zgrpc.ClientTest.Call"> ZmHeapID(Call *);
   explicit Call(TestState *s) : state{s} { }
   void headers(const Metadata &fields) {
     if (!state->mx->invoked(3) || (state->sensitive &&

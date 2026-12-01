@@ -14,7 +14,7 @@
 namespace Zum {
 
 struct RevokeResult : public ZmHeap<RevokeResult>, public ZmObject {
-friend inline ZuStringT<"Zum.RevokeResult"> ZmNHeapID(RevokeResult *);
+friend inline ZuStringT<"Zum.RevokeResult"> ZmHeapID(RevokeResult *);
 
   unsigned error = 0;
 };

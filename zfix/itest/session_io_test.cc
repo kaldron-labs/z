@@ -678,7 +678,7 @@ struct CliHub : public Zfix::Client<CliHub, Dictionary, Network> {
 
 struct CliHub::Link : public ZmHeap<Link>, public Zfix::CliLink<CliHub, Link, Dictionary,
   Network>, public Peer<Link> {
-friend inline ZuStringT<"Zfix.session_io_test.Link"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zfix.session_io_test.Link"> ZmHeapID(Link *);
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete;
   using Base = Zfix::CliLink<CliHub, Link, Dictionary, Network>;
@@ -788,7 +788,7 @@ struct SrvHub : public Zfix::Server<SrvHub, Dictionary, Network> {
 
 struct ServerLink : public ZmHeap<ServerLink>,
   public Zfix::SrvLink<SrvHub, ServerLink, Dictionary, Network>, public Peer<ServerLink> {
-friend inline ZuStringT<"Zfix.session_io_test.Link"> ZmNHeapID(ServerLink *);
+friend inline ZuStringT<"Zfix.session_io_test.Link"> ZmHeapID(ServerLink *);
   using ZmHeap<ServerLink>::operator new;
   using ZmHeap<ServerLink>::operator delete;
   using Base = Zfix::SrvLink<SrvHub, ServerLink, Dictionary, Network>;
@@ -1211,7 +1211,7 @@ static void startupCleanup(unsigned mode) {
 // A raw peer drains TCP input without answering the TLS handshake. This also
 // lets a graceful transport close retire the ClientHello before handling FIN.
 class SetupSink : public ZmHeap<SetupSink>, public ZiConnection {
-friend inline ZuStringT<"Zfix.SessionIO.SetupSink"> ZmNHeapID(SetupSink *);
+friend inline ZuStringT<"Zfix.SessionIO.SetupSink"> ZmHeapID(SetupSink *);
 public:
   using ZmHeap<SetupSink>::operator new;
   using ZmHeap<SetupSink>::operator delete;
@@ -1987,7 +1987,7 @@ struct GapDrainState {
 
 struct GapDrainOwner : public ZmHeap<GapDrainOwner>, public ZmObject,
     public SeqRx<GapDrainOwner, RxQueue> {
-friend inline ZuStringT<"Zfix.SessionIOTest.Gap"> ZmNHeapID(GapDrainOwner *);
+friend inline ZuStringT<"Zfix.SessionIOTest.Gap"> ZmHeapID(GapDrainOwner *);
   ZmScheduler		&scheduler;
   GapDrainState		&state;
   ZmScheduler::Timer	gap;
@@ -2220,7 +2220,7 @@ struct OwnServer : Zfix::Server<OwnServer, Dictionary, Network> {
 
 struct OwnSrvLink : ZmHeap<OwnSrvLink>,
     Zfix::SrvLink<OwnServer, OwnSrvLink, Dictionary, Network> {
-friend inline ZuStringT<"Zfix.Own.Server"> ZmNHeapID(OwnSrvLink *);
+friend inline ZuStringT<"Zfix.Own.Server"> ZmHeapID(OwnSrvLink *);
   using ZmHeap<OwnSrvLink>::operator new;
   using ZmHeap<OwnSrvLink>::operator delete;
   using Base = Zfix::SrvLink<OwnServer, OwnSrvLink, Dictionary, Network>;
@@ -2402,7 +2402,7 @@ bool OwnServer::init(Network::ServerParams params) {
 }
 
 struct OwnCxn : ZmHeap<OwnCxn>, OwnSrvLink::Cxn {
-friend inline ZuStringT<"Zfix.Own.Cxn"> ZmNHeapID(OwnCxn *);
+friend inline ZuStringT<"Zfix.Own.Cxn"> ZmHeapID(OwnCxn *);
   using ZmHeap<OwnCxn>::operator new;
   using ZmHeap<OwnCxn>::operator delete;
   using Base = OwnSrvLink::Cxn;
@@ -2451,7 +2451,7 @@ struct OwnClient : Zfix::Client<OwnClient, Dictionary, Network> {
 
 struct OwnCliLink : ZmHeap<OwnCliLink>,
     Zfix::CliLink<OwnClient, OwnCliLink, Dictionary, Network> {
-friend inline ZuStringT<"Zfix.Own.Client"> ZmNHeapID(OwnCliLink *);
+friend inline ZuStringT<"Zfix.Own.Client"> ZmHeapID(OwnCliLink *);
   using ZmHeap<OwnCliLink>::operator new;
   using ZmHeap<OwnCliLink>::operator delete;
   using Base = Zfix::CliLink<OwnClient, OwnCliLink, Dictionary, Network>;

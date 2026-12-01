@@ -356,18 +356,18 @@ struct ZmHeapAllocSize<Size_, false, 0, true> : // larger than cache line size
   public ZuConstant<uint64_t,
     ((Size_ + Zm::CacheLineSize - 1) & ~(Zm::CacheLineSize - 1))> { };
 
-using ZmNHeapDisable = ZuStringT<"">;
-inline ZmNHeapDisable ZmNHeapID(...);	// default - ZmHeap disabled
-inline ZuFalse ZmNHeapSharded(...);	// default - not sharded
+using ZmHeapDisable = ZuStringT<"">;
+inline ZmHeapDisable ZmHeapID(...);	// default - ZmHeap disabled
+inline ZuFalse ZmHeapSharded(...);	// default - not sharded
 
 template <typename T>
-using ZmNHeapID_ = decltype(ZmNHeapID(ZuDeclVal<T *>()));
+using ZmHeapID_ = decltype(ZmHeapID(ZuDeclVal<T *>()));
 template <typename T>
-using ZmNHeapSharded_ = decltype(ZmNHeapSharded(ZuDeclVal<T *>()));
+using ZmHeapSharded_ = decltype(ZmHeapSharded(ZuDeclVal<T *>()));
 
 // ZmHeap can be disabled at two levels:
 // - ZmHeap<..., false> suppresses declaration of `new` and `delete`
-// - ADL lookup of ZmNHeapDisable ZmNHeapID(T *)
+// - ADL lookup of ZmHeapDisable ZmHeapID(T *)
 //   declares `new` and `delete` that forward to the global defaults
 
 template <typename T, bool Enabled = true>
@@ -382,9 +382,9 @@ struct ZmHeap<T, false> { };
 
 template <typename T, bool Enabled>
 ZuInline void *ZmHeap<T, Enabled>::operator new(size_t size) {
-  using ID = ZmNHeapID_<T>;
-  if constexpr (!ZuIs_<ID, ZmNHeapDisable>{}) {
-    using Sharded = ZmNHeapSharded_<T>;
+  using ID = ZmHeapID_<T>;
+  if constexpr (!ZuIs_<ID, ZmHeapDisable>{}) {
+    using Sharded = ZmHeapSharded_<T>;
     using Cache = ZmHeapCacheT<
       ID, ZmHeapAllocSize<sizeof(T)>{}, alignof(T), Sharded{}>;
     return Cache::alloc();
@@ -400,9 +400,9 @@ ZuInline void *ZmHeap<T, Enabled>::operator new(size_t, void *p) {
 template <typename T, bool Enabled>
 ZuInline void ZmHeap<T, Enabled>::operator delete(void *p) noexcept {
   if (ZuUnlikely(!p)) return;
-  using ID = ZmNHeapID_<T>;
-  if constexpr (!ZuIs_<ID, ZmNHeapDisable>{}) {
-    using Sharded = ZmNHeapSharded_<T>;
+  using ID = ZmHeapID_<T>;
+  if constexpr (!ZuIs_<ID, ZmHeapDisable>{}) {
+    using Sharded = ZmHeapSharded_<T>;
     using Cache = ZmHeapCacheT<
       ID, ZmHeapAllocSize<sizeof(T)>{}, alignof(T), Sharded{}>;
     Cache::free(p);

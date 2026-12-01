@@ -139,7 +139,7 @@ inline bool jsonTail(ZuSpan<uint8_t> span, int offset) {
 }
 
 struct BorrowedData : public ZmHeap<BorrowedData>, public ZmObject {
-friend inline ZuStringT<"Zrest.Borrowed"> ZmNHeapID(BorrowedData *);
+friend inline ZuStringT<"Zrest.Borrowed"> ZmHeapID(BorrowedData *);
 
   ZuPtr<ZfJSON::AnyNode> json;
   ZuPtr<ZfURI::AnyNode> query;

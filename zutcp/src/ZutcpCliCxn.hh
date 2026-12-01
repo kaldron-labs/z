@@ -19,7 +19,7 @@ template <
 class CliCxn :
   public Cxn_<App, Impl, TxBufAlloc_>,
   public Zutcp_::Endpoint_<CliCxn<App, Impl, TxBufAlloc_>> {
-friend inline ZuFalse ZmNHeapSharded(CliCxn *);
+friend inline ZuFalse ZmHeapSharded(CliCxn *);
 public:
   using Base = Cxn_<App, Impl, TxBufAlloc_>;
   using Endpoint = Zutcp_::Endpoint_<CliCxn>;

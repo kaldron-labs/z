@@ -34,7 +34,7 @@ struct Endpoint : Zutcp_::Endpoint_<Endpoint> {
 };
 
 class BurstXdp : public ZmHeap<BurstXdp>, public ZutcpTest::Xdp {
-friend inline ZuStringT<"Zutcp.Test.BurstXdp"> ZmNHeapID(BurstXdp *);
+friend inline ZuStringT<"Zutcp.Test.BurstXdp"> ZmHeapID(BurstXdp *);
 public:
   using ZmHeap<BurstXdp>::operator new;
   using ZmHeap<BurstXdp>::operator delete;
@@ -154,7 +154,7 @@ static void testListenPublication()
 }
 
 struct RetryDevice : ZmHeap<RetryDevice>, ZutcpTest::Xdp {
-friend inline ZuStringT<"Zutcp.Test.RetryDevice"> ZmNHeapID(RetryDevice *);
+friend inline ZuStringT<"Zutcp.Test.RetryDevice"> ZmHeapID(RetryDevice *);
   using ZmHeap<RetryDevice>::operator new;
   using ZmHeap<RetryDevice>::operator delete;
   using Xdp::Xdp;
@@ -180,7 +180,7 @@ struct RetryCxn : Zutcp::Cxn {
 };
 
 struct BatchDevice : ZmHeap<BatchDevice>, ZutcpTest::Xdp {
-friend inline ZuStringT<"Zutcp.Test.BatchDevice"> ZmNHeapID(BatchDevice *);
+friend inline ZuStringT<"Zutcp.Test.BatchDevice"> ZmHeapID(BatchDevice *);
   using ZmHeap<BatchDevice>::operator new;
   using ZmHeap<BatchDevice>::operator delete;
   using Xdp::Xdp;
@@ -236,7 +236,7 @@ friend inline ZuStringT<"Zutcp.Test.BatchDevice"> ZmNHeapID(BatchDevice *);
 
 struct BatchCxn : ZmHeap<BatchCxn>,
   Zutcp::Cxn_<Zutcp::MxPlugin, BatchCxn, Zutcp::TxBufAlloc<>> {
-friend inline ZuStringT<"Zutcp.Test.BatchCxn"> ZmNHeapID(BatchCxn *);
+friend inline ZuStringT<"Zutcp.Test.BatchCxn"> ZmHeapID(BatchCxn *);
   using Base = Zutcp::Cxn_<Zutcp::MxPlugin, BatchCxn, Zutcp::TxBufAlloc<>>;
   using ZmHeap<BatchCxn>::operator new;
   using ZmHeap<BatchCxn>::operator delete;
@@ -514,7 +514,7 @@ static void testCompletionRetries()
 }
 
 class MulticastCxn : public ZmHeap<MulticastCxn>, public ZiConnection {
-friend inline ZuStringT<"Zutcp.Test.Multicast"> ZmNHeapID(MulticastCxn *);
+friend inline ZuStringT<"Zutcp.Test.Multicast"> ZmHeapID(MulticastCxn *);
 public:
   using ZmHeap<MulticastCxn>::operator new;
   using ZmHeap<MulticastCxn>::operator delete;
@@ -725,7 +725,7 @@ static void testMulticast()
 // Observe complete loopback frames at pool return, including a clone that is
 // discarded after synchronous send refusal. The saved comparison is fixture-only.
 struct LoopPool : ZmHeap<LoopPool>, ZutcpTest::Pool {
-friend inline ZuStringT<"Zutcp.Test.LoopPool"> ZmNHeapID(LoopPool *);
+friend inline ZuStringT<"Zutcp.Test.LoopPool"> ZmHeapID(LoopPool *);
   using ZmHeap<LoopPool>::operator new;
   using ZmHeap<LoopPool>::operator delete;
   using ZutcpTest::Pool::Pool;
@@ -742,7 +742,7 @@ friend inline ZuStringT<"Zutcp.Test.LoopPool"> ZmNHeapID(LoopPool *);
 };
 
 struct LoopDevice : ZmHeap<LoopDevice>, ZutcpTest::Xdp {
-friend inline ZuStringT<"Zutcp.Test.LoopDevice"> ZmNHeapID(LoopDevice *);
+friend inline ZuStringT<"Zutcp.Test.LoopDevice"> ZmHeapID(LoopDevice *);
   using ZmHeap<LoopDevice>::operator new;
   using ZmHeap<LoopDevice>::operator delete;
   using Xdp::Xdp;

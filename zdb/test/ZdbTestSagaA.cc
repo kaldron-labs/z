@@ -11,7 +11,7 @@
 namespace zdbtest {
 
 struct SagaA : public ZmHeap<SagaA>, public ZdbSaga<SagaA, SagaDB> {
-friend inline ZuStringT<"Zdb.Test.SagaA"> ZmNHeapID(SagaA *);
+friend inline ZuStringT<"Zdb.Test.SagaA"> ZmHeapID(SagaA *);
 
   using Base = ZdbSaga<SagaA, SagaDB>;
   using Base::db;

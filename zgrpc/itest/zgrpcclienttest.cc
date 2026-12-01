@@ -31,7 +31,7 @@ ZgrpcCatalogImpl(Matrix);
 
 struct ClientApp { };
 struct Call : ZmObject, ZmHeap<Call> {
-friend inline ZuStringT<"Zgrpc.ClientTest.Call"> ZmNHeapID(Call *);
+friend inline ZuStringT<"Zgrpc.ClientTest.Call"> ZmHeapID(Call *);
   explicit Call(State *s) : state{s} { }
   void headers(const Metadata &) {
     if (!state->mx->invoked(3)) ++state->errors;
@@ -483,7 +483,7 @@ struct GoPeer : Zhttp::ProtocolServer<GoPeer<Profile>, Profile, GoLink<Profile>>
   void disconnected(GoLink<Profile> &, bool) { }
 };
 struct GoCall : ZmObject, ZmHeap<GoCall> {
-friend inline ZuStringT<"Zgrpc.Goaway.Call"> ZmNHeapID(GoCall *);
+friend inline ZuStringT<"Zgrpc.Goaway.Call"> ZmHeapID(GoCall *);
   GoState *state;
   bool success;
   bool goaway = true;

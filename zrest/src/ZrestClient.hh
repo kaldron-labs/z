@@ -795,7 +795,7 @@ template <typename App, typename Catalog, typename Selection>
 struct ClientPool : public ZmHeap<ClientPool<App, Catalog, Selection>>,
     public Zhttp::Pool<Client<App, Catalog, Selection>, ClientTxQ<App, Catalog, Selection>,
       MResParser<Catalog, ClientReq<App, Catalog, Selection>>, Selection> {
-friend inline ZuStringT<"Zrest.Client.Pool"> ZmNHeapID(ClientPool *);
+friend inline ZuStringT<"Zrest.Client.Pool"> ZmHeapID(ClientPool *);
 
   using Base = Zhttp::Pool<Client<App, Catalog, Selection>, ClientTxQ<App, Catalog, Selection>,
     MResParser<Catalog, ClientReq<App, Catalog, Selection>>, Selection>;

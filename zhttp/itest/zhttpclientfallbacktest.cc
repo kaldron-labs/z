@@ -165,7 +165,7 @@ using TxQ = ZmPQTx<Pool, ReqBuilderQ, ZmPQTxOrdered<false>>;
 
 struct Pool : public ZmHeap<Pool>, public Zhttp::Pool<ClientApp, TxQ, ResParser,
   Zhttp::AllProfiles> {
-friend inline ZuStringT<"Zhttp.Test.Fallback.Pool"> ZmNHeapID(Pool *);
+friend inline ZuStringT<"Zhttp.Test.Fallback.Pool"> ZmHeapID(Pool *);
 
   using Base = Zhttp::Pool<ClientApp, TxQ, ResParser, Zhttp::AllProfiles>;
 

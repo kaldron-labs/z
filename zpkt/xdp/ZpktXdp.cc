@@ -58,14 +58,14 @@ namespace Xdp {
 // Linux shares FILL/CQ only among sockets bound to the same (device, queue).
 // Keep a nonpublished owner on each tuple and reopen its service socket per run.
 struct Queue : public ZmHeap<Queue> {
-friend inline ZuStringT<"Zpkt.Queue"> ZmNHeapID(Queue *);
+friend inline ZuStringT<"Zpkt.Queue"> ZmHeapID(Queue *);
   Xsk owner, service;
   unsigned rxHeld = 0, quota = 0;
   bool published = false;
 };
 
 class Nif final : public ZmHeap<Nif>, public Zpkt::Nif {
-friend inline ZuStringT<"Zpkt.Nif"> ZmNHeapID(Nif *);
+friend inline ZuStringT<"Zpkt.Nif"> ZmHeapID(Nif *);
 
 public:
   using ZmHeap<Nif>::operator new;
@@ -933,7 +933,7 @@ unsigned Nif::reapTx(unsigned budget)
 
 
 class Plugin final : public ZmHeap<Plugin>, public Zpkt::Plugin {
-friend inline ZuStringT<"Zpkt.Xdp.Plugin"> ZmNHeapID(Plugin *);
+friend inline ZuStringT<"Zpkt.Xdp.Plugin"> ZmHeapID(Plugin *);
 
 public:
   using ZmHeap<Plugin>::operator new;

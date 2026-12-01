@@ -107,7 +107,7 @@ private:
 };
 
 class ZpktDPDKAPI BufPool final : public ZmHeap<BufPool>, public Zi::IOBufPool {
-friend inline ZuStringT<"Zpkt.DpdkPool"> ZmNHeapID(BufPool *);
+friend inline ZuStringT<"Zpkt.DpdkPool"> ZmHeapID(BufPool *);
 friend struct Slot;
 
 public:

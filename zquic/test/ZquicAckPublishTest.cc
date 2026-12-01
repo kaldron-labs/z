@@ -75,7 +75,7 @@ struct PublishStream :
 
 class PublishLink : public ZmHeap<PublishLink>,
     public Zquic::Link<PublishApp, PublishLink, PublishStream> {
-friend inline ZuStringT<"Zquic.Publish.Link"> ZmNHeapID(PublishLink *);
+friend inline ZuStringT<"Zquic.Publish.Link"> ZmHeapID(PublishLink *);
 public:
   using ZmHeap<PublishLink>::operator new;
   using ZmHeap<PublishLink>::operator delete;

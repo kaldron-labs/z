@@ -16,7 +16,7 @@ namespace Zum {
 
 struct PolicyPutSaga : public ZmHeap<PolicyPutSaga>,
     public ZdbSaga<PolicyPutSaga, DB> {
-friend inline ZuStringT<"Zum.PolicyPutSaga"> ZmNHeapID(PolicyPutSaga *);
+friend inline ZuStringT<"Zum.PolicyPutSaga"> ZmHeapID(PolicyPutSaga *);
 
   using Base = ZdbSaga<PolicyPutSaga, DB>;
   using Base::db;

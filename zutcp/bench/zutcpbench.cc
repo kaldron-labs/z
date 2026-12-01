@@ -203,7 +203,7 @@ using Results = ZtArray<Result, ZtArrayHeapID<"Zutcp.Bench.Results">>;
 class App;
 class Cxn : public ZmHeap<Cxn>, public ZiConnection,
   public ZiRx<Cxn, MaxFrame>, public ZiTx<Cxn> {
-friend inline ZuStringT<"Zutcp.Bench.Cxn"> ZmNHeapID(Cxn *);
+friend inline ZuStringT<"Zutcp.Bench.Cxn"> ZmHeapID(Cxn *);
   using Rx = ZiRx<Cxn, MaxFrame>;
   using Tx = ZiTx<Cxn>;
 public:

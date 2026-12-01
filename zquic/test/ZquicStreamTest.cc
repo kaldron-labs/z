@@ -179,7 +179,7 @@ struct TestLink :
   public ZmHeap<TestLink>,
   public Zquic::Link<App, TestLink, TestStream>
 {
-friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmNHeapID(TestLink *);
+friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
 
   using Base = Zquic::Link<App, TestLink, TestStream>;
   using ZmHeap<TestLink>::operator new;

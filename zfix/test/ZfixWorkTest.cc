@@ -45,7 +45,7 @@ struct State {
 };
 
 struct Input : ZmHeap<Input>, ZmObject {
-friend ZuStringT<"Zfix.WorkTest.Input"> ZmNHeapID(Input *);
+friend ZuStringT<"Zfix.WorkTest.Input"> ZmHeapID(Input *);
   State		*state;
   unsigned	value;
 

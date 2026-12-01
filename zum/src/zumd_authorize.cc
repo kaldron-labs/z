@@ -35,7 +35,7 @@ static bool authorizationTarget(
 
 class AuthorizeComplete : public ZmHeap<AuthorizeComplete>, public ZmObject,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.authorize.AuthorizeComplete"> ZmNHeapID(AuthorizeComplete *);
+friend inline ZuStringT<"Zum.zumd.authorize.AuthorizeComplete"> ZmHeapID(AuthorizeComplete *);
 
 public:
   AuthorizeComplete(ZmRef<ZmPolymorph> work, AuthorizeFn complete) :
@@ -67,7 +67,7 @@ private:
 
 class AuthorizeCodeResult : public ZmHeap<AuthorizeCodeResult>, public ZmObject  {
 friend inline ZuStringT<"Zum.zumd.authorize.AuthorizeCodeResult">
-  ZmNHeapID(AuthorizeCodeResult *);
+  ZmHeapID(AuthorizeCodeResult *);
 
 public:
   AuthorizeCodeResult(int error_, String location_) :
@@ -86,7 +86,7 @@ public:
 class AuthorizeCodeComplete : public ZmHeap<AuthorizeCodeComplete>, public ZmObject,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.authorize.AuthorizeCodeComplete">
-  ZmNHeapID(AuthorizeCodeComplete *);
+  ZmHeapID(AuthorizeCodeComplete *);
 
 public:
   AuthorizeCodeComplete(ZmRef<ZmPolymorph> work, AuthorizeCodeFn complete) :
@@ -122,7 +122,7 @@ ZuDerive(ConsentGateFn,
 
 class ConsentGate : public ZmHeap<ConsentGate>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.authorize.ConsentGate"> ZmNHeapID(ConsentGate *);
+friend inline ZuStringT<"Zum.zumd.authorize.ConsentGate"> ZmHeapID(ConsentGate *);
 
 public:
   ConsentGate(ZmRef<ZmPolymorph> work, DB *db, Grant grant, Bytes bindingDigest,
@@ -270,7 +270,7 @@ private:
 
 class AuthorizeRequest : public ZmHeap<AuthorizeRequest>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.authorize.AuthorizeRequest"> ZmNHeapID(AuthorizeRequest *);
+friend inline ZuStringT<"Zum.zumd.authorize.AuthorizeRequest"> ZmHeapID(AuthorizeRequest *);
 
 public:
   AuthorizeRequest(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng, String query,
@@ -425,7 +425,7 @@ private:
 
 class AuthorizeFinish : public ZmHeap<AuthorizeFinish>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.authorize.AuthorizeFinish"> ZmNHeapID(AuthorizeFinish *);
+friend inline ZuStringT<"Zum.zumd.authorize.AuthorizeFinish"> ZmHeapID(AuthorizeFinish *);
 
 public:
   AuthorizeFinish(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng, Bytes ceremonyID,
@@ -621,7 +621,7 @@ private:
 class AuthorizeSessionFinish : public ZmHeap<AuthorizeSessionFinish>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.authorize.AuthorizeSessionFinish">
-  ZmNHeapID(AuthorizeSessionFinish *);
+  ZmHeapID(AuthorizeSessionFinish *);
 
 public:
   AuthorizeSessionFinish(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng,
@@ -920,7 +920,7 @@ private:
 class AuthorizeOIDCFinish : public ZmHeap<AuthorizeOIDCFinish>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.authorize.AuthorizeOIDCFinish">
-  ZmNHeapID(AuthorizeOIDCFinish *);
+  ZmHeapID(AuthorizeOIDCFinish *);
 
 public:
   AuthorizeOIDCFinish(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng, Bytes ceremonyID,
@@ -1071,7 +1071,7 @@ private:
 class AuthorizeConsentFinish : public ZmHeap<AuthorizeConsentFinish>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.authorize.AuthorizeConsentFinish">
-  ZmNHeapID(AuthorizeConsentFinish *);
+  ZmHeapID(AuthorizeConsentFinish *);
 
 public:
   AuthorizeConsentFinish(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng,

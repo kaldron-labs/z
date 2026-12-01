@@ -33,7 +33,7 @@ using TxBufAlloc = Zutcp::TxBufAlloc<>;
 
 struct TestLink;
 struct HubApp : public ZmHeap<HubApp>, public ZutcpTest::MxPlugin {
-friend inline ZuStringT<"Zutcp.APITest.HubApp"> ZmNHeapID(HubApp *);
+friend inline ZuStringT<"Zutcp.APITest.HubApp"> ZmHeapID(HubApp *);
   using ZmHeap<HubApp>::operator new;
   using ZmHeap<HubApp>::operator delete;
   enum { Rx, Tx };
@@ -89,7 +89,7 @@ friend inline ZuStringT<"Zutcp.APITest.HubApp"> ZmNHeapID(HubApp *);
 };
 struct TestLink : public ZmHeap<TestLink>,
   public Zutcp::Cxn_<HubApp, TestLink, TxBufAlloc> {
-friend inline ZuStringT<"Zutcp.APITest.Link"> ZmNHeapID(TestLink *);
+friend inline ZuStringT<"Zutcp.APITest.Link"> ZmHeapID(TestLink *);
   using Base = Zutcp::Cxn_<HubApp, TestLink, TxBufAlloc>;
   using ZmHeap<TestLink>::operator new;
   using ZmHeap<TestLink>::operator delete;
@@ -524,7 +524,7 @@ void testCongestionControl()
 
 // The membership hash cannot allocate its inner node: retain the concrete heap.
 struct HashMember : public ZmHeap<HashMember>, public Zutcp_::ServerLinks::Node {
-friend inline ZuStringT<"Zutcp.APITest.HashMember"> ZmNHeapID(HashMember *);
+friend inline ZuStringT<"Zutcp.APITest.HashMember"> ZmHeapID(HashMember *);
   void abortRx() override { }
   Zutcp::ClosedTupleKey closedKeyRx() const override { return {}; }
   bool established() const override { return false; }

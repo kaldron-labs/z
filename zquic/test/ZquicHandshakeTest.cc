@@ -102,7 +102,7 @@ Zi::IOBufAllocator *allocator()
 }
 
 struct TLSPeer : public ZmHeap<TLSPeer> {
-friend inline ZuStringT<"Zquic.Test.TLSPeer"> ZmNHeapID(TLSPeer *);
+friend inline ZuStringT<"Zquic.Test.TLSPeer"> ZmHeapID(TLSPeer *);
 
   Zquic::Crypto		*crypto;
   // The raw TLS flight has four encryption levels.

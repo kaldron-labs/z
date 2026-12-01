@@ -180,11 +180,11 @@ using HPackTxNames = ZmLHash<HPackTxNameEntry,
     ZmLHashLocal<>>>;
 
 struct HPackTxExactHash : ZmHeap<HPackTxExactHash>, HPackTxExact {
-friend inline ZuStringT<"Zhttp.HPack.Exact"> ZmNHeapID(HPackTxExactHash *);
+friend inline ZuStringT<"Zhttp.HPack.Exact"> ZmHeapID(HPackTxExactHash *);
   using HPackTxExact::HPackTxExact;
 };
 struct HPackTxNameHash : ZmHeap<HPackTxNameHash>, HPackTxNames {
-friend inline ZuStringT<"Zhttp.HPack.Names"> ZmNHeapID(HPackTxNameHash *);
+friend inline ZuStringT<"Zhttp.HPack.Names"> ZmHeapID(HPackTxNameHash *);
   using HPackTxNames::HPackTxNames;
 };
 

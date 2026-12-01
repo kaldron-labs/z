@@ -14,7 +14,7 @@ namespace Zum {
 
 struct SecretRekeySaga : public ZmHeap<SecretRekeySaga>,
     public ZdbSaga<SecretRekeySaga, DB> {
-friend inline ZuStringT<"Zum.SecretRekeySaga"> ZmNHeapID(SecretRekeySaga *);
+friend inline ZuStringT<"Zum.SecretRekeySaga"> ZmHeapID(SecretRekeySaga *);
 
   using Base = ZdbSaga<SecretRekeySaga, DB>;
   using Base::db;

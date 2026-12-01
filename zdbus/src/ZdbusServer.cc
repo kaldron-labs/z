@@ -14,7 +14,7 @@
 namespace Zdbus_ {
 
 struct ServerClient : ZmHeap<ServerClient> {
-friend inline ZuStringT<"Zdbus.ServerClient"> ZmNHeapID(ServerClient *);
+friend inline ZuStringT<"Zdbus.ServerClient"> ZmHeapID(ServerClient *);
 
   Client cli;
 };

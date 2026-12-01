@@ -112,7 +112,7 @@ public:
 
 private:
   struct AdmitReply : ZmHeap<AdmitReply>, ZmPolymorph {
-  friend inline ZuStringT<"Zfix.AdmitReply"> ZmNHeapID(AdmitReply *);
+  friend inline ZuStringT<"Zfix.AdmitReply"> ZmHeapID(AdmitReply *);
 
     const ZmRef<Impl>	owner;
     const uint64_t	connection, ticket;

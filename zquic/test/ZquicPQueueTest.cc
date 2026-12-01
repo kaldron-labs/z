@@ -514,8 +514,8 @@ void testTxUnackdIndexedReuse()
 
   using Node = Zquic::TxUnackdRanges::Indexed::Node;
   using Cache = ZmHeapCacheT<
-    ZmNHeapID_<Node>, ZmHeapAllocSize<sizeof(Node)>{}, alignof(Node),
-    ZmNHeapSharded_<Node>{}>;
+    ZmHeapID_<Node>, ZmHeapAllocSize<sizeof(Node)>{}, alignof(Node),
+    ZmHeapSharded_<Node>{}>;
   auto cache = Cache::instance()->cache();
   auto allocs = [cache] {
     const auto &stats = cache->stats();

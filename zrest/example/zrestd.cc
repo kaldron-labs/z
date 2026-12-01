@@ -158,11 +158,11 @@ ZfStruct(, (Options, CLI),
   (help,       (CLI::Flag<'h'>, CLI::Long<"help">),		Bool));
 
 struct Empty : public ZmHeap<Empty>, public ZmObject {
-friend inline ZuStringT<"zrestd.Empty"> ZmNHeapID(Empty *);
+friend inline ZuStringT<"zrestd.Empty"> ZmHeapID(Empty *);
 };
 
 struct Text : public ZmHeap<Text>, public ZmObject {
-friend inline ZuStringT<"zrestd.Text"> ZmNHeapID(Text *);
+friend inline ZuStringT<"zrestd.Text"> ZmHeapID(Text *);
 
   OAuthString value;
   OAuthString cookie;
@@ -173,20 +173,20 @@ friend inline ZuStringT<"zrestd.Text"> ZmNHeapID(Text *);
 };
 
 struct Redirect : public ZmHeap<Redirect>, public ZmObject {
-friend inline ZuStringT<"zrestd.Redirect"> ZmNHeapID(Redirect *);
+friend inline ZuStringT<"zrestd.Redirect"> ZmHeapID(Redirect *);
 
   OAuthString location;
   OAuthString cookie;
 };
 
 struct BearerFailure : public ZmHeap<BearerFailure>, public ZmObject {
-friend inline ZuStringT<"zrestd.BearerFailure"> ZmNHeapID(BearerFailure *);
+friend inline ZuStringT<"zrestd.BearerFailure"> ZmHeapID(BearerFailure *);
 
   OAuthString challenge;
 };
 
 struct LoginForm : public ZmHeap<LoginForm>, public ZmObject {
-friend inline ZuStringT<"zrestd.LoginForm"> ZmNHeapID(LoginForm *);
+friend inline ZuStringT<"zrestd.LoginForm"> ZmHeapID(LoginForm *);
 
   OAuthString username;
   OAuthString password;
@@ -199,7 +199,7 @@ ZfStruct(, (LoginForm, URI),
   (decision, (Required),	String));
 
 struct TokenForm : public ZmHeap<TokenForm>, public ZmObject {
-friend inline ZuStringT<"zrestd.TokenForm"> ZmNHeapID(TokenForm *);
+friend inline ZuStringT<"zrestd.TokenForm"> ZmHeapID(TokenForm *);
 
   OAuthString grantType;
   OAuthString code;
@@ -650,7 +650,7 @@ static void expireState(Map &map, Index &index, int64_t now)
 }
 
 struct Application : public ZmHeap<Application>, public ZmObject {
-friend inline ZuStringT<"zrestd.Application"> ZmNHeapID(Application *);
+friend inline ZuStringT<"zrestd.Application"> ZmHeapID(Application *);
 
   ZmRef<Ztls::PK::ECPrivate>	key;
   OAuthString		keyID;

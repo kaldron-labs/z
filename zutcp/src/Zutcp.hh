@@ -249,7 +249,7 @@ class ZutcpAPI ClosedTuples {
       ZmHashKey<closedTupleKey,
 	ZmHashShadow<ZmHashLock<ZmNoLock, ZmHashHeapID<"">>>>>));
   struct Index : public ZmHeap<Index>, public IndexBase {
-  friend inline ZuStringT<"Zutcp.Closed.Index"> ZmNHeapID(Index *);
+  friend inline ZuStringT<"Zutcp.Closed.Index"> ZmHeapID(Index *);
     using ZmHeap<Index>::operator new;
     using ZmHeap<Index>::operator delete;
     using IndexBase::IndexBase;
@@ -319,7 +319,7 @@ class ZutcpAPI MxPlugin :
   public ZmHeap<MxPlugin>,
   public ZiMxPlugin,
   private ZmEngine<MxPlugin> {
-friend inline ZuStringT<"Zutcp.MxPlugin"> ZmNHeapID(MxPlugin *);
+friend inline ZuStringT<"Zutcp.MxPlugin"> ZmHeapID(MxPlugin *);
 
 friend class ZmEngine<MxPlugin>;
 

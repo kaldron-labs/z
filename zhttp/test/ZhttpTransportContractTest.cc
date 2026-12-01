@@ -72,7 +72,7 @@ struct DrainLink;
 using DrainProtocol = Zhttp::Transport_::TCPProtocol<
   DrainBase, DrainLink, Zhttp::Transport_::Traits<Zhttp::TCP>>;
 struct DrainLink : ZmHeap<DrainLink>, DrainProtocol {
-  friend inline ZuStringT<"Zhttp.Test.DrainLink"> ZmNHeapID(DrainLink *);
+  friend inline ZuStringT<"Zhttp.Test.DrainLink"> ZmHeapID(DrainLink *);
   unsigned drained = 0, notified = 0, peers = 0;
 
   using DrainProtocol::DrainProtocol;
@@ -131,12 +131,12 @@ struct CleanupLink;
 using CleanupProtocol = Zhttp::Transport_::TCPProtocol<
   CleanupBase, CleanupLink, Zhttp::Transport_::Traits<Zhttp::TCP>>;
 struct CleanupLink : ZmHeap<CleanupLink>, CleanupProtocol {
-  friend inline ZuStringT<"Zhttp.Test.CleanupLink"> ZmNHeapID(CleanupLink *);
+  friend inline ZuStringT<"Zhttp.Test.CleanupLink"> ZmHeapID(CleanupLink *);
   using CleanupProtocol::CleanupProtocol;
   void tcpDrained() { }
 };
 struct CleanupCxn : ZmHeap<CleanupCxn>, ZiConnection {
-  friend inline ZuStringT<"Zhttp.Test.CleanupCxn"> ZmNHeapID(CleanupCxn *);
+  friend inline ZuStringT<"Zhttp.Test.CleanupCxn"> ZmHeapID(CleanupCxn *);
   ZmAtomic<unsigned> *destroyed;
   ZmRef<CleanupLink> link;
 
@@ -1749,7 +1749,7 @@ using SubsetTxQ = ZmPQTx<SubsetPool<S>, SubsetReqQ, ZmPQTxOrdered<false>>;
 template <typename S>
 struct SubsetPool : ZmHeap<SubsetPool<S>>,
   Zhttp::Pool<SubsetClient<S>, SubsetTxQ<S>, Zhttp::Parser, S> {
-  friend inline ZuStringT<"Zhttp.Test.SubsetPool"> ZmNHeapID(SubsetPool *);
+  friend inline ZuStringT<"Zhttp.Test.SubsetPool"> ZmHeapID(SubsetPool *);
   using Base = Zhttp::Pool<SubsetClient<S>, SubsetTxQ<S>, Zhttp::Parser, S>;
   SubsetPool(SubsetClient<S> *app) : Base{app} { }
   SubsetReqQ *txQueue() { return &requests; }

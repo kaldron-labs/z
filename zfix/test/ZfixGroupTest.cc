@@ -122,7 +122,7 @@ ZfStructImpl(Shared, FIX);
 
 struct Optional : ZmHeap<Optional> {
   int	value = 0;
-friend inline ZuStringT<"Zfix.TestOptional"> ZmNHeapID(Optional *);
+friend inline ZuStringT<"Zfix.TestOptional"> ZmHeapID(Optional *);
 };
 
 ZfStruct(, (Optional, FIX),

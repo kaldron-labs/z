@@ -67,9 +67,9 @@ struct ZmCache_LRU_NTP : public ZmListNode<T_, ZmListShadow<>> {
 };
 template <typename T_>
 struct ZmCache_LRU : public ZmList<
-    T_, ZmCache_LRU_NTP<T_>, ZmCache_LRU<T_>> {
+    T_, ZmCache_LRU_NTP<T_>, void, ZmCache_LRU<T_>> {
   using Base = ZmList<
-    T_, ZmCache_LRU_NTP<T_>, ZmCache_LRU<T_>>;
+    T_, ZmCache_LRU_NTP<T_>, void, ZmCache_LRU<T_>>;
   using Base::Base;
 };
 template <typename T_>
@@ -102,10 +102,10 @@ struct ZmCache_FindFnList_NTP : public ZmList_Defaults {
 };
 template <typename FindFn_>
 struct ZmCache_FindFnList : public ZmList<
-    FindFn_, ZmCache_FindFnList_NTP<FindFn_>,
+    FindFn_, ZmCache_FindFnList_NTP<FindFn_>, void,
     ZmCache_FindFnList<FindFn_>> {
   using Base = ZmList<
-    FindFn_, ZmCache_FindFnList_NTP<FindFn_>,
+    FindFn_, ZmCache_FindFnList_NTP<FindFn_>, void,
     ZmCache_FindFnList<FindFn_>>;
   using Base::Base;
 };

@@ -173,7 +173,7 @@ static bool jwksJSON_(StringVec &sources, String &json, bool strict)
 
 class SignKeyLoad : public ZmHeap<SignKeyLoad>, public ZmObject,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.discovery.SignKeyLoad"> ZmNHeapID(SignKeyLoad *);
+friend inline ZuStringT<"Zum.zumd.discovery.SignKeyLoad"> ZmHeapID(SignKeyLoad *);
 
 public:
   SignKeyLoad(ZmRef<ZmPolymorph> work, DB *db, String issuer, int64_t now,
@@ -260,7 +260,7 @@ void signKeyLoad(
 
 class DiscoveryComplete : public ZmHeap<DiscoveryComplete>, public ZmObject,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.discovery.DiscoveryComplete"> ZmNHeapID(DiscoveryComplete *);
+friend inline ZuStringT<"Zum.zumd.discovery.DiscoveryComplete"> ZmHeapID(DiscoveryComplete *);
 
 public:
   DiscoveryComplete(ZmRef<ZmPolymorph> work, DiscoveryFn complete) :
@@ -360,7 +360,7 @@ String jwksJSON(const StringVec &publicJwks)
 
 class JWKSLoad : public ZmHeap<JWKSLoad>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.discovery.JWKSLoad"> ZmNHeapID(JWKSLoad *);
+friend inline ZuStringT<"Zum.zumd.discovery.JWKSLoad"> ZmHeapID(JWKSLoad *);
 
 public:
   JWKSLoad(ZmRef<ZmPolymorph> work, DB *db, String issuer, int64_t now, unsigned maxKeys,

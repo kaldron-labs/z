@@ -25,6 +25,8 @@
 #include <zof/ZmNode.hh>
 #include <zof/ZmNodeFn.hh>
 
+// ZmList is not a keyed container, but nodes have key and value accessors
+
 // NTP (named template parameters) convention:
 //
 // ZmList<ZtString<>,			// list of ZtString<>s
@@ -110,30 +112,21 @@ struct ZmList_NodeExt {
   Node	*next = nullptr, *prev = nullptr;
 };
 
-template <typename T_, typename NTP_>
-struct ZmList_NodeT {
-private:
-  static constexpr auto KeyAxor = NTP_::KeyAxor;
-  static constexpr auto ValAxor = NTP_::ValAxor;
-  using NodeBase = NTP_::Node;
-  using HeapID = NTP_::HeapID;
-  enum { Sharded = NTP_::Sharded };
+template <typename T, typename NTP, typename Impl = void>
+using ZmList_Node = ZmNode<
+  T,
+  NTP::KeyAxor,
+  NTP::ValAxor,
+  typename NTP::Node,
+  ZmList_NodeExt,
+  Impl,
+  typename NTP::HeapID,
+  NTP::Sharded>;
 
-  struct Node;
-  using NodeExt = ZmList_NodeExt<Node>;
-  using NodeImpl = ZmNode<
-    T_, KeyAxor, ValAxor, NodeBase, NodeExt, HeapID, Sharded>;
-
-  struct Node : public NodeImpl {
-    ZuDerive_(Node, NodeImpl)
-    using Ext = NodeExt;
-  };
-
-public:
-  using T = Node;
-};
-
-template <typename T_, class NTP = ZmList_Defaults,
+template <
+  typename T_,
+  class NTP = ZmList_Defaults,
+  typename Node_ = void,
   typename Impl_ = void>
 class ZmList : public ZmNodeFn<NTP::Shadow, typename NTP::Node> {
 public:
@@ -164,7 +157,7 @@ private:
 template <typename> friend class Iter_;
 
 public:
-  using Node = typename ZmList_NodeT<T, NTP>::T;
+  using Node = ZuIf<ZuIsSame<Node_, void>{}, ZmList_Node<T_, NTP>, Node_>;
   using NodeRef = NodeFn::template Ref<Node>;
   using NodeMvRef = NodeFn::template MvRef<Node>;
   using NodePtr = Node *;
@@ -844,23 +837,32 @@ using ZmListKV =
 
 #define ZmListDerive(Name, T_, ...) \
   ZuDerive(Name ## _NTP, (__VA_ARGS__)); \
-  using Name ## _Node = typename ZmList_NodeT<ZuPP_Strip(T_), Name ## _NTP>::T; \
+  ZuDerive(Name ## _Node, \
+    (ZmList_Node<ZuPP_Strip(T_), Name ## _NTP, Name ## _Node>)); \
   ZuDerive(Name, \
-    (ZmList<ZuPP_Strip(T_), Name ## _NTP, Name>));
+    (ZmList<ZuPP_Strip(T_), Name ## _NTP, Name ## _Node, Name>));
 
 #define ZmListDeriveT_4(Args, Name, T_, NTP) \
   ZuPP_PfxTypename(Args) ZuDerive(Name ## _NTP, NTP); \
-  ZuPP_PfxTypename(Args) using Name ## _Node = \
-    typename ZmList_NodeT<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>>::T; \
+  ZuPP_PfxTypename(Args) \
+    ZuDerive(Name ## _Node, (ZmList_Node<ZuPP_Strip(T_), \
+      Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Node<ZuPP_Strip(Args)>>)); \
   ZuPP_PfxTypename(Args) ZuDerive(Name, \
-    (ZmList<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
+    (ZmList<ZuPP_Strip(T_), \
+      Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Node<ZuPP_Strip(Args)>, \
       Name<ZuPP_Strip(Args)>>));
 #define ZmListDeriveT_5(Args, XArgs, Name, T_, NTP) \
   ZuPP_PfxTypename(Args) ZuDerive(Name ## _NTP, NTP); \
-  ZuPP_PfxTypename(Args) using Name ## _Node = \
-    typename ZmList_NodeT<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>>::T; \
-  ZuPP_PfxTypename((ZuPP_Strip(Args) ZuPP_StripAppend(XArgs))) ZuDerive(Name, \
-    (ZmList<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
+  ZuPP_PfxTypename(Args) \
+    ZuDerive(Name ## _Node, (ZmList_Node<ZuPP_Strip(T_), \
+      Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Node<ZuPP_Strip(Args)>>)); \
+  ZuPP_PfxTypename((ZuPP_Strip(Args) ZuPP_StripAppend(XArgs))) \
+    ZuDerive(Name, (ZmList<ZuPP_Strip(T_), \
+      Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Node<ZuPP_Strip(Args)>, \
       Name<ZuPP_Strip(Args) ZuPP_StripAppend(XArgs)>>));
 #define ZmListDeriveT_N(_0, _1, _2, _3, _4, Fn, ...) Fn
 #define ZmListDeriveT(...) \

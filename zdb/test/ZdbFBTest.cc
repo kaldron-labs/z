@@ -46,7 +46,7 @@ struct Large {
 };
 
 struct Pool : ZmHeap<Pool>, Zi::IOBufPool {
-friend inline ZuStringT<"ZdbFBTest.Pool"> ZmNHeapID(Pool *);
+friend inline ZuStringT<"ZdbFBTest.Pool"> ZmHeapID(Pool *);
   using ZmHeap<Pool>::operator new;
   using ZmHeap<Pool>::operator delete;
 
@@ -67,7 +67,7 @@ friend inline ZuStringT<"ZdbFBTest.Pool"> ZmNHeapID(Pool *);
 };
 
 struct Plugin : ZmHeap<Plugin>, ZiMxPlugin {
-friend inline ZuStringT<"ZdbFBTest.Plugin"> ZmNHeapID(Plugin *);
+friend inline ZuStringT<"ZdbFBTest.Plugin"> ZmHeapID(Plugin *);
   using ZmHeap<Plugin>::operator new;
   using ZmHeap<Plugin>::operator delete;
 

@@ -157,7 +157,7 @@ template <typename Net> struct NativeHub<Net, true> : Zfix::Client<NativeHub<Net
 template <typename Net> struct NativeHub<Net, false> final :
     ZmHeap<NativeHub<Net, false>>, Zfix::Server<NativeHub<Net, false>, Dictionary, Net> {
   using Link = NativeLink<Net, false>;
-friend inline ZuStringT<"Zfix.Load.Hub"> ZmNHeapID(NativeHub *);
+friend inline ZuStringT<"Zfix.Load.Hub"> ZmHeapID(NativeHub *);
   using ZmHeap<NativeHub>::operator new;
   using ZmHeap<NativeHub>::operator delete;
   NativeState		*state;
@@ -257,7 +257,7 @@ template <typename Net, bool Client>
 class NativeLink : public ZmHeap<NativeLink<Net, Client>>, public ZuIf<Client,
     Zfix::CliLink<NativeHub<Net, Client>, NativeLink<Net, Client>, Dictionary, Net>,
     Zfix::SrvLink<NativeHub<Net, Client>, NativeLink<Net, Client>, Dictionary, Net>> {
-friend inline ZuStringT<"Zfix.Load.Link"> ZmNHeapID(NativeLink *);
+friend inline ZuStringT<"Zfix.Load.Link"> ZmHeapID(NativeLink *);
   using Base = ZuIf<Client,
     Zfix::CliLink<NativeHub<Net, Client>, NativeLink<Net, Client>, Dictionary, Net>,
     Zfix::SrvLink<NativeHub<Net, Client>, NativeLink<Net, Client>, Dictionary, Net>>;
@@ -606,7 +606,7 @@ private:
 // callback remains the logical-owner drain barrier and alone can finish a run.
 template <typename Net> class NativeCxn : public ZmHeap<NativeCxn<Net>>,
   public NativeLink<Net, false>::Cxn {
-friend inline ZuStringT<"Zfix.Load.Cxn"> ZmNHeapID(NativeCxn *);
+friend inline ZuStringT<"Zfix.Load.Cxn"> ZmHeapID(NativeCxn *);
   using Base = typename NativeLink<Net, false>::Cxn;
   using Hub = NativeHub<Net, false>;
 public:

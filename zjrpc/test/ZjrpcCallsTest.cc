@@ -22,7 +22,7 @@ struct Echo : public Zjrpc::Request {
 };
 
 struct Call : public ZmHeap<Call>, public ZmObject {
-friend inline ZuStringT<"Zjrpc.Test.Call"> ZmNHeapID(Call *);
+friend inline ZuStringT<"Zjrpc.Test.Call"> ZmHeapID(Call *);
 
   Zjrpc::PendingCalls *pending;
   Zjrpc::ID id;
@@ -125,7 +125,7 @@ static void inboundTest()
 }
 
 class Token : public ZmHeap<Token>, public ZmObject {
-friend inline ZuStringT<"Zjrpc.Test.Token"> ZmNHeapID(Token *);
+friend inline ZuStringT<"Zjrpc.Test.Token"> ZmHeapID(Token *);
 
   friend struct Zjrpc::CompletionEntry;
 public:
@@ -248,7 +248,7 @@ static void typedCompletionTest()
 }
 
 struct DeferredResponder : public ZmHeap<DeferredResponder>, public Responder {
-friend inline ZuStringT<"Zjrpc.Test.Responder"> ZmNHeapID(DeferredResponder *);
+friend inline ZuStringT<"Zjrpc.Test.Responder"> ZmHeapID(DeferredResponder *);
 };
 
 struct SendHarness : public Zjrpc::Caller<SendHarness, ZuTypeList<Echo>> {

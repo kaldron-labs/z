@@ -15,7 +15,7 @@ namespace Zum {
 
 struct AppActionAddSaga : public ZmHeap<AppActionAddSaga>,
     public ZdbSaga<AppActionAddSaga, DB> {
-friend inline ZuStringT<"Zum.AppActionAddSaga"> ZmNHeapID(AppActionAddSaga *);
+friend inline ZuStringT<"Zum.AppActionAddSaga"> ZmHeapID(AppActionAddSaga *);
 
   using Base = ZdbSaga<AppActionAddSaga, DB>;
   using Base::db;

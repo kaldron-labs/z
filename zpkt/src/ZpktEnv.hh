@@ -32,7 +32,7 @@ using NifQueryFn = ZuUnion<NifInfo, ZeException> (*)(ZuCSpan);
 
 // Application-serialized setup/teardown. Env precedes and outlives its Nifs.
 class ZpktAPI Env : public ZmHeap<Env>, public ZmPolymorph {
-friend inline ZuStringT<"Zpkt.Env"> ZmNHeapID(Env *);
+friend inline ZuStringT<"Zpkt.Env"> ZmHeapID(Env *);
 friend class Nif;
 
   Env(const Env &) = delete;

@@ -63,7 +63,7 @@ class SSEProducer;
 
 template <typename Emit>
 struct SSEDriver : public ZmHeap<SSEDriver<Emit>>, public ZmPolymorph {
-friend inline ZuStringT<"Zrest.SSE.Driver"> ZmNHeapID(SSEDriver *);
+friend inline ZuStringT<"Zrest.SSE.Driver"> ZmHeapID(SSEDriver *);
 
   SSEDriver(SSEProducer *producer_, Emit emit_) :
     producer{producer_}, emit{ZuMv(emit_)} { }
@@ -76,7 +76,7 @@ friend inline ZuStringT<"Zrest.SSE.Driver"> ZmNHeapID(SSEDriver *);
 };
 
 class SSEProducer : public ZmHeap<SSEProducer>, public ZmObject {
-friend inline ZuStringT<"Zrest.SSE.Producer"> ZmNHeapID(SSEProducer *);
+friend inline ZuStringT<"Zrest.SSE.Producer"> ZmHeapID(SSEProducer *);
 
 public:
   SSEProducer(ZmScheduler *scheduler, unsigned thread, Limits limits,

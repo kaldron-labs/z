@@ -59,7 +59,7 @@ struct TestEndpoint : public Zquic_::Endpoint_<TestEndpoint> {
 
 
 struct SocketPool : ZmHeap<SocketPool>, Zi::IOBufPool {
-friend inline ZuStringT<"Zquic.Test.SocketPool"> ZmNHeapID(SocketPool *);
+friend inline ZuStringT<"Zquic.Test.SocketPool"> ZmHeapID(SocketPool *);
   using Heap = ZmVHeap<"Zquic.Test.SocketPacket", 64, 4096, ZiIOBuf_Align>;
 
   SocketPool(Zi::IOBufType::T type, unsigned size_, unsigned align_, unsigned count_) :
@@ -74,7 +74,7 @@ friend inline ZuStringT<"Zquic.Test.SocketPool"> ZmNHeapID(SocketPool *);
 
 // Hold physical output while exercising the real ZiTx admission/completion path.
 struct HeldUDP : ZmHeap<HeldUDP>, ZiMxPlugin {
-friend inline ZuStringT<"Zquic.HeldUDP"> ZmNHeapID(HeldUDP *);
+friend inline ZuStringT<"Zquic.HeldUDP"> ZmHeapID(HeldUDP *);
   ZmSemaphore event;
   ZmRef<ZiConnection> connection;
   unsigned calls = 0, closes = 0;

@@ -70,7 +70,7 @@ static const char *serviceKeysID() { return "Zum.Service.Keys"; }
 ZuDerive(ServiceKeysHash, (ZmLHash<ServiceKey,
   ZmLHashKey<serviceKeyID, ZmLHashID<serviceKeysID, ZmLHashLocal<>>>>));
 struct ServiceKeys : public ZmHeap<ServiceKeys>, public ServiceKeysHash {
-friend inline ZuStringT<"Zum.Service.Keys"> ZmNHeapID(ServiceKeys *);
+friend inline ZuStringT<"Zum.Service.Keys"> ZmHeapID(ServiceKeys *);
 
   using ServiceKeysHash::ServiceKeysHash;
 };
@@ -390,7 +390,7 @@ namespace ServiceIngress { enum { Closed = 1LL<<62, Count = Closed - 1 }; }
 
 template <typename Data, typename Done>
 struct ServiceAction : public ZmHeap<ServiceAction<Data, Done>>, public ZmObject {
-friend inline ZuStringT<"Zum.Service.Action"> ZmNHeapID(ServiceAction *);
+friend inline ZuStringT<"Zum.Service.Action"> ZmHeapID(ServiceAction *);
 
   Data data;
   Done done;
@@ -399,7 +399,7 @@ friend inline ZuStringT<"Zum.Service.Action"> ZmNHeapID(ServiceAction *);
 };
 
 struct ServiceState : public ZmHeap<ServiceState> {
-friend inline ZuStringT<"Zum.ZumService.ServiceState"> ZmNHeapID(ServiceState *);
+friend inline ZuStringT<"Zum.ZumService.ServiceState"> ZmHeapID(ServiceState *);
 
   Service *owner;
   ServiceConfig config;

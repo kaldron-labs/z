@@ -67,14 +67,14 @@ private:
 };
 
 class AppCxn : public ZmHeap<AppCxn>, public Ztcp::SrvLink<App, AppCxn> {
-friend inline ZuStringT<"Zutcp.Example.SrvCxn"> ZmNHeapID(AppCxn *);
+friend inline ZuStringT<"Zutcp.Example.SrvCxn"> ZmHeapID(AppCxn *);
   using Base = Ztcp::SrvLink<App, AppCxn>;
 public:
   using ZmHeap<AppCxn>::operator new;
   using ZmHeap<AppCxn>::operator delete;
   AppCxn(App *app) : Base{app} { }
   class Wire : public ZmHeap<Wire>, public Ztcp::SrvCxn<AppCxn> {
-  friend inline ZuStringT<"Zutcp.Example.Wire"> ZmNHeapID(Wire *);
+  friend inline ZuStringT<"Zutcp.Example.Wire"> ZmHeapID(Wire *);
     using Base = Ztcp::SrvCxn<AppCxn>;
   public:
     using ZmHeap<Wire>::operator new;

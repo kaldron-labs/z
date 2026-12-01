@@ -669,7 +669,7 @@ using TxQ = ZmPQTx<Pool, ReqBuilderQ, ZmPQTxOrdered<false>>;
 
 struct Pool : public ZmHeap<Pool>, public Zhttp::Pool<Client, TxQ, ResParser,
   Zhttp::AllProfiles> {
-friend inline ZuStringT<"zhttp.Pool"> ZmNHeapID(Pool *);
+friend inline ZuStringT<"zhttp.Pool"> ZmHeapID(Pool *);
 
   using Base = Zhttp::Pool<Client, TxQ, ResParser, Zhttp::AllProfiles>;
 

@@ -200,7 +200,7 @@ struct ServerLink :
   using Base = Zhttp::ServerLink<
     Server<Profile>, ServerLink<Profile>, Profile, ServerSession>;
   using Protocol = typename Profile::Protocol;
-  friend inline ZuStringT<"Zhttp.Test.SrvLink"> ZmNHeapID(ServerLink *);
+  friend inline ZuStringT<"Zhttp.Test.SrvLink"> ZmHeapID(ServerLink *);
   using Base::Base;
 
   template <typename Stream, typename Rx>
@@ -222,7 +222,7 @@ struct Client :
   struct Link :
     public ZmHeap<Link>,
     public Zhttp::ClientLink<Client, Link, Profile> {
-    friend inline ZuStringT<"Zhttp.Test.CliLink"> ZmNHeapID(Link *);
+    friend inline ZuStringT<"Zhttp.Test.CliLink"> ZmHeapID(Link *);
     using Base = Zhttp::ClientLink<Client, Link, Profile>;
     using Protocol = typename Profile::Protocol;
     using Base::Base;
@@ -275,7 +275,7 @@ struct FailClient :
   struct Link :
     public ZmHeap<Link>,
     public Zhttp::ClientLink<FailClient, Link, Zhttp::H1TLS> {
-    friend inline ZuStringT<"Zhttp.Test.FailLink"> ZmNHeapID(Link *);
+    friend inline ZuStringT<"Zhttp.Test.FailLink"> ZmHeapID(Link *);
     using Base = Zhttp::ClientLink<FailClient, Link, Zhttp::H1TLS>;
     using Base::Base;
 
@@ -482,7 +482,7 @@ struct UpgradeSrvLink :
   using Base = Zhttp::ServerLink<
     UpgradeServer<Profile>, UpgradeSrvLink<Profile>,
     Profile, UpgradeSession>;
-  friend inline ZuStringT<"Zhttp.Test.UpSrvLink"> ZmNHeapID(UpgradeSrvLink *);
+  friend inline ZuStringT<"Zhttp.Test.UpSrvLink"> ZmHeapID(UpgradeSrvLink *);
   using Base::Base;
 
   template <typename Stream, typename Rx>
@@ -504,7 +504,7 @@ struct UpgradeClient :
   struct Link :
     public ZmHeap<Link>,
     public Zhttp::ClientLink<UpgradeClient, Link, Profile> {
-    friend inline ZuStringT<"Zhttp.Test.UpCliLink"> ZmNHeapID(Link *);
+    friend inline ZuStringT<"Zhttp.Test.UpCliLink"> ZmHeapID(Link *);
     using Base = Zhttp::ClientLink<UpgradeClient, Link, Profile>;
     using Base::Base;
 

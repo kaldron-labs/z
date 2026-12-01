@@ -23,7 +23,7 @@
 namespace Zfix {
 
 struct RawInput : public ZmHeap<RawInput>, public ZmObject {
-friend inline ZuStringT<"Zfix.RawInput"> ZmNHeapID(RawInput *);
+friend inline ZuStringT<"Zfix.RawInput"> ZmHeapID(RawInput *);
   ZmRef<ZiIOBuf>	buffer;
   uint64_t		charge = 0;
   Fmt::FrameView	frame;
@@ -36,7 +36,7 @@ friend inline ZuStringT<"Zfix.RawInput"> ZmNHeapID(RawInput *);
 // to Tx. Neither the engine nor this envelope assigns sequence/epoch values.
 // Each transmission attempt uses its own buffer; retain bodies for reconstruction.
 class ZfixAPI RawOutput : public ZmHeap<RawOutput>, public ZmObject {
-friend inline ZuStringT<"Zfix.RawOutput"> ZmNHeapID(RawOutput *);
+friend inline ZuStringT<"Zfix.RawOutput"> ZmHeapID(RawOutput *);
 public:
   using Ref = ZmRef<const RawOutput>;
 
@@ -110,7 +110,7 @@ template <typename Impl, typename NativeRx = NoLinkRx> class Raw {
   // The immutable configuration snapshot owns its strings on the destination
   // side. Only this named heap handle and fixed metadata cross the shard post.
   struct Encode : ZmHeap<Encode>, ZmObject {
-  friend ZuStringT<"Zfix.RawEncode"> ZmNHeapID(Encode *);
+  friend ZuStringT<"Zfix.RawEncode"> ZmHeapID(Encode *);
     const TxBody::Ref body;
     const TxConfig config;
     const TxContext context;
@@ -127,7 +127,7 @@ template <typename Impl, typename NativeRx = NoLinkRx> class Raw {
   };
 
   struct StopReply : ZmHeap<StopReply>, ZmPolymorph {
-  friend inline ZuStringT<"Zfix.RawStopReply"> ZmNHeapID(StopReply *);
+  friend inline ZuStringT<"Zfix.RawStopReply"> ZmHeapID(StopReply *);
     const ZmRef<Impl>	owner;
     const bool		tx;
     bool		done = false; // owned by the callback's named shard

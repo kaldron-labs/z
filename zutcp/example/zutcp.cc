@@ -40,7 +40,7 @@ private:
 };
 
 class App::Cxn : public ZmHeap<Cxn>, public Ztcp::CliLink<App, Cxn> {
-friend inline ZuStringT<"Zutcp.Example.CliCxn"> ZmNHeapID(Cxn *);
+friend inline ZuStringT<"Zutcp.Example.CliCxn"> ZmHeapID(Cxn *);
   using Base = Ztcp::CliLink<App, Cxn>;
 public:
   using ZmHeap<Cxn>::operator new;

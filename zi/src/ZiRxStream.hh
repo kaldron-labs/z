@@ -56,7 +56,7 @@ namespace Zi {
 // bytes. Growth detaches only this view; the other views keep the source alive.
 // The embedded allocator must be released before the IOBuf base destructor.
 template <typename Node> struct RxSlice : ZmHeap<RxSlice<Node>>, Node {
-friend inline ZuStringT<"Zi.RxSlice"> ZmNHeapID(RxSlice *);
+friend inline ZuStringT<"Zi.RxSlice"> ZmHeapID(RxSlice *);
   struct Allocator : IOBufAllocator {
     mutable ZmRef<ZiIOBuf> source;
     IOBufAllocator *heap;

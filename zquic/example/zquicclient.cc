@@ -63,7 +63,7 @@ struct App::Stream :
 class App::Link :
   public ZmHeap<App::Link>,
   public Zquic::CliLink<App, App::Link, App::Stream> {
-friend inline ZuStringT<"Zquic.Example.CliLink"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zquic.Example.CliLink"> ZmHeapID(Link *);
 public:
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete;

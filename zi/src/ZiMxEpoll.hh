@@ -20,7 +20,7 @@
 #include <zof/ZiMultiplex.hh>
 
 class ZiMxEpoll final : public ZiMxPlugin, public ZmHeap<ZiMxEpoll> {
-friend inline ZuStringT<"ZiMxEpoll"> ZmNHeapID(ZiMxEpoll *);
+friend inline ZuStringT<"ZiMxEpoll"> ZmHeapID(ZiMxEpoll *);
 
   using Socket = Zi::Socket;
 

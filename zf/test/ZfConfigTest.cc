@@ -26,7 +26,7 @@ ZfStruct(, Config,
   (role, (Mutable, CLI::Long<"role">), String));
 
 struct ConfigMap : ZmHeap<ConfigMap>, ZmHashKV<ZtString<>, Config> {
-  friend inline ZuStringT<"ZfTest.ConfigMap"> ZmNHeapID(ConfigMap *);
+  friend inline ZuStringT<"ZfTest.ConfigMap"> ZmHeapID(ConfigMap *);
   inline static unsigned released = 0;
   ~ConfigMap() { released = count_(); }
 };

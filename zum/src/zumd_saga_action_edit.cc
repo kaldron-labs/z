@@ -12,7 +12,7 @@ namespace Zum {
 
 struct ActionEditSaga : public ZmHeap<ActionEditSaga>,
     public ZdbSaga<ActionEditSaga, DB> {
-friend inline ZuStringT<"Zum.ActionEditSaga"> ZmNHeapID(ActionEditSaga *);
+friend inline ZuStringT<"Zum.ActionEditSaga"> ZmHeapID(ActionEditSaga *);
 
   using Base = ZdbSaga<ActionEditSaga, DB>;
   using Base::db;

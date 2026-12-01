@@ -105,7 +105,7 @@ struct App {
 };
 
 struct Call : public ZmHeap<Call>, public ZmObject {
-friend inline ZuStringT<"ZmcpExample.Call"> ZmNHeapID(Call *);
+friend inline ZuStringT<"ZmcpExample.Call"> ZmHeapID(Call *);
 
   ZmSemaphore done;
   int64_t value = 0;

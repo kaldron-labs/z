@@ -50,7 +50,7 @@ struct PendingInitial {
 };
 using PendingIndex = ZmHashKV<ClosedTupleKey, PendingInitial, ZmHashHeapID<"Zutcp.Pending">>;
 struct PendingTable : public ZmHeap<PendingTable>, public PendingIndex {
-friend inline ZuStringT<"Zutcp.PendingTable"> ZmNHeapID(PendingTable *);
+friend inline ZuStringT<"Zutcp.PendingTable"> ZmHeapID(PendingTable *);
   using PendingIndex::PendingIndex;
   using ZmHeap<PendingTable>::operator new;
   using ZmHeap<PendingTable>::operator delete;
@@ -103,7 +103,7 @@ public:
 private:
   using RoutesBase = TupleRoutes<Link_>;
   struct Routes : public ZmHeap<Routes>, public RoutesBase {
-  friend inline ZuStringT<"Zutcp.TupleRoutes"> ZmNHeapID(Routes *);
+  friend inline ZuStringT<"Zutcp.TupleRoutes"> ZmHeapID(Routes *);
     using ZmHeap<Routes>::operator new;
     using ZmHeap<Routes>::operator delete;
     using RoutesBase::RoutesBase;
@@ -121,7 +121,7 @@ ZmHashDerive(ServerLinks, Cxn,
       ZmHashID<"Zutcp.ServerLinks", ZmHashHeapID<"">>>>));
 
 struct ServerLinkTable : public ZmHeap<ServerLinkTable>, public ServerLinks {
-friend inline ZuStringT<"Zutcp.ServerLinkTable"> ZmNHeapID(ServerLinkTable *);
+friend inline ZuStringT<"Zutcp.ServerLinkTable"> ZmHeapID(ServerLinkTable *);
   using ServerLinks::ServerLinks;
   using ZmHeap<ServerLinkTable>::operator new;
   using ZmHeap<ServerLinkTable>::operator delete;

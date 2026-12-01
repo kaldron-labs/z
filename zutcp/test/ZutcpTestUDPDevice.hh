@@ -12,7 +12,7 @@
 namespace UDPLeaseTest {
 
 struct Pool : ZmHeap<Pool>, ZutcpTest::Pool {
-friend inline ZuStringT<"Zutcp.UDPTest.Pool"> ZmNHeapID(Pool *);
+friend inline ZuStringT<"Zutcp.UDPTest.Pool"> ZmHeapID(Pool *);
   struct Slot {
     uint8_t *data = nullptr;
     bool caller = false, device = false;
@@ -60,7 +60,7 @@ friend inline ZuStringT<"Zutcp.UDPTest.Pool"> ZmNHeapID(Pool *);
 };
 
 struct Device : ZmHeap<Device>, ZutcpTest::Xdp {
-friend inline ZuStringT<"Zutcp.UDPTest.Device"> ZmNHeapID(Device *);
+friend inline ZuStringT<"Zutcp.UDPTest.Device"> ZmHeapID(Device *);
   ZmRef<Pool> pool;
   ZtArray<ZtArray<uint8_t>> frames;
   unsigned calls = 0, completions = 0;

@@ -13,7 +13,7 @@ namespace Zum {
 
 template <typename Record>
 struct AdminEditResult : public ZmHeap<AdminEditResult<Record>>, public ZmObject {
-friend inline ZuStringT<"Zum.AdminEditResult"> ZmNHeapID(AdminEditResult *);
+friend inline ZuStringT<"Zum.AdminEditResult"> ZmHeapID(AdminEditResult *);
 
   unsigned error = 0;
   Record item;

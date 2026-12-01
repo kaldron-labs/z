@@ -133,7 +133,7 @@ struct PendingData {
 };
 
 class Pending_ : public ZmHeap<Pending_>, public PendingData {
-friend inline ZuStringT<"Ztc.App.Pending"> ZmNHeapID(Pending_ *);
+friend inline ZuStringT<"Ztc.App.Pending"> ZmHeapID(Pending_ *);
 };
 
 using PendingKey = uint64_t;
@@ -595,14 +595,14 @@ private:
 };
 
 class Ingress : public ZmHeap<Ingress>, public IngressData {
-friend inline ZuStringT<"Ztc.App.Ingress"> ZmNHeapID(Ingress *);
+friend inline ZuStringT<"Ztc.App.Ingress"> ZmHeapID(Ingress *);
 
 public:
   using IngressData::IngressData;
 };
 
 class AlertSink : public ZmHeap<AlertSink>, public ZiSink {
-friend inline ZuStringT<"Ztc.App.AlertSink"> ZmNHeapID(AlertSink *);
+friend inline ZuStringT<"Ztc.App.AlertSink"> ZmHeapID(AlertSink *);
 
 public:
   AlertSink(ZmRef<Ingress> ingress) :
@@ -654,7 +654,7 @@ struct StateData {
 };
 
 class State : public ZmHeap<State>, public StateData {
-friend inline ZuStringT<"Ztc.App.State"> ZmNHeapID(State *);
+friend inline ZuStringT<"Ztc.App.State"> ZmHeapID(State *);
 };
 
 Subscription *earliest(State *state)

@@ -311,7 +311,7 @@ struct Client : public Zhttp::ClientHub<Client<Profile>, Profile> {
   struct Link :
     public ZmHeap<Link>,
     public Zhttp::ClientLink<Client, Link, Profile> {
-    friend inline ZuStringT<"Zhttp.Test.IdleLink"> ZmNHeapID(Link *);
+    friend inline ZuStringT<"Zhttp.Test.IdleLink"> ZmHeapID(Link *);
     using Base = Zhttp::ClientLink<Client, Link, Profile>;
     using Base::Base;
 

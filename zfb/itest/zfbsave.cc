@@ -103,7 +103,7 @@ struct Child;
 struct Peer;
 Zfb::AsTable<"flatctest.Peer"> Zfb_Fmt(Peer *);
 struct Child : public ZmHeap<Child> {
-friend inline ZuStringT<"zfbsave.Child"> ZmNHeapID(Child *);
+friend inline ZuStringT<"zfbsave.Child"> ZmHeapID(Child *);
 
   uint32_t value = 0;
   Text label;
@@ -116,7 +116,7 @@ ZfStructRender(, Child, Wire, value, (label, FB::ID<"child_text">), next, peer);
 Zfb::AsTable<"flatctest.Child"> Zfb_Fmt(Child *);
 
 struct Peer : public ZmHeap<Peer> {
-friend inline ZuStringT<"zfbsave.Peer"> ZmNHeapID(Peer *);
+friend inline ZuStringT<"zfbsave.Peer"> ZmHeapID(Peer *);
  ZuPtr<Child> child; };
 
 ZfStruct(, (Peer, FB), (child,, UDT));
@@ -128,7 +128,7 @@ Zfb::AsUnion<"flatctest.Body", Zfb::Alt<"Child", ZuPtr<Child>>,
   Zfb::Alt<"Bytes", Blob>> Zfb_Fmt(Body *);
 
 struct Row : public ZmHeap<Row> {
-friend inline ZuStringT<"zfbsave.Row"> ZmNHeapID(Row *);
+friend inline ZuStringT<"zfbsave.Row"> ZmHeapID(Row *);
 
   bool enabled = true;
   int64_t minValue = INT64_MIN;

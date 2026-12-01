@@ -17,7 +17,7 @@ namespace Zum {
 
 class SessionComplete : public ZmHeap<SessionComplete>, public ZmObject,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.session.SessionComplete"> ZmNHeapID(SessionComplete *);
+friend inline ZuStringT<"Zum.zumd.session.SessionComplete"> ZmHeapID(SessionComplete *);
 
 public:
   SessionComplete(ZmRef<ZmPolymorph> work, SessionFn complete) :
@@ -41,7 +41,7 @@ private:
 
 class SessionDoneComplete : public ZmHeap<SessionDoneComplete>, public ZmObject,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.session.SessionDoneComplete"> ZmNHeapID(SessionDoneComplete *);
+friend inline ZuStringT<"Zum.zumd.session.SessionDoneComplete"> ZmHeapID(SessionDoneComplete *);
 
 public:
   SessionDoneComplete(ZmRef<ZmPolymorph> work, SessionDoneFn complete) :

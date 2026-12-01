@@ -55,7 +55,7 @@ class Requests : public ZmHeap<Requests>, public ZmObject,
     private ZmEngine<Requests> {
   using Engine = ZmEngine<Requests>;
   friend Engine;
-friend inline ZuStringT<"Zum.Requests"> ZmNHeapID(Requests *);
+friend inline ZuStringT<"Zum.Requests"> ZmHeapID(Requests *);
 
 public:
   Requests &operator =(const Requests &) = delete;

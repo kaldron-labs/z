@@ -43,10 +43,10 @@ namespace ZtcHubWireTest_ {
 
 struct Object { unsigned value = 0; };
 struct BaseObject : public ZmHeap<BaseObject>, public Object {
-friend inline ZuStringT<"ZDash.BaseHeap"> ZmNHeapID(BaseObject *);
+friend inline ZuStringT<"ZDash.BaseHeap"> ZmHeapID(BaseObject *);
 };
 struct LateObject : public ZmHeap<LateObject>, public Object {
-friend inline ZuStringT<"ZDash.LiveHeap"> ZmNHeapID(LateObject *);
+friend inline ZuStringT<"ZDash.LiveHeap"> ZmHeapID(LateObject *);
 };
 
 static ZmSemaphore *signalDone = nullptr;

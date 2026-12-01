@@ -59,7 +59,7 @@ static void dbDown(Zdb *db, bool)
 }
 
 struct SigningCredit : ZmHeap<SigningCredit>, ZmPolymorph {
-friend inline ZuStringT<"ZumRuntimeTokenTest.Credit"> ZmNHeapID(SigningCredit *);
+friend inline ZuStringT<"ZumRuntimeTokenTest.Credit"> ZmHeapID(SigningCredit *);
   ZmAtomic<unsigned> *released;
   ZmSemaphore *complete;
 

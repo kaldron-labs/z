@@ -364,7 +364,7 @@ ZuDerive(SagaDefs,
 ZmLHashKVDerive(SagaDefHash_, ZuCSpan, unsigned, ZmLHashLocal<>);
 struct SagaDefHashT : public ZmHeap<SagaDefHashT>, public ZmPolymorph,
     public SagaDefHash_ {
-friend inline ZuStringT<"Zdb.Saga.Def.Hash"> ZmNHeapID(SagaDefHashT *);
+friend inline ZuStringT<"Zdb.Saga.Def.Hash"> ZmHeapID(SagaDefHashT *);
 
   SagaDefHashT(unsigned n) : SagaDefHash_{ZmHashParams{n}} { }
 };
@@ -415,7 +415,7 @@ private:
 };
 
 struct SagaHashObj : public ZmHeap<SagaHashObj>, public SagaHash {
-friend inline ZuStringT<"Zdb.Saga.Hash"> ZmNHeapID(SagaHashObj *);
+friend inline ZuStringT<"Zdb.Saga.Hash"> ZmHeapID(SagaHashObj *);
 
   ZuDerive_(SagaHashObj, SagaHash)
 };
@@ -441,7 +441,7 @@ struct SagaCatalog__ {
   ZdbAPI void end(unsigned);
 };
 struct SagaCatalog : public ZmHeap<SagaCatalog>, public ZmPolymorph, public SagaCatalog__ {
-friend inline ZuStringT<"Zdb.Saga.Type"> ZmNHeapID(SagaCatalog *);
+friend inline ZuStringT<"Zdb.Saga.Type"> ZmHeapID(SagaCatalog *);
 
   ZuDerive_(SagaCatalog, SagaCatalog__)
 };
@@ -481,13 +481,13 @@ ZmHashDerive(SagaStepHash, SagaUNHash::Node,
 ZuDerive(SagaRec, SagaStepHash::Node);
 
 struct SagaStepHashObj : public ZmHeap<SagaStepHashObj>, public SagaStepHash {
-friend inline ZuStringT<"Zdb.Saga.StepHash"> ZmNHeapID(SagaStepHashObj *);
+friend inline ZuStringT<"Zdb.Saga.StepHash"> ZmHeapID(SagaStepHashObj *);
 
   ZuDerive_(SagaStepHashObj, SagaStepHash)
 };
 
 struct SagaUNHashObj : public ZmHeap<SagaUNHashObj>, public SagaUNHash {
-friend inline ZuStringT<"Zdb.Saga.UNHash"> ZmNHeapID(SagaUNHashObj *);
+friend inline ZuStringT<"Zdb.Saga.UNHash"> ZmHeapID(SagaUNHashObj *);
 
   ZuDerive_(SagaUNHashObj, SagaUNHash)
 };
@@ -508,7 +508,7 @@ struct SagaScan__ {
   uint32_t	step = 0;
 };
 struct SagaScan : public ZmHeap<SagaScan>, public ZmPolymorph, public SagaScan__ {
-friend inline ZuStringT<"Zdb.Saga.Scan"> ZmNHeapID(SagaScan *);
+friend inline ZuStringT<"Zdb.Saga.Scan"> ZmHeapID(SagaScan *);
 
   ZuDerive_(SagaScan, SagaScan__)
 };

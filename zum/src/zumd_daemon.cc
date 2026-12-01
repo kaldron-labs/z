@@ -32,7 +32,7 @@ static MaintenanceResult maintenanceAdd(
 }
 
 class MaintenanceRun : public ZmHeap<MaintenanceRun>, public ZmPolymorph {
-friend inline ZuStringT<"Zum.Daemon.Maintenance"> ZmNHeapID(MaintenanceRun *);
+friend inline ZuStringT<"Zum.Daemon.Maintenance"> ZmHeapID(MaintenanceRun *);
 public:
   MaintenanceRun(ZmFn<> retire, DB *db, Ztls::Random *rng,
       ZmScheduler *scheduler, unsigned sid, MaintenanceFn complete) :
@@ -237,7 +237,7 @@ String Daemon::enrollPage(AppID appID)
 }
 
 class AuthRouteLoad : public ZmHeap<AuthRouteLoad>, public ZmObject {
-friend inline ZuStringT<"Zum.zumd.daemon.AuthRouteLoad"> ZmNHeapID(AuthRouteLoad *);
+friend inline ZuStringT<"Zum.zumd.daemon.AuthRouteLoad"> ZmHeapID(AuthRouteLoad *);
 
 public:
   AuthRouteLoad(ZmFn<> retire, DB *db, Bytes dbKey, String authorizationBase,

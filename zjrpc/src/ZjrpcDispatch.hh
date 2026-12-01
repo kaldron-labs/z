@@ -101,7 +101,7 @@ struct BatchData : public ZmHeap<BatchData>, public ZmObject {
   unsigned length = 2; // opening and closing batch delimiters
   bool borrowed = false;
 
-  friend inline ZuStringT<"Zjrpc.Batch.Data"> ZmNHeapID(BatchData *);
+  friend inline ZuStringT<"Zjrpc.Batch.Data"> ZmHeapID(BatchData *);
   BatchData(uint64_t count, unsigned max_) : max{max_} { items.size(count); }
   // ZmFn is POD to array operations; release its owning captures explicitly.
   ~BatchData() { for (auto &item : items) item = WriteFn{}; }
@@ -337,7 +337,7 @@ private:
       public Policy::template Completions<WorkData> {
     using Base = Policy::template Completions<WorkData>;
     struct BatchState : public ZmHeap<BatchState> {
-    friend inline ZuStringT<"Zjrpc.Batch.Work"> ZmNHeapID(BatchState *);
+    friend inline ZuStringT<"Zjrpc.Batch.Work"> ZmHeapID(BatchState *);
 
       WorkData *tail = nullptr;
       PendingHash::NodeMvRef response;

@@ -141,7 +141,7 @@ struct TCPChecksumTest {
   }
 
   struct Device : ZmHeap<Device>, ZutcpTest::Xdp {
-  friend inline ZuStringT<"Zutcp.ChecksumTest.Device"> ZmNHeapID(Device *);
+  friend inline ZuStringT<"Zutcp.ChecksumTest.Device"> ZmHeapID(Device *);
     bool offload = false, exact = true;
     unsigned pending = 0, calls = 0, refusals = 0;
 

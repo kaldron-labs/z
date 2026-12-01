@@ -47,7 +47,7 @@ private:
 };
 
 template <typename T> struct Input : public ZmHeap<Input<T>>, public ZmObject {
-friend inline ZuStringT<"Zfix.Qf.Input"> ZmNHeapID(Input *);
+friend inline ZuStringT<"Zfix.Qf.Input"> ZmHeapID(Input *);
   T	value;
   Arena	arena;
 

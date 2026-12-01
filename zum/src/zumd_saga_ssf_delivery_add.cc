@@ -11,7 +11,7 @@ namespace Zum {
 
 struct SSFDeliveryAddSaga : public ZmHeap<SSFDeliveryAddSaga>,
     public ZdbSaga<SSFDeliveryAddSaga, DB> {
-friend inline ZuStringT<"Zum.SSFDeliveryAddSaga"> ZmNHeapID(SSFDeliveryAddSaga *);
+friend inline ZuStringT<"Zum.SSFDeliveryAddSaga"> ZmHeapID(SSFDeliveryAddSaga *);
 
   using Base = ZdbSaga<SSFDeliveryAddSaga, DB>;
   using Base::db;

@@ -141,7 +141,7 @@ struct CliHub : RawClient<CliHub, Dictionary, Network> {
 
 struct CliHub::Link : public ZmHeap<Link>, Peer<Link, RawCliLink<CliHub, Link, Dictionary,
   Network>> {
-friend inline ZuStringT<"Zfix.ingress_io_test.Link"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zfix.ingress_io_test.Link"> ZmHeapID(Link *);
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete; using Peer::Peer; };
 
@@ -183,7 +183,7 @@ struct SrvHub : RawServer<SrvHub, Dictionary, Network> {
 
 struct SrvHub::Link : public ZmHeap<Link>, Peer<Link, RawSrvLink<SrvHub, Link, Dictionary,
   Network>> {
-friend inline ZuStringT<"Zfix.ingress_io_test.Link"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zfix.ingress_io_test.Link"> ZmHeapID(Link *);
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete; using Peer::Peer; };
 

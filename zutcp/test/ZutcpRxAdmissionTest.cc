@@ -18,7 +18,7 @@ using namespace ZuTestUtil;
 using namespace Zutcp;
 
 struct AdmissionApp : public ZmHeap<AdmissionApp>, public ZutcpTest::Context<> {
-friend inline ZuStringT<"Zutcp.RxAdmissionTest.AdmissionApp"> ZmNHeapID(AdmissionApp *);
+friend inline ZuStringT<"Zutcp.RxAdmissionTest.AdmissionApp"> ZmHeapID(AdmissionApp *);
   using ZmHeap<AdmissionApp>::operator new;
   using ZmHeap<AdmissionApp>::operator delete;
   unsigned demands = 0;
@@ -38,7 +38,7 @@ friend inline ZuStringT<"Zutcp.RxAdmissionTest.AdmissionApp"> ZmNHeapID(Admissio
 
 struct AdmissionCxn : ZmHeap<AdmissionCxn>,
   Cxn_<AdmissionApp, AdmissionCxn, TxBufAlloc<>> {
-friend inline ZuStringT<"Zutcp.Test.RxAdmission"> ZmNHeapID(AdmissionCxn *);
+friend inline ZuStringT<"Zutcp.Test.RxAdmission"> ZmHeapID(AdmissionCxn *);
   using Base = Zutcp::Cxn_<AdmissionApp, AdmissionCxn, Zutcp::TxBufAlloc<>>;
   using ZmHeap<AdmissionCxn>::operator new;
   using ZmHeap<AdmissionCxn>::operator delete;

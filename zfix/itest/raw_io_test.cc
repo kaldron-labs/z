@@ -271,7 +271,7 @@ struct CliHub : RawClient<CliHub, Dictionary, Network> {
 
 struct CliHub::Link : public ZmHeap<Link>, Peer<Link, RawCliLink<CliHub, Link, Dictionary,
   Network>, true> {
-friend inline ZuStringT<"Zfix.raw_io_test.Link"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zfix.raw_io_test.Link"> ZmHeapID(Link *);
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete; using Peer::Peer; };
 
@@ -311,7 +311,7 @@ struct SrvHub : RawServer<SrvHub, Dictionary, Network> {
 
 struct SrvHub::Link : public ZmHeap<Link>, Peer<Link, RawSrvLink<SrvHub, Link, Dictionary,
   Network>, false> {
-friend inline ZuStringT<"Zfix.raw_io_test.Link"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zfix.raw_io_test.Link"> ZmHeapID(Link *);
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete; using Peer::Peer; };
 
@@ -610,7 +610,7 @@ struct SwapClient : RawClient<SwapClient, Dictionary, Network> {
 
 struct SwapClient::Link : ZmHeap<Link>, SwapPeer<Link,
   RawCliLink<SwapClient, Link, Dictionary, Network>, true> {
-friend inline ZuStringT<"Zfix.RawSwap.Client"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zfix.RawSwap.Client"> ZmHeapID(Link *);
   using SwapPeer::SwapPeer;
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete;
@@ -649,7 +649,7 @@ struct SwapServer : RawServer<SwapServer, Dictionary, Network> {
 
 struct SwapServer::Link : ZmHeap<Link>, SwapPeer<Link,
   RawSrvLink<SwapServer, Link, Dictionary, Network>, false> {
-friend inline ZuStringT<"Zfix.RawSwap.Server"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zfix.RawSwap.Server"> ZmHeapID(Link *);
   using Hub = SwapServer;
   using SwapPeer::SwapPeer;
   using ZmHeap<Link>::operator new;

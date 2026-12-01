@@ -109,7 +109,7 @@ struct ProbeApp : FIX::NullApplication {
 };
 
 struct ProbeLog : ZmHeap<ProbeLog>, FIX::Log {
-friend inline ZuStringT<"Zfix.QFProbe.Log"> ZmNHeapID(ProbeLog *);
+friend inline ZuStringT<"Zfix.QFProbe.Log"> ZmHeapID(ProbeLog *);
   ProbeState	&state;
 
   explicit ProbeLog(ProbeState &s) : state{s} { }

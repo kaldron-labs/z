@@ -25,7 +25,7 @@ namespace ZpktTest {
 static Stats stats;
 
 class Nif final : public ZmHeap<Nif>, public Zpkt::Nif {
-friend inline ZuStringT<"Zpkt.Test.Nif"> ZmNHeapID(Nif *);
+friend inline ZuStringT<"Zpkt.Test.Nif"> ZmHeapID(Nif *);
 public:
   using ZmHeap<Nif>::operator new;
   using ZmHeap<Nif>::operator delete;
@@ -67,7 +67,7 @@ private:
 };
 
 class Plugin final : public ZmHeap<Plugin>, public Zpkt::Plugin {
-friend inline ZuStringT<"Zpkt.Test.Plugin"> ZmNHeapID(Plugin *);
+friend inline ZuStringT<"Zpkt.Test.Plugin"> ZmHeapID(Plugin *);
 public:
   using ZmHeap<Plugin>::operator new;
   using ZmHeap<Plugin>::operator delete;

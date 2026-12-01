@@ -14,7 +14,7 @@ namespace Zum {
 
 struct RoleDeleteSaga : public ZmHeap<RoleDeleteSaga>,
     public ZdbSaga<RoleDeleteSaga, DB> {
-friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmNHeapID(RoleDeleteSaga *);
+friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmHeapID(RoleDeleteSaga *);
 
   using Base = ZdbSaga<RoleDeleteSaga, DB>;
   using Base::db;

@@ -135,7 +135,7 @@ template <typename Net, bool Client>
 class Link : public ZmHeap<Link<Net, Client>>, public ZuIf<Client,
     Zfix::CliLink<Hub<Net, Client>, Link<Net, Client>, Dictionary, Net>,
     Zfix::SrvLink<Hub<Net, Client>, Link<Net, Client>, Dictionary, Net>> {
-friend inline ZuStringT<"Zfix.Demo.Link"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zfix.Demo.Link"> ZmHeapID(Link *);
   using Base = ZuIf<Client,
     Zfix::CliLink<Hub<Net, Client>, Link<Net, Client>, Dictionary, Net>,
     Zfix::SrvLink<Hub<Net, Client>, Link<Net, Client>, Dictionary, Net>>;

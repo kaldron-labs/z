@@ -124,7 +124,7 @@ using namespace Zutcp;
 
 class CliCxn :
   public ZmHeap<CliCxn>, public Zutcp::CliCxn<MxPlugin, CliCxn> {
-friend inline ZuStringT<"Zutcp.Mx.CliCxn"> ZmNHeapID(CliCxn *);
+friend inline ZuStringT<"Zutcp.Mx.CliCxn"> ZmHeapID(CliCxn *);
   using Base = Zutcp::CliCxn<MxPlugin, CliCxn>;
 public:
   using State = Base::Base;
@@ -180,7 +180,7 @@ struct ListenerLinks {
 
 class Listener : public ZmHeap<Listener>, public ZmPolymorph,
   public ListenerLinks, public Zutcp_::Listener_<Listener, SrvCxn> {
-friend inline ZuStringT<"Zutcp.Mx.Listener"> ZmNHeapID(Listener *);
+friend inline ZuStringT<"Zutcp.Mx.Listener"> ZmHeapID(Listener *);
   using Passive = Zutcp_::Listener_<Listener, SrvCxn>;
   using Endpoint = Zutcp_::Endpoint_<Listener>;
 public:
@@ -246,7 +246,7 @@ private:
 
 class SrvCxn : public ZmHeap<SrvCxn>,
   public Zutcp::SrvCxn<MxPlugin, SrvCxn> {
-friend inline ZuStringT<"Zutcp.Mx.SrvCxn"> ZmNHeapID(SrvCxn *);
+friend inline ZuStringT<"Zutcp.Mx.SrvCxn"> ZmHeapID(SrvCxn *);
   using Base = Zutcp::SrvCxn<MxPlugin, SrvCxn>;
 public:
   using State = Base::Base;

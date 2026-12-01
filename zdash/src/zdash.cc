@@ -356,7 +356,7 @@ template <typename Data_> struct Item_ : public Item__<Data_> {
 
 template <typename T>
 struct SingletonItem : public ZmHeap<SingletonItem<T>>, public Item_<T> {
-friend inline ZuStringT<"ZDash.Singleton"> ZmNHeapID(SingletonItem *);
+friend inline ZuStringT<"ZDash.Singleton"> ZmHeapID(SingletonItem *);
 
   using Item_<T>::Item_;
 };
@@ -458,7 +458,7 @@ template <unsigned Depth, typename Item>
 struct Leaf : public ZmHeap<Leaf<Depth, Item>>,
     public Row<Leaf<Depth, Item>, Item>,
     public ZGtk::TreeHierarchy::Leaf<Leaf<Depth, Item>, Depth> {
-friend inline ZuStringT<"ZDash.Leaf"> ZmNHeapID(Leaf *);
+friend inline ZuStringT<"ZDash.Leaf"> ZmHeapID(Leaf *);
 
   Leaf() = default;
   Leaf(Item *item) : Row<Leaf<Depth, Item>, Item>{item} { }
@@ -471,7 +471,7 @@ struct Parent : public ZmHeap<Parent<Depth, Item, Child>>,
     public Row<Parent<Depth, Item, Child>, Item>,
     public ZGtk::TreeHierarchy::Parent<
       Parent<Depth, Item, Child>, Depth, Child> {
-friend inline ZuStringT<"ZDash.Parent"> ZmNHeapID(Parent *);
+friend inline ZuStringT<"ZDash.Parent"> ZmHeapID(Parent *);
 
   Parent() = default;
   Parent(Item *item) : Row<Parent<Depth, Item, Child>, Item>{item} { }
@@ -487,7 +487,7 @@ struct Branch : public ZmHeap<Branch<Depth, Item, Tuple>>,
     public Row<Branch<Depth, Item, Tuple>, Item>,
     public ZGtk::TreeHierarchy::Branch<
       Branch<Depth, Item, Tuple>, Depth, Tuple> {
-friend inline ZuStringT<"ZDash.Branch"> ZmNHeapID(Branch *);
+friend inline ZuStringT<"ZDash.Branch"> ZmHeapID(Branch *);
 
   Branch() = default;
   Branch(Item *item) : Row<Branch<Depth, Item, Tuple>, Item>{item} { }
@@ -544,7 +544,7 @@ using DBTableParent = Parent<4, DBTables, DBTable>;
 struct HeapIDParent;
 struct HeapIDParent : public ZmHeap<HeapIDParent>,
     public ZGtk::TreeHierarchy::Parent<HeapIDParent, 3, Heap> {
-friend inline ZuStringT<"ZDash.HeapID"> ZmNHeapID(HeapIDParent *);
+friend inline ZuStringT<"ZDash.HeapID"> ZmHeapID(HeapIDParent *);
   ZuID id;
   HeapIDParent(const ZuID &id_) : id{id_} { }
   using TelKey = ZuTuple<ZuCSpan>;

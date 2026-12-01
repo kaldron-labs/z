@@ -268,7 +268,7 @@ using TxQ = ZmPQTx<Pool, ReqBuilderQ, ZmPQTxOrdered<false>>;
 using TestProfiles = Zhttp::Profiles<Zhttp::H1TCP, Zhttp::H1TLS, Zhttp::H2TLS>;
 
 struct Pool : public ZmHeap<Pool>, public Zhttp::Pool<App, TxQ, ResParser, TestProfiles> {
-friend inline ZuStringT<"Zhttp.Test.Pool"> ZmNHeapID(Pool *);
+friend inline ZuStringT<"Zhttp.Test.Pool"> ZmHeapID(Pool *);
 
   using Base = Zhttp::Pool<App, TxQ, ResParser, TestProfiles>;
 

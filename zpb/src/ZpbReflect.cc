@@ -50,7 +50,7 @@ using WireIndex = ZmLHashKV<WireKey, unsigned,
 enum { WireIndexThreshold = 48 };
 
 struct Schema::Index : ZmHeap<Schema::Index> {
-friend inline ZuStringT<"Zpb.Reflect.Index"> ZmNHeapID(Index *);
+friend inline ZuStringT<"Zpb.Reflect.Index"> ZmHeapID(Index *);
 
   WireIndex fields;
 };

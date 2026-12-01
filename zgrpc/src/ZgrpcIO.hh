@@ -50,7 +50,7 @@ using RxChunks = ZmList<ZmRef<ZiIOBuf>, ZmListHeapID<"Zgrpc.RxChunks">>;
 // this object independently, so HTTP reset cannot erase deferred input or its
 // completion marker. Callback owners must break any cycle at terminal delivery.
 class ZgrpcAPI RxInput : public ZmObject, public ZmHeap<RxInput> {
-friend inline ZuStringT<"Zgrpc.RxInput"> ZmNHeapID(RxInput *);
+friend inline ZuStringT<"Zgrpc.RxInput"> ZmHeapID(RxInput *);
 public:
   using FrameFn = ZmFn<bool(Frame), ZmFnHeapID<"Zgrpc.RxFrame">>;
   using AcceptFn = ZmFn<void(Zhttp::Channel *, RxInput &), ZmFnHeapID<"Zgrpc.RxAccept">>;

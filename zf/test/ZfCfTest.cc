@@ -127,13 +127,13 @@ ZfStruct(, (CfPtrHolder, Cf),
 ZuAssert((ZuIsSame<CfIntMap::Key, CfMapKey>{}));
 ZuAssert((ZuIsSame<CfIntMap::Val, int>{}));
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<CfIntMap>, ZuStringT<"ZfTest.Cf.IntMap">>{}));
+  ZmHeapID_<CfIntMap>, ZuStringT<"ZfTest.Cf.IntMap">>{}));
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<CfPtrObj>, ZuStringT<"ZfTest.Cf.PtrObj">>{}));
+  ZmHeapID_<CfPtrObj>, ZuStringT<"ZfTest.Cf.PtrObj">>{}));
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<CfPtrText>, ZuStringT<"ZfTest.Cf.PtrText">>{}));
+  ZmHeapID_<CfPtrText>, ZuStringT<"ZfTest.Cf.PtrText">>{}));
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<CfPtrArray>, ZuStringT<"ZfTest.Cf.PtrArray">>{}));
+  ZmHeapID_<CfPtrArray>, ZuStringT<"ZfTest.Cf.PtrArray">>{}));
 
 struct CfText {
   CfText() = default;

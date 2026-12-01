@@ -13,7 +13,7 @@ namespace Zum {
 
 struct AssignmentAddSaga : public ZmHeap<AssignmentAddSaga>,
     public ZdbSaga<AssignmentAddSaga, DB> {
-friend inline ZuStringT<"Zum.AssignmentAddSaga"> ZmNHeapID(AssignmentAddSaga *);
+friend inline ZuStringT<"Zum.AssignmentAddSaga"> ZmHeapID(AssignmentAddSaga *);
 
   using Base = ZdbSaga<AssignmentAddSaga, DB>;
   using Base::db;

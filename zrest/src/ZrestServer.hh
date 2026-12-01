@@ -691,7 +691,7 @@ struct MResBuilder : public Zhttp::ResBuilder {
 
 template <typename Req, typename Owner>
 class Completion : public ZmHeap<Completion<Req, Owner>>, public ZmObject {
-friend inline ZuStringT<"Zrest.Completion"> ZmNHeapID(Completion *);
+friend inline ZuStringT<"Zrest.Completion"> ZmHeapID(Completion *);
 
   friend Owner;
 public:

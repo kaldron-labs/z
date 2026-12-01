@@ -59,9 +59,9 @@ struct ZmPolyCache_LRUList_NTP : public
 };
 template <typename T_>
 struct ZmPolyCache_LRUList : public
-    ZmList<T_, ZmPolyCache_LRUList_NTP<T_>,
+    ZmList<T_, ZmPolyCache_LRUList_NTP<T_>, void,
       ZmPolyCache_LRUList<T_>> {
-  using Base = ZmList<T_, ZmPolyCache_LRUList_NTP<T_>,
+  using Base = ZmList<T_, ZmPolyCache_LRUList_NTP<T_>, void,
     ZmPolyCache_LRUList<T_>>;
   using Base::Base;
 };
@@ -95,10 +95,10 @@ struct ZmPolyCache_FindFnList_NTP : public ZmList_Defaults {
 };
 template <typename FindFn_, typename HeapID_>
 struct ZmPolyCache_FindFnList : public ZmList<
-    FindFn_, ZmPolyCache_FindFnList_NTP<FindFn_, HeapID_>,
+    FindFn_, ZmPolyCache_FindFnList_NTP<FindFn_, HeapID_>, void,
     ZmPolyCache_FindFnList<FindFn_, HeapID_>> {
   using Base = ZmList<
-    FindFn_, ZmPolyCache_FindFnList_NTP<FindFn_, HeapID_>,
+    FindFn_, ZmPolyCache_FindFnList_NTP<FindFn_, HeapID_>, void,
     ZmPolyCache_FindFnList<FindFn_, HeapID_>>;
   using Base::Base;
 };

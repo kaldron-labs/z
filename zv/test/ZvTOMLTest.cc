@@ -253,13 +253,13 @@ struct TOMLPtrTables { ZmRef<TOMLPtrArray> values; };
 ZfStruct(, (TOMLPtrTables, TOML),
   (values, (Mutable),		UDT));
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<TOMLIntMap>, ZuStringT<"ZfTest.TOML.IntMap">>{}));
+  ZmHeapID_<TOMLIntMap>, ZuStringT<"ZfTest.TOML.IntMap">>{}));
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<TOMLPtrObj>, ZuStringT<"ZfTest.TOML.PtrObj">>{}));
+  ZmHeapID_<TOMLPtrObj>, ZuStringT<"ZfTest.TOML.PtrObj">>{}));
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<TOMLPtrText>, ZuStringT<"ZfTest.TOML.PtrText">>{}));
+  ZmHeapID_<TOMLPtrText>, ZuStringT<"ZfTest.TOML.PtrText">>{}));
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<TOMLPtrArray>, ZuStringT<"ZfTest.TOML.PtrArray">>{}));
+  ZmHeapID_<TOMLPtrArray>, ZuStringT<"ZfTest.TOML.PtrArray">>{}));
 
 struct TOMLData {
   ZtString<> name;

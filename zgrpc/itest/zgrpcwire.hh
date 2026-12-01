@@ -86,7 +86,7 @@ struct Response : ZmObject, ResBuilder<Response, Unary> {
 };
 using Responses = Zhttp::ResponseQ<Response, ZuStringT<"Zgrpc.Wire.Response">>;
 struct ServerRx : ZmObject, ZmHeap<ServerRx> {
-friend inline ZuStringT<"Zgrpc.Wire.ServerRx"> ZmNHeapID(ServerRx *);
+friend inline ZuStringT<"Zgrpc.Wire.ServerRx"> ZmHeapID(ServerRx *);
   explicit ServerRx(State *value) : state{value} { }
   void accepted(Zhttp::Channel *channel, RxInput &) {
     if (state->peerCancel) { channel->disconnect(); return; }

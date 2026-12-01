@@ -42,7 +42,7 @@ ZuDerive(AppRequest,
 
 
 class App : public ZmHeap<App>, public ZmPolymorph {
-friend inline ZuStringT<"Zutcp.Example.ClientApp"> ZmNHeapID(App *);
+friend inline ZuStringT<"Zutcp.Example.ClientApp"> ZmHeapID(App *);
 public:
   using ZmHeap<App>::operator new;
   using ZmHeap<App>::operator delete;
@@ -79,7 +79,7 @@ private:
 
 class App::Cxn : public ZmHeap<App::Cxn>,
   public Zutcp::CliCxn<Zutcp::MxPlugin, App::Cxn> {
-friend inline ZuStringT<"Zutcp.Example.CliCxn"> ZmNHeapID(Cxn *);
+friend inline ZuStringT<"Zutcp.Example.CliCxn"> ZmHeapID(Cxn *);
   using Base = Zutcp::CliCxn<Zutcp::MxPlugin, App::Cxn>;
 public:
   using ZmHeap<Cxn>::operator new;
@@ -303,7 +303,7 @@ namespace ProtocolServer {
 
 class AppCxn;
 class App : public ZmHeap<App>, public ZutcpTest::Listener<App, AppCxn> {
-friend inline ZuStringT<"Zutcp.Example.ServerApp"> ZmNHeapID(App *);
+friend inline ZuStringT<"Zutcp.Example.ServerApp"> ZmHeapID(App *);
   using Base = ZutcpTest::Listener<App, AppCxn>;
 public:
   using ZmHeap<App>::operator new;
@@ -351,7 +351,7 @@ private:
 };
 
 class AppCxn : public ZmHeap<AppCxn>, public Zutcp::SrvCxn<Zutcp::MxPlugin, AppCxn> {
-friend inline ZuStringT<"Zutcp.Example.SrvCxn"> ZmNHeapID(AppCxn *);
+friend inline ZuStringT<"Zutcp.Example.SrvCxn"> ZmHeapID(AppCxn *);
   using Base = Zutcp::SrvCxn<Zutcp::MxPlugin, AppCxn>;
 public:
   using ZmHeap<AppCxn>::operator new;
@@ -565,7 +565,7 @@ private:
 };
 
 class ClientApp : public ZmHeap<ClientApp>, public ZmPolymorph {
-friend inline ZuStringT<"Zutcp.NativePeer.ClientApp"> ZmNHeapID(ClientApp *);
+friend inline ZuStringT<"Zutcp.NativePeer.ClientApp"> ZmHeapID(ClientApp *);
 public:
   using ZmHeap<ClientApp>::operator new;
   using ZmHeap<ClientApp>::operator delete;
@@ -595,7 +595,7 @@ private:
 
 class ClientApp::Cxn : public ZmHeap<ClientApp::Cxn>,
   public Zutcp::CliCxn<Zutcp::MxPlugin, ClientApp::Cxn> {
-friend inline ZuStringT<"Zutcp.KernelInterop.Client"> ZmNHeapID(Cxn *);
+friend inline ZuStringT<"Zutcp.KernelInterop.Client"> ZmHeapID(Cxn *);
   using Base = Zutcp::CliCxn<Zutcp::MxPlugin, Cxn>;
 public:
   using ZmHeap<Cxn>::operator new;
@@ -722,7 +722,7 @@ void ClientApp::earlyDataRejected(Cxn *link)
 
 class ServerCxn;
 class ServerApp : public ZmHeap<ServerApp>, public ZutcpTest::Listener<ServerApp, ServerCxn> {
-friend inline ZuStringT<"Zutcp.NativePeer.ServerApp"> ZmNHeapID(ServerApp *);
+friend inline ZuStringT<"Zutcp.NativePeer.ServerApp"> ZmHeapID(ServerApp *);
   using Base = ZutcpTest::Listener<ServerApp, ServerCxn>;
 public:
   using ZmHeap<ServerApp>::operator new;
@@ -763,7 +763,7 @@ private:
 };
 
 class ServerCxn : public ZmHeap<ServerCxn>, public Zutcp::SrvCxn<Zutcp::MxPlugin, ServerCxn> {
-friend inline ZuStringT<"Zutcp.KernelInterop.Server"> ZmNHeapID(ServerCxn *);
+friend inline ZuStringT<"Zutcp.KernelInterop.Server"> ZmHeapID(ServerCxn *);
   using Base = Zutcp::SrvCxn<Zutcp::MxPlugin, ServerCxn>;
 public:
   using ZmHeap<ServerCxn>::operator new;

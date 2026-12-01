@@ -101,7 +101,7 @@ static ZdbShard accountShard(uint64_t id) { return (id - 1) & 1; }
 
 struct BalanceTransfer : public ZmHeap<BalanceTransfer>,
     public ZdbSaga<BalanceTransfer, DB> {
-friend inline ZuStringT<"Zdb.Example.BalanceTransfer"> ZmNHeapID(BalanceTransfer *);
+friend inline ZuStringT<"Zdb.Example.BalanceTransfer"> ZmHeapID(BalanceTransfer *);
 
   using Base = ZdbSaga<BalanceTransfer, DB>;
   using Base::db;

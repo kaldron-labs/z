@@ -123,7 +123,7 @@ struct AnyPK : public AnyKey {
 // RSA public key
 template <bool Enabled = true>
 struct RSAPublic_ : public ZmHeap<RSAPublic_<Enabled>, Enabled>, public AnyPK {
-friend inline ZuStringT<"Ztls.RSAPublic"> ZmNHeapID(RSAPublic_ *);
+friend inline ZuStringT<"Ztls.RSAPublic"> ZmHeapID(RSAPublic_ *);
 
   enum { Secret = 1 };
 protected:
@@ -164,7 +164,7 @@ using RSAPublic = RSAPublic_<>;
 
 // RSA private key
 struct RSAPrivate : public ZmHeap<RSAPrivate>, public RSAPublic_<false> {
-friend inline ZuStringT<"Ztls.RSAPrivate"> ZmNHeapID(RSAPrivate *);
+friend inline ZuStringT<"Ztls.RSAPrivate"> ZmHeapID(RSAPrivate *);
 
   enum { Secret = 1 };
   using PK = RSAPublic;
@@ -285,7 +285,7 @@ friend inline ZuStringT<"Ztls.RSAPrivate"> ZmNHeapID(RSAPrivate *);
 // EC public key
 template <bool Enabled = true>
 struct ECPublic_ : public ZmHeap<ECPublic_<Enabled>, Enabled>, public AnyPK {
-friend inline ZuStringT<"Ztls.ECPublic"> ZmNHeapID(ECPublic_ *);
+friend inline ZuStringT<"Ztls.ECPublic"> ZmHeapID(ECPublic_ *);
 
   enum { Secret = 0 };
 protected:
@@ -316,7 +316,7 @@ using ECPublic = ECPublic_<>;
 
 // EC private key
 struct ECPrivate : public ZmHeap<ECPrivate>, public ECPublic_<false> {
-friend inline ZuStringT<"Ztls.ECPrivate"> ZmNHeapID(ECPrivate *);
+friend inline ZuStringT<"Ztls.ECPrivate"> ZmHeapID(ECPrivate *);
 
   enum { Secret = 1 };
   using PK = ECPublic;
@@ -421,7 +421,7 @@ friend inline ZuStringT<"Ztls.ECPrivate"> ZmNHeapID(ECPrivate *);
 // ED25519 public key
 template <bool Enabled = true>
 struct Ed25519Public_ : public ZmHeap<Ed25519Public_<Enabled>, Enabled>, public AnyPK {
-friend inline ZuStringT<"Ztls.Ed25519Public"> ZmNHeapID(Ed25519Public_ *);
+friend inline ZuStringT<"Ztls.Ed25519Public"> ZmHeapID(Ed25519Public_ *);
 
   enum { Secret = 0 };
 protected:
@@ -478,7 +478,7 @@ using Ed25519Public = Ed25519Public_<>;
 
 // ED25519 private key
 struct Ed25519Private : public ZmHeap<Ed25519Private>, public Ed25519Public_<false> {
-friend inline ZuStringT<"Ztls.Ed25519Private"> ZmNHeapID(Ed25519Private *);
+friend inline ZuStringT<"Ztls.Ed25519Private"> ZmHeapID(Ed25519Private *);
 
   enum { Secret = 1 };
   using PK = Ed25519Public;
@@ -561,7 +561,7 @@ friend inline ZuStringT<"Ztls.Ed25519Private"> ZmNHeapID(Ed25519Private *);
 
 template <bool Enabled = true>
 struct X25519Public_ : public ZmHeap<X25519Public_<Enabled>, Enabled>, public AnyPK {
-friend inline ZuStringT<"Ztls.X25519Public"> ZmNHeapID(X25519Public_ *);
+friend inline ZuStringT<"Ztls.X25519Public"> ZmHeapID(X25519Public_ *);
 
   enum { Secret = 0 };
 protected:
@@ -593,7 +593,7 @@ public:
 using X25519Public = X25519Public_<>;
 
 struct X25519Private : public ZmHeap<X25519Private>, public X25519Public_<false> {
-friend inline ZuStringT<"Ztls.X25519Private"> ZmNHeapID(X25519Private *);
+friend inline ZuStringT<"Ztls.X25519Private"> ZmHeapID(X25519Private *);
 
   enum { Secret = 1 };
   using PK = X25519Public;

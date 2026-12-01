@@ -25,7 +25,7 @@ namespace MapBench {
 
 struct Hash_ : public ZmHeap<Hash_>,
   public ZmHashKV<int, int, ZmHashHeapID<"zfbmapbench.Hash">> {
-friend inline ZuStringT<"zfbmapbench.Hash.Obj"> ZmNHeapID(Hash_ *);
+friend inline ZuStringT<"zfbmapbench.Hash.Obj"> ZmHeapID(Hash_ *);
 
 };
 

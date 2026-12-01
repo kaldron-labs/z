@@ -430,7 +430,7 @@ struct TestClient::Link :
   public ZmHeap<TestClient::Link>,
   public Zquic::CliLink<TestClient, TestClient::Link,
     TestClient::Stream> {
-friend inline ZuStringT<"Zquic.Runtime.CliLink"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zquic.Runtime.CliLink"> ZmHeapID(Link *);
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete;
 
@@ -656,7 +656,7 @@ struct TestServerLink :
   public ZmHeap<TestServerLink>,
   public Zquic::SrvLink<TestServer, TestServerLink,
     TestServerStream> {
-friend inline ZuStringT<"Zquic.Runtime.SrvLink"> ZmNHeapID(TestServerLink *);
+friend inline ZuStringT<"Zquic.Runtime.SrvLink"> ZmHeapID(TestServerLink *);
   using ZmHeap<TestServerLink>::operator new;
   using ZmHeap<TestServerLink>::operator delete;
 

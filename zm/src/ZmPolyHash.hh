@@ -49,8 +49,8 @@ using ZmPolyHashHeapID = ZmHashHeapID_<ZuStringT<HeapID>, NTP>;
 template <bool Sharded, typename NTP = ZmPolyHash_Defaults>
 using ZmPolyHashSharded = ZmHashSharded<Sharded, NTP>;
 
-template <typename Index_, unsigned KeyID_>
-struct ZmPolyHash_NodeT;
+template <typename Index_, unsigned KeyID_, typename Impl = void>
+class ZmPolyHash_NodeT;
 
 template <typename T_>
 struct ZmPolyHash_ResolvedT { using T = T_; };
@@ -78,8 +78,8 @@ struct ZmPolyHash_NextT<Index_, KeyID_, true> {
 };
 
 // implementation detail for node resolvers
-template <typename Index_, unsigned KeyID_>
-class ZmPolyHash_NodeT_ {
+template <typename Index_, unsigned KeyID_, typename Impl>
+class ZmPolyHash_NodeT {
   using Value = Index_::Value;
   using NTP = Index_::NTP;
   enum { Last = KeyID_ + 1 == ZuSeqTL<ZuStructKeyIDs<Value>>::N };
@@ -91,14 +91,7 @@ class ZmPolyHash_NodeT_ {
 	  ZmHashHeapID_<typename NTP::HeapID, // must come after Shadow
 	    ZmHashSharded<NTP::Sharded>>>>>>;
 public:
-  using T = ZmHash_NodeT<Next, HashNTP>::T;
-};
-
-// Resolve the native node without duplicating its constructor overload set.
-// Derive macros supply the short owner-named node identities.
-template <typename Index_, unsigned KeyID_>
-struct ZmPolyHash_NodeT {
-  using T = ZmPolyHash_NodeT_<Index_, KeyID_>::T;
+  using T = ZmHash_Node<Next, HashNTP, Impl>;
 };
 
 template <typename Index_, unsigned KeyID_>
@@ -312,11 +305,8 @@ private:
   }; \
   template <unsigned KeyID_> struct Name ## _NodeT : public \
       ZmPolyHash_ResolvedT<Name ## _Node<KeyID_>> { }; \
-  template <unsigned KeyID_> struct Name ## _Node : public \
-      ZmPolyHash_NodeT<Name ## _Index, KeyID_>::T { \
-    ZuDerive_(Name ## _Node, \
-      (ZmPolyHash_NodeT<Name ## _Index, KeyID_>::T)) \
-  }; \
+  template <unsigned KeyID_> ZuDerive(Name ## _Node, \
+    (ZmPolyHash_NodeT<Name ## _Index, KeyID_, Name ## _Node<KeyID_>>::T)); \
   ZuDerive(Name, \
     (ZmPolyHash<ZuPP_Strip(T_), Name ## _NTP, Name ## _Index>));
 
@@ -334,13 +324,9 @@ private:
   ZuPP_PfxTypename((ZuPP_Strip(Args), KeyID_)) struct Name ## _NodeT : public \
       ZmPolyHash_ResolvedT<Name ## _Node< \
         ZuPP_Strip(Args), KeyID_>> { }; \
-  ZuPP_PfxTypename((ZuPP_Strip(Args), KeyID_)) struct Name ## _Node : public \
-      ZmPolyHash_NodeT< \
-        Name ## _Index<ZuPP_Strip(Args)>, KeyID_{}>::T { \
-    ZuDerive_(Name ## _Node, \
-      (ZmPolyHash_NodeT< \
-        Name ## _Index<ZuPP_Strip(Args)>, KeyID_{}>::T)) \
-  }; \
+  ZuPP_PfxTypename((ZuPP_Strip(Args), KeyID_)) ZuDerive(Name ## _Node, \
+    (ZmPolyHash_NodeT<Name ## _Index<ZuPP_Strip(Args)>, KeyID_{}, \
+      Name ## _Node<ZuPP_Strip(Args), KeyID_>>::T)); \
   ZuPP_PfxTypename(Args) ZuDerive(Name, \
     (ZmPolyHash<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
       Name ## _Index<ZuPP_Strip(Args)>>));
@@ -358,13 +344,9 @@ private:
   ZuPP_PfxTypename((ZuPP_Strip(Args), KeyID_)) struct Name ## _NodeT : public \
       ZmPolyHash_ResolvedT<Name ## _Node< \
         ZuPP_Strip(Args), KeyID_>> { }; \
-  ZuPP_PfxTypename((ZuPP_Strip(Args), KeyID_)) struct Name ## _Node : public \
-      ZmPolyHash_NodeT< \
-        Name ## _Index<ZuPP_Strip(Args)>, KeyID_{}>::T { \
-    ZuDerive_(Name ## _Node, \
-      (ZmPolyHash_NodeT< \
-        Name ## _Index<ZuPP_Strip(Args)>, KeyID_{}>::T)) \
-  }; \
+  ZuPP_PfxTypename((ZuPP_Strip(Args), KeyID_)) ZuDerive(Name ## _Node, \
+    (ZmPolyHash_NodeT<Name ## _Index<ZuPP_Strip(Args)>, KeyID_{}, \
+      Name ## _Node<ZuPP_Strip(Args), KeyID_>>::T)); \
   ZuPP_PfxTypename((ZuPP_Strip(Args) ZuPP_StripAppend(XArgs))) ZuDerive(Name, \
     (ZmPolyHash<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, \
       Name ## _Index<ZuPP_Strip(Args)>>));

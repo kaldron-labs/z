@@ -54,7 +54,7 @@ struct Logon : ZmHeap<Logon> {
   ZuBSpan		rawAuth;
   static constexpr auto	MsgType = "A"_z;
 friend Fmt::AsObject Zfix_Fmt(Logon *);
-friend inline ZuStringT<"Zfix.Logon"> ZmNHeapID(Logon *);
+friend inline ZuStringT<"Zfix.Logon"> ZmHeapID(Logon *);
 };
 
 ZfStruct(ZfixAPI, (Logon),
@@ -85,7 +85,7 @@ struct HeartBt : ZmHeap<HeartBt> {
   ZuCSpan		testReqID;
   static constexpr auto	MsgType = "0"_z;
 friend Fmt::AsObject Zfix_Fmt(HeartBt *);
-friend inline ZuStringT<"Zfix.HeartBt"> ZmNHeapID(HeartBt *);
+friend inline ZuStringT<"Zfix.HeartBt"> ZmHeapID(HeartBt *);
 };
 
 ZfStruct(ZfixAPI, (HeartBt),
@@ -102,7 +102,7 @@ struct TestReq : ZmHeap<TestReq> {
   ZuCSpan		testReqID;
   static constexpr auto	MsgType = "1"_z;
 friend Fmt::AsObject Zfix_Fmt(TestReq *);
-friend inline ZuStringT<"Zfix.TestReq"> ZmNHeapID(TestReq *);
+friend inline ZuStringT<"Zfix.TestReq"> ZmHeapID(TestReq *);
 };
 
 ZfStruct(ZfixAPI, (TestReq),
@@ -119,7 +119,7 @@ struct ResendReq : ZmHeap<ResendReq> {
   uint64_t		endSeqNo = 0;
   static constexpr auto	MsgType = "2"_z;
 friend Fmt::AsObject Zfix_Fmt(ResendReq *);
-friend inline ZuStringT<"Zfix.ResendReq"> ZmNHeapID(ResendReq *);
+friend inline ZuStringT<"Zfix.ResendReq"> ZmHeapID(ResendReq *);
 };
 
 ZfStruct(ZfixAPI, (ResendReq),
@@ -139,7 +139,7 @@ struct Reject : ZmHeap<Reject> {
   ZuCSpan		text;
   static constexpr auto	MsgType = "3"_z;
 friend Fmt::AsObject Zfix_Fmt(Reject *);
-friend inline ZuStringT<"Zfix.Reject"> ZmNHeapID(Reject *);
+friend inline ZuStringT<"Zfix.Reject"> ZmHeapID(Reject *);
 };
 
 ZfStruct(ZfixAPI, (Reject),
@@ -166,7 +166,7 @@ struct SeqReset : ZmHeap<SeqReset> {
   bool			gapFill = false;
   static constexpr auto	MsgType = "4"_z;
 friend Fmt::AsObject Zfix_Fmt(SeqReset *);
-friend inline ZuStringT<"Zfix.SeqReset"> ZmNHeapID(SeqReset *);
+friend inline ZuStringT<"Zfix.SeqReset"> ZmHeapID(SeqReset *);
 };
 
 ZfStruct(ZfixAPI, (SeqReset),
@@ -183,7 +183,7 @@ struct Logout : ZmHeap<Logout> {
   ZuCSpan		text;
   static constexpr auto	MsgType = "5"_z;
 friend Fmt::AsObject Zfix_Fmt(Logout *);
-friend inline ZuStringT<"Zfix.Logout"> ZmNHeapID(Logout *);
+friend inline ZuStringT<"Zfix.Logout"> ZmHeapID(Logout *);
 };
 
 ZfStruct(ZfixAPI, (Logout),

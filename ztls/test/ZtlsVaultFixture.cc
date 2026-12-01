@@ -21,7 +21,7 @@ namespace ZtlsVaultFixture_ {
 using Value = ZtBArray<ZtArraySecret<true, ZtArrayHeapID<"Ztls.Vault.FixtureValue">>>;
 
 class Store_ : public ZmHeap<Store_>, public Ztls_::VaultStore {
-friend inline ZuStringT<"Ztls.Vault.Fixture"> ZmNHeapID(Store_ *);
+friend inline ZuStringT<"Ztls.Vault.Fixture"> ZmHeapID(Store_ *);
 public:
   Ztls::VaultResult init(const Ztls::VaultConfig &) override { return {}; }
   void final() override

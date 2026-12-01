@@ -56,7 +56,7 @@ struct Slot {
 };
 
 class BufPool final : public ZmHeap<BufPool>, public Zi::IOBufPool {
-friend inline ZuStringT<"Zpkt.Sf.Pool"> ZmNHeapID(BufPool *);
+friend inline ZuStringT<"Zpkt.Sf.Pool"> ZmHeapID(BufPool *);
 friend struct Slot;
 
 public:

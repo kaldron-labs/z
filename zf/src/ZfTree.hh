@@ -103,7 +103,7 @@ namespace ValueTC {
 
 template <typename Data>
 class Node : public ZmHeap<Node<Data>>, public AnyNode {
-friend inline Node_HeapID ZmNHeapID(Node *);
+friend inline Node_HeapID ZmHeapID(Node *);
 
 public:
   Node &operator =(const Node &) = delete;

@@ -21,7 +21,8 @@ template <
   auto KeyAxor,
   auto ValAxor,
   typename Base,
-  typename NodeExt,
+  template <typename> class NodeExt,
+  typename Impl,
   typename HeapID,
   bool Sharded,
   bool = ZuIs_<T, Base>{}>
@@ -33,23 +34,28 @@ template <
   auto KeyAxor_,
   auto ValAxor_,
   typename Base_,
-  typename NodeExt,
+  template <typename> class NodeExt,
+  typename Impl_,
   typename HeapID,
   bool Sharded>
-class ZmNode_<T_, KeyAxor_, ValAxor_, Base_, NodeExt, HeapID, Sharded, false> :
+class ZmNode_<T_, KeyAxor_, ValAxor_, Base_, NodeExt, Impl_, HeapID, Sharded, false> :
     public ZmHeap<
-      ZmNode_<T_, KeyAxor_, ValAxor_, Base_, NodeExt, HeapID, Sharded>,
-      !ZuIs_<HeapID, ZmNHeapDisable>{}>,
+      ZmNode_<T_, KeyAxor_, ValAxor_, Base_, NodeExt, Impl_, HeapID, Sharded>,
+      !ZuIs_<HeapID, ZmHeapDisable>{}>,
     public Base_,
-    public NodeExt {
-friend inline HeapID ZmNHeapID(ZmNode_ *);
-friend inline ZuBool<Sharded> ZmNHeapSharded(ZmNode_ *);
+    public NodeExt<
+      ZuIf<ZuIsSame<Impl_, void>{},
+      ZmNode_<T_, KeyAxor_, ValAxor_, Base_, NodeExt, Impl_, HeapID, Sharded>, Impl_>> {
+friend inline HeapID ZmHeapID(ZmNode_ *);
+friend inline ZuBool<Sharded> ZmHeapSharded(ZmNode_ *);
 
 public:
   using T = T_;
   static constexpr auto KeyAxor = KeyAxor_;
   static constexpr auto ValAxor = ValAxor_;
   using U = ZuDecay<T>;
+  using Impl = ZuIf<ZuIsSame<Impl_, void>{}, ZmNode_, Impl_>;
+  using Ext = NodeExt<Impl>;
 
   ZmNode_() = default;
   ZmNode_(const ZmNode_ &) = default;
@@ -88,17 +94,20 @@ template <
   auto KeyAxor_,
   auto ValAxor_,
   typename Base_,
-  typename NodeExt,
+  template <typename> class NodeExt,
+  typename Impl_,
   typename HeapID,
   bool Sharded>
-class ZmNode_<T_, KeyAxor_, ValAxor_, Base_, NodeExt, HeapID, Sharded, true> :
+class ZmNode_<T_, KeyAxor_, ValAxor_, Base_, NodeExt, Impl_, HeapID, Sharded, true> :
     public ZmHeap<
-      ZmNode_<T_, KeyAxor_, ValAxor_, Base_, NodeExt, HeapID, Sharded>,
-      !ZuIs_<HeapID, ZmNHeapDisable>{}>,
+      ZmNode_<T_, KeyAxor_, ValAxor_, Base_, NodeExt, Impl_, HeapID, Sharded>,
+      !ZuIs_<HeapID, ZmHeapDisable>{}>,
     public ZuDecay<T_>,
-    public NodeExt {
-friend inline HeapID ZmNHeapID(ZmNode_ *);
-friend inline ZuBool<Sharded> ZmNHeapSharded(ZmNode_ *);
+    public NodeExt<
+      ZuIf<ZuIsSame<Impl_, void>{},
+      ZmNode_<T_, KeyAxor_, ValAxor_, Base_, NodeExt, Impl_, HeapID, Sharded>, Impl_>> {
+friend inline HeapID ZmHeapID(ZmNode_ *);
+friend inline ZuBool<Sharded> ZmHeapSharded(ZmNode_ *);
 
 public:
   using Base = ZuDecay<T_>;
@@ -118,6 +127,8 @@ public:
   static constexpr auto KeyAxor = KeyAxor_;
   static constexpr auto ValAxor = ValAxor_;
   using U = ZuDecay<T>;
+  using Impl = ZuIf<ZuIsSame<Impl_, void>{}, ZmNode_, Impl_>;
+  using Ext = NodeExt<Impl>;
 
   virtual ~ZmNode_() = default;
 
@@ -141,10 +152,11 @@ template <
   auto KeyAxor,
   auto ValAxor,
   typename Base,
-  typename NodeExt,
+  template <typename> class NodeExt,
+  typename Impl,
   typename HeapID,
   bool Sharded>
 using ZmNode =
-  ZmNode_<T, KeyAxor, ValAxor, Base, NodeExt, HeapID, Sharded>;
+  ZmNode_<T, KeyAxor, ValAxor, Base, NodeExt, Impl, HeapID, Sharded>;
 
 #endif /* ZmNode_HH */

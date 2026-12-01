@@ -37,7 +37,7 @@ ZtEnumImplNS(VFIOIntr, CLIMap);
 ZtEnumImplNS(TraceMode, CLIMap);
 
 struct EAL::Ports : ZmHeap<Ports> {
-  friend inline ZuStringT<"Zpkt.Dpdk.Ports"> ZmNHeapID(Ports *);
+  friend inline ZuStringT<"Zpkt.Dpdk.Ports"> ZmHeapID(Ports *);
   ZmPLock lock;
   bool claimed[RTE_MAX_ETHPORTS]{};
 };

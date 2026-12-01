@@ -20,7 +20,7 @@ namespace QfLoad {
 // The SDK calls this foreign interface from its IO thread and send callers.
 // Its mutex protects SDK-owned storage, not application Run/Broker state.
 class Store : public ZmHeap<Store>, public FIX::MessageStore {
-friend inline ZuStringT<"Zfix.Qf.Store"> ZmNHeapID(Store *);
+friend inline ZuStringT<"Zfix.Qf.Store"> ZmHeapID(Store *);
 public:
   Store(const FIX::UtcTimeStamp &now, unsigned count, uint64_t bytes) :
     m_messages{count, bytes}, m_creation{now}, m_limit{count}, m_max{bytes} { }

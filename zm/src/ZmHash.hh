@@ -287,29 +287,16 @@ struct ZmHash_NodeExt {
   Node	*next = nullptr;
 };
 
-// ZmHash_NodeT - the concrete hash node selected by an NTP
-template <typename T_, typename NTP_>
-struct ZmHash_NodeT {
-private:
-  static constexpr auto KeyAxor = NTP_::KeyAxor;
-  static constexpr auto ValAxor = NTP_::ValAxor;
-  using NodeBase = NTP_::Node;
-  using HeapID = NTP_::HeapID;
-  enum { Sharded = NTP_::Sharded };
-
-  struct Node;
-  using NodeExt = ZmHash_NodeExt<Node>;
-  using NodeImpl = ZmNode<
-    T_, KeyAxor, ValAxor, NodeBase, NodeExt, HeapID, Sharded>;
-
-  struct Node : public NodeImpl {
-    ZuDerive_(Node, NodeImpl)
-    using Ext = NodeExt;
-  };
-
-public:
-  using T = Node;
-};
+template <typename T, typename NTP, typename Impl = void>
+using ZmHash_Node = ZmNode<
+  T,
+  NTP::KeyAxor,
+  NTP::ValAxor,
+  typename NTP::Node,
+  ZmHash_NodeExt,
+  Impl,
+  typename NTP::HeapID,
+  NTP::Sharded>;
 
 // compile-time check if cmp is static
 template <typename T, typename Cmp, typename = void>
@@ -326,8 +313,10 @@ struct ZmHash_IsStaticEquals<T, Cmp, decltype(
   Cmp::equals(ZuDeclVal<const T &>(), ZuDeclVal<const T &>()),
   void())> : public ZuTrue { };
 
-template <typename T_, typename NTP_ = ZmHash_Defaults,
-  typename Node_ = ZmHash_NodeT<T_, NTP_>::T,
+template <
+  typename T_,
+  typename NTP_ = ZmHash_Defaults,
+  typename Node_ = void,
   typename Impl_ = void>
 class ZmHash :
     public ZmAnyHash,
@@ -373,7 +362,7 @@ public:
   unsigned bits() const { return m_bits; }
   using LockMgr::cBits;
 
-  using Node = Node_;
+  using Node = ZuIf<ZuIsSame<Node_, void>{}, ZmHash_Node<T, NTP>, Node_>;
   using NodeRef = NodeFn::template Ref<Node>;
   using NodeMvRef = NodeFn::template MvRef<Node>;
   using NodePtr = Node *;
@@ -385,10 +374,12 @@ private:
   using NodeFn::nodeDelete;
 
   static Node *next(Node *node) {
-    return static_cast<Node *>(node->Ext::next);
+    using HashExt = typename Node::Ext;
+    return static_cast<Node *>(static_cast<HashExt *>(node)->next);
   }
   static void next(Node *node, Node *next_) {
-    node->Ext::next = next_;
+    using HashExt = typename Node::Ext;
+    static_cast<HashExt *>(node)->next = next_;
   }
 
 public:
@@ -1259,7 +1250,7 @@ using ZmHashKV =
 #define ZmHashDerive(Name, T_, NTP) \
   ZuDerive(Name ## _NTP, NTP); \
   ZuDerive(Name ## _Node, \
-    (ZmHash_NodeT<ZuPP_Strip(T_), Name ## _NTP>::T)); \
+    (ZmHash_Node<ZuPP_Strip(T_), Name ## _NTP, Name ## _Node>)); \
   ZuDerive(Name, \
     (ZmHash<ZuPP_Strip(T_), Name ## _NTP, Name ## _Node, Name>));
 
@@ -1267,25 +1258,33 @@ using ZmHashKV =
   ZuDerive(Name ## _NTP, \
     (ZmHashKeyVal<ZuTupleAxor<0>(), ZuTupleAxor<1>(), ZuPP_Strip(NTP)>)); \
   ZuDerive(Name ## _Node, \
-    (ZmHash_NodeT<ZuTuple<ZuPP_Strip(P0_), ZuPP_Strip(P1_)>, \
-      Name ## _NTP>::T)); \
+    (ZmHash_Node<ZuTuple<ZuPP_Strip(P0_), ZuPP_Strip(P1_)>, \
+      Name ## _NTP, Name ## _Node>)); \
   ZuDerive(Name, \
     (ZmHash<ZuTuple<ZuPP_Strip(P0_), ZuPP_Strip(P1_)>, \
       Name ## _NTP, Name ## _Node, Name>))
 
 #define ZmHashDeriveT_4(Args, Name, T_, NTP) \
   ZuPP_PfxTypename(Args) ZuDerive(Name ## _NTP, NTP); \
-  ZuPP_PfxTypename(Args) ZuDerive(Name ## _Node, \
-    (ZmHash_NodeT<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>>::T)); \
+  ZuPP_PfxTypename(Args) \
+    ZuDerive(Name ## _Node, (ZmHash_Node<ZuPP_Strip(T_), \
+      Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Node<ZuPP_Strip(Args)>>)); \
   ZuPP_PfxTypename(Args) ZuDerive(Name, \
-    (ZmHash<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, Name ## _Node<ZuPP_Strip(Args)>, \
+    (ZmHash<ZuPP_Strip(T_), \
+      Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Node<ZuPP_Strip(Args)>, \
       Name<ZuPP_Strip(Args)>>));
 #define ZmHashDeriveT_5(Args, XArgs, Name, T_, NTP) \
   ZuPP_PfxTypename(Args) ZuDerive(Name ## _NTP, NTP); \
-  ZuPP_PfxTypename(Args) ZuDerive(Name ## _Node, \
-    (ZmHash_NodeT<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>>::T)); \
-  ZuPP_PfxTypename((ZuPP_Strip(Args) ZuPP_StripAppend(XArgs))) ZuDerive(Name, \
-    (ZmHash<ZuPP_Strip(T_), Name ## _NTP<ZuPP_Strip(Args)>, Name ## _Node<ZuPP_Strip(Args)>, \
+  ZuPP_PfxTypename(Args) \
+    ZuDerive(Name ## _Node, (ZmHash_Node<ZuPP_Strip(T_), \
+      Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Node<ZuPP_Strip(Args)>>)); \
+  ZuPP_PfxTypename((ZuPP_Strip(Args) ZuPP_StripAppend(XArgs))) \
+    ZuDerive(Name, (ZmHash<ZuPP_Strip(T_), \
+      Name ## _NTP<ZuPP_Strip(Args)>, \
+      Name ## _Node<ZuPP_Strip(Args)>, \
       Name<ZuPP_Strip(Args) ZuPP_StripAppend(XArgs)>>));
 #define ZmHashDeriveT_N(_0, _1, _2, _3, _4, Fn, ...) Fn
 #define ZmHashDeriveT(...) \

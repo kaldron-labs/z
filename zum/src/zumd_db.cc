@@ -43,7 +43,7 @@ void ScopeSelect::next_()
 }
 
 class ClientAccessLoad : public ZmHeap<ClientAccessLoad>, public ZmPolymorph  {
-friend inline ZuStringT<"Zum.zumd.db.ClientAccessLoad"> ZmNHeapID(ClientAccessLoad *);
+friend inline ZuStringT<"Zum.zumd.db.ClientAccessLoad"> ZmHeapID(ClientAccessLoad *);
 
 public:
   ClientAccessLoad(DB *db, Client client, ClientAccessLoadFn complete) :
@@ -105,7 +105,7 @@ void loadClientAccess(DB *db, Client client, ClientAccessLoadFn complete)
 }
 
 class AuthorityLoad : public ZmHeap<AuthorityLoad>, public ZmPolymorph  {
-friend inline ZuStringT<"Zum.zumd.db.AuthorityLoad"> ZmNHeapID(AuthorityLoad *);
+friend inline ZuStringT<"Zum.zumd.db.AuthorityLoad"> ZmHeapID(AuthorityLoad *);
 
 public:
   AuthorityLoad(

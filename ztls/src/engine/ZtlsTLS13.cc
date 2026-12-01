@@ -225,7 +225,7 @@ struct ScheduleHash {
 ZuDerive(ScheduleHashes, (ZtArray<ScheduleHash, ZtArrayHeapID<"Ztls.Engine.ScheduleHashes">>));
 
 struct KeySchedule : ZmHeap<KeySchedule> {
-friend inline ZuStringT<"Ztls.Engine.Schedule"> ZmNHeapID(KeySchedule *);
+friend inline ZuStringT<"Ztls.Engine.Schedule"> ZmHeapID(KeySchedule *);
   unsigned		generation;
   // early secret (1), handshake secret (2), master secret (3)
   uint8_t		secret[Ztls_MaxDigestSize];
@@ -6056,7 +6056,7 @@ Exit:
 ZuDerive(HmacKey, (ZtBArray<ZtArraySecret<true, ZtArrayHeapID<"Ztls.Engine.HMAC.Key">>>));
 
 struct HmacContext : ZmHeap<HmacContext>, HashContext {
-friend inline ZuStringT<"Ztls.Engine.HMAC"> ZmNHeapID(HmacContext *);
+friend inline ZuStringT<"Ztls.Engine.HMAC"> ZmHeapID(HmacContext *);
   const HashAlgo	*algo;
   HashContext		*hash;
   HmacKey		key;

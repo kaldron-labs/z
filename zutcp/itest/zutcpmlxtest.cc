@@ -178,7 +178,7 @@ template <bool UDP> struct Input : ZiIOBuf { using ZiIOBuf::ZiIOBuf; };
 struct Exchange;
 
 class Connection : public ZiConnection, public ZmHeap<Connection> {
-friend inline ZuStringT<"Zutcp.MlxTest.Connection"> ZmNHeapID(Connection *);
+friend inline ZuStringT<"Zutcp.MlxTest.Connection"> ZmHeapID(Connection *);
 public:
   Connection(ZiMultiplex *mx, const ZiCxnInfo &info, Exchange *exchange) :
     ZiConnection{mx, info}, m_exchange{exchange} { }

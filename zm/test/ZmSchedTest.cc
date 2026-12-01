@@ -239,7 +239,7 @@ static void controlLifetime(bool restart, bool implicitStop = false)
 }
 
 struct InvokeProbe : ZmHeap<InvokeProbe>, ZmPolymorph {
-friend inline ZuStringT<"ZmSchedTest.InvokeProbe"> ZmNHeapID(InvokeProbe *);
+friend inline ZuStringT<"ZmSchedTest.InvokeProbe"> ZmHeapID(InvokeProbe *);
   ZmSemaphore &done;
   unsigned &destroyed;
 

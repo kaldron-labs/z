@@ -12,7 +12,7 @@ namespace Zum {
 
 struct GrantCleanupSaga : public ZmHeap<GrantCleanupSaga>,
     public ZdbSaga<GrantCleanupSaga, DB> {
-friend inline ZuStringT<"Zum.GrantCleanupSaga"> ZmNHeapID(GrantCleanupSaga *);
+friend inline ZuStringT<"Zum.GrantCleanupSaga"> ZmHeapID(GrantCleanupSaga *);
 
   using Base = ZdbSaga<GrantCleanupSaga, DB>;
   using Base::db;

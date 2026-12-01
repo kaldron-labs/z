@@ -17,7 +17,7 @@ namespace Zum {
 
 struct RecoveryStartSaga : public ZmHeap<RecoveryStartSaga>,
     public ZdbSaga<RecoveryStartSaga, DB> {
-friend inline ZuStringT<"Zum.RecoveryStartSaga"> ZmNHeapID(RecoveryStartSaga *);
+friend inline ZuStringT<"Zum.RecoveryStartSaga"> ZmHeapID(RecoveryStartSaga *);
 
   using Base = ZdbSaga<RecoveryStartSaga, DB>;
   using Base::db;

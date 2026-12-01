@@ -16,7 +16,7 @@
 #include "ZutcpTestMxPlugin.hh"
 
 class TestApp : public ZmHeap<TestApp>, public ZutcpTest::Context<> {
-friend inline ZuStringT<"Zutcp.ConnectionFixture.TestApp"> ZmNHeapID(TestApp *);
+friend inline ZuStringT<"Zutcp.ConnectionFixture.TestApp"> ZmHeapID(TestApp *);
 public:
   using ZmHeap<TestApp>::operator new;
   using ZmHeap<TestApp>::operator delete;
@@ -35,7 +35,7 @@ public:
 
 class TestConnection : public ZmHeap<TestConnection>,
   public Zutcp::Cxn_<TestApp, TestConnection, Zutcp::TxBufAlloc<>> {
-friend ZuStringT<"Zutcp.ConnectionTest"> ZmNHeapID(TestConnection *);
+friend ZuStringT<"Zutcp.ConnectionTest"> ZmHeapID(TestConnection *);
   using Base = Zutcp::Cxn_<TestApp, TestConnection, Zutcp::TxBufAlloc<>>;
 public:
   using ZmHeap<TestConnection>::operator new;

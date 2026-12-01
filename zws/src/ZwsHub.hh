@@ -297,7 +297,7 @@ class ClientLink : public ZmHeap<ClientLink<App, Profile>>,
   using State = LinkState<App, Profile, false>;
   using Request = Binding<Profile>::Request;
   using Hub = Client<App, Profile>;
-  friend inline ZuStringT<"Zws.Client.Link"> ZmNHeapID(ClientLink *);
+  friend inline ZuStringT<"Zws.Client.Link"> ZmHeapID(ClientLink *);
 public:
   using T = ClientLink;
   using Ext = ZmPQueue_NodeExt<ClientLink, ZmPQueue_Defaults::Levels>;
@@ -404,7 +404,7 @@ class Pool : public ZmHeap<Pool<App, Profile>>,
     ResponseParser<App, Profile>, Zhttp::Profiles<Profile>> {
   using Base = Zhttp::Pool<Client<App, Profile>, TxQ<App, Profile>,
     ResponseParser<App, Profile>, Zhttp::Profiles<Profile>>;
-  friend inline ZuStringT<"Zws.Client.Pool"> ZmNHeapID(Pool *);
+  friend inline ZuStringT<"Zws.Client.Pool"> ZmHeapID(Pool *);
 public:
   Pool(Client<App, Profile> *client) : Base{client} { }
   RequestQ<App, Profile> *txQueue() { return &m_queue; }
@@ -490,7 +490,7 @@ template <typename App, typename Profile>
 class ServerLink : public ZmHeap<ServerLink<App, Profile>>,
   public LinkState<App, Profile, true> {
   using State = LinkState<App, Profile, true>;
-  friend inline ZuStringT<"Zws.Server.Link"> ZmNHeapID(ServerLink *);
+  friend inline ZuStringT<"Zws.Server.Link"> ZmHeapID(ServerLink *);
 public:
   using State::State;
   ZuBSpan authorization() const { return m_authorization; }

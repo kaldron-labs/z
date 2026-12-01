@@ -732,7 +732,7 @@ ZuStructReflect(ChildMapRow, ZuFacet::NestedPB, ZuFacet::PB);
 struct IntMapHash_ :
   ZmHashKV<int32_t, int32_t, ZmHashHeapID<"ZpbTest.IntMapHash.Node">> { };
 struct IntMapHash : ZmHeap<IntMapHash>, IntMapHash_ {
-friend inline ZuStringT<"ZpbTest.IntMapHash.Obj"> ZmNHeapID(IntMapHash *);
+friend inline ZuStringT<"ZpbTest.IntMapHash.Obj"> ZmHeapID(IntMapHash *);
 
 };
 Zpb::AsMap<"test.IntMap", ZfFieldTC::Int32, ZfFieldTC::Int32>

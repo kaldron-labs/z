@@ -13,7 +13,7 @@ template <typename Profile>
 class TLSPool final : public ZmHeap<TLSPool<Profile>>,
   public H1ClientPool<PoolImpl, Profile, PoolImpl::LiveReq,
     RequestRecord, BoundResParser> {
-  friend inline ZuStringT<"Zhttp.TLS.Pool"> ZmNHeapID(TLSPool *);
+  friend inline ZuStringT<"Zhttp.TLS.Pool"> ZmHeapID(TLSPool *);
 public:
   using Base = H1ClientPool<PoolImpl, Profile, PoolImpl::LiveReq,
     RequestRecord, BoundResParser>;
@@ -22,7 +22,7 @@ public:
 
 class TLSBothPool final : public ZmHeap<TLSBothPool>,
   public TLSClientPool<PoolImpl, PoolImpl::LiveReq, RequestRecord, BoundResParser> {
-  friend inline ZuStringT<"Zhttp.TLS.Shared"> ZmNHeapID(TLSBothPool *);
+  friend inline ZuStringT<"Zhttp.TLS.Shared"> ZmHeapID(TLSBothPool *);
 public:
   TLSBothPool(PoolImpl *owner) : TLSClientPool{owner} { }
 };
@@ -32,7 +32,7 @@ public:
 struct TLSState : public ZmHeap<TLSState> {
   Backend h1, h2, both;
 
-  friend inline ZuStringT<"Zhttp.TLS.State"> ZmNHeapID(TLSState *);
+  friend inline ZuStringT<"Zhttp.TLS.State"> ZmHeapID(TLSState *);
 };
 
 struct TLSBackend {

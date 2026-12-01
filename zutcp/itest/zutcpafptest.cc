@@ -74,7 +74,7 @@ struct Client : public Ztcp::Client<Client> {
 };
 
 struct Client::Link : public ZmHeap<Link>, public Ztcp::CliLink<Client, Link> {
-friend inline ZuStringT<"Zutcp.Afp.Client"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zutcp.Afp.Client"> ZmHeapID(Link *);
   using Base = Ztcp::CliLink<Client, Link>;
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete;
@@ -111,7 +111,7 @@ struct Server : public Ztcp::Server<Server> {
 };
 
 struct Server::Link : public ZmHeap<Link>, public Ztcp::SrvLink<Server, Link> {
-friend inline ZuStringT<"Zutcp.Afp.Server"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zutcp.Afp.Server"> ZmHeapID(Link *);
   using Base = Ztcp::SrvLink<Server, Link>;
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete;

@@ -744,7 +744,7 @@ ZfStruct(, (Point, FB), (value, (Deflt<0>), Int32));
 Zfb::AsStruct<"test.Point"> Zfb_Fmt(Point *);
 
 struct Row_ : public ZmHeap<Row_> {
-friend inline ZuStringT<"ZfbTest.Load.Row"> ZmNHeapID(Row_ *);
+friend inline ZuStringT<"ZfbTest.Load.Row"> ZmHeapID(Row_ *);
 
   unsigned context, id;
   ZtString<ZtStringHeapID<"ZfbTest.Load.Name">> name;
@@ -867,7 +867,7 @@ Zfb::AsUnion<"test.NestedBody", Zfb::Alt<"Value", Value>> Zfb_Fmt(Body *);
 static int live = 0;
 
 struct Obj : public ZmHeap<Obj>, public ZmObject {
-friend inline ZuStringT<"ZfbTest.Nested.Obj"> ZmNHeapID(Obj *);
+friend inline ZuStringT<"ZfbTest.Nested.Obj"> ZmHeapID(Obj *);
 
   int selected = 0;
   int omitted = -7;

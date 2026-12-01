@@ -67,7 +67,7 @@ struct TestLink :
   public Zquic::Link<App, TestLink, TestStream>
 {
   using Base = Zquic::Link<App, TestLink, TestStream>;
-  friend inline ZuStringT<"Zquic.Loop.Link"> ZmNHeapID(TestLink *);
+  friend inline ZuStringT<"Zquic.Loop.Link"> ZmHeapID(TestLink *);
   using ZmHeap<TestLink>::operator new;
   using ZmHeap<TestLink>::operator delete;
   TestLink(App *app) : Base{app} { }

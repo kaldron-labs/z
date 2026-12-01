@@ -63,7 +63,7 @@ ZmHashDerive(
   (ZmHashNode<Entry_, ZmHashKey<Entry_::KeyAxor, ZmHashHeapID<"Ztls.Vault.Entry">>>));
 
 class Ephemeral_ : public ZmHeap<Ephemeral_>, public Ztls_::VaultStore {
-friend inline ZuStringT<"Ztls.Vault.Ephemeral"> ZmNHeapID(Ephemeral_ *);
+friend inline ZuStringT<"Ztls.Vault.Ephemeral"> ZmHeapID(Ephemeral_ *);
 public:
   VaultResult init(const VaultConfig &) override { return {}; }
   void final() override { m_entries.clean(); }
@@ -170,7 +170,7 @@ VaultResult publish(const Zi::Path &dir, const Zi::Path &path, ZuCSpan prefix, L
 }
 
 class File_ : public ZmHeap<File_>, public Ztls_::VaultStore {
-friend inline ZuStringT<"Ztls.Vault.File"> ZmNHeapID(File_ *);
+friend inline ZuStringT<"Ztls.Vault.File"> ZmHeapID(File_ *);
 public:
   File_(const Zi::Path &dir) : m_dir{dir} { }
 
@@ -296,7 +296,7 @@ ZuDerive(File, File_);
 VaultResult ensureDir(const Zi::Path &);
 
 class Auto_ : public ZmHeap<Auto_>, public Ztls_::VaultStore {
-friend inline ZuStringT<"Ztls.Vault.Auto"> ZmNHeapID(Auto_ *);
+friend inline ZuStringT<"Ztls.Vault.Auto"> ZmHeapID(Auto_ *);
 public:
   Auto_(const Zi::Path &home, ZiPIDFile *pid)
   :
@@ -392,7 +392,7 @@ enum {
 };
 
 class Indirect_ : public ZmHeap<Indirect_>, public Ztls_::VaultStore {
-friend inline ZuStringT<"Ztls.Vault.Indirect"> ZmNHeapID(Indirect_ *);
+friend inline ZuStringT<"Ztls.Vault.Indirect"> ZmHeapID(Indirect_ *);
 public:
   Indirect_(ZmRef<Ztls_::VaultStore> store, const Zi::Path &dir)
   :
@@ -632,7 +632,7 @@ VaultResult ensureDir(const Zi::Path &path)
 }
 
 struct State_ : public ZmHeap<State_> {
-friend inline ZuStringT<"Ztls.Vault.State"> ZmNHeapID(State_ *);
+friend inline ZuStringT<"Ztls.Vault.State"> ZmHeapID(State_ *);
 
   VaultConfig			config;
   Zi::Path			home;

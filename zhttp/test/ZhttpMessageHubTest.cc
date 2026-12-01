@@ -278,7 +278,7 @@ template <typename Profile>
 struct Pool : public ZmHeap<Pool<Profile>>,
   public Zhttp::Pool<Client<Profile>, TxQ<Profile>, ClientParser<Profile>,
     typename Profile::Selection> {
-  friend inline ZuStringT<"Zhttp.Test.MessagePool"> ZmNHeapID(Pool *);
+  friend inline ZuStringT<"Zhttp.Test.MessagePool"> ZmHeapID(Pool *);
   using Base = Zhttp::Pool<Client<Profile>, TxQ<Profile>, ClientParser<Profile>,
     typename Profile::Selection>;
   using Request = typename RequestQ<Profile>::Node;

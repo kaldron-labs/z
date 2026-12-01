@@ -45,7 +45,7 @@ namespace LoopTest {
 using TxBufAlloc = Zutcp::TxBufAlloc<>;
 
 struct App : public ZmHeap<App>, public ZutcpTest::Context<> {
-friend inline ZuStringT<"Zutcp.LoopTest.App"> ZmNHeapID(App *);
+friend inline ZuStringT<"Zutcp.LoopTest.App"> ZmHeapID(App *);
   using ZmHeap<App>::operator new;
   using ZmHeap<App>::operator delete;
   using Base = ZutcpTest::Context<>;
@@ -87,7 +87,7 @@ struct TestLink :
   using Base = Zutcp::Cxn_<App, TestLink,
     TxBufAlloc>;
   int process(Zutcp::Reader &) { return 0; }
-  friend inline ZuStringT<"Zutcp.Loop.Link"> ZmNHeapID(TestLink *);
+  friend inline ZuStringT<"Zutcp.Loop.Link"> ZmHeapID(TestLink *);
   using ZmHeap<TestLink>::operator new;
   using ZmHeap<TestLink>::operator delete;
   TestLink(App *app) : Base{app, false} { configLocalParams(app); Base::resetPath(); }

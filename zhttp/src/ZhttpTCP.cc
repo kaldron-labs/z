@@ -32,7 +32,7 @@ bool TCPBackend::server(ServerCore &owner, const HubConfig &hub, unsigned)
 class TCPPool : public ZmHeap<TCPPool>,
   public ClientPool<PoolImpl, H1TCP, PoolImpl::LiveReq,
     RequestRecord, BoundResParser> {
-  friend inline ZuStringT<"Zhttp.TCP.Pool"> ZmNHeapID(TCPPool *);
+  friend inline ZuStringT<"Zhttp.TCP.Pool"> ZmHeapID(TCPPool *);
 public:
   TCPPool(PoolImpl *owner) : ClientPool{owner} { }
 };

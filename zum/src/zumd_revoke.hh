@@ -182,7 +182,7 @@ class SSFTransmitter : public ZmHeap<SSFTransmitter>, public ZmObject,
   using Engine = ZmEngine<SSFTransmitter>;
   friend Engine;
   friend SSFWork;
-friend inline ZuStringT<"Zum.zumd.revoke.SSFTransmitter"> ZmNHeapID(SSFTransmitter *);
+friend inline ZuStringT<"Zum.zumd.revoke.SSFTransmitter"> ZmHeapID(SSFTransmitter *);
 
 public:
   using Engine::start;

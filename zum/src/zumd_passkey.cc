@@ -25,7 +25,7 @@ namespace Zum {
 class PasskeyBeginComplete : public ZmHeap<PasskeyBeginComplete>, public ZmObject,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.passkey.PasskeyBeginComplete">
-  ZmNHeapID(PasskeyBeginComplete *);
+  ZmHeapID(PasskeyBeginComplete *);
 
 public:
   PasskeyBeginComplete(ZmRef<ZmPolymorph> work, EnrollmentBeginFn complete) :
@@ -58,7 +58,7 @@ private:
 class PasskeyFinishComplete : public ZmHeap<PasskeyFinishComplete>, public ZmObject,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.passkey.PasskeyFinishComplete">
-  ZmNHeapID(PasskeyFinishComplete *);
+  ZmHeapID(PasskeyFinishComplete *);
 
 public:
   PasskeyFinishComplete(ZmRef<ZmPolymorph> work, EnrollmentFinishFn complete) :
@@ -88,7 +88,7 @@ private:
 };
 
 class CapabilityResult : public ZmHeap<CapabilityResult>, public ZmObject  {
-friend inline ZuStringT<"Zum.zumd.passkey.CapabilityResult"> ZmNHeapID(CapabilityResult *);
+friend inline ZuStringT<"Zum.zumd.passkey.CapabilityResult"> ZmHeapID(CapabilityResult *);
 
 public:
   CapabilityResult(bool ok_, String value_) :
@@ -105,7 +105,7 @@ public:
 
 class CapabilityComplete : public ZmHeap<CapabilityComplete>, public ZmObject,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.passkey.CapabilityComplete"> ZmNHeapID(CapabilityComplete *);
+friend inline ZuStringT<"Zum.zumd.passkey.CapabilityComplete"> ZmHeapID(CapabilityComplete *);
 
 public:
   CapabilityComplete(ZmRef<ZmPolymorph> work, CapabilityFn complete) :
@@ -138,7 +138,7 @@ private:
 
 class EnrollmentBegin : public ZmHeap<EnrollmentBegin>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.passkey.EnrollmentBegin"> ZmNHeapID(EnrollmentBegin *);
+friend inline ZuStringT<"Zum.zumd.passkey.EnrollmentBegin"> ZmHeapID(EnrollmentBegin *);
 
 public:
   EnrollmentBegin(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng, String capability,
@@ -340,7 +340,7 @@ private:
 
 class EnrollmentFinish : public ZmHeap<EnrollmentFinish>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.passkey.EnrollmentFinish"> ZmNHeapID(EnrollmentFinish *);
+friend inline ZuStringT<"Zum.zumd.passkey.EnrollmentFinish"> ZmHeapID(EnrollmentFinish *);
 
 public:
   EnrollmentFinish(ZmRef<ZmPolymorph> work, DB *db, Bytes ceremonyID, Bytes bindingDigest,
@@ -464,7 +464,7 @@ private:
 
 class CredentialBegin : public ZmHeap<CredentialBegin>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.passkey.CredentialBegin"> ZmNHeapID(CredentialBegin *);
+friend inline ZuStringT<"Zum.zumd.passkey.CredentialBegin"> ZmHeapID(CredentialBegin *);
 
 public:
   CredentialBegin(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng, Bytes bindingDigest,
@@ -562,7 +562,7 @@ private:
 
 class CredentialFinish : public ZmHeap<CredentialFinish>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.passkey.CredentialFinish"> ZmNHeapID(CredentialFinish *);
+friend inline ZuStringT<"Zum.zumd.passkey.CredentialFinish"> ZmHeapID(CredentialFinish *);
 
 public:
   CredentialFinish(ZmRef<ZmPolymorph> work, DB *db, Bytes ceremonyID, Bytes bindingDigest,
@@ -659,7 +659,7 @@ private:
 
 class RecoveryIssue : public ZmHeap<RecoveryIssue>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.passkey.RecoveryIssue"> ZmNHeapID(RecoveryIssue *);
+friend inline ZuStringT<"Zum.zumd.passkey.RecoveryIssue"> ZmHeapID(RecoveryIssue *);
 
 public:
   RecoveryIssue(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng,
@@ -771,7 +771,7 @@ private:
 
 class RecoveryBegin : public ZmHeap<RecoveryBegin>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.passkey.RecoveryBegin"> ZmNHeapID(RecoveryBegin *);
+friend inline ZuStringT<"Zum.zumd.passkey.RecoveryBegin"> ZmHeapID(RecoveryBegin *);
 
 public:
   RecoveryBegin(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng, String capability,
@@ -931,7 +931,7 @@ private:
 
 class RecoveryFinish : public ZmHeap<RecoveryFinish>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.passkey.RecoveryFinish"> ZmNHeapID(RecoveryFinish *);
+friend inline ZuStringT<"Zum.zumd.passkey.RecoveryFinish"> ZmHeapID(RecoveryFinish *);
 
 public:
   RecoveryFinish(ZmRef<ZmPolymorph> work, DB *db, Bytes ceremonyID, Bytes bindingDigest,

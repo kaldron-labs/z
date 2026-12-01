@@ -210,7 +210,7 @@ struct ResBuilder_ : public ZmObject, public Zhttp::ResBuilder {
 
   template <typename Emit>
   struct FileProducer : public ZmHeap<FileProducer<Emit>>, public ZmPolymorph {
-  friend inline ZuStringT<"zhttpd.FileProducer"> ZmNHeapID(FileProducer *);
+  friend inline ZuStringT<"zhttpd.FileProducer"> ZmHeapID(FileProducer *);
 
     using Self = FileProducer;
     using Emitter = ZuUnion<void, Emit>;

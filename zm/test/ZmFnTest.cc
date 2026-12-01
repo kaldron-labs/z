@@ -146,7 +146,7 @@ extern "C" {
 
 #ifdef ZmObject_DEBUG
 struct RefProbe : ZmHeap<RefProbe>, ZmPolymorph {
-friend inline ZuStringT<"ZmFnTest.RefProbe"> ZmNHeapID(RefProbe *);
+friend inline ZuStringT<"ZmFnTest.RefProbe"> ZmHeapID(RefProbe *);
   RefProbe() { debug(); }
 };
 

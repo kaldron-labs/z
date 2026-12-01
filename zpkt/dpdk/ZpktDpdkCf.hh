@@ -32,7 +32,7 @@ ZfStruct(ZpktDPDKAPI, (NifCf, Cf),
 class Interfaces : public ZmHeap<Interfaces>, public
     ZmHashKV<CfString, NifCf,
       ZmHashHeapID<"Zpkt.Dpdk.Interfaces", ZmHashLock<ZmNoLock>>> {
-friend inline ZuStringT<"Zpkt.Dpdk.Interfaces"> ZmNHeapID(Interfaces *);
+friend inline ZuStringT<"Zpkt.Dpdk.Interfaces"> ZmHeapID(Interfaces *);
 
 public:
   using ZmHeap<Interfaces>::operator new;

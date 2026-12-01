@@ -12,7 +12,7 @@ namespace Zum {
 
 struct CatalogPublishSaga : public ZmHeap<CatalogPublishSaga>,
     public ZdbSaga<CatalogPublishSaga, DB> {
-friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmNHeapID(CatalogPublishSaga *);
+friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *);
 
   using Base = ZdbSaga<CatalogPublishSaga, DB>;
   using Base::db;

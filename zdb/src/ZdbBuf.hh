@@ -114,7 +114,7 @@ struct IOBuf : public BufCacheUN::Node {
 struct RxBuf : public ZmHeap<RxBuf>, public IOBuf {
   ZmRef<ZiIOBuf> backing;
 
-  friend inline ZuStringT<"Zdb.RxBuf"> ZmNHeapID(RxBuf *);
+  friend inline ZuStringT<"Zdb.RxBuf"> ZmHeapID(RxBuf *);
   RxBuf(ZmRef<ZiIOBuf> buf) :
     IOBuf{buf->data_(), buf->size, buf->allocator(), nullptr, buf->length, true},
     backing{ZuMv(buf)}
@@ -128,7 +128,7 @@ struct TxBuf : public ZmHeap<TxBuf>, public ZiIOBuf {
   using ZiIOBuf::data;
   ZmRef<Zdb_::IOBuf> backing;
 
-  friend inline ZuStringT<"Zdb.TxBuf"> ZmNHeapID(TxBuf *);
+  friend inline ZuStringT<"Zdb.TxBuf"> ZmHeapID(TxBuf *);
   TxBuf(Zi::IOBufAllocator *allocator, ZmRef<Zdb_::IOBuf> buf) :
     ZiIOBuf{nullptr, 0, allocator}, backing{ZuMv(buf)}
   {

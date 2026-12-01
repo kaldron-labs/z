@@ -414,7 +414,7 @@ template <
 struct IOBufStub :
   public ZmHeap<IOBufStub<Buf_, HeapID>>,
   public Buf_ {
-friend inline HeapID ZmNHeapID(IOBufStub *);
+friend inline HeapID ZmHeapID(IOBufStub *);
 
   using Buf = Buf_;
   using Buf::Buf;
@@ -429,7 +429,7 @@ template <
 struct IOBufBuiltin :
   public ZmHeap<IOBufBuiltin<Buf_, Size_, Align_, HeapID>>,
   public Buf_ {
-friend inline HeapID ZmNHeapID(IOBufBuiltin *);
+friend inline HeapID ZmHeapID(IOBufBuiltin *);
 
   using Buf = Buf_;
   using Buf::data;
@@ -497,7 +497,7 @@ template <
 struct IOBufBuiltinAllocator :
   public ZmHeap<IOBufBuiltinAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
   public IOBufAllocator {
-friend inline ZuStringT<"Zi.IOBufBuiltinAllocator"> ZmNHeapID(IOBufBuiltinAllocator *);
+friend inline ZuStringT<"Zi.IOBufBuiltinAllocator"> ZmHeapID(IOBufBuiltinAllocator *);
   using Heap = ZmHeap<IOBufBuiltinAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
   using Heap::operator new;
   using Heap::operator delete;
@@ -546,7 +546,7 @@ template <
 struct IOBufPoolAllocator :
   public ZmHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>,
   public IOBufAllocator {
-friend inline ZuStringT<"Zi.IOBufPoolAllocator"> ZmNHeapID(IOBufPoolAllocator *);
+friend inline ZuStringT<"Zi.IOBufPoolAllocator"> ZmHeapID(IOBufPoolAllocator *);
   using Heap = ZmHeap<IOBufPoolAllocator<Type, Buf_, Size_, Align, HeapID, VHMaxSize_, Grow>>;
   ZuAssert(
     Type == IOBufType::Rx ||

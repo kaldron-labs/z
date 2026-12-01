@@ -32,6 +32,7 @@ struct ResBuilder : public Builder {
   void routeSequence(uint64_t value) { record.sequence = value; }
 };
 
+template <typename>
 struct ResponseExt { };
 
 template <typename B, typename HeapID = ZuStringT<"Zhttp.Response">,
@@ -39,7 +40,7 @@ template <typename B, typename HeapID = ZuStringT<"Zhttp.Response">,
 struct ResponseQ {
   using T = B;
   using Node = ZmNode<B, ZuDefaultAxor(), ZuDefaultAxor(),
-    B, ResponseExt, HeapID, Sharded>;
+    B, ResponseExt, void, HeapID, Sharded>;
 };
 
 template <typename Builder>

@@ -112,7 +112,7 @@ struct CliApp {
 };
 
 struct Call : public ZmHeap<Call>, public ZmObject {
-friend inline ZuStringT<"ZmcpWSTest.Call"> ZmNHeapID(Call *);
+friend inline ZuStringT<"ZmcpWSTest.Call"> ZmHeapID(Call *);
 
   ZmSemaphore started_;
   ZmSemaphore done;

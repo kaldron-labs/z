@@ -29,7 +29,7 @@ struct PressureStream :
 };
 struct PressureLink : ZmHeap<PressureLink>,
   Zquic::Link<PressureApp, PressureLink, PressureStream> {
-friend inline ZuStringT<"Zquic.Pressure.Link"> ZmNHeapID(PressureLink *);
+friend inline ZuStringT<"Zquic.Pressure.Link"> ZmHeapID(PressureLink *);
   using ZmHeap<PressureLink>::operator new;
   using ZmHeap<PressureLink>::operator delete;
   using Base =

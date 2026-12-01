@@ -27,7 +27,7 @@
 #endif
 
 class ZiAPI ZiDir : public ZmHeap<ZiDir> {
-friend inline ZuStringT<"ZiDir"> ZmNHeapID(ZiDir *);
+friend inline ZuStringT<"ZiDir"> ZmHeapID(ZiDir *);
 public:
   using Path = Zi::Path;
 

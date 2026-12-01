@@ -359,7 +359,7 @@ static void borrowedTest()
 }
 
 struct Aggregate : public ZmHeap<Aggregate>, public ZmObject {
-friend inline ZuStringT<"Zjrpc.Test.Aggregate"> ZmNHeapID(Aggregate *);
+friend inline ZuStringT<"Zjrpc.Test.Aggregate"> ZmHeapID(Aggregate *);
 
   Harness *harness;
   Zjrpc::BatchReply reply;
@@ -380,7 +380,7 @@ friend inline ZuStringT<"Zjrpc.Test.Aggregate"> ZmNHeapID(Aggregate *);
 };
 
 struct Payload : public ZmHeap<Payload>, public ZmObject {
-friend inline ZuStringT<"Zjrpc.Test.Payload"> ZmNHeapID(Payload *);
+friend inline ZuStringT<"Zjrpc.Test.Payload"> ZmHeapID(Payload *);
 
   unsigned *destroyed;
   int value = 7;

@@ -190,13 +190,13 @@ ZfStruct(, (URIUnionHolder, URI),
   (value, (Ctor<0>, Mutable),		UDT));
 
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<URIPtrObj>, ZuStringT<"ZfTest.URI.PtrObj">>{}));
+  ZmHeapID_<URIPtrObj>, ZuStringT<"ZfTest.URI.PtrObj">>{}));
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<URIPtrText>, ZuStringT<"ZfTest.URI.PtrText">>{}));
+  ZmHeapID_<URIPtrText>, ZuStringT<"ZfTest.URI.PtrText">>{}));
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<URIPtrJSON>, ZuStringT<"ZfTest.URI.PtrJSON">>{}));
+  ZmHeapID_<URIPtrJSON>, ZuStringT<"ZfTest.URI.PtrJSON">>{}));
 ZuAssert((ZuIsSame<
-  ZmNHeapID_<URIPtrArray>, ZuStringT<"ZfTest.URI.PtrArray">>{}));
+  ZmHeapID_<URIPtrArray>, ZuStringT<"ZfTest.URI.PtrArray">>{}));
 
 struct URIFormatInt {
   unsigned value = 0;

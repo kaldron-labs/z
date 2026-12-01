@@ -97,8 +97,8 @@ struct ZmLambda<HeapID, Sharded, L, ZuTypeList<Args...>> :
   public ZmHeap<ZmLambda<HeapID, Sharded, L, ZuTypeList<Args...>>>,
   public ZmPolymorph
 {
-friend inline HeapID ZmNHeapID(ZmLambda *);
-friend inline ZuBool<Sharded> ZmNHeapSharded(ZmLambda *);
+friend inline HeapID ZmHeapID(ZmLambda *);
+friend inline ZuBool<Sharded> ZmHeapSharded(ZmLambda *);
 
   L lambda;
 

@@ -22,7 +22,7 @@ struct QueueStream : Zquic::Stream<QueueLink, QueueStream> {
 };
 struct QueueLink : ZmHeap<QueueLink>,
     Zquic::Link<QueueApp, QueueLink, QueueStream> {
-friend inline ZuStringT<"Zquic.QueueTest.Link"> ZmNHeapID(QueueLink *);
+friend inline ZuStringT<"Zquic.QueueTest.Link"> ZmHeapID(QueueLink *);
   using ZmHeap<QueueLink>::operator new;
   using ZmHeap<QueueLink>::operator delete;
   using Base = Zquic::Link<QueueApp, QueueLink, QueueStream>;

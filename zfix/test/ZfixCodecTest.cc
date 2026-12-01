@@ -110,7 +110,7 @@ ZfStructImpl(Accessors);
 ZfStructImpl(Accessors, FIX);
 
 class Owned : public ZmHeap<Owned> {
-friend inline ZuStringT<"Zfix.TestOwned"> ZmNHeapID(Owned *);
+friend inline ZuStringT<"Zfix.TestOwned"> ZmHeapID(Owned *);
 public:
   explicit Owned(int value) : m_value{value} { }
 
@@ -300,7 +300,7 @@ struct CBody : ZmHeap<CBody> {
 
   ~CBody() { ::free(const_cast<char *>(text)); }
 
-friend inline ZuStringT<"Zfix.TestCBody"> ZmNHeapID(CBody *);
+friend inline ZuStringT<"Zfix.TestCBody"> ZmHeapID(CBody *);
 };
 
 ZfStruct(, (CBody, FIX),
@@ -376,7 +376,7 @@ struct CLists : ZmHeap<CLists> {
 
   ~CLists() { freeCStrings(strings); }
 
-friend inline ZuStringT<"Zfix.TestCLists"> ZmNHeapID(CLists *);
+friend inline ZuStringT<"Zfix.TestCLists"> ZmHeapID(CLists *);
 };
 
 ZfStruct(, (CLists, FIX),

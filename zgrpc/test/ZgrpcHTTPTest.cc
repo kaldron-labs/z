@@ -99,7 +99,7 @@ static const Zhttp::WriterOps writerOps{
 struct Field { String name, value; bool never; };
 using FieldArray = ZtArray<Field, ZtArrayHeapID<"Zgrpc.HTTPTest.Fields">>;
 struct Emitter : ZmObject, ZmHeap<Emitter> {
-friend inline ZuStringT<"Zgrpc.HTTPTest.Emit"> ZmNHeapID(Emitter *);
+friend inline ZuStringT<"Zgrpc.HTTPTest.Emit"> ZmHeapID(Emitter *);
   Emitter() {
     record.bind(this);
     record.emit = [](void *ptr, Zhttp::BodyWrite write) {
@@ -329,7 +329,7 @@ static void queueRefusal()
 }
 
 struct Receiver : ZmObject, ZmHeap<Receiver> {
-friend inline ZuStringT<"Zgrpc.HTTPTest.Recv"> ZmNHeapID(Receiver *);
+friend inline ZuStringT<"Zgrpc.HTTPTest.Recv"> ZmHeapID(Receiver *);
   bool message(Message<Packet> message) {
     ++messages;
     good &= message.object().seq == messages && message.object().payload == ZuBSpan{"data"} &&
@@ -490,7 +490,7 @@ static void multiParsers()
 }
 
 struct Terminal : ZmPolymorph, ZmHeap<Terminal> {
-friend inline ZuStringT<"Zgrpc.HTTPTest.Terminal"> ZmNHeapID(Terminal *);
+friend inline ZuStringT<"Zgrpc.HTTPTest.Terminal"> ZmHeapID(Terminal *);
   unsigned frames = 0, ends = 0;
   Code::T code = Code::OK;
   bool ok = true;
@@ -587,7 +587,7 @@ static void completedInput()
 }
 
 struct CorruptReceiver : ZmObject, ZmHeap<CorruptReceiver> {
-friend inline ZuStringT<"Zgrpc.HTTPTest.Corrupt"> ZmNHeapID(CorruptReceiver *);
+friend inline ZuStringT<"Zgrpc.HTTPTest.Corrupt"> ZmHeapID(CorruptReceiver *);
   unsigned messages = 0, ends = 0;
   Code::T code = Code::OK;
   bool ok = true;

@@ -12,8 +12,8 @@
 
 #include <simple.hh>
 
-ZuAssert((ZuIsSame<ZmNHeapID_<demo::Row>, ZuStringT<"demo.Row">>{}));
-ZuAssert((ZuIsSame<ZmNHeapID_<demo::Extra>, ZuStringT<"demo.Extra">>{}));
+ZuAssert((ZuIsSame<ZmHeapID_<demo::Row>, ZuStringT<"demo.Row">>{}));
+ZuAssert((ZuIsSame<ZmHeapID_<demo::Extra>, ZuStringT<"demo.Extra">>{}));
 
 using namespace ZuTestUtil;
 

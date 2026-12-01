@@ -36,7 +36,7 @@ ZfStruct(, (NifCf, Cf),
 using InterfaceMap = ZmHashKV<CfString, NifCf,
   ZmHashHeapID<"Zpkt.Sf.Interfaces", ZmHashLock<ZmNoLock>>>;
 class Interfaces : public ZmHeap<Interfaces>, public InterfaceMap {
-friend inline ZuStringT<"Zpkt.Sf.Interfaces"> ZmNHeapID(Interfaces *);
+friend inline ZuStringT<"Zpkt.Sf.Interfaces"> ZmHeapID(Interfaces *);
 public:
   using ZmHeap<Interfaces>::operator new;
   using ZmHeap<Interfaces>::operator delete;

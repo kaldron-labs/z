@@ -43,7 +43,7 @@ static ZdbSagaID ssfSagaID(const SSFDelivery &delivery)
 // outstanding. One-shot callbacks consume their handle when invoked; selectors
 // release their captured handle on their explicit terminal result.
 struct SSFWork : public ZmHeap<SSFWork>, public ZmObject {
-friend inline ZuStringT<"Zum.SSF.Work"> ZmNHeapID(SSFWork *);
+friend inline ZuStringT<"Zum.SSF.Work"> ZmHeapID(SSFWork *);
 
   SSFTransmitter *const owner;
   explicit SSFWork(SSFTransmitter *owner_) : owner{owner_} { }

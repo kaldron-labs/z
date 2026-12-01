@@ -394,7 +394,7 @@ static void sseOutputTest()
 
 struct WSFixture : public Zjrpc::WSIO<WSFixture> {
   struct Link : public ZmHeap<Link>, public ZmObject {
-  friend inline ZuStringT<"Zjrpc.Test.WS"> ZmNHeapID(Link *);
+  friend inline ZuStringT<"Zjrpc.Test.WS"> ZmHeapID(Link *);
 
     WSFixture *owner;
     Zjrpc::WSRx rx;

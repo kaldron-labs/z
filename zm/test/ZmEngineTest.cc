@@ -37,7 +37,7 @@ struct TestEngine : public ZmEngine<TestEngine> {
 };
 
 struct InlineEngine : ZmHeap<InlineEngine>, ZmEngine<InlineEngine> {
-friend inline ZuStringT<"ZmEngineTest.Inline"> ZmNHeapID(InlineEngine *);
+friend inline ZuStringT<"ZmEngineTest.Inline"> ZmHeapID(InlineEngine *);
   unsigned *changes;
   bool startOK;
 
@@ -215,7 +215,7 @@ void testStartPendingTransition()
 }
 
 struct ReleaseEngine : ZmHeap<ReleaseEngine>, ZmEngine<ReleaseEngine> {
-friend inline ZuStringT<"ZmEngineTest.Release"> ZmNHeapID(ReleaseEngine *);
+friend inline ZuStringT<"ZmEngineTest.Release"> ZmHeapID(ReleaseEngine *);
   unsigned *starts;
   unsigned *stops;
   bool deferStop = true;

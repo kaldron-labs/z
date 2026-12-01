@@ -18,7 +18,7 @@ namespace QfLoad {
 // clone an already-built subgroup tree. FieldMap's virtual destructor returns
 // each concrete generated-group node to its identified pool.
 template <typename T> struct Group : ZmHeap<Group<T>>, T {
-friend inline ZuStringT<"Zfix.Qf.Group"> ZmNHeapID(Group *);
+friend inline ZuStringT<"Zfix.Qf.Group"> ZmHeapID(Group *);
 };
 
 ZuCSpan Arena::put(const std::string &value, int tag) {

@@ -78,7 +78,7 @@ using RxAllocator = Zi::IOBufAllocator;
 using TxAllocator = Zi::IOBufAllocator;
 
 class Connection : public ZmHeap<Connection>, public ZiConnection, public ZiTx<Connection> {
-friend inline ZuStringT<"zimxudpserver.Connection"> ZmNHeapID(Connection *);
+friend inline ZuStringT<"zimxudpserver.Connection"> ZmHeapID(Connection *);
 public:
   Connection(
       ZiMultiplex *mx, const ZiCxnInfo &ci,

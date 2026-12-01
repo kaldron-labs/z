@@ -104,7 +104,7 @@ struct FlowH1App : FlowApp {
 };
 
 struct FlowH1Native : ZmHeap<FlowH1Native>, ZmObject {
-friend inline ZuStringT<"Zhttp.H1.FlowNative"> ZmNHeapID(FlowH1Native *);
+friend inline ZuStringT<"Zhttp.H1.FlowNative"> ZmHeapID(FlowH1Native *);
   FlowH1App *app_;
   FlowH1App *app() const { return app_; }
   unsigned ends = 0;
@@ -126,7 +126,7 @@ struct FlowH1Channel {
 
 struct FlowH1Client : ZmHeap<FlowH1Client>,
     Zhttp::TLS_::ClientH1AppLink<FlowH1App, FlowH1Client, FlowH1Native> {
-friend inline ZuStringT<"Zhttp.H1.FlowClient"> ZmNHeapID(FlowH1Client *);
+friend inline ZuStringT<"Zhttp.H1.FlowClient"> ZmHeapID(FlowH1Client *);
   using Base = Zhttp::TLS_::ClientH1AppLink<FlowH1App, FlowH1Client, FlowH1Native>;
   FlowH1Channel channel_;
 
@@ -142,7 +142,7 @@ struct FlowH1Session {
 struct FlowH1Server : ZmHeap<FlowH1Server>,
     Zhttp::TLS_::ServerH1AppLink<
       FlowH1App, FlowH1Server, FlowH1Session, FlowH1Native> {
-friend inline ZuStringT<"Zhttp.H1.FlowServer"> ZmNHeapID(FlowH1Server *);
+friend inline ZuStringT<"Zhttp.H1.FlowServer"> ZmHeapID(FlowH1Server *);
   using Base = Zhttp::TLS_::ServerH1AppLink<
     FlowH1App, FlowH1Server, FlowH1Session, FlowH1Native>;
   FlowH1Channel channel_;
@@ -787,7 +787,7 @@ void runRemovalTeardown()
 }
 
 struct FlowFinal : public ZmObject, public ZmHeap<FlowFinal> {
-  friend inline ZuStringT<"Zhttp.H2.FlowFinal"> ZmNHeapID(FlowFinal *);
+  friend inline ZuStringT<"Zhttp.H2.FlowFinal"> ZmHeapID(FlowFinal *);
 
   Zhttp::Native_::FinalCmd command;
   FlowWire *wire;

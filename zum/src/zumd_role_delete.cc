@@ -31,7 +31,7 @@ ZfStruct(, (RoleDeleteError, JSON),
 template <typename Table>
 class RoleScan : public ZmHeap<RoleScan<Table>>, public ZmObject,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.role.delete.RoleScan"> ZmNHeapID(RoleScan *);
+friend inline ZuStringT<"Zum.zumd.role.delete.RoleScan"> ZmHeapID(RoleScan *);
 
   using T = Table::T;
   using Tuple = Table::Tuple;
@@ -112,7 +112,7 @@ private:
 
 class RoleDelete : public ZmHeap<RoleDelete>, public ZmObject,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.role.delete.RoleDelete"> ZmNHeapID(RoleDelete *);
+friend inline ZuStringT<"Zum.zumd.role.delete.RoleDelete"> ZmHeapID(RoleDelete *);
 
 public:
   RoleDelete(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng,

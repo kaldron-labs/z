@@ -17,7 +17,7 @@ namespace Zum {
 // returns to the table scheduler between records. Never retain a scan iterator.
 template <typename Table, typename Apply>
 class RekeyScan : public ZmHeap<RekeyScan<Table, Apply>>, public ZmObject  {
-friend inline ZuStringT<"Zum.zumd.rekey.RekeyScan"> ZmNHeapID(RekeyScan *);
+friend inline ZuStringT<"Zum.zumd.rekey.RekeyScan"> ZmHeapID(RekeyScan *);
 
   using Key = Table::template Key<0>;
 public:
@@ -67,7 +67,7 @@ private:
 };
 
 class Rekey : public ZmHeap<Rekey>, public ZmObject  {
-friend inline ZuStringT<"Zum.zumd.rekey.Rekey"> ZmNHeapID(Rekey *);
+friend inline ZuStringT<"Zum.zumd.rekey.Rekey"> ZmHeapID(Rekey *);
 
 public:
   Rekey(DB *db, Ztls::Random &rng, String issuer,

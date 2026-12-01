@@ -365,7 +365,7 @@ struct TlsInfo {
 
 template <typename Link_, typename LinkRef_>
 class LinkCxn : public ZmHeap<LinkCxn<Link_, LinkRef_>>, public ZiConnection, public Ztls::Cxn {
-friend inline ZuStringT<"Ztls.Cxn"> ZmNHeapID(LinkCxn *);
+friend inline ZuStringT<"Ztls.Cxn"> ZmHeapID(LinkCxn *);
 public:
   using Link = Link_;
   using LinkRef = LinkRef_;
@@ -1318,7 +1318,7 @@ private:
   CxnRef		m_cxn = nullptr;
 
   struct SignatureWatch : public ZmHeap<SignatureWatch>, public ZmPolymorph {
-  friend inline ZuStringT<"Ztls.AsyncWatch"> ZmNHeapID(SignatureWatch *);
+  friend inline ZuStringT<"Ztls.AsyncWatch"> ZmHeapID(SignatureWatch *);
     ZmRef<Impl>		link;
     ZmRef<Cxn>		cxn;
     Zi::Handle		handle{};

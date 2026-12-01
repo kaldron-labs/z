@@ -31,7 +31,7 @@ ZuUnion<IPPath, ZeException> resolveIPPath(unsigned, IPPath route)
 namespace UDPLeaseTest {
 
 class Cxn : public ZmHeap<Cxn>, public ZiConnection, public ZiTx<Cxn> {
-friend inline ZuStringT<"Zutcp.UDPTest.Cxn"> ZmNHeapID(Cxn *);
+friend inline ZuStringT<"Zutcp.UDPTest.Cxn"> ZmHeapID(Cxn *);
 public:
   using ZmHeap<Cxn>::operator new;
   using ZmHeap<Cxn>::operator delete;

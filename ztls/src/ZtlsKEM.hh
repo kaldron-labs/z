@@ -33,7 +33,7 @@ enum {
 
 template <bool Enabled = true>
 struct MLKEM768Public_ : public ZmHeap<MLKEM768Public_<Enabled>, Enabled>, public AnyPK {
-friend inline ZuStringT<"Ztls.MLKEM768Public"> ZmNHeapID(MLKEM768Public_ *);
+friend inline ZuStringT<"Ztls.MLKEM768Public"> ZmHeapID(MLKEM768Public_ *);
 
   enum { Secret = 0 };
 protected:
@@ -75,7 +75,7 @@ public:
 using MLKEM768Public = MLKEM768Public_<>;
 
 struct MLKEM768Private : public ZmHeap<MLKEM768Private>, public MLKEM768Public_<false> {
-friend inline ZuStringT<"Ztls.MLKEM768Private"> ZmNHeapID(MLKEM768Private *);
+friend inline ZuStringT<"Ztls.MLKEM768Private"> ZmHeapID(MLKEM768Private *);
 
   enum { Secret = 1 };
   using PK = MLKEM768Public;
@@ -163,7 +163,7 @@ template <bool Enabled = true>
 struct MLKEM768X25519Public_ :
 public ZmHeap<MLKEM768X25519Public_<Enabled>, Enabled>,
   public AnyPK {
-friend inline ZuStringT<"Ztls.MLKEM768X25519Public"> ZmNHeapID(MLKEM768X25519Public_ *);
+friend inline ZuStringT<"Ztls.MLKEM768X25519Public"> ZmHeapID(MLKEM768X25519Public_ *);
 
   enum { Secret = 0 };
 
@@ -220,7 +220,7 @@ using MLKEM768X25519Public = MLKEM768X25519Public_<>;
 struct MLKEM768X25519Private :
 public ZmHeap<MLKEM768X25519Private>,
   public MLKEM768X25519Public_<false> {
-friend inline ZuStringT<"Ztls.MLKEM768X25519Private"> ZmNHeapID(MLKEM768X25519Private *);
+friend inline ZuStringT<"Ztls.MLKEM768X25519Private"> ZmHeapID(MLKEM768X25519Private *);
 
   enum { Secret = 1 };
   using PK = MLKEM768X25519Public;

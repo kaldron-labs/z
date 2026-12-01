@@ -25,7 +25,7 @@ namespace ZtlsRxStubTest_ {
 enum { Head = 13, Tail = 7, Capacity = 31, Slots = 8, Payload = 257, Timeout = 10 };
 
 template <unsigned Size> struct Backing : ZmHeap<Backing<Size>>, Zi::IOBufPool {
-friend inline ZuStringT<"Ztls.RxStub.Backing"> ZmNHeapID(Backing *);
+friend inline ZuStringT<"Ztls.RxStub.Backing"> ZmHeapID(Backing *);
   struct Slot {
     alignas(ZiIOBuf_DefltAlign)
     uint8_t	bytes[Head + Size + Tail];
@@ -76,7 +76,7 @@ friend inline ZuStringT<"Ztls.RxStub.Backing"> ZmNHeapID(Backing *);
 // A bounded in-memory TCP provider. It attaches backing only on a receive
 // notification, exactly as a packet provider does; Ztls receives the same context.
 struct Provider : ZmHeap<Provider>, ZiMxPlugin {
-friend inline ZuStringT<"Ztls.RxStub.Provider"> ZmNHeapID(Provider *);
+friend inline ZuStringT<"Ztls.RxStub.Provider"> ZmHeapID(Provider *);
   ZmRef<Backing<Capacity>>	backing = new Backing<Capacity>{Zi::IOBufType::Rx};
   ZmRef<Backing<Ztls_::TxRecordCapacity>> txPool =
     new Backing<Ztls_::TxRecordCapacity>{Zi::IOBufType::TxTCP};
@@ -206,7 +206,7 @@ struct Client : Ztls::Client<Client> {
   Ztls::Cxn		peer;
   bool			peerReady = false;
   struct Link : ZmHeap<Link>, Ztls::CliLink<Client, Link> {
-  friend inline ZuStringT<"Ztls.RxStub.Link"> ZmNHeapID(Link *);
+  friend inline ZuStringT<"Ztls.RxStub.Link"> ZmHeapID(Link *);
     using Base = Ztls::CliLink<Client, Link>;
     using Base::Base;
     // Establish the peer in memory before testing packet provider delivery.

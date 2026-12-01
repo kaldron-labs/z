@@ -570,7 +570,7 @@ template <typename Endpoint_>
 class EndpointCxn :
   public ZmHeap<EndpointCxn<Endpoint_>>,
   public ZiConnection, public EndpointTx<EndpointCxn<Endpoint_>> {
-friend inline ZuStringT<"Zquic.Endpoint.Cxn"> ZmNHeapID(EndpointCxn *);
+friend inline ZuStringT<"Zquic.Endpoint.Cxn"> ZmHeapID(EndpointCxn *);
 
 friend Endpoint_;
 
@@ -1394,7 +1394,7 @@ private:
 template <typename Server_>
 class ServerEP : public Endpoint_<ServerEP<Server_>>,
     public ZmHeap<ServerEP<Server_>> {
-  friend inline ZuStringT<"Zquic.Server.Endpoint"> ZmNHeapID(ServerEP *);
+  friend inline ZuStringT<"Zquic.Server.Endpoint"> ZmHeapID(ServerEP *);
 public:
   using Base = Endpoint_<ServerEP>;
   enum { EndpointRef = false };

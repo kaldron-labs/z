@@ -367,15 +367,15 @@ using QPackTxSections =
       ZmLHashLocal<>>>;
 
 struct QPackTxExactHash : ZmHeap<QPackTxExactHash>, QPackTxHash {
-friend inline ZuStringT<"Zhttp.QPack.Exact"> ZmNHeapID(QPackTxExactHash *);
+friend inline ZuStringT<"Zhttp.QPack.Exact"> ZmHeapID(QPackTxExactHash *);
   using QPackTxHash::QPackTxHash;
 };
 struct QPackTxNameHash : ZmHeap<QPackTxNameHash>, QPackTxNames {
-friend inline ZuStringT<"Zhttp.QPack.Names"> ZmNHeapID(QPackTxNameHash *);
+friend inline ZuStringT<"Zhttp.QPack.Names"> ZmHeapID(QPackTxNameHash *);
   using QPackTxNames::QPackTxNames;
 };
 struct QPackTxSectionHash : ZmHeap<QPackTxSectionHash>, QPackTxSections {
-friend inline ZuStringT<"Zhttp.QPack.Sections"> ZmNHeapID(QPackTxSectionHash *);
+friend inline ZuStringT<"Zhttp.QPack.Sections"> ZmHeapID(QPackTxSectionHash *);
   using QPackTxSections::QPackTxSections;
 };
 

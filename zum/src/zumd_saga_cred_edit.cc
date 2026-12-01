@@ -16,7 +16,7 @@ namespace Zum {
 
 struct CredEditSaga : public ZmHeap<CredEditSaga>,
     public ZdbSaga<CredEditSaga, DB> {
-friend inline ZuStringT<"Zum.CredEditSaga"> ZmNHeapID(CredEditSaga *);
+friend inline ZuStringT<"Zum.CredEditSaga"> ZmHeapID(CredEditSaga *);
 
   using Base = ZdbSaga<CredEditSaga, DB>;
   using Base::db;

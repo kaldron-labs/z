@@ -24,7 +24,7 @@ ZuAssert((!Zdb_::SagaDefValid<BadOp>{}));
 ZuAssert((!Zdb_::SagaDefValid<BadRepeat>{}));
 
 struct RepeatSaga : public ZmHeap<RepeatSaga>, public ZdbSaga<RepeatSaga, SagaDB> {
-friend inline ZuStringT<"Zdb.Test.RepeatSaga"> ZmNHeapID(RepeatSaga *);
+friend inline ZuStringT<"Zdb.Test.RepeatSaga"> ZmHeapID(RepeatSaga *);
 
   using Base = ZdbSaga<RepeatSaga, SagaDB>;
   using Type = ZuStringT<"repeatSaga">;

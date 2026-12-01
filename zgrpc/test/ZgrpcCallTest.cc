@@ -239,10 +239,10 @@ static void invalidatedPosts()
 }
 
 struct HeapRx : ZmHeap<HeapRx>, RxOwner {
-friend inline ZuStringT<"Zgrpc.Test.Rx"> ZmNHeapID(HeapRx *);
+friend inline ZuStringT<"Zgrpc.Test.Rx"> ZmHeapID(HeapRx *);
 };
 struct HeapTx : ZmHeap<HeapTx>, TxOwner {
-friend inline ZuStringT<"Zgrpc.Test.Tx"> ZmNHeapID(HeapTx *);
+friend inline ZuStringT<"Zgrpc.Test.Tx"> ZmHeapID(HeapTx *);
 };
 
 static void destroyedOwners()
@@ -289,7 +289,7 @@ struct CancelState {
   unsigned cancelled = 0, errors = 0;
 };
 struct CancelWork : WorkEntry, ZmHeap<CancelWork> {
-friend inline ZuStringT<"Zgrpc.Test.CancelWork"> ZmNHeapID(CancelWork *);
+friend inline ZuStringT<"Zgrpc.Test.CancelWork"> ZmHeapID(CancelWork *);
   CancelState *state;
   explicit CancelWork(CancelState *value) : state{value} {
     cancelFn = [](WorkData *ptr, Code::T code) {

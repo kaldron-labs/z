@@ -302,7 +302,7 @@ struct Client : public Net::Client<Client> {
 
 struct Client::Link : public ZmHeap<Link>, public Net::CliLink<Client, Link,
   Net::RxBufAlloc<>, Net::TxBufAlloc<>> {
-friend inline ZuStringT<"Zfix.transport_test.Link"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zfix.transport_test.Link"> ZmHeapID(Link *);
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete;
   using Base = Net::CliLink<Client, Link,
@@ -390,7 +390,7 @@ struct Server : public Net::Server<Server> {
 
 struct Server::Link : public ZmHeap<Link>, public Net::SrvLink<Server, Link,
   Net::RxBufAlloc<>, Net::TxBufAlloc<>> {
-friend inline ZuStringT<"Zfix.transport_test.Link"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zfix.transport_test.Link"> ZmHeapID(Link *);
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete;
   using Base = Net::SrvLink<Server, Link,
@@ -622,7 +622,7 @@ struct SwapCli : Net::Client<SwapCli> {
 };
 
 struct SwapCli::Link : ZmHeap<Link>, Net::CliLink<SwapCli, Link> {
-friend inline ZuStringT<"Zfix.TransportSwap.Cli"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zfix.TransportSwap.Cli"> ZmHeapID(Link *);
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete;
   using Base = Net::CliLink<SwapCli, Link>;
@@ -706,7 +706,7 @@ struct SwapSrv : Net::Server<SwapSrv> {
 };
 
 struct SwapSrv::Link : ZmHeap<Link>, Net::SrvLink<SwapSrv, Link> {
-friend inline ZuStringT<"Zfix.TransportSwap.Srv"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zfix.TransportSwap.Srv"> ZmHeapID(Link *);
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete;
   using Base = Net::SrvLink<SwapSrv, Link>;
@@ -904,7 +904,7 @@ void SwapSrv::retired() {
 }
 
 struct SwapRun : ZmHeap<SwapRun> {
-friend inline ZuStringT<"Zfix.TransportSwap.Run"> ZmNHeapID(SwapRun *);
+friend inline ZuStringT<"Zfix.TransportSwap.Run"> ZmHeapID(SwapRun *);
   SwapState		state;
   ZfixTest::TransportFixture transport;
   ZiMultiplex		&mx;

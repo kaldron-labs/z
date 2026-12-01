@@ -54,13 +54,13 @@ using ShadowList = ZmList<unsigned, ZmListShadow<>>;
 struct ShadowNode : ZmHeap<ShadowNode>, ShadowList::Node {
   unsigned *destroyed;
 
-friend inline ZuStringT<"ZmTest.ShadowNode"> ZmNHeapID(ShadowNode *);
+friend inline ZuStringT<"ZmTest.ShadowNode"> ZmHeapID(ShadowNode *);
   ShadowNode(unsigned *destroyed_) : ShadowList::Node{0U}, destroyed{destroyed_} { }
   ~ShadowNode() { ++*destroyed; }
 };
 
 using ZListDefault = ZmList<ZmRef<Z>, ZList_NTP>;
-using ZListExplicit = ZmList<ZmRef<Z>, ZList_NTP, ZList>;
+using ZListExplicit = ZmList<ZmRef<Z>, ZList_NTP, ZList_Node, ZList>;
 ZuAssert((ZuIsSame<ZList::Impl, ZList>{}));
 ZuAssert((ZuIsSame<ZList::Node, ZList_Node>{}));
 ZuAssert((ZuIsSame<ZListExplicit::Node, ZList::Node>{}));

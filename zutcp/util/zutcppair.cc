@@ -66,7 +66,7 @@ struct ClientApp : public Ztcp::Client<ClientApp> {
 };
 
 class ClientApp::Cxn : public ZmHeap<Cxn>, public Ztcp::CliLink<ClientApp, Cxn> {
-friend inline ZuStringT<"Zutcp.KernelInterop.Client"> ZmNHeapID(Cxn *);
+friend inline ZuStringT<"Zutcp.KernelInterop.Client"> ZmHeapID(Cxn *);
   using Base = Ztcp::CliLink<ClientApp, Cxn>;
 public:
   using ZmHeap<Cxn>::operator new;
@@ -123,14 +123,14 @@ private:
 };
 
 class ServerCxn : public ZmHeap<ServerCxn>, public Ztcp::SrvLink<ServerApp, ServerCxn> {
-friend inline ZuStringT<"Zutcp.KernelInterop.Server"> ZmNHeapID(ServerCxn *);
+friend inline ZuStringT<"Zutcp.KernelInterop.Server"> ZmHeapID(ServerCxn *);
   using Base = Ztcp::SrvLink<ServerApp, ServerCxn>;
 public:
   using ZmHeap<ServerCxn>::operator new;
   using ZmHeap<ServerCxn>::operator delete;
   ServerCxn(ServerApp *app) : Base{app} { }
   class Wire : public ZmHeap<Wire>, public Ztcp::SrvCxn<ServerCxn> {
-  friend inline ZuStringT<"Zutcp.Peer.Wire"> ZmNHeapID(Wire *);
+  friend inline ZuStringT<"Zutcp.Peer.Wire"> ZmHeapID(Wire *);
     using Base = Ztcp::SrvCxn<ServerCxn>;
   public:
     using ZmHeap<Wire>::operator new;

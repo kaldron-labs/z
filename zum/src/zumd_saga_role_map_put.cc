@@ -14,7 +14,7 @@ namespace Zum {
 
 struct RoleMapPutSaga : public ZmHeap<RoleMapPutSaga>,
     public ZdbSaga<RoleMapPutSaga, DB> {
-friend inline ZuStringT<"Zum.RoleMapPutSaga"> ZmNHeapID(RoleMapPutSaga *);
+friend inline ZuStringT<"Zum.RoleMapPutSaga"> ZmHeapID(RoleMapPutSaga *);
 
   using Base = ZdbSaga<RoleMapPutSaga, DB>;
   using Base::db;

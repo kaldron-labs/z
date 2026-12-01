@@ -29,7 +29,7 @@ namespace VaultWindows_ {
 constexpr char TargetPrefix[] = "ZtlsVault:";
 
 class KeyRing_ : public ZmHeap<KeyRing_>, public VaultStore {
-  friend inline ZuStringT<"Ztls.Vault.KeyRing"> ZmNHeapID(KeyRing_ *);
+  friend inline ZuStringT<"Ztls.Vault.KeyRing"> ZmHeapID(KeyRing_ *);
 public:
   Ztls::VaultResult init(const Ztls::VaultConfig &cf) override
   {

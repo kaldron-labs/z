@@ -48,7 +48,7 @@ class Connection :
   public ZiRx<Connection, 100U << 20>,
   public ZiTx<Connection>
 {
-friend inline ZuStringT<"zimxserver.Connection"> ZmNHeapID(Connection *);
+friend inline ZuStringT<"zimxserver.Connection"> ZmHeapID(Connection *);
   using Rx = ZiRx<Connection, 100U << 20>;
   using Tx = ZiTx<Connection>;
 

@@ -506,7 +506,7 @@ struct StreamPool : public ZmHeap<StreamPool<Profile>>,
     Zhttp::Profiles<Profile>> {
   using Base = Zhttp::Pool<StreamClient<Profile>, StreamTxQ<Profile>, StreamParser,
     Zhttp::Profiles<Profile>>;
-  friend inline ZuStringT<"Zrest.Test.StreamPool"> ZmNHeapID(StreamPool *);
+  friend inline ZuStringT<"Zrest.Test.StreamPool"> ZmHeapID(StreamPool *);
   StreamPool(StreamClient<Profile> *app) : Base{app} { }
   StreamQ *txQueue() { return &queue; }
   void archive_(StreamQ::Node *) { }
@@ -805,7 +805,7 @@ void retire(ZiMultiplex &mx)
 // ordered independently of the REST work and transport stop prerequisites.
 class CancelChannel : public ZmHeap<CancelChannel>, public ZmObject,
     public Zhttp::Channel {
-friend inline ZuStringT<"Zrest.Test.CancelChannel"> ZmNHeapID(CancelChannel *);
+friend inline ZuStringT<"Zrest.Test.CancelChannel"> ZmHeapID(CancelChannel *);
 
   static const Zhttp::ChannelOps &channelOps() {
     static const Zhttp::ChannelOps ops{

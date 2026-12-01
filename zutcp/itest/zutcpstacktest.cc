@@ -69,7 +69,7 @@ struct WireEndpoint : Zutcp_::Endpoint_<WireEndpoint> {
 
 struct WriterCxn : public ZmHeap<WriterCxn>,
   public Zutcp::Cxn_<WriterApp, WriterCxn, Zutcp::TxBufAlloc<>> {
-friend inline ZuStringT<"Zutcp.StackTest.Writer"> ZmNHeapID(WriterCxn *);
+friend inline ZuStringT<"Zutcp.StackTest.Writer"> ZmHeapID(WriterCxn *);
   using Base = Zutcp::Cxn_<WriterApp, WriterCxn, Zutcp::TxBufAlloc<>>;
   using Base::txNext;
   using ZmHeap<WriterCxn>::operator new;

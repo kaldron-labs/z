@@ -13,7 +13,7 @@ namespace Zum {
 
 struct RevokeSaga : public ZmHeap<RevokeSaga>,
     public ZdbSaga<RevokeSaga, DB> {
-friend inline ZuStringT<"Zum.RevokeSaga"> ZmNHeapID(RevokeSaga *);
+friend inline ZuStringT<"Zum.RevokeSaga"> ZmHeapID(RevokeSaga *);
 
   using Base = ZdbSaga<RevokeSaga, DB>;
   using Base::db;

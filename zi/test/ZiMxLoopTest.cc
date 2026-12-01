@@ -31,7 +31,7 @@ class LoopMx;
 class UdpTOSMx;
 
 class LoopCxn : public ZmHeap<LoopCxn>, public ZiConnection {
-friend inline ZuStringT<"ZiMxLoopTest.LoopCxn"> ZmNHeapID(LoopCxn *);
+friend inline ZuStringT<"ZiMxLoopTest.LoopCxn"> ZmHeapID(LoopCxn *);
   static constexpr uint8_t Msg[4] = { 'P', 'I', 'N', 'G' };
 
 public:
@@ -56,7 +56,7 @@ private:
 };
 
 class UdpTOSCxn : public ZmHeap<UdpTOSCxn>, public ZiConnection {
-friend inline ZuStringT<"ZiMxLoopTest.UdpTOSCxn"> ZmNHeapID(UdpTOSCxn *);
+friend inline ZuStringT<"ZiMxLoopTest.UdpTOSCxn"> ZmHeapID(UdpTOSCxn *);
   static constexpr uint8_t Msg[4] = { 'T', 'O', 'S', '!' };
 
 public:
@@ -856,7 +856,7 @@ static void testEndpointRxAllocators()
 }
 
 class StopCxn : public ZmHeap<StopCxn>, public ZiConnection {
-friend inline ZuStringT<"ZiMxLoopTest.StopCxn"> ZmNHeapID(StopCxn *);
+friend inline ZuStringT<"ZiMxLoopTest.StopCxn"> ZmHeapID(StopCxn *);
 
 public:
   StopCxn(ZiMultiplex *mx, const ZiCxnInfo &info, ZmSemaphore &ready) :

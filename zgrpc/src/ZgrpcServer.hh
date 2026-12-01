@@ -98,7 +98,7 @@ struct ServerStart {
 
 template <typename App, typename Catalog, typename M>
 class ServerWorkT : public ServerWork<App, Catalog>, public ZmHeap<ServerWorkT<App, Catalog, M>> {
-friend inline ZuStringT<"Zgrpc.Server.Work"> ZmNHeapID(ServerWorkT *);
+friend inline ZuStringT<"Zgrpc.Server.Work"> ZmHeapID(ServerWorkT *);
   using Self = ServerWorkT;
   using Base = ServerWork<App, Catalog>;
   using Response = Base::Response;

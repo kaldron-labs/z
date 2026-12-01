@@ -918,7 +918,7 @@ static SagaRef adminEdit(Edit &&change)
 template <typename Edit>
 class AppEdit : public ZmHeap<AppEdit<Edit>>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.daemon.admin.AppEdit"> ZmNHeapID(AppEdit *);
+friend inline ZuStringT<"Zum.zumd.daemon.admin.AppEdit"> ZmHeapID(AppEdit *);
 
 public:
   enum { AppFirst = ZuIsSame<Edit, RoleEditArgs>{} ||
@@ -1106,7 +1106,7 @@ private:
 
 class AssignmentAdd : public ZmHeap<AssignmentAdd>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.daemon.admin.AssignmentAdd"> ZmNHeapID(AssignmentAdd *);
+friend inline ZuStringT<"Zum.zumd.daemon.admin.AssignmentAdd"> ZmHeapID(AssignmentAdd *);
 
 public:
   AssignmentAdd(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng, AssignmentAddArgs add,
@@ -1165,7 +1165,7 @@ private:
 
 class BulkRevoke : public ZmHeap<BulkRevoke>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.daemon.admin.BulkRevoke"> ZmNHeapID(BulkRevoke *);
+friend inline ZuStringT<"Zum.zumd.daemon.admin.BulkRevoke"> ZmHeapID(BulkRevoke *);
 
 public:
   enum { Sessions, Consents, Grants, Cleanup };
@@ -1441,7 +1441,7 @@ void daemonGrantCleanup(
 
 class ExpiredCleanup : public ZmHeap<ExpiredCleanup>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.Daemon.ExpiredCleanup"> ZmNHeapID(ExpiredCleanup *);
+friend inline ZuStringT<"Zum.Daemon.ExpiredCleanup"> ZmHeapID(ExpiredCleanup *);
 public:
   enum { Refreshes, Sessions };
 
@@ -1594,7 +1594,7 @@ void daemonSessionCleanup(
 
 class AppCleanup : public ZmHeap<AppCleanup>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.Daemon.AppCleanup"> ZmNHeapID(AppCleanup *);
+friend inline ZuStringT<"Zum.Daemon.AppCleanup"> ZmHeapID(AppCleanup *);
 public:
   AppCleanup(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng, AppID appID,
       unsigned limit, MaintenanceFn complete) :
@@ -1732,7 +1732,7 @@ void daemonAppCleanup(
 class AssignmentChange : public ZmHeap<AssignmentChange>, public ZmPolymorph,
     public RequestHold {
 friend inline ZuStringT<"Zum.zumd.daemon.admin.AssignmentChangeArgs">
-  ZmNHeapID(AssignmentChange *);
+  ZmHeapID(AssignmentChange *);
 
 public:
   AssignmentChange(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng,
@@ -1871,7 +1871,7 @@ private:
 
 class ActionAdd : public ZmHeap<ActionAdd>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.daemon.admin.ActionAdd"> ZmNHeapID(ActionAdd *);
+friend inline ZuStringT<"Zum.zumd.daemon.admin.ActionAdd"> ZmHeapID(ActionAdd *);
 
 public:
   ActionAdd(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng, AppID appID,
@@ -1962,7 +1962,7 @@ private:
 
 class AppEnroll : public ZmHeap<AppEnroll>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.daemon.admin.AppEnroll"> ZmNHeapID(AppEnroll *);
+friend inline ZuStringT<"Zum.zumd.daemon.admin.AppEnroll"> ZmHeapID(AppEnroll *);
 
 public:
   AppEnroll(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng, Bytes dbKey,
@@ -2070,7 +2070,7 @@ private:
 template <typename Table, typename Present>
 class CatalogRetire : public ZmHeap<CatalogRetire<Table, Present>>, public ZmObject,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.daemon.admin.CatalogRetire"> ZmNHeapID(CatalogRetire *);
+friend inline ZuStringT<"Zum.zumd.daemon.admin.CatalogRetire"> ZmHeapID(CatalogRetire *);
 
   using T = Table::T;
   using Tuple = Table::Tuple;
@@ -2139,7 +2139,7 @@ private:
 
 class CatalogPublish : public ZmHeap<CatalogPublish>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.daemon.admin.CatalogPublish"> ZmNHeapID(CatalogPublish *);
+friend inline ZuStringT<"Zum.zumd.daemon.admin.CatalogPublish"> ZmHeapID(CatalogPublish *);
 
 public:
   CatalogPublish(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng, AppID appID,
@@ -2834,7 +2834,7 @@ template <typename Table, typename Match, typename Group,
   unsigned KeyID>
 class AdminQuery : public ZmHeap<AdminQuery<Table, Match, Group, KeyID>>, public ZmObject,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.daemon.admin.AdminQuery"> ZmNHeapID(AdminQuery *);
+friend inline ZuStringT<"Zum.zumd.daemon.admin.AdminQuery"> ZmHeapID(AdminQuery *);
 
   using Tuple = Table::Tuple;
   using Record = Table::T;

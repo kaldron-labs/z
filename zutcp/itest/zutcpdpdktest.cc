@@ -200,7 +200,7 @@ struct Peers {
 
 struct Operation;
 class Connection : public ZmHeap<Connection>, public ZiConnection {
-friend inline ZuStringT<"Zutcp.DpdkTest.Connection"> ZmNHeapID(Connection *);
+friend inline ZuStringT<"Zutcp.DpdkTest.Connection"> ZmHeapID(Connection *);
 public:
   using ZmHeap<Connection>::operator new;
   using ZmHeap<Connection>::operator delete;
@@ -338,7 +338,7 @@ struct Server : Ztcp::Server<Server> {
 };
 
 struct Server::Link : ZmHeap<Link>, Ztcp::SrvLink<Server, Link> {
-friend inline ZuStringT<"Zutcp.DpdkTest.ZtcpLink"> ZmNHeapID(Link *);
+friend inline ZuStringT<"Zutcp.DpdkTest.ZtcpLink"> ZmHeapID(Link *);
   using Base = Ztcp::SrvLink<Server, Link>;
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete;
@@ -469,7 +469,7 @@ struct HeldEndpoint : Zutcp_::Endpoint_<HeldEndpoint> {
 };
 
 struct HeldCxn : ZmHeap<HeldCxn>, Zutcp::Cxn_<Zutcp::MxPlugin, HeldCxn, Zutcp::TxBufAlloc<>> {
-friend inline ZuStringT<"Zutcp.DpdkTest.Held"> ZmNHeapID(HeldCxn *);
+friend inline ZuStringT<"Zutcp.DpdkTest.Held"> ZmHeapID(HeldCxn *);
   using Base = Zutcp::Cxn_<Zutcp::MxPlugin, HeldCxn, Zutcp::TxBufAlloc<>>;
   using ZmHeap<HeldCxn>::operator new;
   using ZmHeap<HeldCxn>::operator delete;

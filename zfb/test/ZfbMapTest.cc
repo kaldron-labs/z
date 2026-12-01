@@ -21,7 +21,7 @@ namespace MapTest {
 
 template <typename K, typename V, ZuString ID>
 struct Hash_ : public ZmHeap<Hash_<K, V, ID>>, public ZmHashKV<K, V, ZmHashHeapID<ID>> {
-friend inline ZuStringT<ID + ".Obj"_z> ZmNHeapID(Hash_ *);
+friend inline ZuStringT<ID + ".Obj"_z> ZmHeapID(Hash_ *);
 
 };
 
@@ -45,7 +45,7 @@ Zfb::AsTable<"test.MapRow"> Zfb_Fmt(Row *);
 
 static int alive = 0;
 struct Item_ : public ZmHeap<Item_> {
-friend inline ZuStringT<"ZfbMapTest.Item"> ZmNHeapID(Item_ *);
+friend inline ZuStringT<"ZfbMapTest.Item"> ZmHeapID(Item_ *);
 
   int value;
   int omitted = -7;

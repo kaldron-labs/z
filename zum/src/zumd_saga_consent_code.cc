@@ -12,7 +12,7 @@ namespace Zum {
 
 struct ConsentCodeSaga : public ZmHeap<ConsentCodeSaga>,
     public ZdbSaga<ConsentCodeSaga, DB> {
-friend inline ZuStringT<"Zum.ConsentCodeSaga"> ZmNHeapID(ConsentCodeSaga *);
+friend inline ZuStringT<"Zum.ConsentCodeSaga"> ZmHeapID(ConsentCodeSaga *);
 
   using Base = ZdbSaga<ConsentCodeSaga, DB>;
   using Base::db;

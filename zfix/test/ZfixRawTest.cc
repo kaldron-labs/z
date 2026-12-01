@@ -136,7 +136,7 @@ struct Owner {
 };
 
 struct Endpoint : ZmHeap<Endpoint>, ZmObject, Raw<Endpoint> {
-friend inline ZuStringT<"Zfix.RawTest.Endpoint"> ZmNHeapID(Endpoint *);
+friend inline ZuStringT<"Zfix.RawTest.Endpoint"> ZmHeapID(Endpoint *);
   struct Stop {
     uint64_t	connection;
     RawStopFn	fn;

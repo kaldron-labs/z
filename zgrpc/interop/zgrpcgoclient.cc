@@ -72,7 +72,7 @@ struct State {
   }
 };
 struct Observer : ZmObject, ZmHeap<Observer> {
-friend inline ZuStringT<"Zgrpc.Go.Observer"> ZmNHeapID(Observer *);
+friend inline ZuStringT<"Zgrpc.Go.Observer"> ZmHeapID(Observer *);
   explicit Observer(State *value) : state{value} { }
   void headers(const Metadata &meta) {
     if (!state->mx->invoked(1)) ++state->errors;

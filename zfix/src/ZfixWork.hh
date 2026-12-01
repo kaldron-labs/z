@@ -65,7 +65,7 @@ private:
 // The owning link drains this credit before releasing its teardown reference.
 template <typename Input, typename Owner>
 class Work : public ZmHeap<Work<Input, Owner>>, public ZmObject {
-friend inline ZuStringT<"Zfix.Work"> ZmNHeapID(Work *);
+friend inline ZuStringT<"Zfix.Work"> ZmHeapID(Work *);
 public:
   using Ref = ZmRef<Work>;
 

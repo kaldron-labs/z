@@ -20,7 +20,7 @@
 
 class ZquicFiniteProvider :
   public ZmHeap<ZquicFiniteProvider>, public Zi::IOBufPool {
-friend inline ZuStringT<"Zquic.Test.FiniteProvider"> ZmNHeapID(ZquicFiniteProvider *);
+friend inline ZuStringT<"Zquic.Test.FiniteProvider"> ZmHeapID(ZquicFiniteProvider *);
 
 public:
   enum { MaxSlots = 8, SlotSize = 1536, HeadRoom = 32, TailRoom = 32 };

@@ -249,7 +249,7 @@ struct RejectClient : public Ztcp::Client<RejectClient> {
 
 struct RejectClient::Link :
   public ZmHeap<Link>, public Ztcp::CliLink<RejectClient, Link> {
-  friend inline ZuStringT<"Zws.Test.RejectLink"> ZmNHeapID(Link *);
+  friend inline ZuStringT<"Zws.Test.RejectLink"> ZmHeapID(Link *);
   using Base = Ztcp::CliLink<RejectClient, Link>;
 
   Link(RejectClient *app) : Base{app} { }
@@ -291,7 +291,7 @@ struct RejectTLSClient : public Ztls::Client<RejectTLSClient> {
 
 struct RejectTLSClient::Link :
   public ZmHeap<Link>, public Ztls::CliLink<RejectTLSClient, Link> {
-  friend inline ZuStringT<"Zws.Test.RejectTLSLink"> ZmNHeapID(Link *);
+  friend inline ZuStringT<"Zws.Test.RejectTLSLink"> ZmHeapID(Link *);
   using Base = Ztls::CliLink<RejectTLSClient, Link>;
 
   Link(RejectTLSClient *app) : Base{app} { }

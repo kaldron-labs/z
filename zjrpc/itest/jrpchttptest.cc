@@ -91,7 +91,7 @@ struct CliApp {
 };
 
 struct Call : public ZmHeap<Call>, public ZmObject {
-friend inline ZuStringT<"ZjrpcHTTPTest.Call"> ZmNHeapID(Call *);
+friend inline ZuStringT<"ZjrpcHTTPTest.Call"> ZmHeapID(Call *);
 
   ZmSemaphore done;
   int value = 0;
@@ -102,7 +102,7 @@ friend inline ZuStringT<"ZjrpcHTTPTest.Call"> ZmNHeapID(Call *);
 };
 
 struct BatchCall : public ZmHeap<BatchCall>, public ZmObject {
-friend inline ZuStringT<"ZjrpcITest.BatchCall"> ZmNHeapID(BatchCall *);
+friend inline ZuStringT<"ZjrpcITest.BatchCall"> ZmHeapID(BatchCall *);
 
   ZmSemaphore done;
   Zjrpc::BatchReply reply;

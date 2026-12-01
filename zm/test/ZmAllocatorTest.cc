@@ -25,14 +25,14 @@ using namespace ZuTestUtil;
 namespace {
 
 struct FixedLazy : public ZmHeap<FixedLazy> {
-friend inline ZuStringT<"ZmAllocatorTest.FixedLazy"> ZmNHeapID(FixedLazy *);
+friend inline ZuStringT<"ZmAllocatorTest.FixedLazy"> ZmHeapID(FixedLazy *);
 
   uintptr_t value;
 };
 
 ZuAssert(sizeof(FixedLazy) == sizeof(uintptr_t));
 ZuAssert(alignof(FixedLazy) == alignof(uintptr_t));
-ZuAssert((ZuIsSame<ZmNHeapID_<FixedLazy>,
+ZuAssert((ZuIsSame<ZmHeapID_<FixedLazy>,
   ZuStringT<"ZmAllocatorTest.FixedLazy">>{}));
 using VHeapLazy =
   ZmVHeap<"ZmAllocatorTest.VHeapLazy", 16, 256, alignof(uintptr_t)>;

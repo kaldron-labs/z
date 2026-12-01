@@ -35,7 +35,7 @@ static void codeToken(
   JWTLimits, SignFn, TokenFn);
 
 class TokenResult : public ZmHeap<TokenResult>, public ZmObject  {
-friend inline ZuStringT<"Zum.zumd.token.TokenResult"> ZmNHeapID(TokenResult *);
+friend inline ZuStringT<"Zum.zumd.token.TokenResult"> ZmHeapID(TokenResult *);
 
 public:
   TokenResult(int error_, TokenResponse response_) :
@@ -49,7 +49,7 @@ public:
 
 class TokenComplete : public ZmHeap<TokenComplete>, public ZmObject,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.token.TokenComplete"> ZmNHeapID(TokenComplete *);
+friend inline ZuStringT<"Zum.zumd.token.TokenComplete"> ZmHeapID(TokenComplete *);
 
 public:
   TokenComplete(ZmRef<ZmPolymorph> work, TokenFn complete) :
@@ -81,7 +81,7 @@ private:
 
 class ClientToken : public ZmHeap<ClientToken>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.token.ClientToken"> ZmNHeapID(ClientToken *);
+friend inline ZuStringT<"Zum.zumd.token.ClientToken"> ZmHeapID(ClientToken *);
 
 public:
   ClientToken(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng, String issuer, Client client,
@@ -196,7 +196,7 @@ private:
 
 class RefreshToken_ : public ZmHeap<RefreshToken_>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.token.RefreshToken"> ZmNHeapID(RefreshToken_ *);
+friend inline ZuStringT<"Zum.zumd.token.RefreshToken"> ZmHeapID(RefreshToken_ *);
 
 public:
   RefreshToken_(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng, Refresh family,
@@ -449,7 +449,7 @@ private:
 
 class CodeToken : public ZmHeap<CodeToken>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.token.CodeToken"> ZmNHeapID(CodeToken *);
+friend inline ZuStringT<"Zum.zumd.token.CodeToken"> ZmHeapID(CodeToken *);
 
 public:
   CodeToken(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng, Grant code,
@@ -674,7 +674,7 @@ private:
 
 class TokenRequest : public ZmHeap<TokenRequest>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.token.TokenRequest"> ZmNHeapID(TokenRequest *);
+friend inline ZuStringT<"Zum.zumd.token.TokenRequest"> ZmHeapID(TokenRequest *);
 
 public:
   TokenRequest(ZmRef<ZmPolymorph> work, DB *db, Ztls::Random *rng,
@@ -956,7 +956,7 @@ bool tokenRequest(
 
 class RevokeComplete : public ZmHeap<RevokeComplete>, public ZmObject,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.token.RevokeComplete"> ZmNHeapID(RevokeComplete *);
+friend inline ZuStringT<"Zum.zumd.token.RevokeComplete"> ZmHeapID(RevokeComplete *);
 
 public:
   RevokeComplete(ZmRef<ZmPolymorph> work, RevokeFn complete) :
@@ -987,7 +987,7 @@ private:
 
 class RevokeRequest : public ZmHeap<RevokeRequest>, public ZmPolymorph,
     public RequestHold {
-friend inline ZuStringT<"Zum.zumd.token.RevokeRequest"> ZmNHeapID(RevokeRequest *);
+friend inline ZuStringT<"Zum.zumd.token.RevokeRequest"> ZmHeapID(RevokeRequest *);
 
 public:
   RevokeRequest(ZmRef<ZmPolymorph> work, DB *db, String form, String authorization,

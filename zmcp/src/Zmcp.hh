@@ -1470,7 +1470,7 @@ namespace Token_ {
 
 template <typename Token>
 class ProgressAction : public ZmHeap<ProgressAction<Token>>, public ZmObject {
-friend inline ZuStringT<"Zmcp.Progress"> ZmNHeapID(ProgressAction *);
+friend inline ZuStringT<"Zmcp.Progress"> ZmHeapID(ProgressAction *);
 
 public:
   ProgressAction(
@@ -1492,7 +1492,7 @@ private:
 
 template <typename Token>
 class LogAction : public ZmHeap<LogAction<Token>>, public ZmObject {
-friend inline ZuStringT<"Zmcp.Log"> ZmNHeapID(LogAction *);
+friend inline ZuStringT<"Zmcp.Log"> ZmHeapID(LogAction *);
 
 public:
   LogAction(
@@ -1516,7 +1516,7 @@ private:
 template <typename Req, typename Owner>
 class Completion : public ZmHeap<Completion<Req, Owner>>, public ZmObject,
     public Zjrpc::CompletionCore<Completion<Req, Owner>, Req, Owner> {
-friend inline ZuStringT<"Zmcp.Completion"> ZmNHeapID(Completion *);
+friend inline ZuStringT<"Zmcp.Completion"> ZmHeapID(Completion *);
 
   using Base = Zjrpc::CompletionCore<Completion, Req, Owner>;
 public:

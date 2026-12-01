@@ -537,7 +537,7 @@ struct AdmitApp {
 };
 
 struct AdmitLink : ZmHeap<AdmitLink>, ZmObject, Link<AdmitLink> {
-friend inline ZuStringT<"Zfix.WireTest.Link"> ZmNHeapID(AdmitLink *);
+friend inline ZuStringT<"Zfix.WireTest.Link"> ZmHeapID(AdmitLink *);
   using MessageCatalog = MTList<Entry>;
   using RxBufAlloc = Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiRxQueue::Node,
     ZiIOBuf_DefltSize, ZiIOBuf_Align, ZuStringT<"Zfix.WireTest.Rx">, ZiIOBuf_DefltVHMaxSize>;

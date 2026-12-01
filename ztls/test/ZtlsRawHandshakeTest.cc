@@ -562,7 +562,7 @@ struct VerifyObservation {
 };
 
 struct ObservedSignature : ZmHeap<ObservedSignature>, VerifySignature {
-friend inline ZuStringT<"Ztls.Test.VerifySignature"> ZmNHeapID(ObservedSignature *);
+friend inline ZuStringT<"Ztls.Test.VerifySignature"> ZmHeapID(ObservedSignature *);
   VerifyObservation	&observation;
 
   explicit ObservedSignature(VerifyObservation &state) : observation{state} { }

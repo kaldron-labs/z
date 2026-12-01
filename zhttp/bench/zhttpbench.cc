@@ -126,7 +126,7 @@ using PoolBase = Zhttp::Pool<Client<Mask>, Tx<Mask>, ResParser,
   typename Selection<Mask>::T>;
 template <unsigned Mask>
 struct Pool : ZmHeap<Pool<Mask>>, PoolBase<Mask> {
-  friend inline ZuStringT<"Zhttp.Bench.Pool"> ZmNHeapID(Pool *);
+  friend inline ZuStringT<"Zhttp.Bench.Pool"> ZmHeapID(Pool *);
   Requests requests;
   Pool(Client<Mask> *client) : PoolBase<Mask>{client} { }
   Requests *txQueue() { return &requests; }

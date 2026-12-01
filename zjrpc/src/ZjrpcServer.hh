@@ -258,7 +258,7 @@ private:
 
   template <typename Link>
   class Route : public ZmHeap<Route<Link>>, public ZmObject, public Context {
-  friend inline ZuStringT<"Zjrpc.HTTP.Route"> ZmNHeapID(Route *);
+  friend inline ZuStringT<"Zjrpc.HTTP.Route"> ZmHeapID(Route *);
 
   public:
     Route(HTTPServer *server, Link *link, HTTPHeaders<Headers> headers) :

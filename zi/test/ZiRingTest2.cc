@@ -152,7 +152,7 @@ template <typename Ring, typename Msg> class Work;
 
 template <typename Ring, typename Msg>
 class Thread : public ZmHeap<Thread<Ring, Msg>>, public ZmObject {
-friend inline ZuStringT<"ZiRingTest2.Thread"> ZmNHeapID(Thread *);
+friend inline ZuStringT<"ZiRingTest2.Thread"> ZmHeapID(Thread *);
 public:
   using App = ::App<Ring, Msg>;
   using Work = ::Work<Ring, Msg>;
@@ -245,7 +245,7 @@ struct WorkInsn {
 
 template <typename Ring, typename Msg>
 class Work : public ZmHeap<Work<Ring, Msg>>, public ZmObject, public WorkInsn {
-friend inline ZuStringT<"ZiRingTest2.Work"> ZmNHeapID(Work *);
+friend inline ZuStringT<"ZiRingTest2.Work"> ZmHeapID(Work *);
 public:
   using Thread = ::Thread<Ring, Msg>;
 

@@ -172,7 +172,7 @@ struct ServerAppLink :
   public ZmHeap<ServerAppLink>,
     public Zquic::SrvLink<
       ServerApp, ServerAppLink, ServerAppStream> {
-  friend inline ZuStringT<"Zquic.API.SrvLink"> ZmNHeapID(ServerAppLink *);
+  friend inline ZuStringT<"Zquic.API.SrvLink"> ZmHeapID(ServerAppLink *);
   using ZmHeap<ServerAppLink>::operator new;
   using ZmHeap<ServerAppLink>::operator delete;
 
@@ -201,7 +201,7 @@ struct ClientShapeLink :
     public ZmHeap<ClientShapeLink>,
     public Zquic::CliLink<
       ClientShapeApp, ClientShapeLink, ClientShapeStream> {
-friend inline ZuStringT<"Zquic.APITest.CliLink"> ZmNHeapID(ClientShapeLink *);
+friend inline ZuStringT<"Zquic.APITest.CliLink"> ZmHeapID(ClientShapeLink *);
   using ZmHeap<ClientShapeLink>::operator new;
   using ZmHeap<ClientShapeLink>::operator delete;
 
@@ -237,7 +237,7 @@ struct ServerShapeLink :
     public ZmHeap<ServerShapeLink>,
     public Zquic::SrvLink<
       ServerShapeApp, ServerShapeLink, ServerShapeStream> {
-friend inline ZuStringT<"Zquic.APITest.SrvLink"> ZmNHeapID(ServerShapeLink *);
+friend inline ZuStringT<"Zquic.APITest.SrvLink"> ZmHeapID(ServerShapeLink *);
   using ZmHeap<ServerShapeLink>::operator new;
   using ZmHeap<ServerShapeLink>::operator delete;
 
@@ -288,7 +288,7 @@ struct TestLink :
     public Zquic::Link<
       HubApp, TestLink,
       TestStream> {
-friend inline ZuStringT<"Zquic.APITest.Link"> ZmNHeapID(TestLink *);
+friend inline ZuStringT<"Zquic.APITest.Link"> ZmHeapID(TestLink *);
   using ZmHeap<TestLink>::operator new;
   using ZmHeap<TestLink>::operator delete;
 

@@ -11,7 +11,7 @@ namespace Zum {
 
 struct SessionCleanupSaga : public ZmHeap<SessionCleanupSaga>,
     public ZdbSaga<SessionCleanupSaga, DB> {
-friend inline ZuStringT<"Zum.SessionCleanupSaga"> ZmNHeapID(SessionCleanupSaga *);
+friend inline ZuStringT<"Zum.SessionCleanupSaga"> ZmHeapID(SessionCleanupSaga *);
 
   using Base = ZdbSaga<SessionCleanupSaga, DB>;
   using Base::db;

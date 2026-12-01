@@ -28,7 +28,7 @@ namespace Zjrpc {
 
 template <typename Link>
 struct WSOpen : public ZmHeap<WSOpen<Link>>, public ZmObject {
-friend inline ZuStringT<"Zjrpc.WS.Open"> ZmNHeapID(WSOpen *);
+friend inline ZuStringT<"Zjrpc.WS.Open"> ZmHeapID(WSOpen *);
 
   ZmRef<Link> link;
   Zhttp::ConnectedInfo info;

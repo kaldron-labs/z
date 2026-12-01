@@ -1481,7 +1481,7 @@ void Emit::map(Text &out, const Object &o) const
     << "typename Types_<HeapID_>::Val, ZmRBTreeHeapID<HeapID_>> {\n"
     << "  using Key = Types_<HeapID_>::Key;\n"
     << "  using Val = Types_<HeapID_>::Val;\n"
-    << "friend inline ZuStringT<HeapID_ + \".Obj\"_z> ZmNHeapID(Map_ *);\n"
+    << "friend inline ZuStringT<HeapID_ + \".Obj\"_z> ZmHeapID(Map_ *);\n"
     << "  ZuDerive_(Map_, (ZmRBTreeKV<Key, Val, ZmRBTreeHeapID<HeapID_>>));\n"
     << "};\n\n} // Zflatc_::" << o.local << '\n';
   close(out, o);
@@ -1553,7 +1553,7 @@ void Emit::object(Text &out, const Object &o) const
   out << base << " : public ZmHeap<" << base << ">";
   if (m_opts.ref) out << ", public ::" << m_opts.ref;
   out << " {\nfriend inline ZuStringT<\"" << o.name
-    << "\"> ZmNHeapID(" << base << " *);\n\n";
+    << "\"> ZmHeapID(" << base << " *);\n\n";
   containers(out, o);
   for (unsigned i = 0; i < o.fields.length(); ++i) {
     const auto &f = o.fields[i];
@@ -1626,7 +1626,7 @@ void Emit::root(Text &out, const Object &o) const
     << "struct O_ : public ZmHeap<O_>, public " << base;
   if (m_opts.ref) out << ", public ::" << m_opts.ref;
   out << " {\nfriend inline ZuStringT<\"" << o.name
-    << "\"> ZmNHeapID(O_ *);\n\n"
+    << "\"> ZmHeapID(O_ *);\n\n"
     << "  ZuDerive_(O_, (" << base << "));\n};\n\n"
     << "} // Zflatc_::" << o.local << "\n\nstruct ";
   if (m_opts.api) out << m_opts.api << ' ';

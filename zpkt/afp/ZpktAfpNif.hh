@@ -26,7 +26,7 @@
 namespace Zpkt::Afp {
 
 class Nif final : public ZmHeap<Nif>, public Zpkt::Nif {
-friend inline ZuStringT<"Zpkt.Afp.Nif"> ZmNHeapID(Nif *);
+friend inline ZuStringT<"Zpkt.Afp.Nif"> ZmHeapID(Nif *);
 
 public:
   using ZmHeap<Nif>::operator new;
