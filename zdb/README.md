@@ -323,10 +323,10 @@ Keep shared mutable database state on its owning shard.
 ### Steps and operation callbacks
 
 `ZdbSagaPhase(phase, tableID, Insert|Update|Delete)` declares an operator template
-with `unsigned Phase`, defaulted `bool Fwd = true`, and `typename Complete`.
-Its only argument is `Complete complete`; return `{}` for the macro's metadata
-return type. The runner calls `operator()<Phase>()` for forward execution and
-`operator()<Phase, false>()` for rollback. Select application behavior with
+with `unsigned Phase` and defaulted `bool Fwd = true`. It takes a
+`Zdb_::SagaCompleteFn` by value. Return `{}` for the phase metadata. The runner calls
+`operator()<Phase>()` for forward execution and `operator()<Phase, false>()`
+for rollback. Select application behavior with
 `if constexpr (Fwd)`. The last declared phase is never reversed and can use
 `ZuAssert(Fwd)`.
 

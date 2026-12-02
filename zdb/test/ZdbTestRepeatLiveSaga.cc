@@ -169,15 +169,15 @@ friend inline ZuStringT<"Zdb.Test.RepeatLiveSaga"> ZmHeapID(RepeatLiveSaga *);
   }
 
   ZdbSagaPhase(0, o, Insert) {
-    begin<Phase, Fwd>(ZuFwd<Complete>(complete));
+    begin<Phase, Fwd>(ZuMv(complete));
     return {};
   }
   ZdbSagaRepeatPhase(1, o, Update, repeatCnt) {
-    begin<Phase, Fwd>(ZuFwd<Complete>(complete));
+    begin<Phase, Fwd>(ZuMv(complete));
     return {};
   }
   ZdbSagaPhase(2, o, Delete) {
-    begin<Phase, Fwd>(ZuFwd<Complete>(complete));
+    begin<Phase, Fwd>(ZuMv(complete));
     return {};
   }
 

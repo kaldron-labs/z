@@ -156,10 +156,6 @@ ZuDerive(SagaRecoveryFn,
 ZuDerive(SagaCompleteFn,
   (ZmFn<void(bool), ZmFnHeapID<"Zdb.Saga.CompleteFn">>));
 
-struct SagaNoop {
-  void operator ()(bool) { }
-};
-
 template <typename Fn, typename = void>
 struct SagaCallbackValid : public ZuFalse { };
 template <typename Fn>
@@ -500,9 +496,10 @@ ZuDerive(SagaDataRows,
 ZuDerive(SagaStepRows,
   (ZtArray<SagaStep, ZtArrayHeapID<"Zdb.Saga.Scan.Step">>));
 
+// saga recovery context
 struct SagaScan__ {
   SagaCursor	cursor;
-  Host		*oldMaster = nullptr;
+  Host		*oldMaster = nullptr; // passed through to up callback
   SagaDataRows	dataRows;
   SagaStepRows	stepRows;
   uint64_t	epoch = 0;
@@ -520,7 +517,7 @@ template <typename U>
 struct SagaPhases_ {
   template <typename I>
   using Phase = decltype(
-    ZuDeclVal<U &>().template operator()<I{}>(SagaNoop{}));
+    ZuDeclVal<U &>().template operator()<I{}>(ZuDeclVal<SagaCompleteFn>()));
 
   using T = ZuTypeMap<Phase, ZuSeqTL<ZuMkSeq<U::NPhases>>>;
 };
@@ -630,12 +627,12 @@ struct SagaLayout {
     if (driver.fwd) {
       ZuSwitch::dispatch<Def::NPhases>(phase,
 	  [&def, driver = ZuMv(driver)](auto I) mutable {
-	(void)def.template operator()<I, true, SagaCompleteFn>(ZuMv(driver));
+	(void)def.template operator()<I>(ZuMv(driver));
       });
     } else if constexpr (Def::NPhases > 1) {
       ZuSwitch::dispatch<Def::NPhases - 1>(phase,
 	  [&def, driver = ZuMv(driver)](auto I) mutable {
-	(void)def.template operator()<I, false, SagaCompleteFn>(ZuMv(driver));
+	(void)def.template operator()<I, false>(ZuMv(driver));
       });
     }
   }
@@ -702,20 +699,15 @@ struct ZdbSagaPhase_ {
   enum { Op = Op_, Repeat = Repeat_ };
 };
 #define ZdbSagaPhase(phase_, table, op) \
-  template <unsigned Phase, bool Fwd = true, \
-    typename Complete = Zdb_::SagaCompleteFn, \
-    ZuUnsigned<phase_> * = nullptr, typename = ZuIfT<Phase == phase_>> \
+  template <unsigned Phase, bool Fwd = true, ZuIfT<Phase == phase_, int> = 0> \
   ZdbSagaPhase_<ZuStringT<ZuPP_Q(table)>, ZdbSagaOp::op> \
-  operator ()(Complete complete)
+  operator ()(Zdb_::SagaCompleteFn complete)
 #define ZdbSagaRepeatPhase(phase_, table, op, count_) \
-  template <unsigned Phase, ZuUnsigned<phase_> * = nullptr, \
-    typename = ZuIfT<Phase == phase_>> \
+  template <unsigned Phase, ZuIfT<Phase == phase_, int> = 0> \
   uint64_t repeat() const { return (count_); } \
-  template <unsigned Phase, bool Fwd = true, \
-    typename Complete = Zdb_::SagaCompleteFn, \
-    ZuUnsigned<phase_> * = nullptr, typename = ZuIfT<Phase == phase_>> \
+  template <unsigned Phase, bool Fwd = true, ZuIfT<Phase == phase_, int> = 0> \
   ZdbSagaPhase_<ZuStringT<ZuPP_Q(table)>, ZdbSagaOp::op, true> \
-  operator ()(Complete complete)
+  operator ()(Zdb_::SagaCompleteFn complete)
 template <typename Impl, typename DB>
 using ZdbSaga = Zdb_::Saga<Impl, DB>;
 template <typename DB>
