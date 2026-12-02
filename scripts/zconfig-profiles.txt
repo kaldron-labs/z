@@ -1,2 +1,2 @@
-consumer - Build production libraries and applications
+consumer - Enable production libraries, applications, and examples
 contributor - Include test, interoperability and benchmarking dependencies

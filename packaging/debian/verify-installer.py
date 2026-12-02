@@ -45,6 +45,7 @@ def exercise(image, work, scenario):
         command = f"""{CHECK_MISSING}
 {PIPED} --depth=1 --directory 'piped checkout'
 grep -Fx 'Z_COMPONENTS:STRING=foundation;sqlite' 'piped checkout/build/clang-release/CMakeCache.txt'
+grep -q '^build zi-examples:' 'piped checkout/build/clang-release/build.ninja'
 grep -Eq '^CMAKE_CXX_COMPILER:[^=]+=.*/clang\\+\\+$' 'piped checkout/build/clang-release/CMakeCache.txt'
 pkg-config --exists 'sqlite3 >= 3.37.0'
 PKG_CONFIG_PATH="$PWD/piped checkout/deps/lib/pkgconfig" pkg-config --exists libpcre
@@ -116,7 +117,7 @@ esac
             child.send("9")
             child.expect_exact("Component or bundle names (comma-separated): ")
             child.sendline("foundation,sqlite")
-            child.expect_exact("> 1. consumer - Build production libraries and applications")
+            child.expect_exact("> 1. consumer - Enable production libraries, applications, and examples")
             child.expect_exact("2. contributor - Include test, interoperability and benchmarking dependencies")
             child.send("1")
             child.expect(pexpect.EOF)

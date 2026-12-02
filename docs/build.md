@@ -43,11 +43,12 @@ are caller-owned.
 
 | Profile (`Z_BUILD_PROFILE`) | Roles enabled by default for selected components |
 | --- | --- |
-| `consumer` | Production libraries and tools |
-| `contributor` | Unit, integration, and interoperability tests, examples, and benchmarks |
+| `consumer` | Production libraries, tools, and examples |
+| `contributor` | Everything in `consumer`, plus unit, integration, and interoperability tests and benchmarks |
 
 The profile exposes migrated targets. Build the target or suite you want
-explicitly. A nonempty role selector replaces that role's profile selection.
+explicitly, for example `cmake --build build/clang-release --target zi-examples`
+for the Zi examples. A nonempty role selector replaces that role's profile selection.
 `Z_TEST_MODULES`, `Z_INTEGRATION_MODULES`, `Z_INTEROP_MODULES`,
 `Z_EXAMPLE_MODULES`, and `Z_BENCHMARK_MODULES` are semicolon-separated.
 Selecting a suite enables its module and required libraries. You select the
