@@ -80,7 +80,7 @@ constexpr ZdbSagaPhase RepairSaga::phases[] = {
 ZfStruct(, (RepairSaga, FB),
   (id,		(Ctor<0>),	UInt64),
   (fail,	(Ctor<1>),	Bool));
-Zfb::AsTable<"repair.Saga"> Zfb_Fmt(RepairSaga *);
+Zfb::AsTable<"repair.Saga"> ZfbFmt(RepairSaga *);
 
 ZmRef<ZdbAnySaga> repairDef(uint64_t id, bool fail) {
   return new RepairSaga{id, fail};

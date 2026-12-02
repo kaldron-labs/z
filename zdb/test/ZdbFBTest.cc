@@ -18,7 +18,7 @@ namespace SchemaTest {
 struct Row { unsigned id; int value; };
 ZfStruct(, Row, (id, (Keys<0>), UInt32), (value,, Int32));
 ZfStructRender(, Row, FB, id, (value, FB::ID<"a">));
-Zfb::AsTable<"test.FacetRow"> Zfb_Fmt(Row *);
+Zfb::AsTable<"test.FacetRow"> ZfbFmt(Row *);
 
 static void run()
 {

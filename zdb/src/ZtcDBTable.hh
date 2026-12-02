@@ -31,10 +31,10 @@
 
 namespace Ztc {
 
-namespace RAG { Zfb::AsEnum<"Ztc.fbs.RAG"> Zfb_Fmt(Map *); }
+namespace RAG { Zfb::AsEnum<"Ztc.fbs.RAG"> ZfbFmt(Map *); }
 
 ZtEnumNS(ZdbAPI, DBCacheMode, int8_t, Normal, All);
-namespace DBCacheMode { Zfb::AsEnum<"Ztc.fbs.DBCacheMode"> Zfb_Fmt(Map *); }
+namespace DBCacheMode { Zfb::AsEnum<"Ztc.fbs.DBCacheMode"> ZfbFmt(Map *); }
 
 using DBTableID =
   ZtString<ZtStringHeapID<"Ztc.DBTableID">>;
@@ -71,7 +71,7 @@ ZfStruct(ZdbAPI, (DBTableTelemetry, FB),
   (cacheEvictions,	(Ctor<5>, Mutable, Series, Delta),	UInt64),
   ((rag, RdFn),		(Synthetic, Series, Enum<RAG::Map>),	Int8));
 
-Zfb::AsTable<"Ztc.fbs.DBTableTelemetry"> Zfb_Fmt(DBTableTelemetry *);
+Zfb::AsTable<"Ztc.fbs.DBTableTelemetry"> ZfbFmt(DBTableTelemetry *);
 
 struct DBTable {
   ZuDerive(TelKey, (ZuTuple<ZuCSpan, ZuCSpan>));

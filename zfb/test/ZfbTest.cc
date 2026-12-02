@@ -37,11 +37,11 @@ namespace MetaTest {
 
 struct Ping { };
 ZfStruct(, (Ping, FB));
-Zfb::AsTable<"test.Ping"> Zfb_Fmt(Ping *);
+Zfb::AsTable<"test.Ping"> ZfbFmt(Ping *);
 
 struct Body { };
 Zfb::AsUnion<"test.Body",
-  Zfb::Alt<"Ping", Ping>, Zfb::Alt<"Again", Ping>> Zfb_Fmt(Body *);
+  Zfb::Alt<"Ping", Ping>, Zfb::Alt<"Again", Ping>> ZfbFmt(Body *);
 
 struct Implicit {
   unsigned id;
@@ -54,7 +54,7 @@ ZfStruct(, (Implicit, FB),
   (body,,					UDT),
   (roleIDs,,					UInt64));
 ZfStructRender(, Implicit, Wire, (roleIDs, FB::ID<"roles">), id);
-Zfb::AsTable<"test.Implicit"> Zfb_Fmt(Implicit *);
+Zfb::AsTable<"test.Implicit"> ZfbFmt(Implicit *);
 
 struct Explicit {
   uint64_t value;
@@ -66,7 +66,7 @@ ZfStruct(, (Explicit, FB),
   ((retired, Skip, int),	(FB::FieldID<0>),	Int32),
   (body,			(FB::FieldID<2>),	UDT),
   (tail,			(FB::FieldID<4>),	UInt32));
-Zfb::AsTable<"test.Explicit"> Zfb_Fmt(Explicit *);
+Zfb::AsTable<"test.Explicit"> ZfbFmt(Explicit *);
 
 using MI = Zfb::As<Implicit>::template Handler<Implicit>;
 using ME = Zfb::As<Explicit>::template Handler<Explicit>;
@@ -107,7 +107,7 @@ private:
 };
 ZfStruct(, (SaveOnly, FB), ((value, RdFn), (Deflt<0>), UInt32));
 ZuTrue ZuStructRO_(SaveOnly *);
-Zfb::AsTable<"test.SaveOnly"> Zfb_Fmt(SaveOnly *);
+Zfb::AsTable<"test.SaveOnly"> ZfbFmt(SaveOnly *);
 using SaveH = Zfb::As<SaveOnly>::Handler<SaveOnly>;
 
 template <typename T, typename = void>
@@ -130,26 +130,26 @@ struct Bad { int a, b; };
 ZfStruct(, (Bad, FB),
   (a,	(FB::FieldID<0>),	Int32),
   (b,,				Int32));
-Zfb::AsTable<"test.Bad"> Zfb_Fmt(Bad *);
+Zfb::AsTable<"test.Bad"> ZfbFmt(Bad *);
 ZuAssert(sizeof(Zfb::As<Bad>::template Handler<Bad>) > 0);
 #elif defined(ZFB_BAD_GAP)
 struct Bad { int a, b; };
 ZfStruct(, (Bad, FB),
   (a,	(FB::FieldID<0>),	Int32),
   (b,	(FB::FieldID<2>),	Int32));
-Zfb::AsTable<"test.Bad"> Zfb_Fmt(Bad *);
+Zfb::AsTable<"test.Bad"> ZfbFmt(Bad *);
 ZuAssert(sizeof(Zfb::As<Bad>::template Handler<Bad>) > 0);
 #elif defined(ZFB_BAD_UNION)
 struct Bad { Body body; };
 ZfStruct(, (Bad, FB), (body, (FB::FieldID<0>), UDT));
-Zfb::AsTable<"test.Bad"> Zfb_Fmt(Bad *);
+Zfb::AsTable<"test.Bad"> ZfbFmt(Bad *);
 ZuAssert(sizeof(Zfb::As<Bad>::template Handler<Bad>) > 0);
 #elif defined(ZFB_BAD_NAME)
 struct Bad { int a, b; };
 ZfStruct(, (Bad, FB),
   (a,,			Int32),
   (b,	(FB::ID<"a">),	Int32));
-Zfb::AsTable<"test.Bad"> Zfb_Fmt(Bad *);
+Zfb::AsTable<"test.Bad"> ZfbFmt(Bad *);
 ZuAssert(sizeof(Zfb::As<Bad>::template Handler<Bad>) > 0);
 #elif defined(ZFB_BAD_ALIGN)
 struct Bad { ZuBSpan bytes; };
@@ -160,7 +160,7 @@ struct Bad { Body body; unsigned bodyType; };
 ZfStruct(, (Bad, FB),
   (body,,	UDT),
   (bodyType,,	UInt32));
-Zfb::AsTable<"test.Bad"> Zfb_Fmt(Bad *);
+Zfb::AsTable<"test.Bad"> ZfbFmt(Bad *);
 ZuAssert(sizeof(Zfb::As<Bad>::template Handler<Bad>) > 0);
 #elif defined(ZFB_BAD_ALT_NAME)
 using Bad = Zfb::AsUnion<"test.Bad", Zfb::Alt<"NONE", int>>;
@@ -495,7 +495,7 @@ struct Point { uint8_t tag; int64_t value; };
 ZfStruct(, (Point, FB, JSON),
   (tag,		(Deflt<0>, FB::Align<32>),	UInt8),
   (value,	(Deflt<0>),			Int64));
-Zfb::AsStruct<"test.Point"> Zfb_Fmt(Point *);
+Zfb::AsStruct<"test.Point"> ZfbFmt(Point *);
 
 struct Row {
   uint64_t seq;
@@ -510,7 +510,7 @@ ZfStruct(, (Row, FB),
   (point,,						UDT),
   (values,			(FB::Align<32>),	UInt64Vec));
 ZfStructRender(, Row, JSON, seq, (name, JSON::ID<"label">), point, values);
-Zfb::AsTable<"test.Row"> Zfb_Fmt(Row *);
+Zfb::AsTable<"test.Row"> ZfbFmt(Row *);
 
 struct Scalars {
   ZuSpan<const int64_t> narrow;
@@ -521,7 +521,7 @@ ZfStruct(, (Scalars, FB),
   (narrow,,	Int32Vec),
   (floats,,	FloatVec),
   (doubles,,	FloatVec));
-Zfb::AsTable<"test.Scalars"> Zfb_Fmt(Scalars *);
+Zfb::AsTable<"test.Scalars"> ZfbFmt(Scalars *);
 
 ZuDerive(Text, (ZtString<ZtStringHeapID<"ZfbTest.View.Text">>));
 
@@ -738,10 +738,10 @@ namespace LoadTest {
 
 struct Elem { int value; };
 ZfStruct(, (Elem, FB), (value, (Ctor<0>, Deflt<0>), Int32));
-Zfb::AsTable<"test.Elem"> Zfb_Fmt(Elem *);
+Zfb::AsTable<"test.Elem"> ZfbFmt(Elem *);
 struct Point { int value = 0; };
 ZfStruct(, (Point, FB), (value, (Deflt<0>), Int32));
-Zfb::AsStruct<"test.Point"> Zfb_Fmt(Point *);
+Zfb::AsStruct<"test.Point"> ZfbFmt(Point *);
 
 struct Row_ : public ZmHeap<Row_> {
 friend inline ZuStringT<"ZfbTest.Load.Row"> ZmHeapID(Row_ *);
@@ -766,7 +766,7 @@ ZfStruct(, (Row, FB),
   (point,,							UDT),
   (changed,			(Mutable, Deflt<0>),		UInt64),
   (unchanged,			(Deflt<0>),			Int32));
-Zfb::AsTable<"test.LoadRow"> Zfb_Fmt(Row *);
+Zfb::AsTable<"test.LoadRow"> ZfbFmt(Row *);
 
 static void check(const Row &row, unsigned context)
 {
@@ -778,7 +778,7 @@ static void check(const Row &row, unsigned context)
 
 struct BoolCtor { bool active; };
 ZfStruct(, (BoolCtor, FB), (active, (Ctor<0>), Bool));
-Zfb::AsTable<"test.BoolCtor"> Zfb_Fmt(BoolCtor *);
+Zfb::AsTable<"test.BoolCtor"> ZfbFmt(BoolCtor *);
 
 static void boolean()
 {
@@ -859,10 +859,10 @@ ZfStruct(, (Value, FB),
   (selected,, Int32),
   (omitted,, Int32));
 ZfStructRender(, Value, Wire, selected);
-Zfb::AsTable<"test.NestedValue"> Zfb_Fmt(Value *);
+Zfb::AsTable<"test.NestedValue"> ZfbFmt(Value *);
 ZuDerive(Values, (ZtArray<Value, ZtArrayHeapID<"ZfbTest.Nested.Values">>));
 ZuDerive(Body, (ZuUnion<void, Value>));
-Zfb::AsUnion<"test.NestedBody", Zfb::Alt<"Value", Value>> Zfb_Fmt(Body *);
+Zfb::AsUnion<"test.NestedBody", Zfb::Alt<"Value", Value>> ZfbFmt(Body *);
 
 static int live = 0;
 
@@ -880,14 +880,14 @@ ZfStruct(, (Obj, FB),
   (selected,, Int32),
   (omitted,, Int32));
 ZfStructRender(, Obj, Wire, selected);
-Zfb::AsTable<"test.NestedObj"> Zfb_Fmt(Obj *);
+Zfb::AsTable<"test.NestedObj"> ZfbFmt(Obj *);
 
 template <typename P>
 struct PtrBody : public ZuUnion<void, P> {
   ZuDerive_(PtrBody, (ZuUnion<void, P>));
 };
 template <typename P>
-Zfb::AsUnion<"test.NestedPtrBody", Zfb::Alt<"Obj", Obj>> Zfb_Fmt(PtrBody<P> *);
+Zfb::AsUnion<"test.NestedPtrBody", Zfb::Alt<"Obj", Obj>> ZfbFmt(PtrBody<P> *);
 
 struct Point {
   int selected = 0;
@@ -895,14 +895,14 @@ struct Point {
 };
 ZfStruct(, (Point, FB), (selected,, Int32), (omitted,, Int32));
 ZfStructRender(, Point, Wire, selected);
-Zfb::AsStruct<"test.NestedPoint"> Zfb_Fmt(Point *);
+Zfb::AsStruct<"test.NestedPoint"> ZfbFmt(Point *);
 
 struct Points {
   ZuArray<Point, 2> values;
 };
 ZfStruct(, (Points, FB), (values,, UDT));
 ZfStructRender(, Points, Wire, values);
-Zfb::AsStruct<"test.NestedPoints"> Zfb_Fmt(Points *);
+Zfb::AsStruct<"test.NestedPoints"> ZfbFmt(Points *);
 
 template <typename P>
 struct Row {
@@ -928,7 +928,7 @@ using RefRow = Row<ZmRef<Obj>>;
     (point,, UDT), (points,, UDT)); \
   ZfStructRender(, T, Wire, child, absent, children, value, values, body, ptrBody, \
     point, points); \
-  Zfb::AsTable<"test.NestedRow"> Zfb_Fmt(T *)
+  Zfb::AsTable<"test.NestedRow"> ZfbFmt(T *)
 NestedLoadRow(RawRow);
 NestedLoadRow(PtrRow);
 NestedLoadRow(RefRow);

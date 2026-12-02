@@ -36,7 +36,7 @@ constexpr ZdbSagaPhase PayloadSaga::phases[] = {
 
 ZfStruct(, (PayloadSaga, FB),
   (data, (Ctor<0>),	Bytes));
-Zfb::AsTable<"zdbtest.fbs.PayloadSaga"> Zfb_Fmt(PayloadSaga *);
+Zfb::AsTable<"zdbtest.fbs.PayloadSaga"> ZfbFmt(PayloadSaga *);
 
 ZmRef<ZdbAnySaga> payloadSaga(Zdb_::SagaPayload data_) {
   return new PayloadSaga{ZuMv(data_)};

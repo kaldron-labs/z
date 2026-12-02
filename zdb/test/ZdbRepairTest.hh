@@ -234,7 +234,7 @@ struct RepairLimit {
 ZfStruct(, (RepairLimit, FB),
   (id,		(Ctor<0>, Keys<0>),			UInt64),
   (vec,		(Ctor<1>, Mutable, Keys<1>, Group<1>),	Int8Vec));
-Zfb::AsTable<"repair.Limit"> Zfb_Fmt(RepairLimit *);
+Zfb::AsTable<"repair.Limit"> ZfbFmt(RepairLimit *);
 
 template <typename Result, typename Start>
 Result repairCall(unsigned &calls, Start &&start)

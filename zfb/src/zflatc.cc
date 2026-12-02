@@ -946,7 +946,7 @@ void Schema::resolve()
     for (unsigned v = 0, nv = o.values.length(); v < nv; ++v) {
       auto &val = o.values[v];
       if (o.kind == Decl::Enum) {
-	struct IDs { using Keys = ZuStringTL<"N", "T", "Map", "Map_", "name", "lookup", "Zfb_Fmt">; };
+	struct IDs { using Keys = ZuStringTL<"N", "T", "Map", "Map_", "name", "lookup", "ZfbFmt">; };
 	static constexpr auto ids = ZuMatcher<IDs>();
 	if (ids.exact(val.name) >= 0 || (o.flags &&
 	    (val.name.length() >= 28 || val.name[val.name.length() - 1] == '_')))
@@ -1636,7 +1636,7 @@ void Emit::root(Text &out, const Object &o) const
     << "Zfb::AsMapped<Zfb::Values::";
   if (o.builtin == ZfFieldTC::Bytes) out << "BytesMap";
   else out << "BitmapMap<ZtBitmap>";
-  out << "> Zfb_Fmt(" << o.local << " *);\n";
+  out << "> ZfbFmt(" << o.local << " *);\n";
   close(out, o);
   out << "#endif // " << guard << "\n\n";
 }
@@ -1696,12 +1696,12 @@ Text Emit::header()
       out << "namespace " << o.local << " {\n  " << (o.flags ? "ZtFlags(" : "ZtEnum(")
 	<< m_opts.api << ", " << o.local << ", " << nativeCode(o.code);
       for (unsigned v = 0; v < o.values.length(); ++v) out << ", " << o.values[v].name;
-      out << ");\n  Zfb::AsEnum<\"" << o.name << "\"> Zfb_Fmt(Map *);\n}\n";
+      out << ");\n  Zfb::AsEnum<\"" << o.name << "\"> ZfbFmt(Map *);\n}\n";
     } else if (o.kind == Decl::Table || o.kind == Decl::Struct) {
       out << "struct ";
       if (m_opts.api) out << m_opts.api << ' ';
       out << o.local << ";\nZfb::" << (o.kind == Decl::Table ? "AsTable" : "AsStruct")
-	<< "<\"" << o.name << "\"> Zfb_Fmt(" << o.local << " *);\n";
+	<< "<\"" << o.name << "\"> ZfbFmt(" << o.local << " *);\n";
     }
     close(out, o);
   }
@@ -1711,7 +1711,7 @@ Text Emit::header()
     out << "namespace Zflatc_::" << o.local << " {\n"
       << "template <ZuString HeapID_> struct Map_;\n"
       << "template <ZuString HeapID_> " << mapFormat(o)
-      << " Zfb_Fmt(Map_<HeapID_> *);\n"
+      << " ZfbFmt(Map_<HeapID_> *);\n"
       << "} // Zflatc_::" << o.local << '\n';
     close(out, o);
   }
@@ -1747,7 +1747,7 @@ Text Emit::header()
       const auto &a = o.values[v];
       out << ",\n  Zfb::Alt<\"" << a.name << "\", " << altType(o, a) << '>';
     }
-    out << "> Zfb_Fmt(" << o.local;
+    out << "> ZfbFmt(" << o.local;
     if (bytes) out << "<HeapID_>";
     out << " *);\n";
     close(out, o);

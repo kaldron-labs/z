@@ -166,7 +166,7 @@ ZfStruct(, (UserInviteSaga, FB),
   (request,	(Ctor<4>),	UDT),
   (grant,	(Ctor<2>),	UDT),
   (external,	(Ctor<5>),	UDT));
-Zfb::AsTable<"Zum.fbs.UserInvite"> Zfb_Fmt(UserInviteSaga *);
+Zfb::AsTable<"Zum.fbs.UserInvite"> ZfbFmt(UserInviteSaga *);
 
 User UserInviteSaga::result() const
 {

@@ -39,7 +39,7 @@
 
 namespace Ztc {
 
-namespace RAG { Zfb::AsEnum<"Ztc.fbs.RAG"> Zfb_Fmt(Map *); }
+namespace RAG { Zfb::AsEnum<"Ztc.fbs.RAG"> ZfbFmt(Map *); }
 
 using DBString = Zdb_::String;
 using DBThreads = Zdb_::Threads;
@@ -105,7 +105,7 @@ ZfStruct(ZdbAPI, (DBTelemetry, FB),
   (replicating,		(Ctor<18>, Mutable),				UInt8),
   ((rag, RdFn),		(Synthetic, Series, Enum<RAG::Map>),		Int8));
 
-Zfb::AsTable<"Ztc.fbs.DBTelemetry"> Zfb_Fmt(DBTelemetry *);
+Zfb::AsTable<"Ztc.fbs.DBTelemetry"> ZfbFmt(DBTelemetry *);
 
 struct ZdbAPI DB {
   using AllDBTablesFn = ZmFn<void(DBTable *), AllFnHeapID>;

@@ -69,24 +69,24 @@ ZtEnumNS(ZumAPI, EligibilityMode, int8_t, ClaimValues, MappedRole);
 ZtEnumNS(ZumAPI, ConsentPolicy, int8_t, Explicit, Preauthorized);
 ZtEnumNS(ZumAPI, RequestStatus, int8_t, Pending, Complete);
 
-namespace State { Zfb::AsEnum<"Zum.fbs.State"> Zfb_Fmt(Map *); }
-namespace ClientGrant { Zfb::AsEnum<"Zum.fbs.ClientGrant"> Zfb_Fmt(Map *); }
-namespace ClientProfile { Zfb::AsEnum<"Zum.fbs.ClientProfile"> Zfb_Fmt(Map *); }
-namespace ClientType { Zfb::AsEnum<"Zum.fbs.ClientType"> Zfb_Fmt(Map *); }
-namespace GrantKind { Zfb::AsEnum<"Zum.fbs.GrantKind"> Zfb_Fmt(Map *); }
-namespace GrantPurpose { Zfb::AsEnum<"Zum.fbs.GrantPurpose"> Zfb_Fmt(Map *); }
-namespace AuditOutcome { Zfb::AsEnum<"Zum.fbs.AuditOutcome"> Zfb_Fmt(Map *); }
-namespace AuditEvent { Zfb::AsEnum<"Zum.fbs.AuditEvent"> Zfb_Fmt(Map *); }
-namespace RefreshMatch { Zfb::AsEnum<"Zum.fbs.RefreshMatch"> Zfb_Fmt(Map *); }
-namespace RefreshRotate { Zfb::AsEnum<"Zum.fbs.RefreshRotate"> Zfb_Fmt(Map *); }
-namespace BootstrapPhase { Zfb::AsEnum<"Zum.fbs.BootstrapPhase"> Zfb_Fmt(Map *); }
-namespace UserSource { Zfb::AsEnum<"Zum.fbs.UserSource"> Zfb_Fmt(Map *); }
-namespace Origin { Zfb::AsEnum<"Zum.fbs.Origin"> Zfb_Fmt(Map *); }
-namespace ActorKind { Zfb::AsEnum<"Zum.fbs.ActorKind"> Zfb_Fmt(Map *); }
-namespace ClaimSource { Zfb::AsEnum<"Zum.fbs.ClaimSource"> Zfb_Fmt(Map *); }
-namespace EligibilityMode { Zfb::AsEnum<"Zum.fbs.EligibilityMode"> Zfb_Fmt(Map *); }
-namespace ConsentPolicy { Zfb::AsEnum<"Zum.fbs.ConsentPolicy"> Zfb_Fmt(Map *); }
-namespace RequestStatus { Zfb::AsEnum<"Zum.fbs.RequestStatus"> Zfb_Fmt(Map *); }
+namespace State { Zfb::AsEnum<"Zum.fbs.State"> ZfbFmt(Map *); }
+namespace ClientGrant { Zfb::AsEnum<"Zum.fbs.ClientGrant"> ZfbFmt(Map *); }
+namespace ClientProfile { Zfb::AsEnum<"Zum.fbs.ClientProfile"> ZfbFmt(Map *); }
+namespace ClientType { Zfb::AsEnum<"Zum.fbs.ClientType"> ZfbFmt(Map *); }
+namespace GrantKind { Zfb::AsEnum<"Zum.fbs.GrantKind"> ZfbFmt(Map *); }
+namespace GrantPurpose { Zfb::AsEnum<"Zum.fbs.GrantPurpose"> ZfbFmt(Map *); }
+namespace AuditOutcome { Zfb::AsEnum<"Zum.fbs.AuditOutcome"> ZfbFmt(Map *); }
+namespace AuditEvent { Zfb::AsEnum<"Zum.fbs.AuditEvent"> ZfbFmt(Map *); }
+namespace RefreshMatch { Zfb::AsEnum<"Zum.fbs.RefreshMatch"> ZfbFmt(Map *); }
+namespace RefreshRotate { Zfb::AsEnum<"Zum.fbs.RefreshRotate"> ZfbFmt(Map *); }
+namespace BootstrapPhase { Zfb::AsEnum<"Zum.fbs.BootstrapPhase"> ZfbFmt(Map *); }
+namespace UserSource { Zfb::AsEnum<"Zum.fbs.UserSource"> ZfbFmt(Map *); }
+namespace Origin { Zfb::AsEnum<"Zum.fbs.Origin"> ZfbFmt(Map *); }
+namespace ActorKind { Zfb::AsEnum<"Zum.fbs.ActorKind"> ZfbFmt(Map *); }
+namespace ClaimSource { Zfb::AsEnum<"Zum.fbs.ClaimSource"> ZfbFmt(Map *); }
+namespace EligibilityMode { Zfb::AsEnum<"Zum.fbs.EligibilityMode"> ZfbFmt(Map *); }
+namespace ConsentPolicy { Zfb::AsEnum<"Zum.fbs.ConsentPolicy"> ZfbFmt(Map *); }
+namespace RequestStatus { Zfb::AsEnum<"Zum.fbs.RequestStatus"> ZfbFmt(Map *); }
 
 namespace CoreRole {
   enum : uint64_t { Superuser = 1, CatalogPublisher = 2 };
@@ -135,7 +135,7 @@ ZfStruct(ZumAPI, (Issuer, FB, JSON),
   (keyCheck,		(JSON::ID<"key_check">, Ctor<6>, Mutable, Hidden),	Bytes),
   (pendingKeyCheck,	(JSON::ID<"pending_key_check">, Ctor<7>, Mutable,
     Hidden),									Bytes));
-Zfb::AsTable<"Zum.fbs.Issuer"> Zfb_Fmt(Issuer *);
+Zfb::AsTable<"Zum.fbs.Issuer"> ZfbFmt(Issuer *);
 
 struct App {
   AppID		id = 0;
@@ -172,7 +172,7 @@ ZfStruct(ZumAPI, (App, FB, JSON),
   (updated,		(Ctor<10>, Mutable),				Int64),
   (owner,		(Ctor<11>, Mutable, Hidden),			UInt128),
   (audience,		(Ctor<12>),					String));
-Zfb::AsTable<"Zum.fbs.App"> Zfb_Fmt(App *);
+Zfb::AsTable<"Zum.fbs.App"> ZfbFmt(App *);
 
 struct Assignment {
   AppID		appID = 0;
@@ -201,7 +201,7 @@ ZfStruct(ZumAPI, (Assignment, FB, JSON),
   (created,	(Ctor<6>),					Int64),
   (updated,	(Ctor<7>, Mutable),				Int64),
   (owner,	(Ctor<8>, Mutable, Hidden),			UInt128));
-Zfb::AsTable<"Zum.fbs.Assignment"> Zfb_Fmt(Assignment *);
+Zfb::AsTable<"Zum.fbs.Assignment"> ZfbFmt(Assignment *);
 
 struct User {
   UserID	id = 0;
@@ -233,7 +233,7 @@ ZfStruct(ZumAPI, (User, FB, JSON),
   (authVersion,	(JSON::ID<"auth_version">, Ctor<10>, Mutable, JSON::String<>,
     Deflt<1>),							UInt64),
   (version,	(Ctor<11>, Mutable, JSON::String<>, Deflt<1>),	UInt64));
-Zfb::AsTable<"Zum.fbs.User"> Zfb_Fmt(User *);
+Zfb::AsTable<"Zum.fbs.User"> ZfbFmt(User *);
 
 struct Cred {
   Bytes		id;
@@ -269,7 +269,7 @@ ZfStruct(ZumAPI, (Cred, FB, JSON),
   (userVersion,		(JSON::ID<"user_version">, Ctor<11>, JSON::String<>,
     Deflt<1>),									UInt64),
   (version,		(Ctor<12>, Mutable, JSON::String<>, Deflt<1>),		UInt64));
-Zfb::AsTable<"Zum.fbs.Cred"> Zfb_Fmt(Cred *);
+Zfb::AsTable<"Zum.fbs.Cred"> ZfbFmt(Cred *);
 
 struct Action {
   AppID		appID = 0;
@@ -302,7 +302,7 @@ ZfStruct(ZumAPI, (Action, FB, JSON),
   (created,		(Ctor<9>),					Int64),
   (updated,		(Ctor<10>, Mutable),				Int64),
   (owner,		(Ctor<11>, Mutable, Hidden),			UInt128));
-Zfb::AsTable<"Zum.fbs.Action"> Zfb_Fmt(Action *);
+Zfb::AsTable<"Zum.fbs.Action"> ZfbFmt(Action *);
 
 struct Role {
   AppID		appID = 0;
@@ -337,7 +337,7 @@ ZfStruct(ZumAPI, (Role, FB, JSON),
   (created,		(Ctor<10>),					Int64),
   (updated,		(Ctor<11>, Mutable),				Int64),
   (owner,		(Ctor<12>, Mutable, Hidden),			UInt128));
-Zfb::AsTable<"Zum.fbs.Role"> Zfb_Fmt(Role *);
+Zfb::AsTable<"Zum.fbs.Role"> ZfbFmt(Role *);
 
 struct Client {
   String	id;
@@ -386,7 +386,7 @@ ZfStruct(ZumAPI, (Client, FB, JSON),
     Mutable, Hidden),								Bytes),
   (previousSecretExpires,	(JSON::ID<"previous_secret_expires">, Ctor<16>,
     Mutable),									Int64));
-Zfb::AsTable<"Zum.fbs.Client"> Zfb_Fmt(Client *);
+Zfb::AsTable<"Zum.fbs.Client"> ZfbFmt(Client *);
 
 struct ClientAccess {
   String	clientID;
@@ -415,7 +415,7 @@ ZfStruct(ZumAPI, (ClientAccess, FB, JSON),
   (created,	(Ctor<6>),					Int64),
   (updated,	(Ctor<7>, Mutable),				Int64),
   (owner,	(Ctor<8>, Mutable, Hidden),			UInt128));
-Zfb::AsTable<"Zum.fbs.ClientAccess"> Zfb_Fmt(ClientAccess *);
+Zfb::AsTable<"Zum.fbs.ClientAccess"> ZfbFmt(ClientAccess *);
 
 struct AdminAccess {
   ActorKind::T	actorKind = ActorKind::User;
@@ -446,7 +446,7 @@ ZfStruct(ZumAPI, (AdminAccess, FB, JSON),
   (created,		(Ctor<7>),					Int64),
   (updated,		(Ctor<8>, Mutable),				Int64),
   (owner,		(Ctor<9>, Mutable, Hidden),			UInt128));
-Zfb::AsTable<"Zum.fbs.AdminAccess"> Zfb_Fmt(AdminAccess *);
+Zfb::AsTable<"Zum.fbs.AdminAccess"> ZfbFmt(AdminAccess *);
 
 struct Provider {
   ProviderID	id = 0;
@@ -480,7 +480,7 @@ ZfStruct(ZumAPI, (Provider, FB, JSON),
   (created,		(Ctor<10>),						Int64),
   (updated,		(Ctor<11>, Mutable),					Int64),
   (owner,		(Ctor<12>, Mutable, Hidden),				UInt128));
-Zfb::AsTable<"Zum.fbs.Provider"> Zfb_Fmt(Provider *);
+Zfb::AsTable<"Zum.fbs.Provider"> ZfbFmt(Provider *);
 
 struct AuthPolicy {
   AppID		appID = 0;
@@ -524,7 +524,7 @@ ZfStruct(ZumAPI, (AuthPolicy, FB, JSON),
   (created,		(Ctor<13>),						Int64),
   (updated,		(Ctor<14>, Mutable),					Int64),
   (owner,		(Ctor<15>, Mutable, Hidden),				UInt128));
-Zfb::AsTable<"Zum.fbs.AuthPolicy"> Zfb_Fmt(AuthPolicy *);
+Zfb::AsTable<"Zum.fbs.AuthPolicy"> ZfbFmt(AuthPolicy *);
 
 struct ExtIdentity {
   ProviderID	providerID = 0;
@@ -549,7 +549,7 @@ ZfStruct(ZumAPI, (ExtIdentity, FB, JSON),
   (created,	(Ctor<5>),					Int64),
   (updated,	(Ctor<6>, Mutable),				Int64),
   (owner,	(Ctor<7>, Mutable, Hidden),			UInt128));
-Zfb::AsTable<"Zum.fbs.ExtIdentity"> Zfb_Fmt(ExtIdentity *);
+Zfb::AsTable<"Zum.fbs.ExtIdentity"> ZfbFmt(ExtIdentity *);
 
 struct RoleMap {
   AppID		appID = 0;
@@ -577,7 +577,7 @@ ZfStruct(ZumAPI, (RoleMap, FB, JSON),
   (created,	(Ctor<6>),					Int64),
   (updated,	(Ctor<7>, Mutable),				Int64),
   (owner,	(Ctor<8>, Mutable, Hidden),			UInt128));
-Zfb::AsTable<"Zum.fbs.RoleMap"> Zfb_Fmt(RoleMap *);
+Zfb::AsTable<"Zum.fbs.RoleMap"> ZfbFmt(RoleMap *);
 
 struct Evidence {
   AppID		appID = 0;
@@ -618,7 +618,7 @@ ZfStruct(ZumAPI, (Evidence, FB, JSON),
   (created,			(Ctor<11>),					Int64),
   (updated,			(Ctor<12>, Mutable),				Int64),
   (owner,			(Ctor<13>, Mutable, Hidden),			UInt128));
-Zfb::AsTable<"Zum.fbs.Evidence"> Zfb_Fmt(Evidence *);
+Zfb::AsTable<"Zum.fbs.Evidence"> ZfbFmt(Evidence *);
 
 struct Session {
   Bytes		digest;
@@ -656,7 +656,7 @@ ZfStruct(ZumAPI, (Session, FB, JSON),
   (created,		(Ctor<11>),						Int64),
   (updated,		(Ctor<12>, Mutable),					Int64),
   (owner,		(Ctor<13>, Mutable, Hidden),				UInt128));
-Zfb::AsTable<"Zum.fbs.Session"> Zfb_Fmt(Session *);
+Zfb::AsTable<"Zum.fbs.Session"> ZfbFmt(Session *);
 
 struct Consent {
   UserID	userID = 0;
@@ -684,7 +684,7 @@ ZfStruct(ZumAPI, (Consent, FB, JSON),
   (created,	(Ctor<6>),					Int64),
   (updated,	(Ctor<7>, Mutable),				Int64),
   (owner,	(Ctor<8>, Mutable, Hidden),			UInt128));
-Zfb::AsTable<"Zum.fbs.Consent"> Zfb_Fmt(Consent *);
+Zfb::AsTable<"Zum.fbs.Consent"> ZfbFmt(Consent *);
 
 struct Grant {
   // All kinds: id, issuer, created, expires, kind, purpose, state, owner.
@@ -811,7 +811,7 @@ ZfStruct(ZumAPI, (Grant, FB, JSON),
     Deflt<false>),								Bool),
   (scope,		(Ctor<37>, Mutable),					String),
   (nonce,		(Ctor<38>, Hidden),					String));
-Zfb::AsTable<"Zum.fbs.Grant"> Zfb_Fmt(Grant *);
+Zfb::AsTable<"Zum.fbs.Grant"> ZfbFmt(Grant *);
 
 struct Refresh {
   Bytes		id;
@@ -891,7 +891,7 @@ ZfStruct(ZumAPI, (Refresh, FB, JSON),
     JSON::String<>),								UInt64),
   (version,		(Ctor<40>, Mutable, JSON::String<>, Deflt<1>),		UInt64),
   (updated,		(Ctor<41>, Mutable),					Int64));
-Zfb::AsTable<"Zum.fbs.Refresh"> Zfb_Fmt(Refresh *);
+Zfb::AsTable<"Zum.fbs.Refresh"> ZfbFmt(Refresh *);
 
 struct SignKey {
   String	id;
@@ -926,7 +926,7 @@ ZfStruct(ZumAPI, (SignKey, FB, JSON),
   (created,		(Ctor<10>),					Int64),
   (updated,		(Ctor<11>, Mutable),				Int64),
   (owner,		(Ctor<12>, Mutable, Hidden),			UInt128));
-Zfb::AsTable<"Zum.fbs.SignKey"> Zfb_Fmt(SignKey *);
+Zfb::AsTable<"Zum.fbs.SignKey"> ZfbFmt(SignKey *);
 
 struct SSFRx {
   int64_t expires = 0;
@@ -951,7 +951,7 @@ ZfStruct(ZumAPI, (SSFRx, FB),
   (updated,		(Ctor<7>, Mutable),		Int64),
   (owner,		(Ctor<8>, Mutable, Hidden),	UInt128),
   (errors,		(Ctor<9>, Mutable),		UInt32));
-Zfb::AsTable<"Zum.fbs.SSFRx"> Zfb_Fmt(SSFRx *);
+Zfb::AsTable<"Zum.fbs.SSFRx"> ZfbFmt(SSFRx *);
 
 struct SSFDelivery {
 	String	eventID;
@@ -974,7 +974,7 @@ ZfStruct(ZumAPI, (SSFDelivery, FB),
   (nextDelivery,	(Ctor<6>, Mutable),		Int64),
   (receiverRevision,	(Ctor<7>),			UInt64),
   (owner,		(Ctor<8>, Mutable, Hidden),	UInt128));
-Zfb::AsTable<"Zum.fbs.SSFDelivery"> Zfb_Fmt(SSFDelivery *);
+Zfb::AsTable<"Zum.fbs.SSFDelivery"> ZfbFmt(SSFDelivery *);
 
 // Ephemeral diagnostic event, not a database record.
 struct Audit {
@@ -1025,7 +1025,7 @@ ZfStruct(ZumAPI, (IdemRequest, FB, JSON),
   (created,		(Ctor<10>),					Int64),
   (updated,		(Ctor<11>, Mutable),				Int64),
   (owner,		(Ctor<12>, Mutable, Hidden),			UInt128));
-Zfb::AsTable<"Zum.fbs.IdemRequest"> Zfb_Fmt(IdemRequest *);
+Zfb::AsTable<"Zum.fbs.IdemRequest"> ZfbFmt(IdemRequest *);
 
 ZumExtern ZtBitmap intersectActions(ZtBitmap, const ZtBitmap &);
 ZumExtern bool actionAlloc(App &, ActionID &);

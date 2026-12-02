@@ -188,7 +188,7 @@ constexpr ZdbSagaPhase LiveSaga::phases[] = {
 
 ZfStruct(, (LiveSaga, FB),
   (orderID, (Ctor<0>),		UInt64));
-Zfb::AsTable<"zdbtest.fbs.LiveSaga"> Zfb_Fmt(LiveSaga *);
+Zfb::AsTable<"zdbtest.fbs.LiveSaga"> ZfbFmt(LiveSaga *);
 
 ZmRef<ZdbAnySaga> liveSaga(uint64_t orderID_) {
   return new LiveSaga{ZuMv(orderID_)};

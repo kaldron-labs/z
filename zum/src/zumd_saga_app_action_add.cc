@@ -205,7 +205,7 @@ ZfStruct(, (AppActionAddSaga, FB),
   (oldAuthVersion,	(Ctor<6>),	UInt64),
   (oldUpdated,		(Ctor<7>),	Int64),
   (request,		(Ctor<8>),	UDT));
-Zfb::AsTable<"Zum.fbs.AppActionAdd"> Zfb_Fmt(AppActionAddSaga *);
+Zfb::AsTable<"Zum.fbs.AppActionAdd"> ZfbFmt(AppActionAddSaga *);
 
 AppActionAddSaga::~AppActionAddSaga() = default;
 

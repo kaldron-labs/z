@@ -43,7 +43,7 @@ ZfStruct(, (RepairRow, FB),
   (ip,		(Ctor<5>, Mutable),		UDT),
   (wide,	(Ctor<6>, Mutable),		Float),
   (strings,	(Ctor<7>, Mutable),		StringVec));
-Zfb::AsTable<"repair.Row"> Zfb_Fmt(RepairRow *);
+Zfb::AsTable<"repair.Row"> ZfbFmt(RepairRow *);
 struct RepairDB : public ZdbSagaDB {
   ZdbTable<RepairRow>	*rows = nullptr;
   ZmSemaphore		*paused = nullptr;

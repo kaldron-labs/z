@@ -128,7 +128,7 @@ ZfStruct(, (AllTypes, FB),
   (realVec,		(Ctor<39>, Mutable),				FloatVec),
   ((names, AliasFn, cstrings, cstrings), (Ctor<40>, Mutable),		CStringVec),
   (mappedTime,		(Ctor<41>, Mutable, Deflt<MappedTime{23}>),	Time));
-Zfb::AsTable<"zdbsltest.fbs.AllTypes"> Zfb_Fmt(AllTypes *);
+Zfb::AsTable<"zdbsltest.fbs.AllTypes"> ZfbFmt(AllTypes *);
 
 ZdbTableDerive(AllTypesTable, AllTypes);
 

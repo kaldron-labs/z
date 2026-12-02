@@ -84,12 +84,12 @@ ZmSemaphore done;
 
 struct DiagOne { int64_t a; };
 ZfStruct(, (DiagOne, FB), (a, (Ctor<0>, Keys<0>), Int64));
-Zfb::AsTable<"test.DiagOne"> Zfb_Fmt(DiagOne *);
+Zfb::AsTable<"test.DiagOne"> ZfbFmt(DiagOne *);
 struct DiagTwo { int64_t a; int64_t b; };
 ZfStruct(, (DiagTwo, FB),
   (a, (Ctor<0>, Keys<0>), Int64),
   (b, (Ctor<1>), Int64));
-Zfb::AsTable<"test.DiagTwo"> Zfb_Fmt(DiagTwo *);
+Zfb::AsTable<"test.DiagTwo"> ZfbFmt(DiagTwo *);
 
 template <typename T>
 static void mismatch(

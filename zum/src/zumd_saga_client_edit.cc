@@ -104,7 +104,7 @@ ZfStruct(, (ClientEditSaga, FB),
   (state,		(Ctor<7>, Enum<State::Map>),	Int8),
   (fields,		(Ctor<3>),			UInt8),
   (overlapSeconds,	(Ctor<8>),			UInt32));
-Zfb::AsTable<"Zum.fbs.ClientEdit"> Zfb_Fmt(ClientEditSaga *);
+Zfb::AsTable<"Zum.fbs.ClientEdit"> ZfbFmt(ClientEditSaga *);
 
 void ClientEditSaga::edit(Client &item) const
 {

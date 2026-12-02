@@ -231,7 +231,7 @@ ZfStruct(, (ConsentCodeSaga, FB),
   (beforeConsent,	(Ctor<2>),	UDT),
   (roleIDs,		(Ctor<3>),	UInt64Vec),
   (now,			(Ctor<4>),	Int64));
-Zfb::AsTable<"Zum.fbs.ConsentCode"> Zfb_Fmt(ConsentCodeSaga *);
+Zfb::AsTable<"Zum.fbs.ConsentCode"> ZfbFmt(ConsentCodeSaga *);
 
 ConsentCodeSaga::~ConsentCodeSaga() = default;
 

@@ -27,7 +27,7 @@ ZfStruct(ZumAPI, (SessionDelete, FB),
   (absoluteDeadline,	(Ctor<2>),	Int64),
   (version,		(Ctor<3>),	UInt64),
   (owner,		(Ctor<4>),	UInt128));
-Zfb::AsTable<"Zum.fbs.SessionDelete"> Zfb_Fmt(SessionDelete *);
+Zfb::AsTable<"Zum.fbs.SessionDelete"> ZfbFmt(SessionDelete *);
 ZuDerive(SessionDeleteVec, (ZtArray<SessionDelete,
   ZtArrayHeapID<"Zum.Maintenance.Session">>));
 template <typename Tuple> inline SessionDelete sessionDelete(const Tuple &item) {

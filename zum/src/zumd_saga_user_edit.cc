@@ -136,7 +136,7 @@ ZfStruct(, (UserEditSaga, FB),
   (state,	(Ctor<6>, Enum<State::Map>),	Int8),
   (email,	(Ctor<7>),			String),
   (fields,	(Ctor<8>),			UInt8));
-Zfb::AsTable<"Zum.fbs.UserEdit"> Zfb_Fmt(UserEditSaga *);
+Zfb::AsTable<"Zum.fbs.UserEdit"> ZfbFmt(UserEditSaga *);
 
 unsigned UserEditSaga::userError(const User &item) const
 {

@@ -35,7 +35,7 @@ struct SmallPolicy {
   friend ZuStringT<"Zdb.Test.Small"> ZdbBufHeapID(SmallPolicy *);
 };
 PolicyTable<SmallPolicy> *ZdbTableType(SmallPolicy *);
-Zfb::AsTable<"zdbtest.SmallPolicy"> Zfb_Fmt(SmallPolicy *);
+Zfb::AsTable<"zdbtest.SmallPolicy"> ZfbFmt(SmallPolicy *);
 ZfStruct(, (SmallPolicy, FB),
   (id, (Ctor<0>, Keys<0>), UInt32), (value, (Ctor<1>), String));
 
@@ -46,7 +46,7 @@ struct LargePolicy {
   friend ZuStringT<"Zdb.Test.Large"> ZdbBufHeapID(LargePolicy *);
 };
 PolicyTable<LargePolicy> *ZdbTableType(LargePolicy *);
-Zfb::AsTable<"zdbtest.LargePolicy"> Zfb_Fmt(LargePolicy *);
+Zfb::AsTable<"zdbtest.LargePolicy"> ZfbFmt(LargePolicy *);
 ZfStruct(, (LargePolicy, FB),
   (id, (Ctor<0>, Keys<0>), UInt64), (value, (Ctor<1>), String));
 

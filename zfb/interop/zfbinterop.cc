@@ -21,11 +21,11 @@ ZfbConfig(Prefixed, Zfb_SizePrefixed<>);
 
 namespace State {
   ZtEnum(, State, int8_t, Idle, Ready);
-  Zfb::AsEnum<"test.State"> Zfb_Fmt(Map *);
+  Zfb::AsEnum<"test.State"> ZfbFmt(Map *);
 }
 namespace Perms {
   ZtFlags(, Perms, uint8_t, Read, Write, Admin);
-  Zfb::AsEnum<"test.Perms"> Zfb_Fmt(Map *);
+  Zfb::AsEnum<"test.Perms"> ZfbFmt(Map *);
 }
 ZtEnumImplNS(State);
 ZtEnumImplNS(Perms);
@@ -52,8 +52,8 @@ ZfStruct(, (Root, FB),
   (unknown,			(Deflt<-7>, Enum<State::Map>),		Int8),
   (states,			(Enum<State::Map>, FB::Align<32>),	Int8Vec),
   (perms,			(Deflt<3>, Flags<Perms::Map>),		UInt8));
-Zfb::AsTable<"test.Child"> Zfb_Fmt(Child *);
-Zfb::AsTable<"test.Root"> Zfb_Fmt(Root *);
+Zfb::AsTable<"test.Child"> ZfbFmt(Child *);
+Zfb::AsTable<"test.Root"> ZfbFmt(Root *);
 ZuStructReflect(Root, ZuFacet::Prefixed, ZuFacet::FB);
 ZuStructReflect(Child, ZuFacet::Prefixed, ZuFacet::FB);
 
@@ -150,24 +150,24 @@ static void compare(const reflection::Schema &a, const reflection::Schema &b)
 
 struct Record { unsigned seq; };
 ZfStruct(, (Record, FB), (seq, (Deflt<0>), UInt32));
-Zfb::AsTable<"test.Record"> Zfb_Fmt(Record *);
+Zfb::AsTable<"test.Record"> ZfbFmt(Record *);
 struct Tail { uint16_t value; };
 ZfStruct(, (Tail, FB), (value, (Deflt<23>, FB::Align<16>), UInt16));
-Zfb::AsStruct<"test.ZTail"> Zfb_Fmt(Tail *);
+Zfb::AsStruct<"test.ZTail"> ZfbFmt(Tail *);
 struct Quad { uint8_t bytes[4]; Tail tail; };
 ZfStruct(, (Quad, FB),
   (bytes,,	Bytes),
   (tail,,	UDT));
-Zfb::AsStruct<"test.Quad"> Zfb_Fmt(Quad *);
+Zfb::AsStruct<"test.Quad"> ZfbFmt(Quad *);
 ZuDerive(Body, (ZuUnion<void, Record, Record, Quad>));
 Zfb::AsUnion<"test.Body", Zfb::Alt<"Replication", Record>,
-  Zfb::Alt<"Recovery", Record>, Zfb::Alt<"Quad", Quad>> Zfb_Fmt(Body *);
+  Zfb::Alt<"Recovery", Record>, Zfb::Alt<"Quad", Quad>> ZfbFmt(Body *);
 struct Message { Body body; unsigned seq; };
 ZfStruct(, (Message, FB),
   ((retired, Skip, Body),,					UDT),
   (body,			(Required, FB::ID<"value">),	UDT),
   (seq,				(Deflt<0>),			UInt32));
-Zfb::AsTable<"test.Message"> Zfb_Fmt(Message *);
+Zfb::AsTable<"test.Message"> ZfbFmt(Message *);
 
 static void unions()
 {
@@ -244,7 +244,7 @@ ZfStruct(, (Bitmaps, FB),
   (fixed,	(Ctor<0>),	UDT),
   (hw,		(Ctor<1>),	UDT),
   (dynamic,	(Ctor<2>),	UDT));
-Zfb::AsTable<"test.Bitmaps"> Zfb_Fmt(Bitmaps *);
+Zfb::AsTable<"test.Bitmaps"> ZfbFmt(Bitmaps *);
 
 static void bitmaps()
 {
@@ -307,7 +307,7 @@ ZfStruct(, (Values, FB),
   (date,,		DateTime),
   (numbers,,		Int128Vec),
   (bytes,,		BytesVec));
-Zfb::AsTable<"test.Values"> Zfb_Fmt(Values *);
+Zfb::AsTable<"test.Values"> ZfbFmt(Values *);
 
 static void values()
 {
@@ -406,7 +406,7 @@ ZfStruct(, (Floating, FB),
   (negative,	(Deflt<-ZuFP<double>::inf()>),	Float),
   (tiny,	(Deflt<0x1p-1074>),		Float),
   (values,,					FloatVec));
-Zfb::AsTable<"test.Floating"> Zfb_Fmt(Floating *);
+Zfb::AsTable<"test.Floating"> ZfbFmt(Floating *);
 
 static void floating()
 {
@@ -536,7 +536,7 @@ ZfStruct(, (Evolved, FB),
   (seq,				(Ctor<1>, FB::FieldID<0>, Deflt<0>, Keys<0>),	UInt32),
   ((retired, Skip, int),	(FB::FieldID<1>, Deflt<9>),			Int32),
   (changed,			(Ctor<2>, FB::FieldID<2>, Deflt<7>, Mutable),	Int32));
-Zfb::AsTable<"test.Evolved"> Zfb_Fmt(Evolved *);
+Zfb::AsTable<"test.Evolved"> ZfbFmt(Evolved *);
 
 static void evolution()
 {

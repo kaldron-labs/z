@@ -108,7 +108,7 @@ ZfStruct(, (SecretRekeySaga, FB),
   (keyID,	(Ctor<4>),					String),
   (before,	(Ctor<5>),					Bytes),
   (after,	(Ctor<6>),					Bytes));
-Zfb::AsTable<"Zum.fbs.SecretRekey"> Zfb_Fmt(SecretRekeySaga *);
+Zfb::AsTable<"Zum.fbs.SecretRekey"> ZfbFmt(SecretRekeySaga *);
 
 SecretRekeySaga::~SecretRekeySaga() = default;
 

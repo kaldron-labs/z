@@ -47,7 +47,7 @@ namespace BaseType {
   ZtEnum(ZfbAPI, BaseType, int8_t,
     None, UType, Bool, Byte, UByte, Short, UShort, Int, UInt, Long, ULong,
     Float, Double, String, Vector, Obj, Union, Array, Vector64, MaxBaseType);
-  Zfb::AsEnum<"reflection.BaseType"> Zfb_Fmt(Map *);
+  Zfb::AsEnum<"reflection.BaseType"> ZfbFmt(Map *);
 }
 
 struct Type {
@@ -63,13 +63,13 @@ ZfStruct(ZfbAPI, (Type, FB),
   (fixedLength,	(Deflt<0>),				UInt16),
   (baseSize,	(Deflt<4>),				UInt32),
   (elementSize,	(Deflt<0>),				UInt32));
-AsTable<"reflection.Type"> Zfb_Fmt(Type *);
+AsTable<"reflection.Type"> ZfbFmt(Type *);
 
 struct KeyValue { ZuCSpan key, value; };
 ZfStruct(ZfbAPI, (KeyValue, FB),
   (key,		(Required),	String),
   (value,,			String));
-AsTable<"reflection.KeyValue"> Zfb_Fmt(KeyValue *);
+AsTable<"reflection.KeyValue"> ZfbFmt(KeyValue *);
 
 struct Object;
 struct EnumVal {
@@ -86,7 +86,7 @@ ZfStruct(ZfbAPI, (EnumVal, FB),
   (unionType,,						UDT),
   (documentation,,					StringVec),
   (attributes,,						UDT));
-AsTable<"reflection.EnumVal"> Zfb_Fmt(EnumVal *);
+AsTable<"reflection.EnumVal"> ZfbFmt(EnumVal *);
 
 struct Enum {
   ZuCSpan			name;
@@ -105,7 +105,7 @@ ZfStruct(ZfbAPI, (Enum, FB),
   (attributes,,				UDT),
   (documentation,,			StringVec),
   (declarationFile,,			String));
-AsTable<"reflection.Enum"> Zfb_Fmt(Enum *);
+AsTable<"reflection.Enum"> ZfbFmt(Enum *);
 
 struct Field {
   ZuCSpan			name;
@@ -135,7 +135,7 @@ ZfStruct(ZfbAPI, (Field, FB),
   (optional,		(Deflt<false>),	Bool),
   (padding,		(Deflt<0>),	UInt16),
   (offset64,		(Deflt<false>),	Bool));
-AsTable<"reflection.Field"> Zfb_Fmt(Field *);
+AsTable<"reflection.Field"> ZfbFmt(Field *);
 
 struct Object {
   ZuCSpan			name;
@@ -155,7 +155,7 @@ ZfStruct(ZfbAPI, (Object, FB),
   (attributes,,				UDT),
   (documentation,,			StringVec),
   (declarationFile,,			String));
-AsTable<"reflection.Object"> Zfb_Fmt(Object *);
+AsTable<"reflection.Object"> ZfbFmt(Object *);
 
 struct RPCCall {
   ZuCSpan			name;
@@ -169,7 +169,7 @@ ZfStruct(ZfbAPI, (RPCCall, FB),
   (response,		(Required),	UDT),
   (attributes,,				UDT),
   (documentation,,			StringVec));
-AsTable<"reflection.RPCCall"> Zfb_Fmt(RPCCall *);
+AsTable<"reflection.RPCCall"> ZfbFmt(RPCCall *);
 
 struct Service {
   ZuCSpan			name;
@@ -184,7 +184,7 @@ ZfStruct(ZfbAPI, (Service, FB),
   (attributes,,				UDT),
   (documentation,,			StringVec),
   (declarationFile,,			String));
-AsTable<"reflection.Service"> Zfb_Fmt(Service *);
+AsTable<"reflection.Service"> ZfbFmt(Service *);
 
 struct SchemaFile {
   ZuCSpan			filename;
@@ -193,7 +193,7 @@ struct SchemaFile {
 ZfStruct(ZfbAPI, (SchemaFile, FB),
   (filename,		(Required),	String),
   (includedFilenames,,			StringVec));
-AsTable<"reflection.SchemaFile"> Zfb_Fmt(SchemaFile *);
+AsTable<"reflection.SchemaFile"> ZfbFmt(SchemaFile *);
 
 struct Schema {
   ZuSpan<const Object *>	objects;
@@ -213,7 +213,7 @@ ZfStruct(ZfbAPI, (Schema, FB),
   (services,,				UDT),
   (advancedFeatures,	(Deflt<0>),	UInt64),
   (fbsFiles,,				UDT));
-AsTable<"reflection.Schema"> Zfb_Fmt(Schema *);
+AsTable<"reflection.Schema"> ZfbFmt(Schema *);
 
 using SchemaView = Zfb::View<Schema>;
 using ObjectView = Zfb::View<Object>;
@@ -466,7 +466,7 @@ struct EnumRef {
   using Map = Map_;
   using WireType = W;
   enum { Flags = Flags_ };
-  friend As<Map> Zfb_Fmt(EnumRef *);
+  friend As<Map> ZfbFmt(EnumRef *);
 };
 
 template <typename F, bool = ZuFieldProp::HasFlags<typename F::Props>{}>

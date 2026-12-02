@@ -194,7 +194,7 @@ constexpr ZdbSagaPhase RepeatLiveSaga::phases[] = {
 ZfStruct(, (RepeatLiveSaga, FB),
   (orderID, (Ctor<0>),		UInt64),
   (count, (Ctor<1>),		UInt64));
-Zfb::AsTable<"zdbtest.fbs.RepeatLiveSaga"> Zfb_Fmt(RepeatLiveSaga *);
+Zfb::AsTable<"zdbtest.fbs.RepeatLiveSaga"> ZfbFmt(RepeatLiveSaga *);
 
 ZmRef<ZdbAnySaga>
 repeatLiveSaga(uint64_t orderID_, uint64_t count_) {

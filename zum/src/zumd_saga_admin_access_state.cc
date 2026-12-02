@@ -90,7 +90,7 @@ ZfStruct(, (AdminAccessStateSaga, FB),
   (updated,	(Ctor<2>),			Int64),
   (request,	(Ctor<3>),			UDT),
   (state,	(Ctor<4>, Enum<State::Map>),	Int8));
-Zfb::AsTable<"Zum.fbs.AdminAccessState"> Zfb_Fmt(AdminAccessStateSaga *);
+Zfb::AsTable<"Zum.fbs.AdminAccessState"> ZfbFmt(AdminAccessStateSaga *);
 
 unsigned AdminAccessStateSaga::recordError(const AdminAccess &item) const
 {

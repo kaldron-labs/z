@@ -71,8 +71,8 @@ ZfStruct(, Child, (value,, Int32), (omitted,, Int32));
 ZfStructRender(, Child, FB, value);
 ZfStruct(, Row, (name,, String), (child,, UDT));
 ZfStructRender(, Row, FB, (name, Required, FB::ID<"label">), child);
-Zfb::AsTable<"test.FacetChild"> Zfb_Fmt(Child *);
-Zfb::AsTable<"test.FacetRow"> Zfb_Fmt(Row *);
+Zfb::AsTable<"test.FacetChild"> ZfbFmt(Child *);
+Zfb::AsTable<"test.FacetRow"> ZfbFmt(Row *);
 ZuDerive(Text, (ZtString<ZtStringHeapID<"ZfbReflectTest.Facet">>));
 
 static void run()
@@ -125,8 +125,8 @@ ZfStruct(, (Root, FB),
   ((retired, Skip, int),	(Deflt<7>),	Int32),
   (child,,					UDT),
   (enabled,			(Deflt<true>),	Bool));
-Zfb::AsTable<"test.Child"> Zfb_Fmt(Child *);
-Zfb::AsTable<"test.Root"> Zfb_Fmt(Root *);
+Zfb::AsTable<"test.Child"> ZfbFmt(Child *);
+Zfb::AsTable<"test.Root"> ZfbFmt(Root *);
 
 ZuDerive(Text, (ZtString<ZtStringHeapID<"ZfbReflectTest.Text">>));
 

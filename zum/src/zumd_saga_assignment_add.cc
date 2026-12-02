@@ -131,7 +131,7 @@ ZfStruct(, (AssignmentAddSaga, FB),
   (userID,	(Ctor<1>),	UInt64),
   (created,	(Ctor<2>),	Int64),
   (request,	(Ctor<3>),	UDT));
-Zfb::AsTable<"Zum.fbs.AssignmentAdd"> Zfb_Fmt(AssignmentAddSaga *);
+Zfb::AsTable<"Zum.fbs.AssignmentAdd"> ZfbFmt(AssignmentAddSaga *);
 
 
 AssignmentAddSaga::~AssignmentAddSaga() = default;

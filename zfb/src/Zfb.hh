@@ -197,13 +197,13 @@ struct AsUnion : public Named<Name, Kind::Union> {
 } // Zfb
 
 // ADL provides type names/representation; fields stay in ordinary ZfStruct.
-// Example: Zfb::AsTable<"app.Row"> Zfb_Fmt(Row *);
-void Zfb_Fmt(...);
+// Example: Zfb::AsTable<"app.Row"> ZfbFmt(Row *);
+void ZfbFmt(...);
 
 namespace Zfb {
 
 template <typename T>
-using As = decltype(Zfb_Fmt(ZuDeclVal<ZuUnder<T> *>()));
+using As = decltype(ZfbFmt(ZuDeclVal<ZuUnder<T> *>()));
 
 template <typename T, typename = void>
 struct IsUnion : public ZuFalse { };
@@ -965,39 +965,39 @@ struct Int128 { uint64_t h, l; };
 ZfStruct(ZfbAPI, (Int128, FB),
   (h,	(Deflt<0>),	UInt64),
   (l,	(Deflt<0>),	UInt64));
-AsStruct<"Zf.Int128"> Zfb_Fmt(Int128 *);
+AsStruct<"Zf.Int128"> ZfbFmt(Int128 *);
 struct UInt128 { uint64_t h, l; };
 ZfStruct(ZfbAPI, (UInt128, FB),
   (h,	(Deflt<0>),	UInt64),
   (l,	(Deflt<0>),	UInt64));
-AsStruct<"Zf.UInt128"> Zfb_Fmt(UInt128 *);
+AsStruct<"Zf.UInt128"> ZfbFmt(UInt128 *);
 struct Fixed { int64_t mantissa; uint8_t ndp; };
 ZfStruct(ZfbAPI, (Fixed, FB),
   (mantissa,	(Deflt<0>),	Int64),
   (ndp,		(Deflt<0>),	UInt8));
-AsStruct<"Zf.Fixed"> Zfb_Fmt(Fixed *);
+AsStruct<"Zf.Fixed"> ZfbFmt(Fixed *);
 struct Decimal { uint64_t h, l; };
 ZfStruct(ZfbAPI, (Decimal, FB),
   (h,	(Deflt<0>),	UInt64),
   (l,	(Deflt<0>),	UInt64));
-AsStruct<"Zf.Decimal"> Zfb_Fmt(Decimal *);
+AsStruct<"Zf.Decimal"> ZfbFmt(Decimal *);
 struct Time { int64_t sec; int32_t nsec; };
 ZfStruct(ZfbAPI, (Time, FB),
   (sec,		(Deflt<0>),	Int64),
   (nsec,	(Deflt<0>),	Int32));
-AsStruct<"Zf.Time"> Zfb_Fmt(Time *);
+AsStruct<"Zf.Time"> ZfbFmt(Time *);
 struct DateTime { int32_t julian, sec, nsec; };
 ZfStruct(ZfbAPI, (DateTime, FB),
   (julian,	(Deflt<0>),	Int32),
   (sec,		(Deflt<0>),	Int32),
   (nsec,	(Deflt<0>),	Int32));
-AsStruct<"Zf.DateTime"> Zfb_Fmt(DateTime *);
+AsStruct<"Zf.DateTime"> ZfbFmt(DateTime *);
 struct Bytes { ZuBSpan data; };
 ZfStruct(ZfbAPI, (Bytes, FB), (data,, Bytes));
-AsTable<"Zf.Bytes"> Zfb_Fmt(Bytes *);
+AsTable<"Zf.Bytes"> ZfbFmt(Bytes *);
 struct Bitmap { ZuSpan<const uint64_t> data; };
 ZfStruct(ZfbAPI, (Bitmap, FB), ((data, Rd), (Ctor<0>), UInt64Vec));
-AsTable<"Zf.Bitmap"> Zfb_Fmt(Bitmap *);
+AsTable<"Zf.Bitmap"> ZfbFmt(Bitmap *);
 
 template <typename B>
 struct BitmapMap {
@@ -1318,7 +1318,7 @@ struct MapEntry {
     [](const MapEntry &o) -> const V & { return o.value; }>;
   template <typename Facet>
   friend ZuTypeList<KF, VF> ZuFields_(MapEntry *, Facet *);
-  friend AsTable<Fmt::name() + "Entry"_z> Zfb_Fmt(MapEntry *);
+  friend AsTable<Fmt::name() + "Entry"_z> ZfbFmt(MapEntry *);
 };
 
 template <ZuString Name, unsigned KC, unsigned VC, typename KP, typename VP>
@@ -1330,7 +1330,7 @@ struct AsMap<Name, KC, VC, KP, VP>::Root {
     [](const Root &o) -> const O & { return o.entries; }>;
   template <typename Facet>
   friend ZuTypeList<F> ZuFields_(Root *, Facet *);
-  friend AsTable<Name> Zfb_Fmt(Root *);
+  friend AsTable<Name> ZfbFmt(Root *);
 };
 
 template <ZuString Name, unsigned KC, unsigned VC, typename KP, typename VP>
@@ -2521,10 +2521,10 @@ unsigned Values::HwBitmapMap::saveTo(B &b, const ZmBitmap &v) {
 // socket structure layout. Addresses retain network byte order on the wire.
 struct IPv4 { uint8_t addr[4]; };
 ZfStruct(ZfbAPI, (IPv4, FB), (addr,, Bytes));
-Zfb::AsStruct<"Zi.IPv4"> Zfb_Fmt(IPv4 *);
+Zfb::AsStruct<"Zi.IPv4"> ZfbFmt(IPv4 *);
 struct IPv6 { uint8_t addr[16]; };
 ZfStruct(ZfbAPI, (IPv6, FB), (addr,, Bytes));
-Zfb::AsStruct<"Zi.IPv6"> Zfb_Fmt(IPv6 *);
+Zfb::AsStruct<"Zi.IPv6"> ZfbFmt(IPv6 *);
 
 struct IP : public Zfb::AsUnion<"Zi.IP",
     Zfb::Alt<"IPv4", IPv4>, Zfb::Alt<"IPv6", IPv6>> {
@@ -2803,7 +2803,7 @@ O load(const ZuBSpan &bytes, Args &&...args) {
 
 } // Zfb
 
-Zfb::IP Zfb_Fmt(ZiIP *);
+Zfb::IP ZfbFmt(ZiIP *);
 Zfb::IPMap ZfbTransform(ZiIP *);
 inline ZuCSpan ZfVFieldTypeID(ZiIP *) { return "IP"; }
 

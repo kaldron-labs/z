@@ -29,7 +29,7 @@ constexpr ZdbSagaPhase ShortSaga::phases[] = {
 
 ZfStruct(, (ShortSaga, FB),
   (orderID, (Ctor<0>),		UInt64));
-Zfb::AsTable<"zdbtest.fbs.ShortSaga"> Zfb_Fmt(ShortSaga *);
+Zfb::AsTable<"zdbtest.fbs.ShortSaga"> ZfbFmt(ShortSaga *);
 
 ZmRef<ZdbAnySaga> shortSaga(uint64_t orderID_) {
   return new ShortSaga{ZuMv(orderID_)};

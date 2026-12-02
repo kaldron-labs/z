@@ -73,7 +73,7 @@ constexpr ZdbSagaPhase SessionCleanupSaga::phases[] = {
 ZfStruct(, (SessionCleanupSaga, FB),
   (sessions,	(Ctor<0>),	UDT),
   (updated,	(Ctor<1>),	Int64));
-Zfb::AsTable<"Zum.fbs.SessionCleanup"> Zfb_Fmt(SessionCleanupSaga *);
+Zfb::AsTable<"Zum.fbs.SessionCleanup"> ZfbFmt(SessionCleanupSaga *);
 
 SessionCleanupSaga::~SessionCleanupSaga() = default;
 

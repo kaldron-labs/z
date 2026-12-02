@@ -51,13 +51,13 @@ ZfStruct(, (Account, FB),
   (id,		(Ctor<0>, Keys<0>),	UInt64),
   (balance,	(Ctor<1>, Mutable),	Int64));
 
-Zfb::AsTable<"zdbsaga.fbs.Account"> Zfb_Fmt(Account *);
+Zfb::AsTable<"zdbsaga.fbs.Account"> ZfbFmt(Account *);
 ZfStructImpl(Account);
 ZfStructImpl(Account, FB);
 
 ZtEnumNS(, TransferStatus, int8_t, Pending, Complete);
 namespace TransferStatus {
-  Zfb::AsEnum<"zdbsaga.fbs.TransferStatus"> Zfb_Fmt(Map *);
+  Zfb::AsEnum<"zdbsaga.fbs.TransferStatus"> ZfbFmt(Map *);
 }
 ZtEnumImplNS(TransferStatus);
 
@@ -80,7 +80,7 @@ ZfStruct(, (Transfer, FB),
   (amount,	(Ctor<3>),					Int64),
   (status,	(Ctor<4>, Enum<TransferStatus::Map>, Mutable),	Int8));
 
-Zfb::AsTable<"zdbsaga.fbs.Transfer"> Zfb_Fmt(Transfer *);
+Zfb::AsTable<"zdbsaga.fbs.Transfer"> ZfbFmt(Transfer *);
 ZfStructImpl(Transfer);
 ZfStructImpl(Transfer, FB);
 
@@ -195,7 +195,7 @@ ZfStruct(, (BalanceTransfer, FB),
   (toID,	(Ctor<2>),	UInt64),
   (amount,	(Ctor<3>),	Int64));
 
-Zfb::AsTable<"zdbsaga.fbs.BalanceTransfer"> Zfb_Fmt(BalanceTransfer *);
+Zfb::AsTable<"zdbsaga.fbs.BalanceTransfer"> ZfbFmt(BalanceTransfer *);
 ZfStructImpl(BalanceTransfer);
 ZfStructImpl(BalanceTransfer, FB);
 

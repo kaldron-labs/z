@@ -101,7 +101,7 @@ ZfStruct(ZdbAPI, (SagaData, FB),
   (data,	(Ctor<3>),		Bytes),
   (deadline,	(Ctor<4>),		Time));
 
-Zfb::AsTable<"Zdb_.fbs.SagaData"> Zfb_Fmt(SagaData *);
+Zfb::AsTable<"Zdb_.fbs.SagaData"> ZfbFmt(SagaData *);
 
 struct SagaStep {
   SagaType	type;
@@ -121,14 +121,14 @@ ZfStruct(ZdbAPI, (SagaStep, FB),
   (shard,	(Ctor<3>),		UInt8),
   (un,		(Ctor<4>),		UInt64));
 
-Zfb::AsTable<"Zdb_.fbs.SagaStep"> Zfb_Fmt(SagaStep *);
+Zfb::AsTable<"Zdb_.fbs.SagaStep"> ZfbFmt(SagaStep *);
 
 ZtEnumNS(ZdbAPI, SagaOp, int8_t,
   Invalid,
   Insert,
   Update,
   Delete);
-namespace SagaOp { Zfb::AsEnum<"Zdb_.fbs.SagaOp"> Zfb_Fmt(Map *); }
+namespace SagaOp { Zfb::AsEnum<"Zdb_.fbs.SagaOp"> ZfbFmt(Map *); }
 
 struct SagaTypePhase {
   SagaType	type;
@@ -145,7 +145,7 @@ ZfStruct(ZdbAPI, (SagaTypePhase, FB),
   (op,		(Ctor<3>, Enum<SagaOp::Map>),	Int8),
   (repeat,	(Ctor<4>),			Bool));
 
-Zfb::AsTable<"Zdb_.fbs.SagaTypePhase"> Zfb_Fmt(SagaTypePhase *);
+Zfb::AsTable<"Zdb_.fbs.SagaTypePhase"> ZfbFmt(SagaTypePhase *);
 
 ZuDerive(SagaRecoveryFn,
   (ZmFn<void(), ZmFnHeapID<"Zdb.Saga.RecoveryFn">>));

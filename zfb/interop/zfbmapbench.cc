@@ -33,8 +33,8 @@ ZuDerive(Hash, Hash_);
 ZuDerive(Tree, (ZmRBTreeKV<int, int, ZmRBTreeHeapID<"zfbmapbench.Tree">>));
 using Fmt = Zfb::AsMap<"maps.IntMap", ZfFieldTC::Int32, ZfFieldTC::Int32,
   ZuTypeList<>, ZuTypeList<ZuFieldProp::Deflt<-11>>>;
-Fmt Zfb_Fmt(Hash *);
-Fmt Zfb_Fmt(Tree *);
+Fmt ZfbFmt(Hash *);
+Fmt ZfbFmt(Tree *);
 
 using Offsets = ZtArray<flatbuffers::Offset<maps::IntMapEntry>,
   ZtArrayHeapID<"zfbmapbench.Offsets">>;

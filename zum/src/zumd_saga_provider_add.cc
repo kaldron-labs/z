@@ -86,7 +86,7 @@ ZfStruct(, (ProviderAddSaga, FB),
   (values,	(Ctor<1>),	UDT),
   (updated,	(Ctor<2>),	Int64),
   (request,	(Ctor<3>),	UDT));
-Zfb::AsTable<"Zum.fbs.ProviderAdd"> Zfb_Fmt(ProviderAddSaga *);
+Zfb::AsTable<"Zum.fbs.ProviderAdd"> ZfbFmt(ProviderAddSaga *);
 
 Provider ProviderAddSaga::result() const
 {

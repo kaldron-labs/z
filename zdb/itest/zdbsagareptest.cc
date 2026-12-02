@@ -29,7 +29,7 @@ struct PolicySmall {
 ZfStruct(, (PolicySmall, FB),
   (id, (Ctor<0>, Keys<0>), UInt32), (value, (Ctor<1>), String));
 PolicyTable<PolicySmall> *ZdbTableType(PolicySmall *);
-Zfb::AsTable<"zdbtest.PolicySmall"> Zfb_Fmt(PolicySmall *);
+Zfb::AsTable<"zdbtest.PolicySmall"> ZfbFmt(PolicySmall *);
 
 struct PolicyLarge {
   uint64_t	id;
@@ -40,7 +40,7 @@ struct PolicyLarge {
 ZfStruct(, (PolicyLarge, FB),
   (id, (Ctor<0>, Keys<0>), UInt64), (value, (Ctor<1>), String));
 PolicyTable<PolicyLarge> *ZdbTableType(PolicyLarge *);
-Zfb::AsTable<"zdbtest.PolicyLarge"> Zfb_Fmt(PolicyLarge *);
+Zfb::AsTable<"zdbtest.PolicyLarge"> ZfbFmt(PolicyLarge *);
 
 struct PolicyDB : public Zdb {
   ZmSemaphore	*up = nullptr;
@@ -132,7 +132,7 @@ constexpr ZdbSagaPhase LiveSaga::phases[] = {
 
 ZfStruct(, (LiveSaga, FB),
   (orderID, (Ctor<0>),		UInt64));
-Zfb::AsTable<"zdbtest.fbs.LiveSaga"> Zfb_Fmt(LiveSaga *);
+Zfb::AsTable<"zdbtest.fbs.LiveSaga"> ZfbFmt(LiveSaga *);
 
 Zdb_::SagaDef liveSagaDef() { return LiveSaga::def(); }
 

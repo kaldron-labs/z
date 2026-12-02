@@ -89,7 +89,7 @@ ZfStruct(, (GrantCleanupSaga, FB),
   (grants,	(Ctor<0>),	UDT),
   (updated,	(Ctor<1>),	Int64),
   (request,	(Ctor<2>),	UDT));
-Zfb::AsTable<"Zum.fbs.GrantCleanup"> Zfb_Fmt(GrantCleanupSaga *);
+Zfb::AsTable<"Zum.fbs.GrantCleanup"> ZfbFmt(GrantCleanupSaga *);
 
 
 GrantCleanupSaga::~GrantCleanupSaga() = default;

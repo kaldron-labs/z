@@ -101,7 +101,7 @@ ZfStruct(, (KeyRetireSaga, FB),
   (retireAfter,	(Ctor<2>),	Int64),
   (updated,	(Ctor<3>),	Int64),
   (request,	(Ctor<4>),	UDT));
-Zfb::AsTable<"Zum.fbs.KeyRetire"> Zfb_Fmt(KeyRetireSaga *);
+Zfb::AsTable<"Zum.fbs.KeyRetire"> ZfbFmt(KeyRetireSaga *);
 
 unsigned KeyRetireSaga::recordError(const SignKey &item) const
 {

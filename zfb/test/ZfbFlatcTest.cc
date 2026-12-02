@@ -230,7 +230,7 @@ static void syntax()
   ZuCheck(invalid("enum E:byte { T }"));
   ZuCheck(invalid("enum E:byte { Map }"));
   ZuCheck(invalid("enum E:byte { lookup }"));
-  ZuCheck(invalid("enum E:byte { Zfb_Fmt }"));
+  ZuCheck(invalid("enum E:byte { ZfbFmt }"));
   ZuCheck(invalid("enum E:uint (bit_flags) { Flag_ }"));
   ZuCheck(invalid("enum E:uint (bit_flags) { AbcdefghijklmnopqrstuvwxyzAB }"));
   Schema files;

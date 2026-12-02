@@ -132,7 +132,7 @@ ZfStruct(, (CredEditSaga, FB),
   (request,	(Ctor<4>),			UDT),
   (stateOnly,	(Ctor<5>),			Bool),
   (state,	(Ctor<6>, Enum<State::Map>),	Int8));
-Zfb::AsTable<"Zum.fbs.CredEdit"> Zfb_Fmt(CredEditSaga *);
+Zfb::AsTable<"Zum.fbs.CredEdit"> ZfbFmt(CredEditSaga *);
 
 unsigned CredEditSaga::credError(const Cred &item) const
 {

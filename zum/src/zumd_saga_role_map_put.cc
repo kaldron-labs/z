@@ -107,7 +107,7 @@ ZfStruct(ZumAPI, (RoleMapPutSaga, FB),
   (ifNoneMatch,	(Ctor<4>),	String),
   (updated,	(Ctor<5>),	Int64),
   (request,	(Ctor<6>),	UDT));
-Zfb::AsTable<"Zum.fbs.RoleMapPut"> Zfb_Fmt(RoleMapPutSaga *);
+Zfb::AsTable<"Zum.fbs.RoleMapPut"> ZfbFmt(RoleMapPutSaga *);
 
 unsigned RoleMapPutSaga::appError(const App &item) const
 {

@@ -296,7 +296,7 @@ ZfStruct(, (AppEnrollmentSaga, FB),
   (catalogPublishOp,	(Ctor<8>),	UInt32),
   (operationQueryOp,	(Ctor<9>),	UInt32),
   (request,		(Ctor<10>),	UDT));
-Zfb::AsTable<"Zum.fbs.AppEnrollment"> Zfb_Fmt(AppEnrollmentSaga *);
+Zfb::AsTable<"Zum.fbs.AppEnrollment"> ZfbFmt(AppEnrollmentSaga *);
 
 AppEnrollmentSaga::~AppEnrollmentSaga() = default;
 

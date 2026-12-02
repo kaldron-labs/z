@@ -121,7 +121,7 @@ ZfStruct(ZumAPI, (ActionEditSaga, FB),
   (updated,	(Ctor<3>),			Int64),
   (request,	(Ctor<4>),			UDT),
   (state,	(Ctor<5>, Enum<State::Map>),	Int8));
-Zfb::AsTable<"Zum.fbs.ActionEdit"> Zfb_Fmt(ActionEditSaga *);
+Zfb::AsTable<"Zum.fbs.ActionEdit"> ZfbFmt(ActionEditSaga *);
 
 unsigned ActionEditSaga::appError(const App &item) const
 {

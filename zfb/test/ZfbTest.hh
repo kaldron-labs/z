@@ -66,7 +66,7 @@ ZfStruct(, (Row, FB),
   (values,,		Int128Vec),
   (bytes,,		BytesVec),
   (packed,,		UDT));
-Zfb::AsTable<"test.Values"> Zfb_Fmt(Row *);
+Zfb::AsTable<"test.Values"> ZfbFmt(Row *);
 
 ZuAssert(Zfb::As<Zfb::Values::Int128>::template Handler<Zfb::Values::Int128>::Size == 16);
 ZuAssert(Zfb::As<Zfb::Values::UInt128>::template Handler<Zfb::Values::UInt128>::Size == 16);
@@ -87,7 +87,7 @@ ZfStruct(, (Bitmaps, FB),
   (dynamic,	(Keys<0>),	UDT),
   (hw,		(Keys<0>),	UDT),
   (bytes,	(Keys<0>),	BytesVec));
-Zfb::AsTable<"test.Bitmaps"> Zfb_Fmt(Bitmaps *);
+Zfb::AsTable<"test.Bitmaps"> ZfbFmt(Bitmaps *);
 
 } // ValueTest
 
@@ -95,22 +95,22 @@ namespace UnionTest {
 
 struct Record { unsigned value; };
 ZfStruct(, (Record, FB), (value, (Ctor<0>, Deflt<0>), UInt32));
-Zfb::AsTable<"test.Record"> Zfb_Fmt(Record *);
+Zfb::AsTable<"test.Record"> ZfbFmt(Record *);
 struct Empty { };
 ZfStruct(, (Empty, FB));
-Zfb::AsTable<"test.Empty"> Zfb_Fmt(Empty *);
+Zfb::AsTable<"test.Empty"> ZfbFmt(Empty *);
 struct Point { int value; };
 ZfStruct(, (Point, FB), (value, (Ctor<0>, Deflt<0>), Int32));
-Zfb::AsStruct<"test.Point"> Zfb_Fmt(Point *);
+Zfb::AsStruct<"test.Point"> ZfbFmt(Point *);
 ZuDerive(Body, (ZuUnion<void, Record, Record, Empty, Point>));
 Zfb::AsUnion<"test.Body", Zfb::Alt<"Replication", Record>,
   Zfb::Alt<"Recovery", Record>, Zfb::Alt<"Empty", Empty>,
-  Zfb::Alt<"Point", Point>> Zfb_Fmt(Body *);
+  Zfb::Alt<"Point", Point>> ZfbFmt(Body *);
 struct Message { unsigned seq; Body body; };
 ZfStruct(, (Message, FB),
   (seq,		(Ctor<0>, Deflt<0>),	UInt32),
   (body,	(Ctor<1>),		UDT));
-Zfb::AsTable<"test.Message"> Zfb_Fmt(Message *);
+Zfb::AsTable<"test.Message"> ZfbFmt(Message *);
 ZuAssert(Zfb::As<Message>::template Handler<Message>::N == 3);
 ZuAssert(Zfb::As<Message>::template Handler<Message>::id<ZfField(Message, body)>() == 2);
 
@@ -120,13 +120,13 @@ namespace StreamTest {
 
 struct Stamp { uint64_t value; };
 ZfStruct(, (Stamp, FB), (value, (Ctor<0>, FB::Align<16>), UInt64));
-Zfb::AsStruct<"test.Stamp"> Zfb_Fmt(Stamp *);
+Zfb::AsStruct<"test.Stamp"> ZfbFmt(Stamp *);
 struct Row { unsigned seq; Stamp stamp; ZuBSpan bytes; };
 ZfStruct(, (Row, FB),
   (seq,		(Ctor<0>, Deflt<7>),			UInt32),
   (stamp,	(Ctor<1>),				UDT),
   (bytes,	(Ctor<2>, Required, FB::Align<32>),	Bytes));
-Zfb::AsTable<"test.Row"> Zfb_Fmt(Row *);
+Zfb::AsTable<"test.Row"> ZfbFmt(Row *);
 ZuStructReflect(Row, ZuFacet::Prefixed, ZuFacet::FB);
 ZuStructReflect(Stamp, ZuFacet::Prefixed, ZuFacet::FB);
 ZfStructRender(, Row, Wire,
@@ -141,7 +141,7 @@ ZfStruct(, (Batch, FB),
   (rows,,	UDT),
   (names,,	StringVec),
   (stamps,,	UDT));
-Zfb::AsTable<"test.Batch"> Zfb_Fmt(Batch *);
+Zfb::AsTable<"test.Batch"> ZfbFmt(Batch *);
 
 ZuDerive(Text, (ZtString<ZtStringHeapID<"ZfbTest.Stream.Text">>));
 struct Stream {

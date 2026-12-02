@@ -38,7 +38,7 @@ constexpr ZdbSagaPhase SagaA::phases[] = {
 
 ZfStruct(, (SagaA, FB),
   (value, (Ctor<0>),		UInt64));
-Zfb::AsTable<"zdbtest.fbs.SagaA"> Zfb_Fmt(SagaA *);
+Zfb::AsTable<"zdbtest.fbs.SagaA"> ZfbFmt(SagaA *);
 
 static ZmAtomic<unsigned> destroyed = 0;
 SagaA::~SagaA() { ++destroyed; }

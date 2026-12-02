@@ -16,7 +16,7 @@ ZfStruct(, (KeyBindingArgs, FB),
   (afterCheck,		(Ctor<2>),	Bytes),
   (beforePending,	(Ctor<3>),	Bytes),
   (afterPending,		(Ctor<4>),	Bytes));
-Zfb::AsTable<"Zum.fbs.KeyBinding"> Zfb_Fmt(KeyBindingArgs *);
+Zfb::AsTable<"Zum.fbs.KeyBinding"> ZfbFmt(KeyBindingArgs *);
 }
 
 static void keys()

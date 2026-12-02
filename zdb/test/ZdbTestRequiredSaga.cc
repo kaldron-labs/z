@@ -32,7 +32,7 @@ constexpr ZdbSagaPhase RequiredSaga::phases[] = {
 };
 
 ZfStruct(, (RequiredSaga, FB), (name, (Ctor<0>, Required), String));
-Zfb::AsTable<"zdbtest.fbs.RequiredSaga"> Zfb_Fmt(RequiredSaga *);
+Zfb::AsTable<"zdbtest.fbs.RequiredSaga"> ZfbFmt(RequiredSaga *);
 
 ZmRef<ZdbAnySaga> requiredSaga(const char * name_) {
   return new RequiredSaga{ZuMv(name_)};

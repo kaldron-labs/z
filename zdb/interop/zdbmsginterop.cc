@@ -25,7 +25,7 @@ namespace C = Zdb_::fbs;
 
 struct Row { unsigned id; };
 ZfStruct(, (Row, FB), (id, (Deflt<0>), UInt32));
-Zfb::AsTable<"test.Row"> Zfb_Fmt(Row *);
+Zfb::AsTable<"test.Row"> ZfbFmt(Row *);
 enum { RowAlign = Zfb::BufferAlign<Row>::N > Zfb::BufferAlign<M::Root>::N ?
   Zfb::BufferAlign<Row>::N : Zfb::BufferAlign<M::Root>::N };
 ZuDerive(Text, (ZtString<ZtStringHeapID<"zdbmsginterop.Text">>));
@@ -210,7 +210,7 @@ ZfStruct(, (ReadRecord, FB),
   (vn,		(Ctor<3>, Deflt<0>),	Int64),
   (shard,	(Ctor<4>, Deflt<0>),	UInt8),
   (data,	(Ctor<5>),		Bytes));
-Zfb::AsTable<"bench.ReadRecord"> Zfb_Fmt(ReadRecord *);
+Zfb::AsTable<"bench.ReadRecord"> ZfbFmt(ReadRecord *);
 
 static uint64_t allocations()
 {

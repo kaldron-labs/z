@@ -26,7 +26,7 @@ using namespace ZuTestUtil;
 
 struct AlignedRow { ZuBSpan data; };
 ZfStruct(, (AlignedRow, FB), (data, (FB::Align<32>), Bytes));
-Zfb::AsTable<"test.AlignedRow"> Zfb_Fmt(AlignedRow *);
+Zfb::AsTable<"test.AlignedRow"> ZfbFmt(AlignedRow *);
 
 struct FloatRow {
   float real;
@@ -37,7 +37,7 @@ ZfStruct(, (FloatRow, FB),
   (real, (Ctor<0>, Deflt<1.5>), Float),
   (values, (Ctor<1>), FloatVec),
   (names, (Ctor<2>), CStringVec));
-Zfb::AsTable<"test.FloatRow"> Zfb_Fmt(FloatRow *);
+Zfb::AsTable<"test.FloatRow"> ZfbFmt(FloatRow *);
 
 struct BoundRow {
   ZuCSpan text;
@@ -47,7 +47,7 @@ struct BoundRow {
 };
 ZfStruct(, (BoundRow, FB),
   (text,, String), (bytes,, Bytes), (a,, Int8Vec), (b,, Int8Vec));
-Zfb::AsTable<"test.BoundRow"> Zfb_Fmt(BoundRow *);
+Zfb::AsTable<"test.BoundRow"> ZfbFmt(BoundRow *);
 
 static void paramPlanning()
 {

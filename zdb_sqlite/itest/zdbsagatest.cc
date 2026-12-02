@@ -137,7 +137,7 @@ constexpr ZdbSagaPhase LiveSaga::phases[] = {
 
 ZfStruct(, (LiveSaga, FB),
   (orderID, (Ctor<0>),		UInt64));
-Zfb::AsTable<"zdbtest.fbs.LiveSaga"> Zfb_Fmt(LiveSaga *);
+Zfb::AsTable<"zdbtest.fbs.LiveSaga"> ZfbFmt(LiveSaga *);
 
 struct BatchSaga : public ZmHeap<BatchSaga>, public ZdbSaga<BatchSaga, SagaDB> {
 friend inline ZuStringT<"Zdb.Store.BatchSaga"> ZmHeapID(BatchSaga *);
@@ -231,7 +231,7 @@ constexpr ZdbSagaPhase BatchSaga::phases[] = {
 ZfStruct(, (BatchSaga, FB),
   (ids,		(Ctor<0>),	UInt64Vec),
   (failAt,	(Ctor<1>),	UInt32));
-Zfb::AsTable<"zdbtest.fbs.BatchSaga"> Zfb_Fmt(BatchSaga *);
+Zfb::AsTable<"zdbtest.fbs.BatchSaga"> ZfbFmt(BatchSaga *);
 
 Zdb_::SagaDef liveSagaDef() {
   return LiveSaga::def();

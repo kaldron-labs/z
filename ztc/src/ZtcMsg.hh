@@ -46,7 +46,7 @@ inline constexpr char Protocol[] = "ztc";
 
 struct Shutdown { };
 ZfStruct(ZtcAPI, (Shutdown, FB));
-Zfb::AsTable<"Ztc.fbs.Shutdown"> Zfb_Fmt(Shutdown *);
+Zfb::AsTable<"Ztc.fbs.Shutdown"> ZfbFmt(Shutdown *);
 
 namespace TelemetryBody {
   enum {
@@ -75,7 +75,7 @@ Zfb::AsUnion<"Ztc.fbs.TelemetryBody",
   Zfb::Alt<"DBTableTelemetry", DBTableTelemetry>,
   Zfb::Alt<"AppTelemetry", AppTelemetry>,
   Zfb::Alt<"Shutdown", Shutdown>,
-  Zfb::Alt<"AlertTelemetry", AlertTelemetry>> Zfb_Fmt(TelemetryValue *);
+  Zfb::Alt<"AlertTelemetry", AlertTelemetry>> ZfbFmt(TelemetryValue *);
 struct Telemetry {
   ZuCSpan id;
   uint64_t seqNo;
@@ -85,17 +85,17 @@ ZfStruct(ZtcAPI, (Telemetry, FB),
   (id,,				String),
   (seqNo,	(Deflt<0>),	UInt64),
   (value,,			UDT));
-Zfb::AsTable<"Ztc.fbs.Telemetry"> Zfb_Fmt(Telemetry *);
+Zfb::AsTable<"Ztc.fbs.Telemetry"> ZfbFmt(Telemetry *);
 
 namespace Body { enum { None, Request, Ack, Telemetry, EOS, Error }; }
 ZuDerive(BodyValue, (ZuUnion<void, Request, Ack, Telemetry, EOS, Error>));
 Zfb::AsUnion<"Ztc.fbs.Body",
   Zfb::Alt<"Request", Request>, Zfb::Alt<"Ack", Ack>,
   Zfb::Alt<"Telemetry", Telemetry>, Zfb::Alt<"EOS", EOS>,
-  Zfb::Alt<"Error", Error>> Zfb_Fmt(BodyValue *);
+  Zfb::Alt<"Error", Error>> ZfbFmt(BodyValue *);
 struct Payload { BodyValue body; };
 ZfStruct(ZtcAPI, (Payload, FB), (body,, UDT));
-Zfb::AsTable<"Ztc.fbs.Payload"> Zfb_Fmt(Payload *);
+Zfb::AsTable<"Ztc.fbs.Payload"> ZfbFmt(Payload *);
 struct Msg {
   ZuBSpan data;
   uint64_t subID;
@@ -107,7 +107,7 @@ ZfStruct(ZtcAPI, (Msg, FB),
   (subID,	(Deflt<0>),	UInt64),
   (deviceID,,			String),
   (agentGen,	(Deflt<0>),	UInt64));
-Zfb::AsTable<"Ztc.fbs.Msg"> Zfb_Fmt(Msg *);
+Zfb::AsTable<"Ztc.fbs.Msg"> ZfbFmt(Msg *);
 using MsgView = Zfb::View<Msg>;
 using TelemetryView = Zfb::View<Telemetry>;
 using Builder = Zfb::IOBuilder<Zfb::BufferAlign<Payload>::N>;

@@ -27,7 +27,7 @@ ZfStruct(, (Record, FB),
   (value, (Ctor<0>), UInt32),
   (name,  (Ctor<1>), String));
 
-Zfb::AsTable<"example.Record"> Zfb_Fmt(Record *);
+Zfb::AsTable<"example.Record"> ZfbFmt(Record *);
 ```
 
 The default facet is `ZuFacet::FB`; declare it with
@@ -120,7 +120,7 @@ Map formatting is selected through ADL, using the same container interface as
 and `add`, `del`, and `clean`. The format declaration is:
 
 ```cpp
-Zfb::AsMap<Name, KeyCode, ValCode, KeyProps, ValProps> Zfb_Fmt(Container *);
+Zfb::AsMap<Name, KeyCode, ValCode, KeyProps, ValProps> ZfbFmt(Container *);
 ```
 
 `Name` is the qualified root-adapter name; the entry table appends `Entry`.
@@ -134,11 +134,11 @@ For example, an application can choose a value tree:
 ZuDerive(Counts, (ZmRBTreeKV<unsigned, ZtString<>,
   ZmRBTreeHeapID<"example.Counts">>));
 Zfb::AsMap<"example.Counts", ZfFieldTC::UInt32, ZfFieldTC::String>
-  Zfb_Fmt(Counts *);
+  ZfbFmt(Counts *);
 
 struct Row { Counts counts; };
 ZfStruct(, (Row, FB), (counts,, UDT));
-Zfb::AsTable<"example.Row"> Zfb_Fmt(Row *);
+Zfb::AsTable<"example.Row"> ZfbFmt(Row *);
 ```
 
 Its wire shapes are:

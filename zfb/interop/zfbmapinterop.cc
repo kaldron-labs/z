@@ -31,11 +31,11 @@ friend inline ZuStringT<"zfbmapinterop.Ints.Obj"> ZmHeapID(Ints_ *);
 
 ZuDerive(Ints, Ints_);
 Zfb::AsMap<"maps.IntMap", ZfFieldTC::Int32, ZfFieldTC::Int32,
-  ZuTypeList<>, ZuTypeList<ZuFieldProp::Deflt<-11>>> Zfb_Fmt(Ints *);
+  ZuTypeList<>, ZuTypeList<ZuFieldProp::Deflt<-11>>> ZfbFmt(Ints *);
 ZuDerive(TextString, (ZtString<ZtStringHeapID<"zfbmapinterop.Text">>));
 ZuDerive(Texts, (ZmRBTreeKV<TextString, TextString,
   ZmRBTreeHeapID<"zfbmapinterop.Texts">>));
-Zfb::AsMap<"maps.TextMap", ZfFieldTC::String, ZfFieldTC::String> Zfb_Fmt(Texts *);
+Zfb::AsMap<"maps.TextMap", ZfFieldTC::String, ZfFieldTC::String> ZfbFmt(Texts *);
 
 struct Item_ : public ZmHeap<Item_> {
 friend inline ZuStringT<"zfbmapinterop.Item"> ZmHeapID(Item_ *);
@@ -47,17 +47,17 @@ friend inline ZuStringT<"zfbmapinterop.Item"> ZmHeapID(Item_ *);
 
 ZuDerive(Item, Item_);
 ZfStruct(, (Item, FB), (value, (Ctor<0>, Deflt<17>), Int32));
-Zfb::AsTable<"maps.Item"> Zfb_Fmt(Item *);
+Zfb::AsTable<"maps.Item"> ZfbFmt(Item *);
 ZuDerive(Inner, (ZmRBTreeKV<unsigned, ZuPtr<Item>,
   ZmRBTreeHeapID<"zfbmapinterop.Inner">>));
-Zfb::AsMap<"maps.InnerMap", ZfFieldTC::UInt32, ZfFieldTC::UDT> Zfb_Fmt(Inner *);
+Zfb::AsMap<"maps.InnerMap", ZfFieldTC::UInt32, ZfFieldTC::UDT> ZfbFmt(Inner *);
 ZuDerive(Outer, (ZmRBTreeKV<int64_t, Inner,
   ZmRBTreeHeapID<"zfbmapinterop.Outer">>));
-Zfb::AsMap<"maps.OuterMap", ZfFieldTC::Int64, ZfFieldTC::UDT> Zfb_Fmt(Outer *);
+Zfb::AsMap<"maps.OuterMap", ZfFieldTC::Int64, ZfFieldTC::UDT> ZfbFmt(Outer *);
 struct Row { ZmRef<Ints> ints; Texts texts; Outer nested; };
 ZfStruct(, (Row, FB),
   (ints, (Mutable), UDT), (texts, (Mutable), UDT), (nested, (Mutable), UDT));
-Zfb::AsTable<"maps.Row"> Zfb_Fmt(Row *);
+Zfb::AsTable<"maps.Row"> ZfbFmt(Row *);
 
 } // Native
 

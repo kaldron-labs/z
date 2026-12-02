@@ -83,7 +83,7 @@ constexpr ZdbSagaPhase SSFDeliveryAddSaga::phases[] = {
 
 ZfStruct(, (SSFDeliveryAddSaga, FB),
   (delivery, (Ctor<0>),		UDT));
-Zfb::AsTable<"Zum.fbs.SSFDeliveryAdd"> Zfb_Fmt(SSFDeliveryAddSaga *);
+Zfb::AsTable<"Zum.fbs.SSFDeliveryAdd"> ZfbFmt(SSFDeliveryAddSaga *);
 
 SSFDeliveryAddSaga::~SSFDeliveryAddSaga() = default;
 

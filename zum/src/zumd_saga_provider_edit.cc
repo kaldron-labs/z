@@ -95,7 +95,7 @@ ZfStruct(, (ProviderEditSaga, FB),
   (stateOnly,	(Ctor<6>),			Bool),
   (state,	(Ctor<7>, Enum<State::Map>),	Int8),
   (fields,	(Ctor<3>),			UInt8));
-Zfb::AsTable<"Zum.fbs.ProviderEdit"> Zfb_Fmt(ProviderEditSaga *);
+Zfb::AsTable<"Zum.fbs.ProviderEdit"> ZfbFmt(ProviderEditSaga *);
 
 void ProviderEditSaga::edit(Provider &item) const
 {

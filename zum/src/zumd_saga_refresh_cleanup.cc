@@ -70,7 +70,7 @@ constexpr ZdbSagaPhase RefreshCleanupSaga::phases[] = {
 ZfStruct(, (RefreshCleanupSaga, FB),
   (refreshes,	(Ctor<0>),	UDT),
   (updated,	(Ctor<1>),	Int64));
-Zfb::AsTable<"Zum.fbs.RefreshCleanup"> Zfb_Fmt(RefreshCleanupSaga *);
+Zfb::AsTable<"Zum.fbs.RefreshCleanup"> ZfbFmt(RefreshCleanupSaga *);
 
 
 RefreshCleanupSaga::~RefreshCleanupSaga() = default;

@@ -91,7 +91,7 @@ ZfStruct(, (ClientAccessStateSaga, FB),
   (updated,	(Ctor<2>),			Int64),
   (request,	(Ctor<3>),			UDT),
   (state,	(Ctor<4>, Enum<State::Map>),	Int8));
-Zfb::AsTable<"Zum.fbs.ClientAccessState"> Zfb_Fmt(ClientAccessStateSaga *);
+Zfb::AsTable<"Zum.fbs.ClientAccessState"> ZfbFmt(ClientAccessStateSaga *);
 
 unsigned ClientAccessStateSaga::recordError(const ClientAccess &item) const
 {

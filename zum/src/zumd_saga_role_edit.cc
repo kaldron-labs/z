@@ -146,7 +146,7 @@ ZfStruct(ZumAPI, (RoleEditSaga, FB),
   (kind,	(Ctor<6>),			Int8),
   (label,	(Ctor<7>),			String),
   (state,	(Ctor<8>, Enum<State::Map>),	Int8));
-Zfb::AsTable<"Zum.fbs.RoleEdit"> Zfb_Fmt(RoleEditSaga *);
+Zfb::AsTable<"Zum.fbs.RoleEdit"> ZfbFmt(RoleEditSaga *);
 
 unsigned RoleEditSaga::appError(const App &item) const
 {

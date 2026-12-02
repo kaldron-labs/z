@@ -27,21 +27,21 @@ friend inline ZuStringT<ID + ".Obj"_z> ZmHeapID(Hash_ *);
 
 ZuDerive(Hash, (Hash_<int, int, "ZfbMapTest.Hash">));
 ZuDerive(Tree, (ZmRBTreeKV<int, int, ZmRBTreeHeapID<"ZfbMapTest.Tree">>));
-Zfb::AsMap<"test.IntMap", ZfFieldTC::Int32, ZfFieldTC::Int32> Zfb_Fmt(Hash *);
-Zfb::AsMap<"test.IntMap", ZfFieldTC::Int32, ZfFieldTC::Int32> Zfb_Fmt(Tree *);
+Zfb::AsMap<"test.IntMap", ZfFieldTC::Int32, ZfFieldTC::Int32> ZfbFmt(Hash *);
+Zfb::AsMap<"test.IntMap", ZfFieldTC::Int32, ZfFieldTC::Int32> ZfbFmt(Tree *);
 ZuDerive(Strings, (Hash_<ZtString<>, ZtString<>, "ZfbMapTest.Text">));
-Zfb::AsMap<"test.TextMap", ZfFieldTC::String, ZfFieldTC::String> Zfb_Fmt(Strings *);
+Zfb::AsMap<"test.TextMap", ZfFieldTC::String, ZfFieldTC::String> ZfbFmt(Strings *);
 using AltText = ZtString<ZtStringHeapID<"ZfbMapTest.AltText">>;
 ZuDerive(AltStrings, (ZmRBTreeKV<AltText, AltText,
   ZmRBTreeHeapID<"ZfbMapTest.AltStrings">>));
-Zfb::AsMap<"test.TextMap", ZfFieldTC::String, ZfFieldTC::String> Zfb_Fmt(AltStrings *);
+Zfb::AsMap<"test.TextMap", ZfFieldTC::String, ZfFieldTC::String> ZfbFmt(AltStrings *);
 struct Shared { ZmRef<Strings> hash; AltStrings tree; };
 ZfStruct(, (Shared, FB), (hash, (Mutable), UDT), (tree, (Mutable), UDT));
-Zfb::AsTable<"test.SharedMaps"> Zfb_Fmt(Shared *);
+Zfb::AsTable<"test.SharedMaps"> ZfbFmt(Shared *);
 
 struct Row { ZmRef<Hash> map; Tree tree; };
 ZfStruct(, (Row, FB), (map, (Mutable), UDT), (tree, (Mutable), UDT));
-Zfb::AsTable<"test.MapRow"> Zfb_Fmt(Row *);
+Zfb::AsTable<"test.MapRow"> ZfbFmt(Row *);
 
 static int alive = 0;
 struct Item_ : public ZmHeap<Item_> {
@@ -59,11 +59,11 @@ ZfStruct(, (Item, FB),
   (value, (Ctor<0>, Deflt<0>), Int32),
   (omitted,, Int32));
 ZfStructRender(, Item, MapWire, value);
-Zfb::AsTable<"test.MapItem"> Zfb_Fmt(Item *);
+Zfb::AsTable<"test.MapItem"> ZfbFmt(Item *);
 ZuDerive(Raw, (Hash_<int, Item *, "ZfbMapTest.Raw">));
-Zfb::AsMap<"test.RawMap", ZfFieldTC::Int32, ZfFieldTC::UDT> Zfb_Fmt(Raw *);
+Zfb::AsMap<"test.RawMap", ZfFieldTC::Int32, ZfFieldTC::UDT> ZfbFmt(Raw *);
 ZuDerive(Owned, (ZmRBTreeKV<int, ZuPtr<Item>, ZmRBTreeHeapID<"ZfbMapTest.Owned">>));
-Zfb::AsMap<"test.OwnedMap", ZfFieldTC::Int32, ZfFieldTC::UDT> Zfb_Fmt(Owned *);
+Zfb::AsMap<"test.OwnedMap", ZfFieldTC::Int32, ZfFieldTC::UDT> ZfbFmt(Owned *);
 
 // This wrapper deliberately has no ZuPtr/ZmRef ancestry. Its pointer traits
 // and implicit adoption are the entire codec-facing contract.
@@ -88,12 +88,12 @@ private:
 ZuAssert(ZuTraits<Own>::IsPointer);
 ZuAssert((ZuIsConvertible<Item *, Own>{}));
 ZuDerive(Custom, (ZmRBTreeKV<int, Own, ZmRBTreeHeapID<"ZfbMapTest.Custom">>));
-Zfb::AsMap<"test.CustomMap", ZfFieldTC::Int32, ZfFieldTC::UDT> Zfb_Fmt(Custom *);
+Zfb::AsMap<"test.CustomMap", ZfFieldTC::Int32, ZfFieldTC::UDT> ZfbFmt(Custom *);
 
 ZuDerive(Nested, (ZmRBTreeKV<int, Tree, ZmRBTreeHeapID<"ZfbMapTest.Nested">>));
-Zfb::AsMap<"test.NestedMap", ZfFieldTC::Int32, ZfFieldTC::UDT> Zfb_Fmt(Nested *);
+Zfb::AsMap<"test.NestedMap", ZfFieldTC::Int32, ZfFieldTC::UDT> ZfbFmt(Nested *);
 ZuDerive(RefNested, (ZmRBTreeKV<int, ZmRef<Hash>, ZmRBTreeHeapID<"ZfbMapTest.RefNested">>));
-Zfb::AsMap<"test.RefNestedMap", ZfFieldTC::Int32, ZfFieldTC::UDT> Zfb_Fmt(RefNested *);
+Zfb::AsMap<"test.RefNestedMap", ZfFieldTC::Int32, ZfFieldTC::UDT> ZfbFmt(RefNested *);
 
 struct Small { int value = 0; };
 struct SmallMap {
@@ -104,15 +104,15 @@ struct SmallMap {
 };
 SmallMap ZfbTransform(Small *);
 ZuDerive(Mapped, (ZmRBTreeKV<int, Small, ZmRBTreeHeapID<"ZfbMapTest.Mapped">>));
-Zfb::AsMap<"test.MappedMap", ZfFieldTC::Int32, ZfFieldTC::UDT> Zfb_Fmt(Mapped *);
+Zfb::AsMap<"test.MappedMap", ZfFieldTC::Int32, ZfFieldTC::UDT> ZfbFmt(Mapped *);
 
 struct Variant { int value; };
 ZfStruct(, (Variant, FB), (value, (Ctor<0>, Deflt<0>), Int32));
-Zfb::AsTable<"test.MapVariant"> Zfb_Fmt(Variant *);
+Zfb::AsTable<"test.MapVariant"> ZfbFmt(Variant *);
 ZuDerive(Choice, (ZuUnion<void, Variant>));
-Zfb::AsUnion<"test.MapChoice", Zfb::Alt<"Variant", Variant>> Zfb_Fmt(Choice *);
+Zfb::AsUnion<"test.MapChoice", Zfb::Alt<"Variant", Variant>> ZfbFmt(Choice *);
 ZuDerive(Variants, (ZmRBTreeKV<int, Choice, ZmRBTreeHeapID<"ZfbMapTest.Variants">>));
-Zfb::AsMap<"test.VariantMap", ZfFieldTC::Int32, ZfFieldTC::UDT> Zfb_Fmt(Variants *);
+Zfb::AsMap<"test.VariantMap", ZfFieldTC::Int32, ZfFieldTC::UDT> ZfbFmt(Variants *);
 
 static void roundTrip()
 {

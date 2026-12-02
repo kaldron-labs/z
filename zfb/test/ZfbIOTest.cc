@@ -24,7 +24,7 @@ ZfbConfig(Prefixed, Zfb_SizePrefixed<>);
 
 struct Address { ZiIP ip; };
 ZfStruct(, (Address, FB), (ip, (Ctor<0>), UDT));
-Zfb::AsTable<"test.Address"> Zfb_Fmt(Address *);
+Zfb::AsTable<"test.Address"> ZfbFmt(Address *);
 ZuAssert(Zfb::As<Address>::template Handler<Address>::N == 2);
 ZuAssert(Zfb::As<Zfb::IPv4>::template Handler<Zfb::IPv4>::Size == 4);
 ZuAssert(Zfb::As<Zfb::IPv6>::template Handler<Zfb::IPv6>::Size == 16);
@@ -197,7 +197,7 @@ static void runtimeAlign(unsigned align)
 
 struct Message { ZuBSpan payload; };
 ZfStruct(, (Message, FB), (payload, (Required, FB::Align<32>), Bytes));
-Zfb::AsTable<"test.Message"> Zfb_Fmt(Message *);
+Zfb::AsTable<"test.Message"> ZfbFmt(Message *);
 ZuStructReflect(Message, ZuFacet::Prefixed, ZuFacet::FB);
 
 struct TxTest : public ZiTxStream<TxTest> {

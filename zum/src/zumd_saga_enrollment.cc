@@ -315,7 +315,7 @@ ZfStruct(, (EnrollmentSaga, FB),
   (precreated,		(Ctor<11>, Deflt<false>),	Bool),
   (beforeGrant,		(Ctor<12>),			UDT),
   (beforeUser,		(Ctor<13>),			UDT));
-Zfb::AsTable<"Zum.fbs.Enrollment"> Zfb_Fmt(EnrollmentSaga *);
+Zfb::AsTable<"Zum.fbs.Enrollment"> ZfbFmt(EnrollmentSaga *);
 
 EnrollmentSaga::~EnrollmentSaga() = default;
 

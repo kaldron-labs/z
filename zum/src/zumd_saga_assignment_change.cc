@@ -226,7 +226,7 @@ ZfStruct(, (AssignmentChangeSaga, FB),
   (request,		(Ctor<13>),			UDT),
   (assignRoles,		(Ctor<14>),			Bool),
   (ifMatch,		(Ctor<15>),			String));
-Zfb::AsTable<"Zum.fbs.AssignmentChange"> Zfb_Fmt(AssignmentChangeSaga *);
+Zfb::AsTable<"Zum.fbs.AssignmentChange"> ZfbFmt(AssignmentChangeSaga *);
 
 bool AssignmentChangeSaga::appValid(const App &item, bool fwd) const
 {

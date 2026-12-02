@@ -107,7 +107,7 @@ ZfStruct(, (AdminAccessPutSaga, FB),
   (ifNoneMatch,	(Ctor<4>),	String),
   (updated,	(Ctor<5>),	Int64),
   (request,	(Ctor<6>),	UDT));
-Zfb::AsTable<"Zum.fbs.AdminAccessPut"> Zfb_Fmt(AdminAccessPutSaga *);
+Zfb::AsTable<"Zum.fbs.AdminAccessPut"> ZfbFmt(AdminAccessPutSaga *);
 
 unsigned AdminAccessPutSaga::appError(const App &item) const
 {

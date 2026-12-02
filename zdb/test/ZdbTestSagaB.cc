@@ -31,7 +31,7 @@ constexpr ZdbSagaPhase SagaB::phases[] = {
 
 ZfStruct(, (SagaB, FB),
   (value, (Ctor<0>),		UInt32));
-Zfb::AsTable<"zdbtest.fbs.SagaB"> Zfb_Fmt(SagaB *);
+Zfb::AsTable<"zdbtest.fbs.SagaB"> ZfbFmt(SagaB *);
 
 ZmRef<ZdbAnySaga> sagaB(uint32_t value_) {
   return new SagaB{ZuMv(value_)};

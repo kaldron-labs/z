@@ -110,7 +110,7 @@ ZfStruct(ZumAPI, (RoleMapDeleteSaga, FB),
   (ifMatch,	(Ctor<2>),	String),
   (updated,	(Ctor<3>),	Int64),
   (request,	(Ctor<4>),	UDT));
-Zfb::AsTable<"Zum.fbs.RoleMapDelete"> Zfb_Fmt(RoleMapDeleteSaga *);
+Zfb::AsTable<"Zum.fbs.RoleMapDelete"> ZfbFmt(RoleMapDeleteSaga *);
 
 unsigned RoleMapDeleteSaga::appError(const App &item) const
 {

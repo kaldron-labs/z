@@ -46,7 +46,7 @@ ZfStruct(, (Row, FB, JSON),
   (data,	(Ctor<1>),		Bytes));
 ZfStructImpl(Row);
 ZfStructImpl(Row, FB);
-Zfb::AsTable<"bench.Row"> Zfb_Fmt(Row *);
+Zfb::AsTable<"bench.Row"> ZfbFmt(Row *);
 
 using Text = ZtString<ZtStringHeapID<"zffbiobench.Text">>;
 using Numbers = ZtArray<int64_t, ZtArrayHeapID<"zffbiobench.Numbers">>;
@@ -69,16 +69,16 @@ ZfStruct(, (Wide, FB, JSON),
   (active,	(Ctor<6>),		Bool));
 ZfStructImpl(Wide);
 ZfStructImpl(Wide, FB);
-Zfb::AsTable<"bench.Wide"> Zfb_Fmt(Wide *);
+Zfb::AsTable<"bench.Wide"> ZfbFmt(Wide *);
 
 struct Point { int64_t x, y; };
 ZfStruct(, (Point, FB),
   (x,,	Int64),
   (y,,	Int64));
-Zfb::AsStruct<"bench.Point"> Zfb_Fmt(Point *);
+Zfb::AsStruct<"bench.Point"> ZfbFmt(Point *);
 struct Child { uint64_t value; };
 ZfStruct(, (Child, FB), (value, (Deflt<0>), UInt64));
-Zfb::AsTable<"bench.Child"> Zfb_Fmt(Child *);
+Zfb::AsTable<"bench.Child"> ZfbFmt(Child *);
 struct Vectors {
   uint64_t seq;
   ZuBSpan data;
@@ -90,7 +90,7 @@ ZfStruct(, (Vectors, FB),
   (data,,			Bytes),
   (points,,			UDT),
   (children,,			UDT));
-Zfb::AsTable<"bench.Vectors"> Zfb_Fmt(Vectors *);
+Zfb::AsTable<"bench.Vectors"> ZfbFmt(Vectors *);
 
 // Row/Wide borrowed views need canonical adapters. Preserve the old
 // declaration-order emission and mapped-vector access, without retaining the

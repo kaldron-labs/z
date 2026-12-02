@@ -311,7 +311,7 @@ ZfStruct(, (CodeFamilySaga, FB),
   (beforeGrant,		(Ctor<24>),				UDT),
   (clientVersion,	(Ctor<25>),				UInt64),
   (assignmentVersion,	(Ctor<26>),				UInt64));
-Zfb::AsTable<"Zum.fbs.CodeFamily"> Zfb_Fmt(CodeFamilySaga *);
+Zfb::AsTable<"Zum.fbs.CodeFamily"> ZfbFmt(CodeFamilySaga *);
 
 CodeFamilySaga::~CodeFamilySaga() = default;
 

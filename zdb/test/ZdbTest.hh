@@ -27,7 +27,7 @@ using PolicyStorage = Zi::IOBufBuiltin<Zdb_::IOBuf,
   ZiIOBuf_Align, ZdbBuf_HeapID<T>>;
 
 ZtEnumNS(, Side, int8_t, Buy, Sell);
-namespace Side { Zfb::AsEnum<"zdbtest.fbs.Side"> Zfb_Fmt(Map *); }
+namespace Side { Zfb::AsEnum<"zdbtest.fbs.Side"> ZfbFmt(Map *); }
 
 struct Order {
   ZuCArray<32>		symbol;
@@ -56,7 +56,7 @@ ZfStruct(, (Order, FB, JSON),
   (prices,	(Ctor<6>, Mutable),				Int32Vec),
   (qtys,	(Ctor<7>, Mutable),				Int32Vec),
   (flags,	(Ctor<8>, Mutable, Deflt<"4,8,16-42"_z>),	UDT));
-Zfb::AsTable<"zdbtest.fbs.Order"> Zfb_Fmt(Order *);
+Zfb::AsTable<"zdbtest.fbs.Order"> ZfbFmt(Order *);
 
 
 ZdbTableDerive(OrderTable, Order);

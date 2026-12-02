@@ -36,13 +36,13 @@ ZfStruct(ZdbAPI, (TableState, FB),
   (table,,			String),
   (un,		(Deflt<0>),	UInt64),
   (shard,	(Deflt<0>),	UInt8));
-Zfb::AsTable<"Zdb_.fbs.TableState"> Zfb_Fmt(TableState *);
+Zfb::AsTable<"Zdb_.fbs.TableState"> ZfbFmt(TableState *);
 
 struct DBState { SN sn; ZuSpan<const TableState *> tableStates; };
 ZfStruct(ZdbAPI, (DBState, FB),
   (sn,,			UInt128),
   (tableStates,,	UDT));
-Zfb::AsTable<"Zdb_.fbs.DBState"> Zfb_Fmt(DBState *);
+Zfb::AsTable<"Zdb_.fbs.DBState"> ZfbFmt(DBState *);
 
 struct Heartbeat {
   ZuCSpan host;
@@ -54,7 +54,7 @@ ZfStruct(ZdbAPI, (Heartbeat, FB),
   (state,	(Deflt<0>),	UInt32),
   (nShards,	(Deflt<0>),	UInt32),
   (dbState,,			UDT));
-Zfb::AsTable<"Zdb_.fbs.Heartbeat"> Zfb_Fmt(Heartbeat *);
+Zfb::AsTable<"Zdb_.fbs.Heartbeat"> ZfbFmt(Heartbeat *);
 
 struct Record {
   ZuCSpan table;
@@ -71,14 +71,14 @@ ZfStruct(ZdbAPI, (Record, FB),
   (vn,		(Deflt<0>),	Int64),
   (shard,	(Deflt<0>),	UInt8),
   (data,,			Bytes));
-Zfb::AsTable<"Zdb_.fbs.Record"> Zfb_Fmt(Record *);
+Zfb::AsTable<"Zdb_.fbs.Record"> ZfbFmt(Record *);
 
 struct Commit { ZuCSpan table; UN un; Shard shard; };
 ZfStruct(ZdbAPI, (Commit, FB),
   (table,,			String),
   (un,		(Deflt<0>),	UInt64),
   (shard,	(Deflt<0>),	UInt8));
-Zfb::AsTable<"Zdb_.fbs.Commit"> Zfb_Fmt(Commit *);
+Zfb::AsTable<"Zdb_.fbs.Commit"> ZfbFmt(Commit *);
 
 // Positional tags preserve distinct replication/recovery alternatives with
 // the same payload type. The independent interop fixture checks these IDs.
@@ -86,10 +86,10 @@ namespace Tag { enum { None, Heartbeat, Replication, Recovery, Commit }; }
 ZuDerive(Body, (ZuUnion<void, Heartbeat, Record, Record, Commit>));
 Zfb::AsUnion<"Zdb_.fbs.Body",
   Zfb::Alt<"Heartbeat", Heartbeat>, Zfb::Alt<"Replication", Record>,
-  Zfb::Alt<"Recovery", Record>, Zfb::Alt<"Commit", Commit>> Zfb_Fmt(Body *);
+  Zfb::Alt<"Recovery", Record>, Zfb::Alt<"Commit", Commit>> ZfbFmt(Body *);
 struct Root { Body body; };
 ZfStruct(ZdbAPI, (Root, FB), (body,, UDT));
-Zfb::AsTable<"Zdb_.fbs.Msg"> Zfb_Fmt(Root *);
+Zfb::AsTable<"Zdb_.fbs.Msg"> ZfbFmt(Root *);
 
 using View = Zfb::View<Root>;
 using RecordView = Zfb::View<Record>;

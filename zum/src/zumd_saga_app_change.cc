@@ -127,7 +127,7 @@ ZfStruct(, (AppChangeSaga, FB),
   (request,	(Ctor<4>),			UDT),
   (stateOnly,	(Ctor<5>),			Bool),
   (state,	(Ctor<6>, Enum<State::Map>),	Int8));
-Zfb::AsTable<"Zum.fbs.AppChange"> Zfb_Fmt(AppChangeSaga *);
+Zfb::AsTable<"Zum.fbs.AppChange"> ZfbFmt(AppChangeSaga *);
 
 unsigned AppChangeSaga::appError(const App &item) const
 {

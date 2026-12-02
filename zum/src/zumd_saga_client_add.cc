@@ -99,7 +99,7 @@ ZfStruct(, (ClientAddSaga, FB),
   (values,	(Ctor<2>),	UDT),
   (updated,	(Ctor<3>),	Int64),
   (request,	(Ctor<4>),	UDT));
-Zfb::AsTable<"Zum.fbs.ClientAdd"> Zfb_Fmt(ClientAddSaga *);
+Zfb::AsTable<"Zum.fbs.ClientAdd"> ZfbFmt(ClientAddSaga *);
 
 unsigned ClientAddSaga::appError(const App &item) const
 {

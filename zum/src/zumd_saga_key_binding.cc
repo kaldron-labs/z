@@ -73,7 +73,7 @@ ZfStruct(, (KeyBindingSaga, FB),
   (afterCheck,		(Ctor<2>),	Bytes),
   (beforePending,	(Ctor<3>),	Bytes),
   (afterPending,		(Ctor<4>),	Bytes));
-Zfb::AsTable<"Zum.fbs.KeyBinding"> Zfb_Fmt(KeyBindingSaga *);
+Zfb::AsTable<"Zum.fbs.KeyBinding"> ZfbFmt(KeyBindingSaga *);
 
 KeyBindingSaga::~KeyBindingSaga() = default;
 

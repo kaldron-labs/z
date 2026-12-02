@@ -25,12 +25,12 @@ friend inline ZuStringT<"zfbmapfixture.Ints.Obj"> ZmHeapID(Ints_ *);
 
 ZuDerive(Ints, Ints_);
 Zfb::AsMap<"exchange.Ints", ZfFieldTC::Int32, ZfFieldTC::Int32>
-  Zfb_Fmt(Ints *);
+  ZfbFmt(Ints *);
 
 ZuDerive(Texts, (ZmRBTreeKV<ZtString<>, ZtString<>,
   ZmRBTreeHeapID<"zfbmapfixture.Texts">>));
 Zfb::AsMap<"exchange.Texts", ZfFieldTC::String, ZfFieldTC::String>
-  Zfb_Fmt(Texts *);
+  ZfbFmt(Texts *);
 
 struct Child_ : public ZmHeap<Child_> {
 friend inline ZuStringT<"zfbmapfixture.Child"> ZmHeapID(Child_ *);
@@ -41,21 +41,21 @@ friend inline ZuStringT<"zfbmapfixture.Child"> ZmHeapID(Child_ *);
 
 ZuDerive(Child, Child_);
 ZfStruct(, (Child, FB), (value, (Ctor<0>, Deflt<0>), Int32));
-Zfb::AsTable<"exchange.Child"> Zfb_Fmt(Child *);
+Zfb::AsTable<"exchange.Child"> ZfbFmt(Child *);
 
 ZuDerive(Children, (ZmRBTreeKV<unsigned, ZuPtr<Child>,
   ZmRBTreeHeapID<"zfbmapfixture.Children">>));
 Zfb::AsMap<"exchange.Children", ZfFieldTC::UInt32, ZfFieldTC::UDT>
-  Zfb_Fmt(Children *);
+  ZfbFmt(Children *);
 ZuDerive(Nested, (ZmRBTreeKV<int64_t, Children,
   ZmRBTreeHeapID<"zfbmapfixture.Nested">>));
 Zfb::AsMap<"exchange.Nested", ZfFieldTC::Int64, ZfFieldTC::UDT>
-  Zfb_Fmt(Nested *);
+  ZfbFmt(Nested *);
 
 struct Row { ZmRef<Ints> ints; Texts texts; Nested nested; };
 ZfStruct(, (Row, FB),
   (ints, (Mutable), UDT), (texts, (Mutable), UDT), (nested, (Mutable), UDT));
-Zfb::AsTable<"exchange.Row"> Zfb_Fmt(Row *);
+Zfb::AsTable<"exchange.Row"> ZfbFmt(Row *);
 
 inline bool valid(const Row &row, int value)
 {

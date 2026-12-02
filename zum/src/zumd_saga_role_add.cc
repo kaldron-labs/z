@@ -97,7 +97,7 @@ ZfStruct(ZumAPI, (RoleAddSaga, FB),
   (values,	(Ctor<2>),	UDT),
   (updated,	(Ctor<3>),	Int64),
   (request,	(Ctor<4>),	UDT));
-Zfb::AsTable<"Zum.fbs.RoleAdd"> Zfb_Fmt(RoleAddSaga *);
+Zfb::AsTable<"Zum.fbs.RoleAdd"> ZfbFmt(RoleAddSaga *);
 
 unsigned RoleAddSaga::appError(const App &item) const
 {

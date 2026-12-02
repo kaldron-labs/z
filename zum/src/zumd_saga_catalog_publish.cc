@@ -325,7 +325,7 @@ ZfStruct(, (CatalogPublishSaga, FB),
   (clients,		(Ctor<4>),	UDT),
   (clientAccess,	(Ctor<5>),	UDT),
   (request,		(Ctor<6>),	UDT));
-Zfb::AsTable<"Zum.fbs.CatalogPublish"> Zfb_Fmt(CatalogPublishSaga *);
+Zfb::AsTable<"Zum.fbs.CatalogPublish"> ZfbFmt(CatalogPublishSaga *);
 
 CatalogPublishSaga::~CatalogPublishSaga() = default;
 

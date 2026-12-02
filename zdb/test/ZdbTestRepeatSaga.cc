@@ -57,7 +57,7 @@ ZuAssert(!validPhases({RepeatSaga::phases + 1, 1})); // reversible terminal phas
 ZfStruct(, (RepeatSaga, FB),
   (first,	(Ctor<0>),	UInt64),
   (second,	(Ctor<1>),	UInt64));
-Zfb::AsTable<"zdbtest.fbs.RepeatSaga"> Zfb_Fmt(RepeatSaga *);
+Zfb::AsTable<"zdbtest.fbs.RepeatSaga"> ZfbFmt(RepeatSaga *);
 
 ZmRef<ZdbAnySaga> repeatSaga(uint64_t first_, uint64_t second_) {
   return new RepeatSaga{ZuMv(first_), ZuMv(second_)};

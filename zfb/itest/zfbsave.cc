@@ -35,18 +35,18 @@ namespace flatctest {
 
 namespace Kind {
   ZtEnum(, Kind, int8_t, First, Second);
-  Zfb::AsEnum<"flatctest.Kind"> Zfb_Fmt(Map *);
+  Zfb::AsEnum<"flatctest.Kind"> ZfbFmt(Map *);
 }
 namespace Mode {
   ZtFlags(, Mode, uint32_t, Read, Write);
-  Zfb::AsEnum<"flatctest.Mode"> Zfb_Fmt(Map *);
+  Zfb::AsEnum<"flatctest.Mode"> ZfbFmt(Map *);
 }
 struct Point { int32_t x = 0; ZuArray<uint16_t, 3> axes; int32_t v = 5; };
 ZfStruct(, (Point, FB),
   (x, (FB::Align<16>), Int32),
   (axes,, UInt16Vec), (v,, Int32));
 ZfStructRender(, Point, Wire, (x, FB::ID<"axis_x">), axes, v);
-Zfb::AsStruct<"flatctest.Point"> Zfb_Fmt(Point *);
+Zfb::AsStruct<"flatctest.Point"> ZfbFmt(Point *);
 
 struct Scalars {
   int8_t i8 = -128;
@@ -65,7 +65,7 @@ ZfStruct(, (Scalars, FB),
   (i32,, Int32), (u32,, UInt32), (i64,, Int64), (u64,, UInt64),
   (f32,, Float), (f64,, Float));
 ZfStructRender(, Scalars, Wire, i8, u8, i16, u16, i32, u32, i64, u64, f32, f64);
-Zfb::AsStruct<"flatctest.Scalars"> Zfb_Fmt(Scalars *);
+Zfb::AsStruct<"flatctest.Scalars"> ZfbFmt(Scalars *);
 
 struct Wide {
   int128_t signedValue = -123;
@@ -97,11 +97,11 @@ ZfStructRender(, Wide, Wire,
   ip4, ip6, noIP
   FlatcVecs(FlatcRender));
 #undef FlatcRender
-Zfb::AsTable<"flatctest.Wide"> Zfb_Fmt(Wide *);
+Zfb::AsTable<"flatctest.Wide"> ZfbFmt(Wide *);
 
 struct Child;
 struct Peer;
-Zfb::AsTable<"flatctest.Peer"> Zfb_Fmt(Peer *);
+Zfb::AsTable<"flatctest.Peer"> ZfbFmt(Peer *);
 struct Child : public ZmHeap<Child> {
 friend inline ZuStringT<"zfbsave.Child"> ZmHeapID(Child *);
 
@@ -113,7 +113,7 @@ friend inline ZuStringT<"zfbsave.Child"> ZmHeapID(Child *);
 
 ZfStruct(, (Child, FB), (value, (Deflt<0>), UInt32), (label,, String), (next,, UDT), (peer,, UDT));
 ZfStructRender(, Child, Wire, value, (label, FB::ID<"child_text">), next, peer);
-Zfb::AsTable<"flatctest.Child"> Zfb_Fmt(Child *);
+Zfb::AsTable<"flatctest.Child"> ZfbFmt(Child *);
 
 struct Peer : public ZmHeap<Peer> {
 friend inline ZuStringT<"zfbsave.Peer"> ZmHeapID(Peer *);
@@ -125,7 +125,7 @@ ZfStructRender(, Peer, Wire, child);
 ZuDerive(Body, (ZuUnion<void, ZuPtr<Child>, Point, Zfb::Values::Int128, Blob>));
 Zfb::AsUnion<"flatctest.Body", Zfb::Alt<"Child", ZuPtr<Child>>,
   Zfb::Alt<"Point", Point>, Zfb::Alt<"Wide", Zfb::Values::Int128>,
-  Zfb::Alt<"Bytes", Blob>> Zfb_Fmt(Body *);
+  Zfb::Alt<"Bytes", Blob>> ZfbFmt(Body *);
 
 struct Row : public ZmHeap<Row> {
 friend inline ZuStringT<"zfbsave.Row"> ZmHeapID(Row *);
@@ -171,7 +171,7 @@ ZfStructRender(, Row, Wire,
   enabled, minValue, maxValue, negativeZero, realValue, infinity, notNumber,
   displayName, emptyName, bytes, names, scalars, wide, point, points,
   child, children, body, otherBody, kind, mode, (spare, FB::ID<"wire_title">), retired);
-Zfb::AsTable<"flatctest.Row"> Zfb_Fmt(Row *);
+Zfb::AsTable<"flatctest.Row"> ZfbFmt(Row *);
 
 } // flatctest
 

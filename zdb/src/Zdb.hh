@@ -347,7 +347,7 @@ struct DBStateFmt : public Zfb::As<Msg::DBState> {
     using Base::new_;
   };
 };
-DBStateFmt Zfb_Fmt(DBState *);
+DBStateFmt ZfbFmt(DBState *);
 
 // Native send data retains the canonical heartbeat field IDs and wire name.
 struct Heartbeat {
@@ -361,7 +361,7 @@ ZfStruct(ZdbAPI, (Heartbeat, FB),
   (state,	(Deflt<0>),	UInt32),
   (nShards,	(Deflt<0>),	UInt32),
   (dbState,,			UDT));
-Zfb::As<Msg::Heartbeat> Zfb_Fmt(Heartbeat *);
+Zfb::As<Msg::Heartbeat> ZfbFmt(Heartbeat *);
 
 // --- generic row
 

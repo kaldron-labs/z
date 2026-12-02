@@ -216,7 +216,7 @@ ZfStruct(, (RecoveryStartSaga, FB),
   (oldState,		(Ctor<9>, Enum<State::Map>),	Int8),
   (oldUpdated,		(Ctor<10>),			Int64),
   (request,		(Ctor<11>),			UDT));
-Zfb::AsTable<"Zum.fbs.RecoveryStart"> Zfb_Fmt(RecoveryStartSaga *);
+Zfb::AsTable<"Zum.fbs.RecoveryStart"> ZfbFmt(RecoveryStartSaga *);
 
 RecoveryStartSaga::~RecoveryStartSaga() = default;
 

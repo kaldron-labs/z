@@ -32,7 +32,7 @@
 
 namespace Ztc {
 
-namespace RAG { Zfb::AsEnum<"Ztc.fbs.RAG"> Zfb_Fmt(Map *); }
+namespace RAG { Zfb::AsEnum<"Ztc.fbs.RAG"> ZfbFmt(Map *); }
 
 ZtEnumNS(ZdbAPI, DBHostState, int8_t,
   Instantiated,
@@ -41,7 +41,7 @@ ZtEnumNS(ZdbAPI, DBHostState, int8_t,
   Active,
   Inactive,
   Stopping);
-namespace DBHostState { Zfb::AsEnum<"Ztc.fbs.DBHostState"> Zfb_Fmt(Map *); }
+namespace DBHostState { Zfb::AsEnum<"Ztc.fbs.DBHostState"> ZfbFmt(Map *); }
 
 struct DBHostTelemetry {
   ZiIP		ip;
@@ -77,7 +77,7 @@ ZfStruct(ZdbAPI, (DBHostTelemetry, FB),
   (port,	(Ctor<4>),					UInt16),
   ((rag, RdFn),	(Synthetic, Series, Enum<RAG::Map>),		Int8));
 
-Zfb::AsTable<"Ztc.fbs.DBHostTelemetry"> Zfb_Fmt(DBHostTelemetry *);
+Zfb::AsTable<"Ztc.fbs.DBHostTelemetry"> ZfbFmt(DBHostTelemetry *);
 
 struct DBHost {
   ZuDerive(TelKey, (ZuTuple<ZuCSpan, ZuCSpan>));

@@ -33,7 +33,7 @@ constexpr ZdbSagaPhase ChangedSaga::phases[] = {
 
 ZfStruct(, (ChangedSaga, FB),
   (orderID, (Ctor<0>),		UInt64));
-Zfb::AsTable<"zdbtest.fbs.ChangedSaga"> Zfb_Fmt(ChangedSaga *);
+Zfb::AsTable<"zdbtest.fbs.ChangedSaga"> ZfbFmt(ChangedSaga *);
 
 ZmRef<ZdbAnySaga> changedSaga(uint64_t orderID_) {
   return new ChangedSaga{ZuMv(orderID_)};

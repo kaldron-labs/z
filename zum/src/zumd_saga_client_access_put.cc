@@ -107,7 +107,7 @@ ZfStruct(, (ClientAccessPutSaga, FB),
   (ifNoneMatch,	(Ctor<4>),	String),
   (updated,	(Ctor<5>),	Int64),
   (request,	(Ctor<6>),	UDT));
-Zfb::AsTable<"Zum.fbs.ClientAccessPut"> Zfb_Fmt(ClientAccessPutSaga *);
+Zfb::AsTable<"Zum.fbs.ClientAccessPut"> ZfbFmt(ClientAccessPutSaga *);
 
 unsigned ClientAccessPutSaga::appError(const App &item) const
 {
