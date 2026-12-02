@@ -400,11 +400,10 @@ private:
 	grant.challenge, m_config.rpID, m_config.timeout);
     m_result.redirect = false;
     clear_();
-    authorizationInsert(m_db, ZuMv(grant), [
-      self = ZmRef<AuthorizeRequest>{this}
-    ](bool ok) mutable {
-      self->finish_(ok ? AuthorizeIssue::OK : OAuthError::ServerError);
-    });
+    authorizationInsert(m_db, ZuMv(grant), AuthorizationInsertFn{
+      ZmRef<AuthorizeRequest>{this}, [](AuthorizeRequest *self, bool ok) {
+	self->finish_(ok ? AuthorizeIssue::OK : OAuthError::ServerError);
+      }});
   }
 
   DB	*m_db = nullptr;
@@ -586,11 +585,9 @@ private:
       m_authority.user.id, m_authority.cred.id,
       m_authority.principalRoleIDs, ZuMv(actions),
       m_authority.app.authVersion, m_authority.user.authVersion,
-      m_config.now, m_config.codeExpires, Evidence{}, [
-	self = ZmRef<AuthorizeFinish>{this}
-      ](bool ok, String code) mutable {
-	self->finished_(ok, ZuMv(code));
-      });
+      m_config.now, m_config.codeExpires, Evidence{},
+      AuthorizationFinishFn{ZmRef<AuthorizeFinish>{this},
+	ZmFnPtr<&AuthorizeFinish::finished_>{}});
   }
 
   void finished_(bool ok, String code)
@@ -882,8 +879,8 @@ private:
       m_authority.app.authVersion, m_authority.user.authVersion,
       m_session.authTime,
       codeExpires, ZuMv(m_evidence),
-      [self = ZmRef<AuthorizeSessionFinish>{this}](
-	  bool ok, String code) mutable { self->finished_(ok, ZuMv(code)); });
+      AuthorizationFinishFn{ZmRef<AuthorizeSessionFinish>{this},
+	ZmFnPtr<&AuthorizeSessionFinish::finished_>{}});
   }
 
   void finished_(bool ok, String code)
@@ -1036,8 +1033,8 @@ private:
       m_authTime, m_config.codeExpires < m_evidence.deadline ?
         m_config.codeExpires : m_evidence.deadline,
       ZuMv(m_evidence),
-      [self = ZmRef<AuthorizeOIDCFinish>{this}](
-	  bool ok, String code) mutable { self->finished_(ok, ZuMv(code)); });
+      AuthorizationFinishFn{ZmRef<AuthorizeOIDCFinish>{this},
+	ZmFnPtr<&AuthorizeOIDCFinish::finished_>{}});
   }
 
   void finished_(bool ok, String code)

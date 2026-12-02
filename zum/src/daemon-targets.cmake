@@ -36,7 +36,7 @@ endforeach()
 set(zumd_sources
   zumd_bootstrap.cc zumd_daemon.cc zumd_daemon_admin.cc
   zumd_role_delete.cc zumd_core.cc zumd_admin.cc
-  zumd_authorize.cc zumd_db.cc zumd_schema.cc
+  zumd_authorize.cc zumd_db.cc zumd_db_ops.cc zumd_schema.cc
   zumd_key_validation.cc zumd_saga_admin_ops.cc zumd_saga_catalog.cc
   zumd_saga_submit.cc zumd_saga_request.cc zumd_saga_key_binding.cc zumd_saga_session_cleanup.cc
   zumd_saga_refresh_cleanup.cc zumd_saga_app_cleanup.cc zumd_saga_grant_cleanup.cc

@@ -167,11 +167,11 @@ private:
       .expiresIn = uint64_t(m_expires - m_now)
     };
     tokenRelease(m_db, m_issuer, m_appID, {}, m_authVersion, m_now,
-      ZuMv(response), [self = ZmRef<ClientToken>{this}](
-	  bool ok, TokenResponse response) mutable {
-	self->finish_(ok ? TokenIssue::OK : OAuthError::InvalidClient,
-	  ZuMv(response));
-      });
+      ZuMv(response), TokenReleaseFn{ZmRef<ClientToken>{this},
+	[](ClientToken *self, bool ok, TokenResponse response) {
+	  self->finish_(ok ? TokenIssue::OK : OAuthError::InvalidClient,
+	    ZuMv(response));
+	}});
   }
 
   DB	*m_db = nullptr;
@@ -412,11 +412,11 @@ private:
     m_response.refreshToken = ZuMv(refresh);
     tokenRelease(m_db, m_family.issuer, m_family.appID,
       m_family.id, m_authVersion,
-      m_now, ZuMv(m_response), [self = ZmRef<RefreshToken_>{this}](
-	  bool ok, TokenResponse response) mutable {
-	self->finish_(ok ? TokenIssue::OK : OAuthError::InvalidGrant,
-	  ZuMv(response));
-      });
+      m_now, ZuMv(m_response), TokenReleaseFn{ZmRef<RefreshToken_>{this},
+	[](RefreshToken_ *self, bool ok, TokenResponse response) {
+	  self->finish_(ok ? TokenIssue::OK : OAuthError::InvalidGrant,
+	    ZuMv(response));
+	}});
   }
 
   DB	*m_db = nullptr;
@@ -638,11 +638,11 @@ private:
   void release_()
   {
     tokenRelease(m_db, m_code.issuer, m_code.appID, m_familyID, m_authVersion,
-      m_now, ZuMv(m_response), [self = ZmRef<CodeToken>{this}](
-	  bool ok, TokenResponse response) mutable {
-	self->finish_(ok ? TokenIssue::OK : OAuthError::InvalidGrant,
-	  ZuMv(response));
-      });
+      m_now, ZuMv(m_response), TokenReleaseFn{ZmRef<CodeToken>{this},
+	[](CodeToken *self, bool ok, TokenResponse response) {
+	  self->finish_(ok ? TokenIssue::OK : OAuthError::InvalidGrant,
+	    ZuMv(response));
+	}});
   }
 
   DB		*m_db = nullptr;
