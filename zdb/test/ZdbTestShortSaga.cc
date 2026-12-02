@@ -12,6 +12,7 @@ namespace zdbtest {
 
 struct ShortSaga : public ZmHeap<ShortSaga>, public ZdbSaga<ShortSaga, LiveDB> {
 friend inline ZuStringT<"Zdb.Test.ShortSaga"> ZmHeapID(ShortSaga *);
+friend Zfb::AsTable<"zdbtest.fbs.ShortSaga"> ZfbFmt(ShortSaga *);
 
   using Base = ZdbSaga<ShortSaga, LiveDB>;
   using Type = ZuStringT<"liveSaga">;
@@ -29,7 +30,6 @@ constexpr ZdbSagaPhase ShortSaga::phases[] = {
 
 ZfStruct(, (ShortSaga, FB),
   (orderID, (Ctor<0>),		UInt64));
-Zfb::AsTable<"zdbtest.fbs.ShortSaga"> ZfbFmt(ShortSaga *);
 
 ZmRef<ZdbAnySaga> shortSaga(uint64_t orderID_) {
   return new ShortSaga{ZuMv(orderID_)};

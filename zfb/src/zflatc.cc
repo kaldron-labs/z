@@ -1479,9 +1479,10 @@ void Emit::map(Text &out, const Object &o) const
   if (m_opts.ref) out << ", public ::" << m_opts.ref;
   out << ", public ZmRBTreeKV<typename Types_<HeapID_>::Key, "
     << "typename Types_<HeapID_>::Val, ZmRBTreeHeapID<HeapID_>> {\n"
+    << "friend inline ZuStringT<HeapID_ + \".Obj\"_z> ZmHeapID(Map_ *);\n"
+    << "friend " << mapFormat(o) << " ZfbFmt(Map_ *);\n\n"
     << "  using Key = Types_<HeapID_>::Key;\n"
     << "  using Val = Types_<HeapID_>::Val;\n"
-    << "friend inline ZuStringT<HeapID_ + \".Obj\"_z> ZmHeapID(Map_ *);\n"
     << "  ZuDerive_(Map_, (ZmRBTreeKV<Key, Val, ZmRBTreeHeapID<HeapID_>>));\n"
     << "};\n\n} // Zflatc_::" << o.local << '\n';
   close(out, o);
@@ -1710,8 +1711,6 @@ Text Emit::header()
     open(out, o);
     out << "namespace Zflatc_::" << o.local << " {\n"
       << "template <ZuString HeapID_> struct Map_;\n"
-      << "template <ZuString HeapID_> " << mapFormat(o)
-      << " ZfbFmt(Map_<HeapID_> *);\n"
       << "} // Zflatc_::" << o.local << '\n';
     close(out, o);
   }

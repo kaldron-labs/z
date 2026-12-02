@@ -18,6 +18,7 @@ namespace Zum {
 struct KeyAddSaga : public ZmHeap<KeyAddSaga>,
     public ZdbSaga<KeyAddSaga, DB> {
 friend inline ZuStringT<"Zum.KeyAddSaga"> ZmHeapID(KeyAddSaga *);
+friend Zfb::AsTable<"Zum.fbs.KeyAdd"> ZfbFmt(KeyAddSaga *);
 
   using Base = ZdbSaga<KeyAddSaga, DB>;
   using Base::db;
@@ -100,7 +101,6 @@ ZfStruct(, (KeyAddSaga, FB),
   (values,	(Ctor<1>),	UDT),
   (updated,	(Ctor<2>),	Int64),
   (request,	(Ctor<3>),	UDT));
-Zfb::AsTable<"Zum.fbs.KeyAdd"> ZfbFmt(KeyAddSaga *);
 
 static bool publicKeyValid(const SignKey &key, ZuBSpan expected = {})
 {

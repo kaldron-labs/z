@@ -226,7 +226,11 @@ using Cxn = CxnList::Node;
 
 using DBStateT = ZuTuple<IDString, Shard>;
 ZmLHashKVDerive(DBState_, DBStateT, UN, ZmLHashLocal<>);
+struct DBStateFmt;
 struct DBState : public DBState_ {
+friend ZuPrintFn ZuPrintType(DBState *);
+friend DBStateFmt ZfbFmt(DBState *);
+
   SN		sn = 0;
 
   DBState() = delete;
@@ -294,7 +298,6 @@ struct DBState : public DBState_ {
   }
 
   template <typename S> void print(S &) const;
-  friend ZuPrintFn ZuPrintType(DBState *);
 };
 
 // The native hash uses the canonical message schema without materializing
@@ -347,7 +350,6 @@ struct DBStateFmt : public Zfb::As<Msg::DBState> {
     using Base::new_;
   };
 };
-DBStateFmt ZfbFmt(DBState *);
 
 // Native send data retains the canonical heartbeat field IDs and wire name.
 struct Heartbeat {

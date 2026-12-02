@@ -17,6 +17,7 @@ namespace Zum {
 struct KeyRetireSaga : public ZmHeap<KeyRetireSaga>,
     public ZdbSaga<KeyRetireSaga, DB> {
 friend inline ZuStringT<"Zum.KeyRetireSaga"> ZmHeapID(KeyRetireSaga *);
+friend Zfb::AsTable<"Zum.fbs.KeyRetire"> ZfbFmt(KeyRetireSaga *);
 
   using Base = ZdbSaga<KeyRetireSaga, DB>;
   using Base::db;
@@ -101,7 +102,6 @@ ZfStruct(, (KeyRetireSaga, FB),
   (retireAfter,	(Ctor<2>),	Int64),
   (updated,	(Ctor<3>),	Int64),
   (request,	(Ctor<4>),	UDT));
-Zfb::AsTable<"Zum.fbs.KeyRetire"> ZfbFmt(KeyRetireSaga *);
 
 unsigned KeyRetireSaga::recordError(const SignKey &item) const
 {

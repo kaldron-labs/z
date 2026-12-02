@@ -19,6 +19,7 @@ namespace Zum {
 struct CredentialAddSaga : public ZmHeap<CredentialAddSaga>,
     public ZdbSaga<CredentialAddSaga, DB> {
 friend inline ZuStringT<"Zum.CredentialAddSaga"> ZmHeapID(CredentialAddSaga *);
+friend Zfb::AsTable<"Zum.fbs.CredentialAdd"> ZfbFmt(CredentialAddSaga *);
 
   using Base = ZdbSaga<CredentialAddSaga, DB>;
   using Base::db;
@@ -220,7 +221,6 @@ ZfStruct(, (CredentialAddSaga, FB),
   (label,		(Ctor<10>),		String),
   (userVersion,		(Ctor<11>, Deflt<1>),	UInt64),
   (beforeGrant,		(Ctor<12>),		UDT));
-Zfb::AsTable<"Zum.fbs.CredentialAdd"> ZfbFmt(CredentialAddSaga *);
 
 CredentialAddSaga::~CredentialAddSaga() = default;
 

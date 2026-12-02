@@ -40,6 +40,9 @@ using DBTableID =
   ZtString<ZtStringHeapID<"Ztc.DBTableID">>;
 
 struct DBTableTelemetry {
+friend ZfStructPrint ZuPrintType(DBTableTelemetry *);
+friend Zfb::AsTable<"Ztc.fbs.DBTableTelemetry"> ZfbFmt(DBTableTelemetry *);
+
   ZuID			dbID;		// primary key
   DBTableID		id;		// primary key
   uint64_t		count = 0;
@@ -57,8 +60,6 @@ struct DBTableTelemetry {
     return RAG::Green;
   }
   void rag(RAG::T) { } // unused
-
-  friend ZfStructPrint ZuPrintType(DBTableTelemetry *);
 };
 ZfStruct(ZdbAPI, (DBTableTelemetry, FB),
   (dbID,		(Ctor<0>, Keys<0>),			String),
@@ -70,8 +71,6 @@ ZfStruct(ZdbAPI, (DBTableTelemetry, FB),
   (cacheMisses,		(Ctor<4>, Mutable, Series, Delta),	UInt64),
   (cacheEvictions,	(Ctor<5>, Mutable, Series, Delta),	UInt64),
   ((rag, RdFn),		(Synthetic, Series, Enum<RAG::Map>),	Int8));
-
-Zfb::AsTable<"Ztc.fbs.DBTableTelemetry"> ZfbFmt(DBTableTelemetry *);
 
 struct DBTable {
   ZuDerive(TelKey, (ZuTuple<ZuCSpan, ZuCSpan>));

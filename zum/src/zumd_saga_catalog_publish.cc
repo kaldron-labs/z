@@ -13,6 +13,7 @@ namespace Zum {
 struct CatalogPublishSaga : public ZmHeap<CatalogPublishSaga>,
     public ZdbSaga<CatalogPublishSaga, DB> {
 friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *);
+friend Zfb::AsTable<"Zum.fbs.CatalogPublish"> ZfbFmt(CatalogPublishSaga *);
 
   using Base = ZdbSaga<CatalogPublishSaga, DB>;
   using Base::db;
@@ -325,7 +326,6 @@ ZfStruct(, (CatalogPublishSaga, FB),
   (clients,		(Ctor<4>),	UDT),
   (clientAccess,	(Ctor<5>),	UDT),
   (request,		(Ctor<6>),	UDT));
-Zfb::AsTable<"Zum.fbs.CatalogPublish"> ZfbFmt(CatalogPublishSaga *);
 
 CatalogPublishSaga::~CatalogPublishSaga() = default;
 

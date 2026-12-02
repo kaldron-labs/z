@@ -17,6 +17,7 @@ namespace Zum {
 struct AdminAccessStateSaga : public ZmHeap<AdminAccessStateSaga>,
     public ZdbSaga<AdminAccessStateSaga, DB> {
 friend inline ZuStringT<"Zum.AdminAccessStateSaga"> ZmHeapID(AdminAccessStateSaga *);
+friend Zfb::AsTable<"Zum.fbs.AdminAccessState"> ZfbFmt(AdminAccessStateSaga *);
 
   using Base = ZdbSaga<AdminAccessStateSaga, DB>;
   using Base::db;
@@ -90,7 +91,6 @@ ZfStruct(, (AdminAccessStateSaga, FB),
   (updated,	(Ctor<2>),			Int64),
   (request,	(Ctor<3>),			UDT),
   (state,	(Ctor<4>, Enum<State::Map>),	Int8));
-Zfb::AsTable<"Zum.fbs.AdminAccessState"> ZfbFmt(AdminAccessStateSaga *);
 
 unsigned AdminAccessStateSaga::recordError(const AdminAccess &item) const
 {

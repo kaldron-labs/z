@@ -16,6 +16,7 @@ namespace Zum {
 struct AppActionAddSaga : public ZmHeap<AppActionAddSaga>,
     public ZdbSaga<AppActionAddSaga, DB> {
 friend inline ZuStringT<"Zum.AppActionAddSaga"> ZmHeapID(AppActionAddSaga *);
+friend Zfb::AsTable<"Zum.fbs.AppActionAdd"> ZfbFmt(AppActionAddSaga *);
 
   using Base = ZdbSaga<AppActionAddSaga, DB>;
   using Base::db;
@@ -205,7 +206,6 @@ ZfStruct(, (AppActionAddSaga, FB),
   (oldAuthVersion,	(Ctor<6>),	UInt64),
   (oldUpdated,		(Ctor<7>),	Int64),
   (request,		(Ctor<8>),	UDT));
-Zfb::AsTable<"Zum.fbs.AppActionAdd"> ZfbFmt(AppActionAddSaga *);
 
 AppActionAddSaga::~AppActionAddSaga() = default;
 

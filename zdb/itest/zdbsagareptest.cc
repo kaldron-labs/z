@@ -21,26 +21,28 @@
 namespace zdbtest {
 
 struct PolicySmall {
+friend ZuUnsigned<256> ZdbBufSize(PolicySmall *);
+friend ZuStringT<"Zdb.Repl.Small"> ZdbBufHeapID(PolicySmall *);
+friend Zfb::AsTable<"zdbtest.PolicySmall"> ZfbFmt(PolicySmall *);
+
   uint32_t	id;
   ZtString<>	value;
-  friend ZuUnsigned<256> ZdbBufSize(PolicySmall *);
-  friend ZuStringT<"Zdb.Repl.Small"> ZdbBufHeapID(PolicySmall *);
 };
 ZfStruct(, (PolicySmall, FB),
   (id, (Ctor<0>, Keys<0>), UInt32), (value, (Ctor<1>), String));
 PolicyTable<PolicySmall> *ZdbTableType(PolicySmall *);
-Zfb::AsTable<"zdbtest.PolicySmall"> ZfbFmt(PolicySmall *);
 
 struct PolicyLarge {
+friend ZuUnsigned<1024> ZdbBufSize(PolicyLarge *);
+friend ZuStringT<"Zdb.Repl.Large"> ZdbBufHeapID(PolicyLarge *);
+friend Zfb::AsTable<"zdbtest.PolicyLarge"> ZfbFmt(PolicyLarge *);
+
   uint64_t	id;
   ZtString<>	value;
-  friend ZuUnsigned<1024> ZdbBufSize(PolicyLarge *);
-  friend ZuStringT<"Zdb.Repl.Large"> ZdbBufHeapID(PolicyLarge *);
 };
 ZfStruct(, (PolicyLarge, FB),
   (id, (Ctor<0>, Keys<0>), UInt64), (value, (Ctor<1>), String));
 PolicyTable<PolicyLarge> *ZdbTableType(PolicyLarge *);
-Zfb::AsTable<"zdbtest.PolicyLarge"> ZfbFmt(PolicyLarge *);
 
 struct PolicyDB : public Zdb {
   ZmSemaphore	*up = nullptr;
@@ -65,6 +67,7 @@ struct ReplDB : public ZdbSagaDB {
 
 struct LiveSaga : public ZmHeap<LiveSaga>, public ZdbSaga<LiveSaga, ReplDB> {
 friend inline ZuStringT<"Zdb.Repl.LiveSaga"> ZmHeapID(LiveSaga *);
+friend Zfb::AsTable<"zdbtest.fbs.LiveSaga"> ZfbFmt(LiveSaga *);
 
   using Base = ZdbSaga<LiveSaga, ReplDB>;
   using Base::db;
@@ -132,7 +135,6 @@ constexpr ZdbSagaPhase LiveSaga::phases[] = {
 
 ZfStruct(, (LiveSaga, FB),
   (orderID, (Ctor<0>),		UInt64));
-Zfb::AsTable<"zdbtest.fbs.LiveSaga"> ZfbFmt(LiveSaga *);
 
 Zdb_::SagaDef liveSagaDef() { return LiveSaga::def(); }
 

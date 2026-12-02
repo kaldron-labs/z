@@ -39,19 +39,19 @@ ZfStruct(, (ConfigFields, Cf),
   (zdb,		(Ctor<1>),	UDT));
 
 struct Account {
+friend ZuStringT<"Zdb.Example.Account"> ZdbHeapID(Account *);
+friend ZuUnsigned<128> ZdbBufSize(Account *);
+friend ZuStringT<"Zdb.Example.Account.Buf"> ZdbBufHeapID(Account *);
+friend Zfb::AsTable<"zdbsaga.fbs.Account"> ZfbFmt(Account *);
+
   uint64_t	id = 0;
   int64_t	balance = 0;
-
-  friend ZuStringT<"Zdb.Example.Account"> ZdbHeapID(Account *);
-  friend ZuUnsigned<128> ZdbBufSize(Account *);
-  friend ZuStringT<"Zdb.Example.Account.Buf"> ZdbBufHeapID(Account *);
 };
 
 ZfStruct(, (Account, FB),
   (id,		(Ctor<0>, Keys<0>),	UInt64),
   (balance,	(Ctor<1>, Mutable),	Int64));
 
-Zfb::AsTable<"zdbsaga.fbs.Account"> ZfbFmt(Account *);
 ZfStructImpl(Account);
 ZfStructImpl(Account, FB);
 
@@ -62,15 +62,16 @@ namespace TransferStatus {
 ZtEnumImplNS(TransferStatus);
 
 struct Transfer {
+friend ZuStringT<"Zdb.Example.Transfer"> ZdbHeapID(Transfer *);
+friend ZuUnsigned<192> ZdbBufSize(Transfer *);
+friend ZuStringT<"Zdb.Example.Transfer.Buf"> ZdbBufHeapID(Transfer *);
+friend Zfb::AsTable<"zdbsaga.fbs.Transfer"> ZfbFmt(Transfer *);
+
   uint64_t	id = 0;
   uint64_t	fromID = 0;
   uint64_t	toID = 0;
   int64_t	amount = 0;
   int8_t	status = TransferStatus::Pending;
-
-  friend ZuStringT<"Zdb.Example.Transfer"> ZdbHeapID(Transfer *);
-  friend ZuUnsigned<192> ZdbBufSize(Transfer *);
-  friend ZuStringT<"Zdb.Example.Transfer.Buf"> ZdbBufHeapID(Transfer *);
 };
 
 ZfStruct(, (Transfer, FB),
@@ -80,7 +81,6 @@ ZfStruct(, (Transfer, FB),
   (amount,	(Ctor<3>),					Int64),
   (status,	(Ctor<4>, Enum<TransferStatus::Map>, Mutable),	Int8));
 
-Zfb::AsTable<"zdbsaga.fbs.Transfer"> ZfbFmt(Transfer *);
 ZfStructImpl(Transfer);
 ZfStructImpl(Transfer, FB);
 
@@ -101,6 +101,7 @@ static ZdbShard accountShard(uint64_t id) { return (id - 1) & 1; }
 struct BalanceTransfer : public ZmHeap<BalanceTransfer>,
     public ZdbSaga<BalanceTransfer, DB> {
 friend inline ZuStringT<"Zdb.Example.BalanceTransfer"> ZmHeapID(BalanceTransfer *);
+friend Zfb::AsTable<"zdbsaga.fbs.BalanceTransfer"> ZfbFmt(BalanceTransfer *);
 
   using Base = ZdbSaga<BalanceTransfer, DB>;
   using Base::db;
@@ -195,7 +196,6 @@ ZfStruct(, (BalanceTransfer, FB),
   (toID,	(Ctor<2>),	UInt64),
   (amount,	(Ctor<3>),	Int64));
 
-Zfb::AsTable<"zdbsaga.fbs.BalanceTransfer"> ZfbFmt(BalanceTransfer *);
 ZfStructImpl(BalanceTransfer);
 ZfStructImpl(BalanceTransfer, FB);
 

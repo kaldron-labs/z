@@ -12,6 +12,7 @@ namespace zdbtest {
 
 struct ChangedSaga : public ZmHeap<ChangedSaga>, public ZdbSaga<ChangedSaga, LiveDB> {
 friend inline ZuStringT<"Zdb.Test.ChangedSaga"> ZmHeapID(ChangedSaga *);
+friend Zfb::AsTable<"zdbtest.fbs.ChangedSaga"> ZfbFmt(ChangedSaga *);
 
   using Base = ZdbSaga<ChangedSaga, LiveDB>;
   using Type = ZuStringT<"liveSaga">;
@@ -33,7 +34,6 @@ constexpr ZdbSagaPhase ChangedSaga::phases[] = {
 
 ZfStruct(, (ChangedSaga, FB),
   (orderID, (Ctor<0>),		UInt64));
-Zfb::AsTable<"zdbtest.fbs.ChangedSaga"> ZfbFmt(ChangedSaga *);
 
 ZmRef<ZdbAnySaga> changedSaga(uint64_t orderID_) {
   return new ChangedSaga{ZuMv(orderID_)};

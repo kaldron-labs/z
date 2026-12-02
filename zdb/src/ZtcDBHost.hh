@@ -44,6 +44,9 @@ ZtEnumNS(ZdbAPI, DBHostState, int8_t,
 namespace DBHostState { Zfb::AsEnum<"Ztc.fbs.DBHostState"> ZfbFmt(Map *); }
 
 struct DBHostTelemetry {
+friend ZfStructPrint ZuPrintType(DBHostTelemetry *);
+friend Zfb::AsTable<"Ztc.fbs.DBHostTelemetry"> ZfbFmt(DBHostTelemetry *);
+
   ZiIP		ip;
   ZuID		dbID;		// primary key
   ZuID		id;		// primary key
@@ -64,8 +67,6 @@ struct DBHostTelemetry {
     }
   }
   void rag(RAG::T) { } // unused
-
-  friend ZfStructPrint ZuPrintType(DBHostTelemetry *);
 };
 ZfStruct(ZdbAPI, (DBHostTelemetry, FB),
   (ip,		(Ctor<0>),					UDT),
@@ -76,8 +77,6 @@ ZfStruct(ZdbAPI, (DBHostTelemetry, FB),
   (voted,	(Ctor<6>, Mutable, Series),			Bool),
   (port,	(Ctor<4>),					UInt16),
   ((rag, RdFn),	(Synthetic, Series, Enum<RAG::Map>),		Int8));
-
-Zfb::AsTable<"Ztc.fbs.DBHostTelemetry"> ZfbFmt(DBHostTelemetry *);
 
 struct DBHost {
   ZuDerive(TelKey, (ZuTuple<ZuCSpan, ZuCSpan>));

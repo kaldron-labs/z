@@ -84,14 +84,15 @@ ZuDerive(SagaShards,
   (ZtArray<Shard, ZtArrayHeapID<"Zdb.Saga.Shards">>));
 
 struct SagaData {
+friend ZuStringT<"Zdb.Saga"> ZdbHeapID(SagaData *);
+friend ZuStringT<"Zdb.Saga.Buf"> ZdbBufHeapID(SagaData *);
+friend Zfb::AsTable<"Zdb_.fbs.SagaData"> ZfbFmt(SagaData *);
+
   SagaType	type;
   SagaID	id;
   Shard		shard;
   SagaPayload	data;
   ZuTime	deadline;
-
-  friend ZuStringT<"Zdb.Saga"> ZdbHeapID(SagaData *);
-  friend ZuStringT<"Zdb.Saga.Buf"> ZdbBufHeapID(SagaData *);
 };
 
 ZfStruct(ZdbAPI, (SagaData, FB),
@@ -101,17 +102,16 @@ ZfStruct(ZdbAPI, (SagaData, FB),
   (data,	(Ctor<3>),		Bytes),
   (deadline,	(Ctor<4>),		Time));
 
-Zfb::AsTable<"Zdb_.fbs.SagaData"> ZfbFmt(SagaData *);
-
 struct SagaStep {
+friend ZuStringT<"Zdb.Saga.Step"> ZdbHeapID(SagaStep *);
+friend ZuStringT<"Zdb.Saga.Step.Buf"> ZdbBufHeapID(SagaStep *);
+friend Zfb::AsTable<"Zdb_.fbs.SagaStep"> ZfbFmt(SagaStep *);
+
   SagaType	type;
   SagaID	id;
   uint32_t	step;
   Shard		shard;
   UN		un;
-
-  friend ZuStringT<"Zdb.Saga.Step"> ZdbHeapID(SagaStep *);
-  friend ZuStringT<"Zdb.Saga.Step.Buf"> ZdbBufHeapID(SagaStep *);
 };
 
 ZfStruct(ZdbAPI, (SagaStep, FB),
@@ -120,8 +120,6 @@ ZfStruct(ZdbAPI, (SagaStep, FB),
   (step,	(Ctor<2>, Keys<0>),	UInt32),
   (shard,	(Ctor<3>),		UInt8),
   (un,		(Ctor<4>),		UInt64));
-
-Zfb::AsTable<"Zdb_.fbs.SagaStep"> ZfbFmt(SagaStep *);
 
 ZtEnumNS(ZdbAPI, SagaOp, int8_t,
   Invalid,

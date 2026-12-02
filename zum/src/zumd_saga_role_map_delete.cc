@@ -15,6 +15,7 @@ namespace Zum {
 struct RoleMapDeleteSaga : public ZmHeap<RoleMapDeleteSaga>,
     public ZdbSaga<RoleMapDeleteSaga, DB> {
 friend inline ZuStringT<"Zum.RoleMapDeleteSaga"> ZmHeapID(RoleMapDeleteSaga *);
+friend Zfb::AsTable<"Zum.fbs.RoleMapDelete"> ZfbFmt(RoleMapDeleteSaga *);
 
   using Base = ZdbSaga<RoleMapDeleteSaga, DB>;
   using Base::db;
@@ -110,7 +111,6 @@ ZfStruct(ZumAPI, (RoleMapDeleteSaga, FB),
   (ifMatch,	(Ctor<2>),	String),
   (updated,	(Ctor<3>),	Int64),
   (request,	(Ctor<4>),	UDT));
-Zfb::AsTable<"Zum.fbs.RoleMapDelete"> ZfbFmt(RoleMapDeleteSaga *);
 
 unsigned RoleMapDeleteSaga::appError(const App &item) const
 {

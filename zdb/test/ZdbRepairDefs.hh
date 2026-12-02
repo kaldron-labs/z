@@ -14,8 +14,10 @@
 namespace zdbtest {
 
 struct RepairRow {
-  friend ZuUnsigned<1024> ZdbBufSize(RepairRow *);
-  friend ZuStringT<"Zdb.Test.Repair"> ZdbBufHeapID(RepairRow *);
+friend ZuUnsigned<1024> ZdbBufSize(RepairRow *);
+friend ZuStringT<"Zdb.Test.Repair"> ZdbBufHeapID(RepairRow *);
+friend Zfb::AsTable<"repair.Row"> ZfbFmt(RepairRow *);
+
   uint64_t		id;
   ZtArray<float>	reals;
   ZtArray<ZtString<>>	names;
@@ -43,7 +45,6 @@ ZfStruct(, (RepairRow, FB),
   (ip,		(Ctor<5>, Mutable),		UDT),
   (wide,	(Ctor<6>, Mutable),		Float),
   (strings,	(Ctor<7>, Mutable),		StringVec));
-Zfb::AsTable<"repair.Row"> ZfbFmt(RepairRow *);
 struct RepairDB : public ZdbSagaDB {
   ZdbTable<RepairRow>	*rows = nullptr;
   ZmSemaphore		*paused = nullptr;

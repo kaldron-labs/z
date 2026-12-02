@@ -17,6 +17,7 @@ namespace Zum {
 struct ProviderEditSaga : public ZmHeap<ProviderEditSaga>,
     public ZdbSaga<ProviderEditSaga, DB> {
 friend inline ZuStringT<"Zum.ProviderEditSaga"> ZmHeapID(ProviderEditSaga *);
+friend Zfb::AsTable<"Zum.fbs.ProviderEdit"> ZfbFmt(ProviderEditSaga *);
 
   using Base = ZdbSaga<ProviderEditSaga, DB>;
   using Base::db;
@@ -95,7 +96,6 @@ ZfStruct(, (ProviderEditSaga, FB),
   (stateOnly,	(Ctor<6>),			Bool),
   (state,	(Ctor<7>, Enum<State::Map>),	Int8),
   (fields,	(Ctor<3>),			UInt8));
-Zfb::AsTable<"Zum.fbs.ProviderEdit"> ZfbFmt(ProviderEditSaga *);
 
 void ProviderEditSaga::edit(Provider &item) const
 {

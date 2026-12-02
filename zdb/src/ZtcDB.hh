@@ -48,6 +48,9 @@ using DBSIDs = Zdb_::SIDs;
 struct DBMgr;
 
 struct DBTelemetry {
+friend ZfStructPrint ZuPrintType(DBTelemetry *);
+friend Zfb::AsTable<"Ztc.fbs.DBTelemetry"> ZfbFmt(DBTelemetry *);
+
   ZuID		thread;
   DBThreads	threads;
   uint32_t	nShards = 0;
@@ -80,8 +83,6 @@ struct DBTelemetry {
     }
   }
   void rag(RAG::T) { } // unused
-
-  friend ZfStructPrint ZuPrintType(DBTelemetry *);
 };
 ZfStruct(ZdbAPI, (DBTelemetry, FB),
   (thread,		(Ctor<0>),					String),
@@ -104,8 +105,6 @@ ZfStruct(ZdbAPI, (DBTelemetry, FB),
   (recovering,		(Ctor<17>, Mutable),				UInt8),
   (replicating,		(Ctor<18>, Mutable),				UInt8),
   ((rag, RdFn),		(Synthetic, Series, Enum<RAG::Map>),		Int8));
-
-Zfb::AsTable<"Ztc.fbs.DBTelemetry"> ZfbFmt(DBTelemetry *);
 
 struct ZdbAPI DB {
   using AllDBTablesFn = ZmFn<void(DBTable *), AllFnHeapID>;

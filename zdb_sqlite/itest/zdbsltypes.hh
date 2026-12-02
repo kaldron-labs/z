@@ -25,6 +25,12 @@ struct MappedTime {
 ZfStruct(, MappedTime, (sec, (Ctor<0>), Int64));
 
 struct AllTypes {
+friend ZfStructPrint ZuPrintType(AllTypes *);
+friend ZuStringT<"zdbsltest.allTypes"> ZdbHeapID(AllTypes *);
+friend ZuUnsigned<2048> ZdbBufSize(AllTypes *);
+friend ZuStringT<"zdbsltest.allTypes.buf"> ZdbBufHeapID(AllTypes *);
+friend Zfb::AsTable<"zdbsltest.fbs.AllTypes"> ZfbFmt(AllTypes *);
+
   uint64_t		id = 0;
   ZtString<>		stringValue;
   TestBytes		bytesValue;
@@ -78,11 +84,6 @@ struct AllTypes {
     names.size(v.length());
     v.all([this](const char *s) { new (names.push()) ZtString<>{s}; });
   }
-
-  friend ZfStructPrint ZuPrintType(AllTypes *);
-  friend ZuStringT<"zdbsltest.allTypes"> ZdbHeapID(AllTypes *);
-  friend ZuUnsigned<2048> ZdbBufSize(AllTypes *);
-  friend ZuStringT<"zdbsltest.allTypes.buf"> ZdbBufHeapID(AllTypes *);
 };
 
 ZfStruct(, (AllTypes, FB),
@@ -128,7 +129,6 @@ ZfStruct(, (AllTypes, FB),
   (realVec,		(Ctor<39>, Mutable),				FloatVec),
   ((names, AliasFn, cstrings, cstrings), (Ctor<40>, Mutable),		CStringVec),
   (mappedTime,		(Ctor<41>, Mutable, Deflt<MappedTime{23}>),	Time));
-Zfb::AsTable<"zdbsltest.fbs.AllTypes"> ZfbFmt(AllTypes *);
 
 ZdbTableDerive(AllTypesTable, AllTypes);
 

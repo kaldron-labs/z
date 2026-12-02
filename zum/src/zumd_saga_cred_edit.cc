@@ -17,6 +17,7 @@ namespace Zum {
 struct CredEditSaga : public ZmHeap<CredEditSaga>,
     public ZdbSaga<CredEditSaga, DB> {
 friend inline ZuStringT<"Zum.CredEditSaga"> ZmHeapID(CredEditSaga *);
+friend Zfb::AsTable<"Zum.fbs.CredEdit"> ZfbFmt(CredEditSaga *);
 
   using Base = ZdbSaga<CredEditSaga, DB>;
   using Base::db;
@@ -132,7 +133,6 @@ ZfStruct(, (CredEditSaga, FB),
   (request,	(Ctor<4>),			UDT),
   (stateOnly,	(Ctor<5>),			Bool),
   (state,	(Ctor<6>, Enum<State::Map>),	Int8));
-Zfb::AsTable<"Zum.fbs.CredEdit"> ZfbFmt(CredEditSaga *);
 
 unsigned CredEditSaga::credError(const Cred &item) const
 {

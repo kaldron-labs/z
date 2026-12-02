@@ -17,6 +17,7 @@ namespace Zum {
 struct ProviderAddSaga : public ZmHeap<ProviderAddSaga>,
     public ZdbSaga<ProviderAddSaga, DB> {
 friend inline ZuStringT<"Zum.ProviderAddSaga"> ZmHeapID(ProviderAddSaga *);
+friend Zfb::AsTable<"Zum.fbs.ProviderAdd"> ZfbFmt(ProviderAddSaga *);
 
   using Base = ZdbSaga<ProviderAddSaga, DB>;
   using Base::db;
@@ -86,7 +87,6 @@ ZfStruct(, (ProviderAddSaga, FB),
   (values,	(Ctor<1>),	UDT),
   (updated,	(Ctor<2>),	Int64),
   (request,	(Ctor<3>),	UDT));
-Zfb::AsTable<"Zum.fbs.ProviderAdd"> ZfbFmt(ProviderAddSaga *);
 
 Provider ProviderAddSaga::result() const
 {

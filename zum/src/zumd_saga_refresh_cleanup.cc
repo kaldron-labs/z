@@ -12,6 +12,7 @@ namespace Zum {
 struct RefreshCleanupSaga : public ZmHeap<RefreshCleanupSaga>,
     public ZdbSaga<RefreshCleanupSaga, DB> {
 friend inline ZuStringT<"Zum.RefreshCleanupSaga"> ZmHeapID(RefreshCleanupSaga *);
+friend Zfb::AsTable<"Zum.fbs.RefreshCleanup"> ZfbFmt(RefreshCleanupSaga *);
 
   using Base = ZdbSaga<RefreshCleanupSaga, DB>;
   using Base::db;
@@ -70,7 +71,6 @@ constexpr ZdbSagaPhase RefreshCleanupSaga::phases[] = {
 ZfStruct(, (RefreshCleanupSaga, FB),
   (refreshes,	(Ctor<0>),	UDT),
   (updated,	(Ctor<1>),	Int64));
-Zfb::AsTable<"Zum.fbs.RefreshCleanup"> ZfbFmt(RefreshCleanupSaga *);
 
 
 RefreshCleanupSaga::~RefreshCleanupSaga() = default;

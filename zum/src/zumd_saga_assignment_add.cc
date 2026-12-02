@@ -14,6 +14,7 @@ namespace Zum {
 struct AssignmentAddSaga : public ZmHeap<AssignmentAddSaga>,
     public ZdbSaga<AssignmentAddSaga, DB> {
 friend inline ZuStringT<"Zum.AssignmentAddSaga"> ZmHeapID(AssignmentAddSaga *);
+friend Zfb::AsTable<"Zum.fbs.AssignmentAdd"> ZfbFmt(AssignmentAddSaga *);
 
   using Base = ZdbSaga<AssignmentAddSaga, DB>;
   using Base::db;
@@ -131,7 +132,6 @@ ZfStruct(, (AssignmentAddSaga, FB),
   (userID,	(Ctor<1>),	UInt64),
   (created,	(Ctor<2>),	Int64),
   (request,	(Ctor<3>),	UDT));
-Zfb::AsTable<"Zum.fbs.AssignmentAdd"> ZfbFmt(AssignmentAddSaga *);
 
 
 AssignmentAddSaga::~AssignmentAddSaga() = default;

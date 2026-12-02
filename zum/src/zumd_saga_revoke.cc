@@ -14,6 +14,7 @@ namespace Zum {
 struct RevokeSaga : public ZmHeap<RevokeSaga>,
     public ZdbSaga<RevokeSaga, DB> {
 friend inline ZuStringT<"Zum.RevokeSaga"> ZmHeapID(RevokeSaga *);
+friend Zfb::AsTable<"Zum.fbs.Revoke"> ZfbFmt(RevokeSaga *);
 
   using Base = ZdbSaga<RevokeSaga, DB>;
   using Base::db;
@@ -139,7 +140,6 @@ ZfStruct(, (RevokeSaga, FB),
   (grants,	(Ctor<2>),	BytesVec),
   (updated,	(Ctor<3>),	Int64),
   (request,	(Ctor<4>),	UDT));
-Zfb::AsTable<"Zum.fbs.Revoke"> ZfbFmt(RevokeSaga *);
 
 template <typename T> static bool revokeEligible(const T &item)
 {

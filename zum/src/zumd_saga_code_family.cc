@@ -19,6 +19,7 @@ namespace Zum {
 struct CodeFamilySaga : public ZmHeap<CodeFamilySaga>,
     public ZdbSaga<CodeFamilySaga, DB> {
 friend inline ZuStringT<"Zum.CodeFamilySaga"> ZmHeapID(CodeFamilySaga *);
+friend Zfb::AsTable<"Zum.fbs.CodeFamily"> ZfbFmt(CodeFamilySaga *);
 
   using Base = ZdbSaga<CodeFamilySaga, DB>;
   using Base::db;
@@ -311,7 +312,6 @@ ZfStruct(, (CodeFamilySaga, FB),
   (beforeGrant,		(Ctor<24>),				UDT),
   (clientVersion,	(Ctor<25>),				UInt64),
   (assignmentVersion,	(Ctor<26>),				UInt64));
-Zfb::AsTable<"Zum.fbs.CodeFamily"> ZfbFmt(CodeFamilySaga *);
 
 CodeFamilySaga::~CodeFamilySaga() = default;
 

@@ -19,6 +19,7 @@ namespace Zum {
 struct RecoveryEnrollSaga : public ZmHeap<RecoveryEnrollSaga>,
     public ZdbSaga<RecoveryEnrollSaga, DB> {
 friend inline ZuStringT<"Zum.RecoveryEnrollSaga"> ZmHeapID(RecoveryEnrollSaga *);
+friend Zfb::AsTable<"Zum.fbs.RecoveryEnroll"> ZfbFmt(RecoveryEnrollSaga *);
 
   using Base = ZdbSaga<RecoveryEnrollSaga, DB>;
   using Base::db;
@@ -287,7 +288,6 @@ ZfStruct(, (RecoveryEnrollSaga, FB),
   (label,		(Ctor<13>),	String),
   (beforeGrant,		(Ctor<14>),	UDT),
   (beforeUser,		(Ctor<15>),	UDT));
-Zfb::AsTable<"Zum.fbs.RecoveryEnroll"> ZfbFmt(RecoveryEnrollSaga *);
 
 RecoveryEnrollSaga::~RecoveryEnrollSaga() = default;
 

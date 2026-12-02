@@ -12,6 +12,7 @@ namespace Zum {
 struct KeyBindingSaga : public ZmHeap<KeyBindingSaga>,
     public ZdbSaga<KeyBindingSaga, DB> {
 friend inline ZuStringT<"Zum.KeyBindingSaga"> ZmHeapID(KeyBindingSaga *);
+friend Zfb::AsTable<"Zum.fbs.KeyBinding"> ZfbFmt(KeyBindingSaga *);
 
   using Base = ZdbSaga<KeyBindingSaga, DB>;
   using Base::db;
@@ -73,7 +74,6 @@ ZfStruct(, (KeyBindingSaga, FB),
   (afterCheck,		(Ctor<2>),	Bytes),
   (beforePending,	(Ctor<3>),	Bytes),
   (afterPending,		(Ctor<4>),	Bytes));
-Zfb::AsTable<"Zum.fbs.KeyBinding"> ZfbFmt(KeyBindingSaga *);
 
 KeyBindingSaga::~KeyBindingSaga() = default;
 

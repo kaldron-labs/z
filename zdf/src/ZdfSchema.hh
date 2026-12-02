@@ -23,14 +23,15 @@
 namespace Zdf::DB {
 
 struct SeriesFixed {
+friend ZfStructPrint ZuPrintType(SeriesFixed *);
+friend Zfb::AsTable<"Zdf.DB.fbs.SeriesFixed"> ZfbFmt(SeriesFixed *);
+
   SeriesID	id;		// 1-based
   IDString	name;
   Fixed0	first;		// first value in series
   ZuDateTime	epoch;		// time when series was created
   BlkOffset	blkOffset;	// first block
   NDP		ndp;		// NDP of first value in series
-
-  friend ZfStructPrint ZuPrintType(SeriesFixed *);
 };
 
 ZfStruct(ZdfAPI, (SeriesFixed, FB),
@@ -41,16 +42,15 @@ ZfStruct(ZdfAPI, (SeriesFixed, FB),
   (epoch,	(Ctor<3>),			DateTime),
   (blkOffset,	(Ctor<4>, Mutable),		UInt64));
 
-Zfb::AsTable<"Zdf.DB.fbs.SeriesFixed"> ZfbFmt(SeriesFixed *);
-
 struct SeriesFloat {
+friend ZfStructPrint ZuPrintType(SeriesFloat *);
+friend Zfb::AsTable<"Zdf.DB.fbs.SeriesFloat"> ZfbFmt(SeriesFloat *);
+
   SeriesID	id;		// 1-based
   IDString	name;
   Float0	first;		// first value in series
   ZuDateTime	epoch;		// intentionally denormalized
   BlkOffset	blkOffset;	// first block
-
-  friend ZfStructPrint ZuPrintType(SeriesFloat *);
 };
 
 ZfStruct(ZdfAPI, (SeriesFloat, FB),
@@ -60,17 +60,16 @@ ZfStruct(ZdfAPI, (SeriesFloat, FB),
   (epoch,	(Ctor<3>),			DateTime),
   (blkOffset,	(Ctor<4>, Mutable),		UInt64));
 
-Zfb::AsTable<"Zdf.DB.fbs.SeriesFloat"> ZfbFmt(SeriesFloat *);
-
 struct BlkFixed {
+friend ZfStructPrint ZuPrintType(BlkFixed *);
+friend Zfb::AsTable<"Zdf.DB.fbs.BlkFixed"> ZfbFmt(BlkFixed *);
+
   BlkOffset	blkOffset;
   Offset	offset;
   Fixed0	last;
   SeriesID	seriesID;
   BlkCount	count;
   NDP		ndp;
-
-  friend ZfStructPrint ZuPrintType(BlkFixed *);
 };
 
 ZfStruct(ZdfAPI, (BlkFixed, FB),
@@ -81,16 +80,15 @@ ZfStruct(ZdfAPI, (BlkFixed, FB),
   (count,	(Ctor<4>, Mutable),		UInt16),
   (ndp,		(Ctor<5>, Mutable),		UInt8));
 
-Zfb::AsTable<"Zdf.DB.fbs.BlkFixed"> ZfbFmt(BlkFixed *);
-
 struct BlkFloat {
+friend ZfStructPrint ZuPrintType(BlkFloat *);
+friend Zfb::AsTable<"Zdf.DB.fbs.BlkFloat"> ZfbFmt(BlkFloat *);
+
   BlkOffset	blkOffset;
   Offset	offset;
   Float0	last;
   SeriesID	seriesID;
   BlkCount	count;
-
-  friend ZfStructPrint ZuPrintType(BlkFloat *);
 };
 
 ZfStruct(ZdfAPI, (BlkFloat, FB),
@@ -100,8 +98,6 @@ ZfStruct(ZdfAPI, (BlkFloat, FB),
   (last,	(Ctor<2>, Mutable),		Float),
   (count,	(Ctor<4>, Mutable),		UInt16));
 
-Zfb::AsTable<"Zdf.DB.fbs.BlkFloat"> ZfbFmt(BlkFloat *);
-
 using BlkDataBuf = ZuArray<uint8_t, BlkSize>;
 
 struct BlkDataTable_Row;
@@ -109,21 +105,20 @@ struct BlkData_Evict { // Zdb evict hook
   static void evict(BlkDataTable_Row *);
 };
 struct BlkData {
+friend ZfStructPrint ZuPrintType(BlkData *);
+friend BlkData_Evict ZdbEvictHook(BlkData *);
+friend Zfb::AsTable<"Zdf.DB.fbs.BlkData"> ZfbFmt(BlkData *);
+
   BlkOffset		blkOffset;
   SeriesID		seriesID;
   BlkDataBuf		buf;
   void			*series;	// AnySeries
-
-  friend ZfStructPrint ZuPrintType(BlkData *);
-  friend BlkData_Evict ZdbEvictHook(BlkData *);
 };
 
 ZfStruct(ZdfAPI, (BlkData, FB),
   (seriesID,	(Ctor<1>, Keys<0>, Group<0>, Descend<0>),	UInt32),
   (blkOffset,	(Ctor<0>, Keys<0>, Descend<0>),			UInt64),
   (buf,		(Mutable),					Bytes));
-
-Zfb::AsTable<"Zdf.DB.fbs.BlkData"> ZfbFmt(BlkData *);
 
 ZdbTableDerive(SeriesFixedTable, SeriesFixed);
 ZdbTableDerive(SeriesFloatTable, SeriesFloat);

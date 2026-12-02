@@ -17,6 +17,7 @@ namespace Zum {
 struct PolicyPutSaga : public ZmHeap<PolicyPutSaga>,
     public ZdbSaga<PolicyPutSaga, DB> {
 friend inline ZuStringT<"Zum.PolicyPutSaga"> ZmHeapID(PolicyPutSaga *);
+friend Zfb::AsTable<"Zum.fbs.PolicyPut"> ZfbFmt(PolicyPutSaga *);
 
   using Base = ZdbSaga<PolicyPutSaga, DB>;
   using Base::db;
@@ -107,7 +108,6 @@ ZfStruct(, (PolicyPutSaga, FB),
   (ifNoneMatch,	(Ctor<4>),	String),
   (updated,	(Ctor<5>),	Int64),
   (request,	(Ctor<6>),	UDT));
-Zfb::AsTable<"Zum.fbs.PolicyPut"> ZfbFmt(PolicyPutSaga *);
 
 unsigned PolicyPutSaga::appError(const App &item) const
 {

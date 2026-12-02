@@ -13,6 +13,7 @@ namespace Zum {
 struct AppCleanupSaga : public ZmHeap<AppCleanupSaga>,
     public ZdbSaga<AppCleanupSaga, DB> {
 friend inline ZuStringT<"Zum.AppCleanupSaga"> ZmHeapID(AppCleanupSaga *);
+friend Zfb::AsTable<"Zum.fbs.AppCleanup"> ZfbFmt(AppCleanupSaga *);
 
   using Base = ZdbSaga<AppCleanupSaga, DB>;
   using Base::db;
@@ -104,7 +105,6 @@ ZfStruct(, (AppCleanupSaga, FB),
   (evidence,	(Ctor<1>),	UDT),
   (consents,	(Ctor<2>),	UDT),
   (updated,	(Ctor<3>),	Int64));
-Zfb::AsTable<"Zum.fbs.AppCleanup"> ZfbFmt(AppCleanupSaga *);
 
 
 

@@ -99,11 +99,10 @@ ZfStructRender(, Wide, Wire,
 #undef FlatcRender
 Zfb::AsTable<"flatctest.Wide"> ZfbFmt(Wide *);
 
-struct Child;
 struct Peer;
-Zfb::AsTable<"flatctest.Peer"> ZfbFmt(Peer *);
 struct Child : public ZmHeap<Child> {
 friend inline ZuStringT<"zfbsave.Child"> ZmHeapID(Child *);
+friend Zfb::AsTable<"flatctest.Child"> ZfbFmt(Child *);
 
   uint32_t value = 0;
   Text label;
@@ -111,14 +110,15 @@ friend inline ZuStringT<"zfbsave.Child"> ZmHeapID(Child *);
   ZuPtr<Peer> peer;
 };
 
-ZfStruct(, (Child, FB), (value, (Deflt<0>), UInt32), (label,, String), (next,, UDT), (peer,, UDT));
-ZfStructRender(, Child, Wire, value, (label, FB::ID<"child_text">), next, peer);
-Zfb::AsTable<"flatctest.Child"> ZfbFmt(Child *);
-
 struct Peer : public ZmHeap<Peer> {
 friend inline ZuStringT<"zfbsave.Peer"> ZmHeapID(Peer *);
- ZuPtr<Child> child; };
+friend Zfb::AsTable<"flatctest.Peer"> ZfbFmt(Peer *);
 
+  ZuPtr<Child> child;
+};
+
+ZfStruct(, (Child, FB), (value, (Deflt<0>), UInt32), (label,, String), (next,, UDT), (peer,, UDT));
+ZfStructRender(, Child, Wire, value, (label, FB::ID<"child_text">), next, peer);
 ZfStruct(, (Peer, FB), (child,, UDT));
 ZfStructRender(, Peer, Wire, child);
 
@@ -129,6 +129,7 @@ Zfb::AsUnion<"flatctest.Body", Zfb::Alt<"Child", ZuPtr<Child>>,
 
 struct Row : public ZmHeap<Row> {
 friend inline ZuStringT<"zfbsave.Row"> ZmHeapID(Row *);
+friend Zfb::AsTable<"flatctest.Row"> ZfbFmt(Row *);
 
   bool enabled = true;
   int64_t minValue = INT64_MIN;
@@ -171,7 +172,6 @@ ZfStructRender(, Row, Wire,
   enabled, minValue, maxValue, negativeZero, realValue, infinity, notNumber,
   displayName, emptyName, bytes, names, scalars, wide, point, points,
   child, children, body, otherBody, kind, mode, (spare, FB::ID<"wire_title">), retired);
-Zfb::AsTable<"flatctest.Row"> ZfbFmt(Row *);
 
 } // flatctest
 

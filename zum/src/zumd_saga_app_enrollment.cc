@@ -18,6 +18,7 @@ namespace Zum {
 struct AppEnrollmentSaga : public ZmHeap<AppEnrollmentSaga>,
     public ZdbSaga<AppEnrollmentSaga, DB> {
 friend inline ZuStringT<"Zum.AppEnrollmentSaga"> ZmHeapID(AppEnrollmentSaga *);
+friend Zfb::AsTable<"Zum.fbs.AppEnrollment"> ZfbFmt(AppEnrollmentSaga *);
 
   using Base = ZdbSaga<AppEnrollmentSaga, DB>;
   using Base::db;
@@ -296,7 +297,6 @@ ZfStruct(, (AppEnrollmentSaga, FB),
   (catalogPublishOp,	(Ctor<8>),	UInt32),
   (operationQueryOp,	(Ctor<9>),	UInt32),
   (request,		(Ctor<10>),	UDT));
-Zfb::AsTable<"Zum.fbs.AppEnrollment"> ZfbFmt(AppEnrollmentSaga *);
 
 AppEnrollmentSaga::~AppEnrollmentSaga() = default;
 

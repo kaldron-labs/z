@@ -13,6 +13,7 @@ namespace Zum {
 struct RoleEditSaga : public ZmHeap<RoleEditSaga>,
     public ZdbSaga<RoleEditSaga, DB> {
 friend inline ZuStringT<"Zum.RoleEditSaga"> ZmHeapID(RoleEditSaga *);
+friend Zfb::AsTable<"Zum.fbs.RoleEdit"> ZfbFmt(RoleEditSaga *);
 
   using Base = ZdbSaga<RoleEditSaga, DB>;
   using Base::db;
@@ -146,7 +147,6 @@ ZfStruct(ZumAPI, (RoleEditSaga, FB),
   (kind,	(Ctor<6>),			Int8),
   (label,	(Ctor<7>),			String),
   (state,	(Ctor<8>, Enum<State::Map>),	Int8));
-Zfb::AsTable<"Zum.fbs.RoleEdit"> ZfbFmt(RoleEditSaga *);
 
 unsigned RoleEditSaga::appError(const App &item) const
 {

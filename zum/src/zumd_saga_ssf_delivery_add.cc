@@ -12,6 +12,7 @@ namespace Zum {
 struct SSFDeliveryAddSaga : public ZmHeap<SSFDeliveryAddSaga>,
     public ZdbSaga<SSFDeliveryAddSaga, DB> {
 friend inline ZuStringT<"Zum.SSFDeliveryAddSaga"> ZmHeapID(SSFDeliveryAddSaga *);
+friend Zfb::AsTable<"Zum.fbs.SSFDeliveryAdd"> ZfbFmt(SSFDeliveryAddSaga *);
 
   using Base = ZdbSaga<SSFDeliveryAddSaga, DB>;
   using Base::db;
@@ -83,7 +84,6 @@ constexpr ZdbSagaPhase SSFDeliveryAddSaga::phases[] = {
 
 ZfStruct(, (SSFDeliveryAddSaga, FB),
   (delivery, (Ctor<0>),		UDT));
-Zfb::AsTable<"Zum.fbs.SSFDeliveryAdd"> ZfbFmt(SSFDeliveryAddSaga *);
 
 SSFDeliveryAddSaga::~SSFDeliveryAddSaga() = default;
 

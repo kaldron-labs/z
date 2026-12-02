@@ -30,6 +30,12 @@ ZtEnumNS(, Side, int8_t, Buy, Sell);
 namespace Side { Zfb::AsEnum<"zdbtest.fbs.Side"> ZfbFmt(Map *); }
 
 struct Order {
+friend ZfStructPrint ZuPrintType(Order *);
+friend ZuStringT<"zdbtest.order"> ZdbHeapID(Order *);
+friend ZuUnsigned<512> ZdbBufSize(Order *);
+friend ZuStringT<"zdbtest.order.buf"> ZdbBufHeapID(Order *);
+friend Zfb::AsTable<"zdbtest.fbs.Order"> ZfbFmt(Order *);
+
   ZuCArray<32>		symbol;
   ZuNBox<uint64_t>	orderID;
   ZuCArray<32>		link;
@@ -39,11 +45,6 @@ struct Order {
   ZtArray<int>		prices;
   ZtArray<int>		qtys;
   ZtBitmap		flags;
-
-  friend ZfStructPrint ZuPrintType(Order *);
-  friend ZuStringT<"zdbtest.order"> ZdbHeapID(Order *);
-  friend ZuUnsigned<512> ZdbBufSize(Order *);
-  friend ZuStringT<"zdbtest.order.buf"> ZdbBufHeapID(Order *);
 };
 
 ZfStruct(, (Order, FB, JSON),
@@ -56,7 +57,6 @@ ZfStruct(, (Order, FB, JSON),
   (prices,	(Ctor<6>, Mutable),				Int32Vec),
   (qtys,	(Ctor<7>, Mutable),				Int32Vec),
   (flags,	(Ctor<8>, Mutable, Deflt<"4,8,16-42"_z>),	UDT));
-Zfb::AsTable<"zdbtest.fbs.Order"> ZfbFmt(Order *);
 
 
 ZdbTableDerive(OrderTable, Order);

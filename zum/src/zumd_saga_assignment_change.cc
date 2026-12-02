@@ -17,6 +17,7 @@ namespace Zum {
 struct AssignmentChangeSaga : public ZmHeap<AssignmentChangeSaga>,
     public ZdbSaga<AssignmentChangeSaga, DB> {
 friend inline ZuStringT<"Zum.AssignmentChangeSaga"> ZmHeapID(AssignmentChangeSaga *);
+friend Zfb::AsTable<"Zum.fbs.AssignmentChange"> ZfbFmt(AssignmentChangeSaga *);
 
   using Base = ZdbSaga<AssignmentChangeSaga, DB>;
   using Base::db;
@@ -226,7 +227,6 @@ ZfStruct(, (AssignmentChangeSaga, FB),
   (request,		(Ctor<13>),			UDT),
   (assignRoles,		(Ctor<14>),			Bool),
   (ifMatch,		(Ctor<15>),			String));
-Zfb::AsTable<"Zum.fbs.AssignmentChange"> ZfbFmt(AssignmentChangeSaga *);
 
 bool AssignmentChangeSaga::appValid(const App &item, bool fwd) const
 {

@@ -293,7 +293,8 @@ struct DB : public ZdbSagaDB {
 
 struct BalanceTransfer : public ZmHeap<BalanceTransfer>,
     public ZdbSaga<BalanceTransfer, DB> {
-  friend inline ZuStringT<"Zdb.Example.BalanceTransfer"> ZmHeapID(BalanceTransfer *);
+friend inline ZuStringT<"Zdb.Example.BalanceTransfer"> ZmHeapID(BalanceTransfer *);
+friend Zfb::AsTable<"zdbsaga.fbs.BalanceTransfer"> ZfbFmt(BalanceTransfer *);
 
   using Type = ZuStringT<"balanceTransfer">;
   static const ZdbSagaPhase phases[];

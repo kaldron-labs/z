@@ -15,6 +15,7 @@ namespace Zum {
 struct RoleMapPutSaga : public ZmHeap<RoleMapPutSaga>,
     public ZdbSaga<RoleMapPutSaga, DB> {
 friend inline ZuStringT<"Zum.RoleMapPutSaga"> ZmHeapID(RoleMapPutSaga *);
+friend Zfb::AsTable<"Zum.fbs.RoleMapPut"> ZfbFmt(RoleMapPutSaga *);
 
   using Base = ZdbSaga<RoleMapPutSaga, DB>;
   using Base::db;
@@ -107,7 +108,6 @@ ZfStruct(ZumAPI, (RoleMapPutSaga, FB),
   (ifNoneMatch,	(Ctor<4>),	String),
   (updated,	(Ctor<5>),	Int64),
   (request,	(Ctor<6>),	UDT));
-Zfb::AsTable<"Zum.fbs.RoleMapPut"> ZfbFmt(RoleMapPutSaga *);
 
 unsigned RoleMapPutSaga::appError(const App &item) const
 {

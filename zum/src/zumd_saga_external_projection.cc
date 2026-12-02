@@ -18,6 +18,7 @@ namespace Zum {
 struct ExternalProjectionSaga : public ZmHeap<ExternalProjectionSaga>,
     public ZdbSaga<ExternalProjectionSaga, DB> {
 friend inline ZuStringT<"Zum.ExternalProjectionSaga"> ZmHeapID(ExternalProjectionSaga *);
+friend Zfb::AsTable<"Zum.fbs.ExternalProjection"> ZfbFmt(ExternalProjectionSaga *);
 
   using Base = ZdbSaga<ExternalProjectionSaga, DB>;
   using Base::db;
@@ -180,7 +181,6 @@ ZfStruct(, (ExternalProjectionSaga, FB),
   (name,	(Ctor<4>),	String),
   (handle,	(Ctor<5>),	Bytes),
   (created,	(Ctor<6>),	Int64));
-Zfb::AsTable<"Zum.fbs.ExternalProjection"> ZfbFmt(ExternalProjectionSaga *);
 
 ExternalProjectionSaga::~ExternalProjectionSaga() = default;
 

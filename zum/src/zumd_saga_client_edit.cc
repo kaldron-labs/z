@@ -18,6 +18,7 @@ namespace Zum {
 struct ClientEditSaga : public ZmHeap<ClientEditSaga>,
     public ZdbSaga<ClientEditSaga, DB> {
 friend inline ZuStringT<"Zum.ClientEditSaga"> ZmHeapID(ClientEditSaga *);
+friend Zfb::AsTable<"Zum.fbs.ClientEdit"> ZfbFmt(ClientEditSaga *);
 
   using Base = ZdbSaga<ClientEditSaga, DB>;
   using Base::db;
@@ -104,7 +105,6 @@ ZfStruct(, (ClientEditSaga, FB),
   (state,		(Ctor<7>, Enum<State::Map>),	Int8),
   (fields,		(Ctor<3>),			UInt8),
   (overlapSeconds,	(Ctor<8>),			UInt32));
-Zfb::AsTable<"Zum.fbs.ClientEdit"> ZfbFmt(ClientEditSaga *);
 
 void ClientEditSaga::edit(Client &item) const
 {

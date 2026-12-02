@@ -13,6 +13,7 @@ namespace Zum {
 struct ActionEditSaga : public ZmHeap<ActionEditSaga>,
     public ZdbSaga<ActionEditSaga, DB> {
 friend inline ZuStringT<"Zum.ActionEditSaga"> ZmHeapID(ActionEditSaga *);
+friend Zfb::AsTable<"Zum.fbs.ActionEdit"> ZfbFmt(ActionEditSaga *);
 
   using Base = ZdbSaga<ActionEditSaga, DB>;
   using Base::db;
@@ -121,7 +122,6 @@ ZfStruct(ZumAPI, (ActionEditSaga, FB),
   (updated,	(Ctor<3>),			Int64),
   (request,	(Ctor<4>),			UDT),
   (state,	(Ctor<5>, Enum<State::Map>),	Int8));
-Zfb::AsTable<"Zum.fbs.ActionEdit"> ZfbFmt(ActionEditSaga *);
 
 unsigned ActionEditSaga::appError(const App &item) const
 {

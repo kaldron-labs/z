@@ -15,6 +15,7 @@ namespace Zum {
 struct SecretRekeySaga : public ZmHeap<SecretRekeySaga>,
     public ZdbSaga<SecretRekeySaga, DB> {
 friend inline ZuStringT<"Zum.SecretRekeySaga"> ZmHeapID(SecretRekeySaga *);
+friend Zfb::AsTable<"Zum.fbs.SecretRekey"> ZfbFmt(SecretRekeySaga *);
 
   using Base = ZdbSaga<SecretRekeySaga, DB>;
   using Base::db;
@@ -108,7 +109,6 @@ ZfStruct(, (SecretRekeySaga, FB),
   (keyID,	(Ctor<4>),					String),
   (before,	(Ctor<5>),					Bytes),
   (after,	(Ctor<6>),					Bytes));
-Zfb::AsTable<"Zum.fbs.SecretRekey"> ZfbFmt(SecretRekeySaga *);
 
 SecretRekeySaga::~SecretRekeySaga() = default;
 

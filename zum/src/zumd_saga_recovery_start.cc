@@ -18,6 +18,7 @@ namespace Zum {
 struct RecoveryStartSaga : public ZmHeap<RecoveryStartSaga>,
     public ZdbSaga<RecoveryStartSaga, DB> {
 friend inline ZuStringT<"Zum.RecoveryStartSaga"> ZmHeapID(RecoveryStartSaga *);
+friend Zfb::AsTable<"Zum.fbs.RecoveryStart"> ZfbFmt(RecoveryStartSaga *);
 
   using Base = ZdbSaga<RecoveryStartSaga, DB>;
   using Base::db;
@@ -216,7 +217,6 @@ ZfStruct(, (RecoveryStartSaga, FB),
   (oldState,		(Ctor<9>, Enum<State::Map>),	Int8),
   (oldUpdated,		(Ctor<10>),			Int64),
   (request,		(Ctor<11>),			UDT));
-Zfb::AsTable<"Zum.fbs.RecoveryStart"> ZfbFmt(RecoveryStartSaga *);
 
 RecoveryStartSaga::~RecoveryStartSaga() = default;
 

@@ -29,24 +29,26 @@ using namespace ZuTestUtil;
 namespace zdbtest {
 
 struct SmallPolicy {
+friend ZuUnsigned<256> ZdbBufSize(SmallPolicy *);
+friend ZuStringT<"Zdb.Test.Small"> ZdbBufHeapID(SmallPolicy *);
+friend Zfb::AsTable<"zdbtest.SmallPolicy"> ZfbFmt(SmallPolicy *);
+
   unsigned	id;
   ZtString<>	value;
-  friend ZuUnsigned<256> ZdbBufSize(SmallPolicy *);
-  friend ZuStringT<"Zdb.Test.Small"> ZdbBufHeapID(SmallPolicy *);
 };
 PolicyTable<SmallPolicy> *ZdbTableType(SmallPolicy *);
-Zfb::AsTable<"zdbtest.SmallPolicy"> ZfbFmt(SmallPolicy *);
 ZfStruct(, (SmallPolicy, FB),
   (id, (Ctor<0>, Keys<0>), UInt32), (value, (Ctor<1>), String));
 
 struct LargePolicy {
+friend ZuUnsigned<1024> ZdbBufSize(LargePolicy *);
+friend ZuStringT<"Zdb.Test.Large"> ZdbBufHeapID(LargePolicy *);
+friend Zfb::AsTable<"zdbtest.LargePolicy"> ZfbFmt(LargePolicy *);
+
   uint64_t	id;
   ZtString<>	value;
-  friend ZuUnsigned<1024> ZdbBufSize(LargePolicy *);
-  friend ZuStringT<"Zdb.Test.Large"> ZdbBufHeapID(LargePolicy *);
 };
 PolicyTable<LargePolicy> *ZdbTableType(LargePolicy *);
-Zfb::AsTable<"zdbtest.LargePolicy"> ZfbFmt(LargePolicy *);
 ZfStruct(, (LargePolicy, FB),
   (id, (Ctor<0>, Keys<0>), UInt64), (value, (Ctor<1>), String));
 

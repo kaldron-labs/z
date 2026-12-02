@@ -11,6 +11,7 @@ namespace zdbtest {
 // Exercise native row commits through saga intent/effect and compensation.
 struct RepairSaga : public ZmHeap<RepairSaga>, public ZdbSaga<RepairSaga, RepairDB> {
 friend inline ZuStringT<"Zdb.Test.Repair"> ZmHeapID(RepairSaga *);
+friend Zfb::AsTable<"repair.Saga"> ZfbFmt(RepairSaga *);
 
   using Base = ZdbSaga<RepairSaga, RepairDB>;
   using Base::db;
@@ -80,7 +81,6 @@ constexpr ZdbSagaPhase RepairSaga::phases[] = {
 ZfStruct(, (RepairSaga, FB),
   (id,		(Ctor<0>),	UInt64),
   (fail,	(Ctor<1>),	Bool));
-Zfb::AsTable<"repair.Saga"> ZfbFmt(RepairSaga *);
 
 ZmRef<ZdbAnySaga> repairDef(uint64_t id, bool fail) {
   return new RepairSaga{id, fail};

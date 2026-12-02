@@ -17,6 +17,7 @@ namespace Zum {
 struct AppChangeSaga : public ZmHeap<AppChangeSaga>,
     public ZdbSaga<AppChangeSaga, DB> {
 friend inline ZuStringT<"Zum.AppChangeSaga"> ZmHeapID(AppChangeSaga *);
+friend Zfb::AsTable<"Zum.fbs.AppChange"> ZfbFmt(AppChangeSaga *);
 
   using Base = ZdbSaga<AppChangeSaga, DB>;
   using Base::db;
@@ -127,7 +128,6 @@ ZfStruct(, (AppChangeSaga, FB),
   (request,	(Ctor<4>),			UDT),
   (stateOnly,	(Ctor<5>),			Bool),
   (state,	(Ctor<6>, Enum<State::Map>),	Int8));
-Zfb::AsTable<"Zum.fbs.AppChange"> ZfbFmt(AppChangeSaga *);
 
 unsigned AppChangeSaga::appError(const App &item) const
 {

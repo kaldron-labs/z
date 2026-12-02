@@ -13,6 +13,7 @@ namespace Zum {
 struct ConsentCodeSaga : public ZmHeap<ConsentCodeSaga>,
     public ZdbSaga<ConsentCodeSaga, DB> {
 friend inline ZuStringT<"Zum.ConsentCodeSaga"> ZmHeapID(ConsentCodeSaga *);
+friend Zfb::AsTable<"Zum.fbs.ConsentCode"> ZfbFmt(ConsentCodeSaga *);
 
   using Base = ZdbSaga<ConsentCodeSaga, DB>;
   using Base::db;
@@ -231,7 +232,6 @@ ZfStruct(, (ConsentCodeSaga, FB),
   (beforeConsent,	(Ctor<2>),	UDT),
   (roleIDs,		(Ctor<3>),	UInt64Vec),
   (now,			(Ctor<4>),	Int64));
-Zfb::AsTable<"Zum.fbs.ConsentCode"> ZfbFmt(ConsentCodeSaga *);
 
 ConsentCodeSaga::~ConsentCodeSaga() = default;
 

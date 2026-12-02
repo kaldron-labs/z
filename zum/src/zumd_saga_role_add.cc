@@ -14,6 +14,7 @@ namespace Zum {
 struct RoleAddSaga : public ZmHeap<RoleAddSaga>,
     public ZdbSaga<RoleAddSaga, DB> {
 friend inline ZuStringT<"Zum.RoleAddSaga"> ZmHeapID(RoleAddSaga *);
+friend Zfb::AsTable<"Zum.fbs.RoleAdd"> ZfbFmt(RoleAddSaga *);
 
   using Base = ZdbSaga<RoleAddSaga, DB>;
   using Base::db;
@@ -97,7 +98,6 @@ ZfStruct(ZumAPI, (RoleAddSaga, FB),
   (values,	(Ctor<2>),	UDT),
   (updated,	(Ctor<3>),	Int64),
   (request,	(Ctor<4>),	UDT));
-Zfb::AsTable<"Zum.fbs.RoleAdd"> ZfbFmt(RoleAddSaga *);
 
 unsigned RoleAddSaga::appError(const App &item) const
 {

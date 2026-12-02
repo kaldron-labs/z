@@ -13,6 +13,7 @@ namespace Zum {
 struct GrantCleanupSaga : public ZmHeap<GrantCleanupSaga>,
     public ZdbSaga<GrantCleanupSaga, DB> {
 friend inline ZuStringT<"Zum.GrantCleanupSaga"> ZmHeapID(GrantCleanupSaga *);
+friend Zfb::AsTable<"Zum.fbs.GrantCleanup"> ZfbFmt(GrantCleanupSaga *);
 
   using Base = ZdbSaga<GrantCleanupSaga, DB>;
   using Base::db;
@@ -89,7 +90,6 @@ ZfStruct(, (GrantCleanupSaga, FB),
   (grants,	(Ctor<0>),	UDT),
   (updated,	(Ctor<1>),	Int64),
   (request,	(Ctor<2>),	UDT));
-Zfb::AsTable<"Zum.fbs.GrantCleanup"> ZfbFmt(GrantCleanupSaga *);
 
 
 GrantCleanupSaga::~GrantCleanupSaga() = default;

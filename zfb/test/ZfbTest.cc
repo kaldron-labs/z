@@ -868,6 +868,7 @@ static int live = 0;
 
 struct Obj : public ZmHeap<Obj>, public ZmObject {
 friend inline ZuStringT<"ZfbTest.Nested.Obj"> ZmHeapID(Obj *);
+friend Zfb::AsTable<"test.NestedObj"> ZfbFmt(Obj *);
 
   int selected = 0;
   int omitted = -7;
@@ -880,7 +881,6 @@ ZfStruct(, (Obj, FB),
   (selected,, Int32),
   (omitted,, Int32));
 ZfStructRender(, Obj, Wire, selected);
-Zfb::AsTable<"test.NestedObj"> ZfbFmt(Obj *);
 
 template <typename P>
 struct PtrBody : public ZuUnion<void, P> {

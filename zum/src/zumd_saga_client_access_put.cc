@@ -17,6 +17,7 @@ namespace Zum {
 struct ClientAccessPutSaga : public ZmHeap<ClientAccessPutSaga>,
     public ZdbSaga<ClientAccessPutSaga, DB> {
 friend inline ZuStringT<"Zum.ClientAccessPutSaga"> ZmHeapID(ClientAccessPutSaga *);
+friend Zfb::AsTable<"Zum.fbs.ClientAccessPut"> ZfbFmt(ClientAccessPutSaga *);
 
   using Base = ZdbSaga<ClientAccessPutSaga, DB>;
   using Base::db;
@@ -107,7 +108,6 @@ ZfStruct(, (ClientAccessPutSaga, FB),
   (ifNoneMatch,	(Ctor<4>),	String),
   (updated,	(Ctor<5>),	Int64),
   (request,	(Ctor<6>),	UDT));
-Zfb::AsTable<"Zum.fbs.ClientAccessPut"> ZfbFmt(ClientAccessPutSaga *);
 
 unsigned ClientAccessPutSaga::appError(const App &item) const
 {
