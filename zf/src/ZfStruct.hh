@@ -702,10 +702,10 @@ struct VGet {
 #undef ZfVField_GetFn
   }
 
-  template <unsigned Code, typename S,
+  template <
+    unsigned Code, typename S,
     typename = ZuIfT<(Code < ZfFieldTC::N)>>
   void print(S &, const void *, const ZfVField *, const ZtVFmt &) const;
-
 };
 
 // monomorphic field set/scan
