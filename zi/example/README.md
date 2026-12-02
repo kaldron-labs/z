@@ -42,8 +42,8 @@ after all output buffers complete, including responses split at connection MPS.
 
 For a builtin TCP working pair, run `zimxserver -f -c 4 -i 0 127.0.0.1 PORT`
 and `zimxclient -f -c 4 -r 1 -i 0 127.0.0.1 PORT`. In a debug build `-f`
-limits the initial read of each fresh receive slot to five bytes, exercising
-split HTTP headers and incremental bodies. Both exit after four connections.
+introduces short TCP reads to exercise HTTP framing across read boundaries.
+Both exit after four connections.
 For UDP, run `zimxudpserver -n 4 -b 127.0.0.1:PORT` and
 `zimxudpclient -n 4 -d 127.0.0.1:PORT`; both exit after four echoes. Start the
 server and wait for its socket bind before launching its client. Choose an

@@ -196,8 +196,6 @@ struct PolicyObserve {
   Zi::IOBufAllocator_ *otherAllocator = nullptr;
   Zi::IOBufAllocator_ *largeAllocator = nullptr;
   bool receiver = false;
-  bool fragmented = false;
-  unsigned appFrames = 0;
   unsigned failures = 0;
 
   void operator ()(ZuCSpan id, Zdb_::IOBuf *original, Zdb_::IOBuf *buf, bool ok) {
@@ -215,9 +213,7 @@ struct PolicyObserve {
 	  failed |= 2;
 	if (view && view->backing) {
 	  auto type = view->backing->allocator()->type;
-	  if (type == Zi::IOBufType::App) ++appFrames;
-	  if ((type != Zi::IOBufType::App && type != Zi::IOBufType::Rx) ||
-	      (fragmented && type != Zi::IOBufType::App)) failed |= 2;
+	  if (type != Zi::IOBufType::App && type != Zi::IOBufType::Rx) failed |= 2;
 	}
       } else {
 	auto allocator = id == "small" ? smallAllocator :
@@ -296,25 +292,24 @@ static bool policyRead(ZdbTable<T> *table, Zi::IOBufAllocator_ *shardAllocator)
   return typed && !buf->rep && policyRecord<T>(buf);
 }
 
-static void policyReplication(bool fragmented)
+static void policyReplication([[maybe_unused]] bool frag)
 {
   ZuTestScopeRT(policyReplication);
   auto config = ZfCf::scan(
-    "thread: zdb, store: {thread: store}, hostID: 0,\n"
+    "thread: zdb, threads: [shard], store: {thread: store}, hostID: 0,\n"
     "hosts: {0: {priority: 100, ip: 127.0.0.1, port: 9955},\n"
     "        1: {priority: 80, ip: 127.0.0.1, port: 9956},\n"
     "        2: {priority: 60, ip: 127.0.0.1, port: 9957}},\n"
     "tables: {small: {}, other: {}, large: {}},\n"
-    "mx: {nThreads: 4, threads: {\n"
+    "mx: {nThreads: 5, threads: {\n"
     "1: {name: rx, isolated: true}, 2: {name: tx, isolated: true},\n"
-    "3: {name: zdb, isolated: true}, 4: {name: store, isolated: true}\n"
+    "3: {name: zdb, isolated: true}, 4: {name: store, isolated: true},\n"
+    "5: {name: shard, isolated: true}\n"
     "}, rxThread: rx, txThread: tx}\n").p<1>();
   auto fields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
   ZiMultiplex mx{ZiMxParams_load("mx", fields.mx.p<const ZfCf::AnyNode *>())};
 #if ZiMultiplex_DEBUG
-  // Five bytes per fresh receive slot splits every replication frame, while
-  // the normal pass permits complete/coalesced stream input.
-  mx.frag(fragmented);
+  mx.frag(frag);
 #endif
   ZmRef<zdbtest::PolicyDB> leader = new zdbtest::PolicyDB{},
     follower = new zdbtest::PolicyDB{}, terminal = new zdbtest::PolicyDB{};
@@ -350,9 +345,17 @@ static void policyReplication(bool fragmented)
   ZmRef<Zdb_::IOBuf> a, b, c, ra, rb, rc;
   PolicyObserve sent, received, forwarded;
   auto finish = [&]() {
-    ZuCheckRT(leader->stop());
-    ZuCheckRT(follower->stop());
-    ZuCheckRT(terminal->stop());
+    for (Zdb *db : {leader.ptr(), follower.ptr(), terminal.ptr()}) {
+      ZuCheckRT(db->stop());
+      auto nCxns = ZmBlock<unsigned>{}([db](auto done) {
+	db->run([db, done = ZuMv(done)]() mutable {
+	  Ztc::DBTelemetry data;
+	  db->telemetry(data);
+	  done(data.nCxns);
+	});
+      });
+      ZuCheckRT(!nCxns);
+    }
     ZuCheckRT(mx.stop());
     for (const auto &buf : received.held) ZuCheckRT(bool(buf) && buf->size);
     for (const auto &buf : forwarded.held) ZuCheckRT(bool(buf) && buf->size);
@@ -389,7 +392,6 @@ static void policyReplication(bool fragmented)
   sent.otherAllocator = b->allocator();
   sent.largeAllocator = c->allocator();
   received.receiver = forwarded.receiver = true;
-  received.fragmented = forwarded.fragmented = fragmented;
   first->commitObserve([&sent](ZuCSpan id, auto original, auto buf, bool ok) {
     sent(id, original, buf, ok);
   });
@@ -414,10 +416,6 @@ static void policyReplication(bool fragmented)
   ZuCheckRT(!sent.failures);
   ZuCheckRT(!received.failures);
   ZuCheckRT(!forwarded.failures);
-  if (fragmented) {
-    ZuCheckRT(received.appFrames == 3);
-    ZuCheckRT(forwarded.appFrames == 3);
-  }
   ZuCheckRT(sent.held.length() == 3 && received.held.length() == 3 &&
     forwarded.held.length() == 3);
   ZuCheckRT(policyRead<zdbtest::PolicySmall>(rxSmall.ptr(), ra->allocator()));

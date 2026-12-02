@@ -29,12 +29,13 @@ instances of the smaller type, checking typed producer/store allocations,
 receiver frame backing, store-completion identity and retained buffers through
 multiplexer stop. The intermediate host forwards the original receive backing
 through an independent transmit descriptor; all three stores must observe each
-row. The fixture uses ports 9955 through 9957. Startup and delivery waits are bounded on the controlling test thread.
+row. The table shard runs on a separate thread from the DB. After each host
+stops, the test checks that its connection count is zero while the multiplexer
+is still running. The fixture uses ports 9955 through 9957. Startup and
+delivery waits are bounded on the controlling test thread.
 
-In debug builds the three-host case runs again with the multiplexer fragmentation
-fixture enabled. Each fresh TCP receive is limited to five bytes, splitting
-replication headers and bodies across network buffers. Both receiving stores
-must retain an `RxBuf` backed by App framing storage; network receive slots
-remain Rx. The same table reads, forwarding and retention through stop checks
-run in both passes. Deterministic coalesced frames and partial trailing headers
-are covered separately by `zi/test/ZiRxTest`'s connection framing matrix.
+In debug builds the three-host case runs again with `mx.frag(true)` to exercise
+replication across short TCP reads. Both passes check that each receiving
+store retains a valid frame in Rx or App storage and that all three rows arrive
+intact. `ZiRxTest` feeds the framer explicit header and body splits and checks
+the backing used for reassembled frames.

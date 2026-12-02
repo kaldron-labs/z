@@ -1060,10 +1060,6 @@ void ZiMxIOCP::Cxn::recv()
 
   unsigned len = m_cxn->rxContext().buf->avail();
 
-  WSABUF wsaBuf;
-  wsaBuf.buf = m_cxn->rxContext().buf->ptr<char>() + m_cxn->rxContext().buf->length;
-  wsaBuf.len = len;
-
   using Executed = Overlapped::Executed;
   Overlapped &overlapped = m_rxOverlapped;
 
@@ -1093,6 +1089,10 @@ void ZiMxIOCP::Cxn::recv()
     }
   }
 #endif
+
+  WSABUF wsaBuf;
+  wsaBuf.buf = m_cxn->rxContext().buf->ptr<char>() + m_cxn->rxContext().buf->length;
+  wsaBuf.len = len;
 
   m_rxFlags = 0;
   overlapped.init(Executed{this, ZmFnPtr<&ZiMxIOCP::Cxn::overlappedRecv>{}});

@@ -213,6 +213,7 @@ private:
 private:
   DB			*m_db;
   Host			*m_host;	// nullptr if not yet associated
+  uint64_t		m_recoveryEpoch = 0;	// DB thread
 
   ZmScheduler::Timer	m_hbTimer;
 };
@@ -770,10 +771,8 @@ private:
   void committed(ZmRef<IOBuf>, CommitResult);
 
   // outbound recovery / replication
-  void recSend(ZmRef<Cxn> cxn, Shard shard, UN un, UN endUN);
-  void recSend_(
-    ZmRef<Cxn> cxn, Shard shard, UN un, UN endUN, ZmRef<IOBuf> buf);
-  void recNext(ZmRef<Cxn> cxn, Shard shard, UN un, UN endUN);
+  void recSend(uint64_t epoch, Shard shard, UN un, UN endUN);
+  void recNext(uint64_t epoch, Shard shard, UN un, UN endUN, ZmRef<IOBuf> buf);
   ZmRef<IOBuf> mkBuf(Shard shard, UN un);
   void commitSend(Shard shard, UN un);
 
@@ -1761,7 +1760,7 @@ public:
   }
 
 private:
-  ZmRef<Cxn> cxn() const { return m_cxn; }
+  Cxn *cxn() const { return m_cxn.ptr(); }
 
   void state(int s) { m_state = s; }
 
@@ -2183,11 +2182,11 @@ private:
   void listenFailed(bool transient);
   void stopListening();
 
-  bool disconnectAll();
+  void disconnectAll();
 
   ZiConnection *accepted(const ZiCxnInfo &ci);
   void connected(ZmRef<Cxn> cxn);
-  void disconnected(ZmRef<Cxn> cxn);
+  void disconnected(Cxn *cxn);
   void associate(Cxn *cxn, ZuCSpan hostID);
   void associate(Cxn *cxn, Host *host);
 
@@ -2209,7 +2208,7 @@ private:
   // outbound replication
   void repStart();
   void repStop();
-  void recEnd();
+  Cxn *recoveryCxn(uint64_t epoch) const;
 
   bool replicate(ZmRef<IOBuf> buf);
 
@@ -2261,6 +2260,7 @@ private:
   // DB thread
   Tables		m_tables;
   CxnList		m_cxns;
+  bool			m_drainingCxns = false;
 
   AllFn			m_allFn;		// all() iteration context
   AllDoneFn		m_allDoneFn;		// ''
@@ -2285,11 +2285,11 @@ private:
   Host			*m_prev = nullptr;	// previous-ranked host
   Host			*m_next = nullptr;	// next-ranked host
   unsigned		m_recovering = 0;	// recovering next-ranked host
+  uint64_t		m_recoveryEpoch = 0;
   DBState		m_recover{4};		// recovery state
   DBState		m_recoverEnd{4};	// recovery end
   int			m_nPeers = 0;	// # up to date peers
 					// # votes received (Electing)
-					// # pending disconnects (Stopping)
   bool			m_standalone = false;
 
   ZmScheduler::Timer	m_listenTimer;

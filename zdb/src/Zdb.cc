@@ -845,8 +845,8 @@ void DB::stop_0()
 
   stopListening();
 
-  // close all connections (and wait for them to be disconnected)
-  if (!disconnectAll()) stop_1();
+  // An accept or connect already on Rx can still publish a connection to DB.
+  m_mx->rxRun([this] { run([this] { disconnectAll(); }); });
 }
 
 void DB::stop_1()
@@ -885,19 +885,15 @@ void DB::stop_2()
   });
 }
 
-bool DB::disconnectAll()
+void DB::disconnectAll()
 {
   ZmAssert(invoked());
 
-  bool disconnected = false;
+  if (!m_cxns.count_()) { stop_1(); return; }
+  m_drainingCxns = true;
   auto i = m_cxns.citer();
   while (auto cxn = i())
-    if (cxn->up()) {
-      cxn->sync(); // drain tx
-      disconnected = true;
-      cxn->disconnect();
-    }
-  return disconnected;
+    if (cxn->up()) cxn->Tx::send({}, true);
 }
 
 void DB::listen()
@@ -1071,7 +1067,7 @@ void DB::reactivate(Host *host)
 {
   ZmAssert(invoked());
 
-  if (ZmRef<Cxn> cxn = host->cxn()) cxn->hbSend();
+  if (auto cxn = host->cxn()) cxn->hbSend();
 
   bool appActive = m_appActive;
   if (!appActive && m_sagaCatalogFn) {
@@ -1258,18 +1254,16 @@ Cxn_::Cxn_(DB *db, Host *host, const ZiCxnInfo &ci) :
 
 void Cxn_::connected(ZiRxContext &io)
 {
-  if (!m_db->running()) { io.disconnect(); return; }
-
   m_db->run([self = ZmRef(this)]() mutable {
     auto db = self->db();
     db->connected(ZuMv(self));
   });
 
+  if (!m_db->running()) { io.disconnect(); return; }
+
   m_db->mx()->add(&m_hbTimer, Zm::now(int(m_db->config().heartbeatTimeout)),
       ZmScheduler::Defer,
-      [this](auto &&arm) {
-	return arm([self = ZmRef(this)]() mutable { self->hbTimeout(); });
-      }, m_db->sid());
+      [this](auto &&arm) { return arm([this] { hbTimeout(); }); }, m_db->sid());
 
   msgRead(io);
 }
@@ -1278,13 +1272,12 @@ void DB::connected(ZmRef<Cxn> cxn)
 {
   ZmAssert(invoked());
 
-  if (!cxn->up()) return;
+  m_cxns.addNode(cxn);
+  if (!cxn->up() || state() == HostState::Stopping) return;
 
   if (Host *host = cxn->host()) associate(cxn, host);
 
   hbSend_(cxn);
-
-  m_cxns.addNode(ZuMv(cxn));
 }
 
 void DB::associate(Cxn *cxn, ZuCSpan hostID)
@@ -1355,6 +1348,7 @@ void Host::cancelConnect()
 
 void Cxn_::hbTimeout()
 {
+  if (!up()) return;
   ZiLOG(Info, "Zdb",
       ([id = m_host ? ZuID{m_host->id()} : ZuID{"unknown"},
 	ip = info().remote.ip(), port = info().remote.port()](auto &s) {
@@ -1367,28 +1361,35 @@ void Cxn_::hbTimeout()
 
 void Cxn_::disconnected(bool)
 {
+  mx()->del(&m_hbTimer);
+
+  m_db->run([this] { m_db->disconnected(static_cast<Cxn *>(this)); });
+}
+
+void DB::disconnected(Cxn *cxn)
+{
+  ZmAssert(invoked());
+
+  Host *host = cxn->host();
+
   ZiLOG(Info, "Zdb",
-      ([id = m_host ? ZuID{m_host->id()} : ZuID{"unknown"},
-	ip = info().remote.ip(), port = info().remote.port()](auto &s) {
+      ([id = host ? ZuID{host->id()} : ZuID{"unknown"},
+	ip = cxn->info().remote.ip(), port = cxn->info().remote.port()](auto &s) {
     s << "disconnected from host "
       << id << " (" << ip << ':' << port << ')';
   }));
 
-  mx()->del(&m_hbTimer);
-
-  m_db->run([self = ZmRef(this)]() mutable {
-    auto db = self->db();
-    db->disconnected(ZuMv(self));
+  // Rx has retired the transport. All Zdb sends go through this DB thread
+  // and observe the down connection. Keep list ownership through the Tx drain.
+  m_mx->txRun([this, cxn] {
+    run([this, cxn] {
+      m_cxns.delNode(cxn);
+      if (m_drainingCxns && !m_cxns.count_()) {
+	m_drainingCxns = false;
+	stop_1();
+      }
+    });
   });
-}
-
-void DB::disconnected(ZmRef<Cxn> cxn)
-{
-  ZmAssert(invoked());
-
-  m_cxns.delNode(cxn);
-
-  Host *host = cxn->host();
 
   if (!host || host->cxn() != cxn) return;
 
@@ -1397,13 +1398,6 @@ void DB::disconnected(ZmRef<Cxn> cxn)
   }));
 
   host->disconnected();
-
-  switch (ZmEngine::state()) {
-    case ZmEngineState::Stopping:
-    case ZmEngineState::StartPending:
-      if (--m_nPeers <= 0) run([this]() { stop_1(); });
-      break;
-  }
 
   using namespace HostState;
 
@@ -1564,19 +1558,20 @@ void DB::repStart()
 
   m_recover = m_next->dbState();
   m_recoverEnd = m_self->dbState();
-  if (ZmRef<Cxn> cxn = m_next->cxn()) {
+  if (auto cxn = m_next->cxn()) {
+    auto epoch = cxn->m_recoveryEpoch = ++m_recoveryEpoch;
     auto i = m_recover.citer();
     while (auto state = i()) {
       auto key = state->p<0>();
       if (auto endState = m_recoverEnd.find(key))
 	if (auto table = m_tables.findVal(key.p<0>())) {
-	  ++m_recovering;
 	  auto shard = key.p<1>();
 	  auto un = state->p<1>();
 	  auto endUN = endState->p<1>();
 	  if (endUN <= un) continue;
-	  table->run(shard, [table, cxn, shard, un, endUN]() mutable {
-	    table->recSend(ZuMv(cxn), shard, un, endUN);
+	  ++m_recovering;
+	  table->run(shard, [table, epoch, shard, un, endUN] {
+	    table->recSend(epoch, shard, un, endUN);
 	  });
 	}
     }
@@ -1584,64 +1579,53 @@ void DB::repStart()
 }
 
 // send recovery record
-void AnyTable::recSend(ZmRef<Cxn> cxn, Shard shard, UN un, UN endUN)
+void AnyTable::recSend(uint64_t epoch, Shard shard, UN un, UN endUN)
 {
   ZmAssert(invoked(shard));
 
   if (!m_open) return;
 
-  if (!cxn->up()) return;
-
   if (auto buf = mkBuf(shard, un)) {	// attempts copy from buffer cache
-    recSend_(ZuMv(cxn), shard, un, endUN, ZuMv(buf));
+    recNext(epoch, shard, un, endUN, ZuMv(buf));
     return;
   }
 
-  m_storeTbl->recover(shard, un, [
-    this, cxn = ZuMv(cxn), shard, un, endUN
-  ](RowResult result) mutable {
-    if (ZuLikely(result.is<RowData>())) {
-      ZmRef<IOBuf> buf = result.p<RowData>().buf;
-      run(shard, [
-	this, cxn = ZuMv(cxn), shard, un, endUN, buf = ZuMv(buf)
-      ]() mutable {
-	recSend_(ZuMv(cxn), shard, un, endUN, ZuMv(buf));
-      });
-      return;
-    }
-    if (ZuUnlikely(result.is<Event>())) {
+  m_storeTbl->recover(shard, un, [this, epoch, shard, un, endUN](RowResult result) {
+    ZmRef<IOBuf> buf;
+    if (ZuLikely(result.is<RowData>()))
+      buf = ZuMv(result).p<RowData>().buf;
+    else if (ZuUnlikely(result.is<Event>())) {
       ZiLogEvent(ZuMv(result).p<Event>());
       ZiLOG(Error, "Zdb", ([id = this->id(), shard, un](auto &s) {
 	s << "recovery of " << id << '/' << shard << '/' << un << " failed";
       }));
     }
-    // missing is not an error, skip over updated/deleted records
-    run(shard, [this, cxn = ZuMv(cxn), shard, un, endUN]() mutable {
-      recNext(ZuMv(cxn), shard, un, endUN);
+    // A missing record was updated or deleted. Continue with the next UN.
+    recNext(epoch, shard, un, endUN, ZuMv(buf));
+  });
+}
+
+void AnyTable::recNext(
+  uint64_t epoch, Shard shard, UN un, UN endUN, ZmRef<IOBuf> buf)
+{
+  m_db->invoke([this, epoch, shard, un, endUN, buf = ZuMv(buf)]() mutable {
+    auto cxn = m_db->recoveryCxn(epoch);
+    if (!cxn) return;
+    if (buf) cxn->send(ZuMv(buf));
+    if (++un == endUN) { --m_db->m_recovering; return; }
+    run(shard, [this, epoch, shard, un, endUN] {
+      recSend(epoch, shard, un, endUN);
     });
   });
 }
 
-void AnyTable::recSend_(
-  ZmRef<Cxn> cxn, Shard shard, UN un, UN endUN, ZmRef<IOBuf> buf)
+// Store reads can finish after a disconnect or a new recovery on the same host.
+Cxn *DB::recoveryCxn(uint64_t epoch) const
 {
-  cxn->send(ZuMv(buf));
-  recNext(ZuMv(cxn), shard, un, endUN);
-}
-
-void AnyTable::recNext(ZmRef<Cxn> cxn, Shard shard, UN un, UN endUN)
-{
-  if (++un < endUN)
-    run(shard, [this, cxn = ZuMv(cxn), shard, un, endUN]() mutable {
-      recSend(ZuMv(cxn), shard, un, endUN);
-    });
-  else
-    m_db->invoke([db = m_db]() { db->recEnd(); });
-}
-
-void DB::recEnd()
-{
-  if (m_recovering) --m_recovering;
+  ZmAssert(invoked());
+  auto cxn = m_next ? m_next->cxn() : nullptr;
+  return m_recovering && cxn && cxn->m_recoveryEpoch == epoch && cxn->up() ?
+    cxn : nullptr;
 }
 
 // build replication buffer
@@ -1681,7 +1665,9 @@ void AnyTable::commitSend(Shard shard, UN un)
   Zfb::IOBuilder<> fbb{allocBuf(shard)};
   auto commit = saveCommit(fbb, config().id, un, shard);
   fbb.finish(saveMsg(fbb, commit, Msg::Tag::Commit));
-  m_db->replicate(saveHdr(fbb, this));
+  m_db->invoke([db = m_db, buf = saveHdr(fbb, this)]() mutable {
+    db->replicate(ZuMv(buf));
+  });
 }
 
 // prepare replication data
@@ -1721,7 +1707,8 @@ void DB::repStop()
 
 void Cxn_::send(ZmRef<IOBuf> buf)
 {
-  if (!buf) return;
+  ZmAssert(m_db->invoked());
+  if (!buf || !up() || m_db->state() == HostState::Stopping) return;
   Tx::send(new TxBuf{m_db->m_hbAllocator, ZuMv(buf)});
 }
 
@@ -1761,8 +1748,8 @@ int Cxn_::msgRead2(ZmRef<IOBuf> buf)
       case Msg::Tag::Recovery:
       case Msg::Tag::Commit:
 	if (ZuLikely(buf->length))
-	  m_db->run([cxn = ZmRef(this), buf = ZuMv(buf)]() mutable {
-	    cxn->msgRead3(ZuMv(buf));
+	  m_db->run([this, buf = ZuMv(buf)]() mutable {
+	    msgRead3(ZuMv(buf));
 	  });
 	break;
       default:
@@ -1898,8 +1885,9 @@ void DB::vote(Host *host)
 // send replication message to next-in-line
 bool DB::replicate(ZmRef<IOBuf> buf)
 {
+  ZmAssert(invoked());
   if (m_next)
-    if (ZmRef<Cxn> cxn = m_next->cxn()) {
+    if (auto cxn = m_next->cxn()) {
       cxn->send(ZuMv(buf));
       return true;
     }
@@ -1910,6 +1898,7 @@ bool DB::replicate(ZmRef<IOBuf> buf)
 void DB::hbSend()
 {
   ZmAssert(invoked());
+  if (state() == HostState::Stopping) return;
 
   hbSend_();
 
@@ -1942,6 +1931,7 @@ void DB::hbSend_(Cxn *cxn)
 void Cxn_::hbSend()
 {
   ZmAssert(m_db->invoked());
+  if (!up() || m_db->state() == HostState::Stopping) return;
 
   Host *self = m_db->self();
   auto allocator = m_db->m_hbAllocator;

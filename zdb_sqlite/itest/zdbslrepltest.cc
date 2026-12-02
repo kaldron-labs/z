@@ -72,8 +72,6 @@ int main()
 
   ZiMultiplex mx{ZiMxParams_load("mx", leaderCfFields.mx.p<const ZfCf::AnyNode *>())};
 #if ZiMultiplex_DEBUG
-  // Fresh transport slots start with a five-byte read, splitting the frame
-  // header while message storage remains separate from the receive target.
   mx.frag(true);
 #endif
 
