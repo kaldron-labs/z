@@ -258,22 +258,14 @@ The Zdb PostgreSQL backing store requires two extensions on the server:
 - [pguint128](https://github.com/kaldron-labs/pguint128) installs the SQL
   extension `uint`. It supplies `int1`, `uint1`, `uint2`, `uint4`, `uint8`
   and the signed and unsigned 128-bit types `int16` and `uint16`.
-- [Z's zof extension](../zdb_pq/ext/zof/Makefile) supplies `zdecimal`, `ztime`
-  and `zbitmap`. It links against `libZu`, which the server must be able to load.
+- `zof` supplies `zdecimal`, `ztime`, and `zbitmap`. The PostgreSQL server
+  must be able to load the matching `libZu` shared library.
 
-Initialize the pguint128 submodule with
-`git submodule update --init zdb_pq/ext/pguint128`. PostgreSQL-enabled
-builds compile both extensions and install them on `make install`. The
-pguint128 build uses Python 3 to generate its operators. Use the target server's
-development headers and PGXS files. Select that installation with `pg_config` on `PATH`
-or pass `PG_CONFIG=/path/to/pg_config` to make. In each database used by
-the backing store, enable the extensions in the order used by the
-[database setup](../zdb_pq/README.md#test-database-setup):
-
-```sql
-CREATE EXTENSION uint;
-CREATE EXTENSION zof;
-```
+On native Linux, select `db_pq` and enable `Z_PGXS_EXTENSIONS` to build the
+server extensions. This requires the pinned `pguint128` submodule, the target
+server's development headers and PGXS files, GNU Make, and Python 3. Install
+the dedicated `zdb-pgxs` component, then enable `uint` followed by `zof` in
+each database. [Build, installation, and SQL examples](../zdb_pq/README.md#postgresql-type-extension)
 
 ## Test, interoperability and benchmark dependencies
 

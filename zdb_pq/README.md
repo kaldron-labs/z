@@ -22,59 +22,80 @@ application activation, quiescence and finalization.
 
 ## PostgreSQL type extension
 
-Initialize the pinned integer extension before building the server extensions
-from a Git checkout:
+The `zof` extension exposes three Z types to SQL. All three support B-tree
+and hash indexes.
+
+| SQL type | Representation and operations |
+| --- | --- |
+| [`zdecimal`](ext/zof/zdecimal.sql) | Fixed-point decimal with 18 integer and 18 fractional digits. Supports arithmetic, numeric casts, and `min`, `max`, `sum`, and `avg`. |
+| [`ztime`](ext/zof/ztime.sql) | Time with nanosecond precision. Subtract two times to get elapsed seconds as `zdecimal`, or add decimal seconds to a time. |
+| [`zbitmap`](ext/zof/zbitmap.sql) | Variable-length bitmap. Accepts comma-separated bit numbers and ranges such as `1,3-5`. Supports membership tests, range updates, and bitwise operations. |
+
+### Build and install
+
+Build on native Linux with the target PostgreSQL server's development headers,
+PGXS, GNU Make, and Python 3. From the repository root, initialize the pinned
+`pguint128` submodule and enable the server extensions explicitly. Set
+`Z_PG_CONFIG` to the target installation's `pg_config` if several versions
+are installed.
 
 ```sh
 git submodule update --init zdb_pq/ext/pguint128
+cmake --preset gcc-release -DZ_COMPONENTS=db_pq -DZ_PGXS_EXTENSIONS=ON \
+  -DZ_PG_CONFIG:FILEPATH="$(command -v pg_config)"
+cmake --build --preset gcc-release --target zdb-pgxs
+DESTDIR="$PWD/pgxs-stage" cmake --install build/gcc-release --component zdb-pgxs
 ```
 
-For CMake, select the client component and enable the server extension build.
-Use `-DZ_PG_CONFIG=/path/to/pg_config` to select a particular target server
-installation. The server install paths come from that installation. Stage
-them with `DESTDIR` and the dedicated install component.
-
-```sh
-cmake --preset gcc-release -DZ_COMPONENTS=db_pq -DZ_PGXS_EXTENSIONS=ON
-cmake --build --preset gcc-release --target zdb-pgxs -j8
-DESTDIR="$PWD/pgxs-stage" cmake --install "build/gcc-release" --component zdb-pgxs
-```
-
-After deploying the staged extensions to the test server, use the
-`zdb-pgxs-installcheck` target to run both PGXS regression suites. The
-server needs access to the matching `libZu`. Enable both extensions in each
-database as described below.
-
-For release verification, build `zdb-pgxs` and `zdb_pq-integration-tests` in a
-tree configured with `-DZ_INTEGRATION_MODULES=zdb_pq`. Run
-`packaging/verify-pgxs BUILD_DIRECTORY` as a regular user. It stages both
-extensions and `libZu`, copies the configured PostgreSQL installation into a
-scratch directory, and starts a server with a private Unix socket. It then
-runs both PGXS regression suites and the ZdbPQ integration tests with the
-staged extensions installed. The verifier removes its scratch directory on
-success and retains it on failure.
+Deploy the files under `pgxs-stage` to their corresponding paths on the
+server. Both shared modules (`uint.so` and `zof.so`) go in the directory
+reported by `pg_config --pkglibdir`. Their control files and versioned SQL
+scripts go in the `extension` subdirectory of `pg_config --sharedir`. The
+server's dynamic loader must also be able to find the matching `libZu`.
 
 ## Test database setup
 
-For Postgres testing:
-1. Postgres uses path to control which installation is used
-2. Ensure that the correct `pg_config` is found first in the path
-  - e.g. `~/postgres/bin` if debugging locally
-3. Ensure `pg_config --bindir` is correct
-4. Ensure postgres is running: `pg_ctl -D [datadir] start`
-5. Check databases: `psql 'host=/tmp dbname=postgres'`: `\l`
-  - `CREATE DATABASE test;` to create a new test database
-6. Ensure `pguint128`, `zof` extensions and their dependencies are installed:
-  - `uint.so` and `zof.so` should exist in `pg_config --pkglibdir`; the server must be able to load `libZu.so`
-  - Otherwise stage and deploy them using the `zdb-pgxs` commands above.
-7. Ensure extensions are enabled in the test database:
-  - `psql 'host=/tmp dbname=test'`:
-    ```
-    CREATE EXTENSION uint;
-    CREATE EXTENSION zof;
-    ```
-    - Check enabled extensions with `\dx`
-8. Run the integration suite below with `ZDB_CONNECT='host=/tmp dbname=test'`.
+Connect to a fresh database as a PostgreSQL superuser. Enable `uint` first
+because the bitmap functions in `zof` use its `uint4` type. Repeat this step
+for each database used by ZdbPQ.
+
+```sql
+CREATE EXTENSION uint;
+CREATE EXTENSION zof;
+```
+
+In `psql`, use `\dx zof` to check the installed version. These queries
+exercise one operation from each type.
+
+```sql
+SELECT '1.25'::zdecimal + '0.50'::zdecimal;  -- 1.75
+SELECT '1970/01/01 00:00:00.000000001'::ztime
+     - '1970/01/01 00:00:00'::ztime;         -- 0.000000001 seconds
+SELECT zbitmap_get('1,3-5'::zbitmap, '4'::uint4);  -- true
+```
+
+Earlier releases registered these same SQL types under the extension name
+`libz`. Existing databases retain that registration after a server file
+update. The repository provides no in-place extension rename script. Keep the
+old server files available to those databases until their data has been
+migrated. Dropping `libz` with `CASCADE` can remove columns that use its types.
+
+### Verify the staged installation
+
+To test the staged files on a private server, configure the build above with
+`-DZ_INTEGRATION_MODULES=zdb_pq` as well. Then run the verifier as a regular
+user from the repository root.
+
+```sh
+cmake --build --preset gcc-release --target zdb-pgxs zdb_pq-integration-tests
+packaging/verify-pgxs build/gcc-release
+```
+
+The verifier stages both extensions and `libZu`, starts a temporary server,
+and runs both PGXS regression suites and the ZdbPQ integration tests. To run
+just the PGXS suites against a running test server where the extensions have
+already been deployed, build the `zdb-pgxs-installcheck` target with the
+usual libpq connection settings.
 
 ## Continuation benchmark
 
