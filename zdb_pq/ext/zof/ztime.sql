@@ -2,35 +2,35 @@ CREATE TYPE ztime;
 
 CREATE FUNCTION ztime_in_csv(cstring) RETURNS ztime
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_in_csv';
+  AS 'MODULE_PATHNAME', 'ztime_in_csv';
 
 CREATE FUNCTION ztime_out_csv(ztime) RETURNS cstring
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_out_csv';
+  AS 'MODULE_PATHNAME', 'ztime_out_csv';
 
 CREATE FUNCTION ztime_in_iso(cstring) RETURNS ztime
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_in_iso';
+  AS 'MODULE_PATHNAME', 'ztime_in_iso';
 
 CREATE FUNCTION ztime_out_iso(ztime) RETURNS cstring
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_out_iso';
+  AS 'MODULE_PATHNAME', 'ztime_out_iso';
 
 CREATE FUNCTION ztime_in_fix(cstring) RETURNS ztime
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_in_fix';
+  AS 'MODULE_PATHNAME', 'ztime_in_fix';
 
 CREATE FUNCTION ztime_out_fix(ztime) RETURNS cstring
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_out_fix';
+  AS 'MODULE_PATHNAME', 'ztime_out_fix';
 
 CREATE FUNCTION ztime_recv(internal) RETURNS ztime
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_recv';
+  AS 'MODULE_PATHNAME', 'ztime_recv';
 
 CREATE FUNCTION ztime_send(ztime) RETURNS bytea
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_send';
+  AS 'MODULE_PATHNAME', 'ztime_send';
 
 CREATE TYPE ztime (
   INPUT = ztime_in_csv,
@@ -43,19 +43,19 @@ CREATE TYPE ztime (
 
 CREATE FUNCTION ztime_to_int8(ztime) RETURNS int8
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_to_int8';
+  AS 'MODULE_PATHNAME', 'ztime_to_int8';
 
 CREATE FUNCTION ztime_from_int8(int8) RETURNS ztime
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_from_int8';
+  AS 'MODULE_PATHNAME', 'ztime_from_int8';
 
 CREATE FUNCTION ztime_to_decimal(ztime) RETURNS zdecimal
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_to_decimal';
+  AS 'MODULE_PATHNAME', 'ztime_to_decimal';
 
 CREATE FUNCTION ztime_from_decimal(zdecimal) RETURNS ztime
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_from_decimal';
+  AS 'MODULE_PATHNAME', 'ztime_from_decimal';
 
 CREATE CAST (int8 AS ztime)
   WITH FUNCTION ztime_from_int8 AS ASSIGNMENT;
@@ -69,7 +69,7 @@ CREATE CAST (ztime AS zdecimal)
 
 CREATE FUNCTION ztime_add(ztime, zdecimal) RETURNS ztime
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_add';
+  AS 'MODULE_PATHNAME', 'ztime_add';
 
 CREATE OPERATOR + (
   LEFTARG = ztime,
@@ -80,7 +80,7 @@ CREATE OPERATOR + (
 
 CREATE FUNCTION ztime_sub(ztime, zdecimal) RETURNS ztime
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_sub';
+  AS 'MODULE_PATHNAME', 'ztime_sub';
 
 CREATE OPERATOR - (
   LEFTARG = ztime,
@@ -90,7 +90,7 @@ CREATE OPERATOR - (
 
 CREATE FUNCTION ztime_delta(ztime, ztime) RETURNS zdecimal
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_delta';
+  AS 'MODULE_PATHNAME', 'ztime_delta';
 
 CREATE OPERATOR - (
   LEFTARG = ztime,
@@ -100,7 +100,7 @@ CREATE OPERATOR - (
 
 CREATE FUNCTION ztime_lt(ztime, ztime) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_lt';
+  AS 'MODULE_PATHNAME', 'ztime_lt';
 
 CREATE OPERATOR < (
   LEFTARG = ztime,
@@ -114,7 +114,7 @@ CREATE OPERATOR < (
 
 CREATE FUNCTION ztime_le(ztime, ztime) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_le';
+  AS 'MODULE_PATHNAME', 'ztime_le';
 
 CREATE OPERATOR <= (
   LEFTARG = ztime,
@@ -128,7 +128,7 @@ CREATE OPERATOR <= (
 
 CREATE FUNCTION ztime_eq(ztime, ztime) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_eq';
+  AS 'MODULE_PATHNAME', 'ztime_eq';
 
 CREATE OPERATOR = (
   LEFTARG = ztime,
@@ -144,7 +144,7 @@ CREATE OPERATOR = (
 
 CREATE FUNCTION ztime_ne(ztime, ztime) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_ne';
+  AS 'MODULE_PATHNAME', 'ztime_ne';
 
 CREATE OPERATOR <> (
   LEFTARG = ztime,
@@ -158,7 +158,7 @@ CREATE OPERATOR <> (
 
 CREATE FUNCTION ztime_ge(ztime, ztime) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_ge';
+  AS 'MODULE_PATHNAME', 'ztime_ge';
 
 CREATE OPERATOR >= (
   LEFTARG = ztime,
@@ -172,7 +172,7 @@ CREATE OPERATOR >= (
 
 CREATE FUNCTION ztime_gt(ztime, ztime) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_gt';
+  AS 'MODULE_PATHNAME', 'ztime_gt';
 
 CREATE OPERATOR > (
   LEFTARG = ztime,
@@ -186,11 +186,11 @@ CREATE OPERATOR > (
 
 CREATE FUNCTION ztime_cmp(ztime, ztime) RETURNS integer
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_cmp';
+  AS 'MODULE_PATHNAME', 'ztime_cmp';
 
 CREATE FUNCTION ztime_sort(internal) RETURNS void
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_sort';
+  AS 'MODULE_PATHNAME', 'ztime_sort';
 
 CREATE OPERATOR CLASS ztime_ops
   DEFAULT FOR TYPE ztime USING btree AS
@@ -204,7 +204,7 @@ CREATE OPERATOR CLASS ztime_ops
 
 CREATE FUNCTION ztime_hash(ztime) RETURNS int4
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_hash';
+  AS 'MODULE_PATHNAME', 'ztime_hash';
 
 CREATE OPERATOR CLASS ztime_ops
   DEFAULT FOR TYPE ztime USING hash AS
@@ -213,7 +213,7 @@ CREATE OPERATOR CLASS ztime_ops
 
 CREATE FUNCTION ztime_smaller(ztime, ztime) RETURNS ztime
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_smaller';
+  AS 'MODULE_PATHNAME', 'ztime_smaller';
 
 CREATE AGGREGATE min(ztime) (
   SFUNC = ztime_smaller,
@@ -223,7 +223,7 @@ CREATE AGGREGATE min(ztime) (
 
 CREATE FUNCTION ztime_larger(ztime, ztime) RETURNS ztime
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'ztime_larger';
+  AS 'MODULE_PATHNAME', 'ztime_larger';
 
 CREATE AGGREGATE max(ztime) (
   SFUNC = ztime_larger,

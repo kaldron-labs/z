@@ -1,4 +1,4 @@
 SET client_min_messages = warning;
 
-DROP EXTENSION libz CASCADE;
+DROP EXTENSION zof CASCADE;
 DROP EXTENSION uint CASCADE;

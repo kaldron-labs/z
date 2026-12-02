@@ -3,7 +3,7 @@
 ZdbPQ implements a PostgreSQL backing store for [Zdb](../zdb/README.md), using
 libpq asynchronously through `ZiEventLoop`. It translates reflected table/key
 metadata to prepared SQL and uses binary values for runtime I/O. The separate
-PostgreSQL `libz` extension supplies Z decimal, time and bitmap types.
+PostgreSQL `zof` extension supplies Z decimal, time and bitmap types.
 Enable PostgreSQL support when configuring; see [dependencies](../docs/dependencies.md).
 
 ## Store integration
@@ -64,14 +64,14 @@ For Postgres testing:
 4. Ensure postgres is running: `pg_ctl -D [datadir] start`
 5. Check databases: `psql 'host=/tmp dbname=postgres'`: `\l`
   - `CREATE DATABASE test;` to create a new test database
-6. Ensure `pguint128`, `libz` extensions and their dependencies are installed:
-  - `uint.so` and `libz.so` should exist in `pg_config --pkglibdir`; the server must be able to load `libZu.so`
+6. Ensure `pguint128`, `zof` extensions and their dependencies are installed:
+  - `uint.so` and `zof.so` should exist in `pg_config --pkglibdir`; the server must be able to load `libZu.so`
   - Otherwise stage and deploy them using the `zdb-pgxs` commands above.
 7. Ensure extensions are enabled in the test database:
   - `psql 'host=/tmp dbname=test'`:
     ```
     CREATE EXTENSION uint;
-    CREATE EXTENSION libz;
+    CREATE EXTENSION zof;
     ```
     - Check enabled extensions with `\dx`
 8. Run the integration suite below with `ZDB_CONNECT='host=/tmp dbname=test'`.

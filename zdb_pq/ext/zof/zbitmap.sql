@@ -2,19 +2,19 @@ CREATE TYPE zbitmap;
 
 CREATE FUNCTION zbitmap_in(cstring) RETURNS zbitmap
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_in';
+  AS 'MODULE_PATHNAME', 'zbitmap_in';
 
 CREATE FUNCTION zbitmap_out(zbitmap) RETURNS cstring
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_out';
+  AS 'MODULE_PATHNAME', 'zbitmap_out';
 
 CREATE FUNCTION zbitmap_recv(internal) RETURNS zbitmap
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_recv';
+  AS 'MODULE_PATHNAME', 'zbitmap_recv';
 
 CREATE FUNCTION zbitmap_send(zbitmap) RETURNS bytea
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_send';
+  AS 'MODULE_PATHNAME', 'zbitmap_send';
 
 CREATE TYPE zbitmap (
   INPUT = zbitmap_in,
@@ -28,63 +28,63 @@ CREATE TYPE zbitmap (
 
 CREATE FUNCTION zbitmap_length(zbitmap) RETURNS uint4
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_length';
+  AS 'MODULE_PATHNAME', 'zbitmap_length';
 
 CREATE FUNCTION zbitmap_get(zbitmap, uint4) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_get';
+  AS 'MODULE_PATHNAME', 'zbitmap_get';
 
 CREATE FUNCTION zbitmap_set(INOUT zbitmap, uint4) RETURNS zbitmap
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_set';
+  AS 'MODULE_PATHNAME', 'zbitmap_set';
 
 CREATE FUNCTION zbitmap_clr(INOUT zbitmap, uint4) RETURNS zbitmap
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_clr';
+  AS 'MODULE_PATHNAME', 'zbitmap_clr';
 
 CREATE FUNCTION zbitmap_set_range(INOUT zbitmap, uint4, uint4) RETURNS zbitmap
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_set_range';
+  AS 'MODULE_PATHNAME', 'zbitmap_set_range';
 
 CREATE FUNCTION zbitmap_clr_range(INOUT zbitmap, uint4, uint4) RETURNS zbitmap
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_clr_range';
+  AS 'MODULE_PATHNAME', 'zbitmap_clr_range';
 
 CREATE FUNCTION zbitmap_first(zbitmap) RETURNS int4
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_first';
+  AS 'MODULE_PATHNAME', 'zbitmap_first';
 
 CREATE FUNCTION zbitmap_last(zbitmap) RETURNS int4
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_last';
+  AS 'MODULE_PATHNAME', 'zbitmap_last';
 
 CREATE FUNCTION zbitmap_next(zbitmap, int4) RETURNS int4
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_next';
+  AS 'MODULE_PATHNAME', 'zbitmap_next';
 
 CREATE FUNCTION zbitmap_prev(zbitmap, int4) RETURNS int4
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_prev';
+  AS 'MODULE_PATHNAME', 'zbitmap_prev';
 
 CREATE FUNCTION zbitmap_flip(INOUT zbitmap) RETURNS zbitmap
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_flip';
+  AS 'MODULE_PATHNAME', 'zbitmap_flip';
 
 CREATE FUNCTION zbitmap_or(INOUT zbitmap, zbitmap) RETURNS zbitmap
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_or';
+  AS 'MODULE_PATHNAME', 'zbitmap_or';
 
 CREATE FUNCTION zbitmap_and(INOUT zbitmap, zbitmap) RETURNS zbitmap
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_and';
+  AS 'MODULE_PATHNAME', 'zbitmap_and';
 
 CREATE FUNCTION zbitmap_xor(INOUT zbitmap, zbitmap) RETURNS zbitmap
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_xor';
+  AS 'MODULE_PATHNAME', 'zbitmap_xor';
 
 CREATE FUNCTION zbitmap_lt(zbitmap, zbitmap) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_lt';
+  AS 'MODULE_PATHNAME', 'zbitmap_lt';
 
 CREATE OPERATOR < (
   LEFTARG = zbitmap,
@@ -98,7 +98,7 @@ CREATE OPERATOR < (
 
 CREATE FUNCTION zbitmap_le(zbitmap, zbitmap) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_le';
+  AS 'MODULE_PATHNAME', 'zbitmap_le';
 
 CREATE OPERATOR <= (
   LEFTARG = zbitmap,
@@ -112,7 +112,7 @@ CREATE OPERATOR <= (
 
 CREATE FUNCTION zbitmap_eq(zbitmap, zbitmap) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_eq';
+  AS 'MODULE_PATHNAME', 'zbitmap_eq';
 
 CREATE OPERATOR = (
   LEFTARG = zbitmap,
@@ -128,7 +128,7 @@ CREATE OPERATOR = (
 
 CREATE FUNCTION zbitmap_ne(zbitmap, zbitmap) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_ne';
+  AS 'MODULE_PATHNAME', 'zbitmap_ne';
 
 CREATE OPERATOR <> (
   LEFTARG = zbitmap,
@@ -142,7 +142,7 @@ CREATE OPERATOR <> (
 
 CREATE FUNCTION zbitmap_ge(zbitmap, zbitmap) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_ge';
+  AS 'MODULE_PATHNAME', 'zbitmap_ge';
 
 CREATE OPERATOR >= (
   LEFTARG = zbitmap,
@@ -156,7 +156,7 @@ CREATE OPERATOR >= (
 
 CREATE FUNCTION zbitmap_gt(zbitmap, zbitmap) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_gt';
+  AS 'MODULE_PATHNAME', 'zbitmap_gt';
 
 CREATE OPERATOR > (
   LEFTARG = zbitmap,
@@ -170,11 +170,11 @@ CREATE OPERATOR > (
 
 CREATE FUNCTION zbitmap_cmp(zbitmap, zbitmap) RETURNS integer
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_cmp';
+  AS 'MODULE_PATHNAME', 'zbitmap_cmp';
 
 CREATE FUNCTION zbitmap_sort(internal) RETURNS void
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_sort';
+  AS 'MODULE_PATHNAME', 'zbitmap_sort';
 
 CREATE OPERATOR CLASS zbitmap_ops
   DEFAULT FOR TYPE zbitmap USING btree AS
@@ -188,7 +188,7 @@ CREATE OPERATOR CLASS zbitmap_ops
 
 CREATE FUNCTION zbitmap_hash(zbitmap) RETURNS int4
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zbitmap_hash';
+  AS 'MODULE_PATHNAME', 'zbitmap_hash';
 
 CREATE OPERATOR CLASS zbitmap_ops
   DEFAULT FOR TYPE zbitmap USING hash AS

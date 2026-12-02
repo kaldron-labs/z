@@ -45,7 +45,7 @@ def clean(build):
                     (path / name).unlink()
 
     # PGXS compiles and runs regression tests in its staged extension sources.
-    for extension in ("libz", "pguint128"):
+    for extension in ("zof", "pguint128"):
         stage = build / "zdb_pq" / "ext" / extension
         if stage.resolve() != stage or not (stage / "Makefile").is_file():
             continue

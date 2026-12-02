@@ -2,19 +2,19 @@ CREATE TYPE zdecimal;
 
 CREATE FUNCTION zdecimal_in(cstring) RETURNS zdecimal
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_in';
+  AS 'MODULE_PATHNAME', 'zdecimal_in';
 
 CREATE FUNCTION zdecimal_out(zdecimal) RETURNS cstring
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_out';
+  AS 'MODULE_PATHNAME', 'zdecimal_out';
 
 CREATE FUNCTION zdecimal_recv(internal) RETURNS zdecimal
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_recv';
+  AS 'MODULE_PATHNAME', 'zdecimal_recv';
 
 CREATE FUNCTION zdecimal_send(zdecimal) RETURNS bytea
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_send';
+  AS 'MODULE_PATHNAME', 'zdecimal_send';
 
 CREATE TYPE zdecimal (
   INPUT = zdecimal_in,
@@ -27,35 +27,35 @@ CREATE TYPE zdecimal (
 
 CREATE FUNCTION zdecimal_to_int4(zdecimal) RETURNS integer
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_to_int4';
+  AS 'MODULE_PATHNAME', 'zdecimal_to_int4';
 
 CREATE FUNCTION zdecimal_from_int4(integer) RETURNS zdecimal
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_from_int4';
+  AS 'MODULE_PATHNAME', 'zdecimal_from_int4';
 
 CREATE FUNCTION zdecimal_to_int8(zdecimal) RETURNS int8
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_to_int8';
+  AS 'MODULE_PATHNAME', 'zdecimal_to_int8';
 
 CREATE FUNCTION zdecimal_from_int8(int8) RETURNS zdecimal
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_from_int8';
+  AS 'MODULE_PATHNAME', 'zdecimal_from_int8';
 
 CREATE FUNCTION zdecimal_to_float4(zdecimal) RETURNS real
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_to_float4';
+  AS 'MODULE_PATHNAME', 'zdecimal_to_float4';
 
 CREATE FUNCTION zdecimal_from_float4(real) RETURNS zdecimal
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_from_float4';
+  AS 'MODULE_PATHNAME', 'zdecimal_from_float4';
 
 CREATE FUNCTION zdecimal_to_float8(zdecimal) RETURNS double precision
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_to_float8';
+  AS 'MODULE_PATHNAME', 'zdecimal_to_float8';
 
 CREATE FUNCTION zdecimal_from_float8(double precision) RETURNS zdecimal
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_from_float8';
+  AS 'MODULE_PATHNAME', 'zdecimal_from_float8';
 
 CREATE CAST (integer AS zdecimal)
   WITH FUNCTION zdecimal_from_int4 AS ASSIGNMENT;
@@ -79,7 +79,7 @@ CREATE CAST (zdecimal AS numeric) WITH INOUT AS IMPLICIT;
 
 CREATE FUNCTION zdecimal_neg(zdecimal) RETURNS zdecimal
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_neg';
+  AS 'MODULE_PATHNAME', 'zdecimal_neg';
 
 CREATE OPERATOR - (
   PROCEDURE = zdecimal_neg,
@@ -88,7 +88,7 @@ CREATE OPERATOR - (
 
 CREATE FUNCTION zdecimal_add(zdecimal, zdecimal) RETURNS zdecimal
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_add';
+  AS 'MODULE_PATHNAME', 'zdecimal_add';
 
 CREATE OPERATOR + (
   LEFTARG = zdecimal,
@@ -99,7 +99,7 @@ CREATE OPERATOR + (
 
 CREATE FUNCTION zdecimal_sub(zdecimal, zdecimal) RETURNS zdecimal
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_sub';
+  AS 'MODULE_PATHNAME', 'zdecimal_sub';
 
 CREATE OPERATOR - (
   LEFTARG = zdecimal,
@@ -109,7 +109,7 @@ CREATE OPERATOR - (
 
 CREATE FUNCTION zdecimal_mul(zdecimal, zdecimal) RETURNS zdecimal
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_mul';
+  AS 'MODULE_PATHNAME', 'zdecimal_mul';
 
 CREATE OPERATOR * (
   LEFTARG = zdecimal,
@@ -120,7 +120,7 @@ CREATE OPERATOR * (
 
 CREATE FUNCTION zdecimal_div(zdecimal, zdecimal) RETURNS zdecimal
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_div';
+  AS 'MODULE_PATHNAME', 'zdecimal_div';
 
 CREATE OPERATOR / (
   LEFTARG = zdecimal,
@@ -130,7 +130,7 @@ CREATE OPERATOR / (
 
 CREATE FUNCTION zdecimal_lt(zdecimal, zdecimal) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_lt';
+  AS 'MODULE_PATHNAME', 'zdecimal_lt';
 
 CREATE OPERATOR < (
   LEFTARG = zdecimal,
@@ -144,7 +144,7 @@ CREATE OPERATOR < (
 
 CREATE FUNCTION zdecimal_le(zdecimal, zdecimal) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_le';
+  AS 'MODULE_PATHNAME', 'zdecimal_le';
 
 CREATE OPERATOR <= (
   LEFTARG = zdecimal,
@@ -158,7 +158,7 @@ CREATE OPERATOR <= (
 
 CREATE FUNCTION zdecimal_eq(zdecimal, zdecimal) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_eq';
+  AS 'MODULE_PATHNAME', 'zdecimal_eq';
 
 CREATE OPERATOR = (
   LEFTARG = zdecimal,
@@ -174,7 +174,7 @@ CREATE OPERATOR = (
 
 CREATE FUNCTION zdecimal_ne(zdecimal, zdecimal) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_ne';
+  AS 'MODULE_PATHNAME', 'zdecimal_ne';
 
 CREATE OPERATOR <> (
   LEFTARG = zdecimal,
@@ -188,7 +188,7 @@ CREATE OPERATOR <> (
 
 CREATE FUNCTION zdecimal_ge(zdecimal, zdecimal) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_ge';
+  AS 'MODULE_PATHNAME', 'zdecimal_ge';
 
 CREATE OPERATOR >= (
   LEFTARG = zdecimal,
@@ -202,7 +202,7 @@ CREATE OPERATOR >= (
 
 CREATE FUNCTION zdecimal_gt(zdecimal, zdecimal) RETURNS boolean
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_gt';
+  AS 'MODULE_PATHNAME', 'zdecimal_gt';
 
 CREATE OPERATOR > (
   LEFTARG = zdecimal,
@@ -216,11 +216,11 @@ CREATE OPERATOR > (
 
 CREATE FUNCTION zdecimal_cmp(zdecimal, zdecimal) RETURNS integer
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_cmp';
+  AS 'MODULE_PATHNAME', 'zdecimal_cmp';
 
 CREATE FUNCTION zdecimal_sort(internal) RETURNS void
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_sort';
+  AS 'MODULE_PATHNAME', 'zdecimal_sort';
 
 CREATE OPERATOR CLASS zdecimal_ops
   DEFAULT FOR TYPE zdecimal USING btree AS
@@ -234,7 +234,7 @@ CREATE OPERATOR CLASS zdecimal_ops
 
 CREATE FUNCTION zdecimal_hash(zdecimal) RETURNS int4
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_hash';
+  AS 'MODULE_PATHNAME', 'zdecimal_hash';
 
 CREATE OPERATOR CLASS zdecimal_ops
   DEFAULT FOR TYPE zdecimal USING hash AS
@@ -243,7 +243,7 @@ CREATE OPERATOR CLASS zdecimal_ops
 
 CREATE FUNCTION zdecimal_smaller(zdecimal, zdecimal) RETURNS zdecimal
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_smaller';
+  AS 'MODULE_PATHNAME', 'zdecimal_smaller';
 
 CREATE AGGREGATE min(zdecimal) (
   SFUNC = zdecimal_smaller,
@@ -253,7 +253,7 @@ CREATE AGGREGATE min(zdecimal) (
 
 CREATE FUNCTION zdecimal_larger(zdecimal, zdecimal) RETURNS zdecimal
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_larger';
+  AS 'MODULE_PATHNAME', 'zdecimal_larger';
 
 CREATE AGGREGATE max(zdecimal) (
   SFUNC = zdecimal_larger,
@@ -263,17 +263,17 @@ CREATE AGGREGATE max(zdecimal) (
 
 CREATE FUNCTION zdecimal_sum(zdecimal, zdecimal) RETURNS zdecimal
   IMMUTABLE LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_sum';
+  AS 'MODULE_PATHNAME', 'zdecimal_sum';
 
 CREATE AGGREGATE sum(zdecimal) (SFUNC = zdecimal_sum, STYPE = zdecimal);
 
 CREATE FUNCTION zdecimal_acc(zdecimal[], zdecimal) RETURNS zdecimal[]
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_acc';
+  AS 'MODULE_PATHNAME', 'zdecimal_acc';
 
 CREATE FUNCTION zdecimal_avg(zdecimal[]) RETURNS zdecimal
   IMMUTABLE STRICT LANGUAGE C
-  AS '$libdir/libz', 'zdecimal_avg';
+  AS 'MODULE_PATHNAME', 'zdecimal_avg';
 
 CREATE AGGREGATE avg(zdecimal) (
   SFUNC = zdecimal_acc,

@@ -88,7 +88,7 @@ ZuDerive(SQLString, ZtString<ZtStringHeapID<"ZdbPQ.SQLString">>);
 // Note that elements are appended without padding/alignment
 
 // (*)   Postgres uint extension https://github.com/djnz00/pguint
-// (**)  libz Postgres extension
+// (**)  zof Postgres extension
 
 // --- extended field information
 

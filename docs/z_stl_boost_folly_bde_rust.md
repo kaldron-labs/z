@@ -6203,7 +6203,7 @@ is a database client, not an equivalent of [Zdb](https://github.com/kaldron-labs
   <td>Partial: <a href="https://docs.rs/tokio-postgres/latest/tokio_postgres/"><code>tokio-postgres</code></a>, <a href="https://docs.rs/sqlx/latest/sqlx/postgres/index.html"><code>sqlx::postgres</code></a></td>
 </tr>
 <tr valign="top">
-  <td>PostgreSQL <a href="https://github.com/kaldron-labs/z/blob/main/zdb_pq/src/ZdbPQ.hh"><code>libz</code></a> type extension<br>➕ native database representations for Z decimal, time and bitmap values</td>
+  <td>PostgreSQL <a href="https://github.com/kaldron-labs/z/blob/main/zdb_pq/src/ZdbPQ.hh"><code>zof</code></a> type extension<br>➕ native database representations for Z decimal, time and bitmap values</td>
   <td>N/A</td>
   <td>Partial: <a href="https://docs.rs/pgrx/latest/pgrx/"><code>pgrx</code></a></td>
 </tr>

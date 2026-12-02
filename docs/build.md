@@ -134,7 +134,7 @@ configuration in `share/cmake/zof` so `CMAKE_PREFIX_PATH` can find it.
 - The standard directories are not an exhaustive allow-list. Additional
   module-specific directories are permitted as documented exceptions when a
   distinct facility does not fit a standard role; for example, `zdb_pq/ext`
-  contains the libz and pguint128 PGXS extensions and is built
+  contains the zof and pguint128 PGXS extensions and is built
   after the standard directories. Document each exception in the module's
   README or `guidelines.md`, including its naming and build convention.
 - `test` is for isolated unit tests. Tests which launch complete programs,

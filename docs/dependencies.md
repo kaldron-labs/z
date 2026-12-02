@@ -258,7 +258,7 @@ The Zdb PostgreSQL backing store requires two extensions on the server:
 - [pguint128](https://github.com/kaldron-labs/pguint128) installs the SQL
   extension `uint`. It supplies `int1`, `uint1`, `uint2`, `uint4`, `uint8`
   and the signed and unsigned 128-bit types `int16` and `uint16`.
-- [Z's libz extension](../zdb_pq/ext/libz/Makefile) supplies `zdecimal`, `ztime`
+- [Z's zof extension](../zdb_pq/ext/zof/Makefile) supplies `zdecimal`, `ztime`
   and `zbitmap`. It links against `libZu`, which the server must be able to load.
 
 Initialize the pguint128 submodule with
@@ -272,7 +272,7 @@ the backing store, enable the extensions in the order used by the
 
 ```sql
 CREATE EXTENSION uint;
-CREATE EXTENSION libz;
+CREATE EXTENSION zof;
 ```
 
 ## Test, interoperability and benchmark dependencies

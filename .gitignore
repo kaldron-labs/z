@@ -74,8 +74,8 @@ __pycache__/
 *.pyc
 
 # PGXS and standalone protocol tooling.
-/zdb_pq/ext/libz/libz--*.sql
-/zdb_pq/ext/libz/results/
+/zdb_pq/ext/zof/zof--*.sql
+/zdb_pq/ext/zof/results/
 /zgrpc/interop/go/pb/*.pb.go
 
 # Test, benchmark, and interoperability artifacts.

@@ -1,4 +1,0 @@
-comment = 'libZ types'
-default_version = 0
-module_pathname = '$libdir/libz'
-relocatable = true

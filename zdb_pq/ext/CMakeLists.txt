@@ -10,7 +10,7 @@ if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/pguint128/Makefile")
   message(FATAL_ERROR "Initialize the pinned pguint128 submodule before building PostgreSQL extensions")
 endif()
 
-foreach(extension IN ITEMS pguint128 libz)
+foreach(extension IN ITEMS pguint128 zof)
   set(source "${CMAKE_CURRENT_SOURCE_DIR}/${extension}")
   set(stage "${CMAKE_CURRENT_BINARY_DIR}/${extension}")
   file(GLOB input_files RELATIVE "${source}" CONFIGURE_DEPENDS
@@ -28,19 +28,19 @@ endforeach()
 
 set(make "${Z_PGXS_MAKE}" "PG_CONFIG=${Z_PG_CONFIG}" "CC=${CMAKE_C_COMPILER}")
 set(uint_stage "${CMAKE_CURRENT_BINARY_DIR}/pguint128")
-set(libz_stage "${CMAKE_CURRENT_BINARY_DIR}/libz")
+set(zof_stage "${CMAKE_CURRENT_BINARY_DIR}/zof")
 set(uint_make ${make} -C "${uint_stage}" "PYTHON=${Python3_EXECUTABLE}")
-set(libz_make ${make} -C "${libz_stage}"
+set(zof_make ${make} -C "${zof_stage}"
   "ZU_CPPFLAGS=-I\"${Z_BUILD_INCLUDE}\"" "ZU_LIBS=\"$<TARGET_FILE:Zu>\"")
 add_custom_target(zdb-pgxs ALL
   COMMAND ${uint_make} operators.c
   COMMAND ${uint_make} all
-  COMMAND ${libz_make} all
+  COMMAND ${zof_make} all
   DEPENDS ZdbPQ Zu
   VERBATIM)
 add_custom_target(zdb-pgxs-installcheck
   COMMAND ${uint_make} installcheck
-  COMMAND ${libz_make} installcheck
+  COMMAND ${zof_make} installcheck
   DEPENDS zdb-pgxs
   VERBATIM)
 

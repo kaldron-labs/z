@@ -4,15 +4,15 @@ PG_CONFIG = pg_config
 
 extension_version = 0
 
-EXTENSION = libz
-MODULE_big = libz
+EXTENSION = zof
+MODULE_big = $(EXTENSION)
 OBJS = zdecimal.o ztime.o zbitmap.o magic.o
 PKG_CONFIG ?= pkg-config
 ZU_CPPFLAGS ?= $(shell $(PKG_CONFIG) --cflags Zu)
 ZU_LIBS ?= $(shell $(PKG_CONFIG) --libs Zu)
 PG_CPPFLAGS = $(ZU_CPPFLAGS)
 SHLIB_LINK = $(ZU_LIBS)
-DATA_built = libz--$(extension_version).sql
+DATA_built = $(EXTENSION)--$(extension_version).sql
 
 REGRESS = init zdecimal ztime zbitmap drop
 REGRESS_OPTS = --inputdir=test
@@ -29,5 +29,5 @@ endif
 PGXS := $(shell $(PG_CONFIG) --pgxs)
 include $(PGXS)
 
-libz--$(extension_version).sql: zdecimal.sql ztime.sql zbitmap.sql
+$(EXTENSION)--$(extension_version).sql: zdecimal.sql ztime.sql zbitmap.sql
 	cat $^ >$@

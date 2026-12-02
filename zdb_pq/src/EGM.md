@@ -7,7 +7,7 @@ Zdb backing-store plugin using libpq binary parameters, prepared statements, and
 ## Interface
 
 - C factory `ZdbStore` creates `ZdbPQ::Store`; `Store` supplies init/start/stop/final/open and `StoreTbl` supplies count/select/find/recover/write/close. [ZdbPQ.cc:ZdbStore] [ZdbPQ.hh:Store] [ZdbPQ.hh:StoreTbl]
-- `StoreCf` requires thread/connect settings and defaults replicated to false. Startup resolves built-in and pguint/libz extension OIDs; it does not install extensions. [ZdbPQ.hh:StoreCf] [ZdbPQ.cc:OIDs::name] [ZdbPQ.cc:Store::getOIDs_send]
+- `StoreCf` requires thread/connect settings and defaults replicated to false. Startup resolves built-in and pguint/zof extension OIDs; it does not install extensions. [ZdbPQ.hh:StoreCf] [ZdbPQ.cc:OIDs::name] [ZdbPQ.cc:Store::getOIDs_send]
 - `Value`, `OIDs`, `ParamLayout`, and tuple conversion helpers bridge reflected framework/FlatBuffers values to PostgreSQL binary scalar/vector representations. [ZdbPQ.hh:Value] [ZdbPQ.hh:OIDs] [ZdbPQ.hh:ParamLayout] [ZdbPQ.hh:loadTuple] [ZdbPQ.hh:saveTuple]
 - Count returns a scalar; select emits projected buffers and terminal empty completion; find/recover return copied replication/recovery records or an empty result. [ZdbPQ.cc:StoreTbl::count_rcvd] [ZdbPQ.cc:StoreTbl::select_rcvd] [ZdbPQ.cc:StoreTbl::find_rcvd_]
 - The manifest builds `libZdbPQ.la`, installs ZdbPQLib.hh/ZdbPQ.hh, and links libpq plus framework dependencies. [Makefile.am:libZdbPQ_la_SOURCES] [Makefile.am:pkginclude_HEADERS] [Makefile.am:libZdbPQ_la_LIBADD]
