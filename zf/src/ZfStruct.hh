@@ -3510,9 +3510,9 @@ struct ZfStructPrint : public ZuPrintDelegate {
 
 using ZfVFieldArray = ZuSpan<const ZfVField *>;
 
-template <typename Fields_, typename VField>
+template <typename O, typename VField>
 class ZfVFieldFactory {
-  using Fields = ZuTypeGrep<ZuFieldActive, Fields_>;
+  using Fields = ZuActiveFields<O>;
   enum { N = Fields::N };
 
   const VField		m_fields[N];
@@ -3533,14 +3533,9 @@ public:
 
   ZfVFieldFactory() : ZfVFieldFactory{ZuMkSeq<N>{}} { }
 };
-template <typename Fields, typename VField = ZfVField>
-inline ZfVFieldArray ZfVFields_() {
-  using Factory = ZfVFieldFactory<Fields, VField>;
-  return Factory::instance()->fields;
-}
 template <typename O, typename VField = ZfVField>
 inline ZfVFieldArray ZfVFields() {
-  return ZfVFields_<ZuFields<O>, VField>();
+  return ZfVFieldFactory<O, VField>::instance()->fields;
 }
 
 template <typename O, typename Facet = ZuFacet::Core>

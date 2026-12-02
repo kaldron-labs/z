@@ -988,8 +988,10 @@ struct SplitKey {
   // Stores compare a group prefix followed by its ordered members. Key tuples
   // retain declaration order; field metadata preserves their accessors while
   // presenting the store's prefix order, including inverse secondary indexes.
+  friend inline ZuTypeConcat<GroupFields, MemberFields>
+    ZuFields_(SplitKey *, ZuFacet::Core *);
   static ZfVFieldArray storeFields() {
-    return ZfVFields_<ZuTypeConcat<GroupFields, MemberFields>>();
+    return ZfVFields<SplitKey>();
   }
 };
 

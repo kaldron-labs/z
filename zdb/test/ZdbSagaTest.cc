@@ -334,9 +334,15 @@ static void groupKeys()
   ZuCheck(secondary[0]->id == "group");
   ZuCheck(secondary[1]->id == "member");
   Model row{17, 23};
-  auto key = ZuStructKey<1>(row);
+  using Key = ZuStructKeyT<Model, 1>;
+  Key key{ZuStructKey<1>(row)};
   ZuCheck(key.p<0>() == 17);
   ZuCheck(key.p<1>() == 23);
+  auto fields = ZfVFields<Key>();
+  ZuCheck(fields.data() == ZfVKeyFields<Model>()[1].data());
+  ZuCheck(fields[0]->get.get<ZfFieldTC::UInt32>(&key) == 17);
+  ZuCheck(secondary[0]->get.get<ZfFieldTC::UInt32>(&key) == 23);
+  ZuCheck(secondary[1]->get.get<ZfFieldTC::UInt32>(&key) == 17);
   auto plain = Zdb_::SplitKey<zdbtest::Order, 0>::storeFields();
   ZuCheck(plain[0]->id == "symbol");
   ZuCheck(plain[1]->id == "orderID");
