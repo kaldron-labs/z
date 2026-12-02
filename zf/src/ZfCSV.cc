@@ -111,7 +111,7 @@ unquoted:
       if (ZuUnlikely(length >= rowN)) return -1;
       new (&row[length++]) Cell{ZuSpan<char>(&span[b], i - b /* o - b */)};
       if (c == '\r' || c == '\n') {
-	if (c == '\r' && i < n) c = span[++i];
+	if (c == '\r' && ++i < n) c = span[i];
 	if (c != '\n') return -1;
 	return i + 1;
       }
@@ -153,15 +153,17 @@ array_element:
 array_unquoted:
     if (ZuUnlikely(c == ';' || c == '}')) {
       // if (i > o) memset(&span[o], 0, i - o);
-      array.push(ZuSpan<char>(&span[b], i - b /* o - b */));
+      if (i != b || c != '}' || array.length())
+	array.push(ZuSpan<char>(&span[b], i - b));
       if (c == '}') {
 	if (ZuUnlikely(length >= rowN)) return -1;
 	new (&row[length++]) Cell{ZuMv(array)};
-	c = span[++i];
+	if (++i == n) return -1;
+	c = span[i];
 	if (c == ',') { b = ++i; goto cell; }
-	if (c == '\r' && i < n) c = span[++i];
+	if (c == '\r' && ++i < n) c = span[i];
 	if (c != '\n') return -1;
-	return i;
+	return i + 1;
       }
       // c == ';'
       b = /* o = */ ++i;
@@ -194,7 +196,7 @@ array_quoted:
 void unquote(ZuSpan<char> &span)
 {
   unsigned n = span.length();
-  if (ZuLikely(!span[n])) return; // already unquoted
+  if (!span.data() || !span[n]) return; // empty or already unquoted
   unsigned i = 0, o = 0;
   char c;
 

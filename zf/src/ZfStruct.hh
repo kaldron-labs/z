@@ -149,6 +149,7 @@
 #include <zof/ZmScratch.hh>
 #include <zof/ZmSingleton.hh>
 
+#include <zof/ZtScratch.hh>
 #include <zof/ZtQuote.hh>
 #include <zof/ZtEnum.hh>
 #include <zof/ZtString.hh>
@@ -1085,35 +1086,21 @@ VGet::print(
 
 namespace VecScan {
 
-using namespace Scan;
-
-inline bool match(ZuCSpan &s, ZuCSpan m) {
-  unsigned n = m.length();
-  if (s.length() < n || memcmp(&s[0], &m[0], n)) return false;
-  s.offset(n);
-  return true;
-}
-inline void skip(ZuCSpan &s) {
-  s.trim();
-}
-
-// this is intentionally a 1-pass scan that does NOT validate the suffix
-// - lambda(ZuCSpan &s) should advance s with s.offset() and return true
-//   to continue
+// A valid prefix starts a replacement vector, including an empty one.
+// Accept a parsed prefix of the elements if the input ends early.
 template <typename L>
-inline unsigned scan(ZuCSpan &s, const ZtVFmt &fmt, L &&l) {
-  auto begin = &s[0];
-  skip(s);
-  if (!match(s, fmt.vecPrefix)) return 0;
-  skip(s);
-  while (ZuFwd<L>(l)(s)) {
-    skip(s);
-    if (!match(s, fmt.vecDelim)) {
-	match(s, fmt.vecSuffix);
-	break;
-    }
+inline bool scan(ZuCSpan s, const ZtVFmt &fmt, L &&l) {
+  s.trim();
+  if (!s.match(fmt.vecPrefix)) return false;
+  s.offset(fmt.vecPrefix.length());
+  s.trim();
+  while (s && (!fmt.vecSuffix || !s.match(fmt.vecSuffix)) && l(s)) {
+    s.trim();
+    if (!s.match(fmt.vecDelim)) break;
+    s.offset(fmt.vecDelim.length());
+    s.trim();
   }
-  return &s[0] - begin;
+  return true;
 }
 
 } // VecScan
@@ -1133,19 +1120,14 @@ T ZfVField_scanInt_(ZuCSpan s, const ZfVField *field, const ZtVFmt &fmt)
 
 inline ZuCSpan ZfVField_scanVecElem(ZuCSpan s, const ZtVFmt &fmt)
 {
-  unsigned delim = 0, suffix = 0;
-  unsigned i = 0, n = s.length();
-  for (i = 0; i < n; i++) {
-    if (s[i] == fmt.vecDelim[delim]) {
-      if (++delim == fmt.vecDelim.length()) break;
-    } else
-      delim = 0;
-    if (s[i] == fmt.vecSuffix[suffix]) {
-      if (++suffix == fmt.vecSuffix.length()) break;
-    } else
-      suffix = 0;
+  for (unsigned i = 0, n = s.length(); i < n; ++i) {
+    ZuCSpan tail{s.data() + i, n - i};
+    if ((fmt.vecDelim && tail.match(fmt.vecDelim)) ||
+	(fmt.vecSuffix && tail.match(fmt.vecSuffix))) {
+      s.trunc(i);
+      break;
+    }
   }
-  s.trunc(i);
   return s;
 }
 
@@ -1234,142 +1216,68 @@ VSet::scan(
     set_.dateTime(o, ZuDateTime{fmt.dateScan, s});
   } else if constexpr (Code == ZfFieldTC::UDT) {
     field->type->info.udt()->scan(field->set.set_.udt, o, s, fmt);
-  } else if constexpr (Code == ZfFieldTC::CStringVec) {
-    VecScan::scan(s, fmt, [this, o, &fmt](ZuCSpan &s) {
-      unsigned m = s.length();
-      auto buf = ZmScratch(char, m + 1);
-      buf.length(m + 1);
-      unsigned n = Scan::strElem(buf, s, fmt.vecDelim, fmt.vecSuffix);
-      if (n) {
-	buf.length(n);
-	buf.push('\0');
-	set_.cstring(o, buf.data());
+  } else if constexpr (ZfFieldTC::IsVec<Code>{}) {
+    enum { ElemCode = ZfFieldTC::Elem<Code>{} };
+    using Elem = ZfFieldTC::Type<ElemCode>;
+    using Elems = ZtArray<Elem, ZtArrayHeapID<"ZfStruct.Scan">>;
+    auto elems = ZtScratch(Elems, 8);
+    if constexpr (ElemCode == ZfFieldTC::CString || ElemCode == ZfFieldTC::String ||
+	ElemCode == ZfFieldTC::Bytes) {
+      // Keep all decoded spans alive until the field setter has copied them.
+      if (ZuUnlikely(s.length() >= UINT_MAX)) return;
+      unsigned size = s.length() + 1;
+      auto buf = ZmScratch(char, size);
+      buf.length(size);
+      ZuSpan<char> dst{buf};
+      if (!VecScan::scan(s, fmt, [&](ZuCSpan &s) {
+	if constexpr (ElemCode == ZfFieldTC::Bytes) {
+	  unsigned n = 0;
+	  while (n < s.length() && ZuBase64::is(s[n])) ++n;
+	  if (!n) return false;
+	  while (n < s.length() && s[n] == '=') ++n;
+	  ZuSpan<uint8_t> bytes{dst};
+	  unsigned len = ZuBase64::decode(bytes, ZuBSpan{s.data(), n});
+	  elems.push(ZuBSpan{bytes.data(), len});
+	  dst.offset(len);
+	  s.offset(n);
+	} else {
+	  auto before = s.length();
+	  unsigned n = Scan::strElem(dst, s, fmt.vecDelim, fmt.vecSuffix);
+	  if (s.length() == before) return false;
+	  if constexpr (ElemCode == ZfFieldTC::CString) {
+	    dst[n] = 0;
+	    elems.push(dst.data());
+	    dst.offset(n + 1);
+	  } else {
+	    elems.push(ZuCSpan{dst.data(), n});
+	    dst.offset(n);
+	  }
+	}
 	return true;
-      }
-      return false;
-    });
-  } else if constexpr (Code == ZfFieldTC::StringVec) {
-    VecScan::scan(s, fmt, [this, o, &fmt](ZuCSpan &s) {
-      unsigned m = s.length();
-      auto buf = ZmScratch(char, m);
-      buf.length(m);
-      unsigned n = Scan::strElem(buf, s, fmt.vecDelim, fmt.vecSuffix);
-      if (n) {
-	buf.length(n);
-	set_.string(o, buf);
-	return true;
-      }
-      return false;
-    });
-  } else if constexpr (Code == ZfFieldTC::BytesVec) {
-    VecScan::scan(s, fmt, [this, o](ZuCSpan &s) {
-      unsigned n = 0;
-      auto m = s.length();
-      while (n < m && ZuBase64::is(s[n])) n++;
-      n = ZuBase64::declen(m = n);
-      if (n) {
-	auto buf = ZmScratch(uint8_t, n);
-	buf.length(n);
-	buf.length(ZuBase64::decode(buf, ZuBSpan{s}));
-	set_.bytes(o, ZuBSpan{buf});
-	s.offset(m);
-	return true;
-      }
-      return false;
-    });
-  }
-
-  // scan forward until a delimiter, suffix or end of string is encountered
-
-  // scan integer from a vector string
-
-#define ZfVField_scanIntVec(width) \
-  else if constexpr (Code == ZfFieldTC::Int##width##Vec) {  \
-    VecScan::scan(s, fmt, [this, o, field, fmt](ZuCSpan &s) {  \
-      ZuBox<int##width##_t> v;  \
-      int n = ZfVField_scanIntVec_(v, s, field, fmt);  \
-      if (n > 0) {  \
-	set_.int##width(o, v);  \
-	s.offset(n);  \
-	return true;  \
-      }  \
-      return false;  \
-    });  \
-  } \
-  else if constexpr (Code == ZfFieldTC::UInt##width##Vec) {  \
-    VecScan::scan(s, fmt, [this, o, field, fmt](ZuCSpan &s) {  \
-      ZuBox<uint##width##_t> v;  \
-      int n = ZfVField_scanIntVec_(v, s, field, fmt);  \
-      if (n > 0) {  \
-	set_.uint##width(o, v);  \
-	s.offset(n);  \
-	return true;  \
-      }  \
-      return false;  \
-    });  \
-  }
-
-  ZfVField_scanIntVec(8)
-  ZfVField_scanIntVec(16)
-  ZfVField_scanIntVec(32)
-  ZfVField_scanIntVec(64)
-  ZfVField_scanIntVec(128)
-
-  else if constexpr (Code == ZfFieldTC::FloatVec) {
-    VecScan::scan(s, fmt, [this, o](ZuCSpan &s) {
-      ZuBox<double> v;
-      int n = v.scan(s);
-      if (n > 0) {
-	set_.float_(o, v);
+      })) return;
+      set<Code>(o, elems);
+    } else {
+      if (!VecScan::scan(s, fmt, [&](ZuCSpan &s) {
+	int n;
+	if constexpr (ElemCode == ZfFieldTC::Time || ElemCode == ZfFieldTC::DateTime) {
+	  ZuDateTime v;
+	  if ((n = v.scan(fmt.dateScan, s)) <= 0) return false;
+	  if constexpr (ElemCode == ZfFieldTC::Time) elems.push(v.as_time());
+	  else elems.push(v);
+	} else if constexpr (ElemCode >= ZfFieldTC::Int8 && ElemCode <= ZfFieldTC::UInt128) {
+	  ZuBox<Elem> v;
+	  if ((n = ZfVField_scanIntVec_(v, s, field, fmt)) <= 0) return false;
+	  elems.push(v.val());
+	} else {
+	  ZuIf<ElemCode == ZfFieldTC::Float, ZuBox<double>, Elem> v;
+	  if ((n = v.scan(s)) <= 0) return false;
+	  elems.push(v);
+	}
 	s.offset(n);
 	return true;
-      }
-      return false;
-    });
-  } else if constexpr (Code == ZfFieldTC::FixedVec) {
-    VecScan::scan(s, fmt, [this, o](ZuCSpan &s) {
-      ZuFixed v;
-      int n = v.scan(s);
-      if (n > 0) {
-	set_.fixed(o, v);
-	s.offset(n);
-	return true;
-      }
-      return false;
-    });
-  } else if constexpr (Code == ZfFieldTC::DecimalVec) {
-    VecScan::scan(s, fmt, [this, o](ZuCSpan &s) {
-      ZuDecimal v;
-      int n = v.scan(s);
-      if (n > 0) {
-	set_.decimal(o, v);
-	s.offset(n);
-	return true;
-      }
-      return false;
-    });
-  } else if constexpr (Code == ZfFieldTC::TimeVec) {
-    VecScan::scan(s, fmt, [this, o, &fmt](ZuCSpan &s) {
-      ZuDateTime v;
-      int n = v.scan(fmt.dateScan, s);
-      if (n > 0) {
-	set_.time(o, v.as_time());
-	s.offset(n);
-	return true;
-      }
-      return false;
-    });
-  } else if constexpr (Code == ZfFieldTC::DateTimeVec) {
-    VecScan::scan(s, fmt, [this, o, &fmt](ZuCSpan &s) {
-      ZuDateTime v;
-      int n = v.scan(fmt.dateScan, s);
-      if (n > 0) {
-	set_.dateTime(o, ZuMv(v));
-	s.offset(n);
-	return true;
-      }
-      return false;
-    });
+      })) return;
+      set<Code>(o, elems);
+    }
   }
 }
 

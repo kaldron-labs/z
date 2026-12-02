@@ -205,14 +205,14 @@ template <typename T, typename Fmt, auto Null, auto NullString,
 struct ZuBox_Scan;
 template <typename T_, typename Fmt, auto Null>
 struct ZuBox_Scan<T_, Fmt, Null, ZuBox_NullAsIs(), 0, 0> {
-  using T = uint64_t;
+  using T = ZuIf<(sizeof(T_) > 8), uint128_t, uint64_t>;
   static unsigned scan(T &v, const char *buf, unsigned n) {
     return Zu_nscan<Fmt>::atou(v, buf, n);
   }
 };
 template <typename T_, typename Fmt, auto Null>
 struct ZuBox_Scan<T_, Fmt, Null, ZuBox_NullAsIs(), 1, 0> {
-  using T = int64_t;
+  using T = ZuIf<(sizeof(T_) > 8), int128_t, int64_t>;
   static unsigned scan(T &v, const char *buf, unsigned n) {
     return Zu_nscan<Fmt>::atoi(v, buf, n);
   }
@@ -226,7 +226,7 @@ struct ZuBox_Scan<T_, Fmt, Null, ZuBox_NullAsIs(), 1, 1> {
 };
 template <typename T_, typename Fmt, auto Null, auto NullString>
 struct ZuBox_Scan<T_, Fmt, Null, NullString, 0, 0> {
-  using T = uint64_t;
+  using T = ZuIf<(sizeof(T_) > 8), uint128_t, uint64_t>;
   static unsigned scan(T &v, const char *buf, unsigned n) {
     unsigned o = Zu_nscan<Fmt>::atou(v, buf, n);
     if (ZuLikely(o)) return o;
@@ -241,7 +241,7 @@ struct ZuBox_Scan<T_, Fmt, Null, NullString, 0, 0> {
 };
 template <typename T_, typename Fmt, auto Null, auto NullString>
 struct ZuBox_Scan<T_, Fmt, Null, NullString, 1, 0> {
-  using T = int64_t;
+  using T = ZuIf<(sizeof(T_) > 8), int128_t, int64_t>;
   static unsigned scan(T &v, const char *buf, unsigned n) {
     unsigned o = Zu_nscan<Fmt>::atoi(v, buf, n);
     if (ZuLikely(o)) return o;

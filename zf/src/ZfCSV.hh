@@ -424,11 +424,11 @@ ZfExtern int split(ZuSpan<char> span, ZuSpan<Cell> row, unsigned &length);
 ZfExtern void unquote(ZuSpan<char> &span);
 
 template <unsigned TypeCode, typename Props, typename T>
-inline T loadValue_(ZuSpan<char> span)
+inline T loadValue_(ZuSpan<char> &span)
 {
   unquote(span); // idempotent, null-terminates
   if constexpr (TypeCode == ZfFieldTC::CString) {
-    return T(&span[0]);
+    return T(span.length() ? span.data() : "");
   } else if constexpr (TypeCode == ZfFieldTC::String) {
     return T(span);
   } else if constexpr (TypeCode == ZfFieldTC::Bytes) {
@@ -444,7 +444,7 @@ inline T loadValue_(ZuSpan<char> span)
       unsigned m = ZuBase64::declen(n), l;
       if (bytes[n - 1] >= 4) {
 	l = ZuBase64::decode({&bytes[0], m}, bytes);
-	memset(&bytes[m], 0, (n - 1) - l);
+	memset(&bytes[l], 0, (n - 1) - l);
 	bytes[n - 1] = m - l; // guaranteed to be < 4
       } else {
 	l = m - bytes[n - 1];
@@ -455,7 +455,7 @@ inline T loadValue_(ZuSpan<char> span)
       unsigned m = ZuBase64URL::declen(n), l;
       if (bytes[n - 1] >= 4) {
 	l = ZuBase64URL::decode({&bytes[0], m}, bytes);
-	memset(&bytes[m], 0, (n - 1) - l);
+	memset(&bytes[l], 0, (n - 1) - l);
 	bytes[n - 1] = m - l; // guaranteed to be < 4
       } else {
 	l = m - bytes[n - 1];
@@ -466,7 +466,7 @@ inline T loadValue_(ZuSpan<char> span)
       unsigned m = ZuBase32::declen(n), l;
       if (bytes[n - 1] >= 8) {
 	l = ZuBase32::decode({&bytes[0], m}, bytes);
-	memset(&bytes[m], 0, (n - 1) - l);
+	memset(&bytes[l], 0, (n - 1) - l);
 	bytes[n - 1] = m - l; // guaranteed to be < 8
       } else {
 	l = m - bytes[n - 1];
@@ -548,7 +548,7 @@ struct LoadVec :
   ZuDerive_(LoadVec, (ZuMArray<LoadVec, ArrayCell, T>));
   using Base::underlying;
   T get(unsigned i) const & {
-    return loadValue<TypeCode, Props, T>(underlying[i]);
+    return loadValue_<TypeCode, Props, T>(underlying[i]);
   }
   template <typename V> void set(unsigned, const V &) { } // unused
 };
@@ -560,9 +560,10 @@ inline auto loadValue(Cell &cell)
     if (cell.is<ZuSpan<char>>())
       return loadValue_<TypeCode, Props, T>(
 	cell.p<ZuSpan<char>>());
-    else
-      return loadValue_<TypeCode, Props, T>(
-	cell.p<ArrayCell>()[0]);
+    auto &array = cell.p<ArrayCell>();
+    if (array.length()) return loadValue_<TypeCode, Props, T>(array[0]);
+    ZuSpan<char> span;
+    return loadValue_<TypeCode, Props, T>(span);
   } else {
     // coerce cell to an array
     if (cell.is<ZuSpan<char>>())
@@ -875,9 +876,10 @@ struct Reader {
       auto j = lookup.template p<Lookup>()[I];
       if (j >= 0) return loadValue<TypeCode, Props, T>(row[j]);
     }
-    if constexpr (ZfFieldTC::IsVec<TypeCode>{})
-      return R();
-    else
+    if constexpr (ZfFieldTC::IsVec<TypeCode>{}) {
+      static const ArrayCell empty;
+      return R(empty);
+    } else
       return R{Field::deflt()};
   }
 
