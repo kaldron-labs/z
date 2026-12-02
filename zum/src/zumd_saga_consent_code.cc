@@ -26,13 +26,13 @@ friend inline ZuStringT<"Zum.ConsentCodeSaga"> ZmHeapID(ConsentCodeSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"consentCode.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  Grant beforeGrant;
-  Grant afterGrant;
-  Consent beforeConsent;
-  IDVec roleIDs;
-  int64_t now = 0;
+  Grant		beforeGrant;
+  Grant		afterGrant;
+  Consent	beforeConsent;
+  IDVec		roleIDs;
+  int64_t	now = 0;
 
   ZuStructKeyT<Consent, 0> consentKey() const
   {

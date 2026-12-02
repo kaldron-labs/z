@@ -30,16 +30,16 @@ friend inline ZuStringT<"Zum.ClientAccessPutSaga"> ZmHeapID(ClientAccessPutSaga 
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"clientAccessPut.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  App app;
-  ClientAccess before;
-  ClientAccess values;
-  String ifMatch;
-  String ifNoneMatch;
-  int64_t updated = 0;
-  IdemRequest request;
-  unsigned error = 0;
+  App		app;
+  ClientAccess	before;
+  ClientAccess	values;
+  String	ifMatch;
+  String	ifNoneMatch;
+  int64_t	updated = 0;
+  IdemRequest	request;
+  unsigned	error = 0;
 
   bool unchanged() const { return false; }
   ZumAPI unsigned appError(const App &) const;
@@ -83,7 +83,8 @@ friend inline ZuStringT<"Zum.ClientAccessPutSaga"> ZmHeapID(ClientAccessPutSaga 
     response = ZuMv(args.result);
     if (response) response->item = result();
   }
-  ZmRef<AdminEditResult<ClientAccess>> response;
+  using ResultRef = ZmRef<AdminEditResult<ClientAccess>>;
+  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~ClientAccessPutSaga() override;
 };

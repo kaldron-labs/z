@@ -15,9 +15,10 @@ friend inline ZuStringT<"Zdb.Test.RepeatSaga"> ZmHeapID(RepeatSaga *);
 
   using Base = ZdbSaga<RepeatSaga, SagaDB>;
   using Type = ZuStringT<"repeatSaga">;
-  static const ZdbSagaPhase phases[];
-  uint64_t first;
-  uint64_t second;
+  static const ZdbSagaPhase	phases[];
+
+  uint64_t	first;
+  uint64_t	second;
 
   template <bool Fwd> void insertOrder(CompleteFn) { }
   template <bool Fwd> void updateOrder(CompleteFn) { }

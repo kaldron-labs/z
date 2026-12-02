@@ -351,9 +351,10 @@ DBStateFmt Zfb_Fmt(DBState *);
 
 // Native send data retains the canonical heartbeat field IDs and wire name.
 struct Heartbeat {
-  ZuCSpan host;
-  uint32_t state, nShards;
-  const DBState *dbState;
+  ZuCSpan	host;
+  uint32_t	state;
+  uint32_t	nShards;
+  const DBState	*dbState;
 };
 ZfStruct(ZdbAPI, (Heartbeat, FB),
   (host,,			String),
@@ -921,7 +922,7 @@ template <typename Tuple> struct Select__ {
   using Fn = ZmFn<void(Result, unsigned), ZmFnHeapID<"Zdb.Select.Fn">>;
 
   AnyTable	*table;
-  Fn	fn;
+  Fn		fn;
 };
 template <typename Tuple>
 struct Select : public ZmHeap<Select<Tuple>>, public ZmPolymorph, public Select__<Tuple> {
@@ -1120,7 +1121,7 @@ private:
   ZfVFieldArray rowFields() const override { return ZfVFields<T>(); }
   // rowKeyFields() - run-time key field arrays
   struct KeyFieldStorage {
-    ZuArray<ZfVFieldArray, KeyIDs::N> data;
+    ZuArray<ZfVFieldArray, KeyIDs::N>	data;
     KeyFieldStorage() : data(KeyIDs::N, false) {
       init(ZuMkSeq<KeyIDs::N>{});
     }
@@ -1172,8 +1173,8 @@ private:
 
   template <unsigned KeyID>
   struct FindLoad {
-    Table_ *table;
-    Shard shard;
+    Table_	*table;
+    Shard	shard;
 
     template <typename L>
     void operator ()(const Key<KeyID> &key, L &&l) {
@@ -1186,7 +1187,7 @@ private:
   };
 
   struct FindEvict {
-    Table_ *table;
+    Table_	*table;
 
     bool operator ()(AnyRow *row) const {
       if (row->pinned()) return false;
@@ -2245,8 +2246,8 @@ private:
   SagaRunFn		m_sagaRunFn;
   TableCf		m_sagaCf{"saga"};
   TableCf		m_sagaStepCf{"saga_step"};
-  ZmRef<TableT<SagaData>> m_sagaTable;
-  ZmRef<TableT<SagaStep>> m_sagaStepTable;
+  ZmRef<SagaTable>	m_sagaTable;
+  ZmRef<SagaStepTable>	m_sagaStepTable;
 
   // mutable while stopped
   DBHandler		m_handler;
@@ -2267,8 +2268,10 @@ private:
   unsigned		m_allCount = 0;		// remaining count
   unsigned		m_allNotOK = 0;		// remaining not OK
 
+  using StepHashRef = ZmRef<SagaStepHashObj>;
+
   ZmRef<SagaHashObj>	m_sagaHash;
-  ZmRef<SagaStepHashObj> m_sagaStepHash;
+  StepHashRef		m_sagaStepHash;
   ZmRef<SagaUNHashObj>	m_sagaUNHash;
   ZmRef<SagaScan>	m_sagaScan;
   SagaList		m_sagaQueue;
@@ -2277,7 +2280,7 @@ private:
   unsigned		m_sagaLive = 0;
   SagaState::T		m_sagaState = SagaState::Inactive;
   uint64_t		m_sagaEpoch = 0;
-  AnySaga *m_sagaBlocked = nullptr;
+  AnySaga		*m_sagaBlocked = nullptr;
 
   bool			m_appActive =false;
   Host			*m_self = nullptr;
@@ -2735,9 +2738,11 @@ private:
   void sagaOrphanDone(ZmRef<SagaScan>, bool);
 
   using PhaseTables = ZtArray<AnyTable *, ZtArrayHeapID<"Zdb.Saga.PhaseTables">>;
-  ZtArray<PhaseTables, ZtArrayHeapID<"Zdb.Saga.Tables">> m_sagaTables;
-  SagaDefs m_sagaDefs;
-  ZmRef<SagaDefHash> m_sagaDefHash;
+  using SagaTables = ZtArray<PhaseTables, ZtArrayHeapID<"Zdb.Saga.Tables">>;
+
+  SagaTables		m_sagaTables;
+  SagaDefs		m_sagaDefs;
+  ZmRef<SagaDefHash>	m_sagaDefHash;
 };
 
 // --- printing
@@ -2761,8 +2766,8 @@ inline void DBState::print(S &s) const {
 }
 
 struct Record_Print {
-  Msg::RecordView record;
-  const AnyTable *table = nullptr;
+  Msg::RecordView	record;
+  const AnyTable	*table = nullptr;
   template <typename S> void print(S &s) const {
     auto id = record.get<Msg::ZfField(Record, table)>();
     auto data = record.get<Msg::ZfField(Record, data)>();
@@ -2787,7 +2792,7 @@ struct Record_Print {
 };
 
 struct HB_Print {
-  Msg::HeartbeatView hb;
+  Msg::HeartbeatView	hb;
   template <typename S> void print(S &s) const {
     auto id = hb.get<Msg::ZfField(Heartbeat, host)>();
     auto dbState = hb.get<Msg::ZfField(Heartbeat, dbState)>();

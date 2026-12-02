@@ -27,15 +27,15 @@ friend inline ZuStringT<"Zum.RevokeSaga"> ZmHeapID(RevokeSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"revoke.v2">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  BytesVec sessions;
-  BytesVec consents;
-  BytesVec grants;
-  int64_t updated = 0;
-  IdemRequest request;
-  unsigned error = 0;
-  ZmRef<RevokeResult> result;
+  BytesVec		sessions;
+  BytesVec		consents;
+  BytesVec		grants;
+  int64_t		updated = 0;
+  IdemRequest		request;
+  unsigned		error = 0;
+  ZmRef<RevokeResult>	result;
 
   void setError(unsigned value) {
     error = value;

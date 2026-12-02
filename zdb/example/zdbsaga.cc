@@ -31,8 +31,8 @@
 namespace zdbsaga {
 
 struct ConfigFields {
-  ZfCf::Union<> mx;
-  ZfCf::Union<> zdb;
+  ZfCf::Union<>	mx;
+  ZfCf::Union<>	zdb;
 };
 ZfStruct(, (ConfigFields, Cf),
   (mx,		(Ctor<0>),	UDT),
@@ -88,7 +88,7 @@ ZdbTableDerive(AccountTable, Account);
 ZdbTableDerive(TransferTable, Transfer);
 
 struct DB : public ZdbSagaDB {
-  ZmSemaphore active;
+  ZmSemaphore		active;
   ZdbTable<Transfer>	*transfers = nullptr;
   ZdbTable<Account>	*accounts = nullptr;
   ZmSemaphore		completed;
@@ -105,7 +105,7 @@ friend inline ZuStringT<"Zdb.Example.BalanceTransfer"> ZmHeapID(BalanceTransfer 
   using Base = ZdbSaga<BalanceTransfer, DB>;
   using Base::db;
   using Type = ZuStringT<"balanceTransfer">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
   uint64_t	transferID = 0;
   uint64_t	fromID = 0;

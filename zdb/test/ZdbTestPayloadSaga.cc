@@ -16,9 +16,9 @@ friend inline ZuStringT<"Zdb.Test.PayloadSaga"> ZmHeapID(PayloadSaga *);
   using Base = ZdbSaga<PayloadSaga, PayloadDB>;
   using Base::db;
   using Type = ZuStringT<"payloadSagaWithATypeNameThatExceedsBuiltinStringStorage">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  Zdb_::SagaPayload data;
+  Zdb_::SagaPayload	data;
 
   void finish(CompleteFn complete) {
     if (db()) {

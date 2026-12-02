@@ -30,18 +30,18 @@ friend inline ZuStringT<"Zum.UserEditSaga"> ZmHeapID(UserEditSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"userEdit.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  User before;
-  String ifMatch;
-  String profile;
-  int64_t updated = 0;
-  IdemRequest request;
-  bool stateOnly = false;
-  State::T state = State::Pending;
-  String email;
-  uint8_t fields = 0;
-  unsigned error = 0;
+  User		before;
+  String	ifMatch;
+  String	profile;
+  int64_t	updated = 0;
+  IdemRequest	request;
+  bool		stateOnly = false;
+  State::T	state = State::Pending;
+  String	email;
+  uint8_t	fields = 0;
+  unsigned	error = 0;
 
   bool unchanged() const { return stateOnly && state == before.state; }
   ZumAPI unsigned userError(const User &) const;
@@ -113,7 +113,8 @@ friend inline ZuStringT<"Zum.UserEditSaga"> ZmHeapID(UserEditSaga *);
     UserEditSaga{ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.profile), ZuMv(args.updated), ZuMv(args.request), ZuMv(args.stateOnly), ZuMv(args.state), ZuMv(args.email), ZuMv(args.fields)} {
     response = ZuMv(args.result);
   }
-  ZmRef<AdminEditResult<User>> response;
+  using ResultRef = ZmRef<AdminEditResult<User>>;
+  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~UserEditSaga() override;
 };

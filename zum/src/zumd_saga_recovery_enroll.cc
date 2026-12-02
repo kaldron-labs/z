@@ -32,7 +32,7 @@ friend inline ZuStringT<"Zum.RecoveryEnrollSaga"> ZmHeapID(RecoveryEnrollSaga *)
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"recoveryEnroll.v2">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
   Bytes		ceremonyID;
   String	issuer;

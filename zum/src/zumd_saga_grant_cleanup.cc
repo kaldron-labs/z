@@ -26,13 +26,13 @@ friend inline ZuStringT<"Zum.GrantCleanupSaga"> ZmHeapID(GrantCleanupSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"grantCleanup.v3">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  GrantDeleteVec grants;
-  int64_t updated = 0;
-  IdemRequest request;
-  unsigned error = 0;
-  ZmRef<RevokeResult> result;
+  GrantDeleteVec	grants;
+  int64_t		updated = 0;
+  IdemRequest		request;
+  unsigned		error = 0;
+  ZmRef<RevokeResult>	result;
 
   void setError(unsigned value) {
     error = value;

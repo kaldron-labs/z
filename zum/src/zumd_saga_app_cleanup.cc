@@ -26,13 +26,13 @@ friend inline ZuStringT<"Zum.AppCleanupSaga"> ZmHeapID(AppCleanupSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"appCleanup.v2">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  AppID appID = 0;
-  EvidenceDeleteVec evidence;
-  ConsentDeleteVec consents;
-  int64_t updated = 0;
-  unsigned error = 0;
+  AppID			appID = 0;
+  EvidenceDeleteVec	evidence;
+  ConsentDeleteVec	consents;
+  int64_t		updated = 0;
+  unsigned		error = 0;
 
   template <bool Fwd> void deleteEvidence(CompleteFn complete) {
     if constexpr (!Fwd) { complete(true); return; }

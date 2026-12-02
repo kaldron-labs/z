@@ -993,11 +993,13 @@ private:
   DWORD			m_rxFlags;		// flags for WSARecv()
   bool			m_discPeer = false;
 
+  using TxElement = TRANSMIT_PACKETS_ELEMENT;
+
   // Tx owner, except that Rx dispatches the final send completion to Tx.
   alignas(Zm::CacheLineSize)
   ZmRef<Zi::IOBuf>	m_txPending; // kernel backing until final-send retirement
   Overlapped		m_txOverlapped;
-  TRANSMIT_PACKETS_ELEMENT m_txElement;
+  TxElement		m_txElement;
   bool			m_txNativeDisconnected = false;
   bool			m_txClosePeer = false;
 };

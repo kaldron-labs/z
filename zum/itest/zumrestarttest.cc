@@ -40,8 +40,8 @@
 using namespace ZuTestUtil;
 
 struct TestDB : public Zum::DB {
-  ZmSemaphore	active;
-  ZmRef<Zum::Requests> requests;
+  ZmSemaphore		active;
+  ZmRef<Zum::Requests>	requests;
 };
 
 static ZuPtr<const ZfCf::AnyNode> config()

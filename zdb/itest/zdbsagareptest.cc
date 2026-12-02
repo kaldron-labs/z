@@ -21,8 +21,8 @@
 namespace zdbtest {
 
 struct PolicySmall {
-  uint32_t id;
-  ZtString<> value;
+  uint32_t	id;
+  ZtString<>	value;
   friend ZuUnsigned<256> ZdbBufSize(PolicySmall *);
   friend ZuStringT<"Zdb.Repl.Small"> ZdbBufHeapID(PolicySmall *);
 };
@@ -32,8 +32,8 @@ PolicyTable<PolicySmall> *ZdbTableType(PolicySmall *);
 Zfb::AsTable<"zdbtest.PolicySmall"> Zfb_Fmt(PolicySmall *);
 
 struct PolicyLarge {
-  uint64_t id;
-  ZtString<> value;
+  uint64_t	id;
+  ZtString<>	value;
   friend ZuUnsigned<1024> ZdbBufSize(PolicyLarge *);
   friend ZuStringT<"Zdb.Repl.Large"> ZdbBufHeapID(PolicyLarge *);
 };
@@ -43,7 +43,7 @@ PolicyTable<PolicyLarge> *ZdbTableType(PolicyLarge *);
 Zfb::AsTable<"zdbtest.PolicyLarge"> Zfb_Fmt(PolicyLarge *);
 
 struct PolicyDB : public Zdb {
-  ZmSemaphore *up = nullptr;
+  ZmSemaphore	*up = nullptr;
 };
 
 struct ReplDB : public ZdbSagaDB {
@@ -52,15 +52,15 @@ struct ReplDB : public ZdbSagaDB {
   unsigned	doneAtUp = 0;
 
   ZdbTable<Order>	*orders = nullptr;
-  ZmSemaphore	*paused = nullptr;
-  unsigned	runs = 0;
-  unsigned	inserts = 0;
-  unsigned	updates = 0;
-  unsigned	completed = 0;
-  unsigned	errors = 0;
-  bool		failUpdate = false;
-  bool		pauseReverse = false;
-  Zdb_::SagaCompleteFn pausedComplete;
+  ZmSemaphore		*paused = nullptr;
+  unsigned		runs = 0;
+  unsigned		inserts = 0;
+  unsigned		updates = 0;
+  unsigned		completed = 0;
+  unsigned		errors = 0;
+  bool			failUpdate = false;
+  bool			pauseReverse = false;
+  Zdb_::SagaCompleteFn	pausedComplete;
 };
 
 struct LiveSaga : public ZmHeap<LiveSaga>, public ZdbSaga<LiveSaga, ReplDB> {
@@ -69,9 +69,9 @@ friend inline ZuStringT<"Zdb.Repl.LiveSaga"> ZmHeapID(LiveSaga *);
   using Base = ZdbSaga<LiveSaga, ReplDB>;
   using Base::db;
   using Type = ZuStringT<"replSaga">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  uint64_t orderID;
+  uint64_t	orderID;
 
   template <bool Fwd> void insertOrder(CompleteFn complete) {
     ++db()->runs;
@@ -185,13 +185,15 @@ static bool policyAllocated(Zdb_::IOBuf *buf, Zi::IOBufAllocator_ *allocator = n
 // Store completion observes the exact frame handed to the committing store.
 // These references intentionally pin original payloads through mx.stop().
 struct PolicyObserve {
-  ZmSemaphore done;
-  ZtArray<ZmRef<Zdb_::IOBuf>, ZtArrayHeapID<"Zdb.Repl.Held">> held;
-  Zi::IOBufAllocator_ *smallAllocator = nullptr;
-  Zi::IOBufAllocator_ *otherAllocator = nullptr;
-  Zi::IOBufAllocator_ *largeAllocator = nullptr;
-  bool receiver = false;
-  unsigned failures = 0;
+  using HeldBufs = ZtArray<ZmRef<Zdb_::IOBuf>, ZtArrayHeapID<"Zdb.Repl.Held">>;
+
+  ZmSemaphore		done;
+  HeldBufs		held;
+  Zi::IOBufAllocator_	*smallAllocator = nullptr;
+  Zi::IOBufAllocator_	*otherAllocator = nullptr;
+  Zi::IOBufAllocator_	*largeAllocator = nullptr;
+  bool			receiver = false;
+  unsigned		failures = 0;
 
   void operator ()(ZuCSpan id, Zdb_::IOBuf *original, Zdb_::IOBuf *buf, bool ok) {
     if (id != "small" && id != "other" && id != "large") return;

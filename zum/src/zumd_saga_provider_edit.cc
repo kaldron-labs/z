@@ -30,17 +30,17 @@ friend inline ZuStringT<"Zum.ProviderEditSaga"> ZmHeapID(ProviderEditSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"providerEdit.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  Provider before;
-  String ifMatch;
-  Provider values;
-  uint8_t fields = 0;
-  int64_t updated = 0;
-  IdemRequest request;
-  bool stateOnly = false;
-  State::T state = State::Pending;
-  unsigned error = 0;
+  Provider	before;
+  String	ifMatch;
+  Provider	values;
+  uint8_t	fields = 0;
+  int64_t	updated = 0;
+  IdemRequest	request;
+  bool		stateOnly = false;
+  State::T	state = State::Pending;
+  unsigned	error = 0;
 
   bool unchanged() const { return stateOnly && state == before.state; }
   ZumAPI unsigned recordError(const Provider &) const;
@@ -73,7 +73,8 @@ friend inline ZuStringT<"Zum.ProviderEditSaga"> ZmHeapID(ProviderEditSaga *);
     ProviderEditSaga{ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.values), ZuMv(args.fields), ZuMv(args.updated), ZuMv(args.request), ZuMv(args.stateOnly), ZuMv(args.state)} {
     response = ZuMv(args.result);
   }
-  ZmRef<AdminEditResult<Provider>> response;
+  using ResultRef = ZmRef<AdminEditResult<Provider>>;
+  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~ProviderEditSaga() override;
 };

@@ -30,14 +30,14 @@ friend inline ZuStringT<"Zum.KeyRetireSaga"> ZmHeapID(KeyRetireSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"keyRetire.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  SignKey before;
-  String ifMatch;
-  int64_t retireAfter = 0;
-  int64_t updated = 0;
-  IdemRequest request;
-  unsigned error = 0;
+  SignKey	before;
+  String	ifMatch;
+  int64_t	retireAfter = 0;
+  int64_t	updated = 0;
+  IdemRequest	request;
+  unsigned	error = 0;
 
   bool unchanged() const { return false; }
   ZumAPI unsigned recordError(const SignKey &) const;
@@ -83,7 +83,8 @@ friend inline ZuStringT<"Zum.KeyRetireSaga"> ZmHeapID(KeyRetireSaga *);
     KeyRetireSaga{ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.retireAfter), ZuMv(args.updated), ZuMv(args.request)} {
     response = ZuMv(args.result);
   }
-  ZmRef<AdminEditResult<SignKey>> response;
+  using ResultRef = ZmRef<AdminEditResult<SignKey>>;
+  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~KeyRetireSaga() override;
 };

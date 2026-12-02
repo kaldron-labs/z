@@ -57,8 +57,8 @@ static uint64_t now()
 }
 
 struct Count {
-  uint64_t allocs = 0;
-  uint64_t frees = 0;
+  uint64_t	allocs = 0;
+  uint64_t	frees = 0;
 };
 
 static bool heapCounts = true;
@@ -80,11 +80,11 @@ static Count heap()
 }
 
 struct Sample {
-  ZuCSpan op;
-  uint64_t ns;
-  uint64_t bytes;
-  uint64_t allocs;
-  uint64_t frees;
+  ZuCSpan	op;
+  uint64_t	ns;
+  uint64_t	bytes;
+  uint64_t	allocs;
+  uint64_t	frees;
 };
 using Samples = ZtArray<Sample, ZtArrayHeapID<"Zdb.Repair.Samples">>;
 

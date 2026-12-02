@@ -32,7 +32,7 @@ friend inline ZuStringT<"Zum.CodeFamilySaga"> ZmHeapID(CodeFamilySaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"codeFamily.v6">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
   Bytes		codeID;
   Bytes		codeDigest;
@@ -57,7 +57,7 @@ friend inline ZuStringT<"Zum.CodeFamilySaga"> ZmHeapID(CodeFamilySaga *);
   ProviderID	authorityProviderID = 0;
   uint64_t	policyVersion = 0;
   uint64_t	evidenceVersion = 0;
-  UserSource::T authoritySource = UserSource::Local;
+  UserSource::T	authoritySource = UserSource::Local;
 
   Grant		beforeGrant;
   uint64_t	clientVersion = 0;

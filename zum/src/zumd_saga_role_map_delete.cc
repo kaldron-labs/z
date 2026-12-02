@@ -28,15 +28,17 @@ friend inline ZuStringT<"Zum.RoleMapDeleteSaga"> ZmHeapID(RoleMapDeleteSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"roleMapDelete.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  App app;
-  RoleMap before;
-  String ifMatch;
-  int64_t updated = 0;
-  IdemRequest request;
-  unsigned error = 0;
-  ZmRef<AdminEditResult<RoleMap>> response;
+  using ResultRef = ZmRef<AdminEditResult<RoleMap>>;
+
+  App		app;
+  RoleMap	before;
+  String	ifMatch;
+  int64_t	updated = 0;
+  IdemRequest	request;
+  unsigned	error = 0;
+  ResultRef	response;
 
   void setError(unsigned value) {
     error = value;
@@ -86,7 +88,7 @@ friend inline ZuStringT<"Zum.RoleMapDeleteSaga"> ZmHeapID(RoleMapDeleteSaga *);
   RoleMapDeleteSaga() = default;
   RoleMapDeleteSaga(App app_, RoleMap before_, String ifMatch_,
       int64_t updated_, IdemRequest request_,
-      ZmRef<AdminEditResult<RoleMap>> response_ = {}) :
+      ResultRef response_ = {}) :
     app{ZuMv(app_)}, before{ZuMv(before_)}, ifMatch{ZuMv(ifMatch_)},
     updated{updated_}, request{ZuMv(request_)}, response{ZuMv(response_)} { }
   RoleMapDeleteSaga(RoleMapDeleteArgs args) :

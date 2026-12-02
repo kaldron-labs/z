@@ -32,18 +32,18 @@ friend inline ZuStringT<"Zum.ClientEditSaga"> ZmHeapID(ClientEditSaga *);
   using Base::shard;
   using Type = ZuStringT<"clientEdit.v1">;
   enum { Secret = 16 };
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  Client before;
-  String ifMatch;
-  Client values;
-  uint8_t fields = 0;
-  int64_t updated = 0;
-  IdemRequest request;
-  bool stateOnly = false;
-  State::T state = State::Pending;
-  uint32_t overlapSeconds = 0;
-  unsigned error = 0;
+  Client	before;
+  String	ifMatch;
+  Client	values;
+  uint8_t	fields = 0;
+  int64_t	updated = 0;
+  IdemRequest	request;
+  bool		stateOnly = false;
+  State::T	state = State::Pending;
+  uint32_t	overlapSeconds = 0;
+  unsigned	error = 0;
 
   bool unchanged() const { return stateOnly && state == before.state; }
   ZumAPI unsigned recordError(const Client &) const;
@@ -81,7 +81,8 @@ friend inline ZuStringT<"Zum.ClientEditSaga"> ZmHeapID(ClientEditSaga *);
     response = ZuMv(args.result);
     if (response) response->item = result();
   }
-  ZmRef<AdminEditResult<Client>> response;
+  using ResultRef = ZmRef<AdminEditResult<Client>>;
+  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~ClientEditSaga() override;
 };

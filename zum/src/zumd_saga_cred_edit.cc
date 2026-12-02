@@ -30,16 +30,16 @@ friend inline ZuStringT<"Zum.CredEditSaga"> ZmHeapID(CredEditSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"credEdit.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  Cred before;
-  String ifMatch;
-  String label;
-  int64_t updated = 0;
-  IdemRequest request;
-  bool stateOnly = false;
-  State::T state = State::Pending;
-  unsigned error = 0;
+  Cred		before;
+  String	ifMatch;
+  String	label;
+  int64_t	updated = 0;
+  IdemRequest	request;
+  bool		stateOnly = false;
+  State::T	state = State::Pending;
+  unsigned	error = 0;
 
   bool unchanged() const { return stateOnly && state == before.state; }
   ZumAPI unsigned credError(const Cred &) const;
@@ -111,7 +111,8 @@ friend inline ZuStringT<"Zum.CredEditSaga"> ZmHeapID(CredEditSaga *);
     CredEditSaga{ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.label), ZuMv(args.updated), ZuMv(args.request), ZuMv(args.stateOnly), ZuMv(args.state)} {
     response = ZuMv(args.result);
   }
-  ZmRef<AdminEditResult<Cred>> response;
+  using ResultRef = ZmRef<AdminEditResult<Cred>>;
+  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~CredEditSaga() override;
 };

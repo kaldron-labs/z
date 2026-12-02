@@ -28,16 +28,16 @@ friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmHeapID(RoleDeleteSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"roleDelete.v2">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  App app;
-  Role role;
-  BytesVec members;
-  BytesVec clients;
-  BytesVec admins;
-  BytesVec maps;
-  int64_t updated = 0;
-  IdemRequest request;
+  App		app;
+  Role		role;
+  BytesVec	members;
+  BytesVec	clients;
+  BytesVec	admins;
+  BytesVec	maps;
+  int64_t	updated = 0;
+  IdemRequest	request;
 
   template <typename T>
   static auto authVersion(const T &item)

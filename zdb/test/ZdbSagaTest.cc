@@ -29,8 +29,8 @@ using namespace ZuTestUtil;
 namespace zdbtest {
 
 struct SmallPolicy {
-  unsigned id;
-  ZtString<> value;
+  unsigned	id;
+  ZtString<>	value;
   friend ZuUnsigned<256> ZdbBufSize(SmallPolicy *);
   friend ZuStringT<"Zdb.Test.Small"> ZdbBufHeapID(SmallPolicy *);
 };
@@ -40,8 +40,8 @@ ZfStruct(, (SmallPolicy, FB),
   (id, (Ctor<0>, Keys<0>), UInt32), (value, (Ctor<1>), String));
 
 struct LargePolicy {
-  uint64_t id;
-  ZtString<> value;
+  uint64_t	id;
+  ZtString<>	value;
   friend ZuUnsigned<1024> ZdbBufSize(LargePolicy *);
   friend ZuStringT<"Zdb.Test.Large"> ZdbBufHeapID(LargePolicy *);
 };
@@ -51,8 +51,8 @@ ZfStruct(, (LargePolicy, FB),
   (id, (Ctor<0>, Keys<0>), UInt64), (value, (Ctor<1>), String));
 
 struct KeyOrder {
-  unsigned member;
-  unsigned group;
+  unsigned	member;
+  unsigned	group;
 };
 ZfStruct(, KeyOrder,
   (member,	(Ctor<0>, (Keys<0, 1>), Group<0>),	UInt32),
@@ -803,8 +803,8 @@ static void collisions()
 }
 
 struct HeapCount {
-  uint64_t allocs = 0;
-  uint64_t frees = 0;
+  uint64_t	allocs = 0;
+  uint64_t	frees = 0;
 };
 
 static HeapCount heapCount(ZuCSpan id)

@@ -28,17 +28,19 @@ friend inline ZuStringT<"Zum.RoleMapPutSaga"> ZmHeapID(RoleMapPutSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"roleMapPut.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  App app;
-  RoleMap before;
-  RoleID roleID = 0;
-  String ifMatch;
-  String ifNoneMatch;
-  int64_t updated = 0;
-  IdemRequest request;
-  unsigned error = 0;
-  ZmRef<AdminEditResult<RoleMap>> response;
+  using ResultRef = ZmRef<AdminEditResult<RoleMap>>;
+
+  App		app;
+  RoleMap	before;
+  RoleID	roleID = 0;
+  String	ifMatch;
+  String	ifNoneMatch;
+  int64_t	updated = 0;
+  IdemRequest	request;
+  unsigned	error = 0;
+  ResultRef	response;
 
   void setError(unsigned value) {
     error = value;
@@ -76,7 +78,7 @@ friend inline ZuStringT<"Zum.RoleMapPutSaga"> ZmHeapID(RoleMapPutSaga *);
   RoleMapPutSaga() = default;
   RoleMapPutSaga(App app_, RoleMap before_, RoleID roleID_, String ifMatch_,
       String ifNoneMatch_, int64_t updated_, IdemRequest request_,
-      ZmRef<AdminEditResult<RoleMap>> response_ = {}) :
+      ResultRef response_ = {}) :
     app{ZuMv(app_)}, before{ZuMv(before_)}, roleID{roleID_},
     ifMatch{ZuMv(ifMatch_)}, ifNoneMatch{ZuMv(ifNoneMatch_)},
     updated{updated_}, request{ZuMv(request_)}, response{ZuMv(response_)} {

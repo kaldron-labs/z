@@ -30,13 +30,13 @@ friend inline ZuStringT<"Zum.ProviderAddSaga"> ZmHeapID(ProviderAddSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"providerAdd.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  Provider before;
-  Provider values;
-  int64_t updated = 0;
-  IdemRequest request;
-  unsigned error = 0;
+  Provider	before;
+  Provider	values;
+  int64_t	updated = 0;
+  IdemRequest	request;
+  unsigned	error = 0;
 
   bool unchanged() const { return false; }
   ZumAPI void validate(Zdb_::SagaCompleteFn);
@@ -68,7 +68,8 @@ friend inline ZuStringT<"Zum.ProviderAddSaga"> ZmHeapID(ProviderAddSaga *);
     response = ZuMv(args.result);
     if (response) response->item = result();
   }
-  ZmRef<AdminEditResult<Provider>> response;
+  using ResultRef = ZmRef<AdminEditResult<Provider>>;
+  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~ProviderAddSaga() override;
 };

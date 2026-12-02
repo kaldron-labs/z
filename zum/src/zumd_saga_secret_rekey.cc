@@ -28,16 +28,16 @@ friend inline ZuStringT<"Zum.SecretRekeySaga"> ZmHeapID(SecretRekeySaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"secretRekey.v2">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
   enum { ProviderField, EvidenceField, SignKeyField, SSFField };
 
-  unsigned field = ProviderField;
-  ProviderID providerID = 0;
-  AppID appID = 0;
-  UserID userID = 0;
-  String keyID;
-  Bytes before;
-  Bytes after;
+  unsigned	field = ProviderField;
+  ProviderID	providerID = 0;
+  AppID		appID = 0;
+  UserID	userID = 0;
+  String	keyID;
+  Bytes		before;
+  Bytes		after;
 
   template <bool Fwd, auto Field, typename Table, typename Key>
   void replace(Table *table, Key key, Zdb_::SagaCompleteFn complete)

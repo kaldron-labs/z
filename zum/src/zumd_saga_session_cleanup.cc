@@ -25,11 +25,11 @@ friend inline ZuStringT<"Zum.SessionCleanupSaga"> ZmHeapID(SessionCleanupSaga *)
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"sessionCleanup.v2">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  SessionDeleteVec sessions;
-  int64_t updated = 0;
-  unsigned error = 0;
+  SessionDeleteVec	sessions;
+  int64_t		updated = 0;
+  unsigned		error = 0;
 
   template <bool Fwd> void deleteSession(CompleteFn complete) {
     if constexpr (!Fwd) { complete(true); return; }

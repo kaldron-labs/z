@@ -15,9 +15,10 @@ friend inline ZuStringT<"Zdb.Test.Repair"> ZmHeapID(RepairSaga *);
   using Base = ZdbSaga<RepairSaga, RepairDB>;
   using Base::db;
   using Type = ZuStringT<"repairSaga">;
-  static const ZdbSagaPhase phases[];
-  uint64_t id;
-  bool fail;
+  static const ZdbSagaPhase	phases[];
+
+  uint64_t	id;
+  bool		fail;
 
   template <bool Fwd> void insertRepairSaga(CompleteFn complete) {
     auto table = db()->rows;

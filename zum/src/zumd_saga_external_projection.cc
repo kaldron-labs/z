@@ -31,7 +31,7 @@ friend inline ZuStringT<"Zum.ExternalProjectionSaga"> ZmHeapID(ExternalProjectio
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"externalProjection.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
   ProviderID	providerID = 0;
   String	issuer;

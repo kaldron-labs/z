@@ -16,14 +16,14 @@ namespace zdbtest {
 struct RepairRow {
   friend ZuUnsigned<1024> ZdbBufSize(RepairRow *);
   friend ZuStringT<"Zdb.Test.Repair"> ZdbBufHeapID(RepairRow *);
-  uint64_t id;
-  ZtArray<float> reals;
-  ZtArray<ZtString<>> names;
-  ZtString<> stamp;
-  float real;
-  ZiIP ip;
-  double wide;
-  ZtArray<ZtString<>> strings;
+  uint64_t		id;
+  ZtArray<float>	reals;
+  ZtArray<ZtString<>>	names;
+  ZtString<>		stamp;
+  float			real;
+  ZiIP			ip;
+  double		wide;
+  ZtArray<ZtString<>>	strings;
 
   const auto &cstrings() const & { return names; }
   auto &cstrings() & { return names; }
@@ -45,11 +45,13 @@ ZfStruct(, (RepairRow, FB),
   (strings,	(Ctor<7>, Mutable),		StringVec));
 Zfb::AsTable<"repair.Row"> Zfb_Fmt(RepairRow *);
 struct RepairDB : public ZdbSagaDB {
-  ZdbTable<RepairRow> *rows = nullptr;
-  ZmSemaphore *paused = nullptr;
-  Zdb_::SagaCompleteFn resume;
-  unsigned inserts = 0, updates = 0, deletes = 0;
-  bool valid = true;
+  ZdbTable<RepairRow>	*rows = nullptr;
+  ZmSemaphore		*paused = nullptr;
+  Zdb_::SagaCompleteFn	resume;
+  unsigned		inserts = 0;
+  unsigned		updates = 0;
+  unsigned		deletes = 0;
+  bool			valid = true;
 };
 
 inline bool repairValues(const RepairRow &row, bool updated)

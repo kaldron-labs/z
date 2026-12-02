@@ -15,8 +15,9 @@ friend inline ZuStringT<"Zdb.Test.ChangedSaga"> ZmHeapID(ChangedSaga *);
 
   using Base = ZdbSaga<ChangedSaga, LiveDB>;
   using Type = ZuStringT<"liveSaga">;
-  static const ZdbSagaPhase phases[];
-  uint64_t orderID;
+  static const ZdbSagaPhase	phases[];
+
+  uint64_t	orderID;
   template <bool Fwd> void insertOrder(CompleteFn) { }
   template <bool Fwd> void deleteOrder(CompleteFn) { }
   void finish(CompleteFn) { }

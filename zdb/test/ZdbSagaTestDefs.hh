@@ -23,30 +23,32 @@ namespace Trace {
 using PauseFn = ZmFn<void(bool), ZmFnHeapID<"Zdb.Saga.Test.Pause">>;
 
 struct LiveDB : public ZdbSagaDB {
-  ZmFn<void(unsigned, unsigned)> trace;
+  using TraceFn = ZmFn<void(unsigned, unsigned)>;
+
+  TraceFn		trace;
   ZdbTable<Order>	*orders = nullptr;
-  ZmSemaphore	*done = nullptr;
-  ZmSemaphore	*paused = nullptr;
-  ZmSemaphore	*reverseFailed = nullptr;
-  unsigned	runs = 0;
-  unsigned	inserts = 0;
-  unsigned	updates = 0;
-  unsigned	deletes = 0;
-  unsigned	completed = 0;
-  unsigned	errors = 0;
-  unsigned	reads = 0;
-  ZuTime	deadline;
-  bool		read = false;
-  bool		secondary = false;
-  uint32_t	pauseStep = UINT32_MAX;
-  uint32_t	skipStep = UINT32_MAX;
-  bool		pausedOnce = false;
-  bool		pauseAll = false;
-  uint32_t	failStep = UINT32_MAX;
-  bool		absentReverse = false;
-  bool		failReverse = false;
-  ZtArray<int> dirs;
-  ZtArray<PauseFn> pausedCompletes;
+  ZmSemaphore		*done = nullptr;
+  ZmSemaphore		*paused = nullptr;
+  ZmSemaphore		*reverseFailed = nullptr;
+  unsigned		runs = 0;
+  unsigned		inserts = 0;
+  unsigned		updates = 0;
+  unsigned		deletes = 0;
+  unsigned		completed = 0;
+  unsigned		errors = 0;
+  unsigned		reads = 0;
+  ZuTime		deadline;
+  bool			read = false;
+  bool			secondary = false;
+  uint32_t		pauseStep = UINT32_MAX;
+  uint32_t		skipStep = UINT32_MAX;
+  bool			pausedOnce = false;
+  bool			pauseAll = false;
+  uint32_t		failStep = UINT32_MAX;
+  bool			absentReverse = false;
+  bool			failReverse = false;
+  ZtArray<int>		dirs;
+  ZtArray<PauseFn>	pausedCompletes;
 
   void pause(PauseFn complete) {
     pausedCompletes.push(ZuMv(complete));
@@ -59,9 +61,9 @@ struct LiveDB : public ZdbSagaDB {
 };
 
 struct PayloadDB : public ZdbSagaDB {
-  ZmSemaphore entered;
-  Zdb_::SagaCompleteFn complete;
-  unsigned runs = 0;
+  ZmSemaphore		entered;
+  Zdb_::SagaCompleteFn	complete;
+  unsigned		runs = 0;
 };
 
 ZmRef<ZdbAnySaga> sagaA(uint64_t value = 0);

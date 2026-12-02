@@ -31,7 +31,7 @@ friend inline ZuStringT<"Zum.AppEnrollmentSaga"> ZmHeapID(AppEnrollmentSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"appEnrollment.v6">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
   AppID		appID = 0;
   String	appName;

@@ -30,16 +30,16 @@ friend inline ZuStringT<"Zum.AppChangeSaga"> ZmHeapID(AppChangeSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"appChange.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  App before;
-  String ifMatch;
-  String label;
-  int64_t updated = 0;
-  IdemRequest request;
-  bool stateOnly = false;
-  State::T state = State::Pending;
-  unsigned error = 0;
+  App		before;
+  String	ifMatch;
+  String	label;
+  int64_t	updated = 0;
+  IdemRequest	request;
+  bool		stateOnly = false;
+  State::T	state = State::Pending;
+  unsigned	error = 0;
 
   bool unchanged() const { return stateOnly && state == before.state; }
   ZumAPI unsigned appError(const App &) const;
@@ -106,7 +106,8 @@ friend inline ZuStringT<"Zum.AppChangeSaga"> ZmHeapID(AppChangeSaga *);
     AppChangeSaga{ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.label), ZuMv(args.updated), ZuMv(args.request), ZuMv(args.stateOnly), ZuMv(args.state)} {
     response = ZuMv(args.result);
   }
-  ZmRef<AdminEditResult<App>> response;
+  using ResultRef = ZmRef<AdminEditResult<App>>;
+  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~AppChangeSaga() override;
 };

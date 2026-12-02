@@ -30,7 +30,7 @@ friend inline ZuStringT<"Zum.AssignmentChangeSaga"> ZmHeapID(AssignmentChangeSag
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"assignmentChange.v2">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
   AppID		appID = 0;
   UserID	userID = 0;
@@ -46,11 +46,11 @@ friend inline ZuStringT<"Zum.AssignmentChangeSaga"> ZmHeapID(AssignmentChangeSag
   uint64_t	appAuthVersion = 0;
   int64_t	appUpdated = 0;
 
-  IdemRequest request;
+  IdemRequest	request;
 
-  bool assignRoles = false;
-  String ifMatch;
-  unsigned error = 0; // Live response only; not recovery state.
+  bool		assignRoles = false;
+  String	ifMatch;
+  unsigned	error = 0; // Live response only; not recovery state.
 
   ZumAPI bool appValid(const App &, bool) const;
   ZumAPI unsigned memberError(const Assignment &, bool) const;
@@ -194,7 +194,8 @@ friend inline ZuStringT<"Zum.AssignmentChangeSaga"> ZmHeapID(AssignmentChangeSag
     AssignmentChangeSaga{ZuMv(args.appID), ZuMv(args.userID), ZuMv(args.oldRoles), ZuMv(args.newRoles), ZuMv(args.oldState), ZuMv(args.newState), ZuMv(args.version), ZuMv(args.authVersion), ZuMv(args.oldUpdated), ZuMv(args.updated), ZuMv(args.appVersion), ZuMv(args.appAuthVersion), ZuMv(args.appUpdated), ZuMv(args.request), ZuMv(args.assignRoles), ZuMv(args.ifMatch)} {
     response = ZuMv(args.result);
   }
-  ZmRef<AdminEditResult<Assignment>> response;
+  using ResultRef = ZmRef<AdminEditResult<Assignment>>;
+  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~AssignmentChangeSaga() override;
 };

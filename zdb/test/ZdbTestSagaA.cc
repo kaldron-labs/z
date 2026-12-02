@@ -16,9 +16,9 @@ friend inline ZuStringT<"Zdb.Test.SagaA"> ZmHeapID(SagaA *);
   using Base = ZdbSaga<SagaA, SagaDB>;
   using Base::db;
   using Type = ZuStringT<"sagaA">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  uint64_t value;
+  uint64_t	value;
 
   template <bool Fwd> void insertOrder(CompleteFn complete) {
     complete(true);

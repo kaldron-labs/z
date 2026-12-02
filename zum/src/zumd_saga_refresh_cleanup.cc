@@ -25,11 +25,11 @@ friend inline ZuStringT<"Zum.RefreshCleanupSaga"> ZmHeapID(RefreshCleanupSaga *)
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"refreshCleanup.v2">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  RefreshDeleteVec refreshes;
-  int64_t updated = 0;
-  unsigned error = 0;
+  RefreshDeleteVec	refreshes;
+  int64_t		updated = 0;
+  unsigned		error = 0;
 
   template <bool Fwd> void deleteRefresh(CompleteFn complete) {
     if constexpr (!Fwd) { complete(true); return; }

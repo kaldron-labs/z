@@ -38,18 +38,18 @@ namespace AuthorityScanLimit {
 ZuDerive(ActionVec, (ZtArray<Action, VecHeap>));
 
 struct AuthorityData {
-  App		app;
-  Grant		grant;
-  User		user;
-  Cred		cred;
-  Client	client;
-  ClientAccess	access;
-  ActionVec	actionRecords;
-  ScopeSelection selection;
-  IDVec		principalRoleIDs;
-  ZtBitmap	actions;
-  AppID		clientAppID = 0;
-  int64_t	authorityDeadline = 0;
+  App			app;
+  Grant			grant;
+  User			user;
+  Cred			cred;
+  Client		client;
+  ClientAccess		access;
+  ActionVec		actionRecords;
+  ScopeSelection	selection;
+  IDVec			principalRoleIDs;
+  ZtBitmap		actions;
+  AppID			clientAppID = 0;
+  int64_t		authorityDeadline = 0;
 };
 
 ZuDerive(AuthorityFn, (ZmFn<void(int, AuthorityData),

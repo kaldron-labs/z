@@ -27,15 +27,17 @@ friend inline ZuStringT<"Zum.RoleAddSaga"> ZmHeapID(RoleAddSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"roleAdd.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  App app;
-  Role before;
-  Role values;
-  int64_t updated = 0;
-  IdemRequest request;
-  unsigned error = 0;
-  ZmRef<AdminEditResult<Role>> response;
+  using ResultRef = ZmRef<AdminEditResult<Role>>;
+
+  App		app;
+  Role		before;
+  Role		values;
+  int64_t	updated = 0;
+  IdemRequest	request;
+  unsigned	error = 0;
+  ResultRef	response;
 
   void setError(unsigned value) {
     error = value;
@@ -70,7 +72,7 @@ friend inline ZuStringT<"Zum.RoleAddSaga"> ZmHeapID(RoleAddSaga *);
 
   RoleAddSaga() = default;
   RoleAddSaga(App app_, Role before_, Role values_, int64_t updated_,
-      IdemRequest request_, ZmRef<AdminEditResult<Role>> response_ = {}) :
+      IdemRequest request_, ResultRef response_ = {}) :
     app{ZuMv(app_)}, before{ZuMv(before_)}, values{ZuMv(values_)},
     updated{updated_}, request{ZuMv(request_)}, response{ZuMv(response_)} {
     if (response) response->item = result();

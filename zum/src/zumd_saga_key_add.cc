@@ -31,13 +31,13 @@ friend inline ZuStringT<"Zum.KeyAddSaga"> ZmHeapID(KeyAddSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"keyAdd.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  SignKey before;
-  SignKey values;
-  int64_t updated = 0;
-  IdemRequest request;
-  unsigned error = 0;
+  SignKey	before;
+  SignKey	values;
+  int64_t	updated = 0;
+  IdemRequest	request;
+  unsigned	error = 0;
 
   bool unchanged() const { return false; }
   ZumAPI unsigned validate() const;
@@ -83,7 +83,8 @@ friend inline ZuStringT<"Zum.KeyAddSaga"> ZmHeapID(KeyAddSaga *);
     response = ZuMv(args.result);
     if (response) response->item = result();
   }
-  ZmRef<AdminEditResult<SignKey>> response;
+  using ResultRef = ZmRef<AdminEditResult<SignKey>>;
+  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~KeyAddSaga() override;
 };

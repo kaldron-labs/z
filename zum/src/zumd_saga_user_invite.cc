@@ -30,15 +30,15 @@ friend inline ZuStringT<"Zum.UserInviteSaga"> ZmHeapID(UserInviteSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"userInvite.v2">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  User before;
-  User values;
-  Grant grant;
-  int64_t updated = 0;
-  IdemRequest request;
-  User external;
-  unsigned error = 0;
+  User		before;
+  User		values;
+  Grant		grant;
+  int64_t	updated = 0;
+  IdemRequest	request;
+  User		external;
+  unsigned	error = 0;
 
   bool unchanged() const { return false; }
   ZumAPI void validate(Zdb_::SagaCompleteFn);
@@ -142,7 +142,8 @@ friend inline ZuStringT<"Zum.UserInviteSaga"> ZmHeapID(UserInviteSaga *);
     response = ZuMv(args.result);
     if (response) response->item = result();
   }
-  ZmRef<AdminEditResult<User>> response;
+  using ResultRef = ZmRef<AdminEditResult<User>>;
+  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~UserInviteSaga() override;
 };

@@ -25,13 +25,13 @@ friend inline ZuStringT<"Zum.KeyBindingSaga"> ZmHeapID(KeyBindingSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"keyBinding.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  String issuer;
-  Bytes beforeCheck;
-  Bytes afterCheck;
-  Bytes beforePending;
-  Bytes afterPending;
+  String	issuer;
+  Bytes		beforeCheck;
+  Bytes		afterCheck;
+  Bytes		beforePending;
+  Bytes		afterPending;
 
   void finish(CompleteFn complete) {
     auto table = db()->issuers;

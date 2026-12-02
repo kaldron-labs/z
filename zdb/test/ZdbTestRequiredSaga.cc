@@ -16,8 +16,8 @@ friend inline ZuStringT<"Zdb.Test.RequiredSaga"> ZmHeapID(RequiredSaga *);
   using Base = ZdbSaga<RequiredSaga, PayloadDB>;
   using Base::db;
   using Type = ZuStringT<"requiredSaga">;
-  static const ZdbSagaPhase phases[];
-  ZtString<> name;
+  static const ZdbSagaPhase	phases[];
+  ZtString<>	name;
 
   void finish(CompleteFn complete) {
     ++db()->runs;

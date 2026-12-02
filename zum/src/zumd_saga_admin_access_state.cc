@@ -31,14 +31,14 @@ friend inline ZuStringT<"Zum.AdminAccessStateSaga"> ZmHeapID(AdminAccessStateSag
   using Base::shard;
   using Type = ZuStringT<"adminAccessState.v1">;
   enum { stateOnly = false };
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  AdminAccess before;
-  String ifMatch;
-  int64_t updated = 0;
-  IdemRequest request;
-  State::T state = State::Pending;
-  unsigned error = 0;
+  AdminAccess	before;
+  String	ifMatch;
+  int64_t	updated = 0;
+  IdemRequest	request;
+  State::T	state = State::Pending;
+  unsigned	error = 0;
 
   bool unchanged() const { return state == before.state; }
   ZumAPI unsigned recordError(const AdminAccess &) const;
@@ -71,7 +71,8 @@ friend inline ZuStringT<"Zum.AdminAccessStateSaga"> ZmHeapID(AdminAccessStateSag
     AdminAccessStateSaga{ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.updated), ZuMv(args.request), ZuMv(args.state)} {
     response = ZuMv(args.result);
   }
-  ZmRef<AdminEditResult<AdminAccess>> response;
+  using ResultRef = ZmRef<AdminEditResult<AdminAccess>>;
+  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~AdminAccessStateSaga() override;
 };

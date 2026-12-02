@@ -25,9 +25,9 @@ friend inline ZuStringT<"Zum.SSFDeliveryAddSaga"> ZmHeapID(SSFDeliveryAddSaga *)
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"ssfDeliveryAdd.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  SSFDelivery delivery;
+  SSFDelivery	delivery;
 
   template <bool Fwd> void insertSsfDelivery(CompleteFn complete) {
     auto table = db()->ssfDeliveries;

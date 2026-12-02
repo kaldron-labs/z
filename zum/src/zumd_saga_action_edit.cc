@@ -26,16 +26,18 @@ friend inline ZuStringT<"Zum.ActionEditSaga"> ZmHeapID(ActionEditSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"actionEdit.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  App app;
-  Action before;
-  String ifMatch;
-  int64_t updated = 0;
-  IdemRequest request;
-  State::T state = State::Pending;
-  unsigned error = 0;
-  ZmRef<AdminEditResult<Action>> response;
+  using ResultRef = ZmRef<AdminEditResult<Action>>;
+
+  App		app;
+  Action	before;
+  String	ifMatch;
+  int64_t	updated = 0;
+  IdemRequest	request;
+  State::T	state = State::Pending;
+  unsigned	error = 0;
+  ResultRef	response;
 
   void setError(unsigned value) {
     error = value;
@@ -94,7 +96,7 @@ friend inline ZuStringT<"Zum.ActionEditSaga"> ZmHeapID(ActionEditSaga *);
   ActionEditSaga() = default;
   ActionEditSaga(App app_, Action before_, String ifMatch_, int64_t updated_,
       IdemRequest request_, State::T state_,
-      ZmRef<AdminEditResult<Action>> response_ = {}) :
+      ResultRef response_ = {}) :
     app{ZuMv(app_)}, before{ZuMv(before_)}, ifMatch{ZuMv(ifMatch_)},
     updated{updated_}, request{ZuMv(request_)}, state{state_},
     response{ZuMv(response_)} { }

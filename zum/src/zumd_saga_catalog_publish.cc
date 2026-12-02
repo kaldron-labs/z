@@ -26,15 +26,15 @@ friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *)
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"catalogPublish.v3">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  App before;
-  App after;
-  CatalogRows actions;
-  CatalogRows roles;
-  CatalogRows clients;
-  CatalogRows clientAccess;
-  IdemRequest request;
+  App		before;
+  App		after;
+  CatalogRows	actions;
+  CatalogRows	roles;
+  CatalogRows	clients;
+  CatalogRows	clientAccess;
+  IdemRequest	request;
 
   template <typename T> bool valid(const T &item) const {
     if constexpr (ZuIsSame<T, Client>{})

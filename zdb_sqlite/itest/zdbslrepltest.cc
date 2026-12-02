@@ -28,7 +28,7 @@
 using namespace ZuTestUtil;
 
 struct ReplDB : public Zdb {
-  ZmSemaphore *up = nullptr;
+  ZmSemaphore	*up = nullptr;
 };
 
 static ZuPtr<const ZfCf::AnyNode> config(

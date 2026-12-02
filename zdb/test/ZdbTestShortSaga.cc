@@ -15,8 +15,9 @@ friend inline ZuStringT<"Zdb.Test.ShortSaga"> ZmHeapID(ShortSaga *);
 
   using Base = ZdbSaga<ShortSaga, LiveDB>;
   using Type = ZuStringT<"liveSaga">;
-  static const ZdbSagaPhase phases[];
-  uint64_t orderID;
+  static const ZdbSagaPhase	phases[];
+
+  uint64_t	orderID;
   void finish(CompleteFn) { }
 
   ShortSaga(uint64_t orderID_) : orderID{ZuMv(orderID_)} { }

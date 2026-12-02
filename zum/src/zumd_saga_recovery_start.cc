@@ -31,7 +31,7 @@ friend inline ZuStringT<"Zum.RecoveryStartSaga"> ZmHeapID(RecoveryStartSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"recoveryStart.v3">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
   Bytes		capabilityID;
   Bytes		digest;
@@ -42,9 +42,9 @@ friend inline ZuStringT<"Zum.RecoveryStartSaga"> ZmHeapID(RecoveryStartSaga *);
   int64_t	expires = 0;
   String	actor;
   uint64_t	version = 0;
-  State::T oldState = State::Active;
-  int64_t oldUpdated = 0;
-  IdemRequest request;
+  State::T	oldState = State::Active;
+  int64_t	oldUpdated = 0;
+  IdemRequest	request;
 
   void validate(Zdb_::SagaCompleteFn);
 

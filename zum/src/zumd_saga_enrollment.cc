@@ -32,7 +32,7 @@ friend inline ZuStringT<"Zum.EnrollmentSaga"> ZmHeapID(EnrollmentSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"enrollment.v2">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
   Bytes		ceremonyID;
   UserID	userID = 0;

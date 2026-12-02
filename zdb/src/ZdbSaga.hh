@@ -202,7 +202,7 @@ namespace SagaState {
 }
 
 struct SagaIndex : public ZmPolymorph {
-  SagaKey key;
+  SagaKey	key;
 };
 
 ZmListDerive(SagaList, SagaIndex,
@@ -356,14 +356,15 @@ struct SagaPhase {
 
 struct SagaDef {
   using LoadFn = ZmRef<AnySaga> (*)(ZuBSpan);
+  using Phases = ZuSpan<const SagaPhase>;
 
-  ZuCSpan			type;
-  ZuSpan<const SagaPhase>	phases;
-  LoadFn			load = nullptr;
-  bool			fixed = true;
+  ZuCSpan	type;
+  Phases	phases;
+  LoadFn	load = nullptr;
+  bool		fixed = true;
 
   SagaDef() = default;
-  constexpr SagaDef(ZuCSpan type_, ZuSpan<const SagaPhase> phases_, LoadFn load_) :
+  constexpr SagaDef(ZuCSpan type_, Phases phases_, LoadFn load_) :
     type{type_}, phases{phases_}, load{load_} {
     for (auto &phase : phases) if (phase.count) { fixed = false; break; }
   }
@@ -422,11 +423,11 @@ struct SagaFindDelete {
 };
 
 struct SagaDriver {
-  ZmRef<AnySaga> saga;
-  uint64_t epoch = 0;
-  uint32_t step = 0;
-  bool fwd = true;
-  SagaCompleteFn complete;
+  ZmRef<AnySaga>	saga;
+  uint64_t		epoch = 0;
+  uint32_t		step = 0;
+  bool			fwd = true;
+  SagaCompleteFn	complete;
 
   ZdbAPI void operator ()(bool);
   ZdbAPI static void run_(DB *, ZmRef<AnySaga>, SagaCompleteFn);

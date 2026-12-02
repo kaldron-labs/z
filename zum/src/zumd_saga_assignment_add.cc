@@ -27,14 +27,16 @@ friend inline ZuStringT<"Zum.AssignmentAddSaga"> ZmHeapID(AssignmentAddSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"assignmentAdd.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
-  AppID appID = 0;
-  UserID userID = 0;
-  int64_t created = 0;
-  IdemRequest request;
-  unsigned error = 503; // Live response only; not recovery state.
-  ZmRef<AssignmentAddResult> result;
+  using ResultRef = ZmRef<AssignmentAddResult>;
+
+  AppID		appID = 0;
+  UserID	userID = 0;
+  int64_t	created = 0;
+  IdemRequest	request;
+  unsigned	error = 503; // Live response only; not recovery state.
+  ResultRef	result;
 
   void setError(unsigned value) {
     error = value;
@@ -108,7 +110,7 @@ friend inline ZuStringT<"Zum.AssignmentAddSaga"> ZmHeapID(AssignmentAddSaga *);
 
   AssignmentAddSaga() = default;
   AssignmentAddSaga(AppID appID_, UserID userID_, int64_t created_,
-      IdemRequest request_, ZmRef<AssignmentAddResult> result_ = {}) :
+      IdemRequest request_, ResultRef result_ = {}) :
     appID{appID_}, userID{userID_}, created{created_},
     request{ZuMv(request_)}, result{ZuMv(result_)} { }
   AssignmentAddSaga(AssignmentAddArgs args) :

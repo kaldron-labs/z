@@ -62,7 +62,7 @@ public:
 
 private:
   ZmRef<Request>	m_request;
-  AuthorizeFn	m_complete;
+  AuthorizeFn		m_complete;
 };
 
 class AuthorizeCodeResult : public ZmHeap<AuthorizeCodeResult>, public ZmObject  {
@@ -114,7 +114,7 @@ public:
 
 private:
   ZmRef<Request>	m_request;
-  AuthorizeCodeFn m_complete;
+  AuthorizeCodeFn	m_complete;
 };
 
 ZuDerive(ConsentGateFn,
@@ -253,7 +253,7 @@ private:
     });
   }
 
-  DB	*m_db = nullptr;
+  DB		*m_db = nullptr;
   Grant		m_grant;
   Bytes		m_bindingDigest;
   UserID	m_userID = 0;
@@ -264,7 +264,7 @@ private:
   uint64_t	m_userVersion = 0;
   int64_t	m_authTime = 0;
   Evidence	m_evidence;
-  ConsentGateFn m_complete;
+  ConsentGateFn	m_complete;
   bool		m_done = false;
 };
 
@@ -406,20 +406,20 @@ private:
       }});
   }
 
-  DB	*m_db = nullptr;
-  Ztls::Random	*m_rng = nullptr;
-  String	m_query;
-  Bytes		m_bindingDigest;
-  AuthorizeConfig m_config;
-  AuthorizeFn	m_complete;
-  AuthorizeParams m_params;
-  AuthorizeResult m_result;
-  Client	m_client;
-  ClientAccess	m_access;
-  ScopeSelect	m_select;
-  App		m_app;
-  int		m_profileError = ProfileError::OK;
-  bool		m_done = false;
+  DB			*m_db = nullptr;
+  Ztls::Random		*m_rng = nullptr;
+  String		m_query;
+  Bytes			m_bindingDigest;
+  AuthorizeConfig	m_config;
+  AuthorizeFn		m_complete;
+  AuthorizeParams	m_params;
+  AuthorizeResult	m_result;
+  Client		m_client;
+  ClientAccess		m_access;
+  ScopeSelect		m_select;
+  App			m_app;
+  int			m_profileError = ProfileError::OK;
+  bool			m_done = false;
 };
 
 class AuthorizeFinish : public ZmHeap<AuthorizeFinish>, public ZmPolymorph,
@@ -602,17 +602,17 @@ private:
     finish_(AuthorizeIssue::OK, ZuMv(location));
   }
 
-  DB	*m_db = nullptr;
-  Ztls::Random	*m_rng = nullptr;
-  Bytes		m_ceremonyID;
-  Bytes		m_bindingDigest;
-  AssertionInput m_input;
-  AuthorizeFinishConfig m_config;
-  PolicyFn	m_policy;
-  AuthorizeCodeFn m_complete;
-  AuthorityData m_authority;
-  bool		m_policyDone = false;
-  bool		m_done = false;
+  DB			*m_db = nullptr;
+  Ztls::Random		*m_rng = nullptr;
+  Bytes			m_ceremonyID;
+  Bytes			m_bindingDigest;
+  AssertionInput	m_input;
+  AuthorizeFinishConfig	m_config;
+  PolicyFn		m_policy;
+  AuthorizeCodeFn	m_complete;
+  AuthorityData		m_authority;
+  bool			m_policyDone = false;
+  bool			m_done = false;
 };
 
 class AuthorizeSessionFinish : public ZmHeap<AuthorizeSessionFinish>, public ZmPolymorph,
@@ -895,23 +895,23 @@ private:
     finish_(AuthorizeIssue::OK, ZuMv(location));
   }
 
-  DB	*m_db = nullptr;
-  Ztls::Random	*m_rng = nullptr;
-  Bytes		m_ceremonyID;
-  Bytes		m_bindingDigest;
-  Session	m_session;
-  User		m_user;
-  AuthPolicy	m_authPolicy;
-  Provider	m_provider;
-  Evidence	m_evidence;
-  IDVec		m_delegatedRoles;
-  AuthorizeFinishConfig m_config;
-  PolicyFn	m_policy;
-  AuthorizeCodeFn m_complete;
-  AuthorityData	m_authority;
-  bool		m_mappingOverflow = false;
-  bool		m_policyDone = false;
-  bool		m_done = false;
+  DB			*m_db = nullptr;
+  Ztls::Random		*m_rng = nullptr;
+  Bytes			m_ceremonyID;
+  Bytes			m_bindingDigest;
+  Session		m_session;
+  User			m_user;
+  AuthPolicy		m_authPolicy;
+  Provider		m_provider;
+  Evidence		m_evidence;
+  IDVec			m_delegatedRoles;
+  AuthorizeFinishConfig	m_config;
+  PolicyFn		m_policy;
+  AuthorizeCodeFn	m_complete;
+  AuthorityData		m_authority;
+  bool			m_mappingOverflow = false;
+  bool			m_policyDone = false;
+  bool			m_done = false;
 };
 
 class AuthorizeOIDCFinish : public ZmHeap<AuthorizeOIDCFinish>, public ZmPolymorph,
@@ -1049,20 +1049,20 @@ private:
     finish_(AuthorizeIssue::OK, ZuMv(location));
   }
 
-  DB	*m_db = nullptr;
-  Ztls::Random	*m_rng = nullptr;
-  Bytes		m_ceremonyID;
-  Bytes		m_bindingDigest;
-  User		m_user;
-  IDVec		m_roleIDs;
-  Evidence	m_evidence;
-  int64_t	m_authTime = 0;
-  AuthorizeFinishConfig m_config;
-  PolicyFn	m_policy;
-  AuthorizeCodeFn m_complete;
-  AuthorityData m_authority;
-  bool		m_policyDone = false;
-  bool		m_done = false;
+  DB			*m_db = nullptr;
+  Ztls::Random		*m_rng = nullptr;
+  Bytes			m_ceremonyID;
+  Bytes			m_bindingDigest;
+  User			m_user;
+  IDVec			m_roleIDs;
+  Evidence		m_evidence;
+  int64_t		m_authTime = 0;
+  AuthorizeFinishConfig	m_config;
+  PolicyFn		m_policy;
+  AuthorizeCodeFn	m_complete;
+  AuthorityData		m_authority;
+  bool			m_policyDone = false;
+  bool			m_done = false;
 };
 
 class AuthorizeConsentFinish : public ZmHeap<AuthorizeConsentFinish>, public ZmPolymorph,
@@ -1250,19 +1250,19 @@ private:
       }, ZuTime{expires})) finish_(OAuthError::ServerError, {});
   }
 
-  DB		*m_db = nullptr;
-  Ztls::Random	*m_rng = nullptr;
-  Bytes		m_ceremonyID;
-  Bytes		m_bindingDigest;
-  bool		m_approve = false;
-  AuthorizeFinishConfig m_config;
-  PolicyFn	m_policy;
-  AuthorizeCodeFn m_complete;
-  Grant		m_grant;
-  String	m_code;
-  AuthorityData m_authority;
-  ZtBitmap	m_actions;
-  bool		m_done = false;
+  DB			*m_db = nullptr;
+  Ztls::Random		*m_rng = nullptr;
+  Bytes			m_ceremonyID;
+  Bytes			m_bindingDigest;
+  bool			m_approve = false;
+  AuthorizeFinishConfig	m_config;
+  PolicyFn		m_policy;
+  AuthorizeCodeFn	m_complete;
+  Grant			m_grant;
+  String		m_code;
+  AuthorityData		m_authority;
+  ZtBitmap		m_actions;
+  bool			m_done = false;
 };
 
 static void authorizeRequest_(

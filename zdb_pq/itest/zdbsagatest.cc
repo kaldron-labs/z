@@ -39,19 +39,19 @@ namespace Fault { enum { None, NoCommit }; }
 struct SagaDB : public ZdbSagaDB {
   ZdbTable<Order>	*orders = nullptr;
   ZdbTable<Order>	*items = nullptr;
-  ZmSemaphore	*paused = nullptr;
-  ZmSemaphore	*done = nullptr;
+  ZmSemaphore		*paused = nullptr;
+  ZmSemaphore		*done = nullptr;
   unsigned		runs = 0;
   unsigned		inserts = 0;
   unsigned		updates = 0;
   unsigned		deletes = 0;
   unsigned		errors = 0;
   unsigned		fault = Fault::None;
-  bool		pauseReverse = false;
-  uint32_t	pauseAt = UINT32_MAX;
-  bool		holdIntent = false;
-  ZtArray<int>	dirs;
-  Zdb_::SagaCompleteFn pausedComplete;
+  bool			pauseReverse = false;
+  uint32_t		pauseAt = UINT32_MAX;
+  bool			holdIntent = false;
+  ZtArray<int>		dirs;
+  Zdb_::SagaCompleteFn	pausedComplete;
 };
 
 // Reuse the test intent schema; runtime context is deliberately not saved.
@@ -61,8 +61,9 @@ friend inline ZuStringT<"Zdb.Store.LiveSaga"> ZmHeapID(LiveSaga *);
   using Base = ZdbSaga<LiveSaga, SagaDB>;
   using Base::db;
   using Type = ZuStringT<"pqSaga1">;
-  static const ZdbSagaPhase phases[];
-  uint64_t orderID = 0;
+  static const ZdbSagaPhase	phases[];
+
+  uint64_t	orderID = 0;
 
   template <bool Fwd> void insertPqSagaOrder(CompleteFn complete) {
     ++db()->runs;
@@ -144,9 +145,9 @@ friend inline ZuStringT<"Zdb.Store.BatchSaga"> ZmHeapID(BatchSaga *);
   using Base = ZdbSaga<BatchSaga, SagaDB>;
   using Base::db;
   using Type = ZuStringT<"pqBatch1">;
-  static const ZdbSagaPhase phases[];
-  ZtArray<uint64_t> ids;
-  uint32_t failAt = UINT32_MAX;
+  static const ZdbSagaPhase	phases[];
+  ZtArray<uint64_t>	ids;
+  uint32_t		failAt = UINT32_MAX;
 
   template <bool Fwd>
   bool begin(CompleteFn &complete) {
@@ -249,8 +250,8 @@ enum { CrashStatus = 73 }; // distinguishes the deliberate cut from a failed chi
 enum { FailureStatus = 74 };
 
 struct Options {
-  bool crash = false;
-  bool uncommitted = false;
+  bool	crash = false;
+  bool	uncommitted = false;
 };
 ZfStruct(, (Options, CLI),
   (crash, (CLI::Flag<'c'>, CLI::Long<"crash">),			Bool),

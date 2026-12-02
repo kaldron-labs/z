@@ -29,7 +29,7 @@ friend inline ZuStringT<"Zum.AppActionAddSaga"> ZmHeapID(AppActionAddSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"appActionAdd.v2">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
 
   AppID		appID = 0;
   ActionID	actionID = 0;
@@ -39,7 +39,7 @@ friend inline ZuStringT<"Zum.AppActionAddSaga"> ZmHeapID(AppActionAddSaga *);
   uint64_t	oldAppVersion = 0;
   uint64_t	oldAuthVersion = 0;
   int64_t	oldUpdated = 0;
-  IdemRequest request;
+  IdemRequest	request;
 
   template <bool Fwd> void openRequest(CompleteFn complete) {
     requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));

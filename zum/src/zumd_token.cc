@@ -44,7 +44,7 @@ public:
   ~TokenResult() { tokenClear(response); }
 
   int			error;
-  TokenResponse	response;
+  TokenResponse		response;
 };
 
 class TokenComplete : public ZmHeap<TokenComplete>, public ZmObject,
@@ -76,7 +76,7 @@ public:
 
 private:
   ZmRef<Request>	m_request;
-  TokenFn	m_complete;
+  TokenFn		m_complete;
 };
 
 class ClientToken : public ZmHeap<ClientToken>, public ZmPolymorph,
@@ -174,7 +174,7 @@ private:
 	}});
   }
 
-  DB	*m_db = nullptr;
+  DB		*m_db = nullptr;
   Ztls::Random	*m_rng = nullptr;
   String	m_issuer;
   Client	m_client;
@@ -419,32 +419,32 @@ private:
 	}});
   }
 
-  DB	*m_db = nullptr;
-  Ztls::Random	*m_rng = nullptr;
+  DB			*m_db = nullptr;
+  Ztls::Random		*m_rng = nullptr;
   Refresh		m_family;
-  Bytes		m_presentedDigest;
-  Client	m_client;
-  String	m_requested;
-  bool		m_requestedPresent = false;
-  SignKey	m_key;
-  int64_t	m_now = 0;
-  int64_t	m_expires = 0;
-  unsigned	m_generationLimit = 0;
-  unsigned	m_spentLimit = 0;
-  JWTLimits	m_limits;
-  RefreshRevokeFn m_event;
-  SignFn	m_sign;
-  TokenFn	m_complete;
-  PreparedJWT	m_prepared;
-  PreparedJWT	m_idPrepared;
-  TokenResponse	m_response;
-  IDVec		m_requestedRoleIDs;
-  ZtBitmap	m_actions;
-  uint64_t	m_authVersion = 0;
-  bool		m_signDone = false;
-  bool		m_idSignDone = false;
-  bool		m_hasID = false;
-  bool		m_done = false;
+  Bytes			m_presentedDigest;
+  Client		m_client;
+  String		m_requested;
+  bool			m_requestedPresent = false;
+  SignKey		m_key;
+  int64_t		m_now = 0;
+  int64_t		m_expires = 0;
+  unsigned		m_generationLimit = 0;
+  unsigned		m_spentLimit = 0;
+  JWTLimits		m_limits;
+  RefreshRevokeFn	m_event;
+  SignFn		m_sign;
+  TokenFn		m_complete;
+  PreparedJWT		m_prepared;
+  PreparedJWT		m_idPrepared;
+  TokenResponse		m_response;
+  IDVec			m_requestedRoleIDs;
+  ZtBitmap		m_actions;
+  uint64_t		m_authVersion = 0;
+  bool			m_signDone = false;
+  bool			m_idSignDone = false;
+  bool			m_hasID = false;
+  bool			m_done = false;
 };
 
 class CodeToken : public ZmHeap<CodeToken>, public ZmPolymorph,
@@ -982,7 +982,7 @@ public:
 
 private:
   ZmRef<Request>	m_request;
-  RevokeFn	m_complete;
+  RevokeFn		m_complete;
 };
 
 class RevokeRequest : public ZmHeap<RevokeRequest>, public ZmPolymorph,
@@ -1138,7 +1138,7 @@ private:
     finish_(RevokeIssue::OK);
   }
 
-  DB	*m_db = nullptr;
+  DB		*m_db = nullptr;
   String	m_form;
   String	m_authorization;
   RevokeConfig	m_config;

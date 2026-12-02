@@ -26,21 +26,23 @@ friend inline ZuStringT<"Zum.RoleEditSaga"> ZmHeapID(RoleEditSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"roleEdit.v1">;
-  static const ZdbSagaPhase phases[];
+  static const ZdbSagaPhase	phases[];
   enum { Actions, Label, Status };
 
-  App app;
-  Role before;
-  ActionIDVec actionIDs;
-  String ifMatch;
-  int64_t updated = 0;
-  IdemRequest request;
-  int8_t kind = Actions;
-  String label;
-  State::T state = State::Pending;
-  unsigned error = 0;
-  ZmRef<AdminEditResult<Role>> response;
-  ZtBitmap actions; // Reconstructed by the phase; not recovery state.
+  using ResultRef = ZmRef<AdminEditResult<Role>>;
+
+  App		app;
+  Role		before;
+  ActionIDVec	actionIDs;
+  String	ifMatch;
+  int64_t	updated = 0;
+  IdemRequest	request;
+  int8_t	kind = Actions;
+  String	label;
+  State::T	state = State::Pending;
+  unsigned	error = 0;
+  ResultRef	response;
+  ZtBitmap	actions; // Reconstructed by the phase; not recovery state.
 
   void setError(unsigned value) {
     error = value;
@@ -115,7 +117,7 @@ friend inline ZuStringT<"Zum.RoleEditSaga"> ZmHeapID(RoleEditSaga *);
   RoleEditSaga(App app_, Role before_, ActionIDVec actionIDs_,
       String ifMatch_, int64_t updated_, IdemRequest request_, int8_t kind_,
       String label_, State::T state_,
-      ZmRef<AdminEditResult<Role>> response_ = {}) :
+      ResultRef response_ = {}) :
     app{ZuMv(app_)}, before{ZuMv(before_)}, actionIDs{ZuMv(actionIDs_)},
     ifMatch{ZuMv(ifMatch_)}, updated{updated_}, request{ZuMv(request_)},
     kind{kind_}, label{ZuMv(label_)}, state{state_},
