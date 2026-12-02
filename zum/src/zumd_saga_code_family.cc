@@ -32,7 +32,7 @@ friend inline ZuStringT<"Zum.CodeFamilySaga"> ZmHeapID(CodeFamilySaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"codeFamily.v6">;
-  enum { NPhases = 5 };
+  static const ZdbSagaPhase phases[];
 
   Bytes		codeID;
   Bytes		codeDigest;
@@ -63,12 +63,12 @@ friend inline ZuStringT<"Zum.CodeFamilySaga"> ZmHeapID(CodeFamilySaga *);
   uint64_t	clientVersion = 0;
   uint64_t	assignmentVersion = 0;
 
-  ZdbSagaPhase(0, zum.grant, Update) {
+  template <bool Fwd> void updateGrant(CompleteFn complete) {
     db()->shardRun(0, [
       this, complete = ZuMv(complete)
     ]() mutable {
       this->template findUpd<0>(db()->grants, 0, ZuFwdTuple(codeID),
-	ZuMv(complete), [this](ZdbRow<Grant> *row, auto &&complete) mutable {
+	ZuMv(complete), [this](ZdbRow<Grant> *row, CompleteFn &&complete) mutable {
 	if (!row) { complete(false); return; }
 	auto &code = row->data();
 	if constexpr (Fwd) {
@@ -96,10 +96,9 @@ friend inline ZuStringT<"Zum.CodeFamilySaga"> ZmHeapID(CodeFamilySaga *);
 	complete(row->commit());
       });
     });
-    return {};
   }
 
-  ZdbSagaPhase(1, zum.refresh, Insert) {
+  template <bool Fwd> void insertRefresh(CompleteFn complete) {
     db()->shardRun(0, [
       this, complete = ZuMv(complete)
     ]() mutable {
@@ -110,7 +109,8 @@ friend inline ZuStringT<"Zum.CodeFamilySaga"> ZmHeapID(CodeFamilySaga *);
         ZdbRowRef<Refresh> row =
           new ZdbRow<Refresh>{db()->refresh, ZdbShard{0}};
         insert(db()->refresh, ZuMv(row), ZuMv(complete),
-          [this, duplicate = bool(existing)](ZdbRow<Refresh> *row, auto &&complete) mutable {
+          [this, duplicate = bool(existing)](
+              ZdbRow<Refresh> *row, CompleteFn &&complete) mutable {
           new (row->ptr()) Refresh{
 	    .id = familyID,
 	    .owner = id(),
@@ -146,15 +146,14 @@ friend inline ZuStringT<"Zum.CodeFamilySaga"> ZmHeapID(CodeFamilySaga *);
 	});
       } else {
         this->template findDel<0>(db()->refresh, 0, ZuFwdTuple(familyID),
-	  ZuMv(complete), [](ZdbRow<Refresh> *row, auto &&complete) mutable {
+	  ZuMv(complete), [](ZdbRow<Refresh> *row, CompleteFn &&complete) mutable {
 	  complete(!row || row->commit());
 	});
       }
     });
-    return {};
   }
 
-  ZdbSagaPhase(2, zum.refresh, Update) {
+  template <bool Fwd> void updateRefresh(CompleteFn complete) {
     db()->shardRun(0, [
       this, complete = ZuMv(complete)
     ]() mutable {
@@ -182,7 +181,7 @@ friend inline ZuStringT<"Zum.CodeFamilySaga"> ZmHeapID(CodeFamilySaga *);
 	    ]() mutable {
 	      this->template findUpd<0>(db()->refresh, 0, ZuFwdTuple(familyID),
 		ZuMv(complete), [this](
-		  ZdbRow<Refresh> *row, auto &&complete) mutable {
+		  ZdbRow<Refresh> *row, CompleteFn &&complete) mutable {
 		if (!row) { complete(false); return; }
 		auto &family = row->data();
 		if (Fwd && (family.owner != id() || family.state != State::Pending)) {
@@ -196,14 +195,13 @@ friend inline ZuStringT<"Zum.CodeFamilySaga"> ZmHeapID(CodeFamilySaga *);
 	});
       });
     });
-    return {};
   }
 
-  ZdbSagaPhase(3, zum.refresh, Update) {
+  template <bool Fwd> void releaseRefresh(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->refresh, 0, ZuFwdTuple(familyID),
 	ZuMv(complete), [this](
-	  ZdbRow<Refresh> *row, auto &&complete) mutable {
+	  ZdbRow<Refresh> *row, CompleteFn &&complete) mutable {
 	if (!row) { complete(false); return; }
 	if constexpr (Fwd) {
 	  if (row->data().state != State::Active || row->data().owner != id()) {
@@ -214,11 +212,10 @@ friend inline ZuStringT<"Zum.CodeFamilySaga"> ZmHeapID(CodeFamilySaga *);
 	complete(row->commit());
       });
     });
-    return {};
   }
 
-  ZdbSagaPhase(4, zum.grant, Delete) {
-    grantDelete<Fwd>(this, codeID, ZuMv(complete)); return {};
+  void finish(CompleteFn complete) {
+    grantDelete<true>(this, codeID, ZuMv(complete));
   }
 
   CodeFamilySaga() = default;
@@ -278,6 +275,14 @@ friend inline ZuStringT<"Zum.CodeFamilySaga"> ZmHeapID(CodeFamilySaga *);
   ~CodeFamilySaga() override;
 };
 
+constexpr ZdbSagaPhase CodeFamilySaga::phases[] = {
+  ZdbSagaPhase(zum.grant, Update, ZdbSagaBoth(updateGrant)),
+  ZdbSagaPhase(zum.refresh, Insert, ZdbSagaBoth(insertRefresh)),
+  ZdbSagaPhase(zum.refresh, Update, ZdbSagaBoth(updateRefresh)),
+  ZdbSagaPhase(zum.refresh, Update, ZdbSagaBoth(releaseRefresh)),
+  ZdbSagaPhase(zum.grant, Delete, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (CodeFamilySaga, FB),
   (codeID,		(Ctor<0>),				Bytes),
   (codeDigest,		(Ctor<1>),				Bytes),
@@ -307,8 +312,6 @@ ZfStruct(, (CodeFamilySaga, FB),
   (clientVersion,	(Ctor<25>),				UInt64),
   (assignmentVersion,	(Ctor<26>),				UInt64));
 Zfb::AsTable<"Zum.fbs.CodeFamily"> Zfb_Fmt(CodeFamilySaga *);
-
-ZuAssert((Zdb_::SagaDefValid<CodeFamilySaga>{}));
 
 CodeFamilySaga::~CodeFamilySaga() = default;
 

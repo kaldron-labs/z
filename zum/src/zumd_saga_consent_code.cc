@@ -26,7 +26,7 @@ friend inline ZuStringT<"Zum.ConsentCodeSaga"> ZmHeapID(ConsentCodeSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"consentCode.v1">;
-  enum { NPhases = 5 };
+  static const ZdbSagaPhase phases[];
 
   Grant beforeGrant;
   Grant afterGrant;
@@ -106,14 +106,14 @@ friend inline ZuStringT<"Zum.ConsentCodeSaga"> ZmHeapID(ConsentCodeSaga *);
     });
   }
 
-  template <bool Fwd, bool Publish, typename Complete>
-  void grant(Complete complete)
+  template <bool Fwd, bool Publish>
+  void grant(CompleteFn complete)
   {
     auto table = db()->grants;
     table->run(0, [this, table, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0, ZuSeq<1, 2, 3>>(table, 0,
 	ZuFwdTuple(beforeGrant.id), ZuMv(complete),
-	[this](ZdbRow<Grant> *row, auto &&complete) mutable {
+	[this](ZdbRow<Grant> *row, CompleteFn &&complete) mutable {
 	  if (!row) { complete(false); return; }
 	  if constexpr (Fwd && !Publish) {
 	    const auto &item = row->data();
@@ -140,17 +140,16 @@ friend inline ZuStringT<"Zum.ConsentCodeSaga"> ZmHeapID(ConsentCodeSaga *);
     });
   }
 
-  ZdbSagaPhase(0, zum.grant, Update) {
+  template <bool Fwd> void updateGrant(CompleteFn complete) {
     if constexpr (Fwd) {
       validate([this, complete = ZuMv(complete)](bool ok) mutable {
 	if (!ok) { complete(false); return; }
 	grant<true, false>(ZuMv(complete));
       });
     } else grant<false, false>(ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(1, zum.consent, Insert) {
-    if (beforeConsent.version) { skip(ZuMv(complete)); return {}; }
+  template <bool Fwd> void insertConsent(CompleteFn complete) {
+    if (beforeConsent.version) { skip(ZuMv(complete)); return; }
     auto table = db()->consents;
     table->run(0, [this, table, complete = ZuMv(complete)]() mutable {
       if constexpr (Fwd) {
@@ -158,7 +157,8 @@ friend inline ZuStringT<"Zum.ConsentCodeSaga"> ZmHeapID(ConsentCodeSaga *);
 	  [this, table, complete = ZuMv(complete)](ZdbRowRef<Consent> existing) mutable {
 	    ZdbRowRef<Consent> row = new ZdbRow<Consent>{table, ZdbShard{0}};
 	    insert(table, ZuMv(row), ZuMv(complete),
-	      [this, duplicate = bool(existing)](ZdbRow<Consent> *row, auto &&complete) mutable {
+	      [this, duplicate = bool(existing)](
+	          ZdbRow<Consent> *row, CompleteFn &&complete) mutable {
 		new (row->ptr()) Consent{result()};
 		if (duplicate) { complete(false); return; }
 		row->data().owner = id();
@@ -167,19 +167,18 @@ friend inline ZuStringT<"Zum.ConsentCodeSaga"> ZmHeapID(ConsentCodeSaga *);
 	  });
       } else {
 	this->template findDel<0>(table, 0, consentKey(),
-	  ZuMv(complete), [](ZdbRow<Consent> *row, auto &&complete) mutable {
+	  ZuMv(complete), [](ZdbRow<Consent> *row, CompleteFn &&complete) mutable {
 	    complete(!row || row->commit());
 	  });
       }
     });
-    return {};
   }
-  ZdbSagaPhase(2, zum.consent, Update) {
-    if (!beforeConsent.version) { skip(ZuMv(complete)); return {}; }
+  template <bool Fwd> void updateConsent(CompleteFn complete) {
+    if (!beforeConsent.version) { skip(ZuMv(complete)); return; }
     auto table = db()->consents;
     table->run(0, [this, table, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(table, 0, consentKey(),
-	ZuMv(complete), [this](ZdbRow<Consent> *row, auto &&complete) mutable {
+	ZuMv(complete), [this](ZdbRow<Consent> *row, CompleteFn &&complete) mutable {
 	  if (!row) { complete(false); return; }
 	  if constexpr (Fwd) {
 	    if (row->data().owner || row->data().version != beforeConsent.version) {
@@ -191,22 +190,20 @@ friend inline ZuStringT<"Zum.ConsentCodeSaga"> ZmHeapID(ConsentCodeSaga *);
 	  complete(row->commit());
 	});
     });
-    return {};
   }
-  ZdbSagaPhase(3, zum.grant, Update) {
-    grant<Fwd, true>(ZuMv(complete)); return {};
+  template <bool Fwd> void releaseGrant(CompleteFn complete) {
+    grant<Fwd, true>(ZuMv(complete));
   }
-  ZdbSagaPhase(4, zum.consent, Update) {
+  void finish(CompleteFn complete) {
     auto table = db()->consents;
     table->run(0, [this, table, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(table, 0, consentKey(),
-	ZuMv(complete), [this](ZdbRow<Consent> *row, auto &&complete) mutable {
+	ZuMv(complete), [](ZdbRow<Consent> *row, CompleteFn &&complete) mutable {
 	  if (!row) { complete(false); return; }
-	  row->data().owner = Fwd ? uint128_t{0} : id();
+	  row->data().owner = 0;
 	  complete(row->commit());
 	});
     });
-    return {};
   }
 
   ConsentCodeSaga() = default;
@@ -220,6 +217,14 @@ friend inline ZuStringT<"Zum.ConsentCodeSaga"> ZmHeapID(ConsentCodeSaga *);
   ~ConsentCodeSaga() override;
 };
 
+constexpr ZdbSagaPhase ConsentCodeSaga::phases[] = {
+  ZdbSagaPhase(zum.grant, Update, ZdbSagaBoth(updateGrant)),
+  ZdbSagaPhase(zum.consent, Insert, ZdbSagaBoth(insertConsent)),
+  ZdbSagaPhase(zum.consent, Update, ZdbSagaBoth(updateConsent)),
+  ZdbSagaPhase(zum.grant, Update, ZdbSagaBoth(releaseGrant)),
+  ZdbSagaPhase(zum.consent, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (ConsentCodeSaga, FB),
   (beforeGrant,		(Ctor<0>),	UDT),
   (afterGrant,		(Ctor<1>),	UDT),
@@ -227,8 +232,6 @@ ZfStruct(, (ConsentCodeSaga, FB),
   (roleIDs,		(Ctor<3>),	UInt64Vec),
   (now,			(Ctor<4>),	Int64));
 Zfb::AsTable<"Zum.fbs.ConsentCode"> Zfb_Fmt(ConsentCodeSaga *);
-
-ZuAssert((Zdb_::SagaDefValid<ConsentCodeSaga>{}));
 
 ConsentCodeSaga::~ConsentCodeSaga() = default;
 

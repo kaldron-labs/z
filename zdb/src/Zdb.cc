@@ -303,7 +303,7 @@ ZmRef<AnyTable> DB::initTable_(
   return table;
 }
 
-void DB::sagaRun(ZmRef<AnySaga_> saga)
+void DB::sagaRun(ZmRef<AnySaga> saga)
 {
   ZmAssert(invoked());
   m_sagaRunFn(ZuMv(saga));
@@ -356,7 +356,7 @@ void DB::sagaDeactivate()
 }
 
 bool DB::sagaPrepare(
-    AnySaga__ *saga, AnyTable *table, Shard shard, SagaOp::T op,
+    AnySaga *saga, AnyTable *table, Shard shard, SagaOp::T op,
     bool effect, UN &un, bool &saved)
 {
   if (ZuUnlikely(!table || table->db() != this || shard >= nShards() ||
@@ -384,7 +384,7 @@ bool DB::sagaPrepare(
 }
 
 void DB::sagaResult(
-    ZmRef<AnySaga_> saga, uint64_t epoch, OpResult::T result, Shard shard)
+    ZmRef<AnySaga> saga, uint64_t epoch, OpResult::T result, Shard shard)
 {
   ZmAssert(invoked());
   if (ZuUnlikely(!saga)) return;
@@ -397,7 +397,7 @@ void DB::sagaResult(
     case OpResult::NotReady: {
       auto head = m_sagaQueue.headPtr();
       if (ZuUnlikely(m_sagaState != SagaState::Rebuilding ||
-	  !head || static_cast<AnySaga_ *>(head) != saga)) {
+	  !head || static_cast<AnySaga *>(head) != saga)) {
 	sagaFail(saga, epoch, ZeEXCEPT(Fatal, "Zdb", "invalid saga deferral"));
 	return;
       }
@@ -420,7 +420,7 @@ void DB::sagaResult(
 }
 
 void DB::sagaStepRecovered(
-    ZmRef<AnySaga_> saga, uint64_t epoch, uint32_t step, Shard shard)
+    ZmRef<AnySaga> saga, uint64_t epoch, uint32_t step, Shard shard)
 {
   ZmAssert(invoked());
   if (ZuUnlikely(!saga || epoch != m_sagaEpoch || saga->epoch() != epoch)) {
@@ -445,14 +445,14 @@ void DB::sagaStepRecovered(
   sagaRun(ZuMv(saga));
 }
 
-void DB::sagaEnd(AnySaga_ *saga)
+void DB::sagaEnd(AnySaga *saga)
 {
   bool rebuilding = m_sagaState == SagaState::Rebuilding;
   if (rebuilding) {
     ZmAssert(m_sagaHash);
     if (m_sagaBlocked == saga) m_sagaBlocked = nullptr;
     auto listNode = m_sagaQueue.headPtr();
-    ZmAssert(listNode && static_cast<AnySaga_ *>(listNode) == saga);
+    ZmAssert(listNode && static_cast<AnySaga *>(listNode) == saga);
     auto hashNode = static_cast<SagaHash::Node *>(listNode);
     m_sagaQueue.delNode(listNode);
     m_sagaHash->delNode(hashNode);
@@ -466,7 +466,7 @@ void DB::sagaEnd(AnySaga_ *saga)
     run([this]() { stop_0(); });
 }
 
-void DB::sagaFail(ZmRef<AnySaga_> saga, uint64_t epoch, ZeException e)
+void DB::sagaFail(ZmRef<AnySaga> saga, uint64_t epoch, ZeException e)
 {
   ZmAssert(invoked());
   if (ZuUnlikely(!saga || epoch != m_sagaEpoch ||
@@ -650,7 +650,7 @@ void DB::sagaActivate(Host *oldMaster)
   });
 }
 
-SagaRec *DB::sagaRec(AnySaga_ *saga, unsigned step)
+SagaRec *DB::sagaRec(AnySaga *saga, unsigned step)
 {
   ZmAssert(invoked());
   if (!m_sagaStepHash) return nullptr;
@@ -674,7 +674,7 @@ void DB::sagaReplay()
     sagaActivateDone();
     return;
   }
-  ZmRef<AnySaga_> saga = static_cast<AnySaga_ *>(node);
+  ZmRef<AnySaga> saga = static_cast<AnySaga *>(node);
   if (saga->fwd() && *saga->deadline() && saga->deadline() <= Zm::now()) {
     unsigned step = saga->shards().length();
     while (step && saga->stepShard(step - 1) == Shard(-1)) --step;

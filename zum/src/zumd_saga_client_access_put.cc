@@ -30,7 +30,7 @@ friend inline ZuStringT<"Zum.ClientAccessPutSaga"> ZmHeapID(ClientAccessPutSaga 
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"clientAccessPut.v1">;
-  enum { NPhases = 7 };
+  static const ZdbSagaPhase phases[];
 
   App app;
   ClientAccess before;
@@ -47,33 +47,26 @@ friend inline ZuStringT<"Zum.ClientAccessPutSaga"> ZmHeapID(ClientAccessPutSaga 
   ZumAPI void validate(Zdb_::SagaCompleteFn);
   ZumAPI ClientAccess result() const;
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.app, Update) {
+  template <bool Fwd> void lockApp(CompleteFn complete) {
     appEditStart<Fwd>(this, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(2, zum.client_access, Insert) {
+  template <bool Fwd> void insertClientAccess(CompleteFn complete) {
     recordPut<Fwd, true>(this, db()->clientAccess, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(3, zum.client_access, Update) {
+  template <bool Fwd> void updateClientAccess(CompleteFn complete) {
     recordPut<Fwd, false>(this, db()->clientAccess, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(4, zum.client_access, Update) {
+  template <bool Fwd> void releaseClientAccess(CompleteFn complete) {
     appEditRelease<Fwd>(this, db()->clientAccess, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(5, zum.app, Update) {
+  template <bool Fwd> void publishApp(CompleteFn complete) {
     appEditPublish<Fwd>(this, true, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(6, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete));
-    return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   ClientAccessPutSaga() = default;
@@ -93,6 +86,16 @@ friend inline ZuStringT<"Zum.ClientAccessPutSaga"> ZmHeapID(ClientAccessPutSaga 
   ZmRef<AdminEditResult<ClientAccess>> response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~ClientAccessPutSaga() override;
+};
+
+constexpr ZdbSagaPhase ClientAccessPutSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(lockApp)),
+  ZdbSagaPhase(zum.client_access, Insert, ZdbSagaBoth(insertClientAccess)),
+  ZdbSagaPhase(zum.client_access, Update, ZdbSagaBoth(updateClientAccess)),
+  ZdbSagaPhase(zum.client_access, Update, ZdbSagaBoth(releaseClientAccess)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(publishApp)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (ClientAccessPutSaga, FB),
@@ -139,8 +142,6 @@ void ClientAccessPutSaga::validate(Zdb_::SagaCompleteFn complete)
       });
   });
 }
-
-ZuAssert((Zdb_::SagaDefValid<ClientAccessPutSaga>{}));
 
 ClientAccessPutSaga::~ClientAccessPutSaga() = default;
 

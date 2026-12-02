@@ -48,9 +48,8 @@ struct LiveDB : public ZdbSagaDB {
   ZtArray<int> dirs;
   ZtArray<PauseFn> pausedCompletes;
 
-  template <typename Complete>
-  void pause(Complete &&complete) {
-    pausedCompletes.push(PauseFn{ZuFwd<Complete>(complete)});
+  void pause(PauseFn complete) {
+    pausedCompletes.push(ZuMv(complete));
     paused->post();
   }
   PauseFn resume() { return pausedCompletes.pop(); }
@@ -65,24 +64,24 @@ struct PayloadDB : public ZdbSagaDB {
   unsigned runs = 0;
 };
 
-ZmRef<ZdbAnySaga<SagaDB>> sagaA(uint64_t value = 0);
+ZmRef<ZdbAnySaga> sagaA(uint64_t value = 0);
 Zdb_::SagaDef sagaADef();
-ZmRef<ZdbAnySaga<SagaDB>> sagaB(uint32_t value = 0);
+ZmRef<ZdbAnySaga> sagaB(uint32_t value = 0);
 Zdb_::SagaDef sagaBDef();
-ZmRef<ZdbAnySaga<SagaDB>> repeatSaga(uint64_t first = 0, uint64_t second = 0);
+ZmRef<ZdbAnySaga> repeatSaga(uint64_t first = 0, uint64_t second = 0);
 Zdb_::SagaDef repeatSagaDef();
-ZmRef<ZdbAnySaga<LiveDB>> liveSaga(uint64_t orderID = 0);
+ZmRef<ZdbAnySaga> liveSaga(uint64_t orderID = 0);
 Zdb_::SagaDef liveSagaDef();
-ZmRef<ZdbAnySaga<LiveDB>> shortSaga(uint64_t orderID = 0);
+ZmRef<ZdbAnySaga> shortSaga(uint64_t orderID = 0);
 Zdb_::SagaDef shortSagaDef();
-ZmRef<ZdbAnySaga<LiveDB>> changedSaga(uint64_t orderID = 0);
+ZmRef<ZdbAnySaga> changedSaga(uint64_t orderID = 0);
 Zdb_::SagaDef changedSagaDef();
-ZmRef<ZdbAnySaga<PayloadDB>> payloadSaga(Zdb_::SagaPayload data = {});
+ZmRef<ZdbAnySaga> payloadSaga(Zdb_::SagaPayload data = {});
 Zdb_::SagaDef payloadSagaDef();
-ZmRef<ZdbAnySaga<PayloadDB>> requiredSaga(const char * name = nullptr);
+ZmRef<ZdbAnySaga> requiredSaga(const char * name = nullptr);
 Zdb_::SagaDef requiredSagaDef();
 
-ZmRef<ZdbAnySaga<LiveDB>> repeatLiveSaga(uint64_t id = 0, uint64_t repeats = 0);
+ZmRef<ZdbAnySaga> repeatLiveSaga(uint64_t id = 0, uint64_t count = 0);
 Zdb_::SagaDef repeatLiveSagaDef();
 unsigned sagaADestroyed();
 

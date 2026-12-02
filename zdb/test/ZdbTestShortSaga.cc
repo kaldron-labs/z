@@ -15,20 +15,22 @@ friend inline ZuStringT<"Zdb.Test.ShortSaga"> ZmHeapID(ShortSaga *);
 
   using Base = ZdbSaga<ShortSaga, LiveDB>;
   using Type = ZuStringT<"liveSaga">;
-  enum { NPhases = 1 };
+  static const ZdbSagaPhase phases[];
   uint64_t orderID;
-  ZdbSagaPhase(0, o, Insert) { return {}; }
+  void finish(CompleteFn) { }
 
   ShortSaga(uint64_t orderID_) : orderID{ZuMv(orderID_)} { }
+};
+
+constexpr ZdbSagaPhase ShortSaga::phases[] = {
+  ZdbSagaPhase(o, Insert, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (ShortSaga, FB),
   (orderID, (Ctor<0>),		UInt64));
 Zfb::AsTable<"zdbtest.fbs.ShortSaga"> Zfb_Fmt(ShortSaga *);
 
-ZuAssert((Zdb_::SagaDefValid<ShortSaga>{}));
-
-ZmRef<ZdbAnySaga<LiveDB>> shortSaga(uint64_t orderID_) {
+ZmRef<ZdbAnySaga> shortSaga(uint64_t orderID_) {
   return new ShortSaga{ZuMv(orderID_)};
 }
 

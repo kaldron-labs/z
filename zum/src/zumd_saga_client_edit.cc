@@ -31,7 +31,8 @@ friend inline ZuStringT<"Zum.ClientEditSaga"> ZmHeapID(ClientEditSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"clientEdit.v1">;
-  enum { NPhases = 4, Secret = 16 };
+  enum { Secret = 16 };
+  static const ZdbSagaPhase phases[];
 
   Client before;
   String ifMatch;
@@ -49,23 +50,19 @@ friend inline ZuStringT<"Zum.ClientEditSaga"> ZmHeapID(ClientEditSaga *);
   ZumAPI void edit(Client &) const;
   ZumAPI Client result() const;
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.client, Update) {
+  template <bool Fwd> void updateClient(CompleteFn complete) {
     recordEdit<Fwd>(this, db()->clients, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(2, zum.client, Update) {
+  template <bool Fwd> void releaseClient(CompleteFn complete) {
     appEditRelease<Fwd>(this, db()->clients, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(3, zum.request, Update) {
+  void finish(CompleteFn complete) {
     StringVec ids;
     if (fields == Secret) ids.push(before.id);
-    requestComplete(this, request, ZuMv(ids), updated, ZuMv(complete));
-    return {};
+    requestComplete(this, db()->requests, request, ZuMv(ids), updated, ZuMv(complete));
   }
 
   ClientEditSaga() = default;
@@ -87,6 +84,13 @@ friend inline ZuStringT<"Zum.ClientEditSaga"> ZmHeapID(ClientEditSaga *);
   ZmRef<AdminEditResult<Client>> response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~ClientEditSaga() override;
+};
+
+constexpr ZdbSagaPhase ClientEditSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.client, Update, ZdbSagaBoth(updateClient)),
+  ZdbSagaPhase(zum.client, Update, ZdbSagaBoth(releaseClient)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (ClientEditSaga, FB),
@@ -156,8 +160,6 @@ Client ClientEditSaga::result() const
   item.owner = 0;
   return item;
 }
-
-ZuAssert((Zdb_::SagaDefValid<ClientEditSaga>{}));
 
 ClientEditSaga::~ClientEditSaga() = default;
 

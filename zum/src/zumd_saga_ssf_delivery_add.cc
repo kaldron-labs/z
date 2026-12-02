@@ -25,18 +25,18 @@ friend inline ZuStringT<"Zum.SSFDeliveryAddSaga"> ZmHeapID(SSFDeliveryAddSaga *)
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"ssfDeliveryAdd.v1">;
-  enum { NPhases = 2 };
+  static const ZdbSagaPhase phases[];
 
   SSFDelivery delivery;
 
-  ZdbSagaPhase(0, zum.ssf_delivery, Insert) {
+  template <bool Fwd> void insertSsfDelivery(CompleteFn complete) {
     auto table = db()->ssfDeliveries;
     table->run(0, [this, table, complete = ZuMv(complete)]() mutable {
       if constexpr (Fwd) {
         ZdbRowRef<SSFDelivery> row =
           new ZdbRow<SSFDelivery>{table, ZdbShard{0}};
         insert(table, ZuMv(row), ZuMv(complete),
-          [this](ZdbRow<SSFDelivery> *row, auto &&complete) mutable {
+          [this](ZdbRow<SSFDelivery> *row, CompleteFn &&complete) mutable {
             if (!row) { complete(false); return; }
             new (row->ptr()) SSFDelivery{delivery};
             row->data().owner = id();
@@ -46,7 +46,7 @@ friend inline ZuStringT<"Zum.SSFDeliveryAddSaga"> ZmHeapID(SSFDeliveryAddSaga *)
         this->template findDel<0>(table, 0,
           ZuFwdTuple(delivery.eventID, delivery.receiverID),
           ZuMv(complete), [this](ZdbRow<SSFDelivery> *row,
-              auto &&complete) mutable {
+              CompleteFn &&complete) mutable {
             if (!row || row->data().owner != id()) {
               complete(true);
               return;
@@ -55,27 +55,20 @@ friend inline ZuStringT<"Zum.SSFDeliveryAddSaga"> ZmHeapID(SSFDeliveryAddSaga *)
           });
       }
     });
-    return {};
   }
-  ZdbSagaPhase(1, zum.ssf_delivery, Update) {
+  void finish(CompleteFn complete) {
     auto table = db()->ssfDeliveries;
     table->run(0, [this, table, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(table, 0,
         ZuFwdTuple(delivery.eventID, delivery.receiverID), ZuMv(complete),
-        [this](ZdbRow<SSFDelivery> *row, auto &&complete) mutable {
+        [this](ZdbRow<SSFDelivery> *row, CompleteFn &&complete) mutable {
           if (!row) { complete(false); return; }
           auto &item = row->data();
-          if constexpr (Fwd) {
-            if (item.owner != id()) { complete(false); return; }
-            item.owner = 0;
-          } else {
-            if (item.owner) { complete(false); return; }
-            item.owner = id();
-          }
+          if (item.owner != id()) { complete(false); return; }
+          item.owner = 0;
           complete(row->commit());
         });
     });
-    return {};
   }
 
   SSFDeliveryAddSaga() = default;
@@ -83,11 +76,14 @@ friend inline ZuStringT<"Zum.SSFDeliveryAddSaga"> ZmHeapID(SSFDeliveryAddSaga *)
   ~SSFDeliveryAddSaga() override;
 };
 
+constexpr ZdbSagaPhase SSFDeliveryAddSaga::phases[] = {
+  ZdbSagaPhase(zum.ssf_delivery, Insert, ZdbSagaBoth(insertSsfDelivery)),
+  ZdbSagaPhase(zum.ssf_delivery, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (SSFDeliveryAddSaga, FB),
   (delivery, (Ctor<0>),		UDT));
 Zfb::AsTable<"Zum.fbs.SSFDeliveryAdd"> Zfb_Fmt(SSFDeliveryAddSaga *);
-
-ZuAssert((Zdb_::SagaDefValid<SSFDeliveryAddSaga>{}));
 
 SSFDeliveryAddSaga::~SSFDeliveryAddSaga() = default;
 

@@ -148,12 +148,11 @@ static bool insertRecord(ZdbTable<T> *table, T data)
 }
 
 static Zdb_::AnyTable *journalTable(
-    const Zum::SagaRef &saga, unsigned step, Zdb_::AnyTable *expected)
+    Zdb_::SagaPosition &pos, unsigned step, Zdb_::AnyTable *expected)
 {
-  ZuCSpan id;
-  ZdbSagaOp::T op;
-  if (!saga->stepDef(step, id, op) || id != expected->id() ||
-      op == ZdbSagaOp::Invalid) return nullptr;
+  auto phase = pos.seek(step);
+  if (!phase || phase->table != expected->id() ||
+      phase->op == ZdbSagaOp::Invalid) return nullptr;
   return expected;
 }
 
@@ -313,7 +312,8 @@ static bool stageActionAdd(
   if (!insertRecord(data.ptr(), Zdb_::SagaData{
       .type = Zum::appActionAddDef().type, .id = sagaID,
       .shard = 0, .data = ZuMv(payload)})) return false;
-  for (unsigned step = 0; step < saga->nSteps(); ++step) {
+  auto pos = saga->position();
+  for (unsigned step = 0; step < pos.size(); ++step) {
     if (cut == 2 * step) return true;
     Zdb_::AnyTable *expected;
     switch (step) {
@@ -321,7 +321,7 @@ static bool stageActionAdd(
       case 1: case 4: expected = db->apps; break;
       default: expected = db->actions; break;
     }
-    auto table = journalTable(saga, step, expected);
+    auto table = journalTable(pos, step, expected);
     if (!table) return false;
     auto un = ZmBlock<Zdb_::UN>{}([table](auto wake) mutable {
       table->run(0, [table, wake = ZuMv(wake)]() mutable {
@@ -579,7 +579,8 @@ static bool stageMemberChange(
   if (!insertRecord(data.ptr(), Zdb_::SagaData{
       .type = Zum::assignmentChangeDef().type, .id = sagaID,
       .shard = 0, .data = ZuMv(payload)})) return false;
-  for (unsigned step = 0; step < saga->nSteps(); ++step) {
+  auto pos = saga->position();
+  for (unsigned step = 0; step < pos.size(); ++step) {
     if (cut == 2 * step) return true;
     Zdb_::AnyTable *expected;
     switch (step) {
@@ -587,7 +588,7 @@ static bool stageMemberChange(
       case 1: case 4: expected = db->apps; break;
       default: expected = db->assignments; break;
     }
-    auto table = journalTable(saga, step, expected);
+    auto table = journalTable(pos, step, expected);
     if (!table) return false;
     auto un = ZmBlock<Zdb_::UN>{}([table](auto wake) mutable {
       table->run(0, [table, wake = ZuMv(wake)]() mutable {
@@ -773,7 +774,8 @@ static bool stageRekey(Zum::DB *db, Table *table, Def change,
       .type = type, .id = id, .shard = 0,
       .data = ZuMv(payload)})) return false;
   if (!cut) return true;
-  if (journalTable(saga, step, table) != table) return false;
+  auto pos = saga->position();
+  if (journalTable(pos, step, table) != table) return false;
   auto un = ZmBlock<Zdb_::UN>{}([table](auto wake) mutable {
     table->run(0, [table, wake = ZuMv(wake)]() mutable {
       wake(table->nextUN(0));
@@ -886,7 +888,8 @@ static bool stageInvitation(Zum::DB *db,
   if (!insertRecord(data.ptr(), Zdb_::SagaData{
       .type = Zum::userInviteDef().type, .id = id,
       .shard = 0, .data = ZuMv(payload)})) return false;
-  for (unsigned step = 0; step < saga->nSteps(); ++step) {
+  auto pos = saga->position();
+  for (unsigned step = 0; step < pos.size(); ++step) {
     if (cut == 2 * step) return true;
     Zdb_::AnyTable *expected;
     switch (step) {
@@ -894,7 +897,7 @@ static bool stageInvitation(Zum::DB *db,
       case 2: case 6: expected = db->grants; break;
       default: expected = db->users; break;
     }
-    auto table = journalTable(saga, step, expected);
+    auto table = journalTable(pos, step, expected);
     if (!table) return false;
     auto un = ZmBlock<Zdb_::UN>{}([table](auto wake) mutable {
       table->run(0, [table, wake = ZuMv(wake)]() mutable {
@@ -1026,7 +1029,8 @@ static bool stageRoleCreation(Zum::DB *db,
   if (!insertRecord(data.ptr(), Zdb_::SagaData{
       .type = Zum::roleAddDef().type, .id = id,
       .shard = 0, .data = ZuMv(payload)})) return false;
-  for (unsigned step = 0; step < saga->nSteps(); ++step) {
+  auto pos = saga->position();
+  for (unsigned step = 0; step < pos.size(); ++step) {
     if (cut == 2 * step) return true;
     Zdb_::AnyTable *expected;
     switch (step) {
@@ -1034,7 +1038,7 @@ static bool stageRoleCreation(Zum::DB *db,
       case 1: case 4: expected = db->apps; break;
       default: expected = db->roles; break;
     }
-    auto table = journalTable(saga, step, expected);
+    auto table = journalTable(pos, step, expected);
     if (!table) return false;
     auto un = ZmBlock<Zdb_::UN>{}([table](auto wake) mutable {
       table->run(0, [table, wake = ZuMv(wake)]() mutable { wake(table->nextUN(0)); });
@@ -1182,8 +1186,8 @@ static bool stageCatalog(Zum::DB *db,
   ZdbSagaID id{change.before.id};
   auto copy = change;
   Zum::SagaRef saga = Zum::catalogPublish(ZuMv(copy));
-  unsigned nSteps = saga->nSteps();
-  if (nSteps != 12) return false;
+  auto pos = saga->position();
+  if (pos.size() != 12) return false;
   Zdb_::SagaPayload payload;
   if (saga->save(payload)) return false;
   auto data = internalTable<Zdb_::SagaData>(db, "saga");
@@ -1191,7 +1195,7 @@ static bool stageCatalog(Zum::DB *db,
   if (!insertRecord(data.ptr(), Zdb_::SagaData{
       .type = Zum::catalogPublishDef().type, .id = id,
       .shard = 0, .data = ZuMv(payload)})) return false;
-  for (unsigned step = 0; step < nSteps; ++step) {
+  for (unsigned step = 0; step < pos.size(); ++step) {
     if (cut == 2 * step) return true;
     Zdb_::AnyTable *expected;
     unsigned phase = step - 1;
@@ -1201,7 +1205,7 @@ static bool stageCatalog(Zum::DB *db,
       case 1: case 2: case 5: case 6: expected = db->actions; break;
       default: expected = db->roles; break;
     }
-    auto table = journalTable(saga, step, expected);
+    auto table = journalTable(pos, step, expected);
     if (!table) return false;
     auto un = ZmBlock<Zdb_::UN>{}([table](auto wake) mutable {
       table->run(0, [table, wake = ZuMv(wake)]() mutable {
@@ -1408,7 +1412,6 @@ static bool stageRoleDelete(Zum::DB *db,
   ZdbSagaID id{change.app.id};
   auto copy = change;
   Zum::SagaRef saga = Zum::roleDelete(ZuMv(copy));
-  unsigned steps = saga->nSteps();
   Zdb_::SagaPayload payload;
   if (saga->save(payload)) return false;
   auto data = internalTable<Zdb_::SagaData>(db, "saga");
@@ -1416,7 +1419,8 @@ static bool stageRoleDelete(Zum::DB *db,
   if (!insertRecord(data.ptr(), Zdb_::SagaData{
       .type = Zum::roleDeleteDef().type, .id = id,
       .shard = 0, .data = ZuMv(payload)})) return false;
-  for (unsigned step = 0; step < steps; ++step) {
+  auto pos = saga->position();
+  for (unsigned step = 0; step < pos.size(); ++step) {
     if (cut == 2 * step) return true;
     unsigned iteration;
     unsigned phase = roleDeletePhase(change, step, iteration);
@@ -1430,7 +1434,7 @@ static bool stageRoleDelete(Zum::DB *db,
       case 5: case 9: expected = db->adminAccess; break;
       default: expected = db->roleMaps; break;
     }
-    auto table = journalTable(saga, step, expected);
+    auto table = journalTable(pos, step, expected);
     if (!table) return false;
     auto un = ZmBlock<Zdb_::UN>{}([table](auto wake) mutable {
       table->run(0, [table, wake = ZuMv(wake)]() mutable {

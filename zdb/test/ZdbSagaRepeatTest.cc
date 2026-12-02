@@ -35,7 +35,7 @@ static ZuPtr<const ZfCf::AnyNode> config()
   return ZuMv(scan.p<1>());
 }
 
-static void execute(uint64_t repeats, bool rollback)
+static void execute(uint64_t count, bool rollback)
 {
   ZuTestScopeRT(execute);
   auto cf = config();
@@ -52,8 +52,8 @@ static void execute(uint64_t repeats, bool rollback)
   context->failStep = rollback ? 2 : UINT32_MAX;
   ZuCheckRT(mx.start());
   ZuCheckRT(db->start());
-  auto saga = zdbtest::repeatLiveSaga(1, repeats);
-  ZuCheckRT(saga->nPhases() == 3 && saga->nSteps() == repeats + 2);
+  auto saga = zdbtest::repeatLiveSaga(1, count);
+  ZuCheckRT(saga->definition().phases.length() == 3 && saga->nSteps() == count + 2);
   ZmSemaphore submitted, completed;
   bool accepted = false, success = false, ordered = false;
   ZuCheckRT(db->saga(0, 1, saga,
@@ -67,14 +67,14 @@ static void execute(uint64_t repeats, bool rollback)
   completed.wait();
   ZuCheckRT(accepted && ordered && success == !rollback);
   ZuCheckRT(saga->db() == context.ptr());
-  ZuCheckRT(context->updates == repeats * (rollback ? 2 : 1));
-  ZuCheckRT(context->dirs.length() == (rollback ? repeats * 2 + 3 : repeats + 2));
+  ZuCheckRT(context->updates == count * (rollback ? 2 : 1));
+  ZuCheckRT(context->dirs.length() == (rollback ? count * 2 + 3 : count + 2));
   bool dirs = true;
-  for (unsigned i = 0; i < repeats + 2; ++i)
+  for (unsigned i = 0; i < count + 2; ++i)
     dirs &= context->dirs[i] == int(i) + 1;
   if (rollback)
-    for (unsigned i = 0; i < repeats + 1; ++i)
-      dirs &= context->dirs[repeats + 2 + i] == -int(repeats + 1 - i);
+    for (unsigned i = 0; i < count + 1; ++i)
+      dirs &= context->dirs[count + 2 + i] == -int(count + 1 - i);
   ZuCheckRT(dirs);
   bool clean = ZmBlock<bool>{}([db, orders](auto wake) {
     db->run([db, orders, wake = ZuMv(wake)]() mutable {

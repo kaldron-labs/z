@@ -6136,7 +6136,7 @@ Uses [Zjrpc](https://github.com/kaldron-labs/z/blob/main/zjrpc/src/Zjrpc.hh), [Z
   <td>Partial: <a href="https://docs.rs/openraft/latest/openraft/"><code>openraft</code></a> (Raft, not chain replication)</td>
 </tr>
 <tr valign="top">
-  <td><a href="https://github.com/kaldron-labs/z/blob/main/zdb/src/ZdbSaga.hh"><code>ZdbSaga</code></a>, <a href="https://github.com/kaldron-labs/z/blob/main/zdb/src/Zdb.hh"><code>ZdbSagaDB</code></a>, <a href="https://github.com/kaldron-labs/z/blob/main/zdb/src/ZdbSaga.hh#L701"><code>ZdbSagaPhase</code></a>, <a href="https://github.com/kaldron-labs/z/blob/main/zdb/src/ZdbSaga.hh#L707"><code>ZdbSagaRepeatPhase</code></a><br>➕ journaled workflow steps, recovery and application compensation<br>➖ arbitrary external effects are not automatically journaled or exactly-once</td>
+  <td><a href="https://github.com/kaldron-labs/z/blob/main/zdb/src/ZdbSaga.hh"><code>ZdbSaga</code></a>, <a href="https://github.com/kaldron-labs/z/blob/main/zdb/src/Zdb.hh"><code>ZdbSagaDB</code></a>, <a href="https://github.com/kaldron-labs/z/blob/main/zdb/src/ZdbSaga.hh"><code>ZdbSagaPhase</code></a>, <a href="https://github.com/kaldron-labs/z/blob/main/zdb/src/ZdbSaga.hh"><code>ZdbSagaRepeatPhase</code></a><br>➕ journaled workflow steps, recovery and application compensation<br>➖ arbitrary external effects are not automatically journaled or exactly-once</td>
   <td>Partial: <a href="https://www.boost.org/doc/libs/latest/libs/statechart/doc/reference.html">Boost.Statechart</a></td>
   <td>Partial: <a href="https://docs.rs/sqlx/latest/sqlx/"><code>sqlx</code></a> (custom saga journal)</td>
 </tr>

@@ -27,7 +27,7 @@ friend inline ZuStringT<"Zum.AssignmentAddSaga"> ZmHeapID(AssignmentAddSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"assignmentAdd.v1">;
-  enum { NPhases = 4 };
+  static const ZdbSagaPhase phases[];
 
   AppID appID = 0;
   UserID userID = 0;
@@ -41,20 +41,19 @@ friend inline ZuStringT<"Zum.AssignmentAddSaga"> ZmHeapID(AssignmentAddSaga *);
     if (result) result->error = value;
   }
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
 
-  ZdbSagaPhase(1, zum.assignment, Insert) {
+  template <bool Fwd> void insertAssignment(CompleteFn complete) {
     if constexpr (!Fwd) {
       db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
 	this->template findDel<0>(db()->assignments, 0, ZuFwdTuple(appID, userID),
-	  ZuMv(complete), [](ZdbRow<Assignment> *row, auto &&complete) mutable {
+	  ZuMv(complete), [](ZdbRow<Assignment> *row, CompleteFn &&complete) mutable {
 	    complete(!row || row->commit());
 	  });
       });
-      return {};
+      return;
     }
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       db()->apps->template find<0>(0, ZuFwdTuple(appID),
@@ -78,7 +77,7 @@ friend inline ZuStringT<"Zum.AssignmentAddSaga"> ZmHeapID(AssignmentAddSaga *);
 			new ZdbRow<Assignment>{db()->assignments, ZdbShard{0}};
 		      insert(db()->assignments, ZuMv(row), ZuMv(complete),
 			[this](
-			    ZdbRow<Assignment> *row, auto &&complete) mutable {
+			    ZdbRow<Assignment> *row, CompleteFn &&complete) mutable {
 			  new (row->ptr()) Assignment{.appID = appID, .userID = userID,
 			    .state = State::Active, .version = 1, .created = created,
 			    .updated = created, .owner = id()};
@@ -88,26 +87,23 @@ friend inline ZuStringT<"Zum.AssignmentAddSaga"> ZmHeapID(AssignmentAddSaga *);
 	    });
 	});
     });
-    return {};
   }
 
-  ZdbSagaPhase(2, zum.assignment, Update) {
+  template <bool Fwd> void updateAssignment(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->assignments, 0, ZuFwdTuple(appID, userID),
-	ZuMv(complete), [this](ZdbRow<Assignment> *row, auto &&complete) mutable {
+	ZuMv(complete), [this](ZdbRow<Assignment> *row, CompleteFn &&complete) mutable {
 	  if (!row) { complete(!Fwd); return; }
 	  row->data().owner = Fwd ? uint128_t{0} : id();
 	  complete(row->commit());
 	});
     });
-    return {};
   }
 
-  ZdbSagaPhase(3, zum.request, Update) {
+  void finish(CompleteFn complete) {
     StringVec ids;
     ids.push(String{} << appID << ':' << userID);
-    requestComplete(this, request, ZuMv(ids), created, ZuMv(complete));
-    return {};
+    requestComplete(this, db()->requests, request, ZuMv(ids), created, ZuMv(complete));
   }
 
   AssignmentAddSaga() = default;
@@ -121,6 +117,13 @@ friend inline ZuStringT<"Zum.AssignmentAddSaga"> ZmHeapID(AssignmentAddSaga *);
   ~AssignmentAddSaga() override;
 };
 
+constexpr ZdbSagaPhase AssignmentAddSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.assignment, Insert, ZdbSagaBoth(insertAssignment)),
+  ZdbSagaPhase(zum.assignment, Update, ZdbSagaBoth(updateAssignment)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (AssignmentAddSaga, FB),
   (appID,	(Ctor<0>),	UInt64),
   (userID,	(Ctor<1>),	UInt64),
@@ -128,8 +131,6 @@ ZfStruct(, (AssignmentAddSaga, FB),
   (request,	(Ctor<3>),	UDT));
 Zfb::AsTable<"Zum.fbs.AssignmentAdd"> Zfb_Fmt(AssignmentAddSaga *);
 
-
-ZuAssert((Zdb_::SagaDefValid<AssignmentAddSaga>{}));
 
 AssignmentAddSaga::~AssignmentAddSaga() = default;
 

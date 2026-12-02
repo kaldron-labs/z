@@ -30,7 +30,8 @@ friend inline ZuStringT<"Zum.ClientAccessStateSaga"> ZmHeapID(ClientAccessStateS
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"clientAccessState.v1">;
-  enum { NPhases = 4, stateOnly = false };
+  enum { stateOnly = false };
+  static const ZdbSagaPhase phases[];
 
   ClientAccess before;
   String ifMatch;
@@ -47,21 +48,17 @@ friend inline ZuStringT<"Zum.ClientAccessStateSaga"> ZmHeapID(ClientAccessStateS
     item.authVersion = before.authVersion + 1;
   }
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.client_access, Update) {
+  template <bool Fwd> void updateClientAccess(CompleteFn complete) {
     recordEdit<Fwd>(this, db()->clientAccess, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(2, zum.client_access, Update) {
+  template <bool Fwd> void releaseClientAccess(CompleteFn complete) {
     appEditRelease<Fwd>(this, db()->clientAccess, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(3, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete));
-    return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   ClientAccessStateSaga() = default;
@@ -80,6 +77,13 @@ friend inline ZuStringT<"Zum.ClientAccessStateSaga"> ZmHeapID(ClientAccessStateS
   ~ClientAccessStateSaga() override;
 };
 
+constexpr ZdbSagaPhase ClientAccessStateSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.client_access, Update, ZdbSagaBoth(updateClientAccess)),
+  ZdbSagaPhase(zum.client_access, Update, ZdbSagaBoth(releaseClientAccess)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (ClientAccessStateSaga, FB),
   (before,	(Ctor<0>),			UDT),
   (ifMatch,	(Ctor<1>),			String),
@@ -92,8 +96,6 @@ unsigned ClientAccessStateSaga::recordError(const ClientAccess &item) const
 {
   return accessStateError(*this, item);
 }
-
-ZuAssert((Zdb_::SagaDefValid<ClientAccessStateSaga>{}));
 
 ClientAccessStateSaga::~ClientAccessStateSaga() = default;
 

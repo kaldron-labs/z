@@ -62,7 +62,7 @@ inline bool repairValues(const RepairRow &row, bool updated)
     row.stamp == "required immutable value";
 }
 
-ZmRef<ZdbAnySaga<RepairDB>> repairDef(uint64_t id = 0, bool fail = false);
+ZmRef<ZdbAnySaga> repairDef(uint64_t id = 0, bool fail = false);
 Zdb_::SagaDef repairSagaDef();
 
 } // zdbtest

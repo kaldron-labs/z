@@ -29,8 +29,8 @@ ZdbTableDerive(AdminAccessTable, AdminAccess);
 ZdbTableDerive(AuthPolicyTable, AuthPolicy);
 
 // Common row effects, executed as steps of the caller's native saga.
-template <bool Fwd, bool Insert, typename Def, typename Table, typename Complete>
-void recordPut(Def *def, Table *table, Complete complete)
+template <bool Fwd, bool Insert, typename Def, typename Table>
+void recordPut(Def *def, Table *table, SagaFn complete)
 {
   auto apply = [def, table, complete = ZuMv(complete)](bool ok) mutable {
     if (!ok) { complete(false); return; }
@@ -43,19 +43,19 @@ void recordPut(Def *def, Table *table, Complete complete)
       if constexpr (Insert && Fwd) {
 	ZdbRowRef<Record> row = new ZdbRow<Record>{table, ZdbShard{0}};
 	def->insert(table, ZuMv(row), ZuMv(complete),
-	  [def](ZdbRow<Record> *row, auto &&complete) mutable {
+	  [def](ZdbRow<Record> *row, SagaFn &&complete) mutable {
 	    new (row->ptr()) Record{def->result()};
 	    row->data().owner = def->id();
 	    complete(row->commit());
 	  });
       } else if constexpr (Insert) {
 	def->template findDel<0>(table, 0, key, ZuMv(complete),
-	  [](ZdbRow<Record> *row, auto &&complete) mutable {
+	  [](ZdbRow<Record> *row, SagaFn &&complete) mutable {
 	    complete(!row || row->commit());
 	  });
       } else {
 	def->template findUpd<0>(table, 0, ZuMv(key), ZuMv(complete),
-	  [def](ZdbRow<Record> *row, auto &&complete) mutable {
+	  [def](ZdbRow<Record> *row, SagaFn &&complete) mutable {
 	    if (!row) { def->setError(404); complete(!Fwd); return; }
 	    if constexpr (Fwd) {
 	      if (auto code = def->recordError(row->data())) {
@@ -73,8 +73,8 @@ void recordPut(Def *def, Table *table, Complete complete)
   else apply(true);
 }
 
-template <bool Fwd, typename Def, typename Table, typename Complete>
-void recordEdit(Def *def, Table *table, Complete complete)
+template <bool Fwd, typename Def, typename Table>
+void recordEdit(Def *def, Table *table, SagaFn complete)
 {
   if constexpr (!Fwd)
     if (def->unchanged()) { def->skip(ZuMv(complete)); return; }
@@ -91,7 +91,7 @@ void recordEdit(Def *def, Table *table, Complete complete)
 	  return;
 	}
 	def->update(table, ZuMv(row), ZuMv(complete),
-	  [def](ZdbRow<typename Table::T> *row, auto &&complete) mutable {
+	  [def](ZdbRow<typename Table::T> *row, SagaFn &&complete) mutable {
 	    if (!row) { complete(!Fwd); return; }
 	    if constexpr (Fwd) {
 	      if (auto code = def->recordError(row->data())) {
@@ -109,8 +109,8 @@ void recordEdit(Def *def, Table *table, Complete complete)
   });
 }
 
-template <bool Fwd, typename Def, typename Complete>
-void appEditStart(Def *def, Complete complete)
+template <bool Fwd, typename Def>
+void appEditStart(Def *def, SagaFn complete)
 {
   if constexpr (!Fwd)
     if (def->unchanged()) { def->skip(ZuMv(complete)); return; }
@@ -127,7 +127,7 @@ void appEditStart(Def *def, Complete complete)
 	  return;
 	}
 	def->update(table, ZuMv(row), ZuMv(complete),
-	  [def](ZdbRow<App> *row, auto &&complete) mutable {
+	  [def](ZdbRow<App> *row, SagaFn &&complete) mutable {
 	    if (!row) { complete(!Fwd); return; }
 	    if constexpr (Fwd) {
 	      if (auto code = def->appError(row->data())) {
@@ -141,15 +141,15 @@ void appEditStart(Def *def, Complete complete)
   });
 }
 
-template <bool Fwd, typename Def, typename Table, typename Complete>
-void appEditRelease(Def *def, Table *table, Complete complete)
+template <bool Fwd, typename Def, typename Table>
+void appEditRelease(Def *def, Table *table, SagaFn complete)
 {
   if (def->unchanged()) { def->skip(ZuMv(complete)); return; }
   table->run(0, [def, table, complete = ZuMv(complete)]() mutable {
     ZuStructKeyT<typename Table::T, 0> key{ZuStructKey<0>(def->before)};
     def->template findUpd<0>(table, 0,
       ZuMv(key), ZuMv(complete),
-      [def](ZdbRow<typename Table::T> *row, auto &&complete) mutable {
+      [def](ZdbRow<typename Table::T> *row, SagaFn &&complete) mutable {
 	if (!row) { complete(!Fwd); return; }
 	row->data().owner = Fwd ? uint128_t{0} : def->id();
 	complete(row->commit());
@@ -157,14 +157,14 @@ void appEditRelease(Def *def, Table *table, Complete complete)
   });
 }
 
-template <bool Fwd, typename Def, typename Complete>
-void appEditPublish(Def *def, bool authority, Complete complete)
+template <bool Fwd, typename Def>
+void appEditPublish(Def *def, bool authority, SagaFn complete)
 {
   if (def->unchanged()) { def->skip(ZuMv(complete)); return; }
   auto table = def->db()->apps;
   table->run(0, [def, table, authority, complete = ZuMv(complete)]() mutable {
     def->template findUpd<0>(table, 0, ZuFwdTuple(def->app.id),
-      ZuMv(complete), [def, authority](ZdbRow<App> *row, auto &&complete) mutable {
+      ZuMv(complete), [def, authority](ZdbRow<App> *row, SagaFn &&complete) mutable {
 	if (!row) { complete(!Fwd); return; }
 	row->data().version = def->app.version + Fwd;
 	row->data().authVersion = def->app.authVersion + (Fwd && authority);

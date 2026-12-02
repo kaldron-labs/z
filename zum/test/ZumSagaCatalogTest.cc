@@ -22,16 +22,16 @@ static void catalog()
   bool loadsReject = true;
   for (unsigned i = 0; i < defs.length(); ++i) {
     const auto &def = defs[i];
-    metadata &= def.type && def.nPhases && def.phaseDef && def.load;
+    metadata &= def.valid();
     for (unsigned j = 0; j < i; ++j)
       unique &= def.type != defs[j].type;
-    Zdb_::SagaTypeStep row;
-    for (unsigned phase = 0; phase < def.nPhases; ++phase) {
+    Zdb_::SagaTypePhase row;
+    for (unsigned phase = 0; phase < def.phases.length(); ++phase) {
       bool defined = def.phaseDef(phase, row);
       phaseDefs &= defined;
-      rowFields &= defined && row.step == phase && row.table;
+      rowFields &= defined && row.phase == phase && row.table;
     }
-    bounds &= !def.phaseDef(def.nPhases, row);
+    bounds &= !def.phaseDef(def.phases.length(), row);
     bool rejected = false;
     try { (void)def.load(ZuBSpan{}); }
     catch (...) { rejected = true; }

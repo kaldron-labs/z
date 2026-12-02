@@ -26,7 +26,7 @@ friend inline ZuStringT<"Zum.GrantCleanupSaga"> ZmHeapID(GrantCleanupSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"grantCleanup.v3">;
-  enum { NPhases = 3 };
+  static const ZdbSagaPhase phases[];
 
   GrantDeleteVec grants;
   int64_t updated = 0;
@@ -39,21 +39,21 @@ friend inline ZuStringT<"Zum.GrantCleanupSaga"> ZmHeapID(GrantCleanupSaga *);
     if (result) result->error = value;
   }
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete)); return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(1, zum.grant, Delete, grants.length()) {
-    if constexpr (!Fwd) { complete(true); return {}; }
+  template <bool Fwd> void deleteGrant(CompleteFn complete) {
+    if constexpr (!Fwd) { complete(true); return; }
     const auto &before = grants[iteration()];
     if (before.owner || before.state == State::Pending ||
         before.expires > updated || updated <= 0) {
-      setError(400); complete(false); return {};
+      setError(400); complete(false); return;
     }
     auto table = db()->grants;
     table->run(0, [this, table, before, complete = ZuMv(complete)]() mutable {
       this->template findDel<0>(table, 0, ZuFwdTuple(before.id),
         ZuMv(complete), [this, before = ZuMv(before)](
-            ZdbRow<Grant> *row, auto &&complete) mutable {
+            ZdbRow<Grant> *row, CompleteFn &&complete) mutable {
           if (!row) { complete(true); return; }
           const auto &item = row->data();
           if (item.owner != before.owner || item.expires != before.expires ||
@@ -63,10 +63,9 @@ friend inline ZuStringT<"Zum.GrantCleanupSaga"> ZmHeapID(GrantCleanupSaga *);
           complete(row->commit());
         });
     });
-    return {};
   }
-  ZdbSagaPhase(2, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete)); return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   GrantCleanupSaga() = default;
@@ -80,14 +79,18 @@ friend inline ZuStringT<"Zum.GrantCleanupSaga"> ZmHeapID(GrantCleanupSaga *);
   ~GrantCleanupSaga() override;
 };
 
+constexpr ZdbSagaPhase GrantCleanupSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaRepeatPhase(zum.grant, Delete, saga.grants.length(), ZdbSagaBoth(deleteGrant)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (GrantCleanupSaga, FB),
   (grants,	(Ctor<0>),	UDT),
   (updated,	(Ctor<1>),	Int64),
   (request,	(Ctor<2>),	UDT));
 Zfb::AsTable<"Zum.fbs.GrantCleanup"> Zfb_Fmt(GrantCleanupSaga *);
 
-
-ZuAssert((Zdb_::SagaDefValid<GrantCleanupSaga>{}));
 
 GrantCleanupSaga::~GrantCleanupSaga() = default;
 

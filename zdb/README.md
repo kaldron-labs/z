@@ -291,70 +291,73 @@ struct DB : public ZdbSagaDB {
   ZdbTable<Transfer> *transfers = nullptr;
 };
 
-struct BalanceTransfer : public ZmHeap<BalanceTransfer>, public ZdbAnySaga<DB> {
+struct BalanceTransfer : public ZmHeap<BalanceTransfer>,
+    public ZdbSaga<BalanceTransfer, DB> {
   friend inline ZuStringT<"Zdb.Example.BalanceTransfer"> ZmHeapID(BalanceTransfer *);
 
-  using Base = ZdbAnySaga<DB>;
-  using Base::db;
   using Type = ZuStringT<"balanceTransfer">;
-  enum { NPhases = 4 };
-  // Serializable request fields and ZdbSagaPhase definitions.
-  // Implement type, nPhases, phaseDef, save, nSteps, stepDef and run.
+  static const ZdbSagaPhase phases[];
+  // Serializable request fields and effect methods.
 };
 
-Zdb_::SagaDef balanceTransferDef();
-ZmRef<ZdbAnySaga<DB>> balanceTransfer(ZuBSpan saved);
+constexpr ZdbSagaPhase BalanceTransfer::phases[] = {
+  ZdbSagaPhase(transfer, Insert, ZdbSagaBoth(openTransfer)),
+  ZdbSagaPhase(account, Update, ZdbSagaBoth(debit)),
+  ZdbSagaPhase(account, Update, ZdbSagaBoth(credit)),
+  ZdbSagaPhase(transfer, Update, ZdbSagaFn(finish))
+};
 ```
 
-Supply the derived `DB` as the saga template argument. Each descriptor carries a unique
-type string, phase count, phase metadata callback and FlatBuffer decoder. The
-decoder verifies the supplied buffer and constructs a fresh saga directly with
-`Zfb::handler<BalanceTransfer>(saved).alloc()`. Registration constructs no saga.
-Definitions have positive `NPhases` and contiguous phase numbers starting at
-zero. Serialize the request payload with `Zfb` from `ZfStruct` metadata; runtime
-context is not serialized. See `example/zdbsaga.cc` for a complete owner.
+Each saga type supplies one ordered array of phase descriptors. Array positions
+are zero-based phase IDs. A phase describes an operation. Each invocation is a
+step with its own journal ordinal. A fixed phase produces one step and a
+repeated phase produces as many steps as its payload count specifies. `BalanceTransfer::def()` provides the type string,
+phase array and FlatBuffer decoder for registration. The decoder verifies the
+saved buffer and constructs a fresh saga with
+`Zfb::handler<BalanceTransfer>(saved).alloc()`. Serialize the request payload
+with `ZfStruct` metadata. See `example/zdbsaga.cc` for the complete definition.
 
 After table registration, populate the derived DB's members and call
-`db->sagas({balanceTransferDef()})`. Live and recovered sagas access that
+`db->sagas({BalanceTransfer::def()})`. Live and recovered sagas access that
 same database through their typed `db()` accessor. The saga stores only a raw
 owner pointer; registration does not retain a separate context reference.
-Keep shared mutable database state on its owning shard.
+At startup each database resolves its phase table names to table pointers.
+Recovery indexes those bindings by phase. Keep shared mutable database state
+on its owning shard.
 
 ### Steps and operation callbacks
 
-`ZdbSagaPhase(phase, tableID, Insert|Update|Delete)` declares an operator template
-with `unsigned Phase` and defaulted `bool Fwd = true`. It takes a
-`Zdb_::SagaCompleteFn` by value. Return `{}` for the phase metadata. The runner calls
-`operator()<Phase>()` for forward execution and `operator()<Phase, false>()`
-for rollback. Select application behavior with
-`if constexpr (Fwd)`. The last declared phase is never reversed and can use
-`ZuAssert(Fwd)`.
+`ZdbSagaPhase(tableID, op, fwd, rev)` stores a pair of captureless callbacks.
+Each takes a `ZdbAnySaga *` and a `CompleteFn` by value. On the common saga,
+`db()` returns `Zdb *`. On a concrete `ZdbSaga<Impl, DB>`, it returns `DB *`.
+Omit the reverse callback for the terminal phase. A member can supply
+both directions with `ZdbSagaBoth(effect)`, which binds `effect<true>` and
+`effect<false>`. Use `ZdbSagaFn(effect)` for a single member function.
+Each operation is `Insert`, `Update` or `Delete`.
 
 For a variable number of homogeneous row effects, use
-`ZdbSagaRepeatPhase(phase, tableID, Insert|Update|Delete, countExpression)`.
-`NPhases` counts declared phases, not expanded effects. The count expression must
-be derived solely from fields in the immutable serialized saga capture-pack,
-normally the length of a captured array. Set those fields before submission and
-do not modify them during execution. The count must not depend on live database
-state, runtime context, results from earlier phases, mutable progress, or time.
+`ZdbSagaRepeatPhase(tableID, op, countExpression, fwd, rev)`. The expression
+receives the concrete saga as `const Self &saga`, for example
+`saga.items.length()`. Derive the count solely from the immutable serialized
+payload and set those fields before submission.
 
 Zdb evaluates the count both during initial admission and while reconstructing
 the expanded layout on replay. The same capture-pack must therefore produce the
 same count and the same mapping from every persisted journal step ordinal to its
 phase and iteration. A different count on replay can associate a persisted
-effect with the wrong phase or payload element. `repeat() const` prevents direct
-mutation through that call but cannot enforce this semantic requirement; it is
-an invariant of the saga definition.
+effect with the wrong phase or payload element.
 
 Each invocation uses `this->iteration()` to select its zero-based captured
-payload element and performs one normal saga table operation. Zero repeats omit
-that phase. The last phase must be non-repeated: it retains the single commit
+payload element and performs one normal saga table operation. A zero count skips the phase. The last phase must be non-repeated: it retains the single commit
 boundary.
 
 Every expanded effect has a distinct `this->step()` journal ordinal and target UN.
-Rollback visits each completed effect in reverse order, including each repetition,
-and reconstructs its iteration from the same payload. Execution yields through the
-existing continuations between effects; do not loop over writes inside a step.
+The driver keeps the current phase and its range of step ordinals. Within a
+phase, the iteration is the step ordinal minus the start of the range. On
+rollback the cursor crosses the same phase boundaries in reverse. Recovery
+uses a separate cursor while reading the ordered journal so replay can start
+at the first step. Keep each write in its own step so execution yields through
+the existing continuations between effects.
 The total expanded count must fit the journal's uint32 step-ID space; admission
 rejects overflow before allocating locations or writing an intent. There is no
 application-specific fixed batch limit.
@@ -366,32 +369,9 @@ count/element semantics, requires a new type ID after outstanding intents are
 drained. Existing PostgreSQL internal catalog schemas require the added boolean
 field before opening with this schema.
 
-The following is the insert/compensating-delete pattern used in the example:
-
-```c++
-ZdbSagaPhase(0, transfer, Insert) {
-  db()->transfers->run(transferShard(transferID),
-    [this, complete = ZuMv(complete)]() mutable {
-      auto shard = transferShard(transferID);
-      if constexpr (Fwd) {
-        ZdbRowRef<Transfer> row =
-          new ZdbRow<Transfer>{db()->transfers, shard};
-        this->insert(db()->transfers, ZuMv(row), ZuMv(complete),
-          [this](ZdbRow<Transfer> *row, auto &&complete) {
-            new (row->ptr()) Transfer{
-              transferID, fromID, toID, amount, TransferStatus::Pending};
-            complete(bool(row->commit()));
-          });
-      } else {
-        this->findDel<0>(db()->transfers, shard, ZuFwdTuple(transferID),
-          ZuMv(complete), [](ZdbRow<Transfer> *row, auto &&complete) {
-            complete(bool(row->commit()));
-          });
-      }
-    });
-  return {};
-}
-```
+In the [transfer example](example/zdbsaga.cc), `openTransfer<Fwd>` posts to the
+transfer's shard in both directions. The forward handler inserts the pending
+transfer and the reverse handler deletes it.
 
 Saga `insert`, `update`, `findUpd`, `del`, and `findDel` accept the completion
 before the application lambda. The wrapper owns it and calls the lambda as
@@ -403,7 +383,7 @@ that outlives the callback.
 
 Call `this->skip(ZuMv(complete))` when a forward step is intentionally
 inapplicable. It writes no step intent and completes successfully. Recovery
-re-evaluates the step definition and must reach the same `skip` call; `skip`
+re-evaluates the phase and must reach the same `skip` call; `skip`
 rejects recovery if that step has a persisted operation intent. Rollback uses
 the missing intent location to bypass the reverse step automatically, so the
 reverse path mirrors the earlier forward no-op without re-evaluating the
@@ -451,53 +431,55 @@ For example, a payment can use either an internal ledger path or an external
 settlement path while sharing reservation and finalization steps:
 
 ```c++
-struct Payment : public ZdbAnySaga<DB> {
-  using Base = ZdbAnySaga<DB>;
+struct Payment : public ZdbSaga<Payment, DB> {
+  using Base = ZdbSaga<Payment, DB>;
   using Base::db;
   using Type = ZuStringT<"payment">;
-  enum { NPhases = 5 };
+  static const ZdbSagaPhase phases[];
 
   Route::T route;                 // serialized; fixed before submission
   uint64_t paymentID;
 
-  ZdbSagaPhase(0, reservation, Insert) {
+  template <bool Fwd> void reservePayment(CompleteFn complete) {
     // Common reservation and its compensation.
     reserve<Fwd>(ZuMv(complete));
-    return {};
   }
 
-  ZdbSagaPhase(1, ledger, Update) {
+  template <bool Fwd> void debit(CompleteFn complete) {
     if (route != Route::Internal) {
       this->skip(ZuMv(complete));
-      return {};
+      return;
     }
     debitLedger<Fwd>(ZuMv(complete));
-    return {};
   }
 
-  ZdbSagaPhase(2, ledger, Update) {
+  template <bool Fwd> void credit(CompleteFn complete) {
     if (route != Route::Internal) {
       this->skip(ZuMv(complete));
-      return {};
+      return;
     }
     creditLedger<Fwd>(ZuMv(complete));
-    return {};
   }
 
-  ZdbSagaPhase(3, settlement, Insert) {
+  template <bool Fwd> void settle(CompleteFn complete) {
     if (route != Route::External) {
       this->skip(ZuMv(complete));
-      return {};
+      return;
     }
     settleExternally<Fwd>(ZuMv(complete));
-    return {};
   }
 
-  ZdbSagaPhase(4, payment, Update) {
-    ZuAssert(Fwd);
+  void finish(CompleteFn complete) {
     finalize(ZuMv(complete));      // branch convergence
-    return {};
   }
+};
+
+constexpr ZdbSagaPhase Payment::phases[] = {
+  ZdbSagaPhase(reservation, Insert, ZdbSagaBoth(reservePayment)),
+  ZdbSagaPhase(ledger, Update, ZdbSagaBoth(debit)),
+  ZdbSagaPhase(ledger, Update, ZdbSagaBoth(credit)),
+  ZdbSagaPhase(settlement, Insert, ZdbSagaBoth(settle)),
+  ZdbSagaPhase(payment, Update, ZdbSagaFn(finish))
 };
 ```
 
@@ -505,8 +487,8 @@ For `Route::Internal`, step 3 has no intent and is absent from rollback. For
 `Route::External`, steps 1 and 2 have no intents and are absent from rollback.
 On recovery the serialized `route` selects the same lane, recorded operations
 replay through their normal wrappers, and untaken operations call `skip` again.
-Every declared step still belongs to the saga catalog, regardless of which
-routes use it; keep its step number, table ID, and operation stable while
+Every declared phase belongs to the saga catalog, regardless of which
+routes use it. Keep its phase number, table ID, and operation stable while
 outstanding sagas may exist.
 
 The wrapper suppresses the application lambda on null: null insert/update
@@ -540,7 +522,7 @@ throw across the callback boundary.
 Call `complete(bool(row->commit()))` after the mutation, as the final use of the
 definition/continuation in that callback. Completion can advance execution and
 release ownership; do not access `this`, `saga`, or the moved completion afterward.
-Returning from the step operator only returns metadata; it does not finish a step.
+The phase remains pending until its completion callback runs.
 
 Do not report forward false after a committed effect that still needs undoing.
 Abort uncommitted mutations or finish your own cleanup first. Keep compensation
@@ -560,7 +542,7 @@ throughout.
 ### Submission and terminal outcome
 
 ```c++
-ZmRef<ZdbAnySaga<DB>> request =
+ZmRef<ZdbAnySaga> request =
   new BalanceTransfer{transferID, fromID, toID, amount};
 ZuTime deadline = Zm::now(30); // absolute time, 30 seconds from now
 bool queued = db->saga(shard, sagaID, ZuMv(request),

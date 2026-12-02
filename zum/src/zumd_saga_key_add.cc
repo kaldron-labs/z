@@ -31,7 +31,7 @@ friend inline ZuStringT<"Zum.KeyAddSaga"> ZmHeapID(KeyAddSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"keyAdd.v1">;
-  enum { NPhases = 3 };
+  static const ZdbSagaPhase phases[];
 
   SignKey before;
   SignKey values;
@@ -43,36 +43,33 @@ friend inline ZuStringT<"Zum.KeyAddSaga"> ZmHeapID(KeyAddSaga *);
   ZumAPI unsigned validate() const;
   ZumAPI SignKey result() const;
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.sign_key, Insert) {
+  template <bool Fwd> void insertSignKey(CompleteFn complete) {
     if constexpr (Fwd)
-      if (auto code = validate()) { setError(code); complete(false); return {}; }
+      if (auto code = validate()) { setError(code); complete(false); return; }
     auto table = db()->signKeys;
     table->run(0, [this, table, complete = ZuMv(complete)]() mutable {
       if constexpr (Fwd) {
 	ZdbRowRef<SignKey> row = new ZdbRow<SignKey>{table, ZdbShard{0}};
 	this->insert(table, ZuMv(row), ZuMv(complete),
-	  [this](ZdbRow<SignKey> *row, auto &&complete) mutable {
+	  [this](ZdbRow<SignKey> *row, CompleteFn &&complete) mutable {
 	    new (row->ptr()) SignKey{result()};
 	    complete(row->commit());
 	  });
       } else {
 	this->template findDel<0>(table, 0, ZuFwdTuple(values.id), ZuMv(complete),
-	  [](ZdbRow<SignKey> *row, auto &&complete) mutable {
+	  [](ZdbRow<SignKey> *row, CompleteFn &&complete) mutable {
 	    complete(!row || row->commit());
 	  });
       }
     });
-    return {};
   }
-  ZdbSagaPhase(2, zum.request, Update) {
+  void finish(CompleteFn complete) {
     StringVec ids;
     ids.push(values.id);
-    requestComplete(this, request, ZuMv(ids), updated, ZuMv(complete));
-    return {};
+    requestComplete(this, db()->requests, request, ZuMv(ids), updated, ZuMv(complete));
   }
 
   KeyAddSaga() = default;
@@ -89,6 +86,12 @@ friend inline ZuStringT<"Zum.KeyAddSaga"> ZmHeapID(KeyAddSaga *);
   ZmRef<AdminEditResult<SignKey>> response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~KeyAddSaga() override;
+};
+
+constexpr ZdbSagaPhase KeyAddSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.sign_key, Insert, ZdbSagaBoth(insertSignKey)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (KeyAddSaga, FB),
@@ -122,8 +125,6 @@ SignKey KeyAddSaga::result() const
   item.created = item.updated = updated;
   return item;
 }
-
-ZuAssert((Zdb_::SagaDefValid<KeyAddSaga>{}));
 
 KeyAddSaga::~KeyAddSaga() = default;
 

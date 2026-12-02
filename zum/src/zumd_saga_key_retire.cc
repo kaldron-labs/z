@@ -30,7 +30,7 @@ friend inline ZuStringT<"Zum.KeyRetireSaga"> ZmHeapID(KeyRetireSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"keyRetire.v1">;
-  enum { NPhases = 3 };
+  static const ZdbSagaPhase phases[];
 
   SignKey before;
   String ifMatch;
@@ -42,14 +42,13 @@ friend inline ZuStringT<"Zum.KeyRetireSaga"> ZmHeapID(KeyRetireSaga *);
   bool unchanged() const { return false; }
   ZumAPI unsigned recordError(const SignKey &) const;
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.sign_key, Update) {
+  template <bool Fwd> void updateSignKey(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0, ZuSeq<1, 2>>(db()->signKeys, 0, ZuFwdTuple(before.id),
-	ZuMv(complete), [this](ZdbRow<SignKey> *row, auto &&complete) mutable {
+	ZuMv(complete), [this](ZdbRow<SignKey> *row, CompleteFn &&complete) mutable {
 	  if (!row) { setError(404); complete(!Fwd); return; }
 	  if constexpr (Fwd) {
 	    if (auto code = recordError(row->data())) {
@@ -68,11 +67,9 @@ friend inline ZuStringT<"Zum.KeyRetireSaga"> ZmHeapID(KeyRetireSaga *);
 	  complete(row->commit());
 	});
     });
-    return {};
   }
-  ZdbSagaPhase(2, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete));
-    return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   KeyRetireSaga() = default;
@@ -89,6 +86,12 @@ friend inline ZuStringT<"Zum.KeyRetireSaga"> ZmHeapID(KeyRetireSaga *);
   ZmRef<AdminEditResult<SignKey>> response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~KeyRetireSaga() override;
+};
+
+constexpr ZdbSagaPhase KeyRetireSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.sign_key, Update, ZdbSagaBoth(updateSignKey)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (KeyRetireSaga, FB),
@@ -108,8 +111,6 @@ unsigned KeyRetireSaga::recordError(const SignKey &item) const
   return !before.version || before.version == UINT64_MAX ||
     item.state == State::Revoked || item.state == State::Consumed ? 409 : 0;
 }
-
-ZuAssert((Zdb_::SagaDefValid<KeyRetireSaga>{}));
 
 KeyRetireSaga::~KeyRetireSaga() = default;
 

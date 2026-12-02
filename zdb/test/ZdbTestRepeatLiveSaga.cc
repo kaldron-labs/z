@@ -16,20 +16,20 @@ friend inline ZuStringT<"Zdb.Test.RepeatLiveSaga"> ZmHeapID(RepeatLiveSaga *);
   using Base = ZdbSaga<RepeatLiveSaga, LiveDB>;
   using Base::db;
   using Type = ZuStringT<"repeatLiveSaga">;
-  enum { NPhases = 3 };
+  static const ZdbSagaPhase phases[];
 
   uint64_t orderID;
-  uint64_t repeatCnt;
+  uint64_t count;
 
-  template <unsigned Phase, bool Fwd, typename Complete>
-  void begin(Complete &&complete) {
+  template <unsigned Phase, bool Fwd>
+  void begin(CompleteFn complete) {
     db()->deadline = this->deadline();
     ++db()->runs;
     db()->dirs.push(Fwd ? int(this->step()) + 1 : -int(this->step()) - 1);
     if (db()->trace) db()->trace(Trace::Next, Phase);
     if constexpr (Fwd)
       if (Phase == db()->skipStep) {
-	this->skip(ZuFwd<Complete>(complete));
+	this->skip(ZuMv(complete));
 	return;
       }
     if constexpr (Fwd)
@@ -73,11 +73,11 @@ friend inline ZuStringT<"Zdb.Test.RepeatLiveSaga"> ZmHeapID(RepeatLiveSaga *);
       });
       return;
     }
-    effect<Fwd>(ZuFwd<Complete>(complete), ZuUnsigned<Phase>{});
+    effect<Fwd>(ZuMv(complete), ZuUnsigned<Phase>{});
   }
 
-  template <bool Fwd, typename Complete>
-  void effect(Complete &&complete,
+  template <bool Fwd>
+  void effect(CompleteFn complete,
       ZuUnsigned<0>) {
 	db()->orders->run(0, [
 	  this, complete = ZuMv(complete)
@@ -86,7 +86,7 @@ friend inline ZuStringT<"Zdb.Test.RepeatLiveSaga"> ZmHeapID(RepeatLiveSaga *);
 	  ZdbRowRef<Order> order =
 	    new ZdbRow<Order>{db()->orders, ZdbShard{0}};
 	  this->insert(db()->orders, ZuMv(order), ZuMv(complete),
-	  [this](ZdbRow<Order> *row, auto &&complete) mutable {
+	  [this](ZdbRow<Order> *row, CompleteFn &&complete) mutable {
 	    ++db()->inserts;
 	    if (db()->trace) db()->trace(Trace::Enter, 0);
 	    new (row->ptr()) Order{
@@ -98,7 +98,7 @@ friend inline ZuStringT<"Zdb.Test.RepeatLiveSaga"> ZmHeapID(RepeatLiveSaga *);
 	  });
 	} else {
 	  this->template findDel<0>(db()->orders, 0, ZuFwdTuple("IBM", orderID),
-	    ZuMv(complete), [this](ZdbRow<Order> *row, auto &&complete) mutable {
+	    ZuMv(complete), [this](ZdbRow<Order> *row, CompleteFn &&complete) mutable {
 	      if (db()->failReverse) {
 		auto failed = db()->reverseFailed;
 		complete(false);
@@ -111,13 +111,13 @@ friend inline ZuStringT<"Zdb.Test.RepeatLiveSaga"> ZmHeapID(RepeatLiveSaga *);
 	});
   }
 
-  template <bool Fwd, typename Complete>
-  void effect(Complete &&complete,
+  template <bool Fwd>
+  void effect(CompleteFn complete,
       ZuUnsigned<1>) {
 	db()->orders->run(0, [
 	  this, complete = ZuMv(complete)
 	]() mutable {
-	auto fn = [this](ZdbRow<Order> *row, auto &&complete) mutable {
+	auto fn = [this](ZdbRow<Order> *row, CompleteFn &&complete) mutable {
 	  ++db()->updates;
 	  if (db()->trace) db()->trace(Trace::Enter, 1);
 	  row->data().seqNo = Fwd ? this->iteration() + 1 : this->iteration();
@@ -134,8 +134,8 @@ friend inline ZuStringT<"Zdb.Test.RepeatLiveSaga"> ZmHeapID(RepeatLiveSaga *);
 	});
   }
 
-  template <bool Fwd, typename Complete>
-  void effect(Complete &&complete,
+  template <bool Fwd>
+  void effect(CompleteFn complete,
       ZuUnsigned<2>) {
 	ZuAssert(Fwd);
 	db()->orders->run(0, [
@@ -152,7 +152,7 @@ friend inline ZuStringT<"Zdb.Test.RepeatLiveSaga"> ZmHeapID(RepeatLiveSaga *);
 	  }
 	  complete(ok);
 	};
-	auto fn = [this](ZdbRow<Order> *row, auto &&complete) mutable {
+	auto fn = [this](ZdbRow<Order> *row, CompleteFn &&complete) mutable {
 	  ++db()->deletes;
 	  if (db()->trace) db()->trace(Trace::Enter, 2);
 	  if (!row->commit()) { complete(false); return; }
@@ -168,33 +168,37 @@ friend inline ZuStringT<"Zdb.Test.RepeatLiveSaga"> ZmHeapID(RepeatLiveSaga *);
 	});
   }
 
-  ZdbSagaPhase(0, o, Insert) {
-    begin<Phase, Fwd>(ZuMv(complete));
-    return {};
+  template <bool Fwd> void insertOrder(CompleteFn complete) {
+    begin<0, Fwd>(ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(1, o, Update, repeatCnt) {
-    begin<Phase, Fwd>(ZuMv(complete));
-    return {};
-  }
-  ZdbSagaPhase(2, o, Delete) {
-    begin<Phase, Fwd>(ZuMv(complete));
-    return {};
+  void finish(CompleteFn complete) {
+    begin<2, true>(ZuMv(complete));
   }
 
-  RepeatLiveSaga(uint64_t orderID_, uint64_t repeatCnt_) :
-    orderID{orderID_}, repeatCnt{repeatCnt_} { }
+  RepeatLiveSaga(uint64_t orderID_, uint64_t count_) :
+    orderID{orderID_}, count{count_} { }
+};
+
+constexpr ZdbSagaPhase RepeatLiveSaga::phases[] = {
+  ZdbSagaPhase(o, Insert, ZdbSagaBoth(insertOrder)),
+  ZdbSagaRepeatPhase(o, Update, saga.count,
+    [](ZdbAnySaga *base, CompleteFn complete) {
+      static_cast<Self *>(base)->begin<1, true>(ZuMv(complete));
+    },
+    [](ZdbAnySaga *base, CompleteFn complete) {
+      static_cast<Self *>(base)->begin<1, false>(ZuMv(complete));
+    }),
+  ZdbSagaPhase(o, Delete, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (RepeatLiveSaga, FB),
   (orderID, (Ctor<0>),		UInt64),
-  (repeatCnt, (Ctor<1>),		UInt64));
+  (count, (Ctor<1>),		UInt64));
 Zfb::AsTable<"zdbtest.fbs.RepeatLiveSaga"> Zfb_Fmt(RepeatLiveSaga *);
 
-ZuAssert((Zdb_::SagaDefValid<RepeatLiveSaga>{}));
-
-ZmRef<ZdbAnySaga<LiveDB>>
-repeatLiveSaga(uint64_t orderID_, uint64_t repeatCnt_) {
-  return new RepeatLiveSaga{orderID_, repeatCnt_};
+ZmRef<ZdbAnySaga>
+repeatLiveSaga(uint64_t orderID_, uint64_t count_) {
+  return new RepeatLiveSaga{orderID_, count_};
 }
 
 Zdb_::SagaDef repeatLiveSagaDef() {

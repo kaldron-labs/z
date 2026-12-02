@@ -15,22 +15,26 @@ friend inline ZuStringT<"Zdb.Test.ChangedSaga"> ZmHeapID(ChangedSaga *);
 
   using Base = ZdbSaga<ChangedSaga, LiveDB>;
   using Type = ZuStringT<"liveSaga">;
-  enum { NPhases = 3 };
+  static const ZdbSagaPhase phases[];
   uint64_t orderID;
-  ZdbSagaPhase(0, o, Insert) { return {}; }
-  ZdbSagaPhase(1, o, Delete) { return {}; }
-  ZdbSagaPhase(2, o, Delete) { return {}; }
+  template <bool Fwd> void insertOrder(CompleteFn) { }
+  template <bool Fwd> void deleteOrder(CompleteFn) { }
+  void finish(CompleteFn) { }
 
   ChangedSaga(uint64_t orderID_) : orderID{ZuMv(orderID_)} { }
+};
+
+constexpr ZdbSagaPhase ChangedSaga::phases[] = {
+  ZdbSagaPhase(o, Insert, ZdbSagaBoth(insertOrder)),
+  ZdbSagaPhase(o, Delete, ZdbSagaBoth(deleteOrder)),
+  ZdbSagaPhase(o, Delete, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (ChangedSaga, FB),
   (orderID, (Ctor<0>),		UInt64));
 Zfb::AsTable<"zdbtest.fbs.ChangedSaga"> Zfb_Fmt(ChangedSaga *);
 
-ZuAssert((Zdb_::SagaDefValid<ChangedSaga>{}));
-
-ZmRef<ZdbAnySaga<LiveDB>> changedSaga(uint64_t orderID_) {
+ZmRef<ZdbAnySaga> changedSaga(uint64_t orderID_) {
   return new ChangedSaga{ZuMv(orderID_)};
 }
 

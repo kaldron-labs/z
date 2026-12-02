@@ -16,24 +16,25 @@ friend inline ZuStringT<"Zdb.Test.RequiredSaga"> ZmHeapID(RequiredSaga *);
   using Base = ZdbSaga<RequiredSaga, PayloadDB>;
   using Base::db;
   using Type = ZuStringT<"requiredSaga">;
-  enum { NPhases = 1 };
+  static const ZdbSagaPhase phases[];
   ZtString<> name;
 
-  ZdbSagaPhase(0, o, Update) {
+  void finish(CompleteFn complete) {
     ++db()->runs;
     complete(false);
-    return {};
   }
 
   RequiredSaga(ZuCSpan name_) : name{ZuMv(name_)} { }
 };
 
+constexpr ZdbSagaPhase RequiredSaga::phases[] = {
+  ZdbSagaPhase(o, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (RequiredSaga, FB), (name, (Ctor<0>, Required), String));
 Zfb::AsTable<"zdbtest.fbs.RequiredSaga"> Zfb_Fmt(RequiredSaga *);
 
-ZuAssert((Zdb_::SagaDefValid<RequiredSaga>{}));
-
-ZmRef<ZdbAnySaga<PayloadDB>> requiredSaga(const char * name_) {
+ZmRef<ZdbAnySaga> requiredSaga(const char * name_) {
   return new RequiredSaga{ZuMv(name_)};
 }
 

@@ -30,7 +30,7 @@ friend inline ZuStringT<"Zum.UserInviteSaga"> ZmHeapID(UserInviteSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"userInvite.v2">;
-  enum { NPhases = 8 };
+  static const ZdbSagaPhase phases[];
 
   User before;
   User values;
@@ -50,7 +50,7 @@ friend inline ZuStringT<"Zum.UserInviteSaga"> ZmHeapID(UserInviteSaga *);
     auto users = db()->users;
     users->run(0, [this, users, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(users, 0, ZuFwdTuple(external.id), ZuMv(complete),
-        [this](ZdbRow<User> *row, auto &&complete) mutable {
+        [this](ZdbRow<User> *row, CompleteFn &&complete) mutable {
           if (!row) { setError(409); complete(!Fwd); return; }
           auto &item = row->data();
           if constexpr (Release) {
@@ -73,15 +73,13 @@ friend inline ZuStringT<"Zum.UserInviteSaga"> ZmHeapID(UserInviteSaga *);
     });
   }
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.user, Insert) {
+  template <bool Fwd> void insertUser(CompleteFn complete) {
     recordPut<Fwd, true>(this, db()->users, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(2, zum.grant, Insert) {
+  template <bool Fwd> void insertGrant(CompleteFn complete) {
     auto table = db()->grants;
     table->run(0, [this, table, complete = ZuMv(complete)]() mutable {
       if constexpr (Fwd) {
@@ -89,7 +87,8 @@ friend inline ZuStringT<"Zum.UserInviteSaga"> ZmHeapID(UserInviteSaga *);
 	  [this, table, complete = ZuMv(complete)](ZdbRowRef<Grant> existing) mutable {
 	    ZdbRowRef<Grant> row = new ZdbRow<Grant>{table, ZdbShard{0}};
 	    this->insert(table, ZuMv(row), ZuMv(complete),
-	      [this, duplicate = bool(existing)](ZdbRow<Grant> *row, auto &&complete) mutable {
+	      [this, duplicate = bool(existing)](
+	          ZdbRow<Grant> *row, CompleteFn &&complete) mutable {
 		new (row->ptr()) Grant{grant};
 		if (duplicate) { setError(409); complete(false); return; }
 		row->data().owner = this->id();
@@ -98,42 +97,36 @@ friend inline ZuStringT<"Zum.UserInviteSaga"> ZmHeapID(UserInviteSaga *);
 	  });
       } else {
 	this->template findDel<0>(table, 0, ZuFwdTuple(grant.id), ZuMv(complete),
-	  [](ZdbRow<Grant> *row, auto &&complete) mutable {
+	  [](ZdbRow<Grant> *row, CompleteFn &&complete) mutable {
 	    complete(!row || row->commit());
 	  });
       }
     });
-    return {};
   }
-  ZdbSagaPhase(3, zum.user, Update) {
+  template <bool Fwd> void invalidateUser(CompleteFn complete) {
     invalidate<Fwd, false>(ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(4, zum.user, Update) {
+  template <bool Fwd> void releaseInvalidation(CompleteFn complete) {
     invalidate<Fwd, true>(ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(5, zum.user, Update) {
+  template <bool Fwd> void releaseUser(CompleteFn complete) {
     appEditRelease<Fwd>(this, db()->users, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(6, zum.grant, Update) {
+  template <bool Fwd> void updateGrant(CompleteFn complete) {
     auto table = db()->grants;
     table->run(0, [this, table, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(table, 0, ZuFwdTuple(grant.id), ZuMv(complete),
-	[this](ZdbRow<Grant> *row, auto &&complete) mutable {
+	[this](ZdbRow<Grant> *row, CompleteFn &&complete) mutable {
 	  if (!row) { complete(!Fwd); return; }
 	  row->data().owner = Fwd ? uint128_t{0} : this->id();
 	  complete(row->commit());
 	});
     });
-    return {};
   }
-  ZdbSagaPhase(7, zum.request, Update) {
+  void finish(CompleteFn complete) {
     StringVec ids;
     ids.push(String{} << values.id);
-    requestComplete(this, request, ZuMv(ids), updated, ZuMv(complete));
-    return {};
+    requestComplete(this, db()->requests, request, ZuMv(ids), updated, ZuMv(complete));
   }
 
   UserInviteSaga() = default;
@@ -152,6 +145,17 @@ friend inline ZuStringT<"Zum.UserInviteSaga"> ZmHeapID(UserInviteSaga *);
   ZmRef<AdminEditResult<User>> response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~UserInviteSaga() override;
+};
+
+constexpr ZdbSagaPhase UserInviteSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.user, Insert, ZdbSagaBoth(insertUser)),
+  ZdbSagaPhase(zum.grant, Insert, ZdbSagaBoth(insertGrant)),
+  ZdbSagaPhase(zum.user, Update, ZdbSagaBoth(invalidateUser)),
+  ZdbSagaPhase(zum.user, Update, ZdbSagaBoth(releaseInvalidation)),
+  ZdbSagaPhase(zum.user, Update, ZdbSagaBoth(releaseUser)),
+  ZdbSagaPhase(zum.grant, Update, ZdbSagaBoth(updateGrant)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (UserInviteSaga, FB),
@@ -182,8 +186,6 @@ void UserInviteSaga::validate(Zdb_::SagaCompleteFn complete)
   if (before.version) { setError(409); complete(false); return; }
   complete(true);
 }
-
-ZuAssert((Zdb_::SagaDefValid<UserInviteSaga>{}));
 
 UserInviteSaga::~UserInviteSaga() = default;
 

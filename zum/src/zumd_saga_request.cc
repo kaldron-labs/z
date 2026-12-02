@@ -10,13 +10,13 @@ namespace Zum {
 
 template <bool Fwd>
 void requestInsert(
-  ZdbAnySaga<DB> *saga, const IdemRequest &request, Zdb_::SagaCompleteFn complete)
+  ZdbAnySaga *saga, IdemRequestTable *table,
+  const IdemRequest &request, Zdb_::SagaCompleteFn complete)
 {
   if (!request.idempotence) {
     saga->skip(ZuMv(complete));
     return;
   }
-  auto table = saga->db()->requests;
   table->run(0, [saga, &request, table, complete = ZuMv(complete)]() mutable {
     if constexpr (Fwd) {
       ZdbRowRef<IdemRequest> row =
@@ -40,19 +40,18 @@ void requestInsert(
 }
 
 template void requestInsert<true>(
-  ZdbAnySaga<DB> *, const IdemRequest &, Zdb_::SagaCompleteFn);
+  ZdbAnySaga *, IdemRequestTable *, const IdemRequest &, Zdb_::SagaCompleteFn);
 template void requestInsert<false>(
-  ZdbAnySaga<DB> *, const IdemRequest &, Zdb_::SagaCompleteFn);
+  ZdbAnySaga *, IdemRequestTable *, const IdemRequest &, Zdb_::SagaCompleteFn);
 
 void requestComplete(
-  ZdbAnySaga<DB> *saga, const IdemRequest &request, StringVec ids,
-  int64_t updated, Zdb_::SagaCompleteFn complete)
+  ZdbAnySaga *saga, IdemRequestTable *table, const IdemRequest &request,
+  StringVec ids, int64_t updated, Zdb_::SagaCompleteFn complete)
 {
   if (!request.idempotence) {
     saga->skip(ZuMv(complete));
     return;
   }
-  auto table = saga->db()->requests;
   table->run(0, [saga, &request, table, ids = ZuMv(ids), updated,
       complete = ZuMv(complete)]() mutable {
     saga->findUpd<0>(table, 0,

@@ -29,7 +29,7 @@ friend inline ZuStringT<"Zum.AppActionAddSaga"> ZmHeapID(AppActionAddSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"appActionAdd.v2">;
-  enum { NPhases = 6 };
+  static const ZdbSagaPhase phases[];
 
   AppID		appID = 0;
   ActionID	actionID = 0;
@@ -41,18 +41,17 @@ friend inline ZuStringT<"Zum.AppActionAddSaga"> ZmHeapID(AppActionAddSaga *);
   int64_t	oldUpdated = 0;
   IdemRequest request;
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
 
-  ZdbSagaPhase(1, zum.app, Update) {
+  template <bool Fwd> void updateApp(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       db()->apps->template find<0>(0, ZuFwdTuple(appID),
 	[this, complete = ZuMv(complete)](ZdbRowRef<App> row) mutable {
 	  if (!row) { complete(!Fwd); return; }
 	  this->update(db()->apps, ZuMv(row), ZuMv(complete),
-	    [this](ZdbRow<App> *row, auto &&complete) mutable {
+	    [this](ZdbRow<App> *row, CompleteFn &&complete) mutable {
 	if constexpr (Fwd) {
 	  if (!appID || !name || created <= 0 || row->data().owner ||
 	      row->data().state != State::Active ||
@@ -89,10 +88,9 @@ friend inline ZuStringT<"Zum.AppActionAddSaga"> ZmHeapID(AppActionAddSaga *);
 	  });
       });
     });
-    return {};
   }
 
-  ZdbSagaPhase(2, zum.action, Insert) {
+  template <bool Fwd> void insertAction(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       if constexpr (Fwd) {
 	// Name uniqueness is a business constraint. Apply it only when Zdb
@@ -104,7 +102,7 @@ friend inline ZuStringT<"Zum.AppActionAddSaga"> ZmHeapID(AppActionAddSaga *);
 	    new ZdbRow<Action>{db()->actions, ZdbShard{0}};
 	  this->insert(db()->actions, ZuMv(row), ZuMv(complete),
 	    [this, duplicate = bool(existing)](ZdbRow<Action> *row,
-		auto &&complete) mutable {
+		CompleteFn &&complete) mutable {
 	      new (row->ptr()) Action{.appID = appID, .id = actionID,
 		.name = name, .label = label, .state = State::Active,
 		.origin = Origin::Custom, .version = 1,
@@ -116,7 +114,7 @@ friend inline ZuStringT<"Zum.AppActionAddSaga"> ZmHeapID(AppActionAddSaga *);
       } else {
 	this->template findDel<0>(db()->actions, 0,
 	  ZuFwdTuple(appID, actionID), ZuMv(complete),
-	  [this](ZdbRow<Action> *row, auto &&complete) mutable {
+	  [this](ZdbRow<Action> *row, CompleteFn &&complete) mutable {
 	    if (!row || row->data().owner != this->id()) {
 	      complete(true);
 	      return;
@@ -125,14 +123,13 @@ friend inline ZuStringT<"Zum.AppActionAddSaga"> ZmHeapID(AppActionAddSaga *);
 	  });
       }
     });
-    return {};
   }
 
-  ZdbSagaPhase(3, zum.action, Update) {
+  template <bool Fwd> void updateAction(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->actions, 0,
 	ZuFwdTuple(appID, actionID), ZuMv(complete),
-	[this](ZdbRow<Action> *row, auto &&complete) mutable {
+	[this](ZdbRow<Action> *row, CompleteFn &&complete) mutable {
 	  if (!row || row->data().name != name ||
 	      row->data().origin != Origin::Custom ||
 	      row->data().state != State::Active ||
@@ -145,14 +142,13 @@ friend inline ZuStringT<"Zum.AppActionAddSaga"> ZmHeapID(AppActionAddSaga *);
 	  complete(row->commit());
 	});
     });
-    return {};
   }
 
-  ZdbSagaPhase(4, zum.app, Update) {
+  template <bool Fwd> void releaseApp(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->apps, 0, ZuFwdTuple(appID),
 	ZuMv(complete), [this](ZdbRow<App> *row,
-	    auto &&complete) mutable {
+	    CompleteFn &&complete) mutable {
 	if (!row || row->data().state != State::Active ||
 	    row->data().nextActionID != actionID + 1 ||
 	    row->data().version != oldAppVersion + 1 ||
@@ -166,13 +162,11 @@ friend inline ZuStringT<"Zum.AppActionAddSaga"> ZmHeapID(AppActionAddSaga *);
 	complete(row->commit());
       });
     });
-    return {};
   }
-  ZdbSagaPhase(5, zum.request, Update) {
+  void finish(CompleteFn complete) {
     StringVec ids;
     ids.push(String{} << actionID);
-    requestComplete(this, request, ZuMv(ids), created, ZuMv(complete));
-    return {};
+    requestComplete(this, db()->requests, request, ZuMv(ids), created, ZuMv(complete));
   }
 
   AppActionAddSaga() = default;
@@ -192,6 +186,15 @@ friend inline ZuStringT<"Zum.AppActionAddSaga"> ZmHeapID(AppActionAddSaga *);
   ~AppActionAddSaga() override;
 };
 
+constexpr ZdbSagaPhase AppActionAddSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(updateApp)),
+  ZdbSagaPhase(zum.action, Insert, ZdbSagaBoth(insertAction)),
+  ZdbSagaPhase(zum.action, Update, ZdbSagaBoth(updateAction)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(releaseApp)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (AppActionAddSaga, FB),
   (appID,		(Ctor<0>),	UInt64),
   (actionID,		(Ctor<1>),	UInt32),
@@ -203,8 +206,6 @@ ZfStruct(, (AppActionAddSaga, FB),
   (oldUpdated,		(Ctor<7>),	Int64),
   (request,		(Ctor<8>),	UDT));
 Zfb::AsTable<"Zum.fbs.AppActionAdd"> Zfb_Fmt(AppActionAddSaga *);
-
-ZuAssert((Zdb_::SagaDefValid<AppActionAddSaga>{}));
 
 AppActionAddSaga::~AppActionAddSaga() = default;
 

@@ -16,28 +16,29 @@ friend inline ZuStringT<"Zdb.Test.PayloadSaga"> ZmHeapID(PayloadSaga *);
   using Base = ZdbSaga<PayloadSaga, PayloadDB>;
   using Base::db;
   using Type = ZuStringT<"payloadSagaWithATypeNameThatExceedsBuiltinStringStorage">;
-  enum { NPhases = 1 };
+  static const ZdbSagaPhase phases[];
 
   Zdb_::SagaPayload data;
 
-  ZdbSagaPhase(0, o, Update) {
+  void finish(CompleteFn complete) {
     if (db()) {
       db()->complete = ZuMv(complete);
       db()->entered.post();
     }
-    return {};
   }
 
   PayloadSaga(Zdb_::SagaPayload data_) : data{ZuMv(data_)} { }
+};
+
+constexpr ZdbSagaPhase PayloadSaga::phases[] = {
+  ZdbSagaPhase(o, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (PayloadSaga, FB),
   (data, (Ctor<0>),	Bytes));
 Zfb::AsTable<"zdbtest.fbs.PayloadSaga"> Zfb_Fmt(PayloadSaga *);
 
-ZuAssert((Zdb_::SagaDefValid<PayloadSaga>{}));
-
-ZmRef<ZdbAnySaga<PayloadDB>> payloadSaga(Zdb_::SagaPayload data_) {
+ZmRef<ZdbAnySaga> payloadSaga(Zdb_::SagaPayload data_) {
   return new PayloadSaga{ZuMv(data_)};
 }
 

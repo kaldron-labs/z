@@ -42,8 +42,6 @@ ZfStruct(, (PolicyLarge, FB),
 PolicyTable<PolicyLarge> *ZdbTableType(PolicyLarge *);
 Zfb::AsTable<"zdbtest.PolicyLarge"> Zfb_Fmt(PolicyLarge *);
 
-using PauseFn = ZmFn<void(bool), ZmFnHeapID<"Zdb.Saga.Repl.Pause">>;
-
 struct PolicyDB : public Zdb {
   ZmSemaphore *up = nullptr;
 };
@@ -62,7 +60,7 @@ struct ReplDB : public ZdbSagaDB {
   unsigned	errors = 0;
   bool		failUpdate = false;
   bool		pauseReverse = false;
-  PauseFn	pausedComplete;
+  Zdb_::SagaCompleteFn pausedComplete;
 };
 
 struct LiveSaga : public ZmHeap<LiveSaga>, public ZdbSaga<LiveSaga, ReplDB> {
@@ -71,18 +69,18 @@ friend inline ZuStringT<"Zdb.Repl.LiveSaga"> ZmHeapID(LiveSaga *);
   using Base = ZdbSaga<LiveSaga, ReplDB>;
   using Base::db;
   using Type = ZuStringT<"replSaga">;
-  enum { NPhases = 2 };
+  static const ZdbSagaPhase phases[];
 
   uint64_t orderID;
 
-  ZdbSagaPhase(0, o, Insert) {
+  template <bool Fwd> void insertOrder(CompleteFn complete) {
     ++db()->runs;
 	db()->orders->run(0,
 	  [this, complete = ZuMv(complete)]() mutable {
 	if constexpr (Fwd) {
 	  ZdbRowRef<Order> order = new ZdbRow<Order>{db()->orders, 0};
 	  this->insert(db()->orders, ZuMv(order), ZuMv(complete),
-	  [this](ZdbRow<Order> *row, auto &&complete) mutable {
+	  [this](ZdbRow<Order> *row, CompleteFn &&complete) mutable {
 	    ++db()->inserts;
 	    new (row->ptr()) Order{
 	      "IBM", orderID, "FIX0", "repl", 0, Side::Buy, {100}, {7}};
@@ -90,10 +88,9 @@ friend inline ZuStringT<"Zdb.Repl.LiveSaga"> ZmHeapID(LiveSaga *);
 	  });
 	} else {
 	  this->template findDel<0>(db()->orders, 0, ZuFwdTuple("IBM", orderID),
-	    ZuMv(complete), [this](ZdbRow<Order> *row, auto &&complete) mutable {
+	    ZuMv(complete), [this](ZdbRow<Order> *row, CompleteFn &&complete) mutable {
 	      if (db()->pauseReverse) {
-		db()->pausedComplete = PauseFn{
-		  [complete = ZuMv(complete)](bool ok) mutable { complete(ok); }};
+		db()->pausedComplete = ZuMv(complete);
 		db()->paused->post();
 		return;
 	      }
@@ -101,30 +98,26 @@ friend inline ZuStringT<"Zdb.Repl.LiveSaga"> ZmHeapID(LiveSaga *);
 	    });
 	}
 	});
-	return {};
   }
 
-  ZdbSagaPhase(1, o, Update) {
-	ZuAssert(Fwd);
+  void finish(CompleteFn complete) {
 	++db()->runs;
 	db()->orders->run(0,
 	  [this, complete = ZuMv(complete)]() mutable {
 	this->template findUpd<0>(db()->orders, 0, ZuFwdTuple("IBM", orderID),
-	  ZuMv(complete), [this](ZdbRow<Order> *row, auto &&complete) mutable {
+	  ZuMv(complete), [this](ZdbRow<Order> *row, CompleteFn &&complete) mutable {
 	    ++db()->updates;
 	    if (db()->failUpdate) { complete(false); return; }
 	    ++row->data().qtys[0];
 	    bool ok = row->commit();
 	    if (db()->paused) {
-	      db()->pausedComplete = PauseFn{
-		[complete = ZuMv(complete)](bool ok) mutable { complete(ok); }};
+	      db()->pausedComplete = ZuMv(complete);
 	      db()->paused->post();
 	      return;
 	    }
 	    complete(ok);
 	  });
 	});
-	return {};
   }
 
   LiveSaga() = default;
@@ -132,14 +125,16 @@ friend inline ZuStringT<"Zdb.Repl.LiveSaga"> ZmHeapID(LiveSaga *);
 
 };
 
+constexpr ZdbSagaPhase LiveSaga::phases[] = {
+  ZdbSagaPhase(o, Insert, ZdbSagaBoth(insertOrder)),
+  ZdbSagaPhase(o, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (LiveSaga, FB),
   (orderID, (Ctor<0>),		UInt64));
 Zfb::AsTable<"zdbtest.fbs.LiveSaga"> Zfb_Fmt(LiveSaga *);
 
-ZuAssert((Zdb_::SagaDefValid<LiveSaga>{}));
-
 Zdb_::SagaDef liveSagaDef() { return LiveSaga::def(); }
-
 
 
 } // zdbtest
@@ -511,7 +506,7 @@ static void recovery(unsigned mode)
   });
   ZuCheck(standby);
 
-  ZmRef<ZdbAnySaga<zdbtest::ReplDB>> saga = new zdbtest::LiveSaga{42};
+  ZmRef<ZdbAnySaga> saga = new zdbtest::LiveSaga{42};
   bool admitted = ZmBlock<bool>{}([
       leader = leader.ptr(), saga = ZuMv(saga)](auto wake) mutable {
     leader->saga(0, 1, ZuMv(saga),

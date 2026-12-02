@@ -25,23 +25,23 @@ friend inline ZuStringT<"Zum.RefreshCleanupSaga"> ZmHeapID(RefreshCleanupSaga *)
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"refreshCleanup.v2">;
-  enum { NPhases = 2 };
+  static const ZdbSagaPhase phases[];
 
   RefreshDeleteVec refreshes;
   int64_t updated = 0;
   unsigned error = 0;
 
-  ZdbSagaRepeatPhase(0, zum.refresh, Delete, refreshes.length()) {
-    if constexpr (!Fwd) { complete(true); return {}; }
+  template <bool Fwd> void deleteRefresh(CompleteFn complete) {
+    if constexpr (!Fwd) { complete(true); return; }
     const auto &before = refreshes[iteration()];
     if (before.owner || updated <= 0 || before.expires > updated) {
-      error = 400; complete(false); return {};
+      error = 400; complete(false); return;
     }
     auto table = db()->refresh;
     table->run(0, [this, table, before, complete = ZuMv(complete)]() mutable {
       this->template findDel<0>(table, 0, ZuFwdTuple(before.id),
         ZuMv(complete), [this, before = ZuMv(before)](
-            ZdbRow<Refresh> *row, auto &&complete) mutable {
+            ZdbRow<Refresh> *row, CompleteFn &&complete) mutable {
           if (!row) { complete(true); return; }
           const auto &item = row->data();
           if (item.owner != before.owner || item.version != before.version ||
@@ -51,9 +51,8 @@ friend inline ZuStringT<"Zum.RefreshCleanupSaga"> ZmHeapID(RefreshCleanupSaga *)
           complete(row->commit());
         });
     });
-    return {};
   }
-  ZdbSagaPhase(1, zum.refresh, Update) { complete(true); return {}; }
+  void finish(CompleteFn complete) { complete(true); }
 
   RefreshCleanupSaga() = default;
   RefreshCleanupSaga(RefreshDeleteVec refreshes_, int64_t updated_) :
@@ -63,13 +62,16 @@ friend inline ZuStringT<"Zum.RefreshCleanupSaga"> ZmHeapID(RefreshCleanupSaga *)
   ~RefreshCleanupSaga() override;
 };
 
+constexpr ZdbSagaPhase RefreshCleanupSaga::phases[] = {
+  ZdbSagaRepeatPhase(zum.refresh, Delete, saga.refreshes.length(), ZdbSagaBoth(deleteRefresh)),
+  ZdbSagaPhase(zum.refresh, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (RefreshCleanupSaga, FB),
   (refreshes,	(Ctor<0>),	UDT),
   (updated,	(Ctor<1>),	Int64));
 Zfb::AsTable<"Zum.fbs.RefreshCleanup"> Zfb_Fmt(RefreshCleanupSaga *);
 
-
-ZuAssert((Zdb_::SagaDefValid<RefreshCleanupSaga>{}));
 
 RefreshCleanupSaga::~RefreshCleanupSaga() = default;
 

@@ -21,11 +21,8 @@
 #include <zof/ZuSeq.hh>
 #include <zof/ZuSpan.hh>
 #include <zof/ZuString.hh>
-#include <zof/ZuSwitch.hh>
 #include <zof/ZuTime.hh>
 #include <zof/ZuTuple.hh>
-#include <zof/ZuTL.hh>
-#include <zof/ZuUnroll.hh>
 
 #include <zof/ZmFn.hh>
 #include <zof/ZmHash.hh>
@@ -57,7 +54,6 @@
 namespace Zdb_ {
 
 class DB;
-class AnySaga__;
 struct SagaDriver;
 class SagaDB;
 struct SagaRec;
@@ -134,22 +130,22 @@ ZtEnumNS(ZdbAPI, SagaOp, int8_t,
   Delete);
 namespace SagaOp { Zfb::AsEnum<"Zdb_.fbs.SagaOp"> Zfb_Fmt(Map *); }
 
-struct SagaTypeStep {
+struct SagaTypePhase {
   SagaType	type;
   IDString	table;
-  uint32_t	step;
+  uint32_t	phase;
   SagaOp::T	op;
   bool		repeat = false;
 };
 
-ZfStruct(ZdbAPI, (SagaTypeStep, FB),
+ZfStruct(ZdbAPI, (SagaTypePhase, FB),
   (type,	(Ctor<0>, Keys<0>),		String),
-  (step,	(Ctor<2>, Keys<0>),		UInt32),
+  (phase,	(Ctor<2>, Keys<0>),		UInt32),
   (table,	(Ctor<1>),			String),
   (op,		(Ctor<3>, Enum<SagaOp::Map>),	Int8),
   (repeat,	(Ctor<4>),			Bool));
 
-Zfb::AsTable<"Zdb_.fbs.SagaTypeStep"> Zfb_Fmt(SagaTypeStep *);
+Zfb::AsTable<"Zdb_.fbs.SagaTypePhase"> Zfb_Fmt(SagaTypePhase *);
 
 ZuDerive(SagaRecoveryFn,
   (ZmFn<void(), ZmFnHeapID<"Zdb.Saga.RecoveryFn">>));
@@ -163,9 +159,34 @@ struct SagaCallbackValid<Fn, decltype(
   ZuDeclVal<ZuDecay<Fn> &>()(bool{}), void())> :
   public ZuIsConstructible<Fn, ZuDecay<Fn>> { };
 
-template <typename DB> struct AnySaga;
 struct SagaDef;
-template <typename Def> struct SagaLayout;
+struct SagaPhase;
+class AnySaga;
+
+// A cursor belongs to one payload. [m_begin, m_end) covers its current phase.
+class SagaPosition {
+friend AnySaga;
+
+public:
+  SagaPosition() = default;
+  auto saga() const { return m_saga; }
+  auto phase() const { return m_step < m_size ? m_phase : nullptr; }
+  unsigned size() const { return m_size; }
+  unsigned step() const { return m_step; }
+  unsigned iteration() const { return m_step - m_begin; }
+  ZdbAPI const SagaPhase *seek(unsigned);
+
+private:
+  SagaPosition(const AnySaga *, unsigned size);
+
+  const AnySaga		*m_saga = nullptr;
+  const SagaPhase	*m_phase = nullptr;
+  unsigned		m_size = 0;
+  unsigned		m_step = 0;
+  unsigned		m_begin = 0;
+  unsigned		m_end = 0;
+};
+
 template <typename KeyIDs, typename Impl, typename Call>
 struct SagaFindUpdate;
 template <typename Impl, typename Call>
@@ -180,7 +201,25 @@ namespace SagaState {
   };
 }
 
-class AnySaga__ : public ZmPolymorph {
+struct SagaIndex : public ZmPolymorph {
+  SagaKey key;
+};
+
+ZmListDerive(SagaList, SagaIndex,
+  ZmListNode<SagaIndex, ZmListShadow<>>);
+
+inline const SagaKey &SagaKeyAxor(const SagaIndex &saga) {
+  return saga.key;
+}
+
+ZmHashDerive(SagaHash, SagaList::Node,
+  (ZmHashNode<SagaList::Node,
+    ZmHashKey<SagaKeyAxor, ZmHashHeapID<"">>>));
+
+template <typename Row>
+ZuDerive(SagaRowFn, (ZmFn<void(Row *)>));
+
+class AnySaga : public SagaHash::Node {
 friend DB;
 friend SagaDriver;
 friend class SagaDB;
@@ -189,12 +228,12 @@ template <typename, typename> friend struct SagaFindDelete;
 
 public:
   DB *db() const { return m_db; }
-  virtual ZuCSpan type() const = 0;
-  const SagaKey &key() const { return m_key; }
-  SagaID id() const { return m_key.template p<1>(); }
+  virtual const SagaDef &definition() const = 0;
+  ZuCSpan type() const;
+  SagaID id() const { return key().p<1>(); }
   Shard shard() const { return m_shard; }
-  uint32_t step() const { return m_step; }
-  uint32_t iteration() const { return m_iteration; }
+  uint32_t step() const { return m_position.step(); }
+  uint32_t iteration() const { return m_position.iteration(); }
   uint64_t epoch() const { return m_epoch; }
   ZuTime deadline() const { return m_deadline; }
   const SagaShards &shards() const { return m_shards; }
@@ -202,59 +241,54 @@ public:
   void stepShard(unsigned i, Shard v) { m_shards[i] = v; }
 
 protected:
-  AnySaga__() = default;
-  void iteration(uint32_t v) { m_iteration = v; }
+  AnySaga() = default;
 
 private:
   void init_(
-      DB *db, SagaKey key, Shard shard, uint64_t epoch,
+      DB *db, AnyTable *const *phaseTables, SagaKey key, Shard shard, uint64_t epoch,
       unsigned stepCount, ZuTime deadline) {
     m_db = db;
-    m_key = ZuMv(key);
+    m_phaseTables = phaseTables;
+    SagaIndex::key = ZuMv(key);
     m_shards.length(stepCount, false);
     memset(m_shards.data(), 0xff, stepCount * sizeof(Shard));
     m_epoch = epoch;
     m_shard = shard;
-    m_step = 0;
-    m_iteration = 0;
+    m_position = {this, stepCount};
     m_deadline = deadline;
     m_fwd = true;
     m_rec = nullptr;
   }
 
-  void step(uint32_t v) { m_step = v; }
-  void stepInc() { ++m_step; }
-  void stepDec() { --m_step; }
+  auto phase() const { return m_position.phase(); }
+  AnyTable *phaseTable(const SagaPhase *) const;
+  void step(uint32_t v) { m_position.seek(v); }
+  void stepInc() { step(step() + 1); }
+  void stepDec() { step(step() - 1); }
   bool fwd() const { return m_fwd; }
   void fwd(bool v) { m_fwd = v; }
   SagaRec *rec() const { return m_rec; }
   void rec(SagaRec *v) { m_rec = v; }
 
 public:
-  virtual unsigned nPhases() const = 0;
-  virtual bool phaseDef(unsigned, SagaTypeStep &) const = 0;
   virtual int save(SagaPayload &) const = 0;
-  virtual unsigned nSteps() const = 0;
-  virtual bool stepDef(unsigned, ZuCSpan &, SagaOp::T &) const = 0;
-  virtual void run(SagaDriver) = 0;
+  ZdbAPI unsigned nSteps() const;
+  ZdbAPI SagaPosition position() const;
 
-  template <typename Complete>
-  void skip(Complete &&);
-  template <typename Impl, typename Complete, typename L>
-  void insert(Impl *, ZmRef<typename Impl::Row>, Complete &&, L &&);
-  template <typename KeyIDs_ = ZuSeq<>, typename Impl,
-    typename Complete, typename L>
-  void update(Impl *, ZmRef<typename Impl::Row>, Complete &&, L &&);
-  template <unsigned KeyID, typename KeyIDs_ = ZuSeq<>, typename Impl,
-    typename Complete, typename L>
+  ZdbAPI void skip(SagaCompleteFn);
+  template <typename Impl, typename L>
+  void insert(Impl *, ZmRef<typename Impl::Row>, SagaCompleteFn, L &&);
+  template <typename KeyIDs_ = ZuSeq<>, typename Impl, typename L>
+  void update(Impl *, ZmRef<typename Impl::Row>, SagaCompleteFn, L &&);
+  template <unsigned KeyID, typename KeyIDs_ = ZuSeq<>, typename Impl, typename L>
   void findUpd(Impl *, Shard,
-    Impl::template Key<KeyID>, Complete &&, L &&);
-  template <typename Impl, typename Complete, typename L>
-  void del(Impl *, ZmRef<typename Impl::Row>, Complete &&, L &&);
-  template <unsigned KeyID, typename Impl, typename Complete, typename L>
+    Impl::template Key<KeyID>, SagaCompleteFn, L &&);
+  template <typename Impl, typename L>
+  void del(Impl *, ZmRef<typename Impl::Row>, SagaCompleteFn, L &&);
+  template <unsigned KeyID, typename Impl, typename L>
   void findDel(
     Impl *, Shard, Impl::template Key<KeyID>,
-    Complete &&, L &&);
+    SagaCompleteFn, L &&);
 
 protected:
   ZdbAPI void result_(OpResult::T, Shard);
@@ -265,97 +299,91 @@ private:
   ZdbAPI void intent_(Shard, UN);
   ZdbAPI void replay_(OpResult::T, Shard);
 
-  template <typename Impl, typename Call>
-  void insert_(Impl *, Shard, ZmRef<typename Impl::Row>, UN, bool, Call);
-  template <typename KeyIDs_, typename Impl, typename Call>
-  void update_(Impl *, Shard, ZmRef<typename Impl::Row>, UN, bool, Call);
-  template <unsigned KeyID, typename KeyIDs_, typename Impl, typename Call>
-  void findUpd_(Impl *, Shard, Impl::template Key<KeyID>, Call);
-  template <typename Impl, typename Call>
-  void del_(Impl *, Shard, ZmRef<typename Impl::Row>, UN, bool, Call);
-  template <unsigned KeyID, typename Impl, typename Call>
-  void findDel_(Impl *, Shard, Impl::template Key<KeyID>, Call);
+  template <typename Impl>
+  void insert_(Impl *, Shard, ZmRef<typename Impl::Row>, UN, bool,
+    const SagaRowFn<typename Impl::Row> &);
+  template <typename KeyIDs_, typename Impl>
+  void update_(Impl *, Shard, ZmRef<typename Impl::Row>, UN, bool,
+    const SagaRowFn<typename Impl::Row> &);
+  template <typename Impl>
+  void del_(Impl *, Shard, ZmRef<typename Impl::Row>, UN, bool,
+    const SagaRowFn<typename Impl::Row> &);
 
+  SagaPosition	m_position;
   SagaShards	m_shards; // indexed by expanded step
   DB		*m_db = nullptr;
-  SagaKey	m_key;
+  AnyTable	*const *m_phaseTables = nullptr; // borrowed from the owning DB
   uint64_t	m_epoch = 0;
-  uint32_t	m_step = 0;
-  uint32_t	m_iteration = 0;
   Shard		m_shard = 0;
   ZuTime	m_deadline;
   bool		m_fwd = true;
   SagaRec	*m_rec = nullptr;	// staged recovery step
 };
 
-template <typename Complete, typename L>
-struct SagaInsert {
-  Complete	complete;
-  L		fn;
+template <typename Row, bool MissingOK, typename L>
+struct SagaMutation {
+  SagaCompleteFn	complete;
+  L			fn;
 
-  void operator ()(decltype(nullptr)) { complete(false); }
-  template <typename O> void operator ()(O row) {
-    if (ZuUnlikely(!row)) { complete(false); return; }
+  void operator ()(Row *row) {
+    if (ZuUnlikely(!row)) { complete(MissingOK); return; }
     fn(row, ZuMv(complete));
   }
-};
 
-template <typename Complete, typename L>
-struct SagaUpdate {
-  Complete	complete;
-  L		fn;
-
-  void operator ()(decltype(nullptr)) { complete(false); }
-  template <typename O> void operator ()(O row) {
-    if (ZuUnlikely(!row)) { complete(false); return; }
-    fn(row, ZuMv(complete));
+  // The lookup owns this callback until the row is available. The mutation
+  // invokes the bound delegate synchronously while that owner is still live.
+  SagaRowFn<Row> borrow() & {
+    return {this, ZmFnPtr<&SagaMutation::operator ()>{}};
   }
 };
-
-template <typename Complete, typename L>
-struct SagaDelete {
-  Complete	complete;
-  L		fn;
-
-  void operator ()(decltype(nullptr)) { complete(true); }
-  template <typename O> void operator ()(O row) {
-    if (ZuUnlikely(!row)) { complete(true); return; }
-    fn(row, ZuMv(complete));
-  }
-};
-
-ZmListDerive(SagaList, AnySaga__,
-  ZmListNode<AnySaga__, ZmListShadow<>>);
-
-inline const SagaKey &SagaKeyAxor(const AnySaga__ &saga) {
-  return saga.key();
-}
-
-ZmHashDerive(SagaHash, SagaList::Node,
-  (ZmHashNode<SagaList::Node,
-    ZmHashKey<SagaKeyAxor, ZmHashHeapID<"">>>));
-
-using AnySaga_ = SagaHash::Node;
 
 ZuDerive(SagaRunFn,
-  (ZmFn<void(ZmRef<AnySaga_>), ZmFnHeapID<"Zdb.Saga.RunFn">>));
+  (ZmFn<void(ZmRef<AnySaga>), ZmFnHeapID<"Zdb.Saga.RunFn">>));
 
-template <typename DB_>
-struct AnySaga : public AnySaga_ {
-  using DB = DB_;
+// A phase ordinal is its position in the type's static descriptor array.
+struct SagaPhase {
+  using Run = void (*)(AnySaga *, SagaCompleteFn);
+  using Count = uint64_t (*)(const AnySaga &);
 
-  auto db() const { return static_cast<DB *>(AnySaga_::db()); }
+  ZuCSpan	table;
+  SagaOp::T	op;
+  Count		count;
+  Run		fwd;
+  Run		rev = nullptr;
+
+  uint64_t size(const AnySaga &saga) const { return count ? count(saga) : 1; }
 };
 
 struct SagaDef {
-  typedef bool (*PhaseDefFn)(unsigned, SagaTypeStep &);
-  typedef ZmRef<AnySaga_> (*LoadFn)(ZuBSpan);
+  using LoadFn = ZmRef<AnySaga> (*)(ZuBSpan);
 
-  ZuCSpan	type;
-  unsigned	nPhases;
-  PhaseDefFn	phaseDef;
-  LoadFn	load;
+  ZuCSpan			type;
+  ZuSpan<const SagaPhase>	phases;
+  LoadFn			load = nullptr;
+  bool			fixed = true;
+
+  SagaDef() = default;
+  constexpr SagaDef(ZuCSpan type_, ZuSpan<const SagaPhase> phases_, LoadFn load_) :
+    type{type_}, phases{phases_}, load{load_} {
+    for (auto &phase : phases) if (phase.count) { fixed = false; break; }
+  }
+
+  constexpr bool valid() const {
+    if (!type || !load || !phases || phases.length() > UINT32_MAX) return false;
+    for (unsigned i = 0; i < phases.length(); ++i) {
+      auto &p = phases[i];
+      if (!p.table || !p.fwd || p.op < SagaOp::Insert || p.op > SagaOp::Delete)
+        return false;
+      if (i + 1 == phases.length() ? (p.rev || p.count) : !p.rev)
+        return false;
+    }
+    return true;
+  }
+  ZdbAPI bool phaseDef(unsigned, SagaTypePhase &) const;
+  unsigned size(const AnySaga &) const;
 };
+
+inline ZuCSpan AnySaga::type() const { return definition().type; }
 
 ZuDerive(SagaDefs,
   (ZtArray<SagaDef, ZtArrayHeapID<"Zdb.SagaDefs">>));
@@ -371,7 +399,7 @@ using SagaDefHash = SagaDefHashT;
 
 template <typename KeyIDs, typename Impl, typename Call>
 struct SagaFindUpdate {
-  AnySaga__	*saga;
+  AnySaga	*saga;
   Impl		*table;
   Shard		shard;
   UN		un;
@@ -383,7 +411,7 @@ struct SagaFindUpdate {
 
 template <typename Impl, typename Call>
 struct SagaFindDelete {
-  AnySaga__	*saga;
+  AnySaga	*saga;
   Impl		*table;
   Shard		shard;
   UN		un;
@@ -394,23 +422,23 @@ struct SagaFindDelete {
 };
 
 struct SagaDriver {
-  ZmRef<AnySaga_> saga;
+  ZmRef<AnySaga> saga;
   uint64_t epoch = 0;
   uint32_t step = 0;
   bool fwd = true;
   SagaCompleteFn complete;
 
   ZdbAPI void operator ()(bool);
-  ZdbAPI static void run_(DB *, ZmRef<AnySaga_>, SagaCompleteFn);
+  ZdbAPI static void run_(DB *, ZmRef<AnySaga>, SagaCompleteFn);
 
 private:
   void finish(bool);
-  static void del_(DB *, ZmRef<AnySaga_>, SagaCompleteFn, unsigned, bool);
-  static void finish_(DB *, ZmRef<AnySaga_>, SagaCompleteFn, bool);
-  static void cleanup_(DB *, ZmRef<AnySaga_>, SagaCompleteFn, unsigned);
-  static void abandon_(DB *, ZmRef<AnySaga_>);
-  static void end_(DB *, AnySaga_ *);
-  static void terminal_(DB *, ZmRef<AnySaga_>, SagaCompleteFn, bool);
+  static void del_(DB *, ZmRef<AnySaga>, SagaCompleteFn, unsigned, bool);
+  static void finish_(DB *, ZmRef<AnySaga>, SagaCompleteFn, bool);
+  static void cleanup_(DB *, ZmRef<AnySaga>, SagaCompleteFn, unsigned);
+  static void abandon_(DB *, ZmRef<AnySaga>);
+  static void end_(DB *, AnySaga *);
+  static void terminal_(DB *, ZmRef<AnySaga>, SagaCompleteFn, bool);
 };
 
 struct SagaHashObj : public ZmHeap<SagaHashObj>, public SagaHash {
@@ -424,19 +452,19 @@ using SagaTypeSeen = ZtArray<uint8_t, ZtArrayHeapID<"Zdb.Saga.Type.Seen">>;
 struct SagaCatalog__ {
   StoreTbl	*table = nullptr;
   SagaTypeSeen	seen;
-  SchemaBuf	schema = SchemaBuf(Zfb::SchemaOut::Schema<SagaTypeStep>::Size);
+  SchemaBuf	schema = SchemaBuf(Zfb::SchemaOut::Schema<SagaTypePhase>::Size);
   SagaType	type;
   ZeException	error;
   UN		nextUN = 0;
-  uint64_t	step = 0;
+  uint64_t	phase = 0;
   int		typeIndex = -1;
   unsigned	pageCount = 0;
   unsigned	writeType = 0;
-  unsigned	writeStep = 0;
+  unsigned	writePhase = 0;
 
-  SagaCatalog__() { Zfb::saveSchema<SagaTypeStep>(schema); }
+  SagaCatalog__() { Zfb::saveSchema<SagaTypePhase>(schema); }
 
-  ZdbAPI void load(const SagaDefs &, const SagaDefHash_ &, SagaTypeStep);
+  ZdbAPI void load(const SagaDefs &, const SagaDefHash_ &, SagaTypePhase);
   ZdbAPI void end(unsigned);
 };
 struct SagaCatalog : public ZmHeap<SagaCatalog>, public ZmPolymorph, public SagaCatalog__ {
@@ -449,7 +477,7 @@ using SagaStepKey = ZuTuple<ZuCSpan, SagaID, uint32_t>;
 using SagaUNKey = ZuTuple<AnyTable *, Shard, UN>;
 
 struct SagaRec_ : public ZmPolymorph {
-  AnySaga__	*saga;
+  AnySaga	*saga;
   AnyTable	*table;
   UN		un;
   uint32_t	step;
@@ -457,9 +485,9 @@ struct SagaRec_ : public ZmPolymorph {
   SagaOp::T	op;
 
   SagaRec_(
-      AnySaga_ *saga_, AnyTable *table_, UN un_, uint32_t phase_,
+      AnySaga *saga_, AnyTable *table_, UN un_, uint32_t step_,
       Shard shard_, SagaOp::T op_) :
-    saga{saga_}, table{table_}, un{un_}, step{phase_}, shard{shard_}, op{op_} { }
+    saga{saga_}, table{table_}, un{un_}, step{step_}, shard{shard_}, op{op_} { }
 };
 
 inline SagaUNKey SagaUNAxor(const SagaRec_ &rec) {
@@ -499,6 +527,7 @@ ZuDerive(SagaStepRows,
 // saga recovery context
 struct SagaScan__ {
   SagaCursor	cursor;
+  SagaPosition	position; // follows the ordered step journal across scan pages
   Host		*oldMaster = nullptr; // passed through to up callback
   SagaDataRows	dataRows;
   SagaStepRows	stepRows;
@@ -513,175 +542,34 @@ friend inline ZuStringT<"Zdb.Saga.Scan"> ZmHeapID(SagaScan *);
   ZuDerive_(SagaScan, SagaScan__)
 };
 
-template <typename U>
-struct SagaPhases_ {
-  template <typename I>
-  using Phase = decltype(
-    ZuDeclVal<U &>().template operator()<I{}>(ZuDeclVal<SagaCompleteFn>()));
-
-  using T = ZuTypeMap<Phase, ZuSeqTL<ZuMkSeq<U::NPhases>>>;
-};
-
-template <typename U>
-using SagaPhases = SagaPhases_<U>::T;
-
-template <typename Phase>
-struct SagaPhaseValid : public ZuBool<
-  Phase::Op >= SagaOp::Insert && Phase::Op <= SagaOp::Delete> { };
-
-template <typename Phases> struct SagaPhasesValid_;
-template <typename ...Phases>
-struct SagaPhasesValid_<ZuTypeList<Phases...>> :
-  public ZuBool<(SagaPhaseValid<Phases>{} && ...)> { };
-
-template <typename S, bool = (S::NPhases > 0)>
-struct SagaDefValid : public ZuFalse { };
-template <typename S>
-struct SagaDefValid<S, true> : public ZuBool<
-  SagaPhasesValid_<SagaPhases<S>>{} &&
-  !ZuType<S::NPhases - 1, SagaPhases<S>>::Repeat> { };
-
-template <typename Phases> struct SagaRepeats;
-template <typename ...Phases>
-struct SagaRepeats<ZuTypeList<Phases...>> :
-  public ZuBool<(Phases::Repeat || ...)> { };
-
-// Repetition counts are immutable saved payload data, never live DB queries.
-// The persisted catalog describes phases; journal step IDs describe individual
-// effects. A terminal, non-repeated phase retains the existing commit boundary.
-template <typename Def>
-struct SagaLayout {
-  ZuAssert((SagaDefValid<Def>{}), "invalid saga definition");
-  using Phases = SagaPhases<Def>;
-
-  template <unsigned I>
-  static uint64_t count(const Def &def) {
-    if constexpr (ZuType<I, Phases>::Repeat)
-      return def.template repeat<I>();
-    else
-      return 1;
-  }
-
-  static unsigned size(const Def &def) {
-    if constexpr (!SagaRepeats<Phases>{})
-      return Def::NPhases;
-    else {
-      unsigned size = 0;
-      bool valid = true;
-      ZuUnroll::all<Def::NPhases>([&def, &size, &valid](auto I) {
-	if (!valid) return;
-	auto n = count<I>(def);
-	if (n > UINT32_MAX - size) valid = false;
-	else size += unsigned(n);
-      });
-      return valid ? size : 0;
-    }
-  }
-
-  static unsigned phase(const Def &def, unsigned step, unsigned &iteration) {
-    iteration = 0;
-    if constexpr (!SagaRepeats<Phases>{})
-      return step;
-    else {
-      unsigned phase = Def::NPhases;
-      ZuUnroll::all<Def::NPhases>([&def, &step, &iteration, &phase](auto I) {
-	if (phase != Def::NPhases) return;
-	auto n = count<I>(def);
-	if (step < n) {
-	  phase = I;
-	  iteration = step;
-	} else
-	  step -= unsigned(n);
-      });
-      return phase;
-    }
-  }
-
-  static bool phaseDef(unsigned phase, SagaTypeStep &row) {
-    if (phase >= Def::NPhases) return false;
-    return ZuSwitch::dispatch<Def::NPhases>(phase, [&row](auto I) {
-      using Phase = ZuType<I, Phases>;
-      row = SagaTypeStep{
-	.type = typename Def::Type{}(), .table = typename Phase::TableID{}(),
-	.step = I, .op = Phase::Op, .repeat = Phase::Repeat
-      };
-      return true;
-    });
-  }
-
-  static bool stepDef(
-      const Def &def, unsigned step, ZuCSpan &table, SagaOp::T &op) {
-    if (step >= size(def)) return false;
-    unsigned iteration;
-    auto phase_ = phase(def, step, iteration);
-    if (phase_ >= Def::NPhases) return false;
-    return ZuSwitch::dispatch<Def::NPhases>(phase_, [&table, &op](auto I) {
-      using Phase = ZuType<I, Phases>;
-      table = typename Phase::TableID{}();
-      op = Phase::Op;
-      return true;
-    });
-  }
-
-  static void dispatch(Def &def, unsigned phase, SagaDriver driver) {
-    if (driver.fwd) {
-      ZuSwitch::dispatch<Def::NPhases>(phase,
-	  [&def, driver = ZuMv(driver)](auto I) mutable {
-	(void)def.template operator()<I>(ZuMv(driver));
-      });
-    } else if constexpr (Def::NPhases > 1) {
-      ZuSwitch::dispatch<Def::NPhases - 1>(phase,
-	  [&def, driver = ZuMv(driver)](auto I) mutable {
-	(void)def.template operator()<I, false>(ZuMv(driver));
-      });
-    }
-  }
-};
-
 template <typename Impl, typename DB>
-class Saga : public AnySaga<DB> {
+class Saga : public AnySaga {
 public:
-  ZuCSpan type() const override { return typename Impl::Type{}(); }
-  unsigned nPhases() const override { return Impl::NPhases; }
-  bool phaseDef(unsigned phase, SagaTypeStep &row) const override {
-    return SagaLayout<Impl>::phaseDef(phase, row);
+  using Self = Impl;
+  using CompleteFn = SagaCompleteFn;
+
+  auto db() const { return static_cast<DB *>(AnySaga::db()); }
+
+  template <void (Impl::*Fn)(CompleteFn)>
+  static void call(AnySaga *saga, CompleteFn complete) {
+    (static_cast<Impl *>(saga)->*Fn)(ZuMv(complete));
   }
+
+  const SagaDef &definition() const override { return def(); }
   int save(SagaPayload &data) const override {
     data.length(0);
     return Zfb::save(data, *static_cast<const Impl *>(this));
   }
-  unsigned nSteps() const override {
-    return SagaLayout<Impl>::size(*static_cast<const Impl *>(this));
-  }
-  bool stepDef(unsigned step, ZuCSpan &table,
-      SagaOp::T &op) const override {
-    return SagaLayout<Impl>::stepDef(
-      *static_cast<const Impl *>(this), step, table, op);
-  }
-  void run(SagaDriver driver) override {
-    auto impl = static_cast<Impl *>(this);
-    unsigned iter;
-    auto phase = SagaLayout<Impl>::phase(*impl, driver.step, iter);
-    if (ZuUnlikely(phase >= Impl::NPhases ||
-        (!driver.fwd && phase + 1 == Impl::NPhases))) {
-      this->result_(OpResult::Invalid, this->shard());
-      return;
-    }
-    this->iteration(iter);
-    SagaLayout<Impl>::dispatch(*impl, phase, ZuMv(driver));
-  }
 
-  static ZmRef<AnySaga<DB>> load(ZuBSpan data) {
+  static ZmRef<AnySaga> load(ZuBSpan data) {
     if (ZuUnlikely(!Zfb::verify<Impl>(data)))
       throw ZeEXCEPT(Fatal, "Zdb", "invalid saved saga");
     return Zfb::handler<Impl>(data).alloc();
   }
-  static SagaDef def() {
-    ZuAssert((SagaDefValid<Impl>{}), "invalid saga definition");
-    return {typename Impl::Type{}(), Impl::NPhases,
-      [](unsigned phase, SagaTypeStep &row) {
-        return SagaLayout<Impl>::phaseDef(phase, row);
-      }, [](ZuBSpan data) -> ZmRef<AnySaga_> { return load(data); }};
+  static const SagaDef &def() {
+    static constexpr SagaDef def{Impl::Type::V.cspan(), Impl::phases, load};
+    ZuAssert(def.valid(), "invalid saga definition");
+    return def;
   }
 
 protected:
@@ -693,24 +581,19 @@ protected:
 using ZdbSagaID = Zdb_::SagaID;
 using ZdbSagaType = Zdb_::SagaType;
 namespace ZdbSagaOp = Zdb_::SagaOp;
-template <typename TableID_, ZdbSagaOp::T Op_, bool Repeat_ = false>
-struct ZdbSagaPhase_ {
-  using TableID = TableID_;
-  enum { Op = Op_, Repeat = Repeat_ };
-};
-#define ZdbSagaPhase(phase_, table, op) \
-  template <unsigned Phase, bool Fwd = true, ZuIfT<Phase == phase_, int> = 0> \
-  ZdbSagaPhase_<ZuStringT<ZuPP_Q(table)>, ZdbSagaOp::op> \
-  operator ()(Zdb_::SagaCompleteFn complete)
-#define ZdbSagaRepeatPhase(phase_, table, op, count_) \
-  template <unsigned Phase, ZuIfT<Phase == phase_, int> = 0> \
-  uint64_t repeat() const { return (count_); } \
-  template <unsigned Phase, bool Fwd = true, ZuIfT<Phase == phase_, int> = 0> \
-  ZdbSagaPhase_<ZuStringT<ZuPP_Q(table)>, ZdbSagaOp::op, true> \
-  operator ()(Zdb_::SagaCompleteFn complete)
+using ZdbAnySaga = Zdb_::AnySaga;
+using ZdbSagaPhase = Zdb_::SagaPhase;
+#define ZdbSagaFn(fn) call<&Self::fn>
+#define ZdbSagaBoth(fn) ZdbSagaFn(fn<true>), ZdbSagaFn(fn<false>)
+#define ZdbSagaPhase(table, op, ...) { \
+  ZuPP_Q(table), ZdbSagaOp::op, nullptr, __VA_ARGS__ }
+#define ZdbSagaRepeatPhase(table, op, count_, ...) { \
+  ZuPP_Q(table), ZdbSagaOp::op, \
+  [](const Zdb_::AnySaga &base) -> uint64_t { \
+    const auto &saga = static_cast<const Self &>(base); \
+    return (count_); \
+  }, __VA_ARGS__ }
 template <typename Impl, typename DB>
 using ZdbSaga = Zdb_::Saga<Impl, DB>;
-template <typename DB>
-using ZdbAnySaga = Zdb_::AnySaga<DB>;
 
 #endif /* ZdbSaga_HH */

@@ -36,8 +36,6 @@ namespace zdbtest {
 
 namespace Fault { enum { None, NoCommit }; }
 
-using PauseFn = ZmFn<void(bool), ZmFnHeapID<"Zdb.Saga.PQ.Pause">>;
-
 struct SagaDB : public ZdbSagaDB {
   ZdbTable<Order>	*orders = nullptr;
   ZdbTable<Order>	*items = nullptr;
@@ -53,7 +51,7 @@ struct SagaDB : public ZdbSagaDB {
   uint32_t	pauseAt = UINT32_MAX;
   bool		holdIntent = false;
   ZtArray<int>	dirs;
-  PauseFn	pausedComplete;
+  Zdb_::SagaCompleteFn pausedComplete;
 };
 
 // Reuse the test intent schema; runtime context is deliberately not saved.
@@ -63,17 +61,17 @@ friend inline ZuStringT<"Zdb.Store.LiveSaga"> ZmHeapID(LiveSaga *);
   using Base = ZdbSaga<LiveSaga, SagaDB>;
   using Base::db;
   using Type = ZuStringT<"pqSaga1">;
-  enum { NPhases = 3 };
+  static const ZdbSagaPhase phases[];
   uint64_t orderID = 0;
 
-  ZdbSagaPhase(0, pq_saga_order, Insert) {
+  template <bool Fwd> void insertPqSagaOrder(CompleteFn complete) {
     ++db()->runs;
 	db()->orders->run(0,
 	  [this, complete = ZuMv(complete)]() mutable {
 	if constexpr (Fwd) {
 	  ZdbRowRef<Order> row = new ZdbRow<Order>{db()->orders, 0};
 	  this->insert(db()->orders, ZuMv(row), ZuMv(complete),
-	  [this](ZdbRow<Order> *row, auto &&complete) mutable {
+	  [this](ZdbRow<Order> *row, CompleteFn &&complete) mutable {
 	    ++db()->inserts;
 	    new (row->ptr()) Order{
 	      "SAGA", orderID, "PQ", "saga", 0, Side::Buy, {100}, {7}};
@@ -81,10 +79,9 @@ friend inline ZuStringT<"Zdb.Store.LiveSaga"> ZmHeapID(LiveSaga *);
 	  });
 	} else {
 	  this->template findDel<0>(db()->orders, 0, ZuFwdTuple("SAGA", orderID),
-	    ZuMv(complete), [this](ZdbRow<Order> *row, auto &&complete) mutable {
+	    ZuMv(complete), [this](ZdbRow<Order> *row, CompleteFn &&complete) mutable {
 	      if (db()->pauseReverse) {
-		db()->pausedComplete = PauseFn{
-		  [complete = ZuMv(complete)](bool ok) mutable { complete(ok); }};
+		db()->pausedComplete = ZuMv(complete);
 		db()->paused->post();
 		return;
 	      }
@@ -92,15 +89,14 @@ friend inline ZuStringT<"Zdb.Store.LiveSaga"> ZmHeapID(LiveSaga *);
 	    });
 	}
 	});
-	return {};
   }
 
-  ZdbSagaPhase(1, pq_saga_order, Update) {
+  template <bool Fwd> void updatePqSagaOrder(CompleteFn complete) {
 	++db()->runs;
 	db()->orders->run(0,
 	  [this, complete = ZuMv(complete)]() mutable {
 	this->template findUpd<0>(db()->orders, 0, ZuFwdTuple("SAGA", orderID),
-	  ZuMv(complete), [this](ZdbRow<Order> *row, auto &&complete) mutable {
+	  ZuMv(complete), [this](ZdbRow<Order> *row, CompleteFn &&complete) mutable {
 	    ++db()->updates;
 	    if constexpr (Fwd)
 	      ++row->data().qtys[0]; // UN replay must not increment this twice
@@ -110,32 +106,33 @@ friend inline ZuStringT<"Zdb.Store.LiveSaga"> ZmHeapID(LiveSaga *);
 	    complete(bool(row->commit()));
 	  });
 	});
-	return {};
   }
 
-  ZdbSagaPhase(2, pq_saga_item, Delete) {
-	ZuAssert(Fwd);
+  void finish(CompleteFn complete) {
 	++db()->runs;
 	++db()->deletes;
 	if (db()->paused) {
-	  db()->pausedComplete = PauseFn{
-	    [complete = ZuMv(complete)](bool ok) mutable { complete(ok); }};
+	  db()->pausedComplete = ZuMv(complete);
 	  db()->paused->post();
-	  return {};
+	  return;
 	}
 	db()->items->run(1,
 	  [this, complete = ZuMv(complete)]() mutable {
 	  this->template findDel<0>(db()->items, 1, ZuFwdTuple("SAGA", orderID),
-	  ZuMv(complete), [](ZdbRow<Order> *row, auto &&complete) mutable {
+	  ZuMv(complete), [](ZdbRow<Order> *row, CompleteFn &&complete) mutable {
 	    complete(bool(row->commit()));
 	  });
 	});
-	return {};
   }
   LiveSaga() = default;
   LiveSaga(uint64_t orderID_) : orderID{orderID_} { }
 };
 
+constexpr ZdbSagaPhase LiveSaga::phases[] = {
+  ZdbSagaPhase(pq_saga_order, Insert, ZdbSagaBoth(insertPqSagaOrder)),
+  ZdbSagaPhase(pq_saga_order, Update, ZdbSagaBoth(updatePqSagaOrder)),
+  ZdbSagaPhase(pq_saga_item, Delete, ZdbSagaFn(finish))
+};
 
 ZfStruct(, (LiveSaga, FB),
   (orderID, (Ctor<0>),		UInt64));
@@ -147,12 +144,12 @@ friend inline ZuStringT<"Zdb.Store.BatchSaga"> ZmHeapID(BatchSaga *);
   using Base = ZdbSaga<BatchSaga, SagaDB>;
   using Base::db;
   using Type = ZuStringT<"pqBatch1">;
-  enum { NPhases = 3 };
+  static const ZdbSagaPhase phases[];
   ZtArray<uint64_t> ids;
   uint32_t failAt = UINT32_MAX;
 
-  template <bool Fwd, typename Complete>
-  bool begin(Complete &complete) {
+  template <bool Fwd>
+  bool begin(CompleteFn &complete) {
     db()->dirs.push(Fwd ? int(this->step() + 1) : -int(this->step() + 1));
     if constexpr (Fwd) {
       if (this->step() == failAt) { complete(false); return false; }
@@ -161,17 +158,15 @@ friend inline ZuStringT<"Zdb.Store.BatchSaga"> ZmHeapID(BatchSaga *);
     return true;
   }
 
-  template <typename Complete>
-  bool hold(Complete &complete) {
+  bool hold(CompleteFn &complete) {
     if (!db()->paused || this->step() != db()->pauseAt) return false;
-    db()->pausedComplete = PauseFn{
-      [complete = ZuMv(complete)](bool ok) mutable { complete(ok); }};
+    db()->pausedComplete = ZuMv(complete);
     db()->paused->post();
     return true;
   }
 
-  ZdbSagaRepeatPhase(0, pq_saga_order, Insert, ids.length()) {
-    if (!begin<Fwd>(complete)) return {};
+  template <bool Fwd> void insertPqSagaOrder(CompleteFn complete) {
+    if (!begin<Fwd>(complete)) return;
     auto id = ids[this->iteration()];
     auto shard = ZdbShard(this->iteration() & 1);
     db()->orders->run(shard, [
@@ -179,7 +174,7 @@ friend inline ZuStringT<"Zdb.Store.BatchSaga"> ZmHeapID(BatchSaga *);
       if constexpr (Fwd) {
 	ZdbRowRef<Order> row = new ZdbRow<Order>{db()->orders, shard};
 	this->insert(db()->orders, ZuMv(row), ZuMv(complete),
-	  [this, id](ZdbRow<Order> *row, auto &&complete) mutable {
+	  [this, id](ZdbRow<Order> *row, CompleteFn &&complete) mutable {
 	    ZtString name;
 	    name << id;
 	    new (row->ptr()) Order{
@@ -189,45 +184,47 @@ friend inline ZuStringT<"Zdb.Store.BatchSaga"> ZmHeapID(BatchSaga *);
 	  });
       } else {
 	this->template findDel<0>(db()->orders, shard, ZuFwdTuple("BATCH", id),
-	  ZuMv(complete), [](ZdbRow<Order> *row, auto &&complete) mutable {
+	  ZuMv(complete), [](ZdbRow<Order> *row, CompleteFn &&complete) mutable {
 	    complete(bool(row->commit()));
 	  });
       }
     });
-    return {};
   }
 
-  ZdbSagaRepeatPhase(1, pq_saga_order, Update, ids.length()) {
-    if (!begin<Fwd>(complete)) return {};
+  template <bool Fwd> void updatePqSagaOrder(CompleteFn complete) {
+    if (!begin<Fwd>(complete)) return;
     auto id = ids[this->iteration()];
     auto shard = ZdbShard(this->iteration() & 1);
     db()->orders->run(shard, [
       this, id, shard, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->orders, shard, ZuFwdTuple("BATCH", id),
-	ZuMv(complete), [this](ZdbRow<Order> *row, auto &&complete) mutable {
+	ZuMv(complete), [this](ZdbRow<Order> *row, CompleteFn &&complete) mutable {
 	  if (Fwd && db()->holdIntent && hold(complete)) return;
 	  row->data().qtys[0] += Fwd ? 1 : -1;
 	  complete(bool(row->commit()));
 	});
     });
-    return {};
   }
 
-  ZdbSagaPhase(2, pq_saga_item, Delete) {
-    ZuAssert(Fwd);
-    if (!begin<Fwd>(complete)) return {};
+  void finish(CompleteFn complete) {
+    if (!begin<true>(complete)) return;
     db()->items->run(1, [this, complete = ZuMv(complete)]() mutable {
       this->template findDel<0>(db()->items, 1, ZuFwdTuple("BATCH", uint64_t(0)),
-	ZuMv(complete), [this](ZdbRow<Order> *row, auto &&complete) mutable {
+	ZuMv(complete), [this](ZdbRow<Order> *row, CompleteFn &&complete) mutable {
 	  if (db()->holdIntent && hold(complete)) return;
 	  complete(bool(row->commit()));
 	});
     });
-    return {};
   }
   BatchSaga() = default;
   BatchSaga(ZtArray<uint64_t> ids_, uint32_t failAt_) :
     ids{ZuMv(ids_)}, failAt{failAt_} { }
+};
+
+constexpr ZdbSagaPhase BatchSaga::phases[] = {
+  ZdbSagaRepeatPhase(pq_saga_order, Insert, saga.ids.length(), ZdbSagaBoth(insertPqSagaOrder)),
+  ZdbSagaRepeatPhase(pq_saga_order, Update, saga.ids.length(), ZdbSagaBoth(updatePqSagaOrder)),
+  ZdbSagaPhase(pq_saga_item, Delete, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (BatchSaga, FB),
@@ -235,12 +232,10 @@ ZfStruct(, (BatchSaga, FB),
   (failAt,	(Ctor<1>),	UInt32));
 Zfb::AsTable<"zdbtest.fbs.BatchSaga"> Zfb_Fmt(BatchSaga *);
 
-ZuAssert((Zdb_::SagaDefValid<LiveSaga>{}));
 Zdb_::SagaDef liveSagaDef() {
   return LiveSaga::def();
 }
 
-ZuAssert((Zdb_::SagaDefValid<BatchSaga>{}));
 Zdb_::SagaDef batchSagaDef() {
   return BatchSaga::def();
 }
@@ -354,7 +349,7 @@ static void exercise(unsigned mode)
       mode == Mode::NoCommit || mode == Mode::Crash ?
       zdbtest::Fault::NoCommit : zdbtest::Fault::None;
     contextPtr->pauseReverse = mode == Mode::Crash;
-    ZmRef<ZdbAnySaga<zdbtest::SagaDB>> saga = new zdbtest::LiveSaga{1};
+    ZmRef<ZdbAnySaga> saga = new zdbtest::LiveSaga{1};
     bool admitted = ZmBlock<bool>{}([
       db = db.ptr(), saga = ZuMv(saga), context = contextPtr
     ](auto wake) mutable {
@@ -509,7 +504,7 @@ static void batches(
     }));
     ZtArray<uint64_t> ids;
     for (unsigned i = 0; i < count; ++i) ids.push(100 + i);
-    ZmRef<ZdbAnySaga<zdbtest::SagaDB>> saga =
+    ZmRef<ZdbAnySaga> saga =
       new zdbtest::BatchSaga{ZuMv(ids), fail ? count + 1 : UINT32_MAX};
     ZuCheckRT(saga->nSteps() == 2 * count + 1);
     ZmSemaphore submitted, done, paused;

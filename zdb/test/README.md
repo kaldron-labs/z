@@ -14,6 +14,6 @@ unit binaries through `make test`; it can also run directly from this directory.
 
 Saga definitions, phase bodies, codec metadata, and CRTP instantiations live in
 the individual `ZdbTest*Saga.cc` files. `ZdbSagaTestDefs.hh` exposes contexts
-and non-template factories; the test callers assemble context-typed descriptor
-arrays without including concrete saga definitions. `ZdbRepairDefs.hh` exposes
-the shared repair row/context and its saga factory.
+and non-template factories. Test callers register the descriptors and submit
+`ZmRef<ZdbAnySaga>` instances without including concrete saga definitions.
+`ZdbRepairDefs.hh` exposes the shared repair row/context and its saga factory.

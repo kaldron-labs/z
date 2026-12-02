@@ -18,7 +18,7 @@
 
 namespace Zum {
 
-ZuDerive(SagaFn, (ZmFn<void(bool), ZmFnHeapID<"Zum.SagaFn">>));
+using SagaFn = Zdb_::SagaCompleteFn;
 
 struct IssuerTable;
 struct UserTable;

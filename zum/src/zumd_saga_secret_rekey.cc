@@ -28,7 +28,7 @@ friend inline ZuStringT<"Zum.SecretRekeySaga"> ZmHeapID(SecretRekeySaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"secretRekey.v2">;
-  enum { NPhases = 4 };
+  static const ZdbSagaPhase phases[];
   enum { ProviderField, EvidenceField, SignKeyField, SSFField };
 
   unsigned field = ProviderField;
@@ -45,7 +45,7 @@ friend inline ZuStringT<"Zum.SecretRekeySaga"> ZmHeapID(SecretRekeySaga *);
     table->run(0, [this, table, key = ZuMv(key),
       complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(table, 0, ZuMv(key), ZuMv(complete),
-	[this](auto row, auto &&complete) mutable {
+	[this](auto row, CompleteFn &&complete) mutable {
 	  if (!row) { complete(false); return; }
 	  auto &value = row->data().*Field;
 	  if constexpr (Fwd) {
@@ -60,32 +60,28 @@ friend inline ZuStringT<"Zum.SecretRekeySaga"> ZmHeapID(SecretRekeySaga *);
     });
   }
 
-  ZdbSagaPhase(0, zum.provider, Update) {
-    if (field > SSFField) { complete(false); return {}; }
-    if (field != ProviderField) { skip(ZuMv(complete)); return {}; }
+  template <bool Fwd> void updateProvider(CompleteFn complete) {
+    if (field > SSFField) { complete(false); return; }
+    if (field != ProviderField) { skip(ZuMv(complete)); return; }
     replace<Fwd, &Provider::clientSecret>(db()->providers,
       ZuTuple{providerID}, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(1, zum.evidence, Update) {
-    if (field != EvidenceField) { skip(ZuMv(complete)); return {}; }
+  template <bool Fwd> void updateEvidence(CompleteFn complete) {
+    if (field != EvidenceField) { skip(ZuMv(complete)); return; }
     replace<Fwd, &Evidence::protectedRefreshToken>(db()->evidence,
       ZuTuple{appID, userID, providerID}, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(3, zum.ssf_rx, Update) {
-    if (field != SSFField) { skip(ZuMv(complete)); return {}; }
-    replace<Fwd, &SSFRx::callbackAuth>(db()->ssfRx,
-      ZuTuple{keyID}, ZuMv(complete));
-    return {};
-  }
-  ZdbSagaPhase(2, zum.sign_key, Update) {
-    if (field != SignKeyField) { skip(ZuMv(complete)); return {}; }
+  template <bool Fwd> void updateSignKey(CompleteFn complete) {
+    if (field != SignKeyField) { skip(ZuMv(complete)); return; }
     replace<Fwd, &SignKey::privateMaterial>(db()->signKeys,
       ZuTuple{keyID}, ZuMv(complete));
-    return {};
   }
 
+  void finish(CompleteFn complete) {
+    if (field != SSFField) { skip(ZuMv(complete)); return; }
+    replace<true, &SSFRx::callbackAuth>(db()->ssfRx,
+      ZuTuple{keyID}, ZuMv(complete));
+  }
   SecretRekeySaga() = default;
   SecretRekeySaga(unsigned field_, ProviderID providerID_, AppID appID_,
       UserID userID_, String keyID_, Bytes before_, Bytes after_) :
@@ -97,6 +93,13 @@ friend inline ZuStringT<"Zum.SecretRekeySaga"> ZmHeapID(SecretRekeySaga *);
   ~SecretRekeySaga() override;
 };
 
+constexpr ZdbSagaPhase SecretRekeySaga::phases[] = {
+  ZdbSagaPhase(zum.provider, Update, ZdbSagaBoth(updateProvider)),
+  ZdbSagaPhase(zum.evidence, Update, ZdbSagaBoth(updateEvidence)),
+  ZdbSagaPhase(zum.sign_key, Update, ZdbSagaBoth(updateSignKey)),
+  ZdbSagaPhase(zum.ssf_rx, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (SecretRekeySaga, FB),
   (field,	(Ctor<0>, Deflt<SecretRekeySaga::ProviderField>),	UInt32),
   (providerID,	(Ctor<1>),					UInt64),
@@ -106,8 +109,6 @@ ZfStruct(, (SecretRekeySaga, FB),
   (before,	(Ctor<5>),					Bytes),
   (after,	(Ctor<6>),					Bytes));
 Zfb::AsTable<"Zum.fbs.SecretRekey"> Zfb_Fmt(SecretRekeySaga *);
-
-ZuAssert((Zdb_::SagaDefValid<SecretRekeySaga>{}));
 
 SecretRekeySaga::~SecretRekeySaga() = default;
 

@@ -149,17 +149,17 @@ static void rows()
   ZuCheck(loadedStep.un == step.un);
 
   auto op = [](ZdbSagaOp::T op) {
-    Zdb_::SagaTypeStep typeStep{
+    Zdb_::SagaTypePhase typePhase{
       .type = "orderNew",
       .table = "orders",
-      .step = 3,
+      .phase = 3,
       .op = op
     };
-    auto loadedTypeStep = roundTrip(typeStep);
-    return loadedTypeStep.type == typeStep.type &&
-      loadedTypeStep.step == typeStep.step &&
-      loadedTypeStep.table == typeStep.table &&
-      loadedTypeStep.op == typeStep.op;
+    auto loadedTypePhase = roundTrip(typePhase);
+    return loadedTypePhase.type == typePhase.type &&
+      loadedTypePhase.phase == typePhase.phase &&
+      loadedTypePhase.table == typePhase.table &&
+      loadedTypePhase.op == typePhase.op;
   };
   ZuCheck(op(ZdbSagaOp::Invalid));
   ZuCheck(op(ZdbSagaOp::Insert));
@@ -177,9 +177,7 @@ static bool payload(unsigned size)
   if (saga->save(saved)) return false;
   auto loaded = zdbtest::payloadSagaDef().load(saved);
   Zdb_::SagaPayload again;
-  if (!loaded ||
-      static_cast<ZdbAnySaga<zdbtest::PayloadDB> *>(loaded.ptr())->db() ||
-      loaded->save(again)) return false;
+  if (!loaded || loaded->db() || loaded->save(again)) return false;
   return saved == again;
 }
 
@@ -188,22 +186,20 @@ static void dispatch()
   ZuTestScope(dispatch);
   auto saga = zdbtest::sagaA(42);
   ZuCheck(saga->type() == "sagaA");
-  ZuCheck(saga->nPhases() == 3 && saga->nSteps() == 3);
-  ZuCSpan table;
-  ZdbSagaOp::T op = ZdbSagaOp::Invalid;
-  ZuCheck(saga->stepDef(2, table, op));
-  ZuCheck(table == "payment" && op == ZdbSagaOp::Delete);
+  ZuCheck(saga->definition().phases.length() == 3 && saga->nSteps() == 3);
+  auto pos = saga->position();
+  auto phase = pos.seek(2);
+  ZuCheck(phase && phase->table == "payment" && phase->op == ZdbSagaOp::Delete);
   Zdb_::SagaPayload data;
   ZuCheck(saga->save(data) == Zfb::Error::OK);
   auto loaded = zdbtest::sagaADef().load(data);
-  ZuCheck(loaded->type() == "sagaA" &&
-    !static_cast<ZdbAnySaga<zdbtest::SagaDB> *>(loaded.ptr())->db());
+  ZuCheck(loaded->type() == "sagaA" && !loaded->db());
   Zdb_::SagaPayload again;
   ZuCheck(loaded->save(again) == Zfb::Error::OK && data == again);
   Zdb_::SagaDefs sagas{zdbtest::sagaADef(), zdbtest::sagaBDef()};
-  ZtArray<Zdb_::SagaTypeStep> catalog;
+  ZtArray<Zdb_::SagaTypePhase> catalog;
   for (unsigned i = 0; i < sagas.length(); ++i) {
-    Zdb_::SagaTypeStep row;
+    Zdb_::SagaTypePhase row;
     for (unsigned j = 0; sagas[i].phaseDef(j, row); ++j)
       catalog.push(ZuMv(row));
   }
@@ -224,12 +220,10 @@ static void destruction()
   ZuTestScope(destruction);
   auto before = zdbtest::sagaADestroyed();
   {
-    ZmRef<Zdb_::AnySaga_> common = zdbtest::sagaA();
+    ZmRef<ZdbAnySaga> common = zdbtest::sagaA();
     ZuCheck(common->refCount() == 1);
   }
   ZuCheck(zdbtest::sagaADestroyed() == before + 1);
-  { auto typed = zdbtest::sagaA(); }
-  ZuCheck(zdbtest::sagaADestroyed() == before + 2);
 }
 
 static void catalog()
@@ -246,14 +240,14 @@ static void catalog()
     memset(c->seen.data(), 0, c->seen.length());
     return c;
   };
-  auto row = [&sagas](unsigned type, unsigned step) {
-    Zdb_::SagaTypeStep row;
-    sagas[type].phaseDef(step, row);
+  auto row = [&sagas](unsigned type, unsigned phase) {
+    Zdb_::SagaTypePhase row;
+    sagas[type].phaseDef(phase, row);
     return row;
   };
 
   auto empty = context();
-  empty->end(empty->typeIndex >= 0 ? sagas[empty->typeIndex].nPhases : 0);
+  empty->end(empty->typeIndex >= 0 ? sagas[empty->typeIndex].phases.length() : 0);
   ZuCheck(!empty->error);
   ZuCheck(!empty->seen[0] && !empty->seen[1]);
 
@@ -262,20 +256,20 @@ static void catalog()
   exact->load(sagas, *hash, row(0, 1));
   exact->load(sagas, *hash, row(0, 2));
   exact->load(sagas, *hash, row(1, 0));
-  exact->end(exact->typeIndex >= 0 ? sagas[exact->typeIndex].nPhases : 0);
+  exact->end(exact->typeIndex >= 0 ? sagas[exact->typeIndex].phases.length() : 0);
   ZuCheck(!exact->error);
   ZuCheck(exact->seen[0] && exact->seen[1]);
 
   auto historical = context();
   historical->load(sagas, *hash, {"oldSaga", "oldTable", 0, ZdbSagaOp::Insert});
   historical->load(sagas, *hash, row(1, 0));
-  historical->end(historical->typeIndex >= 0 ? sagas[historical->typeIndex].nPhases : 0);
+  historical->end(historical->typeIndex >= 0 ? sagas[historical->typeIndex].phases.length() : 0);
   ZuCheck(!historical->error);
   ZuCheck(!historical->seen[0] && historical->seen[1]);
 
   auto partial = context();
   partial->load(sagas, *hash, row(0, 0));
-  partial->end(partial->typeIndex >= 0 ? sagas[partial->typeIndex].nPhases : 0);
+  partial->end(partial->typeIndex >= 0 ? sagas[partial->typeIndex].phases.length() : 0);
   ZuCheck(bool(partial->error));
 
   auto boundary = context();
@@ -311,12 +305,12 @@ static void catalog()
 
   auto extra = context();
   extra->load(sagas, *hash, row(1, 0));
-  auto extraStep = row(1, 0);
-  extraStep.step = 1;
-  extra->load(sagas, *hash, ZuMv(extraStep));
+  auto extraPhase = row(1, 0);
+  extraPhase.phase = 1;
+  extra->load(sagas, *hash, ZuMv(extraPhase));
   ZuCheck(bool(extra->error));
 
-  Zdb_::SagaTypeStep unused;
+  Zdb_::SagaTypePhase unused;
   ZuCheck(!sagas[1].phaseDef(1, unused));
   ZuCheck(!sagas[0].phaseDef(3, unused));
 }
@@ -352,22 +346,37 @@ static void repeatedLayout()
 {
   ZuTestScope(repeatedLayout);
   auto saga = zdbtest::repeatSaga(3, 2);
-  ZuCheck(saga->nPhases() == 4 && saga->nSteps() == 7);
+  ZuCheck(saga->definition().phases.length() == 4 && saga->nSteps() == 7);
   Zdb_::SagaPayload payload;
   ZuCheck(saga->save(payload) == Zfb::Error::OK);
   auto loaded = zdbtest::repeatSagaDef().load(payload);
   ZuCheck(loaded->nSteps() == 7);
-  ZuCSpan table;
-  ZdbSagaOp::T op = ZdbSagaOp::Invalid;
-  ZuCheck(loaded->stepDef(4, table, op));
-  ZuCheck(table == "payment" && op == ZdbSagaOp::Delete);
-  ZuCheck(loaded->stepDef(6, table, op));
-  ZuCheck(op == ZdbSagaOp::Update);
-  ZuCheck(!loaded->stepDef(7, table, op));
+  auto pos = loaded->position();
+  const unsigned phases[] = {0, 0, 0, 1, 2, 2, 3};
+  const unsigned iterations[] = {0, 1, 2, 0, 0, 1, 0};
+  auto check = [&pos, &loaded, &phases, &iterations](unsigned step) {
+    return pos.seek(step) == &loaded->definition().phases[phases[step]] &&
+      pos.step() == step && pos.iteration() == iterations[step];
+  };
+  bool forward = true, reverse = true;
+  for (unsigned i = 0; i < pos.size(); ++i) forward &= check(i);
+  ZuCheck(forward);
+  ZuCheck(!pos.seek(pos.size()));
+  for (unsigned i = pos.size(); i; ) reverse &= check(--i);
+  ZuCheck(reverse);
   ZuCheck(!loaded->iteration());
   auto empty = zdbtest::repeatSaga();
-  ZuCheck(empty->nPhases() == 4 && empty->nSteps() == 2);
-  ZuCheck(zdbtest::repeatSaga(UINT32_MAX - 2, 0)->nSteps() == UINT32_MAX);
+  auto emptyPos = empty->position();
+  ZuCheck(emptyPos.size() == 2);
+  ZuCheck(emptyPos.seek(0) == &empty->definition().phases[1]);
+  ZuCheck(emptyPos.seek(1) == &empty->definition().phases[3]);
+  ZuCheck(emptyPos.seek(0) == &empty->definition().phases[1]);
+  auto large = zdbtest::repeatSaga(UINT32_MAX - 2, 0);
+  auto largePos = large->position();
+  ZuCheck(largePos.size() == UINT32_MAX);
+  ZuCheck(largePos.seek(UINT32_MAX - 1) == &large->definition().phases[3]);
+  ZuCheck(largePos.seek(1) == &large->definition().phases[0]);
+  ZuCheck(largePos.iteration() == 1);
   ZuCheck(!zdbtest::repeatSaga(UINT32_MAX - 1, 0)->nSteps());
   ZuCheck(!zdbtest::repeatSaga(UINT64_MAX, UINT64_MAX)->nSteps());
   Zdb_::SagaDefs sagas{zdbtest::repeatSagaDef()};
@@ -376,18 +385,18 @@ static void repeatedLayout()
   hash->add(ZuCSpan{sagas[0].type}, 0);
   ZmRef<Zdb_::SagaCatalog> catalog = new Zdb_::SagaCatalog{};
   catalog->seen.length(1);
-  Zdb_::SagaTypeStep row;
+  Zdb_::SagaTypePhase row;
   bool rows = true;
   for (unsigned phase = 0; phase < 4; ++phase) {
-    rows &= empty->phaseDef(phase, row);
+    rows &= empty->definition().phaseDef(phase, row);
     rows &= row.repeat == (phase == 0 || phase == 2);
     catalog->load(sagas, *hash, row);
   }
-  catalog->end(sagas[0].nPhases);
+  catalog->end(sagas[0].phases.length());
   ZuCheck(rows && !catalog->error);
   catalog = new Zdb_::SagaCatalog{};
   catalog->seen.length(1);
-  empty->phaseDef(0, row);
+  empty->definition().phaseDef(0, row);
   row.repeat = false;
   catalog->load(sagas, *hash, row);
   ZuCheck(bool(catalog->error));
@@ -514,6 +523,8 @@ static void registration()
   ZmRef<zdbtest::LiveDB> context = db;
   context->orders = orders;
   auto definition = zdbtest::liveSagaDef();
+  ZtArray<ZdbSagaPhase> phases{definition.phases};
+  definition.phases = phases;
   ZuCheck(reject({}));
   ZuCheck(reject({{}}));
   ZuCheck(reject({definition, zdbtest::liveSagaDef()}));
@@ -537,6 +548,15 @@ static void registration()
   // Mutate the same registered object before a live execution.
   context->failStep = 0;
   ZuCheck(db->start());
+  // This implementation also declares "liveSaga", with a different phase array.
+  bool mismatch = true;
+  ZmSemaphore rejected;
+  ZuCheck(db->saga(0, 900, zdbtest::shortSaga(900),
+    [&mismatch, &rejected](bool ok) { mismatch = ok; rejected.post(); },
+    [](bool) { }));
+  rejected.wait();
+  ZuCheck(!mismatch);
+
   bool accepted = false, outcome = true, ordered = false;
   ZmSemaphore submitted, done;
   ZuCheck(db->saga(0, 901, zdbtest::liveSaga(901),
@@ -1005,7 +1025,7 @@ static void live(unsigned race, bool separate = false, bool secondary = false)
 
   bool submittedOK = false;
   ZmSemaphore submitted;
-  ZmRef<ZdbAnySaga<zdbtest::LiveDB>> saga =
+  ZmRef<ZdbAnySaga> saga =
     zdbtest::liveSaga(42);
   ZuCheck(db->saga(0, 1, ZuMv(saga),
     [&submittedOK, &submitted](bool ok) {
@@ -1091,7 +1111,7 @@ static void recovery(
 
   bool submittedOK = false;
   ZmSemaphore submitted;
-  ZmRef<ZdbAnySaga<zdbtest::LiveDB>> saga =
+  ZmRef<ZdbAnySaga> saga =
     zdbtest::liveSaga(43);
   ZuTime deadline = expired ? ZuTime{0} : ZuTime{};
   ZuCheck(db->saga(0, 2, ZuMv(saga),
@@ -1279,7 +1299,7 @@ static void recovery(
   store = {};
 }
 
-static void repeatedRecovery(uint64_t repeats)
+static void repeatedRecovery(uint64_t count)
 {
   ZuTestScopeRT(repeatedRecovery);
   auto config = cf(true);
@@ -1302,20 +1322,20 @@ static void repeatedRecovery(uint64_t repeats)
   Zdb_::SagaPayload original;
   ZuCheckRT(source->save(original) == Zfb::Error::OK);
   db->sagas({definition});
-  // Pause after two repeated effects, or before terminal when repeats are zero.
-  context->pauseStep = repeats ? 3 : 1;
+  // Pause after two repeated effects, or before terminal when the count is zero.
+  context->pauseStep = count ? 3 : 1;
   ZuCheckRT(mx.start());
   ZuCheckRT(db->start());
   active.wait();
   unsigned completed = 0;
-  bool accepted = ZmBlock<bool>{}([db, repeats, &completed](auto wake) {
-    db->saga(0, 903, zdbtest::repeatLiveSaga(903, repeats),
+  bool accepted = ZmBlock<bool>{}([db, count, &completed](auto wake) {
+    db->saga(0, 903, zdbtest::repeatLiveSaga(903, count),
       [wake = ZuMv(wake)](bool ok) mutable { wake(ok); },
       [&completed](bool) { ++completed; });
   });
   ZuCheckRT(accepted);
   paused.wait();
-  ZuCheckRT(context->inserts == 1 && context->updates == (repeats ? 2 : 0));
+  ZuCheckRT(context->inserts == 1 && context->updates == (count ? 2 : 0));
   db->run([db, context]() {
     db->fail();
     context->release();
@@ -1329,7 +1349,7 @@ static void repeatedRecovery(uint64_t repeats)
   orders = db->initTable<zdbtest::Order>("o");
   context->orders = orders;
   context->pausedOnce = false;
-  context->pauseStep = repeats ? 3 : 1;
+  context->pauseStep = count ? 3 : 1;
   db->sagas({definition});
   ZmSemaphore started;
   bool startOK = false;
@@ -1344,7 +1364,7 @@ static void repeatedRecovery(uint64_t repeats)
   started.wait();
   ZuCheckRT(startOK);
   active.wait();
-  ZuCheckRT(context->updates == repeats && context->deletes == 1);
+  ZuCheckRT(context->updates == count && context->deletes == 1);
   ZuCheckRT(!completed && !context->errors);
   Zdb_::SagaPayload after;
   ZuCheckRT(source->save(after) == Zfb::Error::OK && original == after);
@@ -1403,7 +1423,7 @@ static void recoveryQueue(bool read = false)
   ZuCheckRT(mx.start());
   ZuCheckRT(db->start());
   for (unsigned i = 0; i < 2; ++i) {
-    ZmRef<ZdbAnySaga<zdbtest::LiveDB>> saga =
+    ZmRef<ZdbAnySaga> saga =
       zdbtest::liveSaga(43 + i);
     ZuCheckRT(db->saga(0, i + 1, ZuMv(saga),
       [](bool) { }, [](bool) { }));
@@ -1497,7 +1517,7 @@ static void recoveryError(unsigned mode)
   db->sagas({zdbtest::liveSagaDef()});
   ZuCheckRT(mx.start());
   ZuCheckRT(db->start());
-  ZmRef<ZdbAnySaga<zdbtest::LiveDB>> saga =
+  ZmRef<ZdbAnySaga> saga =
     zdbtest::liveSaga(43);
   ZuCheckRT(db->saga(0, 2, ZuMv(saga),
     [](bool) { }, [](bool) { }));
@@ -1603,12 +1623,12 @@ static bool catalogWrite(const Zdb_::OpenData &data, unsigned mode)
   using namespace Zdb_;
   // Persist real catalog corruption, rather than only testing its decoder.
   bool partial = mode == 1;
-  SagaTypeStep row{
+  SagaTypePhase row{
     "liveSaga", partial ? "o" : "order", partial ? 2U : 1U,
     SagaOp::T(partial ? SagaOp::Delete : SagaOp::Update)};
   // Catalog columns are immutable: replace a row with delete/insert.
   for (unsigned i = 0, n = partial ? 1 : 2; i < n; ++i) {
-    Builder fbb{Zdb_::localBufAllocator<SagaTypeStep>()->allocBuf()};
+    Builder fbb{Zdb_::localBufAllocator<SagaTypePhase>()->allocBuf()};
     auto nested = fbb.startNested();
     auto payload = fbb.endNested(nested, Zfb::save(fbb, row));
     fbb.finish(saveMsg(fbb,
@@ -1647,13 +1667,13 @@ static bool catalogStart(
   bool reconciled = false;
   if (started) {
     // Successful reconciliation must release the direct store handle.
-    SchemaBuf schema = SchemaBuf(Zfb::SchemaOut::Schema<SagaTypeStep>::Size);
-    Zfb::saveSchema<SagaTypeStep>(schema);
+    SchemaBuf schema = SchemaBuf(Zfb::SchemaOut::Schema<SagaTypePhase>::Size);
+    Zfb::saveSchema<SagaTypePhase>(schema);
     OpenResult result = ZmBlock<OpenResult>{}([store, &schema](auto wake) {
       store->open(true, "saga_type",
-	ZfVFields<SagaTypeStep>(), ZfVKeyFields<SagaTypeStep>(),
-	Schema::from<SagaTypeStep>(schema),
-	localBufAllocFn<SagaTypeStep>(),
+	ZfVFields<SagaTypePhase>(), ZfVKeyFields<SagaTypePhase>(),
+	Schema::from<SagaTypePhase>(schema),
+	localBufAllocFn<SagaTypePhase>(),
 	[wake = ZuMv(wake)](OpenResult result) mutable { wake(ZuMv(result)); });
     });
     if (result.is<OpenData>()) {
@@ -1730,7 +1750,6 @@ static void findFail()
 {
   ZuTestScope(findFail);
   using DB = zdbtest::LiveDB;
-  using M = ZdbAnySaga<zdbtest::LiveDB>;
   auto config = cf();
   auto configFields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
   ZiMultiplex mx{ZiMxParams_load("mx", configFields.mx.p<const ZfCf::AnyNode *>())};
@@ -1748,7 +1767,7 @@ static void findFail()
   db->sagas({zdbtest::liveSagaDef()});
   ZuCheck(mx.start());
   ZuCheck(db->start());
-  ZmRef<M> saga = zdbtest::liveSaga(61);
+  ZmRef<ZdbAnySaga> saga = zdbtest::liveSaga(61);
   ZuCheck(db->saga(0, 61, ZuMv(saga),
     [](bool) { }, [](bool) { }));
   paused.wait();
@@ -1904,7 +1923,6 @@ static void admission()
 {
   ZuTestScope(admission);
   using DB = zdbtest::LiveDB;
-  using M = ZdbAnySaga<zdbtest::LiveDB>;
   auto config = cf();
   auto configFields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
   {
@@ -1927,7 +1945,7 @@ static void admission()
   db->init(ZdbCf{configFields.zdb.p<const ZfCf::AnyNode *>()}, &mx, {}, store);
   auto orders = db->initTable<zdbtest::Order>("o");
   auto make = []() {
-    ZmRef<M> saga = zdbtest::liveSaga(43);
+    ZmRef<ZdbAnySaga> saga = zdbtest::liveSaga(43);
     return saga;
   };
   ZmSemaphore paused;
@@ -1938,7 +1956,7 @@ static void admission()
   context->paused = &paused;
   context->pauseStep = 0;
   auto submit = [db = db.ptr(), context = context.ptr()](
-      ZdbShard shard, ZmRef<M> saga, ZuTime deadline = {}) {
+      ZdbShard shard, ZmRef<ZdbAnySaga> saga, ZuTime deadline = {}) {
     return ZmBlock<bool>{}([
       db, context, shard, saga = ZuMv(saga), deadline
     ](auto wake) mutable {
@@ -1951,7 +1969,7 @@ static void admission()
 	    return;
 	  }
 	  if (++context->completed == 1) {
-	    ZmRef<M> saga = zdbtest::liveSaga(43);
+	    ZmRef<ZdbAnySaga> saga = zdbtest::liveSaga(43);
 	    auto db = static_cast<DB *>(context->orders->db());
 	    db->saga(0, 1, ZuMv(saga),
 	      [context](bool ok) {
@@ -1993,7 +2011,6 @@ static void requiredAdmission()
 {
   ZuTestScope(requiredAdmission);
   using SagaDB = zdbtest::PayloadDB;
-  using M = ZdbAnySaga<SagaDB>;
   auto config = cf(true);
   auto configFields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
   ZiMultiplex mx{ZiMxParams_load("mx", configFields.mx.p<const ZfCf::AnyNode *>())};
@@ -2005,7 +2022,7 @@ static void requiredAdmission()
   db->sagas({zdbtest::requiredSagaDef()});
   ZuCheck(mx.start());
   ZuCheck(db->start());
-  ZmRef<M> saga = zdbtest::requiredSaga(nullptr);
+  ZmRef<ZdbAnySaga> saga = zdbtest::requiredSaga(nullptr);
   Zdb_::SagaPayload saved;
   saved.length(3, false);
   ZuCheck(saga->save(saved) == Zfb::Error::Required);
@@ -2036,7 +2053,6 @@ static void payloadAdmission(unsigned size)
 {
   ZuTestScopeRT(payloadAdmission);
   using DB = zdbtest::PayloadDB;
-  using M = ZdbAnySaga<zdbtest::PayloadDB>;
   auto config = cf(true);
   auto configFields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
   ZiMultiplex mx{ZiMxParams_load("mx", configFields.mx.p<const ZfCf::AnyNode *>())};
@@ -2051,7 +2067,7 @@ static void payloadAdmission(unsigned size)
   Zdb_::SagaPayload data;
   data.length(size, false);
   for (unsigned i = 0; i < size; ++i) data[i] = uint8_t(i);
-  ZmRef<M> saga = zdbtest::payloadSaga(ZuMv(data));
+  ZmRef<ZdbAnySaga> saga = zdbtest::payloadSaga(ZuMv(data));
   Zdb_::SagaPayload saved;
   ZuCheckRT(saga->save(saved) == Zfb::Error::OK);
   bool admitted = ZmBlock<bool>{}([
@@ -2126,7 +2142,7 @@ static void admissionDeactivated(bool read = false)
   bool queued = false;
   bool rejected = false;
   db->run([db = db.ptr(), read, &queued, &rejected, &submitted]() {
-    ZmRef<ZdbAnySaga<zdbtest::LiveDB>> saga =
+    ZmRef<ZdbAnySaga> saga =
       zdbtest::liveSaga(61);
     queued = db->saga(0, 61, ZuMv(saga),
       [&rejected, &submitted](bool ok) {
@@ -2198,7 +2214,7 @@ static void gracefulStop(bool failed)
   ZuCheck(mx.start());
   ZuCheck(db->start());
   active.wait();
-  ZmRef<ZdbAnySaga<zdbtest::LiveDB>> saga =
+  ZmRef<ZdbAnySaga> saga =
     zdbtest::liveSaga(51);
   ZuCheck(db->saga(0, 51, ZuMv(saga), [](bool) { },
     [context = context.ptr()](bool ok) {
@@ -2299,7 +2315,7 @@ static void recoveryCleanup(unsigned cut)
   ZuCheck(mx.start());
   ZuCheck(db->start());
   active.wait();
-  ZmRef<ZdbAnySaga<zdbtest::LiveDB>> saga =
+  ZmRef<ZdbAnySaga> saga =
     zdbtest::liveSaga(43);
   ZuCheck(db->saga(0, 2, ZuMv(saga),
     [](bool) { }, [](bool) { }));
@@ -2404,7 +2420,7 @@ static void recoveryPages(bool orphan)
   ZuCheckRT(db->start());
   active.wait();
   for (unsigned i = 0; i < N; ++i) {
-    ZmRef<ZdbAnySaga<zdbtest::LiveDB>> saga =
+    ZmRef<ZdbAnySaga> saga =
       zdbtest::liveSaga(i);
     ZuCheckRT(db->saga(0, i, ZuMv(saga),
       [](bool) { }, [](bool) { }));
@@ -2485,7 +2501,6 @@ static void rollback(
 {
   ZuTestScopeRT(rollback);
   using DB = zdbtest::LiveDB;
-  using M = ZdbAnySaga<zdbtest::LiveDB>;
   auto config = cf();
   auto configFields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
   ZiMultiplex mx{ZiMxParams_load("mx", configFields.mx.p<const ZfCf::AnyNode *>())};
@@ -2526,7 +2541,7 @@ static void rollback(
   bool admitted = false, outcome = true;
   unsigned called = 0;
   ZmSemaphore submitted, done;
-  ZmRef<M> saga = zdbtest::liveSaga(81);
+  ZmRef<ZdbAnySaga> saga = zdbtest::liveSaga(81);
   ZuCheckRT(db->saga(0, 81, ZuMv(saga),
     zdbtest::MoveSubmit{&admitted, &submitted},
     zdbtest::MoveComplete{&outcome, &called, &done}));
@@ -2573,7 +2588,6 @@ static void abandonRollback()
 {
   ZuTestScopeRT(abandonRollback);
   using DB = zdbtest::LiveDB;
-  using M = ZdbAnySaga<zdbtest::LiveDB>;
   auto config = cf();
   auto configFields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
   ZiMultiplex mx{ZiMxParams_load("mx", configFields.mx.p<const ZfCf::AnyNode *>())};
@@ -2601,7 +2615,7 @@ static void abandonRollback()
   bool admitted = false, outcome = true;
   unsigned called = 0;
   ZmSemaphore submitted, done;
-  ZmRef<M> saga = zdbtest::liveSaga(81);
+  ZmRef<ZdbAnySaga> saga = zdbtest::liveSaga(81);
   ZuCheckRT(db->saga(0, 81, ZuMv(saga),
     zdbtest::MoveSubmit{&admitted, &submitted},
     zdbtest::MoveComplete{&outcome, &called, &done}));

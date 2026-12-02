@@ -330,7 +330,6 @@ inline void repairSaga(
 {
   ZuTestScopeRT(repairSaga);
   using DB = RepairDB;
-  using M = ZdbAnySaga<RepairDB>;
   ZiMultiplex mx{ZiMxParams_load("mx", mxCf)};
   ZiMultiplex retryMx{ZiMxParams_load("mx", mxCf)};
   ZmRef<DB> db = new DB{};
@@ -346,7 +345,7 @@ inline void repairSaga(
   ZuCheckRT(started);
   if (started) {
     if (paramLimits && !fail) ZuTestCallRT(repairSize, db->store());
-    ZmRef<M> saga = repairDef(uint64_t(fail) + 1, fail);
+    ZmRef<ZdbAnySaga> saga = repairDef(uint64_t(fail) + 1, fail);
     ZmSemaphore submitted, completed;
     bool admitted = false, outcome = false;
     ZuCheckRT(db->saga(sagaShard, uint64_t(fail) + 1, ZuMv(saga),

@@ -15,17 +15,17 @@ friend inline ZuStringT<"Zdb.Test.Repair"> ZmHeapID(RepairSaga *);
   using Base = ZdbSaga<RepairSaga, RepairDB>;
   using Base::db;
   using Type = ZuStringT<"repairSaga">;
-  enum { NPhases = 3 };
+  static const ZdbSagaPhase phases[];
   uint64_t id;
   bool fail;
 
-  ZdbSagaPhase(0, repair_saga, Insert) {
+  template <bool Fwd> void insertRepairSaga(CompleteFn complete) {
     auto table = db()->rows;
     table->run(0, [this, table, complete = ZuMv(complete)]() mutable {
       if constexpr (Fwd) {
 	ZdbRowRef<RepairRow> row = new ZdbRow<RepairRow>{table, 0};
 	this->insert(table, ZuMv(row), ZuMv(complete),
-	  [this](ZdbRow<RepairRow> *row, auto &&complete) mutable {
+	  [this](ZdbRow<RepairRow> *row, CompleteFn &&complete) mutable {
 	    ++db()->inserts;
 	    new (row->ptr()) RepairRow{id, {-0.0f, -7.25f},
 	      {"initial", "a long CStringVec element retained in the store"},
@@ -34,21 +34,20 @@ friend inline ZuStringT<"Zdb.Test.Repair"> ZmHeapID(RepairSaga *);
 	  });
       } else {
 	this->template findDel<0>(table, 0, ZuFwdTuple(id), ZuMv(complete),
-	  [this](ZdbRow<RepairRow> *row, auto &&complete) mutable {
+	  [this](ZdbRow<RepairRow> *row, CompleteFn &&complete) mutable {
 	    ++db()->deletes;
 	    db()->valid &= repairValues(row->data(), false);
 	    complete(bool(row->commit()));
 	  });
       }
     });
-    return {};
   }
 
-  ZdbSagaPhase(1, repair_saga, Update) {
+  template <bool Fwd> void updateRepairSaga(CompleteFn complete) {
     auto table = db()->rows;
     table->run(0, [this, table, complete = ZuMv(complete)]() mutable {
       this->template findUpd<1, ZuSeq<1>>(table, 0, ZuFwdTuple(Fwd ? 1.5f : -2.5f),
-	ZuMv(complete), [this](ZdbRow<RepairRow> *row, auto &&complete) mutable {
+	ZuMv(complete), [this](ZdbRow<RepairRow> *row, CompleteFn &&complete) mutable {
 	  ++db()->updates;
 	  db()->valid &= repairValues(row->data(), !Fwd);
 	  row->data().real = Fwd ? -2.5f : 1.5f;
@@ -57,30 +56,32 @@ friend inline ZuStringT<"Zdb.Test.Repair"> ZmHeapID(RepairSaga *);
 	  complete(bool(row->commit()));
 	});
     });
-    return {};
   }
 
-  ZdbSagaPhase(2, repair_saga, Update) {
-    ZuAssert(Fwd);
+  void finish(CompleteFn complete) {
     if (db()->paused) {
       db()->resume = ZuMv(complete);
       db()->paused->post();
-      return {};
+      return;
     }
     if (fail) complete(false);
     else this->skip(ZuMv(complete));
-    return {};
   }
   RepairSaga(uint64_t id_, bool fail_) : id{id_}, fail{fail_} { }
+};
+
+constexpr ZdbSagaPhase RepairSaga::phases[] = {
+  ZdbSagaPhase(repair_saga, Insert, ZdbSagaBoth(insertRepairSaga)),
+  ZdbSagaPhase(repair_saga, Update, ZdbSagaBoth(updateRepairSaga)),
+  ZdbSagaPhase(repair_saga, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (RepairSaga, FB),
   (id,		(Ctor<0>),	UInt64),
   (fail,	(Ctor<1>),	Bool));
 Zfb::AsTable<"repair.Saga"> Zfb_Fmt(RepairSaga *);
-ZuAssert((Zdb_::SagaDefValid<RepairSaga>{}));
 
-ZmRef<ZdbAnySaga<RepairDB>> repairDef(uint64_t id, bool fail) {
+ZmRef<ZdbAnySaga> repairDef(uint64_t id, bool fail) {
   return new RepairSaga{id, fail};
 }
 

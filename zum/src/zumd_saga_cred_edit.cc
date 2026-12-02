@@ -30,7 +30,7 @@ friend inline ZuStringT<"Zum.CredEditSaga"> ZmHeapID(CredEditSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"credEdit.v1">;
-  enum { NPhases = 4 };
+  static const ZdbSagaPhase phases[];
 
   Cred before;
   String ifMatch;
@@ -44,13 +44,12 @@ friend inline ZuStringT<"Zum.CredEditSaga"> ZmHeapID(CredEditSaga *);
   bool unchanged() const { return stateOnly && state == before.state; }
   ZumAPI unsigned credError(const Cred &) const;
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.cred, Update) {
+  template <bool Fwd> void updateCred(CompleteFn complete) {
     if constexpr (!Fwd)
-      if (unchanged()) { this->skip(ZuMv(complete)); return {}; }
+      if (unchanged()) { this->skip(ZuMv(complete)); return; }
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       db()->creds->template find<0>(0, ZuFwdTuple(before.id),
 	[this, complete = ZuMv(complete)](ZdbRowRef<Cred> row) mutable {
@@ -62,7 +61,7 @@ friend inline ZuStringT<"Zum.CredEditSaga"> ZmHeapID(CredEditSaga *);
 	    return;
 	  }
 	  this->update(db()->creds, ZuMv(row), ZuMv(complete),
-	    [this](ZdbRow<Cred> *row, auto &&complete) mutable {
+	    [this](ZdbRow<Cred> *row, CompleteFn &&complete) mutable {
 	      if constexpr (Fwd) {
 		if (auto code = credError(row->data())) {
 		  setError(code); complete(false); return;
@@ -83,23 +82,20 @@ friend inline ZuStringT<"Zum.CredEditSaga"> ZmHeapID(CredEditSaga *);
 	    });
 	});
     });
-    return {};
   }
-  ZdbSagaPhase(2, zum.cred, Update) {
-    if (unchanged()) { this->skip(ZuMv(complete)); return {}; }
+  template <bool Fwd> void releaseCred(CompleteFn complete) {
+    if (unchanged()) { this->skip(ZuMv(complete)); return; }
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->creds, 0, ZuFwdTuple(before.id),
-	ZuMv(complete), [this](ZdbRow<Cred> *row, auto &&complete) mutable {
+	ZuMv(complete), [this](ZdbRow<Cred> *row, CompleteFn &&complete) mutable {
 	  if (!row) { complete(!Fwd); return; }
 	  row->data().owner = Fwd ? uint128_t{0} : this->id();
 	  complete(row->commit());
 	});
     });
-    return {};
   }
-  ZdbSagaPhase(3, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete));
-    return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   CredEditSaga() = default;
@@ -118,6 +114,13 @@ friend inline ZuStringT<"Zum.CredEditSaga"> ZmHeapID(CredEditSaga *);
   ZmRef<AdminEditResult<Cred>> response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~CredEditSaga() override;
+};
+
+constexpr ZdbSagaPhase CredEditSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.cred, Update, ZdbSagaBoth(updateCred)),
+  ZdbSagaPhase(zum.cred, Update, ZdbSagaBoth(releaseCred)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (CredEditSaga, FB),
@@ -141,8 +144,6 @@ unsigned CredEditSaga::credError(const Cred &item) const
     (stateOnly && item.state == State::Revoked) ||
     (!unchanged() && before.version == UINT64_MAX) ? 409 : 0;
 }
-
-ZuAssert((Zdb_::SagaDefValid<CredEditSaga>{}));
 
 CredEditSaga::~CredEditSaga() = default;
 

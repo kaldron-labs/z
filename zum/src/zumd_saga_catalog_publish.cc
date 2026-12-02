@@ -26,7 +26,7 @@ friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *)
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"catalogPublish.v3">;
-  enum { NPhases = 20 };
+  static const ZdbSagaPhase phases[];
 
   App before;
   App after;
@@ -48,8 +48,8 @@ friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *)
         item.origin == Origin::Standard && item.version;
   }
 
-  template <bool Fwd, typename Table, typename Complete>
-  void insertRows(Table *table, const BytesVec &images, Complete complete)
+  template <bool Fwd, typename Table>
+  void insertRows(Table *table, const BytesVec &images, CompleteFn complete)
   {
     using T = Table::T;
     auto image = &images[iteration()];
@@ -64,7 +64,7 @@ friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *)
 	  ZdbRowRef<T> row = new ZdbRow<T>{table, ZdbShard{0}};
 	  this->insert(
 	    table, ZuMv(row), ZuMv(complete),
-	    [this, item = ZuMv(item)](ZdbRow<T> *row, auto &&complete) mutable {
+	    [this, item = ZuMv(item)](ZdbRow<T> *row, CompleteFn &&complete) mutable {
 	      new (row->ptr()) T{ZuMv(item)};
 	      row->data().owner = id();
 	      complete(row->commit());
@@ -86,7 +86,7 @@ friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *)
       } else {
 	ZuStructKeyT<T, 0> key{ZuStructKey<0>(item)};
 	this->template findDel<0>(table, 0, ZuMv(key), ZuMv(complete),
-	  [this](ZdbRow<T> *row, auto &&complete) mutable {
+	  [this](ZdbRow<T> *row, CompleteFn &&complete) mutable {
 	    if (!row) { complete(true); return; }
 	    if (row->data().owner != id() || row->data().version != 1) {
 	      complete(false); return;
@@ -97,8 +97,8 @@ friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *)
     });
   }
 
-  template <bool Fwd, typename Table, typename Complete>
-  void change(Table *table, const BytesVec &images, Complete complete)
+  template <bool Fwd, typename Table>
+  void change(Table *table, const BytesVec &images, CompleteFn complete)
   {
     using T = Table::T;
     auto image = &images[iteration()];
@@ -116,7 +116,7 @@ friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *)
       ZuStructKeyT<T, 0> key{ZuStructKey<0>(old)};
       this->template findUpd<0>(table, 0, ZuMv(key), ZuMv(complete),
 	[this, old = ZuMv(old), next = ZuMv(next)](
-	    ZdbRow<T> *row, auto &&complete) mutable {
+	    ZdbRow<T> *row, CompleteFn &&complete) mutable {
 	  if (!row) { complete(!Fwd); return; }
 	  auto &item = row->data();
 	  if (item.owner != (Fwd ? uint128_t{0} : id()) ||
@@ -146,8 +146,8 @@ friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *)
     }
   };
 
-  template <bool Fwd, bool Added, typename Table, typename Complete>
-  void release(Table *table, const BytesVec &images, Complete complete)
+  template <bool Fwd, bool Added, typename Table>
+  void release(Table *table, const BytesVec &images, CompleteFn complete)
   {
     using T = Table::T;
     auto image = &images[iteration()];
@@ -166,18 +166,17 @@ friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *)
     });
   }
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
 
-  ZdbSagaPhase(1, zum.app, Update) {
+  template <bool Fwd> void lockApp(CompleteFn complete) {
     if (before.version == after.version) {
-      skip(ZuMv(complete)); return {};
+      skip(ZuMv(complete)); return;
     }
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->apps, 0, ZuFwdTuple(before.id), ZuMv(complete),
-	[this](ZdbRow<App> *row, auto &&complete) mutable {
+	[this](ZdbRow<App> *row, CompleteFn &&complete) mutable {
 	  if (!row) { complete(!Fwd); return; }
 	  auto &app = row->data();
 	  if (!before.id || before.owner || after.owner || before.id != after.id ||
@@ -194,64 +193,63 @@ friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *)
 	  complete(row->commit());
 	});
     });
-    return {};
   }
 
-  ZdbSagaRepeatPhase(2, zum.action, Insert, actions.added.length()) {
-    insertRows<Fwd>(db()->actions, actions.added, ZuMv(complete)); return {};
+  template <bool Fwd> void insertAction(CompleteFn complete) {
+    insertRows<Fwd>(db()->actions, actions.added, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(3, zum.action, Update, actions.changed.length()) {
-    change<Fwd>(db()->actions, actions.changed, ZuMv(complete)); return {};
+  template <bool Fwd> void updateAction(CompleteFn complete) {
+    change<Fwd>(db()->actions, actions.changed, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(4, zum.role, Insert, roles.added.length()) {
-    insertRows<Fwd>(db()->roles, roles.added, ZuMv(complete)); return {};
+  template <bool Fwd> void insertRole(CompleteFn complete) {
+    insertRows<Fwd>(db()->roles, roles.added, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(5, zum.role, Update, roles.changed.length()) {
-    change<Fwd>(db()->roles, roles.changed, ZuMv(complete)); return {};
+  template <bool Fwd> void updateRole(CompleteFn complete) {
+    change<Fwd>(db()->roles, roles.changed, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(6, zum.client, Insert, clients.added.length()) {
-    insertRows<Fwd>(db()->clients, clients.added, ZuMv(complete)); return {};
+  template <bool Fwd> void insertClient(CompleteFn complete) {
+    insertRows<Fwd>(db()->clients, clients.added, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(7, zum.client, Update, clients.changed.length()) {
-    change<Fwd>(db()->clients, clients.changed, ZuMv(complete)); return {};
+  template <bool Fwd> void updateClient(CompleteFn complete) {
+    change<Fwd>(db()->clients, clients.changed, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(8, zum.client_access, Insert, clientAccess.added.length()) {
-    insertRows<Fwd>(db()->clientAccess, clientAccess.added, ZuMv(complete)); return {};
+  template <bool Fwd> void insertClientAccess(CompleteFn complete) {
+    insertRows<Fwd>(db()->clientAccess, clientAccess.added, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(9, zum.client_access, Update, clientAccess.changed.length()) {
-    change<Fwd>(db()->clientAccess, clientAccess.changed, ZuMv(complete)); return {};
+  template <bool Fwd> void updateClientAccess(CompleteFn complete) {
+    change<Fwd>(db()->clientAccess, clientAccess.changed, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(10, zum.action, Update, actions.added.length()) {
-    release<Fwd, true>(db()->actions, actions.added, ZuMv(complete)); return {};
+  template <bool Fwd> void releaseAddedAction(CompleteFn complete) {
+    release<Fwd, true>(db()->actions, actions.added, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(11, zum.action, Update, actions.changed.length()) {
-    release<Fwd, false>(db()->actions, actions.changed, ZuMv(complete)); return {};
+  template <bool Fwd> void releaseChangedAction(CompleteFn complete) {
+    release<Fwd, false>(db()->actions, actions.changed, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(12, zum.role, Update, roles.added.length()) {
-    release<Fwd, true>(db()->roles, roles.added, ZuMv(complete)); return {};
+  template <bool Fwd> void releaseAddedRole(CompleteFn complete) {
+    release<Fwd, true>(db()->roles, roles.added, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(13, zum.role, Update, roles.changed.length()) {
-    release<Fwd, false>(db()->roles, roles.changed, ZuMv(complete)); return {};
+  template <bool Fwd> void releaseChangedRole(CompleteFn complete) {
+    release<Fwd, false>(db()->roles, roles.changed, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(14, zum.client, Update, clients.added.length()) {
-    release<Fwd, true>(db()->clients, clients.added, ZuMv(complete)); return {};
+  template <bool Fwd> void releaseAddedClient(CompleteFn complete) {
+    release<Fwd, true>(db()->clients, clients.added, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(15, zum.client, Update, clients.changed.length()) {
-    release<Fwd, false>(db()->clients, clients.changed, ZuMv(complete)); return {};
+  template <bool Fwd> void releaseChangedClient(CompleteFn complete) {
+    release<Fwd, false>(db()->clients, clients.changed, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(16, zum.client_access, Update, clientAccess.added.length()) {
-    release<Fwd, true>(db()->clientAccess, clientAccess.added, ZuMv(complete)); return {};
+  template <bool Fwd> void releaseAddedClientAccess(CompleteFn complete) {
+    release<Fwd, true>(db()->clientAccess, clientAccess.added, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(17, zum.client_access, Update, clientAccess.changed.length()) {
-    release<Fwd, false>(db()->clientAccess, clientAccess.changed, ZuMv(complete)); return {};
+  template <bool Fwd> void releaseChangedClientAccess(CompleteFn complete) {
+    release<Fwd, false>(db()->clientAccess, clientAccess.changed, ZuMv(complete));
   }
-  ZdbSagaPhase(18, zum.app, Update) {
+  template <bool Fwd> void publishApp(CompleteFn complete) {
     if (before.version == after.version) {
-      skip(ZuMv(complete)); return {};
+      skip(ZuMv(complete)); return;
     }
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->apps, 0, ZuFwdTuple(before.id), ZuMv(complete),
-	[this](ZdbRow<App> *row, auto &&complete) mutable {
+	[this](ZdbRow<App> *row, CompleteFn &&complete) mutable {
 	  if (!row) { complete(!Fwd); return; }
 	  auto &app = row->data();
 	  const auto &expected = Fwd ? before : after;
@@ -263,15 +261,13 @@ friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *)
 	  complete(row->commit());
 	});
     });
-    return {};
   }
-  ZdbSagaPhase(19, zum.request, Update) {
+  void finish(CompleteFn complete) {
     StringVec ids;
     ids.push(String{} << before.id);
-    requestComplete(this, request, ZuMv(ids),
+    requestComplete(this, db()->requests, request, ZuMv(ids),
       before.version == after.version ? request.created : after.updated,
       ZuMv(complete));
-    return {};
   }
 
   CatalogPublishSaga() = default;
@@ -287,6 +283,40 @@ friend inline ZuStringT<"Zum.CatalogPublishSaga"> ZmHeapID(CatalogPublishSaga *)
   ~CatalogPublishSaga() override;
 };
 
+constexpr ZdbSagaPhase CatalogPublishSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(lockApp)),
+  ZdbSagaRepeatPhase(zum.action, Insert, saga.actions.added.length(), ZdbSagaBoth(insertAction)),
+  ZdbSagaRepeatPhase(zum.action, Update, saga.actions.changed.length(),
+    ZdbSagaBoth(updateAction)),
+  ZdbSagaRepeatPhase(zum.role, Insert, saga.roles.added.length(), ZdbSagaBoth(insertRole)),
+  ZdbSagaRepeatPhase(zum.role, Update, saga.roles.changed.length(), ZdbSagaBoth(updateRole)),
+  ZdbSagaRepeatPhase(zum.client, Insert, saga.clients.added.length(), ZdbSagaBoth(insertClient)),
+  ZdbSagaRepeatPhase(zum.client, Update, saga.clients.changed.length(),
+    ZdbSagaBoth(updateClient)),
+  ZdbSagaRepeatPhase(zum.client_access, Insert, saga.clientAccess.added.length(),
+    ZdbSagaBoth(insertClientAccess)),
+  ZdbSagaRepeatPhase(zum.client_access, Update, saga.clientAccess.changed.length(),
+    ZdbSagaBoth(updateClientAccess)),
+  ZdbSagaRepeatPhase(zum.action, Update, saga.actions.added.length(),
+    ZdbSagaBoth(releaseAddedAction)),
+  ZdbSagaRepeatPhase(zum.action, Update, saga.actions.changed.length(),
+    ZdbSagaBoth(releaseChangedAction)),
+  ZdbSagaRepeatPhase(zum.role, Update, saga.roles.added.length(), ZdbSagaBoth(releaseAddedRole)),
+  ZdbSagaRepeatPhase(zum.role, Update, saga.roles.changed.length(),
+    ZdbSagaBoth(releaseChangedRole)),
+  ZdbSagaRepeatPhase(zum.client, Update, saga.clients.added.length(),
+    ZdbSagaBoth(releaseAddedClient)),
+  ZdbSagaRepeatPhase(zum.client, Update, saga.clients.changed.length(),
+    ZdbSagaBoth(releaseChangedClient)),
+  ZdbSagaRepeatPhase(zum.client_access, Update, saga.clientAccess.added.length(),
+    ZdbSagaBoth(releaseAddedClientAccess)),
+  ZdbSagaRepeatPhase(zum.client_access, Update, saga.clientAccess.changed.length(),
+    ZdbSagaBoth(releaseChangedClientAccess)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(publishApp)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (CatalogPublishSaga, FB),
   (before,		(Ctor<0>),	UDT),
   (after,		(Ctor<1>),	UDT),
@@ -296,8 +326,6 @@ ZfStruct(, (CatalogPublishSaga, FB),
   (clientAccess,	(Ctor<5>),	UDT),
   (request,		(Ctor<6>),	UDT));
 Zfb::AsTable<"Zum.fbs.CatalogPublish"> Zfb_Fmt(CatalogPublishSaga *);
-
-ZuAssert((Zdb_::SagaDefValid<CatalogPublishSaga>{}));
 
 CatalogPublishSaga::~CatalogPublishSaga() = default;
 

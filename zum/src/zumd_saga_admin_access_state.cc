@@ -30,7 +30,8 @@ friend inline ZuStringT<"Zum.AdminAccessStateSaga"> ZmHeapID(AdminAccessStateSag
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"adminAccessState.v1">;
-  enum { NPhases = 4, stateOnly = false };
+  enum { stateOnly = false };
+  static const ZdbSagaPhase phases[];
 
   AdminAccess before;
   String ifMatch;
@@ -46,21 +47,17 @@ friend inline ZuStringT<"Zum.AdminAccessStateSaga"> ZmHeapID(AdminAccessStateSag
     item.state = state;
   }
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.admin_access, Update) {
+  template <bool Fwd> void updateAdminAccess(CompleteFn complete) {
     recordEdit<Fwd>(this, db()->adminAccess, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(2, zum.admin_access, Update) {
+  template <bool Fwd> void releaseAdminAccess(CompleteFn complete) {
     appEditRelease<Fwd>(this, db()->adminAccess, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(3, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete));
-    return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   AdminAccessStateSaga() = default;
@@ -79,6 +76,13 @@ friend inline ZuStringT<"Zum.AdminAccessStateSaga"> ZmHeapID(AdminAccessStateSag
   ~AdminAccessStateSaga() override;
 };
 
+constexpr ZdbSagaPhase AdminAccessStateSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.admin_access, Update, ZdbSagaBoth(updateAdminAccess)),
+  ZdbSagaPhase(zum.admin_access, Update, ZdbSagaBoth(releaseAdminAccess)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (AdminAccessStateSaga, FB),
   (before,	(Ctor<0>),			UDT),
   (ifMatch,	(Ctor<1>),			String),
@@ -91,8 +95,6 @@ unsigned AdminAccessStateSaga::recordError(const AdminAccess &item) const
 {
   return accessStateError(*this, item);
 }
-
-ZuAssert((Zdb_::SagaDefValid<AdminAccessStateSaga>{}));
 
 AdminAccessStateSaga::~AdminAccessStateSaga() = default;
 

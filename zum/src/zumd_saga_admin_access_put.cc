@@ -30,7 +30,7 @@ friend inline ZuStringT<"Zum.AdminAccessPutSaga"> ZmHeapID(AdminAccessPutSaga *)
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"adminAccessPut.v1">;
-  enum { NPhases = 7 };
+  static const ZdbSagaPhase phases[];
 
   App app;
   AdminAccess before;
@@ -47,33 +47,26 @@ friend inline ZuStringT<"Zum.AdminAccessPutSaga"> ZmHeapID(AdminAccessPutSaga *)
   ZumAPI void validate(Zdb_::SagaCompleteFn);
   ZumAPI AdminAccess result() const;
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.app, Update) {
+  template <bool Fwd> void lockApp(CompleteFn complete) {
     appEditStart<Fwd>(this, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(2, zum.admin_access, Insert) {
+  template <bool Fwd> void insertAdminAccess(CompleteFn complete) {
     recordPut<Fwd, true>(this, db()->adminAccess, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(3, zum.admin_access, Update) {
+  template <bool Fwd> void updateAdminAccess(CompleteFn complete) {
     recordPut<Fwd, false>(this, db()->adminAccess, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(4, zum.admin_access, Update) {
+  template <bool Fwd> void releaseAdminAccess(CompleteFn complete) {
     appEditRelease<Fwd>(this, db()->adminAccess, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(5, zum.app, Update) {
+  template <bool Fwd> void publishApp(CompleteFn complete) {
     appEditPublish<Fwd>(this, true, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(6, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete));
-    return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   AdminAccessPutSaga() = default;
@@ -93,6 +86,16 @@ friend inline ZuStringT<"Zum.AdminAccessPutSaga"> ZmHeapID(AdminAccessPutSaga *)
   ZmRef<AdminEditResult<AdminAccess>> response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~AdminAccessPutSaga() override;
+};
+
+constexpr ZdbSagaPhase AdminAccessPutSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(lockApp)),
+  ZdbSagaPhase(zum.admin_access, Insert, ZdbSagaBoth(insertAdminAccess)),
+  ZdbSagaPhase(zum.admin_access, Update, ZdbSagaBoth(updateAdminAccess)),
+  ZdbSagaPhase(zum.admin_access, Update, ZdbSagaBoth(releaseAdminAccess)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(publishApp)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (AdminAccessPutSaga, FB),
@@ -166,8 +169,6 @@ void AdminAccessPutSaga::validate(Zdb_::SagaCompleteFn complete)
     }
   }
 }
-
-ZuAssert((Zdb_::SagaDefValid<AdminAccessPutSaga>{}));
 
 AdminAccessPutSaga::~AdminAccessPutSaga() = default;
 

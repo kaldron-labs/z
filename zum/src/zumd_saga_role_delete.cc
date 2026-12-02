@@ -28,7 +28,7 @@ friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmHeapID(RoleDeleteSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"roleDelete.v2">;
-  enum { NPhases = 13 };
+  static const ZdbSagaPhase phases[];
 
   App app;
   Role role;
@@ -55,8 +55,8 @@ friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmHeapID(RoleDeleteSaga *);
       item.authVersion = value;
   }
 
-  template <bool Fwd, bool Release, typename Table, typename Complete>
-  void refs(Table *table, const BytesVec &images, Complete complete)
+  template <bool Fwd, bool Release, typename Table>
+  void refs(Table *table, const BytesVec &images, CompleteFn complete)
   {
     using T = Table::T;
     // Decode on the destination shard; the immutable image remains saga-owned.
@@ -79,7 +79,7 @@ friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmHeapID(RoleDeleteSaga *);
       ZuStructKeyT<T, 0> key{ZuStructKey<0>(old)};
       this->template findUpd<0>(table, 0, ZuMv(key), ZuMv(complete),
 	[this, old = ZuMv(old), next = ZuMv(next)](
-	    ZdbRow<T> *row, auto &&complete) mutable {
+	    ZdbRow<T> *row, CompleteFn &&complete) mutable {
 	  if (!row) { complete(!Fwd); return; }
 	  auto &item = row->data();
 	  constexpr bool changed = Release || !Fwd;
@@ -106,15 +106,14 @@ friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmHeapID(RoleDeleteSaga *);
     });
   }
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
 
-  ZdbSagaPhase(1, zum.app, Update) {
+  template <bool Fwd> void updateApp(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->apps, 0, ZuFwdTuple(app.id), ZuMv(complete),
-	[this](ZdbRow<App> *row, auto &&complete) mutable {
+	[this](ZdbRow<App> *row, CompleteFn &&complete) mutable {
 	  if (!row || app.owner || app.version == UINT64_MAX ||
 	      app.authVersion == UINT64_MAX || role.appID != app.id ||
 	      row->data().owner != (Fwd ? uint128_t{0} : id()) ||
@@ -128,13 +127,12 @@ friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmHeapID(RoleDeleteSaga *);
 	  complete(row->commit());
 	});
     });
-    return {};
   }
 
-  ZdbSagaPhase(2, zum.role, Update) {
+  template <bool Fwd> void updateRole(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->roles, 0, ZuFwdTuple(app.id, role.id),
-	ZuMv(complete), [this](ZdbRow<Role> *row, auto &&complete) mutable {
+	ZuMv(complete), [this](ZdbRow<Role> *row, CompleteFn &&complete) mutable {
 	  if (!row || role.owner || role.tombstone || role.version == UINT64_MAX ||
 	      row->data().owner != (Fwd ? uint128_t{0} : id()) ||
 	      row->data().version != role.version + !Fwd ||
@@ -152,22 +150,18 @@ friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmHeapID(RoleDeleteSaga *);
 	  complete(row->commit());
 	});
     });
-    return {};
   }
 
-  ZdbSagaRepeatPhase(3, zum.assignment, Update, members.length()) {
+  template <bool Fwd> void changeAssignment(CompleteFn complete) {
     refs<Fwd, false>(db()->assignments, members, ZuMv(complete));
-    return {};
   }
-  ZdbSagaRepeatPhase(4, zum.client_access, Update, clients.length()) {
+  template <bool Fwd> void changeClientAccess(CompleteFn complete) {
     refs<Fwd, false>(db()->clientAccess, clients, ZuMv(complete));
-    return {};
   }
-  ZdbSagaRepeatPhase(5, zum.admin_access, Update, admins.length()) {
+  template <bool Fwd> void changeAdminAccess(CompleteFn complete) {
     refs<Fwd, false>(db()->adminAccess, admins, ZuMv(complete));
-    return {};
   }
-  ZdbSagaRepeatPhase(6, zum.role_map, Delete, maps.length()) {
+  template <bool Fwd> void deleteRoleMap(CompleteFn complete) {
     auto image = &maps[iteration()];
     db()->shardRun(0, [this, image, complete = ZuMv(complete)]() mutable {
       RoleMap old;
@@ -179,7 +173,7 @@ friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmHeapID(RoleDeleteSaga *);
       if constexpr (Fwd) {
 	ZuStructKeyT<RoleMap, 0> key{ZuStructKey<0>(old)};
 	this->template findDel<0>(db()->roleMaps, 0, ZuMv(key), ZuMv(complete),
-	  [old = ZuMv(old)](ZdbRow<RoleMap> *row, auto &&complete) mutable {
+	  [old = ZuMv(old)](ZdbRow<RoleMap> *row, CompleteFn &&complete) mutable {
 	    if (!row || row->data().owner || row->data().version != old.version ||
 		row->data().roleID != old.roleID) {
 	      complete(false);
@@ -190,32 +184,28 @@ friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmHeapID(RoleDeleteSaga *);
       } else {
 	ZdbRowRef<RoleMap> row = new ZdbRow<RoleMap>{db()->roleMaps, ZdbShard{0}};
 	insert(db()->roleMaps, ZuMv(row), ZuMv(complete),
-	  [old = ZuMv(old)](ZdbRow<RoleMap> *row, auto &&complete) mutable {
+	  [old = ZuMv(old)](ZdbRow<RoleMap> *row, CompleteFn &&complete) mutable {
 	    if (!row) { complete(false); return; }
 	    new (row->ptr()) RoleMap{ZuMv(old)};
 	    complete(row->commit());
 	  });
       }
     });
-    return {};
   }
 
-  ZdbSagaRepeatPhase(7, zum.assignment, Update, members.length()) {
+  template <bool Fwd> void releaseAssignment(CompleteFn complete) {
     refs<Fwd, true>(db()->assignments, members, ZuMv(complete));
-    return {};
   }
-  ZdbSagaRepeatPhase(8, zum.client_access, Update, clients.length()) {
+  template <bool Fwd> void releaseClientAccess(CompleteFn complete) {
     refs<Fwd, true>(db()->clientAccess, clients, ZuMv(complete));
-    return {};
   }
-  ZdbSagaRepeatPhase(9, zum.admin_access, Update, admins.length()) {
+  template <bool Fwd> void releaseAdminAccess(CompleteFn complete) {
     refs<Fwd, true>(db()->adminAccess, admins, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(10, zum.role, Update) {
+  template <bool Fwd> void releaseRole(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->roles, 0, ZuFwdTuple(app.id, role.id),
-	ZuMv(complete), [this](ZdbRow<Role> *row, auto &&complete) mutable {
+	ZuMv(complete), [this](ZdbRow<Role> *row, CompleteFn &&complete) mutable {
 	  if (!row || row->data().owner != (Fwd ? id() : uint128_t{0}) ||
 	      row->data().version != role.version + 1 || !row->data().tombstone) {
 	    complete(!Fwd);
@@ -225,13 +215,12 @@ friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmHeapID(RoleDeleteSaga *);
 	  complete(row->commit());
 	});
     });
-    return {};
   }
 
-  ZdbSagaPhase(11, zum.app, Update) {
+  template <bool Fwd> void releaseApp(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->apps, 0, ZuFwdTuple(app.id), ZuMv(complete),
-	[this](ZdbRow<App> *row, auto &&complete) mutable {
+	[this](ZdbRow<App> *row, CompleteFn &&complete) mutable {
 	  if (!row || row->data().owner != (Fwd ? id() : uint128_t{0}) ||
 	      row->data().version != app.version + !Fwd ||
 	      row->data().authVersion != app.authVersion + !Fwd) {
@@ -245,11 +234,9 @@ friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmHeapID(RoleDeleteSaga *);
 	  complete(row->commit());
 	});
     });
-    return {};
   }
-  ZdbSagaPhase(12, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete));
-    return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   RoleDeleteSaga() = default;
@@ -265,6 +252,28 @@ friend inline ZuStringT<"Zum.RoleDeleteSaga"> ZmHeapID(RoleDeleteSaga *);
   ~RoleDeleteSaga() override;
 };
 
+constexpr ZdbSagaPhase RoleDeleteSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(updateApp)),
+  ZdbSagaPhase(zum.role, Update, ZdbSagaBoth(updateRole)),
+  ZdbSagaRepeatPhase(zum.assignment, Update, saga.members.length(),
+    ZdbSagaBoth(changeAssignment)),
+  ZdbSagaRepeatPhase(zum.client_access, Update, saga.clients.length(),
+    ZdbSagaBoth(changeClientAccess)),
+  ZdbSagaRepeatPhase(zum.admin_access, Update, saga.admins.length(),
+    ZdbSagaBoth(changeAdminAccess)),
+  ZdbSagaRepeatPhase(zum.role_map, Delete, saga.maps.length(), ZdbSagaBoth(deleteRoleMap)),
+  ZdbSagaRepeatPhase(zum.assignment, Update, saga.members.length(),
+    ZdbSagaBoth(releaseAssignment)),
+  ZdbSagaRepeatPhase(zum.client_access, Update, saga.clients.length(),
+    ZdbSagaBoth(releaseClientAccess)),
+  ZdbSagaRepeatPhase(zum.admin_access, Update, saga.admins.length(),
+    ZdbSagaBoth(releaseAdminAccess)),
+  ZdbSagaPhase(zum.role, Update, ZdbSagaBoth(releaseRole)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(releaseApp)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(ZumAPI, (RoleDeleteSaga, FB),
   (app,		(Ctor<0>),	UDT),
   (role,	(Ctor<1>),	UDT),
@@ -275,8 +284,6 @@ ZfStruct(ZumAPI, (RoleDeleteSaga, FB),
   (updated,	(Ctor<6>),	Int64),
   (request,	(Ctor<7>),	UDT));
 Zfb::AsTable<"Zum.fbs.RoleDelete"> Zfb_Fmt(RoleDeleteSaga *);
-
-ZuAssert((Zdb_::SagaDefValid<RoleDeleteSaga>{}));
 
 RoleDeleteSaga::~RoleDeleteSaga() = default;
 SagaRef roleDelete(ZuBSpan data) {

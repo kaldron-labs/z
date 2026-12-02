@@ -30,7 +30,7 @@ friend inline ZuStringT<"Zum.ProviderEditSaga"> ZmHeapID(ProviderEditSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"providerEdit.v1">;
-  enum { NPhases = 4 };
+  static const ZdbSagaPhase phases[];
 
   Provider before;
   String ifMatch;
@@ -46,21 +46,17 @@ friend inline ZuStringT<"Zum.ProviderEditSaga"> ZmHeapID(ProviderEditSaga *);
   ZumAPI unsigned recordError(const Provider &) const;
   ZumAPI void edit(Provider &) const;
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.provider, Update) {
+  template <bool Fwd> void updateProvider(CompleteFn complete) {
     recordEdit<Fwd>(this, db()->providers, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(2, zum.provider, Update) {
+  template <bool Fwd> void releaseProvider(CompleteFn complete) {
     appEditRelease<Fwd>(this, db()->providers, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(3, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete));
-    return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   ProviderEditSaga() = default;
@@ -80,6 +76,13 @@ friend inline ZuStringT<"Zum.ProviderEditSaga"> ZmHeapID(ProviderEditSaga *);
   ZmRef<AdminEditResult<Provider>> response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~ProviderEditSaga() override;
+};
+
+constexpr ZdbSagaPhase ProviderEditSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.provider, Update, ZdbSagaBoth(updateProvider)),
+  ZdbSagaPhase(zum.provider, Update, ZdbSagaBoth(releaseProvider)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (ProviderEditSaga, FB),
@@ -121,8 +124,6 @@ unsigned ProviderEditSaga::recordError(const Provider &item) const
     return 409;
   return 0;
 }
-
-ZuAssert((Zdb_::SagaDefValid<ProviderEditSaga>{}));
 
 ProviderEditSaga::~ProviderEditSaga() = default;
 

@@ -31,7 +31,7 @@ friend inline ZuStringT<"Zum.ExternalProjectionSaga"> ZmHeapID(ExternalProjectio
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"externalProjection.v1">;
-  enum { NPhases = 5 };
+  static const ZdbSagaPhase phases[];
 
   ProviderID	providerID = 0;
   String	issuer;
@@ -41,7 +41,7 @@ friend inline ZuStringT<"Zum.ExternalProjectionSaga"> ZmHeapID(ExternalProjectio
   Bytes		handle;
   int64_t	created = 0;
 
-  ZdbSagaPhase(0, zum.ext_identity, Insert) {
+  template <bool Fwd> void insertExtIdentity(CompleteFn complete) {
     db()->shardRun(0, [this,
         complete = ZuMv(complete)]() mutable {
       auto key = ZuFwdTuple(providerID, issuer, subject);
@@ -49,7 +49,7 @@ friend inline ZuStringT<"Zum.ExternalProjectionSaga"> ZmHeapID(ExternalProjectio
 	ZdbRowRef<ExtIdentity> row = new ZdbRow<ExtIdentity>{
 	  db()->extIdentities, ZdbShard{0}};
 	insert(db()->extIdentities, ZuMv(row), ZuMv(complete),
-	  [this](ZdbRow<ExtIdentity> *row, auto &&complete) mutable {
+	  [this](ZdbRow<ExtIdentity> *row, CompleteFn &&complete) mutable {
 	    new (row->ptr()) ExtIdentity{.providerID = providerID,
 	      .issuer = issuer, .subject = subject, .userID = userID,
 	      .created = created, .updated = created, .owner = id()};
@@ -58,7 +58,7 @@ friend inline ZuStringT<"Zum.ExternalProjectionSaga"> ZmHeapID(ExternalProjectio
       } else {
 	this->template findDel<0>(db()->extIdentities, 0, ZuMv(key),
 	  ZuMv(complete), [this](ZdbRow<ExtIdentity> *row,
-	      auto &&complete) mutable {
+	      CompleteFn &&complete) mutable {
 	    if (!row || row->data().owner != id()) {
 	      complete(true);
 	      return;
@@ -67,15 +67,14 @@ friend inline ZuStringT<"Zum.ExternalProjectionSaga"> ZmHeapID(ExternalProjectio
 	  });
       }
     });
-    return {};
   }
 
-  ZdbSagaPhase(1, zum.user, Insert) {
+  template <bool Fwd> void insertUser(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       if constexpr (Fwd) {
 	ZdbRowRef<User> row = new ZdbRow<User>{db()->users, ZdbShard{0}};
 	insert(db()->users, ZuMv(row), ZuMv(complete),
-	  [this](ZdbRow<User> *row, auto &&complete) mutable {
+	  [this](ZdbRow<User> *row, CompleteFn &&complete) mutable {
 	    new (row->ptr()) User{.id = userID, .source = UserSource::External,
 	      .name = name, .handle = handle, .created = created, .updated = created,
 	      .state = State::Pending, .owner = id()};
@@ -84,7 +83,7 @@ friend inline ZuStringT<"Zum.ExternalProjectionSaga"> ZmHeapID(ExternalProjectio
       } else {
 	this->template findDel<0>(db()->users, 0, ZuFwdTuple(userID),
 	  ZuMv(complete), [this](ZdbRow<User> *row,
-	      auto &&complete) mutable {
+	      CompleteFn &&complete) mutable {
 	    if (!row || row->data().owner != id() ||
 		row->data().state != State::Pending) {
 	      complete(true);
@@ -94,14 +93,13 @@ friend inline ZuStringT<"Zum.ExternalProjectionSaga"> ZmHeapID(ExternalProjectio
 	  });
       }
     });
-    return {};
   }
 
-  ZdbSagaPhase(2, zum.user, Update) {
+  template <bool Fwd> void updateUser(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->users, 0, ZuFwdTuple(userID),
 	ZuMv(complete), [this](ZdbRow<User> *row,
-	    auto &&complete) mutable {
+	    CompleteFn &&complete) mutable {
 	if (!row || row->data().owner != id() ||
 	    row->data().state != (Fwd ? State::Pending : State::Active)) {
 	  complete(!Fwd);
@@ -111,14 +109,13 @@ friend inline ZuStringT<"Zum.ExternalProjectionSaga"> ZmHeapID(ExternalProjectio
 	complete(row->commit());
       });
     });
-    return {};
   }
 
-  ZdbSagaPhase(3, zum.user, Update) {
+  template <bool Fwd> void releaseUser(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->users, 0, ZuFwdTuple(userID),
 	ZuMv(complete), [this](ZdbRow<User> *row,
-	    auto &&complete) mutable {
+	    CompleteFn &&complete) mutable {
 	if (!row || row->data().state != State::Active ||
 	    row->data().owner != (Fwd ? id() : uint128_t{0})) {
 	  complete(!Fwd);
@@ -128,25 +125,22 @@ friend inline ZuStringT<"Zum.ExternalProjectionSaga"> ZmHeapID(ExternalProjectio
 	complete(row->commit());
       });
     });
-    return {};
   }
 
-  ZdbSagaPhase(4, zum.ext_identity, Update) {
+  void finish(CompleteFn complete) {
     db()->shardRun(0, [this,
         complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->extIdentities, 0,
 	ZuFwdTuple(providerID, issuer, subject), ZuMv(complete),
-	[this](ZdbRow<ExtIdentity> *row, auto &&complete) mutable {
-	  if (!row || row->data().owner !=
-	      (Fwd ? id() : uint128_t{0})) {
-	    complete(!Fwd);
+	[this](ZdbRow<ExtIdentity> *row, CompleteFn &&complete) mutable {
+	  if (!row || row->data().owner != id()) {
+	    complete(false);
 	    return;
 	  }
-	  row->data().owner = Fwd ? uint128_t{0} : id();
+	  row->data().owner = 0;
 	  complete(row->commit());
 	});
     });
-    return {};
   }
 
   ExternalProjectionSaga() = default;
@@ -170,6 +164,14 @@ friend inline ZuStringT<"Zum.ExternalProjectionSaga"> ZmHeapID(ExternalProjectio
   ~ExternalProjectionSaga() override;
 };
 
+constexpr ZdbSagaPhase ExternalProjectionSaga::phases[] = {
+  ZdbSagaPhase(zum.ext_identity, Insert, ZdbSagaBoth(insertExtIdentity)),
+  ZdbSagaPhase(zum.user, Insert, ZdbSagaBoth(insertUser)),
+  ZdbSagaPhase(zum.user, Update, ZdbSagaBoth(updateUser)),
+  ZdbSagaPhase(zum.user, Update, ZdbSagaBoth(releaseUser)),
+  ZdbSagaPhase(zum.ext_identity, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (ExternalProjectionSaga, FB),
   (providerID,	(Ctor<0>),	UInt64),
   (issuer,	(Ctor<1>),	String),
@@ -179,8 +181,6 @@ ZfStruct(, (ExternalProjectionSaga, FB),
   (handle,	(Ctor<5>),	Bytes),
   (created,	(Ctor<6>),	Int64));
 Zfb::AsTable<"Zum.fbs.ExternalProjection"> Zfb_Fmt(ExternalProjectionSaga *);
-
-ZuAssert((Zdb_::SagaDefValid<ExternalProjectionSaga>{}));
 
 ExternalProjectionSaga::~ExternalProjectionSaga() = default;
 

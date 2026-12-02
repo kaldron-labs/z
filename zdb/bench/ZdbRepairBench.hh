@@ -316,7 +316,6 @@ static void store(unsigned count, unsigned rounds, unsigned width)
 static void sagas(unsigned count, unsigned rounds, unsigned width)
 {
   using SagaDB = zdbtest::LiveDB;
-  using M = ZdbAnySaga<SagaDB>;
   auto config = RepairBench::config();
   auto configFields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
   ZiMultiplex mx{ZiMxParams_load("mx", configFields.mx.p<const ZfCf::AnyNode *>())};
@@ -332,11 +331,10 @@ static void sagas(unsigned count, unsigned rounds, unsigned width)
   check(mx.start());
   check(db->start()); active.wait();
   Samples samples((count + 1)*2);
-  using Payload = ZdbAnySaga<zdbtest::PayloadDB>;
   Zdb_::SagaPayload data;
   data.length(width, false);
   for (unsigned i = 0; i < width; ++i) data[i] = uint8_t(i);
-  ZmRef<Payload> payload = zdbtest::payloadSaga(ZuMv(data));
+  ZmRef<ZdbAnySaga> payload = zdbtest::payloadSaga(ZuMv(data));
   uint64_t id = 0;
   for (unsigned round = 0; round < rounds; ++round) {
     samples.length(0);
@@ -356,7 +354,7 @@ static void sagas(unsigned count, unsigned rounds, unsigned width)
 	return saved.length();
       });
       measure(samples, "saga.insert-update-delete", [&db, &completed, &id]() -> uint64_t {
-	ZmRef<M> saga = zdbtest::liveSaga(42);
+	ZmRef<ZdbAnySaga> saga = zdbtest::liveSaga(42);
 	ZmSemaphore submitted; bool accepted = false, success = false;
 	check(db->saga(0, ++id, ZuMv(saga), [&submitted, &accepted](bool ok) {
 	  accepted = ok; submitted.post();

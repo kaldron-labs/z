@@ -30,7 +30,7 @@ friend inline ZuStringT<"Zum.AssignmentChangeSaga"> ZmHeapID(AssignmentChangeSag
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"assignmentChange.v2">;
-  enum { NPhases = 6 };
+  static const ZdbSagaPhase phases[];
 
   AppID		appID = 0;
   UserID	userID = 0;
@@ -59,14 +59,13 @@ friend inline ZuStringT<"Zum.AssignmentChangeSaga"> ZmHeapID(AssignmentChangeSag
 
   bool unchanged() const { return oldRoles == newRoles && oldState == newState; }
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
 
-  ZdbSagaPhase(1, zum.app, Update) {
+  template <bool Fwd> void updateApp(CompleteFn complete) {
     if constexpr (!Fwd)
-      if (unchanged()) { this->skip(ZuMv(complete)); return {}; }
+      if (unchanged()) { this->skip(ZuMv(complete)); return; }
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       db()->apps->template find<0>(0, ZuFwdTuple(appID),
 	[this, complete = ZuMv(complete)](ZdbRowRef<App> row) mutable {
@@ -77,7 +76,7 @@ friend inline ZuStringT<"Zum.AssignmentChangeSaga"> ZmHeapID(AssignmentChangeSag
 	    return;
 	  }
 	  this->update(db()->apps, ZuMv(row), ZuMv(complete),
-	    [this](ZdbRow<App> *row, auto &&complete) mutable {
+	    [this](ZdbRow<App> *row, CompleteFn &&complete) mutable {
 	      if (!appValid(row->data(), Fwd)) {
 		setError(409);
 		complete(!Fwd);
@@ -88,12 +87,11 @@ friend inline ZuStringT<"Zum.AssignmentChangeSaga"> ZmHeapID(AssignmentChangeSag
 	    });
 	});
     });
-    return {};
   }
 
-  ZdbSagaPhase(2, zum.assignment, Update) {
+  template <bool Fwd> void updateAssignment(CompleteFn complete) {
     if constexpr (!Fwd)
-      if (unchanged()) { this->skip(ZuMv(complete)); return {}; }
+      if (unchanged()) { this->skip(ZuMv(complete)); return; }
     auto apply = [this, complete = ZuMv(complete)](bool ok) mutable {
 	if (!ok) { complete(false); return; }
       db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
@@ -107,7 +105,7 @@ friend inline ZuStringT<"Zum.AssignmentChangeSaga"> ZmHeapID(AssignmentChangeSag
 	      return;
 	    }
 	    this->update(db()->assignments, ZuMv(row), ZuMv(complete),
-	      [this](ZdbRow<Assignment> *row, auto &&complete) mutable {
+	      [this](ZdbRow<Assignment> *row, CompleteFn &&complete) mutable {
 		if (auto code = memberError(row->data(), Fwd)) {
 		  setError(code);
 		  complete(!Fwd);
@@ -127,14 +125,13 @@ friend inline ZuStringT<"Zum.AssignmentChangeSaga"> ZmHeapID(AssignmentChangeSag
     };
     if constexpr (Fwd) validate(ZuMv(apply));
     else apply(true);
-    return {};
   }
 
-  ZdbSagaPhase(3, zum.assignment, Update) {
-    if (unchanged()) { this->skip(ZuMv(complete)); return {}; }
+  template <bool Fwd> void releaseAssignment(CompleteFn complete) {
+    if (unchanged()) { this->skip(ZuMv(complete)); return; }
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->assignments, 0, ZuFwdTuple(appID, userID),
-	ZuMv(complete), [this](ZdbRow<Assignment> *row, auto &&complete) mutable {
+	ZuMv(complete), [this](ZdbRow<Assignment> *row, CompleteFn &&complete) mutable {
 	  if (!row || row->data().owner !=
 		(Fwd ? this->id() : uint128_t{0}) ||
 	      row->data().version != version + 1 ||
@@ -147,14 +144,13 @@ friend inline ZuStringT<"Zum.AssignmentChangeSaga"> ZmHeapID(AssignmentChangeSag
 	  complete(row->commit());
 	});
     });
-    return {};
   }
 
-  ZdbSagaPhase(4, zum.app, Update) {
-    if (unchanged()) { this->skip(ZuMv(complete)); return {}; }
+  template <bool Fwd> void releaseApp(CompleteFn complete) {
+    if (unchanged()) { this->skip(ZuMv(complete)); return; }
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->apps, 0, ZuFwdTuple(appID), ZuMv(complete),
-	[this](ZdbRow<App> *row, auto &&complete) mutable {
+	[this](ZdbRow<App> *row, CompleteFn &&complete) mutable {
 	  if (!row || row->data().owner != (Fwd ? this->id() : uint128_t{0}) ||
 	      row->data().state != State::Active ||
 	      row->data().version != appVersion + !Fwd ||
@@ -170,12 +166,10 @@ friend inline ZuStringT<"Zum.AssignmentChangeSaga"> ZmHeapID(AssignmentChangeSag
 	  complete(row->commit());
 	});
     });
-    return {};
   }
 
-  ZdbSagaPhase(5, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete));
-    return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   AssignmentChangeSaga() = default;
@@ -203,6 +197,15 @@ friend inline ZuStringT<"Zum.AssignmentChangeSaga"> ZmHeapID(AssignmentChangeSag
   ZmRef<AdminEditResult<Assignment>> response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~AssignmentChangeSaga() override;
+};
+
+constexpr ZdbSagaPhase AssignmentChangeSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(updateApp)),
+  ZdbSagaPhase(zum.assignment, Update, ZdbSagaBoth(updateAssignment)),
+  ZdbSagaPhase(zum.assignment, Update, ZdbSagaBoth(releaseAssignment)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(releaseApp)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (AssignmentChangeSaga, FB),
@@ -294,8 +297,6 @@ void AssignmentChangeSaga::roles(unsigned offset, Zdb_::SagaCompleteFn complete)
       });
   });
 }
-
-ZuAssert((Zdb_::SagaDefValid<AssignmentChangeSaga>{}));
 
 AssignmentChangeSaga::~AssignmentChangeSaga() = default;
 

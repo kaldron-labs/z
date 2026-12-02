@@ -30,7 +30,7 @@ friend inline ZuStringT<"Zum.PolicyPutSaga"> ZmHeapID(PolicyPutSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"policyPut.v1">;
-  enum { NPhases = 7 };
+  static const ZdbSagaPhase phases[];
 
   App app;
   AuthPolicy before;
@@ -47,33 +47,26 @@ friend inline ZuStringT<"Zum.PolicyPutSaga"> ZmHeapID(PolicyPutSaga *);
   ZumAPI void validate(Zdb_::SagaCompleteFn);
   ZumAPI AuthPolicy result() const;
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.app, Update) {
+  template <bool Fwd> void lockApp(CompleteFn complete) {
     appEditStart<Fwd>(this, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(2, zum.auth_policy, Insert) {
+  template <bool Fwd> void insertAuthPolicy(CompleteFn complete) {
     recordPut<Fwd, true>(this, db()->authPolicies, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(3, zum.auth_policy, Update) {
+  template <bool Fwd> void updateAuthPolicy(CompleteFn complete) {
     recordPut<Fwd, false>(this, db()->authPolicies, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(4, zum.auth_policy, Update) {
+  template <bool Fwd> void releaseAuthPolicy(CompleteFn complete) {
     appEditRelease<Fwd>(this, db()->authPolicies, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(5, zum.app, Update) {
+  template <bool Fwd> void publishApp(CompleteFn complete) {
     appEditPublish<Fwd>(this, true, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(6, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete));
-    return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   PolicyPutSaga() = default;
@@ -93,6 +86,16 @@ friend inline ZuStringT<"Zum.PolicyPutSaga"> ZmHeapID(PolicyPutSaga *);
   ZmRef<AdminEditResult<AuthPolicy>> response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~PolicyPutSaga() override;
+};
+
+constexpr ZdbSagaPhase PolicyPutSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(lockApp)),
+  ZdbSagaPhase(zum.auth_policy, Insert, ZdbSagaBoth(insertAuthPolicy)),
+  ZdbSagaPhase(zum.auth_policy, Update, ZdbSagaBoth(updateAuthPolicy)),
+  ZdbSagaPhase(zum.auth_policy, Update, ZdbSagaBoth(releaseAuthPolicy)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(publishApp)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (PolicyPutSaga, FB),
@@ -152,8 +155,6 @@ void PolicyPutSaga::validate(Zdb_::SagaCompleteFn complete)
       });
   });
 }
-
-ZuAssert((Zdb_::SagaDefValid<PolicyPutSaga>{}));
 
 PolicyPutSaga::~PolicyPutSaga() = default;
 

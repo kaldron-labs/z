@@ -18,20 +18,19 @@ static void roundTrip_(const Zdb_::SagaDef &def,
   ZuTestScopeRT(roundTrip);
   ZuCheckRT(bool(saga));
   ZuCheckRT(saga->type() == def.type);
-  ZuCheckRT(saga->nPhases() == def.nPhases);
+  ZuCheckRT(saga->definition().phases.length() == def.phases.length());
   Zdb_::SagaPayload payload;
   ZuCheckRT(saga->save(payload) == Zfb::Error::OK);
   auto loaded = def.load(payload);
   ZuCheckRT(bool(loaded));
   ZuCheckRT(loaded->type() == saga->type());
-  ZuCheckRT(loaded->nPhases() == saga->nPhases());
-  ZuCheckRT(loaded->nSteps() == saga->nSteps());
-  for (unsigned step = 0; step < saga->nSteps(); ++step) {
-    ZuCSpan table, loadedTable;
-    ZdbSagaOp::T op, loadedOp;
-    ZuCheckRT(saga->stepDef(step, table, op));
-    ZuCheckRT(loaded->stepDef(step, loadedTable, loadedOp));
-    ZuCheckRT(table == loadedTable && op == loadedOp);
+  ZuCheckRT(loaded->definition().phases.length() == saga->definition().phases.length());
+  auto pos = saga->position(), restored = loaded->position();
+  ZuCheckRT(restored.size() == pos.size());
+  for (unsigned step = 0; step < pos.size(); ++step) {
+    auto phase = pos.seek(step), restoredPhase = restored.seek(step);
+    ZuCheckRT(phase && restoredPhase && phase->table == restoredPhase->table &&
+      phase->op == restoredPhase->op && pos.iteration() == restored.iteration());
   }
   Zdb_::SagaPayload again;
   ZuCheckRT(loaded->save(again) == Zfb::Error::OK);
@@ -55,8 +54,8 @@ static void phase_(const Zdb_::SagaDef &def,
     unsigned index, ZuCSpan table, ZdbSagaOp::T op)
 {
   ZuTestScope(phase);
-  Zdb_::SagaTypeStep row;
-  ZuCheck(index < def.nPhases && def.phaseDef(index, row));
+  Zdb_::SagaTypePhase row;
+  ZuCheck(index < def.phases.length() && def.phaseDef(index, row));
   ZuCheck(row.table == table && row.op == op);
 }
 

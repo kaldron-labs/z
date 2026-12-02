@@ -27,7 +27,7 @@ friend inline ZuStringT<"Zum.RoleAddSaga"> ZmHeapID(RoleAddSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"roleAdd.v1">;
-  enum { NPhases = 6 };
+  static const ZdbSagaPhase phases[];
 
   App app;
   Role before;
@@ -47,32 +47,25 @@ friend inline ZuStringT<"Zum.RoleAddSaga"> ZmHeapID(RoleAddSaga *);
   void validate(Zdb_::SagaCompleteFn);
   Role result() const;
 
-
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.app, Update) {
+  template <bool Fwd> void lockApp(CompleteFn complete) {
     appEditStart<Fwd>(this, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(2, zum.role, Insert) {
+  template <bool Fwd> void insertRole(CompleteFn complete) {
     recordPut<Fwd, true>(this, db()->roles, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(3, zum.role, Update) {
+  template <bool Fwd> void releaseRole(CompleteFn complete) {
     appEditRelease<Fwd>(this, db()->roles, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(4, zum.app, Update) {
+  template <bool Fwd> void publishApp(CompleteFn complete) {
     appEditPublish<Fwd>(this, true, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(5, zum.request, Update) {
+  void finish(CompleteFn complete) {
     StringVec ids;
     ids.push(String{} << values.id);
-    requestComplete(this, request, ZuMv(ids), updated, ZuMv(complete));
-    return {};
+    requestComplete(this, db()->requests, request, ZuMv(ids), updated, ZuMv(complete));
   }
 
   RoleAddSaga() = default;
@@ -85,6 +78,15 @@ friend inline ZuStringT<"Zum.RoleAddSaga"> ZmHeapID(RoleAddSaga *);
   RoleAddSaga(RoleAddArgs args) :
     RoleAddSaga{ZuMv(args.app), ZuMv(args.before), ZuMv(args.values), args.updated, ZuMv(args.request), ZuMv(args.result)} { }
   ~RoleAddSaga() override;
+};
+
+constexpr ZdbSagaPhase RoleAddSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(lockApp)),
+  ZdbSagaPhase(zum.role, Insert, ZdbSagaBoth(insertRole)),
+  ZdbSagaPhase(zum.role, Update, ZdbSagaBoth(releaseRole)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(publishApp)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(ZumAPI, (RoleAddSaga, FB),
@@ -129,8 +131,6 @@ void RoleAddSaga::validate(Zdb_::SagaCompleteFn complete)
     });
   });
 }
-
-ZuAssert((Zdb_::SagaDefValid<RoleAddSaga>{}));
 
 RoleAddSaga::~RoleAddSaga() = default;
 

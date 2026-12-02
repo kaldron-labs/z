@@ -26,7 +26,7 @@ friend inline ZuStringT<"Zum.AppCleanupSaga"> ZmHeapID(AppCleanupSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"appCleanup.v2">;
-  enum { NPhases = 3 };
+  static const ZdbSagaPhase phases[];
 
   AppID appID = 0;
   EvidenceDeleteVec evidence;
@@ -34,18 +34,18 @@ friend inline ZuStringT<"Zum.AppCleanupSaga"> ZmHeapID(AppCleanupSaga *);
   int64_t updated = 0;
   unsigned error = 0;
 
-  ZdbSagaRepeatPhase(0, zum.evidence, Delete, evidence.length()) {
-    if constexpr (!Fwd) { complete(true); return {}; }
+  template <bool Fwd> void deleteEvidence(CompleteFn complete) {
+    if constexpr (!Fwd) { complete(true); return; }
     const auto &before = evidence[iteration()];
     if (!before.appID || before.appID != appID || before.owner || updated <= 0) {
-      error = 400; complete(false); return {};
+      error = 400; complete(false); return;
     }
     auto table = db()->evidence;
     table->run(0, [this, table, before, complete = ZuMv(complete)]() mutable {
       this->template findDel<0>(table, 0,
         ZuFwdTuple(before.appID, before.userID, before.providerID),
         ZuMv(complete), [this, before = ZuMv(before)](
-            ZdbRow<Evidence> *row, auto &&complete) mutable {
+            ZdbRow<Evidence> *row, CompleteFn &&complete) mutable {
           if (!row) { complete(true); return; }
           const auto &item = row->data();
           if (item.owner != before.owner || item.appID != before.appID ||
@@ -56,20 +56,19 @@ friend inline ZuStringT<"Zum.AppCleanupSaga"> ZmHeapID(AppCleanupSaga *);
           complete(row->commit());
         });
     });
-    return {};
   }
-  ZdbSagaRepeatPhase(1, zum.consent, Delete, consents.length()) {
-    if constexpr (!Fwd) { complete(true); return {}; }
+  template <bool Fwd> void deleteConsent(CompleteFn complete) {
+    if constexpr (!Fwd) { complete(true); return; }
     const auto &before = consents[iteration()];
     if (!before.appID || before.appID != appID || before.owner || updated <= 0) {
-      error = 400; complete(false); return {};
+      error = 400; complete(false); return;
     }
     auto table = db()->consents;
     table->run(0, [this, table, before, complete = ZuMv(complete)]() mutable {
       this->template findDel<0>(table, 0,
         ZuFwdTuple(before.userID, before.clientID, before.appID),
         ZuMv(complete), [this, before = ZuMv(before)](
-            ZdbRow<Consent> *row, auto &&complete) mutable {
+            ZdbRow<Consent> *row, CompleteFn &&complete) mutable {
           if (!row) { complete(true); return; }
           const auto &item = row->data();
           if (item.owner != before.owner || item.appID != before.appID ||
@@ -80,9 +79,8 @@ friend inline ZuStringT<"Zum.AppCleanupSaga"> ZmHeapID(AppCleanupSaga *);
           complete(row->commit());
         });
     });
-    return {};
   }
-  ZdbSagaPhase(2, zum.app, Update) { complete(true); return {}; }
+  void finish(CompleteFn complete) { complete(true); }
 
   AppCleanupSaga() = default;
   AppCleanupSaga(AppID appID_, EvidenceDeleteVec evidence_,
@@ -95,6 +93,12 @@ friend inline ZuStringT<"Zum.AppCleanupSaga"> ZmHeapID(AppCleanupSaga *);
   ~AppCleanupSaga() override;
 };
 
+constexpr ZdbSagaPhase AppCleanupSaga::phases[] = {
+  ZdbSagaRepeatPhase(zum.evidence, Delete, saga.evidence.length(), ZdbSagaBoth(deleteEvidence)),
+  ZdbSagaRepeatPhase(zum.consent, Delete, saga.consents.length(), ZdbSagaBoth(deleteConsent)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (AppCleanupSaga, FB),
   (appID,	(Ctor<0>),	UInt64),
   (evidence,	(Ctor<1>),	UDT),
@@ -103,8 +107,6 @@ ZfStruct(, (AppCleanupSaga, FB),
 Zfb::AsTable<"Zum.fbs.AppCleanup"> Zfb_Fmt(AppCleanupSaga *);
 
 
-
-ZuAssert((Zdb_::SagaDefValid<AppCleanupSaga>{}));
 
 AppCleanupSaga::~AppCleanupSaga() = default;
 

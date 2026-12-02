@@ -16,22 +16,24 @@ friend inline ZuStringT<"Zdb.Test.SagaB"> ZmHeapID(SagaB *);
   using Base = ZdbSaga<SagaB, SagaDB>;
   using Base::db;
   using Type = ZuStringT<"sagaB">;
-  enum { NPhases = 1 };
+  static const ZdbSagaPhase phases[];
 
   uint32_t value;
 
-  ZdbSagaPhase(0, payment, Update) { return {}; }
+  void finish(CompleteFn) { }
 
   SagaB(uint32_t value_) : value{ZuMv(value_)} { }
+};
+
+constexpr ZdbSagaPhase SagaB::phases[] = {
+  ZdbSagaPhase(payment, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (SagaB, FB),
   (value, (Ctor<0>),		UInt32));
 Zfb::AsTable<"zdbtest.fbs.SagaB"> Zfb_Fmt(SagaB *);
 
-ZuAssert((Zdb_::SagaDefValid<SagaB>{}));
-
-ZmRef<ZdbAnySaga<SagaDB>> sagaB(uint32_t value_) {
+ZmRef<ZdbAnySaga> sagaB(uint32_t value_) {
   return new SagaB{ZuMv(value_)};
 }
 

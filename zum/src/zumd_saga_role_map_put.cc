@@ -28,7 +28,7 @@ friend inline ZuStringT<"Zum.RoleMapPutSaga"> ZmHeapID(RoleMapPutSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"roleMapPut.v1">;
-  enum { NPhases = 7 };
+  static const ZdbSagaPhase phases[];
 
   App app;
   RoleMap before;
@@ -51,34 +51,26 @@ friend inline ZuStringT<"Zum.RoleMapPutSaga"> ZmHeapID(RoleMapPutSaga *);
   void validate(Zdb_::SagaCompleteFn);
   RoleMap result() const;
 
-
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.app, Update) {
+  template <bool Fwd> void lockApp(CompleteFn complete) {
     appEditStart<Fwd>(this, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(2, zum.role_map, Insert) {
+  template <bool Fwd> void insertRoleMap(CompleteFn complete) {
     recordPut<Fwd, true>(this, db()->roleMaps, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(3, zum.role_map, Update) {
+  template <bool Fwd> void updateRoleMap(CompleteFn complete) {
     recordPut<Fwd, false>(this, db()->roleMaps, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(4, zum.role_map, Update) {
+  template <bool Fwd> void releaseRoleMap(CompleteFn complete) {
     appEditRelease<Fwd>(this, db()->roleMaps, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(5, zum.app, Update) {
+  template <bool Fwd> void publishApp(CompleteFn complete) {
     appEditPublish<Fwd>(this, true, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(6, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete));
-    return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   RoleMapPutSaga() = default;
@@ -93,6 +85,16 @@ friend inline ZuStringT<"Zum.RoleMapPutSaga"> ZmHeapID(RoleMapPutSaga *);
   RoleMapPutSaga(RoleMapPutArgs args) :
     RoleMapPutSaga{ZuMv(args.app), ZuMv(args.before), args.roleID, ZuMv(args.ifMatch), ZuMv(args.ifNoneMatch), args.updated, ZuMv(args.request), ZuMv(args.result)} { }
   ~RoleMapPutSaga() override;
+};
+
+constexpr ZdbSagaPhase RoleMapPutSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(lockApp)),
+  ZdbSagaPhase(zum.role_map, Insert, ZdbSagaBoth(insertRoleMap)),
+  ZdbSagaPhase(zum.role_map, Update, ZdbSagaBoth(updateRoleMap)),
+  ZdbSagaPhase(zum.role_map, Update, ZdbSagaBoth(releaseRoleMap)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(publishApp)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(ZumAPI, (RoleMapPutSaga, FB),
@@ -152,8 +154,6 @@ void RoleMapPutSaga::validate(Zdb_::SagaCompleteFn complete)
       });
   });
 }
-
-ZuAssert((Zdb_::SagaDefValid<RoleMapPutSaga>{}));
 
 RoleMapPutSaga::~RoleMapPutSaga() = default;
 

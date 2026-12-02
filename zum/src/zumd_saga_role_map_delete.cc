@@ -28,7 +28,7 @@ friend inline ZuStringT<"Zum.RoleMapDeleteSaga"> ZmHeapID(RoleMapDeleteSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"roleMapDelete.v1">;
-  enum { NPhases = 5 };
+  static const ZdbSagaPhase phases[];
 
   App app;
   RoleMap before;
@@ -47,22 +47,19 @@ friend inline ZuStringT<"Zum.RoleMapDeleteSaga"> ZmHeapID(RoleMapDeleteSaga *);
   unsigned appError(const App &) const;
   unsigned recordError(const RoleMap &) const;
 
-
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.app, Update) {
+  template <bool Fwd> void lockApp(CompleteFn complete) {
     appEditStart<Fwd>(this, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(2, zum.role_map, Delete) {
+  template <bool Fwd> void deleteRoleMap(CompleteFn complete) {
     auto table = db()->roleMaps;
     table->run(0, [this, table, complete = ZuMv(complete)]() mutable {
       if constexpr (Fwd) {
         RoleMapTable::Key<0> key{ZuStructKey<0>(before)};
         this->template findDel<0>(table, 0, key, ZuMv(complete),
-	  [this](ZdbRow<RoleMap> *row, auto &&complete) mutable {
+	  [this](ZdbRow<RoleMap> *row, CompleteFn &&complete) mutable {
 	    if (!row) { setError(404); complete(false); return; }
 	    if (auto code = recordError(row->data())) {
 	      setError(code); complete(false); return;
@@ -72,21 +69,18 @@ friend inline ZuStringT<"Zum.RoleMapDeleteSaga"> ZmHeapID(RoleMapDeleteSaga *);
       } else {
         ZdbRowRef<RoleMap> row = new ZdbRow<RoleMap>{table, ZdbShard{0}};
         insert(table, ZuMv(row), ZuMv(complete),
-	  [this](ZdbRow<RoleMap> *row, auto &&complete) mutable {
+	  [this](ZdbRow<RoleMap> *row, CompleteFn &&complete) mutable {
 	    new (row->ptr()) RoleMap{before};
 	    complete(row->commit());
 	  });
       }
     });
-    return {};
   }
-  ZdbSagaPhase(3, zum.app, Update) {
+  template <bool Fwd> void publishApp(CompleteFn complete) {
     appEditPublish<Fwd>(this, true, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(4, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete));
-    return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   RoleMapDeleteSaga() = default;
@@ -98,6 +92,14 @@ friend inline ZuStringT<"Zum.RoleMapDeleteSaga"> ZmHeapID(RoleMapDeleteSaga *);
   RoleMapDeleteSaga(RoleMapDeleteArgs args) :
     RoleMapDeleteSaga{ZuMv(args.app), ZuMv(args.before), ZuMv(args.ifMatch), args.updated, ZuMv(args.request), ZuMv(args.result)} { }
   ~RoleMapDeleteSaga() override;
+};
+
+constexpr ZdbSagaPhase RoleMapDeleteSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(lockApp)),
+  ZdbSagaPhase(zum.role_map, Delete, ZdbSagaBoth(deleteRoleMap)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(publishApp)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(ZumAPI, (RoleMapDeleteSaga, FB),
@@ -120,8 +122,6 @@ unsigned RoleMapDeleteSaga::recordError(const RoleMap &item) const
   if (ifMatch != etag || item.version != before.version) return 412;
   return !before.version || before.appID != app.id || before.owner || item.owner ? 409 : 0;
 }
-
-ZuAssert((Zdb_::SagaDefValid<RoleMapDeleteSaga>{}));
 
 RoleMapDeleteSaga::~RoleMapDeleteSaga() = default;
 

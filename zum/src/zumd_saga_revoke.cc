@@ -27,7 +27,7 @@ friend inline ZuStringT<"Zum.RevokeSaga"> ZmHeapID(RevokeSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"revoke.v2">;
-  enum { NPhases = 8 };
+  static const ZdbSagaPhase phases[];
 
   BytesVec sessions;
   BytesVec consents;
@@ -42,8 +42,8 @@ friend inline ZuStringT<"Zum.RevokeSaga"> ZmHeapID(RevokeSaga *);
     if (result) result->error = value;
   }
 
-  template <bool Fwd, bool Release, typename Table, typename Complete>
-  void change(Table *table, const BytesVec &images, Complete complete)
+  template <bool Fwd, bool Release, typename Table>
+  void change(Table *table, const BytesVec &images, CompleteFn complete)
   {
     using T = Table::T;
     T before;
@@ -58,7 +58,7 @@ friend inline ZuStringT<"Zum.RevokeSaga"> ZmHeapID(RevokeSaga *);
 	    ZdbRowRef<T> row) mutable {
 	  if (!row) { setError(409); complete(!Fwd); return; }
 	  update(table, ZuMv(row), ZuMv(complete),
-	    [this, before = ZuMv(before)](ZdbRow<T> *row, auto &&complete) mutable {
+	    [this, before = ZuMv(before)](ZdbRow<T> *row, CompleteFn &&complete) mutable {
 	      auto &item = row->data();
 	      if constexpr (Release) {
 		item.owner = Fwd ? uint128_t{0} : id();
@@ -83,29 +83,29 @@ friend inline ZuStringT<"Zum.RevokeSaga"> ZmHeapID(RevokeSaga *);
     });
   }
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete)); return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(1, zum.session, Update, sessions.length()) {
-    change<Fwd, false>(db()->sessions, sessions, ZuMv(complete)); return {};
+  template <bool Fwd> void changeSession(CompleteFn complete) {
+    change<Fwd, false>(db()->sessions, sessions, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(2, zum.consent, Update, consents.length()) {
-    change<Fwd, false>(db()->consents, consents, ZuMv(complete)); return {};
+  template <bool Fwd> void changeConsent(CompleteFn complete) {
+    change<Fwd, false>(db()->consents, consents, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(3, zum.grant, Update, grants.length()) {
-    change<Fwd, false>(db()->grants, grants, ZuMv(complete)); return {};
+  template <bool Fwd> void changeGrant(CompleteFn complete) {
+    change<Fwd, false>(db()->grants, grants, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(4, zum.session, Update, sessions.length()) {
-    change<Fwd, true>(db()->sessions, sessions, ZuMv(complete)); return {};
+  template <bool Fwd> void releaseSession(CompleteFn complete) {
+    change<Fwd, true>(db()->sessions, sessions, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(5, zum.consent, Update, consents.length()) {
-    change<Fwd, true>(db()->consents, consents, ZuMv(complete)); return {};
+  template <bool Fwd> void releaseConsent(CompleteFn complete) {
+    change<Fwd, true>(db()->consents, consents, ZuMv(complete));
   }
-  ZdbSagaRepeatPhase(6, zum.grant, Update, grants.length()) {
-    change<Fwd, true>(db()->grants, grants, ZuMv(complete)); return {};
+  template <bool Fwd> void releaseGrant(CompleteFn complete) {
+    change<Fwd, true>(db()->grants, grants, ZuMv(complete));
   }
-  ZdbSagaPhase(7, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete)); return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   RevokeSaga() = default;
@@ -120,6 +120,17 @@ friend inline ZuStringT<"Zum.RevokeSaga"> ZmHeapID(RevokeSaga *);
       ZuMv(args.grants), args.updated, ZuMv(args.request),
       ZuMv(args.result)} { }
   ~RevokeSaga() override;
+};
+
+constexpr ZdbSagaPhase RevokeSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaRepeatPhase(zum.session, Update, saga.sessions.length(), ZdbSagaBoth(changeSession)),
+  ZdbSagaRepeatPhase(zum.consent, Update, saga.consents.length(), ZdbSagaBoth(changeConsent)),
+  ZdbSagaRepeatPhase(zum.grant, Update, saga.grants.length(), ZdbSagaBoth(changeGrant)),
+  ZdbSagaRepeatPhase(zum.session, Update, saga.sessions.length(), ZdbSagaBoth(releaseSession)),
+  ZdbSagaRepeatPhase(zum.consent, Update, saga.consents.length(), ZdbSagaBoth(releaseConsent)),
+  ZdbSagaRepeatPhase(zum.grant, Update, saga.grants.length(), ZdbSagaBoth(releaseGrant)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (RevokeSaga, FB),
@@ -151,8 +162,6 @@ unsigned RevokeArgs::count() const
   return revokeCount<Session>(sessions) + revokeCount<Consent>(consents) +
     revokeCount<Grant>(grants);
 }
-
-ZuAssert((Zdb_::SagaDefValid<RevokeSaga>{}));
 
 RevokeSaga::~RevokeSaga() = default;
 

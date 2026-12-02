@@ -57,7 +57,7 @@ static void identity()
     .operationQueryOp = Zum::MgmtOp::operationQuery};
   distinct(Zum::appEnrollmentDef(), Zum::appEnrollment(ZuMv(app)),
     Zum::appEnrollment(Zum::AppEnrollmentArgs{}));
-  ZuCheck(Zum::appEnrollmentDef().nPhases == 12);
+  ZuCheck(Zum::appEnrollmentDef().phases.length() == 12);
   phase(Zum::appEnrollmentDef(), 0, "zum.request", ZdbSagaOp::Insert);
   phase(Zum::appEnrollmentDef(), 1, "zum.app", ZdbSagaOp::Insert);
   phase(Zum::appEnrollmentDef(), 2, "zum.sign_key", ZdbSagaOp::Insert);

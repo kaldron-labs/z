@@ -25,24 +25,24 @@ friend inline ZuStringT<"Zum.SessionCleanupSaga"> ZmHeapID(SessionCleanupSaga *)
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"sessionCleanup.v2">;
-  enum { NPhases = 2 };
+  static const ZdbSagaPhase phases[];
 
   SessionDeleteVec sessions;
   int64_t updated = 0;
   unsigned error = 0;
 
-  ZdbSagaRepeatPhase(0, zum.session, Delete, sessions.length()) {
-    if constexpr (!Fwd) { complete(true); return {}; }
+  template <bool Fwd> void deleteSession(CompleteFn complete) {
+    if constexpr (!Fwd) { complete(true); return; }
     const auto &before = sessions[iteration()];
     if (before.owner || updated <= 0 ||
         (before.idleDeadline > updated && before.absoluteDeadline > updated)) {
-      error = 400; complete(false); return {};
+      error = 400; complete(false); return;
     }
     auto table = db()->sessions;
     table->run(0, [this, table, before, complete = ZuMv(complete)]() mutable {
       this->template findDel<0>(table, 0, ZuFwdTuple(before.digest),
         ZuMv(complete), [this, before = ZuMv(before), updated = this->updated](
-            ZdbRow<Session> *row, auto &&complete) mutable {
+            ZdbRow<Session> *row, CompleteFn &&complete) mutable {
           if (!row) { complete(true); return; }
           const auto &item = row->data();
           if (item.owner != before.owner || item.version != before.version ||
@@ -54,9 +54,8 @@ friend inline ZuStringT<"Zum.SessionCleanupSaga"> ZmHeapID(SessionCleanupSaga *)
           complete(row->commit());
         });
     });
-    return {};
   }
-  ZdbSagaPhase(1, zum.session, Update) { complete(true); return {}; }
+  void finish(CompleteFn complete) { complete(true); }
 
   SessionCleanupSaga() = default;
   SessionCleanupSaga(SessionDeleteVec sessions_, int64_t updated_) :
@@ -66,12 +65,15 @@ friend inline ZuStringT<"Zum.SessionCleanupSaga"> ZmHeapID(SessionCleanupSaga *)
   ~SessionCleanupSaga() override;
 };
 
+constexpr ZdbSagaPhase SessionCleanupSaga::phases[] = {
+  ZdbSagaRepeatPhase(zum.session, Delete, saga.sessions.length(), ZdbSagaBoth(deleteSession)),
+  ZdbSagaPhase(zum.session, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (SessionCleanupSaga, FB),
   (sessions,	(Ctor<0>),	UDT),
   (updated,	(Ctor<1>),	Int64));
 Zfb::AsTable<"Zum.fbs.SessionCleanup"> Zfb_Fmt(SessionCleanupSaga *);
-
-ZuAssert((Zdb_::SagaDefValid<SessionCleanupSaga>{}));
 
 SessionCleanupSaga::~SessionCleanupSaga() = default;
 

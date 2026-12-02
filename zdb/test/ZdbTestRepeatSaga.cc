@@ -10,44 +10,55 @@
 
 namespace zdbtest {
 
-struct EmptyPhases { enum { NPhases = 0 }; };
-struct BadOp {
-  enum { NPhases = 1 };
-  ZdbSagaPhase(0, order, Invalid) { return {}; }
-};
-struct BadRepeat {
-  enum { NPhases = 1 };
-  ZdbSagaRepeatPhase(0, order, Insert, 2) { return {}; }
-};
-ZuAssert((!Zdb_::SagaDefValid<EmptyPhases>{}));
-ZuAssert((!Zdb_::SagaDefValid<BadOp>{}));
-ZuAssert((!Zdb_::SagaDefValid<BadRepeat>{}));
-
 struct RepeatSaga : public ZmHeap<RepeatSaga>, public ZdbSaga<RepeatSaga, SagaDB> {
 friend inline ZuStringT<"Zdb.Test.RepeatSaga"> ZmHeapID(RepeatSaga *);
 
   using Base = ZdbSaga<RepeatSaga, SagaDB>;
   using Type = ZuStringT<"repeatSaga">;
-  enum { NPhases = 4 };
+  static const ZdbSagaPhase phases[];
   uint64_t first;
   uint64_t second;
 
-  ZdbSagaRepeatPhase(0, order, Insert, first) { return {}; }
-  ZdbSagaPhase(1, order, Update) { return {}; }
-  ZdbSagaRepeatPhase(2, payment, Delete, second) { return {}; }
-  ZdbSagaPhase(3, payment, Update) { return {}; }
+  template <bool Fwd> void insertOrder(CompleteFn) { }
+  template <bool Fwd> void updateOrder(CompleteFn) { }
+  template <bool Fwd> void deletePayment(CompleteFn) { }
+  void finish(CompleteFn) { }
 
   RepeatSaga(uint64_t first_, uint64_t second_) : first{ZuMv(first_)}, second{ZuMv(second_)} { }
 };
+
+constexpr ZdbSagaPhase RepeatSaga::phases[] = {
+  ZdbSagaRepeatPhase(order, Insert, saga.first, ZdbSagaBoth(insertOrder)),
+  ZdbSagaPhase(order, Update, ZdbSagaBoth(updateOrder)),
+  ZdbSagaRepeatPhase(payment, Delete, saga.second, ZdbSagaBoth(deletePayment)),
+  ZdbSagaPhase(payment, Update, ZdbSagaFn(finish))
+};
+
+// Apply the same descriptor validation used by registration to malformed layouts.
+static constexpr bool validPhases(ZuSpan<const ZdbSagaPhase> phases) {
+  return Zdb_::SagaDef{"test", phases,
+    [](ZuBSpan) -> ZmRef<Zdb_::AnySaga> { return {}; }}.valid();
+}
+ZuAssert(!validPhases({}));
+ZuAssert(!validPhases({RepeatSaga::phases, 1})); // repeated terminal phase
+ZuAssert([] {
+  auto phase = RepeatSaga::phases[3];
+  phase.op = ZdbSagaOp::Invalid;
+  return !validPhases({&phase, 1});
+}());
+ZuAssert([] {
+  auto phase = RepeatSaga::phases[3];
+  phase.count = RepeatSaga::phases[0].count;
+  return !validPhases({&phase, 1});
+}());
+ZuAssert(!validPhases({RepeatSaga::phases + 1, 1})); // reversible terminal phase
 
 ZfStruct(, (RepeatSaga, FB),
   (first,	(Ctor<0>),	UInt64),
   (second,	(Ctor<1>),	UInt64));
 Zfb::AsTable<"zdbtest.fbs.RepeatSaga"> Zfb_Fmt(RepeatSaga *);
 
-ZuAssert((Zdb_::SagaDefValid<RepeatSaga>{}));
-
-ZmRef<ZdbAnySaga<SagaDB>> repeatSaga(uint64_t first_, uint64_t second_) {
+ZmRef<ZdbAnySaga> repeatSaga(uint64_t first_, uint64_t second_) {
   return new RepeatSaga{ZuMv(first_), ZuMv(second_)};
 }
 

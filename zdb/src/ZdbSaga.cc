@@ -15,60 +15,148 @@ ZfStructImpl(SagaData);
 ZfStructImpl(SagaData, FB);
 ZfStructImpl(SagaStep);
 ZfStructImpl(SagaStep, FB);
-ZfStructImpl(SagaTypeStep);
-ZfStructImpl(SagaTypeStep, FB);
+ZfStructImpl(SagaTypePhase);
+ZfStructImpl(SagaTypePhase, FB);
+
+bool SagaDef::phaseDef(unsigned i, SagaTypePhase &row) const
+{
+  if (i >= phases.length()) return false;
+  auto &p = phases[i];
+  row = SagaTypePhase{
+    .type = type, .table = p.table, .phase = i, .op = p.op, .repeat = bool(p.count)
+  };
+  return true;
+}
+
+// Repetition counts come from immutable saved payload fields. Journal ordinals
+// count expanded effects, including each iteration of a repeated phase.
+unsigned SagaDef::size(const AnySaga &saga) const
+{
+  if (fixed) return phases.length();
+  unsigned size = 0;
+  for (auto &p : phases) {
+    auto n = p.size(saga);
+    if (ZuUnlikely(n > UINT32_MAX - size)) return 0;
+    size += unsigned(n);
+  }
+  return size;
+}
+
+unsigned AnySaga::nSteps() const
+{
+  return m_position.size() ? m_position.size() : definition().size(*this);
+}
+
+SagaPosition AnySaga::position() const
+{
+  return m_position.size() ? m_position : SagaPosition{this, definition().size(*this)};
+}
+
+AnyTable *AnySaga::phaseTable(const SagaPhase *phase) const
+{
+  return m_phaseTables[phase - definition().phases.data()];
+}
+
+SagaPosition::SagaPosition(const AnySaga *saga, unsigned size) :
+  m_saga{saga}, m_size{size}
+{
+  if (!size) return;
+  m_phase = saga->definition().phases.data();
+  m_end = unsigned(m_phase->size(*saga));
+  if (!m_end) seek(0);
+}
+
+const SagaPhase *SagaPosition::seek(unsigned step)
+{
+  if (step >= m_size) {
+    if (step == m_size && m_size) {
+      m_step = m_begin = m_end = step;
+      m_phase = m_saga->definition().phases.end();
+    }
+    return nullptr;
+  }
+  m_step = step;
+  // Reuse the phase range in both directions. Only crossing a phase boundary
+  // needs its repeat count, even when a phase spans many journal steps.
+  if (step >= m_begin && step < m_end) return m_phase;
+
+  const auto &def = m_saga->definition();
+  if (def.fixed) {
+    m_begin = step;
+    m_end = step + 1;
+    return m_phase = &def.phases[step];
+  }
+  while (step >= m_end) {
+    m_begin = m_end;
+    m_end += unsigned((++m_phase)->size(*m_saga));
+  }
+  while (step < m_begin) {
+    m_end = m_begin;
+    m_begin -= unsigned((--m_phase)->size(*m_saga));
+  }
+  return m_phase;
+}
 
 void SagaCatalog__::end(unsigned expected)
 {
   if (error || typeIndex < 0) return;
-  if (step != expected)
+  if (phase != expected)
     error = ZeEXCEPT(Fatal, "Zdb", ([
-      type = ZeString{type}, step = step, expected
+      type = ZeString{type}, phase = phase, expected
     ](auto &s) {
-      s << "saga type \"" << type << "\" has " << step
-	<< " stored steps, expected " << expected;
+      s << "saga type \"" << type << "\" has " << phase
+	<< " stored phases, expected " << expected;
     }));
 }
 
 void SagaCatalog__::load(const SagaDefs &sagaDefs,
-    const SagaDefHash_ &sagaDefHash, SagaTypeStep row)
+    const SagaDefHash_ &sagaDefHash, SagaTypePhase row)
 {
   if (error) return;
   if (row.type != type) {
-    end(typeIndex >= 0 ? sagaDefs[typeIndex].nPhases : 0);
+    end(typeIndex >= 0 ? sagaDefs[typeIndex].phases.length() : 0);
     if (error) return;
     type = ZuMv(row.type);
-    step = 0;
+    phase = 0;
     auto entry = sagaDefHash.find(ZuCSpan{type});
     typeIndex = entry ? int(entry->template p<1>()) : -1;
     if (typeIndex >= 0) seen[typeIndex] = 1;
   }
   if (typeIndex >= 0) {
-    SagaTypeStep expected;
-    if (row.step != step ||
-	!sagaDefs[typeIndex].phaseDef(row.step, expected) ||
+    SagaTypePhase expected;
+    if (row.phase != phase ||
+	!sagaDefs[typeIndex].phaseDef(row.phase, expected) ||
 	row.table != expected.table || row.op != expected.op ||
 	row.repeat != expected.repeat) {
       error = ZeEXCEPT(Fatal, "Zdb", ([
-	type = ZeString{type}, step = row.step
+	type = ZeString{type}, phase = row.phase
       ](auto &s) {
-	s << "saga type \"" << type << "\" step " << step
+	s << "saga type \"" << type << "\" phase " << phase
 	  << " conflicts with the stored definition";
       }));
       return;
     }
   }
-  step = uint64_t(row.step) + 1;
+  phase = uint64_t(row.phase) + 1;
 }
 
-bool AnySaga__::prepare_(
+bool AnySaga::prepare_(
     AnyTable *table, Shard shard, SagaOp::T op,
     bool effect, UN &un, bool &saved)
 {
   return db()->sagaPrepare(this, table, shard, op, effect, un, saved);
 }
 
-void AnySaga__::intent_(Shard shard, UN un)
+void AnySaga::skip(SagaCompleteFn complete)
+{
+  if (ZuUnlikely(m_rec)) {
+    result_(OpResult::Invalid, m_rec->shard);
+    return;
+  }
+  complete(true);
+}
+
+void AnySaga::intent_(Shard shard, UN un)
 {
   auto db = this->db();
   SagaStep step{
@@ -85,22 +173,22 @@ void AnySaga__::intent_(Shard shard, UN un)
       committed = bool(row->commit());
     });
   ZiAssert(committed, "Zdb", (), "saga intent did not commit", ::abort());
-  stepShard(m_step, shard);
+  stepShard(this->step(), shard);
 }
 
-void AnySaga__::replay_(OpResult::T result, Shard shard)
+void AnySaga::replay_(OpResult::T result, Shard shard)
 {
   if (result == OpResult::Skipped) {
-    stepShard(m_step, shard);
+    stepShard(this->step(), shard);
     stepRecovered_(shard);
   } else
     result_(result, shard);
 }
 
-void AnySaga__::stepRecovered_(Shard shard)
+void AnySaga::stepRecovered_(Shard shard)
 {
-  stepShard(m_step, shard);
-  ZmRef<AnySaga_> saga = static_cast<AnySaga_ *>(this);
+  stepShard(this->step(), shard);
+  ZmRef<AnySaga> saga = this;
   auto db = this->db();
   auto epoch = this->epoch();
   auto step = this->step();
@@ -109,9 +197,9 @@ void AnySaga__::stepRecovered_(Shard shard)
   });
 }
 
-void AnySaga__::result_(OpResult::T result, Shard shard)
+void AnySaga::result_(OpResult::T result, Shard shard)
 {
-  ZmRef<AnySaga_> saga = static_cast<AnySaga_ *>(this);
+  ZmRef<AnySaga> saga = this;
   auto db = this->db();
   auto epoch = this->epoch();
   db->invoke([db, saga = ZuMv(saga), epoch, result, shard]() mutable {
@@ -120,7 +208,7 @@ void AnySaga__::result_(OpResult::T result, Shard shard)
 }
 
 void SagaDriver::run_(
-    DB *db, ZmRef<AnySaga_> saga, SagaCompleteFn complete)
+    DB *db, ZmRef<AnySaga> saga, SagaCompleteFn complete)
 {
   if (ZuUnlikely(!saga || saga->epoch() != db->sagaEpoch() ||
       db->sagaState() == SagaState::Inactive ||
@@ -143,7 +231,13 @@ void SagaDriver::run_(
       driver(true);
       return;
     }
-    ptr->run(ZuMv(driver));
+    auto phase = ptr->phase();
+    auto fn = driver.fwd ? phase->fwd : phase->rev;
+    if (ZuUnlikely(!fn)) {
+      ptr->result_(OpResult::Invalid, ptr->shard());
+      return;
+    }
+    fn(ptr, ZuMv(driver));
     return;
   }
   if (ZuLikely(step == ptr->shards().length())) {
@@ -208,7 +302,7 @@ void SagaDriver::finish(bool success)
 }
 
 void SagaDriver::del_(
-    DB *db, ZmRef<AnySaga_> saga, SagaCompleteFn complete, unsigned step, bool success)
+    DB *db, ZmRef<AnySaga> saga, SagaCompleteFn complete, unsigned step, bool success)
 {
   auto shard = saga->stepShard(step);
   if (shard >= db->nShards()) {
@@ -264,7 +358,7 @@ void SagaDriver::del_(
 }
 
 void SagaDriver::finish_(
-    DB *db, ZmRef<AnySaga_> saga, SagaCompleteFn complete, bool success)
+    DB *db, ZmRef<AnySaga> saga, SagaCompleteFn complete, bool success)
 {
   auto epoch = saga->epoch();
   auto shard = saga->shard();
@@ -299,7 +393,7 @@ void SagaDriver::finish_(
 }
 
 void SagaDriver::cleanup_(
-    DB *db, ZmRef<AnySaga_> saga, SagaCompleteFn complete, unsigned step)
+    DB *db, ZmRef<AnySaga> saga, SagaCompleteFn complete, unsigned step)
 {
   if (step < saga->shards().length()) {
     del_(db, ZuMv(saga), ZuMv(complete), step, true);
@@ -308,7 +402,7 @@ void SagaDriver::cleanup_(
   terminal_(db, ZuMv(saga), ZuMv(complete), true);
 }
 
-void SagaDriver::abandon_(DB *db, ZmRef<AnySaga_> saga)
+void SagaDriver::abandon_(DB *db, ZmRef<AnySaga> saga)
 {
   ZiLOG(Error, "Zdb", ([
     type = ZeString{saga->type()}, id = saga->id(), step = saga->step()
@@ -325,13 +419,13 @@ void SagaDriver::abandon_(DB *db, ZmRef<AnySaga_> saga)
   end_(db, saga);
 }
 
-void SagaDriver::end_(DB *db, AnySaga_ *saga)
+void SagaDriver::end_(DB *db, AnySaga *saga)
 {
   db->sagaEnd(saga);
 }
 
 void SagaDriver::terminal_(
-    DB *db, ZmRef<AnySaga_> saga, SagaCompleteFn complete, bool success)
+    DB *db, ZmRef<AnySaga> saga, SagaCompleteFn complete, bool success)
 {
   end_(db, saga);
   auto callback = ZuMv(complete);
@@ -344,8 +438,7 @@ void SagaDB::sagas(SagaDefs sagaDefs)
     if (state() != HostState::Initialized || m_sagaCatalogFn) return false;
     if (!sagaDefs.length()) return false;
     for (unsigned i = 0, n = sagaDefs.length(); i < n; ++i) {
-      if (!sagaDefs[i].type || !sagaDefs[i].nPhases ||
-          !sagaDefs[i].phaseDef || !sagaDefs[i].load) return false;
+      if (!sagaDefs[i].valid()) return false;
     }
     m_sagaDefs = ZuMv(sagaDefs);
     ZmRef<SagaDefHash> sagaDefHash =
@@ -361,7 +454,7 @@ void SagaDB::sagas(SagaDefs sagaDefs)
     m_sagaDefHash = ZuMv(sagaDefHash);
     m_sagaCatalogFn = [this]() { sagaCatalog(); };
     m_sagaScanFn = [this]() { sagaScanData(m_sagaScan, false); };
-    m_sagaRunFn = [this](ZmRef<AnySaga_> saga) {
+    m_sagaRunFn = [this](ZmRef<AnySaga> saga) {
       if (ZuUnlikely(!saga)) return;
       SagaDriver::run_(this, ZuMv(saga), {});
     };
@@ -381,6 +474,7 @@ void SagaDB::final()
   DB::final();
   m_sagaDefHash = nullptr;
   m_sagaDefs.null();
+  m_sagaTables.null();
 }
 
 int SagaDB::match(ZuCSpan type) const
@@ -390,8 +484,22 @@ int SagaDB::match(ZuCSpan type) const
   return entry ? int(entry->template p<1>()) : -1;
 }
 
+// A type ID selects the registration. Its phase array owns the ordinals used
+// to index this DB's bound tables.
+static bool samePhases(const SagaDef &a, const SagaDef &b)
+{
+  if (a.phases.length() != b.phases.length()) return false;
+  if (ZuLikely(a.phases.data() == b.phases.data())) return true;
+  for (unsigned i = 0; i < a.phases.length(); ++i) {
+    auto &p = a.phases[i], &q = b.phases[i];
+    if (p.table != q.table || p.op != q.op || p.count != q.count ||
+        p.fwd != q.fwd || p.rev != q.rev) return false;
+  }
+  return true;
+}
+
 bool SagaDB::saga_(
-    Shard shard, SagaID id, ZmRef<AnySaga_> saga,
+    Shard shard, SagaID id, ZmRef<AnySaga> saga,
     SagaCompleteFn submit, SagaCompleteFn complete, ZuTime deadline)
 {
   if (!m_mx || !m_mx->running()) return false;
@@ -414,13 +522,14 @@ bool SagaDB::saga_(
       submit(false);
       return;
     }
-    ZuCSpan type = saga->type();
+    const auto &def = saga->definition();
+    auto type = def.type;
     auto typeIndex = match(type);
-    if (ZuUnlikely(!type || typeIndex < 0)) {
+    if (ZuUnlikely(typeIndex < 0 || !samePhases(def, m_sagaDefs[typeIndex]))) {
       submit(false);
       return;
     }
-    auto stepCount = saga->nSteps();
+    auto stepCount = def.size(*saga);
     if (ZuUnlikely(!stepCount)) {
       submit(false);
       return;
@@ -438,8 +547,8 @@ bool SagaDB::saga_(
 	submit(false);
 	return;
       }
-      saga->init_(this, SagaKey{type, id}, shard, m_sagaEpoch, stepCount,
-	deadline);
+      saga->init_(this, m_sagaTables[typeIndex].data(), SagaKey{type, id},
+	shard, m_sagaEpoch, stepCount, deadline);
     } catch (ZeException &e) {
       ZiLogEvent(ZuMv(e));
       submit(false);
@@ -491,27 +600,37 @@ void SagaDB::sagaCatalog()
   auto n = m_sagaDefs.length();
   context->seen.length(n, false);
   memset(context->seen.data(), 0, n);
-  for (unsigned i = 0; i < n; ++i) {
-    SagaTypeStep row;
-    for (unsigned j = 0; m_sagaDefs[i].phaseDef(j, row); ++j) {
-      if (ZuLikely(table(row.table))) continue;
-      context->error = ZeEXCEPT(Fatal, "Zdb", ([
-	type = ZeString{row.type}, step = row.step,
-	table = ZeString{row.table}
-      ](auto &s) {
-	s << "saga " << type << '/' << step
-	  << " references unknown table \"" << table << '"';
-      }));
-      sagaCatalogClose(ZuMv(context));
-      return;
+  if (!m_sagaTables.length()) {
+    decltype(m_sagaTables) tables;
+    tables.length(n);
+    for (unsigned i = 0; i < n; ++i) {
+      auto &def = m_sagaDefs[i];
+      auto &bound = tables[i];
+      bound.length(def.phases.length(), false);
+      for (unsigned j = 0; j < def.phases.length(); ++j) {
+        auto id = def.phases[j].table;
+        if (auto t = table(id)) {
+          bound[j] = t.ptr();
+          continue;
+        }
+        context->error = ZeEXCEPT(Fatal, "Zdb", ([
+          type = ZeString{def.type}, phase = j, table = ZeString{id}
+        ](auto &s) {
+          s << "saga " << type << '/' << phase
+            << " references unknown table \"" << table << '"';
+        }));
+        sagaCatalogClose(ZuMv(context));
+        return;
+      }
     }
+    m_sagaTables = ZuMv(tables);
   }
-  auto schema = Schema::from<SagaTypeStep>(context->schema);
+  auto schema = Schema::from<SagaTypePhase>(context->schema);
   m_store->open(
-    true, "saga_type", ZfVFields<SagaTypeStep>(),
-    ZfVKeyFields<SagaTypeStep>(),
+    true, "saga_type", ZfVFields<SagaTypePhase>(),
+    ZfVKeyFields<SagaTypePhase>(),
     schema,
-    localBufAllocFn<SagaTypeStep>(),
+    localBufAllocFn<SagaTypePhase>(),
     [this, context = ZuMv(context)](OpenResult result) mutable {
       run([this, context = ZuMv(context), result = ZuMv(result)]() mutable {
 	sagaCatalogOpen(ZuMv(context), ZuMv(result));
@@ -547,13 +666,13 @@ void SagaDB::sagaCatalogScan(ZmRef<SagaCatalog> context, bool next)
   ZmAssert(invoked());
   context->pageCount = 0;
 
-  auto fbb = RowBuilder<SagaTypeStep>();
+  auto fbb = RowBuilder<SagaTypePhase>();
   if (next) {
-    using Key = ZuStructKeyT<SagaTypeStep, 0>;
-    Key key{context->type, uint32_t(context->step - 1)};
+    using Key = ZuStructKeyT<SagaTypePhase, 0>;
+    Key key{context->type, uint32_t(context->phase - 1)};
     fbb.finish(Zfb::save(fbb, key));
   } else {
-    using GroupKey = SplitKey<SagaTypeStep, 0>::GroupKey;
+    using GroupKey = SplitKey<SagaTypePhase, 0>::GroupKey;
     GroupKey key;
     fbb.finish(Zfb::save(fbb, key));
   }
@@ -572,7 +691,7 @@ void SagaDB::sagaCatalogScan(ZmRef<SagaCatalog> context, bool next)
 	if (context->error) return;
 	auto data = ZuMv(result).p<TupleData>();
 	context->load(m_sagaDefs, *m_sagaDefHash,
-	  Zfb::load<SagaTypeStep>(data.buf->cspan()));
+	  Zfb::load<SagaTypePhase>(data.buf->cspan()));
 	context->pageCount = data.count;
 	return;
       }
@@ -586,7 +705,7 @@ void SagaDB::sagaCatalogScan(ZmRef<SagaCatalog> context, bool next)
 	  return;
 	}
 	context->end(context->typeIndex >= 0 ?
-	  m_sagaDefs[context->typeIndex].nPhases : 0);
+	  m_sagaDefs[context->typeIndex].phases.length() : 0);
 	if (context->error)
 	  this->sagaCatalogClose(ZuMv(context));
 	else
@@ -598,23 +717,23 @@ void SagaDB::sagaCatalogScan(ZmRef<SagaCatalog> context, bool next)
 void SagaDB::sagaCatalogWrite(ZmRef<SagaCatalog> context)
 {
   ZmAssert(invoked());
-  SagaTypeStep row;
+  SagaTypePhase row;
   auto n = m_sagaDefs.length();
   while (context->writeType < n) {
     if (!context->seen[context->writeType] &&
-	m_sagaDefs[context->writeType].phaseDef(context->writeStep, row))
+	m_sagaDefs[context->writeType].phaseDef(context->writePhase, row))
       break;
     ++context->writeType;
-    context->writeStep = 0;
+    context->writePhase = 0;
   }
   if (context->writeType == n) {
     sagaCatalogClose(ZuMv(context));
     return;
   }
-  ++context->writeStep;
+  ++context->writePhase;
   UN un = context->nextUN++;
   SN sn = allocSN();
-  auto fbb = RowBuilder<SagaTypeStep>();
+  auto fbb = RowBuilder<SagaTypePhase>();
   auto nested = fbb.startNested();
   auto root = Zfb::save(fbb, row);
   auto data = fbb.endNested(nested, root);
@@ -706,15 +825,16 @@ void SagaDB::sagaLoadData(ZmRef<SagaScan> context)
       if (ZuUnlikely(m_sagaHash->find(
 	    ZuFwdTuple(row.type, row.id))))
 	throw ZeEXCEPT(Fatal, "Zdb", "duplicate recovered saga");
-      ZmRef<AnySaga_> saga = m_sagaDefs[typeIndex].load(row.data);
-      if (ZuUnlikely(!saga || saga->type() != row.type))
+      const auto &def = m_sagaDefs[typeIndex];
+      ZmRef<AnySaga> saga = def.load(row.data);
+      if (ZuUnlikely(!saga || saga->type() != row.type || !samePhases(saga->definition(), def)))
 	throw ZeEXCEPT(Fatal, "Zdb", "invalid recovered saga type");
       ZuCSpan type = saga->type();
       auto stepCount = saga->nSteps();
       if (ZuUnlikely(!stepCount))
 	throw ZeEXCEPT(Fatal, "Zdb", "invalid recovered saga length");
-      saga->init_(this, SagaKey{type, row.id}, row.shard, m_sagaEpoch,
-	stepCount, row.deadline);
+      saga->init_(this, m_sagaTables[typeIndex].data(), SagaKey{type, row.id},
+	row.shard, m_sagaEpoch, stepCount, row.deadline);
       m_sagaHash->addNode(saga.ptr());
       m_sagaQueue.pushNode(saga.ptr());
     }
@@ -778,12 +898,12 @@ void SagaDB::sagaLoadSteps(ZmRef<SagaScan> context)
     const auto &row = context->stepRows[i];
     auto node = m_sagaHash->findPtr(ZuFwdTuple(row.type, row.id));
     if (!node) continue;
-    auto saga = static_cast<AnySaga_ *>(node);
-    ZuCSpan tableID;
-    SagaOp::T op = SagaOp::Invalid;
-    if (ZuUnlikely(row.shard >= nShards() ||
-	!saga->stepDef(row.step, tableID, op) ||
-	(row.un == nullUN() && op != SagaOp::Delete))) {
+    auto saga = static_cast<AnySaga *>(node);
+    auto &pos = context->position;
+    if (pos.saga() != saga) pos = saga->position();
+    auto phase = pos.seek(row.step);
+    if (ZuUnlikely(!phase || row.shard >= nShards() ||
+	(row.un == nullUN() && phase->op != SagaOp::Delete))) {
       sagaActivateFail(ZeEXCEPT(
 	Fatal, "Zdb", ([type = ZeString{row.type}, step = row.step,
 		shard = row.shard, un = row.un](auto &s) {
@@ -792,11 +912,7 @@ void SagaDB::sagaLoadSteps(ZmRef<SagaScan> context)
 	})));
       return;
     }
-    ZmRef<AnyTable> table_ = table(tableID);
-    if (ZuUnlikely(!table_)) {
-      sagaActivateFail(ZeEXCEPT(Fatal, "Zdb", "unknown recovered saga table"));
-      return;
-    }
+    auto table_ = saga->phaseTable(phase);
     if (ZuUnlikely(sagaRec(saga, row.step) ||
 	(row.un != nullUN() && sagaReserved(table_, row.shard, row.un)))) {
       sagaActivateFail(ZeEXCEPT(
@@ -804,7 +920,8 @@ void SagaDB::sagaLoadSteps(ZmRef<SagaScan> context)
       return;
     }
     saga->stepShard(row.step, row.shard);
-    ZmRef<SagaRec> rec = new SagaRec{saga, table_, row.un, row.step, row.shard, op};
+    ZmRef<SagaRec> rec =
+      new SagaRec{saga, table_, row.un, row.step, row.shard, phase->op};
     m_sagaStepHash->addNode(rec.ptr());
     if (row.un != nullUN())
       m_sagaUNHash->addNode(static_cast<SagaUNHash::Node *>(rec.ptr()));
@@ -844,6 +961,7 @@ void SagaDB::sagaLoadSteps(ZmRef<SagaScan> context)
     sagaScanSteps(ZuMv(context), true);
     return;
   }
+  context->position = {};
   context->stepRows.null();
   sagaOrphanDone(ZuMv(context), true);
 }

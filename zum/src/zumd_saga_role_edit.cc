@@ -26,7 +26,7 @@ friend inline ZuStringT<"Zum.RoleEditSaga"> ZmHeapID(RoleEditSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"roleEdit.v1">;
-  enum { NPhases = 6 };
+  static const ZdbSagaPhase phases[];
   enum { Actions, Label, Status };
 
   App app;
@@ -52,20 +52,17 @@ friend inline ZuStringT<"Zum.RoleEditSaga"> ZmHeapID(RoleEditSaga *);
   unsigned roleError(const Role &) const;
   void validate(unsigned, Zdb_::SagaCompleteFn);
 
-
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
 
-  ZdbSagaPhase(1, zum.app, Update) {
+  template <bool Fwd> void lockApp(CompleteFn complete) {
     appEditStart<Fwd>(this, ZuMv(complete));
-    return {};
   }
 
-  ZdbSagaPhase(2, zum.role, Update) {
+  template <bool Fwd> void updateRole(CompleteFn complete) {
     if constexpr (!Fwd)
-      if (unchanged()) { skip(ZuMv(complete)); return {}; }
+      if (unchanged()) { skip(ZuMv(complete)); return; }
     auto apply = [this, complete = ZuMv(complete)](bool ok) mutable {
 	if (!ok) { complete(false); return; }
       db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
@@ -79,7 +76,7 @@ friend inline ZuStringT<"Zum.RoleEditSaga"> ZmHeapID(RoleEditSaga *);
 	      return;
 	    }
 	    update(db()->roles, ZuMv(row), ZuMv(complete),
-	      [this](ZdbRow<Role> *row, auto &&complete) mutable {
+	      [this](ZdbRow<Role> *row, CompleteFn &&complete) mutable {
 		if constexpr (Fwd) {
 		  if (auto code = roleError(row->data())) {
 		    setError(code); complete(false); return;
@@ -100,22 +97,18 @@ friend inline ZuStringT<"Zum.RoleEditSaga"> ZmHeapID(RoleEditSaga *);
     };
     if constexpr (Fwd) validate(0, ZuMv(apply));
     else apply(true);
-    return {};
   }
 
-  ZdbSagaPhase(3, zum.role, Update) {
+  template <bool Fwd> void releaseRole(CompleteFn complete) {
     appEditRelease<Fwd>(this, db()->roles, ZuMv(complete));
-    return {};
   }
 
-  ZdbSagaPhase(4, zum.app, Update) {
+  template <bool Fwd> void publishApp(CompleteFn complete) {
     appEditPublish<Fwd>(this, kind != Label, ZuMv(complete));
-    return {};
   }
 
-  ZdbSagaPhase(5, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete));
-    return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   RoleEditSaga() = default;
@@ -130,6 +123,15 @@ friend inline ZuStringT<"Zum.RoleEditSaga"> ZmHeapID(RoleEditSaga *);
   RoleEditSaga(RoleEditArgs args) :
     RoleEditSaga{ZuMv(args.app), ZuMv(args.before), ZuMv(args.actionIDs), ZuMv(args.ifMatch), args.updated, ZuMv(args.request), args.kind, ZuMv(args.label), args.state, ZuMv(args.result)} { }
   ~RoleEditSaga() override;
+};
+
+constexpr ZdbSagaPhase RoleEditSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(lockApp)),
+  ZdbSagaPhase(zum.role, Update, ZdbSagaBoth(updateRole)),
+  ZdbSagaPhase(zum.role, Update, ZdbSagaBoth(releaseRole)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(publishApp)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(ZumAPI, (RoleEditSaga, FB),
@@ -189,8 +191,6 @@ void RoleEditSaga::validate(unsigned offset, Zdb_::SagaCompleteFn complete)
       });
   });
 }
-
-ZuAssert((Zdb_::SagaDefValid<RoleEditSaga>{}));
 
 RoleEditSaga::~RoleEditSaga() = default;
 

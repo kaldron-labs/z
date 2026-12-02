@@ -31,7 +31,7 @@ friend inline ZuStringT<"Zum.ClientAddSaga"> ZmHeapID(ClientAddSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"clientAdd.v1">;
-  enum { NPhases = 6 };
+  static const ZdbSagaPhase phases[];
 
   App app;
   Client before;
@@ -45,31 +45,25 @@ friend inline ZuStringT<"Zum.ClientAddSaga"> ZmHeapID(ClientAddSaga *);
   ZumAPI void validate(Zdb_::SagaCompleteFn);
   ZumAPI Client result() const;
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.app, Update) {
+  template <bool Fwd> void lockApp(CompleteFn complete) {
     appEditStart<Fwd>(this, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(2, zum.client, Insert) {
+  template <bool Fwd> void insertClient(CompleteFn complete) {
     recordPut<Fwd, true>(this, db()->clients, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(3, zum.client, Update) {
+  template <bool Fwd> void releaseClient(CompleteFn complete) {
     appEditRelease<Fwd>(this, db()->clients, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(4, zum.app, Update) {
+  template <bool Fwd> void publishApp(CompleteFn complete) {
     appEditPublish<Fwd>(this, true, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(5, zum.request, Update) {
+  void finish(CompleteFn complete) {
     StringVec ids;
     ids.push(values.id);
-    requestComplete(this, request, ZuMv(ids), updated, ZuMv(complete));
-    return {};
+    requestComplete(this, db()->requests, request, ZuMv(ids), updated, ZuMv(complete));
   }
 
   ClientAddSaga() = default;
@@ -87,6 +81,15 @@ friend inline ZuStringT<"Zum.ClientAddSaga"> ZmHeapID(ClientAddSaga *);
   ZmRef<AdminEditResult<Client>> response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~ClientAddSaga() override;
+};
+
+constexpr ZdbSagaPhase ClientAddSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(lockApp)),
+  ZdbSagaPhase(zum.client, Insert, ZdbSagaBoth(insertClient)),
+  ZdbSagaPhase(zum.client, Update, ZdbSagaBoth(releaseClient)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(publishApp)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (ClientAddSaga, FB),
@@ -128,8 +131,6 @@ void ClientAddSaga::validate(Zdb_::SagaCompleteFn complete)
   if (before.version) { setError(409); complete(false); return; }
   complete(true);
 }
-
-ZuAssert((Zdb_::SagaDefValid<ClientAddSaga>{}));
 
 ClientAddSaga::~ClientAddSaga() = default;
 

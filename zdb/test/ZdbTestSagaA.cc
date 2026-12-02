@@ -16,32 +16,35 @@ friend inline ZuStringT<"Zdb.Test.SagaA"> ZmHeapID(SagaA *);
   using Base = ZdbSaga<SagaA, SagaDB>;
   using Base::db;
   using Type = ZuStringT<"sagaA">;
-  enum { NPhases = 3 };
+  static const ZdbSagaPhase phases[];
 
   uint64_t value;
 
-  ZdbSagaPhase(0, order, Insert) {
+  template <bool Fwd> void insertOrder(CompleteFn complete) {
     complete(true);
-    return {};
   }
-  ZdbSagaPhase(1, order, Update) { return {}; }
-  ZdbSagaPhase(2, payment, Delete) { return {}; }
+  template <bool Fwd> void updateOrder(CompleteFn) { }
+  void finish(CompleteFn) { }
 
   SagaA(uint64_t value_) : value{ZuMv(value_)} { }
   ~SagaA() override;
+};
+
+constexpr ZdbSagaPhase SagaA::phases[] = {
+  ZdbSagaPhase(order, Insert, ZdbSagaBoth(insertOrder)),
+  ZdbSagaPhase(order, Update, ZdbSagaBoth(updateOrder)),
+  ZdbSagaPhase(payment, Delete, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (SagaA, FB),
   (value, (Ctor<0>),		UInt64));
 Zfb::AsTable<"zdbtest.fbs.SagaA"> Zfb_Fmt(SagaA *);
 
-ZuAssert((Zdb_::SagaDefValid<SagaA>{}));
-
 static ZmAtomic<unsigned> destroyed = 0;
 SagaA::~SagaA() { ++destroyed; }
 unsigned sagaADestroyed() { return destroyed.load_(); }
 
-ZmRef<ZdbAnySaga<SagaDB>> sagaA(uint64_t value_) {
+ZmRef<ZdbAnySaga> sagaA(uint64_t value_) {
   return new SagaA{ZuMv(value_)};
 }
 

@@ -30,7 +30,7 @@ friend inline ZuStringT<"Zum.UserEditSaga"> ZmHeapID(UserEditSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"userEdit.v1">;
-  enum { NPhases = 4 };
+  static const ZdbSagaPhase phases[];
 
   User before;
   String ifMatch;
@@ -46,13 +46,12 @@ friend inline ZuStringT<"Zum.UserEditSaga"> ZmHeapID(UserEditSaga *);
   bool unchanged() const { return stateOnly && state == before.state; }
   ZumAPI unsigned userError(const User &) const;
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.user, Update) {
+  template <bool Fwd> void updateUser(CompleteFn complete) {
     if constexpr (!Fwd)
-      if (unchanged()) { this->skip(ZuMv(complete)); return {}; }
+      if (unchanged()) { this->skip(ZuMv(complete)); return; }
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       db()->users->template find<0>(0, ZuFwdTuple(before.id),
 	[this, complete = ZuMv(complete)](ZdbRowRef<User> row) mutable {
@@ -64,7 +63,7 @@ friend inline ZuStringT<"Zum.UserEditSaga"> ZmHeapID(UserEditSaga *);
 	    return;
 	  }
 	  this->update(db()->users, ZuMv(row), ZuMv(complete),
-	    [this](ZdbRow<User> *row, auto &&complete) mutable {
+	    [this](ZdbRow<User> *row, CompleteFn &&complete) mutable {
 	      if constexpr (Fwd) {
 		if (auto code = userError(row->data())) {
 		  setError(code); complete(false); return;
@@ -83,23 +82,20 @@ friend inline ZuStringT<"Zum.UserEditSaga"> ZmHeapID(UserEditSaga *);
 	    });
 	});
     });
-    return {};
   }
-  ZdbSagaPhase(2, zum.user, Update) {
-    if (unchanged()) { this->skip(ZuMv(complete)); return {}; }
+  template <bool Fwd> void releaseUser(CompleteFn complete) {
+    if (unchanged()) { this->skip(ZuMv(complete)); return; }
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->users, 0, ZuFwdTuple(before.id),
-	ZuMv(complete), [this](ZdbRow<User> *row, auto &&complete) mutable {
+	ZuMv(complete), [this](ZdbRow<User> *row, CompleteFn &&complete) mutable {
 	  if (!row) { complete(!Fwd); return; }
 	  row->data().owner = Fwd ? uint128_t{0} : this->id();
 	  complete(row->commit());
 	});
     });
-    return {};
   }
-  ZdbSagaPhase(3, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete));
-    return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   UserEditSaga() = default;
@@ -120,6 +116,13 @@ friend inline ZuStringT<"Zum.UserEditSaga"> ZmHeapID(UserEditSaga *);
   ZmRef<AdminEditResult<User>> response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~UserEditSaga() override;
+};
+
+constexpr ZdbSagaPhase UserEditSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.user, Update, ZdbSagaBoth(updateUser)),
+  ZdbSagaPhase(zum.user, Update, ZdbSagaBoth(releaseUser)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (UserEditSaga, FB),
@@ -149,8 +152,6 @@ unsigned UserEditSaga::userError(const User &item) const
     (!unchanged() && (before.version == UINT64_MAX ||
       (stateOnly && before.authVersion == UINT64_MAX))) ? 409 : 0;
 }
-
-ZuAssert((Zdb_::SagaDefValid<UserEditSaga>{}));
 
 UserEditSaga::~UserEditSaga() = default;
 

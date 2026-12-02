@@ -30,7 +30,7 @@ friend inline ZuStringT<"Zum.ProviderAddSaga"> ZmHeapID(ProviderAddSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"providerAdd.v1">;
-  enum { NPhases = 4 };
+  static const ZdbSagaPhase phases[];
 
   Provider before;
   Provider values;
@@ -42,23 +42,19 @@ friend inline ZuStringT<"Zum.ProviderAddSaga"> ZmHeapID(ProviderAddSaga *);
   ZumAPI void validate(Zdb_::SagaCompleteFn);
   ZumAPI Provider result() const;
 
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.provider, Insert) {
+  template <bool Fwd> void insertProvider(CompleteFn complete) {
     recordPut<Fwd, true>(this, db()->providers, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(2, zum.provider, Update) {
+  template <bool Fwd> void releaseProvider(CompleteFn complete) {
     appEditRelease<Fwd>(this, db()->providers, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(3, zum.request, Update) {
+  void finish(CompleteFn complete) {
     StringVec ids;
     ids.push(String{} << values.id);
-    requestComplete(this, request, ZuMv(ids), updated, ZuMv(complete));
-    return {};
+    requestComplete(this, db()->requests, request, ZuMv(ids), updated, ZuMv(complete));
   }
 
   ProviderAddSaga() = default;
@@ -75,6 +71,13 @@ friend inline ZuStringT<"Zum.ProviderAddSaga"> ZmHeapID(ProviderAddSaga *);
   ZmRef<AdminEditResult<Provider>> response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~ProviderAddSaga() override;
+};
+
+constexpr ZdbSagaPhase ProviderAddSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.provider, Insert, ZdbSagaBoth(insertProvider)),
+  ZdbSagaPhase(zum.provider, Update, ZdbSagaBoth(releaseProvider)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(, (ProviderAddSaga, FB),
@@ -104,8 +107,6 @@ void ProviderAddSaga::validate(Zdb_::SagaCompleteFn complete)
   if (before.version) { setError(409); complete(false); return; }
   complete(true);
 }
-
-ZuAssert((Zdb_::SagaDefValid<ProviderAddSaga>{}));
 
 ProviderAddSaga::~ProviderAddSaga() = default;
 

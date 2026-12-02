@@ -32,7 +32,7 @@ friend inline ZuStringT<"Zum.EnrollmentSaga"> ZmHeapID(EnrollmentSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"enrollment.v2">;
-  enum { NPhases = 9 };
+  static const ZdbSagaPhase phases[];
 
   Bytes		ceremonyID;
   UserID	userID = 0;
@@ -49,12 +49,12 @@ friend inline ZuStringT<"Zum.EnrollmentSaga"> ZmHeapID(EnrollmentSaga *);
   Grant		beforeGrant;
   User		beforeUser;
 
-  ZdbSagaPhase(0, zum.grant, Update) {
+  template <bool Fwd> void updateGrant(CompleteFn complete) {
     db()->shardRun(0, [
       this, complete = ZuMv(complete)
     ]() mutable {
       this->template findUpd<0>(db()->grants, 0, ZuFwdTuple(ceremonyID),
-	ZuMv(complete), [this](ZdbRow<Grant> *row, auto &&complete) mutable {
+	ZuMv(complete), [this](ZdbRow<Grant> *row, CompleteFn &&complete) mutable {
 	if (!row) { complete(false); return; }
 	auto &grant = row->data();
 	if constexpr (Fwd) {
@@ -74,15 +74,14 @@ friend inline ZuStringT<"Zum.EnrollmentSaga"> ZmHeapID(EnrollmentSaga *);
 	complete(row->commit());
       });
     });
-    return {};
   }
 
-  ZdbSagaPhase(1, zum.user, Update) {
-    if (!precreated) { skip(ZuMv(complete)); return {}; }
+  template <bool Fwd> void updateUser(CompleteFn complete) {
+    if (!precreated) { skip(ZuMv(complete)); return; }
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
 	this->template findUpd<0, ZuSeq<1>>(db()->users, 0, ZuFwdTuple(userID),
 	  ZuMv(complete), [this](
-	    ZdbRow<User> *row, auto &&complete) mutable {
+	    ZdbRow<User> *row, CompleteFn &&complete) mutable {
 	  if (!row) { complete(false); return; }
 	  if constexpr (Fwd) {
 	    if (beforeUser.id != userID || row->data().owner ||
@@ -106,11 +105,10 @@ friend inline ZuStringT<"Zum.EnrollmentSaga"> ZmHeapID(EnrollmentSaga *);
 	  complete(row->commit());
 	});
     });
-    return {};
   }
 
-  ZdbSagaPhase(2, zum.user, Insert) {
-    if (precreated) { skip(ZuMv(complete)); return {}; }
+  template <bool Fwd> void insertUser(CompleteFn complete) {
+    if (precreated) { skip(ZuMv(complete)); return; }
     // Duplicate rejection is business validation in the mutation callback;
     // native saga replay can suppress that callback after an applied insert.
     db()->shardRun(0, [
@@ -123,7 +121,7 @@ friend inline ZuStringT<"Zum.EnrollmentSaga"> ZmHeapID(EnrollmentSaga *);
 	      new ZdbRow<User>{db()->users, ZdbShard{0}};
 	    insert(db()->users, ZuMv(row), ZuMv(complete),
 	      [this, duplicate = bool(existing)](
-		  ZdbRow<User> *row, auto &&complete) mutable {
+		  ZdbRow<User> *row, CompleteFn &&complete) mutable {
 		new (row->ptr()) User{
 		  .id = userID,
 		  .name = name,
@@ -139,15 +137,14 @@ friend inline ZuStringT<"Zum.EnrollmentSaga"> ZmHeapID(EnrollmentSaga *);
 	});
       } else {
 	this->template findDel<0>(db()->users, 0, ZuFwdTuple(userID),
-	  ZuMv(complete), [](ZdbRow<User> *row, auto &&complete) mutable {
+	  ZuMv(complete), [](ZdbRow<User> *row, CompleteFn &&complete) mutable {
 	  complete(!row || row->commit());
 	});
       }
     });
-    return {};
   }
 
-  ZdbSagaPhase(3, zum.cred, Insert) {
+  template <bool Fwd> void insertCred(CompleteFn complete) {
     db()->shardRun(0, [
       this, complete = ZuMv(complete)
     ]() mutable {
@@ -158,7 +155,7 @@ friend inline ZuStringT<"Zum.EnrollmentSaga"> ZmHeapID(EnrollmentSaga *);
 	      new ZdbRow<Cred>{db()->creds, ZdbShard{0}};
 	    insert(db()->creds, ZuMv(row), ZuMv(complete),
 	      [this, duplicate = bool(existing)](
-		  ZdbRow<Cred> *row, auto &&complete) mutable {
+		  ZdbRow<Cred> *row, CompleteFn &&complete) mutable {
 		new (row->ptr()) Cred{
 		  .id = credentialID,
 		  .userID = userID,
@@ -179,20 +176,19 @@ friend inline ZuStringT<"Zum.EnrollmentSaga"> ZmHeapID(EnrollmentSaga *);
 	});
       } else {
 	this->template findDel<0>(db()->creds, 0, ZuFwdTuple(credentialID),
-	  ZuMv(complete), [](ZdbRow<Cred> *row, auto &&complete) mutable {
+	  ZuMv(complete), [](ZdbRow<Cred> *row, CompleteFn &&complete) mutable {
 	  complete(!row || row->commit());
 	});
       }
     });
-    return {};
   }
 
-  ZdbSagaPhase(4, zum.cred, Update) {
+  template <bool Fwd> void updateCred(CompleteFn complete) {
     db()->shardRun(0, [
       this, complete = ZuMv(complete)
     ]() mutable {
       this->template findUpd<0>(db()->creds, 0, ZuFwdTuple(credentialID),
-	ZuMv(complete), [this](ZdbRow<Cred> *row, auto &&complete) mutable {
+	ZuMv(complete), [this](ZdbRow<Cred> *row, CompleteFn &&complete) mutable {
 	if (!row) { complete(false); return; }
 	auto &cred = row->data();
 	if (Fwd && (cred.owner != id() || cred.state != State::Pending)) {
@@ -202,15 +198,14 @@ friend inline ZuStringT<"Zum.EnrollmentSaga"> ZmHeapID(EnrollmentSaga *);
 	complete(row->commit());
       });
     });
-    return {};
   }
 
-  ZdbSagaPhase(5, zum.user, Update) {
+  template <bool Fwd> void releaseUser(CompleteFn complete) {
     db()->shardRun(0, [
       this, complete = ZuMv(complete)
     ]() mutable {
       this->template findUpd<0>(db()->users, 0, ZuFwdTuple(userID),
-	ZuMv(complete), [this](ZdbRow<User> *row, auto &&complete) mutable {
+	ZuMv(complete), [this](ZdbRow<User> *row, CompleteFn &&complete) mutable {
 	if (!row) { complete(false); return; }
 	auto &user = row->data();
 	if (Fwd && (user.owner != id() || user.state != State::Pending)) {
@@ -220,14 +215,13 @@ friend inline ZuStringT<"Zum.EnrollmentSaga"> ZmHeapID(EnrollmentSaga *);
 	complete(row->commit());
       });
     });
-    return {};
   }
 
-  ZdbSagaPhase(6, zum.cred, Update) {
+  template <bool Fwd> void releaseCred(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->creds, 0, ZuFwdTuple(credentialID),
 	ZuMv(complete), [this](
-	  ZdbRow<Cred> *row, auto &&complete) mutable {
+	  ZdbRow<Cred> *row, CompleteFn &&complete) mutable {
 	if (!row) { complete(false); return; }
 	if constexpr (Fwd) {
 	  if (row->data().state != State::Active || row->data().owner != id()) {
@@ -238,14 +232,13 @@ friend inline ZuStringT<"Zum.EnrollmentSaga"> ZmHeapID(EnrollmentSaga *);
 	complete(row->commit());
       });
     });
-    return {};
   }
 
-  ZdbSagaPhase(7, zum.user, Update) {
+  template <bool Fwd> void publishUser(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->users, 0, ZuFwdTuple(userID),
 	ZuMv(complete), [this](
-	  ZdbRow<User> *row, auto &&complete) mutable {
+	  ZdbRow<User> *row, CompleteFn &&complete) mutable {
 	if (!row) { complete(false); return; }
 	if constexpr (Fwd) {
 	  if (row->data().state != State::Active || row->data().owner != id()) {
@@ -256,11 +249,10 @@ friend inline ZuStringT<"Zum.EnrollmentSaga"> ZmHeapID(EnrollmentSaga *);
 	complete(row->commit());
       });
     });
-    return {};
   }
 
-  ZdbSagaPhase(8, zum.grant, Delete) {
-    grantDelete<Fwd>(this, ceremonyID, ZuMv(complete)); return {};
+  void finish(CompleteFn complete) {
+    grantDelete<true>(this, ceremonyID, ZuMv(complete));
   }
 
   EnrollmentSaga() = default;
@@ -296,6 +288,18 @@ friend inline ZuStringT<"Zum.EnrollmentSaga"> ZmHeapID(EnrollmentSaga *);
   ~EnrollmentSaga() override;
 };
 
+constexpr ZdbSagaPhase EnrollmentSaga::phases[] = {
+  ZdbSagaPhase(zum.grant, Update, ZdbSagaBoth(updateGrant)),
+  ZdbSagaPhase(zum.user, Update, ZdbSagaBoth(updateUser)),
+  ZdbSagaPhase(zum.user, Insert, ZdbSagaBoth(insertUser)),
+  ZdbSagaPhase(zum.cred, Insert, ZdbSagaBoth(insertCred)),
+  ZdbSagaPhase(zum.cred, Update, ZdbSagaBoth(updateCred)),
+  ZdbSagaPhase(zum.user, Update, ZdbSagaBoth(releaseUser)),
+  ZdbSagaPhase(zum.cred, Update, ZdbSagaBoth(releaseCred)),
+  ZdbSagaPhase(zum.user, Update, ZdbSagaBoth(publishUser)),
+  ZdbSagaPhase(zum.grant, Delete, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (EnrollmentSaga, FB),
   (ceremonyID,		(Ctor<0>),			Bytes),
   (userID,		(Ctor<1>),			UInt64),
@@ -312,8 +316,6 @@ ZfStruct(, (EnrollmentSaga, FB),
   (beforeGrant,		(Ctor<12>),			UDT),
   (beforeUser,		(Ctor<13>),			UDT));
 Zfb::AsTable<"Zum.fbs.Enrollment"> Zfb_Fmt(EnrollmentSaga *);
-
-ZuAssert((Zdb_::SagaDefValid<EnrollmentSaga>{}));
 
 EnrollmentSaga::~EnrollmentSaga() = default;
 

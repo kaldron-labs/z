@@ -1000,7 +1000,7 @@ template <typename Impl_>
 class Table_ : public AnyTable {
 friend DB;
 friend Cxn_;
-friend AnySaga__;
+friend AnySaga;
 template <typename> friend class Row_;
 
 public:
@@ -1664,7 +1664,7 @@ inline bool Row_<T>::abort() {
 
 ZdbTableDerive(SagaTable, SagaData);
 ZdbTableDerive(SagaStepTable, SagaStep);
-ZdbTableDerive(SagaTypeTable, SagaTypeStep);
+ZdbTableDerive(SagaTypeTable, SagaTypePhase);
 
 // --- table container
 
@@ -1956,7 +1956,7 @@ friend Cxn_;
 friend Host;
 friend AnyTable;
 friend AnyRow;
-friend AnySaga__;
+friend AnySaga;
 friend SagaDriver;
 
 private:
@@ -2149,7 +2149,7 @@ private:
   void up_(Host *oldMaster);	// run up command
   void down_(bool failed);	// run down command
 
-  void sagaRun(ZmRef<AnySaga_>);
+  void sagaRun(ZmRef<AnySaga>);
   uint64_t sagaEpoch() const { return m_sagaEpoch; }
   SagaState::T sagaState() const { return m_sagaState; }
   bool appActive() const { return m_appActive; }
@@ -2161,15 +2161,15 @@ private:
       m_sagaUNHash->delNode(static_cast<SagaUNHash::Node *>(rec));
     m_sagaStepHash->delNode(rec);
   }
-  void sagaBlocked(AnySaga_ *saga) { m_sagaBlocked = saga; }
-  void sagaEnd(AnySaga_ *);
-  bool sagaPrepare(AnySaga__ *, AnyTable *, Shard, SagaOp::T,
+  void sagaBlocked(AnySaga *saga) { m_sagaBlocked = saga; }
+  void sagaEnd(AnySaga *);
+  bool sagaPrepare(AnySaga *, AnyTable *, Shard, SagaOp::T,
     bool, UN &, bool &);
-  void sagaResult(ZmRef<AnySaga_>, uint64_t, OpResult::T, Shard);
-  void sagaStepRecovered(ZmRef<AnySaga_>, uint64_t, uint32_t, Shard);
-  SagaRec *sagaRec(AnySaga_ *, unsigned);
+  void sagaResult(ZmRef<AnySaga>, uint64_t, OpResult::T, Shard);
+  void sagaStepRecovered(ZmRef<AnySaga>, uint64_t, uint32_t, Shard);
+  SagaRec *sagaRec(AnySaga *, unsigned);
   bool sagaReserved(AnyTable *, Shard, UN);
-  void sagaFail(ZmRef<AnySaga_>, uint64_t, ZeException);
+  void sagaFail(ZmRef<AnySaga>, uint64_t, ZeException);
   void sagaDrain(DrainFn);
   void sagaRetire();
   void sagaDrained();
@@ -2277,7 +2277,7 @@ private:
   unsigned		m_sagaLive = 0;
   SagaState::T		m_sagaState = SagaState::Inactive;
   uint64_t		m_sagaEpoch = 0;
-  AnySaga_ *m_sagaBlocked = nullptr;
+  AnySaga *m_sagaBlocked = nullptr;
 
   bool			m_appActive =false;
   Host			*m_self = nullptr;
@@ -2440,20 +2440,17 @@ inline void Table_<Impl_>::retrieve(
   AnyTable::retrieve(KeyID, ZuMv(keyBuf), ZuMv(context));
 }
 
-template <typename Impl, typename Complete, typename L>
-inline void AnySaga__::insert(
-    Impl *table, ZmRef<typename Impl::Row> row, Complete &&complete, L &&l)
+template <typename Impl, typename L>
+inline void AnySaga::insert(
+    Impl *table, ZmRef<typename Impl::Row> row, SagaCompleteFn complete, L &&l)
 {
-  using Complete_ = ZuDecay<Complete>;
-  using Fn = ZuDecay<L>;
-  using Call = SagaInsert<Complete_, Fn>;
-
-  Call call{ZuFwd<Complete>(complete), Fn{ZuFwd<L>(l)}};
+  SagaMutation<typename Impl::Row, false, ZuDecay<L>> call{
+    ZuMv(complete), ZuFwd<L>(l)};
   auto shard = row ? row->shard() : Shard{0};
   ZiAssert(table && table->invoked(shard), "Zdb", (),
     "saga insert invoked off shard", ::abort());
   if (ZuUnlikely(!m_fwd)) {
-    table->insert(ZuMv(row), ZuMv(call));
+    table->insert(ZuMv(row), call.borrow());
     return;
   }
   UN un = nullUN();
@@ -2462,13 +2459,13 @@ inline void AnySaga__::insert(
     if (row) new (row->ptr()) typename Impl::T{};
     return;
   }
-  insert_(table, shard, ZuMv(row), un, saved, ZuMv(call));
+  insert_(table, shard, ZuMv(row), un, saved, call.borrow());
 }
 
-template <typename Impl, typename Call>
-inline void AnySaga__::insert_(
+template <typename Impl>
+inline void AnySaga::insert_(
     Impl *table, Shard shard, ZmRef<typename Impl::Row> row,
-    UN un, bool saved, Call call)
+    UN un, bool saved, const SagaRowFn<typename Impl::Row> &call)
 {
   if (!row) {
     if (saved) {
@@ -2482,7 +2479,7 @@ inline void AnySaga__::insert_(
   if (!saved) un = table->nextUN(shard);
   if (!saved) {
     intent_(shard, un);
-    table->insert(row, ZuMv(call));
+    table->insert(row, call);
     return;
   }
   OpResult::T result = OpResult::Invalid;
@@ -2490,7 +2487,7 @@ inline void AnySaga__::insert_(
       OpResult::T r, typename Impl::Row *o, UN) mutable {
     result = r;
     if (r != OpResult::Executed) return;
-    stepShard(m_step, shard);
+    stepShard(step(), shard);
     call(o);
   });
   if (result == OpResult::Executed) return;
@@ -2498,44 +2495,30 @@ inline void AnySaga__::insert_(
   replay_(result, shard);
 }
 
-template <typename Complete>
-inline void AnySaga__::skip(Complete &&complete)
+template <typename KeyIDs_, typename Impl, typename L>
+inline void AnySaga::update(
+    Impl *table, ZmRef<typename Impl::Row> row, SagaCompleteFn complete, L &&l)
 {
-  if (ZuUnlikely(m_rec)) {
-    result_(OpResult::Invalid, m_rec->shard);
-    return;
-  }
-  ZuFwd<Complete>(complete)(true);
-}
-
-template <typename KeyIDs_, typename Impl,
-  typename Complete, typename L>
-inline void AnySaga__::update(
-    Impl *table, ZmRef<typename Impl::Row> row, Complete &&complete, L &&l)
-{
-  using Complete_ = ZuDecay<Complete>;
-  using Fn = ZuDecay<L>;
-  using Call = SagaUpdate<Complete_, Fn>;
-
-  Call call{ZuFwd<Complete>(complete), Fn{ZuFwd<L>(l)}};
+  SagaMutation<typename Impl::Row, false, ZuDecay<L>> call{
+    ZuMv(complete), ZuFwd<L>(l)};
   auto shard = row ? row->shard() : Shard{0};
   ZiAssert(table && table->invoked(shard), "Zdb", (),
     "saga update invoked off shard", ::abort());
   if (ZuUnlikely(!m_fwd)) {
-    table->template update<KeyIDs_>(ZuMv(row), ZuMv(call));
+    table->template update<KeyIDs_>(ZuMv(row), call.borrow());
     return;
   }
   UN un = nullUN();
   bool saved = false;
   if (!prepare_(table, shard, SagaOp::Update, bool(row), un, saved))
     return;
-  update_<KeyIDs_>(table, shard, ZuMv(row), un, saved, ZuMv(call));
+  update_<KeyIDs_>(table, shard, ZuMv(row), un, saved, call.borrow());
 }
 
-template <typename KeyIDs_, typename Impl, typename Call>
-inline void AnySaga__::update_(
+template <typename KeyIDs_, typename Impl>
+inline void AnySaga::update_(
     Impl *table, Shard shard, ZmRef<typename Impl::Row> row,
-    UN un, bool saved, Call call)
+    UN un, bool saved, const SagaRowFn<typename Impl::Row> &call)
 {
   if (!row) {
     if (saved) {
@@ -2549,7 +2532,7 @@ inline void AnySaga__::update_(
   if (!saved) un = table->nextUN(shard);
   if (!saved) {
     intent_(shard, un);
-    table->template update<KeyIDs_>(row, ZuMv(call));
+    table->template update<KeyIDs_>(row, call);
     return;
   }
   OpResult::T result = OpResult::Invalid;
@@ -2558,44 +2541,26 @@ inline void AnySaga__::update_(
   ](OpResult::T r, typename Impl::Row *o, UN) mutable {
     result = r;
     if (r != OpResult::Executed) return;
-    stepShard(m_step, shard);
+    stepShard(step(), shard);
     call(o);
   });
   if (result == OpResult::Executed) return;
   replay_(result, shard);
 }
 
-template <unsigned KeyID, typename KeyIDs_, typename Impl,
-  typename Complete, typename L>
-inline void AnySaga__::findUpd(
+template <unsigned KeyID, typename KeyIDs_, typename Impl, typename L>
+inline void AnySaga::findUpd(
     Impl *table, Shard shard,
     Impl::template Key<KeyID> key,
-    Complete &&complete, L &&l)
+    SagaCompleteFn complete, L &&l)
 {
-  using Complete_ = ZuDecay<Complete>;
-  using Fn = ZuDecay<L>;
-  using Call = SagaUpdate<Complete_, Fn>;
-
-  Call call{ZuFwd<Complete>(complete), Fn{ZuFwd<L>(l)}};
+  SagaMutation<typename Impl::Row, false, ZuDecay<L>> call{
+    ZuMv(complete), ZuFwd<L>(l)};
   ZiAssert(table && table->invoked(shard), "Zdb", (),
     "saga find-update invoked off shard", ::abort());
-  if (ZuUnlikely(!m_fwd)) {
-    table->template findUpd<KeyID, KeyIDs_>(shard, ZuMv(key),
-      ZuMv(call));
-    return;
-  }
-  findUpd_<KeyID, KeyIDs_>(
-    table, shard, ZuMv(key), ZuMv(call));
-}
-
-template <unsigned KeyID, typename KeyIDs_, typename Impl, typename Call>
-inline void AnySaga__::findUpd_(
-    Impl *table, Shard shard,
-    Impl::template Key<KeyID> key, Call call)
-{
   UN un = nullUN();
   bool saved = false;
-  if (!prepare_(table, shard, SagaOp::Update, false, un, saved))
+  if (m_fwd && !prepare_(table, shard, SagaOp::Update, false, un, saved))
     return;
   if (saved) {
     auto result = un == nullUN() ? OpResult::Skipped :
@@ -2606,25 +2571,22 @@ inline void AnySaga__::findUpd_(
     }
   }
   table->template findUpd_<KeyID>(shard, ZuMv(key),
-    SagaFindUpdate<KeyIDs_, Impl, Call>{
-      this, table, shard, un, saved, ZuMv(call)});
+    SagaFindUpdate<KeyIDs_, Impl, decltype(call)>{
+      m_fwd ? this : nullptr, table, shard, un, saved, ZuMv(call)});
 }
 
-template <typename Impl, typename Complete, typename L>
-inline void AnySaga__::del(
-    Impl *table, ZmRef<typename Impl::Row> row, Complete &&complete, L &&l)
+template <typename Impl, typename L>
+inline void AnySaga::del(
+    Impl *table, ZmRef<typename Impl::Row> row, SagaCompleteFn complete, L &&l)
 {
-  using Complete_ = ZuDecay<Complete>;
-  using Fn = ZuDecay<L>;
-  using Call = SagaDelete<Complete_, Fn>;
-
-  Call call{ZuFwd<Complete>(complete), Fn{ZuFwd<L>(l)}};
+  SagaMutation<typename Impl::Row, true, ZuDecay<L>> call{
+    ZuMv(complete), ZuFwd<L>(l)};
   auto shard = row ? row->shard() : Shard{0};
   ZiAssert(table && table->invoked(shard), "Zdb", (),
     "saga delete invoked off shard", ::abort());
   if (ZuUnlikely(!m_fwd)) {
     if (row)
-      table->del(ZuMv(row), ZuMv(call));
+      table->del(ZuMv(row), call.borrow());
     else
       call(nullptr);
     return;
@@ -2633,16 +2595,16 @@ inline void AnySaga__::del(
   bool saved = false;
   if (!prepare_(table, shard, SagaOp::Delete, bool(row), un, saved))
     return;
-  del_(table, shard, ZuMv(row), un, saved, ZuMv(call));
+  del_(table, shard, ZuMv(row), un, saved, call.borrow());
 }
 
-template <typename Impl, typename Call>
-inline void AnySaga__::del_(
+template <typename Impl>
+inline void AnySaga::del_(
     Impl *table, Shard shard, ZmRef<typename Impl::Row> row,
-    UN un, bool saved, Call call)
+    UN un, bool saved, const SagaRowFn<typename Impl::Row> &call)
 {
   if (saved && un == nullUN()) {
-    stepShard(m_step, shard);
+    stepShard(step(), shard);
     stepRecovered_(shard);
     return;
   }
@@ -2656,7 +2618,7 @@ inline void AnySaga__::del_(
   if (!saved) {
     intent_(shard, un);
     if (row)
-      table->del(row, ZuMv(call));
+      table->del(row, call);
     else
       call(nullptr);
     return;
@@ -2666,41 +2628,26 @@ inline void AnySaga__::del_(
       OpResult::T r, typename Impl::Row *o, UN) mutable {
     result = r;
     if (r != OpResult::Executed) return;
-    stepShard(m_step, shard);
+    stepShard(step(), shard);
     call(o);
   });
   if (result == OpResult::Executed) return;
   replay_(result, shard);
 }
 
-template <unsigned KeyID, typename Impl, typename Complete, typename L>
-inline void AnySaga__::findDel(
+template <unsigned KeyID, typename Impl, typename L>
+inline void AnySaga::findDel(
     Impl *table, Shard shard,
     Impl::template Key<KeyID> key,
-    Complete &&complete, L &&l)
+    SagaCompleteFn complete, L &&l)
 {
-  using Complete_ = ZuDecay<Complete>;
-  using Fn = ZuDecay<L>;
-  using Call = SagaDelete<Complete_, Fn>;
-
-  Call call{ZuFwd<Complete>(complete), Fn{ZuFwd<L>(l)}};
+  SagaMutation<typename Impl::Row, true, ZuDecay<L>> call{
+    ZuMv(complete), ZuFwd<L>(l)};
   ZiAssert(table && table->invoked(shard), "Zdb", (),
     "saga find-delete invoked off shard", ::abort());
-  if (ZuUnlikely(!m_fwd)) {
-    table->template findDel<KeyID>(shard, ZuMv(key), ZuMv(call));
-    return;
-  }
-  findDel_<KeyID>(table, shard, ZuMv(key), ZuMv(call));
-}
-
-template <unsigned KeyID, typename Impl, typename Call>
-inline void AnySaga__::findDel_(
-    Impl *table, Shard shard,
-    Impl::template Key<KeyID> key, Call call)
-{
   UN un = nullUN();
   bool saved = false;
-  if (!prepare_(table, shard, SagaOp::Delete, false, un, saved))
+  if (m_fwd && !prepare_(table, shard, SagaOp::Delete, false, un, saved))
     return;
   if (saved) {
     auto result = un == nullUN() ? OpResult::Skipped :
@@ -2711,41 +2658,41 @@ inline void AnySaga__::findDel_(
     }
   }
   table->template findUpd_<KeyID>(shard, ZuMv(key),
-    SagaFindDelete<Impl, Call>{
-      this, table, shard, un, saved, ZuMv(call)});
+    SagaFindDelete<Impl, decltype(call)>{
+      m_fwd ? this : nullptr, table, shard, un, saved, ZuMv(call)});
 }
 
 template <typename KeyIDs, typename Impl, typename Call>
 inline void SagaFindUpdate<KeyIDs, Impl, Call>::operator ()(
     ZmRef<typename Impl::Row> row)
 {
-  if (!saved) {
-    UN un_ = nullUN();
-    bool saved_ = false;
-    if (!saga->prepare_(
-	  table, shard, SagaOp::Update, bool(row), un_, saved_))
-      return;
-    un = un_;
-    saved = saved_;
+  if (ZuUnlikely(!saga)) { // reverse
+    if (row)
+      table->template update<KeyIDs>(ZuMv(row), call.borrow());
+    else
+      call(nullptr);
+    return;
   }
+  if (!saved && !saga->prepare_(table, shard, SagaOp::Update, bool(row), un, saved))
+    return;
   saga->template update_<KeyIDs>(
-    table, shard, ZuMv(row), un, saved, ZuMv(call));
+    table, shard, ZuMv(row), un, saved, call.borrow());
 }
 
 template <typename Impl, typename Call>
 inline void SagaFindDelete<Impl, Call>::operator ()(
     ZmRef<typename Impl::Row> row)
 {
-  if (!saved) {
-    UN un_ = nullUN();
-    bool saved_ = false;
-    if (!saga->prepare_(
-	  table, shard, SagaOp::Delete, bool(row), un_, saved_))
-      return;
-    un = un_;
-    saved = saved_;
+  if (ZuUnlikely(!saga)) { // reverse
+    if (row)
+      table->del(ZuMv(row), call.borrow());
+    else
+      call(nullptr);
+    return;
   }
-  saga->del_(table, shard, ZuMv(row), un, saved, ZuMv(call));
+  if (!saved && !saga->prepare_(table, shard, SagaOp::Delete, bool(row), un, saved))
+    return;
+  saga->del_(table, shard, ZuMv(row), un, saved, call.borrow());
 }
 
 enum { SagaScanSize = 256 }; // cold store query page, not a replay batch
@@ -2753,11 +2700,11 @@ enum { SagaScanSize = 256 }; // cold store query page, not a replay batch
 class ZdbAPI SagaDB : public DB {
 public:
   void sagas(SagaDefs);
-  template <typename S, typename Submit, typename Complete,
+  template <typename Submit, typename Complete,
     typename = ZuIfT<SagaCallbackValid<Submit>{} && SagaCallbackValid<Complete>{}>>
-  bool saga(Shard shard, SagaID id, ZmRef<S> saga,
+  bool saga(Shard shard, SagaID id, ZmRef<AnySaga> saga,
       Submit &&submit, Complete &&complete, ZuTime deadline = {}) {
-    return saga_(shard, id, ZmRef<AnySaga_>{ZuMv(saga)},
+    return saga_(shard, id, ZuMv(saga),
       completeFn(ZuFwd<Submit>(submit)),
       completeFn(ZuFwd<Complete>(complete)), deadline);
   }
@@ -2774,7 +2721,7 @@ private:
   }
 
   int match(ZuCSpan type) const;
-  bool saga_(Shard, SagaID, ZmRef<AnySaga_>, SagaCompleteFn, SagaCompleteFn, ZuTime);
+  bool saga_(Shard, SagaID, ZmRef<AnySaga>, SagaCompleteFn, SagaCompleteFn, ZuTime);
   void sagaCatalog();
   void sagaCatalogOpen(ZmRef<SagaCatalog>, OpenResult);
   void sagaCatalogScan(ZmRef<SagaCatalog>, bool);
@@ -2787,6 +2734,8 @@ private:
   void sagaLoadSteps(ZmRef<SagaScan>);
   void sagaOrphanDone(ZmRef<SagaScan>, bool);
 
+  using PhaseTables = ZtArray<AnyTable *, ZtArrayHeapID<"Zdb.Saga.PhaseTables">>;
+  ZtArray<PhaseTables, ZtArrayHeapID<"Zdb.Saga.Tables">> m_sagaTables;
   SagaDefs m_sagaDefs;
   ZmRef<SagaDefHash> m_sagaDefHash;
 };

@@ -26,7 +26,7 @@ friend inline ZuStringT<"Zum.ActionEditSaga"> ZmHeapID(ActionEditSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"actionEdit.v1">;
-  enum { NPhases = 6 };
+  static const ZdbSagaPhase phases[];
 
   App app;
   Action before;
@@ -46,18 +46,15 @@ friend inline ZuStringT<"Zum.ActionEditSaga"> ZmHeapID(ActionEditSaga *);
   unsigned appError(const App &) const;
   unsigned actionError(const Action &) const;
 
-
-  ZdbSagaPhase(0, zum.request, Insert) {
-    requestInsert<Fwd>(this, request, ZuMv(complete));
-    return {};
+  template <bool Fwd> void openRequest(CompleteFn complete) {
+    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
   }
-  ZdbSagaPhase(1, zum.app, Update) {
+  template <bool Fwd> void lockApp(CompleteFn complete) {
     appEditStart<Fwd>(this, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(2, zum.action, Update) {
+  template <bool Fwd> void updateAction(CompleteFn complete) {
     if constexpr (!Fwd)
-      if (unchanged()) { skip(ZuMv(complete)); return {}; }
+      if (unchanged()) { skip(ZuMv(complete)); return; }
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       db()->actions->template find<0>(0, ZuFwdTuple(app.id, before.id),
 	[this, complete = ZuMv(complete)](ZdbRowRef<Action> row) mutable {
@@ -69,7 +66,7 @@ friend inline ZuStringT<"Zum.ActionEditSaga"> ZmHeapID(ActionEditSaga *);
 	    return;
 	  }
 	  update(db()->actions, ZuMv(row), ZuMv(complete),
-	    [this](ZdbRow<Action> *row, auto &&complete) mutable {
+	    [this](ZdbRow<Action> *row, CompleteFn &&complete) mutable {
 	      if constexpr (Fwd) {
 		if (auto code = actionError(row->data())) {
 		  setError(code); complete(false); return;
@@ -83,19 +80,15 @@ friend inline ZuStringT<"Zum.ActionEditSaga"> ZmHeapID(ActionEditSaga *);
 	    });
 	});
     });
-    return {};
   }
-  ZdbSagaPhase(3, zum.action, Update) {
+  template <bool Fwd> void releaseAction(CompleteFn complete) {
     appEditRelease<Fwd>(this, db()->actions, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(4, zum.app, Update) {
+  template <bool Fwd> void publishApp(CompleteFn complete) {
     appEditPublish<Fwd>(this, true, ZuMv(complete));
-    return {};
   }
-  ZdbSagaPhase(5, zum.request, Update) {
-    requestComplete(this, request, {}, updated, ZuMv(complete));
-    return {};
+  void finish(CompleteFn complete) {
+    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
   }
 
   ActionEditSaga() = default;
@@ -108,6 +101,15 @@ friend inline ZuStringT<"Zum.ActionEditSaga"> ZmHeapID(ActionEditSaga *);
   ActionEditSaga(ActionEditArgs args) :
     ActionEditSaga{ZuMv(args.app), ZuMv(args.before), ZuMv(args.ifMatch), args.updated, ZuMv(args.request), args.state, ZuMv(args.result)} { }
   ~ActionEditSaga() override;
+};
+
+constexpr ZdbSagaPhase ActionEditSaga::phases[] = {
+  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(lockApp)),
+  ZdbSagaPhase(zum.action, Update, ZdbSagaBoth(updateAction)),
+  ZdbSagaPhase(zum.action, Update, ZdbSagaBoth(releaseAction)),
+  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(publishApp)),
+  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
 };
 
 ZfStruct(ZumAPI, (ActionEditSaga, FB),
@@ -137,8 +139,6 @@ unsigned ActionEditSaga::actionError(const Action &item) const
     item.tombstone || item.state == State::Revoked ||
     (!unchanged() && before.version == UINT64_MAX) ? 409 : 0;
 }
-
-ZuAssert((Zdb_::SagaDefValid<ActionEditSaga>{}));
 
 ActionEditSaga::~ActionEditSaga() = default;
 

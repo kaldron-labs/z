@@ -32,7 +32,7 @@ friend inline ZuStringT<"Zum.CredentialAddSaga"> ZmHeapID(CredentialAddSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"credentialAdd.v2">;
-  enum { NPhases = 5 };
+  static const ZdbSagaPhase phases[];
 
   Bytes		ceremonyID;
   String	issuer;
@@ -48,13 +48,13 @@ friend inline ZuStringT<"Zum.CredentialAddSaga"> ZmHeapID(CredentialAddSaga *);
   uint64_t	userVersion = 1;
   Grant		beforeGrant;
 
-  template <bool Fwd, typename Complete>
-  void consume(Complete complete)
+  template <bool Fwd>
+  void consume(CompleteFn complete)
   {
     auto table = db()->grants;
     table->run(0, [this, table, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(table, 0, ZuFwdTuple(ceremonyID), ZuMv(complete),
-	[this](ZdbRow<Grant> *row, auto &&complete) mutable {
+	[this](ZdbRow<Grant> *row, CompleteFn &&complete) mutable {
 	  if (!row) { complete(false); return; }
 	  auto &grant = row->data();
 	  if constexpr (Fwd) {
@@ -76,7 +76,7 @@ friend inline ZuStringT<"Zum.CredentialAddSaga"> ZmHeapID(CredentialAddSaga *);
     });
   }
 
-  ZdbSagaPhase(0, zum.grant, Update) {
+  template <bool Fwd> void updateGrant(CompleteFn complete) {
     if constexpr (!Fwd) {
       consume<Fwd>(ZuMv(complete));
     } else {
@@ -91,10 +91,9 @@ friend inline ZuStringT<"Zum.CredentialAddSaga"> ZmHeapID(CredentialAddSaga *);
 	});
       });
     }
-    return {};
   }
 
-  ZdbSagaPhase(1, zum.cred, Insert) {
+  template <bool Fwd> void insertCred(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       if constexpr (Fwd) {
 	db()->creds->template find<0>(0, ZuFwdTuple(credentialID),
@@ -103,7 +102,7 @@ friend inline ZuStringT<"Zum.CredentialAddSaga"> ZmHeapID(CredentialAddSaga *);
 	      new ZdbRow<Cred>{db()->creds, ZdbShard{0}};
 	    insert(db()->creds, ZuMv(row), ZuMv(complete),
 	      [this, duplicate = bool(existing)](
-		  ZdbRow<Cred> *row, auto &&complete) mutable {
+		  ZdbRow<Cred> *row, CompleteFn &&complete) mutable {
 		new (row->ptr()) Cred{
 		  .id = credentialID,
 		  .userID = userID,
@@ -124,19 +123,18 @@ friend inline ZuStringT<"Zum.CredentialAddSaga"> ZmHeapID(CredentialAddSaga *);
 	  });
       } else {
 	this->template findDel<0>(db()->creds, 0, ZuFwdTuple(credentialID),
-	  ZuMv(complete), [](ZdbRow<Cred> *row, auto &&complete) mutable {
+	  ZuMv(complete), [](ZdbRow<Cred> *row, CompleteFn &&complete) mutable {
 	  complete(!row || row->commit());
 	});
       }
     });
-    return {};
   }
 
-  ZdbSagaPhase(2, zum.cred, Update) {
+  template <bool Fwd> void updateCred(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->creds, 0, ZuFwdTuple(credentialID),
 	ZuMv(complete), [this](
-	  ZdbRow<Cred> *row, auto &&complete) mutable {
+	  ZdbRow<Cred> *row, CompleteFn &&complete) mutable {
 	if (!row) { complete(false); return; }
 	auto &cred = row->data();
 	if (Fwd && (cred.owner != id() || cred.state != State::Pending)) {
@@ -146,14 +144,13 @@ friend inline ZuStringT<"Zum.CredentialAddSaga"> ZmHeapID(CredentialAddSaga *);
 	complete(row->commit());
       });
     });
-    return {};
   }
 
-  ZdbSagaPhase(3, zum.cred, Update) {
+  template <bool Fwd> void releaseCred(CompleteFn complete) {
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(db()->creds, 0, ZuFwdTuple(credentialID),
 	ZuMv(complete), [this](
-	  ZdbRow<Cred> *row, auto &&complete) mutable {
+	  ZdbRow<Cred> *row, CompleteFn &&complete) mutable {
 	if (!row) { complete(false); return; }
 	if constexpr (Fwd) {
 	  if (row->data().state != State::Active || row->data().owner != id()) {
@@ -164,10 +161,9 @@ friend inline ZuStringT<"Zum.CredentialAddSaga"> ZmHeapID(CredentialAddSaga *);
 	complete(row->commit());
       });
     });
-    return {};
   }
-  ZdbSagaPhase(4, zum.grant, Delete) {
-    grantDelete<Fwd>(this, ceremonyID, ZuMv(complete)); return {};
+  void finish(CompleteFn complete) {
+    grantDelete<true>(this, ceremonyID, ZuMv(complete));
   }
 
   CredentialAddSaga() = default;
@@ -202,6 +198,14 @@ friend inline ZuStringT<"Zum.CredentialAddSaga"> ZmHeapID(CredentialAddSaga *);
   ~CredentialAddSaga() override;
 };
 
+constexpr ZdbSagaPhase CredentialAddSaga::phases[] = {
+  ZdbSagaPhase(zum.grant, Update, ZdbSagaBoth(updateGrant)),
+  ZdbSagaPhase(zum.cred, Insert, ZdbSagaBoth(insertCred)),
+  ZdbSagaPhase(zum.cred, Update, ZdbSagaBoth(updateCred)),
+  ZdbSagaPhase(zum.cred, Update, ZdbSagaBoth(releaseCred)),
+  ZdbSagaPhase(zum.grant, Delete, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (CredentialAddSaga, FB),
   (ceremonyID,		(Ctor<0>),		Bytes),
   (issuer,		(Ctor<1>),		String),
@@ -217,8 +221,6 @@ ZfStruct(, (CredentialAddSaga, FB),
   (userVersion,		(Ctor<11>, Deflt<1>),	UInt64),
   (beforeGrant,		(Ctor<12>),		UDT));
 Zfb::AsTable<"Zum.fbs.CredentialAdd"> Zfb_Fmt(CredentialAddSaga *);
-
-ZuAssert((Zdb_::SagaDefValid<CredentialAddSaga>{}));
 
 CredentialAddSaga::~CredentialAddSaga() = default;
 

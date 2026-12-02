@@ -25,7 +25,7 @@ friend inline ZuStringT<"Zum.KeyBindingSaga"> ZmHeapID(KeyBindingSaga *);
   using Base::result_;
   using Base::shard;
   using Type = ZuStringT<"keyBinding.v1">;
-  enum { NPhases = 1 };
+  static const ZdbSagaPhase phases[];
 
   String issuer;
   Bytes beforeCheck;
@@ -33,25 +33,21 @@ friend inline ZuStringT<"Zum.KeyBindingSaga"> ZmHeapID(KeyBindingSaga *);
   Bytes beforePending;
   Bytes afterPending;
 
-  ZdbSagaPhase(0, zum.issuer, Update) {
+  void finish(CompleteFn complete) {
     auto table = db()->issuers;
     table->run(0, [this, table, complete = ZuMv(complete)]() mutable {
       this->template findUpd<0>(table, 0, ZuFwdTuple(issuer), ZuMv(complete),
-        [this](ZdbRow<Issuer> *row, auto &&complete) mutable {
+        [this](ZdbRow<Issuer> *row, CompleteFn &&complete) mutable {
           if (!row) { complete(false); return; }
           auto &value = row->data();
-          if constexpr (Fwd) {
-            if (value.keyCheck != beforeCheck ||
-                value.pendingKeyCheck != beforePending) {
-              complete(false); return;
-            }
+          if (value.keyCheck != beforeCheck || value.pendingKeyCheck != beforePending) {
+            complete(false); return;
           }
-          value.keyCheck = Fwd ? afterCheck : beforeCheck;
-          value.pendingKeyCheck = Fwd ? afterPending : beforePending;
+          value.keyCheck = afterCheck;
+          value.pendingKeyCheck = afterPending;
           complete(row->commit());
         });
     });
-    return {};
   }
 
   KeyBindingSaga() = default;
@@ -67,6 +63,10 @@ friend inline ZuStringT<"Zum.KeyBindingSaga"> ZmHeapID(KeyBindingSaga *);
   ~KeyBindingSaga() override;
 };
 
+constexpr ZdbSagaPhase KeyBindingSaga::phases[] = {
+  ZdbSagaPhase(zum.issuer, Update, ZdbSagaFn(finish))
+};
+
 ZfStruct(, (KeyBindingSaga, FB),
   (issuer,		(Ctor<0>),	String),
   (beforeCheck,		(Ctor<1>),	Bytes),
@@ -74,8 +74,6 @@ ZfStruct(, (KeyBindingSaga, FB),
   (beforePending,	(Ctor<3>),	Bytes),
   (afterPending,		(Ctor<4>),	Bytes));
 Zfb::AsTable<"Zum.fbs.KeyBinding"> Zfb_Fmt(KeyBindingSaga *);
-
-ZuAssert((Zdb_::SagaDefValid<KeyBindingSaga>{}));
 
 KeyBindingSaga::~KeyBindingSaga() = default;
 

@@ -13,8 +13,7 @@
 
 namespace Zum {
 
-struct DB;
-using SagaRef = ZmRef<ZdbAnySaga<DB>>;
+using SagaRef = ZmRef<ZdbAnySaga>;
 
 } // namespace Zum
 
