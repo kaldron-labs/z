@@ -46,6 +46,7 @@
 #include <zof/ZuID.hh>
 #include <zof/ZuPrint.hh>
 #include <zof/ZuInt.hh>
+#include <zof/ZuPP.hh>
 #include <zof/ZuDerive.hh>
 
 #include <zof/ZmAssert.hh>
@@ -86,17 +87,18 @@
 #include <zof/ZdbStore.hh>
 #include <zof/ZdbSaga.hh>
 
-#define ZdbTableDerive(Name, T_) \
+#define ZdbTableDerive(Name, T) ZdbTableDerive_(Name, ZuPP_Strip(T))
+#define ZdbTableDerive_(Name, T) \
   struct Name; \
   struct Name ## _Row; \
-  ZuPP_Strip(T_) *ZdbTableModel(Name *); \
-  Name *ZdbTableType(ZuPP_Strip(T_) *); \
-  Name ## _Row *ZdbRowType(ZuPP_Strip(T_) *); \
-  struct Name ## _Row : public Zdb_::RowBase<ZuPP_Strip(T_), Name ## _Row> { \
-    using Base = Zdb_::RowBase<ZuPP_Strip(T_), Name ## _Row>; \
+  T *ZdbTableModel(Name *); \
+  Name *ZdbTableType(T *); \
+  Name ## _Row *ZdbRowType(T *); \
+  struct Name ## _Row : public Zdb_::RowBase<T, Name ## _Row> { \
+    using Base = Zdb_::RowBase<T, Name ## _Row>; \
     using Base::Base; \
   }; \
-  ZuDerive(Name, (Zdb_::Table<ZuPP_Strip(T_), Name>))
+  ZuDerive(Name, (Zdb_::Table<T, Name>))
 
 #if defined(ZDEBUG) && !defined(Zdb_DEBUG)
 #define Zdb_DEBUG 1
