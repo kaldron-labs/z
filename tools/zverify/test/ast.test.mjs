@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { readdirSync, rmSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { fixture, rules } from './fixture.mjs';
+import { fixture, rules, windows } from './fixture.mjs';
 
 test('cache tracks sources, transitive dependencies and the explicit analysis context', t => {
   const f = fixture(t);
@@ -35,4 +35,35 @@ test('cache tracks sources, transitive dependencies and the explicit analysis co
   assert.deepEqual(rules(recovered), []);
   assert.equal(recovered.status, 0, recovered.stderr);
   assert.deepEqual(recovered.coverage.ast, { hits: 1, misses: 1 });
+});
+
+test('clean removes previous logs and keeps cached ASTs', t => {
+  const f = fixture(t);
+  assert.deepEqual(f.check(['--clean']).removedLogs, []);
+  assert.ok(!existsSync(join(f.root, '.zverify')));
+
+  const source = 'za/src/ZaValid.cc';
+  const invalid = 'za/src/ZaInvalid.cc';
+  f.write(source, 'int value;\n');
+  f.write(invalid, '#error Expected parse failure\n');
+  assert.equal(f.check([source]).status, 0);
+  const failed = f.check([invalid]);
+  assert.equal(failed.status, 2);
+  const diagnostic = failed.errors[0].log;
+  const nested = '.zverify/reports/previous.log';
+  f.write(nested, 'Previous report');
+  const outside = f.write('reports/keep.log', 'Outside the verifier directory');
+  if (!windows) symlinkSync(join(f.root, 'reports'), join(f.root, '.zverify/external'));
+
+  const invalidCleanup = f.check(['--clean', source]);
+  assert.equal(invalidCleanup.status, 2);
+  assert.ok(existsSync(join(f.root, diagnostic)));
+  const cleaned = f.check(['--clean'], { ZVERIFY_CLANG: 'zverify-missing-clang' });
+  assert.equal(cleaned.status, 0, cleaned.stderr);
+  assert.deepEqual(cleaned.removedLogs, [diagnostic, nested]);
+  assert.ok(!existsSync(join(f.root, diagnostic)));
+  assert.ok(!existsSync(join(f.root, nested)));
+  assert.ok(existsSync(outside));
+  assert.deepEqual(f.check([source]).coverage.ast, { hits: 1, misses: 0 });
+  assert.deepEqual(f.check(['--clean']).removedLogs, []);
 });

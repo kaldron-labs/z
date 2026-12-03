@@ -9,6 +9,7 @@ three groups. An eligible header-guard comment repair is available with
 `--apply`. Framework tests continue through the existing test commands.
 Pass target paths directly after `zverify`, including paths selected by shell
 globs.
+Use `zverify --clean` to remove logs from previous runs under `.zverify/`.
 
 [Contributor provisioning](../../../docs/dependencies.md#repository-verification)
 installs the verifier and host analysis tools. Native Windows configuration

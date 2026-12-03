@@ -398,3 +398,7 @@ cache. The default analysis context uses the host target and disables debug,
 network filtering, and QUIC logging. Pass repeatable `--clang-arg=ARG`
 options for additional SDK include paths or predefined macros.
 Markdown checks only require the installed Node package.
+
+Run `scripts/zverify --clean` to remove previous `.log` files under
+`.zverify/` while keeping the AST cache for later runs. On native Windows,
+use `scripts/zverify.cmd --clean`.

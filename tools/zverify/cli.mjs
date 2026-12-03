@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync,
+  unlinkSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { parseArgs, TextDecoder } from 'node:util';
 import { atomicWrite } from './ast.mjs';
@@ -93,10 +94,13 @@ function parameters() {
       root: { type: 'string' },
       module: { type: 'string', multiple: true }, change: { type: 'string' },
       'clang-arg': { type: 'string', multiple: true }, json: { type: 'boolean' },
-      apply: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
+      apply: { type: 'boolean' }, clean: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
     }
   });
   if (values.help) return values;
+  if (values.clean && (positionals.length || values.module || values.change !== undefined ||
+      values['clang-arg'] || values.apply))
+    throw new Error('--clean can only be combined with --root and --json');
   if (values.change?.startsWith('-') || values.change === '') throw new Error('Expected a Git baseline for --change');
   const root = realpathSync(values.root ?? process.env.ZVERIFY_ROOT ?? process.cwd());
   const limits = positionals.map(path => slash(relative(root, resolve(root, path))));
@@ -279,12 +283,48 @@ function repairs(context, changed) {
   }
 }
 
+function cleanLogs(root) {
+  const removedLogs = [];
+  function visit(directory) {
+    if (!lstatSync(directory, { throwIfNoEntry: false })?.isDirectory()) return;
+    let entries;
+    try {
+      entries = readdirSync(directory, { withFileTypes: true });
+    } catch (error) {
+      if (error.code === 'ENOENT') return;
+      throw error;
+    }
+    for (const entry of entries) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) visit(path);
+      else if (entry.isFile() && entry.name.endsWith('.log')) {
+        try {
+          unlinkSync(path);
+          removedLogs.push(slash(relative(root, path)));
+        } catch (error) {
+          if (error.code !== 'ENOENT') throw error;
+        }
+      }
+    }
+  }
+  visit(join(root, '.zverify'));
+  return removedLogs.sort(sort);
+}
+
 async function main() {
   const options = parameters();
   if (options.help) {
     console.log('Usage: zverify [--root CHECKOUT] [--change BASE] [--module ZMODULE]\n' +
       '               [--clang-arg=ARG] [--json] [--apply] [PATH ...]\n' +
-      'Pass files or directories as target paths. Relative paths use the selected checkout.');
+      '       zverify --clean [--root CHECKOUT] [--json]\n' +
+      'Pass files or directories as target paths. Relative paths use the selected checkout.\n' +
+      'Use --clean to remove previous logs from .zverify.');
+    return;
+  }
+  if (options.clean) {
+    const removedLogs = cleanLogs(options.root);
+    if (options.json) console.log(JSON.stringify({ removedLogs, status: 0 }, null, 2));
+    else console.log(`Removed ${removedLogs.length} zverify log file(s)`);
     return;
   }
   const selection = select(options);
