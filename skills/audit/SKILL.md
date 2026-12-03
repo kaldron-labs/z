@@ -1,0 +1,44 @@
+---
+name: audit
+description: Review Z C++ code for repository audit flags and repair demonstrated violations within the requested scope.
+---
+
+# Audit flags and fixes
+
+Part of the repository guidance mapped in [AGENTS.md](../../AGENTS.md).
+
+## Scope
+
+- Audit scope: unless a request explicitly narrows it, every audit against these
+  flags covers all repository-owned C++ source directories in each in-scope
+  module: `src`, `test`, `util`, `itest`, `example`, `bench`, and `interop`
+  where present. Inspect both uses and declarations relevant to each flag; do
+  not treat `src` as the whole module.
+
+## Repair procedure
+- Audit scope is not edit scope. For each repair, identify the requirement or
+  observed failure, violated invariant, and owning component. Report unproven
+  concerns; do not edit merely to clear a flag.
+- Establish the contract before adding validation, references, locks,
+  containers, retries, or APIs. Respect caller responsibilities and framework
+  guarantees; validate untrusted input at its boundary without rechecking
+  states guaranteed by types.
+- Make the smallest demonstrated fix. Judge storage by actual bounds and
+  workload, and account for added allocations, copies, references, lookups,
+  and hot-path work.
+- Preserve unrelated code, tests, diagnostics, standard streams, and
+  platform-normalizing APIs. Test an agreed invariant or reproduced failure,
+  not a speculative new contract.
+- Review every changed line for necessity, then verify the intended behavior
+  on relevant platforms using the current build configuration. A green build
+  does not justify scope expansion. When reverting, remove the named change
+  and its direct dependents without disturbing other work.
+
+## Find the applicable flags
+
+For a focused review, open the topics touched by the change. For a full audit, check every topic.
+
+- [Names, declarations, casts, encapsulation, and obsolete code](references/code-structure.md)
+- [Storage, capacity, heap allocation, intrusive containers, and copying](references/memory.md)
+- [Algorithms, asynchronous work, contention, and scheduler liveness](references/control-flow.md)
+- [Errors, framework APIs, and loadable modules](references/framework.md)

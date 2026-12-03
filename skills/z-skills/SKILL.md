@@ -1,0 +1,28 @@
+---
+name: z-skills
+description: Select a repository development skill when a user asks which Z workflow fits a task or where to find its instructions.
+---
+
+# Find a Z development skill
+
+Match the requested outcome to a row and open that skill’s `SKILL.md`. Follow
+its links as the work requires them. For a question about which skill to use,
+give the matching file and explain when to use it. For a request to do the
+work, follow the selected skill within the requested scope.
+
+| When the user wants to… | Read |
+| --- | --- |
+| Trace current behavior or establish an EGM directory contract | [discovery](../discovery/SKILL.md) |
+| Turn a goal into agreed requirements | [requirements](../requirements/SKILL.md) |
+| Draft a plan or run a design review | [planning](../planning/SKILL.md) |
+| Define slice boundaries, dependencies, and acceptance criteria | [project-constraints](../project-constraints/SKILL.md) |
+| Resolve open questions or simplify an existing plan | [planning-clarification](../planning-clarification/SKILL.md) |
+| Decide which protocol validations and interoperability checks belong in a plan | [protocol-validation](../protocol-validation/SKILL.md) |
+| Implement an approved plan | [implementation](../implementation/SKILL.md) |
+| Choose build and test milestones | [build-and-test](../build-and-test/SKILL.md) |
+| Check code against repository policy or investigate a flagged violation | [audit](../audit/SKILL.md) |
+| Audit the implementation of a specific plan | [implementation-audit](../implementation-audit/SKILL.md) |
+| Simplify a completed implementation and correct regressions | [optimization](../optimization/SKILL.md) |
+| Check for design drift or resume work after a goal changes | [maintenance](../maintenance/SKILL.md) |
+
+If a sibling skill is missing from this table, check its frontmatter description.

@@ -105,16 +105,16 @@ with matching release builds. Record compiler, CPU, affinity and heap tuning.
   `ZiRing` uses `/dev/shm` on Linux and named mappings on Windows.
 - Linux D-Bus integration uses a private `dbus-daemon`; Vault interoperability
   additionally uses `gnome-keyring-daemon` with disposable HOME/XDG directories.
-  See [Secret Service interoperability](ztls/interop/README.md).
+  See [Secret Service interoperability](../ztls/interop/README.md).
 - Database fixtures need the selected backing-store module. Consult
-  [Zdb integration](zdb/itest/README.md), [SQLite](zdb_sqlite/README.md), and
-  [PostgreSQL](zdb_pq/README.md) for store-specific setup.
+  [Zdb integration](../zdb/itest/README.md), [SQLite](../zdb_sqlite/README.md), and
+  [PostgreSQL](../zdb_pq/README.md) for store-specific setup.
 - Go-backed REST/MCP matrices require the Go version and packages declared in
   their `go.mod` files; prefetch modules if the test environment is offline.
 - GUI tests use Xvfb (`xvfb-run`). Select `dash` for the dashboard and its
   applicable suites. [Dashboard tests](../zdash/test/README.md)
-- [HTTP interoperability](zhttp/interop/README.md) covers external H2/H3 peers
-  and the Docker QUIC Interop Runner. [Autobahn](zws/interop/autobahn/README.md)
+- [HTTP interoperability](../zhttp/interop/README.md) covers external H2/H3 peers
+  and the Docker QUIC Interop Runner. [Autobahn](../zws/interop/autobahn/README.md)
   is opt-in and uses port 9001 outside the allocations below.
 
 ## Zpkt packet tests
@@ -189,7 +189,7 @@ when `Z_LOGDIR` is unset. Tests using those helpers
 remove owned artifacts on success, retain and print them on failure, and keep
 at most eight completed failed directories per test name. Registered shared
 memory is unlinked on either outcome. Caller-owned database paths and explicit
-QIR result directories are retained. See [test residue helpers](zi/itest/README.md)
+QIR result directories are retained. See [test residue helpers](../zi/itest/README.md)
 for C++, shell, Python, and Go integration.
 
 ## Test port allocations

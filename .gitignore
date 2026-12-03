@@ -38,6 +38,7 @@ review_context
 !/docs/**/*.json
 !/docs/**/*.jsonl
 !/docs/**/*.ndjson
+!/skills/**/*.md
 !/packaging/**/README.md
 !/packaging/dependencies/windows-*.json
 !/packaging/dependencies/zprove/package.json
