@@ -179,7 +179,7 @@ temporary directory inside it. The runner removes that directory on success
 and prints its path on failure.
 
 To verify this behavior locally on Linux or Windows, run
-`node packaging/tests/tap-residue.mjs PATH_TO_ZPROVE_JS`. The check includes
+`node packaging/tests/test-residue.mjs PATH_TO_ZPROVE_JS`. The check includes
 relative outputs from a child process and tests both success and failure.
 
 Set `Z_LOGDIR` to select an explicit artifact directory. Use an absolute

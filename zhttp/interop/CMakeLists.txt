@@ -29,7 +29,7 @@ set_target_properties(zhttpqirsmoketest PROPERTIES Z_TAP_DIRECTORY zhttp/itest
   Z_TAP_FILES "$<TARGET_FILE:zhttpqir>;zhttp/interop/zhttpqir")
 add_dependencies(zhttpqirsmoketest zhttpqir)
 
-add_test(NAME zhttpqir-script-test COMMAND "${Z_NODE_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/run-tap.mjs"
+add_test(NAME zhttpqir-script-test COMMAND "${Z_NODE_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/run-zprove.mjs"
   "${ZPROVE_JS}" "${PROJECT_BINARY_DIR}/logs" "${PROJECT_SOURCE_DIR}/zhttp/itest/qir-script-tap.sh" ".")
 z_set_test_dependency_path(zhttpqir-script-test)
 set_tests_properties(zhttpqir-script-test PROPERTIES LABELS zhttp-interop

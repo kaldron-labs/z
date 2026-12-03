@@ -11,7 +11,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_dependencies("${Z_ROLE_TARGET}" ZdbSLInspect)
   foreach(test IN ITEMS zdbslconfigtest zdbslinspecttest zdbslschematest zdbslplantest)
     add_test(NAME "${test}" COMMAND "${Z_NODE_EXECUTABLE}"
-      "${PROJECT_SOURCE_DIR}/scripts/run-tap.mjs" "${ZPROVE_JS}" "${PROJECT_BINARY_DIR}/logs"
+      "${PROJECT_SOURCE_DIR}/scripts/run-zprove.mjs" "${ZPROVE_JS}" "${PROJECT_BINARY_DIR}/logs"
       "${CMAKE_CURRENT_SOURCE_DIR}/${test}" ".")
     z_set_test_dependency_path("${test}")
     set_tests_properties("${test}" PROPERTIES
