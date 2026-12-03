@@ -1,7 +1,6 @@
 # repository
 
 - [000 · module naming](000_module_naming/index.md) · 2026-10-16
-- [001 · diagnose libpq discovery](001_diagnose_libpq_discovery/index.md) · 2026-10-17
 - [002 · rewrite ubuntu commit authors](002_rewrite_ubuntu_commit_authors/index.md) · 2026-10-17
 - [003 · test residue cleanup](003_test_residue_cleanup/index.md) · 2026-10-17
 - [004 · codex false positives](004_codex_false_positives/index.md) · 2026-10-18
@@ -16,7 +15,6 @@
 - [013 · fix unavailable egm brainstorm](013_fix_unavailable_egm_brainstorm/index.md) · 2026-11-08
 - [014 · brainstorm resume](014_brainstorm_resume/index.md) · 2026-11-08
 - [015 · allocator migration](015_allocator_migration/index.md) · 2026-11-09
-- [016 · clarify skipped case status](016_clarify_skipped_case_status/index.md) · 2026-11-09
 - [017 · draft naming repair plan](017_draft_naming_repair_plan/index.md) · 2026-11-09
 - [018 · naming repair execution](018_naming_repair_execution/index.md) · 2026-11-09
 - [019 · naming repair work](019_naming_repair_work/index.md) · 2026-11-09
@@ -30,11 +28,9 @@
 - [027 · rewrite head commit message](027_rewrite_head_commit_message/index.md) · 2026-11-13
 - [028 · check source yaml history](028_check_source_yaml_history/index.md) · 2026-11-13
 - [029 · rename planning md and push](029_rename_planning_md_and_push/index.md) · 2026-11-14
-- [030 · fix ingress credit](030_fix_ingress_credit/index.md) · 2026-11-14
 - [031 · scheduler diagnostics](031_scheduler_diagnostics/index.md) · 2026-11-16
 - [032 · commit and push docs](032_commit_and_push_docs/index.md) · 2026-11-16
 - [033 · cscope shell queries](033_cscope_shell_queries/index.md) · 2026-11-16
-- [034 · iobuf repair review](034_iobuf_repair_review/index.md) · 2026-11-17
 - [035 · pull and merge](035_pull_and_merge/index.md) · 2026-11-17
 - [036 · pull and rebase](036_pull_and_rebase/index.md) · 2026-11-18
 - [037 · update gtags conf exclusions](037_update_gtags_conf_exclusions/index.md) · 2026-11-18
@@ -43,18 +39,9 @@
 - [040 · find test residue and logs](040_find_test_residue_and_logs/index.md) · 2026-11-19
 - [041 · align clang format with docs](041_align_clang_format_with_docs/index.md) · 2026-11-20
 - [042 · rewrite latest commit message](042_rewrite_latest_commit_message/index.md) · 2026-11-21
-- [043 · assess netmask necessity](043_assess_netmask_necessity/index.md) · 2026-11-22
 - [044 · explain codex mcp miss](044_explain_codex_mcp_miss/index.md) · 2026-11-22
-- [045 · check sendmsg tcp fin variant](045_check_sendmsg_tcp_fin_variant/index.md) · 2026-11-24
 - [046 · find seminal agents md post](046_find_seminal_agents_md_post/index.md) · 2026-11-26
-- [047 · mellanox upstream](047_mellanox_upstream/index.md) · 2026-11-26
-- [048 · quic packet repairs](048_quic_packet_repairs/index.md) · 2026-11-26
-- [049 · install postgresql libpq](049_install_postgresql_libpq/index.md) · 2026-11-28
 - [050 · assess node consolidation](050_assess_node_consolidation/index.md) · 2026-11-28
-- [051 · gcc rebuild](051_gcc_rebuild/index.md) · 2026-11-28
-- [052 · gcc status work](052_gcc_status_work/index.md) · 2026-11-28
-- [053 · write status to gcc status2 md](053_write_status_to_gcc_status2_md/index.md) · 2026-11-28
-- [054 · clang rebuild](054_clang_rebuild/index.md) · 2026-11-28
 - [055 · explain markdown anchors](055_explain_markdown_anchors/index.md) · 2026-11-30
 - [056 · gtags exclusions](056_gtags_exclusions/index.md) · 2026-12-01
 - [057 · codex plugin updates](057_codex_plugin_updates/index.md) · 2026-12-03

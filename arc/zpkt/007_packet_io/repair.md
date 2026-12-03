@@ -10,7 +10,7 @@ During normal XDP service, the mux receive thread owns the receive ring and the 
 
 ## Detailed Implementation Plan
 
-F08 and F17 are implemented in the working tree above the listed baseline. Start with their outstanding runtime checks. F10, F14, F15 and F20 have accepted designs. Group their implementation and verification by module as described below. The final sections give the scope of the other audit items and the decisions still needed for each open investigation. [Audit](findings.md) · [Reviewed dispositions](../../build/004_configuration_script/consolidated_review_report.md#disposition-of-each-original-finding)
+F08 and F17 are implemented in the working tree above the listed baseline. Start with their outstanding runtime checks. F10, F14, F15 and F20 have accepted designs. Group their implementation and verification by module as described below. The final sections give the scope of the other audit items and the decisions still needed for each open investigation. [Audit](findings.md) · [Reviewed dispositions](../../build/006_configuration_script/consolidated_review_report.md#disposition-of-each-original-finding)
 
 ### Accepted repairs
 
@@ -40,7 +40,7 @@ F08 and F17 are implemented in the working tree above the listed baseline. Start
 
 - Multicast Tx uses the selected Nif and requires a concrete source IP from the bind address or multicast-interface option. A wildcard source (`0.0.0.0` for IPv4) cannot supply the packet source. Direct frame construction is in `ba0c24664`. [Multicast path](./zutcp/src/ZutcpUDP.cc#L28)
 - **A2 is withdrawn.** On a live unicast cache miss, Tx asks Rx to query the OS for the route and next hop, then resumes on Tx. This lookup is accepted. The working tree sets the socket receive timeout to **1 ms per netlink receive**. [Unicast handoff](./zutcp/src/ZutcpUDP.cc#L200) · [Receive timeout](./zutcp/src/ZutcpIP.cc#L222)
-- **F02 is withdrawn.** Dequeue returns credit and resumes the pending TCP send at its original offset. **F04 is withdrawn.** Zutcp is the only current production AF_PACKET transport caller and already bounds pending work between polls. [F02 and F04](../../build/004_configuration_script/consolidated_review_report.md#disposition-of-each-original-finding)
+- **F02 is withdrawn.** Dequeue returns credit and resumes the pending TCP send at its original offset. **F04 is withdrawn.** Zutcp is the only current production AF_PACKET transport caller and already bounds pending work between polls. [F02 and F04](../../build/006_configuration_script/consolidated_review_report.md#disposition-of-each-original-finding)
 - **F03 is withdrawn.** The UDP callback measurements are recorded as historical evidence. [Verification record](./repair-results.md#withdrawn-finding)
 - The multicast receive scheduling concern is withdrawn. F14 covers recipient snapshot storage and its configured limit. [F14](findings.md#L43)
 
@@ -72,7 +72,7 @@ Extend the two-endpoint multicast fixture to create a limit-plus-one case. At th
 
 ### Evidence needed before choosing a repair
 
-These investigations can proceed independently of the implementation batches. The reviewed dispositions describe the source and affected callers for each item. [Disposition table](../../build/004_configuration_script/consolidated_review_report.md#disposition-of-each-original-finding)
+These investigations can proceed independently of the implementation batches. The reviewed dispositions describe the source and affected callers for each item. [Disposition table](../../build/006_configuration_script/consolidated_review_report.md#disposition-of-each-original-finding)
 
 | Finding | Decision criterion |
 | --- | --- |

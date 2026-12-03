@@ -36,5 +36,6 @@
 - [033 · traffic secret layout](033_traffic_secret_layout/index.md) · 2026-11-26
 - [034 · zutcp improvements](034_zutcp_improvements/index.md) · 2026-11-26
 - [035 · audit 0 rtt ack processing](035_audit_0_rtt_ack_processing/index.md) · 2026-11-26
-- [036 · qir server stress](036_qir_server_stress/index.md) · 2026-11-28
-- [037 · qir teardown atomics](037_qir_teardown_atomics/index.md) · 2026-11-28
+- [036 · quic packet repairs](036_quic_packet_repairs/index.md) · 2026-11-26
+- [037 · qir server stress](037_qir_server_stress/index.md) · 2026-11-28
+- [038 · qir teardown atomics](038_qir_teardown_atomics/index.md) · 2026-11-28

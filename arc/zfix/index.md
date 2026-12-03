@@ -7,4 +7,5 @@
 - [004 · clarify rxprogress state](004_clarify_rxprogress_state/index.md) · 2026-10-31
 - [005 · binary fields](005_binary_fields/index.md) · 2026-11-01
 - [006 · quickfix interop](006_quickfix_interop/index.md) · 2026-11-06
-- [007 · commit zfix](007_commit_zfix/index.md) · 2026-11-17
+- [007 · fix ingress credit](007_fix_ingress_credit/index.md) · 2026-11-14
+- [008 · commit zfix](008_commit_zfix/index.md) · 2026-11-17

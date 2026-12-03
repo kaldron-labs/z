@@ -22,4 +22,4 @@
 - `zinstall.sh` owns the `curl … | sh` entry point. When a controlling terminal is available for interactive use, open `/dev/tty` separately for the checkout directory prompt so the shell can keep reading the script from stdin. At handoff, connect the checkout-local `zconfig.sh` to the terminal so it can apply its own interactivity check. Use `rustup-init.sh` as the code reference for terminal access from a piped shell script. [Rustup installer](https://github.com/rust-lang/rustup/blob/main/rustup-init.sh)
 - Implement and test the POSIX-shell menu on Linux. Native MSYS2 implementation and testing are deferred.
 
-See the [installation guide](../../../README.md#installation) and [configuration scope reference](../004_configuration_script/zconfig.md) for usage.
+See the [installation guide](../../../README.md#installation) and [configuration scope reference](../006_configuration_script/zconfig.md) for usage.

@@ -26,7 +26,8 @@
 - [023 · zimx refactor](023_zimx_refactor/index.md) · 2026-11-23
 - [024 · commit zi zv](024_commit_zi_zv/index.md) · 2026-11-24
 - [025 · commit and push zi updates](025_commit_and_push_zi_updates/index.md) · 2026-11-24
-- [026 · rename zu io uses in zi](026_rename_zu_io_uses_in_zi/index.md) · 2026-11-26
-- [027 · precompute timeout nanoseconds](027_precompute_timeout_nanoseconds/index.md) · 2026-11-26
-- [028 · consumer example targets](028_consumer_example_targets/index.md) · 2026-12-02
-- [029 · final buffer fin](029_final_buffer_fin/index.md)
+- [026 · check sendmsg tcp fin variant](026_check_sendmsg_tcp_fin_variant/index.md) · 2026-11-24
+- [027 · rename zu io uses in zi](027_rename_zu_io_uses_in_zi/index.md) · 2026-11-26
+- [028 · precompute timeout nanoseconds](028_precompute_timeout_nanoseconds/index.md) · 2026-11-26
+- [029 · consumer example targets](029_consumer_example_targets/index.md) · 2026-12-02
+- [030 · final buffer fin](030_final_buffer_fin/index.md)
