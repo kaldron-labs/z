@@ -1,0 +1,32 @@
+# zhttp
+
+- [000 · remediation](000_remediation/index.md) · 2026-06-14
+- [001 · transport encapsulation](001_transport_encapsulation/index.md) · 2026-06-14
+- [002 · static file server](002_static_file_server/index.md) · 2026-06-14
+- [003 · benchmark client](003_benchmark_client/index.md) · 2026-06-14
+- [004 · matrix client teardown](004_matrix_client_teardown/index.md) · 2026-07-31
+- [005 · matrix debug benchmark](005_matrix_debug_benchmark/index.md) · 2026-07-31
+- [006 · matrix release benchmark](006_matrix_release_benchmark/index.md) · 2026-07-31
+- [007 · http2](007_http2/index.md) · 2026-07-31
+- [008 · qpack allocation](008_qpack_allocation/index.md) · 2026-07-31
+- [009 · serving benchmarks](009_serving_benchmarks/index.md) · 2026-07-31
+- [010 · message body](010_message_body/index.md) · 2026-10-16
+- [011 · request submission](011_request_submission/index.md) · 2026-10-16
+- [012 · server pools](012_server_pools/index.md) · 2026-10-16
+- [013 · parser body](013_parser_body/index.md) · 2026-10-16
+- [014 · span lifetimes](014_span_lifetimes/index.md) · 2026-10-16
+- [015 · body streaming](015_body_streaming/index.md) · 2026-10-16
+- [016 · matrix test failure](016_matrix_test_failure/index.md) · 2026-10-17
+- [017 · build failure](017_build_failure/index.md) · 2026-10-17
+- [018 · matrix flakiness](018_matrix_flakiness/index.md) · 2026-10-17
+- [019 · summarize worktree diffs](019_summarize_worktree_diffs/index.md) · 2026-10-17
+- [020 · explain public allocbuf naming](020_explain_public_allocbuf_naming/index.md) · 2026-10-17
+- [021 · replay policy guards](021_replay_policy_guards/index.md) · 2026-10-17
+- [022 · diff audit](022_diff_audit/index.md) · 2026-10-18
+- [023 · h2 hub test](023_h2_hub_test/index.md) · 2026-10-18
+- [024 · source audit](024_source_audit/index.md) · 2026-10-18
+- [025 · grpc support](025_grpc_support/index.md) · 2026-10-18
+- [026 · guideline audit](026_guideline_audit/index.md) · 2026-10-18
+- [027 · qir results tracking](027_qir_results_tracking/index.md) · 2026-11-09
+- [028 · move zhttp tests to itest](028_move_zhttp_tests_to_itest/index.md) · 2026-11-19
+- [029 · type erasure](029_type_erasure/index.md)

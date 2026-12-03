@@ -1,0 +1,8 @@
+# zf
+
+- [000 · split libzf from libzt](000_split_libzf_from_libzt/index.md) · 2026-07-31
+- [001 · configuration mapping](001_configuration_mapping/index.md) · 2026-10-16
+- [002 · ztoml](002_ztoml/index.md) · 2026-10-16
+- [003 · cbor codec](003_cbor_codec/index.md) · 2026-10-16
+- [004 · scrutinize zf src zfdbus hh](004_scrutinize_zf_src_zfdbus_hh/index.md) · 2026-10-18
+- [005 · update zfcli flag parsing](005_update_zfcli_flag_parsing/index.md) · 2026-11-19

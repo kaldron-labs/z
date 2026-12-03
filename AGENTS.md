@@ -31,6 +31,20 @@ Top-level build inputs are `CMakeLists.txt`, `CMakePresets.json`, and `cmake/`.
 Use `zconfig.sh` on Linux and `zconfig.ps1` on Windows. See [README.md](README.md)
 for platform setup.
 
+## Work archive
+
+Start at [arc/index.md](arc/index.md). Each module or project has its own
+directory and index. Use `arc/build/` for shared build work, `arc/repository/`
+for repository-wide work, and `arc/arc/` for work on the archive itself.
+
+Within each project, number phases chronologically from `000`. Give each
+phase a short snake_case name describing the work, such as
+[`arc/zhttp/021_replay_policy_guards/`](arc/zhttp/021_replay_policy_guards/index.md).
+Keep plans, findings, and other artifacts in the phase directory. Summarize
+the work in its `index.md` and link the artifacts and relevant sessions in
+`transcripts/`. Add the phase to the project index and each new project to
+the top-level archive index.
+
 ## Before handing back code
 
 Review the final diff against the applicable repository and module rules.

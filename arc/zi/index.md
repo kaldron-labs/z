@@ -1,0 +1,32 @@
+# zi
+
+- [000 · ipv6 support](000_ipv6_support/index.md) · 2026-07-31
+- [001 · async resolver plan](001_async_resolver_plan/index.md) · 2026-07-31
+- [002 · message streams](002_message_streams/index.md) · 2026-07-31
+- [003 · hostname resolution](003_hostname_resolution/index.md) · 2026-07-31
+- [004 · test residue cleanup](004_test_residue_cleanup/index.md) · 2026-10-16
+- [005 · tx stream repair plan](005_tx_stream_repair_plan/index.md) · 2026-10-16
+- [006 · pidfile](006_pidfile/index.md) · 2026-10-16
+- [007 · testresidue](007_testresidue/index.md) · 2026-10-16
+- [008 · test residue diagnosis](008_test_residue_diagnosis/index.md) · 2026-10-18
+- [009 · review ziresolver blocking](009_review_ziresolver_blocking/index.md) · 2026-10-18
+- [010 · resolver stop naming](010_resolver_stop_naming/index.md) · 2026-10-18
+- [011 · rename zimxbackend uring](011_rename_zimxbackend_uring/index.md) · 2026-11-02
+- [012 · audit and repair zimultiplex](012_audit_and_repair_zimultiplex/index.md) · 2026-11-03
+- [013 · explain windows iocp changes](013_explain_windows_iocp_changes/index.md) · 2026-11-03
+- [014 · uring backend validation](014_uring_backend_validation/index.md) · 2026-11-04
+- [015 · uring hold lifetime](015_uring_hold_lifetime/index.md) · 2026-11-04
+- [016 · ziiocontext improvement plan](016_ziiocontext_improvement_plan/index.md) · 2026-11-04
+- [017 · example stream io](017_example_stream_io/index.md) · 2026-11-04
+- [018 · fold iomodel into zi readme](018_fold_iomodel_into_zi_readme/index.md) · 2026-11-04
+- [019 · commit entire worktree](019_commit_entire_worktree/index.md) · 2026-11-09
+- [020 · dependent updates](020_dependent_updates/index.md) · 2026-11-10
+- [021 · partial udp sends](021_partial_udp_sends/index.md) · 2026-11-11
+- [022 · rx context storage](022_rx_context_storage/index.md) · 2026-11-21
+- [023 · zimx refactor](023_zimx_refactor/index.md) · 2026-11-23
+- [024 · commit zi zv](024_commit_zi_zv/index.md) · 2026-11-24
+- [025 · commit and push zi updates](025_commit_and_push_zi_updates/index.md) · 2026-11-24
+- [026 · rename zu io uses in zi](026_rename_zu_io_uses_in_zi/index.md) · 2026-11-26
+- [027 · precompute timeout nanoseconds](027_precompute_timeout_nanoseconds/index.md) · 2026-11-26
+- [028 · consumer example targets](028_consumer_example_targets/index.md) · 2026-12-02
+- [029 · final buffer fin](029_final_buffer_fin/index.md)

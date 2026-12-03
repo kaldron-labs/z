@@ -1,0 +1,40 @@
+# zquic
+
+- [000 · quic transport](000_quic_transport/index.md) · 2026-06-14
+- [001 · http3 integration](001_http3_integration/index.md) · 2026-06-14
+- [002 · findings repair](002_findings_repair/index.md) · 2026-06-14
+- [003 · protocol audit](003_protocol_audit/index.md) · 2026-06-16
+- [004 · recovery state](004_recovery_state/index.md) · 2026-06-18
+- [005 · shard teardown](005_shard_teardown/index.md) · 2026-06-18
+- [006 · ringfn allocations](006_ringfn_allocations/index.md) · 2026-07-31
+- [007 · link cleanup](007_link_cleanup/index.md) · 2026-07-31
+- [008 · naming and shutdown](008_naming_and_shutdown/index.md) · 2026-07-31
+- [009 · packet send linearization](009_packet_send_linearization/index.md) · 2026-07-31
+- [010 · ecn implementation plan](010_ecn_implementation_plan/index.md) · 2026-07-31
+- [011 · zquic ecn path feature plan](011_zquic_ecn_path_feature_plan/index.md) · 2026-07-31
+- [012 · qir migration advertisement](012_qir_migration_advertisement/index.md) · 2026-07-31
+- [013 · idle close requirements](013_idle_close_requirements/index.md) · 2026-07-31
+- [014 · path migration plan](014_path_migration_plan/index.md) · 2026-07-31
+- [015 · path migration refinement](015_path_migration_refinement/index.md) · 2026-07-31
+- [016 · idle close implementation plan](016_idle_close_implementation_plan/index.md) · 2026-07-31
+- [017 · server address validation](017_server_address_validation/index.md) · 2026-07-31
+- [018 · plan 3 qlog event tracing](018_plan_3_qlog_event_tracing/index.md) · 2026-07-31
+- [019 · transport gap closure](019_transport_gap_closure/index.md) · 2026-07-31
+- [020 · io sharding](020_io_sharding/index.md) · 2026-07-31
+- [021 · interop runner](021_interop_runner/index.md) · 2026-07-31
+- [022 · container lookup](022_container_lookup/index.md) · 2026-07-31
+- [023 · refactor zquiclogger lifecycle](023_refactor_zquiclogger_lifecycle/index.md) · 2026-10-18
+- [024 · uring busy poll](024_uring_busy_poll/index.md) · 2026-11-05
+- [025 · transport performance](025_transport_performance/index.md) · 2026-11-06
+- [026 · packet transmission](026_packet_transmission/index.md) · 2026-11-06
+- [027 · compatibility review](027_compatibility_review/index.md) · 2026-11-06
+- [028 · clarify zquic ontx naming](028_clarify_zquic_ontx_naming/index.md) · 2026-11-09
+- [029 · audit zquic](029_audit_zquic/index.md) · 2026-11-14
+- [030 · zquic perf tuning](030_zquic_perf_tuning/index.md) · 2026-11-17
+- [031 · scrutinize zquic rx flow](031_scrutinize_zquic_rx_flow/index.md) · 2026-11-21
+- [032 · finalize zquic qir diagnosis](032_finalize_zquic_qir_diagnosis/index.md) · 2026-11-24
+- [033 · traffic secret layout](033_traffic_secret_layout/index.md) · 2026-11-26
+- [034 · zutcp improvements](034_zutcp_improvements/index.md) · 2026-11-26
+- [035 · audit 0 rtt ack processing](035_audit_0_rtt_ack_processing/index.md) · 2026-11-26
+- [036 · qir server stress](036_qir_server_stress/index.md) · 2026-11-28
+- [037 · qir teardown atomics](037_qir_teardown_atomics/index.md) · 2026-11-28
