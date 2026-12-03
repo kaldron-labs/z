@@ -11,6 +11,10 @@ See [Z, STL, Boost, Folly, BDE/NTF and Rust equivalents](../docs/z_stl_boost_fol
 for feature comparisons, and the [container verb Rosetta stone](../docs/rosetta.md)
 for insertion, lookup, iteration and removal idioms.
 
+The `ref/` directory holds standalone platform reference code outside the Zu
+build and test targets. Its [MSVC integer overflow example](ref/ZuMSVCIntrin.cc)
+requires the Microsoft compiler and SDK.
+
 ## Forwarding, constants and type transformations
 
 The short names in [ZuLib.hh](https://github.com/kaldron-labs/z/blob/main/zu/src/ZuLib.hh) keep heavily instantiated framework
