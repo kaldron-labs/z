@@ -17,6 +17,7 @@ for an approved plan. The [EGM guide](EGM.md) explains how Z uses the plugin.
 | Resolve open questions or simplify an existing plan | [planning-clarification](planning-clarification/SKILL.md) |
 | Decide which protocol validations and interoperability checks belong in a plan | [protocol-validation](protocol-validation/SKILL.md) |
 | Implement an approved plan | [implementation](implementation/SKILL.md) |
+| Run a task autonomously with authorized system and network access, out-of-sandbox execution, and `sudo` | [yolo](yolo/SKILL.md) |
 | Choose build and test milestones | [build-and-test](build-and-test/SKILL.md) |
 | Check code against repository policy or investigate a flagged violation | [audit](audit/SKILL.md) |
 | Audit the implementation of a specific plan | [implementation-audit](implementation-audit/SKILL.md) |
