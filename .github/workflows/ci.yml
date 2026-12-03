@@ -73,7 +73,7 @@ jobs:
           $report = Join-Path $env:RUNNER_TEMP zverify-zm.json
           $diagnostics = Join-Path $env:RUNNER_TEMP zverify-zm.stderr
           Set-Location $env:RUNNER_TEMP
-          & "$env:GITHUB_WORKSPACE/scripts/zverify.cmd" --module zm --json > $report 2> $diagnostics
+          & "$env:GITHUB_WORKSPACE/scripts/zverify.cmd" --norc --jobs 2 --module zm --json > $report 2> $diagnostics
           $exit = $LASTEXITCODE
           $audit = Get-Content -Raw -LiteralPath $report | ConvertFrom-Json
           if ($audit.status -ne $exit -or !$audit.coverage.selected.Count -or

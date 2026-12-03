@@ -388,6 +388,24 @@ Pass files or directories directly after `zverify`. In a shell that expands
 globs, run `scripts/zverify zm/src/*.cc` to select those source files.
 Combine positional targets with `--change BASE` to limit a change review.
 
+`zverify` uses the `zprove` formatter. A terminal gets the console display
+with live progress and colors. Redirected output uses the plain file
+formatter by default. Use `--timer` for per-file timing, `--verbose` for the
+assertions, or `--QUIET` for the summary. Run `scripts/zverify --help` for
+the full display and scheduling options.
+
+Use `--tap` for TAP 14. Each C++ file has a plan of 27 checks, each
+documentation file has 7, and each skill file has 16. Review suggestions
+appear as `TODO` assertions and uncovered checks as `SKIP` assertions.
+`zverify` also emits TAP when run under a harness that sets `HARNESS_ACTIVE=1`.
+Use `--json` for structured findings and coverage.
+
+GNU Global indexing and all required Clang AST preparation finish before
+any verification begins. Set `-j4` or `--jobs 4` to verify up to four files
+concurrently. The default is one job, and `-j1` explicitly selects serial
+verification. `--rules` accepts `zprove` scheduling rules such as
+`--rules 'seq=zu/src/*.hh' --rules 'par=**'`.
+
 Setup uses pnpm when available and npm otherwise. Local package installs live
 under `deps/pnpm/zverify` or `deps/npm/zverify`. System and user scopes install
 the Node package under the current user's package area. Windows setup can

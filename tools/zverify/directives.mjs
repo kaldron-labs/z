@@ -1,4 +1,4 @@
-export const checks = new Set([
+export const cppChecks = [
   'filename_collision',
   'filename_case',
   'filename_prefix',
@@ -26,6 +26,9 @@ export const checks = new Set([
   'extra_container_node',
   'cross_shard_access',
   'timer_teardown',
+];
+
+export const documentationChecks = [
   'local_link_target',
   'local_link_anchor',
   'archive_placement',
@@ -33,6 +36,9 @@ export const checks = new Set([
   'archive_index_file',
   'archive_index_entry',
   'document_role',
+];
+
+export const skillChecks = [
   'skill_entry_file',
   'skill_frontmatter',
   'skill_name',
@@ -42,7 +48,9 @@ export const checks = new Set([
   'workflow_reachability',
   'reference_reachability',
   'progressive_disclosure',
-]);
+];
+
+export const checks = new Set([...cppChecks, ...documentationChecks, ...skillChecks]);
 
 export function directiveState(comments) {
   let disabled = new Set();

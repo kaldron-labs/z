@@ -1,0 +1,18 @@
+# TAP output and file scheduling for zverify
+
+`zverify` uses the `zprove` formatter, TAP parser, and scheduler. It uses the
+console formatter for a terminal and the file formatter for redirected output.
+The same timing palette, progress controls, and formatter options apply.
+[Verifier usage](../../../docs/dependencies.md#repository-verification)
+
+Each file emits one assertion for every rule in its catalog. C++ files plan
+27 assertions, documentation files plan 7, and skill files plan 16. The
+standalone TAP stream groups these plans into file subtests. A suggestion for
+manual review is a `TODO` and an uncovered check is a `SKIP`.
+[Check catalog](../000_new_environment/plan.md#check-catalog)
+
+GNU Global indexing and Clang AST preparation complete before the file
+workers begin. `--jobs` sets the maximum number of concurrent file workers.
+`--rules` controls which file sets can overlap. Cross-file findings are
+collected before the final reports so each assertion reflects all evidence
+for its file. [Regression tests](../../../tools/zverify/test/report.test.mjs)

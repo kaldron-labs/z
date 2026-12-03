@@ -302,7 +302,8 @@ Every nonzero exit from `zverify` writes the cause to stderr. For a source
 finding, name the file, line, rule and observed violation. For a failed analysis
 tool, identify it, preserve its original diagnostic and give the retained
 log path when one exists. With `--json`, stdout carries the structured report
-and stderr still explains the failure.
+and stderr still explains the failure. The next phase records the TAP output,
+formatter, and scheduling contract. [TAP output and file scheduling](../001_zverify_tap_output/index.md)
 
 | Exit | Meaning |
 | ---: | --- |

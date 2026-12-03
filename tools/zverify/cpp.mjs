@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, isAbsolute, relative, resolve } from 'node:path';
-import { clangCache, globalIndex } from './ast.mjs';
+import { clangCache, globalIndex, readAst } from './ast.mjs';
 import { inspectSource, isHeader } from './source.mjs';
 
 const naming = 'docs/style.md#length-and-abbreviations';
@@ -40,6 +40,15 @@ function callee(node) {
   return expression?.referencedMemberDecl ?? expression?.referencedDecl?.id;
 }
 
+function sourcePath(root, file, paths) {
+  if (!paths.has(file)) {
+    const absolute = isAbsolute(file) ? file : resolve(root, file);
+    const real = existsSync(absolute) ? realpathSync.native(absolute) : absolute;
+    paths.set(file, relative(root, real).replaceAll('\\', '/'));
+  }
+  return paths.get(file);
+}
+
 function indexAst(context, ast, file) {
   const locations = new WeakMap();
   const declarations = new Map();
@@ -50,14 +59,7 @@ function indexAst(context, ast, file) {
     if (!location) return;
     if (location.spellingLoc) locate(location.spellingLoc);
     if (location.expansionLoc) return locate(location.expansionLoc);
-    if (location.file) {
-      if (!paths.has(location.file)) {
-        const absolute = isAbsolute(location.file) ? location.file : resolve(context.root, location.file);
-        const real = existsSync(absolute) ? realpathSync.native(absolute) : absolute;
-        paths.set(location.file, relative(context.root, real ?? absolute).replaceAll('\\', '/'));
-      }
-      current = paths.get(location.file);
-    }
+    if (location.file) current = sourcePath(context.root, location.file, paths);
     if (location.offset === undefined) return;
     return { file: current, bytes: location.offset, length: location.tokLen ?? 0 };
   }
@@ -130,8 +132,8 @@ function syntax(context, file) {
   }
 }
 
-function inspectAst(context, parsed, file, active, tags, friends) {
-  const { entries, declarations, locations, position } = indexAst(context, parsed.ast, file);
+function inspectAst(context, ast, file, active, tags) {
+  const { entries, declarations, locations, position } = indexAst(context, ast, file);
   const access = new Map();
   let parents;
   const names = new Map();
@@ -154,21 +156,6 @@ function inspectAst(context, parsed, file, active, tags, friends) {
       if (data.has('public') && data.has('private'))
         report('mixed_member_access', node, shape, `${node.name} mixes public and private data`, [...data.values()]);
       if (node.name) names.set(node.name, node);
-      const owner = position(node);
-      if (owner && isHeader(owner.file) && active.has(owner.file) && data.has('private')) {
-        for (const declaration of children(node).filter(child => child.kind === 'FriendDecl')) {
-          const friend = children(declaration).find(child => functions.test(child.kind) || records.test(child.kind));
-          if (!/^[A-Za-z_]\w*$/.test(friend?.name ?? '') ||
-              children(friend).some(child => child.kind === 'CompoundStmt')) continue;
-          const effect = friends.get(friend.name) ?? { headers: new Set(), fields: new Set() };
-          effect.headers.add(owner.file);
-          for (const child of children(node)) {
-            if (access.get(child.id)?.visibility === 'private' && child.name?.startsWith('m_'))
-              effect.fields.add(child.name);
-          }
-          if (effect.fields.size) friends.set(friend.name, effect);
-        }
-      }
     }
   }
   for (const { node, fn, record, loop } of entries) {
@@ -181,7 +168,7 @@ function inspectAst(context, parsed, file, active, tags, friends) {
       if (macro || source.slice(pos.offset, pos.end) === node.name) {
         const length = Buffer.byteLength(node.name);
         if (length > 28) {
-          const tag = macro && tags?.query(node.name).find(hit => hit.file === pos.file &&
+          const tag = macro && tags.get(node.name)?.find(hit => hit.file === pos.file &&
             hit.line === context.location(pos.file, pos.offset).line);
           report('identifier_length', node, naming,
             `${macro ? 'Macro expansion declares' : 'Declaration'} ${node.name} (${length} bytes)` +
@@ -611,30 +598,84 @@ function inspectAst(context, parsed, file, active, tags, friends) {
   }
 }
 
-export function inspectCpp(context, selected, old) {
-  for (const file of selected) {
+export function verifyCppFile(context, { file, source, entry }, active, tags) {
+  if (source) {
     inspectSource(context, file);
     if (!file.endsWith('.fbs')) syntax(context, file);
   }
+  if (entry) {
+    try {
+      inspectAst(context, readAst(entry), file, active, tags);
+    } catch (error) {
+      context.error(file, 'Clang AST analysis', error.message);
+      context.gap(file, 'Clang analysis failed; declaration, binding and control-flow checks are uncovered');
+    }
+  }
+}
+
+function collectEvidence(context, ast, active, index, evidence, friends) {
+  const paths = new Map();
+  for (const node of walk(ast)) {
+    if (node.isImplicit || !node.name) continue;
+    const location = node.loc ?? node.range?.begin;
+    const macro = location?.expansionLoc && node.kind.endsWith('Decl') && Buffer.byteLength(node.name) > 28 &&
+      /^[\p{ID_Start}_][\p{ID_Continue}_]*$/u.test(node.name) && !evidence.has(node.name);
+    const record = records.test(node.kind) && node.completeDefinition;
+    if (!macro && !record) continue;
+    const site = location?.expansionLoc ?? location;
+    if (!site?.file) continue;
+    const file = sourcePath(context.root, site.file, paths);
+    if (!active.has(file)) continue;
+    if (macro) evidence.set(node.name, index.query(node.name));
+
+    if (!record || !isHeader(file)) continue;
+    const fields = [];
+    let visibility = node.tagUsed === 'class' ? 'private' : 'public';
+    for (const child of children(node)) {
+      if (child.kind === 'AccessSpecDecl') visibility = child.access;
+      if (visibility === 'private' && child.kind === 'FieldDecl' && !child.isImplicit &&
+          child.name?.startsWith('m_')) fields.push(child.name);
+    }
+    if (!fields.length) continue;
+    for (const declaration of children(node)) {
+      if (declaration.kind !== 'FriendDecl') continue;
+      const friend = children(declaration).find(child => functions.test(child.kind) || records.test(child.kind));
+      if (!/^[A-Za-z_]\w*$/.test(friend?.name ?? '') ||
+          children(friend).some(child => child.kind === 'CompoundStmt')) continue;
+      const effect = friends.get(friend.name) ?? { headers: new Set(), fields: new Set() };
+      effect.headers.add(file);
+      for (const field of fields) effect.fields.add(field);
+      friends.set(friend.name, effect);
+    }
+  }
+}
+
+export async function prepareCpp(context, selected, old, activity) {
+  const tasks = new Map(selected.map(file => [file, { file, source: true }]));
+  const evidence = new Map();
   const semantic = selected.filter(file => !file.endsWith('.fbs'));
+  const active = new Set(semantic);
+  const result = { tasks, evidence, active };
   const headers = [...semantic, ...old].filter(isHeader);
-  if (!semantic.length && !headers.length) return;
+  if (!semantic.length && !headers.length) return result;
+  activity('GNU Global index');
   const tags = globalIndex(context);
   const parse = clangCache(context);
   if (!parse || !tags) {
     for (const file of semantic) context.gap(file, 'C++ semantic checks require GNU Global, Universal Ctags and Clang');
-    return;
+    return result;
   }
-  const active = new Set(semantic);
   const units = new Set(semantic.filter(file => !isHeader(file)));
   const pending = new Set(headers);
   const friends = new Map();
-  function analyze(file, header = false) {
+  async function prepare(file, header = false) {
+    activity(`AST ${file}`);
     context.consulted.add(file);
     try {
-      const parsed = parse(file, header);
+      const parsed = await parse(file, header);
       if (parsed) {
-        inspectAst(context, parsed, file, active, tags, friends);
+        collectEvidence(context, parsed.ast, active, tags, evidence, friends);
+        tasks.set(file, { file, source: tasks.has(file), entry: parsed.entry });
         for (const [dependency] of parsed.dependencies) {
           const path = relative(context.root, dependency).replaceAll('\\', '/');
           if (context.cppSet.has(path)) {
@@ -655,7 +696,7 @@ export function inspectCpp(context, selected, old) {
     }
     context.gap(file, 'Clang analysis failed; declaration, binding and control-flow checks are uncovered');
   }
-  for (const file of units) analyze(file);
+  for (const file of units) await prepare(file);
   let reverseIncludes;
   function buildIncludes() {
     if (reverseIncludes) return reverseIncludes;
@@ -684,10 +725,10 @@ export function inspectCpp(context, selected, old) {
       for (const file of matches) {
         if (units.has(file)) continue;
         units.add(file);
-        analyze(file);
+        await prepare(file);
         if (!pending.has(header)) break;
       }
-      if (pending.delete(header) && context.exists(header)) analyze(header, true);
+      if (pending.delete(header) && context.exists(header)) await prepare(header, true);
     }
   }
 
@@ -720,9 +761,10 @@ export function inspectCpp(context, selected, old) {
       if (!hasIdentifier(source, symbol) ||
           ![...fields].some(field => new RegExp(`(?:->|\\.)\\s*${field}\\b`).test(source))) continue;
       units.add(file);
-      analyze(file);
+      await prepare(file);
     }
   }
+  return result;
 }
 
 function hasIdentifier(source, name) {

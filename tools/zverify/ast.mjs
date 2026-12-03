@@ -1,4 +1,5 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, existsSync, openSync, mkdirSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync,
   symlinkSync, writeFileSync } from 'node:fs';
@@ -19,6 +20,26 @@ export function atomicWrite(path, data, options) {
 
 function run(program, args, cwd, options = {}) {
   return spawnSync(program, args, { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, ...options });
+}
+
+async function runClang(program, args, cwd, output) {
+  const child = spawn(program, args, { cwd, stdio: ['ignore', output, 'pipe'] });
+  let stderr = '';
+  let overflow = false;
+  child.stderr.setEncoding('utf8').on('data', chunk => {
+    if (overflow) return;
+    if (stderr.length + chunk.length > 32 * 1024 * 1024) {
+      overflow = true;
+      child.kill();
+    } else stderr += chunk;
+  });
+  try {
+    const [status, signal] = await once(child, 'close');
+    return { status, signal, stdout: '', stderr,
+      ...(overflow ? { error: new Error('Clang diagnostics exceeded the capture limit') } : {}) };
+  } catch (error) {
+    return { error };
+  }
 }
 
 function diagnostic(result) {
@@ -267,7 +288,7 @@ export function clangCache(context) {
     '-Wno-unknown-warning-option', '-D_REENTRANT', '-D_GNU_SOURCE', '-I', directory, '-I', join(directory, 'zof'),
     ...(process.platform === 'win32' ? ['-DUNICODE'] : []), ...context.clangArgs];
   const fingerprint = [4, probe.stdout, args, mapping];
-  return (file, header = false) => {
+  return async (file, header = false) => {
     const key = createHash('sha256').update(JSON.stringify([file, header, fingerprint])).digest('hex');
     const entry = join(cache, key + '.json.gz');
     if (existsSync(entry)) {
@@ -278,7 +299,7 @@ export function clangCache(context) {
           return value && value[0] === time && value[1] === size;
         })) {
           context.cache.hits++;
-          return current;
+          return { ...current, entry };
         }
       } catch (error) {
         // Interrupted, obsolete, or corrupted entries are disposable.
@@ -293,11 +314,10 @@ export function clangCache(context) {
     let descriptor;
     try {
       descriptor = openSync(astfile, 'wx');
-      const result = run(clang, [...args, '-MD', '-MF', depfile, '-MT', 'zverify',
-        '-Xclang', '-ast-dump=json', ...(header ? ['-x', 'c++-header'] : []), join(root, file)],
-        root, { stdio: ['ignore', descriptor, 'pipe'] });
-      if (result.status !== 0) {
-        const detail = diagnostic({ ...result, stdout: '' });
+      const result = await runClang(clang, [...args, '-MD', '-MF', depfile, '-MT', 'zverify',
+        '-Xclang', '-ast-dump=json', ...(header ? ['-x', 'c++-header'] : []), join(root, file)], root, descriptor);
+      if (result.status !== 0 || result.error) {
+        const detail = diagnostic(result);
         atomicWrite(logfile, detail + '\n');
         context.error(file, clang, detail, logfile);
         return;
@@ -312,11 +332,15 @@ export function clangCache(context) {
       const ast = projectAst(astfile, root, join(root, file));
       atomicWrite(entry, gzipSync(JSON.stringify({ dependencies, ast }), { level: 1 }));
       rmSync(logfile, { force: true });
-      return { dependencies, ast };
+      return { dependencies, ast, entry };
     } finally {
       if (descriptor !== undefined) closeSync(descriptor);
       rmSync(depfile, { force: true });
       rmSync(astfile, { force: true });
     }
   };
+}
+
+export function readAst(entry) {
+  return JSON.parse(gunzipSync(readFileSync(entry))).ast;
 }

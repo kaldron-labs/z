@@ -48,9 +48,10 @@ For a focused review, open the topics touched by the change. For a full audit, c
 Run `scripts/zverify --module zm` for a full module audit or
 `scripts/zverify --change BASE` for a change review. On native Windows
 use `scripts/zverify.cmd`. Pass target files or directories to narrow the
-review. Check each finding's source evidence and inspect any gaps that affect
-the requested rules. Use `--json` for structured findings and `--apply` for
-authorized, eligible source repairs.
+review. Add `--jobs N` to verify files concurrently. Check each finding's
+source evidence and inspect any gaps that affect the requested rules. Use
+`--json` for structured findings, `--tap` for per-file check results, and
+`--apply` for authorized, eligible source repairs.
 
 A C++ comment can contain `zverify(push; disable: line_width identifier_length)`.
 Use `zverify(pop)` to restore the saved checks or `zverify(enable: line_width)`
