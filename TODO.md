@@ -10,12 +10,6 @@
   - need administration of all tables for built-in use
   - need to prove OIDC integration
 
-### Test Coverage
-
-- 128bit print/scan tests
-- vector print/scan tests
-- vector ZfCf and ZvCSV tests
-
 ## Zdf
 
 - permit app to specify dataframe and/or series epoch, so
