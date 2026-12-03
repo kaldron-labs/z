@@ -11,6 +11,10 @@ standalone TAP stream groups these plans into file subtests. A suggestion for
 manual review is a `TODO` and an uncovered check is a `SKIP`.
 [Check catalog](../000_new_environment/plan.md#check-catalog)
 
+The run plan is written before preparation. It reserves one result for
+related paths whose findings may surface during verification. The terminal
+shows each file's catalog count from the moment that file starts.
+
 GNU Global indexing and Clang AST preparation complete before the file
 workers begin. `--jobs` sets the maximum number of concurrent file workers.
 `--rules` controls which file sets can overlap. Cross-file findings are

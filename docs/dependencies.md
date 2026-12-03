@@ -397,6 +397,8 @@ the full display and scheduling options.
 Use `--tap` for TAP 14. Each C++ file has a plan of 27 checks, each
 documentation file has 7, and each skill file has 16. Review suggestions
 appear as `TODO` assertions and uncovered checks as `SKIP` assertions.
+The run emits its plan before preparation. It includes a `related checks`
+result for findings on paths outside the selected files, skipped when clear.
 `zverify` also emits TAP when run under a harness that sets `HARNESS_ACTIVE=1`.
 Use `--json` for structured findings and coverage.
 

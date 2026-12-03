@@ -30,7 +30,7 @@ test('TAP emits a fixed catalog for every selected source, document and skill', 
 
   const result = invoke(f.root, ['--tap', '-j2']);
   assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stdout, /^TAP version 14\n1\.\.7\n/);
+  assert.match(result.stdout, /^TAP version 14\n1\.\.8\n/);
   const subtests = new Map();
   const parser = new TapParser({
     onEvent(event) {
@@ -56,12 +56,69 @@ test('TAP emits a fixed catalog for every selected source, document and skill', 
 
   const harnessed = invoke(f.root, ['docs/good.md'], { HARNESS_ACTIVE: '1' });
   assert.equal(harnessed.status, 0);
-  assert.match(harnessed.stdout, /^TAP version 14\n1\.\.1\n/);
+  assert.match(harnessed.stdout, /^TAP version 14\n1\.\.2\n/);
+  assert.match(harnessed.stdout, /ok 2 - related checks # SKIP no related findings/);
 
   const uncovered = invoke(f.root, ['--tap', 'za/src/ZaGood.cc'], { ZVERIFY_CLANG: 'zverify-missing-clang' });
   assert.equal(uncovered.status, 2);
   assert.match(uncovered.stdout, /ok 6 - returned_local_borrow # SKIP Clang analysis unavailable/);
   assert.match(uncovered.stdout, /Bail out! zverify analysis could not complete/);
+});
+
+test('the run TAP plan precedes preparation and accounts for related failures', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaGood.cc', 'int value;\n');
+  f.write('docs/source.md', '[Source](../za/src/ZaGood.cc#missing)\n');
+  const preload = f.write('observe.mjs', `
+import assert from 'node:assert/strict';
+import childProcess from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
+import { isMainThread } from 'node:worker_threads';
+if (isMainThread) {
+  let output = '';
+  const write = process.stdout.write;
+  process.stdout.write = function (chunk, ...args) {
+    output += chunk;
+    return write.call(this, chunk, ...args);
+  };
+  const spawnSync = childProcess.spawnSync;
+  childProcess.spawnSync = function (command, args, ...rest) {
+    if (command === 'global' && args[0] === '--version') assert.match(output, /^TAP version 14\\n1\\.\\.2\\n/);
+    return spawnSync(command, args, ...rest);
+  };
+  syncBuiltinESMExports();
+}
+`);
+  const args = ['--import', pathToFileURL(preload).href];
+  const prepared = invoke(f.root, ['--tap', 'za/src/ZaGood.cc'], {}, args);
+  assert.equal(prepared.status, 0, prepared.stderr);
+
+  f.write('docs/target.md', '# Target\n');
+  f.write('docs/source.md', '[Missing](target.md#missing)\n');
+  const related = invoke(f.root, ['--tap', 'docs/target.md']);
+  assert.equal(related.status, 1, related.stderr);
+  assert.match(related.stdout, /^TAP version 14\n1\.\.2\n/);
+  assert.match(related.stdout, /# Subtest: related checks\n    1\.\.1\n    # Subtest: docs\/source\.md\n        1\.\.7/);
+  assert.match(related.stdout, /not ok 2 - related checks/);
+  const parser = new TapParser();
+  parser.write(Buffer.from(related.stdout));
+  assert.deepEqual(parser.finish().errors, []);
+});
+
+test('startup errors use the parsed report mode', t => {
+  const f = fixture(t);
+  const json = invoke(f.root, ['--unknown', '--json']);
+  assert.equal(json.status, 2);
+  assert.equal(JSON.parse(json.stdout).status, 2);
+
+  const tap = invoke(f.root, ['--unknown', '--tap']);
+  assert.equal(tap.status, 2);
+  assert.match(tap.stdout, /^TAP version 14\n# .*Unknown option.*\nBail out!/);
+
+  const positional = invoke(f.root, ['--rules', 'invalid', '--', '--json']);
+  assert.equal(positional.status, 2);
+  assert.equal(positional.stdout, '');
+  assert.match(positional.stderr, /Invalid scheduling rule/);
 });
 
 test('zprove formatter controls plain text, colors, timing and quiet output', t => {
@@ -102,7 +159,16 @@ test('AST progress fits the full label and timestamp within the available column
   const display = new VerificationDisplay(options, [file], terminal);
   try {
     display.activity(`AST ${file}`);
-    assert.match(output, /\[\d\d:\d\d:\d\d\] AST za\/src\/ZaLongTranslationUnit\.cc/);
+    assert.match(output, /\[\d\d:\d\d:\d\d\] AST za\/src\/ZaLongTranslationUnit\.cc \.{3,} 0\/1/);
+    display.activity();
+    terminal.columns = 100;
+    display.startActivity(file);
+    display.startActivity('docs/example.md');
+    display.startActivity('skills/example/SKILL.md');
+    assert.match(output, /0\/27/);
+    assert.match(output, /0\/7/);
+    assert.match(output, /0\/16/);
+    assert.ok(!output.includes('/?'));
   } finally {
     display.cleanup();
   }

@@ -11,7 +11,7 @@ import { loadRules, makeSchedule, runSchedule } from 'zprove/src/scheduler.js';
 import { atomicWrite } from './ast.mjs';
 import { prepareCpp } from './cpp.mjs';
 import { digest, makeContext, slash } from './context.mjs';
-import { errorText, findingText, VerificationDisplay, writeTap } from './report.mjs';
+import { errorText, findingText, TapReport, VerificationDisplay } from './report.mjs';
 import { isCpp } from './source.mjs';
 
 const sort = (a, b) => a < b ? -1 : a === b ? 0 : 1;
@@ -101,28 +101,33 @@ const displayOptions = Object.fromEntries([
     [prefix + name, { type: 'boolean' }]))
 ]);
 
-function parameters() {
-  const { values, positionals, tokens } = parseArgs({
-    allowPositionals: true, tokens: true,
-    args: process.argv.slice(2),
-    options: {
-      root: { type: 'string' },
-      module: { type: 'string', multiple: true }, change: { type: 'string' },
-      'clang-arg': { type: 'string', multiple: true }, json: { type: 'boolean' },
-      tap: { type: 'boolean' }, apply: { type: 'boolean' }, clean: { type: 'boolean' },
-      help: { type: 'boolean', short: 'h' }, ...displayOptions
-    }
-  });
+const cliOptions = {
+  root: { type: 'string' },
+  module: { type: 'string', multiple: true }, change: { type: 'string' },
+  'clang-arg': { type: 'string', multiple: true }, json: { type: 'boolean' },
+  tap: { type: 'boolean' }, apply: { type: 'boolean' }, clean: { type: 'boolean' },
+  help: { type: 'boolean', short: 'h' }, ...displayOptions
+};
+
+function parameters({ values, positionals, tokens }, format) {
+  const zproveArgs = [];
+  for (const token of tokens) {
+    if (token.kind !== 'option') continue;
+    const { name, rawName, value, inlineValue } = token;
+    if (!Object.hasOwn(cliOptions, name)) throw new Error(`Unknown option '${rawName}'`);
+    if (cliOptions[name].type === 'boolean' && value !== undefined)
+      throw new Error(`Option '${rawName}' does not take an argument`);
+    if (cliOptions[name].type === 'string' && value === undefined)
+      throw new Error(`Option '${rawName}' requires an argument`);
+    if (inlineValue === false && value.length > 1 && value.startsWith('-'))
+      throw new Error(`Option '${rawName}' has an ambiguous argument. Use --${name}=VALUE for values starting with '-'`);
+    if (Object.hasOwn(displayOptions, name)) zproveArgs.push(`--${name}${value === undefined ? '' : '=' + value}`);
+  }
   if (values.help) return values;
   if (values.tap && values.json) throw new Error('Choose either --tap or --json');
-  if (!values.clean && !values.json && process.env.HARNESS_ACTIVE === '1') values.tap = true;
   if (values.clean && (positionals.length || values.module || values.change !== undefined ||
-      values['clang-arg'] || values.apply || values.tap))
+      values['clang-arg'] || values.apply || format === 'tap'))
     throw new Error('--clean cannot be combined with verification targets, --apply or --tap');
-  const zproveArgs = tokens.flatMap(token => {
-    if (token.kind !== 'option' || !Object.hasOwn(displayOptions, token.name)) return [];
-    return [`--${token.name}${token.value === undefined ? '' : '=' + token.value}`];
-  });
   const runOptions = values.clean ? undefined : parseZproveOptions(zproveArgs);
   const rules = values.clean ? undefined : loadRules(runOptions.rules);
   if (values.change?.startsWith('-') || values.change === '') throw new Error('Expected a Git baseline for --change');
@@ -135,7 +140,7 @@ function parameters() {
     return module;
   });
   const clangArgs = values['clang-arg'] ?? [];
-  return { ...values, root, limits, modules, clangArgs, runOptions, rules };
+  return { ...values, format, root, limits, modules, clangArgs, runOptions, rules };
 }
 
 function select(options) {
@@ -352,19 +357,19 @@ Configuration:
   -h, --help               Display this help and exit
 `;
 
-async function main() {
-  const options = parameters();
+async function main(options, tap) {
   if (options.help) {
     process.stdout.write(verificationHelp);
     return;
   }
   if (options.clean) {
     const removedLogs = cleanLogs(options.root);
-    if (options.json) console.log(JSON.stringify({ removedLogs, status: 0 }, null, 2));
+    if (options.format === 'json') console.log(JSON.stringify({ removedLogs, status: 0 }, null, 2));
     else console.log(`Removed ${removedLogs.length} zverify log file(s)`);
     return;
   }
   const selection = select(options);
+  if (options.format === 'tap') tap.start(selection);
   const { selected, old, selectedDirs } = selection;
   const documents = selected.filter(path => group(path) !== 'cpp');
   const oldDocuments = old;
@@ -374,7 +379,7 @@ async function main() {
   const hasSkills = [...documents, ...oldDocuments].some(path => group(path) === 'skill') ||
     selectedDirs.some(path => path.startsWith('skills/'));
   const skills = hasSkills ? (await import('./skills.mjs')).inspectSkills : undefined;
-  const display = options.json || options.tap ? undefined : new VerificationDisplay(options.runOptions, selected);
+  const display = options.format === 'text' ? new VerificationDisplay(options.runOptions, selected) : undefined;
   const interrupted = () => {
     display?.cleanup();
     process.kill(process.pid, 'SIGINT');
@@ -425,9 +430,9 @@ async function main() {
       consulted: [...context.consulted].filter(path => !selected.includes(path)).sort(sort), gaps,
       ast: context.cache };
     const report = { findings, errors, coverage, changed, status };
-    if (options.json || options.tap) {
-      if (options.json) console.log(JSON.stringify(report, null, 2));
-      else writeTap(report, order);
+    if (options.format !== 'text') {
+      if (options.format === 'json') console.log(JSON.stringify(report, null, 2));
+      else tap.finish(report, order);
       for (const finding of findings.filter(item => item.status === 'proven')) console.error(findingText(finding));
       for (const error of errors) console.error(errorText(error));
     } else display.finish(report, order);
@@ -435,15 +440,20 @@ async function main() {
   }
 }
 
+const tap = new TapReport();
+// Keep the parsed output mode available even if an option fails validation.
+const parsed = parseArgs({ args: process.argv.slice(2), options: cliOptions,
+  allowPositionals: true, tokens: true, strict: false });
+const { json, tap: rawTap, clean } = parsed.values;
+const format = json === true ? 'json' : rawTap === true || (!clean && process.env.HARNESS_ACTIVE === '1') ? 'tap' : 'text';
 try {
-  await main();
+  await main(parameters(parsed, format), tap);
 } catch (error) {
   console.error(`zverify: ${error.message}`);
   const report = { findings: [], errors: [{ tool: 'zverify', message: error.message }],
     coverage: { selected: [], directories: [], removed: [], consulted: [], gaps: [], ast: { hits: 0, misses: 0 } },
     changed: [], status: 2 };
-  if (process.argv.includes('--json')) console.log(JSON.stringify(report));
-  else if (process.argv.includes('--tap') ||
-      (process.env.HARNESS_ACTIVE === '1' && !process.argv.includes('--clean'))) writeTap(report);
+  if (format === 'json') console.log(JSON.stringify(report));
+  else if (format === 'tap') tap.finish(report);
   process.exitCode = 2;
 }

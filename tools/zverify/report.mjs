@@ -9,6 +9,8 @@ const sourceChecks = new Set([
 ]);
 
 const skillCatalog = [...documentationChecks, ...skillChecks];
+const catalogFor = file => isCpp(file) ? cppChecks : /^skills\/[^/]+\/.+/.test(file) ?
+  skillCatalog : documentationChecks;
 const terminalEscapes = /[\u001b\u009b\u009d]/g;
 const visibleText = text => text.replace(terminalEscapes, char => JSON.stringify(char).slice(1, -1));
 const nameText = text => visibleText(text).replace(/[\r\n]/g, char => char === '\r' ? '\\r' : '\\n');
@@ -43,8 +45,7 @@ function observations(report, order = []) {
   for (const gap of report.coverage.gaps) row(gap.file).gaps.push(gap);
   return [...rows.values()].map(({ file, findings, errors, gaps }) => {
     const cpp = isCpp(file);
-    const catalog = cpp ? cppChecks : file.startsWith('skills/') && !/^skills\/[^/]+\.md$/i.test(file) ?
-      skillCatalog : documentationChecks;
+    const catalog = catalogFor(file);
     const lines = [`1..${catalog.length}`];
     let failed = false;
     for (const [index, rule] of catalog.entries()) {
@@ -64,18 +65,75 @@ function observations(report, order = []) {
   });
 }
 
-export function writeTap(report, order) {
-  const entries = observations(report, order);
-  const lines = ['TAP version 14', `1..${entries.length}`];
-  for (const [index, entry] of entries.entries()) {
-    const description = entry.name.replace(/[\\#]/g, '\\$&');
-    lines.push(`# Subtest: ${entry.name}`, ...entry.lines.map(line => '    ' + line),
-      `${entry.failed ? 'not ok' : 'ok'} ${index + 1} - ${description}`);
+function appendTapSubtest(output, name, lines, failed, number) {
+  const description = name.replace(/[\\#]/g, '\\$&');
+  output.push(`# Subtest: ${name}`);
+  for (const line of lines) output.push('    ' + line);
+  output.push(`${failed ? 'not ok' : 'ok'} ${number} - ${description}`);
+}
+
+export class TapReport {
+  start(selection) {
+    const { selected, old, selectedDirs } = selection;
+    this.hasScope = Boolean(selected.length || old.length || selectedDirs.length);
+    this.started = true;
+    // Reserve one result for findings on referrers and directories discovered during verification.
+    const plan = selected.length + Number(this.hasScope);
+    process.stdout.write(`TAP version 14\n1..${plan || '0 # SKIP no files selected'}\n`);
   }
-  const globalErrors = report.errors.filter(error => !error.file);
-  for (const error of globalErrors) lines.push(...comments(errorText(error)));
-  if (globalErrors.length) lines.push('Bail out! zverify analysis could not complete');
-  process.stdout.write(lines.join('\n') + '\n');
+
+  finish(report, order) {
+    if (!this.started) process.stdout.write('TAP version 14\n');
+    const entries = observations(report, order);
+    const selected = new Set(report.coverage.selected);
+    const related = [];
+    const lines = [];
+    let number = 0;
+    for (const entry of entries) {
+      if (selected.has(entry.file)) appendTapSubtest(lines, entry.name, entry.lines, entry.failed, ++number);
+      else related.push(entry);
+    }
+    if (this.hasScope) {
+      if (related.length) {
+        const nested = [`1..${related.length}`];
+        for (const [index, entry] of related.entries())
+          appendTapSubtest(nested, entry.name, entry.lines, entry.failed, index + 1);
+        appendTapSubtest(lines, 'related checks', nested, related.some(entry => entry.failed), ++number);
+      } else lines.push(`ok ${++number} - related checks # SKIP no related findings`);
+    }
+    const globalErrors = report.errors.filter(error => !error.file);
+    for (const error of globalErrors) lines.push(...comments(errorText(error)));
+    if (globalErrors.length) lines.push('Bail out! zverify analysis could not complete');
+    if (lines.length) process.stdout.write(lines.join('\n') + '\n');
+  }
+}
+
+class PlannedDisplay extends Display {
+  redraw(advance = false) {
+    super.redraw(advance);
+    // zprove draws its counter after the first assertion. Show the known plan while waiting.
+    if (!this.timer || this.lines || !this.jobs.size || !this.showCount) return;
+    const [[name, job]] = this.jobs;
+    if (job.written) return;
+    let line;
+    if (this.jobs.size === 1) {
+      if (advance) job.frame++;
+      line = this.prefix(name) + `0/${job.plan} ` + this.spinner(job.frame);
+    } else {
+      const elapsed = Math.floor((performance.now() - this.started) / 1000);
+      const counts = [...this.jobs.values()].map(({ plan }) => `${'0'.padStart(String(plan).length)}/${plan}`);
+      const ruler = `===(       0;${elapsed}  ${counts.join('  ')} )===`;
+      if (advance) this.frame++;
+      line = (ruler.length > this.width ? ruler.slice(0, this.width - 8) + '... )===' :
+        ruler.padEnd(this.width, '=')).slice(0, -1) + this.spinner(this.frame);
+    }
+    if (!this.cursorHidden) {
+      this.stdout.write('\x1b[?25l');
+      this.cursorHidden = true;
+    }
+    this.stdout.write(line + '\n');
+    this.lines = 1;
+  }
 }
 
 // zprove owns the formatter, parser, timing palette and terminal lifecycle.
@@ -83,7 +141,7 @@ export function writeTap(report, order) {
 export class VerificationDisplay {
   constructor(options, names, stdout, stderr) {
     this.options = options;
-    this.display = new Display(names.map(nameText), options, stdout, stderr);
+    this.display = new PlannedDisplay(names.map(nameText), options, stdout, stderr);
     this.active = new Map();
     this.timings = new Map();
   }
@@ -95,7 +153,7 @@ export class VerificationDisplay {
     const display = this.display;
     const label = this.options.timer ? `${display.clock()} ${nameText(name)}` : nameText(name);
     if (Array.from(label).length > display.longestName) this.measure([label]);
-    this.startActivity(name);
+    this.startActivity(name, 1);
   }
 
   measure(names) {
@@ -106,16 +164,13 @@ export class VerificationDisplay {
     measures.cleanup();
   }
 
-  startActivity(name) {
+  startActivity(name, plan = catalogFor(name).length) {
     const display = this.display;
     this.active.set(name, { started: performance.now(), cpu: process.cpuUsage() });
     const label = nameText(name);
     display.start(label);
-    if (display.timer) {
-      const job = display.jobs.get(label);
-      job.count = 1;
-      display.redraw();
-    }
+    display.event(label, { type: 'plan', depth: 0, count: plan });
+    display.redraw();
   }
 
   endActivity(name) {
