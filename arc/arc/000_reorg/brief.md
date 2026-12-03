@@ -8,20 +8,10 @@ this will result in, for example: `arc/zhttp/000_cleanup/renaming.md`:
 - `cleanup` is a summary of the work performed in that iteration, using snake-case
 - the `renaming.md` file is an existing file in `arc`, renamed to align with the contents, using snake-case
 
-# 2 - Complete `transcripts`
+# 2 - Fill gaps in `arc`
 
-copy all the local codex transcripts relating to `~/src/z` work previously performed on this system into `transcripts`
-- do not overwrite existing transcripts from other hosts
+Add missing artifacts to the appropriate module and phase. Summarize the work in each phase index and link to its supporting artifacts.
 
-at completion of this phase, `transcripts` should contain a complete record of work performed in `~/src/z` by codex
+# 3 - Index the completed `arc`
 
-# 3 - Fill gaps in `arc` from transcripts
-
-review all the transcripts in `transcripts`:
-  1. identify matching work or artifacts documented in `arc`
-  2. add missing artifacts in `arc`, aligning with the above organization of `arc`
-  3. for each transcript, summarize the work performed in an `index.md` file, e.g. `arc/zhttp/000_cleanup/index.md`, with references to the other artifacts in that directory
-
-# 4 - Index the completed `arc`
-
-create `index.md` files at top-level in `arc/index.md`, and within each project folder, e.g. `arc/zhttp/index.md`; index files should already exist in the individual work phases/iteration directories following phase 3 above
+create `index.md` files at top-level in `arc/index.md`, and within each project folder, e.g. `arc/zhttp/index.md`; index files should already exist in the individual work phases/iteration directories following phase 2 above

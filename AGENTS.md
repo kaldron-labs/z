@@ -41,9 +41,10 @@ Within each project, number phases chronologically from `000`. Give each
 phase a short snake_case name describing the work, such as
 [`arc/zhttp/021_replay_policy_guards/`](arc/zhttp/021_replay_policy_guards/index.md).
 Keep plans, findings, and other artifacts in the phase directory. Summarize
-the work in its `index.md` and link the artifacts and relevant sessions in
-`transcripts/`. Add the phase to the project index and each new project to
-the top-level archive index.
+the work in its `index.md` and link supporting artifacts, source code, and
+documentation as needed. Keep the archive usable from a repository checkout.
+Add the phase to the project index and each new project to the top-level
+archive index.
 
 ## Before handing back code
 

@@ -10,7 +10,7 @@ I’m using the EGM brainstorm skill. I’ll inspect how `ztls` uses `zpicotls` 
 
 ## Activity
 
-    $ cat /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/docs/codex.md
+    $ cat EGM package: docs/codex.md
     <!--
     Copyright 2026 Google LLC.
     SPDX-License-Identifier: Apache-2.0
@@ -1073,7 +1073,7 @@ I’m using the EGM brainstorm skill. I’ll inspect how `ztls` uses `zpicotls` 
 
 What problem should this change solve, and what would make the embedded C++ implementation a success?
 
-I’ll keep this in clarification until we establish the scope. The [brainstorm skill](/home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-brainstorm/SKILL.md) requires “Multi-Turn Open-Ended Clarification” before proposing a brief or launching reviewers.
+I’ll keep this in clarification until we establish the scope. The brainstorm skill requires “Multi-Turn Open-Ended Clarification” before proposing a brief or launching reviewers.
 
 ## User
 
@@ -1787,7 +1787,7 @@ Port the TLS 1.2/1.3 handshake, connection state machine, and record processing 
 
 Ready for parallel Goldfish review, or are there further constraints to establish?
 
-The [brainstorm skill](/home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-brainstorm/SKILL.md) requires explicit readiness confirmation before spawning reviewers.
+The brainstorm skill requires explicit readiness confirmation before spawning reviewers.
 
 ## User
 
@@ -1799,7 +1799,7 @@ I’ll record the agreed scope and start fresh-context Goldfish reviews. The rev
 
 ## Activity
 
-    $ cat /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/synthesizer.md
+    $ cat EGM package: agents/synthesizer.md
     ---
     name: egm-synthesizer
     description: Intermediate Swarm Compiler and Aggregator coordinating parallel Goldfish reviewers, deduplicating findings, and compiling deliverable reports.
@@ -2141,7 +2141,7 @@ I’ll record the agreed scope and start fresh-context Goldfish reviews. The rev
 ## Activity
 
     $ sed -n '1,65p' concepts_brief.md
-        rg --files /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents
+        rg --files EGM package: agents
         rg --files zquic ztls -g '*GUIDELINES.md' -g 'AGENTS.md'
         rg -n '^#' docs/BUILD.md docs/IO.md
     # Zutcp: user-mode TCP starting from Zquic
@@ -2209,16 +2209,16 @@ I’ll record the agreed scope and start fresh-context Goldfish reviews. The rev
     * Deferring ECN was suggested, then revised after examining the existing Zquic ECN foundation. The author explicitly included ECN.
     * MPTCP, TCP-MD5, and TCP-AO were explicitly excluded by the author. This is a scope choice, not a claim that these protocols are unused.
     * A mandatory SACK/timestamps peer profile was suggested but has not been approved. No peer rejection policy is settled yet.
-    /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/comprehension.md
-    /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/style.md
-    /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/inventive_catalyst.md
-    /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/bootstrap_orchestrator.md
-    /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/codebase_details.md
-    /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/structural.md
-    /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/implementation_readiness.md
-    /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/synthesizer.md
-    /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/zoom_out.md
-    /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/design_critic.md
+    EGM package: agents/comprehension.md
+    EGM package: agents/style.md
+    EGM package: agents/inventive_catalyst.md
+    EGM package: agents/bootstrap_orchestrator.md
+    EGM package: agents/codebase_details.md
+    EGM package: agents/structural.md
+    EGM package: agents/implementation_readiness.md
+    EGM package: agents/synthesizer.md
+    EGM package: agents/zoom_out.md
+    EGM package: agents/design_critic.md
     zquic/GUIDELINES.md
     docs/IO.md:1:# I/O ownership and lifecycle
     docs/IO.md:5:## I/O sharding
@@ -3819,8 +3819,8 @@ Dependency removal reaches beyond `ztls` and `zquic`: many downstream build file
 ## Activity
 
     $ rg --files review_context/ztls-embedded
-        sed -n '1,100p' /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/comprehension.md
-        sed -n '1,100p' /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/structural.md
+        sed -n '1,100p' EGM package: agents/comprehension.md
+        sed -n '1,100p' EGM package: agents/structural.md
     ---
     name: egm-comprehension
     description: Naive Reader persona auditing documents with zero assumed institutional knowledge, flagging undefined terms, acronyms, and comprehension gaps.
@@ -4092,7 +4092,7 @@ The measurement plan will distinguish library size on disk from code pages actua
     
     ## Required-read confirmation and limits
     
-    - Read the designated persona first: `/home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/design_critic.md`.
+    - Read the designated persona first: `EGM package: agents/design_critic.md`.
     - Read the entire target `review_context/ztls-embedded/concepts_brief.md`.
     - Read all of `docs/GUIDELINES.md`, `docs/CPP.md`, `docs/IO.md`, and `zquic/GUIDELINES.md`.
     - Read all of `ztls/src/ZtlsPico.hh`, `ztls/src/ZtlsPico.cc`, and `zquic/src/ZquicCrypto.hh`; inspected the relevant receive, Tx ownership, initialization, async, teardown, and backend sections of `ztls/src/Ztls.hh`, and CRYPTO storage, protection, configuration, handshake, and retirement sections of `zquic/src/ZquicCrypto.cc`.
@@ -4184,7 +4184,7 @@ The measurement plan will distinguish library size on disk from code pages actua
     
     ## Required-read confirmation
     
-    - Read the complete role persona first: `/home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/codebase_details.md`.
+    - Read the complete role persona first: `EGM package: agents/codebase_details.md`.
     - Read the complete target brief, `docs/GUIDELINES.md`, `docs/CPP.md`, `docs/IO.md`, and `zquic/GUIDELINES.md`.
     - The delegated dependency-policy path `/home/ubuntu/src/z/zpicotls/AGENTS.md` does not exist. Located the sibling dependency and read `/home/ubuntu/src/zpicotls/AGENTS.md` before inspecting its implementation.
     - Inspected required source files: `ztls/src/Ztls.hh`, complete `ZtlsPico.hh` and `ZtlsPico.cc`, complete `zquic/src/ZquicCrypto.hh`, and relevant protocol/provider/diagnostic sections of `ZquicCrypto.cc`; inspected `configure.ac` dependency and module traversal entries.
@@ -5774,7 +5774,7 @@ Which review mode should I use for the [current brief](/home/ubuntu/src/z/review
 3. **Feature specification only** — review scope and architecture.
 4. **Implementation plan only** — review the seven phases for readiness.
 
-The [review skill](/home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-review/SKILL.md) requires this selection when no mode is supplied: “MUST present the Curated Pipeline Presets single-select gate.”
+The review skill requires this selection when no mode is supplied: “MUST present the Curated Pipeline Presets single-select gate.”
 
 ## User
 
@@ -5786,7 +5786,7 @@ I’ll review the seven-phase implementation plan for readiness, focusing on whe
 
 ## Activity
 
-    $ cat /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-review-loop/SKILL.md
+    $ cat EGM package: skills/egm-review-loop/SKILL.md
     ---
     name: egm-review-loop
     license: Apache-2.0
@@ -5991,7 +5991,7 @@ I’ll review the seven-phase implementation plan for readiness, focusing on whe
 ## Activity
 
     $ nl -ba review_context/ztls-embedded/concepts_brief.md
-        cat /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/resources/document_standards/implementation-readiness-standard.md
+        cat EGM package: resources/document_standards/implementation-readiness-standard.md
          1    # Embedded TLS engine for Ztls and Zquic
          2
          3    * **Author:** hrogers-kaldron
@@ -6412,9 +6412,9 @@ The implementation section is lines 53–97 of the brief. I’m applying the rev
 
 ## Activity
 
-    $ cat /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/implementation_readiness.md
-        cat /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/codebase_details.md
-        cat /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/style.md
+    $ cat EGM package: agents/implementation_readiness.md
+        cat EGM package: agents/codebase_details.md
+        cat EGM package: agents/style.md
     ---
     name: egm-implementation-readiness
     description: Pragmatic Tech Lead persona verifying that implementation plans contain unambiguous, fully actionable execution instructions without leaving design decisions to the implementer.
@@ -6629,7 +6629,7 @@ The implementation section is lines 53–97 of the brief. I’m applying the rev
 
 ## Activity
 
-    $ cat /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-resolve/SKILL.md
+    $ cat EGM package: skills/egm-resolve/SKILL.md
         sed -n '1,115p' ztls/test/Makefile.am
         sed -n '205,255p' configure.ac
     ---
@@ -7411,7 +7411,7 @@ How would you like to proceed?
 3. Edit the plan manually.
 4. Pause review.
 
-The [review skill](/home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-review/SKILL.md) requires this “Terminal Checkpoint Gate” before proceeding.
+The review skill requires this “Terminal Checkpoint Gate” before proceeding.
 
 ## User
 
@@ -9062,7 +9062,7 @@ For Fusion, I propose a narrowly bounded extraction in **phase 3**, leaving rena
 
 Apply this amendment, skip it, or discuss?
 
-The [resolver skill](/home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-resolve/SKILL.md) requires an “Accept proposed fix” decision before applying it.
+The resolver skill requires an “Accept proposed fix” decision before applying it.
 
 ## User
 
@@ -15660,7 +15660,7 @@ I’ll record all 18 dispositions, leaving cipher/AEAD contexts explicitly undec
 
 ## Activity
 
-    $ cat review_context/ztls-embedded/concepts_brief.md; sed -n '1,130p' /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-review/SKILL.md
+    $ cat review_context/ztls-embedded/concepts_brief.md; sed -n '1,130p' EGM package: skills/egm-review/SKILL.md
     # Embedded TLS engine for Ztls and Zquic
     
     * **Author:** hrogers-kaldron
@@ -18763,7 +18763,7 @@ I’m using `egm-review` to reconcile the plan with the latest decisions, then r
 
 ## Activity
 
-    $ cat /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/docs/codex.md; cat /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-review-loop/SKILL.md
+    $ cat EGM package: docs/codex.md; cat EGM package: skills/egm-review-loop/SKILL.md
     <!--
     Copyright 2026 Google LLC.
     SPDX-License-Identifier: Apache-2.0
@@ -19528,7 +19528,7 @@ I’m using `egm-review` to reconcile the plan with the latest decisions, then r
 
 ## Activity
 
-    $ cat /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/implementation_readiness.md; cat /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/codebase_details.md; cat /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/agents/style.md; cat /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/resources/document_standards/implementation-readiness-standard.md
+    $ cat EGM package: agents/implementation_readiness.md; cat EGM package: agents/codebase_details.md; cat EGM package: agents/style.md; cat EGM package: resources/document_standards/implementation-readiness-standard.md
     ---
     name: egm-implementation-readiness
     description: Pragmatic Tech Lead persona verifying that implementation plans contain unambiguous, fully actionable execution instructions without leaving design decisions to the implementer.
@@ -20107,7 +20107,7 @@ I’m continuing with the implementation-only review mode selected earlier. I fo
 
 ## Activity
 
-    $ cat /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-resolve/SKILL.md; sed -n '80,120p' ../zpicotls/include/zpicotls.h; sed -n '1,85p' ztls/test/ZtlsRxPacketTest.cc; rg -n '^(CXX|CXXFLAGS|PTLS_|CRYPTO_|ZTLS_DBUS|libZtls_la_CPPFLAGS|libZtls_la_LIBADD|AM_CPPFLAGS|AM_LDFLAGS)' ztls/src/Makefile ztls/test/Makefile | head -32
+    $ cat EGM package: skills/egm-resolve/SKILL.md; sed -n '80,120p' ../zpicotls/include/zpicotls.h; sed -n '1,85p' ztls/test/ZtlsRxPacketTest.cc; rg -n '^(CXX|CXXFLAGS|PTLS_|CRYPTO_|ZTLS_DBUS|libZtls_la_CPPFLAGS|libZtls_la_LIBADD|AM_CPPFLAGS|AM_LDFLAGS)' ztls/src/Makefile ztls/test/Makefile | head -32
     ---
     name: egm-resolve
     license: Apache-2.0
@@ -21774,7 +21774,7 @@ I’m finishing the review record. The plan now allows `ZtlsPico*` to adapt duri
 
 ## Activity
 
-    $ cat /home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-resolve/SKILL.md
+    $ cat EGM package: skills/egm-resolve/SKILL.md
     ---
     name: egm-resolve
     license: Apache-2.0

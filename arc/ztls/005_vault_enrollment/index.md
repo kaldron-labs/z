@@ -12,4 +12,4 @@
 
 ## Sessions
 
-- [2026-11-25 21-51-04](../../../transcripts/rollout-2026-11-25T21-51-04-01a214b0-d9e4-73c3-9014-eeff1b9977c4.jsonl) — Search repo for private keys. I searched the 2,585 files checked into `HEAD`. I found private key material in six test files under `ztls/test`. I found no indication of a production private key. Removed the embedded private keys from all six flagged test files. Ztls now generates the keys on first run and reuses them from a Git-ignored cache. First-run setup requires Go 1.25+ to produce the independent reference fixtures. All 126 checks across 21 Ztls test programs passed.
+- **2026-11-25 21:51:04** — Search repo for private keys. I searched the 2,585 files checked into `HEAD`. I found private key material in six test files under `ztls/test`. I found no indication of a production private key. Removed the embedded private keys from all six flagged test files. Ztls now generates the keys on first run and reuses them from a Git-ignored cache. First-run setup requires Go 1.25+ to produce the independent reference fixtures. All 126 checks across 21 Ztls test programs passed.

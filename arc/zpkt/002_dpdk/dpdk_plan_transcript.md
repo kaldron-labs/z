@@ -12,7 +12,7 @@ I’m using the EGM brainstorm skill to inspect the current API and loopback pla
 
 ## Activity
 
-    $ cat /home/count0/.codex/plugins/cache/egm/egm/0.1.1/docs/codex.md
+    $ cat EGM package: docs/codex.md
     <!--
     Copyright 2026 Google LLC.
     SPDX-License-Identifier: Apache-2.0
@@ -1086,7 +1086,7 @@ The main contract issue is packet ownership: `Zpkt.hh` currently exposes `txComp
 
 What packet ownership and completion behavior must DPDK preserve across `send()`, `pollTx()`, pool return, and `close()`?
 
-I’m starting with clarification because the [brainstorm skill](/home/count0/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-brainstorm/SKILL.md) requires “open-ended plain-text questions across multiple chat turns” before its review readiness gate.
+I’m starting with clarification because the brainstorm skill requires “open-ended plain-text questions across multiple chat turns” before its review readiness gate.
 
 ## User
 
@@ -1836,7 +1836,7 @@ I’ll run the Goldfish reviews against the working brief, then fold their findi
 
 ## Activity
 
-    $ cat /home/count0/.codex/plugins/cache/egm/egm/0.1.1/agents/synthesizer.md; cat /home/count0/.codex/plugins/cache/egm/egm/0.1.1/docs/harnesses.md
+    $ cat EGM package: agents/synthesizer.md; cat EGM package: docs/harnesses.md
     ---
     name: egm-synthesizer
     description: Intermediate Swarm Compiler and Aggregator coordinating parallel Goldfish reviewers, deduplicating findings, and compiling deliverable reports.
@@ -11689,7 +11689,7 @@ Which review mode should I use for [concepts_brief.md](/home/count0/src/z/concep
 3. **Feature specification only:** review the design without implementation readiness.
 4. **Implementation plan only:** review implementation readiness.
 
-The [review skill](/home/count0/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-review/SKILL.md) requires this mode selection.
+The review skill requires this mode selection.
 
 ## User
 
@@ -11701,7 +11701,7 @@ I’ll run the implementation-readiness review. I’ll first check the plan’s 
 
 ## Activity
 
-    $ cat /home/count0/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-review-loop/SKILL.md; rg -n '^##|https?://|\]\(' concepts_brief.md
+    $ cat EGM package: skills/egm-review-loop/SKILL.md; rg -n '^##|https?://|\]\(' concepts_brief.md
     ---
     name: egm-review-loop
     license: Apache-2.0
@@ -11935,7 +11935,7 @@ Proposed review configuration:
 
 Approve this configuration **including those external sources**, or proceed with **local context only**?
 
-The [review skill](/home/count0/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-review/SKILL.md) requires approval before adding linked URLs to reviewer context.
+The review skill requires approval before adding linked URLs to reviewer context.
 
 ## User
 
@@ -11947,7 +11947,7 @@ I’ll include the approved DPDK sources and run the three implementation-readin
 
 ## Activity
 
-    $ cat /home/count0/.codex/plugins/cache/egm/egm/0.1.1/docs/codex.md; cat /home/count0/.codex/plugins/cache/egm/egm/0.1.1/agents/implementation_readiness.md /home/count0/.codex/plugins/cache/egm/egm/0.1.1/agents/codebase_details.md /home/count0/.codex/plugins/cache/egm/egm/0.1.1/agents/style.md; cat /home/count0/.codex/plugins/cache/egm/egm/0.1.1/resources/document_standards/implementation-readiness-standard.md
+    $ cat EGM package: docs/codex.md; cat EGM package: agents/implementation_readiness.md EGM package: agents/codebase_details.md EGM package: agents/style.md; cat EGM package: resources/document_standards/implementation-readiness-standard.md
     <!--
     Copyright 2026 Google LLC.
     SPDX-License-Identifier: Apache-2.0
@@ -12414,7 +12414,7 @@ I’ll include the approved DPDK sources and run the three implementation-readin
 
 ## Activity
 
-    $ cat /home/count0/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-resolve/SKILL.md; git status --short; rg -n 'RTE_ETH_TX_OFFLOAD_MBUF_FAST_FREE|rte_eth_tx_done_cleanup|rte_eth_tx_burst|rte_eth_rx_queue_setup|rte_pktmbuf_pool_create' review_context/zpkt-dpdk-readiness/ethdev.txt | head -25
+    $ cat EGM package: skills/egm-resolve/SKILL.md; git status --short; rg -n 'RTE_ETH_TX_OFFLOAD_MBUF_FAST_FREE|rte_eth_tx_done_cleanup|rte_eth_tx_burst|rte_eth_rx_queue_setup|rte_pktmbuf_pool_create' review_context/zpkt-dpdk-readiness/ethdev.txt | head -25
     ---
     name: egm-resolve
     license: Apache-2.0
@@ -23938,7 +23938,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
 
 ## Activity
 
-    $ cat /home/count0/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-review/SKILL.md
+    $ cat EGM package: skills/egm-review/SKILL.md
     ---
     name: egm-review
     license: Apache-2.0
@@ -24649,7 +24649,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
 
 ## Activity
 
-    $ cat /home/count0/.codex/plugins/cache/egm/egm/0.1.1/docs/codex.md; sed -n '215,260p' concepts_brief.md; sed -n '480,545p' concepts_brief.md; cat dpdk_loopback.md
+    $ cat EGM package: docs/codex.md; sed -n '215,260p' concepts_brief.md; sed -n '480,545p' concepts_brief.md; cat dpdk_loopback.md
     <!--
     Copyright 2026 Google LLC.
     SPDX-License-Identifier: Apache-2.0
@@ -25536,7 +25536,7 @@ DPDK is still unimplemented. The remaining review work concerns queue provisioni
 
 ## Activity
 
-    $ sed -n '232,292p' concepts_brief.md; rg -n 'provenance|ring|pcap' dpdk_implementation_review_report.md concepts_brief.md | tail -n 25; sed -n '1,130p' /home/count0/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-resolve/SKILL.md; sed -n '1,135p' zpkt/src/Zpkt.cc
+    $ sed -n '232,292p' concepts_brief.md; rg -n 'provenance|ring|pcap' dpdk_implementation_review_report.md concepts_brief.md | tail -n 25; sed -n '1,130p' EGM package: skills/egm-resolve/SKILL.md; sed -n '1,135p' zpkt/src/Zpkt.cc
     Derive queue/descriptor and preallocated bookkeeping capacity from `txPools` and
     `rxPool`, honoring driver constraints. Do not add duplicate public sizing knobs.
     Keep backend-private direct packet identity and allocation-free packet service. Backend-native
@@ -26705,7 +26705,7 @@ I’ll finish the consumer integration details, incorporate the file and test ma
 
 ## Activity
 
-    $ sed -n '235,330p' dpdk_implementation_review_report.md; sed -n '1,100p' /home/count0/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-review-loop/SKILL.md
+    $ sed -n '235,330p' dpdk_implementation_review_report.md; sed -n '1,100p' EGM package: skills/egm-review-loop/SKILL.md
     | ZpktInstanceTest | ZpktDpdkInstanceTest | Explicit EAL prerequisite, init failures, mandatory Tx provisioning and close/recreate. |
     | zpktpackettest | zpktdpdkpackettest | Direct submission, received bytes, backing lifetime, exhaustion and draining through ring/pcap peers. |
     | zpktwaketest | zpktdpdkwaketest | Active receive, counted wake and bounded idle wait; omit AF_XDP sender-thread assertions. |
@@ -26849,7 +26849,7 @@ I’ll finish the consumer integration details, incorporate the file and test ma
 
 ## Activity
 
-    $ sed -n '970,1055p' zutcp/src/ZutcpMx.cc; sed -n '1,110p' zutcp/src/ZutcpISN.hh; sed -n '1,120p' zutcp/src/ZutcpISN.cc; sed -n '344,368p' concepts_brief.md; sed -n '100,175p' /home/count0/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-review-loop/SKILL.md
+    $ sed -n '970,1055p' zutcp/src/ZutcpMx.cc; sed -n '1,110p' zutcp/src/ZutcpISN.hh; sed -n '1,120p' zutcp/src/ZutcpISN.cc; sed -n '344,368p' concepts_brief.md; sed -n '100,175p' EGM package: skills/egm-review-loop/SKILL.md
     
     bool Instance::unbind(const ZiSockAddr &local, void *owner)
     {
@@ -28254,7 +28254,7 @@ I’ll run the final readiness review against the updated brief, treating the re
 
 ## Activity
 
-    $ sed -n '175,250p' /home/count0/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-review-loop/SKILL.md; cat /home/count0/.codex/plugins/cache/egm/egm/0.1.1/resources/document_standards/implementation-readiness-standard.md; ls review_context/zpkt-dpdk-readiness
+    $ sed -n '175,250p' EGM package: skills/egm-review-loop/SKILL.md; cat EGM package: resources/document_standards/implementation-readiness-standard.md; ls review_context/zpkt-dpdk-readiness
     *   **Cap**: 5 rounds.
     *   **Churn**: A new finding is at the scope of an applied fix, and reverting
         that fix would resolve it.
@@ -28386,7 +28386,7 @@ I’ll run the final readiness review against the updated brief, treating the re
 
 ## Activity
 
-    $ cat review_context/zpkt-dpdk-readiness/reading_list.md; sed -n '1,75p' /home/count0/.codex/plugins/cache/egm/egm/0.1.1/agents/implementation_readiness.md; sed -n '1,55p' /home/count0/.codex/plugins/cache/egm/egm/0.1.1/agents/codebase_details.md; sed -n '1,55p' /home/count0/.codex/plugins/cache/egm/egm/0.1.1/agents/style.md
+    $ cat review_context/zpkt-dpdk-readiness/reading_list.md; sed -n '1,75p' EGM package: agents/implementation_readiness.md; sed -n '1,55p' EGM package: agents/codebase_details.md; sed -n '1,55p' EGM package: agents/style.md
     # Review context
     
     Target: /home/count0/src/z/concepts_brief.md
@@ -34821,7 +34821,7 @@ I’ll read the repaired Zutcp implementation, reconcile the DPDK plan with its 
     
     ## Activity
     
-        $ cat /home/count0/.codex/plugins/cache/egm/egm/0.1.1/docs/codex.md
+        $ cat EGM package: docs/codex.md
         <!--
         Copyright 2026 Google LLC.
         SPDX-License-Identifier: Apache-2.0

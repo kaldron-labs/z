@@ -1,6 +1,6 @@
 # Z work archive
 
-Each module index lists numbered iterations. Dates mark the earliest linked session or recorded addition to the archive. Iteration indexes link the source documents and session transcripts. The build and repository sections cover work shared across modules.
+Each module index lists numbered iterations. Dates mark the earliest evidence of work or its addition to the archive. Iteration indexes summarize the work and link to supporting artifacts. The build and repository sections cover work shared across modules.
 
 - [arc](arc/index.md)
 - [build](build/index.md)

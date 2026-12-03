@@ -27,4 +27,4 @@
 
 ## Sessions
 
-- [2026-11-04 18-04-59](../../../transcripts/rollout-2026-11-04T18-04-59-01a1a7bc-5337-74a2-b563-777aada6ae7a.jsonl) — Categorize files by documentation. I treated `files` as the list of paths to classify. The categories below describe what each file is and where it should live; I made no changes. Agentic engineering work residue These are workflow prompts, audit findings, repair reviews, or implementation and acceptance ledgers. Keep actionable contracts in module guidance where needed; move completed work records out of the active documentation.
+- **2026-11-04 18:04:59** — Categorize files by documentation. I treated `files` as the list of paths to classify. The categories below describe what each file is and where it should live; I made no changes. Agentic engineering work residue These are workflow prompts, audit findings, repair reviews, or implementation and acceptance ledgers. Keep actionable contracts in module guidance where needed; move completed work records out of the active documentation.

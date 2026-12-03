@@ -1842,7 +1842,7 @@ I’ll read the two performance notes and the relevant repository guidance, then
     - Preserve logs/evidence. Do not delete live logs. Runtime diagnostics use ZiLOG;
       tests use project test logging, not `fputs(..., stderr)`.
     - EGM brainstorm skill was explicitly invoked and read at
-      `/home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-brainstorm/SKILL.md`.
+      `EGM package: skills/egm-brainstorm/SKILL.md`.
       Its fresh-context reviews were performed. User autonomy overrides interactive
       gates. Do not spawn agents unless applicable skill/user instructions authorize
       them. The three stack reviewers below have finished; their work was read-only.
@@ -2657,7 +2657,7 @@ I’ll read the two performance notes and the relevant repository guidance, then
     - Preserve logs/evidence. Do not delete live logs. Runtime diagnostics use ZiLOG;
       tests use project test logging, not `fputs(..., stderr)`.
     - EGM brainstorm skill was explicitly invoked and read at
-      `/home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-brainstorm/SKILL.md`.
+      `EGM package: skills/egm-brainstorm/SKILL.md`.
       Its fresh-context reviews were performed. User autonomy overrides interactive
       gates. Do not spawn agents unless applicable skill/user instructions authorize
       them. The three stack reviewers below have finished; their work was read-only.
@@ -16362,7 +16362,7 @@ The source edits are now frozen. I’ll review the combined receive path, then r
     - Preserve logs/evidence. Do not delete live logs. Runtime diagnostics use ZiLOG;
       tests use project test logging, not `fputs(..., stderr)`.
     - EGM brainstorm skill was explicitly invoked and read at
-      `/home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-brainstorm/SKILL.md`.
+      `EGM package: skills/egm-brainstorm/SKILL.md`.
       Its fresh-context reviews were performed. User autonomy overrides interactive
       gates. Do not spawn agents unless applicable skill/user instructions authorize
       them. The three stack reviewers below have finished; their work was read-only.
@@ -26642,7 +26642,7 @@ The optimized Clang build is complete, and the first plain-release managed FIX p
     - Preserve logs/evidence. Do not delete live logs. Runtime diagnostics use ZiLOG;
       tests use project test logging, not `fputs(..., stderr)`.
     - EGM brainstorm skill was explicitly invoked and read at
-      `/home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-brainstorm/SKILL.md`.
+      `EGM package: skills/egm-brainstorm/SKILL.md`.
       Its fresh-context reviews were performed. User autonomy overrides interactive
       gates. Do not spawn agents unless applicable skill/user instructions authorize
       them. The three stack reviewers below have finished; their work was read-only.
@@ -74823,7 +74823,7 @@ I’m reading the performance plan and current status, then I’ll use the bench
     - Preserve logs/evidence. Do not delete live logs. Runtime diagnostics use ZiLOG;
       tests use project test logging, not `fputs(..., stderr)`.
     - EGM brainstorm skill was explicitly invoked and read at
-      `/home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-brainstorm/SKILL.md`.
+      `EGM package: skills/egm-brainstorm/SKILL.md`.
       Its fresh-context reviews were performed. User autonomy overrides interactive
       gates. Do not spawn agents unless applicable skill/user instructions authorize
       them. The three stack reviewers below have finished; their work was read-only.
@@ -75576,7 +75576,7 @@ I’m reading the performance plan and current status, then I’ll use the bench
     - Preserve logs/evidence. Do not delete live logs. Runtime diagnostics use ZiLOG;
       tests use project test logging, not `fputs(..., stderr)`.
     - EGM brainstorm skill was explicitly invoked and read at
-      `/home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-brainstorm/SKILL.md`.
+      `EGM package: skills/egm-brainstorm/SKILL.md`.
       Its fresh-context reviews were performed. User autonomy overrides interactive
       gates. Do not spawn agents unless applicable skill/user instructions authorize
       them. The three stack reviewers below have finished; their work was read-only.
@@ -155316,7 +155316,7 @@ All six endpoints in the profile run completed exactly. Independent validation p
     - Preserve logs/evidence. Do not delete live logs. Runtime diagnostics use ZiLOG;
       tests use project test logging, not `fputs(..., stderr)`.
     - EGM brainstorm skill was explicitly invoked and read at
-      `/home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-brainstorm/SKILL.md`.
+      `EGM package: skills/egm-brainstorm/SKILL.md`.
       Its fresh-context reviews were performed. User autonomy overrides interactive
       gates. Do not spawn agents unless applicable skill/user instructions authorize
       them. The three stack reviewers below have finished; their work was read-only.
@@ -189587,7 +189587,7 @@ I’m resuming the high-load profile analysis, then using those results to choos
     - Preserve logs/evidence. Do not delete live logs. Runtime diagnostics use ZiLOG;
       tests use project test logging, not `fputs(..., stderr)`.
     - EGM brainstorm skill was explicitly invoked and read at
-      `/home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-brainstorm/SKILL.md`.
+      `EGM package: skills/egm-brainstorm/SKILL.md`.
     ✓ • 0ms
 
 ## Activity

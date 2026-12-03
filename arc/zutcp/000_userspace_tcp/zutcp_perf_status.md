@@ -976,7 +976,7 @@ zero syscalls where the generic/copy path requires them.
 - Preserve logs/evidence. Do not delete live logs. Runtime diagnostics use ZiLOG;
   tests use project test logging, not `fputs(..., stderr)`.
 - EGM brainstorm skill was explicitly invoked and read at
-  `/home/ubuntu/.codex/plugins/cache/egm/egm/0.1.1/skills/egm-brainstorm/SKILL.md`.
+  `EGM package: skills/egm-brainstorm/SKILL.md`.
   Its fresh-context reviews were performed. User autonomy overrides interactive
   gates. Do not spawn agents unless applicable skill/user instructions authorize
   them. The three stack reviewers below have finished; their work was read-only.
