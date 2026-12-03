@@ -1,21 +1,26 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, existsSync, openSync, mkdirSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync,
+import { closeSync, existsSync, fstatSync, openSync, mkdirSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync,
   symlinkSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { isHeader } from './source.mjs';
 
-export function atomicWrite(path, data, options) {
+function atomicReplace(path, write) {
   const temp = join(dirname(path), `.zverify-${randomUUID()}.tmp`);
   try {
-    writeFileSync(temp, data, { ...options, flag: 'wx' });
+    const result = write(temp);
     renameSync(temp, path);
+    return result;
   } finally {
     rmSync(temp, { force: true });
   }
+}
+
+export function atomicWrite(path, data, options) {
+  atomicReplace(path, temp => writeFileSync(temp, data, { ...options, flag: 'wx' }));
 }
 
 function run(program, args, cwd, options = {}) {
@@ -104,14 +109,23 @@ export function globalIndex(context) {
   const listing = paths.map(path => './' + path).join('\n') + '\n';
   if (!existsSync(list) || readFileSync(list, 'utf8') !== listing) atomicWrite(list, listing);
   const previous = existsSync(conf) && readFileSync(conf, 'utf8') === config;
-  if (!previous) atomicWrite(conf, config);
-  const options = [`--gtagsconf=${conf}`];
   const located = invoke('global', ['-p']);
-  const local = located.status === 0 && resolve(located.stdout.trim()) === root;
-  const result = local && previous ? invoke('global', [...options, '-u']) :
-    invoke('gtags', [...options, '-f', list]);
-  if (result.status !== 0) {
-    context.error('', local && previous ? 'global' : 'gtags', diagnostic(result));
+  const local = located.status === 0 && resolve(located.stdout.trim()) === root &&
+    ['GTAGS', 'GRTAGS', 'GPATH'].every(name => existsSync(join(root, name)));
+  const incremental = local && previous;
+  try {
+    if (incremental) {
+      const result = invoke('global', [`--gtagsconf=${conf}`, '-u']);
+      if (result.status !== 0) throw new Error(diagnostic(result));
+    } else {
+      atomicReplace(conf, temp => {
+        writeFileSync(temp, config, { flag: 'wx' });
+        const result = invoke('gtags', [`--gtagsconf=${temp}`, '-f', list]);
+        if (result.status !== 0) throw new Error(diagnostic(result));
+      });
+    }
+  } catch (error) {
+    context.error('', incremental ? 'global' : 'gtags', error.message);
     return;
   }
   const indexed = invoke('global', ['-P']);
@@ -195,6 +209,28 @@ function stamp(path) {
   return info && [info.mtimeNs.toString(), info.size.toString()];
 }
 
+function entryId(info) {
+  // Bind the preparation data to the AST file across atomic replacements.
+  return [info.dev, info.ino, info.mtimeNs, info.size].join(':');
+}
+
+function readCache(reader) {
+  try {
+    return reader();
+  } catch (error) {
+    // Interrupted, obsolete, or corrupted entries are disposable.
+    if (!(error instanceof SyntaxError) && !['Z_DATA_ERROR', 'Z_BUF_ERROR', 'ENOENT'].includes(error.code))
+      throw error;
+  }
+}
+
+function validDependencies(dependencies) {
+  return Array.isArray(dependencies) && dependencies.every(([path, time, size]) => {
+    const value = stamp(path);
+    return value && value[0] === time && value[1] === size;
+  });
+}
+
 // Clang can dump gigabytes of system and instantiated declarations for a
 // single source file. Decode one top-level subtree at a time and retain the
 // checkout's authored nodes and their binding IDs.
@@ -273,7 +309,7 @@ function projectAst(file, root, unit) {
   }
 }
 
-export function clangCache(context) {
+export function clangCache(context, summarize) {
   const { root } = context;
   const clang = process.env.ZVERIFY_CLANG || 'clang++';
   const probe = run(clang, ['--version'], root);
@@ -288,25 +324,35 @@ export function clangCache(context) {
     '-Wno-unknown-warning-option', '-D_REENTRANT', '-D_GNU_SOURCE', '-I', directory, '-I', join(directory, 'zof'),
     ...(process.platform === 'win32' ? ['-DUNICODE'] : []), ...context.clangArgs];
   const fingerprint = [4, probe.stdout, args, mapping];
-  return async (file, header = false) => {
+  return async (file, header, generate) => {
     const key = createHash('sha256').update(JSON.stringify([file, header, fingerprint])).digest('hex');
     const entry = join(cache, key + '.json.gz');
+    const manifest = join(cache, key + '.prep.json');
+    function savePreparation(id, dependencies, summary) {
+      atomicWrite(manifest, JSON.stringify({ id, dependencies, summary }));
+      return { entry, dependencies, summary };
+    }
     if (existsSync(entry)) {
-      try {
-        const current = JSON.parse(gunzipSync(readFileSync(entry)));
-        if (current.dependencies.every(([path, time, size]) => {
-          const value = stamp(path);
-          return value && value[0] === time && value[1] === size;
-        })) {
-          context.cache.hits++;
-          return { ...current, entry };
+      const cached = readCache(() => {
+        const descriptor = openSync(entry, 'r');
+        try {
+          const id = entryId(fstatSync(descriptor, { bigint: true }));
+          const preparation = readCache(() => JSON.parse(readFileSync(manifest, 'utf8')));
+          if (preparation?.id === id && preparation.summary)
+            return validDependencies(preparation.dependencies) ? { ...preparation, entry } : undefined;
+          // Reuse existing ASTs when their preparation data is absent.
+          const { dependencies, ast } = JSON.parse(gunzipSync(readFileSync(descriptor)));
+          if (ast && validDependencies(dependencies)) return savePreparation(id, dependencies, summarize(ast));
+        } finally {
+          closeSync(descriptor);
         }
-      } catch (error) {
-        // Interrupted, obsolete, or corrupted entries are disposable.
-        if (!(error instanceof SyntaxError) && !['Z_DATA_ERROR', 'Z_BUF_ERROR', 'ENOENT'].includes(error.code))
-          throw error;
+      });
+      if (cached) {
+        context.cache.hits++;
+        return cached;
       }
     }
+    generate();
     context.cache.misses++;
     const depfile = join(cache, randomUUID() + '.d');
     const astfile = depfile + '.json';
@@ -330,9 +376,12 @@ export function clangCache(context) {
         return [path, ...value];
       });
       const ast = projectAst(astfile, root, join(root, file));
-      atomicWrite(entry, gzipSync(JSON.stringify({ dependencies, ast }), { level: 1 }));
+      const id = atomicReplace(entry, temp => {
+        writeFileSync(temp, gzipSync(JSON.stringify({ dependencies, ast }), { level: 1 }), { flag: 'wx' });
+        return entryId(statSync(temp, { bigint: true }));
+      });
       rmSync(logfile, { force: true });
-      return { dependencies, ast, entry };
+      return savePreparation(id, dependencies, summarize(ast));
     } finally {
       if (descriptor !== undefined) closeSync(descriptor);
       rmSync(depfile, { force: true });

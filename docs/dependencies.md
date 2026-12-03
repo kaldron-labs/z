@@ -412,7 +412,9 @@ the Node package under the current user's package area. Windows setup can
 provision its pinned UCRT tag tools in the selected scope.
 
 Analysis uses a checkout-local include view and a disposable `.zverify/ast/`
-cache. The default analysis context uses the host target and disables debug,
+cache. It reuses valid ASTs and updates an existing tag database with
+`global -u`. An `AST` progress row indicates that Clang is generating an AST.
+The default analysis context uses the host target and disables debug,
 network filtering, and QUIC logging. Pass repeatable `--clang-arg=ARG`
 options for additional SDK include paths or predefined macros.
 Markdown checks only require the installed Node package.

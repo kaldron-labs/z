@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { fixture, rules, windows } from './fixture.mjs';
 
 test('cache tracks sources, transitive dependencies and the explicit analysis context', t => {
@@ -14,8 +16,19 @@ test('cache tracks sources, transitive dependencies and the explicit analysis co
   const cold = f.check(args);
   assert.equal(cold.status, 0, cold.stderr);
   assert.deepEqual(cold.coverage.ast, { hits: 0, misses: 2 });
-  assert.deepEqual(f.check(args, { Z_BUILD_DIR: 'unrelated build', CXX: 'false', CXXFLAGS: '-DNUMBER=0' })
-    .coverage.ast, { hits: 2, misses: 0 });
+  const preload = f.write('observe.mjs', `
+import { syncBuiltinESMExports } from 'node:module';
+import { isMainThread } from 'node:worker_threads';
+import zlib from 'node:zlib';
+if (isMainThread) {
+  zlib.gunzipSync = () => { throw new Error('The parent must use the cached AST preparation data'); };
+  syncBuiltinESMExports();
+}
+`);
+  const warm = f.check(args, { Z_BUILD_DIR: 'unrelated build', CXX: 'false', CXXFLAGS: '-DNUMBER=0',
+    NODE_OPTIONS: `--import=${pathToFileURL(preload).href}` });
+  assert.equal(warm.status, 0, warm.stderr);
+  assert.deepEqual(warm.coverage.ast, { hits: 2, misses: 0 });
   f.write('zb/src/ZaMacro.hh', '#define NUMBER 123\n');
   assert.deepEqual(f.check(args).coverage.ast, { hits: 1, misses: 1 });
   const cache = join(f.root, '.zverify/ast');
@@ -35,6 +48,22 @@ test('cache tracks sources, transitive dependencies and the explicit analysis co
   assert.deepEqual(rules(recovered), []);
   assert.equal(recovered.status, 0, recovered.stderr);
   assert.deepEqual(recovered.coverage.ast, { hits: 1, misses: 1 });
+});
+
+test('incremental tag updates reflect additions and deletions', t => {
+  const f = fixture(t);
+  const first = f.write('za/src/ZaFirst.cc', 'int firstValue;\n');
+  const kept = 'za/src/ZaKept.cc';
+  f.write(kept, 'int keptValue;\n');
+  assert.equal(f.check([kept]).status, 0);
+  rmSync(first);
+  f.write('za/src/ZaAdded.cc', 'int addedValue;\n');
+  const updated = f.check([kept]);
+  assert.equal(updated.status, 0, updated.stderr);
+  assert.deepEqual(updated.coverage.ast, { hits: 1, misses: 0 });
+  const tags = spawnSync('global', ['-P'], { cwd: f.root, encoding: 'utf8' });
+  assert.equal(tags.status, 0, tags.stderr);
+  assert.deepEqual(tags.stdout.trim().split(/\r?\n/).sort(), ['za/src/ZaAdded.cc', kept]);
 });
 
 test('clean removes previous logs and keeps cached ASTs', t => {

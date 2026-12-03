@@ -613,20 +613,22 @@ export function verifyCppFile(context, { file, source, entry }, active, tags) {
   }
 }
 
-function collectEvidence(context, ast, active, index, evidence, friends) {
+function summarizeAst(context, ast) {
   const paths = new Map();
+  const macros = [];
+  const friends = [];
   for (const node of walk(ast)) {
     if (node.isImplicit || !node.name) continue;
     const location = node.loc ?? node.range?.begin;
     const macro = location?.expansionLoc && node.kind.endsWith('Decl') && Buffer.byteLength(node.name) > 28 &&
-      /^[\p{ID_Start}_][\p{ID_Continue}_]*$/u.test(node.name) && !evidence.has(node.name);
+      /^[\p{ID_Start}_][\p{ID_Continue}_]*$/u.test(node.name);
     const record = records.test(node.kind) && node.completeDefinition;
     if (!macro && !record) continue;
     const site = location?.expansionLoc ?? location;
     if (!site?.file) continue;
     const file = sourcePath(context.root, site.file, paths);
-    if (!active.has(file)) continue;
-    if (macro) evidence.set(node.name, index.query(node.name));
+    if (!context.cppSet.has(file)) continue;
+    if (macro) macros.push([file, node.name]);
 
     if (!record || !isHeader(file)) continue;
     const fields = [];
@@ -642,12 +644,10 @@ function collectEvidence(context, ast, active, index, evidence, friends) {
       const friend = children(declaration).find(child => functions.test(child.kind) || records.test(child.kind));
       if (!/^[A-Za-z_]\w*$/.test(friend?.name ?? '') ||
           children(friend).some(child => child.kind === 'CompoundStmt')) continue;
-      const effect = friends.get(friend.name) ?? { headers: new Set(), fields: new Set() };
-      effect.headers.add(file);
-      for (const field of fields) effect.fields.add(field);
-      friends.set(friend.name, effect);
+      friends.push([file, friend.name, fields]);
     }
   }
+  return { macros, friends };
 }
 
 export async function prepareCpp(context, selected, old, activity) {
@@ -660,7 +660,7 @@ export async function prepareCpp(context, selected, old, activity) {
   if (!semantic.length && !headers.length) return result;
   activity('GNU Global index');
   const tags = globalIndex(context);
-  const parse = clangCache(context);
+  const parse = clangCache(context, ast => summarizeAst(context, ast));
   if (!parse || !tags) {
     for (const file of semantic) context.gap(file, 'C++ semantic checks require GNU Global, Universal Ctags and Clang');
     return result;
@@ -669,12 +669,19 @@ export async function prepareCpp(context, selected, old, activity) {
   const pending = new Set(headers);
   const friends = new Map();
   async function prepare(file, header = false) {
-    activity(`AST ${file}`);
     context.consulted.add(file);
     try {
-      const parsed = await parse(file, header);
+      const parsed = await parse(file, header, () => activity(`AST ${file}`));
       if (parsed) {
-        collectEvidence(context, parsed.ast, active, tags, evidence, friends);
+        for (const [source, name] of parsed.summary.macros)
+          if (active.has(source) && !evidence.has(name)) evidence.set(name, tags.query(name));
+        for (const [source, name, fields] of parsed.summary.friends) {
+          if (!active.has(source)) continue;
+          const effect = friends.get(name) ?? { headers: new Set(), fields: new Set() };
+          effect.headers.add(source);
+          for (const field of fields) effect.fields.add(field);
+          friends.set(name, effect);
+        }
         tasks.set(file, { file, source: tasks.has(file), entry: parsed.entry });
         for (const [dependency] of parsed.dependencies) {
           const path = relative(context.root, dependency).replaceAll('\\', '/');
@@ -693,6 +700,8 @@ export async function prepareCpp(context, selected, old, activity) {
       }
     } catch (error) {
       context.error(file, 'Clang AST analysis', error.message);
+    } finally {
+      activity();
     }
     context.gap(file, 'Clang analysis failed; declaration, binding and control-flow checks are uncovered');
   }

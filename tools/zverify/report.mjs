@@ -81,9 +81,9 @@ export function writeTap(report, order) {
 // zprove owns the formatter, parser, timing palette and terminal lifecycle.
 // Only the translation from findings to per-file TAP belongs here.
 export class VerificationDisplay {
-  constructor(options, names) {
+  constructor(options, names, stdout, stderr) {
     this.options = options;
-    this.display = new Display(names.map(nameText), options);
+    this.display = new Display(names.map(nameText), options, stdout, stderr);
     this.active = new Map();
     this.timings = new Map();
   }
@@ -91,15 +91,28 @@ export class VerificationDisplay {
   activity(name) {
     this.endActivity(this.phase);
     this.phase = name;
-    if (name) this.startActivity(name);
+    if (!name) return;
+    const display = this.display;
+    const label = this.options.timer ? `${display.clock()} ${nameText(name)}` : nameText(name);
+    if (Array.from(label).length > display.longestName) this.measure([label]);
+    this.startActivity(name);
+  }
+
+  measure(names) {
+    const display = this.display;
+    const measures = new Display(names, this.options, display.stdout, display.stderr);
+    display.width = measures.width;
+    display.longestName = measures.longestName;
+    measures.cleanup();
   }
 
   startActivity(name) {
     const display = this.display;
     this.active.set(name, { started: performance.now(), cpu: process.cpuUsage() });
-    display.start(name);
+    const label = nameText(name);
+    display.start(label);
     if (display.timer) {
-      const job = display.jobs.get(name);
+      const job = display.jobs.get(label);
       job.count = 1;
       display.redraw();
     }
@@ -109,7 +122,7 @@ export class VerificationDisplay {
     const timing = this.active.get(name);
     if (!timing) return;
     this.active.delete(name);
-    this.display.jobs.delete(name);
+    this.display.jobs.delete(nameText(name));
     this.timings.set(name, { elapsed: performance.now() - timing.started, cpu: process.cpuUsage(timing.cpu) });
     this.display.clear();
     this.display.showCursor();
@@ -120,10 +133,7 @@ export class VerificationDisplay {
     this.activity();
     const display = this.display;
     const entries = observations(report, order);
-    const measures = new Display(entries.map(entry => entry.name), this.options);
-    display.width = measures.width;
-    display.longestName = measures.longestName;
-    measures.cleanup();
+    this.measure(entries.map(entry => entry.name));
     const results = [];
     for (const entry of entries) {
       display.start(entry.name);

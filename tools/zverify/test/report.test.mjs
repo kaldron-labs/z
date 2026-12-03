@@ -4,8 +4,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { parseOptions } from 'zprove/src/cli.js';
 import { TapParser } from 'zprove/src/tap-parser.js';
 import { cppChecks, documentationChecks, skillChecks } from '../directives.mjs';
+import { VerificationDisplay } from '../report.mjs';
 import { fixture, project, skill } from './fixture.mjs';
 
 function invoke(root, args, env = {}, node = []) {
@@ -90,6 +92,20 @@ test('zprove formatter controls plain text, colors, timing and quiet output', t 
   const machine = invoke(f.root, [...terminal, '--json'], colors);
   assert.equal(JSON.parse(machine.stdout).status, 0);
   assert.ok(!machine.stdout.includes('\x1b['));
+});
+
+test('AST progress fits the full label and timestamp within the available columns', () => {
+  const file = 'za/src/ZaLongTranslationUnit.cc';
+  let output = '';
+  const terminal = { isTTY: true, columns: 100, write: text => { output += text; } };
+  const options = parseOptions(['--norc', '--timer', '--nocolor'], {});
+  const display = new VerificationDisplay(options, [file], terminal);
+  try {
+    display.activity(`AST ${file}`);
+    assert.match(output, /\[\d\d:\d\d:\d\d\] AST za\/src\/ZaLongTranslationUnit\.cc/);
+  } finally {
+    display.cleanup();
+  }
 });
 
 test('verification workers wait for all ASTs and honor parallel and serial rules', t => {

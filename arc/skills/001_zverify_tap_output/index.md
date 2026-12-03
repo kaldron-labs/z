@@ -16,3 +16,8 @@ workers begin. `--jobs` sets the maximum number of concurrent file workers.
 `--rules` controls which file sets can overlap. Cross-file findings are
 collected before the final reports so each assertion reflects all evidence
 for its file. [Regression tests](../../../tools/zverify/test/report.test.mjs)
+
+Valid cached ASTs provide dependency and lookup data during preparation.
+Workers decode each AST once for verification. The progress display reserves
+space for the full `AST` label when Clang runs. A compatible tag database is
+updated with `global -u`. [Cache and tag update tests](../../../tools/zverify/test/ast.test.mjs)
