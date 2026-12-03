@@ -157,7 +157,7 @@ function(z_register_tap_test target)
     set(runner "$<TARGET_FILE:${target}>")
   endif()
   add_test(NAME "${target}" COMMAND "${Z_NODE_EXECUTABLE}"
-    "${PROJECT_SOURCE_DIR}/scripts/run-tap.mjs" "${ZPROVE_JS}" "${PROJECT_BINARY_DIR}/logs" "${runner}"
+    "${PROJECT_SOURCE_DIR}/scripts/run-zprove.mjs" "${ZPROVE_JS}" "${PROJECT_BINARY_DIR}/logs" "${runner}"
     "$<IF:$<BOOL:$<TARGET_PROPERTY:${target},Z_TAP_DIRECTORY>>,$<TARGET_PROPERTY:${target},Z_TAP_DIRECTORY>,.>"
     "$<TARGET_GENEX_EVAL:${target},$<TARGET_PROPERTY:${target},Z_TAP_FILES>>"
     COMMAND_EXPAND_LISTS)

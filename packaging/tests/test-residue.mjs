@@ -25,8 +25,8 @@ if (process.env.Z_RESIDUE_FIXTURE === 'child') {
   console.log(process.env.Z_RESIDUE_FIXTURE === 'pass' ? 'ok 1' : 'not ok 1');
 } else {
   const [zprove] = process.argv.slice(2);
-  assert(zprove, 'Usage: node packaging/tests/tap-residue.mjs ZPROVE_JS');
-  const launcher = fileURLToPath(new URL('../../scripts/run-tap.mjs', import.meta.url));
+  assert(zprove, 'Usage: node packaging/tests/test-residue.mjs ZPROVE_JS');
+  const launcher = fileURLToPath(new URL('../../scripts/run-zprove.mjs', import.meta.url));
   const scratch = mkdtempSync(path.join(realpathSync(tmpdir()), 'z residue '));
   const defaultRoot = path.join(scratch, 'build', 'logs');
   const override = path.join(scratch, 'explicit logs');
