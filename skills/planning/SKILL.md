@@ -43,3 +43,6 @@ of `plan.md`, with requirements, design, phased work, tests, acceptance criteria
 and resolved blocking questions all recorded in the document.
 
 Apply the [planning and clarification workflow](../planning-clarification/SKILL.md) and, for protocol work, the [protocol requirements](../protocol-validation/SKILL.md).
+
+Run `scripts/zverify check --path PATH_TO_DOCUMENT` on the plan or requirements
+document before handing it back. On native Windows use `scripts/zverify.cmd`.

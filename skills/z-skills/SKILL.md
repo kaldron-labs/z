@@ -27,3 +27,7 @@ work, follow the selected skill within the requested scope.
 | Check for design drift or resume work after a goal changes | [maintenance](../maintenance/SKILL.md) |
 
 If a sibling skill is missing from this table, check its frontmatter description.
+
+When editing this index or adding a workflow, run
+`scripts/zverify check --path skills` to check maintained links and agent
+discovery routes. On native Windows use `scripts/zverify.cmd`.

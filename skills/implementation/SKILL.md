@@ -29,3 +29,8 @@ IMPORTANT
 - IMPORTANT - include new tests as specified in the plan
 - CRITICAL - DO NOT deviate from the plan in `plan.md`
 - If uncertain, stop and output open questions so the user can amend the plan with clarifications
+
+At each planned slice handoff, run the
+[change-scoped implementation audit](../implementation-audit/SKILL.md#change-verification)
+for the slice. Use [build-and-test](../build-and-test/SKILL.md) for the
+framework suites specified by the plan.

@@ -55,3 +55,10 @@ find performance impairments
   - particularly format conversions, printing, scanning, byte-swapping, etc.
 - unnecessarily complex algorithms
 - repeated evaluation of stable expressions
+
+## Change verification
+
+Run `scripts/zverify check --change BASE --path PLAN_PATH` from the checkout
+root, where `BASE` is the plan's baseline and each `--path` limits the check
+to a relevant file or directory. Review the findings and coverage gaps against
+the plan. On native Windows use `scripts/zverify.cmd`.

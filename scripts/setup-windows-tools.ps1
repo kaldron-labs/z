@@ -494,7 +494,7 @@ function Find-ZInstalledGtkPackage([string] $Archive, [string[]] $Prefixes) {
 }
 
 function Install-ZSdk($Name) {
-    if ($PreferInstalled -and (Use-ZInstalledSdk $Name $requirements)) { return }
+    if ($Name -ne 'zverify' -and $PreferInstalled -and (Use-ZInstalledSdk $Name $requirements)) { return }
     $sdkLockPath = Join-Path $PSScriptRoot "../packaging/dependencies/windows-$Name.json"
     $sdkLock = Get-Content -Raw -LiteralPath $sdkLockPath | ConvertFrom-Json
     $sdkId = (Get-FileHash -Algorithm SHA256 -LiteralPath $sdkLockPath).Hash.Substring(0, 16)
@@ -563,9 +563,15 @@ function Install-ZSdk($Name) {
             $hash.Dispose()
         }
     }
-    $sdk = Join-Path $sdkRoot "ucrt-$sdkId"
+    $bundleRoot = $sdkRoot
+    $bundleName = "ucrt-$sdkId"
+    if ($Name -eq 'zverify') {
+        if (!$FixtureInstallRoot -and $Scope -ne 'local') { $bundleRoot = $scopeRoots[$Scope] }
+        $bundleName = "zverify-$sdkId"
+    }
+    $sdk = Join-Path $bundleRoot $bundleName
     if (!(Test-Path -LiteralPath $sdk -PathType Container)) {
-        $stage = Join-Path $sdkRoot ([Guid]::NewGuid().ToString('N'))
+        $stage = Join-Path $bundleRoot ([Guid]::NewGuid().ToString('N'))
         try {
             [void] [IO.Directory]::CreateDirectory($stage)
             foreach ($package in $packages) {
@@ -596,7 +602,11 @@ function Install-ZSdk($Name) {
     }
 
     $sdkBin = Join-Path $sdk bin
-    Add-ZSdkPrefix $sdk
+    if ($Name -eq 'zverify') {
+        $env:PATH = "$sdkBin;$env:PATH"
+    } else {
+        Add-ZSdkPrefix $sdk
+    }
     $pkgConfig = Join-Path $sdkBin 'pkgconf.exe'
     if ($Name -eq 'foundation' -and (Test-Path -LiteralPath $pkgConfig -PathType Leaf)) {
         $env:PKG_CONFIG = '"' + $pkgConfig + '"'
@@ -614,6 +624,52 @@ if ($Components -or $TestModules -or $Selection) {
     $requirements = $requirements -split ';'
     if ($requirements -contains 'binutils') { $Foundation = $true }
     if ($requirements -contains 'openssl') { $TLS = $true }
+    if ($requirements -contains 'analysis-clang') {
+        $analysisOptions = @{
+            Cache = $Cache; FixtureInstallRoot = $FixtureInstallRoot; Offline = $Offline
+            PreferInstalled = $true; OfferPackageScopes = $OfferPackageScopes; Scope = $Scope
+        }
+        if (!(Get-Command git.exe -CommandType Application -ErrorAction SilentlyContinue)) {
+            & $PSCommandPath @analysisOptions -Tools @('git')
+        }
+        if (!(Find-ZInstalledTool node)) {
+            & $PSCommandPath @analysisOptions -Tools @('node')
+        } else {
+            $nodeBin = Split-Path -Parent (Find-ZInstalledTool node)
+            $env:PATH = "$nodeBin;$env:PATH"
+        }
+        $analysisClang = Get-Command clang++.exe -CommandType Application -ErrorAction SilentlyContinue
+        if ($analysisClang) {
+            'struct Probe { void f(this Probe &) {} };' | & $analysisClang.Source -std=gnu++23 -fsyntax-only -x c++ - 2>$null
+            if ($LASTEXITCODE) { $analysisClang = $null }
+        }
+        $buildPath = $env:PATH
+        $buildDependencies = $env:Z_DEPENDENCY_PATH
+        if (!$analysisClang) {
+            & $PSCommandPath @analysisOptions -Tools @('clang')
+            $analysisClang = Get-Command clang++.exe -CommandType Application -ErrorAction Stop
+            $env:PATH = $buildPath
+            $env:Z_DEPENDENCY_PATH = $buildDependencies
+        }
+        $tagBins = @()
+        foreach ($name in 'global', 'gtags', 'ctags') {
+            $tag = Get-Command "$name.exe" -CommandType Application -ErrorAction SilentlyContinue
+            if (!$tag) { break }
+            $version = & $tag.Source --version 2>$null
+            if ($LASTEXITCODE -or ($name -eq 'ctags' -and !($version -match '^Universal Ctags '))) { break }
+            $tagBins += Split-Path -Parent $tag.Source
+        }
+        if ($tagBins.Count -ne 3) {
+            $tagSdk = Install-ZSdk zverify
+            $tagBins = @(Join-Path $tagSdk bin)
+        }
+        $verifyArgs = @('--scope', $Scope, '--tool-path', (Split-Path -Parent $analysisClang.Source))
+        foreach ($bin in ($tagBins | Select-Object -Unique)) { $verifyArgs += @('--tool-path', $bin) }
+        if ($Offline) { $verifyArgs += '--offline' }
+        & node (Join-Path $PSScriptRoot '../tools/zverify/setup.mjs') @verifyArgs | Out-Host
+        if ($LASTEXITCODE) { throw 'Cannot provision zverify' }
+        $env:PATH = $buildPath
+    }
     if ($requirements -contains 'zprove') {
         if ($Tools -notcontains 'node') {
             & $PSCommandPath -Cache $Cache -FixtureInstallRoot $FixtureInstallRoot -Tools @('node') `

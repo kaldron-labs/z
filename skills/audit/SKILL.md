@@ -42,3 +42,19 @@ For a focused review, open the topics touched by the change. For a full audit, c
 - [Storage, capacity, heap allocation, intrusive containers, and copying](references/memory.md)
 - [Algorithms, asynchronous work, contention, and scheduler liveness](references/control-flow.md)
 - [Errors, framework APIs, and loadable modules](references/framework.md)
+
+## Static verification
+
+Run `scripts/zverify check --module zm` for a full module audit or
+`scripts/zverify check --change BASE` for a change review. On native Windows
+use `scripts/zverify.cmd`. Add repeatable `--path` limits when the request
+narrows the review. Check each finding's source evidence and inspect any gaps
+that affect the requested rules. Use `--json` for structured findings and
+`--apply` for authorized, eligible source repairs.
+
+A C++ comment can contain `zverify(push; disable: line_width identifier_length)`.
+Use `zverify(pop)` to restore the saved checks or `zverify(enable: line_width)`
+to restore an individual check. The whole comment must be one directive.
+Commands execute left to right, and each file begins with every check enabled.
+The verification plan lists the public check IDs and exit codes.
+[Directive syntax and check catalog](../../arc/skills/000_new_environment/plan.md#intentional-code-and-lint-suppressions)

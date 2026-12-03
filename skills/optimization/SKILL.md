@@ -20,3 +20,8 @@ Task Steps:
 7. DELETE legacy and redundant code that is no longer needed
 8. Ensure test coverage of the new code
 9. Correct any regressions introduced
+
+Run `scripts/zverify check --change BASE` before and after the repair,
+limiting the check with repeated `--path` arguments as needed. Review the
+source evidence before changing behavior, and use `--apply` for authorized
+repairs. On native Windows use `scripts/zverify.cmd`.

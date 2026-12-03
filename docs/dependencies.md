@@ -365,3 +365,32 @@ uses a caller-selected installation root and verifies the canonical FIX 4.4
 dictionary. For CMake interoperability tests on Linux, set `quickfix_ROOT` to
 the installed SDK and select `Z_INTEROP_MODULES=zfix`. Set `Z_QUICKFIX_DICTIONARY`
 to use a separate copy of the pinned dictionary.
+
+## Repository verification
+
+Contributor setup provisions a host Clang with GNU C++23 support, GNU Global
+with its Universal Ctags parser, Universal Ctags, and Node.js. A GCC build uses
+Clang independently for static analysis. The consumer profile installs only
+the dependencies of its selected build components and suites.
+
+On Linux, use `scripts/zverify`. On native Windows, use
+`scripts/zverify.cmd`. The launchers use the Node executable and package
+selected by setup, including when you run them from outside the checkout.
+Supply `--root` to check another checkout. To install only the verifier
+package when the prerequisites are available, run this from the checkout root.
+
+```sh
+node tools/zverify/setup.mjs --scope local
+scripts/zverify check --module zm
+```
+
+Setup uses pnpm when available and npm otherwise. Local package installs live
+under `deps/pnpm/zverify` or `deps/npm/zverify`. System and user scopes install
+the Node package under the current user's package area. Windows setup can
+provision its pinned UCRT tag tools in the selected scope.
+
+Analysis uses a checkout-local include view and a disposable `.zverify/ast/`
+cache. The default analysis context uses the host target and disables debug,
+network filtering, and QUIC logging. Pass repeatable `--clang-arg=ARG`
+options for additional SDK include paths or predefined macros.
+Markdown checks only require the installed Node package.

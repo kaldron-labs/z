@@ -158,6 +158,12 @@ configuration in `share/cmake/zof` so `CMAKE_PREFIX_PATH` can find it.
 ### Build configuration
 
 - Configure Linux with `zconfig.sh` and Windows with `zconfig.ps1`.
+- After a successful native configure, both scripts atomically record the
+  absolute build directory in `build/.z-build-dir` as one UTF-8 line without a
+  byte-order mark. Failed or cross configurations preserve the last native
+  selection. For an external build with a read-only checkout, select the
+  directory explicitly with `Z_BUILD_DIR` for the Linux Make entry points or
+  `cmake --build <directory>` on either platform.
 - Keep separate build directories for release, debug, and sanitizer builds.
   Reuse those directories when changing configurations.
 - Declare native SDK discovery and capability checks in CMake. Prefer the

@@ -115,7 +115,29 @@ try {
         "-DZ_DEPENDENCY_PKG_CONFIG_PATH=$env:PKG_CONFIG_PATH" `
         "-DZ_DEPENDENCY_PKG_CONFIG=$env:PKG_CONFIG" `
         "-DZ_DEPENDENCY_PYTHON_EXECUTABLE=$env:Z_DEPENDENCY_PYTHON"
-    exit $LASTEXITCODE
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+    if ($target -ceq $buildHost) {
+        $selectionDirectory = Join-Path $sourceRoot build
+        $record = Join-Path $selectionDirectory '.z-build-dir'
+        $temporary = Join-Path $selectionDirectory ('.z-build-dir.' + [Guid]::NewGuid().ToString('N'))
+        try {
+            [void] [IO.Directory]::CreateDirectory($selectionDirectory)
+            [IO.File]::WriteAllText($temporary, "$([IO.Path]::GetFullPath($buildDir))`n",
+                [Text.UTF8Encoding]::new($false))
+            try { [IO.File]::Replace($temporary, $record, $null) }
+            catch [IO.FileNotFoundException] {
+                # Bootstrap the record, or replace one published concurrently.
+                try { [IO.File]::Move($temporary, $record) }
+                catch [IO.IOException] { [IO.File]::Replace($temporary, $record, $null) }
+            }
+        } catch [UnauthorizedAccessException], [IO.IOException] {
+            Write-Warning "Could not record the native build in $record. Select the build directory explicitly."
+        } finally {
+            if ([IO.File]::Exists($temporary)) { Remove-Item -LiteralPath $temporary -ErrorAction SilentlyContinue }
+        }
+    }
+    exit 0
 } catch {
     [Console]::Error.WriteLine("zconfig: $($_.Exception.Message)")
     exit 1

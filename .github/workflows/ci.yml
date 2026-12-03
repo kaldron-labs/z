@@ -32,3 +32,54 @@ jobs:
 
       - name: Run unit tests
         run: runuser -u zbuild -- make test
+
+  zverify-linux:
+    runs-on: ubuntu-24.04
+    container: fedora:44
+    steps:
+      - name: Install verifier dependencies
+        run: |
+          dnf install -y git cmake clang gcc-c++ global ctags nodejs npm
+          npm install --global pnpm@10
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Test verifier package
+        run: |
+          npm --prefix tools/zverify ci
+          npm --prefix tools/zverify test
+
+  zverify-windows:
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Test verifier package and native build selection
+        shell: pwsh
+        run: |
+          npm install --global pnpm@10
+          ./scripts/setup-windows-tools.ps1 -Cache "$env:RUNNER_TEMP/zverify-deps" -PreferInstalled `
+            -Tools @('git', 'cmake', 'ninja', 'clang', 'node') `
+            -Selection @('-DZ_BUILD_PROFILE=contributor', '-DZ_COMPONENTS=foundation', '-DZ_TEST_MODULES=zu')
+          npm --prefix tools/zverify ci
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm --prefix tools/zverify test
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --test packaging/tests/windows-build-selection.mjs
+      - name: Exercise the installed verifier on Zm
+        shell: pwsh
+        run: |
+          $report = Join-Path $env:RUNNER_TEMP zverify-zm.json
+          $diagnostics = Join-Path $env:RUNNER_TEMP zverify-zm.stderr
+          Set-Location $env:RUNNER_TEMP
+          & "$env:GITHUB_WORKSPACE/scripts/zverify.cmd" check --module zm --json > $report 2> $diagnostics
+          $exit = $LASTEXITCODE
+          $audit = Get-Content -Raw -LiteralPath $report | ConvertFrom-Json
+          if ($audit.status -ne $exit -or !$audit.coverage.selected.Count -or
+              ($audit.coverage.ast.hits + $audit.coverage.ast.misses) -eq 0 -or
+              @($audit.errors | Where-Object { !$_.file }).Count) {
+            Get-Content -LiteralPath $diagnostics
+            exit 1
+          }
+          exit 0

@@ -109,3 +109,12 @@ tags
 # Include the complete work archive, including historical logs and snapshots.
 !/arc/
 !/arc/**
+
+# zverify source package and generated installations.
+!/tools/zverify/package.json
+!/tools/zverify/package-lock.json
+!/tools/zverify/pnpm-lock.yaml
+/tools/zverify/node_modules/
+/.zverify/
+/scripts/zverify
+/scripts/zverify.cmd
