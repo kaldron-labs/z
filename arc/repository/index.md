@@ -59,3 +59,4 @@
 - [056 · gtags exclusions](056_gtags_exclusions/index.md) · 2026-12-01
 - [057 · codex plugin updates](057_codex_plugin_updates/index.md) · 2026-12-03
 - [058 · restore yolo skill prompt](058_restore_yolo_skill_prompt/index.md) · 2026-12-03
+- [059 · verify audit flag migration](059_verify_audit_flag_migration/index.md) · 2026-12-03
