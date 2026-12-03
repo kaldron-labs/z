@@ -58,7 +58,7 @@ find performance impairments
 
 ## Change verification
 
-Run `scripts/zverify check --change BASE PLAN_PATH` from the checkout
+Run `scripts/zverify --change BASE PLAN_PATH` from the checkout
 root. Use the plan's baseline for `BASE` and pass the relevant files or
 directories after it. Review the findings and coverage gaps against
 the plan. On native Windows use `scripts/zverify.cmd`.

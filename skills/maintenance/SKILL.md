@@ -16,6 +16,6 @@ documents with current code. Scope it to the relevant directory and resolve
 reported differences deliberately. Use `$egm-review plan.md` for revised designs
 and the full [implementation audit](../implementation-audit/SKILL.md) for code changes.
 
-Run `scripts/zverify check --change BASE` once for a mixed repository change.
+Run `scripts/zverify --change BASE` once for a mixed repository change.
 Review the applicable C++, Markdown, and skill findings together with any
 coverage gaps. On native Windows use `scripts/zverify.cmd`.

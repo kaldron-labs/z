@@ -97,12 +97,9 @@ function parameters() {
     }
   });
   if (values.help) return values;
-  const [command, ...targets] = positionals;
-  if (command !== 'check')
-    throw new Error('Expected zverify check. See zverify --help.');
   if (values.change?.startsWith('-') || values.change === '') throw new Error('Expected a Git baseline for --change');
   const root = realpathSync(values.root ?? process.env.ZVERIFY_ROOT ?? process.cwd());
-  const limits = targets.map(path => slash(relative(root, resolve(root, path))));
+  const limits = positionals.map(path => slash(relative(root, resolve(root, path))));
   if (limits.some(outside)) throw new Error('Target paths must be within the checkout');
   const modules = (values.module ?? []).map(module => {
     if (!/^z[a-z0-9_]+$/.test(module) || !statSync(join(root, module), { throwIfNoEntry: false })?.isDirectory())
@@ -285,8 +282,8 @@ function repairs(context, changed) {
 async function main() {
   const options = parameters();
   if (options.help) {
-    console.log('Usage: zverify check [--root CHECKOUT] [--change BASE] [--module ZMODULE]\n' +
-      '                     [--clang-arg=ARG] [--json] [--apply] [PATH ...]\n' +
+    console.log('Usage: zverify [--root CHECKOUT] [--change BASE] [--module ZMODULE]\n' +
+      '               [--clang-arg=ARG] [--json] [--apply] [PATH ...]\n' +
       'Pass files or directories as target paths. Relative paths use the selected checkout.');
     return;
   }

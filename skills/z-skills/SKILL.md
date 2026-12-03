@@ -29,5 +29,5 @@ work, follow the selected skill within the requested scope.
 If a sibling skill is missing from this table, check its frontmatter description.
 
 When editing this index or adding a workflow, run
-`scripts/zverify check skills` to check maintained links and agent
+`scripts/zverify skills` to check maintained links and agent
 discovery routes. On native Windows use `scripts/zverify.cmd`.

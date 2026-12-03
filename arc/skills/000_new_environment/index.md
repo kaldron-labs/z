@@ -1,13 +1,13 @@
 # Verification of Z code, documentation and skills
 
 The [implementation plan](plan.md) introduced
-[`zverify check`](../../../tools/zverify/cli.mjs) and its
+[`zverify`](../../../tools/zverify/cli.mjs) and its
 [43-rule catalog](plan.md#check-catalog). The command combines C++ source and
 Clang analysis with documentation links, archive navigation and skill
 discovery. Directives apply at their authored source locations across all
 three groups. An eligible header-guard comment repair is available with
 `--apply`. Framework tests continue through the existing test commands.
-Pass target paths directly after `check`, including paths selected by shell
+Pass target paths directly after `zverify`, including paths selected by shell
 globs.
 
 [Contributor provisioning](../../../docs/dependencies.md#repository-verification)

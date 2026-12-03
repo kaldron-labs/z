@@ -8,7 +8,7 @@
 
 ## Overview
 
-Use one `zverify check` command for Z framework C++, repository documentation
+Use one `zverify` command for Z framework C++, repository documentation
 and authored skills. It selects checks by file and applies embedded directives
 through one interpreter. A mixed change produces one report and exit status.
 The verifier has its own functional and regression tests.
@@ -136,7 +136,7 @@ and ambiguous naming remain with the reviewer.
 ## Technical plan
 
 ```text
-zverify check --> classify selected files
+zverify --> classify selected files
   +-- framework C++ --> source rules, GNU Global and cached Clang AST
   +-- document Markdown --> documentation integrity
   +-- skill Markdown --> documentation integrity and skill authoring
@@ -188,7 +188,7 @@ the checkout to verify its path resolution and exit status. [Dependency scopes](
 [Linux setup](../../../scripts/setup-deps) · [Windows setup](../../../scripts/setup-windows-tools.ps1) ·
 [zprove provisioning example](../../../scripts/setup-zprove.mjs)
 
-`zverify check` runs the groups selected for each file. With `--apply`, it
+`zverify` runs the groups selected for each file. With `--apply`, it
 also applies eligible C++ repairs within the requested scope. Markdown checks
 report findings for author correction.
 
@@ -196,26 +196,26 @@ report findings for author correction.
 
 Static check examples use `scripts/zverify` from the checkout root
 (`scripts/zverify.cmd` on native Windows). For example, a module audit runs
-`scripts/zverify check --module zm`. `BASE` is the plan or change baseline. `--change BASE` includes the difference from that baseline through
+`scripts/zverify --module zm`. `BASE` is the plan or change baseline. `--change BASE` includes the difference from that baseline through
 the current working tree. A skill can further limit it by passing target files
-or directories after `check`. `--module` selects a
+or directories after `zverify`. `--module` selects a
 full module. Each selected file receives the groups listed below.
 
 | Skill | When and what it runs | Applicable checks or runner |
 | --- | --- | --- |
-| `audit` | `check --module zm` for a full module audit, or `check --change BASE` for a requested diff audit. | C++ source and semantic checks |
-| `implementation-audit` | `check --change BASE` restricted to the plan's paths. Review the evidence and any uncovered rules against the plan. | C++ source and semantic checks |
+| `audit` | `zverify --module zm` for a full module audit, or `zverify --change BASE` for a requested diff audit. | C++ source and semantic checks |
+| `implementation-audit` | `zverify --change BASE` restricted to the plan's paths. Review the evidence and any uncovered rules against the plan. | C++ source and semantic checks |
 | `optimization` | Use the same change-scoped check before and after repair. Use `--apply` only for an authorized repair. | C++ source and semantic checks |
 | `implementation` | At a planned slice handoff, use the implementation-audit invocation on the slice and hand the planned suites to `build-and-test`. | C++ source and semantic checks, then existing framework test entry points |
 | `build-and-test` | Run the selected framework suite directly, e.g. `make -C zm/test test` on Linux. | [Existing Make and CTest entry points](../../../docs/testing.md#build-and-run) |
 | `discovery` | Use the existing `global` commands to locate code and references during research. | GNU Global directly |
-| `planning`, `planning-clarification`, `requirements` | Check a plan or requirements document, e.g. `scripts/zverify check arc/skills/000_new_environment/plan.md`. | Documentation checker |
-| `maintenance` | Run `scripts/zverify check --change BASE` once across the change. | Groups applicable to the changed files |
-| `z-skills` | Authors run `scripts/zverify check skills` when editing the routing table or adding a skill. Looking up a workflow only requires reading the index. | Documentation and skill checks during authoring |
+| `planning`, `planning-clarification`, `requirements` | Check a plan or requirements document, e.g. `scripts/zverify arc/skills/000_new_environment/plan.md`. | Documentation checker |
+| `maintenance` | Run `scripts/zverify --change BASE` once across the change. | Groups applicable to the changed files |
+| `z-skills` | Authors run `scripts/zverify skills` when editing the routing table or adding a skill. Looking up a workflow only requires reading the index. | Documentation and skill checks during authoring |
 
 ### Choose what to inspect
 
-The selector identifies the verification targets. With `check FILE`, start at
+The selector identifies the verification targets. With `zverify FILE`, start at
 that file and follow the evidence each applicable rule requires anywhere in
 the checkout, including across module or workflow boundaries. Apply the same
 rule to module and change selections.
@@ -264,7 +264,7 @@ identify that dependency for the reviewer. Report each source location once.
 
 ### Incremental AST cache
 
-On `zverify check`, consult `.zverify/ast/` for each translation unit needed by
+On `zverify`, consult `.zverify/ast/` for each translation unit needed by
 the selected rules. Reuse a current entry. Generate a missing or stale one with
 Clang, then correlate its nodes with Global's tags and the checked-out source.
 A filename-only check can finish without opening the AST cache. Global maintains
@@ -515,7 +515,7 @@ The directive interpreter uses this catalog across all three groups.
   executables, opening tag databases or creating an AST cache.
   Update `.gitignore` to include the manifest and lockfiles and exclude package
   installations, the checkout-local `.zverify/` cache and generated launchers.
-- **Command contract.** Create `tools/zverify/cli.mjs` with the `check` command
+- **Command contract.** Create `tools/zverify/cli.mjs` with the invocation
   described above. Add `--root` for an explicit checkout and `--json` for
   skill consumption. Read Git paths with NUL delimiters. A baseline-to-worktree
   comparison must include staged, unstaged, renamed, and deleted paths, plus
@@ -686,7 +686,7 @@ and the report limits conclusions to what the source establishes.
   absolute path after each success. Verify that a failed configure and a
   cross configure both preserve the last successful native selection.
 - Run the package tests and exercise the installed CLI on Linux and Windows
-  with `check --module zm`. Compare sampled findings with the cited rules and
+  with `zverify --module zm`. Compare sampled findings with the cited rules and
   verify the launchers with both supported package managers.
 
 ### 6. Deliver the documentation integrity checker
@@ -708,7 +708,7 @@ and the report limits conclusions to what the source establishes.
   `skills/maintenance/SKILL.md`.
 
 Register the documentation group for both document and skill Markdown in
-`zverify check`. Resolve links
+`zverify`. Resolve links
 from the containing file and report the referring file, line, destination
 and applicable rule.
 
@@ -794,7 +794,7 @@ After installing dependencies, run the package tests from the checkout root.
 npm --prefix tools/zverify test
 ```
 
-Include one `check --change BASE --json` fixture with a C++ source, an ordinary
+Include one `zverify --change BASE --json` fixture with a C++ source, an ordinary
 document, a skill entry point and a supporting reference. Assert the exact
 findings and locations for each file, one diagnostic per broken link and one
 combined exit status. Leave a check disabled in one file and exercise it in

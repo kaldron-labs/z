@@ -21,7 +21,7 @@ Task Steps:
 8. Ensure test coverage of the new code
 9. Correct any regressions introduced
 
-Run `scripts/zverify check --change BASE` before and after the repair,
+Run `scripts/zverify --change BASE` before and after the repair,
 passing target files or directories to narrow the check as needed. Review the
 source evidence before changing behavior, and use `--apply` for authorized
 repairs. On native Windows use `scripts/zverify.cmd`.

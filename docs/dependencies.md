@@ -381,11 +381,11 @@ package when the prerequisites are available, run this from the checkout root.
 
 ```sh
 node tools/zverify/setup.mjs --scope local
-scripts/zverify check --module zm
+scripts/zverify --module zm
 ```
 
-Pass files or directories directly after `check`. In a shell that expands
-globs, run `scripts/zverify check zm/src/*.cc` to select those source files.
+Pass files or directories directly after `zverify`. In a shell that expands
+globs, run `scripts/zverify zm/src/*.cc` to select those source files.
 Combine positional targets with `--change BASE` to limit a change review.
 
 Setup uses pnpm when available and npm otherwise. Local package installs live

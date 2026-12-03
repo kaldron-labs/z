@@ -45,8 +45,8 @@ For a focused review, open the topics touched by the change. For a full audit, c
 
 ## Static verification
 
-Run `scripts/zverify check --module zm` for a full module audit or
-`scripts/zverify check --change BASE` for a change review. On native Windows
+Run `scripts/zverify --module zm` for a full module audit or
+`scripts/zverify --change BASE` for a change review. On native Windows
 use `scripts/zverify.cmd`. Pass target files or directories to narrow the
 review. Check each finding's source evidence and inspect any gaps that affect
 the requested rules. Use `--json` for structured findings and `--apply` for

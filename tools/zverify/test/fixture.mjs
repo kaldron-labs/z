@@ -26,7 +26,7 @@ export function fixture(t) {
       return result.stdout.trim();
     },
     check(args = [], env = {}) {
-      return verify(process.execPath, [join(project, 'cli.mjs'), 'check', '--root', root, ...args],
+      return verify(process.execPath, [join(project, 'cli.mjs'), '--root', root, ...args],
         { env });
     }
   };

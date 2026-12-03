@@ -39,5 +39,5 @@ Resolve the numbered open questions with the user; retain their numbers and reco
 - propagate to all dependents
 - do not retain legacy compatibility
 
-Run `scripts/zverify check PATH_TO_DOCUMENT` on the plan or requirements
+Run `scripts/zverify PATH_TO_DOCUMENT` on the plan or requirements
 document before handing it back. On native Windows use `scripts/zverify.cmd`.
