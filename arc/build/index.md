@@ -14,3 +14,4 @@
 - [011 · clang rebuild](011_clang_rebuild/index.md) · 2026-11-28
 - [012 · dependency guidance](012_dependency_guidance/index.md) · 2026-11-30
 - [013 · enumerate perl dependencies](013_enumerate_perl_dependencies/index.md) · 2026-11-30
+- [014 · diagnose test runner failures](014_test_runner_failures/index.md) · 2026-12-03

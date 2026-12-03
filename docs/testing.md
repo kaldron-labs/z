@@ -176,11 +176,23 @@ the software fixture. Use physical NICs for hardware comparisons.
 The Make test targets run CTest. Its TAP runner defaults `Z_LOGDIR` to the
 build tree's `logs` directory and gives each test a separate working and
 temporary directory inside it. The runner removes that directory on success
-and prints its path on failure.
+or a whole-test skip. On failure it prints the retained path. The directory
+contains the staged files, any TAP archived in `tap/`, and, when zprove ran,
+its `zprove.stdout` and `zprove.stderr`. The same output goes to CTest.
 
-To verify this behavior locally on Linux or Windows, run
-`node packaging/tests/test-residue.mjs PATH_TO_ZPROVE_JS`. The check includes
-relative outputs from a child process and tests both success and failure.
+| Runner exit | Meaning |
+| ---: | --- |
+| 0 | The test passed. Individual assertions may have skipped. |
+| 1 | zprove reported a test failure, such as a failed assertion, invalid TAP, bailout, nonzero program exit, or signal. |
+| 2 | The harness failed during setup, execution, or cleanup, or zprove failed without a recognized test verdict. |
+| 77 | A required environment variable was absent or the program emitted a successful whole-test skip. |
+
+CTest treats exits 1 and 2 as failures. Its test output includes the runner's
+diagnosis and, where available, the original assertion, parse error, process
+status, or setup error. A setup error can occur before a working directory exists.
+
+To exercise these outcomes and check artifact placement on Linux or Windows, run
+`node packaging/tests/test-residue.mjs PATH_TO_ZPROVE_JS`.
 
 Set `Z_LOGDIR` to select an explicit artifact directory. Use an absolute
 path with CTest, or a path relative to the source root with Make. For direct
