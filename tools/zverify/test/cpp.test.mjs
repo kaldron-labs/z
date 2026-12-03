@@ -60,7 +60,7 @@ test('resolved constexpr span follows external aliases and deduction', t => {
     'constexpr Alias a{};', 'constexpr auto b = a;', 'constexpr ZuCSpan c{};',
     'constexpr ZuSpan<int> d{};', 'ZuBSpan ordinary{};'
   ].join('\n'));
-  const args = ['--path', source];
+  const args = [source];
   const result = f.check(args);
   assert.deepEqual(rules(result), Array(4).fill('constexpr_span'));
   assert.ok(result.findings[0].related.some(site => site.file === alias && site.line === 6),
@@ -191,7 +191,7 @@ test('a selected header follows a friend use into another translation unit', t =
   f.write('zb/src/ZbFriend.cc', [
     '#include <zof/ZaOwner.hh>', 'int reach(ZaOwner &owner) { return owner.m_value; }'
   ].join('\n'));
-  const report = f.check(['--path', header]);
+  const report = f.check([header]);
   assert.deepEqual(rules(report), ['friend_member_access'], report.stderr);
   assert.equal(report.findings[0].location.file, 'zb/src/ZbFriend.cc');
   assert.equal(report.findings[0].related[0].file, header);

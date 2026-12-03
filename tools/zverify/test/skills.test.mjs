@@ -10,7 +10,7 @@ test('entry points, YAML, directory names, and discovery through cyclic routes',
   f.write('skills/other/SKILL.md', '---\nname: [unterminated\n---\n# Other\n');
   f.write('skills/empty/references/rules.md', '# Rules\n');
   f.write('skills/README.md', '[Other](other/SKILL.md)\n');
-  const broken = f.check(['--path', 'skills']);
+  const broken = f.check(['skills']);
   assert.deepEqual(new Set(rules(broken)), new Set([
     'skill_directory_name', 'reference_reachability', 'skill_entry_file', 'skill_frontmatter', 'workflow_reachability'
   ]));
@@ -20,7 +20,7 @@ test('entry points, YAML, directory names, and discovery through cyclic routes',
     '[Cycle](../z-skills/SKILL.md) [Rules](references/rules.md)'));
   f.write('skills/other/SKILL.md', skill('other'));
   f.write('skills/empty/SKILL.md', skill('empty', '[Rules](references/rules.md)'));
-  assert.equal(f.check(['--path', 'skills']).status, 0);
+  assert.equal(f.check(['skills']).status, 0);
 });
 
 test('incoming route can change independently of selected workflow', t => {
@@ -28,7 +28,7 @@ test('incoming route can change independently of selected workflow', t => {
   f.write('skills/z-skills/SKILL.md', skill('z-skills', '[Route](../bridge/SKILL.md)'));
   f.write('skills/bridge/SKILL.md', skill('bridge', '[Audit](../audit/SKILL.md)'));
   f.write('skills/audit/SKILL.md', skill('audit'));
-  const args = ['--path', 'skills/audit/SKILL.md'];
+  const args = ['skills/audit/SKILL.md'];
   assert.equal(f.check(args).status, 0);
   f.write('skills/bridge/SKILL.md', skill('bridge'));
   assert.deepEqual(rules(f.check(args)), ['workflow_reachability']);
@@ -49,7 +49,7 @@ test('HTML directives share one state across skill and documentation checks', t 
   ].join('\n')));
   writeEntry();
   f.write('skills/audit/references/ref.md', '[Visible](absent.md)\n');
-  assert.deepEqual(rules(f.check(['--path', 'skills'])), ['local_link_target']);
+  assert.deepEqual(rules(f.check(['skills'])), ['local_link_target']);
   writeEntry('<!-- zverify(enable: progressive_disclosure) -->');
-  assert.deepEqual(rules(f.check(['--path', 'skills'])), ['progressive_disclosure', 'local_link_target']);
+  assert.deepEqual(rules(f.check(['skills'])), ['progressive_disclosure', 'local_link_target']);
 });

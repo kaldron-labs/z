@@ -43,5 +43,5 @@ test('collision reaches its other path beyond an explicit filename', t => {
   const f = fixture(t);
   f.write('za/src/ZaFile.cc', '\n');
   f.write('za/src/Zafile.cc', '\n');
-  assert.deepEqual(rules(f.check(['--path', 'za/src/ZaFile.cc'])), ['filename_collision']);
+  assert.deepEqual(rules(f.check(['za/src/ZaFile.cc'])), ['filename_collision']);
 });

@@ -7,6 +7,8 @@ Clang analysis with documentation links, archive navigation and skill
 discovery. Directives apply at their authored source locations across all
 three groups. An eligible header-guard comment repair is available with
 `--apply`. Framework tests continue through the existing test commands.
+Pass target paths directly after `check`, including paths selected by shell
+globs.
 
 [Contributor provisioning](../../../docs/dependencies.md#repository-verification)
 installs the verifier and host analysis tools. Native Windows configuration

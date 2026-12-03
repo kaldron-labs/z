@@ -25,7 +25,7 @@ for (const manager of ['npm', 'pnpm']) {
     assert.equal(result.status, 0, result.stderr);
     const launcher = join(f.root, 'scripts', windows ? 'zverify.cmd' : 'zverify');
     assert.ok(existsSync(launcher));
-    const args = ['check', '--path', 'docs/example.md'];
+    const args = ['check', 'docs/example.md'];
     const report = windows ?
       verify('cmd.exe', ['/d', '/c', '%ZVERIFY_TEST_LAUNCHER%', ...args],
         { cwd: repository, env: { ZVERIFY_TEST_LAUNCHER: `"${launcher}"` } }) :

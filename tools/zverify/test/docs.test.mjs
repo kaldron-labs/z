@@ -13,7 +13,7 @@ test('Markdown resolves reference links, images, GFM slugs and authored HTML', t
   ].join('\n'));
   f.write('docs/img space.png', '');
   f.write('docs/target.md', '# Heading\n\n## Repeat\n\n## Repeat\n\n<a id="manual"></a>\n');
-  const args = ['--path', 'docs/ref.md'];
+  const args = ['docs/ref.md'];
   const result = f.check(args, { ZVERIFY_CLANG: 'unavailable-clang' });
   assert.equal(result.status, 0, result.stderr);
   assert.ok(!existsSync(join(f.root, '.zverify')));
@@ -37,7 +37,7 @@ test('renames and heading edits check unchanged incoming links', t => {
   renameSync(target, join(f.root, 'docs/new.md'));
   for (const staged of [false, true]) {
     if (staged) f.git('add', '-A');
-    const renamed = f.check(['--change', base, '--path', 'docs/new.md']);
+    const renamed = f.check(['--change', base, 'docs/new.md']);
     assert.deepEqual(renamed.coverage.removed, ['docs/target.md']);
     assert.deepEqual(rules(renamed), ['local_link_target']);
     assert.equal(renamed.findings[0].location.file, 'docs/ref.md');
@@ -65,12 +65,12 @@ test('archive phase needs a valid name and index navigation', t => {
   f.write('arc/index.md', '[Example](example/index.md)\n');
   f.write('arc/example/index.md', '# Example\n');
   f.write('arc/example/invalid/plan.md', '# Plan\n');
-  const result = f.check(['--path', 'arc/example/invalid']);
+  const result = f.check(['arc/example/invalid']);
   assert.deepEqual(rules(result), ['archive_index_entry', 'archive_index_file', 'archive_phase_name']);
   renameSync(join(f.root, 'arc/example/invalid'), join(f.root, 'arc/example/000_work'));
   f.write('arc/example/index.md', '[Phase](000_work/index.md)\n');
   f.write('arc/example/000_work/index.md', '[Plan](plan.md)\n');
-  assert.equal(f.check(['--path', 'arc']).status, 0);
+  assert.equal(f.check(['arc']).status, 0);
 });
 
 test('archive placement and document roles follow the maintained entry points', t => {

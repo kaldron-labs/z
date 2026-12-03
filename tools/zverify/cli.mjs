@@ -90,19 +90,20 @@ function parameters() {
     allowPositionals: true,
     args: process.argv.slice(2),
     options: {
-      root: { type: 'string' }, path: { type: 'string', multiple: true },
+      root: { type: 'string' },
       module: { type: 'string', multiple: true }, change: { type: 'string' },
       'clang-arg': { type: 'string', multiple: true }, json: { type: 'boolean' },
       apply: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
     }
   });
   if (values.help) return values;
-  if (positionals.length !== 1 || positionals[0] !== 'check')
+  const [command, ...targets] = positionals;
+  if (command !== 'check')
     throw new Error('Expected zverify check. See zverify --help.');
   if (values.change?.startsWith('-') || values.change === '') throw new Error('Expected a Git baseline for --change');
   const root = realpathSync(values.root ?? process.env.ZVERIFY_ROOT ?? process.cwd());
-  const limits = (values.path ?? []).map(path => slash(relative(root, resolve(root, path))));
-  if (limits.some(outside)) throw new Error('--path must be within the checkout');
+  const limits = targets.map(path => slash(relative(root, resolve(root, path))));
+  if (limits.some(outside)) throw new Error('Target paths must be within the checkout');
   const modules = (values.module ?? []).map(module => {
     if (!/^z[a-z0-9_]+$/.test(module) || !statSync(join(root, module), { throwIfNoEntry: false })?.isDirectory())
       throw new Error(`Unknown module: ${module}`);
@@ -284,9 +285,9 @@ function repairs(context, changed) {
 async function main() {
   const options = parameters();
   if (options.help) {
-    console.log('Usage: zverify check [--root CHECKOUT] [--change BASE] [--path PATH] [--module ZMODULE]\n' +
-      '                     [--clang-arg=ARG] [--json] [--apply]\n' +
-      'Paths and modules can be repeated. Paths are relative to the selected checkout.');
+    console.log('Usage: zverify check [--root CHECKOUT] [--change BASE] [--module ZMODULE]\n' +
+      '                     [--clang-arg=ARG] [--json] [--apply] [PATH ...]\n' +
+      'Pass files or directories as target paths. Relative paths use the selected checkout.');
     return;
   }
   const selection = select(options);

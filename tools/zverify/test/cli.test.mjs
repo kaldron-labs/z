@@ -3,6 +3,28 @@ import { chmodSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { baseline, fixture, rules, skill, windows } from './fixture.mjs';
 
+test('positional targets accept file lists and directories within the checkout', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaFirst.cc', 'int first;\n');
+  f.write('za/src/ZaSecond.cc', 'int second;\n');
+  const note = f.write('docs/with spaces.md', '# Notes\n');
+  f.write('docs/selected/nested.md', '# Selected directory\n');
+  f.write('docs/other.md', '[Unselected](missing.md)\n');
+
+  const args = ['za/src/ZaFirst.cc', './za/src/ZaSecond.cc', note, 'docs/selected'];
+  const positional = f.check(args);
+  assert.equal(positional.status, 0, positional.stderr);
+  assert.deepEqual(positional.coverage.selected, [
+    'docs/selected/nested.md', 'docs/with spaces.md', 'za/src/ZaFirst.cc', 'za/src/ZaSecond.cc'
+  ]);
+  const legacy = f.check(['--path', 'docs/selected']);
+  assert.equal(legacy.status, 2);
+  assert.match(legacy.stderr, /Unknown option '--path'/);
+  const outside = f.check(['../outside.md']);
+  assert.equal(outside.status, 2);
+  assert.match(outside.stderr, /Target paths must be within the checkout/);
+});
+
 test('one report spans an ordinary document, source, skill and reference', t => {
   const f = fixture(t);
   f.write('skills/z-skills/SKILL.md', skill('z-skills', '[Audit](../audit/SKILL.md)'));
@@ -29,7 +51,7 @@ test('one report spans an ordinary document, source, skill and reference', t => 
     ['local_link_target', 'skills/audit/references/notes.md', 1, 1],
     ['identifier_length', 'za/src/ZaMixed.cc', 1, 5]
   ]);
-  assert.deepEqual(f.check(['--change', base, '--path', 'tools', '--path', 'scripts']).coverage.selected, []);
+  assert.deepEqual(f.check(['--change', base, 'tools', 'scripts']).coverage.selected, []);
 });
 
 test('text and JSON report tool failure and a proven source violation', t => {

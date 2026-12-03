@@ -197,8 +197,8 @@ report findings for author correction.
 Static check examples use `scripts/zverify` from the checkout root
 (`scripts/zverify.cmd` on native Windows). For example, a module audit runs
 `scripts/zverify check --module zm`. `BASE` is the plan or change baseline. `--change BASE` includes the difference from that baseline through
-the current working tree. A skill can further limit it with repeated `--path`
-arguments so unrelated work stays outside the review. `--module` selects a
+the current working tree. A skill can further limit it by passing target files
+or directories after `check`. `--module` selects a
 full module. Each selected file receives the groups listed below.
 
 | Skill | When and what it runs | Applicable checks or runner |
@@ -209,13 +209,13 @@ full module. Each selected file receives the groups listed below.
 | `implementation` | At a planned slice handoff, use the implementation-audit invocation on the slice and hand the planned suites to `build-and-test`. | C++ source and semantic checks, then existing framework test entry points |
 | `build-and-test` | Run the selected framework suite directly, e.g. `make -C zm/test test` on Linux. | [Existing Make and CTest entry points](../../../docs/testing.md#build-and-run) |
 | `discovery` | Use the existing `global` commands to locate code and references during research. | GNU Global directly |
-| `planning`, `planning-clarification`, `requirements` | Check a plan or requirements document, e.g. `scripts/zverify check --path arc/skills/000_new_environment/plan.md`. | Documentation checker |
+| `planning`, `planning-clarification`, `requirements` | Check a plan or requirements document, e.g. `scripts/zverify check arc/skills/000_new_environment/plan.md`. | Documentation checker |
 | `maintenance` | Run `scripts/zverify check --change BASE` once across the change. | Groups applicable to the changed files |
-| `z-skills` | Authors run `scripts/zverify check --path skills` when editing the routing table or adding a skill. Looking up a workflow only requires reading the index. | Documentation and skill checks during authoring |
+| `z-skills` | Authors run `scripts/zverify check skills` when editing the routing table or adding a skill. Looking up a workflow only requires reading the index. | Documentation and skill checks during authoring |
 
 ### Choose what to inspect
 
-The selector identifies the verification targets. With `--path FILE`, start at
+The selector identifies the verification targets. With `check FILE`, start at
 that file and follow the evidence each applicable rule requires anywhere in
 the checkout, including across module or workflow boundaries. Apply the same
 rule to module and change selections.

@@ -22,5 +22,5 @@ original numbers, and never renumber resolved questions. Carry these records
 forward into the design. Raise highly complex or infeasible requirements with
 their technical reasons so the author can resolve them.
 
-Run `scripts/zverify check --path PATH_TO_DOCUMENT` on the plan or requirements
+Run `scripts/zverify check PATH_TO_DOCUMENT` on the plan or requirements
 document before handing it back. On native Windows use `scripts/zverify.cmd`.

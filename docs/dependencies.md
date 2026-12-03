@@ -384,6 +384,10 @@ node tools/zverify/setup.mjs --scope local
 scripts/zverify check --module zm
 ```
 
+Pass files or directories directly after `check`. In a shell that expands
+globs, run `scripts/zverify check zm/src/*.cc` to select those source files.
+Combine positional targets with `--change BASE` to limit a change review.
+
 Setup uses pnpm when available and npm otherwise. Local package installs live
 under `deps/pnpm/zverify` or `deps/npm/zverify`. System and user scopes install
 the Node package under the current user's package area. Windows setup can

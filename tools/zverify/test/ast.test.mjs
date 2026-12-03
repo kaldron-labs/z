@@ -10,7 +10,7 @@ test('cache tracks sources, transitive dependencies and the explicit analysis co
   f.write('za/src/ZaSecond.cc', 'int n = 0;\n');
   f.write('za/src/ZaOuter.hh', '#include <zof/ZaMacro.hh>\n');
   f.write('zb/src/ZaMacro.hh', '#define NUMBER 7\n');
-  const args = ['--path', 'za/src/ZaFirst.cc', '--path', 'za/src/ZaSecond.cc'];
+  const args = ['za/src/ZaFirst.cc', 'za/src/ZaSecond.cc'];
   const cold = f.check(args);
   assert.equal(cold.status, 0, cold.stderr);
   assert.deepEqual(cold.coverage.ast, { hits: 0, misses: 2 });
