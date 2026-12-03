@@ -13,6 +13,14 @@ reflection metadata, buffers, scheduling and resource tuning, so applications
 can carry data between a NIC, application logic and data storage through
 multiple protocol layers without transiting external libraries or frameworks.
 
+## Agentic accelerated development with Z
+
+Z ships with a verification and alignment layer in [Skills](skills).
+
+## [STL? Boost? Folly? BDE? Rust?](docs/z_stl_boost_folly_bde_rust.md)
+
+See [Z vs STL vs Boost vs Folly vs BDE/NTF vs Rust](docs/z_stl_boost_folly_bde_rust.md)
+
 ## [Install Z](#installation)
 
 ## Platforms and developer resources
@@ -26,21 +34,22 @@ limitations.
 [Build dependencies](docs/dependencies.md) · [Testing and environment setup](docs/testing.md) ·
 [Repository guidance map](AGENTS.md)
 
-Find equivalents for familiar APIs and compare their tradeoffs in the
-[Z, STL, Boost, Folly, BDE/NTF and Rust comparison guide](docs/z_stl_boost_folly_bde_rust.md#contents).
+Find equivalents for familiar APIs and compare their tradeoffs in
+[Z vs STL vs Boost vs Folly vs BDE/NTF vs Rust](docs/z_stl_boost_folly_bde_rust.md).
 
 Agentic software engineering is a game changer: Z reinvents multiple wheels, intentionally, for efficient vertical integration. Built with Codex, Elephant/Goldfish Model and Devlayer.
 
 Development guidance is split by task; start with the map and read the relevant
 documents:
 
+- [Development skills](skills/README.md) for planning, implementation, and review.
 - [Engineering principles](docs/guidelines.md): performance priorities and target systems.
 - [Build and development](docs/build.md): module layout, commands, verification and PR conventions.
 - [C++ rules](docs/cpp.md): language idioms, constraints and portability.
 - [Code style](docs/style.md): header layout, indentation, class shape and naming.
 - [Framework facilities](docs/framework.md): Z types, storage, concurrency and other APIs.
 - [I/O ownership](docs/io.md): Rx/Tx sharding, handoffs, lifetime and teardown.
-- [Audit flags and fixes](docs/audit.md): audit scope, repair procedure and review criteria.
+- [Audit flags and fixes](skills/audit/SKILL.md): audit scope, repair procedure and review criteria.
 
 Individual modules may also provide a `GUIDELINES.md` with library-specific rules.
 
