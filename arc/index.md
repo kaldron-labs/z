@@ -5,6 +5,7 @@ Each module index lists numbered iterations. Dates mark the earliest evidence of
 - [arc](arc/index.md)
 - [build](build/index.md)
 - [repository](repository/index.md)
+- [skills](skills/index.md)
 - [zdash](zdash/index.md)
 - [zdb](zdb/index.md)
 - [zdb_pq](zdb_pq/index.md)
