@@ -202,7 +202,7 @@ stale mbuf flags on refusal/reuse. No software fallback exists inside Zpkt.
 
 Call `txReady(packet)` on the Tx owner before rewriting headers in retained
 backing. It checks the existing submission lease and reserves no capacity.
-Both scalar operations return `Zu::IO::Result`. Compare their results explicitly.
+Both scalar operations return `int`. Compare the result against the I/O status constants.
 
 | Result | `txReady(packet)` | `send(packet, length)` |
 | --- | --- | --- |

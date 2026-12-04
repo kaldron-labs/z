@@ -102,8 +102,8 @@ public:
     memcpy(packet, bytes.data(), bytes.length());
     recv(packet, bytes.length(), burst);
   }
-  Zu::IO::Result txReady(uint8_t *) const override { return ready() ? Zi::OK : Zi::IOError; }
-  Zu::IO::Result send(uint8_t *, unsigned) override {
+  int txReady(uint8_t *) const override { return ready() ? Zi::OK : Zi::IOError; }
+  int send(uint8_t *, unsigned) override {
     return ready() ? Zi::NotReady : Zi::IOError;
   }
   unsigned send(ZuSpan<const Zpkt::TxPacket>) override { return 0; }

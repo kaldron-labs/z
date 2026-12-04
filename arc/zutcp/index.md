@@ -13,3 +13,4 @@
 - [010 · alignment and includes](010_alignment_and_includes/index.md) · 2026-11-26
 - [011 · review pending zutcp diffs](011_review_pending_zutcp_diffs/index.md) · 2026-11-29
 - [012 · openonload](012_openonload/index.md)
+- [013 · integer I/O results](013_integer_io_results/index.md) · 2026-12-04

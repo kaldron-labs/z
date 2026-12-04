@@ -1328,7 +1328,7 @@ bool MxPlugin::sendPacket(
   return true;
 }
 
-Zu::IO::Result MxPlugin::submitPacket(
+int MxPlugin::submitPacket(
   uint8_t *packet, unsigned length, bool control, const Zutcp::TCPLayout *layout, TxRetry *retry)
 {
   ZmAssert_(mx()->invoked(mx()->txThread()));
@@ -1504,7 +1504,7 @@ void MxPlugin::resumeTx()
   m_txResumeQueued = false;
   if (!ready()) { m_txResumeBudget = 0; m_txResumeFailed = false; return; }
   enum { Batch = 64 };
-  auto result = m_txResumeFailed || !m_xdp->ready() ? Zi::IOError : Zi::OK;
+  int result = m_txResumeFailed || !m_xdp->ready() ? Zi::IOError : Zi::OK;
   for (unsigned i = 0; i < Batch && m_txResumeBudget && m_txWait; ++i) {
     --m_txResumeBudget;
     auto cxn = m_txWait;

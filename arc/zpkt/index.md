@@ -12,3 +12,4 @@
 - [009 · mellanox upstream](009_mellanox_upstream/index.md) · 2026-11-26
 - [010 · fix dpdk filename casing](010_fix_dpdk_filename_casing/index.md) · 2026-11-27
 - [011 · review zpkt mlx md](011_review_zpkt_mlx_md/index.md) · 2026-11-27
+- [012 · integer I/O results](012_integer_io_results/index.md) · 2026-12-04

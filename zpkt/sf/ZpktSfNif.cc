@@ -540,7 +540,7 @@ Slot *Nif::txSlot(uint8_t *packet, unsigned length) const
   return slot;
 }
 
-Zu::IO::Result Nif::txReady(uint8_t *packet) const
+int Nif::txReady(uint8_t *packet) const
 {
   if (!ready()) return Zi::IOError;
   auto slot = txSlot(packet);
@@ -548,7 +548,7 @@ Zu::IO::Result Nif::txReady(uint8_t *packet) const
   return slot->leases.load_() & Slot::Submitted ? Zi::NotReady : Zi::OK;
 }
 
-Zu::IO::Result Nif::send(uint8_t *packet, unsigned length)
+int Nif::send(uint8_t *packet, unsigned length)
 {
   if (!ready()) return Zi::IOError;
   auto slot = txSlot(packet, length);

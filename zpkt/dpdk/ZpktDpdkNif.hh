@@ -52,8 +52,8 @@ public:
   bool allocated() const override { return !!m_rxPool; }
   bool ready() const override { return Engine::state() == ZmEngineState::Running && m_active; }
 
-  Zu::IO::Result txReady(uint8_t *) const override;
-  Zu::IO::Result send(uint8_t *, unsigned) override;
+  int txReady(uint8_t *) const override;
+  int send(uint8_t *, unsigned) override;
   unsigned send(ZuSpan<const TxPacket>) override;
   void rx() override;
   unsigned pollTx() override;
@@ -71,7 +71,7 @@ private:
   void quiesceRx(unsigned left);
   void retire();
   void finishStop();
-  Zu::IO::Result prepareTx(uint8_t *, unsigned, Slot *&);
+  int prepareTx(uint8_t *, unsigned, Slot *&);
   static void refuseTx(Slot *);
   unsigned drainTx(unsigned budget);
   void cleanTx();

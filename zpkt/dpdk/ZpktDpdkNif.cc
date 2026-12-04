@@ -559,7 +559,7 @@ void Nif::finishStop()
   Engine::stopped(!failed());
 }
 
-Zu::IO::Result Nif::txReady(uint8_t *packet) const
+int Nif::txReady(uint8_t *packet) const
 {
   if (!ready()) return Zi::IOError;
   auto slot = m_txIndex.find(packet);
@@ -569,7 +569,7 @@ Zu::IO::Result Nif::txReady(uint8_t *packet) const
   return leases & Slot::Submitted ? Zi::NotReady : Zi::OK;
 }
 
-Zu::IO::Result Nif::send(uint8_t *packet, unsigned length)
+int Nif::send(uint8_t *packet, unsigned length)
 {
   if (!ready()) return Zi::IOError;
   Slot *slot;
@@ -607,7 +607,7 @@ unsigned Nif::send(ZuSpan<const TxPacket> packets)
   return accepted;
 }
 
-ZuInline Zu::IO::Result Nif::prepareTx(uint8_t *packet, unsigned length, Slot *&slot)
+ZuInline int Nif::prepareTx(uint8_t *packet, unsigned length, Slot *&slot)
 {
   slot = m_txIndex.find(packet);
   ZmAssert_(slot);

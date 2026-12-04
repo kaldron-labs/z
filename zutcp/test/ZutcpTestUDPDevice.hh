@@ -79,14 +79,14 @@ friend inline ZuStringT<"Zutcp.UDPTest.Device"> ZmHeapID(Device *);
     return pool;
   }
   bool ready() const override { return !down && Xdp::ready(); }
-  Zu::IO::Result txReady(uint8_t *p) const override {
+  int txReady(uint8_t *p) const override {
     if (!ready()) return Zi::IOError;
     Pool::Guard guard(pool->lock);
     auto &s = pool->slot(p);
     ZmAssert_(s.caller);
     return s.device ? Zi::NotReady : Zi::OK;
   }
-  Zu::IO::Result send(uint8_t *p, unsigned n) override {
+  int send(uint8_t *p, unsigned n) override {
     ++calls;
     if (!ready()) return Zi::IOError;
     Pool::Guard guard(pool->lock);

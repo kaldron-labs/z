@@ -47,8 +47,8 @@ public:
 
   void rx() override;
   void wake() override;
-  Zu::IO::Result txReady(uint8_t *) const override;
-  Zu::IO::Result send(uint8_t *, unsigned) override;
+  int txReady(uint8_t *) const override;
+  int send(uint8_t *, unsigned) override;
   unsigned send(ZuSpan<const TxPacket>) override;
   unsigned pollTx() override;
   void status() override;
@@ -84,7 +84,7 @@ private:
   unsigned receive();
   unsigned rxLength(unsigned i) const;
   Slot *txSlot(uint8_t *) const;
-  unsigned send(ZuSpan<const TxPacket>, Zu::IO::Result &);
+  unsigned send(ZuSpan<const TxPacket>, int &);
   uint64_t sampleDrops() const; // caller holds m_observe
 
   struct RxSlot {

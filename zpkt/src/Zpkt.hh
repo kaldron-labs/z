@@ -131,10 +131,10 @@ public:
 
   // Tx owner: encode only when no prior submission owns this slot. This
   // reserves nothing; encode and send on the same owner without resubmission.
-  virtual Zu::IO::Result txReady(uint8_t *packet) const = 0;
+  virtual int txReady(uint8_t *packet) const = 0;
   // OK acquires the device lease. Keep bytes immutable until retirement.
   // NotReady indicates temporary pressure. IOError indicates terminal failure.
-  virtual Zu::IO::Result send(uint8_t *packet, unsigned length) = 0;
+  virtual int send(uint8_t *packet, unsigned length) = 0;
   // Tx owner: accepts a prefix of at most the multiplexer Tx quantum.
   // Refused entries retain their caller leases and can be resubmitted.
   virtual unsigned send(ZuSpan<const TxPacket>) = 0;

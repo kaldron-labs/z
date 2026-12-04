@@ -149,7 +149,7 @@ struct TCPChecksumTest {
     using ZmHeap<Device>::operator delete;
     using Xdp::Xdp;
     void advertise(bool enabled) { tcpChksumOffload(enabled); }
-    Zu::IO::Result send(uint8_t *frame, unsigned wire) override {
+    int send(uint8_t *frame, unsigned wire) override {
       ++calls;
       IPView ip;
       TCPView tcp;

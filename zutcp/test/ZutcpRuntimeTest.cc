@@ -161,7 +161,7 @@ friend inline ZuStringT<"Zutcp.Test.RetryDevice"> ZmHeapID(RetryDevice *);
   unsigned pending = 0, completed = 0;
   ZmAtomic<unsigned> down{0};
   bool ready() const override { return !down && Xdp::ready(); }
-  Zu::IO::Result send(uint8_t *, unsigned) override { ++pending; return Zi::OK; }
+  int send(uint8_t *, unsigned) override { ++pending; return Zi::OK; }
   unsigned pollTx() override {
     auto n = completed;
     completed = 0;
@@ -175,8 +175,8 @@ struct RetryCxn : Zutcp::Cxn {
   void abortRx() override { }
   Zutcp::ClosedTupleKey closedKeyRx() const override { return {}; }
   bool established() const override { return true; }
-  void resumeTx(Zu::IO::Result result) override { last = result; ++calls; retry(); }
-  Zu::IO::Result last = Zi::OK;
+  void resumeTx(int result) override { last = result; ++calls; retry(); }
+  int last = Zi::OK;
 };
 
 struct BatchDevice : ZmHeap<BatchDevice>, ZutcpTest::Xdp {
@@ -211,7 +211,7 @@ friend inline ZuStringT<"Zutcp.Test.BatchDevice"> ZmHeapID(BatchDevice *);
     for (auto byte : tcp.payload) exact &= byte == uint8_t(nextByte >> 3);
     nextByte += 8;
   }
-  Zu::IO::Result send(uint8_t *packet, unsigned length) override {
+  int send(uint8_t *packet, unsigned length) override {
     if (checkScalar) check({packet, length});
     ++pending;
     return Zi::OK;
@@ -757,7 +757,7 @@ friend inline ZuStringT<"Zutcp.Test.LoopDevice"> ZmHeapID(LoopDevice *);
     ingress = new LoopPool{type, count, size, head, tail, align, true};
     return ingress;
   }
-  Zu::IO::Result send(uint8_t *p, unsigned n) override {
+  int send(uint8_t *p, unsigned n) override {
     ingress->source = p;
     ingress->length = n;
     memcpy(ingress->expected, p, n);

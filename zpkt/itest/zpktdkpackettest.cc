@@ -667,7 +667,7 @@ static void testReturnRace(const Runtime &runtime, unsigned gate, bool pauseProd
   // A second interior pointer into the already claimed slot stops the prefix.
   const Zpkt::TxPacket duplicate[]{{a, 64}, {a + 1, 64}, {b, 64}};
   unsigned prefix = 0;
-  Zu::IO::Result submitted = Zi::IOError;
+  int submitted = Zi::IOError;
   endpoint.onTx([&endpoint, &duplicate, b, &prefix, &submitted] {
     prefix = endpoint.device->send(duplicate);
     submitted = endpoint.device->send(b, 64);

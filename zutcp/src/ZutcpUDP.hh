@@ -53,7 +53,7 @@ public:
   void send(ZiConnection *);
   void close(bool);
   void cancelTx();
-  void resumeTx(Zu::IO::Result) override;
+  void resumeTx(int) override;
 
   void abortRx() override { close(false); }
   ClosedTupleKey closedKeyRx() const override { return {}; }

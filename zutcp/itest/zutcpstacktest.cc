@@ -87,7 +87,7 @@ friend inline ZuStringT<"Zutcp.StackTest.Writer"> ZmHeapID(WriterCxn *);
   ZmFn<bool()> resume;
   bool flushTx() { return resume ? resume() : false; }
   bool recoveryPending() const { return Base::m_txPkts.retransmitPending(); }
-  void resumeTx(Zu::IO::Result result) override {
+  void resumeTx(int result) override {
     resuming = true;
     Base::resumeTx(result);
     resuming = false;

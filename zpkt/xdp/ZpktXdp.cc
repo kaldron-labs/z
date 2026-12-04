@@ -142,8 +142,8 @@ public:
   bool ready() const override {
     return Engine::state() == ZmEngineState::Running && m_ioState == Active;
   }
-  Zu::IO::Result txReady(uint8_t *) const override;
-  Zu::IO::Result send(uint8_t *, unsigned) override;
+  int txReady(uint8_t *) const override;
+  int send(uint8_t *, unsigned) override;
   unsigned send(ZuSpan<const TxPacket>) override;
   void rx() override;
   unsigned pollTx() override { return ready() ? reapTx(mx()->txQuantum()) : 0; }
@@ -237,7 +237,7 @@ public:
 
 private:
   BufPool *txPool(const uint8_t *, unsigned &id) const;
-  Zu::IO::Result admitTx(uint8_t *, unsigned, uint8_t *&, TxSlot *&) const;
+  int admitTx(uint8_t *, unsigned, uint8_t *&, TxSlot *&) const;
   void prepareTx(TxRing &, unsigned, uint8_t *, unsigned, uint8_t *, TxSlot &);
   void publishTx(TxRing &, unsigned);
   void start_() override {
@@ -672,7 +672,7 @@ ZuInline BufPool *Nif::txPool(const uint8_t *packet, unsigned &id) const
   return pool;
 }
 
-Zu::IO::Result Nif::txReady(uint8_t *packet) const
+int Nif::txReady(uint8_t *packet) const
 {
   if (!ready()) return Zi::IOError;
   unsigned id;
@@ -682,7 +682,7 @@ Zu::IO::Result Nif::txReady(uint8_t *packet) const
   return slot.pending ? Zi::NotReady : Zi::OK;
 }
 
-ZuInline Zu::IO::Result Nif::admitTx(
+ZuInline int Nif::admitTx(
   uint8_t *packet, unsigned length, uint8_t *&canonical, TxSlot *&slot) const
 {
   if (!ready()) return Zi::IOError;
@@ -741,7 +741,7 @@ ZuInline void Nif::publishTx(TxRing &ring, unsigned count)
 #endif
 }
 
-Zu::IO::Result Nif::send(uint8_t *packet, unsigned length)
+int Nif::send(uint8_t *packet, unsigned length)
 {
   uint8_t *canonical;
   TxSlot *slot;

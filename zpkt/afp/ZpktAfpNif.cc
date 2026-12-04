@@ -480,27 +480,27 @@ Slot *Nif::txSlot(uint8_t *packet) const
   return slot;
 }
 
-Zu::IO::Result Nif::txReady(uint8_t *packet) const
+int Nif::txReady(uint8_t *packet) const
 {
   if (!ready()) return Zi::IOError;
   return txSlot(packet)->leases.load_() & Slot::Submitted ? Zi::NotReady : Zi::OK;
 }
 
-Zu::IO::Result Nif::send(uint8_t *packet, unsigned length)
+int Nif::send(uint8_t *packet, unsigned length)
 {
   TxPacket frame{packet, length};
-  Zu::IO::Result result = Zi::IOError;
+  int result = Zi::IOError;
   send({&frame, 1}, result);
   return result;
 }
 
 unsigned Nif::send(ZuSpan<const TxPacket> packets)
 {
-  Zu::IO::Result result = Zi::IOError;
+  int result = Zi::IOError;
   return send(packets, result);
 }
 
-unsigned Nif::send(ZuSpan<const TxPacket> packets, Zu::IO::Result &result)
+unsigned Nif::send(ZuSpan<const TxPacket> packets, int &result)
 {
   if (!ready()) return 0;
   unsigned limit = mx()->txQuantum();

@@ -269,7 +269,7 @@ void MxPlugin::UdpCxn::retryTx()
   if (m_parked) resumeTx(m_owner->m_xdp->ready() ? Zi::OK : Zi::IOError);
 }
 
-void MxPlugin::UdpCxn::resumeTx(Zu::IO::Result result)
+void MxPlugin::UdpCxn::resumeTx(int result)
 {
   if (!m_parked) return;
   auto cxn = mxCxn;

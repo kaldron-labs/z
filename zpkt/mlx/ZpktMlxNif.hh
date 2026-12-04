@@ -44,8 +44,8 @@ public:
 
   void rx() override;
   void wake() override;
-  Zu::IO::Result txReady(uint8_t *) const override;
-  Zu::IO::Result send(uint8_t *, unsigned) override;
+  int txReady(uint8_t *) const override;
+  int send(uint8_t *, unsigned) override;
   unsigned send(ZuSpan<const TxPacket>) override;
   unsigned pollTx() override;
   void status() override;

@@ -187,7 +187,7 @@ struct ZutcpAPI Cxn : public ZmPolymorph {
   ~Cxn() override { ZmAssert_(!admission && !txWaitPrev); }
 
   virtual void abortRx() = 0;
-  virtual void resumeTx(Zu::IO::Result) { }
+  virtual void resumeTx(int) { }
   virtual ClosedTupleKey closedKeyRx() const = 0;
   virtual bool established() const = 0;
   virtual const Zutcp_::Listener *listener() const { return nullptr; }
@@ -470,7 +470,7 @@ public:
   ZmRef<PacketBuf> allocPacket(void *owner, ZiIPType::T, bool control = false);
   // Native phase-1 entry: complete contiguous Ethernet packet on mx Tx.
   // Acceptance detaches backing; refusal leaves the buffer unchanged.
-  Zu::IO::Result txReady(uint8_t *packet) const {
+  int txReady(uint8_t *packet) const {
     return ready() ? m_xdp->txReady(packet) : Zi::IOError;
   }
   bool sendPacket(const ZmRef<Zi::IOBuf> &, PacketLease * = nullptr,
@@ -539,7 +539,7 @@ private:
   void resetReply(const TCPHeader &, unsigned, IPPath);
   void replyControl(TCPHeader, IPPath);
 
-  Zu::IO::Result submitPacket(
+  int submitPacket(
     uint8_t *, unsigned,
     bool control, const Zutcp::TCPLayout * = nullptr,
     TxRetry *retry = nullptr);
