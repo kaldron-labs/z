@@ -156,7 +156,10 @@ int main()
     for (double d = INT_MIN; d < INT_MAX - 4201; d += 4200.000420) {
       buf << ZuBoxed(d);
       ZuBox<double> e(buf);
-      // printf("d: %f buf: %.*s e: %f diff: %g, epsilon: %g\n", d, buf.length(), buf.data(), (double)e, (double)e - d, (double)ZuFP<double>::epsilon_(d));
+      // std::cout << "d: " << d << " buf: ";
+      // std::cout.write(buf.data(), buf.length())
+      //   << " e: " << e.val() << " diff: " << e.val() - d
+      //   << ", epsilon: " << ZuFP<double>::epsilon_(d) << '\n';
       CHECK2(ZuBoxed(d).feq(e), e, buf.data());
       buf.null();
     }
