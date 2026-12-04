@@ -14,3 +14,4 @@
 - [011 · constructibility helper name](011_constructibility_helper_name/index.md) · 2026-12-04
 - [012 · remaining verifier findings](012_remaining_verifier_findings/index.md) · 2026-12-04
 - [013 · literal initializers and repeated reads](013_repeated_read_literals/index.md) · 2026-12-04
+- [014 · test struct field order](014_test_struct_field_order/index.md) · 2026-12-04

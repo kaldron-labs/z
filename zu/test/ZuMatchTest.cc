@@ -50,8 +50,9 @@ namespace Foo {
   struct B {
     int i = 42;
     const char *j_ = "hello";
-    const char *j() const { return j_; }
     double k = 42.0;
+
+    const char *j() const { return j_; }
   };
 
   ZuStruct((B, JSON),

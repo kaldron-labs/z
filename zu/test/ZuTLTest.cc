@@ -67,9 +67,10 @@ ZuAssert((ZuTLConverts<ConvertFrom, ConvertTo>{}));
 ZuAssert((ZuTLConstructs<ConvertFrom, ConvertTo>{}));
 
 struct X {
+  int i = 42, j = 43, k = 44;
+
   X() = default;
   X(int j_, int k_) : j{j_}, k{k_} { }
-  int i = 42, j = 43, k = 44;
 };
 
 int main(int argc, char **argv)

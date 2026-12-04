@@ -12,6 +12,13 @@
 using namespace ZuTestUtil;
 
 struct Obj {
+  int v;
+
+  static int ctor;
+  static int copy;
+  static int move;
+  static int dtor;
+
   Obj() : v{-1} { ++ctor; }
   Obj(int i) : v{i} { ++ctor; }
   Obj(const Obj &o) : v{o.v} { ++copy; }
@@ -19,13 +26,6 @@ struct Obj {
   Obj &operator =(const Obj &) = default;
   Obj &operator =(Obj &&) = default;
   ~Obj() { ++dtor; }
-
-  int v;
-
-  static int ctor;
-  static int copy;
-  static int move;
-  static int dtor;
 };
 
 int Obj::ctor = 0;

@@ -41,13 +41,14 @@ counter(copy_assigned)
 counter(destroyed)
 
 struct A {
+  int i = 42;
+
   A() { constructed(); }
   A(const A &a) : i{a.i} { copied(); }
   A &operator =(const A &a) { i = a.i; copy_assigned(); return *this; }
   A(A &&a) : i{a.i} { a.i = 0; moved(); }
   A &operator =(A &&a) { i = a.i; a.i = 0; move_assigned(); return *this; }
   ~A() { destroyed(); }
-  int i = 42;
 };
 A &&bar(A &&);
 

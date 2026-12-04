@@ -44,22 +44,23 @@ void test() {
 #define TEST(T) TEST_(T, ZuPP_Eval(ZuPP_Defer(ZuPP_Q)(T)))
 
 struct S {
-  S() { m_data[0] = 0; }
-  S(const S &s) { strcpy(m_data, s.m_data); }
+  char data[32];
+
+  S() { data[0] = 0; }
+  S(const S &s) { strcpy(data, s.data); }
   S &operator =(const S &s)
-    { if (this != &s) strcpy(m_data, s.m_data); return *this; }
-  S(const char *s) { strcpy(m_data, s); }
-  S &operator =(const char *s) { strcpy(m_data, s); return *this; }
-  operator char *() { return m_data; }
-  operator const char *() const { return m_data; }
+    { if (this != &s) strcpy(data, s.data); return *this; }
+  S(const char *s) { strcpy(data, s); }
+  S &operator =(const char *s) { strcpy(data, s); return *this; }
+  operator char *() { return data; }
+  operator const char *() const { return data; }
   friend inline bool operator ==(const S &l, const S &r) {
-    return !strcmp(l.m_data, r.m_data);
+    return !strcmp(l.data, r.data);
   }
   friend inline int operator <=>(const S &l, const S &r) {
-    return strcmp(l.m_data, r.m_data);
+    return strcmp(l.data, r.data);
   }
-  bool operator !() const { return !m_data[0]; }
-  char m_data[32];
+  bool operator !() const { return !data[0]; }
 };
 
 template <typename T1, typename T2>
@@ -503,6 +504,8 @@ int main(int argc, char **argv)
 
   {
     struct A {
+      int i;
+
       A() : i{0} { }
       A(int i_) : i{i_} { }
       A(const A &) = default;
@@ -514,7 +517,6 @@ int main(int argc, char **argv)
       int cmp(const A &r) const { return ZuCmp<int>::cmp(i, r.i); }
       int operator <=>(const A &r) const { return cmp(r); }
       bool operator !() const { return !i; }
-      int i;
     };
     struct B : public A {
       using A::A;

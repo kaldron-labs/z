@@ -43,6 +43,8 @@ static unsigned copied = 0;
 static unsigned moved = 0;
 
 struct A {
+  int i;
+
   A() : i(0) { }
   A(int i_) : i(i_) { }
   A(const A &a) : i(a.i) { ++copied; }
@@ -55,8 +57,6 @@ struct A {
 
   struct Traits : public ZuBaseTraits<A> { };
   friend Traits ZuTraitsType(A *);
-
-  int i;
 };
 
 inline bool operator ==(const A &l, const A &r) { return l.i == r.i; }
