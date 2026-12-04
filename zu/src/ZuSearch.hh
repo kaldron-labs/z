@@ -96,7 +96,8 @@ inline uint64_t ZuInterSearch(uint64_t n, Cmp cmp) {
       if (!p) p = 1;
     }
     double m = cmp(o + p);
-    // std::cout << "l=" << l << " r=" << r << " p=" << p << " o=" << o << " n=" << n << " cmp(" << (o + p) << ")=" << m << "\n";
+    // std::cout << "l=" << l << " r=" << r << " p=" << p << " o=" << o << " n=" << n
+    //   << " cmp(" << (o + p) << ")=" << m << "\n";
     if (m <= 0) {
       n = p + 1;
       r = m;

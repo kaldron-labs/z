@@ -116,7 +116,8 @@ int main()
   ZuCheck(((ZuCArray<32>{} << ZuFixed{ZuDecimal("-12.34")}) == "-12.34"));
   ZuCheck(((ZuCArray<32>{} << ZuFixed{ZuDecimal("0")}) == "0"));
   ZuCheck(((ZuCArray<32>{} << ZuFixed{ZuDecimal("1")}) == "1"));
-  ZuCheck(((ZuCArray<48>{} << ZuFixed{ZuDecimal(".000000000000000001")}) == "0.000000000000000001"));
+  ZuCheck(((ZuCArray<48>{} << ZuFixed{ZuDecimal(".000000000000000001")}) ==
+    "0.000000000000000001"));
   ZuCheck(((ZuCArray<48>{} << ZuFixed{ZuDecimal("999999999999999999")}) == "999999999999999999"));
 
   {

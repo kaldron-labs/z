@@ -26,9 +26,11 @@ void testRoundTripAndDecimal()
   ZuDateTimeFmt::CSV fmt;
   ZuCHECK((ZuCArray<48>{} << ZuDateTime{ZuTime{ZuDecimal{1}}}.fmt(fmt)) == "1970/01/01 00:00:01");
   log(ZuCArray<48>{} << ZuDateTime{ZuTime{ZuDecimal{-1}}}.fmt(fmt));
-  ZuCHECK((ZuCArray<48>{} << ZuDateTime{ZuTime{ZuDecimal{-1}}}.fmt(fmt)) == "1969/12/31 23:59:59");
+  ZuCHECK((ZuCArray<48>{} << ZuDateTime{ZuTime{ZuDecimal{-1}}}.fmt(fmt)) ==
+    "1969/12/31 23:59:59");
   log(ZuCArray<48>{} << ZuDateTime{ZuTime{ZuDecimal{"-1.01"}}}.fmt(fmt));
-  ZuCHECK((ZuCArray<48>{} << ZuDateTime{ZuTime{ZuDecimal{"-1.01"}}}.fmt(fmt)) == "1969/12/31 23:59:58.99");
+  ZuCHECK((ZuCArray<48>{} << ZuDateTime{ZuTime{ZuDecimal{"-1.01"}}}.fmt(fmt)) ==
+    "1969/12/31 23:59:58.99");
   ZuCHECK((ZuTime{ZuDecimal{1}} - ZuTime{ZuDecimal{1}}).as_decimal() == ZuDecimal{0});
 
   ZuTime t{ZuDecimal{"12345.678901234"}};
@@ -103,16 +105,21 @@ void testFIXPrecision()
   ZuDateTimeFmt::FIX<6> micros;
   ZuDateTimeFmt::FIX<9> nanos;
   ZuDateTimeFmt::FIX<0> seconds;
-  ZuCheck((ZuCArray<sizeof("20261026-12:34:56.123456789")>{} << dt.fmt(millis)) == "20261026-12:34:56.123");
-  ZuCheck((ZuCArray<sizeof("20261026-12:34:56.123456789")>{} << dt.fmt(micros)) == "20261026-12:34:56.123456");
-  ZuCheck((ZuCArray<sizeof("20261026-12:34:56.123456789")>{} << dt.fmt(nanos)) == "20261026-12:34:56.123456789");
-  ZuCheck((ZuCArray<sizeof("20261026-12:34:56.123456789")>{} << dt.fmt(seconds)) == "20261026-12:34:56");
+  ZuCheck((ZuCArray<sizeof("20261026-12:34:56.123456789")>{} << dt.fmt(millis)) ==
+    "20261026-12:34:56.123");
+  ZuCheck((ZuCArray<sizeof("20261026-12:34:56.123456789")>{} << dt.fmt(micros)) ==
+    "20261026-12:34:56.123456");
+  ZuCheck((ZuCArray<sizeof("20261026-12:34:56.123456789")>{} << dt.fmt(nanos)) ==
+    "20261026-12:34:56.123456789");
+  ZuCheck((ZuCArray<sizeof("20261026-12:34:56.123456789")>{} << dt.fmt(seconds)) ==
+    "20261026-12:34:56");
   ZuCheck((ZuCArray<sizeof("123")>{} << ZuBox<unsigned>{123456789}.
     fmt<ZuFmt::Frac<9, 3, '0'>>()) == "123");
   ZuCheck((ZuCArray<sizeof("123")>{} << ZuBox<int>{-123456789}.
     fmt<ZuFmt::Frac<9, 3, '0'>>()) == "123");
   ZuDateTime zero{ZuDateTimeScan::FIX{}, "20261026-12:34:56"};
-  ZuCheck((ZuCArray<sizeof("20261026-12:34:56.123456789")>{} << zero.fmt(millis)) == "20261026-12:34:56.000");
+  ZuCheck((ZuCArray<sizeof("20261026-12:34:56.123456789")>{} << zero.fmt(millis)) ==
+    "20261026-12:34:56.000");
 }
 
 int main(int argc, char **argv)

@@ -28,11 +28,13 @@ void search_noexcept(uint64_t *array, int n, uint64_t target, unsigned l)
     // std::cout << "last=" << array[n - 1] << '\n';
     r = ZuInterSearch<true>(n, [array, target](unsigned j) {
       return double(target) - double(array[j]);
-      // std::cout << "j=" << j << " array[j]=" << array[j] << " target=" << target << " d=" << ZuBoxed(d) << '\n';
+      // std::cout << "j=" << j << " array[j]=" << array[j]
+      //   << " target=" << target << " d=" << ZuBoxed(d) << '\n';
     });
   }
   r = ZuSearchPos(r);
-  std::cout << "result=" << r << " array[r]=" << array[r] << " array[r - 1]=" << array[r - 1] << '\n';
+  std::cout << "result=" << r << " array[r]=" << array[r]
+    << " array[r - 1]=" << array[r - 1] << '\n';
 }
 
 struct OutOfBounds { };
@@ -48,11 +50,13 @@ void search_except(uint64_t *array, int n, uint64_t target, unsigned l)
     r = ZuInterSearch<true>(n, [array, target](unsigned j) {
       if (j >= 1000) throw OutOfBounds{};
       return double(target) - double(array[j]);
-      // std::cout << "j=" << j << " array[j]=" << array[j] << " target=" << target << " d=" << ZuBoxed(d) << '\n';
+      // std::cout << "j=" << j << " array[j]=" << array[j]
+      //   << " target=" << target << " d=" << ZuBoxed(d) << '\n';
     });
   }
   r = ZuSearchPos(r);
-  std::cout << "result=" << r << " array[r]=" << array[r] << " array[r - 1]=" << array[r - 1] << '\n';
+  std::cout << "result=" << r << " array[r]=" << array[r]
+    << " array[r - 1]=" << array[r - 1] << '\n';
 }
 
 void usage()

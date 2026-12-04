@@ -16,3 +16,4 @@
 - [013 · literal initializers and repeated reads](013_repeated_read_literals/index.md) · 2026-12-04
 - [014 · test struct field order](014_test_struct_field_order/index.md) · 2026-12-04
 - [015 · comparison dispatch simplification](015_comparison_dispatch/index.md) · 2026-12-04
+- [016 · line-width cleanup](016_line_width/index.md) · 2026-12-04

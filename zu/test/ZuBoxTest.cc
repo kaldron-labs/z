@@ -85,7 +85,9 @@ template <class Fmt, typename S>
 void test_std_string2(const char *type, const S &s, const char *s_)
 {
   ZuTestScope(test_std_string2);
-  log("type=", type, " Width_=", unsigned(Fmt::Width_), " Comma_=", unsigned(Fmt::Comma_), " s=", ZuCSpan(ZuTraits<S>::data(s), ZuTraits<S>::length(s)), " s_=", s_);
+  log(
+    "type=", type, " Width_=", unsigned(Fmt::Width_), " Comma_=", unsigned(Fmt::Comma_),
+    " s=", ZuCSpan(ZuTraits<S>::data(s), ZuTraits<S>::length(s)), " s_=", s_);
   ZuCHECK(!strcmp(s.c_str(), s_), s.c_str(), s_);
 }
 
@@ -105,7 +107,9 @@ void test_std_stream2(const char *type, S &s, const char *s_)
   ZuTestScope(test_std_stream2);
   char buf[64];
   buf[s.rdbuf()->sgetn(buf, 63)] = 0;
-  log("type=", type, " Width_=", unsigned(Fmt::Width_), " Comma_=", unsigned(Fmt::Comma_), " buf=", buf, " s_=", s_);
+  log(
+    "type=", type, " Width_=", unsigned(Fmt::Width_), " Comma_=", unsigned(Fmt::Comma_),
+    " buf=", buf, " s_=", s_);
   ZuCHECK(!strcmp(buf, s_), buf, s_);
 }
 
@@ -144,7 +148,10 @@ void test(const char *type, T v, const char *s)
   ZuCHECK(i > (v - 1), i, v);
   ZuVFmt vfmt = VFmt<Fmt, ZuBox<T> >::_();
   char buf[64], buf2[64];
-  log("strlen(s)=", strlen(s), " i.fmt<Fmt>().length()=", i.template fmt<Fmt>().length(), " i.vfmt(vfmt).length()=", i.vfmt(vfmt).length());
+  log(
+    "strlen(s)=", strlen(s),
+    " i.fmt<Fmt>().length()=", i.template fmt<Fmt>().length(),
+    " i.vfmt(vfmt).length()=", i.vfmt(vfmt).length());
   ZuCHECK(i.template fmt<Fmt>().length() >= strlen(s), i, s);
   ZuCHECK(i.vfmt(vfmt).length() >= strlen(s), i, s);
   buf[i.template fmt<Fmt>().print(buf)] = 0;
@@ -179,7 +186,9 @@ void testf(const char *type, T v, const char *s, T d = (T)0)
   g.scan(buf, strlen(buf));
   h.scan(buf2, strlen(buf2));
   T i = (T)strtod(buf, 0);
-  log(std::fixed, std::setprecision(12), "f=", double(f), " g=", double(g), " h=", double(h), " i=", double(i), " d=", double(d));
+  log(
+    std::fixed, std::setprecision(12),
+    "f=", double(f), " g=", double(g), " h=", double(h), " i=", double(i), " d=", double(d));
   ZuCHECK((f > g) ? ((f - g) <= d) : ((g - f) <= d), f, g);
 }
 
@@ -337,7 +346,9 @@ int main(int argc, char **argv)
   ZuTestCall((testf<float, ZuFmt::FP<-3>>), "float", -.42F, "-0.42");
   ZuTestCall((testf<float, ZuFmt::FP<-3>>), "float", 100.0001F, "100", 100.0001F - 100.0F);
   ZuTestCall((testf<float, ZuFmt::FP<-3>>), "float", 1100.101F, "1,100.101");
-  ZuTestCall((testf<float, ZuFmt::FP<3, '0'>>), "float", 100.0001F, "100.000", 100.0001F - 100.0F);
+  ZuTestCall(
+    (testf<float, ZuFmt::FP<3, '0'>>), "float",
+    100.0001F, "100.000", 100.0001F - 100.0F);
   ZuTestCall((testf<float, ZuFmt::FP<3, '0'>>), "float", 1100.101F, "1,100.101");
   ZuTestCall((testf<float, ZuFmt::FP<>>), "float", 100.0001F, "100.0001");
   ZuTestCall((testf<float, ZuFmt::FP<>>), "float", 1100.101F, "1,100.101");
@@ -361,42 +372,77 @@ int main(int argc, char **argv)
   ZuTestCall((testf<double, ZuFmt::FP<-2>>), "double", -.42, "-0.42");
   ZuTestCall((testf<double, ZuFmt::FP<-3>>), "double", -.42, "-0.42");
   ZuTestCall((testf<double, ZuFmt::FP<-6>>), "double", 100.0000001, "100", 100.0000001 - 100.0);
-  ZuTestCall((testf<double, ZuFmt::FP<-6>>), "double", 1100.1000001, "1,100.1", 1100.1000001 - 1100.1);
-  ZuTestCall((testf<double, ZuFmt::FP<6, '0'>>), "double", 100.0000001, "100.000000", 100.0000001 - 100.0);
-  ZuTestCall((testf<double, ZuFmt::FP<6, '0'>>), "double", 1100.1000001, "1,100.100000", 1100.1000001 - 1100.1);
+  ZuTestCall(
+    (testf<double, ZuFmt::FP<-6>>), "double",
+    1100.1000001, "1,100.1", 1100.1000001 - 1100.1);
+  ZuTestCall(
+    (testf<double, ZuFmt::FP<6, '0'>>), "double",
+    100.0000001, "100.000000", 100.0000001 - 100.0);
+  ZuTestCall(
+    (testf<double, ZuFmt::FP<6, '0'>>), "double",
+    1100.1000001, "1,100.100000", 1100.1000001 - 1100.1);
   ZuTestCall((testf<double, ZuFmt::FP<>>), "double", 100.0000000000001, "100.0000000000001");
   ZuTestCall((testf<double, ZuFmt::FP<>>), "double", 1100.100000000001, "1,100.100000000001");
-  ZuTestCall((testf<double, ZuFmt::FP<-6>>), "double", 42000100.0000001, "42,000,100", 42000100.0000001 - 42000100.0);
+  ZuTestCall(
+    (testf<double, ZuFmt::FP<-6>>), "double",
+    42000100.0000001, "42,000,100", 42000100.0000001 - 42000100.0);
   ZuTestCall((testf<double, ZuFmt::FP<-2>>), "double", 41.999, "42", 42 - 41.999);
   ZuTestCall((testf<double, ZuFmt::FP<>>), "double", 8.981016216, "8.981016216");
   ZuTestCall((testf<double, ZuFmt::FP<-2>>), "double", 99.999, "100", 100 - 99.999);
   ZuTestCall((testf<double, ZuFmt::FP<>>), "double", 0.437464744, "0.437464744");
-  ZuTestCall((testf<double, ZuFmt::FP<9>>), "double", 12.673215776-12.061490938, "0.611724838", .0000000001);
+  ZuTestCall(
+    (testf<double, ZuFmt::FP<9>>), "double",
+    12.673215776-12.061490938, "0.611724838", .0000000001);
   // 20 SD
   ZuTestCall((testf<long double, ZuFmt::FP<>>), "long double", 0.0L, "0");
   ZuTestCall((testf<long double, ZuFmt::FP<>>), "long double", 42.0L, "42");
   ZuTestCall((testf<long double, ZuFmt::FP<-2>>), "long double", 42.0L, "42");
   ZuTestCall((testf<long double, ZuFmt::FP<-2>>), "long double", 42.004L, "42", 42.004L - 42.0L);
-  ZuTestCall((testf<long double, ZuFmt::FP<-2>>), "long double", 42.006L, "42.01", 42.01L - 42.006L);
-  ZuTestCall((testf<long double, ZuFmt::FP<2, '0'>>), "long double", 42.004L, "42.00", 42.004L - 42.0L);
-  ZuTestCall((testf<long double, ZuFmt::FP<2, '0'>>), "long double", 42.006L, "42.01", 42.01L - 42.006L);
+  ZuTestCall(
+    (testf<long double, ZuFmt::FP<-2>>), "long double",
+    42.006L, "42.01", 42.01L - 42.006L);
+  ZuTestCall(
+    (testf<long double, ZuFmt::FP<2, '0'>>), "long double",
+    42.004L, "42.00", 42.004L - 42.0L);
+  ZuTestCall(
+    (testf<long double, ZuFmt::FP<2, '0'>>), "long double",
+    42.006L, "42.01", 42.01L - 42.006L);
   ZuTestCall((testf<long double, ZuFmt::FP<-2>>), "long double", .42L, "0.42");
   ZuTestCall((testf<long double, ZuFmt::FP<-3>>), "long double", .42L, "0.42");
   ZuTestCall((testf<long double, ZuFmt::FP<>>), "long double", -42.0L, "-42");
   ZuTestCall((testf<long double, ZuFmt::FP<-2>>), "long double", -42.0L, "-42");
-  ZuTestCall((testf<long double, ZuFmt::FP<-2>>), "long double", -42.004L, "-42", 42.004L - 42.0L);
-  ZuTestCall((testf<long double, ZuFmt::FP<-2>>), "long double", -42.006L, "-42.01", 42.01L - 42.006L);
+  ZuTestCall(
+    (testf<long double, ZuFmt::FP<-2>>), "long double",
+    -42.004L, "-42", 42.004L - 42.0L);
+  ZuTestCall(
+    (testf<long double, ZuFmt::FP<-2>>), "long double",
+    -42.006L, "-42.01", 42.01L - 42.006L);
   ZuTestCall((testf<long double, ZuFmt::FP<-2>>), "long double", -.42L, "-0.42");
   ZuTestCall((testf<long double, ZuFmt::FP<-3>>), "long double", -.42L, "-0.42");
-  ZuTestCall((testf<long double, ZuFmt::FP<-6>>), "long double", 100.0000001L, "100", 100.0000001L - 100.0L);
-  ZuTestCall((testf<long double, ZuFmt::FP<-6>>), "long double", 1100.1000001L, "1,100.1", 1100.1000001L - 1100.1L);
-  ZuTestCall((testf<long double, ZuFmt::FP<6, '0'>>), "long double", 100.0000001L, "100.000000", 100.0000001L - 100.0L);
-  ZuTestCall((testf<long double, ZuFmt::FP<6, '0'>>), "long double", 1100.1000001L, "1,100.100000", 1100.1000001L - 1100.1L);
-  ZuTestCall((testf<long double, ZuFmt::FP<>>), "long double", 100.00000000000000001L, "100.00000000000000001");
-  ZuTestCall((testf<long double, ZuFmt::FP<>>), "long double", 1100.100000000001L, "1,100.100000000001");
-  ZuTestCall((testf<long double, ZuFmt::FP<-6>>), "long double", 42000100.0000001L, "42,000,100", 42000100.0000001L - 42000100.0L);
+  ZuTestCall(
+    (testf<long double, ZuFmt::FP<-6>>), "long double",
+    100.0000001L, "100", 100.0000001L - 100.0L);
+  ZuTestCall(
+    (testf<long double, ZuFmt::FP<-6>>), "long double",
+    1100.1000001L, "1,100.1", 1100.1000001L - 1100.1L);
+  ZuTestCall(
+    (testf<long double, ZuFmt::FP<6, '0'>>), "long double",
+    100.0000001L, "100.000000", 100.0000001L - 100.0L);
+  ZuTestCall(
+    (testf<long double, ZuFmt::FP<6, '0'>>), "long double",
+    1100.1000001L, "1,100.100000", 1100.1000001L - 1100.1L);
+  ZuTestCall(
+    (testf<long double, ZuFmt::FP<>>), "long double",
+    100.00000000000000001L, "100.00000000000000001");
+  ZuTestCall(
+    (testf<long double, ZuFmt::FP<>>), "long double",
+    1100.100000000001L, "1,100.100000000001");
+  ZuTestCall(
+    (testf<long double, ZuFmt::FP<-6>>), "long double",
+    42000100.0000001L, "42,000,100", 42000100.0000001L - 42000100.0L);
 
-  //testf<long double, ZuFmt::FP<-1, '\0', ZuFmt::Right<10, '_'> > >("long double", -1100.100000000001L, "____-1,100.100000000001");
+  // testf<long double, ZuFmt::FP<-1, '\0', ZuFmt::Right<10, '_'> > >(
+  //   "long double", -1100.100000000001L, "____-1,100.100000000001");
 
   {
     ZuBox<double> f;
