@@ -326,8 +326,8 @@ including `SKILL.md` and skill references, use an HTML comment (`<!-- ... -->`).
 Strip the delimiters and trim surrounding whitespace. The entire comment body
 must match one directive. Extra prose leaves the state unchanged.
 
-Start each file with all checks enabled and an empty stack. Within `zverify(...)`, execute one or more commands from left to
-right, separated by semicolons. Each command can also appear on its own.
+Start each file with all checks enabled and an empty stack. Within `zverify(...)`, execute one or more state commands from left to
+right, separated by semicolons. Each state command can also appear on its own.
 
 | Command | Effect |
 | --- | --- |
@@ -335,6 +335,7 @@ right, separated by semicolons. Each command can also appear on its own.
 | `pop` | Remove the top saved state and restore it. |
 | `disable: x y z` | Disable the listed checks in the current state. |
 | `enable: x y z` | Enable the listed checks in the current state. |
+| `suppress: x, y` | Suppress the listed checks on the comment's line. |
 
 For example, `zverify(push; pop)` is a no-op. Both the current state and the
 stack are unchanged, even inside an outer scope with disabled checks.
@@ -342,6 +343,10 @@ stack are unchanged, even inside an outer scope with disabled checks.
 For `disable` and `enable`, supply one or more exact check IDs separated by
 spaces. The resulting state applies from the end of the comment, including
 to code following `*/` on the same line.
+
+Put `suppress` in its own single-line comment. Separate check IDs with commas
+or spaces. The directive applies to findings on either side of the comment
+and leaves the current state and stack intact.
 
 ```cpp
 // zverify(disable: line_width)
@@ -353,6 +358,8 @@ to code following `*/` on the same line.
 // The first pop restored the inner snapshot. The second restored the state
 // before the outer push, with only line_width disabled.
 // zverify(enable: line_width)
+enum Result { OK }; // zverify(suppress: named_or_scoped_enum)
+enum Status { Ready }; /* zverify(suppress: named_or_scoped_enum) */
 ```
 
 For example, a skill can include a link to a file created by its workflow:
@@ -361,6 +368,10 @@ For example, a skill can include a link to a file created by its workflow:
 <!-- zverify(push; disable: local_link_target) -->
 Open the [generated report](report.md) after the workflow finishes.
 <!-- zverify(pop) -->
+```
+
+```markdown
+Open the [generated report](report.md). <!-- zverify(suppress: local_link_target) -->
 ```
 
 Extract actual comment tokens from C++ source and actual HTML comments from
