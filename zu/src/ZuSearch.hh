@@ -123,7 +123,7 @@ template <
 inline uint64_t ZuInterSearch(const Array &data, uint64_t n, const T &v)
 {
   return ZuInterSearch<Match>(n,
-    [&data, v](uint64_t i) {
+    [&data, &v](uint64_t i) {
       return double(v) - double(data[i]);
     });
 }
