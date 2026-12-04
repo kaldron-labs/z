@@ -37,7 +37,7 @@ public:
   Bit &operator =(Bit &&) = default;
 
   ZuInline Bit(Bitmap &bitmap_, unsigned i_) noexcept :
-    bitmap{bitmap_}, i{i_} { }
+    m_bitmap{bitmap_}, m_i{i_} { }
 
   bool get() const;
   void set();
@@ -68,8 +68,8 @@ public:
   friend bool ZuUnderType(Bit *);
 
 private:
-  Bitmap	&bitmap;
-  unsigned	i;
+  Bitmap	&m_bitmap;
+  unsigned	m_i;
 };
 
 template <typename Bitmap_>
@@ -450,13 +450,13 @@ struct Bitmap : public Bitmap_<Data<Bits_>> {
 };
 
 template <typename Bitmap>
-ZuInline bool Bit<Bitmap>::get() const { return bitmap.get(i); }
+ZuInline bool Bit<Bitmap>::get() const { return m_bitmap.get(m_i); }
 
 template <typename Bitmap>
-ZuInline void Bit<Bitmap>::set() { bitmap.set(i); }
+ZuInline void Bit<Bitmap>::set() { m_bitmap.set(m_i); }
 
 template <typename Bitmap>
-ZuInline void Bit<Bitmap>::clr() { bitmap.clr(i); }
+ZuInline void Bit<Bitmap>::clr() { m_bitmap.clr(m_i); }
 
 } // ZuBitmap_
 

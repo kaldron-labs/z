@@ -47,6 +47,11 @@ void testCRTPGetSetAndIteration()
   ZuCheck(a[0] == 4);
   ZuCheck(a[1] == 12);
   ZuCheck(a[2] == 8);
+
+  ZuVArray<int> v{raw};
+  v[1] = 7;
+  ZuCheck(v[1] == 7);
+  ZuCheck(a[1] == 14);
 }
 
 void testIteratorArithmetic()

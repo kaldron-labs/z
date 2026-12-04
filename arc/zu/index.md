@@ -10,3 +10,4 @@
 - [007 · Zu zverify audit](007_zverify_audit/index.md) · 2026-12-04
 - [008 · integer sequence generation](008_integer_sequence_generation/index.md) · 2026-12-04
 - [009 · time storage and C API alignment](009_time_storage_alignment/index.md) · 2026-12-04
+- [010 · bitmap and array proxy privacy](010_proxy_privacy/index.md) · 2026-12-04

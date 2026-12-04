@@ -32,7 +32,7 @@ public:
   using U = ZuUnder<R>;
 
   Elem() = delete;
-  Elem(Array &array_, uint64_t i_) : array{array_}, i{i_} { }
+  Elem(Array &array_, uint64_t i_) : m_array{array_}, m_i{i_} { }
   Elem(const Elem &) = default;
   Elem &operator =(const Elem &) = default;
   Elem(Elem &&) = default;
@@ -69,8 +69,8 @@ public:
   friend R ZuUnderType(Elem *);
 
 private:
-  Array		&array;
-  uint64_t	i;
+  Array		&m_array;
+  uint64_t	m_i;
 };
 
 template <typename T, bool Mutable>
@@ -208,6 +208,9 @@ friend Elem;
   iterator end() { return iterator{*this, m_length}; }
 
 private:
+  R get(uint64_t i) const { return (*m_getFn)(m_ptr, i); }
+  void set(uint64_t i, T &&v) { (*SetFn_::m_setFn)(m_ptr, i, ZuMv(v)); }
+
   typedef R (*GetFn)(const void *, uint64_t);
 
   void		*m_ptr = nullptr;
@@ -217,14 +220,14 @@ private:
 
 template <typename Array>
 inline Array::R Elem<Array>::get() const {
-  return (*array.m_getFn)(array.m_ptr, i);
+  return m_array.get(m_i);
 }
 
 template <typename Array>
 template <bool Mutable_, typename>
 inline Elem<Array> &
 Elem<Array>::operator =(Array::T v) {
-  (*array.m_setFn)(array.m_ptr, i, ZuMv(v));
+  m_array.set(m_i, ZuMv(v));
   return *this;
 }
 

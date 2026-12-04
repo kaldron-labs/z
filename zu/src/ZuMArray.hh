@@ -33,7 +33,7 @@ public:
   using U = ZuUnder<T>;
 
   Elem() = delete;
-  Elem(Array &array_, uint64_t i_) : array{array_}, i{i_} { }
+  Elem(Array &array_, uint64_t i_) : m_array{array_}, m_i{i_} { }
   Elem(const Elem &) = default;
   Elem &operator =(const Elem &) = default;
   Elem(Elem &&) = default;
@@ -77,8 +77,8 @@ public:
   ZuInline auto cend() const { return get().cend(); }
 
 private:
-  Array		&array;
-  uint64_t	i;
+  Array		&m_array;
+  uint64_t	m_i;
 };
 
 // CRTP - implementation must conform to the following interface:
@@ -107,8 +107,6 @@ struct Array {
   Underlying	&underlying;	// underlying array
 
   using Elem = ZuMArray_::Elem<Array>;
-
-friend Elem;
 
   ZuInline auto impl() { return static_cast<Impl *>(this); }
   ZuInline auto impl() const { return static_cast<const Impl *>(this); }
@@ -196,14 +194,14 @@ template <typename Array>
 inline Array::R Elem<Array>::get() const noexcept(
   noexcept(ZuDeclVal<const typename Array::Impl &>().get(0)))
 {
-  return array.impl()->get(i);
+  return m_array.impl()->get(m_i);
 }
 
 template <typename Array>
 template <typename _, typename>
 inline Elem<Array> &
 Elem<Array>::operator =(Array::T v) {
-  array.impl()->set(i, ZuMv(v));
+  m_array.impl()->set(m_i, ZuMv(v));
   return *this;
 }
 
