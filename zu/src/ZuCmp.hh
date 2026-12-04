@@ -250,13 +250,11 @@ struct ZuCmp_NullFn<T, decltype(T(ZuDeclVal<const T &>()), void())> :
 template <typename T> struct ZuCmp_NonPrimitive : public ZuCmp_NullFn<T> {
   // prefer cmp() to operator <=>()
 
-  template <typename L, typename R,
-    typename = decltype(void(bool(ZuCmp_Can_cmp<L, R>{})), void(bool(ZuCmp_Can_starship<L, R>{})))>
-  ZuInline static constexpr int
-  cmp(const L &l, const R &r) {
+  template <typename L, typename R>
+  ZuInline static constexpr int cmp(const L &l, const R &r) {
     if constexpr (ZuCmp_Can_cmp<L, R>{}) {
       return l.cmp(r);
-    } else if constexpr (ZuCmp_Can_starship<L, R>{} && !ZuCmp_Can_cmp<L, R>{}) {
+    } else if constexpr (ZuCmp_Can_starship<L, R>{}) {
       auto v = l <=> r;
       return (v > 0) - (v < 0); // bah
     } else {
