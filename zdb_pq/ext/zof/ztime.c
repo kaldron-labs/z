@@ -51,11 +51,10 @@ ztime_out_fn(fix)
 PG_FUNCTION_INFO_V1(ztime_recv);
 Datum ztime_recv(PG_FUNCTION_ARGS) {
   StringInfo buf = (StringInfo)PG_GETARG_POINTER(0);
-  zu_time *v = (zu_time *)palloc(sizeof(zu_time));
+  zu_time *v = (zu_time *)palloc0(sizeof(zu_time));
   pq_copymsgbytes(buf, (char *)v, 12);
-  v->tv_sec = pg_bswap64(v->tv_sec);
-  v->tv_nsec = pg_bswap32(v->tv_nsec);
-  v->_ = 0;
+  v->m_sec = pg_bswap64(v->m_sec);
+  v->m_nsec = pg_bswap32(v->m_nsec);
   PG_RETURN_POINTER(v);
 }
 
@@ -67,8 +66,8 @@ Datum ztime_send(PG_FUNCTION_ARGS) {
   pq_begintypsend(&buf);
   enlargeStringInfo(&buf, 12);
   Assert(buf.len + 12 <= buf.maxlen);
-  v.tv_sec = pg_bswap64(v.tv_sec);
-  v.tv_nsec = pg_bswap32(v.tv_nsec);
+  v.m_sec = pg_bswap64(v.m_sec);
+  v.m_nsec = pg_bswap32(v.m_nsec);
   memcpy((char *)(buf.data + buf.len), &v, 12);
   buf.len += 12;
   PG_RETURN_BYTEA_P(pq_endtypsend(&buf));
@@ -88,7 +87,7 @@ Datum ztime_to_int8(PG_FUNCTION_ARGS) {
 PG_FUNCTION_INFO_V1(ztime_from_int8);
 Datum ztime_from_int8(PG_FUNCTION_ARGS) {
   int64_t i = PG_GETARG_INT64(0);
-  zu_time *v = (zu_time *)palloc(sizeof(zu_time));
+  zu_time *v = (zu_time *)palloc0(sizeof(zu_time));
   zu_decimal d;
   zu_decimal_from_int(&d, i);
   PG_RETURN_POINTER(zu_time_from_decimal(v, &d));
@@ -104,7 +103,7 @@ Datum ztime_to_decimal(PG_FUNCTION_ARGS) {
 PG_FUNCTION_INFO_V1(ztime_from_decimal);
 Datum ztime_from_decimal(PG_FUNCTION_ARGS) {
   const zu_decimal *d = (const zu_decimal *)PG_GETARG_POINTER(0);
-  zu_time *v = (zu_time *)palloc(sizeof(zu_time));
+  zu_time *v = (zu_time *)palloc0(sizeof(zu_time));
   PG_RETURN_POINTER(zu_time_from_decimal(v, d));
 }
 

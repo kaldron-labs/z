@@ -9,3 +9,4 @@
 - [006 · date/time formatter state structs](006_datetime_formatter_structs/index.md) · 2026-12-04
 - [007 · Zu zverify audit](007_zverify_audit/index.md) · 2026-12-04
 - [008 · integer sequence generation](008_integer_sequence_generation/index.md) · 2026-12-04
+- [009 · time storage and C API alignment](009_time_storage_alignment/index.md) · 2026-12-04

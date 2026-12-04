@@ -15,6 +15,7 @@
 #include <zof/zu_time.h>
 
 ZuAssert(sizeof(zu_time) == sizeof(ZuTime));
+ZuAssert(alignof(zu_time) == alignof(ZuTime));
 
 zu_time *zu_time_init(zu_time *v_)
 {

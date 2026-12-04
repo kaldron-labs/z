@@ -33,7 +33,7 @@
 #define ZuTime_FT_Epoch	0x019db1ded53e8000ULL	// 00:00:00 Jan 1 1970
 #endif
 
-class ZuAPI ZuTime {
+class ZuAPI alignas(uint64_t) ZuTime {
   using ldouble = long double;
 
 public:
@@ -42,10 +42,10 @@ public:
   constexpr ZuTime() = default;
 
   constexpr ZuTime(const ZuTime &t) noexcept :
-    tv_sec{t.tv_sec}, tv_nsec{t.tv_nsec} { }
+    m_sec{t.m_sec}, m_nsec{t.m_nsec} { }
   constexpr ZuTime &operator =(const ZuTime &t) noexcept {
     if (this == &t) return *this;
-    tv_sec = t.tv_sec, tv_nsec = t.tv_nsec;
+    m_sec = t.m_sec, m_nsec = t.m_nsec;
     return *this;
   }
 
@@ -62,38 +62,38 @@ public:
   using MatchInt = ZuIfT<IsInt<T>{}, R>;
 
   template <typename T, typename = MatchInt<T>>
-  constexpr ZuTime(T v) noexcept : tv_sec{v}, tv_nsec{0} { }
+  constexpr ZuTime(T v) noexcept : m_sec{v}, m_nsec{0} { }
   constexpr ZuTime(ldouble v) noexcept {
     if (ZuNull(v) ||
 	v >= ldouble(ZuCmp<int64_t>::maximum()) ||
 	v <= ldouble(ZuCmp<int64_t>::minimum())) {
       null();
     } else {
-      tv_sec = v;
-      tv_nsec = (v - ldouble(tv_sec)) * 1000000000;
+      m_sec = v;
+      m_nsec = (v - ldouble(m_sec)) * 1000000000;
     }
   }
   constexpr ZuTime(const ZuDecimal &v) noexcept {
     if (!*v) {
       null();
     } else {
-      tv_sec = v.floor();
-      tv_nsec = v.frac() / 1000000000;
-      if (ZuUnlikely(v < 0 && tv_nsec)) {
-	--tv_sec;
-	tv_nsec = 1000000000 - tv_nsec;
+      m_sec = v.floor();
+      m_nsec = v.frac() / 1000000000;
+      if (ZuUnlikely(v < 0 && m_nsec)) {
+	--m_sec;
+	m_nsec = 1000000000 - m_nsec;
       }
     }
   }
-  constexpr ZuTime(int64_t t, int32_t n) noexcept : tv_sec{t}, tv_nsec{n} { }
+  constexpr ZuTime(int64_t t, int32_t n) noexcept : m_sec{t}, m_nsec{n} { }
 
   constexpr ZuTime(Nano nano) noexcept :
-    tv_sec{int64_t(nano.v / 1000000000)},
-    tv_nsec{int32_t(nano.v % 1000000000)} { }
+    m_sec{int64_t(nano.v / 1000000000)},
+    m_nsec{int32_t(nano.v % 1000000000)} { }
 
 #ifndef _WIN32
   constexpr ZuTime(const timespec &t) noexcept :
-    tv_sec{int64_t(t.tv_sec)}, tv_nsec{int32_t(t.tv_nsec)} { }
+    m_sec{int64_t(t.tv_sec)}, m_nsec{int32_t(t.tv_nsec)} { }
   constexpr ZuTime &operator =(const timespec &t) noexcept {
     if (ZuConstEval())
       ZuNew<ZuTime>(this, t);
@@ -102,7 +102,7 @@ public:
     return *this;
   }
   constexpr ZuTime(const timeval &t) noexcept :
-    tv_sec{int64_t(t.tv_sec)}, tv_nsec{int32_t(t.tv_usec) * 1000} { }
+    m_sec{int64_t(t.tv_sec)}, m_nsec{int32_t(t.tv_usec) * 1000} { }
   constexpr ZuTime &operator =(const timeval &t) noexcept {
     if (ZuConstEval())
       ZuNew<ZuTime>(this, t);
@@ -114,8 +114,8 @@ public:
   constexpr ZuTime(FILETIME f) noexcept {
     auto t = ZuPun<FILETIME, int64_t>(f).out;
     t -= ZuTime_FT_Epoch;
-    tv_sec = t / 10000000;
-    tv_nsec = (t % 10000000) * 100;
+    m_sec = t / 10000000;
+    m_nsec = (t % 10000000) * 100;
   }
   constexpr ZuTime &operator =(FILETIME t) noexcept {
     if (ZuConstEval())
@@ -130,69 +130,69 @@ public:
   ZuTime(const S &s) noexcept { scan(s); }
 
   void null() {
-    tv_sec = ZuCmp<int64_t>::null();
-    tv_nsec = 0;
+    m_sec = ZuCmp<int64_t>::null();
+    m_nsec = 0;
   }
 
-  constexpr int64_t as_time_t() const { return(tv_sec); }
+  constexpr int64_t as_time_t() const { return(m_sec); }
   constexpr ldouble as_fp() const {
     if (ZuUnlikely(!**this)) return ZuCmp<double>::null();
-    return (ldouble(tv_sec) * 1000000000 + tv_nsec) / 1000000000;
+    return (ldouble(m_sec) * 1000000000 + m_nsec) / 1000000000;
   }
   constexpr ZuDecimal as_decimal() const {
     if (ZuUnlikely(!**this)) return {};
     return ZuDecimal{ZuDecimal::Unscaled{
-      (int128_t(tv_sec) * 1000000000 + tv_nsec) * 1000000000}};
+      (int128_t(m_sec) * 1000000000 + m_nsec) * 1000000000}};
   }
 #ifndef _WIN32
   timeval as_timeval() const {
-    return timeval{tv_sec, tv_nsec / 1000};
+    return timeval{m_sec, m_nsec / 1000};
   }
 #else
   FILETIME as_FILETIME() const {
     return ZuPun<int64_t, FILETIME>(
-      int64_t(tv_sec) * 10000000 + tv_nsec / 100 + ZuTime_FT_Epoch).out;
+      int64_t(m_sec) * 10000000 + m_nsec / 100 + ZuTime_FT_Epoch).out;
   }
 #endif
 
   constexpr int64_t millisecs() const {
-    return int64_t(tv_sec) * 1000 + tv_nsec / 1000000;
+    return int64_t(m_sec) * 1000 + m_nsec / 1000000;
   }
   constexpr int64_t microsecs() const {
-    return int64_t(tv_sec) * 1000000 + tv_nsec / 1000;
+    return int64_t(m_sec) * 1000000 + m_nsec / 1000;
   }
   constexpr int128_t nanosecs() const {
-    return int128_t(tv_sec) * 1000000000 + tv_nsec;
+    return int128_t(m_sec) * 1000000000 + m_nsec;
   }
 
   constexpr ZuTime &operator =(int64_t t) noexcept {
-    tv_sec = t;
-    tv_nsec = 0;
+    m_sec = t;
+    m_nsec = 0;
     return *this;
   }
   constexpr ZuTime &operator =(const ZuDecimal &d) noexcept {
-    tv_sec = d.floor();
-    tv_nsec = d.frac() / 1000000000;
+    m_sec = d.floor();
+    m_nsec = d.frac() / 1000000000;
     return *this;
   }
 
   constexpr void normalize() {
-    if (tv_nsec >= 1000000000) {
-      tv_nsec -= 1000000000;
-      if (ZuIntrin::add(tv_sec, 1, &tv_sec)) null();
-    } else if (tv_nsec < 0) {
-      tv_nsec += 1000000000;
-      if (ZuIntrin::sub(tv_sec, 1, &tv_sec))
+    if (m_nsec >= 1000000000) {
+      m_nsec -= 1000000000;
+      if (ZuIntrin::add(m_sec, 1, &m_sec)) null();
+    } else if (m_nsec < 0) {
+      m_nsec += 1000000000;
+      if (ZuIntrin::sub(m_sec, 1, &m_sec))
 	null();
-      else if (ZuUnlikely(tv_nsec < 0)) {
-	tv_nsec += 1000000000;
-	if (ZuIntrin::sub(tv_sec, 1, &tv_sec)) null();
+      else if (ZuUnlikely(m_nsec < 0)) {
+	m_nsec += 1000000000;
+	if (ZuIntrin::sub(m_sec, 1, &m_sec)) null();
       }
     }
   }
 
   constexpr ZuTime operator -() const {
-    return ZuTime{-tv_sec - 1, int32_t(1000000000) - tv_nsec};
+    return ZuTime{-m_sec - 1, int32_t(1000000000) - m_nsec};
   }
 
   template <typename T, typename = MatchInt<T>>
@@ -206,8 +206,8 @@ public:
     int64_t sec;
     int32_t nsec;
     if (ZuUnlikely(!**this || !*t_ ||
-	ZuIntrin::add(tv_sec, t_.tv_sec, &sec) ||
-	ZuIntrin::add(tv_nsec, t_.tv_nsec, &nsec)))
+	ZuIntrin::add(m_sec, t_.m_sec, &sec) ||
+	ZuIntrin::add(m_nsec, t_.m_nsec, &nsec)))
       return ZuTime{};
     ZuTime t{sec, nsec};
     t.normalize();
@@ -222,8 +222,8 @@ public:
   }
   constexpr ZuTime &operator +=(const ZuTime &t_) {
     if (ZuUnlikely(!**this || !*t_ ||
-	ZuIntrin::add(tv_sec, t_.tv_sec, &tv_sec) ||
-	ZuIntrin::add(tv_nsec, t_.tv_nsec, &tv_nsec)))
+	ZuIntrin::add(m_sec, t_.m_sec, &m_sec) ||
+	ZuIntrin::add(m_nsec, t_.m_nsec, &m_nsec)))
       null();
     else
       normalize();
@@ -240,8 +240,8 @@ public:
     int64_t sec;
     int32_t nsec;
     if (ZuUnlikely(!**this || !*t_ ||
-	ZuIntrin::sub(tv_sec, t_.tv_sec, &sec) ||
-	ZuIntrin::sub(tv_nsec, t_.tv_nsec, &nsec)))
+	ZuIntrin::sub(m_sec, t_.m_sec, &sec) ||
+	ZuIntrin::sub(m_nsec, t_.m_nsec, &nsec)))
       return ZuTime{};
     ZuTime t{sec, nsec};
     t.normalize();
@@ -256,8 +256,8 @@ public:
   }
   constexpr ZuTime &operator -=(const ZuTime &t_) {
     if (ZuUnlikely(!**this || !*t_ ||
-	ZuIntrin::sub(tv_sec, t_.tv_sec, &tv_sec) ||
-	ZuIntrin::sub(tv_nsec, t_.tv_nsec, &tv_nsec)))
+	ZuIntrin::sub(m_sec, t_.m_sec, &m_sec) ||
+	ZuIntrin::sub(m_nsec, t_.m_nsec, &m_nsec)))
       null();
     else
       normalize();
@@ -278,12 +278,12 @@ public:
   }
 
   constexpr bool equals(const ZuTime &t) const {
-    return tv_sec == t.tv_sec && tv_nsec == t.tv_nsec;
+    return m_sec == t.m_sec && m_nsec == t.m_nsec;
   }
   constexpr int cmp(const ZuTime &t) const {
     // note that ZuCmp<int64_t>::null() is the most negative value
-    if (int i = ZuCompare(tv_sec, t.tv_sec)) return i;
-    return ZuCompare(tv_nsec, t.tv_nsec);
+    if (int i = ZuCompare(m_sec, t.m_sec)) return i;
+    return ZuCompare(m_nsec, t.m_nsec);
   }
 
   template <typename L, typename R, ZuTime * = nullptr,
@@ -317,17 +317,17 @@ public:
     }
   }
 
-  constexpr bool operator *() const { return !ZuNull(tv_sec); }
-  constexpr bool operator !() const { return !tv_sec && !tv_nsec; }
-  constexpr operator bool() const { return tv_sec || tv_nsec; }
+  constexpr bool operator *() const { return !ZuNull(m_sec); }
+  constexpr bool operator !() const { return !m_sec && !m_nsec; }
+  constexpr operator bool() const { return m_sec || m_nsec; }
 
-  int64_t sec() const { return tv_sec; }
-  int64_t &sec() { return tv_sec; }
-  int32_t nsec() const { return tv_nsec; }
-  int32_t &nsec() { return tv_nsec; }
+  int64_t sec() const { return m_sec; }
+  int64_t &sec() { return m_sec; }
+  int32_t nsec() const { return m_nsec; }
+  int32_t &nsec() { return m_nsec; }
 
   uint32_t hash() const {
-    return ZuHash<int64_t>::hash(tv_sec) ^ ZuHash<int32_t>::hash(tv_nsec);
+    return ZuHash<int64_t>::hash(m_sec) ^ ZuHash<int32_t>::hash(m_nsec);
   }
 
   // CSV format scan/print
@@ -342,8 +342,8 @@ public:
       int julian;
       int i, j, l, n;
 
-      julian = static_cast<int>((tv_sec / 86400) + 2440588);
-      sec = static_cast<int>(tv_sec % 86400);
+      julian = static_cast<int>((m_sec / 86400) + 2440588);
+      sec = static_cast<int>(m_sec % 86400);
 
       l = julian + 68569;
       n = (l<<2) / 146097;
@@ -358,7 +358,7 @@ public:
       hour = sec / 3600, sec %= 3600,
       minute = sec / 60, sec %= 60;
     }
-    nsec = tv_nsec;
+    nsec = m_nsec;
   }
 
   template <typename S> void print(S &s) const {
@@ -382,8 +382,8 @@ public:
     const ZuTime &time;
     template <typename S> void print(S &s) const {
       if (!time) return;
-      s << ZuBoxed(time.tv_sec) << '.' <<
-	ZuBoxed(time.tv_nsec).fmt<ZuFmt::Frac<9, 9>>();
+      s << ZuBoxed(time.m_sec) << '.' <<
+	ZuBoxed(time.m_nsec).fmt<ZuFmt::Frac<9, 9>>();
     }
     friend ZuPrintFn ZuPrintType(Interval *);
   };
@@ -394,9 +394,8 @@ public:
   friend Traits ZuTraitsType(ZuTime *);
 
 private:
-  int64_t	tv_sec = ZuCmp<int64_t>::null();
-  int32_t	tv_nsec = 0;
-  uint32_t	_ = 0;	// pad to 16 bytes
+  int64_t	m_sec = ZuCmp<int64_t>::null();
+  int32_t	m_nsec = 0;
 };
 
 #endif /* ZuTime_HH */

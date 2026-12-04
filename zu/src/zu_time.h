@@ -13,6 +13,11 @@
 #include <zof/zu_lib.h>
 #endif
 
+#ifndef __cplusplus
+#include <stdalign.h>
+#include <stdbool.h>
+#endif
+
 #include <zof/zu_decimal.h>
 
 #ifdef __cplusplus
@@ -21,9 +26,8 @@ extern "C" {
 
 /* carbon copy of ZuTime */
 typedef struct {
-  int64_t	tv_sec;
-  uint32_t	tv_nsec;
-  uint32_t	_;	/* pad to 16 bytes */
+  alignas(uint64_t) int64_t	m_sec;
+  uint32_t			m_nsec;
 } zu_time;
 
 /* initialize new zu_time */
