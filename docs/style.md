@@ -65,6 +65,7 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
   {
     Client client;
   ```
+  Note: try and group parameters logically, each group on its own line
 - Constructor multiline style, with `:` and `{` on their own lines:
   ```
   StoreTbl(
@@ -78,6 +79,17 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
   {
     // introspect fields and flatbuffers reflection data, building
   ```
+  Note: try and group parameters logically, each group on its own line
+- Template multiline style:
+  ```
+  template <
+    typename A, typename B, typename C,
+    int Foo, int Bar>
+  void baz() {
+    ...
+  }
+  ```
+  Note: try and group parameters logically, each group on its own line
 - Do not deeply indent lambdas; large multiline captures/parameters use this shape:
   ```
   auto lambda = [
