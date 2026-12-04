@@ -43,8 +43,8 @@ struct Span {
 };
 
 struct Scan {
-  int		out = -1;
-  int		in = -1;
+  int64_t	out = -1;
+  int64_t	in = -1;
   char		term = 0;
 
   bool operator !() const { return out < 0; }
@@ -131,24 +131,24 @@ struct Codec {
   }
 
   static Scan decode(ZuSpan<char> src) {
-    unsigned n = src.length();
+    const uint64_t len = src.length();
+    if (ZuUnlikely(!len || len > uint64_t(INT64_MAX))) return {-1};
+    const int64_t n = int64_t(len);
 
-    if (ZuUnlikely(n < 1)) goto bad;
-
-    unsigned i;
+    int64_t i;
     for (i = 0; i < n; i++) {
       char c = src[i];
       if (ZuUnlikely(c == '%' || (Policy::plus() && c == '+'))) goto slow;
       if (ZuUnlikely(Policy::term(c))) {
 	src[i] = 0;
-	return {int(i), int(i + 1), c};
+	return {i, i + 1, c};
       }
     }
-    return {int(i), int(i), 0};
+    return {i, i, 0};
 
   slow:
     {
-      unsigned o = i;
+      int64_t o = i;
       while (i < n) {
 	char c = src[i];
 	if (ZuUnlikely(Policy::plus() && c == '+')) {
@@ -168,13 +168,13 @@ struct Codec {
 	if (ZuUnlikely(Policy::term(c))) {
 	  ++i;
 	  memset(&src[o], 0, i - o);
-	  return {int(o), int(i), c};
+	  return {o, i, c};
 	}
 	++i;
 	src[o++] = c;
       }
       if (o < i) memset(&src[o], 0, i - o);
-      return {int(o), int(i), 0};
+      return {o, i, 0};
     }
 
   bad:
