@@ -246,3 +246,46 @@ test('stored callbacks can outlive an automatic borrow, while opaque calls need 
     ['escaping_callback_borrow', 'needs_review', 4]
   ], report.stderr);
 });
+
+test('callback lifetime follows resolved calls and dependent forwarding without dropping mixed candidates', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaDispatch.cc', [
+    'namespace Call {',
+    'template <typename F> auto cmp(int i, F &&fn) { return fn(i); }',
+    'template <typename F> auto cmp(int, int, F &&);',
+    'template <typename F> F &&fwd(F &fn) { return static_cast<F &&>(fn); }',
+    'template <int N> struct Cases;',
+    'template <> struct Cases<0> {',
+    '  template <typename F> static auto run(F &&fn) { return fwd<F>(fn)(0); }', '};',
+    'template <> struct Cases<1> {',
+    '  template <typename F> static auto run(F &&fn) { return cmp(1, fwd<F>(fn)); }', '};',
+    'template <int N, typename F> auto dispatch(F &&fn) { return Cases<N>::run(fwd<F>(fn)); }',
+    'template <typename F> void retain(F fn) { static auto saved = fn; }',
+    'template <typename F> auto mixed(int i, F &&fn) { return fn(i); }',
+    'template <typename F> void mixed(long, F &&fn) { retain(fwd<F>(fn)); }',
+    'template <typename F> auto returned(F fn) { return fn; }',
+    '}',
+    'int resolved(int v) { return Call::dispatch<0>([&v](int) { return v; }); }',
+    'template <typename T> auto compare(T i, int v) {',
+    '  return Call::cmp(i, [i, &v](int) { return i + v; });', '}',
+    'template <int N> auto dispatch(int v) { return Call::dispatch<N>([&v](int i) { return v + i; }); }',
+    'template <typename T> void mixed(T i, int v) { Call::mixed(i, [&v](int) { return v; }); }',
+    'void retained(int v) { Call::retain([&v] { return v; }); }',
+    'void returned(int v) { Call::returned([&v] { return v; }); }',
+    'template <typename F> void recur(int i, F fn) { if (i) recur(i - 1, fn); else fn(i); }',
+    'template <typename T> void recursive(T i, int v) {',
+    '  recur(i, [&v](int) { return v; });', '}',
+    'template <typename F> void recurOpaque(int, F &&);',
+    'template <typename F> void recurMixed(int i, F fn) {',
+    '  if (i) recurMixed(i - 1, fn); else recurOpaque(i, fn);', '}',
+    'template <typename T> void recursiveOpaque(T i, int v) {',
+    '  recurMixed(i, [&v] { return v; });', '}'
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.findings.map(({ rule, status, location }) => [rule, status, location.line]), [
+    ['escaping_callback_borrow', 'needs_review', 23],
+    ['escaping_callback_borrow', 'proven', 24],
+    ['escaping_callback_borrow', 'needs_review', 25],
+    ['escaping_callback_borrow', 'needs_review', 35]
+  ], report.stderr || JSON.stringify(report.findings));
+});

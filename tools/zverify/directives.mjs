@@ -52,13 +52,26 @@ export const skillChecks = [
 
 export const checks = new Set([...cppChecks, ...documentationChecks, ...skillChecks]);
 
-export function directiveState(comments) {
+export function directiveState(comments, text) {
   let disabled = new Set();
   let stack = [];
   const states = [];
-  for (const { body, end } of comments) {
+  const suppressed = new Map();
+  const lineStart = offset => offset > 0 ? text.lastIndexOf('\n', offset - 1) + 1 : 0;
+  for (const { body, offset, end } of comments) {
     const directive = /^zverify\(([^()]*)\)$/.exec(body.trim());
     if (!directive) continue;
+    const local = /^suppress:[ \t]*(\w+(?:(?:[ \t]*,[ \t]*|[ \t]+)\w+)*)$/.exec(directive[1].trim());
+    if (local) {
+      const ids = local[1].split(/[ \t]*,[ \t]*|[ \t]+/);
+      const start = lineStart(offset);
+      if (start === lineStart(end - 1) && ids.every(id => checks.has(id))) {
+        const onLine = suppressed.get(start) ?? new Set();
+        for (const id of ids) onLine.add(id);
+        suppressed.set(start, onLine);
+      }
+      continue;
+    }
     const commands = directive[1].split(';').map(command => command.trim());
     const operands = commands.map(command => /^(enable|disable):\s+(\w+(?:\s+\w+)*)$/.exec(command));
     if (commands.some((command, index) => {
@@ -92,6 +105,7 @@ export function directiveState(comments) {
     states.push({ end, disabled });
   }
   return (id, offset) => {
+    if (suppressed.size && suppressed.get(lineStart(offset))?.has(id)) return false;
     let low = 0;
     let high = states.length;
     while (low < high) {

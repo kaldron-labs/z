@@ -43,7 +43,7 @@ export function makeContext(options, selection, markdown) {
           get markdown() { return this.mdValue ??= markdown(text); },
           get enabled() {
             return this.directiveValue ??= directiveState(isCpp(file) ? this.cpp.comments :
-              /\.md$/i.test(file) && markdown ? this.markdown.comments : []);
+              /\.md$/i.test(file) && markdown ? this.markdown.comments : [], text);
           }
         };
         for (const line of text.matchAll(/\n/g)) source.lineStarts.push(line.index + 1);

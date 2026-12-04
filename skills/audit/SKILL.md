@@ -57,5 +57,7 @@ A C++ comment can contain `zverify(push; disable: line_width identifier_length)`
 Use `zverify(pop)` to restore the saved checks or `zverify(enable: line_width)`
 to restore an individual check. The whole comment must be one directive.
 Commands execute left to right, and each file begins with every check enabled.
+Use `// zverify(suppress: line_width, identifier_length)` to suppress findings
+on that line. Use a separate comment for a line suppression.
 The verification plan lists the public check IDs and exit codes.
 [Directive syntax and check catalog](../../arc/skills/000_new_environment/plan.md#intentional-code-and-lint-suppressions)

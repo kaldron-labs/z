@@ -53,11 +53,12 @@ test('directives have file-local scope and code examples are inert', t => {
     '<!-- zverify(pop) -->', '', '[visible](missing.md)', '',
     '`<!-- zverify(disable: local_link_target) -->`', '',
     '~~~md', '<!-- zverify(disable: local_link_target) -->', '~~~', '',
-    '[visible](missing.md)', '', '<!-- zverify(disable: local_link_target) -->', ''
+    '[visible](missing.md)', '', '[hidden](missing.md) <!-- zverify(suppress: local_link_target) -->',
+    '', '[visible](missing.md)', '', '<!-- zverify(disable: local_link_target) -->', ''
   ].join('\n'));
   f.write('docs/b.md', '[visible](missing.md)\n');
   assert.deepEqual(f.check().findings.map(f => [f.location.file, f.location.line]),
-    [['docs/a.md', 7], ['docs/a.md', 15], ['docs/b.md', 1]]);
+    [['docs/a.md', 7], ['docs/a.md', 15], ['docs/a.md', 19], ['docs/b.md', 1]]);
 });
 
 test('archive phase needs a valid name and index navigation', t => {

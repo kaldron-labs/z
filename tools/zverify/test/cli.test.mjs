@@ -115,6 +115,30 @@ test('source directives compose and restore state across nested comments', t => 
   assert.match(readFileSync(guard, 'utf8'), /Wrong_HH/);
 });
 
+test('suppress applies to the whole source line and preserves the surrounding state', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaSuppress.cc', [
+    'enum TaggedLongIdentifier0123456789 { A };' +
+      ' // zverify(suppress: named_or_scoped_enum, identifier_length, line_width)',
+    'int visibleLongIdentifierNameHere;',
+    'enum Next { B };',
+    '// zverify(push; disable: identifier_length)',
+    'enum Nested { C }; // zverify(suppress: named_or_scoped_enum)',
+    'enum After { D };',
+    'int hiddenLongIdentifierNameHere;',
+    '// zverify(pop)',
+    'int visibleAgainIdentifierNameHere;',
+    'enum Invalid { E }; // zverify(suppress: named_or_scoped_enum, unknown_check)',
+    '/* zverify(suppress: named_or_scoped_enum) */ enum Before { F };',
+    'enum Block { G }; /* zverify(suppress: named_or_scoped_enum) */'
+  ].join('\r\n'));
+  const report = f.check();
+  assert.deepEqual(report.findings.map(({ rule, location }) => [rule, location.line]), [
+    ['identifier_length', 2], ['named_or_scoped_enum', 3], ['named_or_scoped_enum', 6],
+    ['identifier_length', 9], ['named_or_scoped_enum', 10]
+  ], report.stderr);
+});
+
 test('stale edits are rejected even when external analysis finished', t => {
   if (windows) return t.skip('This fixture wraps Clang with a POSIX shell');
   const f = fixture(t);
