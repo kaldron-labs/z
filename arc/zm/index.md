@@ -18,3 +18,4 @@
 - [015 · container derive macros](015_container_derive_macros/index.md) · 2026-12-01
 - [016 · priority queue recovery](016_priority_queue_recovery/index.md)
 - [017 · allocation-in-loop audit](017_allocation_in_loop_audit/index.md) · 2026-12-04
+- [018 · naming and test hook findings](018_naming_and_test_hooks/index.md) · 2026-12-04

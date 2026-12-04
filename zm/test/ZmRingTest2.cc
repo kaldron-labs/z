@@ -222,7 +222,7 @@ class Work : public ZmObject {
 public:
   using Thread = ::Thread<Ring, Msg>;
 
-  enum Insn {
+  enum {
     Open = 0,
     Close,
     Push,
@@ -236,6 +236,7 @@ public:
     ReadStatus,
     WriteStatus
   };
+  using Insn = decltype(Open);
 
   template <bool V = Ring::V, typename = void>
   void *push(Ring &ring, unsigned param) {

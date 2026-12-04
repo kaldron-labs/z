@@ -583,7 +583,7 @@ template <
   typename DataMgr_ =
     DataMgr<DataMem, MirrorMem, typename NTP::T, NTP::MW, NTP::MR>,
   template <typename, bool, bool> typename RingExt_ = RingExt>
-class Ring :
+class Ring : // zverify(suppress: mixed_member_access)
   public AlignFn<NTP::MW, NTP::MR>,
   public CtrlMgr_,
   public DataMgr_,

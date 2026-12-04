@@ -22,7 +22,7 @@
 
 using namespace ZuTestUtil;
 
-namespace {
+namespace ZmAllocatorTest_ {
 
 struct FixedLazy : public ZmHeap<FixedLazy> {
 friend inline ZuStringT<"ZmAllocatorTest.FixedLazy"> ZmHeapID(FixedLazy *);
@@ -37,7 +37,7 @@ ZuAssert((ZuIsSame<ZmHeapID_<FixedLazy>,
 using VHeapLazy =
   ZmVHeap<"ZmAllocatorTest.VHeapLazy", 16, 256, alignof(uintptr_t)>;
 
-unsigned heapCount(ZuID id)
+static unsigned heapCount(ZuID id)
 {
   unsigned n = 0;
   Ztc::HeapMgr::all(Ztc::HeapMgr::AllFn{
@@ -49,11 +49,14 @@ unsigned heapCount(ZuID id)
   return n;
 }
 
-}
+} // ZmAllocatorTest_
 
 void testLazyHeaps()
 {
   ZuTestScope(testLazyHeaps);
+  using ZmAllocatorTest_::FixedLazy;
+  using ZmAllocatorTest_::VHeapLazy;
+  using ZmAllocatorTest_::heapCount;
 
   ZuCheck(!heapCount("ZmAllocatorTest.FixedLazy"));
   ZuCheck(!heapCount("ZmAllocatorTest.VHeapLazy"));
