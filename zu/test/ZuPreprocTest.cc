@@ -15,7 +15,7 @@ using namespace ZuTestUtil;
 #define ZPP_FALSE(word) 0
 #define ZPP_INC(x) ((x) + 1)
 
-enum ZPPValues {
+enum {
   ZuPP_Eval(ZuPP_MapComma(ZPP_ENUM_ITEM, ValueA, ValueB, ValueC))
 };
 
