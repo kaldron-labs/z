@@ -8,14 +8,14 @@
 
 namespace ZfJSON {
 
-int bos(ZuCSpan span) {
-  unsigned n = span.length();
+int64_t bos(ZuCSpan span) {
+  uint64_t n = span.length();
 
   if (ZuUnlikely(!n)) return -1;
 
   char c;
 
-  for (unsigned o = 0; o < n; o++) {
+  for (uint64_t o = 0; o < n; o++) {
     c = span[o];
     if (ZuLikely(c == '"')) return o + 1;
     if (!isspace__(c)) return -1;
@@ -23,13 +23,13 @@ int bos(ZuCSpan span) {
   return -1;
 }
 
-ZuTuple<int, int> eos(ZuSpan<char> span) {
-  unsigned n = span.length();
-
-  if (ZuUnlikely(n < 1)) goto bad;
+ZuTuple<int64_t, int64_t> eos(ZuSpan<char> span) {
+  const uint64_t len = span.length();
+  if (ZuUnlikely(!len || len > uint64_t(INT64_MAX))) return {-1, -1};
+  const int64_t n = len;
 
   // fast path
-  unsigned i;
+  int64_t i;
   for (i = 0; i < n; i++) {
     char c = span[i];
     if (ZuUnlikely(c == '"')) {
@@ -43,7 +43,7 @@ ZuTuple<int, int> eos(ZuSpan<char> span) {
 slow:
   // slow path - span[i] == '\\' is a precondition
   {
-    unsigned o = i;
+    auto o = i;
     while (i < n) {
       char c = span[i];
       if (ZuUnlikely(c == '"')) {
@@ -62,11 +62,11 @@ slow:
 	  case 't': c = '\t'; break;
 	  case 'u': {
 	    using Fmt = ZuFmt::Hex<1, ZuFmt::Right<4>>;
-	    if (ZuUnlikely(i + 5 >= n)) goto bad;
+	    if (ZuUnlikely(n - i <= 5)) goto bad;
 	    uint16_t u16[2];
 	    i += ZuBoxed(u16[0]).scan<Fmt>(ZuCSpan{&span[++i], 4});
 	    if (ZuUTF16::in(u16[0]) == 2) {
-	      if (ZuUnlikely(i + 6 >= n)) goto bad;
+	      if (ZuUnlikely(n - i <= 6)) goto bad;
 	      if (span[i] != '\\') goto bad;
 	      if (span[++i] != 'u') goto bad;
 	      i += ZuBoxed(u16[1]).scan<Fmt>(ZuCSpan{&span[++i], 4});
@@ -100,14 +100,14 @@ namespace Key {
   }
 }
 
-int bok(ZuCSpan span) {
-  unsigned n = span.length();
+int64_t bok(ZuCSpan span) {
+  uint64_t n = span.length();
 
   if (ZuUnlikely(!n)) return -1;
 
   char c;
 
-  for (unsigned o = 0; o < n; o++) {
+  for (uint64_t o = 0; o < n; o++) {
     c = span[o];
     if (Key::is(c)) return o;
     if (!isspace__(c)) return -1;
@@ -115,11 +115,11 @@ int bok(ZuCSpan span) {
   return -1;
 }
 
-unsigned eok(ZuCSpan span) { // no error return possible
-  unsigned n = span.length();
+uint64_t eok(ZuCSpan span) { // no error return possible
+  uint64_t n = span.length();
 
   char c;
-  unsigned o;
+  uint64_t o;
 
   for (o = 0; o < n; o++) {
     c = span[o];
@@ -129,15 +129,15 @@ unsigned eok(ZuCSpan span) { // no error return possible
 }
 
 // beginning of top-level
-ZuTuple<int, int> botl(ZuCSpan span) {
-  unsigned n = span.length();
+ZuTuple<int64_t, int> botl(ZuCSpan span) {
+  uint64_t n = span.length();
 
   if (ZuUnlikely(n < 2)) goto bad; // minimum is {} or []
 
   {
     char c;
 
-    for (unsigned o = 0; o < n; o++) {
+    for (uint64_t o = 0; o < n; o++) {
       c = span[o];
       if (ZuLikely(c == '{')) return {o + 1, ValueTC::Object};
       if (ZuLikely(c == '[')) return {o + 1, ValueTC::Array};
@@ -149,9 +149,9 @@ bad:
   return {-1, -1};
 }
 
-int boc(ZuCSpan span) {
-  unsigned n = span.length();
-  for (unsigned o = 0; o < n; o++) {
+int64_t boc(ZuCSpan span) {
+  uint64_t n = span.length();
+  for (uint64_t o = 0; o < n; o++) {
     char c = span[o];
     if (ZuLikely(c == ':')) return o + 1;
     if (!isspace__(c)) break;
@@ -180,12 +180,12 @@ namespace ValueTC {
   }
 }
 
-ZuTuple<int, int> bov(ZuCSpan span) {
-  unsigned n = span.length();
+ZuTuple<int64_t, int> bov(ZuCSpan span) {
+  uint64_t n = span.length();
 
   if (ZuUnlikely(!n)) goto bad;
 
-  unsigned o;
+  uint64_t o;
 
   for (o = 0; o < n; o++) {
     char c = span[o];
@@ -211,7 +211,7 @@ bad:
 }
 
 int eov_Null(ZuCSpan span) {
-  unsigned n = span.length();
+  uint64_t n = span.length();
 
   if (ZuUnlikely(n < 4)) return -1;
   if (ZuUnlikely(
@@ -223,13 +223,13 @@ int eov_Null(ZuCSpan span) {
 
 // this implementation intentionally permits
 // - trailing commas as in [a,b,]
-ZuTuple<int, ZuPtr<AnyNode>> eov_Array(ZuSpan<char> span) {
+ZuTuple<int64_t, ZuPtr<AnyNode>> eov_Array(ZuSpan<char> span) {
   if (ZuUnlikely(!span)) return {-1, nullptr};
   auto begin = span.begin();
   auto end = span.end();
   auto node = newNode<AnyNode::Array>();
   auto &array = node->data;
-  int o;
+  int64_t o;
   for (;;) {
     // value
     auto bv = bov(span);
@@ -257,13 +257,13 @@ ZuTuple<int, ZuPtr<AnyNode>> eov_Array(ZuSpan<char> span) {
 	auto ev = eos({&span[0], span.length()});
 	if ((o = ev.p<0>()) < 0) goto bad;
 	array.push(newNode<AnyNode::String>(
-	    ZuSpan<char>(&span[0], unsigned(o))));
+	    ZuSpan<char>(&span[0], o)));
 	span.offset(ev.p<1>());
       } break;
       case ValueTC::Number:
 	if ((o = eov_Number(span)) < 0) goto bad;
 	array.push(newNode<AnyNode::Number>(
-	    ZuSpan<char>(&span[0], unsigned(o))));
+	    ZuSpan<char>(&span[0], o)));
 	span.offset(o);
         break;
       case ValueTC::True:
@@ -285,7 +285,7 @@ next:
     if (bd.p<1>() == ']') break;
   }
   if (span) end = span.begin();
-  return {int(end - begin), ZuMv(node)};
+  return {end - begin, ZuMv(node)};
 bad:
   return {-1, nullptr};
 }
@@ -294,7 +294,7 @@ bad:
 // - trailing commas: {"a":"b",}
 // - skipped fields: {"a":"b",,"c":"d"}
 // - unquoted keys: {a:"b"}
-ZuTuple<int, ZuPtr<AnyNode>> eov_Object(ZuSpan<char> span) {
+ZuTuple<int64_t, ZuPtr<AnyNode>> eov_Object(ZuSpan<char> span) {
   if (ZuUnlikely(!span)) return {-1, nullptr};
   auto begin = span.begin();
   auto end = span.end();
@@ -302,21 +302,21 @@ ZuTuple<int, ZuPtr<AnyNode>> eov_Object(ZuSpan<char> span) {
   auto &object = node->data;
   ZuCSpan key;
   ZuPtr<AnyNode> value;
-  int o;
+  int64_t o;
   for (;;) {
     // key
     if ((o = bos(span)) < 0) { // permit unquoted keys
       if ((o = bok(span)) < 0) goto next; // permit {} {k:v,} etc.
       span.offset(o);
       o = eok(span);
-      key = ZuCSpan(&span[0], unsigned(o));
+      key = ZuCSpan(&span[0], o);
       span.offset(o);
     } else {
       span.offset(o);
       {
 	auto ek = eos({&span[0], span.length()});
 	if ((o = ek.p<0>()) < 0) goto bad;
-	key = ZuCSpan(&span[0], unsigned(o));
+	key = ZuCSpan(&span[0], o);
 	span.offset(ek.p<1>());
       }
     }
@@ -350,13 +350,13 @@ ZuTuple<int, ZuPtr<AnyNode>> eov_Object(ZuSpan<char> span) {
 	  auto ev = eos({&span[0], span.length()});
 	  if ((o = ev.p<0>()) < 0) goto bad;
 	  value = newNode<AnyNode::String>(
-	    ZuSpan<char>(&span[0], unsigned(o)));
+	    ZuSpan<char>(&span[0], o));
 	  span.offset(ev.p<1>());
 	} break;
 	case ValueTC::Number:
 	  if ((o = eov_Number(span)) < 0) goto bad;
 	  value = newNode<AnyNode::Number>(
-	    ZuSpan<char>(&span[0], unsigned(o)));
+	    ZuSpan<char>(&span[0], o));
 	  span.offset(o);
 	  break;
 	case ValueTC::True:
@@ -380,15 +380,15 @@ next:
     if (bd.p<1>() == '}') break;
   }
   if (span) end = span.begin();
-  return {int(end - begin), ZuMv(node)};
+  return {end - begin, ZuMv(node)};
 bad:
   return {-1, nullptr};
 }
 
-int eov_Number(ZuCSpan span) {
-  unsigned n = span.length();
+int64_t eov_Number(ZuCSpan span) {
+  uint64_t n = span.length();
 
-  unsigned o = 0;
+  uint64_t o = 0;
   char c;
 
   // scan value
@@ -428,7 +428,8 @@ exp:
     }
   }
 end:
-  return o ? o : -1;
+  if (!o) return -1;
+  return o;
 }
 
 // ZuDecimal is used for all JSON numbers due to JavaScript's bizarre
@@ -457,7 +458,7 @@ ZuTuple<int, ZuDecimal> eov_Decimal(ZuCSpan span) {
     // scan value
     int o = d.scan(span);
     if (o < 0) goto bad;
-    if (unsigned(o) >= n) return {o, d};
+    if (o >= n) return {o, d};
 
     // check for optional exponent
     char c = span[o];
@@ -540,7 +541,7 @@ ZuTuple<int, double> eov_Float(ZuCSpan span) {
     // scan value
     int o = d.scan(span);
     if (o < 0) goto bad;
-    if (unsigned(o) >= n) return {o, d};
+    if (o >= n) return {o, d};
 
     // check for optional exponent
     char c = span[o];
@@ -590,13 +591,13 @@ int eov_False(ZuCSpan span) {
   return 5;
 }
 
-ZuTuple<int, ZuPtr<AnyNode>> scan(ZuPtr<AnyNode> root, ZuSpan<char> span)
+ZuTuple<int64_t, ZuPtr<AnyNode>> scan(ZuPtr<AnyNode> root, ZuSpan<char> span)
 {
   if (ZuUnlikely(!span)) return {0, ZuMv(root)};
 
   auto begin = span.begin();
   auto end = span.end();
-  int o;
+  int64_t o;
   auto tl = botl(span);
   if ((o = tl.p<0>()) < 0) goto bad;
   span.offset(o);
@@ -618,13 +619,13 @@ ZuTuple<int, ZuPtr<AnyNode>> scan(ZuPtr<AnyNode> root, ZuSpan<char> span)
     }
     if (span) end = span.begin();
     root->data<AnyNode::Array>().push(ZuMv(node));
-    return {int(end - begin), ZuMv(root)};
+    return {end - begin, ZuMv(root)};
   }
 bad:
   return {-1, nullptr};
 }
 
-ZuTuple<int, ZuPtr<AnyNode>> scan(ZuSpan<char> span)
+ZuTuple<int64_t, ZuPtr<AnyNode>> scan(ZuSpan<char> span)
 {
   ZuPtr<AnyNode> root = newNode<AnyNode::Array>();
 

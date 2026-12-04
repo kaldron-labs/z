@@ -498,7 +498,7 @@ inline bool value(String &json, ZuCSpan text, char type)
       // Structured catalog data remains an individual JSON argument.
       String source{text};
       auto parsed = ZfJSON::scan(source.span());
-      if (parsed.p<0>() != int(source.length()) || !parsed.p<1>())
+      if (parsed.p<0>() != source.length() || !parsed.p<1>())
 	return false;
       auto &roots = parsed.p<1>()->data<ZfJSON::AnyNode::Array>();
       if (roots.length() != 1 ||

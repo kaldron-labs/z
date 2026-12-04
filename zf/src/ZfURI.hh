@@ -138,6 +138,7 @@
 
 #include <zof/ZmRBTree.hh>
 #include <zof/ZmScratch.hh>
+#include <zof/ZtScratch.hh>
 
 #include <zof/ZfStruct.hh>
 #include <zof/ZfJSON.hh>
@@ -443,17 +444,17 @@ ZfExtern int boq(ZuCSpan span);
 // - if mutated, zero-byte padding is performed at end
 // - a pair of offsets are returned with the delimiter
 //   - {output, input, delimiter}
-//   - int output is the end of the (possibly mutated) string
-//   - int input is past the end of the input string,
+//   - int64_t output is the end of the (possibly mutated) string
+//   - int64_t input is past the end of the input string,
 //     i.e. past the terminating delimiter
 //   - char delimiter is the character that is now overwritten with '\0'
 // - returns {-1, -1, 0} if no terminating delimiter is found
 // - Example: "foo%20bar&" -> "foo bar\0\0\0" returning { 7, 10, '&' }
-ZfExtern ZuTuple<int, int, char> eos(ZuSpan<char> data);
+ZfExtern ZuTuple<int64_t, int64_t, char> eos(ZuSpan<char> data);
 
 // eoc() is the path-component equivalent of eos(); '/' and '?' terminate
 // the component and '+' is not decoded as space
-ZfExtern ZuTuple<int, int, char> eoc(ZuSpan<char> data);
+ZfExtern ZuTuple<int64_t, int64_t, char> eoc(ZuSpan<char> data);
 
 struct Node_HeapID : public ZuStringT<"ZfURI.Node"> { };
 
@@ -646,10 +647,10 @@ using NodeObject = AnyNode::Object;
 using CNodeObject = const NodeObject;
 
 // scan URI (path + query), or form body, and build parse tree
-ZfExtern ZuTuple<int, ZuCSpan> scanKey(ZuCSpan key);
-ZfExtern ZuTuple<int, ZuPtr<AnyNode>> scan(
+ZfExtern ZuTuple<int64_t, ZuCSpan> scanKey(ZuCSpan key);
+ZfExtern ZuTuple<int64_t, ZuPtr<AnyNode>> scan(
   ZuSpan<char> span, bool body = false);
-ZfExtern ZuTuple<int, ZuPtr<AnyNode>> scan(
+ZfExtern ZuTuple<int64_t, ZuPtr<AnyNode>> scan(
   ZuPtr<AnyNode>, ZuSpan<char> span, bool body = false);
 
 // --- output functions
@@ -1337,29 +1338,29 @@ inline void saveValue_(S &s, const T &v_, L &&l)
     constexpr unsigned Fmt = ZuFieldProp::URI::GetBytesFmt<Props>{};
     if constexpr (Fmt == ZfURI::Base64) {
       ZuBSpan v{v_};
-      unsigned n = ZuBase64::enclen(v.length());
-      auto buf = ZmScratch(uint8_t, n);
+      auto n = ZuBase64::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
       buf.length(n);
       buf.length(ZuBase64::encode(buf, v));
       Quote::quote(s, ZuCSpan(buf)); // base64 needs quoting
     } else if constexpr (Fmt == ZfURI::Base64URL) {
       ZuBSpan v{v_};
-      unsigned n = ZuBase64URL::enclen(v.length());
-      auto buf = ZmScratch(uint8_t, n);
+      auto n = ZuBase64URL::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
       buf.length(n);
       buf.length(ZuBase64URL::encode(buf, v));
       s << ZuCSpan(buf);
     } else if constexpr (Fmt == ZfURI::Base32) {
       ZuBSpan v{v_};
-      unsigned n = ZuBase32::enclen(v.length());
-      auto buf = ZmScratch(uint8_t, n);
+      auto n = ZuBase32::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
       buf.length(n);
       buf.length(ZuBase32::encode(buf, v));
       s << ZuCSpan(buf);
     } else if constexpr (Fmt == ZfURI::Hex) {
       ZuBSpan v{v_};
-      unsigned n = ZuHex::enclen(v.length());
-      auto buf = ZmScratch(uint8_t, n);
+      auto n = ZuHex::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
       buf.length(n);
       buf.length(ZuHex::encode(buf, v));
       s << ZuCSpan(buf);
@@ -1625,7 +1626,7 @@ inline T loadValue_(ZuSpan<char> span)
   } else if constexpr (TypeCode == ZfFieldTC::String) {
     return T(span);
   } else if constexpr (TypeCode == ZfFieldTC::Bytes) {
-    unsigned n = span.length();
+    auto n = span.length();
     if (ZuUnlikely(!n)) return ZuCmp<T>::null();
     ZuSpan<uint8_t> bytes(span);
     constexpr unsigned Fmt = ZuFieldProp::URI::GetBytesFmt<Props>{};
@@ -1634,7 +1635,7 @@ inline T loadValue_(ZuSpan<char> span)
     // - for base32/64, the final trailing byte is used to stash
     //   the number of padding bytes from the original encoding
     if constexpr (Fmt == ZfURI::Base64) {
-      unsigned m = ZuBase64::declen(n), l;
+      uint64_t m = ZuBase64::declen(n), l;
       if (bytes[n - 1] >= 4) {
 	l = ZuBase64::decode({&bytes[0], m}, bytes);
 	memset(&bytes[m], 0, (n - 1) - l);
@@ -1646,7 +1647,7 @@ inline T loadValue_(ZuSpan<char> span)
       return T(bytes);
     } else if constexpr (Fmt == ZfURI::Base64URL) {
       // permit padding
-      unsigned m = ZuBase64URL::declen(n), l;
+      uint64_t m = ZuBase64URL::declen(n), l;
       if (bytes[n - 1] >= 4) {
 	l = ZuBase64URL::decode({&bytes[0], m}, bytes);
 	memset(&bytes[m], 0, (n - 1) - l);
@@ -1657,7 +1658,7 @@ inline T loadValue_(ZuSpan<char> span)
       bytes.trunc(l);
       return T(bytes);
     } else if constexpr (Fmt == ZfURI::Base32) {
-      unsigned m = ZuBase32::declen(n), l;
+      uint64_t m = ZuBase32::declen(n), l;
       if (bytes[n - 1] >= 8) {
 	l = ZuBase32::decode({&bytes[0], m}, bytes);
 	memset(&bytes[m], 0, (n - 1) - l);
@@ -1668,7 +1669,7 @@ inline T loadValue_(ZuSpan<char> span)
       bytes.trunc(l);
       return T(bytes);
     } else if constexpr (Fmt == ZfURI::Hex) {
-      unsigned m = ZuHex::declen(n);
+      uint64_t m = ZuHex::declen(n);
       if (bytes[n - 1]) {
 	m = ZuHex::decode({&bytes[0], m}, bytes);
 	memset(&bytes[m], 0, n - m);
@@ -1824,17 +1825,17 @@ bool loadPath_(O &o, ZuSpan<char> span, ZuSpan<char> *suffix)
     static_assert(index == expected,
       "ZfURI::loadPath requires contiguous path indices beginning at zero");
     auto result = eoc(span);
-    int output = result.p<0>();
-    int input = result.p<1>();
+    auto output = result.p<0>();
+    auto input = result.p<1>();
     char delimiter = result.p<2>();
-    if (delimiter && input > 0) span[unsigned(input) - 1] = delimiter;
+    if (delimiter && input > 0) span[input - 1] = delimiter;
     constexpr bool last = expected + 1 == int(Fields::N);
     if (output <= 0 || input <= 0 ||
 	(last && !Prefix ? delimiter != 0 : delimiter != '/')) {
       ok = false;
       return;
     }
-    ZuSpan<char> value{span.data(), unsigned(output)};
+    ZuSpan<char> value(span.data(), output);
     using Type = Field::Type;
     using T = Field::T;
     if constexpr (Type::Code == ZfFieldTC::String) {
@@ -1875,7 +1876,7 @@ bool loadPath_(O &o, ZuSpan<char> span, ZuSpan<char> *suffix)
       static_assert(Type::Code == ZfFieldTC::String,
 	"ZfURI::loadPath supports string and integer path fields");
     }
-    span.offset(unsigned(input) - unsigned(Prefix && last));
+    span.offset(input - (Prefix && last));
   });
   if (!ok || (!Prefix && span)) return false;
   if constexpr (Prefix) *suffix = span;

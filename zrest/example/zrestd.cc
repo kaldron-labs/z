@@ -880,8 +880,8 @@ static bool jwtVerify(Application &application, ZuCSpan token,
   try {
     auto headerScan = ZfJSON::scan(headerData.span());
     auto claimsScan = ZfJSON::scan(claimsData.span());
-    if (headerScan.p<0>() != int(headerData.length()) || !headerScan.p<1>() ||
-        claimsScan.p<0>() != int(claimsData.length()) || !claimsScan.p<1>())
+    if (headerScan.p<0>() != headerData.length() || !headerScan.p<1>() ||
+        claimsScan.p<0>() != claimsData.length() || !claimsScan.p<1>())
       return false;
     auto headerHandler = ZfJSON::handler<JWTHeader>((*headerScan.p<1>())[0]);
     auto claimsHandler = ZfJSON::handler<OAuthAccessClaims>(

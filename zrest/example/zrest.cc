@@ -469,7 +469,7 @@ static bool loadJSON(Result &result, Object &object, bool noStore = true)
   if (!jsonHeaders(result, noStore) || !result.body ||
       result.body.length() > RespBodyMax) return false;
   auto scan = ZfJSON::scan(result.body.span());
-  if (scan.p<0>() != int(result.body.length()) || !scan.p<1>() ||
+  if (scan.p<0>() != result.body.length() || !scan.p<1>() ||
       !scan.p<1>()->has<ZfJSON::AnyNode::Array>()) return false;
   auto &roots = scan.p<1>()->data<ZfJSON::AnyNode::Array>();
   if (roots.length() != 1) return false;

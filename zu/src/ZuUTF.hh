@@ -32,7 +32,7 @@ struct ZuUTF8 {
     return 0;
   }
 
-  static unsigned in(const uint8_t *s, unsigned n) {
+  static unsigned in(const uint8_t *s, uint64_t n) {
     if (ZuUnlikely(n < 1)) return 0;
     uint8_t c = *s;
     if (ZuLikely(c < 0x80)) return 1;
@@ -45,7 +45,7 @@ struct ZuUTF8 {
     return 0;
   }
 
-  static unsigned in(const uint8_t *s, unsigned n, uint32_t &u_) {
+  static unsigned in(const uint8_t *s, uint64_t n, uint32_t &u_) {
     if (ZuUnlikely(n < 1)) return 0;
     uint8_t c = *s;
     if (ZuLikely(c < 0x80)) {
@@ -87,7 +87,7 @@ struct ZuUTF8 {
     return 4;
   }
 
-  static unsigned out(uint8_t *s, unsigned n, uint32_t u) {
+  static unsigned out(uint8_t *s, uint64_t n, uint32_t u) {
     if (ZuUnlikely(n < 1)) return 0;
     if (ZuLikely(u < 0x80)) {
       *s = u;
@@ -129,7 +129,7 @@ struct ZuUTF16 {
   }
 
   template <typename C>
-  static unsigned in(const C *s, unsigned n) {
+  static unsigned in(const C *s, uint64_t n) {
     if (ZuUnlikely(n < 1)) return 0;
     uint16_t c = uint16_t(*s);
     if (ZuLikely(c < 0xd800 || c >= 0xe000)) return 1;
@@ -140,7 +140,7 @@ struct ZuUTF16 {
   }
 
   template <typename C>
-  static unsigned in(const C *s, unsigned n, uint32_t &u_) {
+  static unsigned in(const C *s, uint64_t n, uint32_t &u_) {
     if (ZuUnlikely(n < 1)) return 0;
     uint16_t c = uint16_t(*s);
     if (ZuLikely(c < 0xd800 || c >= 0xe000)) {
@@ -161,7 +161,7 @@ struct ZuUTF16 {
   }
 
   template <typename C>
-  static unsigned out(C *s, unsigned n, uint32_t u) {
+  static unsigned out(C *s, uint64_t n, uint32_t u) {
     if (ZuUnlikely(n < 1)) return 0;
     if (ZuLikely(u < 0xd800 || (u >= 0xe000 && u < 0x10000))) {
       *s = C(u);
@@ -178,7 +178,7 @@ struct ZuAPI ZuUTF32 {
   using Elem = uint32_t;
 
   template <typename C>
-  static unsigned in(const C *s, unsigned n, uint32_t &u) {
+  static unsigned in(const C *s, uint64_t n, uint32_t &u) {
     if (ZuUnlikely(n < 1)) return 0;
     u = uint32_t(*s);
     return 1;
@@ -187,7 +187,7 @@ struct ZuAPI ZuUTF32 {
   static constexpr unsigned out(uint32_t) { return 1; }
 
   template <typename C>
-  static unsigned out(C *s, unsigned n, uint32_t u) {
+  static unsigned out(C *s, uint64_t n, uint32_t u) {
     if (ZuUnlikely(n < 1)) return 0;
     *s = C(u);
     return 1;

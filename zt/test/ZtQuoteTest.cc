@@ -40,7 +40,7 @@ void testBinaryWrappersMatchCodecs()
   b32 << ZtQuote::Base32{input};
   ZtArray<uint8_t> d32;
   d32.length(ZuBase32::declen(b32.length()));
-  unsigned l32 = ZuBase32::decode(
+  auto l32 = ZuBase32::decode(
     ZuSpan<uint8_t>{d32}, b32.cspan());
   ZuCheck(l32 == sizeof(raw));
 
@@ -48,7 +48,7 @@ void testBinaryWrappersMatchCodecs()
   b64 << ZtQuote::Base64{input};
   ZtArray<uint8_t> d64;
   d64.length(ZuBase64::declen(b64.length()));
-  unsigned l64 = ZuBase64::decode(
+  auto l64 = ZuBase64::decode(
     ZuSpan<uint8_t>{d64}, b64.cspan());
   ZuCheck(l64 == sizeof(raw));
 
@@ -56,7 +56,7 @@ void testBinaryWrappersMatchCodecs()
   hex << ZtQuote::Hex{input};
   ZtArray<uint8_t> dhex;
   dhex.length(ZuHex::declen(hex.length()));
-  unsigned lhex = ZuHex::decode(
+  auto lhex = ZuHex::decode(
     ZuSpan<uint8_t>{dhex}, hex.cspan());
   ZuCheck(lhex == sizeof(raw));
 }

@@ -12,14 +12,14 @@ ZtEnumImplNS(OptType);
 
 // find end of string, un-quoting in-place
 
-ZuTuple<int, int, char> eos(ZuSpan<char> span, unsigned position)
+ZuTuple<int64_t, int64_t, char> eos(ZuSpan<char> span, unsigned position)
 {
-  unsigned n = span.length();
-
-  if (ZuUnlikely(n < 1)) return {-1};
+  const uint64_t len = span.length();
+  if (ZuUnlikely(!len || len > uint64_t(INT64_MAX))) return {-1};
+  const int64_t n = len;
 
   // fast path - no unquoting/mutation
-  unsigned i;
+  int64_t i;
   for (i = 0; i < n; i++) {
     char c = span[i];
     if (ZuUnlikely(c == '"' || c == '\'' || c == '\\')) goto slow;
@@ -42,7 +42,7 @@ ZuTuple<int, int, char> eos(ZuSpan<char> span, unsigned position)
 
 slow:
   // slow path - span[i] =~ ["'\\] is a precondition
-  unsigned o = i;
+  auto o = i;
   while (i < n) {
     char c = span[i];
     if (c == '"') {
@@ -107,20 +107,20 @@ slow:
 // find end of key '='
 // - uses memchr to leverage any available performance advantage
 
-int eok(ZuCSpan data) {
+int64_t eok(ZuCSpan data) {
   auto p = static_cast<const char *>(memchr(&data[0], '=', data.length()));
   if (!p) return -1;
   return p - &data[0];
 }
 
-ZuTuple<int, ZuCSpan> scanKey(ZuCSpan key)
+ZuTuple<int64_t, ZuCSpan> scanKey(ZuCSpan key)
 {
-  unsigned e = key.length();
+  uint64_t e = key.length();
   if (!e) return {-1};
   auto c = key[0];
 
   if (c == '[') {
-    unsigned i = 0;
+    uint64_t i = 0;
     while (++i < e) {
       c = key[i];
       if (c == ']') return {i + 1, ZuCSpan(&key[1], i - 1)};
@@ -130,7 +130,7 @@ ZuTuple<int, ZuCSpan> scanKey(ZuCSpan key)
 
   if (c == '.') return {-1};
 
-  unsigned i = 0;
+  uint64_t i = 0;
   while (++i < e) {
     c = key[i];
     if (c == '[') break;

@@ -56,7 +56,7 @@ constexpr unsigned DirEntriesBuiltin = 64;
 
 ZuDerive(HdrString, ZtString<ZtStringHeapID<"zhttpd.HdrString">>);
 ZuDerive(PathOffsets,
-  (ZtArray<unsigned, ZtArrayHeapID<"zhttpd.PathOffsets">>));
+  (ZtArray<uint64_t, ZtArrayHeapID<"zhttpd.PathOffsets">>));
 
 template <typename L>
 void fileChunks(uint64_t len, L l) {
@@ -499,11 +499,11 @@ inline bool parseHTTPDate(ZuCSpan s, time_t &out) {
   return out != time_t(-1);
 }
 
-inline ZuCSpan pathComponent(ZuCSpan path, unsigned &offset)
+inline ZuCSpan pathComponent(ZuCSpan path, uint64_t &offset)
 {
-  unsigned n = path.length();
+  auto n = path.length();
   while (offset < n && path[offset] == '/') ++offset;
-  unsigned begin = offset;
+  auto begin = offset;
   while (offset < n && path[offset] != '/') ++offset;
   return {path.data() + begin, offset - begin};
 }
@@ -511,12 +511,10 @@ inline ZuCSpan pathComponent(ZuCSpan path, unsigned &offset)
 inline bool decodeNormalizePath(
   ZuCSpan path_, bool hideDotfiles, auto &path, ZuCSpan &err)
 {
-  unsigned decodedSize = path_.length() + 2;
-  auto decoded = ZmScratch(char, decodedSize, HdrString::VHeap);
+  auto decoded = ZtScratch(HdrString, path_.length() + 2);
   if (!path_ || path_[0] != '/') decoded << '/';
   decoded << path_;
-  auto offsets = ZmScratch(unsigned,
-    (unsigned(decoded.length()) + 1)>>1, PathOffsets::VHeap);
+  auto offsets = ZtScratch(PathOffsets, (decoded.length() + 1)>>1);
   path.length(0);
   path << '/';
   auto append = [&path, &offsets, hideDotfiles, &err](ZuCSpan part) {
@@ -538,13 +536,13 @@ inline bool decodeNormalizePath(
   ZuSpan<char> input{decoded};
   while (input) {
     auto scan = ZfURI::eoc(input);
-    int n = scan.template p<0>();
+    auto n = scan.template p<0>();
     if (n < 0) { err = "bad percent escape"; return false; }
-    ZuCSpan part{input.data(), unsigned(n)};
-    for (unsigned i = 0, n = part.length(); i < n; ++i)
+    ZuCSpan part(input.data(), n);
+    for (uint64_t i = 0, n = part.length(); i < n; ++i)
       if (!part[i]) { err = "NUL in path"; return false; }
     input.offset(scan.template p<1>());
-    unsigned offset = 0;
+    uint64_t offset = 0;
     for (;;) {
       auto component = pathComponent(part, offset);
       if (!component) break;
@@ -864,7 +862,7 @@ struct StaticPlanner {
   int openDir(ZuCSpan clean, ZiFile &dir) const {
     ZiFile cur;
     if (cur.dup(state->rootDir, ZiFile::GC) != Zi::OK) return Zi::IOError;
-    unsigned offset = 0;
+    uint64_t offset = 0;
     while (auto part = pathComponent(clean, offset)) {
       ZiFile next;
       if (next.openAt(cur, part,
@@ -879,7 +877,7 @@ struct StaticPlanner {
 
   int openFile(
     ZuCSpan clean, ZiFile &file, ZiStat &stat) const {
-    unsigned offset = 0;
+    uint64_t offset = 0;
     ZuCSpan part = pathComponent(clean, offset);
     if (!part) return Zi::IOError;
     ZiFile dir;

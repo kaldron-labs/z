@@ -40,9 +40,9 @@ ZuInline static constexpr bool is(char c) {
 template <bool Pad = true>
 ZuInline static constexpr uint64_t enclen(uint64_t slen) {
   if constexpr (Pad)
-    return ((slen + 4)/5)<<3;
+    return ((slen/5) + (slen % 5 != 0))<<3;
   else
-    return ((slen<<3) + 4)/5;
+    return ((slen/5)<<3) + (((slen % 5)<<3) + 4)/5;
 }
 template <bool Pad = true>
 static inline uint64_t encode(ZuSpan<uint8_t> dst, ZuBSpan src) {
@@ -108,7 +108,7 @@ static inline uint64_t encode(ZuSpan<uint8_t> dst, ZuBSpan src) {
 
 // does not null-terminate dst
 ZuInline static constexpr uint64_t declen(uint64_t slen) {
-  return ((slen + 7)>>3)*5;
+  return ((slen>>3) + ((slen & 7) != 0))*5;
 }
 // supports in-place-overwrite decoding
 static inline uint64_t decode(ZuSpan<uint8_t> dst, ZuBSpan src) {

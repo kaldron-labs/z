@@ -248,7 +248,7 @@ static bool readRows(const Zi::Path &path, Rows &rows, bool tuning = false) {
     }
     rows.push(scan.ctor());
   };
-  unsigned consumed = reader.process(data.span(), emit);
+  auto consumed = reader.process(data.span(), emit);
   return ok && consumed == data.length();
 }
 

@@ -55,6 +55,7 @@
 
 #include <zof/ZmRBTree.hh>
 #include <zof/ZmScratch.hh>
+#include <zof/ZtScratch.hh>
 
 #include <zof/ZtArray.hh>
 #include <zof/ZtBuiltin.hh>
@@ -485,11 +486,11 @@ ZuInline constexpr bool isspace__(char c) {
 // - any mutation is reduction, shifting down the remainder of the string
 // - truncated bytes and the terminating delimiter are overwritten with 0
 // - Example: "foo\\ bar " -> "foo bar\0\0" returning { 7, 9, ' ' }
-ZfExtern ZuTuple<int, int, char> eos(
+ZfExtern ZuTuple<int64_t, int64_t, char> eos(
   ZuSpan<char>, unsigned position = unsigned(-1));
 
 // find end of key '='
-ZfExtern int eok(ZuCSpan);
+ZfExtern int64_t eok(ZuCSpan);
 
 struct Node_HeapID : public ZuStringT<"ZfCLI.Node"> { };
 
@@ -668,7 +669,7 @@ bool asArray(ZuPtr<AnyNode> &node) {
 using NodeArray = AnyNode::Array;
 using CNodeArray = const NodeArray;
 
-ZfExtern ZuTuple<int, ZuCSpan> scanKey(ZuCSpan);
+ZfExtern ZuTuple<int64_t, ZuCSpan> scanKey(ZuCSpan);
 
 // on-heap argument types used to build and parse argv[] for interoperating
 // with main, execv*, etc.
@@ -711,9 +712,9 @@ struct ShellQuote {
   template <typename S>
   static void quote(S &s, ZuCSpan v) {
     if (!v) { s << "''"; return; }
-    unsigned quote = 0, sgl = 0, dbl = 0;
-    unsigned n = v.length();
-    for (unsigned i = 0; i < n; i++) {
+    uint64_t quote = 0, sgl = 0, dbl = 0;
+    uint64_t n = v.length();
+    for (uint64_t i = 0; i < n; i++) {
       char c = v[i];
       if (ZuLikely(!quoted(c))) continue;
       if (ZuUnlikely(c == '\''))
@@ -723,12 +724,12 @@ struct ShellQuote {
       else
 	++quote;
     }
-    unsigned total = quote + sgl + dbl;
+    uint64_t total = quote + sgl + dbl;
     if (!total) {
       s << v;
     } else if (total <= 2) {
       // individual back-quote
-      for (unsigned i = 0; i < n; i++) {
+      for (uint64_t i = 0; i < n; i++) {
 	char c = v[i];
 	if (ZuUnlikely(quoted(c))) s << '\\';
 	s << c;
@@ -736,7 +737,7 @@ struct ShellQuote {
     } else if (sgl <= dbl) {
       // single quote
       s << '\'';
-      for (unsigned i = 0; i < n; i++) {
+      for (uint64_t i = 0; i < n; i++) {
 	char c = v[i];
 	if (ZuUnlikely(c == '\'')) s << '\\';
 	s << c;
@@ -745,7 +746,7 @@ struct ShellQuote {
     } else {
       // double quote
       s << '"';
-      for (unsigned i = 0; i < n; i++) {
+      for (uint64_t i = 0; i < n; i++) {
 	char c = v[i];
 	if (ZuUnlikely(c == '"')) s << '\\';
 	s << c;
@@ -763,8 +764,8 @@ struct CmdQuote {
   static void quote(S &s, ZuCSpan v) {
     if (!v) { s << "\"\""; return; }
     bool dbl = false;
-    unsigned n = v.length();
-    for (unsigned i = 0; i < n; i++) {
+    uint64_t n = v.length();
+    for (uint64_t i = 0; i < n; i++) {
       char c = v[i];
       if (ZuUnlikely(isspace__(c) || c == '"')) { dbl = true; break; }
     }
@@ -772,22 +773,22 @@ struct CmdQuote {
       s << v;
     } else {
       // double quote
-      unsigned bq = 0;
+      uint64_t bq = 0;
       s << '"';
-      for (unsigned i = 0; i < n; i++) {
+      for (uint64_t i = 0; i < n; i++) {
 	char c = v[i];
 	if (ZuUnlikely(c == '\\')) {
 	  ++bq;
 	} else {
 	  if (ZuUnlikely(c == '"')) {
-	    for (unsigned i = 0; i < bq; i++) s << '\\';
+	    for (uint64_t i = 0; i < bq; i++) s << '\\';
 	    s << '\\';
 	  }
 	  bq = 0;
 	}
 	s << c;
       }
-      for (unsigned i = 0; i < bq; i++) s << '\\';
+      for (uint64_t i = 0; i < bq; i++) s << '\\';
       s << '"';
     }
   }
@@ -1356,29 +1357,29 @@ inline void saveValue_(S &s, const T &v_, L &&l)
     constexpr unsigned Fmt = ZuFieldProp::CLI::GetBytesFmt<Props>{};
     if constexpr (Fmt == ZfCLI::Base64) {
       ZuBSpan v{v_};
-      unsigned n = ZuBase64::enclen(v.length());
-      auto buf = ZmScratch(uint8_t, n);
+      auto n = ZuBase64::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
       buf.length(n);
       buf.length(ZuBase64::encode(buf, v));
       Quote::quote(s, ZuCSpan(buf)); // base64 needs quoting
     } else if constexpr (Fmt == ZfCLI::Base64URL) {
       ZuBSpan v{v_};
-      unsigned n = ZuBase64URL::enclen(v.length());
-      auto buf = ZmScratch(uint8_t, n);
+      auto n = ZuBase64URL::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
       buf.length(n);
       buf.length(ZuBase64URL::encode(buf, v));
       s << ZuCSpan(buf);
     } else if constexpr (Fmt == ZfCLI::Base32) {
       ZuBSpan v{v_};
-      unsigned n = ZuBase32::enclen(v.length());
-      auto buf = ZmScratch(uint8_t, n);
+      auto n = ZuBase32::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
       buf.length(n);
       buf.length(ZuBase32::encode(buf, v));
       s << ZuCSpan(buf);
     } else if constexpr (Fmt == ZfCLI::Hex) {
       ZuBSpan v{v_};
-      unsigned n = ZuHex::enclen(v.length());
-      auto buf = ZmScratch(uint8_t, n);
+      auto n = ZuHex::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
       buf.length(n);
       buf.length(ZuHex::encode(buf, v));
       s << ZuCSpan(buf);
@@ -1655,7 +1656,7 @@ inline T loadValue_(const AnyNode *node)
     if (ZuUnlikely(type != AnyNode::Index<AnyNode::String>{}))
       throw ZfCLI_EXCEPT(ZfCLIError::badType(node->source, "string"));
     auto span = node->data<AnyNode::String>();
-    unsigned n = span.length();
+    auto n = span.length();
     if (ZuUnlikely(!n)) return ZuCmp<T>::null();
     constexpr unsigned Fmt = ZuFieldProp::CLI::GetBytesFmt<Props>{};
     if constexpr (Fmt == ZfCLI::Escaped) {
@@ -1667,7 +1668,7 @@ inline T loadValue_(const AnyNode *node)
 	ZuIf<Fmt == ZfCLI::Base64URL, ZuBase64URL, ZuBase32>>;
       constexpr unsigned Mod = Fmt == ZfCLI::Base32 ? 8 : 4;
       ZuSpan<uint8_t> bytes{span};
-      unsigned m = Codec::declen(n), l;
+      uint64_t m = Codec::declen(n), l;
       if (bytes[n - 1] >= Mod) {
 	ZeString encoded{span};
 	l = Codec::decode({&bytes[0], m}, bytes);
@@ -1683,7 +1684,7 @@ inline T loadValue_(const AnyNode *node)
       return T(bytes);
     } else {
       ZuSpan<uint8_t> bytes{span};
-      unsigned m = ZuHex::declen(n);
+      uint64_t m = ZuHex::declen(n);
       if (bytes[n - 1]) {
 	ZeString encoded{span};
 	m = ZuHex::decode({&bytes[0], m}, bytes);
@@ -2373,7 +2374,7 @@ public:
 
   // scan a single argument; throws ZeException on invalid input
   void scanArg(ZuSpan<char> arg) {
-    unsigned n = arg.length();
+    auto n = arg.length();
     ZuSpan<char> val;
 
     if (!opt && !eoo && n >= 2 && arg[0] == '-') {
@@ -2389,7 +2390,7 @@ public:
 	}
 	if (p > 0) {
 	  // --x=val
-	  key = {&arg[0], uint64_t(p)};
+	  key = ZuCSpan(arg.data(), p);
 	  auto longOpt = longOpt_(key);
 	  if (ZuUnlikely(longOpt.type < 0)) {
 	    ZeString option{"--"};
@@ -2399,7 +2400,7 @@ public:
 	  markLong_(longOpt.id);
 	  source << "option '--" << key << '\'';
 	  ++p;
-	  val = {arg.data() + p, uint64_t(n - p)};
+	  val = {arg.data() + p, n - p};
 	} else {
 	  // --x
 	  auto longOpt = longOpt_(arg);
@@ -2434,7 +2435,7 @@ public:
 	eoo = true;
 	return;
       }
-      for (unsigned i = 1; i < n; i++) {
+      for (uint64_t i = 1; i < n; i++) {
 	auto option = Options<O, Facet>::shortOpt(arg[i]);
 	if (option.type < 0) {
 	  char option_[] = {'-', arg[i]};
@@ -2529,6 +2530,7 @@ struct InCLI {
     unsigned redirectPos = 0;
     while (span) {
       auto [o, i, c] = eos(span, argv.length());
+      if (ZuUnlikely(o < 0)) break;
       Span arg(&span[0], o);
       span.offset(i);
       bool eol = false;

@@ -10,6 +10,8 @@
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZuBase64.hh>
 
+static_assert(ZuBase64::enclen<false>(uint64_t(3)<<61) == uint64_t(1)<<63);
+
 inline void encOut_(const char *msg, ZuCSpan actual)
 {
   std::cerr << msg << '\n';

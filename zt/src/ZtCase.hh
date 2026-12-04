@@ -35,10 +35,10 @@ constexpr char tolower__(char c) {
 // lambda(const ZuCSpan &s)
 template <typename L>
 inline void snakeCamel(ZuCSpan s, L &&l) {
-  unsigned n = s.length();
-  unsigned o = 0;
+  uint64_t n = s.length();
+  uint64_t o = 0;
   bool underscore = false;
-  for (unsigned i = 0; i < n; i++) {
+  for (uint64_t i = 0; i < n; i++) {
     auto c = s[i];
     if (underscore) {
       if (islower__(c)) ++o;
@@ -47,12 +47,12 @@ inline void snakeCamel(ZuCSpan s, L &&l) {
       if (c == '_') underscore = true;
     }
   }
-  unsigned m = n - o;
-  unsigned z = m + 1;
+  uint64_t m = n - o;
+  uint64_t z = m + 1;
   auto buf = ZtScratch(BufScratch, m, z);
   underscore = false;
-  unsigned j = 0;
-  for (unsigned i = 0; i < n; i++) {
+  uint64_t j = 0;
+  for (uint64_t i = 0; i < n; i++) {
     auto c = s[i];
     if (underscore) {
       if (islower__(c))
@@ -100,17 +100,17 @@ consteval auto camelSnake() {
 // lambda(const ZuCSpan &s)
 template <typename L>
 inline void camelSnake(ZuCSpan s, L &&l) {
-  unsigned n = s.length();
-  unsigned o = 0;
-  for (unsigned i = 0; i < n; i++) {
+  uint64_t n = s.length();
+  uint64_t o = 0;
+  for (uint64_t i = 0; i < n; i++) {
     auto c = s[i];
     if (isupper__(c)) ++o;
   }
-  unsigned m = n + o;
-  unsigned z = m + 1;
+  uint64_t m = n + o;
+  uint64_t z = m + 1;
   auto buf = ZtScratch(BufScratch, m, z);
-  unsigned j = 0;
-  for (unsigned i = 0; i < n; i++) {
+  uint64_t j = 0;
+  for (uint64_t i = 0; i < n; i++) {
     auto c = s[i];
     if (isupper__(c)) {
       buf[j++] = '_';

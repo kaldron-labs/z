@@ -73,6 +73,8 @@ void lower()
 {
   ZuTestScope(lower);
   static_assert(ZuHex::enclen<false>(3) == 6);
+  static_assert(ZuHex::enclen(uint64_t(1)<<32) == uint64_t(1)<<33);
+  static_assert(ZuHex::declen(UINT64_MAX) == uint64_t(1)<<63);
   static_assert(ZuHex::declen<false>(6) == 3);
   static_assert(ZuHex::is<false>('a') && !ZuHex::is<false>('A'));
   const uint8_t src[] = {0xa1, 0x2b, 0xc3};

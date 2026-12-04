@@ -281,9 +281,9 @@ private:
     m_text << encoded;
     ZuSpan<char> span{m_text.data() + offset, encoded.length()};
     auto decoded = Codec::decode(span);
-    if (!decoded || unsigned(decoded.in) != encoded.length()) return false;
+    if (!decoded || decoded.in != encoded.length()) return false;
     component_.offset = offset;
-    component_.length = unsigned(decoded.out);
+    component_.length = decoded.out;
     m_text.length(offset + component_.length);
     return true;
   }

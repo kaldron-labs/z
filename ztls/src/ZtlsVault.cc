@@ -239,7 +239,7 @@ private:
     if (parsed.p<0>() < 0 || !parsed.p<1>() ||
       parsed.p<1>()->data<ZfJSON::AnyNode::Array>().length() != 1)
       return ZeEXCEPT(Error, "ZtlsVault", "malformed aggregate");
-    ZuCSpan remaining{text.data() + parsed.p<0>(), unsigned(size - parsed.p<0>())};
+    auto remaining = text.cspan().offset(parsed.p<0>());
     if (
       remaining.find([](char c) { return c != ' ' && c != '\t' && c != '\n' && c != '\r'; }) >= 0)
       return ZeEXCEPT(Error, "ZtlsVault", "malformed aggregate");

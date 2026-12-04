@@ -141,7 +141,7 @@ static bool publicJWK(
     String &source, PublicJWK &jwk, ZuPtr<ZfJSON::AnyNode> &owner)
 {
   auto parsed = ZfJSON::scan(source.span());
-  if (parsed.p<0>() != int(source.length()) || !parsed.p<1>() ||
+  if (parsed.p<0>() != source.length() || !parsed.p<1>() ||
       !parsed.p<1>()->has<ZfJSON::AnyNode::Array>()) return false;
   auto &roots = parsed.p<1>()->data<ZfJSON::AnyNode::Array>();
   if (roots.length() != 1 || !roots[0]->has<ZfJSON::AnyNode::Object>())

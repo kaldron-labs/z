@@ -18,10 +18,6 @@
 
 using namespace ZuTestUtil;
 
-namespace ZfURI {
-  ZuTuple<int, int, char> eoc(ZuSpan<char>);
-}
-
 ZtEnumNS(, Values, int8_t, High, Low, Normal);
 
 namespace Flags {
@@ -407,7 +403,7 @@ void fieldlessUDT()
   ZtString<> uri;
   ZfURI::save<ZuFacet::Bah>(uri, value);
   auto scan = ZfURI::scan(uri);
-  ZuCheck(scan.p<0>() == int(uri.length()));
+  ZuCheck(scan.p<0>() == uri.length());
   auto handler = ZfURI::handler<ScalarArgs, ZuFacet::Bah>(scan.p<1>());
   ZuCheck(handler.valid);
   auto loaded = handler.ctor();
@@ -793,7 +789,7 @@ void pointers()
   auto bodyHandler = ZfURI::handler<URIPtrObj>(bodyTree.p<1>());
   ZuCheck(bodyHandler.valid);
   auto body = bodyHandler.alloc();
-  ZuCheck(bodyTree.p<0>() == int(sizeof(bodyInput) - 1));
+  ZuCheck(bodyTree.p<0>() == sizeof(bodyInput) - 1);
   ZuCheck(body && body->value == 9);
   delete body;
 }

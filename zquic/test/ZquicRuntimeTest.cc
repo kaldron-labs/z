@@ -1100,7 +1100,7 @@ ZuTuple<unsigned, bool> challengeSizes(ZuCSpan sequence)
     json << ZuCSpan{sequence.data() + start, offset - start};
     ++offset;
     auto parsed = ZfJSON::scan(json);
-    if (parsed.p<0>() != int(json.length())) return {0, false};
+    if (parsed.p<0>() != json.length()) return {0, false};
     auto root = parsed.p<1>().ptr();
     if (!root || !root->has<Node::Array>()) return {0, false};
     const auto &values = root->data<Node::Array>();

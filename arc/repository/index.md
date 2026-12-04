@@ -47,3 +47,4 @@
 - [057 · codex plugin updates](057_codex_plugin_updates/index.md) · 2026-12-03
 - [058 · restore yolo skill prompt](058_restore_yolo_skill_prompt/index.md) · 2026-12-03
 - [059 · verify audit flag migration](059_verify_audit_flag_migration/index.md) · 2026-12-03
+- [060 · 64-bit codec lengths](060_codec_lengths/index.md) · 2026-12-04

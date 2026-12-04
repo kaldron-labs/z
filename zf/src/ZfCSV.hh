@@ -27,6 +27,7 @@
 #include <zof/ZuBase64URL.hh>
 
 #include <zof/ZmScratch.hh>
+#include <zof/ZtScratch.hh>
 
 #include <zof/ZtArray.hh>
 #include <zof/ZtString.hh>
@@ -160,7 +161,7 @@ struct String {
   friend inline decltype(auto) operator <<(S &s, const String &print) {
     const auto &v = print.v;
     s << '"';
-    for (unsigned i = 0, n = v.length(); i < n; i++) {
+    for (uint64_t i = 0, n = v.length(); i < n; i++) {
       char c = v[i];
       if (ZuUnlikely(c == '"')) s << '"';
       s << c;
@@ -229,29 +230,29 @@ inline void saveValue_(S &s, const T_ &v_)
     constexpr unsigned Fmt = ZuFieldProp::CSV::GetBytesFmt<Props>{};
     if constexpr (Fmt == ZfCSV::Base64) {
       ZuBSpan v{v_};
-      unsigned n = ZuBase64::enclen(v.length());
-      auto buf = ZmScratch(uint8_t, n);
+      auto n = ZuBase64::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
       buf.length(n);
       buf.length(ZuBase64::encode(buf, v));
       s << ZuCSpan(buf);
     } else if constexpr (Fmt == ZfCSV::Base64URL) {
       ZuBSpan v{v_};
-      unsigned n = ZuBase64URL::enclen(v.length());
-      auto buf = ZmScratch(uint8_t, n);
+      auto n = ZuBase64URL::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
       buf.length(n);
       buf.length(ZuBase64URL::encode(buf, v));
       s << ZuCSpan(buf);
     } else if constexpr (Fmt == ZfCSV::Base32) {
       ZuBSpan v{v_};
-      unsigned n = ZuBase32::enclen(v.length());
-      auto buf = ZmScratch(uint8_t, n);
+      auto n = ZuBase32::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
       buf.length(n);
       buf.length(ZuBase32::encode(buf, v));
       s << ZuCSpan(buf);
     } else if constexpr (Fmt == ZfCSV::Hex) {
       ZuBSpan v{v_};
-      unsigned n = ZuHex::enclen(v.length());
-      auto buf = ZmScratch(uint8_t, n);
+      auto n = ZuHex::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
       buf.length(n);
       buf.length(ZuHex::encode(buf, v));
       s << ZuCSpan(buf);
@@ -410,13 +411,13 @@ struct Lookup : ZuArray<int, Fields::N> {
 // - fills header with scanned spans
 // - returns +ve offset to the next line if a full line was scanned
 // - returns -1 if the line is incomplete
-ZfExtern int split(ZuSpan<char> span, Header &header);
+ZfExtern int64_t split(ZuSpan<char> span, Header &header);
 // splits a body line into comma-separated spans
 // - placement-constructs row cells in the supplied storage and sets length
 // - splits array cells into elements
 // - returns +ve offset to the next row if a full line was scanned
 // - returns -1 if the line is incomplete
-ZfExtern int split(ZuSpan<char> span, ZuSpan<Cell> row, unsigned &length);
+ZfExtern int64_t split(ZuSpan<char> span, ZuSpan<Cell> row, uint64_t &length);
 // idempotently unquote a span
 // - un-quotes strings in-place, mutating the span
 // - uses the byte following the span (the , or \n delimiter) as
@@ -432,7 +433,7 @@ inline T loadValue_(ZuSpan<char> &span)
   } else if constexpr (TypeCode == ZfFieldTC::String) {
     return T(span);
   } else if constexpr (TypeCode == ZfFieldTC::Bytes) {
-    unsigned n = span.length();
+    auto n = span.length();
     if (ZuUnlikely(!n)) return ZuCmp<T>::null();
     ZuSpan<uint8_t> bytes(span);
     constexpr unsigned Fmt = ZuFieldProp::CSV::GetBytesFmt<Props>{};
@@ -441,7 +442,7 @@ inline T loadValue_(ZuSpan<char> &span)
     // - the final trailing byte is used to stash the number of
     //   padding bytes from the original base32/64 encoding
     if constexpr (Fmt == ZfCSV::Base64) {
-      unsigned m = ZuBase64::declen(n), l;
+      uint64_t m = ZuBase64::declen(n), l;
       if (bytes[n - 1] >= 4) {
 	l = ZuBase64::decode({&bytes[0], m}, bytes);
 	memset(&bytes[l], 0, (n - 1) - l);
@@ -452,7 +453,7 @@ inline T loadValue_(ZuSpan<char> &span)
       bytes.trunc(l);
       return T(bytes);
     } else if constexpr (Fmt == ZfCSV::Base64URL) {
-      unsigned m = ZuBase64URL::declen(n), l;
+      uint64_t m = ZuBase64URL::declen(n), l;
       if (bytes[n - 1] >= 4) {
 	l = ZuBase64URL::decode({&bytes[0], m}, bytes);
 	memset(&bytes[l], 0, (n - 1) - l);
@@ -463,7 +464,7 @@ inline T loadValue_(ZuSpan<char> &span)
       bytes.trunc(l);
       return T(bytes);
     } else if constexpr (Fmt == ZfCSV::Base32) {
-      unsigned m = ZuBase32::declen(n), l;
+      uint64_t m = ZuBase32::declen(n), l;
       if (bytes[n - 1] >= 8) {
 	l = ZuBase32::decode({&bytes[0], m}, bytes);
 	memset(&bytes[l], 0, (n - 1) - l);
@@ -474,7 +475,7 @@ inline T loadValue_(ZuSpan<char> &span)
       bytes.trunc(l);
       return T(bytes);
     } else if constexpr (Fmt == ZfCSV::Hex) {
-      unsigned m = ZuHex::declen(n);
+      uint64_t m = ZuHex::declen(n);
       if (bytes[n - 1]) {
 	m = ZuHex::decode({const_cast<uint8_t *>(&bytes[0]), m}, bytes);
 	memset(const_cast<uint8_t *>(&bytes[m]), 0, n - m);
@@ -831,7 +832,7 @@ struct Reader {
   // process a single line
   // - returns the number of bytes consumed
   template <typename L>
-  int process_(ZuSpan<char> data, L &l) {
+  uint64_t process_(ZuSpan<char> data, L &l) {
     if (lookup.template is<void>()) { // reading header line
       ZuSpan<char> header_[SaveFields::N];
       Header header(&header_[0], 0, SaveFields::N, false);
@@ -841,7 +842,7 @@ struct Reader {
     } else { // reading body line
       const auto &lookup_ = lookup.template p<Lookup>();
       auto row_ = ZmScratch(Cell, lookup_.ncols);
-      unsigned length;
+      uint64_t length;
       auto n = split(data, ZuSpan(row_.data(), row_.size()), length);
       row_.template length<false>(length);
       row = ZuSpan<Cell>{row_};
@@ -854,11 +855,11 @@ struct Reader {
   // process multiple lines, up to length
   // - returns the number of bytes consumed
   template <typename L>
-  int process(ZuSpan<char> data, L &l) {
-    unsigned consumed = 0;
+  uint64_t process(ZuSpan<char> data, L &l) {
+    uint64_t consumed = 0;
     while (data) {
       auto n = process_(data, l);
-      if (n <= 0) break;
+      if (!n) break;
       consumed += n;
       data.offset(n);
     }

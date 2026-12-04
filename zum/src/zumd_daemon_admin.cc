@@ -288,7 +288,7 @@ static bool adminJSONParse(
 {
   if (!source.mutable_()) source.length(source.length());
   auto parsed = ZfJSON::scan(source.span());
-  if (parsed.p<0>() != int(source.length()) || !parsed.p<1>() ||
+  if (parsed.p<0>() != source.length() || !parsed.p<1>() ||
       !parsed.p<1>()->has<ZfJSON::AnyNode::Array>()) return false;
   auto &roots = parsed.p<1>()->data<ZfJSON::AnyNode::Array>();
   if (roots.length() != 1) return false;
@@ -706,7 +706,7 @@ static bool adminQueryInput(String raw, QueryInput &input)
   String encoded{"?"};
   encoded << raw;
   auto parsed = ZfURI::scan(encoded.span());
-  if (parsed.p<0>() != int(encoded.length()) || !parsed.p<1>()) return false;
+  if (parsed.p<0>() != encoded.length() || !parsed.p<1>()) return false;
   auto handler = ZfURI::handler<QueryInput, ZuFacet::URI>(parsed.p<1>());
   if (!handler.valid) return false;
   handler.update(input);
@@ -763,7 +763,7 @@ static bool adminBody(String &body, T &value)
   if (!body || body.length() > ServerLimitMax::JSON) return false;
   if (!body.mutable_()) body.length(body.length());
   auto parsed = ZfJSON::scan(body);
-  if (parsed.p<0>() != int(body.length()) || !parsed.p<1>() ||
+  if (parsed.p<0>() != body.length() || !parsed.p<1>() ||
       !parsed.p<1>()->has<ZfJSON::AnyNode::Array>()) return false;
   auto &roots = parsed.p<1>()->data<ZfJSON::AnyNode::Array>();
   if (roots.length() != 1 || !roots[0]->has<ZfJSON::AnyNode::Object>())
@@ -786,7 +786,7 @@ static bool adminBodyFields(String &body, T &value, uint64_t &seen)
   if (!body || body.length() > ServerLimitMax::JSON) return false;
   if (!body.mutable_()) body.length(body.length());
   auto parsed = ZfJSON::scan(body);
-  if (parsed.p<0>() != int(body.length()) || !parsed.p<1>() ||
+  if (parsed.p<0>() != body.length() || !parsed.p<1>() ||
       !parsed.p<1>()->has<ZfJSON::AnyNode::Array>()) return false;
   auto &roots = parsed.p<1>()->data<ZfJSON::AnyNode::Array>();
   if (roots.length() != 1 || !roots[0]->has<ZfJSON::AnyNode::Object>())
@@ -818,7 +818,7 @@ static bool stringPatchBody(String &body,
   if (!body || body.length() > ServerLimitMax::JSON) return false;
   if (!body.mutable_()) body.length(body.length());
   auto parsed = ZfJSON::scan(body);
-  if (parsed.p<0>() != int(body.length()) || !parsed.p<1>() ||
+  if (parsed.p<0>() != body.length() || !parsed.p<1>() ||
       !parsed.p<1>()->has<ZfJSON::AnyNode::Array>()) return false;
   auto &roots = parsed.p<1>()->data<ZfJSON::AnyNode::Array>();
   if (roots.length() != 1 || !roots[0]->has<ZfJSON::AnyNode::Object>())
@@ -3067,7 +3067,7 @@ static bool stateBody(String &body, State::T &state)
   if (!body || body.length() > ServerLimitMax::JSON) return false;
   if (!body.mutable_()) body.length(body.length());
   auto parsed = ZfJSON::scan(body);
-  if (parsed.p<0>() != int(body.length()) || !parsed.p<1>() ||
+  if (parsed.p<0>() != body.length() || !parsed.p<1>() ||
       !parsed.p<1>()->has<ZfJSON::AnyNode::Array>()) return false;
   auto &roots = parsed.p<1>()->data<ZfJSON::AnyNode::Array>();
   if (roots.length() != 1 || !roots[0]->has<ZfJSON::AnyNode::Object>())
@@ -3099,9 +3099,9 @@ static bool pathValue(
   if (!target || target.find<"/">() >= 0) return false;
   String decoded{target};
   auto result = ZfURI::eoc(decoded.span());
-  if (result.p<0>() < 0 || result.p<1>() != int(target.length()) ||
+  if (result.p<0>() < 0 || result.p<1>() != target.length() ||
       result.p<2>()) return false;
-  decoded.length(unsigned(result.p<0>()));
+  decoded.length(result.p<0>());
   for (char c: decoded) if (!c) return false;
   value = ZuMv(decoded);
   return true;

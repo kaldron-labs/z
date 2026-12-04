@@ -186,7 +186,7 @@ static void jsonContract()
   ZuCheck(clientJSON.find<"\"redirect_uris\"">() >= 0 &&
     clientJSON.find<"\"redirectURIs\"">() < 0);
   auto parsed = ZfJSON::scan(json.span());
-  ZuCheck(parsed.p<0>() == int(json.length()) && parsed.p<1>());
+  ZuCheck(parsed.p<0>() == json.length() && parsed.p<1>());
   auto &rows = parsed.p<1>()->data<ZfJSON::AnyNode::Array>();
   auto handler = ZfJSON::handler<Zum::Role>(rows[0]);
   ZuCheck(handler.valid);

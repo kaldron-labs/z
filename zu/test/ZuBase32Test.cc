@@ -10,6 +10,9 @@
 #include <zof/ZuSpan.hh>
 #include <zof/ZuBase32.hh>
 
+static_assert(ZuBase32::enclen<false>(uint64_t(5)<<59) == uint64_t(1)<<62);
+static_assert(ZuBase32::declen(UINT64_MAX) == uint64_t(5)<<61);
+
 inline void encOut_(const char *msg, ZuCSpan actual) {
   std::cerr << msg << '\n';
   std::cerr << "  " << actual << '\n';

@@ -65,7 +65,7 @@ inline Ztls::VaultResult load(
       auto result = vault.load(Ztls::Scopes::Global{}, "oauth",
 	[&credential, &valid](ZuSpan<uint8_t> value) {
           auto parsed = ZfJSON::scan(ZuSpan<char>{value});
-          if (parsed.p<0>() != int(value.length()) || !parsed.p<1>() ||
+          if (parsed.p<0>() != value.length() || !parsed.p<1>() ||
               !parsed.p<1>()->has<ZfJSON::AnyNode::Array>()) return;
           auto &roots = parsed.p<1>()->data<ZfJSON::AnyNode::Array>();
           if (roots.length() != 1) return;

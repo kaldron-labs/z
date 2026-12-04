@@ -507,8 +507,9 @@ inline void basicText(S &s, ZuCSpan v)
 template <typename S>
 inline bool literalText(S &s, ZuCSpan v, bool multiline)
 {
-  unsigned n = v.length(), quotes = 0;
-  for (unsigned i = 0; i < n; ++i) {
+  auto n = v.length();
+  unsigned quotes = 0;
+  for (uint64_t i = 0; i < n; ++i) {
     uint8_t c = v[i];
     if ((c < 0x20 && c != '\t' && (c != '\n' || !multiline)) || c == 0x7f)
       return false;
@@ -521,8 +522,7 @@ inline bool literalText(S &s, ZuCSpan v, bool multiline)
   }
   s << (multiline ? "'''" : "'");
   if (multiline && n && v[0] == '\n') s << '\n';
-  unsigned begin = 0;
-  for (unsigned i = begin; i < n; ++i) {
+  for (uint64_t i = 0; i < n; ++i) {
     char c = v[i];
     if (c == '\r') {
       if (i + 1 < n && v[i + 1] == '\n') ++i;
@@ -539,9 +539,9 @@ template <typename S>
 inline void multilineBasicText(S &s, ZuCSpan v)
 {
   s << "\"\"\"";
-  unsigned n = v.length(), begin = 0;
+  uint64_t n = v.length(), begin = 0;
   if (n && v[0] == '\n') { s << "\\n"; begin = 1; }
-  for (unsigned i = begin; i < n; ++i) {
+  for (uint64_t i = begin; i < n; ++i) {
     uint8_t c = v[i];
     switch (c) {
       case '\b': s << "\\b"; break;
@@ -589,12 +589,12 @@ ZuDerive(PathScratch, (ZtString<ZtStringSharded<true,
 
 inline ZuCSpan unquote(ScalarScratch &buf)
 {
-  unsigned n = buf.length();
+  uint64_t n = buf.length();
   if (n < 2 || buf[0] != '"' || buf[n - 1] != '"') return buf;
   ZuSpan<char> span{buf.data() + 1, n - 1};
   auto r = ZfJSON::eos(span);
   if (r.p<0>() < 0) return {};
-  return {span.data(), unsigned(r.p<0>())};
+  return ZuCSpan(span.data(), r.p<0>());
 }
 
 template <typename S>

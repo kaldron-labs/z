@@ -342,8 +342,7 @@ struct Reader : public ZfCSV::Reader<O_, Facet> {
 	if (r == Zi::IOError) goto error;
 	if (r <= 0) return {};
 	buf.length(length + r);
-	auto n = this->process(ZuSpan<char>{buf}, l);
-	unsigned consumed = n > 0 ? n : 0;
+	auto consumed = this->process(ZuSpan<char>{buf}, l);
 	if (consumed && consumed <= buf.length()) {
 	  unsigned length = buf.length() - consumed;
 	  if (length) memmove(buf.data(), buf.data() + consumed, length);

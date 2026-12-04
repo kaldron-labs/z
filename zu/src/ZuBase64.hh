@@ -42,9 +42,9 @@ ZuInline static constexpr bool is(char c) {
 template <bool Pad = true>
 ZuInline static constexpr uint64_t enclen(uint64_t slen) {
   if constexpr (Pad)
-    return ((slen + 2)/3)<<2;
+    return ((slen/3) + (slen % 3 != 0))<<2;
   else
-    return ((slen<<2) + 2)/3;
+    return ((slen/3)<<2) + (((slen % 3)<<2) + 2)/3;
 }
 // does not null-terminate dst
 template <bool Pad = true>

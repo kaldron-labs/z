@@ -598,7 +598,8 @@ inline ZuSpan<char> scalarSpan(ScalarBuf &buf)
     return buf.span();
   auto span = buf.span().offset(1);
   auto r = ZfJSON::eos(span);
-  return {span.data(), unsigned(r.p<0>())};
+  if (r.p<0>() < 0) return {};
+  return ZuSpan<char>(span.data(), r.p<0>());
 }
 
 template <

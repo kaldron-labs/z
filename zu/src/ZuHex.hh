@@ -37,9 +37,9 @@ ZuInline static constexpr bool is(char c) {
 
 // does not null-terminate dst
 template <bool Upper = true>
-ZuInline static constexpr unsigned enclen(unsigned slen) { return slen<<1; }
+ZuInline static constexpr uint64_t enclen(uint64_t slen) { return slen<<1; }
 template <bool Upper = true>
-static inline unsigned encode(ZuSpan<uint8_t> dst, ZuBSpan src) {
+static inline uint64_t encode(ZuSpan<uint8_t> dst, ZuBSpan src) {
   constexpr auto lookup = Upper ? upper_ : lower_;
   auto s = src.data();
   auto d = dst.data();
@@ -55,13 +55,13 @@ static inline unsigned encode(ZuSpan<uint8_t> dst, ZuBSpan src) {
 }
 
 template <bool Upper = true>
-ZuInline static constexpr unsigned declen(unsigned slen) {
-  return (slen + 1)>>1;
+ZuInline static constexpr uint64_t declen(uint64_t slen) {
+  return (slen>>1) + (slen & 1);
 }
 // does not null-terminate dst
 // supports in-place-overwrite decoding (dst == src)
 template <bool Upper = true>
-static inline unsigned decode(ZuSpan<uint8_t> dst, ZuBSpan src) {
+static inline uint64_t decode(ZuSpan<uint8_t> dst, ZuBSpan src) {
   auto s = src.data();
   auto d = dst.data();
   auto n = src.length();

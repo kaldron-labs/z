@@ -87,7 +87,7 @@ template <typename T>
 static bool jsonLoad(ZuSpan<char> json, T &value)
 {
   auto parsed = ZfJSON::scan(json);
-  if (parsed.p<0>() != int(json.length()) || !parsed.p<1>() ||
+  if (parsed.p<0>() != json.length() || !parsed.p<1>() ||
       !parsed.p<1>()->has<ZfJSON::AnyNode::Array>()) return false;
   auto &roots = parsed.p<1>()->data<ZfJSON::AnyNode::Array>();
   if (roots.length() != 1) return false;

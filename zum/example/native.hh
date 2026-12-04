@@ -610,7 +610,7 @@ static bool tokenJSON(String &json, ZumVaultClient::Credential &tokens)
   if (json.length() > BodyMax) return false;
   if (!json.mutable_()) json.length(json.length());
   auto parsed = ZfJSON::scan(json);
-  if (parsed.p<0>() != int(json.length()) || !parsed.p<1>() ||
+  if (parsed.p<0>() != json.length() || !parsed.p<1>() ||
       !parsed.p<1>()->has<ZfJSON::AnyNode::Array>()) return false;
   auto &roots = parsed.p<1>()->data<ZfJSON::AnyNode::Array>();
   if (roots.length() != 1) return false;
@@ -705,7 +705,7 @@ bool run(const Config &config, bool noBrowser, L &&useToken)
     if (ok && !json.mutable_()) json.length(json.length());
     auto parsed = ok ? ZfJSON::scan(json.span()) :
       decltype(ZfJSON::scan(json.span())){};
-    ok = ok && parsed.p<0>() == int(json.length()) && parsed.p<1>() &&
+    ok = ok && parsed.p<0>() == json.length() && parsed.p<1>() &&
       parsed.p<1>()->has<ZfJSON::AnyNode::Array>();
     if (ok) {
       auto &roots = parsed.p<1>()->data<ZfJSON::AnyNode::Array>();

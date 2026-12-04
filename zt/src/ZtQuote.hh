@@ -18,7 +18,7 @@
 #include <zof/ZuBase64.hh>
 #include <zof/ZuHex.hh>
 
-#include <zof/ZmScratch.hh>
+#include <zof/ZtScratch.hh>
 
 namespace ZtQuote {
 
@@ -31,7 +31,7 @@ struct CString {
     s << '"';
     if (v) {
       char c;
-      for (unsigned i = 0; c = v[i]; i++) {
+      for (; c = *v; ++v) {
 	if (ZuUnlikely(c == '"')) s << '\\';
 	s << c;
       }
@@ -47,7 +47,7 @@ struct String {
   friend inline decltype(auto) operator <<(S &s, const String &print) {
     const auto &v = print.v;
     s << '"';
-    for (unsigned i = 0, n = v.length(); i < n; i++) {
+    for (uint64_t i = 0, n = v.length(); i < n; i++) {
       char c = v[i];
       if (ZuUnlikely(c == '"')) s << '\\';
       s << c;
@@ -62,8 +62,8 @@ struct Base32 {
   template <typename S>
   friend inline decltype(auto) operator <<(S &s, const Base32 &print) {
     const auto &v = print.v;
-    unsigned n = ZuBase32::enclen(v.length());
-    auto buf = ZmScratch(uint8_t, n);
+    auto n = ZuBase32::enclen(v.length());
+    auto buf = ZtScratch(ZtBArray<>, n);
     buf.length(n);
     buf.length(ZuBase32::encode(buf, v));
     return s << ZuCSpan(buf);
@@ -76,8 +76,8 @@ struct Base64 {
   template <typename S>
   friend inline decltype(auto) operator <<(S &s, const Base64 &print) {
     const auto &v = print.v;
-    unsigned n = ZuBase64::enclen(v.length());
-    auto buf = ZmScratch(uint8_t, n);
+    auto n = ZuBase64::enclen(v.length());
+    auto buf = ZtScratch(ZtBArray<>, n);
     buf.length(n);
     buf.length(ZuBase64::encode(buf, v));
     return s << ZuCSpan(buf);
@@ -90,8 +90,8 @@ struct Hex {
   template <typename S>
   friend inline decltype(auto) operator <<(S &s, const Hex &print) {
     const auto &v = print.v;
-    unsigned n = ZuHex::enclen(v.length());
-    auto buf = ZmScratch(uint8_t, n);
+    auto n = ZuHex::enclen(v.length());
+    auto buf = ZtScratch(ZtBArray<>, n);
     buf.length(n);
     buf.length(ZuHex::encode(buf, v));
     return s << ZuCSpan(buf);

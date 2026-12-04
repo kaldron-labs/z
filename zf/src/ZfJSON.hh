@@ -33,6 +33,7 @@
 #include <zof/ZuUTF.hh>
 
 #include <zof/ZmScratch.hh>
+#include <zof/ZtScratch.hh>
 #include <zof/ZmAssert.hh>
 
 #include <zof/ZtArray.hh>
@@ -192,7 +193,7 @@ ZuInline constexpr bool isspace__(char c) {
 
 // bos() finds the beginning of a string, skipping white space
 // - -1 is returned if a non-white-space character other than " is encountered
-ZfExtern int bos(ZuCSpan span);
+ZfExtern int64_t bos(ZuCSpan span);
 
 // eos() finds end of string (EOS) in 1-pass, mutating the contents as
 // necessary if back-quoted characters are embedded
@@ -206,16 +207,16 @@ ZfExtern int bos(ZuCSpan span);
 //   - input is past the end of the input string, i.e. past the terminating "
 // - returns {-1, -1} if no terminating " is found
 // - Example: foo\\nbar\" -> foo\nbar\0\0 returning { 7, 9 }
-ZfExtern ZuTuple<int, int> eos(ZuSpan<char> data);
+ZfExtern ZuTuple<int64_t, int64_t> eos(ZuSpan<char> data);
 
 // bok() finds the beginning of a key, skipping white space
 // - -1 is returned if [^a-zA-Z0-9_$] is encountered
 //   (bizarrely, JavaScript has $ as a permitted character in keys)
-ZfExtern int bok(ZuCSpan span);
+ZfExtern int64_t bok(ZuCSpan span);
 
 // eok() finds end of key (EOK) in 1-pass
 // - no mutation is necessary
-ZfExtern unsigned eok(ZuCSpan span);
+ZfExtern uint64_t eok(ZuCSpan span);
 
 struct Node_HeapID : public ZuStringT<"ZfJSON.Node"> { };
 
@@ -321,8 +322,8 @@ using NodeArray = AnyNode::Array;
 using CNodeArray = const NodeArray;
 
 // scan JSON, build parse tree
-ZfExtern ZuTuple<int, ZuPtr<AnyNode>> scan(ZuSpan<char> span);
-ZfExtern ZuTuple<int, ZuPtr<AnyNode>> scan(ZuPtr<AnyNode>, ZuSpan<char> span);
+ZfExtern ZuTuple<int64_t, ZuPtr<AnyNode>> scan(ZuSpan<char> span);
+ZfExtern ZuTuple<int64_t, ZuPtr<AnyNode>> scan(ZuPtr<AnyNode>, ZuSpan<char> span);
 template <typename S> S &saveNode_(S &, const AnyNode *);
 
 template <typename Data, typename ...Args>
@@ -332,15 +333,15 @@ inline auto newNode(Args && ...args) {
 }
 
 // a JSON top-level is either an object { ... } or an array [ ... ]
-ZfExtern ZuTuple<int, int> botl(ZuCSpan span);
+ZfExtern ZuTuple<int64_t, int> botl(ZuCSpan span);
 
 // boc() returns the beginning of a colon key/value separator
 // - returns -1 if the input is invalid or no colon is found
-int boc(ZuCSpan span);
+int64_t boc(ZuCSpan span);
 
 // bov() returns the beginning of a value together with the type of the value
 // - returns {-1, -1} if the input is corrupt or no value is found
-ZfExtern ZuTuple<int, int> bov(ZuCSpan span);
+ZfExtern ZuTuple<int64_t, int> bov(ZuCSpan span);
 
 // Note: no eov_String(), eos() is used for both keys and values
 
@@ -351,18 +352,18 @@ ZfExtern int eov_Null(ZuCSpan span);
 // eov_Array() scans an array, allocating and returning a new Node
 // - returns {offset, node}
 // - returns {-1, nullptr} on invalid input
-ZfExtern ZuTuple<int, ZuPtr<AnyNode>> eov_Array(ZuSpan<char> span);
+ZfExtern ZuTuple<int64_t, ZuPtr<AnyNode>> eov_Array(ZuSpan<char> span);
 
 // eov_Object() scans an object, allocating and returning a new Node
 // - returns {offset, node}
 // - returns {-1, nullptr} on invalid input
-ZfExtern ZuTuple<int, ZuPtr<AnyNode>> eov_Object(ZuSpan<char> span);
+ZfExtern ZuTuple<int64_t, ZuPtr<AnyNode>> eov_Object(ZuSpan<char> span);
 
 // eov_Number() scans for the end of a number without calculating the value
 // - JSON specifies an optional exponent [eE]N where N is potentially negative
 // - returns offset
 // - returns -1 on invalid input
-ZfExtern int eov_Number(ZuCSpan span);
+ZfExtern int64_t eov_Number(ZuCSpan span);
 
 // eov_Decimal() scans a number as ZuDecimal
 // - returns {offset, value}
@@ -384,15 +385,15 @@ ZfExtern int eov_False(ZuCSpan span);
 
 // bod() finds the beginning of a delimiter within an object or array
 template <char Close>
-inline ZuTuple<int, char> bod(ZuCSpan span) {
-  unsigned n = span.length();
+inline ZuTuple<int64_t, char> bod(ZuCSpan span) {
+  auto n = span.length();
 
   if (ZuUnlikely(n < 1)) goto bad;
 
   {
     char c;
 
-    for (unsigned o = 0; o < n; o++) {
+    for (uint64_t o = 0; o < n; o++) {
       c = span[o];
       if (c == ',') return {o + 1, ','};
       if (ZuLikely(c == Close)) return {o + 1, Close};
@@ -411,7 +412,7 @@ inline void quote(S &s, ZuCSpan v) {
     s << "\\u" << ZuBoxed(c).fmt<ZuFmt::Hex<false, ZuFmt::Right<4>>>();
   };
   s << '"';
-  for (unsigned i = 0, n = v.length(); i < n;) {
+  for (uint64_t i = 0, n = v.length(); i < n;) {
     uint32_t u32;
     unsigned l8 =
       ZuUTF8::in(reinterpret_cast<const uint8_t *>(&v[i]), n - i, u32);
@@ -993,29 +994,29 @@ inline void saveValue_(S &s, const T_ &v_)
     constexpr unsigned Fmt = ZuFieldProp::JSON::GetBytesFmt<Props>{};
     if constexpr (Fmt == ZfJSON::Base64) {
       ZuBSpan v{v_};
-      unsigned n = ZuBase64::enclen(v.length());
-      auto buf = ZmScratch(uint8_t, n);
+      auto n = ZuBase64::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
       buf.length(n);
       buf.length(ZuBase64::encode(buf, v));
       s << '"' << ZuCSpan(buf) << '"';
     } else if constexpr (Fmt == ZfJSON::Base64URL) {
       ZuBSpan v{v_};
-      unsigned n = ZuBase64URL::enclen(v.length());
-      auto buf = ZmScratch(uint8_t, n);
+      auto n = ZuBase64URL::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
       buf.length(n);
       buf.length(ZuBase64URL::encode(buf, v));
       s << '"' << ZuCSpan(buf) << '"';
     } else if constexpr (Fmt == ZfJSON::Base32) {
       ZuBSpan v{v_};
-      unsigned n = ZuBase32::enclen(v.length());
-      auto buf = ZmScratch(uint8_t, n);
+      auto n = ZuBase32::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
       buf.length(n);
       buf.length(ZuBase32::encode(buf, v));
       s << '"' << ZuCSpan(buf) << '"';
     } else if constexpr (Fmt == ZfJSON::Hex) {
       ZuBSpan v{v_};
-      unsigned n = ZuHex::enclen(v.length());
-      auto buf = ZmScratch(uint8_t, n);
+      auto n = ZuHex::enclen(v.length());
+      auto buf = ZtScratch(ZtBArray<>, n);
       buf.length(n);
       buf.length(ZuHex::encode(buf, v));
       s << '"' << ZuCSpan(buf) << '"';
@@ -1272,7 +1273,7 @@ inline T loadValue_(AnyNode *node)
     if (ZuUnlikely(type != ValueTC::String))
       return ZuCmp<T>::null();
     auto &span = node->data<AnyNode::String>();
-    unsigned n = span.length();
+    auto n = span.length();
     if (ZuUnlikely(!n)) return ZuCmp<T>::null();
     ZuSpan<uint8_t> bytes(span);
     constexpr unsigned Fmt = ZuFieldProp::JSON::GetBytesFmt<Props>{};
@@ -1281,7 +1282,7 @@ inline T loadValue_(AnyNode *node)
     // - the final trailing byte is used to stash the number of
     //   padding bytes from the original base32/64 encoding
     if constexpr (Fmt == ZfJSON::Base64) {
-      unsigned m = ZuBase64::declen(n), l;
+      uint64_t m = ZuBase64::declen(n), l;
       if (bytes[n - 1] >= 4) {
 	l = ZuBase64::decode({&bytes[0], m}, bytes);
 	memset(&bytes[m], 0, (n - 1) - l);
@@ -1293,7 +1294,7 @@ inline T loadValue_(AnyNode *node)
       return T(bytes);
     } else if constexpr (Fmt == ZfJSON::Base64URL) {
       // permit padding
-      unsigned m = ZuBase64URL::declen(n), l;
+      uint64_t m = ZuBase64URL::declen(n), l;
       if (bytes[n - 1] >= 4) {
 	l = ZuBase64URL::decode({&bytes[0], m}, bytes);
 	memset(&bytes[m], 0, (n - 1) - l);
@@ -1304,7 +1305,7 @@ inline T loadValue_(AnyNode *node)
       bytes.trunc(l);
       return T(bytes);
     } else if constexpr (Fmt == ZfJSON::Base32) {
-      unsigned m = ZuBase32::declen(n), l;
+      uint64_t m = ZuBase32::declen(n), l;
       if (bytes[n - 1] >= 8) {
 	l = ZuBase32::decode({&bytes[0], m}, bytes);
 	memset(&bytes[m], 0, (n - 1) - l);
@@ -1315,7 +1316,7 @@ inline T loadValue_(AnyNode *node)
       bytes.trunc(l);
       return T(bytes);
     } else if constexpr (Fmt == ZfJSON::Hex) {
-      unsigned m = ZuHex::declen(n);
+      uint64_t m = ZuHex::declen(n);
       if (bytes[n - 1]) {
 	m = ZuHex::decode({&bytes[0], m}, bytes);
 	memset(&bytes[m], 0, n - m);

@@ -447,7 +447,7 @@ int main(int argc, char **argv)
   {
     char source[] = "{\"items\":[{\"id\":\"1\",\"name\":\"zum\"}]}";
     auto parsed = ZfJSON::scan(source);
-    ZuCheck(parsed.p<0>() == int(sizeof(source) - 1) && parsed.p<1>() &&
+    ZuCheck(parsed.p<0>() == sizeof(source) - 1 && parsed.p<1>() &&
       parsed.p<1>()->has<ZfJSON::AnyNode::Array>());
     auto &roots = parsed.p<1>()->data<ZfJSON::AnyNode::Array>();
     auto valueHandler = ZfJSON::handler<JSONValueReply>(roots[0]);
@@ -639,9 +639,9 @@ int main(int argc, char **argv)
     char first[] = "{\"id\":\"one\"}";
     char second[] = "{\"id\":\"two\"}";
     auto scan = ZfJSON::scan(first);
-    ZuCheck(scan.p<0>() == int(sizeof(first) - 1));
+    ZuCheck(scan.p<0>() == sizeof(first) - 1);
     auto next = ZfJSON::scan(ZuMv(scan.p<1>()), second);
-    ZuCheck(next.p<0>() == int(sizeof(second) - 1));
+    ZuCheck(next.p<0>() == sizeof(second) - 1);
     ZuCheck(next.p<1>()->data<ZfJSON::NodeArray>().length() == 2);
     auto oneHandler = ZfJSON::handler<Foo>((*next.p<1>())[0]);
     auto twoHandler = ZfJSON::handler<Foo>((*next.p<1>())[1]);

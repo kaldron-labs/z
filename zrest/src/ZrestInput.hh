@@ -128,9 +128,9 @@ private:
   unsigned m_length = 0;
 };
 
-inline bool jsonTail(ZuSpan<uint8_t> span, int offset) {
-  if (offset <= 0 || unsigned(offset) > span.length()) return false;
-  for (unsigned i = unsigned(offset); i < span.length(); ++i)
+inline bool jsonTail(ZuSpan<uint8_t> span, int64_t offset) {
+  if (offset <= 0 || offset > span.length()) return false;
+  for (uint64_t i = offset; i < span.length(); ++i)
     switch (span[i]) {
       case ' ': case '\t': case '\r': case '\n': break;
       default: return false;

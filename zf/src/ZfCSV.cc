@@ -19,10 +19,10 @@ namespace ZfCSV {
 // where the state is implied by the code block
 
 // split a line - header version
-int split(ZuSpan<char> span, Header &header)
+int64_t split(ZuSpan<char> span, Header &header)
 {
-  unsigned n = span.length();
-  unsigned b = 0, i = 0 /* , o = o; */;
+  uint64_t n = span.length();
+  uint64_t b = 0, i = 0 /* , o = o; */;
   char c;
 
 cell:
@@ -68,11 +68,11 @@ quoted:
 }
 
 // split a line - row version
-int split(ZuSpan<char> span, ZuSpan<Cell> row, unsigned &length)
+int64_t split(ZuSpan<char> span, ZuSpan<Cell> row, uint64_t &length)
 {
-  unsigned n = span.length();
-  unsigned rowN = row.length();
-  unsigned b = 0, i = 0 /* , o = 0 */;
+  uint64_t n = span.length();
+  auto rowN = row.length();
+  uint64_t b = 0, i = 0 /* , o = 0 */;
   char c;
 
   length = 0;
@@ -195,9 +195,9 @@ array_quoted:
 // - null-terminates span
 void unquote(ZuSpan<char> &span)
 {
-  unsigned n = span.length();
+  uint64_t n = span.length();
   if (!span.data() || !span[n]) return; // empty or already unquoted
-  unsigned i = 0, o = 0;
+  uint64_t i = 0, o = 0;
   char c;
 
 unquoted:

@@ -716,7 +716,7 @@ static bool tokenJSON(String &json, ZumVaultClient::Credential &tokens)
   if (json.length() > BodyMax) return false;
   if (!json.mutable_()) json.length(json.length());
   auto parsed = ZfJSON::scan(json);
-  if (parsed.p<0>() != int(json.length()) || !parsed.p<1>() ||
+  if (parsed.p<0>() != json.length() || !parsed.p<1>() ||
       !parsed.p<1>()->has<ZfJSON::AnyNode::Array>()) return false;
   auto &roots = parsed.p<1>()->data<ZfJSON::AnyNode::Array>();
   if (roots.length() != 1 || !roots[0]->has<ZfJSON::AnyNode::Object>())
@@ -738,7 +738,7 @@ static bool metadataJSON(String &json, ZuCSpan issuerURL, Metadata &metadata)
   if (json.length() > BodyMax) return false;
   if (!json.mutable_()) json.length(json.length());
   auto parsed = ZfJSON::scan(json);
-  if (parsed.p<0>() != int(json.length()) || !parsed.p<1>() ||
+  if (parsed.p<0>() != json.length() || !parsed.p<1>() ||
       !parsed.p<1>()->has<ZfJSON::AnyNode::Array>()) return false;
   auto &roots = parsed.p<1>()->data<ZfJSON::AnyNode::Array>();
   if (roots.length() != 1) return false;
@@ -762,7 +762,7 @@ static ZuPtr<ZfJSON::AnyNode> jsonObject(String &json)
 {
   if (!json || !json.mutable_()) json.length(json.length());
   auto parsed = ZfJSON::scan(json);
-  if (parsed.p<0>() != int(json.length()) || !parsed.p<1>() ||
+  if (parsed.p<0>() != json.length() || !parsed.p<1>() ||
       !parsed.p<1>()->has<ZfJSON::AnyNode::Array>()) return {};
   auto &roots = parsed.p<1>()->data<ZfJSON::AnyNode::Array>();
   if (roots.length() != 1 || !roots[0]->has<ZfJSON::AnyNode::Object>())

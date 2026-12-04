@@ -102,7 +102,7 @@ void testHeaderSplitAndUnquote()
 
   char line[] = "id,\"display,name\",state\r\n";
   ZfCSV::Header header;
-  int n = ZfCSV::split(ZuSpan<char>(line, sizeof(line) - 1), header);
+  auto n = ZfCSV::split(ZuSpan<char>(line, sizeof(line) - 1), header);
 
   ZuCheck(n > 0);
   ZuCheck(header.length() == 3);
@@ -123,8 +123,8 @@ void testRowSplitArrayFormsAndMalformed()
 
   char rowLine[] = "a,={1;\"two\";3},=@{\"x\";\"y\"},\"z,z\"\n";
   auto row = ZmScratch(ZfCSV::Cell, 4);
-  unsigned length;
-  int n = ZfCSV::split(
+  uint64_t length;
+  auto n = ZfCSV::split(
     ZuSpan<char>(rowLine, sizeof(rowLine) - 1),
     ZuSpan(row.data(), row.size()), length);
   row.template length<false>(length);
@@ -183,7 +183,7 @@ void testQuoteAndCodecWrappers()
   b64 << ZtQuote::Base64{input};
   ZtArray<uint8_t> d64;
   d64.length(ZuBase64::declen(b64.length()));
-  unsigned l64 = ZuBase64::decode(
+  auto l64 = ZuBase64::decode(
     ZuSpan<uint8_t>{d64}, b64.cspan());
   ZuCheck(l64 == sizeof(raw));
   ZuCheck(!std::memcmp(d64.data(), raw, sizeof(raw)));
@@ -192,7 +192,7 @@ void testQuoteAndCodecWrappers()
   b32 << ZtQuote::Base32{input};
   ZtArray<uint8_t> d32;
   d32.length(ZuBase32::declen(b32.length()));
-  unsigned l32 = ZuBase32::decode(
+  auto l32 = ZuBase32::decode(
     ZuSpan<uint8_t>{d32}, b32.cspan());
   ZuCheck(l32 == sizeof(raw));
   ZuCheck(!std::memcmp(d32.data(), raw, sizeof(raw)));
@@ -201,7 +201,7 @@ void testQuoteAndCodecWrappers()
   hex << ZtQuote::Hex{input};
   ZtArray<uint8_t> dhex;
   dhex.length(ZuHex::declen(hex.length()));
-  unsigned lhex = ZuHex::decode(
+  auto lhex = ZuHex::decode(
     ZuSpan<uint8_t>{dhex}, hex.cspan());
   ZuCheck(lhex == sizeof(raw));
   ZuCheck(!std::memcmp(dhex.data(), raw, sizeof(raw)));

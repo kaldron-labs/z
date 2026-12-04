@@ -48,13 +48,13 @@ public:
   using Array::operator !;
   ZuOpBool
 
-  ZtScratch_(VAlloc buf, unsigned size) :
+  ZtScratch_(VAlloc buf, uint64_t size) :
     VAlloc(ZuMv(buf)),
     Array(VAlloc::data, 0, size, false) { }
   template <typename U = Array,
     ZuIfT<ZtScratch_CanInit<U>{}, int> = 0>
   ZtScratch_(
-    VAlloc buf, unsigned length, unsigned size,
+    VAlloc buf, uint64_t length, uint64_t size,
     bool initElems = !ZuTraits<T>::IsPrimitive) :
     VAlloc(ZuMv(buf)),
     Array(VAlloc::data, length, size, false)
@@ -64,7 +64,7 @@ public:
   }
   template <typename U = Array,
     ZuIfT<!ZtScratch_CanInit<U>{}, int> = 0>
-  ZtScratch_(VAlloc buf, unsigned length, unsigned size) :
+  ZtScratch_(VAlloc buf, uint64_t length, uint64_t size) :
     VAlloc(ZuMv(buf)),
     Array(VAlloc::data, length, size, false) { }
 };

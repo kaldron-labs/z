@@ -64,7 +64,7 @@ static unsigned parseJSONSeq(ZuCSpan data)
     ZtString<> json;
     json << ZuCSpan{data.data() + start, i - start};
     auto scan = ZfJSON::scan(json);
-    if (scan.p<0>() != int(json.length())) return 0;
+    if (scan.p<0>() != json.length()) return 0;
     ++n;
     ++i;
   }

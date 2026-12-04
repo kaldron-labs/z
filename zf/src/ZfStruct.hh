@@ -903,8 +903,8 @@ VGet::print(
     s << Print::String{v};
   } else if constexpr (Code == ZfFieldTC::Bytes) {
     ZuBSpan v = get_.bytes(o);
-    unsigned n = ZuBase64::enclen(v.length());
-    auto buf = ZmScratch(uint8_t, n);
+    auto n = ZuBase64::enclen(v.length());
+    auto buf = ZtScratch(ZtBArray<>, n);
     buf.length(n);
     buf.length(ZuBase64::encode(buf, v));
     s << ZuCSpan(buf);
@@ -1181,8 +1181,8 @@ VSet::scan(
     buf.length(Scan::string(buf, s));
     set_.string(o, buf);
   } else if constexpr (Code == ZfFieldTC::Bytes) {
-    unsigned n = ZuBase64::declen(s.length());
-    auto buf = ZmScratch(uint8_t, n);
+    auto n = ZuBase64::declen(s.length());
+    auto buf = ZtScratch(ZtBArray<>, n);
     buf.length(n);
     buf.length(ZuBase64::decode(buf, ZuBSpan{s}));
     set_.bytes(o, buf);
@@ -1236,7 +1236,7 @@ VSet::scan(
 	  if (!n) return false;
 	  while (n < s.length() && s[n] == '=') ++n;
 	  ZuSpan<uint8_t> bytes{dst};
-	  unsigned len = ZuBase64::decode(bytes, ZuBSpan{s.data(), n});
+	  auto len = ZuBase64::decode(bytes, ZuBSpan{s.data(), n});
 	  elems.push(ZuBSpan{bytes.data(), len});
 	  dst.offset(len);
 	  s.offset(n);
