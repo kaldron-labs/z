@@ -43,24 +43,16 @@ export function inspectSource(context, path) {
   }
 
   const sourceRole = role === 'src' || role === 'test';
-  const cmakePath = `${module}/CMakeLists.txt`;
-  const cmake = context.exists(cmakePath) ? context.read(cmakePath).text : '';
-  const localCmake = `${directory}/CMakeLists.txt`;
-  const program = role === 'src' && /^[A-Za-z][A-Za-z0-9_-]*$/.test(name) &&
-    ([cmake, context.exists(localCmake) ? context.read(localCmake).text : '']
-      .some(build => new RegExp(`\\b(?:z_add_executable|add_executable|z_add_program)\\s*\\(\\s*${name}\\b`, 'i').test(build)) ||
-      /\bmain\s*\(/.test(source.cpp.masked) ||
-      new RegExp(`(?:^|[\\s/])${name}\\.(?:cc|c|rc)(?=[\\s")]|$)`, 'm').test(cmake));
-  const cInterface = role === 'src' && /^[a-z][a-z0-9]*_[a-z0-9_]+$/.test(name) &&
+  // The src role permits both component names and lowercase program names.
+  const lowercaseSrc = role === 'src' && /^[a-z][a-z0-9_]*$/.test(name);
+  const cInterface = lowercaseSrc && /^[a-z][a-z0-9]*_[a-z0-9_]+$/.test(name) &&
     (extname(path) === '.h' || context.exists(`${directory}/${name}.h`));
   if (path.endsWith('.fbs')) {
     if (!/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(name))
       context.find('filename_case', path, 0, spelling, `Schema basename ${name} must use snake case`);
     return;
   }
-  if (program && !/^[a-z][a-z0-9]*$/.test(name))
-    context.find('filename_case', path, 0, spelling, `Program basename ${name} must be lowercase`);
-  if (!program && !cInterface) {
+  if (!lowercaseSrc) {
     const casePattern = sourceRole ? /^[A-Z][A-Za-z0-9]*(?:_+|_[a-z]+)?$/ : /^[a-z0-9][a-z0-9_-]*$/;
     if (!casePattern.test(name))
       context.find('filename_case', path, 0, spelling, `Basename ${name} has incorrect casing for ${role}`);

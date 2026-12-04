@@ -56,12 +56,12 @@ test('one report spans an ordinary document, source, skill and reference', t => 
 
 test('text and JSON report tool failure and a proven source violation', t => {
   const f = fixture(t);
-  f.write('za/src/bad.cc', 'int value;\n');
+  f.write('za/src/badName.cc', 'int value;\n');
   const report = f.check([], { ZVERIFY_CLANG: 'zverify-missing-clang' });
   assert.equal(report.status, 2);
   assert.deepEqual(rules(report), ['filename_case', 'filename_prefix']);
   assert.match(report.stderr, /zverify-missing-clang/);
-  assert.match(report.stderr, /za\/src\/bad.cc:1:1: filename_case/);
+  assert.match(report.stderr, /za\/src\/badName.cc:1:1: filename_case/);
   assert.equal(report.coverage.gaps.length, 1);
 });
 

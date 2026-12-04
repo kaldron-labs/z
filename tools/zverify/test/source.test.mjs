@@ -38,6 +38,30 @@ test('filename scope, line width, program and C header naming', t => {
   ]);
 });
 
+test('filename casing follows the directory role for files with main and build entries', t => {
+  const f = fixture(t);
+  f.write('za/CMakeLists.txt', 'add_library(Za src/ZaWorker.cc)\n');
+  f.write('za/src/ZaWorker.hh', [
+    '#ifndef ZaWorker_HH', '#define ZaWorker_HH',
+    'struct ZaWorker { bool main() const; };', '#endif'
+  ].join('\n'));
+  f.write('za/src/ZaWorker.cc', '#include "ZaWorker.hh"\nbool ZaWorker::main() const { return true; }\n');
+  f.write('za/src/za_tool.cc', 'int main() { return 0; }\n');
+  f.write('za/test/ZaWorkerTest.cc', 'int main() { return 0; }\n');
+  f.write('za/test/za_worker_test.cc', 'int main() { return 0; }\n');
+  for (const role of ['util', 'itest', 'interop', 'example', 'bench']) {
+    f.write(`za/${role}/za_tool.cc`, 'int main() { return 0; }\n');
+    f.write(`za/${role}/ZaTool.cc`, 'int main() { return 0; }\n');
+  }
+  const report = f.check();
+  assert.deepEqual(report.findings.filter(finding => finding.rule === 'filename_case')
+    .map(finding => finding.location.file), [
+    'za/bench/ZaTool.cc', 'za/example/ZaTool.cc', 'za/interop/ZaTool.cc',
+    'za/itest/ZaTool.cc', 'za/test/za_worker_test.cc', 'za/util/ZaTool.cc'
+  ], report.stderr);
+  assert.deepEqual(report.errors, [], report.stderr);
+});
+
 test('C++ source and test filenames allow trailing underscores or one lowercase suffix', t => {
   const f = fixture(t);
   const accepted = ['za/src/ZaFP_', 'za/src/ZaTrace__', 'za/src/Za_aton', 'za/test/ZaTrace_print'];
