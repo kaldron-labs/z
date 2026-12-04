@@ -252,10 +252,9 @@ function cleanLogs(root) {
   return removedLogs.sort(sort);
 }
 
-async function verifyPrepared(context, selection, options, prepared, docs, display) {
-  const { tasks, active, evidence } = prepared;
-  if (!tasks.size) return [];
-  const files = [...tasks.keys()];
+async function scheduleFiles(paths, options, execute) {
+  const files = [...paths];
+  if (!files.length) return files;
   if (options.runOptions.shuffle) {
     for (let i = files.length - 1; i > 0; i--) {
       const other = Math.floor(Math.random() * (i + 1));
@@ -264,6 +263,12 @@ async function verifyPrepared(context, selection, options, prepared, docs, displ
   }
   if (options.runOptions.reverse) files.reverse();
   const schedule = makeSchedule(files, options.rules);
+  await runSchedule(schedule, options.runOptions.jobs, execute, new AbortController().signal);
+  return files;
+}
+
+async function verifyPrepared(context, selection, options, prepared, docs, display) {
+  const { tasks, active, evidence } = prepared;
   const workers = new Set();
   const idle = [];
   const results = new Map();
@@ -298,8 +303,9 @@ async function verifyPrepared(context, selection, options, prepared, docs, displ
       display?.endActivity(file);
     }
   }
+  let files;
   try {
-    await runSchedule(schedule, options.runOptions.jobs, execute, new AbortController().signal);
+    files = await scheduleFiles(tasks.keys(), options, execute);
   } finally {
     await Promise.all([...workers].map(worker => worker.terminate()));
   }
@@ -389,7 +395,8 @@ async function main(options, tap) {
     const context = makeContext(options, selection, markdown);
     const sources = selected.filter(isCpp);
     if (options.apply) for (const file of sources) context.read(file);
-    const prepared = await prepareCpp(context, sources, old.filter(isCpp), name => display?.activity(name));
+    const prepared = await prepareCpp(context, sources, old.filter(isCpp),
+      (files, execute) => scheduleFiles(files, options, execute), display);
     if (docs) display?.activity('Markdown links');
     const docTargets = docs?.prepareDocs(context, documents, oldDocuments);
     for (const file of docTargets?.referrers ?? []) prepared.tasks.set(file, { file, markdown: true });

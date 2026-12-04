@@ -174,36 +174,53 @@ test('AST progress fits the full label and timestamp within the available column
   }
 });
 
-test('verification workers wait for all ASTs and honor parallel and serial rules', t => {
+test('AST and verification each honor the scheduler and verification waits for preparation', t => {
   const f = fixture(t);
   f.write('za/src/ZaOne.cc', 'int one;\n');
   f.write('za/src/ZaTwo.cc', 'int two;\n');
   const trace = f.write('trace.txt', '');
   const probe = f.write('observe.mjs', `
 import assert from 'node:assert/strict';
+import childProcess from 'node:child_process';
 import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { basename, join } from 'node:path';
 import { isMainThread } from 'node:worker_threads';
-const { ZVERIFY_TEST_ROOT: root, ZVERIFY_TEST_TRACE: trace, ZVERIFY_TEST_PARALLEL } = process.env;
+const { ZVERIFY_TEST_ROOT: root, ZVERIFY_TEST_TRACE: trace, ZVERIFY_TEST_PARALLEL, ZVERIFY_TEST_ASTS } = process.env;
 if (!isMainThread) {
   const read = fs.readFileSync;
   const observed = new Set();
   const wait = new Int32Array(new SharedArrayBuffer(4));
+  function overlap(phase) {
+    if (ZVERIFY_TEST_PARALLEL !== 'yes') return;
+    const deadline = Date.now() + 5000;
+    while (read(trace, 'utf8').split('\\n').filter(line => line.startsWith(phase + ' start ')).length < 2) {
+      assert.ok(Date.now() < deadline, 'expected two ' + phase + ' workers to overlap');
+      Atomics.wait(wait, 0, 0, 10);
+    }
+  }
+  const spawn = childProcess.spawn;
+  childProcess.spawn = function (command, args, options) {
+    const child = spawn(command, args, options);
+    if (args.includes('-ast-dump=json')) {
+      assert.ok(fs.existsSync(join(root, 'GTAGS')));
+      assert.equal(options.stdio[1], 'pipe');
+      const file = basename(args.at(-1));
+      fs.appendFileSync(trace, 'AST start ' + file + '\\n');
+      child.once('close', () => fs.appendFileSync(trace, 'AST end ' + file + '\\n'));
+      overlap('AST');
+    }
+    return child;
+  };
   fs.readFileSync = function (path, ...args) {
     if (typeof path === 'string' && /^Za(?:One|Two)\\.cc$/.test(basename(path)) && !observed.has(path)) {
       observed.add(path);
       assert.ok(fs.existsSync(join(root, 'GTAGS')));
-      assert.equal(fs.readdirSync(join(root, '.zverify', 'ast')).filter(name => name.endsWith('.json.gz')).length, 2);
-      fs.appendFileSync(trace, 'start ' + basename(path) + '\\n');
-      if (ZVERIFY_TEST_PARALLEL === 'yes') {
-        const deadline = Date.now() + 5000;
-        while ((read(trace, 'utf8').match(/^start /gm) ?? []).length < 2) {
-          assert.ok(Date.now() < deadline, 'expected two workers to overlap');
-          Atomics.wait(wait, 0, 0, 10);
-        }
-      }
-      fs.appendFileSync(trace, 'end ' + basename(path) + '\\n');
+      assert.equal(fs.readdirSync(join(root, '.zverify', 'ast')).filter(name => name.endsWith('.json.gz')).length,
+        Number(ZVERIFY_TEST_ASTS));
+      fs.appendFileSync(trace, 'verify start ' + basename(path) + '\\n');
+      overlap('verify');
+      fs.appendFileSync(trace, 'verify end ' + basename(path) + '\\n');
     }
     return read.call(this, path, ...args);
   };
@@ -213,16 +230,19 @@ if (!isMainThread) {
   const env = { ZVERIFY_TEST_ROOT: f.root, ZVERIFY_TEST_TRACE: trace };
   const preload = ['--import', pathToFileURL(probe).href];
   const parallel = invoke(f.root, ['--json', '--jobs', '2', '--rules', 'par=**'],
-    { ...env, ZVERIFY_TEST_PARALLEL: 'yes' }, preload);
+    { ...env, ZVERIFY_TEST_PARALLEL: 'yes', ZVERIFY_TEST_ASTS: '2' }, preload);
   assert.equal(parallel.status, 0, parallel.stderr);
-  assert.deepEqual(readFileSync(trace, 'utf8').trim().split('\n').slice(0, 2).map(line => line.split(' ')[0]),
-    ['start', 'start']);
-  for (const options of [['-j1'], ['-j2', '--rules', 'seq=**']]) {
+  assert.deepEqual(readFileSync(trace, 'utf8').trim().split('\n').map(line => line.replace(/ Za.*$/, '')), [
+    'AST start', 'AST start', 'AST end', 'AST end', 'verify start', 'verify start', 'verify end', 'verify end'
+  ]);
+  for (const [index, options] of [['-j1'], ['-j2', '--rules', 'seq=**']].entries()) {
     f.write('trace.txt', '');
-    const serial = invoke(f.root, ['--json', ...options], env, preload);
+    const serial = invoke(f.root, ['--json', `--clang-arg=-DZVERIFY_CONTEXT=${index}`, ...options],
+      { ...env, ZVERIFY_TEST_ASTS: String(4 + index * 2) }, preload);
     assert.equal(serial.status, 0, serial.stderr);
     assert.deepEqual(readFileSync(trace, 'utf8').trim().split('\n'), [
-      'start ZaOne.cc', 'end ZaOne.cc', 'start ZaTwo.cc', 'end ZaTwo.cc'
+      'AST start ZaOne.cc', 'AST end ZaOne.cc', 'AST start ZaTwo.cc', 'AST end ZaTwo.cc',
+      'verify start ZaOne.cc', 'verify end ZaOne.cc', 'verify start ZaTwo.cc', 'verify end ZaTwo.cc'
     ]);
   }
 });

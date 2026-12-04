@@ -149,11 +149,7 @@ export class VerificationDisplay {
   activity(name) {
     this.endActivity(this.phase);
     this.phase = name;
-    if (!name) return;
-    const display = this.display;
-    const label = this.options.timer ? `${display.clock()} ${nameText(name)}` : nameText(name);
-    if (Array.from(label).length > display.longestName) this.measure([label]);
-    this.startActivity(name, 1);
+    if (name) this.startActivity(name, 1);
   }
 
   measure(names) {
@@ -168,6 +164,8 @@ export class VerificationDisplay {
     const display = this.display;
     this.active.set(name, { started: performance.now(), cpu: process.cpuUsage() });
     const label = nameText(name);
+    const measured = this.options.timer ? `${display.clock()} ${label}` : label;
+    if (Array.from(measured).length > display.longestName) this.measure([measured]);
     display.start(label);
     display.event(label, { type: 'plan', depth: 0, count: plan });
     display.redraw();

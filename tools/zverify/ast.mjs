@@ -1,10 +1,11 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, existsSync, fstatSync, openSync, mkdirSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync,
+import { closeSync, existsSync, fstatSync, openSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync,
   symlinkSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import { Worker } from 'node:worker_threads';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { isHeader } from './source.mjs';
 
@@ -27,8 +28,8 @@ function run(program, args, cwd, options = {}) {
   return spawnSync(program, args, { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, ...options });
 }
 
-async function runClang(program, args, cwd, output) {
-  const child = spawn(program, args, { cwd, stdio: ['ignore', output, 'pipe'] });
+async function runClang(program, args, cwd, unit) {
+  const child = spawn(program, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
   let stderr = '';
   let overflow = false;
   child.stderr.setEncoding('utf8').on('data', chunk => {
@@ -38,13 +39,18 @@ async function runClang(program, args, cwd, output) {
       child.kill();
     } else stderr += chunk;
   });
+  const completion = once(child, 'close').then(([status, signal]) => ({ status, signal }), error => ({ error }));
+  let ast;
+  let projectionError;
   try {
-    const [status, signal] = await once(child, 'close');
-    return { status, signal, stdout: '', stderr,
-      ...(overflow ? { error: new Error('Clang diagnostics exceeded the capture limit') } : {}) };
+    ast = await projectAst(child.stdout.iterator({ destroyOnReturn: false }), cwd, unit);
   } catch (error) {
-    return { error };
+    projectionError = error;
+    child.stdout.resume();
   }
+  const result = await completion;
+  return { ...result, ast, projectionError, stdout: '', stderr,
+    ...(overflow ? { error: new Error('Clang diagnostics exceeded the capture limit') } : {}) };
 }
 
 function diagnostic(result) {
@@ -234,9 +240,7 @@ function validDependencies(dependencies) {
 // Clang can dump gigabytes of system and instantiated declarations for a
 // single source file. Decode one top-level subtree at a time and retain the
 // checkout's authored nodes and their binding IDs.
-function projectAst(file, root, unit) {
-  const descriptor = openSync(file, 'r');
-  const buffer = Buffer.allocUnsafe(1024 * 1024);
+async function projectAst(stream, root, unit) {
   const decoder = new StringDecoder('utf8');
   const ast = { kind: 'TranslationUnitDecl', inner: [] };
   let incoming = '';
@@ -244,6 +248,12 @@ function projectAst(file, root, unit) {
   let started = false;
   let current = unit;
   const prefix = root.replaceAll('\\', '/') + '/';
+  const authoredPaths = new Map();
+
+  function authoredPath(path) {
+    if (!authoredPaths.has(path)) authoredPaths.set(path, path.replaceAll('\\', '/').startsWith(prefix));
+    return authoredPaths.get(path);
+  }
 
   function locate(site) {
     if (!site) return;
@@ -256,7 +266,8 @@ function projectAst(file, root, unit) {
     const named = locate(node.loc);
     const start = locate(node.range?.begin);
     locate(node.range?.end);
-    const authored = (named ?? start)?.replaceAll('\\', '/').startsWith(prefix) ?? surrounding;
+    const path = named ?? start;
+    const authored = path === undefined ? surrounding : authoredPath(path);
     if (node.inner) {
       node.inner = node.inner.filter(child => prune(child, authored));
       if (!node.inner.length) delete node.inner;
@@ -275,37 +286,68 @@ function projectAst(file, root, unit) {
     const node = JSON.parse(text);
     if (prune(node)) ast.inner.push(node);
   }
-  try {
-    let length;
-    while ((length = readSync(descriptor, buffer)) > 0) {
-      incoming += decoder.write(buffer.subarray(0, length));
-      if (!started) {
-        const start = incoming.indexOf('\n    {');
-        if (start < 0) continue;
-        started = true;
-        incoming = incoming.slice(start + 1);
-      }
-      const boundary = /\n {4}}(?=,?\n)/g;
-      let next;
-      let used = 0;
-      while ((next = boundary.exec(incoming))) {
-        parts.push(incoming.slice(used, next.index + next[0].length));
-        consume();
-        used = next.index + next[0].length;
-        if (incoming[used] === ',') used++;
-      }
-      incoming = incoming.slice(used);
-      if (incoming.length > 24) {
-        // Leave enough input to recognize a boundary split across reads.
-        parts.push(incoming.slice(0, -24));
-        incoming = incoming.slice(-24);
-      }
+  for await (const buffer of stream) {
+    incoming += decoder.write(buffer);
+    if (!started) {
+      const start = incoming.indexOf('\n    {');
+      if (start < 0) continue;
+      started = true;
+      incoming = incoming.slice(start + 1);
     }
-    const tail = (parts.join('') + incoming + decoder.end()).trim();
-    if (started && !/^]\s*}$/.test(tail)) throw new Error('Incomplete Clang JSON AST');
-    return ast;
+    const boundary = /\n {4}}(?=,?\n)/g;
+    let next;
+    let used = 0;
+    while ((next = boundary.exec(incoming))) {
+      parts.push(incoming.slice(used, next.index + next[0].length));
+      consume();
+      used = next.index + next[0].length;
+      if (incoming[used] === ',') used++;
+    }
+    incoming = incoming.slice(used);
+    if (incoming.length > 24) {
+      // Leave enough input to recognize a boundary split across reads.
+      parts.push(incoming.slice(0, -24));
+      incoming = incoming.slice(-24);
+    }
+  }
+  const tail = (parts.join('') + incoming + decoder.end()).trim();
+  if (started && !/^]\s*}$/.test(tail)) throw new Error('Incomplete Clang JSON AST');
+  return ast;
+}
+
+function savePreparation(entry, manifest, id, dependencies, summary) {
+  atomicWrite(manifest, JSON.stringify({ id, dependencies, summary }));
+  return { entry, dependencies, summary };
+}
+
+export async function buildAst({ root, clang, args, cache, file, header, inputs, entry, manifest, logfile }, summarize) {
+  const depfile = join(cache, randomUUID() + '.d');
+  try {
+    const unit = join(root, file);
+    const result = await runClang(clang, [...args, '-MD', '-MF', depfile, '-MT', 'zverify',
+      '-Xclang', '-ast-dump=json', ...(header ? ['-x', 'c++-header'] : []), unit], root, unit);
+    if (result.status !== 0 || result.error) {
+      const detail = diagnostic(result);
+      atomicWrite(logfile, detail + '\n');
+      return { failure: detail };
+    }
+    if (result.projectionError) throw result.projectionError;
+    const paths = new Set([unit, ...inputs.map(path => join(root, path)),
+      ...dependencyPaths(readFileSync(depfile, 'utf8')).map(path => resolve(root, path))]);
+    const dependencies = [...paths].map(path => {
+      const value = stamp(path);
+      if (!value) throw new Error(`Clang dependency disappeared during analysis: ${path}`);
+      return [path, ...value];
+    });
+    const { ast } = result;
+    const id = atomicReplace(entry, temp => {
+      writeFileSync(temp, gzipSync(JSON.stringify({ dependencies, ast }), { level: 1 }), { flag: 'wx' });
+      return entryId(statSync(temp, { bigint: true }));
+    });
+    rmSync(logfile, { force: true });
+    return savePreparation(entry, manifest, id, dependencies, summarize(ast));
   } finally {
-    closeSync(descriptor);
+    rmSync(depfile, { force: true });
   }
 }
 
@@ -328,10 +370,6 @@ export function clangCache(context, summarize) {
     const key = createHash('sha256').update(JSON.stringify([file, header, fingerprint])).digest('hex');
     const entry = join(cache, key + '.json.gz');
     const manifest = join(cache, key + '.prep.json');
-    function savePreparation(id, dependencies, summary) {
-      atomicWrite(manifest, JSON.stringify({ id, dependencies, summary }));
-      return { entry, dependencies, summary };
-    }
     if (existsSync(entry)) {
       const cached = readCache(() => {
         const descriptor = openSync(entry, 'r');
@@ -342,7 +380,8 @@ export function clangCache(context, summarize) {
             return validDependencies(preparation.dependencies) ? { ...preparation, entry } : undefined;
           // Reuse existing ASTs when their preparation data is absent.
           const { dependencies, ast } = JSON.parse(gunzipSync(readFileSync(descriptor)));
-          if (ast && validDependencies(dependencies)) return savePreparation(id, dependencies, summarize(ast));
+          if (ast && validDependencies(dependencies))
+            return savePreparation(entry, manifest, id, dependencies, summarize(ast));
         } finally {
           closeSync(descriptor);
         }
@@ -354,39 +393,21 @@ export function clangCache(context, summarize) {
     }
     generate();
     context.cache.misses++;
-    const depfile = join(cache, randomUUID() + '.d');
-    const astfile = depfile + '.json';
     const logfile = join(cache, key + '.log');
-    let descriptor;
-    try {
-      descriptor = openSync(astfile, 'wx');
-      const result = await runClang(clang, [...args, '-MD', '-MF', depfile, '-MT', 'zverify',
-        '-Xclang', '-ast-dump=json', ...(header ? ['-x', 'c++-header'] : []), join(root, file)], root, descriptor);
-      if (result.status !== 0 || result.error) {
-        const detail = diagnostic(result);
-        atomicWrite(logfile, detail + '\n');
-        context.error(file, clang, detail, logfile);
-        return;
-      }
-      const paths = new Set([join(root, file), ...inputs.map(path => join(root, path)),
-        ...dependencyPaths(readFileSync(depfile, 'utf8')).map(path => resolve(root, path))]);
-      const dependencies = [...paths].map(path => {
-        const value = stamp(path);
-        if (!value) throw new Error(`Clang dependency disappeared during analysis: ${path}`);
-        return [path, ...value];
+    const worker = new Worker(new URL('./ast-worker.mjs', import.meta.url), { workerData: {
+      root, clang, args, cache, file, header, inputs, entry, manifest, logfile, cppSet: context.cppSet
+    } });
+    const result = await new Promise((resolve, reject) => {
+      let result;
+      worker.once('message', value => { result = value; });
+      worker.once('error', reject);
+      worker.once('exit', code => {
+        if (code === 0 && result) resolve(result);
+        else reject(new Error(`AST worker exited before returning a result (status ${code})`));
       });
-      const ast = projectAst(astfile, root, join(root, file));
-      const id = atomicReplace(entry, temp => {
-        writeFileSync(temp, gzipSync(JSON.stringify({ dependencies, ast }), { level: 1 }), { flag: 'wx' });
-        return entryId(statSync(temp, { bigint: true }));
-      });
-      rmSync(logfile, { force: true });
-      return savePreparation(id, dependencies, summarize(ast));
-    } finally {
-      if (descriptor !== undefined) closeSync(descriptor);
-      rmSync(depfile, { force: true });
-      rmSync(astfile, { force: true });
-    }
+    });
+    if (!result.failure) return result;
+    context.error(file, clang, result.failure, logfile);
   };
 }
 

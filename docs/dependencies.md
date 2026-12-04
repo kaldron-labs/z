@@ -403,9 +403,9 @@ result for findings on paths outside the selected files, skipped when clear.
 Use `--json` for structured findings and coverage.
 
 GNU Global indexing and all required Clang AST preparation finish before
-any verification begins. Set `-j4` or `--jobs 4` to verify up to four files
-concurrently. The default is one job, and `-j1` explicitly selects serial
-verification. `--rules` accepts `zprove` scheduling rules such as
+any verification begins. Set `-j4` or `--jobs 4` to run up to four jobs
+concurrently in each phase. The default is one job, and `-j1` explicitly
+selects serial processing. Both phases accept `zprove` scheduling rules such as
 `--rules 'seq=zu/src/*.hh' --rules 'par=**'`.
 
 Setup uses pnpm when available and npm otherwise. Local package installs live
@@ -416,6 +416,7 @@ provision its pinned UCRT tag tools in the selected scope.
 Analysis uses a checkout-local include view and a disposable `.zverify/ast/`
 cache. It reuses valid ASTs and updates an existing tag database with
 `global -u`. An `AST` progress row indicates that Clang is generating an AST.
+The AST worker projects Clang's JSON stream directly into the compressed cache.
 The default analysis context uses the host target and disables debug,
 network filtering, and QUIC logging. Pass repeatable `--clang-arg=ARG`
 options for additional SDK include paths or predefined macros.

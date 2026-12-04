@@ -25,3 +25,8 @@ Valid cached ASTs provide dependency and lookup data during preparation.
 Workers decode each AST once for verification. The progress display reserves
 space for the full `AST` label when Clang runs. A compatible tag database is
 updated with `global -u`. [Cache and tag update tests](../../../tools/zverify/test/ast.test.mjs)
+
+AST generation uses the same job limit and scheduling rules as verification.
+Each AST worker reads Clang's output directly and caches the compressed
+projection. A cold run for `zi/src/ZiEventLoop.cc` produced 1.78 GB of raw JSON
+and a 23 MB compressed cache entry on Linux.
