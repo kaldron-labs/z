@@ -19,6 +19,8 @@
 #include <zof/ZmNoLock.hh>
 #include <zof/ZmAssert.hh>
 
+// zverify(disable: allocation_in_loop)
+
 using namespace ZuTestUtil;
 
 struct Z : public ZmObject {

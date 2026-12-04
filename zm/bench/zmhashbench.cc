@@ -19,9 +19,10 @@
 #include <zof/ZmTime.hh>
 #include <zof/ZmSemaphore.hh>
 #include <zof/ZmThread.hh>
-#include <zof/ZmSingleton.hh>
-#include <zof/ZmSpecific.hh>
 #include <zof/ZmPolymorph.hh>
+
+// Each timed round starts with a fresh table. The final hash exercise is untimed.
+// zverify(disable: allocation_in_loop)
 
 template <typename... Ts>
 void out(const Ts &...values) {
@@ -86,41 +87,6 @@ void semPost(ZmSemaphore *sema) {
 void semWait(ZmSemaphore *sema) {
   for (unsigned i = 0; i < 10; i++) sema->wait();
 }
-
-struct S : public ZmObject {
-  S() { m_i = 0; }
-
-  void foo() { m_i++; }
-
-  static void meyers() {
-    for (int i = 0; i < 100000; i++) {
-      static ZmRef<S> s_ = new S();
-      ZmRef<S> s = s_;
-
-      s->foo();
-    }
-  }
-
-  ZuInline static S *instance() { return ZmSingleton<S>::instance(); }
-
-  static void singleton() {
-    for (int i = 0; i < 100000; i++) {
-      ZmRef<S> s = instance();
-
-      s->foo();
-    }
-  }
-
-  static void specific() {
-    for (int i = 0; i < 100000; i++) {
-      ZmRef<S> s = ZmSpecific<S>::instance();
-
-      s->foo();
-    }
-  }
-
-  int	m_i;
-};
 
 struct I {
   I(int i) : m_i(i) { }

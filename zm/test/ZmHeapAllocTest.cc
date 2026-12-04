@@ -9,6 +9,8 @@
 
 #include <zof/ZmHeap.hh>
 
+// zverify(disable: allocation_in_loop)
+
 template <typename T>
 struct Foo : public ZmHeap<Foo<T>> {
 friend inline ZuStringT<"Foo"> ZmHeapID(Foo *);

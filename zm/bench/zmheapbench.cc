@@ -26,6 +26,9 @@
 #include <zof/ZmFn.hh>
 #include <zof/ZmScratch.hh>
 
+// Allocation and release are the workload, including the container allocations.
+// zverify(disable: allocation_in_loop)
+
 template <typename... Ts>
 void out(const Ts &...values) {
   (std::cout << ... << values) << '\n';

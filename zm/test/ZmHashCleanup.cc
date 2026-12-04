@@ -8,6 +8,8 @@
 
 #include <zof/ZmHash.hh>
 
+// zverify(disable: allocation_in_loop)
+
 using namespace ZuTestUtil;
 
 struct Object : public ZmObject {

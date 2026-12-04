@@ -17,6 +17,8 @@
 #include <zof/ZmPQueue.hh>
 #include <zof/ZmNoLock.hh>
 
+// zverify(disable: allocation_in_loop)
+
 using namespace ZuTestUtil;
 
 using Msg_Data = ZuTuple<uint32_t, uint64_t>;

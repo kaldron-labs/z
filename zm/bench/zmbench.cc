@@ -10,6 +10,8 @@
 
 #include <zof/ZmRef.hh>
 #include <zof/ZmObject.hh>
+#include <zof/ZmAtomic.hh>
+#include <zof/ZmAssert.hh>
 #include <zof/ZmSemaphore.hh>
 #include <zof/ZmThread.hh>
 #include <zof/ZmSingleton.hh>
@@ -47,50 +49,59 @@ void semWait(ZmSemaphore *sema) {
 }
 
 struct S : public ZmObject {
-  S() { m_i = 0; m_j++; }
+  enum { Iterations = 100000 };
+  static ZmAtomic<unsigned> constructions;
 
-  void foo() { m_i++; }
+  S() noexcept { ++constructions; }
 
-  static void meyers() {
-    for (int i = 0; i < 100000; i++) {
-      static ZmRef<S> s_ = new S();
-      S *s = s_;
-      s->foo();
-      mb();
-    }
+  ZuInline static void observe(const S *s) {
+    __asm__ __volatile__(""::"r"(s):"memory");
   }
 
-  ZuInline static S *instance() { return ZmSingleton<S>::instance(); }
-
-  static void singleton() {
-    for (int i = 0; i < 100000; i++) {
-      S *s = instance();
-      s->foo();
-      mb();
-    }
+  ZuInline static S *meyersInstance() noexcept {
+    static ZmRef<S> s = new S();
+    return s.ptr();
   }
 
-  static void specific() {
-    for (int i = 0; i < 100000; i++) {
-      S *s = ZmSpecific<S>::instance();
-      s->foo();
-      mb();
-    }
-  }
+  ZuInline static S *instance() noexcept { return ZmSingleton<S>::instance(); }
+  ZuInline static S *specificInstance() noexcept { return ZmSpecific<S>::instance(); }
 
-  static void tls() {
-    for (int i = 0; i < 100000; i++) {
-      auto &s = ZmTLS([]() -> ZmRef<S> { return new S(); });
-      s->foo();
-      mb();
-    }
+  ZuInline static S *tlsInstance() noexcept {
+    auto &s = ZmTLS([]() -> ZmRef<S> { return new S(); });
+    return s.ptr();
   }
-
-  int			m_i;
-  static unsigned	m_j;
 };
 
-unsigned S::m_j = 0;
+ZmAtomic<unsigned> S::constructions{0};
+
+template <auto Lookup>
+static void benchLookup(ZmThread *threads, unsigned n, const char *label)
+{
+  ZmSemaphore ready, go;
+  for (unsigned j = 0; j < n; ++j) {
+    int error = threads[j].run([&ready, &go]() {
+      S::observe(Lookup());
+      ready.post();
+      go.wait();
+      for (unsigned i = 0; i < S::Iterations; ++i) S::observe(Lookup());
+    });
+    ZmAssert_(!error);
+  }
+  for (unsigned j = 0; j < n; ++j) ready.wait();
+
+  S::constructions.store_(0);
+  ZuTime start = Zm::now();
+  for (unsigned j = 0; j < n; ++j) go.post();
+  for (unsigned j = 0; j < n; ++j) threads[j].join(0);
+  ZuTime elapsed = Zm::now() - start;
+
+  unsigned calls = n * S::Iterations;
+  out(label,
+    (ZuCArray<32>{} << elapsed.interval()).data(),
+    " / ", calls, " = ",
+    (ZuCArray<32>{} << (elapsed.as_decimal() / ZuDecimal{calls})).data());
+  out("S() called during timing ", S::constructions.load_(), " times");
+}
 
 struct W {
   void fn(const char *prefix, const ZmThreadContext *c) {
@@ -211,83 +222,10 @@ int main(int argc, char **argv)
   }
 
   int n = Zm::getncpu();
-
-  {
-    ZuTime start, end;
-
-    start = Zm::now();
-
-    for (j = 0; j < n; j++)
-      r[j] = ZmThread{S::meyers};
-    for (j = 0; j < n; j++)
-      r[j].join(0);
-
-    end = Zm::now();
-    end -= start;
-
-    out("Meyers singleton time: ",
-      (ZuCArray<32>{} << end.interval()).data(),
-      " / 1000000 = ",
-      (ZuCArray<32>{} << (end.as_decimal() / ZuDecimal{1000000})).data());
-    out("S() called ", S::m_j, " times"); S::m_j = 0;
-  }
-
-  {
-    ZuTime start, end;
-
-    start = Zm::now();
-
-    for (j = 0; j < n; j++)
-      r[j] = ZmThread{S::singleton};
-    for (j = 0; j < n; j++)
-      r[j].join(0);
-
-    end = Zm::now();
-    end -= start;
-    out("ZmSingleton::instance() time: ",
-      (ZuCArray<32>{} << end.interval()).data(),
-      " / 1000000 = ",
-      (ZuCArray<32>{} << (end.as_decimal() / ZuDecimal{1000000})).data());
-    out("S() called ", S::m_j, " times"); S::m_j = 0;
-  }
-
-  {
-    ZuTime start, end;
-
-    start = Zm::now();
-
-    for (j = 0; j < n; j++)
-      r[j] = ZmThread{S::specific};
-    for (j = 0; j < n; j++)
-      r[j].join(0);
-
-    end = Zm::now();
-    end -= start;
-    out("ZmSpecific::instance() time: ",
-      (ZuCArray<32>{} << end.interval()).data(),
-      " / 1000000 = ",
-      (ZuCArray<32>{} << (end.as_decimal() / ZuDecimal{1000000})).data());
-    out("S() called ", S::m_j, " times"); S::m_j = 0;
-  }
-
-  {
-    ZuTime start, end;
-
-    start = Zm::now();
-
-    for (j = 0; j < n; j++)
-      r[j] = ZmThread{S::tls};
-    for (j = 0; j < n; j++)
-      r[j].join(0);
-
-    end = Zm::now();
-    end -= start;
-    out("thread_local time: ",
-      (ZuCArray<32>{} << end.interval()).data(),
-      " / 1000000 = ",
-      (ZuCArray<32>{} << (end.as_decimal() / ZuDecimal{1000000})).data());
-    out("S() called ", S::m_j, " times"); S::m_j = 0;
-  }
+  benchLookup<S::meyersInstance>(r, n, "Meyers singleton time: ");
+  benchLookup<S::instance>(r, n, "ZmSingleton::instance() time: ");
+  benchLookup<S::specificInstance>(r, n, "ZmSpecific::instance() time: ");
+  benchLookup<S::tlsInstance>(r, n, "thread_local time: ");
 
   {
     W w;

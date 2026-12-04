@@ -10,43 +10,40 @@
 
 #include <zof/ZuDerive.hh>
 
+#include <zof/ZmAssert.hh>
 #include <zof/ZmHash.hh>
-#include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
 #include <zof/ZmThread.hh>
 
 struct Connection : public ZmObject { };
 
-// This benchmark measures concurrent replacement of shared connections.
+// Exercise concurrent insertion, removal, and lookup of shared connections.
 ZmHashKVDerive(ConnHash, int, ZmRef<Connection>, (ZmHashLock<ZmPLock>));
 
 struct TestObject {
-  TestObject() : connHash{new ConnHash()} { }
+  ZmRef<ConnHash>	connHash = new ConnHash;
+  const ZmRef<Connection> connections[2] = {new Connection, new Connection};
+  unsigned		inserted = 0;
+  unsigned		removed = 0;
+  unsigned		found = 0;
+  unsigned		foundHits = 0;
 
   void inserter(unsigned count) {
-    for (unsigned i = 0; i < count; i++) {
-      connHash->findAdd(15, ZmRef<Connection>(new Connection()));
-      ++inserted;
-    }
+    for (unsigned i = 0; i < count; i++)
+      connHash->findAdd(15, connections[i & 1]);
+    inserted = count;
   }
   void remover(unsigned count) {
-    for (unsigned i = 0; i < count; i++) {
-      connHash->del(15);
-      ++removed;
-    }
+    for (unsigned i = 0; i < count; i++) connHash->del(15);
+    removed = count;
   }
   void finder(unsigned count) {
-    for (unsigned i = 0; i < count; i++) {
-      if (connHash->findVal(15))
-	++foundHits;
-      ++found;
-    }
+    unsigned hits = 0;
+    for (unsigned i = 0; i < count; i++)
+      if (connHash->findVal(15)) ++hits;
+    foundHits = hits;
+    found = count;
   }
-
-  ZmRef<ConnHash>	connHash;
-  ZmAtomic<unsigned>	inserted = 0;
-  ZmAtomic<unsigned>	removed = 0;
-  ZmAtomic<unsigned>	found = 0;
-  ZmAtomic<unsigned>	foundHits = 0;
 };
 
 void usage_()
@@ -68,12 +65,21 @@ int main(int argc, char **argv)
   }
 
   TestObject prog;
+  ZmSemaphore ready, go;
+  auto run = [&prog, &ready, &go, iterations](auto fn) {
+    ready.post();
+    go.wait();
+    (prog.*fn)(iterations);
+  };
 
+  ZmThread inserter{[run]() { run(&TestObject::inserter); }};
+  ZmThread remover{[run]() { run(&TestObject::remover); }};
+  ZmThread finder{[run]() { run(&TestObject::finder); }};
+  ZmAssert_(inserter && remover && finder);
+
+  for (unsigned i = 0; i < 3; ++i) ready.wait();
   ZuTime start = Zm::now();
-
-  ZmThread inserter{[&prog, iterations]() { prog.inserter(iterations); }};
-  ZmThread remover{[&prog, iterations]() { prog.remover(iterations); }};
-  ZmThread finder{[&prog, iterations]() { prog.finder(iterations); }};
+  for (unsigned i = 0; i < 3; ++i) go.post();
 
   inserter.join();
   remover.join();

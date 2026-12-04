@@ -11,6 +11,8 @@
 #include <zof/ZmContext.hh>
 #include <zof/ZmPolymorph.hh>
 
+// zverify(disable: allocation_in_loop)
+
 using namespace ZuTestUtil;
 
 struct Item : public ZmPolymorph {

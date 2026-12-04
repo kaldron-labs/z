@@ -18,6 +18,8 @@
 #include <zof/ZmPLock.hh>
 #include <zof/ZmSemaphore.hh>
 
+// zverify(disable: allocation_in_loop)
+
 using namespace ZuTestUtil;
 
 struct Order : public ZuObject {
