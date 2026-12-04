@@ -20,6 +20,6 @@
     "remark-parse": "11.0.0",
     "unified": "11.0.5",
     "yaml": "2.9.1",
-    "zprove": "https://github.com/kaldron-labs/zprove/releases/download/v0.2.0/zprove-0.2.0.tgz"
+    "zprove": "https://codeload.github.com/kaldron-labs/zprove/tar.gz/4379fe5707f7832b3b9bf824f7bf4ff71cf6217b"
   }
 }

@@ -124,7 +124,7 @@ class PlannedDisplay extends Display {
     // zprove draws its counter after the first assertion. Show the known plan while waiting.
     if (!this.timer || this.lines || this.jobs.size !== 1 || !this.showCount) return;
     const [[name, job]] = this.jobs;
-    if (job.written) return;
+    if (job.written || job.plan === '?') return;
     if (advance) job.frame++;
     const status = job.ast ? this.time(performance.now() - job.started) : `0/${job.plan}`;
     this.drawLine(this.prefix(name) + status + ' ' + this.spinner(job.frame));
