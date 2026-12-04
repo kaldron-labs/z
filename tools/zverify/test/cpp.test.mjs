@@ -150,6 +150,32 @@ test('life cycle and performance evidence stops at uncertain calls and mutation'
   ], result.stderr);
 });
 
+test('repeated reads require an expression that reads a variable', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaRepeated.cc', [
+    '#define FIRST 1',
+    '#define SECOND 1',
+    'int evaluate(int n) {',
+    '  unsigned a = 0;',
+    '  unsigned b = 0;',
+    '  constexpr int first = FIRST;',
+    '  constexpr int second = SECOND;',
+    '  int c = 2 * (3 + 1);',
+    '  int d = 2 * (3 + 1);',
+    '  int before = 2 * (n + 1);',
+    '  unsigned zero = 0;',
+    '  int after = 2 * (n + 1);',
+    '  ++n;',
+    '  int changed = 2 * (n + 1);',
+    '  return a + b + first + second + c + d + before + zero + after + changed;',
+    '}'
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.findings.map(({ rule, location, related }) => [
+    rule, location.line, related.map(site => site.line)
+  ]), [['repeated_pure_read', 12, [10]]], report.stderr);
+});
+
 test('shard findings cite dispatch and field contracts; timer gaps remain review evidence', t => {
   const f = fixture(t);
   f.write('za/src/ZaIo.cc', [

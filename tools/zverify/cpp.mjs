@@ -740,7 +740,8 @@ function inspectAst(context, ast, file, active, tags) {
       // initialized with direct, nonvolatile reads or built-in arithmetic.
       const key = local ? pureKey(expr) : undefined;
       if (key !== undefined) {
-        if (pure.has(key) && expr.kind !== 'DeclRefExpr')
+        if (pure.has(key) && expr.kind === 'BinaryOperator' &&
+            [...walk(expr)].some(operand => operand.kind === 'DeclRefExpr'))
           report('repeated_pure_read', expr, control, 'Repeated pure expression with unchanged operands',
             [pure.get(key)], { severity: 'amber' });
         pure.set(key, expr);
