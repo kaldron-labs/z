@@ -551,7 +551,7 @@ void ZmHeapTest::groups()
     auto sharded = manager.cache(id, 0, 64, 8, true);
     auto other = manager.cache("ZmHeapTest.Groups.Other", 0, 64, 8, false);
     ZmHeapCache *remote = nullptr;
-    ZmThread worker{[&] { remote = manager.cache(id, 1, 64, 16, false); },
+    ZmThread worker{[&remote, &manager, id] { remote = manager.cache(id, 1, 64, 16, false); },
       ZmThreadParams{}.partition(3)};
     worker.join();
     if (reverse) {
@@ -604,7 +604,7 @@ void ZmHeapTest::groups()
     ZuCheck(manager.partCount_(id, 0) == 2 && manager.partCount_(id, 1) == 2);
     // Late construction uses the reordered full key and existing shared index.
     ZmHeapCache *later = nullptr;
-    ZmThread laterWorker{[&] { later = manager.cache(id, 1, 128, 8, false); },
+    ZmThread laterWorker{[&later, &manager, id] { later = manager.cache(id, 1, 128, 8, false); },
       ZmThreadParams{}.partition(3)};
     laterWorker.join();
     ZuCheck(later->info().config.cacheSize == 3 && later->lookup() == largeLookup);
@@ -622,7 +622,7 @@ void ZmHeapTest::groups()
   auto receiver = manager.cache(id, 0, 64, 8, false);
   ZuCheck(receiver->lookup() && receiver->m_head.load_());
   ZmHeapCache *later = nullptr;
-  ZmThread worker{[&] { later = manager.cache(id, 0, 64, 8, false); },
+  ZmThread worker{[&later, &manager, id] { later = manager.cache(id, 0, 64, 8, false); },
     ZmThreadParams{}.partition(1)};
   worker.join();
   ZuCheck(later->lookup() == receiver->lookup() && later->m_head.load_());
@@ -666,7 +666,7 @@ void ZmHeapTest::transition(bool exhausted)
     0, 0, source->m_head.load_()};
   static State *active;
   active = &state;
-  ZmThread worker{[&] {
+  ZmThread worker{[&state, exhausted] {
     state.receiver = exhausted ? Full::instance()->cache() : Partial::instance()->cache();
     state.ready.post();
     for (unsigned i = 0; i < 3; ++i) {
@@ -742,7 +742,7 @@ void ZmHeapTest::cleanup()
       s.removed = cache;
       ++s.removals;
       // Every remaining registered cache still has complete coverage.
-      lookup->each_([&](ZmHeapCache *other) { s.ok &= covers(*lookup, other); });
+      lookup->each_([&s, lookup](ZmHeapCache *other) { s.ok &= covers(*lookup, other); });
     } else if (phase == Freeing && !cache->info().sharded) {
       s.ok &= s.removed == cache;
       ++s.frees;
@@ -761,7 +761,7 @@ void ZmHeapTest::cleanup()
     auto shared = manager.cache(id, 1, 64, 16, false);
     ZuCheck(shared->begin() && shared->lookup());
     ZmHeapCache *empty = nullptr;
-    ZmThread worker{[&] { empty = manager.cache(id, 1, 64, 16, false); },
+    ZmThread worker{[&empty, &manager, id] { empty = manager.cache(id, 1, 64, 16, false); },
       ZmThreadParams{}.partition(1)};
     worker.join();
     // Allocation failure must be injected before applying the first positive row.
@@ -771,7 +771,9 @@ void ZmHeapTest::cleanup()
     manager.init(failedID, 0, 0, {2});
     ZuCheck(!failed->begin());
     manager.init(failedID, 1, 0, {2});
-    ZmThread other{[&] { empty = manager.cache(failedID, 0, 64, 8, false); },
+    ZmThread other{[&empty, &manager, failedID] {
+      empty = manager.cache(failedID, 0, 64, 8, false);
+    },
       ZmThreadParams{}.partition(1)};
     other.join();
     ZuCheck(!failed->begin() && failed->lookup() == empty->lookup());

@@ -19,3 +19,5 @@
 - [016 · priority queue recovery](016_priority_queue_recovery/index.md)
 - [017 · allocation-in-loop audit](017_allocation_in_loop_audit/index.md) · 2026-12-04
 - [018 · naming and test hook findings](018_naming_and_test_hooks/index.md) · 2026-12-04
+- [019 · explicit test captures](019_explicit_test_captures/index.md) · 2026-12-04
+- [020 · identifier length findings](020_identifier_length/index.md) · 2026-12-04

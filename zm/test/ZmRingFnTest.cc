@@ -36,9 +36,9 @@ void testStatelessLambdaPath()
   ZuCheck(g_statelessCalls > 0);
 }
 
-void testStatefulMoveAndHeapPromotion()
+void testMoveAndHeapPromotion()
 {
-  ZuTestScope(testStatefulMoveAndHeapPromotion);
+  ZuTestScope(testMoveAndHeapPromotion);
 
   int total = 0;
 
@@ -73,9 +73,9 @@ void testStatefulMoveAndHeapPromotion()
   ZuCheck(total == (7 + 9));
 }
 
-void testExceptionSwallowingAndBacktraceSmoke()
+void testSwallowAndBacktrace()
 {
-  ZuTestScope(testExceptionSwallowingAndBacktraceSmoke);
+  ZuTestScope(testSwallowAndBacktrace);
 
   int ran = 0;
   auto throwing = [&ran] {
@@ -108,7 +108,7 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(testStatelessLambdaPath);
-  ZuTestCall(testStatefulMoveAndHeapPromotion);
-  ZuTestCall(testExceptionSwallowingAndBacktraceSmoke);
+  ZuTestCall(testMoveAndHeapPromotion);
+  ZuTestCall(testSwallowAndBacktrace);
   return 0;
 }

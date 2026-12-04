@@ -888,17 +888,19 @@ private:
     return true;
   }
 
-#define ZmRing_push_get_head_tail_swsr() \
+#define ZmRing_push_get_head_tail_swsr() /* zverify(suppress: identifier_length) */ \
     uint32_t head = this->head().load_(); \
     if (ZuUnlikely(head & EndOfFile32())) return nullptr; \
     uint32_t tail = this->tail() /* acquire */
-#define ZmRing_push_get_head_tail_swmr() ZmRing_push_get_head_tail_swsr()
-#define ZmRing_push_get_head_tail_mwsr() \
+#define ZmRing_push_get_head_tail_swmr() /* zverify(suppress: identifier_length) */ \
+    ZmRing_push_get_head_tail_swsr()
+#define ZmRing_push_get_head_tail_mwsr() /* zverify(suppress: identifier_length) */ \
     uint32_t head = this->head().load_(); \
     if (ZuUnlikely(head & Locked32())) goto retry; \
     if (ZuUnlikely(head & EndOfFile32())) return nullptr; \
     uint32_t tail = this->tail() /* acquire */
-#define ZmRing_push_get_head_tail_mwmr() ZmRing_push_get_head_tail_mwsr()
+#define ZmRing_push_get_head_tail_mwmr() /* zverify(suppress: identifier_length) */ \
+    ZmRing_push_get_head_tail_mwsr()
 
 #define ZmRing_push_check_rdrMask() \
     if (!this->rdrMask().load_()) return nullptr /* no readers */

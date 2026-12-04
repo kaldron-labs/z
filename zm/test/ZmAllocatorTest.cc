@@ -133,8 +133,10 @@ void testSharedStats()
     }
   };
   bool firstMatches = false, secondMatches = false;
-  ZmThread first{[&] { work(firstMatches); }, ZmThreadParams{}.partition(partition)};
-  ZmThread second{[&] { work(secondMatches); }, ZmThreadParams{}.partition(partition)};
+  ZmThread first{[&work, &firstMatches] { work(firstMatches); },
+    ZmThreadParams{}.partition(partition)};
+  ZmThread second{[&work, &secondMatches] { work(secondMatches); },
+    ZmThreadParams{}.partition(partition)};
   ready.wait();
   ready.wait();
   Ztc::HeapTelemetry data;
@@ -168,7 +170,7 @@ void testCrossStats()
   auto second = Cache::alloc();
   Ztc::HeapTelemetry other;
   bool commonStats = false, separateStats = false;
-  ZmThread consumer{[&] {
+  ZmThread consumer{[cache, cached, first, second, &other, &commonStats, &separateStats] {
     auto remote = Cache::instance()->cache();
     commonStats = &remote->globalStats() == &cache->globalStats();
     separateStats = &remote->stats() != &cache->stats();

@@ -87,9 +87,9 @@ void testNoEvictMode()
   ZuCheck(stats.evictions == 0);
 }
 
-void testLoadDedupForConcurrentMissStyle()
+void testDedupPendingLoads()
 {
-  ZuTestScope(testLoadDedupForConcurrentMissStyle);
+  ZuTestScope(testDedupPendingLoads);
 
   CacheNoEvict cache{ZmHashParams{}.bits(2).loadFactor(1.0)};
 
@@ -185,7 +185,7 @@ int main(int argc, char **argv)
   ZuTestMain();
   ZuTestCall(testLoadMissAndStatsReset);
   ZuTestCall(testNoEvictMode);
-  ZuTestCall(testLoadDedupForConcurrentMissStyle);
+  ZuTestCall(testDedupPendingLoads);
   ZuTestCall(testEmptyIteration);
   ZuTestCall(testContextSmoke);
   return 0;
