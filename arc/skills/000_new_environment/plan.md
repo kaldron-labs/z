@@ -440,7 +440,7 @@ The directive interpreter uses this catalog across all three groups.
 | `nonnull_heap_check` | 3 | A null-failure branch on a Z heap result guaranteed to be non-null. |
 | `escaping_callback_borrow` | 4 | A stored or deferred callback whose capture can outlive the storage it borrows. |
 | `invalidated_handle_use` | 4 | Use of a handle after the source shows transfer, clearing or another invalidating operation on that path. |
-| `repeated_pure_read` | 4 | Repeated side-effect-free evaluation with unchanged operands. |
+| `repeated_pure_read` | 4 | Repeated side-effect-free arithmetic that reads an unchanged variable. |
 | `redundant_iterator_check` | 4 | A null check already established by a successful iterator test. |
 | `allocation_in_loop` | 4 | An allocating expression or call inside a loop, with both source locations. |
 | `extra_container_node` | 4 | A separate container node holding a retained reference. Report the cost and account for the shared-ownership exception. |
