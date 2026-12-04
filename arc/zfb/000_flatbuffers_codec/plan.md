@@ -4363,7 +4363,7 @@ have been eliminated is made.
 
 Milestone build 11 started with the unchanged config.status arguments, reusing
 existing artifacts. Sequential directory builds use -j4: zf/src, zi/src, zdb/src,
-zdb_pq/src, zdb_sqlite/src, followed by relevant test and sqlite3 integration
+zdb_pq/src, zdb_sl/src, followed by relevant test and sqlite3 integration
 directories. Log: /tmp/z-repair2-build11.log. Unified exec session: 82423. The
 session was confirmed live after launch; zf/src required no work and zi/src
 was refreshing ZiFBReflect. Do not start another build until this handle is

@@ -32,4 +32,4 @@ SQLite backing-store plugin for Zdb, canonical ordered scalar codecs, and an opt
 
 ## Verification
 
-With SQLite enabled, run `make -j8 && make -C zdb_sqlite test` from the configured repository root. No builds, database operations, or tests were executed for this documentation change.
+With SQLite enabled, run `make -j8 && make -C zdb_sl test` from the configured repository root. No builds, database operations, or tests were executed for this documentation change.

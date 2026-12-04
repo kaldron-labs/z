@@ -2,7 +2,7 @@
 
 ## Objective and completion criteria
 
-Implement `zdb_sqlite`, a persistent local-filesystem SQLite backend using the
+Implement `zdb_sl`, a persistent local-filesystem SQLite backend using the
 `ZdbSL` prefix and the broad source structure of `zdb_pq`. It must implement the
 complete `Zdb_::Store` / `StoreTbl` contract and preserve the full Z vocabulary.
 
@@ -369,7 +369,7 @@ data and matching`, `Storage and lifetime`, `Formatting`, and `Metadata`.
 
 ## 3. Scaffold the module and build integration
 
-- Add `zdb_sqlite/Makefile.am`, `docs/README.md`, and `src`, `test`, and `itest`
+- Add `zdb_sl/Makefile.am`, `docs/README.md`, and `src`, `test`, and `itest`
   Makefiles. Traverse `src`, `test`, then `itest`; add `util` or `bench` only
   when needed.
 - Add `src/ZdbSLLib.hh`, `ZdbSLLib.cc`, `ZdbSL.hh`, and `ZdbSL.cc`;
@@ -804,7 +804,7 @@ Document configuration, module loading, dependency versions, type/index format,
 single-column date/time encodings, ZdbSLInspect loading and readable exports versus raw
 SQL dumps, startup schema creation/validation, rejection of inconsistent schemas, durability and callback
 semantics, the boundary between store persistence and app-configured Zdb replication,
-SQLite's default checkpoint behavior, error recovery, and test commands in `zdb_sqlite/README.md`.
+SQLite's default checkpoint behavior, error recovery, and test commands in `zdb_sl/README.md`.
 Explain safe backup/restore of an active database including WAL state, filesystem
 requirements, and the supported process-access model. Update `zdb/README.md` and
 top-level dependency/build documentation with the new backend.

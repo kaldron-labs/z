@@ -7,7 +7,9 @@ performs it between hosts and each host uses its own SQLite file.
 
 Select the SQLite store and inspection extension with `./zconfig.sh --sqlite`
 on Linux or `./zconfig.ps1 --sqlite` on Windows. The `sqlite` CMake bundle
-selects both components. SQLite 3.37 or newer must be available through pkg-config.
+selects `db_sl` and `db_sl_inspect`. Installed CMake packages expose these
+components as `Z::db_sl` and `Z::db_sl_inspect`. SQLite 3.37 or newer must be
+available through pkg-config.
 
 ## Configuration
 
@@ -87,8 +89,8 @@ and topology validation run.
 ## Tests
 
 ```sh
-./zconfig.sh --components sqlite --integration-modules zdb_sqlite
-make -C zdb_sqlite/itest test
+./zconfig.sh --components sqlite --integration-modules zdb_sl
+make -C zdb_sl/itest test
 ```
 
 CTest supplies the built store's path and places each fixture database under

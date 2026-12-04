@@ -3,7 +3,7 @@
 Build and run from the configured tree:
 
 ```sh
-make -C zdb_sqlite/bench bench
+make -C zdb_sl/bench bench
 ```
 
 The benchmark creates a temporary SQLite database with 20,000 rows and reports

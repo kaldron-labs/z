@@ -6214,7 +6214,7 @@ is a database client, not an equivalent of [Zdb](https://github.com/kaldron-labs
 
 ## SQLite backing store and inspection
 
-[Public headers](https://github.com/kaldron-labs/z/blob/main/zdb_sqlite/src/) · [Module guide](../zdb_sqlite/README.md)
+[Public headers](https://github.com/kaldron-labs/z/blob/main/zdb_sl/src/) · [Module guide](../zdb_sl/README.md)
 
 <table>
 <thead>
@@ -6226,12 +6226,12 @@ is a database client, not an equivalent of [Zdb](https://github.com/kaldron-labs
 </thead>
 <tbody>
 <tr valign="top">
-  <td><a href="https://github.com/kaldron-labs/z/blob/main/zdb_sqlite/src/ZdbSL.hh"><code>ZdbSL::Store</code></a> / <a href="https://github.com/kaldron-labs/z/blob/main/zdb_sqlite/src/ZdbSL.hh"><code>libZdbSL</code></a><br>➕ reflected persistent store with WAL and one isolated worker per connection<br>➖ local filesystem and one writer connection per store</td>
+  <td><a href="https://github.com/kaldron-labs/z/blob/main/zdb_sl/src/ZdbSL.hh"><code>ZdbSL::Store</code></a> / <a href="https://github.com/kaldron-labs/z/blob/main/zdb_sl/src/ZdbSL.hh"><code>libZdbSL</code></a><br>➕ reflected persistent store with WAL and one isolated worker per connection<br>➖ local filesystem and one writer connection per store</td>
   <td>N/A</td>
   <td>Partial: <a href="https://docs.rs/rusqlite/latest/rusqlite/"><code>rusqlite</code></a>, <a href="https://docs.rs/tokio-rusqlite/latest/tokio_rusqlite/"><code>tokio-rusqlite</code></a>, <a href="https://docs.rs/sqlx/latest/sqlx/sqlite/index.html"><code>sqlx::sqlite</code></a></td>
 </tr>
 <tr valign="top">
-  <td><a href="https://github.com/kaldron-labs/z/blob/main/zdb_sqlite/src/ZdbSL.hh"><code>ZdbSL</code></a> storage codecs and inspection extension<br>➕ canonical sortable Z scalar encodings and readable SQLite inspection helpers</td>
+  <td><a href="https://github.com/kaldron-labs/z/blob/main/zdb_sl/src/ZdbSL.hh"><code>ZdbSL</code></a> storage codecs and inspection extension<br>➕ canonical sortable Z scalar encodings and readable SQLite inspection helpers</td>
   <td>Partial: <a href="https://www.boost.org/doc/libs/latest/libs/endian/doc/html/endian.html">Boost.Endian</a>, <a href="https://www.boost.org/doc/libs/latest/libs/serialization/doc/index.html">Serialization</a></td>
   <td>Partial: <a href="https://docs.rs/rusqlite/latest/rusqlite/functions/index.html"><code>rusqlite scalar functions</code></a>, <a href="https://docs.rs/rusqlite/latest/rusqlite/vtab/index.html"><code>virtual tables</code></a></td>
 </tr>

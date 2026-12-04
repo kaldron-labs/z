@@ -113,7 +113,7 @@ unit-test and integration-test directories. Corrections cover these fixtures:
 | `zfb/test/ZfbTest.hh` | `StreamTest::Row` |
 | `zfb/test/ZfbTest.hh` | `UnionTest::Message` |
 | `zfb/test/ZfbIOTest.cc` | `Address` |
-| `zdb_sqlite/itest/zdbsltypes.hh` | `AllTypes` |
+| `zdb_sl/itest/zdbsltypes.hh` | `AllTypes` |
 | `zdbus/interop/zdbusinteroptest.cc` | `TextBody`, `ErrorBody`, `UIntBody`, `Inner`, `ComplexBody` |
 | `zdbus/itest/zdbusclienttest.cc` | `IDReply`, `ErrorBody` |
 | `zf/test/ZfCBORTest.cc` | `IntKeyObject`, `MinIntKeyObject`, `LongKeyObject` |
@@ -586,7 +586,7 @@ table PayloadSaga {
 root_type Order;
 ```
 
-### `zdb_sqlite/itest/fbs/zdbsltypes.fbs`
+### `zdb_sl/itest/fbs/zdbsltypes.fbs`
 
 ```fbs
 include "zfb_types.fbs";

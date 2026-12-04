@@ -140,7 +140,7 @@ if(NOT profile MATCHES "^(consumer|contributor)$")
   z_cli_error("unknown profile: ${profile}")
 endif()
 
-set(feature_components_sqlite db_sqlite db_sqlite_inspect)
+set(feature_components_sqlite db_sl db_sl_inspect)
 set(feature_components_postgres db_pq)
 set(feature_components_gtk gtk)
 set(feature_components_zutcp utcp)

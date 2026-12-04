@@ -2,3 +2,4 @@
 
 - [000 · Verification of Z code, documentation and skills](000_new_environment/index.md) · 2026-12-03
 - [001 · TAP output and file scheduling for zverify](001_zverify_tap_output/index.md) · 2026-12-03
+- [002 · C++ filename suffixes](002_cpp_filename_suffixes/index.md) · 2026-12-04

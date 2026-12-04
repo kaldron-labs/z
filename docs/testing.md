@@ -111,7 +111,7 @@ with matching release builds. Record compiler, CPU, affinity and heap tuning.
   additionally uses `gnome-keyring-daemon` with disposable HOME/XDG directories.
   See [Secret Service interoperability](../ztls/interop/README.md).
 - Database fixtures need the selected backing-store module. Consult
-  [Zdb integration](../zdb/itest/README.md), [SQLite](../zdb_sqlite/README.md), and
+  [Zdb integration](../zdb/itest/README.md), [SQLite](../zdb_sl/README.md), and
   [PostgreSQL](../zdb_pq/README.md) for store-specific setup.
 - Go-backed REST/MCP matrices require the Go version and packages declared in
   their `go.mod` files; prefetch modules if the test environment is offline.

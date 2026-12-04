@@ -148,6 +148,10 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 - Repository-owned library/component basenames in `src` and unit-test
   code/data basenames in `test` are CamelCase and use the module prefix, e.g.
   `ZmLib`, `ZmTest`, and `ZhttpParserTest`.
+  A C++ basename in these directories may end with one or more underscores
+  or with an underscore followed by a single lowercase word, as in
+  `ZuFP_.hh`, `Zu_aton.hh`, and `ZmBackTrace_print.hh`.
+  The `Ztc` prefix is allowed for filenames in other modules.
 - Programs built in `src` have succinct lowercase command-line names. Their
   program-specific source and resource basenames are also lowercase, e.g.
   `zcmd`, `zdash`, `ztotp`, and `zwsd`.

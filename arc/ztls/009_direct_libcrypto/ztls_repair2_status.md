@@ -85,7 +85,7 @@ Root Phase8 Zhttp all/unit/itest live exec16853 via run-module-phase.py.
 `/root/final_audit` resumed to own full QIR image/matrix once root signals
 current Phase8 artifacts ready; isolated runner and external staging ready.
 Phase14 Zdb passed full build/unit5/110 unchanged. Branch agent Phase15
-zdb_sqlite session72760 and ztc/src lib-stage prerequisite→zdf session28597.
+zdb_sl session72760 and ztc/src lib-stage prerequisite→zdf session28597.
 Phase16 Zrl2/2 and required Phase19 Zgtk1/1 passed unchanged; extra GTK
 Xvfb integration leaked native320bytes/3 allocations, identically reproduced
 in an ASan gtk_init-only program with no Z libraries. Unsuppressed evidence

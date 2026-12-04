@@ -23,4 +23,4 @@ Opens database files, changes pragmas, creates/validates schema, commits row/hig
 
 ## Verification
 
-With SQLite enabled, run `make -j8 && make -C zdb_sqlite test` from the configured repository root. Commands were not executed for this documentation change.
+With SQLite enabled, run `make -j8 && make -C zdb_sl test` from the configured repository root. Commands were not executed for this documentation change.

@@ -16,7 +16,7 @@
 !/packaging/source-archive
 !/packaging/verify-pgxs
 !/packaging/verify-source-archive
-!/zdb_sqlite/itest/zdbslconfigtest
+!/zdb_sl/itest/zdbslconfigtest
 !/zfix/test/fuzz/Frame
 !/zfix/test/fuzz/Scalar
 !/zfix/test/fuzz/TruncatedType

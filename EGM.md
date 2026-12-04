@@ -17,7 +17,7 @@ The directory contracts below are the architectural index. Source contracts iden
 | [zdash](./zdash/EGM.md) | GTK telemetry dashboard with OAuth authentication, WebSocket subscriptions, and an installed module-session ABI. |
 | [zdb](./zdb/EGM.md) | Sharded database tables and caches, pluggable storage, host replication/recovery, persistent sagas, and database telemetry. |
 | [zdb_pq](./zdb_pq/EGM.md) | PostgreSQL backing store for Zdb, native PostgreSQL types, and continuation-query benchmark. |
-| [zdb_sqlite](./zdb_sqlite/EGM.md) | SQLite implementation of the Zdb storage interface, scalar inspection extension, and storage benchmark. |
+| [zdb_sl](./zdb_sl/EGM.md) | SQLite implementation of the Zdb storage interface, scalar inspection extension, and storage benchmark. |
 | [zdbus](./zdbus/EGM.md) | Linux D-Bus integration with typed message adaptation and explicit scheduler ownership. |
 | [zdf](./zdf/EGM.md) | Compressed typed dataframes, time series, historical/live readers, and statistics over Zdb storage. |
 | [ze](./ze/EGM.md) | Native error wrappers and structured diagnostic event construction and formatting. |
@@ -49,7 +49,7 @@ The directory contracts below are the architectural index. Source contracts iden
 
 - Borrowed wire views require surviving backing storage; verification and materialization are distinct operations in the [protobuf](./zpb/src/EGM.md) and [FlatBuffers](./zfb/src/EGM.md) codecs.
 - Thread ownership and shutdown ordering are explicit component contracts. Drain pending work before finalization as required by the [D-Bus](./zdbus/src/EGM.md), [gRPC](./zgrpc/src/EGM.md), and [REST](./zrest/src/EGM.md) endpoints; retained buffers and application objects must survive their callbacks.
-- Storage completion semantics are backend-specific. Follow the documented transaction and recovery behavior of [SQLite](./zdb_sqlite/src/EGM.md) and [PostgreSQL](./zdb_pq/src/EGM.md), rather than inferring durability from a generic callback.
+- Storage completion semantics are backend-specific. Follow the documented transaction and recovery behavior of [SQLite](./zdb_sl/src/EGM.md) and [PostgreSQL](./zdb_pq/src/EGM.md), rather than inferring durability from a generic callback.
 - Build dependencies are not automatically refreshed across sibling directories. Follow [build guidance](./docs/build.md) when changing a lower layer and rebuilding dependents.
 
 ## Global Side Effects

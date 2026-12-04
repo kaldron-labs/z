@@ -9,7 +9,7 @@ Each module index lists numbered iterations. Dates mark the earliest evidence of
 - [zdash](zdash/index.md)
 - [zdb](zdb/index.md)
 - [zdb_pq](zdb_pq/index.md)
-- [zdb_sqlite](zdb_sqlite/index.md)
+- [zdb_sl](zdb_sl/index.md)
 - [zdbus](zdbus/index.md)
 - [zf](zf/index.md)
 - [zfb](zfb/index.md)

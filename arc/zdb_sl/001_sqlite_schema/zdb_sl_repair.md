@@ -2,7 +2,7 @@
 
 ## Objective and scope
 
-Align `zdb_sqlite` with `zdb_pq` for opening existing application tables after
+Align `zdb_sl` with `zdb_pq` for opening existing application tables after
 index declarations change. Preserve row data, encoding validation, asynchronous
 store behavior, and transactional schema setup. This repair concerns index
 evolution and validation, not general column migration or backend durability.
@@ -15,7 +15,7 @@ No implementation changes have been made by this plan.
   `mkIndices_rcvd` gathers missing expected indices and `mkIndices_send` creates
   them. Unknown index names are ignored. Existing expected indices must match
   their declared definition.
-- `zdb_sqlite/src/ZdbSL.cc`: table opening already creates missing physical
+- `zdb_sl/src/ZdbSL.cc`: table opening already creates missing physical
   indices inside a transaction, but the `zdbsl_schema` comparison also requires
   field `keys`, `grp`, and `descend` metadata to match the original declaration.
   Adding a logical index therefore fails even if its physical creation succeeds;
@@ -104,7 +104,7 @@ existing integration setup and disposable database conventions; do not alter
 PostgreSQL behavior to accommodate SQLite.
 
 Build libraries before dependents with `make -j8`, then build and run the relevant
-`zdb_sqlite/test` and `zdb_sqlite/itest` targets. Build/run affected PostgreSQL
+`zdb_sl/test` and `zdb_sl/itest` targets. Build/run affected PostgreSQL
 integration targets with their documented module, connection, and extension
 setup. Run existing SQLite saga/restart/replication coverage to check that schema
 opening changes have not affected recovery. Complete the repository-required
@@ -113,7 +113,7 @@ binaries. Record commands, configurations, results, and any unavailable checks.
 
 ## Documentation and acceptance
 
-Update `zdb/README.md` and `zdb_sqlite/README.md` together: distinguish creating a
+Update `zdb/README.md` and `zdb_sl/README.md` together: distinguish creating a
 missing/new index from changing an incompatible existing expected index, document
 extra-index handling, and state that column/encoding migrations remain external.
 Update relevant integration-test instructions for any added entry points.

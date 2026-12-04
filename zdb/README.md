@@ -781,13 +781,13 @@ see [zdbsagatest.cc](../zdb_pq/itest/zdbsagatest.cc).
 
 ### SQLite
 
-`ZdbSL::Store` lives in [zdb_sqlite](../zdb_sqlite/). It provides local
+`ZdbSL::Store` lives in [zdb_sl](../zdb_sl/). It provides local
 persistent storage in a SQLite WAL database using one configured isolated
 store thread. Its configuration requires `thread` and `connect` (the file
 path); `synchronous` defaults to `NORMAL` and also accepts `FULL` and `OFF`.
 The backend does not perform replication. It reports that capability to Zdb,
 which performs replication when directed by the application configuration.
-See [the SQLite backend documentation](../zdb_sqlite/README.md) for schema,
+See [the SQLite backend documentation](../zdb_sl/README.md) for schema,
 type encoding, inspection, backup, and test details.
 
 ### Implementing a store

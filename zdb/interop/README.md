@@ -321,7 +321,7 @@ widely included framework header. No test or final acceptance pass is claimed.
 
 M2 owning-source milestone: the complete incremental source batch passed
 zu/zm/zt/ze/zf/zi/zv/zrl/zdbus/ztcp/ztls/zquic/zhttp/zws/zrest/zjrpc/zmcp/
-zdb/zdb_pq/zdb_sqlite/zum/ztc/zdf/zgtk/zdash with no warnings or errors in the
+zdb/zdb_pq/zdb_sl/zum/ztc/zdf/zgtk/zdash with no warnings or errors in the
 final per-module logs. Test/example/interop targets are now building, including
 the dashboard module and the separate canonical harnesses. Runtime acceptance
 is still pending.
@@ -359,8 +359,8 @@ M2 database integration results (all PASS, no skipped cases):
 | zdb/itest | 4 | 6 |
 | zdb_pq/test | 1 | 9 |
 | zdb_pq/itest | 3 | 16 |
-| zdb_sqlite/test | 1 | 5 |
-| zdb_sqlite/itest | 7 | 52 |
+| zdb_sl/test | 1 | 5 |
+| zdb_sl/itest | 7 | 52 |
 
 The replication suite and backend suites ran outside the sandbox because local
 socket operations are blocked inside it. PostgreSQL used the disposable

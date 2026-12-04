@@ -226,7 +226,7 @@ memory and test-output logs. No suppressions were used.
 | `ZquicRuntimeTest` | All 5 scopes pass after assertion fixes; existing 32-byte TLS wrapper leak remains |
 
 The live hub fixture used `PYTHONPATH=zi/itest:zum/itest`, the current
-`zdb_sqlite/src/.libs/libZdbSL.so` module, and a fresh database under
+`zdb_sl/src/.libs/libZdbSL.so` module, and a fresh database under
 `/tmp/repair5-ztc-db-cw8nak59`. Its built-in Valgrind mode uses error exit 97;
 all hub shutdown statuses were zero. The fixture exercises OAuth, WSS routing,
 overflow, restart, cookie consumption, and shutdown with an armed browser expiry

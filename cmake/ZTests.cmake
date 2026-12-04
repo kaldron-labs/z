@@ -132,7 +132,7 @@ file(MAKE_DIRECTORY "$ENV{Z_LOGDIR}")
   endif()
   if(Z_CMAKE_MAKE_MODE)
     set(order u m t e f i v tcp dbus tls quic pkt utcp fix http ws fb pb grpc
-      rest jrpc mcp db db_pq db_sqlite df rl tc um gtk dash)
+      rest jrpc mcp db db_pq db_sl df rl tc um gtk dash)
     list(APPEND order ${make_modules_unit} ${make_modules_integration} ${make_modules_interop})
     list(REMOVE_DUPLICATES order)
     set(suites "")

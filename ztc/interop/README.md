@@ -184,7 +184,7 @@ are diagnostic results, not final full-workload migration acceptance.
 Reproduce an isolated run with a fresh SQLite database:
 
 ```sh
-ZDB_MODULE="$PWD/zdb_sqlite/src/.libs/libZdbSL.so" \
+ZDB_MODULE="$PWD/zdb_sl/src/.libs/libZdbSL.so" \
 ZDB_CONNECT=/tmp/zffb-isolated-new.db \
 PYTHONPATH=zi/itest:zum/itest ZTC_LOAD=1 \
 ZTC_LOAD_AGENTS=2 ZTC_LOAD_CLIENTS=1 ZTC_LOAD_SUBS=1 \

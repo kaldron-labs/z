@@ -1218,7 +1218,7 @@ size-policy failures. These changes and the narrow mismatch diagnostic are the
 authorized exceptions to preserving existing validation and error behavior.
 
 Audit date: 2026-10-09. Baseline: `HEAD` = `6e9a1252`; conclusions concern
-the current worktree. `zdb_sl` means `zdb_sqlite`, implementing `ZdbSL`.
+the worktree at that baseline. The SQLite backend implements `ZdbSL`.
 
 This audit follows the issues in `findings.md` through PostgreSQL and SQLite
 field binding, insert/update/delete, lookup/select/recovery, and shared saga
@@ -1252,7 +1252,7 @@ padding risk, not a demonstrated timing regression.
 ## 2. Confirmed type coverage gaps in both backends
 
 PostgreSQL [xField](zdb_pq/src/ZdbPQ.cc#L865) and SQLite
-[resolveType](zdb_sqlite/src/ZdbSL.cc#L195) have effectively the same supported
+[resolveType](../../../zdb_sl/src/ZdbSL.cc#L195) have effectively the same supported
 field inventory:
 
 | Field codes / representation | Binding |
@@ -1292,9 +1292,9 @@ not evidence that every UDT must be representable as columns.
 
 ### SQLite: explicit failure, no silent void persistence
 
-The [constructor](zdb_sqlite/src/ZdbSL.cc#L1060) rejects a missing field or
+The [constructor](../../../zdb_sl/src/ZdbSL.cc#L1060) rejects a missing field or
 zero type with `unsupported or inconsistent field <id>`. The
-[Store::open catch](zdb_sqlite/src/ZdbSL.cc#L1031) passes the exception to the
+[Store::open catch](../../../zdb_sl/src/ZdbSL.cc#L1031) passes the exception to the
 open callback. Unsupported values cannot enter the normal prepared-statement
 path through this binding route. This satisfies the report's alternative of
 explicit setup rejection, although it does not supply the missing bindings.
@@ -1363,13 +1363,13 @@ view. [loadValue<Bitmap>](zdb_pq/src/ZdbPQ.hh#L912) writes the word count and
 big-endian words directly into the operation's variable buffer. `Bitmap` itself
 contains a byte span, not an owning `ZtBitmap`.
 
-SQLite's [bitmapData](zdb_sqlite/src/ZdbSL.cc#L498) likewise returns a borrowed
-word view. [encodeField](zdb_sqlite/src/ZdbSL.cc#L645) writes count and encoded
+SQLite's [bitmapData](../../../zdb_sl/src/ZdbSL.cc#L498) likewise returns a borrowed
+word view. [encodeField](../../../zdb_sl/src/ZdbSL.cc#L645) writes count and encoded
 words directly into the planned scratch region.
 
 The return paths also write directly into the pooled FlatBuffer:
 [PostgreSQL saveOffset](zdb_pq/src/ZdbPQ.hh#L1196) and
-[SQLite saveOffset](zdb_sqlite/src/ZdbSL.cc#L1753). Neither constructs an owning
+[SQLite saveOffset](../../../zdb_sl/src/ZdbSL.cc#L1753). Neither constructs an owning
 bitmap and then copies its named lvalue into a Tuple. This applies to ordinary
 inserts, mutable updates, primary-key lookups/deletes, and corresponding saga
 operations. Required wire/storage conversion still copies bitmap words.
@@ -1401,7 +1401,7 @@ to be enforced before encoding/sending.
 The sizing helpers and unsigned accumulation also exist in HEAD. This is a
 pre-existing correctness defect rather than a codec migration regression.
 
-SQLite has an explicit contrast: [planInput](zdb_sqlite/src/ZdbSL.cc#L591) uses
+SQLite has an explicit contrast: [planInput](../../../zdb_sl/src/ZdbSL.cc#L591) uses
 64-bit sizes, checks the connection's length limit and unsigned total, and its
 update path checks combined key/update scratch size. The analogous unchecked
 parameter-expansion path was not found there.
@@ -1430,16 +1430,16 @@ copying a separately serialized row into an envelope.
 
 ### SQLite
 
-[write / write_](zdb_sqlite/src/ZdbSL.cc#L2160) dispatches to the store thread
+[write / write_](../../../zdb_sl/src/ZdbSL.cc#L2160) dispatches to the store thread
 and performs a transaction. String/Bytes bind borrowed message spans using
 SQLITE_STATIC; ordinary integers bind as SQLite integers. Other values are
 encoded directly into planned aggregate scratch and bound as blobs. This avoids
 an owning per-field Tuple, but does not eliminate SQLite's own persistence work.
 
-[saveTuple](zdb_sqlite/src/ZdbSL.cc#L1940) reads statement columns and streams
+[saveTuple](../../../zdb_sl/src/ZdbSL.cc#L1940) reads statement columns and streams
 the result into the pooled builder. Vector conversion writes destination elements
 directly; string/blob vectors use offset scratch for their wire children.
-[row_](zdb_sqlite/src/ZdbSL.cc#L1964) nests the row in its envelope in that same
+[row_](../../../zdb_sl/src/ZdbSL.cc#L1964) nests the row in its envelope in that same
 builder. Stored-value encoding checks belong to the data-store input boundary, rather
 than being redundant verification of locally generated frontend FlatBuffers.
 
@@ -1449,14 +1449,14 @@ The common producer serializes all Mutable fields plus the primary key for
 updates. Both data-store implementations bind all mutable fields, regardless of which
 element the application changed:
 [PostgreSQL](zdb_pq/src/ZdbPQ.cc#L2674),
-[SQLite](zdb_sqlite/src/ZdbSL.cc#L2214). Large mutable vectors therefore incur
+[SQLite](../../../zdb_sl/src/ZdbSL.cc#L2214). Large mutable vectors therefore incur
 full serialization and data-store conversion on every update. Mutable primary keys
 still have no separate old-key/new-key protocol.
 
 The common delete producer serializes all keys, while both data-store deletes consume
 only key zero:
 [PostgreSQL](zdb_pq/src/ZdbPQ.cc#L2689),
-[SQLite](zdb_sqlite/src/ZdbSL.cc#L2242). Large secondary keys are unused payload
+[SQLite](../../../zdb_sl/src/ZdbSL.cc#L2242). Large secondary keys are unused payload
 for these consumers too. Changing the common delete filter requires checking
 other consumers. These are existing architecture costs, not newly introduced
 owning temporaries.
@@ -1470,7 +1470,7 @@ by frontend native values; there is no direct stored-value ownership transfer.
 
 Both result builders default to `ZiFB::IOBuilder<Wire::MaxAlign>`:
 [PostgreSQL](zdb_pq/src/ZdbPQ.hh#L1074),
-[SQLite](zdb_sqlite/src/ZdbSL.cc#L1662). MaxAlign is 32; IOBuilder's constructor
+[SQLite](../../../zdb_sl/src/ZdbSL.cc#L1662). MaxAlign is 32; IOBuilder's constructor
 defaults its runtime alignment to that template value. The
 [shared frontend](zdb/src/Zdb.hh#L135) has the same setting. HEAD used
 `Zfb::IOBuilder`, whose alignment was eight bytes, for data-store results. Thus eight-byte schemas
@@ -1502,7 +1502,7 @@ generation or extra reflection object graph was found in these data-store paths.
 ## 8. Coverage limits and priorities
 
 The SQLite AllTypes fixture uses `double` / `ZtArray<double>` and StringVec;
-see [zdbsltypes.hh](zdb_sqlite/itest/zdbsltypes.hh#L17). It therefore does not
+see [zdbsltypes.hh](../../../zdb_sl/itest/zdbsltypes.hh#L17). It therefore does not
 exercise Float32 or CStringVec binding. PostgreSQL's unit tests cover binary
 array/parameter layout and scratch behavior; integration tests cover ordinary
 rows, sagas and continuation queries. Inspection found no focused regression

@@ -80,7 +80,7 @@ run:
 
 ```sh
 export ZUM_DB_KEY="$(cat "$ZLOCAL/db.key")"
-ZDB_MODULE="$(find "$ZBUILD/zdb_sqlite/src" -maxdepth 1 -name 'libZdbSL-*.so' -type f -print -quit)"
+ZDB_MODULE="$(find "$ZBUILD/zdb_sl/src" -maxdepth 1 -name 'libZdbSL-*.so' -type f -print -quit)"
 export ZDB_MODULE
 export ZDB_CONNECT="$ZLOCAL/iam.db"
 export ZTC_RING=zdash-local ZTC_DIR=zdash-local

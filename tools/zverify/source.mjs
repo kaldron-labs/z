@@ -61,10 +61,11 @@ export function inspectSource(context, path) {
   if (program && !/^[a-z][a-z0-9]*$/.test(name))
     context.find('filename_case', path, 0, spelling, `Program basename ${name} must be lowercase`);
   if (!program && !cInterface) {
-    const casePattern = sourceRole ? /^[A-Z][A-Za-z0-9]*$/ : /^[a-z0-9][a-z0-9_-]*$/;
+    const casePattern = sourceRole ? /^[A-Z][A-Za-z0-9]*(?:_+|_[a-z]+)?$/ : /^[a-z0-9][a-z0-9_-]*$/;
     if (!casePattern.test(name))
       context.find('filename_case', path, 0, spelling, `Basename ${name} has incorrect casing for ${role}`);
-    if (sourceRole && !name.toLowerCase().startsWith(module.replaceAll('_', '')))
+    if (sourceRole && !name.startsWith('Ztc') &&
+        !name.toLowerCase().startsWith(module.replaceAll('_', '')))
       context.find('filename_prefix', path, 0, spelling, `Basename ${name} requires the ${module} prefix`);
   }
 

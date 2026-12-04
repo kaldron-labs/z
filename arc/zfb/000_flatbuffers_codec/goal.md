@@ -58,7 +58,7 @@ the inventory against the implementation tree before declaring completion.
 | `zdb/src/ZdbMsg.hh`, `Zdb.cc` | Framed replication/recovery/commit/heartbeat messages, typed and erased roots, nested row buffers, direct payload copying, retained buffers and trusted access. |
 | `zdb/src/ZdbMemStore.hh`, `ZdbMemStore.cc` | Runtime field resolution, scalar/default and nested/vector reads, dynamic tuple construction, key groups/order, update/delete filtering, recovery envelopes. |
 | `zdb_pq/src/ZdbPQ.hh`, `ZdbPQ.cc` | Reflected FlatBuffer-to-PostgreSQL parameter conversion and reverse construction; borrowed text/bytes, binary arrays and endian conversions, selected key/row tuples, query/result lifetimes. |
-| `zdb_sqlite/src/ZdbSL.hh`, `ZdbSL.cc` | Reflected field resolution, direct text/blob binding, ordered storage encodings and vector blobs, reverse construction from statement columns, statement/source/scratch lifetimes. |
+| `zdb_sl/src/ZdbSL.hh`, `ZdbSL.cc` | Reflected field resolution, direct text/blob binding, ordered storage encodings and vector blobs, reverse construction from statement columns, statement/source/scratch lifetimes. |
 | `zdb/src/ZdbSaga.hh`, saga tests/examples and store integration tests | Runtime-selected saga payload verification, placement construction with extra constructor arguments, owned payload snapshots, catalog and replay handling. |
 | `ztc/src/ZtcFB.hh`, `zdb/src/ZtcDB*.hh` | Telemetry metadata, synthetic fields, enums, packed `ZuSemVer`, span-valued keys, and schema order distinct from declaration/constructor order. |
 | `ztc/src/ZtcMsg.hh`, `ZtcApp.cc`, `ztcagent_daemon.cc`, `ztchub*.cc` | Composing prebuilt union offsets, optional field presence, copying unchanged serialized payloads, sequence mutation, framing, alert file persistence, raw binary stream transmission. |
@@ -533,7 +533,7 @@ Support dynamic reading and writing without canonical library classes. The
 scope is full equivalence for capabilities actually consumed by the repository,
 rather than wholesale reproduction of unused FlatBuffers tooling.
 
-Give `zdb`, `zdb_pq`, and `zdb_sqlite` dedicated migration and verification
+Give `zdb`, `zdb_pq`, and `zdb_sl` dedicated migration and verification
 coverage. Exercise row decoding and construction, default handling, keys and
 indexes, partial update/delete records, and supported nested/vector/UDT
 representations through their runtime reflection paths. Audit other modules
@@ -563,7 +563,7 @@ byte positions, inline byte offsets, and projected tuple indexes distinct.
 ## Dependent migration
 
 Inventory and migrate all generated API and schema dependencies, including
-`zfb`, `zdb`, `zdb_pq`, `zdb_sqlite`, `ztc`, `zum`, `zdf`, and `zdash`, plus
+`zfb`, `zdb`, `zdb_pq`, `zdb_sl`, `ztc`, `zum`, `zdf`, and `zdash`, plus
 their tests, examples, utilities, and build rules where applicable.
 
 Introduce metadata declarations for protocol messages currently expressed
@@ -672,7 +672,7 @@ audited contracts that currently lack assertions:
   projections, update/delete records, nested replication/recovery payloads,
   saga placement construction and replay, and span-based diagnostic output.
 - PostgreSQL and SQLite unit/integration paths, including
-  `zdb_sqlite/itest/zdbsltypes.hh`: every supported store mapping, signed and
+  `zdb_sl/itest/zdbsltypes.hh`: every supported store mapping, signed and
   unsigned extremes, defaults, empty strings/blobs/vectors, inline-struct
   vectors, IP variants where supported, selected keys and rows, and borrowed
   input/result lifetimes. Establish the actual coverage per backend.
@@ -816,7 +816,7 @@ removing generated headers alone is not evidence of faster reads.
 - `zdb/src/ZdbStore.hh`
 - `zdb/src/ZdbMemStore.hh`
 - `zdb_pq/src/ZdbPQ.hh` and `zdb_pq/src/ZdbPQ.cc`
-- `zdb_sqlite/src/ZdbSL.hh` and `zdb_sqlite/src/ZdbSL.cc`
+- `zdb_sl/src/ZdbSL.hh` and `zdb_sl/src/ZdbSL.cc`
 - [FlatBuffers internals](https://flatbuffers.dev/internals/)
 - [FlatBuffers schema](https://flatbuffers.dev/schema/)
 - [FlatBuffers evolution](https://flatbuffers.dev/evolution/)

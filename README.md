@@ -327,7 +327,7 @@ and test dependencies already installed. [Contributor images](packaging/images/R
 | [zmcp](zmcp/README.md) | Model Context Protocol endpoints |
 | [zdb](zdb/README.md) | Typed, sharded, replicated database: recoverable sagas |
 | [zdb_pq](zdb_pq/README.md) | PostgreSQL backing store and native types |
-| [zdb_sqlite](zdb_sqlite/README.md) | SQLite backing store |
+| [zdb_sl](zdb_sl/README.md) | SQLite backing store |
 | [zdf](zdf/README.md) | Compressed dataframes, time series, live readers and statistics |
 | [zum](zum/README.md) | Authentication, authorization, OAuth 2.0/OIDC server and management tools |
 | [ztc](ztc/README.md) | Telemetry publishers, collector agent and hub |

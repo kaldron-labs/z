@@ -19,4 +19,4 @@ Indexed seeks, payload operations, empty transactions, and database reopen measu
 
 ## Verification
 
-With SQLite enabled, run `make -j8 && make -C zdb_sqlite/bench bench` from the configured repository root. Payload operations check SQLITE_DONE; seek loops do not explicitly check the terminal step result. [Makefile.am:bench] [zdbslbench.cc:operation] [zdbslbench.cc:seek] The benchmark was not executed.
+With SQLite enabled, run `make -j8 && make -C zdb_sl/bench bench` from the configured repository root. Payload operations check SQLITE_DONE; seek loops do not explicitly check the terminal step result. [Makefile.am:bench] [zdbslbench.cc:operation] [zdbslbench.cc:seek] The benchmark was not executed.

@@ -6887,12 +6887,12 @@ I’ll switch the verification build to optimized Clang without ASan/LSan and fo
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -7090,7 +7090,7 @@ I’ll switch the verification build to optimized Clang without ASan/LSan and fo
     20:SUBDIRS += zjrpc zmcp
     21:SUBDIRS += zdb
     23:SUBDIRS += zdb_pq
-    26:SUBDIRS += zdb_sqlite
+    26:SUBDIRS += zdb_sl
     28:SUBDIRS += zum
     29:SUBDIRS += ztc
     30:SUBDIRS += zdf
@@ -35947,12 +35947,12 @@ The queued Tx change passes the 108 native cases and all 36 Linux peer interop c
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -51038,12 +51038,12 @@ I’m tracing where an ACK is sent before the hold starts. I’ll move the hold 
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -60327,12 +60327,12 @@ For this ACK path, the more direct fix is to avoid arming the hold timer before 
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -67147,12 +67147,12 @@ I’ll add the sender as an optional `zpkt` Tx service thread, wire it from `zut
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -76269,12 +76269,12 @@ I’m reading the performance plan and current status, then I’ll use the bench
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -82518,7 +82518,7 @@ I’ll check whether `ZiEventLoop` can drive this Tx path directly and whether a
     zi/src/Makefile.am:25:libZi_la_LIBADD = $(top_builddir)/zf/src/libZf.la $(top_builddir)/ze/src/libZe.la \
     configure.ac:37:  AC_MSG_CHECKING([for Zpkt AF_XDP and BPF kernel headers])
     configure.ac:76:    AC_MSG_ERROR([Linux headers with AF_XDP ring flags/options, BPF XSK maps, expected-FD XDP attachment and SO_NETNS_COOKIE are required for Zpkt])
-    configure.ac:382:for i in zu zm zt ze zf zi zpkt zutcp zpb zfb zv zdbus ztcp ztls zfix zquic zhttp zgrpc zrest zjrpc zmcp zws zdb zdb_pq zdb_sqlite ztc zum zdf zrl zgtk zdash; do {
+    configure.ac:382:for i in zu zm zt ze zf zi zpkt zutcp zpb zfb zv zdbus ztcp ztls zfix zquic zhttp zgrpc zrest zjrpc zmcp zws zdb zdb_pq zdb_sl ztc zum zdf zrl zgtk zdash; do {
     configure.ac:384:    zpkt|zutcp) test "$z_linux" = yes || continue;;
     configure.ac:407:  AC_CONFIG_FILES([zpkt/Makefile zpkt/src/Makefile zpkt/test/Makefile \
     configure.ac:408:    zpkt/util/Makefile zpkt/itest/Makefile \
@@ -85749,12 +85749,12 @@ I’ll verify the retained epoll registration and finish the outstanding correct
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -95526,12 +95526,12 @@ I’m checking the completed affinity runs, then continuing work on the XDP send
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -107074,12 +107074,12 @@ I’m resuming the performance work: I’ll finish reviewing the CPU profile, th
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -118910,12 +118910,12 @@ I’m resuming the Rx diagnostic accounting change. I’ll review the finished e
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -128077,12 +128077,12 @@ I’m resuming the ACK publication optimization: first checking the build’s ac
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -139389,12 +139389,12 @@ I’m continuing with 16-connection benchmark coverage, using the retained optim
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -150584,12 +150584,12 @@ The new timestamps show why completion alone is insufficient: one native run del
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -162965,12 +162965,12 @@ I’m resuming the high-connection failure investigation. I’ll first confirm t
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -177126,12 +177126,12 @@ I’m returning to the confirmed Tx buffer exhaustion: a full application pool c
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -190081,12 +190081,12 @@ I’m resuming the high-load profile analysis, then using those results to choos
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -202866,12 +202866,12 @@ The rejected credit-notification change is fully reverted, and all fourteen bina
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -215312,12 +215312,12 @@ I’m resuming the ACK publication change: first resolving the failing overlap t
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -227020,12 +227020,12 @@ I’m resuming the service-counter comparison. I’ll review the completed probe
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -238203,12 +238203,12 @@ I’ll check the current build and benchmark state, then continue from the lates
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -251893,12 +251893,12 @@ I’ll implement both repairs, test overflow progress and the spin-to-sleep race
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -264222,12 +264222,12 @@ I’ll check the current tuning plan and worktree, then turn the repeated receiv
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -271440,12 +271440,12 @@ I’m continuing the combined fast-path work. The Rx and scheduler changes are r
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -285782,12 +285782,12 @@ The audit has found real overlaps: the XDP sender cursor shares a line with freq
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -297201,12 +297201,12 @@ Yes. Rx will publish the latest cumulative ACK through a shared `ZmAtomic`, and 
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -299307,12 +299307,12 @@ The profile also shows substantial time in scheduler posting and allocation. I�
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -308949,12 +308949,12 @@ Yes—`zutcp` queues are exposed through `ZiMxPlugin::allQueues`, which the mult
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -320247,12 +320247,12 @@ I’ll capture the Tx stack at the first deferred-ACK overflow to distinguish de
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -331283,12 +331283,12 @@ The readiness repair and four targeted regression cases are ready for review. I�
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -347959,12 +347959,12 @@ The milestone spans the transport changes, the supporting Zi/Zm/Ztcp/Zfix fixes,
     
     # Phase 13 - depends on Phase 12
     
-    1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+    1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
       - root cause diagnose and repair any defects
       - **these modules can be built/tested concurrently**
     
     IMPORTANT: Phase 12, 13 is frozen once they have completed
-    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+    - subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
     
     # Phase 14 - depends on Phases 2, 3
     
@@ -348419,7 +348419,7 @@ The source reviews found no correctness blocker. The milestone document now reco
     *
     !*.*
     !*/
-    !zdb_sqlite/itest/zdbslconfigtest
+    !zdb_sl/itest/zdbslconfigtest
     .*
     !.clang-sanitize-ignorelist
     !.lsan-suppressions

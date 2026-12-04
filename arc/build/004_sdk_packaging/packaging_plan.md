@@ -78,7 +78,7 @@ modules. The rows group related work. Actual link inputs determine dependency ed
 | Packet I/O | `zpkt`, `zutcp` | Linux only. Zutcp links common Zpkt and libcrypto directly. It provides TCP and UDP through Zi. |
 | Transports and protocols | `ztcp`, `ztls`, `zquic`, `zfix`, `zhttp`, `zws`, `zgrpc`, `zrest`, `zjrpc`, `zmcp` | Account for both `libZfixFmt` and `libZfix`, and the installed `zfix` and `zfixd` tools under `zfix/util`. |
 | Platform service | `zdbus` | Linux Ztls vault uses native Zdbus. The D-Bus service is a runtime requirement of that facility. The libdbus development package belongs to the interop peer. |
-| Storage, services and UI | `zdb`, `zdb_pq`, `zdb_sqlite`, `zum`, `ztc`, `zdf`, `zgtk` | Capture secondary libraries such as `libZdbMem`, `libZdbSLInspect` and `libZtcApp`. PostgreSQL, SQLite and GTK have separate build switches. `zdash` is outside the active traversal. |
+| Storage, services and UI | `zdb`, `zdb_pq`, `zdb_sl`, `zum`, `ztc`, `zdf`, `zgtk` | Capture secondary libraries such as `libZdbMem`, `libZdbSLInspect` and `libZtcApp`. PostgreSQL, SQLite and GTK have separate build switches. `zdash` is outside the active traversal. |
 
 ### Linux packet packages
 
@@ -250,7 +250,7 @@ tools those targets need.
 | 12 | 9 | `zrest` and its tests |
 | 13 | 9 | `zjrpc`, `zmcp`, and their tests |
 | 14 | 2, 3 | `zdb` and its tests |
-| 15 | 14 | Enabled `zdb_pq`, `zdb_sqlite`, and `zdf` builds and tests |
+| 15 | 14 | Enabled `zdb_pq`, `zdb_sl`, and `zdf` builds and tests |
 | 16 | 2, 3 | `zrl` and its tests |
 | 17 | 15 | `ztc` and its tests |
 | 18 | 17 | `zum` and its tests |

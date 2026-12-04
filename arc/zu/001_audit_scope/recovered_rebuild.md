@@ -130,12 +130,12 @@ IMPORTANT: Phase 11 is frozen once it has completed
 
 # Phase 13 - depends on Phase 12
 
-1. build and run test suites for `zdb_pq`, `zdb_sqlite`, `zdf`
+1. build and run test suites for `zdb_pq`, `zdb_sl`, `zdf`
   - root cause diagnose and repair any defects
   - **these modules can be built/tested concurrently**
 
 IMPORTANT: Phase 12, 13 is frozen once they have completed
-- subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sqlite`, `zdf`
+- subsequent phases should NOT modify `zdb`, `zdb_pq`, `zdb_sl`, `zdf`
 
 # Phase 14 - depends on Phases 2, 3
 

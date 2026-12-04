@@ -1,4 +1,4 @@
-if(Z_COMPONENT STREQUAL "db_sqlite_inspect")
+if(Z_COMPONENT STREQUAL "db_sl_inspect")
   z_add_library(ZdbSLInspect EXPORTS ZDB_SL_EXPORTS
     SOURCES ZdbSLCodec.cc ZdbSLInspect.cc PRIVATE_HEADERS ZdbSLCodec.hh)
   target_link_libraries(ZdbSLInspect PRIVATE PkgConfig::ZSQLite)

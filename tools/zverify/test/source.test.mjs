@@ -38,6 +38,35 @@ test('filename scope, line width, program and C header naming', t => {
   ]);
 });
 
+test('C++ source and test filenames allow trailing underscores or one lowercase suffix', t => {
+  const f = fixture(t);
+  const accepted = ['za/src/ZaFP_', 'za/src/ZaTrace__', 'za/src/Za_aton', 'za/test/ZaTrace_print'];
+  const rejected = ['za/src/Za_Print', 'za/src/Za__print', 'za/src/Za_print2', 'za/src/Za_print_more'];
+  for (const path of [...accepted, ...rejected]) {
+    const guard = path.split('/').at(-1) + '_HH';
+    f.write(path + '.hh', `#ifndef ${guard}\n#define ${guard}\n#endif\n`);
+  }
+  const report = f.check();
+  assert.equal(report.status, 1, report.stderr);
+  assert.deepEqual(rules(report), rejected.map(() => 'filename_case'));
+  assert.deepEqual(report.findings.map(finding => finding.location.file).sort(),
+    rejected.map(path => path + '.hh').sort());
+});
+
+test('Ztc filenames are exempt from the module-prefix check', t => {
+  const f = fixture(t);
+  f.write('zm/src/ZtcThread.cc', '\n');
+  f.write('zm/src/ZtcThread_bad_name.cc', '\n');
+  f.write('zm/src/ZtdThread.cc', '\n');
+  f.write('zdb/test/ZtcDBTest.cc', '\n');
+  const report = f.check();
+  assert.equal(report.status, 1, report.stderr);
+  assert.deepEqual(report.findings.map(finding => [finding.rule, finding.location.file]), [
+    ['filename_case', 'zm/src/ZtcThread_bad_name.cc'],
+    ['filename_prefix', 'zm/src/ZtdThread.cc']
+  ]);
+});
+
 test('collision reaches its other path beyond an explicit filename', t => {
   if (process.platform === 'win32') return t.skip('Requires a case-sensitive filesystem');
   const f = fixture(t);

@@ -113,7 +113,7 @@ Use `--components u --consumer u` for the standalone Zu SDK, or
 Use `--components 'tcp;quic' --consumer network` for TCP, TLS, QUIC, and D-Bus.
 Use `--components 'tc_app;um' --consumer telemetry` for Ztc, ZtcApp, and Zum.
 Use `--components gtk --consumer gtk` for GTK or
-`--components db_sqlite_inspect --consumer sqlite-inspect` for the SQLite
+`--components db_sl_inspect --consumer sqlite-inspect` for the SQLite
 inspection extension. On Linux, `--components 'packet;utcp' --consumer packet`
 checks the installed AF_PACKET and AF_XDP plugins and the Zutcp API.
 On Linux, SDKs installed with `CMAKE_INSTALL_LIBDIR=lib64` place their CMake

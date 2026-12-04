@@ -461,7 +461,7 @@ without presenting them as measured regressions.
 
 ## Phase 5 — Repair sqlite3 and postgres data stores
 
-Owners are `zdb_pq` and `zdb_sqlite`. Complete supported column conversions
+Owners are `zdb_pq` and `zdb_sl`. Complete supported column conversions
 while eliminating unnecessary intermediate copies.
 Batch source edits and builds under the common acceptance policy. The shared
 alignment and copy repairs in Phases 2 and 3 apply to both stores.
@@ -749,7 +749,7 @@ Register any new entry points in module `Makefile.am` files and document command
 and database prerequisites. Apply the batching, `-j4`, incremental-build, current
 configuration and sparse Valgrind policy above to every check below.
 
-- Run `make -C zdb_pq/test test` and `make -C zdb_sqlite/test test`, followed
+- Run `make -C zdb_pq/test test` and `make -C zdb_sl/test test`, followed
   by both integration targets. postgres requires `ZDB_MODULE` and
   `ZDB_CONNECT`; use a disposable configured database with the required Z
   postgres types/extensions. A skipped integration run is not a pass.
