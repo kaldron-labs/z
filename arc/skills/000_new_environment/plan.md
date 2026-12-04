@@ -522,8 +522,9 @@ The directive interpreter uses this catalog across all three groups.
   comparison must include staged, unstaged, renamed, and deleted paths, plus
   nonignored untracked files. Apply explicit path limits and classify the selected
   targets using the [dispatch table](#choose-what-to-inspect). Pass the checkout root to
-  each verification module so it can resolve evidence beyond those paths. Use old header paths to discover affected
-  C++ references. Keep edits within the requested scope. Resolve paths against the
+  each verification module so it can resolve evidence beyond those paths.
+  For C++, verify selected paths and their forward dependencies in Z.
+  Keep edits within the requested scope. Resolve paths against the
   selected root even when the launcher is called from another working directory.
 - **Output and repair.** Use the same records for terminal and JSON output.
   Return findings with rule ID, guideline link, severity where assigned,

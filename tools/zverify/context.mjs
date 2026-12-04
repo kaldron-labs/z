@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { basename, join, relative, sep } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { TextDecoder } from 'node:util';
 import { checks, directiveState } from './directives.mjs';
-import { cppText, isCpp, isHeader } from './source.mjs';
+import { cppText, isCpp } from './source.mjs';
 
 export const slash = path => process.platform === 'win32' ? path.split(sep).join('/') : path;
 export const digest = buffer => createHash('sha256').update(buffer).digest('hex');
@@ -18,17 +18,15 @@ export function makeContext(options, selection, markdown) {
   const files = new Map();
   const cppPaths = paths.filter(isCpp);
   const cppNames = new Map();
-  const headerPaths = new Map();
   for (const file of cppPaths) {
     const key = file.toLowerCase();
     const names = cppNames.get(key) ?? [];
     names.push(file);
     cppNames.set(key, names);
-    if (isHeader(file) && /^z[^/]+\/src\/[^/]+$/.test(file)) headerPaths.set(basename(file), file);
   }
   const reported = new Set();
   const context = {
-    root, paths, directories, selected, old, selectedDirs, cppPaths, cppSet: new Set(cppPaths), cppNames, headerPaths,
+    root, paths, directories, selected, old, selectedDirs, cppPaths, cppSet: new Set(cppPaths), cppNames,
     clangArgs: options.clangArgs, consulted, findings, errors, gaps, cache: { hits: 0, misses: 0 },
     exists(file) {
       return existsSync(join(root, file));

@@ -180,21 +180,38 @@ test('receive-context invalidation follows the same field and cites its callee',
   assert.deepEqual(report.findings[0].related.map(site => site.line), [5, 4]);
 });
 
-test('a selected header follows a friend use into another translation unit', t => {
+test('a selected header uses forward dependencies and leaves consumers outside the scope', t => {
   const f = fixture(t);
   const header = 'za/src/ZaOwner.hh';
   f.write(header, [
     '#ifndef ZaOwner_HH', '#define ZaOwner_HH',
     'class ZaOwner { friend int reach(ZaOwner &); int m_value; };', '#endif'
   ].join('\n'));
-  f.write('za/src/ZaOwner.cc', '#include <zof/ZaOwner.hh>\n');
-  f.write('zb/src/ZbFriend.cc', [
+  f.write('za/src/ZaOwner.cc', '#include <zof/ZaOwner.hh>\n#error consumer must not be compiled\n');
+  const consumer = 'zb/src/ZbFriend.cc';
+  f.write(consumer, [
     '#include <zof/ZaOwner.hh>', 'int reach(ZaOwner &owner) { return owner.m_value; }'
   ].join('\n'));
-  const report = f.check([header]);
+  const headerOnly = f.check([header, '-j8']);
+  assert.equal(headerOnly.status, 0, headerOnly.stderr);
+  assert.deepEqual(headerOnly.coverage.ast, { hits: 0, misses: 1 });
+  assert.deepEqual(headerOnly.coverage.dependencies, []);
+  assert.ok(!headerOnly.coverage.consulted.includes(consumer));
+
+  const report = f.check([consumer]);
   assert.deepEqual(rules(report), ['friend_member_access'], report.stderr);
-  assert.equal(report.findings[0].location.file, 'zb/src/ZbFriend.cc');
+  assert.equal(report.findings[0].location.file, consumer);
   assert.equal(report.findings[0].related[0].file, header);
+  assert.deepEqual(report.coverage.dependencies, [header]);
+
+  f.write(header, [
+    '#ifndef ZaOwner_HH', '#define ZaOwner_HH',
+    'class ZaOwner { friend int reach(ZaOwner &); int m_value; int unprefixed; };', '#endif'
+  ].join('\n'));
+  const dependency = f.check([consumer]);
+  assert.equal(dependency.status, 1, dependency.stderr);
+  assert.ok(dependency.findings.some(finding =>
+    finding.rule === 'private_member_prefix' && finding.location.file === header));
 });
 
 test('stored callbacks can outlive an automatic borrow, while opaque calls need review', t => {

@@ -28,14 +28,14 @@ export function errorText({ file, tool, message, log }) {
 }
 
 function observations(report, order = []) {
-  const selected = new Set(report.coverage.selected);
+  const checked = new Set([...report.coverage.selected, ...report.coverage.dependencies]);
   const rows = new Map();
   function row(file) {
     if (!rows.has(file)) rows.set(file, { file, findings: new Map(), errors: [], gaps: [] });
     return rows.get(file);
   }
-  for (const file of order) if (selected.has(file)) row(file);
-  for (const file of selected) row(file);
+  for (const file of order) if (checked.has(file)) row(file);
+  for (const file of checked) row(file);
   for (const finding of report.findings) {
     const findings = row(finding.location.file).findings;
     if (!findings.has(finding.rule)) findings.set(finding.rule, []);
@@ -51,7 +51,7 @@ function observations(report, order = []) {
     for (const [index, rule] of catalog.entries()) {
       const found = findings.get(rule) ?? [];
       const proven = found.some(finding => finding.status === 'proven');
-      const skipped = !found.length && (!selected.has(file) ? 'outside selected scope' :
+      const skipped = !found.length && (!checked.has(file) ? 'outside selected scope' :
         cpp && file.endsWith('.fbs') && !rule.startsWith('filename_') ? 'schema file' :
         cpp && gaps.length && !sourceChecks.has(rule) ? 'Clang analysis unavailable' : '');
       const directive = skipped ? ' # SKIP ' + skipped : !proven && found.length ? ' # TODO review' : '';
@@ -110,23 +110,27 @@ export class TapReport {
 
 class PlannedDisplay extends Display {
   redraw(advance = false) {
+    const batch = this.batch;
+    if (batch && this.jobs.size > 1) batch.concurrent = true;
+    if (this.timer && batch?.concurrent) {
+      this.clear();
+      const width = Math.max(3, String(batch.total).length);
+      const count = value => String(value).padStart(width, '0');
+      if (advance) this.frame++;
+      this.drawLine(`${batch.prefix}[${count(batch.completed)}/${count(batch.total)}] ${this.spinner(this.frame)}`);
+      return;
+    }
     super.redraw(advance);
     // zprove draws its counter after the first assertion. Show the known plan while waiting.
-    if (!this.timer || this.lines || !this.jobs.size || !this.showCount) return;
+    if (!this.timer || this.lines || this.jobs.size !== 1 || !this.showCount) return;
     const [[name, job]] = this.jobs;
     if (job.written) return;
-    let line;
-    if (this.jobs.size === 1) {
-      if (advance) job.frame++;
-      line = this.prefix(name) + `0/${job.plan} ` + this.spinner(job.frame);
-    } else {
-      const elapsed = Math.floor((performance.now() - this.started) / 1000);
-      const counts = [...this.jobs.values()].map(({ plan }) => `${'0'.padStart(String(plan).length)}/${plan}`);
-      const ruler = `===(       0;${elapsed}  ${counts.join('  ')} )===`;
-      if (advance) this.frame++;
-      line = (ruler.length > this.width ? ruler.slice(0, this.width - 8) + '... )===' :
-        ruler.padEnd(this.width, '=')).slice(0, -1) + this.spinner(this.frame);
-    }
+    if (advance) job.frame++;
+    const status = job.ast ? this.time(performance.now() - job.started) : `0/${job.plan}`;
+    this.drawLine(this.prefix(name) + status + ' ' + this.spinner(job.frame));
+  }
+
+  drawLine(line) {
     if (!this.cursorHidden) {
       this.stdout.write('\x1b[?25l');
       this.cursorHidden = true;
@@ -160,13 +164,32 @@ export class VerificationDisplay {
     measures.cleanup();
   }
 
-  startActivity(name, plan = catalogFor(name).length) {
+  beginBatch(total, prefix = '') {
+    this.display.batch = { total, prefix, completed: 0, concurrent: false };
+  }
+
+  endBatch() {
+    this.display.batch = undefined;
+    this.display.clear();
+    this.display.showCursor();
+  }
+
+  startAst(file) {
+    this.startActivity(`AST ${file}`, 1, true);
+  }
+
+  endAst(file) {
+    this.endActivity(`AST ${file}`);
+  }
+
+  startActivity(name, plan = catalogFor(name).length, ast = false) {
     const display = this.display;
     this.active.set(name, { started: performance.now(), cpu: process.cpuUsage() });
     const label = nameText(name);
     const measured = this.options.timer ? `${display.clock()} ${label}` : label;
     if (Array.from(measured).length > display.longestName) this.measure([measured]);
     display.start(label);
+    display.jobs.get(label).ast = ast;
     display.event(label, { type: 'plan', depth: 0, count: plan });
     display.redraw();
   }
@@ -177,6 +200,7 @@ export class VerificationDisplay {
     this.active.delete(name);
     this.display.jobs.delete(nameText(name));
     this.timings.set(name, { elapsed: performance.now() - timing.started, cpu: process.cpuUsage(timing.cpu) });
+    if (this.display.batch) this.display.batch.completed++;
     this.display.clear();
     this.display.showCursor();
     this.display.redraw();

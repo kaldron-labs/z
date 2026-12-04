@@ -134,26 +134,15 @@ export function globalIndex(context) {
     context.error('', incremental ? 'global' : 'gtags', error.message);
     return;
   }
-  const indexed = invoke('global', ['-P']);
-  if (indexed.status !== 0) {
-    context.error('', 'global', diagnostic(indexed));
-    return;
-  }
-  const cache = new Map();
   return {
-    paths: new Set(indexed.stdout.trimEnd().split(/\r?\n/).map(path => path.replaceAll('\\', '/'))),
-    query(symbol, reference = false) {
-      const key = `${reference}:${symbol}`;
-      if (!cache.has(key)) {
-        const hits = invoke('global', [reference ? '-rx' : '-dx', '--result=grep', '--', symbol]);
-        if (hits.status !== 0 && hits.status !== 1)
-          context.error('', 'global', diagnostic(hits));
-        cache.set(key, hits.stdout.split(/\r?\n/).flatMap(line => {
-          const match = /^(.*?):(\d+):(.*)$/.exec(line);
-          return match ? [{ file: match[1].replaceAll('\\', '/').replace(/^\.\//, ''), line: Number(match[2]), text: match[3] }] : [];
-        }));
-      }
-      return cache.get(key);
+    query(symbol) {
+      const hits = invoke('global', ['-dx', '--result=grep', '--', symbol]);
+      if (hits.status !== 0 && hits.status !== 1)
+        context.error('', 'global', diagnostic(hits));
+      return hits.stdout.split(/\r?\n/).flatMap(line => {
+        const match = /^(.*?):(\d+):(.*)$/.exec(line);
+        return match ? [{ file: match[1].replaceAll('\\', '/').replace(/^\.\//, ''), line: Number(match[2]), text: match[3] }] : [];
+      });
     }
   };
 }
@@ -366,7 +355,7 @@ export function clangCache(context, summarize) {
     '-Wno-unknown-warning-option', '-D_REENTRANT', '-D_GNU_SOURCE', '-I', directory, '-I', join(directory, 'zof'),
     ...(process.platform === 'win32' ? ['-DUNICODE'] : []), ...context.clangArgs];
   const fingerprint = [4, probe.stdout, args, mapping];
-  return async (file, header, generate) => {
+  return (file, header) => {
     const key = createHash('sha256').update(JSON.stringify([file, header, fingerprint])).digest('hex');
     const entry = join(cache, key + '.json.gz');
     const manifest = join(cache, key + '.prep.json');
@@ -388,27 +377,31 @@ export function clangCache(context, summarize) {
       });
       if (cached) {
         context.cache.hits++;
-        return cached;
+        return { cached };
       }
     }
-    generate();
-    context.cache.misses++;
     const logfile = join(cache, key + '.log');
-    const worker = new Worker(new URL('./ast-worker.mjs', import.meta.url), { workerData: {
+    return { generate: () => runAstWorker(context, {
       root, clang, args, cache, file, header, inputs, entry, manifest, logfile, cppSet: context.cppSet
-    } });
-    const result = await new Promise((resolve, reject) => {
-      let result;
-      worker.once('message', value => { result = value; });
-      worker.once('error', reject);
-      worker.once('exit', code => {
-        if (code === 0 && result) resolve(result);
-        else reject(new Error(`AST worker exited before returning a result (status ${code})`));
-      });
-    });
-    if (!result.failure) return result;
-    context.error(file, clang, result.failure, logfile);
+    }) };
   };
+}
+
+async function runAstWorker(context, workerData) {
+  context.cache.misses++;
+  const worker = new Worker(new URL('./ast-worker.mjs', import.meta.url), { workerData });
+  const result = await new Promise((resolve, reject) => {
+    let result;
+    worker.once('message', value => { result = value; });
+    worker.once('error', reject);
+    worker.once('exit', code => {
+      if (code === 0 && result) resolve(result);
+      else reject(new Error(`AST worker exited before returning a result (status ${code})`));
+    });
+  });
+  if (!result.failure) return result;
+  const { file, clang, logfile } = workerData;
+  context.error(file, clang, result.failure, logfile);
 }
 
 export function readAst(entry) {

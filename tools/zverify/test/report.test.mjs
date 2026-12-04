@@ -151,24 +151,32 @@ test('zprove formatter controls plain text, colors, timing and quiet output', t 
   assert.ok(!machine.stdout.includes('\x1b['));
 });
 
-test('AST progress fits the full label and timestamp within the available columns', () => {
+test('AST progress displays a single filename or a concurrent batch count', () => {
   const file = 'za/src/ZaLongTranslationUnit.cc';
   let output = '';
   const terminal = { isTTY: true, columns: 100, write: text => { output += text; } };
-  const options = parseOptions(['--norc', '--timer', '--nocolor'], {});
+  const options = parseOptions(['--norc', '-j2', '--timer', '--nocolor'], {});
   const display = new VerificationDisplay(options, [file], terminal);
   try {
-    display.activity(`AST ${file}`);
-    assert.match(output, /\[\d\d:\d\d:\d\d\] AST za\/src\/ZaLongTranslationUnit\.cc \.{3,} 0\/1/);
-    display.activity();
-    terminal.columns = 100;
-    display.startActivity(file);
-    display.startActivity('docs/example.md');
-    display.startActivity('skills/example/SKILL.md');
+    display.beginBatch(100, 'AST ');
+    display.startAst(file);
+    assert.match(output, /\[\d\d:\d\d:\d\d\] AST za\/src\/ZaLongTranslationUnit\.cc \.{3,} (?:<1|\d+)ms/);
+    const other = 'za/src/ZaOther.cc';
+    display.startAst(other);
+    assert.match(output, /AST \[000\/100\] ⠇/);
+    display.endAst(file);
+    assert.match(output, /AST \[001\/100\] ⠇/);
+    display.endAst(other);
+    display.endBatch();
+    for (const name of [file, 'docs/example.md', 'skills/example/SKILL.md']) {
+      display.startActivity(name);
+      display.endActivity(name);
+    }
     assert.match(output, /0\/27/);
     assert.match(output, /0\/7/);
     assert.match(output, /0\/16/);
     assert.ok(!output.includes('/?'));
+    assert.ok(!output.includes('===('));
   } finally {
     display.cleanup();
   }

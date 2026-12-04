@@ -397,8 +397,8 @@ the full display and scheduling options.
 Use `--tap` for TAP 14. Each C++ file has a plan of 27 checks, each
 documentation file has 7, and each skill file has 16. Review suggestions
 appear as `TODO` assertions and uncovered checks as `SKIP` assertions.
-The run emits its plan before preparation. It includes a `related checks`
-result for findings on paths outside the selected files, skipped when clear.
+The run emits its plan before preparation. Its `related checks` result covers
+forward dependencies and findings on other related paths.
 `zverify` also emits TAP when run under a harness that sets `HARNESS_ACTIVE=1`.
 Use `--json` for structured findings and coverage.
 
@@ -416,7 +416,13 @@ provision its pinned UCRT tag tools in the selected scope.
 Analysis uses a checkout-local include view and a disposable `.zverify/ast/`
 cache. It reuses valid ASTs and updates an existing tag database with
 `global -u`. An `AST` progress row indicates that Clang is generating an AST.
+Concurrent generation shows completed jobs over queued jobs, such as
+`AST [001/100]`, with a spinner. Cache hits require no generation jobs.
 The AST worker projects Clang's JSON stream directly into the compressed cache.
+For C++, verification follows Clang's forward includes to other files in Z.
+It parses an explicitly selected header directly if the selected translation
+units leave it uncovered. The JSON report lists extra checked files under
+`coverage.dependencies`.
 The default analysis context uses the host target and disables debug,
 network filtering, and QUIC logging. Pass repeatable `--clang-arg=ARG`
 options for additional SDK include paths or predefined macros.

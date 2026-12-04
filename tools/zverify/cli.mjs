@@ -304,9 +304,11 @@ async function verifyPrepared(context, selection, options, prepared, docs, displ
     }
   }
   let files;
+  display?.beginBatch(tasks.size);
   try {
     files = await scheduleFiles(tasks.keys(), options, execute);
   } finally {
+    display?.endBatch();
     await Promise.all([...workers].map(worker => worker.terminate()));
   }
   for (const file of files) {
@@ -395,7 +397,7 @@ async function main(options, tap) {
     const context = makeContext(options, selection, markdown);
     const sources = selected.filter(isCpp);
     if (options.apply) for (const file of sources) context.read(file);
-    const prepared = await prepareCpp(context, sources, old.filter(isCpp),
+    const prepared = await prepareCpp(context, sources,
       (files, execute) => scheduleFiles(files, options, execute), display);
     if (docs) display?.activity('Markdown links');
     const docTargets = docs?.prepareDocs(context, documents, oldDocuments);
@@ -405,7 +407,7 @@ async function main(options, tap) {
     docs?.inspectOrganization(context, documents, selectedDirs);
     skills?.(context, documents.filter(path => group(path) === 'skill'),
       selectedDirs.filter(path => path.startsWith('skills/')));
-    return { context, order };
+    return { context, order, dependencies: prepared.dependencies };
   }
   try {
     await verifyAndReport();
@@ -415,13 +417,13 @@ async function main(options, tap) {
   }
 
   async function verifyAndReport() {
-    let { context, order } = await inspect();
+    let { context, order, dependencies } = await inspect();
     const changed = [];
     if (options.apply) {
       repairs(context, changed);
       if (changed.length) {
         const previous = context.errors.filter(error => error.tool === 'repair');
-        ({ context, order } = await inspect());
+        ({ context, order, dependencies } = await inspect());
         context.errors.push(...previous);
         for (const file of changed) {
           if (context.findings.some(finding => finding.location.file === file && finding.edit))
@@ -433,7 +435,7 @@ async function main(options, tap) {
     findings.sort((a, b) => sort(a.location.file, b.location.file) ||
       a.location.line - b.location.line || a.location.column - b.location.column || sort(a.rule, b.rule));
     const status = errors.length ? 2 : findings.some(finding => finding.status === 'proven') ? 1 : 0;
-    const coverage = { selected, directories: selectedDirs, removed: old,
+    const coverage = { selected, dependencies: [...dependencies].sort(sort), directories: selectedDirs, removed: old,
       consulted: [...context.consulted].filter(path => !selected.includes(path)).sort(sort), gaps,
       ast: context.cache };
     const report = { findings, errors, coverage, changed, status };
@@ -458,7 +460,7 @@ try {
 } catch (error) {
   console.error(`zverify: ${error.message}`);
   const report = { findings: [], errors: [{ tool: 'zverify', message: error.message }],
-    coverage: { selected: [], directories: [], removed: [], consulted: [], gaps: [], ast: { hits: 0, misses: 0 } },
+    coverage: { selected: [], dependencies: [], directories: [], removed: [], consulted: [], gaps: [], ast: { hits: 0, misses: 0 } },
     changed: [], status: 2 };
   if (format === 'json') console.log(JSON.stringify(report));
   else if (format === 'tap') tap.finish(report);

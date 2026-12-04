@@ -30,3 +30,9 @@ AST generation uses the same job limit and scheduling rules as verification.
 Each AST worker reads Clang's output directly and caches the compressed
 projection. A cold run for `zi/src/ZiEventLoop.cc` produced 1.78 GB of raw JSON
 and a 23 MB compressed cache entry on Linux.
+
+C++ verification starts with the selected files and follows their forward
+dependencies in Z. A selected translation unit supplies its included headers'
+ASTs. Selected headers left uncovered are parsed directly in a second batch.
+Concurrent preparation shows completed AST jobs over the current batch's
+generation jobs. Cache hits do not enter the batch count.

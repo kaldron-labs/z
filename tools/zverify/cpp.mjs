@@ -1,5 +1,5 @@
 import { existsSync, realpathSync } from 'node:fs';
-import { basename, isAbsolute, relative, resolve } from 'node:path';
+import { isAbsolute, relative, resolve } from 'node:path';
 import { clangCache, globalIndex, readAst } from './ast.mjs';
 import { inspectSource, isHeader } from './source.mjs';
 
@@ -159,8 +159,7 @@ function inspectAst(context, ast, file, active, tags) {
     }
   }
   for (const { node, fn, record, loop } of entries) {
-    if (node.isImplicit || !active.has(position(node)?.file) &&
-        !active.has(position(declarations.get(node.referencedMemberDecl)?.node)?.file)) continue;
+    if (node.isImplicit || !active.has(position(node)?.file)) continue;
     if (node.kind.endsWith('Decl') && node.name && /^[\p{ID_Start}_][\p{ID_Continue}_]*$/u.test(node.name)) {
       const pos = position(node);
       const macro = locations.get(node).macro;
@@ -201,7 +200,7 @@ function inspectAst(context, ast, file, active, tags) {
       if (field?.visibility === 'private' && !ownsAccess(caller, field.owner) &&
           !relatedClass(caller, field.owner) && !relatedClass(field.owner, caller)) {
         report('friend_member_access', node, shape, `Direct access to private ${field.owner.name}::${node.name}`,
-          [field.node], { relatedScope: true });
+          [field.node]);
       }
     }
 
@@ -244,8 +243,7 @@ function inspectAst(context, ast, file, active, tags) {
 
   function report(rule, node, guideline, evidence, related = [], options = {}) {
     const site = position(node);
-    if (!site || (!active.has(site.file) &&
-        !(options.relatedScope && related.some(item => active.has(position(item)?.file))))) return;
+    if (!site || !active.has(site.file)) return;
     const refs = related.map(item => position(item)).filter(Boolean)
       .map(item => context.location(item.file, item.offset));
     context.find(rule, site.file, site.offset, guideline, evidence, {
@@ -616,186 +614,90 @@ export function verifyCppFile(context, { file, source, entry }, active, tags) {
 export function summarizeAst(context, ast) {
   const paths = new Map();
   const macros = [];
-  const friends = [];
   for (const node of walk(ast)) {
-    if (node.isImplicit || !node.name) continue;
-    const location = node.loc ?? node.range?.begin;
-    const macro = location?.expansionLoc && node.kind.endsWith('Decl') && Buffer.byteLength(node.name) > 28 &&
-      /^[\p{ID_Start}_][\p{ID_Continue}_]*$/u.test(node.name);
-    const record = records.test(node.kind) && node.completeDefinition;
-    if (!macro && !record) continue;
-    const site = location?.expansionLoc ?? location;
-    if (!site?.file) continue;
-    const file = sourcePath(context.root, site.file, paths);
-    if (!context.cppSet.has(file)) continue;
-    if (macro) macros.push([file, node.name]);
-
-    if (!record || !isHeader(file)) continue;
-    const fields = [];
-    let visibility = node.tagUsed === 'class' ? 'private' : 'public';
-    for (const child of children(node)) {
-      if (child.kind === 'AccessSpecDecl') visibility = child.access;
-      if (visibility === 'private' && child.kind === 'FieldDecl' && !child.isImplicit &&
-          child.name?.startsWith('m_')) fields.push(child.name);
-    }
-    if (!fields.length) continue;
-    for (const declaration of children(node)) {
-      if (declaration.kind !== 'FriendDecl') continue;
-      const friend = children(declaration).find(child => functions.test(child.kind) || records.test(child.kind));
-      if (!/^[A-Za-z_]\w*$/.test(friend?.name ?? '') ||
-          children(friend).some(child => child.kind === 'CompoundStmt')) continue;
-      friends.push([file, friend.name, fields]);
-    }
+    if (node.isImplicit || !node.name || !node.kind.endsWith('Decl') || Buffer.byteLength(node.name) <= 28 ||
+        !/^[\p{ID_Start}_][\p{ID_Continue}_]*$/u.test(node.name)) continue;
+    const file = (node.loc ?? node.range?.begin)?.expansionLoc?.file;
+    if (!file) continue;
+    const authored = sourcePath(context.root, file, paths);
+    if (context.cppSet.has(authored)) macros.push([authored, node.name]);
   }
-  return { macros, friends };
+  return { macros };
 }
 
-export async function prepareCpp(context, selected, old, schedule, progress) {
+export async function prepareCpp(context, selected, schedule, progress) {
   const tasks = new Map(selected.map(file => [file, { file, source: true }]));
   const evidence = new Map();
   const semantic = selected.filter(file => !file.endsWith('.fbs'));
   const active = new Set(semantic);
-  const result = { tasks, evidence, active };
-  const headers = [...semantic, ...old].filter(isHeader);
-  if (!semantic.length && !headers.length) return result;
+  const dependencies = new Set();
+  const result = { tasks, evidence, active, dependencies };
+  if (!semantic.length) return result;
   progress?.activity('GNU Global index');
   const tags = globalIndex(context);
-  const parse = clangCache(context, ast => summarizeAst(context, ast));
+  const planAst = clangCache(context, ast => summarizeAst(context, ast));
   progress?.activity();
-  if (!parse || !tags) {
+  if (!planAst || !tags) {
     for (const file of semantic) context.gap(file, 'C++ semantic checks require GNU Global, Universal Ctags and Clang');
     return result;
   }
-  const units = new Set(semantic.filter(file => !isHeader(file)));
-  const pending = new Set(headers);
-  const friends = new Map();
+
+  const pending = new Set(semantic.filter(isHeader));
+  const paths = new Map();
   async function prepareBatch(files, header = false) {
     const prepared = new Map();
-    await schedule(files, async file => {
-      const phase = `AST ${file}`;
+    const builds = new Map();
+    for (const file of files) {
       try {
-        prepared.set(file, await parse(file, header, () => progress?.startActivity(phase, 1)));
+        const { cached, generate } = planAst(file, header);
+        if (cached) prepared.set(file, cached);
+        else builds.set(file, generate);
       } catch (error) {
         context.error(file, 'Clang AST analysis', error.message);
-      } finally {
-        progress?.endActivity(phase);
       }
-    });
+    }
+    progress?.beginBatch(builds.size, 'AST ');
+    try {
+      await schedule(builds.keys(), async file => {
+        progress?.startAst(file);
+        try {
+          prepared.set(file, await builds.get(file)());
+        } catch (error) {
+          context.error(file, 'Clang AST analysis', error.message);
+        } finally {
+          progress?.endAst(file);
+        }
+      });
+    } finally {
+      progress?.endBatch();
+    }
     for (const file of files) {
       context.consulted.add(file);
       const parsed = prepared.get(file);
       if (!parsed) {
-        context.gap(file, 'Clang analysis failed; declaration, binding and control-flow checks are uncovered');
+        if (!header)
+          context.gap(file, 'Clang analysis failed; declaration, binding and control-flow checks are uncovered');
         continue;
+      }
+      tasks.get(file).entry = parsed.entry;
+      for (const [dependency] of parsed.dependencies) {
+        const path = sourcePath(context.root, dependency, paths);
+        if (!context.cppSet.has(path)) continue;
+        context.consulted.add(path);
+        pending.delete(path);
+        if (!tasks.has(path)) {
+          dependencies.add(path);
+          active.add(path);
+          tasks.set(path, { file: path, source: true });
+        }
       }
       for (const [source, name] of parsed.summary.macros)
         if (active.has(source) && !evidence.has(name)) evidence.set(name, tags.query(name));
-      for (const [source, name, fields] of parsed.summary.friends) {
-        if (!active.has(source)) continue;
-        const effect = friends.get(name) ?? { headers: new Set(), fields: new Set() };
-        effect.headers.add(source);
-        for (const field of fields) effect.fields.add(field);
-        friends.set(name, effect);
-      }
-      tasks.set(file, { file, source: tasks.has(file), entry: parsed.entry });
-      for (const [dependency] of parsed.dependencies) {
-        const path = relative(context.root, dependency).replaceAll('\\', '/');
-        if (context.cppSet.has(path)) {
-          context.consulted.add(path);
-          pending.delete(path);
-        }
-        const mapped = path.startsWith('.zverify/include/') ?
-          context.headerPaths.get(basename(dependency)) : undefined;
-        if (mapped) {
-          context.consulted.add(mapped);
-          if (!header) pending.delete(mapped);
-        }
-      }
     }
   }
-  await prepareBatch(units);
-  let reverseIncludes;
-  function buildIncludes() {
-    if (reverseIncludes) return reverseIncludes;
-    reverseIncludes = new Map();
-    for (const file of context.cppPaths) {
-      if (file.endsWith('.fbs')) continue;
-      const source = context.read(file).text;
-      for (const match of source.matchAll(/^[ \t]*#[ \t]*include[ \t]*[<"]([^>"]+)[>"]/gm)) {
-        const name = basename(match[1]);
-        const includers = reverseIncludes.get(name) ?? new Set();
-        includers.add(file);
-        reverseIncludes.set(name, includers);
-      }
-    }
-    return reverseIncludes;
-  }
-
-  if (pending.size) {
-    const includers = buildIncludes();
-    const candidates = new Map([...pending].map(header => {
-      const module = header.split('/')[0];
-      const matches = [...includers.get(basename(header)) ?? []].filter(file => !isHeader(file))
-        .sort((left, right) => Number(!left.startsWith(module + '/')) - Number(!right.startsWith(module + '/')) ||
-          Number(!tags.paths.has(left)) - Number(!tags.paths.has(right)));
-      return [header, matches];
-    }));
-    while (pending.size) {
-      const batch = new Set();
-      for (const header of pending) {
-        const candidate = candidates.get(header).find(file => !units.has(file));
-        if (candidate) batch.add(candidate);
-      }
-      if (!batch.size) break;
-      for (const file of batch) units.add(file);
-      await prepareBatch(batch);
-    }
-    await prepareBatch([...pending].filter(file => context.exists(file)), true);
-  }
-
-  const visibleFrom = new Map();
-  function canInclude(header) {
-    if (!visibleFrom.has(header)) {
-      const includers = buildIncludes();
-      const reachable = new Set([header]);
-      const queue = [header];
-      while (queue.length) {
-        for (const path of includers.get(basename(queue.pop())) ?? []) {
-          if (reachable.has(path)) continue;
-          reachable.add(path);
-          if (isHeader(path)) queue.push(path);
-        }
-      }
-      visibleFrom.set(header, reachable);
-    }
-    return visibleFrom.get(header);
-  }
-
-  const friendUnits = new Set();
-  for (const [symbol, { headers: owners, fields }] of friends) {
-    const visible = new Set([...owners].flatMap(header => [...canInclude(header)]));
-    const definitions = tags.query(symbol).map(hit => hit.file).filter(file => visible.has(file));
-    const references = tags.query(symbol, true).map(hit => hit.file).filter(file => visible.has(file));
-    const candidates = definitions.some(file => !isHeader(file)) ? definitions : [...references, ...visible];
-    for (const file of new Set(candidates)) {
-      if (units.has(file) || !context.cppSet.has(file) || isHeader(file)) continue;
-      const source = context.read(file).cpp.masked;
-      if (!hasIdentifier(source, symbol) ||
-          ![...fields].some(field => new RegExp(`(?:->|\\.)\\s*${field}\\b`).test(source))) continue;
-      units.add(file);
-      friendUnits.add(file);
-    }
-  }
-  await prepareBatch(friendUnits);
+  await prepareBatch(semantic.filter(file => !isHeader(file)));
+  await prepareBatch([...pending], true);
+  for (const file of pending)
+    context.gap(file, 'Clang analysis failed; declaration, binding and control-flow checks are uncovered');
   return result;
-}
-
-function hasIdentifier(source, name) {
-  let offset = source.indexOf(name);
-  while (offset >= 0) {
-    if (!/[\p{ID_Continue}_]/u.test(source[offset - 1] ?? '') &&
-        !/[\p{ID_Continue}_]/u.test(source[offset + name.length] ?? '')) return true;
-    offset = source.indexOf(name, offset + name.length);
-  }
-  return false;
 }
