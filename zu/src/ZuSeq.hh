@@ -27,19 +27,13 @@ template <unsigned ...I> struct ZuSeq {
   using Push = ZuSeq<I..., I_...>;
 };
 
-// generate unsigned sequence [0, N)
-template <typename T_, unsigned, bool> struct ZuMkSeq__ {
-  using T = T_;
-};
-template <unsigned ...I, unsigned N>
-struct ZuMkSeq__<ZuSeq<I...>, N, true> {
-  enum { J = sizeof...(I) };
-  using T = ZuMkSeq__<ZuSeq<I..., J>, N, (J < N - 1)>::T;
-};
-template <unsigned N> struct ZuMkSeq_ {
-  using T = ZuMkSeq__<ZuSeq<>, N, (N > 0)>::T;
-};
-template <unsigned N> using ZuMkSeq = ZuMkSeq_<N>::T;
+// generate unsigned sequence [0, N) without instantiating intermediate packs
+#ifdef __clang__
+template <typename, unsigned ...I> using ZuMkSeq_ = ZuSeq<I...>;
+template <unsigned N> using ZuMkSeq = __make_integer_seq<ZuMkSeq_, unsigned, N>;
+#else
+template <unsigned N> using ZuMkSeq = ZuSeq<__integer_pack(N)...>;
+#endif
 
 // convert ZuSeq to a uint64_t bitmap
 template <typename> struct ZuSeqBitmap_;

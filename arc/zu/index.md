@@ -6,3 +6,6 @@
 - [003 · zxdp mac and close](003_zxdp_mac_and_close/index.md) · 2026-11-16
 - [004 · fix anonymous heap strings](004_fix_anonymous_heap_strings/index.md) · 2026-11-19
 - [005 · MSVC integer overflow intrinsics reference](005_msvc_intrinsics_reference/index.md) · 2026-12-03
+- [006 · date/time formatter state structs](006_datetime_formatter_structs/index.md) · 2026-12-04
+- [007 · Zu zverify audit](007_zverify_audit/index.md) · 2026-12-04
+- [008 · integer sequence generation](008_integer_sequence_generation/index.md) · 2026-12-04

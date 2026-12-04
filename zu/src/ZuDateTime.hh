@@ -115,37 +115,35 @@ namespace ZuDateTimeScan {
 // compile-time date/time output formatting
 namespace ZuDateTimeFmt {
 
-class CSV {
-friend ::ZuDateTime;
-public:
+struct CSV {
+  int		tzOffset_;
+  char		pad_ = 0;
+
+  mutable int	julian;
+  mutable int	sec;
+  mutable char	yyyymmdd[10];
+  mutable char	hhmmss[8];
+
   CSV(const CSV &) = default;
   CSV &operator =(const CSV &) = default;
   CSV(CSV &&) = default;
   CSV &operator =(CSV &&) = default;
 
-  CSV(int tzOffset = 0) : m_tzOffset{tzOffset} { reset(); }
+  CSV(int tzOffset = 0) : tzOffset_{tzOffset} { reset(); }
 
-  void tzOffset(int o) { if (m_tzOffset != o) { m_tzOffset = o; reset(); } }
-  int tzOffset() const { return m_tzOffset; }
+  void tzOffset(int o) { if (tzOffset_ != o) { tzOffset_ = o; reset(); } }
+  int tzOffset() const { return tzOffset_; }
 
-  void pad(char c) { m_pad = c; }
-  char pad() const { return m_pad; }
+  void pad(char c) { pad_ = c; }
+  char pad() const { return pad_; }
 
 private:
   void reset() {
-    m_julian = 0;
-    m_sec = 0;
-    memcpy(m_yyyymmdd, "0001/01/01", 10);
-    memcpy(m_hhmmss, "00:00:00", 8);
+    julian = 0;
+    sec = 0;
+    memcpy(yyyymmdd, "0001/01/01", 10);
+    memcpy(hhmmss, "00:00:00", 8);
   }
-
-  int		m_tzOffset;
-  char		m_pad = 0;
-
-  mutable int	m_julian;
-  mutable int	m_sec;
-  mutable char	m_yyyymmdd[10];
-  mutable char	m_hhmmss[8];
 };
 
 template <unsigned NDP, char Trim> struct FIX_ {
@@ -163,64 +161,62 @@ template <char Trim> struct FIX_<0, Trim> {
   template <typename S> static void frac_print(S &, unsigned) { }
 };
 template <int NDP_, class Null_ = ZuPrintNull>
-class FIX :
+struct FIX :
     public FIX_<(NDP_ < 0 ? -NDP_ : NDP_), (NDP_ < 0 ? '\0' : '0')> {
-friend ::ZuDateTime;
-public:
+  mutable int	julian = 0;
+  mutable int	sec = 0;
+  mutable char	yyyymmdd[8];
+  mutable char	hhmmss[8];
+
   enum { NDP = NDP_ };
   using Null = Null_;
 
   ZuAssert(NDP >= -9 && NDP <= 9);
 
   FIX() {
-    memcpy(m_yyyymmdd, "00010101", 8);
-    memcpy(m_hhmmss, "00:00:00", 8);
+    memcpy(yyyymmdd, "00010101", 8);
+    memcpy(hhmmss, "00:00:00", 8);
   }
 
   FIX(const FIX &) = default;
   FIX &operator =(const FIX &) = default;
   FIX(FIX &&) = default;
   FIX &operator =(FIX &&) = default;
-
-private:
-  mutable int	m_julian = 0;
-  mutable int	m_sec = 0;
-  mutable char	m_yyyymmdd[8];
-  mutable char	m_hhmmss[8];
 };
 
-class ISO {
-friend ::ZuDateTime;
-public:
-  ISO(int tzOffset = 0) : m_tzOffset{tzOffset} { reset(); }
+struct ISO {
+  int		tzOffset_ = 0;
+
+  mutable int	julian;
+  mutable int	sec;
+  mutable char	yyyymmdd[10];
+  mutable char	hhmmss[8];
+
+  ISO(int tzOffset = 0) : tzOffset_{tzOffset} { reset(); }
 
   ISO(const ISO &) = default;
   ISO &operator =(const ISO &) = default;
   ISO(ISO &&) = default;
   ISO &operator =(ISO &&) = default;
 
-  void tzOffset(int o) { if (m_tzOffset != o) { m_tzOffset = o; reset(); } }
-  int tzOffset() const { return m_tzOffset; }
+  void tzOffset(int o) { if (tzOffset_ != o) { tzOffset_ = o; reset(); } }
+  int tzOffset() const { return tzOffset_; }
 
 private:
   void reset() {
-    m_julian = 0;
-    m_sec = 0;
-    memcpy(m_yyyymmdd, "0001-01-01", 10);
-    memcpy(m_hhmmss, "00:00:00", 8);
+    julian = 0;
+    sec = 0;
+    memcpy(yyyymmdd, "0001-01-01", 10);
+    memcpy(hhmmss, "00:00:00", 8);
   }
-
-  int		m_tzOffset = 0;
-
-  mutable int	m_julian;
-  mutable int	m_sec;
-  mutable char	m_yyyymmdd[10];
-  mutable char	m_hhmmss[8];
 };
 
-class ASN1_U {
-friend ::ZuDateTime;
-public:
+struct ASN1_U {
+  mutable int	julian;
+  mutable int	sec;
+  mutable char	yymmdd[6];
+  mutable char	hhmmss[6];
+
   ASN1_U() { reset(); }
 
   ASN1_U(const ASN1_U &) = default;
@@ -230,21 +226,19 @@ public:
 
 private:
   void reset() {
-    m_julian = 0;
-    m_sec = 0;
-    memcpy(m_yymmdd, "010101", 6);
-    memcpy(m_hhmmss, "000000", 6);
+    julian = 0;
+    sec = 0;
+    memcpy(yymmdd, "010101", 6);
+    memcpy(hhmmss, "000000", 6);
   }
-
-  mutable int	m_julian;
-  mutable int	m_sec;
-  mutable char	m_yymmdd[6];
-  mutable char	m_hhmmss[6];
 };
 
-class ASN1_G {
-friend ::ZuDateTime;
-public:
+struct ASN1_G {
+  mutable int	julian;
+  mutable int	sec;
+  mutable char	yyyymmdd[8];
+  mutable char	hhmmss[6];
+
   ASN1_G() { reset(); }
 
   ASN1_G(const ASN1_G &) = default;
@@ -254,16 +248,11 @@ public:
 
 private:
   void reset() {
-    m_julian = 0;
-    m_sec = 0;
-    memcpy(m_yyyymmdd, "00010101", 8);
-    memcpy(m_hhmmss, "000000", 6);
+    julian = 0;
+    sec = 0;
+    memcpy(yyyymmdd, "00010101", 8);
+    memcpy(hhmmss, "000000", 6);
   }
-
-  mutable int	m_julian;
-  mutable int	m_sec;
-  mutable char	m_yyyymmdd[8];
-  mutable char	m_hhmmss[6];
 };
 
 struct Strftime {
@@ -680,39 +669,39 @@ public:
   template <typename S_>
   void csv_print(S_ &s, const ZuDateTimeFmt::CSV &fmt) const {
     if (ZuUnlikely(!**this)) return;
-    ZuDateTime date = *this + fmt.m_tzOffset;
-    if (ZuUnlikely(date.m_julian != fmt.m_julian)) {
-      fmt.m_julian = date.m_julian;
+    ZuDateTime date = *this + fmt.tzOffset_;
+    if (ZuUnlikely(date.m_julian != fmt.julian)) {
+      fmt.julian = date.m_julian;
       int y, m, d;
       date.ymd(y, m, d);
       if (ZuUnlikely(y < -9998 || y > 9999)) return;
       if (ZuUnlikely(y < 1)) { s << '-'; y = 1 - y; }
-      fmt.m_yyyymmdd[0] = y / 1000 + '0';
-      fmt.m_yyyymmdd[1] = (y / 100) % 10 + '0';
-      fmt.m_yyyymmdd[2] = (y / 10) % 10 + '0';
-      fmt.m_yyyymmdd[3] = y % 10 + '0';
-      fmt.m_yyyymmdd[5] = m / 10 + '0';
-      fmt.m_yyyymmdd[6] = m % 10 + '0';
-      fmt.m_yyyymmdd[8] = d / 10 + '0';
-      fmt.m_yyyymmdd[9] = d % 10 + '0';
+      fmt.yyyymmdd[0] = y / 1000 + '0';
+      fmt.yyyymmdd[1] = (y / 100) % 10 + '0';
+      fmt.yyyymmdd[2] = (y / 10) % 10 + '0';
+      fmt.yyyymmdd[3] = y % 10 + '0';
+      fmt.yyyymmdd[5] = m / 10 + '0';
+      fmt.yyyymmdd[6] = m % 10 + '0';
+      fmt.yyyymmdd[8] = d / 10 + '0';
+      fmt.yyyymmdd[9] = d % 10 + '0';
     }
-    s << ZuCSpan(fmt.m_yyyymmdd, 10) << ' ';
-    if (ZuUnlikely(date.m_sec != fmt.m_sec)) {
-      fmt.m_sec = date.m_sec;
+    s << ZuCSpan(fmt.yyyymmdd, 10) << ' ';
+    if (ZuUnlikely(date.m_sec != fmt.sec)) {
+      fmt.sec = date.m_sec;
       int H, M, S;
       date.hms(H, M, S);
-      fmt.m_hhmmss[0] = H / 10 + '0';
-      fmt.m_hhmmss[1] = H % 10 + '0';
-      fmt.m_hhmmss[3] = M / 10 + '0';
-      fmt.m_hhmmss[4] = M % 10 + '0';
-      fmt.m_hhmmss[6] = S / 10 + '0';
-      fmt.m_hhmmss[7] = S % 10 + '0';
+      fmt.hhmmss[0] = H / 10 + '0';
+      fmt.hhmmss[1] = H % 10 + '0';
+      fmt.hhmmss[3] = M / 10 + '0';
+      fmt.hhmmss[4] = M % 10 + '0';
+      fmt.hhmmss[6] = S / 10 + '0';
+      fmt.hhmmss[7] = S % 10 + '0';
     }
-    s << ZuCSpan(fmt.m_hhmmss, 8);
+    s << ZuCSpan(fmt.hhmmss, 8);
     if (unsigned N = date.m_nsec) {
       char buf[9];
-      if (fmt.m_pad) {
-	Zu_ntoa::Base10_print_frac(N, 9, 9, fmt.m_pad, buf);
+      if (fmt.pad_) {
+	Zu_ntoa::Base10_print_frac(N, 9, 9, fmt.pad_, buf);
 	s << '.' << ZuCSpan(buf, 9);
       } else {
 	N = Zu_ntoa::Base10_print_frac_truncate(N, 9, 9, buf);
@@ -729,33 +718,33 @@ public:
   template <typename S_, int NDP, class Null>
   void fix_print(S_ &s, const ZuDateTimeFmt::FIX<NDP, Null> &fmt) const {
     if (ZuUnlikely(!**this)) { s << Null{}; return; }
-    if (ZuUnlikely(m_julian != fmt.m_julian)) {
-      fmt.m_julian = m_julian;
+    if (ZuUnlikely(m_julian != fmt.julian)) {
+      fmt.julian = m_julian;
       int y, m, d;
       ymd(y, m, d);
       if (ZuUnlikely(y < 1 || y > 9999)) { s << Null{}; return; }
-      fmt.m_yyyymmdd[0] = y / 1000 + '0';
-      fmt.m_yyyymmdd[1] = (y / 100) % 10 + '0';
-      fmt.m_yyyymmdd[2] = (y / 10) % 10 + '0';
-      fmt.m_yyyymmdd[3] = y % 10 + '0';
-      fmt.m_yyyymmdd[4] = m / 10 + '0';
-      fmt.m_yyyymmdd[5] = m % 10 + '0';
-      fmt.m_yyyymmdd[6] = d / 10 + '0';
-      fmt.m_yyyymmdd[7] = d % 10 + '0';
+      fmt.yyyymmdd[0] = y / 1000 + '0';
+      fmt.yyyymmdd[1] = (y / 100) % 10 + '0';
+      fmt.yyyymmdd[2] = (y / 10) % 10 + '0';
+      fmt.yyyymmdd[3] = y % 10 + '0';
+      fmt.yyyymmdd[4] = m / 10 + '0';
+      fmt.yyyymmdd[5] = m % 10 + '0';
+      fmt.yyyymmdd[6] = d / 10 + '0';
+      fmt.yyyymmdd[7] = d % 10 + '0';
     }
-    s << ZuCSpan(fmt.m_yyyymmdd, 8) << '-';
-    if (ZuUnlikely(m_sec != fmt.m_sec)) {
-      fmt.m_sec = m_sec;
+    s << ZuCSpan(fmt.yyyymmdd, 8) << '-';
+    if (ZuUnlikely(m_sec != fmt.sec)) {
+      fmt.sec = m_sec;
       int H, M, S;
       hms(H, M, S);
-      fmt.m_hhmmss[0] = H / 10 + '0';
-      fmt.m_hhmmss[1] = H % 10 + '0';
-      fmt.m_hhmmss[3] = M / 10 + '0';
-      fmt.m_hhmmss[4] = M % 10 + '0';
-      fmt.m_hhmmss[6] = S / 10 + '0';
-      fmt.m_hhmmss[7] = S % 10 + '0';
+      fmt.hhmmss[0] = H / 10 + '0';
+      fmt.hhmmss[1] = H % 10 + '0';
+      fmt.hhmmss[3] = M / 10 + '0';
+      fmt.hhmmss[4] = M % 10 + '0';
+      fmt.hhmmss[6] = S / 10 + '0';
+      fmt.hhmmss[7] = S % 10 + '0';
     }
-    s << ZuCSpan(fmt.m_hhmmss, 8);
+    s << ZuCSpan(fmt.hhmmss, 8);
     fmt.frac_print(s, m_nsec);
   }
 
@@ -766,43 +755,43 @@ public:
   template <typename S_>
   void iso_print(S_ &s, const ZuDateTimeFmt::ISO &fmt) const {
     if (ZuUnlikely(!**this)) return;
-    ZuDateTime date = *this + fmt.m_tzOffset;
-    if (ZuUnlikely(date.m_julian != fmt.m_julian)) {
-      fmt.m_julian = date.m_julian;
+    ZuDateTime date = *this + fmt.tzOffset_;
+    if (ZuUnlikely(date.m_julian != fmt.julian)) {
+      fmt.julian = date.m_julian;
       int y, m, d;
       date.ymd(y, m, d);
       if (ZuUnlikely(y < -9998 || y > 9999)) return;
       if (ZuUnlikely(y < 1)) { s << '-'; y = 1 - y; }
-      fmt.m_yyyymmdd[0] = y / 1000 + '0';
-      fmt.m_yyyymmdd[1] = (y / 100) % 10 + '0';
-      fmt.m_yyyymmdd[2] = (y / 10) % 10 + '0';
-      fmt.m_yyyymmdd[3] = y % 10 + '0';
-      fmt.m_yyyymmdd[5] = m / 10 + '0';
-      fmt.m_yyyymmdd[6] = m % 10 + '0';
-      fmt.m_yyyymmdd[8] = d / 10 + '0';
-      fmt.m_yyyymmdd[9] = d % 10 + '0';
+      fmt.yyyymmdd[0] = y / 1000 + '0';
+      fmt.yyyymmdd[1] = (y / 100) % 10 + '0';
+      fmt.yyyymmdd[2] = (y / 10) % 10 + '0';
+      fmt.yyyymmdd[3] = y % 10 + '0';
+      fmt.yyyymmdd[5] = m / 10 + '0';
+      fmt.yyyymmdd[6] = m % 10 + '0';
+      fmt.yyyymmdd[8] = d / 10 + '0';
+      fmt.yyyymmdd[9] = d % 10 + '0';
     }
-    s << ZuCSpan(fmt.m_yyyymmdd, 10) << 'T';
-    if (ZuUnlikely(date.m_sec != fmt.m_sec)) {
-      fmt.m_sec = date.m_sec;
+    s << ZuCSpan(fmt.yyyymmdd, 10) << 'T';
+    if (ZuUnlikely(date.m_sec != fmt.sec)) {
+      fmt.sec = date.m_sec;
       int H, M, S;
       date.hms(H, M, S);
-      fmt.m_hhmmss[0] = H / 10 + '0';
-      fmt.m_hhmmss[1] = H % 10 + '0';
-      fmt.m_hhmmss[3] = M / 10 + '0';
-      fmt.m_hhmmss[4] = M % 10 + '0';
-      fmt.m_hhmmss[6] = S / 10 + '0';
-      fmt.m_hhmmss[7] = S % 10 + '0';
+      fmt.hhmmss[0] = H / 10 + '0';
+      fmt.hhmmss[1] = H % 10 + '0';
+      fmt.hhmmss[3] = M / 10 + '0';
+      fmt.hhmmss[4] = M % 10 + '0';
+      fmt.hhmmss[6] = S / 10 + '0';
+      fmt.hhmmss[7] = S % 10 + '0';
     }
-    s << ZuCSpan(fmt.m_hhmmss, 8);
+    s << ZuCSpan(fmt.hhmmss, 8);
     if (unsigned N = date.m_nsec) {
       char buf[9];
       N = Zu_ntoa::Base10_print_frac_truncate(N, 9, 9, buf);
       if (N > 1 || buf[0] != '0')
 	s << '.' << ZuCSpan(buf, N);
     }
-    if (fmt.m_tzOffset) {
-      int offset_ = (fmt.m_tzOffset < 0) ? -fmt.m_tzOffset : fmt.m_tzOffset;
+    if (fmt.tzOffset_) {
+      int offset_ = (fmt.tzOffset_ < 0) ? -fmt.tzOffset_ : fmt.tzOffset_;
       int oH = offset_ / 3600, oM = (offset_ % 3600) / 60;
       char buf[5];
       buf[0] = oH / 10 + '0';
@@ -810,7 +799,7 @@ public:
       buf[2] = ':';
       buf[3] = oM / 10 + '0';
       buf[4] = oM % 10 + '0';
-      s << ((fmt.m_tzOffset < 0) ? '-' : '+') << ZuCSpan(buf, 5);
+      s << ((fmt.tzOffset_ < 0) ? '-' : '+') << ZuCSpan(buf, 5);
     } else
       s << 'Z';
   }
@@ -821,32 +810,32 @@ public:
   template <typename S_>
   void asn1_u_print(S_ &s, const ZuDateTimeFmt::ASN1_U &fmt) const {
     if (ZuUnlikely(!**this)) return;
-    if (ZuUnlikely(m_julian != fmt.m_julian)) {
-      fmt.m_julian = m_julian;
+    if (ZuUnlikely(m_julian != fmt.julian)) {
+      fmt.julian = m_julian;
       int y, m, d;
       ymd(y, m, d);
       if (ZuUnlikely(y < 1950 || y >= 2050)) return;
       if (ZuUnlikely((y -= 2000) < 0)) y += 100;
-      fmt.m_yymmdd[0] = y / 10 + '0';
-      fmt.m_yymmdd[1] = y % 10 + '0';
-      fmt.m_yymmdd[2] = m / 10 + '0';
-      fmt.m_yymmdd[3] = m % 10 + '0';
-      fmt.m_yymmdd[4] = d / 10 + '0';
-      fmt.m_yymmdd[5] = d % 10 + '0';
+      fmt.yymmdd[0] = y / 10 + '0';
+      fmt.yymmdd[1] = y % 10 + '0';
+      fmt.yymmdd[2] = m / 10 + '0';
+      fmt.yymmdd[3] = m % 10 + '0';
+      fmt.yymmdd[4] = d / 10 + '0';
+      fmt.yymmdd[5] = d % 10 + '0';
     }
-    s << ZuCSpan(fmt.m_yymmdd, 6);
-    if (ZuUnlikely(m_sec != fmt.m_sec)) {
-      fmt.m_sec = m_sec;
+    s << ZuCSpan(fmt.yymmdd, 6);
+    if (ZuUnlikely(m_sec != fmt.sec)) {
+      fmt.sec = m_sec;
       int H, M, S;
       hms(H, M, S);
-      fmt.m_hhmmss[0] = H / 10 + '0';
-      fmt.m_hhmmss[1] = H % 10 + '0';
-      fmt.m_hhmmss[2] = M / 10 + '0';
-      fmt.m_hhmmss[3] = M % 10 + '0';
-      fmt.m_hhmmss[4] = S / 10 + '0';
-      fmt.m_hhmmss[5] = S % 10 + '0';
+      fmt.hhmmss[0] = H / 10 + '0';
+      fmt.hhmmss[1] = H % 10 + '0';
+      fmt.hhmmss[2] = M / 10 + '0';
+      fmt.hhmmss[3] = M % 10 + '0';
+      fmt.hhmmss[4] = S / 10 + '0';
+      fmt.hhmmss[5] = S % 10 + '0';
     }
-    s << ZuCSpan(fmt.m_hhmmss, 6);
+    s << ZuCSpan(fmt.hhmmss, 6);
     if (unsigned N = m_nsec) {
       char buf[9];
       N = Zu_ntoa::Base10_print_frac_truncate(N, 9, 9, buf);
@@ -865,33 +854,33 @@ public:
   template <typename S_>
   void asn1_g_print(S_ &s, const ZuDateTimeFmt::ASN1_G &fmt) const {
     if (ZuUnlikely(!**this)) return;
-    if (ZuUnlikely(m_julian != fmt.m_julian)) {
-      fmt.m_julian = m_julian;
+    if (ZuUnlikely(m_julian != fmt.julian)) {
+      fmt.julian = m_julian;
       int y, m, d;
       ymd(y, m, d);
       if (ZuUnlikely(y < 1 || y > 9999)) return;
-      fmt.m_yyyymmdd[0] = y / 1000 + '0';
-      fmt.m_yyyymmdd[1] = (y / 100) % 10 + '0';
-      fmt.m_yyyymmdd[2] = (y / 10) % 10 + '0';
-      fmt.m_yyyymmdd[3] = y % 10 + '0';
-      fmt.m_yyyymmdd[4] = m / 10 + '0';
-      fmt.m_yyyymmdd[5] = m % 10 + '0';
-      fmt.m_yyyymmdd[6] = d / 10 + '0';
-      fmt.m_yyyymmdd[7] = d % 10 + '0';
+      fmt.yyyymmdd[0] = y / 1000 + '0';
+      fmt.yyyymmdd[1] = (y / 100) % 10 + '0';
+      fmt.yyyymmdd[2] = (y / 10) % 10 + '0';
+      fmt.yyyymmdd[3] = y % 10 + '0';
+      fmt.yyyymmdd[4] = m / 10 + '0';
+      fmt.yyyymmdd[5] = m % 10 + '0';
+      fmt.yyyymmdd[6] = d / 10 + '0';
+      fmt.yyyymmdd[7] = d % 10 + '0';
     }
-    s << ZuCSpan(fmt.m_yyyymmdd, 8);
-    if (ZuUnlikely(m_sec != fmt.m_sec)) {
-      fmt.m_sec = m_sec;
+    s << ZuCSpan(fmt.yyyymmdd, 8);
+    if (ZuUnlikely(m_sec != fmt.sec)) {
+      fmt.sec = m_sec;
       int H, M, S;
       hms(H, M, S);
-      fmt.m_hhmmss[0] = H / 10 + '0';
-      fmt.m_hhmmss[1] = H % 10 + '0';
-      fmt.m_hhmmss[2] = M / 10 + '0';
-      fmt.m_hhmmss[3] = M % 10 + '0';
-      fmt.m_hhmmss[4] = S / 10 + '0';
-      fmt.m_hhmmss[5] = S % 10 + '0';
+      fmt.hhmmss[0] = H / 10 + '0';
+      fmt.hhmmss[1] = H % 10 + '0';
+      fmt.hhmmss[2] = M / 10 + '0';
+      fmt.hhmmss[3] = M % 10 + '0';
+      fmt.hhmmss[4] = S / 10 + '0';
+      fmt.hhmmss[5] = S % 10 + '0';
     }
-    s << ZuCSpan(fmt.m_hhmmss, 6);
+    s << ZuCSpan(fmt.hhmmss, 6);
     if (unsigned N = m_nsec) {
       char buf[9];
       N = Zu_ntoa::Base10_print_frac_truncate(N, 9, 9, buf);
