@@ -169,14 +169,9 @@ static bool check(
   return matched;
 }
 
-static void continuations()
+static void continuations(const char *connect)
 {
   ZuTestScopeRT(continuations);
-  const char *connect = getenv("ZDB_CONNECT");
-  if (!connect) {
-    ZuCheckRT(true, log_("ZDB_CONNECT not set - skipped"));
-    return;
-  }
   PGconn *conn = PQconnectdb(connect);
   ZuCheckRT(PQstatus(conn) == CONNECTION_OK, log_("connect"));
   if (PQstatus(conn) != CONNECTION_OK) {
@@ -211,7 +206,12 @@ static void continuations()
 
 int main()
 {
+  const char *connect = ::getenv("ZDB_CONNECT");
+  if (!connect || !*connect) {
+    std::cout << "1..0 # SKIP ZDB_CONNECT is required\n";
+    return 0;
+  }
   ZuTestMain();
-  ZuTestCall(continuations);
+  ZuTestCall(continuations, connect);
   return 0;
 }

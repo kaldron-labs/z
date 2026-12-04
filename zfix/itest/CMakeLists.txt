@@ -21,20 +21,21 @@ function(z_add_fix_transport_test target source transport afxdp)
   endif()
   if(transport STREQUAL "tls" OR afxdp)
     set_target_properties("${target}" PROPERTIES
-      Z_TAP_RUNNER "${CMAKE_CURRENT_SOURCE_DIR}/run-transport-test.sh")
+      Z_TAP_RUNNER "${CMAKE_CURRENT_SOURCE_DIR}/run-transport-test.sh"
+      Z_TAP_INTERPRETER "${Z_FIX_TEST_SHELL}")
   endif()
   z_register_tap_test("${target}")
   set_tests_properties("${target}" PROPERTIES RUN_SERIAL TRUE)
   if(transport STREQUAL "tls" OR afxdp)
     set_property(TEST "${target}" APPEND PROPERTY ENVIRONMENT
-      "Z_TAP_INTERPRETER=${Z_FIX_TEST_SHELL}" "Z_FIX_TEST_BINARY=$<TARGET_FILE:${target}>"
+      "Z_FIX_TEST_SHELL=${Z_FIX_TEST_SHELL}" "Z_FIX_TEST_BINARY=$<TARGET_FILE:${target}>"
       "Z_FIX_TEST_TRANSPORT=${transport}" "Z_FIX_TEST_AFXDP=${afxdp}"
       "ZFIX_TEST_OPENSSL=${Z_FIX_TEST_OPENSSL}")
   endif()
   if(afxdp)
     set_tests_properties("${target}" PROPERTIES LABELS zfix-afxdp)
     set_property(TEST "${target}" APPEND PROPERTY ENVIRONMENT
-      "Z_TAP_REQUIRED_ENV=ZFIX_RUN_AFXDP" "Z_FIX_TEST_BASH=${Z_FIX_TEST_BASH}")
+      "Z_FIX_TEST_BASH=${Z_FIX_TEST_BASH}")
   endif()
 endfunction()
 

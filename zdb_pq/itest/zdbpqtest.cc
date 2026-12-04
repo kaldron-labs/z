@@ -7,7 +7,10 @@
 #include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 #include <libpq-fe.h>
+#include <stdlib.h>
 #include <string.h>
+
+#include <iostream>
 
 #include <zof/ZmTrap.hh>
 
@@ -260,6 +263,10 @@ static void cursors()
 
 int main(int argc_, char **argv)
 {
+  if (auto connect = ::getenv("ZDB_CONNECT"); argc_ == 1 && (!connect || !*connect)) {
+    std::cout << "1..0 # SKIP ZDB_CONNECT is required\n";
+    return 0;
+  }
   ZuTestMain();
   Options options;
   int argc;

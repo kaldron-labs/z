@@ -19,8 +19,10 @@ On Windows, put GNU-mode Clang from a MinGW-w64 UCRT toolchain on `PATH`.
 After running `./zconfig.sh`, Linux users can invoke `make`, `make test`, and
 `make itest` from the source root. GNU Make 4.4 and Ninja 1.13 or later share
 an eight-slot jobserver by default. Plain `make` builds production.
-`make test` builds and runs the selected unit suites through CTest and zprove,
-stopping at the first failure. `make itest` runs the unit suites before the
+`make test` builds the selected unit suites and stops at the first failing
+suite. A suite of plain TAP executables runs in one zprove invocation.
+Suites with test-specific CTest properties use CTest, which calls zprove
+directly for TAP tests. `make itest` runs the unit suites before the
 enabled integration and interoperability suites. Automatic selection uses
 migrated suites for the configured components and skips optional suites with
 unavailable prerequisites. Explicit suite selectors remain required to pass.
@@ -32,7 +34,7 @@ From a module root, `make test` and `make itest` select that module's suites.
 From its `test`, `itest`, or `interop` directory, `make test` selects that suite.
 Make uses the build directory selected by the last successful native
 `zconfig.sh` run. Set `Z_BUILD_DIR` to use another configured directory. Use
-`make -j1` to run serially.
+`make -j1` for a serial build. zprove uses its own scheduling defaults.
 
 Run `make clean` to remove compiler intermediates, Ninja build history, and
 test output from the selected build tree. The linked libraries, programs

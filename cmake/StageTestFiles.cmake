@@ -1,0 +1,16 @@
+cmake_minimum_required(VERSION 3.25)
+
+list(LENGTH files length)
+math(EXPR unpaired "${length} % 2")
+if(unpaired)
+  message(FATAL_ERROR "Test fixture files require source and destination pairs")
+endif()
+
+file(MAKE_DIRECTORY "${work}/${directory}")
+while(files)
+  list(POP_FRONT files source relative)
+  set(destination "${work}/${relative}")
+  get_filename_component(parent "${destination}" DIRECTORY)
+  file(MAKE_DIRECTORY "${parent}")
+  file(COPY_FILE "${source}" "${destination}" ONLY_IF_DIFFERENT)
+endwhile()

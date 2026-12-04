@@ -37,8 +37,12 @@ Select components such as SQLite or GTK explicitly when their dependencies
 are available. `./zconfig.sh -h` lists all switches. Plain `make` builds production
 targets using the module dependency graph and an eight-job GNU Make jobserver
 by default. `make test` runs the enabled modules' unit suites in order and
-stops at the first failure. `make itest` runs the unit suites first and
-then runs the modules' enabled integration and interoperability suites.
+stops at the first failing suite. For a suite of plain TAP executables, such
+as `make -C zu test`, Make invokes zprove once from the build's `bin/`
+directory. zprove uses its default scheduling and detects whether output goes
+to a terminal. Suites with per-test CTest properties run through CTest.
+`make itest` runs the unit suites first and then runs the modules' enabled
+integration and interoperability suites.
 Run `make test` or `make itest` in a module directory to select that module.
 Run `make test` in a module's `test`, `itest`, or `interop` directory to
 select that suite alone. These entry points set `Z_LOGDIR` automatically for
@@ -173,26 +177,10 @@ the software fixture. Use physical NICs for hardware comparisons.
 
 ## Logs and cleanup
 
-The Make test targets run CTest. Its TAP runner defaults `Z_LOGDIR` to the
-build tree's `logs` directory and gives each test a separate working and
-temporary directory inside it. The runner removes that directory on success
-or a whole-test skip. On failure it prints the retained path. The directory
-contains the staged files, any TAP archived in `tap/`, and, when zprove ran,
-its `zprove.stdout` and `zprove.stderr`. The same output goes to CTest.
-
-| Runner exit | Meaning |
-| ---: | --- |
-| 0 | The test passed. Individual assertions may have skipped. |
-| 1 | zprove reported a test failure, such as a failed assertion, invalid TAP, bailout, nonzero program exit, or signal. |
-| 2 | The harness failed during setup, execution, or cleanup, or zprove failed without a recognized test verdict. |
-| 77 | A required environment variable was absent or the program emitted a successful whole-test skip. |
-
-CTest treats exits 1 and 2 as failures. Its test output includes the runner's
-diagnosis and, where available, the original assertion, parse error, process
-status, or setup error. A setup error can occur before a working directory exists.
-
-To exercise these outcomes and check artifact placement on Linux or Windows, run
-`node packaging/tests/test-residue.mjs PATH_TO_ZPROVE_JS`.
+Make and CTest default `Z_LOGDIR` to the build tree's `logs` directory.
+CTest stages files for tests that declare fixtures and calls zprove directly
+for TAP executables and scripts. Test programs write their own logs, and
+zprove reports TAP verdicts on the inherited output streams.
 
 Set `Z_LOGDIR` to select an explicit artifact directory. Use an absolute
 path with CTest, or a path relative to the source root with Make. For direct

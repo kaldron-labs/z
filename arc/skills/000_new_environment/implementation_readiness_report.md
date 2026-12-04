@@ -91,12 +91,12 @@ installed CLI checks and the Windows build-recording regression.
 
 ### Runner and CTest evidence
 
-The [runner fixture](../../../packaging/tests/test-residue.mjs) passed on Linux
+The runner fixture passed on Linux
 with installed zprove 0.2.0 and with sources from the pinned v0.1.0 tag.
 The adapter streams both output channels to CTest and saves them under the
 retained working directory when zprove runs. Exit 2 also covers an
 unrecognized failure report. The original zprove output remains available
-for diagnosis. [Adapter](../../../scripts/run-zprove.mjs)
+for diagnosis. [Former CTest adapter](../../build/014_test_runner_failures/index.md)
 
 | Case | Adapter exit | Observed evidence |
 | --- | ---: | --- |

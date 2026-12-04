@@ -47,6 +47,7 @@ if [ -z "$build" ]; then
     [ -n "$build" ] || die "No configured Linux Ninja build found under $source_root/build. Use Z_BUILD_DIR to select an external build."
   fi
 fi
+build=$(CDPATH= cd -- "$build" 2>/dev/null && pwd -P) || die "Cannot open the selected build directory."
 cache=$build/CMakeCache.txt
 [ -r "$cache" ] || die "No CMake cache found in $build. Select an existing build with Z_BUILD_DIR."
 is_checkout_cache "$cache" ||
@@ -112,8 +113,29 @@ if [ -n "$module" ] && [ ! -s "$build/ZMakeSuites.txt" ]; then
   test_dependency_hint
   die "No $mode suites are enabled for $module${suite_directory:+/$suite_directory} in $build."
 fi
-while IFS= read -r suite; do
+export Z_LOGDIR=${Z_LOGDIR:-$build/logs}
+mkdir -p -- "$Z_LOGDIR"
+run_suite() (
+  cd "$build/bin"
+  IFS= read -r test_node <&4
+  IFS= read -r zprove <&4
+  set --
+  while IFS= read -r emitter <&4; do
+    set -- "$@" "$emitter"
+  done
+  if grep -Fxq 'Z_ASAN:BOOL=ON' "$cache"; then
+    export LSAN_OPTIONS="${LSAN_OPTIONS-}:suppressions=$source_root/.lsan-suppressions"
+  fi
+  exec "$test_node" "$zprove" -- "$@" 3<&- 4<&-
+)
+
+while IFS= read -r suite <&3; do
   cmake --build "$build" "$@" --target "$suite-tests"
-  ctest --test-dir "$build" --parallel 1 --stop-on-failure --no-tests=error \
-    --output-on-failure -L "^$suite$"
-done < "$build/ZMakeSuites.txt"
+  manifest=$build/ZMakeTests/$suite-tests.txt
+  if [ -s "$manifest" ]; then
+    run_suite 4< "$manifest"
+  else
+    ctest --test-dir "$build" --parallel 1 --stop-on-failure --no-tests=error \
+      --output-on-failure -L "^$suite$"
+  fi
+done 3< "$build/ZMakeSuites.txt"

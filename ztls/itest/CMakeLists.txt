@@ -17,6 +17,5 @@ if(Z_TLS_TEST_DBUS_DAEMON)
   set_property(TEST ztlsvaultdbustest APPEND PROPERTY ENVIRONMENT_MODIFICATION
     "PATH=path_list_prepend:${dbus_daemon_directory}")
 else()
-  set_property(TEST ztlsvaultdbustest APPEND PROPERTY ENVIRONMENT
-    "Z_TAP_REQUIRED_ENV=Z_TLS_TEST_DBUS_DAEMON" "Z_TLS_TEST_DBUS_DAEMON=")
+  set_tests_properties(ztlsvaultdbustest PROPERTIES DISABLED TRUE)
 endif()

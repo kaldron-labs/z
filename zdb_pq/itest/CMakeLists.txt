@@ -6,5 +6,5 @@ z_register_tap_test(zdbpqsagatest)
 foreach(test IN ITEMS zdbpqtest zdbpqcontinuationtest zdbpqsagatest)
   target_link_libraries("${test}" PRIVATE ZdbTest ZdbPQ)
   set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE
-    ENVIRONMENT "ZDB_MODULE=$<TARGET_FILE:ZdbPQ>;Z_TAP_REQUIRED_ENV=ZDB_CONNECT")
+    ENVIRONMENT "ZDB_MODULE=$<TARGET_FILE:ZdbPQ>")
 endforeach()

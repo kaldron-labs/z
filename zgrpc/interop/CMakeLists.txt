@@ -56,9 +56,10 @@ function(z_add_grpc_peer_test test runner peer dependency)
   z_register_tap_test("${test}")
   set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
   get_filename_component(openssl_dir "${Z_GRPC_INTEROP_OPENSSL}" DIRECTORY)
+  set_property(TARGET "${test}" PROPERTY Z_TAP_INTERPRETER "${Z_GRPC_INTEROP_SHELL}")
   set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${openssl_dir}")
   set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT
-    "Z_TAP_INTERPRETER=${Z_GRPC_INTEROP_SHELL}" "Z_GRPC_PEER=${peer}"
+    "Z_GRPC_PEER=${peer}"
     "Z_GRPC_PYTHON=${Python3_EXECUTABLE}" "Z_GRPC_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/${runner}"
     "Z_GRPC_CLIENT=$<TARGET_FILE:zgrpcgoclient>" "Z_GRPC_SERVER=$<TARGET_FILE:zgrpcgoserver>")
 endfunction()

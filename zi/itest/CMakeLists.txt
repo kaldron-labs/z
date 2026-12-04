@@ -34,8 +34,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_custom_target("${test}")
     set_target_properties("${test}" PROPERTIES Z_TAP_RUNNER "${CMAKE_CURRENT_SOURCE_DIR}/run-residue-test.sh")
     z_register_tap_test("${test}")
+    set_property(TARGET "${test}" PROPERTY Z_TAP_INTERPRETER "${zi_test_shell}")
     set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT
-      "Z_TAP_INTERPRETER=${zi_test_shell}" "Z_ZI_RESIDUE_TOOL=${executable}"
+      "Z_ZI_RESIDUE_TOOL=${executable}"
       "Z_ZI_RESIDUE_LANGUAGE=${language}" "Z_ZI_RESIDUE_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}")
   endfunction()
 

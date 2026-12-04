@@ -29,10 +29,9 @@ set_target_properties(zhttpqirsmoketest PROPERTIES Z_TAP_DIRECTORY zhttp/itest
   Z_TAP_FILES "$<TARGET_FILE:zhttpqir>;zhttp/interop/zhttpqir")
 add_dependencies(zhttpqirsmoketest zhttpqir)
 
-add_test(NAME zhttpqir-script-test COMMAND "${Z_NODE_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/run-zprove.mjs"
-  "${ZPROVE_JS}" "${PROJECT_BINARY_DIR}/logs" "${PROJECT_SOURCE_DIR}/zhttp/itest/qir-script-tap.sh" ".")
-z_set_test_dependency_path(zhttpqir-script-test)
-set_tests_properties(zhttpqir-script-test PROPERTIES LABELS zhttp-interop
+z_test_workspace(zhttpqir-script-test work)
+z_add_zprove_test(zhttpqir-script-test "${PROJECT_SOURCE_DIR}/zhttp/itest/qir-script-tap.sh" "${work}" "")
+set_tests_properties(zhttpqir-script-test PROPERTIES
   ENVIRONMENT "ZHTTP_QIR_SOURCE=${PROJECT_SOURCE_DIR};ZHTTP_QIR_BUILD=${PROJECT_BINARY_DIR}")
 
 find_program(Z_HTTP_INTEROP_CURL curl)
@@ -75,8 +74,9 @@ if(curl_http2)
   set_target_properties(zhttp-h2-interop PROPERTIES
     Z_TAP_RUNNER "${PROJECT_SOURCE_DIR}/zhttp/itest/zhttph2interoptest.sh")
   z_register_http_peer_test(zhttp-h2-interop)
+  set_property(TARGET "zhttp-h2-interop" PROPERTY Z_TAP_INTERPRETER "${Z_HTTP_INTEROP_SHELL}")
   set_property(TEST zhttp-h2-interop APPEND PROPERTY ENVIRONMENT
-    "Z_TAP_INTERPRETER=${Z_HTTP_INTEROP_SHELL}" "ZHTTP_MATRIX=$<TARGET_FILE:zhttpmatrix>"
+    "ZHTTP_MATRIX=$<TARGET_FILE:zhttpmatrix>"
     "ZHTTP_CLIENT=$<TARGET_FILE:zhttp>" "ZHTTP_SERVER=$<TARGET_FILE:zhttpd>")
 else()
   message(STATUS "Skipping HTTP/2 peers: curl with HTTP2 is unavailable")

@@ -16,6 +16,8 @@
 #include <unistd.h>
 #endif
 
+#include <iostream>
+
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZtPlatform.hh>
 #include <zof/ZfCf.hh>
@@ -831,6 +833,10 @@ int main(int argc, char **argv)
 {
   Options options;
   if (ZfCLI::load(options, argc, argv) != 1) return 1;
+  if (auto connect = ::getenv("ZDB_CONNECT"); !connect || !*connect) {
+    std::cout << "1..0 # SKIP ZDB_CONNECT is required\n";
+    return 0;
+  }
   ZiLog::init("zdbsagatest");
   ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
   ZiLog::start();
