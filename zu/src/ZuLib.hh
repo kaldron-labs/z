@@ -563,12 +563,12 @@ using ZuNotConvertible = ZuIfT<!ZuIsConvertible<From, To>{}, R>;
 #pragma GCC diagnostic ignored "-Wcast-user-defined"
 #endif
 template <typename From, typename To, typename = void>
-struct ZuIsConstructible_NonComposite : public ZuFalse { };
+struct ZuIsConstructible_NonComp : public ZuFalse { };
 template <typename From, typename To>
-struct ZuIsConstructible_NonComposite<From, To,
+struct ZuIsConstructible_NonComp<From, To,
   decltype(To(ZuDeclVal<From>()), void())> : public ZuTrue { };
 template <typename ...Args, typename To>
-struct ZuIsConstructible_NonComposite<ZuTypeList<Args...>, To,
+struct ZuIsConstructible_NonComp<ZuTypeList<Args...>, To,
   decltype(To(ZuDeclVal<Args...>()), void())> : public ZuTrue { };
 #if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 15
 #pragma GCC diagnostic pop
@@ -581,7 +581,7 @@ struct ZuIsConstructible_Composite<From, To,
 template <
   typename From, typename To, typename To_ = ZuDecay<To>, typename = void>
 struct ZuIsConstructible_ :
-  public ZuIsConstructible_NonComposite<From, To> { };
+  public ZuIsConstructible_NonComp<From, To> { };
 template <typename From, typename To, typename To_>
 struct ZuIsConstructible_<From, To, To_, decltype((int To_::*){}, void())> :
   public ZuIsConstructible_Composite<From, To_> { };

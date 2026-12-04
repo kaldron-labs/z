@@ -22,6 +22,22 @@ test('measures authored bytes and follows the return binding past shadowing', t 
   assert.ok(result.findings.every(finding => !finding.edit));
 });
 
+test('distinguishes deduced array references from local arrays', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaArrayBorrow.cc', [
+    'template <typename T> auto head(T &data) { return &data[0]; }',
+    'unsigned char *callerOwned(unsigned char (&data)[6]) { return head(data); }',
+    'template <typename T> auto first(T &&data) { return &data[0][0]; }',
+    'int *callerOwned2D(int (&data)[2][3]) { return first(static_cast<int (&&)[2][3]>(data)); }',
+    'template <int N> int *localArray() { int data[N]; return &data[0]; }',
+    'int *instantiateLocal() { return localArray<3>(); }'
+  ].join('\n'));
+  const report = f.check();
+  assert.equal(report.status, 1, report.stderr);
+  assert.deepEqual(report.findings.map(finding => [finding.rule, finding.location.line]),
+    [['returned_local_borrow', 5]]);
+});
+
 test('generated declaration uses the authored invocation and Global evidence', t => {
   const f = fixture(t);
   f.write('.ctags.d/z.ctags', readFileSync(join(repository, '.ctags.d/z.ctags')));

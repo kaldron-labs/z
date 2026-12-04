@@ -12,7 +12,8 @@ const control = 'skills/audit/references/control-flow.md';
 const memory = 'skills/audit/references/memory.md';
 const children = node => node?.inner ?? [];
 const type = node => node?.type?.desugaredQualType ?? node?.type?.qualType ?? '';
-const reference = value => /&\s*$|\(&&?\)/.test(value);
+// Clang can spell a deduced array reference as T &[N].
+const reference = value => /\(&&?\)|&\s*(?:\[[^\]]*\]\s*)*$/.test(value);
 const span = value => /(?:^|::|\s)ZuSpan\s*</.test(value);
 const functions = /^(?:Function|CXXMethod|CXXConstructor|CXXDestructor|CXXConversion)Decl$/;
 const records = /^(?:CXXRecordDecl|RecordDecl|ClassTemplateSpecializationDecl)$/;

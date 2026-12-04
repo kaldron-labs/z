@@ -11,3 +11,5 @@
 - [008 · integer sequence generation](008_integer_sequence_generation/index.md) · 2026-12-04
 - [009 · time storage and C API alignment](009_time_storage_alignment/index.md) · 2026-12-04
 - [010 · bitmap and array proxy privacy](010_proxy_privacy/index.md) · 2026-12-04
+- [011 · constructibility helper name](011_constructibility_helper_name/index.md) · 2026-12-04
+- [012 · remaining verifier findings](012_remaining_verifier_findings/index.md) · 2026-12-04

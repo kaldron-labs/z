@@ -71,7 +71,9 @@
 // use ZuPP_StripAppend(x) to strip x of any parentheses and append to args
 
 #define ZuPP_StripAppend__(...) ZuPP_StripAppend__ __VA_OPT__(, __VA_ARGS__)
+// zverify(push; disable: identifier_length)
 #define ZuPP_StripAppend_Null_ZuPP_StripAppend__
+// zverify(pop)
 #define ZuPP_StripAppend_Concat_(x, ...) x ## __VA_ARGS__
 #define ZuPP_StripAppend_Concat(x, ...) \
   ZuPP_StripAppend_Concat_(x, __VA_ARGS__)
