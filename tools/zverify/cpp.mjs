@@ -214,10 +214,14 @@ function inspectAst(context, ast, file, active, tags) {
       const cls = target?.record;
       if (cls?.name === 'ZmSingleton' && cls.kind === 'ClassTemplateSpecializationDecl' &&
           ['instance', 'get', 'operator*'].includes(target.node.name)) {
-        const owner = children(cls).find(child => child.kind === 'TemplateArgument')?.type?.qualType;
+        const argument = children(cls).find(child => child.kind === 'TemplateArgument');
+        const owner = argument?.type?.qualType;
+        const ownerId = children(argument).find(child => child.kind === 'RecordType')?.decl?.id;
         const caller = declarations.get(fn?.parentDeclContextId)?.node ?? record;
         const location = position(node);
-        if (owner && (caller?.name !== owner.split('::').at(-1) || isHeader(location.file)))
+        const ownsSingleton = ownerId ? canonicalDeclId(caller?.id) === canonicalDeclId(ownerId) :
+          caller?.name === owner?.split('::').at(-1);
+        if (owner && (!ownsSingleton || isHeader(location.file)))
           report('singleton_lookup', node, storage, `Concrete ${owner} singleton lookup outside its owning .cc accessor`,
             [target.node], { severity: 'red' });
       }
@@ -270,6 +274,12 @@ function inspectAst(context, ast, file, active, tags) {
     const a = position(left);
     const b = position(right);
     return a && b && left.name === right.name && a.file === b.file && a.offset === b.offset;
+  }
+
+  function canonicalDeclId(id) {
+    let previous;
+    while ((previous = declarations.get(id)?.node.previousDecl)) id = previous;
+    return id;
   }
 
   function relatedClass(derived, base, seen = new Set()) {

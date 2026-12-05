@@ -124,6 +124,8 @@ public:
   App() : m_nThreads{0}, m_threads{0} { }
   ~App() { if (m_threads) delete [] m_threads; }
 
+  static App *instance() { return ZmSingleton<App>::instance(); }
+
   const Thread *thread(unsigned i) const { return m_threads[i]; }
   Thread *thread(unsigned i) { return m_threads[i]; }
 
@@ -458,29 +460,25 @@ struct Test {
   using App = ::App<Ring, Msg>;
   using Work = ::Work<Ring, Msg>;
 
-  static App *app() {
-    return ZmSingleton<App>::instance();
-  }
-
   static int synchronous(int tid, Work *work) {
-    return app()->thread(tid)->synchronous(work);
+    return App::instance()->thread(tid)->synchronous(work);
   }
 
   static void asynchronous_(int tid, Work *work, ZmRing_Breakpoint &bp) {
     bp.enable();
-    app()->thread(tid)->asynchronous(work);
+    App::instance()->thread(tid)->asynchronous(work);
     bp.wait();
   }
 
 #define asynchronous(tid, work, bp) \
-  asynchronous_(tid, work, app()->thread(tid)->ring().bp_##bp)
+  asynchronous_(tid, work, App::instance()->thread(tid)->ring().bp_##bp)
 
   static int result(int tid) {
-    return app()->thread(tid)->result();
+    return App::instance()->thread(tid)->result();
   }
 
 #define proceed(tid, bp) \
-  (app()->thread(tid)->ring().bp_##bp.proceed())
+  (App::instance()->thread(tid)->ring().bp_##bp.proceed())
 
 #define Open(p) new Work(Work::Open, p)
 #define Close() new Work(Work::Close)
@@ -499,7 +497,7 @@ struct Test {
     if (verbose) std::cerr << '\n';
     log("test run MW=", MW, " MR=", MR, " V=", V);
 
-    if (!app()->start(2 + MR + MW, ZmRingParams{size}.spin(0).timeout(0)))
+    if (!App::instance()->start(2 + MR + MW, ZmRingParams{size}.spin(0).timeout(0)))
       return false;
 
     using namespace Zu::IO;
@@ -510,11 +508,11 @@ struct Test {
     if constexpr (MW) ensure(synchronous(1 + MR + MW, Open(Ring::Write)) == OK);
 
     // int (not unsigned) to suppress comparison warnings with return values
-    int size1 = app()->ring().size() - Zm::CacheLineSize - 1;
-    int size2 = (app()->ring().size() / 2) + 1;
+    int size1 = App::instance()->ring().size() - Zm::CacheLineSize - 1;
+    int size2 = (App::instance()->ring().size() / 2) + 1;
 
     log("requested size: ", size,
-	" actual size: ", app()->ring().size(),
+	" actual size: ", App::instance()->ring().size(),
 	" size1: ", size1, " size2: ", size2);
 
     // test push with concurrent attach
@@ -576,7 +574,7 @@ struct Test {
     proceed(0, detach3);
     ensure(result(0) == OK);
     if constexpr (MR) {
-      ensure(app()->thread(1 + MR)->ring().length() == 0);
+      ensure(App::instance()->thread(1 + MR)->ring().length() == 0);
       ensure(synchronous(1, Detach()) == OK);
     } else {
       ensure(synchronous(0, Attach()) == OK);
@@ -606,7 +604,7 @@ struct Test {
     synchronous(1 + MR, Close());
     if constexpr (MW) synchronous(1 + MR + MW, Close());
 
-    app()->stop();
+    App::instance()->stop();
 
     return true;
   }

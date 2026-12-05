@@ -119,6 +119,24 @@ test('language, encapsulation, singleton and non-null heap rules use source cont
   ].sort(), result.stderr);
 });
 
+test('singleton lookup distinguishes the owning specialization from a different one', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaSingleton.cc', [
+    'template <typename T> struct ZmSingleton { static T *instance() { return nullptr; } };',
+    'namespace Types { struct Ring {}; }',
+    'template <typename T> struct App {',
+    '  static App *instance() { return ZmSingleton<App>::instance(); }',
+    '  static auto misplaced() { return ZmSingleton<App<int>>::instance(); }',
+    '};',
+    'auto good() { return App<Types::Ring>::instance(); }',
+    'auto bad() { return App<Types::Ring>::misplaced(); }'
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.findings.map(({ rule, location }) => [rule, location.line]),
+    [['singleton_lookup', 5]], report.stderr);
+  assert.deepEqual(report.errors, [], report.stderr);
+});
+
 test('life cycle and performance evidence stops at uncertain calls and mutation', t => {
   const f = fixture(t);
   f.write('za/src/ZaPaths.cc', [
