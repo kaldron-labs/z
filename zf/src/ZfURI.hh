@@ -211,7 +211,7 @@ namespace ZfURIError {
 
   constexpr char Component[] = "ZfURI";
 
-  inline auto nullPath() {
+  auto nullPath() {
     return [](auto &s) { s << "null URI path component"; };
   }
 
