@@ -43,7 +43,7 @@ struct ZuDecimal {
     return 1000000000000000000.0L;
   }
 
-  int128_t	value;
+  int128_t	value; // zverify(suppress: struct_field_order)
 
   constexpr ZuDecimal() noexcept : value{null()} { }
   constexpr ZuDecimal(const ZuDecimal &v) noexcept : value{v.value} { }

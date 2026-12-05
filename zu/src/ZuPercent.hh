@@ -32,11 +32,11 @@ ZuInline constexpr char digit(unsigned n) {
 }
 
 struct Span {
-  Span() = default;
-  Span(uint64_t inLen_, uint64_t outLen_) : inLen{inLen_}, outLen{outLen_} { }
-
   uint64_t	inLen = 0;
   uint64_t	outLen = 0;
+
+  Span() = default;
+  Span(uint64_t inLen_, uint64_t outLen_) : inLen{inLen_}, outLen{outLen_} { }
 
   bool operator !() const { return !inLen && !outLen; }
   ZuOpBool

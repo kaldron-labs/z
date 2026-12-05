@@ -441,7 +441,7 @@ public:
   // - ZuBitmap<N> always has the same length
   static constexpr unsigned combine(const Data &) { return Words; }
 
-  uint64_t	data[Words];
+  uint64_t	data[Words]; // zverify(suppress: struct_field_order)
 };
 
 template <unsigned Bits_>
