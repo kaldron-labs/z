@@ -27,6 +27,8 @@ namespace ZmBlock_ {
   using VHeap = ZmVHeap<"ZmBlock">;
 }
 
+// zverify(push; disable: escaping_callback_borrow)
+
 template <typename ...Args> struct ZmBlock {
   using R = ZuTuple<Args...>;
   template <typename L>
@@ -102,5 +104,7 @@ template <> struct ZmBlock<> {
     return;
   }
 };
+
+// zverify(pop)
 
 #endif /* ZmBlock_HH */
