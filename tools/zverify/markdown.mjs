@@ -69,7 +69,8 @@ function inspectHtml(source, offset, links, anchors, comments) {
     if (location && node.nodeName === '#comment') {
       const raw = source.slice(location.startOffset, location.endOffset);
       if (raw.startsWith('<!--') && raw.endsWith('-->'))
-        comments.push({ body: node.data, offset: offset + location.startOffset, end: offset + location.endOffset });
+        comments.push({ body: raw.slice(4, -3), offset: offset + location.startOffset + 4,
+          end: offset + location.endOffset });
     }
     for (const { name, value } of node.attrs ?? []) {
       if (name === 'id' || (name === 'name' && node.tagName === 'a')) anchors.add(value);

@@ -57,54 +57,61 @@ export function directiveState(comments, text) {
   let stack = [];
   const states = [];
   const suppressed = new Map();
+  const notRetained = [];
   const lineStart = offset => offset > 0 ? text.lastIndexOf('\n', offset - 1) + 1 : 0;
   for (const { body, offset, end } of comments) {
-    const directive = /^zverify\(([^()]*)\)$/.exec(body.trim());
-    if (!directive) continue;
-    const local = /^suppress:[ \t]*(\w+(?:(?:[ \t]*,[ \t]*|[ \t]+)\w+)*)$/.exec(directive[1].trim());
-    if (local) {
-      const ids = local[1].split(/[ \t]*,[ \t]*|[ \t]+/);
-      const start = lineStart(offset);
-      if (start === lineStart(end - 1) && ids.every(id => checks.has(id))) {
-        const onLine = suppressed.get(start) ?? new Set();
-        for (const id of ids) onLine.add(id);
-        suppressed.set(start, onLine);
+    for (const tag of body.matchAll(/@z\{([^{}]*)\}/g)) {
+      const start = offset + tag.index;
+      const line = lineStart(start);
+      const singleLine = line === lineStart(start + tag[0].length - 1);
+      const nextStack = stack.slice();
+      let nextDisabled = new Set(disabled);
+      const local = [];
+      let completions;
+      let valid = true;
+      for (const command of tag[1].split(';')) {
+        const trimmed = command.trim();
+        const nr = /^nr(?:\(\s*(\d+(?:\s*,\s*\d+)*)\s*\))?$/.exec(trimmed);
+        if (nr) {
+          completions ??= new Set();
+          for (const value of nr[1]?.split(',') ?? []) {
+            const index = Number(value);
+            if (!Number.isSafeInteger(index)) valid = false;
+            completions.add(index);
+          }
+        } else if (trimmed === 'push') nextStack.push(new Set(nextDisabled));
+        else if (trimmed === 'pop' && nextStack.length) nextDisabled = nextStack.pop();
+        else {
+          const scope = /^(enable|disable):\s+(\w+(?:\s+\w+)*)$/.exec(trimmed);
+          const suppress = singleLine &&
+            /^suppress:[ \t]*(\w+(?:(?:[ \t]*,[ \t]*|[ \t]+)\w+)*)$/.exec(trimmed);
+          const ids = scope ? scope[2].split(/\s+/) :
+            suppress ? suppress[1].split(/[ \t]*,[ \t]*|[ \t]+/) : [];
+          if (!ids.length || ids.some(id => !checks.has(id))) {
+            valid = false;
+            break;
+          }
+          for (const id of ids) {
+            if (suppress) local.push(id);
+            else if (scope[1] === 'enable') nextDisabled.delete(id);
+            else nextDisabled.add(id);
+          }
+        }
       }
-      continue;
-    }
-    const commands = directive[1].split(';').map(command => command.trim());
-    const operands = commands.map(command => /^(enable|disable):\s+(\w+(?:\s+\w+)*)$/.exec(command));
-    if (commands.some((command, index) => {
-      const operand = operands[index];
-      return command !== 'push' && command !== 'pop' &&
-        (!operand || operand[2].split(/\s+/).some(id => !checks.has(id)));
-    })) continue;
+      if (!valid) continue;
 
-    const nextStack = stack.slice();
-    let nextDisabled = new Set(disabled);
-    let valid = true;
-    for (const [index, command] of commands.entries()) {
-      if (command === 'push') nextStack.push(new Set(nextDisabled));
-      else if (command === 'pop') {
-        if (!nextStack.length) {
-          valid = false;
-          break;
-        }
-        nextDisabled = nextStack.pop();
-      } else {
-        const [, operation, ids] = operands[index];
-        for (const id of ids.split(/\s+/)) {
-          if (operation === 'enable') nextDisabled.delete(id);
-          else nextDisabled.add(id);
-        }
+      if (completions) notRetained.push({ start, completions });
+      if (local.length) {
+        const onLine = suppressed.get(line) ?? new Set();
+        for (const id of local) onLine.add(id);
+        suppressed.set(line, onLine);
       }
+      disabled = nextDisabled;
+      stack = nextStack;
+      states.push({ end, disabled });
     }
-    if (!valid) continue;
-    disabled = nextDisabled;
-    stack = nextStack;
-    states.push({ end, disabled });
   }
-  return (id, offset) => {
+  function enabled(id, offset) {
     if (suppressed.size && suppressed.get(lineStart(offset))?.has(id)) return false;
     let low = 0;
     let high = states.length;
@@ -114,5 +121,6 @@ export function directiveState(comments, text) {
       else high = middle;
     }
     return !states[low - 1]?.disabled.has(id);
-  };
+  }
+  return { enabled, notRetained };
 }

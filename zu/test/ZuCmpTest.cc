@@ -251,7 +251,7 @@ int main(int argc, char **argv)
     ZuCHECK(ZuTraits<X>::IsComposite);
     ZuCHECK(!ZuTraits<int>::IsComposite);
     enum { Foo = 42 };
-    enum _ { Bar = 42 }; // zverify(suppress: named_or_scoped_enum)
+    enum _ { Bar = 42 }; // @z{suppress: named_or_scoped_enum}
     ZuCHECK(ZuTraits<decltype(Foo)>::IsEnum);
     ZuCHECK(ZuTraits<_>::IsEnum);
     ZuCHECK(!ZuTraits<int>::IsEnum);

@@ -27,12 +27,10 @@ namespace ZmBlock_ {
   using VHeap = ZmVHeap<"ZmBlock">;
 }
 
-// zverify(push; disable: escaping_callback_borrow)
-
 template <typename ...Args> struct ZmBlock {
   using R = ZuTuple<Args...>;
   template <typename L>
-  R operator ()(L &&l) const {
+  R operator ()(L &&l /* @z{nr(0)} */) const {
     R r;
     auto &sem = ZmBlock_::sem();
     ZuFwd<L>(l)([&sem, &r](Args... args) mutable {
@@ -43,7 +41,7 @@ template <typename ...Args> struct ZmBlock {
     return r;
   }
   template <typename L, typename Reduce>
-  R operator ()(unsigned n, L l, Reduce reduce) const {
+  R operator ()(unsigned n, L &&l /* @z{nr(1)} */, Reduce &&reduce /* @z{nr} */) const {
     auto r = ZmScratch(R, n, ZmBlock_::VHeap);
     auto &sem = ZmBlock_::sem();
     for (unsigned i = 0; i < n; i++) {
@@ -61,7 +59,7 @@ template <typename ...Args> struct ZmBlock {
 template <typename Arg> struct ZmBlock<Arg> {
   using R = Arg;
   template <typename L>
-  R operator ()(L &&l) const {
+  R operator ()(L &&l /* @z{nr(0)} */) const {
     R r;
     auto &sem = ZmBlock_::sem();
     ZuFwd<L>(l)([&sem, &r](Arg arg) mutable {
@@ -72,7 +70,7 @@ template <typename Arg> struct ZmBlock<Arg> {
     return r;
   }
   template <typename L, typename Reduce>
-  R operator ()(unsigned n, L l, Reduce reduce) const {
+  R operator ()(unsigned n, L &&l /* @z{nr(1)} */, Reduce &&reduce /* @z{nr} */) const {
     auto r = ZmScratch(R, n, ZmBlock_::VHeap);
     auto &sem = ZmBlock_::sem();
     for (unsigned i = 0; i < n; i++) {
@@ -89,22 +87,20 @@ template <typename Arg> struct ZmBlock<Arg> {
 };
 template <> struct ZmBlock<> {
   template <typename L>
-  void operator ()(L &&l) const {
+  void operator ()(L &&l /* @z{nr(0)} */) const {
     auto &sem = ZmBlock_::sem();
     ZuFwd<L>(l)([&sem]() mutable { sem.post(); });
     sem.wait();
     return;
   }
   template <typename L>
-  void operator ()(unsigned n, L &&l) const {
+  void operator ()(unsigned n, L &&l /* @z{nr(1)} */) const {
     auto &sem = ZmBlock_::sem();
     for (unsigned i = 0; i < n; i++)
-      ZuFwd<L>(l)(i, [&sem]() mutable { sem.post(); });
+      l(i, [&sem]() mutable { sem.post(); });
     for (unsigned i = 0; i < n; i++) sem.wait();
     return;
   }
 };
-
-// zverify(pop)
 
 #endif /* ZmBlock_HH */

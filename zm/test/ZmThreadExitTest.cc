@@ -58,7 +58,7 @@ void joinSelf()
   int result = 0;
   // The worker completes before the referenced locals leave scope.
   int started = thread.run(
-    [&start, &attempted, &thread, &result]() { // zverify(suppress: escaping_callback_borrow)
+    [&start, &attempted, &thread, &result]() { // @z{suppress: escaping_callback_borrow}
       start.wait();
       result = thread.join();
       attempted.post();

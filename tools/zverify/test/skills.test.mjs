@@ -40,16 +40,16 @@ test('HTML directives share one state across skill and documentation checks', t 
   const f = fixture(t);
   f.write('skills/z-skills/SKILL.md', skill('z-skills', '[Audit](../audit/SKILL.md)'));
   const writeEntry = (command = '') => f.write('skills/audit/SKILL.md', skill('audit', [
-    '<!-- zverify(disable: local_link_target progressive_disclosure) -->', '',
+    '<!-- @z{disable: local_link_target progressive_disclosure} -->', '',
     '[Hidden](absent.md) [Reference](references/ref.md)', '',
     command, '',
-    '<!-- zverify(enable: local_link_target) extra prose -->', '',
+    '<!-- Keep the previous state @z{enable: local_link_target; unknown} -->', '',
     '[Still hidden](absent.md)', '',
     ...Array(500).fill('Workflow detail.')
   ].join('\n')));
   writeEntry();
   f.write('skills/audit/references/ref.md', '[Visible](absent.md)\n');
   assert.deepEqual(rules(f.check(['skills'])), ['local_link_target']);
-  writeEntry('<!-- zverify(enable: progressive_disclosure) -->');
+  writeEntry('<!-- @z{enable: progressive_disclosure} -->');
   assert.deepEqual(rules(f.check(['skills'])), ['progressive_disclosure', 'local_link_target']);
 });

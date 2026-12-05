@@ -388,3 +388,126 @@ test('dependent calls to local members check how the method uses the callback', 
   ], report.stderr || JSON.stringify(report.findings));
   assert.deepEqual(report.errors, [], report.stderr);
 });
+
+test('not-retained tags apply to a particular callback parameter', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaContract.cc', [
+    'void opaque(const void *);',
+    'template <typename F, typename G>',
+    'void accept(F &&first /* Used during the call @z{nr} only. */, G &&second);',
+    'template <typename F, typename G>',
+    'void accept(F &&a, G &&b) { opaque(&a); opaque(&b); }',
+    'template <typename F> void line(F &&cb // Used during the call @z{nr}',
+    ') { opaque(&cb); }',
+    'template <typename F> void elsewhere(F &&cb) /* @z{nr} */ { opaque(&cb); }',
+    'template <typename F> void retained(F cb /* @z{nr} */) { static auto save = cb; }',
+    'template <typename F> void both(int, F &&cb /* @z{nr} */);',
+    'template <typename F> void both(long, F &&cb);',
+    'void concrete(int &n) {',
+    '  accept([&n] { return n; }, [&n] { return n; });',
+    '  line([&n] { return n; });',
+    '  elsewhere([&n] { return n; });',
+    '}',
+    'void detectsRetention(int n) { retained([&n] { return n; }); }',
+    'template <typename T> void dependent(T key, int n) {',
+    '  both(key, [&n] { return n; });',
+    '}'
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.map(({ rule, status, location }) => [rule, status, location.line]), [
+    ['escaping_callback_borrow', 'needs_review', 13],
+    ['escaping_callback_borrow', 'needs_review', 15],
+    ['escaping_callback_borrow', 'proven', 17],
+    ['escaping_callback_borrow', 'needs_review', 19]
+  ], report.stderr || JSON.stringify(report.findings));
+  assert.equal(report.findings[0].location.column, 30);
+});
+
+test('indexed nr identifies only the completion arguments and permits queued signals', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaCompletion.cc', [
+    'template <typename F> F &&fwd(F &&v) { return static_cast<F &&>(v); }',
+    'template <typename F> void multi(F &fn /* @z{nr(0, 2, 3)} */, int n) {',
+    '  fn([&n] {}, [&n] {}, [&n] {}, [&n] {});',
+    '}',
+    'template <typename F> void plain(F &fn /* @z{nr} */, int n) { fn([&n] {}); }',
+    'template <typename F> void malformed(F &fn /* @z{nr(0,)} */, int n) { fn([&n] {}); }',
+    'template <typename F> void unrelated(F &fn /* @z{nr(0)} */, F &other, int n) {',
+    '  other([&n] {});',
+    '  fn.other([&n] {});',
+    '}',
+    'template <typename F> void declared(F &fn /* @z{nr(1)} */, int);',
+    'template <typename F> void declared(F &fn, int n) { fwd<F &>(fn)(n, [&n] {}); }',
+    'template <typename...> struct Block;',
+    'template <> struct Block<> {',
+    '  template <typename F> void operator()(F &&fn /* @z{nr(0)} */) const;',
+    '};',
+    'template <typename T> void client(T &queue) {',
+    '  auto run = [&queue](auto wake) { queue.post(wake); };',
+    '  Block<>{}(run);',
+    '}',
+    'template <typename T> void borrowed(T &queue) {',
+    '  Block<>{}([&queue](auto wake) { queue.post(wake); });',
+    '}',
+    'template <typename F> void malformed2(F &fn /* @z{nr(-1)} */, int n) { fn([&n] {}); }',
+    'template <typename F> void two(F &fn /* @z{nr(1); nr(2)} */, int n) {',
+    '  fn(n, [&n] {}, [&n] {});',
+    '}',
+    'void post(void (*)());',
+    'struct Queue { template <typename W> void operator()(W wake) const {',
+    '  static auto pending = wake; post([] { pending(); });',
+    '} };',
+    'void signal(Queue &fn /* @z{nr(0)} */, int n) {',
+    '  fn([&n] {});',
+    '  fn.operator()([&n] {});',
+    '}',
+    'void unchecked(Queue &fn, int n) {',
+    '  fn([&n] {});',
+    '}',
+    'template <typename F, typename... Args> void packed(F &fn /* @z{nr(1)} */, int n, Args... args) {',
+    '  fn(args..., [&n] {});',
+    '}',
+    'template <typename T> void pointer(void (*fn)(T) /* @z{nr(0)} */, int n) {',
+    '  (*fn)([&n] {});',
+    '}'
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.map(({ rule, location }) => [rule, location.line, location.column]), [
+    ['escaping_callback_borrow', 3, 15],
+    ['escaping_callback_borrow', 5, 66],
+    ['escaping_callback_borrow', 6, 74],
+    ['escaping_callback_borrow', 8, 9],
+    ['escaping_callback_borrow', 9, 12],
+    ['escaping_callback_borrow', 24, 75],
+    ['escaping_callback_borrow', 37, 6],
+    ['escaping_callback_borrow', 40, 15]
+  ], JSON.stringify(report.findings));
+});
+
+test('dependent calls on temporary receivers use contracts common to their overloads', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaReceiver.cc', [
+    'namespace Immediate { struct Run { template <typename F> void operator()(F fn /* @z{nr} */); }; }',
+    'namespace Unknown { struct Run { template <typename F> void operator()(F fn); }; }',
+    'struct Choose {',
+    '  template <typename F> void operator()(int, F fn /* @z{nr} */);',
+    '  template <typename F> void operator()(long, F fn);',
+    '};',
+    'struct Keep { template <typename F> void operator()(F fn) { static auto saved = fn; } };',
+    'template <typename T> void run(T key, int n) {',
+    '  Immediate::Run{}([&n](T) {});',
+    '  Unknown::Run{}([&n](T) {});',
+    '  Choose{}(key, [&n] {});',
+    '  Keep{}([&n](T) {});',
+    '}'
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.map(({ rule, status, location }) => [rule, status, location.line]), [
+    ['escaping_callback_borrow', 'needs_review', 10],
+    ['escaping_callback_borrow', 'needs_review', 11],
+    ['escaping_callback_borrow', 'proven', 12]
+  ], JSON.stringify(report.findings));
+});

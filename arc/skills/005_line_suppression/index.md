@@ -1,6 +1,6 @@
 # Line-local suppression
 
-`zverify(suppress: x, y)` disables the given checks at findings on the same
+`@z{suppress: x, y}` disables the given checks at findings on the same
 physical line as the comment. The rule works before or after the finding and
 leaves the surrounding `push`, `pop`, `disable`, and `enable` state intact.
 The [directive reference](../000_new_environment/plan.md#intentional-code-and-lint-suppressions)

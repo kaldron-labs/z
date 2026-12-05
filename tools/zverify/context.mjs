@@ -41,7 +41,7 @@ export function makeContext(options, selection, markdown) {
           text, digest: digest(bytes), ascii: bytes.length === text.length, lineStarts: [0], byteOffsets: new Map(),
           get cpp() { return this.cppValue ??= cppText(text); },
           get markdown() { return this.mdValue ??= markdown(text); },
-          get enabled() {
+          get directives() {
             return this.directiveValue ??= directiveState(isCpp(file) ? this.cpp.comments :
               /\.md$/i.test(file) && markdown ? this.markdown.comments : [], text);
           }
@@ -76,7 +76,8 @@ export function makeContext(options, selection, markdown) {
       status = 'proven', severity, related = [], edit
     } = {}) {
       if (!checks.has(rule)) throw new Error(`Unknown check ${rule}`);
-      if (context.exists(file) && statSync(join(root, file)).isFile() && !context.read(file).enabled(rule, offset))
+      if (context.exists(file) && statSync(join(root, file)).isFile() &&
+          !context.read(file).directives.enabled(rule, offset))
         return;
       const location = context.location(file, offset);
       context.record({ rule, guideline, ...(severity ? { severity } : {}), status, location, evidence,

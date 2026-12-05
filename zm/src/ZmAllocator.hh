@@ -39,9 +39,9 @@ struct ZmAllocator_ {
   using const_reference = const T &;
   using value_type = T;
 
-  using propagate_on_container_copy_assignment = // zverify(suppress: identifier_length)
+  using propagate_on_container_copy_assignment = // @z{suppress: identifier_length}
     std::true_type;
-  using propagate_on_container_move_assignment = // zverify(suppress: identifier_length)
+  using propagate_on_container_move_assignment = // @z{suppress: identifier_length}
     std::true_type;
   using propagate_on_container_swap = std::true_type;
   using is_always_equal = std::true_type;

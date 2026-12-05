@@ -45,7 +45,7 @@ private:
 #include <zof/ZmRing.hh>
 // #include "../src/ZmRing.cpp"
 
-// zverify(disable: allocation_in_loop)
+// @z{disable: allocation_in_loop}
 
 #define ensure(x) check_(x, __LINE__, #x)
 void check_(bool ok, unsigned line, const char *exp)

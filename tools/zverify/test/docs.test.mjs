@@ -49,12 +49,12 @@ test('renames and heading edits check unchanged incoming links', t => {
 test('directives have file-local scope and code examples are inert', t => {
   const f = fixture(t);
   f.write('docs/a.md', [
-    '<!-- zverify(push; disable: local_link_target) -->', '', '[hidden](missing.md)', '',
-    '<!-- zverify(pop) -->', '', '[visible](missing.md)', '',
-    '`<!-- zverify(disable: local_link_target) -->`', '',
-    '~~~md', '<!-- zverify(disable: local_link_target) -->', '~~~', '',
-    '[visible](missing.md)', '', '[hidden](missing.md) <!-- zverify(suppress: local_link_target) -->',
-    '', '[visible](missing.md)', '', '<!-- zverify(disable: local_link_target) -->', ''
+    '<!-- @z{push; disable: local_link_target} -->', '', '[hidden](missing.md)', '',
+    '<!-- @z{pop} -->', '', '[visible](missing.md)', '',
+    '`<!-- @z{disable: local_link_target} -->`', '',
+    '~~~md', '<!-- @z{disable: local_link_target} -->', '~~~', '',
+    '[visible](missing.md)', '', '[hidden](missing.md) <!-- @z{suppress: local_link_target} -->',
+    '', '[visible](missing.md)', '', '<!-- @z{disable: local_link_target} -->', ''
   ].join('\n'));
   f.write('docs/b.md', '[visible](missing.md)\n');
   assert.deepEqual(f.check().findings.map(f => [f.location.file, f.location.line]),

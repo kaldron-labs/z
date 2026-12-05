@@ -36,7 +36,7 @@ test('one report spans an ordinary document, source, skill and reference', t => 
   f.write('docs/current.md', '[Gone](gone.md)\n');
   f.git('add', 'docs/current.md');
   f.write('skills/audit/SKILL.md', skill('wrong', [
-    '[Broken](gone.md) [Ref](references/notes.md)', '', '<!-- zverify(disable: local_link_target) -->'
+    '[Broken](gone.md) [Ref](references/notes.md)', '', '<!-- @z{disable: local_link_target} -->'
   ].join('\n')));
   f.write('skills/audit/references/notes.md', '[Gone](gone.md)\n');
   f.write('tools/dummy/docs/invalid.md', '[Gone](gone.md)\n');
@@ -80,28 +80,28 @@ test('source directives compose and restore state across nested comments', t => 
   f.write('za/src/ZaOther.cc', 'int anotherLongIdentifierNameHere;\n');
   f.write('za/src/ZaDirectives.cc', [
     '#include "ZaHeader.hh"',
-    '// zverify(disable: identifier_length)',
-    '// zverify(push)',
-    '// zverify(push; pop)',
+    '// @z{disable: identifier_length}',
+    '// @z{push}',
+    '// @z{push; pop}',
     'int hiddenLongIdentifierNameHere;',
-    '/* zverify(enable: identifier_length line_width) */ int visibleLongIdentifierNameHere;',
-    '// zverify(pop)',
+    '/* @z{enable: identifier_length line_width} */ int visibleLongIdentifierNameHere;',
+    '// @z{pop}',
     'int hiddenAgainIdentifierNameHere;',
-    '// zverify(enable: identifier_length)',
-    'const char *text = "/* zverify(disable: identifier_length) */";',
-    'const char *raw = R"tag(/* zverify(disable: identifier_length) */)tag";',
-    '// zverify(disable: identifier_length) zverify(push)',
-    '// zverify(disable: identifier_length) extra prose',
+    '// @z{enable: identifier_length}',
+    'const char *text = "/* @z{disable: identifier_length} */";',
+    'const char *raw = R"tag(/* @z{disable: identifier_length} */)tag";',
+    '// Temporarily @z{push} and @z{disable: identifier_length} for this declaration.',
+    '/* @z{pop} Restore the previous state. @z{disable: identifier_length; unknown} */',
     'int stillVisibleIdentifierNameHere;',
     '#define DECL(X) int X;',
-    '/* zverify(push; disable: identifier_length) */ DECL(hiddenMacroIdentifierNameHere)',
-    '// zverify(pop)',
+    '/* @z{push; disable: identifier_length} */ DECL(hiddenMacroIdentifierNameHere)',
+    '// @z{pop}',
     'DECL(visibleMacroIdentifierNameHere)',
-    '// zverify(push; disable: identifier_length)'
+    '// @z{push; disable: identifier_length}'
   ].join('\n') + '\n');
   const guard = f.write('za/src/ZaHeader.hh', [
     '#ifndef ZaHeader_HH', '#define ZaHeader_HH', 'int headerLongIdentifierNameHereX;',
-    '// zverify(disable: header_guard)', '#endif /* Wrong_HH */'
+    '// @z{disable: header_guard}', '#endif /* Wrong_HH */'
   ].join('\n') + '\n');
   const report = f.check(['--apply']);
   assert.equal(report.status, 1, report.stderr);
@@ -119,18 +119,18 @@ test('suppress applies to the whole source line and preserves the surrounding st
   const f = fixture(t);
   f.write('za/src/ZaSuppress.cc', [
     'enum TaggedLongIdentifier0123456789 { A };' +
-      ' // zverify(suppress: named_or_scoped_enum, identifier_length, line_width)',
+      ' // @z{suppress: named_or_scoped_enum, identifier_length, line_width}',
     'int visibleLongIdentifierNameHere;',
     'enum Next { B };',
-    '// zverify(push; disable: identifier_length)',
-    'enum Nested { C }; // zverify(suppress: named_or_scoped_enum)',
+    '// @z{push; disable: identifier_length}',
+    'enum Nested { C }; // @z{suppress: named_or_scoped_enum}',
     'enum After { D };',
     'int hiddenLongIdentifierNameHere;',
-    '// zverify(pop)',
+    '// @z{pop}',
     'int visibleAgainIdentifierNameHere;',
-    'enum Invalid { E }; // zverify(suppress: named_or_scoped_enum, unknown_check)',
-    '/* zverify(suppress: named_or_scoped_enum) */ enum Before { F };',
-    'enum Block { G }; /* zverify(suppress: named_or_scoped_enum) */'
+    'enum Invalid { E }; // @z{suppress: named_or_scoped_enum, unknown_check}',
+    '/* Intentional @z{suppress: named_or_scoped_enum} here. */ enum Before { F };',
+    'enum Block { G }; /* @z{suppress: named_or_scoped_enum} */'
   ].join('\r\n'));
   const report = f.check();
   assert.deepEqual(report.findings.map(({ rule, location }) => [rule, location.line]), [

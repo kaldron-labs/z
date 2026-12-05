@@ -320,13 +320,13 @@ reviewer with their affected sites. [Repair procedure](../../../skills/audit/SKI
 
 ### Intentional code and lint suppressions
 
-All check groups use `zverify(...)` and the exact IDs in the [check catalog](#check-catalog).
+All check groups use `@z{...}` and the exact IDs in the [check catalog](#check-catalog).
 In C++ use a line comment (`// ...`) or block comment (`/* ... */`). In Markdown,
 including `SKILL.md` and skill references, use an HTML comment (`<!-- ... -->`).
-Strip the delimiters and trim surrounding whitespace. The entire comment body
-must match one directive. Extra prose leaves the state unchanged.
+Recognize each tag anywhere in the comment body, including in prose. Process
+multiple tags in source order.
 
-Start each file with all checks enabled and an empty stack. Within `zverify(...)`, execute one or more state commands from left to
+Start each file with all checks enabled and an empty stack. Within `@z{...}`, execute one or more state commands from left to
 right, separated by semicolons. Each state command can also appear on its own.
 
 | Command | Effect |
@@ -336,42 +336,58 @@ right, separated by semicolons. Each state command can also appear on its own.
 | `disable: x y z` | Disable the listed checks in the current state. |
 | `enable: x y z` | Enable the listed checks in the current state. |
 | `suppress: x, y` | Suppress the listed checks on the comment's line. |
+| `nr` | Declare that a C++ callback parameter is not retained. |
+| `nr(i, j, ...)` | Also require the callable to signal completion through each listed argument. Positions start at zero. |
 
-For example, `zverify(push; pop)` is a no-op. Both the current state and the
+For example, `@z{push; pop}` is a no-op. Both the current state and the
 stack are unchanged, even inside an outer scope with disabled checks.
 
 For `disable` and `enable`, supply one or more exact check IDs separated by
 spaces. The resulting state applies from the end of the comment, including
 to code following `*/` on the same line.
 
-Put `suppress` in its own single-line comment. Separate check IDs with commas
-or spaces. The directive applies to findings on either side of the comment
-and leaves the current state and stack intact.
+Keep the tag containing `suppress` on a single physical line. Separate check
+IDs with commas or spaces. Suppression applies to every finding for the listed
+checks on the tag's line.
+
+Place `/* @z{nr} */` after a C++ callback parameter and before its comma or
+closing parenthesis. This contract lets the verifier classify the callback
+when it resolves the callee and cannot infer the lifetime from its body.
+The contract permits temporary copies and requires all uses to finish by
+the time the call returns.
+
+For `L &&l /* @z{nr(0)} */`, each invocation of `l(wake)` must complete by
+calling `wake`. The callable may queue `wake` and return before it runs. The
+enclosing API must keep the storage that `wake` borrows alive through the signal.
+For example, `ZmBlock` waits for the semaphore post before returning. Its
+counted overloads call `l(i, wake)`, so they use `nr(1)` and wait for one post
+per invocation. The verifier uses these declarations for borrow checking and
+trusts the caller to deliver each signal.
 
 ```cpp
-// zverify(disable: line_width)
-// zverify(push; disable: allocation_in_loop identifier_length; enable: line_width)
+// @z{disable: line_width}
+// @z{push; disable: allocation_in_loop identifier_length; enable: line_width}
 // Here line_width is enabled. allocation_in_loop and identifier_length are disabled.
-/* zverify(push; enable: allocation_in_loop) */
+/* @z{push; enable: allocation_in_loop} */
 // Here only identifier_length is disabled.
-// zverify(pop; pop)
+// @z{pop; pop}
 // The first pop restored the inner snapshot. The second restored the state
 // before the outer push, with only line_width disabled.
-// zverify(enable: line_width)
-enum Result { OK }; // zverify(suppress: named_or_scoped_enum)
-enum Status { Ready }; /* zverify(suppress: named_or_scoped_enum) */
+// @z{enable: line_width}
+enum Result { OK }; // @z{suppress: named_or_scoped_enum}
+enum Status { Ready }; /* @z{suppress: named_or_scoped_enum} */
 ```
 
 For example, a skill can include a link to a file created by its workflow:
 
 ```markdown
-<!-- zverify(push; disable: local_link_target) -->
+<!-- @z{push; disable: local_link_target} -->
 Open the [generated report](report.md) after the workflow finishes.
-<!-- zverify(pop) -->
+<!-- @z{pop} -->
 ```
 
 ```markdown
-Open the [generated report](report.md). <!-- zverify(suppress: local_link_target) -->
+Open the [generated report](report.md). <!-- @z{suppress: local_link_target} -->
 ```
 
 Extract actual comment tokens from C++ source and actual HTML comments from
@@ -556,9 +572,8 @@ The directive interpreter uses this catalog across all three groups.
   fixture with a saved state and a disabled check. Verify that a second source
   file and an included header each start with an empty stack and every check
   enabled. Cover macro invocations and both comment forms, including inline
-  block comments. Test that extra prose, multiple `zverify(...)` wrappers in
-  one comment and directives inside strings have no effect. Document the
-  command syntax in the audit skill.
+  block comments. Test tags embedded in prose, multiple tags in one comment,
+  and literal text in strings. Document the command syntax in the audit skill.
 - **Source-file checks.** Create `tools/zverify/source.mjs`. Start with C++
   filename collisions, casing by module role and header guards. Exercise the
   guard-comment repair on a simple matching directive pair.

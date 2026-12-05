@@ -92,7 +92,9 @@ function indexAst(context, ast, file) {
       locations.set(node, { site, start, end, macro: Boolean((node.loc ?? node.range?.begin)?.expansionLoc) });
       entries.push({ node, ...env });
     }
-    if (node.id && node.kind?.endsWith('Decl')) declarations.set(node.id, { node, ...env });
+    // A specialization can reappear as a bare declaration stub in the AST.
+    if (node.id && node.kind?.endsWith('Decl') && (site || !declarations.has(node.id)))
+      declarations.set(node.id, { node, ...env });
     const isFunction = functions.test(node.kind) || node.kind === 'LambdaExpr';
     const next = {
       parent: node,
@@ -157,7 +159,9 @@ function inspectAst(context, ast, file, active, tags) {
   const access = new Map();
   let parents;
   let callbackDefinitions;
+  let callableRecords;
   const callbackEffects = new WeakMap();
+  const parameterDelimiter = /\s*[,)]/y;
   const activeCallbacks = new Set();
   let callbackCycles = 0;
   const names = new Map();
@@ -459,6 +463,41 @@ function inspectAst(context, ast, file, active, tags) {
     return candidates;
   }
 
+  function temporaryCallOperators(expression) {
+    // A call with dependent arguments can still construct a known receiver.
+    if (!callableRecords) {
+      callableRecords = new Map();
+      for (const { node, parent } of declarations.values()) {
+        if (!node.completeDefinition || node.isImplicit || !records.test(node.kind) || !node.name) continue;
+        let name = node.name;
+        let scope = node.parentDeclContextId ? declarations.get(node.parentDeclContextId)?.node : parent;
+        if (node.kind === 'ClassTemplateSpecializationDecl') {
+          const args = children(node).filter(child => child.kind === 'TemplateArgument')
+            .flatMap(arg => arg.isPack ? children(arg) : [arg]);
+          if (args.some(arg => !type(arg))) continue;
+          name += '<' + args.map(type).join(', ') + '>';
+          if (scope?.kind === 'ClassTemplateDecl') scope = declarations.get(scope.id)?.parent;
+        }
+        while (scope?.kind === 'NamespaceDecl' && scope.name) {
+          name = scope.name + '::' + name;
+          scope = declarations.get(scope.id)?.parent;
+        }
+        // Local records can have the same type spelling as a namespace record.
+        // Leave ambiguous spellings unresolved regardless of declaration order.
+        const existing = callableRecords.get(name);
+        if (scope?.kind !== 'TranslationUnitDecl' || existing === null ||
+            (existing && canonicalDeclId(existing.id) !== canonicalDeclId(node.id)))
+          callableRecords.set(name, null);
+        else callableRecords.set(name, node);
+      }
+    }
+    const record = callableRecords.get(type(expression));
+    if (!record || record.bases?.length) return [];
+    const methods = children(record).map(templateFunction);
+    if (methods.some(method => method?.kind === 'CXXConversionDecl' || method?.kind === 'UsingDecl')) return [];
+    return methods.filter(method => method?.kind === 'CXXMethodDecl' && method.name === 'operator()');
+  }
+
   function callbackCall(call, caller) {
     const expression = unwrap(children(call)[0]);
     const resolved = declarations.get(callee(call))?.node;
@@ -469,6 +508,8 @@ function inspectAst(context, ast, file, active, tags) {
       candidates = expression.lookups?.map(lookup => templateFunction(declarations.get(lookup.id)?.node)) ?? [];
     if (expression?.kind === 'UnresolvedMemberExpr') candidates = localMemberCandidates(expression, caller);
     if (expression?.kind === 'DependentScopeDeclRefExpr') candidates = dependentMembers(expression, caller);
+    if (!resolved && call.kind === 'CallExpr' && expression?.kind === 'InitListExpr')
+      candidates = temporaryCallOperators(expression);
     const targets = [];
     for (const candidate of new Set(candidates)) {
       if (!functions.test(candidate?.kind) || candidate.virtual ||
@@ -535,6 +576,63 @@ function inspectAst(context, ast, file, active, tags) {
     return effect;
   }
 
+  function notRetained(fn, index, completion) {
+    const owner = declarations.get(fn.id)?.parent;
+    const pattern = owner?.kind === 'FunctionTemplateDecl' ? templateFunction(owner) : fn;
+    return parameterNotRetained(fn, index, completion) ||
+      (pattern !== fn && parameterNotRetained(pattern, index, completion));
+  }
+
+  function parameterNotRetained(fn, index, completion) {
+    // Redeclarations can name parameters differently, so match by position.
+    for (let current = fn; current; current = declarations.get(current.previousDecl)?.node) {
+      const params = children(current).filter(child => child.kind === 'ParmVarDecl');
+      if (params.slice(0, index + 1).some(param => param.isParameterPack)) return false;
+      const param = params[index];
+      const end = position(param, 'end');
+      if (!end || position(param)?.file !== end.file || locations.get(param)?.macro) continue;
+      const source = context.read(end.file);
+      const tags = source.directives.notRetained;
+      if (!tags.length) continue;
+      parameterDelimiter.lastIndex = end.end;
+      if (!parameterDelimiter.test(source.cpp.masked)) continue;
+      const limit = parameterDelimiter.lastIndex;
+      if (tags.some(tag => tag.start >= end.end && tag.start < limit &&
+          (completion === undefined || tag.completions.has(completion)))) return true;
+    }
+    return false;
+  }
+
+  function completionArgument(call, argument, fn) {
+    const operands = children(call);
+    let receiver = unwrap(operands[0]);
+    let first = 1;
+    if (call.kind === 'CXXOperatorCallExpr') {
+      if (declarations.get(callee(call))?.node.name !== 'operator()') return false;
+      receiver = unwrap(operands[1]);
+      first = 2;
+    } else if (receiver?.kind === 'MemberExpr' || receiver?.kind === 'CXXDependentScopeMemberExpr') {
+      if ((receiver.name ?? receiver.member) !== 'operator()' || receiver.isArrow) return false;
+      receiver = unwrap(children(receiver)[0]);
+    }
+    const index = operands.indexOf(argument) - first;
+    if (index < 0 || operands.slice(first, first + index).some(arg => arg.kind === 'PackExpansionExpr'))
+      return false;
+    if (receiver?.kind === 'UnaryOperator' && receiver.opcode === '*')
+      receiver = unwrap(children(receiver)[0]);
+    // A forwarding function preserves the identity of the annotated callable.
+    while (receiver?.kind === 'CallExpr') {
+      const { args, targets } = callbackCall(receiver, fn);
+      if (!forwardsReference(targets)) return false;
+      receiver = unwrap(args[0]);
+    }
+    if (receiver?.kind !== 'DeclRefExpr' || receiver.referencedDecl?.kind !== 'ParmVarDecl') return false;
+    const param = declarations.get(ref(receiver));
+    if (!param?.parent || !functions.test(param.parent.kind)) return false;
+    const ordinal = children(param.parent).filter(child => child.kind === 'ParmVarDecl').indexOf(param.node);
+    return ordinal >= 0 && notRetained(param.parent, ordinal, index);
+  }
+
   function callbackUse(value, ancestors, fn) {
     if (ancestors.some(node => node.kind === 'LambdaExpr')) return;
     for (let index = ancestors.length - 1; index >= 0; index--) {
@@ -567,7 +665,8 @@ function inspectAst(context, ast, file, active, tags) {
         value = use;
         continue;
       }
-      const effects = targets.map(target => callbackEffect(target, arg));
+      const effects = targets.map(target => callbackEffect(target, arg) ??
+        (notRetained(target.fn, arg) ? 'synchronous' : undefined));
       if (effects.every(effect => effect === effects[0])) return effects[0];
       return;
     }
@@ -611,9 +710,12 @@ function inspectAst(context, ast, file, active, tags) {
       if (callIndex >= 0) {
         const call = parents[callIndex];
         const argument = parents[callIndex - 1] ?? node;
-        const { args, targets } = callbackCall(call, fn);
-        const effect = unwrap(argument) === node ? callbackUse(node, parents.slice(0, callIndex + 1).reverse(), fn) : undefined;
+        const direct = unwrap(argument) === node;
+        // A completion may be queued. Its borrows must live until the signal.
+        if (direct && completionArgument(call, argument, fn)) return;
+        const effect = direct ? callbackUse(node, parents.slice(0, callIndex + 1).reverse(), fn) : undefined;
         if (effect === 'synchronous') return;
+        const { args, targets } = callbackCall(call, fn);
         if (effect === 'retained' && args.includes(argument)) {
           for (const [index, field] of fields.entries()) {
             if (!reference(type(field))) continue;

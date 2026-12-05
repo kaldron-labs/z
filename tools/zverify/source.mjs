@@ -19,7 +19,7 @@ export function cppText(text) {
       if (token.startsWith('//') || token.startsWith('/*')) {
         comments.push({
           body: token.startsWith('//') ? token.slice(2) : token.slice(2, -2),
-          offset, end: offset + token.length
+          offset: offset + 2, end: offset + token.length
         });
       }
       return token.replace(/[^\r\n]/g, ' ');

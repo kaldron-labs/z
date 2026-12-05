@@ -17,7 +17,7 @@
 #include <zof/ZmPQueue.hh>
 #include <zof/ZmNoLock.hh>
 
-// zverify(disable: allocation_in_loop)
+// @z{disable: allocation_in_loop}
 
 using namespace ZuTestUtil;
 

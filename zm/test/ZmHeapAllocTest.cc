@@ -9,7 +9,7 @@
 
 #include <zof/ZmHeap.hh>
 
-// zverify(disable: allocation_in_loop)
+// @z{disable: allocation_in_loop}
 
 template <typename T>
 struct Foo : public ZmHeap<Foo<T>> {

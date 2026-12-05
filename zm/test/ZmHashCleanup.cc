@@ -8,7 +8,7 @@
 
 #include <zof/ZmHash.hh>
 
-// zverify(disable: allocation_in_loop)
+// @z{disable: allocation_in_loop}
 
 using namespace ZuTestUtil;
 

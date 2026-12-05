@@ -53,11 +53,18 @@ source evidence and inspect any gaps that affect the requested rules. Use
 `--json` for structured findings, `--tap` for per-file check results, and
 `--apply` for authorized, eligible source repairs.
 
-A C++ comment can contain `zverify(push; disable: line_width identifier_length)`.
-Use `zverify(pop)` to restore the saved checks or `zverify(enable: line_width)`
-to restore an individual check. The whole comment must be one directive.
+A line comment, block comment, or Markdown HTML comment can contain one or more
+`@z{...}` tags anywhere in its text. For example, use
+`@z{push; disable: line_width identifier_length}` to save and change the check state.
+Use `@z{pop}` to restore the saved checks or `@z{enable: line_width}`
+to restore an individual check.
 Commands execute left to right, and each file begins with every check enabled.
-Use `// zverify(suppress: line_width, identifier_length)` to suppress findings
-on that line. Use a separate comment for a line suppression.
+Use `// @z{suppress: line_width, identifier_length}` to suppress findings
+on that line. Add `/* @z{nr} */` after a C++ callback parameter, before the
+comma or closing parenthesis, to declare that no copy of or reference to the
+callback can survive the call. Use `@z{nr(0)}` when that callable must signal
+completion by invoking its first argument. Positions start at zero, so use
+`@z{nr(1)}` for `l(index, wake)`. The callable may queue `wake` and return.
+The enclosing API must keep the storage borrowed by `wake` alive until it signals.
 The verification plan lists the public check IDs and exit codes.
 [Directive syntax and check catalog](../../arc/skills/000_new_environment/plan.md#intentional-code-and-lint-suppressions)

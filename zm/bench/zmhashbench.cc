@@ -22,7 +22,7 @@
 #include <zof/ZmPolymorph.hh>
 
 // Each timed round starts with a fresh table. The final hash exercise is untimed.
-// zverify(disable: allocation_in_loop)
+// @z{disable: allocation_in_loop}
 
 template <typename... Ts>
 void out(const Ts &...values) {

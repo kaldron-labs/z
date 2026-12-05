@@ -583,7 +583,7 @@ template <
   typename DataMgr_ =
     DataMgr<DataMem, MirrorMem, typename NTP::T, NTP::MW, NTP::MR>,
   template <typename, bool, bool> typename RingExt_ = RingExt>
-class Ring : // zverify(suppress: mixed_member_access)
+class Ring : // @z{suppress: mixed_member_access}
   public AlignFn<NTP::MW, NTP::MR>,
   public CtrlMgr_,
   public DataMgr_,
@@ -888,18 +888,18 @@ private:
     return true;
   }
 
-#define ZmRing_push_get_head_tail_swsr() /* zverify(suppress: identifier_length) */ \
+#define ZmRing_push_get_head_tail_swsr() /* @z{suppress: identifier_length} */ \
     uint32_t head = this->head().load_(); \
     if (ZuUnlikely(head & EndOfFile32())) return nullptr; \
     uint32_t tail = this->tail() /* acquire */
-#define ZmRing_push_get_head_tail_swmr() /* zverify(suppress: identifier_length) */ \
+#define ZmRing_push_get_head_tail_swmr() /* @z{suppress: identifier_length} */ \
     ZmRing_push_get_head_tail_swsr()
-#define ZmRing_push_get_head_tail_mwsr() /* zverify(suppress: identifier_length) */ \
+#define ZmRing_push_get_head_tail_mwsr() /* @z{suppress: identifier_length} */ \
     uint32_t head = this->head().load_(); \
     if (ZuUnlikely(head & Locked32())) goto retry; \
     if (ZuUnlikely(head & EndOfFile32())) return nullptr; \
     uint32_t tail = this->tail() /* acquire */
-#define ZmRing_push_get_head_tail_mwmr() /* zverify(suppress: identifier_length) */ \
+#define ZmRing_push_get_head_tail_mwmr() /* @z{suppress: identifier_length} */ \
     ZmRing_push_get_head_tail_mwsr()
 
 #define ZmRing_push_check_rdrMask() \

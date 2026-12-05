@@ -7,3 +7,4 @@
 - [004 · callback lifetime analysis](004_callback_lifetime_analysis/index.md) · 2026-12-04
 - [005 · line-local suppression](005_line_suppression/index.md) · 2026-12-04
 - [006 · multiline parameter guidance](006_multiline_parameter_guidance/index.md) · 2026-12-04
+- [007 · embedded zverify tags and parameter contracts](007_embedded_zverify_tags/index.md) · 2026-12-05
