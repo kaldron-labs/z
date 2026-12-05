@@ -23,9 +23,11 @@
 using namespace ZuTestUtil;
 
 struct Order : public ZuObject {
-  static unsigned IDAccessor(const Order *o) { return o->id; }
-  Order(unsigned id_) : id(id_) { }
   unsigned id;
+
+  Order(unsigned id_) : id(id_) { }
+
+  static unsigned IDAccessor(const Order *o) { return o->id; }
 };
 
 void dump(Order *o)

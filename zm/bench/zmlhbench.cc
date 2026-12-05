@@ -27,7 +27,8 @@ void out(const Ts &...values) {
   (std::cout << ... << values) << '\n';
 }
 
-template <int N> struct String {
+template <int N> class String {
+public:
   String() { }
   String(const String &s) { memcpy(m_data, s.m_data, N); }
   String &operator =(const String &s) {
@@ -75,6 +76,7 @@ template <int N> struct String {
   };
   friend Traits ZuTraitsType(String *);
 
+private:
   char	m_data[N];
 };
 

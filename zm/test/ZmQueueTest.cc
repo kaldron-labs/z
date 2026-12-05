@@ -13,7 +13,8 @@
 
 using namespace ZuTestUtil;
 
-struct C {
+class C {
+public:
   C() : m_i(0) { m_count++; }
   C(int i) : m_i(i) { m_count++; }
   C(const C &c) : m_i(c.m_i) { m_count++; }
@@ -22,7 +23,10 @@ struct C {
     return *this;
   }
   ~C() { --m_count; }
+
   int value() const { return m_i; }
+  static unsigned count() { return m_count; }
+
   bool equals(const C &c) const { return m_i == c.m_i; }
   int cmp(const C &c) const { return ZuCmp<int>::cmp(m_i, c.m_i); }
   friend inline bool operator ==(const C &l, const C &r) {
@@ -33,8 +37,10 @@ struct C {
   }
   bool operator !() const { return !m_i; }
 
-  int				m_i;
+private:
   static ZmAtomic<uint32_t>	m_count;
+
+  int				m_i;
 };
 
 ZmQueueDerive(Q, C, ZmQueue_Defaults);
@@ -176,6 +182,6 @@ int main(int argc, char **argv)
   ZuTestCall(testDeleteAndDefrag);
   ZuTestCall(testIterAndWrap);
   ZuTestCall(testMove);
-  ZuCheck(C::m_count <= 1);
+  ZuCheck(C::count() <= 1);
   return 0;
 }

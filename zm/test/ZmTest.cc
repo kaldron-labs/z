@@ -19,11 +19,14 @@
 using namespace ZuTestUtil;
 
 struct X : public ZmObject {
+  unsigned x;
+
   X() : x(0) { }
   virtual ~X() { }
+
   virtual void helloWorld();
+
   void inc() { ++x; }
-  unsigned x;
 };
 
 void X::helloWorld() { log("hello world"); }
@@ -74,6 +77,8 @@ void Y::helloWorld() { log("hello world [Y]"); }
 ZmRef<X> foo(X *xPtr) { return(xPtr); }
 
 struct O : public ZmObject {
+  mutable unsigned referenced, dereferenced;
+
   O() : referenced(0), dereferenced(0) { }
   ~O() { log("~O()"); }
 #ifdef ZmObject_DEBUG
@@ -92,7 +97,6 @@ struct O : public ZmObject {
 #else
   bool deref() const { return ++dereferenced >= referenced; }
 #endif
-  mutable unsigned referenced, dereferenced;
 };
 
 int main(int argc, char **argv)

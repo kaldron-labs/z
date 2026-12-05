@@ -307,15 +307,17 @@ void ZmThreadContext::prioritize(int priority)
 
 #ifndef _WIN32
 struct ZmThread_Priorities {
+  int	fifo, rr;
+
   ZmThread_Priorities() {
     fifo = sched_get_priority_max(SCHED_FIFO);
     rr = sched_get_priority_max(SCHED_RR);
   }
-  int	fifo, rr;
 };
 void ZmThreadContext::prioritize()
 {
   static ZmThread_Priorities p;
+
   if (m_priority == ZmThreadPriority::RealTime) {
     int policy = !!m_cpuset ? SCHED_FIFO : SCHED_RR;
     sched_param s;
@@ -338,6 +340,7 @@ void ZmThreadContext::prioritize()
     THREAD_PRIORITY_NORMAL,
     THREAD_PRIORITY_BELOW_NORMAL
   };
+
   if (m_priority >= 0)
     SetThreadPriority(
 	m_handle, p[m_priority > 3 ? 3 : m_priority]);

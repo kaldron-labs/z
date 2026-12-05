@@ -88,7 +88,8 @@ void semWait(ZmSemaphore *sema) {
   for (unsigned i = 0; i < 10; i++) sema->wait();
 }
 
-struct I {
+class I {
+public:
   I(int i) : m_i(i) { }
   I(const I &i) : m_i(i.m_i) { }
   I &operator =(const I &i)
@@ -97,20 +98,23 @@ struct I {
   int cmp(const I &i) const { return ZuCmp<int>::cmp(m_i, i.m_i); }
   bool operator !() const { return !m_i; }
 
+private:
   int	m_i;
 };
 
-inline bool operator ==(const I &l, const I &r) { return l.m_i == r.m_i; }
+inline bool operator ==(const I &l, const I &r) { return l.cmp(r) == 0; }
 
-struct J : public ZmObject {
+class J : public ZmObject {
+public:
   static const ::I &IAxor(const J *j) { return j->m_i; }
   J(int i) : m_i(i) { }
-  J(const J &j) : m_i(j.m_i.m_i) { }
+  J(const J &j) : m_i(j.m_i) { }
   J &operator =(const J &j) {
-    if (this != &j) m_i.m_i = j.m_i.m_i;
+    if (this != &j) m_i = j.m_i;
     return *this;
   }
 
+private:
   I	m_i;
 };
 

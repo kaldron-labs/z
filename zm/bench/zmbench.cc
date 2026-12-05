@@ -25,11 +25,12 @@ void out(const Ts &...values) {
 }
 
 struct X : public ZmObject {
+  unsigned x;
+
   X() : x(0) { }
   virtual ~X() { }
   virtual void helloWorld();
   void inc() { ++x; }
-  unsigned x;
 };
 
 void X::helloWorld() { out("hello world"); }
@@ -103,7 +104,8 @@ static void benchLookup(ZmThread *threads, unsigned n, const char *label)
   out("S() called during timing ", S::constructions.load_(), " times");
 }
 
-struct W {
+class W {
+public:
   void fn(const char *prefix, const ZmThreadContext *c) {
     ZuCSpan s = c->name();
     if (!s)
@@ -115,6 +117,8 @@ struct W {
   void fn2(const ZmThreadContext *c) { fn("list2", c); }
   void post() { m_sem.post(); }
   void wait() { m_sem.wait(); }
+
+private:
   ZmSemaphore				m_sem;
 };
 

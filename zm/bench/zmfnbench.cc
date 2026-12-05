@@ -10,11 +10,12 @@
 #include <zof/ZmAtomic.hh>
 
 struct Base {
+  ZmAtomic<uint64_t> &i;
+
   Base(ZmAtomic<uint64_t> &i_) : i(i_) { }
   void foo_() { i.xch(i.load_() + 1); }
   void foo() { foo_(); }
   virtual void bar() { }
-  ZmAtomic<uint64_t> &i;
 };
 
 struct Derived : public Base {

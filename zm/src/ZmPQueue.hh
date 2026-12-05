@@ -1957,13 +1957,15 @@ public:
       }
   }
   struct PrintFlags : public ZuPrintable {
+    unsigned v;
+
     PrintFlags(unsigned v_) : v(v_) { }
     PrintFlags(const PrintFlags &) = default;
     PrintFlags &operator =(const PrintFlags &) = default;
     PrintFlags(PrintFlags &&) = default;
     PrintFlags &operator =(PrintFlags &&) = default;
+
     template <typename S> void print(S &s) const { printFlags(s, v); }
-    unsigned v;
   };
 
   using Msg = Queue::Node;
@@ -2215,13 +2217,15 @@ public:
       }
   }
   struct PrintFlags : public ZuPrintable {
+    unsigned v;
+
     PrintFlags(unsigned v_) : v(v_) { }
     PrintFlags(const PrintFlags &) = default;
     PrintFlags &operator =(const PrintFlags &) = default;
     PrintFlags(PrintFlags &&) = default;
     PrintFlags &operator =(PrintFlags &&) = default;
+
     template <typename S> void print(S &s) const { printFlags(s, v); }
-    unsigned v;
   };
 
 public:

@@ -18,15 +18,23 @@
 
 using namespace ZuTestUtil;
 
-struct A {
+class A {
+public:
   A(int i) : m_i(i) { }
+
   void operator()() { log("A::operator() ", m_i); }
+
+private:
   int	m_i;
 };
 
-struct B {
+class B {
+public:
   B(int i) : m_i(i) { }
+
   int operator()() { log("B::operator() ", m_i); return m_i; }
+
+private:
   int	m_i;
 };
 
@@ -34,32 +42,49 @@ int C() { log("C() 44"); return 44; }
 
 void D() { log("D()"); }
 
-struct E : public ZmPolymorph {
+class E : public ZmPolymorph {
+public:
   E(int i) : m_i(i) { }
   virtual ~E() { }
+
   virtual void foo() = 0;
   virtual int bar() const = 0;
   static void bah() { log("E::bah()"); }
+
+protected:
+  int i() const { return m_i; }
+
+private:
   int	m_i;
 };
 
 struct E_ : public E {
   E_(int i) : E(i) { }
-  void foo() { log("E::foo() ", m_i); }
-  int bar() const { log("E::bar() ", m_i); return m_i; }
+
+  void foo() { log("E::foo() ", i()); }
+
+  int bar() const { log("E::bar() ", i()); return i(); }
 };
 
 int F(int *i) { log("F(", *i, ')'); return *i; }
 
-struct A1 {
+class A1 {
+public:
   A1(int i) : m_i(i) { }
+
   void operator()(int j) { log("A::operator(", j, ") ", m_i); }
+
+private:
   int	m_i;
 };
 
-struct B1 {
+class B1 {
+public:
   B1(int i) : m_i(i) { }
+
   int operator()(int j) { log("B::operator(", j, ") ", m_i); return m_i; }
+
+private:
   int	m_i;
 };
 
@@ -67,27 +92,42 @@ int C1(int j) { log("C1(", j, ") 44"); return 44; }
 
 void D1(int j) { log("D(", j, ')'); }
 
-struct E1 {
+class E1 {
+public:
   E1(int i) : m_i(i) { }
+
   void foo(int j) { log("E::foo(", j, ") ", m_i); }
   int bar(int j) const { log("E::bar(", j, ") ", m_i); return m_i; }
   static void bah(int j) { log("E::bah(", j, ')'); }
+
+private:
   int	m_i;
 };
 
 int F1(int *i, int j) { log("F(", *i, ", ", j, ')'); return *i; }
 
-struct A2 {
+class A2 {
+public:
   A2(int i) : m_i(i) { }
-  void operator()(int j, int k)
-    { log("A::operator(", j, ", ", k, ") ", m_i); }
+
+  void operator()(int j, int k) {
+    log("A::operator(", j, ", ", k, ") ", m_i);
+  }
+
+private:
   int	m_i;
 };
 
-struct B2 {
+class B2 {
+public:
   B2(int i) : m_i(i) { }
-  int operator()(int j, int k)
-    { log("B::operator(", j, ", ", k, ") ", m_i); return m_i; }
+
+  int operator()(int j, int k) {
+    log("B::operator(", j, ", ", k, ") ", m_i);
+    return m_i;
+  }
+
+private:
   int	m_i;
 };
 
@@ -95,12 +135,16 @@ int C2(int j, int k) { log("C2(", j, ", ", k, ") 44"); return 44; }
 
 void D2(int j, int k) { log("D(", j, ", ", k, ')'); }
 
-struct E2 : public ZmPolymorph {
+class E2 : public ZmPolymorph {
+public:
   E2(int i) : m_i(i) { }
+
   void foo(int j, int k) { log("E::foo(", j, ", ", k, ") ", m_i); }
   int bar(int j, int k) const
     { log("E::bar(", j, ", ", k, ") ", m_i); return m_i; }
   static void bah(int j, int k) { log("E::bah(", j, ", ", k, ')'); }
+
+private:
   int	m_i;
 };
 
@@ -112,24 +156,32 @@ struct E3 : public ZmPolymorph {
 
 int F2(int *i, int j, int k) { log("F(", *i, ", ", j, ", ", k, ')'); return *i; }
 
-struct X {
+class X {
+public:
   X() : m_i(42) { }
   X(const X &x) : m_i(x.m_i) { }
   X(X &&x) : m_i(x.m_i) { x.m_i = 0; }
+
+  auto i() { return m_i; }
+
+private:
   int m_i;
 };
 
 struct MoveOnly {
+  int	i;
+
   MoveOnly() : i(42) { }
   ~MoveOnly() { }
-  MoveOnly(const MoveOnly &) = delete;
-  MoveOnly &operator =(const MoveOnly &) = delete;
+
   MoveOnly(MoveOnly &&m) : i(m.i) { m.i = 0; }
   MoveOnly &operator =(MoveOnly &&m) { i = m.i; m.i = 0; return *this; }
-  int	i;
+
+  MoveOnly(const MoveOnly &) = delete;
+  MoveOnly &operator =(const MoveOnly &) = delete;
 };
 
-void foo(X &x) { log(x.m_i); }
+void foo(X &x) { log(x.i()); }
 
 #if 0
 template <typename L> void isStateless(const L &l) {

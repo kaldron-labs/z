@@ -16,8 +16,9 @@
 using namespace ZuTestUtil;
 
 struct Item : public ZmPolymorph {
-  explicit Item(unsigned id_) : id{id_} { }
   unsigned id;
+
+  explicit Item(unsigned id_) : id{id_} { }
 };
 
 static unsigned itemKey(const ZmRef<Item> &v)

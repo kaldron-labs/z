@@ -22,7 +22,8 @@ using namespace ZuTestUtil;
 void out(const char *s) { log(s); }
 
 template <unsigned N>
-struct String {
+class String {
+public:
   String() { }
   String(const String &s) { memcpy(m_data, s.m_data, N); }
   String &operator =(const String &s) {
@@ -36,12 +37,17 @@ struct String {
     strncpy(m_data, s, N);
     m_data[N - 1] = 0;
   }
+
   operator const char *() const { return m_data; }
   operator char *() { return m_data; }
+
   const char *data() const { return m_data; }
   char *data() { return m_data; }
+
   unsigned length() const { return strlen(m_data); }
+
   bool operator !() const { return !m_data[0]; }
+
   template <typename S>
   int cmp(const S &s) const {
     return ZuCmp<String>::cmp(*this, s);
@@ -50,10 +56,12 @@ struct String {
   bool equals(const S &s) const {
     return ZuCmp<String>::equals(*this, s);
   }
+
   template <typename L, typename R,
     typename = ZuIfT<ZuIs_<L, String>{} && ZuTraits<R>::IsString>>
   friend inline bool
   operator ==(const L &l, const R &r) { return l.equals(r); }
+
   template <typename L, typename R,
     typename = ZuIfT<ZuIs_<L, String>{} && ZuTraits<R>::IsString>>
   friend inline int
@@ -70,6 +78,7 @@ struct String {
   };
   friend Traits ZuTraitsType(String *);
 
+private:
   char	m_data[N];
 };
 

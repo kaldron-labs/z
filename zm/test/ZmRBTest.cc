@@ -23,21 +23,25 @@
 
 using namespace ZuTestUtil;
 
-struct Z : public ZmObject {
+class Z : public ZmObject {
+public:
   Z(int z) : m_z(z) { }
+
+  int z() const { return m_z; }
 
   struct Traits : public ZuBaseTraits<Z> {
     enum { IsReal = 0, IsPrimitive = 0, IsPOD = 1 };
   };
   friend Traits ZuTraitsType(Z *);
 
+private:
   int m_z;
 };
 
 template <typename>
 struct ZCmp {
   static int cmp(Z *z1, Z *z2) {
-    return z1->m_z - z2->m_z;
+    return z1->z() - z2->z();
   }
   static ZmRef<Z> null() { 
     static ZmRef<Z> tmp = new Z(0);
@@ -78,7 +82,7 @@ static bool verify(Tree &tree)
   bool first = true;
 
   while (node = iter()) {
-    int v = node->key()->m_z;
+    int v = node->key()->z();
     if (!first && prev > v) return false;
     prev = v;
     first = false;
@@ -91,7 +95,7 @@ static bool verify(Tree &tree)
   auto minNode = tree.minimum();
   auto maxNode = tree.maximum();
 
-  return minNode && maxNode && minNode->key()->m_z <= maxNode->key()->m_z;
+  return minNode && maxNode && minNode->key()->z() <= maxNode->key()->z();
 }
 
 int main(int argc, char **argv)
@@ -125,11 +129,11 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
-  log("min: ", tree.minimum()->key()->m_z, ", max: ", tree.maximum()->key()->m_z);
+  log("min: ", tree.minimum()->key()->z(), ", max: ", tree.maximum()->key()->z());
 
   for (i = 0; i < 20; i += 2) { ZmRef<Z> z = new Z(i); tree.del(z); }
   ZuCheck(tree.count_() == 10);
@@ -141,11 +145,11 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
-  log("min: ", tree.minimum()->key()->m_z, ", max: ", tree.maximum()->key()->m_z);
+  log("min: ", tree.minimum()->key()->z(), ", max: ", tree.maximum()->key()->z());
 
   i = 6;
 
@@ -156,11 +160,11 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
-  log("min: ", tree.minimum()->key()->m_z, ", max: ", tree.maximum()->key()->m_z);
+  log("min: ", tree.minimum()->key()->z(), ", max: ", tree.maximum()->key()->z());
 
   i = 7;
 
@@ -171,11 +175,11 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
-  log("min: ", tree.minimum()->key()->m_z, ", max: ", tree.maximum()->key()->m_z);
+  log("min: ", tree.minimum()->key()->z(), ", max: ", tree.maximum()->key()->z());
 
   tree.clean();
   ZuCheck(tree.count_() == 0);
@@ -189,7 +193,7 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
@@ -205,7 +209,7 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
@@ -221,7 +225,7 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
@@ -237,7 +241,7 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
@@ -254,7 +258,7 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
@@ -271,7 +275,7 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
@@ -288,7 +292,7 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
@@ -305,7 +309,7 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
@@ -323,7 +327,7 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
@@ -341,7 +345,7 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
@@ -359,7 +363,7 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
@@ -377,7 +381,7 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
@@ -396,7 +400,7 @@ int main(int argc, char **argv)
       Tree::NodeRef node;
 
       while (node = iter())
-	if (verbose) std::cerr << node->key()->m_z << ' ';
+	if (verbose) std::cerr << node->key()->z() << ' ';
     }
     if (verbose) std::cerr << '\n';
 
@@ -408,7 +412,7 @@ int main(int argc, char **argv)
       Tree::NodeRef node;
 
       while (node = iter())
-	if (verbose) std::cerr << node->key()->m_z << ' ';
+	if (verbose) std::cerr << node->key()->z() << ' ';
     }
     if (verbose) std::cerr << '\n';
 
@@ -420,7 +424,7 @@ int main(int argc, char **argv)
       Tree::NodeRef node;
 
       while (node = iter())
-	if (verbose) std::cerr << node->key()->m_z << ' ';
+	if (verbose) std::cerr << node->key()->z() << ' ';
     }
     if (verbose) std::cerr << '\n';
 
@@ -432,7 +436,7 @@ int main(int argc, char **argv)
       Tree::NodeRef node;
 
       while (node = iter())
-	if (verbose) std::cerr << node->key()->m_z << ' ';
+	if (verbose) std::cerr << node->key()->z() << ' ';
     }
     if (verbose) std::cerr << '\n';
 
@@ -444,7 +448,7 @@ int main(int argc, char **argv)
       Tree::NodeRef node;
 
       while (node = iter())
-	if (verbose) std::cerr << node->key()->m_z << ' ';
+	if (verbose) std::cerr << node->key()->z() << ' ';
     }
     if (verbose) std::cerr << '\n';
   }
@@ -461,7 +465,7 @@ int main(int argc, char **argv)
       Tree::NodeRef node;
 
       while (node = iter())
-	if (verbose) std::cerr << node->key()->m_z << ' ';
+	if (verbose) std::cerr << node->key()->z() << ' ';
     }
     if (verbose) std::cerr << '\n';
 
@@ -476,7 +480,7 @@ int main(int argc, char **argv)
       Tree::NodeRef node;
 
       while (node = iter())
-	if (verbose) std::cerr << node->key()->m_z << ' ';
+	if (verbose) std::cerr << node->key()->z() << ' ';
     }
     if (verbose) std::cerr << '\n';
 
@@ -489,7 +493,7 @@ int main(int argc, char **argv)
       Tree::NodeRef node;
 
       while (node = iter())
-	if (verbose) std::cerr << node->key()->m_z << ' ';
+	if (verbose) std::cerr << node->key()->z() << ' ';
     }
     if (verbose) std::cerr << '\n';
 
@@ -501,7 +505,7 @@ int main(int argc, char **argv)
       Tree::NodeRef node;
 
       while (node = iter())
-	if (verbose) std::cerr << node->key()->m_z << ' ';
+	if (verbose) std::cerr << node->key()->z() << ' ';
     }
     if (verbose) std::cerr << '\n';
 
@@ -513,7 +517,7 @@ int main(int argc, char **argv)
       Tree::NodeRef node;
 
       while (node = iter())
-	if (verbose) std::cerr << node->key()->m_z << ' ';
+	if (verbose) std::cerr << node->key()->z() << ' ';
     }
     if (verbose) std::cerr << '\n';
 
@@ -525,7 +529,7 @@ int main(int argc, char **argv)
       Tree::NodeRef node;
 
       while (node = iter())
-	if (verbose) std::cerr << node->key()->m_z << ' ';
+	if (verbose) std::cerr << node->key()->z() << ' ';
     }
     if (verbose) std::cerr << '\n';
   }
@@ -546,7 +550,7 @@ int main(int argc, char **argv)
 
     if (node) z = node->key(); else z = 0;
   }
-  ZuCheck(z && z->m_z == 1);
+  ZuCheck(z && z->z() == 1);
 
   for (i = 0, j = 1; i < 100; i += j, j++) tree.del(ZmRef<Z>(new Z(i)));
   for (i = 2, j = 1; i < 100; i += j, j += 2) tree.del(ZmRef<Z>(new Z(i)));
@@ -578,7 +582,7 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter()) {
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
       iter.del(node);
     }
   }
@@ -595,8 +599,8 @@ int main(int argc, char **argv)
 
     while (node = iter()) {
       z = node->key();
-      if (verbose) std::cerr << z->m_z << ' ';
-      if (z->m_z & 1) iter.del(node);
+      if (verbose) std::cerr << z->z() << ' ';
+      if (z->z() & 1) iter.del(node);
     }
   }
   if (verbose) std::cerr << '\n';
@@ -607,11 +611,11 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
-  log("min: ", tree.minimum()->key()->m_z, ", max: ", tree.maximum()->key()->m_z);
+  log("min: ", tree.minimum()->key()->z(), ", max: ", tree.maximum()->key()->z());
 
   tree.clean();
   ZuCheck(tree.count_() == 0);
@@ -625,7 +629,7 @@ int main(int argc, char **argv)
     int j = 0;
 
     while (node = iter()) {
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
       if (!(j & 3)) iter.del(node);
       j++;
     }
@@ -641,11 +645,11 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
-  log("min: ", tree.minimum()->key()->m_z, ", max: ", tree.maximum()->key()->m_z);
+  log("min: ", tree.minimum()->key()->z(), ", max: ", tree.maximum()->key()->z());
 
   tree.clean();
   ZuCheck(tree.count_() == 0);
@@ -662,7 +666,7 @@ int main(int argc, char **argv)
     int j = 0;
 
     while (node = iter()) {
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
       if (!(j & 3)) iter.del(node);
       j++;
     }
@@ -675,11 +679,11 @@ int main(int argc, char **argv)
     Tree::NodeRef node;
 
     while (node = iter())
-      if (verbose) std::cerr << node->key()->m_z << ' ';
+      if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 
-  log("min: ", tree.minimum()->key()->m_z, ", max: ", tree.maximum()->key()->m_z);
+  log("min: ", tree.minimum()->key()->z(), ", max: ", tree.maximum()->key()->z());
 
   tree.clean();
   ZuCheck(tree.count_() == 0);
@@ -687,7 +691,7 @@ int main(int argc, char **argv)
   if (verbose) std::cerr << "empty tree: ";
   {
     auto i = tree.iter();
-    while (auto node = i()) if (verbose) std::cerr << node->key()->m_z << ' ';
+    while (auto node = i()) if (verbose) std::cerr << node->key()->z() << ' ';
   }
   if (verbose) std::cerr << '\n';
 

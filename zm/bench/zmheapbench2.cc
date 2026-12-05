@@ -19,15 +19,18 @@ void out(const Ts &...values) {
 
 static bool detailVerbose = false;
 
-struct S : public ZmHeap<S> {
+class S : public ZmHeap<S> {
 friend inline ZuStringT<"S"> ZmHeapID(S *);
 
+public:
   S(int i) : m_i(i) { }
   ~S() { m_i = -1; }
   void doit() {
     if (detailVerbose) out("hello world ", m_i);
     if (m_i < 0) abort();
   }
+
+private:
   int m_i;
 };
 

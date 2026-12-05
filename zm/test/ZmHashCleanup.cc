@@ -12,17 +12,20 @@
 
 using namespace ZuTestUtil;
 
-struct Object : public ZmObject {
+class Object : public ZmObject {
+public:
   Object(int val) : m_val(val) { }
+
   int hash() const { return m_val; }
   int cmp(const Object &i) const { return ZuCmp<int>::cmp(m_val, i.m_val); }
   bool operator !() const { return !m_val; }
 
+private:
   int m_val;
 };
 
 inline bool operator ==(const Object &l, const Object &r) {
-  return l.m_val == r.m_val;
+  return l.cmp(r) == 0;
 }
 
 // This test covers cleanup of a hash retaining shared object references.

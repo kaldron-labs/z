@@ -228,7 +228,8 @@ private:
 
   // overflow queue DLQ
   ZmQueueDerive(Queue_, Fn, ZmQueueHeapID<"ZmScheduler.Queue">);
-  struct Queue : public Queue_ {
+  class Queue : public Queue_ {
+  public:
     using Lock = ZmPLock;
     using Guard = ZmGuard<Lock>;
     using ReadGuard = Guard;
@@ -255,6 +256,7 @@ private:
       outCount = m_outCount;
     }
 
+  private:
     mutable Lock	m_lock;
     unsigned		  m_inCount = 0;
     unsigned		  m_outCount = 0;
@@ -577,9 +579,6 @@ private:
   using SpawnReadGuard = SpawnGuard;
 
   struct Thread final : public Ztc::Queue {
-    TelKey telKey() const override;
-    void telemetry(Ztc::QueueTelemetry &) const override;
-
     ZmScheduler		*owner = nullptr;
     ZuID		id;
     Ring		ring;
@@ -589,6 +588,9 @@ private:
     ZmThread		thread;
     ZmAtomic<unsigned>	queueCount;
     ZmScheduler::Queue	queue;	// fallback overflow queue
+
+    TelKey telKey() const override;
+    void telemetry(Ztc::QueueTelemetry &) const override;
   };
 
   void wake(Thread *thread) { (thread->wakeFn)(); }

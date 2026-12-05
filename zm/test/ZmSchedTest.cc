@@ -30,7 +30,8 @@ struct QueueCheck {
   bool		valid = true;
 };
 
-struct TLS : public ZmObject {
+class TLS : public ZmObject {
+public:
   TLS() : m_ping(0) {
     log("TLS(0) [", ZmSelf()->sid(), ']');
   }
@@ -38,6 +39,8 @@ struct TLS : public ZmObject {
     log("~TLS(", m_ping, ") [", ZmSelf()->sid(), ']');
   }
   void ping() { ++m_ping; }
+
+private:
   unsigned	m_ping;
 };
 

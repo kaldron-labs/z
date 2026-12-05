@@ -94,6 +94,16 @@ extern "C" {
 struct ZmAPI ZmSpecific_Object {
   typedef void (*DtorFn)(ZmSpecific_Object *);
 
+  ZmObject		*ptr = nullptr;
+  DtorFn		dtorFn = nullptr;
+  ZmSpecific_Object	*prev = nullptr;
+  ZmSpecific_Object	*next = nullptr;
+#ifdef _WIN32
+  Zm::ThreadID		tid = 0;
+  ZmSpecific_Object	*modPrev = nullptr;
+  ZmSpecific_Object	*modNext = nullptr;
+#endif
+
   ZmSpecific_Object() { }
   ~ZmSpecific_Object() {
     ZmSpecific_lock();
@@ -106,16 +116,6 @@ struct ZmAPI ZmSpecific_Object {
     else
       ZmSpecific_unlock();
   }
-
-  ZmObject		*ptr = nullptr;
-  DtorFn		dtorFn = nullptr;
-  ZmSpecific_Object	*prev = nullptr;
-  ZmSpecific_Object	*next = nullptr;
-#ifdef _WIN32
-  Zm::ThreadID		tid = 0;
-  ZmSpecific_Object	*modPrev = nullptr;
-  ZmSpecific_Object	*modNext = nullptr;
-#endif
 };
 
 #ifndef _WIN32

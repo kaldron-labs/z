@@ -33,9 +33,12 @@ void usage()
   Zm::exit(1);
 }
 
-struct alignas(16) Msg {
+class alignas(16) Msg {
+public:
   Msg() : m_p{reinterpret_cast<uintptr_t>(this)} { }
   bool ok() const { return m_p == reinterpret_cast<uintptr_t>(this); }
+
+private:
   uintptr_t m_p;
 };
 
