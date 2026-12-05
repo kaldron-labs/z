@@ -1,7 +1,5 @@
 # TODO
 
-run-zprove.mjs is f**ed
-
 ## zdash
 
 - get running, retest
