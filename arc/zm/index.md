@@ -25,3 +25,4 @@
 - [023 · ring test singleton accessor](023_ring_test_singleton/index.md) · 2026-12-05
 - [024 · struct field order](024_struct_field_order/index.md) · 2026-12-05
 - [025 · line width](025_line_width/index.md) · 2026-12-05
+- [026 · friend member access](026_friend_member_access/index.md) · 2026-12-05

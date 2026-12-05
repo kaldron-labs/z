@@ -370,6 +370,27 @@ void ZmThreadContext::bind()
       ZmTopology::hwloc(), m_cpuset, HWLOC_CPUBIND_THREAD);
 }
 
+void *ZmThreadContext::call()
+{
+  auto lambda = ZuMv(m_lambda);
+  m_lambda = nullptr;
+  return m_result = m_callFn(ZuMv(lambda));
+}
+
+int ZmThreadContext::join(void **status)
+{
+  if (m_detached) return -1;
+#ifndef _WIN32
+  return pthread_join(m_pthread, status);
+#else
+  // Keep the handle valid until other holders of the context release it.
+  if (WaitForSingleObject(m_handle, INFINITE) != WAIT_OBJECT_0)
+    return -1;
+  if (status) *status = m_result;
+  return 0;
+#endif
+}
+
 #ifndef _WIN32
 void *ZmThread_start(void *c_)
 #else
@@ -386,14 +407,10 @@ ZmAPI unsigned __stdcall ZmThread_start(void *c_)
 #endif
   pthread_setcancelstate(PTHREAD_CANCEL_DISABLE, 0);
   c->bind();
-  auto lambda = c->m_lambda;
-  c->m_lambda = nullptr;
-  return c->m_result = c->m_callFn(lambda);
+  return c->call();
 #else
   c->bind();
-  auto lambda = c->m_lambda;
-  c->m_lambda = nullptr;
-  c->m_result = c->m_callFn(lambda);
+  c->call();
   // Registry removal can use the current thread's heap cache.
   c->final();
   _endthreadex(0);
@@ -441,19 +458,10 @@ int ZmThread::run_(ZmThreadContext *c)
 
 int ZmThread::join(void **status)
 {
-  if (!m_context || m_context->m_detached) return -1;
-#ifndef _WIN32
-  int r = pthread_join(m_context->m_pthread, status);
-  m_context = nullptr;
-  return r;
-#else
-  // Keep the handle valid until other holders of the context release it.
-  if (WaitForSingleObject(m_context->m_handle, INFINITE) != WAIT_OBJECT_0)
-    return -1;
-  if (status) *status = m_context->m_result;
-  m_context = nullptr;
-  return 0;
-#endif
+  if (!m_context) return -1;
+  int result = m_context->join(status);
+  if (result != -1) m_context = nullptr;
+  return result;
 }
 
 int ZmThreadContext::detach()

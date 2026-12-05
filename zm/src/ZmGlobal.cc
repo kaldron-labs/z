@@ -38,6 +38,11 @@ static ZmGlobalPtr ZmGlobal_list[ZmCleanup::N] = { 0 };
 // atexit handler
 ZmExtern void ZmGlobal_atexit()
 {
+  ZmGlobal::cleanup();
+}
+
+void ZmGlobal::cleanup()
+{
   lock();
   ZmGlobal_atexit_ = 0;
   unsigned n = 0;

@@ -6,6 +6,10 @@
 
 // A library worker must retain its TLS keys until its exit destructors drain.
 
+#ifdef __linux__
+#include <errno.h>
+#endif
+
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZmSemaphore.hh>
 #include <zof/ZmSingleton.hh>
@@ -43,6 +47,29 @@ void joinAfterExit()
   bool sameThread = GetThreadId(thread.context()->handle()) == tid;
   ZuCheck(sameThread);
   if (sameThread) ZuCheck(thread.join() == 0);
+}
+#elif defined(__linux__)
+void joinSelf()
+{
+  ZuTestScope(joinSelf);
+
+  ZmSemaphore start, attempted;
+  ZmThread thread;
+  int result = 0;
+  // The worker completes before the referenced locals leave scope.
+  int started = thread.run(
+    [&start, &attempted, &thread, &result]() { // zverify(suppress: escaping_callback_borrow)
+      start.wait();
+      result = thread.join();
+      attempted.post();
+    });
+  ZuCheck(started == 0);
+  if (started) return;
+  ZmThread waiter = thread;
+  start.post();
+  attempted.wait();
+  ZuCheck(waiter.join() == 0);
+  ZuCheck(result == EDEADLK);
 }
 #endif
 
@@ -83,6 +110,9 @@ int main(int argc, char **argv)
 #ifdef _WIN32
   using ZmThreadExitTest_::joinAfterExit;
   ZuTestCall(joinAfterExit);
+#elif defined(__linux__)
+  using ZmThreadExitTest_::joinSelf;
+  ZuTestCall(joinSelf);
 #endif
   ZuCheck(ZmThreadExitTest_::Worker::instance()->started());
   // Deliberately leave the worker to its library cleanup, after application

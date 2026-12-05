@@ -112,8 +112,7 @@ ZmHeapCache *ZmHeapTest::arena(
   auto cache = new ZmHeapCache{
     "ZmHeapTest.Range", 0, 0, {0}, 64, 8, false,
     &stats, ZmTopology::hwloc()};
-  cache->m_begin = begin;
-  cache->m_end = static_cast<uint8_t *>(begin) + size;
+  cache->setBounds(begin, static_cast<uint8_t *>(begin) + size);
   return cache;
 }
 
@@ -121,8 +120,7 @@ void ZmHeapTest::dispose(ZmHeapCache *cache)
 {
   if (auto lookup = cache->lookup()) lookup->del(cache);
   // Synthetic ranges belong to the fixture's scratch storage.
-  cache->m_begin = nullptr;
-  cache->m_end = nullptr;
+  cache->setBounds(nullptr, nullptr);
   delete cache;
 }
 
@@ -135,7 +133,7 @@ void ZmHeapTest::bounds()
   auto cache = arena(storage.data() + 1, size, stats);
   auto begin = cache->begin();
   auto end = cache->end();
-  cache->m_begin = cache->m_end = nullptr;
+  cache->setBounds(nullptr, nullptr);
   struct State {
     ZmSemaphore read, resume;
     const ZmHeapCache *cache;
@@ -154,8 +152,7 @@ void ZmHeapTest::bounds()
     state.owned = cache->owned(ptr);
   }};
   state.read.wait();
-  cache->m_begin = begin;
-  cache->m_end = end;
+  cache->setBounds(begin, end);
   state.resume.post();
   reader.join();
   m_hook = nullptr;
@@ -179,7 +176,7 @@ void ZmHeapTest::activation()
   auto partition = ZmSelf()->partition();
   ZuCheck(!cache->begin());
   ZuTestCall(zero, cache, partition, uint8_t(0));
-  ZuCheck(!cache->begin() && !cache->m_head.load_());
+  ZuCheck(!cache->begin() && !cache->freeHead());
   auto fallback = Cache::alloc();
   ZmHeapMgr::init(ID{}(), partition, 0, {2});
   auto begin = cache->begin();
@@ -188,7 +185,7 @@ void ZmHeapTest::activation()
   auto first = Cache::alloc();
   auto second = Cache::alloc();
   ZuCheck(first != second && cache->owned(first) && cache->owned(second));
-  ZuCheck(!cache->m_head.load_());
+  ZuCheck(!cache->freeHead());
   ZuTestCall(zero, cache, partition, uint8_t(0));
   auto exhausted = Cache::alloc();
   ZuCheck(!cache->owned(exhausted));
@@ -214,7 +211,7 @@ void ZmHeapTest::activation()
   Other::free(ptr);
   if constexpr (!Sharded) {
     auto manager = ZmHeapMgr_::instance();
-    auto lookup = &manager->m_lookups.find(ZuFwdTuple(cache->info().id, 64U))->val();
+    auto lookup = &manager->findLookup(cache->info().id, 64)->val();
     ZuCheck(covers(*lookup, cache) && !cache->lookup());
   }
 }
@@ -222,7 +219,7 @@ void ZmHeapTest::activation()
 unsigned ZmHeapTest::entries(ZmHeapLookup &lookup, ZmHeapCache *cache)
 {
   unsigned count = 0;
-  auto i = lookup.m_hash.citer();
+  auto i = lookup.entryIter();
   while (auto entry = i()) if (entry->p<1>() == cache) ++count;
   return count;
 }
@@ -233,8 +230,8 @@ bool ZmHeapTest::covers(ZmHeapLookup &lookup, ZmHeapCache *cache)
   auto end = static_cast<uint8_t *>(cache->end());
   for (auto ptr = begin; ptr < end; ++ptr)
     if (lookup.find(nullptr, ptr) != cache) return false;
-  auto first = reinterpret_cast<uintptr_t>(begin)>>lookup.m_shift;
-  auto last = reinterpret_cast<uintptr_t>(end - 1)>>lookup.m_shift;
+  auto first = reinterpret_cast<uintptr_t>(begin)>>lookup.shift();
+  auto last = reinterpret_cast<uintptr_t>(end - 1)>>lookup.shift();
   return entries(lookup, cache) == last - first + 1 &&
     lookup.find(nullptr, begin - 1) != cache &&
     lookup.find(nullptr, end) != cache &&
@@ -258,10 +255,10 @@ void ZmHeapTest::ranges()
     auto equal = arena(reinterpret_cast<void *>(base + largeSize * 2 + 344), 64, stats);
     lookup.add(order ? small : large);
     lookup.add(order ? large : small);
-    ZuCheck(lookup.m_shift == 8);
+    ZuCheck(lookup.shift() == 8);
     ZuCheck(covers(lookup, small) && covers(lookup, large));
     lookup.add(tiny);
-    ZuCheck(lookup.m_shift == 6);
+    ZuCheck(lookup.shift() == 6);
     lookup.add(equal);
     ZuCheck(covers(lookup, small) && covers(lookup, large));
     ZuCheck(covers(lookup, tiny) && covers(lookup, equal));
@@ -273,7 +270,7 @@ void ZmHeapTest::ranges()
     ZuCheck(!entries(lookup, tiny) && covers(lookup, equal));
     lookup.del(small);
     lookup.del(equal);
-    ZuCheck(!lookup.m_hash.count_());
+    ZuCheck(!lookup.entryCount());
     lookup.add(large);
     ZuCheck(covers(lookup, large));
     lookup.del(large);
@@ -281,7 +278,7 @@ void ZmHeapTest::ranges()
     dispose(small);
     dispose(tiny);
     dispose(equal);
-    ZuCheck(!lookup.m_hash.count_());
+    ZuCheck(!lookup.entryCount());
   }
 }
 
@@ -387,7 +384,7 @@ void ZmHeapTest::receivers()
   ZmHeapMgr::init(ID{}(), partition, 0, {4});
   ZuCheck(!source->lookup() && !first.cache->lookup() && !second.cache->lookup());
   auto manager = ZmHeapMgr_::instance();
-  auto lookup = &manager->m_lookups.find(ZuFwdTuple(source->info().id, 64U))->val();
+  auto lookup = &manager->findLookup(source->info().id, 64)->val();
   ZuCheck(covers(*lookup, source));
   ZuTestCall(zero, source, uint16_t(partition + 1), uint8_t(0));
   m_fail = first.cache;
@@ -439,9 +436,9 @@ void ZmHeapTest::receivers()
   auto empty = new ZmHeapCache{ID{}(), uint16_t(partition), 0, {0}, 64, 8, false,
     &stats, ZmTopology::hwloc()};
   empty->lookup(lookup);
-  auto count = lookup->m_hash.count_();
+  auto count = lookup->entryCount();
   delete empty;
-  ZuCheck(lookup->m_hash.count_() == count);
+  ZuCheck(lookup->entryCount() == count);
 }
 
 void ZmHeapTest::zero(ZmHeapCache *cache, uint16_t partition, uint8_t vshift)
@@ -449,18 +446,18 @@ void ZmHeapTest::zero(ZmHeapCache *cache, uint16_t partition, uint8_t vshift)
   ZuTestScope(zero);
   auto manager = ZmHeapMgr_::instance();
   auto id = cache->info().id;
-  auto rows = manager->m_configs.count_();
-  auto stats = manager->m_stats.count_();
-  auto indexes = manager->m_lookups.count_();
+  auto rows = manager->configCount();
+  auto stats = manager->statsCount();
+  auto indexes = manager->lookupCount();
   auto count = manager->partCount_(id, vshift);
   auto begin = cache->begin(), end = cache->end();
-  auto head = cache->m_head.load_();
+  auto head = cache->freeHead();
   auto lookup = cache->lookup();
   auto capacity = cache->info().config.cacheSize;
   ZmHeapMgr::init(id, partition, vshift, {0});
-  ZuCheck(manager->m_configs.count_() == rows && manager->m_stats.count_() == stats);
-  ZuCheck(manager->m_lookups.count_() == indexes && manager->partCount_(id, vshift) == count);
-  ZuCheck(cache->begin() == begin && cache->end() == end && cache->m_head.load_() == head);
+  ZuCheck(manager->configCount() == rows && manager->statsCount() == stats);
+  ZuCheck(manager->lookupCount() == indexes && manager->partCount_(id, vshift) == count);
+  ZuCheck(cache->begin() == begin && cache->end() == end && cache->freeHead() == head);
   ZuCheck(cache->lookup() == lookup && cache->info().config.cacheSize == capacity);
 }
 
@@ -483,12 +480,12 @@ int ZmHeapTest::duplicate(bool fail)
   if (fail && (m_fail || cache->begin() || cache->info().config.cacheSize))
     return 2;
   auto begin = cache->begin();
-  auto head = cache->m_head.load_();
-  auto count = manager->m_configs.count_();
+  auto head = cache->freeHead();
+  auto count = manager->configCount();
   auto lookup = cache->lookup();
-  auto indexes = manager->m_lookups.count_();
-  auto index = manager->m_lookups.find(ZuFwdTuple(cache->info().id, 64U));
-  auto entries = index ? index->val().m_hash.count_() : 0;
+  auto indexes = manager->lookupCount();
+  auto index = manager->findLookup(cache->info().id, 64);
+  auto entries = index ? index->val().entryCount() : 0;
 #if defined(ZDEBUG) && !defined(_WIN32)
   // Silence the expected assertion only after the child has finished setup.
   if (!freopen("/dev/null", "w", stderr)) return 2;
@@ -496,13 +493,13 @@ int ZmHeapTest::duplicate(bool fail)
   ZmHeapMgr::init(id, partition, 1, {9});
   // Reached only in release: duplicate rejection must preserve stored config,
   // including a positive row whose arena allocation failed.
-  auto node = manager->m_configs.find(ZuFwdTuple(id, uint8_t(1), partition));
+  auto node = manager->findConfig(id, 1, partition);
   return node && node->val().cacheSize == 2 &&
-    manager->m_configs.count_() == count && manager->partCount_(id, 1) == 1 &&
-    cache->begin() == begin && cache->m_head.load_() == head &&
+    manager->configCount() == count && manager->partCount_(id, 1) == 1 &&
+    cache->begin() == begin && cache->freeHead() == head &&
     cache->lookup() == lookup && cache->info().config.cacheSize == (fail ? 0 : 2) &&
-    manager->m_lookups.count_() == indexes &&
-    (!index || (index->val().m_hash.count_() == entries && covers(index->val(), cache)))
+    manager->lookupCount() == indexes &&
+    (!index || (index->val().entryCount() == entries && covers(index->val(), cache)))
     ? 0 : 2;
 }
 
@@ -565,8 +562,8 @@ void ZmHeapTest::groups()
     ZuCheck(remote->info().config.cacheSize == 3 && remote->begin());
     ZuCheck(!local->lookup() && !remote->lookup() && !aligned->lookup());
     ZuCheck(rounded->info().size == 64 && !rounded->lookup());
-    auto lookup = &manager.m_lookups.find(ZuFwdTuple(id, 64U))->val();
-    auto largeLookup = &manager.m_lookups.find(ZuFwdTuple(id, 128U))->val();
+    auto lookup = &manager.findLookup(id, 64)->val();
+    auto largeLookup = &manager.findLookup(id, 128)->val();
     ZuCheck(covers(*lookup, local) && covers(*lookup, remote));
     ZuCheck(covers(*largeLookup, large));
     // Same full cache key resolves to its original cache, irrespective of shift.
@@ -586,7 +583,7 @@ void ZmHeapTest::groups()
       unsigned entries, largeEntries, associations = 0;
       bool ok = false;
     } state{local, large, aligned, sharded, lookup, largeLookup,
-      lookup->m_hash.count_(), largeLookup->m_hash.count_()};
+      lookup->entryCount(), largeLookup->entryCount()};
     static State *active;
     active = &state;
     m_hook = [](unsigned phase, const ZmHeapCache *, const void *) {
@@ -595,8 +592,8 @@ void ZmHeapTest::groups()
       ++s.associations;
       s.ok = s.local->lookup() == s.lookup && s.large->lookup() == s.largeLookup &&
 	s.aligned->lookup() == s.lookup && !s.sharded->lookup() &&
-	s.lookup->m_hash.count_() == s.entries &&
-	s.largeLookup->m_hash.count_() == s.largeEntries && covers(*s.largeLookup, s.large);
+	s.lookup->entryCount() == s.entries &&
+	s.largeLookup->entryCount() == s.largeEntries && covers(*s.largeLookup, s.large);
     };
     manager.init(id, 1, 0, {2});
     m_hook = nullptr;
@@ -620,12 +617,12 @@ void ZmHeapTest::groups()
   manager.init(id, 0, 0, {2});
   manager.init(id, 1, 0, {2});
   auto receiver = manager.cache(id, 0, 64, 8, false);
-  ZuCheck(receiver->lookup() && receiver->m_head.load_());
+  ZuCheck(receiver->lookup() && receiver->freeHead());
   ZmHeapCache *later = nullptr;
   ZmThread worker{[&later, &manager, id] { later = manager.cache(id, 0, 64, 8, false); },
     ZmThreadParams{}.partition(1)};
   worker.join();
-  ZuCheck(later->lookup() == receiver->lookup() && later->m_head.load_());
+  ZuCheck(later->lookup() == receiver->lookup() && later->freeHead());
   constexpr auto failedID = "ZmHeapTest.DeferredFail";
   auto failed = manager.cache(failedID, 1, 64, 16, false);
   m_fail = failed;
@@ -650,7 +647,7 @@ void ZmHeapTest::transition(bool exhausted)
   auto partition = ZmSelf()->partition();
   ZmHeapMgr::init(id, partition, 0, {8});
   auto manager = ZmHeapMgr_::instance();
-  auto lookup = &manager->m_lookups.find(ZuFwdTuple(id, 64U))->val();
+  auto lookup = &manager->findLookup(id, 64)->val();
   auto heldCount = exhausted ? 8U : 3U;
   auto held = ZmScratch(void *, heldCount);
   for (unsigned i = 0; i < heldCount; ++i) held.push(source->alloc<8>());
@@ -662,8 +659,8 @@ void ZmHeapTest::transition(bool exhausted)
     uintptr_t head;
     bool associationOK = false, registrationOK = false;
     void *remote = nullptr;
-  } state{source, nullptr, lookup, {}, {}, {}, lookup->m_hash.count_(), lookup->m_shift,
-    0, 0, source->m_head.load_()};
+  } state{source, nullptr, lookup, {}, {}, {}, lookup->entryCount(), lookup->shift(),
+    0, 0, source->freeHead()};
   static State *active;
   active = &state;
   ZmThread worker{[&state, exhausted] {
@@ -685,8 +682,8 @@ void ZmHeapTest::transition(bool exhausted)
     if (phase == Associated) {
       ++s.associated;
       s.associationOK = s.source->lookup() == s.lookup &&
-	s.receiver->lookup() == s.lookup && s.lookup->m_hash.count_() == s.entries &&
-	s.lookup->m_shift == s.shift && s.source->m_head.load_() == s.head &&
+	s.receiver->lookup() == s.lookup && s.lookup->entryCount() == s.entries &&
+	s.lookup->shift() == s.shift && s.source->freeHead() == s.head &&
 	covers(*s.lookup, s.source);
     }
     if (phase == Associated || (phase == Registered && cache == s.receiver)) {
@@ -695,7 +692,7 @@ void ZmHeapTest::transition(bool exhausted)
     }
     if (phase == Registered && cache == s.receiver) {
       ++s.registered;
-      s.registrationOK = !s.receiver->m_head.load_() && s.lookup->m_shift < s.shift &&
+      s.registrationOK = !s.receiver->freeHead() && s.lookup->shift() < s.shift &&
 	covers(*s.lookup, s.source) && covers(*s.lookup, s.receiver) &&
 	s.source->lookup() == s.lookup && s.receiver->lookup() == s.lookup;
     }

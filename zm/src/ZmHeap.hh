@@ -138,6 +138,14 @@ private:
   void lookup(ZmHeapLookup *l) { m_lookup = l; }
   ZmHeapLookup *lookup() const { return m_lookup; }
 
+#ifdef ZmHeap_TEST
+  void setBounds(void *begin, void *end) {
+    m_begin = begin;
+    m_end = end;
+  }
+  uintptr_t freeHead() const { return m_head.load_(); }
+#endif
+
 public:
   ~ZmHeapCache();
 

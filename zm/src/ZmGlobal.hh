@@ -56,6 +56,7 @@ private:
 
   static ZmGlobal *add(
       std::type_index type, unsigned level, ZmGlobal *(*ctor)());
+  static void cleanup();
 #if ZBuildDebug
   static void dump(ZuVStream &);
 #endif

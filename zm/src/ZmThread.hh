@@ -414,6 +414,9 @@ private:
   void prioritize();
   void bind();
 
+  void *call();
+  int join(void **status);
+
   typedef void *(*CallFn)(void *);
   typedef void (*DtorFn)(void *);
 

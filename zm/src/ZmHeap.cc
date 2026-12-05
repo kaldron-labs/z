@@ -81,6 +81,12 @@ public:
   }
 
 private:
+#ifdef ZmHeap_TEST
+  unsigned shift() const { return m_shift; }
+  unsigned entryCount() const { return m_hash.count_(); }
+  auto entryIter() const { return m_hash.citer(); }
+#endif
+
   template <typename L> void range_(ZmHeapCache *c, L l) {
     auto begin = reinterpret_cast<uintptr_t>(c->begin())>>m_shift;
     auto end = (reinterpret_cast<uintptr_t>(c->end()) - 1)>>m_shift;
@@ -173,6 +179,18 @@ public:
   }
 
 private:
+#ifdef ZmHeap_TEST
+  unsigned configCount() const { return m_configs.count_(); }
+  unsigned lookupCount() const { return m_lookups.count_(); }
+  unsigned statsCount() const { return m_stats.count_(); }
+  auto findLookup(ZuCSpan id, uint32_t size) const {
+    return m_lookups.find(ZuFwdTuple(id, size));
+  }
+  auto findConfig(const ZuID &id, uint8_t vshift, uint16_t partition) const {
+    return m_configs.find(ZuFwdTuple(id, vshift, partition));
+  }
+#endif
+
   static ZmHeapMgr_ *instance() {
     return
       ZmSingleton<ZmHeapMgr_,
