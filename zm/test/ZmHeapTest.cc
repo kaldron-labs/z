@@ -738,7 +738,8 @@ void ZmHeapTest::cleanup()
     auto &s = *active;
     if (phase == Removed) {
       auto lookup = const_cast<ZmHeapLookup *>(static_cast<const ZmHeapLookup *>(ptr));
-      s.ok &= cache->begin() && !cache->lookup() && !entries(*lookup, const_cast<ZmHeapCache *>(cache));
+      s.ok &= cache->begin() && !cache->lookup() &&
+        !entries(*lookup, const_cast<ZmHeapCache *>(cache));
       s.removed = cache;
       ++s.removals;
       // Every remaining registered cache still has complete coverage.

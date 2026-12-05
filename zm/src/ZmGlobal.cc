@@ -80,7 +80,9 @@ retry:
   for (g = ZmGlobal_list[level]; g; g = g->m_next)
     if (g->m_type == type) {
       unlock(); // do not call dtor with lock held
-      // printf("ZmGlobal::add() returning existing instance %s %p\n", g->m_name, g); fflush(stdout);
+      // printf("ZmGlobal::add() returning existing instance %s %p\n",
+      //   g->m_name, g);
+      // fflush(stdout);
       if (ZuUnlikely(c)) delete c;
       return g;
     }

@@ -658,7 +658,8 @@ int main(int argc, char **argv)
 
   i = 20;
 
-  if (verbose) std::cerr << "0 to 19 with 3 duplicates reverse order, deleting every fourth element: ";
+  if (verbose)
+    std::cerr << "0 to 19 with 3 duplicates reverse order, deleting every fourth element: ";
   {
     ZmRef<Z> iz = new Z(i);
     auto iter = tree.iter<ZmRBTreeLess>(iz);

@@ -24,3 +24,4 @@
 - [022 · private ring member prefixes](022_private_ring_prefixes/index.md) · 2026-12-05
 - [023 · ring test singleton accessor](023_ring_test_singleton/index.md) · 2026-12-05
 - [024 · struct field order](024_struct_field_order/index.md) · 2026-12-05
+- [025 · line width](025_line_width/index.md) · 2026-12-05
