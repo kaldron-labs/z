@@ -43,7 +43,7 @@ class App : public Params {
 public:
 
   App(Params params_) : Params{ZuMv(params_)} {
-    ring.init(ZmRingParams{bufsize});
+    m_ring.init(ZmRingParams{bufsize});
   }
   ~App() { }
 
@@ -55,7 +55,7 @@ private:
   void reader();
   void writer();
 
-  Ring		ring;
+  Ring		m_ring;
 };
 
 int main(int argc, char **argv)
@@ -108,14 +108,14 @@ int App<Ring>::main()
 template <typename Ring>
 bool App<Ring>::run()
 {
-  if (ring.open(0) != Zu::OK) {
+  if (m_ring.open(0) != Zu::OK) {
     log_("open failed");
     return false;
   }
 
-  log("address: 0x", ZuBoxPtr(ring.data()).hex(),
-      "  ctrlSize: ", ZuBoxed(ring.ctrlSize()),
-      "  size: ", ZuBoxed(ring.size()),
+  log("address: 0x", ZuBoxPtr(m_ring.data()).hex(),
+      "  ctrlSize: ", ZuBoxed(m_ring.ctrlSize()),
+      "  size: ", ZuBoxed(m_ring.size()),
       "  msgSize: ", ZuBoxed(msgsize));
 
   {
@@ -125,7 +125,7 @@ bool App<Ring>::run()
     w = ZmThread{[this]() { writer(); }};
     if (w) w.join();
     {
-      Ring writer{ring};
+      Ring writer{m_ring};
       writer.open(Ring::Write);
       writer.eof();
       writer.close();
@@ -133,7 +133,7 @@ bool App<Ring>::run()
     if (r) r.join();
   }
 
-  ring.close();
+  m_ring.close();
 
   return true;
 }
@@ -142,7 +142,7 @@ template <typename Ring>
 void App<Ring>::reader()
 {
   log("reader started");
-  Ring reader{ring};
+  Ring reader{m_ring};
   if (reader.open(Ring::Read) != Zu::OK) {
     log_("reader open failed");
     return;
@@ -181,7 +181,7 @@ void App<Ring>::writer()
 {
   unsigned failed = 0;
   log("writer started");
-  Ring writer{ring};
+  Ring writer{m_ring};
   if (writer.open(Ring::Write) != Zu::OK) {
     log_("writer open failed");
     return;

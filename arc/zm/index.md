@@ -21,3 +21,4 @@
 - [018 · naming and test hook findings](018_naming_and_test_hooks/index.md) · 2026-12-04
 - [019 · explicit test captures](019_explicit_test_captures/index.md) · 2026-12-04
 - [020 · identifier length findings](020_identifier_length/index.md) · 2026-12-04
+- [022 · private ring member prefixes](022_private_ring_prefixes/index.md) · 2026-12-05

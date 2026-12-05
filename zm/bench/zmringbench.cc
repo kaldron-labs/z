@@ -60,7 +60,7 @@ class App : public Params {
 public:
 
   App(Params params_) : Params{ZuMv(params_)} {
-    ring.init(ZmRingParams{bufsize}.
+    m_ring.init(ZmRingParams{bufsize}.
 	ll(ll).spin(spin).timeout(timeout).cpuset(cpuset));
   }
   ~App() { }
@@ -73,9 +73,9 @@ private:
   void reader(unsigned);
   void writer(unsigned);
 
-  Ring				ring;
-  ZuTime			start, end;
-  ZmTimeInterval<ZmSpinLock>	readTime, writeTime;
+  Ring				m_ring;
+  ZuTime			m_start, m_end;
+  ZmTimeInterval<ZmSpinLock>	m_readTime, m_writeTime;
 };
 
 int main(int argc, char **argv)
@@ -152,15 +152,15 @@ int App<Ring>::main()
 template <typename Ring>
 void App<Ring>::run()
 {
-  if (ring.open(0) != Zu::OK) {
+  if (m_ring.open(0) != Zu::OK) {
     std::cerr << "open failed\n" << std::flush;
     Zm::exit(1);
   }
 
   std::cerr <<
-    "address: 0x" << ZuBoxPtr(ring.data()).hex() <<
-    "  ctrlSize: " << ZuBoxed(ring.ctrlSize()) <<
-    "  size: " << ZuBoxed(ring.size()) <<
+    "address: 0x" << ZuBoxPtr(m_ring.data()).hex() <<
+    "  ctrlSize: " << ZuBoxed(m_ring.ctrlSize()) <<
+    "  size: " << ZuBoxed(m_ring.size()) <<
     "  msgSize: " << ZuBoxed(sizeof(Msg)) << '\n';
 
   {
@@ -174,7 +174,7 @@ void App<Ring>::run()
     for (unsigned i = 0; i < writers; i++)
       if (w[i]) w[i].join();
     {
-      Ring writer{ring};
+      Ring writer{m_ring};
       writer.open(Ring::Write);
       writer.eof();
       writer.close();
@@ -184,37 +184,37 @@ void App<Ring>::run()
     }
   }
 
-  start = end - start;
+  m_start = m_end - m_start;
 
   {
     ZuCArray<80> s;
-    s << "total time: " << start.interval()
-      << "  avg time: " << (start.as_decimal() / ZuDecimal{count}) << '\n';
+    s << "total time: " << m_start.interval()
+      << "  avg time: " << (m_start.as_decimal() / ZuDecimal{count}) << '\n';
     std::cerr << s;
   }
   {
     ZuCArray<256> s;
-    s << "shift: " << readTime << "\n"
-      << "push:  " << writeTime << "\n";
+    s << "shift: " << m_readTime << "\n"
+      << "push:  " << m_writeTime << "\n";
     std::cerr << s;
   }
 
-  ring.close();
+  m_ring.close();
 }
 
 template <typename Ring>
 void App<Ring>::reader(unsigned i)
 {
   std::cerr << "reader started\n";
-  Ring reader{ring};
+  Ring reader{m_ring};
   if (reader.open(Ring::Read) != Zu::OK) {
     std::cerr << "reader open failed\n";
-    if (!i) end = Zm::now();
+    if (!i) m_end = Zm::now();
     return;
   }
   if (reader.attach() != Zu::OK) {
     std::cerr << "reader attach failed\n";
-    if (!i) end = Zm::now();
+    if (!i) m_end = Zm::now();
     return;
   }
   for (unsigned j = 0, n = count * writers; j < n; j++) {
@@ -226,7 +226,7 @@ void App<Ring>::reader(unsigned i)
       }
       reader.shift2();
       ZuTime readEnd = Zm::now();
-      readTime.add(readEnd -= readStart);
+      m_readTime.add(readEnd -= readStart);
     } else {
       int k = reader.readStatus();
       if (k == Zu::EndOfFile) {
@@ -245,7 +245,7 @@ void App<Ring>::reader(unsigned i)
     }
     if (slow && !!interval) Zm::sleep(interval);
   }
-  if (!i) end = Zm::now();
+  if (!i) m_end = Zm::now();
   reader.detach();
   reader.close();
 }
@@ -255,11 +255,11 @@ void App<Ring>::writer(unsigned i)
 {
   unsigned failed = 0;
   std::cerr << "writer started\n";
-  if (!i) start = Zm::now();
-  Ring writer{ring};
+  if (!i) m_start = Zm::now();
+  Ring writer{m_ring};
   if (writer.open(Ring::Write) != Zu::OK) {
     std::cerr << "writer open failed\n";
-    if (!i) end = Zm::now();
+    if (!i) m_end = Zm::now();
     return;
   }
   for (unsigned j = 0; j < count; j++) {
@@ -276,11 +276,11 @@ void App<Ring>::writer(unsigned i)
       else
 	writer.push2();
       ZuTime writeEnd = Zm::now();
-      writeTime.add(writeEnd -= writeStart);
+      m_writeTime.add(writeEnd -= writeStart);
     } else {
       int k = writer.writeStatus();
       if (k == Zu::EndOfFile) {
-	if (!i) end = Zm::now();
+	if (!i) m_end = Zm::now();
 	std::cerr << "writer EOF\n";
 	break;
       } else if (k == Zu::NotReady) {
