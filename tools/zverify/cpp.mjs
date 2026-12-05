@@ -358,6 +358,30 @@ function inspectAst(context, ast, file, active, tags) {
     return node?.kind === 'FunctionTemplateDecl' ? children(node).find(child => functions.test(child.kind)) : node;
   }
 
+  function localMemberCandidates(expression, caller) {
+    // Clang omits the name and candidates for unresolved implicit member calls.
+    if (!caller?.kind?.startsWith('CXX') || children(expression).length || locations.get(expression)?.macro)
+      return [];
+    const start = position(expression, 'start');
+    const end = position(expression, 'end');
+    if (!start || start.file !== end?.file) return [];
+    const spelling = context.read(start.file).cpp.masked.slice(start.offset, end.end);
+    const match = /^([A-Za-z_]\w*)(?:\s*<[^<>]*>)?$/.exec(spelling);
+    if (!match) return [];
+    const [, name] = match;
+    const parent = declarations.get(caller.id)?.parent;
+    const owner = declarations.get(caller.parentDeclContextId)?.node ??
+      (parent?.kind === 'FunctionTemplateDecl' ? declarations.get(parent.id)?.parent : parent);
+    if (!owner?.completeDefinition || owner.isImplicit ||
+        (!records.test(owner.kind) && owner.kind !== 'ClassTemplatePartialSpecializationDecl')) return [];
+    // A direct method declaration hides base members unless a using-declaration
+    // brings them into scope. Leave that lookup unresolved.
+    const members = children(owner).filter(child => child.name === name ||
+      (child.kind === 'UsingDecl' && child.name?.endsWith(`::${name}`)));
+    const candidates = members.map(templateFunction);
+    return candidates.every(candidate => candidate?.kind === 'CXXMethodDecl') ? candidates : [];
+  }
+
   function dependentMembers(expression, caller) {
     // Clang's JSON omits the qualifier of a dependent static member. Only
     // resolve a template name declared directly in the caller's namespace.
@@ -414,6 +438,7 @@ function inspectAst(context, ast, file, active, tags) {
     let candidates = resolved ? [resolved] : [];
     if (expression?.kind === 'UnresolvedLookupExpr')
       candidates = expression.lookups?.map(lookup => templateFunction(declarations.get(lookup.id)?.node)) ?? [];
+    if (expression?.kind === 'UnresolvedMemberExpr') candidates = localMemberCandidates(expression, caller);
     if (expression?.kind === 'DependentScopeDeclRefExpr') candidates = dependentMembers(expression, caller);
     const targets = [];
     for (const candidate of new Set(candidates)) {
