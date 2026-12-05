@@ -18,6 +18,10 @@ IMPORTANT
 - Think deeply when executing the plan
 - Read `AGENTS.md`, `docs/guidelines.md` and relevant EGM contracts to understand the existing codebase
 - Align with `AGENTS.md` and `docs/guidelines.md`
+- Group related parameters on their own lines where practical when wrapping
+  C++ function, constructor, or template declarations. Start a wrapped template
+  declaration with `template <` on its own line and close `>` after the final
+  parameter group. [Multiline layout](../../docs/style.md#multiline-layout)
 - This is an intentional breaking change: do not retain legacy compatibility
   - propagate API changes to dependent code
 - Re-use existing utilities, implementations, libraries and code modules as needed

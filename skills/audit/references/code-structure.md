@@ -33,6 +33,14 @@
   For a heterogeneous literal collection, use a `constexpr` C-string-pointer
   array and convert each element to a span only at its use boundary.
 
+## Multiline declarations
+
+When a function, constructor, or template parameter list wraps, look for
+logical groups with each group on its own line. A wrapped template list starts
+with `template <` on its own line, indents the groups, and closes `>` after
+the last group. Review brace and constructor initializer placement using the
+[multiline layout examples](../../../docs/style.md#multiline-layout).
+
 ## Bad casting
 - Red Flag: unnecessary casts.
   Problem: casts hide type-system mistakes and make ownership/aliasing harder to audit.

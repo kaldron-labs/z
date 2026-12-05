@@ -168,6 +168,30 @@ test('life cycle and performance evidence stops at uncertain calls and mutation'
   ], result.stderr);
 });
 
+test('extra list nodes are reported on owning objects and their aliases', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaList.cc', [
+    'template <typename T> struct ZmRef {};',
+    'template <typename T> struct Item {};',
+    'template <typename T, typename Options> struct ZmList { struct Iter {}; struct CIter {}; };',
+    'using List = ZmList<ZmRef<Item<int>>, Item<long>>;',
+    'List list;',
+    'const List constList{};',
+    'List::Iter iter;',
+    'using CIter = List::CIter;',
+    'CIter citer;',
+    'List &borrow = list;',
+    'List *pointer = &list;',
+    'ZmList<ZmRef<int> *, Item<long>> refs;',
+    'Item<List> wrapped;'
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.findings.map(({ rule, location }) => [rule, location.line]), [
+    ['extra_container_node', 5], ['extra_container_node', 6]
+  ], report.stderr);
+  assert.deepEqual(report.errors, [], report.stderr);
+});
+
 test('repeated reads require an expression that reads a variable', t => {
   const f = fixture(t);
   f.write('za/src/ZaRepeated.cc', [
@@ -332,4 +356,35 @@ test('callback lifetime follows resolved calls and dependent forwarding without 
     ['escaping_callback_borrow', 'needs_review', 25],
     ['escaping_callback_borrow', 'needs_review', 35]
   ], report.stderr || JSON.stringify(report.findings));
+});
+
+test('dependent calls to local members check how the method uses the callback', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaMember.cc', [
+    'template <typename T> struct Base {',
+    '  template <int N, typename F> void invoke(long, F fn) { static auto saved = fn; }',
+    '};',
+    'template <typename T> struct Tree : Base<T> {',
+    '  template <int N, typename F> auto find(T value, F fn) { return fn(value); }',
+    '  template <int N, typename F> void find(T, F, int);',
+    '  template <int N, typename F> void store(F fn) { static auto saved = fn; }',
+    '  using Base<T>::invoke;',
+    '  template <int N, typename F> void invoke(int, F fn) { fn(); }',
+    '  template <int N> auto immediate(T value, int local) {',
+    '    return find<N>(value, [&local](auto item) { return local + item; });',
+    '  }',
+    '  template <int N> void retained(int local) {',
+    '    store<N>([&local] { return local; });',
+    '  }',
+    '  template <int N> void inherited(T value, int local) {',
+    '    invoke<N>(value, [&local] { return local; });',
+    '  }',
+    '};'
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.findings.map(({ rule, status, location }) => [rule, status, location.line]), [
+    ['escaping_callback_borrow', 'proven', 14],
+    ['escaping_callback_borrow', 'needs_review', 17]
+  ], report.stderr || JSON.stringify(report.findings));
+  assert.deepEqual(report.errors, [], report.stderr);
 });
