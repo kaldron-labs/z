@@ -95,6 +95,20 @@ Bytes record()
 }
 
 struct Resolver {
+  using Ops = Zhttp::DiscoveryResolver;
+  using Host = ZiResolver_::Host;
+  using QueryFn = ZiResolver_::QueryFn;
+  using ResolveFn = ZiResolver_::ResolveFn;
+
+  Host		queryHost;
+  Host		resolveHost;
+  Ops		ops;
+  QueryFn	queryFn;
+  ResolveFn	resolveFn;
+  unsigned	queries = 0;
+  unsigned	resolves = 0;
+  unsigned	cancels = 0;
+
   Resolver() : ops{
     .context = this,
     .query = query_,
@@ -151,24 +165,22 @@ struct Resolver {
     auto fn = ZuMv(resolveFn);
     fn(ZiResolver_::ResolveResult{});
   }
-
-  Zhttp::DiscoveryResolver ops;
-  ZiResolver_::Host	queryHost;
-  ZiResolver_::Host	resolveHost;
-  ZiResolver_::QueryFn	queryFn;
-  ZiResolver_::ResolveFn resolveFn;
-  unsigned		queries = 0;
-  unsigned		resolves = 0;
-  unsigned		cancels = 0;
 };
 
 struct SyncResolver {
-  SyncResolver(bool fail_) : fail{fail_}, ops{
+  using Ops = Zhttp::DiscoveryResolver;
+
+  Ops		ops;
+  unsigned	resolves = 0;
+  unsigned	cancels = 0;
+  bool		fail;
+
+  SyncResolver(bool fail_) : ops{
     .context = this,
     .query = query_,
     .resolve = resolve_,
     .cancel = cancel_
-  } { }
+  }, fail{fail_} { }
 
   static ZmRef<ZiResolver_::Query> query_(
       void *, ZiResolver_::Host, uint16_t, uint16_t,
@@ -189,11 +201,6 @@ struct SyncResolver {
     auto self = static_cast<SyncResolver *>(context);
     if (query) ++self->cancels;
   }
-
-  bool			fail;
-  Zhttp::DiscoveryResolver ops;
-  unsigned		resolves = 0;
-  unsigned		cancels = 0;
 };
 
 void parse()

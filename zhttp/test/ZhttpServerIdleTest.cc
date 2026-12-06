@@ -423,8 +423,9 @@ void idle()
   bool tempOK = temp.init("ZhttpServerIdle");
   ZuCHECK(tempOK, "create temporary directory");
   if (!tempOK) return;
-  ZtString<> cert, key;
-  bool certOK = Zhttp::Test::writeLocalhostCert(temp, cert, key);
+  const auto &cert = temp.certPath;
+  const auto &key = temp.keyPath;
+  bool certOK = Zquic::Test::writeLocalhostCert_(cert, key);
   ZuCHECK(certOK, "create localhost certificate");
   if (!certOK) return;
 
@@ -510,8 +511,9 @@ void activeStop()
   bool tempOK = temp.init("ZhttpServerStop");
   ZuCHECK(tempOK, "create temporary directory");
   if (!tempOK) return;
-  ZtString<> cert, key;
-  bool certOK = Zhttp::Test::writeLocalhostCert(temp, cert, key);
+  const auto &cert = temp.certPath;
+  const auto &key = temp.keyPath;
+  bool certOK = Zquic::Test::writeLocalhostCert_(cert, key);
   ZuCHECK(certOK, "create localhost certificate");
   if (!certOK) return;
 
@@ -769,8 +771,9 @@ void seedSets()
   bool tempOK = temp.init("ZhttpServerSeeds");
   ZuCHECK(tempOK, "create seed fixture directory");
   if (!tempOK) return;
-  ZtString<> cert, key;
-  bool certOK = Zhttp::Test::writeLocalhostCert(temp, cert, key);
+  const auto &cert = temp.certPath;
+  const auto &key = temp.keyPath;
+  bool certOK = Zquic::Test::writeLocalhostCert_(cert, key);
   ZuCHECK(certOK, "create seed fixture certificate");
   if (!certOK) return;
 

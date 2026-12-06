@@ -41,6 +41,8 @@ int pseudo(ZuBSpan name) {
 
 namespace ZhttpMessageHubTest_ {
 
+ZuDerive(String, (ZtString<ZtStringHeapID<"ZhttpMessageHubTest.String">>));
+
 #if defined(ZHTTP_TEST_H1TCP)
 enum { TestPort = ZhttpTestPort::MsgH1TCP };
 #elif defined(ZHTTP_TEST_H1TLS)
@@ -90,17 +92,23 @@ void catalogs()
 }
 
 struct State {
-  ZmSemaphore	listening;
-  ZmSemaphore	response;
-  ZmAtomic<unsigned> errors = 0;
-  ZmAtomic<unsigned> admissions = 0;
-  ZmAtomic<unsigned> statuses = 0;
-  ZmAtomic<unsigned> bodyBytes = 0;
-  ZmAtomic<unsigned> completions = 0;
-  bool channel = false, multiplexed = false;
-  int resultCode = -1;
-  ZtString<> receivedPing, receivedPong;
-  unsigned pingCalls = 0, pongCalls = 0;
+  ZmSemaphore		listening;
+  ZmSemaphore		response;
+  String		receivedPing;
+  String		receivedPong;
+  ZmAtomic<unsigned>	errors = 0;
+  ZmAtomic<unsigned>	admissions = 0;
+  ZmAtomic<unsigned>	statuses = 0;
+  ZmAtomic<unsigned>	bodyBytes = 0;
+  ZmAtomic<unsigned>	completions = 0;
+  int			resultCode = -1;
+  unsigned		pingCalls = 0;
+  unsigned		pongCalls = 0;
+  unsigned		expected = 1;
+  uint16_t		port = 0;
+  bool			channel = false;
+  bool			multiplexed = false;
+
   static int ping(void *ctx, Zhttp::Channel *channel, Zhttp::Input &input) {
     auto &state = *static_cast<State *>(ctx);
     if (!Zhttp::bodyEach(input, [&state](ZuSpan<uint8_t> bytes) {
@@ -123,8 +131,6 @@ struct State {
     }
     return 1;
   }
-  unsigned	expected = 1;
-  uint16_t	port = 0;
 };
 
 template <typename P, typename S = Zhttp::Profiles<P>>
@@ -179,10 +185,10 @@ struct RequestBuilder : public ZmObject, public Zhttp::ReqBuilder {
     }
     l("x-runtime-one", "one");
     l("x-runtime-two", "two");
-    ZtString<> growth;
+    String growth;
     growth.ensure(4096);
     for (unsigned i = 0; i < 4096; ++i) growth << 'x';
-    l(ZtString<>{"x-growth"}, growth);
+    l(String{"x-growth"}, growth);
   }
   template <typename Emit>
   void body(Emit &&emit) {
@@ -214,6 +220,14 @@ struct RequestBuilder : public ZmObject, public Zhttp::ReqBuilder {
 
 template <typename Profile>
 struct ClientParser : public Zhttp::Parser {
+  String	body_;
+  String	xTest;
+  String	xTrailer;
+  State		*shared = nullptr;
+  unsigned	status_ = 0;
+  unsigned	statusCalls = 0;
+  unsigned	seedCalls = 0;
+
   using HdrCatalog = TestHeaders;
   void init(const RequestBuilder<Profile> &request) { shared = request.state; }
   bool enable1xx() const { return true; }
@@ -259,11 +273,6 @@ struct ClientParser : public Zhttp::Parser {
     xTrailer.null();
     status_ = statusCalls = seedCalls = 0;
   }
-  ZtString<> body_, xTest, xTrailer;
-  unsigned status_ = 0;
-  unsigned statusCalls = 0;
-  unsigned seedCalls = 0;
-  State *shared = nullptr;
 };
 
 template <typename Profile>
@@ -337,6 +346,14 @@ using ResponseQ = Zhttp::ResponseQ<ResponseBuilder,
 
 template <typename Profile>
 struct ServerParser : public Zhttp::Parser {
+  String		path;
+  String		body_;
+  State			*state = nullptr;
+  Zhttp::Method::T	method = -1;
+  bool			fixed = false;
+  bool			runtimeOne = false;
+  bool			runtimeTwo = false;
+
   using HdrCatalog = Zhttp::DefltHdrCatalog;
   void init(Server<Profile> &app) { state = app.state; }
   bool operation(Zhttp::Method::T method_, Zhttp::Target &target) {
@@ -384,10 +401,6 @@ struct ServerParser : public Zhttp::Parser {
     body_.null();
     fixed = runtimeOne = runtimeTwo = false;
   }
-  State *state = nullptr;
-  ZtString<> path, body_;
-  Zhttp::Method::T method = -1;
-  bool fixed = false, runtimeOne = false, runtimeTwo = false;
 };
 
 template <typename Profile>

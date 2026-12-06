@@ -39,6 +39,8 @@ using namespace ZuTestUtil;
 
 namespace ZhttpClientCancelTest_ {
 
+ZuDerive(String, (ZtString<ZtStringHeapID<"ZhttpClientCancelTest.String">>));
+
 #ifdef ZHTTP_CLIENT_POOL_TEST
 enum { TestPortBegin = ZhttpTestPort::ClientPool };
 enum { TestPortEnd = ZhttpTestPort::ClientPoolEnd };
@@ -65,6 +67,13 @@ uint64_t zhttpClientAllocated()
 }
 
 struct ResolveCounter {
+  using Ops = Zhttp::DiscoveryResolver;
+
+  Ops		ops;
+  unsigned	queries = 0;
+  unsigned	resolves = 0;
+  unsigned	cancels = 0;
+
   ResolveCounter() : ops{
     .context = this,
     .query = query_,
@@ -89,14 +98,17 @@ struct ResolveCounter {
   static void cancel_(void *context, ZmRef<ZiResolver_::Query> query) {
     if (query) ++static_cast<ResolveCounter *>(context)->cancels;
   }
-
-  Zhttp::DiscoveryResolver ops;
-  unsigned	queries = 0;
-  unsigned	resolves = 0;
-  unsigned	cancels = 0;
 };
 
 struct HoldingResolver {
+  using Ops = Zhttp::DiscoveryResolver;
+  using ResolveFn = ZiResolver_::ResolveFn;
+
+  ZmSemaphore	entered;
+  Ops		ops;
+  ResolveFn	fn;
+  unsigned	cancelled = 0;
+
   HoldingResolver() : ops{
     .context = this,
     .query = query_,
@@ -119,11 +131,6 @@ struct HoldingResolver {
     self->fn = {};
     ++self->cancelled;
   }
-
-  Zhttp::DiscoveryResolver ops;
-  ZiResolver_::ResolveFn fn;
-  ZmSemaphore	entered;
-  unsigned	cancelled = 0;
 };
 
 struct App;
@@ -141,6 +148,21 @@ ZhttpHdrCatalogDerive(ResHeaders, ResHeaderList);
 ZhttpHdrCatalogImpl(ResHeaders)
 
 struct ReqBuilder_ : public ZmObject, public Zhttp::ReqBuilder {
+  using ResultCode = Zhttp::ResultCode::T;
+
+  String		bodyData;
+  Zhttp::URLString	target{"/"};
+  App			*app = nullptr;
+  uint64_t		key_ = 0;
+  unsigned		bodyLength = 0;
+  unsigned		completions = 0;
+  mutable unsigned	inits = 0;
+  mutable unsigned	replayReads = 0;
+  ResultCode		resultCode = Zhttp::ResultCode::OK;
+  Zhttp::Method::T	method = Zhttp::Method::GET;
+  bool			idempotent_ = false;
+  bool			replayable_ = true;
+
   using ContentLength = ZuStringT<"content-length">;
   using HdrCatalog = ReqHeaders;
   Zhttp::BodyPolicy::T bodyPolicy() const {
@@ -202,19 +224,6 @@ struct ReqBuilder_ : public ZmObject, public Zhttp::ReqBuilder {
   bool idempotent(Zhttp::Method::T method_) const {
     return idempotent_ || Zhttp::idempotentMethod(method_);
   }
-
-  App			*app = nullptr;
-  Zhttp::URLString	target{"/"};
-  ZtString<>		bodyData;
-  uint64_t		key_ = 0;
-  unsigned		bodyLength = 0;
-  unsigned		completions = 0;
-  mutable unsigned	inits = 0;
-  mutable unsigned	replayReads = 0;
-  Zhttp::ResultCode::T resultCode = Zhttp::ResultCode::OK;
-  Zhttp::Method::T	method = Zhttp::Method::GET;
-  bool			idempotent_ = false;
-  bool			replayable_ = true;
 };
 
 Zi::Socket listenerAt(uint16_t);
@@ -776,7 +785,7 @@ bool readRequest(Zi::Socket fd, ZuCSpan target, ZuCSpan authority)
   buf.size(RequestReadMax);
   unsigned l = buf.size();
   unsigned length = 0;
-  ZtString<> requestLine, authorityLine;
+  String requestLine, authorityLine;
   requestLine << "GET " << target << " HTTP/1.1\r\n";
   authorityLine << authority << "\r\n";
   while (length < l) {

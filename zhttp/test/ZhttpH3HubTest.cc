@@ -12,6 +12,8 @@
 
 namespace ZhttpH3HubTest_ {
 
+ZuDerive(String, (ZtString<ZtStringHeapID<"ZhttpH3HubTest.String">>));
+
 using ResponseHeaderList = ZhttpHeaders("content-length", "x-test");
 ZhttpHdrCatalogDerive(ResponseHeaders, ResponseHeaderList);
 ZhttpHdrCatalogImpl(ResponseHeaders)
@@ -128,7 +130,7 @@ struct ResponseBuilder :
     if constexpr (Key{}() == "content-length") l(large ? "1024" : "4");
     if constexpr (Key{}() == "x-test") {
       if (!large) return;
-      ZtString<> value;
+      String value;
       for (unsigned i = 0; i < 1024; ++i) value << 'a';
       l(value);
     }
@@ -169,17 +171,34 @@ struct ClientStream {
 struct ClientParser :
   public Zhttp::Parser,
   public Zhttp::H3::Parser<ClientParser, false> {
+  using HdrCatalog = ResponseHeaders;
+  using Dispatch = Zhttp::StreamDispatch<StreamClientLink, ClientStream>;
+
+  String			body_;
+  String			streamBody;
+  Dispatch			dispatch;
+  ClientStream			consumer;
+  uint64_t			length = 0;
+  const Zhttp::CatalogView	*fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+  unsigned			status_ = 0;
+  unsigned			metaLength = 0;
+  unsigned			streamEstablished = 0;
+  unsigned			streamStarts = 0;
+  unsigned			streamEnds = 0;
+  unsigned			streamResets = 0;
+  Zhttp::H3::ParserState::T	complete_ = Zhttp::H3::ParserState::Initial;
+  bool				streamExpected = false;
+  bool				streamNoCopy = true;
+
   const Zhttp::CatalogView &catalog() const { return *fieldCatalog; }
   void header(Zhttp::FieldSection::T section, int id,
       ZuBSpan name, ZuSpan<uint8_t> value) {
     int fixed = id < 0 ? -1 : fieldCatalog->valueMatch(id, value);
     Zhttp::parserHeader(*this, section, id, fixed, name, value);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
 
   using Base = Zhttp::H3::Parser<ClientParser, false>;
-  using HdrCatalog = ResponseHeaders;
 
   ClientParser() : consumer{this} { }
 
@@ -233,22 +252,6 @@ struct ClientParser :
     }
   }
   void complete(Zhttp::H3::ParserState::T state) { complete_ = state; }
-
-  ZtString<>			body_;
-  ZtString<>			streamBody;
-  Zhttp::StreamDispatch<StreamClientLink, ClientStream> dispatch;
-  ClientStream			consumer;
-  uint64_t			length = 0;
-  unsigned			metaLength = 0;
-  unsigned			status_ = 0;
-  unsigned			streamEstablished = 0;
-  unsigned			streamStarts = 0;
-  unsigned			streamEnds = 0;
-  unsigned			streamResets = 0;
-  bool				streamExpected = false;
-  bool				streamNoCopy = true;
-  Zhttp::H3::ParserState::T	complete_ =
-    Zhttp::H3::ParserState::Initial;
 };
 
 template <typename Stream, typename Rx>
@@ -422,17 +425,31 @@ struct ServerStream {
 struct ServerParser :
   public Zhttp::Parser,
   public Zhttp::H3::Parser<ServerParser, true> {
+  using HdrCatalog = Zhttp::DefltHdrCatalog;
+  using Dispatch = Zhttp::StreamDispatch<StreamServerLink, ServerStream>;
+
+  String			path;
+  String			protocol_;
+  String			streamBody;
+  Dispatch			dispatch;
+  ServerStream			consumer;
+  const Zhttp::CatalogView	*fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+  unsigned			streamEstablished = 0;
+  unsigned			streamStarts = 0;
+  unsigned			streamResets = 0;
+  Zhttp::Method::T		method = -1;
+  Zhttp::H3::ParserState::T	complete_ = Zhttp::H3::ParserState::Initial;
+  bool				remoteEnded = false;
+
   const Zhttp::CatalogView &catalog() const { return *fieldCatalog; }
   void header(Zhttp::FieldSection::T section, int id,
       ZuBSpan name, ZuSpan<uint8_t> value) {
     int fixed = id < 0 ? -1 : fieldCatalog->valueMatch(id, value);
     Zhttp::parserHeader(*this, section, id, fixed, name, value);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
 
   using Base = Zhttp::H3::Parser<ServerParser, true>;
-  using HdrCatalog = Zhttp::DefltHdrCatalog;
 
   ServerParser() : consumer{this} { }
 
@@ -473,19 +490,6 @@ struct ServerParser :
     }
   }
   void complete(Zhttp::H3::ParserState::T state) { complete_ = state; }
-
-  ZtString<>			path;
-  ZtString<>			protocol_;
-  ZtString<>			streamBody;
-  Zhttp::StreamDispatch<StreamServerLink, ServerStream> dispatch;
-  ServerStream			consumer;
-  Zhttp::Method::T		method = -1;
-  Zhttp::H3::ParserState::T	complete_ =
-    Zhttp::H3::ParserState::Initial;
-  unsigned			streamEstablished = 0;
-  unsigned			streamStarts = 0;
-  unsigned			streamResets = 0;
-  bool				remoteEnded = false;
 };
 
 template <typename Stream, typename Rx>

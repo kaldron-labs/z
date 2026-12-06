@@ -33,6 +33,8 @@ static void appendBytes(Zhttp::H3::HdrBytes &bytes, ZuBSpan s)
 
 namespace ZhttpQPackDynamicTest_ {
 
+ZuDerive(String, (ZtString<ZtStringHeapID<"ZhttpQPackDynamicTest.String">>));
+
 using StreamAlloc = Zi::IOBufBuiltinAllocator<
   Zi::IOBufType::App, ZiIOBuf, 256, ZiIOBuf_DefltAlign, ZuStringT<"ZhttpQPackDynamicTest.Buf">,
   4096>;
@@ -110,6 +112,14 @@ void testVar()
 }
 
 struct CaptureTxStream : public Zi::TxStream<CaptureTxStream> {
+  using Bytes = Zhttp::H3::HdrBytes;
+
+  Bytes		bytes;
+  ZiIOBuf	*allocated = nullptr;
+  unsigned	ownedBuffers = 0;
+  bool		sendOK = true;
+  bool		original = true;
+
   using Base = Zi::TxStream<CaptureTxStream>;
 
   CaptureTxStream() : Base(4096, 0, 0) { }
@@ -139,41 +149,58 @@ struct CaptureTxStream : public Zi::TxStream<CaptureTxStream> {
     for (unsigned i = 0; i < buf->length; ++i) bytes.push(buf->data()[i]);
     return true;
   }
-
-  Zhttp::H3::HdrBytes	bytes;
-  bool sendOK = true;
-  ZiIOBuf *allocated = nullptr;
-  unsigned ownedBuffers = 0;
-  bool original = true;
 };
 
 struct CaptureEncoder {
+  using Bytes = Zhttp::H3::HdrBytes;
+
+  Bytes		bytes;
+  int		failWrite = -1;
+  unsigned	writes = 0;
+
   bool write(ZuBSpan span) {
     if (failWrite >= 0 && unsigned(failWrite) == writes++) return false;
     appendBytes(bytes, span);
     return true;
   }
-
-  Zhttp::H3::HdrBytes	bytes;
-  int				failWrite = -1;
-  unsigned			writes = 0;
 };
 
 struct BuilderState :
   public Zhttp::Builder,
   public Zhttp::H3::Request<BuilderState> {
+  using HdrCatalog = BuilderHeaders;
+  using Catalog = Zhttp::CatalogView;
+  using TxTable = Zhttp::H3::QPackTxTable;
+
+  TxTable		tx;
+  Zhttp::H3::Params	params;
+  CaptureEncoder	encoder;
+  ZuBSpan		path = "/sample";
+  ZuBSpan		query = "";
+  ZuBSpan		protocol_;
+  ZuBSpan		runtimeName = "server";
+  ZuBSpan		runtimeValue = "zhttp-runtime";
+  uint64_t		id = 1;
+  const Catalog		*fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+  mutable unsigned	policyCalls = 0;
+  unsigned		keyedCalls = 0;
+  unsigned		runtimeProviderCalls = 0;
+  Zhttp::Method::T	method = Zhttp::Method::GET;
+  bool			runtimeHeader = false;
+  bool			runtimeHeader2 = false;
+  bool			customTarget = false;
+  bool			sensitive = false;
+
   void fields(Zhttp::FieldOutput &out) {
     using B = ZuDecay<decltype(*this)>;
     Zhttp::BuilderFields<B> adapter{this, fieldCatalog};
     adapter.fields(out);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
   template <typename Key> void headerOffset(uint64_t, unsigned) { }
   bool streamResponse() const { return false; }
 
   using Base = Zhttp::H3::Request<BuilderState>;
-  using HdrCatalog = BuilderHeaders;
 
   const Zhttp::H3::Params &h3Params() const { return params; }
   Zhttp::H3::QPackTxTable *qpackTx() { return &tx; }
@@ -215,24 +242,6 @@ struct BuilderState :
     if (runtimeHeader) l(runtimeName, runtimeValue);
     if (runtimeHeader2) l("x-runtime-two", "second");
   }
-
-  Zhttp::H3::Params	params;
-  Zhttp::H3::QPackTxTable tx;
-  CaptureEncoder	encoder;
-  uint64_t		id = 1;
-  Zhttp::Method::T	method = Zhttp::Method::GET;
-  ZuBSpan		path = "/sample";
-  ZuBSpan		query = "";
-  ZuBSpan		protocol_;
-  bool			runtimeHeader = false;
-  bool			runtimeHeader2 = false;
-  bool			customTarget = false;
-  bool			sensitive = false;
-  mutable unsigned	policyCalls = 0;
-  unsigned		keyedCalls = 0;
-  unsigned		runtimeProviderCalls = 0;
-  ZuBSpan		runtimeName = "server";
-  ZuBSpan		runtimeValue = "zhttp-runtime";
 };
 
 using ParserHeaderList = ZhttpHeaders("x-test");
@@ -265,17 +274,66 @@ struct StreamConsumer {
 struct ParserStream :
   public Zhttp::Parser,
   public Zhttp::H3::Parser<ParserStream, true> {
+  using HdrCatalog = ParserHeaders;
+  using Dispatch = Zhttp::StreamDispatch<AppLink, StreamConsumer>;
+
+  Zhttp::H3::QPackRxTable	qpackRxTable;
+  Zhttp::H3::Params		params;
+  RxStream			rx;
+  String			path;
+  String			protocol_;
+  String			xTest;
+  String			runtimeName;
+  String			runtimeValue;
+  String			bodyData;
+  String			streamBody;
+  Dispatch			dispatch;
+  StreamConsumer		consumer;
+  uint64_t			retired = 0;
+  int64_t			contentLen = -1;
+  uint64_t			bodyLength = 0;
+  uint64_t			streamError = 0;
+  const Zhttp::CatalogView	*fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+  unsigned			callbackOrder = 0;
+  unsigned			operationOrder = 0;
+  unsigned			headerOrder = 0;
+  unsigned			bodyOrder = 0;
+  unsigned			reschedules = 0;
+  unsigned			xTestCalls = 0;
+  unsigned			xTestLen = 0;
+  unsigned			runtimeCalls = 0;
+  unsigned			contentLenCalls = 0;
+  unsigned			bodyCalls = 0;
+  unsigned			headerCalls = 0;
+  unsigned			streamStarts = 0;
+  unsigned			streamEnds = 0;
+  unsigned			streamResets = 0;
+  unsigned			completeCalls = 0;
+  Zhttp::Method::T		method = -1;
+  Zhttp::BodyType::T		bodyType = Zhttp::BodyType::None;
+  Zhttp::FieldSection::T	headerSection = Zhttp::FieldSection::Invalid;
+  Zhttp::H3::ParserState::T	completeState = Zhttp::H3::ParserState::Initial;
+  AppLink			link;
+  bool				partialBody = false;
+  bool				rejectBody = false;
+  bool				rejectOperation = false;
+  bool				bodyNoCopy = true;
+  bool				fin = false;
+  bool				reset_ = false;
+  bool				stop_ = false;
+  bool				acceptStream = false;
+  bool				partialStream = false;
+  bool				streamNoCopy = true;
+
   const Zhttp::CatalogView &catalog() const { return *fieldCatalog; }
   void header(Zhttp::FieldSection::T section, int id,
       ZuBSpan name, ZuSpan<uint8_t> value) {
     int fixed = id < 0 ? -1 : fieldCatalog->valueMatch(id, value);
     Zhttp::parserHeader(*this, section, id, fixed, name, value);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
 
   using Base = Zhttp::H3::Parser<ParserStream, true>;
-  using HdrCatalog = ParserHeaders;
 
   ParserStream() : Base{1024}, consumer{this} {
     dispatch.init(link, consumer);
@@ -393,79 +451,13 @@ struct ParserStream :
     completeState = state_;
     ++completeCalls;
   }
-
-  RxStream			rx;
-  Zhttp::H3::QPackRxTable	qpackRxTable;
-  Zhttp::H3::Params		params;
-  Zhttp::StreamDispatch<AppLink, StreamConsumer> dispatch;
-  StreamConsumer		consumer;
-  AppLink			link;
-  Zhttp::Method::T		method = -1;
-  unsigned			callbackOrder = 0;
-  unsigned			operationOrder = 0;
-  unsigned			headerOrder = 0;
-  unsigned			bodyOrder = 0;
-  uint64_t			retired = 0;
-  unsigned			reschedules = 0;
-  ZtString<>			path;
-  ZtString<>			xTest;
-  unsigned			xTestCalls = 0;
-  unsigned			xTestLen = 0;
-  unsigned			runtimeCalls = 0;
-  int64_t			contentLen = -1;
-  unsigned			contentLenCalls = 0;
-  unsigned			bodyCalls = 0;
-  unsigned			headerCalls = 0;
-  uint64_t			bodyLength = 0;
-  Zhttp::BodyType::T		bodyType = Zhttp::BodyType::None;
-  Zhttp::FieldSection::T	headerSection = Zhttp::FieldSection::Invalid;
-  unsigned			streamStarts = 0;
-  unsigned			streamEnds = 0;
-  unsigned			streamResets = 0;
-  unsigned			completeCalls = 0;
-  bool				partialBody = false;
-  bool				rejectBody = false;
-  bool				rejectOperation = false;
-  bool				bodyNoCopy = true;
-  bool				fin = false;
-  bool				reset_ = false;
-  bool				stop_ = false;
-  bool				acceptStream = false;
-  bool				partialStream = false;
-  bool				streamNoCopy = true;
-  Zhttp::H3::ParserState::T	completeState =
-    Zhttp::H3::ParserState::Initial;
-  ZtString<>			protocol_;
-  ZtString<>			bodyData;
-  ZtString<>			streamBody;
-  uint64_t			streamError = 0;
-  ZtString<>			runtimeName;
-  ZtString<>			runtimeValue;
 };
 
 struct ResponseParserStream :
   public Zhttp::Parser,
   public Zhttp::H3::Parser<ResponseParserStream, false> {
-  const Zhttp::CatalogView &catalog() const { return *fieldCatalog; }
-  void header(Zhttp::FieldSection::T section, int id,
-      ZuBSpan name, ZuSpan<uint8_t> value) {
-    int fixed = id < 0 ? -1 : fieldCatalog->valueMatch(id, value);
-    Zhttp::parserHeader(*this, section, id, fixed, name, value);
-  }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
-
-  using Base =
-    Zhttp::H3::Parser<ResponseParserStream, false>;
   using HdrCatalog = ParserHeaders;
 
-  ResponseParserStream() : Base{1024} { }
-  RxStream &rxStream() { return rx; }
-  bool retireRx(uint64_t length) { retired += length; return true; }
-  void rescheduleDequeue() { }
-  bool resetReceived() const { return false; }
-  bool stopReceived() const { return false; }
-  bool finReceived() const { return fin; }
   Zhttp::H3::QPackRxTable *qpackRx() { return &qpackRxTable; }
   const Zhttp::H3::Params &h3Params() const { return params; }
   bool enable1xx() const { return informational; }
@@ -498,11 +490,15 @@ struct ResponseParserStream :
     ++completeCalls;
   }
 
-  RxStream			rx;
   Zhttp::H3::QPackRxTable	qpackRxTable;
   Zhttp::H3::Params		params;
+  RxStream			rx;
+  String			xTest;
+  String			bodyData;
   uint64_t			retired = 0;
   uint64_t			contentLen = 0;
+  const Zhttp::CatalogView	*fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
   unsigned			status_ = 0;
   unsigned			statusCalls = 0;
   unsigned			callbackOrder = 0;
@@ -510,12 +506,27 @@ struct ResponseParserStream :
   unsigned			headerOrder = 0;
   unsigned			bodyOrder = 0;
   unsigned			completeCalls = 0;
+  Zhttp::H3::ParserState::T	completeState = Zhttp::H3::ParserState::Initial;
   bool				fin = false;
   bool				informational = false;
-  Zhttp::H3::ParserState::T	completeState =
-    Zhttp::H3::ParserState::Initial;
-  ZtString<>			xTest;
-  ZtString<>			bodyData;
+
+  const Zhttp::CatalogView &catalog() const { return *fieldCatalog; }
+  void header(Zhttp::FieldSection::T section, int id,
+      ZuBSpan name, ZuSpan<uint8_t> value) {
+    int fixed = id < 0 ? -1 : fieldCatalog->valueMatch(id, value);
+    Zhttp::parserHeader(*this, section, id, fixed, name, value);
+  }
+
+  using Base =
+    Zhttp::H3::Parser<ResponseParserStream, false>;
+
+  ResponseParserStream() : Base{1024} { }
+  RxStream &rxStream() { return rx; }
+  bool retireRx(uint64_t length) { retired += length; return true; }
+  void rescheduleDequeue() { }
+  bool resetReceived() const { return false; }
+  bool stopReceived() const { return false; }
+  bool finReceived() const { return fin; }
 };
 
 template <typename Stream, typename Rx>
@@ -559,8 +570,8 @@ struct CxnStream :
     rx.push(rxBuf(ZuBSpan{bytes}));
   }
 
-  RxStream			rx;
   Zhttp::H3::QPackTxTable	qpackTxTable;
+  RxStream			rx;
   uint64_t			retired = 0;
   unsigned			reschedules = 0;
   unsigned			settings = 0;
@@ -1030,7 +1041,7 @@ static Zhttp::H3::HdrBytes messageHeaders(uint64_t length)
     {":path", "/body"},
     {"content-length", {}}
   };
-  ZtString<> length_;
+  String length_;
   length_ << length;
   headers[4].value = length_;
   Zhttp::H3::HdrBytes frame;
@@ -1435,10 +1446,12 @@ static void putLiteralField(
 }
 
 struct EncoderStream : Zhttp::H3::CxnParser<EncoderStream> {
-  RxStream rx;
-  Zhttp::H3::QPackRxTable table;
-  uint64_t retired = 0;
-  unsigned reschedules = 0;
+  using RxTable = Zhttp::H3::QPackRxTable;
+
+  RxTable	table;
+  RxStream	rx;
+  uint64_t	retired = 0;
+  unsigned	reschedules = 0;
 
   RxStream &rxStream() { return rx; }
   bool retireRx(uint64_t length) { retired += length; return true; }
@@ -1453,7 +1466,7 @@ void testCxnQPackCredit()
   ZuTestScope(testCxnQPackCredit);
   EncoderStream stream;
   ZuCHECK(stream.table.init(4096), "initialize receive table");
-  ZtString<> value;
+  String value;
   for (unsigned i = 0; i < 1024; ++i) value << 'a';
   Zhttp::H3::HdrBytes wire, insn;
   Zhttp::H3::putVar(wire, 0x02);
@@ -1552,7 +1565,7 @@ void testCxnControlCredit()
 void testParserMetaCredit()
 {
   ZuTestScope(testParserMetaCredit);
-  ZtString<> value;
+  String value;
   for (unsigned i = 0; i < 1024; ++i) value << 'a';
   Zhttp::H3::HdrBytes payload;
   payload.push(0);
@@ -1620,7 +1633,7 @@ void parserHeaderScratchLimits()
 {
   ZuTestScope(parserHeaderScratchLimits);
 
-  ZtString<> longValue;
+  String longValue;
   for (unsigned i = 0; i < 66000; ++i) longValue << 'a';
   {
     ParserStream parser;
@@ -1654,7 +1667,7 @@ void parserHeaderScratchLimits()
   {
     ParserStream parser;
     parser.params.maxHeaderListSize(4096);
-    ZtString<> longName;
+    String longName;
     longName << "x-long-";
     for (unsigned i = 0; i < 300; ++i) longName << 'a';
     Zhttp::H3::HdrBytes payload;

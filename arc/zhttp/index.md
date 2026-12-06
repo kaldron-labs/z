@@ -30,3 +30,4 @@
 - [027 · qir results tracking](027_qir_results_tracking/index.md) · 2026-11-09
 - [028 · move zhttp tests to itest](028_move_zhttp_tests_to_itest/index.md) · 2026-11-19
 - [029 · type erasure](029_type_erasure/index.md)
+- [030 · test fixture declarations](030_test_fixture_declarations/index.md) · 2026-12-06

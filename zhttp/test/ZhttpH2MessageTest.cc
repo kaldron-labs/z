@@ -18,6 +18,8 @@ using namespace ZuTestUtil;
 
 namespace ZhttpH2MessageTest_ {
 
+ZuDerive(String, (ZtString<ZtStringHeapID<"ZhttpH2MessageTest.String">>));
+
 using TestHeaderList = ZhttpHeaders("x-test");
 ZhttpHdrCatalogDerive(TestHeaders, TestHeaderList);
 ZhttpHdrCatalogImpl(TestHeaders)
@@ -59,18 +61,40 @@ bool data(Parser &parser, ZuBSpan payload, bool endStream = false)
 struct Parsed :
   public Zhttp::Parser,
   public SyntheticParser<Zhttp::H2::Parser<Parsed, true>> {
+  using HdrCatalog = TestHeaders;
+
+  String			path;
+  String			host;
+  String			xTest;
+  String			body_;
+  uint64_t			contentLength_ = 0;
+  uint64_t			bodyLength = 0;
+  const Zhttp::CatalogView	*fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+  unsigned			status_ = 0;
+  unsigned			statusCalls = 0;
+  unsigned			bodyInfoCalls = 0;
+  unsigned			callbackOrder = 0;
+  unsigned			operationOrder = 0;
+  unsigned			headerOrder = 0;
+  unsigned			bodyOrder = 0;
+  unsigned			completeCalls = 0;
+  Zhttp::Method::T		method = -1;
+  Zhttp::BodyType::T		bodyType = Zhttp::BodyType::None;
+  Zhttp::FieldSection::T	headerSection = Zhttp::FieldSection::Invalid;
+  Zhttp::H2::ParserState::T	completeState = Zhttp::H2::ParserState::Initial;
+  bool				partial = false;
+  bool				noCopy = true;
+
   const Zhttp::CatalogView &catalog() const { return *fieldCatalog; }
   void header(Zhttp::FieldSection::T section, int id,
       ZuBSpan name, ZuSpan<uint8_t> value) {
     int fixed = id < 0 ? -1 : fieldCatalog->valueMatch(id, value);
     Zhttp::parserHeader(*this, section, id, fixed, name, value);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
 
   using Base = SyntheticParser<Zhttp::H2::Parser<Parsed, true>>;
   using Base::reset;
-  using HdrCatalog = TestHeaders;
 
   Parsed() : Base{1024} { }
 
@@ -126,45 +150,41 @@ struct Parsed :
     completeState = state;
     ++completeCalls;
   }
-
-  Zhttp::Method::T method = -1;
-  unsigned status_ = 0;
-  unsigned statusCalls = 0;
-  uint64_t contentLength_ = 0;
-  uint64_t bodyLength = 0;
-  Zhttp::BodyType::T bodyType = Zhttp::BodyType::None;
-  Zhttp::FieldSection::T headerSection = Zhttp::FieldSection::Invalid;
-  unsigned bodyInfoCalls = 0;
-  unsigned callbackOrder = 0;
-  unsigned operationOrder = 0;
-  unsigned headerOrder = 0;
-  unsigned bodyOrder = 0;
-  unsigned completeCalls = 0;
-  Zhttp::H2::ParserState::T completeState =
-    Zhttp::H2::ParserState::Initial;
-  ZtString<> path;
-  ZtString<> host;
-  ZtString<> xTest;
-  ZtString<> body_;
-  bool partial = false;
-  bool noCopy = true;
 };
 
 struct Response :
   public Zhttp::Parser,
   public SyntheticParser<Zhttp::H2::Parser<Response, false>> {
+  using HdrCatalog = TestHeaders;
+
+  String			xTest;
+  String			body_;
+  uint64_t			contentLength_ = 0;
+  uint64_t			bodyLength = 0;
+  const Zhttp::CatalogView	*fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+  unsigned			status_ = 0;
+  unsigned			statusCalls = 0;
+  unsigned			bodyInfoCalls = 0;
+  unsigned			callbackOrder = 0;
+  unsigned			statusOrder = 0;
+  unsigned			headerOrder = 0;
+  unsigned			bodyOrder = 0;
+  unsigned			completeCalls = 0;
+  Zhttp::BodyType::T		bodyType = Zhttp::BodyType::None;
+  Zhttp::FieldSection::T	headerSection = Zhttp::FieldSection::Invalid;
+  Zhttp::H2::ParserState::T	completeState = Zhttp::H2::ParserState::Initial;
+  bool				informational = false;
+
   const Zhttp::CatalogView &catalog() const { return *fieldCatalog; }
   void header(Zhttp::FieldSection::T section, int id,
       ZuBSpan name, ZuSpan<uint8_t> value) {
     int fixed = id < 0 ? -1 : fieldCatalog->valueMatch(id, value);
     Zhttp::parserHeader(*this, section, id, fixed, name, value);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
 
   using Base = SyntheticParser<Zhttp::H2::Parser<Response, false>>;
   using Base::reset;
-  using HdrCatalog = TestHeaders;
 
   Response() : Base{1024} { }
 
@@ -200,43 +220,34 @@ struct Response :
     completeState = state;
     ++completeCalls;
   }
-
-  unsigned status_ = 0;
-  unsigned statusCalls = 0;
-  uint64_t contentLength_ = 0;
-  uint64_t bodyLength = 0;
-  Zhttp::BodyType::T bodyType = Zhttp::BodyType::None;
-  Zhttp::FieldSection::T headerSection = Zhttp::FieldSection::Invalid;
-  unsigned bodyInfoCalls = 0;
-  unsigned callbackOrder = 0;
-  unsigned statusOrder = 0;
-  unsigned headerOrder = 0;
-  unsigned bodyOrder = 0;
-  unsigned completeCalls = 0;
-  Zhttp::H2::ParserState::T completeState =
-    Zhttp::H2::ParserState::Initial;
-  ZtString<> xTest;
-  ZtString<> body_;
-  bool informational = false;
 };
 
 struct RejectingRequest :
   public Zhttp::Parser,
   public SyntheticParser<
     Zhttp::H2::Parser<RejectingRequest, true>> {
+  using HdrCatalog = Zhttp::DefltHdrCatalog;
+  using Catalog = Zhttp::CatalogView;
+  using Completion = Zhttp::H2::ParserState::T;
+
+  const Catalog	*fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+  unsigned	operations = 0;
+  unsigned	bodies = 0;
+  unsigned	completions = 0;
+  Completion	completeState = Zhttp::H2::ParserState::Initial;
+  bool		rejectOperation = false;
+
   const Zhttp::CatalogView &catalog() const { return *fieldCatalog; }
   void header(Zhttp::FieldSection::T section, int id,
       ZuBSpan name, ZuSpan<uint8_t> value) {
     int fixed = id < 0 ? -1 : fieldCatalog->valueMatch(id, value);
     Zhttp::parserHeader(*this, section, id, fixed, name, value);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
 
   using Base = SyntheticParser<
     Zhttp::H2::Parser<RejectingRequest, true>>;
   using Base::reset;
-  using HdrCatalog = Zhttp::DefltHdrCatalog;
 
   RejectingRequest() : Base{1024} { }
 
@@ -250,19 +261,12 @@ struct RejectingRequest :
     completeState = state;
     ++completions;
   }
-
-  unsigned operations = 0;
-  unsigned bodies = 0;
-  unsigned completions = 0;
-  bool rejectOperation = false;
-  Zhttp::H2::ParserState::T completeState =
-    Zhttp::H2::ParserState::Initial;
 };
 
 struct CapturedField {
-  ZtString<> name;
-  ZtString<> value;
-  bool never = false;
+  String	name;
+  String	value;
+  bool		never = false;
 };
 using CapturedFields =
   ZtArray<CapturedField,
@@ -276,6 +280,15 @@ struct CustomTarget {
 };
 
 struct CaptureStream {
+  CapturedFields	fields;
+  unsigned		beginCalls = 0;
+  unsigned		endHeadersCalls = 0;
+  unsigned		endCalls = 0;
+  unsigned		flushCalls = 0;
+  bool			endStream = false;
+  bool			beginEndStream = false;
+  bool			extended = true;
+
   struct HeaderBytes : public Zhttp::H2::HPackBytes {
     explicit HeaderBytes(CaptureStream &) { }
   };
@@ -290,14 +303,14 @@ struct CaptureStream {
   template <typename V>
   void field(ZuBSpan name, V &&value, bool never = false) {
     auto field_ = new (fields.push()) CapturedField{
-      .name = ZtString<>{name}, .never = never
+      .name = String{name}, .never = never
     };
     field_->value << ZuFwd<V>(value);
   }
   void field(
     ZuBSpan name, ZuBSpan value1, char separator, ZuBSpan value2) {
     auto field_ = new (fields.push()) CapturedField{
-      .name = ZtString<>{name}
+      .name = String{name}
     };
     field_->value << value1 << separator << value2;
   }
@@ -317,15 +330,6 @@ struct CaptureStream {
   CaptureStream &body() { return *this; }
   void end() { endStream = true; ++endCalls; }
   bool flush() { ++flushCalls; return true; }
-
-  CapturedFields fields;
-  unsigned beginCalls = 0;
-  unsigned endHeadersCalls = 0;
-  unsigned endCalls = 0;
-  unsigned flushCalls = 0;
-  bool endStream = false;
-  bool beginEndStream = false;
-  bool extended = true;
 };
 
 struct BuildOps : public Zhttp::Builder {
@@ -448,19 +452,35 @@ struct StreamResponse :
   public Zhttp::Parser,
   public SyntheticParser<
     Zhttp::H2::Parser<StreamResponse, false>> {
+  using HdrCatalog = Zhttp::DefltHdrCatalog;
+  using Catalog = Zhttp::CatalogView;
+  using Dispatch = Zhttp::StreamDispatch<AppLink, StreamConsumer>;
+
+  String		data_;
+  Dispatch		dispatch;
+  StreamConsumer	consumer;
+  const Catalog		*fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+  unsigned		status_ = 0;
+  unsigned		established = 0;
+  unsigned		remoteEnds = 0;
+  unsigned		resets = 0;
+  unsigned		completions = 0;
+  unsigned		starts = 0;
+  AppLink		link;
+  bool			noCopy = true;
+  bool			partial = false;
+
   const Zhttp::CatalogView &catalog() const { return *fieldCatalog; }
   void header(Zhttp::FieldSection::T section, int id,
       ZuBSpan name, ZuSpan<uint8_t> value) {
     int fixed = id < 0 ? -1 : fieldCatalog->valueMatch(id, value);
     Zhttp::parserHeader(*this, section, id, fixed, name, value);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
 
   using Base = SyntheticParser<
     Zhttp::H2::Parser<StreamResponse, false>>;
   using Base::reset;
-  using HdrCatalog = Zhttp::DefltHdrCatalog;
 
   StreamResponse() : Base{1}, consumer{this} {
     dispatch.init(link, consumer);
@@ -507,19 +527,6 @@ struct StreamResponse :
     }
   }
   void complete(Zhttp::H2::ParserState::T) { ++completions; }
-
-  ZtString<>	data_;
-  Zhttp::StreamDispatch<AppLink, StreamConsumer> dispatch;
-  StreamConsumer consumer;
-  unsigned	status_ = 0;
-  unsigned	established = 0;
-  unsigned	remoteEnds = 0;
-  unsigned	resets = 0;
-  unsigned	completions = 0;
-  unsigned	starts = 0;
-  bool		noCopy = true;
-  bool		partial = false;
-  AppLink	link;
 };
 
 template <typename Stream, typename Rx>
@@ -903,7 +910,7 @@ struct FinalProvider : public Zhttp::Builder {
     ++calls;
     l(name, CountedPrint{&prints, value});
   }
-  ZtString<> name = "x-done", value = "owned";
+  String name = "x-done", value = "owned";
   unsigned calls = 0, prints = 0;
 };
 

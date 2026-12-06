@@ -14,7 +14,8 @@ using namespace ZuTestUtil;
 static void boundary()
 {
   ZuTestScope(boundary);
-  ZtString<> cmd;
+  ZuDerive(Command, (ZtString<ZtStringHeapID<"ZhttpBoundaryTest.Command">>));
+  Command cmd;
   cmd << "sh \"" << ZHTTP_TEST_SRCDIR << "/ZhttpBoundaryFixture.sh\" \"" <<
     ZHTTP_UTIL_SRCDIR << "\" \"" << ZHTTP_LIB_SRCDIR << '"';
   ZuCHECK(!::system(cmd.data()), "zhttp utility boundary violation");

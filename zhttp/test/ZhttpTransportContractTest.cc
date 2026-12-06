@@ -44,7 +44,9 @@ namespace ZhttpContractTCP_ {
 
 struct DrainApp {
   using Task = ZmFn<void(), ZmFnHeapID<"Zhttp.Test.DrainTask">>;
-  ZtArray<Task, ZtArrayHeapID<"Zhttp.Test.DrainTasks">> posts;
+  using Tasks = ZtArray<Task, ZtArrayHeapID<"Zhttp.Test.DrainTasks">>;
+
+  Tasks	posts;
 
   DrainApp *mx() { return this; }
   unsigned rxThread() const { return 0; }
@@ -112,9 +114,10 @@ void drainBatches()
 }
 
 struct CleanupApp {
-  ZiMultiplex *multiplex;
-  ZmAtomic<unsigned> destroyed = 0, notified = 0;
-  ZmSemaphore done;
+  ZmSemaphore		done;
+  ZiMultiplex		*multiplex;
+  ZmAtomic<unsigned>	destroyed = 0;
+  ZmAtomic<unsigned>	notified = 0;
 
   ZiMultiplex *mx() { return multiplex; }
   unsigned rxThread() const { return 3; }
@@ -155,7 +158,7 @@ void cleanupDrain()
   ZuTestScopeRT(cleanupDrain);
   ZiMultiplex mx{ZiMxParams{}.scheduler([](auto &params) { params.nThreads(4); })
     .rxThread(1).txThread(2)};
-  CleanupApp app{&mx};
+  CleanupApp app{.multiplex = &mx};
   bool started = mx.start();
   ZuCheckRT(started);
   if (!started) return;
@@ -194,6 +197,11 @@ void cleanupDrain()
 }
 
 struct Tx : ZiTxStream<Tx> {
+  ZuDerive(Wire, (ZtString<ZtStringHeapID<"Zhttp.Contract.TCPWire">>));
+
+  Wire	wire;
+  bool	reject = false;
+
   Tx() : ZiTxStream<Tx>{128, 0, 0} { }
   ZmRef<ZiIOBuf> allocBuf_(unsigned) {
     ZmRef<ZiIOBuf> buffer = ZhttpTest::Allocator<Zhttp::BodyBufAlloc>::get()->allocBuf();
@@ -211,8 +219,6 @@ struct Tx : ZiTxStream<Tx> {
     wire << buffer->cspan();
     return true;
   }
-  ZtString<> wire;
-  bool reject = false;
 };
 const Zhttp::WriterOps &writerOps() {
   static constexpr Zhttp::WriterOps ops{
@@ -313,6 +319,8 @@ void parser() {
 using namespace ZuTestUtil;
 
 namespace ZhttpTransportContractTest_ {
+
+ZuDerive(BodyData, (ZtString<ZtStringHeapID<"Zhttp.Contract.BodyData">>));
 
 using TCP = Zhttp::Transport_::Traits<Zhttp::TCP>;
 using TLS = Zhttp::Transport_::Traits<Zhttp::TLS>;
@@ -552,6 +560,14 @@ struct AppLink {
 };
 
 struct StreamConsumer {
+  ZuDerive(Data, (ZtString<ZtStringHeapID<"Zhttp.Contract.StreamData">>));
+
+  Data		data;
+  unsigned	calls = 0;
+  unsigned	peerEnds = 0;
+  unsigned	errors = 0;
+  int		result = 1;
+
   template <typename Stream, typename Rx>
   int process(Stream, Rx &rx) {
     ++calls;
@@ -563,12 +579,6 @@ struct StreamConsumer {
   void peerEnd(Stream) { ++peerEnds; }
   template <typename Stream>
   void error(Stream) { ++errors; }
-
-  ZtString<ZtStringHeapID<"Zhttp.Contract.StreamData">> data;
-  unsigned	calls = 0;
-  unsigned	peerEnds = 0;
-  unsigned	errors = 0;
-  int		result = 1;
 };
 
 using AppStream = Zhttp::Stream<AppLink>;
@@ -577,6 +587,13 @@ ZuAssert(sizeof(AppStream) == sizeof(void *));
 ZuAssert(sizeof(Dispatch) == sizeof(void *) * 2);
 
 struct TxLink {
+  ZuDerive(Wire, (ZtString<ZtStringHeapID<"Zhttp.Contract.Wire">>));
+
+  Wire		wire;
+  unsigned	finishes = 0;
+  unsigned	sends = 0;
+  unsigned	rejectAt = 0;
+
   struct Stream : public ZiTxStream<Stream> {
     using Base = ZiTxStream<Stream>;
 
@@ -611,11 +628,6 @@ struct TxLink {
   auto transmit(auto &) { return Stream{*this}; }
   auto transmit_(auto &) { return Stream{*this}; }
   void finish() { ++finishes; }
-
-  ZtString<ZtStringHeapID<"Zhttp.Contract.Wire">> wire;
-  unsigned	finishes = 0;
-  unsigned	sends = 0;
-  unsigned	rejectAt = 0;
 };
 
 struct ContractMessage { enum { ID = Zhttp::Version::H1 }; };
@@ -637,6 +649,16 @@ struct ContractBody {
 };
 
 struct ContractBuilder {
+  using Outcome = Zhttp::WriteOutcome::T;
+
+  uint64_t	produced = 0;
+  unsigned	emissions = 1;
+  unsigned	writerCalls = 0;
+  unsigned	beginCalls = 0;
+  unsigned	finishCalls = 0;
+  Outcome	outcome = Zhttp::WriteOutcome::End;
+  bool		writeByte = true;
+
   template <typename Emit>
   void emitBody(Emit &&emit) {
     for (unsigned i = 0; i < emissions; ++i)
@@ -657,14 +679,6 @@ struct ContractBuilder {
   template <typename Tx_>
   void finish(Tx_ &) { ++finishCalls; }
   ContractBuilder &appBuilder() { return *this; }
-
-  uint64_t	produced = 0;
-  unsigned	emissions = 1;
-  unsigned	writerCalls = 0;
-  unsigned	beginCalls = 0;
-  unsigned	finishCalls = 0;
-  Zhttp::WriteOutcome::T outcome = Zhttp::WriteOutcome::End;
-  bool		writeByte = true;
 };
 
 struct ContractOps {
@@ -1580,7 +1594,7 @@ void testBodyRx()
   Zhttp::BodyRx body{5};
   unsigned calls = 0;
   unsigned remaining = 5;
-  ZtString<> gathered;
+  BodyData gathered;
   auto consume = [&calls, &remaining, &gathered](auto &rx) {
     ++calls;
     (void)rx.consume(
@@ -1626,7 +1640,7 @@ void testBodyRx()
   body.reset();
   body.push(buf("ab"), [](auto &) { });
   body.push(buf("cd"), [](auto &) { });
-  ZtString<> eager;
+  BodyData eager;
   ZuCHECK(Zhttp::bodyEach(body.rx(),
       [&eager](ZuSpan<uint8_t> span) { eager << span; }) &&
       eager == "abcd" && !body.rx(),

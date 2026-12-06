@@ -19,6 +19,8 @@ using namespace ZuTestUtil;
 
 namespace {
 
+ZuDerive(String, (ZtString<ZtStringHeapID<"ZhttpH2FrameTest.String">>));
+
 using Bytes =
   ZtArray<uint8_t, ZtArrayHeapID<"Zhttp.H2FrameTest.Bytes">>;
 
@@ -42,6 +44,43 @@ void frame(
 }
 
 struct Cxn : public Zhttp::H2::Connection<Cxn> {
+  using HPackDecoder = Zhttp::H2::HPackDecoder;
+
+  HPackDecoder		hpack;
+  String		headers;
+  String		data;
+  String		ping;
+  String		lastName;
+  String		lastValue_;
+  Zhttp::H2::Error::T	firstError = Zhttp::H2::Error::NoError;
+  Zhttp::H2::Error::T	resetError = Zhttp::H2::Error::NoError;
+  Zhttp::H2::Error::T	goawayError = Zhttp::H2::Error::NoError;
+  uint32_t		headerStream = 0;
+  uint32_t		dataStream = 0;
+  uint32_t		dataFrameLength = 0;
+  unsigned		dataPrefix = 0;
+  unsigned		dataPad = 0;
+  uint32_t		lastValue = 0;
+  uint32_t		resetStream = 0;
+  uint32_t		windowStream = 0;
+  uint32_t		window = 0;
+  uint32_t		goawayStream = 0;
+  unsigned		errorCalls = 0;
+  unsigned		settingCalls = 0;
+  unsigned		settingsCalls = 0;
+  unsigned		settingsAckCalls = 0;
+  unsigned		headersEndCalls = 0;
+  unsigned		dataEndCalls = 0;
+  unsigned		pingCalls = 0;
+  unsigned		pingAckCalls = 0;
+  unsigned		fieldCalls = 0;
+  uint16_t		lastSetting = 0;
+  bool			headerEndStream = false;
+  bool			dataEndStream = false;
+  bool			dataAllowed = true;
+  bool			decodeHPack = false;
+  bool			hpackFailed = false;
+
   void h2Error(Zhttp::H2::Error::T value) {
     if (!errorCalls++) firstError = value;
   }
@@ -107,41 +146,6 @@ struct Cxn : public Zhttp::H2::Connection<Cxn> {
     goawayStream = stream;
     goawayError = value;
   }
-
-  ZtString<>		headers;
-  ZtString<>		data;
-  ZtString<>		ping;
-  ZtString<>		lastName;
-  ZtString<>		lastValue_;
-  Zhttp::H2::HPackDecoder hpack;
-  Zhttp::H2::Error::T	firstError = Zhttp::H2::Error::NoError;
-  Zhttp::H2::Error::T	resetError = Zhttp::H2::Error::NoError;
-  Zhttp::H2::Error::T	goawayError = Zhttp::H2::Error::NoError;
-  uint32_t		lastValue = 0;
-  uint32_t		headerStream = 0;
-  uint32_t		dataStream = 0;
-  uint32_t		dataFrameLength = 0;
-  uint32_t		resetStream = 0;
-  uint32_t		windowStream = 0;
-  uint32_t		window = 0;
-  uint32_t		goawayStream = 0;
-  uint16_t		lastSetting = 0;
-  unsigned		errorCalls = 0;
-  unsigned		settingCalls = 0;
-  unsigned		settingsCalls = 0;
-  unsigned		settingsAckCalls = 0;
-  unsigned		headersEndCalls = 0;
-  unsigned		dataEndCalls = 0;
-  unsigned		pingCalls = 0;
-  unsigned		pingAckCalls = 0;
-  unsigned		fieldCalls = 0;
-  unsigned		dataPrefix = 0;
-  unsigned		dataPad = 0;
-  bool			headerEndStream = false;
-  bool			dataEndStream = false;
-  bool			dataAllowed = true;
-  bool			decodeHPack = false;
-  bool			hpackFailed = false;
 };
 
 void initial(Bytes &bytes)
