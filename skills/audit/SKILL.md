@@ -53,6 +53,12 @@ source evidence and inspect any gaps that affect the requested rules. Use
 `--json` for structured findings, `--tap` for per-file check results, and
 `--apply` for authorized, eligible source repairs.
 
+For target-dependent code, select the build with `--compile-commands BUILD`
+and inspect `coverage.compilations` in the JSON report. Identify the recorded
+command, standalone fallback, and explicit overrides when reporting a gap.
+A Linux parse can skip the Windows IOCP body. Verify that body with a
+Windows-target command and distinguish parsing from native execution.
+
 A line comment, block comment, or Markdown HTML comment can contain one or more
 `@z{...}` tags anywhere in its text. For example, use
 `@z{push; disable: line_width identifier_length}` to save and change the check state.

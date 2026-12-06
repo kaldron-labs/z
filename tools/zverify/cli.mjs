@@ -104,7 +104,7 @@ const displayOptions = Object.fromEntries([
 const cliOptions = {
   root: { type: 'string' },
   module: { type: 'string', multiple: true }, change: { type: 'string' },
-  'clang-arg': { type: 'string', multiple: true }, json: { type: 'boolean' },
+  'compile-commands': { type: 'string' }, 'clang-arg': { type: 'string', multiple: true }, json: { type: 'boolean' },
   tap: { type: 'boolean' }, apply: { type: 'boolean' }, clean: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' }, ...displayOptions
 };
@@ -126,7 +126,7 @@ function parameters({ values, positionals, tokens }, format) {
   if (values.help) return values;
   if (values.tap && values.json) throw new Error('Choose either --tap or --json');
   if (values.clean && (positionals.length || values.module || values.change !== undefined ||
-      values['clang-arg'] || values.apply || format === 'tap'))
+      values['compile-commands'] || values['clang-arg'] || values.apply || format === 'tap'))
     throw new Error('--clean cannot be combined with verification targets, --apply or --tap');
   const runOptions = values.clean ? undefined : parseZproveOptions(zproveArgs);
   const rules = values.clean ? undefined : loadRules(runOptions.rules);
@@ -329,6 +329,7 @@ Verification:
       --root CHECKOUT      Select a checkout
       --change BASE        Check files changed since BASE
       --module ZMODULE     Select a module (repeatable)
+      --compile-commands PATH  Use this compilation database or build directory
       --clang-arg ARG      Pass an extra Clang analysis argument (repeatable)
       --apply              Apply eligible C++ repairs
       --clean              Remove previous logs from .zverify
@@ -437,7 +438,7 @@ async function main(options, tap) {
     const status = errors.length ? 2 : findings.some(finding => finding.status === 'proven') ? 1 : 0;
     const coverage = { selected, dependencies: [...dependencies].sort(sort), directories: selectedDirs, removed: old,
       consulted: [...context.consulted].filter(path => !selected.includes(path)).sort(sort), gaps,
-      ast: context.cache };
+      compilations: context.compilations, ast: context.cache };
     const report = { findings, errors, coverage, changed, status };
     if (options.format !== 'text') {
       if (options.format === 'json') console.log(JSON.stringify(report, null, 2));
@@ -460,7 +461,7 @@ try {
 } catch (error) {
   console.error(`zverify: ${error.message}`);
   const report = { findings: [], errors: [{ tool: 'zverify', message: error.message }],
-    coverage: { selected: [], dependencies: [], directories: [], removed: [], consulted: [], gaps: [], ast: { hits: 0, misses: 0 } },
+    coverage: { selected: [], dependencies: [], directories: [], removed: [], consulted: [], gaps: [], compilations: {}, ast: { hits: 0, misses: 0 } },
     changed: [], status: 2 };
   if (format === 'json') console.log(JSON.stringify(report));
   else if (format === 'tap') tap.finish(report);

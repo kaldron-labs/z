@@ -276,8 +276,9 @@ its own indexes with `global -u`.
   `ZVersion.hh` and `ZBuildConfig.hh` in that view from their source templates,
   the repository `VERSION`, and documented analysis defaults (debug, network filter
   and QUIC logging disabled). Explicit verifier include paths or defines can
-  select another analysis context. These inputs are independent of the user's
-  compiler, build directory, CMake cache, build profile and compilation database.
+  select another analysis context. Standalone runs are independent of the build.
+  An explicit `--compile-commands` selects recorded per-unit contexts.
+  See [build configuration](../../../docs/build.md#build-configuration).
 - **Freshness.** Store one entry per translation unit and analysis context.
   Record the Clang version, effective analysis arguments and include mapping.
   Have Clang emit its dependencies in the same invocation (`-MD -MF`).

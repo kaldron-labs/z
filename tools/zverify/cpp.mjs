@@ -1350,10 +1350,12 @@ export async function prepareCpp(context, selected, schedule, progress) {
         continue;
       }
       tasks.get(file).entry = parsed.entry;
+      const includes = [];
       for (const [dependency] of parsed.dependencies) {
         const path = sourcePath(context.root, dependency, paths);
         if (!context.cppSet.has(path)) continue;
         context.consulted.add(path);
+        if (path !== file) includes.push(path);
         pending.delete(path);
         if (!tasks.has(path)) {
           dependencies.add(path);
@@ -1361,6 +1363,7 @@ export async function prepareCpp(context, selected, schedule, progress) {
           tasks.set(path, { file: path, source: true });
         }
       }
+      context.compilations[file].includes = includes;
       for (const [source, name] of parsed.summary.macros)
         if (active.has(source) && !evidence.has(name)) evidence.set(name, tags.query(name));
     }

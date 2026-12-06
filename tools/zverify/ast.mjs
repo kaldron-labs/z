@@ -3,11 +3,12 @@ import { once } from 'node:events';
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, existsSync, fstatSync, openSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync,
   symlinkSync, writeFileSync } from 'node:fs';
-import { basename, delimiter, dirname, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, isAbsolute, join, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { cachedDataVersionTag, deserialize, serialize } from 'node:v8';
 import { Worker } from 'node:worker_threads';
 import { gzipSync, gunzipSync } from 'node:zlib';
+import { compilationDatabase } from './compilation.mjs';
 import { isHeader } from './source.mjs';
 
 function atomicReplace(path, write) {
@@ -29,7 +30,7 @@ function run(program, args, cwd, options = {}) {
   return spawnSync(program, args, { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, ...options });
 }
 
-async function runClang(program, args, cwd, unit) {
+async function runClang(program, args, cwd, unit, root) {
   const child = spawn(program, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
   let stderr = '';
   let overflow = false;
@@ -44,7 +45,7 @@ async function runClang(program, args, cwd, unit) {
   let ast;
   let projectionError;
   try {
-    ast = await projectAst(child.stdout.iterator({ destroyOnReturn: false }), cwd, unit);
+    ast = await projectAst(child.stdout.iterator({ destroyOnReturn: false }), root, unit, cwd);
   } catch (error) {
     projectionError = error;
     child.stdout.resume();
@@ -230,7 +231,7 @@ function validDependencies(dependencies) {
 // Clang can emit gigabytes of declarations under a single namespace or
 // template. Read each node's metadata separately from its `inner` array so
 // even a large subtree never has to fit in one JavaScript string.
-export async function projectAst(stream, root, unit) {
+export async function projectAst(stream, root, unit, cwd = root) {
   const decoder = new StringDecoder('utf8');
   const ast = { kind: 'TranslationUnitDecl', inner: [] };
   const stack = [];
@@ -244,7 +245,10 @@ export async function projectAst(stream, root, unit) {
     if (!site) return;
     if (site.spellingLoc) locate(site.spellingLoc);
     if (site.expansionLoc) return locate(site.expansionLoc);
-    if (site.file) current = site.file;
+    if (site.file) {
+      current = isAbsolute(site.file) ? site.file : resolve(cwd, site.file);
+      site.file = current;
+    }
     return site.offset === undefined ? undefined : current;
   }
 
@@ -336,12 +340,12 @@ function savePreparation(entry, manifest, id, dependencies, summary) {
   return { entry, dependencies, summary };
 }
 
-export async function buildAst({ root, clang, args, cache, file, header, inputs, entry, manifest, logfile }, summarize) {
+export async function buildAst({ root, cwd = root, clang, args, cache, file, header, inputs, entry, manifest, logfile }, summarize) {
   const depfile = join(cache, randomUUID() + '.d');
   try {
     const unit = join(root, file);
     const result = await runClang(clang, [...args, '-MD', '-MF', depfile, '-MT', 'zverify',
-      '-Xclang', '-ast-dump=json', ...(header ? ['-x', 'c++-header'] : []), unit], root, unit);
+      '-Xclang', '-ast-dump=json', ...(header ? ['-x', 'c++-header'] : []), unit], cwd, unit, root);
     if (result.status !== 0 || result.error) {
       const detail = diagnostic(result);
       atomicWrite(logfile, detail + '\n');
@@ -349,7 +353,7 @@ export async function buildAst({ root, clang, args, cache, file, header, inputs,
     }
     if (result.projectionError) throw result.projectionError;
     const paths = new Set([unit, ...inputs.map(path => join(root, path)),
-      ...dependencyPaths(readFileSync(depfile, 'utf8')).map(path => resolve(root, path))]);
+      ...dependencyPaths(readFileSync(depfile, 'utf8')).map(path => resolve(cwd, path))]);
     const dependencies = [...paths].map(path => {
       const value = stamp(path);
       if (!value) throw new Error(`Clang dependency disappeared during analysis: ${path}`);
@@ -378,11 +382,21 @@ export function clangCache(context, summarize) {
   const { directory, mapping, inputs } = includeView(context);
   const cache = join(root, '.zverify', 'ast');
   mkdirSync(cache, { recursive: true });
-  const args = ['-std=gnu++23', '-fsyntax-only', '-fno-color-diagnostics', '-fconstexpr-steps=10000000',
+  const database = context.compileCommands && compilationDatabase(resolve(root, context.compileCommands));
+  const standalone = ['-std=gnu++23', '-fsyntax-only', '-fno-color-diagnostics', '-fconstexpr-steps=10000000',
     '-Wno-unknown-warning-option', '-D_REENTRANT', '-D_GNU_SOURCE', '-I', directory, '-I', join(directory, 'zof'),
-    ...(process.platform === 'win32' ? ['-DUNICODE'] : []), ...context.clangArgs];
-  const fingerprint = [5, cachedDataVersionTag(), probe.stdout, args, mapping];
+    ...(process.platform === 'win32' ? ['-DUNICODE'] : [])];
   return (file, header) => {
+    const recorded = database?.command(join(root, file));
+    const baseArgs = recorded ? [...recorded.args, '-fsyntax-only', '-fno-color-diagnostics'] : standalone;
+    const args = [...baseArgs, ...context.clangArgs];
+    context.compilations[file] = {
+      source: recorded ? 'recorded' : 'standalone',
+      ...(database && { database: database.path }),
+      overrides: context.clangArgs,
+      ...(recorded && { directory: recorded.directory, arguments: recorded.args })
+    };
+    const fingerprint = [5, cachedDataVersionTag(), probe.stdout, args, mapping, ...(recorded ? [recorded.directory] : [])];
     const key = createHash('sha256').update(JSON.stringify([file, header, fingerprint])).digest('hex');
     const entry = join(cache, key + '.ast.gz');
     const manifest = join(cache, key + '.prep.json');
@@ -409,7 +423,7 @@ export function clangCache(context, summarize) {
     }
     const logfile = join(cache, key + '.log');
     return { generate: () => runAstWorker(context, {
-      root, clang, args, cache, file, header, inputs, entry, manifest, logfile, cppSet: context.cppSet
+      root, cwd: recorded?.directory, clang, args, cache, file, header, inputs, entry, manifest, logfile, cppSet: context.cppSet
     }) };
   };
 }

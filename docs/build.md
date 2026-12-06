@@ -173,6 +173,20 @@ configuration in `share/cmake/zof` so `CMAKE_PREFIX_PATH` can find it.
 - Linux executables and libraries use Zstandard-compressed DWARF at link time.
   Use a linker and debugger with support for compressed debug sections.
 
+For target-specific C++ verification, configure the selected Make or Ninja
+build with `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`, then run, for example,
+`scripts/zverify --compile-commands build/clang-debug zm/test/ZmHeapTest.cc`.
+The option accepts a build directory or its compilation database. For GNU-style GCC and Clang commands, the verifier
+uses the recorded preprocessor, language and target options for matching
+translation units. It parses files without a database entry in standalone
+mode. Explicit `--clang-arg` options apply last to both. JSON
+`coverage.compilations` identifies each translation unit's context and the
+repository headers reached through it. Unsupported or conflicting commands
+produce a coverage gap. If a production and a test target compile the same
+source with different defines, select a database containing the desired target
+entries and run the other configuration separately. A cross-target parse checks the selected branches
+and platform declarations. Run native tests separately for execution coverage.
+
 ## Acceptance
 - test suites must pass
   - clang: address sanitizer, leak sanitizer

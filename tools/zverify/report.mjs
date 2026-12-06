@@ -27,6 +27,11 @@ export function errorText({ file, tool, message, log }) {
   return `${file ? nameText(file) + ': ' : ''}${tool}: ${visibleText(message)}${log ? '\nLog: ' + nameText(log) : ''}`;
 }
 
+function compilationText(unit) {
+  return unit.source + (unit.database ? ' (' + unit.database + ')' : '') +
+    (unit.overrides.length ? ' with explicit overrides ' + unit.overrides.join(' ') : '');
+}
+
 function observations(report, order = []) {
   const checked = new Set([...report.coverage.selected, ...report.coverage.dependencies]);
   const rows = new Map();
@@ -47,6 +52,8 @@ function observations(report, order = []) {
     const cpp = isCpp(file);
     const catalog = catalogFor(file);
     const lines = [`1..${catalog.length}`];
+    const unit = report.coverage.compilations?.[file];
+    if (unit) lines.push(...comments('Clang context: ' + compilationText(unit)));
     let failed = false;
     for (const [index, rule] of catalog.entries()) {
       const found = findings.get(rule) ?? [];
@@ -235,6 +242,9 @@ export class VerificationDisplay {
     if (globalErrors.length) {
       results.push({ name: 'zverify', verdict: new TapParser().finish({ launchError: globalErrors[0].tool }) });
     }
+    for (const [file, unit] of Object.entries(report.coverage.compilations ?? {}))
+      if (unit.database || unit.overrides.length || this.options.verbose)
+        display.diagnostic(nameText(file) + ': ' + visibleText(compilationText(unit)) + '\n');
     for (const finding of report.findings) {
       const style = finding.status === 'proven' ? display.failureColor : display.colors.yellow;
       display.diagnostic(style(findingText(finding)) + '\n');

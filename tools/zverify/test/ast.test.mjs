@@ -138,3 +138,33 @@ test('clean removes previous logs and keeps cached ASTs', t => {
   assert.deepEqual(f.check([source]).coverage.ast, { hits: 1, misses: 0 });
   assert.deepEqual(f.check(['--clean']).removedLogs, []);
 });
+
+test('selected compilation database supplies per-unit context and tracks overrides', t => {
+  const f = fixture(t);
+  const unit = 'za/src/ZaBuild.cc';
+  const other = 'za/src/ZaStandalone.cc';
+  f.write(unit, '#include "config.hh"\nstatic_assert(N == VALUE);\n');
+  f.write('config dir/config.hh', '#define VALUE 2\n');
+  f.write(other, '#ifdef N\n#error leaked flag\n#endif\n');
+  const directory = join(f.root, 'build');
+  const command = { directory, file: '../' + unit,
+    command: 'clang++ -I"../config dir" -DN=2 -MD -MF unused.d -c ../' + unit + ' -o unused.o' };
+  const write = entries => f.write('build/compile_commands.json', JSON.stringify(entries));
+  write([command]);
+  const args = ['--compile-commands', 'build', unit, other];
+  const recorded = f.check(args);
+  assert.deepEqual(recorded.errors, []);
+  assert.equal(recorded.coverage.compilations[unit].source, 'recorded');
+  assert.equal(recorded.coverage.compilations[other].source, 'standalone');
+  assert.equal(existsSync(join(directory, 'unused.o')), false);
+  assert.equal(existsSync(join(directory, 'unused.d')), false);
+  const overrides = f.check([...args, '--clang-arg=-DOVERRIDE']);
+  assert.deepEqual(overrides.errors, []);
+  assert.deepEqual(overrides.coverage.compilations[unit].overrides, ['-DOVERRIDE']);
+  assert.equal(f.check(args).coverage.ast.hits, 2);
+  const wrong = { directory, file: command.file, arguments: ['clang++', '-I../config dir', '-DN=3', '-c', command.file] };
+  write([wrong]);
+  assert.equal(f.check(args).status, 2);
+  write([wrong, command]);
+  assert.match(f.check(args).stderr, /Conflicting compilation commands/);
+});

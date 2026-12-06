@@ -27,6 +27,7 @@ export function makeContext(options, selection, markdown) {
   const reported = new Set();
   const context = {
     root, paths, directories, selected, old, selectedDirs, cppPaths, cppSet: new Set(cppPaths), cppNames,
+    compileCommands: options['compile-commands'], compilations: {},
     clangArgs: options.clangArgs, consulted, findings, errors, gaps, cache: { hits: 0, misses: 0 },
     exists(file) {
       return existsSync(join(root, file));
