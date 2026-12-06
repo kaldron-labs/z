@@ -245,16 +245,17 @@ struct ZeEvent : public ZeAnyEvent {
     ZeAnyEvent(severity, file, line, function, component),
     l{ZuFwd<L_>(l_)} { }
 
-  template <typename S, typename L_ = L,
-    typename = ZuIfT<ZeEventCanPrint<L_, false, S>{} ||
-      ZeEventCanPrint<L_, true, S>{}>>
+  template <
+    typename S, typename L_ = L,
+    ZuIfT<ZeEventCanPrint<L_, false, S>{} || ZeEventCanPrint<L_, true, S>{}, int> = 0>
   void print(S &s) const {
     if constexpr (ZeEventCanPrint<L_, false, S>{}) l(s);
     else l(s, *this);
   }
 
-  template <typename L_ = L,
-    typename = ZuIfT<ZeEventCanPrint<L_, false>{} || ZeEventCanPrint<L_, true>{}>>
+  template <
+    typename L_ = L,
+    ZuIfT<ZeEventCanPrint<L_, false>{} || ZeEventCanPrint<L_, true>{}, int> = 0>
   ZeMsgFn fn_() const {
     if constexpr (ZeEventCanPrint<L_, false>{})
       return {[l_ = ZuMv(l)](auto &s, const auto &) mutable { l_(s); }};
