@@ -184,8 +184,8 @@ struct TOMLObjectUnionElements : public ZtArray<TOMLObjectUnion> {
   friend ZfTOML::AsArray<ZfFieldTC::UDT>
     ZfTOML_Fmt(TOMLObjectUnionElements *);
 };
-struct TOMLObjectUnionElementsHolder { TOMLObjectUnionElements values; };
-ZfStruct(, (TOMLObjectUnionElementsHolder, TOML),
+struct ObjectUnions { TOMLObjectUnionElements values; };
+ZfStruct(, (ObjectUnions, TOML),
   (values, (Ctor<0>, Mutable),		UDT));
 struct TOMLObjectUnionInlineHolder { TOMLObjectUnionElements values; };
 ZfStruct(, (TOMLObjectUnionInlineHolder, TOML),
@@ -507,9 +507,10 @@ ZfStruct(, (TOMLStringNumbers, TOML),
     (Ctor<4>, TOML::String<>, TOML::MultilineLiteral),		Int32));
 
 struct TOMLText {
+  ZtString<> value;
+
   TOMLText() = default;
   TOMLText(ZuCSpan value_) : value{value_} { }
-  ZtString<> value;
   template <typename S> void print(S &s) const { s << value; }
   friend ZuPrintFn ZuPrintType(TOMLText *);
   friend ZfTOML::AsString ZfTOML_Fmt(TOMLText *);
@@ -2123,7 +2124,7 @@ static void unions()
   ZfTOML::save(saved, elements);
   ZuCheck(saved == "values = [{foo = 9}]\n");
 
-  TOMLObjectUnionElementsHolder tableElements;
+  ObjectUnions tableElements;
   TOMLObjectUnion objectElem;
   objectElem = TOMLUnionA{10};
   tableElements.values.push(ZuMv(objectElem));
@@ -2332,8 +2333,9 @@ static void files()
   ZuCheck(result.p<0>() == ZiStat{rootPath}.size());
   auto root = ZuMv(result.p<1>());
   ZuCheck(field(root, "value")->data<ZfTOML::AnyNode::String>() == "mapped");
-  ZuCheck(field(field(root, "nested"), "items")->data<ZfTOML::AnyNode::Array>()[1].ptr()->data<ZfTOML::AnyNode::String>() ==
-    "two");
+  ZuCheck(field(field(root, "nested"), "items")
+    ->data<ZfTOML::AnyNode::Array>()[1].ptr()
+    ->data<ZfTOML::AnyNode::String>() == "two");
 
   auto nestedPath = path("nested.toml");
   write(nestedPath,

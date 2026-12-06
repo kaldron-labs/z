@@ -29,24 +29,22 @@ ZfStruct(, (FileCf, Cf),
   (value,	(Ctor<0>),	String),
   (number,	(Ctor<1>),	Int32));
 
-namespace {
+static Zi::Path g_dir;
 
-Zi::Path g_dir;
-
-Zi::Path path(ZuCSpan name)
+static Zi::Path path(ZuCSpan name)
 {
   return ZiFile::append(g_dir, Zi::Path{name});
 }
 
-void write(const Zi::Path &path, ZuCSpan data)
+static void write(const Zi::Path &path, ZuCSpan data)
 {
   ZiFile file;
   if (file.open(path, ZiFile::Write | ZiFile::GC) != Zi::OK) {
-    log_("open failed: ", path, ": ", file.error());
+    log_("open failed: ", ZeString{path}, ": ", file.error());
     Zm::exit(1);
   }
   if (file.write(data.data(), data.length()) != Zi::OK) {
-    log_("write failed: ", path, ": ", file.error());
+    log_("write failed: ", ZeString{path}, ": ", file.error());
     Zm::exit(1);
   }
 }
@@ -63,13 +61,13 @@ static const ZfCf::AnyNode *field(
   return nullptr;
 }
 
-ZuCSpan string(const ZfCf::AnyNode *node)
+static ZuCSpan string(const ZfCf::AnyNode *node)
 {
   if (!node || !node->has<ZfCf::AnyNode::String>()) return {};
   return node->data<ZfCf::AnyNode::String>();
 }
 
-ZtString<> exception(auto &&fn)
+static ZtString<> exception(auto &&fn)
 {
   try {
     fn();
@@ -81,7 +79,7 @@ ZtString<> exception(auto &&fn)
   return {};
 }
 
-void files()
+static void files()
 {
   ZuTestScope(files);
   auto nestedDir = path("nested");
@@ -114,13 +112,14 @@ void files()
     }});
   ZuCheck(result.p<0>() == ZiStat{rootPath}.size());
   auto root = ZuMv(result.p<1>());
+  ZtString<> dirText{g_dir}, nestedDirText{nestedDir};
   ZuCheck(calls == 1);
-  ZuCheck(string(field(root, "rootTop")) == g_dir);
-  ZuCheck(string(field(root, "rootCur")) == g_dir);
-  ZuCheck(string(field(root, "childCur")) == g_dir);
-  ZuCheck(string(field(root, "grandCur")) == nestedDir);
-  ZuCheck(string(field(root, "grandTop")) == g_dir);
-  ZuCheck(string(field(root, "afterCur")) == g_dir);
+  ZuCheck(string(field(root, "rootTop")) == dirText);
+  ZuCheck(string(field(root, "rootCur")) == dirText);
+  ZuCheck(string(field(root, "childCur")) == dirText);
+  ZuCheck(string(field(root, "grandCur")) == nestedDirText);
+  ZuCheck(string(field(root, "grandTop")) == dirText);
+  ZuCheck(string(field(root, "afterCur")) == dirText);
   ZuCheck(string(field(root, "application")) == "forwarded");
   ZuCheck(string(field(root, "retained")) == "mapped");
 
@@ -131,7 +130,7 @@ void files()
   Zt::unsetenv("ZVCF_NESTED");
 }
 
-void emptyAndErrors()
+static void emptyAndErrors()
 {
   ZuTestScope(emptyAndErrors);
   auto emptyPath = path("empty.cf");
@@ -141,13 +140,13 @@ void emptyAndErrors()
   ZuCheck(result.p<1>()->has<ZfCf::AnyNode::Object>());
 
   auto missingPath = path("missing.cf");
-  auto message = exception([&] { ZvCf::load(missingPath); });
+  auto message = exception([&missingPath] { ZvCf::load(missingPath); });
   ZuCheck(message && message.find("open(") >= 0);
   ZuCheck(message.find("missing.cf") >= 0);
 
   auto badPath = path("bad.cf");
   write(badPath, "ok: yes,\nbad");
-  message = exception([&] { ZvCf::load(badPath); });
+  message = exception([&badPath] { ZvCf::load(badPath); });
   ZuCheck(message.find("bad.cf") >= 0);
   ZuCheck(message.find(":2:1 syntax error at offset 9") >= 0);
 
@@ -157,14 +156,14 @@ void emptyAndErrors()
     ZuCheck(file.open(bigPath, ZiFile::Write | ZiFile::GC) == Zi::OK);
     ZuCheck(file.truncate(1<<20) == Zi::OK);
   }
-  message = exception([&] { ZvCf::load(bigPath); });
+  message = exception([&bigPath] { ZvCf::load(bigPath); });
   ZuCheck(message.find("file too big") >= 0);
 
 #ifndef _WIN32
   auto unreadablePath = path("unreadable.cf");
   write(unreadablePath, "value: hidden");
   ZuCheck(::chmod(unreadablePath, 0000) == 0);
-  message = exception([&] { ZvCf::load(unreadablePath); });
+  message = exception([&unreadablePath] { ZvCf::load(unreadablePath); });
   ZuCheck(message.find("mmap(") >= 0);
   ::chmod(unreadablePath, 0644);
   ZiFile::remove(unreadablePath);
@@ -175,7 +174,7 @@ void emptyAndErrors()
   ZiFile::remove(emptyPath);
 }
 
-void nestedObjectAndDuplicates()
+static void nestedObjectAndDuplicates()
 {
   ZuTestScope(nestedObjectAndDuplicates);
   auto rootPath = path("object.cf");
@@ -206,7 +205,7 @@ void nestedObjectAndDuplicates()
   ZiFile::remove(rootPath);
 }
 
-void saveLoad()
+static void saveLoad()
 {
   ZuTestScope(saveLoad);
   auto savePath = path("saved.cf");
@@ -228,7 +227,7 @@ void saveLoad()
   ZuCheck(ZiStat{delPath}.exists());
 
   auto badPath = ZiFile::append(path("missing"), "saved.cf");
-  auto message = exception([&] { ZvCf::save(badPath, saved); });
+  auto message = exception([&badPath, &saved] { ZvCf::save(badPath, saved); });
   ZuCheck(message.find("open(") >= 0);
   ZuCheck(message.find("saved.cf") >= 0);
 
@@ -237,32 +236,32 @@ void saveLoad()
   ZiFile::remove(savePath);
 }
 
-void includeErrors()
+static void includeErrors()
 {
   ZuTestScope(includeErrors);
   auto a = path("a.cf");
   auto b = path("b.cf");
   write(a, "%include(b.cf)\n");
   write(b, "%include(a.cf)\n");
-  auto message = exception([&] { ZvCf::load(a); });
+  auto message = exception([&a] { ZvCf::load(a); });
   ZuCheck(message.find("recursive %include") >= 0);
   ZuCheck(message.find("a.cf") >= 0);
   ZuCheck(message.find("b.cf") >= 0);
 
   auto malformed = path("malformed.cf");
   write(malformed, "%include()\n");
-  message = exception([&] { ZvCf::load(malformed); });
+  message = exception([&malformed] { ZvCf::load(malformed); });
   ZuCheck(message.find("requires one non-empty argument") >= 0);
 
   auto unknown = path("unknown.cf");
   write(unknown, "%unknown()\n");
-  message = exception([&] { ZvCf::load(unknown); });
+  message = exception([&unknown] { ZvCf::load(unknown); });
   ZuCheck(message.find("unknown.cf") >= 0);
   ZuCheck(message.find("syntax error") >= 0);
 
   auto missing = path("missing-include.cf");
   write(missing, "%include(not-there.cf)\n");
-  message = exception([&] { ZvCf::load(missing); });
+  message = exception([&missing] { ZvCf::load(missing); });
   ZuCheck(message.find("not-there.cf") >= 0);
   ZuCheck(message.find("include chain:") >= 0);
 
@@ -274,7 +273,7 @@ void includeErrors()
   }
   auto includeBig = path("include-big.cf");
   write(includeBig, "%include(big-include.cf)\n");
-  message = exception([&] { ZvCf::load(includeBig); });
+  message = exception([&includeBig] { ZvCf::load(includeBig); });
   ZuCheck(message.find("file too big") >= 0);
   ZuCheck(message.find("include chain:") >= 0);
 
@@ -284,7 +283,7 @@ void includeErrors()
   ZuCheck(::chmod(unreadable, 0000) == 0);
   auto includeUnreadable = path("include-unreadable.cf");
   write(includeUnreadable, "%include(unreadable-include.cf)\n");
-  message = exception([&] { ZvCf::load(includeUnreadable); });
+  message = exception([&includeUnreadable] { ZvCf::load(includeUnreadable); });
   ZuCheck(message.find("mmap(") >= 0);
   ZuCheck(message.find("include chain:") >= 0);
   ::chmod(unreadable, 0644);
@@ -294,7 +293,7 @@ void includeErrors()
 
   auto appFalse = path("app-false.cf");
   write(appFalse, "%application()\n");
-  message = exception([&] {
+  message = exception([&appFalse] {
     ZvCf::load(appFalse, ZfCf::PctFn{
       [](ZfCf::Scan &, ZuCSpan, ZuSpan<const ZuCSpan>,
 	  ZfCf::PctExpandFn) { return false; }});
@@ -304,7 +303,7 @@ void includeErrors()
 
   auto expandFalse = path("expand-false.cf");
   write(expandFalse, "%application()\n");
-  message = exception([&] {
+  message = exception([&expandFalse] {
     ZvCf::load(expandFalse, ZfCf::PctFn{
       [](ZfCf::Scan &, ZuCSpan, ZuSpan<const ZuCSpan>,
 	  ZfCf::PctExpandFn expand) { return expand("broken"); }});
@@ -321,7 +320,7 @@ void includeErrors()
 	ZuCSpan{"%include(a.cf),\n"}}) {
       auto syntax = path("include-syntax.cf");
       write(syntax, invalid);
-      message = exception([&] { ZvCf::load(syntax); });
+      message = exception([&syntax] { ZvCf::load(syntax); });
       ZuCheck(message.find("syntax error") >= 0);
       ZiFile::remove(syntax);
     }
@@ -338,7 +337,7 @@ void includeErrors()
   ZiFile::remove(a);
 }
 
-void mxBufSizes()
+static void mxBufSizes()
 {
   ZuTestScopeRT(mxBufSizes);
   auto file = path("mx-bufs.cf");
@@ -348,7 +347,8 @@ void mxBufSizes()
   ZuCheckRT(params.rxBufSize() == 4096 && params.txBufSize() == 8192);
   for (auto text : {"rxBufSize: 2147483648", "txBufSize: 2147483648"}) {
     write(file, text);
-    source = ZvCf::load(file);
+    // Each configuration load needs its own mutable definitions table.
+    source = ZvCf::load(file); // @z{suppress: allocation_in_loop}
     auto message = exception([&source]() {
       ZiMxParams_load("mx", source.p<1>().ptr());
     });
@@ -356,8 +356,6 @@ void mxBufSizes()
   }
   ZiFile::remove(file);
 }
-
-} // namespace
 
 int main(int argc, char **argv)
 {
@@ -368,9 +366,9 @@ int main(int argc, char **argv)
   ZuTestMain();
 
   ZuCheck(ZfVFieldMatcher<ZmThreadParams>()("priority") ==
-	ZfFieldIndex(ZmThreadParams, priority));
+	ZfFieldIndex(ZiThreadP, priority));
   ZuCheck((ZfVFieldMatcher<ZmThreadParams, ZuFacet::Cf>()("cpuset") ==
-	ZfFieldIndex(ZmThreadParams, cpuset)));
+	ZfFieldIndex(ZiThreadP, cpuset)));
   ZuCheck(ZfVFieldMatcher<ZmThreadParams>()("missing") < 0);
 
   ZuTestCall(mxBufSizes);

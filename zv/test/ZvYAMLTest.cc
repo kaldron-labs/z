@@ -38,11 +38,11 @@ static void write(const Zi::Path &path, ZuCSpan data)
 {
   ZiFile file;
   if (file.open(path, ZiFile::Write | ZiFile::GC) != Zi::OK) {
-    log_("open failed: ", path, ": ", file.error());
+    log_("open failed: ", ZeString{path}, ": ", file.error());
     Zm::exit(1);
   }
   if (file.write(data.data(), data.length()) != Zi::OK) {
-    log_("write failed: ", path, ": ", file.error());
+    log_("write failed: ", ZeString{path}, ": ", file.error());
     Zm::exit(1);
   }
 }
@@ -89,7 +89,8 @@ static void files()
   ZuCheck(result.p<0>() == ZiStat{rootPath}.size());
   auto root = ZuMv(result.p<1>());
   ZuCheck(string(field(root, "value")) == "mapped");
-  ZuCheck(string(field(field(root, "nested"), "items")->data<ZfYAML::AnyNode::Array>()[1].ptr()) == "two");
+  ZuCheck(string(field(field(root, "nested"), "items")
+    ->data<ZfYAML::AnyNode::Array>()[1].ptr()) == "two");
 
 #ifndef _WIN32
   ZuCheck(::chmod(rootPath, 0444) == 0);
@@ -115,7 +116,8 @@ static void transforms()
   auto result = ZvYAML::load(rootPath);
   auto root = ZfYAML::flatten(ZuMv(result.p<1>()));
   ZuCheck(string(field(field(root, "schema"), "type")) == "object");
-  ZuCheck(string(field(field(root, "schema"), "required")->data<ZfYAML::AnyNode::Array>()[0].ptr()) == "id");
+  ZuCheck(string(field(field(root, "schema"), "required")
+    ->data<ZfYAML::AnyNode::Array>()[0].ptr()) == "id");
   auto id = field(field(field(root, "schema"), "properties"), "id");
   ZuCheck(string(field(id, "type")) == "string");
   ZeString nodePath;

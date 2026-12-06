@@ -73,6 +73,9 @@ public:
 
 private:
   struct Mapped {
+    ZiMMapFile	file;
+    ZuCSpan	span;
+
     Mapped(const Mapped &) = delete;
     Mapped &operator =(const Mapped &) = delete;
     Mapped(Mapped &&) = delete;
@@ -89,9 +92,6 @@ private:
 	  ZvCfError::fileError<"mmap">(path, file.error(), chain));
       span = file.cspan();
     }
-
-    ZiMMapFile	file;
-    ZuCSpan	span;
   };
 
   ZeString chain(const Zi::Path *tail = nullptr) const {

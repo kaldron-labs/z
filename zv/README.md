@@ -1,10 +1,9 @@
 # Zv: Framework server-side utilities
 
-Zv adds file loading/saving and runtime parameter adapters to Zf's configuration
-codecs. It supports Z's native configuration syntax, TOML and YAML, and maps
-configuration nodes into thread, scheduler, multiplexer, ring and stack
-parameters. Include the relevant `<zof/Zv*.hh>` header and link `libZv`.
-The object metadata and in-memory codecs are documented in [Zf](../zf/README.md).
+Zv adds file loading and saving to Zf's configuration codecs. It supports Z's
+native configuration syntax, TOML and YAML. Include the relevant `<zof/Zv*.hh>`
+header and link `libZv`. The object metadata and in-memory codecs are documented
+in [Zf](../zf/README.md).
 
 ## Loading native configuration
 
@@ -37,26 +36,25 @@ refer into it, or use owning application fields for configuration retained
 after parsing. Parsing configuration does not automatically apply live changes
 to running services; arrange those updates on each component's owning thread.
 
-The runtime adapters accept a node and optional existing parameter object:
+Zi provides the runtime parameter adapters for configuration loaded by Zv.
+For example, `ZiThreadParams` accepts a node and an optional existing parameter object:
 
 ```cpp
-#include <zof/ZvThreadParams.hh>
+#include <zof/ZiThreadParams.hh>
 
 ZmThreadParams threadParams(const ZfCf::AnyNode *node) {
-  return ZvThreadParams(node, ZmThreadParams{});
+  return ZiThreadParams(node, ZmThreadParams{});
 }
 ```
 
 | Header | Binding |
 | --- | --- |
-| `ZvThreadParams.hh` | Stack size, priority, partition and CPU set |
-| `ZvMxParams.hh` | Scheduler/thread parameters, Rx/Tx destinations, connection options and multiplexer settings |
-| `ZvRingParams.hh` | In-process/shared-memory ring parameters |
-| `ZvStackParams.hh` | Stack configuration |
+| [ZiThreadParams.hh](../zi/src/ZiThreadParams.hh) | Stack size, priority, partition and CPU set |
+| [ZiMxConfig.hh](../zi/src/ZiMxConfig.hh) | Scheduler/thread parameters, Rx/Tx destinations, connection options and multiplexer settings |
+| [ZiRingParams.hh](../zi/src/ZiRingParams.hh) | In-process/shared-memory ring parameters |
+| [ZiStackParams.hh](../zi/src/ZiStackParams.hh) | Stack configuration |
 
-Use [ZvMxParams.hh](src/ZvMxParams.hh) for the supported field names, bounds
-and nested scheduler layout rather than assuming every fluent parameter has a
-configuration field. Null-node handling in an adapter preserves its defaults.
+The adapter headers document supported field names, bounds and nested layouts.
 
 ## TOML and YAML
 
@@ -73,8 +71,8 @@ not in-place edits to an existing file. The save path opens output for writing
 and flushes it, reporting file/output failures as exceptions. It does not
 promise a transactional temporary-file-and-rename update.
 
-See [TOML tests](test/ZvTOMLTest.cc), [YAML tests](test/ZvYAMLTest.cc), and the
-[TOML coverage audit](test/TOML-docs/AUDIT.md) for supported syntax and limits.
+See the [TOML tests](test/ZvTOMLTest.cc), [curated TOML fixtures](test/toml-test/README.md),
+and [YAML tests](test/ZvYAMLTest.cc) for syntax coverage.
 On Linux, select `-DZ_INTEROP_MODULES=zv`, build `zv-interop-tests`, and run the
 `zv-interop` CTest label to compare Zv output against Python's independent
 TOML 1.1 parser, `tomli`.

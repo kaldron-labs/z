@@ -70,7 +70,8 @@ using namespace ZfCf;
 using ZfCf::AnyNode;
 
 ZvExtern ZuTuple<int, ZuPtr<const AnyNode>> load(
-  const Zi::Path &, PctFn = {}, ZmRef<Defines> = new Defines());
+  const Zi::Path &, PctFn pctFn = {} /* @z{nr} */,
+  ZmRef<Defines> = new Defines());
 
 template <
   typename Facet = ZuFacet::Cf,
