@@ -3472,7 +3472,7 @@ retires its records.
 </thead>
 <tbody>
 <tr valign="top">
-  <td><a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmRingMirror.hh"><code>ZmRingMirror</code></a><br>➕ double-mapped storage simplifies wraparound records</td>
+  <td><a href="https://github.com/kaldron-labs/z/blob/main/zm/src/ZmRing.hh"><code>ZmRing</code></a><br>➕ double-mapped storage keeps variable-size records contiguous across wraparound</td>
   <td>N/A</td>
   <td>Partial: <a href="https://www.boost.org/doc/libs/latest/doc/html/interprocess.html">Boost.Interprocess</a></td>
   <td>N/A</td>
