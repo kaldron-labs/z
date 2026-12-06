@@ -786,7 +786,7 @@ static void testReservedSchema()
   ZuCheck(!verifySchema(Zpb::save(invalidBuilder, descriptor)));
   descriptor.files[0].messages[0].fields[0].number = 1;
   char names[64][8];
-  auto verifyCurrent = [&]() {
+  auto verifyCurrent = [&descriptor]() {
     Output bytes;
     Zpb::ArrayStorage storage{bytes};
     Zpb::Builder builder{storage};
@@ -947,7 +947,7 @@ static void testDependencies()
     {}, 2, 3, Type::Message});
   enumUser.messages.push(ZuMv(enumHolder));
   enumSet.files.push(ZuMv(enumUser));
-  auto validEnumSet = [&] {
+  auto validEnumSet = [&enumSet] {
     Output bytes;
     Zpb::ArrayStorage store{bytes};
     Zpb::Builder encode{store};
@@ -967,7 +967,7 @@ static void testDependencies()
 
   char fileNames[64][21];
   DescSet manyFiles;
-  auto addFiles = [&](unsigned from, unsigned to) {
+  auto addFiles = [&fileNames, &manyFiles](unsigned from, unsigned to) {
     for (unsigned i = from; i < to; ++i) {
       snprintf(fileNames[i], sizeof(fileNames[i]), "file%u.proto", i);
       FileDesc next;
@@ -975,7 +975,7 @@ static void testDependencies()
       manyFiles.files.push(ZuMv(next));
     }
   };
-  auto validFiles = [&]() {
+  auto validFiles = [&manyFiles]() {
     Output bytes;
     Zpb::ArrayStorage storage{bytes};
     Zpb::Builder builder{storage};
@@ -1011,7 +1011,7 @@ static void testSymbolNames()
   state.values.push(EnumValueDesc{"ZERO", 0});
   base.enums.push(ZuMv(state));
   descriptor.files.push(ZuMv(base));
-  auto valid = [&] {
+  auto valid = [&descriptor] {
     Output output;
     Zpb::ArrayStorage storage{output};
     Zpb::Builder builder{storage};
@@ -1061,7 +1061,7 @@ static void testSymbolNames()
   typeFile.package = "demo";
   DescSet manyTypes;
   manyTypes.files.push(ZuMv(typeFile));
-  auto addMessages = [&](unsigned from, unsigned to) {
+  auto addMessages = [&msgNames, &manyTypes](unsigned from, unsigned to) {
     for (unsigned i = from; i < to; ++i) {
       snprintf(msgNames[i], sizeof(msgNames[i]), "M%u", i);
       MsgDesc message;
@@ -1069,7 +1069,7 @@ static void testSymbolNames()
       manyTypes.files[0].messages.push(ZuMv(message));
     }
   };
-  auto validTypes = [&]() {
+  auto validTypes = [&manyTypes]() {
     Output bytes;
     Zpb::ArrayStorage storage{bytes};
     Zpb::Builder builder{storage};
@@ -1191,7 +1191,7 @@ static void testNestedSchema()
   manyFile.messages.push(ZuMv(many));
   DescSet manySet;
   manySet.files.push(ZuMv(manyFile));
-  auto validMany = [&]() {
+  auto validMany = [&manySet]() {
     Output bytes;
     Zpb::ArrayStorage storage{bytes};
     Zpb::Builder builder{storage};
@@ -1201,7 +1201,8 @@ static void testNestedSchema()
   for (unsigned i = 0; i < 16; ++i) {
     snprintf(nestedNames[i], sizeof(nestedNames[i]), "N%u", i);
     snprintf(enumNames[i], sizeof(enumNames[i]), "E%u", i);
-    ZuPtr<MsgDesc> next{new MsgDesc{}};
+    // Each nested descriptor is owned by the fixture schema.
+    ZuPtr<MsgDesc> next{new MsgDesc{}}; // @z{suppress: allocation_in_loop}
     next->name = ZuCSpan{&nestedNames[i][0]};
     manySet.files[0].messages[0].nested.push(ZuMv(next));
     EnumDesc enumeration;
@@ -1216,7 +1217,8 @@ static void testNestedSchema()
   for (unsigned i = 16; i < 32; ++i) {
     snprintf(nestedNames[i], sizeof(nestedNames[i]), "N%u", i);
     snprintf(enumNames[i], sizeof(enumNames[i]), "E%u", i);
-    ZuPtr<MsgDesc> next{new MsgDesc{}};
+    // Each nested descriptor is owned by the fixture schema.
+    ZuPtr<MsgDesc> next{new MsgDesc{}}; // @z{suppress: allocation_in_loop}
     next->name = ZuCSpan{&nestedNames[i][0]};
     manySet.files[0].messages[0].nested.push(ZuMv(next));
     EnumDesc enumeration;
@@ -1275,7 +1277,7 @@ static void testEnumSchema()
   ZuCheck(verify(schema, *message, {payload, sizeof(payload)}));
   unsigned count = 0;
   bool values = true;
-  ZuCheck(visit(*message, {payload, sizeof(payload)}, [&](const Value &value) {
+  ZuCheck(visit(*message, {payload, sizeof(payload)}, [&values, &count](const Value &value) {
     values &= value.integer == (count++ ? 1 : 2);
     return true;
   }) && values && count == 2);
@@ -1344,7 +1346,7 @@ static void testEnumSchema()
   largeFile.enums.push(ZuMv(large));
   DescSet largeSet;
   largeSet.files.push(ZuMv(largeFile));
-  auto validLarge = [&]() {
+  auto validLarge = [&largeSet]() {
     Output bytes;
     Zpb::ArrayStorage storage{bytes};
     Zpb::Builder builder{storage};
@@ -1388,7 +1390,7 @@ static void testLargeFieldSchema()
   file.messages.push(ZuMv(message));
   DescSet set;
   set.files.push(ZuMv(file));
-  auto valid = [&]() {
+  auto valid = [&set]() {
     Output bytes;
     Zpb::ArrayStorage storage{bytes};
     Zpb::Builder builder{storage};
@@ -1437,13 +1439,13 @@ static void testLargeFieldSchema()
     ZuCheck(verify(schema, *loaded, {unknown, sizeof(unknown)}));
     unsigned visits = 0;
     ZuCheck(visit(schema, *loaded, {present, sizeof(present)},
-      [&](const Value &value) {
+      [&visits, &schema, &loaded](const Value &value) {
 	++visits;
 	return value.field == schema.field(*loaded, 64) &&
 	  value.integer == 7;
       }) && visits == 1);
     ZuCheck(visit(schema, *loaded, {unknown, sizeof(unknown)},
-      [&](const Value &) { return false; }));
+      [](const Value &) { return false; }));
   }
   ZuCheck(schema.field(set.files[0].messages[0], 64) ==
     &set.files[0].messages[0].fields[63]);
@@ -1540,7 +1542,7 @@ static void testOneofSchema()
     field.oneofIndex = int32_t(i);
     wide.fields.push(ZuMv(field));
   }
-  auto verifyWide = [&]() {
+  auto verifyWide = [&descriptor]() {
     Output bytes;
     Zpb::ArrayStorage storage{bytes};
     Zpb::Builder builder{storage};
@@ -1568,7 +1570,7 @@ static void testOneofSchema()
   }
   groupedFile.messages.push(ZuMv(groupedMessage));
   grouped.files.push(ZuMv(groupedFile));
-  auto verifyGrouped = [&]() {
+  auto verifyGrouped = [&grouped]() {
     Output bytes;
     Zpb::ArrayStorage storage{bytes};
     Zpb::Builder builder{storage};
@@ -1626,7 +1628,7 @@ static void testMapSchema()
   ZuCheck(verify(schema, *message, {payload, sizeof(payload)}));
   unsigned count = 0;
   ZuCheck(visit(*message, {payload, sizeof(payload)},
-    [&](const Value &value) {
+    [&count, &message](const Value &value) {
       count += value.field == &message->fields[0] &&
 	value.bytes.length() == 5;
       return true;
@@ -1770,7 +1772,8 @@ static void testPayload()
   unsigned values = 0, total = 0;
   bool decoded = true;
   Events events;
-  ZuCheck(visit(message, {bytes, sizeof(bytes)}, [&](const Value &value) {
+  ZuCheck(visit(message, {bytes, sizeof(bytes)},
+    [&events, &total, &decoded, &values](const Value &value) {
     events.push(value);
     ++total;
     switch (value.field->number) {
@@ -1801,7 +1804,7 @@ static void testPayload()
   ZuCheck(verify(message, rewritten));
   unsigned compared = 0;
   bool same = true;
-  ZuCheck(visit(message, rewritten, [&](const Value &value) {
+  ZuCheck(visit(message, rewritten, [&events, &compared, &same](const Value &value) {
     const auto &old = events[compared++];
     same &= old.field == value.field;
     switch (value.field->type) {
@@ -1817,7 +1820,7 @@ static void testPayload()
     return true;
   }) && same && compared == events.length());
   unsigned stopped = 0;
-  ZuCheck(!visit(message, {bytes, sizeof(bytes)}, [&](const Value &) {
+  ZuCheck(!visit(message, {bytes, sizeof(bytes)}, [&stopped](const Value &) {
     ++stopped;
     return false;
   }) && stopped == 1);
@@ -1838,7 +1841,7 @@ static void testPayload()
   ZuCheck(verify(fixed, {fixedPacked, sizeof(fixedPacked)}));
   int64_t fixedSum = 0;
   ZuCheck(visit(fixed, {fixedPacked, sizeof(fixedPacked)},
-    [&](const Value &value) {
+    [&fixedSum](const Value &value) {
       fixedSum += int64_t(value.integer);
       return true;
     }) && fixedSum == 0);

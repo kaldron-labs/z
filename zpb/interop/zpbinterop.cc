@@ -1460,7 +1460,8 @@ static void testIPMapping()
     google::protobuf::FieldDescriptor::TYPE_BYTES);
   if (!addr) return;
   google::protobuf::DynamicMessageFactory factory;
-  auto exchange = [&](const ZiIP &ip, const std::string &raw) {
+  auto exchange = [&schema, &reflected, &factory, &type, &addr](
+    const ZiIP &ip, const std::string &raw) {
     Output output;
     Zpb::ArrayStorage storage{output};
     Zpb::Builder builder{storage};
@@ -1642,7 +1643,7 @@ static void testWordMappings()
 }
 
 template <typename T, typename Fn>
-static bool mappedSchema(ZuCSpan fileName, ZuCSpan name, Fn &&fn,
+static bool mappedSchema(ZuCSpan fileName, ZuCSpan name, Fn &&fn /* @z{nr} */,
   ZuCSpan package = "Zf", Syntax::T syntax = Syntax::Proto3)
 {
   DescSet descriptor;
@@ -1767,7 +1768,7 @@ static void testCStringInterop()
     native.values.length() == 2 && !strcmp(native.values[0], "one") &&
     !strcmp(native.values[1], "two"));
   ZuCheck(mappedSchema<NativeCStringRow>("cstring.proto", "NativeCStringRow",
-    [&](const Schema &schema, const MsgDesc &reflected,
+    [&native](const Schema &schema, const MsgDesc &reflected,
       const google::protobuf::Descriptor &type) {
       auto textField = type.FindFieldByName("text");
       auto valuesField = type.FindFieldByName("values");
@@ -1838,7 +1839,7 @@ static void testWireNumbers()
   native.plainU32s.push(0x12345678);
   native.plainU64s.push(0x0102030405060708);
   ZuCheck(mappedSchema<NativeWireRow>("wire-numbers.proto", "NativeWireRow",
-    [&](const Schema &schema, const MsgDesc &reflected,
+    [&native](const Schema &schema, const MsgDesc &reflected,
       const google::protobuf::Descriptor &type) {
       auto s32 = type.FindFieldByName("signed32");
       auto s64 = type.FindFieldByName("signed64");
@@ -1986,10 +1987,10 @@ static void testWireNumbers()
 
 template <typename T, typename Read, typename Write, typename Check>
 static bool benchExchange(ZuCSpan fileName, ZuCSpan name, const T &native,
-  Read read, Write write, Check check)
+  Read read /* @z{nr} */, Write write /* @z{nr} */, Check check /* @z{nr} */)
 {
   return mappedSchema<T>(fileName, name,
-    [&](const Schema &schema, const MsgDesc &reflected,
+    [&native, &read, &write, &check](const Schema &schema, const MsgDesc &reflected,
       const google::protobuf::Descriptor &type) {
       Output output;
       Zpb::ArrayStorage storage{output};
@@ -2035,7 +2036,7 @@ static void testBenchReadiness()
       return value.id == 7 && value.enabled;
     }));
 
-  auto nestedRead = [&](const google::protobuf::Message &message) {
+  auto nestedRead = [&smallRead](const google::protobuf::Message &message) {
     auto type = message.GetDescriptor();
     auto fields = message.GetReflection();
     const auto &child = fields->GetMessage(message,
@@ -2043,7 +2044,7 @@ static void testBenchReadiness()
     return smallRead(child) &&
       fields->GetUInt32(message, type->FindFieldByName("sequence")) == 43;
   };
-  auto nestedWrite = [&](google::protobuf::Message &message) {
+  auto nestedWrite = [&smallWrite](google::protobuf::Message &message) {
     auto type = message.GetDescriptor();
     auto fields = message.GetReflection();
     smallWrite(*fields->MutableMessage(&message,
@@ -2125,14 +2126,14 @@ static void testBenchReadiness()
   std::string rawBytes{reinterpret_cast<const char *>(bytes.data()),
     bytes.length()};
   std::string rawText{text.data(), text.length()};
-  auto largeRead = [&](const google::protobuf::Message &message) {
+  auto largeRead = [&rawBytes, &rawText](const google::protobuf::Message &message) {
     auto type = message.GetDescriptor();
     auto fields = message.GetReflection();
     return fields->GetString(message, type->FindFieldByName("bytes")) ==
       rawBytes && fields->GetString(message,
 	type->FindFieldByName("text")) == rawText;
   };
-  auto largeWrite = [&](google::protobuf::Message &message) {
+  auto largeWrite = [&rawBytes, &rawText](google::protobuf::Message &message) {
     auto type = message.GetDescriptor();
     auto fields = message.GetReflection();
     fields->SetString(&message, type->FindFieldByName("bytes"), rawBytes);
@@ -2140,7 +2141,7 @@ static void testBenchReadiness()
   };
   ZuCheck(benchExchange("bench-large.proto", "Large",
     BenchLarge{bytes, text}, largeRead, largeWrite,
-    [&](const BenchLarge &value) {
+    [&bytes, &text](const BenchLarge &value) {
       return value.bytes == bytes && value.text == text;
     }));
 }
@@ -2150,7 +2151,7 @@ static bool benchCanonical(ZuCSpan fileName, ZuCSpan name, const T &native,
   unsigned count, int operation)
 {
   return mappedSchema<T>(fileName, name,
-    [&](const Schema &schema, const MsgDesc &reflected,
+    [&native, &name, &count, &operation](const Schema &schema, const MsgDesc &reflected,
       const google::protobuf::Descriptor &type) {
       Output output;
       Zpb::ArrayStorage storage{output};
@@ -2252,7 +2253,7 @@ static void testTemporalMappings()
   ZuTestScope(testTemporalMappings);
   ZuTime time{123, 999999999};
   ZuCheck(mappedSchema<ZuTime>("time.proto", "Time",
-    [&](const Schema &schema, const MsgDesc &reflected,
+    [&time](const Schema &schema, const MsgDesc &reflected,
       const google::protobuf::Descriptor &type) {
       auto sec = type.FindFieldByName("sec");
       auto nsec = type.FindFieldByName("nsec");
@@ -2292,7 +2293,7 @@ static void testTemporalMappings()
 
   ZuDateTime dateTime{2024, 2, 29, 12, 34, 56, 789};
   ZuCheck(mappedSchema<ZuDateTime>("datetime.proto", "DateTime",
-    [&](const Schema &schema, const MsgDesc &reflected,
+    [&dateTime](const Schema &schema, const MsgDesc &reflected,
       const google::protobuf::Descriptor &type) {
       auto julian = type.FindFieldByName("julian");
       auto sec = type.FindFieldByName("sec");
@@ -2337,14 +2338,14 @@ static void testBitmapMappings()
 {
   ZuTestScope(testBitmapMappings);
   ZuCheck(mappedSchema<ZuBitmap<128>>("bitmap.proto", "Bitmap",
-    [&](const Schema &schema, const MsgDesc &reflected,
+    [](const Schema &schema, const MsgDesc &reflected,
       const google::protobuf::Descriptor &type) {
       auto words = type.FindFieldByName("words");
       if (!words ||
 	words->type() != google::protobuf::FieldDescriptor::TYPE_BYTES)
 	return false;
       google::protobuf::DynamicMessageFactory factory;
-      auto exchange = [&]<typename B>(const B &native,
+      auto exchange = [&schema, &reflected, &factory, &type, &words]<typename B>(const B &native,
 	const std::string &raw) {
 	Output output;
 	Zpb::ArrayStorage storage{output};
@@ -2387,7 +2388,7 @@ static void testBitmapMappings()
     }));
 
   ZuCheck(mappedSchema<ZmBitmap>("hwbitmap.proto", "HwBitmap",
-    [&](const Schema &schema, const MsgDesc &reflected,
+    [](const Schema &schema, const MsgDesc &reflected,
       const google::protobuf::Descriptor &type) {
       auto ranges = type.FindFieldByName("ranges");
       if (!ranges ||
@@ -3242,7 +3243,7 @@ static void testGeneratedValues()
     addedHwEntry->GetDescriptor()->FindFieldByName("value"));
   addedHwValue->GetReflection()->SetString(addedHwValue,
     addedHwValue->GetDescriptor()->FindFieldByName("ranges"), "12-14");
-  auto addWords = [&](const google::protobuf::FieldDescriptor *field,
+  auto addWords = [&fields, &canonical](const google::protobuf::FieldDescriptor *field,
     uint64_t h, uint64_t l) {
     auto value = fields->AddMessage(canonical, field);
     auto valueFields = value->GetReflection();

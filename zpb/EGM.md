@@ -11,7 +11,7 @@ Protobuf wire support integrated with native framework metadata, explicit verifi
 
 ## Interface
 
-Exports `libZpb.la`, `ZpbLib.hh`, `Zpb.hh`, `ZpbReflect.hh` and installed `zprotoc`. The example build invokes the compiler to generate its native schema files. [Build manifest](./src/Makefile.am), [example manifest](./example/Makefile.am).
+Builds the `Zpb` library and installs `ZpbLib.hh`, `Zpb.hh`, `ZpbReflect.hh` and `zprotoc`. The example build invokes the compiler to generate its native schema files. [Build manifest](./src/CMakeLists.txt), [example manifest](./example/CMakeLists.txt).
 
 ## Invariants
 

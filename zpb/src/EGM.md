@@ -10,7 +10,7 @@ Native metadata-driven protobuf encoding, verification and materialization, desc
 - `AsMessage`, `AsArray`, `AsMap`, `AsUnion` and mapped-value descriptors define native representations. `save`, `verify`, `handler`, `load`, and handlers expose encoding, explicit verification, construction and updates. Built-in mappings cover framework numeric, time, IP and bitmap types. [Zpb.hh](./Zpb.hh)
 - [ZpbReflect.hh](./ZpbReflect.hh): descriptor DTOs, owned `Reflect::Schema` with borrowed handles, `verifySchema`, message verification, `visit`, reflective `write`/`writeNested`, `exportSchema` and `emitProto`. Supported descriptor storage has no service/method collection.
 - [zprotoc.cc](./zprotoc.cc), `Options`: `zprotoc [-I DIR]... [-o STEM] [--syntax proto2|proto3] [--export MACRO] INPUT.proto`; `--descriptor [--file NAME]` accepts a binary descriptor set, selecting its last file by default. Outputs are `.hh/.cc`; text-input default stems strip `.proto`, descriptor-input defaults retain the input filename.
-- [Makefile.am](./Makefile.am): exports `libZpb.la`, three public headers, and installed `zprotoc`, with Zi/Zf/Ze/Zt/Zm/Zu dependencies.
+- [CMakeLists.txt](./CMakeLists.txt) builds `Zpb` and installs its three public headers and `zprotoc`.
 
 ## Invariants
 

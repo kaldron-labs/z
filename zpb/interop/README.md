@@ -239,6 +239,5 @@ message; `serialize` reuses its output string. The CSV reports encoded input
 size and a checksum, with schema work excluded. Run the TAP fixture first for
 independently populated canonical input. These commands are prepared for later
 matched-build comparisons; no comparative timing result is claimed here.
-Unsupported descriptor semantics and the remaining feature-combination audit
-are listed in the [module support matrix](../README.md#zpb-implementation-contract-and-coverage) and
-[implementation audit](../../implementation.md).
+The [module support matrix](../README.md#zpb-implementation-contract-and-coverage)
+lists unsupported descriptor semantics and the exercised combinations.

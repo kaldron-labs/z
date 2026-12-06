@@ -684,7 +684,7 @@ struct AsUnion<Name, Alts...>::Handler {
     for (unsigned i = 0; i < n; ++i) {
       unsigned index = altIndex(parts[i].field);
       if (index && tag != index) {
-	if (tag && !ZuSwitch::dispatch<Types::N>(tag - 1, [&](auto j) {
+	if (tag && !ZuSwitch::dispatch<Types::N>(tag - 1, [&parts, &start, &i, &depth](auto j) {
 	    using A = ZuType<j, Types>;
 	    using T = A::T;
 	    return As<T>::template Handler<T, Facet>::template verifyParts<false>(
@@ -695,7 +695,7 @@ struct AsUnion<Name, Alts...>::Handler {
       }
     }
     if (!tag) return true;
-    return ZuSwitch::dispatch<Types::N>(tag - 1, [&](auto i) {
+    return ZuSwitch::dispatch<Types::N>(tag - 1, [&parts, &start, &n, &depth](auto i) {
       using A = ZuType<i, Types>;
       using T = A::T;
       return As<T>::template Handler<T, Facet>::template verifyParts<Required>(
@@ -970,7 +970,7 @@ class AsMessage<Name, Meta...>::Handler {
 
   static consteval bool explicitNumbers() {
     bool explicit_ = true;
-    ZuUnroll::all<Complete>([&]<typename F>() {
+    ZuUnroll::all<Complete>([&explicit_]<typename F>() {
       if constexpr (!UnionField<F>{})
 	explicit_ &= ZuFieldProp::HasValue<typename F::Props,
 	  ZuFieldProp::PB::FieldID>{};
@@ -997,7 +997,7 @@ public:
   }
 
   template <typename F, typename L>
-  static consteval void eachNumber(L &&l) {
+  static consteval void eachNumber(L &&l /* @z{nr} */) {
     if constexpr (UnionField<F>{}) {
       using T = ObjectType<typename F::T>;
       using Alts = As<T>::Types;
@@ -1010,8 +1010,8 @@ public:
     ZuUnroll::all<Complete>([&ok]<typename F>() {
       ZuUnroll::all<Complete>([&ok]<typename G>() {
 	if constexpr (ZuTypeIndex<F, Complete>{} < ZuTypeIndex<G, Complete>{})
-	  eachNumber<F>([&](unsigned f) {
-	    eachNumber<G>([&](unsigned g) { if (f == g) ok = false; });
+	  eachNumber<F>([&ok](unsigned f) {
+	    eachNumber<G>([&ok, &f](unsigned g) { if (f == g) ok = false; });
 	  });
       });
     });
@@ -1219,7 +1219,7 @@ private:
       auto seen = ZtScratch(Seen, seenSize, seenSize);
       if constexpr (Fields::N) memset(seen.data(), 0, Fields::N);
       scan<ZfFieldFilter::Ctor>(m_bytes,
-	[&]<typename F>(auto alt, ZuBSpan bytes, unsigned &pos,
+	[&state, &seen]<typename F>(auto alt, ZuBSpan bytes, unsigned &pos,
 	  Wire::T type) {
 	  if constexpr (MappedCode<F::Code>{}) {
 	    if (type != Wire::Length) return false;
@@ -1232,7 +1232,8 @@ private:
 	  }
 	  using Alt = decltype(alt);
 	  return readField<false, F>(bytes, pos, type,
-	    [&](const auto &value) {
+	    [&state, &seen](const auto &value) {
+	    (void)seen;
 	    if constexpr (F::Code == ZfFieldTC::UDT) {
 	      using T = F::T;
 	      using U = ObjectType<T>;
@@ -1514,7 +1515,7 @@ private:
   template <bool Validate, typename F, bool Required = true,
     typename Apply>
   static bool readField(ZuBSpan bytes, unsigned &pos, Wire::T type,
-    Apply &&apply, unsigned depth = UINT_MAX) {
+    Apply &&apply /* @z{nr} */, unsigned depth = UINT_MAX) {
     constexpr unsigned code = F::Code;
     if constexpr (code == ZfFieldTC::Bool ||
       (code >= ZfFieldTC::Int8 && code <= ZfFieldTC::UInt64)) {
@@ -1635,7 +1636,9 @@ private:
   template <typename C> using CaseNumber = ZuUnsigned<C::Number>;
 
   template <template <typename> class Filter, typename Apply>
-  static bool scan(ZuBSpan bytes, Apply &&apply, unsigned maxDepth = UINT_MAX) {
+  static bool scan(
+    ZuBSpan bytes, Apply &&apply /* @z{nr} */, unsigned maxDepth = UINT_MAX)
+  {
     using Active = ZuTypeGrep<Filter, Fields>;
     using Dispatch = ZuTypeApply<ZuTypeConcat, ZuTypeMap<Cases, Active>>;
     using Numbers = ZuTypeMap<CaseNumber, Dispatch>;
@@ -1667,7 +1670,7 @@ private:
     auto seen = ZtScratch(Seen, seenSize, seenSize);
     if constexpr (Fields::N) memset(seen.data(), 0, Fields::N);
     bool ok = scan<Filter>(m_bytes,
-      [&]<typename F>(auto alt, ZuBSpan bytes, unsigned &pos,
+      [&o, &seen]<typename F>(auto alt, ZuBSpan bytes, unsigned &pos,
 	Wire::T type) {
 	if constexpr (!F::ReadOnly && MappedCode<F::Code>{}) {
 	  if (type != Wire::Length) return false;
@@ -1681,8 +1684,8 @@ private:
 	}
 	using Alt = decltype(alt);
 	bool valid = readField<false, F>(bytes, pos, type,
-	  [&](const auto &value) {
-	  (void)seen;
+	  [&o, &seen](const auto &value) {
+	  (void)o; (void)seen;
 	  if constexpr (F::ReadOnly) return true;
 	  else if constexpr (F::Code == ZfFieldTC::UDT) {
 	    using T = F::T;
@@ -1738,7 +1741,7 @@ private:
     // Load/init/update materialize absent selected fields just like Zfb.
     // Wire-level merging preserves absent members of an existing message.
     using Active = ZuTypeGrep<Filter, Fields>;
-    ZuUnroll::all<Active>([&]<typename F>() {
+    ZuUnroll::all<Active>([&seen, &o]<typename F>() {
       if constexpr (ZfFieldWritable<F>{} && !Merge) {
 	if (!seen[ZuTypeIndex<F, Fields>{}]) {
 	  loadMissing<F>(o);
@@ -1815,7 +1818,7 @@ using IsBuilder = decltype(IsBuilder_(ZuDeclVal<T *>()));
 
 template <typename Facet = ZuFacet::PB,
   template <typename> class Filter = ZfFieldFilter::Save,
-  typename B, typename O, typename = ZuIfT<IsBuilder<B>{}>>
+  typename B, typename O, ZuIfT<IsBuilder<B>{}, int> = 0>
 ZuBSpan save(B &builder, const O &o) {
   As<O>::template Handler<O, Facet>::template save<Filter>(builder, o);
   if constexpr (Config<Facet>::SizePrefixed)

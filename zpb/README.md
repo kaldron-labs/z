@@ -89,12 +89,9 @@ and [testing.md](../docs/testing.md).
 
 ## Zpb implementation contract and coverage
 
-This is the module-level coverage ledger for the work in
-[implementation.md](../implementation.md). The typed codec, reflection,
-`zprotoc`, pooled output, and canonical interoperability have executable
-fixtures described below. A slice reported as implemented is supported by
-its named test. The feature-combination and final acceptance audits remain
-tracked in `implementation.md`.
+The typed codec, reflection, `zprotoc`, pooled output, and canonical
+interoperability have executable fixtures described below. A slice reported
+as implemented is supported by its named test.
 
 `Zpb` uses `ZfStruct` metadata and lower-level `Zu`, `Zm`, `Zt`, `Zf`, and
 `ZiIOBuf` facilities.
@@ -384,8 +381,7 @@ in `implementation.md`.
 `UDT` includes message values, recursive values, enums, unions/`oneof`, maps,
 bitmaps, IP addresses, and custom ADL mappings. These have separate executable
 coverage; they are not a substitute for any vocabulary row. The mapped-value
-shapes above are fixed for the typed mapping. The typed operation-axis audit
-is recorded in `implementation.md`.
+shapes above are fixed for the typed mapping.
 The table records representation families and exercised paths, not every
 cross-product of native storage, facets, and schema syntax.
 The generated `ValueRow` interop fixture also has canonical protobuf parse
@@ -446,8 +442,8 @@ Native proto2 facet export emits supported `Deflt` scalar values, including
 escaped byte defaults. Local signed integer `Enum` maps export file-level or
 current-message enums for singular, repeated, and map-value fields, including
 proto2 enum defaults; canonical protobuf parses the emitted schema. Proto3
-output omits `Deflt` options. The supported canonical cases and remaining
-combination audit are recorded in the vocabulary table and `implementation.md`.
+output omits `Deflt` options. The [vocabulary table](#native-vocabulary) records
+the supported canonical cases.
 Typed and reflected Zpb wire paths accept unknown signed 32-bit enum numbers
 and expose their numeric values independently of source syntax. The C++ mapping
 does not carry a proto2/proto3 version. This differs from canonical

@@ -177,7 +177,7 @@ static void large()
   for (unsigned i = 0, n = text.length(); i < n; ++i)
     text[i] = char('a' + i % 26);
   BenchLarge object{bytes, text};
-  ZuCheck(roundTrip(object, ".bench.Large", [&](const auto &value) {
+  ZuCheck(roundTrip(object, ".bench.Large", [&bytes, &object](const auto &value) {
     return value.bytes == bytes && value.text == object.text;
   }));
 }
@@ -298,7 +298,7 @@ static bool bench(unsigned count, int workload, int operation)
 	text[i] = char('a' + i % 26);
       }
       BenchLarge object{bytes, text};
-      return measure(object, ".bench.Large", [&](const auto &value) {
+      return measure(object, ".bench.Large", [&bytes, &text](const auto &value) {
 	return value.bytes == bytes && value.text == text;
       }, count, operation);
     }

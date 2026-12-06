@@ -435,7 +435,8 @@ private:
       if (fixedName<MessageDecls>(m_token.text) >= 0)
 	fail(m_token.offset, "unsupported message declaration");
       if (take("message")) {
-	ZuPtr<MsgDesc> nested{new MsgDesc};
+	// The parsed schema owns the nested descriptor through emission.
+	ZuPtr<MsgDesc> nested{new MsgDesc}; // @z{suppress: allocation_in_loop}
 	parseMessage(*nested);
 	message.nested.push(ZuMv(nested));
 	continue;
@@ -475,7 +476,9 @@ private:
       for (auto &field : message.fields) if (field.proto3Optional) {
 	Text name;
 	name << '_' << field.name;
-	m_synthetic.push(ZuPtr<SyntheticText>{new SyntheticText{name}});
+	// The oneof descriptor borrows this name through emission.
+	m_synthetic.push(
+	  ZuPtr<SyntheticText>{new SyntheticText{name}}); // @z{suppress: allocation_in_loop}
 	field.oneofIndex = message.oneofs.length();
 	message.oneofs.push(OneofDesc{
 	  *m_synthetic[m_synthetic.length() - 1]});
@@ -973,7 +976,7 @@ static void checkCycles(const DescSet &set, const FileLookup &files)
   unsigned n = set.files.length();
   states.length(n);
   for (unsigned i = 0; i < n; ++i) states[i] = 0;
-  auto visit = [&](auto &&self, unsigned i) -> void {
+  auto visit = [&states, &set, &files](auto &&self, unsigned i) -> void {
     if (states[i] == 1) fail(UINT_MAX, "cyclic schema import");
     if (states[i] == 2) return;
     states[i] = 1;
@@ -1849,7 +1852,7 @@ using OneofIndex = ZmRBTree<ZuCSpan,
 
 static void supportedFile(const FileDesc &file, const Decls &decls)
 {
-  auto enumSyntax = [&](const FieldDesc &field) {
+  auto enumSyntax = [&file, &decls](const FieldDesc &field) {
     if (file.syntax != "proto3" || field.type != Type::Enum) return true;
     auto target = findDecl(decls, field.typeName);
     return !target || target->file->syntax == "proto3";
@@ -1975,7 +1978,7 @@ static void supportedBuiltins(const Decls &decls)
 {
   for (const auto &decl : decls) if (auto kind = builtin(decl)) {
     const auto &message = *decl.message;
-    auto field = [&](unsigned number, ZuCSpan name, int type) {
+    auto field = [&message](unsigned number, ZuCSpan name, int type) {
       auto found = entryField(message, number);
       return found && found->name == name && found->type == type &&
 	found->label == 1 && !found->typeName.length() &&
@@ -2072,7 +2075,7 @@ static void generatedNames(const DescSet &set, const FileDesc &selected,
   }
   Symbols symbols;
   SymbolIndex index;
-  auto add = [&](ZuCSpan name, unsigned symbolKind, bool namespace_) {
+  auto add = [&index, &symbols](ZuCSpan name, unsigned symbolKind, bool namespace_) {
     if (auto found = index.find(SymbolKey{nullptr, UINT_MAX, name})) {
 	const auto &symbol = symbols[found->data().offset];
 	if (namespace_ && symbol.namespace_) return;

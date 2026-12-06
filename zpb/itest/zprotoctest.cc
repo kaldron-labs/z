@@ -251,8 +251,8 @@ static void cases(const Zi::Path &dir)
   auto consumer = executable(dir, "zprotocconsumer");
   auto imported = executable(dir, "zprotocimport");
   unsigned seq = 0;
-  auto path = [&](ZuCSpan name) { return ZiFile::append(cwd, Zi::Path{name}); };
-  auto log = [&]() {
+  auto path = [&cwd](ZuCSpan name) { return ZiFile::append(cwd, Zi::Path{name}); };
+  auto log = [&seq, &path]() {
     Text name{"child-"};
     name << ZuBox<unsigned>{seq++} << ".log";
     return path(name);

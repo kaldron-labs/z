@@ -513,7 +513,8 @@ inline MsgDesc *ensureMessage(FileDesc &file, ZuCSpan path)
       for (auto &nested : parent->nested)
 	if (nested->name == name) { found = nested.ptr(); break; }
       if (!found) {
-	ZuPtr<MsgDesc> nested{new MsgDesc};
+	// The exported schema retains this nested descriptor in its own pool allocation.
+	ZuPtr<MsgDesc> nested{new MsgDesc}; // @z{suppress: allocation_in_loop}
 	nested->name = name;
 	parent->nested.push(ZuMv(nested));
 	found = parent->nested[parent->nested.length() - 1].ptr();
@@ -602,7 +603,7 @@ bool enumeration(const DescSet &set, FileDesc &file, FieldDesc &field)
     if (!id.length()) return false;
     EnumDesc value;
     bool valid = true;
-    Map::all([&](ZuCSpan label, auto number) {
+    Map::all([&valid, &value](ZuCSpan label, auto number) {
       int64_t n = number;
       if (!label.length() || n < INT32_MIN || n > INT32_MAX) valid = false;
       else value.values.push(EnumValueDesc{label, int32_t(n)});
@@ -751,19 +752,20 @@ bool message(const DescSet &set, FileDesc &file) {
       Complete>;
     MsgDesc desc;
     desc.name = name;
-    ZuUnroll::all<typename Reserves<As<T>>::Types>([&]<typename R>() {
+    ZuUnroll::all<typename Reserves<As<T>>::Types>([&desc]<typename R>() {
       if constexpr (R::IsRange)
 	desc.reservedRanges.push(ReservedRange{R::Start_, R::End_});
       else desc.reservedNames.push(R::value.cspan());
     });
-    ZuUnroll::all<SchemaFields>([&]<typename F>() {
+    ZuUnroll::all<SchemaFields>([&desc]<typename F>() {
       if constexpr (!ZuFieldActive<F>{}) {
 	int32_t number = H::template number<F>();
 	desc.reservedRanges.push(ReservedRange{number, number + 1});
       }
     });
     bool ok = true;
-    ZuUnroll::all<ZuTypeGrep<ZuFieldActive, SchemaFields>>([&]<typename F>() {
+    using Active = ZuTypeGrep<ZuFieldActive, SchemaFields>;
+    ZuUnroll::all<Active>([&ok, &desc, &set, &file]<typename F>() {
       if (!ok) return;
       constexpr unsigned code = F::Code;
       if constexpr (UnionField<F>{}) {
@@ -773,7 +775,7 @@ bool message(const DescSet &set, FileDesc &file) {
 	else {
 	  int32_t index = desc.oneofs.length();
 	  desc.oneofs.push(OneofDesc{FieldName<F>::value.cspan()});
-	  ZuUnroll::all<typename As<U>::Types>([&]<typename A>() {
+	  ZuUnroll::all<typename As<U>::Types>([&ok, &index, &set, &file, &desc]<typename A>() {
 	    if (!ok) return;
 	    using V = A::T;
 	    FieldDesc alt;

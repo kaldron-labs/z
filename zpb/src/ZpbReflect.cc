@@ -60,7 +60,7 @@ Schema::Schema(ZuBSpan bytes, bool prepareFields) :
   m_desc{Zpb::load<DescSet>(m_bytes)}
 {
   if (!prepareFields) return;
-  auto prepare = [&](auto &&self, const MsgDesc &message) -> void {
+  auto prepare = [this](auto &&self, const MsgDesc &message) -> void {
     if (message.fields.length() >= WireIndexThreshold) {
       if (!m_index) m_index = ZuPtr<Index>{new Index};
       for (unsigned i = 0, n = message.fields.length(); i < n; ++i) {
