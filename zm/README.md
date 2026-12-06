@@ -102,6 +102,15 @@ and retry scheduling. [ZmSchedTest](test/ZmSchedTest.cc) covers timed work and
 thread-specific state; `ZmEngine` supplies a higher-level execution facility
 with its own [tests](test/ZmEngineTest.cc).
 
+`ZmTimeout` runs expiry callbacks on the worker selected at construction.
+The optional fourth constructor argument is its slot ID. The default selects
+the first non-isolated worker. If all workers are isolated, pass an explicit
+slot to run the timeout. A restart or reset invalidates queued expiries from
+the previous run. Use `stop()` to cancel retries. For final teardown, prevent
+further starts and resets and use `stop(done)` while the scheduler is running.
+The owner may destroy the timeout in `done`, after its worker has drained
+earlier callbacks. With no eligible worker, `done` runs on the caller.
+
 ## Ring buffers and message passing
 
 `ZmRing` supports fixed- and variable-size records with single/multiple writers

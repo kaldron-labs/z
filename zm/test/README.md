@@ -4,6 +4,10 @@
 iteration followed by cache access, including the deleting `ZmCache` variants.
 These regressions ensure empty scratch storage does not leave the cache locked.
 
+`ZmTimeoutTest` holds a worker while timer callbacks queue across stop,
+restart, and reset. It also covers stopping from a retry and destroying the
+timeout in its stop completion.
+
 Select the Zm unit suite in a separate build directory. The suite target
 builds the required libraries.
 

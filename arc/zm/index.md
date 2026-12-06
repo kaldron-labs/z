@@ -28,3 +28,4 @@
 - [025 · line width](025_line_width/index.md) · 2026-12-05
 - [026 · friend member access](026_friend_member_access/index.md) · 2026-12-05
 - [027 · callback parameter contracts](027_callback_parameter_contracts/index.md) · 2026-12-05
+- [028 · timeout teardown](028_timeout_teardown/index.md) · 2026-12-06

@@ -5,7 +5,7 @@ z_add_unit_tests(LIBRARIES Zm TESTS
   ZmAllocTest ZmScratchTest ZmDemangleTest ZmPQueueTest ZmPQRxTest
   ZmPQTxTest ZmQueueTest ZmRWLockTest ZmRingFnTest ZmStackTest ZmTimeTest
   ZmAssertTest ZmPolyHashTest ZmPolyCacheTest ZmWatchTest ZmThreadExitTest
-  ZmHeapAllocTest ZmRingWaitTest ZmSchedServiceTest)
+  ZmHeapAllocTest ZmRingWaitTest ZmSchedServiceTest ZmTimeoutTest)
 
 # Recompile Zm with the test hooks in each executable. The production DSO is untouched.
 get_target_property(zm_sources Zm SOURCES)
