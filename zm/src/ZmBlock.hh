@@ -6,6 +6,7 @@
 
 // generic blocking call to async function with continuation
 // - consolidates thread-local semaphore usage into a single instance
+// Each wait keeps the borrowed storage alive until its matching post.
 
 #ifndef ZmBlock_HH
 #define ZmBlock_HH
@@ -21,6 +22,8 @@
 #include <zof/ZmScratch.hh>
 #include <zof/ZmVHeap.hh>
 
+// @z{push; disable: escaping_callback_borrow}
+
 namespace ZmBlock_ {
   inline ZmSemaphore &sem() { return ZmTLS<ZmSemaphore, sem>(); }
 
@@ -30,7 +33,7 @@ namespace ZmBlock_ {
 template <typename ...Args> struct ZmBlock {
   using R = ZuTuple<Args...>;
   template <typename L>
-  R operator ()(L &&l /* @z{nr(0)} */) const {
+  R operator ()(L &&l /* @z{nr} */) const {
     R r;
     auto &sem = ZmBlock_::sem();
     ZuFwd<L>(l)([&sem, &r](Args... args) mutable {
@@ -41,7 +44,7 @@ template <typename ...Args> struct ZmBlock {
     return r;
   }
   template <typename L, typename Reduce>
-  R operator ()(unsigned n, L &&l /* @z{nr(1)} */, Reduce &&reduce /* @z{nr} */) const {
+  R operator ()(unsigned n, L &&l /* @z{nr} */, Reduce &&reduce /* @z{nr} */) const {
     auto r = ZmScratch(R, n, ZmBlock_::VHeap);
     auto &sem = ZmBlock_::sem();
     for (unsigned i = 0; i < n; i++) {
@@ -59,7 +62,7 @@ template <typename ...Args> struct ZmBlock {
 template <typename Arg> struct ZmBlock<Arg> {
   using R = Arg;
   template <typename L>
-  R operator ()(L &&l /* @z{nr(0)} */) const {
+  R operator ()(L &&l /* @z{nr} */) const {
     R r;
     auto &sem = ZmBlock_::sem();
     ZuFwd<L>(l)([&sem, &r](Arg arg) mutable {
@@ -70,7 +73,7 @@ template <typename Arg> struct ZmBlock<Arg> {
     return r;
   }
   template <typename L, typename Reduce>
-  R operator ()(unsigned n, L &&l /* @z{nr(1)} */, Reduce &&reduce /* @z{nr} */) const {
+  R operator ()(unsigned n, L &&l /* @z{nr} */, Reduce &&reduce /* @z{nr} */) const {
     auto r = ZmScratch(R, n, ZmBlock_::VHeap);
     auto &sem = ZmBlock_::sem();
     for (unsigned i = 0; i < n; i++) {
@@ -87,14 +90,14 @@ template <typename Arg> struct ZmBlock<Arg> {
 };
 template <> struct ZmBlock<> {
   template <typename L>
-  void operator ()(L &&l /* @z{nr(0)} */) const {
+  void operator ()(L &&l /* @z{nr} */) const {
     auto &sem = ZmBlock_::sem();
     ZuFwd<L>(l)([&sem]() mutable { sem.post(); });
     sem.wait();
     return;
   }
   template <typename L>
-  void operator ()(unsigned n, L &&l /* @z{nr(1)} */) const {
+  void operator ()(unsigned n, L &&l /* @z{nr} */) const {
     auto &sem = ZmBlock_::sem();
     for (unsigned i = 0; i < n; i++)
       l(i, [&sem]() mutable { sem.post(); });
@@ -102,5 +105,7 @@ template <> struct ZmBlock<> {
     return;
   }
 };
+
+// @z{pop}
 
 #endif /* ZmBlock_HH */

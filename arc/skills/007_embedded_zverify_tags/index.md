@@ -11,14 +11,11 @@ The [callback check](../../../tools/zverify/cpp.mjs) reads trailing
 parameter tags on resolved declarations, including prior redeclarations.
 It uses the contract when body analysis leaves the effect unresolved.
 
-Indexed `nr` also identifies completion arguments by zero-based position.
-The single-call [ZmBlock overloads](../../../zm/src/ZmBlock.hh) use `nr(0)`
-for `l(wake)`, and the counted overloads use `nr(1)` for `l(i, wake)`. The
-callable can queue the wake callback. Each invocation owes one semaphore post.
-The verifier recognizes the completion on a direct or forwarded invocation
-of the annotated callable. It resolves the known `ZmBlock<>{}` receiver when
-its arguments depend on a template parameter. The six wake callbacks and
-the blocking calls in `ZmCache` and `ZmPolyCache` pass the borrow check.
+The [ZmBlock overloads](../../../zm/src/ZmBlock.hh) use `@z{nr}` for the
+callables they invoke. A callable may queue its wake callback. Each overload
+waits for one semaphore post per invocation before returning. A `push` after
+the includes saves the check state before disabling `escaping_callback_borrow`
+for the implementation. The closing `pop` restores that state.
 
 [Directive reference](../000_new_environment/plan.md#intentional-code-and-lint-suppressions)
 and [callback tests](../../../tools/zverify/test/cpp.test.mjs).

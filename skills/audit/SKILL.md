@@ -62,9 +62,13 @@ Commands execute left to right, and each file begins with every check enabled.
 Use `// @z{suppress: line_width, identifier_length}` to suppress findings
 on that line. Add `/* @z{nr} */` after a C++ callback parameter, before the
 comma or closing parenthesis, to declare that no copy of or reference to the
-callback can survive the call. Use `@z{nr(0)}` when that callable must signal
-completion by invoking its first argument. Positions start at zero, so use
-`@z{nr(1)}` for `l(index, wake)`. The callable may queue `wake` and return.
-The enclosing API must keep the storage borrowed by `wake` alive until it signals.
+callback can survive the call. Arguments passed to that callback have their
+own lifetimes.
+
+An instance method may retain a callback until its receiver is destroyed.
+A reference capture is safe under this default when its target outlives the
+receiver. For automatic objects in one block, the earlier declaration survives
+the later one. For a pointer receiver, compare against the pointee's lifetime.
+Free functions and static methods have no receiver lifetime bound.
 The verification plan lists the public check IDs and exit codes.
 [Directive syntax and check catalog](../../arc/skills/000_new_environment/plan.md#intentional-code-and-lint-suppressions)

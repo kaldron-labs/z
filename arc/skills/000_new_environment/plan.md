@@ -337,7 +337,6 @@ right, separated by semicolons. Each state command can also appear on its own.
 | `enable: x y z` | Enable the listed checks in the current state. |
 | `suppress: x, y` | Suppress the listed checks on the comment's line. |
 | `nr` | Declare that a C++ callback parameter is not retained. |
-| `nr(i, j, ...)` | Also require the callable to signal completion through each listed argument. Positions start at zero. |
 
 For example, `@z{push; pop}` is a no-op. Both the current state and the
 stack are unchanged, even inside an outer scope with disabled checks.
@@ -350,19 +349,17 @@ Keep the tag containing `suppress` on a single physical line. Separate check
 IDs with commas or spaces. Suppression applies to every finding for the listed
 checks on the tag's line.
 
+An instance method may retain a callback up to the lifetime of the receiver.
+For example, `int x{}; Owner o; o.set([&x] { ++x; });` is safe under that
+contract because `o` is destroyed before `x`. The verifier leaves the borrow
+for review when it cannot establish that ordering. For a call through a
+pointer or reference, the bound belongs to the underlying object.
+
 Place `/* @z{nr} */` after a C++ callback parameter and before its comma or
 closing parenthesis. This contract lets the verifier classify the callback
 when it resolves the callee and cannot infer the lifetime from its body.
 The contract permits temporary copies and requires all uses to finish by
 the time the call returns.
-
-For `L &&l /* @z{nr(0)} */`, each invocation of `l(wake)` must complete by
-calling `wake`. The callable may queue `wake` and return before it runs. The
-enclosing API must keep the storage that `wake` borrows alive through the signal.
-For example, `ZmBlock` waits for the semaphore post before returning. Its
-counted overloads call `l(i, wake)`, so they use `nr(1)` and wait for one post
-per invocation. The verifier uses these declarations for borrow checking and
-trusts the caller to deliver each signal.
 
 ```cpp
 // @z{disable: line_width}

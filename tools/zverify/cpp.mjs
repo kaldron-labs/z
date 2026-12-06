@@ -15,6 +15,12 @@ const type = node => node?.type?.desugaredQualType ?? node?.type?.qualType ?? ''
 // Clang can spell a deduced array reference as T &[N].
 const reference = value => /\(&&?\)|&\s*(?:\[[^\]]*\]\s*)*$/.test(value);
 const span = value => /(?:^|::|\s)ZuSpan\s*</.test(value);
+function captureMode(field) {
+  const name = type(field);
+  if (reference(name)) return 'object';
+  if (/\*\s*(?:const)?\s*$/.test(name)) return 'pointer';
+  if (span(name)) return 'view';
+}
 const functions = /^(?:Function|CXXMethod|CXXConstructor|CXXDestructor|CXXConversion)Decl$/;
 const records = /^(?:CXXRecordDecl|RecordDecl|ClassTemplateSpecializationDecl)$/;
 const callKinds = /^(?:CallExpr|CXXMemberCallExpr|CXXOperatorCallExpr)$/;
@@ -163,9 +169,15 @@ function inspectAst(context, ast, file, active, tags) {
   const callbackEffects = new WeakMap();
   const parameterDelimiter = /\s*[,)]/y;
   const activeCallbacks = new Set();
+  const namedCallbacks = new Map();
   let callbackCycles = 0;
   const names = new Map();
-  for (const { node } of entries) {
+  for (const { node, fn } of entries) {
+    if (node.kind === 'VarDecl' && node.init) rememberCallback(node.id, children(node)[0]);
+    if (node.kind === 'CXXOperatorCallExpr' && /^ZmFn</.test(type(children(node)[1]))) {
+      const [lhs, rhs] = assignment(node);
+      if (lhs) rememberCallback(backing(lhs, 'object', fn, node)?.id, rhs);
+    }
     if (records.test(node.kind) && !node.isImplicit && node.completeDefinition) {
       let visibility = node.tagUsed === 'class' ? 'private' : 'public';
       let method;
@@ -267,6 +279,12 @@ function inspectAst(context, ast, file, active, tags) {
       }
     }
     if (node.kind === 'LambdaExpr') inspectLambda(node, fn);
+    if (fn && node.kind === 'DeclRefExpr' && declarations.get(ref(node))?.fn === fn) {
+      for (const closure of namedCallbacks.get(ref(node)) ?? []) {
+        const fields = children(children(closure)[0]).filter(child => child.kind === 'FieldDecl');
+        if (fields.length) inspectCallbackArgument(closure, node, fn, callbackParents(node, fn), fields);
+      }
+    }
     if (node.kind === 'IfStmt') inspectNullBranch(node);
     if (node.kind === 'WhileStmt') inspectIterator(node);
     if (node.kind === 'CompoundStmt') inspectBlock(node);
@@ -434,29 +452,46 @@ function inspectAst(context, ast, file, active, tags) {
     const lexical = declarations.get(caller.id)?.parent;
     if ([...walk(lexical?.kind === 'FunctionTemplateDecl' ? lexical : caller)].some(node =>
       node !== caller && node.kind.endsWith('Decl') && node.name === name)) return [];
-    const canonical = node => {
-      while (node?.previousDecl) node = declarations.get(node.previousDecl)?.node;
-      return node;
-    };
-    const scopes = canonical(scope);
+    return templateMemberCandidates(name, member, scope);
+  }
+
+  function aliasedMemberCandidates(expression) {
+    const receiver = unwrap(children(expression)[0]);
+    if (expression.isArrow || receiver?.kind !== 'MemberExpr') return [];
+    const alias = declarations.get(receiver.type?.typeAliasDeclId)?.node;
+    let target = children(alias)[0];
+    if (target?.kind === 'ElaboratedType') target = children(target)[0];
+    if (target?.kind !== 'TemplateSpecializationType' || target.isAlias || !target.templateName) return [];
+    // The alias identifies a class template, but Clang supplies only its name.
+    // Include every visible candidate when checking its method contract.
+    return templateMemberCandidates(target.templateName, expression.member);
+  }
+
+  function templateMemberCandidates(name, member, staticScope) {
     const definitions = [];
     const incomplete = [];
     for (const { node, parent } of declarations.values()) {
-      if (node.name !== name || parent?.kind !== 'NamespaceDecl' || canonical(parent) !== scopes) continue;
+      if (node.name !== name) continue;
+      if (staticScope && (parent?.kind !== 'NamespaceDecl' ||
+          canonicalDeclId(parent.id) !== canonicalDeclId(staticScope.id))) continue;
+      if (node.kind === 'TemplateTemplateParmDecl' || node.kind === 'TypeAliasTemplateDecl') return [];
       if (node.kind === 'ClassTemplateDecl') {
-        definitions.push(...children(node).filter(child => child.kind === 'CXXRecordDecl' && child.completeDefinition));
+        const record = children(node).find(child => child.kind === 'CXXRecordDecl');
+        if (record?.completeDefinition) definitions.push(record);
+        else if (record && !staticScope) incomplete.push(record);
       } else if (['ClassTemplatePartialSpecializationDecl', 'ClassTemplateSpecializationDecl'].includes(node.kind)) {
         if (node.completeDefinition) definitions.push(node);
         else incomplete.push(node);
       }
     }
     if (!definitions.length || incomplete.some(node =>
-      !definitions.some(definition => canonical(definition) === canonical(node)))) return [];
+      !definitions.some(definition => canonicalDeclId(definition.id) === canonicalDeclId(node.id)))) return [];
     const candidates = [];
     for (const definition of definitions) {
       if (definition.bases?.length) return [];
       const methods = children(definition).map(templateFunction).filter(child => child.name === member);
-      if (!methods.length || methods.some(child => child.kind !== 'CXXMethodDecl' || child.storageClass !== 'static'))
+      if (!methods.length || methods.some(child => child.kind !== 'CXXMethodDecl' ||
+          (staticScope && child.storageClass !== 'static')))
         return [];
       candidates.push(...methods);
     }
@@ -508,6 +543,7 @@ function inspectAst(context, ast, file, active, tags) {
       candidates = expression.lookups?.map(lookup => templateFunction(declarations.get(lookup.id)?.node)) ?? [];
     if (expression?.kind === 'UnresolvedMemberExpr') candidates = localMemberCandidates(expression, caller);
     if (expression?.kind === 'DependentScopeDeclRefExpr') candidates = dependentMembers(expression, caller);
+    if (expression?.kind === 'CXXDependentScopeMemberExpr') candidates = aliasedMemberCandidates(expression);
     if (!resolved && call.kind === 'CallExpr' && expression?.kind === 'InitListExpr')
       candidates = temporaryCallOperators(expression);
     const targets = [];
@@ -576,14 +612,14 @@ function inspectAst(context, ast, file, active, tags) {
     return effect;
   }
 
-  function notRetained(fn, index, completion) {
+  function notRetained(fn, index) {
     const owner = declarations.get(fn.id)?.parent;
     const pattern = owner?.kind === 'FunctionTemplateDecl' ? templateFunction(owner) : fn;
-    return parameterNotRetained(fn, index, completion) ||
-      (pattern !== fn && parameterNotRetained(pattern, index, completion));
+    return parameterNotRetained(fn, index) ||
+      (pattern !== fn && parameterNotRetained(pattern, index));
   }
 
-  function parameterNotRetained(fn, index, completion) {
+  function parameterNotRetained(fn, index) {
     // Redeclarations can name parameters differently, so match by position.
     for (let current = fn; current; current = declarations.get(current.previousDecl)?.node) {
       const params = children(current).filter(child => child.kind === 'ParmVarDecl');
@@ -597,43 +633,134 @@ function inspectAst(context, ast, file, active, tags) {
       parameterDelimiter.lastIndex = end.end;
       if (!parameterDelimiter.test(source.cpp.masked)) continue;
       const limit = parameterDelimiter.lastIndex;
-      if (tags.some(tag => tag.start >= end.end && tag.start < limit &&
-          (completion === undefined || tag.completions.has(completion)))) return true;
+      if (tags.some(start => start >= end.end && start < limit)) return true;
     }
     return false;
   }
 
-  function completionArgument(call, argument, fn) {
-    const operands = children(call);
-    let receiver = unwrap(operands[0]);
-    let first = 1;
-    if (call.kind === 'CXXOperatorCallExpr') {
-      if (declarations.get(callee(call))?.node.name !== 'operator()') return false;
-      receiver = unwrap(operands[1]);
-      first = 2;
-    } else if (receiver?.kind === 'MemberExpr' || receiver?.kind === 'CXXDependentScopeMemberExpr') {
-      if ((receiver.name ?? receiver.member) !== 'operator()' || receiver.isArrow) return false;
-      receiver = unwrap(children(receiver)[0]);
-    }
-    const index = operands.indexOf(argument) - first;
-    if (index < 0 || operands.slice(first, first + index).some(arg => arg.kind === 'PackExpansionExpr'))
-      return false;
-    if (receiver?.kind === 'UnaryOperator' && receiver.opcode === '*')
-      receiver = unwrap(children(receiver)[0]);
-    // A forwarding function preserves the identity of the annotated callable.
-    while (receiver?.kind === 'CallExpr') {
-      const { args, targets } = callbackCall(receiver, fn);
-      if (!forwardsReference(targets)) return false;
-      receiver = unwrap(args[0]);
-    }
-    if (receiver?.kind !== 'DeclRefExpr' || receiver.referencedDecl?.kind !== 'ParmVarDecl') return false;
-    const param = declarations.get(ref(receiver));
-    if (!param?.parent || !functions.test(param.parent.kind)) return false;
-    const ordinal = children(param.parent).filter(child => child.kind === 'ParmVarDecl').indexOf(param.node);
-    return ordinal >= 0 && notRetained(param.parent, ordinal, index);
+  // Only instance methods have a receiver lifetime. Clang also represents
+  // static methods called with object syntax and free operators as calls.
+  function instanceReceiver(call, targets) {
+    const member = unwrap(children(call)[0]);
+    if (call.kind === 'CXXMemberCallExpr' && member?.kind === 'BinaryOperator' &&
+        ['.*', '->*'].includes(member.opcode))
+      return { object: children(member)[0], indirect: member.opcode === '->*' };
+    const method = declarations.get(callee(call))?.node;
+    const methods = method ? [method] : targets.map(target => target.fn);
+    if (!methods.length || !methods.every(fn =>
+      fn.kind === 'CXXMethodDecl' && fn.storageClass !== 'static' &&
+      !children(fn).some(param => param.explicitObjectParameter))) return;
+    if (call.kind === 'CXXOperatorCallExpr') return { object: children(call)[1] };
+    if (['MemberExpr', 'CXXDependentScopeMemberExpr'].includes(member?.kind) && children(member).length)
+      return { object: children(member)[0], indirect: member.isArrow };
+    if (call.kind === 'CallExpr' && member?.kind === 'InitListExpr') return { object: member };
   }
 
-  function callbackUse(value, ancestors, fn) {
+  // A storage path starts with a declaration (or a materialized temporary)
+  // and follows non-reference fields. A pointer's variable and its pointee
+  // have separate lifetimes.
+  function storagePath(expr, indirect, fn, seen = new Set()) {
+    if (!expr) return;
+    const first = children(expr)[0];
+    if (expr.kind === 'MaterializeTemporaryExpr' && !indirect) {
+      const owner = declarations.get(expr.extendingDecl?.id)?.node;
+      if (owner) return [owner];
+      if (expr.storageDuration === 'full expression') return [expr];
+      return;
+    }
+    if (transparent.test(expr.kind) && children(expr).length === 1) {
+      if (expr.castKind === 'ArrayToPointerDecay') return storagePath(first, false, fn, seen);
+      return storagePath(first, indirect, fn, seen);
+    }
+    if (expr.kind === 'UnaryOperator' && expr.opcode === (indirect ? '&' : '*'))
+      return storagePath(first, !indirect, fn, seen);
+    if (expr.kind === 'CXXThisExpr' && indirect) return [fn];
+    if (expr.kind === 'CXXStaticCastExpr' && expr.valueCategory !== 'prvalue' &&
+        ['NoOp', 'DerivedToBase', 'UncheckedDerivedToBase'].includes(expr.castKind))
+      return storagePath(first, indirect, fn, seen);
+    if (expr.kind === 'CXXMemberCallExpr' && indirect && children(expr).length === 1) {
+      const method = declarations.get(callee(expr))?.node;
+      if (!method || method.virtual || children(method).some(n => n.kind === 'OverrideAttr')) return;
+      const statements = children(callbackBody(callbackDefinition(method)));
+      if (statements.length !== 1 || statements[0].kind !== 'ReturnStmt') return;
+      let result = unwrap(children(statements[0])[0]);
+      if (result?.kind === 'CXXStaticCastExpr' && ['BaseToDerived', 'NoOp'].includes(result.castKind))
+        result = unwrap(children(result)[0]);
+      const member = unwrap(first);
+      if (result?.kind === 'CXXThisExpr' && member?.kind === 'MemberExpr')
+        return storagePath(children(member)[0], member.isArrow, fn, seen);
+      return;
+    }
+    if (expr.kind === 'ArraySubscriptExpr' && !indirect) {
+      const array = storagePath(first, true, fn, seen);
+      if (array) return [...array, expr];
+      return;
+    }
+    if (expr.kind === 'MemberExpr' && !indirect) {
+      const field = declarations.get(expr.referencedMemberDecl)?.node;
+      if (field?.kind !== 'FieldDecl' || reference(type(field)) ||
+          declarations.get(field.id)?.parent?.tagUsed === 'union') return;
+      const base = storagePath(first, expr.isArrow, fn, seen);
+      if (base) return [...base, field];
+      return;
+    }
+    if (expr.kind === 'InitListExpr' && expr.valueCategory === 'prvalue' && !indirect) return [expr];
+    if (expr.kind !== 'DeclRefExpr') return;
+    const decl = declarations.get(ref(expr))?.node;
+    if (!decl || seen.has(decl) || !['VarDecl', 'ParmVarDecl', 'BindingDecl'].includes(decl.kind)) return;
+    if (!indirect && (!reference(type(decl)) || decl.kind === 'ParmVarDecl')) return [decl];
+    seen.add(decl);
+    if (indirect && !/\bconst\s*$/.test(type(decl))) {
+      // A read of a pointer cannot reseat it. A writable use or
+      // escape makes the initializer insufficient evidence of the pointee.
+      if (declarations.get(decl.id)?.fn !== fn) return;
+      for (const read of walk(fn)) {
+        if (read.kind !== 'DeclRefExpr' || ref(read) !== decl.id) continue;
+        if (parentMap().get(read)?.castKind !== 'LValueToRValue') return;
+      }
+    }
+    return storagePath(children(decl)[0], indirect, fn, seen);
+  }
+
+  function outlives(borrow, receiver, fn) {
+    if (!borrow || !receiver) return false;
+    const [owner] = borrow;
+    const [object] = receiver;
+    if (owner === object) {
+      const index = borrow.findIndex((part, i) => part !== receiver[i]);
+      if (index < 0 || index === receiver.length) return true;
+      const field = declarations.get(borrow[index].id);
+      const sibling = declarations.get(receiver[index]?.id);
+      return field?.parent && field.parent === sibling?.parent && field.parent.tagUsed !== 'union' &&
+        children(field.parent).indexOf(field.node) < children(field.parent).indexOf(sibling.node);
+    }
+    const temporary = node => ['MaterializeTemporaryExpr', 'InitListExpr'].includes(node.kind);
+    if (temporary(object)) return !temporary(owner);
+    if (object.nrvo || object.tls || ['extern', 'static'].includes(object.storageClass) ||
+        declarations.get(object.id)?.fn !== fn ||
+        (object.kind === 'ParmVarDecl' && reference(type(object)))) return false;
+    if ((owner.kind === 'ParmVarDecl' && object.kind !== 'ParmVarDecl' && declarations.get(owner.id)?.fn === fn) ||
+        owner.storageClass === 'static' || owner.tls ||
+        (owner.kind === 'VarDecl' && !declarations.get(owner.id)?.fn)) return true;
+    if (declarations.get(owner.id)?.fn !== fn) return false;
+    // In one block locals are destroyed in reverse construction order.
+    // Apply the same ordering to a receiver declared inside a nested block.
+    const byNode = parentMap();
+    const statement = byNode.get(owner);
+    const block = byNode.get(statement);
+    if (statement?.kind !== 'DeclStmt') return false;
+    if (block?.kind !== 'CompoundStmt' && !(children(block)[0] === statement &&
+        ['ForStmt', 'IfStmt', 'SwitchStmt', 'WhileStmt'].includes(block?.kind))) return false;
+    for (let branch = object; branch; branch = byNode.get(branch)) {
+      if (byNode.get(branch) === statement)
+        return children(statement).indexOf(owner) < children(statement).indexOf(branch);
+      if (byNode.get(branch) === block)
+        return children(block).indexOf(statement) < children(block).indexOf(branch);
+    }
+    return false;
+  }
+
+  function callbackUse(value, ancestors, fn, bound = false) {
     if (ancestors.some(node => node.kind === 'LambdaExpr')) return;
     for (let index = ancestors.length - 1; index >= 0; index--) {
       const use = ancestors[index];
@@ -641,8 +768,10 @@ function inspectAst(context, ast, file, active, tags) {
         value = use;
         continue;
       }
-      if (use.kind === 'CXXConstructExpr' && children(use).length === 1 &&
-          /^\(lambda at /.test(type(use)) && type(use) === type(unwrap(value))) {
+      // ZmFn owns the closure. Its temporary carries the borrow to the callee.
+      if ((use.kind === 'CXXConstructExpr' || use.kind === 'CXXTemporaryObjectExpr') &&
+          children(use).length === 1 && children(use)[0] === value &&
+          (/^ZmFn</.test(type(use)) || (/^\(lambda at /.test(type(use)) && type(use) === type(unwrap(value))))) {
         value = use;
         continue;
       }
@@ -660,23 +789,45 @@ function inspectAst(context, ast, file, active, tags) {
           declarations.get(callee(use))?.node.name === 'operator()') return 'synchronous';
       const { args, targets } = callbackCall(use, fn);
       const arg = args.indexOf(value);
-      if (arg < 0 || !targets.length) return;
+      if (arg < 0) return;
       if (arg === 0 && forwardsReference(targets)) {
         value = use;
         continue;
       }
       const effects = targets.map(target => callbackEffect(target, arg) ??
         (notRetained(target.fn, arg) ? 'synchronous' : undefined));
-      if (effects.every(effect => effect === effects[0])) return effects[0];
+      if (effects[0] && effects.every(effect => effect === effects[0])) return effects[0];
+      if (bound && index === 0 && !effects.includes('retained')) {
+        const method = declarations.get(callee(use))?.node;
+        if (!targets.length && method?.kind === 'CXXMethodDecl' && notRetained(method, arg)) return 'synchronous';
+        return instanceReceiver(use, targets);
+      }
       return;
     }
   }
 
-  function inspectLambda(node, fn) {
-    if (!fn) return;
+  function callbackParents(node, fn) {
     const parents = [];
     const byNode = parentMap();
     for (let parent = byNode.get(node); parent && parent !== fn; parent = byNode.get(parent)) parents.push(parent);
+    return parents;
+  }
+
+  function rememberCallback(id, expression) {
+    if (!id) return;
+    let value = unwrap(expression);
+    if (value && ['CXXConstructExpr', 'CXXTemporaryObjectExpr'].includes(value.kind) &&
+        /^(?:ZmFn<|\(lambda at )/.test(type(value)) && children(value).length === 1)
+      value = unwrap(children(value)[0]);
+    const sources = value?.kind === 'LambdaExpr' ? [value] : namedCallbacks.get(ref(value));
+    if (!sources) return;
+    if (!namedCallbacks.has(id)) namedCallbacks.set(id, new Set());
+    for (const closure of sources) namedCallbacks.get(id).add(closure);
+  }
+
+  function inspectLambda(node, fn) {
+    if (!fn) return;
+    const parents = callbackParents(node, fn);
     const site = position(node);
     const source = context.read(site.file).text;
     const macro = locations.get(node).macro;
@@ -694,44 +845,22 @@ function inspectAst(context, ast, file, active, tags) {
       !parents.some(parent => callKinds.test(parent.kind));
     const fields = children(children(node)[0]).filter(child => child.kind === 'FieldDecl');
     if (log || returned || stored || established) {
+      const member = established && !log && !stored && !returned && instanceReceiver(dispatch.parent, []);
+      const receiver = member && storagePath(member.object, member.indirect, fn);
       for (const [index, field] of fields.entries()) {
-        const mode = reference(type(field)) ? 'object' : /\*\s*$/.test(type(field)) ? 'pointer' :
-          span(type(field)) ? 'view' : undefined;
+        const mode = captureMode(field);
         if (!mode) continue;
         const capture = children(node)[index + 1];
         const owner = backing(capture, mode, fn, node);
+        if (receiver && outlives(mode === 'view' ? owner && [owner] :
+            storagePath(capture, mode === 'pointer', fn), receiver, fn)) continue;
         if (owner) report('escaping_callback_borrow', node, log ? memory + '#data-movement-and-initialization' : lifetime,
           mode === 'object' ? `Deferred callback captures automatic storage ${owner.name} by reference` :
             `Deferred callback borrows automatic storage ${owner.name} through a captured ${mode}`,
           [owner], { severity: log ? 'red' : undefined });
       }
-    } else if (fields.some(field => reference(type(field)))) {
-      const callIndex = parents.findIndex(parent => callKinds.test(parent.kind));
-      if (callIndex >= 0) {
-        const call = parents[callIndex];
-        const argument = parents[callIndex - 1] ?? node;
-        const direct = unwrap(argument) === node;
-        // A completion may be queued. Its borrows must live until the signal.
-        if (direct && completionArgument(call, argument, fn)) return;
-        const effect = direct ? callbackUse(node, parents.slice(0, callIndex + 1).reverse(), fn) : undefined;
-        if (effect === 'synchronous') return;
-        const { args, targets } = callbackCall(call, fn);
-        if (effect === 'retained' && args.includes(argument)) {
-          for (const [index, field] of fields.entries()) {
-            if (!reference(type(field))) continue;
-            const owner = backing(children(node)[index + 1], 'object', fn, node);
-            if (owner) {
-              report('escaping_callback_borrow', node, lifetime,
-                `Callee retains a callback that captures automatic storage ${owner.name} by reference`,
-                [owner, ...targets.map(target => target.fn)]);
-              return;
-            }
-          }
-        }
-        report('escaping_callback_borrow', node, lifetime,
-          'Callback borrows by reference and the callee lifetime is unresolved',
-          targets.map(target => target.fn), { status: 'needs_review' });
-      }
+    } else if (fields.length) {
+      inspectCallbackArgument(node, node, fn, parents, fields);
     }
     if (!dispatch) return;
     for (const member of walk(children(node).at(-1))) {
@@ -749,6 +878,59 @@ function inspectAst(context, ast, file, active, tags) {
           [field.node, dispatch.parent, dispatch.target.node],
           { status: established ? 'proven' : 'needs_review' });
     }
+  }
+
+  function inspectCallbackArgument(closure, value, fn, parents, fields) {
+    const callIndex = parents.findIndex((call, i) => callKinds.test(call.kind) &&
+      !(children(call)[1] === (parents[i - 1] ?? value) && forwardsReference(callbackCall(call, fn).targets)));
+    if (callIndex < 0) return;
+    const call = parents[callIndex];
+    const argument = parents[callIndex - 1] ?? value;
+    const { args, targets } = callbackCall(call, fn);
+    if (value !== closure && (!args.includes(argument) || !instanceReceiver(call, targets))) return;
+    const effect = callbackUse(value, parents.slice(0, callIndex + 1).reverse(), fn, true);
+    if (effect === 'synchronous') return;
+    const byReference = fields.some(field => reference(type(field)));
+    const borrows = [];
+    for (const [i, field] of fields.entries()) {
+      const capture = children(closure)[i + 1];
+      const mode = captureMode(field);
+      if (mode === 'view') {
+        const owner = backing(capture, 'view', fn, closure);
+        if (byReference || owner) borrows.push(owner && [owner]);
+      } else if (mode) {
+        const path = storagePath(capture, mode === 'pointer', fn);
+        if (byReference || path) borrows.push(path);
+      }
+    }
+    if (!borrows.length) return;
+    if (effect?.object) {
+      const receiver = storagePath(effect.object, effect.indirect, fn);
+      if (borrows.every(path => outlives(path, receiver, fn))) return;
+      const shorter = borrows.find(path => path && !outlives(path, receiver, fn));
+      report('escaping_callback_borrow', value, lifetime,
+        receiver ? 'Callback may be retained by the receiver beyond the known lifetime of its capture' :
+          'Callback capture lifetime is unresolved at this call',
+        [shorter?.at(-1), receiver?.at(-1), ...targets.map(target => target.fn)], { status: 'needs_review' });
+      return;
+    }
+    if (effect === 'retained' && args.includes(argument)) {
+      for (const [i, field] of fields.entries()) {
+        const mode = captureMode(field);
+        if (!mode) continue;
+        const owner = backing(children(closure)[i + 1], mode, fn, closure);
+        if (owner) {
+          report('escaping_callback_borrow', value, lifetime,
+            mode === 'object' ? `Callee retains a callback that captures automatic storage ${owner.name} by reference` :
+              `Callee retains a callback that borrows automatic storage ${owner.name} through a captured ${mode}`,
+            [owner, ...targets.map(target => target.fn)]);
+          return;
+        }
+      }
+    }
+    if (byReference) report('escaping_callback_borrow', value, lifetime,
+      'Callback capture lifetime is unresolved at this call',
+      targets.map(target => target.fn), { status: 'needs_review' });
   }
 
   function parentMap() {

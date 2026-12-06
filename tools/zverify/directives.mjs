@@ -67,19 +67,12 @@ export function directiveState(comments, text) {
       const nextStack = stack.slice();
       let nextDisabled = new Set(disabled);
       const local = [];
-      let completions;
+      let nr = false;
       let valid = true;
       for (const command of tag[1].split(';')) {
         const trimmed = command.trim();
-        const nr = /^nr(?:\(\s*(\d+(?:\s*,\s*\d+)*)\s*\))?$/.exec(trimmed);
-        if (nr) {
-          completions ??= new Set();
-          for (const value of nr[1]?.split(',') ?? []) {
-            const index = Number(value);
-            if (!Number.isSafeInteger(index)) valid = false;
-            completions.add(index);
-          }
-        } else if (trimmed === 'push') nextStack.push(new Set(nextDisabled));
+        if (trimmed === 'nr') nr = true;
+        else if (trimmed === 'push') nextStack.push(new Set(nextDisabled));
         else if (trimmed === 'pop' && nextStack.length) nextDisabled = nextStack.pop();
         else {
           const scope = /^(enable|disable):\s+(\w+(?:\s+\w+)*)$/.exec(trimmed);
@@ -100,7 +93,7 @@ export function directiveState(comments, text) {
       }
       if (!valid) continue;
 
-      if (completions) notRetained.push({ start, completions });
+      if (nr) notRetained.push(start);
       if (local.length) {
         const onLine = suppressed.get(line) ?? new Set();
         for (const id of local) onLine.add(id);
