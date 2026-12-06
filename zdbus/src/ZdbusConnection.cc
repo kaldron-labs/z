@@ -27,7 +27,8 @@ ZtEnumImplNS(CxnState);
 static auto frameAllocator()
 {
   static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize, ZiIOBuf_Align,
+  static auto allocator = mx.allocator<
+    Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize, ZiIOBuf_Align,
     ZuStringT<"Zdbus.Frame">, Wire::MaxMessageSize>();
   return allocator;
 }
