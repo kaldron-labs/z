@@ -136,10 +136,10 @@ ZuAssert((ZuIsSame<
   ZmHeapID_<CfPtrArray>, ZuStringT<"ZfTest.Cf.PtrArray">>{}));
 
 struct CfText {
+  ZtString<> value;
+
   CfText() = default;
   CfText(ZuCSpan value_) : value{value_} { }
-
-  ZtString<> value;
 
   friend ZfCf::AsString ZfCf_Fmt(CfText *);
 };
@@ -451,7 +451,7 @@ static void grammar() {
         ZuCSpan{"x: {y: [one, 'two', \"three\",],},"},
         ZuCSpan{"x: 1,, y: 2,"}, ZuCSpan{",x: 1"},
         ZuCSpan{"{,x: 1,}"}})
-      ZuCheck(ZfCf::scan(good).p<0>() == int(good.length()));
+      ZuCheck(ZfCf::scan(good, {}, {}).p<0>() == int(good.length()));
   }
   {
     ZuTestRepeat(invalid, 8);
@@ -670,7 +670,7 @@ static void loadTypes() {
   }
   {
     auto missingScan = ZfCf::scan("optional: 1");
-    ZuCheck(loadError([&]() {
+    ZuCheck(loadError([&missingScan]() {
       ZfCf::handler<CfRequired>(missingScan.p<1>()).ctor();
     }));
 
@@ -684,7 +684,7 @@ static void loadTypes() {
     ZuCheck(ZuNull(valid.optional));
 
     CfRequired loaded{1, 2};
-    ZuCheck(loadError([&]() {
+    ZuCheck(loadError([&missingScan, &loaded]() {
       ZfCf::handler<CfRequired>(missingScan.p<1>()).load(loaded);
     }));
 
@@ -703,7 +703,7 @@ static void loadTypes() {
     ZuCheck(maximum.value == 100);
 
     auto trailingScan = ZfCf::scan("value: 100tail");
-    ZuCheck(loadError([&]() {
+    ZuCheck(loadError([&trailingScan]() {
       ZfCf::handler<CfRange>(trailingScan.p<1>()).ctor();
     }));
 
@@ -712,24 +712,24 @@ static void loadTypes() {
     ZuCheck(unknown.value == 42);
 
     auto belowScan = ZfCf::scan("value: -1");
-    ZuCheck(loadError([&]() {
+    ZuCheck(loadError([&belowScan]() {
       ZfCf::handler<CfRange>(belowScan.p<1>()).ctor();
     }));
 
     auto aboveScan = ZfCf::scan("value: 101");
-    ZuCheck(loadError([&]() {
+    ZuCheck(loadError([&aboveScan]() {
       ZfCf::handler<CfRange>(aboveScan.p<1>()).ctor();
     }));
   }
   {
     auto scan = ZfCf::scan("float_: 1001, fixed: -1001, decimal: 1001");
-    ZuCheck(loadError([&]() {
+    ZuCheck(loadError([&scan]() {
       ZfCf::handler<CfNumbers>(scan.p<1>()).ctor();
     }));
   }
   {
     auto scan = ZfCf::scan("bool_: maybe");
-    ZuCheck(loadError([&]() {
+    ZuCheck(loadError([&scan]() {
       ZfCf::handler<CfData>(scan.p<1>()).ctor();
     }));
   }
@@ -741,8 +741,8 @@ static void loadTypes() {
       ZuCSpan{"fixed: 1.0x"}, ZuCSpan{"decimal: 1.0x"},
       ZuCSpan{"time: 1.0x"}, ZuCSpan{"fixed: 1e19"},
       ZuCSpan{"decimal: 1e19"}, ZuCSpan{"time: 1e19"}}) {
-      auto scan = ZfCf::scan(source);
-      ZuCheck(loadError([&]() {
+      auto scan = ZfCf::scan(source, {}, {});
+      ZuCheck(loadError([&scan]() {
 	ZfCf::handler<CfNumbers>(scan.p<1>()).ctor();
       }));
     }
@@ -752,17 +752,17 @@ static void loadTypes() {
     ZuCheck(numberScan.p<0>() >= 0);
     ZuCheck(field(numberScan.p<1>(), "nested")->
 	has<ZfCf::AnyNode::String>());
-    ZuCheck(loadError([&]() {
+    ZuCheck(loadError([&numberScan]() {
       ZfCf::handler<CfData>(numberScan.p<1>()).ctor();
     }));
-    ZuCheck(loadError([&]() {
+    ZuCheck(loadError([&numberScan]() {
       ZfCf::handler<CfNested>(field(numberScan.p<1>(), "nested")).ctor();
     }));
 
     auto nullScan = ZfCf::scan("nested: null");
     ZuCheck(nullScan.p<0>() >= 0);
     ZuCheck(string(field(nullScan.p<1>(), "nested")) == "null");
-    ZuCheck(loadError([&]() {
+    ZuCheck(loadError([&nullScan]() {
       ZfCf::handler<CfData>(nullScan.p<1>()).ctor();
     }));
 
@@ -775,15 +775,15 @@ static void loadTypes() {
     ZuCheck(textScan.p<0>() >= 0);
     auto text = ZfCf::handler<CfTextData>(textScan.p<1>()).ctor();
     ZuCheck(text.text.value == "null");
-    ZuCheck(loadError([&]() {
+    ZuCheck(loadError([&objectScan]() {
       ZfCf::handler<CfText>(objectScan.p<1>()).ctor();
     }));
   }
   {
     for (auto source: {
       ZuCSpan{"strings: nope"}, ZuCSpan{"ints: nope"}}) {
-      auto scan = ZfCf::scan(source);
-      ZuCheck(loadError([&]() {
+      auto scan = ZfCf::scan(source, {}, {});
+      ZuCheck(loadError([&source, &scan]() {
 	if (source[0] == 's')
 	  ZfCf::handler<CfData>(scan.p<1>()).ctor();
 	else
@@ -791,7 +791,7 @@ static void loadTypes() {
       }));
     }
     auto scan = ZfCf::scan("vec: nope");
-    ZuCheck(loadError([&]() {
+    ZuCheck(loadError([&scan]() {
       ZfCf::handler<CfBytes>(scan.p<1>()).ctor();
     }));
   }
@@ -799,8 +799,8 @@ static void loadTypes() {
     for (auto source: {
       ZuCSpan{"base64: 'eA==junk'"}, ZuCSpan{"base64URL: '_w!junk'"},
       ZuCSpan{"base32: 'PB4HQ===junk'"}, ZuCSpan{"hex: '78787'"}}) {
-      auto scan = ZfCf::scan(source);
-      ZuCheck(loadError([&]() {
+      auto scan = ZfCf::scan(source, {}, {});
+      ZuCheck(loadError([&scan]() {
 	ZfCf::handler<CfBytes>(scan.p<1>()).ctor();
       }));
     }
@@ -923,7 +923,7 @@ static void compatibility()
 
   {
     auto scan = ZfCf::scan("optional: 1");
-    auto message = loadException([&]() {
+    auto message = loadException([&scan]() {
       ZfCf::handler<CfRequired>(scan.p<1>()).ctor();
     });
     constexpr char prefix[] = "\"required\" missing at:\n";
@@ -932,43 +932,43 @@ static void compatibility()
   }
   {
     auto scan = ZfCf::scan("nested: 42");
-    ZuCheck(loadException([&]() {
+    ZuCheck(loadException([&scan]() {
       ZfCf::handler<CfData>(scan.p<1>()).ctor();
     }) == "\"nested\": expected UDT");
   }
   {
     auto scan = ZfCf::scan("bool_: maybe");
-    ZuCheck(loadException([&]() {
+    ZuCheck(loadException([&scan]() {
       ZfCf::handler<CfData>(scan.p<1>()).ctor();
     }) == "\"bool_\": invalid boolean \"maybe\"");
   }
   {
     auto scan = ZfCf::scan("enum_: unknown");
-    ZuCheck(loadException([&]() {
+    ZuCheck(loadException([&scan]() {
       ZfCf::handler<CfNumbers>(scan.p<1>()).ctor();
     }) == "\"enum_\" did not match { High = 0, Low = 1, Normal = 2 }");
   }
   {
     auto scan = ZfCf::scan("value: 101");
-    ZuCheck(loadException([&]() {
+    ZuCheck(loadException([&scan]() {
       ZfCf::handler<CfRange>(scan.p<1>()).ctor();
     }) == "\"value\" out of range min(0) <= 101 <= max(100)");
   }
   {
     auto scan = ZfCf::scan("base64: 'eA==junk'");
-    ZuCheck(loadException([&]() {
+    ZuCheck(loadException([&scan]() {
       ZfCf::handler<CfBytes>(scan.p<1>()).ctor();
     }) == "\"base64\": invalid encoded bytes \"eA==junk\"");
   }
   {
     auto scan = ZfCf::scan("i: 1x");
-    ZuCheck(loadException([&]() {
+    ZuCheck(loadException([&scan]() {
       ZfCf::handler<CfNumbers>(scan.p<1>()).ctor();
     }) == "\"i\": invalid integer \"1x\"");
   }
   {
     auto scan = ZfCf::scan("time: 1.0x");
-    ZuCheck(loadException([&]() {
+    ZuCheck(loadException([&scan]() {
       ZfCf::handler<CfNumbers>(scan.p<1>()).ctor();
     }) == "\"time\": invalid date/time \"1.0x\"");
   }

@@ -383,9 +383,6 @@ constexpr uint8_t len_int(U n) {
 #pragma pack(push, 1)
 // partially-digested individual value
 struct SaveValue {
-  ZuInline constexpr SaveValue() noexcept { }
-  ZuInline constexpr ~SaveValue() noexcept { }
-
   uint64_t	length;		// ASN.1 DER total length of item (TL included)
   uint32_t	count;		// contained item count (1 unless Set/Sequence)
   union {
@@ -436,6 +433,9 @@ struct SaveValue {
 
   // (*) integer output can be used for MPI values in crypto applications -
   // the output byte length can be much larger than 128 bits / 16 bytes
+
+  ZuInline constexpr SaveValue() noexcept { }
+  ZuInline constexpr ~SaveValue() noexcept { }
 };
 #pragma pack(pop)
 

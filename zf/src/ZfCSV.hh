@@ -670,7 +670,7 @@ struct Writer {
 // - pull write(output, fn) repeatedly calls
 //   fn(auto save) -> bool, where save is a void(const O &) lambda
 //   that should be called by the app at most once to write the next
-//   row; fn should return true to continue, false to stop
+//   row during this invocation; fn returns true to continue, false to stop
 
 template <
   typename O,
@@ -748,7 +748,7 @@ struct Pull : public Writer<O, Facet> {
 
 private:
   template <typename Out, typename L>
-  void write(Out &out, L l) {
+  void write(Out &out, L l /* @z{nr} */) {
     auto data = ZmScratch(char, MaxRowLen);
     {
       ZuStream buf{ZuSpan(data.data(), data.size())};
@@ -760,7 +760,10 @@ private:
     }
     for (;;) {
       ZuStream buf{ZuSpan(data.data(), data.size())};
+      // The producer may use its row emitter only during this invocation.
+      // @z{push; disable: escaping_callback_borrow}
       if (!l([this, &buf](const O &o) { this->save(buf, o); })) return;
+      // @z{pop}
       if (ZuUnlikely(buf.overflow())) { overflow = true; return; }
       buf.finish(data);
       out << data;
@@ -770,9 +773,9 @@ private:
 
 public:
   template <typename Out, typename L>
-  Pull(Out &out, L l) { write(out, ZuMv(l)); }
+  Pull(Out &out, L l /* @z{nr} */) { write(out, ZuMv(l)); }
   template <typename Out, typename L>
-  Pull(Columns columns, Out &out, L l) : Base{columns} {
+  Pull(Columns columns, Out &out, L l /* @z{nr} */) : Base{columns} {
     write(out, ZuMv(l));
   }
 
@@ -784,13 +787,13 @@ public:
 // [...](auto l) -> bool {
 //   ...;			// next object
 //   if (!EOF) l(o);		// write object
-//   return EOF;		// return true if no more data
+//   return !EOF;		// return true while producing rows
 // }
 template <
   typename O,
   typename Facet = ZuFacet::CSV,
   typename Out, typename L>
-inline ZuUnion<void, bool> write(Out &out, L l) {
+inline ZuUnion<void, bool> write(Out &out, L l /* @z{nr} */) {
   Pull<O, Facet> pull(out, ZuMv(l));
   if (pull) return {};
   return pull.overflow;
@@ -800,7 +803,7 @@ template <
   typename O,
   typename Facet = ZuFacet::CSV,
   typename Out, typename L>
-inline ZuUnion<void, bool> write(Columns columns, Out &out, L l) {
+inline ZuUnion<void, bool> write(Columns columns, Out &out, L l /* @z{nr} */) {
   Pull<O, Facet> pull(columns, out, ZuMv(l));
   if (pull) return {};
   return pull.overflow;
@@ -832,7 +835,7 @@ struct Reader {
   // process a single line
   // - returns the number of bytes consumed
   template <typename L>
-  uint64_t process_(ZuSpan<char> data, L &l) {
+  uint64_t process_(ZuSpan<char> data, L &l /* @z{nr} */) {
     if (lookup.template is<void>()) { // reading header line
       ZuSpan<char> header_[SaveFields::N];
       Header header(&header_[0], 0, SaveFields::N, false);
@@ -855,7 +858,7 @@ struct Reader {
   // process multiple lines, up to length
   // - returns the number of bytes consumed
   template <typename L>
-  uint64_t process(ZuSpan<char> data, L &l) {
+  uint64_t process(ZuSpan<char> data, L &l /* @z{nr} */) {
     uint64_t consumed = 0;
     while (data) {
       auto n = process_(data, l);
@@ -941,7 +944,7 @@ struct Reader {
   }
 
   template <typename L>
-  unsigned read(ZuSpan<char> span, L l) {
+  unsigned read(ZuSpan<char> span, L l /* @z{nr} */) {
     unsigned n = 0;
     unsigned r;
     while ((r = process(span, l)) > 0) {

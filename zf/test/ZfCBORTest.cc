@@ -24,98 +24,98 @@ struct Object {
   ZuBSpan	data;
 };
 
-struct ArrayObject {
+struct VecData {
   IntValues	values;
 };
 
-struct IntKeyObject {
+struct IntKey {
   int32_t	value;
 };
 
-struct MinIntKeyObject {
+struct MinKey {
   int32_t	value;
 };
 
-struct MixedIntKeyObject {
+struct MixKey {
   int32_t	positive, negative;
 };
 
-struct TextObject {
+struct Text {
   ZuCSpan	value;
 };
 
-struct LongKeyObject {
-  int32_t	value, shortValue;
+struct LongKey {
+  int32_t	value, alt;
 };
 
-struct DuplicateIDObject {
+struct DupKey {
   int32_t	first, second;
 };
-struct DuplicateIntIDObject {
+struct DupInt {
   int32_t	first, second;
 };
 
-ZfStruct(, ArrayObject,
+ZfStruct(, VecData,
   (values,	(Mutable),	Int32Vec));
 
-ZfStructRender(, ArrayObject, CBOR, values);
-ZuStructReflect(ArrayObject, ZuFacet::SmallCBOR, ZuFacet::CBOR);
+ZfStructRender(, VecData, CBOR, values);
+ZuStructReflect(VecData, ZuFacet::SmallCBOR, ZuFacet::CBOR);
 
-struct Child {
+struct Item {
   int value = 0;
   int omitted = -7;
 };
 struct Parent {
-  Child child;
+  Item child;
 };
-ZfStruct(, (Child, CBOR),
+ZfStruct(, (Item, CBOR),
   (value, (Mutable), Int32),
   (omitted, (Mutable, Deflt<0>), Int32));
-ZfStructRender(, Child, SmallCBOR, value);
+ZfStructRender(, Item, SmallCBOR, value);
 ZfStruct(, (Parent, CBOR, SmallCBOR), (child, (Mutable), UDT));
 
-ZfStruct(, IntKeyObject,
+ZfStruct(, IntKey,
   (value,	(Ctor<0>, Mutable),	Int32));
 
-ZfStructRender(, IntKeyObject, CBOR,
+ZfStructRender(, IntKey, CBOR,
   (value, (CBOR::ID<"4294967296">, CBOR::IntID)));
 
-ZfStruct(, MinIntKeyObject,
+ZfStruct(, MinKey,
   (value,	(Ctor<0>, Mutable),	Int32));
 
-ZfStructRender(, MinIntKeyObject, CBOR,
+ZfStructRender(, MinKey, CBOR,
   (value, (CBOR::ID<"-18446744073709551616">, CBOR::IntID)));
 
-ZfStruct(, MixedIntKeyObject,
+ZfStruct(, MixKey,
   (positive, (Mutable), Int32),
   (negative, (Mutable), Int32));
-ZfStructRender(, MixedIntKeyObject, CBOR,
+ZfStructRender(, MixKey, CBOR,
   (positive, (CBOR::ID<"1">, CBOR::IntID)),
   (negative, (CBOR::ID<"-1">, CBOR::IntID)));
 
-ZfStruct(, TextObject,
+ZfStruct(, Text,
   (value,	(Mutable),	String));
 
-ZfStructRender(, TextObject, CBOR, value);
+ZfStructRender(, Text, CBOR, value);
 
-ZfStruct(, LongKeyObject,
+ZfStruct(, LongKey,
   (value,	(Ctor<0>, Mutable),	Int32),
-  (shortValue,	(Ctor<1>, Mutable),	Int32));
+  (alt,	(Ctor<1>, Mutable),	Int32));
 
-ZfStructRender(, LongKeyObject, CBOR,
+ZfStructRender(, LongKey, CBOR,
   (value, (CBOR::ID<"abcdefghijklmnopqrstuvwxyz0123456789">)),
-  (shortValue, (CBOR::ID<"z">)));
+  (alt, (CBOR::ID<"z">)));
 
-ZfStruct(, DuplicateIDObject,
+ZfStruct(, DupKey,
   (first, (Mutable), Int32),
   (second, (Mutable), Int32));
-ZfStructRender(, DuplicateIDObject, CBOR,
+ZfStructRender(, DupKey, CBOR,
   (first, (CBOR::ID<"x">)),
   (second, (CBOR::ID<"x">)));
-ZfStruct(, DuplicateIntIDObject,
+ZfStruct(, DupInt,
   (first, (Mutable), Int32),
   (second, (Mutable), Int32));
-ZfStructRender(, DuplicateIntIDObject, CBOR,
+ZfStructRender(, DupInt, CBOR,
   (first, (CBOR::ID<"1">, CBOR::IntID)),
   (second, (CBOR::ID<"1">, CBOR::IntID)));
 
@@ -324,30 +324,30 @@ static void object()
 static void intKey()
 {
   ZuTestScope(intKey);
-  IntKeyObject value{7};
+  IntKey value{7};
   TestBuf out;
   ZfCBOR::save(out, value);
   uint8_t expected[] = {0xa1, 0x1b, 0, 0, 0, 1, 0, 0, 0, 0, 0x07};
   ZuCheck((ZuBSpan{out} == ZuBSpan{expected}));
-  auto loaded = ZfCBOR::handler<IntKeyObject>(expected).ctor();
+  auto loaded = ZfCBOR::handler<IntKey>(expected).ctor();
   ZuCheck(loaded.value == 7);
 
-  MinIntKeyObject min{7};
+  MinKey min{7};
   out.length(0);
   ZfCBOR::save(out, min);
   uint8_t minExpected[] = {0xa1, 0x3b, 0xff, 0xff, 0xff, 0xff,
     0xff, 0xff, 0xff, 0xff, 0x07};
   ZuCheck((ZuBSpan{out} == ZuBSpan{minExpected}));
-  auto minLoaded = ZfCBOR::handler<MinIntKeyObject>(minExpected).ctor();
+  auto minLoaded = ZfCBOR::handler<MinKey>(minExpected).ctor();
   ZuCheck(minLoaded.value == 7);
 
   uint8_t mixed[] = {0xa2, 0x01, 0x07, 0x20, 0x08};
-  auto mixedLoaded = ZfCBOR::handler<MixedIntKeyObject>(mixed).ctor();
+  auto mixedLoaded = ZfCBOR::handler<MixKey>(mixed).ctor();
   ZuCheck(mixedLoaded.positive == 7 && mixedLoaded.negative == 8);
 
   uint8_t repeated[] = {0xa2, 0x01, 0x02, 0x01, 0x03};
-  DuplicateIntIDObject duplicate{9, 0};
-  ZfCBOR::handler<DuplicateIntIDObject>(repeated).load(duplicate);
+  DupInt duplicate{9, 0};
+  ZfCBOR::handler<DupInt>(repeated).load(duplicate);
   ZuCheck(ZuNull(duplicate.first) && duplicate.second == 3);
 }
 
@@ -355,15 +355,15 @@ static void longKey()
 {
   ZuTestScope(longKey);
   TestBuf encoded;
-  ZfCBOR::save(encoded, LongKeyObject{7, 8});
+  ZfCBOR::save(encoded, LongKey{7, 8});
   auto key = ZuCSpan{encoded.data() + 6, 36};
   ZuCheck(encoded.length() == 43 && uint8_t(encoded[0]) == 0xa2 &&
     encoded[1] == 'a' && encoded[2] == 'z' && uint8_t(encoded[3]) == 8 &&
     uint8_t(encoded[4]) == 0x78 && uint8_t(encoded[5]) == 36 &&
     key == "abcdefghijklmnopqrstuvwxyz0123456789" &&
     uint8_t(encoded[42]) == 7);
-  auto value = ZfCBOR::handler<LongKeyObject>(encoded).ctor();
-  ZuCheck(value.value == 7 && value.shortValue == 8);
+  auto value = ZfCBOR::handler<LongKey>(encoded).ctor();
+  ZuCheck(value.value == 7 && value.alt == 8);
 }
 
 static void text()
@@ -371,14 +371,14 @@ static void text()
   ZuTestScope(text);
   uint8_t encoded[] = {0xa1, 0x65, 'v', 'a', 'l', 'u', 'e',
     0x65, 'h', 'e', 'l', 'l', 'o'};
-  TextObject object{};
-  ZfCBOR::handler<TextObject>(encoded).load(object);
+  Text object{};
+  ZfCBOR::handler<Text>(encoded).load(object);
   ZuCheck(object.value == "hello");
   ZuCheck(object.value.data() == reinterpret_cast<const char *>(encoded + 8));
 
   uint8_t repeated[] = {0xa2, 0x61, 'x', 0x01, 0x61, 'x', 0x02};
-  DuplicateIDObject duplicate{9, 0};
-  ZfCBOR::handler<DuplicateIDObject>(repeated).load(duplicate);
+  DupKey duplicate{9, 0};
+  ZfCBOR::handler<DupKey>(repeated).load(duplicate);
   ZuCheck(ZuNull(duplicate.first) && duplicate.second == 2);
 }
 
@@ -387,8 +387,8 @@ static void arrays()
   ZuTestScope(arrays);
   uint8_t encoded[] = {0xa1, 0x66, 'v', 'a', 'l', 'u', 'e', 's',
     0x9f, 0x01, 0x02, 0x03, 0xff};
-  ArrayObject object;
-  ZfCBOR::handler<ArrayObject>(encoded).load(object);
+  VecData object;
+  ZfCBOR::handler<VecData>(encoded).load(object);
   ZuCheck(object.values.length() == 3);
   ZuCheck(object.values[0] == 1);
   ZuCheck(object.values[2] == 3);
@@ -402,12 +402,12 @@ static void arrays()
 static void facetConfig()
 {
   ZuTestScope(facetConfig);
-  ArrayObject orig;
+  VecData orig;
   orig.values = {1, 2, 3};
   TestBuf out;
   ZfCBOR::save(out, orig);
-  ArrayObject copy;
-  ZfCBOR::handler<ArrayObject, ZuFacet::SmallCBOR>(out).load(copy);
+  VecData copy;
+  ZfCBOR::handler<VecData, ZuFacet::SmallCBOR>(out).load(copy);
   ZuCheck(copy.values == orig.values);
   TestBuf small;
   ZfCBOR::save<ZuFacet::SmallCBOR>(small, copy);
@@ -519,7 +519,8 @@ static void dateTime()
   ZuCheck((ZuBSpan{out} == ZuBSpan{encoded}));
 
   uint8_t epoch[] = {0xc1, 0x1a, 0x65, 0x53, 0xf1, 0x00};
-  auto fromEpoch = ZfCBOR::loadValue<ZuFacet::CBOR, ZfFieldTC::DateTime, Props, ZuDateTime>(epoch);
+  auto fromEpoch =
+    ZfCBOR::loadValue<ZuFacet::CBOR, ZfFieldTC::DateTime, Props, ZuDateTime>(epoch);
   ZuCheck(fromEpoch.as_time_t() == 1700000000);
 }
 

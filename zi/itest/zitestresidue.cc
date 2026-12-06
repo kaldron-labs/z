@@ -60,8 +60,8 @@ static int load_(Options &options, int argc, const char *const *argv)
   ZfCLI::InArgv<> in(argc, argv);
   ZfCLI::Parser<Options> parser;
   parser.scanArgv(in.argv);
-  ZfCLI::handler<Options>(parser.root).load(options);
-  return parser.argc;
+  ZfCLI::handler<Options>(parser.root()).load(options);
+  return parser.argc();
 }
 
 static bool write_(const Zi::Path &path, ZuCSpan data)

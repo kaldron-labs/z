@@ -485,6 +485,9 @@ struct ZfFieldType_Cmp<T, decltype(&ZuCmp<T>::cmp, void())> {
   }
 };
 
+// The runtime metadata caches depend on caller-defined types and properties.
+// @z{push; disable: singleton_lookup}
+
 // ZfVFieldEnum encapsulates introspected enum metadata
 struct ZfVFieldEnum {
   const char	*(*id)();
@@ -657,7 +660,7 @@ struct VGet {
     DateTimeVec		(*dateTimeVec)(const void *);
   } get_;
 
-  template <unsigned Code, typename = ZuIfT<(Code < ZfFieldTC::N)>>
+  template <unsigned Code, ZuIfT<(Code < ZfFieldTC::N), int> = 0>
   auto get(const void *o) const {
 #define ZfVField_GetFn(code, type, fn) \
     if constexpr (Code == ZfFieldTC::code) return get_.fn(o);
@@ -704,7 +707,7 @@ struct VGet {
 
   template <
     unsigned Code, typename S,
-    typename = ZuIfT<(Code < ZfFieldTC::N)>>
+    ZuIfT<(Code < ZfFieldTC::N), int> = 0>
   void print(S &, const void *, const ZfVField *, const ZtVFmt &) const;
 };
 
@@ -755,7 +758,7 @@ struct VSet {
   } set_;
 
 #define ZfVField_SetFn(code, type, fn) \
-  template <unsigned Code, typename = ZuIfT<Code == ZfFieldTC::code>> \
+  template <unsigned Code, ZuIfT<Code == ZfFieldTC::code, int> = 0> \
   void set(void *o, type v) const { set_.fn(o, v); }
 
   ZfVField_SetFn(CString, const char *, cstring)
@@ -798,7 +801,7 @@ struct VSet {
   ZfVField_SetFn(DateTimeVec, DateTimeVec, dateTimeVec)
 
   template <unsigned Code,
-    typename = ZuIfT<(Code < ZfFieldTC::N)>>
+    ZuIfT<(Code < ZfFieldTC::N), int> = 0>
   void scan(void *, ZuCSpan, const ZfVField *, const ZtVFmt &) const;
 
 };
@@ -889,7 +892,7 @@ inline void ZfVField_printInt_(
   s << v.vfmt(fmt.scalar);
 }
 
-template <unsigned Code, typename S, typename>
+template <unsigned Code, typename S, ZuIfT<(Code < ZfFieldTC::N), int>>
 inline void
 VGet::print(
   S &s, const void *o, const ZfVField *field,
@@ -958,6 +961,8 @@ VGet::print(
   } else if constexpr (Code == ZfFieldTC::UDT) {
     ZuVStream stream{s};
     field->type->info.udt()->print(get_.udt(o), stream, fmt);
+  // ZuVArray::all visits the elements synchronously.
+  // @z{push; disable: escaping_callback_borrow}
   } else if constexpr (Code == ZfFieldTC::CStringVec) {
     s << fmt.vecPrefix;
     bool first = true;
@@ -1082,6 +1087,7 @@ VGet::print(
     });
     s << fmt.vecSuffix;
   }
+  // @z{pop}
 }
 
 namespace VecScan {
@@ -1089,7 +1095,7 @@ namespace VecScan {
 // A valid prefix starts a replacement vector, including an empty one.
 // Accept a parsed prefix of the elements if the input ends early.
 template <typename L>
-inline bool scan(ZuCSpan s, const ZtVFmt &fmt, L &&l) {
+inline bool scan(ZuCSpan s, const ZtVFmt &fmt, L &&l /* @z{nr} */) {
   s.trim();
   if (!s.match(fmt.vecPrefix)) return false;
   s.offset(fmt.vecPrefix.length());
@@ -1154,7 +1160,7 @@ int ZfVField_scanIntVec_(
   return v.scan(s);
 }
 
-template <unsigned Code, typename>
+template <unsigned Code, ZuIfT<(Code < ZfFieldTC::N), int>>
 inline void
 VSet::scan(
   void *o, ZuCSpan s, const ZfVField *field, const ZtVFmt &fmt
@@ -1229,7 +1235,8 @@ VSet::scan(
       auto buf = ZmScratch(char, size);
       buf.length(size);
       ZuSpan<char> dst{buf};
-      if (!VecScan::scan(s, fmt, [&](ZuCSpan &s) {
+      if (!VecScan::scan(s, fmt, [&dst, &elems, &fmt](ZuCSpan &s) {
+	static_cast<void>(fmt); // used only for text elements
 	if constexpr (ElemCode == ZfFieldTC::Bytes) {
 	  unsigned n = 0;
 	  while (n < s.length() && ZuBase64::is(s[n])) ++n;
@@ -1257,7 +1264,9 @@ VSet::scan(
       })) return;
       set<Code>(o, elems);
     } else {
-      if (!VecScan::scan(s, fmt, [&](ZuCSpan &s) {
+      if (!VecScan::scan(s, fmt, [&elems, &field, &fmt](ZuCSpan &s) {
+	static_cast<void>(field); // used only for integers
+	static_cast<void>(fmt); // used only for dates, times, and integers
 	int n;
 	if constexpr (ElemCode == ZfFieldTC::Time || ElemCode == ZfFieldTC::DateTime) {
 	  ZuDateTime v;
@@ -3423,27 +3432,27 @@ class ZfVFieldFactory {
   using Fields = ZuActiveFields<O>;
   enum { N = Fields::N };
 
-  const VField		m_fields[N];
-  const ZfVField	*m_ptrs[N];
-
   template <unsigned ...I>
   ZfVFieldFactory(ZuSeq<I...>) :
-      m_fields{VField{ZuType<I, Fields>{}}...},
-      m_ptrs{static_cast<const ZfVField *>(&m_fields[I])...},
-      fields{m_ptrs, N} { }
+    m_fields{VField{ZuType<I, Fields>{}}...},
+    m_ptrs{static_cast<const ZfVField *>(&m_fields[I])...} { }
 
 public:
-  ZfVFieldArray	fields;
-
   static ZfVFieldFactory *instance() {
     return ZmSingleton<ZfVFieldFactory>::instance();
   }
 
   ZfVFieldFactory() : ZfVFieldFactory{ZuMkSeq<N>{}} { }
+
+  ZfVFieldArray fields() { return {m_ptrs, N}; }
+
+private:
+  const VField		m_fields[N];
+  const ZfVField	*m_ptrs[N];
 };
 template <typename O, typename VField = ZfVField>
 inline ZfVFieldArray ZfVFields() {
-  return ZfVFieldFactory<O, VField>::instance()->fields;
+  return ZfVFieldFactory<O, VField>::instance()->fields();
 }
 
 template <typename O, typename Facet = ZuFacet::Core>
@@ -3486,6 +3495,8 @@ template <typename O, typename VField = ZfVField>
 inline ZfVKeyFieldArray ZfVKeyFields() {
   return ZfVKeyFields_<O, VField>::instance()->keys;
 }
+
+// @z{pop}
 
 // standardized field filters
 // - Load - fields used for constructing a new object (all non-read-only)

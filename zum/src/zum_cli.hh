@@ -416,7 +416,7 @@ inline unsigned commandArgs(int op)
 inline bool matches(const ZfCLI::Parser<Options> &parser,
     ZuCSpan words, unsigned count)
 {
-  const auto &object = parser.root->data<ZfCLI::AnyNode::Object>();
+  const auto &object = parser.root()->data<ZfCLI::AnyNode::Object>();
   unsigned pos = 0;
   while (words && count--) {
     String key;
@@ -515,14 +515,14 @@ inline bool request(const ZfCLI::Parser<Options> &parser, int op,
     String &json, String &error)
 {
   auto args = spec(op);
-  const auto &object = parser.root->data<ZfCLI::AnyNode::Object>();
+  const auto &object = parser.root()->data<ZfCLI::AnyNode::Object>();
   unsigned count = 0;
   for (auto fields = args.required; fields; word(fields)) ++count;
   unsigned optional = 0;
   for (auto fields = args.positional; fields; word(fields)) ++optional;
   auto cmdArgs = commandArgs(op);
-  if (parser.argc < count + cmdArgs + 1 ||
-      parser.argc > count + optional + cmdArgs + 1) {
+  if (parser.argc() < count + cmdArgs + 1 ||
+      parser.argc() > count + optional + cmdArgs + 1) {
     error = "expected ";
     error << count;
     if (optional) error << " to " << count + optional;

@@ -125,7 +125,7 @@ static void cf()
   for (unsigned i = 0; i < 2; ++i) {
     ZtString<> text;
     ZfCf::save(text, src);
-    auto parsed = ZfCf::scan(text);
+    auto parsed = ZfCf::scan(text, {}, {});
     ZuCheckRT(parsed.p<0>() == int(text.length()));
     if (parsed.p<0>() < 0) return;
     ZfCf::handler<Row>(parsed.p<1>()).load(dst);

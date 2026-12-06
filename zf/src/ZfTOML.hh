@@ -214,11 +214,14 @@ inline auto badEnum(const AnyNode *node, ZuCSpan key, ZuCSpan value) {
   return [key = ZeString{fullKey(node, key)}, value = ZeString{value}](auto &s) {
     s << '"' << key << "\" did not match { ";
     bool first = true;
+    // Map::all visits each entry synchronously.
+    // @z{push; disable: escaping_callback_borrow}
     Map::all([&s, &first](ZuCSpan id, auto v) {
       if (!first) s << ", ";
       first = false;
       s << id << " = " << v;
     });
+    // @z{pop}
     s << " }";
   };
 }
@@ -757,8 +760,10 @@ void saveScalar(S &s, const T &v, ZuCSpan key = {})
   }
 }
 
-enum Route { Assignment, Table, TableArray };
-enum SavePass { ValuePass, AssignmentPass, TablePass };
+enum { Assignment, Table, TableArray };
+using Route = decltype(Assignment);
+enum { ValuePass, AssignmentPass, TablePass };
+using SavePass = decltype(ValuePass);
 
 struct SaveCtx {
   bool		&output;
@@ -1074,7 +1079,7 @@ struct AsUnion {
     const AnyNode *node;
 
     template <typename L>
-    static void dispatch_(const O &o, L &&l) {
+    static void dispatch_(const O &o, L &&l /* @z{nr} */) {
       auto type = o.type();
       if (ZuUnlikely(type < 2))
 	throw ZfTOML_EXCEPT(

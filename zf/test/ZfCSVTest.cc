@@ -32,13 +32,13 @@ struct RangeData {
 ZfStruct(, (RangeData, CSV),
   (value, (Ctor<0>, (Range<0, 100>), Deflt<42>),	Int32));
 
-struct RealRangeData {
+struct RealRange {
   double float_ = 0.5;
   ZuFixed fixed;
   ZuDecimal decimal;
 };
 
-ZfStruct(, (RealRangeData, CSV),
+ZfStruct(, (RealRange, CSV),
   (float_, (Ctor<0>, (Range<0.0, 1.0>), Deflt<0.5>),		Float),
   (fixed, (Ctor<1>,
       (Range<ZuDecimal{0}, ZuDecimal{1}>)),			Fixed),
@@ -117,9 +117,9 @@ void testHeaderSplitAndUnquote()
   ZuCheck(display == "display,name");
 }
 
-void testRowSplitArrayFormsAndMalformed()
+void testRowSplitArrays()
 {
-  ZuTestScope(testRowSplitArrayFormsAndMalformed);
+  ZuTestScope(testRowSplitArrays);
 
   char rowLine[] = "a,={1;\"two\";3},=@{\"x\";\"y\"},\"z,z\"\n";
   auto row = ZmScratch(ZfCSV::Cell, 4);
@@ -263,7 +263,7 @@ void testWriterBoundaries()
 void testWriterHeaderMatch()
 {
   ZuTestScope(testWriterHeaderMatch);
-  ZfCSV::Writer<RealRangeData, ZuFacet::CSV> writer;
+  ZfCSV::Writer<RealRange, ZuFacet::CSV> writer;
   char reordered[] = "decimal,float_,fixed\n";
   ZfCSV::Header header;
   ZuCheck(ZfCSV::split(ZuSpan<char>{reordered, sizeof(reordered) - 1},
@@ -286,7 +286,7 @@ void testWriterHeaderMatch()
   ZuCheck(!writer.matchHdr(header));
 
   unsigned invalid[] = {3};
-  ZfCSV::Writer<RealRangeData, ZuFacet::CSV> invalidWriter{
+  ZfCSV::Writer<RealRange, ZuFacet::CSV> invalidWriter{
     ZfCSV::Columns{invalid, 1}};
   char one[] = "float_\n";
   ZuCheck(ZfCSV::split(ZuSpan<char>{one, sizeof(one) - 1}, header) > 0);
@@ -317,7 +317,7 @@ void testIntegerRange()
   auto reader = ZfCSV::reader<RangeData>();
   RangeData value;
   unsigned rows = 0;
-  reader.read({csv, sizeof(csv) - 1}, [&](const auto &row) {
+  reader.read({csv, sizeof(csv) - 1}, [&value, &rows](const auto &row) {
     ZuPtr<RangeData> allocated = row.alloc();
     value = *allocated;
     ++rows;
@@ -330,7 +330,7 @@ void testIntegerRange()
   RangeData unknown;
   rows = 0;
   unknownReader.read(
-    {unknownCSV, sizeof(unknownCSV) - 1}, [&](const auto &row) {
+    {unknownCSV, sizeof(unknownCSV) - 1}, [&unknown, &rows](const auto &row) {
       ZuPtr<RangeData> allocated = row.alloc();
       unknown = *allocated;
       ++rows;
@@ -344,10 +344,10 @@ void testRealRange()
   ZuTestScope(testRealRange);
 
   char csv[] = "float_,fixed,decimal\n1.1,-0.1,1.1\n";
-  auto reader = ZfCSV::reader<RealRangeData>();
-  RealRangeData value;
+  auto reader = ZfCSV::reader<RealRange>();
+  RealRange value;
   unsigned rows = 0;
-  reader.read({csv, sizeof(csv) - 1}, [&](const auto &row) {
+  reader.read({csv, sizeof(csv) - 1}, [&value, &rows](const auto &row) {
     value = row.ctor();
     ++rows;
   });
@@ -362,7 +362,7 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(testHeaderSplitAndUnquote);
-  ZuTestCall(testRowSplitArrayFormsAndMalformed);
+  ZuTestCall(testRowSplitArrays);
   ZuTestCall(testQuoteAndCodecWrappers);
   ZuTestCall(testScanBoolAndBytesFmt);
   ZuTestCall(testWriterBoundaries);

@@ -28,10 +28,10 @@ static bool cliRequest(const char *const *argv, unsigned argc,
   try {
     parser.scanArgv(input.argv);
     ZumCLI::Options options;
-    ZfCLI::handler<ZumCLI::Options>(parser.root).load(options);
+    ZfCLI::handler<ZumCLI::Options>(parser.root()).load(options);
   }
   catch (const ZeException &) { return false; }
-  auto &object = parser.root->data<ZfCLI::AnyNode::Object>();
+  auto &object = parser.root()->data<ZfCLI::AnyNode::Object>();
   auto node = ZumCLI::field(object, "command");
   if (!node) return false;
   auto op = ZumCLI::operation(parser);

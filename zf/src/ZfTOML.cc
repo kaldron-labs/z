@@ -292,7 +292,7 @@ ZuTuple<int, double> TOMLPolicy::floatEOV(ZuCSpan span)
 }
 
 struct Scan::Impl {
-  Scan		&scan;
+  SyntaxError	&error;
   ZuCSpan	in;
   States	states;
   FieldIndex	fields;
@@ -304,8 +304,8 @@ struct Scan::Impl {
   AnyNode	*root = nullptr;
   AnyNode	*table = nullptr;
 
-  Impl(Scan &scan_) :
-    scan{scan_}, in{scan_.m_span}, limits{scan_.m_limits} { }
+  Impl(ZuCSpan in_, Limits limits_, SyntaxError &error_) :
+    error{error_}, in{in_}, limits{limits_} { }
 
   char at(unsigned i) const { return i < in.length() ? in[i] : 0; }
 
@@ -327,13 +327,13 @@ struct Scan::Impl {
 
   bool bad(uint8_t code = SyntaxErrorCode::Syntax)
   {
-    if (!scan.m_error.failed) {
-      scan.m_error.offset = pos;
-      scan.m_error.line = line;
-      scan.m_error.column = pos - lineOffset + 1;
-      scan.m_error.ch = at(pos);
-      scan.m_error.code = code;
-      scan.m_error.failed = true;
+    if (!error.failed) {
+      error.offset = pos;
+      error.line = line;
+      error.column = pos - lineOffset + 1;
+      error.ch = at(pos);
+      error.code = code;
+      error.failed = true;
     }
     return false;
   }
@@ -343,13 +343,13 @@ struct Scan::Impl {
   bool badAt(uint8_t code, SourcePos source)
   {
     if (source.offset == UINT_MAX) return bad(code);
-    if (!scan.m_error.failed) {
-      scan.m_error.offset = source.offset;
-      scan.m_error.line = source.line;
-      scan.m_error.column = source.offset - source.lineOffset + 1;
-      scan.m_error.ch = at(source.offset);
-      scan.m_error.code = code;
-      scan.m_error.failed = true;
+    if (!error.failed) {
+      error.offset = source.offset;
+      error.line = source.line;
+      error.column = source.offset - source.lineOffset + 1;
+      error.ch = at(source.offset);
+      error.code = code;
+      error.failed = true;
     }
     return false;
   }
@@ -836,7 +836,7 @@ struct Scan::Impl {
         isFloat = true;
     bool ok = isFloat ? floating(token) : integer(token);
     if (!ok) {
-      if (!scan.m_error.failed)
+      if (!error.failed)
         bad(isFloat ? SyntaxErrorCode::Float : SyntaxErrorCode::Integer);
       return {};
     }
@@ -1051,7 +1051,7 @@ struct Scan::Impl {
 
 ZuTuple<int, ZuPtr<const AnyNode>> Scan::scan()
 {
-  return Impl{*this}.run();
+  return Impl{m_span, m_limits, m_error}.run();
 }
 
 ZuTuple<int, ZuPtr<const AnyNode>> scan(ZuCSpan span, Limits limits)

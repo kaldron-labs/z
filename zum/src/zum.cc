@@ -153,7 +153,7 @@ static void usage(int code = 1, const ZfCLI::Parser<Options> *parser = nullptr)
     "($HOME/.zum/zum.cf when ZUM_HOME is unset).\n\n";
   for (int op = 0; op < Zum::MgmtOp::N; ++op) {
     if (parser && !ZumCLI::matches(
-	*parser, ZumCLI::command(op), parser->argc - 1)) continue;
+	*parser, ZumCLI::command(op), parser->argc() - 1)) continue;
     auto args = ZumCLI::spec(op);
     std::cerr << "  zum " << ZumCLI::command(op);
     auto argument = [](ZuCSpan entry) {
@@ -910,7 +910,7 @@ int main(int argc, char **argv)
   try {
     ZfCLI::InArgv<> input(argc, argv);
     parser.scanArgv(input.argv);
-    ZfCLI::handler<Options>(parser.root).load(options);
+    ZfCLI::handler<Options>(parser.root()).load(options);
   } catch (const ZeException &e) {
     std::cerr << e << '\n'; usage();
   }
@@ -925,7 +925,7 @@ int main(int argc, char **argv)
       ZuCSpan{"unknown command"}) << '\n';
     usage();
   }
-  if (loggingIn && parser.argc != 2) usage();
+  if (loggingIn && parser.argc() != 2) usage();
   if (!options.config) options.config = Zt::getpath("ZUM_CONFIG");
   if (!options.config) {
     auto home = Zt::getpath("ZUM_HOME");

@@ -325,7 +325,7 @@ For example, add `CLI::Long<"value">` to the `value` field above, then load
 the original field list with `ZfCLI::load<ZuFacet::Core>(config, argc, argv)`.
 
 For explicit parsing, create `ZfCLI::Parser<Type, Facet>`, call
-`scanArgv(spanArgv)`, then use `ZfCLI::handler<Type, Facet>(parser.root)`.
+`scanArgv(spanArgv)`, then use `ZfCLI::handler<Type, Facet>(parser.root())`.
 Errors are reported as `ZeException`. `InArgv` adapts `argc`/`argv`, `InCLI`
 parses command text, and `OutArgv` owns generated arguments. `save()` emits
 command text; `saveArgv()` emits an argument vector. Include the program name

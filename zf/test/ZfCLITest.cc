@@ -41,10 +41,10 @@ struct NestedJSON {
 ZuStructFacet(Bah);
 
 struct Scalar {
+  ZtString<>	value;
+
   Scalar() = default;
   Scalar(ZuCSpan value_) : value{value_} { }
-
-  ZtString<>	value;
 
   template <typename S>
   friend S &operator <<(S &s, const Scalar &v) {
@@ -229,7 +229,7 @@ void roundTrip()
 
   ZfCLI::Parser<Foo, ZuFacet::Bah> parser;
   parser.scanArgv(ZfCLI::SpanArgv{});
-  Foo foo = ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root).ctor();
+  Foo foo = ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root()).ctor();
   foo.int_ = 42;
   foo.float_ = 42.01;
   foo.bytes = "-bytes";
@@ -252,7 +252,7 @@ void roundTrip()
 
   ZtString<> cli_ = cli;
   parser.scanArgv(ZfCLI::InCLI{cli}.argv);
-  Foo foo2 = ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root).ctor();
+  Foo foo2 = ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root()).ctor();
   if (verbose) {
     ZuUnroll::all<ZuFields<Foo>>([&foo2]<typename T>() mutable {
       std::cerr
@@ -280,7 +280,7 @@ void roundTrip()
   parser.reset();
   ZfCLI::InArgv<> in(out.argc(), out.argv_c());
   parser.scanArgv(in.argv);
-  Foo foo3 = ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root).ctor();
+  Foo foo3 = ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root()).ctor();
   ZtString<> cli3;
   cli3 << "'' "; // argv[0]
   ZfCLI::save<ZuFacet::Bah>(cli3, foo3);
@@ -299,10 +299,10 @@ void fieldlessUDT()
   ZfCLI::Parser<ScalarArgs, ZuFacet::Bah> parser;
   parser.scanArgv(in.argv);
   auto loaded =
-    ZfCLI::handler<ScalarArgs, ZuFacet::Bah>(parser.root).ctor();
+    ZfCLI::handler<ScalarArgs, ZuFacet::Bah>(parser.root()).ctor();
   ZuCheck(loaded.scalar.value == "hello world");
 
-  auto field = parser.root->data<ZfCLI::AnyNode::Object>().find("scalar");
+  auto field = parser.root()->data<ZfCLI::AnyNode::Object>().find("scalar");
   ZuPtr<Scalar> allocated =
     ZfCLI::handler<Scalar, ZuFacet::Bah>(field->val()).alloc();
   ZuCheck(allocated->value == "hello world");
@@ -318,7 +318,7 @@ void allocation()
     ZfCLI::Parser<RequiredOpt> parser;
     parser.scanArgv(in.argv);
     ZuPtr<RequiredOpt> value =
-      ZfCLI::handler<RequiredOpt>(parser.root).alloc();
+      ZfCLI::handler<RequiredOpt>(parser.root()).alloc();
     ZuCheck(value->value == 7);
   }
   {
@@ -326,7 +326,7 @@ void allocation()
     ZfCLI::InCLI in(cli);
     ZfCLI::Parser<ArrayOpt, ZuFacet::Bah> parser;
     parser.scanArgv(in.argv);
-    auto field = parser.root->data<ZfCLI::AnyNode::Object>().find("values");
+    auto field = parser.root()->data<ZfCLI::AnyNode::Object>().find("values");
     ZuPtr<IntArray> values =
       ZfCLI::handler<IntArray, ZuFacet::Bah>(field->val()).alloc();
     ZuCheck(values->length() == 2);
@@ -339,7 +339,7 @@ void allocation()
     ZfCLI::Parser<Foo, ZuFacet::Bah> parser;
     parser.scanArgv(in.argv);
     auto field =
-      parser.root->data<ZfCLI::AnyNode::Object>().find("nestedJSON");
+      parser.root()->data<ZfCLI::AnyNode::Object>().find("nestedJSON");
     ZuPtr<NestedJSON> value =
       ZfCLI::handler<NestedJSON, ZuFacet::Bah>(field->val()).alloc();
     ZuCheck(value->i1 == 4);
@@ -500,7 +500,7 @@ void integerRange()
   ZfCLI::Parser<Foo, ZuFacet::Bah> parser;
   parser.scanArgv(in.argv);
   auto message = cliError([&parser] {
-    ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root).ctor();
+    ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root()).ctor();
   });
   ZuCheck(message.find("option '--int_ranged'") >= 0);
   ZuCheck(message.find("out of range") >= 0);
@@ -516,7 +516,7 @@ void realRange()
   ZfCLI::Parser<Foo, ZuFacet::Bah> parser;
   parser.scanArgv(in.argv);
   auto message = cliError([&parser] {
-    ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root).ctor();
+    ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root()).ctor();
   });
   ZuCheck(message.find("option '--float_ranged'") >= 0);
   ZuCheck(message.find("out of range") >= 0);
@@ -574,7 +574,7 @@ void diagnostics()
     ZfCLI::Parser<Foo, ZuFacet::Bah> parser;
     parser.scanArgv(in.argv);
     auto message = cliError([&parser] {
-      ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root).ctor();
+      ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root()).ctor();
     });
     ZuCheck(message.find("invalid value 'Bad' for option '-e'") >= 0);
     ZuCheck(message.find("High") >= 0);
@@ -587,7 +587,7 @@ void diagnostics()
     ZfCLI::Parser<Foo, ZuFacet::Bah> parser;
     parser.scanArgv(in.argv);
     auto message = cliError([&parser] {
-      ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root).ctor();
+      ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root()).ctor();
     });
     ZuCheck(message.find("invalid date/time 'bad'") >= 0);
     ZuCheck(message.find("option '--time_'") >= 0);
@@ -598,7 +598,7 @@ void diagnostics()
     ZfCLI::Parser<Foo, ZuFacet::Bah> parser;
     parser.scanArgv(in.argv);
     auto message = cliError([&parser] {
-      ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root).ctor();
+      ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root()).ctor();
     });
     ZuCheck(message.find("invalid encoded bytes '!!!'") >= 0);
     ZuCheck(message.find("argument 3") >= 0);
@@ -609,7 +609,7 @@ void diagnostics()
     ZfCLI::Parser<ArrayOpt, ZuFacet::Bah> parser;
     parser.scanArgv(in.argv);
     auto message = cliError([&parser] {
-      ZfCLI::handler<ArrayOpt, ZuFacet::Bah>(parser.root).ctor();
+      ZfCLI::handler<ArrayOpt, ZuFacet::Bah>(parser.root()).ctor();
     });
     ZuCheck(message.find("invalid integer 'bad'") >= 0);
     ZuCheck(message.find("option '--values'") >= 0);
@@ -620,7 +620,7 @@ void diagnostics()
     ZfCLI::Parser<Positional> parser;
     parser.scanArgv(in.argv);
     auto message = cliError([&parser] {
-      ZfCLI::handler<Positional>(parser.root).ctor();
+      ZfCLI::handler<Positional>(parser.root()).ctor();
     });
     ZuCheck(message.find("invalid integer 'bad'") >= 0);
     ZuCheck(message.find("argument 1") >= 0);
@@ -632,20 +632,20 @@ void diagnostics()
     parser.scanArgv(in.argv);
     auto message = cliError([&parser] {
       ZuPtr<RequiredOpt> value =
-	ZfCLI::handler<RequiredOpt>(parser.root).alloc();
+	ZfCLI::handler<RequiredOpt>(parser.root()).alloc();
       (void)value;
     });
     ZuCheck(message.find("option '--value' is required") >= 0);
 
     RequiredOpt loaded{7};
     message = cliError([&parser, &loaded] {
-      ZfCLI::handler<RequiredOpt>(parser.root).load(loaded);
+      ZfCLI::handler<RequiredOpt>(parser.root()).load(loaded);
     });
     ZuCheck(message.find("option '--value' is required") >= 0);
     ZuCheck(loaded.value == 7);
 
     message = cliError([&parser, &loaded] {
-      ZfCLI::handler<RequiredOpt>(parser.root).update(loaded);
+      ZfCLI::handler<RequiredOpt>(parser.root()).update(loaded);
     });
     ZuCheck(message.find("option '--value' is required") >= 0);
     ZuCheck(loaded.value == 7);
@@ -655,7 +655,7 @@ void diagnostics()
     ZfCLI::InCLI in(cli);
     ZfCLI::Parser<RequiredOpt> parser;
     parser.scanArgv(in.argv);
-    auto value = ZfCLI::handler<RequiredOpt>(parser.root).ctor();
+    auto value = ZfCLI::handler<RequiredOpt>(parser.root()).ctor();
     ZuCheck(ZuNull(value.value));
   }
   {
@@ -664,7 +664,7 @@ void diagnostics()
     ZfCLI::Parser<Foo, ZuFacet::Bah> parser;
     parser.scanArgv(in.argv);
     auto message = cliError([&parser] {
-      ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root).ctor();
+      ZfCLI::handler<Foo, ZuFacet::Bah>(parser.root()).ctor();
     });
     ZuCheck(message.find("invalid JSON 'broken'") >= 0);
     ZuCheck(message.find("option '--nestedJSON'") >= 0);
@@ -690,10 +690,10 @@ void delimitedLoad()
   ZfCLI::InCLI in(cli);
   ZfCLI::Parser<DelimitedArgs, ZuFacet::Bah> parser;
   parser.scanArgv(in.argv);
-  auto field = parser.root->data<ZfCLI::AnyNode::Object>().find("values");
+  auto field = parser.root()->data<ZfCLI::AnyNode::Object>().find("values");
   ZuCheck(field && field->val()->has<ZfCLI::AnyNode::String>());
 
-  auto args = ZfCLI::handler<DelimitedArgs, ZuFacet::Bah>(parser.root).ctor();
+  auto args = ZfCLI::handler<DelimitedArgs, ZuFacet::Bah>(parser.root()).ctor();
   ZuCheck(field->val()->has<ZfCLI::AnyNode::Array>());
   ZuCheck(args.values.length() == 2);
   ZuCheck(args.values[0] == "a");
@@ -707,7 +707,7 @@ void formattedInteger()
   ZfCLI::InCLI in(cli);
   ZfCLI::Parser<CLIFormatInt> parser;
   parser.scanArgv(in.argv);
-  auto loaded = ZfCLI::handler<CLIFormatInt>(parser.root).ctor();
+  auto loaded = ZfCLI::handler<CLIFormatInt>(parser.root()).ctor();
   ZuCheck(loaded.value == 0xabcdef);
 }
 

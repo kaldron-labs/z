@@ -36,10 +36,10 @@ struct Body {
 
 struct Inner { uint16_t value; };
 struct Outer { Inner inner; uint8_t tag; };
-struct ArrayBody { Values values; };
-struct PathArrayBody { TextValues paths; };
+struct Array { Values values; };
+struct Paths { TextValues paths; };
 struct Names { Text path, signature; int8_t code; };
-struct Scalars {
+struct Scalar {
   double	floating;
   uint64_t	u64;
   int64_t	i64;
@@ -52,7 +52,7 @@ struct Scalars {
 };
 struct Borrowed { ZuBSpan bytes; const char *text; };
 struct SpanText { ZuCSpan text; };
-struct SpanArray { ZuSpan<const uint32_t> values; };
+struct SpanVec { ZuSpan<const uint32_t> values; };
 struct BoolOnly { bool value; };
 struct TextOnly { Text value; };
 struct Access {
@@ -107,20 +107,20 @@ struct DuplicateVariant : public ZuUnion<Text, ZtString<>, ZfDBUS::Any> {
 using VariantDict = ZfMapTest<"ZfDBUSTest.VariantDict",
   ZmLHashKV<Text, Variant>>;
 inline ZfDBUS::AsMap<> ZfDBUS_Fmt(VariantDict *);
-struct Containers { Variant variant; Dict dict; UIntArray array; };
+struct Cont { Variant variant; Dict dict; UIntArray array; };
 struct MapBody { VariantDict dict; uint32_t tail; };
-struct Constructed {
+struct Made {
   uint32_t	second;
   uint16_t	first;
 
-  Constructed(uint32_t second_, uint16_t first_) :
+  Made(uint32_t second_, uint16_t first_) :
     second{second_}, first{first_} { }
 };
-struct NestedConstructed {
-  Constructed inner;
-  NestedConstructed(Constructed inner_) : inner(ZuMv(inner_)) { }
+struct Nested {
+  Made inner;
+  Nested(Made inner_) : inner(ZuMv(inner_)) { }
 };
-struct Reused { Text text; uint32_t value; };
+struct Alt { Text text; uint32_t value; };
 
 ZfStruct(, Body,
   (text,	(Mutable),	String),
@@ -136,10 +136,10 @@ ZfStruct(, Outer,
   (tag, (Mutable),		UInt8),
   (inner, (Mutable),		UDT));
 ZfStructRender(, Outer, DBUS, tag, inner);
-ZfStruct(, ArrayBody, (values, (Mutable), UInt32Vec));
-ZfStructRender(, ArrayBody, DBUS, values);
-ZfStruct(, PathArrayBody, (paths, (Mutable), StringVec));
-ZfStructRender(, PathArrayBody, DBUS,
+ZfStruct(, Array, (values, (Mutable), UInt32Vec));
+ZfStructRender(, Array, DBUS, values);
+ZfStruct(, Paths, (paths, (Mutable), StringVec));
+ZfStructRender(, Paths, DBUS,
   (paths, (DBUS::ElemType<ZfDBUS::Type::ObjectPath>)));
 ZfStruct(, Names,
   (path, (Mutable),		String),
@@ -149,7 +149,7 @@ ZfStructRender(, Names, DBUS,
   (path, (DBUS::Type<ZfDBUS::Type::ObjectPath>)),
   (signature, (DBUS::Type<ZfDBUS::Type::Signature>)),
   code);
-ZfStruct(, Scalars,
+ZfStruct(, Scalar,
   (boolean, (Mutable),		Bool),
   (u8, (Mutable),		UInt8),
   (i16, (Mutable),		Int16),
@@ -159,7 +159,7 @@ ZfStruct(, Scalars,
   (i64, (Mutable),		Int64),
   (u64, (Mutable),		UInt64),
   (floating, (Mutable),		Float));
-ZfStructRender(, Scalars, DBUS,
+ZfStructRender(, Scalar, DBUS,
   boolean, u8, i16, u16, i32, u32, i64, u64, floating);
 ZfStruct(, Borrowed,
   (text, (Mutable),		CString),
@@ -167,8 +167,8 @@ ZfStruct(, Borrowed,
 ZfStructRender(, Borrowed, DBUS, text, bytes);
 ZfStruct(, SpanText, (text, (Mutable), String));
 ZfStructRender(, SpanText, DBUS, text);
-ZfStruct(, SpanArray, (values, (Mutable), UInt32Vec));
-ZfStructRender(, SpanArray, DBUS, values);
+ZfStruct(, SpanVec, (values, (Mutable), UInt32Vec));
+ZfStructRender(, SpanVec, DBUS, values);
 ZfStruct(, BoolOnly, (value, (Mutable), Bool));
 ZfStructRender(, BoolOnly, DBUS, value);
 ZfStruct(, TextOnly, (value, (Mutable), String));
@@ -177,30 +177,30 @@ ZfStruct(, Access,
   ((readOnly, Rd), (Mutable),	UInt32),
   ((value, Fn), (Mutable),	UInt32));
 ZfStructRender(, Access, DBUS, readOnly, value);
-ZfStruct(, Containers,
+ZfStruct(, Cont,
   (array, (Mutable),		UDT),
   (dict, (Mutable),		UDT),
   (variant, (Mutable),		UDT));
-ZfStructRender(, Containers, DBUS, array, dict, variant);
+ZfStructRender(, Cont, DBUS, array, dict, variant);
 ZfStruct(, MapBody,
   (dict, (Mutable),	UDT),
   (tail, (Mutable),	UInt32));
 ZfStructRender(, MapBody, DBUS, dict, tail);
 ZuTypeList<> ZuFields_(Empty *, ZuFacet::DBUS *);
-ZfStruct(, Constructed,
+ZfStruct(, Made,
   (first, (Ctor<1>),		UInt16),
   (second, (Ctor<0>),		UInt32));
-ZfStructRender(, Constructed, DBUS, first, second);
-ZfStruct(, NestedConstructed,
+ZfStructRender(, Made, DBUS, first, second);
+ZfStruct(, Nested,
   (inner, (Ctor<0>),		UDT));
-ZfStructRender(, NestedConstructed, DBUS, inner);
-ZfStruct(, Reused,
+ZfStructRender(, Nested, DBUS, inner);
+ZfStruct(, Alt,
   (text, (Mutable),		String),
   (value, (Mutable),		UInt32));
-ZfStructRender(, Reused, JSON, text, value);
-ZfStructRender(, Reused, CBOR, text, value);
-ZfStructRender(, Reused, DBUS, text, value);
-ZfStructRender(, Reused, CustomDBUS, value, text);
+ZfStructRender(, Alt, JSON, text, value);
+ZfStructRender(, Alt, CBOR, text, value);
+ZfStructRender(, Alt, DBUS, text, value);
+ZfStructRender(, Alt, CustomDBUS, value, text);
 
 static void scalar()
 {
@@ -249,19 +249,19 @@ static void nested()
 static void array()
 {
   ZuTestScope(array);
-  ZuCheck(ZfDBUS::signature<ArrayBody>() == "au");
-  ArrayBody body{{0x01020304, 0xa0b0c0d0}};
+  ZuCheck(ZfDBUS::signature<Array>() == "au");
+  Array body{{0x01020304, 0xa0b0c0d0}};
   Buffer buffer;
   ZfDBUS::save(buffer, body);
   uint8_t expected[] = {
     8, 0, 0, 0, 4, 3, 2, 1, 0xd0, 0xc0, 0xb0, 0xa0
   };
   ZuCheck(ZuBSpan(buffer) == ZuBSpan(expected));
-  auto h = ZfDBUS::handler<ArrayBody>({buffer, "au"});
+  auto h = ZfDBUS::handler<Array>({buffer, "au"});
   ZuCheck(bool(h));
   auto copy = h.ctor();
   ZuCheck(copy.values == body.values);
-  ArrayBody existing{{7, 8, 9}};
+  Array existing{{7, 8, 9}};
   h.load(existing);
   ZuCheck(existing.values == body.values);
   auto reserved = ZfDBUS::handler<ReservedArray>({buffer, "au"}).ctor();
@@ -288,17 +288,17 @@ static void construction()
 {
   ZuTestScope(construction);
   uint8_t data[] = {2, 1, 0, 0, 6, 5, 4, 3};
-  auto h = ZfDBUS::handler<Constructed>({data, "qu"});
+  auto h = ZfDBUS::handler<Made>({data, "qu"});
   ZuCheck(bool(h));
   auto value = h.ctor();
   ZuCheck(value.first == 0x0102 && value.second == 0x03040506);
-  ZuPtr<Constructed> allocated = h.alloc();
+  ZuPtr<Made> allocated = h.alloc();
   ZuCheck(allocated->first == value.first && allocated->second == value.second);
-  alignas(Constructed) uint8_t storage[sizeof(Constructed)];
+  alignas(Made) uint8_t storage[sizeof(Made)];
   h.new_(storage);
-  auto placed = reinterpret_cast<Constructed *>(storage);
+  auto placed = reinterpret_cast<Made *>(storage);
   ZuCheck(placed->first == value.first && placed->second == value.second);
-  placed->~Constructed();
+  placed->~Made();
 
   Body unchanged{"unchanged", {8}, 9, false};
   uint8_t bad[] = {2, 0, 0, 0, 'x'};
@@ -349,23 +349,23 @@ static void overrides()
 static void framing()
 {
   ZuTestScope(framing);
-  Constructed value{0x03040506, 0x0102};
+  Made value{0x03040506, 0x0102};
   Buffer buffer;
   ZfDBUS::save(buffer, value,
     {.offset = 1, .order = ZfDBUS::Order::Big});
   uint8_t expected[] = {0, 1, 2, 3, 4, 5, 6};
   ZuCheck(ZuBSpan(buffer) == ZuBSpan(expected));
-  auto h = ZfDBUS::handler<Constructed>({
+  auto h = ZfDBUS::handler<Made>({
     buffer, "qu", 1, ZfDBUS::Order::Big});
   ZuCheck(bool(h) && h.result().offset == 8);
   auto copy = h.ctor();
   ZuCheck(copy.first == value.first && copy.second == value.second);
 
   expected[0] = 1;
-  auto badPadding = ZfDBUS::handler<Constructed>({
+  auto badPadding = ZfDBUS::handler<Made>({
     expected, "qu", 1, ZfDBUS::Order::Big});
   ZuCheck(!badPadding && badPadding.result().offset == 2);
-  ZuCheck(!ZfDBUS::handler<Constructed>({buffer, "qu", 1, 'x'}));
+  ZuCheck(!ZfDBUS::handler<Made>({buffer, "qu", 1, 'x'}));
 
   ZuCheck(!ZfDBUS::signature<Empty>());
   buffer.length(0);
@@ -386,12 +386,12 @@ static void framing()
 static void containers()
 {
   ZuTestScope(containers);
-  Containers value{Variant{uint32_t(7)}, {}, {1, 2}};
+  Cont value{Variant{uint32_t(7)}, {}, {1, 2}};
   value.dict.add("k", 9);
   ZuCheck(ZfDBUS::signature<UIntArray>() == "au");
   ZuCheck(ZfDBUS::signature<Dict>() == "a{su}");
   ZuCheck(ZfDBUS::signature<Variant>() == "v");
-  ZuCheck(ZfDBUS::signature<Containers>() == "aua{su}v");
+  ZuCheck(ZfDBUS::signature<Cont>() == "aua{su}v");
   Buffer buffer;
   ZfDBUS::save(buffer, value);
   uint8_t expected[] = {
@@ -400,7 +400,7 @@ static void containers()
     1, 'u', 0, 0, 7, 0, 0, 0
   };
   ZuCheck(ZuBSpan(buffer) == ZuBSpan(expected));
-  auto h = ZfDBUS::handler<Containers>({buffer, "aua{su}v"});
+  auto h = ZfDBUS::handler<Cont>({buffer, "aua{su}v"});
   ZuCheck(bool(h));
   auto copy = h.ctor();
   ZuCheck(copy.array.length() == 2 && copy.array[1] == 2);
@@ -424,14 +424,14 @@ static void containers()
   ZuCheck(duplicateCopy.template is<Text>() &&
     duplicateCopy.template p<Text>() == "first");
 
-  PathArrayBody paths{{"/a", "/b"}};
-  ZuCheck(ZfDBUS::signature<PathArrayBody>() == "ao");
+  Paths paths{{"/a", "/b"}};
+  ZuCheck(ZfDBUS::signature<Paths>() == "ao");
   buffer.length(0);
   ZfDBUS::save(buffer, paths);
-  auto pathsCopy = ZfDBUS::handler<PathArrayBody>({buffer, "ao"}).ctor();
+  auto pathsCopy = ZfDBUS::handler<Paths>({buffer, "ao"}).ctor();
   ZuCheck(pathsCopy.paths == paths.paths);
-  PathArrayBody existingPaths{{"/old"}};
-  ZfDBUS::handler<PathArrayBody>({buffer, "ao"}).load(existingPaths);
+  Paths existingPaths{{"/old"}};
+  ZfDBUS::handler<Paths>({buffer, "ao"}).load(existingPaths);
   ZuCheck(existingPaths.paths == paths.paths);
   paths.paths[1] = "invalid";
   buffer.length(0);
@@ -507,15 +507,15 @@ struct CountSink {
 static void mappings()
 {
   ZuTestScope(mappings);
-  Scalars value{1.5, 0xf102030405060708ULL, -4, 0xf1020304, -3,
+  Scalar value{1.5, 0xf102030405060708ULL, -4, 0xf1020304, -3,
     0xff01, -2, 0xfe, true};
-  ZuCheck(ZfDBUS::signature<Scalars>() == "bynqiuxtd");
+  ZuCheck(ZfDBUS::signature<Scalar>() == "bynqiuxtd");
   Buffer buffer;
   auto result = ZfDBUS::measure(value,
     {.order = ZfDBUS::Order::Big});
   ZfDBUS::save(buffer, value, {.order = ZfDBUS::Order::Big});
   ZuCheck(bool(result) && result.offset == buffer.length());
-  auto h = ZfDBUS::handler<Scalars>({
+  auto h = ZfDBUS::handler<Scalar>({
     buffer, "bynqiuxtd", 0, ZfDBUS::Order::Big});
   ZuCheck(bool(h));
   auto copy = h.ctor();
@@ -557,32 +557,32 @@ static void metadata()
   accessHandler.load(access);
   ZuCheck(access.readOnly == 19 && access.value() == 7);
 
-  NestedConstructed nested{Constructed{0x03040506, 0x0102}};
+  Nested nested{Made{0x03040506, 0x0102}};
   Buffer dbus;
-  ZuCheck(ZfDBUS::signature<NestedConstructed>() == "(qu)");
+  ZuCheck(ZfDBUS::signature<Nested>() == "(qu)");
   ZfDBUS::save(dbus, nested);
-  auto nestedCopy = ZfDBUS::handler<NestedConstructed>({dbus, "(qu)"}).ctor();
+  auto nestedCopy = ZfDBUS::handler<Nested>({dbus, "(qu)"}).ctor();
   ZuCheck(nestedCopy.inner.first == 0x0102 &&
     nestedCopy.inner.second == 0x03040506);
 
-  Reused reused{"x", 2};
-  ZuCheck(ZfDBUS::signature<Reused>() == "su");
-  ZuCheck((ZfDBUS::signature<Reused, ZuFacet::CustomDBUS>() == "us"));
+  Alt reused{"x", 2};
+  ZuCheck(ZfDBUS::signature<Alt>() == "su");
+  ZuCheck((ZfDBUS::signature<Alt, ZuFacet::CustomDBUS>() == "us"));
   dbus.length(0);
   ZfDBUS::save(dbus, reused);
-  auto dbusCopy = ZfDBUS::handler<Reused>({dbus, "su"}).ctor();
+  auto dbusCopy = ZfDBUS::handler<Alt>({dbus, "su"}).ctor();
   ZuCheck(dbusCopy.text == reused.text && dbusCopy.value == reused.value);
 
   Buffer json, cbor;
   ZfJSON::save(json, reused);
   ZfCBOR::save(cbor, reused);
   ZuCheck(json == "{\"text\":\"x\",\"value\":2}" && cbor.length());
-  auto cborCopy = ZfCBOR::handler<Reused>(cbor).ctor();
+  auto cborCopy = ZfCBOR::handler<Alt>(cbor).ctor();
   ZuCheck(cborCopy.text == reused.text && cborCopy.value == reused.value);
 
   dbus.length(0);
   ZfDBUS::save<ZuFacet::CustomDBUS>(dbus, reused);
-  auto customCopy = ZfDBUS::handler<Reused, ZuFacet::CustomDBUS>(
+  auto customCopy = ZfDBUS::handler<Alt, ZuFacet::CustomDBUS>(
     {dbus, "us"}).ctor();
   ZuCheck(customCopy.text == reused.text && customCopy.value == reused.value);
 }
@@ -600,10 +600,10 @@ static void malformed()
   ZuCheck(!ZfDBUS::handler<TextOnly>({embeddedNUL, "s"}));
 
   uint8_t shortArray[] = {3, 0, 0, 0, 1, 2, 3};
-  ZuCheck(!ZfDBUS::handler<ArrayBody>({shortArray, "au"}));
+  ZuCheck(!ZfDBUS::handler<Array>({shortArray, "au"}));
   // 0x04000001: one byte above D-Bus's 64MiB array-data limit.
   uint8_t longArray[] = {1, 0, 0, 4};
-  result = ZfDBUS::handler<ArrayBody>({longArray, "au"}).result();
+  result = ZfDBUS::handler<Array>({longArray, "au"}).result();
   ZuCheck(!result && result.error == ZfDBUS::Error::Overflow);
   uint8_t oversizedBytes[] = {
     1, 0, 0, 0, 'x', 0, 0, 0, 1, 0, 0, 4
@@ -622,11 +622,11 @@ static void malformed()
   result = ZfDBUS::measure(longText);
   ZuCheck(!result && result.error == ZfDBUS::Error::Overflow);
   uint32_t word = 0;
-  SpanArray hugeArray{{&word, uint64_t(UINT_MAX) + 1}};
+  SpanVec hugeArray{{&word, uint64_t(UINT_MAX) + 1}};
   result = ZfDBUS::measure(hugeArray);
   ZuCheck(!result && result.error == ZfDBUS::Error::Overflow);
   uint8_t paddedArray[] = {0, 1, 0, 0, 0, 0, 0, 0};
-  result = ZfDBUS::handler<ArrayBody>({
+  result = ZfDBUS::handler<Array>({
     paddedArray, "au", 1, ZfDBUS::Order::Little}).result();
   ZuCheck(!result && result.offset == 3);
 
@@ -720,15 +720,15 @@ static void loadErrors()
   ZuCheck(!variant.result);
 
   ZfDBUS::Reader object{{shortInt, "(qu)"}};
-  using ObjectHandler = ZfDBUS::As<Constructed>::Handler<Constructed, ZuFacet::DBUS>;
+  using ObjectHandler = ZfDBUS::As<Made>::Handler<Made, ZuFacet::DBUS>;
   auto constructed = ObjectHandler::loadCtor(object);
   ZuCheck(!object.result && object.result.error == ZfDBUS::Error::Bounds);
   ZuCheck(constructed.first == 0x0201 &&
     constructed.second == ZuCmp<uint32_t>::null());
 
   ZfDBUS::Reader nested{{shortInt, "((qu))"}};
-  using NestedHandler = ZfDBUS::As<NestedConstructed>::Handler<
-    NestedConstructed, ZuFacet::DBUS>;
+  using NestedHandler = ZfDBUS::As<Nested>::Handler<
+    Nested, ZuFacet::DBUS>;
   auto nestedCopy = NestedHandler::loadCtor(nested);
   ZuCheck(!nested.result);
   ZuCheck(nestedCopy.inner.first == ZuCmp<uint16_t>::null() &&

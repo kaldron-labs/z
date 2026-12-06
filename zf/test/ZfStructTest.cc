@@ -23,10 +23,10 @@ using namespace ZuTestUtil;
 struct FieldBase { int value; };
 ZfStruct(, FieldBase, (value,, Int32));
 ZfStructImpl(FieldBase);
-ZuStructFacet(EmptyRender);
-ZfStructRender(, FieldBase, EmptyRender);
-ZfStructImpl(FieldBase, EmptyRender);
-ZuAssert((ZuFields<FieldBase, ZuFacet::EmptyRender>::N == 0));
+ZuStructFacet(NoFields);
+ZfStructRender(, FieldBase, NoFields);
+ZfStructImpl(FieldBase, NoFields);
+ZuAssert((ZuFields<FieldBase, ZuFacet::NoFields>::N == 0));
 struct FieldDerived : public FieldBase { };
 struct FieldShim : public ZuStructShim<FieldShim, FieldBase> {
   int value() const { return 0; }
@@ -52,7 +52,7 @@ struct Empty { };
 ZfStruct(, Empty);
 ZfStructImpl(Empty);
 
-struct Accessors {
+struct Attrs {
   int plain = 1;
   int required = 2;
   int value = 3;
@@ -63,7 +63,7 @@ struct Accessors {
   int readProps() const { return value; }
 };
 
-ZfStruct(, (Accessors, JSON),
+ZfStruct(, (Attrs, JSON),
   (plain,,							Int32),
   (required, (Ctor<0>, Required, (Keys<0, 1>)),			Int32),
   ((fn, Fn),,							Int32),
@@ -74,22 +74,22 @@ ZfStruct(, (Accessors, JSON),
   ((aliasFn, AliasFn, fn, fn),,					Int32),
   ((aliasRdFn, AliasRdFn, fn),,					Int32),
   ((lambda, Lambda,
-    ([](const Accessors &o) { return o.value; }),
-    ([](Accessors &o, int v) { o.value = v; })),,		Int32),
+    ([](const Attrs &o) { return o.value; }),
+    ([](Attrs &o, int v) { o.value = v; })),,		Int32),
   ((lambdaRd, LambdaRd,
-    ([](const Accessors &o) { return o.value; })),,		Int32));
+    ([](const Attrs &o) { return o.value; })),,		Int32));
 
-ZfStructImpl(Accessors);
-ZfStructImpl(Accessors, JSON);
+ZfStructImpl(Attrs);
+ZfStructImpl(Attrs, JSON);
 
-ZuAssert((ZuIsSame<ZfField(Accessors, plain)::Props, ZuTypeList<>>{}));
-ZuAssert((ZuIsSame<ZfField(Accessors, read)::Props, ZuTypeList<>>{}));
-ZuAssert(ZfFieldIndex(Accessors, required) == 1);
-ZuAssert(ZfFieldIndex(Accessors, lambdaRd) == 10);
-ZuAssert(ZuFieldProp::GetCtor<ZfField(Accessors, required)::Props>{} == 0);
-ZuAssert((ZuTypeIn<ZuFieldProp::Required, ZfField(Accessors, required)::Props>{}));
-ZuAssert((ZuFieldProp::Key<ZfField(Accessors, required)::Props, 0>{}));
-ZuAssert((ZuFieldProp::Key<ZfField(Accessors, required)::Props, 1>{}));
+ZuAssert((ZuIsSame<ZfField(Attrs, plain)::Props, ZuTypeList<>>{}));
+ZuAssert((ZuIsSame<ZfField(Attrs, read)::Props, ZuTypeList<>>{}));
+ZuAssert(ZfFieldIndex(Attrs, required) == 1);
+ZuAssert(ZfFieldIndex(Attrs, lambdaRd) == 10);
+ZuAssert(ZuFieldProp::GetCtor<ZfField(Attrs, required)::Props>{} == 0);
+ZuAssert((ZuTypeIn<ZuFieldProp::Required, ZfField(Attrs, required)::Props>{}));
+ZuAssert((ZuFieldProp::Key<ZfField(Attrs, required)::Props, 0>{}));
+ZuAssert((ZuFieldProp::Key<ZfField(Attrs, required)::Props, 1>{}));
 
 ZtEnumNS(, Values, int8_t, High, Low, Normal);
 
@@ -403,29 +403,29 @@ int main(int argc, char **argv)
   ZuTestMain();
   {
     ZtString json;
-    ZfJSON::AsObject::Handler<FieldBase, ZuFacet::EmptyRender>::save<ZfFieldFilter::Save>(
+    ZfJSON::AsObject::Handler<FieldBase, ZuFacet::NoFields>::save<ZfFieldFilter::Save>(
       json, FieldBase{9});
     ZuCheck(json == "{}");
   }
 
   {
-    Accessors o;
-    auto fields = ZfVFields<Accessors>();
+    Attrs o;
+    auto fields = ZfVFields<Attrs>();
     ZuCheck(fields.length() == 11);
     ZuCheck(ZuCSpan{fields[0]->id} == "plain");
     ZuCheck(ZuCSpan{fields[10]->id} == "lambdaRd");
     ZuCheck(!fields[0]->props);
     ZuCheck(fields[1]->props & ZfVFieldProp::Required());
-    ZuCheck(ZfField(Accessors, read)::get(o) == 3);
-    ZuCheck(ZfField(Accessors, readProps)::get(o) == 3);
-    ZfField(Accessors, fn)::set(o, 4);
+    ZuCheck(ZfField(Attrs, read)::get(o) == 3);
+    ZuCheck(ZfField(Attrs, readProps)::get(o) == 3);
+    ZfField(Attrs, fn)::set(o, 4);
     ZuCheck(o.value == 4);
-    ZfField(Accessors, alias)::set(o, 5);
-    ZuCheck(ZfField(Accessors, aliasRd)::get(o) == 5);
-    ZfField(Accessors, aliasFn)::set(o, 6);
-    ZuCheck(ZfField(Accessors, aliasRdFn)::get(o) == 6);
-    ZfField(Accessors, lambda)::set(o, 7);
-    ZuCheck(ZfField(Accessors, lambdaRd)::get(o) == 7);
+    ZfField(Attrs, alias)::set(o, 5);
+    ZuCheck(ZfField(Attrs, aliasRd)::get(o) == 5);
+    ZfField(Attrs, aliasFn)::set(o, 6);
+    ZuCheck(ZfField(Attrs, aliasRdFn)::get(o) == 6);
+    ZfField(Attrs, lambda)::set(o, 7);
+    ZuCheck(ZfField(Attrs, lambdaRd)::get(o) == 7);
     ZtString json;
     ZfJSON::save(json, o);
     log("accessors JSON: ", json);
@@ -598,7 +598,10 @@ int main(int argc, char **argv)
 
     ZtString<> out;
     out << foo;
-    ZuCheck(out == "{string:\"\",bytes:,id:\"\xf0\x9f\x90\x84\",int_:0,int_ranged:42,hex:deadbeef,enum_:Normal,daFlags:Bit1,float_:nan,float_ranged:0.42,fixed:nan,decimal:nan,time_:,nested:{i1:0,i2:0},bytesVec:[eHh4,eXl5eQ==,enp6eno=]}");
+    ZuCheck(out == "{string:\"\",bytes:,id:\"\xf0\x9f\x90\x84\",int_:0,"
+      "int_ranged:42,hex:deadbeef,enum_:Normal,daFlags:Bit1,float_:nan,"
+      "float_ranged:0.42,fixed:nan,decimal:nan,time_:,"
+      "nested:{i1:0,i2:0},bytesVec:[eHh4,eXl5eQ==,enp6eno=]}");
   }
 
   {

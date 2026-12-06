@@ -65,11 +65,11 @@ struct YAMLUnionText {
   }
   friend ZfYAML::AsString ZfYAML_Fmt(YAMLUnionText *);
 };
-struct YAMLUnionHolder {
+struct YAMLChoice {
   ZfYAML::Union<YAMLUnionA, YAMLUnionB,
     YAMLIntMapRef, YAMLUnionArray, YAMLUnionText> value;
 };
-ZfStruct(, (YAMLUnionHolder, YAML),
+ZfStruct(, (YAMLChoice, YAML),
   (value, (Ctor<0>, Mutable),		UDT));
 
 struct YAMLPtrObj_ : public ZmObject {
@@ -108,12 +108,12 @@ using YAMLPtrMap = ZfMapTest<
   "ZfTest.YAML.PtrMap", ZmLHashKV<YAMLMapKey, ZmRef<YAMLPtrObj>>>;
 inline ZfYAML::AsMap<ZfFieldTC::UDT> ZfYAML_Fmt(YAMLPtrMap *);
 
-struct YAMLPtrHolder {
+struct YAMLPtrs {
   ZmRef<YAMLPtrObj> object;
   ZmRef<YAMLPtrArray> objects;
   ZmRef<YAMLPtrText> text;
 };
-ZfStruct(, (YAMLPtrHolder, YAML),
+ZfStruct(, (YAMLPtrs, YAML),
   (object, (Mutable),		UDT),
   (objects, (Mutable),		UDT),
   (text, (Mutable),		UDT));
@@ -202,12 +202,12 @@ ZfStruct(, (YAMLBytes, YAML),
   (hex, (Ctor<3>, YAML::Hex),			Bytes),
   (raw, (Ctor<4>, YAML::Raw),			Bytes));
 
-struct YAMLRequired { int required; int optional; };
-ZfStruct(, (YAMLRequired, YAML),
+struct YAMLReq { int required; int optional; };
+ZfStruct(, (YAMLReq, YAML),
   (required, (Ctor<0>, Required),	Int32),
   (optional, (Ctor<1>),			Int32));
 
-struct YAMLScalars {
+struct YAMLTypes {
   ZtString<> plain;
   ZtString<> single;
   ZtString<> double_;
@@ -216,7 +216,7 @@ struct YAMLScalars {
   bool quotedBool = false;
   int quotedInt = 0;
 };
-ZfStruct(, (YAMLScalars, YAML),
+ZfStruct(, (YAMLTypes, YAML),
   (plain, (Ctor<0>, YAML::Plain),			String),
   (single, (Ctor<1>, YAML::SingleQuoted),		String),
   (double_, (Ctor<2>, YAML::DoubleQuoted),		String),
@@ -330,7 +330,8 @@ static void flow()
   auto result = ZfYAML::scan(
     "{a: [1, 2, 3,], quoted: 'yes', escaped: \"a\\nb\", empty:}");
   auto &root = result.p<1>();
-  ZuCheck(field(root, "a")->data<ZfYAML::AnyNode::Array>()[2].ptr()->scalarType == ZfYAML::ScalarTC::Number);
+  const auto &a = field(root, "a")->data<ZfYAML::AnyNode::Array>();
+  ZuCheck(a[2]->scalarType == ZfYAML::ScalarTC::Number);
   ZuCheck(string(field(root, "quoted")) == "yes");
   ZuCheck(field(root, "quoted")->scalarType == ZfYAML::ScalarTC::String);
   ZuCheck(string(field(root, "escaped")) == "a\nb");
@@ -349,7 +350,7 @@ static void documents()
   auto repeated = ZfYAML::scan("a: 1\na: 2\n").p<1>();
   ZuCheck(string(field(repeated, "a")) == "2");
   auto typed = ZfYAML::scan("value: 1\nvalue: 2\n").p<1>();
-  ZuCheck(loadError([&] {
+  ZuCheck(loadError([&typed] {
     ZfYAML::handler<YAMLNested>(typed).ctor();
   }));
   ZuCheck(loadError([] {
@@ -401,7 +402,8 @@ static void aliases()
   ZuCheck(base != copy);
   ZuCheck(string(field(copy, "name")) == "one");
   ZuCheck(copy->parent == root.ptr());
-  ZuCheck(field(copy, "values")->data<ZfYAML::AnyNode::Array>()[0].ptr()->parent == field(copy, "values"));
+  auto values = field(copy, "values");
+  ZuCheck(values->data<ZfYAML::AnyNode::Array>()[0]->parent == values);
   ZuCheck(error("value: *missing\n").find("unknown alias") >= 0);
   ZuCheck(error("value: &self [*self]\n").find("cyclic alias") >= 0);
   ZuCheck(error("base: &x one\ncopy: *x\n",
@@ -478,9 +480,11 @@ static void collections()
     "emptyObject: {}\n"
     "omitted:\n");
   auto &root = result.p<1>();
-  ZuCheck(string(field(field(root, "root")->data<ZfYAML::AnyNode::Array>()[0].ptr(), "key")) == "value");
-  ZuCheck(string(field(field(root, "root")->data<ZfYAML::AnyNode::Array>()[0].ptr(), "other")->data<ZfYAML::AnyNode::Array>()[1].ptr()) == "two");
-  ZuCheck(string(field(field(root, "root")->data<ZfYAML::AnyNode::Array>()[1].ptr(), "key")) == "flow");
+  const auto &items = field(root, "root")->data<ZfYAML::AnyNode::Array>();
+  const auto &other = field(items[0], "other")->data<ZfYAML::AnyNode::Array>();
+  ZuCheck(string(field(items[0], "key")) == "value");
+  ZuCheck(string(other[1]) == "two");
+  ZuCheck(string(field(items[1], "key")) == "flow");
   ZuCheck(string(field(root, "indentless")->data<ZfYAML::AnyNode::Array>()[1].ptr()) == "b");
   ZuCheck(field(root, "emptyArray")->has<ZfYAML::AnyNode::Array>());
   ZuCheck(field(root, "emptyObject")->has<ZfYAML::AnyNode::Object>());
@@ -594,7 +598,7 @@ static void invalid()
 static void scalarFormats()
 {
   ZuTestScope(scalarFormats);
-  YAMLScalars scalars{
+  YAMLTypes scalars{
     "hello world", "it's quoted", "a\nb", "one\ntwo", "one\ntwo", true, 42};
   ZtString<> saved;
   ZfYAML::save(saved, scalars);
@@ -603,7 +607,7 @@ static void scalarFormats()
     "double_: \"a\\nb\"\nliteral: |-\n  one\n  two\n"
     "folded: >-\n  one\n  two\nquotedBool: 'true'\nquotedInt: \"42\"");
   auto tree = ZfYAML::scan(saved).p<1>();
-  auto round = ZfYAML::handler<YAMLScalars>(tree).ctor();
+  auto round = ZfYAML::handler<YAMLTypes>(tree).ctor();
   ZuCheck(round.plain == scalars.plain);
   ZuCheck(round.single == scalars.single);
   ZuCheck(round.double_ == scalars.double_);
@@ -706,7 +710,7 @@ static void handlers()
 
   ZuCheck(loadError([] {
     auto tree = ZfYAML::scan("optional: 1\n");
-    ZfYAML::handler<YAMLRequired>(tree.p<1>()).ctor();
+    ZfYAML::handler<YAMLReq>(tree.p<1>()).ctor();
   }));
   {
     ZuTestRepeat(wrongKinds, 6);
@@ -820,7 +824,8 @@ static void transformEdges()
   auto mergedValues = field(scalarMerge, "values");
   ZuCheck(mergedValues->data<ZfYAML::AnyNode::Array>().length() == 49);
   ZuCheck(string(field(scalarMerge, "values")->data<ZfYAML::AnyNode::Array>()[32].ptr()) == "1");
-  ZuCheck(string(field(scalarMerge, "values")->data<ZfYAML::AnyNode::Array>()[48].ptr()) == "value47");
+  const auto &values = mergedValues->data<ZfYAML::AnyNode::Array>();
+  ZuCheck(string(values[48]) == "value47");
 
   auto empty = ZfYAML::flatten(ZuMv(ZfYAML::scan("oneOf: []\n").p<1>()),
     true, false);
@@ -993,12 +998,12 @@ static void unions()
 {
   ZuTestScope(unions);
 
-  YAMLUnionHolder value;
+  YAMLChoice value;
   value.value = YAMLUnionA{42};
   ZtString<> saved;
   ZfYAML::save(saved, value);
   auto tree = ZfYAML::scan(saved);
-  auto loaded = ZfYAML::handler<YAMLUnionHolder>(tree.p<1>()).ctor();
+  auto loaded = ZfYAML::handler<YAMLChoice>(tree.p<1>()).ctor();
   auto node = loaded.value.p<const ZfYAML::AnyNode *>();
   loaded.value = ZfYAML::handler<YAMLUnionA>(node).ctor();
   ZtString<> round;
@@ -1006,7 +1011,7 @@ static void unions()
   ZuCheck(round == saved);
 
   auto arrayTree = ZfYAML::scan("value: [1, 2, 3]\n");
-  auto array = ZfYAML::handler<YAMLUnionHolder>(arrayTree.p<1>()).ctor();
+  auto array = ZfYAML::handler<YAMLChoice>(arrayTree.p<1>()).ctor();
   auto arrayNode = array.value.p<const ZfYAML::AnyNode *>();
   ZuCheck(arrayNode && arrayNode->has<ZfYAML::AnyNode::Array>());
   array.value = ZfYAML::handler<YAMLUnionArray>(arrayNode).ctor();
@@ -1016,7 +1021,7 @@ static void unions()
   ZuCheck(saved == "value:\n  - 1\n  - 2\n  - 3");
 
   auto scalarTree = ZfYAML::scan("value: text\n");
-  auto scalar = ZfYAML::handler<YAMLUnionHolder>(scalarTree.p<1>()).ctor();
+  auto scalar = ZfYAML::handler<YAMLChoice>(scalarTree.p<1>()).ctor();
   auto scalarNode = scalar.value.p<const ZfYAML::AnyNode *>();
   ZuCheck(scalarNode && scalarNode->has<ZfYAML::AnyNode::String>());
   scalar.value = ZfYAML::handler<YAMLUnionText>(scalarNode).ctor();
@@ -1025,7 +1030,7 @@ static void unions()
   ZuCheck(saved == "value:\n  \"text\"");
 
   auto nullTree = ZfYAML::scan("value: null\n");
-  auto nullValue = ZfYAML::handler<YAMLUnionHolder>(nullTree.p<1>()).ctor();
+  auto nullValue = ZfYAML::handler<YAMLChoice>(nullTree.p<1>()).ctor();
   auto nullNode = nullValue.value.p<const ZfYAML::AnyNode *>();
   ZuCheck(nullNode && nullNode->scalarType == ZfYAML::ScalarTC::Null);
   using UnionHandler = ZfYAML::As<decltype(nullValue.value)>::
@@ -1033,23 +1038,23 @@ static void unions()
   ZuCheck(!UnionHandler::valid(nullptr));
 
   auto numberTree = ZfYAML::scan("value: 42\n");
-  auto number = ZfYAML::handler<YAMLUnionHolder>(numberTree.p<1>()).ctor();
+  auto number = ZfYAML::handler<YAMLChoice>(numberTree.p<1>()).ctor();
   ZuCheck(number.value.p<const ZfYAML::AnyNode *>()->scalarType ==
     ZfYAML::ScalarTC::Number);
   auto boolTree = ZfYAML::scan("value: true\n");
-  auto boolean = ZfYAML::handler<YAMLUnionHolder>(boolTree.p<1>()).ctor();
+  auto boolean = ZfYAML::handler<YAMLChoice>(boolTree.p<1>()).ctor();
   ZuCheck(boolean.value.p<const ZfYAML::AnyNode *>()->scalarType ==
     ZfYAML::ScalarTC::True);
 
   YAMLIntMapRef map = new YAMLIntMap{};
   map->add("answer", 42);
-  YAMLUnionHolder mapped;
+  YAMLChoice mapped;
   mapped.value = map;
   saved.null();
   ZfYAML::save(saved, mapped);
   ZuCheck(saved == "value:\n  answer: 42");
 
-  YAMLUnionHolder empty;
+  YAMLChoice empty;
   saved.null();
   ZfYAML::save(saved, empty);
   ZuCheck(saved == "value:\n  null");
@@ -1071,7 +1076,7 @@ static void pointers()
 
   auto tree = ZfYAML::scan(
     "object: {value: 1}\nobjects: [{value: 2}, {value: 3}]\ntext: hello\n");
-  auto value = ZfYAML::handler<YAMLPtrHolder>(tree.p<1>()).ctor();
+  auto value = ZfYAML::handler<YAMLPtrs>(tree.p<1>()).ctor();
   ZuCheck(value.object && value.object->value == 1);
   ZuCheck(value.objects && value.objects->length() == 2);
   ZuCheck((*value.objects)[0] && (*value.objects)[0]->value == 2);

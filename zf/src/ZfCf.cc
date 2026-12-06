@@ -444,29 +444,32 @@ int Scan::eod(ZuCSpan span, AnyNode *node)
   for (unsigned j = 0, n = args.length(); j < n; j++) argSpans[j] = args[j];
   ZuSpan<const ZuCSpan> argSpan{argSpans};
   if (!m_pctFn(*this, directive, argSpan,
-    [this, node](ZuCSpan span) {
-      auto outerState = m_state;
-      m_state = {span};
-      int o = eov_Object(span, node, true);
-      bool ok = o >= 0;
-      auto tail = span;
-      if (ok) {
-	tail.offset(o);
-	auto i = skipTrivia(tail);
-	if (i < tail.length()) {
-	  fail(tail, i);
-	  ok = false;
-	}
-      }
-      auto expansionError = m_state.error;
-      m_state = outerState;
-      if (expansionError.failed) m_state.error = expansionError;
-      return ok;
-    })) {
+    [this, node](ZuCSpan span) { return expand(span, node); })) {
     fail(span);
     return -1;
   }
   return int(next);
+}
+
+bool Scan::expand(ZuCSpan span, AnyNode *node)
+{
+  auto outerState = m_state;
+  m_state = {span};
+  int o = eov_Object(span, node, true);
+  bool ok = o >= 0;
+  auto tail = span;
+  if (ok) {
+    tail.offset(o);
+    auto i = skipTrivia(tail);
+    if (i < tail.length()) {
+      fail(tail, i);
+      ok = false;
+    }
+  }
+  auto expansionError = m_state.error;
+  m_state = outerState;
+  if (expansionError.failed) m_state.error = expansionError;
+  return ok;
 }
 
 ZuTuple<int, bool> Scan::bok(ZuCSpan span, AnyNode *node)

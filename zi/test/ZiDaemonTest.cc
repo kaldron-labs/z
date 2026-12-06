@@ -129,8 +129,8 @@ static int loadOptions(Options &options, const Argv &argv)
 {
   ZfCLI::Parser<Options, ZuFacet::Core> parser;
   parser.scanArgv(argv);
-  ZfCLI::handler<Options, ZuFacet::Core>(parser.root).load(options);
-  return parser.argc;
+  ZfCLI::handler<Options, ZuFacet::Core>(parser.root()).load(options);
+  return parser.argc();
 }
 
 static int loadOptions(Options &options, int argc, const char *const *argv)

@@ -1574,6 +1574,8 @@ struct AsVariant {
       SaveDepth_ nesting{context};
       if (!nesting) return false;
       bool ok = false;
+      // cdispatch visits the active union alternative synchronously.
+      // @z{push; disable: escaping_callback_borrow}
       o.cdispatch([&s, &context, &ok](auto I, const auto &value) {
 	using V = O::template Type<I>;
 	if constexpr (IsAny<V>{}) {
@@ -1588,6 +1590,7 @@ struct AsVariant {
 	  ok = saveField<S, RawField<V>>(s, context, value);
 	}
       });
+      // @z{pop}
       if (!ok && context.error == Error::OK) context.fail(Error::Type);
       return ok;
     }

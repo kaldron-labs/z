@@ -273,11 +273,14 @@ inline auto badEnum(ZuCSpan source, ZuCSpan value) {
     s << "invalid value '" << value << "' for " << source <<
       "; expected one of { ";
     bool first = true;
+    // Map::all visits each entry synchronously.
+    // @z{push; disable: escaping_callback_borrow}
     Map::all([&s, &first](ZuCSpan key, auto) {
       if (!first) s << ", ";
       first = false;
       s << key;
     });
+    // @z{pop}
     s << " }";
   };
 }
@@ -1759,7 +1762,7 @@ inline T loadValue_(const AnyNode *node)
 	throw ZfCLI_EXCEPT(ZfCLIError::badEnum<Map>(node->source, span));
       v = B{r.template p<1>().val()};
     } else {
-      auto r = [&]() {
+      auto r = [&span]() {
 	if constexpr (ZuTypeIn<ZuFieldProp::Hex, Props>{})
 	  return B::template eov<ZuFmt::Hex<false, typename Fmt::Fmt>>(span);
 	else
@@ -2257,22 +2260,13 @@ struct LongMatcher {
 };
 
 template <typename O, typename Facet = ZuFacet::CLI>
-struct Parser {
+class Parser {
+public:
   using LongEntries_ = LongEntries<O, Facet, "">::T;
   using LongKeys_ = ZuTypeUnique<ZuTypeMap<LongKey, LongEntries_>>;
-  enum { LongWords_ = (LongKeys_::N + 63) / 64 };
-
-  ZuPtr<AnyNode> root;		// root node
-  unsigned argc = 0;		// number of positional arguments
+  enum { LongWords = LongKeys_::N ? (LongKeys_::N + 63) / 64 : 1 };
 
 private:
-  ZuCSpan key;			// current key (while reading)
-  ZeString source;		// current option/argument diagnostic context
-  bool opt = false;		// reading option key with single arg
-  bool args = false;		// reading vector value of multiple args
-  bool eoo = false;		// no more options following --
-  uint64_t longBits[LongWords_ ? LongWords_ : 1]{};
-
   struct LongOpt_ { OptType::T type; int id; };
 
   static LongOpt_ longOpt_(ZuCSpan key_) {
@@ -2292,15 +2286,18 @@ private:
   }
 
   void markLong_(int id) {
-    if (id >= 0) longBits[unsigned(id) >> 6] |= 1ULL << (id & 63);
+    if (id >= 0) m_longBits[unsigned(id) >> 6] |= 1ULL << (id & 63);
   }
 
 public:
-  Parser() : root{newNode<AnyNode::Object>({})} { }
+  Parser() : m_root{newNode<AnyNode::Object>({})} { }
+
+  const ZuPtr<AnyNode> &root() const { return m_root; }
+  unsigned argc() const { return m_argc; }
 
   template <unsigned N = LongKeys_::N>
   ZuIfT<(N <= 64), uint64_t> longOptions() const {
-    return longBits[0];
+    return m_longBits[0];
   }
 
   static int longOptionID(ZuCSpan key_) { return longOpt_(key_).id; }
@@ -2308,7 +2305,7 @@ public:
 private:
   void addNode(ZuCSpan key_, ZuSpan<char> val, ZuCSpan source_) {
     // scan within the key, descend to the leaf node, set the value
-    ZuPtr<AnyNode> *slot = &root;
+    ZuPtr<AnyNode> *slot = &m_root;
     while (key_) {
       auto sk = scanKey(key_); // {offset, span}
       auto offset = sk.p<0>();
@@ -2333,7 +2330,7 @@ private:
 public:
   bool hasKey(ZuCSpan key_) {
     // scan within the key, descend to the leaf node
-    AnyNode *node = root;
+    AnyNode *node = m_root;
     while (key_) {
       auto sk = scanKey(key_); // {offset, span}
       auto offset = sk.p<0>();
@@ -2362,14 +2359,14 @@ public:
 
   // reset parser state
   void reset() {
-    root = newNode<AnyNode::Object>({});
-    key = {};
-    source.length_(0);
-    argc = 0;
-    opt = false;
-    args = false;
-    eoo = false;
-    for (auto &word: longBits) word = 0;
+    m_root = newNode<AnyNode::Object>({});
+    m_key = {};
+    m_source.length_(0);
+    m_argc = 0;
+    m_opt = false;
+    m_args = false;
+    m_eoo = false;
+    for (auto &word: m_longBits) word = 0;
   }
 
   // scan a single argument; throws ZeException on invalid input
@@ -2377,7 +2374,7 @@ public:
     auto n = arg.length();
     ZuSpan<char> val;
 
-    if (!opt && !eoo && n >= 2 && arg[0] == '-') {
+    if (!m_opt && !m_eoo && n >= 2 && arg[0] == '-') {
       if (n >= 3 && arg[1] == '-') {
 	// --x...
 	arg.offset(2);
@@ -2390,15 +2387,15 @@ public:
 	}
 	if (p > 0) {
 	  // --x=val
-	  key = ZuCSpan(arg.data(), p);
-	  auto longOpt = longOpt_(key);
+	  m_key = ZuCSpan(arg.data(), p);
+	  auto longOpt = longOpt_(m_key);
 	  if (ZuUnlikely(longOpt.type < 0)) {
 	    ZeString option{"--"};
-	    option << key;
+	    option << m_key;
 	    throw ZfCLI_EXCEPT(ZfCLIError::unrecognizedOption(option));
 	  }
 	  markLong_(longOpt.id);
-	  source << "option '--" << key << '\'';
+	  m_source << "option '--" << m_key << '\'';
 	  ++p;
 	  val = {arg.data() + p, n - p};
 	} else {
@@ -2411,28 +2408,28 @@ public:
 	      throw ZfCLI_EXCEPT(ZfCLIError::unrecognizedOption(option));
 	    }
 	    case OptType::Option:
-	      key = arg;
+	      m_key = arg;
 	      markLong_(longOpt.id);
-	      source << "option '--" << key << '\'';
-	      opt = true;
+	      m_source << "option '--" << m_key << '\'';
+	      m_opt = true;
 	      return;
 	    case OptType::Flag:
-	      key = arg;
+	      m_key = arg;
 	      markLong_(longOpt.id);
-	      source << "option '--" << key << '\'';
+	      m_source << "option '--" << m_key << '\'';
 	      val = implicitTrue();
 	      break;
 	  }
 	}
-	addNode(key, val, source);
-	source.length_(0);
+	addNode(m_key, val, m_source);
+	m_source.length_(0);
 	return;
       }
 
       // -x
       if (n == 2 && arg[1] == '-') {
 	// -- end of options marker
-	eoo = true;
+	m_eoo = true;
 	return;
       }
       for (uint64_t i = 1; i < n; i++) {
@@ -2454,51 +2451,51 @@ public:
 	      option_ << '-' << arg[i];
 	      throw ZfCLI_EXCEPT(ZfCLIError::badOption(option_));
 	    }
-	    key = option.expansion;
-	    markLong_(longOpt_(key).id);
-	    source << "option '-" << arg[i] << '\'';
-	    opt = true;
+	    m_key = option.expansion;
+	    markLong_(longOpt_(m_key).id);
+	    m_source << "option '-" << arg[i] << '\'';
+	    m_opt = true;
 	    break;
 	  case OptType::Flag:
-	    key = option.expansion;
-	    markLong_(longOpt_(key).id);
-	    source << "option '-" << arg[i] << '\'';
+	    m_key = option.expansion;
+	    markLong_(longOpt_(m_key).id);
+	    m_source << "option '-" << arg[i] << '\'';
 	    val = {};
-	    addNode(key, val, source);
-	    source.length_(0);
+	    addNode(m_key, val, m_source);
+	    m_source.length_(0);
 	    break;
 	}
       }
       return;
     }
     // plain arg
-    if (opt || args) {
+    if (m_opt || m_args) {
       // option value
-      if (opt) opt = false;
+      if (m_opt) m_opt = false;
       val = arg;
-      addNode(key, val, source);
-      source.length_(0);
+      addNode(m_key, val, m_source);
+      m_source.length_(0);
       return;
     }
     // plain positional arg
-    auto option = Options<O, Facet>::argument(argc++);
+    auto option = Options<O, Facet>::argument(m_argc++);
     if (option.type < 0) return;
-    source << "argument " << ZuBoxed(argc - 1);
+    m_source << "argument " << ZuBoxed(m_argc - 1);
     switch (option.type) {
       default:
-	throw ZfCLI_EXCEPT(ZfCLIError::badKey(source));
+	throw ZfCLI_EXCEPT(ZfCLIError::badKey(m_source));
       case OptType::Arg:
-	key = option.expansion;
+	m_key = option.expansion;
 	val = arg;
 	break;
       case OptType::Args:
-	key = option.expansion;
+	m_key = option.expansion;
 	val = arg;
-	args = true;
+	m_args = true;
 	break;
     }
-    addNode(key, val, source);
-    source.length_(0);
+    addNode(m_key, val, m_source);
+    m_source.length_(0);
   }
 
   // scan arguments; throws ZeException on invalid input
@@ -2506,15 +2503,26 @@ public:
   void scanArgv(const Argv &argv) {
     for (unsigned i = 0, n = argv.length(); i < n; i++)
       scanArg(argv[i]);
-    if (opt) {
+    if (m_opt) {
       ZeString option;
-      option << source;
+      option << m_source;
       auto span = option.cspan();
       span.offset(sizeof("option '") - 1);
       span = {span.data(), span.length() - 1};
       throw ZfCLI_EXCEPT(ZfCLIError::missingValue(span));
     }
   }
+
+private:
+  ZuPtr<AnyNode>	m_root;
+
+  ZeString		m_source;	// current option/argument diagnostic context
+  ZuCSpan		m_key;		// current key (while reading)
+  uint64_t		m_longBits[LongWords]{};
+  unsigned		m_argc = 0;	// number of positional arguments
+  bool			m_opt = false;	// reading option key with single arg
+  bool			m_args = false;	// reading vector value of multiple args
+  bool			m_eoo = false;	// no more options following --
 };
 
 // scan CLI from Zrl or script file; splits a CLI into mutable argv
@@ -2600,8 +2608,8 @@ template <typename Facet = ZuFacet::CLI, typename O, typename Argv>
 int load(O &o, const Argv &argv) {
   Parser<O, Facet> parser;
   parser.scanArgv(argv);
-  ZfCLI::handler<O, Facet>(parser.root).load(o);
-  return parser.argc;
+  ZfCLI::handler<O, Facet>(parser.root()).load(o);
+  return parser.argc();
 }
 
 // load object from platform argc, argv

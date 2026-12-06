@@ -44,10 +44,10 @@ struct NestedJSON {
 ZuStructFacet(Bah);
 
 struct Scalar {
+  ZtString<>	value;
+
   Scalar() = default;
   Scalar(ZuCSpan value_) : value{value_} { }
-
-  ZtString<>	value;
 
   template <typename S>
   friend S &operator <<(S &s, const Scalar &v) {
@@ -201,20 +201,20 @@ using URIIntFormat = ZuFmt::Hex<false, ZuFmt::Right<8>>;
 ZfStruct(, (URIFormatInt, URI),
   (value, (Ctor<0>, URI::Number<URIIntFormat>),		UInt32));
 
-struct URIUpdate {
+struct URIUpd {
   int required;
   int pathKept;
   int pathReset;
   int kept;
   int reset;
 };
-ZfStruct(, URIUpdate,
+ZfStruct(, URIUpd,
   (required, (Ctor<0>, Mutable, Required),		Int32),
   (pathKept, (Ctor<1>, Mutable, Deflt<2>),		Int32),
   (pathReset, (Ctor<2>, Mutable, Reset, Deflt<3>),	Int32),
   (kept,     (Ctor<3>, Mutable, Deflt<4>),		Int32),
   (reset,    (Ctor<4>, Mutable, Reset, Deflt<5>),	Int32));
-ZfStructRender(, URIUpdate, URI,
+ZfStructRender(, URIUpd, URI,
   required,
   (pathKept, URI::PathIndex<0>),
   (pathReset, URI::PathIndex<1>),
@@ -614,7 +614,7 @@ void resetUpdate()
   char missing_[] = "/10?kept=11";
   auto missingScan = ZfURI::scan(missing_);
   const auto &missing = missingScan.p<1>();
-  auto missingHandler = ZfURI::handler<URIUpdate>(missing);
+  auto missingHandler = ZfURI::handler<URIUpd>(missing);
   ZuCheck(missingHandler.valid);
   auto missingValue = missingHandler.ctor();
   ZuCheck(ZuNull(missingValue.required));
@@ -623,7 +623,7 @@ void resetUpdate()
   ZuCheck(missingValue.kept == 11);
   ZuCheck(missingValue.reset == 5);
 
-  URIUpdate loaded{1, 20, 30, 40, 50};
+  URIUpd loaded{1, 20, 30, 40, 50};
   missingHandler.load(loaded);
   ZuCheck(loaded.required == 1);
   ZuCheck(loaded.pathKept == 10);
@@ -634,7 +634,7 @@ void resetUpdate()
   loaded = {1, 20, 30, 40, 50};
   char update_[] = "/21?kept=41";
   auto updateScan = ZfURI::scan(update_);
-  auto updateHandler = ZfURI::handler<URIUpdate>(updateScan.p<1>());
+  auto updateHandler = ZfURI::handler<URIUpd>(updateScan.p<1>());
   ZuCheck(updateHandler.valid);
   updateHandler.update(loaded);
   ZuCheck(loaded.required == 1);
@@ -645,7 +645,7 @@ void resetUpdate()
 
   char present_[] = "/22/32?required=2&reset=52";
   auto presentScan = ZfURI::scan(present_);
-  auto presentHandler = ZfURI::handler<URIUpdate>(presentScan.p<1>());
+  auto presentHandler = ZfURI::handler<URIUpd>(presentScan.p<1>());
   ZuCheck(presentHandler.valid);
   presentHandler.update(loaded);
   ZuCheck(loaded.required == 2);

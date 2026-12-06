@@ -212,11 +212,14 @@ inline auto badEnum(const AnyNode *node, ZuCSpan key, ZuCSpan) {
   return [key = ZeString{fullKey(node, key)}](auto &s) {
     s << '"' << key << "\" did not match { ";
     bool first = true;
+    // Map::all visits each entry synchronously.
+    // @z{push; disable: escaping_callback_borrow}
     Map::all([&s, &first](ZuCSpan key, auto v) {
       if (ZuLikely(!first)) s << ", ";
       first = false;
       s << key << " = " << v;
     });
+    // @z{pop}
     s << " }";
   };
 }

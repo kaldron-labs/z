@@ -896,7 +896,7 @@ struct AsObject {
     }
 
     template <template <typename> class Filter, typename Field, typename L>
-    decltype(auto) loadField(L &&l) const;
+    decltype(auto) loadField(L &&l /* @z{nr} */) const;
 
     template <typename ...Field>
     struct Ctor {
@@ -931,6 +931,8 @@ struct AsObject {
 	O o = ZuTypeApply<Ctor, CtorFields>::ctor(*this, ZuFwd<Args>(args)...);
 	ZuUnroll::all<InitFields>([this, &o]<typename Field>() {
 	  // explicit this needed due to a clang bug
+	  // loadField invokes its setter inline.
+	  // @z{push; disable: escaping_callback_borrow}
 	  this->template loadField<ZfFieldFilter::Load, Field>(
 	    [&o]<typename V>(V &&v, bool deflt)
 	  {
@@ -941,6 +943,7 @@ struct AsObject {
 		!deflt)
 	      Field::set(o, ZuFwd<V>(v));
 	  });
+	  // @z{pop}
 	});
 	return o;
       }
@@ -971,6 +974,8 @@ struct AsObject {
       ZuTypeApply<Ctor, CtorFields>::new_(o_, *this, ZuFwd<Args>(args)...);
       O &o = *static_cast<O *>(o_);
       ZuUnroll::all<InitFields>([this, &o]<typename Field>() {
+	// loadField invokes its setter inline.
+	// @z{push; disable: escaping_callback_borrow}
 	loadField<ZfFieldFilter::Load, Field>([&o]<typename V>(V &&v, bool deflt) {
 	  using Props = Field::Props;
 	  if ((!Incremental && (
@@ -979,12 +984,15 @@ struct AsObject {
 	      !deflt)
 	    Field::set(o, ZuFwd<V>(v));
 	});
+	// @z{pop}
       });
     }
 
     void load(O &o) const {
       ZmAssert_(valid);
       ZuUnroll::all<LoadFields>([this, &o]<typename Field>() {
+	// loadField invokes its setter inline.
+	// @z{push; disable: escaping_callback_borrow}
 	this->loadField<ZfFieldFilter::Load, Field>([&o]<typename V>(V &&v, bool deflt) {
 	  using Props = Field::Props;
 	  if ((!Incremental && (
@@ -993,16 +1001,20 @@ struct AsObject {
 	      !deflt)
 	    Field::set(o, ZuFwd<V>(v));
 	});
+	// @z{pop}
       });
     }
     void update(O &o) const {
       ZmAssert_(valid);
       ZuUnroll::all<UpdFields>([this, &o]<typename Field>() {
+	// loadField invokes its setter inline.
+	// @z{push; disable: escaping_callback_borrow}
 	this->loadField<ZfFieldFilter::Upd, Field>([&o]<typename V>(V &&v, bool deflt) {
 	  using Props = Field::Props;
 	  if (ZuTypeIn<ZuFieldProp::Reset, Props>{}() || !deflt)
 	    Field::set(o, ZuFwd<V>(v));
 	});
+	// @z{pop}
       });
     }
   };
@@ -1018,7 +1030,7 @@ struct AsObject {
     bool		valid = false;
 
     template <typename L>
-    static bool dispatch_(const O &o, L &&l) {
+    static bool dispatch_(const O &o, L &&l /* @z{nr} */) {
       auto type = o.type();
       if (ZuUnlikely(type < 2)) return false;
       bool output = false;
@@ -1153,6 +1165,9 @@ struct AsArray {
     using LoadVec_ =
       LoadVec<Facet, ZfFieldFilter::Load, ElemCode, ElemProps, Elem>;
 
+    const AnyNode	*node;
+    bool		valid = false;
+
     static bool valid_(const AnyNode *node) {
       if (!node || !node->has<AnyNode::Array>()) return false;
       if constexpr (ElemCode == ZfFieldTC::UDT) {
@@ -1163,9 +1178,6 @@ struct AsArray {
       }
       return true;
     }
-
-    const AnyNode	*node;
-    bool		valid = false;
 
     Handler(const AnyNode *node_) : node{node_}, valid{valid_(node_)} { }
 
@@ -1957,7 +1969,7 @@ inline auto loadValue(ZuPtr<AnyNode> &node)
 
 template <typename O, typename Facet>
 template <template <typename> class Filter, typename Field, typename L>
-inline decltype(auto) AsObject::Handler<O, Facet>::loadField(L &&l) const
+inline decltype(auto) AsObject::Handler<O, Facet>::loadField(L &&l /* @z{nr} */) const
 {
   enum { TypeCode = Field::Type::Code };
   using Props = Field::Props;
@@ -2005,9 +2017,12 @@ inline S &savePath_(S &s, const O &o) {
     if (ZuLikely(o)) savePath_<Facet, Filter>(s, *o);
   } else if constexpr (IsUnion<T>{}) {
     using Handler = As<T>::template Handler<T, Facet>;
+    // dispatch_ visits the active union alternative inline.
+    // @z{push; disable: escaping_callback_borrow}
     Handler::dispatch_(o, [&s]<typename V>(const V &v) {
       savePath_<Facet, Filter>(s, v);
     });
+    // @z{pop}
   } else {
     using PathFields_ = PathFields<ZuTypeGrep<Filter, ZuActiveFields<T, Facet>>>;
     if constexpr (PathFields_::N > 0) {
@@ -2053,6 +2068,8 @@ inline S &save_(S &s_, const O &o) {
   const auto &v = obj_(o);
   using Handler = As<U>::template Handler<U, Facet>;
   if constexpr (IsUnion<U>{}) {
+    // dispatch_ visits the active union alternative inline.
+    // @z{push; disable: escaping_callback_borrow}
     Handler::dispatch_(v, [&s_]<typename V>(const V &member) {
       savePath_<Facet, Filter_>(s_, member);
       using Filter = QueryFilter<Filter_>;
@@ -2061,6 +2078,7 @@ inline S &save_(S &s_, const O &o) {
       MemberHandler::template save<
 	Filter::template Filter, URIQuote<false>>(s, member, {});
     });
+    // @z{pop}
   } else {
     savePath_<Facet, Filter_>(s_, v);
     using Filter = QueryFilter<Filter_>;
@@ -2081,6 +2099,8 @@ inline S &saveBody_(S &s_, const O &o) {
   const auto &v = obj_(o);
   using Handler = As<U>::template Handler<U, Facet>;
   if constexpr (IsUnion<U>{}) {
+    // dispatch_ visits the active union alternative inline.
+    // @z{push; disable: escaping_callback_borrow}
     Handler::dispatch_(v, [&s_]<typename V>(const V &member) {
       using Filter = QueryFilter<Filter_>;
       OutQuery<S> s{s_};
@@ -2088,6 +2108,7 @@ inline S &saveBody_(S &s_, const O &o) {
       MemberHandler::template save<
 	Filter::template Filter, URIQuote<true>>(s, member, {});
     });
+    // @z{pop}
   } else {
     using Filter = QueryFilter<Filter_>;
     OutQuery<S> s{s_};

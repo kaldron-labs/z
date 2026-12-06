@@ -171,6 +171,7 @@ private:
   // - returns the offset past the object
   // - returns -1 on invalid input
   int eov_Object(ZuCSpan span, AnyNode *node, bool root);
+  bool expand(ZuCSpan span, AnyNode *node);
 
   State			m_state;
   ZmRef<Defines>	m_defines;
@@ -246,11 +247,14 @@ inline auto badEnum(const AnyNode *node, ZuCSpan key, ZuCSpan value) {
   ](auto &s) {
     s << '"' << key << "\" did not match { ";
     bool first = true;
+    // Map::all visits each entry synchronously.
+    // @z{push; disable: escaping_callback_borrow}
     Map::all([&s, &first](ZuCSpan key, auto v) {
       if (ZuLikely(!first)) s << ", ";
       first = false;
       s << key << " = " << v;
     });
+    // @z{pop}
     s << " }";
   };
 }
