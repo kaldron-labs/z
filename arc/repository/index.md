@@ -49,3 +49,4 @@
 - [059 · verify audit flag migration](059_verify_audit_flag_migration/index.md) · 2026-12-03
 - [060 · 64-bit codec lengths](060_codec_lengths/index.md) · 2026-12-04
 - [061 · SFINAE constraint audit](061_sfinae_constraint_audit/index.md) · 2026-12-06
+- [062 · codec and transport audit](062_codec_transport_audit/index.md) · 2026-12-06
