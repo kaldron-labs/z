@@ -1294,34 +1294,34 @@ static void merge_(
 
 struct FSlot {
   ZuPtr<AnyNode>	*direct = nullptr;
-  unsigned	frame = UINT_MAX;
+  unsigned		frame = UINT_MAX;
 };
 
 using FSnapshot = ZtArray<
   AnyNode::Field, ZtArrayHeapID<"ZfYAML.FlattenSnapshot">>;
 
 struct FFrame {
-  FSnapshot	snapshot;
+  FSnapshot		snapshot;
   ZuPtr<AnyNode>	all;
   ZuPtr<AnyNode>	incoming;
-  FSlot		owner;
-  AnyNode	*node = nullptr;
-  unsigned	index = 0;
-  unsigned	allIndex = 0;
-  bool		oneOf = false;
-  bool		anyOf = false;
+  FSlot			owner;
+  AnyNode		*node = nullptr;
+  unsigned		index = 0;
+  unsigned		allIndex = 0;
+  bool			oneOf = false;
+  bool			anyOf = false;
 };
 
 namespace FOp { enum { Enter, Array, Object, All, Merge }; }
 
 struct FTask {
-  FSlot		slot;
-  AnyNode	*parent = nullptr;
-  unsigned	frame = UINT_MAX;
-  unsigned	index = 0;
-  int		op = FOp::Enter;
-  bool		oneOf = false;
-  bool		anyOf = false;
+  FSlot			slot;
+  AnyNode		*parent = nullptr;
+  unsigned		frame = UINT_MAX;
+  unsigned		index = 0;
+  int			op = FOp::Enter;
+  bool			oneOf = false;
+  bool			anyOf = false;
 };
 
 using FFrames = ZtArray<FFrame, ZtArrayHeapID<"ZfYAML.FlattenFrames">>;

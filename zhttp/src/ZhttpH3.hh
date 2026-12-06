@@ -76,25 +76,25 @@ ZtEnumStruct(ZhttpAPI, CxnState, int8_t,
   Error);
 
 ZtEnumStruct(ZhttpAPI, ParserState, int8_t,
-  Initial,		// expecting first HEADERS frame
+  Initial,	// expecting first HEADERS frame
   Body,		// after initial HEADERS; accepting DATA or trailers
-  Trailers,		// trailing HEADERS received; no more frames allowed
-  Stream,		// Extended CONNECT ordered payload
+  Trailers,	// trailing HEADERS received; no more frames allowed
+  Stream,	// Extended CONNECT ordered payload
   RemoteClosed,	// stream FIN received after all payload
-  Complete,		// stream FIN / closed cleanly
+  Complete,	// stream FIN / closed cleanly
   Cancelled,	// RESET_STREAM / STOP_SENDING / app cancellation
-  Error);		// invalid frame sequence or decode failure
+  Error);	// invalid frame sequence or decode failure
 
 ZtEnumStruct(ZhttpAPI, CxnStreamState, int8_t,
   Type,		// reading stream type
-  Control,		// HTTP/3 control stream frames
+  Control,	// HTTP/3 control stream frames
   Push,		// reading a push stream ID
   QPackEncoder,	// peer QPACK encoder stream bytes
   QPackDecoder,	// peer QPACK decoder stream bytes
   Extension,	// unknown extension stream bytes
-  Complete,		// stream FIN / closed cleanly
+  Complete,	// stream FIN / closed cleanly
   Cancelled,	// RESET_STREAM / STOP_SENDING
-  Error);		// invalid connection stream
+  Error);	// invalid connection stream
 
 struct Frame {
   uint64_t	type = 0;
