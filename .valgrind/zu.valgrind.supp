@@ -1,0 +1,11 @@
+# Opt in for ZuCmpTest with the glibc/libstdc++ stack below.
+# The test deliberately reads an uninitialized ZuArray<int, 3> element.
+# Its one-argument log(int) call resolves to the integer std::log overload.
+# See arc/zu/019_memcheck_diagnosis/index.md for the origin and verification.
+{
+   zucmptest-deliberate-uninitialized-log
+   Memcheck:Cond
+   fun:log@@GLIBC_2.29
+   fun:_ZSt3logIiEN9__gnu_cxx11__enable_ifIXsr12__is_integerIT_EE7__valueEdE6__typeES2_
+   fun:main
+}

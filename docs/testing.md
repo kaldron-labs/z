@@ -72,6 +72,21 @@ in `~/.valgrindrc`, `$VALGRIND_OPTS`, or the current directory's `.valgrindrc`.
 It does not search parent directories for `.valgrindrc`. These reviewed
 exceptions remain opt-in.
 
+The Zu suppression applies to the intentional uninitialized read in
+`ZuCmpTest` on glibc/libstdc++. Use it for that executable.
+
+```sh
+valgrind --vgdb=no --track-origins=yes --error-exitcode=99 --leak-check=full \
+  --suppressions=.valgrind/zu.valgrind.supp build/clang-debug/bin/ZuCmpTest
+```
+
+Run the `ZuBoxTest`, `ZuDecimalTest`, and `ZuFPTest` precision assertions
+natively on x86-64. Valgrind represents x87 extended-precision values in
+binary64 and can change those results even with `--tool=none`. Suppression
+files apply to Valgrind diagnostics. The numerical failures are emitted by
+the tests themselves.
+[Zu Memcheck findings](../arc/zu/019_memcheck_diagnosis/index.md)
+
 For TLS Memcheck runs with the dependency/tool pair documented in
 `.valgrind/openssl.valgrind.supp`, enable that reviewed suppression explicitly:
 
