@@ -73,6 +73,7 @@ struct State {
 };
 struct Observer : ZmObject, ZmHeap<Observer> {
 friend inline ZuStringT<"Zgrpc.Go.Observer"> ZmHeapID(Observer *);
+  State *state;
   explicit Observer(State *value) : state{value} { }
   void headers(const Metadata &meta) {
     if (!state->mx->invoked(1)) ++state->errors;
@@ -85,7 +86,8 @@ friend inline ZuStringT<"Zgrpc.Go.Observer"> ZmHeapID(Observer *);
       log_("unexpected HTTP version ", int(result.http.httpVersion));
       ++state->errors;
     }
-    if (result.message.is<Message<Packet>>()) state->message(result.message.p<Message<Packet>>().object());
+    if (result.message.is<Message<Packet>>())
+      state->message(result.message.p<Message<Packet>>().object());
     if (state->binary) { state->checkMeta(result.metadata); state->checkMeta(result.trailers); }
     state->finish(result.status.code);
   }
@@ -103,7 +105,6 @@ friend inline ZuStringT<"Zgrpc.Go.Observer"> ZmHeapID(Observer *);
     }
     state->finish(failure.code);
   }
-  State *state;
 };
 
 static void unary(Endpoint &client, State &state, bool empty, bool binary, Code::T code)
@@ -159,7 +160,8 @@ template <typename M> static void streaming(Endpoint &client, State &state, unsi
   }
   ZuCheckRT(token->end());
   ZuCheckRT(state.done.timedwait(Zm::now(peerTimeout() + 5)) == 0);
-  ZuCheckRT(state.terminals == 1 && state.messages == (M::Kind == Kind::ClientStream ? 1 : count));
+  ZuCheckRT(state.terminals == 1 &&
+    state.messages == (M::Kind == Kind::ClientStream ? 1 : count));
   ZuCheckRT(!state.errors.load_());
   ZuCheckRT(!token->live() && !token->send(Packet{}) && !token->end());
 }
@@ -204,12 +206,14 @@ static void concurrent(Endpoint &client, State &state)
   state.code = Code::OK;
   state.sequence = false;
   state.payload.length(0);
+  ZmRef<Observer> observer = new Observer{&state};
   for (unsigned i = 0; i < 16; ++i) {
     CallOptions options;
     options.timeout = int64_t(peerTimeout()) * 1000000000;
-    ZuCheckRT(client.call<Unary>(0, Packet{}, ZmRef<Observer>{new Observer{&state}}, ZuMv(options)));
+    ZuCheckRT(client.call<Unary>(0, Packet{}, observer, ZuMv(options)));
   }
-  for (unsigned i = 0; i < 16; ++i) ZuCheckRT(state.done.timedwait(Zm::now(peerTimeout() + 5)) == 0);
+  for (unsigned i = 0; i < 16; ++i)
+    ZuCheckRT(state.done.timedwait(Zm::now(peerTimeout() + 5)) == 0);
   ZuCheckRT(state.terminals == 16 && state.messages == 16 && !state.errors.load_());
 }
 
@@ -238,7 +242,8 @@ static void run()
       tls.caPath(ca);
     }).policy(Zhttp::H2Policy::Force), quic);
   ZuCheckRT(initialized);
-  bool pooled = initialized && client.pool(0, Zhttp::Destination{"localhost", uint16_t(atoi(port))});
+  bool pooled = initialized &&
+    client.pool(0, Zhttp::Destination{"localhost", uint16_t(atoi(port))});
   ZuCheckRT(pooled);
   ZuCheckRT(mx.start(), (return));
   bool started = pooled && client.start();

@@ -135,7 +135,7 @@ public:
     CallRoute tx, void *txOwner, unsigned maxQueue, const Ops &ops) :
     CallCore{id, generation, rx, rxOwner, tx, txOwner, maxQueue}, m_ops{&ops} { }
 
-  template <bool S = Server, typename = ZuIfT<!S || StreamOut>>
+  template <bool S = Server, ZuIfT<S == Server && (!S || StreamOut), int> = 0>
   bool send(Message<Input> message) {
     if (!live()) return false;
     if (txRoute().invoked()) return send_(ZuMv(message));
@@ -151,14 +151,14 @@ public:
     return true;
   }
 
-  template <bool S = Server, typename = ZuIfT<!S || StreamOut>>
+  template <bool S = Server, ZuIfT<S == Server && (!S || StreamOut), int> = 0>
   bool send_(Message<Input> message) {
     auto owner = txOwner_();
     if (!owner || !live()) return false;
     return m_ops->send(owner, id(), generation(), ZuMv(message));
   }
 
-  template <bool S = Server, typename = ZuIfT<!S>>
+  template <bool S = Server, ZuIfT<!S && !Server, int> = 0>
   bool end() {
     if (!claimEnd()) return false;
     if (txRoute().invoked()) return end_();
@@ -168,7 +168,7 @@ public:
     return true;
   }
 
-  template <bool S = Server, typename = ZuIfT<S>>
+  template <bool S = Server, ZuIfT<S && Server, int> = 0>
   bool finish(Status status = {}, Metadata trailers = Metadata{}) {
     if (!claimTerminal()) return false;
     if (txRoute().invoked()) return finish_({ZuMv(status), ZuMv(trailers)});
@@ -182,7 +182,7 @@ public:
     return true;
   }
 
-  template <bool S = Server, typename = ZuIfT<S && !StreamOut>>
+  template <bool S = Server, ZuIfT<S && Server && !StreamOut, int> = 0>
   bool complete(Reply<Output> reply) {
     if (!claimTerminal()) return false;
     if (rxRoute().invoked()) return complete_(ZuMv(reply));
@@ -196,7 +196,7 @@ public:
     return true;
   }
 
-  template <bool S = Server, typename = ZuIfT<S && !StreamOut>>
+  template <bool S = Server, ZuIfT<S && Server && !StreamOut, int> = 0>
   bool reply(Message<Output> message, Status status = {}) {
     return complete(Reply<Output>{ZuMv(message), ZuMv(status)});
   }

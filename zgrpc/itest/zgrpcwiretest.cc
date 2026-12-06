@@ -20,6 +20,8 @@ using namespace Zgrpc;
 
 struct ClientRx : ZmObject, ZmHeap<ClientRx> {
 friend inline ZuStringT<"Zgrpc.Wire.ClientRx"> ZmHeapID(ClientRx *);
+  State *state;
+
   explicit ClientRx(State *value) : state{value} { }
   void accepted(Zhttp::Channel *, RxInput &) {
     if (!state->mx->invoked(3)) ++state->errors;
@@ -33,14 +35,18 @@ friend inline ZuStringT<"Zgrpc.Wire.ClientRx"> ZmHeapID(ClientRx *);
     return true;
   }
   void finished(RxInput &input, bool ok) {
-    if (!ok || input.code() != Code::OK) { log_("client receive failure ", int(input.code()), " metadata ", int(input.meta().error())); ++state->errors; }
+    if (!ok || input.code() != Code::OK) {
+      log_("client receive failure ", int(input.code()), " metadata ", int(input.meta().error()));
+      ++state->errors;
+    }
     state->done.post();
   }
-  State *state;
 };
 struct Request : ZmObject, ReqBuilder<Request, Unary> {
   using Base = ReqBuilder<Request, Unary>;
   ZuUnion<void, Zhttp::BodyEmitter> saved; // Tx-owned late-copy probe
+  State *state = nullptr;
+
   void body(Zhttp::BodyEmitter emit) { saved = emit; Base::body(ZuMv(emit)); }
   void close() {
     if (!state->mx->invoked(4)) ++state->errors;
@@ -56,14 +62,21 @@ struct Request : ZmObject, ReqBuilder<Request, Unary> {
     saved = {};
     return !invoked && !admitted;
   }
-  State *state = nullptr;
   void producerStarted() {
     if (!state->mx->invoked(4)) ++state->errors;
     if (!send_(Packet{42, state->payload}) || !end_()) ++state->errors;
   }
-  void productionFailed(Code::T code) { log_("client output failure ", int(code)); ++state->errors; state->done.post(); }
+  void productionFailed(Code::T code) {
+    log_("client output failure ", int(code));
+    ++state->errors;
+    state->done.post();
+  }
   void completed(const Zhttp::Result &result) {
-    if (!result.ok()) { log_("HTTP result ", int(result.code), " received ", result.responseBodyReceived); ++state->errors; state->done.post(); }
+    if (!result.ok()) {
+      log_("HTTP result ", int(result.code), " received ", result.responseBodyReceived);
+      ++state->errors;
+      state->done.post();
+    }
     if (result.httpVersion != state->version) ++state->errors;
   }
 };
@@ -81,11 +94,12 @@ using TxQ = ZmPQTx<Pool, Requests, ZmPQTxOrdered<false>>;
 struct Pool : ZmHeap<Pool>, Zhttp::Pool<Client, TxQ, ReplyParser, Selection> {
 friend inline ZuStringT<"Zgrpc.Wire.Pool"> ZmHeapID(Pool *);
   using Base = Zhttp::Pool<Client, TxQ, ReplyParser, Selection>;
+  Requests requests;
+
   explicit Pool(Client *client) : Base{client} { }
   Requests *txQueue() { return &requests; }
   void archive_(Requests::Node *) { }
   ZmRef<Requests::Node> retrieve_(Requests::Key, Requests::Key) { return {}; }
-  Requests requests;
 };
 struct Client : Zhttp::Client<Client, Pool> { };
 

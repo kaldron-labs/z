@@ -59,7 +59,8 @@ public:
 
   bool send_(Message<Object> message) {
     if (m_sealed) return fail_(Code::INTERNAL);
-    if (m_frames.bytes() + PrefixSize > m_limits.maxQueueBytes) return fail_(Code::RESOURCE_EXHAUSTED);
+    if (m_frames.bytes() + PrefixSize > m_limits.maxQueueBytes)
+      return fail_(Code::RESOURCE_EXHAUSTED);
     if (!m_body.message()) return fail_(Code::INTERNAL);
     if (m_frames.count() >= m_limits.maxQueue) return fail_(Code::RESOURCE_EXHAUSTED);
     Code::T error = Code::INTERNAL;
@@ -73,7 +74,8 @@ public:
 	  FrameError::T frameError;
 	  buf = encodeFrame<Facet>(ZuMv(first), writer.tailRoom(), messageLimit(),
 	    message.object(), frameError, [this](ZuBSpan bytes) { impl()->signMessage(bytes); });
-	  if (!buf) error = frameError == FrameError::Limit ? Code::RESOURCE_EXHAUSTED : Code::INTERNAL;
+	  if (!buf)
+	    error = frameError == FrameError::Limit ? Code::RESOURCE_EXHAUSTED : Code::INTERNAL;
 	} catch (...) { buf = nullptr; }
 	return true;
       }, [this]() { noteFailure(Code::INTERNAL); });
@@ -214,8 +216,15 @@ private:
   bool m_sealed = false, m_draining = false;
 };
 
+struct ReqBuilderData {
+  Metadata	metadata;
+  int64_t	timeout = -1;
+  uint64_t	sequence = 0;
+};
+
 template <typename Impl, typename M>
-class ReqBuilder : public Zhttp::ReqBuilder, public BodyBuilder<Impl, M, false> {
+class ReqBuilder : public Zhttp::ReqBuilder, public BodyBuilder<Impl, M, false>,
+  public ReqBuilderData {
   using Body = BodyBuilder<Impl, M, false>;
 public:
   using Headers = ZuTypeConcat<ReqControl, typename M::ReqHeaders>;
@@ -223,10 +232,6 @@ public:
   using Zhttp::ReqBuilder::header;
   using Body::close;
   ZuAssert((MethodValid<M>{}));
-
-  Metadata metadata;
-  int64_t timeout = -1;
-  uint64_t sequence = 0;
 
   uint64_t key() const { return sequence; }
   bool replayable() const { return false; }
@@ -261,11 +266,15 @@ public:
   }
 private:
   bool m_ending = false;
+};
 
+struct ResBuilderData {
+  Metadata metadata;
 };
 
 template <typename Impl, typename M>
-class ResBuilder : public Zhttp::ResBuilder, public BodyBuilder<Impl, M, true> {
+class ResBuilder : public Zhttp::ResBuilder, public BodyBuilder<Impl, M, true>,
+  public ResBuilderData {
   using Body = BodyBuilder<Impl, M, true>;
   using Terminal = EndFields<typename M::Trailers, Impl>;
 public:
@@ -275,8 +284,6 @@ public:
   using Zhttp::ResBuilder::header;
   using Body::close;
   ZuAssert((MethodValid<M>{}));
-
-  Metadata metadata;
 
   Zhttp::Method::T method() const { return Zhttp::Method::POST; }
   unsigned status() const { return 200; }
@@ -346,8 +353,9 @@ private:
 template <typename Receiver>
 struct RxReceiver : ZmPolymorph, ZmHeap<RxReceiver<Receiver>> {
 friend inline ZuStringT<"Zgrpc.RxReceiver"> ZmHeapID(RxReceiver *);
-  explicit RxReceiver(ZmRef<Receiver> value) : object{ZuMv(value)} { }
   ZmRef<Receiver> object;
+
+  explicit RxReceiver(ZmRef<Receiver> value) : object{ZuMv(value)} { }
 };
 
 // The decoder callbacks retain their receiver independently of HTTP parser
@@ -400,7 +408,8 @@ public:
   }
   void status(unsigned code) { if (m_input) m_input->meta().httpStatus(code); }
   template <typename Key, typename Value> void header(Zhttp::FieldSection::T section) {
-    if (m_input) m_input->meta().template header<Key, ZuTypeIndex<Key, Keys>{}>(section, Value{}());
+    if (m_input)
+      m_input->meta().template header<Key, ZuTypeIndex<Key, Keys>{}>(section, Value{}());
   }
   template <typename Key> void header(Zhttp::FieldSection::T section, ZuSpan<uint8_t> value) {
     if (m_input) m_input->meta().template header<Key, ZuTypeIndex<Key, Keys>{}>(section, value);

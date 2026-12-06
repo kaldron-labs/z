@@ -101,11 +101,12 @@ using TxQ = ZmPQTx<Pool, Requests, ZmPQTxOrdered<false>>;
 struct Pool : ZmHeap<Pool>, Zhttp::Pool<Client, TxQ, ReplyParser, Selection> {
 friend inline ZuStringT<"Zgrpc.Deadline.Pool"> ZmHeapID(Pool *);
   using Base = Zhttp::Pool<Client, TxQ, ReplyParser, Selection>;
+  Requests requests;
+
   explicit Pool(Client *client) : Base{client} { }
   Requests *txQueue() { return &requests; }
   void archive_(Requests::Node *) { }
   ZmRef<Requests::Node> retrieve_(Requests::Key, Requests::Key) { return {}; }
-  Requests requests;
 };
 struct Client : Zhttp::Client<Client, Pool> { };
 
@@ -165,7 +166,8 @@ static void deadline(bool h3, bool zero = false)
       ZuCheckRT(state.opened.timedwait(Zm::now(10)) == 0);
       ZuCheckRT(state.held.timedwait(Zm::now(10)) == 0);
       ZuCheckRT(state.cancelled.timedwait(Zm::now(10)) == 0);
-      ZuCheckRT(server.pending() == 1 && state.opens == 1 && state.cancels == 1 && !state.messages);
+      ZuCheckRT(server.pending() == 1 &&
+	state.opens == 1 && state.cancels == 1 && !state.messages);
       ZuCheckRT(state.token && !state.token->live() && state.token->cancelled());
       state.release.post();
     }
@@ -182,7 +184,8 @@ static void deadline(bool h3, bool zero = false)
   ZuCheckRT(state.httpOK && state.status == Code::DEADLINE_EXCEEDED &&
     state.cancels == unsigned(!zero) && !state.errors.load_());
   ZuCheckRT(state.opens == unsigned(!zero) && state.headers == unsigned(!zero));
-  if (state.token) ZuCheckRT(!state.token->send(Packet{}) && !state.token->finish() && !state.token->cancel());
+  if (state.token)
+    ZuCheckRT(!state.token->send(Packet{}) && !state.token->finish() && !state.token->cancel());
 }
 
 int main(int argc, char **argv)

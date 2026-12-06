@@ -80,6 +80,9 @@ template <typename T> struct HasSend<T,
 template <typename T, typename = void> struct HasEnd : ZuFalse { };
 template <typename T> struct HasEnd<T,
   decltype(ZuDeclVal<T &>().end(), void())> : ZuTrue { };
+template <typename T, typename = void> struct HasExplicitEnd : ZuFalse { };
+template <typename T> struct HasExplicitEnd<T,
+  decltype(ZuDeclVal<T &>().template end<false>(), void())> : ZuTrue { };
 template <typename T, typename = void> struct HasComplete : ZuFalse { };
 template <typename T> struct HasComplete<T,
   decltype(ZuDeclVal<T &>().complete(Reply<Item>{}), void())> : ZuTrue { };
@@ -88,6 +91,8 @@ ZuAssert((!HasSend<ServerCall<Unary>>{}));
 ZuAssert((HasSend<ServerCall<Streaming>>{}));
 ZuAssert((HasEnd<ClientCall<Streaming>>{}));
 ZuAssert((!HasEnd<ServerCall<Streaming>>{}));
+ZuAssert((HasExplicitEnd<ClientCall<Streaming>>{}));
+ZuAssert((!HasExplicitEnd<ServerCall<Streaming>>{}));
 ZuAssert((HasComplete<ServerCall<Unary>>{}));
 ZuAssert((!HasComplete<ClientCall<Unary>>{}));
 ZuAssert((!HasComplete<ServerCall<Streaming>>{}));
@@ -325,7 +330,8 @@ static void endpointDrain()
   mx.run([&state]() {
     for (unsigned i = 0; i < 16; ++i) {
       if (!state.calls.reserve()) { ++state.errors; continue; }
-      ZmRef<CancelWork> work = new CancelWork{&state};
+      // Each admission creates the distinct intrusive node tested by shutdown.
+      ZmRef<CancelWork> work = new CancelWork{&state}; // @z{suppress: allocation_in_loop}
       if (i >= 2 && i % 3 == 2) {
         work->terminal = true;
         state.retired.push(work);
@@ -430,7 +436,8 @@ static void startupStop(bool ok)
   ZuCheck(state.startOK && state.starts == 1 && state.calls.up());
   state.calls.stop(state.stopDone());
   ZuCheck(state.stopped.timedwait(Zm::now(10)) == 0);
-  ZuCheck(state.stops == 1 && state.httpStarts == 2 && state.httpStops == unsigned(ok) + 1 && !state.errors);
+  ZuCheck(state.stops == 1 &&
+    state.httpStarts == 2 && state.httpStops == unsigned(ok) + 1 && !state.errors);
   state.calls.final();
   ZuCheck(mx.stop());
 }

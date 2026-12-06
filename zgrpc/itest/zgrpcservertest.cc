@@ -123,7 +123,9 @@ struct RPCApp {
     if (state->sensitive && !trailers.add("x-private-out", "trailing secret")) ++state->errors;
     if (!call->complete(Reply<Packet>{ZuMv(message), {}, ZuMv(trailers)})) ++state->errors;
   }
-  void request(ServerStream *, Context &, Message<Packet> value, ZmRef<ServerCall<ServerStream>> call) {
+  void request(
+    ServerStream *, Context &, Message<Packet> value, ZmRef<ServerCall<ServerStream>> call)
+  {
     if (!state->mx->invoked(3)) ++state->errors;
     for (unsigned i = 0; i < 3; ++i)
       if (!call->send(Message<Packet>{value.object(), value.backing})) ++state->errors;
@@ -139,6 +141,9 @@ struct RPCApp {
 };
 struct Call : ZmObject, ZmHeap<Call> {
 friend inline ZuStringT<"Zgrpc.ClientTest.Call"> ZmHeapID(Call *);
+  ZmSemaphore messageReady;
+  TestState *state;
+
   explicit Call(TestState *s) : state{s} { }
   void headers(const Metadata &fields) {
     if (!state->mx->invoked(3) || (state->sensitive &&
@@ -180,7 +185,6 @@ friend inline ZuStringT<"Zgrpc.ClientTest.Call"> ZmHeapID(Call *);
     if (status.code != Code::OK) ++state->failures;
     state->done.post();
   }
-  ZmSemaphore messageReady;
   void failed(Failure failure) {
     if (!state->mx->invoked(3) || failure.code != state->expectedFailure) {
       log_("unexpected client failure ", int(failure.code));
@@ -189,10 +193,14 @@ friend inline ZuStringT<"Zgrpc.ClientTest.Call"> ZmHeapID(Call *);
     ++state->failures;
     state->done.post();
   }
-  TestState *state;
 };
 
-struct Mode { enum { Normal, Expired, Ingress, Deadline, QueueBytes, QueueCount, Long, Discovery, Restart, Sensitive }; };
+struct Mode {
+  enum {
+    Normal, Expired, Ingress, Deadline, QueueBytes, QueueCount, Long,
+    Discovery, Restart, Sensitive
+  };
+};
 // Four stable heap samples over 64 MiB per direction, beyond input retention.
 enum { LongMessages = 256, SampleMessages = LongMessages / 4 };
 
@@ -210,6 +218,8 @@ static uint64_t rpcAllocated()
 
 struct HeapUse {
   uint64_t count = 0, bytes = 0;
+  bool transient = false;
+
   void add(const Ztc::HeapTelemetry &data) {
     uint64_t allocs = data.cacheAllocs + data.heapAllocs;
     uint64_t frees = data.cacheFrees + data.heapFrees;
@@ -218,7 +228,6 @@ struct HeapUse {
     count += allocs - frees;
     bytes += (allocs - frees) * data.size;
   }
-  bool transient = false;
 };
 static void heapSample(bool h3, unsigned messages)
 {
@@ -261,7 +270,8 @@ static void wire(bool h3, bool empty, int mode = Mode::Normal, unsigned count = 
   // A server producer refusal aborts the incomplete wire message with CANCEL.
   if (queue) state.expectedFailure = serverQueue ? Code::CANCELLED : Code::RESOURCE_EXHAUSTED;
   else if (mode == Mode::Ingress) state.expectedFailure = Code::CANCELLED;
-  else if (mode == Mode::Expired || mode == Mode::Deadline) state.expectedFailure = Code::DEADLINE_EXCEEDED;
+  else if (mode == Mode::Expired || mode == Mode::Deadline)
+    state.expectedFailure = Code::DEADLINE_EXCEEDED;
   state.version = h3 ? Zhttp::Version::H3 : Zhttp::Version::H2;
   if (!empty) {
     state.payload.length((256U << 10) + 7);
@@ -292,16 +302,21 @@ static void wire(bool h3, bool empty, int mode = Mode::Normal, unsigned count = 
   if (serverQueue) serverConfig.limits(queueLimits);
   if (h3 || mode == Mode::Discovery)
     serverConfig.quic(Zhttp::QUICConfig{}.certPath(cert).keyPath(key));
-  if (!h3 || mode == Mode::Discovery) serverConfig.tls(Zhttp::H2Config{}.tls([&cert, &key](auto &tls) {
-    tls.certPath(cert).keyPath(key);
-  })
-    .policy(Zhttp::H2Policy::Force));
+  if (!h3 || mode == Mode::Discovery) {
+    serverConfig.tls(Zhttp::H2Config{}.tls([&cert, &key](auto &tls) {
+      tls.certPath(cert).keyPath(key);
+    }).policy(Zhttp::H2Policy::Force));
+  }
   bool initialized = server.init(hub, serverConfig, &rpc);
   ZuCheckRT(initialized);
   ClientApp app{&state};
   Zgrpc::Client<ClientApp, Matrix> client;
   ClientConfig config;
-  if (mode == Mode::Ingress || mode == Mode::Deadline) { Limits limits; limits.maxPending = 1; config.limits(limits); }
+  if (mode == Mode::Ingress || mode == Mode::Deadline) {
+    Limits limits;
+    limits.maxPending = 1;
+    config.limits(limits);
+  }
   if (queue && !serverQueue) config.limits(queueLimits);
   config.bodyMax(uint64_t(-1)).retainedBodyMax(1U << 20)
     .maxRedirects(0).protocol(mode == Mode::Discovery ? Zhttp::ProtoPolicy::PreferH3 :

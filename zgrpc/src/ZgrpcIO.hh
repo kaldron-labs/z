@@ -44,6 +44,8 @@ struct WireCatalog {
   }
 };
 
+// A queued chunk can share its framework buffer with a retained decoded frame.
+// ZiIOBuf storage belongs to the transport allocator and cannot carry these links.
 using RxChunks = ZmList<ZmRef<ZiIOBuf>, ZmListHeapID<"Zgrpc.RxChunks">>;
 
 // All members are Rx-owned. The parser and each scheduled continuation retain
@@ -132,6 +134,8 @@ public:
   uint64_t bytes() const { return m_bytes; }
   void clear() { m_frames.clean(); m_bytes = 0; }
 private:
+  // The writer chooses the concrete buffer type. The queue holds a reference
+  // across producer turns and cannot attach its links to those buffers.
   ZmList<ZmRef<ZiIOBuf>, ZmListHeapID<"Zgrpc.Tx.Frames">> m_frames;
   uint64_t m_bytes = 0;
 };
@@ -152,7 +156,7 @@ public:
   bool abort(Code::T);
 
   template <typename Write, typename Fail = NoFail>
-  bool write(Write &&write, Fail &&fail = {}) {
+  bool write(Write &&write /* @z{nr} */, Fail &&fail = {} /* @z{nr} */) {
     if (!ready() || m_direction.ended()) return false;
     bool written = false;
     auto emit = m_emit.p<Zhttp::BodyEmitter>();

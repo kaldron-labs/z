@@ -32,6 +32,10 @@ ZgrpcCatalogImpl(Matrix);
 struct ClientApp { };
 struct Call : ZmObject, ZmHeap<Call> {
 friend inline ZuStringT<"Zgrpc.ClientTest.Call"> ZmHeapID(Call *);
+  State *state;
+  MetaError::T metadata = MetaError::OK;
+  unsigned httpStatus = 0;
+
   explicit Call(State *s) : state{s} { }
   void headers(const Metadata &) {
     if (!state->mx->invoked(3)) ++state->errors;
@@ -68,9 +72,6 @@ friend inline ZuStringT<"Zgrpc.ClientTest.Call"> ZmHeapID(Call *);
     ++state->failures;
     state->done.post();
   }
-  State *state;
-  MetaError::T metadata = MetaError::OK;
-  unsigned httpStatus = 0;
 };
 
 struct Mode { enum { Normal, Expired, Ingress, Deadline, LateRx, Redirect, PeerCancel }; };
@@ -247,7 +248,8 @@ static void encodeExpiry()
     using Work = ClientWorkT<ClientApp, Matrix, Unary, Call>;
     ZmRef<Work> work = new Work{&client, 1, 0, deadlineNow() - 1, ZmRef<Call>{new Call{&state}}};
     auto token = work->token();
-    ZmRef<ClientReqQ<ClientApp, Matrix>::Node> request = new ClientReqQ<ClientApp, Matrix>::Node{};
+    ZmRef<ClientReqQ<ClientApp, Matrix>::Node> request =
+      new ClientReqQ<ClientApp, Matrix>::Node{};
     request->work = ZuMv(work);
     bool emitted = false;
     mx.run([request = ZuMv(request), &emitted, &encoded]() {
@@ -354,13 +356,14 @@ struct GoSession {
   }
 };
 struct GoTrailers : Zhttp::Builder {
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+
   template <typename Key> void headerOffset(uint64_t, unsigned) const { }
   void fields(Zhttp::FieldOutput &out) const {
     Zhttp::BuilderFields<const GoTrailers> adapter{this, fieldCatalog};
     adapter.fields(out);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
   using Zhttp::Builder::header;
   template <typename L> void header(L &&emit) const { emit("grpc-status", "0"); }
 };
@@ -368,14 +371,15 @@ template <typename Profile>
 struct GoReply : Zhttp::Builder,
   Zhttp::MessageTraits<Profile>::template Response<GoReply<Profile>, true, true> {
   using Base = Zhttp::MessageTraits<Profile>::template Response<GoReply, true, true>;
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+
   using Base::body;
   unsigned hdrPlan() const { return unsigned(-1); }
   void fields(Zhttp::FieldOutput &out) {
     Zhttp::BuilderFields<GoReply> adapter{this, fieldCatalog};
     adapter.fields(out);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
   template <typename Key> void headerOffset(uint64_t, unsigned) { }
   using Zhttp::Builder::header;
   unsigned status() const { return 200; }
@@ -393,10 +397,11 @@ struct GoLink : Zhttp::ServerLink<GoPeer<Profile>, GoLink<Profile>, Profile, GoS
 template <typename Profile>
 struct GoPeer : Zhttp::ProtocolServer<GoPeer<Profile>, Profile, GoLink<Profile>> {
   GoState *state;
-  explicit GoPeer(GoState *s) : state{s} { }
   ZmRef<GoLink<Profile>> first;
   ZmContext firstNative;
   uintptr_t firstID = 0;
+
+  explicit GoPeer(GoState *s) : state{s} { }
   void reply(ZmRef<GoLink<Profile>> link) {
     this->txRun([link = ZuMv(link), s = state]() mutable {
       GoReply<Profile> builder;
@@ -474,7 +479,8 @@ struct GoPeer : Zhttp::ProtocolServer<GoPeer<Profile>, Profile, GoLink<Profile>>
       this->txRun([link = ZuMv(link), s = state]() {
 	auto tx = link->txStream_(link->app()->txAllocator());
 	Zhttp::H2_::StreamBytes out{tx};
-	if (Zhttp::H2::putGoaway(out, s->drain ? 1 : 0, Zhttp::H2::Error::NoError) < 0 || !tx.flush())
+	if (Zhttp::H2::putGoaway(out, s->drain ? 1 : 0, Zhttp::H2::Error::NoError) < 0 ||
+	    !tx.flush())
 	  ++s->errors;
 	else ++s->goaways;
       });

@@ -49,9 +49,13 @@ struct ClientRequest : ZmObject, MReqBuilder<ClientRequest<App, Catalog>, Catalo
   ZmRef<ClientWork<App, Catalog>> work;
 
   bool neverIndex(ZuBSpan name) const { return work->client->neverIndex(name); }
-  template <typename M, typename B> void producerStarted(M *, B *) { work->startFn(work.ptr(), this); }
+  template <typename M, typename B> void producerStarted(M *, B *) {
+    work->startFn(work.ptr(), this);
+  }
   template <typename M, typename B> void producerQueued(M *, B *) { work->queueFn(work.ptr()); }
-  template <typename M> void productionFailed(M *, Code::T code) { work->txFailFn(work.ptr(), code); }
+  template <typename M> void productionFailed(M *, Code::T code) {
+    work->txFailFn(work.ptr(), code);
+  }
   template <typename M> void signMessage(M *, ZuBSpan bytes) { work->signFn(work.ptr(), bytes); }
   template <typename L> void operation(L &&l) const {
     if (work->expires >= 0 && remaining(work->expires) <= 0) {
@@ -84,7 +88,9 @@ template <typename App, typename Catalog>
 struct ClientParser : MResParser<ClientParser<App, Catalog>, Catalog> {
   using Base = MResParser<ClientParser, Catalog>;
   using Base::init;
-  void init(ClientRequest<App, Catalog> &request) { request.work->parseFn(request.work.ptr(), *this); }
+  void init(ClientRequest<App, Catalog> &request) {
+    request.work->parseFn(request.work.ptr(), *this);
+  }
 };
 template <typename App, typename Catalog> class Pool;
 template <typename App, typename Catalog>
@@ -101,7 +107,10 @@ public:
   auto txQueue() { return &m_requests; }
   void archive_(typename ClientReqQ<App, Catalog>::Node *) { }
   ZmRef<typename ClientReqQ<App, Catalog>::Node> retrieve_(
-      typename ClientReqQ<App, Catalog>::Key, typename ClientReqQ<App, Catalog>::Key) { return {}; }
+    typename ClientReqQ<App, Catalog>::Key, typename ClientReqQ<App, Catalog>::Key)
+  {
+    return {};
+  }
 private:
   ClientReqQ<App, Catalog> m_requests;
 };
@@ -118,7 +127,8 @@ template <typename O> auto notifyFailed(O *o, Failure failure, int)
 template <typename O> void notifyFailed(O *o, Failure, long) { o->failed(); }
 
 template <typename App, typename Catalog, typename M, typename Observer>
-class ClientWorkT : public ClientWork<App, Catalog>, public ZmHeap<ClientWorkT<App, Catalog, M, Observer>> {
+class ClientWorkT : public ClientWork<App, Catalog>,
+  public ZmHeap<ClientWorkT<App, Catalog, M, Observer>> {
 friend inline ZuStringT<"Zgrpc.Client.Work"> ZmHeapID(ClientWorkT *);
   using Self = ClientWorkT;
   using Base = ClientWork<App, Catalog>;
@@ -256,7 +266,9 @@ private:
     }
     return true;
   }
-  bool identity_(uint64_t id, uint64_t gen) const { return id == this->id && gen == 1 && !m_txInvalid; }
+  bool identity_(uint64_t id, uint64_t gen) const {
+    return id == this->id && gen == 1 && !m_txInvalid;
+  }
   bool send_(Message<Req> value) {
     ZiAssert(this->tx.invoked(), "Zgrpc", (), "send outside Tx", return false);
     if (m_txError != Code::OK) return false;
@@ -478,7 +490,8 @@ public:
   bool pool(unsigned slot, Zhttp::Destination destination, Zhttp::Config config = {}) {
     config = m_httpConfig.overlay(config);
     config.maxRetries(0).maxRedirects(0).bodyMax(uint64_t(-1));
-    if (config.retainedBodyMax() > limits().maxQueueBytes) config.retainedBodyMax(limits().maxQueueBytes);
+    if (config.retainedBodyMax() > limits().maxQueueBytes)
+      config.retainedBodyMax(limits().maxQueueBytes);
     return HTTP::pool(slot, ZuMv(destination), config);
   }
   bool up() const { return m_calls.up(); }
@@ -487,9 +500,13 @@ public:
   EndpointCalls &calls() { return m_calls; }
   App *app() const { return m_app; }
   bool neverIndex(ZuBSpan name) const { return clientSensitive(m_app, name, 0); }
-  template <typename M> void signPayload(M *method, ZuBSpan bytes) { clientSign(m_app, method, bytes, 0); }
+  template <typename M> void signPayload(M *method, ZuBSpan bytes) {
+    clientSign(m_app, method, bytes, 0);
+  }
   bool stop() { return ZmBlock<bool>{}([this](auto done) { this->stop(ZuMv(done)); }); }
-  template <typename Done> void stop(Done &&done) { m_calls.stop(EndpointCalls::DoneFn{ZuFwd<Done>(done)}); }
+  template <typename Done> void stop(Done &&done) {
+    m_calls.stop(EndpointCalls::DoneFn{ZuFwd<Done>(done)});
+  }
   void final() {
     if (!m_initialized) return;
     HTTP::final(); m_calls.final(); m_initialized = false; m_app = nullptr;
@@ -503,7 +520,8 @@ public:
   bool call(unsigned pool, Message<typename M::Request> request,
       ZmRef<Observer> observer, CallOptions options = {}) {
     ZuAssert(M::Kind == Kind::Unary);
-    return bool(open_<M>(pool, ZuMv(observer), ZuMv(options), Decoded<typename M::Request>{ZuMv(request)}));
+    return bool(open_<M>(
+      pool, ZuMv(observer), ZuMv(options), Decoded<typename M::Request>{ZuMv(request)}));
   }
 
   // Internal work/HTTP bridge; endpoint admission remains the public entry.
@@ -518,7 +536,8 @@ private:
       CallOptions options, Decoded<typename M::Request> initial) {
     ZuAssert((ZuTypeIn<M, typename Catalog::List>{}));
     auto expires = expiry(options.timeout);
-    if (!observer || options.metadata.failed() || !HTTP::config(pool) || !m_calls.reserve()) return {};
+    if (!observer || options.metadata.failed() || !HTTP::config(pool) || !m_calls.reserve())
+      return {};
     using Work = ClientWorkT<App, Catalog, M, Observer>;
     auto id = ++m_next;
     if (!id) id = ++m_next;

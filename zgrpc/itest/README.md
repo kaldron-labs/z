@@ -11,7 +11,8 @@ routes before scheduler teardown.
 
 This is component integration. It does not open an HTTP connection, test response
 streaming, or qualify H2/H3. Native client/server transport and lifecycle tests
-remain required by `grpc.md`; Go interoperability belongs in `../interop`.
+remain required by [grpc.md](../../arc/zgrpc/000_grpc_transport/grpc.md).
+See [interop](../interop/) for Go interoperability.
 
 `zgrpcwiretest` joins the typed request/response adapters through public HTTP
 coordinators over loopback TLS H2 and QUIC H3, with empty and 256 KiB payloads.

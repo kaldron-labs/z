@@ -7,6 +7,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include <iostream>
+
 #include <zof/ZmSemaphore.hh>
 #include <zof/ZiResolver.hh>
 #include <zof/ZgrpcServer.hh>
@@ -77,8 +79,7 @@ struct App {
   bool listenOK = false;
   void listening(int8_t, unsigned port) {
     listenOK = true;
-    printf("READY 127.0.0.1:%u\n", port);
-    fflush(stdout);
+    std::cout << "READY 127.0.0.1:" << port << '\n' << std::flush;
     ready.post();
   }
   void listenFailed(int8_t, bool) { ready.post(); }
@@ -88,7 +89,9 @@ struct App {
     else if (!value.object().waitCancel)
       call->complete(Reply<Packet>{ZuMv(value), {}, fields(ctx, false)});
   }
-  void request(ServerStream *, Context &ctx, Message<Packet> value, ZmRef<ServerCall<ServerStream>> call) {
+  void request(
+    ServerStream *, Context &ctx, Message<Packet> value, ZmRef<ServerCall<ServerStream>> call)
+  {
     auto &packet = value.object();
     if (packet.code) { call->finish(status(packet.code)); return; }
     if (packet.waitCancel) return;
@@ -107,7 +110,8 @@ struct App {
 
 int main()
 {
-  auto cert = getenv("ZGRPC_GO_CERT"), key = getenv("ZGRPC_GO_KEY"), port = getenv("ZGRPC_GO_PORT");
+  auto cert = getenv("ZGRPC_GO_CERT"), key = getenv("ZGRPC_GO_KEY");
+  auto port = getenv("ZGRPC_GO_PORT");
   if (!cert || !key || !port) return 1;
   bool h3 = getenv("ZGRPC_GO_H3");
   ZiMultiplex mx{ZiMxParams{}.scheduler([](auto &s) {

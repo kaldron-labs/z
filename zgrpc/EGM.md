@@ -10,7 +10,7 @@ Typed gRPC over the framework HTTP/protobuf stack, with bounded framing and meta
 
 ## Interface
 
-`libZgrpc.la` exports `Method`, `CallToken`, `Client`, `Server`, framing and metadata facilities. Application-defined catalogs and handlers provide actual RPC service methods. See [source contract](./src/EGM.md) and [build manifest](./src/Makefile.am).
+`Zgrpc` exports `Method`, `CallToken`, `Client`, `Server`, framing and metadata facilities. Application-defined catalogs and handlers provide actual RPC service methods. See [source contract](./src/EGM.md) and [build manifest](./src/CMakeLists.txt).
 
 ## Invariants
 

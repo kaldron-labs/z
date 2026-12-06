@@ -30,8 +30,13 @@ struct BuilderDecls<K, V, Rest...> {
 template <typename H>
 using BuilderHeaders = ZuTypeApply<BuilderDecls, Zhttp::MergeHeaders<H>>::T;
 
+struct MultiBuilderData {
+  uint64_t sequence = 0;
+};
+
 template <typename Impl, typename Catalog, bool Response>
-class MultiBuilder : public ZuIf<Response, Zhttp::ResBuilder, Zhttp::ReqBuilder> {
+class MultiBuilder : public ZuIf<Response, Zhttp::ResBuilder, Zhttp::ReqBuilder>,
+  public MultiBuilderData {
   using Base = ZuIf<Response, Zhttp::ResBuilder, Zhttp::ReqBuilder>;
   using Methods = Catalog::List;
   using Decl = ZuTypeConcat<ZuIf<Response, ResControl, ReqControl>,
@@ -45,8 +50,12 @@ class MultiBuilder : public ZuIf<Response, Zhttp::ResBuilder, Zhttp::ReqBuilder>
     explicit Alt(MultiBuilder *value) : owner{value} { }
     void producerStarted() { owner->impl()->producerStarted(static_cast<M *>(nullptr), this); }
     void producerQueued() { owner->impl()->producerQueued(static_cast<M *>(nullptr), this); }
-    void productionFailed(Code::T code) { owner->impl()->productionFailed(static_cast<M *>(nullptr), code); }
-    void signMessage(ZuBSpan bytes) { owner->impl()->signMessage(static_cast<M *>(nullptr), bytes); }
+    void productionFailed(Code::T code) {
+      owner->impl()->productionFailed(static_cast<M *>(nullptr), code);
+    }
+    void signMessage(ZuBSpan bytes) {
+      owner->impl()->signMessage(static_cast<M *>(nullptr), bytes);
+    }
     bool neverIndex(ZuBSpan name) const { return owner->impl()->neverIndex(name); }
   };
   using Alternatives = ZuTypeConcat<ZuTypeList<void>, ZuTypeMap<Alt, Methods>>;
@@ -58,7 +67,6 @@ public:
   using Base::header;
   ZuAssert((CatalogValid<Methods>{}));
 
-  uint64_t sequence = 0;
   uint64_t key() const { return sequence; }
   bool replayable() const { return false; }
   bool idempotent(Zhttp::Method::T) const { return false; }
@@ -132,10 +140,10 @@ public:
     auto b = builder<M>();
     return b && b->sendRaw_(ZuMv(buf));
   }
-  template <bool R = Response, typename = ZuIfT<!R>> bool end_() {
+  template <bool R = Response, ZuIfT<!R && !Response, int> = 0> bool end_() {
     return m_active.type() && m_active.dispatch([](auto, auto &b) { return b.end_(); });
   }
-  template <bool R = Response, typename = ZuIfT<R>>
+  template <bool R = Response, ZuIfT<R && Response, int> = 0>
   bool finish_(Status status = {}, Metadata trailers = Metadata{}) {
     return m_active.type() && m_active.dispatch([&status, &trailers](auto, auto &b) {
       return b.finish_(ZuMv(status), ZuMv(trailers));

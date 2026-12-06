@@ -127,11 +127,12 @@ using TxQ = ZmPQTx<Pool, Requests, ZmPQTxOrdered<false>>;
 struct Pool : ZmHeap<Pool>, Zhttp::Pool<Client, TxQ, ReplyParser, Selection> {
 friend inline ZuStringT<"Zgrpc.Flow.Pool"> ZmHeapID(Pool *);
   using Base = Zhttp::Pool<Client, TxQ, ReplyParser, Selection>;
+  Requests requests;
+
   explicit Pool(Client *client) : Base{client} { }
   Requests *txQueue() { return &requests; }
   void archive_(Requests::Node *) { }
   ZmRef<Requests::Node> retrieve_(Requests::Key, Requests::Key) { return {}; }
-  Requests requests;
 };
 struct Client : Zhttp::Client<Client, Pool> { };
 

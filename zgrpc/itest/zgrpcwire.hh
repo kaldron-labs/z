@@ -82,11 +82,18 @@ struct Response : ZmObject, ResBuilder<Response, Unary> {
     if (!state->mx->invoked(4)) ++state->errors;
     if (!send_(ZuMv(message)) || !finish_()) ++state->errors;
   }
-  void productionFailed(Code::T code) { log_("server output failure ", int(code)); ++state->errors; }
+  void productionFailed(Code::T code) {
+    log_("server output failure ", int(code));
+    ++state->errors;
+  }
 };
 using Responses = Zhttp::ResponseQ<Response, ZuStringT<"Zgrpc.Wire.Response">>;
 struct ServerRx : ZmObject, ZmHeap<ServerRx> {
 friend inline ZuStringT<"Zgrpc.Wire.ServerRx"> ZmHeapID(ServerRx *);
+  State *state;
+  Zhttp::Route<Responses::Node> route;
+  Decoded<Packet> request;
+
   explicit ServerRx(State *value) : state{value} { }
   void accepted(Zhttp::Channel *channel, RxInput &) {
     if (state->peerCancel) { channel->disconnect(); return; }
@@ -101,7 +108,11 @@ friend inline ZuStringT<"Zgrpc.Wire.ServerRx"> ZmHeapID(ServerRx *);
   void finished(RxInput &, bool ok) {
     if (state->peerCancel) return;
     if (!state->mx->invoked(3)) ++state->errors;
-    if (!ok || !request.is<Message<Packet>>()) { log_("server receive failure"); ++state->errors; return; }
+    if (!ok || !request.is<Message<Packet>>()) {
+      log_("server receive failure");
+      ++state->errors;
+      return;
+    }
     ++state->peerRequests;
     ZmRef<Responses::Node> response = new Responses::Node{
       ZuMv(request.p<Message<Packet>>()), state};
@@ -113,9 +124,6 @@ friend inline ZuStringT<"Zgrpc.Wire.ServerRx"> ZmHeapID(ServerRx *);
     route.send(ZuMv(response));
     route.reset();
   }
-  State *state;
-  Zhttp::Route<Responses::Node> route;
-  Decoded<Packet> request;
 };
 struct App;
 struct RequestParser : ReqParser<RequestParser, Unary> {
@@ -123,6 +131,8 @@ struct RequestParser : ReqParser<RequestParser, Unary> {
   void init(App &);
 };
 struct App : Zhttp::Server<App, RequestParser, Responses, Selection> {
+  State *state;
+
   explicit App(State *value) : state{value} { }
   void listening(int8_t, unsigned) { state->listening.post(); }
   void listenFailed(int8_t, bool) { ++state->errors; state->listening.post(); }
@@ -130,7 +140,6 @@ struct App : Zhttp::Server<App, RequestParser, Responses, Selection> {
   void disconnected(int8_t) { }
   void connected(Zhttp::Session) { }
   void disconnected(Zhttp::Session) { }
-  State *state;
 };
 inline void RequestParser::init(App &app)
 {

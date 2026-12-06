@@ -60,15 +60,20 @@ struct ServerResponse : ZmObject, MResBuilder<ServerResponse<App, Catalog>, Cata
   template <typename L> void header(L &&l) const {
     if (error == Code::OK) Base::header(ZuFwd<L>(l));
   }
-  template <typename M, typename B> void producerStarted(M *, B *) { work->startFn(work.ptr(), this); }
+  template <typename M, typename B> void producerStarted(M *, B *) {
+    work->startFn(work.ptr(), this);
+  }
   template <typename M, typename B> void producerQueued(M *, B *) { work->queueFn(work.ptr()); }
-  template <typename M> void productionFailed(M *, Code::T code) { work->failFn(work.ptr(), code); }
+  template <typename M> void productionFailed(M *, Code::T code) {
+    work->failFn(work.ptr(), code);
+  }
   template <typename M> void signMessage(M *, ZuBSpan bytes) { work->signFn(work.ptr(), bytes); }
   void close() { Base::close(); work->closeFn(work.ptr()); }
   void completed(const Zhttp::ResponseResult &result) { work->doneFn(work.ptr(), result.ok()); }
 };
 template <typename App, typename Catalog>
-using ServerResQ = Zhttp::ResponseQ<ServerResponse<App, Catalog>, ZuStringT<"Zgrpc.Server.Response">>;
+using ServerResQ = Zhttp::ResponseQ<
+  ServerResponse<App, Catalog>, ZuStringT<"Zgrpc.Server.Response">>;
 
 template <typename App, typename M,
   bool Stream = M::Kind == Kind::ClientStream || M::Kind == Kind::Duplex>
@@ -89,7 +94,9 @@ template <typename App, typename M> auto serverSign(App *app, M *m, ZuBSpan byte
 template <typename App, typename M> void serverSign(App *, M *, ZuBSpan, long) { }
 template <typename App, typename M> auto serverHeaders(App *app, M *method, Context &ctx, int)
     -> decltype(app->headers(method, ctx)) { return app->headers(method, ctx); }
-template <typename App, typename M> Metadata serverHeaders(App *, M *, Context &, long) { return Metadata{}; }
+template <typename App, typename M> Metadata serverHeaders(App *, M *, Context &, long) {
+  return Metadata{};
+}
 
 struct ServerStart {
   Zhttp::ChannelRef channel;
@@ -236,7 +243,9 @@ private:
     return {m_channel->session(), &m_channel->remoteIP(), m_channel->remotePort(),
       m_authority, &input.meta().metadata(), m_expires};
   }
-  bool identity_(uint64_t id, uint64_t gen) const { return id == this->id && gen == 1 && !m_txInvalid; }
+  bool identity_(uint64_t id, uint64_t gen) const {
+    return id == this->id && gen == 1 && !m_txInvalid;
+  }
   bool send_(Message<Res> message) {
     ZiAssert(this->tx.invoked(), "Zgrpc", (), "server send outside Tx", return false);
     if (m_txError != Code::OK) return false;
@@ -455,6 +464,10 @@ private:
 template <typename App, typename Catalog>
 struct ServerParser : MReqParser<ServerParser<App, Catalog>, Catalog> {
   using Base = MReqParser<ServerParser, Catalog>;
+  Server<App, Catalog> *server = nullptr;
+  ZmRef<ServerWork<App, Catalog>> work;
+  String authority;
+
   void init(Server<App, Catalog> &value) { server = &value; }
   Limits limits() const { return server->limits(); }
   unsigned headerMax() const { return server->headerMax(); }
@@ -478,9 +491,6 @@ struct ServerParser : MReqParser<ServerParser<App, Catalog>, Catalog> {
   }
   using Base::init;
   void reset() { Base::reset(); work = nullptr; authority.null(); }
-  Server<App, Catalog> *server = nullptr;
-  ZmRef<ServerWork<App, Catalog>> work;
-  String authority;
 };
 
 struct ServerEvents {
@@ -494,14 +504,19 @@ struct ServerEvents {
     -> decltype(app->listening(event, port), void()) { app->listening(event, port); }
   template <typename A, typename E> static void listening(A *, E event, unsigned port, long) { }
   template <typename A, typename E> static auto listenFailed(A *app, E event, bool transient, int)
-    -> decltype(app->listenFailed(event, transient), void()) { app->listenFailed(event, transient); }
-  template <typename A, typename E> static void listenFailed(A *, E event, bool transient, long) { }
+    -> decltype(app->listenFailed(event, transient), void())
+  {
+    app->listenFailed(event, transient);
+  }
+  template <typename A, typename E>
+  static void listenFailed(A *, E event, bool transient, long) { }
 };
 
 template <typename App, typename Catalog>
 class Server : public Zhttp::Server<Server<App, Catalog>, ServerParser<App, Catalog>,
     ServerResQ<App, Catalog>, Selection> {
-  using HTTP = Zhttp::Server<Server, ServerParser<App, Catalog>, ServerResQ<App, Catalog>, Selection>;
+  using HTTP = Zhttp::Server<
+    Server, ServerParser<App, Catalog>, ServerResQ<App, Catalog>, Selection>;
 public:
   ~Server() { final(); }
   bool init(const Zhttp::HubConfig &hub, ServerConfig config, App *app) {
@@ -534,7 +549,9 @@ public:
   }
 
   bool stop() { return ZmBlock<bool>{}([this](auto done) { this->stop(ZuMv(done)); }); }
-  template <typename Done> void stop(Done &&done) { m_calls.stop(EndpointCalls::DoneFn{ZuFwd<Done>(done)}); }
+  template <typename Done> void stop(Done &&done) {
+    m_calls.stop(EndpointCalls::DoneFn{ZuFwd<Done>(done)});
+  }
   void final() {
     if (!m_initialized) return;
     m_calls.final(); HTTP::final(); m_initialized = false; m_app = nullptr;
@@ -546,9 +563,11 @@ public:
   EndpointCalls &calls() { return m_calls; }
   App *app() const { return m_app; }
   bool neverIndex(ZuBSpan name) const { return serverSensitive(m_app, name, 0); }
-  template <typename M> ZmRef<ServerWorkT<App, Catalog, M>> admit(String authority, Code::T refusal = Code::OK) {
+  template <typename M>
+  ZmRef<ServerWorkT<App, Catalog, M>> admit(String authority, Code::T refusal = Code::OK) {
     bool reserved = refusal == Code::OK && m_calls.reserve();
-    if (!reserved && refusal == Code::OK) refusal = up() ? Code::RESOURCE_EXHAUSTED : Code::CANCELLED;
+    if (!reserved && refusal == Code::OK)
+      refusal = up() ? Code::RESOURCE_EXHAUSTED : Code::CANCELLED;
     ZmRef<ServerWorkT<App, Catalog, M>> work = new ServerWorkT<App, Catalog, M>{
       this, ++m_sequence, ZuMv(authority), refusal};
     if (reserved) m_calls.insert(work);
@@ -559,8 +578,12 @@ public:
   void disconnected(Zhttp::Transport::T event) { ServerEvents::disconnected(m_app, event, 0); }
   void connected(Zhttp::Session event) { ServerEvents::connected(m_app, event, 0); }
   void disconnected(Zhttp::Session event) { ServerEvents::disconnected(m_app, event, 0); }
-  void listening(Zhttp::Transport::T event, unsigned port) { ServerEvents::listening(m_app, event, port, 0); }
-  void listenFailed(Zhttp::Transport::T event, bool transient) { ServerEvents::listenFailed(m_app, event, transient, 0); }
+  void listening(Zhttp::Transport::T event, unsigned port) {
+    ServerEvents::listening(m_app, event, port, 0);
+  }
+  void listenFailed(Zhttp::Transport::T event, bool transient) {
+    ServerEvents::listenFailed(m_app, event, transient, 0);
+  }
 
 private:
   EndpointCalls m_calls;

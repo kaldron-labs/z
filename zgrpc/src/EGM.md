@@ -10,7 +10,7 @@ Typed gRPC method catalogs, protobuf framing, metadata handling, bounded call ad
 - [ZgrpcClient.hh](./ZgrpcClient.hh), `Client`: lifecycle/pool configuration, typed `open`, and unary `call`. [ZgrpcServer.hh](./ZgrpcServer.hh), `Server`: lifecycle and typed admission; applications provide `request` for unary input or `open` returning a streaming observer. Optional hooks handle headers, signing, sensitivity and lifecycle.
 - [ZgrpcCall.hh](./ZgrpcCall.hh), `CallToken`: client send/end, server finish, streaming send or non-streaming complete/reply, and cancellation, constrained by role and method kind. [ZgrpcEndpoint.hh](./ZgrpcEndpoint.hh), `CallOptions`: metadata and nanosecond timeout, with negative duration disabling deadlines.
 - [ZgrpcFrame.hh](./ZgrpcFrame.hh): `FrameRx`, `decodeFrame`, and `encodeFrame` handle envelopes and verified protobuf. [ZgrpcMeta.hh](./ZgrpcMeta.hh): `MetaRx` and timeout/text/binary codecs handle protocol and application metadata. [ZgrpcHTTP.hh](./ZgrpcHTTP.hh) and [ZgrpcMulti.hh](./ZgrpcMulti.hh) expose single-method and catalog HTTP builders/parsers.
-- [Makefile.am](./Makefile.am): exports `libZgrpc.la`, eleven public headers and `Zgrpc.pc`; depends on Zpb, Zhttp, Zquic, Ztls, Ztcp and lower framework libraries.
+- [CMakeLists.txt](./CMakeLists.txt) defines the `Zgrpc` library with eleven public headers and a `Zgrpc.pc` manifest. It depends on Zpb, Zhttp, Zquic, Ztls, Ztcp and lower framework libraries.
 
 ## Invariants
 

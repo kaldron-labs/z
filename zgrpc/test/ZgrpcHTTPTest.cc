@@ -40,6 +40,12 @@ ZgrpcCatalogDerive(Matrix, Methods);
 ZgrpcCatalogImpl(Matrix);
 
 struct Sink : ZiTxStream<Sink> {
+  Bytes data;
+  ZmRef<ZiIOBuf> allocated;
+  ZmRef<ZiIOBuf> lastBuf;
+  unsigned buffers = 0;
+  bool reject = false;
+
   Sink() : ZiTxStream<Sink>{1U << 20, 8, 4} { }
   ZmRef<ZiIOBuf> allocBuf_(unsigned head) {
     ZmRef<ZiIOBuf> buf = ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
@@ -64,11 +70,6 @@ struct Sink : ZiTxStream<Sink> {
     ++buffers;
     return true;
   }
-  Bytes data;
-  ZmRef<ZiIOBuf> allocated;
-  ZmRef<ZiIOBuf> lastBuf;
-  unsigned buffers = 0;
-  bool reject = false;
 };
 static const Zhttp::WriterOps writerOps{
   [](void *p, ZuBSpan v) { *static_cast<Sink *>(p) << v; },
@@ -100,6 +101,12 @@ struct Field { String name, value; bool never; };
 using FieldArray = ZtArray<Field, ZtArrayHeapID<"Zgrpc.HTTPTest.Fields">>;
 struct Emitter : ZmObject, ZmHeap<Emitter> {
 friend inline ZuStringT<"Zgrpc.HTTPTest.Emit"> ZmHeapID(Emitter *);
+  Zhttp::BodyEmitRecord record;
+  Sink sink;
+  Bytes outcomes;
+  FieldArray fields;
+  bool open = true, rejectTrailers = false;
+
   Emitter() {
     record.bind(this);
     record.emit = [](void *ptr, Zhttp::BodyWrite write) {
@@ -147,27 +154,24 @@ friend inline ZuStringT<"Zgrpc.HTTPTest.Emit"> ZmHeapID(Emitter *);
       if (field.name == name && field.value == value && field.never == never) return true;
     return false;
   }
-  Zhttp::BodyEmitRecord record;
-  Sink sink;
-  Bytes outcomes;
-  FieldArray fields;
-  bool open = true, rejectTrailers = false;
 };
 
 struct Request : ReqBuilder<Request, Unary> {
   using Base = ReqBuilder<Request, Unary>;
+  unsigned failures = 0, signs = 0, signedBytes = 1;
+  bool sent = false, ended = false;
+
   void producerStarted() { sent = send_(Packet{}); ended = end_(); }
   void productionFailed(Code::T) { ++failures; }
   void signMessage(ZuBSpan bytes) { ++signs; signedBytes = bytes.length(); }
-  unsigned failures = 0, signs = 0, signedBytes = 1;
-  bool sent = false, ended = false;
 };
 struct Response : ResBuilder<Response, Duplex> {
   using Base = ResBuilder<Response, Duplex>;
+  Code::T failure = Code::OK;
+
   using Base::productionFailed;
   void productionFailed(Code::T code) { failure = code; }
   bool neverIndex(ZuBSpan name) const { return name == "x-tag"; }
-  Code::T failure = Code::OK;
 };
 
 static void request()
@@ -330,6 +334,11 @@ static void queueRefusal()
 
 struct Receiver : ZmObject, ZmHeap<Receiver> {
 friend inline ZuStringT<"Zgrpc.HTTPTest.Recv"> ZmHeapID(Receiver *);
+  Decoded<Packet> last;
+  unsigned messages = 0, ends = 0, accepts = 0;
+  bool good = true;
+  ZmSemaphore done;
+
   bool message(Message<Packet> message) {
     ++messages;
     good &= message.object().seq == messages && message.object().payload == ZuBSpan{"data"} &&
@@ -343,10 +352,6 @@ friend inline ZuStringT<"Zgrpc.HTTPTest.Recv"> ZmHeapID(Receiver *);
     ++ends;
     done.post();
   }
-  Decoded<Packet> last;
-  unsigned messages = 0, ends = 0, accepts = 0;
-  bool good = true;
-  ZmSemaphore done;
 };
 struct Parser : ResParser<Parser, Duplex> { };
 
@@ -363,7 +368,8 @@ static void deferredReceive(bool releaseSource)
   parser.input()->route({&scheduler, 1});
   parser.status(200);
   auto field = [&parser](auto section, ZuCSpan name, ZuCSpan value) {
-    parser.header(section, name, ZuSpan<uint8_t>{const_cast<uint8_t *>(ZuBSpan{value}.data()), value.length()});
+    parser.header(section, name,
+      ZuSpan<uint8_t>{const_cast<uint8_t *>(ZuBSpan{value}.data()), value.length()});
   };
   field(Zhttp::FieldSection::Final, "content-type", "application/grpc");
   ZuCheck(parser.bodyInfo(nullptr, Zhttp::BodyType::Streamed, 0));
@@ -396,7 +402,9 @@ static void deferredReceive(bool releaseSource)
   // Queued decoding owns the transferred cursor; callers may release their hold.
   if (releaseSource) backing = nullptr;
   bool yielded = false;
-  scheduler.run([receiver, &yielded]() { yielded = receiver->messages == 1 && !receiver->ends; }, 1);
+  scheduler.run([receiver, &yielded]() {
+    yielded = receiver->messages == 1 && !receiver->ends;
+  }, 1);
   field(Zhttp::FieldSection::Trailers, "grpc-status", "0");
   parser.complete(nullptr, true);
   parser.reset(); // HTTP parser storage is gone before any decode turn runs
@@ -413,17 +421,19 @@ static void deferredReceive(bool releaseSource)
 }
 
 struct MultiRequest : MReqBuilder<MultiRequest, Matrix> {
+  bool ok = false;
+
   template <typename M, typename B> void producerStarted(M *, B *b) {
     ok = b->send_(Packet{}) && b->end_();
   }
   bool neverIndex(ZuBSpan key) const { return key == "x-mode"; }
-  bool ok = false;
 };
 struct MultiResponse : MResBuilder<MultiResponse, Matrix> {
+  bool ok = false;
+
   template <typename M, typename B> void producerStarted(M *, B *b) {
     ok = b->send_(Packet{}) && b->finish_();
   }
-  bool ok = false;
 };
 
 static void multiBuilders()
@@ -571,7 +581,8 @@ static void completedInput()
     Zhttp::Channel channel{ops};
     channel.ctx = &resets;
     channel.ops = &refs;
-    ZmRef<RxInput> input = new RxInput{false, true, Limits{}};
+    // Each terminal outcome starts with fresh receive state.
+    ZmRef<RxInput> input = new RxInput{false, true, Limits{}}; // @z{suppress: allocation_in_loop}
     input->meta().header(Zhttp::FieldSection::Final,
 	"content-type", "application/grpc");
     input->meta().header(Zhttp::FieldSection::Final, "te", "trailers");
@@ -620,7 +631,8 @@ static void corruptInput()
     Zhttp::Channel channel{ops};
     channel.ctx = &resets;
     channel.ops = &refs;
-    ZmRef<CorruptReceiver> receiver = new CorruptReceiver{};
+    // Each malformed message has its own receiver and notification counts.
+    ZmRef<CorruptReceiver> receiver = new CorruptReceiver{}; // @z{suppress: allocation_in_loop}
     auto input = makeInput<Duplex, false>(receiver, Limits{});
     input->meta().header(Zhttp::FieldSection::Final,
 	"content-type", "application/grpc");

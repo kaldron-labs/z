@@ -1,7 +1,8 @@
 # Zgrpc: GRPC
 
 Native gRPC over Zhttp H2/H3, using Zpb for protobuf payloads. The full
-implementation and acceptance requirements are in [grpc.md](../grpc.md).
+implementation and acceptance requirements are in
+[grpc.md](../arc/zgrpc/000_grpc_transport/grpc.md).
 Both endpoints are implemented. Clang debug unit, native transport and
 independent-peer matrices pass. The remaining lifecycle and replay checks are
 tracked below.
@@ -125,7 +126,8 @@ the expiry from the current `Zm::now()` time plus the interval and arm
 periodic polling for this facility. Full transport
 and lifecycle qualification remains required. The normal
 full-tree build and Go H2/H3 plus grpc-dotnet H3 peer tests pass. Broader delivery
-gates in `grpc.md` remain separate from this focused qualification.
+gates in [grpc.md](../arc/zgrpc/000_grpc_transport/grpc.md) remain separate from
+this focused qualification.
 
 Native HTTP reset diagnostics remain in `Failure::http`. The client maps reset
 codes using the [H2 transport table](https://github.com/grpc/grpc/blob/master/doc/PROTOCOL-HTTP2.md#errors)
