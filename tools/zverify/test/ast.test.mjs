@@ -4,7 +4,47 @@ import { existsSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
+import { projectAst } from '../ast.mjs';
 import { fixture, rules, windows } from './fixture.mjs';
+
+test('projects nested AST declarations without parsing an entire subtree at once', async t => {
+  const root = '/checkout';
+  const unit = root + '/za/src/ZaLarge.cc';
+  const external = '/sdk/include/system.hh';
+  const children = Array.from({ length: 100 }, (_, offset) => ({
+    kind: 'VarDecl', name: 'external' + offset, loc: { offset }
+  }));
+  const ast = {
+    kind: 'TranslationUnitDecl',
+    inner: [{
+      kind: 'NamespaceDecl', name: 'nested', loc: { file: unit, offset: 0 },
+      inner: [{
+        kind: 'ClassTemplateDecl', loc: { file: external, offset: 0 },
+        inner: children
+      }, {
+        kind: 'FunctionDecl', name: 'réparer', loc: { file: unit, offset: 10 },
+        inner: [{}, { kind: 'ParmVarDecl', loc: { offset: 15 } }]
+      }]
+    }]
+  };
+  const bytes = Buffer.from(JSON.stringify(ast, null, 2));
+  assert.ok(bytes.length > 4096);
+  const parse = JSON.parse;
+  const limit = t.mock.method(JSON, 'parse', text => {
+    assert.ok(text.length < 4096, 'each parse contains metadata for one node');
+    return parse(text);
+  });
+  async function* chunks() {
+    for (let index = 0; index < bytes.length; index += 13)
+      yield bytes.subarray(index, index + 13);
+  }
+  const result = await projectAst(chunks(), root, unit);
+  limit.mock.restore();
+  const siblings = result.inner[0].inner;
+  assert.equal(siblings.length, 1);
+  assert.equal(siblings[0].name, 'réparer');
+  assert.deepEqual(siblings[0].inner, [{}, { kind: 'ParmVarDecl', loc: { offset: 15, file: unit } }]);
+});
 
 test('cache tracks sources, transitive dependencies and the explicit analysis context', t => {
   const f = fixture(t);
@@ -34,7 +74,7 @@ if (isMainThread) {
   macro(123);
   assert.deepEqual(f.check(args).coverage.ast, { hits: 1, misses: 1 });
   const cache = join(f.root, '.zverify/ast');
-  const entry = readdirSync(cache).find(name => name.endsWith('.json.gz'));
+  const entry = readdirSync(cache).find(name => name.endsWith('.ast.gz'));
   rmSync(join(cache, entry));
   assert.deepEqual(f.check(args).coverage.ast, { hits: 1, misses: 1 });
   assert.deepEqual(f.check([...args, '--clang-arg=-DANALYSIS=1']).coverage.ast, { hits: 0, misses: 2 });

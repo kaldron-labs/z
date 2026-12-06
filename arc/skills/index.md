@@ -9,3 +9,4 @@
 - [006 · multiline parameter guidance](006_multiline_parameter_guidance/index.md) · 2026-12-04
 - [007 · embedded zverify tags and parameter contracts](007_embedded_zverify_tags/index.md) · 2026-12-05
 - [008 · nested data member alignment](008_nested_data_member_alignment/index.md) · 2026-12-06
+- [009 · large Clang ASTs](009_large_clang_asts/index.md) · 2026-12-06

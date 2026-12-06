@@ -21,7 +21,8 @@ const children = node => node?.inner ?? [];
 const type = node => node?.type?.desugaredQualType ?? node?.type?.qualType ?? '';
 // Clang can spell a deduced array reference as T &[N].
 const reference = value => /\(&&?\)|&\s*(?:\[[^\]]*\]\s*)*$/.test(value);
-const span = value => /(?:^|::|\s)ZuSpan\s*</.test(value);
+const span = value =>
+  /^(?:(?:const|volatile|struct|class)\s+)*(?:::)?(?:\w+::)*ZuSpan\s*</.test(value);
 function captureMode(field) {
   const name = type(field);
   if (reference(name)) return 'object';

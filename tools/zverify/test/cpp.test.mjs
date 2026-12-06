@@ -140,7 +140,9 @@ test('resolved constexpr span follows external aliases and deduction', t => {
   f.write(source, [
     '#include <zof/ZbAlias.hh>',
     'constexpr Alias a{};', 'constexpr auto b = a;', 'constexpr ZuCSpan c{};',
-    'constexpr ZuSpan<int> d{};', 'ZuBSpan ordinary{};'
+    'constexpr ZuSpan<int> d{};', 'ZuBSpan ordinary{};',
+    'struct Sink { void write(ZuSpan<int>) const; };',
+    'constexpr auto write = &Sink::write;'
   ].join('\n'));
   const args = [source];
   const result = f.check(args);

@@ -224,7 +224,7 @@ if (!isMainThread) {
     if (typeof path === 'string' && /^Za(?:One|Two)\\.cc$/.test(basename(path)) && !observed.has(path)) {
       observed.add(path);
       assert.ok(fs.existsSync(join(root, 'GTAGS')));
-      assert.equal(fs.readdirSync(join(root, '.zverify', 'ast')).filter(name => name.endsWith('.json.gz')).length,
+      assert.equal(fs.readdirSync(join(root, '.zverify', 'ast')).filter(name => name.endsWith('.ast.gz')).length,
         Number(ZVERIFY_TEST_ASTS));
       fs.appendFileSync(trace, 'verify start ' + basename(path) + '\\n');
       overlap('verify');

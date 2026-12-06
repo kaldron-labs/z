@@ -5,6 +5,7 @@ import { closeSync, existsSync, fstatSync, openSync, mkdirSync, readdirSync, rea
   symlinkSync, writeFileSync } from 'node:fs';
 import { basename, delimiter, dirname, join, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
+import { cachedDataVersionTag, deserialize, serialize } from 'node:v8';
 import { Worker } from 'node:worker_threads';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { isHeader } from './source.mjs';
@@ -226,23 +227,18 @@ function validDependencies(dependencies) {
   });
 }
 
-// Clang can dump gigabytes of system and instantiated declarations for a
-// single source file. Decode one top-level subtree at a time and retain the
-// checkout's authored nodes and their binding IDs.
-async function projectAst(stream, root, unit) {
+// Clang can emit gigabytes of declarations under a single namespace or
+// template. Read each node's metadata separately from its `inner` array so
+// even a large subtree never has to fit in one JavaScript string.
+export async function projectAst(stream, root, unit) {
   const decoder = new StringDecoder('utf8');
   const ast = { kind: 'TranslationUnitDecl', inner: [] };
-  let incoming = '';
-  let parts = [];
-  let started = false;
-  let current = unit;
+  const stack = [];
   const prefix = root.replaceAll('\\', '/') + '/';
   const authoredPaths = new Map();
-
-  function authoredPath(path) {
-    if (!authoredPaths.has(path)) authoredPaths.set(path, path.replaceAll('\\', '/').startsWith(prefix));
-    return authoredPaths.get(path);
-  }
+  let current = unit;
+  let carry = '';
+  let rootEnded = false;
 
   function locate(site) {
     if (!site) return;
@@ -251,56 +247,87 @@ async function projectAst(stream, root, unit) {
     if (site.file) current = site.file;
     return site.offset === undefined ? undefined : current;
   }
-  function prune(node, surrounding) {
+
+  function origin(node, surrounding) {
     const named = locate(node.loc);
     const start = locate(node.range?.begin);
     locate(node.range?.end);
-    const path = named ?? start;
-    const authored = path === undefined ? surrounding : authoredPath(path);
-    if (node.inner) {
-      node.inner = node.inner.filter(child => prune(child, authored));
-      if (!node.inner.length) delete node.inner;
-    }
-    if (!authored && !node.inner?.length) return false;
+    const file = named ?? start;
+    // Clang elides file names based on its traversal, even for nodes we drop.
     const site = node.loc?.expansionLoc ?? node.loc ?? node.range?.begin?.expansionLoc ?? node.range?.begin;
-    // The original dump elides file names based on prior visits, including
-    // visits to discarded subtrees. Restore the context of each kept node.
-    if (site?.offset !== undefined && !site.file) site.file = named ?? start;
-    return true;
+    if (site?.offset !== undefined && !site.file) site.file = file;
+    if (file === undefined) return surrounding;
+    if (!authoredPaths.has(file))
+      authoredPaths.set(file, file.replaceAll('\\', '/').startsWith(prefix));
+    return authoredPaths.get(file);
   }
 
-  function consume() {
-    const text = parts.join('');
-    parts = [];
-    const node = JSON.parse(text);
-    if (prune(node)) ast.inner.push(node);
+  function add(node) {
+    const parent = stack.at(-1);
+    if (parent) parent.children.push(node);
+    else ast.inner.push(node);
   }
+
+  function line(text) {
+    if (text.endsWith('\r')) text = text.slice(0, -1);
+    const frame = stack.at(-1);
+    if (!frame || (frame.children && !frame.closed)) {
+      const depth = frame ? frame.depth + 4 : 4;
+      const token = text.slice(depth);
+      if (token === '{') {
+        stack.push({ depth, parts: [text], parent: frame });
+      } else if (token === '{}' || token === '{},') {
+        // Clang uses an empty object for an absent positional child.
+        if (frame?.authored) add({});
+      } else if (frame && (text.slice(depth - 2) === ']' || text.slice(depth - 2) === '],')) {
+        frame.closed = true;
+      } else if (!frame && text === '}') {
+        rootEnded = true;
+      }
+      return;
+    }
+    const pos = frame.depth;
+    if (!frame.closed && text.slice(pos + 2) === '"inner": [') {
+      // Resolve this node's location before reading its children.
+      const header = frame.parts.join('\n').trimEnd().replace(/,$/, '');
+      frame.node = JSON.parse(header + '\n}');
+      frame.authored = origin(frame.node, frame.parent?.authored);
+      frame.parts = [];
+      frame.children = [];
+      return;
+    }
+    if (text[pos] !== '}' || text.length > pos + 2) {
+      frame.parts.push(text);
+      return;
+    }
+    stack.pop();
+    if (!frame.node) {
+      frame.node = JSON.parse(frame.parts.join('\n') + '\n}');
+      if (origin(frame.node, frame.parent?.authored)) add(frame.node);
+      return;
+    }
+    if (frame.parts.length) {
+      const suffix = JSON.parse('{' + frame.parts.join('\n') + '}');
+      Object.assign(frame.node, suffix);
+    }
+    if (frame.children.length) frame.node.inner = frame.children;
+    if (frame.authored || frame.children.length) add(frame.node);
+  }
+
   for await (const buffer of stream) {
-    incoming += decoder.write(buffer);
-    if (!started) {
-      const start = incoming.indexOf('\n    {');
-      if (start < 0) continue;
-      started = true;
-      incoming = incoming.slice(start + 1);
+    const data = carry + decoder.write(buffer);
+    let start = 0;
+    for (;;) {
+      const end = data.indexOf('\n', start);
+      if (end < 0) break;
+      line(data.slice(start, end));
+      start = end + 1;
     }
-    const boundary = /\n {4}}(?=,?\n)/g;
-    let next;
-    let used = 0;
-    while ((next = boundary.exec(incoming))) {
-      parts.push(incoming.slice(used, next.index + next[0].length));
-      consume();
-      used = next.index + next[0].length;
-      if (incoming[used] === ',') used++;
-    }
-    incoming = incoming.slice(used);
-    if (incoming.length > 24) {
-      // Leave enough input to recognize a boundary split across reads.
-      parts.push(incoming.slice(0, -24));
-      incoming = incoming.slice(-24);
-    }
+    carry = data.slice(start);
   }
-  const tail = (parts.join('') + incoming + decoder.end()).trim();
-  if (started && !/^]\s*}$/.test(tail)) throw new Error('Incomplete Clang JSON AST');
+  carry += decoder.end();
+  if (carry) line(carry);
+  if (!rootEnded || stack.length) throw new Error('Incomplete Clang JSON AST');
   return ast;
 }
 
@@ -330,7 +357,7 @@ export async function buildAst({ root, clang, args, cache, file, header, inputs,
     });
     const { ast } = result;
     const id = atomicReplace(entry, temp => {
-      writeFileSync(temp, gzipSync(JSON.stringify({ dependencies, ast }), { level: 1 }), { flag: 'wx' });
+      writeFileSync(temp, gzipSync(serialize({ dependencies, ast }), { level: 1 }), { flag: 'wx' });
       return entryId(statSync(temp, { bigint: true }));
     });
     rmSync(logfile, { force: true });
@@ -354,10 +381,10 @@ export function clangCache(context, summarize) {
   const args = ['-std=gnu++23', '-fsyntax-only', '-fno-color-diagnostics', '-fconstexpr-steps=10000000',
     '-Wno-unknown-warning-option', '-D_REENTRANT', '-D_GNU_SOURCE', '-I', directory, '-I', join(directory, 'zof'),
     ...(process.platform === 'win32' ? ['-DUNICODE'] : []), ...context.clangArgs];
-  const fingerprint = [4, probe.stdout, args, mapping];
+  const fingerprint = [5, cachedDataVersionTag(), probe.stdout, args, mapping];
   return (file, header) => {
     const key = createHash('sha256').update(JSON.stringify([file, header, fingerprint])).digest('hex');
-    const entry = join(cache, key + '.json.gz');
+    const entry = join(cache, key + '.ast.gz');
     const manifest = join(cache, key + '.prep.json');
     if (existsSync(entry)) {
       const cached = readCache(() => {
@@ -368,7 +395,7 @@ export function clangCache(context, summarize) {
           if (preparation?.id === id && preparation.summary)
             return validDependencies(preparation.dependencies) ? { ...preparation, entry } : undefined;
           // Reuse existing ASTs when their preparation data is absent.
-          const { dependencies, ast } = JSON.parse(gunzipSync(readFileSync(descriptor)));
+          const { dependencies, ast } = decodeAst(readFileSync(descriptor));
           if (ast && validDependencies(dependencies))
             return savePreparation(entry, manifest, id, dependencies, summarize(ast));
         } finally {
@@ -404,6 +431,15 @@ async function runAstWorker(context, workerData) {
   context.error(file, clang, result.failure, logfile);
 }
 
+function decodeAst(bytes) {
+  const data = gunzipSync(bytes);
+  try {
+    return deserialize(data);
+  } catch (error) {
+    throw new SyntaxError('Invalid serialized AST', { cause: error });
+  }
+}
+
 export function readAst(entry) {
-  return JSON.parse(gunzipSync(readFileSync(entry))).ast;
+  return decodeAst(readFileSync(entry)).ast;
 }
