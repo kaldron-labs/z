@@ -314,7 +314,8 @@ function inspectAst(context, ast, file, active, tags) {
       const field = access.get(node.referencedMemberDecl);
       const caller = declarations.get(fn?.parentDeclContextId)?.node ?? record;
       if (field?.visibility === 'private' && !ownsAccess(caller, field.owner) &&
-          !relatedClass(caller, field.owner) && !relatedClass(field.owner, caller)) {
+          !relatedClass(caller, field.owner) && !relatedClass(field.owner, caller) &&
+          !ownsEnclosingLambdaAccess(node, field.owner)) {
         report('friend_member_access', node, shape, `Direct access to private ${field.owner.name}::${node.name}`,
           [field.node]);
       }
@@ -411,8 +412,25 @@ function inspectAst(context, ast, file, active, tags) {
   }
 
   function ownsAccess(caller, owner) {
-    for (let current = caller; current; current = declarations.get(current.id)?.record)
+    for (let current = caller; current;) {
       if (sameClass(current, owner)) return true;
+      const enclosing = declarations.get(current.parentDeclContextId)?.node;
+      current = records.test(enclosing?.kind) ? enclosing : declarations.get(current.id)?.record;
+    }
+    return false;
+  }
+
+  function ownsEnclosingLambdaAccess(node, owner) {
+    // A closure's call operator does not record the enclosing method's class.
+    const byNode = parentMap();
+    let insideLambda = false;
+    for (let parent = byNode.get(node); parent; parent = byNode.get(parent)) {
+      if (parent.kind === 'LambdaExpr') insideLambda = true;
+      if (!insideLambda || !functions.test(parent.kind)) continue;
+      const caller = declarations.get(parent.parentDeclContextId)?.node ??
+        declarations.get(parent.id)?.record;
+      if (ownsAccess(caller, owner)) return true;
+    }
     return false;
   }
 

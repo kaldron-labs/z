@@ -76,6 +76,7 @@ the last group. Review brace and constructor initializer placement using the
 ## Bad code structure
 - Red Flag: accessing private `m_`-prefixed data members via `->` or `.` (other than `this` and other pointers/references to the same containing type)
   Problem: violates encapsulation
+  Lambdas can access their enclosing class's private state. An out-of-line nested class also has access to its enclosing class.
   Fix: either provide a narrow accessor member function, or migrate the exposed data members into either a `...Data` base struct or similar
 - Red Flag: unnecessary chained-`if` or `switch` mapping between `enum` values and integers
   Problem: inefficiency

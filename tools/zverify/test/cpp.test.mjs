@@ -332,6 +332,36 @@ test('receive-context invalidation follows the same field and cites its callee',
   assert.deepEqual(report.findings[0].related.map(site => site.line), [5, 4]);
 });
 
+test('lambdas inherit private member access from their enclosing class', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaLambda.cc', [
+    'class Owner {',
+    '  friend class Friend;',
+    '  int m_value = 1;',
+    '  struct Helper;',
+    'public:',
+    '  int read() const;',
+    '  static int read(const Owner &owner);',
+    '};',
+    'int Owner::read() const {',
+    '  return [this] { return [this](auto n) { return m_value + n; }(1); }();',
+    '}',
+    'int Owner::read(const Owner &owner) {',
+    '  return [&owner] { return owner.m_value; }();',
+    '}',
+    'class Friend { public: int read(const Owner &owner); };',
+    'int Friend::read(const Owner &owner) {',
+    '  return [&owner] { return owner.m_value; }();',
+    '}',
+    'struct Owner::Helper {',
+    '  int read(const Owner &owner) { return owner.m_value; }',
+    '};'
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(rules(report), ['friend_member_access'], report.stderr);
+  assert.equal(report.findings[0].location.line, 17);
+});
+
 test('a selected header uses forward dependencies and leaves consumers outside the scope', t => {
   const f = fixture(t);
   const header = 'za/src/ZaOwner.hh';
