@@ -657,7 +657,7 @@ test('instance callback borrows use the lifetime of the receiving object', t => 
     'using Fn = ZmFn<void()>;',
     'void opaque(const void *); void freeCall(Fn);',
     'struct Owner {',
-    '  void hold(Fn) const; virtual void visit(Fn /* @z{nr} */); static void global(Fn);',
+    '  void hold(Fn task) const; virtual void visit(Fn /* @z{nr} */); static void global(Fn);',
     '  template <typename F> void set(F &&f) { opaque(&f); }',
     '  void operator()(Fn) const; Owner *self() { return this; }',
     '};',
@@ -709,6 +709,41 @@ test('instance callback borrows use the lifetime of the receiving object', t => 
   assert.deepEqual(report.findings.map(({ rule, status, location }) => [rule, status, location.line]),
     source.flatMap((line, i) => line.endsWith('// review') ? [['escaping_callback_borrow', 'needs_review', i + 1]] : []),
     JSON.stringify(report.findings));
+  const at = text => report.findings.find(f => source[f.location.line - 1].includes(text)).evidence;
+  assert.match(at('object.hold([&early, &late]'), /late passed to hold argument 1 \(task\).*receiver object/);
+  assert.match(at('unknown->hold'), /early passed to hold argument 1 \(task\).*pointee of unknown/);
+  assert.match(at('freeCall([&early]'), /freeCall argument 1.*retention is unresolved/);
+});
+
+test('nested dispatch and direct local calls follow the executing shard', t => {
+  const f = fixture(t);
+  const source = [
+    'struct ZiMultiplex {',
+    '  template <typename F> void invoke(F f, unsigned) { f(); }',
+    '  template <typename F> void txInvoke(F f) { invoke(f, m_txThread); }',
+    '  template <typename F> void rxInvoke(F f) { invoke(f, m_rxThread); }',
+    'private: unsigned m_txThread, m_rxThread;',
+    '};',
+    'struct Conn {',
+    '  int rxCount; // Rx-only',
+    '  void dispatch(ZiMultiplex &mx) {',
+    '    mx.txInvoke([this, &mx] {',
+    '      int n = 1; auto local = [&n] { ++n; }; local();',
+    '      mx.rxInvoke([this] { ++rxCount; });',
+    '      ++rxCount;', // direct Tx access
+    '      auto wrong = [this] { ++rxCount; }; wrong();', // also on Tx
+    '      auto handed = [this] { ++rxCount; }; mx.txInvoke(handed);',
+    '      auto generic = [this](auto) { ++rxCount; }; generic(1);',
+    '      mx.rxInvoke([copy = rxCount] { (void)copy; });', // capture constructed on Tx
+    '    });',
+    '  }',
+    '};'
+  ];
+  f.write('za/src/ZaDispatch.cc', source.join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.errors, []);
+  assert.deepEqual(report.findings.map(f => [f.rule, f.location.line]),
+    [13, 14, 15, 16, 17].map(line => ['cross_shard_access', line]), report.stderr);
 });
 
 test('file-local singleton accessor belongs with its owner definition', t => {

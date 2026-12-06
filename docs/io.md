@@ -121,6 +121,20 @@ memory, but it does not preserve the sharding model and tends to hide work
 running on the wrong I/O thread.
 
 ### Lifetime
+
+Declare a callback parameter `/* @z{nr} */` when the callee releases every
+copy and reference before returning, as in a synchronous visitor. The
+annotation applies to that callable alone. For example, `ZmBlock` invokes
+its callable immediately and waits for the semaphore post, which may be queued.
+
+An instance method may retain a callback up to the receiver's destruction.
+For each borrow, compare the captured storage with the receiver, following a
+pointer to its pointee. When a caller establishes a shorter lifetime by
+joining threads or draining work, bracket the enclosing block containing
+both submission and completion, as in `benchLookup`. Place
+`@z{push; disable: escaping_callback_borrow}` immediately before it and
+`@z{pop}` after it. File-wide scopes begin below the includes.
+
 I/O buffers and dependent structures should use raw back-pointers to owning
 link/session/connection/... objects where that is the local pattern.
 The owner is responsible for draining or cancelling dependent structures during
