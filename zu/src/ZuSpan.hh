@@ -560,11 +560,11 @@ public:
 
 // iteration - all() is const by default, all<true>() is mutable
   template <bool Mutable = false, typename L, typename = ZuIfT<!Mutable>>
-  constexpr void all(L &&l) const {
+  constexpr void all(L &&l /* @z{nr} */) const {
     for (uint64_t i = 0, n = length(); i < n; i++) ZuFwd<L>(l)(m_data[i]);
   }
   template <bool Mutable, typename L, typename = ZuIfT<Mutable>>
-  constexpr void all(L &&l) {
+  constexpr void all(L &&l /* @z{nr} */) {
     for (uint64_t i = 0, n = length(); i < n; i++) ZuFwd<L>(l)(m_data[i]);
   }
 
@@ -888,7 +888,8 @@ template <typename T> class ZuSpan_Null {
 
   constexpr void offset(uint64_t) { }
 
-  template <typename L> constexpr void all(L &&) { }
+  template <typename L>
+  constexpr void all(L && /* @z{nr} */) { }
 };
 
 template <>

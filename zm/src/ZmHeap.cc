@@ -232,7 +232,7 @@ private:
     }
   }
 
-  unsigned all(Ztc::HeapMgr::AllFn fn) {
+  unsigned all(Ztc::HeapMgr::AllFn fn /* @z{nr} */) {
     unsigned n = 0;
     ZmRef<ZmHeapCache> c;
     {

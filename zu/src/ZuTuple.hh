@@ -376,21 +376,21 @@ public:
 
   // iteration
   template <typename L>
-  decltype(auto) all(L &&l) const & {
+  decltype(auto) all(L &&l /* @z{nr} */) const & {
     return ZuUnroll::all<Indices>(
       [this, &l](auto J) mutable -> decltype(auto) {
 	return ZuFwd<L>(l)(static_cast<const Tuple_ &>(*this).template p<J>());
       });
   }
   template <typename L>
-  decltype(auto) all(L &&l) & {
+  decltype(auto) all(L &&l /* @z{nr} */) & {
     return ZuUnroll::all<Indices>(
       [this, &l](auto J) mutable -> decltype(auto) {
 	return ZuFwd<L>(l)(static_cast<Tuple_ &>(*this).template p<J>());
       });
   }
   template <typename L>
-  decltype(auto) all(L &&l) && {
+  decltype(auto) all(L &&l /* @z{nr} */) && {
     return ZuUnroll::all<Indices>(
       [this, &l](auto J) mutable -> decltype(auto) {
 	return ZuFwd<L>(l)(ZuMv(*this).template p<J>());

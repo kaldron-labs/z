@@ -1013,11 +1013,11 @@ public:
 
 // iteration - all() is const by default, all<true>() is mutable
   template <bool Mutable = false, typename L, typename = ZuIfT<!Mutable>>
-  void all(L &&l) const {
+  void all(L &&l /* @z{nr} */) const {
     for (uint64_t i = 0, n = length(); i < n; i++) ZuFwd<L>(l)(m_data[i]);
   }
   template <bool Mutable, typename L, typename = ZuIfT<Mutable>>
-  void all(L &&l) {
+  void all(L &&l /* @z{nr} */) {
     for (uint64_t i = 0, n = length(); i < n; i++) ZuFwd<L>(l)(m_data[i]);
   }
 

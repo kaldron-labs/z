@@ -479,7 +479,7 @@ public:
   }
 
   template <typename L>
-  static void all(L &&l) { return global()->all_(ZuFwd<L>(l)); }
+  static void all(L &&l /* @z{nr} */) { return global()->all_(ZuFwd<L>(l)); }
 };
 
 // pass a function as the second parameter to limit scope

@@ -143,11 +143,11 @@ friend Elem;
 
 // iteration - all() is const by default, all<true>() is mutable
   template <bool _ = false, typename L, typename = ZuIfT<!_>>
-  void all(L &&l) const {
+  void all(L &&l /* @z{nr} */) const {
     for (uint64_t i = 0, n = m_length; i < n; i++) ZuFwd<L>(l)((*this)[i]);
   }
   template <bool _, typename L, typename = ZuIfT<_>>
-  void all(L &&l) {
+  void all(L &&l /* @z{nr} */) {
     for (uint64_t i = 0, n = m_length; i < n; i++) ZuFwd<L>(l)((*this)[i]);
   }
 

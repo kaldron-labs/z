@@ -90,7 +90,7 @@ private:
 
   using Tables = ZmHashMgr_Tables;
 
-  unsigned all(Ztc::HashMgr::AllFn fn) {
+  unsigned all(Ztc::HashMgr::AllFn fn /* @z{nr} */) {
     unsigned n = 0;
     ZmRef<ZmAnyHash> tbl;
     {

@@ -2099,7 +2099,7 @@ private:
 
   void allDone(bool ok);
 
-  template <typename L> void all_(L &&l) const {
+  template <typename L> void all_(L &&l /* @z{nr} */) const {
     auto i = m_tables.citer();
     while (auto table = i.val()) ZuFwd<L>(l)(table);
   }

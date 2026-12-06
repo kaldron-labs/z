@@ -61,7 +61,7 @@ public:
     m_map.del(db);
   }
 
-  unsigned all(Ztc::DBMgr::AllFn fn) const {
+  unsigned all(Ztc::DBMgr::AllFn fn /* @z{nr} */) const {
     ReadGuard guard(m_watchLock);
     unsigned n = 0;
     auto i = m_map.citer();

@@ -171,7 +171,7 @@ public:
     return n;
   }
   template <typename L>
-  void all(L &&l) const {
+  void all(L &&l /* @z{nr} */) const {
     auto i = m_routes->citer();
     while (auto node = i()) {
       const auto &route = *node;

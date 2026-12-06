@@ -276,12 +276,12 @@ public:
 // iteration
 
   template <bool Mutable = false, typename L, typename = ZuIfT<!Mutable>>
-  void all(L &&l) const {
+  void all(L &&l /* @z{nr} */) const {
     for (unsigned i = 0, n = m_length; i < n; i++)
       ZuFwd<L>(l)(m_data[i]);
   }
   template <bool Mutable, typename L, typename = ZuIfT<Mutable>>
-  void all(L &&l) {
+  void all(L &&l /* @z{nr} */) {
     for (unsigned i = 0, n = m_length; i < n; i++)
       ZuFwd<L>(l)(m_data[i]);
   }
