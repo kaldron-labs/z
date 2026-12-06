@@ -104,26 +104,32 @@ test('distinguishes deduced array references from local arrays', t => {
     [['returned_local_borrow', 5]]);
 });
 
-test('generated declaration uses the authored invocation and Global evidence', t => {
+test('identifier length checks authored names and exempts pasted names', t => {
   const f = fixture(t);
   f.write('.ctags.d/z.ctags', readFileSync(join(repository, '.ctags.d/z.ctags')));
   f.write('gtags.conf', readFileSync(join(repository, 'gtags.conf')));
-  const invocation = 'ZuStruct(Abcdefghijklmnopqrstuvwxyz, value)';
   f.write('za/src/ZaMacro.cc', [
     '#define ZuStruct(Name, Field) struct ZuFields_##Name {}; struct Generated_##Name {};',
-    invocation,
+    'ZuStruct(Abcdefghijklmnopqrstuvwxyz, value)',
     '#if 0', 'namespace {}', 'auto unused = [=] {};', '#endif',
     '#define Untagged(Name) struct Unindexed_##Name {};',
-    'Untagged(Abcdefghijklmnopqrstuvwxyz)'
+    'Untagged(Abcdefghijklmnopqrstuvwxyz)',
+    '#define Declare(Name) struct Name {};',
+    '#define Forward(Name) Declare(Forwarded_##Name)',
+    'Forward(Abcdefghijklmnopqrstuvwxyz)',
+    'Declare(Abcdefghijklmnopqrstuvwxyzabc)',
+    '#define Fixed() struct FixedAbcdefghijklmnopqrstuvwxyz {};',
+    'Fixed()'
   ].join('\n'));
   const result = f.check();
-  assert.deepEqual(result.findings.map(finding => [finding.rule, finding.location.line]), [
-    ['identifier_length', 2], ['identifier_length', 2], ['anonymous_namespace', 4],
-    ['default_lambda_capture', 5], ['identifier_length', 8]
+  assert.deepEqual(result.errors, [], result.stderr);
+  assert.deepEqual(result.findings.map(({ rule, location }) =>
+    [rule, location.line, location.column]), [
+    ['anonymous_namespace', 4, 1],
+    ['default_lambda_capture', 5, 15],
+    ['identifier_length', 12, 9],
+    ['identifier_length', 13, 24]
   ]);
-  assert.ok(result.findings.some(finding => /ZuFields_.*indexed by GNU Global/.test(finding.evidence)),
-    JSON.stringify(result.findings));
-  assert.ok(result.findings.some(finding => /Unindexed_/.test(finding.evidence)));
 });
 
 test('resolved constexpr span follows external aliases and deduction', t => {
@@ -234,6 +240,66 @@ test('life cycle and performance evidence stops at uncertain calls and mutation'
     ['invalidated_handle_use', 11], ['repeated_pure_read', 14],
     ['redundant_iterator_check', 17], ['extra_container_node', 18]
   ], result.stderr);
+});
+
+test('default argument allocations are reported at the call inside the loop', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaDefaults.hh', [
+    '#ifndef ZaDefaults_HH', '#define ZaDefaults_HH',
+    'struct Defs { int value; };',
+    'void load(Defs *defs = new Defs{});',
+    'inline auto makeDefs() { return new Defs{}; }',
+    'void create(Defs *defs = makeDefs());',
+    '#endif'
+  ].join('\n'));
+  f.write('za/src/ZaDefaults.cc', [
+    '#include "ZaDefaults.hh"',
+    'void init() { load(); }',
+    'void run(int n) {',
+    '  for (int i = 0; i < n; ++i) {',
+    '    load();',
+    '    load(new Defs{});',
+    '    load(nullptr);',
+    '    load(); // @z{suppress: allocation_in_loop}',
+    '    create();',
+    '  }',
+    '}'
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.map(({ rule, status, location, related }) => [
+    rule, status, location.file, location.line,
+    related.map(site => [site.file, site.line])
+  ]), [
+    ['allocation_in_loop', 'proven', 'za/src/ZaDefaults.cc', 5,
+      [['za/src/ZaDefaults.cc', 4], ['za/src/ZaDefaults.hh', 4]]],
+    ['allocation_in_loop', 'proven', 'za/src/ZaDefaults.cc', 6, [['za/src/ZaDefaults.cc', 4]]],
+    ['allocation_in_loop', 'proven', 'za/src/ZaDefaults.cc', 9,
+      [['za/src/ZaDefaults.cc', 4], ['za/src/ZaDefaults.hh', 6], ['za/src/ZaDefaults.hh', 5]]]
+  ], report.stderr);
+});
+
+test('one-shot do statements preserve the surrounding loop context', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaLoops.cc', [
+    '#define CHECK(x) do { delete (x); } while (0)',
+    'void once() { CHECK(new int); }',
+    'void repeated(int n) {',
+    '  for (int i = 0; i < n; ++i)',
+    '    CHECK(new int);',
+    '}',
+    'void single() { do { delete new int; } while (false); }',
+    'void loop(int n) {',
+    '  do { delete new int; } while (n--);',
+    '}'
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.map(({ rule, status, location, related }) =>
+    [rule, status, location.line, related.map(site => site.line)]), [
+    ['allocation_in_loop', 'proven', 5, [4]],
+    ['allocation_in_loop', 'proven', 9, [9]]
+  ], report.stderr);
 });
 
 test('extra list nodes are reported on owning objects and their aliases', t => {

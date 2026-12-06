@@ -46,6 +46,15 @@ function unwrap(node) {
   return node;
 }
 
+function repeats(node) {
+  if (!loops.test(node.kind)) return false;
+  if (node.kind !== 'DoStmt') return true;
+  // A do statement with a false literal condition runs its body only once.
+  const condition = unwrap(children(node).at(-1));
+  return !(condition?.kind === 'IntegerLiteral' && condition.value === '0') &&
+    !(condition?.kind === 'CXXBoolLiteralExpr' && condition.value === false);
+}
+
 function aliasApplication(node) {
   while (node?.kind === 'ElaboratedType') [node] = children(node);
   if (node?.kind === 'TemplateSpecializationType' && node.isAlias) return node;
@@ -154,12 +163,14 @@ function indexAst(context, ast, file) {
     return { file: current, bytes: location.offset, length: location.tokLen ?? 0 };
   }
   function visit(node, env) {
+    const declaration = node.loc ?? node.range?.begin;
+    const spelling = locate(declaration?.spellingLoc);
     const location = locate(node.loc);
     const start = locate(node.range?.begin);
     const end = locate(node.range?.end);
     const site = location ?? start;
     if (site && context.cppSet.has(site.file)) {
-      locations.set(node, { site, start, end, macro: Boolean((node.loc ?? node.range?.begin)?.expansionLoc) });
+      locations.set(node, { site, start, end, spelling, macro: Boolean(declaration?.expansionLoc) });
       entries.push({ node, ...env });
     }
     // A specialization can reappear as a bare declaration stub in the AST.
@@ -170,7 +181,10 @@ function indexAst(context, ast, file) {
       parent: node,
       fn: functions.test(node.kind) ? node : env.fn,
       record: records.test(node.kind) && !node.isImplicit ? node : env.record,
-      loop: loops.test(node.kind) ? node : isFunction ? undefined : env.loop
+      loop: repeats(node) ? node : isFunction ? undefined : env.loop,
+      // Clang embeds the declaration expression under a locationless default argument.
+      defaultArgCall: isFunction ? undefined : env.defaultArgCall ??
+        (node.kind === 'CXXDefaultArgExpr' ? env.parent : undefined)
     };
     for (const child of children(node)) visit(child, next);
   }
@@ -274,22 +288,26 @@ function inspectAst(context, ast, file, active, tags) {
       if (node.name) names.set(node.name, node);
     }
   }
-  for (const { node, fn, record, loop } of entries) {
+  for (const { node, fn, record, loop, defaultArgCall } of entries) {
     if (node.isImplicit || !active.has(position(node)?.file)) continue;
     if (node.kind === 'FunctionTemplateDecl') inspectSfinae(node);
     if (node.kind.endsWith('Decl') && node.name && /^[\p{ID_Start}_][\p{ID_Continue}_]*$/u.test(node.name)) {
       const pos = position(node);
-      const macro = locations.get(node).macro;
+      const { macro, spelling } = locations.get(node);
       const source = context.read(pos.file).text;
-      if (macro || source.slice(pos.offset, pos.end) === node.name) {
-        const length = Buffer.byteLength(node.name);
-        if (length > 28) {
+      const length = Buffer.byteLength(node.name);
+      if (length > 28) {
+        // Pasted identifiers are spelled in Clang's scratch space.
+        const authored = macro ? active.has(spelling?.file) && position(node, 'spelling') : pos;
+        if (authored && context.read(authored.file).text.slice(authored.offset, authored.end) === node.name) {
           const tag = macro && tags.get(node.name)?.find(hit => hit.file === pos.file &&
             hit.line === context.location(pos.file, pos.offset).line);
-          report('identifier_length', node, naming,
-            `${macro ? 'Macro expansion declares' : 'Declaration'} ${node.name} (${length} bytes)` +
-            (tag ? ' at the invocation indexed by GNU Global' : ''));
+          context.find('identifier_length', authored.file, authored.offset, naming,
+            `Declaration ${node.name} (${length} bytes)` +
+            (tag ? ' indexed by GNU Global at the invocation' : ''));
         }
+      }
+      if (macro || source.slice(pos.offset, pos.end) === node.name) {
         const words = node.name.replace(/([A-Z])([A-Z][a-z])/g, '$1 $2')
           .replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase().split(/[ _0-9]+/);
         if (words.some(word => /^(?:acked|nack|nackd|nacked)$/.test(word)))
@@ -350,12 +368,13 @@ function inspectAst(context, ast, file, active, tags) {
         }
       }
       if (loop && allocating(node))
-        report('allocation_in_loop', node, memory + '#heap-allocation',
-          'Call executes an allocating new expression inside this loop', [loop, target?.node], { severity: 'amber' });
+        report('allocation_in_loop', defaultArgCall ?? node, memory + '#heap-allocation',
+          'Call executes an allocating new expression inside this loop',
+          [loop, defaultArgCall && node, target?.node], { severity: 'amber' });
     }
     if (node.kind === 'CXXNewExpr' && loop && !node.isPlacement)
-      report('allocation_in_loop', node, memory + '#heap-allocation',
-        'Allocating new expression inside this loop', [loop], { severity: 'amber' });
+      report('allocation_in_loop', defaultArgCall ?? node, memory + '#heap-allocation',
+        'Allocating new expression inside this loop', [loop, defaultArgCall && node], { severity: 'amber' });
     if (node.kind === 'VarDecl' || node.kind === 'FieldDecl') {
       if (retainsListValues(type(node))) {
         const list = names.get('ZmList');
