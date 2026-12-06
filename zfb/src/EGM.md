@@ -10,7 +10,7 @@ Native metadata-driven FlatBuffers serialization, borrowed views, explicit verif
 - `Verifier` and `verify` validate input explicitly. `Arena`, `Builder`, `ArrayStorage`, `IOStorage`, and `IOBuilder` construct output in caller or pooled storage. `save` supports builders and streams; `load`/handlers materialize, allocate, place, update or load native objects. [Zfb.hh](./Zfb.hh)
 - [ZfbReflect.hh](./ZfbReflect.hh): `Reflect::verifySchema` validates BFBS structure and semantics; reflection helpers inspect trusted metadata and verify/write payloads. `saveSchema` emits canonical BFBS; `saveFBS` emits textual schema. `Service` and `RPCCall` are schema descriptions, not executable RPC services.
 - [zflatc.cc](./zflatc.cc), `Options`: `zflatc INPUT.fbs [-o STEM] [-I DIR] [--ref BASE] [--export MACRO] [--alt] [-h]`; include paths repeat, default stem removes `.fbs`, and `--alt` changes `.hh/.cc` to `.hpp/.cpp`. The compiler emits one native header/source pair for the requested file, referencing included schemas rather than publishing them recursively.
-- [Makefile.am](./Makefile.am): exports `libZfb.la`, three public headers and installed `zflatc`, linked with Zi/Zf/Ze/Zt/Zm/Zu and platform dependencies.
+- [CMakeLists.txt](./CMakeLists.txt) builds `Zfb` and installs its three public headers and `zflatc`.
 
 ## Invariants
 

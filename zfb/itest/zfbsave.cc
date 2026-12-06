@@ -117,7 +117,11 @@ friend Zfb::AsTable<"flatctest.Peer"> ZfbFmt(Peer *);
   ZuPtr<Child> child;
 };
 
-ZfStruct(, (Child, FB), (value, (Deflt<0>), UInt32), (label,, String), (next,, UDT), (peer,, UDT));
+ZfStruct(, (Child, FB),
+  (value,	(Deflt<0>),	UInt32),
+  (label,	,		String),
+  (next,	,		UDT),
+  (peer,	,		UDT));
 ZfStructRender(, Child, Wire, value, (label, FB::ID<"child_text">), next, peer);
 ZfStruct(, (Peer, FB), (child,, UDT));
 ZfStructRender(, Peer, Wire, child);
@@ -183,7 +187,10 @@ static bool payload(const flatctest::Row &row)
     case 1: body = row.body.p<1>() && row.body.p<1>()->value == 99; break;
     case 2: body = row.body.p<2>().x == -37 && row.body.p<2>().axes[2] == 8; break;
     case 3: body = row.body.p<3>().h == UINT64_MAX && row.body.p<3>().l == uint64_t(-789); break;
-    case 4: body = row.body.p<4>().length() == 3 && row.body.p<4>()[1] == 0 && row.body.p<4>()[2] == 255; break;
+    case 4:
+      body = row.body.p<4>().length() == 3 &&
+	row.body.p<4>()[1] == 0 && row.body.p<4>()[2] == 255;
+      break;
   }
   return row.enabled && row.minValue == INT64_MIN && row.maxValue == UINT64_MAX &&
     row.displayName == ZuCSpan{"root\0name", 9} && !row.emptyName &&
@@ -262,7 +269,7 @@ static bool export_(ZuCSpan stem)
   auto bytes = builder.finish(H::template save<ZfFieldFilter::All>(builder, row));
   if (!Zfb::verify<flatctest::Row, Facet>(bytes) || !contract) return false;
   Text name;
-  auto write = [&](ZuCSpan ext, ZuCSpan data) {
+  auto write = [&name, &stem](ZuCSpan ext, ZuCSpan data) {
     name = stem; name << ext;
     return FlatcFixture::write(name, data);
   };
@@ -315,7 +322,8 @@ int main(int argc, char **argv)
   if (argc == 2) ok = export_(argv[1]);
   else if (argc == 3 && ZuCSpan{argv[1]} == "--verify") ok = verify_(argv[2]);
   else if (argc == 3 && ZuCSpan{argv[1]} == "--facet") ok = export_<ZuFacet::Wire>(argv[2]);
-  else if (argc == 3 && ZuCSpan{argv[1]} == "--verify-facet") ok = verify_<ZuFacet::Wire>(argv[2]);
+  else if (argc == 3 && ZuCSpan{argv[1]} == "--verify-facet")
+    ok = verify_<ZuFacet::Wire>(argv[2]);
   parse(1, argv);
   ZuTestMain();
   ZuCheck(ok);

@@ -58,7 +58,8 @@ static void reflection()
   ZuCheck(f.get<R::ZfField(Field, type)>().get<R::ZfField(Type, baseType)>() ==
     R::BaseType::Long);
   ZuCheck(view.get<R::ZfField(Schema, enums)>().length() == 0);
-  ZuCheck(Zfb::As<R::EnumVal>::template Handler<R::EnumVal>::id<R::ZfField(EnumVal, unionType)>() == 3);
+  ZuCheck(Zfb::As<R::EnumVal>::template Handler<R::EnumVal>::
+    id<R::ZfField(EnumVal, unionType)>() == 3);
   ZuCheck(Zfb::As<R::EnumVal>::template Handler<R::EnumVal>::SchemaFields::N == 6);
   ZuCheck(Zfb::As<R::EnumVal>::template Handler<R::EnumVal>::AllFields::N == 5);
 }

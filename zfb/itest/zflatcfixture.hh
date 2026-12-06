@@ -58,7 +58,7 @@ inline Text contract(ZuBSpan bytes)
 	<< list[i].template get<R::ZfField(KeyValue, value)>();
     out << '\n';
   };
-  auto type = [&](auto t) {
+  auto type = [&out, &objects, &enums](auto t) {
     auto base = t.template get<R::ZfField(Type, baseType)>();
     auto elem = t.template get<R::ZfField(Type, element)>();
     auto index = t.template get<R::ZfField(Type, index)>();
@@ -124,10 +124,10 @@ Text metadata()
   Text out;
   out << "fields " << ZuBox<unsigned>{H::SchemaFields::N} << ' '
     << ZuBox<unsigned>{H::AllFields::N} << '\n';
-  ZuUnroll::all<typename H::SchemaFields>([&]<typename F>() {
+  ZuUnroll::all<typename H::SchemaFields>([&out]<typename F>() {
     auto wire = ZuFieldProp::FB::name<F>();
     out << wire << ' ';
-    ZtCase::snakeCamel(wire, [&](ZuCSpan cpp) { out << cpp; });
+    ZtCase::snakeCamel(wire, [&out](ZuCSpan cpp) { out << cpp; });
     out << ' ' << ZuBox<unsigned>{F::Code} << ' '
       << ZuBox<unsigned>{H::template id<F>()} << ' '
       << ZuBox<bool>{ZuFieldActive<F>{}} << '\n';

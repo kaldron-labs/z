@@ -93,19 +93,20 @@ static void cases(const Zi::Path &dir)
 #endif
   auto save = executable(dir, "zfbsave");
   unsigned seq = 0;
-  auto log = [&]() {
+  auto log = [&seq, &cwd]() {
     Text name; name << "child-" << ZuBox<unsigned>{seq++} << ".log";
     return ZiFile::append(cwd, Zi::Path{name});
   };
-  auto path = [&](ZuCSpan name) { return ZiFile::append(cwd, Zi::Path{name}); };
-  auto write = [&](ZuCSpan name, ZuCSpan data) {
+  auto path = [&cwd](ZuCSpan name) { return ZiFile::append(cwd, Zi::Path{name}); };
+  auto write = [&path](ZuCSpan name, ZuCSpan data) {
     return FlatcFixture::write(Text{path(name)}, data);
   };
-  auto read = [&](ZuCSpan name) { return FlatcFixture::read(Text{path(name)}); };
+  auto read = [&path](ZuCSpan name) { return FlatcFixture::read(Text{path(name)}); };
   auto stem = path("original");
   ZuCheckRT(run(save, cwd, log(), stem) == 0);
-  using Variants = ZuStringTL<"", "_alt", "_zuobject", "_zupolymorph", "_zmobject", "_zmpolymorph", "_custom">;
-  ZuUnroll::all<Variants>([&]<typename V>() {
+  using Variants = ZuStringTL<
+    "", "_alt", "_zuobject", "_zupolymorph", "_zmobject", "_zmpolymorph", "_custom">;
+  ZuUnroll::all<Variants>([&dir, &path, &cwd, &log, &stem, &save]<typename V>() {
     Text name{"zfbcheck"}; name << V{}();
     auto check = executable(dir, name);
     Text output{"reverse"}; output << V{}() << ".bin";
@@ -114,7 +115,7 @@ static void cases(const Zi::Path &dir)
     ZuCheckRT(result == 0, log_("checker ", name));
     ZuCheckRT(run(save, cwd, log(), "--verify", reverse) == 0);
     using Alts = ZuStringTL<".point.bin", ".wide.bin", ".bytes.bin", ".none.bin">;
-    ZuUnroll::all<Alts>([&]<typename A>() {
+    ZuUnroll::all<Alts>([&reverse, &save, &cwd, &log]<typename A>() {
       Text output{reverse}; output << A{}();
       ZuCheckRT(run(save, cwd, log(), "--verify", output) == 0);
     });
@@ -142,13 +143,14 @@ static void cases(const Zi::Path &dir)
   ZuCheckRT(run(executable(dir, "zfbcheck_wire"), cwd, log(), facet, reverse) == 0);
   ZuCheckRT(run(save, cwd, log(), "--verify-facet", reverse) == 0);
   using FacetAlts = ZuStringTL<".point.bin", ".wide.bin", ".bytes.bin", ".none.bin">;
-  ZuUnroll::all<FacetAlts>([&]<typename A>() {
+  ZuUnroll::all<FacetAlts>([&reverse, &save, &cwd, &log]<typename A>() {
     Text output{reverse}; output << A{}();
     ZuCheckRT(run(save, cwd, log(), "--verify-facet", output) == 0);
   });
   ZuCheckRT(ZiFile::mkdir(path("sub")) == Zi::OK);
   ZuCheckRT(ZiFile::mkdir(path("out")) == Zi::OK);
-  ZuCheckRT(write("sub/foo.fbs", "// zflatc_source_only_6c4e\nnamespace test; table Row { display_name:string; } root_type test.Row;"));
+  ZuCheckRT(write("sub/foo.fbs", "// zflatc_source_only_6c4e\n"
+    "namespace test; table Row { display_name:string; } root_type test.Row;"));
   ZuCheckRT(run(tool, cwd, log(), "sub/foo.fbs") == 0);
   ZuCheckRT(ZiStat{path("sub/foo.hh")}.exists() && ZiStat{path("sub/foo.cc")}.exists());
   ZuCheckRT(read("sub/foo.hh").find("zflatc_source_only_6c4e") < 0);
@@ -174,7 +176,8 @@ static void cases(const Zi::Path &dir)
   ZuCheckRT(ZiFile::mkdir(path("inc1")) == Zi::OK && ZiFile::mkdir(path("inc2")) == Zi::OK);
   ZuCheckRT(write("inc1/child.fbs", "namespace picks; enum Kind:byte { One = 0 }"));
   ZuCheckRT(write("inc2/child.fbs", "namespace picks; enum Kind:ushort { One = 0 }"));
-  ZuCheckRT(write("include.fbs", "include \"child.fbs\"; namespace picks; table Row { kind:Kind = 0; }"));
+  ZuCheckRT(write("include.fbs",
+    "include \"child.fbs\"; namespace picks; table Row { kind:Kind = 0; }"));
   ZuCheckRT(run(tool, cwd, log(), "-I", "inc1", "-I", "inc2", "include.fbs") == 0);
   ZuCheckRT(read("include.hh").find("int8_t kind") >= 0);
   ZuCheckRT(read("include.hh").find("#include \"child.hh\"") >= 0);

@@ -61,9 +61,9 @@ Schema emission/parsing and borrowed-handle setup remain outside timing.
 The original `verify_reflected` comparison still uses each codec's own BFBS.
 All verification preflights must succeed; two false results are a failure.
 
-[Recorded measurements](codec-history.md) retain their original
-commands and filenames. The benchmark formerly lived in `zf/interop` as
-`zffbiobench`; the codec and pooled I/O implementation now share the Zi module.
+[The archived execution record](../../arc/zfb/000_flatbuffers_codec/plan.md)
+retains the historical commands and filenames. The benchmark formerly lived
+in `zf/interop` as `zffbiobench` before it moved to Zi.
 The move changes no benchmark algorithm or baseline behavior. Regeneration
 through `./zconfig -c -L -d /usr` and the moved target's incremental Clang
 debug build completed without compiler diagnostics.
@@ -91,7 +91,7 @@ of 1.974–2.015 ns versus canonical 2.005–2.042 ns. Wide-load native medians
 are 61.605–62.103 ns versus canonical 71.663–72.507 ns (14–15% faster).
 The former narrow-load deficit is absent. Both save comparisons also favor
 native; all embedded prechecks pass. No separate tests or dependent rebuilds
-were run. See [raw results and settings](../../zfb/interop/evidence/ctor-metadata-release/README.md).
+were run. See the [archived release rerun](../../arc/zfb/000_flatbuffers_codec/plan.md#release-benchmark-rerun-after-constructor-correction).
 This supersedes the audit's initial unmeasured status for the benchmark only.
 
 ## Constructor metadata audit — 2026-10-09
@@ -160,7 +160,7 @@ comparison against the pre-migration implementation confirms:
   under Valgrind with zero errors or lost allocations. Rebuilt PostgreSQL and
   SQLite saga checks also pass all 12 cases each with zero errors or lost
   allocations. Remaining application checks are pending. See
-  [plan.md](../../plan.md) for the evidence and its limits.
+  [the archived checks](../../arc/zfb/000_flatbuffers_codec/plan.md#executed-checks-and-their-limits).
 
 New schema buffers use `Zdb.Schema`; these replace static generated schema
 artifacts and are required to be owned by each table. This source audit alone
@@ -172,10 +172,9 @@ The current Row/Wide harness covers pooled serialization, byte/scalar vectors,
 strings, typed/borrowed/reflected reads, verification and JSON output. The
 telemetry harness adds nested union envelopes and routing copies. These alone
 do not discharge the full plan. Reflected writes, inline/table vectors and
-nested replication have initial matching release measurements in
-[the initial batch](../../zfb/interop/evidence/m2-release-initial), with later
-vector/growth fixes recorded in
-[the focused batches](../../zfb/interop/evidence/m2-release-hotpath).
+nested replication have initial matching release measurements and later
+vector/growth fixes summarized in the
+[archived performance checks](../../arc/zfb/000_flatbuffers_codec/plan.md#remaining-acceptance-work-at-earlier-snapshots-historical).
 Refresh the complete matrix against the final rebuilt state and resolve the
 remaining regressions. Reuse the existing interop fixtures and pooled baseline;
 keep schema construction and field association outside timed operations.
@@ -190,7 +189,7 @@ Canonical inline structs are constructed directly in the downward buffer;
 child offsets retain the original `Zfb::Save::vectorIter` `ZmScratch` policy.
 Native offsets use `ZtScratch`; both use stack storage with heap fallback.
 The mode is built and has release measurements, including the later
-[65536-byte vector comparison](../../zfb/interop/evidence/m2-release-hotpath/vector-padding-snapshot.txt).
+65536-byte vector comparison.
 These results do not close the complete performance matrix or the remaining
 reflected-store-write and replication acceptance gaps.
 
@@ -205,9 +204,9 @@ native values in declaration order. Schema creation and field association
 are outside timing. Both outputs are checked against the opposite reader
 before fresh/reuse samples. Native-value conversion and database scheduling
 are outside this kernel; this is not an end-to-end Zdb store throughput benchmark.
-The initial release measurements are retained as `write-SIZE.csv` and
-`widewrite-SIZE.csv` in the initial batch linked above. Refreshed same-process measurements for the restored current state are recorded
-in [runtime83](../../zdb/interop/evidence/repair2-20261010/runtime83/README.md).
+The initial release batch used `write-SIZE.csv` and `widewrite-SIZE.csv`.
+See [runtime83](../../arc/zfb/000_flatbuffers_codec/plan.md#current-narrowing--runtime83)
+for refreshed same-process measurements.
 They exclude postgres conversion and scheduling and do not close the remaining
 end-to-end store performance discrepancy.
 
@@ -222,12 +221,11 @@ work or encoded size. This applies to byte, inline and table vectors.
 It separates fixed-pool requests from variable-heap requests and includes
 `Bench::run` setup/teardown. The original allocation-only traces omitted unavailable growth/copy counters
 rather than returning misleading zeroes. Narrow/wide 64-byte and vector 65536-byte
-three-iteration traces match canonical/native allocation requests; see
-[scope and raw evidence](../../zfb/interop/evidence/m2-release-hotpath/allocation-review.txt).
+three-iteration traces match canonical/native allocation requests.
 This does not close the full allocation/copy or latency acceptance gates.
 
-The subsequent [growth-copy trace](../../zfb/interop/evidence/m2-release-hotpath/copy-review.txt)
-measures actual memcpy/memmove call-site sizes and capacity-extension entries.
+The subsequent growth-copy trace measures actual memcpy/memmove call-site
+sizes and capacity-extension entries.
 It fails if the retained x86-64 release compiler changes the expected three
 copy sites per growth function. Row/wide 64-byte cases copy zero growth bytes;
 65536-byte vectors copy 294916 bytes in reuse mode and 884748 bytes across
@@ -250,7 +248,7 @@ ZFB_BENCH_POOL=4 taskset -c 6 /tmp/zfb-release-bench 1000000 64 11 wide
 The optional setting affects both codecs and no production defaults. Four
 blocks cover the preflight, active and next fresh owners. Separate traces
 confirm zero empty-pool requests with this setting, compared with every
-request using fallback without it. See [raw results and scope](../../zfb/interop/evidence/m2-release-hotpath/pool-review.txt).
+request using fallback without it.
 Configured-pool fresh medians (canonical/native) are 67.454/63.051 ns for
 narrow rows and 108.984/109.959 ns for wide rows. Default fallback remains
 101.049/105.717 ns and 152.890/165.013 ns respectively. Retain both regimes;
@@ -272,7 +270,7 @@ request counts do not include backing reallocations or arbitrary allocations.
 Use small, near-capacity and oversized payloads to distinguish direct handoff,
 scratch growth/compaction and splitting. Staged is a mechanism control using the
 current native codec, not the matched HEAD baseline. The mode has been compiled and measured in the current release configuration.
-The [recorded comparison](../../zdb/interop/evidence/repair2-20261010/tx69/README.md)
+The [recorded comparison](../../arc/zfb/000_flatbuffers_codec/plan.md#direct-transmit-measurement-after-paired68)
 covers payload64/928/944/4096 with11 alternating rounds. Direct output below the
 aligned emission limit avoids completed-span insertion and improves median round
 time about5–6%; oversized fallback adds one pooled-owner request and is slower

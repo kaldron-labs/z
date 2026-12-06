@@ -59,7 +59,10 @@ static bool preflight(const Hash &hash, const Tree &tree, unsigned n,
 
   if (Zfb::save(native, hash) != Zfb::Error::OK) { std::cerr << "native save\n"; return false; }
   flatbuffers::Verifier verifier{native.data(), native.length()};
-  if (!verifier.VerifyBuffer<maps::IntMap>(nullptr)) { std::cerr << "native canonical verify\n"; return false; }
+  if (!verifier.VerifyBuffer<maps::IntMap>(nullptr)) {
+    std::cerr << "native canonical verify\n";
+    return false;
+  }
   auto entries = flatbuffers::GetRoot<maps::IntMap>(native.data())->entries();
   if (!entries || entries->size() != n) { std::cerr << "native count\n"; return false; }
   for (unsigned i = 0; i < n; ++i) {

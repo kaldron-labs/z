@@ -56,8 +56,10 @@ static bool roundTrip(Fill fill, Check check)
   Text native, wire;
   Zfb::saveSchema<O, ZuFacet::FB>(native);
   Zfb::saveSchema<Wire>(wire);
-  ZuCheckRT(FlatcFixture::contract(ZuBSpan{native}) == FlatcFixture::contract(ZuBSpan{wire}), passed = false);
-  ZuCheckRT((FlatcFixture::metadata<O, ZuFacet::FB>() == FlatcFixture::metadata<Wire>()), passed = false);
+  ZuCheckRT(FlatcFixture::contract(ZuBSpan{native}) == FlatcFixture::contract(ZuBSpan{wire}),
+    passed = false);
+  ZuCheckRT((FlatcFixture::metadata<O, ZuFacet::FB>() == FlatcFixture::metadata<Wire>()),
+    passed = false);
   return passed;
 }
 

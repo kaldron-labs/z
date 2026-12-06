@@ -89,7 +89,7 @@ int main(int argc, char **argv)
   {
     ZuTestRT(generated);
     Text stem{argv[1]}, name;
-    auto read = [&](ZuCSpan ext) {
+    auto read = [&name, &stem](ZuCSpan ext) {
       name = stem; name << ext;
       return FlatcFixture::read(name);
     };
@@ -111,16 +111,20 @@ int main(int argc, char **argv)
     ch.load(*row->child);
     ZuCheckRT(!row->child->next && previous->value == 42, passed = false);
     data.null(); // All generated data must own its storage after materialization.
-    ZuCheckRT(row->enabled && row->minValue == INT64_MIN && row->maxValue == UINT64_MAX, passed = false);
+    ZuCheckRT(row->enabled && row->minValue == INT64_MIN && row->maxValue == UINT64_MAX,
+      passed = false);
     ZuCheckRT((row->displayName == ZuCSpan{"root\0name", 9}), passed = false);
     ZuCheckRT(!row->emptyName, passed = false);
     ZuCheckRT(row->bytes.length() == 3 && row->bytes[2] == 255, passed = false);
-    ZuCheckRT(row->names.length() == 2 && row->names[0] == "one" && !row->names[1], passed = false);
-    ZuCheckRT(row->point.ZFLATC_X == -17 && row->point.axes.length() == 3 && row->point.axes[2] == 8, passed = false);
+    ZuCheckRT(row->names.length() == 2 && row->names[0] == "one" && !row->names[1],
+      passed = false);
+    ZuCheckRT(row->point.ZFLATC_X == -17 &&
+      row->point.axes.length() == 3 && row->point.axes[2] == 8, passed = false);
     ZuCheckRT(row->points.length() == 1 && row->points[0].axes[1] == 4, passed = false);
     ZuCheckRT(row->scalars.i8 == -128 && row->scalars.u64 == UINT64_MAX, passed = false);
     ZuCheckRT(row->scalars.f32 == 0x1p-149f && row->scalars.f64 == 0x1p-1074, passed = false);
-    ZuCheckRT(row->child && row->child->value == 42 && row->child->ZFLATC_LABEL == "child", passed = false);
+    ZuCheckRT(row->child && row->child->value == 42 && row->child->ZFLATC_LABEL == "child",
+      passed = false);
     ZuCheckRT(!row->child->next, passed = false);
     ZuCheckRT(row->child->peer && row->child->peer->child &&
       row->child->peer->child->value == 47 && !row->child->peer->child->peer, passed = false);
@@ -131,18 +135,23 @@ int main(int argc, char **argv)
     ZuCheckRT(row->kind == 1 && row->mode == 3 && row->ZFLATC_SPARE == 105, passed = false);
     ZuCheckRT(row->wide && row->wide->signedValue == -123, passed = false);
     ZuCheckRT(row->wide->unsignedValue == uint128_t(1) << 100, passed = false);
-    ZuCheckRT(row->wide->fixed == ZuFixed{123.25} && row->wide->decimal == ZuDecimal{"456.125"}, passed = false);
+    ZuCheckRT(row->wide->fixed == ZuFixed{123.25} && row->wide->decimal == ZuDecimal{"456.125"},
+      passed = false);
     ZuCheckRT((row->wide->time == ZuTime{123, 456}), passed = false);
     ZuCheckRT(row->wide->values.length() == 2 && row->wide->values[1] == -456, passed = false);
-    ZuCheckRT(row->wide->parts.length() == 2 && row->wide->parts[0].length() == 3 && row->wide->parts[0][1] == 0 && !row->wide->parts[1], passed = false);
-    ZuCheckRT(row->wide->blob.length() == 3 && row->wide->blob[1] == 0 && row->wide->blob[2] == 7, passed = false);
+    ZuCheckRT(row->wide->parts.length() == 2 && row->wide->parts[0].length() == 3 &&
+      row->wide->parts[0][1] == 0 && !row->wide->parts[1], passed = false);
+    ZuCheckRT(row->wide->blob.length() == 3 &&
+      row->wide->blob[1] == 0 && row->wide->blob[2] == 7, passed = false);
     ZuCheckRT(row->wide->bitmap.get(137) && !row->wide->bitmap.get(136), passed = false);
     ZuCheckRT(flatcVecs(*row->wide), passed = false);
     ZuCheckRT(row->wide->ip4 == ZiIP{"192.0.2.37"} &&
       row->wide->ip6 == ZiIP{"2001:db8::19"} && !row->wide->noIP.type(), passed = false);
 #ifdef ZFLATC_REF
-    ZuCheckRT(row->refCount() == 1 && row->child->refCount() == 1 && row->body.p<1>()->refCount() == 1, passed = false);
-    ZuCheckRT(row->child->peer->refCount() == 1 && row->child->peer->child->refCount() == 1, passed = false);
+    ZuCheckRT(row->refCount() == 1 && row->child->refCount() == 1 &&
+      row->body.p<1>()->refCount() == 1, passed = false);
+    ZuCheckRT(row->child->peer->refCount() == 1 && row->child->peer->child->refCount() == 1,
+      passed = false);
 #endif
     ZuCheckRT(flatcFields() == H::SchemaFields::N, passed = false);
     Text bfbs;
@@ -150,7 +159,8 @@ int main(int argc, char **argv)
     ZuCheckRT(FlatcFixture::contract(ZuBSpan{bfbs}) == read(".contract"), passed = false);
     ZuCheckRT((FlatcFixture::metadata<Row, ZuFacet::FB>() == read(".manifest")), passed = false);
     Text original = read(".bfbs");
-    ZuCheckRT(FlatcFixture::contract(ZuBSpan{original}) == FlatcFixture::contract(ZuBSpan{bfbs}), passed = false);
+    ZuCheckRT(FlatcFixture::contract(ZuBSpan{original}) == FlatcFixture::contract(ZuBSpan{bfbs}),
+      passed = false);
     Zfb::Buffer buf;
     constexpr unsigned Align = Zfb::BufferAlign<Row>::N;
     Zfb::ArrayStorage<Align> storage{buf};

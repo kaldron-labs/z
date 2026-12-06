@@ -70,7 +70,8 @@ static void run()
   Scan str{0, "\"plain\" \"a\\\"b\""};
   ZuCheckRT(unquote(str.next()) == "plain");
   ZuCheckRT(unquote(str.next()) == "a\"b");
-  ZuCheckRT(unquote({Tok::String, "a\\n\\x62\\u20AC\\uD83D\\uDE00", {}}) == "a\nb\xe2\x82\xac\xf0\x9f\x98\x80");
+  ZuCheckRT(unquote({Tok::String, "a\\n\\x62\\u20AC\\uD83D\\uDE00", {}}) ==
+    "a\nb\xe2\x82\xac\xf0\x9f\x98\x80");
   ZuCheckRT(badStr("\\x0G"));
   ZuCheckRT(badStr("\\x0x"));
   ZuCheckRT(badStr("\\u0x00"));
@@ -275,7 +276,8 @@ static void emission()
   ZuCheckRT(rh.find("public ::ZmObject") >= 0);
   ZuCheckRT(rh.find("ZfStruct(ZfbAPI, (Row, FB)") >= 0);
   Schema names;
-  parsed(names, "table O0 { e0:[string]; heap:string; base:[uint]; foo_1:int; ip_v4_address:int; }");
+  parsed(names,
+    "table O0 { e0:[string]; heap:string; base:[uint]; foo_1:int; ip_v4_address:int; }");
   auto nh = Emit{names, 0, opts}.header();
   ZuCheckRT(nh.find("namespace Zflatc_::O0") >= 0);
   ZuCheckRT(nh.find("ZuDerive(Base_, (ZtArray<::uint32_t") >= 0);
@@ -290,7 +292,7 @@ static void emission()
   auto countHeader = Emit{counts, 0, plain}.header();
   ZuCheckRT(countHeader.find("refCount") >= 0);
   using Reserved = ZuStringTL<"ref", "deref", "mvref", "ref_count", "with_ref">;
-  ZuUnroll::all<Reserved>([&]<typename N>() {
+  ZuUnroll::all<Reserved>([&opts]<typename N>() {
     Text text{"table Counts { "}; text << N{}() << ":int; }";
     Schema count;
     parsed(count, text);
@@ -306,7 +308,7 @@ static void emission()
   catch (const Failure &) { rejected = true; }
   ZuCheckRT(rejected);
   using BadNames = ZuStringTL<"table Base {}", "union Base {}", "table row { row:int; }">;
-  ZuUnroll::all<BadNames>([&]<typename N>() {
+  ZuUnroll::all<BadNames>([&plain]<typename N>() {
     Schema named;
     parsed(named, N{}());
     bool rejected = false;

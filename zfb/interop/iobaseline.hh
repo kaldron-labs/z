@@ -7,8 +7,8 @@
 // Frozen custom Zfb::IOBuilder baseline, isolated from production.
 // Keep allocation, growth, alignment and ownership behavior unchanged.
 
-#ifndef IOBaseline_HH
-#define IOBaseline_HH
+#ifndef iobaseline_HH
+#define iobaseline_HH
 
 #include <flatbuffers/flatbuffers.h>
 #include <zof/ZmAssert.hh>

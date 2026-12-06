@@ -7,6 +7,14 @@
 #ifndef zflatcvec_HH
 #define zflatcvec_HH
 
+#include <stdint.h>
+
+#include <zof/ZuDateTime.hh>
+#include <zof/ZuDecimal.hh>
+#include <zof/ZuFixed.hh>
+#include <zof/ZuInt.hh>
+#include <zof/ZuTime.hh>
+
 // Canonical scalar/value vector fixtures; string/byte vectors are separate.
 #define FlatcVecs(X) \
   X(int8_t, Int8, i8s, -128) \

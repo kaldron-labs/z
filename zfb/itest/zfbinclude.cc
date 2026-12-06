@@ -71,7 +71,8 @@ int main(int argc, char **argv)
     ZuCheck(loaded->child->e0.length() == 1 && loaded->child->e0[0] == "element", passed = false);
     ZuCheck(loaded->children.length() == 1 && loaded->children[0]->value == 91, passed = false);
     ZuCheck(loaded->body.type() == 2 && loaded->body.p<2>().x == -19, passed = false);
-    ZuCheck(loaded->body.p<2>().axes.length() == 3 && loaded->body.p<2>().axes[2] == 8, passed = false);
+    ZuCheck(loaded->body.p<2>().axes.length() == 3 && loaded->body.p<2>().axes[2] == 8,
+      passed = false);
   }
   return passed ? 0 : 1;
 }

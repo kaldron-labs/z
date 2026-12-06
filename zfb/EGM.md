@@ -10,7 +10,7 @@ FlatBuffers wire support integrated with native framework metadata, explicit ver
 
 ## Interface
 
-The module exports `libZfb.la`, `ZfbLib.hh`, `Zfb.hh`, `ZfbReflect.hh`, and installed `zflatc`. [Build manifest](./src/Makefile.am).
+The module builds the `Zfb` library and installs `ZfbLib.hh`, `Zfb.hh`, `ZfbReflect.hh`, and `zflatc`. [Build manifest](./src/CMakeLists.txt).
 
 ## Invariants
 

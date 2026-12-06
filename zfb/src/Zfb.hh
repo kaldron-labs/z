@@ -795,7 +795,7 @@ public:
 
   template <typename Table, typename Fill>
   void fieldInline(Table &table, unsigned id,
-    unsigned width, unsigned align_, Fill &&fill) {
+    unsigned width, unsigned align_, Fill &&fill /* @z{nr} */) {
     align(align_, width);
     if (auto p = push(width)) {
       ZuFwd<Fill>(fill)(p);
@@ -851,7 +851,9 @@ public:
   // The fill callback writes the reserved region without growing the arena.
   // Scalar/inline vectors need no intermediate initialized container.
   template <typename Fill>
-  unsigned vector(unsigned count, unsigned stride, unsigned align_, Fill &&fill) {
+  unsigned vector(
+    unsigned count, unsigned stride, unsigned align_, Fill &&fill /* @z{nr} */)
+  {
     uint64_t n = uint64_t(count) * stride;
     if (n >= Wire::MaxSize - sizeof(Offset)) {
       fail(Error::Capacity);
@@ -1857,6 +1859,9 @@ private:
   };
   using Ctor = ZuTypeApply<Construct, CtorFields>;
 
+  template <bool ReadOnly>
+  using Writable = ZuIfT<!ReadOnly && !ZuStructRO<O>{}, int>;
+
   template <typename List>
   void apply(O &o) const {
     if constexpr (List::N)
@@ -1866,7 +1871,7 @@ private:
   }
 
 public:
-  template <bool ReadOnly = ZuStructRO<O>{}, typename = ZuIfT<!ReadOnly>,
+  template <bool ReadOnly = false, Writable<ReadOnly> = 0,
     typename ...Args>
   O ctor(Args &&...args) const {
     if constexpr (!InitFields::N)
@@ -1877,23 +1882,23 @@ public:
       return o;
     }
   }
-  template <bool ReadOnly = ZuStructRO<O>{}, typename = ZuIfT<!ReadOnly>,
+  template <bool ReadOnly = false, Writable<ReadOnly> = 0,
     typename ...Args>
   O *alloc(Args &&...args) const {
     auto o = Ctor::alloc(*this, ZuFwd<Args>(args)...);
     apply<InitFields>(*o);
     return o;
   }
-  template <bool ReadOnly = ZuStructRO<O>{}, typename = ZuIfT<!ReadOnly>,
+  template <bool ReadOnly = false, Writable<ReadOnly> = 0,
     typename ...Args>
   void new_(void *ptr, Args &&...args) const {
     Ctor::new_(ptr, *this, ZuFwd<Args>(args)...);
     apply<InitFields>(*static_cast<O *>(ptr));
   }
   template <template <typename> class Filter = ZfFieldFilter::Load,
-    bool ReadOnly = ZuStructRO<O>{}, typename = ZuIfT<!ReadOnly>>
+    bool ReadOnly = false, Writable<ReadOnly> = 0>
   void load(O &o) const { apply<ZuTypeGrep<Filter, AllFields>>(o); }
-  template <bool ReadOnly = ZuStructRO<O>{}, typename = ZuIfT<!ReadOnly>>
+  template <bool ReadOnly = false, Writable<ReadOnly> = 0>
   void update(O &o) const { apply<ZuTypeGrep<ZfFieldFilter::Upd, AllFields>>(o); }
 };
 
@@ -2714,8 +2719,8 @@ using IsBuilder = decltype(IsBuilder_(ZuDeclVal<T *>()));
 // Compose into an existing arena; finishing and ownership stay with the caller.
 template <typename Facet = ZuFacet::FB,
   template <typename> class Filter = ZfFieldFilter::Save,
-  typename B, typename O, typename = ZuIfT<IsBuilder<B>{}>,
-  typename = decltype(As<O>::Kind)>
+  typename B, typename O, ZuIfT<IsBuilder<B>{}, int> = 0,
+  decltype(void(As<O>::Kind), int()) = 0>
 ZuInline auto save(B &builder, const O &o) {
   return As<O>::template Handler<O, Facet>::template save<Filter>(builder, o);
 }
@@ -2755,7 +2760,7 @@ auto handler(const ZuBSpan &bytes) {
 // destination failures remain in S. Failed construction emits no object bytes.
 template <typename Facet = ZuFacet::FB,
   template <typename> class Filter = ZfFieldFilter::Save, typename S, typename O,
-  typename = ZuIfT<!IsBuilder<S>{} && !ZuIsSame<ZuDecay<S>, uint8_t *>{}>>
+  ZuIfT<!IsBuilder<S>{} && !ZuIsSame<ZuDecay<S>, uint8_t *>{}, int> = 0>
 int save(S &stream, const O &o, const char *id = nullptr) {
   ZuAssert(As<ZuUnder<O>>::Kind == Kind::Table);
   constexpr unsigned Align = BufferAlign<O, Facet>::N;

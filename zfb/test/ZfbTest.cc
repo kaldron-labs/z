@@ -592,7 +592,8 @@ static void payload()
     ZfFieldFilter::Del>(projected)));
   builder.clear();
   auto bad = builder.startTable();
-  builder.field<uint32_t>(bad, Zfb::As<Row>::template Handler<Row>::id<ZfField(Row, name)>(), UINT32_MAX, 0);
+  builder.field<uint32_t>(
+    bad, Zfb::As<Row>::template Handler<Row>::id<ZfField(Row, name)>(), UINT32_MAX, 0);
   auto malformed = builder.finish(builder.endTable(bad));
   // Excluded fields still require valid wire data when present.
   ZuCheckRT(!(Zfb::verify<Row, ZuFacet::FB, ZuAlwaysFalse>(malformed)));
@@ -1058,7 +1059,8 @@ static void run()
   builder.clear();
   auto payload = Zfb::save(builder, Record{99});
   auto table = builder.startTable();
-  Zfb::As<Message>::Handler<Message>::template fieldUnion<ZfField(Message, body)>(builder, table, Zfb::UnionOffset<Body>{payload, 1});
+  Zfb::As<Message>::Handler<Message>::template fieldUnion<ZfField(Message, body)>(
+    builder, table, Zfb::UnionOffset<Body>{payload, 1});
   output = builder.finish(builder.endTable(table));
   ZuCheck(!builder.failed() && Zfb::verify<Message>(output));
   ZuCheck(Zfb::view<Message>(output).get<ZfField(Message, body)>().get<1>()
@@ -1072,7 +1074,8 @@ static void run()
 
   builder.clear();
   table = builder.startTable();
-  Zfb::As<Message>::Handler<Message>::template fieldUnion<ZfField(Message, body)>(builder, table, Zfb::UnionOffset<Body>{0, 2});
+  Zfb::As<Message>::Handler<Message>::template fieldUnion<ZfField(Message, body)>(
+    builder, table, Zfb::UnionOffset<Body>{0, 2});
   ZuCheck(builder.error() == Zfb::Error::Union);
 }
 

@@ -627,12 +627,14 @@ using FieldTable = Table<R::Field,
   R::ZfField(Field, name), R::ZfField(Field, type), R::ZfField(Field, id),
   R::ZfField(Field, offset), R::ZfField(Field, defaultInteger),
   R::ZfField(Field, defaultReal), R::ZfField(Field, deprecated),
-  R::ZfField(Field, required), R::ZfField(Field, key), R::ZfField(Field, optional), R::ZfField(Field, padding)>;
+  R::ZfField(Field, required), R::ZfField(Field, key),
+  R::ZfField(Field, optional), R::ZfField(Field, padding)>;
 using AlignedFieldTable = Table<R::Field,
   R::ZfField(Field, name), R::ZfField(Field, type), R::ZfField(Field, id),
   R::ZfField(Field, offset), R::ZfField(Field, defaultInteger),
   R::ZfField(Field, defaultReal), R::ZfField(Field, deprecated),
-  R::ZfField(Field, required), R::ZfField(Field, key), R::ZfField(Field, optional), R::ZfField(Field, padding),
+  R::ZfField(Field, required), R::ZfField(Field, key),
+  R::ZfField(Field, optional), R::ZfField(Field, padding),
   R::ZfField(Field, attributes)>;
 using ObjectTable = Table<R::Object,
   R::ZfField(Object, name), R::ZfField(Object, fields), R::ZfField(Object, isStruct),

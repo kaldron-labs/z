@@ -13,9 +13,9 @@ The build also compiles the `.hpp`/`.cpp` variant and `--ref` variants for
 uses `--export ZfbAPI`; the `ZmPolymorph` variant also uses `--alt`.
 The custom variant uses `--ref ::flatcref::Base` with its component header
 supplied to every translation unit; root variants also check `--ref ::ZuObject`.
-The `Wire` source-facet fixture changes root, child and inline member wire names;
+The `Alt` source-facet fixture changes root, child and inline member wire names;
 `zfbcheck_wire` compares and loads that contract through generated canonical FB
-metadata, and the exporter verifies the reverse payload through `Wire`.
+metadata, and the exporter verifies the reverse payload through `Alt`.
 The fixtures cover every canonical scalar/value vector mapping, bitmap and
 IPv4/IPv6 values, finite mutually recursive table graphs, and repeated loading
 that clears absent pointers. Union payloads cover tables, inline values,
