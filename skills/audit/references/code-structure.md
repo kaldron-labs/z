@@ -33,6 +33,13 @@
   For a heterogeneous literal collection, use a `constexpr` C-string-pointer
   array and convert each element to a span only at its use boundary.
 
+## Nested data members
+
+- Amber Flag: a nested struct or class breaks tabular member alignment.
+  Align the declarator after the inline definition's closing brace with its
+  sibling members. Check that declarator columns shift two spaces right at
+  each nesting level. [Nested data members](../../../docs/style.md#nested-data-members)
+
 ## Multiline declarations
 
 When a function, constructor, or template parameter list wraps, look for

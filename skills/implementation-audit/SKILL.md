@@ -65,3 +65,5 @@ the plan. On native Windows use `scripts/zverify.cmd`.
 
 Review wrapped C++ declarations for logical parameter groups and template
 layout using the [code structure audit reference](../audit/references/code-structure.md#multiline-declarations).
+Check declarator columns across inline struct and class definitions using
+the [nested data member audit](../audit/references/code-structure.md#nested-data-members).

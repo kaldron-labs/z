@@ -110,6 +110,35 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 - Do not let a verbose member type defeat tabular alignment. Give a complex or long member type a short local `using` alias when that keeps the member declaration aligned; place that alias immediately before the data declarations that use it.
 - `*` and `&` go with the member, not the type: `void<TAB>*m_`, not `void *<TAB>m_`.
 
+#### Nested data members
+
+Keep one declarator column for the enclosing type's data members, including
+members before and after inline nested struct or class definitions. When an
+inline definition also declares a member, align the declarator after `}` with
+the other members at that level. Inside the nested body, shift the declarator
+column two spaces right per nesting level, matching the logical indentation.
+Use hard tabs at 8-column stops, then spaces to reach the target column.
+For pointer and reference members, align the leading `*` or `&` in that column.
+
+```cpp
+struct Record {
+  unsigned	version;
+
+  struct Index {
+    int		  *entries;
+    struct Range {
+      unsigned	    first;
+      unsigned	    last;
+    }		  range;
+    unsigned	  count;
+  }		index;
+
+  unsigned	flags;
+};
+```
+
+See [`ClientHello` and `ServerHello`](../ztls/src/engine/ZtlsTLS13.cc#L153-L227).
+
 ### Class and struct shape
 - `struct`s are all-public data: members are not prefixed with `m_` and appear at the top, before constructors and other function members; required local `using` declarations may precede them.
 - Put directly shared, unprefixed data at the top of its composite type before member functions; required local `using` declarations may precede it.

@@ -154,10 +154,12 @@ struct ClientHello {
   uint16_t		legacyVersion;
   const uint8_t		*randomBytes;
   Bytes			legacySessionId;
+
   struct CompressionMethods {
-    const uint8_t	*ids;
-    size_t		count;
-  } compressionMethods;
+    const uint8_t	  *ids;
+    size_t		  count;
+  }			compressionMethods;
+
   uint16_t		selectedVersion;
   Bytes			cipherSuites;
   Bytes			negotiatedGroups;
@@ -166,55 +168,62 @@ struct ClientHello {
   Bytes			serverName;
   AlpnOffers		alpn;
   CompressionOffers	certCompressionAlgos;
+
   struct Cookie {
-    Bytes	all;
-    Bytes	tbs;
-    Bytes	ch1Hash;
-    Bytes	signature;
-    unsigned	sentKeyShare:1;
-  } cookie;
+    Bytes		  all;
+    Bytes		  tbs;
+    Bytes		  ch1Hash;
+    Bytes		  signature;
+    unsigned		  sentKeyShare:1;
+  }			cookie;
+
   struct ServerCertificateTypes {
-    uint8_t	list[ZtlsMaxCertTypes];
-    size_t	count;
-  } serverCertificateTypes;
+    uint8_t		  list[ZtlsMaxCertTypes];
+    size_t		  count;
+  }			serverCertificateTypes;
+
   unsigned		statusRequest:1;
+
   struct TicketRequest {
-    uint8_t	newSessionCount;
-    uint8_t	resumptionCount;
-  } ticketRequest;
+    uint8_t		  newSessionCount;
+    uint8_t		  resumptionCount;
+  }			ticketRequest;
 
   // ECH: payload.data() != nullptr indicates that the extension was received
   struct Ech {
-    uint8_t	type;
-    uint8_t	configId;
-    HpkeSuiteID	cipherSuite;
-    Bytes	enc;
-    Bytes	payload;
-  } ech;
+    uint8_t		  type;
+    uint8_t		  configId;
+    HpkeSuiteID		  cipherSuite;
+    Bytes		  enc;
+    Bytes		  payload;
+  }			ech;
+
   struct Psk {
-    const uint8_t	*hashEnd;
+    const uint8_t	  *hashEnd;
     struct Identities {
-      CliHelloPskIdentity	list[4];
-      size_t			count;
-    } identities;
-    unsigned		keModes;
-    unsigned		earlyDataIndication:1;
-    unsigned		isLastExtension:1;
-  } psk;
+      CliHelloPskIdentity   list[4];
+      size_t		    count;
+    }			  identities;
+    unsigned		  keModes;
+    unsigned		  earlyDataIndication:1;
+    unsigned		  isLastExtension:1;
+  }			psk;
+
   RawExtension		*unknownExtensions;
   size_t		firstExtensionAt;
 };
 
 struct ServerHello {
-  uint8_t	random[Ztls_HelloRandomSize];
-  Bytes		legacySessionId;
-  int		isRetryRequest;
-  Bytes		peerkey;
+  uint8_t		random[Ztls_HelloRandomSize];
+  Bytes			legacySessionId;
+  int			isRetryRequest;
+  Bytes			peerkey;
+
   struct RetryRequest {
-    uint16_t		selectedGroup;
-    Bytes		cookie;
-    const uint8_t	*ech;
-  } retryRequest;
+    uint16_t		  selectedGroup;
+    Bytes		  cookie;
+    const uint8_t	  *ech;
+  }			retryRequest;
 };
 
 struct ScheduleHash {
@@ -233,10 +242,10 @@ friend inline ZuStringT<"Ztls.Engine.Schedule"> ZmHeapID(KeySchedule *);
   ScheduleHashes	hashes;
 };
 
-ZuDerive(
-  CollectedExtensions, (ZtArray<RawExtension, ZtArrayHeapID<"Ztls.Engine.CollectedExtensions">>));
-ZuDerive(
-  DecodedClientHello, (ZtArray<ClientHello, ZtArrayHeapID<"Ztls.Engine.DecodedClientHello">>));
+ZuDerive(CollectedExtensions,
+  (ZtArray<RawExtension, ZtArrayHeapID<"Ztls.Engine.CollectedExtensions">>));
+ZuDerive(DecodedClientHello,
+  (ZtArray<ClientHello, ZtArrayHeapID<"Ztls.Engine.DecodedClientHello">>));
 
 struct ExtensionBitmap {
   uint64_t	bits;

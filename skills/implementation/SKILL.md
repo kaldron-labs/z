@@ -22,6 +22,9 @@ IMPORTANT
   C++ function, constructor, or template declarations. Start a wrapped template
   declaration with `template <` on its own line and close `>` after the final
   parameter group. [Multiline layout](../../docs/style.md#multiline-layout)
+- Carry the data-member declarator column across inline struct and class
+  definitions, shifting it two spaces right per nesting level.
+  [Nested data members](../../docs/style.md#nested-data-members)
 - This is an intentional breaking change: do not retain legacy compatibility
   - propagate API changes to dependent code
 - Re-use existing utilities, implementations, libraries and code modules as needed
