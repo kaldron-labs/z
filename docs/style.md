@@ -52,6 +52,7 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 
 ### Multiline layout
 - Wrap source code at 98 columns, counting hard tabs at tab stops of 8.
+- Exclude the pattern literal in `ZtREGEX` from the column count. The macro stringifies it as written.
 - Prefer existing visual alignment over mechanical fixed-width continuation indents.
 - Split long template parameter lists, inheritance lists, base constructor calls, and function argument lists after natural delimiters.
 - Continue nested template/base/member-initializer expressions one logical level deeper than their containing line.

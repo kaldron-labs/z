@@ -55,13 +55,7 @@ static void transform(void *, ZuSpan<char> &output)
   // GCC can omit the empty ZuArray bases from demangled template values.
   // ZuArray compile-time strings
   // @z{push; disable: escaping_callback_borrow}
-  ZmStatic<ZmCleanup::Platform>([] {
-    return new ZtRegex(
-      R"re(Zu_::Array<char,\s*(\d+)[uUlL]*>)re"
-      R"re({(?:Zu_::Array_<char>{},\s*ZuArrayFn<char,\s*ZuCmp<char>\s*>{},\s*)?)re"
-      R"re(\d+[uUlL]*,\s*(?:ZuElem|Z_)<char>\s*)re"
-      R"re(\[\d+\]({(?:[^{}]++|(?-1))*+})})re");
-  }).sg(
+  ZtREGEX("Zu_::Array<char,\s*(\d+)[uUlL]*>{(?:Zu_::Array_<char>{},\s*ZuArrayFn<char,\s*ZuCmp<char>\s*>{},\s*)?\d+[uUlL]*,\s*(?:ZuElem|Z_)<char>\s*\[\d+\]({(?:[^{}]++|(?-1))*+})}").sg(
     output, []<typename Splice>(ZtRegex::CaptureSpan c, Splice &&splice) {
       ZuBox<unsigned> n(c[2]);
       auto buf = ZtScratch(BufScratch, n.val() + 8);
@@ -75,13 +69,7 @@ static void transform(void *, ZuSpan<char> &output)
 
   // ZuArray compile-time arrays (other than strings)
   // @z{push; disable: escaping_callback_borrow}
-  ZmStatic<ZmCleanup::Platform>([] {
-    return new ZtRegex(
-      R"re(Zu_::Array<(\w+),\s*(\d+)[uUlL]*>)re"
-      R"re({(?:Zu_::Array_<(?1)>{},\s*ZuArrayFn<(?1),\s*ZuCmp<(?1)>\s*>{},\s*)?)re"
-      R"re(\d+[uUlL]*,\s*(?:ZuElem|Z_)<(?1)>\s*)re"
-      R"re(\[\d+\]({(?:[^{}]++|(?-1))*+})})re");
-  }).sg(
+  ZtREGEX("Zu_::Array<(\w+),\s*(\d+)[uUlL]*>{(?:Zu_::Array_<(?1)>{},\s*ZuArrayFn<(?1),\s*ZuCmp<(?1)>\s*>{},\s*)?\d+[uUlL]*,\s*(?:ZuElem|Z_)<(?1)>\s*\[\d+\]({(?:[^{}]++|(?-1))*+})}").sg(
     output, []<typename Splice>(ZtRegex::CaptureSpan c, Splice &&splice) {
       ZuBox<unsigned> n(c[3]);
       auto buf = ZtScratch(BufScratch, n.val() * 8 + 32); // estimated buffer size

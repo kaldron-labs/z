@@ -12,3 +12,5 @@ platform cleanup policy.
 
 The full 48-file Zt scan reported zero findings and zero coverage gaps.
 All 17 Zt unit tests passed.
+
+A follow-up restored the original `ZtREGEX` calls in the demangler. The verifier now excludes the stringified pattern literal from its column count. [ZtDemangle.cc](../../../zt/src/ZtDemangle.cc) · [Source layout](../../../docs/style.md#multiline-layout)

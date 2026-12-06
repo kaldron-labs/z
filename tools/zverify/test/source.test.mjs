@@ -62,6 +62,27 @@ test('filename casing follows the directory role for files with main and build e
   assert.deepEqual(report.errors, [], report.stderr);
 });
 
+test('line width excludes only the ZtREGEX pattern literal', t => {
+  const f = fixture(t);
+  const long = 'x'.repeat(110);
+  f.write('za/src/ZaRegex.cc', [
+    '#define ZtREGEX(pattern_, ...) 0',
+    `int a = ZtREGEX("${long}");`,
+    'int b = ZtREGEX(',
+    `  "${long}");`,
+    `int c = ZtREGEX("${long}", "${long}");`,
+    `// ZtREGEX("${long}")`,
+    `const char *other = "${long}";`,
+    `int d = ZtREGEX(/* pattern */ "${long}");`
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.map(({ rule, location }) => [rule, location.line]), [
+    ['line_width', 5], ['line_width', 6], ['line_width', 7]
+  ], report.stderr);
+  assert.equal(report.findings[0].location.column, 99 + long.length + 2);
+});
+
 test('C++ source and test filenames allow trailing underscores or one lowercase suffix', t => {
   const f = fixture(t);
   const accepted = ['za/src/ZaFP_', 'za/src/ZaTrace__', 'za/src/Za_aton', 'za/test/ZaTrace_print'];

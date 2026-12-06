@@ -29,6 +29,17 @@ export function cppText(text) {
 
 const spelling = 'docs/style.md#casing-and-member-prefixes';
 
+function regexPatterns(text, masked) {
+  const spans = [];
+  const literal = /(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*)*("(?:\\[\s\S]|[^"\\])*")/y;
+  for (const call of masked.matchAll(/\bZtREGEX\s*\(/g)) {
+    literal.lastIndex = call.index + call[0].length;
+    const match = literal.exec(text);
+    if (match) spans.push({ start: literal.lastIndex - match[1].length, end: literal.lastIndex });
+  }
+  return spans;
+}
+
 export function inspectSource(context, path) {
   const source = context.read(path);
   const { text } = source;
@@ -62,11 +73,19 @@ export function inspectSource(context, path) {
   }
 
   if (isHeader(path) && !cInterface) inspectGuard(context, path, source, `${name}_HH`);
+  const patterns = regexPatterns(text, source.cpp.masked);
+  let pattern = 0;
   let offset = 0;
   for (const line of text.split(/(?<=\n)/)) {
     let width = 0;
     let index = 0;
     for (const char of line.replace(/\r?\n$/, '')) {
+      const position = offset + index;
+      while (patterns[pattern]?.end <= position) ++pattern;
+      if (patterns[pattern]?.start <= position) {
+        index += char.length;
+        continue;
+      }
       if (char === '\t') width += 8 - width % 8;
       else if (!/\p{Mark}/u.test(char)) {
         width += /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}\p{Extended_Pictographic}\uFF01-\uFF60]/u.test(char) ? 2 : 1;
