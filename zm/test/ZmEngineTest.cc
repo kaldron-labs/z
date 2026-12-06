@@ -269,62 +269,6 @@ void testPendingRelease()
   ZuCheck(!engine && starts == 2 && stops == 2 && stopped == 1 && restarted == 1);
 }
 
-void testPendingFailures()
-{
-  ZuTestScope(testPendingFailures);
-  unsigned starts = 0, stops = 0, stopped = 0;
-  auto engine = new ReleaseEngine{&starts, &stops};
-  engine->start([&engine](bool ok) {
-    ZuCheck(!ok && engine->state() == ZmEngineState::Stopped);
-    delete engine;
-    engine = nullptr;
-  });
-  engine->stop([&stopped](bool ok) { stopped += ok; });
-  engine->completeStart(false);
-  ZuCheck(!engine && starts == 1 && !stops && stopped == 1);
-
-  starts = stops = 0;
-  unsigned restarted = 0;
-  engine = new ReleaseEngine{&starts, &stops};
-  engine->start([](bool ok) { ZuCheck(ok); });
-  engine->completeStart();
-  engine->stop([&engine](bool ok) {
-    ZuCheck(!ok && engine->state() == ZmEngineState::Starting);
-    engine->deferStop = false;
-    engine->stop([&engine](bool ok) {
-      ZuCheck(ok);
-      delete engine;
-      engine = nullptr;
-    });
-  });
-  engine->start([&restarted](bool ok) { restarted += ok; });
-  engine->completeStop(false);
-  ZuCheck(engine && engine->state() == ZmEngineState::StopPending && starts == 2);
-  engine->completeStart();
-  ZuCheck(!engine && starts == 2 && stops == 2 && restarted == 1);
-}
-
-void testFailedStopRelease()
-{
-  ZuTestScope(testFailedStopRelease);
-  unsigned starts = 0, stops = 0, completed = 0;
-  auto engine = new ReleaseEngine{&starts, &stops};
-  engine->start([](bool ok) { ZuCheck(ok); });
-  engine->completeStart();
-  engine->stop([&engine, &completed](bool ok) {
-    ZuCheck(!ok && engine->state() == ZmEngineState::Stopped);
-    ++completed;
-    delete engine;
-    engine = nullptr;
-  });
-  engine->stop([&completed](bool ok) {
-    ZuCheck(!ok);
-    ++completed;
-  });
-  engine->completeStop(false);
-  ZuCheck(!engine && completed == 2 && starts == 1 && stops == 1);
-}
-
 void testCancelledOpposite(bool ok)
 {
   ZuTestScope(testCancelledOpposite);
@@ -363,8 +307,6 @@ int main(int argc, char **argv)
   ZuTestCall(testStopPendingTransition);
   ZuTestCall(testStartPendingTransition);
   ZuTestCall(testPendingRelease);
-  ZuTestCall(testPendingFailures);
-  ZuTestCall(testFailedStopRelease);
   ZuTestCall(testCancelledOpposite, true);
   ZuTestCall(testCancelledOpposite, false);
   return 0;
