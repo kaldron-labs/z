@@ -26,7 +26,8 @@ namespace ZmThreadPriority {
   ZtEnumMap(ZiAPI, ZmThreadPriority, Map, "RealTime", "High", "Normal", "Low");
 }
 
-ZfStruct(ZiAPI, (ZmThreadParams, Cf),
+using ZiThreadP = ZmThreadParams;
+ZfStruct(ZiAPI, (ZiThreadP, Cf),
   ((stackSize, Fn),	(Mutable, (Range<16384U, INT_MAX>)),		UInt32),
   ((priority, Fn),	(Mutable, (Enum<ZmThreadPriority::Map>)),	Int32),
   ((partition, Fn),	(Mutable),					UInt32),

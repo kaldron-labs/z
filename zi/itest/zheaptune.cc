@@ -26,7 +26,7 @@
 #include <zof/ZfCLI.hh>
 #include <zof/ZiCSV.hh>
 
-#include "ZiTestResidue.hh"
+#include "../test/ZiTestResidue.hh"
 #include "zheaptune.hh"
 
 using namespace ZuTestUtil;
@@ -54,7 +54,7 @@ using Configs = ZtArray<Config, ZtArrayHeapID<"HeapTest.Configs">>;
 bool key(const Config &a, const Config &b) {
   return a.id == b.id && a.partition == b.partition && a.vshift == b.vshift;
 }
-bool key(const Config &a, const Report &b) {
+bool key(const Config &a, const Row &b) {
   return a.id == b.id && a.partition == b.partition && a.vshift == b.vshift;
 }
 
@@ -288,7 +288,7 @@ bool verify(const Case &c, unsigned gen, const Configs &input,
       label << id << ' ' << detail;
       test(value, label);
     };
-    const Report *initial = nullptr;
+    const Row *initial = nullptr;
     for (const auto &s : reports)
       if (!s.phase && sameArena(r, s)) initial = &s;
     const Config *loaded = nullptr, *tuned = nullptr;
@@ -358,7 +358,7 @@ bool verify(const Case &c, unsigned gen, const Configs &input,
     }
     if (r.cacheAllocs || r.heapAllocs) {
       ++activeCount;
-      const Report *csv = nullptr;
+      const Row *csv = nullptr;
       for (const auto &s : telemetry) if (sameArena(r, s)) csv = &s;
       assert_(csv && csv->vshift == r.vshift && csv->cacheSize == r.cacheSize &&
 	csv->cacheAllocs == r.cacheAllocs && csv->heapAllocs == r.heapAllocs &&
@@ -452,12 +452,12 @@ void runCase_(const Zi::Path &exe, const Case &c, const Zi::Path &root) {
     name.null(); name << c.name << " complete five-column tuning CSV";
     if (!check(parse<Config>(config, output, true), name)) return;
     name.null(); name << c.name << " complete snapshot CSV";
-    if (!check(parse<Report>(report, reports), name)) return;
+    if (!check(parse<Row>(report, reports), name)) return;
     Zi::Path tel;
     tel << report << ".heap.csv";
     Reports allTelemetry;
     name.null(); name << c.name << " complete heap telemetry CSV";
-    if (!check(parse<Report>(tel, allTelemetry), name)) return;
+    if (!check(parse<Row>(tel, allTelemetry), name)) return;
     for (auto &r : allTelemetry) if (workload(r.id)) telemetry.push(ZuMv(r));
     if (!verify(c, g, input, output, reports, telemetry, dir)) return;
   }

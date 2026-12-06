@@ -145,6 +145,8 @@ int ZiIP::resolve_(Zi::Hostname host, ZeError *e)
   if (parse(*this, text)) return Zi::OK;
 
   ZeError error;
+  // ZmBlock waits for the resolver completion while the result storage is live.
+  // @z{push; disable: escaping_callback_borrow}
   bool ok = ZmBlock<bool>{}([this, host = ZuMv(host), &error](auto wake) mutable {
     ZiResolver::resolve(ZuMv(host),
       ZiResolver_::ResolveFn{[this, &error, wake](auto result) mutable {
@@ -160,6 +162,7 @@ int ZiIP::resolve_(Zi::Hostname host, ZeError *e)
 	return false;
       }});
   });
+  // @z{pop}
   if (ok) return Zi::OK;
   if (e) *e = error;
   return Zi::IOError;
@@ -169,6 +172,8 @@ ZiIP::Hostname ZiIP::name(ZeError *e)
 {
   Hostname name;
   ZeError error;
+  // ZmBlock waits for the resolver completion while the result storage is live.
+  // @z{push; disable: escaping_callback_borrow}
   bool ok = ZmBlock<bool>{}([this, &name, &error](auto wake) {
     ZiResolver::name(*this,
       ZiResolver_::NameFn{[&name, &error, wake](auto result) mutable {
@@ -181,6 +186,7 @@ ZiIP::Hostname ZiIP::name(ZeError *e)
 	wake(true);
       }});
   });
+  // @z{pop}
   if (ok) return name;
   if (e) *e = error;
   return {};

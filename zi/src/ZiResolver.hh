@@ -139,32 +139,23 @@ extern "C" {
     void *, int, int, unsigned char *, int);
 }
 
-class Query_ : public ZmPolymorph {
-friend class Main;
-friend void ZiResolver_AQueryCB(void *, int, int, struct hostent *);
-friend void ZiResolver_AAAAQueryCB(void *, int, int, struct hostent *);
-friend void ZiResolver_NameCB(void *, int, int, char *, char *);
-friend void ZiResolver_QueryCB(void *, int, int, unsigned char *, int);
-
-public:
-  bool cancelled() const { return m_cancelled.load_(); }
-
-  void cancel() { m_cancelled.store_(1); }
+struct Query_ : public ZmPolymorph {
   Host			host;
   Zi::Name		name;
   ZiSockAddr		addr;
   ResolveFn		resolveFn;
   NameFn		nameFn;
   QueryFn		queryFn;
-  uint16_t		type = 0;
-  uint16_t		class_ = 0;
+  ZmAtomic<unsigned>	cancelFlag = 0;
   unsigned		pending = 0;
   unsigned		emitted = 0;
   int			status = ARES_ENOTFOUND;
+  uint16_t		type = 0;
+  uint16_t		class_ = 0;
   bool			stopped = false;
 
-private:
-  ZmAtomic<unsigned>	m_cancelled = 0;
+  bool cancelled() const { return cancelFlag.load_(); }
+  void cancel() { cancelFlag.store_(1); }
 };
 ZmListDerive(QueryList, Query_,
   ZmListNode<Query_,

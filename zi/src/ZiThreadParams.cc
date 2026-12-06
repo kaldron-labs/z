@@ -8,5 +8,5 @@
 
 ZtEnumImplNS(ZmThreadPriority);
 
-ZfStructImpl(ZmThreadParams);
-ZfStructImpl(ZmThreadParams, Cf);
+ZfStructImpl(ZiThreadP);
+ZfStructImpl(ZiThreadP, Cf);

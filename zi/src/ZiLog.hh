@@ -139,7 +139,8 @@ struct ZiSinkEvent {
   const ZeEventInfo	&info;
 };
 
-ZfStruct(ZiAPI, ZiSinkEvent,
+using ZiLogRow = ZiSinkEvent;
+ZfStruct(ZiAPI, ZiLogRow,
   ((time,      AliasRd, info.time),,		Time),
   ((tid,       AliasRd, info.tid),,		UInt32),
   ((severity,  AliasRd, info.severity),,	Int8),
@@ -216,10 +217,11 @@ class ZiAPI ZiLog {
   ZuDerive(Ring, (ZmRing<ZmRingMW<true>>));
   using Fn = ZmRingFn<ZiLog *>;
   ZmQueueDerive(Queue_, Fn, ZmQueueHeapID<"ZiLog.Queue">);
-  struct Queue : public Queue_ {
+  class Queue : public Queue_ {
     using Lock = ZmPLock;
     using Guard = ZmGuard<Lock>;
 
+  public:
     void push(Fn fn) {
       Guard guard(m_lock);
       Queue_::push(ZuMv(fn));
@@ -233,6 +235,7 @@ class ZiAPI ZiLog {
       return Queue_::shift();
     }
 
+  private:
     Lock	m_lock;
   };
 
@@ -370,7 +373,7 @@ inline void ZiLogEvent(ZeEvent<L> e) {
 }
 
 template <typename L,
-  typename = ZuIfT<ZeEventCanPrint<L, false>{} || ZeEventCanPrint<L, true>{}>>
+  ZuIfT<ZeEventCanPrint<L, false>{} || ZeEventCanPrint<L, true>{}, int> = 0>
 inline void ZiLogBT(ZeEvent<L> event_) {
   ZmBackTrace bt{1};
   if constexpr (ZeEventCanPrint<L, false>{}) {

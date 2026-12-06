@@ -201,12 +201,12 @@ private:
   template <typename U, typename R = void>
   using MatchPBuffer = ZuIfT<ZuPrint<U>::Buffer, R>;
 
-  template <typename P, typename = MatchPDelegate<P>>
+  template <typename P, MatchPDelegate<P, int> = 0>
   void append(P &&p) {
     if (ZuUnlikely(m_failed)) return;
     ZuPrint<P>::print(*this, ZuFwd<P>(p));
   }
-  template <typename P, typename = MatchPBuffer<P>>
+  template <typename P, MatchPBuffer<P, int> = 0>
   void append(const P &p) {
     if (ZuUnlikely(m_failed)) return;
     unsigned length_ = ZuPrint<P>::length(p);
@@ -251,15 +251,15 @@ public:
     append(buf.data(), buf.length());
     return *this;
   }
-  template <typename C, typename = MatchChar<C>>
+  template <typename C, MatchChar<C, int> = 0>
   TxStream & operator <<(C c) {
     return *this << ZuSpan{&c, 1};
   }
 
   template <typename R,
-    typename = ZuIfT<
+    ZuIfT<
       (ZuTraits<R>::IsPrimitive && ZuTraits<R>::IsReal && !ZuEquiv<R, char>{}) ||
-      (ZuPrint<R>::OK && !ZuPrint<R>::String)>>
+      (ZuPrint<R>::OK && !ZuPrint<R>::String), int> = 0>
   TxStream & operator <<(const R &r) {
     if constexpr (ZuTraits<R>::IsPrimitive && ZuTraits<R>::IsReal && !ZuEquiv<R, char>{}) {
       append(ZuBoxed(r));

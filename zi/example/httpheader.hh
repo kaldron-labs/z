@@ -4,6 +4,9 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#ifndef httpheader_HH
+#define httpheader_HH
+
 // a HTTP header ends with two CR/LFs
 bool httpHeaderEnd(void *ptr, unsigned offset, unsigned length) {
   auto data = static_cast<const char *>(ptr);
@@ -21,3 +24,5 @@ bool httpHeaderEnd(void *ptr, unsigned offset, unsigned length) {
   }
   return false;
 }
+
+#endif /* httpheader_HH */

@@ -193,8 +193,11 @@ public:
       ZiLOG(Error, "zimxclient", ([ip = m_ip, port = m_port](auto &out) {
 	out << "connect to " << ip << ':' << ZuBoxed(port) << " failed, retrying...";
       }));
+      // The main thread stops the multiplexer before releasing the application.
+      // @z{push; disable: escaping_callback_borrow}
       add(&m_reconnTimer, Zm::now(m_reconnInterval), ZmScheduler::Update,
 	  [this](auto &&arm) { return arm([this]() { connect(); }); });
+      // @z{pop}
     } else if (++m_nDisconnects >= m_nConnections) {
       ZiLOG(Error, "zimxclient", ([](auto &out) { out << "connect failed"; }));
       Global::post();

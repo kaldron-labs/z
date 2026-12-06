@@ -68,7 +68,7 @@ struct Queue {
 struct QueueMgr {
   using AllFn = ZmFn<void(Queue *), AllFnHeapID>;
 
-  virtual unsigned allQueues(AllFn) const = 0;
+  virtual unsigned allQueues(AllFn fn /* @z{nr} */) const = 0;
 };
 
 } // Ztc

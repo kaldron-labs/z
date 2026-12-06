@@ -12,7 +12,7 @@
 
 #ifdef linux
 extern "C" {
-  extern char *program_invocation_short_name;
+  extern char *program_invocation_short_name; // @z{suppress: identifier_length}
 }
 #endif
 

@@ -56,11 +56,13 @@ struct State {
     Names		  shmBases;
     unsigned		  counter = 0;
     int			  phase = Uninit;
+
+  static State &instance() { return *ZmSingleton<State>::instance(); }
 };
 
 static State &state_()
 {
-  return *ZmSingleton<State>::instance();
+  return State::instance();
 }
 
 static bool separator_(char c)

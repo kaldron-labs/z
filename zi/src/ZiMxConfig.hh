@@ -24,7 +24,8 @@ ZfStruct(ZiAPI, (ZiCxnOptions, Cf),
     (Mutable, (Flags<ZiCxnFlags::Map>)),	UInt32),
   ((ttl, Fn),	(Mutable, (Range<0U, 255>)),	UInt32));
 
-ZfStruct(ZiAPI, (ZmSchedTParams, Cf),
+using ZiSchedTP = ZmSchedTParams;
+ZfStruct(ZiAPI, (ZiSchedTP, Cf),
   ((isolated, Fn),	(Mutable),					Bool),
   ((name, Fn),		(Mutable),					String),
   ((stackSize, Fn),	(Mutable, (Range<0U, INT_MAX>)),		UInt32),
@@ -33,7 +34,8 @@ ZfStruct(ZiAPI, (ZmSchedTParams, Cf),
   ((cpuset, Fn),	(Mutable),					String),
   ((detached, Fn),	(Mutable),					Bool));
 
-ZfStruct(ZiAPI, (ZmSchedParams, Cf),
+using ZiSchedP = ZmSchedParams;
+ZfStruct(ZiAPI, (ZiSchedP, Cf),
   ((nThreads, Fn),	(Mutable, (Range<1U, 1024U>)),			UInt32),
   ((stackSize, Fn),	(Mutable, (Range<16384U, INT_MAX>)),		UInt32),
   ((priority, Fn),	(Mutable, (Enum<ZmThreadPriority::Map>)),	Int32),
@@ -45,7 +47,8 @@ ZfStruct(ZiAPI, (ZmSchedParams, Cf),
   ((timeout, Fn),	(Mutable, (Range<0U, 3600U>)),			UInt32),
 );
 
-ZfStruct(ZiAPI, (ZiMxParams, Cf),
+using ZiMxP = ZiMxParams;
+ZfStruct(ZiAPI, (ZiMxP, Cf),
   ((rxThread, AliasFn, rxThreadID, rxThread), (Mutable),	String),
   ((txThread, AliasFn, txThreadID, txThread), (Mutable),	String),
 #ifdef ZiMultiplex_EPoll

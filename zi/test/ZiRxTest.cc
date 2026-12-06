@@ -392,6 +392,8 @@ struct CxnHarness : ZiConnection, ZiRx<CxnHarness, 64> {
   }
 };
 
+// ZmBlock waits for the Rx callback before the fixture state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testConnectionFrames(bool stubs, bool synchronous, bool udp)
 {
   ZuTestScopeRT(testConnectionFrames);
@@ -527,6 +529,7 @@ void testConnectionFrames(bool stubs, bool synchronous, bool udp)
   ZuCheckRT(net.attached == net.retired && !RxBuf::alive);
   ZuCheckRT(mx.stop());
 }
+// @z{pop}
 
 } // ZiRxTest_
 

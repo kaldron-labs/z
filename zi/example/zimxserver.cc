@@ -208,8 +208,11 @@ public:
       ZiLOG(Error, "zimxserver", ([ip = m_ip, port = m_port](auto &out) {
 	out << "bind to " << ip << ':' << ZuBoxed(port) << " failed, retrying...";
       }));
+      // The main thread stops the multiplexer before releasing the application.
+      // @z{push; disable: escaping_callback_borrow}
       add(&m_reconnTimer, Zm::now(m_reconnInterval), ZmScheduler::Update,
 	  [this](auto &&arm) { return arm([this]() { listen(); }); });
+      // @z{pop}
     } else {
       ZiLOG(Error, "zimxserver", ([](auto &out) { out << "listen failed"; }));
       Global::post();

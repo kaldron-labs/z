@@ -59,6 +59,8 @@ public:
   ZuOpBool
 
 private:
+  explicit ZiStat(Zi::Handle);
+
 #ifndef _WIN32
   bool init_() const;
 #else

@@ -40,7 +40,7 @@ struct ParamData : public ZmRing_::ParamData {
   ParamData(ParamData &&) = default;
   template <
     typename Arg0, typename ...Args,
-    typename = ZuIsNot<Arg0, ZmRing_::ParamData>,
+    ZuIsNot<Arg0, ZmRing_::ParamData, int> = 0,
     decltype(Base(ZuDeclVal<Args &&>()...), int()) = 0>
   ParamData(Arg0 &&arg0, Args &&...args) :
       Base(ZuFwd<Args>(args)...), name{ZuFwd<Arg0>(arg0)} { }
@@ -60,7 +60,7 @@ public:
   Params_(Params_ &&) = default;
   template <
     typename Arg0, typename ...Args,
-    typename = ZuIsNot<Arg0, ZmRing_::ParamData>,
+    ZuIsNot<Arg0, ZmRing_::ParamData, int> = 0,
     decltype(Base(ZuDeclVal<Arg0 &&>(), ZuDeclVal<Args &&>()...), int()) = 0>
   Params_(Arg0 &&arg0, Args &&...args) :
       Base(ZuFwd<Arg0>(arg0), ZuFwd<Args>(args)...) { }
@@ -94,7 +94,7 @@ public:
   Params(Params &&) = default;
   template <
     typename Arg0, typename ...Args,
-    typename = ZuIsNot<Arg0, ZmRing_::ParamData>,
+    ZuIsNot<Arg0, ZmRing_::ParamData, int> = 0,
     decltype(Base(ZuDeclVal<Arg0 &&>(), ZuDeclVal<Args &&>()...), int()) = 0>
   Params(Arg0 &&arg0, Args &&...args) :
       Base(ZuFwd<Arg0>(arg0), ZuFwd<Args>(args)...) { }

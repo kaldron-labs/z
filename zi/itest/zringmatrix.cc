@@ -26,7 +26,7 @@
 #include <zof/ZtString.hh>
 
 #include <zof/ZiFile.hh>
-#include "ZiTestResidue.hh"
+#include "../test/ZiTestResidue.hh"
 
 using namespace ZuTestUtil;
 

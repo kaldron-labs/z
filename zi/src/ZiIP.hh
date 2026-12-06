@@ -81,7 +81,7 @@ public:
     ZeError e;
     if (resolve(ZuFwd<S>(s), &e) != Zi::OK) throw e;
   }
-  template <typename S, typename = ZuMatchString<S &&>>
+  template <typename S, ZuMatchString<S &&, int> = 0>
   ZiIP &operator =(S &&s) {
 #ifdef __GNUC__
 #pragma GCC diagnostic push
@@ -263,7 +263,7 @@ public:
   // non-blocking numeric parse over a non-NUL-terminated span
   static bool parse(ZiIP &, ZuCSpan);
 
-  template <typename S, typename = ZuMatchString<S &&>>
+  template <typename S, ZuMatchString<S &&, int> = 0>
   int resolve(S &&s, ZeError *e = 0) {
     // blocks after numeric parsing; do not call from ZiResolver callbacks
     Zi::Hostname host{ZuFwd<S>(s)};

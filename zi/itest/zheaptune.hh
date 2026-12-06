@@ -15,11 +15,11 @@ namespace HeapTest {
 
 inline constexpr char header[] = "id,partition,vshift,cacheSize,cpuset\n";
 
-struct Report : public Ztc::HeapTelemetry {
+struct Row : public Ztc::HeapTelemetry {
   uint8_t phase = 0;
 };
 
-ZfStruct(, Report,
+ZfStruct(, Row,
   (phase,,			UInt8),
   (id,,				String),
   (size,,			UInt32),
@@ -38,14 +38,14 @@ ZfStruct(, Report,
   (globalHeapFrees,,		UInt64),
   (globalHeapMax,,		UInt64));
 
-using Reports = ZtArray<Report, ZtArrayHeapID<"HeapTest.Reports">>;
+using Reports = ZtArray<Row, ZtArrayHeapID<"HeapTest.Reports">>;
 
 inline bool workload(ZuID id) {
   ZuCSpan s{id};
   return s.length() >= 3 && s[0] == 'H' && s[1] == 'T' && s[2] == '.';
 }
 
-inline bool sameArena(const Report &a, const Report &b) {
+inline bool sameArena(const Row &a, const Row &b) {
   return a.id == b.id && a.partition == b.partition && a.size == b.size &&
     a.alignment == b.alignment && a.sharded == b.sharded;
 }

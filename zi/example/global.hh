@@ -4,6 +4,9 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#ifndef global_HH
+#define global_HH
+
 #include <zof/ZmAtomic.hh>
 #include <zof/ZmGuard.hh>
 #include <zof/ZmPLock.hh>
@@ -51,3 +54,5 @@ private:
   uint64_t		m_sendRequests;
   uint64_t		m_sendBytes;
 };
+
+#endif /* global_HH */

@@ -39,7 +39,7 @@
 #include <zof/ZiEventLoop.hh>
 #include <zof/ZiLog.hh>
 
-#include "ZiTestResidue.hh"
+#include "../test/ZiTestResidue.hh"
 
 using namespace ZuTestUtil;
 
@@ -141,6 +141,8 @@ static Zi::Path capture_(const char *mode)
 }
 
 #ifndef _WIN32
+// The child-monitor scheduler is drained before the callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 static int waitChild_(pid_t pid)
 {
   enum { ChildTimeout = 1 }; // fixture child should exit promptly
@@ -192,6 +194,7 @@ static int waitChild_(pid_t pid)
   if (!drained || !WIFEXITED(status)) return 128;
   return WEXITSTATUS(status);
 }
+// @z{pop}
 
 static int run_(const char *self, const char *mode)
 {

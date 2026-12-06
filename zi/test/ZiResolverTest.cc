@@ -208,6 +208,8 @@ private:
   ZmAtomic<unsigned>	m_aaaa = 0;
 };
 
+// The test drains or finalizes the resolver before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testLifecycle()
 {
   ZuTestScope(testLifecycle);
@@ -253,7 +255,10 @@ void testLifecycle()
   ZiResolver::final();
   ZuCheck(!ZiResolver::instance()->initialized());
 }
+// @z{pop}
 
+// The test drains or finalizes the resolver before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testRestart()
 {
   ZuTestScopeRT(testRestart);
@@ -285,7 +290,10 @@ void testRestart()
   ZuCheckRT(dns.a() >= 3 && !dns.aaaa());
   ZiResolver::final();
 }
+// @z{pop}
 
+// The test drains or finalizes the resolver before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testLazyNumericResolve()
 {
   ZuTestScope(testLazyNumericResolve);
@@ -310,7 +318,10 @@ void testLazyNumericResolve()
   ZiResolver::stop();
   ZiResolver::final();
 }
+// @z{pop}
 
+// The test drains or finalizes the resolver before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testIPv6NumericResolve()
 {
   ZuTestScope(testIPv6NumericResolve);
@@ -340,7 +351,10 @@ void testIPv6NumericResolve()
   ZiResolver::stop();
   ZiResolver::final();
 }
+// @z{pop}
 
+// The test drains or finalizes the resolver before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testIPv4OnlyResolve()
 {
   ZuTestScope(testIPv4OnlyResolve);
@@ -371,7 +385,10 @@ void testIPv4OnlyResolve()
   ZiResolver::stop();
   ZiResolver::final();
 }
+// @z{pop}
 
+// The test drains or finalizes the resolver before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testIPv6EnabledResolve()
 {
   ZuTestScope(testIPv6EnabledResolve);
@@ -420,6 +437,7 @@ void testIPv6EnabledResolve()
   ZiResolver::stop();
   ZiResolver::final();
 }
+// @z{pop}
 
 void testZiIPBlockingNumeric()
 {
@@ -436,6 +454,8 @@ void testZiIPBlockingNumeric()
   ZuCheck(ip_.type() == ZiIPType::V6);
 }
 
+// The test drains or finalizes the resolver before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testReverseLookup()
 {
   ZuTestScope(testReverseLookup);
@@ -483,7 +503,10 @@ void testReverseLookup()
   ZiResolver::stop();
   ZiResolver::final();
 }
+// @z{pop}
 
+// The test drains or finalizes the resolver before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testAsyncStart()
 {
   ZuTestScope(testAsyncStart);
@@ -509,7 +532,10 @@ void testAsyncStart()
   ZiResolver::stop();
   ZiResolver::final();
 }
+// @z{pop}
 
+// The test drains or finalizes the resolver before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testStartReentry()
 {
   ZuTestScope(testStartReentry);
@@ -533,7 +559,10 @@ void testStartReentry()
   ZuCheck(!failed.load_());
   ZiResolver::final();
 }
+// @z{pop}
 
+// The test drains or finalizes the resolver before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testStopDuringStart()
 {
   ZuTestScope(testStopDuringStart);
@@ -551,7 +580,10 @@ void testStopDuringStart()
   ZuCheck(!failed.load_() && !ZiResolver::instance()->running());
   ZiResolver::final();
 }
+// @z{pop}
 
+// The test drains or finalizes the resolver before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testFinalCallbacks()
 {
   ZuTestScope(testFinalCallbacks);
@@ -577,7 +609,10 @@ void testFinalCallbacks()
   ZuCheck(ZiResolver::stop());
   ZiResolver::final();
 }
+// @z{pop}
 
+// The test drains or finalizes the resolver before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testFinalJoin()
 {
   ZuTestScopeRT(testFinalJoin);
@@ -607,7 +642,10 @@ void testFinalJoin()
   ZuCheckRT(joined && waitFor(finalized));
   ZuCheckRT(!failed.load_() && !ZiResolver::instance()->initialized());
 }
+// @z{pop}
 
+// The test drains or finalizes the resolver before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testAsyncStop()
 {
   ZuTestScope(testAsyncStop);
@@ -650,7 +688,10 @@ void testAsyncStop()
   ZuCheck(ZiResolver::stop());
   ZiResolver::final();
 }
+// @z{pop}
 
+// The test drains or finalizes the resolver before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testNoCallbackAfterStop()
 {
   ZuTestScope(testNoCallbackAfterStop);
@@ -679,7 +720,10 @@ void testNoCallbackAfterStop()
   ZuCheck(callbacks.load_() == n);
   ZiResolver::final();
 }
+// @z{pop}
 
+// The test drains or finalizes the resolver before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testCancel()
 {
   ZuTestScope(testCancel);
@@ -705,12 +749,15 @@ void testCancel()
   ZuCheck(!callbacks.load_());
   ZiResolver::final();
 }
+// @z{pop}
 
 // GCC loses the active union alternative across the type-erased TXT callback.
 #if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 15
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #endif
+// The test drains or finalizes the resolver before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testTXTParse()
 {
   ZuTestScope(testTXTParse);
@@ -765,6 +812,7 @@ void testTXTParse()
   ZiResolver::stop();
   ZiResolver::final();
 }
+// @z{pop}
 
 
 #if defined(__GNUC__) && !defined(__clang__) && __GNUC__ >= 15

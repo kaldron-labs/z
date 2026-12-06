@@ -112,10 +112,13 @@ public:
   {
 	    if (transient && m_listenPort && m_retries < 3) {
 	      ++m_retries;
+	      // The multiplexer is stopped before the fixture is destroyed.
+	      // @z{push; disable: escaping_callback_borrow}
 	      add(&m_retryTimer, Zm::now(1), ZmScheduler::Update,
 		  [this](auto &&arm) {
 		    return arm([this]() { connectLoopback(); });
 		  });
+	      // @z{pop}
 	      return;
 	    }
     m_failKind = 1;
@@ -879,6 +882,8 @@ private:
   unsigned	m_disconnected = 0;
 };
 
+// The test drains the multiplexer before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 static void testStopAndRestart()
 {
   ZuTestScopeRT(testStopAndRestart);
@@ -914,6 +919,7 @@ static void testStopAndRestart()
     ZuCheckRT(outgoing && outgoing->disconnects() == 1 && !outgoing->up());
   }
 }
+// @z{pop}
 
 struct MxWatchState {
   ZiMultiplex	*mx = nullptr;
@@ -921,6 +927,8 @@ struct MxWatchState {
   unsigned	rootDels = 0;
 };
 
+// The watcher is removed before its local state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 static void testMxWatch()
 {
   ZuTestScope(testMxWatch);
@@ -945,22 +953,26 @@ static void testMxWatch()
   Ztc::MxMgr::unwatch();
   ZuCheck(state.rootDels == 1);
 }
+// @z{pop}
 
 #ifdef linux
 // Exercise the native nonblocking send with the receiver held idle. A Tx
 // fence after setup observes the cursor once sendmsg has returned EAGAIN.
 struct DrainCxn : public ZiConnection {
-  DrainCxn(ZiMultiplex *mx, const ZiCxnInfo &info) : ZiConnection{mx, info} { }
   ZmSemaphore up, down;
   unsigned accepted = 0, callbacks = 0, errors = 0, teardowns = 0;
   bool ordered = true, replaced = false;
   ZmRef<ZiIOBuf> extra;
+
+  DrainCxn(ZiMultiplex *mx, const ZiCxnInfo &info) : ZiConnection{mx, info} { }
   void connected(ZiRxContext &io) override {
     io.init(ZiRxFn{[](ZiRxContext &) { return true; }}, info().rxAllocator->allocBuf());
     up.post();
   }
   void disconnected(bool) override { ++teardowns; down.post(); }
 
+  // The replacement callbacks belong to this connection and are cleared by complete().
+  // @z{push; disable: escaping_callback_borrow}
   bool sent(ZiTxContext &io) {
     ++callbacks;
     if (io.length < 0) { ++errors; io.close(); return true; }
@@ -977,8 +989,11 @@ struct DrainCxn : public ZiConnection {
     io.complete();
     return true;
   }
+  // @z{pop}
 };
 
+// The test drains the multiplexer before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 static void testNativeDrain()
 {
   ZuTestScopeRT(testNativeDrain);
@@ -1069,6 +1084,7 @@ static void testNativeDrain()
     ZuCheckRT(cxn->errors == unsigned(mode == Error));
   }
 }
+// @z{pop}
 
 static void testNativeStartFailure()
 {
@@ -1115,6 +1131,8 @@ static void testNativeStartFailure()
 }
 #endif
 
+// The test drains the multiplexer before its callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 static void testWakeBurst()
 {
   ZuTestScope(testWakeBurst);
@@ -1132,6 +1150,7 @@ static void testWakeBurst()
   ZuCheck(mx.stop());
   ZuCheck(completed == count);
 }
+// @z{pop}
 
 #undef CheckTcpLoopback
 

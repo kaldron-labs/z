@@ -134,6 +134,8 @@ public:
   App() = default;
   ~App() { ZmAssert_(!m_threads.length()); }
 
+  static App *instance() { return ZmSingleton<App>::instance(); }
+
   const Thread *thread(unsigned i) const { return m_threads[i]; }
   Thread *thread(unsigned i) { return m_threads[i]; }
 
@@ -210,8 +212,11 @@ bool App<Ring, Msg>::start(unsigned nThreads, ZiRingParams params)
   if (m_ring.open(0) != OK) return false;
   m_ring.reset();
   m_threads.length(nThreads);
+  // The ring test creates a separate worker for each requested thread.
+  // @z{push; disable: allocation_in_loop}
   for (unsigned i = 0; i < nThreads; i++)
     (m_threads[i] = new Thread(this, i))->start();
+  // @z{pop}
   return true;
 }
 
@@ -453,7 +458,7 @@ struct Test {
   using Work = ::Work<Ring, Msg>;
 
   static App *app() {
-    return ZmSingleton<App>::instance();
+    return App::instance();
   }
 
   static int synchronous(int tid, Work *work) {

@@ -18,7 +18,8 @@
 #include <zof/ZfCf.hh>
 #include <zof/ZiCSV.hh>
 
-ZfStruct(ZiAPI, (ZmStackParams, Cf),
+using ZiStackP = ZmStackParams;
+ZfStruct(ZiAPI, (ZiStackP, Cf),
   ((initial, Fn),	(Mutable, (Range<2U, 28U>)),		UInt32),
   ((maxFrag, Fn),	(Mutable, (Range<1.0, 256.0>)),		Float));
 

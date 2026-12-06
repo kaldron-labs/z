@@ -31,9 +31,9 @@ struct Impl : public ZiTx<Impl> {
 };
 #endif
 template <typename Impl_>
-class ZiTx {
-public:
+struct ZiTx {
   Zi::IOQueue	txQueue;
+  bool		txFinal = false; // physical Tx owner; the admitted tail is final
 
   using Impl = Impl_;
 
@@ -55,8 +55,11 @@ public:
   void send(Cxn *cxn, ZmRef<ZiIOBuf> buf, bool finish = false) {
     if (ZuUnlikely(!cxn)) return;
     if (ZuUnlikely(!buf || !buf->length)) {
+      // The physical Tx owner drains its callbacks before releasing the producer.
+      // @z{push; disable: escaping_callback_borrow}
       if (finish)
 	cxn->send(ZiTxFn{[this](ZiTxContext &io) { return send_({}, io, true); }});
+      // @z{pop}
       return;
     }
     buf->owner = impl();
@@ -74,14 +77,14 @@ public:
     // A queued setup can run after abrupt close and physical-queue handoff.
     if (ZuUnlikely(!io.cxn->up())) return false;
     auto impl_ = impl();
-    if (ZuUnlikely(m_finish)) {
+    if (ZuUnlikely(txFinal)) {
       if (buf) impl_->sent(ZuMv(buf), false);
       return false;
     }
     auto count = txQueue.count_();
     if (ZuUnlikely(!buf)) {
       if (!finish) return false;
-      m_finish = true;
+      txFinal = true;
       if (!count || (count == 1 && io.buf.ptr() == txQueue.headPtr()))
 	io.disconnect();
       return false;
@@ -90,7 +93,7 @@ public:
       impl_->txQueueFull(io, ZuMv(buf));
       return false;
     }
-    if (finish) m_finish = true;
+    if (finish) txFinal = true;
     auto buf_ = buf.ptr();
     txQueue.pushNode(ZuMv(buf));
     if (count) return false;
@@ -111,7 +114,7 @@ public:
 	  io.buf = queue.headNode();
 	  io.fn.object(io.buf.ptr());
 	  io.offset = 0;
-	  if (impl_->ZiTx::m_finish && queue.count_() == 1) io.disconnect();
+	  if (impl_->ZiTx::txFinal && queue.count_() == 1) io.disconnect();
 	  impl_->sending(io);
 	} else {
 	  io.complete();
@@ -126,7 +129,7 @@ public:
   unsigned maxQueueLen() { return 1<<10; } // can be overridden
   void txQueueFull(ZiTxContext &, ZmRef<ZiIOBuf> buf) { impl()->sent(ZuMv(buf), false); }
 
-  void resetTxQueue() { txQueue.clean(); m_finish = false; }
+  void resetTxQueue() { txQueue.clean(); txFinal = false; }
 
   void sent(ZmRef<ZiIOBuf>, bool ok) { } // can be overridden
   void sending(ZiTxContext &) { } // optional per-buffer address/TOS setup
@@ -139,7 +142,7 @@ public:
       auto impl_ = impl(buf);
       auto &queue = impl_->ZiTx::txQueue;
       if (queue.headPtr() == buf.ptr() ||
-	  (impl_->ZiTx::m_finish && queue.tailPtr() == buf.ptr())) {
+	  (impl_->ZiTx::txFinal && queue.tailPtr() == buf.ptr())) {
 	impl_->aborted(ZuMv(buf), false); // active or committed final buffer
 	return;
       }
@@ -149,9 +152,6 @@ public:
   }
 
   void aborted(ZmRef<ZiIOBuf> buf, bool ok) { } // can be overridden
-
-private:
-  bool m_finish = false; // physical Tx owner; the admitted tail is final
 };
 
 #endif /* ZiTx_HH */

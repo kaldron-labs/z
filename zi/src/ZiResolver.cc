@@ -496,6 +496,8 @@ void Main::start_()
     startFailed_(ZeEXCEPT(Fatal, "ZiResolver", "scheduler initialization failed"));
     return;
   }
+  // The resolver singleton remains live through startup and rollback.
+  // @z{push; disable: escaping_callback_borrow}
   sched->ZmEngine<ZmScheduler>::start([this](bool ok) {
     if (!ok) {
       closeSched_();
@@ -523,6 +525,7 @@ void Main::start_()
 	});
     });
   });
+  // @z{pop}
 }
 
 void Main::startFailed_(ZeException e)
@@ -550,11 +553,14 @@ void Main::stopRx_()
   ZmAssert_(m_queries.empty_());
   closeChannel_();
   m_loop.stop([this](ZiEvent::StopResult) {
+    // The resolver remains live until the engine publishes stop completion.
+    // @z{push; disable: escaping_callback_borrow}
     m_sched->ZmEngine<ZmScheduler>::stop([this](bool ok) {
       ZmAssert_(ok); // concrete ZmScheduler::stop__() always succeeds
       closeSched_();
       Engine::stopped(true);
     });
+    // @z{pop}
   });
 }
 
@@ -761,10 +767,13 @@ void Main::armTimer_()
 #else
   ZuTime when = Zm::now() + ZuTime{*timeout};
 #endif
+  // stopRx_ cancels this timer on SID before the scheduler is retired.
+  // @z{push; disable: escaping_callback_borrow}
   m_sched->add(&m_timer, when, ZmScheduler::Update,
     [this](auto &&arm) {
       return arm([this]() { timeout_(); });
     }, SID);
+  // @z{pop}
 }
 
 void Main::timeout_()

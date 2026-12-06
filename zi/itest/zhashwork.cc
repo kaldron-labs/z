@@ -197,6 +197,8 @@ static void concurrent(const Options &options) {
   save(options, reports);
 }
 
+// The workload allocates a distinct caller-owned node for each key.
+// @z{push; disable: allocation_in_loop}
 static void shadow(const Options &options) {
   ZmHash<unsigned, ZmHashShadow<ZmHashLock<ZmNoLock>>, Chained::Node>
     view{"HS.table"};
@@ -218,6 +220,7 @@ static void shadow(const Options &options) {
   capture(reports, 1);
   save(options, reports);
 }
+// @z{pop}
 
 static void utility(const Options &options) {
   Zi::Path heapPath;

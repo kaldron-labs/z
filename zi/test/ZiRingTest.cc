@@ -61,7 +61,8 @@ void usage_()
   Zm::exit(1);
 }
 
-struct Msg {
+class Msg {
+public:
   static constexpr uintptr_t magic() { return 0x8040201080402010ULL; }
   Msg(uint64_t seq_, uint32_t writer_) :
       m_p{reinterpret_cast<uintptr_t>(this)},
@@ -73,6 +74,8 @@ struct Msg {
   }
   uint64_t seq() const { return m_seq; }
   uint32_t writer() const { return m_writer; }
+
+private:
   uintptr_t m_p;
   uintptr_t m_q;
   uint64_t m_seq;
@@ -111,7 +114,7 @@ class App : public Params {
 public:
 
   App(Params params_) : Params{ZuMv(params_)} {
-    ring.init(ZiRingParams{name, bufsize}.
+    m_ring.init(ZiRingParams{name, bufsize}.
 	ll(ll).spin(spin).timeout(timeout).cpuset(cpuset));
   }
   ~App() { }
@@ -132,9 +135,9 @@ private:
     log_(ZuFwd<Args>(args)...);
   }
 
-  Ring				ring;
-  ZuTime			start, end;
-  ZmTimeInterval<ZmSpinLock>	readTime, writeTime;
+  Ring				m_ring;
+  ZuTime			m_start, m_end;
+  ZmTimeInterval<ZmSpinLock>	m_readTime, m_writeTime;
   ZmAtomic<unsigned>		m_errors{0};
 };
 
@@ -312,16 +315,16 @@ template <typename Ring>
 bool App<Ring>::main()
 {
   if (reset) {
-    if (ring.open(0) != Zi::OK) {
+    if (m_ring.open(0) != Zi::OK) {
       fail("open failed: ", name);
       return false;
     }
-    if (ring.reset() != Zi::OK) {
+    if (m_ring.reset() != Zi::OK) {
       fail("reset failed: ", name);
-      ring.close();
+      m_ring.close();
       return false;
     }
-    ring.close();
+    m_ring.close();
     return true;
   }
 
@@ -334,15 +337,15 @@ bool App<Ring>::main()
 template <typename Ring>
 bool App<Ring>::run()
 {
-  if (ring.open(0) != Zi::OK) {
+  if (m_ring.open(0) != Zi::OK) {
     fail("open failed: ", name);
     return false;
   }
-  if (defaultUnit) count = (ring.size() / Ring::MsgSize) + 1;
+  if (defaultUnit) count = (m_ring.size() / Ring::MsgSize) + 1;
 
-  log("address: 0x", ZuBoxPtr(ring.data()).hex(),
-      "  ctrlSize: ", ZuBoxed(ring.ctrlSize()),
-      "  size: ", ZuBoxed(ring.size()),
+  log("address: 0x", ZuBoxPtr(m_ring.data()).hex(),
+      "  ctrlSize: ", ZuBoxed(m_ring.ctrlSize()),
+      "  size: ", ZuBoxed(m_ring.size()),
       "  msgSize: ", ZuBoxed(sizeof(Msg)));
 
   {
@@ -353,7 +356,7 @@ bool App<Ring>::run()
     if (w) {
       w.join();
       if (!noEOF) {
-	Ring writer{ring};
+	Ring writer{m_ring};
 	if (writer.open(Ring::Write) != Zi::OK)
 	  fail("writer open failed while sending eof: ", name);
 	else {
@@ -365,19 +368,19 @@ bool App<Ring>::run()
     if (r) r.join();
   }
 
-  if (start && end) {
-    start = end - start;
-    log("total time: ", start.interval(),
-	"  avg time: ", ((start.as_decimal() / count) * 1000000), " usec");
+  if (m_start && m_end) {
+    m_start = m_end - m_start;
+    log("total time: ", m_start.interval(),
+	"  avg time: ", ((m_start.as_decimal() / count) * 1000000), " usec");
   }
   {
     ZuCArray<256> s;
-    s << "shift: " << readTime << "\n"
-      << "push:  " << writeTime << "\n";
+    s << "shift: " << m_readTime << "\n"
+      << "push:  " << m_writeTime << "\n";
     log(s);
   }
 
-  ring.close();
+  m_ring.close();
   return m_errors == 0;
 }
 
@@ -385,16 +388,16 @@ template <typename Ring>
 void App<Ring>::reader()
 {
   log("reader started");
-  if (!write) start = Zm::now();
-  Ring reader{ring};
+  if (!write) m_start = Zm::now();
+  Ring reader{m_ring};
   if (reader.open(Ring::Read) != Zi::OK) {
     fail("reader open failed: ", name);
-    end = Zm::now();
+    m_end = Zm::now();
     return;
   }
   if (reader.attach() != Zi::OK) {
     fail("reader attach failed: ", name);
-    end = Zm::now();
+    m_end = Zm::now();
     reader.close();
     return;
   }
@@ -407,7 +410,7 @@ void App<Ring>::reader()
     ::close(fd);
     if (n != 1) {
       fail("reader readiness signal failed");
-      end = Zm::now();
+      m_end = Zm::now();
       reader.detach();
       reader.close();
       return;
@@ -423,7 +426,7 @@ void App<Ring>::reader()
       }
       reader.shift2();
       ZuTime readEnd = Zm::now();
-      readTime.add(readEnd -= readStart);
+      m_readTime.add(readEnd -= readStart);
     } else {
       int k = reader.readStatus();
       if (k == Zi::EndOfFile) {
@@ -460,7 +463,7 @@ void App<Ring>::reader()
       }
     }
   }
-  end = Zm::now();
+  m_end = Zm::now();
   reader.detach();
   reader.close();
 }
@@ -498,11 +501,11 @@ void App<Ring>::writer()
   unsigned failed = 0;
   uint32_t writerID = uint32_t(Zm::getPID());
   log("writer started");
-  start = Zm::now();
-  Ring writer{ring};
+  m_start = Zm::now();
+  Ring writer{m_ring};
   if (writer.open(Ring::Write) != Zi::OK) {
     fail("writer open failed: ", name);
-    end = Zm::now();
+    m_end = Zm::now();
     return;
   }
   for (unsigned j = 0; j < count; j++) {
@@ -514,11 +517,11 @@ void App<Ring>::writer()
       else
 	writer.push2();
       ZuTime writeEnd = Zm::now();
-      writeTime.add(writeEnd -= writeStart);
+      m_writeTime.add(writeEnd -= writeStart);
     } else {
       int k = writer.writeStatus();
       if (k == Zi::EndOfFile) {
-	end = Zm::now();
+	m_end = Zm::now();
 	log("writer EOF");
 	break;
       } else if (k == Zi::NotReady) {

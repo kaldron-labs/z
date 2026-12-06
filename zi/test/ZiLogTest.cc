@@ -152,6 +152,8 @@ static void testCsvSinkWritesAndParses()
   ZuCheck(ZiStat{g_csv1}.exists());
 }
 
+// Stopping the logger drains pending callbacks before clearing the test sink.
+// @z{push; disable: escaping_callback_borrow}
 static void testLambdaSinkReceivesEvents()
 {
   ZuTestScope(testLambdaSinkReceivesEvents);
@@ -175,14 +177,18 @@ static void testLambdaSinkReceivesEvents()
   ZiLog::start();
   ZiLOG(Warning, "ZiLogLambda", "lambda sink message");
   ZiLog::stop();
+  ZiLog::sink(ZmRef<ZiSink>{});
 
   ZuCheck(calls == 1);
   ZuCheck(severity == Ze::Warning);
   ZuCheck(component == "ZiLogLambda");
   ZuCheck(contains(msg, "lambda sink message"));
 }
+// @z{pop}
 
 
+// Stopping the logger drains pending callbacks before clearing the test sink.
+// @z{push; disable: escaping_callback_borrow}
 static void testOverflowStop()
 {
   ZuTestScope(testOverflowStop);
@@ -206,9 +212,11 @@ static void testOverflowStop()
     ZiLOG(Info, "ZiLogOverflow", "queued event");
   release.post();
   ZiLog::stop();
+  ZiLog::sink(ZmRef<ZiSink>{});
   ZuCheck(calls == Count + 1);
   ZiLog::ringBufSize(1U<<20);
 }
+// @z{pop}
 
 int main(int argc, char **argv)
 {

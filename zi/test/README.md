@@ -134,7 +134,7 @@ construction scratch in these fixtures. `../interop/zpbinterop` checks the
 same four workload shapes against canonical protobuf and has matching
 `parse`/`serialize` measurement commands. No comparative timing has been run.
 Do not use the debug configuration for comparative results. See
-[`zpbinterop`](../interop/README.md) for canonical commands and setup.
+[`zpbinterop`](../../zpb/interop/README.md) for canonical commands and setup.
 `ZpbReflectTest` checks descriptor-set import with
 independent wire bytes, borrowed schema lookups, owned input lifetime, and
 explicit rejection of malformed or unsupported descriptor metadata. It checks
@@ -161,8 +161,9 @@ Map-entry fixtures cover descriptor options, duplicate keys, reversed
 key/value order, reflected writing, and malformed entries.
 Text export fixtures cover the supported scalar, import, nested, enum,
 `oneof`, and map descriptor forms.
-Focused ownership paths are checked under Valgrind. The native vocabulary
-row evidence is listed in [`zi/zpb.md`](../zpb.md).
+Focused ownership paths are checked under Valgrind. The
+[Zpb native vocabulary table](../../zpb/README.md#native-vocabulary) lists
+the evidence for each type.
 
 FlatBuffers coverage is grouped by codec, reflection, and I/O behavior:
 

@@ -17,11 +17,11 @@ void testInitAndCallback()
 {
   ZuTestScope(testInitAndCallback);
 
+  bool called = false;
   ZiTxContext io;
   ZiMultiplex allocatorMx;
   auto allocator = allocatorMx.allocator<Zi::IOBufType::App, ZiIOBuf, 8>();
   ZmRef<ZiIOBuf> buf = allocator->allocBuf();
-  bool called = false;
 
   io.tos = uint8_t(3);
   io.init(ZiTxFn{[&called](ZiTxContext &ctx) {

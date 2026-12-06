@@ -59,6 +59,8 @@ void Loop::start(StartFn fn)
 {
   // ZiLOG(Debug, "ZiEventLoop", ([](auto &s) { }));
 
+  // The owner keeps the loop alive through stop completion and scheduler drain.
+  // @z{push; disable: escaping_callback_borrow}
   m_sched->push([this, fn = ZuMv(fn)]() mutable {
     m_stopping = false;
     m_startFn = ZuMv(fn);
@@ -71,6 +73,7 @@ void Loop::start(StartFn fn)
       ZmScheduler::WakeFn{this, [](Loop *loop) { loop->wake(); }});
     run_();
   }, m_sid);
+  // @z{pop}
 }
 
 bool Loop::start_()
@@ -135,12 +138,15 @@ void Loop::stop(StopFn fn)
   m_stopping = true; // inhibits further application requests
 
   m_sched->wakeFn(m_sid, ZmScheduler::WakeFn{});
+  // The owner waits for the callback before finalizing the loop.
+  // @z{push; disable: escaping_callback_borrow}
   m_sched->push([this]() mutable {
     stop_0();
     StopFn stopFn = ZuMv(m_stopFn);
     m_stopFn = StopFn{};
     stopFn(StopResult{});
   }, m_sid);
+  // @z{pop}
   wake_();
 }
 
@@ -191,7 +197,10 @@ void Loop::wake()
 {
   // ZiLOG(Debug, "ZiEventLoop", ([](auto &s) { s << "pushing run_()"; }));
 
+  // The scheduler is drained before the loop is destroyed.
+  // @z{push; disable: escaping_callback_borrow}
   m_sched->push([this]{ run_(); }, m_sid);
+  // @z{pop}
   wake_();
 }
 

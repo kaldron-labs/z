@@ -72,7 +72,7 @@ static bool makeSymlink(const Zi::Path &target, const Zi::Path &link)
   return ::symlink(target, link) == 0;
 #else
 #ifndef SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE
-#define SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE 0x2
+#define SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE 0x2 // @z{suppress: identifier_length}
 #endif
   return CreateSymbolicLinkW(
     link, target, SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE) != 0 ||

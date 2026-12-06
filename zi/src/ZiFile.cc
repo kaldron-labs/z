@@ -134,7 +134,7 @@ private:
 #define FILE_WRITE_THROUGH 0x00000002UL
 #endif
 #ifndef FILE_NO_INTERMEDIATE_BUFFERING
-#define FILE_NO_INTERMEDIATE_BUFFERING 0x00000008UL
+#define FILE_NO_INTERMEDIATE_BUFFERING 0x00000008UL // @z{suppress: identifier_length}
 #endif
 #ifndef FILE_OPEN_REPARSE_POINT
 #define FILE_OPEN_REPARSE_POINT 0x00200000UL
@@ -863,38 +863,40 @@ ZiFile::Offset ZiFile::size()
 #endif
 }
 
-ZiStat ZiFile::fstat() const
+ZiStat::ZiStat(Zi::Handle handle)
 {
-  ZiStat stat;
-  if (Zi::nullHandle(m_handle)) {
+  if (Zi::nullHandle(handle)) {
 #ifndef _WIN32
-    stat.m_error = EBADF;
+    m_error = EBADF;
 #else
-    stat.m_error = ERROR_INVALID_HANDLE;
+    m_error = ERROR_INVALID_HANDLE;
 #endif
-    return stat;
+    return;
   }
 
 #ifndef _WIN32
-  if (::fstat(m_handle, &stat.m_stat) < 0) {
-    stat.m_error = ZeLastError;
-    stat.m_result = Zi::IOError;
-    return stat;
+  if (::fstat(handle, &m_stat) < 0) {
+    m_error = ZeLastError;
+    m_result = Zi::IOError;
+    return;
   }
-  stat.m_result = Zi::OK;
+  m_result = Zi::OK;
 #else
   BY_HANDLE_FILE_INFORMATION info;
-  if (!GetFileInformationByHandle(m_handle, &info)) {
-    stat.m_error = ZeLastError;
-    return stat;
+  if (!GetFileInformationByHandle(handle, &info)) {
+    m_error = ZeLastError;
+    return;
   }
-  stat.m_size = (Offset(info.nFileSizeHigh)<<32) | info.nFileSizeLow;
-  stat.m_mtime = ZuTime{info.ftLastWriteTime};
-  stat.m_attrs = info.dwFileAttributes;
-  stat.m_sizeResult = stat.m_mtimeResult = stat.m_attrsResult = Zi::OK;
+  m_size = (Offset(info.nFileSizeHigh)<<32) | info.nFileSizeLow;
+  m_mtime = ZuTime{info.ftLastWriteTime};
+  m_attrs = info.dwFileAttributes;
+  m_sizeResult = m_mtimeResult = m_attrsResult = Zi::OK;
 #endif
+}
 
-  return stat;
+ZiStat ZiFile::fstat() const
+{
+  return ZiStat{m_handle};
 }
 
 ZiFile::Offset ZiFile::offset()

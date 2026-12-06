@@ -148,8 +148,11 @@ public:
 
 	  void failed(bool transient) {
 	    if (transient)
+	      // The main thread stops the multiplexer before releasing the application.
+	      // @z{push; disable: escaping_callback_borrow}
 	      add(&m_retryTimer, Zm::now(1), ZmScheduler::Update,
 		  [this](auto &&arm) { return arm([this] { udp(); }); });
+	      // @z{pop}
 	    else
 	      Global::post();
 	  }

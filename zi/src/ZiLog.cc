@@ -86,8 +86,9 @@ private:
 };
 
 static ZePlatform_Syslogger *syslogger() {
+  // The file-local accessor owns the platform logger singleton.
   return
-    ZmSingleton<ZePlatform_Syslogger,
+    ZmSingleton<ZePlatform_Syslogger, // @z{suppress: singleton_lookup}
       ZmSingletonCleanup<ZmCleanup::Platform>>::instance();
 }
 

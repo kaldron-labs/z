@@ -6,5 +6,5 @@
 
 #include <zof/ZiStackParams.hh>
 
-ZfStructImpl(ZmStackParams);
-ZfStructImpl(ZmStackParams, Cf);
+ZfStructImpl(ZiStackP);
+ZfStructImpl(ZiStackP, Cf);

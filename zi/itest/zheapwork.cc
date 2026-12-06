@@ -206,7 +206,7 @@ void capture(Reports &reports, uint8_t phase) {
   Ztc::HeapMgr::capture({}, [&reports, phase](auto span) {
     for (const auto &data : span) {
       if (!workload(data.id)) continue;
-      Report r;
+      Row r;
       static_cast<Ztc::HeapTelemetry &>(r) = data;
       r.phase = phase;
       reports.push(ZuMv(r));
@@ -228,8 +228,11 @@ bool execute(const Options &options) {
   ZmThread b;
   first.done.wait();
   if (two) {
+    // The worker is joined before its state leaves scope.
+    // @z{push; disable: escaping_callback_borrow}
     b = ZmThread{[&second] { second.run(); },
       ZmThreadParams{}.partition(is("shared") ? 0 : 1)};
+    // @z{pop}
     second.done.wait();
   }
   Reports reports;
@@ -253,7 +256,7 @@ bool execute(const Options &options) {
   if (two) b.join();
   bool ok = first.ok && second.ok;
   ZuCheckRT(ok);
-  auto out = ZiCSV::writeFile<Report>(Zi::Path{options.report}, ZiCSV::Replace);
+  auto out = ZiCSV::writeFile<Row>(Zi::Path{options.report}, ZiCSV::Replace);
   for (const auto &r : reports) ok &= out(r);
   ZuCheckRT(!out.error);
   Zi::Path tel;

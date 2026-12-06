@@ -31,3 +31,4 @@
 - [028 · precompute timeout nanoseconds](028_precompute_timeout_nanoseconds/index.md) · 2026-11-26
 - [029 · consumer example targets](029_consumer_example_targets/index.md) · 2026-12-02
 - [030 · final buffer fin](030_final_buffer_fin/index.md)
+- [031 · zverify repairs](031_zverify_repairs/index.md) · 2026-12-06

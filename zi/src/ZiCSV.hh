@@ -263,13 +263,16 @@ private:
   }
 
   template <typename L>
-  bool write(const Path &path, int mode, L l) {
+  bool write(const Path &path, int mode, L l /* @z{nr} */) {
     ZiFile file;
     if (!open(file, path, mode)) return false;
     auto data = ZmScratch(char, MaxRowLen);
     for (;;) {
       ZuStream buf{ZuSpan(data.data(), data.size())};
+      // The producer can use the row emitter only during this invocation.
+      // @z{push; disable: escaping_callback_borrow}
       if (!l([this, &buf](const O &o) { this->save(buf, o); })) return true;
+      // @z{pop}
       if (ZuUnlikely(buf.overflow())) { error = overflow(); return false; }
       buf.finish(data);
       if (!write_(path, file, data.data(), data.length())) return false;
@@ -280,11 +283,11 @@ private:
 
 public:
   template <typename L>
-  PullFile(const Path &path, int mode, L l) {
+  PullFile(const Path &path, int mode, L l /* @z{nr} */) {
     write(path, mode, ZuMv(l));
   }
   template <typename L>
-  PullFile(Columns columns, const Path &path, int mode, L l) :
+  PullFile(Columns columns, const Path &path, int mode, L l /* @z{nr} */) :
       Base{columns} {
     write(path, mode, ZuMv(l));
   }
@@ -297,13 +300,13 @@ public:
 // [...](auto l) -> bool {
 //   ...;			// next object
 //   if (!EOF) l(o);		// write object
-//   return EOF;		// return true if no more data
+//   return !EOF;		// return true while producing rows
 // }
 template <
   typename O,
   typename Facet = ZuFacet::Core,
   typename L>
-ZuUnion<void, ZeException> writeFile(Path path, int mode, L l) {
+ZuUnion<void, ZeException> writeFile(Path path, int mode, L l /* @z{nr} */) {
   PullFile<O, Facet> pull(ZuMv(path), mode, ZuMv(l));
   if (pull) return {};
   return ZuMv(pull.error);
@@ -314,7 +317,7 @@ template <
   typename Facet = ZuFacet::Core,
   typename L>
 ZuUnion<void, ZeException> writeFile(
-    Columns columns, Path path, int mode, L l) {
+    Columns columns, Path path, int mode, L l /* @z{nr} */) {
   PullFile<O, Facet> pull(
     columns, ZuMv(path), mode, ZuMv(l));
   if (pull) return {};
@@ -331,7 +334,7 @@ struct Reader : public ZfCSV::Reader<O_, Facet> {
   Reader(Args &&...args) : Base(ZuFwd<Args>(args)...) { }
 
   template <typename Path, typename L>
-  ZuUnion<void, ZeException> readFile(const Path &path, L l) {
+  ZuUnion<void, ZeException> readFile(const Path &path, L l /* @z{nr} */) {
     ZiFile file;
     if (file.open(path, ZiFile::ReadOnly | ZiFile::GC) != Zi::OK) goto error;
     {

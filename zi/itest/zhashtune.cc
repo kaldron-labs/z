@@ -27,7 +27,7 @@
 #include <zof/ZfCLI.hh>
 #include <zof/ZiCSV.hh>
 
-#include "ZiTestResidue.hh"
+#include "../test/ZiTestResidue.hh"
 #include "zhashtune.hh"
 
 using namespace ZuTestUtil;

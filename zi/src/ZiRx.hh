@@ -179,6 +179,8 @@ private:
   void arm(ZiRxContext &io) {
     auto impl_ = impl();
     // Owner-directed setup also notifies a plugin when Body explicitly rearms.
+    // Connection teardown disarms Rx before releasing its parser.
+    // @z{push; disable: escaping_callback_borrow}
     io.cxn->recv(ZiRxFn{[impl_](ZiRxContext &io) {
       auto buf = io.cxn->info().rxAllocator->allocBuf(impl_, 0);
       if (ZuUnlikely(!buf)) { io.disconnect(); return true; }
@@ -201,6 +203,7 @@ private:
       }}, ZuMv(buf));
       return true;
     }});
+    // @z{pop}
   }
 
 public:

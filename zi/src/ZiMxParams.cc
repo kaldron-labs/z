@@ -26,9 +26,9 @@ void ZiCxnFields_load(const ZfCf::AnyNode *cf,
 
 ZfStructImpl(ZiCxnOptions);
 ZfStructImpl(ZiCxnOptions, Cf);
-ZfStructImpl(ZmSchedTParams);
-ZfStructImpl(ZmSchedTParams, Cf);
-ZfStructImpl(ZmSchedParams);
-ZfStructImpl(ZmSchedParams, Cf);
-ZfStructImpl(ZiMxParams);
-ZfStructImpl(ZiMxParams, Cf);
+ZfStructImpl(ZiSchedTP);
+ZfStructImpl(ZiSchedTP, Cf);
+ZfStructImpl(ZiSchedP);
+ZfStructImpl(ZiSchedP, Cf);
+ZfStructImpl(ZiMxP);
+ZfStructImpl(ZiMxP, Cf);

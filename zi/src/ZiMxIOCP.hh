@@ -13,6 +13,8 @@
 #include <zof/ZiLib.hh>
 #endif
 
+#ifdef _WIN32
+
 #include <winsock2.h>
 #include <mswsock.h>
 
@@ -214,4 +216,6 @@ private:
   HANDLE		m_completionPort = nullptr;
 };
 
-#endif
+#endif /* _WIN32 */
+
+#endif /* ZiMxIOCP_HH */

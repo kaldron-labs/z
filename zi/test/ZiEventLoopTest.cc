@@ -238,6 +238,8 @@ struct HandleState {
   ZmAtomic<unsigned>	readOK = 0;
 };
 
+// The test drains and finalizes the loop before callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testSocketSendRecv()
 {
   ZuTestScope(testSocketSendRecv);
@@ -347,6 +349,7 @@ void testSocketSendRecv()
   ZuCHECK(state.sendSeen.load_() == 1);
   ZuCHECK(!state.failed.load_(), "socket path hit fail callback");
 }
+// @z{pop}
 
 constexpr char BudgetPayload[] = "WXYZ";
 constexpr unsigned BudgetLength = (sizeof(BudgetPayload) - 1);
@@ -383,10 +386,15 @@ struct BudgetSender {
     }
     posted = true;
     ++continuations;
+    // The test drains the loop before destroying the sender.
+    // @z{push; disable: escaping_callback_borrow}
     loop->run([this] { posted = false; send_(); });
+    // @z{pop}
   }
 };
 
+// The test drains and finalizes the loop before callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testSocketBackpressure()
 {
   ZuTestScopeRT(testSocketBackpressure);
@@ -528,7 +536,10 @@ void testSocketBackpressure()
   ZuCheckRT(stage.load_() == 3, log_("send, EOF, stop order was violated"));
   ZuCheckRT(!failed.load_(), log_("backpressure path failed"));
 }
+// @z{pop}
 
+// The test drains and finalizes the loop before callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testSocketSendOnly()
 {
   ZuTestScope(testSocketSendOnly);
@@ -591,7 +602,10 @@ void testSocketSendOnly()
   loop.final();
   closeSocket_(loopSocket);
 }
+// @z{pop}
 
+// The test drains and finalizes the loop before callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testHandleDispatch()
 {
   ZuTestScope(testHandleDispatch);
@@ -674,7 +688,10 @@ void testHandleDispatch()
 
   ZuCHECK(!state.failed.load_(), "handle path hit fail callback");
 }
+// @z{pop}
 
+// The test drains and finalizes the loop before callback state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void testHandleWriteReady()
 {
   ZuTestScope(testHandleWriteReady);
@@ -772,6 +789,7 @@ void testHandleWriteReady()
   closeHandleSignal(pipe);
 #endif
 }
+// @z{pop}
 
 } // ZiEventLoopTest_
 

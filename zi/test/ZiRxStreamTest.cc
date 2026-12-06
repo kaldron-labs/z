@@ -51,8 +51,7 @@ bool spanEq(ZuBSpan span, const char *s)
   return span.length() == n && (!n || !::memcmp(span.data(), s, n));
 }
 
-template <typename Stream>
-bool consumeExact(Stream &stream, unsigned n, const char *expected)
+bool consumeExact(ZiRxStream<RxQueue> &stream, unsigned n, const char *expected)
 {
   if (!n)
     return !stream.consume(
@@ -273,6 +272,8 @@ static ZmRef<RxQueue::Node> sliceBuf(
   return new Zi::RxSlice<RxQueue::Node>{source, data, n, heap};
 }
 
+// Each case uses independent backing to test a different split point.
+// @z{push; disable: allocation_in_loop}
 void testExtractShared()
 {
   ZuTestScope(testExtractShared);
@@ -354,6 +355,7 @@ void testExtractShared()
     ZuCheck(heap.sourceReturns == 1);
   }
 }
+// @z{pop}
 
 void testExtractCompleteFrames()
 {

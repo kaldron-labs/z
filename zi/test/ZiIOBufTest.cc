@@ -261,6 +261,8 @@ friend inline ZuStringT<"ZiIOBufTest.MxPlugin"> ZmHeapID(MxPlugin *);
     bool finalLive = false;
   };
 
+  ZmSemaphore event;
+
   enum { MaxPools = 5 };
   BufPool *pools[MaxPools]{};
   unsigned nPools = 0, requests = 0;
@@ -324,12 +326,12 @@ friend inline ZuStringT<"ZiIOBufTest.MxPlugin"> ZmHeapID(MxPlugin *);
       (!finalAllocator || (finalAllocator->mx == mx() && finalAllocator->allocBuf()));
   }
 
-  ZmSemaphore event;
   void rx() override { event.wait(); }
 
   void incoming(ZiConnectFn fn, int type, Zi::IOBufAllocator *allocator, ZiCxnOptions options) {
     ZiCxnInfo info{
-      .type = type, .socket = Zi::nullSocket(), .options = ZuMv(options), .rxAllocator = allocator};
+      .type = type, .socket = Zi::nullSocket(), .options = ZuMv(options),
+      .rxAllocator = allocator};
     ZmRef<ZiConnection> cxn = fn(info);
     if (!cxn) return;
     auto &io = cxn->rxContext();
@@ -403,6 +405,8 @@ public:
   void disconnected(bool) override { }
 };
 
+// Each case owns a separate transport and connection.
+// @z{push; disable: allocation_in_loop}
 void testSyncOwnerProgress()
 {
   ZuTestScope(testSyncOwnerProgress);
@@ -437,6 +441,7 @@ void testSyncOwnerProgress()
     ZuCheck(cxn->txContext().completed() && !cxn->txContext().buf);
   }
 }
+// @z{pop}
 
 void testPoolBacking(bool grow)
 {
@@ -585,6 +590,8 @@ bool poolGeometry(
 
 enum { FixtureTCP = 1, FixtureUDP = 2 };
 
+// The test waits for Rx setup and drains the multiplexer before releasing its state.
+// @z{push; disable: escaping_callback_borrow}
 void testPluginPools(unsigned protocols)
 {
   ZuTestScopeRT(testPluginPools);
@@ -692,6 +699,7 @@ void testPluginPools(unsigned protocols)
   }
   ZuCheckRT(trace.finals == 1 && trace.finalLive);
 }
+// @z{pop}
 
 void testAllocationRetry(bool implicit)
 {

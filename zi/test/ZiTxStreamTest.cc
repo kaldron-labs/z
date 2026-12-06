@@ -75,6 +75,8 @@ struct StreamHarness {
 struct TestTxStream : public Zi::TxStream<TestTxStream> {
   using Base = Zi::TxStream<TestTxStream>;
 
+  StreamHarness	*h;
+
   TestTxStream(
       StreamHarness &h_, unsigned maxSize, unsigned headRoom,
       unsigned tailRoom) :
@@ -92,8 +94,6 @@ struct TestTxStream : public Zi::TxStream<TestTxStream> {
     h->send(ZuMv(buf), flags);
     return h->sendOK;
   }
-
-  StreamHarness	*h;
 };
 
 void testSplitAndFlush()
@@ -407,6 +407,11 @@ template <typename Lower>
 struct TestLayer : public ZiTxLayer<TestLayer<Lower>, Lower> {
   using Base = ZiTxLayer<TestLayer<Lower>, Lower>;
 
+  using Finals = ZtArray<bool, ZtArrayHeapID<"ZiTxStreamTest.Finals">>;
+  Finals	finals;
+  unsigned	reserve = 0, actual = 0;
+  bool		valid = true, prepareOK = true;
+
   TestLayer(
       Lower &lower, unsigned reserve_, unsigned actual_, unsigned tail_) :
     Base{lower, reserve_, tail_}, reserve{reserve_}, actual{actual_} { }
@@ -423,12 +428,6 @@ struct TestLayer : public ZiTxLayer<TestLayer<Lower>, Lower> {
     }
     return true;
   }
-
-  ZtArray<bool, ZtArrayHeapID<"ZiTxStreamTest.Finals">> finals;
-  unsigned reserve = 0;
-  unsigned actual = 0;
-  bool valid = true;
-  bool prepareOK = true;
 };
 
 void testLayerComposition()
@@ -463,7 +462,8 @@ void testLayerComposition()
     stream << Zi::finish();
   }
   ZuCheck(empty.sent.length() == 1 && !empty.sent[0].buf &&
-    empty.sent[0].flags == (Zi::SendFlags::Flush() | Zi::SendFlags::Finish()) && !empty.allocCount);
+    empty.sent[0].flags == (Zi::SendFlags::Flush() | Zi::SendFlags::Finish()) &&
+    !empty.allocCount);
 }
 
 
