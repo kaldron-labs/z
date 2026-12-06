@@ -26,8 +26,8 @@ extern "C" {
 
 /* carbon copy of ZuTime */
 typedef struct {
-  alignas(uint64_t) int64_t	m_sec;
-  int64_t			m_nsec;
+  int64_t	m_sec;
+  int64_t	m_nsec;
 } zu_time;
 
 /* initialize new zu_time */
@@ -40,10 +40,12 @@ ZuExtern bool zu_time_null(const zu_time *v);
 ZuExtern int zu_time_in_csv(zu_time *v, const char *s);
 ZuExtern int zu_time_in_iso(zu_time *v, const char *s);
 ZuExtern int zu_time_in_fix(zu_time *v, const char *s);
+
 /* returns output length including null terminator */
 ZuExtern unsigned zu_time_out_csv_len(const zu_time *v);
 ZuExtern unsigned zu_time_out_iso_len(const zu_time *v);
 ZuExtern unsigned zu_time_out_fix_len(const zu_time *v);
+
 /* output to string, returns end pointer to null terminator */
 ZuExtern char *zu_time_out_csv(char *s, unsigned n, const zu_time *v);
 ZuExtern char *zu_time_out_iso(char *s, unsigned n, const zu_time *v);

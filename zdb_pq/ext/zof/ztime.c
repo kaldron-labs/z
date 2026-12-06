@@ -13,20 +13,18 @@ inline static bool isspace__(char c) {
 #define ztime_in_fn(fmt) \
   PG_FUNCTION_INFO_V1(ztime_in_##fmt); \
   Datum ztime_in_##fmt(PG_FUNCTION_ARGS) { \
-	zu_time *v = (zu_time *)palloc(sizeof(zu_time)); \
-	const char *s = PG_GETARG_CSTRING(0); \
-	int n = zu_time_in_##fmt(v, s); \
+    zu_time *v = (zu_time *)palloc(sizeof(zu_time)); \
+    const char *s = PG_GETARG_CSTRING(0); \
+    int n = zu_time_in_##fmt(v, s); \
  \
-	if (likely(n > 0)) while (unlikely(isspace__(s[n]))) ++n; \
-	if (n <= 0 || s[n]) { \
-	  ereport( \
-		ERROR, \
-		(errcode(ERRCODE_INVALID_TEXT_REPRESENTATION), \
-		 errmsg("invalid input syntax for ztime: \"%s\"", s)) \
-	  ); \
-	} \
+    if (likely(n > 0)) while (unlikely(isspace__(s[n]))) ++n; \
+    if (n <= 0 || s[n]) { \
+      ereport(ERROR, \
+	(errcode(ERRCODE_INVALID_TEXT_REPRESENTATION), \
+	 errmsg("invalid input syntax for ztime: \"%s\"", s))); \
+    } \
  \
-	PG_RETURN_POINTER(v); \
+    PG_RETURN_POINTER(v); \
   }
 
 ztime_in_fn(csv)
