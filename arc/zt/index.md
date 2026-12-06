@@ -7,3 +7,4 @@
 - [004 · array vector comparison](004_array_vector_comparison/index.md) · 2026-11-12
 - [005 · callback parameter contracts](005_callback_parameter_contracts/index.md) · 2026-12-06
 - [006 · remaining verifier findings](006_verifier_findings/index.md) · 2026-12-06
+- [007 · enforce template constraints](007_enforce_template_constraints/index.md) · 2026-12-06

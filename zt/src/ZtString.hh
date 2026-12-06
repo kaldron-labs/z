@@ -314,13 +314,14 @@ public:
 
 private:
 
-  template <typename S,
-    typename = ZuIfT<
+  template <
+    typename S,
+    ZuIfT<
       (IsStrLiteral<S>{}) ||
       (IsCString<S>{}) ||
       (IsOtherString<S>{}) ||
-      (IsAltString<S>{})>> void ctor(S &&s_)
-    {
+      (IsAltString<S>{}), int> = 0>
+  void ctor(S &&s_) {
     if constexpr (IsStrLiteral<S>{}) {
       ZuSpan<const Char> s(s_); shadow_(s.data(), s.length());
     } else if constexpr (IsCString<S>{}) {
@@ -335,12 +336,13 @@ private:
     }
   }
 
-  template <typename S,
-    typename = ZuIfT<
+  template <
+    typename S,
+    ZuIfT<
       (IsString<S>{}) ||
       (bool(IsPDelegate<S>{}) && !IsCtorSize<S>{}) ||
-      (bool(IsPBuffer<S>{}) && !IsCtorSize<S>{})>> void ctor(const S &p)
-    {
+      (bool(IsPBuffer<S>{}) && !IsCtorSize<S>{}), int> = 0>
+  void ctor(const S &p) {
     if constexpr (IsString<S>{}) {
       copy_(p.data_(), p.length());
     } else if constexpr (bool(IsPDelegate<S>{}) && !IsCtorSize<S>{}) {
@@ -364,10 +366,11 @@ private:
     }
   }
 
-  template <typename C,
-    typename = ZuIfT<(IsChar<C>{}) || (IsAltChar<C>{}) || (IsCtorSize<C>{}) ||
-      (IsCtorReal<C>{})>> void ctor(C c)
-    {
+  template <
+    typename C,
+    ZuIfT<(IsChar<C>{}) || (IsAltChar<C>{}) || (IsCtorSize<C>{}) ||
+      (IsCtorReal<C>{}), int> = 0>
+  void ctor(C c) {
     if constexpr (IsChar<C>{}) {
       copy_(&c, 1);
     } else if constexpr (IsAltChar<C>{}) {
@@ -388,9 +391,11 @@ public:
     assign_(s.data_(), s.length());
   }
 
-  template <typename S,
-    typename = ZuIfT<(IsAnyCString<S>{}) || (IsOtherString<S>{}) ||
-      (IsAltString<S>{})>> void copy(S &&s_) {
+  template <
+    typename S,
+    ZuIfT<(IsAnyCString<S>{}) || (IsOtherString<S>{}) ||
+      (IsAltString<S>{}), int> = 0>
+  void copy(S &&s_) {
     if constexpr (IsAnyCString<S>{}) {
       ZuSpan<const Char> s(s_);
       assign_(s.data(), s.length());
@@ -405,7 +410,7 @@ public:
     }
   }
 
-  template <typename C, typename = ZuIfT<(IsChar<C>{}) || (IsAltChar<C>{})>> void copy(C c) {
+  template <typename C, ZuIfT<(IsChar<C>{}) || (IsAltChar<C>{}), int> = 0> void copy(C c) {
     if constexpr (IsChar<C>{}) {
       assign_(&c, 1);
     } else {
@@ -434,13 +439,15 @@ public:
 
 private:
 
-  template <typename S,
-    typename = ZuIfT<
+  template <
+    typename S,
+    ZuIfT<
       (IsStrLiteral<S>{}) ||
       (IsCString<S>{}) ||
       (IsOtherString<S>{}) ||
       (IsAltString<S>{}) ||
-      (IsPDelegate<S>{})>> void assign(S &&s_) {
+      (IsPDelegate<S>{}), int> = 0>
+  void assign(S &&s_) {
     if constexpr (IsStrLiteral<S>{}) {
       ZuSpan<const Char> s(s_);
       free_();
@@ -460,7 +467,7 @@ private:
       ZuPrint<S>::print(*this, ZuFwd<S>(s_));
     }
   }
-  template <typename S, typename = ZuIfT<(IsString<S>{}) || (IsPBuffer<S>{})>>
+  template <typename S, ZuIfT<(IsString<S>{}) || (IsPBuffer<S>{}), int> = 0>
   void assign(const S &p) {
     if constexpr (IsString<S>{}) {
       if constexpr (ZuIsSame<S, String>{})
@@ -485,9 +492,11 @@ private:
     }
   }
 
-  template <typename C,
-    typename = ZuIfT<(IsChar<C>{}) || (IsAltChar<C>{}) || (IsReal<C>{}) ||
-      (IsPtr<C>{})>> void assign(C c) {
+  template <
+    typename C,
+    ZuIfT<(IsChar<C>{}) || (IsAltChar<C>{}) || (IsReal<C>{}) ||
+      (IsPtr<C>{}), int> = 0>
+  void assign(C c) {
     if constexpr (IsChar<C>{}) {
       assign_(&c, 1);
     } else if constexpr (IsAltChar<C>{}) {
@@ -509,7 +518,7 @@ public:
   }
 
 private:
-  template <typename S, typename = MatchString<S>>
+  template <typename S, MatchString<S, int> = 0>
   void shadow(const S &s) {
     if constexpr (ZuIsSame<S, String>{})
       if (this == &s) return;
@@ -517,8 +526,9 @@ private:
     shadow_(s.data_(), s.length());
   }
 
-  template <typename S,
-    typename = ZuIfT<(IsAnyCString<S>{}) || (IsOtherString<S>{})>>
+  template <
+    typename S,
+    ZuIfT<(IsAnyCString<S>{}) || (IsOtherString<S>{}), int> = 0>
   void shadow(S &&s_) {
     ZuSpan<const Char> s(s_);
     free_();
@@ -925,7 +935,7 @@ public:
   }
 
 // common prefix
-  template <typename S, typename = MatchString<S>>
+  template <typename S, MatchString<S, int> = 0>
   ZuSpan<const Char> prefix(const S &s) {
     if constexpr (ZuIsSame<S, String>{})
       if (this == &s) return cspan();
@@ -933,8 +943,9 @@ public:
     return ZuSpan(data_(), cspan().prefix(s.cspan()));
   }
 
-  template <typename S,
-    typename = ZuIfT<(IsAnyCString<S &&>{}) || (IsOtherString<S &&>{})>>
+  template <
+    typename S,
+    ZuIfT<(IsAnyCString<S &&>{}) || (IsOtherString<S &&>{}), int> = 0>
   ZuSpan<const Char> prefix(S &&s_) {
     ZuSpan<const Char> s(s_);
     if (null__()) return {};
@@ -947,7 +958,7 @@ public:
   int64_t find(Arg &&arg) const {
     return cspan().find(ZuFwd<Arg>(arg));
   }
-  template <ZuString S, typename V = Char, typename = ZuIfT<ZuEquiv<V, char>{}>>
+  template <ZuString S, typename V = Char, ZuIfT<ZuEquiv<V, char>{}, int> = 0>
   int64_t
   find() const { return cspan().template find<S>(); }
 
@@ -956,7 +967,7 @@ public:
   int64_t rfind(Arg &&arg) const {
     return cspan().rfind(ZuFwd<Arg>(arg));
   }
-  template <ZuString S, typename V = Char, typename = ZuIfT<ZuEquiv<V, char>{}>>
+  template <ZuString S, typename V = Char, ZuIfT<ZuEquiv<V, char>{}, int> = 0>
   int64_t
   rfind() const { return cspan().template rfind<S>(); }
 
@@ -965,7 +976,7 @@ public:
   bool match(Arg &&arg) const {
     return cspan().match(ZuFwd<Arg>(arg));
   }
-  template <ZuString S, typename V = Char, typename = ZuIfT<ZuEquiv<V, char>{}>>
+  template <ZuString S, typename V = Char, ZuIfT<ZuEquiv<V, char>{}, int> = 0>
   bool
   match() const { return cspan().template match<S>(); }
 
@@ -974,7 +985,7 @@ public:
   bool rmatch(Arg &&arg) const {
     return cspan().rmatch(ZuFwd<Arg>(arg));
   }
-  template <ZuString S, typename V = Char, typename = ZuIfT<ZuEquiv<V, char>{}>>
+  template <ZuString S, typename V = Char, ZuIfT<ZuEquiv<V, char>{}, int> = 0>
   bool
   rmatch() const { return cspan().template rmatch<S>(); }
 
@@ -988,12 +999,14 @@ public:
   bool equals(const S &s) const { return ZuEquals(*this, s); }
   template <typename S>
   int cmp(const S &s) const { return ZuCompare(*this, s); }
-  template <typename L, typename R, String * = nullptr,
-    typename = ZuIfT<ZuIs_<L, String>{} && ZuTraits<R>::IsString>>
+  template <
+    typename L, typename R, String * = nullptr,
+    ZuIfT<ZuIs_<L, String>{} && ZuTraits<R>::IsString, int> = 0>
   friend inline bool
   operator ==(const L &l, const R &r) { return l.equals(r); }
-  template <typename L, typename R, String * = nullptr,
-    typename = ZuIfT<ZuIs_<L, String>{} && ZuTraits<R>::IsString>>
+  template <
+    typename L, typename R, String * = nullptr,
+    ZuIfT<ZuIs_<L, String>{} && ZuTraits<R>::IsString, int> = 0>
   friend inline int
   operator <=>(const L &l, const R &r) { return l.cmp(r); }
 
@@ -1019,7 +1032,7 @@ public:
 
 private:
 
-  template <typename S, typename = ZuIfT<(IsString<S>{}) || (IsAltString<S>{})>>
+  template <typename S, ZuIfT<(IsString<S>{}) || (IsAltString<S>{}), int> = 0>
   String
   add(const S &s_) const {
     if constexpr (IsString<S>{}) {
@@ -1035,7 +1048,7 @@ private:
       }, ZuUTF<Char, AltChar>::len(s));
     }
   }
-  template <typename C, typename = ZuIfT<(IsChar<C>{}) || (IsAltChar<C>{})>>
+  template <typename C, ZuIfT<(IsChar<C>{}) || (IsAltChar<C>{}), int> = 0>
   String add(C c_) const {
     if constexpr (IsChar<C>{}) {
       return add_([c_](Char *ptr, uint64_t) { *ptr = c_; return 1; }, 1);
@@ -1047,12 +1060,13 @@ private:
     }
   }
 
-  template <typename S,
-    typename = ZuIfT<
+  template <
+    typename S,
+    ZuIfT<
       (IsAnyCString<S &&>{}) ||
       (IsOtherString<S &&>{}) ||
       (IsPDelegate<S>{}) ||
-      (IsPBuffer<S>{})>>
+      (IsPBuffer<S>{}), int> = 0>
   String add(S &&s_) const {
     if constexpr (IsAnyCString<S && >{}) {
       ZuSpan<const Char> s(s_);
@@ -1112,7 +1126,7 @@ private:
 public:
   template <typename U>
   String &operator +=(U &&v) { return *this << ZuFwd<U>(v); }
-  template <typename U, typename = MatchStreamable<U>>
+  template <typename U, MatchStreamable<U, int> = 0>
   String &
   operator <<(U &&v) {
     append_(ZuFwd<U>(v));
@@ -1121,7 +1135,7 @@ public:
 
 private:
 
-  template <typename S, typename = ZuIfT<(IsString<S>{}) || (IsAltString<S>{})>>
+  template <typename S, ZuIfT<(IsString<S>{}) || (IsAltString<S>{}), int> = 0>
   void append_(const S &s_) {
     if constexpr (IsString<S>{}) {
       if (ZuUnlikely(!s_.length())) return;
@@ -1150,12 +1164,13 @@ private:
     }
   }
 
-  template <typename S,
-    typename = ZuIfT<
+  template <
+    typename S,
+    ZuIfT<
       (IsAnyCString<S>{}) ||
       (IsOtherString<S>{}) ||
       (IsPDelegate<S>{}) ||
-      (IsPBuffer<S>{})>>
+      (IsPBuffer<S>{}), int> = 0>
   void append_(S &&s_) {
     if constexpr (IsAnyCString<S>{}) {
       ZuSpan<const Char> s(s_);
@@ -1197,8 +1212,9 @@ private:
     length_(n + append(ensure(n + length + 1) + n, length));
   }
 
-  template <typename C,
-    typename = ZuIfT<(IsChar<C>{}) || (IsAltChar<C>{}) || (IsReal<C>{}) || (IsPtr<C>{})>>
+  template <
+    typename C,
+    ZuIfT<(IsChar<C>{}) || (IsAltChar<C>{}) || (IsReal<C>{}) || (IsPtr<C>{}), int> = 0>
   void append_(C c_) {
     if constexpr (IsChar<C>{}) {
       uint64_t n = length();
@@ -1354,22 +1370,24 @@ public:
     splice(ZuFwd<Removed>(removed), offset, length, [](ZuSpan<Char>) { return 0; }, 0);
   }
 
-  template <typename S,
-    typename = ZuIfT<
+  template <
+    typename S,
+    ZuIfT<
       (IsString<S>{}) ||
       (IsAnyCString<S>{}) ||
       (IsOtherString<S>{}) ||
-      (IsAltString<S>{})>>
+      (IsAltString<S>{}), int> = 0>
   void
   splice(int64_t offset, int64_t length, const S &s) {
     splice([](ZuSpan<Char>) { }, offset, length, s);
   }
-  template <typename Removed, typename S,
-    typename = ZuIfT<
+  template <
+    typename Removed, typename S,
+    ZuIfT<
       (IsString<S>{}) ||
       (IsAnyCString<S>{}) ||
       (IsOtherString<S>{}) ||
-      (IsAltString<S>{})>>
+      (IsAltString<S>{}), int> = 0>
   void
   splice(Removed &&removed /* @z{nr} */, int64_t offset, int64_t length, const S &s_) {
     if constexpr (IsString<S>{}) {
@@ -1423,12 +1441,12 @@ public:
 	}, ZuUTF<Char, AltChar>::len(s));
     }
   }
-  template <typename C, typename = MatchAltChar<C>>
+  template <typename C, MatchAltChar<C, int> = 0>
   void
   splice(int64_t offset, int64_t length, C c) {
     splice([](ZuSpan<Char>) { }, offset, length, c);
   }
-  template <typename Removed, typename C, typename = MatchAltChar<C>>
+  template <typename Removed, typename C, MatchAltChar<C, int> = 0>
   void
   splice(Removed &&removed /* @z{nr} */, int64_t offset, int64_t length, C c_) {
     AltChar c = c_;

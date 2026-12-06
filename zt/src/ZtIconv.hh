@@ -63,8 +63,9 @@ public:
   ZtIconv(const ZtIconv &) = delete;
   ZtIconv &operator =(const ZtIconv &) = delete;
 
-  template <class Out, typename In,
-    typename = ZuIfT<ZuTraits<Out>::IsString && ZuTraits<In>::IsString>>
+  template <
+    class Out, typename In,
+    ZuIfT<ZuTraits<Out>::IsString && ZuTraits<In>::IsString, int> = 0>
   int
   convert(Out &out, const In &in) {
     if (ZuUnlikely(m_cd == (iconv_t)-1)) return -1;

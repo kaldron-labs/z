@@ -516,11 +516,12 @@ private:
     }
   };
 
-  template <typename A,
-    typename = ZuIfT<
+  template <
+    typename A,
+    ZuIfT<
       (IsIterable<A>{}) ||
       (bool(IsPDelegate<A>{}) && !IsCtorSize<A>{}) ||
-      (bool(IsPBuffer<A>{}) && !IsCtorSize<A>{})>>
+      (bool(IsPBuffer<A>{}) && !IsCtorSize<A>{}), int> = 0>
   void ctor(const A &a) {
     if constexpr (IsIterable<A>{}) {
       null_();
@@ -552,7 +553,7 @@ private:
     }
   }
 
-  template <typename C, typename = ZuIfT<(IsAltChar<C>{}) || (IsCtorSize<C>{})>> void ctor(C c) {
+  template <typename C, ZuIfT<(IsAltChar<C>{}) || (IsCtorSize<C>{}), int> = 0> void ctor(C c) {
     if constexpr (IsAltChar<C>{}) {
       ZuSpan<const AltChar> s(&c, 1);
       uint64_t o = ZuUTF<Char, AltChar>::len(s);
@@ -565,14 +566,15 @@ private:
     }
   }
 
-  template <typename A,
-    typename = ZuIfT<
+  template <
+    typename A,
+    ZuIfT<
       (IsZtArray<A>{}) ||
       (IsSpan<A>{}) ||
       (IsStrLiteral<A>{}) ||
       (IsString<A>{}) ||
       (IsAltString<A>{}) ||
-      (IsCtorElem<A>{})>>
+      (IsCtorElem<A>{}), int> = 0>
   void ctor(A &&a) {
     if constexpr (IsZtArray<A>{}) {
       Fwd_ZtArray<A &&>::ctor_(this, ZuFwd<A>(a));
@@ -601,8 +603,8 @@ private:
 
 public:
 
-  template <typename A, typename = ZuIfT<(IsZtArray<A>{}) ||
-    (IsIterable<A>{})>> void copy(const A &a) {
+  template <typename A, ZuIfT<(IsZtArray<A>{}) || (IsIterable<A>{}), int> = 0>
+  void copy(const A &a) {
     if constexpr (IsZtArray<A>{}) {
       assign_(a.m_data, a.length());
     } else {
@@ -610,12 +612,14 @@ public:
     }
   }
 
-  template <typename C, typename = MatchAltChar<C>> void copy(C c) {
+  template <typename C, MatchAltChar<C, int> = 0> void copy(C c) {
     assign(c);
   }
-  template <typename A,
-    typename = ZuIfT<(IsSpan<A>{}) || (IsAnyString<A>{}) || (IsAltString<A>{}) ||
-      (IsElem<A>{})>> void copy(A &&a_) {
+  template <
+    typename A,
+    ZuIfT<(IsSpan<A>{}) || (IsAnyString<A>{}) || (IsAltString<A>{}) ||
+      (IsElem<A>{}), int> = 0>
+  void copy(A &&a_) {
     if constexpr (IsSpan<A>{}) {
       ZuSpan<const typename ZuTraits<A>::Elem> a(a_);
       assign_(a.data(), a.length());
@@ -646,7 +650,7 @@ public:
 
 protected:
 
-  template <typename A, typename = ZuIfT<(IsIterable<A>{}) || (IsPBuffer<A>{})>>
+  template <typename A, ZuIfT<(IsIterable<A>{}) || (IsPBuffer<A>{}), int> = 0>
   void assign(const A &a) {
     if constexpr (IsIterable<A>{}) {
       auto i = a.begin();
@@ -677,8 +681,10 @@ protected:
     }
   }
 
-  template <typename C,
-    typename = ZuIfT<(IsAltChar<C>{}) || (IsReal<C>{}) || (IsPtr<C>{})>> void assign(C c) {
+  template <
+    typename C,
+    ZuIfT<(IsAltChar<C>{}) || (IsReal<C>{}) || (IsPtr<C>{}), int> = 0>
+  void assign(C c) {
     if constexpr (IsAltChar<C>{}) {
       ZuSpan<const AltChar> s(&c, 1);
       uint64_t o = ZuUTF<Char, AltChar>::len(s);
@@ -692,15 +698,17 @@ protected:
     }
   }
 
-  template <typename A,
-    typename = ZuIfT<
+  template <
+    typename A,
+    ZuIfT<
       (IsZtArray<A>{}) ||
       (IsSpan<A>{}) ||
       (IsStrLiteral<A>{}) ||
       (IsString<A>{}) ||
       (IsAltString<A>{}) ||
       (IsPDelegate<A>{}) ||
-      (IsElem<A>{})>> void assign(A &&a) {
+      (IsElem<A>{}), int> = 0>
+  void assign(A &&a) {
     if constexpr (IsZtArray<A>{}) {
       Fwd_ZtArray<A>::assign_(this, ZuFwd<A>(a));
     } else if constexpr (IsSpan<A>{}) {
@@ -733,13 +741,13 @@ public:
   }
 
 private:
-  template <typename A, typename = MatchZtArray<A>> void shadow(const A &a) {
+  template <typename A, MatchZtArray<A, int> = 0> void shadow(const A &a) {
     if constexpr (ZuIsSame<A, ZtArray>{})
       if (this == &a) return;
     free_();
     shadow_(a.m_data, a.length());
   }
-  template <typename A, typename = MatchSameSpan<A>> void shadow(A &&a_) {
+  template <typename A, MatchSameSpan<A, int> = 0> void shadow(A &&a_) {
     ZuSpan<const typename ZuTraits<A>::Elem> a(a_);
     free_();
     shadow_(a.data(), a.length());
@@ -1012,11 +1020,11 @@ public:
   auto cspan() const { return ZuSpan<const T>(m_data, length()); }
 
 // iteration - all() is const by default, all<true>() is mutable
-  template <bool Mutable = false, typename L, typename = ZuIfT<!Mutable>>
+  template <bool Mutable = false, typename L, ZuIfT<!Mutable, int> = 0>
   void all(L &&l /* @z{nr} */) const {
     for (uint64_t i = 0, n = length(); i < n; i++) ZuFwd<L>(l)(m_data[i]);
   }
-  template <bool Mutable, typename L, typename = ZuIfT<Mutable>>
+  template <bool Mutable, typename L, ZuIfT<Mutable, int> = 0>
   void all(L &&l /* @z{nr} */) {
     for (uint64_t i = 0, n = length(); i < n; i++) ZuFwd<L>(l)(m_data[i]);
   }
@@ -1026,7 +1034,7 @@ public:
   int64_t find(Arg &&arg) const {
     return cspan().find(ZuFwd<Arg>(arg));
   }
-  template <ZuString S, typename V = T, typename = ZuIfT<ZuEquiv<V, char>{}>>
+  template <ZuString S, typename V = T, ZuIfT<ZuEquiv<V, char>{}, int> = 0>
   int64_t
   find() const { return cspan().template find<S>(); }
 
@@ -1035,7 +1043,7 @@ public:
   int64_t rfind(Arg &&arg) const {
     return cspan().rfind(ZuFwd<Arg>(arg));
   }
-  template <ZuString S, typename V = T, typename = ZuIfT<ZuEquiv<V, char>{}>>
+  template <ZuString S, typename V = T, ZuIfT<ZuEquiv<V, char>{}, int> = 0>
   int64_t
   rfind() const { return cspan().template rfind<S>(); }
 
@@ -1044,7 +1052,7 @@ public:
   auto match(Arg &&arg) const {
     return cspan().match(ZuFwd<Arg>(arg));
   }
-  template <ZuString S, typename V = T, typename = ZuIfT<ZuEquiv<V, char>{}>>
+  template <ZuString S, typename V = T, ZuIfT<ZuEquiv<V, char>{}, int> = 0>
   bool
   match() const { return cspan().template match<S>(); }
 
@@ -1053,7 +1061,7 @@ public:
   auto rmatch(Arg &&arg) const {
     return cspan().rmatch(ZuFwd<Arg>(arg));
   }
-  template <ZuString S, typename V = T, typename = ZuIfT<ZuEquiv<V, char>{}>>
+  template <ZuString S, typename V = T, ZuIfT<ZuEquiv<V, char>{}, int> = 0>
   bool
   rmatch() const { return cspan().template rmatch<S>(); }
 
@@ -1209,10 +1217,10 @@ public:
     if (same(a)) return 0;
     return cspan().cmp(a);
   }
-  template <typename L, typename R, ZtArray * = nullptr, typename = ZuIfT<ZuIs_<L, ZtArray>{}>>
+  template <typename L, typename R, ZtArray * = nullptr, ZuIfT<ZuIs_<L, ZtArray>{}, int> = 0>
   friend inline bool
   operator ==(const L &l, const R &r) { return l.equals(r); }
-  template <typename L, typename R, ZtArray * = nullptr, typename = ZuIfT<ZuIs_<L, ZtArray>{}>>
+  template <typename L, typename R, ZtArray * = nullptr, ZuIfT<ZuIs_<L, ZtArray>{}, int> = 0>
   friend inline int
   operator <=>(const L &l, const R &r) { return l.cmp(r); }
 
@@ -1225,7 +1233,7 @@ public:
 
 private:
 
-  template <typename S, typename = MatchAltString<S &&>>
+  template <typename S, MatchAltString<S &&, int> = 0>
   ZtArray add(const S &s_) const {
     ZuSpan<const AltChar> s(s_);
     return add__([s](Char *ptr, uint64_t length) -> uint64_t {
@@ -1233,7 +1241,7 @@ private:
       return ZuUTF<Char, AltChar>::cvt({ptr, length}, s);
     }, ZuUTF<Char, AltChar>::len(s));
   }
-  template <typename C, typename = MatchAltChar<C>>
+  template <typename C, MatchAltChar<C, int> = 0>
   ZtArray add(C c_) const {
     AltChar c = c_;
     return add__([c](Char *ptr, uint64_t length) {
@@ -1241,14 +1249,15 @@ private:
     }, ZuUTF<Char, AltChar>::len({&c, 1}));
   }
 
-  template <typename A,
-    typename = ZuIfT<
+  template <
+    typename A,
+    ZuIfT<
       (IsZtArray<A &&>{}) ||
       (IsSpan<A &&>{}) ||
       (IsAnyString<A &&>{}) ||
       (IsPDelegate<A>{}) ||
       (IsPBuffer<A>{}) ||
-      (IsElem<A>{})>>
+      (IsElem<A>{}), int> = 0>
   ZtArray add(A &&s_) const {
     if constexpr (IsZtArray<A && >{}) {
       return Fwd_ZtArray<A && >::add_(this, ZuFwd<A>(s_));
@@ -1323,7 +1332,7 @@ private:
 public:
   template <typename U>
   ZtArray &operator +=(U &&v) { return *this << ZuFwd<U>(v); }
-  template <typename U, typename = MatchStreamable<U>>
+  template <typename U, MatchStreamable<U, int> = 0>
   ZtArray &
   operator <<(U &&v) {
     append_(ZuFwd<U>(v));
@@ -1332,7 +1341,7 @@ public:
 
 private:
 
-  template <typename A, typename = ZuIfT<(IsIterable<A>{}) || (IsPBuffer<A>{})>>
+  template <typename A, ZuIfT<(IsIterable<A>{}) || (IsPBuffer<A>{}), int> = 0>
   void append_(const A &a) {
     if constexpr (IsIterable<A>{}) {
       auto i = a.begin();
@@ -1367,8 +1376,9 @@ private:
     length_(n + append(ensure(n + length) + n, length));
   }
 
-  template <typename C,
-    typename = ZuIfT<(IsAltChar<C>{}) || (IsReal<C>{}) || (IsPtr<C>{})>>
+  template <
+    typename C,
+    ZuIfT<(IsAltChar<C>{}) || (IsReal<C>{}) || (IsPtr<C>{}), int> = 0>
   void append_(C c_) {
     if constexpr (IsAltChar<C>{}) {
       AltChar c = c_;
@@ -1382,14 +1392,15 @@ private:
     }
   }
 
-  template <typename A,
-    typename = ZuIfT<
+  template <
+    typename A,
+    ZuIfT<
       (IsZtArray<A>{}) ||
       (IsSpan<A>{}) ||
       (IsAnyString<A>{}) ||
       (IsAltString<A>{}) ||
       (IsPDelegate<A>{}) ||
-      (IsElem<A>{})>>
+      (IsElem<A>{}), int> = 0>
   void append_(A &&a) {
     if constexpr (IsZtArray<A>{}) {
       Fwd_ZtArray<A &&>::splice_(this, [](ZuSpan<T>) { }, length(), 0, ZuFwd<A>(a));
@@ -1497,7 +1508,7 @@ public:
     return v;
   }
 
-  template <typename A, typename = ZuIfT<(IsZtArray<A>{}) || (IsSpan<A>{})>>
+  template <typename A, ZuIfT<(IsZtArray<A>{}) || (IsSpan<A>{}), int> = 0>
   void unshift(A &&a) {
     if constexpr (IsZtArray<A>{}) {
       Fwd_ZtArray<A &&>::splice_(this, [](ZuSpan<T>) { }, 0, 0, ZuFwd<A>(a));
@@ -1647,14 +1658,16 @@ public:
     splice(ZuFwd<Removed>(removed), offset, length, [](ZuSpan<T>) { return 0; }, 0);
   }
 
-  template <typename S,
-    typename = ZuIfT<(IsAnyString<S>{}) || (IsAltString<S>{})>>
+  template <
+    typename S,
+    ZuIfT<(IsAnyString<S>{}) || (IsAltString<S>{}), int> = 0>
   void
   splice(int64_t offset, int64_t length, const S &s) {
     splice([](ZuSpan<T>) { }, offset, length, s);
   }
-  template <typename Removed, typename S,
-    typename = ZuIfT<(IsAnyString<S>{}) || (IsAltString<S>{})>>
+  template <
+    typename Removed, typename S,
+    ZuIfT<(IsAnyString<S>{}) || (IsAltString<S>{}), int> = 0>
   void
   splice(Removed &&removed /* @z{nr} */, int64_t offset, int64_t length, const S &s_) {
     if constexpr (IsAnyString<S>{}) {
@@ -1674,12 +1687,12 @@ public:
 	}, ZuUTF<Char, AltChar>::len(s));
     }
   }
-  template <typename C, typename = MatchAltChar<C>>
+  template <typename C, MatchAltChar<C, int> = 0>
   void
   splice(int64_t offset, int64_t length, C c) {
     splice([](ZuSpan<T>) { }, offset, length, c);
   }
-  template <typename Removed, typename C, typename = MatchAltChar<C>>
+  template <typename Removed, typename C, MatchAltChar<C, int> = 0>
   void
   splice(Removed &&removed /* @z{nr} */, int64_t offset, int64_t length, C c_) {
     AltChar c = c_;
@@ -1689,8 +1702,9 @@ public:
 	return ZuUTF<Char, AltChar>::cvt(span, {&c, 1});
       }, ZuUTF<Char, AltChar>::len({&c, 1}));
   }
-  template <typename A,
-    typename = ZuIfT<(IsZtArray<A>{}) || (IsSpan<A>{}) || (IsElem<A>{})>>
+  template <
+    typename A,
+    ZuIfT<(IsZtArray<A>{}) || (IsSpan<A>{}) || (IsElem<A>{}), int> = 0>
   void
   splice(int64_t offset, int64_t length, A &&a) {
     if constexpr (IsZtArray<A>{}) {
@@ -1703,8 +1717,9 @@ public:
       splice([](ZuSpan<T>) { }, offset, length, ZuFwd<A>(a));
     }
   }
-  template <typename Removed, typename A,
-    typename = ZuIfT<(IsZtArray<A>{}) || (IsSpan<A>{}) || (IsElem<A>{})>>
+  template <
+    typename Removed, typename A,
+    ZuIfT<(IsZtArray<A>{}) || (IsSpan<A>{}) || (IsElem<A>{}), int> = 0>
   void
   splice(Removed &&removed /* @z{nr} */, int64_t offset, int64_t length, A &&a) {
     if constexpr (IsZtArray<A>{}) {
