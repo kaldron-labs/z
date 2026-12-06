@@ -98,6 +98,8 @@ void mgrCapture()
   });
 }
 
+// Unwatch drains the watch before the captured counter leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void heapWatch()
 {
   ZuTestScope(heapWatch);
@@ -114,7 +116,10 @@ void heapWatch()
   Ztc::HeapMgr::unwatch();
   ZuCheck(adds == 1);
 }
+// @z{pop}
 
+// Unwatch drains the watch before the captured state leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 void hashWatch()
 {
   ZuTestScope(hashWatch);
@@ -149,7 +154,10 @@ void hashWatch()
   ZuCheck(dels == 1);
   ZuCheck(deleted == added);
 }
+// @z{pop}
 
+// Unwatch drains the watch before the captured counters leave scope.
+// @z{push; disable: escaping_callback_borrow}
 void threadWatch()
 {
   ZuTestScope(threadWatch);
@@ -176,7 +184,10 @@ void threadWatch()
   ZuCheck(adds == 1);
   ZuCheck(dels == 1);
 }
+// @z{pop}
 
+// The test waits for unwatch to drain the callback and joins both threads.
+// @z{push; disable: escaping_callback_borrow}
 void unwatchDrain()
 {
   ZuTestScope(unwatchDrain);
@@ -209,6 +220,7 @@ void unwatchDrain()
   producer.join();
   drainer.join();
 }
+// @z{pop}
 
 void allRefs()
 {

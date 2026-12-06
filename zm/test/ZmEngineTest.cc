@@ -48,6 +48,8 @@ friend inline ZuStringT<"ZmEngineTest.Inline"> ZmHeapID(InlineEngine *);
   void stop_() { stopped(true); }
 };
 
+// The test engine completes start and stop inline.
+// @z{push; disable: escaping_callback_borrow}
 void testInlineRelease()
 {
   ZuTestScope(testInlineRelease);
@@ -71,7 +73,10 @@ void testInlineRelease()
   });
   ZuCheck(!engine && changes == completedChanges);
 }
+// @z{pop}
 
+// The test drives each completion before the callback counters leave scope.
+// @z{push; disable: escaping_callback_borrow}
 void testIdempotenceAndCallbacks()
 {
   ZuTestScope(testIdempotenceAndCallbacks);
@@ -131,7 +136,10 @@ void testIdempotenceAndCallbacks()
   ZuCheck(stopCb2 == 1); // idempotent when already stopped
   ZuCheck(e.stopCalls == 1);
 }
+// @z{pop}
 
+// The test drives both transitions and their completions before returning.
+// @z{push; disable: escaping_callback_borrow}
 void testStopPendingTransition()
 {
   ZuTestScope(testStopPendingTransition);
@@ -168,7 +176,10 @@ void testStopPendingTransition()
   ZuCheck(e.state() == Stopped);
   ZuCheck(stopCb == 1);
 }
+// @z{pop}
 
+// The test drives both transitions and their completions before returning.
+// @z{push; disable: escaping_callback_borrow}
 void testStartPendingTransition()
 {
   ZuTestScope(testStartPendingTransition);
@@ -213,6 +224,7 @@ void testStartPendingTransition()
   ZuCheck(stopCb == 1);
   ZuCheck(startCb2 == 1);
 }
+// @z{pop}
 
 struct ReleaseEngine : ZmHeap<ReleaseEngine>, ZmEngine<ReleaseEngine> {
 friend inline ZuStringT<"ZmEngineTest.Release"> ZmHeapID(ReleaseEngine *);
@@ -227,6 +239,8 @@ friend inline ZuStringT<"ZmEngineTest.Release"> ZmHeapID(ReleaseEngine *);
   void completeStop(bool ok = true) { stopped(ok); }
 };
 
+// The test drives the completions that release each engine before returning.
+// @z{push; disable: escaping_callback_borrow}
 void testPendingRelease()
 {
   ZuTestScope(testPendingRelease);
@@ -268,7 +282,10 @@ void testPendingRelease()
   engine->completeStart();
   ZuCheck(!engine && starts == 2 && stops == 2 && stopped == 1 && restarted == 1);
 }
+// @z{pop}
 
+// The test drives the successful and cancelled completions before returning.
+// @z{push; disable: escaping_callback_borrow}
 void testCancelledOpposite(bool ok)
 {
   ZuTestScope(testCancelledOpposite);
@@ -297,6 +314,7 @@ void testCancelledOpposite(bool ok)
   engine.stop([](bool result) { ZuCheck(result); });
   ZuCheck(engine.stopCalls == calls);
 }
+// @z{pop}
 
 int main(int argc, char **argv)
 {

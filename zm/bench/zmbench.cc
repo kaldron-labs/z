@@ -75,6 +75,8 @@ struct S : public ZmObject {
 
 ZmAtomic<unsigned> S::constructions{0};
 
+// The worker joins keep both semaphores alive through the callbacks.
+// @z{push; disable: escaping_callback_borrow}
 template <auto Lookup>
 static void benchLookup(ZmThread *threads, unsigned n, const char *label)
 {
@@ -103,6 +105,7 @@ static void benchLookup(ZmThread *threads, unsigned n, const char *label)
     (ZuCArray<32>{} << (elapsed.as_decimal() / ZuDecimal{calls})).data());
   out("S() called during timing ", S::constructions.load_(), " times");
 }
+// @z{pop}
 
 class W {
 public:

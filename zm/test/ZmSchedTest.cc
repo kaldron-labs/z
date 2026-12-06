@@ -125,6 +125,8 @@ void usage_()
 
 // Leave room for a small callback after a larger one has overflowed.
 // Both must retain their submission order across the ring/queue boundary.
+// The test waits for both tasks and stops the scheduler before returning.
+// @z{push; disable: escaping_callback_borrow}
 static void overflowOrder()
 {
   ZuTestScopeRT(overflowOrder);
@@ -156,6 +158,7 @@ static void overflowOrder()
   ZuCheckRT(stopped);
   ZuCheckRT(ordered);
 }
+// @z{pop}
 
 struct ControlGate {
   ZmSemaphore entered, release, finished, destroying, destroyed;
@@ -213,6 +216,8 @@ static void controlLifetime(bool restart, bool implicitStop = false)
     owner.join();
     return;
   }
+  // The wait keeps the captured locals alive until the stop completion signals.
+  // @z{push; disable: escaping_callback_borrow}
   if (restart) {
     ZmSemaphore restarted;
     bool ok = false;
@@ -224,6 +229,7 @@ static void controlLifetime(bool restart, bool implicitStop = false)
     restarted.wait();
     ZuCheckRT(ok);
   }
+  // @z{pop}
   if (!implicitStop) {
     ZuCheckRT(s->stop());
     gate.entered.wait();
@@ -256,6 +262,8 @@ friend inline ZuStringT<"ZmSchedTest.InvokeProbe"> ZmHeapID(InvokeProbe *);
 };
 
 // The queued invoke credit must delete the object when it is the last owner.
+// The scheduler stops before the captured counters leave scope.
+// @z{push; disable: escaping_callback_borrow}
 static void invokeLastRef()
 {
   ZuTestScope(invokeLastRef);
@@ -280,7 +288,10 @@ static void invokeLastRef()
   // Keep the failing implementation's zero-count object out of leak reports.
   if (!destroyed) delete probe;
 }
+// @z{pop}
 
+// The test waits for the worker callback and finishes stopping the scheduler before returning.
+// @z{push; disable: escaping_callback_borrow}
 static void selfStop()
 {
   ZuTestScope(selfStop);
@@ -296,6 +307,7 @@ static void selfStop()
   ZuCheck(stopped);
   ZuCheck(s.stop());
 }
+// @z{pop}
 
 int main(int argc, char **argv)
 {

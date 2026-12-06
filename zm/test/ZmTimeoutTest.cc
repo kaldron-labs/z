@@ -37,6 +37,8 @@ static void restartAndReset(unsigned sid)
   ZuCheckRT(!old && !afterStop && !afterReset && current == 1 && firedOn == 2);
 }
 
+// The stop completion drains the expiry and signals done after deleting the timer.
+// @z{push; disable: escaping_callback_borrow}
 static void drainQueuedExpiry()
 {
   ZuTestScopeRT(drainQueuedExpiry);
@@ -62,7 +64,10 @@ static void drainQueuedExpiry()
   ZuCheckRT(scheduler.stop());
   ZuCheckRT(drained && !calls && finishedOn == 1);
 }
+// @z{pop}
 
+// The test waits for the stop completion and stops the scheduler before returning.
+// @z{push; disable: escaping_callback_borrow}
 static void stopInsideRetry(bool manual)
 {
   ZuTestScopeRT(stopInsideRetry);
@@ -89,6 +94,7 @@ static void stopInsideRetry(bool manual)
   ZuCheckRT(scheduler.stop());
   ZuCheckRT(retries == 1 && drained);
 }
+// @z{pop}
 
 static void noSharedWorker()
 {

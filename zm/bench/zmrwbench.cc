@@ -48,6 +48,8 @@ void usage_()
   Zm::exit(1);
 }
 
+// Every reader and writer joins before shared leaves scope.
+// @z{push; disable: escaping_callback_borrow}
 int main(int argc, char **argv)
 {
   unsigned iterations = 100000;
@@ -97,3 +99,4 @@ int main(int argc, char **argv)
   std::cout << "OK\n";
   return 0;
 }
+// @z{pop}

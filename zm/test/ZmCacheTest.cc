@@ -88,6 +88,8 @@ void testNoEvictMode()
   ZuCheck(stats.evictions == 0);
 }
 
+// The test completes the pending load before the captured counters leave scope.
+// @z{push; disable: escaping_callback_borrow}
 void testDedupPendingLoads()
 {
   ZuTestScope(testDedupPendingLoads);
@@ -138,6 +140,7 @@ void testDedupPendingLoads()
   auto found = cache.find(42U);
   ZuCheck(found && found->val()->id == 42);
 }
+// @z{pop}
 
 void testEmptyIteration()
 {

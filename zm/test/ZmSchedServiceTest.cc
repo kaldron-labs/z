@@ -62,6 +62,8 @@ static bool await(ZmSemaphore &sem)
   return !sem.timedwait(Zm::now() + ZuTime{2});
 }
 
+// Scheduler shutdown drains the worker while the service state is alive.
+// @z{push; disable: escaping_callback_borrow}
 static void idleProgress(bool ll)
 {
   ZuTestScopeRT(idleProgress);
@@ -84,7 +86,10 @@ static void idleProgress(bool ll)
   scheduler.queue(1).stats(in, out);
   ZuCheckRT(!in && !out && !scheduler.ring(1).count_());
 }
+// @z{pop}
 
+// Scheduler shutdown drains the worker while the service state is alive.
+// @z{push; disable: escaping_callback_borrow}
 static void busyProgress(bool ll)
 {
   ZuTestScopeRT(busyProgress);
@@ -122,7 +127,10 @@ static void busyProgress(bool ll)
   ZuCheckRT(in && in == out && !scheduler.queue(1).count_() &&
     !scheduler.ring(1).count_());
 }
+// @z{pop}
 
+// The test stops the scheduler and clears the worker registration before returning.
+// @z{push; disable: escaping_callback_borrow}
 static void replaceService(bool ll)
 {
   ZuTestScopeRT(replaceService);
@@ -150,6 +158,7 @@ static void replaceService(bool ll)
   scheduler.serviceFn(1, {});
   ZuCheckRT(started && entered && stopped && state.calls);
 }
+// @z{pop}
 
 int main(int argc, char **argv)
 {
