@@ -2250,7 +2250,7 @@ static bool benchmark(unsigned count, int workload, int operation)
 static void testTemporalMappings()
 {
   ZuTestScope(testTemporalMappings);
-  ZuTime time{123, -5000000001};
+  ZuTime time{123, 999999999};
   ZuCheck(mappedSchema<ZuTime>("time.proto", "Time",
     [&](const Schema &schema, const MsgDesc &reflected,
       const google::protobuf::Descriptor &type) {

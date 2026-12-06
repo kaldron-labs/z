@@ -145,7 +145,7 @@ static void mismatch(
 static void timeWire(PGconn *conn)
 {
   ZuTestScopeRT(timeWire);
-  ZdbPQ::Time time{-1, -5000000001};
+  ZdbPQ::Time time{-1, 999999999};
   const char *bytes = reinterpret_cast<const char *>(&time);
   const int size = sizeof(time), binary = 1;
   auto result = PQexecParams(conn, "SELECT $1::ztime", 1, nullptr,

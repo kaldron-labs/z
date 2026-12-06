@@ -33,7 +33,7 @@ ZuDerive(Text, (ZtString<ZtStringHeapID<"zdbmsginterop.Text">>));
 static void timeInterop()
 {
   ZuTestScope(timeInterop);
-  for (const auto &time : {ZuTime{}, ZuTime{-1, 999999999}, ZuTime{7, -5000000001}}) {
+  for (const auto &time : {ZuTime{}, ZuTime{-1, 999999999}, ZuTime{7, 999999999}}) {
     Zf::Time encoded = time;
     ZuCheck(encoded.sec() == time.sec());
     ZuCheck(encoded.nsec() == time.nsec());

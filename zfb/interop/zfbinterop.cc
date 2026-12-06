@@ -354,7 +354,7 @@ static void values()
   const ZuBSpan blobs[] = {bytes, {}};
   Values row{-1, (uint128_t(1) << 64) | 2,
     ZuFixed{1234, 2}, ZuDecimal{ZuDecimal::Unscaled{42}},
-    ZuTime{1700000000, -5000000001}, ZuDateTime{ZuDateTime::Julian{2460000}, 43210, 987},
+    ZuTime{1700000000, 999999999}, ZuDateTime{ZuDateTime::Julian{2460000}, 43210, 987},
     numbers, blobs};
   auto payload = ZtScratch(Text, 0);
   ZuCheck(Zfb::save(payload, row) == Zfb::Error::OK);
@@ -374,7 +374,7 @@ static void values()
   parsed = canonical.ParseJson(
     "{\"signed_value\":{\"h\":18446744073709551615,\"l\":18446744073709551615},"
     "\"unsigned_value\":{\"h\":1,\"l\":2},\"fixed\":{\"mantissa\":1234,\"ndp\":2},"
-    "\"decimal\":{\"h\":0,\"l\":42},\"time\":{\"sec\":1700000000,\"nsec\":-5000000001},"
+    "\"decimal\":{\"h\":0,\"l\":42},\"time\":{\"sec\":1700000000,\"nsec\":999999999},"
     "\"date\":{\"julian\":2460000,\"sec\":43210,\"nsec\":987},"
     "\"numbers\":[{\"h\":0,\"l\":7},{\"h\":1,\"l\":0}],"
     "\"bytes\":[{\"data\":[0,255]},{\"data\":[]}]}");

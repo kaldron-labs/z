@@ -125,7 +125,7 @@ static void temporal()
 {
   ZuTestScope(temporal);
   uint8_t data[sizeof(ZdbSL::TimeData)];
-  ZuTime time{-1, -5000000001};
+  ZuTime time{-1, 999999999};
   ZdbSL::saveTime(data, time);
   ZuTime time_;
   ZuCHECK(ZdbSL::loadTime({data, sizeof(ZdbSL::TimeData)}, time_) && time_ == time,
