@@ -154,7 +154,9 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 - Use `ZmSingleton` for global singletons.
   Keep the `ZmSingleton<T, ...>` lookup, constructor policy, and cleanup level
   in one accessor in the owning component's `.cc`, normally `T::instance()`.
-  Declare the accessor in the header and call it from dependents, examples,
+  For a type defined and used only in one `.cc`, a file-local function
+  returning its singleton directly can own the lookup, as in `ZiLog.cc`.
+  For an accessor shared across files, declare it in the header and call it from dependents, examples,
   and tests. A singleton whose type depends on an open set of template
   arguments may keep the lookup in its own templated accessor in the header.
 - Intrusive reference-counting:

@@ -227,6 +227,7 @@ function syntax(context, file) {
 function inspectAst(context, ast, file, active, tags) {
   const { entries, declarations, locations, position } = indexAst(context, ast, file);
   const access = new Map();
+  const singletonAccessors = new Map();
   let parents;
   let callbackDefinitions;
   let callableRecords;
@@ -333,9 +334,20 @@ function inspectAst(context, ast, file, active, tags) {
         const location = position(node);
         const ownsSingleton = ownerId ? canonicalDeclId(caller?.id) === canonicalDeclId(ownerId) :
           caller?.name === owner?.split('::').at(-1);
-        if (owner && (!ownsSingleton || isHeader(location.file)))
+        const ownerDecl = declarations.get(ownerId)?.node;
+        const body = children(callbackBody(fn));
+        const localAccessor = fn?.kind === 'FunctionDecl' && fn.storageClass === 'static' &&
+          ownerDecl?.completeDefinition && position(ownerDecl)?.file === location.file &&
+          body.length === 1 && body[0].kind === 'ReturnStmt' && children(body[0])[0] === node;
+        if (owner && (isHeader(location.file) || (!ownsSingleton && !localAccessor)))
           report('singleton_lookup', node, storage, `Concrete ${owner} singleton lookup outside its owning .cc accessor`,
             [target.node], { severity: 'red' });
+        else if (fn && ownerId && (ownsSingleton || localAccessor)) {
+          const id = canonicalDeclId(ownerId);
+          const accessors = singletonAccessors.get(id) ?? new Map();
+          accessors.set(fn.id, { node, fn, localAccessor, owner });
+          singletonAccessors.set(id, accessors);
+        }
       }
       if (loop && allocating(node))
         report('allocation_in_loop', node, memory + '#heap-allocation',
@@ -365,6 +377,13 @@ function inspectAst(context, ast, file, active, tags) {
     if (node.kind === 'IfStmt') inspectNullBranch(node);
     if (node.kind === 'WhileStmt') inspectIterator(node);
     if (node.kind === 'CompoundStmt') inspectBlock(node);
+  }
+  for (const accessors of singletonAccessors.values()) {
+    if (accessors.size < 2) continue;
+    for (const { node, fn, localAccessor, owner } of accessors.values())
+      if (localAccessor) report('singleton_lookup', node, storage,
+        `File-local accessor for ${owner} duplicates another singleton accessor`,
+        [...accessors.values()].filter(other => other.fn !== fn).map(other => other.fn), { severity: 'red' });
   }
   inspectTimers();
 

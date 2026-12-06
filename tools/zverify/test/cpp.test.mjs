@@ -710,3 +710,22 @@ test('instance callback borrows use the lifetime of the receiving object', t => 
     source.flatMap((line, i) => line.endsWith('// review') ? [['escaping_callback_borrow', 'needs_review', i + 1]] : []),
     JSON.stringify(report.findings));
 });
+
+test('file-local singleton accessor belongs with its owner definition', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaOwner.hh', 'struct Other {};\n');
+  f.write('za/src/ZaOwner.cc', [
+    '#include "ZaOwner.hh"',
+    'template <typename T> struct ZmSingleton { static T *instance(); };',
+    'struct Owner {};',
+    'static Owner *getOwner() { return ZmSingleton<Owner>::instance(); }',
+    'static Other *getOther() { return ZmSingleton<Other>::instance(); }',
+    'void dependent() { ZmSingleton<Owner>::instance(); }',
+    'struct Duplicate {};',
+    'static auto one() { return ZmSingleton<Duplicate>::instance(); }',
+    'static auto two() { return ZmSingleton<Duplicate>::instance(); }'
+  ].join('\n'));
+  const report = f.check();
+  assert.deepEqual(report.findings.filter(f => f.rule === 'singleton_lookup').map(f => f.location.line), [5, 6, 8, 9]);
+  assert.deepEqual(report.errors, []);
+});

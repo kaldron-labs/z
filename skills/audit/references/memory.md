@@ -5,7 +5,8 @@
   singleton's lookup is defined in a header.
   Repeating the lookup exposes the lifetime policy and can select a different
   singleton specialization. Define one accessor in the owner's `.cc`,
-  normally `T::instance()`, and route all callers through it. Preserve the
+  normally `T::instance()`, and route all callers through it. A file-local
+  function can own a singleton whose type is defined in the same `.cc`. Preserve the
   constructor and cleanup policy. See [Storage and lifetime](../../../docs/framework.md#storage-and-lifetime)
   for the rule for template-dependent singleton types.
 - Red Flag: `operator new` overload outside `ZmHeap`, except for objects
