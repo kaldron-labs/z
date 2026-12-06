@@ -48,9 +48,11 @@ private:
   void start_() {
     m_count = 0;
     m_interval = m_backoff.initial();
+    // @z{push; disable: escaping_callback_borrow}
     m_scheduler->add(
       &m_timer, Zm::now() + m_interval, ZmScheduler::Update,
       [this](auto &&arm) { return arm([this]() { work(); }); });
+    // @z{pop}
   }
 
 public:
@@ -76,9 +78,11 @@ public:
     if (m_maxCount <= 0 || m_count < m_maxCount) {
       if (m_retryFn) m_retryFn();
       m_interval = m_backoff.backoff(m_interval);
+      // @z{push; disable: escaping_callback_borrow}
       m_scheduler->add(
 	&m_timer, Zm::now() + m_interval, ZmScheduler::Update,
 	[this](auto &&arm) { return arm([this]() { work(); }); });
+      // @z{pop}
     } else {
       m_retryFn = Fn();
       m_finalFn();

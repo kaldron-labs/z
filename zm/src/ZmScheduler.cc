@@ -130,6 +130,7 @@ bool ZmScheduler::start__()
       m_threads[i].ring.eof(false);
     while (m_runThreads < n) {
       int sid = ++m_runThreads;
+      // @z{push; disable: escaping_callback_borrow}
       if (m_threads[sid - 1].thread.run(
 	  [this]() { work(); },
 	  m_params.thread(sid), sid) < 0) {
@@ -140,6 +141,7 @@ bool ZmScheduler::start__()
 	ZmScheduler::stop__();
 	return false;
       }
+      // @z{pop}
     }
   }
   return true;

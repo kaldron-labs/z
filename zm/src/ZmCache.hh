@@ -258,7 +258,7 @@ public:
     load->val().push(FindFn{ZuMv(findFn)});
     guard.unlock();
     if (!pending)
-      loadFn(key, [this, key](NodeRef node) {
+      loadFn(key, [this, key](NodeRef node) { // @z{suppress: escaping_callback_borrow}
 	Guard guard{m_lock};
 	if (node) add_(node);
 	if (auto load = m_loadHash->del(key)) {
@@ -284,7 +284,8 @@ public:
     load->val().push(FindFn{ZuMv(findFn)});
     guard.unlock();
     if (!pending)
-      loadFn(key, [this, key, evictFn = ZuMv(evictFn)](NodeRef node) {
+      loadFn(key, [this, key, evictFn = ZuMv(evictFn)]( // @z{suppress: escaping_callback_borrow}
+	  NodeRef node) {
 	Guard guard{m_lock};
 	if (node)
 	  if (auto evicted = add_<true>(node)) evictFn(ZuMv(evicted));
@@ -383,12 +384,12 @@ public:
 
   // allSync() synchronously blocks
   template <bool Delete = false, typename L, typename = ZuIfT<!Delete>>
-  void allSync(L &&l) const {
+  void allSync(L &&l /* @z{nr} */) const {
     m_lock.lock();
     const_cast<ZmCache *>(this)->all_<Delete, true>(ZuFwd<L>(l));
   }
   template <bool Delete, typename L, typename = ZuIfT<Delete>>
-  void allSync(L &&l) {
+  void allSync(L &&l /* @z{nr} */) {
     m_lock.lock();
     all_<Delete, true>(ZuFwd<L>(l));
   }

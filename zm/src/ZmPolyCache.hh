@@ -387,14 +387,14 @@ private:
 public:
   // all() iterates over the cache asynchronously
   template <typename L>
-  void all(L l) const {
+  void all(L l /* @z{nr} */) const {
     m_lock.lock();
     const_cast<ZmPolyCache *>(this)->all_<false>(ZuMv(l));
   }
 
   // allSync() synchronously blocks
   template <typename L>
-  void allSync(L l) const {
+  void allSync(L l /* @z{nr} */) const {
     m_lock.lock();
     const_cast<ZmPolyCache *>(this)->all_<true>(ZuMv(l));
   }

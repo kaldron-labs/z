@@ -82,8 +82,8 @@ public:
   using AddFn = ZmFn<void(Hash *), WatchFnHeapID>;
   using DelFn = ZmFn<void(Hash *), WatchFnHeapID>;
 
-  static unsigned all(AllFn);
-  static void capture(MatchFn, CaptureFn);
+  static unsigned all(AllFn /* @z{nr} */);
+  static void capture(MatchFn, CaptureFn /* @z{nr} */);
   template <typename L> static void guard(L &&l) {
     WatchGuard guard(watchLock_());
     ZuFwd<L>(l)();
