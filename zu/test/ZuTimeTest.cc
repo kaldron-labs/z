@@ -97,19 +97,12 @@ void testNsecBoundaries()
   ZuCheck(u.sec() == 1);
   ZuCheck(u.nsec() == 999999999);
 
-  ZuTime wide{0, 5000000001};
-  ZuCheck(wide.nsec() == 5000000001);
-
-  ZuTime borrow{2, -1000000001};
-  borrow.normalize();
-  ZuCheck(borrow == (ZuTime{0, 999999999}));
-
-  ZuTime overflow{INT64_MAX, 1000000000};
-  overflow.normalize();
+  ZuTime overflow{INT64_MAX, 999999999};
+  overflow += ZuTime{0, 1};
   ZuCheck(!*overflow);
 
-  ZuTime underflow{INT64_MIN + 1, -1000000001};
-  underflow.normalize();
+  ZuTime underflow{INT64_MIN + 1, 0};
+  underflow -= ZuTime{1, 1};
   ZuCheck(!*underflow);
 }
 

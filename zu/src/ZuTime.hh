@@ -6,6 +6,7 @@
 
 // nanosecond precision time class
 // - essentially a C++ equivalent of POSIX timespec
+// - normalized nanoseconds are in [0, 1000000000); storage matches the kernel ABI
 // - used indiscriminately for intervals, relative and absolute times
 // - default construction is sentinel null; use ZuTime{0} for zero
 // - operator * tests for sentinel null; operator bool tests for non-zero
