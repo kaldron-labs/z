@@ -171,7 +171,6 @@ private:
   // - returns the offset past the object
   // - returns -1 on invalid input
   int eov_Object(ZuCSpan span, AnyNode *node, bool root);
-  bool expand(ZuCSpan span, AnyNode *node);
 
   State			m_state;
   ZmRef<Defines>	m_defines;

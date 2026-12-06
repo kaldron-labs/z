@@ -232,7 +232,7 @@ static ZuPtr<AnyNode> clone_(const AnyNode *src, AnyNode *parent)
 }
 
 struct Scan::Impl {
-  SyntaxError	&error;
+  Scan		&scan;
   ZuCSpan	in;
   Limits	limits;
   unsigned	nodes = 0;
@@ -255,14 +255,14 @@ struct Scan::Impl {
     unsigned		depth = 0;
   };
 
-  Impl(ZuCSpan in_, Limits limits_, SyntaxError &error_) :
-    error{error_}, in{in_}, limits{limits_} { }
+  Impl(Scan &scan) :
+    scan{scan}, in{scan.m_span}, limits{scan.m_limits} { }
 
   bool bad(unsigned pos, uint8_t code = SyntaxErrorCode::Syntax)
   {
-    if (error.failed) return false;
+    if (scan.m_error.failed) return false;
     if (pos > in.length()) pos = in.length();
-    auto &e = error;
+    auto &e = scan.m_error;
     e.offset = pos;
     e.code = code;
     e.ch = pos < in.length() ? in[pos] : 0;
@@ -322,7 +322,7 @@ struct Scan::Impl {
     unsigned n = in.length();
     while (pos < n) {
       line = bol(pos);
-      if (error.failed) return false;
+      if (scan.m_error.failed) return false;
       if (!line.blank) {
 	pos = line.content;
 	return true;
@@ -503,7 +503,7 @@ struct Scan::Impl {
 	  ++blanks;
 	  p = l.next;
 	}
-	if (error.failed || p >= in.length())
+	if (scan.m_error.failed || p >= in.length())
 	  return bad(pos, SyntaxErrorCode::Syntax);
 	out << (blanks ? '\n' : ' ');
 	while (blanks > 1) { --blanks; out << '\n'; }
@@ -612,9 +612,9 @@ struct Scan::Impl {
 	++blanks;
 	p = l.next;
       }
-      if (error.failed || p >= in.length() || l.indent <= indent) {
+      if (scan.m_error.failed || p >= in.length() || l.indent <= indent) {
 	pos = last;
-	return !error.failed;
+	return !scan.m_error.failed;
       }
       if (!scalarIndent) scalarIndent = l.indent;
       if (l.indent < scalarIndent) {
@@ -694,7 +694,7 @@ struct Scan::Impl {
     unsigned n = in.length();
     while (pos < n) {
       Line l = bol(pos);
-      if (error.failed) return false;
+      if (scan.m_error.failed) return false;
       if (l.blank) {
 	++breaks;
 	pos = l.next;
@@ -783,7 +783,7 @@ struct Scan::Impl {
       unsigned pos, AnyNode *parent, int context, unsigned indent)
   {
     trivia(pos, context != Context::Block);
-    if (error.failed) return {};
+    if (scan.m_error.failed) return {};
     unsigned anchorIndex = UINT_MAX;
     if (at(pos) == '&') {
       AName name;
@@ -987,7 +987,7 @@ struct Scan::Impl {
 	if (l.indent != indent) { next = l.begin; break; }
 	next = q;
       }
-      if (error.failed) return {};
+      if (scan.m_error.failed) return {};
       if (l.blank || l.indent != indent || at(l.content) != '-' ||
 	  !sep(at(l.content + 1))) break;
       unsigned p = l.content + 1;
@@ -1104,7 +1104,7 @@ struct Scan::Impl {
       }
     Line l;
     if (!bot(pos, l)) {
-      if (error.failed) return {};
+      if (scan.m_error.failed) return {};
       auto root = node<AnyNode::Object>(pos, nullptr);
       return {int(n), ZuMv(root)};
     }
@@ -1160,7 +1160,7 @@ struct Scan::Impl {
 ZuTuple<int, ZuPtr<AnyNode>> Scan::scan()
 {
   m_error = {};
-  Impl impl{m_span, m_limits, m_error};
+  Impl impl{*this};
   auto result = impl.run();
   if (m_error.failed) {
     const auto &e = m_error;

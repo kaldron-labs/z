@@ -7,3 +7,4 @@
 - [004 · scrutinize zf src zfdbus hh](004_scrutinize_zf_src_zfdbus_hh/index.md) · 2026-10-18
 - [005 · update zfcli flag parsing](005_update_zfcli_flag_parsing/index.md) · 2026-11-19
 - [006 · repair verifier findings](006_verifier_findings/index.md) · 2026-12-06
+- [007 · restore parser bodies](007_restore_parser_bodies/index.md) · 2026-12-06
