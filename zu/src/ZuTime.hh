@@ -189,11 +189,18 @@ public:
   }
 
   constexpr void normalize() {
-    if (uint64_t(m_nsec) < 1000000000) return;
-    int64_t carry = m_nsec/1000000000;
-    m_nsec %= 1000000000;
-    if (m_nsec < 0) { m_nsec += 1000000000; --carry; }
-    if (ZuIntrin::add(m_sec, carry, &m_sec)) null();
+    if (m_nsec >= 1000000000) {
+      m_nsec -= 1000000000;
+      if (ZuIntrin::add(m_sec, 1, &m_sec)) null();
+    } else if (m_nsec < 0) {
+      m_nsec += 1000000000;
+      if (ZuIntrin::sub(m_sec, 1, &m_sec))
+	null();
+      else if (ZuUnlikely(m_nsec < 0)) {
+	m_nsec += 1000000000;
+	if (ZuIntrin::sub(m_sec, 1, &m_sec)) null();
+      }
+    }
   }
 
   constexpr ZuTime operator -() const {

@@ -11,6 +11,8 @@ Generated FlatBuffers `Zf::Time` and `ZuTime` convert in both directions.
 [ZuDateTime](../../../zu/src/ZuDateTime.hh) retains its three 32-bit calendar
 fields and normalizes a `ZuTime` before converting its fraction.
 
+The follow-up restored `ZuTime::normalize()` to checked seconds carry and borrow. The layout and storage tests still verify signed 64-bit nanoseconds.
+
 [ZdbSL format 3](../../../zdb_sl/README.md#storage-format) and
 [PostgreSQL extension version 1](../../../zdb_pq/README.md#postgresql-type-extension)
 store 16-byte times. ZdbPQ also uses this representation to transfer calendar
