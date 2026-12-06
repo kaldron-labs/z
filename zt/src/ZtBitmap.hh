@@ -34,6 +34,8 @@ struct Data {
   enum { BitShift = 6 };
   enum { ByteShift = 3 };
 
+  Data_		data;
+
 public:
   Data() = default;
   Data(const Data &b) = default;
@@ -73,8 +75,6 @@ public:
     data.length(n);
     memset(&data[o], 0, (n - o)<<(BitShift - ByteShift));
   }
-
-  Data_		data;
 };
 
 ZuDerive(Bitmap, ZuBitmap_::Bitmap_<Data>);

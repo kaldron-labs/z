@@ -29,9 +29,9 @@ void testStringQuoting()
   ZuCheck(s == "\"x\\\"y\"");
 }
 
-void testBinaryWrappersMatchCodecs()
+void testBinaryCodecs()
 {
-  ZuTestScope(testBinaryWrappersMatchCodecs);
+  ZuTestScope(testBinaryCodecs);
 
   uint8_t raw[] = { 0x10, 0x20, 0x30, 0x40, 0x50 };
   ZuBSpan input(raw, sizeof(raw));
@@ -66,6 +66,6 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(testStringQuoting);
-  ZuTestCall(testBinaryWrappersMatchCodecs);
+  ZuTestCall(testBinaryCodecs);
   return 0;
 }

@@ -27,6 +27,8 @@ ZtEnumImplNS(Perm);
 ZtEnumImplStruct(Shape);
 ZtEnumImplStruct(Shape, JSON);
 
+// The macro-generated enum visitor runs synchronously.
+// @z{push; disable: escaping_callback_borrow}
 void testEnumLookupAndName()
 {
   ZuTestScope(testEnumLookupAndName);
@@ -47,6 +49,7 @@ void testEnumLookupAndName()
   Color::Map::all([&count](ZuCSpan, unsigned) { ++count; });
   ZuCheck(count == Color::N);
 }
+// @z{pop}
 
 void testFlagsScanAndPrint()
 {

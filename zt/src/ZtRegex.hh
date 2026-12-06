@@ -134,7 +134,9 @@ public:
     return i;
   }
   template <typename R>
-  unsigned mg(ZuCSpan s, R &&r, unsigned offset = 0, int options = 0) const {
+  unsigned mg(
+    ZuCSpan s, R &&r /* @z{nr} */, unsigned offset = 0, int options = 0) const
+  {
     ZtRegexOVector(ovector, m_captureCount);
     ZtRegexCaptures(captures, m_captureCount - 1);
     unsigned n = 0;
@@ -163,18 +165,23 @@ public:
   template <typename L, typename R = void>
   using MatchNotCallable = ZuIfT<!IsCallable<L>{}, R>;
 
+  // A replacement visitor may use its splice callback only during that invocation.
   template <typename S, typename R,
     typename = decltype(void(bool(IsCallable<R>{})))>
-  unsigned s(S &s, R &&r, unsigned offset = 0, int options = 0) const {
+  unsigned s(
+    S &s, R &&r /* @z{nr} */, unsigned offset = 0, int options = 0) const
+  {
     if constexpr (IsCallable<R>{}) {
       ZtRegexOVector(ovector, m_captureCount);
       ZtRegexCaptures(captures, m_captureCount - 1);
       unsigned i = exec(s, offset, options, ovector);
       if (i) {
 	capture(s, ovector, captures);
+	// @z{push; disable: escaping_callback_borrow}
 	ZuFwd<R>(r)(captures.cspan(), [&s, &ovector](ZuCSpan r) {
 	  s.splice(ovector[0], ovector[1] - ovector[0], r);
 	});
+	// @z{pop}
       }
       return i;
     } else {
@@ -187,7 +194,9 @@ public:
 
   template <typename S, typename R,
     typename = decltype(void(bool(IsCallable<R>{})))>
-  unsigned sg(S &s, R &&r, unsigned offset = 0, int options = 0) const {
+  unsigned sg(
+    S &s, R &&r /* @z{nr} */, unsigned offset = 0, int options = 0) const
+  {
     if constexpr (IsCallable<R>{}) {
       ZtRegexOVector(ovector, m_captureCount);
       ZtRegexCaptures(captures, m_captureCount - 1);
@@ -196,6 +205,8 @@ public:
 
       while (offset < slength && exec(s, offset, options, ovector)) {
 	capture(s, ovector, captures);
+	// The splice callback is scoped to this visitor invocation.
+	// @z{push; disable: escaping_callback_borrow}
 	r(captures.cspan(), [&s, &ovector, &rlength](ZuCSpan r) {
 	  rlength = r.length();
 	  s.splice(
@@ -204,6 +215,7 @@ public:
 	      return span.length();
 	    }, rlength);
 	});
+	// @z{pop}
 	offset = ovector[0] + rlength;
 	if (!captures[1] && !rlength) ++offset;
 	options |= PCRE_NO_UTF8_CHECK;

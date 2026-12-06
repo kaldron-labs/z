@@ -169,7 +169,8 @@ inline auto &ZmStatic(L l) {
     ZmSingleton<T,
       ZmSingletonCtor<ZuInvokeFn(l),
 	ZmSingletonCleanup<Cleanup>>>;
-  return *(Singleton::instance());
+  // Each factory lambda defines its own singleton specialization.
+  return *(Singleton::instance()); // @z{suppress: singleton_lookup}
 }
 
 #endif /* ZmSingleton_HH */

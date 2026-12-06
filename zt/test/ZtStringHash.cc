@@ -13,15 +13,13 @@
 
 using namespace ZuTestUtil;
 
-namespace {
-
 constexpr const char *Words[] = {
   "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta",
   "iota", "kappa", "lambda", "mu", "nu", "xi", "omicron", "pi", "rho",
   "sigma", "tau", "upsilon", "phi", "chi", "psi", "omega"
 };
 
-void runCase(bool high)
+static void runCase(bool high)
 {
   ZuTestScope(runCase);
 
@@ -57,8 +55,6 @@ void runCase(bool high)
   ZuCheck(used2 > 1);
   log("hash mode=", high ? "high" : "low", " used=", used1, '/', used2);
 }
-
-} // namespace
 
 int main(int argc, char **argv)
 {

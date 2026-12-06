@@ -6,13 +6,11 @@
 
 using namespace ZuTestUtil;
 
-namespace {
-
 constexpr unsigned N = 64;
-unsigned head[N];
-unsigned tail[N];
+static unsigned head[N];
+static unsigned tail[N];
 
-void initSequences()
+static void initSequences()
 {
   for (unsigned i = 0; i < N; i++) {
     head[i] = (i * 17) % N;
@@ -20,8 +18,10 @@ void initSequences()
   }
 }
 
+// Bit-window iteration invokes its visitor synchronously.
+// @z{push; disable: escaping_callback_borrow}
 template <unsigned Bits, uint64_t Value>
-void test()
+static void test()
 {
   ZuTestScope(test);
 
@@ -55,8 +55,7 @@ bad:
   ZuCheck(c == 256);
   log("bits=", Bits, " value=", Value, " count=", c);
 }
-
-} // namespace
+// @z{pop}
 
 int main(int argc, char **argv)
 {

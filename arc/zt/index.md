@@ -5,3 +5,5 @@
 - [002 · secret containers](002_secret_containers/index.md) · 2026-10-16
 - [003 · diagnose zt test failures](003_diagnose_zt_test_failures/index.md) · 2026-10-17
 - [004 · array vector comparison](004_array_vector_comparison/index.md) · 2026-11-12
+- [005 · callback parameter contracts](005_callback_parameter_contracts/index.md) · 2026-12-06
+- [006 · remaining verifier findings](006_verifier_findings/index.md) · 2026-12-06

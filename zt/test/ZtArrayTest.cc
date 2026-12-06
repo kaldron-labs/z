@@ -26,6 +26,8 @@
 #include <zof/ZtHexDump.hh>
 #include <zof/ZtCase.hh>
 
+// @z{disable: allocation_in_loop}
+
 #ifdef _MSC_VER
 #pragma warning(disable:4355)
 #endif
@@ -337,7 +339,8 @@ void testStringEquiv()
 
   if (verbose) {
     std::cerr << ZuCSpan("Hello World 2\n") << std::flush;
-    std::cerr << ZtHexDump{"Whoot!", "This\x1cis\x09""a\x05test\x01of\x04the\x1ehexadecimal\x13""dumper!", 42};
+    std::cerr << ZtHexDump{
+      "Whoot!", "This\x1cis\x09""a\x05test\x01of\x04the\x1ehexadecimal\x13""dumper!", 42};
   }
 
   {
@@ -432,6 +435,10 @@ void testStringEquiv()
 }
 
 struct E {
+  void	*m_ptr;
+  int	m_copied;
+  int	m_moved;
+
   E() : m_ptr(this), m_copied(0), m_moved(0) { }
   ~E() {
     m_ptr = 0;
@@ -461,10 +468,6 @@ struct E {
   void *ptr() const { return m_ptr; }
   int copied() const { return m_copied; }
   int moved() const { return m_moved; }
-
-  void	*m_ptr;
-  int	m_copied;
-  int	m_moved;
 };
 
 void validate(const ZtArray<E> &a, uint64_t length)
@@ -479,9 +482,10 @@ void validate(const ZtArray<E> &a, uint64_t length)
 }
 
 struct Foo {
+  ZtString<> bar;
+
   Foo() { }
   template <typename S> Foo(const S &s) : bar(s) { }
-  ZtString<> bar;
 };
 
 struct RefObj : public ZmObject { };
@@ -594,6 +598,8 @@ void testNonStringArrays()
     ZuCheck(w == L"hello world! 42");
   }
 
+  // Array iteration finishes while the captured output is alive.
+  // @z{push; disable: escaping_callback_borrow}
   {
     ZtArray<ZtString<>> a = { "foo", "bar", "baz", "bah" };
     ZtString<> o;
@@ -612,6 +618,7 @@ void testNonStringArrays()
     ZuCheck(!a.match(b));
     ZuCheck(!a.rmatch(b));
   }
+  // @z{pop}
 
   {
     using Array =

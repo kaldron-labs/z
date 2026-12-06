@@ -1236,8 +1236,8 @@ public:
 
   template <typename Removed, typename Replace>
   void splice(
-    Removed &&removed, int64_t offset, int64_t length,
-    Replace &&replace, uint64_t rlength)
+    Removed &&removed /* @z{nr} */, int64_t offset, int64_t length,
+    Replace &&replace /* @z{nr} */, uint64_t rlength)
   {
     uint64_t n = this->length();
     uint64_t z = size_();
@@ -1350,7 +1350,7 @@ public:
     splice([](ZuSpan<Char>) { }, offset, length, [](ZuSpan<Char>) { return 0; }, 0);
   }
   template <typename Removed>
-  void splice(Removed &&removed, int64_t offset, int64_t length) {
+  void splice(Removed &&removed /* @z{nr} */, int64_t offset, int64_t length) {
     splice(ZuFwd<Removed>(removed), offset, length, [](ZuSpan<Char>) { return 0; }, 0);
   }
 
@@ -1371,7 +1371,7 @@ public:
       (IsOtherString<S>{}) ||
       (IsAltString<S>{})>>
   void
-  splice(Removed &&removed, int64_t offset, int64_t length, const S &s_) {
+  splice(Removed &&removed /* @z{nr} */, int64_t offset, int64_t length, const S &s_) {
     if constexpr (IsString<S>{}) {
       auto n = s_.length();
       if (ZuUnlikely(!n)) {
@@ -1430,7 +1430,7 @@ public:
   }
   template <typename Removed, typename C, typename = MatchAltChar<C>>
   void
-  splice(Removed &&removed, int64_t offset, int64_t length, C c_) {
+  splice(Removed &&removed /* @z{nr} */, int64_t offset, int64_t length, C c_) {
     AltChar c = c_;
     splice(ZuFwd<Removed>(removed), offset, length,
       [c](ZuSpan<Char> span) -> uint64_t {

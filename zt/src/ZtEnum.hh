@@ -87,7 +87,7 @@
     static T match(ZuCSpan); \
     static ZuCSpan v2s(int); \
     template <typename L> \
-    static void all(L &&l) { \
+    static void all(L &&l /* @z{nr} */) { \
       ZuUnroll::all<Names>([&l]<typename Name>() { \
 	l(ZuCSpan(Name{}), unsigned(ZuTypeIndex<Name, Names>{})); \
       }); \

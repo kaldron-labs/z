@@ -87,6 +87,8 @@ void testSpliceCoverage()
   }
 
   // splice(removed, offset, length)
+  // The splice callbacks finish inside the call.
+  // @z{push; disable: escaping_callback_borrow}
   {
     ZtString<> s = "abcdef";
     ZtString<> removed;
@@ -96,6 +98,7 @@ void testSpliceCoverage()
     ZuCheck(removed == "cd");
     ZuCheck(s == "abef");
   }
+  // @z{pop}
   {
     ZtString<> s = "abcdef";
     ZuSpan<char> removed;
@@ -111,6 +114,7 @@ void testSpliceCoverage()
     s.splice(2, 3, repl);
     ZuCheck(s == "abXYf");
   }
+  // @z{push; disable: escaping_callback_borrow}
   {
     ZtString<> s = "abcdef";
     ZtString<> removed;
@@ -121,6 +125,7 @@ void testSpliceCoverage()
     ZuCheck(removed == "bcd");
     ZuCheck(s == "a12ef");
   }
+  // @z{pop}
   {
     ZtString<> s = "abcdef";
     s.splice(2, 2, s); // self-splice path
@@ -134,6 +139,7 @@ void testSpliceCoverage()
     s.splice(1, 2, repl);
     ZuCheck(s == "aZZdef");
   }
+  // @z{push; disable: escaping_callback_borrow}
   {
     ZtString<> s = "abcdef";
     ZtString<> removed;
@@ -144,6 +150,7 @@ void testSpliceCoverage()
     ZuCheck(removed == "bc");
     ZuCheck(s == "aQdef");
   }
+  // @z{pop}
 
   // MatchOtherString overloads
   {
@@ -153,6 +160,7 @@ void testSpliceCoverage()
     s.splice(2, 2, repl);
     ZuCheck(s == "abMNef");
   }
+  // @z{push; disable: escaping_callback_borrow}
   {
     const char replBuf[] = { 'P' };
     ZuSpan<const char> repl(&replBuf[0], 1);
@@ -164,6 +172,7 @@ void testSpliceCoverage()
     ZuCheck(removed == "cd");
     ZuCheck(s == "abPef");
   }
+  // @z{pop}
 
   // MatchAltString overloads
   {
@@ -172,6 +181,7 @@ void testSpliceCoverage()
     s.splice(2, 2, repl);
     ZuCheck(s == "abWXef");
   }
+  // @z{push; disable: escaping_callback_borrow}
   {
     ZtString<> s = "abcdef";
     ZtString<> removed;
@@ -182,6 +192,7 @@ void testSpliceCoverage()
     ZuCheck(removed == "cd");
     ZuCheck(s == "abRef");
   }
+  // @z{pop}
 
   // MatchAltChar overloads
   {
@@ -190,6 +201,7 @@ void testSpliceCoverage()
     s.splice(int64_t{2}, int64_t{2}, repl);
     ZuCheck(s == "abZef");
   }
+  // @z{push; disable: escaping_callback_borrow}
   {
     ZtString<> s = "abcdef";
     ZtString<> removed;
@@ -200,8 +212,10 @@ void testSpliceCoverage()
     ZuCheck(removed == "cd");
     ZuCheck(s == "abKef");
   }
+  // @z{pop}
 
   // offset > length path with callable and non-callable removed
+  // @z{push; disable: escaping_callback_borrow}
   {
     ZtString<> s = "ab";
     ZtString<> removed;
@@ -211,6 +225,7 @@ void testSpliceCoverage()
     ZuCheck(!removed);
     ZuCheck(s == "ab   XY");
   }
+  // @z{pop}
   {
     ZtString<> s(64);
     const char *seed = "ab";
@@ -222,6 +237,7 @@ void testSpliceCoverage()
   }
 
   // direct splice(Removed, offset, length, Replace, rlength) paths
+  // @z{push; disable: escaping_callback_borrow}
   {
     ZtString<> s = "abc"; // shadow literal
     bool replaced = false;
@@ -234,6 +250,7 @@ void testSpliceCoverage()
     ZuCheck(!replaced); // l <= 0 path skips replace()
     ZuCheck(!s);
   }
+  // @z{pop}
   {
     ZtString<> s(64);
     const char *seed = "ABCDE";
@@ -570,7 +587,8 @@ void testString()
 
   if (verbose) {
     std::cerr << ZuCSpan("Hello World 2\n") << std::flush;
-    std::cerr << ZtHexDump{"Whoot!", "This\x1cis\x09""a\x05test\x01of\x04the\x1ehexadecimal\x13""dumper!", 42};
+    std::cerr << ZtHexDump{
+      "Whoot!", "This\x1cis\x09""a\x05test\x01of\x04the\x1ehexadecimal\x13""dumper!", 42};
   }
 
   {

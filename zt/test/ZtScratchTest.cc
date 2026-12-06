@@ -100,9 +100,9 @@ void testScratch()
   ZuCheck(strings[0] == "one" && strings[1] == "two");
 }
 
-void testBuiltinBufferCopyMoveAndGrowth()
+void testBuiltinCopyAndGrowth()
 {
-  ZuTestScope(testBuiltinBufferCopyMoveAndGrowth);
+  ZuTestScope(testBuiltinCopyAndGrowth);
 
   BuiltinBuf a;
   a.length(4);
@@ -145,6 +145,6 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(testScratch);
-  ZuTestCall(testBuiltinBufferCopyMoveAndGrowth);
+  ZuTestCall(testBuiltinCopyAndGrowth);
   return 0;
 }
