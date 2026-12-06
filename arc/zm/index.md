@@ -30,3 +30,4 @@
 - [027 · callback parameter contracts](027_callback_parameter_contracts/index.md) · 2026-12-05
 - [028 · timeout teardown](028_timeout_teardown/index.md) · 2026-12-06
 - [029 · scoped callback-borrow suppressions](029_scoped_callback_borrows/index.md) · 2026-12-06
+- [030 · enforce template constraints](030_enforce_template_constraints/index.md) · 2026-12-06

@@ -702,9 +702,9 @@ public:
   NodeRef add(P0 &&p0, P1 &&p1) {
     return add(ZuFwdTuple(ZuFwd<P0>(p0), ZuFwd<P1>(p1)));
   }
-  template <bool _ = !ZuIsSame<NodeRef, Node *>{}, typename = ZuIfT<_>>
+  template <bool _ = !ZuIsSame<NodeRef, Node *>{}, ZuIfT<_, int> = 0>
   void addNode(const NodeRef &node_) { addNode(node_.ptr()); }
-  template <bool _ = !ZuIsSame<NodeRef, Node *>{}, typename = ZuIfT<_>>
+  template <bool _ = !ZuIsSame<NodeRef, Node *>{}, ZuIfT<_, int> = 0>
   void addNode(NodeRef &&node_) {
     Node *node = this->nodeRelease(ZuMv(node_));
     uint32_t code = HashFn::hash(node->Node::key());
@@ -824,7 +824,7 @@ private:
 
 public:
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   NodeRef find(const P &key) const {
     if constexpr (IsKey<P>{}) {
       uint32_t code = HashFn::hash(key);
@@ -841,7 +841,7 @@ public:
     return find(ZuFwdTuple(ZuFwd<P0>(p0), ZuFwd<P1>(p1)));
   }
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Node *findPtr(const P &key) const {
     if constexpr (IsKey<P>{}) {
       uint32_t code = HashFn::hash(key);
@@ -854,7 +854,7 @@ public:
     }
   }
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Key findKey(const P &data) const {
     if constexpr (IsKey<P>{}) {
       uint32_t code = HashFn::hash(data);
@@ -871,7 +871,7 @@ public:
     return findKey(ZuFwdTuple(ZuFwd<P0>(p0), ZuFwd<P1>(p1)));
   }
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Val findVal(const P &key) const {
     if constexpr (IsKey<P>{}) {
       uint32_t code = HashFn::hash(key);
@@ -938,7 +938,7 @@ private:
 
 public:
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   NodeMvRef del(const P &key) {
     if constexpr (IsKey<P>{}) {
       uint32_t code = HashFn::hash(key);
@@ -963,7 +963,7 @@ public:
     return delNode_(matchNode(node), code);
   }
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Key delKey(const P &key) {
     if constexpr (IsKey<P>{}) {
       uint32_t code = HashFn::hash(key);
@@ -984,7 +984,7 @@ public:
     return keyMv(delNode_(matchNode(node), code));
   }
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Val delVal(const P &key) {
     if constexpr (IsKey<P>{}) {
       uint32_t code = HashFn::hash(key);

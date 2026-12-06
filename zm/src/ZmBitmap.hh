@@ -150,13 +150,13 @@ public:
 
   using Range = ZuTuple<unsigned, unsigned>;
 
-  template <typename T, typename = ZuSame<Range, T>>
+  template <typename T, ZuSame<Range, T, int> = 0>
   Bitmap &set(const T &v) {
     lazy();
     hwloc_bitmap_set_range(m_map, v.p1(), v.p2());
     return *this;
   }
-  template <typename T, typename = ZuSame<Range, T>>
+  template <typename T, ZuSame<Range, T, int> = 0>
   Bitmap &clr(const T &v) {
     lazy();
     hwloc_bitmap_clr_range(m_map, v.p1(), v.p2());
@@ -276,7 +276,7 @@ public:
   }
   template <typename S, ZuMatchCharString<S, int> = 0>
   Bitmap(const S &s) : m_map{hwloc_bitmap_alloc()} { scan(s); }
-  template <typename S, typename = ZuMatchCharString<S>>
+  template <typename S, ZuMatchCharString<S, int> = 0>
   Bitmap & operator =(const S &s) {
     if (m_map) hwloc_bitmap_zero(m_map);
     scan(s);

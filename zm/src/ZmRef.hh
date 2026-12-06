@@ -194,7 +194,7 @@ public:
     if (T *o = m_object) ZmDEREF(o);
   }
 
-  template <typename R, typename = MatchRef<R>> void swap(R &r) noexcept {
+  template <typename R, MatchRef<R, int> = 0> void swap(R &r) noexcept {
     T *o = m_object;
     m_object = static_cast<T *>(r.m_object);
     r.m_object = static_cast<R::T *>(o);
@@ -204,7 +204,7 @@ public:
 #endif
   }
 
-  template <typename R, typename = MatchRef<R>>
+  template <typename R, MatchRef<R, int> = 0>
   friend void swap(ZmRef &r1, R &r2) noexcept {
     r1.swap(r2);
   }
@@ -213,13 +213,13 @@ public:
     swap(r);
     return *this;
   }
-  template <typename R, typename = MatchOtherRef<R>>
+  template <typename R, MatchOtherRef<R, int> = 0>
   ZmRef & operator =(R r) noexcept {
     swap(r);
     return *this;
   }
 
-  template <typename O, typename = MatchPtr<O>>
+  template <typename O, MatchPtr<O, int> = 0>
   ZmRef & operator =(O *n) {
     if (m_object != n) {
       if (n) ZmREF(n);
@@ -233,7 +233,7 @@ public:
   ZuInline operator T *() const { return m_object; }
   ZuInline T *operator ->() const { return m_object; }
 
-  template <typename O = T, typename = MatchRef<ZmRef<O>>>
+  template <typename O = T, MatchRef<ZmRef<O>, int> = 0>
   O * ptr() const {
     return static_cast<O *>(m_object);
   }
@@ -246,7 +246,7 @@ public:
   static ZmRef acquire(T *o, const void *prev) {
     return ZmRef{Acquire{o}, prev};
   }
-  template <typename O = T, typename = MatchRef<ZmRef<O>>>
+  template <typename O = T, MatchRef<ZmRef<O>, int> = 0>
   O * release() && {
     T *o = m_object;
     m_object = nullptr;

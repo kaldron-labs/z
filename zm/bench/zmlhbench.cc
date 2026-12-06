@@ -57,11 +57,11 @@ public:
     return ZuCmp<String>::equals(*this, s);
   }
   template <typename L, typename R,
-    typename = ZuIfT<ZuIs_<L, String>{} && ZuTraits<R>::IsString>>
+    ZuIfT<ZuIs_<L, String>{} && ZuTraits<R>::IsString, int> = 0>
   friend inline bool
   operator ==(const L &l, const R &r) { return l.equals(r); }
   template <typename L, typename R,
-    typename = ZuIfT<ZuIs_<L, String>{} && ZuTraits<R>::IsString>>
+    ZuIfT<ZuIs_<L, String>{} && ZuTraits<R>::IsString, int> = 0>
   friend inline int
   operator <=>(const L &l, const R &r) { return l.cmp(r); }
 

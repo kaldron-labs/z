@@ -964,7 +964,7 @@ public:
   }
 
   // bypass queue, just update stats
-  template <typename _ = ZuBool<Stats>, typename = ZuIfT<_{}>>
+  template <typename _ = ZuBool<Stats>, ZuIfT<_{}, int> = 0>
   void bypass(Length length) {
     Guard guard(m_lock);
     this->inCount(length);
@@ -2328,7 +2328,7 @@ public:
 
   // Restore independent ordered cursors after the owner stops and drains work.
   // Queue boundaries are unchanged; restoration requires no retained nodes.
-  template <bool Ordered_ = Ordered, typename = ZuIfT<Ordered_>>
+  template <bool Ordered_ = Ordered, ZuIfT<Ordered_, int> = 0>
   bool txRestore(Key send, Key ackd) {
     Impl *impl = static_cast<Impl *>(this);
     Guard guard(m_lock);

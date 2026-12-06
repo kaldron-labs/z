@@ -221,12 +221,12 @@ private:
     r.evictions = m_evictions;
   }
 public:
-  template <bool Reset = false, typename = ZuIfT<!Reset>>
+  template <bool Reset = false, ZuIfT<!Reset, int> = 0>
   void stats(Stats &r) const {
     ReadGuard guard{m_lock};
     stats_(r);
   }
-  template <bool Reset = false, typename = ZuIfT<Reset>>
+  template <bool Reset = false, ZuIfT<Reset, int> = 0>
   void stats(Stats &r) {
     Guard guard{m_lock};
     stats_(r);
@@ -309,7 +309,7 @@ public:
   }
 
   template <bool Evict_ = Evict, typename EvictFn,
-    typename = ZuIfT<Evict_ && Evict>>
+    ZuIfT<Evict_ && Evict, int> = 0>
   NodeRef add(NodeRef node, EvictFn evictFn) {
     Guard guard{m_lock};
     if (auto evicted = add_<true>(ZuMv(node)))
@@ -371,24 +371,24 @@ private:
 
 public:
   // all() is const by default, but all<true>() empties the cache
-  template <bool Delete = false, typename L, typename = ZuIfT<!Delete>>
+  template <bool Delete = false, typename L, ZuIfT<!Delete, int> = 0>
   void all(L &&l) const {
     m_lock.lock();
     const_cast<Impl *>(this)->template all_<Delete, false>(ZuFwd<L>(l));
   }
-  template <bool Delete, typename L, typename = ZuIfT<Delete>>
+  template <bool Delete, typename L, ZuIfT<Delete, int> = 0>
   void all(L &&l) {
     m_lock.lock();
     all_<Delete, false>(ZuFwd<L>(l));
   }
 
   // allSync() synchronously blocks
-  template <bool Delete = false, typename L, typename = ZuIfT<!Delete>>
+  template <bool Delete = false, typename L, ZuIfT<!Delete, int> = 0>
   void allSync(L &&l /* @z{nr} */) const {
     m_lock.lock();
     const_cast<ZmCache *>(this)->all_<Delete, true>(ZuFwd<L>(l));
   }
-  template <bool Delete, typename L, typename = ZuIfT<Delete>>
+  template <bool Delete, typename L, ZuIfT<Delete, int> = 0>
   void allSync(L &&l /* @z{nr} */) {
     m_lock.lock();
     all_<Delete, true>(ZuFwd<L>(l));

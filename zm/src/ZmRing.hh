@@ -127,7 +127,7 @@ public:
   Params_(Params_ &&) = default;
   template <
     typename Arg0, typename ...Args,
-    typename = ZuIsNot<Arg0, ParamData>,
+    ZuIsNot<Arg0, ParamData, int> = 0,
     decltype(Base(ZuDeclVal<Arg0 &&>(), ZuDeclVal<Args &&>()...), int()) = 0>
   Params_(Arg0 &&arg0, Args &&...args) :
       Base(ZuFwd<Arg0>(arg0), ZuFwd<Args>(args)...) { }
@@ -156,7 +156,7 @@ public:
   Params(Params &&) = default;
   template <
     typename Arg0, typename ...Args,
-    typename = ZuIsNot<Arg0, ParamData>,
+    ZuIsNot<Arg0, ParamData, int> = 0,
     decltype(Base(ZuDeclVal<Arg0 &&>(), ZuDeclVal<Args &&>()...), int()) = 0>
   Params(Arg0 &&arg0, Args &&...args) :
       Base(ZuFwd<Arg0>(arg0), ZuFwd<Args>(args)...) { }
@@ -624,7 +624,7 @@ public:
 
   Ring() = default;
 
-  template <typename Params, typename ...Args, typename = ZuIsNot<Params, Ring>>
+  template <typename Params, typename ...Args, ZuIsNot<Params, Ring, int> = 0>
   Ring(Params params, Args &&...args) :
       m_params{ZuMv(params)} { }
 
@@ -818,19 +818,19 @@ public:
 
   // writer
 
-  template <bool V_ = V, typename = ZuIfT<!V_>>
+  template <bool V_ = V, ZuIfT<!V_, int> = 0>
   ZuInline void *push() {
     return push_<1>();
   }
-  template <bool V_ = V, typename = ZuIfT<V_>>
+  template <bool V_ = V, ZuIfT<V_, int> = 0>
   ZuInline void *push(unsigned size) {
     return push_<1>(size);
   }
-  template <bool V_ = V, typename = ZuIfT<!V_>>
+  template <bool V_ = V, ZuIfT<!V_, int> = 0>
   ZuInline void *tryPush() {
     return push_<0>();
   }
-  template <bool V_ = V, typename = ZuIfT<V_>>
+  template <bool V_ = V, ZuIfT<V_, int> = 0>
   ZuInline void *tryPush(unsigned size) {
     return push_<0>(size);
   }
@@ -846,14 +846,14 @@ private:
   // the head must be prevented from hitting the tail, maintaining
   // enough space in between for a blank 64bit header where the next
   // message will be pushed
-  template <bool V_ = V, typename = ZuIfT<!V_>>
+  template <bool V_ = V, ZuIfT<!V_, int> = 0>
   bool pushFull(uint32_t head, uint32_t tail) {
     head &= ~Mask32();
     tail &= ~Mask32();
     if constexpr (MW || MR) { ZmRing_move_head(MsgSize); }
     return ZuUnlikely((head ^ tail) == Wrapped32());
   }
-  template <bool V_ = V, typename = ZuIfT<V_>>
+  template <bool V_ = V, ZuIfT<V_, int> = 0>
   bool pushFull(uint32_t head, uint32_t tail, unsigned size) {
     head &= ~Mask32();
     tail &= ~Mask32();
@@ -982,7 +982,7 @@ private:
     }
   }
   // SWMR | MWMR
-  template <uint64_t Flags = 0, bool MR_ = MR, typename = ZuIfT<MR_>>
+  template <uint64_t Flags = 0, bool MR_ = MR, ZuIfT<MR_, int> = 0>
   void wakeReaders_(ZmAtomic<uint64_t> *hdrPtr) {
     uint64_t rdrMask;
     if constexpr (Flags & EndOfFile())
@@ -998,7 +998,7 @@ private:
   // MWSR
   template <uint64_t Flags = 0, bool MR_ = MR,
     uint64_t RdrMask_ = !(Flags & EndOfFile()),
-    typename = ZuIfT<!MR_>>
+    ZuIfT<!MR_, int> = 0>
   void wakeReaders_(ZmAtomic<uint64_t> *hdrPtr) {
     if (ZuUnlikely(hdrPtr->xch(Flags | RdrMask_) & Waiting())) {
       auto &hdrPtr32 =
@@ -1011,7 +1011,7 @@ private:
 
 public:
   template <bool MW_ = MW, bool MR_ = MR, bool V_ = V,
-    typename = ZuIfT<!MW_ && !V_>>
+    ZuIfT<!MW_ && !V_, int> = 0>
   void push2() {
     if constexpr (!MW_ && !MR_ && !V_) {
       writeAssert();
@@ -1029,7 +1029,7 @@ public:
   }
 public:
   template <bool MW_ = MW, bool MR_ = MR, bool V_ = V,
-    typename = ZuIfT<V_ && !MW_>>
+    ZuIfT<V_ && !MW_, int> = 0>
   void push2(unsigned size) {
     if constexpr (!MW_ && !MR_ && V_) {
       writeAssert();
@@ -1050,7 +1050,7 @@ public:
 private:
   // fixed-size MWMR
   template <bool Wait, bool MW_ = MW, bool MR_ = MR, bool V_ = V,
-    typename = ZuIfT<!V_>>
+    ZuIfT<!V_, int> = 0>
   void *push_() {
     writeAssert();
   retry:
@@ -1078,7 +1078,7 @@ private:
   }
 public:
   template <bool MW_ = MW, bool MR_ = MR, bool V_ = V,
-    typename = ZuIfT<MW_ && !V_>>
+    ZuIfT<MW_ && !V_, int> = 0>
   void push2(void *ptr) {
     writeAssert();
     ZmRing_push2_ptr2head();
@@ -1088,7 +1088,7 @@ public:
 private:
   // variable-size MWMR - push2() is same as fixed-size
   template <bool Wait, bool MW_ = MW, bool MR_ = MR, bool V_ = V,
-    typename = ZuIfT<V_>>
+    ZuIfT<V_, int> = 0>
   void *push_(unsigned size) {
     writeAssert();
     size = align(size);
@@ -1118,7 +1118,7 @@ private:
   }
 public:
   template <bool MW_ = MW, bool MR_ = MR, bool V_ = V,
-    typename = ZuIfT<MW_ && V_>>
+    ZuIfT<MW_ && V_, int> = 0>
   void push2(void *ptr, unsigned size) {
     writeAssert();
     size = alignAssert(size);
@@ -1362,7 +1362,7 @@ private:
 public:
   // fixed-size MWMR
   template <bool MW_ = MW, bool MR_ = MR, bool V_ = V,
-    typename = ZuIfT<!V_>>
+    ZuIfT<!V_, int> = 0>
   void shift2() {
     if constexpr (!MW_ && !MR_ && !V_) {
       readAssert();
@@ -1392,7 +1392,7 @@ public:
   }
   // variable-size MWMR
   template <bool MW_ = MW, bool MR_ = MR, bool V_ = V,
-    typename = ZuIfT<V_>>
+    ZuIfT<V_, int> = 0>
   void shift2(unsigned size) {
     if constexpr (!MW_ && !MR_ && V_) {
       readAssert();

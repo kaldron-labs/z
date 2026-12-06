@@ -92,7 +92,7 @@ public:
 
   template <typename O>
   ZmContext(O *o) : m_object((uintptr_t)o) { }
-  template <typename O, typename = ZuBase<O, ZmPolymorph>>
+  template <typename O, ZuBase<O, ZmPolymorph, int> = 0>
   ZmContext(ZmRef<O> o) {
     new (&m_object) ZmRef<O>(ZuMv(o));
     m_object = own(m_object);

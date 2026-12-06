@@ -344,21 +344,21 @@ public:
 
   // lambda matching
   struct Lambda;
-  template <typename L, typename = MatchCallable<L>>
+  template <typename L, MatchCallable<L, int> = 0>
   static ZmFn fn(L &&l) {
     return Lambda::fn(ZuFwd<L>(l));
   }
   template <typename O, typename L,
-    typename = MatchBoundCallable<ZuDeref<O>, L>>
+    MatchBoundCallable<ZuDeref<O>, L, int> = 0>
   static ZmFn fn(O &&o, L &&l) {
     return Lambda::fn(ZuFwd<O>(o), ZuFwd<L>(l));
   }
-  template <typename L, typename = MatchCallable<L>>
+  template <typename L, MatchCallable<L, int> = 0>
   static ZmFn mvFn(L &&l) {
     return Lambda::mvFn(ZuFwd<L>(l));
   }
   template <typename O, typename L,
-    typename = MatchBoundCallable<ZuDeref<O>, L>>
+    MatchBoundCallable<ZuDeref<O>, L, int> = 0>
   static ZmFn mvFn(O &&o, L &&l) {
     return Lambda::mvFn(ZuFwd<O>(o), ZuFwd<L>(l));
   }
@@ -399,23 +399,23 @@ private:
 public:
   // lambdas (specifying heap ID)
   struct Lambda {
-    template <typename L, typename = MatchCallable<L>>
+    template <typename L, MatchCallable<L, int> = 0>
     static ZmFn fn(L &&l) {
       return LambdaInvoker<L>::fn(ZuFwd<L>(l));
     }
-    template <typename O, typename L, typename = MatchBoundCallable<O *, L>>
+    template <typename O, typename L, MatchBoundCallable<O *, L, int> = 0>
     static ZmFn fn(O *o, L &&l) {
       return LambdaPtrInvoker<O, L>::fn(
 	  o, ZuFwd<L>(l));
     }
     template <typename O, typename L,
-      typename = MatchBoundCallable<ZmRef<O>, L>>
+      MatchBoundCallable<ZmRef<O>, L, int> = 0>
     static ZmFn fn(ZmRef<O> o, L &&l) {
       return LambdaRefInvoker<O, L>::fn(
 	  ZuMv(o), ZuFwd<L>(l));
     }
     template <typename O, typename L,
-      typename = MatchBoundCallable<ZmRef<O>, L>>
+      MatchBoundCallable<ZmRef<O>, L, int> = 0>
     static ZmFn mvFn(ZmRef<O> o, L &&l) {
       return LambdaMvRefInvoker<O, L>::fn(
 	  ZuMv(o), ZuFwd<L>(l));

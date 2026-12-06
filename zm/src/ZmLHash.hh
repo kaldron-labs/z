@@ -838,7 +838,7 @@ private:
 
 public:
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   bool exists(const P &key) const {
     if constexpr (IsKey<P>{}) {
       uint32_t code = HashFn::hash(key);
@@ -851,7 +851,7 @@ public:
     }
   }
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   const T *find(const P &key) const {
     if constexpr (IsKey<P>{}) {
       uint32_t code = HashFn::hash(key);
@@ -868,7 +868,7 @@ public:
     return find(ZuFwdTuple(ZuFwd<P0>(p0), ZuFwd<P1>(p1)));
   }
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Key findKey(const P &key) const {
     if constexpr (IsKey<P>{}) {
       uint32_t code = HashFn::hash(key);
@@ -885,7 +885,7 @@ public:
     return findKey(ZuFwdTuple(ZuFwd<P0>(p0), ZuFwd<P1>(p1)));
   }
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Val findVal(const P &key) const {
     if constexpr (IsKey<P>{}) {
       uint32_t code = HashFn::hash(key);
@@ -1000,7 +1000,7 @@ private:
 
 public:
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   void del(const P &key) {
     if constexpr (IsKey<P>{}) {
       uint32_t code = HashFn::hash(key);
@@ -1020,7 +1020,7 @@ public:
     del_(findPrev_(matchData(data), code));
   }
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Key delKey(const P &key) {
     if constexpr (IsKey<P>{}) {
       uint32_t code = HashFn::hash(key);
@@ -1037,7 +1037,7 @@ public:
     return delKey(ZuFwdTuple(ZuFwd<P0>(p0), ZuFwd<P1>(p1)));
   }
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Val delVal(const P &key) {
     if constexpr (IsKey<P>{}) {
       uint32_t code = HashFn::hash(key);

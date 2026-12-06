@@ -260,12 +260,12 @@ public:
     if (same(a)) return 0;
     return cspan().cmp(a);
   }
-  template <typename L, typename R, ZmScratch_ * = nullptr, typename = ZuIfT<ZuIs_<L,
-    ZmScratch_>{}>>
+  template <typename L, typename R, ZmScratch_ * = nullptr, ZuIfT<ZuIs_<L,
+    ZmScratch_>{}, int> = 0>
   friend ZuInline bool
   operator ==(const L &l, const R &r) { return l.equals(r); }
-  template <typename L, typename R, ZmScratch_ * = nullptr, typename = ZuIfT<ZuIs_<L,
-    ZmScratch_>{}>>
+  template <typename L, typename R, ZmScratch_ * = nullptr, ZuIfT<ZuIs_<L,
+    ZmScratch_>{}, int> = 0>
   friend ZuInline int
   operator <=>(const L &l, const R &r) { return l.cmp(r); }
 
@@ -275,12 +275,12 @@ public:
 
 // iteration
 
-  template <bool Mutable = false, typename L, typename = ZuIfT<!Mutable>>
+  template <bool Mutable = false, typename L, ZuIfT<!Mutable, int> = 0>
   void all(L &&l /* @z{nr} */) const {
     for (unsigned i = 0, n = m_length; i < n; i++)
       ZuFwd<L>(l)(m_data[i]);
   }
-  template <bool Mutable, typename L, typename = ZuIfT<Mutable>>
+  template <bool Mutable, typename L, ZuIfT<Mutable, int> = 0>
   void all(L &&l /* @z{nr} */) {
     for (unsigned i = 0, n = m_length; i < n; i++)
       ZuFwd<L>(l)(m_data[i]);
@@ -378,7 +378,7 @@ public:
 
 // append operations
 
-  template <typename U, typename = MatchStreamable<U &&>>
+  template <typename U, MatchStreamable<U &&, int> = 0>
   ZmScratch_ & operator <<(U &&v) {
     append(ZuFwd<U>(v));
     return *this;
@@ -390,7 +390,7 @@ public:
   }
 
   template <typename A,
-    typename = ZuIfT<(IsSpan<A>{}) || (IsIterable<A>{}) || (IsElem<A>{}) || (IsPDelegate<A>{})>>
+    ZuIfT<(IsSpan<A>{}) || (IsIterable<A>{}) || (IsElem<A>{}) || (IsPDelegate<A>{}), int> = 0>
   void append(A &&a_) {
     if constexpr (IsSpan<A>{}) {
       auto length = ZuTraits<A>::length(a_);
@@ -416,7 +416,7 @@ public:
     }
   }
   template <typename S,
-    typename = ZuIfT<(IsString<S>{}) || (IsAltString<S>{}) || (IsPBuffer<S>{})>>
+    ZuIfT<(IsString<S>{}) || (IsAltString<S>{}) || (IsPBuffer<S>{}), int> = 0>
   void append(const S &p) {
     if constexpr (IsString<S>{}) {
       auto length = ZuTraits<S>::length(p);
@@ -444,7 +444,7 @@ public:
   }
 
   template <typename C,
-    typename = ZuIfT<(IsAltChar<C>{}) || (IsReal<C>{}) || (IsPtr<C>{})>>
+    ZuIfT<(IsAltChar<C>{}) || (IsReal<C>{}) || (IsPtr<C>{}), int> = 0>
   void append(C c) {
     if constexpr (IsAltChar<C>{}) {
       if (m_length >= m_size) return;

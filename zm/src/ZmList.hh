@@ -398,7 +398,7 @@ private:
 
 public:
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   NodeRef find(const P &key) {
     if constexpr (IsKey<P>{}) {
       return find_(matchKey(key));
@@ -411,7 +411,7 @@ public:
     return find(ZuFwdTuple(ZuFwd<P0>(p0), ZuFwd<P1>(p1)));
   }
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Node *findPtr(const P &key) {
     if constexpr (IsKey<P>{}) {
       return find_(matchKey(key));
@@ -420,7 +420,7 @@ public:
     }
   }
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Key findKey(const P &data) {
     if constexpr (IsKey<P>{}) {
       return data(find_(matchKey(data)));
@@ -433,7 +433,7 @@ public:
     return findKey(ZuFwdTuple(ZuFwd<P0>(p0), ZuFwd<P1>(p1)));
   }
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Val findVal(const P &key) {
     if constexpr (IsKey<P>{}) {
       return val(find_(matchKey(key)));
@@ -458,7 +458,7 @@ private:
 
 public:
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   NodeRef del(const P &key) {
     if constexpr (IsKey<P>{}) {
       return del_(matchKey(key));
@@ -477,7 +477,7 @@ public:
     return nodeAcquire(node);
   }
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Key delKey(const P &key) {
     if constexpr (IsKey<P>{}) {
       return keyMv(del_(matchKey(key)));
@@ -497,7 +497,7 @@ public:
     return nodeAcquire(node);
   }
 
-  template <typename P, typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+  template <typename P, ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Val delVal(const P &key) {
     if constexpr (IsKey<P>{}) {
       return valMv(del_(matchKey(key)));
@@ -540,9 +540,9 @@ public:
   NodeRef push(P0 &&p0, P1 &&p1) {
     return push(ZuFwdTuple(ZuFwd<P0>(p0), ZuFwd<P1>(p1)));
   }
-  template <bool _ = !ZuIsSame<NodeRef, Node *>{}, typename = ZuIfT<_>>
+  template <bool _ = !ZuIsSame<NodeRef, Node *>{}, ZuIfT<_, int> = 0>
   void pushNode(const NodeRef &node_) { pushNode(node_.ptr()); }
-  template <bool _ = !ZuIsSame<NodeRef, Node *>{}, typename = ZuIfT<_>>
+  template <bool _ = !ZuIsSame<NodeRef, Node *>{}, ZuIfT<_, int> = 0>
   void pushNode(NodeRef &&node_) {
     Node *node = ZuMv(node_).release();
     Guard guard(m_lock);

@@ -541,9 +541,9 @@ public:
   NodeRef add(P0 &&p0, P1 &&p1) {
     return add(ZuFwdTuple(ZuFwd<P0>(p0), ZuFwd<P1>(p1)));
   }
-  template <bool _ = !ZuIsSame<NodeRef, Node *>{}, typename = ZuIfT<_>>
+  template <bool _ = !ZuIsSame<NodeRef, Node *>{}, ZuIfT<_, int> = 0>
   void addNode(const NodeRef &node_) { addNode(node_.ptr()); }
-  template <bool _ = !ZuIsSame<NodeRef, Node *>{}, typename = ZuIfT<_>>
+  template <bool _ = !ZuIsSame<NodeRef, Node *>{}, ZuIfT<_, int> = 0>
   void addNode(NodeRef &&node_) {
     Node *node = ZuMv(node_).release();
     Guard guard(m_lock);
@@ -618,14 +618,14 @@ private:
   }
 
   template <int Direction, typename MatchCmp, typename MatchEquals,
-    typename = ZuIfT<
+    ZuIfT<
       (Direction == ZmRBTreeEqual) ||
       (Direction == ZmRBTreeGreaterEqual) ||
       (Direction == ZmRBTreeGreater) ||
       (Direction == ZmRBTreeLessEqual) ||
-      (Direction == ZmRBTreeLess)>>
+      (Direction == ZmRBTreeLess), int> = 0>
   Node *find_(
-    MatchCmp matchCmp, MatchEquals matchEquals) const
+    MatchCmp matchCmp /* @z{nr} */, MatchEquals matchEquals /* @z{nr} */) const
   {
     if constexpr (Direction == ZmRBTreeEqual) {
       Node *node = m_root;
@@ -708,7 +708,7 @@ private:
 public:
 
   template <int Direction = ZmRBTreeEqual, typename P,
-    typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+    ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   NodeRef find(const P &key) const {
     if constexpr (IsKey<P>{}) {
       ReadGuard guard(m_lock);
@@ -727,7 +727,7 @@ public:
   }
 
   template <int Direction = ZmRBTreeEqual, typename P,
-    typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+    ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Node *findPtr(const P &key) const {
     if constexpr (IsKey<P>{}) {
       ReadGuard guard(m_lock);
@@ -742,7 +742,7 @@ public:
   }
 
   template <int Direction = ZmRBTreeEqual, typename P,
-    typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+    ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Key findKey(const P &data) const {
     if constexpr (IsKey<P>{}) {
       ReadGuard guard(m_lock);
@@ -761,7 +761,7 @@ public:
   }
 
   template <int Direction = ZmRBTreeEqual, typename P,
-    typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+    ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Val findVal(const P &key) const {
     if constexpr (IsKey<P>{}) {
       ReadGuard guard(m_lock);
@@ -791,7 +791,7 @@ public:
   Val maximumVal() const { ReadGuard guard(m_lock); return val(m_maximum); }
 
   template <int Direction = ZmRBTreeEqual, typename P,
-    typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+    ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   NodeMvRef del(const P &key) {
     if constexpr (IsKey<P>{}) {
       ReadGuard guard(m_lock);
@@ -822,7 +822,7 @@ public:
   }
 
   template <int Direction = ZmRBTreeEqual, typename P,
-    typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+    ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Key delKey(const P &data) {
     if constexpr (IsKey<P>{}) {
       ReadGuard guard(m_lock);
@@ -848,7 +848,7 @@ public:
   }
 
   template <int Direction = ZmRBTreeEqual, typename P,
-    typename = ZuIfT<(IsKey<P>{}) || (IsData<P>{})>>
+    ZuIfT<(IsKey<P>{}) || (IsData<P>{}), int> = 0>
   Val delVal(const P &key) {
     if constexpr (IsKey<P>{}) {
       ReadGuard guard(m_lock);
@@ -1309,8 +1309,7 @@ private:
   template <int Direction>
   using Iter_ = ZmRBTreeIter_<ZmRBTree, Direction>;
 
-  template <int Direction,
-    typename = ZuIfT<((Direction >= 0)) || ((Direction < 0))>>
+  template <int Direction>
   void iterBegin(
       ZmRBTreeIter_<Impl, Direction> &iter) {
     if constexpr ((Direction >= 0)) {
@@ -1325,8 +1324,7 @@ private:
       [](const Node *) constexpr { return true; });
   }
 
-  template <int Direction,
-    typename = ZuIfT<((Direction > 0)) || ((!Direction)) || ((Direction < 0))>>
+  template <int Direction>
   Node *iterate(
       ZmRBTreeIter_<Impl, Direction> &iter) {
     if constexpr ((Direction > 0)) {

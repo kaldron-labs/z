@@ -485,7 +485,7 @@ private:
   template <typename O, typename L, typename R = void>
   using IsObjectLambda = ZuIfT<IsObjectLambda_<O, L>{}, R>;
 public:
-  template <typename O, typename L, typename = IsObjectLambda<O, L>>
+  template <typename O, typename L, IsObjectLambda<O, L, int> = 0>
   void invoke(O *o, L &&l, unsigned sid) {
     ZmAssert(sid && sid <= m_params.nThreads());
     Thread *thread = &m_threads[sid - 1];

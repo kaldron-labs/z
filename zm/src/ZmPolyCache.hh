@@ -192,12 +192,12 @@ private:
     r.evictions = m_evictions;
   }
 public:
-  template <bool Reset = false, typename = ZuIfT<!Reset>>
+  template <bool Reset = false, ZuIfT<!Reset, int> = 0>
   void stats(Stats &r) const {
     ReadGuard guard{m_lock};
     stats_(r);
   }
-  template <bool Reset = false, typename = ZuIfT<Reset>>
+  template <bool Reset = false, ZuIfT<Reset, int> = 0>
   void stats(Stats &r) {
     Guard guard{m_lock};
     stats_(r);
@@ -306,7 +306,7 @@ public:
   }
 
   template <bool Evict_ = Evict, typename EvictFn,
-    typename = ZuIfT<Evict_ && Evict>>
+    ZuIfT<Evict_ && Evict, int> = 0>
   void add(NodeRef node, EvictFn evictFn) {
     Guard guard{m_lock};
     add_<true>(ZuMv(node), ZuMv(evictFn));
@@ -364,7 +364,7 @@ private:
   }
 
   template <bool Evict_ = Evict, typename EvictFn,
-    typename = ZuIfT<Evict_ && Evict>>
+    ZuIfT<Evict_ && Evict, int> = 0>
   void add_(NodeRef node, EvictFn evictFn) {
     Node *nodePtr = node;
     if (m_hash.count_() >= m_size) {
