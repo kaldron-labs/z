@@ -67,3 +67,7 @@ Review wrapped C++ declarations for logical parameter groups and template
 layout using the [code structure audit reference](../audit/references/code-structure.md#multiline-declarations).
 Check declarator columns across inline struct and class definitions using
 the [nested data member audit](../audit/references/code-structure.md#nested-data-members).
+Check that explicit template arguments cannot bypass function template
+constraints. Review predicate-only `decltype` probes for the intended
+participation condition.
+[SFINAE audit](../audit/references/code-structure.md#sfinae-parameter-constraints)

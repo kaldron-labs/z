@@ -36,7 +36,7 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 - Use templates and CRTP to factor common code; keep logic DRY without adding weak abstractions.
 - Prefer deduced `auto` return types for functions that merely return a cast, especially CRTP accessors: `auto impl() { return static_cast<Impl *>(this); }` rather than spelling `Impl *`.
 - Express constraints with SFINAE and detector traits.
-  - Keep function return types free of SFINAE expressions; put the test in a trailing `typename = ...` template parameter to avoid encoding it in every symbol.
+  - Keep function return types free of SFINAE expressions. See [SFINAE parameter constraints](#sfinae-parameter-constraints) for the template parameter form.
   - Consolidate overloads that would otherwise become redeclarations with `if constexpr`, preserving their combined participation constraint and result types.
   - Generic hidden friends from different class specializations need a class-specific template discriminator; defaulted type constraints alone do not distinguish their declarations.
   - Prefer `typename = void` plus `decltype(CODE, void())` specializations to test whether `CODE` is well-formed.
@@ -48,6 +48,29 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 - Control inherited CRTP interfaces with access-changing `using` declarations.
   - Hide a base function with `private: using Base::X;` when the derived class encapsulates it and dependent callers must not access it directly, or when the derived class intentionally replaces it in the public interface with a new function of the same name.
   - Hoist a base function into the public interface with `public: using Base::X;`.
+
+#### SFINAE parameter constraints
+
+When a parameter exists only to constrain a function template, put the
+constraint in the type of an unnamed template parameter with a default value.
+Use `ZuIfT<condition, int> = 0` or the equivalent wrapper with an `int`
+result. This keeps the constraint in force when a caller supplies the
+argument explicitly.
+
+```cpp
+template <typename L, ZuStatelessLambda<L, ZuArgList<L>, int> = 0>
+void visit(L);
+```
+
+If a `decltype(X, int()) = 0` parameter already wraps an equivalent
+`ZuIfT<condition, int>` expression, use the alias directly. When `X` is a
+Boolean condition, `decltype` tests whether the expression is well-formed
+and accepts a false result. Use `ZuIfT<condition, int> = 0` when the
+condition must be true. Keep expression detection where participation
+depends on whether a call, construction, or member access is well-formed.
+Keep type-valued defaults when the template consumes the selected type or a
+partial specialization uses the parameter for detection. Review overload
+identity and explicit template arguments before changing existing signatures.
 
 ### ADL tagging
 - Use friend functions and ADL to tag types and expose compile-time metadata.

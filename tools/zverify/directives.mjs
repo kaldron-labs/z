@@ -10,6 +10,8 @@ export const cppChecks = [
   'anonymous_namespace',
   'named_or_scoped_enum',
   'integer_constant_macro',
+  'sfinae_default',
+  'sfinae_predicate',
   'ack_nak_spelling',
   'struct_field_order',
   'private_member_prefix',

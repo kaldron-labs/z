@@ -443,6 +443,8 @@ The directive interpreter uses this catalog across all three groups.
 | `anonymous_namespace` | 3 | An anonymous namespace in a `.cc` file. |
 | `named_or_scoped_enum` | 3 | A named or scoped enum declaration. |
 | `integer_constant_macro` | 3 | Use of a prohibited integer constant macro such as `UINT64_C`. |
+| `sfinae_default` | 3 | A constraint-only function template parameter whose default type can be bypassed. |
+| `sfinae_predicate` | 3 | A redundant `decltype` wrapper or a predicate whose truth value is discarded by an expression probe. |
 | `ack_nak_spelling` | 3 | An identifier word that violates the prescribed `ack`, `ackd`, `nak` or `nakd` spelling. |
 | `struct_field_order` | 3 | Public struct data declared after a constructor or member function. |
 | `private_member_prefix` | 3 | A private data member missing its required `m_` prefix. |

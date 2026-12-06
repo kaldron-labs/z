@@ -25,6 +25,10 @@ IMPORTANT
 - Carry the data-member declarator column across inline struct and class
   definitions, shifting it two spaces right per nesting level.
   [Nested data members](../../docs/style.md#nested-data-members)
+- Put constraint-only SFINAE in the type of an unnamed template parameter
+  defaulted to zero. Preserve expression detection where participation
+  depends on well-formedness.
+  [SFINAE parameter constraints](../../docs/cpp.md#sfinae-parameter-constraints)
 - This is an intentional breaking change: do not retain legacy compatibility
   - propagate API changes to dependent code
 - Re-use existing utilities, implementations, libraries and code modules as needed

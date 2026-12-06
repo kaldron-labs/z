@@ -6,6 +6,13 @@ import { inspectSource, isHeader } from './source.mjs';
 const naming = 'docs/style.md#length-and-abbreviations';
 const language = 'docs/cpp.md#core-language';
 const shape = 'docs/style.md#class-and-struct-shape';
+const constraints = 'docs/cpp.md#static-polymorphism-and-constraints';
+const sfinaeHelpers = new Map([
+  ['ZuIfT', 'ZuIfT_'], ['ZuMutable', 'ZuMutable_'],
+  ['MatchRef', 'MatchRef_'], ['MatchOtherRef', 'MatchOtherRef_'],
+  ['MatchZuPtr', 'MatchZuPtr_'], ['MatchOtherPtr', 'MatchOtherPtr_'],
+  ['ZuBox_MatchCharPtr', 'ZuBox_MatchCharPtr_']
+]);
 const lifetime = 'docs/io.md#lifetime';
 const storage = 'docs/framework.md#storage-and-lifetime';
 const control = 'skills/audit/references/control-flow.md';
@@ -36,6 +43,62 @@ function *walk(node) {
 function unwrap(node) {
   while (node && transparent.test(node.kind) && children(node).length === 1) [node] = node.inner;
   return node;
+}
+
+function aliasApplication(node) {
+  while (node?.kind === 'ElaboratedType') [node] = children(node);
+  if (node?.kind === 'TemplateSpecializationType' && node.isAlias) return node;
+}
+
+function argumentType(node) {
+  while (node?.kind === 'SubstTemplateTypeParmType') [node] = children(node);
+  return node;
+}
+
+function forwardsSfinaeResult(alias, result) {
+  for (let expr = aliasApplication(children(alias)[0]); expr;
+    expr = aliasApplication(children(expr).at(-1))) {
+    if (expr.templateName !== 'ZuIfT') continue;
+    const args = children(expr).filter(child => child.kind === 'TemplateArgument');
+    return args.length === 2 && argumentType(children(args[1])[0])?.decl?.id === result.id;
+  }
+  // These Z wrappers project a conditional helper's member type.
+  const helper = sfinaeHelpers.get(alias.name);
+  const spelling = alias.type?.qualType.replace(/^typename\s+/, '');
+  return helper && spelling?.startsWith(`${helper}<`) && spelling.endsWith('>::T');
+}
+
+function booleanPredicate(expression, boolParams) {
+  // A call or construction probe can depend on well-formedness alone. Start
+  // with Boolean template parameters and the Z traits used as predicates.
+  const test = expression.trim();
+  if (boolParams.has(test)) return true;
+  const trait = '(?:ZuIsSame|ZuIsBase|ZuIsConvertible|ZuIsConstructible|ZuIsConst|ZuIsVolatile)';
+  const operand = `!?(?:${trait})<[\\w: ,&*]+>\\s*\\{\\s*\\}`;
+  return new RegExp(`^(?:${operand}|\\(\\s*${operand}\\s*(?:&&|\\|\\|)\\s*\\.\\.\\.\\s*\\))$`).test(test);
+}
+
+function redundantSfinaeProbe(expression) {
+  const gate = /^(?:::)?ZuIfT<(.*),\s*int>\s*(?:\{\}|\(\))$/.exec(expression.trim());
+  if (!gate) return false;
+  // Ignore grouped expressions before checking the outer template argument.
+  // A cast or comma expression following the gate would change the probe.
+  let condition = gate[1];
+  for (;;) {
+    const reduced = condition.replace(/\([^()[\]{}]*\)|\[[^()[\]{}]*\]|\{[^()[\]{}]*\}/g, '');
+    if (reduced === condition) break;
+    condition = reduced;
+  }
+  let depth = 0;
+  for (const token of condition) {
+    if (token === '<') depth++;
+    else if (token === '>') {
+      if (!depth) return false;
+      depth--;
+    } else if (token === ',' && !depth) return false;
+    else if ('()[]{}'.includes(token)) return false;
+  }
+  return depth === 0;
 }
 
 function ref(node) {
@@ -171,8 +234,19 @@ function inspectAst(context, ast, file, active, tags) {
   const activeCallbacks = new Set();
   const namedCallbacks = new Map();
   let callbackCycles = 0;
+  const sfinaeAliases = new Map();
   const names = new Map();
   for (const { node, fn } of entries) {
+    if (node.kind === 'TypeAliasTemplateDecl') {
+      const params = children(node).slice(0, -1);
+      const alias = children(node).at(-1);
+      const result = params.at(-1);
+      const suitable = result?.kind === 'TemplateTypeParmDecl' && !result.isParameterPack &&
+        type(result.defaultArg) === 'void' && forwardsSfinaeResult(alias, result);
+      const definitions = sfinaeAliases.get(node.name) ?? [];
+      definitions.push(suitable ? params.length : 0);
+      sfinaeAliases.set(node.name, definitions);
+    }
     if (node.kind === 'VarDecl' && node.init) rememberCallback(node.id, children(node)[0]);
     if (node.kind === 'CXXOperatorCallExpr' && /^ZmFn</.test(type(children(node)[1]))) {
       const [lhs, rhs] = assignment(node);
@@ -200,6 +274,7 @@ function inspectAst(context, ast, file, active, tags) {
   }
   for (const { node, fn, record, loop } of entries) {
     if (node.isImplicit || !active.has(position(node)?.file)) continue;
+    if (node.kind === 'FunctionTemplateDecl') inspectSfinae(node);
     if (node.kind.endsWith('Decl') && node.name && /^[\p{ID_Start}_][\p{ID_Continue}_]*$/u.test(node.name)) {
       const pos = position(node);
       const macro = locations.get(node).macro;
@@ -290,6 +365,37 @@ function inspectAst(context, ast, file, active, tags) {
     if (node.kind === 'CompoundStmt') inspectBlock(node);
   }
   inspectTimers();
+
+  function inspectSfinae(fn) {
+    const params = children(fn);
+    const boolParams = new Set(params.filter(param =>
+      param.kind === 'NonTypeTemplateParmDecl' && type(param) === 'bool').map(param => param.name));
+    for (const param of params) {
+      if (!param.defaultArg || param.defaultArg['inherited from'] || param.name) continue;
+      if (param.kind === 'TemplateTypeParmDecl') {
+        const expr = aliasApplication(children(children(param)[0])[0]);
+        if (!expr?.isDependent) continue;
+        const definitions = sfinaeAliases.get(expr.templateName);
+        const args = children(expr).filter(child => child.kind === 'TemplateArgument');
+        if (!definitions?.every(n => n > 0 && (args.length < n ||
+            (args.length === n && type(args.at(-1)) === 'void')))) continue;
+        report('sfinae_default', param, constraints,
+          `Caller can bypass ${expr.templateName} by supplying a type. Put the constraint in a defaulted int parameter`);
+      } else if (param.kind === 'NonTypeTemplateParmDecl' &&
+          children(children(param)[0])[0]?.value === '0') {
+        const match = /^decltype\((.*),\s*int\(\)\)$/.exec(type(param));
+        if (!match) continue;
+        if (sfinaeAliases.get('ZuIfT')?.every(n => n === 2) && redundantSfinaeProbe(match[1])) {
+          report('sfinae_predicate', param, constraints,
+            'Use the existing ZuIfT as the parameter type');
+        } else if (booleanPredicate(match[1], boolParams)) {
+          report('sfinae_predicate', param, constraints,
+            'decltype checks whether the predicate is well-formed. Use ZuIfT if it must be true',
+            [], { status: 'needs_review' });
+        }
+      }
+    }
+  }
 
   function report(rule, node, guideline, evidence, related = [], options = {}) {
     const site = position(node);

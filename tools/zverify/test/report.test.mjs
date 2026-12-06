@@ -172,7 +172,7 @@ test('AST progress displays a single filename or a concurrent batch count', () =
       display.startActivity(name);
       display.endActivity(name);
     }
-    assert.match(output, /0\/27/);
+    assert.match(output, new RegExp(`0/${cppChecks.length}\\b`));
     assert.match(output, /0\/7/);
     assert.match(output, /0\/16/);
     assert.ok(!output.includes('/?'));

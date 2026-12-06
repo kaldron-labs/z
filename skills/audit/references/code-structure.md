@@ -48,6 +48,17 @@ with `template <` on its own line, indents the groups, and closes `>` after
 the last group. Review brace and constructor initializer placement using the
 [multiline layout examples](../../../docs/style.md#multiline-layout).
 
+## SFINAE parameter constraints
+
+- `sfinae_default` flags constraint-only type defaults on function templates
+  where an explicit type argument bypasses the check. Use the SFINAE alias as
+  the type of an unnamed parameter defaulted to zero.
+- `sfinae_predicate` flags redundant `decltype(X, int()) = 0` wrappers
+  around an existing gate. It also marks recognizable Boolean-only probes
+  for review. Check whether participation needs a true predicate or just a
+  well-formed expression before changing the gate.
+  [SFINAE parameter constraints](../../../docs/cpp.md#sfinae-parameter-constraints)
+
 ## Bad casting
 - Red Flag: unnecessary casts.
   Problem: casts hide type-system mistakes and make ownership/aliasing harder to audit.

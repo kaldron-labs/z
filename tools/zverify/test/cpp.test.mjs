@@ -4,6 +4,72 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fixture, repository, rules } from './fixture.mjs';
 
+test('reports bypassable SFINAE defaults and predicate-only decltype probes', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaConstraints.hh', [
+    '#ifndef ZaConstraints_HH', '#define ZaConstraints_HH',
+    'template <bool, typename R> struct ZuIfT_ {};',
+    'template <typename R> struct ZuIfT_<true, R> { using T = R; };',
+    'template <bool B, typename R = void> using ZuIfT = ZuIfT_<B, R>::T;',
+    'template <typename T, typename R = void> using Match = ZuIfT<(sizeof(T) > 1), R>;',
+    'template <typename T, typename R = void> using Relay = Match<T, R>;',
+    'template <typename T, typename A = T, typename R = void>',
+    'using ZuStatelessLambda = Relay<A, R>;',
+    'template <typename T, typename U> struct ZuIsSame {',
+    '  constexpr operator bool() const { return false; }',
+    '};',
+    'template <typename T> struct ZuIsSame<T, T> {',
+    '  constexpr operator bool() const { return true; }',
+    '};',
+    '#endif'
+  ].join('\n'));
+  f.write('za/src/ZaConstraints.cc', [
+    '#include "ZaConstraints.hh"',
+    'template <typename T, typename = ZuIfT<(sizeof(T) > 1)>> void direct();',
+    'template <typename T, typename> void direct() {}',
+    'template <typename T, class = Relay<T>> void wrapped();',
+    'template <typename T, typename = ZuStatelessLambda<T>> void factory();',
+    'template <typename T, typename = Match<T, void>> void explicitVoid();',
+    'template <typename T, typename = Match<T, long>> void selectedType();',
+    'template <typename T, Match<T, int> = 0> void guarded();',
+    'template <typename T, typename R = Match<T>> R selected();',
+    'template <typename T, typename = void> struct Detect {};',
+    'template <typename T> struct Detect<T, Match<T>> {};',
+    'template <typename T, typename = decltype(T::test())> void detect();',
+    'template <typename T, decltype(T::test(), int()) = 0> void probe();',
+    'template <typename T, typename... U,',
+    '  decltype((ZuIsSame<U, T>{} && ...), int()) = 0> void folded();',
+    'template <bool B, decltype(ZuIfT<B, int>{}, int()) = 0> void redundant();',
+    'template <bool B, decltype(B, int()) = 0> void couldCheckTruth();',
+    '// @z{push; disable: sfinae_default sfinae_predicate}',
+    'template <typename T, typename = Match<T>> void suppressed();',
+    'template <bool B, decltype(B, int()) = 0> void alsoSuppressed();',
+    '// @z{pop}',
+    '#define DECLARE template <typename T, typename = Match<T>> void viaMacro();',
+    'DECLARE',
+    'template <typename T, decltype(ZuIfT<(sizeof(T) > 1), int>{}, int()) = 0>',
+    'void sized();',
+    'template <typename T,',
+    '  decltype(ZuIfT<(sizeof(T) > 1), long>{}, Relay<T, int>{}, int()) = 0>',
+    'void redundantComma();'
+  ].join('\n'));
+  const report = f.check(['za/src/ZaConstraints.cc']);
+  assert.equal(report.errors.length, 0, report.stderr);
+  assert.deepEqual(report.findings.map(finding =>
+    [finding.rule, finding.status, finding.location.line]), [
+    ['sfinae_default', 'proven', 2],
+    ['sfinae_default', 'proven', 4],
+    ['sfinae_default', 'proven', 5],
+    ['sfinae_default', 'proven', 6],
+    ['sfinae_predicate', 'needs_review', 15],
+    ['sfinae_predicate', 'proven', 16],
+    ['sfinae_predicate', 'needs_review', 17],
+    ['sfinae_default', 'proven', 23],
+    ['sfinae_predicate', 'proven', 24]
+  ]);
+  assert.ok(report.findings.every(finding => !finding.edit));
+});
+
 test('measures authored bytes and follows the return binding past shadowing', t => {
   const f = fixture(t);
   f.write('za/src/ZaBorrow.cc', [
