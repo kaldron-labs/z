@@ -295,7 +295,7 @@ patterns that are native null sentinels when interpreted alone.
 | `Zf.UInt128` | `h=1` `uint64`, `l=2` `uint64` | Unsigned high then low |
 | `Zf.Fixed` | `mantissa=1` `int64`, `ndp=2` `uint32` | `ZuFixed` mantissa and decimal places |
 | `Zf.Decimal` | `h=1` `uint64`, `l=2` `uint64` | Signed unscaled 128-bit value at scale 10^18 |
-| `Zf.Time` | `sec=1` `int64`, `nsec=2` `int32` | Seconds and nanoseconds |
+| `Zf.Time` | `sec=1` `int64`, `nsec=2` `int64` | Seconds and nanoseconds |
 | `Zf.DateTime` | `julian=1` `int32`, `sec=2` `int32`, `nsec=3` `int32` | Julian day, seconds within day, nanoseconds |
 
 Typed fixtures cover round trips and duplicate merges. Verification checks the

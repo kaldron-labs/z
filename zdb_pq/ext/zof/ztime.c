@@ -3,7 +3,6 @@
 #include <libpq/pqformat.h>
 #include <utils/array.h>
 #include <utils/sortsupport.h>
-#include <port/pg_bswap.h>
 
 #include <zof/zu_time.h>
 
@@ -51,25 +50,19 @@ ztime_out_fn(fix)
 PG_FUNCTION_INFO_V1(ztime_recv);
 Datum ztime_recv(PG_FUNCTION_ARGS) {
   StringInfo buf = (StringInfo)PG_GETARG_POINTER(0);
-  zu_time *v = (zu_time *)palloc0(sizeof(zu_time));
-  pq_copymsgbytes(buf, (char *)v, 12);
-  v->m_sec = pg_bswap64(v->m_sec);
-  v->m_nsec = pg_bswap32(v->m_nsec);
+  zu_time *v = palloc(sizeof(zu_time));
+  v->m_sec = pq_getmsgint64(buf);
+  v->m_nsec = pq_getmsgint64(buf);
   PG_RETURN_POINTER(v);
 }
 
 PG_FUNCTION_INFO_V1(ztime_send);
 Datum ztime_send(PG_FUNCTION_ARGS) {
-  const zu_time *v_ = (const zu_time *)PG_GETARG_POINTER(0);
-  zu_time v = *v_;
+  const zu_time *v = (const zu_time *)PG_GETARG_POINTER(0);
   StringInfoData buf;
   pq_begintypsend(&buf);
-  enlargeStringInfo(&buf, 12);
-  Assert(buf.len + 12 <= buf.maxlen);
-  v.m_sec = pg_bswap64(v.m_sec);
-  v.m_nsec = pg_bswap32(v.m_nsec);
-  memcpy((char *)(buf.data + buf.len), &v, 12);
-  buf.len += 12;
+  pq_sendint64(&buf, v->m_sec);
+  pq_sendint64(&buf, v->m_nsec);
   PG_RETURN_BYTEA_P(pq_endtypsend(&buf));
 }
 

@@ -70,8 +70,8 @@ ZuDerive(SQLString, ZtString<ZtStringHeapID<"ZdbPQ.SQLString">>);
 // Float     double     double          float8        double BE
 // Fixed     ZuFixed    Zf.Fixed       zdecimal (**) int128_t BE
 // Decimal   ZuDecimal  Zf.Decimal     zdecimal (**) int128_t BE
-// Time      ZuTime     Zf.Time        ztime    (**) int64_t BE, int32_t BE
-// DateTime  ZuDateTime Zf.DateTime    ztime    (**) int64_t BE, int32_t BE
+// Time      ZuTime     Zf.Time        ztime    (**) two int64_t BE
+// DateTime  ZuDateTime Zf.DateTime    ztime    (**) two int64_t BE
 // Int128    int128_t   Zf.Int128      int16    (*)  int128_t BE
 // UInt128   uint128_t  Zf.UInt128     uint16   (*)  uint128_t BE
 // Bitmap    ZtBitmap   Zf.Bitmap      zbitmap  (**) uint64_t BE, uint64_t[] BE
@@ -332,8 +332,8 @@ struct UInt64 { ZuBigEndian<uint64_t> v; };
 struct Float { ZuBigEndian<double> v; };
 struct Fixed { ZuBigEndian<int128_t> v; };
 struct Decimal { ZuBigEndian<int128_t> v; };
-struct Time { ZuBigEndian<int64_t> sec; ZuBigEndian<int32_t> nsec; };
-struct DateTime { ZuBigEndian<int64_t> sec; ZuBigEndian<int32_t> nsec; };
+struct Time { ZuBigEndian<int64_t> sec, nsec; };
+struct DateTime { ZuBigEndian<int64_t> sec, nsec; };
 struct Int128 { ZuBigEndian<int128_t> v; };
 struct UInt128 { ZuBigEndian<uint128_t> v; };
 struct IPHdr {

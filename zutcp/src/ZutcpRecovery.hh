@@ -41,7 +41,7 @@ inline constexpr ZuTime timeUS(uint64_t usec)
 {
   return ZuTime{
     int64_t(usec / TimeUSPerSec),
-    int32_t((usec % TimeUSPerSec) * TimeNSPerUS)};
+    int64_t((usec % TimeUSPerSec) * TimeNSPerUS)};
 }
 
 inline constexpr ZuTime timePow2(ZuTime t, unsigned n)

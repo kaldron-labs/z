@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <time.h>
 
+#include <cstring>
 #include <iostream>
 #include <tuple>
 #include <utility>
@@ -95,7 +96,31 @@ void testNsecBoundaries()
   u -= ZuTime{0, 1};
   ZuCheck(u.sec() == 1);
   ZuCheck(u.nsec() == 999999999);
+
+  ZuTime wide{0, 5000000001};
+  ZuCheck(wide.nsec() == 5000000001);
+  ZuCheck(ZuDateTime{wide}.as_time() == (ZuTime{5, 1}));
+  ZuCheck(-wide == (ZuTime{-6, 999999999}));
+  wide.normalize();
+  ZuCheck(wide == (ZuTime{5, 1}));
+  wide -= ZuTime{0, 5000000002};
+  ZuCheck(wide == (ZuTime{-1, 999999999}));
 }
+
+#ifdef linux
+void testTimespecLayout()
+{
+  ZuTestScope(testTimespecLayout);
+  ZuTime timeout{ZuTime::Nano{1000000}};
+  timespec native;
+  ZuAssert(sizeof(timeout) == sizeof(native));
+  ZuAssert(alignof(ZuTime) == alignof(timespec));
+  ZuAssert(sizeof(timeout.nsec()) == sizeof(native.tv_nsec));
+  std::memcpy(&native, &timeout, sizeof(native));
+  ZuCheck(native.tv_sec == 0);
+  ZuCheck(native.tv_nsec == 1000000);
+}
+#endif
 
 void testFIXPrecision()
 {
@@ -131,6 +156,9 @@ int main(int argc, char **argv)
   ZuTestCall(testInvalidFormatPaths);
   ZuTestCall(testIncrementalScan);
   ZuTestCall(testNsecBoundaries);
+#ifdef linux
+  ZuTestCall(testTimespecLayout);
+#endif
   ZuTestCall(testFIXPrecision);
   return 0;
 }

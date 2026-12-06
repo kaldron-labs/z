@@ -85,15 +85,27 @@ public:
       }
     }
   }
-  constexpr ZuTime(int64_t t, int32_t n) noexcept : m_sec{t}, m_nsec{n} { }
+  constexpr ZuTime(int64_t t, int64_t n) noexcept : m_sec{t}, m_nsec{n} { }
+
+  // Value types with signed 64-bit second and nanosecond accessors.
+  template <typename T>
+  using MatchTime = ZuIfT<
+    ZuIsSame<decltype(ZuDeclVal<const T &>().sec()), int64_t>{} &&
+    ZuIsSame<decltype(ZuDeclVal<const T &>().nsec()), int64_t>{}, int>;
+
+  template <typename T, MatchTime<T> = 0>
+  constexpr ZuTime(const T &t) noexcept : ZuTime{t.sec(), t.nsec()} { }
+  template <typename T, MatchTime<T> = 0,
+    typename = decltype(T{int64_t{}, int64_t{}})>
+  constexpr operator T() const { return T{m_sec, m_nsec}; }
 
   constexpr ZuTime(Nano nano) noexcept :
     m_sec{int64_t(nano.v / 1000000000)},
-    m_nsec{int32_t(nano.v % 1000000000)} { }
+    m_nsec{int64_t(nano.v % 1000000000)} { }
 
 #ifndef _WIN32
   constexpr ZuTime(const timespec &t) noexcept :
-    m_sec{int64_t(t.tv_sec)}, m_nsec{int32_t(t.tv_nsec)} { }
+    m_sec{int64_t(t.tv_sec)}, m_nsec{int64_t(t.tv_nsec)} { }
   constexpr ZuTime &operator =(const timespec &t) noexcept {
     if (ZuConstEval())
       ZuNew<ZuTime>(this, t);
@@ -102,7 +114,7 @@ public:
     return *this;
   }
   constexpr ZuTime(const timeval &t) noexcept :
-    m_sec{int64_t(t.tv_sec)}, m_nsec{int32_t(t.tv_usec) * 1000} { }
+    m_sec{int64_t(t.tv_sec)}, m_nsec{int64_t(t.tv_usec) * 1000} { }
   constexpr ZuTime &operator =(const timeval &t) noexcept {
     if (ZuConstEval())
       ZuNew<ZuTime>(this, t);
@@ -177,22 +189,19 @@ public:
   }
 
   constexpr void normalize() {
-    if (m_nsec >= 1000000000) {
-      m_nsec -= 1000000000;
-      if (ZuIntrin::add(m_sec, 1, &m_sec)) null();
-    } else if (m_nsec < 0) {
-      m_nsec += 1000000000;
-      if (ZuIntrin::sub(m_sec, 1, &m_sec))
-	null();
-      else if (ZuUnlikely(m_nsec < 0)) {
-	m_nsec += 1000000000;
-	if (ZuIntrin::sub(m_sec, 1, &m_sec)) null();
-      }
-    }
+    if (uint64_t(m_nsec) < 1000000000) return;
+    int64_t carry = m_nsec/1000000000;
+    m_nsec %= 1000000000;
+    if (m_nsec < 0) { m_nsec += 1000000000; --carry; }
+    if (ZuIntrin::add(m_sec, carry, &m_sec)) null();
   }
 
   constexpr ZuTime operator -() const {
-    return ZuTime{-m_sec - 1, int32_t(1000000000) - m_nsec};
+    ZuTime t = *this;
+    t.normalize();
+    if (ZuUnlikely(!*t)) return {};
+    if (!t.m_nsec) return ZuTime{-t.m_sec};
+    return ZuTime{-t.m_sec - 1, 1000000000 - t.m_nsec};
   }
 
   template <typename T, typename = MatchInt<T>>
@@ -203,8 +212,7 @@ public:
     return ZuTime::operator +(ZuTime{d});
   }
   constexpr ZuTime operator +(const ZuTime &t_) const {
-    int64_t sec;
-    int32_t nsec;
+    int64_t sec, nsec;
     if (ZuUnlikely(!**this || !*t_ ||
 	ZuIntrin::add(m_sec, t_.m_sec, &sec) ||
 	ZuIntrin::add(m_nsec, t_.m_nsec, &nsec)))
@@ -237,8 +245,7 @@ public:
     return ZuTime::operator -(ZuTime{d});
   }
   constexpr ZuTime operator -(const ZuTime &t_) const {
-    int64_t sec;
-    int32_t nsec;
+    int64_t sec, nsec;
     if (ZuUnlikely(!**this || !*t_ ||
 	ZuIntrin::sub(m_sec, t_.m_sec, &sec) ||
 	ZuIntrin::sub(m_nsec, t_.m_nsec, &nsec)))
@@ -323,11 +330,11 @@ public:
 
   int64_t sec() const { return m_sec; }
   int64_t &sec() { return m_sec; }
-  int32_t nsec() const { return m_nsec; }
-  int32_t &nsec() { return m_nsec; }
+  int64_t nsec() const { return m_nsec; }
+  int64_t &nsec() { return m_nsec; }
 
   uint32_t hash() const {
-    return ZuHash<int64_t>::hash(m_sec) ^ ZuHash<int32_t>::hash(m_nsec);
+    return ZuHash<int64_t>::hash(m_sec) ^ ZuHash<int64_t>::hash(m_nsec);
   }
 
   // CSV format scan/print
@@ -336,7 +343,7 @@ public:
 
   void ymdhmsn(
     int &year, int &month, int &day,
-    int &hour, int &minute, int &sec, int &nsec) const
+    int &hour, int &minute, int &sec, int64_t &nsec) const
   {
     {
       int julian;
@@ -363,7 +370,8 @@ public:
 
   template <typename S> void print(S &s) const {
     if (ZuUnlikely(!**this)) return;
-    int year, month, day, hour, minute, sec, nsec;
+    int year, month, day, hour, minute, sec;
+    int64_t nsec;
     ymdhmsn(year, month, day, hour, minute, sec, nsec);
     if (year < 0) { s << '-'; year = -year; }
     s <<
@@ -395,7 +403,7 @@ public:
 
 private:
   int64_t	m_sec = ZuCmp<int64_t>::null();
-  int32_t	m_nsec = 0;
+  int64_t	m_nsec = 0;
 };
 
 #endif /* ZuTime_HH */

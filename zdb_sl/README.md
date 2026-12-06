@@ -54,10 +54,15 @@ integers through 64 bits use `INTEGER`, strings use `TEXT COLLATE BINARY`, and
 the remaining types use canonical `BLOB` encodings. UInt64 is 8-byte big
 endian. Int128, UInt128, Fixed, and Decimal use 16-byte sortable big-endian
 encodings; signed encodings flip the high bit. Float uses an 8-byte sortable
-IEEE encoding with signed zero and NaN canonicalization. Time and DateTime are
-single 12-byte columns containing sign-flipped big-endian components. Vectors
-start with a big-endian 32-bit count. Format version 1 is defined in
-`plan.md` and enforced by the stored logical schema metadata.
+IEEE encoding with signed zero and NaN canonicalization. Time stores signed
+64-bit seconds and nanoseconds in 16 bytes. DateTime stores three signed 32-bit
+calendar components in 12 bytes. Both encodings flip the sign bit of each
+big-endian component. Vectors start with a big-endian 32-bit count.
+
+Storage format 3 widens Time scalars and TimeVec elements from 12 to 16 bytes.
+Export a version 2 store with its matching reader and reload the logical rows
+into a fresh store before switching versions. A SQLite `.dump` preserves the
+old BLOB encoding.
 
 Key 0 has a unique index and identifies a row. Secondary-key indices are
 non-unique. `find` returns one matching row for a non-unique secondary key;

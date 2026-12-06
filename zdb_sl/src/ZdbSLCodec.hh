@@ -104,8 +104,7 @@ inline bool loadSigned(ZuBSpan &data, T &value)
 
 #pragma pack(push, 1)
 struct TimeData {
-  ZuBigEndian<uint64_t>	sec;
-  ZuBigEndian<uint32_t>	nsec;
+  ZuBigEndian<uint64_t>	sec, nsec;
 };
 struct DateTimeData {
   ZuBigEndian<uint32_t>	julian;
@@ -114,7 +113,7 @@ struct DateTimeData {
 };
 #pragma pack(pop)
 
-ZuAssert(sizeof(TimeData) == 12);
+ZuAssert(sizeof(TimeData) == 16);
 ZuAssert(sizeof(DateTimeData) == 12);
 
 using UNData = ZuBigEndian<uint64_t>;

@@ -15,7 +15,7 @@ PGXS extension exposing native decimal, time, and bitmap operations through Post
 ## Invariants
 
 - Text input permits trailing whitespace but rejects remaining junk. Decimal recognizes exact `NaN` as its native null sentinel. [zdecimal.c:zdecimal_in] [ztime.c:ztime_in_fn] [zbitmap.c:zbitmap_in]
-- Decimal binary transfer uses 16 bytes; time uses 12 bytes and zeroes native padding on receipt. Bitmap input contains a word count and words; counts at or above 8192 are rejected after narrowing to unsigned. [zdecimal.c:zdecimal_recv] [ztime.c:ztime_recv] [zbitmap.c:zbitmap_recv]
+- Decimal binary transfer uses 16 bytes. Time transfers two signed 64-bit fields in network byte order. Bitmap input contains a word count and words; counts at or above 8192 are rejected after narrowing to unsigned. [zdecimal.c:zdecimal_recv] [ztime.c:ztime_recv] [zbitmap.c:zbitmap_recv]
 - Scalar decimal/time arithmetic reports out-of-range when non-sentinel operands produce a null sentinel. Decimal aggregate arithmetic does not use the same scalar overflow check. [zdecimal.c:zdecimal_add] [ztime.c:ztime_add] [zdecimal.c:zdecimal_sum] [zdecimal.c:zdecimal_acc]
 - Average state has exactly two non-null elements in one dimension with the expected native size; zero count returns SQL NULL. [zdecimal.c:zdecimal_acc] [zdecimal.c:zdecimal_avg]
 - Bitmap SQL declarations depend on `uint4`, while `zof.control` declares no extension dependency. Provide that type before installation. [zbitmap.sql:zbitmap_length] [zof.control:default_version]

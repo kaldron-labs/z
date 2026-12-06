@@ -1,7 +1,7 @@
 // Independent interop fixture adapted from the captured message contract.
 namespace Zf;
 struct UInt128 { h:ulong; l:ulong; }
-struct Time { sec:int64; nsec:int32; }
+struct Time { sec:long; nsec:long; }
 namespace Zdb_.fbs;
 table TableState {
   table:string;

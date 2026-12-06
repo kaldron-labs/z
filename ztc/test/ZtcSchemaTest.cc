@@ -128,12 +128,7 @@ void alert()
   auto fbo = Zfb::view<Ztc::AlertTelemetry>(bytes);
   ZuCheck(fbo);
   ZuCheck(fbo.get<Ztc::ZfField(AlertTelemetry, message)>() == data.message);
-  ZuCheck(fbo.get<Ztc::ZfField(AlertTelemetry, time)>());
-  ZuTime time;
-  if (fbo.get<Ztc::ZfField(AlertTelemetry, time)>())
-    time = ZuTime{fbo.get<Ztc::ZfField(AlertTelemetry, time)>().sec(),
-      fbo.get<Ztc::ZfField(AlertTelemetry, time)>().nsec()};
-  ZuCheck(time == data.time);
+  ZuCheck(fbo.get<Ztc::ZfField(AlertTelemetry, time)>() == data.time);
   ZuCheck(fbo.get<Ztc::ZfField(AlertTelemetry, seqNo)>() == data.seqNo);
   ZuCheck(fbo.get<Ztc::ZfField(AlertTelemetry, tid)>() == data.tid);
   ZuCheck(fbo.get<Ztc::ZfField(AlertTelemetry, date)>() == data.date);

@@ -2726,12 +2726,12 @@ protected:
   static constexpr ZuTime intervalUS(uint64_t usec) {
     return ZuTime{
       int64_t(usec / TimeUSPerSec),
-      int32_t((usec % TimeUSPerSec) * TimeNSPerUS)};
+      int64_t((usec % TimeUSPerSec) * TimeNSPerUS)};
   }
   static constexpr ZuTime intervalMS(uint64_t ms) {
     return ZuTime{
       int64_t(ms / TimeMSPerSec),
-      int32_t((ms % TimeMSPerSec) * TimeNSPerMS)};
+      int64_t((ms % TimeMSPerSec) * TimeNSPerMS)};
   }
 
   // Only one whole original can occupy the native SYN. Its retained byte-index

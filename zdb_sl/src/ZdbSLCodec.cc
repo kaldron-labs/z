@@ -69,7 +69,7 @@ double loadFloat_(const uint8_t *ptr)
 void saveTime(uint8_t *ptr, ZuTime v)
 {
   saveSigned<int64_t, uint64_t>(ptr, v.sec());
-  saveSigned<int32_t, uint32_t>(ptr + sizeof(uint64_t), v.nsec());
+  saveSigned<int64_t, uint64_t>(ptr + sizeof(uint64_t), v.nsec());
 }
 
 bool loadTime(ZuBSpan data, ZuTime &v)
@@ -83,7 +83,7 @@ ZuTime loadTime_(const uint8_t *ptr)
 {
   return ZuTime{
     loadSigned_<int64_t, uint64_t>(ptr),
-    loadSigned_<int32_t, uint32_t>(ptr + sizeof(uint64_t))};
+    loadSigned_<int64_t, uint64_t>(ptr + sizeof(uint64_t))};
 }
 
 void saveDateTime(uint8_t *ptr, ZuDateTime v)

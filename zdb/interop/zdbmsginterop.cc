@@ -30,6 +30,18 @@ enum { RowAlign = Zfb::BufferAlign<Row>::N > Zfb::BufferAlign<M::Root>::N ?
   Zfb::BufferAlign<Row>::N : Zfb::BufferAlign<M::Root>::N };
 ZuDerive(Text, (ZtString<ZtStringHeapID<"zdbmsginterop.Text">>));
 
+static void timeInterop()
+{
+  ZuTestScope(timeInterop);
+  for (const auto &time : {ZuTime{}, ZuTime{-1, 999999999}, ZuTime{7, -5000000001}}) {
+    Zf::Time encoded = time;
+    ZuCheck(encoded.sec() == time.sec());
+    ZuCheck(encoded.nsec() == time.nsec());
+    ZuTime decoded = encoded;
+    ZuCheck(decoded == time);
+  }
+}
+
 static void schema()
 {
   ZuTestScope(schema);
@@ -460,7 +472,7 @@ struct SagaCanonical : public IOBuilder {
     auto type = CreateString(row.type.data(), row.type.length());
     auto payload = CreateVector(row.data.data(), row.data.length());
     Zf::UInt128 id{uint64_t(row.id>>64), uint64_t(row.id)};
-    Zf::Time deadline{row.deadline.sec(), row.deadline.nsec()};
+    Zf::Time deadline = row.deadline;
     C::BenchSagaDataBuilder r{*this};
     r.add_type(type);
     r.add_id(&id);
@@ -549,8 +561,8 @@ static void sagaBuffer(ZuCSpan name, const Zdb_::SagaData &row,
   if (!inner.VerifyBuffer<C::BenchSagaData>(nullptr) ||
       !Zfb::verify<Zdb_::SagaData>({data->data(), data->size()}) ||
       value->type()->string_view() != "liveSaga" || value->id()->l() != 42 ||
-      value->shard() != 0 || value->deadline()->sec() != 123 ||
-      value->deadline()->nsec() != 456 || value->data()->size() != row.data.length() ||
+      value->shard() != 0 || !value->deadline() || ZuTime{*value->deadline()} != row.deadline ||
+      value->data()->size() != row.data.length() ||
       memcmp(value->data()->data(), row.data.data(), row.data.length())) Zm::exit(1);
   if (fresh) owner = Zdb_::localBufAllocator<Zdb_::SagaData>()->allocBuf();
   else owner->clear();
@@ -635,6 +647,7 @@ int main(int argc, char **argv)
   }
   parse(argc, argv);
   ZuTestMain();
+  ZuTestCall(timeInterop);
   ZuTestCall(schema);
   ZuTestCall(records);
   ZuTestCall(heartbeat);

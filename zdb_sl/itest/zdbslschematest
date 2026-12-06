@@ -104,9 +104,9 @@ fi
 sqlite3 "$db" 'DROP INDEX "zdbsl_unexpected";'
 
 rows=$(sqlite3 "$db" 'SELECT count(*) FROM a_order;')
-sqlite3 "$db" "UPDATE zdbsl_meta SET value=3 WHERE id='format';"
+sqlite3 "$db" "UPDATE zdbsl_meta SET value=2 WHERE id='format';"
 if run || test "$(sqlite3 "$db" 'SELECT count(*) FROM a_order;')" != "$rows" || \
-    test "$(sqlite3 "$db" "SELECT value FROM zdbsl_meta WHERE id='format';")" != 3; then
+    test "$(sqlite3 "$db" "SELECT value FROM zdbsl_meta WHERE id='format';")" != 2; then
   fail 'not ok 9 - reject incompatible format without mutation'
 else
   echo 'ok 9 - reject incompatible format without mutation'

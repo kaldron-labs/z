@@ -256,7 +256,7 @@ struct App {
     if (!agent && options->stallMS) {
       ZmSemaphore stalled;
       auto delay = ZuTime{int64_t(options->stallMS / 1000),
-        int32_t(options->stallMS % 1000) * 1000000};
+        int64_t(options->stallMS % 1000) * 1000000};
       options->stallMS = 0;
       (void)stalled.timedwait(Zm::now() + delay);
     }

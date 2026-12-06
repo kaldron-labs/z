@@ -16,6 +16,7 @@
 
 ZuAssert(sizeof(zu_time) == sizeof(ZuTime));
 ZuAssert(alignof(zu_time) == alignof(ZuTime));
+ZuAssert((ZuIsSame<decltype(zu_time::m_nsec) &, decltype(ZuTime{}.nsec())>{}));
 
 zu_time *zu_time_init(zu_time *v_)
 {

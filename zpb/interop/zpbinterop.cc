@@ -2250,7 +2250,7 @@ static bool benchmark(unsigned count, int workload, int operation)
 static void testTemporalMappings()
 {
   ZuTestScope(testTemporalMappings);
-  ZuTime time{123, 456};
+  ZuTime time{123, -5000000001};
   ZuCheck(mappedSchema<ZuTime>("time.proto", "Time",
     [&](const Schema &schema, const MsgDesc &reflected,
       const google::protobuf::Descriptor &type) {
@@ -2258,7 +2258,7 @@ static void testTemporalMappings()
       auto nsec = type.FindFieldByName("nsec");
       if (!sec || !nsec ||
 	sec->type() != google::protobuf::FieldDescriptor::TYPE_INT64 ||
-	nsec->type() != google::protobuf::FieldDescriptor::TYPE_INT32)
+	nsec->type() != google::protobuf::FieldDescriptor::TYPE_INT64)
 	return false;
       Output output;
       Zpb::ArrayStorage storage{output};
@@ -2270,11 +2270,11 @@ static void testTemporalMappings()
       auto canonical = factory.GetPrototype(&type)->New();
       bool ok = canonical->ParseFromArray(wire.data(), wire.length()) &&
 	canonical->GetReflection()->GetInt64(*canonical, sec) == 123 &&
-	canonical->GetReflection()->GetInt32(*canonical, nsec) == 456;
+	canonical->GetReflection()->GetInt64(*canonical, nsec) == time.nsec();
       canonical->Clear();
       auto fields = canonical->GetReflection();
       fields->SetInt64(canonical, sec, 123);
-      fields->SetInt32(canonical, nsec, 456);
+      fields->SetInt64(canonical, nsec, time.nsec());
       std::string reverse;
       ok &= canonical->SerializeToString(&reverse);
       ZuBSpan bytes{reverse};
@@ -3179,7 +3179,7 @@ static void testGeneratedValues()
       uint64_t(decimalBits) &&
     timeFields->GetInt64(timeValue,
       timeValue.GetDescriptor()->FindFieldByName("sec")) == 456 &&
-    timeFields->GetInt32(timeValue,
+    timeFields->GetInt64(timeValue,
       timeValue.GetDescriptor()->FindFieldByName("nsec")) == 789 &&
     dateFields->GetInt32(dateValue,
       dateValue.GetDescriptor()->FindFieldByName("julian")) ==
@@ -3271,7 +3271,7 @@ static void testGeneratedValues()
   auto secondTimeFields = secondTime->GetReflection();
   secondTimeFields->SetInt64(secondTime,
     secondTime->GetDescriptor()->FindFieldByName("sec"), 654);
-  secondTimeFields->SetInt32(secondTime,
+  secondTimeFields->SetInt64(secondTime,
     secondTime->GetDescriptor()->FindFieldByName("nsec"), 321);
   ZuDateTime secondDate{2026, 4, 5, 6, 7, 8, 9};
   auto secondDateValue = fields->AddMessage(canonical, dateValues);

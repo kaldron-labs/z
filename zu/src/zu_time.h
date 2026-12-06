@@ -27,7 +27,7 @@ extern "C" {
 /* carbon copy of ZuTime */
 typedef struct {
   alignas(uint64_t) int64_t	m_sec;
-  uint32_t			m_nsec;
+  int64_t			m_nsec;
 } zu_time;
 
 /* initialize new zu_time */

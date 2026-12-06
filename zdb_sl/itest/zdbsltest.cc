@@ -270,7 +270,7 @@ static void setTypes(AllTypes &v)
   v.names = {"", "short", "a CStringVec element longer than builtin string storage"};
   v.fixedValue = ZuFixed{"-12.3400", 4};
   v.decimalValue = ZuDecimal{"123.000000000000000001"};
-  v.timeValue = ZuTime{-1, 999999999};
+  v.timeValue = ZuTime{-1, 5000000001};
   v.dateTimeValue = ZuDateTime{
     ZuDateTime::Julian{-1}, 86399, 999999999};
   v.bitmapValue = ZtBitmap{"0,63,64,130"};
@@ -290,7 +290,7 @@ static void setTypes(AllTypes &v)
   v.floatVec = {-INFINITY, -0.0, 1.5, INFINITY, NAN};
   v.fixedVec = {ZuFixed{}, ZuFixed{"0", 2}, ZuFixed{"-1.25", 2}};
   v.decimalVec = {ZuDecimal{}, ZuDecimal{"0"}, ZuDecimal{"1.000000000000000001"}};
-  v.timeVec = {ZuTime{}, ZuTime{-1, 999999999}, ZuTime{0, 0}};
+  v.timeVec = {ZuTime{}, ZuTime{-1, 5000000001}, ZuTime{0, 0}};
   v.dateTimeVec = {
     ZuDateTime{},
     ZuDateTime{ZuDateTime::Julian{-1}, 86399, 999999999},
@@ -316,7 +316,7 @@ static bool checkTypes(const AllTypes &v)
     ZuCSpan{v.names[2]} == "a CStringVec element longer than builtin string storage" &&
     v.floatValue == -1.25 && v.fixedValue == ZuFixed{"-12.34", 2} &&
     v.decimalValue == ZuDecimal{"123.000000000000000001"} &&
-    v.timeValue == ZuTime{-1, 999999999} &&
+    v.timeValue == ZuTime{-1, 5000000001} &&
     v.dateTimeValue == ZuDateTime{
       ZuDateTime::Julian{-1}, 86399, 999999999} &&
     v.bitmapValue == ZtBitmap{"0,63,64,130"} &&
@@ -345,7 +345,7 @@ static bool checkTypes(const AllTypes &v)
     v.decimalVec == ZtArray<ZuDecimal>{
       ZuDecimal{}, ZuDecimal{"0"}, ZuDecimal{"1.000000000000000001"}} &&
     v.timeVec == ZtArray<ZuTime>{
-      ZuTime{}, ZuTime{-1, 999999999}, ZuTime{0, 0}} &&
+      ZuTime{}, ZuTime{-1, 5000000001}, ZuTime{0, 0}} &&
     v.dateTimeVec == ZtArray<ZuDateTime>{
       ZuDateTime{},
       ZuDateTime{ZuDateTime::Julian{-1}, 86399, 999999999},
@@ -466,7 +466,7 @@ static void types()
   bool removed = ZmBlock<bool>{}([](auto complete) {
     allTypes->run(0, [complete = ZuMv(complete)]() mutable {
       allTypes->evict<0>(0, ZuFwdTuple(uint64_t{1}));
-      allTypes->findDel<1>(0, ZuFwdTuple(ZuTime{-1, 999999999},
+      allTypes->findDel<1>(0, ZuFwdTuple(ZuTime{-1, 5000000001},
 	ZuDateTime{ZuDateTime::Julian{-1}, 86399, 999999999}),
 	[complete = ZuMv(complete)](ZmRef<ZdbRow<AllTypes>> row) mutable {
 	  complete(row && row->data().id == 1 && row->commit());

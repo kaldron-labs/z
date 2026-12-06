@@ -387,16 +387,14 @@ public:
   // ZuTime
 
   template <typename T, ZuSame<ZuTime, T, int> = 0>
-  constexpr ZuDateTime(const T &v) noexcept {
+  constexpr ZuDateTime(T v) noexcept {
+    v.normalize();
     if (!*v) return;
     init(v.sec()), m_nsec = v.nsec();
   }
   template <typename T, typename = ZuSame<ZuTime, T>>
   constexpr ZuDateTime & operator =(const T &v) noexcept {
-    if (!*v) { null(); return *this; }
-    init(v.sec());
-    m_nsec = v.nsec();
-    return *this;
+    return *this = ZuDateTime{v};
   }
 
   // integral / time_t
@@ -979,11 +977,13 @@ public:
     if (ZuUnlikely(ZuIntrin::mul(day, 86400, &day) ||
 	ZuIntrin::add(day, sec, &sec))) return {};
 
-    return ZuTime{sec, int32_t(nsec)};
+    return ZuTime{sec, nsec};
   }
 
-  template <typename T, typename = ZuSame<ZuTime, T>>
-  ZuDateTime operator +(const T &t) const {
+  template <typename T, ZuSame<ZuTime, T, int> = 0>
+  ZuDateTime operator +(T t) const {
+    t.normalize();
+    if (ZuUnlikely(!*t)) return {};
     int64_t julian, sec, nsec;
 
     sec = m_sec;
@@ -1042,8 +1042,10 @@ public:
     return ZuDateTime{Julian{int32_t(julian)}, int32_t(sec), m_nsec};
   }
 
-  template <typename T, typename = ZuSame<ZuTime, T>>
-  ZuDateTime & operator +=(const T &t) {
+  template <typename T, ZuSame<ZuTime, T, int> = 0>
+  ZuDateTime & operator +=(T t) {
+    t.normalize();
+    if (ZuUnlikely(!*t)) { null(); return *this; }
     int64_t julian, sec, nsec;
 
     sec = m_sec;

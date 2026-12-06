@@ -29,6 +29,7 @@
 #include <zof/ZiMxConfig.hh>
 
 #include <zof/Zdb.hh>
+#include <zof/ZdbPQ.hh>
 
 #include "ZdbTest.hh"
 #include "ZdbRepairTest.hh"
@@ -141,6 +142,21 @@ static void mismatch(
   exec(sql);
 }
 
+static void timeWire(PGconn *conn)
+{
+  ZuTestScopeRT(timeWire);
+  ZdbPQ::Time time{-1, -5000000001};
+  const char *bytes = reinterpret_cast<const char *>(&time);
+  const int size = sizeof(time), binary = 1;
+  auto result = PQexecParams(conn, "SELECT $1::ztime", 1, nullptr,
+    &bytes, &size, &binary, binary);
+  ZuCheckRT(result && PQresultStatus(result) == PGRES_TUPLES_OK &&
+    PQntuples(result) == 1 && PQgetlength(result, 0, 0) == size &&
+    !memcmp(PQgetvalue(result, 0, 0), bytes, size),
+    log_("binary ztime round trip preserves both signed 64-bit fields"));
+  PQclear(result);
+}
+
 static void repairColumns(const char *connect)
 {
   ZuTestScopeRT(repairColumns);
@@ -148,6 +164,7 @@ static void repairColumns(const char *connect)
   bool ok = conn && PQstatus(conn) == CONNECTION_OK;
   ZuCheckRT(ok, log_("conversion fixture connection"));
   if (!ok) { if (conn) PQfinish(conn); return; }
+  ZuTestCallRT(timeWire, conn);
   // Reset this fixture's durable stream position before starting at UN zero.
   auto result = PQexec(conn,
     "DROP TABLE IF EXISTS public.repair; DELETE FROM zdb.mrd WHERE tbl='arepair'");

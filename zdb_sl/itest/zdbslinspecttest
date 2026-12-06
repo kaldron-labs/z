@@ -24,7 +24,7 @@ else
 fi
 
 actual=$(sqlite3 :memory: "$load" \
-  "SELECT zdbsl_time(X'800000000000000080000000');")
+  "SELECT zdbsl_time(X'80000000000000008000000000000000');")
 if test "$actual" = '1970/01/01 00:00:00.0'; then
   echo 'ok 2 - format time'
 else

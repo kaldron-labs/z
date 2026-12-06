@@ -981,10 +981,10 @@ ZfStruct(ZfbAPI, (Decimal, FB),
   (h,	(Deflt<0>),	UInt64),
   (l,	(Deflt<0>),	UInt64));
 AsStruct<"Zf.Decimal"> ZfbFmt(Decimal *);
-struct Time { int64_t sec; int32_t nsec; };
+struct Time { int64_t sec, nsec; };
 ZfStruct(ZfbAPI, (Time, FB),
   (sec,		(Deflt<0>),	Int64),
-  (nsec,	(Deflt<0>),	Int32));
+  (nsec,	(Deflt<0>),	Int64));
 AsStruct<"Zf.Time"> ZfbFmt(Time *);
 struct DateTime { int32_t julian, sec, nsec; };
 ZfStruct(ZfbAPI, (DateTime, FB),
@@ -1086,7 +1086,7 @@ struct DecimalMap {
 struct TimeMap {
   using T = Time;
   enum { Code = ZfFieldTC::UDT };
-  static T save(const ZuTime &v) { return {v.sec(), int32_t(v.nsec())}; }
+  static T save(const ZuTime &v) { return {v.sec(), v.nsec()}; }
   template <typename V>
   static ZuTime load(const V &v) {
     return {v.template get<ZfField(Time, sec)>(), v.template get<ZfField(Time, nsec)>()};

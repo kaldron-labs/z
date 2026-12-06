@@ -390,10 +390,10 @@ ZfStruct(ZpbAPI, (Decimal, PB),
   (l, (PB::FieldID<2>, PB::WireWord),	UInt64));
 AsMessage<"Zf.Decimal"> Zpb_Fmt(Decimal *);
 
-struct Time { int64_t sec; int32_t nsec; };
+struct Time { int64_t sec, nsec; };
 ZfStruct(ZpbAPI, (Time, PB),
   (sec, (PB::FieldID<1>),	Int64),
-  (nsec, (PB::FieldID<2>),	Int32));
+  (nsec, (PB::FieldID<2>),	Int64));
 AsMessage<"Zf.Time"> Zpb_Fmt(Time *);
 
 struct DateTime { int32_t julian, sec, nsec; };
@@ -470,7 +470,7 @@ struct DecimalMap {
 };
 struct TimeMap {
   using T = Time;
-  static T save(const ZuTime &v) { return {v.sec(), int32_t(v.nsec())}; }
+  static T save(const ZuTime &v) { return {v.sec(), v.nsec()}; }
   static ZuTime load(const T &v) { return {v.sec, v.nsec}; }
 };
 struct DateTimeMap {

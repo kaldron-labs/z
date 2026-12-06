@@ -124,21 +124,21 @@ static void decimal()
 static void temporal()
 {
   ZuTestScope(temporal);
-  uint8_t data[12];
-  ZuTime time{-1, 999999999};
+  uint8_t data[sizeof(ZdbSL::TimeData)];
+  ZuTime time{-1, -5000000001};
   ZdbSL::saveTime(data, time);
   ZuTime time_;
-  ZuCHECK(ZdbSL::loadTime({data, 12}, time_) && time_ == time,
+  ZuCHECK(ZdbSL::loadTime({data, sizeof(ZdbSL::TimeData)}, time_) && time_ == time,
     "Time round trip");
   ZuDateTime datetime{ZuDateTime::Julian{-1}, 86399, 999999999};
   ZdbSL::saveDateTime(data, datetime);
   ZuDateTime datetime_;
   ZuCHECK(ZdbSL::loadDateTime({data, 12}, datetime_) && datetime_ == datetime,
     "DateTime round trip");
-  uint8_t before[12], after[12];
+  uint8_t before[sizeof(data)], after[sizeof(data)];
   ZdbSL::saveTime(before, ZuTime{-1, 999999999});
   ZdbSL::saveTime(after, ZuTime{0, 0});
-  ZuCHECK(memcmp(before, after, 12) < 0, "Time second boundary order");
+  ZuCHECK(memcmp(before, after, sizeof(ZdbSL::TimeData)) < 0, "Time second boundary order");
   ZdbSL::saveDateTime(before,
     ZuDateTime{ZuDateTime::Julian{-1}, 86399, 999999999});
   ZdbSL::saveDateTime(after, ZuDateTime{ZuDateTime::Julian{0}, 0, 0});

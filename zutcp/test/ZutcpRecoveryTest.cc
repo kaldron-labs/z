@@ -736,7 +736,7 @@ void rackBoundedLoss()
     auto p = txRangePkt(i,10*i,10);
     p.frames[0].ref.range.storage = storage[i];
     tx.add(p);
-    tx.acceptedData(i,ZuTime{1,int32_t(i * 1000000)});
+    tx.acceptedData(i, ZuTime{1, int64_t(i) * 1000000});
   }
   Zutcp::RackState rack;
   rack.minRTT = rack.srtt = Zutcp::timeUS(10000);

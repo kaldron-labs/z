@@ -320,7 +320,7 @@ static void values()
     "struct UInt128 { h:ulong; l:ulong; }"
     "struct Fixed { mantissa:long; ndp:ubyte; }"
     "struct Decimal { h:ulong; l:ulong; }"
-    "struct Time { sec:long; nsec:int; }"
+    "struct Time { sec:long; nsec:long; }"
     "struct DateTime { julian:int; sec:int; nsec:int; }"
     "table Bytes { data:[ubyte]; }"
     "namespace test; table Values { signed_value:Zf.Int128;"
@@ -354,7 +354,7 @@ static void values()
   const ZuBSpan blobs[] = {bytes, {}};
   Values row{-1, (uint128_t(1) << 64) | 2,
     ZuFixed{1234, 2}, ZuDecimal{ZuDecimal::Unscaled{42}},
-    ZuTime{1700000000, 123}, ZuDateTime{ZuDateTime::Julian{2460000}, 43210, 987},
+    ZuTime{1700000000, -5000000001}, ZuDateTime{ZuDateTime::Julian{2460000}, 43210, 987},
     numbers, blobs};
   auto payload = ZtScratch(Text, 0);
   ZuCheck(Zfb::save(payload, row) == Zfb::Error::OK);
@@ -366,14 +366,15 @@ static void values()
   auto time = flatbuffers::GetFieldStruct(*table, *timeField);
   ZuCheck(flatbuffers::GetAnyFieldI(*time, *timeObject->fields()->LookupByKey("sec")) ==
     1700000000);
-  ZuCheck(flatbuffers::GetAnyFieldI(*time, *timeObject->fields()->LookupByKey("nsec")) == 123);
+  ZuCheck(flatbuffers::GetAnyFieldI(*time, *timeObject->fields()->LookupByKey("nsec")) ==
+    row.time.nsec());
 
   // Independent canonical values exercise signed high/low words, scale,
   // subsecond units, inline vectors, and empty versus nonempty byte wrappers.
   parsed = canonical.ParseJson(
     "{\"signed_value\":{\"h\":18446744073709551615,\"l\":18446744073709551615},"
     "\"unsigned_value\":{\"h\":1,\"l\":2},\"fixed\":{\"mantissa\":1234,\"ndp\":2},"
-    "\"decimal\":{\"h\":0,\"l\":42},\"time\":{\"sec\":1700000000,\"nsec\":123},"
+    "\"decimal\":{\"h\":0,\"l\":42},\"time\":{\"sec\":1700000000,\"nsec\":-5000000001},"
     "\"date\":{\"julian\":2460000,\"sec\":43210,\"nsec\":987},"
     "\"numbers\":[{\"h\":0,\"l\":7},{\"h\":1,\"l\":0}],"
     "\"bytes\":[{\"data\":[0,255]},{\"data\":[]}]}");

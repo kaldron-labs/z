@@ -1488,7 +1488,7 @@ static bool initEndpoint(
     if (!packet.routeIfindex) packet.routeIfindex = nif->ifindex();
     Zutcp::MxPlugin::Params settings{.packetCount = c.reserve, .routingIfindex = packet.routeIfindex,
       .maxData = c.tcpWindow,
-      .ackHoldTimeout = ZuTime{0, int32_t(c.ackHoldUS * 1000)},
+      .ackHoldTimeout = ZuTime{0, int64_t(c.ackHoldUS) * 1000},
       .congestionControl = c.congestionControl, .txBatch = c.txBatch};
     auto ptr = nif.ptr();
     auto stack = static_cast<Zutcp::MxPlugin *>(mx.plugin());

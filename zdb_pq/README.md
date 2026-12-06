@@ -80,6 +80,13 @@ update. The repository provides no in-place extension rename script. Keep the
 old server files available to those databases until their data has been
 migrated. Dropping `libz` with `CASCADE` can remove columns that use its types.
 
+Version 1 of the `zof` extension stores `ztime` as two signed 64-bit integers.
+Its PostgreSQL binary format is 16 bytes in network byte order. Before replacing
+a version 0 installation, take a logical dump with the old extension and its
+matching `libZu`. Restore that dump into a fresh database with version 1.
+Text-format COPY carries the timestamp across the change. Version 0 binary
+COPY files and physical rows use the old nanosecond representation.
+
 ### Verify the staged installation
 
 To test the staged files on a private server, configure the build above with

@@ -157,7 +157,7 @@ struct TxAdmission {
 
 inline bool positiveTimeout(ZuTime v)
 {
-  return *v && v > ZuTime{0} && unsigned(v.nsec()) < 1000000000;
+  return *v && v > ZuTime{0} && uint64_t(v.nsec()) < 1000000000;
 }
 
 // Rx-owned admission snapshot, or cold control access while stopped.

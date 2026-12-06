@@ -757,7 +757,7 @@ void Main::armTimer_()
   }
 
 #ifdef _WIN32
-  ZuTime when = Zm::now() + ZuTime{timeout->tv_sec, int32_t(timeout->tv_usec * 1000)};
+  ZuTime when = Zm::now() + ZuTime{timeout->tv_sec, int64_t(timeout->tv_usec) * 1000};
 #else
   ZuTime when = Zm::now() + ZuTime{*timeout};
 #endif

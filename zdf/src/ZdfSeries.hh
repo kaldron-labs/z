@@ -1172,7 +1172,7 @@ public:
     return int64_t(t.sec()) * pow10_9 + t.nsec();
   }
   ZuTime time(int64_t v) {
-    return ZuTime{v / pow10_9, int32_t(v % pow10_9)} + m_epoch;
+    return ZuTime{v / pow10_9, v % pow10_9} + m_epoch;
   }
 
 private:

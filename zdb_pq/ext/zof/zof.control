@@ -1,4 +1,4 @@
 comment = 'Z decimal, time and bitmap types'
-default_version = 0
+default_version = 1
 module_pathname = '$libdir/zof'
 relocatable = true

@@ -190,7 +190,7 @@ struct App {
   void arm() {
     if (failed || stopping || sent == rate() * cf->rounds) return;
     auto due = start + int64_t(sent * 1000000000/pace());
-    client->mx()->add(&timer, ZuTime{due / 1000000000, int32_t(due % 1000000000)},
+    client->mx()->add(&timer, ZuTime{due / 1000000000, due % 1000000000},
       ZmScheduler::Update, [this](auto &&arm) {
 	return arm([this]() { tick(); });
       }, client->rxThread());

@@ -455,14 +455,14 @@ void testInitValidate()
     ZuCHECK(!app.init(ZuMv(params)) && errors == 1,
       "zero Fast Open cookie capacity must fail before initialization");
   }
-  for (auto timeout : {ZuTime{}, ZuTime{0}, ZuTime{-1}}) {
+  for (auto timeout : {ZuTime{}, ZuTime{0}, ZuTime{-1}, ZuTime{1, int64_t(1)<<32}}) {
     ZmRef<HubApp> appRef = new HubApp{&mx};
     auto &app = *appRef;
     unsigned errors = 0;
     auto params = ZutcpTest::Params(&mx).connectTimeout(timeout)
       .errorFn(ZutcpTest::Params::ErrorFn{[&errors](ZeException) { ++errors; }});
     ZuCHECK(!app.init(ZuMv(params)) && errors == 1,
-      "unset, zero and negative connect deadlines must fail before initialization");
+      "invalid connect deadlines must fail before initialization");
   }
   for (auto interval : {ZuTime{}, ZuTime{0}, ZuTime{-1}}) {
     ZmRef<HubApp> app = new HubApp{&mx};

@@ -1997,7 +1997,7 @@ static void supportedBuiltins(const Decls &decls)
 	break;
       case Builtin::BTime:
 	valid = valid && message.fields.length() == 2 &&
-	  field(1, "sec", Type::Int64) && field(2, "nsec", Type::Int32);
+	  field(1, "sec", Type::Int64) && field(2, "nsec", Type::Int64);
 	break;
       case Builtin::BDateTime:
 	valid = valid && message.fields.length() == 3 &&

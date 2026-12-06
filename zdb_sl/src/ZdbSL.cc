@@ -437,9 +437,9 @@ static unsigned fixedSize(unsigned type)
     case Type::UInt64Vec:
     case Type::FloatVec: return 8;
     case Type::Time:
+    case Type::TimeVec: return sizeof(TimeData);
     case Type::DateTime:
-    case Type::TimeVec:
-    case Type::DateTimeVec: return 12;
+    case Type::DateTimeVec: return sizeof(DateTimeData);
     case Type::Fixed:
     case Type::Decimal:
     case Type::Int128:
@@ -931,7 +931,7 @@ void Store::startup_()
       Stmt stmt;
       stmt.ptr = prepare(m_conn,
         "INSERT INTO \"zdbsl_meta\" (\"id\", \"value\") "
-        "VALUES ('format', 2), ('nShards', ?) ON CONFLICT DO NOTHING");
+        "VALUES ('format', 3), ('nShards', ?) ON CONFLICT DO NOTHING");
       if (sqlite3_bind_int64(stmt, 1, m_nShards) != SQLITE_OK)
         throw cxnError(m_conn, "bind shard topology");
       done(m_conn, stmt);
@@ -948,7 +948,7 @@ void Store::startup_()
           sqlite3_column_text(stmt, 0),
           unsigned(sqlite3_column_bytes(stmt, 0))};
         sqlite3_int64 value = sqlite3_column_int64(stmt, 1);
-        if ((id == "format" && value != 2) ||
+        if ((id == "format" && value != 3) ||
             (id == "nShards" && value != m_nShards))
           throw ZeEXCEPT(Fatal, "ZdbSL", ([
             id = ZeString{id}, value, nShards = m_nShards

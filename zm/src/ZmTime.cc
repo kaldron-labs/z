@@ -194,7 +194,7 @@ ZuTime Zm_now_slow(const Zm_WinTimer *this_)
   qpc %= this_->m_qpc_ft;
   ft += this_->m_ftOffset;
   return ZuTime{int64_t(ft / 10000000U),
-    int32_t((qpc * this_->m_ns_qpc) / 1000000U + (ft % 10000000U) * 100U)};
+    int64_t((qpc * this_->m_ns_qpc) / 1000000U + (ft % 10000000U) * 100U)};
 }
 
 ZuTime Zm_now_fast(const Zm_WinTimer *this_)
@@ -202,7 +202,7 @@ ZuTime Zm_now_fast(const Zm_WinTimer *this_)
   uint64_t qpc;
   QueryPerformanceCounter((LARGE_INTEGER *)&qpc);
   qpc += this_->m_ftOffset;
-  return ZuTime{int64_t(qpc / 10000000U), int32_t((qpc % 10000000U) * 100U)};
+  return ZuTime{int64_t(qpc / 10000000U), int64_t((qpc % 10000000U) * 100U)};
 }
 
 static Zm_WinTimer Zm_winTimer;

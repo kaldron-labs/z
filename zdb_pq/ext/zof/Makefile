@@ -2,7 +2,7 @@
 
 PG_CONFIG = pg_config
 
-extension_version = 0
+extension_version = 1
 
 EXTENSION = zof
 MODULE_big = $(EXTENSION)

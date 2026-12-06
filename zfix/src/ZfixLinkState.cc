@@ -40,7 +40,7 @@ bool SessionConfig::valid() const
 static ZuTime interval(uint32_t seconds, uint32_t pct)
 {
   uint64_t ticks = uint64_t(seconds)*pct;
-  return ZuTime{int64_t(ticks/100), int32_t((ticks%100)*10000000)};
+  return ZuTime{int64_t(ticks/100), int64_t(ticks%100)*10000000};
 }
 
 // An owner incarnation is independent of durable sequence epochs. It prevents

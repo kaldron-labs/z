@@ -852,7 +852,7 @@ static void builtin(const Schema &schema, Object &o)
     case 1: o.builtin = ZfFieldTC::UInt128; expected = "h:ulong;l:ulong;"; break;
     case 2: o.builtin = ZfFieldTC::Fixed; expected = "mantissa:long;ndp:ubyte;"; break;
     case 3: o.builtin = ZfFieldTC::Decimal; expected = "h:ulong;l:ulong;"; break;
-    case 4: o.builtin = ZfFieldTC::Time; expected = "sec:long;nsec:int;"; break;
+    case 4: o.builtin = ZfFieldTC::Time; expected = "sec:long;nsec:long;"; break;
     case 5: o.builtin = ZfFieldTC::DateTime; expected = "julian:int;sec:int;nsec:int;"; break;
     case 6: o.builtin = ZfFieldTC::Bytes; expected = "data:[ubyte];"; break;
     case 7: o.builtin = ZfFieldTC::UDT; expected = "data:[ulong];"; break;

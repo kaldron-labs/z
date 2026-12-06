@@ -71,4 +71,6 @@ SELECT ztime_in_csv(ztime_out_csv(CAST('1.01'::zdecimal AS ztime)));
 SELECT ztime_in_iso(ztime_out_iso(CAST('-1.01'::zdecimal AS ztime)));
 SELECT ztime_in_fix(ztime_out_fix(CAST('42.42'::zdecimal AS ztime)));
 
+COPY (SELECT encode(ztime_send('1969/12/31 23:59:59.999999999'::ztime), 'hex')) TO STDOUT;
+
 SELECT ztime_hash(CAST(1::zdecimal as ztime));
