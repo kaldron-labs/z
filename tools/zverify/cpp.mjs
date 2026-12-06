@@ -1006,9 +1006,10 @@ function inspectAst(context, ast, file, active, tags) {
   }
 
   function inspectCallbackArgument(closure, value, fn, parents, fields) {
-    const callIndex = parents.findIndex((call, i) => callKinds.test(call.kind) &&
-      !(children(call)[1] === (parents[i - 1] ?? value) && forwardsReference(callbackCall(call, fn).targets)));
-    if (callIndex < 0) return;
+    const callIndex = parents.findIndex((call, i) => call.kind === 'LambdaExpr' ||
+      (callKinds.test(call.kind) && !(children(call)[1] === (parents[i - 1] ?? value) &&
+        forwardsReference(callbackCall(call, fn).targets))));
+    if (callIndex < 0 || parents[callIndex].kind === 'LambdaExpr') return;
     const call = parents[callIndex];
     const argument = parents[callIndex - 1] ?? value;
     const { args, targets } = callbackCall(call, fn);

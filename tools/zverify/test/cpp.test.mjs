@@ -581,6 +581,27 @@ test('callback contracts follow ZmFn construction to the receiving parameter', t
   assert.equal(report.findings[0].location.column, 22);
 });
 
+test('an enclosing lambda is a boundary for callback argument searches', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaNested.cc', [
+    'template <typename F> void defer(F fn) { static F saved = fn; }',
+    'void run(int n) {',
+    '  defer([n] {',
+    '    int local = n;',
+    '    auto report = [&local](int err) { local = err; };',
+    '    report(1);',
+    '    defer([&local] { ++local; });',
+    '  });',
+    '}'
+  ].join('\n'));
+  const result = f.check();
+  assert.deepEqual(result.errors, [], result.stderr);
+  const sites = new Set(result.findings.map(({ rule, location }) => `${rule}:${location.line}`));
+  assert.deepEqual([...sites], [
+    'escaping_callback_borrow:7'
+  ], result.stderr);
+});
+
 test('callback contracts on aliased template members must cover every candidate', t => {
   const f = fixture(t);
   f.write('za/src/ZaMember.cc', [
