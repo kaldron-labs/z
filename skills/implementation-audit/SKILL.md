@@ -20,7 +20,7 @@ act as a skeptical principal software engineer
   - can the copy be elided?
   - should in-place mutation be used?
   - can the allocation be replaced by on-stack scratch storage with heap fallback, e.g. `ZtScratch`
-- repair all findings
+- follow the [repair procedure](../audit/SKILL.md#repair-procedure) for each finding and repair demonstrated violations
 - limit scope to `plan.md` work
 
 ---

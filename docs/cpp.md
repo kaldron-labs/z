@@ -9,6 +9,9 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
   - C++ concepts or `requires`
   - anonymous namespaces in `.cc` files (use file-scope `static`)
   - non-specific capture packs `[&]` or `[=]`
+    - Preserve each capture mode when naming captures. For a lambda using only
+      `span` by reference, change `[&]` to `[&span]`. A borrowed view can
+      still refer to the original storage when the view itself is copied.
   - `enum class` or `enum T`
   - constant macros like `UINT64_C(x)` (use `uint64_t(x)` instead)
 - Use advanced C++ where it is expressive and efficient
@@ -18,6 +21,9 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 - Do not define pure forwarding functions to bases that do not add any logic, use `using` declarations to hoist the base definition into the derived class
 - Use `ZuLib.hh` functions in preference to STL, in particular:
   `ZuAssert`, `ZuMv`, `ZuFwd`, `ZuDecay`, `ZuDeref`, `ZuStrip`, `ZuIfT`, `ZuIsConvertible`, `ZuIsConstructible`, `ZuLaunder`, `ZuPun`, `ZuCanOverlap`
+
+Invoke a callable reused in a loop as an lvalue. Forwarding it on every
+iteration can select a consuming rvalue overload on the first invocation.
 
 ### Primitive integer types
 - use `int` and plain unadorned `unsigned` as the primary local variable integers
@@ -30,6 +36,12 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 - for types that might be stored in high volumes, i.e. where memory pressure may be significant, use the smallest type that spans the required range of values:
   - enums are often `int8_t` (they must be signed)
 - do NOT unnecessarily assert, for example checking that a `uint32_t` is `<= UINT_MAX`
+
+When widening a field for an ABI, identify its valid value range, arithmetic
+invariants, disk layout, and wire encoding separately. For `ZuTime`, the
+kernel layout requires 64-bit nanosecond storage. Normalized fractions range
+from 0 through 999,999,999. Exercise carry, borrow and overflow with valid
+operands. Change a persistent or wire format only under its own contract.
 
 ### Static polymorphism and constraints
 - Prefer CRTP, templates, and compile-time dispatch over virtual polymorphism.

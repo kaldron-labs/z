@@ -19,6 +19,12 @@ Part of the repository guidance mapped in [AGENTS.md](../../AGENTS.md).
 - Audit scope is not edit scope. For each repair, identify the requirement or
   observed failure, violated invariant, and owning component. Report unproven
   concerns; do not edit merely to clear a flag.
+- If a finding appears to require a new accessor, callback signature,
+  parser structure, or external format, reduce the case before editing
+  consumers. Use one fixture with the valid idiom and a nearby genuine
+  violation. Verify their locations and verdicts. When the checker
+  misattributes ownership or execution, fix the checker and restore any
+  workaround introduced for that finding.
 - Establish the contract before adding validation, references, locks,
   containers, retries, or APIs. Respect caller responsibilities and framework
   guarantees; validate untrusted input at its boundary without rechecking

@@ -11,3 +11,4 @@
 - [008 · nested data member alignment](008_nested_data_member_alignment/index.md) · 2026-12-06
 - [009 · large Clang ASTs](009_large_clang_asts/index.md) · 2026-12-06
 - [010 · C++ member access](010_cpp_member_access/index.md) · 2026-12-06
+- [011 · Evidence for verifier repairs](011_verifier_repair_evidence/index.md) · 2026-12-06
