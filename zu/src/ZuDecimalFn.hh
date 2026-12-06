@@ -70,7 +70,7 @@ namespace ZuDecimalFn {
   }
 
   template <unsigned Size,
-    typename = ZuIfT<(Size <= 4) || (Size == 8) || (Size == 16)>>
+    ZuIfT<(Size <= 4) || (Size == 8) || (Size == 16), int> = 0>
   inline auto
   pow10(unsigned v) {
     if constexpr (Size <= 4) {

@@ -29,9 +29,9 @@ public:
   constexpr ZuSemVer(unsigned major, unsigned minor, unsigned patch) :
     m_value{major * 100000U + minor * 1000U + patch} { }
 
-  template <typename S, typename = ZuMatchString<S>>
+  template <typename S, ZuMatchString<S, int> = 0>
   ZuSemVer(const S &s) { scan(s); }
-  template <typename S, typename = ZuMatchString<S>>
+  template <typename S, ZuMatchString<S, int> = 0>
   ZuSemVer &operator =(const S &s) { scan(s); return *this; }
 
   constexpr explicit operator uint32_t() const { return m_value; }

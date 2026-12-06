@@ -44,7 +44,7 @@ public:
   template <typename _ = T, ZuNotSame<U, _, int> = 0>
   operator U() const { return get(); }
 
-  template <bool _ = Mutable, typename = ZuIfT<_>>
+  template <bool _ = Mutable, ZuIfT<_, int> = 0>
   Elem & operator =(T v);
 
   bool equals(const Elem &r) const { return get() == r.get(); }
@@ -142,11 +142,11 @@ friend Elem;
   Elem operator[](uint64_t i) { return {*this, i}; }
 
 // iteration - all() is const by default, all<true>() is mutable
-  template <bool _ = false, typename L, typename = ZuIfT<!_>>
+  template <bool _ = false, typename L, ZuIfT<!_, int> = 0>
   void all(L &&l /* @z{nr} */) const {
     for (uint64_t i = 0, n = m_length; i < n; i++) ZuFwd<L>(l)((*this)[i]);
   }
-  template <bool _, typename L, typename = ZuIfT<_>>
+  template <bool _, typename L, ZuIfT<_, int> = 0>
   void all(L &&l /* @z{nr} */) {
     for (uint64_t i = 0, n = m_length; i < n; i++) ZuFwd<L>(l)((*this)[i]);
   }
@@ -224,7 +224,7 @@ inline Array::R Elem<Array>::get() const {
 }
 
 template <typename Array>
-template <bool Mutable_, typename>
+template <bool Mutable_, ZuIfT<Mutable_, int>>
 inline Elem<Array> &
 Elem<Array>::operator =(Array::T v) {
   m_array.set(m_i, ZuMv(v));

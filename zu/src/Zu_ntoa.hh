@@ -242,9 +242,9 @@ namespace Zu_ntoa {
   // decimal handling for each log10 0..20
 
   template <typename T,
-    typename = ZuIfT<
+    ZuIfT<
       ((sizeof(T) <= 8) && ZuTraits<T>::IsIntegral) ||
-      ((sizeof(T) > 8) && ZuTraits<T>::IsIntegral)>>
+      ((sizeof(T) > 8) && ZuTraits<T>::IsIntegral), int> = 0>
   inline void Base10_print(T v_, unsigned n, char *buf) {
     if constexpr ((sizeof(T) <= 8) && ZuTraits<T>::IsIntegral) {
       uint64_t v = v_;
@@ -259,9 +259,9 @@ namespace Zu_ntoa {
   }
 
   template <typename T,
-    typename = ZuIfT<
+    ZuIfT<
       ((sizeof(T) <= 8) && ZuTraits<T>::IsIntegral) ||
-      ((sizeof(T) > 8) && ZuTraits<T>::IsIntegral)>>
+      ((sizeof(T) > 8) && ZuTraits<T>::IsIntegral), int> = 0>
   inline void Base10_print_comma(
       T v_, unsigned n, char *buf, char comma) {
     if constexpr ((sizeof(T) <= 8) && ZuTraits<T>::IsIntegral) {
@@ -404,9 +404,9 @@ namespace Zu_ntoa {
   }
 
   template <typename T,
-    typename = ZuIfT<
+    ZuIfT<
       ((sizeof(T) <= 8) && ZuTraits<T>::IsIntegral) ||
-      ((sizeof(T) > 8) && ZuTraits<T>::IsIntegral)>>
+      ((sizeof(T) > 8) && ZuTraits<T>::IsIntegral), int> = 0>
   void Base16_print(T v_, unsigned n, char *buf) {
     if constexpr ((sizeof(T) <= 8) && ZuTraits<T>::IsIntegral) {
       uint64_t v = v_;
@@ -421,9 +421,9 @@ namespace Zu_ntoa {
   }
 
   template <typename T,
-    typename = ZuIfT<
+    ZuIfT<
       ((sizeof(T) <= 8) && ZuTraits<T>::IsIntegral) ||
-      ((sizeof(T) > 8) && ZuTraits<T>::IsIntegral)>>
+      ((sizeof(T) > 8) && ZuTraits<T>::IsIntegral), int> = 0>
   void Base16_print_upper(
       T v_, unsigned n, char *buf) {
     if constexpr ((sizeof(T) <= 8) && ZuTraits<T>::IsIntegral) {

@@ -566,10 +566,10 @@ public:
       });
     }
   }
-  template <typename L, typename R, Union * = nullptr, typename = ZuIfT<ZuIs_<L, Union>{}>>
+  template <typename L, typename R, Union * = nullptr, ZuIfT<ZuIs_<L, Union>{}, int> = 0>
   friend constexpr bool
   operator ==(const L &l, const R &r) { return l.equals(r); }
-  template <typename L, typename R, Union * = nullptr, typename = ZuIfT<ZuIs_<L, Union>{}>>
+  template <typename L, typename R, Union * = nullptr, ZuIfT<ZuIs_<L, Union>{}, int> = 0>
   friend constexpr int
   operator <=>(const L &l, const R &r) { return l.cmp(r); }
 
@@ -668,10 +668,12 @@ public:
   }
 
   template <typename L>
-  decltype(auto) dispatch(this auto &&self, L &&l);
+  decltype(auto) dispatch(this auto &&self, L &&l /* @z{nr} */);
 
   template <typename L>
-  decltype(auto) cdispatch(L &&l) const & { return dispatch(ZuFwd<L>(l)); }
+  decltype(auto) cdispatch(L &&l /* @z{nr} */) const & {
+    return dispatch(ZuFwd<L>(l));
+  }
 
   // traits
   using Traits = Union_::Traits<ZuBaseTraits<Union>, Ts...>;
@@ -687,7 +689,7 @@ private:
 
 template <typename ...Ts>
 template <typename L>
-inline decltype(auto) Union<Ts...>::dispatch(this auto &&self, L &&l)
+inline decltype(auto) Union<Ts...>::dispatch(this auto &&self, L &&l /* @z{nr} */)
 {
   using R = Union_::Eval<decltype(self), decltype(l)>;
   if constexpr (Union_::IsVoid<R>{}) {

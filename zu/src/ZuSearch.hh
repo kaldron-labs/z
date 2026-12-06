@@ -47,8 +47,8 @@ template <
   bool Match = true,
   typename Array,
   typename T,
-  typename = ZuSame<ZuDecay<T>,
-    ZuDecay<decltype(ZuDeclVal<const Array &>()[0])>>>
+  ZuSame<ZuDecay<T>,
+    ZuDecay<decltype(ZuDeclVal<const Array &>()[0])>, int> = 0>
 inline uint64_t ZuSearch(const Array &data, uint64_t n, const T &v)
 {
   return ZuSearch<Match>(n,
@@ -119,8 +119,8 @@ template <
   bool Match = true,
   typename Array,
   typename T,
-  typename = ZuSame<ZuDecay<T>,
-    ZuDecay<decltype(ZuDeclVal<const Array &>()[0])>>>
+  ZuSame<ZuDecay<T>,
+    ZuDecay<decltype(ZuDeclVal<const Array &>()[0])>, int> = 0>
 inline uint64_t ZuInterSearch(const Array &data, uint64_t n, const T &v)
 {
   return ZuInterSearch<Match>(n,

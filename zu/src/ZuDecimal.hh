@@ -441,7 +441,7 @@ public:
   }
 
   template <typename L, typename R, ZuDecimal * = nullptr,
-    typename = ZuIfT<ZuIsSame<L, ZuDecimal>{}>>
+    ZuIfT<ZuIsSame<L, ZuDecimal>{}, int> = 0>
   friend constexpr bool
   operator ==(const L &l, const R &r) {
     if constexpr (bool(ZuIsSame<L, ZuDecimal>{}) && bool(ZuIsSame<R, ZuDecimal>{})) {
@@ -451,7 +451,7 @@ public:
     }
   }
   template <typename L, typename R, ZuDecimal * = nullptr,
-    typename = ZuIfT<ZuIsSame<L, ZuDecimal>{}>>
+    ZuIfT<ZuIsSame<L, ZuDecimal>{}, int> = 0>
   friend constexpr bool
   operator <(const L &l, const R &r) {
     if constexpr (bool(ZuIsSame<L, ZuDecimal>{}) && bool(ZuIsSame<R, ZuDecimal>{})) {
@@ -461,7 +461,7 @@ public:
     }
   }
   template <typename L, typename R, ZuDecimal * = nullptr,
-    typename = ZuIfT<ZuIsSame<L, ZuDecimal>{}>>
+    ZuIfT<ZuIsSame<L, ZuDecimal>{}, int> = 0>
   friend constexpr int
   operator <=>(const L &l, const R &r) {
     if constexpr (bool(ZuIsSame<L, ZuDecimal>{}) && bool(ZuIsSame<R, ZuDecimal>{})) {

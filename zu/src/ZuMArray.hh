@@ -48,7 +48,7 @@ public:
   template <typename _ = T, ZuNotSame<U, _, int> = 0>
   operator U() const noexcept(noexcept(get())) { return get(); }
 
-  template <typename _ = Array, typename = ZuMutable<_>>
+  template <typename _ = Array, ZuMutable<_, int> = 0>
   Elem & operator =(T v);
 
   // traits
@@ -130,20 +130,20 @@ struct Array {
   ZuInline const Elem operator[](uint64_t i) const {
     return {const_cast<Array &>(*this), i};
   }
-  template <typename _ = Underlying, typename = ZuMutable<_>>
+  template <typename _ = Underlying, ZuMutable<_, int> = 0>
   ZuInline Elem operator[](uint64_t i) {
     return {*this, i};
   }
 
 // iteration - all() is const by default, all<true>() is mutable
   template <bool Mutable = false, typename _ = Underlying, typename L,
-    typename = ZuIfT<ZuIsConst<_>{} || !Mutable>>
+    ZuIfT<ZuIsConst<_>{} || !Mutable, int> = 0>
   void all(L &&l /* @z{nr} */) const {
     for (uint64_t i = 0, n = impl()->length(); i < n; i++)
       ZuFwd<L>(l)((*this)[i]);
   }
   template <bool Mutable, typename _ = Underlying, typename L,
-    typename = ZuIfT<Mutable && !ZuIsConst<_>{}>>
+    ZuIfT<Mutable && !ZuIsConst<_>{}, int> = 0>
   void all(L &&l /* @z{nr} */) {
     for (uint64_t i = 0, n = impl()->length(); i < n; i++)
       ZuFwd<L>(l)((*this)[i]);
@@ -198,7 +198,7 @@ inline Array::R Elem<Array>::get() const noexcept(
 }
 
 template <typename Array>
-template <typename _, typename>
+template <typename _, ZuMutable<_, int>>
 inline Elem<Array> &
 Elem<Array>::operator =(Array::T v) {
   m_array.impl()->set(m_i, ZuMv(v));

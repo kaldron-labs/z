@@ -82,13 +82,13 @@ public:
   ZuPtr(O *o) noexcept : m_object{static_cast<T *>(o)} { }
   ~ZuPtr() noexcept { if (T *o = m_object) delete o; }
 
-  template <typename R, typename = MatchZuPtr<R>> void swap(R &r) noexcept {
+  template <typename R, MatchZuPtr<R, int> = 0> void swap(R &r) noexcept {
     T *o = m_object;
     m_object = static_cast<T *>(r.m_object);
     r.m_object = static_cast<R::T *>(o);
   }
 
-  template <typename R, typename = MatchZuPtr<R>>
+  template <typename R, MatchZuPtr<R, int> = 0>
   friend void swap(ZuPtr &r1, R &r2) noexcept {
     r1.swap(r2);
   }
@@ -97,13 +97,13 @@ public:
     swap(r);
     return *this;
   }
-  template <typename R, typename = MatchOtherPtr<R>>
+  template <typename R, MatchOtherPtr<R, int> = 0>
   ZuPtr & operator =(R r) {
     swap(r);
     return *this;
   }
 
-  template <typename O, typename = MatchPtr<O>>
+  template <typename O, MatchPtr<O, int> = 0>
   ZuPtr & operator =(O *n) {
     T *o = m_object;
     m_object = n;
@@ -114,13 +114,13 @@ public:
   ZuInline operator T *() const { return m_object; }
   ZuInline T *operator ->() const { return m_object; }
 
-  template <typename O = T, typename = MatchZuPtr<ZuPtr<O>>>
+  template <typename O = T, MatchZuPtr<ZuPtr<O>, int> = 0>
   O * ptr() const {
     return static_cast<O *>(m_object);
   }
   T *ptr_() const { return m_object; }
 
-  template <typename O = T, typename = MatchZuPtr<ZuPtr<O>>>
+  template <typename O = T, MatchZuPtr<ZuPtr<O>, int> = 0>
   O * release() && {
     auto ptr = static_cast<O *>(m_object);
     m_object = nullptr;

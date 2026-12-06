@@ -263,12 +263,12 @@ public:
     m_data{cast(ZuTraits<A>::data(const_cast<ZuDecay<A> &>(a)))},
     m_length{!m_data ? 0 : ZuTraits<A>::length(a)} { }
   template <typename A,
-    typename = ZuIfT<
+    ZuIfT<
       (IsStrLiteral<A &&>{}) ||
       (IsPrimitiveArray<A &&>{}) ||
       (IsCString<A &&>{}) ||
       (IsZuSpan<A &&>{}) ||
-      (IsOtherSpan<A &&>{})>>
+      (IsOtherSpan<A &&>{}), int> = 0>
   constexpr ZuSpan & operator =(A &&a) noexcept {
     if constexpr (IsStrLiteral<A && >{}) {
       m_data = &a[0];
@@ -530,18 +530,18 @@ public:
   }
 
   template <typename L, typename R, ZuSpan * = nullptr,
-    typename = ZuIfT<ZuIs_<L, ZuSpan>{}() &&
-    ZuIsConstructible<R, ZuSpan<const T>>{}()>>
+    ZuIfT<ZuIs_<L, ZuSpan>{}() &&
+    ZuIsConstructible<R, ZuSpan<const T>>{}(), int> = 0>
   friend constexpr bool
   operator ==(const L &l, const R &r) { return l.equals(r); }
   template <typename L, typename R, ZuSpan * = nullptr,
-    typename = ZuIfT<ZuIs_<L, ZuSpan>{}() &&
-    ZuIsConstructible<R, ZuSpan<const T>>{}()>>
+    ZuIfT<ZuIs_<L, ZuSpan>{}() &&
+    ZuIsConstructible<R, ZuSpan<const T>>{}(), int> = 0>
   friend constexpr int
   operator <=>(const L &l, const R &r) { return l.cmp(r); }
 
 // common prefix
-  template <typename V, typename = ZuIfT<ZuIsConstructible<V, ZuSpan>{}>>
+  template <typename V, ZuIfT<ZuIsConstructible<V, ZuSpan>{}, int> = 0>
   constexpr uint64_t
   prefix(const V &v_) const {
     ZuSpan v(v_);
@@ -559,11 +559,11 @@ public:
   uint32_t hash() const { return Ops::hash(data(), length()); }
 
 // iteration - all() is const by default, all<true>() is mutable
-  template <bool Mutable = false, typename L, typename = ZuIfT<!Mutable>>
+  template <bool Mutable = false, typename L, ZuIfT<!Mutable, int> = 0>
   constexpr void all(L &&l /* @z{nr} */) const {
     for (uint64_t i = 0, n = length(); i < n; i++) ZuFwd<L>(l)(m_data[i]);
   }
-  template <bool Mutable, typename L, typename = ZuIfT<Mutable>>
+  template <bool Mutable, typename L, ZuIfT<Mutable, int> = 0>
   constexpr void all(L &&l /* @z{nr} */) {
     for (uint64_t i = 0, n = length(); i < n; i++) ZuFwd<L>(l)(m_data[i]);
   }
@@ -684,7 +684,7 @@ private:
 
 public:
 // find subspan
-  template <typename V, typename = ZuIfT<ZuIsConstructible<V, ZuSpan>{}>>
+  template <typename V, ZuIfT<ZuIsConstructible<V, ZuSpan>{}, int> = 0>
   constexpr int64_t
   find(const V &v) const { return find_(v); }
 
@@ -713,7 +713,7 @@ public:
   }
 
 // find element - lambda should return true on match
-  template <typename L, typename = ZuIfT<!ZuIsConstructible<L, ZuSpan>{}>>
+  template <typename L, ZuIfT<!ZuIsConstructible<L, ZuSpan>{}, int> = 0>
   constexpr int64_t
   find(L &&l) const {
     for (uint64_t i = 0, n = length(); i < n; i++)
@@ -722,7 +722,7 @@ public:
   }
 
 // reverse find subspan
-  template <typename V, typename = ZuIfT<ZuIsConstructible<V, ZuSpan>{}>>
+  template <typename V, ZuIfT<ZuIsConstructible<V, ZuSpan>{}, int> = 0>
   constexpr int64_t
   rfind(const V &v) const { return rfind_(v); }
 
@@ -749,7 +749,7 @@ public:
   }
 
 // reverse find element - lambda should return true on match
-  template <typename L, typename = ZuIfT<!ZuIsConstructible<L, ZuSpan>{}>>
+  template <typename L, ZuIfT<!ZuIsConstructible<L, ZuSpan>{}, int> = 0>
   constexpr int64_t
   rfind(L &&l) const {
     for (uint64_t i = length(); i--;)
@@ -758,7 +758,7 @@ public:
   }
 
 // match at start
-  template <typename V, typename = ZuIfT<ZuIsConstructible<V, ZuSpan>{}>>
+  template <typename V, ZuIfT<ZuIsConstructible<V, ZuSpan>{}, int> = 0>
   constexpr bool
   match(const V &v) const { return match_(v); }
 
@@ -775,7 +775,7 @@ public:
   }
 
 // match at end
-  template <typename V, typename = ZuIfT<ZuIsConstructible<V, ZuSpan>{}>>
+  template <typename V, ZuIfT<ZuIsConstructible<V, ZuSpan>{}, int> = 0>
   constexpr bool
   rmatch(const V &v) const { return rmatch_(v); }
 
@@ -794,7 +794,7 @@ public:
   }
 
 // exact match
-  template <typename V, typename = ZuIfT<ZuIsConstructible<V, ZuSpan>{}>>
+  template <typename V, ZuIfT<ZuIsConstructible<V, ZuSpan>{}, int> = 0>
   constexpr bool
   exact(const V &v) const {
     ZuSpan span{v};
@@ -906,8 +906,8 @@ public:
     ZuIsConstructible<typename ZuTraits<A>::Elem, void>{}, int> = 0>
   constexpr ZuSpan(const A &a) { }
   template <typename A,
-    typename = ZuIfT<ZuTraits<A>::IsArray &&
-    ZuIsConvertible<typename ZuTraits<A>::Elem, void>{}>>
+    ZuIfT<ZuTraits<A>::IsArray &&
+    ZuIsConvertible<typename ZuTraits<A>::Elem, void>{}, int> = 0>
   ZuSpan &
   operator =(const A &a) { return *this; }
 

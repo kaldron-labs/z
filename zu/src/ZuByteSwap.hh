@@ -148,7 +148,7 @@ private:
 
   // P is exactly U or T
   template <typename P,
-    typename = ZuIfT<ZuIsSame<P, ZuByteSwap__>{} || ZuIsSame<P, T>{} || ZuIsSame<P, U>{}>>
+    ZuIfT<ZuIsSame<P, ZuByteSwap__>{} || ZuIsSame<P, T>{} || ZuIsSame<P, U>{}, int> = 0>
   void set(const P &p) {
     if constexpr (ZuIsSame<P, ZuByteSwap__>{}) {
       m_i = p.m_i;
@@ -161,8 +161,8 @@ private:
 
   // P is non-integral and converts (but is not the same as U)
   template <typename P,
-    typename = ZuIfT<!ZuIsSame<P, ZuByteSwap__>{} && !ZuIsSame<P, T>{} && !ZuIsSame<P,
-      U>{} && (ZuTraits<P>::IsIntegral || ZuIsConvertible<P, U>{})>>
+    ZuIfT<!ZuIsSame<P, ZuByteSwap__>{} && !ZuIsSame<P, T>{} && !ZuIsSame<P,
+      U>{} && (ZuTraits<P>::IsIntegral || ZuIsConvertible<P, U>{}), int> = 0>
   void
   set(P p) {
     if constexpr (!ZuIsSame<P, ZuByteSwap__>{} && !ZuIsSame<P, T>{} && !ZuIsSame<P,
@@ -173,9 +173,9 @@ private:
     }
   }
   template <typename P,
-    typename = ZuIfT<ZuIsSame<P, ZuByteSwap__>{} ||
+    ZuIfT<ZuIsSame<P, ZuByteSwap__>{} ||
       ZuIsSame<P, T>{} || ZuIsSame<P, U>{} ||
-      ZuTraits<P>::IsIntegral || ZuIsConvertible<U, P>{}>>
+      ZuTraits<P>::IsIntegral || ZuIsConvertible<U, P>{}, int> = 0>
   decltype(auto) get() const {
     if constexpr (ZuIsSame<P, ZuByteSwap__>{})
       return *this;

@@ -61,7 +61,7 @@ public:
   template <typename T, typename R = void>
   using MatchInt = ZuIfT<IsInt<T>{}, R>;
 
-  template <typename T, typename = MatchInt<T>>
+  template <typename T, MatchInt<T, int> = 0>
   constexpr ZuTime(T v) noexcept : m_sec{v}, m_nsec{0} { }
   constexpr ZuTime(ldouble v) noexcept {
     if (ZuNull(v) ||
@@ -204,7 +204,7 @@ public:
     return ZuTime{-t.m_sec - 1, 1000000000 - t.m_nsec};
   }
 
-  template <typename T, typename = MatchInt<T>>
+  template <typename T, MatchInt<T, int> = 0>
   constexpr ZuTime operator +(T v) const {
     return ZuTime::operator +(ZuTime{v, 0});
   }
@@ -221,7 +221,7 @@ public:
     t.normalize();
     return t;
   }
-  template <typename T, typename = MatchInt<T>>
+  template <typename T, MatchInt<T, int> = 0>
   constexpr ZuTime & operator +=(T v) {
     return ZuTime::operator +=(ZuTime{v, 0});
   }
@@ -237,7 +237,7 @@ public:
       normalize();
     return *this;
   }
-  template <typename T, typename = MatchInt<T>>
+  template <typename T, MatchInt<T, int> = 0>
   constexpr ZuTime operator -(T v) const {
     return ZuTime::operator -(ZuTime{v, 0});
   }
@@ -254,7 +254,7 @@ public:
     t.normalize();
     return t;
   }
-  template <typename T, typename = MatchInt<T>>
+  template <typename T, MatchInt<T, int> = 0>
   constexpr ZuTime & operator -=(T v) {
     return ZuTime::operator -=(ZuTime{v, 0});
   }
@@ -294,7 +294,7 @@ public:
   }
 
   template <typename L, typename R, ZuTime * = nullptr,
-    typename = ZuIfT<ZuIsSame<L, ZuTime>{}>>
+    ZuIfT<ZuIsSame<L, ZuTime>{}, int> = 0>
   friend constexpr bool
   operator ==(const L &l, const R &r) {
     if constexpr (bool(ZuIsSame<L, ZuTime>{}) && bool(ZuIsSame<R, ZuTime>{})) {
@@ -304,7 +304,7 @@ public:
     }
   }
   template <typename L, typename R, ZuTime * = nullptr,
-    typename = ZuIfT<ZuIsSame<L, ZuTime>{}>>
+    ZuIfT<ZuIsSame<L, ZuTime>{}, int> = 0>
   friend constexpr bool
   operator <(const L &l, const R &r) {
     if constexpr (bool(ZuIsSame<L, ZuTime>{}) && bool(ZuIsSame<R, ZuTime>{})) {
@@ -314,7 +314,7 @@ public:
     }
   }
   template <typename L, typename R, ZuTime * = nullptr,
-    typename = ZuIfT<ZuIsSame<L, ZuTime>{}>>
+    ZuIfT<ZuIsSame<L, ZuTime>{}, int> = 0>
   friend constexpr int
   operator <=>(const L &l, const R &r) {
     if constexpr (bool(ZuIsSame<L, ZuTime>{}) && bool(ZuIsSame<R, ZuTime>{})) {

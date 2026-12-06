@@ -392,7 +392,7 @@ public:
     if (!*v) return;
     init(v.sec()), m_nsec = v.nsec();
   }
-  template <typename T, typename = ZuSame<ZuTime, T>>
+  template <typename T, ZuSame<ZuTime, T, int> = 0>
   constexpr ZuDateTime & operator =(const T &v) noexcept {
     return *this = ZuDateTime{v};
   }
@@ -409,9 +409,9 @@ public:
   template <typename T, typename R = void>
   using MatchInt = ZuIfT<IsInt<T>{}, R>;
 
-  template <typename T, typename = MatchInt<T>>
+  template <typename T, MatchInt<T, int> = 0>
   constexpr ZuDateTime(T v) noexcept { init(v); m_nsec = 0; }
-  template <typename T, typename = MatchInt<T>>
+  template <typename T, MatchInt<T, int> = 0>
   constexpr ZuDateTime & operator =(T v) noexcept {
     init(v);
     m_nsec = 0;
@@ -436,7 +436,7 @@ public:
 
   // multiple parameter constructors
 
-  template <typename T, typename = MatchInt<T>>
+  template <typename T, MatchInt<T, int> = 0>
   constexpr ZuDateTime(T v, int nsec) noexcept { init(v); m_nsec = nsec; }
 
   constexpr explicit ZuDateTime(Julian julian, int sec, int nsec) noexcept :
@@ -1014,7 +1014,7 @@ public:
 
     return ZuDateTime{Julian{int32_t(julian)}, int32_t(sec), int32_t(nsec)};
   }
-  template <typename T, typename = MatchInt<T>>
+  template <typename T, MatchInt<T, int> = 0>
   ZuDateTime operator +(T sec_) const {
     int64_t julian, sec = sec_;
 
@@ -1080,7 +1080,7 @@ public:
 
     return *this;
   }
-  template <typename T, typename = MatchInt<T>>
+  template <typename T, MatchInt<T, int> = 0>
   ZuDateTime & operator +=(T sec_) {
     int64_t julian, sec = sec_;
 
@@ -1111,19 +1111,19 @@ public:
     return *this;
   }
 
-  template <typename T, typename = ZuSame<ZuTime, T>>
+  template <typename T, ZuSame<ZuTime, T, int> = 0>
   ZuDateTime operator -(const T &t) const {
     return ZuDateTime::operator +(-t);
   }
-  template <typename T, typename = MatchInt<T>>
+  template <typename T, MatchInt<T, int> = 0>
   ZuDateTime operator -(T sec_) const {
     return ZuDateTime::operator +(-sec_);
   }
-  template <typename T, typename = ZuSame<ZuTime, T>>
+  template <typename T, ZuSame<ZuTime, T, int> = 0>
   ZuDateTime & operator -=(const T &t) {
     return ZuDateTime::operator +=(-t);
   }
-  template <typename T, typename = MatchInt<T>>
+  template <typename T, MatchInt<T, int> = 0>
   ZuDateTime & operator -=(T sec_) {
     return ZuDateTime::operator +=(-sec_);
   }

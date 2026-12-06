@@ -429,15 +429,15 @@ public:
   T val() const { return m_val; }
 
 private:
-  template <typename R, typename = ZuBox_MatchReal<R, T>>
+  template <typename R, ZuBox_MatchReal<R, T, int> = 0>
   void assign(R r) { m_val = r; }
 
-  template <typename B, typename = ZuMatchBoxed<B>>
+  template <typename B, ZuMatchBoxed<B, int> = 0>
   void assign(const B &b) {
     m_val = !*b ? static_cast<T>(Cmp::null()) : static_cast<T>(b.m_val);
   }
 
-  template <typename S, typename = ZuMatchCharString<S>>
+  template <typename S, ZuMatchCharString<S, int> = 0>
   void assign(S &&s_) {
     scan(ZuFwd<S>(s_));
   }
@@ -475,10 +475,10 @@ public:
     }
   }
   constexpr int cmp(const ZuBox__ &b) const { return cmp_(b.m_val); }
-  template <typename L, typename R, ZuBox__ * = nullptr, typename = ZuIfT<ZuIs_<L, ZuBox__>{}>>
+  template <typename L, typename R, ZuBox__ * = nullptr, ZuIfT<ZuIs_<L, ZuBox__>{}, int> = 0>
   friend constexpr bool
   operator ==(const L &l, const R &r) { return l.equals(r); }
-  template <typename L, typename R, ZuBox__ * = nullptr, typename = ZuIfT<ZuIs_<L, ZuBox__>{}>>
+  template <typename L, typename R, ZuBox__ * = nullptr, ZuIfT<ZuIs_<L, ZuBox__>{}, int> = 0>
   friend constexpr int
   operator <=>(const L &l, const R &r) { return l.cmp(r); }
 
@@ -516,14 +516,14 @@ public:
   }
 
   template <typename Fmt = ZuFmt::Default, typename S,
-    typename = ZuMatchCharString<S>>
+    ZuMatchCharString<S, int> = 0>
   int scan(S &&s_) {
     auto r = eov<Fmt>(ZuFwd<S>(s_));
     *this = r.template p<1>();
     return r.template p<0>();
   }
   template <typename Fmt = ZuFmt::Default, typename S,
-    typename = ZuMatchCharString<S>>
+    ZuMatchCharString<S, int> = 0>
   static ZuTuple<int, ZuBox__> eov(S &&s_) {
     ZuCSpan s(s_);
     typename Scan<Fmt>::T val = 0;
@@ -533,13 +533,13 @@ public:
     v.m_val = val;
     return {int(n), v};
   }
-  template <typename Fmt = ZuFmt::Default, typename S, typename = ZuBox_MatchCharPtr<S>>
+  template <typename Fmt = ZuFmt::Default, typename S, ZuBox_MatchCharPtr<S, int> = 0>
   int scan(S s, unsigned len) {
     auto r = eov<Fmt>(s, len);
     *this = r.template p<1>();
     return r.template p<0>();
   }
-  template <typename Fmt = ZuFmt::Default, typename S, typename = ZuBox_MatchCharPtr<S>>
+  template <typename Fmt = ZuFmt::Default, typename S, ZuBox_MatchCharPtr<S, int> = 0>
   static ZuTuple<int, ZuBox__>
   eov(S s, unsigned len) {
     typename Scan<Fmt>::T val = 0;

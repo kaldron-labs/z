@@ -312,7 +312,7 @@ public:
     return *this;
   }
 
-  template <typename V, typename = CvtFirstElem<V>>
+  template <typename V, CvtFirstElem<V, int> = 0>
   constexpr Tuple_ & operator =(V &&v) {
     this->p<0>(ZuFwd<V>(v));
     return *this;
@@ -401,7 +401,7 @@ public:
   // comparisons
 
   // permit direct comparison of single-element tuples with the contained type
-  template <typename V, typename = ZuIfT<(IsCvtTuple<V>{}) || (IsCvtElem<V>{})>>
+  template <typename V, ZuIfT<(IsCvtTuple<V>{}) || (IsCvtElem<V>{}), int> = 0>
   constexpr bool equals(const V &v) const {
     if constexpr (IsCvtTuple<V>{}) {
       return ZuUnroll::all<Indices, bool>(true, [this, &v](auto J, bool b) {
@@ -411,7 +411,7 @@ public:
       return this->p<0>() == v;
     }
   }
-  template <typename V, typename = ZuIfT<(IsCvtTuple<V>{}) || (IsCvtElem<V>{})>>
+  template <typename V, ZuIfT<(IsCvtTuple<V>{}) || (IsCvtElem<V>{}), int> = 0>
   constexpr int cmp(const V &v) const {
     if constexpr (IsCvtTuple<V>{}) {
       return ZuUnroll::all<Indices, int>(0, [this, &v](auto J, int i) {
@@ -461,13 +461,13 @@ public:
 
   // dispatching
   template <typename L>
-  constexpr decltype(auto) dispatch(unsigned i, L &&l) {
+  constexpr decltype(auto) dispatch(unsigned i, L &&l /* @z{nr} */) {
     return ZuSwitch::dispatch<N>(i, [this, &l](auto I) mutable {
       return ZuFwd<L>(l)(I, this->p<I>());
     });
   }
   template <typename L>
-  constexpr decltype(auto) cdispatch(unsigned i, L &&l) const {
+  constexpr decltype(auto) cdispatch(unsigned i, L &&l /* @z{nr} */) const {
     return ZuSwitch::dispatch<N>(i, [this, &l](auto I) mutable {
       return ZuFwd<L>(l)(I, this->p<I>());
     });
@@ -601,13 +601,13 @@ struct TupleCanCmpElem :
     decltype(TupleType(ZuDeclVal<ZuDecay<L> *>())), ZuDecay<R>> { };
 
 template <typename L, typename R,
-  typename = ZuIfT<(TupleCanCmp<L, R>{}) || (TupleCanCmpElem<L, R>{})>>
+  ZuIfT<(TupleCanCmp<L, R>{}) || (TupleCanCmpElem<L, R>{}), int> = 0>
 constexpr bool
 operator ==(const L &l, const R &r) {
   return l.equals(r);
 }
 template <typename L, typename R,
-  typename = ZuIfT<(TupleCanCmp<L, R>{}) || (TupleCanCmpElem<L, R>{})>>
+  ZuIfT<(TupleCanCmp<L, R>{}) || (TupleCanCmpElem<L, R>{}), int> = 0>
 constexpr int
 operator <=>(const L &l, const R &r) {
   return l.cmp(r);

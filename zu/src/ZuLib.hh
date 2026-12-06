@@ -354,7 +354,7 @@ template <typename T> struct ZuMvPtr_<T *> {
     return p;
   }
 };
-template <typename T, typename = ZuMutable<T>>
+template <typename T, ZuMutable<T, int> = 0>
 ZuInline constexpr decltype(auto) ZuMvPtr(T &v) noexcept {
   return ZuMvPtr_<T>::mv(v);
 }

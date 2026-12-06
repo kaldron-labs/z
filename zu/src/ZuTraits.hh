@@ -304,7 +304,7 @@ struct ZuTraits_PArray : public ZuBaseTraits<T> {
     IsPOD = ZuTraits<Elem>::IsPOD,
     IsArray = 1, IsSpan = 1
   };
-  template <typename U = T, typename = ZuMutable<U>>
+  template <typename U = T, ZuMutable<U, int> = 0>
   ZuInline static constexpr Elem *data(U &a) {
     if (ZuConstEval())
       return ZuAddr(a[0]);
@@ -566,18 +566,18 @@ struct ZuWrapTraits : public ZuTraits<Under> {
   enum { IsPrimitive = 0, IsPOD = 0 };
   using Elem = ZuTraits<Under>::Elem;
   template <typename U = Under,
-    typename = ZuIfT<ZuTraits<U>::IsSpan &&
+    ZuIfT<ZuTraits<U>::IsSpan &&
     !ZuIsConst<U>{} &&
-    bool(ZuIsConvertible<Wrapper &, Under &>{})>>
+    bool(ZuIsConvertible<Wrapper &, Under &>{}), int> = 0>
   ZuInline static Elem *
   data(Wrapper &v) {
     return ZuTraits<Under>::data(v);
   }
-  template <typename U = Under, typename = ZuMatchSpan<U>>
+  template <typename U = Under, ZuMatchSpan<U, int> = 0>
   ZuInline static const Elem *data(const Wrapper &v) {
     return ZuTraits<Under>::data(v);
   }
-  template <typename U = Under, typename = ZuMatchArray<U>>
+  template <typename U = Under, ZuMatchArray<U, int> = 0>
   ZuInline static unsigned length(const Wrapper &v) {
     return ZuTraits<Under>::length(v);
   }
@@ -593,7 +593,7 @@ template <typename T, typename Char>
 struct ZuStdStringTraits_ : public ZuBaseTraits<T> {
   enum { IsString = 1 };
   using Elem = Char;
-  template <typename U = T, typename = ZuMutable<U>>
+  template <typename U = T, ZuMutable<U, int> = 0>
   static Char *data(T &s) { return s.data(); }
   static const Char *data(const T &s) { return s.data(); }
   static unsigned length(const T &s) { return s.length(); }
@@ -608,7 +608,7 @@ template <typename T, typename Elem_>
 struct ZuStdArrayTraits_ : public ZuBaseTraits<T> {
   using Elem = Elem_;
   enum { IsArray = 1 };
-  template <typename U = T, typename = ZuMutable<U>>
+  template <typename U = T, ZuMutable<U, int> = 0>
   static Elem *data(T &a) { return a.data(); }
   static const Elem *data(const T &a) { return a.data(); }
   static unsigned length(const T &a) { return a.size(); }

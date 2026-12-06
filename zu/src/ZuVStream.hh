@@ -118,7 +118,7 @@ private:
 public:
 
   template <typename C,
-    typename = ZuIfT<(ZuEquiv<C, char>{}) || (ZuIsSame<ZuDecay<C>, wchar_t>{})>>
+    ZuIfT<(ZuEquiv<C, char>{}) || (ZuIsSame<ZuDecay<C>, wchar_t>{}), int> = 0>
   ZuVStream & operator <<(C c) {
     if constexpr (ZuEquiv<C, char>{}) {
       (*m_strFn)(m_ptr, {&c, 1});
@@ -139,9 +139,9 @@ public:
   }
 
   template <typename S,
-    typename = ZuIfT<
+    ZuIfT<
       (ZuTraits<S &&>::IsString && !ZuTraits<S &&>::IsWString && !ZuIs_<S &&, ZuCSpan>{}) ||
-      (ZuTraits<S>::IsString && ZuTraits<S>::IsWString)>>
+      (ZuTraits<S>::IsString && ZuTraits<S>::IsWString), int> = 0>
   ZuVStream & operator <<(S &&s_) {
     if constexpr (ZuTraits<S && >::IsString && !ZuTraits<S && >::IsWString && !ZuIs_<S && ,
       ZuCSpan>{}) {
@@ -162,10 +162,10 @@ public:
   }
 
   template <typename R,
-    typename = ZuIfT<
+    ZuIfT<
       (ZuTraits<R>::IsPrimitive && ZuTraits<R>::IsReal && !ZuEquiv<R, char>{}) ||
       (ZuPrint<R>::Delegate) ||
-      (ZuPrint<R>::Buffer)>>
+      (ZuPrint<R>::Buffer), int> = 0>
   ZuVStream & operator <<(const R &r) {
     if constexpr (ZuTraits<R>::IsPrimitive && ZuTraits<R>::IsReal && !ZuEquiv<R, char>{}) {
       (*m_bufFn)(m_ptr, ZuVStreamBuf{ZuBoxed(r)});

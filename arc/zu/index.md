@@ -18,3 +18,4 @@
 - [015 · comparison dispatch simplification](015_comparison_dispatch/index.md) · 2026-12-04
 - [016 · line-width cleanup](016_line_width/index.md) · 2026-12-04
 - [017 · signed 64-bit nanoseconds](017_timespec_nanoseconds/index.md) · 2026-12-06
+- [018 · verifier findings](018_verifier_findings/index.md) · 2026-12-06

@@ -87,10 +87,10 @@ template <unsigned N_> struct ZuString {
       return cspan().cmp(a);
     }
   }
-  template <typename L, typename R, ZuString * = nullptr, typename = ZuIfT<ZuIs_<L, ZuString>{}>>
+  template <typename L, typename R, ZuString * = nullptr, ZuIfT<ZuIs_<L, ZuString>{}, int> = 0>
   friend ZuInline constexpr bool
   operator ==(const L &l, const R &r) { return l.equals(r); }
-  template <typename L, typename R, ZuString * = nullptr, typename = ZuIfT<ZuIs_<L, ZuString>{}>>
+  template <typename L, typename R, ZuString * = nullptr, ZuIfT<ZuIs_<L, ZuString>{}, int> = 0>
   friend ZuInline constexpr int
   operator <=>(const L &l, const R &r) { return l.cmp(r); }
 

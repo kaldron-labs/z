@@ -86,7 +86,7 @@ template <typename Impl, typename S> struct ZuStdStream_ {
   enum { OK = 1 };
 
   template <typename P,
-    typename = ZuIfT<(ZuPrint<P>::String) || (ZuPrint<P>::Delegate) || (ZuPrint<P>::Buffer)>>
+    ZuIfT<(ZuPrint<P>::String) || (ZuPrint<P>::Delegate) || (ZuPrint<P>::Buffer), int> = 0>
   static void print(S &s, const P &p) {
     if constexpr (ZuPrint<P>::String) {
       const typename ZuTraits<P>::Elem *ptr = ZuTraits<P>::data(p);
@@ -131,11 +131,11 @@ struct ZuStdStreamable { enum { OK = 0 }; };
 template <typename S, typename P>
 struct ZuStdStreamable<S, P, true> { enum { OK = ZuPrint<P>::OK }; };
 
-template <typename S, typename P, typename = ZuIfT<ZuStdStreamable<S, P>::OK>>
+template <typename S, typename P, ZuIfT<ZuStdStreamable<S, P>::OK, int> = 0>
 inline S &
 operator <<(S &s, const P &p) { ZuStdStream<S>::print(s, p); return s; }
 
-template <typename S, typename P, typename = ZuIfT<ZuStdStreamable<S, P>::OK>>
+template <typename S, typename P, ZuIfT<ZuStdStreamable<S, P>::OK, int> = 0>
 inline S &
 operator +=(S &s, const P &p) { ZuStdStream<S>::print(s, p); return s; }
 

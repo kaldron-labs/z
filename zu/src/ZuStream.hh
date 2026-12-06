@@ -130,7 +130,7 @@ public:
 
 protected:
 
-  template <typename S, typename = ZuIfT<(IsString<S>{}) || (IsAltString<S>{})>>
+  template <typename S, ZuIfT<(IsString<S>{}) || (IsAltString<S>{}), int> = 0>
   void append_(S &&s_) {
     if constexpr (IsString<S>{}) {
       ZuSpan<const Char> s(s_);
@@ -147,7 +147,7 @@ protected:
   }
 
   template <typename P,
-    typename = ZuIfT<(IsPDelegate<P>{}) || (IsPBuffer<P>{})>>
+    ZuIfT<(IsPDelegate<P>{}) || (IsPBuffer<P>{}), int> = 0>
   void append_(const P &p) {
     if constexpr (IsPDelegate<P>{}) {
       ZuPrint<P>::print(*this, p);
@@ -170,7 +170,7 @@ protected:
   }
 
   template <typename C,
-    typename = ZuIfT<(IsChar<C>{}) || (IsAltChar<C>{}) || (IsReal<C>{}) || (IsPtr<C>{})>>
+    ZuIfT<(IsChar<C>{}) || (IsAltChar<C>{}) || (IsReal<C>{}) || (IsPtr<C>{}), int> = 0>
   void append_(C c) {
     if constexpr (IsChar<C>{}) {
       if (!length()) {
@@ -192,7 +192,7 @@ protected:
   }
 
 public:
-  template <typename U, typename = MatchStreamable<U>>
+  template <typename U, MatchStreamable<U, int> = 0>
   ZuStream_ &
   operator <<(U &&v) {
     append_(ZuFwd<U>(v));

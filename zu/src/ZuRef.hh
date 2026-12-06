@@ -102,13 +102,13 @@ public:
     if (T *o = m_object) if (o->deref()) delete o;
   }
 
-  template <typename R, typename = MatchRef<R>> void swap(R &r) noexcept {
+  template <typename R, MatchRef<R, int> = 0> void swap(R &r) noexcept {
     T *o = m_object;
     m_object = static_cast<T *>(r.m_object);
     r.m_object = static_cast<R::T *>(o);
   }
 
-  template <typename R, typename = MatchRef<R>>
+  template <typename R, MatchRef<R, int> = 0>
   friend void swap(ZuRef &r1, R &r2) noexcept {
     r1.swap(r2);
   }
@@ -117,13 +117,13 @@ public:
     swap(r);
     return *this;
   }
-  template <typename R, typename = MatchOtherRef<R>>
+  template <typename R, MatchOtherRef<R, int> = 0>
   ZuRef & operator =(R r) noexcept {
     swap(r);
     return *this;
   }
 
-  template <typename O, typename = MatchPtr<O>>
+  template <typename O, MatchPtr<O, int> = 0>
   ZuRef & operator =(O *n) {
     if (n) n->ref();
     T *o = m_object;
@@ -135,7 +135,7 @@ public:
   ZuInline operator T *() const { return m_object; }
   ZuInline T *operator ->() const { return m_object; }
 
-  template <typename O = T, typename = MatchRef<ZuRef<O>>>
+  template <typename O = T, MatchRef<ZuRef<O>, int> = 0>
   O * ptr() const {
     return static_cast<O *>(m_object);
   }
@@ -144,7 +144,7 @@ public:
   static ZuRef acquire(T *o) {
     return ZuRef{Acquire{o}};
   }
-  template <typename O = T, typename = MatchRef<ZuRef<O>>>
+  template <typename O = T, MatchRef<ZuRef<O>, int> = 0>
   O * release() && {
     T *o = m_object;
     m_object = nullptr;

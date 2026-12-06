@@ -559,8 +559,8 @@ struct ZuCmp_String;
 template <typename T, bool IsString>
 struct ZuCmp_String<T, 1, IsString, 0> {
   template <typename L, typename R,
-    typename = ZuIfT<ZuTraits<L>::IsCString && ZuTraits<R>::IsString &&
-      !ZuTraits<R>::IsWString>>
+    ZuIfT<ZuTraits<L>::IsCString && ZuTraits<R>::IsString &&
+      !ZuTraits<R>::IsWString, int> = 0>
   ZuInline static constexpr int cmp(const L &l, const R &r) {
     return ZuCmp_StrCmp<
       L, R,
@@ -568,8 +568,8 @@ struct ZuCmp_String<T, 1, IsString, 0> {
       ZuTraits<L>::IsString, 0>::cmp(l, r);
   }
   template <typename L, typename R,
-    typename = ZuIfT<ZuTraits<L>::IsCString && ZuTraits<R>::IsString &&
-      !ZuTraits<R>::IsWString>>
+    ZuIfT<ZuTraits<L>::IsCString && ZuTraits<R>::IsString &&
+      !ZuTraits<R>::IsWString, int> = 0>
   ZuInline static constexpr bool less(const L &l, const R &r) {
     return ZuCmp_StrCmp<
       L, R,
@@ -577,8 +577,8 @@ struct ZuCmp_String<T, 1, IsString, 0> {
       ZuTraits<L>::IsString, 0>::less(l, r);
   }
   template <typename L, typename R,
-    typename = ZuIfT<ZuTraits<L>::IsCString && ZuTraits<R>::IsString &&
-      !ZuTraits<R>::IsWString>>
+    ZuIfT<ZuTraits<L>::IsCString && ZuTraits<R>::IsString &&
+      !ZuTraits<R>::IsWString, int> = 0>
   ZuInline static constexpr bool equals(const L &l, const R &r) {
     return ZuCmp_StrCmp<
       L, R,
@@ -594,20 +594,20 @@ struct ZuCmp_String<T, 1, IsString, 0> {
 template <typename T>
 struct ZuCmp_String<T, 0, 1, 0> {
   template <typename L, typename R,
-    typename = ZuIfT<ZuTraits<L>::IsString && ZuTraits<R>::IsString &&
-      !ZuTraits<R>::IsWString>>
+    ZuIfT<ZuTraits<L>::IsString && ZuTraits<R>::IsString &&
+      !ZuTraits<R>::IsWString, int> = 0>
   ZuInline static constexpr int cmp(const L &l, const R &r) {
     return ZuCmp_StrCmp<L, R, 0, 1, 0>::cmp(l, r);
   }
   template <typename L, typename R,
-    typename = ZuIfT<ZuTraits<L>::IsString && ZuTraits<R>::IsString &&
-      !ZuTraits<R>::IsWString>>
+    ZuIfT<ZuTraits<L>::IsString && ZuTraits<R>::IsString &&
+      !ZuTraits<R>::IsWString, int> = 0>
   ZuInline static constexpr bool less(const L &l, const R &r) {
     return ZuCmp_StrCmp<L, R, 0, 1, 0>::less(l, r);
   }
   template <typename L, typename R,
-    typename = ZuIfT<ZuTraits<L>::IsString && ZuTraits<R>::IsString &&
-      !ZuTraits<R>::IsWString>>
+    ZuIfT<ZuTraits<L>::IsString && ZuTraits<R>::IsString &&
+      !ZuTraits<R>::IsWString, int> = 0>
   ZuInline static constexpr bool equals(const L &l, const R &r) {
     return ZuCmp_StrCmp<L, R, 0, 1, 0>::equals(l, r);
   }
@@ -617,8 +617,8 @@ struct ZuCmp_String<T, 0, 1, 0> {
 template <typename T, bool IsString>
 struct ZuCmp_String<T, 1, IsString, 1> {
   template <typename L, typename R,
-    typename = ZuIfT<ZuTraits<L>::IsCString && ZuTraits<R>::IsString &&
-      ZuTraits<R>::IsWString>>
+    ZuIfT<ZuTraits<L>::IsCString && ZuTraits<R>::IsString &&
+      ZuTraits<R>::IsWString, int> = 0>
   ZuInline static constexpr int cmp(const L &l, const R &r) {
     return ZuCmp_StrCmp<
       L, R,
@@ -626,8 +626,8 @@ struct ZuCmp_String<T, 1, IsString, 1> {
       ZuTraits<L>::IsString, 1>::cmp(l, r);
   }
   template <typename L, typename R,
-    typename = ZuIfT<ZuTraits<L>::IsCString && ZuTraits<R>::IsString &&
-      ZuTraits<R>::IsWString>>
+    ZuIfT<ZuTraits<L>::IsCString && ZuTraits<R>::IsString &&
+      ZuTraits<R>::IsWString, int> = 0>
   ZuInline static constexpr bool less(const L &l, const R &r) {
     return ZuCmp_StrCmp<
       L, R,
@@ -635,8 +635,8 @@ struct ZuCmp_String<T, 1, IsString, 1> {
       ZuTraits<L>::IsString, 1>::less(l, r);
   }
   template <typename L, typename R,
-    typename = ZuIfT<ZuTraits<L>::IsCString && ZuTraits<R>::IsString &&
-      ZuTraits<R>::IsWString>>
+    ZuIfT<ZuTraits<L>::IsCString && ZuTraits<R>::IsString &&
+      ZuTraits<R>::IsWString, int> = 0>
   ZuInline static constexpr bool equals(const L &l, const R &r) {
     return ZuCmp_StrCmp<
       L, R,
@@ -653,20 +653,20 @@ struct ZuCmp_String<T, 1, IsString, 1> {
 template <typename T>
 struct ZuCmp_String<T, 0, 1, 1> {
   template <typename L, typename R,
-    typename = ZuIfT<ZuTraits<L>::IsString && ZuTraits<R>::IsString &&
-      ZuTraits<R>::IsWString>>
+    ZuIfT<ZuTraits<L>::IsString && ZuTraits<R>::IsString &&
+      ZuTraits<R>::IsWString, int> = 0>
   ZuInline static constexpr int cmp(const L &l, const R &r) {
     return ZuCmp_StrCmp<L, R, 0, 1, 1>::cmp(l, r);
   }
   template <typename L, typename R,
-    typename = ZuIfT<ZuTraits<L>::IsString && ZuTraits<R>::IsString &&
-      ZuTraits<R>::IsWString>>
+    ZuIfT<ZuTraits<L>::IsString && ZuTraits<R>::IsString &&
+      ZuTraits<R>::IsWString, int> = 0>
   ZuInline static constexpr bool less(const L &l, const R &r) {
     return ZuCmp_StrCmp<L, R, 0, 1, 1>::less(l, r);
   }
   template <typename L, typename R,
-    typename = ZuIfT<ZuTraits<L>::IsString && ZuTraits<R>::IsString &&
-      ZuTraits<R>::IsWString>>
+    ZuIfT<ZuTraits<L>::IsString && ZuTraits<R>::IsString &&
+      ZuTraits<R>::IsWString, int> = 0>
   ZuInline static constexpr bool equals(const L &l, const R &r) {
     return ZuCmp_StrCmp<L, R, 0, 1, 1>::equals(l, r);
   }

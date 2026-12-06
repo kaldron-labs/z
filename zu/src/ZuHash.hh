@@ -190,9 +190,9 @@ struct ZuHash_Can_hash_code<T, typename ZuCmp_Can_hash_code_<
 template <typename T> struct ZuHash_NonPrimitive {
 
   template <typename U,
-    typename = ZuIfT<
+    ZuIfT<
       (ZuHash_Can_hash_code<U>{}) ||
-      (ZuHash_Can_hash<U>{} && !ZuHash_Can_hash_code<U>{})>>
+      (ZuHash_Can_hash<U>{} && !ZuHash_Can_hash_code<U>{}), int> = 0>
   static uint32_t
   hash(const U &v) {
     if constexpr (ZuHash_Can_hash_code<U>{}) {
@@ -260,7 +260,7 @@ template <typename T> struct ZuHash_NonString<T, true, true> :
 #endif
 
 struct ZuCharSpanHash {
-  template <typename T, typename = ZuIfT<ZuEquiv<T, char>{}>>
+  template <typename T, ZuIfT<ZuEquiv<T, char>{}, int> = 0>
   static uint32_t
   hash(const T *data_, size_t len) {
     auto data = reinterpret_cast<const uint8_t *>(data_);
@@ -323,7 +323,7 @@ struct ZuCharSpanHash {
 };
 template <int WCharSize> struct ZuWSpanHash;
 template <> struct ZuWSpanHash<2> {
-  template <typename T, typename = ZuIfT<ZuEquiv<T, wchar_t>{}>>
+  template <typename T, ZuIfT<ZuEquiv<T, wchar_t>{}, int> = 0>
   static uint32_t
   hash(const T *data_, size_t len) {
     auto data = reinterpret_cast<const uint16_t *>(data_);
@@ -359,7 +359,7 @@ template <> struct ZuWSpanHash<2> {
   }
 };
 template <> struct ZuWSpanHash<4> {
-  template <typename T, typename = ZuIfT<ZuEquiv<T, wchar_t>{}>>
+  template <typename T, ZuIfT<ZuEquiv<T, wchar_t>{}, int> = 0>
   static uint32_t
   hash(const T *data_, size_t len) {
     auto data = reinterpret_cast<const uint16_t *>(data_);
