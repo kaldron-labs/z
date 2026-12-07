@@ -54,3 +54,4 @@
 - [064 · database and application module audit](064_database_application_audit/index.md) · 2026-12-07
 - [065 · verify blocking callback lifetimes](065_blocking_callback_lifetimes/index.md) · 2026-12-07
 - [066 · preserve trailing double underscores](066_trailing_double_underscores/index.md) · 2026-12-07
+- [067 · Require zverify on pull requests](067_zverify_pr_audit/index.md) · 2026-12-07

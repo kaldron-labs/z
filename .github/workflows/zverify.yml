@@ -1,0 +1,48 @@
+name: Pull request audit
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  zverify:
+    name: zverify PR audit
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Install audit prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            global universal-ctags pkgconf binutils-dev libiberty-dev libck-dev \
+            libhwloc-dev libc-ares-dev libssl-dev libbrotli-dev libdbus-1-dev \
+            libgtk-3-dev libncurses-dev libpq-dev libsqlite3-dev libdpdk-dev \
+            libibverbs-dev libflatbuffers-dev libprotobuf-dev libprotoc-dev libquickfix-dev
+          sudo update-alternatives --set ctags /usr/bin/ctags-universal
+          scripts/setup-deps fetch --cache "$RUNNER_TEMP/z-deps" pcre onload
+          scripts/setup-deps build --cache "$RUNNER_TEMP/z-deps" \
+            --prefix "$RUNNER_TEMP/z-sdk" --jobs 2 pcre onload
+          npm --prefix tools/zverify ci --ignore-scripts
+
+      - name: Audit changes against the PR base
+        env:
+          ZVERIFY_CLANG: clang++-21
+        shell: bash
+        run: |
+          # Checkout uses GitHub's test merge commit. Its first parent is the PR base.
+          base=$(git rev-parse HEAD^1)
+          includes=$(pkg-config --cflags-only-I dbus-1 gtk+-3.0 libdpdk libpq)
+          read -r -a include_args <<< "$includes"
+          clang_args=("--clang-arg=-I$RUNNER_TEMP/z-sdk/include")
+          for arg in "${include_args[@]}"; do
+            clang_args+=("--clang-arg=$arg")
+          done
+          node tools/zverify/cli.mjs --norc --jobs 2 --change "$base" "${clang_args[@]}"
