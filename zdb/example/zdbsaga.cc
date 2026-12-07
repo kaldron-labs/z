@@ -246,18 +246,17 @@ static bool accountInsert(
 static bool accountBalance(
     ZdbTable<Account> *table, ZdbShard shard, uint64_t id, int64_t &balance)
 {
-  return ZmBlock<bool>{}([
-      table, shard, id, &balance](auto wake) mutable {
-    table->run(shard, [
-	table, shard, id, &balance, wake = ZuMv(wake)]() mutable {
-      table->find<0>(shard, ZuFwdTuple(id), [
-	  &balance, wake = ZuMv(wake)](ZdbRowRef<Account> row) mutable {
-	if (!row) { wake(false); return; }
-	balance = row->data().balance;
-	wake(true);
-      });
+  auto result = ZmBlock<bool, int64_t>{}([table, shard, id](auto wake) {
+    table->run(shard, [table, shard, id, wake = ZuMv(wake)]() mutable {
+      table->find<0>(shard, ZuFwdTuple(id),
+	[wake = ZuMv(wake)](ZdbRowRef<Account> row) mutable {
+	  wake(bool(row), row ? row->data().balance : 0);
+	});
     });
   });
+  if (!result.p<0>()) return false;
+  balance = result.p<1>();
+  return true;
 }
 
 static bool transferComplete(

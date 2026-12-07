@@ -265,11 +265,11 @@ inline unsigned vecSize(unsigned n, unsigned size) {
 }
 // return total size of an array buffer (variable-size elements)
 template <typename L>
-inline unsigned vecVarSize(unsigned n, L &&l) {
+inline unsigned vecVarSize(unsigned n, L &&l /* @z{nr} */) {
   unsigned size = vecSize(n, 0);
   if (size == UINT_MAX) return UINT_MAX;
   for (unsigned i = 0; i < n; i++) {
-    size = sizeAdd(size, ZuFwd<L>(l)(i));
+    size = sizeAdd(size, l(i));
     if (size == UINT_MAX) return UINT_MAX;
   }
   return unsigned(size);
@@ -281,7 +281,7 @@ inline void vecInit(ZuSpan<uint8_t> &buf, unsigned oid, unsigned n) {
 }
 // append array element
 template <typename L>
-inline void vecAppend(ZuSpan<uint8_t> &buf, unsigned length, L &&l) {
+inline void vecAppend(ZuSpan<uint8_t> &buf, unsigned length, L &&l /* @z{nr} */) {
   new (buf.data()) VecElem{length};
   buf.offset(sizeof(VecElem));
   ZuFwd<L>(l)(buf.data(), length);
@@ -305,13 +305,24 @@ inline int validateVecHdr(const VecHdr *hdr)
 }
 // read array element (advances buf)
 template <typename L>
-inline auto vecElem(ZuBSpan &buf, L &&l) {
+inline auto vecElem(ZuBSpan &buf, L &&l /* @z{nr} */) {
   auto elem = reinterpret_cast<const VecElem *>(buf.data());
   unsigned length = elem->length;
   buf.offset(sizeof(VecElem));
   auto ptr = buf.data();
   buf.offset(length);
   return ZuFwd<L>(l)(ptr, length);
+}
+
+template <typename S, typename L>
+inline void printVec(S &s, ZuBSpan buf, L &&print /* @z{nr} */) {
+  auto n = validateVecHdr(vecHdr(buf));
+  s << '[';
+  for (int i = 0; i < n; ++i) {
+    if (i) s << ',';
+    vecElem(buf, print);
+  }
+  s << ']';
 }
 
 // Note: all the types comprising the Value<> union must be distinct type IDs
@@ -605,7 +616,7 @@ struct Value : public Value_ {
   // print value
 
   template <unsigned I, typename S,
-    typename = ZuIfT<
+    ZuIfT<
       (I == Value_::Index<void>{}) ||
       (I == Value_::Index<String>{}) ||
       (I == Value_::Index<Bytes>{}) ||
@@ -628,7 +639,7 @@ struct Value : public Value_ {
 	I == Value_::Index<Int128Vec>{} || I == Value_::Index<UInt128Vec>{} ||
 	I == Value_::Index<FloatVec>{}) ||
       (I == Value_::Index<FixedVec>{} || I == Value_::Index<DecimalVec>{}) ||
-      (I == Value_::Index<TimeVec>{} || I == Value_::Index<DateTimeVec>{})>>
+      (I == Value_::Index<TimeVec>{} || I == Value_::Index<DateTimeVec>{}), int> = 0>
   void
   print_(S &s) const {
     if constexpr (I == Value_::Index<void>{}) {
@@ -662,27 +673,13 @@ struct Value : public Value_ {
     } else if constexpr (I == Value_::Index<IP>{}) {
       s << p<I>().ziIP();
     } else if constexpr (I == Value_::Index<StringVec>{}) {
-      auto varBuf = p<I>().v;
-      auto hdr = vecHdr(varBuf);
-      unsigned n = int32_t(hdr->length);
-      s << '[';
-      for (unsigned i = 0; i < n; i++)
-	if (i) s << ',';
-	vecElem(varBuf, [&s](const uint8_t *ptr, unsigned length) {
-	  s << ZfStruct_::Print::String{ZuCSpan(ptr, length)};
-	});
-      s << ']';
+      printVec(s, p<I>().v, [&s](const uint8_t *ptr, unsigned length) {
+	s << ZfStruct_::Print::String{ZuCSpan(ptr, length)};
+      });
     } else if constexpr (I == Value_::Index<BytesVec>{}) {
-      auto varBuf = p<I>().v;
-      auto hdr = vecHdr(varBuf);
-      unsigned n = int32_t(hdr->length);
-      s << '[';
-      for (unsigned i = 0; i < n; i++)
-	if (i) s << ',';
-	vecElem(varBuf, [&s](const uint8_t *ptr, unsigned length) {
-	  s << ZfStruct_::Print::Bytes{ZuBSpan{ptr, length}};
-	});
-      s << ']';
+      printVec(s, p<I>().v, [&s](const uint8_t *ptr, unsigned length) {
+	s << ZfStruct_::Print::Bytes{ZuBSpan{ptr, length}};
+      });
     } else if constexpr (I == Value_::Index<Int8Vec>{} ||
       I == Value_::Index<UInt8Vec>{} || I == Value_::Index<Int16Vec>{} ||
       I == Value_::Index<UInt16Vec>{} || I == Value_::Index<Int32Vec>{} ||
@@ -690,43 +687,22 @@ struct Value : public Value_ {
       I == Value_::Index<UInt64Vec>{} || I == Value_::Index<Int128Vec>{} ||
       I == Value_::Index<UInt128Vec>{} || I == Value_::Index<FloatVec>{}) {
       using Elem = ZdbPQ::Elem<Value_::Type<I>>;
-      auto varBuf = p<I>().v;
-      auto hdr = vecHdr(varBuf);
-      unsigned n = int32_t(hdr->length);
-      s << '[';
-      for (unsigned i = 0; i < n; i++)
-	if (i) s << ',';
-	vecElem(varBuf, [&s](const uint8_t *ptr, unsigned) {
-	  auto elem = reinterpret_cast<const Elem *>(ptr);
-	  s << ZuBoxed(ZuUnderlying(elem->v));
-	});
-      s << ']';
+      printVec(s, p<I>().v, [&s](const uint8_t *ptr, unsigned) {
+	auto elem = reinterpret_cast<const Elem *>(ptr);
+	s << ZuBoxed(ZuUnderlying(elem->v));
+      });
     } else if constexpr (I == Value_::Index<FixedVec>{} || I == Value_::Index<DecimalVec>{}) {
       using Elem = ZdbPQ::Elem<Value_::Type<I>>;
-      auto varBuf = p<I>().v;
-      auto hdr = vecHdr(varBuf);
-      unsigned n = int32_t(hdr->length);
-      s << '[';
-      for (unsigned i = 0; i < n; i++)
-	if (i) s << ',';
-	vecElem(varBuf, [&s](const uint8_t *ptr, unsigned) {
-	  auto elem = reinterpret_cast<const Elem *>(ptr);
-	  s << ZuDecimal{ZuDecimal::Unscaled{elem->v}};
-	});
-      s << ']';
+      printVec(s, p<I>().v, [&s](const uint8_t *ptr, unsigned) {
+	auto elem = reinterpret_cast<const Elem *>(ptr);
+	s << ZuDecimal{ZuDecimal::Unscaled{elem->v}};
+      });
     } else {
       using Elem = ZdbPQ::Elem<Value_::Type<I>>;
-      auto varBuf = p<I>().v;
-      auto hdr = vecHdr(varBuf);
-      unsigned n = int32_t(hdr->length);
-      s << '[';
-      for (unsigned i = 0; i < n; i++)
-	if (i) s << ',';
-	vecElem(varBuf, [&s](const uint8_t *ptr, unsigned) {
-	  auto elem = reinterpret_cast<const Elem *>(ptr);
-	  s << ZuTime{elem->sec, elem->nsec};
-	});
-      s << ']';
+      printVec(s, p<I>().v, [&s](const uint8_t *ptr, unsigned) {
+	auto elem = reinterpret_cast<const Elem *>(ptr);
+	s << ZuTime{elem->sec, elem->nsec};
+      });
     }
   }
 
@@ -770,7 +746,7 @@ inline auto bitmapData(Zfb::TableView fbo, R::FieldView field) {
 }
 
 // varBufSize() calculates the size of a variable-sized type
-template <unsigned Type, typename = ZuIfT<(Type < Value::N)>>
+template <unsigned Type, ZuIfT<(Type < Value::N), int> = 0>
 inline unsigned varBufSize(
   R::FieldView field, Zfb::TableView fbo)
 {
@@ -879,7 +855,8 @@ inline void loadValue(
   void *ptr, R::FieldView field, Zfb::TableView fbo,
   const ZfVField *native)
 {
-  if constexpr (isVar(Type)) { } else if constexpr (Type == Value::Index<void>{}) { } else if constexpr (Type == Value::Index<String>{}) {
+  if constexpr (isVar(Type) || Type == Value::Index<void>{}) {
+  } else if constexpr (Type == Value::Index<String>{}) {
     new (ptr) String{R::string(fbo, field)};
   } else if constexpr (Type == Value::Index<Bytes>{}) {
     new (ptr) Bytes{R::vector(fbo, field).bytes()};
@@ -930,7 +907,7 @@ inline void loadValue(
   }
 }
 
-template <unsigned Type, typename = ZuIfT<(Type < Value::N)>>
+template <unsigned Type, ZuIfT<(Type < Value::N), int> = 0>
 inline void loadValue(
   void *ptr, ZuSpan<uint8_t> varBuf_, const VarBufPart &varBufPart, const OIDs &oids,
     R::FieldView field, Zfb::TableView fbo)
@@ -1238,7 +1215,9 @@ void saveOffset(Builder &fbb, Offsets &offsets,
 	  Zfb::write<uint64_t>(out + i * sizeof(uint64_t), words[i + 1]);
       });
     auto table = fbb.startTable();
-    Zfb::As<Zfb::Values::Bitmap>::template Handler<Zfb::Values::Bitmap>::template fieldOffset<Zfb::Values::ZfField(Bitmap, data)>(fbb, table, data);
+    using Bitmap = Zfb::Values::Bitmap;
+    Zfb::As<Bitmap>::template Handler<Bitmap>::template fieldOffset<
+      Zfb::Values::ZfField(Bitmap, data)>(fbb, table, data);
     offsets.push(fbb.endTable(table));
   } else if constexpr (Type == Value::Index<IP>{}) {
     auto saved = Zfb::save<ZuFacet::FB, ZfFieldFilter::All>(
@@ -1338,6 +1317,11 @@ ZuDerive(SavedOffsets,
   (ZtArray<SavedOffset, ZtArrayHeapID<"ZdbPQ.SavedOffset">>));
 
 struct ParamLayout {
+  Oid		*oids = nullptr;
+  const char	**values = nullptr;
+  int		*lengths = nullptr;
+  int		*formats = nullptr;
+
   static constexpr unsigned WordSize = sizeof(uintptr_t);
 
   static constexpr unsigned oidWords(unsigned n) {
@@ -1363,11 +1347,6 @@ struct ParamLayout {
     ptr += intWords(n);
     formats = reinterpret_cast<int *>(ptr);
   }
-
-  Oid		*oids = nullptr;
-  const char	**values = nullptr;
-  int		*lengths = nullptr;
-  int		*formats = nullptr;
 };
 
 ZuAssert(alignof(Oid) <= alignof(uintptr_t));
@@ -1734,6 +1713,12 @@ public:
   void write(ZmRef<IOBuf>, CommitFn);
 
 private:
+  bool canOpen() const {
+    auto phase = m_openState.phase();
+    return phase == OpenState::Closed || phase == OpenState::Reopen;
+  }
+  void connectionClosed() { m_openState.reset(); }
+
   // open orchestration
   void open_enqueue(bool sync, bool srm);
   int open_send();

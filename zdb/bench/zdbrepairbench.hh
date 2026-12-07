@@ -6,8 +6,8 @@
 
 // Included by the HEAD and native ZdbSagaTest fixtures after their shared
 // Order/LiveSaga declarations. No production implementation is substituted.
-#ifndef ZdbRepairBench_HH
-#define ZdbRepairBench_HH
+#ifndef zdbrepairbench_HH
+#define zdbrepairbench_HH
 
 #include <time.h>
 #include <stdio.h>
@@ -323,7 +323,8 @@ static void sagas(unsigned count, unsigned rounds, unsigned width)
   ZmRef<SagaDB> db = new SagaDB{};
   ZmSemaphore active, completed;
   active_ = &active;
-  db->init(ZdbCf{configFields.zdb.p<const ZfCf::AnyNode *>()}, &mx, ZdbHandler{.upFn = up}, store);
+  db->init(ZdbCf{configFields.zdb.p<const ZfCf::AnyNode *>()}, &mx,
+    ZdbHandler{.upFn = up}, store);
   auto orders = db->initTable<zdbtest::Order>("o");
   ZmRef<SagaDB> context = db;
   context->orders = orders; context->done = &completed;
@@ -426,4 +427,4 @@ static int run(unsigned count, unsigned rounds, unsigned width, bool heaps = tru
 
 } // RepairBench
 
-#endif /* ZdbRepairBench_HH */
+#endif /* zdbrepairbench_HH */

@@ -34,7 +34,7 @@ static uint64_t now()
 {
   timespec ts;
   clock_gettime(CLOCK_MONOTONIC, &ts);
-  return uint64_t(ts.tv_sec) * UINT64_C(1000000000) + ts.tv_nsec;
+  return uint64_t(ts.tv_sec) * uint64_t(1000000000) + ts.tv_nsec;
 }
 
 static int cmpSample(const void *l, const void *r)

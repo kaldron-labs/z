@@ -11,7 +11,7 @@ below retain their original scope. All builds for this refactor use `-j4`.
 `repair2.md` governs the current repair. Retain the existing Clang release
 configuration and incremental artifacts; historical debug configuration commands
 below are not instructions to change configuration.
-[The final requirement and artifact audit](evidence/repair2-20261010/audit115/README.md)
+[The final requirement and artifact audit](../../arc/zfb/000_flatbuffers_codec/plan.md#repair2-completion--audit115)
 records completion of the consolidated repair within the authorized current-build
 scope: supported type/operation contracts, canonical interoperability, dependent
 coverage, and nine matching clean memory gates. Historical sections below refer
@@ -19,8 +19,8 @@ to their original generations and do not override this completion disposition.
 
 The approved corrected canonical baseline is `6e9a1252` plus only the scheduler
 queueCount ordering guard. Long saga comparisons improve:
-[corrected101](evidence/repair2-20261010/corrected101/README.md) for PostgreSQL and
-[sqlite109](evidence/repair2-20261010/sqlite109/README.md) for current SQLite.
+[corrected101](../../arc/zfb/000_flatbuffers_codec/plan.md#corrected-canonical-long-saga-comparison--corrected101-completed) for PostgreSQL and
+[sqlite109](../../arc/zfb/000_flatbuffers_codec/plan.md#current-sqlite-corrected-baseline-refresh--sqlite109) for current SQLite.
 Original unmodified-baseline failures remain separate evidence.
 
 Performance acceptance retains the small SQLite insert p50 cost of +1.24%
@@ -454,8 +454,8 @@ retains its original eight-byte downward arena policy. Encoded
 bytes and retained capacity are reported alongside elapsed time and checksum.
 Both outer and inner roots and the independent field expectations are checked
 before timing. Debug execution is rejected. The mode has been built and its
-[initial release measurements](../../zfb/interop/evidence/m2-release-initial/replication.csv)
-showed a regression, recorded in [plan.md](../../plan.md). Refresh it against
+[archived initial release results](../../arc/zfb/000_flatbuffers_codec/plan.md#remaining-acceptance-work-at-earlier-snapshots-historical)
+showed a regression. Refresh it against
 the final rebuilt state after the subsequent codec fixes; performance
 acceptance remains open. The initial measurements used the former blanket
 maximum alignment; they do not measure the repair2 alignment changes.
@@ -531,17 +531,18 @@ outlining comparison, owning builds, TAP acceptance and matched complete-saga
 results. This row does not show excess native backing allocations. The codec
 improvement does not close complete-saga performance acceptance.
 
-Latest postgres runtime control: [restart99](evidence/repair2-20261010/restart99/README.md)
+Latest postgres runtime control: [restart99](../../arc/zfb/000_flatbuffers_codec/plan.md#matched-server-uptime-result--restart99)
 retains the existing original/current workload and artifacts, restarting the owned
 server before every process. Large select median paired p50/p95/p99 differences
 are+0.15/+0.42/+0.28%; the earlier shared-uptime discrepancy did not reproduce.
 Both scopes remain recorded. Long saga baseline and broad performance acceptance
 remain open; no production rebuild or extra memory gate was required.
 
-[Consolidated performance evidence](evidence/repair2-20261010/report100/README.md)
+[Consolidated performance evidence](../../arc/zfb/000_flatbuffers_codec/plan.md#consolidated-performance-report-and-remaining-baseline-decision--report100)
 reports codec/store/saga latency, tracked requests, payload sizes, failures and
 remaining limits with reproducible input hashes. It does not claim completion.
 
-Approved corrected canonical long saga comparison: [corrected101](evidence/repair2-20261010/corrected101/README.md). Both stores improve saga latency; SQLite ordinary update tails remain reported separately.
+Approved corrected canonical long saga comparison: [corrected101](../../arc/zfb/000_flatbuffers_codec/plan.md#corrected-canonical-long-saga-comparison--corrected101-completed). Both stores improve saga latency; SQLite ordinary update tails remain reported separately.
 
-Current completion audit: [audit104](evidence/repair2-20261010/audit104/README.md). Remaining performance attribution: [residual103](evidence/repair2-20261010/residual103/README.md).
+The [archived requirement audit and residual analysis](../../arc/zfb/000_flatbuffers_codec/plan.md#current-requirement-audit-and-residual-analysis--audit104residual103)
+records audit104 and residual103.

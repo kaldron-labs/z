@@ -43,12 +43,12 @@ void saveFloat(uint8_t *ptr, double v)
 {
   uint64_t u;
   if (isnan(v))
-    u = UINT64_C(0x7ff8000000000000);
+    u = uint64_t(0x7ff8000000000000);
   else if (!v)
     u = 0;
   else
     u = ZuPun<double, uint64_t>(v).out;
-  u = (u>>63) ? ~u : (u ^ (UINT64_C(1)<<63));
+  u = (u>>63) ? ~u : (u ^ (uint64_t(1)<<63));
   saveUnsigned(ptr, u);
 }
 
@@ -62,7 +62,7 @@ bool loadFloat(ZuBSpan data, double &v)
 double loadFloat_(const uint8_t *ptr)
 {
   uint64_t u = loadUnsigned_<uint64_t>(ptr);
-  u = (u>>63) ? (u ^ (UINT64_C(1)<<63)) : ~u;
+  u = (u>>63) ? (u ^ (uint64_t(1)<<63)) : ~u;
   return ZuPun<uint64_t, double>(u).out;
 }
 

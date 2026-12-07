@@ -55,6 +55,22 @@ ZuPtr<const ZfCf::AnyNode> cf()
 }
 
 struct Watch {
+  Ztc::DB	*db = nullptr;
+  unsigned	dbAdds = 0;
+  unsigned	dbDels = 0;
+  unsigned	hostAdds = 0;
+  unsigned	hostDels = 0;
+  unsigned	tableAdds = 0;
+  unsigned	tableDels = 0;
+  unsigned	hostSeeds = 0;
+  unsigned	tableSeeds = 0;
+  bool		dbDataOK = false;
+  bool		dbDelKeyOK = false;
+  bool		hostDataOK = false;
+  bool		hostDelKeyOK = false;
+  bool		tableDataOK = false;
+  bool		tableDelKeyOK = false;
+
   void addDB(Ztc::DB *db_) {
     db = db_;
     ++dbAdds;
@@ -96,22 +112,6 @@ struct Watch {
     tableDelKeyOK = table->telKey().p<0>() == "self";
     ++tableDels;
   }
-
-  Ztc::DB	*db = nullptr;
-  unsigned	dbAdds = 0;
-  unsigned	dbDels = 0;
-  unsigned	hostAdds = 0;
-  unsigned	hostDels = 0;
-  unsigned	tableAdds = 0;
-  unsigned	tableDels = 0;
-  unsigned	hostSeeds = 0;
-  unsigned	tableSeeds = 0;
-  bool		dbDataOK = false;
-  bool		dbDelKeyOK = false;
-  bool		hostDataOK = false;
-  bool		hostDelKeyOK = false;
-  bool		tableDataOK = false;
-  bool		tableDelKeyOK = false;
 };
 
 ZmSemaphore *active_;

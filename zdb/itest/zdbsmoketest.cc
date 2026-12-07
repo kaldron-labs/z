@@ -7,6 +7,7 @@
 #include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 
+#include <zof/ZmBlock.hh>
 #include <zof/ZmTrap.hh>
 
 #include <zof/ZtcHash.hh>
@@ -42,8 +43,8 @@ ZmSemaphore done;
 
 void sigint()
 {
-  std::cerr << "SIGINT\n" << std::flush;
-  done.post();
+  // Cancellation must not satisfy a database operation's completion wait.
+  Zm::exit(1);
 }
 
 ZuPtr<const ZfCf::AnyNode> inlineCf(ZuCSpan s)
@@ -132,43 +133,42 @@ static void run()
     db->start();
     done.wait(); // ensure active
 
-    uint64_t id;
-
     // orders->writeCache(false);
 
-    orders->run(0, [&id]{
-      ZdbRowRef<Order> o = new ZdbRow<Order>{orders, 0};
-      orders->insert(o, [&id](ZdbRow<Order> *o) {
-	if (ZuUnlikely(!o)) return;
-	new (o->ptr())
-	  Order{"IBM", 0, "FIX0", "order0", 0, Side::Buy, {100}, {100}};
-	o->data().flags = ZfField(Order, flags)::deflt();
-	o->commit();
-	id = o->data().orderID;
-	ZiLOG(Info, "zdbsmoketest", ([id](auto &s) { s << "orderID=" << id; }));
-      });
-      o = new ZdbRow<Order>{orders, 0};
-      orders->insert(o, [](ZdbRow<Order> *o) {
-	if (ZuUnlikely(!o)) return;
-	new (o->ptr())
-	  Order{"IBM", 1, "FIX0", "order1", 2, Side::Buy, {100}, {100}};
-	o->commit();
-      });
-      o = new ZdbRow<Order>{orders, 0};
-      orders->insert(o, [](ZdbRow<Order> *o) {
-	if (ZuUnlikely(!o)) { done.post(); return; }
-	new (o->ptr())
-	  Order{"IBM", 2, "FIX0", "order2", 4, Side::Buy, {100}, {100}};
-	o->commit();
-	done.post();
+    auto id = ZmBlock<uint64_t>{}([](auto wake) {
+      orders->run(0, [wake = ZuMv(wake)]() mutable {
+	uint64_t id = 0;
+	ZdbRowRef<Order> o = new ZdbRow<Order>{orders, 0};
+	orders->insert(o, [&id](ZdbRow<Order> *o) {
+	  if (ZuUnlikely(!o)) return;
+	  new (o->ptr())
+	    Order{"IBM", 0, "FIX0", "order0", 0, Side::Buy, {100}, {100}};
+	  o->data().flags = ZfField(Order, flags)::deflt();
+	  o->commit();
+	  id = o->data().orderID;
+	  ZiLOG(Info, "zdbsmoketest", ([id](auto &s) { s << "orderID=" << id; }));
+	});
+	o = new ZdbRow<Order>{orders, 0};
+	orders->insert(o, [](ZdbRow<Order> *o) {
+	  if (ZuUnlikely(!o)) return;
+	  new (o->ptr())
+	    Order{"IBM", 1, "FIX0", "order1", 2, Side::Buy, {100}, {100}};
+	  o->commit();
+	});
+	o = new ZdbRow<Order>{orders, 0};
+	orders->insert(o, [](ZdbRow<Order> *o) {
+	  if (ZuUnlikely(!o)) return;
+	  new (o->ptr())
+	    Order{"IBM", 2, "FIX0", "order2", 4, Side::Buy, {100}, {100}};
+	  o->commit();
+	});
+	wake(id);
       });
     });
-    done.wait();
 
-    orders->run(0, [&id]{
-      static ZmSemaphore done_;
+    orders->run(0, [id] {
       orders->find<0>(0, ZuFwdTuple("IBM", id),
-	[&id](ZmRef<ZdbRow<Order>> o) {
+	[id](ZmRef<ZdbRow<Order>> o) {
 	  if (!o)
 	    ZiLOG(Info, "zdbsmoketest", ([id](auto &s) {
 	      s << "find(IBM, " << id << "): (null)";
@@ -225,10 +225,9 @@ static void run()
       s << "orders count=" << count;
     }));
 
-    orders->run(0, [&id]{
-      static ZmSemaphore done_;
+    orders->run(0, [id] {
       orders->find<0>(0, ZuFwdTuple("IBM", id),
-	[&id](ZmRef<ZdbRow<Order>> o) {
+	[id](ZmRef<ZdbRow<Order>> o) {
 	  if (!o)
 	    ZiLOG(Info, "zdbsmoketest", ([id](auto &s) {
 	      s << "find(IBM, " << id << "): (null)";

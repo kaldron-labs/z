@@ -124,18 +124,20 @@ DBCf::DBCf(const ZfCf::AnyNode *cf)
     throw ZfCf_EXCEPT(ZfCfError::required(cf, "tables"));
   if (!tables->has<ZfCf::AnyNode::Object>())
     throw ZfCf_EXCEPT(ZfCfError::badType(tables, "object"));
+  // Materialize one retained lookup node per configured table at startup.
   for (auto &field: tables->data<ZfCf::AnyNode::Object>())
-    tableCfs.addNode(
-      new TableCfs::Node{field.p<0>(), field.p<1>()});
+    tableCfs.addNode(new TableCfs::Node{ // @z{suppress: allocation_in_loop}
+      field.p<0>(), field.p<1>()});
 
   auto hosts = lookup[2] ? fields[lookup[2] - 1].p<1>().ptr() : nullptr;
   if (!hosts)
     throw ZfCf_EXCEPT(ZfCfError::required(cf, "hosts"));
   if (!hosts->has<ZfCf::AnyNode::Object>())
     throw ZfCf_EXCEPT(ZfCfError::badType(hosts, "object"));
+  // Materialize one retained lookup node per configured host at startup.
   for (auto &field: hosts->data<ZfCf::AnyNode::Object>())
-    hostCfs.addNode(
-      new HostCfs::Node{field.p<0>(), field.p<1>()});
+    hostCfs.addNode(new HostCfs::Node{ // @z{suppress: allocation_in_loop}
+      field.p<0>(), field.p<1>()});
 }
 
 DB::DB() { }
@@ -254,7 +256,9 @@ void DB::init(
       unsigned tblCount = m_tables.count_();
       auto i = m_cf.hostCfs.citer();
       while (auto node = i()) {
-	auto host = new Hosts::Node{this, &(node->data()), tblCount};
+	// The replication indexes retain independent state for each host.
+	auto host = new Hosts::Node{ // @z{suppress: allocation_in_loop}
+	  this, &(node->data()), tblCount};
 	if (host->standalone()) standalone = true;
 	m_hosts->addNode(host);
 	m_hostIndex.addNode(host);
@@ -280,11 +284,11 @@ ZmRef<AnyTable> DB::initTable_(
   ZuCSpan id, InitTableFn fn)
 {
   if (reservedTableID(id))
-    throw ZeEXCEPT(Error, "Zdb", ([id](auto &s) {
+    throw ZeEXCEPT(Error, "Zdb", ([id = ZeString{id}](auto &s) {
       s << "Zdb::initTable(\"" << id << "\") - reserved identifier";
     }));
   if (id.length() >= IDSize_)
-    throw ZeEXCEPT(Error, "Zdb", ([id](auto &s) {
+    throw ZeEXCEPT(Error, "Zdb", ([id = ZeString{id}](auto &s) {
       s << "Zdb::initTable(\"" << id << "\") - identifier too long (>"
 	<< IDSize_ << " bytes)"; }));
   ZmRef<AnyTable> table;
@@ -1194,7 +1198,7 @@ void Host::connect()
   m_mx->connect(
       ZiConnectFn{this, ZmFnPtr<&Host::connected>{}},
       ZiFailFn{this, ZmFnPtr<&Host::connectFailed>{}},
-      ZiIP{}, 0, config().ip, config().port, m_db->m_rxAllocator);
+      ZiIP{}, 0, config().ip, config().port, m_db->rxAllocator());
 }
 
 void Host::connectFailed(bool transient)
@@ -1243,7 +1247,7 @@ ZiConnection *DB::accepted(const ZiCxnInfo &ci)
   return new Cxn{this, nullptr, ci};
 }
 
-Zi::IOBufAllocator *Cxn_::rxAllocator() const { return m_db->m_frameAllocator; }
+Zi::IOBufAllocator *Cxn_::rxAllocator() const { return m_db->frameAllocator(); }
 
 Cxn_::Cxn_(DB *db, Host *host, const ZiCxnInfo &ci) :
   ZiConnection{db->mx(), ci},
@@ -1559,7 +1563,8 @@ void DB::repStart()
   m_recover = m_next->dbState();
   m_recoverEnd = m_self->dbState();
   if (auto cxn = m_next->cxn()) {
-    auto epoch = cxn->m_recoveryEpoch = ++m_recoveryEpoch;
+    auto epoch = ++m_recoveryEpoch;
+    cxn->recoveryEpoch(epoch);
     auto i = m_recover.citer();
     while (auto state = i()) {
       auto key = state->p<0>();
@@ -1612,7 +1617,7 @@ void AnyTable::recNext(
     auto cxn = m_db->recoveryCxn(epoch);
     if (!cxn) return;
     if (buf) cxn->send(ZuMv(buf));
-    if (++un == endUN) { --m_db->m_recovering; return; }
+    if (++un == endUN) { m_db->recShardDone(); return; }
     run(shard, [this, epoch, shard, un, endUN] {
       recSend(epoch, shard, un, endUN);
     });
@@ -1624,7 +1629,7 @@ Cxn *DB::recoveryCxn(uint64_t epoch) const
 {
   ZmAssert(invoked());
   auto cxn = m_next ? m_next->cxn() : nullptr;
-  return m_recovering && cxn && cxn->m_recoveryEpoch == epoch && cxn->up() ?
+  return m_recovering && cxn && cxn->recoveryEpoch() == epoch && cxn->up() ?
     cxn : nullptr;
 }
 
@@ -1709,7 +1714,7 @@ void Cxn_::send(ZmRef<IOBuf> buf)
 {
   ZmAssert(m_db->invoked());
   if (!buf || !up() || m_db->state() == HostState::Stopping) return;
-  Tx::send(new TxBuf{m_db->m_hbAllocator, ZuMv(buf)});
+  Tx::send(new TxBuf{m_db->hbAllocator(), ZuMv(buf)});
 }
 
 void Cxn_::sent(ZmRef<ZiIOBuf>, bool ok)
@@ -1934,7 +1939,7 @@ void Cxn_::hbSend()
   if (!up() || m_db->state() == HostState::Stopping) return;
 
   Host *self = m_db->self();
-  auto allocator = m_db->m_hbAllocator;
+  auto allocator = m_db->hbAllocator();
   auto buf = allocator->allocBuf(this, 0, info().mps);
   if (ZuUnlikely(!buf)) { close(); return; }
   constexpr uint64_t align = Zfb::Wire::Align;
@@ -2059,10 +2064,11 @@ AnyTable::AnyTable(
   m_bufCacheUN.length(n);
   ZuID cacheID = "Zdb.CacheUN."; cacheID << cf->id;
   ZuID bufCacheID = "Zdb.BufCacheUN."; bufCacheID << cf->id;
+  // Each shard owns an independent row cache and buffer cache.
   for (unsigned i = 0; i < n; i++) {
     m_nextUN[i] = 0;
-    m_cacheUN[i] = new CacheUN{cacheID};
-    m_bufCacheUN[i] = new BufCacheUN{bufCacheID};
+    m_cacheUN[i] = new CacheUN{cacheID}; // @z{suppress: allocation_in_loop}
+    m_bufCacheUN[i] = new BufCacheUN{bufCacheID}; // @z{suppress: allocation_in_loop}
   }
 }
 

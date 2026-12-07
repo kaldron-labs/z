@@ -343,7 +343,11 @@ static void policyReplication([[maybe_unused]] bool frag)
   if (!mxOK) return;
   ZmRef<Zdb_::IOBuf> a, b, c, ra, rb, rc;
   PolicyObserve sent, received, forwarded;
-  auto finish = [&]() {
+  auto finish = [
+    &leader, &follower, &terminal, &mx,
+    &received, &forwarded, &sent, &a, &b, &c, &ra, &rb, &rc,
+    &small, &other, &large, &rxSmall, &rxOther, &rxLarge,
+    &lastSmall, &lastOther, &lastLarge, &first, &second, &third]() {
     for (Zdb *db : {leader.ptr(), follower.ptr(), terminal.ptr()}) {
       ZuCheckRT(db->stop());
       auto nCxns = ZmBlock<unsigned>{}([db](auto done) {
@@ -479,7 +483,7 @@ static void recovery(unsigned mode)
     follower->failUpdate = mode == Mode::RetryFailure;
   }
   ZuCheck(mx.start());
-  ZmSemaphore firstUp, secondUp, paused, replicated, started;
+  ZmSemaphore firstUp, secondUp, paused, replicated;
   leader->up = &firstUp;
   follower->up = &secondUp;
   leader->paused = &paused;
@@ -490,18 +494,12 @@ static void recovery(unsigned mode)
     } else if (id == "saga_step" && ++writes == 3)
       replicated.post();
   });
-  bool firstOK = false, secondOK = false;
-  leader->start([&firstOK, &started](bool ok) {
-    firstOK = ok;
-    started.post();
-  });
-  follower->start([&secondOK, &started](bool ok) {
-    secondOK = ok;
-    started.post();
-  });
-  started.wait();
-  started.wait();
-  ZuCheck(firstOK && secondOK);
+  bool started = ZmBlock<bool>{}(2,
+    [leader = leader.ptr(), follower = follower.ptr()](unsigned i, auto wake) {
+      auto db = i ? follower : leader;
+      db->start([wake = ZuMv(wake)](bool ok) mutable { wake(ok); });
+    }, [](bool &all, bool ok) { all &= ok; });
+  ZuCheck(started);
   firstUp.wait();
   bool standby = ZmBlock<bool>{}([follower = follower.ptr()](auto wake) {
     follower->run([follower, wake = ZuMv(wake)]() mutable {

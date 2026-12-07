@@ -10,6 +10,7 @@
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZmHash.hh>
+#include <zof/ZmBlock.hh>
 #include <zof/ZmTrap.hh>
 
 #include <zof/ZtcHash.hh>
@@ -45,8 +46,8 @@ ZmSemaphore done;
 
 void sigint()
 {
-  std::cerr << "SIGINT\n" << std::flush;
-  done.post();
+  // Cancellation must not satisfy a database operation's completion wait.
+  Zm::exit(1);
 }
 
 ZuPtr<const ZfCf::AnyNode> inlineCf(ZuCSpan s)
@@ -114,11 +115,10 @@ static void run()
     mx = new ZiMultiplex{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
 
 
-    ZmAtomic<unsigned> ok = 0;
-
+    // Each fixture host starts its own DB and store.
     for (unsigned i = 0; i < 2; i++) {
-      store[i] = new zdbtest::Store();
-      db[i] = new Zdb();
+      store[i] = new zdbtest::Store(); // @z{suppress: allocation_in_loop}
+      db[i] = new Zdb(); // @z{suppress: allocation_in_loop}
 
       ZdbCf dbCf{cf};
 
@@ -138,51 +138,47 @@ static void run()
     }
 
     if (!mx->start()) throw ZeEXCEPT(Fatal, "zdbreptest2", "multiplexer start failed");
-    for (unsigned i = 0; i < 2; i++) {
-      db[i]->start([&ok](bool ok_) { if (ok_) ++ok; done.post(); });
-    }
-
-    for (unsigned i = 0; i < 2; i++) done.wait();
+    auto ok = ZmBlock<unsigned>{}(2, [](unsigned i, auto wake) {
+      db[i]->start([wake = ZuMv(wake)](bool started) mutable { wake(unsigned(started)); });
+    }, [](unsigned &count, unsigned started) { count += started; });
 
     if (ok >= 2) {
       ZmAssert(db[0]->active());
       ZmAssert(!db[1]->active());
-
-      uint64_t id;
 
       orders[0]->writeCache(true); // change to false to cause find() to fail
 
       store[0]->deferWork(true);
       store[0]->deferCallbacks(true);
 
-      orders[0]->run(0, [&id]{
-	ZdbRowRef<Order> o = new ZdbRow<Order>{orders[0], 0};
-	orders[0]->insert(o, [](ZdbRow<Order> *o) {
-	  if (ZuUnlikely(!o)) return;
-	  new (o->ptr())
-	    Order{"IBM", 0, "FIX0", "order0", 0, Side::Buy, {100}, {100}};
-	  o->commit();
+      auto id = ZmBlock<uint64_t>{}([](auto wake) {
+	orders[0]->run(0, [wake = ZuMv(wake)]() mutable {
+	  uint64_t id = 0;
+	  ZdbRowRef<Order> o = new ZdbRow<Order>{orders[0], 0};
+	  orders[0]->insert(o, [](ZdbRow<Order> *o) {
+	    if (ZuUnlikely(!o)) return;
+	    new (o->ptr())
+	      Order{"IBM", 0, "FIX0", "order0", 0, Side::Buy, {100}, {100}};
+	    o->commit();
+	  });
+	  o = new ZdbRow<Order>{orders[0], 0};
+	  orders[0]->insert(o, [&id](ZdbRow<Order> *o) {
+	    if (ZuUnlikely(!o)) return;
+	    new (o->ptr())
+	      Order{"IBM", 1, "FIX0", "order1", 2, Side::Buy, {100}, {100}};
+	    id = o->data().orderID;
+	    ZiLOG(Info, "zdbreptest2", ([id](auto &s) { s << "orderID=" << id; }));
+	    o->commit();
+	  });
+	  o = new ZdbRow<Order>{orders[0], 0};
+	  orders[0]->insert(o, [](ZdbRow<Order> *o) {
+	    if (ZuUnlikely(!o)) return;
+	    new (o->ptr())
+	      Order{"IBM", 2, "FIX0", "order2", 4, Side::Buy, {100}, {100}};
+	    o->commit();
+	  });
+	  wake(id);
 	});
-	o = new ZdbRow<Order>{orders[0], 0};
-	orders[0]->insert(o, [&id](ZdbRow<Order> *o) {
-	  if (ZuUnlikely(!o)) return;
-	  new (o->ptr())
-	    Order{"IBM", 1, "FIX0", "order1", 2, Side::Buy, {100}, {100}};
-	  id = o->data().orderID;
-	  ZiLOG(Info, "zdbreptest2", ([id](auto &s) { s << "orderID=" << id; }));
-	  o->commit();
-	});
-	o = new ZdbRow<Order>{orders[0], 0};
-	orders[0]->insert(o, [](ZdbRow<Order> *o) {
-	  if (ZuUnlikely(!o)) return;
-	  new (o->ptr())
-	    Order{"IBM", 2, "FIX0", "order2", 4, Side::Buy, {100}, {100}};
-	  o->commit();
-	  done.post(); // #1
-	});
-      });
-      ZmBlock<>{}([](auto wake) {
-	orders[0]->run(0, [wake = ZuMv(wake)]() mutable { wake(); });
       });
 
       orders[0]->selectKeys<2>(ZuFwdTuple("FIX0"), 1, [](auto max, unsigned) {
@@ -195,20 +191,18 @@ static void run()
 	  ZiLOG(Info, "zdbreptest2", ([max = ZuMv(max)](auto &s) {
 	    s << "#1 maximum(FIX0): EOR";
 	  }));
-	  done.post(); // #2
+	  done.post(); // first select completed
 	}
       });
 
       store[0]->performWork();
       store[0]->performCallbacks();
 
-      done.wait(); // #1
-      done.wait(); // #2
+      done.wait(); // first select completed
 
-      orders[0]->run(0, [&id]{
-	static ZmSemaphore done_;
+      orders[0]->run(0, [id] {
 	orders[0]->find<0>(0, ZuFwdTuple("IBM", id),
-	  [&id](ZmRef<ZdbRow<Order>> o) {
+	  [id](ZmRef<ZdbRow<Order>> o) {
 	    if (!o)
 	      ZiLOG(Info, "zdbreptest2", ([id](auto &s) {
 		s << "find(IBM, " << id << "): (null)";
@@ -255,10 +249,9 @@ static void run()
 
       done.wait(); // wait for db[1] to become active
 
-      orders[1]->run(0, [&id]{
-	static ZmSemaphore done_;
+      orders[1]->run(0, [id] {
 	orders[1]->find<0>(0, ZuFwdTuple("IBM", id),
-	  [&id](ZmRef<ZdbRow<Order>> o) {
+	  [id](ZmRef<ZdbRow<Order>> o) {
 	    if (!o)
 	      ZiLOG(Info, "zdbreptest2", ([id](auto &s) {
 		s << "find(IBM, " << id << "): (null)";

@@ -263,7 +263,7 @@ void Store::stop_1()
     m_connFD = -1;
   }
   StoreTbls::CIter iter{*m_storeTbls};
-  while (auto table = iter()) table->m_openState.reset();
+  while (auto table = iter()) table->connectionClosed();
 }
 
 void Store::wake()
@@ -839,8 +839,7 @@ void Store::open(
     }
     if (auto storeTbl =
         m_storeTbls->find(ZuTuple<bool, ZuCSpan>{internal, id})) {
-      auto phase = storeTbl->m_openState.phase();
-      if (phase != OpenState::Closed && phase != OpenState::Reopen) {
+      if (!storeTbl->canOpen()) {
 	openFn(OpenResult{ZeEXCEPT(Error, "ZdbPQ",
 	    ([id = ZuMv(id)](auto &s, const auto &) {
 	      s << "open(" << id << ") failed - already open";
@@ -1101,7 +1100,7 @@ StoreTbl::StoreTbl(
 	if (xKey->fields[j].descend())
 	  xKey->fields[j].flags |= XKeyField::IndexDesc;
     if (k > 0 && k < m)
-      ZiLOG(Warning, "ZdbPQ", ([id, i](auto &s) {
+      ZiLOG(Warning, "ZdbPQ", ([id = m_id, i](auto &s) {
 	s << id << " key " << i << " has mixed ascending/descending fields";
       }));
   }
@@ -2740,9 +2739,10 @@ void StoreTbl::write_rcvd(Work::Write &write, PGresult *res)
   if ((record.get<Msg::ZfField(Record, vn)>() < 0 || write.skipped) && !write.mrd) {
     // Preserve the stream position when no row carries this UN.
 
-    /* ZiLOG(Debug, "ZdbPQ", ([vn = record.get<Msg::ZfField(Record, vn)>(), mrd = write.mrd](auto &s) {
-      s << "VN=" << vn << " mrd=" << mrd;
-    })); */
+    /* ZiLOG(Debug, "ZdbPQ", (
+      [vn = record.get<Msg::ZfField(Record, vn)>(), mrd = write.mrd](auto &s) {
+	s << "VN=" << vn << " mrd=" << mrd;
+      })); */
 
     using namespace Work;
     m_store->enqueue(TblQuery{this,

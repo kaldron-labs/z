@@ -72,15 +72,17 @@ public:
     return n;
   }
 
-  void capture(Ztc::DBMgr::CaptureFn fn) const {
+  void capture(Ztc::DBMgr::CaptureFn fn /* @z{nr} */) const {
     ReadGuard guard(m_watchLock);
     unsigned count = m_map.count_();
     auto captures = ZmScratch(
       Ztc::DBTelemetry, count, Captures::VHeap);
-    auto i = m_map.citer();
-    while (auto db = i.key()) {
-      auto data = new (captures.push()) Ztc::DBTelemetry;
-      db->telemetry(*data);
+    {
+      auto i = m_map.citer();
+      while (auto db = i.key()) {
+	auto data = new (captures.push()) Ztc::DBTelemetry;
+	db->telemetry(*data);
+      }
     }
     guard.unlock();
     fn(captures.cspan());

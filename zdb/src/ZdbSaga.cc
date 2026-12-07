@@ -920,8 +920,10 @@ void SagaDB::sagaLoadSteps(ZmRef<SagaScan> context)
       return;
     }
     saga->stepShard(row.step, row.shard);
+    // Rebuild one retained reservation node per persisted step before replay.
     ZmRef<SagaRec> rec =
-      new SagaRec{saga, table_, row.un, row.step, row.shard, phase->op};
+      new SagaRec{ // @z{suppress: allocation_in_loop}
+	saga, table_, row.un, row.step, row.shard, phase->op};
     m_sagaStepHash->addNode(rec.ptr());
     if (row.un != nullUN())
       m_sagaUNHash->addNode(static_cast<SagaUNHash::Node *>(rec.ptr()));

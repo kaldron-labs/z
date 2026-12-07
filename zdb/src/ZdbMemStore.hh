@@ -112,7 +112,7 @@ struct Value : public Value_ {
   ZuDerive_(Value, Value_)
 
   template <unsigned I, typename S,
-    typename = ZuIfT<
+    ZuIfT<
       (I == Value_::Index<void>{}) ||
       (I == Value_::Index<String>{}) ||
       (I == Value_::Index<Bytes>{}) ||
@@ -136,7 +136,7 @@ struct Value : public Value_ {
 	I == Value_::Index<FloatVec>{}) ||
       (I == Value_::Index<FixedVec>{} || I == Value_::Index<DecimalVec>{} ||
 	I == Value_::Index<TimeVec>{}) ||
-      (I == Value_::Index<DateTimeVec>{})>>
+      (I == Value_::Index<DateTimeVec>{}), int> = 0>
   void
   print_(S &s) const {
     if constexpr (I == Value_::Index<void>{}) {
@@ -473,7 +473,8 @@ void loadAt(
       }
     }
     if constexpr (W::Kind == Zfb::ValueKind::Scalar) {
-      new (ptr) T((p ? Zfb::read<typename W::WireType>(p) : R::deflt<typename W::WireType>(field)));
+      using Wire = typename W::WireType;
+      new (ptr) T((p ? Zfb::read<Wire>(p) : R::deflt<Wire>(field)));
     } else if constexpr (W::Kind == Zfb::ValueKind::Union) {
       new (ptr) T(W::fromWire(Zfb::UnionView<typename W::Native>{
 	tag, p ? Zfb::follow(p) : nullptr}));
@@ -514,8 +515,9 @@ Offset saveOffset(B &fbb, const XField &field, const A &value) {
       return Zfb::save<ZuFacet::FB, ZfFieldFilter::All>(
 	fbb, value.template p<I>()).offset;
     else if constexpr (Zfb::IsOffset<W>) {
+      constexpr auto valueAlign = Zfb::valueAlign<W>();
       return Zfb::saveValue<W, ZuFacet::FB, ZfFieldFilter::All>(
-	fbb, value.template p<I>(), (align > Zfb::valueAlign<W>() ? align : Zfb::valueAlign<W>()));
+	fbb, value.template p<I>(), align > valueAlign ? align : valueAlign);
     }
   }
   return 0;
@@ -540,7 +542,8 @@ void saveValue(B &fbb, Zfb::TableState &table, Offset offset,
 	  Zfb::save(p, W::toWire(value.template p<I>()));
 	});
     } else if constexpr (W::Kind == Zfb::ValueKind::Union)
-      R::saveUnion(fbb, table, field, Zfb::As<typename W::Native>::tag(value.template p<I>()), offset);
+      R::saveUnion(fbb, table, field,
+	Zfb::As<typename W::Native>::tag(value.template p<I>()), offset);
     else
       R::saveOffset(fbb, table, field, offset);
   }

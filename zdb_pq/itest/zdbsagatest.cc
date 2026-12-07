@@ -319,7 +319,8 @@ static void exercise(unsigned mode)
   auto cf = config();
   auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
   ZuPtr<ZiMultiplex> previousMx;
-  ZuPtr<ZiMultiplex> mx = new ZiMultiplex{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
+  ZuPtr<ZiMultiplex> mx = new ZiMultiplex{
+    ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
   ZmRef<DB> db = new DB{};
   db->init(ZdbCf{cf}, mx, {});
   auto orders = db->initTable<zdbtest::Order>("pq_saga_order");
@@ -379,16 +380,15 @@ static void exercise(unsigned mode)
       if (mode == Mode::Crash) {
 	// A backend SELECT establishes this exact durable cut. Do not call
 	// stop/final or run destructors: all DB state is lost with the process.
-	bool durable = false;
-	ZmBlock<>{}([table = orders.ptr(), &durable](auto wake) {
+	bool durable = ZmBlock<bool>{}([table = orders.ptr()](auto wake) {
 	  table->selectRows<0>({}, 1,
-	    [&durable, wake = ZuMv(wake)](auto result, unsigned) mutable {
+	    [durable = false, wake = ZuMv(wake)](auto result, unsigned) mutable {
 	      using Tuple = ZdbTable<zdbtest::Order>::Tuple;
 	      if (result.template is<Tuple>()) {
 		auto &row = result.template p<Tuple>();
 		durable = row.template p<1>() == 1 &&
 		  row.template p<7>().length() == 1 && row.template p<7>()[0] == 7;
-	      } else wake();
+	      } else wake(durable);
 	    });
 	});
 	_Exit(admitted && durable && contextPtr->runs == 3 &&
@@ -507,8 +507,9 @@ static void batches(
     }));
     ZtArray<uint64_t> ids;
     for (unsigned i = 0; i < count; ++i) ids.push(100 + i);
-    ZmRef<ZdbAnySaga> saga =
-      new zdbtest::BatchSaga{ZuMv(ids), fail ? count + 1 : UINT32_MAX};
+    // Each crash or recovery cut starts with a fresh saga.
+    ZmRef<ZdbAnySaga> saga = new zdbtest::BatchSaga{ // @z{suppress: allocation_in_loop}
+      ZuMv(ids), fail ? count + 1 : UINT32_MAX};
     ZuCheckRT(saga->nSteps() == 2 * count + 1);
     ZmSemaphore submitted, done, paused;
     bool admitted = false, outcome = true;
@@ -666,7 +667,8 @@ static void namespaces(bool maxID)
   auto cf = config();
   auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
   ZuPtr<ZiMultiplex> previousMx;
-  ZuPtr<ZiMultiplex> mx = new ZiMultiplex{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
+  ZuPtr<ZiMultiplex> mx = new ZiMultiplex{
+    ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
   ZmRef<Zdb> db = new Zdb{};
   db->init(ZdbCf{cf}, mx, {});
   auto orders = db->initTable<zdbtest::Order>("pq_saga_order");
@@ -727,7 +729,8 @@ static void namespaces(bool maxID)
 	  ZuCheckRT(mx->stop());
 	  db->final();
 	  previousMx = ZuMv(mx);
-	  mx = new ZiMultiplex{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
+	  mx = new ZiMultiplex{ // @z{suppress: allocation_in_loop}
+	    ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
 	  db->init(ZdbCf{cf}, mx, {});
 	  orders = db->initTable<zdbtest::Order>("pq_saga_order");
 	  ZuCheckRT(mx->start());

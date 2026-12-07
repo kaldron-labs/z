@@ -1436,8 +1436,10 @@ static void recoveryQueue(bool read = false)
       auto table = static_cast<ZdbTable<Zdb_::SagaStep> *>(db->table("saga_step").ptr());
       orders->run(0, [table, orders, wake = ZuMv(wake)]() mutable {
 	bool ok = true;
+	// Seed one retained order per recovery intent.
 	for (unsigned i = 0; i < 2; ++i) {
-	  ZdbRowRef<zdbtest::Order> row = new ZdbRow<zdbtest::Order>{orders, 0};
+	  ZdbRowRef<zdbtest::Order> row =
+	    new ZdbRow<zdbtest::Order>{orders, 0}; // @z{suppress: allocation_in_loop}
 	  orders->insert(row, [i, &ok](ZdbRow<zdbtest::Order> *row) {
 	    if (!row) { ok = false; return; }
 	    new (row->ptr()) zdbtest::Order{
@@ -2705,7 +2707,7 @@ static void abandonRollback()
   store = {};
 }
 
-#include "../bench/ZdbRepairBench.hh"
+#include "../bench/zdbrepairbench.hh"
 
 int main(int argc, char **argv)
 {

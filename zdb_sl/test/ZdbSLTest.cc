@@ -57,13 +57,13 @@ static void integers()
 {
   ZuTestScope(integers);
   uint8_t data[16];
-  ZdbSL::saveU64(data, UINT64_C(0x0123456789abcdef));
+  ZdbSL::saveU64(data, uint64_t(0x0123456789abcdef));
   static const uint8_t expected[] = {
     0x01, 0x23, 0x45, 0x67, 0x89, 0xab, 0xcd, 0xef};
   ZuCHECK(!memcmp(data, expected, sizeof(expected)), "U64 golden bytes");
   uint64_t u64 = 0;
   ZuCHECK(ZdbSL::loadU64({data, 8}, u64) &&
-      u64 == UINT64_C(0x0123456789abcdef), "U64 round trip");
+      u64 == uint64_t(0x0123456789abcdef), "U64 round trip");
   ZdbSL::saveS128(data, -1);
   ZuCHECK(data[0] == 0x7f && data[15] == 0xff, "S128 sign bias");
   int128_t s128 = 0;

@@ -194,6 +194,8 @@ private:
   DB *db() const { return m_db; }
   void host(Host *host) { m_host = host; }
   Host *host() const { return m_host; }
+  uint64_t recoveryEpoch() const { return m_recoveryEpoch; }
+  void recoveryEpoch(uint64_t epoch) { m_recoveryEpoch = epoch; }
 
   void connected(ZiRxContext &);
   void disconnected(bool);
@@ -939,13 +941,13 @@ friend inline ZuStringT<"Zdb.Select"> ZmHeapID(Select *);
 
 // backing data store find() context
 struct Find : public ZmPolymorph {
+  AnyTable	*table;
+  Shard		shard;
+
   Find(AnyTable *table_, Shard shard_) : table{table_}, shard{shard_} { }
 
   virtual void found(ZmRef<AnyRow>) = 0;
   virtual void printKey(ZuVStream &) const = 0;
-
-  AnyTable	*table;
-  Shard		shard;
 };
 template <typename T, typename Key> struct Find__ {
   using Fn = ZmFn<void(ZmRef<Row<T>>), ZmFnHeapID<"Zdb.Find.Fn">>;
@@ -1312,7 +1314,7 @@ public:
   // - caller ensures supplied data is consistent with an existing durable row
   // - insert lambda(ZdbRow<T> *)
   template <typename L>
-  void insert(ZmRef<Row> row, L &&l) {
+  void insert(ZmRef<Row> row, L &&l /* @z{nr} */) {
     auto shard = row->shard();
 
     ZmAssert(invoked(shard));
@@ -1322,7 +1324,7 @@ public:
   // create new row at an intended UN
   // - lambda(OpResult::T, ZdbRow<T> *, UN)
   template <typename L>
-  void insert(UN un, ZmRef<Row> row, L &&l) {
+  void insert(UN un, ZmRef<Row> row, L &&l /* @z{nr} */) {
     auto shard = row->shard();
 
     ZiAssert(invoked(shard), "Zdb", (shard),
@@ -1349,7 +1351,7 @@ public:
 
   // update row
   template <typename KeyIDs_ = ZuSeq<>, typename L>
-  void update(ZmRef<Row> row, L &&l) {
+  void update(ZmRef<Row> row, L &&l /* @z{nr} */) {
     auto shard = row->shard();
 
     ZmAssert(invoked(shard));
@@ -1359,7 +1361,7 @@ public:
   // update row at an intended UN
   // - lambda(OpResult::T, ZdbRow<T> *, UN)
   template <typename KeyIDs_ = ZuSeq<>, typename L>
-  void update(ZmRef<Row> row, UN un, L &&l) {
+  void update(ZmRef<Row> row, UN un, L &&l /* @z{nr} */) {
     auto shard = row->shard();
 
     ZiAssert(invoked(shard), "Zdb", (shard),
@@ -1424,7 +1426,7 @@ public:
 
   // delete record
   template <typename L>
-  void del(ZmRef<Row> row, L &&l) {
+  void del(ZmRef<Row> row, L &&l /* @z{nr} */) {
     auto shard = row->shard();
 
     ZmAssert(invoked(shard));
@@ -1434,7 +1436,7 @@ public:
   // delete record at an intended UN
   // - lambda(OpResult::T, ZdbRow<T> *, UN)
   template <typename L>
-  void del(ZmRef<Row> row, UN un, L &&l) {
+  void del(ZmRef<Row> row, UN un, L &&l /* @z{nr} */) {
     auto shard = row->shard();
 
     ZiAssert(invoked(shard), "Zdb", (shard),
@@ -1497,7 +1499,7 @@ public:
 
 private:
   template <typename L>
-  bool insert_(UN un, Row *row, L &l) {
+  bool insert_(UN un, Row *row, L &l /* @z{nr} */) {
     if (!row->insert_(un)) return false;
     try {
       l(row);
@@ -1507,7 +1509,7 @@ private:
   }
 
   template <typename KeyIDs_, typename L>
-  bool update_(UN un, Row *row, L &l) {
+  bool update_(UN un, Row *row, L &l /* @z{nr} */) {
     if (!update_(row, un)) return false;
     // keep stale buffers alive until commit or rollback is complete
     auto bufs = ZmScratch(ZmRef<RepBuf<T>>, KeyIDs::N);	// undo buffer
@@ -1538,7 +1540,7 @@ private:
   }
 
   template <typename L>
-  bool del_(UN un, Row *row, L &l) {
+  bool del_(UN un, Row *row, L &l /* @z{nr} */) {
     if (!del_(row, un)) return false;
     // all row keys are being invalidated, need to:
     // - evict from cache
@@ -2101,7 +2103,7 @@ private:
 
   template <typename L> void all_(L &&l /* @z{nr} */) const {
     auto i = m_tables.citer();
-    while (auto table = i.val()) ZuFwd<L>(l)(table);
+    while (auto table = i.val()) l(table);
   }
 
   // debug printing
@@ -2214,6 +2216,7 @@ private:
   void repStart();
   void repStop();
   Cxn *recoveryCxn(uint64_t epoch) const;
+  void recShardDone() { --m_recovering; }
 
   bool replicate(ZmRef<IOBuf> buf);
 
@@ -2235,6 +2238,9 @@ private:
 
   // data store
   bool repStore() const { return m_repStore; }
+  auto rxAllocator() const { return m_rxAllocator; }
+  auto frameAllocator() const { return m_frameAllocator; }
+  auto hbAllocator() const { return m_hbAllocator; }
 
   DBCf			m_cf;
   ZiMultiplex		*m_mx = nullptr;
@@ -2708,7 +2714,7 @@ class ZdbAPI SagaDB : public DB {
 public:
   void sagas(SagaDefs);
   template <typename Submit, typename Complete,
-    typename = ZuIfT<SagaCallbackValid<Submit>{} && SagaCallbackValid<Complete>{}>>
+    ZuIfT<SagaCallbackValid<Submit>{} && SagaCallbackValid<Complete>{}, int> = 0>
   bool saga(Shard shard, SagaID id, ZmRef<AnySaga> saga,
       Submit &&submit, Complete &&complete, ZuTime deadline = {}) {
     return saga_(shard, id, ZuMv(saga),

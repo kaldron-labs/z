@@ -4,8 +4,8 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef zdbtest_HH
-#define zdbtest_HH
+#ifndef ZdbTest_HH
+#define ZdbTest_HH
 
 #include <zof/ZuLib.hh>
 #include <zof/ZuArray.hh>
@@ -65,4 +65,4 @@ ZuAssert((ZuIsSame<Zdb_::Cache<Order>::Node, OrderTable_Row>{}));
 
 }
 
-#endif /* zdbtest_HH */
+#endif /* ZdbTest_HH */

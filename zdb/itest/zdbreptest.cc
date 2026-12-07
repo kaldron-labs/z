@@ -42,8 +42,8 @@ ZmSemaphore done;
 
 void sigint()
 {
-  std::cerr << "SIGINT\n" << std::flush;
-  done.post();
+  // Cancellation must not satisfy a database operation's completion wait.
+  Zm::exit(1);
 }
 
 ZuPtr<const ZfCf::AnyNode> inlineCf(ZuCSpan s)
@@ -111,11 +111,10 @@ static void run()
     mx = new ZiMultiplex{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
 
 
-    ZmAtomic<unsigned> ok = 0;
-
+    // Each fixture host starts its own DB and store.
     for (unsigned i = 0; i < 2; i++) {
-      store[i] = new zdbtest::Store();
-      db[i] = new Zdb();
+      store[i] = new zdbtest::Store(); // @z{suppress: allocation_in_loop}
+      db[i] = new Zdb(); // @z{suppress: allocation_in_loop}
 
       ZdbCf dbCf{cf};
 
@@ -135,54 +134,52 @@ static void run()
     }
 
     if (!mx->start()) throw ZeEXCEPT(Fatal, "zdbreptest", "multiplexer start failed");
-    for (unsigned i = 0; i < 2; i++) {
-      db[i]->start([&ok](bool ok_) { if (ok_) ++ok; done.post(); });
-    }
-
-    for (unsigned i = 0; i < 2; i++) done.wait();
+    auto ok = ZmBlock<unsigned>{}(2, [](unsigned i, auto wake) {
+      db[i]->start([wake = ZuMv(wake)](bool started) mutable { wake(unsigned(started)); });
+    }, [](unsigned &count, unsigned started) { count += started; });
 
     if (ok >= 2) {
       ZmAssert(db[0]->active());
       ZmAssert(!db[1]->active());
 
-      uint64_t id;
-
-      orders[0]->run(0, [&id]{
-	ZdbRowRef<Order> o = new ZdbRow<Order>{orders[0], 0};
-	orders[0]->insert(o, [&id](ZdbRow<Order> *o) {
-	  if (ZuUnlikely(!o)) return;
-	  new (o->ptr())
-	    Order{"IBM", 0, "FIX0", "order0", 0, Side::Buy, {100}, {100}};
-	  ZmRef<ZdbBuf> buf = o->commit();
-	  ZiLOG(Info, "zdbreptest",
-	    ([buf](auto &s) {
-	      s << "inserted JSON: ";
-	      ZfJSON::save<ZuFacet::JSON, ZfFieldFilter::All>(s, buf->fbo_<Order>());
-	    }));
-	  id = o->data().orderID;
-	  ZiLOG(Info, "zdbreptest", ([id](auto &s) { s << "orderID=" << id; }));
-	});
-	o = new ZdbRow<Order>{orders[0], 0};
-	orders[0]->insert(o, [](ZdbRow<Order> *o) {
-	  if (ZuUnlikely(!o)) return;
-	  new (o->ptr())
-	    Order{"IBM", 1, "FIX0", "order1", 2, Side::Buy, {100}, {100}};
-	  o->commit();
-	});
-	o = new ZdbRow<Order>{orders[0], 0};
-	orders[0]->insert(o, [](ZdbRow<Order> *o) {
-	  if (ZuUnlikely(!o)) { done.post(); return; }
-	  new (o->ptr())
-	    Order{"IBM", 2, "FIX0", "order2", 4, Side::Buy, {100}, {100}};
-	  o->commit();
-	  done.post();
+      auto id = ZmBlock<uint64_t>{}([](auto wake) {
+	orders[0]->run(0, [wake = ZuMv(wake)]() mutable {
+	  uint64_t id = 0;
+	  ZdbRowRef<Order> o = new ZdbRow<Order>{orders[0], 0};
+	  orders[0]->insert(o, [&id](ZdbRow<Order> *o) {
+	    if (ZuUnlikely(!o)) return;
+	    new (o->ptr())
+	      Order{"IBM", 0, "FIX0", "order0", 0, Side::Buy, {100}, {100}};
+	    ZmRef<ZdbBuf> buf = o->commit();
+	    ZiLOG(Info, "zdbreptest",
+	      ([buf](auto &s) {
+	        s << "inserted JSON: ";
+	        ZfJSON::save<ZuFacet::JSON, ZfFieldFilter::All>(s, buf->fbo_<Order>());
+	      }));
+	    id = o->data().orderID;
+	    ZiLOG(Info, "zdbreptest", ([id](auto &s) { s << "orderID=" << id; }));
+	  });
+	  o = new ZdbRow<Order>{orders[0], 0};
+	  orders[0]->insert(o, [](ZdbRow<Order> *o) {
+	    if (ZuUnlikely(!o)) return;
+	    new (o->ptr())
+	      Order{"IBM", 1, "FIX0", "order1", 2, Side::Buy, {100}, {100}};
+	    o->commit();
+	  });
+	  o = new ZdbRow<Order>{orders[0], 0};
+	  orders[0]->insert(o, [](ZdbRow<Order> *o) {
+	    if (ZuUnlikely(!o)) return;
+	    new (o->ptr())
+	      Order{"IBM", 2, "FIX0", "order2", 4, Side::Buy, {100}, {100}};
+	    o->commit();
+	  });
+	  wake(id);
 	});
       });
-      done.wait();
 
-      orders[0]->run(0, [&id]{
+      orders[0]->run(0, [id] {
 	orders[0]->find<0>(0, ZuFwdTuple("IBM", id),
-	  [&id](ZmRef<ZdbRow<Order>> o) {
+	  [id](ZmRef<ZdbRow<Order>> o) {
 	    if (!o)
 	      ZiLOG(Info, "zdbreptest", ([id](auto &s) {
 		s << "find(IBM, " << id << "): (null)";

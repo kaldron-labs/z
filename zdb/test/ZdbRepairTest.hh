@@ -287,7 +287,8 @@ inline void repairSize(Zdb_::Store *store)
   Builder key{Zdb_::localBufAllocator<T>()->allocBuf(), Zfb::BufferAlign<Key>::N};
   key.finish(Zfb::save(key, ZuStructKey<1>(row)));
   ZmRef<IOBuf> keyBuf = key.buf();
-  oversize(Zfb::TableView{Zfb::root(keyBuf->cspan())}, Zfb::As<Key>::template Handler<Key>::id<Field>());
+  oversize(Zfb::TableView{Zfb::root(keyBuf->cspan())},
+    Zfb::As<Key>::template Handler<Key>::id<Field>());
   unsigned counts = 0, selects = 0, finds = 0, writes = 0;
   auto count = repairCall<CountResult>(counts, [table, keyBuf](auto done) {
     table->count(1, keyBuf, ZuMv(done));

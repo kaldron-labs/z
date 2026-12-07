@@ -112,14 +112,13 @@ static void invalidRecovery(bool overflow)
   db->sagas({definition});
   ZuCheckRT(mx.start());
   ZuCheckRT(db->start());
-  unsigned completed = 0;
   auto invalid = zdbtest::repeatLiveSaga(1, UINT64_MAX);
-  bool admitted = ZmBlock<bool>{}([db, invalid, &completed](auto wake) {
+  bool admitted = ZmBlock<bool>{}([db, invalid, context = context.ptr()](auto wake) {
     db->saga(0, 1, invalid,
       [wake = ZuMv(wake)](bool ok) mutable { wake(ok); },
-      [&completed](bool) { ++completed; });
+      [context](bool) { ++context->completed; });
   });
-  ZuCheckRT(!admitted && !completed && !context->runs);
+  ZuCheckRT(!admitted);
   Zdb_::SagaPayload data;
   ZuCheckRT(invalid->save(data) == Zfb::Error::OK);
   if (!overflow) data.length(0);
@@ -144,6 +143,7 @@ static void invalidRecovery(bool overflow)
   });
   ZuCheckRT(stored);
   ZuCheckRT(db->stop());
+  ZuCheckRT(!context->completed && !context->runs);
   orders = {};
   context->orders = nullptr;
   ZuCheckRT(mx.stop());

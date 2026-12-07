@@ -11,13 +11,15 @@
 #include <zof/ZmThread.hh>
 #include <zof/ZiMultiplex.hh>
 #include <zof/ZtScratch.hh>
+#include <zof/ZtString.hh>
 #include <zof/ZfbReflect.hh>
 #include <zof/ZdbPQ.hh>
 
 static auto localBufAllocator()
 {
   static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize, ZiIOBuf_Align,
+  static auto allocator = mx.allocator<
+    Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize, ZiIOBuf_Align,
     ZuStringT<"Zdb.PQTest">, ZiIOBuf_DefltVHMaxSize>();
   return allocator;
 }
@@ -138,6 +140,11 @@ static void floatWire()
       log_("Float32 scalar widens including omitted default"));
     ZuCheckRT(values[1].p<ZdbPQ::FloatVec>().v.length() == ZdbPQ::vecSize(3, 8),
       log_("Float32 vector uses double-width postgres encoding"));
+    ZtString<> printed;
+    printed << values[2];
+    ZuCheckRT(printed == "[\"\",\"short\","
+      "\"a CStringVec element longer than builtin string storage\"]",
+      log_("PostgreSQL vector diagnostics print every element"));
     ZdbPQ::Builder output{localBufAllocator()->allocBuf()};
     output.finish(ZdbPQ::saveTuple(output, fields, fields, 2, values));
     auto dest = output.buf();

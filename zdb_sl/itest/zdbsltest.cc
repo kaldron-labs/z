@@ -90,8 +90,8 @@ ZmSemaphore done;
 
 void sigint()
 {
-  std::cerr << "SIGINT\n" << std::flush;
-  done.post();
+  // Cancellation must not satisfy a database operation's completion wait.
+  Zm::exit(1);
 }
 
 ZuPtr<const ZfCf::AnyNode> inlineCf(
@@ -168,7 +168,7 @@ static void cursors()
 static void nonUnique()
 {
   ZuTestScopeRT(nonUnique);
-  for (uint64_t id: {UINT64_C(900001), UINT64_C(900002)}) {
+  for (uint64_t id: {uint64_t(900001), uint64_t(900002)}) {
     orders->run(0, [id]() {
       orders->findDel<0>(0, ZuFwdTuple("DUPSK", id),
 	[](ZmRef<ZdbRow<Order>> row) {
@@ -178,7 +178,7 @@ static void nonUnique()
     });
     done.wait();
   }
-  for (uint64_t id: {UINT64_C(900001), UINT64_C(900002)}) {
+  for (uint64_t id: {uint64_t(900001), uint64_t(900002)}) {
     bool committed = false;
     orders->run(0, [id, &committed]() {
       ZdbRowRef<Order> row = new ZdbRow<Order>{orders, 0};
@@ -210,7 +210,7 @@ static void nonUnique()
   ZuCheckRT(updated, log_("update one duplicate secondary-key match"));
 
   unsigned updatedRows = 0;
-  for (uint64_t id: {UINT64_C(900001), UINT64_C(900002)}) {
+  for (uint64_t id: {uint64_t(900001), uint64_t(900002)}) {
     orders->run(0, [id, &updatedRows]() {
       orders->find<0>(0, ZuFwdTuple("DUPSK", id),
 	[&updatedRows](ZmRef<ZdbRow<Order>> row) {
@@ -234,7 +234,7 @@ static void nonUnique()
   ZuCheckRT(removed, log_("delete one duplicate secondary-key match"));
 
   unsigned remaining = 0;
-  for (uint64_t id: {UINT64_C(900001), UINT64_C(900002)}) {
+  for (uint64_t id: {uint64_t(900001), uint64_t(900002)}) {
     orders->run(0, [id, &remaining]() {
       orders->find<0>(0, ZuFwdTuple("DUPSK", id),
 	[&remaining](ZmRef<ZdbRow<Order>> row) {
@@ -584,7 +584,7 @@ int main(int argc_, char **argv)
     ZuTestCall((zdbtest::repairBindings<true>), db->store());
 
     payments->run(1, [] {
-      payments->find<0>(1, ZuFwdTuple("MISSING", UINT64_C(0)),
+      payments->find<0>(1, ZuFwdTuple("MISSING", uint64_t(0)),
 	[](ZmRef<ZdbRow<Order>>) { done.post(); });
     });
     done.wait();
@@ -647,22 +647,25 @@ int main(int argc_, char **argv)
     else
       id = 0;
 
-    orders->run(0, [&id, &seqNo]{
+    orders->run(0, [&id, &seqNo] {
       ZdbRowRef<Order> o = new ZdbRow<Order>{orders, 0};
-      orders->insert(o, [&id, &seqNo](ZdbRow<Order> *o) {
-	if (ZuUnlikely(!o)) { done.post(); return; }
+      bool inserted = false;
+      orders->insert(o, [&id, &seqNo, &inserted](ZdbRow<Order> *o) {
+	if (ZuUnlikely(!o)) return;
 	ZuCArray<32> clOrdID;
 	clOrdID << "order" << id;
 	new (o->ptr())
 	  Order{"IBM", id, "FIX0", clOrdID, seqNo, Side::Buy, {100}, {100}};
 	o->data().flags.set(42);
-	o->commit();
+	inserted = bool(o->commit());
+	if (!inserted) return;
 	id = o->data().orderID;
 	seqNo = o->data().seqNo;
 	ZiLOG(Info, "zdbsltest", ([id, seqNo](auto &s) {
 	  s << "orderID=" << id << " seqNo=" << seqNo;
 	}));
       });
+      if (!inserted) { done.post(); return; }
       // Repeating an insert must not fail the DB or add a durable row.
       ZdbRowRef<Order> duplicate = new ZdbRow<Order>{orders, 0};
       orders->insert(duplicate, [o](ZdbRow<Order> *row) {
@@ -675,9 +678,9 @@ int main(int argc_, char **argv)
     });
     done.wait();
 
-    orders->run(0, [&id]{
+    orders->run(0, [id] {
       orders->find<0>(0, ZuFwdTuple("IBM", id),
-	[&id](ZmRef<ZdbRow<Order>> o) {
+	[id](ZmRef<ZdbRow<Order>> o) {
 	  if (!o)
 	    ZiLOG(Info, "zdbsltest", ([id](auto &s) {
 	      s << "find(IBM, " << id << "): (null)";
@@ -738,6 +741,7 @@ int main(int argc_, char **argv)
 	      ZiLOG(Info, "zdbsltest", ([id](auto &s) {
 		s << "findDel(IBM, " << id << "): (null)";
 	      }));
+	      done.post();
 	      return;
 	    }
 	    ZiLOG(Info, "zdbsltest", ([id, o](auto &s) {

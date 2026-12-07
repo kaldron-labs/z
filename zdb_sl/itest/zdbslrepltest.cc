@@ -137,7 +137,7 @@ int main()
   followerUp.wait();
   bool replicated = ZmBlock<bool>{}([orders = followerOrders.ptr()](auto wake) {
     orders->run(0, [orders, wake = ZuMv(wake)]() mutable {
-      orders->find<0>(0, ZuFwdTuple("REPL", UINT64_C(1)),
+      orders->find<0>(0, ZuFwdTuple("REPL", uint64_t(1)),
 	[wake = ZuMv(wake)](ZdbRowRef<zdbtest::Order> row) mutable {
 	  wake(row && row->data().clOrdID == "sqlite");
 	});

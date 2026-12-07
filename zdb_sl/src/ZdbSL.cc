@@ -241,8 +241,9 @@ static unsigned resolveType(const ZfVField *field, R::FieldView fbField)
     case R::BaseType::Vector:
       switch (R::type(fbField).get<R::ZfField(Type, element)>()) {
 	case R::BaseType::String:
-          if (code == ZfFieldTC::CStringVec || code == ZfFieldTC::StringVec) return Type::StringVec;
-          break;
+	  if (code == ZfFieldTC::CStringVec || code == ZfFieldTC::StringVec)
+	    return Type::StringVec;
+	  break;
 	case R::BaseType::Byte:
           if (code == ZfFieldTC::Int8Vec) return Type::Int8Vec;
           break;
@@ -1763,7 +1764,9 @@ static SavedOffset saveOffset(
 	      loadUnsigned_<uint64_t>(data.data() + i * sizeof(uint64_t)));
 	});
       auto table = fbb.startTable();
-      Zfb::As<Zfb::Values::Bitmap>::template Handler<Zfb::Values::Bitmap>::template fieldOffset<Zfb::Values::ZfField(Bitmap, data)>(fbb, table, words);
+      using Bitmap = Zfb::Values::Bitmap;
+      Zfb::As<Bitmap>::Handler<Bitmap>::fieldOffset<
+	Zfb::Values::ZfField(Bitmap, data)>(fbb, table, words);
       return {fbb.endTable(table), 0, true};
     }
     case Type::IP: {
