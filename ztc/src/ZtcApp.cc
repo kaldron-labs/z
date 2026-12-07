@@ -290,7 +290,7 @@ public:
     return true;
   }
 
-  LoadResult load(
+  LoadResult::T load(
       uint32_t date, uint64_t seqNo, ZmRef<ZiIOBuf> &frame,
       ZiFile &data, ZiFile &index, uint32_t &openDate) const {
     if (!m_prefix) return LoadResult::Missing;
@@ -425,7 +425,7 @@ private:
     return ok;
   }
 
-  LoadResult loadFrame(
+  LoadResult::T loadFrame(
       ZiFile &data, Zi::Offset dataSize, uint64_t offset,
       uint32_t date, uint64_t seqNo, ZmRef<ZiIOBuf> &frame) const {
     if (offset > uint64_t(dataSize) ||
@@ -483,7 +483,7 @@ private:
 	value = uint64_t(offset);
 	return true;
       }
-      LoadResult frame(uint64_t seqNo, uint64_t offset, unsigned &length) {
+      LoadResult::T frame(uint64_t seqNo, uint64_t offset, unsigned &length) {
 	ZmRef<ZiIOBuf> frame;
 	auto result = store->loadFrame(
 	  *dataFile, dataSize_, offset, date, seqNo, frame);
@@ -619,13 +619,6 @@ private:
 };
 
 struct StateData {
-  StateData() {
-    unsigned n = unsigned(Group::Alert);
-    due.size(n);
-    for (unsigned i = 0; i < n; ++i)
-      new (due.push()) SubDueIdx;
-  }
-
   Zi::Name		telName;
   Zi::Path		pidName;
   ZuUnion<void, ZiPIDFile> pidFile;
@@ -651,6 +644,13 @@ struct StateData {
   bool			reqExited = true;
   bool			draining = false;
   bool			drainPosted = false;
+
+  StateData() {
+    unsigned n = unsigned(Group::Alert);
+    due.size(n);
+    for (unsigned i = 0; i < n; ++i)
+      new (due.push()) SubDueIdx;
+  }
 };
 
 class State : public ZmHeap<State>, public StateData {

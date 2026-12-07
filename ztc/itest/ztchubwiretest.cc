@@ -540,8 +540,9 @@ int main(int argc, char **argv)
 	  continue;
 	}
 	if (c != 'u' || late) continue;
-	extra = new BaseObject;
-	late = new LateObject;
+	// Publish one controlled heap change after the harness has sampled the baseline.
+	extra = new BaseObject; // @z{suppress: allocation_in_loop}
+	late = new LateObject; // @z{suppress: allocation_in_loop}
 	std::cout << "publisher changed\n" << std::flush;
       }
     } else done.wait();

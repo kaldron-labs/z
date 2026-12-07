@@ -204,12 +204,10 @@ struct App : public Zhttp::Server<App, SSF_::Parser, SSF_::BuilderQ,
     object->cookie = ZuMv(cookie);
     ZmRef<BuilderQ::Node> response = new BuilderQ::Node{};
     switch (status) {
-#define ZTC_SESSION_RESPONSE(N) case N: response->template init<SessionResponse<N>, Req>(object.ptr()); break
-      ZTC_SESSION_RESPONSE(201);
+      case 201: response->template init<SessionResponse<201>, Req>(object.ptr()); break;
       case 400: response->template init<Response<400>, Req>(object.ptr()); break;
       case 401: response->template init<Response<401>, Req>(object.ptr()); break;
       default: response->template init<Response<503>, Req>(object.ptr()); break;
-#undef ZTC_SESSION_RESPONSE
     }
     link.send(ZuMv(response));
   }
@@ -1116,9 +1114,12 @@ int main(int argc, char **argv)
       return ok;
     };
     ZuGuard cleanup{[&finish]() { (void)finish(); }};
+    listenerObjs.size(hub.config().listeners.length());
     for (auto &listenerCf: hub.config().listeners) {
+      // Role transitions track each configured listener's pooled state independently.
       ZmRef<ZtcHub_::Listener> listener =
-        new ZtcHub_::Listener{&hub, listenerCf, &done};
+        new ZtcHub_::Listener{ // @z{suppress: allocation_in_loop}
+          &hub, listenerCf, &done};
       if (!listener->init(&mx)) {
         std::cerr << "ztchub listener initialization failed\n";
         (void)finish();

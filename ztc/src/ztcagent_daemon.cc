@@ -62,6 +62,10 @@ ZfStruct(, (Token, JSON),
   (expiresIn, (JSON::ID<"expires_in">, Required),		UInt64));
 
 struct Pub {
+  ZuID	id;
+  Ring	ring;
+  bool	ready = false;
+
   Pub(ZuID id_, const AgentCf &cf) :
     id{ZuMv(id_)}, ring{ZiRingParams{id, 0}.timeout(cf.reqTimeout)}
   {
@@ -69,20 +73,16 @@ struct Pub {
       ring.writeStatus() >= 0;
   }
   ~Pub() { ring.close(); }
-
-  ZuID	id;
-  Ring	ring;
-  bool	ready = false;
 };
 
 struct Leg {
-  Leg(Pub_ *pub_, Req *req_, uint64_t seqNo_) :
-    pub{pub_}, req{req_}, seqNo{seqNo_} { }
-
   Pub_	*pub;
   Req	*req;
   uint64_t	seqNo;
   bool	active = false;
+
+  Leg(Pub_ *pub_, Req *req_, uint64_t seqNo_) :
+    pub{pub_}, req{req_}, seqNo{seqNo_} { }
 };
 
 ZmListDerive(LegList, Leg, ZmListNode<Leg, ZmListShadow<>>);
@@ -114,14 +114,14 @@ using PubIdx = ZmRBTreeKV<ZuID, Pub_ *,
       ZmRBTreeHeapID<"Ztc.Agent.PubIdx">>>>;
 
 struct Req {
-  Req(Request request_, uint64_t cxnGen_) :
-    request{ZuMv(request_)}, cxnGen{cxnGen_} { }
-
   Request	request;
   LegList	pending;
   LegList	legs;
   uint64_t	cxnGen;
   bool	failed = false;
+
+  Req(Request request_, uint64_t cxnGen_) :
+    request{ZuMv(request_)}, cxnGen{cxnGen_} { }
 };
 
 inline uint64_t Req_SeqAxor(const Req &req) { return req.request.seqNo; }
@@ -146,13 +146,6 @@ friend inline ZuStringT<"Ztc.Agent.Mx"> ZmHeapID(Mx *);
 };
 
 struct StateData {
-  StateData(Agent *agent_, const AgentCf &cf_, AgentEnv env_) :
-    agent{agent_}, cf{cf_}, env{ZuMv(env_)}, client{agent_} { }
-  ~StateData() {
-    if (env.clientSecret.mutable_()) ZuClear(env.clientSecret);
-    if (token.mutable_()) ZuClear(token);
-  }
-
   Agent	*agent;
   AgentCf	cf;
   AgentEnv	env;
@@ -190,6 +183,13 @@ struct StateData {
   bool		stopOK = true;
   bool		childrenDrained = false;
   bool		drainPosted = false;
+
+  StateData(Agent *agent_, const AgentCf &cf_, AgentEnv env_) :
+    agent{agent_}, cf{cf_}, env{ZuMv(env_)}, client{agent_} { }
+  ~StateData() {
+    if (env.clientSecret.mutable_()) ZuClear(env.clientSecret);
+    if (token.mutable_()) ZuClear(token);
+  }
 };
 
 } // Agent_

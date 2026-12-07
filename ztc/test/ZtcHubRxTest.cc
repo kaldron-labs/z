@@ -253,7 +253,8 @@ static void prefixAuthority()
   auto first = payload[0];
   ZuMv(packet).write(writer, true);
   ZuCheck(writer.adopted == 1 && writer.sent.ptr() == allocated &&
-    writer.parts.length() == 1 && writer.parts[0] != source && writer.parts[0]->cspan() == source->cspan(), (return));
+    writer.parts.length() == 1 && writer.parts[0] != source &&
+    writer.parts[0]->cspan() == source->cspan(), (return));
   ZuCheck(writer.sent->data() == payload && payload[0] == uint8_t(first ^ 0x5a));
   ZuCheck(!memcmp(physical, original.data(), original.length()));
 
@@ -272,7 +273,8 @@ static void prefixAuthority()
   Ztc::HubPacket retained;
   retained.head = lower.parts[0]; retained.tail = lower.parts[1];
   auto actual = packetBytes(retained);
-  ZuCheck(ZuBSpan{actual} == ZuBSpan{expected} && !memcmp(physical, original.data(), original.length()));
+  ZuCheck(ZuBSpan{actual} == ZuBSpan{expected} &&
+    !memcmp(physical, original.data(), original.length()));
 }
 
 static void segmentedEnvelope()
@@ -455,7 +457,8 @@ static void byteLimit()
   ZuCheck(f.start() == 1);
   ZuCheck(f.receive(data.span().trunc(1)) == 1);
   ZuCheck(f.receive(data.span().trunc(1)) < 0);
-  ZuCheck(f.link->input.pendingBytes == 511 && (f.link->input.frame ? f.link->input.frame->length : 0) == 1);
+  ZuCheck(f.link->input.pendingBytes == 511 &&
+    (f.link->input.frame ? f.link->input.frame->length : 0) == 1);
   f.authorize();
   ZuCheck(f.link->input.closed && !f.link->input.authenticated);
 }

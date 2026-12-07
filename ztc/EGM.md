@@ -11,7 +11,7 @@ Telemetry and control services connecting application publishers over local shar
 
 ## Interface
 
-The module builds libZtc, libZtcApp, ztcagent, and ztchub. [ztcagent.conf](./ztcagent.conf) selects keyring storage and queue/time defaults; agent identity and OAuth inputs come from ZTC_* environment variables. See [the source build manifest](./src/Makefile.am).
+The module builds libZtc, libZtcApp, ztcagent, and ztchub. [ztcagent.conf](./ztcagent.conf) selects keyring storage and queue/time defaults; agent identity and OAuth inputs come from ZTC_* environment variables. See [the source build manifest](./src/CMakeLists.txt).
 
 ## Invariants
 
@@ -23,4 +23,4 @@ Publishing opens shared rings/PID files and can evict obstructing ring readers. 
 
 ## Verification
 
-From a configured repository root, run `make -j8 && make -C ztc test`. [The module target](./Makefile.am) runs unit and integration tests; database-backed integration scripts require ZDB_MODULE. Commands were not run for this documentation change.
+Build `ztc-unit-tests` and `ztc-integration-tests`, then run their CTest labels. The [module testing guide](./README.md) gives the configuration, fixture and workload commands.

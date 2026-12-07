@@ -80,10 +80,10 @@ encoded bytes, elapsed time and a varying subscription-ID checksum. Both
 roots, all request fields and copied payload identity are checked before
 timing. Input construction is outside timing for both codecs. The canonical
 nested path follows the original `Zfb::nest` algorithm directly in the pooled
-arena. Debug execution is rejected. The mode has been built and its
-[initial release measurements](../../zfb/interop/evidence/m2-release-initial/telemetry.csv)
-are retained. Refresh these after the subsequent codec fixes and current
-dependent rebuild; performance acceptance remains open.
+arena. Debug execution is rejected. The [archived execution record](../../arc/zfb/000_flatbuffers_codec/plan.md#current-execution-evidence)
+summarizes the early release measurements. Refresh the measurements after
+the subsequent codec fixes and current dependent rebuild. Performance
+acceptance remains open.
 
 
 Release compilation exposed two `ztchub` egress-hash removals inside

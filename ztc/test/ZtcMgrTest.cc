@@ -54,28 +54,32 @@ ZuAssert((ZuIsSame<
   Ztc::WatchFnHeapID::HeapID>{}));
 
 struct MockDBHost final : public Ztc::DBHost {
+  ZuID	dbID{"db"};
+  ZuID	id{"host"};
+
   Ztc::DBHost::TelKey telKey() const override { return {dbID, id}; }
   void telemetry(Ztc::DBHostTelemetry &data) const override {
     data.dbID = dbID;
     data.id = id;
   }
-
-  ZuID	dbID{"db"};
-  ZuID	id{"host"};
 };
 
 struct MockDBTable final : public Ztc::DBTable {
+  ZuID			dbID{"db"};
+  Ztc::DBTableID	id{"table_identifier_longer_than_twenty_eight_bytes"};
+
   Ztc::DBTable::TelKey telKey() const override { return {dbID, id}; }
   void telemetry(Ztc::DBTableTelemetry &data) const override {
     data.dbID = dbID;
     data.id = id;
   }
-
-  ZuID			dbID{"db"};
-  Ztc::DBTableID	id{"table_identifier_longer_than_twenty_eight_bytes"};
 };
 
 struct MockDB final : public Ztc::DB {
+  ZuID		id{"db"};
+  mutable MockDBHost	host;
+  mutable MockDBTable	table;
+
   TelKey telKey() const override { return {id}; }
   void telemetry(Ztc::DBTelemetry &data) const override { data.self = id; }
   bool start() override { return true; }
@@ -92,13 +96,13 @@ struct MockDB final : public Ztc::DB {
   void hostDel() { hostDeleted_(&host); }
   void tableAdd() { tableAdded_(&table); }
   void tableDel() { tableDeleted_(&table); }
-
-  ZuID		id{"db"};
-  mutable MockDBHost	host;
-  mutable MockDBTable	table;
 };
 
 struct MockQueue final : public Ztc::Queue {
+  ZuID			ownerID;
+  ZuID			id;
+  Ztc::QueueType::T	type;
+
   MockQueue(ZuCSpan ownerID_, ZuCSpan id_, Ztc::QueueType::T type_) :
     ownerID{ownerID_}, id{id_}, type{type_} { }
 
@@ -110,13 +114,14 @@ struct MockQueue final : public Ztc::Queue {
     data.id = id;
     data.type = type;
   }
-
-  ZuID			ownerID;
-  ZuID			id;
-  Ztc::QueueType::T	type;
 };
 
 struct MockLink final : public Ztc::Link {
+  ZuID			hubID{"hub"};
+  ZuID			id{"link"};
+  mutable MockQueue	rx;
+  mutable MockQueue	tx;
+
   MockLink() :
     rx{"hub", "link", Ztc::QueueType::Rx},
     tx{"hub", "link", Ztc::QueueType::Tx} { }
@@ -135,14 +140,12 @@ struct MockLink final : public Ztc::Link {
   }
   void up() override { }
   void down() override { }
-
-  ZuID			hubID{"hub"};
-  ZuID			id{"link"};
-  mutable MockQueue	rx;
-  mutable MockQueue	tx;
 };
 
 struct MockPool final : public Ztc::Pool {
+  ZuID			hubID{"hub"};
+  ZuID			id{"pool"};
+
   TelKey telKey() const override {
     return {hubID, id};
   }
@@ -155,12 +158,13 @@ struct MockPool final : public Ztc::Pool {
     fn(&tx);
     return 1;
   }
-
-  ZuID			hubID{"hub"};
-  ZuID			id{"pool"};
 };
 
 struct MockHub final : public Ztc::Hub {
+  ZuID			id{"hub"};
+  mutable MockLink	link;
+  mutable MockPool	pool;
+
   TelKey telKey() const override {
     return {Ztc::LinkType::TCP, id};
   }
@@ -182,10 +186,6 @@ struct MockHub final : public Ztc::Hub {
   void linkDel() { linkDeleted_(&link); }
   void poolAdd() { poolAdded_(&pool); }
   void poolDel() { poolDeleted_(&pool); }
-
-  ZuID			id{"hub"};
-  mutable MockLink	link;
-  mutable MockPool	pool;
 };
 
 struct WatchState {
@@ -196,9 +196,9 @@ struct WatchState {
     PoolAdd, PoolTxAdd, PoolTxDel, PoolDel
   };
 
-  void push(unsigned event) { events.push(event); }
-
   ZtArray<unsigned>	events;
+
+  void push(unsigned event) { events.push(event); }
 };
 
 void managerGuards()

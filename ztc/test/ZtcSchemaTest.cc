@@ -259,7 +259,8 @@ void framing()
   auto tel = Ztc::msgBody(Ztc::msg_(invalidValueBuf->ptr<Ztc::Hdr>()))
     .get<Ztc::Body::Telemetry>();
   tag = Zfb::TableView{tel.data()}.field(
-    Zfb::As<Ztc::Telemetry>::template Handler<Ztc::Telemetry>::id<Ztc::ZfField(Telemetry, value)>() - 1);
+    Zfb::As<Ztc::Telemetry>::template Handler<Ztc::Telemetry>::
+      id<Ztc::ZfField(Telemetry, value)>() - 1);
   *const_cast<uint8_t *>(tag) = 127;
   ZuCheck(!Ztc::msg(invalidValueBuf->ptr<Ztc::Hdr>()));
 }

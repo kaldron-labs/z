@@ -6,7 +6,7 @@ An OAuth authorization-code/PKCE client that subscribes to application telemetry
 
 ## Interface
 
-[ztchub_client.cc](./ztchub_client.cc) requires configuration, device ID, and WSS URL, with no-browser, CA, and help options. Configuration supplies issuerURL/clientID, scope, callbackPort, loginTimeout, optional CA, and loopbackTest. The declared serviceURL is unused. [Makefile.am](./Makefile.am) builds the non-installed ztchub_client.
+[ztchub_client.cc](./ztchub_client.cc) requires configuration, device ID, and WSS URL, with no-browser, CA, and help options. Configuration supplies issuerURL/clientID, scope, callbackPort, loginTimeout, optional CA, and loopbackTest. The declared serviceURL is unused. [CMake manifest](./CMakeLists.txt) builds the non-installed ztchub_client.
 
 ## Invariants
 

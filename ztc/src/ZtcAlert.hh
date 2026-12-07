@@ -19,7 +19,10 @@
 namespace Ztc {
 namespace Alert_ {
 
-enum LoadResult { OK, Missing, Incomplete, Corrupt, IOError };
+struct LoadResult {
+  enum { OK, Missing, Incomplete, Corrupt, IOError };
+  using T = decltype(OK);
+};
 
 inline bool validDate(uint32_t date)
 {

@@ -8,3 +8,4 @@
 - [005 · ztchub](005_ztchub/index.md) · 2026-10-16
 - [006 · vault adoption](006_vault_adoption/index.md) · 2026-10-16
 - [007 · compare qir loss rates](007_compare_qir_loss_rates/index.md) · 2026-11-28
+- [008 · hub readiness enum](008_hub_readiness_enum/index.md) · 2026-12-07

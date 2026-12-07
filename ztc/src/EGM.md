@@ -10,7 +10,7 @@ Application telemetry capture and alert persistence, framed FlatBuffers messages
 - [ZtcMsg.hh](./ZtcMsg.hh), [ZtcFB.hh](./ZtcFB.hh), and [ZtcAppTypes.hh](./ZtcAppTypes.hh): framed Msg/Payload envelopes, Request/Ack/Telemetry/EOS/Error bodies, telemetry metadata, and group/status types. libZtc contains metadata.
 - [ZtcRing.hh](./ZtcRing.hh): multiwriter framed rings. [ZtcFilter.hh](./ZtcFilter.hh) supplies canonical group-specific filters.
 - [ztcagent_daemon.hh](./ztcagent_daemon.hh): Agent connects local publishers to an authenticated WSS hub. [ztchub_daemon.hh](./ztchub_daemon.hh): Hubd lifecycle/readiness, authentication/session, subscription/inventory and packet routing interfaces.
-- [ztcagent.cc](./ztcagent.cc) and [ztchub.cc](./ztchub.cc) implement installed daemons; [Makefile.am](./Makefile.am) installs principal app/wire/ring headers and keeps filter/alert/agent configuration headers private.
+- [ztcagent.cc](./ztcagent.cc) and [ztchub.cc](./ztchub.cc) implement installed daemons; [CMake manifest](./CMakeLists.txt) installs principal app/wire/ring headers and keeps filter/alert/agent configuration headers private.
 
 ## Invariants
 
@@ -35,4 +35,4 @@ Application telemetry capture and alert persistence, framed FlatBuffers messages
 
 ## Verification
 
-From a configured repository root, run `make -j8 && make -C ztc test`. This runs unit and integration targets; additional database-backed integration scripts require ZDB_MODULE. [Unit manifest](../test/Makefile.am), [integration manifest](../itest/Makefile.am). Commands were not run for this documentation change.
+Build `ztc-unit-tests` and `ztc-integration-tests`, then run their CTest labels. Database-backed integration scripts require ZDB_MODULE. [Unit manifest](../test/CMakeLists.txt), [integration manifest](../itest/CMakeLists.txt). Commands were not run for this documentation change.

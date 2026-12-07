@@ -513,14 +513,18 @@ static bool run(const char *path)
   ZtArray<ZmRef<App::Link>, ZtArrayHeapID<"Ztc.Load.Links">> links;
   ZtArray<ZtString<>, ZtArrayHeapID<"Ztc.Load.Auth">> authorizations;
   unsigned agents = cf.direct ? 0 : cf.devices.length();
-  authorizations.length(agents + cf.clients);
-  for (unsigned i = 0; i < agents + cf.clients; ++i) {
+  unsigned nLinks = agents + cf.clients;
+  links.size(nLinks);
+  authorizations.length(nLinks);
+  for (unsigned i = 0; i < nLinks; ++i) {
     bool agent = i < agents;
     auto &token = agent ? tokens[i] : cf.token;
     authorizations[i] = "Bearer ";
     authorizations[i] << token;
-    auto link = ZmRef<App::Link>{new App::Link{&client, uri, Ztc::Protocol,
-      authorizations[i]}};
+    // Each concurrently active test peer gets its own pooled link.
+    auto link = ZmRef<App::Link>{
+      new App::Link{&client, uri, Ztc::Protocol, // @z{suppress: allocation_in_loop}
+        authorizations[i]}};
     link->state().agent = agent;
     link->state().index = agent ? i : i - agents;
     links.push(ZuMv(link));

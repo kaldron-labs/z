@@ -378,7 +378,7 @@ public:
       .protocol(Zhttp::ProtoPolicy::DisableH3)
       .secure(secure).tcp(true).tls(secure).quic(false);
     if (!Base::init(Zhttp::HubConfig{mx, "rx", "tx"}, 1,
-        config, tcp, Zhttp::H2Config{}.tls([&](auto &tls) {
+        config, tcp, Zhttp::H2Config{}.tls([&tlsPolicy, &caPath](auto &tls) {
           tls = tlsPolicy;
           tls.caPath(caPath);
         }),
@@ -497,6 +497,8 @@ ZhttpHdrCatalogImpl(CallbackHeaders)
 
 struct CallbackBuilder_ : public ZmObject, public Zhttp::ResBuilder {
   using HdrCatalog = CallbackHeaders;
+  String responseBody;
+
   Zhttp::BodyPolicy::T bodyPolicy() const { return Zhttp::BodyPolicy::Fixed; }
   Zhttp::Method::T method() const { return Zhttp::Method::GET; }
   unsigned status() const { return 200; }
@@ -512,8 +514,6 @@ struct CallbackBuilder_ : public ZmObject, public Zhttp::ResBuilder {
       return Zhttp::WriteOutcome::End;
     });
   }
-
-  String responseBody;
 };
 using CallbackBuilderQ = Zhttp::ResponseQ<CallbackBuilder_,
   ZuStringT<"Ztc.Example.CallbackBuilder">>;
@@ -521,6 +521,9 @@ using CallbackBuilder = CallbackBuilderQ::Node;
 
 struct CallbackParser : public Zhttp::Parser {
   using HdrCatalog = Zhttp::DefltHdrCatalog;
+
+  CallbackApp *app = nullptr;
+  String	query;
 
   void init(CallbackApp &app_) { app = &app_; }
   bool operation(Zhttp::Method::T method, Zhttp::Target &target) {
@@ -543,9 +546,6 @@ struct CallbackParser : public Zhttp::Parser {
   bool body(Rx &rx) { return Zhttp::bodyDrain(rx); }
   template <typename Link> void complete(Link *, bool);
   void reset() { app = nullptr; query.null(); }
-
-  CallbackApp *app = nullptr;
-  String	query;
 };
 
 struct CallbackKeys {

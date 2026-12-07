@@ -25,6 +25,9 @@
 #include <zof/ZtcMsg.hh>
 
 namespace Ztc {
+
+ZtEnumImplNS(HubdState);
+
 namespace Hubd_ {
 
 struct RoleKeys {
@@ -43,13 +46,13 @@ static bool userAuthMethod(ZuCSpan method)
 }
 
 struct Agent {
-  Agent(uint64_t sessionID_, ZuCSpan deviceID_, uint64_t generation_) :
-    sessionID{sessionID_}, deviceID{deviceID_}, generation{generation_} { }
-
   uint64_t	sessionID;
   HubString	deviceID;
   uint64_t	generation;
   uint32_t	appCount = 0;
+
+  Agent(uint64_t sessionID_, ZuCSpan deviceID_, uint64_t generation_) :
+    sessionID{sessionID_}, deviceID{deviceID_}, generation{generation_} { }
 };
 
 struct BrowserSession_ : public ZmObject {
@@ -225,9 +228,9 @@ friend inline ZuStringT<"Ztc.Hub.State"> ZmHeapID(State *);
 };
 
 struct HubDB : public Zdb {
-  HubDB(State *state_) : state{state_} { }
-
   State *state;
+
+  HubDB(State *state_) : state{state_} { }
 };
 
 // Remove at most budget owning nodes per mixed-worker turn. Hash iterators

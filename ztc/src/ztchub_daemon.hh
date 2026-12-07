@@ -21,6 +21,7 @@
 #include <zof/ZmScheduler.hh>
 
 #include <zof/ZtArray.hh>
+#include <zof/ZtEnum.hh>
 #include <zof/ZtString.hh>
 
 #include <zof/ZiIOBuf.hh>
@@ -39,9 +40,7 @@ namespace Ztc {
 
 namespace Hubd_ { struct State; }
 
-namespace HubdState {
-  enum T : int8_t { Down, Up };
-}
+ZtEnumNS(, HubdState, int8_t, Down, Up);
 
 ZuDerive(HubString, (ZtString<ZtStringHeapID<"Ztc.Hub.String">>));
 ZuDerive(HubStrings, (ZtArray<HubString, ZtArrayHeapID<"Ztc.Hub.Strings">>));

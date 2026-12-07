@@ -31,6 +31,10 @@ struct Table : public Ztc::DBTable {
   }
 };
 struct DB : public Ztc::DB {
+  ZuID id;
+  mutable Host host;
+  mutable Table table;
+
   DB(ZuCSpan id_) : id{id_} { host.db = table.db = id; }
   TelKey telKey() const override { return {id}; }
   void telemetry(Ztc::DBTelemetry &data) const override {
@@ -41,9 +45,6 @@ struct DB : public Ztc::DB {
   bool stop() override { return true; }
   unsigned allDBHosts(AllDBHostsFn fn) const override { fn(&host); return 1; }
   unsigned allDBTables(AllDBTablesFn fn) const override { fn(&table); return 1; }
-  ZuID id;
-  mutable Host host;
-  mutable Table table;
 };
 struct Queue : public Ztc::Queue {
   TelKey telKey() const override { return {"fixture-hub", "link", Ztc::QueueType::Rx}; }
@@ -54,6 +55,8 @@ struct Queue : public Ztc::Queue {
   }
 };
 struct Link : public Ztc::Link {
+  mutable Queue queue;
+
   TelKey telKey() const override { return {"fixture-hub", "link"}; }
   void telemetry(Ztc::LinkTelemetry &data) const override {
     data.hubID = "fixture-hub";
@@ -63,7 +66,6 @@ struct Link : public Ztc::Link {
   unsigned allQueues(Ztc::QueueMgr::AllFn fn) const override { fn(&queue); return 1; }
   void up() override { }
   void down() override { }
-  mutable Queue queue;
 };
 struct Pool : public Ztc::Pool {
   TelKey telKey() const override { return {"fixture-hub", "pool"}; }
@@ -75,6 +77,9 @@ struct Pool : public Ztc::Pool {
   unsigned allQueues(Ztc::QueueMgr::AllFn) const override { return 0; }
 };
 struct Hub : public Ztc::Hub {
+  mutable Link link;
+  mutable Pool pool;
+
   TelKey telKey() const override { return {Ztc::LinkType::TCP, "fixture-hub"}; }
   void telemetry(Ztc::HubTelemetry &data) const override {
     data.id = "fixture-hub";
@@ -85,8 +90,6 @@ struct Hub : public Ztc::Hub {
   bool stop() override { return true; }
   unsigned allLinks(AllLinksFn fn) const override { fn(&link); return 1; }
   unsigned allPools(AllPoolsFn fn) const override { fn(&pool); return 1; }
-  mutable Link link;
-  mutable Pool pool;
 };
 class Mx : public ZiMultiplex {
 public:
@@ -94,6 +97,12 @@ public:
       [](auto &s) { s.id("fixture-mx"); })} { }
 };
 struct Sources {
+  DB db{"fixture-db"};
+  DB db2{"fixture-db2"};
+  Hub hub;
+  Mx mx;
+  bool enabled;
+
   Sources(bool enabled_) : enabled{enabled_} {
     if (!enabled) return;
     Ztc::DBMgr::add(&db);
@@ -106,11 +115,6 @@ struct Sources {
     Ztc::DBMgr::del(&db2);
     Ztc::DBMgr::del(&db);
   }
-  DB db{"fixture-db"};
-  DB db2{"fixture-db2"};
-  Hub hub;
-  Mx mx;
-  bool enabled;
 };
 } // ZtcControlled
 
