@@ -12,7 +12,7 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
     - Preserve each capture mode when naming captures. For a lambda using only
       `span` by reference, change `[&]` to `[&span]`. A borrowed view can
       still refer to the original storage when the view itself is copied.
-  - `enum class` or `enum T`
+  - `enum class`, `enum T`, or `enum : T`
   - constant macros like `UINT64_C(x)` (use `uint64_t(x)` instead)
 - Use advanced C++ where it is expressive and efficient
   - Where C and C++ offer the same facility, prefer the C form:
@@ -21,6 +21,8 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 - Do not define pure forwarding functions to bases that do not add any logic, use `using` declarations to hoist the base definition into the derived class
 - Use `ZuLib.hh` functions in preference to STL, in particular:
   `ZuAssert`, `ZuMv`, `ZuFwd`, `ZuDecay`, `ZuDeref`, `ZuStrip`, `ZuIfT`, `ZuIsConvertible`, `ZuIsConstructible`, `ZuLaunder`, `ZuPun`, `ZuCanOverlap`
+- Reserve `ZuAddr` for constant evaluation. Use `&` for ordinary runtime
+  address-taking and capture a borrowed callable directly by reference.
 
 Invoke a callable reused in a loop as an lvalue. Forwarding it on every
 iteration can select a consuming rvalue overload on the first invocation.
@@ -105,7 +107,7 @@ identity and explicit template arguments before changing existing signatures.
 - Target Linux and native Windows with MinGW-w64. Use `_WIN32` for Windows-specific paths.
 
 ### Enums
-- do not use `enum class` or `enum T`
+- do not use `enum class`, `enum T`, or `enum : T`
   - Z **intentionally** uses enums as fully convertible with integers
     - enum values should be directly usable as compile-time array indexes, etc.
     - if a type is integral and size <= `sizeof(int)`, enum values are used in preference to `static constexpr` constants

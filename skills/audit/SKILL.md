@@ -11,9 +11,10 @@ Part of the repository guidance mapped in [AGENTS.md](../../AGENTS.md).
 
 - Audit scope: unless a request explicitly narrows it, every audit against these
   flags covers all repository-owned C++ source directories in each in-scope
-  module: `src`, `test`, `util`, `itest`, `example`, `bench`, and `interop`
-  where present. Inspect both uses and declarations relevant to each flag; do
-  not treat `src` as the whole module.
+  module, including `src`, `test`, `util`, `itest`, `example`, `bench` and
+  `interop` where present. Include module-specific source directories
+  documented by the module, such as the [Zpkt backends](../../zpkt/GUIDELINES.md).
+  Inspect both uses and declarations relevant to each flag.
 
 ## Repair procedure
 - Audit scope is not edit scope. For each repair, identify the requirement or

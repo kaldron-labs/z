@@ -126,6 +126,9 @@ Declare a callback parameter `/* @z{nr} */` when the callee releases every
 copy and reference before returning, as in a synchronous visitor. The
 annotation applies to that callable alone. For example, `ZmBlock` invokes
 its callable immediately and waits for the semaphore post, which may be queued.
+For a one-shot `ZmBlock` handoff, finish using borrowed storage before calling
+the matching completion. In `done(fn())`, the call to `fn` finishes before
+`done` can wake the waiting caller.
 
 An instance method may retain a callback up to the receiver's destruction.
 For each borrow, compare the captured storage with the receiver, following a

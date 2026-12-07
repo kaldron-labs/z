@@ -187,8 +187,9 @@ See [`ClientHello` and `ServerHello`](../ztls/src/engine/ZtlsTLS13.cc#L153-L227)
 
 ### Casing and member prefixes
 - Names are generally camel-case, not snake-case, but there are numerous exceptions.
-- Repository-owned library/component basenames in `src` and unit-test
-  code/data basenames in `test` are CamelCase and use the module prefix, e.g.
+- Repository-owned library/component basenames in `src` and module-specific
+  library directories, including the Zpkt backends, are CamelCase and use the
+  module prefix. The same applies to unit-test code/data basenames in `test`, e.g.
   `ZmLib`, `ZmTest`, and `ZhttpParserTest`.
   A C++ basename in these directories may end with one or more underscores
   or with an underscore followed by a single lowercase word, as in
@@ -229,15 +230,25 @@ See [`ClientHello` and `ServerHello`](../ztls/src/engine/ZtlsTLS13.cc#L153-L227)
   inline expression to the base type.
 
 ### Trailing underscores
-- Use trailing underscores only to distinguish related wrapper, implementation and reserved names:
-  - generically for wrapped functions and macros; wrapper chains may add one underscore per layer: `x` wraps `x_`, which wraps `x__`.
-  - to distinguish internal-only functions/types from external functions, that are primarily wrappers of the internal function.
-  - to distinguish thread-dedicated functions/types from those that are callable from any thread, that are primarily wrappers of the thread-dedicated function.
-  - to avoid collisions with reserved words (`namespace_`, etc.)
-- Example: `send` may `txInvoke` a `send_` call on the Tx thread; `send_` can assume the correct thread and elide the check/context switch.
-- Example: `template <typename T> struct Foo : public Foo_ { ... };` where `Foo` is the API and `Foo_` is a `T`-independent common base.
-- Use numbered suffixes `_0`, `_1`, ... for multi-step functions and variable-argument macros, e.g. `stop_0`, `stop_1`, ...; do not use repeated trailing underscores to label steps or argument counts.
-- When repairing names, remove unjustified trailing underscores and update all affected declarations and uses; do not introduce a wrapper merely to justify an underscore.
+- Keep the same stem through a wrapper chain. The outer entry point uses the
+  bare name, its implementation uses `_`, and a further implementation layer
+  may use `__`. In `ZtString`, `data()` handles the null case, `data_()`
+  selects inline or heap storage, and `data__()` accesses inline storage.
+  [ZtString.hh](../zt/src/ZtString.hh)
+- Use `_` for the owner-shard implementation paired with a dispatching
+  entry point. `ZiConnection::send()` dispatches to `send_()`, which runs
+  on Tx. [ZiMultiplex.cc](../zi/src/ZiMultiplex.cc)
+- Use the same distinction for types. A public template `Foo<T>` can
+  derive from `Foo_`, a shared implementation base independent of `T`.
+- Use a suffix to avoid a name collision. `namespace_` avoids a keyword
+  collision. The editor's file-local ASCII functions `isupper__` and
+  `toupper__` have distinct names from the C library functions.
+  [ZrlEditor.cc](../zrl/src/ZrlEditor.cc)
+- Use numbered suffixes such as `stop_0` and `stop_1` for sequential
+  stages and `_0`, `_1`, and so on for macro arities.
+- Preserve established double-underscore suffixes. When shortening a name for
+  the 28-byte limit, shorten the stem, keep its suffix, and update its
+  declarations and uses.
 
 ### Vocabulary
 - Prefer precise project vocabulary: "utilities" not "helpers", "duplex" not "bidi", etc.

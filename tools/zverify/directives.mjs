@@ -21,6 +21,7 @@ export const cppChecks = [
   'singleton_lookup',
   'nonnull_heap_check',
   'escaping_callback_borrow',
+  'runtime_zuaddr',
   'invalidated_handle_use',
   'repeated_pure_read',
   'redundant_iterator_check',

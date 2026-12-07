@@ -442,7 +442,7 @@ The directive interpreter uses this catalog across all three groups.
 | `line_width` | 2 | A source line wider than 98 display columns, counting tabs at eight-column stops. |
 | `default_lambda_capture` | 3 | A lambda with a default capture. |
 | `anonymous_namespace` | 3 | An anonymous namespace in a `.cc` file. |
-| `named_or_scoped_enum` | 3 | A named or scoped enum declaration. |
+| `named_or_scoped_enum` | 3 | A named or scoped enum declaration, or an unnamed enum with a fixed underlying type. |
 | `integer_constant_macro` | 3 | Use of a prohibited integer constant macro such as `UINT64_C`. |
 | `sfinae_default` | 3 | A constraint-only function template parameter whose default type can be bypassed. |
 | `sfinae_predicate` | 3 | A redundant `decltype` wrapper or a predicate whose truth value is discarded by an expression probe. |
@@ -455,6 +455,7 @@ The directive interpreter uses this catalog across all three groups.
 | `singleton_lookup` | 3 | A concrete singleton lookup outside its owning accessor, accounting for the template-dependent exception. |
 | `nonnull_heap_check` | 3 | A null-failure branch on a Z heap result guaranteed to be non-null. |
 | `escaping_callback_borrow` | 4 | A stored or deferred callback whose capture can outlive the storage it borrows. |
+| `runtime_zuaddr` | 4 | A call to framework `ZuAddr` in a runtime context. |
 | `invalidated_handle_use` | 4 | Use of a handle after the source shows transfer, clearing or another invalidating operation on that path. |
 | `repeated_pure_read` | 4 | Repeated side-effect-free arithmetic that reads an unchanged variable. |
 | `redundant_iterator_check` | 4 | A null check already established by a successful iterator test. |

@@ -104,6 +104,43 @@ test('distinguishes deduced array references from local arrays', t => {
     [['returned_local_borrow', 5]]);
 });
 
+test('checks lambda returns with the call operator return type', t => {
+  const f = fixture(t);
+  const source = 'za/src/ZaLambdaReturn.cc';
+  f.write(source, [
+    'const int &good() {',
+    '  static const int store = []() {',
+    '    int value = 7;',
+    '    return value;',
+    '  }();',
+    '  return store;',
+    '}',
+    'const int &goodGeneric() {',
+    '  static const int store = [](auto input) {',
+    '    int value = input;',
+    '    return value;',
+    '  }(7);',
+    '  return store;',
+    '}',
+    'int bad() {',
+    '  return []() -> const int & {',
+    '    int value = 7;',
+    '    return value;',
+    '  }();',
+    '}',
+    'int badGeneric() {',
+    '  return [](auto input) -> const int & {',
+    '    int value = input;',
+    '    return value;',
+    '  }(7);',
+    '}'
+  ].join('\n'));
+  const report = f.check([source]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.map(({ rule, location }) => [rule, location.line]),
+    [['returned_local_borrow', 18], ['returned_local_borrow', 24]]);
+});
+
 test('identifier length checks authored names and exempts pasted names', t => {
   const f = fixture(t);
   f.write('.ctags.d/z.ctags', readFileSync(join(repository, '.ctags.d/z.ctags')));
@@ -191,6 +228,50 @@ test('language, encapsulation, singleton and non-null heap rules use source cont
     'friend_member_access', 'integer_constant_macro', 'integer_constant_macro', 'mixed_member_access', 'named_or_scoped_enum',
     'nonnull_heap_check', 'private_member_prefix', 'singleton_lookup', 'struct_field_order'
   ].sort(), result.stderr);
+});
+
+test('flags fixed underlying types on unnamed enums', t => {
+  const f = fixture(t);
+  const file = 'za/src/ZaEnum.cc';
+  f.write(file, [
+    'namespace State { using T = signed char; enum : T { Down, Up }; }',
+    'enum: unsigned { Flag = 1 };',
+    'enum { Plain };',
+    'namespace Model { enum Item { First }; } // @z{suppress: named_or_scoped_enum}',
+    'using Qualified = enum ::Model::Item;'
+  ].join('\n'));
+  const result = f.check([file]);
+  assert.deepEqual(result.errors, [], result.stderr);
+  assert.deepEqual(result.findings.map(({ rule, location }) => [rule, location.line]), [
+    ['named_or_scoped_enum', 1], ['named_or_scoped_enum', 2]
+  ], result.stderr);
+});
+
+test('preserves established double-underscore names and their suffixes when reporting length', t => {
+  const f = fixture(t);
+  const file = 'za/src/ZaSuffix.cc';
+  const atLimit = 'a'.repeat(26) + '__';
+  const overlong = 'b'.repeat(27) + '__';
+  const source = [
+    'static int read__() { return 1; }',
+    'static int read_() { return read__(); }',
+    'int read() { return read_(); }',
+    `int ${atLimit};`,
+    `int ${overlong};`,
+    `#define ${overlong.toUpperCase()} 0`,
+    '#if 0',
+    `struct ${overlong} {};`,
+    '#endif'
+  ].join('\n');
+  const path = f.write(file, source);
+  const report = f.check([file, '--apply']);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.map(({ rule, location }) => [rule, location.line]), [
+    ['identifier_length', 5], ['identifier_length', 6], ['identifier_length', 8]
+  ], report.stderr);
+  for (const { evidence } of report.findings)
+    assert.match(evidence, /__.*29 bytes.*preserve the trailing underscores/);
+  assert.equal(readFileSync(path, 'utf8'), source);
 });
 
 test('singleton lookup distinguishes the owning specialization from a different one', t => {
@@ -398,11 +479,12 @@ test('receive-context invalidation follows the same field and cites its callee',
   assert.deepEqual(report.findings[0].related.map(site => site.line), [5, 4]);
 });
 
-test('lambdas inherit private member access from their enclosing class', t => {
+test('lambdas inherit owner and derived access from their enclosing class', t => {
   const f = fixture(t);
   f.write('za/src/ZaLambda.cc', [
     'class Owner {',
     '  friend class Friend;',
+    '  friend class Derived;',
     '  int m_value = 1;',
     '  struct Helper;',
     'public:',
@@ -421,11 +503,15 @@ test('lambdas inherit private member access from their enclosing class', t => {
     '}',
     'struct Owner::Helper {',
     '  int read(const Owner &owner) { return owner.m_value; }',
-    '};'
+    '};',
+    'class Derived : public Owner { public: int direct() const; int visit() const; };',
+    'template <typename L> auto read(L &&l) { return l(); }',
+    'int Derived::direct() const { return m_value; }',
+    'int Derived::visit() const { return ::read([this] { return m_value; }); }'
   ].join('\n'));
   const report = f.check();
   assert.deepEqual(rules(report), ['friend_member_access'], report.stderr);
-  assert.equal(report.findings[0].location.line, 17);
+  assert.equal(report.findings[0].location.line, 18);
 });
 
 test('a selected header uses forward dependencies and leaves consumers outside the scope', t => {
@@ -618,6 +704,114 @@ test('plain nr applies to the callable and a scoped disable covers its implement
     ['escaping_callback_borrow', 'za/src/ZaBlock.hh', 8],
     ['escaping_callback_borrow', 'za/src/ZaCaller.cc', 4],
     ['escaping_callback_borrow', 'za/src/ZaCaller.cc', 9]
+  ], JSON.stringify(report.findings));
+});
+
+test('recognizes one-shot ZmBlock completion and reports a later use of the borrow', t => {
+  const f = fixture(t);
+  f.write('zu/src/ZuLib.hh', [
+    '#ifndef ZuLib_HH', '#define ZuLib_HH',
+    'template <typename T> T &&ZuMv(T &value) { return static_cast<T &&>(value); }',
+    '#endif'
+  ].join('\n'));
+  f.write('zm/src/ZmBlock.hh', [
+    '#ifndef ZmBlock_HH', '#define ZmBlock_HH',
+    'template <typename...> struct ZmBlock;',
+    'struct Complete { void operator()(bool) const; };',
+    'template <> struct ZmBlock<bool> {',
+    '  template <typename F> bool operator()(F fn /* @z{nr} */) const {',
+    '    fn(Complete{});',
+    '    return true;',
+    '  }',
+    '};',
+    'template <> struct ZmBlock<> {',
+    '  template <typename F> void operator()(F fn /* @z{nr} */) const;',
+    '};',
+    '#endif'
+  ].join('\n'));
+  f.write('zi/src/ZiMultiplex.hh', [
+    '#ifndef ZiMultiplex_HH', '#define ZiMultiplex_HH',
+    'class ZiMultiplex {',
+    '  unsigned m_txThread;',
+    '  template <typename F> void schedule(F fn, unsigned) { fn(); }',
+    'public:',
+    '  template <typename F> void txRun(F fn) { schedule(fn, m_txThread); }',
+    '};',
+    '#endif'
+  ].join('\n'));
+  const file = 'za/src/ZaWait.cc';
+  const source = [
+    '#include <zof/ZuLib.hh>', '#include <zof/ZmBlock.hh>', '#include <zof/ZiMultiplex.hh>',
+    'template <typename F> bool safe(ZiMultiplex &mx, F fn) {',
+    '  return ZmBlock<bool>{}([&mx, &fn](auto done) {',
+    '    mx.txRun([&fn, done = ZuMv(done)]() mutable { done(fn()); });',
+    '  });',
+    '}',
+    'template <typename F> void safeVoid(ZiMultiplex &mx, F fn) {',
+    '  ZmBlock<>{}([&mx, &fn](auto done) {',
+    '    mx.txRun([&fn, done]() mutable { fn(); done(); });',
+    '  });',
+    '}',
+    'template <typename F> void unsafe(ZiMultiplex &mx, F fn) {',
+    '  ZmBlock<>{}([&mx, &fn](auto done) {',
+    '    mx.txRun([&fn, done = ZuMv(done)]() mutable {',
+    '      done();',
+    '      fn();',
+    '    });',
+    '  });',
+    '}',
+    'template <typename F> void unresolved(ZiMultiplex &mx, F fn) {',
+    '  ZmBlock<>{}([&mx, &fn](auto done) {',
+    '    mx.txRun([&fn, done]() mutable { if (fn()) done(); });',
+    '  });',
+    '}',
+    'bool instantiate(ZiMultiplex &mx) { return safe(mx, [] { return true; }); }'
+  ];
+  f.write(file, source.join('\n'));
+  const report = f.check([file]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.map(({ rule, status, location, related }) =>
+    [rule, status, location.line, related.map(site => site.line)]), [
+    ['escaping_callback_borrow', 'proven', 18, [17, 14]],
+    ['escaping_callback_borrow', 'needs_review', 24, []]
+  ], JSON.stringify(report.findings));
+});
+
+test('flags runtime ZuAddr without rejecting constant and unevaluated uses', t => {
+  const f = fixture(t);
+  f.write('zu/src/ZuLib.hh', [
+    '#ifndef ZuLib_HH', '#define ZuLib_HH',
+    'template <typename T> constexpr T *ZuAddr(T &value) { return &value; }',
+    '#endif'
+  ].join('\n'));
+  const file = 'za/src/ZaAddress.cc';
+  f.write(file, [
+    '#include <zof/ZuLib.hh>',
+    'int value;',
+    'consteval auto immediate() { return ZuAddr(value); }',
+    'constexpr auto maybeConstant() { return ZuAddr(value); }',
+    'constexpr auto constant = ZuAddr(value);',
+    'auto runtime() {',
+    '  constexpr auto local = ZuAddr(value);',
+    '  static constinit auto initial = ZuAddr(value);',
+    '  using T = decltype(ZuAddr(value));',
+    '  (void)sizeof(ZuAddr(value));',
+    '  if consteval { return ZuAddr(value); }',
+    '  return ZuAddr(value);',
+    '}',
+    'template <typename T> auto capture(T value) {',
+    '  return [address = ZuAddr(value)] { return address != nullptr; };',
+    '}',
+    'struct Other { static int *ZuAddr(int &v) { return &v; } };',
+    'auto other() { return Other::ZuAddr(value); }',
+    'constexpr auto split() {',
+    '  if !consteval { return ZuAddr(value); } else { return ZuAddr(value); }',
+    '}'
+  ].join('\n'));
+  const report = f.check([file]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.map(({ rule, status, location }) => [rule, status, location.line]), [
+    ['runtime_zuaddr', 'proven', 12], ['runtime_zuaddr', 'proven', 15], ['runtime_zuaddr', 'proven', 20]
   ], JSON.stringify(report.findings));
 });
 

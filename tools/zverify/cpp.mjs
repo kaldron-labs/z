@@ -34,6 +34,10 @@ const records = /^(?:CXXRecordDecl|RecordDecl|ClassTemplateSpecializationDecl)$/
 const callKinds = /^(?:CallExpr|CXXMemberCallExpr|CXXOperatorCallExpr)$/;
 const loops = /^(?:ForStmt|CXXForRangeStmt|WhileStmt|DoStmt)$/;
 const transparent = /^(?:ParenExpr|ImplicitCastExpr|CXXBindTemporaryExpr|MaterializeTemporaryExpr|ExprWithCleanups|ConstantExpr|CXXFunctionalCastExpr)$/;
+const nonRuntimeParents = new Set([
+  'ConstantExpr', 'StaticAssertDecl', 'EnumConstantDecl', 'RequiresExpr', 'DecltypeType',
+  'CXXNoexceptExpr', 'TypeTraitExpr', 'UnaryExprOrTypeTraitExpr', 'CXXTypeidExpr'
+]);
 
 function *walk(node) {
   if (!node) return;
@@ -44,6 +48,10 @@ function *walk(node) {
 function unwrap(node) {
   while (node && transparent.test(node.kind) && children(node).length === 1) [node] = node.inner;
   return node;
+}
+
+function suffixAdvice(name) {
+  return name.endsWith('__') ? '. Shorten the stem and preserve the trailing underscores' : '';
 }
 
 function repeats(node) {
@@ -186,7 +194,19 @@ function indexAst(context, ast, file) {
       defaultArgCall: isFunction ? undefined : env.defaultArgCall ??
         (node.kind === 'CXXDefaultArgExpr' ? env.parent : undefined)
     };
-    for (const child of children(node)) visit(child, next);
+    const body = node.kind === 'LambdaExpr' ? children(node).at(-1) : undefined;
+    if (body?.kind !== 'CompoundStmt') {
+      for (const child of children(node)) visit(child, next);
+      return;
+    }
+    // Clang repeats the call operator's body under LambdaExpr. Captures
+    // still use the enclosing function, but the body has its own return type.
+    const operators = children(children(node)[0]).flatMap(child =>
+      child.kind === 'FunctionTemplateDecl' ? children(child) : [child]);
+    const call = operators.find(method => method.name === 'operator()' &&
+      children(method).some(child => child.id === body.id));
+    for (const child of children(node))
+      visit(child, child === body ? { ...next, fn: call } : next);
   }
   visit(ast, {});
   function position(node, part = 'site') {
@@ -202,7 +222,7 @@ function syntax(context, file) {
   const { masked } = context.read(file).cpp;
   const patterns = [
     ['integer_constant_macro', /\b(?:U?INT(?:8|16|32|64|MAX)_C)\s*(?=\()/g],
-    ['named_or_scoped_enum', /\benum\s+(?:class\b|struct\b|[A-Za-z_]\w*\s*(?=[{;:](?!:)))/g],
+    ['named_or_scoped_enum', /\benum(?:\s*:(?!:)|\s+(?:class\b|struct\b|[A-Za-z_]\w*\s*(?=[{;:](?!:))))/g],
     ['default_lambda_capture', /\[\s*[&=]\s*(?=[,\]])/g]
   ];
   if (file.endsWith('.cc')) patterns.push(['anonymous_namespace', /\bnamespace\s*(?=\{)/g]);
@@ -224,7 +244,7 @@ function syntax(context, file) {
         const length = Buffer.byteLength(name);
         if (length > 28)
           context.find('identifier_length', file, lineOffset + declaration.index + declaration[0].indexOf(name), naming,
-            `Declaration ${name} (${length} bytes)`);
+            `Declaration ${name} (${length} bytes)` + suffixAdvice(name));
       }
     }
     lineOffset += line.length;
@@ -234,7 +254,7 @@ function syntax(context, file) {
     const name = match[1];
     if (Buffer.byteLength(name) > 28)
       context.find('identifier_length', file, match.index + match[0].lastIndexOf(name), naming,
-        `Macro ${name} is ${Buffer.byteLength(name)} bytes`);
+        `Macro ${name} is ${Buffer.byteLength(name)} bytes` + suffixAdvice(name));
   }
 }
 
@@ -245,14 +265,20 @@ function inspectAst(context, ast, file, active, tags) {
   let parents;
   let callbackDefinitions;
   let callableRecords;
+  let multiplexer;
+  let blockTemplate;
   const callbackEffects = new WeakMap();
   const parameterDelimiter = /\s*[,)]/y;
   const activeCallbacks = new Set();
   const namedCallbacks = new Map();
+  const blockingPosts = new Map();
   let callbackCycles = 0;
   const sfinaeAliases = new Map();
   const names = new Map();
   for (const { node, fn } of entries) {
+    if (node.kind === 'ClassTemplateDecl' && node.name === 'ZmBlock' &&
+        blockTemplate?.id !== node.id)
+      blockTemplate = blockTemplate === undefined ? node : null;
     if (node.kind === 'TypeAliasTemplateDecl') {
       const params = children(node).slice(0, -1);
       const alias = children(node).at(-1);
@@ -285,6 +311,8 @@ function inspectAst(context, ast, file, active, tags) {
       }
       if (data.has('public') && data.has('private'))
         report('mixed_member_access', node, shape, `${node.name} mixes public and private data`, [...data.values()]);
+      if (node.name === 'ZiMultiplex' && multiplexer?.id !== node.id)
+        multiplexer = multiplexer === undefined ? node : null;
       if (node.name) names.set(node.name, node);
     }
   }
@@ -304,7 +332,7 @@ function inspectAst(context, ast, file, active, tags) {
             hit.line === context.location(pos.file, pos.offset).line);
           context.find('identifier_length', authored.file, authored.offset, naming,
             `Declaration ${node.name} (${length} bytes)` +
-            (tag ? ' indexed by GNU Global at the invocation' : ''));
+            (tag ? ' indexed by GNU Global at the invocation' : '') + suffixAdvice(node.name));
         }
       }
       if (macro || source.slice(pos.offset, pos.end) === node.name) {
@@ -319,10 +347,14 @@ function inspectAst(context, ast, file, active, tags) {
       report('constexpr_span', node, 'docs/cpp.md#constant-literals',
         `constexpr object ${node.name} resolves to ${type(node)}`, [alias]);
     }
+    if (node.kind === 'CallExpr' && fn && isFrameworkCall(node, fn, 'ZuAddr') && runtimeContext(node, fn))
+      report('runtime_zuaddr', node, language, 'ZuAddr is reserved for constant evaluation');
 
     if (node.kind === 'ReturnStmt' && fn) {
       const value = children(node)[0];
-      const returnType = type(fn).split(/\s*\(/)[0];
+      const signature = type(fn);
+      const arrow = signature.startsWith('auto (') ? signature.lastIndexOf(' -> ') : -1;
+      const returnType = arrow >= 0 ? signature.slice(arrow + 4) : signature.split(/\s*\(/)[0];
       const mode = /&\s*$/.test(returnType) ? 'object' : span(returnType) ? 'view' :
         /\*\s*$/.test(returnType) ? 'pointer' : '';
       const owner = mode && backing(value, mode, fn, node);
@@ -332,8 +364,7 @@ function inspectAst(context, ast, file, active, tags) {
     if (node.kind === 'MemberExpr' && node.name?.startsWith('m_')) {
       const field = access.get(node.referencedMemberDecl);
       const caller = declarations.get(fn?.parentDeclContextId)?.node ?? record;
-      if (field?.visibility === 'private' && !ownsAccess(caller, field.owner) &&
-          !relatedClass(caller, field.owner) && !relatedClass(field.owner, caller) &&
+      if (field?.visibility === 'private' && !implementationAccess(caller, field.owner) &&
           !ownsEnclosingLambdaAccess(node, field.owner)) {
         report('friend_member_access', node, shape, `Direct access to private ${field.owner.name}::${node.name}`,
           [field.node]);
@@ -463,6 +494,10 @@ function inspectAst(context, ast, file, active, tags) {
     return false;
   }
 
+  function implementationAccess(caller, owner) {
+    return ownsAccess(caller, owner) || relatedClass(caller, owner) || relatedClass(owner, caller);
+  }
+
   function ownsEnclosingLambdaAccess(node, owner) {
     // A closure's call operator does not record the enclosing method's class.
     const byNode = parentMap();
@@ -472,7 +507,7 @@ function inspectAst(context, ast, file, active, tags) {
       if (!insideLambda || !functions.test(parent.kind)) continue;
       const caller = declarations.get(parent.parentDeclContextId)?.node ??
         declarations.get(parent.id)?.record;
-      if (ownsAccess(caller, owner)) return true;
+      if (implementationAccess(caller, owner)) return true;
     }
     return false;
   }
@@ -994,6 +1029,120 @@ function inspectAst(context, ast, file, active, tags) {
     for (const closure of sources) namedCallbacks.get(id).add(closure);
   }
 
+  function isFrameworkCall(node, fn, name) {
+    const expression = unwrap(children(node)[0]);
+    if ((expression?.name ?? expression?.referencedDecl?.name) !== name) return false;
+    const { targets } = callbackCall(node, fn);
+    return targets.length > 0 &&
+      targets.every(({ fn }) => position(fn)?.file === 'zu/src/ZuLib.hh');
+  }
+
+  function runtimeContext(node, fn) {
+    if (fn.immediate) return false;
+    let runtime = !fn.constexpr;
+    const byNode = parentMap();
+    for (let child = node, parent = byNode.get(child); parent && parent !== fn;
+      child = parent, parent = byNode.get(child)) {
+      if (nonRuntimeParents.has(parent.kind)) return false;
+      if (parent.kind === 'VarDecl' &&
+          (parent.constexpr || children(parent).some(child => child.kind === 'ConstInitAttr'))) return false;
+      if (parent.isConsteval) {
+        if (child === children(parent)[parent.constevalIsNegated ? 1 : 0]) return false;
+        runtime = true;
+      }
+    }
+    return runtime;
+  }
+
+  function blockingLaunch(launcher, parents) {
+    const outer = parents.find(parent => callKinds.test(parent.kind));
+    const offset = outer?.kind === 'CXXOperatorCallExpr' ? 1 : 0;
+    const receiver = unwrap(children(outer)[offset]);
+    const block = type(receiver);
+    if (block !== 'ZmBlock<>' && block !== 'ZmBlock<bool>') return;
+    const args = children(outer).slice(offset + 1);
+    if (args.length !== 1 || unwrap(args[0]) !== launcher) return;
+    const target = declarations.get(callee(outer))?.node;
+    if (target ? position(target)?.file !== 'zm/src/ZmBlock.hh' :
+        outer.kind !== 'CallExpr' || receiver?.kind !== 'InitListExpr' ||
+        position(blockTemplate)?.file !== 'zm/src/ZmBlock.hh') return;
+    return block;
+  }
+
+  function blockPost(launcher, fn, block) {
+    // The launcher must submit one shard turn and make no other use of the completion.
+    const method = templateFunction(children(children(launcher)[0]).find(child => child.name === 'operator()'));
+    const [param] = children(method).filter(child => child.kind === 'ParmVarDecl');
+    const statements = children(children(launcher).at(-1));
+    if (!param || statements.length !== 1) return;
+    const dispatch = unwrap(statements[0]);
+    if (!callKinds.test(dispatch?.kind)) return;
+    const post = unwrap(children(dispatch)[1]);
+    if (post?.kind !== 'LambdaExpr' || children(dispatch).length !== 2) return;
+
+    const target = declarations.get(callee(dispatch));
+    const member = unwrap(children(dispatch)[0]);
+    const name = target?.node.name ?? spelling(member, 'end');
+    if (!/^(?:rx|tx)Run$/.test(name)) return;
+    if (target) {
+      if (target.record?.name !== 'ZiMultiplex' || position(target.node)?.file !== 'zi/src/ZiMultiplex.hh') return;
+    } else {
+      if (member?.kind !== 'UnresolvedMemberExpr' || type(children(member)[0]) !== 'ZiMultiplex' ||
+          position(multiplexer)?.file !== 'zi/src/ZiMultiplex.hh' ||
+          !children(multiplexer).some(child => templateFunction(child)?.name === name)) return;
+    }
+
+    // Only accept one direct reference capture and a copy/move of the
+    // completion parameter. The callback body must be a series of direct calls.
+    const fields = children(children(post)[0]).filter(child => child.kind === 'FieldDecl');
+    if (fields.length !== 2) return;
+    const index = fields.findIndex(field => reference(type(field)));
+    if (index < 0 || captureMode(fields[1 - index])) return;
+    const capture = i => {
+      const operand = unwrap(children(post)[i + 1]);
+      return unwrap(operand?.kind === 'ParenListExpr' ? children(operand)[0] : operand);
+    };
+    const borrow = capture(index);
+    if (borrow?.kind !== 'DeclRefExpr' || !ref(borrow)) return;
+    let signal = capture(1 - index);
+    if (signal?.kind === 'CallExpr' && isFrameworkCall(signal, method, 'ZuMv') && children(signal).length === 2)
+      signal = unwrap(children(signal)[1]);
+    if (ref(signal) !== param.id || spelling(fields[1 - index], 'site') !== param.name) return;
+
+    function invocation(expr) {
+      const call = unwrap(expr);
+      if (!callKinds.test(call?.kind)) return {};
+      const [callee, receiver, ...args] = children(call);
+      if (call.kind === 'CXXOperatorCallExpr' && unwrap(callee)?.referencedDecl?.name === 'operator()')
+        return { target: unwrap(receiver), args };
+      return call.kind === 'CallExpr' ? { target: unwrap(callee), args: children(call).slice(1) } : {};
+    }
+    const usesBorrow = expr => {
+      const { target, args } = invocation(expr);
+      return ref(target) === ref(borrow) && !args.length;
+    };
+    const returnsValue = block === 'ZmBlock<bool>';
+    let completion, lateUse;
+    for (const stmt of children(children(post).at(-1))) {
+      if (usesBorrow(stmt)) {
+        if (completion) lateUse ??= stmt;
+        continue;
+      }
+      const { target, args } = invocation(stmt);
+      if (completion || target?.kind !== 'DeclRefExpr' || target.referencedDecl?.name !== param.name ||
+          (returnsValue ? args.length !== 1 || !usesBorrow(args[0]) : args.length !== 0)) return;
+      completion = stmt;
+    }
+    if (!completion) return;
+    blockingPosts.set(post.id, { completion, lateUse, borrow,
+      owner: backing(borrow, 'object', fn, post) });
+  }
+
+  function spelling(node, part) {
+    const location = position(node, part);
+    return location && context.read(location.file).text.slice(location.offset, location.end);
+  }
+
   function inspectLambda(node, fn) {
     if (!fn) return;
     const parents = callbackParents(node, fn);
@@ -1008,7 +1157,15 @@ function inspectAst(context, ast, file, active, tags) {
     const stored = parents.some(parent => parent.kind === 'VarDecl' && parent.storageClass === 'static') &&
       !parents.some(parent => callKinds.test(parent.kind));
     const fields = children(children(node)[0]).filter(child => child.kind === 'FieldDecl');
-    if (log || returned || stored || established) {
+    const block = blockingLaunch(node, parents);
+    if (block) blockPost(node, fn, block);
+    const blocked = blockingPosts.get(node.id);
+    if (blocked) {
+      const { completion, lateUse, borrow, owner } = blocked;
+      if (lateUse) report('escaping_callback_borrow', lateUse, lifetime,
+        `Deferred callback uses ${borrow.referencedDecl.name} after signaling ZmBlock completion`,
+        [completion, owner], { status: owner ? 'proven' : 'needs_review' });
+    } else if (log || returned || stored || established) {
       const member = established && !log && !stored && !returned && instanceReceiver(dispatch.parent, []);
       const receiver = member && storagePath(member.object, member.indirect, fn);
       for (const [index, field] of fields.entries()) {
@@ -1023,7 +1180,7 @@ function inspectAst(context, ast, file, active, tags) {
             `Deferred callback borrows automatic storage ${owner.name} through a captured ${mode}`,
           [owner], { severity: log ? 'red' : undefined });
       }
-    } else if (fields.length) {
+    } else if (fields.length && !block) {
       inspectCallbackArgument(node, node, fn, parents, fields);
     }
     if (dispatch) checkShardAccess(node, dispatch);
