@@ -753,6 +753,7 @@ ZuInline constexpr bool ZuConstEval() noexcept {
   return __builtin_is_constant_evaluated();
 }
 
+// ZuAddr should only be needed in compile-time evaluated code
 template <typename T>
 ZuInline constexpr T *ZuAddr(T &v) noexcept {
 #ifdef __GNUC__
