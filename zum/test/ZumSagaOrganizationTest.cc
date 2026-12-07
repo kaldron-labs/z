@@ -6,7 +6,7 @@
 
 #include "ZumSagaTestSupport.hh"
 #include <zof/zumd_saga_app_action_add.hh>
-#include <zof/zumd_saga_assignment_change.hh>
+#include <zof/zumd_saga_assign_change.hh>
 #include <zof/zumd_saga_role_delete.hh>
 #include <zof/zumd_saga_catalog_publish.hh>
 #include <zof/zumd_saga_assignment_add.hh>

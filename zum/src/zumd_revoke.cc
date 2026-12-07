@@ -5,7 +5,7 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <zof/zumd_revoke.hh>
-#include <zof/zumd_saga_ssf_delivery_add.hh>
+#include <zof/zumd_saga_ssf_delivery.hh>
 #include <zof/zumd_app_db.hh>
 #include <zof/zumd_db.hh>
 

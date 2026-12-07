@@ -33,6 +33,8 @@ friend Zfb::AsTable<"Zum.fbs.UserInvite"> ZfbFmt(UserInviteSaga *);
   using Type = ZuStringT<"userInvite.v2">;
   static const ZdbSagaPhase	phases[];
 
+  using ResultRef = ZmRef<AdminEditResult<User>>;
+
   User		before;
   User		values;
   Grant		grant;
@@ -40,6 +42,7 @@ friend Zfb::AsTable<"Zum.fbs.UserInvite"> ZfbFmt(UserInviteSaga *);
   IdemRequest	request;
   User		external;
   unsigned	error = 0;
+  ResultRef	response;
 
   bool unchanged() const { return false; }
   ZumAPI void validate(Zdb_::SagaCompleteFn);
@@ -131,7 +134,10 @@ friend Zfb::AsTable<"Zum.fbs.UserInvite"> ZfbFmt(UserInviteSaga *);
   }
 
   UserInviteSaga() = default;
-  UserInviteSaga(User before_, User values_, Grant grant_, int64_t updated_, IdemRequest request_, User external_) :
+  UserInviteSaga(
+    User before_, User values_, Grant grant_, int64_t updated_, IdemRequest request_,
+    User external_)
+  :
     before{ZuMv(before_)},
     values{ZuMv(values_)},
     grant{ZuMv(grant_)},
@@ -139,12 +145,13 @@ friend Zfb::AsTable<"Zum.fbs.UserInvite"> ZfbFmt(UserInviteSaga *);
     request{ZuMv(request_)},
     external{ZuMv(external_)} { }
   UserInviteSaga(UserInviteArgs args) :
-    UserInviteSaga{ZuMv(args.before), ZuMv(args.values), ZuMv(args.grant), ZuMv(args.updated), ZuMv(args.request), ZuMv(args.external)} {
+    UserInviteSaga{
+      ZuMv(args.before), ZuMv(args.values), ZuMv(args.grant), ZuMv(args.updated),
+      ZuMv(args.request), ZuMv(args.external)}
+  {
     response = ZuMv(args.result);
     if (response) response->item = result();
   }
-  using ResultRef = ZmRef<AdminEditResult<User>>;
-  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~UserInviteSaga() override;
 };

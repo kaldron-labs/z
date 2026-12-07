@@ -24,10 +24,10 @@
 #include <zof/zumd_request.hh>
 #include <zof/zumd_webauthn.hh>
 #include <zof/zumd_saga_app_action_add.hh>
-#include <zof/zumd_saga_admin_access_put.hh>
+#include <zof/zumd_saga_admin_access.hh>
 #include <zof/zumd_saga_catalog_publish.hh>
 #include <zof/zumd_saga_assignment_add.hh>
-#include <zof/zumd_saga_assignment_change.hh>
+#include <zof/zumd_saga_assign_change.hh>
 #include <zof/zumd_saga_role_edit.hh>
 #include <zof/zumd_saga_action_edit.hh>
 #include <zof/zumd_saga_app_change.hh>
@@ -278,7 +278,8 @@ static void runtimeManagement()
   ZuCheckRT(invalidAdminActor(Zum::ActorKind::User, "41junk", ZdbSagaID{12017}));
   ZuCheckRT(invalidAdminActor(Zum::ActorKind::Client, "missing-admin-client", ZdbSagaID{12018}));
   ZuCheckRT(actionAddState(2, 5, 9, 103));
-  ZuCheckRT(runSaga(db, Zum::catalogPublish(Zum::CatalogPublishArgs{.before = unchanged, .after = unchanged,
+  ZuCheckRT(runSaga(db, Zum::catalogPublish(Zum::CatalogPublishArgs{
+    .before = unchanged, .after = unchanged,
     .request = Zum::IdemRequest{.actorKind = Zum::ActorKind::Client,
       .actorID = "publisher", .operation = Zum::MgmtOp::catalogPublish,
       .idempotence = "unchanged", .requestDigest = Zum::Bytes{ZuBSpan{"manifest"}},
@@ -362,7 +363,8 @@ static void runtimeManagement()
   ZuCheckRT(assignmentState(9003, 9101, false));
   // Replacing an assignment with itself persists its request result without
   // advancing either assignment or application authority/version.
-  ZuCheckRT(runSaga(db, Zum::assignmentChange(Zum::AssignmentChangeArgs{.appID = 9003, .userID = 9100,
+  ZuCheckRT(runSaga(db, Zum::assignmentChange(Zum::AssignmentChangeArgs{
+    .appID = 9003, .userID = 9100,
     .oldState = Zum::State::Active, .newState = Zum::State::Active,
     .version = 1, .authVersion = 1, .oldUpdated = 106, .updated = 107,
     .appVersion = 5, .appAuthVersion = 9, .appUpdated = 103,
@@ -438,7 +440,8 @@ static void runtimeManagement()
     Zum::UserID userID = test < 5 ? 9100 : test == 5 ? 9101 : 9999;
     Zum::String key;
     key << "bad-role-" << test;
-    ZuCheckRT(!runSaga(db, Zum::assignmentChange(Zum::AssignmentChangeArgs{.appID = 9003, .userID = userID,
+    ZuCheckRT(!runSaga(db, Zum::assignmentChange(Zum::AssignmentChangeArgs{
+      .appID = 9003, .userID = userID,
       .newRoles = ZuMv(roles), .oldState = Zum::State::Active,
       .newState = Zum::State::Active, .version = 1, .authVersion = 1,
       .oldUpdated = 106, .updated = 108, .appVersion = 5,

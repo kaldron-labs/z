@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zof/zumd_saga_external_projection.hh>
+#include <zof/zumd_saga_ext_projection.hh>
 #include <zof/zumd_identity_db.hh>
 #include <zof/zumd_app_db.hh>
 #include <zof/zumd_provider_db.hh>

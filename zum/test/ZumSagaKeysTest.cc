@@ -7,7 +7,7 @@
 #include "ZumSagaTestSupport.hh"
 #include <zof/zumd_saga_key_binding.hh>
 #include <zof/zumd_saga_secret_rekey.hh>
-#include <zof/zumd_saga_ssf_delivery_add.hh>
+#include <zof/zumd_saga_ssf_delivery.hh>
 
 namespace Zum {
 ZfStruct(, (KeyBindingArgs, FB),

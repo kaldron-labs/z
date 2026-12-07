@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zof/zumd_saga_client_access_state.hh>
+#include <zof/zumd_saga_cli_acc_state.hh>
 #include <zof/zumd_identity_db.hh>
 #include <zof/zumd_app_db.hh>
 #include <zof/zumd_provider_db.hh>
@@ -34,12 +34,15 @@ friend Zfb::AsTable<"Zum.fbs.ClientAccessState"> ZfbFmt(ClientAccessStateSaga *)
   enum { stateOnly = false };
   static const ZdbSagaPhase	phases[];
 
+  using ResultRef = ZmRef<AdminEditResult<ClientAccess>>;
+
   ClientAccess	before;
   String	ifMatch;
   int64_t	updated = 0;
   IdemRequest	request;
   State::T	state = State::Pending;
   unsigned	error = 0;
+  ResultRef	response;
 
   bool unchanged() const { return state == before.state; }
   ZumAPI unsigned recordError(const ClientAccess &) const;
@@ -63,18 +66,22 @@ friend Zfb::AsTable<"Zum.fbs.ClientAccessState"> ZfbFmt(ClientAccessStateSaga *)
   }
 
   ClientAccessStateSaga() = default;
-  ClientAccessStateSaga(ClientAccess before_, String ifMatch_, int64_t updated_, IdemRequest request_, State::T state_) :
+  ClientAccessStateSaga(
+    ClientAccess before_, String ifMatch_, int64_t updated_, IdemRequest request_,
+    State::T state_)
+  :
     before{ZuMv(before_)},
     ifMatch{ZuMv(ifMatch_)},
     updated{ZuMv(updated_)},
     request{ZuMv(request_)},
     state{ZuMv(state_)} { }
   ClientAccessStateSaga(ClientAccessStateArgs args) :
-    ClientAccessStateSaga{ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.updated), ZuMv(args.request), ZuMv(args.state)} {
+    ClientAccessStateSaga{
+      ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.updated), ZuMv(args.request),
+      ZuMv(args.state)}
+  {
     response = ZuMv(args.result);
   }
-  using ResultRef = ZmRef<AdminEditResult<ClientAccess>>;
-  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~ClientAccessStateSaga() override;
 };

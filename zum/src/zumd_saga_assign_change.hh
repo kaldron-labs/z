@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef zumd_saga_assignment_change_HH
-#define zumd_saga_assignment_change_HH
+#ifndef zumd_saga_assign_change_HH
+#define zumd_saga_assign_change_HH
 
 #include <zof/zumd_saga.hh>
 #include <zof/zumd.hh>
@@ -40,4 +40,4 @@ SagaRef assignmentChange(AssignmentChangeArgs);
 
 } // namespace Zum
 
-#endif /* zumd_saga_assignment_change_HH */
+#endif /* zumd_saga_assign_change_HH */

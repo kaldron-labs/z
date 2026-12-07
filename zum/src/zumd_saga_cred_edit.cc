@@ -33,6 +33,8 @@ friend Zfb::AsTable<"Zum.fbs.CredEdit"> ZfbFmt(CredEditSaga *);
   using Type = ZuStringT<"credEdit.v1">;
   static const ZdbSagaPhase	phases[];
 
+  using ResultRef = ZmRef<AdminEditResult<Cred>>;
+
   Cred		before;
   String	ifMatch;
   String	label;
@@ -41,6 +43,7 @@ friend Zfb::AsTable<"Zum.fbs.CredEdit"> ZfbFmt(CredEditSaga *);
   bool		stateOnly = false;
   State::T	state = State::Pending;
   unsigned	error = 0;
+  ResultRef	response;
 
   bool unchanged() const { return stateOnly && state == before.state; }
   ZumAPI unsigned credError(const Cred &) const;
@@ -100,7 +103,10 @@ friend Zfb::AsTable<"Zum.fbs.CredEdit"> ZfbFmt(CredEditSaga *);
   }
 
   CredEditSaga() = default;
-  CredEditSaga(Cred before_, String ifMatch_, String label_, int64_t updated_, IdemRequest request_, bool stateOnly_, State::T state_) :
+  CredEditSaga(
+    Cred before_, String ifMatch_, String label_, int64_t updated_, IdemRequest request_,
+    bool stateOnly_, State::T state_)
+  :
     before{ZuMv(before_)},
     ifMatch{ZuMv(ifMatch_)},
     label{ZuMv(label_)},
@@ -109,11 +115,12 @@ friend Zfb::AsTable<"Zum.fbs.CredEdit"> ZfbFmt(CredEditSaga *);
     stateOnly{ZuMv(stateOnly_)},
     state{ZuMv(state_)} { }
   CredEditSaga(CredEditArgs args) :
-    CredEditSaga{ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.label), ZuMv(args.updated), ZuMv(args.request), ZuMv(args.stateOnly), ZuMv(args.state)} {
+    CredEditSaga{
+      ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.label), ZuMv(args.updated),
+      ZuMv(args.request), ZuMv(args.stateOnly), ZuMv(args.state)}
+  {
     response = ZuMv(args.result);
   }
-  using ResultRef = ZmRef<AdminEditResult<Cred>>;
-  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~CredEditSaga() override;
 };

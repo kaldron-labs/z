@@ -314,7 +314,8 @@ private:
 	  ZdbRow<Client> *row) mutable {
 	if (!row || row->data().appID != self->m_issuer.coreAppID ||
 	    row->data().profile != ClientProfile::Native || row->data().owner) {
-	  ZiLOG(Error, "Zum", "administrator client repair requires an unowned seeded native client");
+	  ZiLOG(Error, "Zum",
+	    "administrator client repair requires an unowned seeded native client");
 	  self->finish_(false);
 	  return;
 	}

@@ -34,11 +34,14 @@ friend Zfb::AsTable<"Zum.fbs.KeyAdd"> ZfbFmt(KeyAddSaga *);
   using Type = ZuStringT<"keyAdd.v1">;
   static const ZdbSagaPhase	phases[];
 
+  using ResultRef = ZmRef<AdminEditResult<SignKey>>;
+
   SignKey	before;
   SignKey	values;
   int64_t	updated = 0;
   IdemRequest	request;
   unsigned	error = 0;
+  ResultRef	response;
 
   bool unchanged() const { return false; }
   ZumAPI unsigned validate() const;
@@ -84,8 +87,6 @@ friend Zfb::AsTable<"Zum.fbs.KeyAdd"> ZfbFmt(KeyAddSaga *);
     response = ZuMv(args.result);
     if (response) response->item = result();
   }
-  using ResultRef = ZmRef<AdminEditResult<SignKey>>;
-  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~KeyAddSaga() override;
 };

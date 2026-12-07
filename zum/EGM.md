@@ -8,7 +8,7 @@ Zum groups the service-side authentication library, persistent authorization dae
 
 - [src](./src/EGM.md): installed `libZum`, public JWT/service/management models, `zum` CLI, and `zumd` daemon with browser/passkey/OIDC authentication, catalogs, delegation, persistence and shared signals.
 - [example](./example/EGM.md): `zumping` native OAuth client, `zumpingd` protected resource server, and retained asynchronous HTTP adapter.
-- [Makefile.am](./Makefile.am) traverses source, unit tests, integration tests, examples and interoperability checks. Test implementation directories are excluded from this contract bootstrap.
+- The [module Makefile](./Makefile) provides entry points for the configured source, test, example and interoperability targets. Test implementation directories are excluded from this contract bootstrap.
 
 ## Invariants
 

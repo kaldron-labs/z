@@ -72,7 +72,8 @@ static void cliArgs()
     "--refresh-allowed", "false", "--redirect-uris", "http://localhost/cb"};
   ZuCheckRT(cliRequest(client, ZuArray{client}.length(), json));
   ZuCheckRT(json == "{\"app_id\":\"9\",\"profile\":\"native\","
-    "\"redirect_uris\":[\"http://localhost/cb\"],\"grants\":\"AuthCode,Refresh\",\"refresh_allowed\":false}");
+    "\"redirect_uris\":[\"http://localhost/cb\"],\"grants\":\"AuthCode,Refresh\","
+    "\"refresh_allowed\":false}");
   client[6] = "Refresh,AuthCode";
   ZuCheckRT(cliRequest(client, ZuArray{client}.length(), json));
   ZuCheckRT(json.find<"\"grants\":\"AuthCode,Refresh\"">() >= 0);
@@ -669,8 +670,9 @@ struct KeyClient {
       switch (int url = matcher.exact(request.url)) {
 	case 0: case 1: case 2: {
 	  unsigned app = url == 0 ? 9 : url == 1 ? 7 : 8;
-	  complete(Zum::ServiceHTTPResponse{200, Zum::String{"{\"issuer\":\"https://issuer/oauth2/"} <<
-	    app << "\",\"token_endpoint\":\"https://issuer/oauth2/" << app <<
+	  complete(Zum::ServiceHTTPResponse{200,
+	    Zum::String{"{\"issuer\":\"https://issuer/oauth2/"} << app <<
+	    "\",\"token_endpoint\":\"https://issuer/oauth2/" << app <<
 	    "/v1/token\",\"jwks_uri\":\"https://issuer/oauth2/" << app <<
 	    "/v1/keys\"}"});
 	  return;
@@ -679,8 +681,8 @@ struct KeyClient {
 	  if (resourceAuth) { complete(Zum::ServiceHTTPResponse{401, "{}"}); return; }
 	  [[fallthrough]];
 	case 10:
-	  complete(Zum::ServiceHTTPResponse{200, Zum::String{"{\"access_token\":\""} << workload <<
-	    "\",\"expires_in\":300}"});
+	  complete(Zum::ServiceHTTPResponse{200,
+	    Zum::String{"{\"access_token\":\""} << workload << "\",\"expires_in\":300}"});
 	  return;
 	case 4: ++managementLoads; complete(Zum::ServiceHTTPResponse{200, management}); return;
 	case 5: ++resourceLoads; complete(Zum::ServiceHTTPResponse{200, resource}); return;
@@ -690,8 +692,8 @@ struct KeyClient {
 	  complete(Zum::ServiceHTTPResponse{200, "{\"active\":false}"});
 	  return;
 	case 8:
-	  complete(Zum::ServiceHTTPResponse{200, Zum::String{"{\"expires_in\":300,\"expires\":"} <<
-	    Zm::now().sec() + 300 << '}'});
+	  complete(Zum::ServiceHTTPResponse{200,
+	    Zum::String{"{\"expires_in\":300,\"expires\":"} << Zm::now().sec() + 300 << '}'});
 	  return;
 	case 9: complete(Zum::ServiceHTTPResponse{200, "{}"}); return;
 	default: complete(Zum::ServiceHTTPResponse{404, {}}); return;
@@ -993,7 +995,8 @@ static void ssfDelivery()
   result = 0;
   Zum::sendSSF(Zum::SSFRx{
       .appID = 9, .receiverID = "receiver", .audience = "ping",
-      .deliveryURL = "https://receiver.example/ssf", .callbackAuth = Zum::Bytes{ZuBSpan{"secret"}}},
+      .deliveryURL = "https://receiver.example/ssf",
+      .callbackAuth = Zum::Bytes{ZuBSpan{"secret"}}},
     Zum::SSFDelivery{
       .eventID = "event", .receiverID = "receiver",
       .familyIssuer = "https://issuer/oauth2/9", .familyID = "family",

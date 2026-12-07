@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef zumd_saga_admin_access_put_HH
-#define zumd_saga_admin_access_put_HH
+#ifndef zumd_saga_admin_access_HH
+#define zumd_saga_admin_access_HH
 
 #include <zof/zumd_saga.hh>
 #include <zof/zumd.hh>
@@ -31,4 +31,4 @@ SagaRef adminAccessPut(AdminAccessPutArgs);
 
 } // namespace Zum
 
-#endif /* zumd_saga_admin_access_put_HH */
+#endif /* zumd_saga_admin_access_HH */

@@ -601,7 +601,7 @@ never assigns roles to users or restores deleted privileges.
 | Keys | `signKeyQuery`, `signKeyAdd`, `signKeyRetire` |
 
 The route registry defines the method/path table.
-[Zum terminology](../zum_terminology.md) defines the application, principal,
+[Zum terminology](#terminology) defines the application, principal,
 role, action and scope vocabulary. Schema version 24 requires reprovisioning existing databases. It renames
 the assignment table, saga identities, authority-version fields and management
 operations; previous schemas and REST names are unsupported.

@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef PingHTTP_HH
-#define PingHTTP_HH
+#ifndef pinghttp_HH
+#define pinghttp_HH
 
 #include <zof/ZmEngine.hh>
 #include <zof/ZumService.hh>

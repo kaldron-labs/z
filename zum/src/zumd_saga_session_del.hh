@@ -6,8 +6,8 @@
 
 // Persisted session cleanup input shared by callers and saga owner.
 
-#ifndef zumd_saga_session_cleanup_data_HH
-#define zumd_saga_session_cleanup_data_HH
+#ifndef zumd_saga_session_del_HH
+#define zumd_saga_session_del_HH
 
 #include <zof/zumd.hh>
 #include <zof/ZfbReflect.hh>
@@ -42,4 +42,4 @@ template <typename Tuple> inline SessionDelete sessionDelete(const Tuple &item) 
 
 } // namespace Zum
 
-#endif /* zumd_saga_session_cleanup_data_HH */
+#endif /* zumd_saga_session_del_HH */

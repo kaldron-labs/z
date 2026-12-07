@@ -2,7 +2,7 @@
 
 ## Overview
 
-A native OAuth client (`zumping`) and protected loopback resource server (`zumpingd`) demonstrate authorization-code login, service catalog publication, token verification, and shared-signal revocation delivery. [Makefile.am](./Makefile.am) builds both as uninstalled examples; [sample client](./zumping.cf) and [sample server](./zumpingd.cf) require deployment-specific application IDs and enrolled credentials.
+A native OAuth client (`zumping`) and protected loopback resource server (`zumpingd`) demonstrate authorization-code login, service catalog publication, token verification, and shared-signal revocation delivery. [CMake manifest](./CMakeLists.txt) builds both as uninstalled examples; [sample client](./zumping.cf) and [sample server](./zumpingd.cf) require deployment-specific application IDs and enrolled credentials.
 
 ## Interface
 

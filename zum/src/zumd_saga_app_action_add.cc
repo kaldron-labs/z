@@ -171,7 +171,11 @@ friend Zfb::AsTable<"Zum.fbs.AppActionAdd"> ZfbFmt(AppActionAddSaga *);
   }
 
   AppActionAddSaga() = default;
-  AppActionAddSaga(AppID appID_, ActionID actionID_, String name_, String label_, int64_t created_, uint64_t oldAppVersion_, uint64_t oldAuthVersion_, int64_t oldUpdated_, IdemRequest request_) :
+  AppActionAddSaga(
+    AppID appID_, ActionID actionID_, String name_, String label_, int64_t created_,
+    uint64_t oldAppVersion_, uint64_t oldAuthVersion_, int64_t oldUpdated_,
+    IdemRequest request_)
+  :
     appID{ZuMv(appID_)},
     actionID{ZuMv(actionID_)},
     name{ZuMv(name_)},
@@ -182,7 +186,11 @@ friend Zfb::AsTable<"Zum.fbs.AppActionAdd"> ZfbFmt(AppActionAddSaga *);
     oldUpdated{ZuMv(oldUpdated_)},
     request{ZuMv(request_)} { }
   AppActionAddSaga(AppActionAddArgs args) :
-    AppActionAddSaga{ZuMv(args.appID), ZuMv(args.actionID), ZuMv(args.name), ZuMv(args.label), ZuMv(args.created), ZuMv(args.oldAppVersion), ZuMv(args.oldAuthVersion), ZuMv(args.oldUpdated), ZuMv(args.request)} {
+    AppActionAddSaga{
+      ZuMv(args.appID), ZuMv(args.actionID), ZuMv(args.name), ZuMv(args.label),
+      ZuMv(args.created), ZuMv(args.oldAppVersion), ZuMv(args.oldAuthVersion),
+      ZuMv(args.oldUpdated), ZuMv(args.request)}
+  {
   }
   ~AppActionAddSaga() override;
 };

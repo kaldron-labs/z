@@ -8,7 +8,7 @@
 #define zumd_saga_session_cleanup_HH
 
 #include <zof/zumd_saga.hh>
-#include <zof/zumd_saga_session_cleanup_data.hh>
+#include <zof/zumd_saga_session_del.hh>
 
 namespace Zum {
 

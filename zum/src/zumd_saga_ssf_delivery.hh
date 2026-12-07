@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef zumd_saga_ssf_delivery_add_HH
-#define zumd_saga_ssf_delivery_add_HH
+#ifndef zumd_saga_ssf_delivery_HH
+#define zumd_saga_ssf_delivery_HH
 
 #include <zof/zumd_saga.hh>
 #include <zof/zumd.hh>
@@ -18,4 +18,4 @@ SagaRef ssfDeliveryAdd(SSFDelivery);
 
 } // namespace Zum
 
-#endif /* zumd_saga_ssf_delivery_add_HH */
+#endif /* zumd_saga_ssf_delivery_HH */

@@ -15,12 +15,22 @@ Requests::RequestData::RequestData(Requests *requests, Fn cancel) :
 
 void Requests::RequestData::start_(ZuTime deadline)
 {
-  m_requests->start_(this, deadline);
+  m_list = RequestListState::Active;
+  m_requests->track(static_cast<Node *>(this));
+  m_scheduler->add(&m_timer, deadline, ZmScheduler::Update,
+    [this](auto &&arm) { return arm([this]() { timeout_(); }); }, m_sid);
 }
 
 bool Requests::RequestData::finish_()
 {
-  return m_requests->finish_(this);
+  if (m_done) return false;
+  m_done = true;
+  m_scheduler->del(&m_timer);
+  m_requests->queueRetirement(static_cast<Node *>(this), m_list);
+  m_list = RequestListState::Retiring;
+  m_requests->retire_0();
+  m_cancel = Fn{};
+  return true;
 }
 
 void Requests::RequestData::cancel_()
@@ -62,54 +72,25 @@ bool Requests::admit_(Node *request, ZuTime deadline)
   return true;
 }
 
-void Requests::start_(RequestData *request, ZuTime deadline)
+void Requests::track(Node *request)
 {
-  Node *node = static_cast<Node *>(request);
-  request->m_list = RequestListState::Active;
-  m_requests.pushNode(node);
-  arm_(request, &request->m_timer, deadline);
+  m_requests.pushNode(request);
 }
 
-void Requests::arm_(
-    RequestData *request, ZmScheduler::Timer *timer, ZuTime deadline)
+void Requests::queueRetirement(Node *request, int8_t list)
 {
-  m_scheduler->add(timer, deadline, ZmScheduler::Update,
-    [request](auto &&arm) { return arm([request]() { request->timeout_(); }); },
-    m_sid);
-}
-
-void Requests::del_(ZmScheduler::Timer *timer)
-{
-  m_scheduler->del(timer);
-}
-
-bool Requests::finish_(RequestData *request)
-{
-  if (request->m_done) return false;
-  request->m_done = true;
-  del_(&request->m_timer);
-  remove_(request);
-  request->m_cancel = RequestData::Fn{};
-  return true;
-}
-
-void Requests::remove_(RequestData *request)
-{
-  Node *node = static_cast<Node *>(request);
-  switch (request->m_list) {
+  switch (list) {
     case RequestListState::Active: {
-      auto held = m_requests.delNode(node);
+      auto held = m_requests.delNode(request);
       m_retiring.pushNode(ZuMv(held));
       break;
     }
     case RequestListState::None:
-      m_retiring.pushNode(node);
+      m_retiring.pushNode(request);
       break;
     default:
       ZmAssert_(false);
   }
-  request->m_list = RequestListState::Retiring;
-  retire_0();
 }
 
 void Requests::retire_0()
@@ -128,7 +109,7 @@ void Requests::retire_1()
   while (left--) {
     auto request = m_retiring.shift();
     if (!request) break;
-    request->m_list = RequestListState::None;
+    request->retired();
     request = nullptr;
     --m_credit; // retirement storage is part of the admission bound
   }

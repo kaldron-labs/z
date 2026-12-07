@@ -102,7 +102,10 @@ friend Zfb::AsTable<"Zum.fbs.ActionEdit"> ZfbFmt(ActionEditSaga *);
     updated{updated_}, request{ZuMv(request_)}, state{state_},
     response{ZuMv(response_)} { }
   ActionEditSaga(ActionEditArgs args) :
-    ActionEditSaga{ZuMv(args.app), ZuMv(args.before), ZuMv(args.ifMatch), args.updated, ZuMv(args.request), args.state, ZuMv(args.result)} { }
+    ActionEditSaga{
+      ZuMv(args.app), ZuMv(args.before), ZuMv(args.ifMatch), args.updated,
+      ZuMv(args.request), args.state, ZuMv(args.result)}
+  { }
   ~ActionEditSaga() override;
 };
 

@@ -97,6 +97,7 @@ public:
     bool finish_();
     void cancel_();
     void timeout_();
+    void retired() { m_list = RequestListState::None; }
 
     Requests		*m_requests = nullptr;
     ZmScheduler		*m_scheduler = nullptr;
@@ -159,11 +160,8 @@ private:
   void retire_1();
   void retire_0();
   bool admit_(Node *, ZuTime);
-  void start_(RequestData *, ZuTime);
-  bool finish_(RequestData *);
-  void arm_(RequestData *, ZmScheduler::Timer *, ZuTime);
-  void del_(ZmScheduler::Timer *);
-  void remove_(RequestData *);
+  void track(Node *);
+  void queueRetirement(Node *, int8_t list);
   void deactivate_();
   void deactivated_();
 

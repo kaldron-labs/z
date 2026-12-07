@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zof/zumd_saga_assignment_change.hh>
+#include <zof/zumd_saga_assign_change.hh>
 #include <zof/zumd_identity_db.hh>
 #include <zof/zumd_app_db.hh>
 #include <zof/zumd_provider_db.hh>
@@ -33,6 +33,8 @@ friend Zfb::AsTable<"Zum.fbs.AssignmentChange"> ZfbFmt(AssignmentChangeSaga *);
   using Type = ZuStringT<"assignmentChange.v2">;
   static const ZdbSagaPhase	phases[];
 
+  using ResultRef = ZmRef<AdminEditResult<Assignment>>;
+
   AppID		appID = 0;
   UserID	userID = 0;
   IDVec		oldRoles;
@@ -52,6 +54,7 @@ friend Zfb::AsTable<"Zum.fbs.AssignmentChange"> ZfbFmt(AssignmentChangeSaga *);
   bool		assignRoles = false;
   String	ifMatch;
   unsigned	error = 0; // Live response only; not recovery state.
+  ResultRef	response;
 
   ZumAPI bool appValid(const App &, bool) const;
   ZumAPI unsigned memberError(const Assignment &, bool) const;
@@ -174,7 +177,12 @@ friend Zfb::AsTable<"Zum.fbs.AssignmentChange"> ZfbFmt(AssignmentChangeSaga *);
   }
 
   AssignmentChangeSaga() = default;
-  AssignmentChangeSaga(AppID appID_, UserID userID_, IDVec oldRoles_, IDVec newRoles_, State::T oldState_, State::T newState_, uint64_t version_, uint64_t authVersion_, int64_t oldUpdated_, int64_t updated_, uint64_t appVersion_, uint64_t appAuthVersion_, int64_t appUpdated_, IdemRequest request_, bool assignRoles_, String ifMatch_) :
+  AssignmentChangeSaga(
+    AppID appID_, UserID userID_, IDVec oldRoles_, IDVec newRoles_, State::T oldState_,
+    State::T newState_, uint64_t version_, uint64_t authVersion_, int64_t oldUpdated_,
+    int64_t updated_, uint64_t appVersion_, uint64_t appAuthVersion_, int64_t appUpdated_,
+    IdemRequest request_, bool assignRoles_, String ifMatch_)
+  :
     appID{ZuMv(appID_)},
     userID{ZuMv(userID_)},
     oldRoles{ZuMv(oldRoles_)},
@@ -192,11 +200,15 @@ friend Zfb::AsTable<"Zum.fbs.AssignmentChange"> ZfbFmt(AssignmentChangeSaga *);
     assignRoles{ZuMv(assignRoles_)},
     ifMatch{ZuMv(ifMatch_)} { }
   AssignmentChangeSaga(AssignmentChangeArgs args) :
-    AssignmentChangeSaga{ZuMv(args.appID), ZuMv(args.userID), ZuMv(args.oldRoles), ZuMv(args.newRoles), ZuMv(args.oldState), ZuMv(args.newState), ZuMv(args.version), ZuMv(args.authVersion), ZuMv(args.oldUpdated), ZuMv(args.updated), ZuMv(args.appVersion), ZuMv(args.appAuthVersion), ZuMv(args.appUpdated), ZuMv(args.request), ZuMv(args.assignRoles), ZuMv(args.ifMatch)} {
+    AssignmentChangeSaga{
+      ZuMv(args.appID), ZuMv(args.userID), ZuMv(args.oldRoles), ZuMv(args.newRoles),
+      ZuMv(args.oldState), ZuMv(args.newState), ZuMv(args.version), ZuMv(args.authVersion),
+      ZuMv(args.oldUpdated), ZuMv(args.updated), ZuMv(args.appVersion),
+      ZuMv(args.appAuthVersion), ZuMv(args.appUpdated), ZuMv(args.request),
+      ZuMv(args.assignRoles), ZuMv(args.ifMatch)}
+  {
     response = ZuMv(args.result);
   }
-  using ResultRef = ZmRef<AdminEditResult<Assignment>>;
-  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~AssignmentChangeSaga() override;
 };

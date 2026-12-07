@@ -194,13 +194,14 @@ ZrestCatalogDerive(Catalog, Requests);
 ZrestCatalogImpl(Catalog)
 struct Parser : public Zrest::MReqParser<Catalog> {
   using Base = Zrest::MReqParser<Catalog>;
+  App *app = nullptr;
+
   void init(App &app_) { app = &app_; }
   bool operation(Zhttp::Method::T method, Zhttp::Target &target) {
     if (!Base::operation(method, target)) return false;
     u.dispatch([this](auto, auto &request) { request.app = app; });
     return true;
   }
-  App *app = nullptr;
 };
 struct Builder : public ZmObject, public Zrest::MResBuilder<Catalog> { };
 using BuilderQ = Zhttp::ResponseQ<Builder, ZuStringT<"zumpingd.Reply">>;
@@ -377,9 +378,10 @@ int main(int argc, char **argv)
     if (ok) {
       app.service.publish(manifest(), [&ready, &ok](
           Zum::ServiceProtocolResult result) {
-          ok = result.error == Zum::ServiceError::OK; ready.post();
-	    if (!ok) std::cerr << "zumpingd: catalog publication failed status=" <<
-	      result.status << " error=" << result.error << '\n';
+        ok = result.error == Zum::ServiceError::OK;
+        if (!ok) std::cerr << "zumpingd: catalog publication failed status=" <<
+          result.status << " error=" << result.error << '\n';
+        ready.post();
       });
       ready.wait();
     }

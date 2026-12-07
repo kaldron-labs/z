@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zof/zumd_saga_ssf_delivery_add.hh>
+#include <zof/zumd_saga_ssf_delivery.hh>
 #include <zof/zumd_ssf_db.hh>
 
 namespace Zum {

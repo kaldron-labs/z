@@ -263,22 +263,30 @@ inline Spec spec(int op)
     case MgmtOp::roleState: return {"app_id:q role_id:q state:s", ""};
     case MgmtOp::roleDelete: return {"app_id:q role_id:q", ""};
     case MgmtOp::clientQuery: return {"", "id:s client_id:s cursor:s limit:u"};
-    case MgmtOp::clientAdd: return {"app_id:q profile:s", "id:s label:s redirect_uris:S grants:g refresh_allowed:b identity_scopes:S"};
-    case MgmtOp::clientUpdate: return {"client_id:s", "label:s redirect_uris:S grants:g identity_scopes:S"};
+    case MgmtOp::clientAdd: return {"app_id:q profile:s",
+      "id:s label:s redirect_uris:S grants:g refresh_allowed:b identity_scopes:S"};
+    case MgmtOp::clientUpdate: return {"client_id:s",
+      "label:s redirect_uris:S grants:g identity_scopes:S"};
     case MgmtOp::clientState: return {"client_id:s state:s", ""};
     case MgmtOp::clientSecretRotate: return {"client_id:s", "overlap_seconds:u"};
     case MgmtOp::clientAccessQuery: return {"app_id:q", "client_id:s cursor:s limit:u"};
     case MgmtOp::clientAccessSet: return {"app_id:q client_id:s role_ids:Q", ""};
     case MgmtOp::clientAccessState: return {"app_id:q client_id:s state:s", ""};
     case MgmtOp::adminAccessQuery: return {"app_id:q", "cursor:s limit:u"};
-    case MgmtOp::adminAccessSet: return {"app_id:q actor_kind:s actor_id:s operation_ids:U role_ids:Q", ""};
+    case MgmtOp::adminAccessSet: return {
+      "app_id:q actor_kind:s actor_id:s operation_ids:U role_ids:Q", ""};
     case MgmtOp::adminAccessState: return {"app_id:q actor_kind:s actor_id:s state:s", ""};
     case MgmtOp::providerQuery: return {"", "id:q name:s cursor:s limit:u"};
-    case MgmtOp::providerAdd: return {"name:s issuer:s client_id:s scopes:S role_claim:s claim_source:s", "client_secret:s"};
-    case MgmtOp::providerUpdate: return {"provider_id:q", "issuer:s client_id:s client_secret:s scopes:S role_claim:s claim_source:s"};
+    case MgmtOp::providerAdd: return {
+      "name:s issuer:s client_id:s scopes:S role_claim:s claim_source:s", "client_secret:s"};
+    case MgmtOp::providerUpdate: return {"provider_id:q",
+      "issuer:s client_id:s client_secret:s scopes:S role_claim:s claim_source:s"};
     case MgmtOp::providerState: return {"provider_id:q state:s", ""};
     case MgmtOp::authPolicyQuery: return {"", "app_id:q cursor:s limit:u"};
-    case MgmtOp::authPolicySet: return {"app_id:q local_first:b eligibility_mode:s assignment_max_age:u session_idle:u session_absolute:u token_lifetime:u consent_policy:s", "provider_id:q eligibility_claim:s eligibility_values:S state:s"};
+    case MgmtOp::authPolicySet: return {
+      "app_id:q local_first:b eligibility_mode:s assignment_max_age:u "
+      "session_idle:u session_absolute:u token_lifetime:u consent_policy:s",
+      "provider_id:q eligibility_claim:s eligibility_values:S state:s"};
     case MgmtOp::roleMapQuery: return {"app_id:q", "cursor:s limit:u"};
     case MgmtOp::roleMapSet: return {"app_id:q provider_id:q value_key:s role_id:q", ""};
     case MgmtOp::roleMapDelete: return {"app_id:q provider_id:q value_key:s", ""};
@@ -292,9 +300,11 @@ inline Spec spec(int op)
     case MgmtOp::grantRevoke: return {"limit:u", "id:s user_id:q app_id:q"};
     case MgmtOp::grantCleanup: return {"limit:u", "before:i"};
     case MgmtOp::signKeyQuery: return {"", "cursor:s limit:u"};
-    case MgmtOp::signKeyAdd: return {"app_id:q id:s algorithm:s public_jwk:s not_before:i", "provider_ref:s private_material:s"};
+    case MgmtOp::signKeyAdd: return {"app_id:q id:s algorithm:s public_jwk:s not_before:i",
+      "provider_ref:s private_material:s"};
     case MgmtOp::signKeyRetire: return {"key_id:s retire_after:i", ""};
-    case MgmtOp::ssfRegister: return {"app_id:q receiver_id:s delivery_url:s callback_auth:s expires_in:u", ""};
+    case MgmtOp::ssfRegister: return {
+      "app_id:q receiver_id:s delivery_url:s callback_auth:s expires_in:u", ""};
     case MgmtOp::catalogPublish: return {"app_id:q catalog:j revision:u digest:s", ""};
     default: return {};
   }

@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zof/zumd_saga_admin_access_put.hh>
+#include <zof/zumd_saga_admin_access.hh>
 #include <zof/zumd_identity_db.hh>
 #include <zof/zumd_app_db.hh>
 #include <zof/zumd_provider_db.hh>
@@ -33,6 +33,8 @@ friend Zfb::AsTable<"Zum.fbs.AdminAccessPut"> ZfbFmt(AdminAccessPutSaga *);
   using Type = ZuStringT<"adminAccessPut.v1">;
   static const ZdbSagaPhase	phases[];
 
+  using ResultRef = ZmRef<AdminEditResult<AdminAccess>>;
+
   App		app;
   AdminAccess	before;
   AdminAccess	values;
@@ -41,6 +43,7 @@ friend Zfb::AsTable<"Zum.fbs.AdminAccessPut"> ZfbFmt(AdminAccessPutSaga *);
   int64_t	updated = 0;
   IdemRequest	request;
   unsigned	error = 0;
+  ResultRef	response;
 
   bool unchanged() const { return false; }
   ZumAPI unsigned appError(const App &) const;
@@ -71,7 +74,10 @@ friend Zfb::AsTable<"Zum.fbs.AdminAccessPut"> ZfbFmt(AdminAccessPutSaga *);
   }
 
   AdminAccessPutSaga() = default;
-  AdminAccessPutSaga(App app_, AdminAccess before_, AdminAccess values_, String ifMatch_, String ifNoneMatch_, int64_t updated_, IdemRequest request_) :
+  AdminAccessPutSaga(
+    App app_, AdminAccess before_, AdminAccess values_, String ifMatch_,
+    String ifNoneMatch_, int64_t updated_, IdemRequest request_)
+  :
     app{ZuMv(app_)},
     before{ZuMv(before_)},
     values{ZuMv(values_)},
@@ -80,12 +86,13 @@ friend Zfb::AsTable<"Zum.fbs.AdminAccessPut"> ZfbFmt(AdminAccessPutSaga *);
     updated{ZuMv(updated_)},
     request{ZuMv(request_)} { }
   AdminAccessPutSaga(AdminAccessPutArgs args) :
-    AdminAccessPutSaga{ZuMv(args.app), ZuMv(args.before), ZuMv(args.values), ZuMv(args.ifMatch), ZuMv(args.ifNoneMatch), ZuMv(args.updated), ZuMv(args.request)} {
+    AdminAccessPutSaga{
+      ZuMv(args.app), ZuMv(args.before), ZuMv(args.values), ZuMv(args.ifMatch),
+      ZuMv(args.ifNoneMatch), ZuMv(args.updated), ZuMv(args.request)}
+  {
     response = ZuMv(args.result);
     if (response) response->item = result();
   }
-  using ResultRef = ZmRef<AdminEditResult<AdminAccess>>;
-  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~AdminAccessPutSaga() override;
 };
@@ -124,7 +131,8 @@ AdminAccess AdminAccessPutSaga::result() const { return accessResult(*this); }
 void AdminAccessPutSaga::validate(Zdb_::SagaCompleteFn complete)
 {
   if (!values.appID || values.appID != app.id || values.appID != before.appID ||
-      !values.actorID || values.actorID != before.actorID || values.actorKind != before.actorKind ||
+      !values.actorID || values.actorID != before.actorID ||
+      values.actorKind != before.actorKind ||
       (values.actorKind != ActorKind::User && values.actorKind != ActorKind::Client) ||
       !uniqueRefs(values.roleIDs) || !uniqueRefs(values.operationIDs, false)) {
     setError(400); complete(false); return;

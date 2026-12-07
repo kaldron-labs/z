@@ -34,12 +34,15 @@ friend Zfb::AsTable<"Zum.fbs.ClientAdd"> ZfbFmt(ClientAddSaga *);
   using Type = ZuStringT<"clientAdd.v1">;
   static const ZdbSagaPhase	phases[];
 
+  using ResultRef = ZmRef<AdminEditResult<Client>>;
+
   App		app;
   Client	before;
   Client	values;
   int64_t	updated = 0;
   IdemRequest	request;
   unsigned	error = 0;
+  ResultRef	response;
 
   bool unchanged() const { return false; }
   ZumAPI unsigned appError(const App &) const;
@@ -68,19 +71,22 @@ friend Zfb::AsTable<"Zum.fbs.ClientAdd"> ZfbFmt(ClientAddSaga *);
   }
 
   ClientAddSaga() = default;
-  ClientAddSaga(App app_, Client before_, Client values_, int64_t updated_, IdemRequest request_) :
+  ClientAddSaga(
+    App app_, Client before_, Client values_, int64_t updated_, IdemRequest request_)
+  :
     app{ZuMv(app_)},
     before{ZuMv(before_)},
     values{ZuMv(values_)},
     updated{ZuMv(updated_)},
     request{ZuMv(request_)} { }
   ClientAddSaga(ClientAddArgs args) :
-    ClientAddSaga{ZuMv(args.app), ZuMv(args.before), ZuMv(args.values), ZuMv(args.updated), ZuMv(args.request)} {
+    ClientAddSaga{
+      ZuMv(args.app), ZuMv(args.before), ZuMv(args.values), ZuMv(args.updated),
+      ZuMv(args.request)}
+  {
     response = ZuMv(args.result);
     if (response) response->item = result();
   }
-  using ResultRef = ZmRef<AdminEditResult<Client>>;
-  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~ClientAddSaga() override;
 };

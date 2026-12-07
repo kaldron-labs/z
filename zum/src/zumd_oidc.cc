@@ -8,7 +8,7 @@
 #include <zof/zumd_db.hh>
 #include <zof/zumd_identity_db.hh>
 #include <zof/zumd_provider_db.hh>
-#include <zof/zumd_saga_external_projection.hh>
+#include <zof/zumd_saga_ext_projection.hh>
 
 #include <limits.h>
 #include <string.h>

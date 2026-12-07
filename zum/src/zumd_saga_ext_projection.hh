@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef zumd_saga_external_projection_HH
-#define zumd_saga_external_projection_HH
+#ifndef zumd_saga_ext_projection_HH
+#define zumd_saga_ext_projection_HH
 
 #include <zof/zumd_saga.hh>
 #include <zof/zumd.hh>
@@ -29,4 +29,4 @@ SagaRef externalProjection(ExternalProjectionArgs);
 
 } // namespace Zum
 
-#endif /* zumd_saga_external_projection_HH */
+#endif /* zumd_saga_ext_projection_HH */

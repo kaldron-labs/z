@@ -86,7 +86,10 @@ friend Zfb::AsTable<"Zum.fbs.RoleMapPut"> ZfbFmt(RoleMapPutSaga *);
     if (response) response->item = result();
   }
   RoleMapPutSaga(RoleMapPutArgs args) :
-    RoleMapPutSaga{ZuMv(args.app), ZuMv(args.before), args.roleID, ZuMv(args.ifMatch), ZuMv(args.ifNoneMatch), args.updated, ZuMv(args.request), ZuMv(args.result)} { }
+    RoleMapPutSaga{
+      ZuMv(args.app), ZuMv(args.before), args.roleID, ZuMv(args.ifMatch),
+      ZuMv(args.ifNoneMatch), args.updated, ZuMv(args.request), ZuMv(args.result)}
+  { }
   ~RoleMapPutSaga() override;
 };
 

@@ -33,6 +33,8 @@ friend Zfb::AsTable<"Zum.fbs.AppChange"> ZfbFmt(AppChangeSaga *);
   using Type = ZuStringT<"appChange.v1">;
   static const ZdbSagaPhase	phases[];
 
+  using ResultRef = ZmRef<AdminEditResult<App>>;
+
   App		before;
   String	ifMatch;
   String	label;
@@ -41,6 +43,7 @@ friend Zfb::AsTable<"Zum.fbs.AppChange"> ZfbFmt(AppChangeSaga *);
   bool		stateOnly = false;
   State::T	state = State::Pending;
   unsigned	error = 0;
+  ResultRef	response;
 
   bool unchanged() const { return stateOnly && state == before.state; }
   ZumAPI unsigned appError(const App &) const;
@@ -95,7 +98,10 @@ friend Zfb::AsTable<"Zum.fbs.AppChange"> ZfbFmt(AppChangeSaga *);
   }
 
   AppChangeSaga() = default;
-  AppChangeSaga(App before_, String ifMatch_, String label_, int64_t updated_, IdemRequest request_, bool stateOnly_, State::T state_) :
+  AppChangeSaga(
+    App before_, String ifMatch_, String label_, int64_t updated_, IdemRequest request_,
+    bool stateOnly_, State::T state_)
+  :
     before{ZuMv(before_)},
     ifMatch{ZuMv(ifMatch_)},
     label{ZuMv(label_)},
@@ -104,11 +110,12 @@ friend Zfb::AsTable<"Zum.fbs.AppChange"> ZfbFmt(AppChangeSaga *);
     stateOnly{ZuMv(stateOnly_)},
     state{ZuMv(state_)} { }
   AppChangeSaga(AppChangeArgs args) :
-    AppChangeSaga{ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.label), ZuMv(args.updated), ZuMv(args.request), ZuMv(args.stateOnly), ZuMv(args.state)} {
+    AppChangeSaga{
+      ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.label), ZuMv(args.updated),
+      ZuMv(args.request), ZuMv(args.stateOnly), ZuMv(args.state)}
+  {
     response = ZuMv(args.result);
   }
-  using ResultRef = ZmRef<AdminEditResult<App>>;
-  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~AppChangeSaga() override;
 };

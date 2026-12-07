@@ -6,8 +6,8 @@
 
 // Shared native example OAuth flow; independent of libZum
 
-#ifndef ZumNativeExample_HH
-#define ZumNativeExample_HH
+#ifndef native_HH
+#define native_HH
 
 #include <iostream>
 
@@ -515,13 +515,14 @@ ZrestCatalogImpl(CallbackCatalog)
 
 struct CallbackParser : public Zrest::MReqParser<CallbackCatalog> {
   using Base = Zrest::MReqParser<CallbackCatalog>;
+  CallbackApp *app = nullptr;
+
   void init(CallbackApp &app_) { app = &app_; }
   bool operation(Zhttp::Method::T method, Zhttp::Target &target) {
     if (!Base::operation(method, target)) return false;
     u.dispatch([this](auto, auto &request) { request.app = app; });
     return true;
   }
-  CallbackApp *app = nullptr;
 };
 
 using CallbackBuilder = Zrest::MResBuilder<CallbackCatalog>;
@@ -867,4 +868,4 @@ bool run(const Config &config, bool noBrowser, L &&useToken)
 
 } // ZumNative
 
-#endif /* ZumNativeExample_HH */
+#endif /* native_HH */

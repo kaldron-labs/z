@@ -79,7 +79,10 @@ friend Zfb::AsTable<"Zum.fbs.RoleAdd"> ZfbFmt(RoleAddSaga *);
     if (response) response->item = result();
   }
   RoleAddSaga(RoleAddArgs args) :
-    RoleAddSaga{ZuMv(args.app), ZuMv(args.before), ZuMv(args.values), args.updated, ZuMv(args.request), ZuMv(args.result)} { }
+    RoleAddSaga{
+      ZuMv(args.app), ZuMv(args.before), ZuMv(args.values), args.updated,
+      ZuMv(args.request), ZuMv(args.result)}
+  { }
   ~RoleAddSaga() override;
 };
 

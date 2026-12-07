@@ -24,7 +24,7 @@
 #include <zof/zumd_token.hh>
 #include <zof/zumd_saga_revoke.hh>
 #include <zof/zumd_saga_grant_cleanup.hh>
-#include <zof/zumd_saga_ssf_delivery_add.hh>
+#include <zof/zumd_saga_ssf_delivery.hh>
 #include <zof/zumd_saga_image.hh>
 #include <zof/zumd_revoke.hh>
 

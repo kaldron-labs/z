@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef zumd_saga_client_access_state_HH
-#define zumd_saga_client_access_state_HH
+#ifndef zumd_saga_admin_acc_state_HH
+#define zumd_saga_admin_acc_state_HH
 
 #include <zof/zumd_saga.hh>
 #include <zof/zumd.hh>
@@ -13,20 +13,20 @@
 
 namespace Zum {
 
-struct ClientAccessStateArgs {
-  ClientAccess before;
+struct AdminAccessStateArgs {
+  AdminAccess before;
   String ifMatch;
   int64_t updated = 0;
   IdemRequest request;
   State::T state = State::Pending;
-  ZmRef<AdminEditResult<ClientAccess>> result;
+  ZmRef<AdminEditResult<AdminAccess>> result;
   bool unchanged() const { return state == before.state; }
 };
 
-Zdb_::SagaDef clientAccessStateDef();
-SagaRef clientAccessState(ZuBSpan);
-SagaRef clientAccessState(ClientAccessStateArgs);
+Zdb_::SagaDef adminAccessStateDef();
+SagaRef adminAccessState(ZuBSpan);
+SagaRef adminAccessState(AdminAccessStateArgs);
 
 } // namespace Zum
 
-#endif /* zumd_saga_client_access_state_HH */
+#endif /* zumd_saga_admin_acc_state_HH */

@@ -89,7 +89,8 @@ private:
 
 using Responses = ZuTypeList<Response<200>, Response<201>, Response<204>,
   Response<400>, Response<401>, Response<403>, Response<404>, Response<405>,
-  Response<409>, Response<412>, Response<428>, Response<415>, Response<422>, Response<429>, Response<500>,
+  Response<409>, Response<412>, Response<428>, Response<415>,
+  Response<422>, Response<429>, Response<500>,
   Response<501>, Response<502>, Response<503>, Response<504>>;
 
 struct CallReturn {

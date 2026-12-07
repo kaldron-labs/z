@@ -517,6 +517,8 @@ struct ConsentReq : public Zrest::ReqParser<ConsentReq<App>, HTTPData> {
 template <typename App, typename Catalog>
 struct HTTPParser : public Zrest::MReqParser<Catalog> {
   using Base = Zrest::MReqParser<Catalog>;
+  App *app = nullptr;
+
   void init(App &app_) { app = &app_; }
   bool operation(Zhttp::Method::T method, Zhttp::Target &target) {
     auto route = target;
@@ -531,7 +533,6 @@ struct HTTPParser : public Zrest::MReqParser<Catalog> {
     });
     return true;
   }
-  App *app = nullptr;
 };
 
 template <typename Catalog>

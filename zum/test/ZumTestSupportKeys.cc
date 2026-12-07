@@ -33,12 +33,12 @@
 #include <zof/zumd_saga_code_family.hh>
 #include <zof/zumd_saga_revoke.hh>
 #include <zof/zumd_saga_grant_cleanup.hh>
-#include <zof/zumd_saga_ssf_delivery_add.hh>
+#include <zof/zumd_saga_ssf_delivery.hh>
 #include <zof/zumd_saga_consent_code.hh>
 #include <zof/zumd_saga_app_action_add.hh>
 #include <zof/zumd_saga_assignment_add.hh>
-#include <zof/zumd_saga_assignment_change.hh>
-#include <zof/zumd_saga_admin_access_put.hh>
+#include <zof/zumd_saga_assign_change.hh>
+#include <zof/zumd_saga_admin_access.hh>
 #include <zof/zumd_saga_app_change.hh>
 #include <zof/zumd_saga_user_edit.hh>
 #include <zof/zumd_saga_cred_edit.hh>
@@ -865,7 +865,8 @@ void zumtest::checkKeys(ZmRef<RuntimeDB> db,
   };
   ZuCheck(issuedKey(429, "token-key"));
   ZuCheck(issuedKey(430, "next-key"));
-  ZuCheck(runSaga(db, Zum::keyRetire(Zum::KeyRetireArgs{.before = nextKeyRecord, .ifMatch = "\"v1\"",
+  ZuCheck(runSaga(db, Zum::keyRetire(Zum::KeyRetireArgs{
+    .before = nextKeyRecord, .ifMatch = "\"v1\"",
     .retireAfter = 500, .updated = 431,
     .request = Zum::IdemRequest{.actorID = "operator",
       .operation = Zum::MgmtOp::signKeyRetire, .idempotence = "retire-next-key"}}),

@@ -155,9 +155,9 @@ static void publicOIDC()
       done.post();
     });
   ZuCheck(!done.timedwait(Zm::now() + ZuTime{30}));
+  ZuCheck(http.stop());
   ZuCheck(status == (url ? 200U : 0U));
   ZuCheck(bool(body) == bool(url));
-  ZuCheck(http.stop());
   http.final();
   ZuCheck(mx.stop());
 }

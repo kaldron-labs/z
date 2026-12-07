@@ -93,7 +93,10 @@ friend Zfb::AsTable<"Zum.fbs.RoleMapDelete"> ZfbFmt(RoleMapDeleteSaga *);
     app{ZuMv(app_)}, before{ZuMv(before_)}, ifMatch{ZuMv(ifMatch_)},
     updated{updated_}, request{ZuMv(request_)}, response{ZuMv(response_)} { }
   RoleMapDeleteSaga(RoleMapDeleteArgs args) :
-    RoleMapDeleteSaga{ZuMv(args.app), ZuMv(args.before), ZuMv(args.ifMatch), args.updated, ZuMv(args.request), ZuMv(args.result)} { }
+    RoleMapDeleteSaga{
+      ZuMv(args.app), ZuMv(args.before), ZuMv(args.ifMatch), args.updated,
+      ZuMv(args.request), ZuMv(args.result)}
+  { }
   ~RoleMapDeleteSaga() override;
 };
 

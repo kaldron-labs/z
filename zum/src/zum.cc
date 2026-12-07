@@ -329,6 +329,10 @@ friend inline ZuStringT<"Zum.zum.Call"> ZmHeapID(Call *);
   String	authorization;
   mutable ZmAtomic<unsigned> done = 0;
 
+  String	ifMatch;
+  String	ifNoneMatch;
+  String	idempotence;
+
   ~Call() {
     if (body.mutable_()) ZuClear(body);
     if (authorization.mutable_()) ZuClear(authorization);
@@ -339,9 +343,6 @@ friend inline ZuStringT<"Zum.zum.Call"> ZmHeapID(Call *);
     result->body = body;
     result->done.post();
   }
-  String	ifMatch;
-  String	ifNoneMatch;
-  String	idempotence;
 
   template <typename Link, typename Response>
   void process(Link *, const Response *response) const {
@@ -563,7 +564,7 @@ static bool initClient(Client &client, ZiMultiplex &mx,
     .protocol(Zhttp::ProtoPolicy::DisableH3)
     .secure(secure).tcp(true).tls(secure).quic(false);
   if (!client.init(Zhttp::HubConfig{&mx, "rx", "tx"}, 1,
-      config, tcp, Zhttp::H2Config{}.tls([&](auto &tls) {
+      config, tcp, Zhttp::H2Config{}.tls([&tlsPolicy, &caPath](auto &tls) {
         tls = tlsPolicy;
         tls.caPath(caPath);
       }),
@@ -613,13 +614,14 @@ ZrestCatalogImpl(CallbackCatalog)
 
 struct CallbackParser : public Zrest::MReqParser<CallbackCatalog> {
   using Base = Zrest::MReqParser<CallbackCatalog>;
+  CallbackApp *app = nullptr;
+
   void init(CallbackApp &app_) { app = &app_; }
   bool operation(Zhttp::Method::T method, Zhttp::Target &target) {
     if (!Base::operation(method, target)) return false;
     u.dispatch([this](auto, auto &request) { request.app = app; });
     return true;
   }
-  CallbackApp *app = nullptr;
 };
 
 using CallbackBuilder = Zrest::MResBuilder<CallbackCatalog>;

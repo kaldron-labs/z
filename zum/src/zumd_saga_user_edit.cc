@@ -33,6 +33,8 @@ friend Zfb::AsTable<"Zum.fbs.UserEdit"> ZfbFmt(UserEditSaga *);
   using Type = ZuStringT<"userEdit.v1">;
   static const ZdbSagaPhase	phases[];
 
+  using ResultRef = ZmRef<AdminEditResult<User>>;
+
   User		before;
   String	ifMatch;
   String	profile;
@@ -43,6 +45,7 @@ friend Zfb::AsTable<"Zum.fbs.UserEdit"> ZfbFmt(UserEditSaga *);
   String	email;
   uint8_t	fields = 0;
   unsigned	error = 0;
+  ResultRef	response;
 
   bool unchanged() const { return stateOnly && state == before.state; }
   ZumAPI unsigned userError(const User &) const;
@@ -100,7 +103,10 @@ friend Zfb::AsTable<"Zum.fbs.UserEdit"> ZfbFmt(UserEditSaga *);
   }
 
   UserEditSaga() = default;
-  UserEditSaga(User before_, String ifMatch_, String profile_, int64_t updated_, IdemRequest request_, bool stateOnly_, State::T state_, String email_, uint8_t fields_) :
+  UserEditSaga(
+    User before_, String ifMatch_, String profile_, int64_t updated_, IdemRequest request_,
+    bool stateOnly_, State::T state_, String email_, uint8_t fields_)
+  :
     before{ZuMv(before_)},
     ifMatch{ZuMv(ifMatch_)},
     profile{ZuMv(profile_)},
@@ -111,11 +117,13 @@ friend Zfb::AsTable<"Zum.fbs.UserEdit"> ZfbFmt(UserEditSaga *);
     email{ZuMv(email_)},
     fields{ZuMv(fields_)} { }
   UserEditSaga(UserEditArgs args) :
-    UserEditSaga{ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.profile), ZuMv(args.updated), ZuMv(args.request), ZuMv(args.stateOnly), ZuMv(args.state), ZuMv(args.email), ZuMv(args.fields)} {
+    UserEditSaga{
+      ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.profile), ZuMv(args.updated),
+      ZuMv(args.request), ZuMv(args.stateOnly), ZuMv(args.state), ZuMv(args.email),
+      ZuMv(args.fields)}
+  {
     response = ZuMv(args.result);
   }
-  using ResultRef = ZmRef<AdminEditResult<User>>;
-  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~UserEditSaga() override;
 };

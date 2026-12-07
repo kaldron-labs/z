@@ -124,7 +124,11 @@ friend Zfb::AsTable<"Zum.fbs.RoleEdit"> ZfbFmt(RoleEditSaga *);
     kind{kind_}, label{ZuMv(label_)}, state{state_},
     response{ZuMv(response_)} { }
   RoleEditSaga(RoleEditArgs args) :
-    RoleEditSaga{ZuMv(args.app), ZuMv(args.before), ZuMv(args.actionIDs), ZuMv(args.ifMatch), args.updated, ZuMv(args.request), args.kind, ZuMv(args.label), args.state, ZuMv(args.result)} { }
+    RoleEditSaga{
+      ZuMv(args.app), ZuMv(args.before), ZuMv(args.actionIDs), ZuMv(args.ifMatch),
+      args.updated, ZuMv(args.request), args.kind, ZuMv(args.label), args.state,
+      ZuMv(args.result)}
+  { }
   ~RoleEditSaga() override;
 };
 

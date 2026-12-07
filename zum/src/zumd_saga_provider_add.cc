@@ -33,11 +33,14 @@ friend Zfb::AsTable<"Zum.fbs.ProviderAdd"> ZfbFmt(ProviderAddSaga *);
   using Type = ZuStringT<"providerAdd.v1">;
   static const ZdbSagaPhase	phases[];
 
+  using ResultRef = ZmRef<AdminEditResult<Provider>>;
+
   Provider	before;
   Provider	values;
   int64_t	updated = 0;
   IdemRequest	request;
   unsigned	error = 0;
+  ResultRef	response;
 
   bool unchanged() const { return false; }
   ZumAPI void validate(Zdb_::SagaCompleteFn);
@@ -65,12 +68,12 @@ friend Zfb::AsTable<"Zum.fbs.ProviderAdd"> ZfbFmt(ProviderAddSaga *);
     updated{ZuMv(updated_)},
     request{ZuMv(request_)} { }
   ProviderAddSaga(ProviderAddArgs args) :
-    ProviderAddSaga{ZuMv(args.before), ZuMv(args.values), ZuMv(args.updated), ZuMv(args.request)} {
+    ProviderAddSaga{
+      ZuMv(args.before), ZuMv(args.values), ZuMv(args.updated), ZuMv(args.request)}
+  {
     response = ZuMv(args.result);
     if (response) response->item = result();
   }
-  using ResultRef = ZmRef<AdminEditResult<Provider>>;
-  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~ProviderAddSaga() override;
 };

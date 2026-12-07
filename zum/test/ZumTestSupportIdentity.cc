@@ -33,12 +33,12 @@
 #include <zof/zumd_saga_code_family.hh>
 #include <zof/zumd_saga_revoke.hh>
 #include <zof/zumd_saga_grant_cleanup.hh>
-#include <zof/zumd_saga_ssf_delivery_add.hh>
+#include <zof/zumd_saga_ssf_delivery.hh>
 #include <zof/zumd_saga_consent_code.hh>
 #include <zof/zumd_saga_app_action_add.hh>
 #include <zof/zumd_saga_assignment_add.hh>
-#include <zof/zumd_saga_assignment_change.hh>
-#include <zof/zumd_saga_admin_access_put.hh>
+#include <zof/zumd_saga_assign_change.hh>
+#include <zof/zumd_saga_admin_access.hh>
 #include <zof/zumd_saga_app_change.hh>
 #include <zof/zumd_saga_user_edit.hh>
 #include <zof/zumd_saga_cred_edit.hh>
@@ -997,7 +997,8 @@ void zumtest::prepareIdentity(ZmRef<RuntimeDB> db,
   ZuCheckRT(!runSaga(db, Zum::codeFamily(ZuMv(collisionFamily)), ZdbSagaID{12013}));
   auto rolledBackCode = loadGrant(context, family.codeID);
   ZuCheckRT(rolledBackCode.state == Zum::State::Active && !rolledBackCode.owner &&
-    rolledBackCode.digest == family.codeDigest && rolledBackCode.scope == family.beforeGrant.scope);
+    rolledBackCode.digest == family.codeDigest &&
+    rolledBackCode.scope == family.beforeGrant.scope);
   ZuCheckRT(loadRefresh(context, ZuBSpan{"family-collision"}).state == Zum::State::Active);
   Zum::Bytes familyID = family.familyID;
   Zum::Bytes refreshID, refreshDigest;

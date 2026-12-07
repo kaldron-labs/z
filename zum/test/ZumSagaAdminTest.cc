@@ -9,13 +9,13 @@
 #include <zof/zumd_saga_provider_edit.hh>
 #include <zof/zumd_saga_client_edit.hh>
 #include <zof/zumd_saga_key_retire.hh>
-#include <zof/zumd_saga_client_access_state.hh>
-#include <zof/zumd_saga_admin_access_state.hh>
+#include <zof/zumd_saga_cli_acc_state.hh>
+#include <zof/zumd_saga_admin_acc_state.hh>
 #include <zof/zumd_saga_role_map_delete.hh>
 #include <zof/zumd_saga_role_map_put.hh>
 #include <zof/zumd_saga_policy_put.hh>
-#include <zof/zumd_saga_client_access_put.hh>
-#include <zof/zumd_saga_admin_access_put.hh>
+#include <zof/zumd_saga_client_access.hh>
+#include <zof/zumd_saga_admin_access.hh>
 #include <zof/zumd_saga_provider_add.hh>
 #include <zof/zumd_saga_role_add.hh>
 #include <zof/zumd_saga_user_invite.hh>

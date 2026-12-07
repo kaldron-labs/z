@@ -2,7 +2,7 @@
 
 ## Overview
 
-`libZum` supplies JWT verification, service authentication, management routes, and shared-signal reception. `zum` is the native management CLI; `zumd` is the persistent authorization daemon, combining browser/passkey and upstream OIDC authentication with application catalogs, scoped roles, administrative delegation, and durable database operations. [Makefile.am](./Makefile.am)
+`libZum` supplies JWT verification, service authentication, management routes, and shared-signal reception. `zum` is the native management CLI; `zumd` is the persistent authorization daemon, combining browser/passkey and upstream OIDC authentication with application catalogs, scoped roles, administrative delegation, and durable database operations. [CMake manifest](./CMakeLists.txt)
 
 ## Interface
 

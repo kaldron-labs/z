@@ -35,6 +35,8 @@ friend Zfb::AsTable<"Zum.fbs.ClientEdit"> ZfbFmt(ClientEditSaga *);
   enum { Secret = 16 };
   static const ZdbSagaPhase	phases[];
 
+  using ResultRef = ZmRef<AdminEditResult<Client>>;
+
   Client	before;
   String	ifMatch;
   Client	values;
@@ -45,6 +47,7 @@ friend Zfb::AsTable<"Zum.fbs.ClientEdit"> ZfbFmt(ClientEditSaga *);
   State::T	state = State::Pending;
   uint32_t	overlapSeconds = 0;
   unsigned	error = 0;
+  ResultRef	response;
 
   bool unchanged() const { return stateOnly && state == before.state; }
   ZumAPI unsigned recordError(const Client &) const;
@@ -67,7 +70,10 @@ friend Zfb::AsTable<"Zum.fbs.ClientEdit"> ZfbFmt(ClientEditSaga *);
   }
 
   ClientEditSaga() = default;
-  ClientEditSaga(Client before_, String ifMatch_, Client values_, uint8_t fields_, int64_t updated_, IdemRequest request_, bool stateOnly_, State::T state_, uint32_t overlapSeconds_) :
+  ClientEditSaga(
+    Client before_, String ifMatch_, Client values_, uint8_t fields_, int64_t updated_,
+    IdemRequest request_, bool stateOnly_, State::T state_, uint32_t overlapSeconds_)
+  :
     before{ZuMv(before_)},
     ifMatch{ZuMv(ifMatch_)},
     values{ZuMv(values_)},
@@ -78,12 +84,14 @@ friend Zfb::AsTable<"Zum.fbs.ClientEdit"> ZfbFmt(ClientEditSaga *);
     state{ZuMv(state_)},
     overlapSeconds{ZuMv(overlapSeconds_)} { }
   ClientEditSaga(ClientEditArgs args) :
-    ClientEditSaga{ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.values), ZuMv(args.fields), ZuMv(args.updated), ZuMv(args.request), ZuMv(args.stateOnly), ZuMv(args.state), ZuMv(args.overlapSeconds)} {
+    ClientEditSaga{
+      ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.values), ZuMv(args.fields),
+      ZuMv(args.updated), ZuMv(args.request), ZuMv(args.stateOnly), ZuMv(args.state),
+      ZuMv(args.overlapSeconds)}
+  {
     response = ZuMv(args.result);
     if (response) response->item = result();
   }
-  using ResultRef = ZmRef<AdminEditResult<Client>>;
-  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~ClientEditSaga() override;
 };

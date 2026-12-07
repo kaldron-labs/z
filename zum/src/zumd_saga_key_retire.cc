@@ -33,12 +33,15 @@ friend Zfb::AsTable<"Zum.fbs.KeyRetire"> ZfbFmt(KeyRetireSaga *);
   using Type = ZuStringT<"keyRetire.v1">;
   static const ZdbSagaPhase	phases[];
 
+  using ResultRef = ZmRef<AdminEditResult<SignKey>>;
+
   SignKey	before;
   String	ifMatch;
   int64_t	retireAfter = 0;
   int64_t	updated = 0;
   IdemRequest	request;
   unsigned	error = 0;
+  ResultRef	response;
 
   bool unchanged() const { return false; }
   ZumAPI unsigned recordError(const SignKey &) const;
@@ -74,18 +77,22 @@ friend Zfb::AsTable<"Zum.fbs.KeyRetire"> ZfbFmt(KeyRetireSaga *);
   }
 
   KeyRetireSaga() = default;
-  KeyRetireSaga(SignKey before_, String ifMatch_, int64_t retireAfter_, int64_t updated_, IdemRequest request_) :
+  KeyRetireSaga(
+    SignKey before_, String ifMatch_, int64_t retireAfter_, int64_t updated_,
+    IdemRequest request_)
+  :
     before{ZuMv(before_)},
     ifMatch{ZuMv(ifMatch_)},
     retireAfter{ZuMv(retireAfter_)},
     updated{ZuMv(updated_)},
     request{ZuMv(request_)} { }
   KeyRetireSaga(KeyRetireArgs args) :
-    KeyRetireSaga{ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.retireAfter), ZuMv(args.updated), ZuMv(args.request)} {
+    KeyRetireSaga{
+      ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.retireAfter), ZuMv(args.updated),
+      ZuMv(args.request)}
+  {
     response = ZuMv(args.result);
   }
-  using ResultRef = ZmRef<AdminEditResult<SignKey>>;
-  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~KeyRetireSaga() override;
 };

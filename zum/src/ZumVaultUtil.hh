@@ -17,7 +17,7 @@ namespace ZumVaultUtil {
 
 template <typename Fn>
 ZuUnion<void, ZeException> withVault(
-    ZuCSpan program, ZuCSpan account, Fn &&fn)
+    ZuCSpan program, ZuCSpan account, Fn &&fn /* @z{nr} */)
 {
   Ztls::VaultConfig cf;
   cf.program = program;

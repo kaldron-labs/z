@@ -29,7 +29,7 @@
 #include <zof/zumd_saga_enrollment.hh>
 #include <zof/zumd_saga_app_enrollment.hh>
 #include <zof/zumd_saga_app_action_add.hh>
-#include <zof/zumd_saga_assignment_change.hh>
+#include <zof/zumd_saga_assign_change.hh>
 #include <zof/zumd_saga_secret_rekey.hh>
 #include <zof/zumd_saga_key_binding.hh>
 #include <zof/zumd_saga_user_invite.hh>
@@ -672,7 +672,8 @@ static void memberRecovery()
   ZuCheckRT(bool(db));
   if (!db) return;
   ZuCheckRT(insertRecord(context->apps, Zum::App{.id = 30, .name = "member-recovery",
-    .state = Zum::State::Active, .created = 100, .updated = 100, .audience = "https://member-recovery.example"}));
+    .state = Zum::State::Active, .created = 100, .updated = 100,
+    .audience = "https://member-recovery.example"}));
   ZuCheckRT(insertRecord(context->users, Zum::User{.id = 31,
     .name = "member-recovery", .handle = Zum::Bytes{ZuBSpan{"member-recovery"}},
     .state = Zum::State::Active}));
@@ -1659,7 +1660,8 @@ static void restart()
   if (!db) return;
   ZuCheckRT(insertIssuer(context));
   ZuCheckRT(insertRecord(context->apps, Zum::App{.id = 1, .name = "restart",
-    .state = Zum::State::Active, .created = 100, .updated = 100, .audience = "https://restart.example"}));
+    .state = Zum::State::Active, .created = 100, .updated = 100,
+    .audience = "https://restart.example"}));
   Zum::ActionID first = 0;
   ZuCheckRT(createAction(db, "orders.read", first));
   auto state = loadState(context, first);
@@ -1738,7 +1740,8 @@ static void sagaRecovery()
   if (!db) return;
   ZuCheckRT(stageEnrollment(db, context));
   ZuCheckRT(stageAppEnrollment(
-    db, 9, "svc_orders", ZdbSagaID{43}, Zum::MgmtOp::catalogPublish, Zum::MgmtOp::operationQuery));
+    db, 9, "svc_orders", ZdbSagaID{43},
+    Zum::MgmtOp::catalogPublish, Zum::MgmtOp::operationQuery));
   // Equal operation IDs are a corrupt enrollment payload. It fails after the
   // app and client inserts and must roll them back.
   ZuCheckRT(stageAppEnrollment(

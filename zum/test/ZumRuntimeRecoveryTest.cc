@@ -40,12 +40,12 @@
 #include <zof/zumd_saga_code_family.hh>
 #include <zof/zumd_saga_revoke.hh>
 #include <zof/zumd_saga_grant_cleanup.hh>
-#include <zof/zumd_saga_ssf_delivery_add.hh>
+#include <zof/zumd_saga_ssf_delivery.hh>
 #include <zof/zumd_saga_consent_code.hh>
 #include <zof/zumd_saga_app_action_add.hh>
 #include <zof/zumd_saga_assignment_add.hh>
-#include <zof/zumd_saga_assignment_change.hh>
-#include <zof/zumd_saga_admin_access_put.hh>
+#include <zof/zumd_saga_assign_change.hh>
+#include <zof/zumd_saga_admin_access.hh>
 #include <zof/zumd_saga_app_change.hh>
 #include <zof/zumd_saga_user_edit.hh>
 #include <zof/zumd_saga_cred_edit.hh>

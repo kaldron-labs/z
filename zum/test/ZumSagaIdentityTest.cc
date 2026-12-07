@@ -12,7 +12,7 @@
 #include <zof/zumd_saga_recovery_enroll.hh>
 #include <zof/zumd_saga_code_family.hh>
 #include <zof/zumd_saga_app_enrollment.hh>
-#include <zof/zumd_saga_external_projection.hh>
+#include <zof/zumd_saga_ext_projection.hh>
 
 static void identity()
 {

@@ -344,13 +344,14 @@ ZrestCatalogDerive(DaemonCatalog, DaemonRequests);
 template <typename Catalog>
 struct DaemonReqParser : public Zrest::MReqParser<Catalog> {
   using Base = Zrest::MReqParser<Catalog>;
+  Daemon *app = nullptr;
+
   void init(Daemon &app_) { app = &app_; }
   bool operation(Zhttp::Method::T method, Zhttp::Target &target) {
     if (!Base::operation(method, target)) return false;
     this->u.dispatch([this](auto, auto &request) { request.app = app; });
     return true;
   }
-  Daemon *app = nullptr;
 };
 
 using PublicParser = HTTPParser<Daemon, PublicCatalog>;

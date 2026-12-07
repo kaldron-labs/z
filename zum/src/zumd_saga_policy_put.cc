@@ -33,6 +33,8 @@ friend Zfb::AsTable<"Zum.fbs.PolicyPut"> ZfbFmt(PolicyPutSaga *);
   using Type = ZuStringT<"policyPut.v1">;
   static const ZdbSagaPhase	phases[];
 
+  using ResultRef = ZmRef<AdminEditResult<AuthPolicy>>;
+
   App		app;
   AuthPolicy	before;
   AuthPolicy	values;
@@ -41,6 +43,7 @@ friend Zfb::AsTable<"Zum.fbs.PolicyPut"> ZfbFmt(PolicyPutSaga *);
   int64_t	updated = 0;
   IdemRequest	request;
   unsigned	error = 0;
+  ResultRef	response;
 
   bool unchanged() const { return false; }
   ZumAPI unsigned appError(const App &) const;
@@ -71,7 +74,10 @@ friend Zfb::AsTable<"Zum.fbs.PolicyPut"> ZfbFmt(PolicyPutSaga *);
   }
 
   PolicyPutSaga() = default;
-  PolicyPutSaga(App app_, AuthPolicy before_, AuthPolicy values_, String ifMatch_, String ifNoneMatch_, int64_t updated_, IdemRequest request_) :
+  PolicyPutSaga(
+    App app_, AuthPolicy before_, AuthPolicy values_, String ifMatch_, String ifNoneMatch_,
+    int64_t updated_, IdemRequest request_)
+  :
     app{ZuMv(app_)},
     before{ZuMv(before_)},
     values{ZuMv(values_)},
@@ -80,12 +86,13 @@ friend Zfb::AsTable<"Zum.fbs.PolicyPut"> ZfbFmt(PolicyPutSaga *);
     updated{ZuMv(updated_)},
     request{ZuMv(request_)} { }
   PolicyPutSaga(PolicyPutArgs args) :
-    PolicyPutSaga{ZuMv(args.app), ZuMv(args.before), ZuMv(args.values), ZuMv(args.ifMatch), ZuMv(args.ifNoneMatch), ZuMv(args.updated), ZuMv(args.request)} {
+    PolicyPutSaga{
+      ZuMv(args.app), ZuMv(args.before), ZuMv(args.values), ZuMv(args.ifMatch),
+      ZuMv(args.ifNoneMatch), ZuMv(args.updated), ZuMv(args.request)}
+  {
     response = ZuMv(args.result);
     if (response) response->item = result();
   }
-  using ResultRef = ZmRef<AdminEditResult<AuthPolicy>>;
-  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~PolicyPutSaga() override;
 };
@@ -132,7 +139,8 @@ AuthPolicy PolicyPutSaga::result() const
 void PolicyPutSaga::validate(Zdb_::SagaCompleteFn complete)
 {
   if (!values.appID || values.appID != before.appID || values.appID != app.id ||
-      !values.localFirst || values.eligibilityMode < 0 || values.eligibilityMode >= EligibilityMode::N ||
+      !values.localFirst ||
+      values.eligibilityMode < 0 || values.eligibilityMode >= EligibilityMode::N ||
       values.consentPolicy < 0 || values.consentPolicy >= ConsentPolicy::N ||
       values.state < 0 || values.state >= State::N || !values.assignmentMaxAge ||
       !values.sessionIdle || !values.sessionAbsolute || !values.tokenLifetime ||

@@ -6,21 +6,21 @@ set(zumd_headers
   zumd_scope.hh zumd_identity_db.hh zumd_app_db.hh
   zumd_provider_db.hh zumd_key_db.hh zumd_request_db.hh
   zumd_db_ops.hh zumd_saga.hh zumd_saga_key_binding.hh
-  zumd_saga_session_cleanup.hh zumd_saga_session_cleanup_data.hh zumd_saga_refresh_cleanup.hh
+  zumd_saga_session_cleanup.hh zumd_saga_session_del.hh zumd_saga_refresh_cleanup.hh
   zumd_saga_app_cleanup.hh zumd_saga_grant_cleanup.hh zumd_saga_secret_rekey.hh
-  zumd_saga_ssf_delivery_add.hh zumd_saga_revoke.hh zumd_saga_revoke_result.hh
+  zumd_saga_ssf_delivery.hh zumd_saga_revoke.hh zumd_saga_revoke_result.hh
   zumd_saga_consent_code.hh zumd_saga_assignment_add.hh zumd_saga_catalog_publish.hh
   zumd_saga_admin_result.hh zumd_saga_admin_ops.hh zumd_saga_grant_delete.hh
   zumd_saga_enrollment.hh zumd_saga_credential_add.hh zumd_saga_recovery_start.hh
   zumd_saga_recovery_enroll.hh zumd_saga_code_family.hh zumd_saga_app_enrollment.hh
-  zumd_saga_external_projection.hh zumd_saga_role_edit.hh zumd_saga_action_edit.hh
+  zumd_saga_ext_projection.hh zumd_saga_role_edit.hh zumd_saga_action_edit.hh
   zumd_saga_role_map_delete.hh zumd_saga_role_map_put.hh zumd_saga_role_add.hh
   zumd_saga_role_delete.hh zumd_saga_app_change.hh zumd_saga_user_edit.hh
   zumd_saga_cred_edit.hh zumd_saga_provider_edit.hh zumd_saga_client_edit.hh
-  zumd_saga_key_retire.hh zumd_saga_client_access_state.hh zumd_saga_admin_access_state.hh
-  zumd_saga_policy_put.hh zumd_saga_client_access_put.hh zumd_saga_admin_access_put.hh
+  zumd_saga_key_retire.hh zumd_saga_cli_acc_state.hh zumd_saga_admin_acc_state.hh
+  zumd_saga_policy_put.hh zumd_saga_client_access.hh zumd_saga_admin_access.hh
   zumd_saga_provider_add.hh zumd_saga_user_invite.hh zumd_saga_client_add.hh
-  zumd_saga_key_add.hh zumd_saga_app_action_add.hh zumd_saga_assignment_change.hh
+  zumd_saga_key_add.hh zumd_saga_app_action_add.hh zumd_saga_assign_change.hh
   zumd_saga_cleanup_data.hh zumd_rekey.hh zumd_saga_image.hh
   zumd_catalog.hh zumd_revoke.hh zumd_ssf_db.hh
   zumd_http.hh zumd_jwt.hh zumd_oauth.hh

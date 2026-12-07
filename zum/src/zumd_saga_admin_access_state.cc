@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zof/zumd_saga_admin_access_state.hh>
+#include <zof/zumd_saga_admin_acc_state.hh>
 #include <zof/zumd_identity_db.hh>
 #include <zof/zumd_app_db.hh>
 #include <zof/zumd_provider_db.hh>
@@ -34,12 +34,15 @@ friend Zfb::AsTable<"Zum.fbs.AdminAccessState"> ZfbFmt(AdminAccessStateSaga *);
   enum { stateOnly = false };
   static const ZdbSagaPhase	phases[];
 
+  using ResultRef = ZmRef<AdminEditResult<AdminAccess>>;
+
   AdminAccess	before;
   String	ifMatch;
   int64_t	updated = 0;
   IdemRequest	request;
   State::T	state = State::Pending;
   unsigned	error = 0;
+  ResultRef	response;
 
   bool unchanged() const { return state == before.state; }
   ZumAPI unsigned recordError(const AdminAccess &) const;
@@ -62,18 +65,22 @@ friend Zfb::AsTable<"Zum.fbs.AdminAccessState"> ZfbFmt(AdminAccessStateSaga *);
   }
 
   AdminAccessStateSaga() = default;
-  AdminAccessStateSaga(AdminAccess before_, String ifMatch_, int64_t updated_, IdemRequest request_, State::T state_) :
+  AdminAccessStateSaga(
+    AdminAccess before_, String ifMatch_, int64_t updated_, IdemRequest request_,
+    State::T state_)
+  :
     before{ZuMv(before_)},
     ifMatch{ZuMv(ifMatch_)},
     updated{ZuMv(updated_)},
     request{ZuMv(request_)},
     state{ZuMv(state_)} { }
   AdminAccessStateSaga(AdminAccessStateArgs args) :
-    AdminAccessStateSaga{ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.updated), ZuMv(args.request), ZuMv(args.state)} {
+    AdminAccessStateSaga{
+      ZuMv(args.before), ZuMv(args.ifMatch), ZuMv(args.updated), ZuMv(args.request),
+      ZuMv(args.state)}
+  {
     response = ZuMv(args.result);
   }
-  using ResultRef = ZmRef<AdminEditResult<AdminAccess>>;
-  ResultRef	response;
   void setError(unsigned value) { error = value; if (response) response->error = value; }
   ~AdminAccessStateSaga() override;
 };

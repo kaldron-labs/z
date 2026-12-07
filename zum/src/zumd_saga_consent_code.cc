@@ -121,11 +121,13 @@ friend Zfb::AsTable<"Zum.fbs.ConsentCode"> ZfbFmt(ConsentCodeSaga *);
 	    if (item.owner || item.state != beforeGrant.state ||
 		item.kind != beforeGrant.kind || item.userID != beforeGrant.userID ||
 		item.appID != beforeGrant.appID || item.clientID != beforeGrant.clientID ||
-		item.expires != beforeGrant.expires || item.authVersion != beforeGrant.authVersion ||
+		item.expires != beforeGrant.expires ||
+		item.authVersion != beforeGrant.authVersion ||
 		item.authTime != beforeGrant.authTime ||
 		item.requestedRoleIDs != beforeGrant.requestedRoleIDs ||
 		item.userVersion != beforeGrant.userVersion ||
-		item.bindingDigest != beforeGrant.bindingDigest || item.digest != beforeGrant.digest) {
+		item.bindingDigest != beforeGrant.bindingDigest ||
+		item.digest != beforeGrant.digest) {
 	      complete(false); return;
 	    }
 	    row->data().owner = id();
