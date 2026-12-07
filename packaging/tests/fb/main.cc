@@ -10,6 +10,7 @@ int main()
   Example::Record record{};
   record.value = 42;
   Zfb::Buffer bytes;
-  if (Zfb::save(bytes, record) != Zfb::Error::OK || !Zfb::verify<Example::Record>(bytes)) return 1;
+  if (Zfb::save(bytes, record) != Zfb::Error::OK || !Zfb::verify<Example::Record>(bytes))
+    return 1;
   return Zfb::handler<Example::Record>(bytes).ctor().value == 42 ? 0 : 2;
 }
