@@ -11,7 +11,7 @@ Typed REST catalogs and client/server lifecycle over Zhttp, with bounded body/SS
 
 ## Interface
 
-The library exports `libZrest.la` and six public headers. Example executables `zrest` and `zrestd` provide their own schemas/catalogs and are not installed. [Library manifest](./src/Makefile.am), [example manifest](./example/Makefile.am).
+The library exports `libZrest` and six public headers. Example executables `zrest` and `zrestd` provide their own schemas/catalogs and are not installed. [Library manifest](./src/CMakeLists.txt), [example manifest](./example/targets.cmake).
 
 ## Invariants
 
@@ -23,4 +23,4 @@ Library endpoints schedule HTTP requests, callbacks, streaming output and retire
 
 ## Verification
 
-From a configured repository root, run `make -j8 && make -C zrest/test test`. Module `make test` additionally runs integration tests. Test/interoperability sources are outside this index. No builds, tests or examples were executed for this documentation change.
+From a configured repository root, run `make -j8 && make -C zrest/test test` for unit tests. Run `make -C zrest itest` to include enabled integration and interoperability suites. [Testing Z](../docs/testing.md)

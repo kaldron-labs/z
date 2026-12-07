@@ -7,6 +7,7 @@
 // OAuth authorization server and ping resource server example
 
 #include <zof/ZuDerive.hh>
+#include <zof/ZuIntrin.hh>
 #include <iostream>
 #include <string.h>
 
@@ -1326,15 +1327,16 @@ bool App::issuePair(Application &application, ZuCSpan issuerURL,
     ZuCSpan audience, ZuCSpan subject, ZuCSpan clientID, ZuCSpan scope,
     OAuthTokenRes &response, OAuthString family)
 {
-  int64_t now = Zm::now().sec();
+  int64_t now = Zm::now().sec(), accessExpiry;
+  if (ZuIntrin::add(now, m_options->accessSecs, &accessExpiry)) return false;
   bool newFamily = !family;
   FamilyState familyState;
   if (newFamily) {
     unsigned tokenLimit = m_options->stateLimit ?
       m_options->stateLimit : TokenLimit;
     if (application.families.count_() >= tokenLimit ||
+        ZuIntrin::add(now, m_options->refreshSecs, &familyState.expires) ||
         !randomText(m_rng, family)) return false;
-    familyState.expires = now + int64_t(m_options->refreshSecs);
   } else {
     auto node = application.families.find(family);
     if (!node || node->val().revoked || node->val().expires <= now)
@@ -1348,7 +1350,7 @@ bool App::issuePair(Application &application, ZuCSpan issuerURL,
   OAuthString refresh, tokenID;
   if (!randomText(m_rng, refresh) ||
       !jwtIssue(application, m_rng, issuerURL, audience, subject, clientID,
-        scope, now, now + int64_t(m_options->accessSecs),
+        scope, now, accessExpiry,
         response.accessToken, tokenID)) return false;
   auto refreshKey = digestText(refresh);
   application.refresh.add(refreshKey, RefreshGrant{
@@ -1361,9 +1363,8 @@ bool App::issuePair(Application &application, ZuCSpan issuerURL,
     application.families.add(family, familyState);
   }
   application.access.add(tokenID, AccessState{
-    .family = family, .expires = now + int64_t(m_options->accessSecs)});
-  application.accessExpiries.add(ExpiryKey{
-    now + int64_t(m_options->accessSecs), ZuMv(tokenID)});
+    .family = family, .expires = accessExpiry});
+  application.accessExpiries.add(ExpiryKey{accessExpiry, ZuMv(tokenID)});
   response.tokenType = "Bearer";
   response.expiresIn = m_options->accessSecs;
   response.refreshToken = refresh;

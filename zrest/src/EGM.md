@@ -10,7 +10,7 @@ Catalog-driven request/response codecs and asynchronous client/server lifecycle 
 - [ZrestClient.hh](./ZrestClient.hh): `ReqBuilder`, `ResParser` and catalog variants; `Client` exposes init/start/stop/final, pools, calls, state and limits. Calls retain reference-counted request/callback objects.
 - [ZrestServer.hh](./ZrestServer.hh): `ReqParser`, `ResBuilder`, `SSEBuilder`, catalog/root selection, `Completion`, and `Server` lifecycle/admission. Applications receive typed request/context/completion tokens.
 - [ZrestInput.hh](./ZrestInput.hh): `Input` assembles bounded bytes and transfers buffers; `BorrowedData` retains parse trees/backing. [ZrestSSE.hh](./ZrestSSE.hh): `SSEProducer::emit`, `start`, `close` and queue/failure queries.
-- [Makefile.am](./Makefile.am): exports `libZrest.la` and six headers; the compiled unit is `ZrestLib.cc`, including path `skip`/`splitRoot` helpers. Dependencies include HTTP, QUIC, TLS/TCP and framework libraries.
+- [CMakeLists.txt](./CMakeLists.txt) defines `libZrest` and six headers; the compiled unit is `ZrestLib.cc`, including path `skip`/`splitRoot` helpers. Dependencies include HTTP, QUIC, TLS/TCP and framework libraries.
 
 ## Invariants
 

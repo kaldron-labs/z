@@ -9,7 +9,7 @@ Native authorization-code/PKCE client and in-memory OAuth server, with authentic
 - [zrest.hh](./zrest.hh): URI/JSON schemas for authorization, code exchange, refresh, revocation, discovery, tokens, claims, JWK/JWKS and ping/pong. Issuer paths are `/oauth2/{app}`; endpoints use `/oauth2/{app}/v1/{endpoint}`; discovery uses `/.well-known/oauth-authorization-server/oauth2/{app}`; resource path is `/api/ping`.
 - [zrest.cc](./zrest.cc), `Options`: defaults issuer/resource to HTTPS localhost port 8443, application `ping`, client `zrest-native`, scope `ping`, browser `xdg-open`, callback timeout 30 seconds and request timeout 15 seconds. Workload, concurrency, CA, protocol, retry, interval and diagnostic options are declared in its CLI schema; no positional arguments are accepted.
 - [zrestd.cc](./zrestd.cc), `Roots`: authorization GET/POST, token/revoke POST, keys/discovery and ping routes. `Options` configures listener/TLS/protocol, credentials, state limits, access/refresh lifetimes, logging and process behavior. `App` manages application activation and suspension; main activates `ping` and `other`.
-- [Makefile.am](./Makefile.am): builds non-installed `zrest` and `zrestd` against the framework REST/transport stack.
+- [targets.cmake](./targets.cmake) defines non-installed `zrest` and `zrestd` against the framework REST/transport stack.
 
 ## Invariants
 
@@ -21,7 +21,7 @@ Native authorization-code/PKCE client and in-memory OAuth server, with authentic
 
 ## Side Effects
 
-- Client main starts network/scheduler/logging facilities and a loopback callback server. `openBrowser` forks/execs the configured browser with the authorization URL and optional CA environment; browser wait has no timeout or exit-status validation. The client exchanges code/refresh/revocation forms, sends Bearer requests, and clears token/state storage during shutdown. [zrest.cc](./zrest.cc)
+- Client main starts network/scheduler/logging facilities and a loopback callback server. `openBrowser` starts the configured browser with the authorization URL and an optional child-specific CA setting; browser wait has no timeout or exit-status validation. The client exchanges code/refresh/revocation forms, sends Bearer requests, and clears token/state storage during shutdown. [zrest.cc](./zrest.cc)
 - `Application::init` generates P-256 keys and random key IDs. Server handlers allocate/mutate browser/code/refresh/family/access records and ordered expiry indexes; `Application::expire` removes expired entries. Authorization renders HTML and secure HttpOnly SameSite cookies; token issuance signs JWTs; revocation mutates family/access flags. [zrestd.cc](./zrestd.cc)
 - Server `prepareProcess` may initialize daemon/PID state. Main opens selected listeners/logs and optional QUIC key logs, installs signal handling and can print diagnostics; event-FD hooks write listener/result bytes. Shutdown waits for server stop and finalizes the multiplexer; exit checks errors and completed pongs. [zrestd.cc](./zrestd.cc)
 

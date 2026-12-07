@@ -507,11 +507,12 @@ struct StreamPool : public ZmHeap<StreamPool<Profile>>,
   using Base = Zhttp::Pool<StreamClient<Profile>, StreamTxQ<Profile>, StreamParser,
     Zhttp::Profiles<Profile>>;
   friend inline ZuStringT<"Zrest.Test.StreamPool"> ZmHeapID(StreamPool *);
+  StreamQ queue;
+
   StreamPool(StreamClient<Profile> *app) : Base{app} { }
   StreamQ *txQueue() { return &queue; }
   void archive_(StreamQ::Node *) { }
   ZmRef<StreamQ::Node> retrieve_(uint64_t, uint64_t) { return {}; }
-  StreamQ queue;
 };
 template <typename Profile>
 struct StreamClient : public Zhttp::Client<StreamClient<Profile>, StreamPool<Profile>> { };
@@ -1059,7 +1060,8 @@ void multiplexed(bool h3)
     redirected->done.timedwait(Zm::now(10)) == 0;
   if (!redirectedFinished || redirected->processed.load_() != 1 ||
       redirected->failures.load_() || app.received.load_() != 4)
-    fprintf(stderr, "redirect: h3=%u finished=%u processed=%u failures=%u received=%u invalid=%u failure=%d http=%d\n",
+    fprintf(stderr, "redirect: h3=%u finished=%u processed=%u failures=%u "
+      "received=%u invalid=%u failure=%d http=%d\n",
       unsigned(h3), unsigned(redirectedFinished), redirected->processed.load_(),
       redirected->failures.load_(), app.received.load_(), app.invalid.load_(),
       redirected->failureCode.load_(), redirected->httpCode.load_());
@@ -1077,7 +1079,8 @@ void multiplexed(bool h3)
   if (!eventFinished || events->events.load_() != 2 ||
       events->completed.load_() != 1 || events->failures.load_() ||
       events->invalid.load_())
-    fprintf(stderr, "events: h3=%u finished=%u events=%u completed=%u failures=%u invalid=%u failure=%d http=%d\n",
+    fprintf(stderr, "events: h3=%u finished=%u events=%u completed=%u "
+      "failures=%u invalid=%u failure=%d http=%d\n",
       unsigned(h3), unsigned(eventFinished), events->events.load_(),
       events->completed.load_(), events->failures.load_(), events->invalid.load_(),
       events->failureCode.load_(), events->httpCode.load_());
@@ -1292,7 +1295,8 @@ void call()
     result->done.timedwait(Zm::now(10)) == 0;
   if (!finished || result->processed.load_() != 1 ||
       result->failures.load_())
-    fprintf(stderr, "endpoint: responseAccepted=%u queued=%u buildFailures=%llu transportFailures=%llu processed=%u failures=%u\n",
+    fprintf(stderr, "endpoint: responseAccepted=%u queued=%u buildFailures=%llu "
+      "transportFailures=%llu processed=%u failures=%u\n",
       app.responseAccepted.load_(), server.queuedResponses(),
       (unsigned long long)server.responseBuildFailures(),
       (unsigned long long)server.transportFailures(),

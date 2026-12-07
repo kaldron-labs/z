@@ -33,9 +33,6 @@ struct ReqParser : public Request, public Zhttp::Parser {
   using Request::Headers;
   using Object = Object_;
 
-  auto impl() { return static_cast<Impl *>(this); }
-  auto impl() const { return static_cast<const Impl *>(this); }
-
   ZmRef<Object> 	object;
   unsigned		bodyLength = 0;
   uint64_t		inputMax = 0;
@@ -46,6 +43,9 @@ struct ReqParser : public Request, public Zhttp::Parser {
   bool		bodySeen = false;
   bool		finished = false;
   bool		bodyValid = false;
+
+  auto impl() { return static_cast<Impl *>(this); }
+  auto impl() const { return static_cast<const Impl *>(this); }
 
   void init() { object = new Object(); }
   void bodyMax(uint64_t max) { inputMax = max; }
@@ -220,6 +220,11 @@ struct ResBuilder : public Response, public Zhttp::Builder {
   using Zhttp::Builder::header;
   using ContentLength = ZuStringT<"content-length">;
 
+  ZmRef<const Object>	object;
+  mutable uint64_t	bodyLength = 0;
+  bool		disconnect_ = false;
+  bool		terminal_ = false;
+
   auto impl() { return static_cast<Impl *>(this); }
   auto impl() const { return static_cast<const Impl *>(this); }
 
@@ -229,11 +234,6 @@ struct ResBuilder : public Response, public Zhttp::Builder {
     return Impl::Body == BodyPolicy::None || Impl::Body == BodyPolicy::Zero ?
       Zhttp::BodyPolicy::None : Zhttp::BodyPolicy::Fixed;
   }
-
-  ZmRef<const Object>	object;
-  mutable uint64_t	bodyLength = 0;
-  bool		disconnect_ = false;
-  bool		terminal_ = false;
 
   void init(Object *object_) { object = object_; }
 
@@ -444,12 +444,11 @@ struct MReqRootPolicy {
     int i = Catalog::rootMatch(root);
     if (i < 0) return false;
     return ZuSwitch::dispatch<Roots::N>(unsigned(i),
-	[&, method, suffix](auto I) -> bool {
+	[this, &parser, &target, method, suffix](auto I) -> bool {
       using Root = ZuType<I, Roots>;
       using Child = Root::Parser;
       auto child = new (parser.u.template new_<I + 1, true>()) Child();
-      if constexpr (ZuIsSame<Server, ZuVoid>{}) child->init();
-      else child->init(*server);
+      this->initChild(*child);
       child->bodyMax(parser.inputMax);
       bool ok;
       {
@@ -466,6 +465,13 @@ struct MReqRootPolicy {
 
   template <typename Alt>
   static bool complete(Alt &, bool ok) { return ok; }
+
+private:
+  template <typename Child>
+  void initChild(Child &child) {
+    if constexpr (ZuIsSame<Server, ZuVoid>{}) child.init();
+    else child.init(*server);
+  }
 };
 
 template <typename Catalog_, typename Policy_ = MReqPolicy<Catalog_>>
@@ -735,6 +741,8 @@ public:
   }
 
 private:
+  void *work() const { return m_work; }
+
   template <typename Res>
   bool complete_(Reply<Res> reply) {
     if (auto owner = m_owner.load_())
@@ -1165,8 +1173,8 @@ public:
 
   template <typename Req, typename Res>
   bool complete(Completion<Req, Self> *token, Reply<Res> reply) {
-    if (!token || !token->m_work) return false;
-    auto work = static_cast<Work *>(token->m_work);
+    auto work = token ? static_cast<Work *>(token->work()) : nullptr;
+    if (!work) return false;
     if (work->template complete<Req, Res>(token, ZuMv(reply))) return true;
     if (work->cancel(m_app, ZuCSpan{"reply"}))
       retired(work, {Zhttp::ResponseCode::Discarded});
@@ -1175,8 +1183,8 @@ public:
 
   template <typename Req>
   ZmRef<SSEProducer> producer(Completion<Req, Self> *token) {
-    if (!token || !token->m_work || !m_up) return {};
-    auto work = static_cast<Work *>(token->m_work);
+    auto work = token ? static_cast<Work *>(token->work()) : nullptr;
+    if (!work || !m_up) return {};
     return work->producer(m_mx, m_tx, m_limits);
   }
 

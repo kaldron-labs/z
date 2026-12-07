@@ -11,6 +11,7 @@
 #include <zof/ZrestClient.hh>
 #include <zof/ZrestServer.hh>
 
+#include <zof/ZmHeap.hh>
 #include <zof/ZmSingleton.hh>
 #include <zof/ZmSemaphore.hh>
 #include <zof/ZtlsHMAC.hh>
@@ -20,11 +21,22 @@ using namespace ZuTestUtil;
 ZuDerive(TestString, ZtString<ZtStringHeapID<"Zrest.Test.String">>);
 
 struct TestObject : public ZmObject { };
-struct RawObject : public ZmObject {
+struct RawObject : public ZmHeap<RawObject>, public ZmObject {
+friend inline ZuStringT<"Zrest.Test.RawObject"> ZmHeapID(RawObject *);
+
   inline static unsigned constructions = 0;
-  ZuSpan<uint8_t> data;
+  TestString data;
   RawObject() { ++constructions; }
   RawObject &operator =(ZuSpan<uint8_t> data_) {
+    data = data_;
+    return *this;
+  }
+};
+struct BorrowedRawObject : public ZmHeap<BorrowedRawObject>, public ZmObject {
+friend inline ZuStringT<"Zrest.Test.BorrowedRawObject"> ZmHeapID(BorrowedRawObject *);
+
+  ZuSpan<uint8_t> data;
+  BorrowedRawObject &operator =(ZuSpan<uint8_t> data_) {
     data = data_;
     return *this;
   }
@@ -103,11 +115,11 @@ struct RawResParser : public Zrest::ResParser<RawResParser, RawObject> {
   enum { Body = Zrest::BodyPolicy::Raw };
 };
 struct BorrowedReqParser : public Zrest::ReqParser<BorrowedReqParser,
-    RawObject> {
+    BorrowedRawObject> {
   enum { Body = Zrest::BodyPolicy::Raw, Borrowed = 1 };
 };
 struct BorrowedResParser : public Zrest::ResParser<BorrowedResParser,
-    RawObject> {
+    BorrowedRawObject> {
   enum { Body = Zrest::BodyPolicy::Raw, Borrowed = 1 };
 };
 struct BorrowedFields : public ZmObject {
@@ -312,7 +324,7 @@ struct PrefixedReq : public Zrest::ReqParser<PrefixedReq, RawObject> {
   enum { Exact = 1, Query = Zrest::QueryPolicy::Raw };
   using Headers = ZhttpHeaders("x-route");
 
-  ZuBSpan projectedPath;
+  TestString projectedPath;
   TestString routeHeader;
   inline static unsigned completions = 0;
 

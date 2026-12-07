@@ -65,14 +65,14 @@ template <typename Emit>
 struct SSEDriver : public ZmHeap<SSEDriver<Emit>>, public ZmPolymorph {
 friend inline ZuStringT<"Zrest.SSE.Driver"> ZmHeapID(SSEDriver *);
 
+  SSEProducer *producer;
+  Emit emit;
+
   SSEDriver(SSEProducer *producer_, Emit emit_) :
     producer{producer_}, emit{ZuMv(emit_)} { }
 
   bool resume();
   void invalidate() { producer = nullptr; }
-
-  SSEProducer *producer;
-  Emit emit;
 };
 
 class SSEProducer : public ZmHeap<SSEProducer>, public ZmObject {

@@ -10,6 +10,7 @@
 #include <errno.h>
 #include <math.h>
 #include <signal.h>
+#include <spawn.h>
 #include <sys/socket.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -19,8 +20,10 @@
 
 #include <zof/ZuBase64URL.hh>
 #include <zof/ZuDerive.hh>
+#include <zof/ZuIntrin.hh>
 #include <zof/ZuMatcher.hh>
 #include <zof/ZuPercent.hh>
+#include <zof/ZuTime.hh>
 
 #include <zof/ZmAtomic.hh>
 #include <zof/ZmHeap.hh>
@@ -50,6 +53,8 @@
 #include <zof/ZtlsRandom.hh>
 
 #include "zrest.hh"
+
+extern "C" char **environ;
 
 ZtEnumNS(, Http3Mode, int8_t, force, prefer, disable);
 ZtEnumNS(, Http2Mode, int8_t, force, prefer, disable);
@@ -552,17 +557,25 @@ static uint64_t nowNS()
 
 static pid_t openBrowser(ZuCSpan browser, ZuCSpan ca, ZuCSpan url)
 {
-  pid_t pid = ::fork();
-  if (pid) return pid;
-  OAuthString browser_{browser}, ca_{ca}, url_{url};
-  if (ca_) ::setenv("ZREST_CA", ca_.data(), 1);
-  if (browser_.find([](char c) { return c == '/'; }) >= 0)
-    ::execl(browser_.data(), browser_.data(), url_.data(),
-      static_cast<char *>(nullptr));
-  else
-    ::execlp(browser_.data(), browser_.data(), url_.data(),
-      static_cast<char *>(nullptr));
-  ::_exit(127);
+  OAuthString program{browser}, address{url}, caEntry;
+  char *args[] = {program.data(), address.data(), nullptr};
+  ZtArray<char *, ZtArrayHeapID<"zrest.BrowserEnv">> childEnv;
+  char **envp = environ;
+  if (ca) {
+    constexpr char caPrefix[] = "ZREST_CA=";
+    caEntry << caPrefix << ca;
+    for (auto entry = environ; *entry; ++entry)
+      if (ZuCSpan{*entry}.prefix(caPrefix) != sizeof(caPrefix) - 1)
+        childEnv.push(*entry);
+    childEnv.push(caEntry.data());
+    childEnv.push(nullptr);
+    envp = childEnv.data();
+  }
+  pid_t pid;
+  int error = ::posix_spawnp(&pid, program.data(), nullptr, nullptr, args, envp);
+  if (!error) return pid;
+  errno = error;
+  return -1;
 }
 
 static bool tokenResponse(Result &result, ZuCSpan scope,
@@ -616,12 +629,18 @@ static bool refresh(Client &client, ZuCSpan target, ZuCSpan clientID,
   return true;
 }
 
-static bool sleepFor(double seconds)
+static bool intervalDelay(double seconds, timespec &delay)
 {
-  if (seconds <= 0) return true;
-  double whole;
-  double fraction = ::modf(seconds, &whole);
-  timespec delay{time_t(whole), long(fraction * 1000000000.0)};
+  if (!::isfinite(seconds) || seconds < 0) return false;
+  ZuTime interval{seconds};
+  if (!*interval || ZuIntrin::add(interval.sec(), 0, &delay.tv_sec))
+    return false;
+  delay.tv_nsec = interval.nsec();
+  return true;
+}
+
+static bool sleepFor(timespec delay)
+{
   while (::nanosleep(&delay, &delay))
     if (errno != EINTR) return false;
   return true;
@@ -704,6 +723,7 @@ int main(int argc, char **argv)
   ZiHashTune::load();
 
   Options options;
+  timespec waveDelay{};
   try { argc = ZfCLI::load(options, argc, argv); }
   catch (const ZeException &e) { std::cerr << e << '\n'; usage(); }
   if (options.help) usage(0);
@@ -711,8 +731,7 @@ int main(int argc, char **argv)
       !options.resource || !options.browser || !options.callbackTimeout ||
       !options.requests || !options.concurrency || !options.links ||
       !options.linkMax || !options.maxPending || !options.timeout ||
-      !::isfinite(options.interval) ||
-      options.interval < 0 || options.http3 < 0 ||
+      !intervalDelay(options.interval, waveDelay) || options.http3 < 0 ||
       options.http3 >= Http3Mode::N || options.http2 < 0 ||
       options.http2 >= Http2Mode::N) usage();
 
@@ -952,7 +971,7 @@ int main(int argc, char **argv)
           s << "event=ping-wave tick=" << tick << " count=" << count <<
             " time_ns=" << ns;
         }));
-      if (generated < options.requests) ok = sleepFor(options.interval);
+      if (ok && generated < options.requests) ok = sleepFor(waveDelay);
     }
   }
 

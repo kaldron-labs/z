@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef zrest_example_HH
-#define zrest_example_HH
+#ifndef zrest_HH
+#define zrest_HH
 
 #include <zof/ZuDerive.hh>
 #include <zof/ZmHeap.hh>
@@ -291,4 +291,4 @@ friend inline ZuStringT<"zrest.Pong"> ZmHeapID(Pong *);
 ZfStruct(, (Ping, URI), (ping, (Required), Bool));
 ZfStruct(, (Pong, JSON), (pong, (Required), Bool));
 
-#endif /* zrest_example_HH */
+#endif /* zrest_HH */

@@ -30,6 +30,9 @@ struct ReqBuilder : public Request, public Zhttp::Builder {
   using Zhttp::Builder::header;
   using ContentLength = ZuStringT<"content-length">;
 
+  ZmRef<const Object>	object;
+  mutable uint64_t	bodyLength = 0;
+
   auto impl() { return static_cast<Impl *>(this); }
   auto impl() const { return static_cast<const Impl *>(this); }
 
@@ -39,9 +42,6 @@ struct ReqBuilder : public Request, public Zhttp::Builder {
     return Impl::Body == BodyPolicy::None || Impl::Body == BodyPolicy::Zero ?
       Zhttp::BodyPolicy::None : Zhttp::BodyPolicy::Fixed;
   }
-
-  ZmRef<const Object>	object;
-  mutable uint64_t	bodyLength = 0;
 
   void init(Object *object_) { object = object_; }
 
@@ -169,9 +169,6 @@ struct ResParser : public Response, public Zhttp::Parser {
   using Response::Headers;
   using Object = Object_;
 
-  auto impl() { return static_cast<Impl *>(this); }
-  auto impl() const { return static_cast<const Impl *>(this); }
-
   ZmRef<Object>	object;
   unsigned	bodyLength = 0;
   uint64_t	inputMax = 0;
@@ -182,6 +179,9 @@ struct ResParser : public Response, public Zhttp::Parser {
   bool		bodySeen = false;
   bool		finished = false;
   bool		bodyValid = false;
+
+  auto impl() { return static_cast<Impl *>(this); }
+  auto impl() const { return static_cast<const Impl *>(this); }
 
   void init() { object = new Object(); }
   void bodyMax(uint64_t max) { inputMax = max; }
