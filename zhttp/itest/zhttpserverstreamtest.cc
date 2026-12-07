@@ -55,11 +55,11 @@ enum {
 };
 
 struct HeapCounts {
-  bool operator ==(const HeapCounts &) const = default;
-
   uint64_t emitter = 0;
   uint64_t driver = 0;
   uint64_t task = 0;
+
+  bool operator ==(const HeapCounts &) const = default;
 };
 
 HeapCounts streamHeapCounts()
@@ -188,6 +188,9 @@ struct ResBuilder_ : public ZmObject, public Zhttp::ResBuilder {
 
   template <typename Emit>
   struct Producer : public ZmPolymorph {
+    State *state;
+    Emit emit;
+
     Producer(State *state_, Emit emit_) :
 	state{state_}, emit{ZuMv(emit_)} { }
     bool resume() {
@@ -256,11 +259,12 @@ struct ResBuilder_ : public ZmObject, public Zhttp::ResBuilder {
 	  }
 	});
     }
-    State *state;
-    Emit emit;
   };
 
   using HdrCatalog = Zhttp::DefltHdrCatalog;
+  State *state = nullptr;
+  bool routeDuplicate = false;
+
   Zhttp::BodyPolicy::T bodyPolicy() const {
     return state->streamTurn == StreamTurn::OptionalAbsent ?
 	Zhttp::BodyPolicy::OptionalStream : Zhttp::BodyPolicy::Stream;
@@ -358,9 +362,6 @@ struct ResBuilder_ : public ZmObject, public Zhttp::ResBuilder {
     }
     state->responseNotified.post();
   }
-
-  State *state = nullptr;
-  bool routeDuplicate = false;
 };
 using ResBuilderQ = Zhttp::ResponseQ<ResBuilder_,
   ZuStringT<"Zhttp.Server.Idle.ResBuilder">>;
@@ -368,6 +369,8 @@ using ResBuilder = ResBuilderQ::Node;
 
 struct Parser : public Zhttp::Parser {
   using HdrCatalog = Zhttp::DefltHdrCatalog;
+
+  State *state = nullptr;
 
   void init(App &app);
 
@@ -400,8 +403,9 @@ struct Parser : public Zhttp::Parser {
 	link->send(ZuMv(response));
       if (state->streamTurn == StreamTurn::QueueResponses ||
 	  state->streamTurn == StreamTurn::QueueRoutes) {
+	// The queue fixture needs one independently owned node per response.
 	for (unsigned i = 0; i < QueuedResponseCount; ++i) {
-	  ZmRef<ResBuilder> pending = new ResBuilder;
+	  ZmRef<ResBuilder> pending = new ResBuilder; // @z{suppress: allocation_in_loop}
 	  pending->state = state;
 	  if (state->streamTurn == StreamTurn::QueueResponses)
 	    link->send(ZuMv(pending));
@@ -426,8 +430,6 @@ struct Parser : public Zhttp::Parser {
   }
 
   void reset() { state = nullptr; }
-
-  State *state = nullptr;
 };
 
 struct App : public Zhttp::Server<App, zhttpserverstreamtest_::Parser, ResBuilderQ,
@@ -436,6 +438,8 @@ struct App : public Zhttp::Server<App, zhttpserverstreamtest_::Parser, ResBuilde
     Zhttp::AllProfiles>;
   using HTTP::connected;
   using HTTP::disconnected;
+
+  State	*testState;
 
   App(State *state_) : testState{state_} { }
 
@@ -460,8 +464,6 @@ struct App : public Zhttp::Server<App, zhttpserverstreamtest_::Parser, ResBuilde
       testState->released.post();
     }
   }
-
-  State	*testState;
 };
 
 inline void Parser::init(App &app) { state = app.testState; }
@@ -470,22 +472,20 @@ template <typename Profile>
 struct Client : public Zhttp::ClientHub<Client<Profile>, Profile> {
   struct Builder :
     public Zhttp::Builder,
-    public Zhttp::MessageTraits<Profile>::template Request<
-      Builder, true, false> {
-  void fields(Zhttp::FieldOutput &out) {
-    using B = ZuDecay<decltype(*this)>;
-    Zhttp::BuilderFields<B> adapter{this, fieldCatalog};
-    adapter.fields(out);
-  }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
-  template <typename Key> void headerOffset(uint64_t, unsigned) { }
-  bool streamResponse() const { return false; }
-
-    using Base = Zhttp::MessageTraits<Profile>::template Request<
-      Builder, true, false>;
+    public Zhttp::MessageTraits<Profile>::template Request<Builder, true, false> {
+    using Base = Zhttp::MessageTraits<Profile>::template Request<Builder, true, false>;
     using HdrCatalog = RequestHeaders;
     using Base::body;
+
+    const Zhttp::CatalogView	*fieldCatalog = &Zhttp::CatalogData<HdrCatalog>::configure();
+    unsigned			contentLength = 1;
+
+    void fields(Zhttp::FieldOutput &out) {
+      Zhttp::BuilderFields<Builder> adapter{this, fieldCatalog};
+      adapter.fields(out);
+    }
+    template <typename Key> void headerOffset(uint64_t, unsigned) { }
+    bool streamResponse() const { return false; }
 
     template <typename L>
     void operation(L &&l) const {
@@ -495,7 +495,6 @@ struct Client : public Zhttp::ClientHub<Client<Profile>, Profile> {
     }
     template <typename L>
     void host(L &&l) const { l("localhost"); }
-    unsigned contentLength = 1;
     template <typename Key, typename L>
     void header(L &&l) const {
       if constexpr (Key{}() == "content-length") l(contentLength);
@@ -508,40 +507,24 @@ struct Client : public Zhttp::ClientHub<Client<Profile>, Profile> {
     using Base = Zhttp::ClientLink<Client, Link, Profile>;
     using Base::Base;
 
-    // This wire peer deliberately leaves a Content-Length request partial;
-    // keep that workload below the complete-request role facade.
-    template <typename Stream, typename Rx>
-    int process(Stream stream, Rx &rx) {
-      return Zhttp::Link_::process(*this->app(), ZuMv(stream), rx, 0);
-    }
-    template <typename Stream> void peerEnd(Stream stream) {
-      Zhttp::Link_::peerEnd(*this->app(), ZuMv(stream), 0);
-    }
-    template <typename Stream> void error(Stream stream) {
-      Zhttp::Link_::error(*this->app(), ZuMv(stream), 0);
-    }
-    template <typename Rx> int process(Rx &rx) { return Base::process(rx); }
-
     struct Parser :
       public Zhttp::Parser,
-      public Zhttp::MessageTraits<Profile>::template ResponseParser<
-	Parser> {
-  const Zhttp::CatalogView &catalog() const { return *fieldCatalog; }
-  void header(Zhttp::FieldSection::T section, int id,
-      ZuBSpan name, ZuSpan<uint8_t> value) {
-    int fixed = id < 0 ? -1 : fieldCatalog->valueMatch(id, value);
-    Zhttp::parserHeader(*this, section, id, fixed, name, value);
-  }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
-
-      using Base =
-	Zhttp::MessageTraits<Profile>::template ResponseParser<
-	  Parser>;
+      public Zhttp::MessageTraits<Profile>::template ResponseParser<Parser> {
+      using Base = Zhttp::MessageTraits<Profile>::template ResponseParser<Parser>;
       using State = Base::State;
       using HdrCatalog = Zhttp::DefltHdrCatalog;
       using Base::reset;
 
+      const Zhttp::CatalogView	*fieldCatalog = &Zhttp::CatalogData<HdrCatalog>::configure();
+      zhttpserverstreamtest_::State	*state = nullptr;
+      unsigned			status_ = 0;
+
+      const Zhttp::CatalogView &catalog() const { return *fieldCatalog; }
+      void header(Zhttp::FieldSection::T section, int id,
+	  ZuBSpan name, ZuSpan<uint8_t> value) {
+	int fixed = id < 0 ? -1 : fieldCatalog->valueMatch(id, value);
+	Zhttp::parserHeader(*this, section, id, fixed, name, value);
+      }
       void status(unsigned value) {
 	status_ = value;
 	if (value == 200 && state->streamTurn == StreamTurn::QueueTrailers &&
@@ -578,13 +561,26 @@ struct Client : public Zhttp::ClientHub<Client<Profile>, Profile> {
 	state->responseComplete.post();
       }
       bool finReceived() const { return false; }
-
-      zhttpserverstreamtest_::State *state = nullptr;
-      unsigned status_ = 0;
     } parser;
 
     unsigned id = 0;
+
+    // This wire peer deliberately leaves a Content-Length request partial;
+    // keep that workload below the complete-request role facade.
+    template <typename Stream, typename Rx>
+    int process(Stream stream, Rx &rx) {
+      return Zhttp::Link_::process(*this->app(), ZuMv(stream), rx, 0);
+    }
+    template <typename Stream> void peerEnd(Stream stream) {
+      Zhttp::Link_::peerEnd(*this->app(), ZuMv(stream), 0);
+    }
+    template <typename Stream> void error(Stream stream) {
+      Zhttp::Link_::error(*this->app(), ZuMv(stream), 0);
+    }
+    template <typename Rx> int process(Rx &rx) { return Base::process(rx); }
   };
+
+  State	*state;
 
   Client(State *state_) : state{state_} { }
 
@@ -627,8 +623,6 @@ struct Client : public Zhttp::ClientHub<Client<Profile>, Profile> {
     }
     return parserState == Link::Parser::State::Complete;
   }
-
-  State	*state;
 };
 
 ZiMxParams mxParams()

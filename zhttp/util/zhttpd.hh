@@ -6,8 +6,8 @@
 
 // static file server support for zhttpd
 
-#ifndef Zhttpd_HH
-#define Zhttpd_HH
+#ifndef zhttpd_HH
+#define zhttpd_HH
 
 #include <errno.h>
 #include <string.h>
@@ -224,9 +224,6 @@ struct RequestHeaders {
 // Application-owned request copied by Parser while its callback spans are
 // valid.  The server retains none of this data after Parser::complete().
 struct RequestData : public RequestHeaders {
-  ZuBSpan path() const { return path_; }
-  ZuBSpan query() const { return query_; }
-
   Zhttp::MessageString	target;
   Zhttp::MessageString	authority;
   Zhttp::MessageString	protocol;
@@ -243,9 +240,34 @@ struct RequestData : public RequestHeaders {
   bool			secure = false;
   bool			http10 = false;
   bool			hasQuery = false;
+
+  ZuBSpan path() const { return path_; }
+  ZuBSpan query() const { return query_; }
 };
 
 struct ResponsePlan {
+  unsigned		status = 500;
+  HdrString		contentType;
+  HdrString		location;
+  HdrString		wwwAuthenticate;
+  HdrString		lastModified;
+  HdrString		date;
+  HdrString		etag;
+  HdrString		contentRange;
+  HdrString		allow;
+  HdrString		connection;
+  HdrString		server;
+  HdrString		body;
+  ZiFile		fileHandle;
+  HdrString		filePath;
+  uint64_t		contentLength = 0;
+  uint64_t		fileOffset = 0;
+  uint64_t		fileLength = 0;
+  bool			sendBody = false;
+  bool			close = false;
+  bool			file = false;
+  bool			generated = false;
+
   ResponsePlan() = default;
   ResponsePlan(const ResponsePlan &resp) :
     status{resp.status},
@@ -281,28 +303,6 @@ struct ResponsePlan {
   }
   ResponsePlan(ResponsePlan &&) = default;
   ResponsePlan &operator =(ResponsePlan &&) = default;
-
-  unsigned		status = 500;
-  HdrString		contentType;
-  HdrString		location;
-  HdrString		wwwAuthenticate;
-  HdrString		lastModified;
-  HdrString		date;
-  HdrString		etag;
-  HdrString		contentRange;
-  HdrString		allow;
-  HdrString		connection;
-  HdrString		server;
-  HdrString		body;
-  ZiFile		fileHandle;
-  HdrString		filePath;
-  uint64_t		contentLength = 0;
-  uint64_t		fileOffset = 0;
-  uint64_t		fileLength = 0;
-  bool			sendBody = false;
-  bool			close = false;
-  bool			file = false;
-  bool			generated = false;
 };
 
 struct MimeMap {
@@ -622,6 +622,8 @@ ZuDerive(DirEntriesScratch, (ZtArray<DirEntry,
   ZtArrayHeapID<"zhttpd.DirEntries", ZtArraySharded<true>>>));
 
 struct StaticPlanner {
+  State	*state = nullptr;
+
   StaticPlanner(State *state_) : state{state_} { }
 
   ResponsePlan plan(const RequestData &req) const {
@@ -1036,8 +1038,6 @@ struct StaticPlanner {
     resp.sendBody = req.method != Zhttp::Method::HEAD;
     return resp;
   }
-
-  State	*state = nullptr;
 };
 
 inline bool parseForward(Options &options, ZuCSpan host, ZuCSpan url) {
@@ -1173,4 +1173,4 @@ private:
 
 } // namespace Zhttpd
 
-#endif /* Zhttpd_HH */
+#endif /* zhttpd_HH */

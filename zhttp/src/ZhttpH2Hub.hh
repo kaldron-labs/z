@@ -360,7 +360,7 @@ public:
     return *this;
   }
   template <typename V,
-    typename = ZuIfT<!ZuIsConvertible<V, ZmRef<ZiIOBuf>>{}>>
+    ZuIfT<!ZuIsConvertible<V, ZmRef<ZiIOBuf>>{}, int> = 0>
   DataStream &operator <<(V &&value) {
     Base::operator <<(ZuFwd<V>(value));
     return *this;
@@ -466,7 +466,7 @@ public:
 	m_encoder.emitFixed(*m_block, {name, value}, m_reserved, never) < 0)
       m_valid = false;
   }
-  template <typename P, typename = ZuIfT<!Compression::IsPrintString<P>{}>>
+  template <typename P, ZuIfT<!Compression::IsPrintString<P>{}, int> = 0>
   void
   fieldFixed(ZuBSpan name, const P &value, bool never = false) {
     if (!m_valid) return;
@@ -476,17 +476,17 @@ public:
 	  *m_block, {name, rendered}, m_reserved, never) >= 0;
       });
   }
-  template <typename P, typename = ZuIfT<!Compression::IsPrintString<P>{}>>
+  template <typename P, ZuIfT<!Compression::IsPrintString<P>{}, int> = 0>
   void
   field(ZuBSpan name, const P &value, bool never = false) {
     fieldPrint(name, value, never);
   }
-  template <typename P, typename = ZuIfT<!Compression::IsPrintString<P>{}>>
+  template <typename P, ZuIfT<!Compression::IsPrintString<P>{}, int> = 0>
   void
   fieldName(ZuBSpan name, const P &value, bool never = false) {
     fieldNamePrint(name, value, never);
   }
-  template <typename P, typename = ZuIfT<!Compression::IsPrintString<P>{}>>
+  template <typename P, ZuIfT<!Compression::IsPrintString<P>{}, int> = 0>
   void
   fieldLiteral(ZuBSpan name, const P &value, bool never = false) {
     fieldLiteralPrint(name, value, never);

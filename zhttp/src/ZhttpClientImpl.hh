@@ -134,7 +134,7 @@ private:
     uint64_t contentLength() const { return produced; }
     Request &appBuilder() { return *app; }
     template <typename Emit>
-    void emitBody(Emit &&emit) {
+    void emitBody(Emit &&emit /* @z{nr} */) {
       Native_::BorrowedEmit<ZuDeref<Emit>> control{emit};
       app->body(BodyEmitter{&control.record});
     }
@@ -188,6 +188,13 @@ private:
       Parser>;
     using State = Protocol::State;
 
+    App		*app = nullptr;
+    Link	*link = nullptr;
+    LiveReq	*request = nullptr;
+    ResParser	*sink_ = nullptr;
+    bool	*active = nullptr;
+    bool	frameEnded = false;
+
     bool operation(Method::T, Target &) { return true; }
     void status(unsigned value, bool http10) {
       app->status(*link, *request, sink(), value, http10);
@@ -228,13 +235,6 @@ private:
 
     ResParser &sink() { return *sink_; }
     const ResParser &sink() const { return *sink_; }
-
-    App		*app = nullptr;
-    Link	*link = nullptr;
-    LiveReq	*request = nullptr;
-    ResParser	*sink_ = nullptr;
-    bool	*active = nullptr;
-    bool	frameEnded = false;
   };
 
   struct Parser :
@@ -2949,6 +2949,12 @@ struct ClientStream :
   using Base = Zquic::CliStream<Link, ClientStream>;
   using H3Cxn = H3::Cxn<Link, ZmRef<ClientStream>>;
   using CxnStream = H3::CxnStream<ClientStream, H3Cxn>;
+  ZmRef<AppLink>	appLink;
+  uint32_t		slot = QueueSlot::Invalid;
+  bool		localEnd = false;
+  bool		remoteEnd = false;
+  bool		closing = false;
+
   using Base::Base;
 
   int process(Zquic::RxStream &rx) {
@@ -2969,12 +2975,6 @@ struct ClientStream :
   }
   H3Cxn &h3Cxn() const { return this->link()->h3; }
   void quicReset(uint64_t error) { Base::reset(error); }
-
-  ZmRef<AppLink>	appLink;
-  uint32_t		slot = QueueSlot::Invalid;
-  bool		localEnd = false;
-  bool		remoteEnd = false;
-  bool		closing = false;
 };
 
 template <typename App, typename AppLink>
@@ -2995,6 +2995,52 @@ friend inline ZuStringT<"Zhttp.H3.Link"> ZmHeapID(CliLink *);
     ZtArray<ZmRef<AppLink>, ZtArrayHeapID<"Zhttp.H3.ClientWaiting">>;
   using Streams =
     ZtArray<StreamRef, ZtArrayHeapID<"Zhttp.H3.ClientStreams">>;
+  // Stable for the native connection lifetime
+  Zquic::Host		host;
+  ZiIP			remote;
+  uint16_t		port = 0;
+  unsigned		id = 0;
+  uint64_t		generation = 0;
+
+  // Rx thread exclusive
+  alignas(Zm::CacheLineSize)
+  H3Cxn		h3;
+  Pending		pending;
+  Waiting		waiting;
+  Streams		streams;
+  unsigned		pendingHead = 0;
+  unsigned		waitingHead = 0;
+  unsigned		pendingLive = 0;
+  unsigned		waitingLive = 0;
+  unsigned		teardownStream = 0;
+  unsigned		migrationStream = 0;
+  unsigned		goawayStream = 0;
+  uint64_t		goawayID = 0;
+  unsigned		retiredSlot = QueueSlot::Invalid;
+  bool			draining = false;
+  bool			goawayPosted = false;
+  bool			ready = false;
+  bool			readyDraining = false;
+  bool			down = false;
+  bool			indexed = true;
+  bool			closePeer = false;
+  bool			migrationRequested = false;
+  bool			migrationDone = false;
+  bool			migrationNotifying = false;
+  bool			finalizing = false;
+  bool			connectFailing = false;
+  bool			failTransient = false;
+
+  bool			dataBlockedRx = false;
+  bool			saturatedRx = false;
+
+  // Tx thread exclusive
+  alignas(Zm::CacheLineSize)
+  H3::QPackTxTable	h3Tx;
+  bool			h3PeerCapTx = false;
+  QPackSeedState::T	h3SeedStateTx = QPackSeedState::Unseeded;
+  bool			dataBlockedTx = false;
+
   using Base::Base;
 
   CliLink(
@@ -3434,7 +3480,8 @@ public:
   }
 
   void publishCapacityRx() {
-    bool saturated = draining || dataBlockedRx || this->localStreamsBlocked(Zquic::StreamType::Duplex);
+    bool saturated = draining || dataBlockedRx ||
+      this->localStreamsBlocked(Zquic::StreamType::Duplex);
     if (saturated == saturatedRx) return;
     saturatedRx = saturated;
     this->app()->capacity(id, generation, saturated);
@@ -3567,53 +3614,6 @@ public:
     migrationNotifying = false;
     migrationStream = 0;
   }
-
-public:
-  // Stable for the native connection lifetime
-  Zquic::Host		host;
-  ZiIP			remote;
-  uint16_t		port = 0;
-  unsigned		id = 0;
-  uint64_t		generation = 0;
-
-  // Rx thread exclusive
-  alignas(Zm::CacheLineSize)
-  H3Cxn		h3;
-  Pending		pending;
-  Waiting		waiting;
-  Streams		streams;
-  unsigned		pendingHead = 0;
-  unsigned		waitingHead = 0;
-  unsigned		pendingLive = 0;
-  unsigned		waitingLive = 0;
-  unsigned		teardownStream = 0;
-  unsigned		migrationStream = 0;
-  unsigned		goawayStream = 0;
-  uint64_t		goawayID = 0;
-  unsigned		retiredSlot = QueueSlot::Invalid;
-  bool			draining = false;
-  bool			goawayPosted = false;
-  bool			ready = false;
-  bool			readyDraining = false;
-  bool			down = false;
-  bool			indexed = true;
-  bool			closePeer = false;
-  bool			migrationRequested = false;
-  bool			migrationDone = false;
-  bool			migrationNotifying = false;
-  bool			finalizing = false;
-  bool			connectFailing = false;
-  bool			failTransient = false;
-
-  bool			dataBlockedRx = false;
-  bool			saturatedRx = false;
-
-  // Tx thread exclusive
-  alignas(Zm::CacheLineSize)
-  H3::QPackTxTable	h3Tx;
-  bool			h3PeerCapTx = false;
-  QPackSeedState::T	h3SeedStateTx = QPackSeedState::Unseeded;
-  bool			dataBlockedTx = false;
 };
 
 } // namespace H3_
@@ -4496,12 +4496,12 @@ public:
     template <typename Builder>
     auto transmit_(Builder &builder) { return m_link->transmit_(builder); }
     template <typename Builder, typename P = Profile,
-      typename = ZuIfT<ZuIsSame<typename P::Protocol, TCP>{}>>
+      ZuIfT<ZuIsSame<typename P::Protocol, TCP>{}, int> = 0>
     auto transmit_(Builder &builder, ZmRef<Transport_::TCPHeader> &head) {
       return m_link->transmit_(builder, head);
     }
     template <typename P = Profile,
-      typename = ZuIfT<ZuIsSame<typename P::Protocol, TCP>{}>>
+      ZuIfT<ZuIsSame<typename P::Protocol, TCP>{}, int> = 0>
     bool sendRetained(RetainedEntries entries) {
       return m_link->sendRetained(ZuMv(entries));
     }
@@ -4814,9 +4814,10 @@ public:
   const Links &links() const { return m_links; }
 
   void slots(unsigned n, unsigned requests) {
+    // Set up reusable H1 links before the pool starts.
     m_links.size(n);
     for (unsigned i = 0; i < n; ++i) {
-      ZmRef<Link> link = new Link{this, i};
+      ZmRef<Link> link = new Link{this, i}; // @z{suppress: allocation_in_loop}
       m_links.push(ZuMv(link));
     }
     m_operations.size(requests);
@@ -5868,11 +5869,12 @@ public:
       m_dest.authority << '/';
     if (!m_origin.assign(origin).ok()) return false;
     m_altSvc = AltSvcCache{config.maxOrigins()};
+    // Allocate the configured request and link slots during pool setup.
     m_liveReqs.size(config.concurrency());
     m_links.size(config.links());
     m_free.size(config.concurrency());
     for (unsigned i = 0, n = config.concurrency(); i < n; ++i) {
-      RequestSlotRef request = new RequestSlot{this, i};
+      RequestSlotRef request = new RequestSlot{this, i}; // @z{suppress: allocation_in_loop}
 #ifdef ZmObject_DEBUG
       request->ZmObject::debug();
 #endif
@@ -5880,7 +5882,7 @@ public:
       m_free.push(config.concurrency() - i - 1);
     }
     for (unsigned i = 0, n = config.links(); i < n; ++i) {
-      PoolLinkRef link = new PoolLink{this, i};
+      PoolLinkRef link = new PoolLink{this, i}; // @z{suppress: allocation_in_loop}
 #ifdef ZmObject_DEBUG
       link->ZmObject::debug();
 #endif

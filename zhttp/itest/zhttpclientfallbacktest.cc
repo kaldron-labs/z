@@ -43,6 +43,12 @@ ZhttpHdrCatalogDerive(ResponseHeaders, ResponseHeaderList);
 ZhttpHdrCatalogImpl(ResponseHeaders)
 
 struct Resolver {
+  using ResolverOps = Zhttp::DiscoveryResolver;
+
+  ResolverOps		ops;
+  ZiResolver_::QueryFn	queryFn;
+  ZmSemaphore		queried;
+
   Resolver() : ops{
     .context = this,
     .query = query_,
@@ -75,19 +81,21 @@ struct Resolver {
     auto fn = ZuMv(queryFn);
     fn(ZiResolver_::QueryResult{ZuMv(msg)});
   }
-
-  Zhttp::DiscoveryResolver ops;
-  ZiResolver_::QueryFn	queryFn;
-  ZmSemaphore		queried;
 };
 
-struct ClientApp;
+class ClientApp;
 struct Pool;
 struct ReqBuilder_;
 struct ResParser;
 
 struct ReqBuilder_ : public ZmObject, public Zhttp::ReqBuilder {
   using HdrCatalog = Zhttp::DefltHdrCatalog;
+
+  ClientApp		*app = nullptr;
+  Zhttp::URLString	target{"/"};
+  uint64_t		key_ = 0;
+  bool			replayable_ = true;
+
   constexpr Zhttp::BodyPolicy::T bodyPolicy() const {
     return Zhttp::BodyPolicy::None;
   }
@@ -119,22 +127,16 @@ struct ReqBuilder_ : public ZmObject, public Zhttp::ReqBuilder {
   uint64_t key() const { return key_; }
   uint64_t length() const { return 1; }
   bool replayable() const { return replayable_; }
-
-  ClientApp		*app = nullptr;
-  Zhttp::URLString	target{"/"};
-  uint64_t		key_ = 0;
-  bool			replayable_ = true;
 };
 
 struct ResParser : public Zhttp::Parser {
   using HdrCatalog = ResponseHeaders;
 
-  bool enable1xx() const { return false; }
-
   uint64_t	*bodyBytes = nullptr;
   unsigned	*status_ = nullptr;
   ZtString<>	*altSvc = nullptr;
 
+  bool enable1xx() const { return false; }
   void init(const ReqBuilder_ &);
   void status(unsigned value) { *status_ = value; }
   bool bodyInfo(Zhttp::BodyType::T, uint64_t) { return true; }
@@ -179,7 +181,30 @@ private:
   ReqBuilderQ	m_requests;
 };
 
-struct ClientApp : public Zhttp::Client<ClientApp, Pool> {
+struct ClientAppData {
+  using Results = ZtArray<Zhttp::Result, ZtArrayHeapID<"Zhttp.Test.Fallback.Results">>;
+
+  Zhttp::Result	result;
+  Results	results;
+  ZmSemaphore	done;
+  uint64_t	bodyBytes = 0;
+  uint64_t	failedRequest = 0;
+  uint64_t	failedAttempt = 0;
+  uint64_t	fallbackRequest = 0;
+  uint64_t	fallbackAttempt = 0;
+  uint64_t	fallbackPreviousAttempt = 0;
+  unsigned	status = 0;
+  unsigned	selectedEvents = 0;
+  unsigned	attemptFailedEvents = 0;
+  unsigned	fallbackEvents = 0;
+  unsigned	completedEvents = 0;
+  bool		selectedAltSvcH3 = false;
+  bool		selectedQUIC = false;
+  ZtString<>	altSvc;
+};
+
+class ClientApp : public Zhttp::Client<ClientApp, Pool>, public ClientAppData {
+public:
   using Base = Zhttp::Client<ClientApp, Pool>;
 
   void idle() { }
@@ -196,24 +221,6 @@ struct ClientApp : public Zhttp::Client<ClientApp, Pool> {
     results.push(result_);
     done.post();
   }
-  Zhttp::Result	result;
-  ZtArray<Zhttp::Result,
-    ZtArrayHeapID<"Zhttp.Test.Fallback.Results">> results;
-  ZmSemaphore	done;
-  uint64_t	bodyBytes = 0;
-  uint64_t	failedRequest = 0;
-  uint64_t	failedAttempt = 0;
-  uint64_t	fallbackRequest = 0;
-  uint64_t	fallbackAttempt = 0;
-  uint64_t	fallbackPreviousAttempt = 0;
-  unsigned	status = 0;
-  unsigned	selectedEvents = 0;
-  unsigned	attemptFailedEvents = 0;
-  unsigned	fallbackEvents = 0;
-  unsigned	completedEvents = 0;
-  bool		selectedAltSvcH3 = false;
-  bool		selectedQUIC = false;
-  ZtString<>	altSvc;
 
 private:
   uint64_t	m_key = 0;

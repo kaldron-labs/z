@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef ZhttpPut_HH
-#define ZhttpPut_HH
+#ifndef zhttpput_HH
+#define zhttpput_HH
 
 #include <zof/ZfJSON.hh>
 
@@ -39,4 +39,4 @@ inline bool load(Record &record, String &json)
 
 } // namespace ZhttpPut
 
-#endif /* ZhttpPut_HH */
+#endif /* zhttpput_HH */

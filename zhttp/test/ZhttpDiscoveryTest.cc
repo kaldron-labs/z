@@ -399,7 +399,7 @@ void synchronous()
   Zhttp::Endpoints endpoints;
   auto request = Zhttp::resolveH3(
     endpoint, Zhttp::DiscoveryLimits{},
-    Zhttp::DiscoveryFn{[&](auto error, auto value) {
+    Zhttp::DiscoveryFn{[&callbacks, &code, &endpoints](auto error, auto value) {
       ++callbacks;
       code = error.code;
       endpoints = ZuMv(value);
@@ -415,7 +415,7 @@ void synchronous()
   code = Zhttp::DiscoveryCode::OK;
   request = Zhttp::resolveH3(
     endpoint, Zhttp::DiscoveryLimits{},
-    Zhttp::DiscoveryFn{[&](auto error, auto) {
+    Zhttp::DiscoveryFn{[&callbacks, &code](auto error, auto) {
       ++callbacks;
       code = error.code;
     }}, &failure.ops);
@@ -436,7 +436,7 @@ void traversal()
   auto request = Zhttp::discoverH3(
     origin("example.com"),
     "example.com", 443, false, Zhttp::DiscoveryLimits{},
-    Zhttp::DiscoveryFn{[&](auto error, auto value) {
+    Zhttp::DiscoveryFn{[&callbacks, &result, &endpoints](auto error, auto value) {
       ++callbacks;
       result = error;
       endpoints = ZuMv(value);
@@ -482,7 +482,7 @@ void aliasLoop()
   auto request = Zhttp::discoverH3(
     origin("example.com"),
     "example.com", 443, false, Zhttp::DiscoveryLimits{},
-    Zhttp::DiscoveryFn{[&](auto error, auto) {
+    Zhttp::DiscoveryFn{[&callbacks, &code](auto error, auto) {
       ++callbacks;
       code = error.code;
     }}, &resolver.ops);

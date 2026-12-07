@@ -233,7 +233,7 @@ ZtEnumStruct(ZhttpAPI, QPackSeedResult, int8_t,
 
 template <typename Write>
 QPackSeedResult::T installQPackSeeds(
-    H3::QPackTxTable &tx, const HeaderSeeds &seeds, Write &&write) {
+    H3::QPackTxTable &tx, const HeaderSeeds &seeds, Write &&write /* @z{nr} */) {
   uint32_t capacity = tx.effectiveCapacity();
   if (!capacity || !seeds) {
     tx.freeze();
@@ -369,7 +369,7 @@ public:
     return *this;
   }
   template <typename V,
-    typename = ZuIfT<!ZuIsConvertible<V, ZmRef<ZiIOBuf>>{}>>
+    ZuIfT<!ZuIsConvertible<V, ZmRef<ZiIOBuf>>{}, int> = 0>
   RetainedTx &operator <<(V &&value) {
     Base::operator <<(ZuFwd<V>(value));
     return *this;

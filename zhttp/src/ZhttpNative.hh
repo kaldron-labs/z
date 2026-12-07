@@ -84,8 +84,8 @@ struct TCPHeader : public TxBufNode {
   ZmAtomic<unsigned> ioEnded{0};
   unsigned appThread = 0;
   unsigned cursor = 0;
-  enum Park : uint8_t { None, Input };
-  Park parked = None;
+  enum : uint8_t { None, Input };
+  uint8_t parked = None;
   bool first = true;
   bool streaming = false, ended = true;
   bool terminalReserved = false, terminalPosted = false; // I/O owner
@@ -319,7 +319,7 @@ public:
     return buf == m_allocated.ptr();
   }
   template <typename Buf,
-    typename = ZuIfT<ZuIsSame<ZuDecay<Buf>, ZmRef<ZiIOBuf>>{}>>
+    ZuIfT<ZuIsSame<ZuDecay<Buf>, ZmRef<ZiIOBuf>>{}, int> = 0>
   bool allocatedBuf(Buf &&buf) {
     // An earlier first header consumes provenance when published. Flush that
     // wire before accepting authority for this unpublished writer allocation.
@@ -340,7 +340,7 @@ public:
     return *this;
   }
   template <typename V,
-    typename = ZuIfT<!ZuIsConvertible<V, ZmRef<ZiIOBuf>>{}>>
+    ZuIfT<!ZuIsConvertible<V, ZmRef<ZiIOBuf>>{}, int> = 0>
   TCPStream &operator <<(V &&value) {
     Base::operator <<(ZuFwd<V>(value));
     return *this;
@@ -776,13 +776,13 @@ public:
 	if (cxn) link->cleanupTCP_(ZuMv(cxn));
       });
   }
-  template <typename T = Traits, typename = ZuIfT<T::ID == Transport::TCP>>
+  template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   void admitTCPBytes_(unsigned bytes) {
     m_tcp.inBytes.store_(m_tcp.inBytes.load_() + bytes);
   }
-  template <typename T = Traits, typename = ZuIfT<T::ID == Transport::TCP>>
+  template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   TCPState &txState() { return m_tcp.io; }
-  template <typename T = Traits, typename = ZuIfT<T::ID == Transport::TCP>>
+  template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   bool sendTCP_(ZmRef<TCPHeader> header, unsigned bytes) {
     ZiAssert(this->app()->txInvoked(), "Zhttp", (),
       "HTTP TCP admission outside App Tx", return false);
@@ -811,7 +811,7 @@ public:
     });
     return true;
   }
-  template <typename T = Traits, typename = ZuIfT<T::ID == Transport::TCP>>
+  template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   void cleanupTCP_(ZmRef<ZiConnection> cxn) {
     ++m_tcp.count; // cleanup must retire before disconnected drain completes
     auto mx = cxn->mx();
@@ -829,7 +829,7 @@ public:
       });
     });
   }
-  template <typename T = Traits, typename = ZuIfT<T::ID == Transport::TCP>>
+  template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   ZmRef<ZiIOBuf> wireTCP_(ZmRef<ZiIOBuf> source) {
     // Ownership has transferred. Dedicated output already has the correct
     // lifetime/allocator role; foreign application or receive data is serialized
@@ -840,11 +840,11 @@ public:
     return out;
   }
   template <typename Builder, typename T = Traits,
-    typename = ZuIfT<T::ID == Transport::TCP>>
+    ZuIfT<T::ID == Transport::TCP, int> = 0>
   auto transmit_(Builder &, ZmRef<TCPHeader> &head) {
     return TCPStream<Impl, false>{*impl(), &head};
   }
-  template <typename T = Traits, typename = ZuIfT<T::ID == Transport::TCP>>
+  template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   bool startTCP(ZmRef<TCPHeader> header, bool appThread) {
     header->streaming = true; header->ended = false;
     header->appThread = this->app()->txThread();
@@ -864,7 +864,7 @@ public:
     }
     return enqueueTCP(ZuMv(header));
   }
-  template <typename T = Traits, typename = ZuIfT<T::ID == Transport::TCP>>
+  template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   bool enqueueTCP(ZmRef<TCPHeader> header) {
     registerTCP(header.ptr());
     if (sendTCP_(header, header->length)) return true;
@@ -873,7 +873,7 @@ public:
     });
     return false;
   }
-  template <typename T = Traits, typename = ZuIfT<T::ID == Transport::TCP>>
+  template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   bool partTCP(ZmRef<TCPHeader> header, RetainedEntry entry) {
     if (!entry.buf || entry.buf->failed()) return false;
     unsigned length = entry.buf->length;
@@ -895,7 +895,7 @@ public:
     });
     return true;
   }
-  template <typename T = Traits, typename = ZuIfT<T::ID == Transport::TCP>>
+  template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   void endTCP(ZmRef<TCPHeader> header) {
     if (header->ioEnded.load_()) return;
     ++header->posts;
@@ -916,7 +916,7 @@ public:
     else return this->txStream_(this->app()->txAllocator());
   }
 
-  template <typename T = Traits, typename = ZuIfT<T::ID == Transport::TCP>>
+  template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   void initTCP(TCPHeader *header) {
     header->mx = this->app()->mx();
     header->terminalPost = [](ZmRef<TCPHeader> header) {
@@ -933,9 +933,9 @@ public:
       link->ackTCP(ZuMv(header));
     };
   }
-  template <typename T = Traits, typename = ZuIfT<T::ID == Transport::TCP>>
+  template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   void registerTCP(TCPHeader *) { ++m_tcp.count; }
-  template <typename T = Traits, typename = ZuIfT<T::ID == Transport::TCP>>
+  template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   void ackTCP(ZmRef<TCPHeader> header) {
     unsigned pending = --header->posts;
     if (!header->appTerminal || pending) return;
@@ -949,7 +949,7 @@ public:
     header = nullptr;
     retireTCP(ZuMv(link));
   }
-  template <typename T = Traits, typename = ZuIfT<T::ID == Transport::TCP>>
+  template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   void retireTCP(ZmRef<Impl> link) {
     auto mx = this->app()->mx();
     auto rx = this->app()->rxThread();
@@ -970,7 +970,7 @@ public:
       }
     }, rx);
   }
-  template <typename T = Traits, typename = ZuIfT<T::ID == Transport::TCP>>
+  template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   bool pendingTCP() const { return m_tcp.count; }
   void drainTCP(bool peer, typename TCPDrain<Impl>::Notify notify) {
     auto app = this->app();
@@ -988,7 +988,7 @@ public:
     });
   }
 
-  template <typename T = Traits, typename = ZuIfT<T::ID == Transport::TCP>>
+  template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   bool sendRetained(RetainedEntries entries) {
     ZiAssert(this->app()->txInvoked(), "Zhttp", (),
       "retained TCP message outside Tx thread", return false);

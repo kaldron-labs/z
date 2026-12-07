@@ -58,13 +58,14 @@ struct StreamState {
 struct RequestBuilder :
   public Zhttp::Builder,
   public Zhttp::H3::Request<RequestBuilder> {
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+
   void fields(Zhttp::FieldOutput &out) {
     using B = ZuDecay<decltype(*this)>;
     Zhttp::BuilderFields<B> adapter{this, fieldCatalog};
     adapter.fields(out);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
   template <typename Key> void headerOffset(uint64_t, unsigned) { }
   bool streamResponse() const { return false; }
 
@@ -82,13 +83,14 @@ struct RequestBuilder :
 struct StreamRequestBuilder :
   public Zhttp::Builder,
   public Zhttp::H3::Request<StreamRequestBuilder> {
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+
   void fields(Zhttp::FieldOutput &out) {
     using B = ZuDecay<decltype(*this)>;
     Zhttp::BuilderFields<B> adapter{this, fieldCatalog};
     adapter.fields(out);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
   template <typename Key> void headerOffset(uint64_t, unsigned) { }
   bool streamResponse() const { return false; }
 
@@ -111,13 +113,14 @@ struct ResponseBuilder :
     ResponseBuilder, true> {
   bool large = false;
 
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+
   void fields(Zhttp::FieldOutput &out) {
     using B = ZuDecay<decltype(*this)>;
     Zhttp::BuilderFields<B> adapter{this, fieldCatalog};
     adapter.fields(out);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
   template <typename Key> void headerOffset(uint64_t, unsigned) { }
   bool streamResponse() const { return false; }
 
@@ -141,13 +144,14 @@ struct ResponseBuilder :
 struct StreamResponseBuilder :
   public Zhttp::Builder,
   public Zhttp::H3::Response<StreamResponseBuilder> {
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+
   void fields(Zhttp::FieldOutput &out) {
     using B = ZuDecay<decltype(*this)>;
     Zhttp::BuilderFields<B> adapter{this, fieldCatalog};
     adapter.fields(out);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
   template <typename Key> void headerOffset(uint64_t, unsigned) { }
   bool streamResponse() const { return false; }
 
@@ -162,10 +166,10 @@ struct StreamClientLink;
 struct ClientParser;
 
 struct ClientStream {
+  ClientParser	*parser = nullptr;
+
   template <typename Stream, typename Rx>
   int process(Stream stream, Rx &rx);
-
-  ClientParser	*parser = nullptr;
 };
 
 struct ClientParser :
@@ -416,10 +420,10 @@ struct StreamServerLink;
 struct ServerParser;
 
 struct ServerStream {
+  ServerParser	*parser = nullptr;
+
   template <typename Stream, typename Rx>
   int process(Stream stream, Rx &rx);
-
-  ServerParser	*parser = nullptr;
 };
 
 struct ServerParser :
@@ -502,6 +506,8 @@ int ServerStream::process(Stream, Rx &rx)
 struct StreamServerSession {
   ServerParser parser;
 
+  bool	responseSent = false;
+
   template <typename Link>
   void connected(Link &link) {
     parser.bind(link);
@@ -571,8 +577,6 @@ struct StreamServerSession {
 	return 0;
     }
   }
-
-  bool	responseSent = false;
 };
 
 struct StreamServer :

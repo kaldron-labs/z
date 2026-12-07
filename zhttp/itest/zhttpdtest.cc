@@ -20,9 +20,7 @@ using namespace Zhttpd;
 
 unsigned zhttpdOptionsSize();
 
-namespace {
-
-void testOptionsLayout()
+static void testOptionsLayout()
 {
   ZuTestScope(testOptionsLayout);
   ZuCHECK(sizeof(Options) == zhttpdOptionsSize(),
@@ -36,7 +34,7 @@ Zi::Path tempRoot(const TempDir &temp)
   return static_cast<const char *>(temp.path);
 }
 
-bool writeFile(const Zi::Path &path, ZuCSpan body)
+static bool writeFile(const Zi::Path &path, ZuCSpan body)
 {
   ZiFile f;
   if (f.open(path, ZiFile::Write, 0666) != Zi::OK)
@@ -46,7 +44,7 @@ bool writeFile(const Zi::Path &path, ZuCSpan body)
   return true;
 }
 
-bool initState(State &state, const Zi::Path &root)
+static bool initState(State &state, const Zi::Path &root)
 {
   state.options.root = root;
   HdrString error;
@@ -70,7 +68,7 @@ RequestData req(ZuBSpan target)
   return r;
 }
 
-bool load(Options &options, std::initializer_list<const char *> args)
+static bool load(Options &options, std::initializer_list<const char *> args)
 {
   ZtArray<char *> argv;
   for (auto arg : args) argv.push(const_cast<char *>(arg));
@@ -78,7 +76,7 @@ bool load(Options &options, std::initializer_list<const char *> args)
   return loadOptions(options, int(argv.length()), argv.data(), help) && !help;
 }
 
-void testPathNormalize()
+static void testPathNormalize()
 {
   ZuTestScope(testPathNormalize);
   auto out = ZmScratch(char, 64, HdrString::VHeap);
@@ -103,7 +101,7 @@ void testPathNormalize()
     "visible dotfile rejected without hide-dotfiles");
 }
 
-void testCLI()
+static void testCLI()
 {
   ZuTestScope(testCLI);
   {
@@ -178,7 +176,7 @@ void testCLI()
   }
 }
 
-void testMime()
+static void testMime()
 {
   ZuTestScope(testMime);
   TempDir temp;
@@ -209,7 +207,7 @@ void testMime()
     "custom MIME lookup failed");
 }
 
-void testPlannerFiles()
+static void testPlannerFiles()
 {
   ZuTestScope(testPlannerFiles);
   TempDir temp;
@@ -237,7 +235,7 @@ void testPlannerFiles()
   ZuCHECK(p.status == 404, "missing file did not return 404");
 }
 
-void testSymlinkRejected()
+static void testSymlinkRejected()
 {
   ZuTestScope(testSymlinkRejected);
 #ifndef _WIN32
@@ -259,7 +257,7 @@ void testSymlinkRejected()
 #endif
 }
 
-void testDirectory()
+static void testDirectory()
 {
   ZuTestScope(testDirectory);
   TempDir temp;
@@ -293,7 +291,7 @@ void testDirectory()
     "directory index did not win over listing");
 }
 
-void testIfModifiedSince()
+static void testIfModifiedSince()
 {
   ZuTestScope(testIfModifiedSince);
   TempDir temp;
@@ -311,7 +309,7 @@ void testIfModifiedSince()
     "If-Modified-Since did not return 304");
 }
 
-void testPolicy()
+static void testPolicy()
 {
   ZuTestScope(testPolicy);
   TempDir temp;
@@ -339,7 +337,7 @@ void testPolicy()
     "forward-all redirect failed");
 }
 
-void testRanges()
+static void testRanges()
 {
   ZuTestScope(testRanges);
   TempDir temp;
@@ -365,7 +363,7 @@ void testRanges()
     "unsatisfiable range failed");
 }
 
-void testSingleFile()
+static void testSingleFile()
 {
   ZuTestScope(testSingleFile);
   TempDir temp;
@@ -389,7 +387,7 @@ void testSingleFile()
   ZuCHECK(p.status == 404, "single-file extra path accepted");
 }
 
-void testFileChunks()
+static void testFileChunks()
 {
   ZuTestScope(testFileChunks);
   uint64_t len = uint64_t(UINT32_MAX) + FileChunk + 7;
@@ -405,8 +403,6 @@ void testFileChunks()
   ZuCHECK(max == FileChunk, "chunk max mismatch: ", max);
   ZuCHECK(chunks > 1, "large length was not chunked");
 }
-
-} // namespace
 
 int main(int argc, char **argv)
 {

@@ -17,6 +17,8 @@ using HdrBytes =
   ZtArray<uint8_t, ZtArrayHeapID<"Zhttp.CompressionTest.Bytes">>;
 
 struct StreamValue {
+  unsigned *calls = nullptr;
+
   template <typename S>
   void print(S &s) const {
     ++*calls;
@@ -24,8 +26,6 @@ struct StreamValue {
   }
 
   friend ZuPrintFn ZuPrintType(StreamValue *);
-
-  unsigned *calls = nullptr;
 };
 
 static bool encodeEq(ZuCSpan in, const uint8_t *expected, unsigned n)
@@ -398,7 +398,7 @@ void testWriterSectionRanges()
   ZuCheck(bytes.buf().ptr() == original && !bytes.buf()->builtin());
   HdrBytes wire;
   unsigned spans = 0;
-  section.eachRange(0, [&](uint64_t start, unsigned n) {
+  section.eachRange(0, [&spans, &wire, &bytes](uint64_t start, unsigned n) {
     ++spans;
     Zhttp::Compression::putBytes(wire, ZuBSpan{bytes.data() + start, n});
   });

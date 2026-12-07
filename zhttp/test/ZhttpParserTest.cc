@@ -238,21 +238,22 @@ struct LimitedRequestParser :
   public Zhttp::Parser,
   public Zhttp::H1::Parser<
     LimitedRequestParser, true, 16, 32> {
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+  unsigned completeCalls = 0;
+
   const Zhttp::CatalogView &catalog() const { return *fieldCatalog; }
   void header(Zhttp::FieldSection::T section, int id,
       ZuBSpan name, ZuSpan<uint8_t> value) {
     int fixed = id < 0 ? -1 : fieldCatalog->valueMatch(id, value);
     Zhttp::parserHeader(*this, section, id, fixed, name, value);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
 
   using Base = Zhttp::H1::Parser<
     LimitedRequestParser, true, 16, 32>;
   using Base::reset;
   using HdrCatalog = Zhttp::DefltHdrCatalog;
   void complete(Zhttp::H1::ParserState::T) { ++completeCalls; }
-  unsigned completeCalls = 0;
 };
 
 template <bool Request>

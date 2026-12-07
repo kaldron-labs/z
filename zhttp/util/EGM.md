@@ -9,7 +9,7 @@ Non-installed HTTP workload client and static-file/JSON-echo server, plus a reus
 - [zhttp.cc](./zhttp.cc): URL-based GET client or generated JSON PUT workload, with output/discard, concurrency, retry, CA, H2/H3, migration and diagnostic options.
 - [zhttpd.hh](./zhttpd.hh), [zhttpd.cc](./zhttpd.cc): root-based server options, StaticPlanner, response plans and Application lifecycle.
 - [zhttpput.hh](./zhttpput.hh): typed JSON id/text record used by client and server echo mode. [runtime.hh](./runtime.hh): semaphore-based process completion.
-- [Makefile.am](./Makefile.am) builds zhttp, zhttpd and libzhttputil.la; all are non-installed utility targets.
+- [CMakeLists.txt](./CMakeLists.txt) defines the non-installed `zhttp`, `zhttpd` and `ZhttpFixtureServer` targets.
 
 ## Invariants
 

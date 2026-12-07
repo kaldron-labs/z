@@ -177,7 +177,9 @@ struct ClientApp {
       }); // the real Rx build writer is destroyed before AppTx submits it
       if (!packet) { state->fail(); return; }
       state->ownedPrefixes.push(packet);
-      link.app()->txRun([hold = ZmRef<Link>{&link}, packet = ZuMv(packet), state = state]() mutable {
+      link.app()->txRun([
+	hold = ZmRef<Link>{&link}, packet = ZuMv(packet), state = state
+      ]() mutable {
 	hold->txStream_([packet = ZuMv(packet), state](auto &tx) mutable {
 	  tx << state->request.cspan().trunc(3);
 	  if (!tx.appendOwned(ZuMv(packet)) || !tx.flush()) state->fail();
@@ -240,11 +242,11 @@ struct RejectState {
 struct RejectClient : public Ztcp::Client<RejectClient> {
   struct Link;
 
+  RejectState	*state;
+
   RejectClient(RejectState *state_) : state{state_} { }
 
   unsigned reconnFreq() const { return 0; }
-
-  RejectState	*state;
 };
 
 struct RejectClient::Link :
@@ -554,8 +556,9 @@ void runConcurrentWSS(const TempDir &temp)
   using Link = Client::Link;
   ZtArray<ZmRef<Link>> links;
   links.length(Clients);
+  // Give each simulated client its own link during fixture setup.
   for (unsigned i = 0; i < Clients; ++i) {
-    links[i] = new Link{&client, uri, "chat"};
+    links[i] = new Link{&client, uri, "chat"}; // @z{suppress: allocation_in_loop}
     links[i]->connect();
   }
   ZuCHECK(state.done.timedwait(Zm::now(30)) == 0);

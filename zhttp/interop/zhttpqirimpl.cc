@@ -270,7 +270,7 @@ static void restoreSigHandlers(
 }
 
 template <typename L>
-static int consumeRx(Zquic::RxStream &rx, L l)
+static int consumeRx(Zquic::RxStream &rx, L l /* @z{nr} */)
 {
   int n = 0;
   while (!rx.empty()) {
@@ -285,6 +285,8 @@ static int consumeRx(Zquic::RxStream &rx, L l)
 }
 
 struct H3ReqOps {
+  const Request	*req = nullptr;
+
   H3ReqOps(const Request &request_) : req{&request_} { }
 
   template <typename L>
@@ -303,8 +305,6 @@ struct H3ReqOps {
     else
       l("");
   }
-
-  const Request	*req = nullptr;
 };
 
 template <typename H3Cxn_>
@@ -315,6 +315,9 @@ struct H3Request :
   using Base = Zhttp::H3::Request<H3Request<H3Cxn_>>;
   using H3Cxn = H3Cxn_;
   using HdrCatalog = H3ReqHeaders;
+
+  H3Cxn		*h3 = nullptr;
+  uint64_t	streamID_ = 0;
 
   void fields(Zhttp::FieldOutput &output) {
     Zhttp::BuilderFields<H3Request> fields{this,
@@ -344,9 +347,6 @@ struct H3Request :
   void header(L &&l) const {
     Zhttp::Builder::header(ZuFwd<L>(l));
   }
-
-  H3Cxn		*h3 = nullptr;
-  uint64_t	streamID_ = 0;
 };
 
 template <typename StreamRef>
@@ -366,6 +366,10 @@ struct HQServer : public Zquic::Server<HQServer, HQServerLink> {
   using Link = HQServerLink;
   using Stream = HQServerStream;
 
+  Env			env;
+  ZmSemaphore		done;
+  ZmAtomic<unsigned>	errors = 0;
+
   HQServer(const Env &env_) : env{env_} { }
 
   ZmRef<Link> accepted(const Zquic::InitialInfo &);
@@ -382,25 +386,22 @@ struct HQServer : public Zquic::Server<HQServer, HQServerLink> {
     errors = 1;
     done.post();
   }
-
-  Env			env;
-  ZmSemaphore		done;
-  ZmAtomic<unsigned>	errors = 0;
 };
 
 struct HQServerStream :
   public Zquic::SrvStream<HQServerLink, HQServerStream> {
   using Base = Zquic::SrvStream<HQServerLink, HQServerStream>;
-  using Base::Base;
-
-  int process(Zquic::RxStream &rx);
-  bool pumpFile_();
-  void txDequeued_();
 
   ZtString<>	request;
   ZiFile		file; // App Rx owns file progress; Tx posts producer-credit continuations
   uint64_t	remaining = 0;
   bool		done = false, finished = false;
+
+  using Base::Base;
+
+  int process(Zquic::RxStream &rx);
+  bool pumpFile_();
+  void txDequeued_();
 };
 
 struct HQServerLink :
@@ -516,6 +517,18 @@ void HQServerStream::txDequeued_()
 struct HQClient : public Zquic::Client<HQClient> {
   struct Link;
   struct Stream;
+  using Ticket = ZtArray<uint8_t, ZtArrayHeapID<"Zhttp.QIR.Ticket">>;
+  using TicketParams = Zquic::TransportParams;
+
+  Env			env;
+  Requests		requests;
+  ZmSemaphore		done;
+  ZmSemaphore		ticketReady;
+  Ticket		ticket;
+  TicketParams		ticketParams;
+  ZmAtomic<unsigned>	requestLimit = 0;
+  ZmAtomic<unsigned>	doneCount = 0;
+  ZmAtomic<unsigned>	errors = 0;
 
   HQClient(const Env &env_, Requests requests_) :
     env{env_}, requests{ZuMv(requests_)},
@@ -551,28 +564,19 @@ struct HQClient : public Zquic::Client<HQClient> {
     return env.testCase == ZeroRTT;
   }
   void earlyDataReady(Link *);
-
-  Env			env;
-  Requests		requests;
-  ZmSemaphore		done;
-  ZmSemaphore		ticketReady;
-  ZtArray<uint8_t, ZtArrayHeapID<"Zhttp.QIR.Ticket">> ticket;
-  Zquic::TransportParams ticketParams;
-  ZmAtomic<unsigned>	requestLimit = 0;
-  ZmAtomic<unsigned>	doneCount = 0;
-  ZmAtomic<unsigned>	errors = 0;
 };
 
 struct HQClient::Stream :
   public Zquic::CliStream<HQClient::Link, HQClient::Stream> {
   using Base = Zquic::CliStream<HQClient::Link, HQClient::Stream>;
+
+  unsigned	requestIndex = unsigned(-1);
+  ZiFile	file;
+  bool		done = false;
+
   using Base::Base;
 
   int process(Zquic::RxStream &rx);
-
-  unsigned requestIndex = unsigned(-1);
-  ZiFile file;
-  bool done = false;
 };
 
 struct HQClient::Link :
@@ -673,6 +677,12 @@ struct H3Client : public Zquic::Client<H3Client> {
   struct Link;
   struct Stream;
 
+  Env			env;
+  Requests		requests;
+  ZmSemaphore		done;
+  ZmAtomic<unsigned>	doneCount = 0;
+  ZmAtomic<unsigned>	errors = 0;
+
   H3Client(const Env &env_, Requests requests_) :
     env{env_}, requests{ZuMv(requests_)} { }
 
@@ -688,12 +698,6 @@ struct H3Client : public Zquic::Client<H3Client> {
     return requests.length() > H3DuplexMax ? requests.length() : H3DuplexMax;
   }
   uint64_t maxStreamsSimplex() const { return H3UniMax; }
-
-  Env			env;
-  Requests		requests;
-  ZmSemaphore		done;
-  ZmAtomic<unsigned>	doneCount = 0;
-  ZmAtomic<unsigned>	errors = 0;
 };
 
 struct H3ResponseParser :
@@ -703,6 +707,9 @@ struct H3ResponseParser :
   using Base::reset;
   using State = Base::State;
   using HdrCatalog = H3RespHeaders;
+
+  H3Client::Stream	*stream = nullptr;
+  unsigned		status_ = 0;
 
   const Zhttp::CatalogView &catalog() const {
     return Zhttp::CatalogData<HdrCatalog>::configure();
@@ -731,9 +738,6 @@ struct H3ResponseParser :
   bool bodyInfo(Zhttp::BodyType::T, uint64_t) { return true; }
   template <typename Key>
   void header(Zhttp::FieldSection::T, ZuSpan<uint8_t>) { }
-
-  H3Client::Stream	*stream = nullptr;
-  unsigned		status_ = 0;
 };
 
 struct H3Client::Stream :
@@ -741,6 +745,12 @@ struct H3Client::Stream :
   public Zhttp::H3::CxnParser<H3Client::Stream> {
   using Base = Zquic::CliStream<H3Client::Link, H3Client::Stream>;
   using CxnParser = Zhttp::H3::CxnParser<H3Client::Stream>;
+
+  H3ResponseParser	parser;
+  unsigned	requestIndex = unsigned(-1);
+  ZiFile	file;
+  bool		done = false;
+
   using Base::Base;
 
   int process(Zquic::RxStream &rx);
@@ -753,17 +763,21 @@ struct H3Client::Stream :
   bool qpackTxInsn(Zhttp::H3::QPackInsn::T, uint64_t);
   bool qpackTxMaxCapacity(uint64_t);
   void complete(bool ok);
-
-  H3ResponseParser	parser;
-  unsigned	requestIndex = unsigned(-1);
-  ZiFile	file;
-  bool		done = false;
 };
 
 struct H3Client::Link :
   public Zquic::CliLink<H3Client, H3Client::Link, H3Client::Stream> {
   using Base = Zquic::CliLink<H3Client, H3Client::Link, H3Client::Stream>;
   using H3Cxn = Zhttp::H3::Cxn<Link, ZmRef<Stream>>;
+
+  // Rx thread exclusive
+  alignas(Zm::CacheLineSize)
+  H3Cxn				h3;
+
+  // Tx thread exclusive
+  alignas(Zm::CacheLineSize)
+  Zhttp::H3::QPackTxTable	h3Tx;
+
   using Base::Base;
 
   H3Client::Stream *streamFor(uint64_t streamID) {
@@ -823,14 +837,6 @@ struct H3Client::Link :
     ZmAssert(app()->txInvoked());
     return &h3Tx;
   }
-
-  // Rx thread exclusive
-  alignas(Zm::CacheLineSize)
-  H3Cxn				h3;
-
-  // Tx thread exclusive
-  alignas(Zm::CacheLineSize)
-  Zhttp::H3::QPackTxTable	h3Tx;
 };
 
 Zhttp::H3::QPackRxTable *H3ResponseParser::qpackRx() const
@@ -962,7 +968,7 @@ bool parseRole(ZuCSpan s, Role &role)
   static constexpr auto matcher = ZuMatcher<RoleIDs>();
   int i = matcher.exact(s);
   if (i < 0) return false;
-  role = Role(i);
+  role = i;
   return true;
 }
 
@@ -991,7 +997,7 @@ Case parseCase(ZuCSpan s)
 {
   static constexpr auto matcher = ZuMatcher<CaseIDs>();
   int i = matcher.exact(s);
-  return i < 0 ? Unsupported : Case(i);
+  return i < 0 ? Unsupported : i;
 }
 
 bool caseSupported(Case testCase)

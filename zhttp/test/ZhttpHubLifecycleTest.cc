@@ -39,6 +39,9 @@ struct Fake {
   unsigned		finals = 0;
   unsigned		stopOnStartDone = 0;
 
+  Zhttp::Hubs::DoneFn	startDone;
+  Zhttp::Hubs::DoneFn	stopDone;
+
   bool init(bool ok = true) {
     ++inits;
     events->push(event(ID, Event::Init));
@@ -75,9 +78,6 @@ struct Fake {
     ++finals;
     events->push(event(ID, Event::Final));
   }
-
-  Zhttp::Hubs::DoneFn	startDone;
-  Zhttp::Hubs::DoneFn	stopDone;
 };
 
 int index(const Events &events, unsigned value)

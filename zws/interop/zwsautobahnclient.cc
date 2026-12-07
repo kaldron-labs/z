@@ -78,7 +78,7 @@ struct App {
   using Hub = Zws::Client<App, Profile>;
   using Link = Hub::Link;
 
-  enum Phase { Count, Cases, Update, Done };
+  enum { Count, Cases, Update, Done };
 
   ZmSemaphore		*done = nullptr;
   Hub		*hub = nullptr;
@@ -87,7 +87,7 @@ struct App {
   ZtString<>		agent;
   unsigned		caseCount = 0;
   unsigned		caseNo = 0;
-  Phase			phase = Count;
+  decltype(Count)	phase = Count;
   bool			verbose = false;
   bool			failed = false;
 

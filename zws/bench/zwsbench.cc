@@ -340,13 +340,15 @@ int run(const Options &options, const TempDir &temp)
   bool serverInit = server.init(hub, serverConfig);
   bool clientInit = client.init(hub, clientConfig,
     Zhttp::Destination{"127.0.0.1", uint16_t(state.port)});
-  if (!state.port || !mx.start()) return 1;
-  bool serverStart = serverInit && server.start();
-  bool clientStart = clientInit && client.start();
+  bool mxStart = state.port && mx.start();
+  bool serverStart = mxStart && serverInit && server.start();
+  bool clientStart = mxStart && clientInit && client.start();
   if (!serverStart || !clientStart) {
+    if (clientStart) client.stop();
+    if (serverStart) server.stop();
     if (clientInit) client.final();
     if (serverInit) server.final();
-    mx.stop();
+    if (mxStart) mx.stop();
     return 1;
   }
 

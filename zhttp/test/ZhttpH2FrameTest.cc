@@ -17,19 +17,17 @@
 
 using namespace ZuTestUtil;
 
-namespace {
-
 ZuDerive(String, (ZtString<ZtStringHeapID<"ZhttpH2FrameTest.String">>));
 
 using Bytes =
   ZtArray<uint8_t, ZtArrayHeapID<"Zhttp.H2FrameTest.Bytes">>;
 
-void append(Bytes &out, ZuBSpan value)
+static void append(Bytes &out, ZuBSpan value)
 {
   for (unsigned i = 0, n = value.length(); i < n; ++i) out.push(value[i]);
 }
 
-void frame(
+static void frame(
   Bytes &out, uint8_t type, uint8_t flags, uint32_t streamID,
   ZuBSpan payload = {})
 {
@@ -148,12 +146,12 @@ struct Cxn : public Zhttp::H2::Connection<Cxn> {
   }
 };
 
-void initial(Bytes &bytes)
+static void initial(Bytes &bytes)
 {
   Zhttp::H2::putSettingsHeader(bytes);
 }
 
-bool fragmented(Cxn &cxn, ZuSpan<uint8_t> input)
+static bool fragmented(Cxn &cxn, ZuSpan<uint8_t> input)
 {
   for (unsigned i = 0, n = input.length(); i < n; ++i)
     if (cxn.process(ZuSpan<uint8_t>{input.data() + i, 1}) < 0)
@@ -161,7 +159,7 @@ bool fragmented(Cxn &cxn, ZuSpan<uint8_t> input)
   return true;
 }
 
-void testHeaderAndPreface()
+static void testHeaderAndPreface()
 {
   ZuTestScope(testHeaderAndPreface);
 
@@ -202,7 +200,7 @@ void testHeaderAndPreface()
     "preface fails at first mismatching byte");
 }
 
-void testValidation()
+static void testValidation()
 {
   ZuTestScope(testValidation);
   using namespace Zhttp::H2;
@@ -257,7 +255,7 @@ void testValidation()
     "unknown setting ignored");
 }
 
-void testConnectionControl()
+static void testConnectionControl()
 {
   ZuTestScope(testConnectionControl);
 
@@ -305,7 +303,7 @@ void testConnectionControl()
     "PING and unknown frame handling");
 }
 
-void testConnectionErrors()
+static void testConnectionErrors()
 {
   ZuTestScope(testConnectionErrors);
 
@@ -359,7 +357,7 @@ void testConnectionErrors()
   }
 }
 
-void testSettingsTimeoutAndHPack()
+static void testSettingsTimeoutAndHPack()
 {
   ZuTestScope(testSettingsTimeoutAndHPack);
 
@@ -413,7 +411,7 @@ void testSettingsTimeoutAndHPack()
   }
 }
 
-void testWriters()
+static void testWriters()
 {
   ZuTestScope(testWriters);
 
@@ -427,8 +425,6 @@ void testWriters()
       bytes[24] == 0 && bytes[25] == Zhttp::H2::Error::Cancel,
     "SETTINGS ACK and GOAWAY wire writers");
 }
-
-} // namespace
 
 int main(int argc, char **argv)
 {

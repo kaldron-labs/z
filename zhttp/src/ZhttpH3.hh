@@ -1329,7 +1329,7 @@ public:
     return *this;
   }
   template <typename V,
-    typename = ZuIfT<!ZuIsConvertible<V, ZmRef<ZiIOBuf>>{}>>
+    ZuIfT<!ZuIsConvertible<V, ZmRef<ZiIOBuf>>{}, int> = 0>
   DataStream &operator <<(V &&value) {
     Base::operator <<(ZuFwd<V>(value));
     return *this;
@@ -1478,7 +1478,7 @@ private:
 	    3, name) < 0 || putString(out, 0, 7, value) < 0)
 	ok = false;
     }
-    template <typename P, typename = ZuIfT<!Compression::IsPrintString<P>{}>>
+    template <typename P, ZuIfT<!Compression::IsPrintString<P>{}, int> = 0>
     void
     fieldFixed(ZuBSpan name, const P &value, bool never = false) {
       if (!ok) return;
@@ -1488,7 +1488,7 @@ private:
 	  return ok;
 	});
     }
-    template <typename P, typename = ZuIfT<!Compression::IsPrintString<P>{}>>
+    template <typename P, ZuIfT<!Compression::IsPrintString<P>{}, int> = 0>
     void
     fieldName(ZuBSpan name, const P &value, bool never = false) {
       if (!ok) return;
@@ -1498,7 +1498,7 @@ private:
 	  return ok;
 	});
     }
-    template <typename P, typename = ZuIfT<!Compression::IsPrintString<P>{}>>
+    template <typename P, ZuIfT<!Compression::IsPrintString<P>{}, int> = 0>
     void
     fieldLiteral(ZuBSpan name, const P &value, bool never = false) {
       if (!ok) return;
@@ -1508,7 +1508,7 @@ private:
 	  return ok;
 	});
     }
-    template <typename P, typename = ZuIfT<!Compression::IsPrintString<P>{}>>
+    template <typename P, ZuIfT<!Compression::IsPrintString<P>{}, int> = 0>
     void
     field(ZuBSpan name, const P &value, bool never = false) {
 	(void)fieldMutable(name, value, never);
@@ -1645,7 +1645,7 @@ private:
     // Close QPACK's reserved prefix gaps in the original header allocation.
     // Its leading headroom can be skipped without moving the first range.
     unsigned end = start;
-    section.eachRange(start, [&](uint64_t offset, unsigned length) {
+    section.eachRange(start, [&end, &fields](uint64_t offset, unsigned length) {
       if (end != offset) memmove(fields.data() + end, fields.data() + offset, length);
       end += length;
     });

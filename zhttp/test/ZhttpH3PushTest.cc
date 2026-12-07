@@ -57,6 +57,16 @@ static Zhttp::H3::HdrBytes pushPayload(uint64_t id)
 struct CxnInput : public Zhttp::H3::CxnParser<CxnInput> {
   using Base = Zhttp::H3::CxnParser<CxnInput>;
 
+  RxStream	rx;
+  uint64_t	boundary = 0;
+  unsigned	goaways = 0;
+  uint64_t	error = 0;
+  uint64_t	retired = 0;
+  unsigned	reschedules = 0;
+  unsigned	errors = 0;
+  bool		server = false;
+  bool		fin = false;
+
   RxStream &rxStream() { return rx; }
   bool retireRx(uint64_t length) { retired += length; return true; }
   void rescheduleDequeue() { ++reschedules; }
@@ -69,34 +79,33 @@ struct CxnInput : public Zhttp::H3::CxnParser<CxnInput> {
   }
   void goaway(uint64_t id) { boundary = id; ++goaways; }
   void push(ZuBSpan bytes) { rx.push(rxBuf(bytes)); }
-
-  RxStream	rx;
-  uint64_t	boundary = 0;
-  unsigned	goaways = 0;
-  uint64_t	error = 0;
-  uint64_t	retired = 0;
-  unsigned	reschedules = 0;
-  unsigned	errors = 0;
-  bool		server = false;
-  bool		fin = false;
 };
 
 template <bool Request>
 struct MsgInput :
   public Zhttp::Parser,
   public Zhttp::H3::Parser<MsgInput<Request>, Request> {
+  using Base = Zhttp::H3::Parser<MsgInput<Request>, Request>;
+  using State = Base::State;
+  using HdrCatalog = Zhttp::DefltHdrCatalog;
+
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+  RxStream	rx;
+  uint64_t	error = 0;
+  uint64_t	retired = 0;
+  unsigned	reschedules = 0;
+  unsigned	errors = 0;
+  unsigned	completions = 0;
+  bool		fin = false;
+  State::T	completeState = State::Initial;
+
   const Zhttp::CatalogView &catalog() const { return *fieldCatalog; }
   void header(Zhttp::FieldSection::T section, int id,
       ZuBSpan name, ZuSpan<uint8_t> value) {
     int fixed = id < 0 ? -1 : fieldCatalog->valueMatch(id, value);
     Zhttp::parserHeader(*this, section, id, fixed, name, value);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
-
-  using Base = Zhttp::H3::Parser<MsgInput<Request>, Request>;
-  using State = Base::State;
-  using HdrCatalog = Zhttp::DefltHdrCatalog;
 
   MsgInput() {
     Base::h3(nullptr, this, nullptr, this,
@@ -118,15 +127,6 @@ struct MsgInput :
     ++completions;
   }
   void push(ZuBSpan bytes) { rx.push(rxBuf(bytes)); }
-
-  RxStream	rx;
-  uint64_t	error = 0;
-  uint64_t	retired = 0;
-  unsigned	reschedules = 0;
-  unsigned	errors = 0;
-  unsigned	completions = 0;
-  bool		fin = false;
-  State::T	completeState = State::Initial;
 };
 
 static Zhttp::H3::HdrBytes controlFrame(
@@ -180,14 +180,14 @@ static void checkMsgError(
 }
 
 struct CloseLink {
+  uint64_t	error = 0;
+  unsigned	calls = 0;
+
   bool disconnect(uint64_t code) {
     if (!calls) error = code;
     ++calls;
     return true;
   }
-
-  uint64_t	error = 0;
-  unsigned	calls = 0;
 };
 
 } // namespace ZhttpH3PushTest_
@@ -379,8 +379,9 @@ static void testApplicationClose()
 }
 
 struct TxErrorStream {
-  void txErrorFn(ZiTxErrorFn fn_) { fn = ZuMv(fn_); }
   ZiTxErrorFn fn;
+
+  void txErrorFn(ZiTxErrorFn fn_) { fn = ZuMv(fn_); }
 };
 
 static void testTxErrorPropagation()

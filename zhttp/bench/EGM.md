@@ -6,7 +6,7 @@ Concurrent request-wave benchmark for TCP, TLS, and QUIC HTTP profiles, includin
 
 ## Interface
 
-[zhttpbench.cc](./zhttpbench.cc) accepts MASK COUNT JOBS. Supported masks are 1, 2, 4, 8, 6, 12, and 15; count/jobs must be nonzero and count must cover jobs. ZHTTP_BENCH_HEAPS enables per-heap output. [Makefile.am](./Makefile.am) builds the non-installed executable with test fixture support.
+[zhttpbench.cc](./zhttpbench.cc) accepts MASK COUNT JOBS. Supported masks are 1, 2, 4, 8, 6, 12, and 15; count/jobs must be nonzero and count must cover jobs. ZHTTP_BENCH_HEAPS enables per-heap output. The benchmark uses the [HTTP test fixtures](../test/ZhttpTestUtil.hh).
 
 ## Invariants
 

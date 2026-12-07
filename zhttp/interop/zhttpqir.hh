@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef ZhttpQIR_HH
-#define ZhttpQIR_HH
+#ifndef zhttpqir_HH
+#define zhttpqir_HH
 
 #ifndef ZhttpLib_HH
 #include <zof/ZhttpLib.hh>
@@ -19,12 +19,13 @@
 
 namespace Zhttp::QIR {
 
-enum Role {
+enum {
   Client,
   Server
 };
+using Role = int;
 
-enum Case {
+enum {
   Handshake,
   Transfer,
   HTTP3,
@@ -40,8 +41,9 @@ enum Case {
   KeyUpdate,
   Unsupported
 };
+using Case = int;
 
-enum Status {
+enum {
   OK = 0,
   Error = 1,
   Usage = 2,
@@ -54,13 +56,14 @@ enum {
   QIRMigrationCIDReserve = 4
 };
 
-enum PathStatus {
+enum {
   PathOK,
   PathBadScheme,
   PathEmpty,
   PathEscape,
   PathDir
 };
+using PathStatus = int;
 
 struct Timeouts {
   ZuTime connect;
@@ -134,4 +137,4 @@ void usage();
 
 } // namespace Zhttp::QIR
 
-#endif /* ZhttpQIR_HH */
+#endif /* zhttpqir_HH */

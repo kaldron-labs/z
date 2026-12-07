@@ -198,6 +198,18 @@ struct ResBuilder_ : public ZmObject, public Zhttp::ResBuilder {
 
   using HdrCatalog = FixedRespHeaders;
   using ContentLength = ZuStringT<"content-length">;
+  using ProducerClose = ZmFn<void(),
+    ZmFnHeapID<"zhttpd.FileProducerClose">>;
+
+  ResponsePlan		plan;
+  ZhttpPut::Record	putRecord;
+  State			*state = nullptr;
+  Zi::IOBufAllocator	*fileBodyAllocator = nullptr;
+  Zhttp::Method::T	method_ = -1;
+  unsigned		contentLength = 0;
+  int8_t		mode = Mode::Empty;
+  ProducerClose		producerClose;
+
   template <Zi::IOBufType::T Type>
   static Zi::IOBufAllocator *fileAllocator() {
     static ZiMultiplex mx;
@@ -205,15 +217,19 @@ struct ResBuilder_ : public ZmObject, public Zhttp::ResBuilder {
       ZuStringT<"Zhttpd.FileBody">, FileChunk>();
     return allocator;
   }
-  using ProducerClose = ZmFn<void(),
-    ZmFnHeapID<"zhttpd.FileProducerClose">>;
-
   template <typename Emit>
   struct FileProducer : public ZmHeap<FileProducer<Emit>>, public ZmPolymorph {
   friend inline ZuStringT<"zhttpd.FileProducer"> ZmHeapID(FileProducer *);
 
     using Self = FileProducer;
     using Emitter = ZuUnion<void, Emit>;
+
+    State	*state;
+    Emitter	emitter;
+    ZiFile	handle;
+    Zi::IOBufAllocator *allocator;
+    uint64_t	offset;
+    uint64_t	length;
 
     FileProducer(
       State *state_, Emit emit_, const ZiFile &handle_, Zi::IOBufAllocator *allocator_,
@@ -276,13 +292,6 @@ struct ResBuilder_ : public ZmObject, public Zhttp::ResBuilder {
       Emit local{*emitter_};
       return local(ZuFwd<Write>(write));
     }
-
-    State	*state;
-    Emitter	emitter;
-    ZiFile	handle;
-    Zi::IOBufAllocator *allocator;
-    uint64_t	offset;
-    uint64_t	length;
   };
 
   Zhttp::BodyPolicy::T bodyPolicy() const {
@@ -387,25 +396,19 @@ struct ResBuilder_ : public ZmObject, public Zhttp::ResBuilder {
   void bodyHdrs(L &&l) const {
     Zhttp::contentLengthSet(l, contentLength);
   }
-
-  ResponsePlan		plan;
-  ZhttpPut::Record	putRecord;
-  State			*state = nullptr;
-  Zi::IOBufAllocator	*fileBodyAllocator = nullptr;
-  Zhttp::Method::T	method_ = -1;
-  unsigned		contentLength = 0;
-  int8_t		mode = Mode::Empty;
-  ProducerClose		producerClose;
 };
 
 using ResBuilderQ = Zhttp::ResponseQ<ResBuilder_,
   ZuStringT<"zhttpd.ResBuilder">>;
 using ResBuilder = ResBuilderQ::Node;
 
-struct App;
+class App;
 
 struct Parser : public Zhttp::Parser {
   using HdrCatalog = ReqHeaders;
+
+  App		*app = nullptr;
+  RequestData	request;
 
   void init(App &app_) { app = &app_; }
 
@@ -457,26 +460,24 @@ struct Parser : public Zhttp::Parser {
     app = nullptr;
     request = {};
   }
-
-  App		*app = nullptr;
-  RequestData	request;
 };
 
-struct App : public Zhttp::Server<App, ::Parser, ::ResBuilderQ, Zhttp::AllProfiles> {
+class App : public Zhttp::Server<App, ::Parser, ::ResBuilderQ, Zhttp::AllProfiles> {
+public:
   using HTTP = Zhttp::Server<App, ::Parser, ::ResBuilderQ, Zhttp::AllProfiles>;
   using HTTP::connected;
   using HTTP::disconnected;
   using WorkFn = ZmFn<void(), ZmFnHeapID<"zhttpd.WorkFn">>;
 
   struct Work_ : public ZmObject {
-    Work_(WorkFn run_) : run{ZuMv(run_)} { }
-
     WorkFn run;
+
+    Work_(WorkFn run_) : run{ZuMv(run_)} { }
   };
   using WorkQ = ZmList<Work_,
     ZmListNode<Work_, ZmListHeapID<"zhttpd.Work">>>;
 
-  App(State *state_) : state{state_} { }
+  App(State *state_) : m_state{state_} { }
 
   void enqueue(WorkFn fn) {
     ++m_pending;
@@ -490,13 +491,13 @@ struct App : public Zhttp::Server<App, ::Parser, ::ResBuilderQ, Zhttp::AllProfil
       }
     }
     if (post)
-      state->mx->run([this]() { work_(); }, state->fileThread);
+      m_state->mx->run([this]() { work_(); }, m_state->fileThread);
   }
 
   void respond(Zhttp::Route<ResBuilder> route, RequestData request) {
-    ++state->requests;
+    ++m_state->requests;
     ZmRef<ResBuilder> response = new ResBuilder{};
-    response->state = state;
+    response->state = m_state;
     response->method_ = request.method;
     if (request.method == Zhttp::Method::PUT) {
       ZhttpPut::Record record;
@@ -514,7 +515,7 @@ struct App : public Zhttp::Server<App, ::Parser, ::ResBuilderQ, Zhttp::AllProfil
 	response->mode = ResBuilder::Mode::JSON;
       }
     } else {
-      StaticPlanner planner{state};
+      StaticPlanner planner{m_state};
       response->plan = planner.plan(request);
     }
     if (response->mode != ResBuilder::Mode::JSON) {
@@ -529,16 +530,16 @@ struct App : public Zhttp::Server<App, ::Parser, ::ResBuilderQ, Zhttp::AllProfil
       else if (response->plan.sendBody)
 	response->mode = ResBuilder::Mode::Fixed;
     }
-    state->log.write(request, request, response->plan, request.remoteIP);
+    m_state->log.write(request, request, response->plan, request.remoteIP);
     route.send(ZuMv(response));
     completed_();
   }
 
   void completed_() {
 #ifndef _WIN32
-    if (state->options.eventFD >= 0) {
+    if (m_state->options.eventFD >= 0) {
       uint8_t value = 0x80;
-      (void)::write(state->options.eventFD, &value, 1);
+      (void)::write(m_state->options.eventFD, &value, 1);
     }
 #endif
   }
@@ -552,15 +553,15 @@ struct App : public Zhttp::Server<App, ::Parser, ::ResBuilderQ, Zhttp::AllProfil
       s << " listening: " << port;
     }));
 #ifndef _WIN32
-    if (state->options.eventFD >= 0) {
+    if (m_state->options.eventFD >= 0) {
       uint8_t value = uint8_t(transport);
-      (void)::write(state->options.eventFD, &value, 1);
+      (void)::write(m_state->options.eventFD, &value, 1);
     }
 #endif
   }
   void listenFailed(int, bool) {
-    state->errors = 1;
-    if (state->done) state->done();
+    m_state->errors = 1;
+    if (m_state->done) m_state->done();
   }
   void connected(int) { }
   void disconnected(int) { }
@@ -587,8 +588,8 @@ public:
     while (m_pending.load_()) m_drained.wait();
   }
 
-  State *state = nullptr;
 private:
+  State		*m_state = nullptr;
   ZmLock	m_workLock;
   WorkQ		m_work;
   ZmSemaphore	m_drained;
@@ -639,18 +640,18 @@ ZiMxParams mxParams(const Options &options)
 }
 
 struct Zhttpd::Application::Impl {
-  Impl(Options options) :
-    mx{mxParams(options)}, app{&state}
-  {
-    state.options = ZuMv(options);
-  }
-
   State		state;
   ZiMultiplex	mx;
   App		app;
   bool		mxStarted = false;
   bool		serverInited = false;
   bool		serverStarted = false;
+
+  Impl(Options options) :
+    mx{mxParams(options)}, app{&state}
+  {
+    state.options = ZuMv(options);
+  }
 };
 
 Zhttpd::Application::Application() = default;

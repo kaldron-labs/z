@@ -92,10 +92,10 @@ public:
   }
 
   template <typename U,
-    typename = ZuIfT<
+    ZuIfT<
       (IsPrintString<U>{}) ||
       (!IsPrintString<U>{} && ZuPrint<U>::Delegate) ||
-      (!IsPrintString<U>{} && ZuPrint<U>::Buffer)>>
+      (!IsPrintString<U>{} && ZuPrint<U>::Buffer), int> = 0>
   PrintBytes & operator <<(const U &v) {
     if (!m_ok) return *this;
     if constexpr (IsPrintString<U>{}) {
@@ -134,20 +134,20 @@ public:
     }
   }
   template <typename U,
-    typename = ZuIfT<!ZuPrint<U>::OK && ZuTraits<U>::IsReal &&
-      ZuTraits<U>::IsPrimitive && !ZuTraits<U>::IsArray>>
+    ZuIfT<!ZuPrint<U>::OK && ZuTraits<U>::IsReal &&
+      ZuTraits<U>::IsPrimitive && !ZuTraits<U>::IsArray, int> = 0>
   PrintBytes &
   operator <<(U v) {
     return *this << ZuBoxed(v);
   }
 
-  template <typename B = Bytes, typename = ZuIfT<HasBuffer<B>{}>>
+  template <typename B = Bytes, ZuIfT<HasBuffer<B>{}, int> = 0>
   ZuSpan<uint8_t> reserve(unsigned length) {
     if (!m_ok) return {};
     uint64_t offset = m_out.length();
     return {m_out.ensure(offset + length) + offset, length};
   }
-  template <typename B = Bytes, typename = ZuIfT<HasBuffer<B>{}>>
+  template <typename B = Bytes, ZuIfT<HasBuffer<B>{}, int> = 0>
   void commit(unsigned length) { m_out.length(m_out.length() + length); }
 
   bool ok() const { return m_ok; }
@@ -282,7 +282,7 @@ public:
   }
 
   template <typename L>
-  void eachRange(uint64_t start, L &&l) const {
+  void eachRange(uint64_t start, L &&l /* @z{nr} */) const {
     uint64_t offset = start;
     uint32_t link = m_head;
     while (link) {
@@ -299,7 +299,7 @@ public:
   }
 
   template <typename L>
-  void each(uint64_t start, L &&l) const {
+  void each(uint64_t start, L &&l /* @z{nr} */) const {
     eachRange(start, [this, &l](uint64_t offset, unsigned length) {
       l(ZuBSpan{m_bytes.data() + offset, length});
     });

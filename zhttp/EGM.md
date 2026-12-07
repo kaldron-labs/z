@@ -12,7 +12,7 @@ Typed HTTP/1, HTTP/2 and HTTP/3 clients/servers over TCP, TLS and QUIC, with dis
 
 ## Interface
 
-The module exports libZhttp and public facade/profile/configuration headers. Compile-time profiles select H1TCP, H1TLS, H2TLS and H3QUIC. Utilities and benchmark targets are non-installed. See [the source manifest](./src/Makefile.am).
+The module exports libZhttp and public facade/profile/configuration headers. Compile-time profiles select H1TCP, H1TLS, H2TLS and H3QUIC. The utilities are non-installed. See [the source manifest](./src/CMakeLists.txt).
 
 ## Invariants
 
@@ -24,4 +24,4 @@ Backends open sockets, resolve/discover endpoints, load transport credentials, s
 
 ## Verification
 
-From a configured repository root, run `make -j8 && make -C zhttp test`. [The module target](./Makefile.am) runs unit, integration and interoperability suites. Commands were not run for this documentation change.
+From a configured repository root, run `make -j8 && make -C zhttp test` for unit tests. Run `make -C zhttp itest` to include enabled integration and interoperability suites. [Testing Z](../docs/testing.md)

@@ -114,6 +114,8 @@ struct App;
 
 struct ResBuilder_ : public ZmObject, public Zhttp::ResBuilder {
   using HdrCatalog = Zhttp::DefltHdrCatalog;
+  State *state = nullptr;
+
   Zhttp::BodyPolicy::T bodyPolicy() const {
     switch (state->responseKind) {
       case ResponseKind::Fixed: return Zhttp::BodyPolicy::Fixed;
@@ -150,8 +152,6 @@ struct ResBuilder_ : public ZmObject, public Zhttp::ResBuilder {
 	return Zhttp::WriteOutcome::End;
     });
   }
-
-  State *state = nullptr;
 };
 using ResBuilderQ = Zhttp::ResponseQ<ResBuilder_,
   ZuStringT<"Zhttp.Server.Idle.ResBuilder">>;
@@ -159,6 +159,8 @@ using ResBuilder = ResBuilderQ::Node;
 
 struct Parser : public Zhttp::Parser {
   using HdrCatalog = Zhttp::DefltHdrCatalog;
+
+  State *state = nullptr;
 
   void init(App &app);
 
@@ -198,14 +200,14 @@ struct Parser : public Zhttp::Parser {
   }
 
   void reset() { state = nullptr; }
-
-  State *state = nullptr;
 };
 
 struct App : public Zhttp::Server<App, ZhttpServerIdleTest_::Parser, ResBuilderQ, Selection> {
   using HTTP = Zhttp::Server<App, ZhttpServerIdleTest_::Parser, ResBuilderQ, Selection>;
   using HTTP::connected;
   using HTTP::disconnected;
+
+  State	*testState;
 
   App(State *state_) : testState{state_} { }
 
@@ -240,8 +242,6 @@ struct App : public Zhttp::Server<App, ZhttpServerIdleTest_::Parser, ResBuilderQ
       testState->fail();
     ++testState->sessionDisconnectCount;
   }
-
-  State	*testState;
 };
 
 ZuAssert((ZuIsSame<App::ResponseHeaders, ZuTypeList<>>{}));
@@ -330,6 +330,8 @@ struct Client : public Zhttp::ClientHub<Client<Profile>, Profile> {
   template <typename Rx> int process(Rx &rx) { return Base::process(rx); }
 };
 
+  State	*state;
+
   Client(State *state_) : state{state_} { }
 
   void connected(Link &link, const Zhttp::ConnectedInfo &) {
@@ -361,8 +363,6 @@ struct Client : public Zhttp::ClientHub<Client<Profile>, Profile> {
   int process(Link &, Rx &) {
     return 0;
   }
-
-  State	*state;
 };
 
 
@@ -790,7 +790,7 @@ void seedSets()
   unsigned port = testPort();
   constexpr unsigned SeedQPackCapacity =
     sizeof("x-server-seed") - 1 + sizeof("seed") - 1 + 32;
-  auto config = [&]() {
+  auto config = [&port, &cert, &key]() {
     Zhttp::ServerConfig result;
     result.localIP(ZiIP{"127.0.0.1"}).port(port)
       .tls(Zhttp::H2Config{}.tls([&cert, &key](auto &tls) {

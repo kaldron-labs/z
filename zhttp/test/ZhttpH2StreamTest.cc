@@ -15,11 +15,9 @@
 
 using namespace ZuTestUtil;
 
-namespace {
-
 struct AppLink : public ZmObject { };
 
-void testQueueAdmission()
+static void testQueueAdmission()
 {
   ZuTestScope(testQueueAdmission);
 
@@ -32,7 +30,7 @@ void testQueueAdmission()
   ZuCHECK(!admission.count(), "queued buffer admission drains exactly");
 }
 
-void testStreamRegistry()
+static void testStreamRegistry()
 {
   ZuTestScope(testStreamRegistry);
 
@@ -51,8 +49,6 @@ void testStreamRegistry()
   streams->delNode(static_cast<Streams::Node *>(stream));
   ZuCHECK(!streams->count_(), "native Stream removal is deterministic");
 }
-
-} // namespace
 
 int main(int argc, char **argv)
 {

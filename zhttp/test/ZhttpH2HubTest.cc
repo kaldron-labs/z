@@ -8,6 +8,7 @@
 
 #include <zof/ZuTestUtil.hh>
 
+#include <zof/ZmHeap.hh>
 #include <zof/ZmSingleton.hh>
 #include <zof/ZmAtomic.hh>
 #include <zof/ZmSemaphore.hh>
@@ -45,18 +46,26 @@ struct State {
   uint16_t	port = 0;
 };
 
-struct FlowAppLink : public ZmObject { };
+struct FlowAppLink : public ZmHeap<FlowAppLink>, public ZmObject {
+friend inline ZuStringT<"Zhttp.H2.FlowTest.Link"> ZmHeapID(FlowAppLink *);
+};
 
 struct FlowApp {
   enum { Rx, Tx };
+
+  using Task = ZmFn<void(), ZmFnHeapID<"Zhttp.H2.FlowTest.Task">>;
+  using Tasks = ZtArray<Task, ZtArrayHeapID<"Zhttp.H2.FlowTest.Tasks">>;
+  ZiMultiplex multiplex;
+  Zi::IOBufAllocator *allocator = nullptr;
+  int shard = Rx;
+  bool deferred = false;
+  Tasks rxTasks, txTasks;
 
   ZiMultiplex *mx() { return &multiplex; }
   Zi::IOBufAllocator *txAllocator() const { return allocator; }
   unsigned rxThread() const { return 0; }
   bool rxInvoked() const { return shard == Rx; }
   bool txInvoked() const { return shard == Tx; }
-  using Task = ZmFn<void(), ZmFnHeapID<"Zhttp.H2.FlowTest.Task">>;
-  using Tasks = ZtArray<Task, ZtArrayHeapID<"Zhttp.H2.FlowTest.Tasks">>;
   template <typename L> void rxRun(L &&l) {
     if (deferred) rxTasks.push(Task{ZuFwd<L>(l)});
     else run(Rx, ZuFwd<L>(l));
@@ -77,23 +86,15 @@ struct FlowApp {
     run(shard_, ZuMv(task));
     return true;
   }
-  template <typename L> void runTx(L &&l) { run(Tx, ZuFwd<L>(l)); }
+  template <typename L> void runTx(L &&l /* @z{nr} */) { run(Tx, ZuFwd<L>(l)); }
 
 private:
-  template <typename L> void run(int shard_, L &&l) {
+  template <typename L> void run(int shard_, L &&l /* @z{nr} */) {
     int prev = shard;
     shard = shard_;
     ZuFwd<L>(l)();
     shard = prev;
   }
-
-public:
-
-  ZiMultiplex multiplex;
-  Zi::IOBufAllocator *allocator = nullptr;
-  int shard = Rx;
-  bool deferred = false;
-  Tasks rxTasks, txTasks;
 };
 
 struct FlowH1App : FlowApp {
@@ -106,9 +107,10 @@ struct FlowH1App : FlowApp {
 struct FlowH1Native : ZmHeap<FlowH1Native>, ZmObject {
 friend inline ZuStringT<"Zhttp.H1.FlowNative"> ZmHeapID(FlowH1Native *);
   FlowH1App *app_;
-  FlowH1App *app() const { return app_; }
   unsigned ends = 0;
   unsigned resets = 0;
+
+  FlowH1App *app() const { return app_; }
 
   struct Tx { };
   Tx txStream(Zi::IOBufAllocator *) { ZmAssert(app_->rxInvoked()); return {}; }
@@ -205,6 +207,8 @@ struct FlowWire : public Zhttp::H2_::Wire<FlowWire, FlowAppLink> {
   struct Tx : public ZiTxStream<Tx> {
     using Base = ZiTxStream<Tx>;
 
+    FlowWire *wire;
+
     Tx(FlowWire *wire_) : Base{65544, 0, 0}, wire{wire_} { }
 
     ~Tx() { this->flush(); }
@@ -227,9 +231,28 @@ struct FlowWire : public Zhttp::H2_::Wire<FlowWire, FlowAppLink> {
       if (!buf || wire->transportClosed) return false;
       return wire->frameSent(buf->cspan());
     }
-
-    FlowWire *wire;
   };
+
+  FlowApp	*app_;
+  ZmFn<void(ZuBSpan)> onFrame;
+  unsigned	sends = 0;
+  ZmRef<ZiIOBuf>	lastBuf;
+  unsigned	ownedCalls = 0;
+  unsigned	dataLength = 0;
+  unsigned	dataFlags = 0;
+  unsigned	capacityCalls = 0;
+  unsigned	saturatedCalls = 0;
+  unsigned	protocolDisconnects = 0;
+  unsigned	settingsApplied = 0;
+  unsigned	headerFrames = 0;
+  unsigned	continuationFrames = 0;
+  unsigned	interleaved = 0;
+  unsigned	disconnects = 0;
+  int		disconnectShard = -1;
+  bool		capacity = false;
+  bool		rejectControl = false;
+  bool		headerOpen = false;
+  bool		transportClosed = false;
 
   FlowWire(FlowApp *app_) : app_{app_} {
     app_->allocator = ZhttpTest::Allocator<BufAlloc>::get();
@@ -303,27 +326,6 @@ struct FlowWire : public Zhttp::H2_::Wire<FlowWire, FlowAppLink> {
     ++disconnects;
     disconnectShard = app_->shard;
   }
-
-  FlowApp	*app_;
-  ZmFn<void(ZuBSpan)> onFrame;
-  unsigned	sends = 0;
-  ZmRef<ZiIOBuf>	lastBuf;
-  unsigned	ownedCalls = 0;
-  unsigned	dataLength = 0;
-  unsigned	dataFlags = 0;
-  unsigned	capacityCalls = 0;
-  unsigned	saturatedCalls = 0;
-  unsigned	protocolDisconnects = 0;
-  unsigned	settingsApplied = 0;
-  unsigned	headerFrames = 0;
-  unsigned	continuationFrames = 0;
-  unsigned	interleaved = 0;
-  unsigned	disconnects = 0;
-  int		disconnectShard = -1;
-  bool		capacity = false;
-  bool		rejectControl = false;
-  bool		headerOpen = false;
-  bool		transportClosed = false;
 };
 
 void runConnectionOverflow()
@@ -556,8 +558,9 @@ void runBlockedRequeue()
       wire.sendData(id, flowData(16384, id)) &&
       wire.sendData(id, flowData(16383, id)), "consume connection credit");
   bool queued = true;
+  // Each blocked stream has a distinct fixture link.
   for (unsigned i = 0; i < Count; ++i) {
-    ZmRef<FlowAppLink> link = new FlowAppLink;
+    ZmRef<FlowAppLink> link = new FlowAppLink; // @z{suppress: allocation_in_loop}
     uint32_t stream = wire.openLocalStream(link)->id;
     queued &= wire.sendData(stream, flowData(1, stream));
   }
@@ -592,8 +595,9 @@ void runWindowChanges()
     ZuCheckRT(wire.peerInitialWindow(0), log_("start streams without DATA credit"));
     uint32_t last = 0;
     bool queued = true;
+    // Each stream in the starting window set needs its own link.
     for (unsigned i = 0; i < Count; ++i) {
-      ZmRef<FlowAppLink> link = new FlowAppLink;
+      ZmRef<FlowAppLink> link = new FlowAppLink; // @z{suppress: allocation_in_loop}
       last = wire.openLocalStream(link)->id;
       if (mode < 2) queued &= wire.sendData(last, flowData(1, last));
     }
@@ -607,7 +611,8 @@ void runWindowChanges()
       ZuCheckRT(wire.peerInitialWindow(0), log_("queue a second SETTINGS value"));
       wire.h2Settings();
     } else if (mode == 1) {
-      ZmRef<FlowAppLink> link = new FlowAppLink;
+      // Add a distinct stream while the window change is pending.
+      ZmRef<FlowAppLink> link = new FlowAppLink; // @z{suppress: allocation_in_loop}
       uint32_t added = wire.openLocalStream(link)->id;
       queued = wire.sendData(added, flowData(1, added));
       wire.removeStream(last, [&removed]() { removed = true; });
@@ -659,7 +664,9 @@ void runHeaderTurns()
     auto config = Zhttp::H2Config().maxConcurrentStreams(2)
       .maxQueuedFrames(Count + 1);
     ZuCheckRT(wire.initWire(false, config), log_("initialize header-turn harness"));
-    ZmRef<FlowAppLink> first = new FlowAppLink, second = new FlowAppLink;
+    // Each fixture run owns two independent streams.
+    ZmRef<FlowAppLink> first = new FlowAppLink; // @z{suppress: allocation_in_loop}
+    ZmRef<FlowAppLink> second = new FlowAppLink; // @z{suppress: allocation_in_loop}
     uint32_t id = wire.openLocalStream(first)->id;
     uint32_t other = wire.openLocalStream(second)->id;
     Zhttp::H2_::HeaderFrames frames;
@@ -717,7 +724,8 @@ void runBoundedFrameCleanup()
     enum { Count = Zhttp::H2_::FrameDrainBatch + 1 };
     auto config = Zhttp::H2Config().maxConcurrentStreams(1).maxQueuedFrames(Count);
     ZuCheckRT(wire.initWire(false, config), log_("initialize bounded cleanup harness"));
-    ZmRef<FlowAppLink> link = new FlowAppLink;
+    // Each cleanup mode starts with a fresh fixture stream.
+    ZmRef<FlowAppLink> link = new FlowAppLink; // @z{suppress: allocation_in_loop}
     uint32_t id = wire.openLocalStream(link)->id;
     ZuCheckRT(wire.peerInitialWindow(0), log_("stall one stream's output"));
     bool queued = true;
@@ -755,8 +763,9 @@ void runRemovalTeardown()
   ZuCheckRT(wire.peerInitialWindow(0), log_("stall stream output before removal"));
   ZuArray<uint32_t, Streams> ids;
   bool queued = true;
+  // Removal must drain both independently owned fixture streams.
   for (unsigned i = 0; i < Streams; ++i) {
-    ZmRef<FlowAppLink> link = new FlowAppLink;
+    ZmRef<FlowAppLink> link = new FlowAppLink; // @z{suppress: allocation_in_loop}
     uint32_t id = wire.openLocalStream(link)->id;
     ids.push(id);
     for (unsigned n = 0; n < Count; ++n)
@@ -835,7 +844,7 @@ void runFinalQueue()
   unsigned emitted = 0, cancelled = 0, destroyed = 0;
   ZmRef<FlowFinal> final = new FlowFinal{
     &wire, id, &emitted, &cancelled, &destroyed};
-  app.runTx([&]() {
+  app.runTx([&wire, &id, &final, &emitted]() {
     ZuCHECK(wire.queueFinal(id, &final->command) && !emitted,
       "final command waits behind flow-stalled DATA");
     ZuCHECK(!wire.sendData<false>(id, flowData(1, id)) &&
@@ -856,7 +865,7 @@ void runFinalQueue()
   ZuCHECK(wire.peerInitialWindow(0) && wire.sendData(id, flowData(1, id)),
     "second stream stalls DATA for cancellation");
   final = new FlowFinal{&wire, id, &emitted, &cancelled, &destroyed};
-  app.runTx([&]() {
+  app.runTx([&wire, &id, &final]() {
     ZuCHECK(wire.queueFinal(id, &final->command),
       "second stream admits pending final command");
   });
@@ -864,7 +873,7 @@ void runFinalQueue()
   wire.clearStreams([]() { });
   ZuCHECK(emitted == 1 && cancelled == 1 && destroyed == 2,
     "teardown cancels and releases a pending embedded command once");
-  app.runTx([&]() {
+  app.runTx([&wire, &id, &final, &emitted, &cancelled, &destroyed]() {
     final = new FlowFinal{&wire, id, &emitted, &cancelled, &destroyed};
     ZuCHECK(!wire.queueFinal(id, &final->command),
       "late final command cannot recreate retired stream state");
@@ -1054,13 +1063,14 @@ void runAdmissionErrors()
 struct RequestBuilder :
   public Zhttp::Builder,
   public Zhttp::H2::Request<RequestBuilder> {
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+
   void fields(Zhttp::FieldOutput &out) {
     using B = ZuDecay<decltype(*this)>;
     Zhttp::BuilderFields<B> adapter{this, fieldCatalog};
     adapter.fields(out);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
   template <typename Key> void headerOffset(uint64_t, unsigned) { }
   bool streamResponse() const { return false; }
 
@@ -1078,13 +1088,14 @@ struct RequestBuilder :
 struct StreamRequestBuilder :
   public Zhttp::Builder,
   public Zhttp::H2::Request<StreamRequestBuilder, true> {
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+
   void fields(Zhttp::FieldOutput &out) {
     using B = ZuDecay<decltype(*this)>;
     Zhttp::BuilderFields<B> adapter{this, fieldCatalog};
     adapter.fields(out);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
   template <typename Key> void headerOffset(uint64_t, unsigned) { }
   bool streamResponse() const { return false; }
 
@@ -1105,13 +1116,14 @@ struct ResponseBuilder :
   public Zhttp::Builder,
   public Zhttp::H2::Response<
     ResponseBuilder, true> {
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+
   void fields(Zhttp::FieldOutput &out) {
     using B = ZuDecay<decltype(*this)>;
     Zhttp::BuilderFields<B> adapter{this, fieldCatalog};
     adapter.fields(out);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
   template <typename Key> void headerOffset(uint64_t, unsigned) { }
   bool streamResponse() const { return false; }
 
@@ -1129,13 +1141,14 @@ struct ResponseBuilder :
 struct StreamResponseBuilder :
   public Zhttp::Builder,
   public Zhttp::H2::Response<StreamResponseBuilder> {
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+
   void fields(Zhttp::FieldOutput &out) {
     using B = ZuDecay<decltype(*this)>;
     Zhttp::BuilderFields<B> adapter{this, fieldCatalog};
     adapter.fields(out);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
   template <typename Key> void headerOffset(uint64_t, unsigned) { }
 
   using HdrCatalog = Zhttp::DefltHdrCatalog;
@@ -1150,10 +1163,10 @@ struct ClientLink;
 struct ClientParser;
 
 struct ClientStream {
+  ClientParser	*parser = nullptr;
+
   template <typename Stream, typename Rx>
   int process(Stream stream, Rx &rx);
-
-  ClientParser	*parser = nullptr;
 };
 
 struct ClientParser :
@@ -1367,10 +1380,10 @@ struct ServerLink;
 struct ServerParser;
 
 struct ServerStream {
+  ServerParser	*parser = nullptr;
+
   template <typename Stream, typename Rx>
   int process(Stream stream, Rx &rx);
-
-  ServerParser	*parser = nullptr;
 };
 
 struct ServerParser :
@@ -1464,6 +1477,9 @@ int ServerStream::process(Stream, Rx &rx)
 struct ServerSession {
   ServerParser parser;
 
+  bool connected_ = false;
+  bool streamResponse_ = false;
+
   template <typename Link>
   void connected(Link &link) {
     connected_ = true;
@@ -1518,9 +1534,6 @@ struct ServerSession {
     });
     return 1;
   }
-
-  bool connected_ = false;
-  bool streamResponse_ = false;
 };
 
 struct Server : public Zhttp::ProtocolServer<Server, Zhttp::H2TLS, ServerLink> {

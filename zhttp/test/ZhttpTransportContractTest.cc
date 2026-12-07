@@ -266,8 +266,9 @@ void writer() {
 
 struct Offset { uint64_t padding = 1; };
 struct Response : Offset, ZmObject, Zhttp::ResBuilder {
-  ~Response() { ++*destroyed; }
   unsigned *destroyed = nullptr;
+
+  ~Response() { ++*destroyed; }
 };
 using Responses = Zhttp::ResponseQ<Response, ZuStringT<"Zhttp.Test.ContractRes">>;
 void intrusive() {
@@ -289,13 +290,14 @@ void intrusive() {
 
 struct Context { unsigned starts = 0, complete = 0; };
 struct Parser : Zhttp::Parser {
+  Context *context = nullptr;
+  static inline unsigned constructs = 0, destroys = 0;
+
   Parser() { ++constructs; }
   ~Parser() { ++destroys; }
   void init(Context &value) { context = &value; ++value.starts; }
   void complete(Zhttp::Channel *, bool) { ++context->complete; }
   void reset() { context = nullptr; }
-  Context *context = nullptr;
-  static inline unsigned constructs = 0, destroys = 0;
 };
 void parser() {
   ZuTestScope(parser);
@@ -397,13 +399,14 @@ struct BodyBuilder :
   public Zhttp::Builder,
   public Message::template Request<
     BodyBuilder<Message>, true, false> {
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+
   void fields(Zhttp::FieldOutput &out) {
     using B = ZuDecay<decltype(*this)>;
     Zhttp::BuilderFields<B> adapter{this, fieldCatalog};
     adapter.fields(out);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
   template <typename Key> void headerOffset(uint64_t, unsigned) { }
   bool streamResponse() const { return false; }
 
@@ -519,6 +522,8 @@ struct AppLink {
   struct Tx : public ZiTxStream<Tx> {
     using Base = ZiTxStream<Tx>;
 
+    AppLink	*link;
+
     Tx(AppLink &link_) : Base{64, 0, 0}, link{&link_} { }
     Tx(Tx &&) = default;
     Tx &operator =(Tx &&) = default;
@@ -543,8 +548,6 @@ struct AppLink {
       link->wire << buf->cspan();
       return true;
     }
-
-    AppLink	*link;
   };
 
   bool streamLocalCap() const { return localCap; }
@@ -597,6 +600,8 @@ struct TxLink {
   struct Stream : public ZiTxStream<Stream> {
     using Base = ZiTxStream<Stream>;
 
+    TxLink	*link;
+
     Stream(TxLink &link_) : Base{64, 0, 0}, link{&link_} { }
     Stream(Stream &&) = default;
     Stream &operator =(Stream &&) = default;
@@ -621,8 +626,6 @@ struct TxLink {
       link->wire << buf->cspan();
       return true;
     }
-
-    TxLink	*link;
   };
 
   auto transmit(auto &) { return Stream{*this}; }
@@ -634,6 +637,9 @@ struct ContractMessage { enum { ID = Zhttp::Version::H1 }; };
 
 template <typename Tx_>
 struct ContractBody {
+  Tx_	*tx;
+  uint64_t	produced_ = 0;
+
   template <typename V>
   ContractBody &operator <<(V &&v) {
     *tx << ZuFwd<V>(v);
@@ -643,9 +649,6 @@ struct ContractBody {
   bool flush() { return tx->flush(); }
   uint64_t produced() const { return produced_; }
   bool valid() const { return tx->valid(); }
-
-  Tx_	*tx;
-  uint64_t	produced_ = 0;
 };
 
 struct ContractBuilder {
@@ -682,6 +685,13 @@ struct ContractBuilder {
 };
 
 struct ContractOps {
+  TxLink	link_;
+  uint64_t producedBytes = 0;
+  unsigned headerCalls = 0;
+  unsigned emptyCalls = 0;
+  unsigned failCalls = 0;
+  unsigned completeCalls = 0;
+
   TxLink &link() { return link_; }
   uint64_t fixedBodyMax() const { return 64; }
   uint64_t retainedMax() const { return 4096; }
@@ -690,13 +700,6 @@ struct ContractOps {
   bool empty(ContractBuilder &) { ++emptyCalls; return true; }
   template <bool> bool fail() { ++failCalls; return false; }
   bool complete(uint64_t) { ++completeCalls; return true; }
-
-  TxLink	link_;
-  uint64_t producedBytes = 0;
-  unsigned headerCalls = 0;
-  unsigned emptyCalls = 0;
-  unsigned failCalls = 0;
-  unsigned completeCalls = 0;
 };
 
 #ifndef _WIN32
@@ -717,6 +720,15 @@ bool assertionFails(L &&l)
 #endif
 
 struct H2Native {
+  bool headerOK = true;
+  bool dataOK = true;
+  bool endOK = true;
+  bool admitOK = true;
+  unsigned headers = 0;
+  unsigned headerFrames = 0;
+  unsigned data = 0;
+  unsigned ends = 0;
+
   H2Native *app() { return this; }
   Zi::IOBufAllocator *txAllocator() const {
     return ZhttpTest::Allocator<TxBufAlloc>::get();
@@ -752,15 +764,6 @@ struct H2Native {
     return dataOK;
   }
   template <bool> bool endData(uint32_t) { ++ends; return endOK; }
-
-  bool headerOK = true;
-  bool dataOK = true;
-  bool endOK = true;
-  bool admitOK = true;
-  unsigned headers = 0;
-  unsigned headerFrames = 0;
-  unsigned data = 0;
-  unsigned ends = 0;
 };
 
 struct CustomValue {
@@ -797,9 +800,13 @@ ZhttpHdrCatalogImpl(FixedHeaders)
 struct TxBuilder :
   public Zhttp::Builder,
   public Zhttp::H1::Request<
-    TxBuilder, true, true> {  bool streamResponse() const { return false; }
+    TxBuilder, true, true> {
 
   using HdrCatalog = TxHeaders;
+
+  ZuCSpan query = "q=test&page=2";
+
+  bool streamResponse() const { return false; }
   void fields(Zhttp::FieldOutput &out) {
     Zhttp::BuilderFields<TxBuilder> adapter{
       this, &Zhttp::CatalogData<HdrCatalog>::configure()};
@@ -820,8 +827,6 @@ struct TxBuilder :
   void header(L &&l) { l(CustomValue{}); }
   template <typename L>
   void header(L &&l) { l("x-runtime", CustomValue{}); }
-
-  ZuCSpan query = "q=test&page=2";
 };
 
 struct ResponseTxBuilder :
@@ -842,14 +847,9 @@ struct ResponseTxBuilder :
 struct FixedTxBuilder :
   public Zhttp::Builder,
   public Zhttp::H1::Request<
-    FixedTxBuilder, true, false> {  bool streamResponse() const { return false; }
+    FixedTxBuilder, true, false> {
 
   using HdrCatalog = FixedHeaders;
-  void fields(Zhttp::FieldOutput &out) {
-    Zhttp::BuilderFields<FixedTxBuilder> adapter{
-      this, &Zhttp::CatalogData<HdrCatalog>::configure()};
-    adapter.fields(out);
-  }
   using Base = Zhttp::H1::Request<FixedTxBuilder, true, false>;
   using Spans = Zhttp::HeaderSpans<FixedHeaders>;
   using Base::body;
@@ -883,6 +883,13 @@ struct FixedTxBuilder :
     }
   } app;
   Spans	spans;
+
+  bool streamResponse() const { return false; }
+  void fields(Zhttp::FieldOutput &out) {
+    Zhttp::BuilderFields<FixedTxBuilder> adapter{
+      this, &Zhttp::CatalogData<HdrCatalog>::configure()};
+    adapter.fields(out);
+  }
 
   template <typename L>
   void operation(L &&l) {
@@ -1765,11 +1772,12 @@ struct SubsetPool : ZmHeap<SubsetPool<S>>,
   Zhttp::Pool<SubsetClient<S>, SubsetTxQ<S>, Zhttp::Parser, S> {
   friend inline ZuStringT<"Zhttp.Test.SubsetPool"> ZmHeapID(SubsetPool *);
   using Base = Zhttp::Pool<SubsetClient<S>, SubsetTxQ<S>, Zhttp::Parser, S>;
+  SubsetReqQ requests;
+
   SubsetPool(SubsetClient<S> *app) : Base{app} { }
   SubsetReqQ *txQueue() { return &requests; }
   void archive_(SubsetReqQ::Node *) { }
   ZmRef<SubsetReqQ::Node> retrieve_(uint64_t, uint64_t) { return {}; }
-  SubsetReqQ requests;
 };
 template <typename S>
 struct SubsetClient : Zhttp::Client<SubsetClient<S>, SubsetPool<S>> {
@@ -1809,8 +1817,9 @@ void subset(ZiMultiplex &mx, const Zhttp::Test::TempDir &cert)
   if constexpr (h3) serverConfig.quic(Zhttp::QUICConfig{}
     .certPath(cert.certPath.cspan()).keyPath(cert.keyPath.cspan()));
   bool serverOK = server.init(hub, ZuMv(serverConfig));
-  ZuCheckRT(serverOK && server.hubCount() == unsigned(tcp) + unsigned(h1 || h2) + unsigned(h3), log_(
-    "each selected family registers once, including shared TLS"));
+  ZuCheckRT(serverOK &&
+    server.hubCount() == unsigned(tcp) + unsigned(h1 || h2) + unsigned(h3), log_(
+      "each selected family registers once, including shared TLS"));
   server.final();
 
   SubsetClient<S> client;

@@ -12,14 +12,12 @@
 
 using namespace ZuTestUtil;
 
-namespace {
-
 using Zhttp::Test::TempDir;
 using Zhttp::Test::loopbackPort;
 using Zhttp::Test::printFile;
 using Zhttp::Test::systemOK;
 
-bool writeScript(ZuCSpan path, const char *tempPath_, unsigned port)
+static bool writeScript(ZuCSpan path, const char *tempPath_, unsigned port)
 {
   ZuCSpan tempPath{tempPath_};
   ZtString<> rootPath;
@@ -109,7 +107,7 @@ bool writeScript(ZuCSpan path, const char *tempPath_, unsigned port)
   return true;
 }
 
-void testMultiRequestCLIAndOutput()
+static void testMultiRequestCLIAndOutput()
 {
   ZuTestScopeRT(testMultiRequestCLIAndOutput);
 
@@ -136,8 +134,6 @@ void testMultiRequestCLIAndOutput()
     ZuCheckRT(true, log_("Zhttp multi-request integration succeeded"));
   }
 }
-
-} // namespace
 
 int main(int argc, char **argv)
 {

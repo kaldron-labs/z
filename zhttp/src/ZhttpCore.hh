@@ -305,7 +305,7 @@ public:
     return m_ops->allocated && m_ops->allocated(m_ctx, buf);
   }
   template <typename Buf,
-    typename = ZuIfT<ZuIsSame<ZuDecay<Buf>, ZmRef<ZiIOBuf>>{}>>
+    ZuIfT<ZuIsSame<ZuDecay<Buf>, ZmRef<ZiIOBuf>>{}, int> = 0>
   bool allocatedBuf(Buf &&buf) {
     m_span = {};
     ZmRef<ZiIOBuf> held = ZuFwd<Buf>(buf);
@@ -358,12 +358,12 @@ public:
   }
   Writer &operator <<(Zi::Flush) { (void)flush(); return *this; }
   friend ZuTrue ZiIsTxStream_(Writer *);
-  template <typename C, typename = ZuIfT<ZuEquiv<C, char>{}>>
+  template <typename C, ZuIfT<ZuEquiv<C, char>{}, int> = 0>
   Writer &operator <<(C c) { return *this << ZuSpan{&c, 1}; }
 
-  template <typename P, typename = ZuIfT<
+  template <typename P, ZuIfT<
     (ZuTraits<P>::IsPrimitive && ZuTraits<P>::IsReal && !ZuEquiv<P, char>{}) ||
-    (ZuPrint<P>::OK && !ZuPrint<P>::String)>>
+    (ZuPrint<P>::OK && !ZuPrint<P>::String), int> = 0>
   Writer &operator <<(const P &v) {
     m_span = {};
     if (failed()) return *this;

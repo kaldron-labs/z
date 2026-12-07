@@ -118,7 +118,7 @@ public:
   }
 
   template <typename L>
-  void txStream(L &&l, Opcode::T opcode = Opcode::Binary) {
+  void txStream(L &&l /* @z{nr} */, Opcode::T opcode = Opcode::Binary) {
     if (!m_txEnabled.load_()) return;
     Link *link = m_link;
     if (!link) return;
@@ -137,7 +137,7 @@ public:
   }
 
   template <typename L>
-  void txStream_(L &&l, Opcode::T opcode = Opcode::Binary) {
+  void txStream_(L &&l /* @z{nr} */, Opcode::T opcode = Opcode::Binary) {
     if (!m_txEnabled.load_()) return;
     Link *link = m_link;
     if (!link) return;

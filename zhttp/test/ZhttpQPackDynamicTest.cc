@@ -265,10 +265,10 @@ struct AppLink {
 };
 
 struct StreamConsumer {
+  ParserStream	*parser = nullptr;
+
   template <typename Stream, typename Rx>
   int process(Stream stream, Rx &rx);
-
-  ParserStream	*parser = nullptr;
 };
 
 struct ParserStream :
@@ -458,6 +458,26 @@ struct ResponseParserStream :
   public Zhttp::H3::Parser<ResponseParserStream, false> {
   using HdrCatalog = ParserHeaders;
 
+  Zhttp::H3::QPackRxTable	qpackRxTable;
+  Zhttp::H3::Params		params;
+  RxStream			rx;
+  String			xTest;
+  String			bodyData;
+  uint64_t			retired = 0;
+  uint64_t			contentLen = 0;
+  const Zhttp::CatalogView	*fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+  unsigned			status_ = 0;
+  unsigned			statusCalls = 0;
+  unsigned			callbackOrder = 0;
+  unsigned			statusOrder = 0;
+  unsigned			headerOrder = 0;
+  unsigned			bodyOrder = 0;
+  unsigned			completeCalls = 0;
+  Zhttp::H3::ParserState::T	completeState = Zhttp::H3::ParserState::Initial;
+  bool				fin = false;
+  bool				informational = false;
+
   Zhttp::H3::QPackRxTable *qpackRx() { return &qpackRxTable; }
   const Zhttp::H3::Params &h3Params() const { return params; }
   bool enable1xx() const { return informational; }
@@ -490,26 +510,6 @@ struct ResponseParserStream :
     ++completeCalls;
   }
 
-  Zhttp::H3::QPackRxTable	qpackRxTable;
-  Zhttp::H3::Params		params;
-  RxStream			rx;
-  String			xTest;
-  String			bodyData;
-  uint64_t			retired = 0;
-  uint64_t			contentLen = 0;
-  const Zhttp::CatalogView	*fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
-  unsigned			status_ = 0;
-  unsigned			statusCalls = 0;
-  unsigned			callbackOrder = 0;
-  unsigned			statusOrder = 0;
-  unsigned			headerOrder = 0;
-  unsigned			bodyOrder = 0;
-  unsigned			completeCalls = 0;
-  Zhttp::H3::ParserState::T	completeState = Zhttp::H3::ParserState::Initial;
-  bool				fin = false;
-  bool				informational = false;
-
   const Zhttp::CatalogView &catalog() const { return *fieldCatalog; }
   void header(Zhttp::FieldSection::T section, int id,
       ZuBSpan name, ZuSpan<uint8_t> value) {
@@ -540,6 +540,13 @@ struct CxnStream :
   public Zhttp::H3::CxnParser<CxnStream> {
   using Base = Zhttp::H3::CxnParser<CxnStream>;
 
+  Zhttp::H3::QPackTxTable	qpackTxTable;
+  RxStream			rx;
+  uint64_t			retired = 0;
+  unsigned			reschedules = 0;
+  unsigned			settings = 0;
+  int				extendedConnect = -1;
+
   CxnStream() { qpackTxTable.init(4096, 64); }
 
   RxStream &rxStream() { return rx; }
@@ -569,13 +576,6 @@ struct CxnStream :
   void push(const Zhttp::H3::HdrBytes &bytes) {
     rx.push(rxBuf(ZuBSpan{bytes}));
   }
-
-  Zhttp::H3::QPackTxTable	qpackTxTable;
-  RxStream			rx;
-  uint64_t			retired = 0;
-  unsigned			reschedules = 0;
-  unsigned			settings = 0;
-  int				extendedConnect = -1;
 };
 
 static bool headersPayload(ZuSpan<uint8_t> bytes, ZuSpan<uint8_t> &payload)

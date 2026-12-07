@@ -95,6 +95,10 @@ struct RequestRx :
   using Base = Zhttp::H1::Parser<RequestRx, true>;
   using HdrCatalog = RequestHeaders;
 
+  Zhttp::Method::T	method = -1;
+  ZtString<>		path;
+  ZtString<>		host;
+
   const Zhttp::CatalogView &catalog() const {
     return Zhttp::CatalogData<HdrCatalog>::configure();
   }
@@ -123,10 +127,6 @@ struct RequestRx :
     }
   }
   void complete(Zhttp::H1::ParserState::T) { }
-
-  Zhttp::Method::T	method = -1;
-  ZtString<>		path;
-  ZtString<>		host;
 };
 
 struct ResponseRx :
@@ -135,6 +135,11 @@ struct ResponseRx :
   using Base =
     Zhttp::H1::Parser<ResponseRx, false>;
   using HdrCatalog = Zhttp::DefltHdrCatalog;
+
+  int				statusSeen = -1;
+  int64_t			contentLengthSeen = -1;
+  Zhttp::H1::ParserState::T		completeState = Zhttp::H1::ParserState::Initial;
+  BodyData			bodyData;
 
   const Zhttp::CatalogView &catalog() const {
     return Zhttp::CatalogData<HdrCatalog>::configure();
@@ -159,11 +164,6 @@ struct ResponseRx :
       rx, [this](ZuSpan<uint8_t> span) { bodyData << span; });
   }
   void complete(Zhttp::H1::ParserState::T state_) { completeState = state_; }
-
-  int				statusSeen = -1;
-  int64_t			contentLengthSeen = -1;
-  Zhttp::H1::ParserState::T		completeState = Zhttp::H1::ParserState::Initial;
-  BodyData			bodyData;
 };
 
 struct ResponseBuilder :
@@ -175,6 +175,8 @@ struct ResponseBuilder :
       ResponseBuilder, true>;
   using HdrCatalog = ResponseHeaders;
   using Zhttp::Builder::header;
+  uint64_t contentLength_;
+
   void fields(Zhttp::FieldOutput &out) {
     Zhttp::BuilderFields<ResponseBuilder> adapter{this,
       &Zhttp::CatalogData<HdrCatalog>::configure()};
@@ -192,8 +194,6 @@ struct ResponseBuilder :
   void header(L &&l) {
     if constexpr (Key{}() == "content-length") l(contentLength_);
   }
-
-  uint64_t contentLength_;
 };
 
 struct RequestBuilder :

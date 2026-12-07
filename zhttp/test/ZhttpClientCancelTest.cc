@@ -133,7 +133,7 @@ struct HoldingResolver {
   }
 };
 
-struct App;
+class App;
 struct Pool;
 struct ReqBuilder_;
 struct ResParser;
@@ -231,6 +231,11 @@ Zi::Socket listenerAt(uint16_t);
 struct ResParser : public Zhttp::Parser {
   using HdrCatalog = ResHeaders;
 
+  unsigned	status_ = 0;
+  bool		completed = false;
+  bool		ok = false;
+  bool		rejectBody = false;
+
   bool enable1xx() const { return false; }
 
   void init(const ReqBuilder_ &req) { ++req.inits; }
@@ -253,19 +258,15 @@ struct ResParser : public Zhttp::Parser {
     ok = false;
     rejectBody = false;
   }
-
-  unsigned	status_ = 0;
-  bool		completed = false;
-  bool		ok = false;
-  bool		rejectBody = false;
 };
 
 struct MockBodyRx {
+  uint64_t pending = 3;
+
   explicit operator bool() const { return pending; }
   uint64_t length() const { return pending; }
   template <typename Scan, typename Consume>
   int64_t consume(Scan &&, Consume &&) { return 0; }
-  uint64_t pending = 3;
 };
 
 ZmPQueueDerive(ReqBuilderQ, ReqBuilder_,
@@ -294,8 +295,7 @@ private:
 ZuAssert((ZuIsSame<
   decltype(ZuDeclVal<const Pool &>().destination()), const Zhttp::Destination &>{}));
 
-struct App : public Zhttp::Client<App, Pool> {
-  using Base = Zhttp::Client<App, Pool>;
+struct AppData {
   using Results =
     ZtArray<Zhttp::Result, ZtArrayHeapID<"Zhttp.Test.Results">>;
   using Archives =
@@ -335,6 +335,11 @@ struct App : public Zhttp::Client<App, Pool> {
   uint16_t	retryPort = 0;
   Zi::Socket	retryFD = Zi::nullSocket();
   Pool		*poolImpl = nullptr;
+};
+
+class App : public Zhttp::Client<App, Pool>, public AppData {
+public:
+  using Base = Zhttp::Client<App, Pool>;
 
   void idle() {
     ++idleCount;
@@ -464,23 +469,23 @@ void attemptState()
   ZuTestScope(attemptState);
 
   struct Link {
+    Zhttp::Channel view{ops()};
+    unsigned	headers = 0;
+    unsigned	bodyUpdates = 0;
+    bool	completed = false;
+    bool	ok = false;
+
     Zhttp::Channel &channel() { return view; }
     static const Zhttp::ChannelOps &ops() {
       static constexpr Zhttp::ChannelOps table{
 	.streamAccept = [](void *) { return true; }};
       return table;
     }
-    Zhttp::Channel view{ops()};
     void ref() const { }
     bool deref() const { return false; }
     void responseHeadersParsed(Zhttp::PoolImpl::LiveReq *) { ++headers; }
     void responseBodyBytes(Zhttp::PoolImpl::LiveReq *) { ++bodyUpdates; }
     void complete(bool ok_) { completed = true; ok = ok_; }
-
-    unsigned	headers = 0;
-    unsigned	bodyUpdates = 0;
-    bool	completed = false;
-    bool	ok = false;
   };
   struct ParserState {
     using T = int;
@@ -2367,7 +2372,8 @@ void retryLimit(bool noReplay = false, bool tls = false)
       app.completedEvents == 1, log_(
     "retry budget bounds attempts"));
 
-  ZuCheckRT(request->replayReads == 1, log_( "retry attempts retain the submitted replay policy"));
+  ZuCheckRT(request->replayReads == 1, log_(
+    "retry attempts retain the submitted replay policy"));
 
   if (tls)
     ZuCheckRT(app.results.length() == 1 &&
@@ -2777,7 +2783,8 @@ void poolRetryOverride()
   uint16_t defaultPort, overridePort;
   Zi::Socket defaultFD = listener(defaultPort);
   Zi::Socket overrideFD = listener(overridePort);
-  ZuCHECK(!Zi::nullSocket(defaultFD) && !Zi::nullSocket(overrideFD) && defaultPort && overridePort,
+  ZuCHECK(!Zi::nullSocket(defaultFD) && !Zi::nullSocket(overrideFD) &&
+      defaultPort && overridePort,
     "reserve two closed retry destinations");
   if (Zi::nullSocket(defaultFD) || Zi::nullSocket(overrideFD)) {
     if (!Zi::nullSocket(defaultFD)) Zi::closeSocket(defaultFD);
@@ -2838,7 +2845,8 @@ void poolRedirectOverride()
   uint16_t defaultPort, overridePort;
   Zi::Socket defaultFD = listener(defaultPort);
   Zi::Socket overrideFD = listener(overridePort);
-  ZuCHECK(!Zi::nullSocket(defaultFD) && !Zi::nullSocket(overrideFD) && defaultPort && overridePort,
+  ZuCHECK(!Zi::nullSocket(defaultFD) && !Zi::nullSocket(overrideFD) &&
+      defaultPort && overridePort,
     "create two redirect policy listeners");
   if (Zi::nullSocket(defaultFD) || Zi::nullSocket(overrideFD)) {
     if (!Zi::nullSocket(defaultFD)) Zi::closeSocket(defaultFD);
@@ -2918,7 +2926,8 @@ void poolBodyMaxOverride()
   uint16_t defaultPort, overridePort;
   Zi::Socket defaultFD = listener(defaultPort);
   Zi::Socket overrideFD = listener(overridePort);
-  ZuCHECK(!Zi::nullSocket(defaultFD) && !Zi::nullSocket(overrideFD) && defaultPort && overridePort,
+  ZuCHECK(!Zi::nullSocket(defaultFD) && !Zi::nullSocket(overrideFD) &&
+      defaultPort && overridePort,
     "create two response-body limit listeners");
   if (Zi::nullSocket(defaultFD) || Zi::nullSocket(overrideFD)) {
     if (!Zi::nullSocket(defaultFD)) Zi::closeSocket(defaultFD);
@@ -2991,7 +3000,8 @@ void poolRetainedMessageOverride()
   uint16_t defaultPort, overridePort;
   Zi::Socket defaultFD = listener(defaultPort);
   Zi::Socket overrideFD = listener(overridePort);
-  ZuCHECK(!Zi::nullSocket(defaultFD) && !Zi::nullSocket(overrideFD) && defaultPort && overridePort,
+  ZuCHECK(!Zi::nullSocket(defaultFD) && !Zi::nullSocket(overrideFD) &&
+      defaultPort && overridePort,
     "create two retained-message limit listeners");
   if (Zi::nullSocket(defaultFD) || Zi::nullSocket(overrideFD)) {
     if (!Zi::nullSocket(defaultFD)) Zi::closeSocket(defaultFD);
@@ -3065,7 +3075,8 @@ void poolLinkMaxOverride()
   uint16_t defaultPort, overridePort;
   Zi::Socket defaultFD = listener(defaultPort);
   Zi::Socket overrideFD = listener(overridePort);
-  ZuCHECK(!Zi::nullSocket(defaultFD) && !Zi::nullSocket(overrideFD) && defaultPort && overridePort,
+  ZuCHECK(!Zi::nullSocket(defaultFD) && !Zi::nullSocket(overrideFD) &&
+      defaultPort && overridePort,
     "create two per-link concurrency listeners");
   if (Zi::nullSocket(defaultFD) || Zi::nullSocket(overrideFD)) {
     if (!Zi::nullSocket(defaultFD)) Zi::closeSocket(defaultFD);

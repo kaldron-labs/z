@@ -152,6 +152,12 @@ constexpr int transport() {
 template <typename Profile>
 struct RequestBuilder : public ZmObject, public Zhttp::ReqBuilder {
   using HdrCatalog = RequestHeaders;
+  uint64_t id = 0;
+  State *state = nullptr;
+  unsigned keyedCalls = 0;
+  unsigned runtimeCalls = 0;
+  unsigned fixedCalls = 0;
+
   uint64_t key() const { return id; }
   Zhttp::BodyPolicy::T bodyPolicy() const {
     return state->channel ? Zhttp::BodyPolicy::None : Zhttp::BodyPolicy::Fixed;
@@ -210,12 +216,6 @@ struct RequestBuilder : public ZmObject, public Zhttp::ReqBuilder {
       ++state->errors;
     state->response.post();
   }
-
-  uint64_t id = 0;
-  State *state = nullptr;
-  unsigned keyedCalls = 0;
-  unsigned runtimeCalls = 0;
-  unsigned fixedCalls = 0;
 };
 
 template <typename Profile>
@@ -291,11 +291,12 @@ struct Pool : public ZmHeap<Pool<Profile>>,
   using Base = Zhttp::Pool<Client<Profile>, TxQ<Profile>, ClientParser<Profile>,
     typename Profile::Selection>;
   using Request = typename RequestQ<Profile>::Node;
+  RequestQ<Profile> requests;
+
   Pool(Client<Profile> *app) : Base{app} { }
   RequestQ<Profile> *txQueue() { return &requests; }
   void archive_(Request *) { }
   ZmRef<Request> retrieve_(uint64_t, uint64_t) { return {}; }
-  RequestQ<Profile> requests;
 };
 
 template <typename Profile>
@@ -304,6 +305,12 @@ struct Client : public Zhttp::Client<Client<Profile>, Pool<Profile>> { };
 struct ResponseBuilder : public ZmObject, public Zhttp::ResBuilder {
   using HdrCatalog = ZhttpMessageHubTest_::ResponseHeaders;
   using ResponseHeaders = ZuTypeList<HdrCatalog>;
+  State *state = nullptr;
+  bool informational = false;
+  unsigned keyedCalls = 0;
+  unsigned fixedCalls = 0;
+  unsigned runtimeCalls = 0;
+
   unsigned status() const {
     return state->channel && !state->multiplexed ? 101 : informational ? 103 : 200;
   }
@@ -335,11 +342,6 @@ struct ResponseBuilder : public ZmObject, public Zhttp::ResBuilder {
   void completed(const Zhttp::ResponseResult &result) {
     if (!result.ok() || keyedCalls != 2 || fixedCalls != 1 || runtimeCalls != 1) ++state->errors;
   }
-  State *state = nullptr;
-  bool informational = false;
-  unsigned keyedCalls = 0;
-  unsigned fixedCalls = 0;
-  unsigned runtimeCalls = 0;
 };
 using ResponseQ = Zhttp::ResponseQ<ResponseBuilder,
   ZuStringT<"Zhttp.Test.MessageRes">>;
@@ -389,12 +391,14 @@ struct ServerParser : public Zhttp::Parser {
     if (!ok) { ++state->errors; return; }
     if (method != Zhttp::Method::PUT || path != "/" || body_ != "hello" ||
 	!fixed || !runtimeOne || !runtimeTwo) ++state->errors;
-    for (bool informational: {true, false}) {
+    auto sendResponse = [this, channel](bool informational) {
       ZmRef<ResponseQ::Node> response = new ResponseQ::Node;
       response->state = state;
       response->informational = informational;
       channel->send(ZuMv(response));
-    }
+    };
+    sendResponse(true);
+    sendResponse(false);
   }
   void reset() {
     path.null();
@@ -410,13 +414,14 @@ struct Server : public Zhttp::Server<Server<Profile>, ServerParser<Profile>,
     typename Profile::Selection>;
   using Base::connected;
   using Base::disconnected;
+  State *state;
+
   Server(State *state_) : state{state_} { }
   void connected(int8_t) { }
   void connected(Zhttp::Session) { ++state->admissions; }
   void disconnected(int8_t) { }
   void listening(int8_t, unsigned) { state->listening.post(); }
   void listenFailed(int8_t, bool) { ++state->errors; state->listening.post(); }
-  State *state;
 };
 
 ZiMxParams mxParams()
@@ -542,7 +547,9 @@ void run(const Zhttp::Test::TempDir &cert, bool channel = false)
   ZuCheckRT(listening, log_( "server listening"));
   if (listening && clientUp)
     for (unsigned i = 0; i < state.expected; ++i) {
-      ZmRef<typename RequestQ<Profile>::Node> request = new typename RequestQ<Profile>::Node;
+      using Request = typename RequestQ<Profile>::Node;
+      // Each independently submitted fixture request owns its queue node.
+      ZmRef<Request> request = new Request; // @z{suppress: allocation_in_loop}
       request->state = &state;
       request->id = i;
       ZuCheckRT(client.send(0, ZuMv(request)), log_( "request submitted"));

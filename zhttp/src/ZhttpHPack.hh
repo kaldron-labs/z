@@ -508,15 +508,17 @@ public:
 
 private:
   struct BoundPlan {
+    using SeedAt = HPackWarmEntry (*)(const void *, unsigned);
+
+    HPackTxTable	lookup;
+    HPackTxTable	table;
+    const void		*seedData = nullptr;
+    SeedAt		seedAt = nullptr;
+    unsigned		selected = 0;
+
     HPackWarmEntry seed(unsigned i) const {
       return seedAt(seedData, i);
     }
-
-    HPackTxTable lookup;
-    HPackTxTable table;
-    const void	*seedData = nullptr;
-    HPackWarmEntry (*seedAt)(const void *, unsigned) = nullptr;
-    unsigned	selected = 0;
   };
   using BoundPlans =
     ZtArray<BoundPlan, ZtArrayHeapID<"Zhttp.H2.HPack.BoundPlans">>;

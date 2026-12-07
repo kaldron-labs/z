@@ -57,15 +57,17 @@ uint64_t &startMS()
 }
 
 namespace Pair {
-  enum T { ZhttpCaddy, ZhttpZhttpd, CurlCaddy, CurlZhttpd };
+  enum { ZhttpCaddy, ZhttpZhttpd, CurlCaddy, CurlZhttpd };
+  using T = decltype(ZhttpCaddy);
 }
 
 namespace Proto {
-  enum T { H1TCP, H1TLS, H2TLS, H3, H3Prefer };
+  enum { H1TCP, H1TLS, H2TLS, H3, H3Prefer };
+  using T = decltype(H1TCP);
 }
 
 namespace Scenario {
-  enum T {
+  enum {
     Default,
     MigrateHeaders,
     MigrateBytes,
@@ -74,6 +76,7 @@ namespace Scenario {
     MigrateCurl,
     Put
   };
+  using T = decltype(Default);
 }
 
 struct Case {

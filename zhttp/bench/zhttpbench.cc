@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <zof/ZuBox.hh>
+#include <zof/ZuLib.hh>
 #include <zof/ZtArray.hh>
 #include <zof/ZiMultiplex.hh>
 #include <zof/ZmSemaphore.hh>
@@ -190,6 +191,14 @@ int run(const Zhttp::Test::TempDir &cert, unsigned count, unsigned jobs, unsigne
   Zhttp::HubConfig hub{&mx, "3", "4"};
   Server<Mask> server{&state};
   Client<Mask> client;
+  auto shutdown = [&client, &server, &mx]() {
+    client.stop();
+    server.stop();
+    client.final();
+    server.final();
+    mx.stop();
+  };
+  ZuGuard cleanup{shutdown};
   unsigned port = Zhttp::Test::loopbackPort(38300);
   auto cfg = Zhttp::ServerConfig{}.localIP(ZiIP{"127.0.0.1"}).port(port);
   if (tcp) cfg.tcp();
@@ -225,7 +234,8 @@ int run(const Zhttp::Test::TempDir &cert, unsigned count, unsigned jobs, unsigne
     state.expected = n;
     state.completed = 0;
     for (unsigned i = 0; i < n; ++i) {
-      ZmRef<Requests::Node> request = new Requests::Node;
+      // Include normal request-node allocation in the measured wave.
+      ZmRef<Requests::Node> request = new Requests::Node; // @z{suppress: allocation_in_loop}
       request->state = &state;
       request->id = key++;
       request->sent = Zm::now();
@@ -255,15 +265,14 @@ int run(const Zhttp::Test::TempDir &cert, unsigned count, unsigned jobs, unsigne
   drain();
   auto held = heaps("held");
   mx.run([&state]() {
-    for (auto &route : state.held) route.send(ZmRef<Reply>{new Reply});
+    // Submit each held response through the normal allocating producer path.
+    for (auto &route : state.held)
+      route.send(ZmRef<Reply>{new Reply}); // @z{suppress: allocation_in_loop}
     state.held.length(0);
   }, mx.sid("3"));
   if (state.done.timedwait(Zm::now(30))) return 1;
-  client.stop();
-  server.stop();
-  client.final();
-  server.final();
-  mx.stop();
+  shutdown();
+  cleanup.cancel();
   qsort(state.samples.data(), count, sizeof(uint64_t), cmp);
   printf("mask=%u jobs=%u samples=%u warmup=%u payload=64 "
     "p50_ns=%lu p99_ns=%lu elapsed_ns=%ld alloc_calls=%lu rx_bytes=%lu "

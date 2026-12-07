@@ -6,8 +6,8 @@
 
 // Local process-wait mechanics shared by the zhttp utilities.
 
-#ifndef zhttp_runtime_HH
-#define zhttp_runtime_HH
+#ifndef runtime_HH
+#define runtime_HH
 
 #include <zof/ZmSemaphore.hh>
 #include <zof/ZmTime.hh>
@@ -39,4 +39,4 @@ private:
 
 } // namespace ZhttpUtil
 
-#endif /* zhttp_runtime_HH */
+#endif /* runtime_HH */

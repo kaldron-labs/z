@@ -663,7 +663,7 @@ public:
     return *this;
   }
   template <typename V,
-    typename = ZuIfT<!ZuIsConvertible<V, ZmRef<ZiIOBuf>>{}>>
+    ZuIfT<!ZuIsConvertible<V, ZmRef<ZiIOBuf>>{}, int> = 0>
   BodyStream &operator <<(V &&value) {
     Base::operator <<(ZuFwd<V>(value));
     return *this;
@@ -725,7 +725,7 @@ public:
     return *this;
   }
   template <typename V,
-    typename = ZuIfT<!ZuIsConvertible<V, ZmRef<ZiIOBuf>>{}>>
+    ZuIfT<!ZuIsConvertible<V, ZmRef<ZiIOBuf>>{}, int> = 0>
   ChunkedStream &operator <<(V &&value) {
     Base::operator <<(ZuFwd<V>(value));
     return *this;
@@ -837,12 +837,12 @@ protected:
 
 public:
   // body
-  template <typename Stream, bool _ = HasBody, typename = ZuIfT<_>>
+  template <typename Stream, bool _ = HasBody, ZuIfT<_, int> = 0>
   auto body(Stream &stream) {
     if constexpr (Chunked) return chunkedStream(stream);
     else return bodyStream(stream, uint64_t(uint32_t(-1)));
   }
-  template <typename Stream, bool _ = HasBody, typename = ZuIfT<_>>
+  template <typename Stream, bool _ = HasBody, ZuIfT<_, int> = 0>
   auto body(Stream &stream, uint64_t remaining) {
     if constexpr (Chunked) return chunkedStream(stream);
     else return bodyStream(stream, remaining);

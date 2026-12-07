@@ -307,6 +307,30 @@ struct ReqBuilder_ : public ZmObject, public Zhttp::ReqBuilder {
   using HdrCatalog = RequestHeaders;
   using ContentLength = ZuStringT<"content-length">;
 
+  unsigned	id = 0;
+  unsigned	requests = 1;
+  unsigned	requestContentLength = 0;
+  HdrString	target;
+  HdrString	output;
+  bool		discardResponse = false;
+  bool		put = false;
+  ZhttpPut::Record putRecord;
+  ZhttpPut::String responseJSON;
+  bool		logResponse = false;
+  unsigned	status = 0;
+  ZiFile	bodyFile;
+  int64_t	contentLength = -1;
+  uint64_t	bodyBytes = 0;
+  unsigned	bodyChunks = 0;
+  bool		bodyFileOpen = false;
+  bool		chunked = false;
+  bool		redirecting = false;
+  bool		framingLogged = false;
+  bool		responseHeadersDone = false;
+  bool		truncateOutput = false;
+  bool		done = false;
+  bool		failed = false;
+
   Zhttp::BodyPolicy::T bodyPolicy() const {
     return put ? Zhttp::BodyPolicy::OptionalFixed : Zhttp::BodyPolicy::None;
   }
@@ -354,30 +378,6 @@ struct ReqBuilder_ : public ZmObject, public Zhttp::ReqBuilder {
 
   uint64_t key() const { return id; }
   uint64_t length() const { return 1; }
-
-  unsigned	id = 0;
-  unsigned	requests = 1;
-  unsigned	requestContentLength = 0;
-  HdrString	target;
-  HdrString	output;
-  bool		discardResponse = false;
-  bool		put = false;
-  ZhttpPut::Record putRecord;
-  ZhttpPut::String responseJSON;
-  bool		logResponse = false;
-  unsigned	status = 0;
-  ZiFile	bodyFile;
-  int64_t	contentLength = -1;
-  uint64_t	bodyBytes = 0;
-  unsigned	bodyChunks = 0;
-  bool		bodyFileOpen = false;
-  bool		chunked = false;
-  bool		redirecting = false;
-  bool		framingLogged = false;
-  bool		responseHeadersDone = false;
-  bool		truncateOutput = false;
-  bool		done = false;
-  bool		failed = false;
 };
 
 bool hotLog(const Options &options)
@@ -520,9 +520,9 @@ void logConnected(const ReqBuilder_ &, const Zhttp::ConnectedInfo &);
 struct ResParser : public Zhttp::Parser {
   using HdrCatalog = ResponseHeaders;
 
-  bool enable1xx() const { return false; }
-
   ReqBuilder_ *req = nullptr;
+
+  bool enable1xx() const { return false; }
 
   void init(const ReqBuilder_ &req_) {
     req = const_cast<ReqBuilder_ *>(&req_);
@@ -865,8 +865,8 @@ int main(int argc, char **argv)
 
   Client app;
   bool appInited = app.init(
-    Zhttp::HubConfig{&mx, "3", policy == Zhttp::ProtoPolicy::ForceH3 ? "2" : "4"}, 1, clientConfig,
-    Zhttp::TCPConfig{},
+    Zhttp::HubConfig{&mx, "3", policy == Zhttp::ProtoPolicy::ForceH3 ? "2" : "4"},
+    1, clientConfig, Zhttp::TCPConfig{},
     Zhttp::H2Config{}.tls([&options](auto &tls) {
       tls.caPath(options.ca);
     }).policy(h2Policy), quic);

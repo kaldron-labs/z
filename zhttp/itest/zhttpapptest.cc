@@ -12,15 +12,13 @@
 
 using namespace ZuTestUtil;
 
-namespace {
-
 using Zhttp::Test::TempDir;
 using Zhttp::Test::loopbackPort;
 using Zhttp::Test::printFile;
 using Zhttp::Test::systemOK;
 using Zhttp::Test::writeLocalhostCert;
 
-bool writeHTTPAppScript(
+static bool writeHTTPAppScript(
   ZuCSpan path, const char *tempPath_, unsigned port, ZuCSpan transport,
   bool ipv6, ZuCSpan certPath = {}, ZuCSpan keyPath = {})
 {
@@ -104,7 +102,8 @@ bool writeHTTPAppScript(
       "kill -0 \"$pid\"\n"
       "test \"$(grep -c 'zhttpd.access' " << tempPath << "/server.err)\" -eq 0\n"
       "python3 -c 'import socket,sys; s=socket.create_connection((\"127.0.0.1\"," <<
-      port << ")); s.sendall(b\"GET /pipeline-a HTTP/1.1\\r\\nhost: localhost\\r\\n\\r\\nGET /pipeline-b HTTP/1.1\\r\\nhost: localhost\\r\\nconnection: close\\r\\n\\r\\n\"); "
+      port << ")); s.sendall(b\"GET /pipeline-a HTTP/1.1\\r\\nhost: localhost\\r\\n\\r\\n"
+      "GET /pipeline-b HTTP/1.1\\r\\nhost: localhost\\r\\nconnection: close\\r\\n\\r\\n\"); "
       "d=b\"\".join(iter(lambda:s.recv(4096),b\"\")); s.close(); "
       "a=d.find(b\"pipeline-a\"); b=d.find(b\"pipeline-b\"); "
       "sys.exit(0 if a>=0 and b>a else 1)'\n";
@@ -179,7 +178,7 @@ bool writeHTTPAppScript(
   return true;
 }
 
-void testAppTransport(ZuCSpan transport, bool ipv6 = false)
+static void testAppTransport(ZuCSpan transport, bool ipv6 = false)
 {
   ZuTestScopeRT(testAppTransport);
 
@@ -209,15 +208,13 @@ void testAppTransport(ZuCSpan transport, bool ipv6 = false)
   }
 }
 
-void testHTTPApp() { testAppTransport("http"); }
-void testHTTPSApp() { testAppTransport("https"); }
-void testH3App() { testAppTransport("h3"); }
-void testPreferApp() { testAppTransport("prefer"); }
-void testHTTPAppIPv6() { testAppTransport("http", true); }
-void testHTTPSAppIPv6() { testAppTransport("https", true); }
-void testH3AppIPv6() { testAppTransport("h3", true); }
-
-} // namespace
+static void testHTTPApp() { testAppTransport("http"); }
+static void testHTTPSApp() { testAppTransport("https"); }
+static void testH3App() { testAppTransport("h3"); }
+static void testPreferApp() { testAppTransport("prefer"); }
+static void testHTTPAppIPv6() { testAppTransport("http", true); }
+static void testHTTPSAppIPv6() { testAppTransport("https", true); }
+static void testH3AppIPv6() { testAppTransport("h3", true); }
 
 int main(int argc, char **argv)
 {

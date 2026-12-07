@@ -15,8 +15,6 @@
 
 using namespace ZuTestUtil;
 
-namespace {
-
 using Bytes = Zhttp::H2::HPackBytes;
 
 struct OwnedField {
@@ -27,7 +25,7 @@ struct OwnedField {
 using Fields =
   ZtArray<OwnedField, ZtArrayHeapID<"Zhttp.HPackTest.Fields">>;
 
-Bytes hex(ZuCSpan value)
+static Bytes hex(ZuCSpan value)
 {
   Bytes out;
   unsigned high = 0;
@@ -51,7 +49,7 @@ Bytes hex(ZuCSpan value)
   return out;
 }
 
-bool decode(
+static bool decode(
   Zhttp::H2::HPackDecoder &decoder,
   ZuSpan<uint8_t> encoded, Fields &fields)
 {
@@ -70,13 +68,13 @@ bool decode(
   return decoder.finish();
 }
 
-bool field(const Fields &fields, unsigned i, ZuBSpan name, ZuBSpan value)
+static bool field(const Fields &fields, unsigned i, ZuBSpan name, ZuBSpan value)
 {
   return i < fields.length() &&
     fields[i].name == name && fields[i].value == value;
 }
 
-void testStaticTable()
+static void testStaticTable()
 {
   ZuTestScope(testStaticTable);
 
@@ -97,7 +95,7 @@ void testStaticTable()
     "out-of-range static indexes fail");
 }
 
-void testRFCRequests()
+static void testRFCRequests()
 {
   ZuTestScope(testRFCRequests);
 
@@ -137,7 +135,7 @@ void testRFCRequests()
   decoder.final();
 }
 
-void testHuffmanRequest()
+static void testHuffmanRequest()
 {
   ZuTestScope(testHuffmanRequest);
 
@@ -162,7 +160,7 @@ void testHuffmanRequest()
   decoder.final();
 }
 
-bool response(const Fields &fields, ZuBSpan status, ZuBSpan date)
+static bool response(const Fields &fields, ZuBSpan status, ZuBSpan date)
 {
   return fields.length() >= 4 &&
     field(fields, 0, ":status", status) &&
@@ -171,7 +169,7 @@ bool response(const Fields &fields, ZuBSpan status, ZuBSpan date)
     field(fields, 3, "location", "https://www.example.com");
 }
 
-void testRFCResponses(bool huffman)
+static void testRFCResponses(bool huffman)
 {
   ZuTestScope(testRFCResponses);
 
@@ -225,7 +223,7 @@ void testRFCResponses(bool huffman)
   decoder.final();
 }
 
-void representationsAndFailures()
+static void representationsAndFailures()
 {
   ZuTestScope(representationsAndFailures);
 
@@ -264,7 +262,7 @@ void representationsAndFailures()
   decoder.final();
 }
 
-void testEncoder()
+static void testEncoder()
 {
   ZuTestScope(testEncoder);
 
@@ -294,7 +292,7 @@ void testEncoder()
   encoder.final();
 }
 
-void testDynamicEncoder()
+static void testDynamicEncoder()
 {
   ZuTestScope(testDynamicEncoder);
 
@@ -375,7 +373,7 @@ void testDynamicEncoder()
     "zero-capacity HPACK did not use non-indexed fallback");
 }
 
-void testTxStorageAndUpdates()
+static void testTxStorageAndUpdates()
 {
   ZuTestScope(testTxStorageAndUpdates);
 
@@ -425,7 +423,7 @@ void testTxStorageAndUpdates()
     "HPACK capacity update remained pending after commit");
 }
 
-void testWarmPlan()
+static void testWarmPlan()
 {
   ZuTestScope(testWarmPlan);
 
@@ -484,7 +482,7 @@ void testWarmPlan()
     "runtime HPACK field mutated the frozen table");
 }
 
-void testWarmPlans()
+static void testWarmPlans()
 {
   ZuTestScope(testWarmPlans);
 
@@ -532,7 +530,7 @@ void testWarmPlans()
     "frozen HPACK lookup did not match the selected response plan");
 }
 
-void testWarmPlanDuplicates()
+static void testWarmPlanDuplicates()
 {
   ZuTestScope(testWarmPlanDuplicates);
 
@@ -557,7 +555,7 @@ void testWarmPlanDuplicates()
     "HPACK seed plan keeps distinct values, deduplicates pairs, and skips sensitive names");
 }
 
-void testSensitiveWarmPlan()
+static void testSensitiveWarmPlan()
 {
   ZuTestScope(testSensitiveWarmPlan);
   Zhttp::HPackSeedCatalog catalog;
@@ -597,8 +595,6 @@ void testSensitiveWarmPlan()
       decoder.table().count() == 1,
     "sensitivity overrides frozen and static value matches without table divergence");
 }
-
-} // namespace
 
 int main(int argc, char **argv)
 {

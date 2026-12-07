@@ -333,6 +333,8 @@ struct CaptureStream {
 };
 
 struct BuildOps : public Zhttp::Builder {
+  bool customTarget = false;
+
   template <typename L>
   void operation(L &&l) {
     if (customTarget)
@@ -356,8 +358,6 @@ struct BuildOps : public Zhttp::Builder {
       l("done");
   }
   template <typename L> void header(L &&) { }
-
-  bool customTarget = false;
 };
 
 struct RequestBuild :
@@ -365,13 +365,14 @@ struct RequestBuild :
     RequestBuild,
     true>,
   public BuildOps {
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+
   void fields(Zhttp::FieldOutput &out) {
     using B = ZuDecay<decltype(*this)>;
     Zhttp::BuilderFields<B> adapter{this, fieldCatalog};
     adapter.fields(out);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
   template <typename Key> void headerOffset(uint64_t, unsigned) { }
   bool streamResponse() const { return false; }
 
@@ -386,13 +387,14 @@ struct ResponseBuild :
     ResponseBuild,
     true>,
   public BuildOps {
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+
   void fields(Zhttp::FieldOutput &out) {
     using B = ZuDecay<decltype(*this)>;
     Zhttp::BuilderFields<B> adapter{this, fieldCatalog};
     adapter.fields(out);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
   template <typename Key> void headerOffset(uint64_t, unsigned) { }
   bool streamResponse() const { return false; }
 
@@ -404,13 +406,14 @@ struct ResponseBuild :
 struct ConnectBuild :
   public Zhttp::Builder,
   public Zhttp::H2::Request<ConnectBuild> {
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+
   void fields(Zhttp::FieldOutput &out) {
     using B = ZuDecay<decltype(*this)>;
     Zhttp::BuilderFields<B> adapter{this, fieldCatalog};
     adapter.fields(out);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
   template <typename Key> void headerOffset(uint64_t, unsigned) { }
   bool streamResponse() const { return false; }
 
@@ -442,10 +445,10 @@ struct AppLink {
 };
 
 struct StreamConsumer {
+  StreamResponse	*owner = nullptr;
+
   template <typename Stream, typename Rx>
   int process(Stream stream, Rx &rx);
-
-  StreamResponse	*owner = nullptr;
 };
 
 struct StreamResponse :
@@ -861,6 +864,9 @@ struct CountedPrint {
 
 struct SensitiveFields : public Zhttp::Builder {
   using HdrCatalog = SensitiveHdrs;
+  mutable unsigned policies = 0;
+  unsigned fixed = 0, named = 0, names = 0, values = 0;
+
   bool neverIndex(ZuBSpan name) const {
     ++policies;
     return name != "x-repeat";
@@ -876,8 +882,6 @@ struct SensitiveFields : public Zhttp::Builder {
     l("x-repeat", CountedPrint{&values, "two"});
   }
   template <typename Key> void headerOffset(uint64_t, unsigned) { }
-  mutable unsigned policies = 0;
-  unsigned fixed = 0, named = 0, names = 0, values = 0;
 };
 
 void testSensitivity()
@@ -903,6 +907,9 @@ void testSensitivity()
 }
 
 struct FinalProvider : public Zhttp::Builder {
+  String name = "x-done", value = "owned";
+  unsigned calls = 0, prints = 0;
+
   void headerBase(uint8_t *) = delete;
   void patch() = delete;
   template <typename Key> void headerOffset(uint64_t, unsigned) = delete;
@@ -910,8 +917,6 @@ struct FinalProvider : public Zhttp::Builder {
     ++calls;
     l(name, CountedPrint{&prints, value});
   }
-  String name = "x-done", value = "owned";
-  unsigned calls = 0, prints = 0;
 };
 
 void testFinalFields()

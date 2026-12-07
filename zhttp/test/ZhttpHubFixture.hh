@@ -331,14 +331,19 @@ struct UpgradeState {
 struct UpgradeReq :
   public Zhttp::Parser,
   public Zhttp::H1::Parser<UpgradeReq, true> {
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+  Zhttp::Method::T	method = -1;
+  bool			path = false;
+  bool			upgrade = false;
+  bool			connection = false;
+
   const Zhttp::CatalogView &catalog() const { return *fieldCatalog; }
   void header(Zhttp::FieldSection::T section, int id,
       ZuBSpan name, ZuSpan<uint8_t> value) {
     int fixed = id < 0 ? -1 : fieldCatalog->valueMatch(id, value);
     Zhttp::parserHeader(*this, section, id, fixed, name, value);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
 
   using Base = Zhttp::H1::Parser<UpgradeReq, true>;
   using State = Zhttp::H1::ParserState;
@@ -357,24 +362,23 @@ struct UpgradeReq :
     if (key == "connection" && value == "Upgrade") connection = true;
   }
   void complete(State::T) { }
-
-  Zhttp::Method::T	method = -1;
-  bool			path = false;
-  bool			upgrade = false;
-  bool			connection = false;
 };
 
 struct UpgradeResp :
   public Zhttp::Parser,
   public Zhttp::H1::Parser<UpgradeResp, false> {
+  const Zhttp::CatalogView *fieldCatalog =
+    &Zhttp::CatalogData<HdrCatalog>::configure();
+  unsigned	statusCode = 0;
+  bool		upgrade = false;
+  bool		connection = false;
+
   const Zhttp::CatalogView &catalog() const { return *fieldCatalog; }
   void header(Zhttp::FieldSection::T section, int id,
       ZuBSpan name, ZuSpan<uint8_t> value) {
     int fixed = id < 0 ? -1 : fieldCatalog->valueMatch(id, value);
     Zhttp::parserHeader(*this, section, id, fixed, name, value);
   }
-  const Zhttp::CatalogView *fieldCatalog =
-    &Zhttp::CatalogData<HdrCatalog>::configure();
 
   using Base = Zhttp::H1::Parser<UpgradeResp, false>;
   using State = Zhttp::H1::ParserState;
@@ -389,10 +393,6 @@ struct UpgradeResp :
     if (key == "connection" && value == "Upgrade") connection = true;
   }
   void complete(State::T) { }
-
-  unsigned	statusCode = 0;
-  bool		upgrade = false;
-  bool		connection = false;
 };
 
 template <typename Profile> struct UpgradeServer;
@@ -735,8 +735,9 @@ void run(
     ZtArray<ZmRef<Link>, ZtArrayHeapID<"Zhttp.Test.HubLinks">>;
   Links links_;
   if (listening) {
+    // The hub lifecycle checks require independently owned client links.
     for (unsigned i = 0; i < state.links; ++i) {
-      ZmRef<Link> link = new Link{&client};
+      ZmRef<Link> link = new Link{&client}; // @z{suppress: allocation_in_loop}
       state.trace.push(LifeEvt::CliConnect);
       link->connect("127.0.0.1", state.port);
       links_.push(ZuMv(link));

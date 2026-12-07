@@ -731,8 +731,8 @@ public:
   template <typename Decode, typename Apply>
   bool parse(ZuBSpan span, Decode decode, Apply apply) {
     unsigned length = span.length();
-    if (bytes.length() != offset) {
-      for (unsigned i = 0; i < length; ++i) bytes.push(span[i]);
+    if (m_bytes.length() != m_offset) {
+      for (unsigned i = 0; i < length; ++i) m_bytes.push(span[i]);
       return drain_(decode, apply);
     }
 
@@ -742,9 +742,9 @@ public:
 	ZuBSpan remaining = span;
 	int n = decode(remaining.offset(o), insn);
       if (n == -2) {
-	for (unsigned i = o; i < length; ++i) bytes.push(span[i]);
-	offset = 0;
-	return bytes.length() <= MaxBuffered;
+	for (unsigned i = o; i < length; ++i) m_bytes.push(span[i]);
+	m_offset = 0;
+	return m_bytes.length() <= MaxBuffered;
       }
       if (n < 0 || !apply(insn)) return false;
       o += unsigned(n);
@@ -753,8 +753,8 @@ public:
   }
 
   void reset() {
-    bytes.length(0);
-    offset = 0;
+    m_bytes.length(0);
+    m_offset = 0;
   }
 
 private:
@@ -762,25 +762,25 @@ private:
   bool drain_(Decode decode, Apply apply) {
     for (;;) {
       QPackDecodedInsn insn;
-      int n = decode(bytes.cspan().offset(offset), insn);
+      int n = decode(m_bytes.cspan().offset(m_offset), insn);
       if (n == -2) {
-	if (offset > 4096 && offset > (bytes.length()>>1)) {
-	  bytes.splice(0, offset);
-	  offset = 0;
+	if (m_offset > 4096 && m_offset > (m_bytes.length()>>1)) {
+	  m_bytes.splice(0, m_offset);
+	  m_offset = 0;
 	}
-	return bytes.length() - offset <= MaxBuffered;
+	return m_bytes.length() - m_offset <= MaxBuffered;
       }
       if (n < 0 || !apply(insn)) return false;
-      offset += unsigned(n);
-      if (offset == bytes.length()) {
+      m_offset += unsigned(n);
+      if (m_offset == m_bytes.length()) {
 	reset();
 	return true;
       }
     }
   }
 
-  HdrBytes	bytes;
-  unsigned	offset = 0;
+  HdrBytes	m_bytes;
+  unsigned	m_offset = 0;
   enum { MaxBuffered = 1<<16 };
 };
 

@@ -16,21 +16,19 @@
 
 using namespace ZuTestUtil;
 
-namespace {
-
 using Zhttp::Test::TempDir;
 using Zhttp::Test::loopbackPort;
 using Zhttp::Test::printFile;
 using Zhttp::Test::systemOK;
 
-bool writeFile(ZuCSpan path, ZuCSpan body)
+static bool writeFile(ZuCSpan path, ZuCSpan body)
 {
   ZiFile f;
   if (f.open(path, ZiFile::Write, 0666) != Zi::OK) return false;
   return f.write(body.data(), body.length()) == Zi::OK;
 }
 
-bool writeCompatScript(
+static bool writeCompatScript(
   ZuCSpan path, const char *tempPath_, unsigned zport, unsigned dport)
 {
   ZuCSpan tempPath{tempPath_};
@@ -97,7 +95,7 @@ bool writeCompatScript(
   return true;
 }
 
-void testDarkhttpdCompat()
+static void testDarkhttpdCompat()
 {
   ZuTestScopeRT(testDarkhttpdCompat);
 
@@ -131,8 +129,6 @@ void testDarkhttpdCompat()
     ZuCheckRT(true, log_("darkhttpd compatibility matched"));
   }
 }
-
-} // namespace
 
 int main(int argc, char **argv)
 {

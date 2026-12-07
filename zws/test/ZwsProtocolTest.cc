@@ -34,6 +34,14 @@ struct WireTx : public ZiTxStream<WireTx> {
   using Base = ZiTxStream<WireTx>;
   using Bufs = ZtArray<ZmRef<ZiIOBuf>, ZtArrayHeapID<"ZwsTest.Wire">>;
 
+  ZtArray<ZmRef<ZiIOBuf>, ZtArrayHeapID<"ZwsTest.Parts">> parts;
+  Bufs					bufs;
+  ZtArray<uint8_t, ZtArrayHeapID<"ZwsTest.Final">> finals;
+  unsigned				flushCalls = 0;
+  unsigned sends = 0;
+  bool admitOK = true;
+  bool sendOK = true;
+
   WireTx(
       unsigned size = 256, unsigned headRoom = 0,
       unsigned tailRoom = 0) :
@@ -61,14 +69,6 @@ struct WireTx : public ZiTxStream<WireTx> {
     ++flushCalls;
     return Base::flush();
   }
-
-  ZtArray<ZmRef<ZiIOBuf>, ZtArrayHeapID<"ZwsTest.Parts">> parts;
-  Bufs					bufs;
-  ZtArray<uint8_t, ZtArrayHeapID<"ZwsTest.Final">> finals;
-  unsigned				flushCalls = 0;
-  unsigned sends = 0;
-  bool admitOK = true;
-  bool sendOK = true;
 };
 
 struct FakeMx {
@@ -77,6 +77,9 @@ struct FakeMx {
     void	*timer = nullptr;
     Fn		fn;
   };
+
+  ZuArray<Entry, 4>	entries;
+  unsigned		adds = 0;
 
   FakeMx() { entries.length(4); }
 
@@ -127,26 +130,21 @@ struct FakeMx {
       }
     return false;
   }
-
-  ZuArray<Entry, 4>	entries;
-  unsigned		adds = 0;
 };
 
 struct FakeHub {
+  FakeMx mx_;
+
   FakeMx *mx() { return &mx_; }
   unsigned rxThread() const { return 0; }
   template <typename L>
   void rxRun(L &&l) { ZuFwd<L>(l)(); }
-
-  FakeMx mx_;
 };
 
 const Zhttp::ChannelOps &channelOps();
 
 struct Link {
-  Link() : m_channel{channelOps()} { m_channel.ctx = this; }
-  Zhttp::Channel &channel() { return m_channel; }
-  Zhttp::Channel m_channel;
+  Zhttp::Channel channel_;
   bool local = true;
   bool peer = true;
   bool ended = false;
@@ -156,6 +154,9 @@ struct Link {
   unsigned resetCalls = 0;
   WireTx tx;
   FakeHub hub;
+
+  Link() : channel_{channelOps()} { channel_.ctx = this; }
+  Zhttp::Channel &channel() { return channel_; }
 
   FakeHub *app() { return &hub; }
   bool streamLocalCap() const { return local; }
@@ -255,6 +256,24 @@ struct App :
   using Opcodes =
     ZtArray<Zws::Opcode::T, ZtArrayHeapID<"ZwsTest.Opcodes">>;
 
+  Link			&link;
+  Messages		messages;
+  Opcodes		opcodes;
+  Bytes			current;
+  Bytes			pongPayload;
+  Bytes			closeReason;
+  uint16_t		closeCode = 0;
+  const uint8_t		*inputData = nullptr;
+  const uint8_t		*wireData = nullptr;
+  unsigned		errors = 0;
+  unsigned		calls = 0;
+  unsigned		starts = 0;
+  unsigned		inputs = 0;
+  unsigned		finals = 0;
+  unsigned		recordLength = 0;
+  bool			reject = false;
+  OuterRx		rx;
+
   App(Link &link, Random &random, Zws::Config config = {}) :
     Base{link, random, config}, link{link} { }
 
@@ -321,24 +340,6 @@ struct App :
   void streamError() {
     Base::streamError(link.channel());
   }
-
-  Link			&link;
-  Messages		messages;
-  Opcodes		opcodes;
-  Bytes			current;
-  Bytes			pongPayload;
-  Bytes			closeReason;
-  uint16_t		closeCode = 0;
-  const uint8_t		*inputData = nullptr;
-  const uint8_t		*wireData = nullptr;
-  unsigned		errors = 0;
-  unsigned		calls = 0;
-  unsigned		starts = 0;
-  unsigned		inputs = 0;
-  unsigned		finals = 0;
-  unsigned		recordLength = 0;
-  bool			reject = false;
-  OuterRx		rx;
 };
 
 void uri()
@@ -769,6 +770,8 @@ void header()
 }
 
 struct CounterRandom {
+  uint32_t next = 0;
+
   bool random(uint8_t *data) {
     uint32_t value = ++next;
     data[0] = uint8_t(value>>24);
@@ -777,7 +780,6 @@ struct CounterRandom {
     data[3] = uint8_t(value);
     return true;
   }
-  uint32_t next = 0;
 };
 
 void tx()
@@ -1546,7 +1548,8 @@ void txMixedOwnedCase()
     ZuCheckRT(parser.process(wire, frame_, failure) == Zws::HeaderParser::Result::Complete);
     ZuCheckRT(frame_.length <= wire.length(), log_("mixed range frame exceeds available bytes"));
     if (frame_.length > wire.length()) break;
-    ZuCheckRT(!ended && frame_.opcode == (frames ? Zws::Opcode::Continuation : Zws::Opcode::Binary));
+    ZuCheckRT(!ended && frame_.opcode ==
+      (frames ? Zws::Opcode::Continuation : Zws::Opcode::Binary));
     auto payload = bytes.span().offset(unsigned(wire.data() - bytes.data()))
       .trunc(unsigned(frame_.length));
     if constexpr (Masked) Zws::mask(payload, frame_.key);
@@ -1698,10 +1701,18 @@ void txOwnedTCP()
       .trunc(unsigned(frame_.length));
     Zws::mask(payload, frame_.key);
     switch (index) {
-      case 0: ZuCheckRT(frame_.final && frame_.opcode == Zws::Opcode::Binary && payload == "first"); break;
-      case 1: ZuCheckRT(frame_.final && frame_.opcode == Zws::Opcode::Binary && payload == "later"); break;
-      case 2: ZuCheckRT(frame_.final && frame_.opcode == Zws::Opcode::Binary && payload == replay); break;
-      case 3: ZuCheckRT(frame_.final && frame_.opcode == Zws::Opcode::Binary && payload == "borrowed"); break;
+      case 0:
+	ZuCheckRT(frame_.final && frame_.opcode == Zws::Opcode::Binary && payload == "first");
+	break;
+      case 1:
+	ZuCheckRT(frame_.final && frame_.opcode == Zws::Opcode::Binary && payload == "later");
+	break;
+      case 2:
+	ZuCheckRT(frame_.final && frame_.opcode == Zws::Opcode::Binary && payload == replay);
+	break;
+      case 3:
+	ZuCheckRT(frame_.final && frame_.opcode == Zws::Opcode::Binary && payload == "borrowed");
+	break;
       default: ZuCheckRT(false); break;
     }
     wire.offset(unsigned(frame_.length)); ++index;

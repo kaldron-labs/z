@@ -139,6 +139,12 @@ struct ResponseBuilder :
   using Base::body;
   using Zhttp::Builder::header;
 
+  ZuCSpan			content;
+  Zhttp::H3::QPackTxTable	*qpackTx_ = nullptr;
+  void				*qpackEncoder_ = nullptr;
+  bool				(*qpackEncoderWrite_)(void *, ZuBSpan) = nullptr;
+  uint64_t			streamID_ = 0;
+
   void fields(Zhttp::FieldOutput &output) {
     Zhttp::BuilderFields<ResponseBuilder> fields{this,
       &Zhttp::CatalogData<HdrCatalog>::configure()};
@@ -166,12 +172,6 @@ struct ResponseBuilder :
     else
       l("");
   }
-
-  ZuCSpan			content;
-  Zhttp::H3::QPackTxTable	*qpackTx_ = nullptr;
-  void				*qpackEncoder_ = nullptr;
-  bool				(*qpackEncoderWrite_)(void *, ZuBSpan) = nullptr;
-  uint64_t			streamID_ = 0;
 };
 
 using H1ResponseBuilder = ResponseBuilder<H1ResponseBuilder_>;
@@ -256,6 +256,13 @@ struct RequestParser :
   using Base = RequestParserBase<RequestParser<H3>, H3>;
   using State = Base::State;
   using HdrCatalog = RequestHeaders;
+
+  RequestSeen			seen;
+  Zhttp::H3::QPackRxTable	*qpackRx_ = nullptr;
+  void				*qpackDecoder_ = nullptr;
+  bool				(*qpackDecoderWrite_)(void *, ZuBSpan) = nullptr;
+  uint64_t			streamID_ = 0;
+
   const Zhttp::CatalogView &catalog() const {
     return Zhttp::CatalogData<HdrCatalog>::configure();
   }
@@ -293,12 +300,6 @@ struct RequestParser :
       if (state == State::Cancelled) seen.errors = 1;
     }
   }
-
-  RequestSeen			seen;
-  Zhttp::H3::QPackRxTable	*qpackRx_ = nullptr;
-  void				*qpackDecoder_ = nullptr;
-  bool				(*qpackDecoderWrite_)(void *, ZuBSpan) = nullptr;
-  uint64_t			streamID_ = 0;
 };
 
 struct ResponseSeen {
@@ -330,6 +331,13 @@ struct ResponseParser :
   using Base = ResponseParserBase<ResponseParser<H3>, H3>;
   using State = Base::State;
   using HdrCatalog = ResponseHeaders;
+
+  ResponseSeen			seen;
+  Zhttp::H3::QPackRxTable	*qpackRx_ = nullptr;
+  void				*qpackDecoder_ = nullptr;
+  bool				(*qpackDecoderWrite_)(void *, ZuBSpan) = nullptr;
+  uint64_t			streamID_ = 0;
+
   const Zhttp::CatalogView &catalog() const {
     return Zhttp::CatalogData<HdrCatalog>::configure();
   }
@@ -362,12 +370,6 @@ struct ResponseParser :
       if (state == State::Cancelled) seen.errors = 1;
     }
   }
-
-  ResponseSeen			seen;
-  Zhttp::H3::QPackRxTable	*qpackRx_ = nullptr;
-  void				*qpackDecoder_ = nullptr;
-  bool				(*qpackDecoderWrite_)(void *, ZuBSpan) = nullptr;
-  uint64_t			streamID_ = 0;
 };
 
 template <typename Impl>
@@ -392,6 +394,12 @@ struct RequestBuilder :
   using Base = Builder_<RequestBuilder<Builder_>>;
   using HdrCatalog = Zhttp::DefltHdrCatalog;
 
+  ZuCSpan			content;
+  Zhttp::H3::QPackTxTable	*qpackTx_ = nullptr;
+  void				*qpackEncoder_ = nullptr;
+  bool				(*qpackEncoderWrite_)(void *, ZuBSpan) = nullptr;
+  uint64_t			streamID_ = 0;
+
   RequestBuilder(ZuCSpan body_) : content{body_} { }
 
   template <typename L> void operation(L &&l) const {
@@ -406,12 +414,6 @@ struct RequestBuilder :
     return qpackEncoderWrite_ && qpackEncoderWrite_(qpackEncoder_, span);
   }
   uint64_t streamID() const { return streamID_; }
-
-  ZuCSpan			content;
-  Zhttp::H3::QPackTxTable	*qpackTx_ = nullptr;
-  void				*qpackEncoder_ = nullptr;
-  bool				(*qpackEncoderWrite_)(void *, ZuBSpan) = nullptr;
-  uint64_t			streamID_ = 0;
 };
 
 using H1RequestBuilder = RequestBuilder<RequestBuilder_>;
@@ -477,6 +479,8 @@ struct H1ServerLinkOps {
 struct TCPServer : public Ztcp::Server<TCPServer> {
   struct Link;
 
+  ServerTest	*state = nullptr;
+
   TCPServer(ServerTest *state_) : state{state_} { }
 
   ZiConnection *accepted(const ZiCxnInfo &ci);
@@ -487,14 +491,15 @@ struct TCPServer : public Ztcp::Server<TCPServer> {
     state->listening.post();
   }
   void listenFailed(bool) { state->errors = 1; state->done.post(); }
-
-  ServerTest	*state = nullptr;
 };
 
 struct TCPServer::Link :
   public Ztcp::SrvLink<TCPServer, TCPServer::Link>,
   public H1ServerLinkOps<TCPServer::Link> {
   using Base = Ztcp::SrvLink<TCPServer, TCPServer::Link>;
+
+  RequestParser<false>	parser;
+
   using Base::Base;
 
   Link(TCPServer *app) : Base{app} { }
@@ -514,8 +519,6 @@ struct TCPServer::Link :
     }
     return 0;
   }
-
-  RequestParser<false>	parser;
 };
 
 ZiConnection *TCPServer::accepted(const ZiCxnInfo &ci)
@@ -528,6 +531,8 @@ struct TLSServer : public Ztls::Server<TLSServer> {
   using TxBufAlloc = Ztls::TxBufAlloc<Ztls_::TxRecordCapacity, 4<<20>;
   struct Link;
 
+  ServerTest	*state = nullptr;
+
   TLSServer(ServerTest *state_) : state{state_} { }
 
   ZiConnection *accepted(const ZiCxnInfo &ci);
@@ -538,8 +543,6 @@ struct TLSServer : public Ztls::Server<TLSServer> {
     state->listening.post();
   }
   void listenFailed(bool) { state->errors = 1; state->done.post(); }
-
-  ServerTest	*state = nullptr;
 };
 
 struct TLSServer::Link :
@@ -548,6 +551,9 @@ struct TLSServer::Link :
   public H1ServerLinkOps<TLSServer::Link> {
   using Base = Ztls::SrvLink<TLSServer, TLSServer::Link,
     Ztls::RxBufAlloc<>>;
+
+  RequestParser<false>	parser;
+
   using Base::Base;
 
   Link(TLSServer *app) : Base{app} { }
@@ -567,8 +573,6 @@ struct TLSServer::Link :
     }
     return 0;
   }
-
-  RequestParser<false>	parser;
 };
 
 ZiConnection *TLSServer::accepted(const ZiCxnInfo &ci)
@@ -582,6 +586,9 @@ struct H3Server : public Zquic::Server<H3Server, H3ServerLink> {
   using Link = H3ServerLink;
   using Stream = H3ServerStream;
 
+  ServerTest	*state = nullptr;
+  ZmRef<Link>	link_;
+
   H3Server(ServerTest *state_) : state{state_} { }
 
   ZmRef<Link> accepted(const Zquic::InitialInfo &);
@@ -593,9 +600,6 @@ struct H3Server : public Zquic::Server<H3Server, H3ServerLink> {
     state->listening.post();
   }
   void listenFailed(bool) { state->errors = 1; state->done.post(); }
-
-  ServerTest	*state = nullptr;
-  ZmRef<Link>	link_;
 };
 
 struct H3ServerStream :
@@ -603,6 +607,9 @@ struct H3ServerStream :
   public Zhttp::H3::CxnParser<H3ServerStream> {
   using Base = Zquic::SrvStream<H3ServerLink, H3ServerStream>;
   using CxnParser = Zhttp::H3::CxnParser<H3ServerStream>;
+
+  RequestParser<true>	parser;
+
   using Base::Base;
 
   int process(Zquic::RxStream &);
@@ -615,14 +622,20 @@ struct H3ServerStream :
   Zhttp::H3::QPackRxTable *qpackRx();
   bool qpackTxInsn(Zhttp::H3::QPackInsn::T, uint64_t);
   bool qpackTxMaxCapacity(uint64_t);
-
-  RequestParser<true>	parser;
 };
 
 struct H3ServerLink :
   public Zquic::SrvLink<H3Server, H3ServerLink, H3ServerStream> {
   using Base = Zquic::SrvLink<H3Server, H3ServerLink, H3ServerStream>;
   using H3Cxn = Zhttp::H3::Cxn<H3ServerLink, ZmRef<Stream>>;
+
+  // Rx thread exclusive
+  alignas(Zm::CacheLineSize)
+  H3Cxn				h3;
+
+  // Tx thread exclusive
+  alignas(Zm::CacheLineSize)
+  Zhttp::H3::QPackTxTable	h3Tx;
 
   H3ServerLink(H3Server *app) : Base{app} { }
   void connected(Zquic::Connected info) {
@@ -646,14 +659,6 @@ struct H3ServerLink :
   void streamed(ZmRef<Stream>) { }
 
   Zhttp::H3::QPackTxTable *qpackTx() { return &h3Tx; }
-
-  // Rx thread exclusive
-  alignas(Zm::CacheLineSize)
-  H3Cxn				h3;
-
-  // Tx thread exclusive
-  alignas(Zm::CacheLineSize)
-  Zhttp::H3::QPackTxTable	h3Tx;
 };
 
 ZmRef<H3Server::Link> H3Server::accepted(const Zquic::InitialInfo &)
@@ -785,6 +790,8 @@ int processResponse(App *app, Parser &parser, Stream &stream)
 
 template <typename App, typename Base>
 struct H1ClientLinkOps : public Base {
+  ResponseParser<false>	parser;
+
   using Base::Base;
 
   H1ClientLinkOps(App *app) : Base{app} { }
@@ -814,8 +821,6 @@ struct H1ClientLinkOps : public Base {
   int process(Rx &rx) {
     return processResponse<false>(this->app(), parser, rx);
   }
-
-  ResponseParser<false>	parser;
 };
 
 struct TCPClient : public Ztcp::Client<TCPClient> {
@@ -825,9 +830,11 @@ struct TCPClient : public Ztcp::Client<TCPClient> {
       H1ClientLinkOps<TCPClient, Ztcp::CliLink<TCPClient, Link>>;
     using Base::Base;
   };
+
+  ClientState *state = nullptr;
+
   TCPClient(ClientState *state_) : state{state_} { }
   unsigned reconnFreq() const { return 0; }
-  ClientState *state = nullptr;
 };
 
 struct TLSClient : public Ztls::Client<TLSClient> {
@@ -840,22 +847,24 @@ struct TLSClient : public Ztls::Client<TLSClient> {
       Ztls::CliLink<TLSClient, Link, Ztls::RxBufAlloc<>>>;
     using Base::Base;
   };
+
+  ClientState *state = nullptr;
+
   TLSClient(ClientState *state_) : state{state_} { }
   unsigned reconnFreq() const { return 0; }
-  ClientState *state = nullptr;
 };
 
 struct H3Client : public Zquic::Client<H3Client> {
   struct Link;
   struct Stream;
 
+  ClientState	*state = nullptr;
+  int64_t	responseStreamID = -1;
+
   H3Client(ClientState *state_) : state{state_} { }
   unsigned reconnFreq() const { return 0; }
   uint64_t maxStreamsDuplex() const { return 8; }
   uint64_t maxStreamsSimplex() const { return 8; }
-
-  ClientState	*state = nullptr;
-  int64_t	responseStreamID = -1;
 };
 
 struct H3Client::Stream :
@@ -863,6 +872,9 @@ struct H3Client::Stream :
   public Zhttp::H3::CxnParser<H3Client::Stream> {
   using Base = Zquic::CliStream<H3Client::Link, H3Client::Stream>;
   using CxnParser = Zhttp::H3::CxnParser<H3Client::Stream>;
+
+  ResponseParser<true>	parser;
+
   using Base::Base;
 
   int process(Zquic::RxStream &);
@@ -874,14 +886,21 @@ struct H3Client::Stream :
   Zhttp::H3::QPackRxTable *qpackRx();
   bool qpackTxInsn(Zhttp::H3::QPackInsn::T, uint64_t);
   bool qpackTxMaxCapacity(uint64_t);
-
-  ResponseParser<true>	parser;
 };
 
 struct H3Client::Link :
   public Zquic::CliLink<H3Client, H3Client::Link, H3Client::Stream> {
   using Base = Zquic::CliLink<H3Client, H3Client::Link, H3Client::Stream>;
   using H3Cxn = Zhttp::H3::Cxn<Link, ZmRef<Stream>>;
+
+  // Rx thread exclusive
+  alignas(Zm::CacheLineSize)
+  ZmRef<Stream>			request;
+  H3Cxn				h3;
+
+  // Tx thread exclusive
+  alignas(Zm::CacheLineSize)
+  Zhttp::H3::QPackTxTable	h3Tx;
 
   Link(H3Client *app) : Base{app} { }
 
@@ -931,15 +950,6 @@ struct H3Client::Link :
   void streamed(ZmRef<Stream>) { }
 
   Zhttp::H3::QPackTxTable *qpackTx() { return &h3Tx; }
-
-  // Rx thread exclusive
-  alignas(Zm::CacheLineSize)
-  ZmRef<Stream>			request;
-  H3Cxn				h3;
-
-  // Tx thread exclusive
-  alignas(Zm::CacheLineSize)
-  Zhttp::H3::QPackTxTable	h3Tx;
 };
 
 int H3Client::Stream::process(Zquic::RxStream &rx)

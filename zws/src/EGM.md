@@ -10,7 +10,7 @@ WebSocket codecs, HTTP/1 upgrade and HTTP/2–3 Extended CONNECT adapters, profi
 - [ZwsH1.hh](./ZwsH1.hh) and [ZwsExtended.hh](./ZwsExtended.hh) provide HTTP/1 GET/101 and Extended CONNECT/200 builders/parsers; rejection responses use 400. [ZwsHub.hh](./ZwsHub.hh), `Binding`, `Client`, and `Server`, select transport profiles and bind codecs to retained HTTP channels.
 - [ZwsTx.hh](./ZwsTx.hh), `TxLayer`, supports streamed values, owned buffers, flush and failure. [ZwsURI.hh](./ZwsURI.hh), `URI`, parses and formats scheme/host/port/target. [ZwsHandshake.hh](./ZwsHandshake.hh) exposes nonce, accept and token/subprotocol helpers.
 - [zws.cc](./zws.cc), `Options`: `zws URI` accepts CA, message, protocol, message-count, timeout, handshake/close/ping/pong settings, required-pong and verbose flags. Defaults send text `ping` once, wait for one received message, and time out after 15 seconds. `--messages` changes receive completion, not transmission count.
-- [zwsd.cc](./zwsd.cc), `Options`: echo server accepts address/port, certificate/key, target, protocol, limits and timing flags; defaults bind `0.0.0.0:9001` with target `/`. These programs select HTTP/1 TCP or TLS. [Makefile.am](./Makefile.am) installs both and exports `libZws.la`.
+- [zwsd.cc](./zwsd.cc), `Options`: echo server accepts address/port, certificate/key, target, protocol, limits and timing flags; defaults bind `0.0.0.0:9001` with target `/`. These programs select HTTP/1 TCP or TLS. [CMakeLists.txt](./CMakeLists.txt) installs both and defines `libZws`.
 
 ## Invariants
 

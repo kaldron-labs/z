@@ -8,7 +8,7 @@ Single-process WebSocket round-trip benchmark with warmup, latency samples and p
 
 - [zwsbench.cc](./zwsbench.cc), `Options`: `zwsbench` accepts `--count`/`-n` (10000), `--size`/`-s` (32), `--warmup`/`-w` (1000), `--binary`, `--control`, `--tls`, `--tx-owner`, and help.
 - `report` prints transport, Tx path, message kind/size, samples, mean/p50/p90/p99/max latency, heap/cache deltas and received bytes. [zwsbench.cc](./zwsbench.cc)
-- [Makefile.am](./Makefile.am), `noinst_PROGRAMS`: builds the non-installed `zwsbench`, linked with protocol/framework libraries and `libZiTest` helpers.
+- `zwsbench` links against the WebSocket and framework libraries and uses [HTTP test fixtures](../../zhttp/test/ZhttpTestUtil.hh).
 
 ## Invariants
 
@@ -24,4 +24,4 @@ Single-process WebSocket round-trip benchmark with warmup, latency samples and p
 
 ## Verification
 
-From a configured repository root, run `make -j8 && make -C zws/test test`. The benchmark is built by the default build but was not executed for this documentation change.
+From a configured repository root, run `make -j8 && make -C zws/test test`.

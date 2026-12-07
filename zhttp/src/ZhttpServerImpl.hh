@@ -261,7 +261,8 @@ template <typename App, typename AppLink> class ServerHub;
 template <typename App, typename AppLink> class SrvLink;
 
 template <typename App, typename AppLink>
-class ServerHub : public Transport_::Traits<Zhttp::TLS>::template Server<ServerHub<App, AppLink>> {
+class ServerHub :
+  public Transport_::Traits<Zhttp::TLS>::template Server<ServerHub<App, AppLink>> {
 public:
   using Base = Transport_::Traits<Zhttp::TLS>::template Server<ServerHub>;
   using Link = SrvLink<App, AppLink>;
@@ -1327,6 +1328,20 @@ struct ServerStream :
   using Base = Zquic::SrvStream<Link, ServerStream>;
   using H3Cxn = H3::Cxn<Link, ZmRef<ServerStream>>;
   using CxnStream = H3::CxnStream<ServerStream, H3Cxn>;
+  using FinalCmdRef = RecordRef<Native_::FinalCmd>;
+
+  ZmRef<AppLink>	appLink;
+  uint32_t		slot = QueueSlot::Invalid;
+  bool			localEnd = false;
+  bool			remoteEnd = false;
+  bool			closing = false;
+
+  // Tx thread exclusive
+  FinalCmdRef		final;
+  bool			finalQueued = false;
+  bool			finalPosted = false;
+  bool			stopOnAck = false;
+
   using Base::Base;
 
   int process(Zquic::RxStream &rx) {
@@ -1404,22 +1419,6 @@ struct ServerStream :
 	command->emit(command->ctx);
     });
   }
-
-
-public:
-
-  ZmRef<AppLink>	appLink;
-  uint32_t		slot = QueueSlot::Invalid;
-  bool		localEnd = false;
-  bool		remoteEnd = false;
-  bool		closing = false;
-
-  // Tx thread exclusive
-  RecordRef<Native_::FinalCmd> final;
-  bool finalQueued = false;
-  bool finalPosted = false;
-  bool stopOnAck = false;
-
 };
 
 template <typename App, typename AppLink>
@@ -1434,6 +1433,23 @@ struct SrvLink :
   using H3Cxn = H3::Cxn<SrvLink, StreamRef>;
   using Streams =
     ZtArray<StreamRef, ZtArrayHeapID<"Zhttp.H3.ServerStreams">>;
+
+  // Stable for the native connection lifetime
+  ZiIP			remoteIP;
+  uint16_t		remotePort = 0;
+
+  // Rx thread exclusive
+  alignas(Zm::CacheLineSize)
+  H3Cxn			h3;
+  Streams		activeStreams;
+  bool			notified = false;
+
+  // Tx thread exclusive
+  alignas(Zm::CacheLineSize)
+  H3::QPackTxTable	h3Tx;
+  bool			h3PeerCapTx = false;
+  QPackSeedState::T	h3SeedStateTx = QPackSeedState::Unseeded;
+
   using Base::Base;
 
   unsigned txQueueMax() const {
@@ -1624,23 +1640,6 @@ private:
     activeStreams.length(last);
     stream->slot = QueueSlot::Invalid;
   }
-
-public:
-  // Stable for the native connection lifetime
-  ZiIP			remoteIP;
-  uint16_t		remotePort = 0;
-
-  // Rx thread exclusive
-  alignas(Zm::CacheLineSize)
-  H3Cxn		h3;
-  Streams		activeStreams;
-  bool			notified = false;
-
-  // Tx thread exclusive
-  alignas(Zm::CacheLineSize)
-  H3::QPackTxTable	h3Tx;
-  bool			h3PeerCapTx = false;
-  QPackSeedState::T	h3SeedStateTx = QPackSeedState::Unseeded;
 };
 
 } // namespace H3_
@@ -1932,7 +1931,7 @@ private:
   using ProfileLink = ZuIf<ZuIsSame<Profile, H1TLS>{}, TLSH1Link,
     ZuIf<ZuIsSame<Profile, H2TLS>{}, TLSH2Link, Link<Profile>>>;
 
-  template <typename Profile, typename Link_ = ProfileLink<Profile>> struct Session;
+  template <typename Profile, typename Link_ = ProfileLink<Profile>> class Session;
   template <typename Protocol> struct Hub;
   template <typename Profile, typename Link_ = ProfileLink<Profile>> struct Parser;
   template <typename Profile, typename Link_> struct Responses;
@@ -2076,7 +2075,7 @@ private:
     uint64_t contentLength() const { return produced; }
     Builder &appBuilder() { return *builder; }
     template <typename Emit>
-    void emitBody(Emit &&emit) {
+    void emitBody(Emit &&emit /* @z{nr} */) {
       Native_::BorrowedEmit<ZuDeref<Emit>> control{emit};
       builder->body(BodyEmitter{&control.record});
     }
@@ -2822,9 +2821,10 @@ private:
   };
 
   template <typename Profile, typename Link_>
-  struct Session :
+  class Session :
     public ServerSession<
       Session<Profile, Link_>, Parser<Profile, Link_>, MessageTraits<Profile>> {
+  public:
     using Message = MessageTraits<Profile>;
     using Parser_ = Parser<Profile, Link_>;
     using Base = ServerSession<Session, Parser_, Message>;
@@ -2837,7 +2837,7 @@ private:
 
     template <typename LinkT, typename Rx>
     ZuInline int process(LinkT &link, Rx &rx) {
-      if (terminal) return 0;
+      if (m_terminal) return 0;
       if (this->complete) return 1;
       auto server = link.app()->server;
       if (!parser.active) {
@@ -2873,7 +2873,7 @@ private:
 	}));
       parser_.notify(false);
       finish_();
-      terminal = true;
+      m_terminal = true;
       return -1;
     }
 
@@ -2890,8 +2890,8 @@ private:
       parser.finish();
     }
 
-    bool terminal = false;
-    uint64_t m_requestSequence = 0;
+    uint64_t	m_requestSequence = 0;
+    bool	m_terminal = false;
   };
 
   template <typename Profile>

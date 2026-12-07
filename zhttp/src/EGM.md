@@ -9,7 +9,7 @@ Typed HTTP clients and servers across HTTP/1 over TCP/TLS, HTTP/2 over TLS, and 
 - [Zhttp.hh](./Zhttp.hh), [ZhttpCore.hh](./ZhttpCore.hh), [ZhttpClient.hh](./ZhttpClient.hh), and [ZhttpServer.hh](./ZhttpServer.hh): Parser/Builder, Writer/Channel, request pools/results, server routes and response binding.
 - [ZhttpProfiles.hh](./ZhttpProfiles.hh), [ZhttpConfig.hh](./ZhttpConfig.hh), and [ZhttpTransport.hh](./ZhttpTransport.hh): compile-time profile selection, explicit configuration overlays and native hub factories.
 - [ZhttpDiscovery.hh](./ZhttpDiscovery.hh), [ZhttpURL.hh](./ZhttpURL.hh), and [ZhttpSSE.hh](./ZhttpSSE.hh): owning discovery endpoints, borrowed/owning URL forms, Alt-Svc cache, SSE decoder/formatter.
-- [Makefile.am](./Makefile.am) builds libZhttp and installs the facade/core/config/profile/transport/discovery/SSE headers. Protocol, native, codec and implementation headers are internal.
+- [CMakeLists.txt](./CMakeLists.txt) builds libZhttp and installs the facade/core/config/profile/transport/discovery/SSE headers. Protocol, native, codec and implementation headers are internal.
 
 ## Invariants
 
@@ -33,4 +33,4 @@ Typed HTTP clients and servers across HTTP/1 over TCP/TLS, HTTP/2 over TLS, and 
 
 ## Verification
 
-From a configured repository root, run `make -j8 && make -C zhttp test`. [The module target](../Makefile.am) runs unit, integration and interoperability targets. Commands were not run for this documentation change.
+From a configured repository root, run `make -j8 && make -C zhttp test` for unit tests. Run `make -C zhttp itest` to include enabled integration and interoperability suites. [Testing Z](../../docs/testing.md)
