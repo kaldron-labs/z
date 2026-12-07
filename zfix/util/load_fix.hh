@@ -93,13 +93,13 @@ template <typename O, typename Fn> decltype(auto) mapping(const O &o, Fn &&fn) {
   if constexpr (ZuIsSame<O, Cancel>{}) return fn(ZuFacet::FIX{});
   else if constexpr (ZuIsSame<O, Replace>{}) return mapping(o.order, ZuFwd<Fn>(fn));
   else {
-    auto select = [&o, &fn]<typename Facet>(Facet) -> decltype(auto) {
+    auto select = [&fn]<typename Facet>(Facet, const O &msg) -> decltype(auto) {
       if constexpr (ZuIsSame<O, Report>{})
-	if (!o.original) return fn(NoOrig<Facet>{});
+	if (!msg.original) return fn(NoOrig<Facet>{});
       return fn(Facet{});
     };
-    if (o.text.length()) return select(ZuFacet::LoadText{});
-    return select(ZuFacet::LoadScalar{});
+    if (o.text.length()) return select(ZuFacet::LoadText{}, o);
+    return select(ZuFacet::LoadScalar{}, o);
   }
 }
 using Ack = Zfix::MT<Report, "8", ZuFacet::FIX, Zfix::Discrim<150, "0">>;
