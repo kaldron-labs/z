@@ -42,7 +42,7 @@ void Store::dbCf(const ZfCf::AnyNode *cf, ZdbCf &dbCf)
   StoreCf config;
   ZfCf::handler<StoreCf>(cf).update(config);
 
-  static ZtArray<ZuCSpan> tables{
+  constexpr const char *tables[]{
     "zdf.series_fixed",
     "zdf.series_float",
     "zdf.blk_fixed",
@@ -52,11 +52,8 @@ void Store::dbCf(const ZfCf::AnyNode *cf, ZdbCf &dbCf)
 
   if (config.threads) dbCf.threads = ZuMv(config.threads);
 
-  for (auto &&tblID: tables) {
-    auto node = dbCf.tableCfs.find(tblID);
-    using Node = ZuDecay<decltype(*node)>;
-    if (!node) dbCf.tableCfs.addNode(node = new Node{tblID});
-  }
+  // Register defaults for the fixed set of DataFrame tables during configuration.
+  for (auto tblID: tables) dbCf.tableCf(tblID);
 }
 
 void Store::init(Zdb *db)

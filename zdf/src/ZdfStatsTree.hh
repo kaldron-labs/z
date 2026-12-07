@@ -38,8 +38,8 @@
  * Contains order statistics tree supporting duplicate (repeated) values
  */
 
-#ifndef PB_DS_STATS_TREE_HH
-#define PB_DS_STATS_TREE_HH
+#ifndef ZdfStatsTree_HH
+#define ZdfStatsTree_HH
 
 #include <utility>
 #include <iterator>
@@ -201,4 +201,4 @@ public:
 };
 } // namespace __gnu_pbds
 
-#endif 
+#endif // ZdfStatsTree_HH

@@ -297,7 +297,7 @@ private:
     stop(); // do last
   }
 
-  template <typename L> void encoder(L &&l) { m_encoder = ZuFwd<L>(l)(); }
+  template <typename L> void encoder(L &&l /* @z{nr} */) { m_encoder = ZuFwd<L>(l)(); }
   bool encode(PValue value) { return m_encoder.write(value); }
 
   Series	*m_series = nullptr;
@@ -690,7 +690,7 @@ private:
   }
 
 public:
-  template <typename ...NDP, typename = ZuIfT<sizeof...(NDP) == Fixed>>
+  template <typename ...NDP, ZuIfT<sizeof...(NDP) == Fixed, int> = 0>
   void
   write(WriteFn fn, ErrorFn errorFn, NDP... ndp) {
     ZmAssert(invoked());
@@ -765,7 +765,7 @@ public:
   }
 
 private:
-  template <typename ...NDP, typename = ZuIfT<sizeof...(NDP) == Fixed>>
+  template <typename ...NDP, ZuIfT<sizeof...(NDP) == Fixed, int> = 0>
   void
   write_loadedBlk(WriteFn fn, NDP... ndp) {
     m_lastBlk->blkData->pin();
@@ -792,7 +792,7 @@ private:
     });
     fn(ZmRef<Writer>{m_writer});
   }
-  template <typename... NDP, typename = ZuIfT<sizeof...(NDP) == Fixed>>
+  template <typename ...NDP, ZuIfT<sizeof...(NDP) == Fixed, int> = 0>
   void
   write_newWriter(WriteFn fn, NDP... ndp) {
     if constexpr (Fixed) m_lastBlk->ndp(ndp...);
@@ -890,7 +890,7 @@ private:
   }
 
   // called from Writer::stop
-  template <typename... NDP, typename = ZuIfT<sizeof...(NDP) == Fixed>>
+  template <typename ...NDP, ZuIfT<sizeof...(NDP) == Fixed, int> = 0>
   void
   stop(Encoder &encoder, NDP... ndp) {
     encoder.finish();

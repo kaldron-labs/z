@@ -79,7 +79,7 @@ public:
   // seek forward, informing upper layer of skipped values
   // l(int64_t value, unsigned offset)
   template <typename L>
-  bool seek(unsigned offset, L &&l) {
+  bool seek(unsigned offset, L &&l /* @z{nr} */) {
     while (offset) {
       int64_t value;
       if (m_rle)
@@ -105,7 +105,7 @@ public:
   // l(int64_t value, unsigned runlength) -> unsigned skip
   // search ends when skip < runlength
   template <typename L>
-  bool search(L &&l) {
+  bool search(L &&l /* @z{nr} */) {
     const uint8_t *prevPos;
     unsigned skip;
     if (m_rle) {
@@ -379,6 +379,7 @@ private:
   unsigned	m_offset = 0;
 };
 
+// Base::seek and Base::search must consume each visitor before returning.
 template <typename Base = Decoder>
 class DeltaDecoder : public Base {
   ZuAssert((ZuIsSame<typename Base::Value, int64_t>{}));
@@ -403,7 +404,7 @@ public:
 
   // seek forward
   template <typename L>
-  bool seek(unsigned offset, L &&l) {
+  bool seek(unsigned offset, L &&l /* @z{nr} */) {
     return Base::seek(offset,
       [this, &l](int64_t skip, unsigned rle) {
 	for (unsigned i = 0; i < rle; i++)
@@ -413,7 +414,7 @@ public:
 
   // search forward
   template <typename L>
-  bool search(L &&l) {
+  bool search(L &&l /* @z{nr} */) {
     return Base::search(
       [this, &l](int64_t skip, unsigned rle) {
 	int64_t value;
@@ -514,7 +515,7 @@ public:
   // seek forward, informing upper layer of skipped values
   // l(int64_t value, unsigned offset)
   template <typename L>
-  bool seek(unsigned offset, L &&l) {
+  bool seek(unsigned offset, L &&l /* @z{nr} */) {
     while (offset) {
       double value;
       auto context = save();
@@ -533,7 +534,7 @@ public:
   // - l(double value, unsigned offset) -> unsigned skipped
   // - search ends when skipped < offset
   template <typename L>
-  bool search(L &&l) {
+  bool search(L &&l /* @z{nr} */) {
     double value;
     for (;;) {
       auto context = save();
