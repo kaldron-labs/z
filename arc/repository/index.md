@@ -50,3 +50,7 @@
 - [060 · 64-bit codec lengths](060_codec_lengths/index.md) · 2026-12-04
 - [061 · SFINAE constraint audit](061_sfinae_constraint_audit/index.md) · 2026-12-06
 - [062 · codec and transport audit](062_codec_transport_audit/index.md) · 2026-12-06
+- [063 · network protocol audit](063_network_protocol_audit/index.md) · 2026-12-06
+- [064 · database and application module audit](064_database_application_audit/index.md) · 2026-12-07
+- [065 · verify blocking callback lifetimes](065_blocking_callback_lifetimes/index.md) · 2026-12-07
+- [066 · preserve trailing double underscores](066_trailing_double_underscores/index.md) · 2026-12-07
