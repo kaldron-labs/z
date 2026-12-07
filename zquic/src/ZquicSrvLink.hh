@@ -6,6 +6,9 @@
 
 // Z QUIC server link API implementation
 
+#ifndef ZquicSrvLink_HH
+#define ZquicSrvLink_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -381,7 +384,9 @@ private:
   }
 
   bool sendPktPath(
-      const Zquic_::PktAllocTarget &target, ZmRef<ZiIOBuf> buf, ZiSockAddr addr, EcnMark::T ecn, bool &sent) {
+    const Zquic_::PktAllocTarget &target, ZmRef<ZiIOBuf> buf, ZiSockAddr addr,
+    EcnMark::T ecn, bool &sent)
+  {
     sent = false;
     if (!buf || buf->owner != target.owner) return false;
     if (!app()->sendPkt(buf)) return true;
@@ -534,7 +539,8 @@ private:
     bool sent = Base::flushCtlStreamsBatch(
 	addr,
 	[this](PktBuild &build) {
-	  return appendPendingAck(PktNumSpace::AppData, build, false, Base::handshakeDoneQueued());
+	  return appendPendingAck(
+	    PktNumSpace::AppData, build, false, Base::handshakeDoneQueued());
 	},
 	[this](
 	    PktBuild &build, ZiSockAddr addr_,
@@ -1090,7 +1096,7 @@ protected:
   }
 
   bool bindLocalCID(typename Base::LinkCID &cid) {
-    return Base::bindLocalCIDRoute_(app()->m_routes, cid);
+    return app()->bindLocalCIDRoute(impl(), cid);
   }
   bool bindBootstrapRoutes(CxnRouter<Impl> &routes) {
     const auto &bootstrap = m_srvRx.bootstrap;
@@ -1133,3 +1139,5 @@ private:
 };
 
 } // namespace Zquic
+
+#endif

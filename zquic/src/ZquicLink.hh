@@ -6,6 +6,9 @@
 
 // Z QUIC link API implementation
 
+#ifndef ZquicLink_HH
+#define ZquicLink_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -781,13 +784,10 @@ public:
           gen = m_linkRx.rxRuntimeGen] {
         if (gen != link->txRuntime() || link->disconnecting_()) return;
         auto stream = link->findTxStream_(id);
-        if (!stream || stream->finDequeued() || stream->resetSent() ||
-            stream->m_streamTx.peerStopped) return;
-        stream->m_streamTx.peerStopped = true;
-        stream->completeStopTx(error);
+        if (!stream || !stream->completeStopTx(error)) return;
         link->app()->rxRun([link, stream = ZuMv(stream), error, gen]() mutable {
           if (gen != link->m_linkRx.rxRuntimeGen || link->disconnecting_()) return;
-          stream->m_streamRx.stopReceived = true;
+          stream->stopReceived(true);
           link->streamStopSendingReceived(ZuMv(stream), error);
         });
       });
@@ -908,11 +908,12 @@ public:
     ZiAssert(rxInvoked_(), "Zquic", (),
       "QUIC stream Rx retirement outside Rx thread", return false);
     if (!stream || (stream->retiredRx() &&
-        (disconnecting_() || stream->m_streamRx.creditRuntime != m_linkRx.rxRuntimeGen))) return false;
+	(disconnecting_() || !stream->rxCreditCurrent(m_linkRx.rxRuntimeGen))))
+      return false;
     uint64_t used = m_linkRx.rxDataCredit.used();
     if (ZuUnlikely(m_linkRx.rxDataRetired > used)) return false;
     uint64_t retirable = used - m_linkRx.rxDataRetired;
-    if (!stream || length > stream->rxRetirable() || length > retirable ||
+    if (length > stream->rxRetirable() || length > retirable ||
 	m_linkRx.rxDataRetired > U64Null - length)
       return false;
     if (!stream->retireRx_(length)) return false;
@@ -5547,7 +5548,7 @@ protected:
       StreamRef stream = nextWritableStream();
       if (!stream) continue;
       if (!streamTxPending(stream)) {
-        if (stream->m_streamTx.rxDetached) reapStream_0(stream.ptr());
+        if (stream->rxDetached()) reapStream_0(stream.ptr());
         continue;
       }
       if constexpr (Early) {
@@ -5680,8 +5681,10 @@ protected:
   template <unsigned N, typename ...Registration>
   void postAckRanges(PktNumSpace::T level, ZiSockAddr addr, uint64_t key,
       uint64_t delay, ZuArray<Zquic_::RxAckUpdate, N> updates, Registration ...stream) {
-    app()->txRun([link = impl(), level, addr = ZuMv(addr), key, delay,
-	runtime = m_linkRx.rxRuntimeGen, updates = ZuMv(updates), ...stream = ZuMv(stream)]() mutable {
+    app()->txRun([
+      link = impl(), level, addr = ZuMv(addr), key, delay,
+      runtime = m_linkRx.rxRuntimeGen, updates = ZuMv(updates), ...stream = ZuMv(stream)
+    ]() mutable {
       if (runtime != link->txRuntime()) return;
       // Publish before ACK processing: a due ACK can enter the packetizer.
       (link->publishStreamTx(ZuMv(stream)), ...);
@@ -5708,19 +5711,19 @@ protected:
     const unsigned count = burst.updates.length();
     if (!count) return;
     // Singles and the usual eliciting pair use small scheduler captures.
-    auto post = [&]<unsigned N>() {
+    auto post = [this, &burst]<unsigned N>(Registration &...items) {
       ZuArray<Zquic_::RxAckUpdate, N> updates{burst.updates.cspan()};
       burst.updates.clear();
       burst.deadline = 0;
-      postAckRanges(burst.level, ZuMv(burst.addr), burst.key, burst.delay,
-	ZuMv(updates), ZuMv(stream)...);
+      this->postAckRanges(burst.level, ZuMv(burst.addr), burst.key, burst.delay,
+	ZuMv(updates), ZuMv(items)...);
     };
     if (count == 1)
-      post.template operator ()<1>();
+      post.template operator ()<1>(stream...);
     else if (count == 2)
-      post.template operator ()<2>();
+      post.template operator ()<2>(stream...);
     else
-      post.template operator ()<Zquic_::RxAckBurst::Capacity>();
+      post.template operator ()<Zquic_::RxAckBurst::Capacity>(stream...);
   }
 
   void beginAckRx(const ZiSockAddr &local, const ZiSockAddr &addr, bool more) {
@@ -5803,7 +5806,9 @@ protected:
   {
     ZiAssert(txInvoked_(), "Zquic", (), "QUIC ACK append outside Tx thread", return false);
     ++m_linkTx.txDiag.ackAppendTx;
-    return m_linkTx.withAck(level, [this, level, &build, ackOnly, includeReported](const auto &ack) {
+    return m_linkTx.withAck(level, [
+      this, level, &build, ackOnly, includeReported
+    ](const auto &ack) {
       if (!ack.pending() && !(includeReported && ack.ranges)) {
 	++m_linkTx.txDiag.ackAppendEmptyTx;
 	return true;
@@ -6672,7 +6677,7 @@ protected:
     if (!size || !m_linkTx.path.probePending()) return;
     m_linkTx.path.probeAckd();
     ZquicLOG(app()->qlogTrace(), ([
-      action = PathAction::Acked,
+      action = PathAction::Ackd,
 	      size,
 	      reason = PathReason::Probe,
 	      activeMaxUDP = m_linkTx.path.activeMaxUDP(),
@@ -7270,7 +7275,8 @@ nextSpace:
     if (!controlStillValid_(frame)) return false;
     build.reset();
     if (!appendPendingAck(
-	  PktNumSpace::AppData, build, false, frame.type == FrameType::HandshakeDone)) return false;
+	PktNumSpace::AppData, build, false, frame.type == FrameType::HandshakeDone))
+      return false;
     int n = frame.write(build.scratch(), build.scratchAvail());
     if (n <= 0 || !build.commitScratch(unsigned(n))) return false;
     if (frame.type == FrameType::PathChallenge) build.markPathValidation();
@@ -7660,7 +7666,7 @@ nextSpace:
       if (streams[i] == stream) return;
     streams.push(stream);
   }
-  void reapAckedStreams(PktTxUpdate &update, ReapStreams &streams) {
+  void reapAckdStreams(PktTxUpdate &update, ReapStreams &streams) {
     update.clearAckdFrames();
     for (unsigned i = 0, n = streams.length(); i < n; ++i)
       reapStream_0(streams[i]);
@@ -7776,9 +7782,9 @@ nextSpace:
 	streamRef = findTxStream_(int64_t(ref.streamID));
 	stream = streamRef.ptr();
       }
-      bool acked = ackTxFrame_(update.level, ref, stream);
+      bool ackd = ackTxFrame_(update.level, ref, stream);
       if (work.gen != m_linkTx.txRuntimeGen) return;
-      if (acked) switch (ref.kind) {
+      if (ackd) switch (ref.kind) {
 	  case SentFrameKind::Stream:
 	    if (stream && stream->finDequeued() && !stream->txUnackdCount())
               queueAckReap(reapStreams, stream);
@@ -7978,35 +7984,35 @@ nextSpace:
       refreshAckPath(work);
 		ZquicLOG(app()->qlogTrace(), ([
 	  level = ack.level,
-	  largestAcked = ack.ranges ?
+	  largestAckd = ack.ranges ?
 	    ack.ranges[ack.ranges.length() - 1].largest : 0,
 	  ackDelayUS = ack.level == PktNumSpace::AppData ?
     qlogUS(decodeAckDelay(ack.delay)) : 0,
-	  ackedBytes = update.ackdBytes,
+	  ackdBytes = update.ackdBytes,
 	  lostBytes = update.lostBytes,
 	  nRanges = ack.ranges.length(),
 	  nAckdFrames = update.ackdFrames.length(),
 	  nLostFrames = update.nLostFrames,
-	  packetNumbers = qlogAckedPNs(update),
-	  packetNumbersTruncated = (update.qlog() && update.qlog()->ackedPNsTruncated),
+	  packetNumbers = qlogAckdPNs(update),
+	  packetNumbersTruncated = (update.qlog() && update.qlog()->ackdPNsTruncated),
 	  linkInfo = linkInfo_()
 		](auto &o, ZuTime time) mutable {
 	  if (!packetNumbers) return;
 	  AckEvt event{
 	    .packetNumbers = ZuMv(packetNumbers),
 	    .linkInfo = linkInfo,
-    .largestAcked = largestAcked,
+    .largestAckd = largestAckd,
     .ackDelayUS = ackDelayUS,
-    .ackedBytes = ackedBytes,
+    .ackdBytes = ackdBytes,
     .lostBytes = lostBytes,
     .rangeCount = qlogCount(nRanges),
-    .ackedFrames = qlogCount(nAckdFrames),
+    .ackdFrames = qlogCount(nAckdFrames),
 	    .lostFrames = qlogCount(nLostFrames),
 	    .packetNumbersTruncated = packetNumbersTruncated};
 		  event.packetSpace = level;
-		  o.logPktsAcked(event, time);
+		  o.logPktsAckd(event, time);
 		}));
-		reapAckedStreams(update, reapStreams);
+		reapAckdStreams(update, reapStreams);
       if (work.gen != m_linkTx.txRuntimeGen || disconnecting_()) return;
       refreshAckPath(work);
 		app()->txRun([link = impl(), work = ZuMv(work)]() mutable {
@@ -8022,35 +8028,35 @@ nextSpace:
       refreshAckPath(work);
 	      ZquicLOG(app()->qlogTrace(), ([
 	level = ack.level,
-	largestAcked = ack.ranges ?
+	largestAckd = ack.ranges ?
 	  ack.ranges[ack.ranges.length() - 1].largest : 0,
 	ackDelayUS = ack.level == PktNumSpace::AppData ?
 	  qlogUS(decodeAckDelay(ack.delay)) : 0,
-	ackedBytes = update.ackdBytes,
+	ackdBytes = update.ackdBytes,
 	lostBytes = update.lostBytes,
 	nRanges = ack.ranges.length(),
 	nAckdFrames = update.ackdFrames.length(),
 		nLostFrames = update.nLostFrames,
-		packetNumbers = qlogAckedPNs(update),
-		packetNumbersTruncated = (update.qlog() && update.qlog()->ackedPNsTruncated),
+		packetNumbers = qlogAckdPNs(update),
+		packetNumbersTruncated = (update.qlog() && update.qlog()->ackdPNsTruncated),
 		linkInfo = linkInfo_()
       ](auto &o, ZuTime time) mutable {
 	if (!packetNumbers) return;
 	AckEvt event{
 	  .packetNumbers = ZuMv(packetNumbers),
 	  .linkInfo = linkInfo,
-	  .largestAcked = largestAcked,
+	  .largestAckd = largestAckd,
 	  .ackDelayUS = ackDelayUS,
-	  .ackedBytes = ackedBytes,
+	  .ackdBytes = ackdBytes,
 	  .lostBytes = lostBytes,
 	  .rangeCount = qlogCount(nRanges),
-	  .ackedFrames = qlogCount(nAckdFrames),
+	  .ackdFrames = qlogCount(nAckdFrames),
 	  .lostFrames = qlogCount(nLostFrames),
 	  .packetNumbersTruncated = packetNumbersTruncated};
 		event.packetSpace = level;
-		o.logPktsAcked(event, time);
+		o.logPktsAckd(event, time);
 	      }));
-	      reapAckedStreams(update, reapStreams);
+	      reapAckdStreams(update, reapStreams);
       if (work.gen != m_linkTx.txRuntimeGen || disconnecting_()) return;
       refreshAckPath(work);
 	      work.lossPhase = true;
@@ -8060,7 +8066,7 @@ nextSpace:
 		&ack, &work.ecnValid, &work.ceDelta);
       if (work.gen != m_linkTx.txRuntimeGen || disconnecting_()) return;
       refreshAckPath(work);
-	      reapAckedStreams(update, reapStreams);
+	      reapAckdStreams(update, reapStreams);
       if (work.gen != m_linkTx.txRuntimeGen || disconnecting_()) return;
       refreshAckPath(work);
 	    }
@@ -8293,7 +8299,7 @@ nextSpace:
 		sentECT0 = sent.ect0,
 		sentECT1 = sent.ect1,
 		sentTotal = sentECT,
-		largestAcked = largest,
+		largestAckd = largest,
 		disabled = true,
 		linkInfo = linkInfo_()
       ](auto &o, ZuTime time) {
@@ -8320,7 +8326,7 @@ nextSpace:
 	  .previousECT0 = previousECT0,
 	  .previousECT1 = previousECT1,
 	  .previousCE = previousCE,
-	  .largestAcked = largestAcked,
+	  .largestAckd = largestAckd,
 	  .packetSpace = level,
 	  .oldState = ECNState::T(oldState),
 	  .state = ECNState::T(state),
@@ -8859,12 +8865,12 @@ nextSpace:
       event.frames.push(frame);
   }
 
-  static ZuArray<uint64_t, ZquicLog_::AckPacketMax> qlogAckedPNs(
+  static ZuArray<uint64_t, ZquicLog_::AckPacketMax> qlogAckdPNs(
     const PktTxUpdate &update) {
     ZuArray<uint64_t, ZquicLog_::AckPacketMax> packetNumbers;
     if (auto log = update.qlog())
-      for (unsigned i = 0; i < log->nAckedPNs; ++i)
-	new (packetNumbers.push()) uint64_t(log->ackedPNs[i]);
+      for (unsigned i = 0; i < log->nAckdPNs; ++i)
+	new (packetNumbers.push()) uint64_t(log->ackdPNs[i]);
     return packetNumbers;
   }
 
@@ -8899,7 +8905,7 @@ nextSpace:
       &ackRanges) {
     if (ackLevel >= PktNumSpace::N) return;
     ZquicLog_::FrameEvt frame{
-      .largestAcked = ackLargest,
+      .largestAckd = ackLargest,
       .type = FrameType::Ack,
       .rangeCount = qlogCount(ackRanges.length())
     };
@@ -8916,7 +8922,7 @@ nextSpace:
     ZquicLog_::FrameEvt frame{.type = frame_.type};
     switch (frame_.type) {
       case FrameType::Ack:
-	frame.largestAcked = frame_.offset;
+	frame.largestAckd = frame_.offset;
 	frame.ackDelayUS =
 	  level == PktNumSpace::AppData ? qlogUS(decodeAckDelay(frame_.value)) : 0;
 	frame.rangeCount = qlogCount(frame_.ackRanges.length());
@@ -10646,7 +10652,7 @@ private:
   bool txClosed(const Stream *stream) const {
     if (!canLocalSend(uint64_t(stream->id()))) return true;
     if (stream->resetSent()) return stream->resetAckd();
-    return stream->m_streamTx.finAckd && !stream->txUnackdCount();
+    return stream->txFinComplete();
   }
   bool isRxClosed(const Stream *stream) const {
     if (!canPeerSend(uint64_t(stream->id()))) return true;
@@ -10664,8 +10670,7 @@ private:
         stream->rxQueued() || !streamCreditSettled(stream)) return;
     int64_t id = stream->id();
     closeStreamID(uint64_t(id));
-    stream->m_streamRx.creditRuntime = m_linkRx.rxRuntimeGen;
-    stream->markRetiredRx();
+    stream->markRetiredRx(m_linkRx.rxRuntimeGen);
     auto rxNode = static_cast<RxStreams::Node *>(stream.ptr());
     if (m_linkRx.closeCursor == rxNode)
       m_linkRx.closeCursor = static_cast<RxStreams::Node::Ext *>(rxNode)->next;
@@ -10683,12 +10688,12 @@ private:
     }));
     app()->txRun([link = impl(), stream, gen = m_linkRx.rxRuntimeGen] {
       if (gen != link->txRuntime() || link->disconnecting_()) return;
-      stream->m_streamTx.rxDetached = true;
+      stream->markRxDetached();
       link->reapStream_0(stream.ptr());
     });
   }
   bool reapStream_0(Stream *stream) {
-    if (!stream || !stream->m_streamTx.rxDetached || !streamReapableTx(stream)) return false;
+    if (!stream || !stream->rxDetached() || !streamReapableTx(stream)) return false;
     int64_t id = stream->id();
     auto node = m_linkTx.txStreams->findPtr(id);
     if (node && static_cast<Stream *>(node) == stream) {
@@ -10734,7 +10739,7 @@ private:
     if (sendOnly) {
       closeStreamID(uint64_t(id));
       stream->markRetiredRx();
-      stream->m_streamTx.rxDetached = true;
+      stream->markRxDetached();
     } else publishStreamRx(stream);
     // streamOpen can synchronously submit dependent work. Registration must
     // already be queued when the application first sees the stream.
@@ -11214,7 +11219,8 @@ private:
       StreamLimit(MaxStreamCount), StreamLimit(MaxStreamCount)
     };
     ZuArray<uint64_t, Zquic::StreamType::N> queued = fixedArray<uint64_t, Zquic::StreamType::N>();
-    ZuArray<bool, Zquic::StreamType::N> openQueuedPending = fixedArray<bool, Zquic::StreamType::N>();
+    ZuArray<bool, Zquic::StreamType::N> openQueuedPending =
+      fixedArray<bool, Zquic::StreamType::N>();
     StreamsRef		streams{new Streams};
     RxStreams		allStreams;
     RxStreams::Node	*closeCursor = nullptr;
@@ -11299,3 +11305,5 @@ private:
 };
 
 } // namespace Zquic
+
+#endif

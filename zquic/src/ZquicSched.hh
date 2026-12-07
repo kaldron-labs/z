@@ -6,6 +6,9 @@
 
 // Z QUIC Tx scheduling utilities
 
+#ifndef ZquicSched_HH
+#define ZquicSched_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -444,3 +447,5 @@ private:
 };
 
 } // namespace Zquic
+
+#endif

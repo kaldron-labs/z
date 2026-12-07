@@ -47,7 +47,10 @@
 namespace Zquic {
   inline constexpr uint64_t U64Null = ZuCmp<uint64_t>::null();
 }
-namespace Zquic_ { using namespace Zquic; }
+namespace Zquic_ {
+  using namespace Zquic;
+  struct LinkCID;
+}
 
 #include <zof/ZquicTypes.hh>
 #include <zof/ZquicBuf.hh>
@@ -1427,6 +1430,10 @@ private:
     return nullptr;
   }
 private:
+  bool bindLocalCIDRoute(Link *link, Zquic_::LinkCID &cid) {
+    return link->bindLocalCIDRoute_(m_routes, cid);
+  }
+
   void flushHeldAck() {
     if (auto link = ZuMv(m_ackLink)) link->flushAckRx();
   }
@@ -1620,7 +1627,9 @@ private:
     // Initialize every adapter with the existing shared allocator handles before
     // opening any socket. Each physical queue has its own stable cold ordinal.
     for (unsigned i = 0; i < m_endpointCount; ++i) {
-      if (!m_endpoints[i]) m_endpoints[i] = new Endpoint{this, i};
+      // Startup creates at most four adapters, kept for reuse across starts.
+      if (!m_endpoints[i])
+	m_endpoints[i] = new Endpoint{this, i}; // @z{suppress: allocation_in_loop}
       if (!m_endpoints[i]->init(this->mx(), this->rxPktAllocator(),
 	  this->txPktAllocator())) {
 	failStart();

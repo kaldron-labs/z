@@ -6,6 +6,9 @@
 
 // Z QUIC frame codec
 
+#ifndef ZquicFrame_HH
+#define ZquicFrame_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -105,3 +108,5 @@ struct ZquicAPI FrameCodec {
 };
 
 } // namespace Zquic
+
+#endif

@@ -10,7 +10,7 @@ QUIC v1 transport with TLS handshake/protection, multiplexed streams, recovery a
 - [ZquicStream.hh](./ZquicStream.hh), [ZquicStreamUtil.hh](./ZquicStreamUtil.hh): streams, retained Tx ranges, receive retirement and flow/stream credit. [ZquicBuf.hh](./ZquicBuf.hh) distinguishes retained plaintext/receive buffers from final UDP Tx nodes.
 - [ZquicCrypto.hh](./ZquicCrypto.hh), [ZquicPacket.hh](./ZquicPacket.hh), [ZquicFrame.hh](./ZquicFrame.hh), and [ZquicTransport.hh](./ZquicTransport.hh): TLS/protection contexts, packet/frame codecs and transport parameters.
 - [ZquicRecovery.hh](./ZquicRecovery.hh), [ZquicSched.hh](./ZquicSched.hh), [ZquicPath.hh](./ZquicPath.hh): ACK/loss/PTO recovery, NewReno, packetization and path/MTU/ECN state.
-- [ZquicLog.hh](./ZquicLog.hh), [ZquicDiag.hh](./ZquicDiag.hh): qlog lifecycle and diagnostics. [Makefile.am](./Makefile.am) builds libZquic and installs public headers; the OpenSSL helper is private.
+- [ZquicLog.hh](./ZquicLog.hh), [ZquicDiag.hh](./ZquicDiag.hh): qlog lifecycle and diagnostics. [CMakeLists.txt](./CMakeLists.txt) builds libZquic, installs public headers and keeps the OpenSSL header private.
 
 ## Invariants
 
@@ -37,4 +37,4 @@ QUIC v1 transport with TLS handshake/protection, multiplexed streams, recovery a
 
 ## Verification
 
-From a configured repository root, run `make -j8 && make -C zquic test`. [Unit tests](../test/Makefile.am) cover codecs, crypto, recovery, streams, paths, runtime/timers and logs; [integration tests](../itest/Makefile.am) exercise the Tx queue. Commands were not run for this documentation change.
+From a configured repository root, run `make -j8 && make -C zquic test` to check codecs, crypto, recovery, streams, paths, runtime/timers and logs. Run `make -C zquic/itest test` to exercise the Tx queue. [Unit tests](../test/CMakeLists.txt) [Integration tests](../itest/CMakeLists.txt)

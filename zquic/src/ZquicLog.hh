@@ -6,6 +6,9 @@
 
 // Z QUIC qlog
 
+#ifndef ZquicLog_HH
+#define ZquicLog_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -101,7 +104,7 @@ struct FrameEvt {
   uint64_t		length = 0;
   uint64_t		value = 0;
   uint64_t		errorCode = 0;
-  uint64_t		largestAcked = 0;
+  uint64_t		largestAckd = 0;
   uint64_t		ackDelayUS = 0;
   uint64_t		ect0 = 0;
   uint64_t		ect1 = 0;
@@ -154,13 +157,13 @@ struct AckEvt {
 
   PacketNumbers		packetNumbers;
   LinkInfo		linkInfo;
-  uint64_t		largestAcked = 0;
+  uint64_t		largestAckd = 0;
   uint64_t		ackDelayUS = 0;
-  uint64_t		ackedBytes = 0;
+  uint64_t		ackdBytes = 0;
   uint64_t		lostBytes = 0;
   PktNumSpace::T	packetSpace = PktNumSpace::Initial;
   uint8_t		rangeCount = 0;
-  uint8_t		ackedFrames = 0;
+  uint8_t		ackdFrames = 0;
   uint8_t		lostFrames = 0;
   bool			packetNumbersTruncated = false;
 };
@@ -228,7 +231,7 @@ struct ECNEvt {
   uint64_t		previousECT0 = 0;
   uint64_t		previousECT1 = 0;
   uint64_t		previousCE = 0;
-  uint64_t		largestAcked = 0;
+  uint64_t		largestAckd = 0;
   PktNumSpace::T	packetSpace = PktNumSpace::Initial;
   ECNState::T		oldState = ECNState::Unknown;
   ECNState::T		state = ECNState::Capable;
@@ -380,7 +383,7 @@ struct PathKind {
 struct PathAction {
   ZtEnum(ZquicAPI, PathAction, int8_t,
     Created, Validated, Received, Observed, ChallengeTx, ResponseUnk,
-    ResponseRx, Updated, Failed, Blocked, Expired, Hint, Acked, Lost,
+    ResponseRx, Updated, Failed, Blocked, Expired, Hint, Ackd, Lost,
     Sent);
   ZtEnumMap(ZquicAPI, PathAction, JSON,
     "created", "validated", "received", "observed", "challenge_sent",
@@ -613,7 +616,7 @@ struct CxnStartedEvt {
 
 struct EvtName {
   ZtEnum(ZquicAPI, EvtName, int8_t,
-    CxnStarted, UDPTx, UDPRx, PktSent, PktRecv, PktBuf, PktDrop, PktsAcked,
+    CxnStarted, UDPTx, UDPRx, PktSent, PktRecv, PktBuf, PktDrop, PktsAckd,
     PktLost, MarkRetrans, MetricsUpd, TimerUpd, CongestionUpd, ECNUpd, KeyUpd,
     KeyDiscarded, ParamsSet, ALPNInfo, TLSAlert, RetrySent, RetryValid,
     TokenIssued, TokenValid, TokenReject, VersionInfo, StatelessReset,
@@ -749,8 +752,8 @@ public:
   static void pktDrop(Trace &trace, ZquicLog_::PktEvt event) {
     instance()->pktDrop_(trace, ZuMv(event));
   }
-  static void pktsAcked(Trace &trace, ZquicLog_::AckEvt event) {
-    instance()->pktsAcked_(trace, ZuMv(event));
+  static void pktsAckd(Trace &trace, ZquicLog_::AckEvt event) {
+    instance()->pktsAckd_(trace, ZuMv(event));
   }
   static void pktLost(Trace &trace, ZquicLog_::RecLogEvt event) {
     instance()->pktLost_(trace, ZuMv(event));
@@ -860,8 +863,8 @@ public:
   void logPktDrop(const ZquicLog_::PktEvt &event, ZuTime time) {
     writePktEvt(ZquicLog_::EvtName::PktDrop, event, time);
   }
-  void logPktsAcked(const ZquicLog_::AckEvt &event, ZuTime time) {
-    writeAckEvt(ZquicLog_::EvtName::PktsAcked, event, time);
+  void logPktsAckd(const ZquicLog_::AckEvt &event, ZuTime time) {
+    writeAckEvt(ZquicLog_::EvtName::PktsAckd, event, time);
   }
   void logPktLost(const ZquicLog_::RecLogEvt &event, ZuTime time) {
     writePktLost(event, time);
@@ -994,7 +997,7 @@ private:
   void pktRecv_(Trace &, ZquicLog_::PktEvt);
   void pktBuf_(Trace &, ZquicLog_::PktEvt);
   void pktDrop_(Trace &, ZquicLog_::PktEvt);
-  void pktsAcked_(Trace &, ZquicLog_::AckEvt);
+  void pktsAckd_(Trace &, ZquicLog_::AckEvt);
   void pktLost_(Trace &, ZquicLog_::RecLogEvt);
   void recPktLost_(Trace &, ZquicLog_::RecLogEvt);
   void markRetrans_(Trace &, ZquicLog_::RecLogEvt);
@@ -1139,7 +1142,7 @@ struct ZquicLogger {
   static void pktRecv(Trace &, ZquicLog_::PktEvt) { }
   static void pktBuf(Trace &, ZquicLog_::PktEvt) { }
   static void pktDrop(Trace &, ZquicLog_::PktEvt) { }
-  static void pktsAcked(Trace &, ZquicLog_::AckEvt) { }
+  static void pktsAckd(Trace &, ZquicLog_::AckEvt) { }
   static void pktLost(Trace &, ZquicLog_::RecLogEvt) { }
   static void recPktLost(Trace &, ZquicLog_::RecLogEvt) { }
   static void markRetrans(Trace &, ZquicLog_::RecLogEvt) { }
@@ -1187,4 +1190,6 @@ inline void ZquicLog(ZquicLogger::Trace &trace, L &&l) {
   } while (0)
 #else
 #define ZquicLOG(trace, msg) do { } while (0)
+#endif
+
 #endif

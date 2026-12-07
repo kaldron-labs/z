@@ -235,7 +235,8 @@ void testTimerReservation()
   ZuTestScopeRT(testTimerReservation);
   for (unsigned mode = 0; mode < 4; ++mode) {
     TimerApp app;
-    ZmRef<TimerLink> link = new TimerLink{&app};
+    // Each timer outcome owns an independent live link.
+    ZmRef<TimerLink> link = new TimerLink{&app}; // @z{suppress: allocation_in_loop}
     app.strict(true);
     ZmSemaphore armed, resume, handedOff;
     app.txRun([link, mode, &armed, &resume]() {
@@ -278,7 +279,8 @@ void testFlightReservation()
   ZuTestScopeRT(testFlightReservation);
   for (unsigned mode = 0; mode < 3; ++mode) {
     TimerApp app;
-    ZmRef<TimerLink> link = new TimerLink{&app};
+    // Each flight outcome starts with a fresh reservation and link.
+    ZmRef<TimerLink> link = new TimerLink{&app}; // @z{suppress: allocation_in_loop}
     app.strict(true);
     ZmSemaphore armed, resume, handedOff;
     bool retired = false, sent = false;

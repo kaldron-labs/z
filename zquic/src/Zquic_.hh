@@ -6,6 +6,9 @@
 
 // Z QUIC private implementation helpers
 
+#ifndef Zquic__HH
+#define Zquic__HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -695,6 +698,11 @@ public:
   }
 
 private:
+  static void receivedBurst(ZmPolymorph *receiver, Zi::IOQueue packets) {
+    auto cxn = static_cast<EndpointCxn *>(receiver);
+    cxn->m_config.endpoint->impl()->endpointPacket(ZuMv(packets));
+  }
+
   bool beginCloseRx() { return !m_closeState.closing.xch(1); }
   void closeTx() { m_closeState.closing = true; m_tx.gate.close(); }
   void closeRx() { m_closeState.closing = true; }
@@ -1243,10 +1251,7 @@ private:
       impl()->endpointPacket(ZuMv(packet));
       return;
     }
-    burst->append(cxn, ZuMv(packet), [](ZmPolymorph *receiver, Zi::IOQueue packets) {
-      auto cxn = static_cast<Cxn_ *>(receiver);
-      cxn->m_config.endpoint->impl()->endpointPacket(ZuMv(packets));
-    });
+    burst->append(cxn, ZuMv(packet), Cxn_::receivedBurst);
   }
 
   void sent_(unsigned bytes) {
@@ -1417,3 +1422,5 @@ private:
 };
 
 } // namespace Zquic_
+
+#endif

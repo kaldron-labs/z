@@ -207,6 +207,12 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
   ZiSockAddr		passiveRemote;
   Zquic::PathData	passiveData;
 
+  ZmFn<ZmRef<ZiIOBuf>()> coalesceAlloc;
+  ZmFn<bool(ZmRef<ZiIOBuf>, ZiSockAddr)> coalesceOutput;
+  unsigned coalesceInitialSize = 0;
+  bool coalesceMarkAck = false;
+  bool coalesceRecover = false;
+
   TestLink(App *app, bool isServer = false) : Base{app, isServer} {
     configRuntimeForTest();
   }
@@ -657,12 +663,6 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
     Base::endLongCoalesce();
     return ok;
   }
-  ZmFn<ZmRef<ZiIOBuf>()> coalesceAlloc;
-  ZmFn<bool(ZmRef<ZiIOBuf>, ZiSockAddr)> coalesceOutput;
-  unsigned coalesceInitialSize = 0;
-  bool coalesceMarkAck = false;
-  bool coalesceRecover = false;
-
   bool sendPathBuf(const Zquic_::PktAllocTarget &, ZmRef<ZiIOBuf> buf, ZiSockAddr addr) {
     return Base::template submitPathPkt<Base::PathTx::Direct>(
       ZuMv(buf), ZuMv(addr),
@@ -728,7 +728,9 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
     unsigned decodedAck = 0;
     ZiIOBuf *first = nullptr;
     bool valid = true;
-    coalesceAlloc = [&]() -> ZmRef<ZiIOBuf> {
+    Zquic::InitialKeyMaterial initialKeys;
+    if (!Zquic::InitialCrypto::derive(initialKeys, {})) return false;
+    coalesceAlloc = [&mode, &allocations, &first]() -> ZmRef<ZiIOBuf> {
       static auto *normal = [] {
 	static ZiMultiplex mx;
 	return Zquic::pktTxAllocator(&mx);
@@ -747,9 +749,10 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
       if (!allocations++) first = buf.ptr();
       return buf;
     };
-    Zquic::InitialKeyMaterial initialKeys;
-    if (!Zquic::InitialCrypto::derive(initialKeys, {})) return false;
-    coalesceOutput = [&](auto buf, ZiSockAddr) {
+    coalesceOutput = [
+      this, &sends, &valid, &mode, &first, &initialKeys, &initialLength,
+      &decodedInitial, &decodedHandshake, &secret, &handshakeLength, &decodedAck
+    ](auto buf, ZiSockAddr) {
       ++sends;
       valid &= buf->length <= Zquic::txPktCapacity(buf);
       if (sends == 1) valid &= Base::pendingAck(Zquic::PktNumSpace::Initial);
@@ -818,14 +821,15 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
       0, initialLength, initialLength, backing->length, backing->length};
     Base::beginLongCoalesce();
     bool completed = Base::sendCryptoFlights_(ZuMv(backing), offsets, 900, {},
-      [&](Zquic::PktNumSpace::T level, ZuBSpan prefix, ZuBSpan data,
+      [this](Zquic::PktNumSpace::T level, ZuBSpan prefix, ZuBSpan data,
 	  const Zquic::SentFrameRef &ref, ZiSockAddr addr) {
 	return Base::sendCryptoPkt_(level, prefix, data, ref, ZuMv(addr));
       });
     if (mode != 4)
-      completed = Base::flushCoalescedInitial([this](const auto &target, auto packet, auto address) {
-	return sendPathBuf(target, ZuMv(packet), ZuMv(address));
-      }) && completed;
+      completed = Base::flushCoalescedInitial(
+	[this](const auto &target, auto packet, auto address) {
+	  return sendPathBuf(target, ZuMv(packet), ZuMv(address));
+	}) && completed;
     Base::endLongCoalesce();
     coalesceAlloc = {};
     coalesceOutput = {};
@@ -888,7 +892,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
       return allocator->allocBuf(nullptr, 0);
     };
     bool valid = false;
-    coalesceOutput = [&](auto buf, ZiSockAddr) {
+    coalesceOutput = [&valid, &server](auto buf, ZiSockAddr) {
       Zquic::LongHdr h;
       Zquic::InitialKeyMaterial keys;
       uint64_t pn = 0;
@@ -931,7 +935,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
     };
     unsigned sent = 0;
     bool coherent = true;
-    coalesceOutput = [&](auto buf, ZiSockAddr) {
+    coalesceOutput = [this, &sent, &coherent, &secret](auto buf, ZiSockAddr) {
       ++sent;
       coherent &= app()->mx()->invoked(app()->txThread()) &&
 	!Base::establishedTx() && pathValidated();
@@ -956,7 +960,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
       [this](auto level, auto prefix, auto data, const auto &ref, auto addr) {
 	return Base::sendCryptoPkt_(level, prefix, data, ref, ZuMv(addr));
       }) && !sent && pendingRetx(Zquic::PktNumSpace::Handshake) == 1;
-    auto ackPacket = [&](bool initial, bool tamper) -> ZmRef<ZiIOBuf> {
+    auto ackPacket = [this, &secret](bool initial, bool tamper) -> ZmRef<ZiIOBuf> {
       static auto *allocator = [] {
 	static ZiMultiplex mx;
 	return Zquic::pktRxAllocator(&mx);
@@ -2249,7 +2253,10 @@ void testStreamEmptyVisitBound()
   App app;
   auto link = testLink(&app);
   for (unsigned i = 0; i < 70; ++i) {
-    ZmRef<TestStream> stream = new TestLink::Streams::Node{link.ptr(), int64_t(i) << 2};
+    // Each scheduled ID needs a distinct intrusive queue node.
+    ZmRef<TestStream> stream =
+      new TestLink::Streams::Node{ // @z{suppress: allocation_in_loop}
+	link.ptr(), int64_t(i) << 2};
     link->scheduleStream(stream);
   }
   unsigned before = link->txFlushQueued;
@@ -5131,7 +5138,10 @@ void testEarlyStreamVisitBound()
   Zquic_CheckRT_1(trafficSecret(secret, 0xa0) && link->installZeroRTTTx(secret),
     "early stream turn fixture failed key installation");
   for (unsigned i = 0; i < 65; ++i) {
-    ZmRef<TestStream> stale = new TestLink::Streams::Node{link.ptr(), 1000 + int64_t(i) * 4};
+    // Hold enough distinct queue nodes to force a second scheduler turn.
+    ZmRef<TestStream> stale =
+      new TestLink::Streams::Node{ // @z{suppress: allocation_in_loop}
+	link.ptr(), 1000 + int64_t(i) * 4};
     link->scheduleStream(stale);
   }
   auto ready = link->stream(Zquic::StreamType::Duplex);
@@ -5154,7 +5164,9 @@ void testEarlyStreamVisitBound()
   // These synthetic streams deliberately bypass registry admission limits.
   ZuArray<ZmRef<TestStream>, 70> held;
   for (unsigned i = 0; i < 70; ++i) {
-    ZmRef<TestStream> stream = new TestLink::Streams::Node{denied.ptr(), int64_t(i) * 4};
+    ZmRef<TestStream> stream =
+      new TestLink::Streams::Node{ // @z{suppress: allocation_in_loop}
+	denied.ptr(), int64_t(i) * 4};
     stream->fin();
     held.push(stream);
     wake = ZuMv(stream);

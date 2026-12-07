@@ -56,9 +56,11 @@ void testOwnerStorage()
   LayoutApp app;
   Zquic_CheckRT_1(app.init(Zquic::HubParams(&mx, "3", "4")), "layout app initialization failed");
   {
-    ZmRef<LayoutLink> links[16];
+    // A live sample checks distinct heap slots without relying on recycled addresses.
+    enum { LayoutSamples = 16 };
+    ZmRef<LayoutLink> links[LayoutSamples];
     for (auto &link : links) {
-      link = new LayoutLink{&app};
+      link = new LayoutLink{&app}; // @z{suppress: allocation_in_loop}
       Zquic_CheckRT_1(!(uintptr_t(link.ptr()) % Zm::CacheLineSize) && isolated(*link),
 	"allocated link owner storage is not isolated");
       Zquic_CheckRT_1(uintptr_t(&link->applicationTail) >=
@@ -69,7 +71,9 @@ void testOwnerStorage()
 	  uintptr_t(static_cast<Zquic_::EndpointLink *>(link.ptr())) +
 	    sizeof(Zquic_::EndpointLink),
 	"endpoint membership shares the link reference count's cache line");
-      ZmRef<LayoutStream> stream = new LayoutLink::Streams::Node{link.ptr(), 0};
+      // Check the allocated stream layout paired with this link.
+      ZmRef<LayoutStream> stream =
+	new LayoutLink::Streams::Node{link.ptr(), 0}; // @z{suppress: allocation_in_loop}
       Zquic_CheckRT_1(!(uintptr_t(stream.ptr()) % Zm::CacheLineSize) && isolated(*stream),
 	"allocated stream owner storage is not isolated");
       Zquic_CheckRT_1(uintptr_t(&stream->applicationTail) >=

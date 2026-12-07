@@ -6,6 +6,9 @@
 
 // Z QUIC buffer ownership
 
+#ifndef ZquicBuf_HH
+#define ZquicBuf_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -171,3 +174,5 @@ inline void assertStreamCapacity(const ZiIOBuf *buf, unsigned required)
 }
 
 } // namespace Zquic
+
+#endif

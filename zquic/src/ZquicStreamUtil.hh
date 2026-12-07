@@ -6,6 +6,9 @@
 
 // Z QUIC stream utilities
 
+#ifndef ZquicStreamUtil_HH
+#define ZquicStreamUtil_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -244,3 +247,5 @@ private:
 };
 
 } // namespace Zquic
+
+#endif

@@ -664,7 +664,7 @@ void testQLogTypedTransportEvents()
   rx.ackEliciting = true;
   FrameEvt ack;
   ack.type = FrameType::Ack;
-  ack.largestAcked = 40;
+  ack.largestAckd = 40;
   ack.ackDelayUS = 25;
   ack.rangeCount = 2;
   new (ack.ackRanges.push()) ZquicLog_::QAckRange{.first = 32, .largest = 35};
@@ -853,16 +853,16 @@ void testQLogTypedRecoveryEvents()
 
   AckEvt ack;
   ack.packetSpace = PktNumSpace::AppData;
-  ack.largestAcked = 99;
+  ack.largestAckd = 99;
   ack.ackDelayUS = 2500;
-  ack.ackedBytes = 3600;
+  ack.ackdBytes = 3600;
   ack.lostBytes = 0;
   ack.rangeCount = 2;
-  ack.ackedFrames = 3;
+  ack.ackdFrames = 3;
   new (ack.packetNumbers.push()) uint64_t(97);
   new (ack.packetNumbers.push()) uint64_t(98);
   new (ack.packetNumbers.push()) uint64_t(99);
-  ZquicLogger::pktsAcked(trace, ZuMv(ack));
+  ZquicLogger::pktsAckd(trace, ZuMv(ack));
 
   RecLogEvt loss{
     .packetNumber = 77,
@@ -965,7 +965,7 @@ void testQLogTypedRecoveryEvents()
     .previousECT0 = 6,
     .previousECT1 = 1,
     .previousCE = 1,
-    .largestAcked = 12,
+    .largestAckd = 12,
     .packetSpace = PktNumSpace::AppData,
     .oldState = ECNState::Testing,
     .state = ECNState::Capable,
@@ -979,7 +979,7 @@ void testQLogTypedRecoveryEvents()
     .previousECT0 = 7,
     .previousECT1 = 1,
     .previousCE = 2,
-    .largestAcked = 12,
+    .largestAckd = 12,
     .packetSpace = PktNumSpace::AppData,
     .oldState = ECNState::Capable,
     .state = ECNState::Failed,

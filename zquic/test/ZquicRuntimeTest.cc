@@ -177,6 +177,19 @@ struct TestClient : public Zquic::Client<TestClient> {
   ZmSemaphore ticketReady;
   ZmAtomic<unsigned> holdOneRTT = 0; // while checking the original 0-RTT STREAM ACK
   ZmAtomic<unsigned> holdEarlyFinished = 0;
+
+  bool holdMigCID = false; // immutable fixture policy before init
+  bool keepMigTuple = false; // immutable fixture policy before init
+  bool dropMigChallenge = false; // immutable after init
+  unsigned pendingMigDrop = 0; // Tx thread
+  ZmAtomic<unsigned> migChallengeDrops = 0;
+  Zquic::TokenSecret tokenSecret;
+  uint64_t tokenNow = 0;
+  ZmAtomic<unsigned> tokenRewrite = TokenNone;
+  ZmAtomic<unsigned> tokenRewritesApplied = 0;
+  ZmAtomic<unsigned> tokenRewriteLengthMismatch = 0;
+  ZmFn<> beforeSend; // one-shot reentrant hook, protocol Tx only
+
   bool earlyData(Link *, ZuBSpan &session, const Zquic::TransportParams *&params,
       ZuBSpan &application) {
     if (!ticket) return false;
@@ -194,16 +207,6 @@ struct TestClient : public Zquic::Client<TestClient> {
   }
   bool allowEarlyStream(Link *, uint64_t, bool) { return resumeEarly; }
   void earlyDataReady(Link *);
-  bool holdMigCID = false; // immutable fixture policy before init
-  bool keepMigTuple = false; // immutable fixture policy before init
-  bool dropMigChallenge = false; // immutable after init
-  unsigned pendingMigDrop = 0; // Tx thread
-  ZmAtomic<unsigned> migChallengeDrops = 0;
-  Zquic::TokenSecret tokenSecret;
-  uint64_t tokenNow = 0;
-  ZmAtomic<unsigned> tokenRewrite = TokenNone;
-  ZmAtomic<unsigned> tokenRewritesApplied = 0;
-  ZmAtomic<unsigned> tokenRewriteLengthMismatch = 0;
 
   // Endpoint readiness and packet delivery enter through the object-bearing
   // Rx dispatcher. Notify only after that work completes. Predicate queries
@@ -218,7 +221,6 @@ struct TestClient : public Zquic::Client<TestClient> {
     });
   }
 
-  ZmFn<> beforeSend; // one-shot reentrant hook, protocol Tx only
   bool sendPkt(const ZmRef<ZiIOBuf> &buf) {
     if (auto fn = ZuMv(beforeSend)) fn();
     if (holdOneRTT && buf && buf->length && !Zquic::Pkt::isLong(buf->cspan())) return false;
@@ -291,7 +293,6 @@ struct TestServer :
   using Base = Zquic::Server<TestServer, TestServerLink>;
 
   Zquic::ServerAddrs addrs;
-  Zquic::ServerAddrs serverAddrs() const { return addrs; }
   bool repeatInitial = false; // copy and redispatch the first accepted Initial on Rx
   Link *bootstrapCollision = nullptr; // Rx-owned sibling retaining the conflicting CID
   bool issuanceCollisions = false; // Rx-owned after start
@@ -300,15 +301,8 @@ struct TestServer :
   Zquic::CxnID resetCID{"resetcid"};
   Zquic::ResetToken resetToken{"0123456789abcdef"};
   bool resumeEarly = false;
-  uint32_t maxEarlyData(Link *) { return resumeEarly ? 1U<<20 : 0; }
-  bool allowEarlyStream(Link *, uint64_t, bool) { return resumeEarly; }
   bool retryMode = false;
-  bool retryAddrValidate() const { return retryMode || Base::retryAddrValidate(); }
-
   Zi::IOBufAllocator *tlsOutputOverride = nullptr;
-  Zi::IOBufAllocator *tlsOutputAllocator() const {
-    return tlsOutputOverride ? tlsOutputOverride : Base::tlsOutputAllocator();
-  }
 
   ZmAtomic<unsigned> holdHandshakeDone = 0;
   ZmAtomic<unsigned> heldHandshakeDone = 0;
@@ -338,6 +332,15 @@ struct TestServer :
   ZmAtomic<int64_t> dropStreamID = -1;
   ZmAtomic<unsigned> droppedStream = 0;
   ZmAtomic<unsigned> streamFrames = 0;
+
+  Zquic::ServerAddrs serverAddrs() const { return addrs; }
+  uint32_t maxEarlyData(Link *) { return resumeEarly ? 1U<<20 : 0; }
+  bool allowEarlyStream(Link *, uint64_t, bool) { return resumeEarly; }
+  bool retryAddrValidate() const { return retryMode || Base::retryAddrValidate(); }
+
+  Zi::IOBufAllocator *tlsOutputAllocator() const {
+    return tlsOutputOverride ? tlsOutputOverride : Base::tlsOutputAllocator();
+  }
 
   void datagramDropped() { dropEvent.post(); }
 
@@ -461,6 +464,7 @@ friend inline ZuStringT<"Zquic.Runtime.CliLink"> ZmHeapID(Link *);
   ZmAtomic<unsigned> earlyDisconnects = 0;
   ZmAtomic<unsigned> connectFailures = 0;
   ZmAtomic<unsigned> streamedCount = 0;
+  bool migCIDHeld = false; // Tx-owned fixture checkpoint
 
   Link(TestClient *app) : Base{app} { }
 
@@ -571,7 +575,6 @@ friend inline ZuStringT<"Zquic.Runtime.CliLink"> ZmHeapID(Link *);
     migrationFailure = result;
     migrationEvent.post();
   }
-  bool migCIDHeld = false; // Tx-owned fixture checkpoint
   void migrationCIDReady() {
     if (app()->holdMigCID) {
       migCIDHeld = true;
@@ -683,11 +686,19 @@ friend inline ZuStringT<"Zquic.Runtime.SrvLink"> ZmHeapID(TestServerLink *);
   ZmAtomic<unsigned> disconnectedCount = 0;
   ZmAtomic<unsigned> streamedCount = 0;
 
-  TestServerLink(TestServer *app) : Base{app} { }
-
   Zquic_::EndpointTxGate *heldGate = nullptr; // Tx-owned fixture admission seam
   Zquic_::EndpointTxWait *heldWait = nullptr;
   Zquic_::PktAllocTarget heldTarget;
+  Zquic::RxPkt *repeat = nullptr; // identity of the retained replay on Rx
+  ZmAtomic<unsigned> repeatedInitials = 0;
+  Zquic::CxnRouter<TestServerLink> *router = nullptr; // fixture server owns the router
+  ZmAtomic<unsigned> earlyBytes = 0;
+  unsigned collisions = 0, cidReady = 0;
+  ZiSockAddr originalPeer;
+  unsigned tlsFlightBytes = 0;
+
+  TestServerLink(TestServer *app) : Base{app} { }
+
   void waitPktTx(Zquic_::EndpointTxWait &wait, uint64_t epoch, Zquic_::EndpointTxFn fn) {
     if (!heldGate || Base::pktAllocTarget() != heldTarget) {
       Base::waitPktTx(wait, epoch, ZuMv(fn));
@@ -712,8 +723,6 @@ friend inline ZuStringT<"Zquic.Runtime.SrvLink"> ZmHeapID(TestServerLink *);
     return !sent && heldWait && heldWait->busy() && Base::pktAllocationPending();
   }
   bool heldWaitBusy() const { return heldWait && heldWait->busy(); }
-  Zquic::RxPkt *repeat = nullptr; // identity of the retained replay on Rx
-  ZmAtomic<unsigned> repeatedInitials = 0;
   bool receivedRouted(ZmRef<Zquic::RxPkt> pkt, const Zquic::CxnID &dcid) {
     if (pkt.ptr() == repeat) {
       ++repeatedInitials;
@@ -721,7 +730,8 @@ friend inline ZuStringT<"Zquic.Runtime.SrvLink"> ZmHeapID(TestServerLink *);
     } else if (app()->repeatInitial) {
       app()->repeatInitial = false;
       auto owner = app()->pktAllocTarget(pkt->local).owner;
-      auto ep = static_cast<TestServer::Endpoint *>(static_cast<TestServer::Endpoint::Base *>(owner));
+      auto ep = static_cast<TestServer::Endpoint *>(
+	static_cast<TestServer::Endpoint::Base *>(owner));
       ZmRef<Zquic::RxPkt> copy{app()->rxPktAllocator()->allocBuf(nullptr, 0)};
       if (ep && copy) {
 	copy->append(pkt->cspan());
@@ -734,13 +744,10 @@ friend inline ZuStringT<"Zquic.Runtime.SrvLink"> ZmHeapID(TestServerLink *);
     }
     return Base::receivedRouted(ZuMv(pkt), dcid);
   }
-  Zquic::CxnRouter<TestServerLink> *router = nullptr; // fixture server owns the router
-  ZmAtomic<unsigned> earlyBytes = 0;
   void streamData(ZmRef<Stream> stream, uint64_t offset, ZuBSpan data, bool fin) {
     if (stream->earlyData()) earlyBytes += data.length();
     Base::streamData(ZuMv(stream), offset, data, fin);
   }
-  unsigned collisions = 0, cidReady = 0;
   void migrationCIDsReady() {
     ++cidReady;
     Base::migrationCIDsReady();
@@ -799,7 +806,6 @@ friend inline ZuStringT<"Zquic.Runtime.SrvLink"> ZmHeapID(TestServerLink *);
     });
     return true;
   }
-  ZiSockAddr originalPeer;
   bool retireUnusedPreferred() {
     auto original = Base::findLocalCID(0);
     auto preferred = Base::findLocalCID(1);
@@ -866,8 +872,6 @@ friend inline ZuStringT<"Zquic.Runtime.SrvLink"> ZmHeapID(TestServerLink *);
 	return false;
       });
   }
-
-  unsigned tlsFlightBytes = 0;
 
   void connected(Zquic::Connected) {
     Base::snapshotTxCrypto(handshakeKeys);
@@ -1966,7 +1970,9 @@ void testHandshakeCryptoLoss()
       server.dropNextInitial = 1;
 
 
-    ZmRef<TestClient::Link> clientLink = new TestClient::Link{&client};
+    // Each loss scenario exercises the first flight of a fresh connection.
+    ZmRef<TestClient::Link> clientLink =
+      new TestClient::Link{&client}; // @z{suppress: allocation_in_loop}
     clientLink->connect(Zquic::Host{"127.0.0.1"}, server.local().port());
 
     ZmRef<TestServer::Link> serverLink;
@@ -2058,7 +2064,9 @@ void testTLSOutputFailure()
       client.handleTLSMessage(hello.ptr(), offsets, 0, {}) > 1;
     Zquic_CheckRT_1(generated, "TLS output failure fixture ClientHello failed");
     if (generated) for (bool deferred : {false, true}) {
-      ZmRef<TestServerLink> link = new TestServerLink{&server};
+      // Both delivery modes require independent handshake state.
+      ZmRef<TestServerLink> link =
+	new TestServerLink{&server}; // @z{suppress: allocation_in_loop}
       bool admitted = ZmBlock<bool>{}([link, hello, deferred](auto wake) {
 	link->app()->rxRun([link, hello, deferred, wake = ZuMv(wake)]() mutable {
 	  if (!link->initTLSFixture()) { wake(false); return; }
@@ -2834,7 +2842,8 @@ void testSrvMultiCxn()
   ZmRef<TestServer::Link> serverLinks[TestSrvCxnCount];
   bool established = true;
   for (unsigned i = 0; i < TestSrvCxnCount; ++i) {
-    clients[i] = new TestClient::Link{&client};
+    // Keep a separate live connection for each client in the fixture.
+    clients[i] = new TestClient::Link{&client}; // @z{suppress: allocation_in_loop}
     clients[i]->connect(Zquic::Host{"127.0.0.1"}, server.local().port());
     if (!waitEstablished(clients[i], server, serverLinks[i], i)) {
       established = false;
@@ -3157,7 +3166,7 @@ void testRetryAddrValidate(bool forceFailure = false)
     "retry runtime NEW_TOKEN reconnect diagnostics mismatch");
 
   auto earlyStream = findStream(clientLink, 0);
-  bool acked = earlyStream && earlyStream->txEvent.wait([clientLink, earlyStream] {
+  bool ackd = earlyStream && earlyStream->txEvent.wait([clientLink, earlyStream] {
     return ZmBlock<bool>{}([clientLink, earlyStream](auto wake) {
       clientLink->app()->txRun([earlyStream, wake = ZuMv(wake)]() mutable {
 	wake(earlyStream->finSent() && earlyStream->txDrained());
@@ -3165,7 +3174,7 @@ void testRetryAddrValidate(bool forceFailure = false)
     });
   }, Zm::now(5));
   client.holdOneRTT = 0;
-  ZuCHECK(acked && serverLink2->earlyBytes == 7,
+  ZuCHECK(ackd && serverLink2->earlyBytes == 7,
     "HANDSHAKE_DONE must repeat the lost 0-RTT ACK and drain the original STREAM");
   earlyStream = nullptr;
   clientClosed = clientLink->close();

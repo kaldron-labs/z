@@ -6,6 +6,9 @@
 
 // Z QUIC crypto integration shell
 
+#ifndef ZquicCrypto_HH
+#define ZquicCrypto_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -118,11 +121,6 @@ struct ZquicAPI TrafficSecret {
   enum { MaxIVLen = 16 };
   enum { MaxHPLen = 32 };
 
-  TrafficSecret() { clear(); }
-
-  void clear();
-  bool valid() const { return installed; }
-
   SecretBytes<MaxSecretLen>	secret;
   SecretBytes<MaxKeyLen>	key;
   SecretBytes<MaxIVLen>		iv;
@@ -132,9 +130,21 @@ struct ZquicAPI TrafficSecret {
   const Ztls_::HashAlgo		*hash = nullptr;
   const Ztls_::CipherAlgo	*hpCipher = nullptr;
   bool				installed = false;
+
+  TrafficSecret() { clear(); }
+
+  void clear();
+  bool valid() const { return installed; }
 };
 
 struct ZquicAPI PktProtState {
+  Ztls_::AeadContext		*aead = nullptr;
+  Ztls_::CipherContext		*hp = nullptr;
+  TrafficSecret			secret;
+  PktNumSpace::T		level = PktNumSpace::Initial;
+  bool				tx = false;
+  bool				installed = false;
+
   PktProtState() = default;
   ~PktProtState() { clear(); }
   PktProtState(const PktProtState &) = delete;
@@ -143,13 +153,6 @@ struct ZquicAPI PktProtState {
   bool init(const TrafficSecret &, PktNumSpace::T, bool);
   void clear();
   bool valid() const { return installed; }
-
-  Ztls_::AeadContext		*aead = nullptr;
-  Ztls_::CipherContext		*hp = nullptr;
-  TrafficSecret			secret;
-  PktNumSpace::T		level = PktNumSpace::Initial;
-  bool				tx = false;
-  bool				installed = false;
 };
 
 struct ZquicAPI PktProt {
@@ -501,3 +504,5 @@ private:
 };
 
 } // namespace Zquic
+
+#endif

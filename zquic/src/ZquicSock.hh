@@ -6,6 +6,9 @@
 
 // Z QUIC socket controls
 
+#ifndef ZquicSock_HH
+#define ZquicSock_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -101,3 +104,5 @@ struct ZquicAPI Sock {
 };
 
 } // namespace Zquic
+
+#endif

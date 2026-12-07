@@ -357,7 +357,8 @@ void testStreamPrefixFit()
 	memset(scratch, 0xa5, sizeof(scratch));
 	Zquic::StreamFrameInfo info;
 	int n = Zquic::StreamPktizer::writeNext(scratch, prefix, budget, stream, &info);
-	ZuCHECK(n == int(prefix) && stream.committed == payload && stream.ended == (payload == length) &&
+	ZuCHECK(n == int(prefix) && stream.committed == payload &&
+	    stream.ended == (payload == length) &&
 	    info.length == payload && info.fin == (payload == length) && !budget.remaining() &&
 	    budget.flowRemaining() == length - payload && scratch[prefix] == 0xa5,
 	  "STREAM varint boundary/minimal prefix scratch fit mismatch");

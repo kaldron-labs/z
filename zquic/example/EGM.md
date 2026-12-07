@@ -8,7 +8,7 @@ Non-installed QUIC client/server programs using explicit packet allocators and i
 
 - [zquicclient.cc](./zquicclient.cc): `zquicclient SERVER PORT [CA] [REQUEST]`, default request zquic-example; a numeric-only fourth argument is rejected.
 - [zquicserver.cc](./zquicserver.cc): `zquicserver SERVER PORT CERT KEY [COUNT]`; port/count must be nonzero.
-- [Makefile.am](./Makefile.am) builds both programs against QUIC, TLS and the framework.
+- The examples can be compiled manually against QUIC, TLS and the framework.
 
 ## Invariants
 

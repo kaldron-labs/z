@@ -6,6 +6,9 @@
 
 // Z QUIC path state
 
+#ifndef ZquicPath_HH
+#define ZquicPath_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -407,3 +410,5 @@ private:
 };
 
 } // namespace Zquic
+
+#endif

@@ -6,6 +6,9 @@
 
 // Z QUIC OpenSSL internal utilities
 
+#ifndef ZquicOpenSSL_HH
+#define ZquicOpenSSL_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -35,3 +38,5 @@ inline EVP_CIPHER_CTX *opensslCipherCtx()
 }
 
 } // namespace Zquic
+
+#endif

@@ -11,7 +11,7 @@ QUIC v1 transport over UDP with TLS, streams, loss recovery, flow/congestion con
 
 ## Interface
 
-[The source manifest](./src/Makefile.am) builds libZquic and exports transport/runtime headers. Client and Server use application-provided CRTP links, configured multiplexer threads and typed allocators.
+[The source manifest](./src/CMakeLists.txt) builds libZquic and exports transport/runtime headers. Client and Server use application-provided CRTP links, configured multiplexer threads and typed allocators.
 
 ## Invariants
 
@@ -23,4 +23,4 @@ The module opens UDP endpoints, loads TLS material, generates tokens/CIDs, sched
 
 ## Verification
 
-From a configured repository root, run `make -j8 && make -C zquic test`. [The module target](./Makefile.am) runs unit and integration suites. Commands were not run for this documentation change.
+From a configured repository root, run `make -j8 && make -C zquic test` for the unit suite. Run `make -C zquic/itest test` for the integration suite. [Module entry point](./Makefile)

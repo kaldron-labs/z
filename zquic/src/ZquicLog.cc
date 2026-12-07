@@ -306,7 +306,7 @@ struct QLogFrameData {
   uint64_t	offset = 0;
   QLogRawInfo	raw;
   double	ackDelay = 0;
-  QLogAckRangeArray ackedRanges;
+  QLogAckRangeArray ackdRanges;
   ZquicLog_::StreamType::T streamType = ZquicLog_::StreamType::Duplex;
   uint64_t	maximum = 0;
   uint64_t	limit = 0;
@@ -396,7 +396,7 @@ ZfStruct(, (QLogAckData, JSON),
 
 struct QLogAckEvt {
   uint64_t	time = 0;
-  EvtName::T name = EvtName::PktsAcked;
+  EvtName::T name = EvtName::PktsAckd;
   QLogAckData data;
   Zquic::LinkInfo linkInfo;
 };
@@ -1174,13 +1174,13 @@ void ZquicLogger::pktDrop_(Trace &trace, PktEvt event)
   log__(fn);
 }
 
-void ZquicLogger::pktsAcked_(Trace &trace, AckEvt event)
+void ZquicLogger::pktsAckd_(Trace &trace, AckEvt event)
 {
   if (!enabled_()) return;
   ZuTime time = Zm::now();
   auto fn_ = [trace = &trace, event_ = ZuMv(event), time](ZquicLogger *this_) mutable {
     if (!this_->useTrace(trace)) return;
-    this_->writeAckEvt(EvtName::PktsAcked, event_, time);
+    this_->writeAckEvt(EvtName::PktsAckd, event_, time);
   };
   Fn fn{fn_};
   log__(fn);
@@ -1761,9 +1761,9 @@ struct QLogFrameDataJSON {
 	  if (!ZuNull(frame.ackDelay) && frame.ackDelay)
 	    qlogJSONField<Facet, Filter, ZfFieldTC::Float>(
 	      s, comma, "ack_delay", frame.ackDelay);
-	  if (frame.ackedRanges)
+	  if (frame.ackdRanges)
 	    qlogJSONField<Facet, Filter, ZfFieldTC::UDT>(
-	      s, comma, "acked_ranges", frame.ackedRanges);
+	      s, comma, "acked_ranges", frame.ackdRanges);
 	  if (frame.ect0)
 	    qlogJSONField<Facet, Filter, ZfFieldTC::UInt64>(
 	      s, comma, "ect0", frame.ect0);
@@ -2116,7 +2116,7 @@ static QLogFrameArray qlogFrames(
 	  QLogAckRange range;
 	  new (range.push()) uint64_t(frame.ackRanges[j].first);
 	  new (range.push()) uint64_t(frame.ackRanges[j].largest);
-	  new (qframe.ackedRanges.push()) QLogAckRange{range};
+	  new (qframe.ackdRanges.push()) QLogAckRange{range};
 	}
 	qframe.ect0 = frame.ect0;
 	qframe.ect1 = frame.ect1;

@@ -1068,9 +1068,11 @@ bool Crypto::initTLSContext(const CryptoConfig &config)
   m_tlsCtx.omitEndOfEarlyData = 1;
 
   struct TrafficKeyHook : Ztls_::UpdateTrafficKey {
-      int call(Ztls::Cxn *tls, int isEnc, size_t epoch, const void *secret) override { return Crypto::updateTrafficKeyCB(tls, isEnc, epoch, secret); }
-    };
-    static TrafficKeyHook updateTrafficKey;
+    int call(Ztls::Cxn *tls, int isEnc, size_t epoch, const void *secret) override {
+      return Crypto::updateTrafficKeyCB(tls, isEnc, epoch, secret);
+    }
+  };
+  static TrafficKeyHook updateTrafficKey;
   m_tlsCtx.updateTrafficKey = &updateTrafficKey;
 
   if (m_isServer) {
@@ -1082,7 +1084,9 @@ bool Crypto::initTLSContext(const CryptoConfig &config)
     if (!m_sign) return false;
     m_tlsCtx.signCertificate = Ztls::signCertHook(m_sign);
     struct ClientHelloHook : Ztls_::OnClientHello {
-      int call(Ztls::Cxn *tls, Ztls_::CliHelloParams *params) override { return Crypto::onClientHelloCB(tls, params); }
+      int call(Ztls::Cxn *tls, Ztls_::CliHelloParams *params) override {
+	return Crypto::onClientHelloCB(tls, params);
+      }
     };
     static ClientHelloHook onClientHello;
     m_tlsCtx.onClientHello = &onClientHello;
@@ -1093,9 +1097,11 @@ bool Crypto::initTLSContext(const CryptoConfig &config)
   } else {
     if (m_saveSessionTicket) {
       struct SessionTicketHook : Ztls_::SaveTicket {
-      int call(Ztls::Cxn *tls, Ztls_::Bytes input) override { return Crypto::saveSessionTicketCB(tls, input); }
-    };
-    static SessionTicketHook saveSessionTicket;
+	int call(Ztls::Cxn *tls, Ztls_::Bytes input) override {
+	  return Crypto::saveSessionTicketCB(tls, input);
+	}
+      };
+      static SessionTicketHook saveSessionTicket;
       m_tlsCtx.saveTicket = &saveSessionTicket;
     }
     if (config.caPath) {

@@ -1025,8 +1025,8 @@ void testFrameVariantLifetime()
     auto sent = txPkt(pn);
     sampled.ackd(sent, false);
   }
-  ZuCHECK(sampled.qlog()->nAckedPNs == Zquic::PktTxQLog::AckedPNSampleMax &&
-      sampled.qlog()->ackedPNs[63] == 63 && sampled.qlog()->ackedPNsTruncated &&
+  ZuCHECK(sampled.qlog()->nAckdPNs == Zquic::PktTxQLog::AckdPNSampleMax &&
+      sampled.qlog()->ackdPNs[63] == 63 && sampled.qlog()->ackdPNsTruncated &&
       sampled.ackdFrames.length() == 65,
     "bounded qlog ACK samples truncated protocol retirement");
 #endif

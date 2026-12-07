@@ -6,6 +6,9 @@
 
 // Z QUIC protocol vocabulary
 
+#ifndef ZquicTypes_HH
+#define ZquicTypes_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -403,3 +406,5 @@ ZtEnumStruct(ZquicAPI, RecEvt, int8_t, Ackd, Lost, PTO, PersistCong);
 ZtEnumStruct(ZquicAPI, SentFrameKind, int8_t, None, Stream, Crypto, Control);
 
 } // namespace Zquic
+
+#endif

@@ -396,7 +396,9 @@ void testCapacityGate()
   arm(second, 1);
   drain(mx);
   bool gateQueued = false;
-  on(mx, 2, [&gate, &gateQueued] { gateQueued = gate.waiting() == 1 && gate.reservations() == 1; });
+  on(mx, 2, [&gate, &gateQueued] {
+    gateQueued = gate.waiting() == 1 && gate.reservations() == 1;
+  });
   ZuCheck(gateQueued);
   ZmSemaphore entered, release;
   mx.run([&entered, &release] { entered.post(); release.wait(); }, 4);

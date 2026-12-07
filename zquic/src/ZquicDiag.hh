@@ -6,6 +6,9 @@
 
 // Z QUIC diagnostics
 
+#ifndef ZquicDiag_HH
+#define ZquicDiag_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -277,3 +280,5 @@ struct LinkDiag {
 };
 
 } // namespace Zquic
+
+#endif

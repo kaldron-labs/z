@@ -375,7 +375,8 @@ static void testIngressBurst()
 	wake(ok && a.groups == 3 && a.order == 0x1236 && a.more == 1);
       });
     });
-    ZuCheckRT(ordered, log_("one ordered delivery per physical endpoint run, including early exit"));
+    ZuCheckRT(ordered,
+      log_("one ordered delivery per physical endpoint run, including early exit"));
   }
   for (unsigned i = 0; i < 2; ++i) {
     if (!cxns[i]) continue;

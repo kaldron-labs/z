@@ -6,6 +6,9 @@
 
 // Z QUIC client link API implementation
 
+#ifndef ZquicCliLink_HH
+#define ZquicCliLink_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -1593,3 +1596,5 @@ private:
 };
 
 } // namespace Zquic
+
+#endif

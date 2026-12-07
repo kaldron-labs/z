@@ -6,6 +6,9 @@
 
 // Z QUIC recovery utilities
 
+#ifndef ZquicRecovery_HH
+#define ZquicRecovery_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -1259,19 +1262,19 @@ using SentFrameUpdates = ZtBuiltin<
   64>;
 
 struct PktTxQLog {
-  enum { MaxFrames = 64, AckedPNSampleMax = 64 };
-  using PNSample = ZuArray<uint64_t, AckedPNSampleMax>;
+  enum { MaxFrames = 64, AckdPNSampleMax = 64 };
+  using PNSample = ZuArray<uint64_t, AckdPNSampleMax>;
 
-  PNSample ackedPNs = fixedArray<uint64_t, AckedPNSampleMax>();
+  PNSample ackdPNs = fixedArray<uint64_t, AckdPNSampleMax>();
   ZuArray<QLogTxFrame, MaxFrames> lostFrames;
-  unsigned nAckedPNs = 0;
-  bool ackedPNsTruncated = false;
+  unsigned nAckdPNs = 0;
+  bool ackdPNsTruncated = false;
 };
 
 struct PktTxUpdate {
   enum { MaxFrames = PktTxQLog::MaxFrames };
-  enum { AckedPNSampleMax = PktTxQLog::AckedPNSampleMax };
-  enum { MaxAckedPNs = AckedPNSampleMax };
+  enum { AckdPNSampleMax = PktTxQLog::AckdPNSampleMax };
+  enum { MaxAckdPNs = AckdPNSampleMax };
 
   using AckFlags = ZuArray<bool, PktNumSpace::N>;
   using AckLargest = ZuArray<uint64_t, PktNumSpace::N>;
@@ -1326,10 +1329,10 @@ struct PktTxUpdate {
   void ackd(SentPkt &p, bool wasInFlight, uint64_t boundary = 0) {
 #if Zquic_DEBUG
     if (auto log = qlog()) {
-      if (log->nAckedPNs < AckedPNSampleMax)
-	log->ackedPNs[log->nAckedPNs++] = p.pn;
+      if (log->nAckdPNs < AckdPNSampleMax)
+	log->ackdPNs[log->nAckdPNs++] = p.pn;
       else
-	log->ackedPNsTruncated = true;
+	log->ackdPNsTruncated = true;
     }
 #endif
     noteAckdAck(p);
@@ -2101,3 +2104,5 @@ private:
 };
 
 } // namespace Zquic
+
+#endif

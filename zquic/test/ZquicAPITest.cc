@@ -1648,7 +1648,10 @@ void testTargetedCreditUpdates()
   enum { Streams = 70 };
   ZuArray<ZmRef<TestStream>, Streams> streams;
   for (unsigned i = 0; i < Streams; ++i) {
-    ZmRef<TestStream> stream = new TestLink::Streams::Node{link.ptr(), int64_t(i << 2)};
+    // The reset batch needs a retained intrusive node for each stream ID.
+    ZmRef<TestStream> stream =
+      new TestLink::Streams::Node{ // @z{suppress: allocation_in_loop}
+	link.ptr(), int64_t(i << 2)};
     stream->rxCredit(32);
     link->publishStreamTx(stream);
     streams.push(ZuMv(stream));
@@ -1712,7 +1715,8 @@ void testShortSendCommit()
   for (bool reset : {false, true}) for (bool accept : {false, true}) {
     HubFixture fixture{cc, false, false};
     auto &app = fixture.app;
-    ZmRef<TestLink> link = new TestLink{&app};
+    // Each send-outcome case starts with a fresh packet and ACK state.
+    ZmRef<TestLink> link = new TestLink{&app}; // @z{suppress: allocation_in_loop}
     Zquic_CheckRT_1(link->ackEstablished(), "short send keys failed");
     link->resetPath();
     link->updateAckTx(space, {7, 7}, true, true, Zquic::EcnMark::NotECT, true, 0, 0);
@@ -1824,8 +1828,8 @@ void disabledCongestionRecovery()
     HubFixture fixture{false, ecn};
     ZuCheck(!fixture.app.congestionControl());
     ZuCheck(fixture.app.ecn() == ecn);
-    ZmRef<TestLink> link = new TestLink{&fixture.app};
     // Exercise constructor-only state as well as reset and space discard.
+    ZmRef<TestLink> link = new TestLink{&fixture.app}; // @z{suppress: allocation_in_loop}
     auto diag = link->recoveryDiag();
     ZuCheck(!diag.congestionWindow && !diag.congestionSSThresh);
     ZuCheck(link->congestionAllowance_() == unsigned(-1));
@@ -1859,7 +1863,8 @@ void testRecoveryRuntimeOrdering()
     bool ecn = mode != 0;
     unsigned count = mode == 2 ? 2 : 4;
     HubFixture fixture{true, false, false};
-    ZmRef<TestLink> link = new TestLink{&fixture.app};
+    // Isolate the recovery and ECN history of each mode.
+    ZmRef<TestLink> link = new TestLink{&fixture.app}; // @z{suppress: allocation_in_loop}
     link->recoveryReset();
     uint64_t initial = link->recoveryDiag().congestionWindow;
     ZuCHECK(link->recoveryPackets(count, ecn), "runtime recovery packet setup");
@@ -1875,7 +1880,8 @@ void testRecoveryRuntimeOrdering()
   }
   for (bool reset : {false, true}) {
     HubFixture fixture{true, false, false};
-    ZmRef<TestLink> link = new TestLink{&fixture.app};
+    // Each continuation case owns its own pending recovery batch.
+    ZmRef<TestLink> link = new TestLink{&fixture.app}; // @z{suppress: allocation_in_loop}
     link->recoveryReset();
     uint64_t initial = link->recoveryDiag().congestionWindow;
     ZuCHECK(link->recoveryPackets(TestLink::RecBatch + 1),
@@ -2918,8 +2924,11 @@ void testHashConfig()
       .alpn(ZuSpan<ZuCSpan>{"h3"}));
     Zquic_CheckRT_1(clientOK && serverOK, "hash fixture initialization failed");
     {
-      ZmRef<ClientShapeLink> client = new ClientShapeLink{&clientApp};
-      ZmRef<ServerShapeLink> server = new ServerShapeLink{&serverApp};
+      // The links allocate their hashes under this iteration's configuration.
+      ZmRef<ClientShapeLink> client =
+	new ClientShapeLink{&clientApp}; // @z{suppress: allocation_in_loop}
+      ZmRef<ServerShapeLink> server =
+	new ServerShapeLink{&serverApp}; // @z{suppress: allocation_in_loop}
       Zquic::StreamScheduler scheduler{ZmHashParams{}.bits(4)};
       bool populated = true;
       for (unsigned i = 0; i < 4; ++i) {
@@ -3011,7 +3020,9 @@ void testPreferredPathProof()
   ZiSockAddr remote6{ZiIP{"fd00::3"}, 50000};
   ZiSockAddr remote{ZiIP{"127.0.0.3"}, 50000};
   for (unsigned proofFirst = 0; proofFirst != 2; ++proofFirst) {
-    ZmRef<TestLink> link = new TestLink{&fixture.app, true};
+    // Start each arrival order without a retained path candidate.
+    ZmRef<TestLink> link =
+      new TestLink{&fixture.app, true}; // @z{suppress: allocation_in_loop}
     link->initServerPath(original, remote);
     link->advertisePreferred(preferred, preferred6);
     link->observePreferred(preferred, remote, true, false, 0);
@@ -3073,7 +3084,9 @@ void testPreferredAuthFreshness()
   ZuCheck(Zquic::PktProt::deriveSecret(secret,
     &Ztls_::opensslAes128gcmsha256, ZuBSpan{bytes, sizeof(bytes)}));
   for (bool reordered : {false, true}) {
-    ZmRef<TestLink> link = new TestLink{&fixture.app, true};
+    // Keep packet-number and candidate state independent between arrival orders.
+    ZmRef<TestLink> link =
+      new TestLink{&fixture.app, true}; // @z{suppress: allocation_in_loop}
     link->setRuntimeCIDs(localCID, peerCID);
     ZuCheck(link->installAppDataKeys(secret, secret, localCID));
     link->initServerPath(original, remote);
@@ -3104,7 +3117,9 @@ void testPreferredRecoveryEpoch()
   ZiSockAddr remote{ZiIP{"127.0.0.3"}, 50000};
   for (bool differentIP : {false, true}) {
     HubFixture fixture{true, true, false, Zquic::BufSize};
-    ZmRef<TestLink> link = new TestLink{&fixture.app, true};
+    // Start each migration with an independent controller and recovery epoch.
+    ZmRef<TestLink> link =
+      new TestLink{&fixture.app, true}; // @z{suppress: allocation_in_loop}
     ZiSockAddr destination = differentIP ?
       ZiSockAddr{ZiIP{"127.0.0.2"}, 8443} : preferred;
     ZuCheck(link->ackEstablished());

@@ -12,7 +12,7 @@
 
 using namespace ZuTestUtil;
 
-namespace {
+namespace NativeQueueTest {
 
 // Substitute the next hop at socket setup. The QUIC endpoint factory receives
 // the same published native adapter as a successful connected UDP lookup.
@@ -39,7 +39,7 @@ struct Endpoint : Zquic_::Endpoint_<Endpoint> {
   template <typename Packets> void endpointPacket(Packets) { }
 };
 
-void testNativeQueue()
+static void testNativeQueue()
 {
   ZuTestScope(testNativeQueue);
   auto env = ZutcpTest::fixtureEnv();
@@ -64,17 +64,19 @@ void testNativeQueue()
     Zquic_::EndpointTxToken token;
     ZmSemaphore granted, retired;
     bool consumed = false;
-    mx.txRun([&] {
+    mx.txRun([&stack, &ep, &wait, &mx, &token, &granted, &consumed, &retired] {
       ZutcpTest::MxPlugin::udpRouteEpoch(*stack);
-      ep.waitTx(wait, mx.txThread(), 1, [&](int result, auto value) {
+      ep.waitTx(wait, mx.txThread(), 1, [&token, &granted, &consumed, &retired](
+	  int result, auto value) {
 	if (result == Zquic_::EndpointTxResult::Ready) { token = value; granted.post(); }
 	else { consumed = result == Zquic_::EndpointTxResult::Retired; retired.post(); }
       }, ep.activeTarget);
     });
     bool reserved = !granted.timedwait(Zm::now(3)) && token;
     ZuCheck(reserved);
-    bool ordered = reserved && ZmBlock<bool>{}([&](auto done) {
-      mx.txRun([&, done = ZuMv(done)]() mutable {
+    bool ordered = reserved && ZmBlock<bool>{}([&mx, &device, &ep, &peer, &token, &stack](
+	auto done) {
+      mx.txRun([&device, &ep, &peer, &token, &stack, done = ZuMv(done)]() mutable {
 	Zquic::TrafficSecret secret;
 	Zquic::PktProtState keys;
 	uint8_t seed[32]{}, header[32], plain[16]{1}; // PING and padding
@@ -123,20 +125,21 @@ void testNativeQueue()
     ZuCheck(ordered);
     bool finished = !retired.timedwait(Zm::now(3));
     if (!finished) {
-      ZmBlock<>{}([&](auto done) {
-	mx.txRun([&, done = ZuMv(done)]() mutable { ep.cancelTx(wait, ZuMv(done)); });
+      ZmBlock<>{}([&mx, &ep, &wait](auto done) {
+	mx.txRun([&ep, &wait, done = ZuMv(done)]() mutable { ep.cancelTx(wait, ZuMv(done)); });
       });
     }
     ZuCheck(finished && consumed);
   }
-  ZmBlock<>{}([&](auto done) { ep.disconnect([done = ZuMv(done)]() mutable { done(); }); });
+  ZmBlock<>{}([&ep](auto done) { ep.disconnect([done = ZuMv(done)]() mutable { done(); }); });
   ZuCheck(mx.stop());
 }
-} // namespace
+} // NativeQueueTest
 
 int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
+  using NativeQueueTest::testNativeQueue;
   ZuTestCall(testNativeQueue);
 }

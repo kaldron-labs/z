@@ -6,6 +6,9 @@
 
 // Z QUIC priority-queue item contracts
 
+#ifndef ZquicPQueue_HH
+#define ZquicPQueue_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -341,8 +344,9 @@ public:
 private:
   void promote() {
     m_index = new Indexed{0};
+    // One indexed node per retained inline range, bounded by BuiltinRanges.
     for (unsigned i = 0, n = m_ranges.length(); i < n; ++i)
-      m_index->add(new Indexed::Node{m_ranges[i]});
+      m_index->add(new Indexed::Node{m_ranges[i]}); // @z{suppress: allocation_in_loop}
     m_ranges.clear();
 #if ZBuildDebug
     ++m_promotions;
@@ -404,8 +408,10 @@ private:
 	  TxUnackdRange tail = slice(range, end, rangeEnd);
 	  if (retained)
 	    retained->data() = tail;
-	  else
-	    retained = new Indexed::Node{tail};
+	  else {
+	    // The old node keeps the head. At most one range can cross both cuts.
+	    retained = new Indexed::Node{tail}; // @z{suppress: allocation_in_loop}
+	  }
 	  survivors.push(ZuMv(retained));
 	}
       }
@@ -543,3 +549,5 @@ inline bool queueRxSpans(
 }
 
 } // namespace Zquic
+
+#endif

@@ -6,6 +6,9 @@
 
 // Z QUIC stream API implementation
 
+#ifndef ZquicStream_HH
+#define ZquicStream_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -790,16 +793,6 @@ public:
     return frame.value <= m_streamRx.rxCredit.limit();
   }
 
-  void completeStopTx(uint64_t appError) {
-    ZiAssert(txInvoked_(), "Zquic", (),
-      "QUIC STOP_SENDING completion outside Tx thread", return);
-    setTxError(StreamError::Stop, appError);
-    if (!m_streamTx.txCompleted) {
-      m_streamTx.txCompleted = true;
-      impl()->txComplete(false);
-    }
-  }
-
   void txComplete(bool) { }
   void txDrained_() { }
   // AppTx, once per fully packetized source buffer, on a later dispatch turn.
@@ -807,6 +800,29 @@ public:
   void txDequeued_() { }
 
 private:
+  bool completeStopTx(uint64_t appError) {
+    ZiAssert(txInvoked_(), "Zquic", (),
+      "QUIC STOP_SENDING completion outside Tx thread", return false);
+    if (m_streamTx.finDequeued || m_streamTx.resetSent || m_streamTx.peerStopped)
+      return false;
+    m_streamTx.peerStopped = true;
+    setTxError(StreamError::Stop, appError);
+    if (!m_streamTx.txCompleted) {
+      m_streamTx.txCompleted = true;
+      impl()->txComplete(false);
+    }
+    return true;
+  }
+  void stopReceived(bool v) { m_streamRx.stopReceived = v; }
+  bool txFinComplete() const { return m_streamTx.finAckd && !txUnackdCount(); }
+  void markRetiredRx(uint64_t runtime) {
+    m_streamRx.creditRuntime = runtime;
+    markRetiredRx();
+  }
+  bool rxCreditCurrent(uint64_t runtime) const { return m_streamRx.creditRuntime == runtime; }
+  bool rxDetached() const { return m_streamTx.rxDetached; }
+  void markRxDetached() { m_streamTx.rxDetached = true; }
+
   static constexpr bool hasTxDequeued() {
     return !ZuIsSame<decltype(&Impl::txDequeued_), void (Self::*)()>{};
   }
@@ -1224,3 +1240,5 @@ ZmHashDeriveT((Stream_), Streams_, (typename StreamRxList<Stream_>::Node),
 	ZmHashHeapID<"Zquic.Stream.ObjectHash">>>));
 
 } // namespace Zquic
+
+#endif

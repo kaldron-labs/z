@@ -110,7 +110,8 @@ void testOutOfOrderDrain()
   Zquic::StreamRxPQueue q{0};
   for (unsigned i = 1; i < 32; ++i) {
     auto packet = packet_("x");
-    q.add(new Zquic::StreamRxPQueue::Node{
+    // The queue retains one independent node per out-of-order offset.
+    q.add(new Zquic::StreamRxPQueue::Node{ // @z{suppress: allocation_in_loop}
       packet, packet->data(), packet->length, allocator, nullptr, uint64_t(i)});
   }
   Zquic_CheckRT_1(!q.dequeue(), "out-of-order queue drained before gap was filled");
@@ -488,7 +489,8 @@ void testTxUnackdDrain()
       "zero-budget drain changed retained ranges");
     budget = 2;
     Zquic_CheckRT_1(!q.drain(budget) && !budget && q.count_() == count - 2 &&
-	q.length_() == length - 3 && !q.find(0, found) && !q.find(8, found) && q.find(16, found) &&
+	q.length_() == length - 3 && !q.find(0, found) && !q.find(8, found) &&
+	q.find(16, found) &&
 	q.verify(), "partial drain exceeded its budget or lost remaining ranges");
 #ifdef ZDEBUG
     Zquic_CheckRT_1(q.indexed() == (count > Zquic::StreamTxPQueue::BuiltinRanges),

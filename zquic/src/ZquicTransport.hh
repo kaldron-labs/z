@@ -6,6 +6,9 @@
 
 // Z QUIC transport
 
+#ifndef ZquicTransport_HH
+#define ZquicTransport_HH
+
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
 #endif
@@ -61,3 +64,5 @@ ZquicAPI ZeroRTTReason::T validateZeroRTTParams(
   const TransportParams &remembered, const TransportParams &current);
 
 } // namespace Zquic
+
+#endif
