@@ -19,6 +19,10 @@ struct App : public Ztcp::Server<App> {
   using RxBufAlloc = Ztcp::RxBufAlloc<8<<10>;
   using TxBufAlloc = Ztcp::TxBufAlloc<8<<10>;
 
+  ZmSemaphore	done;
+  ZuCSpan	ip;
+  unsigned	port = 0;
+
   App(ZuCSpan ip_, unsigned port_) : ip{ip_}, port{port_} { }
 
   ZiConnection *accepted(const ZiCxnInfo &ci);
@@ -35,10 +39,6 @@ struct App : public Ztcp::Server<App> {
       '\n' << std::flush;
     done.post();
   }
-
-  ZmSemaphore	done;
-  ZuCSpan	ip;
-  unsigned	port = 0;
 };
 
 struct App::Link :

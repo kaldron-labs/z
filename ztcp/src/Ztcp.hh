@@ -78,8 +78,12 @@ inline ErrorFn defaultErrorFn()
 }
 
 struct HubParams {
-  Zi::IOBufAllocator *rxAllocator_ = nullptr;
-  Zi::IOBufAllocator *txAllocator_ = nullptr;
+  Zi::IOBufAllocator	*rxAllocator_ = nullptr;
+  Zi::IOBufAllocator	*txAllocator_ = nullptr;
+  ZiMultiplex		*mx = nullptr;
+  ParamString		rxThread;
+  ParamString		txThread;
+  ErrorFn		errorFn_;
 
   HubParams(
     ZiMultiplex *mx_ = nullptr,
@@ -98,11 +102,6 @@ struct HubParams {
   ZiMultiplex *multiplex() const { return mx; }
   Zi::IOBufAllocator *rxAllocator() const { return rxAllocator_; }
   Zi::IOBufAllocator *txAllocator() const { return txAllocator_; }
-
-  ZiMultiplex *mx = nullptr;
-  ParamString rxThread;
-  ParamString txThread;
-  ErrorFn errorFn_;
 };
 
 struct ClientParams : public HubParams {
@@ -262,7 +261,7 @@ friend Cxn;
     data.type = Ztc::LinkType::TCP;
     data.state = state_();
   }
-  unsigned allQueues(Ztc::QueueMgr::AllFn fn) const override {
+  unsigned allQueues(Ztc::QueueMgr::AllFn fn /* @z{nr} */) const override {
     TelQueue rxQueue{this, Ztc::QueueType::Rx};
     fn(&rxQueue);
     TelQueue txQueue{this, Ztc::QueueType::Tx};
@@ -1244,7 +1243,8 @@ friend Base;
 	[](App *app, const ZiCxnInfo &ci) -> ZiConnection * {
 	  return app->accepted(ci);
 	}},
-      app()->localIP(), app()->localPort(), app()->nAccepts(), this->rxAllocator(), ZiCxnOptions());
+      app()->localIP(), app()->localPort(), app()->nAccepts(),
+      this->rxAllocator(), ZiCxnOptions());
   }
 
   void stopListening() {

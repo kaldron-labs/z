@@ -16,23 +16,21 @@ using namespace ZuTestUtil;
 
 #define ZTCP_CHECK_RT(x, ...) ZuCheckRT(x, log_(__VA_ARGS__))
 
-namespace {
-
-Zi::IOBufAllocator *bufAllocator()
+static Zi::IOBufAllocator *bufAllocator()
 {
   static ZiMultiplex mx;
   static auto allocator = mx.allocator<Zi::IOBufType::App, ZiRxQueue::Node, 16>();
   return allocator;
 }
 
-ZmRef<ZiIOBuf> buf(ZuCSpan s)
+static ZmRef<ZiIOBuf> buf(ZuCSpan s)
 {
   ZmRef<ZiIOBuf> b = bufAllocator()->allocBuf();
   *b << s;
   return b;
 }
 
-ZtArray<uint8_t> payload(unsigned n)
+static ZtArray<uint8_t> payload(unsigned n)
 {
   ZtArray<uint8_t> p;
   p.length(n);
@@ -40,7 +38,7 @@ ZtArray<uint8_t> payload(unsigned n)
   return p;
 }
 
-void pushPayload(Ztcp::RxStream &rx, const ZtArray<uint8_t> &p)
+static void pushPayload(Ztcp::RxStream &rx, const ZtArray<uint8_t> &p)
 {
   unsigned off = 0, l = p.length();
   while (off < l) {
@@ -53,7 +51,7 @@ void pushPayload(Ztcp::RxStream &rx, const ZtArray<uint8_t> &p)
   }
 }
 
-bool consumeExact(Ztcp::RxStream &rx, ZuBSpan expected)
+static bool consumeExact(Ztcp::RxStream &rx, ZuBSpan expected)
 {
   unsigned remaining = expected.length();
   bool ok = false;
@@ -72,7 +70,7 @@ bool consumeExact(Ztcp::RxStream &rx, ZuBSpan expected)
   return ok;
 }
 
-void testBoundary()
+static void testBoundary()
 {
   ZuTestScopeRT(testBoundary);
 
@@ -96,7 +94,7 @@ void testBoundary()
   ZTCP_CHECK_RT(!rx, "stream should be empty after full consume");
 }
 
-void testPartial()
+static void testPartial()
 {
   ZuTestScopeRT(testPartial);
 
@@ -110,7 +108,7 @@ void testPartial()
   ZTCP_CHECK_RT(!rx, "stream should be empty after second consume");
 }
 
-void testPauseAndEmpty()
+static void testPauseAndEmpty()
 {
   ZuTestScopeRT(testPauseAndEmpty);
 
@@ -125,8 +123,6 @@ void testPauseAndEmpty()
   ZTCP_CHECK_RT(!n, "paused consume should report no bytes");
   ZTCP_CHECK_RT(!!rx, "paused consume should leave queued data intact");
 }
-
-} // namespace
 
 int main(int argc, char **argv)
 {

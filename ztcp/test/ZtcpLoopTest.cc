@@ -45,13 +45,15 @@ static ZmAtomic<unsigned> cbErrors{0}, cbChecks{0};
 
 constexpr char Ping[] = "ping\r\n";
 constexpr char Pong[] = "pong\r\n";
-enum class FinishCase { None, Data, FlushData, EmptyAfterFlush, Empty };
+namespace FinishCase {
+  enum { None, Data, FlushData, EmptyAfterFlush, Empty };
+}
 constexpr unsigned FinishPings = ZiIOBuf_DefltSize / (sizeof(Ping) - 1) * 3 + 1;
 constexpr unsigned QueuedPings = 128 * 1024 / (sizeof(Ping) - 1);
-bool pendingCase(FinishCase mode) {
+bool pendingCase(unsigned mode) {
   return mode == FinishCase::FlushData || mode == FinishCase::EmptyAfterFlush;
 }
-unsigned finishedBytes(FinishCase mode) {
+unsigned finishedBytes(unsigned mode) {
   unsigned pings = pendingCase(mode) ? QueuedPings : 0;
   if (mode == FinishCase::Data || mode == FinishCase::FlushData) pings += FinishPings;
   return pings * (sizeof(Ping) - 1);
@@ -212,11 +214,11 @@ bool consume(Ztcp::RxStream &rx, ZuCSpan expected)
 struct ClientApp : public Ztcp::Client<ClientApp> {
   struct Link;
 
+  State *state = nullptr;
+
   ClientApp(State *state_) : state{state_} { }
 
   unsigned reconnFreq() const { return 0; }
-
-  State *state = nullptr;
 };
 
 struct ClientApp::Link : public Ztcp::CliLink<ClientApp, Link> {
@@ -258,6 +260,8 @@ struct ClientApp::Link : public Ztcp::CliLink<ClientApp, Link> {
 struct ServerApp : public Ztcp::Server<ServerApp> {
   struct Link;
 
+  State *state = nullptr;
+
   ServerApp(State *state_) : state{state_} { }
 
   ZiConnection *accepted(const ZiCxnInfo &ci);
@@ -272,8 +276,6 @@ struct ServerApp : public Ztcp::Server<ServerApp> {
     state->listening.post();
   }
   void listenFailed(bool) { state->fail(); }
-
-  State *state = nullptr;
 };
 
 // Small receive backing makes the credit boundary deterministic with a bounded
@@ -282,7 +284,7 @@ struct ServerApp::Link : public Ztcp::SrvLink<ServerApp, Link, Ztcp::RxBufAlloc<
   using Base = Ztcp::SrvLink<ServerApp, Link, Ztcp::RxBufAlloc<128>>;
 
   Link(ServerApp *app) : Base(app),
-      m_finishCase{FinishCase(unsigned(app->state->finishCase))},
+      m_finishCase{unsigned(app->state->finishCase)},
       m_finishOnTx{bool(app->state->finishOnTx)} {
     if (app->state->creditMessages) rxCap_(app->state->creditCap);
   }
@@ -348,7 +350,7 @@ struct ServerApp::Link : public Ztcp::SrvLink<ServerApp, Link, Ztcp::RxBufAlloc<
     return 1;
   }
 private:
-  const FinishCase m_finishCase;
+  const unsigned m_finishCase;
   const bool m_finishOnTx;
   unsigned m_submitted = 0;	// physical Tx owner
 };
@@ -519,7 +521,8 @@ void testFinish()
       }
       Zi::closeSocket(fd);
       ZuCheckRT(!n && ordered && bytes == expected,
-	log_("finish peer expected ", expected, " bytes then EOF, received ", bytes, ", recv ", n));
+	log_("finish peer expected ", expected, " bytes then EOF, received ",
+	  bytes, ", recv ", n));
       listening = !state.done.timedwait(Zm::now(5));
       ZuCheckRT(listening, log_("finish teardown timed out"));
     }

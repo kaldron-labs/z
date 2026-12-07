@@ -17,17 +17,15 @@ using namespace ZuTestUtil;
 
 #define ZTCP_CHECK_RT(x, ...) ZuCheckRT(x, log_(__VA_ARGS__))
 
-namespace {
-
-struct App : public Ztcp::Hub<App> {
+struct InitApp : public Ztcp::Hub<InitApp> {
 };
 
-Ztcp::ErrorFn countErrors(ZmAtomic<unsigned> &errors)
+static Ztcp::ErrorFn countErrors(ZmAtomic<unsigned> &errors)
 {
   return Ztcp::ErrorFn{[&errors](ZeException) { errors.xchAdd(1); }};
 }
 
-ZiMxParams mxParams()
+static ZiMxParams mxParams()
 {
   return ZiMxParams()
     .scheduler([](auto &s) {
@@ -39,14 +37,14 @@ ZiMxParams mxParams()
     .rxThread(1).txThread(2);
 }
 
-void testValidation()
+static void testValidation()
 {
   ZuTestScopeRT(testValidation);
 
   ZmAtomic<unsigned> errors{0};
 
   {
-    App app;
+    InitApp app;
     ZTCP_CHECK_RT(!app.init(Ztcp::HubParams(nullptr, "3", "4").
 	errorFn(countErrors(errors))),
       "null multiplexer unexpectedly succeeded");
@@ -54,25 +52,25 @@ void testValidation()
 
   ZiMultiplex stoppedMx(mxParams());
   {
-    App app;
+    InitApp app;
     ZTCP_CHECK_RT(!app.init(Ztcp::HubParams(&stoppedMx, "9", "4").
 	errorFn(countErrors(errors))),
       "invalid Rx thread unexpectedly succeeded");
   }
   {
-    App app;
+    InitApp app;
     ZTCP_CHECK_RT(!app.init(Ztcp::HubParams(&stoppedMx, "3", "9").
 	errorFn(countErrors(errors))),
       "invalid Tx thread unexpectedly succeeded");
   }
   {
-    App app;
+    InitApp app;
     ZTCP_CHECK_RT(!app.init(Ztcp::HubParams(&stoppedMx, "3", "3").
 	errorFn(countErrors(errors))),
       "same Rx/Tx thread unexpectedly succeeded");
   }
   {
-    App app;
+    InitApp app;
     ZTCP_CHECK_RT(!app.init(Ztcp::HubParams(&stoppedMx, "3", "4").
 	errorFn(countErrors(errors))),
       "missing TCP allocators unexpectedly succeeded");
@@ -81,7 +79,7 @@ void testValidation()
   ZiMultiplex mx(mxParams());
 
   {
-    App app;
+    InitApp app;
     Zi::IOBufAllocator *rx = mx.allocator<Zi::IOBufType::Rx, ZiRxQueue::Node>();
     Zi::IOBufAllocator *tx = mx.allocator<Zi::IOBufType::TxTCP, ZiIOBuf>();
     ZTCP_CHECK_RT(app.init(Ztcp::HubParams(&mx, "3", "4").
@@ -99,8 +97,6 @@ void testValidation()
   mx.stop();
   ZTCP_CHECK_RT(errors.load_() == 5, "unexpected validation error count");
 }
-
-} // namespace
 
 int main(int argc, char **argv)
 {

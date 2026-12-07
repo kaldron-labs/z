@@ -8,7 +8,7 @@ Header-defined CRTP TCP client/server transport over `ZiMultiplex`, with applica
 
 - [Ztcp.hh](./Ztcp.hh): `Ztcp::HubParams`, `ClientParams`, and `ServerParams` configure the multiplexer, threads, callbacks, and TCP allocators. `RxBufAlloc` and `TxBufAlloc` provide allocator aliases.
 - [Ztcp.hh](./Ztcp.hh): `Link`, `CliLink`, and `SrvLink` expose connection access, sending, transmit streams, telemetry, and disconnect. `Hub`, `Client`, and `Server` supply lifecycle and scheduling; server applications provide `localIP`, `localPort`, `accepted`, and `Link`.
-- [ZtcpLib.hh](./ZtcpLib.hh): repeatable `Ztcp::lib_init()`; its implementation is empty. [Makefile.am](./Makefile.am) exports `libZtcp.la` and installs the two public headers.
+- [ZtcpLib.hh](./ZtcpLib.hh): repeatable `Ztcp::lib_init()`; its implementation is empty. [CMakeLists.txt](./CMakeLists.txt) builds `Ztcp` and lists the two public headers.
 
 ## Invariants
 

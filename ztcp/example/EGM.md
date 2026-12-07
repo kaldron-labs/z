@@ -8,7 +8,7 @@ TCP client/server examples using the Ztcp transport library and explicit schedul
 
 - [ztcpclient.cc](./ztcpclient.cc), `main`: `ztcpclient SERVER PORT [REPEAT]`, with a default repeat count of one.
 - [ztcpserver.cc](./ztcpserver.cc), `main`: accepts `SERVER PORT` and an optional third argument. Usage advertises `[REPEAT]`, but the server does not read that argument.
-- [Makefile.am](./Makefile.am), `noinst_PROGRAMS`: builds the non-installed `ztcpclient` and `ztcpserver` executables against `libZtcp` and framework dependencies.
+- Both example sources depend on `Ztcp` and the foundation libraries.
 
 ## Invariants
 
@@ -23,4 +23,4 @@ TCP client/server examples using the Ztcp transport library and explicit schedul
 
 ## Verification
 
-From a configured repository root, run `make -j8 && make -C ztcp/test test` for the module test suite. The examples are built by the default build; they were not executed for this documentation change.
+From a configured repository root, run `make -j8 && make -C ztcp/test test` for the module test suite. The current CMake build does not define targets for these example sources.

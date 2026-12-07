@@ -20,14 +20,14 @@ struct App : public Ztcp::Client<App> {
   using RxBufAlloc = Ztcp::RxBufAlloc<8<<10>;
   using TxBufAlloc = Ztcp::TxBufAlloc<8<<10>;
 
+  ZmSemaphore		sem;
+  unsigned		repeat = 1;
+  ZmAtomic<unsigned>	count{0};
+
   App(unsigned repeat_) : repeat{repeat_} { }
 
   void done() { sem.post(); }
   unsigned reconnFreq() const { return 0; }
-
-  ZmSemaphore		sem;
-  unsigned		repeat = 1;
-  ZmAtomic<unsigned>	count{0};
 };
 
 struct App::Link :
