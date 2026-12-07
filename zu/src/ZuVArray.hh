@@ -17,6 +17,7 @@
 
 #include <iterator>
 
+#include <zof/ZuCmp.hh>
 #include <zof/ZuFmt.hh>
 #include <zof/ZuIter.hh>
 

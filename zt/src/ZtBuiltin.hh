@@ -16,6 +16,8 @@
 #include <zof/ZtLib.hh>
 #endif
 
+#include <zof/ZuTraits.hh>
+
 template <typename Array, unsigned BuiltinSize_>
 class ZtBuiltin : public Array {
 public:

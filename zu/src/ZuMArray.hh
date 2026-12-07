@@ -20,6 +20,7 @@
 #include <iterator>
 
 #include <zof/ZuFmt.hh>
+#include <zof/ZuTraits.hh>
 #include <zof/ZuIter.hh>
 
 namespace ZuMArray_ {

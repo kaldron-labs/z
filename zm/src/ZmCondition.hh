@@ -16,6 +16,7 @@
 #include <zof/ZmPlatform.hh>
 #include <zof/ZuTime.hh>
 #include <zof/ZmObject.hh>
+#include <zof/ZmPLock.hh>
 #include <zof/ZmGuard.hh>
 #include <zof/ZmSpecific.hh>
 #include <zof/ZmSemaphore.hh>
