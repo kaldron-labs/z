@@ -1,12 +1,18 @@
 import { basename, dirname, extname } from 'node:path';
 
 export const roles = new Set(['src', 'test', 'util', 'itest', 'example', 'bench', 'interop']);
+const packetBackends = new Set(['afp', 'dpdk', 'mlx', 'sf', 'xdp']);
 const suffix = /\.(?:cc|hh|c|h|cpp|hpp|cxx|hxx|fbs)$/;
 export const isHeader = path => /\.(?:hh|h|hpp|hxx)$/.test(path);
 
+export function isPacketBackend(module, role) {
+  return module === 'zpkt' && packetBackends.has(role);
+}
+
 export function isCpp(path) {
   const [module, role] = path.split('/');
-  return /^z[a-z0-9_]+$/.test(module) && roles.has(role) && suffix.test(path) &&
+  return /^z[a-z0-9_]+$/.test(module) && (roles.has(role) || isPacketBackend(module, role)) &&
+    suffix.test(path) &&
     !/(?:^|\/)(?:generated|fixtures|testdata|node_modules|deps|build)(?:\/|$)/.test(path) &&
     !/(?:_(?:fbs|generated)\.(?:h|hh|hpp)|\.pb\.(?:cc|h)|\.i\.cc)$/.test(path);
 }
@@ -53,7 +59,7 @@ export function inspectSource(context, path) {
       { related: peers.filter(peer => peer !== path).map(peer => context.location(peer, 0)) });
   }
 
-  const sourceRole = role === 'src' || role === 'test';
+  const sourceRole = role === 'src' || role === 'test' || isPacketBackend(module, role);
   // The src role permits both component names and lowercase program names.
   const lowercaseSrc = role === 'src' && /^[a-z][a-z0-9_]*$/.test(name);
   const cInterface = lowercaseSrc && /^[a-z][a-z0-9]*_[a-z0-9_]+$/.test(name) &&

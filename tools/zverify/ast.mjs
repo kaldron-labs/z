@@ -9,7 +9,7 @@ import { cachedDataVersionTag, deserialize, serialize } from 'node:v8';
 import { Worker } from 'node:worker_threads';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { compilationDatabase } from './compilation.mjs';
-import { isHeader } from './source.mjs';
+import { isHeader, isPacketBackend } from './source.mjs';
 
 function atomicReplace(path, write) {
   const temp = join(dirname(path), `.zverify-${randomUUID()}.tmp`);
@@ -149,13 +149,15 @@ export function globalIndex(context) {
   };
 }
 
-function includeView(context) {
+function includeView(context, packetBackends = false) {
   const view = join(context.root, '.zverify', 'include', 'zof');
   mkdirSync(view, { recursive: true });
   const mapping = {};
   for (const path of context.cppPaths) {
-    if (!/^[^/]+\/src\/[^/]+$/.test(path) || !isHeader(path)) continue;
-    const name = basename(path);
+    if (!isHeader(path)) continue;
+    const [module, role, name, ...rest] = path.split('/');
+    if (!name || rest.length || (role !== 'src' && !(packetBackends && isPacketBackend(module, role))))
+      continue;
     if (!Object.hasOwn(mapping, name)) mapping[name] = path;
   }
   // A separate immutable view keeps simultaneous contexts from changing
@@ -340,6 +342,20 @@ function savePreparation(entry, manifest, id, dependencies, summary) {
   return { entry, dependencies, summary };
 }
 
+export function writeAstGzip(path, bytes, chunkSize = 64 * 1024 * 1024) {
+  const descriptor = openSync(path, 'wx');
+  try {
+    // Node's synchronous zlib binding accepts input lengths as uint32.
+    // Independent gzip members keep each call within that limit.
+    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+      const chunk = bytes.subarray(offset, offset + chunkSize);
+      writeFileSync(descriptor, gzipSync(chunk, { level: 1 }));
+    }
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
 export async function buildAst({ root, cwd = root, clang, args, cache, file, header, inputs, entry, manifest, logfile }, summarize) {
   const depfile = join(cache, randomUUID() + '.d');
   try {
@@ -361,7 +377,7 @@ export async function buildAst({ root, cwd = root, clang, args, cache, file, hea
     });
     const { ast } = result;
     const id = atomicReplace(entry, temp => {
-      writeFileSync(temp, gzipSync(serialize({ dependencies, ast }), { level: 1 }), { flag: 'wx' });
+      writeAstGzip(temp, serialize({ dependencies, ast }));
       return entryId(statSync(temp, { bigint: true }));
     });
     rmSync(logfile, { force: true });
@@ -379,16 +395,20 @@ export function clangCache(context, summarize) {
     context.error('', clang, diagnostic(probe));
     return;
   }
-  const { directory, mapping, inputs } = includeView(context);
+  const standardView = includeView(context);
+  let packetView;
   const cache = join(root, '.zverify', 'ast');
   mkdirSync(cache, { recursive: true });
   const database = context.compileCommands && compilationDatabase(resolve(root, context.compileCommands));
   const standalone = ['-std=gnu++23', '-fsyntax-only', '-fno-color-diagnostics', '-fconstexpr-steps=10000000',
-    '-Wno-unknown-warning-option', '-D_REENTRANT', '-D_GNU_SOURCE', '-I', directory, '-I', join(directory, 'zof'),
-    ...(process.platform === 'win32' ? ['-DUNICODE'] : [])];
+    '-Wno-unknown-warning-option', '-D_REENTRANT', '-D_GNU_SOURCE'];
   return (file, header) => {
     const recorded = database?.command(join(root, file));
-    const baseArgs = recorded ? [...recorded.args, '-fsyntax-only', '-fno-color-diagnostics'] : standalone;
+    const { directory, mapping, inputs } = !recorded && file.startsWith('zpkt/')
+      ? (packetView ??= includeView(context, true)) : standardView;
+    const baseArgs = recorded ? [...recorded.args, '-fsyntax-only', '-fno-color-diagnostics'] :
+      [...standalone, '-I', directory, '-I', join(directory, 'zof'),
+        ...(process.platform === 'win32' ? ['-DUNICODE'] : [])];
     const args = [...baseArgs, ...context.clangArgs];
     context.compilations[file] = {
       source: recorded ? 'recorded' : 'standalone',

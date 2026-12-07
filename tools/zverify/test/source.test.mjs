@@ -62,6 +62,32 @@ test('filename casing follows the directory role for files with main and build e
   assert.deepEqual(report.errors, [], report.stderr);
 });
 
+test('Zpkt backend sources are selected and checked as library code', t => {
+  const f = fixture(t);
+  const backends = ['Afp', 'Dpdk', 'Mlx', 'Sf', 'Xdp'];
+  const sources = backends.map(name => `zpkt/${name.toLowerCase()}/Zpkt${name}.cc`);
+  for (const file of sources) f.write(file, 'int value;\n');
+  const xdpHeader = 'zpkt/xdp/ZpktXdpLib.hh';
+  f.write(xdpHeader, '#ifndef ZpktXdpLib_HH\n#define ZpktXdpLib_HH\n#define XDP_VALUE 1\n#endif\n');
+  f.write('zpkt/xdp/ZpktXdp.cc', '#include <zof/ZpktXdpLib.hh>\nint value = XDP_VALUE;\n');
+  const badSource = 'zpkt/mlx/other_tool.cc';
+  f.write(badSource, 'enum Named { Item };\n');
+  f.write('zpkt/xdp/generated/ZpktGenerated.cc', '#error excluded\n');
+  f.write('za/xdp/ZaOther.cc', '#error excluded\n');
+
+  const report = f.check(['--module', 'zpkt']);
+  assert.deepEqual(report.coverage.selected, [...sources, badSource, xdpHeader].sort(), report.stderr);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(Object.keys(report.coverage.compilations), [...sources, badSource].sort());
+  assert.ok(report.coverage.compilations['zpkt/xdp/ZpktXdp.cc'].includes.includes(xdpHeader));
+  assert.deepEqual(rules(report), ['filename_case', 'filename_prefix', 'named_or_scoped_enum']);
+
+  const explicit = f.check([badSource]);
+  assert.deepEqual(explicit.coverage.selected, [badSource], explicit.stderr);
+  assert.deepEqual(explicit.findings, report.findings);
+  assert.deepEqual(f.check(['za/xdp']).coverage.selected, []);
+});
+
 test('line width excludes only the ZtREGEX pattern literal', t => {
   const f = fixture(t);
   const long = 'x'.repeat(110);

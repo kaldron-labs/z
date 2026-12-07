@@ -1,11 +1,29 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, rmSync, symlinkSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { projectAst } from '../ast.mjs';
+import { serialize } from 'node:v8';
+import { gzipSync } from 'node:zlib';
+import { projectAst, readAst, writeAstGzip } from '../ast.mjs';
 import { fixture, rules, windows } from './fixture.mjs';
+
+test('writes multiple bounded gzip members and reads the complete AST', t => {
+  const f = fixture(t);
+  const path = join(f.root, 'ast.gz');
+  const ast = { kind: 'TranslationUnitDecl', inner: [{ kind: 'VarDecl', name: 'example' }] };
+  const bytes = serialize({ dependencies: [], ast });
+  const chunkSize = 11;
+  const members = [];
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    members.push(gzipSync(bytes.subarray(offset, offset + chunkSize), { level: 1 }));
+  }
+  assert.ok(members.length > 1);
+  writeAstGzip(path, bytes, chunkSize);
+  assert.deepEqual(readFileSync(path), Buffer.concat(members));
+  assert.deepEqual(readAst(path), ast);
+});
 
 test('projects nested AST declarations without parsing an entire subtree at once', async t => {
   const root = '/checkout';
