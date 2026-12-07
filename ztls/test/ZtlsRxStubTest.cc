@@ -395,7 +395,9 @@ void run(bool stub, bool corrupt, bool partial, bool stale, bool txErrors = fals
     unsigned length = incomplete ? 23 : unsigned(wire.off);
     if (stale && !pass) {
       // Reset is ordered ahead of the input's owner-directed handoff.
-      mx.rxRun([&client, link, provider, data = wire.base, length]()
+      // The drain below fences this Rx turn and the client Rx work it posts.
+      mx.rxRun([&client, link, provider, // @z{suppress: escaping_callback_borrow}
+	data = wire.base, length]()
       {
 	client.rxRun([link]() { link->invalidate(); });
 	provider->wire = data;
@@ -406,7 +408,10 @@ void run(bool stub, bool corrupt, bool partial, bool stale, bool txErrors = fals
     } else
       provider->feed(wire.base, length);
     ZmSemaphore drained;
-    mx.rxRun([&client, &drained]() { client.rxRun([&drained]() { drained.post(); }); });
+    // Wait for this post before leaving scope, including after a timeout.
+    mx.rxRun([&client, &drained]() { // @z{suppress: escaping_callback_borrow}
+      client.rxRun([&drained]() { drained.post(); });
+    });
     bool rxDrained = !drained.timedwait(Zm::now(Timeout));
     ZuCheckRT(rxDrained);
     if (!rxDrained) drained.wait();

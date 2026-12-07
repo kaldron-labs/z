@@ -1336,7 +1336,10 @@ static void setupCleanup(unsigned mode) {
   for (unsigned i = 0; i < 6; ++i) {
     ZmSemaphore blocked, release, cancelled;
     if (i == 5) {
-      mx.rxRun([&blocked, &release] { blocked.post(); release.wait(); });
+      // The network Rx fence after release.post() drains this gate before scope exit.
+      mx.rxRun([&blocked, &release] { // @z{suppress: escaping_callback_borrow}
+	blocked.post(); release.wait();
+      });
       ZuCheck(blocked.timedwait(Zm::now(5)) == 0);
     }
     client.rxRun([link, &state, i, refusedPort] {
@@ -2682,7 +2685,8 @@ static void nativeReplacement(unsigned mode, bool established = false)
       !state.serverStops.load_() && state.oldDecisions.load_() == unsigned(!established) &&
       state.bReady.load_() >= 1 && state.bStarted.load_() == 1 &&
       state.bLogon == snapshot.tx.loaded);
-    mx.rxRun([&state] {
+    // The cleanup Rx fence drains this callback while state is still alive.
+    mx.rxRun([&state] { // @z{suppress: escaping_callback_borrow}
       auto close = ZuMv(state.oldClose); if (close) close();
     });
     ZuCheck(state.physicalOne.timedwait(Zm::now(5)) == 0);
@@ -2894,7 +2898,10 @@ static void nativeChain(unsigned mode)
     sample();
     ZuCheck(local.count == 1 && local.bytes && hub.count == 1 && hub.bytes == local.bytes &&
       state.loadPublished.load_() == 1);
-    mx.rxRun([&state] { auto close = ZuMv(state.oldClose); if (close) close(); });
+    // The cleanup Rx fence drains this callback while state is still alive.
+    mx.rxRun([&state] { // @z{suppress: escaping_callback_borrow}
+      auto close = ZuMv(state.oldClose); if (close) close();
+    });
     ZuCheck(physical(2));
     ZuCheck(!state.serverStops.load_() && !side.serverStops.load_());
     completeWork(server, state.serverLink);

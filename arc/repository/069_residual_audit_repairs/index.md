@@ -49,3 +49,9 @@ Repaired the confirmed source findings from the
   and TLS fixtures remain false positives. The network Rx fence,
   the unconditional drain after a timed failure, and the fixture
   shutdown paths establish the reported captures' lifetimes.
+
+## Follow-up on callback diagnostics
+
+Added line-level suppressions at the five FIX and TLS callback sites.
+Each comment identifies the Rx fence or completion wait that keeps the
+borrowed state alive.
