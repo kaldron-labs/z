@@ -12,11 +12,6 @@
 
 using namespace Zrl;
 
-namespace {
-  static ZmSemaphore done;
-  static bool openOK = false;
-}
-
 void CLI::init(App app)
 {
   Guard guard(m_lock);
@@ -29,12 +24,12 @@ void CLI::init(App app)
       break;
   }
   m_state = Initialized;
-  app.end = [end = ZuMv(app.end)]() { done.post(); end(); };
-  app.sig = [sig = ZuMv(app.sig)](int i) {
+  app.end = [this, end = ZuMv(app.end)]() { m_done.post(); end(); };
+  app.sig = [this, sig = ZuMv(app.sig)](int i) {
     switch (i) {
       case SIGINT:
       case SIGQUIT:
-	done.post();
+	m_done.post();
 	sig(i);
 	return true;
       default:
@@ -42,10 +37,10 @@ void CLI::init(App app)
 	return false;
     }
   };
-  app.open = [open = ZuMv(app.open)](bool ok) {
+  app.open = [this, open = ZuMv(app.open)](bool ok) {
     open(ok);
-    openOK = ok;
-    done.post();
+    m_openOK = ok;
+    m_openDone.post();
   };
   Editor::init(ZuMv(app));
   m_sched = new ZmScheduler{ZmSchedParams{}.id("ZrlCLI").nThreads(1)};
@@ -113,8 +108,9 @@ bool CLI::open_()
 {
   m_sched->start();
   Editor::open(m_sched, 1);
-  done.wait();
-  return openOK;
+  m_openDone.wait();
+  if (!m_openOK) m_sched->stop();
+  return m_openOK;
 }
 
 void CLI::close()
@@ -178,5 +174,5 @@ void CLI::stop_()
 
 void CLI::join()
 {
-  done.wait();
+  m_done.wait();
 }

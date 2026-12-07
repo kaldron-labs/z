@@ -10,6 +10,26 @@
 
 namespace Zrl {
 
+CompInitFn Globber::initFn() {
+  return CompInitFn{this, ZmFnPtr<&Globber::init>{}};
+}
+
+CompFinalFn Globber::finalFn() {
+  return CompFinalFn{this, ZmFnPtr<&Globber::final>{}};
+}
+
+CompStartFn Globber::startFn() {
+  return CompStartFn{this, ZmFnPtr<&Globber::start>{}};
+}
+
+CompSubstFn Globber::substFn() {
+  return CompSubstFn{this, ZmFnPtr<&Globber::subst>{}};
+}
+
+CompNextFn Globber::nextFn() {
+  return CompNextFn{this, ZmFnPtr<&Globber::next>{}};
+}
+
 ZuInline static constexpr bool isspace__(char c) {
   return ((c >= '\t' && c <= '\r') || c == ' ');
 }

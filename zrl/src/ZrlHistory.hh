@@ -38,8 +38,8 @@ public:
   void save(unsigned i, ZuBSpan s);
   bool load(unsigned i, HistFn) const;
 
-  auto saveFn() { return HistSaveFn{this, ZmFnPtr<&History::save>{}}; }
-  auto loadFn() { return HistLoadFn{this, ZmFnPtr<&History::load>{}}; }
+  HistSaveFn saveFn();
+  HistLoadFn loadFn();
 };
 
 } // Zrl

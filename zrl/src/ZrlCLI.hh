@@ -36,6 +36,7 @@
 
 #include <zof/ZmFn.hh>
 #include <zof/ZmScheduler.hh>
+#include <zof/ZmSemaphore.hh>
 #include <zof/ZmLock.hh>
 #include <zof/ZmGuard.hh>
 
@@ -72,8 +73,11 @@ private:
   void stop_();
 
   ZuPtr<ZmScheduler>	m_sched; // internal thread
-    ZmLock		  m_lock;
-    int			  m_state = Created;
+  ZmLock		m_lock;
+  ZmSemaphore		m_openDone;
+  ZmSemaphore		m_done;
+  int			m_state = Created;
+  bool			m_openOK = false;
 };
 
 } // Zrl

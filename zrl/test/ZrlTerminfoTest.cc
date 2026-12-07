@@ -30,29 +30,27 @@ static void terminfo() {
 
 #define CHECK(x) ZuCHECK(x, #x)
 
-namespace {
-char *tigetstr_(const char *cap) {
+static char *getCapStr(const char *cap) {
   char *s = ::tigetstr(cap);
   if (s == reinterpret_cast<char *>(static_cast<uintptr_t>(-1)))
     s = nullptr;
   return s;
 }
-bool tigetflag_(const char *cap) {
+static bool getCapFlag(const char *cap) {
   int i = ::tigetflag(cap);
   if (i < 0) i = 0;
   return i;
 }
 #if 0
-unsigned tigetnum_(const char *cap) {
+static unsigned getCapNum(const char *cap) {
   int i = ::tigetnum(cap);
   if (i < 0) i = 0;
   return i;
 }
 #endif
 template <typename ...Args>
-char *tiparm_(const char *cap, Args &&...args) {
+static char *expandCap(const char *cap, Args &&...args) {
   return ::tiparm(cap, static_cast<int>(ZuFwd<Args>(args))...);
-}
 }
 
 static void terminfo()
@@ -67,21 +65,21 @@ static void terminfo()
   {
     Zt::setenv("TERM", "hz1500");
     setupterm(nullptr, fd, nullptr);
-    CHECK(tigetflag_("hz"));
-    CHECK(tigetflag_("am"));
-    CHECK(!tigetflag_("xenl"));
+    CHECK(getCapFlag("hz"));
+    CHECK(getCapFlag("am"));
+    CHECK(!getCapFlag("xenl"));
     del_curterm(cur_term);
   }
   {
     Zt::setenv("TERM", "vt100");
     setupterm(nullptr, fd, nullptr);
-    CHECK(!tigetflag_("hz"));
-    CHECK(tigetflag_("am"));
-    CHECK(tigetflag_("xenl"));
-    const char *cuu = tigetstr_("cuu");
+    CHECK(!getCapFlag("hz"));
+    CHECK(getCapFlag("am"));
+    CHECK(getCapFlag("xenl"));
+    const char *cuu = getCapStr("cuu");
     CHECK(cuu);
     if (cuu) {
-      CHECK(!strcmp(tiparm_(cuu, 1), "\x1b[1A"));
+      CHECK(!strcmp(expandCap(cuu, 1), "\x1b[1A"));
     }
     del_curterm(cur_term);
   }

@@ -62,11 +62,11 @@ public:
 
   bool next(CompIterFn iter);
 
-  auto initFn() { return CompInitFn{this, ZmFnPtr<&Globber::init>{}}; }
-  auto finalFn() { return CompFinalFn{this, ZmFnPtr<&Globber::final>{}}; }
-  auto startFn() { return CompStartFn{this, ZmFnPtr<&Globber::start>{}}; }
-  auto substFn() { return CompSubstFn{this, ZmFnPtr<&Globber::subst>{}}; }
-  auto nextFn() { return CompNextFn{this, ZmFnPtr<&Globber::next>{}}; }
+  CompInitFn initFn();
+  CompFinalFn finalFn();
+  CompStartFn startFn();
+  CompSubstFn substFn();
+  CompNextFn nextFn();
 
 private:
   bool		m_appendSpace = false;	// append space to leafname?

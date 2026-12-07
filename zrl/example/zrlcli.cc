@@ -31,7 +31,7 @@ int main()
   });
   if (!cli.open()) {
     std::cerr << "failed to open terminal\n";
-    ::exit(1);
+    return 1;
   }
   std::cout << cli.dumpVKeys();
   std::cout << cli.dumpMaps();

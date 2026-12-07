@@ -389,8 +389,7 @@ void Editor::final()
 // all parse() functions return v such that
 // v <= 0 - parse failure at -v
 // v  > 0 - parse success ending at v
-namespace {
-int VKey_parse_char(uint8_t &byte, ZuCSpan s, int off)
+static int parseKeyByte(uint8_t &byte, ZuCSpan s, int off)
 {
   ZtRegexCaptures(c, 1);
   if (s[off] != '\\') {
@@ -422,7 +421,7 @@ int VKey_parse_char(uint8_t &byte, ZuCSpan s, int off)
   return off;
 }
 
-int VKey_parse(int32_t &vkey_, ZuCSpan s, int off)
+static int parseKey(int32_t &vkey_, ZuCSpan s, int off)
 {
   int32_t vkey;
   ZtRegexCaptures(c, 1);
@@ -430,7 +429,7 @@ int VKey_parse(int32_t &vkey_, ZuCSpan s, int off)
     off += c[1].length();
     if (s[off] == '\'') return -off;
     uint8_t byte;
-    off = VKey_parse_char(byte, s, off);
+    off = parseKeyByte(byte, s, off);
     if (off < 0) return off;
     if (off >= s.length() || s[off] != '\'') return -off;
     ++off;
@@ -443,7 +442,7 @@ int VKey_parse(int32_t &vkey_, ZuCSpan s, int off)
     unsigned n = s.length();
     do {
       uint8_t byte;
-      off = VKey_parse_char(byte, s, off);
+      off = parseKeyByte(byte, s, off);
       if (off < 0) return off;
       utf << byte;
     } while (off < n && s[off] != '"');
@@ -480,7 +479,6 @@ int VKey_parse(int32_t &vkey_, ZuCSpan s, int off)
   vkey_ = vkey;
   return off;
 }
-} // anon namespace
 
 void Cmd::print_(ZuVStream &s) const
 {
@@ -556,7 +554,7 @@ int Cmd::parse(ZuCSpan s, int off)
     if (ZtREGEX("\G\s*,").m(s, c, off)) {
       off += c[1].length();
       int32_t vkey;
-      off = VKey_parse(vkey, s, off);
+      off = parseKey(vkey, s, off);
       if (off <= 0) return off;
       m_value |= uint64_t(vkey)<<32;
     } else
@@ -570,10 +568,9 @@ int Cmd::parse(ZuCSpan s, int off)
   return off;
 }
 
-namespace {
-const auto &comment() { return ZtREGEX("\G\s*#[^\n]*\n"); }
+static const auto &comment() { return ZtREGEX("\G\s*#[^\n]*\n"); }
 
-int CmdSeq_parse(CmdSeq &cmds, ZuCSpan s, int off)
+static int parseCmdSeq(CmdSeq &cmds, ZuCSpan s, int off)
 {
   ZtRegexCaptures(c, 0);
   while (comment().m(s, c, off)) off += c[1].length();
@@ -592,7 +589,6 @@ int CmdSeq_parse(CmdSeq &cmds, ZuCSpan s, int off)
   off += c[1].length();
   return off;
 }
-} // anon namespace
 
 int Map_::parseMode(ZuCSpan s, int off)
 {
@@ -630,9 +626,9 @@ int Map_::parseMode(ZuCSpan s, int off)
   CmdSeq cmds;
   while (comment().m(s, c, off)) off += c[1].length();
   while (!ZtREGEX("\G\s*}").m(s, c, off)) {
-    off = VKey_parse(vkey, s, off);
+    off = parseKey(vkey, s, off);
     if (off <= 0) return off;
-    off = CmdSeq_parse(cmds, s, off);
+    off = parseCmdSeq(cmds, s, off);
     if (off <= 0) return off;
     bind(mode, vkey, ZuMv(cmds));
     cmds.clear();
@@ -1902,31 +1898,30 @@ bool Editor::cmdTransUnixWord(Cmd, int32_t)
   return false;
 }
 
-namespace {
 using TransformCharFn = Editor::TransformCharFn;
 using TransformSpanFn = Editor::TransformSpanFn;
 
-bool isupper__(char c) { return c >= 'A' && c <= 'Z'; }
-char toupper__(char c)
+static bool isupper__(char c) { return c >= 'A' && c <= 'Z'; }
+static char toupper__(char c)
 {
   return c + (static_cast<int>('A') - static_cast<int>('a'));
 }
-bool islower__(char c) { return c >= 'a' && c <= 'z'; }
-char tolower__(char c)
+static bool islower__(char c) { return c >= 'a' && c <= 'z'; }
+static char tolower__(char c)
 {
   return c + (static_cast<int>('a') - static_cast<int>('A'));
 }
-TransformCharFn lowerFn() {
+static TransformCharFn lowerFn() {
   return [](uint8_t c, uint8_t &replace) {
     if (isupper__(c)) replace = tolower__(c);
   };
 }
-TransformCharFn upperFn() {
+static TransformCharFn upperFn() {
   return [](uint8_t c, uint8_t &replace) {
     if (islower__(c)) replace = toupper__(c);
   };
 }
-TransformCharFn toggleFn() {
+static TransformCharFn toggleFn() {
   return [](uint8_t c, uint8_t &replace) {
     if (isupper__(c))
       replace = tolower__(c);
@@ -1934,7 +1929,7 @@ TransformCharFn toggleFn() {
       replace = toupper__(c);
   };
 }
-TransformSpanFn spanFn() {
+static TransformSpanFn spanFn() {
   return [](TransformCharFn fn, ZuSpan<uint8_t> replace) {
     for (unsigned i = 0, n = replace.length(); i < n; ) {
       uint8_t c = replace[i];
@@ -1945,7 +1940,7 @@ TransformSpanFn spanFn() {
     }
   };
 }
-TransformSpanFn capFn() {
+static TransformSpanFn capFn() {
   return [](TransformCharFn, ZuSpan<uint8_t> replace) {
     if (unsigned n = replace.length()) {
       unsigned i = 0;
@@ -1985,7 +1980,6 @@ TransformSpanFn capFn() {
     }
   };
 }
-} // anon namespace
 
 void Editor::transformWord(TransformSpanFn fn, TransformCharFn charFn)
 {

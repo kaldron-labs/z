@@ -9,10 +9,11 @@ int main()
 {
   ZmScheduler s{ZmSchedParams{}.id("sched").nThreads(1)};
   s.start();
+  ZmSemaphore done;
+  ZtArray<Zrl::HistoryLine> history;
   Zrl::App app;
   Zrl::Config config;
   Zrl::Editor editor;
-  ZmSemaphore done;
   app.prompt = [](Zrl::Prompt &s) { if (!s) s = "-->] "; };
   app.enter = [&done](ZuCSpan s) -> bool {
     std::cout << s << '\n';
@@ -35,7 +36,6 @@ int main()
     }
     return false;
   };
-  ZtArray<Zrl::HistoryLine> history;
   app.histSave = [&history](unsigned i, ZuBSpan s) {
     if (history.length() <= i) history.grow(i + 1);
     history[i] = s;

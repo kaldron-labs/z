@@ -11,6 +11,7 @@
 #include <zof/ZuDerive.hh>
 
 #include <zof/ZmSingleton.hh>
+#include <zof/ZmAtomic.hh>
 #include <zof/ZmLock.hh>
 #include <zof/ZmGuard.hh>
 #include <zof/ZmCondition.hh>
@@ -19,9 +20,9 @@
 #include <zof/ZrlGlobber.hh>
 #include <zof/ZrlHistory.hh>
 
-namespace {
+namespace Zrl {
 
-class Context {
+class ReadlineContext {
   using Lock = ZmLock;
   using Guard = ZmGuard<Lock>;
   ZuDerive(Cond, (ZmCondition<Lock>));
@@ -30,6 +31,7 @@ private:
   // Finite State Machine
   enum {
     Stopped,
+    Opening,
     Editing,
     Processing
   };
@@ -42,22 +44,22 @@ private:
   // app.error()            Stopped
   // stop()                 Stopped    Stopped
 
-  Lock			lock;
-    Zrl::Globber	  globber;
-    Zrl::History	  history{100};
-    Zrl::CLI		  cli;
-    Zrl::Prompt		  prompt;
-    char		  *data = nullptr;
-    Cond		  cond{lock};
-    int			  state = Stopped;
-
 public:
-  Context() {
-    cli.init(Zrl::App{
-      .error = [this](ZuCSpan s) { std::cerr << s << '\n'; stop(); },
+  static ReadlineContext *instance() {
+    return ZmSingleton<ReadlineContext>::instance();
+  }
+
+  ReadlineContext() {
+    m_cli.init(Zrl::App{
+      .error = [this](ZuCSpan s) {
+	std::cerr << s << '\n';
+	// The opener holds m_lock while waiting for the result callback.
+	auto state = m_state.load_();
+	if (state != Opening && state != Stopped) stop();
+      },
       .prompt = [this](Zrl::Prompt &s) {
-	Guard guard(lock);
-	if (prompt.mutable_()) s = ZuMv(prompt);
+	Guard guard(m_lock);
+	if (m_prompt.mutable_()) s = ZuMv(m_prompt);
       },
       .enter = [this](ZuCSpan s) -> bool { return process(s); },
       .end = [this]() { stop(); },
@@ -78,83 +80,84 @@ public:
 	    return false;
 	}
       },
-      .compInit = globber.initFn(),
-      .compFinal = globber.finalFn(),
-      .compStart = globber.startFn(),
-      .compSubst = globber.substFn(),
-      .compNext = globber.nextFn(),
-      .histSave = history.saveFn(),
-      .histLoad = history.loadFn()
+      .compInit = m_globber.initFn(),
+      .compFinal = m_globber.finalFn(),
+      .compStart = m_globber.startFn(),
+      .compSubst = m_globber.substFn(),
+      .compNext = m_globber.nextFn(),
+      .histSave = m_history.saveFn(),
+      .histLoad = m_history.loadFn()
     });
   }
-  ~Context() {
-    cli.final();
+  ~ReadlineContext() {
+    m_cli.final();
   }
 
-  void start(const char *prompt_) {
-    Guard guard(lock);
-    if (prompt_) prompt.copy(prompt_);
-    if (state == Stopped) start_();
+  void start(const char *prompt) {
+    Guard guard(m_lock);
+    if (prompt) m_prompt.copy(prompt);
+    if (m_state == Stopped) start_();
   }
 private:
   void start_() {
-    if (!cli.open()) {
-      state = Stopped;
-      cond.broadcast();
+    m_state = Opening;
+    if (!m_cli.open()) {
+      m_state = Stopped;
+      m_cond.broadcast();
       return;
     }
-    cli.start();
-    state = Editing;
-    cond.broadcast();
-    while (state == Editing) cond.wait();
+    m_cli.start();
+    m_state = Editing;
+    m_cond.broadcast();
+    while (m_state == Editing) m_cond.wait();
   }
 
   void stop_() {
-    cli.stop();
-    cli.close();
+    m_cli.stop();
+    m_cli.close();
   }
 
 public:
   void stop() {
-    Guard guard(lock);
-    state = Stopped;
-    cond.broadcast();
+    Guard guard(m_lock);
+    m_state = Stopped;
+    m_cond.broadcast();
   }
 
   bool running() {
-    Guard guard(lock);
-    return state != Stopped;
+    Guard guard(m_lock);
+    return m_state != Stopped;
   }
 
 private:
   void edit_() {
-    state = Editing;
-    cond.broadcast();
-    while (state == Editing) cond.wait();
+    m_state = Editing;
+    m_cond.broadcast();
+    while (m_state == Editing) m_cond.wait();
   }
 
   bool process(ZuCSpan s) {
-    Guard guard(lock);
+    Guard guard(m_lock);
     {
       unsigned n = s.length();
-      data = static_cast<char *>(::malloc(n + 1));
-      memcpy(data, s.data(), n);
-      data[n] = 0;
+      m_data = static_cast<char *>(::malloc(n + 1));
+      memcpy(m_data, s.data(), n);
+      m_data[n] = 0;
     }
-    state = Processing;
-    cond.broadcast();
-    while (state == Processing) cond.wait();
-    return state == Stopped;
+    m_state = Processing;
+    m_cond.broadcast();
+    while (m_state == Processing) m_cond.wait();
+    return m_state == Stopped;
   }
 
 public:
-  char *readline(const char *prompt_) {
-    Guard guard(lock);
-    if (prompt_) prompt.copy(prompt_);
-    switch (state) {
+  char *readline(const char *prompt) {
+    Guard guard(m_lock);
+    if (prompt) m_prompt.copy(prompt);
+    switch (m_state) {
       case Stopped:
 	start_();
-	if (state == Stopped) return nullptr;
+	if (m_state == Stopped) return nullptr;
 	break;
       case Processing:
 	edit_();
@@ -162,36 +165,42 @@ public:
       default:
 	return nullptr;	// multiple overlapping readline() calls
     }
-    if (state == Stopped) {
+    if (m_state == Stopped) {
       stop_();
       return nullptr;
     }
-    return data; // caller frees
+    return m_data; // caller frees
   }
+
+private:
+  Lock		m_lock;
+  Globber	m_globber;
+  History	m_history{100};
+  CLI		m_cli;
+  Prompt	m_prompt;
+  char		*m_data = nullptr;
+  Cond		m_cond{m_lock};
+  ZmAtomic<int>	m_state{Stopped};
 };
 
-inline Context *instance() {
-  return ZmSingleton<Context>::instance();
-}
-
-}
+} // Zrl
 
 ZrlExtern char *Zrl_readline(const char *prompt)
 {
-  return instance()->readline(prompt);
+  return Zrl::ReadlineContext::instance()->readline(prompt);
 }
 
 ZrlExtern void Zrl_start(const char *prompt)
 {
-  instance()->start(prompt);
+  Zrl::ReadlineContext::instance()->start(prompt);
 }
 
 ZrlExtern void Zrl_stop()
 {
-  instance()->stop();
+  Zrl::ReadlineContext::instance()->stop();
 }
 
 ZrlExtern bool Zrl_running()
 {
-  return instance()->running();
+  return Zrl::ReadlineContext::instance()->running();
 }

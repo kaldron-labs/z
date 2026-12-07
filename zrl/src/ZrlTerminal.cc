@@ -199,7 +199,9 @@ bool Terminal::open_()
 
   // set up I/O multiplexer (epoll)
   if ((m_epollFD = epoll_create(2)) < 0) {
-    m_errorFn(ZrlError("epoll_create", Zi::IOError, ZeLastError));
+    ZeError e{errno};
+    close_fds();
+    m_errorFn(ZrlError("epoll_create", Zi::IOError, e));
     return false;
   }
   if (pipe(&m_wakeFD) < 0) {
@@ -228,7 +230,9 @@ bool Terminal::open_()
   }
 
   // initialize terminfo
-  if (setupterm(nullptr, m_fd, nullptr) < 0) {
+  int termStatus;
+  if (setupterm(nullptr, m_fd, &termStatus) < 0) {
+    close_fds();
     m_errorFn("terminfo initialization failed");
     return false;
   }

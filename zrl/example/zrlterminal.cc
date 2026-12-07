@@ -23,8 +23,8 @@ int main()
 {
   ZmScheduler s{ZmSchedParams{}.id("sched").nThreads(1)};
   s.start();
-  Zrl::Terminal tty;
   ZmSemaphore done;
+  Zrl::Terminal tty;
   tty.open(&s, 1,
       [&done](bool) { done.post(); },
       [&done](ZuCSpan s) {

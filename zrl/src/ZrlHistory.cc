@@ -24,4 +24,12 @@ bool History::load(unsigned i, HistFn fn) const
   return false;
 }
 
+HistSaveFn History::saveFn() {
+  return HistSaveFn{this, ZmFnPtr<&History::save>{}};
+}
+
+HistLoadFn History::loadFn() {
+  return HistLoadFn{this, ZmFnPtr<&History::load>{}};
+}
+
 } // namespace Zrl

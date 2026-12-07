@@ -184,8 +184,6 @@ namespace Op { // line editor operation codes
 
 // line editor command - combination of op code, argument and virtual key
 class ZrlAPI Cmd {
-  enum Internal_ { Internal }; // disambiguator
-
 public:
   static constexpr int16_t nullArg() { return -0x8000; }
   static bool nullArg(int16_t arg) { return arg == nullArg(); }
@@ -207,9 +205,7 @@ public:
   ZuOpBool
 
   Cmd negArg() const {
-    auto arg = this->arg();
-    arg = -arg;
-    return Cmd{Internal, (m_value & (~0xffffU<<16)) | (uint64_t(arg)<<16)};
+    return Cmd{op(), int16_t(-arg()), vkey()};
   }
 
   int parse(ZuCSpan, int off);
@@ -220,8 +216,6 @@ public:
   friend ZuPrintFn ZuPrintType(Cmd *);
 
 private:
-  Cmd(Internal_, uint64_t value) : m_value{value} { }
-
   uint64_t	m_value = 0;
 };
 
@@ -556,10 +550,10 @@ public:
   // print using std cout/cerr
   template <typename L>
   void print(L &&l) {
-    m_tty.invoke([this, &l]() {
+    m_tty.invoke([this, print = ZuFwd<L>(l)]() mutable {
       m_tty.opost_off();
       std::cout << "\r";
-      ZuFwd<L>(l)();
+      ZuFwd<L>(print)();
       m_tty.opost_on();
       m_tty.redraw();
     });
