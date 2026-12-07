@@ -31,6 +31,7 @@
 #include <zof/ZuTime.hh>
 #include <zof/ZuLib.hh>
 
+#include <zof/ZmBlock.hh>
 #include <zof/ZmAssert.hh>
 #include <zof/ZiMultiplex.hh>
 #include <zof/ZmAtomic.hh>
@@ -908,11 +909,12 @@ static void testSenderProgress()
     holdCQ = 1;
     bool submitted = false;
     uint8_t *loan = nullptr;
-    mx.txRun([&publish, &submitted, &done, &loan] {
-      submitted = publish(1, &loan);
-      done.post();
+    ZmBlock<>{}([&mx, &publish, &submitted, &loan](auto wake) {
+      mx.txRun([&publish, &submitted, &loan, wake = ZuMv(wake)]() mutable {
+	submitted = publish(1, &loan);
+	wake();
+      });
     });
-    done.wait();
     bool stoppedOK = instance->stop();
     uint8_t *held[Initial + More];
     unsigned nHeld = 0;

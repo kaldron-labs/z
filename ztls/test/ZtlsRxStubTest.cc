@@ -8,6 +8,7 @@
 
 #include <zof/ZuTestUtil.hh>
 
+#include <zof/ZmBlock.hh>
 #include <zof/ZmGuard.hh>
 #include <zof/ZmHeap.hh>
 #include <zof/ZmPLock.hh>
@@ -406,7 +407,9 @@ void run(bool stub, bool corrupt, bool partial, bool stale, bool txErrors = fals
       provider->feed(wire.base, length);
     ZmSemaphore drained;
     mx.rxRun([&client, &drained]() { client.rxRun([&drained]() { drained.post(); }); });
-    ZuCheckRT(!drained.timedwait(Zm::now(Timeout)));
+    bool rxDrained = !drained.timedwait(Zm::now(Timeout));
+    ZuCheckRT(rxDrained);
+    if (!rxDrained) drained.wait();
     if (incomplete) {
       ZuCheckRT(!client.calls.load_());
       if (stub)
@@ -422,6 +425,14 @@ void run(bool stub, bool corrupt, bool partial, bool stale, bool txErrors = fals
       link->disconnect();
       ZuCheckRT(!client.done.timedwait(Zm::now(Timeout)));
     }
+    // Drop the provider's wire view on its owner even if disconnect timed out.
+    ZmBlock<>{}([&mx, provider](auto wake) {
+      mx.rxRun([provider, wake = ZuMv(wake)]() mutable {
+	provider->wire = nullptr;
+	provider->length = provider->offset = 0;
+	wake();
+      });
+    });
     Ztls_::bufferDispose(&wire);
   }
   ZuCheckRT(client.stop());

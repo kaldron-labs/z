@@ -1351,6 +1351,8 @@ static void setupCleanup(unsigned mode) {
       ZuCheck(cancelled.timedwait(Zm::now(5)) == 0);
       ZuCheck(state.stoppedOne.trywait() != 0);
       release.post();
+      // Application shard snapshots do not drain the network Rx gate.
+      ZmBlock<>{}([&mx](auto wake) { mx.rxRun(ZuMv(wake)); });
     }
     ZuCheck(state.stoppedOne.timedwait(Zm::now(3)) == 0);
     ZuCheck(snapshot());
