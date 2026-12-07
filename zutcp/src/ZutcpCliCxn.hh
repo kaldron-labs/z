@@ -99,7 +99,7 @@ public:
       if (gen == link->dataGen() && !link->disconnecting()) link->fin();
     });
   }
-  template <typename L, typename = ZuIfT<ZuIsConstructible<L, CloseFn>{}>>
+  template <typename L, ZuIfT<ZuIsConstructible<L, CloseFn>{}, int> = 0>
   void disconnect(L &&l) {
     ZiAssert(app() && app()->mx(), "Zutcp", (),
       "TCP client disconnect before app initialization", return);
