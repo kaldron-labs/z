@@ -9,7 +9,7 @@ Matching MCP client/server examples over HTTP, WebSocket or inherited stdio, usi
 - [zmcpexample.hh](./zmcpexample.hh), ExampleCatalog: tools add/add_stream have operation IDs addNumbers/addNumbersStream, required int64 lhs/rhs, status-200 value response and status-401 unauthorized response. AddStream selects SSE response policy.
 - [zmcp.cc](./zmcp.cc), Options: client accepts --stdio, --ws, --host (127.0.0.1), --port/-p (8080), --token, --lhs (20), --rhs (22), --stream and help.
 - [zmcpd.cc](./zmcpd.cc), Options: server accepts stdio/WS selection, port, token and help. Network listeners bind loopback; HTTP uses /mcp, and WS requires /mcp with offered mcp subprotocol.
-- [Makefile.am](./Makefile.am) builds non-installed zmcp and zmcpd with the shared catalog header.
+- [CMakeLists.txt](CMakeLists.txt) builds non-installed zmcp and zmcpd with the shared catalog header.
 
 ## Invariants
 

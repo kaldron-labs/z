@@ -87,6 +87,14 @@ struct Pipe {
 };
 
 struct Harness {
+  ZmSemaphore received;
+  ZmSemaphore stopped;
+  ZtString<> first;
+  ZtString<> second;
+  unsigned frames = 0;
+  unsigned closed = 0;
+  unsigned failed = 0;
+
   bool stdioFrame(ZmRef<ZiIOBuf> frame) {
     if (!frames) first << frame->cspan();
     else second << frame->cspan();
@@ -104,14 +112,6 @@ struct Harness {
     ++failed;
     stopped.post();
   }
-
-  ZmSemaphore received;
-  ZmSemaphore stopped;
-  ZtString<> first;
-  ZtString<> second;
-  unsigned frames = 0;
-  unsigned closed = 0;
-  unsigned failed = 0;
 };
 
 struct EchoReq { int value = 0; };
@@ -138,11 +138,24 @@ friend inline ZuStringT<"ZmcpTest.PeerContext"> ZmHeapID(PeerContext *);
 struct StreamContext : public ZmHeap<StreamContext>, public ZuObject {
 friend inline ZuStringT<"ZmcpTest.StreamContext"> ZmHeapID(StreamContext *);
 
-  StreamContext(unsigned id_) : id{id_} { }
   unsigned id;
+
+  StreamContext(unsigned id_) : id{id_} { }
 };
 
 struct ServerApp {
+  unsigned calls = 0;
+  unsigned cancellations = 0;
+  bool cancelOK = true;
+  unsigned peerOpens = 0;
+  unsigned peerCloses = 0;
+  unsigned streamOpens = 0;
+  unsigned streamCloses = 0;
+  unsigned contextCalls = 0;
+  bool async = false;
+  ZmFn<bool()> complete;
+  ZmSemaphore cancelled_;
+
   ZuRef<PeerContext> open(Zmcp::SessionTag, bool stdio, ZuCSpan id) {
     if (stdio && !id) ++peerOpens;
     return new PeerContext{};
@@ -183,21 +196,27 @@ struct ServerApp {
   void listenFailed(int, bool) { }
   void connected(int) { }
   void disconnected(int) { }
-
-  unsigned calls = 0;
-  unsigned cancellations = 0;
-  bool cancelOK = true;
-  unsigned peerOpens = 0;
-  unsigned peerCloses = 0;
-  unsigned streamOpens = 0;
-  unsigned streamCloses = 0;
-  unsigned contextCalls = 0;
-  bool async = false;
-  ZmFn<bool()> complete;
-  ZmSemaphore cancelled_;
 };
 
 struct ClientApp {
+  ZmSemaphore ready_;
+  ZmSemaphore closed_;
+  ZmSemaphore progressed_;
+  ZmSemaphore logged_;
+  ZmSemaphore cancelled_;
+  Zjrpc::ID token;
+  Zjrpc::ID cancelledID;
+  ZtString<> message;
+  ZtString<> level;
+  ZtString<> logger;
+  ZtString<> data;
+  double value = 0;
+  double total = 0;
+  int era = Zmcp::Era::Unknown;
+  unsigned closes = 0;
+  unsigned failures = 0;
+  bool cancelOK = false;
+
   void ready(int era_) {
     era = era_;
     ready_.post();
@@ -231,28 +250,17 @@ struct ClientApp {
     cancelOK = ok;
     cancelled_.post();
   }
-
-  ZmSemaphore ready_;
-  ZmSemaphore closed_;
-  ZmSemaphore progressed_;
-  ZmSemaphore logged_;
-  ZmSemaphore cancelled_;
-  Zjrpc::ID token;
-  Zjrpc::ID cancelledID;
-  ZtString<> message;
-  ZtString<> level;
-  ZtString<> logger;
-  ZtString<> data;
-  double value = 0;
-  double total = 0;
-  int era = Zmcp::Era::Unknown;
-  unsigned closes = 0;
-  unsigned failures = 0;
-  bool cancelOK = false;
 };
 
 struct ClientCall : public ZmHeap<ClientCall>, public ZmObject {
 friend inline ZuStringT<"ZmcpTest.ClientCall"> ZmHeapID(ClientCall *);
+
+  ZmSemaphore done;
+  ZmSemaphore started_;
+  Zjrpc::ID id;
+  int value = 0;
+  unsigned controls = 0;
+  unsigned failures = 0;
 
   void started(const Zjrpc::ID &id_) {
     id = id_;
@@ -275,13 +283,6 @@ friend inline ZuStringT<"ZmcpTest.ClientCall"> ZmHeapID(ClientCall *);
     ++failures;
     done.post();
   }
-
-  ZmSemaphore done;
-  ZmSemaphore started_;
-  Zjrpc::ID id;
-  int value = 0;
-  unsigned controls = 0;
-  unsigned failures = 0;
 };
 
 static ZiMxParams mxParams()

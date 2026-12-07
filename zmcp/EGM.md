@@ -11,7 +11,7 @@ Typed MCP tool schemas and protocol lifecycle over JSON-RPC HTTP, WebSocket and 
 
 ## Interface
 
-Exports libZmcp.la and four headers. Zmcp.hh declares the version constants and typed protocol surface; application catalogs supply concrete tools. [Build manifest](./src/Makefile.am), [protocol declarations](./src/Zmcp.hh).
+Installs libZmcp and four headers. Zmcp.hh declares the version constants and typed protocol surface; application catalogs supply concrete tools. [Build manifest](src/CMakeLists.txt), [protocol declarations](./src/Zmcp.hh).
 
 ## Invariants
 

@@ -442,7 +442,8 @@ private:
       end += m_batch->next;
       while (m_batch->next < end) {
 	auto envelope = decode(nodes()[m_batch->next++].ptr());
-	ZmRef<Work> member = new Work{this, ZuMv(envelope)};
+	// Each admitted member needs an independent pooled node until completion.
+	ZmRef<Work> member = new Work{this, ZuMv(envelope)}; // @z{suppress: allocation_in_loop}
 	m_dispatcher->addWork(member);
 	member->run();
 	if (m_terminal) {

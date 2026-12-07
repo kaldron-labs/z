@@ -92,15 +92,15 @@ public:
     return *this;
   }
 
-  template <typename C, typename = ZuSame<C, char>>
+  template <typename C, ZuSame<C, char, int> = 0>
   Output & operator <<(C value) {
     return *this << ZuSpan{&value, 1};
   }
 
   template <typename R,
-    typename = ZuIfT<
+    ZuIfT<
       (ZuTraits<R>::IsPrimitive && ZuTraits<R>::IsReal && !ZuIsSame<R, char>{}) ||
-      (ZuPrint<R>::OK && !ZuPrint<R>::String)>>
+      (ZuPrint<R>::OK && !ZuPrint<R>::String), int> = 0>
   Output &
   operator <<(const R &value) {
     if constexpr (ZuTraits<R>::IsPrimitive && ZuTraits<R>::IsReal && !ZuIsSame<R, char>{}) {
@@ -113,7 +113,7 @@ public:
 private:
 
   template <typename P,
-    typename = ZuIfT<(ZuPrint<P>::Delegate) || (ZuPrint<P>::Buffer)>>
+    ZuIfT<(ZuPrint<P>::Delegate) || (ZuPrint<P>::Buffer), int> = 0>
   Output &append_(const P &value) {
     if constexpr (ZuPrint<P>::Delegate) {
       if (!failed()) ZuPrint<P>::print(*this, value);
@@ -221,15 +221,15 @@ public:
     return *this;
   }
 
-  template <typename C, typename = ZuSame<C, char>>
+  template <typename C, ZuSame<C, char, int> = 0>
   BufOutput & operator <<(C value) {
     return *this << ZuSpan{&value, 1};
   }
 
   template <typename R,
-    typename = ZuIfT<
+    ZuIfT<
       (ZuTraits<R>::IsPrimitive && ZuTraits<R>::IsReal && !ZuIsSame<R, char>{}) ||
-      (ZuPrint<R>::OK && !ZuPrint<R>::String)>>
+      (ZuPrint<R>::OK && !ZuPrint<R>::String), int> = 0>
   BufOutput &
   operator <<(const R &value) {
     if constexpr (ZuTraits<R>::IsPrimitive && ZuTraits<R>::IsReal && !ZuIsSame<R, char>{}) {
@@ -242,7 +242,7 @@ public:
 private:
 
   template <typename P,
-    typename = ZuIfT<(ZuPrint<P>::Delegate) || (ZuPrint<P>::Buffer)>>
+    ZuIfT<(ZuPrint<P>::Delegate) || (ZuPrint<P>::Buffer), int> = 0>
   BufOutput &append_(const P &value) {
     if constexpr (ZuPrint<P>::Delegate) {
       if (!failed()) ZuPrint<P>::print(*this, value);
@@ -285,9 +285,9 @@ struct CountOutput {
   }
 
   template <typename P,
-    typename = ZuIfT<
+    ZuIfT<
       (ZuTraits<P>::IsPrimitive && ZuTraits<P>::IsReal) ||
-      (ZuPrint<P>::OK && !ZuPrint<P>::String)>>
+      (ZuPrint<P>::OK && !ZuPrint<P>::String), int> = 0>
   CountOutput &operator <<(const P &value) {
     if constexpr (ZuEquiv<P, char>{}) ++length;
     else if constexpr (ZuTraits<P>::IsPrimitive && ZuTraits<P>::IsReal)

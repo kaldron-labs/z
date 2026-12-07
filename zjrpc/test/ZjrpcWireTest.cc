@@ -29,14 +29,14 @@ struct Message {
 };
 
 struct BodyOut {
+  ZtString<> data;
+  bool flushOK = true;
+  bool failure = false;
+
   bool appendBuf(ZmRef<ZiIOBuf> buf) {
     data << buf->cspan();
     return !failure;
   }
-
-  ZtString<> data;
-  bool flushOK = true;
-  bool failure = false;
 
   template <typename V>
   BodyOut &operator <<(V &&v) { data << ZuFwd<V>(v); return *this; }

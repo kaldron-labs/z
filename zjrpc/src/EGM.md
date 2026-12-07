@@ -11,7 +11,7 @@ Typed JSON-RPC 2.0 envelopes and catalogs, bounded request/batch dispatch, compl
 - [ZjrpcPending.hh](./ZjrpcPending.hh): pending correlation, typed calls/notifications, batch construction and aggregate replies. [ZjrpcClient.hh](./ZjrpcClient.hh) and [ZjrpcServer.hh](./ZjrpcServer.hh): stdio, HTTP and WS endpoint lifecycles; WS connections support bidirectional calls.
 - [ZjrpcHTTP.hh](./ZjrpcHTTP.hh): POST/fixed JSON and SSE builders/parsers, typed application headers, optional HTTP peer history and configurations. [ZjrpcIO.hh](./ZjrpcIO.hh) supplies bounded pooled input/output; [ZjrpcInbound.hh](./ZjrpcInbound.hh) tracks live/recent request IDs.
 - [ZjrpcStdio.hh](./ZjrpcStdio.hh): newline framing and isolated blocking I/O workers. [ZjrpcWS.hh](./ZjrpcWS.hh): bounded text-message assembly and Rx/Tx handoff over Zws.
-- [Makefile.am](./Makefile.am): exports libZjrpc.la and twelve headers; the compiled source is ZjrpcLib.cc, with WS/HTTP/QUIC/TLS/TCP and framework dependencies.
+- [CMakeLists.txt](CMakeLists.txt): defines libZjrpc and twelve public headers; the compiled source is ZjrpcLib.cc, with WS/HTTP/QUIC/TLS/TCP and framework dependencies.
 
 ## Invariants
 

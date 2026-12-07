@@ -10,7 +10,7 @@ Typed MCP tool catalogs, schema/result generation and client/server lifecycle ov
 - [ZmcpLib.cc](./ZmcpLib.cc), serverMethod: server/discover, initialize, notifications/initialized, ping, tools/list, tools/call, notifications/cancelled, notifications/progress, notifications/message and logging/setLevel. Client notification routing recognizes progress/message.
 - [ZmcpClient.hh](./ZmcpClient.hh): common ClientPeer negotiation/catalog cache, typed calls/batches/control operations and HTTPClient, IOClient and WSClient adapters. HTTP ClientConfig defaults endpoint to /mcp and enables legacy sessions.
 - [ZmcpServer.hh](./ZmcpServer.hh): shared Server, context/session/route ownership, HTTP fixed/SSE responses, IOServer, HTTPServer and WSServer. ServerConfig defaults /mcp, legacy sessions enabled, zero fixed lifetime and absent-Origin rejection.
-- [Makefile.am](./Makefile.am): exports libZmcp.la and four headers, compiling ZmcpLib.cc and linking JSON-RPC, WS, HTTP, QUIC, TLS/TCP and foundation libraries.
+- [CMakeLists.txt](CMakeLists.txt): defines libZmcp and four public headers, compiling ZmcpLib.cc and linking JSON-RPC, WS, HTTP, QUIC, TLS/TCP and foundation libraries.
 
 ## Invariants
 

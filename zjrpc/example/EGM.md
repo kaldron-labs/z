@@ -9,7 +9,7 @@ Matching JSON-RPC client/server examples over inherited stdio, HTTP or WebSocket
 - [zjrpcexample.hh](./zjrpcexample.hh), `ExampleCatalog`: `add` and `add_stream` take required signed 64-bit `lhs`/`rhs` and return required `value`. `AddStream` selects SSE response-body policy but completes one arithmetic result.
 - [zjrpc.cc](./zjrpc.cc), `Options`: client accepts `--stdio`, `--ws`, `--host` (127.0.0.1), `--port`/`-p` (8080), `--lhs` (20), `--rhs` (22), `--stream`, and help.
 - [zjrpcd.cc](./zjrpcd.cc), `Options`: server accepts stdio/WS selection, port and help. HTTP/WS bind loopback; HTTP uses `/rpc`, while WS accepts `/rpc` with offered subprotocol `jrpc`.
-- [Makefile.am](./Makefile.am), `noinst_PROGRAMS`: builds non-installed `zjrpc` and `zjrpcd`.
+- [CMakeLists.txt](CMakeLists.txt), `noinst_PROGRAMS`: builds non-installed `zjrpc` and `zjrpcd`.
 
 ## Invariants
 

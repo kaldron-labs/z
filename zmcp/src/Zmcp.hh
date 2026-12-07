@@ -418,6 +418,9 @@ struct StructuredReply :
   using Base = Zjrpc::StructModel<StructuredReply<Req>, StructuredReplyShape>;
   using Data = Zjrpc::ReplyData<Req>;
 
+  int	code_ = ZuCmp<int>::null();
+  Data	data_;
+
   template <typename Facet>
   friend Base::template Fields<Facet>
     ZuFields_(StructuredReply *, Facet *);
@@ -429,9 +432,6 @@ struct StructuredReply :
   const Data &data() const { return data_; }
   Data &data() { return data_; }
   void data(Data v) { data_ = ZuMv(v); }
-
-  int	code_ = ZuCmp<int>::null();
-  Data	data_;
 };
 
 struct CallReplyShape {
@@ -445,6 +445,8 @@ struct CallReply : public Zjrpc::StructModel<CallReply<Req>, CallReplyShape> {
   using Base = Zjrpc::StructModel<CallReply<Req>, CallReplyShape>;
   using Structured = StructuredReply<Req>;
 
+  Structured structuredContent_;
+
   template <typename Facet>
   friend Base::template Fields<Facet> ZuFields_(CallReply *, Facet *);
   friend CallReply ZuStructured_(CallReply *);
@@ -452,8 +454,6 @@ struct CallReply : public Zjrpc::StructModel<CallReply<Req>, CallReplyShape> {
   const Structured &structuredContent() const { return structuredContent_; }
   Structured &structuredContent() { return structuredContent_; }
   void structuredContent(Structured v) { structuredContent_ = ZuMv(v); }
-
-  Structured structuredContent_;
 };
 
 template <typename Responses>
@@ -736,6 +736,12 @@ struct ToolsCallParams :
   using ToolIDs = Contract<Requests>::ToolIDs;
   using Arguments = ToolArgs<Requests>;
 
+  ZuCSpan name_;
+  Arguments arguments_;
+  Zjrpc::ID progressToken;
+  int logLevel = LogLevel::Disabled;
+  int era = Era::Unknown;
+
   template <typename Facet>
   friend Base::template Fields<Facet>
     ZuFields_(ToolsCallParams *, Facet *);
@@ -774,12 +780,6 @@ struct ToolsCallParams :
     progressToken = ZuMv(meta.progressToken);
     logLevel = Zmcp::logLevel(meta.logLevel);
   }
-
-  ZuCSpan name_;
-  Arguments arguments_;
-  Zjrpc::ID progressToken;
-  int logLevel = LogLevel::Disabled;
-  int era = Era::Unknown;
 
   // Returns the catalog index, -1 for an unknown name, and -2 when the raw
   // arguments node cannot be narrowed safely.

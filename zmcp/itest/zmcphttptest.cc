@@ -58,8 +58,9 @@ using Catalog = ZuTypeList<Echo, EchoStream>;
 struct TransportContext : public ZmHeap<TransportContext>, public ZuObject {
 friend inline ZuStringT<"ZmcpITest.Transport"> ZmHeapID(TransportContext *);
 
-  TransportContext(uintptr_t id_) : id{id_} { }
   uintptr_t id;
+
+  TransportContext(uintptr_t id_) : id{id_} { }
 };
 
 struct SessionContext : public ZmHeap<SessionContext>, public ZuObject {
@@ -182,6 +183,24 @@ struct App {
 struct ClientApp {
   using Headers = ZhttpHeaders("authorization");
 
+  ZmSemaphore ready_;
+  ZmSemaphore closed_;
+  ZmSemaphore tools_;
+  ZmSemaphore cancelled_;
+  ZmSemaphore terminated_;
+  ZmSemaphore logged_;
+  ZtString<> level;
+  ZtString<> logger;
+  ZtString<> data;
+  int era = Zmcp::Era::Unknown;
+  unsigned closes = 0;
+  unsigned failures = 0;
+  unsigned catalogs = 0;
+  unsigned toolFailures = 0;
+  unsigned logs = 0;
+  bool cancelOK = false;
+  bool terminateOK = false;
+
   template <typename Key, typename L>
   void header(L &&l) const {
     if constexpr (Key{}() == "authorization") l("Bearer test");
@@ -225,27 +244,17 @@ struct ClientApp {
     logged_.post();
   }
 
-  ZmSemaphore ready_;
-  ZmSemaphore closed_;
-  ZmSemaphore tools_;
-  ZmSemaphore cancelled_;
-  ZmSemaphore terminated_;
-  ZmSemaphore logged_;
-  ZtString<> level;
-  ZtString<> logger;
-  ZtString<> data;
-  int era = Zmcp::Era::Unknown;
-  unsigned closes = 0;
-  unsigned failures = 0;
-  unsigned catalogs = 0;
-  unsigned toolFailures = 0;
-  unsigned logs = 0;
-  bool cancelOK = false;
-  bool terminateOK = false;
 };
 
 struct ClientCall : public ZmHeap<ClientCall>, public ZmObject {
 friend inline ZuStringT<"ZmcpITest.ClientCall"> ZmHeapID(ClientCall *);
+
+  ZmSemaphore done;
+  ZmSemaphore started_;
+  Zjrpc::ID id;
+  int value = 0;
+  unsigned controls = 0;
+  unsigned failures = 0;
 
   void started(const Zjrpc::ID &id_) {
     id = id_;
@@ -269,12 +278,6 @@ friend inline ZuStringT<"ZmcpITest.ClientCall"> ZmHeapID(ClientCall *);
     done.post();
   }
 
-  ZmSemaphore done;
-  ZmSemaphore started_;
-  Zjrpc::ID id;
-  int value = 0;
-  unsigned controls = 0;
-  unsigned failures = 0;
 };
 
 class RawHTTP;
@@ -490,7 +493,6 @@ public:
 private:
   Server *m_app = nullptr;
 };
-
 
 struct LegacyApp : public Zhttp::Server<LegacyApp, LegacyParser<LegacyApp>,
     Zmcp::HTTPBuilderQ<Catalog>, Zhttp::AllProfiles> {
@@ -1182,8 +1184,9 @@ static void secureTest()
     if (clientStarted) clientApp.ready_.wait();
     ZuCheckRT(clientApp.era == Zmcp::Era::Modern);
 
-    ZmRef<ClientCall> fixedCall = new ClientCall{};
-    ZmRef<ClientCall> streamCall = new ClientCall{};
+    // Each transport case tracks five independent completion lifetimes.
+    ZmRef<ClientCall> fixedCall = new ClientCall{}; // @z{suppress: allocation_in_loop}
+    ZmRef<ClientCall> streamCall = new ClientCall{}; // @z{suppress: allocation_in_loop}
     bool fixed = client.call<Echo>(EchoReq{71}, fixedCall);
     bool streamed = client.call<EchoStream>(EchoReq{72}, streamCall);
     ZuCheckRT(fixed);
@@ -1193,8 +1196,8 @@ static void secureTest()
     ZuCheckRT(!fixedCall->failures && fixedCall->value == 71);
     ZuCheckRT(!streamCall->failures && streamCall->value == 72);
 
-    ZmRef<ClientCall> first = new ClientCall{};
-    ZmRef<ClientCall> second = new ClientCall{};
+    ZmRef<ClientCall> first = new ClientCall{}; // @z{suppress: allocation_in_loop}
+    ZmRef<ClientCall> second = new ClientCall{}; // @z{suppress: allocation_in_loop}
     bool firstSent = client.call<Echo>(EchoReq{73}, first);
     ZuCheckRT(firstSent);
     if (firstSent) app.called_.wait();
@@ -1219,7 +1222,7 @@ static void secureTest()
     ZuCheckRT(!first->failures && first->value == 73);
     ZuCheckRT(!second->failures && second->value == 74);
 
-    ZmRef<ClientCall> cancelCall = new ClientCall{};
+    ZmRef<ClientCall> cancelCall = new ClientCall{}; // @z{suppress: allocation_in_loop}
     bool cancelSent = client.call<Echo>(EchoReq{63}, cancelCall);
     ZuCheckRT(cancelSent);
     if (cancelSent) {

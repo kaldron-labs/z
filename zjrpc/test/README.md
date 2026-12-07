@@ -30,4 +30,4 @@ It preserves raw Memcheck exit codes and reports. It accepts neither another
 uninitialized branch nor any lost allocation or invalid access. An `-O0` run
 does not replace optimized Release acceptance.
 
-See [the migration record](../../uring.md) for current acceptance and evidence.
+See [the io_uring migration archive](../../arc/repository/007_uring_work/index.md) for current acceptance and evidence.

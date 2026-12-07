@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef ZmcpITestBatch_HH
-#define ZmcpITestBatch_HH
+#ifndef zmcpitestbatch_HH
+#define zmcpitestbatch_HH
 
 #include <zof/ZmHeap.hh>
 #include <zof/ZmObject.hh>
@@ -40,4 +40,4 @@ friend inline ZuStringT<"ZmcpITest.Batch"> ZmHeapID(BatchCall *);
 
 } // ZmcpITest
 
-#endif /* ZmcpITestBatch_HH */
+#endif /* zmcpitestbatch_HH */

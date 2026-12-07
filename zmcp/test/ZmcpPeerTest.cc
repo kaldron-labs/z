@@ -79,12 +79,12 @@ friend inline ZuStringT<"ZmcpTest.ThrowContext"> ZmHeapID(ThrowContext *);
 };
 
 struct ThrowContextApp {
+  unsigned closes = 0;
+
   void close(Zmcp::TransportTag, ThrowContext *) {
     ++closes;
     throw 1;
   }
-
-  unsigned closes = 0;
 };
 
 struct SSEPostHarness {
@@ -107,7 +107,8 @@ static ZuSpan<uint8_t> mutableBytes(char (&s)[N]) {
 struct HTTPRx : ZiRxStream<ZiRxQueue> {
   HTTPRx(ZuSpan<uint8_t> data) {
     static ZiMultiplex mx;
-    static auto allocator = mx.allocator<Zi::IOBufType::App, ZiRxQueue::Node, ZiIOBuf_DefltSize>();
+    static auto allocator =
+      mx.allocator<Zi::IOBufType::App, ZiRxQueue::Node, ZiIOBuf_DefltSize>();
     auto buf = ZmRef<ZiRxQueue::Node>{allocator->allocBuf()};
     buf->append(data);
     push(ZuMv(buf));
@@ -115,6 +116,10 @@ struct HTTPRx : ZiRxStream<ZiRxQueue> {
 };
 
 struct HTTPBodyOut {
+  ZtString<> data;
+  bool failure = false;
+  bool flushOK = true;
+
   bool appendBuf(ZmRef<ZiIOBuf> buf) {
     data << buf->cspan();
     return !failure;
@@ -129,24 +134,30 @@ struct HTTPBodyOut {
   bool failed() const { return failure; }
   bool flush() { if (!flushOK) failure = true; return !failure; }
   uint64_t produced() const { return data.length(); }
-
-  ZtString<> data;
-  bool failure = false;
-  bool flushOK = true;
 };
 
 struct HTTPHeaderPatch {
+  ZtString<> value;
+
   HTTPHeaderPatch() { value << Zhttp::contentLengthPad(); }
 
   template <typename Key, typename Patch>
   void operator ()(Patch &&patch) {
     patch(ZuSpan<uint8_t>{value.span()});
   }
-
-  ZtString<> value;
 };
 
 struct HTTPHarness : public Zmcp::HTTPParser<HTTPHarness> {
+  Zjrpc::Limits limits_;
+  ZtString<> receivedBody;
+  ZtString<> sessionID;
+  ZtString<> method;
+  ZtString<> name;
+  unsigned received = 0;
+  unsigned deletes = 0;
+  unsigned corrupt = 0;
+  unsigned originRejected = 0;
+
   ZuCSpan endpoint() const { return "/mcp"; }
   const Zjrpc::Limits &limits() const { return limits_; }
   bool origin(ZuCSpan origin_) const {
@@ -174,20 +185,23 @@ struct HTTPHarness : public Zmcp::HTTPParser<HTTPHarness> {
     method = meta.method;
     name = meta.name;
   }
-
-  Zjrpc::Limits limits_;
-  ZtString<> receivedBody;
-  ZtString<> sessionID;
-  ZtString<> method;
-  ZtString<> name;
-  unsigned received = 0;
-  unsigned deletes = 0;
-  unsigned corrupt = 0;
-  unsigned originRejected = 0;
 };
 
 struct HTTPResponseHarness :
     public Zmcp::HTTPResponseParser<HTTPResponseHarness> {
+  Zjrpc::Limits limits_;
+  ZtString<> receivedBody;
+  ZtString<> sessionID;
+  ZtString<> eventID;
+  unsigned responseStatus = 0;
+  unsigned received = 0;
+  unsigned events = 0;
+  unsigned completed = 0;
+  unsigned accepted = 0;
+  unsigned corrupt = 0;
+  unsigned failed = 0;
+  bool acceptSSE = true;
+
   const Zjrpc::Limits &limits() const { return limits_; }
 
   template <typename Link>
@@ -229,23 +243,16 @@ struct HTTPResponseHarness :
     ++completed;
     responseStatus = status_;
   }
-
-  Zjrpc::Limits limits_;
-  ZtString<> receivedBody;
-  ZtString<> sessionID;
-  ZtString<> eventID;
-  unsigned responseStatus = 0;
-  unsigned received = 0;
-  unsigned events = 0;
-  unsigned completed = 0;
-  unsigned accepted = 0;
-  unsigned corrupt = 0;
-  unsigned failed = 0;
-  bool acceptSSE = true;
 };
 
 struct PendingCall : public ZmHeap<PendingCall>, public ZmObject {
 friend inline ZuStringT<"ZmcpTest.PendingCall"> ZmHeapID(PendingCall *);
+
+  int value = 0;
+  int errorCode = 0;
+  unsigned processed = 0;
+  unsigned errors = 0;
+  unsigned failures = 0;
 
   void process(const Zjrpc::Reply<EchoOK> &reply) {
     value = reply.body.value;
@@ -256,15 +263,19 @@ friend inline ZuStringT<"ZmcpTest.PendingCall"> ZmHeapID(PendingCall *);
     ++errors;
   }
   void failed() { ++failures; }
-
-  int value = 0;
-  int errorCode = 0;
-  unsigned processed = 0;
-  unsigned errors = 0;
-  unsigned failures = 0;
 };
 
 struct ClientNotifyHarness {
+  Zjrpc::ID token;
+  ZtString<> message;
+  ZtString<> level;
+  ZtString<> logger;
+  ZtString<> data;
+  double value = 0;
+  double total = 0;
+  unsigned progresses = 0;
+  unsigned logs = 0;
+
   void progress(
       const Zjrpc::ID &token_, double value_, double total_,
       ZuCSpan message_) {
@@ -283,21 +294,18 @@ struct ClientNotifyHarness {
       data = data_->template data<ZfJSON::AnyNode::String>();
     ++logs;
   }
-
-  Zjrpc::ID token;
-  ZtString<> message;
-  ZtString<> level;
-  ZtString<> logger;
-  ZtString<> data;
-  double value = 0;
-  double total = 0;
-  unsigned progresses = 0;
-  unsigned logs = 0;
 };
 
 struct CompletionHarness : public Zmcp::CompletionSet<CompletionHarness> {
   using Base = Zmcp::CompletionSet<CompletionHarness>;
   using Base::Base;
+
+  Zjrpc::CompletionRoute executor;
+  ZtString<> out;
+  ZtString<> reason;
+  int era = Zmcp::Era::Modern;
+  unsigned cancellations = 0;
+  bool cancelOK = true;
 
   Zjrpc::CompletionRoute completionRoute_() const { return executor; }
 
@@ -348,12 +356,6 @@ struct CompletionHarness : public Zmcp::CompletionSet<CompletionHarness> {
     return true;
   }
 
-  Zjrpc::CompletionRoute executor;
-  ZtString<> out;
-  ZtString<> reason;
-  int era = Zmcp::Era::Modern;
-  unsigned cancellations = 0;
-  bool cancelOK = true;
 };
 
 template <typename Catalog>

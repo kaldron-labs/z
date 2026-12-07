@@ -11,7 +11,7 @@ Typed JSON-RPC 2.0 codecs, bounded dispatch/correlation and stdio/HTTP/WebSocket
 
 ## Interface
 
-The library exports libZjrpc.la and twelve headers. Application catalogs supply actual methods; example programs demonstrate one arithmetic call over selected transport. [Library manifest](./src/Makefile.am), [example catalog](./example/zjrpcexample.hh).
+The library installs libZjrpc and twelve headers. Application catalogs supply actual methods; example programs demonstrate one arithmetic call over selected transport. [Library manifest](src/CMakeLists.txt), [example catalog](./example/zjrpcexample.hh).
 
 ## Invariants
 
