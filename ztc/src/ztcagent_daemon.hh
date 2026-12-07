@@ -41,7 +41,7 @@ struct AgentEnv {
 };
 
 namespace AgentCredit {
-  enum : uint64_t { Closed = uint64_t{1} << 62, Count = Closed - 1 };
+  inline constexpr uint64_t Closed = uint64_t{1} << 62, Count = Closed - 1;
 }
 
 class Agent : private ZmEngine<Agent> {

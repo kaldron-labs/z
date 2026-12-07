@@ -761,7 +761,7 @@ private:
   bool		m_stopping = false;
 };
 
-enum : unsigned {
+enum {
   // Bound malformed test input while allowing the 100-request pipeline case.
   RequestReadMax = 64U * 1024U
 };
@@ -2531,7 +2531,7 @@ void stopResolving()
 {
   ZuTestScope(stopResolving);
 
-  enum : unsigned {
+  enum {
     // Cross two 64-item stop batches while one request owns resolution.
     Requests = 130
   };

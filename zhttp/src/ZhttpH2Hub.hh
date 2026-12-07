@@ -221,7 +221,7 @@ enum {
 
 struct EventType {
   using T = int8_t;
-  enum : T {
+  enum {
     Begin, Field, EndHeaders, DataLength, Data, Reset
   };
 };
@@ -770,7 +770,7 @@ using ClosedStreamSet = ZmHashKV<
     ZmHashHeapID<"Zhttp.H2.ClosedStreams">>>;
 
 struct TxSchedule {
-  enum : int8_t {
+  enum {
     None, Ready, Connection, Stream
   };
 };
@@ -812,7 +812,7 @@ ZmHashDerive(TxWindowHash, TxWindowAll::Node,
 
 struct PeerChange {
   // Stream IDs have 31 bits; the sentinels distinguish SETTINGS operations.
-  enum : int64_t { Initial = uint32_t(-1), Settings = uint32_t(-2) };
+  static constexpr uint32_t Initial = uint32_t(-1), Settings = uint32_t(-2);
   uint32_t id;
   uint32_t value;
   uint32_t frameSize = 0;
@@ -823,7 +823,7 @@ using PeerChanges = ZmList<PeerChange,
   ZmListHeapID<"Zhttp.H2.PeerChanges">>;
 
 struct WindowPhase {
-  enum : int8_t { Idle, Check, Apply, Failed };
+  enum { Idle, Check, Apply, Failed };
 };
 
 template <typename Impl, typename AppLink>

@@ -89,7 +89,7 @@ namespace ConsentPolicy { Zfb::AsEnum<"Zum.fbs.ConsentPolicy"> ZfbFmt(Map *); }
 namespace RequestStatus { Zfb::AsEnum<"Zum.fbs.RequestStatus"> ZfbFmt(Map *); }
 
 namespace CoreRole {
-  enum : uint64_t { Superuser = 1, CatalogPublisher = 2 };
+  inline constexpr uint64_t Superuser = 1, CatalogPublisher = 2;
 }
 namespace ScopeError {
   enum { OK = 0, Malformed, Unavailable };

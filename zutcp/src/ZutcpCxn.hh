@@ -166,8 +166,8 @@ struct TCPAckBatch {
     uint8_t flags;
     bool timestamp : 1, data : 1;
   };
-  enum : unsigned { Capacity = 8, CountBits = 4, CountMask = (1U << CountBits) - 1,
-    PeerActivity = 1U << 31, Reading = ~0U };
+  enum { Capacity = 8, CountBits = 4, CountMask = (1U << CountBits) - 1 };
+  static constexpr unsigned PeerActivity = 1U << 31, Reading = ~0U;
   // The count, delayed ACK byte threshold and peer timer refresh are claimed
   // together when Tx seals the published entries.
   ZmAtomic<unsigned> state{0};

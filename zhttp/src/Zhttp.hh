@@ -36,7 +36,7 @@
 
 namespace Zhttp {
 
-enum : int64_t { NullSlot = ZuCmp<unsigned>::null() };
+inline constexpr unsigned NullSlot = ZuCmp<unsigned>::null();
 
 using ContentLengthPlaceholder =
   ZuStringT<"0000000000">;

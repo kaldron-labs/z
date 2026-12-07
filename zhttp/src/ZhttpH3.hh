@@ -41,7 +41,7 @@ enum {
   RxProcessBatch = 64		// bound one reactive dequeue turn
 };
 
-enum : int16_t {
+enum {
   NoError = 0x100,
   GeneralProtocolError = 0x101,
   InternalError = 0x102,
@@ -2118,8 +2118,8 @@ namespace H3_ {
 
 struct QueueSlot {
   using Kind = int8_t;
-  enum : Kind { None, Pending, Waiting };
-  enum : int64_t { Invalid = uint32_t(-1) };
+  enum { None, Pending, Waiting };
+  static constexpr uint32_t Invalid = uint32_t(-1);
 };
 
 template <typename Diag>

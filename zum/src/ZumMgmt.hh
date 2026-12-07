@@ -147,7 +147,7 @@ inline MgmtString managementAction(int op)
 }
 
 namespace CoreAction {
-  enum : uint32_t { N = MgmtOp::N };
+  enum { N = MgmtOp::N };
 }
 
 inline MgmtString coreAction(uint32_t id) { return managementAction(id); }

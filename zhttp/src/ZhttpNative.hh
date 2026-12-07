@@ -84,7 +84,7 @@ struct TCPHeader : public TxBufNode {
   ZmAtomic<unsigned> ioEnded{0};
   unsigned appThread = 0;
   unsigned cursor = 0;
-  enum : uint8_t { None, Input };
+  enum { None, Input };
   uint8_t parked = None;
   bool first = true;
   bool streaming = false, ended = true;

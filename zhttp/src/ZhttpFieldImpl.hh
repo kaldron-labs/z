@@ -497,7 +497,7 @@ public:
   }
 
 private:
-  enum : int8_t {
+  enum {
     MethodSeen = 1U<<0,
     PathSeen = 1U<<1,
     SchemeSeen = 1U<<2,

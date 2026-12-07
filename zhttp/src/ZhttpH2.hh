@@ -49,7 +49,7 @@ ZtEnumNS(ZhttpAPI, FrameType, int16_t,
   WindowUpdate, Continuation);
 
 namespace Flag {
-  enum : int8_t {
+  enum {
     ACK = 0x01,
     EndStream = 0x01,
     EndHeaders = 0x04,
@@ -65,7 +65,7 @@ ZtEnumNS(ZhttpAPI, Error, int64_t,
 
 namespace Setting {
   using T = int32_t;
-  enum : T {
+  enum {
     HeaderTableSize = 0x01,
     EnablePush = 0x02,
     MaxConcurrentStreams = 0x03,

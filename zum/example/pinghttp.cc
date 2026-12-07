@@ -320,7 +320,7 @@ friend inline ZuStringT<"Zum.PingHTTP.Client"> ZmHeapID(Client *);
 } // namespace PingHTTP_
 
 namespace PingHTTPCredit {
-  enum : uint64_t { Closed = uint64_t{1} << 62, Count = Closed - 1 };
+  inline constexpr uint64_t Closed = uint64_t{1} << 62, Count = Closed - 1;
 }
 
 class PingHTTPState : public ZmHeap<PingHTTPState>, public ZmObject,
