@@ -11,7 +11,7 @@ TLS 1.3 links over ZiMultiplex, an embedded TLS engine with OpenSSL and Fusion, 
 - [ZtlsPK.hh](./ZtlsPK.hh), [ZtlsMD.hh](./ZtlsMD.hh), [ZtlsKEM.hh](./ZtlsKEM.hh), [ZtlsHPKE.hh](./ZtlsHPKE.hh), and [ZtlsCOSE.hh](./ZtlsCOSE.hh): keys, hashes/HMAC, KEMs, fixed-suite base-mode HPKE, and CBOR key/signature conversion.
 - [ZtlsAge.hh](./ZtlsAge.hh), [ZtlsSec.hh](./ZtlsSec.hh), and [ZtlsTOTP.hh](./ZtlsTOTP.hh): age recipients/identities and file encryption, secret hashing/comparison, and time-based codes.
 - [ZtlsVault.hh](./ZtlsVault.hh): Vault init/open/close/load/save/final, Ephemeral/File/KeyRing/Module/Auto stores, and Direct/Indirect modes.
-- [ztotp.cc](./ztotp.cc): installed utility accepting one BASE32 secret argument and printing a six-character code. [Makefile.am](./Makefile.am) exports libZtls and public headers; ZtlsVaultSS is private.
+- [ztotp.cc](./ztotp.cc): installed utility accepting one BASE32 secret argument and printing a six-character code. [CMakeLists.txt](./CMakeLists.txt) builds libZtls, exports public headers, and keeps ZtlsVaultSS private.
 
 ## Invariants
 
@@ -39,4 +39,4 @@ From a configured build with Z prerequisites available, build `libZtls.la`
 and the Ztls test targets. Run `make -C ztls/test test` and
 `make -C ztls/itest test`. The suites cover standalone cryptography, credentials,
 ticket resumption, direct packet allocation, key updates, and async retirement.
-[Test manifest](../test/Makefile.am), [integration manifest](../itest/Makefile.am)
+[Test manifest](../test/CMakeLists.txt), [integration manifest](../itest/CMakeLists.txt)

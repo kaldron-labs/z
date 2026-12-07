@@ -8,7 +8,7 @@ Non-installed TLS client/server programs demonstrate allocator setup, isolated I
 
 - [ztlsclient.cc](./ztlsclient.cc): `ztlsclient SERVER PORT [CA] [REPEAT]`; a sole numeric third argument means repeat count. ZTLS_PAYLOAD adds patterned request bytes.
 - [ztlsserver.cc](./ztlsserver.cc): `ztlsserver SERVER PORT CERT KEY [REPEAT]`; nonzero ZTLS_PAYLOAD selects that many X bytes as response body, otherwise HTML.
-- [Makefile.am](./Makefile.am) builds both programs.
+- The examples can be compiled manually against TLS and the framework.
 
 ## Invariants
 

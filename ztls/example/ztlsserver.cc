@@ -39,8 +39,8 @@ const char *Response2 =
 ZuDerive(Payload, (ZtArray<char, ZtArrayHeapID<"Ztls.Example.Payload">>));
 ZuDerive(ResponseString, (ZtString<ZtStringHeapID<"Ztls.Example.Response">>));
 
-struct App : public Ztls::Server<App> {
-  Zi::IOBufAllocator	*txBufAllocator = nullptr;
+class App : public Ztls::Server<App> {
+public:
   struct Link : ZmHeap<Link>, Ztls::SrvLink<App, Link> {
   friend inline ZuStringT<"Ztls.Example.SrvLink"> ZmHeapID(Link *);
     Link(App *app) : Ztls::SrvLink<App, Link>(app)
@@ -72,11 +72,11 @@ struct App : public Ztls::Server<App> {
 	auto	      &content = app()->payload();
 	response << Response << content.length() << Response2;
 	{
-	  auto tx = txStream(app()->txBufAllocator);
+	  auto tx = txStream(app()->m_txBufAllocator);
 	  tx << response << Zi::flush();
 	}
 	{
-	  auto tx = txStream(app()->txBufAllocator);
+	  auto tx = txStream(app()->m_txBufAllocator);
 	  tx << content << Zi::flush();
 	}
 	int64_t consumed = rx.consume(
@@ -112,6 +112,7 @@ struct App : public Ztls::Server<App> {
   ZiIP localIP() const { return m_localIP; }
   unsigned localPort() const { return m_localPort; }
   Payload &payload() { return m_payload; }
+  void txBufAllocator(Zi::IOBufAllocator *alloc) { m_txBufAllocator = alloc; }
 
   void done()
   {
@@ -120,6 +121,7 @@ struct App : public Ztls::Server<App> {
   void wait() { m_sem.wait(); }
 private:
   ZmSemaphore		m_sem;
+  Zi::IOBufAllocator	*m_txBufAllocator = nullptr;
   ZmAtomic<unsigned>	m_done{0};
   ZiIP			m_localIP;
   unsigned		m_localPort;
@@ -182,7 +184,7 @@ int main(int argc, char **argv)
       .txThread(2));
 
   Zi::IOBufAllocator *rx = App::Link::rxAllocator(&mx);
-  app.txBufAllocator = Ztls::allocator<Ztls::TxBufAlloc<>>(&mx);
+  app.txBufAllocator(Ztls::allocator<Ztls::TxBufAlloc<>>(&mx));
 
   Ztls::ServerParams params(&mx, "3", "4");
   params.alpn(alpn).certPath(argv[3]).keyPath(argv[4]);

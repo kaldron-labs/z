@@ -21,9 +21,9 @@ Verification boundaries are documented separately in the
 
 ## Interface
 
-- [Makefile.am](./Makefile.am) traverses `src`, `test`, `itest`, `example`, and
-  `interop`. [src/Makefile.am](./src/Makefile.am) exports `libZtls.la`, public
-  headers, and `ztotp`; `libZtlsFusion.la` is an internal build library.
+- [Makefile](./Makefile) selects the module build and test entry points.
+  [src/CMakeLists.txt](./src/CMakeLists.txt) builds `libZtls` with the Fusion
+  backend, exports public headers, and builds `ztotp`.
 - [Ztls.hh](./src/Ztls.hh): CRTP `Link`, `CliLink`, `SrvLink`, `Hub`, `Client`,
   and `Server` provide socket transport, scheduling, and application callbacks.
   [ZtlsCxn.hh](./src/ZtlsCxn.hh) holds `Ztls::Cxn` protocol state;
@@ -100,7 +100,7 @@ isolated Secret Service and kernel TCP packet tests. The bus fixture requires
 `make -C ztls/interop test` runs the Linux GNOME Keyring interoperability test,
 which skips when its external daemons are unavailable. `ztlsageinterop` is a
 separate optional build target. See the respective
-[unit](./test/Makefile.am), [integration](./itest/Makefile.am), and
-[interop](./interop/Makefile.am) manifests.
+[unit](./test/CMakeLists.txt), [integration](./itest/CMakeLists.txt), and
+[interop](./interop/CMakeLists.txt) manifests.
 
 Build and test commands were not run for this documentation-only update.

@@ -381,7 +381,8 @@ static void file()
   rejectType.final();
 
   constexpr char duplicates[] =
-    R"({"version":1,"accounts":{"a":{"global/token":"YQ=="},"a":{"global/token":"Yg==","global/token":"Yw=="}}})";
+    R"({"version":1,"accounts":{"a":{"global/token":"YQ=="},"a":)"
+    R"({"global/token":"Yg==","global/token":"Yw=="}}})";
   ZuCheckRT(
     invalid.open(aggregate, ZiFile::Write | ZiFile::NoFollow | ZiFile::GC, 0600) == Zi::OK);
   ZuCheckRT(invalid.write(duplicates, (sizeof(duplicates) - 1)) == Zi::OK);

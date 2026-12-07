@@ -32,8 +32,8 @@ static constexpr char Request2[] =
 
 ZuDerive(HeaderString, (ZtString<ZtStringHeapID<"Ztls.Example.Header">>));
 
-struct App : public Ztls::Client<App> {
-  Zi::IOBufAllocator	*txBufAllocator = nullptr;
+class App : public Ztls::Client<App> {
+public:
   struct Link : ZmHeap<Link>, Ztls::CliLink<App, Link> {
   friend inline ZuStringT<"Ztls.Example.CliLink"> ZmHeapID(Link *);
     using Base = Ztls::CliLink<App, Link>;
@@ -68,11 +68,11 @@ struct App : public Ztls::Client<App> {
 			       << " early_data: " << this->maxEarlyData() << ")\n")
 		<< std::flush;
       {
-	auto tx = txStream(app()->txBufAllocator);
+	auto tx = txStream(app()->m_txBufAllocator);
 	tx << ZuBSpan{Request} << ZuBSpan{hostname} << ZuBSpan{Request2} << Zi::flush();
       }
       if (app()->payload().length()) {
-	auto tx = txStream(app()->txBufAllocator);
+	auto tx = txStream(app()->m_txBufAllocator);
 	tx.append(app()->payload().data(), app()->payload().length());
 	tx << Zi::flush();
       }
@@ -172,7 +172,9 @@ struct App : public Ztls::Client<App> {
     for (unsigned i = 0; i < payloadLen; ++i) m_payload[i] = uint8_t(i);
   }
 
-  void done() { sem.post(); }
+  void txBufAllocator(Zi::IOBufAllocator *alloc) { m_txBufAllocator = alloc; }
+  void done() { m_sem.post(); }
+  void wait() { m_sem.wait(); }
   unsigned repeats() const { return m_repeats; }
   void setError(const char *msg)
   {
@@ -181,7 +183,9 @@ struct App : public Ztls::Client<App> {
   bool error() const { return m_error.load_(); }
   const ZtArray<uint8_t> &payload() const { return m_payload; }
 
-  ZmSemaphore		sem;
+private:
+  ZmSemaphore		m_sem;
+  Zi::IOBufAllocator	*m_txBufAllocator = nullptr;
   unsigned		m_repeats = 1;
   ZmAtomic<unsigned>	m_error{0};
   ZtArray<uint8_t>	m_payload;
@@ -251,7 +255,7 @@ int main(int argc, char **argv)
       .txThread(2));
 
   Zi::IOBufAllocator *rx = App::Link::rxAllocator(&mx);
-  app.txBufAllocator = Ztls::allocator<Ztls::TxBufAlloc<>>(&mx);
+  app.txBufAllocator(Ztls::allocator<Ztls::TxBufAlloc<>>(&mx));
 
   if (!app.init(Ztls::ClientParams(&mx, "3", "4").hub([&alpn, ca, &rx](auto &p) {
     p.alpn(alpn).caPath(ca).rxAllocator(rx);
@@ -270,7 +274,7 @@ int main(int argc, char **argv)
 
     link->connect(server, port);
 
-    app.sem.wait();
+    app.wait();
   }
 
   mx.stop();

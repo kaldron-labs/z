@@ -6,8 +6,8 @@
 
 // Independent temporary certificate paths for packet integration tests.
 
-#ifndef ZtlsPacketCert_HH
-#define ZtlsPacketCert_HH
+#ifndef ztlspacketcert_HH
+#define ztlspacketcert_HH
 
 #include <stdlib.h>
 #include <unistd.h>

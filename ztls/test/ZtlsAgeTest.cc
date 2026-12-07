@@ -31,11 +31,12 @@ static void nativeKeys()
     Chars identity;
     uint8_t seed[32], decoded[32];
     char text[128];
-    ZuGuard clear{[&]() {
+    ZuGuard clear{[&identity, &seed, &decoded, &text]() {
       ZuClear(identity); ZuClear(seed, sizeof(seed)); ZuClear(decoded, sizeof(decoded));
       ZuClear(text, sizeof(text));
     }};
-    ZuCheckRT(ZtlsTestKeys::load(hybrid ? "hybrid.identity" : "alice.identity", identity), return);
+    ZuCheckRT(
+      ZtlsTestKeys::load(hybrid ? "hybrid.identity" : "alice.identity", identity), return);
     ZuCheckRT(ZtlsTestKeys::read(hybrid ? "hybrid" : "alice", seed), return);
     auto sk = ZtlsAge::decodeIdentity(type, identity, decoded);
     ZuCheckRT(!sk.is<ZeException>() && sk.p<size_t>() == sizeof(seed), return);
@@ -291,7 +292,7 @@ static void testkit()
 {
   ZuTestScopeRT(testkit);
   uint8_t x[32], pq[32];
-  ZuGuard clear{[&]() { ZuClear(x, sizeof(x)); ZuClear(pq, sizeof(pq)); }};
+  ZuGuard clear{[&x, &pq]() { ZuClear(x, sizeof(x)); ZuClear(pq, sizeof(pq)); }};
   ZuCheckRT(ZtlsTestKeys::read("alice", x), return);
   ZuCheckRT(ZtlsTestKeys::read("hybrid", pq), return);
   ZtlsAge::Identity identities[] = {ZtlsAge::X25519Identity{x}, ZtlsAge::HybridIdentity{pq},
@@ -310,7 +311,7 @@ static void testkit()
     {"stanza_valid_characters", X, true}, {"hybrid_grease", PQ, true}
   };
   for (auto &c : cases) {
-    Zi::Path name;
+    Zi::Name name;
     name << c.name << ".age";
     ZiFile input{ZtlsTestKeys::path(name), ZiFile::ReadOnly | ZiFile::GC};
     ZuCheckRT(input, return);

@@ -43,7 +43,7 @@ using namespace ZuTestUtil;
 
 #define Ztls_CheckRT_1(x, ...) ZuCheckRT(x, log_(__VA_ARGS__))
 
-namespace {
+namespace BufferTest {
 
 constexpr unsigned MaxSize = (1u << 20);
 constexpr unsigned JumboPayloadSize = 64u * 1024u;
@@ -176,7 +176,7 @@ struct TestState {
 };
 
 template <typename Link>
-void queueTelemetry(Link &link, Ztc::QueueTelemetry &rx, Ztc::QueueTelemetry &tx)
+static void queueTelemetry(Link &link, Ztc::QueueTelemetry &rx, Ztc::QueueTelemetry &tx)
 {
   auto	   linkKey = link.telKey();
   unsigned count = 0;
@@ -228,27 +228,27 @@ void queueTelemetry(Link &link, Ztc::QueueTelemetry &rx, Ztc::QueueTelemetry &tx
   Ztls_CheckRT_1(rx.type != tx.type, "Rx and Tx queue types do not discriminate the keys");
 }
 
-template <typename Link> void checkQueues(Link &link)
+template <typename Link> static void checkQueues(Link &link)
 {
   Ztc::QueueTelemetry rx;
   Ztc::QueueTelemetry tx;
   queueTelemetry(link, rx, tx);
 }
 
-void fillPayload(ZtArray<uint8_t> &payload, unsigned len, uint8_t seed)
+static void fillPayload(ZtArray<uint8_t> &payload, unsigned len, uint8_t seed)
 {
   payload.length(len);
   for (unsigned i = 0; i < len; ++i) payload[i] = uint8_t(seed + (i * 31u) + (i >> 3));
 }
 
-bool writeBytes(const char *path, const ZtArray<uint8_t> &data)
+static bool writeBytes(const char *path, const ZtArray<uint8_t> &data)
 {
   ZiFile file{path, ZiFile::Write | ZiFile::GC};
   if (!file) return false;
   return !data.length() || file.write(data.data(), data.length()) == Zi::OK;
 }
 
-template <typename A> bool readBytes(const char *path, A &data)
+template <typename A> static bool readBytes(const char *path, A &data)
 {
   ZiFile file{path, ZiFile::ReadOnly | ZiFile::GC};
   if (!file) return false;
@@ -269,7 +269,7 @@ struct CertIssue {
   bool		der = true;
 };
 
-bool issueCert(const TempDir &temp, const CertIssue &p)
+static bool issueCert(const TempDir &temp, const CertIssue &p)
 {
   ZtString<> cmd;
   cmd << "openssl x509 -req -inform DER -in " << p.csr << " -CA " << p.ca << " -CAkey " << p.caKey
@@ -280,7 +280,7 @@ bool issueCert(const TempDir &temp, const CertIssue &p)
   return TempDir::systemOK(system(cmd.data()));
 }
 
-bool genCSR(ZuCSpan key, ZuCSpan csr, ZuCSpan subject)
+static bool genCSR(ZuCSpan key, ZuCSpan csr, ZuCSpan subject)
 {
   ZtString<> cmd;
   cmd << "openssl req -new -newkey rsa:2048 -nodes -subj /CN=" << subject << " -keyout " << key
@@ -288,14 +288,14 @@ bool genCSR(ZuCSpan key, ZuCSpan csr, ZuCSpan subject)
   return TempDir::systemOK(system(cmd.data()));
 }
 
-bool certToDER(ZuCSpan cert, ZuCSpan der)
+static bool certToDER(ZuCSpan cert, ZuCSpan der)
 {
   ZtString<> cmd;
   cmd << "openssl x509 -in " << cert << " -outform DER -out " << der << " >/dev/null 2>&1";
   return TempDir::systemOK(system(cmd.data()));
 }
 
-bool consumePayload(
+static bool consumePayload(
   TestState &state, ZmAtomic<unsigned> &offset, const ZtArray<uint8_t> &expected,
   ZuSpan<uint8_t> span, const char *msg)
 {
@@ -312,7 +312,7 @@ bool consumePayload(
   return off + len >= expected.length();
 }
 
-int consumePayloadFrame(
+static int consumePayloadFrame(
   TestState &state, ZmAtomic<unsigned> &offset, const ZtArray<uint8_t> &expected,
   Ztls::RxStream &rx, const char *msg, bool &complete)
 {
@@ -337,16 +337,16 @@ int consumePayloadFrame(
   return consumed ? 1 : 0;
 }
 
-bool waitFor(ZmSemaphore &sem) { return sem.timedwait(Zm::now(TimeoutSeconds)) == 0; }
+static bool waitFor(ZmSemaphore &sem) { return sem.timedwait(Zm::now(TimeoutSeconds)) == 0; }
 
-bool waitDone(TestState &state)
+static bool waitDone(TestState &state)
 {
   for (unsigned i = 0; i < state.target; ++i)
     if (!waitFor(state.done)) return false;
   return true;
 }
 
-uint16_t resLoopbackPort(ZiIP ip = ZiIP{"127.0.0.1"})
+static uint16_t resLoopbackPort(ZiIP ip = ZiIP{"127.0.0.1"})
 {
   static uint16_t nextPort = ZtlsTestPort::BufferTest;
   uint16_t	  port = nextPort++;
@@ -360,7 +360,7 @@ uint16_t resLoopbackPort(ZiIP ip = ZiIP{"127.0.0.1"})
   return port;
 }
 
-ZiMxParams mxParams()
+static ZiMxParams mxParams()
 {
   return ZiMxParams()
     .scheduler(
@@ -391,7 +391,7 @@ template <typename Lower> struct ReserveLayer : public ZiTxLayer<ReserveLayer<Lo
   bool prepareBuf_(ZiIOBuf *, bool) { return true; }
 };
 
-template <typename Link> void sendPayload(Link *link, const ZtArray<uint8_t> &payload)
+template <typename Link> static void sendPayload(Link *link, const ZtArray<uint8_t> &payload)
 {
   if (!payload.length()) return;
   auto	       tx = link->txStream(link->app()->txBufAllocator);
@@ -411,6 +411,7 @@ template <typename State> struct BaseClient : public Ztls::Client<BaseClient<Sta
 
   Zi::IOBufAllocator	*rxBufAllocator = nullptr;
   Zi::IOBufAllocator	*txBufAllocator = nullptr;
+  State			&state;
 
   template <typename Params> Params buffers(Params params)
   {
@@ -431,8 +432,9 @@ template <typename State> struct BaseClient : public Ztls::Client<BaseClient<Sta
   struct Link : ZmHeap<Link>, Ztls::CliLink<BaseClient, Link, RxBufAlloc> {
   friend inline ZuStringT<"Ztls.BufferTest.CliLink"> ZmHeapID(Link *);
     using BaseLink = Ztls::CliLink<BaseClient, Link, RxBufAlloc>;
-    Link(BaseClient *app) : BaseLink{app, ZuID{"client"}} { }
     ZmAtomic<unsigned>	rxOffset{0};
+
+    Link(BaseClient *app) : BaseLink{app, ZuID{"client"}} { }
 
     void connected(Ztls::Connected info)
     {
@@ -516,8 +518,6 @@ template <typename State> struct BaseClient : public Ztls::Client<BaseClient<Sta
   BaseClient(State &state_) : state(state_) { }
 
   void overrideCipherSuites(Ztls_::SuiteSpan suites) { this->ctx()->cipherSuites = suites; }
-
-  State			&state;
 };
 
 template <typename State> struct BaseServer : public Ztls::Server<BaseServer<State>> {
@@ -527,6 +527,8 @@ template <typename State> struct BaseServer : public Ztls::Server<BaseServer<Sta
 
   Zi::IOBufAllocator	*rxBufAllocator = nullptr;
   Zi::IOBufAllocator	*txBufAllocator = nullptr;
+  State			&state;
+  ZiIP			ip;
 
   template <typename Params> Params buffers(Params params)
   {
@@ -547,8 +549,9 @@ template <typename State> struct BaseServer : public Ztls::Server<BaseServer<Sta
   struct Link : ZmHeap<Link>, Ztls::SrvLink<BaseServer, Link, RxBufAlloc> {
   friend inline ZuStringT<"Ztls.BufferTest.SrvLink"> ZmHeapID(Link *);
     using BaseLink = Ztls::SrvLink<BaseServer, Link, RxBufAlloc>;
-    Link(BaseServer *app) : BaseLink{app} { }
     ZmAtomic<unsigned>	rxOffset{0};
+
+    Link(BaseServer *app) : BaseLink{app} { }
 
     void connected(Ztls::Connected info)
     {
@@ -632,12 +635,9 @@ template <typename State> struct BaseServer : public Ztls::Server<BaseServer<Sta
   void listenFailed(bool) { state.fail("listen failed"); }
 
   void overrideCipherSuites(Ztls_::SuiteSpan suites) { this->ctx()->cipherSuites = suites; }
-
-  State			&state;
-  ZiIP			ip;
 };
 
-void runInProcess(
+static void runInProcess(
   TempDir &temp, LogCapture &capture, unsigned clientLen, unsigned serverLen,
   bool clientKeyUpdate, bool serverKeyUpdate = false, bool serverDisconnectAfterSend = false,
   ZiIP ip = ZiIP{"127.0.0.1"}, const char *connectIP = "127.0.0.1",
@@ -847,7 +847,8 @@ static void ticketResumption(TempDir &temp)
   }
 }
 
-template <typename T> void runInMemory(TempDir &temp, LogCapture &capture, ZuCSpan type)
+template <typename T>
+static void runInMemory(TempDir &temp, LogCapture &capture, ZuCSpan type)
 {
   static constexpr char CertExts[] =
     "[client]\n"
@@ -985,7 +986,8 @@ template <typename T> void runInMemory(TempDir &temp, LogCapture &capture, ZuCSp
     Ztls_CheckRT_1(
       !Ztls::loadCertsDER(&ctx, brokenChain, key->key), type, " broken chain accepted");
 
-    auto rejectIssued = [&](ZuCSpan name, ZuCSpan validity, ZuCSpan profile, unsigned serial)
+    auto rejectIssued = [&temp, &csrPath, &type, &root, &ctx, &key](
+      ZuCSpan name, ZuCSpan validity, ZuCSpan profile, unsigned serial)
     {
       ZtString<> path = temp.pathOf(name);
       bool	 issued = issueCert(
@@ -1155,7 +1157,7 @@ template <typename T> void runInMemory(TempDir &temp, LogCapture &capture, ZuCSp
     "127.0.0.1", {}, 0, 0, 0, ZuMv(clientKey), ZuMv(clientCerts), ZuMv(caCerts));
 }
 
-void testConnectFailureShard(TempDir &temp, LogCapture &capture)
+static void testConnectFailureShard(TempDir &temp, LogCapture &capture)
 {
   ZuTestScopeRT(testConnectFailureShard);
   capture.reset();
@@ -1209,7 +1211,7 @@ void testConnectFailureShard(TempDir &temp, LogCapture &capture)
   capture.reset();
 }
 
-void testWrongHostname(TempDir &temp, LogCapture &capture)
+static void testWrongHostname(TempDir &temp, LogCapture &capture)
 {
   ZuTestScopeRT(testWrongHostname);
   capture.reset();
@@ -1282,7 +1284,7 @@ void testWrongHostname(TempDir &temp, LogCapture &capture)
   ZiLog::start();
 }
 
-void rejectTLS12(TempDir &temp, LogCapture &capture)
+static void rejectTLS12(TempDir &temp, LogCapture &capture)
 {
   capture.reset();
 
@@ -1365,13 +1367,13 @@ void rejectTLS12(TempDir &temp, LogCapture &capture)
     !state.srvConnected.load_(), "TLS 1.2 rejection reached application connected()");
 }
 
-void testTLS13JumboBuffers(TempDir &temp, LogCapture &capture)
+static void testTLS13JumboBuffers(TempDir &temp, LogCapture &capture)
 {
   ZuTestScopeRT(testTLS13JumboBuffers);
   runInProcess(temp, capture, JumboPayloadSize, JumboPayloadSize, false);
 }
 
-void testTLS13ConcurrentRecords(TempDir &temp, LogCapture &capture)
+static void testTLS13ConcurrentRecords(TempDir &temp, LogCapture &capture)
 {
   ZuTestScopeRT(testTLS13ConcurrentRecords);
   constexpr unsigned Clients = 64;
@@ -1421,7 +1423,9 @@ void testTLS13ConcurrentRecords(TempDir &temp, LogCapture &capture)
     ZtArray<ZmRef<BaseClient<TestState>::Link>> links;
     links.length(Clients);
     for (unsigned i = 0; i < Clients; ++i) {
-      links[i] = new BaseClient<TestState>::Link(&client);
+      // Keep a live TLS connection per client to exercise concurrent records.
+      links[i] =
+	new BaseClient<TestState>::Link(&client); // @z{suppress: allocation_in_loop}
       links[i]->connect("127.0.0.1", state.port);
     }
     Ztls_CheckRT_1(waitDone(state), "TLS stress disconnect wait timed out");
@@ -1436,14 +1440,14 @@ void testTLS13ConcurrentRecords(TempDir &temp, LogCapture &capture)
   Ztls_CheckRT_1(!state.errors.load_(), state.errorMsg ? state.errorMsg : "TLS stress failed");
 }
 
-void testTLS13IPv6Loopback(TempDir &temp, LogCapture &capture)
+static void testTLS13IPv6Loopback(TempDir &temp, LogCapture &capture)
 {
   ZuTestScopeRT(testTLS13IPv6Loopback);
   runInProcess(
     temp, capture, SmallPayloadSize, SmallPayloadSize, false, false, false, ZiIP{"::1"}, "::1");
 }
 
-void testTLS13KeyUpdate(TempDir &temp, LogCapture &capture)
+static void testTLS13KeyUpdate(TempDir &temp, LogCapture &capture)
 {
   ZuTestScopeRT(testTLS13KeyUpdate);
   auto suite = Ztls_::opensslCipherSuites.find(Ztls_SuiteAes128gcmSHA256);
@@ -1454,19 +1458,19 @@ void testTLS13KeyUpdate(TempDir &temp, LogCapture &capture)
     "127.0.0.1", {&suite, 1}, Ztls_SuiteAes128gcmSHA256);
 }
 
-void testTLS13ServerKeyUpdate(TempDir &temp, LogCapture &capture)
+static void testTLS13ServerKeyUpdate(TempDir &temp, LogCapture &capture)
 {
   ZuTestScopeRT(testTLS13ServerKeyUpdate);
   runInProcess(temp, capture, SmallPayloadSize, SmallPayloadSize, false, true);
 }
 
-void testTLS13QueuedClose(TempDir &temp, LogCapture &capture)
+static void testTLS13QueuedClose(TempDir &temp, LogCapture &capture)
 {
   ZuTestScopeRT(testTLS13QueuedClose);
   runInProcess(temp, capture, SmallPayloadSize, SmallPayloadSize, false, false, true);
 }
 
-void testTLS13ComposedHeadroom(TempDir &temp, LogCapture &capture)
+static void testTLS13ComposedHeadroom(TempDir &temp, LogCapture &capture)
 {
   ZuTestScopeRT(testTLS13ComposedHeadroom);
 
@@ -1482,34 +1486,36 @@ void testTLS13ComposedHeadroom(TempDir &temp, LogCapture &capture)
   }
 }
 
-void testTLS12HandshakeRejected(TempDir &temp, LogCapture &capture)
+static void testTLS12HandshakeRejected(TempDir &temp, LogCapture &capture)
 {
   ZuTestScopeRT(testTLS12HandshakeRejected);
   rejectTLS12(temp, capture);
 }
 
-void testInMemoryRSA(TempDir &temp, LogCapture &capture)
+static void testInMemoryRSA(TempDir &temp, LogCapture &capture)
 {
   ZuTestScopeRT(testInMemoryRSA);
   runInMemory<Ztls::PK::RSAPrivate>(temp, capture, "rsa");
 }
 
-void testInMemoryEC(TempDir &temp, LogCapture &capture)
+static void testInMemoryEC(TempDir &temp, LogCapture &capture)
 {
   ZuTestScopeRT(testInMemoryEC);
   runInMemory<Ztls::PK::ECPrivate>(temp, capture, "ec");
 }
 
-void testInMemoryED25519(TempDir &temp, LogCapture &capture)
+static void testInMemoryED25519(TempDir &temp, LogCapture &capture)
 {
   ZuTestScopeRT(testInMemoryED25519);
   runInMemory<Ztls::PK::Ed25519Private>(temp, capture, "ed25519");
 }
 
-} // namespace
+} // BufferTest
 
 int main(int argc, char **argv)
 {
+  using namespace BufferTest;
+
   ZuTestUtil::parse(argc, argv);
 
   ZiTestResidue::init("ZtlsBufferTest");

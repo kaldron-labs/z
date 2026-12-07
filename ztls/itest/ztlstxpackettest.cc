@@ -23,7 +23,7 @@
 
 #include <zof/Ztls.hh>
 
-#include "ZtlsPacketCert.hh"
+#include "ztlspacketcert.hh"
 
 using namespace ZuTestUtil;
 

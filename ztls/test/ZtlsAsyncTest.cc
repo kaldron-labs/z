@@ -10,7 +10,7 @@
 
 using namespace ZuTestUtil;
 
-namespace {
+namespace AsyncTest {
 
 struct ClientApp : public Ztls::Client<ClientApp> {
   using RxBufAlloc = Ztls::RxBufAlloc<>;
@@ -93,9 +93,13 @@ struct HubApp : public Ztls::Hub<HubApp> {
   { return Ztls::Hub<HubApp>::init(buffers(ZuMv(params))); }
 };
 
-} // namespace
+} // AsyncTest
 
-void testInitValidation()
+using AsyncTest::ClientApp;
+using AsyncTest::HubApp;
+using AsyncTest::ServerApp;
+
+static void testInitValidation()
 {
   ZuTestScope(testInitValidation);
 
@@ -276,7 +280,7 @@ void testInitValidation()
   ZiLog::stop();
 }
 
-void testPreparedAllocators()
+static void testPreparedAllocators()
 {
   ZuTestScope(testPreparedAllocators);
   ZiMultiplex mx, other;

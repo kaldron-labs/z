@@ -20,7 +20,7 @@
 #include <zof/Ztls.hh>
 #include <zof/ZtlsEngineOpenSSL.hh>
 
-#include "ZtlsPacketCert.hh"
+#include "ztlspacketcert.hh"
 
 using namespace ZuTestUtil;
 
@@ -151,7 +151,6 @@ struct Server : Ztls::Server<Server> {
   Zi::IOBufAllocator	*txBufAllocator = nullptr;
   using TxPktAlloc = Zi::IOBufBuiltinAllocator<Zi::IOBufType::TxTCP, Ztls::TxPacket, 71>;
   State	&state;
-  explicit Server(State &s) : state{s} { }
   struct Link : ZmHeap<Link>, Ztls::SrvLink<Server, Link> {
   friend inline ZuStringT<"Ztls.RxPair.SrvLink"> ZmHeapID(Link *);
     using Base = Ztls::SrvLink<Server, Link>;
@@ -238,6 +237,8 @@ struct Server : Ztls::Server<Server> {
       return Ztls_ErrorAsyncOperation;
     }
   } sign;
+
+  explicit Server(State &s) : state{s} { }
   void signer(Ztls::SignCert *sign) { ctx()->signCertificate = Ztls::signCertHook(sign); }
   void observeAsync()
   {
@@ -414,7 +415,8 @@ void workingPair(bool separateOwner, unsigned signing = Synchronous)
       bool listening = !state.listening.timedwait(Zm::now(Timeout));
       ZuCheckRT(listening && state.port);
       if (listening && state.port) {
-	ZmRef<Client::Link> link = new Client::Link{&client};
+	// Each of the at most two passes exercises a fresh connection lifetime.
+	ZmRef<Client::Link> link = new Client::Link{&client}; // @z{suppress: allocation_in_loop}
 #if ZtlsOpenSSLHaveAsync
 	if (signing == RetireNative) {
 	  mx.run([&native]() { native.allowRegistration.wait(); }, 5);

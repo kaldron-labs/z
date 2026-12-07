@@ -56,21 +56,20 @@ struct PacketPool : Zi::IOBufAllocator {
     unsigned payload = capacity();
     if (payload > mps) payload = mps;
     if (!payload || length > payload) return nullptr;
-    for (unsigned i = 0; i < Slots; ++i)
-      if (!used[i]) {
-	used[i] = true;
-	++live;
-	++acquired;
-	memset(bytes[i], 0xa5, Size);
-	extent[i] = payload + Head + Tail;
-	auto buf = ZmRef<ZiIOBuf>{
-	  new Zi::IOBufStub<Ztls::TxPacket>{
-					    bytes[i], extent[i], this, owner, length, false, true}
-	  };
-	buf->skip = Head;
-	return buf;
-      }
-    return nullptr;
+    unsigned i = 0;
+    while (i < Slots && used[i]) ++i;
+    if (i == Slots) return nullptr;
+
+    used[i] = true;
+    ++live;
+    ++acquired;
+    memset(bytes[i], 0xa5, Size);
+    extent[i] = payload + Head + Tail;
+    auto buf = ZmRef<ZiIOBuf>{
+      new Zi::IOBufStub<Ztls::TxPacket>{bytes[i], extent[i], this, owner, length, false, true}
+    };
+    buf->skip = Head;
+    return buf;
   }
 };
 

@@ -19,7 +19,7 @@ int main()
   if (!rng.init()) return 1;
   uint8_t seed[32];
   char	  text[128];
-  ZuGuard clear{[&]()
+  ZuGuard clear{[&seed, &text]()
   {
     ZuClear(seed, sizeof(seed));
     ZuClear(text, sizeof(text));

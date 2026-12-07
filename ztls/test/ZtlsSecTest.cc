@@ -123,7 +123,7 @@ static void verify()
   uint8_t  derSignature[Ztls::COSE::ES256::DERMax];
   unsigned signatureLen = 0;
   auto	   result = sk.sign(
-    rng, digest, [&](ZuBSpan signature)
+    rng, digest, [&signatureLen, &derSignature](ZuBSpan signature)
   {
     signatureLen = signature.length();
     memcpy(derSignature, signature.data(), signatureLen);

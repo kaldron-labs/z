@@ -13,6 +13,7 @@
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZtArray.hh>
+#include <zof/ZtString.hh>
 
 #include <zof/ZiFile.hh>
 
@@ -25,9 +26,7 @@ using namespace ZuTestUtil;
 
 #define Ztls_CheckRT_1(x, ...) ZuCheckRT(x, log_(__VA_ARGS__))
 
-namespace {
-
-void usage(ZuCSpan name)
+static void optionUsage(ZuCSpan name)
 {
   std::cerr << "Usage: " << name
 	    << " [-q] [-s|--save]\n\n"
@@ -37,7 +36,7 @@ void usage(ZuCSpan name)
   ::exit(1);
 }
 
-ZuCSpan progName(char **argv)
+static ZuCSpan progName(char **argv)
 {
   ZuCSpan name{argv[0]};
   for (int i = name.length(); --i >= 0;) {
@@ -56,7 +55,7 @@ ZuCSpan progName(char **argv)
 
 static bool save = false;
 
-void parseArgs(int argc, char **argv)
+static void parseArgs(int argc, char **argv)
 {
   ZuTestUtil::parse(1, argv);
   for (int i = 1; i < argc; i++) {
@@ -68,14 +67,14 @@ void parseArgs(int argc, char **argv)
       save = true;
       continue;
     }
-    usage(progName(argv));
+    optionUsage(progName(argv));
   }
 }
 
-bool acceptCSR(void *, ZuBSpan) { return true; }
-bool rejectCSR(void *, ZuBSpan) { return false; }
+static bool acceptCSR(void *, ZuBSpan) { return true; }
+static bool rejectCSR(void *, ZuBSpan) { return false; }
 
-template <typename T> void checkCSR(const ZmRef<T> &sk, ZuCSpan type)
+template <typename T> static void checkCSR(const ZmRef<T> &sk, ZuCSpan type)
 {
   ZtBArray csr;
   auto	   r = sk->saveCSR(csr);
@@ -121,7 +120,7 @@ template <typename T> void checkCSR(const ZmRef<T> &sk, ZuCSpan type)
   X509_REQ_free(req);
 }
 
-template <typename T> void checkKey(Ztls::Random &rng, ZuCSpan type)
+template <typename T> static void checkKey(Ztls::Random &rng, ZuCSpan type)
 {
   using namespace Ztls::PK;
 
@@ -265,17 +264,18 @@ template <typename T> void checkKey(Ztls::Random &rng, ZuCSpan type)
   }
 }
 
-void pemChain()
+static void pemChain()
 {
   ZuTestScopeRT(pemChain);
   ZiFile::Path name;
   name << "ZtlsPKTest-" << ZuBoxed(Zm::getPID()) << ".pem";
   auto	 path = ZiFile::append(ZiFile::tmpDir(), name);
+  ZtString<> pathText{path};
   ZiFile file;
   auto	 opened = file.open(path, ZiFile::Write | ZiFile::Exclusive, 0600);
   ZuCheckRT(opened == Zi::OK);
   if (opened != Zi::OK) return;
-  ZuGuard	 cleanup{[&]()
+  ZuGuard	 cleanup{[&file, &path]()
   {
     file.close();
     ZiFile::remove(path);
@@ -286,10 +286,10 @@ void pemChain()
   for (unsigned i = 0; i < ZtlsCertChainBuiltin; ++i)
     ZuCheckRT(file.write(first, (sizeof(first) - 1)) == Zi::OK);
   file.close();
-  ZuCheckRT(Ztls::loadCerts(&ctx, path.data()));
+  ZuCheckRT(Ztls::loadCerts(&ctx, pathText.data()));
   ZuCheckRT(ctx.certificates.length() == ZtlsCertChainBuiltin);
 
-  auto append = [&](ZuCSpan text)
+  auto append = [&file, &path](ZuCSpan text)
   {
     if (file.open(path, ZiFile::Append) != Zi::OK) return false;
     auto result = file.write(text.data(), text.length());
@@ -297,8 +297,8 @@ void pemChain()
     return result == Zi::OK;
   };
   ZuCheckRT(append(last));
-  ZuCheckRT(Ztls::loadCerts(&ctx, path.data()));
-  auto intact = [&]()
+  ZuCheckRT(Ztls::loadCerts(&ctx, pathText.data()));
+  auto intact = [&ctx]()
   {
     if (ctx.certificates.length() != ZtlsCertChainBuiltin + 1) return false;
     for (unsigned i = 0; i < ctx.certificates.length(); ++i) {
@@ -309,23 +309,23 @@ void pemChain()
   };
   ZuCheckRT(intact());
   ZuCheckRT(append("-----BEGIN CERTIFICATE-----\n!\n-----END CERTIFICATE-----\n"));
-  ZuCheckRT(!Ztls::loadCerts(&ctx, path.data()));
+  ZuCheckRT(!Ztls::loadCerts(&ctx, pathText.data()));
   ZuCheckRT(intact());
   ZuCheckRT(file.open(path, ZiFile::WriteOnly) == Zi::OK);
   ZuCheckRT(file.truncate(ZiFile::Offset(INT_MAX) + 1) == Zi::OK);
   file.close();
-  ZuCheckRT(!Ztls::loadCerts(&ctx, path.data()));
+  ZuCheckRT(!Ztls::loadCerts(&ctx, pathText.data()));
   ZuCheckRT(intact());
 }
 
-void testRSA(Ztls::Random &rng)
+static void testRSA(Ztls::Random &rng)
 {
   ZuTestScopeRT(rsa);
   checkKey<Ztls::PK::RSAPrivate>(rng, "rsa");
   Ztls::PK::RSAPrivate key{rng, 2048};
   // OpenSSL requires an RSA-modulus-sized decryption output buffer.
   uint8_t secret[16], ciphertext[256], recovered[256];
-  ZuGuard clear{[&]()
+  ZuGuard clear{[&secret, &recovered]()
   {
     ZuClear(secret, sizeof(secret));
     ZuClear(recovered, sizeof(recovered));
@@ -349,20 +349,20 @@ void testRSA(Ztls::Random &rng)
   ZuCheckRT(key.oaepDecrypt(ciphertext, ZuBSpan{"wrong"}, recovered).template is<ZeException>());
 }
 
-void testEC(Ztls::Random &rng)
+static void testEC(Ztls::Random &rng)
 {
   ZuTestScopeRT(ec);
   checkKey<Ztls::PK::ECPrivate>(rng, "ec");
 }
 
-void testED25519(Ztls::Random &rng)
+static void testED25519(Ztls::Random &rng)
 {
   ZuTestScopeRT(ed25519);
   checkKey<Ztls::PK::Ed25519Private>(rng, "ed25519");
   Ztls::PK::Ed25519Private key{rng};
   uint8_t		   seed[32], digest[Ztls::MD<Ztls::SHA512>::Size];
   uint8_t		   mapped[32], derived[32];
-  ZuGuard		   clear{[&]()
+  ZuGuard		   clear{[&seed, &digest]()
   {
     ZuClear(seed, sizeof(seed));
     ZuClear(digest, sizeof(digest));
@@ -381,8 +381,6 @@ void testED25519(Ztls::Random &rng)
   memset(invalid, 0xff, sizeof(invalid));
   ZuCheckRT(!Ztls::PK::ed25519ToX25519(invalid, mapped));
 }
-
-} // namespace
 
 int main(int argc, char **argv)
 {
