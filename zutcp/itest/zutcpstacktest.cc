@@ -82,9 +82,9 @@ friend inline ZuStringT<"Zutcp.StackTest.Writer"> ZmHeapID(WriterCxn *);
   unsigned sourceEncodes = 0;
   ZmSemaphore finalClosed;
   bool original = true, detached = true, bounded = true, reused = true, preserved = true;
+  ZmFn<bool()> resume;
 
   explicit WriterCxn(WriterApp *app) : Base{app} { }
-  ZmFn<bool()> resume;
   bool flushTx() { return resume ? resume() : false; }
   bool recoveryPending() const { return Base::m_txPkts.retransmitPending(); }
   void resumeTx(int result) override {
@@ -801,7 +801,8 @@ static void checkSourceRetirement(ZiMultiplex &mx, Zutcp::MxPlugin *stack, int w
 {
   for (unsigned mode = 0; mode < 8; ++mode) {
     bool v6 = mode & 4, ackFirst = mode & 2, fin = mode & 1;
-    ZmRef<WriterCxn> cxn = new WriterCxn{stack};
+    // Each packet retirement case needs a fresh connection and wire endpoint.
+    ZmRef<WriterCxn> cxn = new WriterCxn{stack}; // @z{suppress: allocation_in_loop}
     WireEndpoint endpoint;
     Zutcp::IPPath path{.local = ZiIP{v6 ? "2001:db8::1" : "198.18.0.1"},
       .remote = ZiIP{v6 ? "2001:db8::2" : "198.18.0.2"}, .mtu = 1500};

@@ -164,9 +164,12 @@ static void testArena()
 {
   ZuTestScopeRT(testArena);
   constexpr unsigned capacities[] = {512, 4096};
+  // Each capacity needs fresh receive and transmit pools for its arena.
   for (auto capacity : capacities) {
-    ZmRef<Zi::IOBufPool> rx = new BufPool{Zi::IOBufType::Rx, 2, 1514};
-    ZmRef<Zi::IOBufPool> tx = new BufPool{Zi::IOBufType::TxTCP, 2, capacity};
+    ZmRef<Zi::IOBufPool> rx = new BufPool{ // @z{suppress: allocation_in_loop}
+      Zi::IOBufType::Rx, 2, 1514};
+    ZmRef<Zi::IOBufPool> tx = new BufPool{ // @z{suppress: allocation_in_loop}
+      Zi::IOBufType::TxTCP, 2, capacity};
     Zi::IOBufPoolList pools;
     pools.pushNode(tx.ptr());
     ZtArray<ZmRef<Zi::IOBufPool>> refs;

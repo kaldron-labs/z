@@ -263,7 +263,8 @@ extern "C" int __wrap_ef_driver_close(ef_driver_handle)
   return 0;
 }
 
-extern "C" int __wrap_ef_pd_capabilities_get(
+// The linker -wrap option requires the exact provider symbol.
+extern "C" int __wrap_ef_pd_capabilities_get( // @z{suppress: identifier_length}
   ef_driver_handle, ef_pd *, ef_driver_handle, ef_vi_capability cap, unsigned long *value)
 {
   if (!provider->reference || provider->compat) return -EOPNOTSUPP;
@@ -387,7 +388,9 @@ extern "C" const void *__wrap_efct_vi_rxpkt_get(ef_vi *, uint32_t)
 
 extern "C" void __wrap_efct_vi_rxpkt_release(ef_vi *, uint32_t) { ++provider->releases; }
 
-extern "C" int __wrap_ef_vi_transmit_unbundle(ef_vi *vi, const ef_event *, ef_request_id *ids)
+// The linker -wrap option requires the exact provider symbol.
+extern "C" int __wrap_ef_vi_transmit_unbundle( // @z{suppress: identifier_length}
+  ef_vi *vi, const ef_event *, ef_request_id *ids)
 {
   unsigned count = provider->nIDs;
   memcpy(ids, provider->ids, count * sizeof(ef_request_id));

@@ -268,7 +268,8 @@ static void configureSender(ZmSchedParams &scheduler)
 }
 
 static bool setup(
-  ZpktTest::Environment &env, ZmRef<Zpkt::Nif> &instance, ZiMultiplex &mx, const ZpktTest::Interface &config,
+  ZpktTest::Environment &env, ZmRef<Zpkt::Nif> &instance, ZiMultiplex &mx,
+  const ZpktTest::Interface &config,
   Zi::IOBufPool *rx, const Zi::IOBufPoolList &pools, Zpkt::RecvFn receive,
   ZeException &error, Zpkt::StopFn stopped = {})
 {
@@ -554,7 +555,8 @@ static void testPackets()
       log_("partial activation rolls back the run and keeps the registration live"));
   }
   bool ready = started && instance->start(receive);
-  ZuCheckRT(ready, log_("registered backing activates every interface queue: ", instance->error()));
+  ZuCheckRT(ready,
+    log_("registered backing activates every interface queue: ", instance->error()));
   if (!ready) {
     tx->free(held);
     if (instance) instance->final();
@@ -779,7 +781,8 @@ static void testSenderProgress()
   Zi::IOBufPoolList pools;
   pools.pushNode(tx.ptr());
   bool ready = setup(env, instance, mx, config, rx, pools,
-    [&rx](uint8_t *p, unsigned, ZiRxBurst *) { rx->free(p); }, error, [&stopped, &stops, &stopSid] {
+    [&rx](uint8_t *p, unsigned, ZiRxBurst *) { rx->free(p); }, error,
+    [&stopped, &stops, &stopSid] {
       ++stops;
       stopSid = ZmSelf()->sid();
       stopped.post();
@@ -1050,7 +1053,8 @@ static void testNeverStarted()
   Zi::IOBufPoolList pools;
   pools.pushNode(tx.ptr());
   auto allocated = instance->alloc(rx, pools);
-  bool ready = allocated.is<void>() && instance->allocated() && instance->state() == ZmEngineState::Stopped;
+  bool ready = allocated.is<void>() && instance->allocated() &&
+    instance->state() == ZmEngineState::Stopped;
   ZuCheckRT(ready);
   if (!ready) { if (instance) instance->final(); return; }
   int fd = registrationFD;

@@ -71,7 +71,8 @@ static void testGeometry()
     if (adopted) rx->free(p + 114);
     else rte_pktmbuf_free(mbuf);
   } else ZuCHECK(false, "native Rx slot available");
-  ZuCHECK(!rte_mempool_in_use_count(rx->native()), "Rx packet returns to its native ingress pool");
+  ZuCHECK(!rte_mempool_in_use_count(rx->native()),
+    "Rx packet returns to its native ingress pool");
 
   Zi::IOBufPoolAllocator<Zi::IOBufType::TxTCP> tx{nullptr, tcp};
   auto first = tx.allocBuf(nullptr, 32), second = tx.allocBuf(nullptr, 32);

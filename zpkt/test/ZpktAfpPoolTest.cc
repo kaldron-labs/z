@@ -39,7 +39,9 @@ static void geometry()
   bool prepared = true, physical = true, aligned = true;
   for (unsigned bytes : {line - 1, line, line + 1}) {
     for (unsigned align : {1U, line << 2}) {
-      ZmRef<BufPool> pool = new BufPool{Zi::IOBufType::TxTCP, 4, bytes, 0, 0, align};
+      // Each geometry uses a fresh pool and its own preparation/finalization.
+      ZmRef<BufPool> pool = new BufPool{ // @z{suppress: allocation_in_loop}
+        Zi::IOBufType::TxTCP, 4, bytes, 0, 0, align};
       BufPool::Prepared backing;
       int err = pool->prepare(backing);
       prepared &= !err;

@@ -143,7 +143,7 @@ public:
   virtual void status() = 0;
 
   virtual void wake();
-  virtual unsigned allQueues(Ztc::QueueMgr::AllFn) const { return 0; }
+  virtual unsigned allQueues(Ztc::QueueMgr::AllFn /* @z{nr} */) const { return 0; }
 
 protected:
   void rxQueues(unsigned count) { m_rxQueues = count; }

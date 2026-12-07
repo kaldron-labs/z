@@ -58,7 +58,8 @@ static void testLoader()
   };
   unsigned scenario = 0;
   for (auto file : failures) {
-    ZmRef<Zpkt::Env> env = new Zpkt::Env;
+    // Each loader failure and retry uses an independent Env.
+    ZmRef<Zpkt::Env> env = new Zpkt::Env; // @z{suppress: allocation_in_loop}
     auto cf = ZpktTest::config(path(file));
     ZeException failure;
     try { env->init(cf); }
@@ -146,7 +147,8 @@ static void testNamedFactory()
       stats->pluginFinals == 1 && stats->pluginDestroys == 0,
     "Env finalizes children before releasing Plugin");
   nif = nullptr;
-  ZuCHECK(stats->destroys == 2 && env->final().is<void>(), "external children retire before Env release");
+  ZuCHECK(stats->destroys == 2 && env->final().is<void>(),
+    "external children retire before Env release");
   env = nullptr;
   ZuCHECK(stats->pluginDestroys == 1, "last Env reference destroys its Plugin");
 }
@@ -254,7 +256,8 @@ static void testMalformedConfig()
     } else {
       ZpktTest::value(invalid, "rxSpin", 1000);
     }
-    ZmRef<Zpkt::Env> env = new Zpkt::Env;
+    // Each malformed configuration is tested against a fresh Env.
+    ZmRef<Zpkt::Env> env = new Zpkt::Env; // @z{suppress: allocation_in_loop}
     env->nifQueryFn(query);
     ZeException failure;
     auto destroyed = stats->pluginDestroys;
@@ -310,7 +313,8 @@ static void testNativeModule(ZuCSpan module, bool dpdk)
   }
   cf = nullptr;
   auto finalized = env->final();
-  ZuCheckRT(finalized.is<void>(), log_("native module initializes and finalizes through common Env",
+  ZuCheckRT(finalized.is<void>(),
+    log_("native module initializes and finalizes through common Env",
     finalized.is<ZeException>() ? errorText(finalized.p<ZeException>()) : ZtString<>{}));
   env = nullptr;
   ZuCheckRT(true, log_("last Env reference releases the native Plugin"));

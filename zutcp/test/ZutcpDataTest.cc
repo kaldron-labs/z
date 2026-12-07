@@ -43,7 +43,7 @@ struct TCPStateTest {
     c.m_txOrigins = c.m_rxOrigins = {1000, 2000, true, true, c.isServer()};
     c.startHandshake();
     c.establish();
-    c.m_rxSynAcked = c.m_txSynAcked = c.m_tcpSynSent = true;
+    c.m_rxSynAckd = c.m_txSynAckd = c.m_tcpSynSent = true;
     c.m_rxOptionsSet = c.m_txOptionsSet = true;
     c.m_txTCPState.flags = TCPOptions::MSS |
       (sack ? TCPOptionState::SACKReceive | TCPOptionState::SACKSend : 0);
@@ -215,8 +215,8 @@ struct TCPStateTest {
     c.m_txLocalTCPOptions.flags = TCPOptions::MSS;
   }
   template <typename T> static ZuTime handshakeRTT(T &link) { return core(link).m_rtt.latest(); }
-  template <typename T> static bool confirmed(T &link) { return core(link).m_txSynAcked; }
-  template <typename T> static bool rxConfirmed(T &link) { return core(link).m_rxSynAcked; }
+  template <typename T> static bool confirmed(T &link) { return core(link).m_txSynAckd; }
+  template <typename T> static bool rxConfirmed(T &link) { return core(link).m_rxSynAckd; }
   template <typename T> static bool tfoAccepted(T &link) { return core(link).m_txTFOAccepted; }
   template <typename T> static bool handshakeACK(T &link, uint32_t ack, bool reset = false) {
     auto &c = core(link);
@@ -488,7 +488,8 @@ friend inline ZuStringT<"Zutcp.DataTest.App"> ZmHeapID(App *);
   }
 
   App(ZuTime ackHold = ZuTime{0, 25000000}, ZuTime heartBeat = {},
-      bool congestionControl = true, unsigned retries = 1, ZuTime backoff = Zutcp::MxParams{}.txBackoff) {
+      bool congestionControl = true, unsigned retries = 1,
+      ZuTime backoff = Zutcp::MxParams{}.txBackoff) {
     rx = ZutcpTest::pktRxAllocator(&multiplex);
     control = multiplex.allocator<Zi::IOBufType::TxTCP, Zutcp::PacketBuf, Zutcp::BufSize>();
     ZmAssert_(Base::init(ZutcpTest::Params{&multiplex}.maxData(4096)
@@ -750,7 +751,9 @@ static void packetFinish(bool exactWindow, bool empty)
     .mtu = 1500};
   unsigned packets = 0, attempts = 0;
   bool exact = true, refuse = !empty && !exactWindow;
-  auto send = [&](auto buf) {
+  auto send = [
+    &path, &exact, &attempts, &empty, &exactWindow, &refuse, &a, &b, &packets
+  ](auto buf) {
     uint8_t frame[256];
     unsigned head = Zutcp::tcpHead(path.local.type(), buf->tcp);
     if (!head || head + buf->length > sizeof(frame)) { exact = false; return false; }
@@ -770,7 +773,8 @@ static void packetFinish(bool exactWindow, bool empty)
         tcp.header.seq == (first ? 1001U : 1004U) && fin == (!first && !exactWindow);
       if (refuse && !first) return false;
       auto source = first ? &a : &b;
-      if (!buf->retained->data()) buf->retained->adopt(source, source->bytes, sizeof(source->bytes));
+      if (!buf->retained->data())
+        buf->retained->adopt(source, source->bytes, sizeof(source->bytes));
       buf->data__ = 0; buf->size = buf->skip = buf->length = 0;
     } else exact &= fin && tcp.header.seq == (empty ? 1001U : 1007U);
     ++packets;
@@ -801,7 +805,7 @@ static void packetFinish(bool exactWindow, bool empty)
   if (!empty && !exactWindow) {
     Zutcp::TCPStateTest::ack(*link, 3);
     bool retried = false;
-    link->recovery = [&] {
+    link->recovery = [&retried, &link, &send] {
       Zutcp::SentFrameRef ref;
       retried = link->next(ref) && ref.fin && ref.offset == 3 && ref.length == 3 &&
         link->recoveryOutput(ref, send);
@@ -2037,8 +2041,9 @@ static void peerAckBatch()
     new Zpkt::Xdp::BufPool{Zi::IOBufType::TxTCP, n, 512};
   ZtArray<ZuPtr<Native>> sources;
   bool recorded = true;
+  // Each retained record uses independent native backing and lease accounting.
   for (unsigned i = 0; i < n; ++i) {
-    sources.push(ZuPtr<Native>{new Native{app.mx()}});
+    sources.push(ZuPtr<Native>{new Native{app.mx()}}); // @z{suppress: allocation_in_loop}
     auto ref = retained(*sources[i], *pool, 1, i);
     recorded &= Zutcp::TCPStateTest::record(*link, ref);
   }
@@ -2210,8 +2215,9 @@ static void repeatDataBatch()
     new Zpkt::Xdp::BufPool{Zi::IOBufType::TxTCP, n, 512};
   ZtArray<ZuPtr<Native>> sources;
   bool recorded = true;
+  // Each retained record uses independent native backing and lease accounting.
   for (unsigned i = 0; i < n; ++i) {
-    sources.push(ZuPtr<Native>{new Native{app.mx()}});
+    sources.push(ZuPtr<Native>{new Native{app.mx()}}); // @z{suppress: allocation_in_loop}
     auto ref = retained(*sources[i], *pool, 1, i);
     recorded &= Zutcp::TCPStateTest::record(*link, ref);
   }
@@ -2244,8 +2250,8 @@ static void idleTxRetry(unsigned retries, bool accept)
   auto ref = retained(source, *pool);
   unsigned submissions = 0;
   bool ready = false, spinOnce = true;
-  link->flushFn = [&, link = link.ptr()] {
-    return link->output(ref, [&](auto buf) {
+  link->flushFn = [&ref, &spinOnce, &submissions, &ready, link = link.ptr()] {
+    return link->output(ref, [&spinOnce, &submissions, &ready](auto buf) {
       spinOnce &= buf->retry.spin == !submissions;
       ++submissions;
       buf->retry.refused = !ready;
@@ -2285,8 +2291,8 @@ static void scheduledIdleTxRetry()
   bool spacing = true;
   ZuTime previous;
   app->clock = ZuTime{}; // use the scheduler's clock for this case
-  link->flushFn = [&, cxn = link.ptr()] {
-    bool sent = cxn->output(ref, [&](auto buf) {
+  link->flushFn = [&ref, &submissions, &spacing, &previous, &app, &accepted, cxn = link.ptr()] {
+    bool sent = cxn->output(ref, [&submissions, &spacing, &previous, &app](auto buf) {
       auto now = Zm::now();
       if (submissions) spacing &= now >= previous + app->txBackoff();
       previous = now;
@@ -2299,7 +2305,7 @@ static void scheduledIdleTxRetry()
   app->mx()->txRun([cxn = link.ptr()] { cxn->flushTx(); });
   ZuCheck(!accepted.timedwait(Zm::now(5)));
   bool delivered = false;
-  app->mx()->txRun([&] {
+  app->mx()->txRun([&delivered, &submissions, &spacing, &link, &ref, &done] {
     delivered = submissions == 5 && spacing && link->txNext() == ref.length;
     link->flushFn = {};
     link->finish();
@@ -2643,8 +2649,9 @@ static void boundedSACK(bool stale)
   ZmRef<Zi::IOBufPool> pool =
     new Zpkt::Xdp::BufPool{Zi::IOBufType::TxTCP, 512, 512};
   bool setup = true;
+  // Each retained record holds its own native lease through SACK processing.
   for (unsigned i = 0; i < Count; ++i) {
-    sources[i] = new Native{app.mx()};
+    sources[i] = new Native{app.mx()}; // @z{suppress: allocation_in_loop}
     auto ref = retained(*sources[i], *pool, 1, i);
     setup &= Zutcp::TCPStateTest::record(*link, ref);
   }
@@ -3315,10 +3322,11 @@ static void originalCap(unsigned kind)
 static void resetQualification()
 {
   ZuTestScope(resetQualification);
+  // Each reset scenario starts with independent application and link state.
   for (unsigned scenario = 0; scenario < 2; ++scenario) {
-    ZmRef<App> appRef = new App;
+    ZmRef<App> appRef = new App; // @z{suppress: allocation_in_loop}
     auto &app = *appRef;
-    ZmRef<Link> link = new Link{&app};
+    ZmRef<Link> link = new Link{&app}; // @z{suppress: allocation_in_loop}
     Zutcp::TCPStateTest::timestamps(*link, 100);
     auto d = input(app, {}, scenario ? 3 : 0, 0, 0x04);
     bool live = link->acceptsLiveTCP(d);

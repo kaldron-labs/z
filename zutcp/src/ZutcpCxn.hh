@@ -1351,7 +1351,7 @@ protected:
     m_mpsPendingRx = m_mpsReadyRx = false;
     m_reuseISNRx = 0;
     m_reuseEvidenceRx = 0;
-    m_rxSynAcked = false;
+    m_rxSynAckd = false;
     m_ackRequest = gen<<1;
     m_peerAckRequest = gen<<1;
     m_rxPeerAck = 0;
@@ -1563,7 +1563,7 @@ protected:
   }
 
   bool readyToEstablish() const {
-    return m_rxLinkState == LinkState::Handshaking && m_rxSynAcked;
+    return m_rxLinkState == LinkState::Handshaking && m_rxSynAckd;
   }
 
   void establish() {
@@ -1590,7 +1590,7 @@ protected:
     m_fastPendingEpoch = m_fastAcceptedEpoch = U64Null;
     m_fastSending = m_fastReserved = false;
     m_ackPending = m_ackHoldPending = false;
-    m_txSynAcked = false;
+    m_txSynAckd = false;
     m_synRetries = 0;
     m_synSent = m_synDeadline = ZuTime{};
   }
@@ -1727,7 +1727,7 @@ protected:
 
   void schedulePTO_() {
     if (linkClosedTx()) return;
-    if (!m_txSynAcked && *m_synDeadline) {
+    if (!m_txSynAckd && *m_synDeadline) {
       schedulePTOTimer(m_synDeadline);
       return;
     }
@@ -3829,7 +3829,8 @@ private:
 	  length64 > frame.payload.length() - payloadOffset)
 	return false;
       auto data = frame.payload.data() + payloadOffset;
-      ZmRef<RxMsg> node = new RxMsg{
+      // Each disjoint slice needs its own pooled receive queue node.
+      ZmRef<RxMsg> node = new RxMsg{ // @z{suppress: allocation_in_loop}
 	packet, data, unsigned(length64), inlineAllocator(),
 	this, spans[i].first};
       Rx::rcvd(ZuMv(node));
@@ -4038,7 +4039,7 @@ public:
 	return true;
       }
     }
-    if (!m_rxSynAcked && (flags & 0x10)) {
+    if (!m_rxSynAckd && (flags & 0x10)) {
       if (!qualifyHandshake(d.tcp.ack, false)) return true;
     } else if ((flags & 0x10) &&
 	(gen != dataGen() || uint64_t(m_txRead.gen) != gen)) {
@@ -4133,19 +4134,19 @@ protected:
 	uint64_t(m_txRead.gen) == gen && gen == dataGen();
     }
     if (uint64_t(m_txRead.gen) != gen || gen != dataGen()) return false;
-    m_rxSynAcked = true;
+    m_rxSynAckd = true;
     // This scalar event precedes peer ACK and application Tx work. The sending
     // owner finishes its committed SYN recovery before processing the event.
     app()->txRun([link = impl(), gen, ack] {
       if (gen != link->m_txDataGen || gen != link->dataGen() ||
 	  link->disconnecting()) return;
       auto now = link->transportNow();
-      if (!link->m_txSynAcked && !link->m_synRetries &&
+      if (!link->m_txSynAckd && !link->m_synRetries &&
 	  *link->m_synSent && link->m_synSent < now) {
 	link->m_rtt.sample(now - link->m_synSent);
 	link->m_tlp.sampledRTT();
       }
-      link->m_txSynAcked = true;
+      link->m_txSynAckd = true;
       link->m_synDeadline = ZuTime{};
       link->cancelPTO_();
       link->m_txTFOAccepted = ack == link->m_txTFOEnd;
@@ -4566,7 +4567,8 @@ protected:
       unsigned shift = source->payloadOffset - head;
       auto wire = source->data + shift;
       header.seq = uint32_t(m_txOrigins.local + 1 + ref.offset);
-      unsigned length = writeTCP(wire, source->size - shift, path, header, ref.length, ecnBits(ecn));
+      unsigned length = writeTCP(
+        wire, source->size - shift, path, header, ref.length, ecnBits(ecn));
       if (!length) break;
       packets[prepared] = {wire, length};
     }
@@ -4657,7 +4659,7 @@ protected:
   }
   void synTimeout() {
     if (m_tlpTimerSelected && establishedTx()) { tlpRecovery(); return; }
-    if (m_txSynAcked || linkClosedTx()) return;
+    if (m_txSynAckd || linkClosedTx()) return;
     ++m_synRetries;
     ++m_txDiag.synRetries;
     fallbackTFO();
@@ -4774,7 +4776,7 @@ protected:
   bool			m_mpsPendingRx = false, m_mpsReadyRx = false;
   uint64_t		m_reuseEvidenceRx = 0;
   uint32_t		m_reuseISNRx = 0;
-  bool			m_rxSynAcked = false;
+  bool			m_rxSynAckd = false;
   bool			m_rxAckHoldEligible = false;
   uint64_t		m_rxTFOEnd = 0;
   bool			m_rxTFOAllow = false, m_rxTFONotified = false;
@@ -4927,7 +4929,7 @@ protected:
   Path m_path;
   bool m_ackPending = false, m_ackHoldPending = false;
   bool m_idleAckElicitingSent = false;
-  bool m_txSynAcked = false;
+  bool m_txSynAckd = false;
   unsigned m_synRetries = 0;
   ZuTime m_synSent, m_synDeadline;
 };

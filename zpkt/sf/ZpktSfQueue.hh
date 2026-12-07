@@ -22,7 +22,7 @@
 namespace Zpkt::Sf {
 
 struct NifCf;
-using ViFlags = enum ef_vi_flags;
+using ViFlags = decltype(EF_VI_FLAGS_DEFAULT);
 
 class Queue {
 public:

@@ -8,7 +8,7 @@ Raw Ethernet/IPv4/UDP stop-and-wait packet exercise over Zpkt, with a Linux netw
 
 - [zpktpacket.cc](./zpktpacket.cc), `options`: `zpktpacket client|server --interface IFACE --peer-mac MAC --local-ip IP --peer-ip IP`; optional local/peer ports, count, payload, frames, spin, timeout, deadline, and readiness file. `Options` defaults to ports 40000/40001, count 32, payload 128, Rx frames 2, spin 0, timeout 1 ms, and deadline 10 seconds.
 - [zpktfixture.sh](./zpktfixture.sh): accepts `--output NEW_DIR`, `--utility PATH`, `--count`, `--payload`, and `--mode wait|spin|ll`. `--physical` requires output and forwards arguments after `--` to the utility.
-- [Makefile.am](./Makefile.am), `noinst_PROGRAMS`: builds the non-installed `zpktpacket` program and distributes its fixture script.
+- The [integration CMake configuration](../itest/CMakeLists.txt) builds the non-installed `zpktpacket` program for the AF_XDP fixture.
 
 ## Invariants
 

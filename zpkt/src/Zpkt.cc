@@ -77,7 +77,7 @@ bool Nif::start(RecvFn receive, StopFn txStopped)
 
 void Nif::start(RecvFn receive, StopFn txStopped, StartFn completion)
 {
-  Engine::start(ZuMv(completion), [&] {
+  Engine::start(ZuMv(completion), [this, &receive, &txStopped] {
     m_next = {ZuMv(receive), ZuMv(txStopped)};
   });
 }

@@ -160,7 +160,8 @@ struct Peer {
 	tx->pool->type == Zi::IOBufType::TxTCP && smallTx->pool->type == Zi::IOBufType::TxTCP &&
 	udpTx->pool->type == Zi::IOBufType::TxUDP && tx->size == device->mtu() + 14 &&
 	smallTx->size == 192 + 114 && smallTx->headRoom == 114 && smallTx->pool->align == 256,
-      "registration retains distinct Tx pools, caps large Tx at MTU and preserves small geometry");
+      "registration retains distinct Tx pools, caps large Tx at MTU"
+      " and preserves small geometry");
     return true;
   }
 
@@ -411,7 +412,8 @@ static bool sendUDP(Operation &a, Operation &b, unsigned index)
 
 static bool connectTCP(Peer &client, Operation &input, ZiIP local, ZiIP remote)
 {
-  client.mx.connect(input.accept(&client.mx), input.failed(), local, 0, remote, TCPPort, input.rx);
+  client.mx.connect(input.accept(&client.mx), input.failed(),
+    local, 0, remote, TCPPort, input.rx);
   return ready(input);
 }
 
@@ -579,7 +581,8 @@ static void heldOwnership(Peers &pair)
     memcpy(path.localMAC, Links[0].address.addr_bytes, 6);
     memcpy(path.remoteMAC, Links[1].address.addr_bytes, 6);
     HeldEndpoint endpoint;
-    ZmRef<HeldCxn> cxn = new HeldCxn{peer.tcp.ptr()};
+    // A fresh connection keeps retained send state independent of earlier profiles.
+    ZmRef<HeldCxn> cxn = new HeldCxn{peer.tcp.ptr()}; // @z{suppress: allocation_in_loop}
     auto finish = [&peer, &owner, cxn, &endpoint] {
       peer.mx.rxRun([cxn, &peer, &owner] {
 	cxn->finishRx();
@@ -734,7 +737,8 @@ static void traffic(Peers &pair, bool useTCP, bool useUDP, bool reconnect, bool 
   Operation two{b.udpRx, b.udpTx, {ipA, UDPPortA}, true};
   Server server{b.rx, ipB};
   bool appInit = false;
-  bool ok = checked(pair.fixture.startWire(a.rx->pool, b.rx->pool), "start independent ring wire");
+  bool ok = checked(pair.fixture.startWire(a.rx->pool, b.rx->pool),
+    "start independent ring wire");
   if (ok && useUDP) {
     ok = connectedUDP(a, b, one, two, ipA, ipB);
     ZuCheckRT(ok, log_("open connected and wildcard UDP with independent typed handles"));
@@ -757,14 +761,16 @@ static void traffic(Peers &pair, bool useTCP, bool useUDP, bool reconnect, bool 
   if (ok && useTCP) {
     ok = echoTCP(mainTCP) && !server.errors &&
       server.connections == 1 && server.messages == 1 && server.nativeRx;
-    ZuCheckRT(ok, log_("verify bidirectional Ztcp bytes, typed client delivery and accepted stub"));
+    ZuCheckRT(ok,
+      log_("verify bidirectional Ztcp bytes, typed client delivery and accepted stub"));
     if (ok && reconnect) {
       mainTCP.retained = nullptr;
       mainTCP.cxn->disconnect();
       ok = wait(mainTCP.closed) && wait(server.retired) && !mainTCP.errors &&
 	connectTCP(a, again, ipA, ipB) && echoTCP(again) &&
 	!server.errors && server.connections == 2 && server.messages == 2 && server.nativeRx >= 2;
-      ZuCheckRT(ok, log_("reconnect through the same listener with the separately typed client Rx"));
+      ZuCheckRT(ok,
+	log_("reconnect through the same listener with the separately typed client Rx"));
     }
   }
   if (ok && useUDP) {
@@ -799,7 +805,8 @@ static void noStartFinal(Fixture &fixture, bool allocate)
     plugin = peer.tcp;
     ingress = peer.rx->pool;
     transmit = peer.tx->pool;
-    if (allocate && !checked(peer.mx.alloc(), "allocate through the mx before final without start"))
+    if (allocate &&
+        !checked(peer.mx.alloc(), "allocate through the mx before final without start"))
       return;
   }
   ZuCheckRT(device && plugin && !device->mx() && !plugin->mx() && !device->allocated() &&
@@ -819,14 +826,16 @@ static void testDpdk()
 {
   ZuTestScopeRT(testDpdk);
   Fixture fixture;
-  if (!checked(fixture.network(), "set up two dummy links in an isolated network namespace")) return;
+  if (!checked(fixture.network(), "set up two dummy links in an isolated network namespace"))
+    return;
   ZUTCP_CHECK_1(checksFatalHandoff("allocated", "!xdp || !xdp->allocated()"),
     "separate EAL process aborts specifically on preallocated handoff");
   ZUTCP_CHECK_1(checksFatalHandoff("repeat", "!xdp || !xdp->allocated()"),
     "repeat init checks a supplied device's allocation before comparing ownership");
   ZUTCP_CHECK_1(checksFatalHandoff("device-mx", "xdp->mx() == mx_"),
     "device handoff to a different multiplexer is fatal");
-  if (!checked(fixture.devices(), "initialize EAL and register two named stock ring ports")) return;
+  if (!checked(fixture.devices(), "initialize EAL and register two named stock ring ports"))
+    return;
   ZUTCP_CHECK_1(fixture.runtime.env()->loopback(),
     "the loaded DPDK Env supports backend loopback");
   ZuTestCallRT(noStartFinal, fixture, false);
@@ -867,7 +876,8 @@ static void testDpdk()
     failActivation();
     bool activated = a.mx.start();
     ZUTCP_CHECK_1(!activated && activationFailed() && device->allocated() && !device->ready() &&
-	a.mx.state() == ZmEngineState::Stopped && portStopped(fixture.ports[0].name()) && intact(),
+	a.mx.state() == ZmEngineState::Stopped && portStopped(fixture.ports[0].name()) &&
+	intact(),
       "failure after native start deactivates both queues and preserves caller-held Tx backing");
     if (activated || !activationFailed()) return;
     for (bool v6 : {false, true}) for (unsigned cycle = 0; cycle < 3; ++cycle) {
@@ -875,7 +885,8 @@ static void testDpdk()
       bool startB = b.mx.start();
       ZUTCP_CHECK_1(startA && startB && a.device->ready() && b.device->ready() &&
 	  a.device->allocated() && b.device->allocated() && intact(),
-	"start/restart both plugins with retained backing [IPv", v6 ? 6 : 4, ", cycle ", cycle, "]");
+	"start/restart both plugins with retained backing [IPv", v6 ? 6 : 4,
+	", cycle ", cycle, "]");
       if (!startA || !startB) return;
       if (!cycle) ZUTCP_CHECK_1(a.path(0, v6) && b.path(1, v6),
 	"route and static neighbor use the Linux links with native MAC and MTU [IPv",

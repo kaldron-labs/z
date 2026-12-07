@@ -544,9 +544,11 @@ struct Fixture {
     return wire && retired;
   }
 
-  template <typename Fn> bool onTx(Fn fn) {
+  template <typename Fn> bool onTx(Fn fn /* @z{nr} */) {
     return ZmBlock<bool>{}([this, &fn](auto complete) {
-      mx.txRun([&fn, complete]() mutable { complete(fn()); });
+      mx.txRun([&fn, complete = ZuMv(complete)]() mutable {
+        complete(fn());
+      });
     });
   }
 };

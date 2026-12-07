@@ -187,7 +187,8 @@ template <typename R> ZuUnion<void, ZeException> Xsk::map(
 Xsk::~Xsk() { close(); }
 
 ZuUnion<void, ZeException> Xsk::owner(
-  UMem *arena, unsigned ifindex, unsigned queue, unsigned fillCount, unsigned compCount, int shared)
+  UMem *arena, unsigned ifindex, unsigned queue,
+  unsigned fillCount, unsigned compCount, int shared)
 {
   // A bound AF_XDP socket needs a packet ring even when it only owns FILL/CQ.
   return open(arena, ifindex, queue, fillCount, compCount, 2, 0, shared);

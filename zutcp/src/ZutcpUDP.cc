@@ -118,7 +118,8 @@ ZiIOBuf *MxPlugin::UdpCxn::rxBuf() const
 }
 
 bool MxPlugin::UdpCxn::receive(
-  uint8_t *frame, unsigned offset, unsigned length, const ZiSockAddr &peer, uint8_t tos, ZiRxBurst *burst)
+  uint8_t *frame, unsigned offset, unsigned length, const ZiSockAddr &peer,
+  uint8_t tos, ZiRxBurst *burst)
 {
   auto cxn = mxCxn;
   if (burst) burst->boundary(cxn);
@@ -156,7 +157,7 @@ ZiSockAddr MxPlugin::UdpCxn::destination(const ZiTxContext &io) const
 void MxPlugin::UdpCxn::send(ZiConnection *cxn)
 {
   if (cxn->txContext().closed()) { cxn->close(); return; }
-  if (m_sending) return;
+  if (sendingTx()) return;
   m_sending = true;
   sendNext(cxn);
 }
@@ -264,9 +265,14 @@ void MxPlugin::UdpCxn::backoff(ZuTime deadline)
     }, m_owner->txThread());
 }
 
+bool MxPlugin::UdpCxn::cancelRetry()
+{
+  return m_owner->mx()->del(&m_retryTimer);
+}
+
 void MxPlugin::UdpCxn::retryTx()
 {
-  if (m_parked) resumeTx(m_owner->m_xdp->ready() ? Zi::OK : Zi::IOError);
+  if (parkedTx()) resumeTx(m_owner->m_xdp->ready() ? Zi::OK : Zi::IOError);
 }
 
 void MxPlugin::UdpCxn::resumeTx(int result)
@@ -284,7 +290,7 @@ void MxPlugin::UdpCxn::resumeTx(int result)
 void MxPlugin::UdpCxn::cancelTx()
 {
   m_owner->cancelTxWait(this);
-  m_owner->mx()->del(&m_retryTimer);
+  cancelRetry();
   m_parked = nullptr;
 }
 
@@ -338,7 +344,8 @@ int MxPlugin::UdpCxn::submit(
     if (result == Zi::OK)
       m_owner->rxRun([owner = m_owner, loop, wire] {
 	IPView ip;
-	if (owner->ready() && readIP({loop, wire}, ip)) owner->receivedUDP(loop, wire, ip, nullptr);
+	if (owner->ready() && readIP({loop, wire}, ip))
+	  owner->receivedUDP(loop, wire, ip, nullptr);
 	else owner->m_ingress->free(loop);
       });
     else m_owner->m_ingress->free(loop);
@@ -367,7 +374,7 @@ void MxPlugin::UdpCxn::sent(ZiConnection *cxn, int length)
 void MxPlugin::UdpCxn::close(bool peer)
 {
   if (retiring) return;
-  m_owner->m_udpBindings.delNode(this);
+  m_owner->unbindUDP(this);
   if (m_membershipFD >= 0) {
     ::close(m_membershipFD);
     m_membershipFD = -1;
@@ -526,7 +533,8 @@ void MxPlugin::receivedUDP(uint8_t *frame, unsigned length, const IPView &ip, Zi
 	  if (endpoint->info().local.ip() == ip.local && endpoint->info().remote) break;
 	}
       }
-      if (match && match->receive(frame, offset, udp.payload.length(), peer, ip.tos, burst)) return;
+      if (match &&
+          match->receive(frame, offset, udp.payload.length(), peer, ip.tos, burst)) return;
     } else {
       ZuArray<ZmRef<UdpCxn>, ZutcpUDPMcastMatchMax> matches;
       {

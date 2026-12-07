@@ -65,8 +65,12 @@ private:
   ZiSockAddr destination(const ZiTxContext &) const;
   const IPPath *findPath(const ZiIP &, uint64_t);
   void sendNext(ZiConnection *);
-  void routed(ZiConnection *, ZiIOBuf *, const ZiSockAddr &, uint64_t, ZuUnion<IPPath, ZeException>);
+  void routed(
+    ZiConnection *, ZiIOBuf *, const ZiSockAddr &, uint64_t, ZuUnion<IPPath, ZeException>);
+  bool sendingTx() const { return m_sending; }
+  bool parkedTx() const { return m_parked; }
   void backoff(ZuTime deadline);
+  bool cancelRetry();
   void retryTx();
   bool sendPath(ZiConnection *, const ZiSockAddr &, const IPPath &);
   int submit(const ZiTxContext &, const ZiSockAddr &, const IPPath &);

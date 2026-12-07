@@ -107,12 +107,13 @@ static void testWait(const Runtime &runtime)
   if (!result.is<void>()) return;
   ObserveWait observer;
   auto &probe = observer.probe;
+  Receive rx{};
   Device endpoint;
   constexpr unsigned Interval = 37;
   result = endpoint.init(runtime, port.name(), 128);
   ZuCheckRT(result.is<void>() && probe.fd >= 0, log_("allocate device with a real wake eventfd"));
   if (!result.is<void>() || probe.fd < 0) return;
-  Receive rx{.endpoint = &endpoint};
+  rx.endpoint = &endpoint;
   result = endpoint.start([&rx](uint8_t *p, unsigned n, ZiRxBurst *) { rx.receive(p, n); });
   ZuCheckRT(result.is<void>(), log_(errorText(result.p<ZeException>())));
   if (!result.is<void>()) return;
@@ -228,16 +229,19 @@ static void testPoll(const Runtime &runtime)
   ZuCheckRT(result.is<void>(), log_(errorText(result.p<ZeException>())));
   if (!result.is<void>()) return;
   ObserveWait observer;
+  Receive rx{.wakeAt = 1};
   Device endpoint;
   result = endpoint.init(runtime, port.name());
   ZuCheckRT(result.is<void>(), log_(errorText(result.p<ZeException>())));
   if (!result.is<void>()) return;
-  Receive rx{.endpoint = &endpoint, .wakeAt = 1};
+  rx.endpoint = &endpoint;
   result = endpoint.start([&rx](uint8_t *p, unsigned n, ZiRxBurst *) { rx.receive(p, n); });
   ZuCheckRT(result.is<void>(), log_(errorText(result.p<ZeException>())));
   if (!result.is<void>()) return;
 
   ZmSemaphore entered;
+  // RX completion is awaited while the fixture and its semaphores are live.
+  // @z{push; disable: escaping_callback_borrow}
   endpoint.mx.rxRun([&endpoint, &entered, &rx] {
     entered.post();
     endpoint.device->rx();
@@ -248,6 +252,7 @@ static void testPoll(const Runtime &runtime)
   bool injected = port.inject(native(endpoint.ingress), frame);
   if (!injected) endpoint.device->wake();
   rx.done.wait();
+  // @z{pop}
   ZuCheckRT(injected && rx.count == 1 && observer.probe.fd >= 0 && !observer.probe.calls,
     log_("zero interval serves packets without calling the idle wait"));
   ZuCheckRT(endpoint.stop(), log_("stop polling device"));

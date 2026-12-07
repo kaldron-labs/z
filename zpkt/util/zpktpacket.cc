@@ -226,7 +226,8 @@ struct Endpoint {
   bool run() {
     enum { Sender = 3 };
     ZiMultiplex mx{ZiMxParams{}.scheduler([this](auto &s) {
-      s.spin(config.spin).timeout(config.timeout).thread(Sender, [](auto &t) { t.isolated(true); });
+      s.spin(config.spin).timeout(config.timeout)
+	.thread(Sender, [](auto &t) { t.isolated(true); });
     })};
     using Node = ZfCf::AnyNode;
     auto tree = ZfCf::newNode<Node::Object>(nullptr);

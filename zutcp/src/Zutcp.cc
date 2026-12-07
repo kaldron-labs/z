@@ -199,7 +199,8 @@ public:
   void disconnected(SrvCxn *, bool);
   void retireLinkRoutes(SrvCxn *);
   void cacheRoute(const ClosedTupleKey &, SrvCxn *);
-  void receiveCached(SrvCxn *, ZmRef<ZiIOBuf>, const ClosedTupleKey &, unsigned, const TCPHeader &);
+  void receiveCached(
+    SrvCxn *, ZmRef<ZiIOBuf>, const ClosedTupleKey &, unsigned, const TCPHeader &);
   bool inputActive() const { return !m_stopping; }
   bool accepting() const { return !m_closing; }
   bool tupleClaimedLive(const ClosedTupleKey &tuple) const {
@@ -589,7 +590,8 @@ void MxPlugin::start_()
   m_endpointDrain = DrainIdle;
   m_error = {};
   ZmAssert_(m_xdp && m_xdp->allocated());
-  m_xdp->start([this](uint8_t *p, unsigned n, ZiRxBurst *burst) { received(p, n, burst); }, {}, [this](bool ok) {
+  m_xdp->start([this](uint8_t *p, unsigned n, ZiRxBurst *burst) { received(p, n, burst); },
+    {}, [this](bool ok) {
     auto error = m_xdp->error();
     mx()->rxRun([this, ok, error = ZuMv(error)]() mutable {
       if (ok && m_xdp->mtu() == m_mtu) {
@@ -1565,6 +1567,11 @@ void MxPlugin::connect(
   addCxn(cxn);
   ZmREF(cxn.ptr());
   cxn->connectReserved(remote, remotePort);
+}
+
+void MxPlugin::unbindUDP(UdpCxn *endpoint)
+{
+  m_udpBindings.delNode(endpoint);
 }
 
 bool MxPlugin::publishUDP(UdpCxn *endpoint, ZiConnectFn &fn, ZiCxnInfo info)

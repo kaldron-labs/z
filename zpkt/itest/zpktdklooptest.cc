@@ -114,7 +114,8 @@ static void testLoop(const Runtime &runtime)
       bool receivedA = rx(a);
       bool receivedB = rx(b);
       ZuCheckRT(receivedA && receivedB && ab.observed && baTx.observed,
-	log_("independent wire delivers a full-MTU frame and a small frame in opposite directions"));
+	log_("independent wire delivers a full-MTU frame and a "
+	  "small frame in opposite directions"));
       for (auto endpoint : {&a, &b}) {
 	unsigned retired = 0;
 	endpoint->onTx([endpoint, &retired] { retired = endpoint->device->pollTx(); });

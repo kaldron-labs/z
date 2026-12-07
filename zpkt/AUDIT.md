@@ -16,8 +16,7 @@ polling and readiness descriptors were removed; internal descriptors close after
 caller-quiesced service and kernel queue retirement. No runtime worker, buffer
 adapter, per-packet search or hot-path heap allocation was introduced.
 
-Current Clang/debug/ASan evidence is recorded in
-[receive/wake results](../review_context/zutcp-execution/rx-wake-current/results.json):
+The November 2026 Clang debug ASan run recorded the following results:
 full-tree build without warnings; four unit programs/nine subtests; four scoped
 kernel programs/six subtests; a separate single-queue wake run/two subtests; and
 two dependent Zutcp integration programs/five subtests. The wake test interposes

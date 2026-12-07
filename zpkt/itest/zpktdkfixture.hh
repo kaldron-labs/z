@@ -11,6 +11,7 @@
 
 #include <rte_ether.h>
 
+#include <zof/ZmBlock.hh>
 #include <zof/ZmSemaphore.hh>
 #include <zof/ZmThread.hh>
 
@@ -122,13 +123,19 @@ struct Device {
   Result start(Zpkt::RecvFn);
   bool stop();
 
-  template <typename Fn> void onTx(Fn fn) {
-    ZmSemaphore done;
-    mx.txRun([fn = ZuMv(fn), &done]() mutable {
-      fn();
-      done.post();
+  void rxTurn() {
+    ZmBlock<>{}([this](auto done) {
+      mx.rxRun([this, done = ZuMv(done)]() mutable { device->rx(); done(); });
     });
-    done.wait();
+  }
+
+  template <typename Fn> void onTx(Fn fn /* @z{nr} */) {
+    ZmBlock<>{}([this, &fn](auto done) {
+      mx.txRun([&fn, done = ZuMv(done)]() mutable {
+        fn();
+        done();
+      });
+    });
   }
 };
 

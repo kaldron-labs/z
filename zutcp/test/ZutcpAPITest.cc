@@ -95,7 +95,10 @@ friend inline ZuStringT<"Zutcp.APITest.Link"> ZmHeapID(TestLink *);
   using ZmHeap<TestLink>::operator delete;
   unsigned rxCalls = 0;
 
-  TestLink(HubApp *app, bool server = false) : Base{app, server} { configLocalParams(app); Base::resetPath(); }
+  TestLink(HubApp *app, bool server = false) : Base{app, server} {
+    configLocalParams(app);
+    Base::resetPath();
+  }
   int process(Zutcp::Reader &) { ++rxCalls; return 0; }
   bool flushTx() { return false; }
   void queueTxFlush() { }
@@ -428,7 +431,8 @@ void testInitValidate()
       "invalid stopped initialization preserves the last accepted policy");
   }
   for (unsigned i = 0; i < 3; ++i) {
-    ZmRef<HubApp> appRef = new HubApp{&mx};
+    // Each invalid limit case starts with a fresh stopped application.
+    ZmRef<HubApp> appRef = new HubApp{&mx}; // @z{suppress: allocation_in_loop}
     auto &app = *appRef;
     unsigned errors = 0;
     auto params = ZutcpTest::Params(&mx).maxCxns(i ? 2 : 0)
@@ -456,7 +460,8 @@ void testInitValidate()
       "zero Fast Open cookie capacity must fail before initialization");
   }
   for (auto timeout : {ZuTime{}, ZuTime{0}, ZuTime{-1}, ZuTime{1, int64_t(1)<<32}}) {
-    ZmRef<HubApp> appRef = new HubApp{&mx};
+    // Isolate stopped initialization for each connect deadline.
+    ZmRef<HubApp> appRef = new HubApp{&mx}; // @z{suppress: allocation_in_loop}
     auto &app = *appRef;
     unsigned errors = 0;
     auto params = ZutcpTest::Params(&mx).connectTimeout(timeout)
@@ -465,7 +470,8 @@ void testInitValidate()
       "invalid connect deadlines must fail before initialization");
   }
   for (auto interval : {ZuTime{}, ZuTime{0}, ZuTime{-1}}) {
-    ZmRef<HubApp> app = new HubApp{&mx};
+    // Isolate stopped initialization for each retry interval.
+    ZmRef<HubApp> app = new HubApp{&mx}; // @z{suppress: allocation_in_loop}
     unsigned errors = 0;
     auto params = ZutcpTest::Params{&mx}.txRetry(0, interval)
       .errorFn(ZutcpTest::Params::ErrorFn{[&errors](ZeException) { ++errors; }});
@@ -473,7 +479,8 @@ void testInitValidate()
       "timed retries require a positive interval even with zero immediate retries");
   }
   for (bool finWait : {false, true}) for (auto timeout : {ZuTime{}, ZuTime{0}, ZuTime{-1}}) {
-    ZmRef<HubApp> appRef = new HubApp{&mx};
+    // Each close deadline and role uses an independent application.
+    ZmRef<HubApp> appRef = new HubApp{&mx}; // @z{suppress: allocation_in_loop}
     auto &app = *appRef;
     unsigned errors = 0;
     auto params = ZutcpTest::Params(&mx)
@@ -484,7 +491,8 @@ void testInitValidate()
       "unset, zero and negative close deadlines must fail before initialization");
   }
   for (auto timeout : {ZuTime{}, ZuTime{-1}}) {
-    ZmRef<HubApp> appRef = new HubApp{&mx};
+    // Isolate stopped initialization for each user deadline.
+    ZmRef<HubApp> appRef = new HubApp{&mx}; // @z{suppress: allocation_in_loop}
     auto &app = *appRef;
     unsigned errors = 0;
     auto params = ZutcpTest::Params(&mx).userTimeout(timeout)
@@ -509,7 +517,8 @@ void testCongestionControl()
   ZuCHECK(ZutcpTest::Params{}.congestionControl() && Zutcp::MxParams{}.congestionControl,
     "congestion control must remain enabled by default for both configuration paths");
   for (bool enabled : {true, false}) for (bool ecn : {true, false}) {
-    ZmRef<HubApp> app = new HubApp{&mx};
+    // Each congestion control policy starts with a fresh application.
+    ZmRef<HubApp> app = new HubApp{&mx}; // @z{suppress: allocation_in_loop}
     auto params = ZutcpTest::Params{&mx}.congestionControl(enabled).ecn(ecn);
     bool ok = app->init(params);
     ZuCHECK(ok && params.congestionControl() == enabled && params.ecn() == ecn &&
@@ -559,7 +568,8 @@ void testHashSizing(bool tuned)
 	ZiSockAddr peer{ZiIP{"198.18.0.2"}, uint16_t(30000 + i)};
 	endpointNodes[i].bindAddr = local;
 	endpoints.addNode(&endpointNodes[i]);
-	auto member = new HashMember;
+	// Each peer needs a live node until the capacity assertion.
+	auto member = new HashMember; // @z{suppress: allocation_in_loop}
 	membership->addNode(member);
 	routed &= router.add({local, peer}, member) && router.find({local, peer}) == member;
       }

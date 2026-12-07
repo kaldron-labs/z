@@ -512,7 +512,8 @@ void highestProbeOriginal()
   bool added = true;
   for (unsigned i = 0; i < 4; ++i) {
     auto &source = sources[i];
-    source = new Zutcp::TxRanges::Node{};
+    // Each original retains a distinct backing through probe selection.
+    source = new Zutcp::TxRanges::Node{}; // @z{suppress: allocation_in_loop}
     source->native = &allocators[i];
     source->data = allocators[i].bytes;
     source->size = sizeof(allocators[i].bytes);
@@ -732,7 +733,8 @@ void rackBoundedLoss()
   Zutcp::PktTxSpace tx;
   ZmRef<Zutcp::TxBacking> storage[3];
   for (unsigned i = 0; i < 3; ++i) {
-    storage[i] = new Zutcp::TxRanges::Node{};
+    // Keep each simulated original's backing until loss processing completes.
+    storage[i] = new Zutcp::TxRanges::Node{}; // @z{suppress: allocation_in_loop}
     auto p = txRangePkt(i,10*i,10);
     p.frames[0].ref.range.storage = storage[i];
     tx.add(p);

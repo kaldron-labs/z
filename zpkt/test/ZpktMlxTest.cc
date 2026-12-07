@@ -80,7 +80,8 @@ static void loop()
   ZmSemaphore received, rxDone;
   uint8_t *held = nullptr;
   bool bytesOK = false;
-  auto receive = [&nif, &received, &held, &bytesOK, a](uint8_t *data, unsigned length, ZiRxBurst *burst) {
+  auto receive = [&nif, &received, &held, &bytesOK, a](
+    uint8_t *data, unsigned length, ZiRxBurst *burst) {
     bytesOK = !burst && data != a && length == 64 && !memcmp(data, a, length);
     held = data;
     nif->wake();
@@ -326,7 +327,9 @@ extern "C" int __wrap_ibv_query_device(ibv_context *ctx, ibv_device_attr *attr)
   return 0;
 }
 
-extern "C" ibv_comp_channel *__wrap_ibv_create_comp_channel(ibv_context *ctx)
+// The linker -wrap option requires the exact provider symbol.
+extern "C" ibv_comp_channel *__wrap_ibv_create_comp_channel( // @z{suppress: identifier_length}
+  ibv_context *ctx)
 {
   ZmAssert_(ctx == &verbs->context);
   auto &channel = verbs->channel;
@@ -335,7 +338,9 @@ extern "C" ibv_comp_channel *__wrap_ibv_create_comp_channel(ibv_context *ctx)
   return channel.fd >= 0 ? &channel : nullptr;
 }
 
-extern "C" int __wrap_ibv_destroy_comp_channel(ibv_comp_channel *channel)
+// The linker -wrap option requires the exact provider symbol.
+extern "C" int __wrap_ibv_destroy_comp_channel( // @z{suppress: identifier_length}
+  ibv_comp_channel *channel)
 {
   ZmAssert_(channel == &verbs->channel);
   int rc = close(channel->fd);

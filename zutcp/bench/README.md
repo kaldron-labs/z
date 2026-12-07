@@ -93,17 +93,18 @@ synchronously on mx Rx during setup; sid 3 remains the XDP sender slot.
 
 ## Registration and build scope
 
-`Makefile.am` links only the existing Zu/Zm/Zt/Ze/Zf/Zi/Zpkt/Zutcp libraries.
-`configure.ac` registers `zutcp/bench/Makefile`, and the module traversal includes
-`bench`. Build the explicit directory after its library closure. No dependent
-library or application fixture run is introduced.
+Build the Zu/Zm/Zt/Ze/Zf/Zi/Zpkt/Zutcp library closure first, then compile
+[`zutcpbench.cc`](zutcpbench.cc) directly against those libraries. Define
+`ZUTCP_XDP_MODULE` and `ZUTCP_AFP_MODULE` as quoted paths to the corresponding
+packet backend libraries. For the optional DPDK configuration, also link Zv and
+define `HAVE_DPDK` and `ZUTCP_DPDK_MODULE`.
 
-Keep active ASan correctness inputs intact. Use separate clean snapshots and
-output/prefixes of **current** source for plain Clang release and
-`zconfig -L -p` profiling. Do not copy objects, `.libs`, `.la` or dependency
-metadata from ASan. Lower-library flags must match. Use the established scoped
-library closure/order; avoid deferred application modules. Scripts never build
-or configure. First compile/run `--selftest`, then small functional counts with
+Keep active ASan correctness inputs intact. Use separate clean snapshots,
+build directories and install prefixes for plain Clang release and instrumented
+profiling builds. Keep objects and dependency metadata with the build that
+produced them. Lower-library flags must match. Use the established scoped library
+closure/order; avoid deferred application modules. Scripts never build or
+configure. First compile/run `--selftest`, then small functional counts with
 zero/positive warmup, continuous and burst shapes, multiple connections and all
 three corpora. Use the `check` build-purpose label for these functional runs. Timing from the
 correctness build is not a release observation. The label does not inspect

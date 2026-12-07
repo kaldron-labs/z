@@ -140,7 +140,8 @@ static ZeException configCase(ZuCSpan scenario)
   if (!failure || failure.component != "Zpkt.Dpdk" ||
       !strstr(message.ndata(), "invalid configured DPDK port") ||
       !strstr(message.ndata(), "dummy") || nativeInitialized)
-    return caseError("invalid port configuration was not rejected before native EAL initialization");
+    return caseError(
+      "invalid port configuration was not rejected before native EAL initialization");
   if (!env->final().is<void>())
     return caseError("invalid configuration published a Plugin");
 

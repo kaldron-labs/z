@@ -143,7 +143,8 @@ extern "C" int __wrap_bind(int fd, const sockaddr *addr, socklen_t length)
   return 0;
 }
 
-extern "C" int __wrap_setsockopt(int fd, int level, int option, const void *data, socklen_t length)
+extern "C" int __wrap_setsockopt(
+  int fd, int level, int option, const void *data, socklen_t length)
 {
   auto p = active.load_();
   if (!p || fd != p->socket) return __real_setsockopt(fd, level, option, data, length);
@@ -311,9 +312,11 @@ struct Endpoint {
   }
 
   void rx() { mx.rxRun([this] { nif->rx(); rxDone.post(); }); }
-  template <typename L> bool onTx(L &&l) {
+  template <typename L> bool onTx(L &&l /* @z{nr} */) {
     return ZmBlock<bool>{}([this, &l](auto done) {
-      mx.txRun([&l, done]() mutable { done(l()); });
+      mx.txRun([&l, done = ZuMv(done)]() mutable {
+        done(l());
+      });
     });
   }
 
@@ -427,7 +430,8 @@ static void transmit()
       const Zpkt::TxPacket repeated[]{{b, Control}, {b + 1, Control - 1}, {c, Control}};
       p.txResult = -EINTR;
       return e.nif->send(repeated) == 1 && e.nif->txReady(c) == Zi::OK;
-    }) && p.sendCalls == calls + 2, "EINTR retries the prefix and a duplicate interior slot ends it");
+    }) && p.sendCalls == calls + 2,
+    "EINTR retries the prefix and a duplicate interior slot ends it");
   e.tx->free(b + 14);
   auto freeSlot = e.packet();
   ZuCHECK(freeSlot != b && e.onTx([&e] { return e.nif->pollTx() == 1; }),
@@ -611,7 +615,8 @@ static void vlanAndTelemetry()
       !memcmp(bytes[1], nested.bytes, 12) &&
       !memcmp(bytes[1] + 16, nested.bytes + 12, Control - 12) &&
       !memcmp(bytes[2], p.frames[2].bytes, Control),
-    "restore TCI zero and explicit outer TPID, preserve the inner tag, and reject short metadata");
+    "restore TCI zero and explicit outer TPID, preserve the inner tag, "
+    "and reject short metadata");
 
   count = 0;
   p.framesWith(4);
@@ -753,7 +758,8 @@ static void fatalStop()
   ZeLogBuf msg;
   if (error) error.fn()(msg, error);
   ZuCHECK(failedSend && !stoppedOK && completedAfter && txOwner && retired &&
-      callbacks == 2 && memmem(msg.data(), msg.length(), "sendmmsg", 8) && a[14] == 0x66 && b[14] == 0x66,
+      callbacks == 2 && memmem(msg.data(), msg.length(), "sendmmsg", 8) &&
+      a[14] == 0x66 && b[14] == 0x66,
     "fatal send racing stop records the first error and uses the same ordered teardown");
   e.tx->free(a);
   e.tx->free(b);

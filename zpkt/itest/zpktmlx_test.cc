@@ -426,9 +426,11 @@ struct Fixture {
     return ok;
   }
 
-  template <typename Fn> bool onTx(Fn fn) {
+  template <typename Fn> bool onTx(Fn fn /* @z{nr} */) {
     return ZmBlock<bool>{}([this, &fn](auto complete) {
-      mx.txRun([&fn, complete]() mutable { complete(fn()); });
+      mx.txRun([&fn, complete = ZuMv(complete)]() mutable {
+        complete(fn());
+      });
     });
   }
 };
@@ -478,7 +480,8 @@ static void packets(const char *device, const char *peerName, const char *peerNS
     return fixture.nif->send(packet, output.length) == Zi::OK &&
       fixture.nif->txReady(packet) == Zi::NotReady;
   });
-  ZuCHECK(sent && peer.expect(output), "peer receives exact tagged bytes from registered backing");
+  ZuCHECK(sent && peer.expect(output),
+    "peer receives exact tagged bytes from registered backing");
   ZuCHECK(fixture.onTx([&fixture, packet] {
     auto end = Zm::now() + ZuTime{1};
     while (Zm::now() < end)

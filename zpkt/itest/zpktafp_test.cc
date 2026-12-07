@@ -52,7 +52,8 @@ struct Endpoint {
   bool init(const char *name, bool bypass, bool dpdk = false, unsigned rxCount = 8) {
     auto module = getenv("ZPKT_AFP_MODULE_PATH");
     auto cf = ZpktTest::object();
-    ZpktTest::value(cf.ptr(), "module", dpdk ? ZPKT_DPDK_MODULE : module ? module : ZPKT_AFP_MODULE);
+    ZpktTest::value(cf.ptr(), "module",
+      dpdk ? ZPKT_DPDK_MODULE : module ? module : ZPKT_AFP_MODULE);
     auto entry = ZpktTest::object(ZpktTest::object(cf.ptr(), "interfaces"), name);
     if (dpdk) {
       using Node = ZpktTest::Node;
@@ -163,7 +164,7 @@ static void testIngress(bool dpdk)
       0x45,0,0,29, 0,0,0,0, 64,17,0xe0,0xa8, 198,18,7,2, 198,18,7,1,
       0x4a,0x38,0x4a,0x39, 0,9,0,0, 'Z'}};
     memcpy(probe.bytes + 6, peer.nif->mac().data(), 6);
-    auto delivered = [&](bool expected) {
+    auto delivered = [&peer, &probe, &fd](bool expected) {
       if (!peer.send(probe)) return false;
       pollfd item{fd, POLLIN, 0};
       int n = poll(&item, 1, expected ? 1000 : 100);
@@ -198,7 +199,7 @@ static void testIngress(bool dpdk)
         pollfd item{fd, POLLIN, 0};
         bool suppressed = poll(&item, 1, 100) == 0;
         unsigned drops = 0, capacity = 0;
-        owner.nif->allQueues([&](Ztc::Queue *q) {
+        owner.nif->allQueues([&drops, &capacity](Ztc::Queue *q) {
           if (q->telKey().p<2>() != Ztc::QueueType::Rx) return;
           Ztc::QueueTelemetry t;
           q->telemetry(t);

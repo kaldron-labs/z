@@ -30,7 +30,8 @@ struct TCPStateTest {
     c.m_txNext = 2;
     c.m_txDataCredit.set(2);
     for (unsigned i = 0; i < 2; ++i) {
-      ZmRef<TxRanges::Node> source = new TxRanges::Node{};
+      // Each original keeps independent backing through the timer handoff.
+      ZmRef<TxRanges::Node> source = new TxRanges::Node{}; // @z{suppress: allocation_in_loop}
       TxRange range{source, 0, 1, i};
       SentPkt packet;
       packet.pn = i + 1;
@@ -442,10 +443,11 @@ void testUserDeadline()
     link->disconnect();
   }
   for (bool fin : {false, true}) {
-    ZmRef<TimerApp> appRef = new TimerApp;
+    // Give the data and FIN deadline cases separate scheduler and connection state.
+    ZmRef<TimerApp> appRef = new TimerApp; // @z{suppress: allocation_in_loop}
     auto &app = *appRef;
     app.clock = Zm::now() + ZuTime{1000};
-    ZmRef<TimerLink> link = new TimerLink{&app};
+    ZmRef<TimerLink> link = new TimerLink{&app}; // @z{suppress: allocation_in_loop}
     ZuCHECK(link->startSetup(), "quiescence policy setup must begin");
     link->finishSetup();
     link->sentRange(0, fin ? 0 : 2, fin);
@@ -524,10 +526,11 @@ void testCloseDeadlines()
     link->disconnect();
   }
   for (unsigned order = 0; order < 3; ++order) {
-    ZmRef<TimerApp> appRef = new TimerApp{ZuTime{0}};
+    // Each FIN transition order starts with a fresh scheduler and connection.
+    ZmRef<TimerApp> appRef = new TimerApp{ZuTime{0}}; // @z{suppress: allocation_in_loop}
     auto &app = *appRef;
     app.clock = Zm::now() + ZuTime{1000};
-    ZmRef<TimerLink> link = new TimerLink{&app};
+    ZmRef<TimerLink> link = new TimerLink{&app}; // @z{suppress: allocation_in_loop}
     ZuCHECK(link->startSetup(), "FIN transition setup must begin");
     link->finishSetup();
     if (order == 2) {
@@ -572,10 +575,11 @@ void testCloseDeadlines()
     ZuCHECK(!link->pendingTimers(), "disconnect must remove every retained timer node");
   }
   for (unsigned order = 0; order < 3; ++order) {
-    ZmRef<TimerApp> appRef = new TimerApp{ZuTime{0}};
+    // Each close completion order starts with a fresh scheduler and connection.
+    ZmRef<TimerApp> appRef = new TimerApp{ZuTime{0}}; // @z{suppress: allocation_in_loop}
     auto &app = *appRef;
     app.clock = Zm::now() + ZuTime{1000};
-    ZmRef<TimerLink> link = new TimerLink{&app};
+    ZmRef<TimerLink> link = new TimerLink{&app}; // @z{suppress: allocation_in_loop}
     ZuCHECK(link->startSetup(), "completed close setup must begin");
     link->finishSetup();
     if (order == 2) ZuCHECK(link->peerData(0, 0, true), "passive FIN must be admitted");
@@ -759,10 +763,11 @@ void testTimerReservation()
   ZuTestScope(testTimerReservation);
   for (auto action : {Zutcp::CxnTimer::RTO, Zutcp::CxnTimer::PTO,
       Zutcp::CxnTimer::User}) {
-    ZmRef<TimerApp> appRef = new TimerApp;
+    // Each timer action gets a fresh scheduler and connection.
+    ZmRef<TimerApp> appRef = new TimerApp; // @z{suppress: allocation_in_loop}
     auto &app = *appRef;
     app.clock = Zm::now() + ZuTime{1000};
-    ZmRef<TimerLink> link = new TimerLink{&app};
+    ZmRef<TimerLink> link = new TimerLink{&app}; // @z{suppress: allocation_in_loop}
     ZuCHECK(link->establish(), "reservation test requires an established owner");
     link->cancelAll();
     ZuTime start = app.clock;

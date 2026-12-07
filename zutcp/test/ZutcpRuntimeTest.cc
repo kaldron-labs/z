@@ -172,11 +172,11 @@ friend inline ZuStringT<"Zutcp.Test.RetryDevice"> ZmHeapID(RetryDevice *);
 struct RetryCxn : Zutcp::Cxn {
   ZmFn<> retry;
   unsigned calls = 0;
+  int last = Zi::OK;
   void abortRx() override { }
   Zutcp::ClosedTupleKey closedKeyRx() const override { return {}; }
   bool established() const override { return true; }
   void resumeTx(int result) override { last = result; ++calls; retry(); }
-  int last = Zi::OK;
 };
 
 struct BatchDevice : ZmHeap<BatchDevice>, ZutcpTest::Xdp {
@@ -375,7 +375,8 @@ static void checkPartialBatch(bool offload)
       done(limited && first && second && !stack->txAdmission().outstanding);
     });
   });
-  ZuCheckRT(window, log_("a one-byte peer window admits one whole original with enough congestion credit"));
+  ZuCheckRT(window,
+    log_("a one-byte peer window admits one whole original with enough congestion credit"));
 
   ZmBlock<>{}([&mx, cxn](auto done) {
     mx.rxRun([&mx, cxn, done] {
@@ -474,7 +475,7 @@ static void testCompletionRetries()
   // The provider can disappear while a whole list awaits the last device lease.
   // With no CQ, the first poll observing failure must arrange every remaining turn.
   unsigned terminalMarker = 0;
-  mx.txRun([&, stack, device] {
+  mx.txRun([&mx, &cxns, &terminalMarker, &last, stack, device] {
     auto packet = stack->allocPacket(&mx, ZiIPType::V4);
     ZmAssert_(packet);
     memset(packet->data_(), 0, 64);
@@ -482,8 +483,8 @@ static void testCompletionRetries()
     packet->length = 64;
     ZmAssert_(stack->sendPacket(packet));
     for (unsigned i = 0; i < Count; ++i) {
-      cxns[i].retry = [&, i] {
-        if (!i) mx.txRun([&] {
+      cxns[i].retry = [&mx, &cxns, &terminalMarker, &last, i] {
+        if (!i) mx.txRun([&cxns, &terminalMarker] {
           for (auto &c : cxns) terminalMarker += c.last == Zi::IOError;
         });
         if (i + 1 == Count) last.post();
@@ -493,7 +494,7 @@ static void testCompletionRetries()
     device->down = 1;
   });
   bool terminal = !last.timedwait(Zm::now(5));
-  mx.txRun([&] {
+  mx.txRun([&cxns, &terminal, &turn, &stack] {
     for (auto &c : cxns) {
       terminal &= c.calls == 3 && c.last == Zi::IOError && !c.txWaitPrev;
       stack->cancelTxWait(&c);
@@ -547,9 +548,12 @@ bool ZutcpTest::MxPlugin::multicast(
   unsigned count = mode < 2 ? mode : 2;
   if (mode >= McastAtLimit) count = ZutcpUDPMcastMatchMax + (mode == McastOverLimit);
   for (unsigned i = 0; i < count; ++i) {
-    auto cxn = connections.push(ZmRef{new MulticastCxn{mx, info}})->ptr();
+    // The fixture keeps a distinct connection and endpoint for each recipient.
+    auto cxn = connections.push(
+      ZmRef{new MulticastCxn{mx, info}})->ptr(); // @z{suppress: allocation_in_loop}
     cxn->rxUp() = 1;
-    auto endpoint = endpoints.push(ZmRef{new UdpCxn{&stack, info, {}}})->ptr();
+    auto endpoint = endpoints.push(
+      ZmRef{new UdpCxn{&stack, info, {}}})->ptr(); // @z{suppress: allocation_in_loop}
     if (mode == 4) {
       if (!stack.reserveCxn()) return false;
       ZiConnectFn connected{[cxn](const ZiCxnInfo &) { return cxn; }};
@@ -565,15 +569,14 @@ bool ZutcpTest::MxPlugin::multicast(
     while (auto node = i())
       order.push(static_cast<MulticastCxn *>(static_cast<UdpCxn *>(node)->mxCxn));
   }
-  auto cleanup = [&stack, &endpoints, &connections, mode, key] {
+  auto cleanup = [&stack, &endpoints, &connections, mode] {
     for (const auto &cxn : connections) cxn->rxContext().complete();
     if (mode == 4) {
       for (const auto &endpoint : endpoints) endpoint->close(false);
     } else {
-      auto i = stack.m_udpBindings.iter(key);
-      while (auto node = i()) {
-	static_cast<UdpCxn *>(node)->mxCxn = nullptr;
-	i.del();
+      for (const auto &endpoint : endpoints) {
+	endpoint->mxCxn = nullptr;
+	stack.unbindUDP(endpoint);
       }
     }
   };
@@ -588,9 +591,12 @@ bool ZutcpTest::MxPlugin::multicast(
   bool exact = true;
   ZiRxBurst burst;
   auto expectedBurst = mode == 1 ? nullptr : &burst;
-  auto inspect = [expectedBurst, &exact, &copies, &copyBytes, &wireLength, &origin, &expectedFrame](
+  auto inspect = [
+    expectedBurst, &exact, &copies, &copyBytes, &wireLength, &origin, &expectedFrame
+  ](
       ZiRxContext &io) {
-    exact &= io.burst == expectedBurst && io.buf->length == 4 && !memcmp(io.buf->data(), "data", 4) &&
+    exact &= io.burst == expectedBurst && io.buf->length == 4 &&
+      !memcmp(io.buf->data(), "data", 4) &&
       !memcmp(io.buf->data_(), expectedFrame, wireLength);
     if (io.buf->data_() != origin) { ++copies; copyBytes += wireLength; }
   };
@@ -800,7 +806,8 @@ static void testLoopCopies()
 	    (mode ? "239.146.0.1" : "198.18.0.2")}, .mtu = 1500};
 	ZiCxnInfo info{.type = ZiCxnType::UDP, .socket = Zi::nullSocket(),
 	  .options = ZiCxnOptions{}.udp(true).multicast(mode != 0).loopBack(mode >= 2),
-	  .local = {path.local, 18192}, .remote = mode ? ZiSockAddr{} : ZiSockAddr{path.remote, 18191}};
+	  .local = {path.local, 18192},
+	  .remote = mode ? ZiSockAddr{} : ZiSockAddr{path.remote, 18191}};
 	ZmRef<MulticastCxn> cxn = new MulticastCxn{&mx, info};
 	auto packet = tx->allocBuf(cxn.ptr());
 	bool valid = packet && packet->append("data");
@@ -808,7 +815,8 @@ static void testLoopCopies()
 	auto frame = packet->data() - Zutcp::udpHead(path.local.type());
 	bool callback = false;
 	cxn->txContext().init(ZiTxFn{[&callback, mode](ZiTxContext &io) {
-	  callback = io.length == (mode == 3 ? int(Zi::IOError) : 4) && io.buf && io.buf->cspan() == "data";
+	  callback = io.length == (mode == 3 ? int(Zi::IOError) : 4) && io.buf &&
+	  io.buf->cspan() == "data";
 	  io.complete();
 	  return true;
 	}}, ZuMv(packet), ZiSockAddr{path.remote, 18191});
@@ -995,10 +1003,11 @@ static void testNeverStartedFinal()
 {
   ZuTestScope(testNeverStartedFinal);
   for (bool allocate : {false, true}) {
+    // The allocated and unallocated teardown cases use independent plugin instances.
     auto env = ZutcpTest::fixtureEnv();
     ZmRef<ZutcpTest::Xdp> fixture;
     {
-      ZmRef<Zutcp::MxPlugin> tcp = new Zutcp::MxPlugin;
+      ZmRef<Zutcp::MxPlugin> tcp = new Zutcp::MxPlugin; // @z{suppress: allocation_in_loop}
       ZiMultiplex mx{{}, tcp};
       auto xdp = ZutcpTest::fixtureXdp(&mx, true);
       fixture = static_cast<ZutcpTest::Xdp *>(xdp.ptr());
@@ -1024,9 +1033,11 @@ static void testFatalHandoffs()
       setrlimit(RLIMIT_CORE, &limit);
       auto env = ZutcpTest::fixtureEnv();
       ZiMultiplex a, b;
-      ZmRef<Zutcp::MxPlugin> tcp = new Zutcp::MxPlugin;
+      // Each case initializes its own plugin and packet device in a separate child.
+      ZmRef<Zutcp::MxPlugin> tcp = new Zutcp::MxPlugin; // @z{suppress: allocation_in_loop}
       ZmRef<Zpkt::Nif> xdp;
-      if (scenario == Uninitialized) xdp = new ZutcpTest::Xdp{nullptr};
+      if (scenario == Uninitialized)
+	xdp = new ZutcpTest::Xdp{nullptr}; // @z{suppress: allocation_in_loop}
       else if (scenario != Null) xdp = ZutcpTest::fixtureXdp(&a);
       if (scenario == RepeatAllocated) {
         try { tcp->init(&a, env, ZuMv(xdp), {}); }

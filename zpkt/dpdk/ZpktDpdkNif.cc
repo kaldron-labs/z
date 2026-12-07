@@ -151,7 +151,8 @@ Nif::Nif(EAL &eal, ZiMultiplex *mx, const NifCf &config, bool loopback)
     bool pcap = info.driver_name && !strcmp(info.driver_name, "net_pcap");
     if (pcap)
       if (int err = pcapInput(info.device))
-        throw deviceError("net_pcap requires finite file Rx; use net_af_packet for sized live Rx", err);
+        throw deviceError(
+          "net_pcap requires finite file Rx; use net_af_packet for sized live Rx", err);
     int minRxSize = 0;
     if (info.driver_name && !strcmp(info.driver_name, "net_af_packet")) {
       if (info.max_rx_queues != 1)
@@ -432,9 +433,11 @@ Nif::Result Nif::activate()
   if (steer) {
     rte_flow_attr attr{};
     attr.ingress = 1;
-    rte_flow_item pattern[] = {{.type = RTE_FLOW_ITEM_TYPE_ETH}, {.type = RTE_FLOW_ITEM_TYPE_END}};
+    rte_flow_item pattern[] = {
+      {.type = RTE_FLOW_ITEM_TYPE_ETH}, {.type = RTE_FLOW_ITEM_TYPE_END}};
     rte_flow_action_queue queue{0};
-    rte_flow_action actions[] = {{RTE_FLOW_ACTION_TYPE_QUEUE, &queue}, {RTE_FLOW_ACTION_TYPE_END}};
+    rte_flow_action actions[] = {
+      {RTE_FLOW_ACTION_TYPE_QUEUE, &queue}, {RTE_FLOW_ACTION_TYPE_END}};
     rte_flow_error detail{};
     rc = rte_flow_validate(m_port, &attr, pattern, actions, &detail);
     if (!rc) {
@@ -789,7 +792,8 @@ void Nif::deliverRx(rte_mbuf **packets, unsigned count)
         (mbuf->ol_flags & RTE_MBUF_F_RX_L4_CKSUM_MASK) != RTE_MBUF_F_RX_L4_CKSUM_BAD &&
 	mbuf->data_len == mbuf->pkt_len && mbuf->pkt_len &&
 	mbuf->pkt_len <= m_rxPool->size &&
-        (mbuf->pkt_len <= mtu() + RTE_ETHER_HDR_LEN || frameFitsMTU(data, mbuf->pkt_len, mtu())) &&
+        (mbuf->pkt_len <= mtu() + RTE_ETHER_HDR_LEN ||
+          frameFitsMTU(data, mbuf->pkt_len, mtu())) &&
         m_rxPool->adopt(mbuf))
       recv(data, mbuf->pkt_len, count > 1 ? &burst : nullptr);
     else {
@@ -894,10 +898,14 @@ struct QueueView : public Ztc::Queue {
   Ztc::QueueType::T type;
   bool		haveStats;
 
-  QueueView(ZuID owner_, ZuID id_, uint16_t port_, Ztc::QueueType::T type_,
-    const rte_eth_stats &stats_, bool haveStats_, unsigned depth_ = 0, unsigned captureFrames_ = 0)
-  : owner{owner_}, id{id_}, stats{stats_}, depth{depth_}, captureFrames{captureFrames_}, port{port_}, type{type_},
-    haveStats{haveStats_} { }
+  QueueView(
+    ZuID owner_, ZuID id_, uint16_t port_, Ztc::QueueType::T type_,
+    const rte_eth_stats &stats_, bool haveStats_,
+    unsigned depth_ = 0, unsigned captureFrames_ = 0)
+  :
+    owner{owner_}, id{id_}, stats{stats_}, depth{depth_}, captureFrames{captureFrames_},
+    port{port_}, type{type_}, haveStats{haveStats_}
+  { }
 
   TelKey telKey() const override { return {owner, id, type}; }
   void telemetry(Ztc::QueueTelemetry &data) const override {
@@ -932,7 +940,8 @@ unsigned Nif::allQueues(Ztc::QueueMgr::AllFn fn) const
   // The application Rx owner samples dataplane depth on its next turn.
   auto depth = m_rxDepth.load_();
   m_rxDepthRequested.store_(1);
-  QueueView rx{owner, ZuID{name} << "rx", m_port, Ztc::QueueType::Rx, stats, haveStats, depth, m_captureFrames};
+  QueueView rx{owner, ZuID{name} << "rx", m_port, Ztc::QueueType::Rx,
+    stats, haveStats, depth, m_captureFrames};
   QueueView tx{owner, ZuID{name} << "tx", m_port, Ztc::QueueType::Tx, stats, haveStats};
   fn(&rx);
   fn(&tx);

@@ -1791,7 +1791,9 @@ static void testNativeHistoryPair(bool v6, bool serverFirst)
   }
   Zutcp::ClosedTuple firstClient, firstServer;
   for (unsigned i = 0; i < 2; ++i) {
-    cxn[i] = new HistoryCli{&clientApp, &cli[i], ZiSockAddr{local, uint16_t(18192 + i)}};
+    // Each incarnation has its own connection state and source port.
+    cxn[i] = new HistoryCli{ // @z{suppress: allocation_in_loop}
+      &clientApp, &cli[i], ZiSockAddr{local, uint16_t(18192 + i)}};
     cxn[i]->connect(Zutcp::Host{remoteText}, 18191, remote);
     bool connected = wait(cli[i].established) && wait(serverApp.events[i].established);
     ZuCHECK(connected && cli[i].connected == 1 && serverApp.events[i].connected == 1 &&
@@ -2561,7 +2563,8 @@ static void testNativeLifecyclePair(
 	!unsigned(fresh.errors) && !unsigned(other.errors) &&
 	!admission(client, cs).total && !admission(server, ss).total &&
 	otherListener.listening() && cs->ready() && ss->ready(),
-      "the other listener must accept fresh exact I/O after Hub-local abort on the shared plugin");
+      "the other listener must accept fresh exact I/O after Hub-local abort on the"
+      " shared plugin");
   }
   bool stopped = (firstStopped || firstListener.stop()) && otherListener.stop();
   client.rxRun([&cxn, &retry] { cxn = nullptr; retry = nullptr; });
@@ -3353,7 +3356,9 @@ static void testMixedRoles(bool v6)
         aIn[0] = new MxCxn{&a, info, &incomingA[0]};
         return aIn[0].ptr();
       }}, aIP, aPort, 4, aRx, {});
-    a.listen(ZiListenFn{[&secondaryListening](const ZiListenInfo &) { secondaryListening.post(); }},
+    a.listen(ZiListenFn{[&secondaryListening](const ZiListenInfo &) {
+      secondaryListening.post();
+    }},
       fail, ZiConnectFn{[&a, &aIn, &incomingA](const ZiCxnInfo &info) -> ZiConnection * {
         aIn[1] = new MxCxn{&a, info, &incomingA[1]};
         return aIn[1].ptr();
@@ -3434,11 +3439,13 @@ static void testMixedRoles(bool v6)
     bool callbacks = outgoingA.connected == 1 && outgoingA.disconnected == 1 && outgoingA.valid &&
       incomingB.connected == 1 && incomingB.disconnected == 1 && incomingB.valid;
     for (unsigned i = 0; i < 2; ++i)
-      callbacks &= incomingA[i].connected == 1 && incomingA[i].disconnected == 1 && incomingA[i].valid &&
+      callbacks &= incomingA[i].connected == 1 && incomingA[i].disconnected == 1 &&
+        incomingA[i].valid &&
         outgoingB[i].connected == 1 && outgoingB[i].disconnected == 1 && outgoingB[i].valid;
     ZuCheckRT(stopped && callbacks && !emptyA.total && !emptyA.pending &&
         !emptyB.total && !emptyB.pending, log_(
-      "mixed-role stop drains all associations and slots with exactly one terminal callback each"));
+      "mixed-role stop drains all associations and slots with exactly one terminal"
+      " callback each"));
     ZuCheckRT(stopped && retainedRx && retainedTx->data() == txAddress &&
         retainedRx->data() == rxAddress && retainedTx->length == Message.length() &&
         retainedRx->length == Message.length() &&

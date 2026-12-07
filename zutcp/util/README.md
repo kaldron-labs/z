@@ -60,7 +60,7 @@ MTU/MAC equality checks. Keep the same stopped Nif/TCP handoff and typed Tx and
 per-endpoint Rx allocation. The utility commands below select AF_XDP. Native
 software fixtures create dummy kernel Nifs even for simulated packet service.
 See the [DPDK bootstrap](../README.md#dpdk-device-selection) and
-[DPDK test commands](../itest/README.md#dpdk-software-fixture).
+[DPDK test commands](../itest/README.md#dpdk-software-ports).
 
 ## Run a self-contained privileged interoperability check
 

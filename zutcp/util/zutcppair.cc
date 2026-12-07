@@ -290,7 +290,8 @@ int main(int argc, char **argv)
     else {
       std::cerr << "transport=AF_XDP role=client ready=1\n" << std::flush;
       for (unsigned i = 0; i < count && !result.failed(); ++i) {
-	ZmRef<ClientApp::Cxn> link = new ClientApp::Cxn{&app};
+	// Each requested session creates its own connection and waits for teardown.
+	ZmRef<ClientApp::Cxn> link = new ClientApp::Cxn{&app}; // @z{suppress: allocation_in_loop}
 	link->connect(Ztcp::Host{argv[3]}, uint16_t(port));
 	result.wait(i + 1);
 	std::cerr << "native disconnect_complete=" << i + 1 << '\n';

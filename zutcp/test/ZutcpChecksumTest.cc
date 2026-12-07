@@ -117,7 +117,8 @@ struct TCPChecksumTest {
 	metadata.finish();
 	passed &= !MxPlugin::tcpChecksum(local, remote, {tcp, length});
       }
-      ZuCheckRT(passed, log_("TCP utility/finalization covers payloads, options, padding and stale seeds"));
+      ZuCheckRT(passed,
+        log_("TCP utility/finalization covers payloads, options, padding and stale seeds"));
     }
   }
 
@@ -231,7 +232,8 @@ struct TCPChecksumTest {
 	  device->refusals = idle ? retries : 0;
 	  calls = device->calls;
 	  exact &= stack->sendPacket(packet, nullptr, &layout, &retry) &&
-	    !retry.refused && device->calls == calls + 1 + (idle ? retries : 0) && !packet->data_();
+	    !retry.refused && device->calls == calls + 1 + (idle ? retries : 0) &&
+	    !packet->data_();
 	}
 	done.post();
       });

@@ -91,7 +91,10 @@ struct TestLink :
   using ZmHeap<TestLink>::operator new;
   using ZmHeap<TestLink>::operator delete;
   TestLink(App *app) : Base{app, false} { configLocalParams(app); Base::resetPath(); }
-  TestLink(App *app, bool isServer) : Base{app, isServer} { configLocalParams(app); Base::resetPath(); }
+  TestLink(App *app, bool isServer) : Base{app, isServer} {
+    configLocalParams(app);
+    Base::resetPath();
+  }
   void flushTx() { }
   void queueTxFlush() { }
   void pto() { }

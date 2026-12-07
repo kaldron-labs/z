@@ -73,7 +73,8 @@ Result Fixture::network()
     if (result.is<ZeException>()) return result;
     result = ip("route", "add", peer.route, "dev", link.name);
     if (result.is<ZeException>()) return result;
-    result = ip("neighbor", "add", peer.ip, "lladdr", peer.mac, "nud", "permanent", "dev", link.name);
+    result = ip("neighbor", "add", peer.ip, "lladdr", peer.mac,
+      "nud", "permanent", "dev", link.name);
     if (result.is<ZeException>()) return result;
     result = ip("-6", "route", "add", peer.route6, "dev", link.name);
     if (result.is<ZeException>()) return result;

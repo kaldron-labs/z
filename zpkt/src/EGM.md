@@ -11,9 +11,10 @@ Linux AF_XDP packet allocation, receive/transmit service, XDP program attachment
   named creation queries kernel metadata and returns an initialized device.
 - [ZpktPlugin.hh](./ZpktPlugin.hh) defines the native module boundary.
 - [ZpktNif.hh](./ZpktNif.hh) is the internal kernel-query/rtnetlink interface.
-- [Makefile.am](./Makefile.am) builds common `libZpkt.la` and installs the four
-  public headers. Native implementations live in [xdp](../xdp/Makefile.am) and
-  [dpdk](../dpdk/Makefile.am); their headers remain private.
+- [CMakeLists.txt](./CMakeLists.txt) builds the common `Zpkt` library and lists
+  its public headers. The backend sources live in [xdp](../xdp/CMakeLists.txt),
+  [afp](../afp/CMakeLists.txt), [dpdk](../dpdk/CMakeLists.txt),
+  [sf](../sf/CMakeLists.txt), and [mlx](../mlx/CMakeLists.txt).
 
 ## Invariants
 
@@ -32,4 +33,4 @@ Linux AF_XDP packet allocation, receive/transmit service, XDP program attachment
 
 ## Verification
 
-From a configured repository root, run the scoped build/test protocol in [zpkt_plugin_plan.md](../../zpkt_plugin_plan.md). Kernel integration requires the separate fixture environment described in [utility contracts](../util/EGM.md).
+From a configured repository root, run the scoped build/test protocol in [the scoped build guide](../../docs/rebuilding.md#phase-5---depends-on-phase-1-linux-only). Kernel integration requires the separate fixture environment described in [utility contracts](../util/EGM.md).

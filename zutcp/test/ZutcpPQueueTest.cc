@@ -95,7 +95,8 @@ void testOutOfOrderDrain()
   Zutcp::DataRxPQueue q{0};
   for (unsigned i = 1; i < 32; ++i) {
     auto packet = packet_("x");
-    q.add(new Zutcp::DataRxPQueue::Node{
+    // Retain a separate queue node for each packet above the simulated gap.
+    q.add(new Zutcp::DataRxPQueue::Node{ // @z{suppress: allocation_in_loop}
       packet, packet->data(), packet->length, allocator, nullptr, uint64_t(i)});
   }
   ZUTCP_CHECK_RT_1(!q.dequeue(), "out-of-order queue drained before gap was filled");

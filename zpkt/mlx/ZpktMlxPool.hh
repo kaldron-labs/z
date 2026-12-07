@@ -71,7 +71,9 @@ public:
     uintptr_t begin() const { return uintptr_t(m_slab) + m_geometry.prefix; }
     uintptr_t end() const { return uintptr_t(m_slab) + m_geometry.bytes; }
     const Geometry &geometry() const { return m_geometry; }
-    Slot *at(unsigned i) const { return reinterpret_cast<Slot *>(m_slab + i * m_geometry.stride); }
+    Slot *at(unsigned i) const {
+      return reinterpret_cast<Slot *>(m_slab + i * m_geometry.stride);
+    }
     explicit operator bool() const { return m_slab; }
 
   private:

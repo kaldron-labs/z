@@ -147,7 +147,7 @@ public:
   unsigned send(ZuSpan<const TxPacket>) override;
   void rx() override;
   unsigned pollTx() override { return ready() ? reapTx(mx()->txQuantum()) : 0; }
-  unsigned allQueues(Ztc::QueueMgr::AllFn) const override;
+  unsigned allQueues(Ztc::QueueMgr::AllFn /* @z{nr} */) const override;
 
   void reserveTxPools(ZuSpan<Zi::IOBufPool *const> pools) override {
     ZmAssert_(mx() && Engine::state() == ZmEngineState::Stopped && !allocated());
@@ -203,7 +203,8 @@ public:
     Queues queues;
     queues.length(n);
     for (unsigned i = 0; i < n; ++i) {
-      auto queue = queues[i] = new Queue;
+      // Provision each kernel queue's independent ring owner before activation.
+      auto queue = queues[i] = new Queue; // @z{suppress: allocation_in_loop}
       queue->quota = quota + (i < extra);
       auto opened = queue->owner.owner(arena, ifindex(), i, r, i ? 2 : t,
 	i ? queues[0]->owner.fd() : -1);
@@ -244,7 +245,8 @@ private:
 
     error({});
     if (!allocated() || !mx()->running() || !receiving()) {
-      error(ZeEXCEPT(Error, "Zpkt", "allocate AF_XDP, start its mux and supply a receive callback"));
+      error(ZeEXCEPT(Error, "Zpkt",
+        "allocate AF_XDP, start its mux and supply a receive callback"));
       clearCallbacks();
       Engine::started(false);
       return;

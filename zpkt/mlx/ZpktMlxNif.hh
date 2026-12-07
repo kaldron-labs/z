@@ -49,7 +49,7 @@ public:
   unsigned send(ZuSpan<const TxPacket>) override;
   unsigned pollTx() override;
   void status() override;
-  unsigned allQueues(Ztc::QueueMgr::AllFn) const override;
+  unsigned allQueues(Ztc::QueueMgr::AllFn /* @z{nr} */) const override;
 
 private:
   enum { RxBurst = 32, Ready = 1, FinishWaiting = 2, Writer = 4 };

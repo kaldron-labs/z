@@ -183,7 +183,8 @@ static void testDpdk(const Runtime &runtime)
   ZuCheckRT(device->mx() == &mx && device->mtu() == 1500 &&
       device->mac().length() == 6 && device->rxQueues() == 1 && !device->ifindex() &&
       unsigned(nifQueries) == requests &&
-      !device->allocated() && !device->ready() && device->state() == ZmEngineState::Stopped && device->zeroCopy(),
+      !device->allocated() && !device->ready() && device->state() == ZmEngineState::Stopped &&
+      device->zeroCopy(),
     log_("factory returns initialized, unallocated, stopped ring device with native geometry"));
   auto repeated = env->nif(&mx, "net_ring_packet");
   ZuCheckRT(repeated.is<Zpkt::Nif *>() && repeated.p<Zpkt::Nif *>() == device.ptr(),
@@ -294,9 +295,9 @@ static void testDpdk(const Runtime &runtime)
     }
     ZmSemaphore nextStarted;
     ZmAtomic<unsigned> starts{0};
-    auto queueRestart = [&] {
-      device->start(receive, stopped, [&](bool ok) { starts += ok; });
-      device->start(receive, [&] { stops += 100; }, [&](bool ok) {
+    auto queueRestart = [&device, &receive, &stopped, &starts, &stops, &nextStarted] {
+      device->start(receive, stopped, [&starts](bool ok) { starts += ok; });
+      device->start(receive, [&stops] { stops += 100; }, [&starts, &nextStarted](bool ok) {
 	starts += ok;
 	nextStarted.post();
       });

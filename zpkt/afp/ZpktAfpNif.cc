@@ -136,7 +136,8 @@ void Nif::start_()
     if (result.is<void>()) { Engine::started(true); return; }
     error(ZuMv(result).p<ZeException>());
   } else
-    error(deviceError("start requires allocated AFP pools, a running mux and Rx callback", EINVAL));
+    error(deviceError(
+      "start requires allocated AFP pools, a running mux and Rx callback", EINVAL));
   closeRun();
   clearCallbacks();
   Engine::started(false);

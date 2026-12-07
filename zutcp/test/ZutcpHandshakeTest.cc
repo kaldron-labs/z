@@ -51,7 +51,7 @@ struct TCPStateTest {
   }
   template <typename T> static void peerACK(T &link) {
     auto &c = static_cast<typename T::Base::Base &>(link);
-    c.m_rxSynAcked = true;
+    c.m_rxSynAckd = true;
     // The raced establishment path encounters the existing pending checkpoint.
     c.prepareMPSRx();
   }
@@ -96,7 +96,9 @@ friend inline ZuStringT<"Zutcp.HandshakeTest.GateApp"> ZmHeapID(GateApp *);
   bool ioActive() const { return active; }
   unsigned txThread() const { return active ? 2 : ZutcpTest::Context<GateMx>::txThread(); }
   GateMx *mx() const { return static_cast<GateMx *>(ZutcpTest::Context<GateMx>::mx()); }
-  ZuTime transportNow() const { return *clock ? clock : ZutcpTest::Context<GateMx>::transportNow(); }
+  ZuTime transportNow() const {
+    return *clock ? clock : ZutcpTest::Context<GateMx>::transportNow();
+  }
 
   GateApp(bool scale = false, bool ts = false, uint64_t maxData = 8192, bool ecn = false) {
     ZiAssert(init(ZutcpTest::Params{&multiplex}.maxData(maxData)
@@ -367,12 +369,13 @@ static void testNativeErrorDisconnect()
 {
   ZuTestScope(testNativeErrorDisconnect);
   for (unsigned wide = 0; wide < 2; ++wide) {
-    ZmRef<GateApp> appRef = new GateApp;
+    // Each error width starts with a new application and both connection roles.
+    ZmRef<GateApp> appRef = new GateApp; // @z{suppress: allocation_in_loop}
     auto &app = *appRef;
-    ZmRef<AbortCli> client = new AbortCli{&app};
+    ZmRef<AbortCli> client = new AbortCli{&app}; // @z{suppress: allocation_in_loop}
     client->prepare();
     client->establishForTest();
-    ZmRef<CloseSrv> server = new CloseSrv{&app};
+    ZmRef<CloseSrv> server = new CloseSrv{&app}; // @z{suppress: allocation_in_loop}
     server->prepare();
     app.drain();
     uint64_t error = wide ? (uint64_t(1)<<40) | 0x41 : 7;
@@ -511,17 +514,18 @@ static void testNativeBackingError()
 {
   ZuTestScope(testNativeBackingError);
   for (unsigned serverRole = 0; serverRole < 2; ++serverRole) {
-    ZmRef<GateApp> appRef = new GateApp;
+    // Each role gets independent application, connection and backing state.
+    ZmRef<GateApp> appRef = new GateApp; // @z{suppress: allocation_in_loop}
     auto &app = *appRef;
-    ZmRef<AbortCli> client = new AbortCli{&app};
+    ZmRef<AbortCli> client = new AbortCli{&app}; // @z{suppress: allocation_in_loop}
     client->prepare();
     client->establishForTest();
-    ZmRef<CloseSrv> server = new CloseSrv{&app};
+    ZmRef<CloseSrv> server = new CloseSrv{&app}; // @z{suppress: allocation_in_loop}
     server->prepare();
     app.drain();
     ZiMultiplex foreignMx;
     ErrorTxAllocator allocator{&foreignMx};
-    ZmRef<ZiIOBuf> buf = new Zi::IOBufStub<ZiIOBuf>{
+    ZmRef<ZiIOBuf> buf = new Zi::IOBufStub<ZiIOBuf>{ // @z{suppress: allocation_in_loop}
       allocator.bytes, unsigned(sizeof(allocator.bytes)), &allocator, nullptr,
       unsigned(8), false, true};
     buf->skip = 256;
@@ -567,9 +571,10 @@ static void testNativeErrorReplacement()
 {
   ZuTestScope(testNativeErrorReplacement);
   for (unsigned queued = 0; queued < 2; ++queued) {
-    ZmRef<GateApp> appRef = new GateApp;
+    // Isolate the inline and queued replacement generations.
+    ZmRef<GateApp> appRef = new GateApp; // @z{suppress: allocation_in_loop}
     auto &app = *appRef;
-    ZmRef<AbortCli> client = new AbortCli{&app};
+    ZmRef<AbortCli> client = new AbortCli{&app}; // @z{suppress: allocation_in_loop}
     client->prepare();
     client->establishForTest();
     app.drain();
@@ -612,9 +617,10 @@ static void testNativeErrorPolicy()
 {
   ZuTestScope(testNativeErrorPolicy);
   for (unsigned policy = 0; policy < 2; ++policy) {
-    ZmRef<GateApp> appRef = new GateApp;
+    // Each policy starts with a fresh application and connection.
+    ZmRef<GateApp> appRef = new GateApp; // @z{suppress: allocation_in_loop}
     auto &app = *appRef;
-    ZmRef<AbortCli> client = new AbortCli{&app};
+    ZmRef<AbortCli> client = new AbortCli{&app}; // @z{suppress: allocation_in_loop}
     client->prepare();
     app.drain();
     client->txQueueMax(1);
@@ -718,14 +724,15 @@ static void testFinRequestReplacement()
 {
   ZuTestScope(testFinRequestReplacement);
   for (unsigned retained = 0; retained < 2; ++retained) {
-    ZmRef<GateApp> appRef = new GateApp;
+    // Isolate replacement state and backing for each send form.
+    ZmRef<GateApp> appRef = new GateApp; // @z{suppress: allocation_in_loop}
     auto &app = *appRef;
-    ZmRef<ZutcpTest::Pool> backing = new ZutcpTest::Pool{
+    ZmRef<ZutcpTest::Pool> backing = new ZutcpTest::Pool{ // @z{suppress: allocation_in_loop}
       Zi::IOBufType::TxTCP, 1, 512, 128, 0, ZiIOBuf_Align, true};
     Zi::IOBufPoolAllocator<Zi::IOBufType::TxTCP, ZiIOBuf, 512> allocator{
       app.mx(), backing};
     app.testTx = &allocator; app.testPool = backing;
-    ZmRef<AbortCli> client = new AbortCli{&app};
+    ZmRef<AbortCli> client = new AbortCli{&app}; // @z{suppress: allocation_in_loop}
     client->prepare();
     app.drain();
     auto generation = client->dataGen();
@@ -828,7 +835,8 @@ static void testPeerResetCloseSnapshot()
   ZmRef<GateApp> appRef = new GateApp;
   auto &app = *appRef;
   for (unsigned established = 0; established < 2; ++established) {
-    ZmRef<AbortCli> link = new AbortCli{&app};
+    // The handshake and established states belong to separate connections.
+    ZmRef<AbortCli> link = new AbortCli{&app}; // @z{suppress: allocation_in_loop}
     link->prepare();
     link->establishForTest(bool(established));
     app.drain();
@@ -887,9 +895,10 @@ static void testNativeGracefulCallbacks()
 {
   ZuTestScope(testNativeGracefulCallbacks);
   for (unsigned finishFirst = 0; finishFirst < 2; ++finishFirst) {
-    ZmRef<GateApp> appRef = new GateApp;
+    // Each FIN order gets its own application and notification state.
+    ZmRef<GateApp> appRef = new GateApp; // @z{suppress: allocation_in_loop}
     auto &app = *appRef;
-    ZmRef<AbortCli> link = new AbortCli{&app};
+    ZmRef<AbortCli> link = new AbortCli{&app}; // @z{suppress: allocation_in_loop}
     link->prepare();
     app.drain();
     unsigned completed[3] = {};
@@ -982,9 +991,10 @@ static void testCoalescedNativeConnect()
 {
   ZuTestScope(testCoalescedNativeConnect);
   for (unsigned invalid = 0; invalid < 2; ++invalid) {
-    ZmRef<GateApp> appRef = new GateApp;
+    // Isolate the valid and invalid connect sequences.
+    ZmRef<GateApp> appRef = new GateApp; // @z{suppress: allocation_in_loop}
     auto &app = *appRef;
-    ZmRef<AbortCli> link = new AbortCli{&app};
+    ZmRef<AbortCli> link = new AbortCli{&app}; // @z{suppress: allocation_in_loop}
     link->prepare();
     app.drain();
     uint64_t generation = link->dataGen();
@@ -1095,7 +1105,11 @@ friend inline ZuStringT<"Zutcp.Handshake.EarlyBacking"> ZmHeapID(EarlyBacking *)
   alignas(ZiIOBuf_Align) uint8_t bytes[512];
   unsigned acquired = 0, returned = 0;
   bool valid = true;
-  EarlyBacking() : Zi::IOBufPool{Zi::IOBufType::TxTCP} { count = 1; size = sizeof(bytes); headRoom = 128; }
+  EarlyBacking() : Zi::IOBufPool{Zi::IOBufType::TxTCP} {
+    count = 1;
+    size = sizeof(bytes);
+    headRoom = 128;
+  }
   uint8_t *alloc() override {
     if (acquired != returned) return nullptr;
     ++acquired;

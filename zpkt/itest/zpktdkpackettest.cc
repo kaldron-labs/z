@@ -209,14 +209,15 @@ static void testRing(const Runtime &runtime)
   auto attached = port.init("packet", 2, {{0x02, 0, 0, 0, 0, 1}});
   ZuCheckRT(attached.is<void>(), log_(errorText(attached.p<ZeException>())));
   if (!attached.is<void>()) return;
+  uint8_t *received = nullptr;
+  unsigned receivedLen = 0;
   Device endpoint;
   auto allocated = endpoint.init(runtime, port.name(), 2);
   ZuCheckRT(allocated.is<void>(), log_(errorText(allocated.p<ZeException>())));
   if (!allocated.is<void>()) return;
 
-  uint8_t *received = nullptr;
-  unsigned receivedLen = 0;
-  auto receive = [&endpoint, &received, &receivedLen](uint8_t *packet, unsigned len, ZiRxBurst *) {
+  auto receive = [&endpoint, &received, &receivedLen](
+    uint8_t *packet, unsigned len, ZiRxBurst *) {
     received = packet;
     receivedLen = len;
     endpoint.device->wake();
@@ -301,14 +302,7 @@ static void testRing(const Runtime &runtime)
   bool queued = port.inject(ingress, a, &injected);
   ZuCheckRT(queued && rte_mempool_avail_count(ingress) == 1,
     log_("fixture consumes a receiver-pool slot before enqueuing it"));
-  if (queued) {
-    ZmSemaphore drained;
-    endpoint.mx.rxRun([&endpoint, &drained] {
-      endpoint.device->rx();
-      drained.post();
-    });
-    drained.wait();
-  }
+  if (queued) endpoint.rxTurn();
   ZuCheckRT(received && received == injected && receivedLen == sizeof(a) &&
       !memcmp(received, a, sizeof(a)) && rte_mempool_avail_count(ingress) == 1,
     log_("receive transfers the exact backing pointer and bytes without copying"));
@@ -330,12 +324,12 @@ static void testPrefix(const Runtime &runtime)
   auto attached = port.init("prefix", 4, {{0x02, 0, 0, 0, 0, 2}});
   ZuCheckRT(attached.is<void>(), log_(errorText(attached.p<ZeException>())));
   if (!attached.is<void>()) return;
+  unsigned received = 0;
+  bool ordered = true;
   Device endpoint{2};
   auto allocated = endpoint.init(runtime, port.name(), 6);
   ZuCheckRT(allocated.is<void>(), log_(errorText(allocated.p<ZeException>())));
   if (!allocated.is<void>()) return;
-  unsigned received = 0;
-  bool ordered = true;
   auto started = endpoint.start([&endpoint, &received, &ordered](
       uint8_t *packet, unsigned length, ZiRxBurst *burst) {
     uint8_t expected[64];
@@ -416,25 +410,17 @@ static void testPrefix(const Runtime &runtime)
     }
     return injected;
   };
-  auto receiveTurn = [&endpoint] {
-    ZmSemaphore done;
-    endpoint.mx.rxRun([&endpoint, &done] {
-      endpoint.device->rx();
-      done.post();
-    });
-    done.wait();
-  };
   bool injected = inject();
   if (injected) {
-    receiveTurn();
+    endpoint.rxTurn();
     ZuCheckRT(received == 2, log_("Rx quantum bounds the callbacks before a wake"));
-    receiveTurn();
+    endpoint.rxTurn();
   }
   ZuCheckRT(injected && ordered && received == 3,
     log_("a three-packet native dequeue delivers its retained suffix on the next turn"));
   received = 0;
   injected = inject();
-  if (injected) receiveTurn();
+  if (injected) endpoint.rxTurn();
   ZuCheckRT(endpoint.stop() && injected && received == 2 &&
       rte_mempool_avail_count(native(endpoint.ingress)) == endpoint.ingress->count,
     log_("stop returns the staged Rx suffix without delivering it"));
@@ -446,11 +432,11 @@ static void testLargeRxQuantum(const Runtime &runtime)
   enum { Quantum = 40 };
   RingPort port;
   auto attached = port.init("prefix", 64, {{2, 0, 0, 0, 0, 2}});
+  unsigned received = 0;
   Device endpoint{Quantum};
   bool opened = attached.is<void>() && endpoint.init(runtime, port.name(), 64).is<void>();
   ZuCheckRT(opened, log_("provision native Rx scratch for a quantum above 32"));
   if (!opened) return;
-  unsigned received = 0;
   auto started = endpoint.start([&endpoint, &received](uint8_t *p, unsigned, ZiRxBurst *) {
     endpoint.ingress->free(p);
     if (++received == 1) endpoint.device->wake();
@@ -464,9 +450,7 @@ static void testLargeRxQuantum(const Runtime &runtime)
     posted &= port.inject(native(endpoint.ingress), input);
   ZuCheckRT(posted, log_("queue enough mbufs to exceed the configured quantum"));
   if (!posted) return;
-  ZmSemaphore done;
-  endpoint.mx.rxRun([&endpoint, &done] { endpoint.device->rx(); done.post(); });
-  done.wait();
+  endpoint.rxTurn();
   ZuCheckRT(received == Quantum && endpoint.stop() &&
       rte_mempool_avail_count(native(endpoint.ingress)) == endpoint.ingress->count,
     log_("scratch receive honors the configured quantum and stop releases its suffix"));
@@ -482,13 +466,14 @@ static void testPcap(const Runtime &runtime)
   auto attached = port.init(runtime, input);
   ZuCheckRT(attached.is<void>(), log_(errorText(attached.p<ZeException>())));
   if (!attached.is<void>()) return;
+  bool observed = false;
   Device endpoint;
   auto allocated = endpoint.init(runtime, port.name());
   ZuCheckRT(allocated.is<void>(), log_(errorText(allocated.p<ZeException>())));
   if (!allocated.is<void>()) return;
 
-  bool observed = false;
-  auto started = endpoint.start([&endpoint, &observed, &input](uint8_t *packet, unsigned len, ZiRxBurst *) {
+  auto started = endpoint.start([&endpoint, &observed, &input](
+    uint8_t *packet, unsigned len, ZiRxBurst *) {
     observed = len == sizeof(input) && !memcmp(packet, input, sizeof(input));
     endpoint.ingress->free(packet);
     endpoint.device->wake();
@@ -497,12 +482,7 @@ static void testPcap(const Runtime &runtime)
   if (!started.is<void>()) return;
   ZuCheckRT(!endpoint.device->zeroCopy(), log_("pcap file input/output classifies as copy mode"));
 
-  ZmSemaphore drained;
-  endpoint.mx.rxRun([&endpoint, &drained] {
-    endpoint.device->rx();
-    drained.post();
-  });
-  drained.wait();
+  endpoint.rxTurn();
   auto available = rte_mempool_avail_count(native(endpoint.ingress));
   ZuCheckRT(observed && available == endpoint.ingress->count,
     log_("pcap input arrives byte-for-byte and is returned to the common ingress pool"));
@@ -604,6 +584,8 @@ static void testManyReturns(const Runtime &runtime)
     obs.owner.arm(BeforeClear);
     unsigned full = 0, rest = 0;
     ZmSemaphore polled;
+    // Release the gated poll and wait for it after both return producers join.
+    // @z{push; disable: escaping_callback_borrow}
     endpoint.mx.txRun([&endpoint, &full, &polled] {
       full = endpoint.device->pollTx();
       polled.post();
@@ -626,6 +608,7 @@ static void testManyReturns(const Runtime &runtime)
     second.join();
     obs.owner.proceed.post();
     polled.wait();
+    // @z{pop}
     endpoint.onTx([&endpoint, &rest, &empty] {
       rest = endpoint.device->pollTx();
       empty = endpoint.device->pollTx();
@@ -675,7 +658,8 @@ static void testReturnRace(const Runtime &runtime, unsigned gate, bool pauseProd
   auto first = port.take(), last = port.take();
   bool sent = prefix == 1 && submitted == Zi::OK && first && last &&
     rte_pktmbuf_mtod(first, uint8_t *) == a && rte_pktmbuf_mtod(last, uint8_t *) == b;
-  ZuCheckRT(sent, log_("interior duplicate ends the prefix and a distinct slot remains eligible"));
+  ZuCheckRT(sent,
+    log_("interior duplicate ends the prefix and a distinct slot remains eligible"));
   if (!sent) {
     if (first) rte_pktmbuf_free(first);
     if (last) rte_pktmbuf_free(last);
@@ -690,6 +674,8 @@ static void testReturnRace(const Runtime &runtime, unsigned gate, bool pauseProd
   obs.owner.arm(gate);
   unsigned retired = 0;
   ZmSemaphore polled;
+  // Release the gated poll and wait for it while the borrowed state is live.
+  // @z{push; disable: escaping_callback_borrow}
   endpoint.mx.txRun([&endpoint, &retired, &polled] {
     retired = endpoint.device->pollTx();
     polled.post();
@@ -705,6 +691,7 @@ static void testReturnRace(const Runtime &runtime, unsigned gate, bool pauseProd
   }
   obs.owner.proceed.post();
   polled.wait();
+  // @z{pop}
 
   bool ready = false;
   unsigned extra = 0;
@@ -720,6 +707,8 @@ static void testReturnRace(const Runtime &runtime, unsigned gate, bool pauseProd
     obs.stop.arm(Wait);
     ZmAtomic<unsigned> stopped{0};
     ZmSemaphore done;
+    // Release and join the publisher before waiting for the stop completion.
+    // @z{push; disable: escaping_callback_borrow}
     endpoint.device->stop([&stopped, &done](bool ok) {
       stopped = ok ? 1 : 2;
       done.post();
@@ -730,6 +719,7 @@ static void testReturnRace(const Runtime &runtime, unsigned gate, bool pauseProd
     producer.join();
     obs.stop.proceed.post();
     done.wait();
+    // @z{pop}
     ZuCheckRT(stopped == 1 && !obs.entries && obs.peak == 1,
       log_("stop drains the last publisher's residual pool announcement"));
   }

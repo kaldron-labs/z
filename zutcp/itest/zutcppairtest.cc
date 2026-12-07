@@ -253,7 +253,8 @@ static int run(int argc, char **argv)
 
 
   for (unsigned i = 0; i < count && !app.error(); ++i) {
-    ZmRef<App::Cxn> link = new App::Cxn{&app, i + 1};
+    // Each iteration opens an independent connection and waits for its retirement.
+    ZmRef<App::Cxn> link = new App::Cxn{&app, i + 1}; // @z{suppress: allocation_in_loop}
     link->connect(Zutcp::Host{server}, port);
     if (const char *directory = getenv("ZUTCP_WIRE_GATE_DIR")) {
       app.waitReady();
@@ -741,7 +742,8 @@ public:
   void releaseReader();
   void listening() {
     auto stack = this->stack();
-    std::cerr << "transport=AF_XDP role=server ready=" << unsigned(stack && stack->ready()) << "\n";
+    std::cerr << "transport=AF_XDP role=server ready="
+      << unsigned(stack && stack->ready()) << "\n";
     std::cerr << std::flush;
   }
   void endpointReady(Zutcp_::Endpoint_<ServerApp> *ep) { Base::endpointReady(ep); listening(); }
@@ -1016,7 +1018,9 @@ static int run(int argc, char **argv)
       std::cerr << "transport=AF_XDP role=client ready=" << unsigned(stack->ready()) << "\n";
       for (unsigned i = 0; i < count && !result.failed(); ++i) {
 	bool reset = !i && getenv("ZUTCP_KERNEL_RESET_GATE");
-	ZmRef<ClientApp::Cxn> link = new ClientApp::Cxn{&app, reset, i + 1};
+	// Each interoperability attempt uses its own connection and reset state.
+	ZmRef<ClientApp::Cxn> link =
+	  new ClientApp::Cxn{&app, reset, i + 1}; // @z{suppress: allocation_in_loop}
 	link->connect(Zutcp::Host{argv[3]}, port);
 	if (reset) {
 	  result.waitConnected();

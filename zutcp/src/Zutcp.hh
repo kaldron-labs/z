@@ -523,7 +523,7 @@ private:
   void cxnAdded() { ++m_cxnObjects; }
   void cxnRetired(ZiFailFn = {}, bool = false);
   void cxnsDrained();
-  template <typename C> bool publish(C *, ZiConnectFn &, ZiCxnInfo);
+  template <typename C> bool publish(C *, ZiConnectFn & /* @z{nr} */, ZiCxnInfo);
   template <typename C, typename L> void retire(C *, bool, L &&);
   template <typename L> static void visit(ZiConnection *, L &&);
 
@@ -552,7 +552,8 @@ private:
   void receivedUDP(uint8_t *, unsigned, const IPView &, ZiRxBurst *);
   void sendUDP(ZiConnection *);
   void closeUDP(ZiConnection *, bool);
-  bool publishUDP(UdpCxn *, ZiConnectFn &, ZiCxnInfo);
+  void unbindUDP(UdpCxn *);
+  bool publishUDP(UdpCxn *, ZiConnectFn & /* @z{nr} */, ZiCxnInfo);
   void retireUDP(UdpCxn *, bool);
 
   IPPath multicastPath(ZiIP local, ZiIP group, const ZiCxnOptions &) const;

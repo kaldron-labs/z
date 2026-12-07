@@ -8,13 +8,13 @@ Linux AF_XDP/DPDK raw packet service and packet validation utilities. Applicatio
 
 - [Packet library](./src/EGM.md): application-owned `Zpkt::Env`, the `Zpkt::Plugin` interface and
   initialized `Zpkt::Nif` devices.
-- [AF_XDP module](./xdp/Makefile.am): socket, pool, arena and guarded BPF ownership.
-- [DPDK module](./dpdk/Makefile.am): owned EAL and native mbuf/port service.
+- [AF_XDP module](./xdp/CMakeLists.txt): socket, pool, arena and guarded BPF ownership.
+- [DPDK module](./dpdk/CMakeLists.txt): owned EAL and native mbuf/port service.
 - [Packet utility and fixture](./util/EGM.md): direct packet exchange plus isolated namespace or physical-interface execution.
 
 ## Interface
 
-[Makefile.am](./Makefile.am) traverses library, tests, utilities, and integration tests. The public library boundary is defined by [INTERFACE.md](./INTERFACE.md) and [GUIDELINES.md](./GUIDELINES.md); source contracts describe its concrete API.
+The [top-level CMake configuration](../CMakeLists.txt) selects the library and backend targets, plus the requested test suites. The public library boundary is defined by [INTERFACE.md](./INTERFACE.md) and [GUIDELINES.md](./GUIDELINES.md); source contracts describe its concrete API.
 
 ## Invariants
 
@@ -31,4 +31,4 @@ writes run artifacts. See the child contracts for resource and teardown details.
 
 ## Verification
 
-From a configured repository root, run the scoped build/test protocol in [zpkt_plugin_plan.md](../zpkt_plugin_plan.md). Privileged integration/physical tests require their own environment.
+From a configured repository root, run the scoped build/test protocol in [the scoped build guide](../docs/rebuilding.md#phase-5---depends-on-phase-1-linux-only). Privileged integration/physical tests require their own environment.

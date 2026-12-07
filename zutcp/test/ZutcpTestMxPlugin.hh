@@ -54,15 +54,23 @@ friend inline ZuStringT<"Zutcp.Test.Pool"> ZmHeapID(Pool *);
   void free(uint8_t *ptr) override { ++returns; Heap::free(ptr, size); }
 };
 
-class Xdp : public ZmHeap<Xdp>, public Zpkt::Nif {
+struct Xdp : ZmHeap<Xdp>, Zpkt::Nif {
 friend inline ZuStringT<"Zutcp.Test.Xdp"> ZmHeapID(Xdp *);
-public:
-  explicit Xdp(ZiMultiplex *mx, bool deferred = false)
-  : Zpkt::Nif{mx, {.ifindex = 1, .mtu = 1500, .rxQueues = 1}}, m_deferred{deferred} { ++opens; }
+  using TxPools = ZtArray<Zi::IOBufPool *>;
+
+  Zi::IOBufPool	*reserves[2]{}, *rxPool = nullptr;
+  TxPools		txPools;
+  unsigned	opens = 0, allocCalls = 0, starts = 0, stops = 0, finals = 0;
+  bool		failAlloc = false, failStart = false;
+  ZmSemaphore	rxWake;
+  bool		provisioned = false, deferred;
+
+  explicit Xdp(ZiMultiplex *mx, bool deferred_ = false)
+  : Zpkt::Nif{mx, {.ifindex = 1, .mtu = 1500, .rxQueues = 1}}, deferred{deferred_} { ++opens; }
   ZmRef<Zi::IOBufPool> bufPool(Zi::IOBufType::T type, unsigned count, unsigned size,
     unsigned head, unsigned tail, unsigned align) override
   {
-    return new Pool{type, count, size, head, tail, align, !m_deferred};
+    return new Pool{type, count, size, head, tail, align, !deferred};
   }
   void reserveTxPools(ZuSpan<Zi::IOBufPool *const> pools) override {
     ZmAssert_(pools.length() == 2);
@@ -81,20 +89,20 @@ public:
     if (rx) static_cast<Pool *>(rx)->available = true;
     for (auto pool : txPools) static_cast<Pool *>(pool)->available = true;
     for (auto pool : reserves) if (pool) static_cast<Pool *>(pool)->available = true;
-    m_allocated = true;
+    provisioned = true;
     return {};
   }
   void final() override {
     if (!mx()) return;
     ++finals;
     resetInfo();
-    m_allocated = false;
+    provisioned = false;
     rxPool = nullptr;
     txPools.null();
     reserves[0] = reserves[1] = nullptr;
     final_();
   }
-  bool allocated() const override { return m_allocated; }
+  bool allocated() const override { return provisioned; }
   bool ready() const override { return state() == ZmEngineState::Running; }
   void receive(ZuBSpan bytes, ZiRxBurst *burst = nullptr) {
     auto packet = rxPool->alloc();
@@ -107,17 +115,12 @@ public:
     return ready() ? Zi::NotReady : Zi::IOError;
   }
   unsigned send(ZuSpan<const Zpkt::TxPacket>) override { return 0; }
-  void rx() override { m_event.wait(); }
+  void rx() override { rxWake.wait(); }
   void wake() override {
-    m_event.post();
+    rxWake.post();
   }
   unsigned pollTx() override { return 0; }
   void status() override { }
-
-  Zi::IOBufPool *reserves[2]{}, *rxPool = nullptr;
-  ZtArray<Zi::IOBufPool *> txPools;
-  unsigned opens = 0, allocCalls = 0, starts = 0, stops = 0, finals = 0;
-  bool failAlloc = false, failStart = false;
 
 private:
   void start_() override {
@@ -131,9 +134,6 @@ private:
     finishCallbacks();
     Engine::stopped(true);
   }
-
-  ZmSemaphore m_event;
-  bool m_allocated = false, m_deferred;
 };
 
 inline ZmRef<Zpkt::Nif> fixtureXdp(ZiMultiplex *mx, bool deferred = false)
@@ -248,9 +248,10 @@ public:
   static void udpSend(Zutcp::MxPlugin &instance, ZiConnection *cxn, Zutcp::IPPath path) {
     Zutcp::MxPlugin::UdpCxn endpoint{&instance, cxn->info(), ZuMv(path)};
     endpoint.send(cxn);
-    ZmAssert_(!endpoint.m_sending); // the copy-volume fixture completes synchronously
+    ZmAssert_(!endpoint.sendingTx()); // the copy-volume fixture completes synchronously
   }
-  static bool publishUDP(Zutcp::MxPlugin &instance, ZiConnectFn connected,
+  static bool publishUDP(
+    Zutcp::MxPlugin &instance, ZiConnectFn connected /* @z{nr} */,
     ZiCxnInfo info, Zutcp::IPPath path) {
     ZmAssert_(instance.rxInvoked());
     ZmRef<Zutcp::MxPlugin::UdpCxn> endpoint =
@@ -269,7 +270,7 @@ public:
   static bool expireUDP(Zutcp::MxPlugin &instance, ZiConnection *cxn) {
     ZmAssert_(instance.txInvoked());
     auto ep = static_cast<Zutcp::MxPlugin::UdpCxn *>(cxn->plugin());
-    if (!ep || !instance.mx()->del(&ep->m_retryTimer)) return false;
+    if (!ep || !ep->cancelRetry()) return false;
     ep->retryTx();
     return true;
   }
@@ -279,10 +280,10 @@ public:
   }
   static ZmFn<bool()> postUDPRetry(ZiConnection *cxn) {
     auto endpoint = static_cast<Zutcp::MxPlugin::UdpCxn *>(cxn->plugin());
-    if (!endpoint || !endpoint->m_parked) return {};
+    if (!endpoint || !endpoint->parkedTx()) return {};
     endpoint->backoff(Zm::now());
-    return [endpoint = ZmRef{endpoint}, mx = cxn->mx()] {
-      return !mx->del(&endpoint->m_retryTimer);
+    return [endpoint = ZmRef{endpoint}] {
+      return !endpoint->cancelRetry();
     };
   }
   static Zutcp::MxParams parameters(const Zutcp::MxPlugin &instance) {

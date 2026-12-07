@@ -90,9 +90,12 @@ struct Fixture {
     app = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 128>();
     return rx && tx && app && mx.start();
   }
-  template <typename Fn> void onTx(Fn fn) {
-    ZmBlock<>{}([&](auto done) {
-      mx.txRun([&fn, done = ZuMv(done)]() mutable { fn(); done(); });
+  template <typename Fn> void onTx(Fn fn /* @z{nr} */) {
+    ZmBlock<>{}([this, &fn](auto done) {
+      mx.txRun([&fn, done = ZuMv(done)]() mutable {
+        fn();
+        done();
+      });
     });
   }
   void fence() {
@@ -101,8 +104,8 @@ struct Fixture {
     });
   }
   ZmRef<Cxn> open(Zutcp::IPPath route, bool cached = true) {
-    return ZmBlock<ZmRef<Cxn>>{}([&](auto done) {
-      mx.rxRun([&, done = ZuMv(done)]() mutable {
+    return ZmBlock<ZmRef<Cxn>>{}([this, &route, &cached](auto done) {
+      mx.rxRun([this, &route, &cached, done = ZuMv(done)]() mutable {
         ZiCxnInfo info{.type = ZiCxnType::UDP, .socket = Zi::nullSocket(),
           .options = ZiCxnOptions{}.udp(true), .local = {route.local, 2381},
           .remote = {route.remote, 49252}};
@@ -140,7 +143,7 @@ static void testUDPLeases()
   bool started = f.start(2, ZuTime{60});
   ZuCheckRT(started, log_("start UDP adapter with independent registered slots"));
   if (!started) return;
-  f.onTx([&] { ZutcpTest::MxPlugin::udpRouteEpoch(*f.stack); });
+  f.onTx([&f] { ZutcpTest::MxPlugin::udpRouteEpoch(*f.stack); });
 
   for (bool ipv6 : {false, true}) {
     auto route = path(ipv6);
@@ -148,7 +151,7 @@ static void testUDPLeases()
     bool ok = !!cxn;
     if (!ok) break;
     unsigned i = 0;
-    f.onTx([&] {
+    f.onTx([&f, &ipv6, &ok, &i, &cxn, &route] {
       f.device->early = ipv6;
       f.device->refuse = true;
       auto calls = f.device->calls;
@@ -181,14 +184,14 @@ static void testUDPLeases()
   auto a = f.open(route, false);
   auto b = f.open(path(true));
   bool transitions = a && b;
-  f.onTx([&] {
+  f.onTx([&f, &a] {
     f.device->early = false;
     f.device->refuse = true;
     a->enqueue(f.tx, 'a');
   });
   f.fence();
   unsigned before = 0;
-  f.onTx([&] {
+  f.onTx([&f, &a, &b, &before, &transitions] {
     f.device->refuse = false;
     b->enqueue(f.tx, 'x');
     f.device->refuse = true;
@@ -196,7 +199,7 @@ static void testUDPLeases()
     transitions &= f.expire(a) && f.device->calls == before + 1 && !f.expire(a);
     f.retire();
   });
-  f.onTx([&] {
+  f.onTx([&f, &before, &a, &transitions] {
     transitions &= f.device->calls == before + 2 && !a->results.length();
     // Invalidate the cached path while parked. The resumed datagram must use
     // the result of a new lookup, and the async submission may itself park.
@@ -205,16 +208,17 @@ static void testUDPLeases()
     transitions &= f.expire(a);
   });
   f.fence();
-  f.onTx([&] {
+  f.onTx([&f, &a, &route, &transitions] {
     f.device->refuse = false;
     transitions &= f.expire(a) && a->bytes.length() == 1 &&
-      f.device->frames[f.device->frames.length()-1][5] == 42 && f.wire(f.device->frames.length()-1, route, 'a');
+      f.device->frames[f.device->frames.length()-1][5] == 42 &&
+      f.wire(f.device->frames.length()-1, route, 'a');
     f.retire();
   });
   ZuCheckRT(transitions, log_("resumed route lookup and last completion select one wake source"));
 
   // Drop provider readiness without stopping the multiplexer or delivering a CQ.
-  f.onTx([&] {
+  f.onTx([&f, &a, &b] {
     f.device->refuse = true;
     a->enqueue(f.tx, 't'); // timer
     a->enqueue(f.tx, 'u');
@@ -222,7 +226,7 @@ static void testUDPLeases()
     b->enqueue(f.tx, 'o'); // unrelated outstanding submission
   });
   f.fence(); // b may need a new route for the current epoch
-  f.onTx([&] {
+  f.onTx([&f, &b] {
     f.device->refuse = true;
     b->enqueue(f.tx, 'w'); // waits on o
     b->enqueue(f.tx, 'z');
@@ -231,7 +235,7 @@ static void testUDPLeases()
   bool down = !b->completed.timedwait(Zm::now(5)); // previous x
   down &= !b->completed.timedwait(Zm::now(5)); // previous o
   down &= !b->completed.timedwait(Zm::now(5)); // provider-down terminal wake
-  f.onTx([&] {
+  f.onTx([&f, &a, &b, &down] {
     down &= f.expire(a) && a->results.length() == 2 && a->results[1] == Zi::IOError &&
       b->results.length() == 3 && b->results[2] == Zi::IOError &&
       !a->txQueue.count_() && !b->txQueue.count_();
@@ -243,7 +247,7 @@ static void testUDPLeases()
   // Queue a counted completion wake then close the physical connection in the
   // same turn. A fresh endpoint can send independently of that queued resume.
   bool closed = true;
-  f.onTx([&] {
+  f.onTx([&f, &a, &b, &before] {
     f.device->refuse = false;
     b->enqueue(f.tx, 'o');
     f.device->refuse = true;
@@ -254,16 +258,17 @@ static void testUDPLeases()
   });
   closed &= !a->closed.timedwait(Zm::now(5));
   a = f.open(route, false);
-  f.onTx([&] { f.device->refuse = false; a->enqueue(f.tx, 'f', true); });
+  f.onTx([&f, &a] { f.device->refuse = false; a->enqueue(f.tx, 'f', true); });
   closed &= !a->closed.timedwait(Zm::now(5));
-  f.onTx([&] {
+  f.onTx([&f, &closed, &before, &a] {
     closed &= f.device->calls == before+1 && a->bytes.length() == 1 && a->bytes[0] == 'f';
     f.retire();
   });
-  ZuCheckRT(closed, log_("close cancels queued resume and rebind delivers the graceful final head"));
+  ZuCheckRT(closed,
+    log_("close cancels queued resume and rebind delivers the graceful final head"));
 
   bool invalid = true;
-  f.onTx([&] {
+  f.onTx([&f, &before, &b, &invalid] {
     before = f.device->calls;
     for (bool cursor : {false, true}) {
       auto buf = (cursor ? f.tx : f.app)->allocBuf(b.ptr());
@@ -271,7 +276,7 @@ static void testUDPLeases()
       auto start = buf->data();
       bool called = false;
       auto &io = b->txContext();
-      io.init(ZiTxFn{[&](ZiTxContext &io) {
+      io.init(ZiTxFn{[&called, &start, &cursor](ZiTxContext &io) {
         called = io.length < 0 && io.buf->data() == start && io.buf->cspan() == "abcde" &&
           io.offset == unsigned(cursor);
         io.complete();
@@ -290,8 +295,8 @@ static void testUDPLeases()
   ZmRef<ZiIOBuf> held;
   unsigned callbacks = 0;
   bool busy = true;
-  auto submit = [&](uint8_t tos) {
-    b->txContext().init(ZiTxFn{[&](ZiTxContext &io) {
+  auto submit = [&f, &b, &busy, &held, &callbacks](uint8_t tos) {
+    b->txContext().init(ZiTxFn{[&busy, &held, &callbacks](ZiTxContext &io) {
       busy &= io.buf == held && io.buf->cspan() == "q" && io.length == 1;
       ++callbacks;
       io.complete();
@@ -299,7 +304,7 @@ static void testUDPLeases()
     }}, held, b->info().remote, ZiTOS{tos});
     f.stack->send(b);
   };
-  f.onTx([&] {
+  f.onTx([&f, &b, &before, &held, &submit, &busy, &callbacks] {
     before = f.device->calls;
     held = f.tx->allocBuf(b.ptr());
     ZmAssert_(held && held->append("q"));
@@ -311,7 +316,7 @@ static void testUDPLeases()
       !memcmp(first.data(), wire, first.length());
     f.retire();
   });
-  f.onTx([&] {
+  f.onTx([&f, &busy, &callbacks, &before, &held] {
     busy &= callbacks == 2 && f.device->calls == before+2 &&
       f.wire(f.device->frames.length()-1, path(true), 'q');
     held = nullptr;
@@ -321,7 +326,7 @@ static void testUDPLeases()
   ZuCheckRT(busy, log_("prior device lease protects headers until completion"));
 
   // The receive owner's stop retirement must cancel an armed retry timer.
-  f.onTx([&] { f.device->refuse = true; b->enqueue(f.tx, 's'); });
+  f.onTx([&f, &b] { f.device->refuse = true; b->enqueue(f.tx, 's'); });
   bool stopped = f.mx.stop();
   ZuCheckRT(stopped && !b->txUp() && b->txContext().completed() && f.device->pool->balanced(),
     log_("multiplexer stop retires timer-backed endpoint"));
@@ -339,8 +344,8 @@ static void testUDPTimer()
   route.remote = ZiIP{"239.18.0.1"};
   ZmRef<UDPLeaseTest::Cxn> cxn;
   bool rejected = false;
-  ZmBlock<>{}([&](auto done) {
-    f.mx.rxRun([&, done = ZuMv(done)]() mutable {
+  ZmBlock<>{}([&f, &cxn, &rejected, &route](auto done) {
+    f.mx.rxRun([&f, &cxn, &rejected, &route, done = ZuMv(done)]() mutable {
       auto connect = [&cxn, &f](const ZiCxnInfo &info) {
 	cxn = new UDPLeaseTest::Cxn{&f.mx, info};
 	return cxn.ptr();
@@ -360,7 +365,7 @@ static void testUDPTimer()
     log_("multicast setup uses an explicit source and bypasses the route resolver"));
   if (!cxn) { f.mx.stop(); return; }
   bool ok = true;
-  f.onTx([&] {
+  f.onTx([&f, &cxn, &ok] {
     ZutcpTest::MxPlugin::udpRouteEpoch(*f.stack);
     f.device->refuse = true;
     cxn->enqueue(f.tx, 'm', true);
@@ -369,7 +374,7 @@ static void testUDPTimer()
   });
   ok &= !cxn->completed.timedwait(Zm::now(5)) && !cxn->closed.timedwait(Zm::now(5));
   f.fence();
-  f.onTx([&] {
+  f.onTx([&f, &ok, &route] {
     ok &= f.device->calls == 2 && f.device->frames.length() == 1 && f.loops == 1 &&
       f.wire(0, route, 'm');
     f.retire();

@@ -91,7 +91,8 @@ static void closeInstance(ZmRef<Zpkt::Nif> &instance)
 }
 
 static bool setup(
-  ZpktTest::Environment &env, ZmRef<Zpkt::Nif> &instance, ZiMultiplex &mx, const ZpktTest::Interface &params,
+  ZpktTest::Environment &env, ZmRef<Zpkt::Nif> &instance, ZiMultiplex &mx,
+  const ZpktTest::Interface &params,
   Zi::IOBufPool *ingress, const Zi::IOBufPoolList &tx,
   Zpkt::RecvFn rx, ZeException &error)
 {
@@ -235,7 +236,7 @@ static void testWake()
     });
     return count;
   };
-  auto sendFrame = [&] {
+  auto sendFrame = [&wire, &bytes, &address] {
     return wire >= 0 && sendto(wire, bytes, sizeof(bytes), 0,
       reinterpret_cast<sockaddr *>(&address), sizeof(address)) == sizeof(bytes);
   };
@@ -294,7 +295,7 @@ static void testWake()
       auto fill = ZuID{} << "xdp." << ZuBoxed(params.ifindex) << '.'
         << ZuBoxed(q) << ".fill";
       uint64_t count = 0;
-      instance->allQueues([&](Ztc::Queue *queue) {
+      instance->allQueues([&fill, &count](Ztc::Queue *queue) {
         Ztc::QueueTelemetry data;
         queue->telemetry(data);
         if (data.id == fill) count = data.inCount;

@@ -84,7 +84,7 @@ only test/application factory exercises; production Zutcp owns its internal pool
 and adapters, and makes no request to `ZiMultiplex::allocator`.
 
 For repair 3 use the Clang release build and phase order in
-[the repair plan](../../arc/zutcp/zutcp_repair3.md). Reuse compatible products with
+[the repair plan](../../arc/zutcp/000_userspace_tcp/zutcp_repair3.md). Reuse compatible products with
 one eight-slot make jobserver. After rebuilding the dependency libraries and
 unit binaries, run `make -C zutcp/test test`.
 

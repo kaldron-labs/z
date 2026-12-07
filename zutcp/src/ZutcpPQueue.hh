@@ -353,8 +353,9 @@ public:
 private:
   void promote() {
     m_index = new Indexed{0};
+    // Each promotion moves at most BuiltinRanges into pooled nodes.
     for (unsigned i = 0, n = m_ranges.length(); i < n; ++i)
-      m_index->add(new Indexed::Node{m_ranges[i]});
+      m_index->add(new Indexed::Node{m_ranges[i]}); // @z{suppress: allocation_in_loop}
     m_ranges.clear();
 #ifdef ZDEBUG
     ++m_promotions;

@@ -12,17 +12,18 @@
 #include <linux/netfilter/nf_tables.h>
 #include <linux/netfilter/nfnetlink.h>
 #include <linux/netlink.h>
-#include <stdio.h>
 #include <string.h>
 #include <unistd.h>
+
+#include <zof/ZuBox.hh>
+#include <zof/ZuID.hh>
 
 #include <zof/ZmAssert.hh>
 #include <zof/ZpktNif.hh>
 
 namespace Zpkt {
 
-namespace {
-struct Batch {
+struct NftBatch {
   alignas(nlmsghdr) uint8_t data[512]{};
   unsigned length = 0;
   nlmsghdr *msg = nullptr;
@@ -61,14 +62,15 @@ struct Batch {
   }
 };
 
-int install(int fd, unsigned ifindex, const char *device)
+static int install(int fd, unsigned ifindex, const char *device)
 {
   // Keep the existing AFP table identity so both plugins contend for the same netdev.
-  char table[32];
-  snprintf(table, sizeof(table), "zpkt_afp_%u", ifindex);
+  ZuID name;
+  name << "zpkt_afp_" << ZuBoxed(ifindex);
+  auto table = name.terminate();
   constexpr unsigned subsystem = NFNL_SUBSYS_NFTABLES << 8;
   constexpr unsigned create = NLM_F_CREATE | NLM_F_EXCL;
-  Batch batch;
+  NftBatch batch;
   batch.message(NFNL_MSG_BATCH_BEGIN, 0, 1, true);
   batch.message(subsystem | NFT_MSG_NEWTABLE, create, 2);
   batch.string(NFTA_TABLE_NAME, table);
@@ -111,7 +113,6 @@ int install(int fd, unsigned ifindex, const char *device)
   if (reply.header.nlmsg_seq != 3) return EPROTO;
   return if_nametoindex(device) == ifindex ? 0 : ENODEV;
 }
-} // namespace
 
 int nifClaimIngress(unsigned ifindex)
 {

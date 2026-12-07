@@ -336,7 +336,7 @@ the same cleanup path and returns its originating error through `error()`.
 
 Build the configured dependency source layers before zpkt's `src`, backend
 modules, and dependent targets. Run `make -C zpkt/test test` for
-unprivileged tests. Follow the [scoped rebuild](../zpkt_rebuild.md)
+unprivileged tests. Follow the [scoped rebuild](../arc/zpkt/007_packet_io/zpkt_rebuild.md)
 with one eight-job jobserver; do not traverse unrelated modules. See [integration tests](itest/README.md) for scoped privileged
 kernel tests and [utilities](util/README.md) for independent packet processes.
 AF_XDP frames fit in one UMEM chunk. Its veth fixtures exercise copy mode.
