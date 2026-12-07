@@ -7,8 +7,8 @@
 // Native OAuth flow from ztc/example/ztchub_client.cc.
 // Renew dashboard credentials in place; retain the refresh credential in Vault.
 
-#ifndef ZDashOAuth_HH
-#define ZDashOAuth_HH
+#ifndef zdash_oauth_HH
+#define zdash_oauth_HH
 
 #include <stdlib.h>
 
@@ -497,6 +497,9 @@ ZhttpHdrCatalogImpl(CallbackHeaders)
 
 struct CallbackBuilder_ : public ZmObject, public Zhttp::ResBuilder {
   using HdrCatalog = CallbackHeaders;
+
+  String responseBody;
+
   Zhttp::BodyPolicy::T bodyPolicy() const { return Zhttp::BodyPolicy::Fixed; }
   Zhttp::Method::T method() const { return Zhttp::Method::GET; }
   unsigned status() const { return 200; }
@@ -512,8 +515,6 @@ struct CallbackBuilder_ : public ZmObject, public Zhttp::ResBuilder {
       return Zhttp::WriteOutcome::End;
     });
   }
-
-  String responseBody;
 };
 using CallbackBuilderQ = Zhttp::ResponseQ<CallbackBuilder_,
   ZuStringT<"Ztc.Example.CallbackBuilder">>;
@@ -521,6 +522,9 @@ using CallbackBuilder = CallbackBuilderQ::Node;
 
 struct CallbackParser : public Zhttp::Parser {
   using HdrCatalog = Zhttp::DefltHdrCatalog;
+
+  CallbackApp	*app = nullptr;
+  String	query;
 
   void init(CallbackApp &app_) { app = &app_; }
   bool operation(Zhttp::Method::T method, Zhttp::Target &target) {
@@ -543,9 +547,6 @@ struct CallbackParser : public Zhttp::Parser {
   bool body(Rx &rx) { return Zhttp::bodyDrain(rx); }
   template <typename Link> void complete(Link *, bool);
   void reset() { app = nullptr; query.null(); }
-
-  CallbackApp *app = nullptr;
-  String	query;
 };
 
 class CallbackApp : public Zhttp::Server<CallbackApp, CallbackParser, CallbackBuilderQ,
@@ -610,7 +611,7 @@ inline bool CallbackApp::parseQuery(ZuCSpan query, Query &result)
   bool duplicate = false;
   static constexpr auto matcher = ZuMatcher<IDs>();
   bool valid = formEach(form,
-    [&](ZuCSpan name, ZuCSpan value) {
+    [&result, &seen, &duplicate](ZuCSpan name, ZuCSpan value) {
       int id = matcher.exact(name);
       if (id < 0) return;
       unsigned bit = 1U << id;
@@ -938,4 +939,4 @@ bool run(const Config &config, bool noBrowser, L &&useToken)
 
 } // ZDashOAuth
 
-#endif /* ZDashOAuth_HH */
+#endif /* zdash_oauth_HH */

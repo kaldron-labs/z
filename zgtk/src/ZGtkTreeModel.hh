@@ -219,8 +219,13 @@ private:
       nullptr
     };
 
+    // A mangled type name can start with a digit, which GType rejects.
+    constexpr char prefix[] = "ZGtk_";
+    ZuCSpan mangled{typeName()};
+    String name{sizeof(prefix) + mangled.length()};
+    name << prefix << mangled;
     GType gtype_ = g_type_register_static(
-	G_TYPE_OBJECT, typeName(), &gtype_info, (GTypeFlags)0);
+	G_TYPE_OBJECT, g_intern_string(name), &gtype_info, (GTypeFlags)0);
     g_type_add_interface_static(gtype_,
 	GTK_TYPE_TREE_MODEL, &tree_model_info);
     g_type_add_interface_static(gtype_,
@@ -768,16 +773,11 @@ namespace TreeHierarchy {
       return true;
     }
 
-    template <typename L, unsigned Depth_ = Depth,
-      typename = ZuIfT<((Depth_ > 0)) || (Depth_ == 0)>>
-    bool
-    descend(const gint *indices, unsigned n, L &&l) const {
-      if constexpr ((Depth_ > 0)) {
+    template <typename L, unsigned Depth_ = Depth>
+    bool descend(const gint *indices, unsigned n, L &&l) const {
+      if constexpr (Depth_ > 0)
 	if (!n) { l(impl()); return true; }
-	return descend_(indices, n, ZuFwd<L>(l));
-      } else {
-	return descend_(indices, n, ZuFwd<L>(l));
-      }
+      return descend_(indices, n, ZuFwd<L>(l));
     }
     template <typename L>
     bool descend_(const gint *indices, unsigned n, L &&l) const {
@@ -1048,10 +1048,10 @@ namespace TreeHierarchy {
       gint indices[Depth];
       ptr->template ascend<Impl>(indices);
       auto path = gtk_tree_path_new_from_indicesv(indices, Ptr::Depth);
-      auto parent = [&]() {
-	if constexpr (Ptr::Depth == 1) return impl()->root();
+      auto parent = [](Model *model, Ptr *ptr) {
+	if constexpr (Ptr::Depth == 1) return model->impl()->root();
 	else return ptr->template parent<Impl>();
-      }();
+      }(this, ptr);
       parent->del(ptr);
       // Emit only after storage and sibling paths reflect the deletion.
       gtk_tree_model_row_deleted(GTK_TREE_MODEL(this), path);

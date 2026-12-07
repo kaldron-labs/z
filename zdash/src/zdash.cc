@@ -23,11 +23,14 @@
 #include <zof/ZmRing.hh>
 #include <zof/ZmHeap.hh>
 
+#include <zof/ZtBuiltin.hh>
 #include <zof/ZtString.hh>
 #include <zof/ZtPlatform.hh>
 
 #include <zof/ZfCf.hh>
 #include <zof/ZfCLI.hh>
+
+#include <zof/ZePlatform.hh>
 
 #include <zof/ZiIOBuf.hh>
 #include <zof/ZiRxStream.hh>
@@ -115,10 +118,14 @@ ZmHashDerive(Subscriptions, Subscription,
     ZmHashLock<ZmNoLock, ZmHashHeapID<"ZDash.Sub">>>>));
 
 struct RoutedSource {
+  // A source subscribes at most once per telemetry group.
+  using Subs = ZtBuiltin<
+    ZtArray<uint64_t, ZtArrayHeapID<"ZDash.SourceSubs">>, Ztc::Group::N>;
+
   String	device;
   String	publisher;
   uint64_t	generation;
-  ZtArray<uint64_t, ZtArrayHeapID<"ZDash.SourceSubs">> subs;
+  Subs		subs;
   auto key() const { return ZuFwdTuple(device, publisher); }
 };
 static auto routeKey(const RoutedSource &source) { return source.key(); }
@@ -693,8 +700,9 @@ class Model : public ZGtk::TreeHierarchy::Model<Model, Iter, Depth> {
 public:
   // parent() - child->parent type map
 
-  template <typename T,
-    typename = ZuIfT<
+  template <
+    typename T,
+    ZuIfT<
       (ZuIsSame<T, App>{}) ||
       (ZuIsSame<T, HeapParent>{} || ZuIsSame<T, HashTblParent>{} || ZuIsSame<T,
 	ThreadParent>{} || ZuIsSame<T, MxParent>{} || ZuIsSame<T, QueueParent>{} ||
@@ -711,7 +719,7 @@ public:
       (ZuIsSame<T, Link>{}) ||
       (ZuIsSame<T, DBHostParent>{} || ZuIsSame<T, DBTableParent>{}) ||
       (ZuIsSame<T, DBHost>{}) ||
-      (ZuIsSame<T, DBTable>{})>>
+      (ZuIsSame<T, DBTable>{}), int> = 0>
   static auto *parent(void *ptr) {
     if constexpr (ZuIsSame<T, App>{}) {
       return static_cast<Root *>(ptr);
@@ -796,7 +804,7 @@ public:
   }
 
   template <typename Fn>
-  void fields(GtkTreeIter *iter, Fn fn) {
+  void fields(GtkTreeIter *iter, Fn fn /* @z{nr} */) {
     reinterpret_cast<Iter *>(iter)->cdispatch([&fn](auto, auto ptr) {
       using Row = ZuDecay<decltype(*ptr)>;
       if constexpr (ZuTypeIn<Row, RowTypes>{}) {
@@ -1544,7 +1552,9 @@ public:
 	cancel_(source);
 	return;
       }
-      auto sub = new Subscriptions::Node{Subscription{
+      // Each group cancels independently and owns its pooled hash node.
+      // Admission above bounds the retained nodes across all sources.
+      auto sub = new Subscriptions::Node{Subscription{ // @z{suppress: allocation_in_loop}
 	.deviceID = String{device}, .publisherID = ZuID{publisher},
 	.filter = m_detailFilter, .id = m_nextSub++,
 	.interval = m_sub.interval, .group = group, .generation = generation}};
@@ -1608,7 +1618,7 @@ public:
 
     if (!gtk_builder_add_from_file(builder, m_gladePath, &e)) {
       if (e) {
-	ZiLOG(Error, "zdash", e->message);
+	ZiLOG(Error, "zdash", ZeString{e->message});
 	g_error_free(e);
       }
       g_object_unref(G_OBJECT(builder));
@@ -1628,7 +1638,9 @@ public:
       g_signal_connect(G_OBJECT(provider), "parsing-error",
 	  ZGtk::callback([](
 	      GtkCssProvider *, GtkCssSection *,
-	      GError *e, gpointer) { ZiLOG(Error, "zdash", e->message); }), 0);
+	      GError *e, gpointer) {
+	    ZiLOG(Error, "zdash", ZeString{e->message});
+	  }), 0);
       gtk_css_provider_load_from_file(provider, file, nullptr);
       g_object_unref(G_OBJECT(file));
       m_styleContext = gtk_style_context_new();

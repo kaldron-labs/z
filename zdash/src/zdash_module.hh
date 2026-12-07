@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef ZDashModule_HH
-#define ZDashModule_HH
+#ifndef zdash_module_HH
+#define zdash_module_HH
 
 #include <stdint.h>
 #include <gtk/gtk.h>

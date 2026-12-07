@@ -1,8 +1,11 @@
 #include <zof/ZuArray.hh>
 
+#include <zof/ZmBlock.hh>
 #include <zof/ZmSemaphore.hh>
 #include <zof/ZmScheduler.hh>
 #include <zof/ZmTrap.hh>
+
+#include <zof/ZePlatform.hh>
 
 #include <zof/ZiLog.hh>
 
@@ -45,9 +48,10 @@ int main(int argc, char **argv)
 
   done.wait();
 
+  ZmBlock<>{}([&app](auto detached) {
+    app.run([&app, detached] { app.detach(detached); });
+  });
   s.stop();
-
-  app.detach([]{ });
 
   ZmTrap::sigintFn(nullptr);
 
@@ -55,7 +59,8 @@ int main(int argc, char **argv)
   return 0;
 }
 
-struct TreeModel : public ZGtk::TreeSortable<TreeModel, 1> {
+class TreeModel : public ZGtk::TreeSortable<TreeModel, 1> {
+public:
   struct Iter { gint index; };
 
   ZuAssert(sizeof(Iter) < sizeof(GtkTreeIter));
@@ -137,7 +142,6 @@ struct TreeModel : public ZGtk::TreeSortable<TreeModel, 1> {
   void ref_node(GtkTreeIter *) { }
   void unref_node(GtkTreeIter *) { }
 
-  bool m_order = GTK_SORT_ASCENDING;
   void sort(gint col, GtkSortType order) { // , const ZGtk::TreeSortFn &
     if (m_order == order) return;
     m_order = order;
@@ -150,6 +154,9 @@ struct TreeModel : public ZGtk::TreeSortable<TreeModel, 1> {
 	GTK_TREE_MODEL(this), path, nullptr, new_order.data());
     gtk_tree_path_free(path);
   }
+
+private:
+  bool m_order = GTK_SORT_ASCENDING;
 };
 
 void start()
@@ -163,9 +170,10 @@ void start()
 
   if (!gtk_builder_add_from_file(builder, "zgtkdemo.glade", &e)) {
     if (e) {
-      ZiLOG(Error, "zgtkdemo", e->message);
+      ZiLOG(Error, "zgtkdemo", ZeString{e->message});
       g_error_free(e);
     }
+    g_object_unref(builder);
     done.post();
     return;
   }
