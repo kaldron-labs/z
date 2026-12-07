@@ -224,7 +224,9 @@ struct VariableSign {
   enum { SignMsg = 1 };
   ZuBSpan value;
   template <typename S>
-  void signMsg(S &out, const TxBody *, TxContext, ZuCSpan) const { saveBinary<OptSig>(out, value); }
+  void signMsg(S &out, const TxBody *, TxContext, ZuCSpan) const {
+    saveBinary<OptSig>(out, value);
+  }
 };
 static void policies()
 {
@@ -353,12 +355,14 @@ static void managed()
   ZuCheck(replay->cspan() != original->cspan() && verify(frame(replay->cspan()).view));
   MessageHandler<Signed> decoded{frame(replay->cspan()).view};
   auto value = decoded.ctor();
-  ZuCheck(decoded.valid() && value.id == "abc" && value.possDup && value.sendingTime == engine.now &&
+  ZuCheck(decoded.valid() && value.id == "abc" && value.possDup &&
+    value.sendingTime == engine.now &&
     value.origSendingTime == engine.output[0].original);
   // A signing failure keeps the assigned body and sequence, without publication.
   engine.fail = true;
   ZuCheck(engine.select_(body) == TxSelect::Accepted); engine.drain();
-  ZuCheck(engine.output.length() == 2 && engine.failed_() && engine.error.code == ErrorCode::Output);
+  ZuCheck(engine.output.length() == 2 && engine.failed_() &&
+    engine.error.code == ErrorCode::Output);
   auto next = engine.next_();
   engine.fail = false; engine.resume_(); engine.drain();
   ZuCheck(engine.output.length() == 3 && engine.next_() == next &&

@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef ZfixTransportFixture_HH
-#define ZfixTransportFixture_HH
+#ifndef transport_fixture_HH
+#define transport_fixture_HH
 
 #ifdef ZFIX_TEST_AFXDP
 #include <iostream>
@@ -91,7 +91,8 @@ private:
   static bool resetDevice() {
     auto script = getenv("ZFIX_AFXDP_FIXTURE");
     if (!script || !*script) {
-      ZuTestUtil::log_("# AF_XDP fixture requires transport-fixture.sh in a private network namespace");
+      ZuTestUtil::log_(
+	"# AF_XDP fixture requires transport-fixture.sh in a private network namespace");
       return false;
     }
     char shell[] = "bash", reset[] = "--reset";
@@ -135,4 +136,4 @@ private:
 
 } // namespace ZfixTest
 
-#endif /* ZfixTransportFixture_HH */
+#endif /* transport_fixture_HH */

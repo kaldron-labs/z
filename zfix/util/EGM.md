@@ -10,7 +10,7 @@ Installed FIX initiator/acceptor load programs and shared deterministic workload
 - [load_run.hh](./load_run.hh), [load_run.cc](./load_run.cc): workload options, Run/Broker state, and JSON readiness/result reporting.
 - [load.hh](./load.hh), [load.cc](./load.cc), [load_fix.hh](./load_fix.hh): deterministic order/cancel/replace/report models, validation, exact bounded latency samples, and FIX dictionary/rendering.
 - [load_native.hh](./load_native.hh), [load_native.cc](./load_native.cc): native adapters, history association, reconnect/recovery/reset profiles, and checkpoints. [pair-test.py](./pair-test.py) exposes imported harness functions.
-- [Makefile.am](./Makefile.am) builds convenience libraries and installed zfix/zfixd.
+- [CMakeLists.txt](CMakeLists.txt) builds convenience libraries and installed zfix/zfixd.
 
 ## Invariants
 

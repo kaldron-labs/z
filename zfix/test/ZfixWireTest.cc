@@ -65,8 +65,8 @@ struct Harness : public WireTx<Harness> {
 
   ZmRef<ZiIOBuf> recordAlloc(unsigned head) {
     if (refuseAlloc) return {};
-    ZmRef<ZiIOBuf> buf = ZfixTest::Allocator<Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf,
-      64>>::get()->allocBuf();
+    ZmRef<ZiIOBuf> buf = ZfixTest::Allocator<
+      Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, 64>>::get()->allocBuf();
     buf->skip += head; return buf;
   }
 
@@ -772,7 +772,8 @@ static void preauthClose()
   ZuTestScope(preauthClose);
   for (bool rapid : {false, true}) {
     AdmitApp app;
-    ZmRef<AdmitLink> link = new AdmitLink{&app};
+    // Each reconnect cadence checks retirement of its own pooled link.
+    ZmRef<AdmitLink> link = new AdmitLink{&app}; // @z{suppress: allocation_in_loop}
     link->up(); app.drain();
     ZuCheck(link->logon() == 1); app.drain();
     ZuCheck(link->replies.length() == 1);
@@ -841,7 +842,9 @@ static void resetAssociation()
   ZuTestScope(resetAssociation);
   for (unsigned stage = 0; stage < 3; ++stage) {
     AdmitApp app;
-    ZmRef<AdmitLink> link = new AdmitLink{&app, LinkLimits{}, true};
+    // Reset and connection state start fresh for each event ordering.
+    ZmRef<AdmitLink> link =
+      new AdmitLink{&app, LinkLimits{}, true}; // @z{suppress: allocation_in_loop}
     link->up(); app.drain();
     ZuCheck(link->logon() == 1); app.drain();
     link->replies[0].fn(true); app.drain();
@@ -964,7 +967,9 @@ static void initialRefusal()
     LinkLimits limits;
     if (failure == 0) limits.postedAdminBytes = 0;
     if (failure == 1) ZuCheck(app.admin.limits_({0}));
-    ZmRef<AdmitLink> link = new AdmitLink{&app, limits, true};
+    // Each startup failure verifies independent link and queue retirement.
+    ZmRef<AdmitLink> link =
+      new AdmitLink{&app, limits, true}; // @z{suppress: allocation_in_loop}
     link->refuseLogon = failure == 2;
     link->up(); app.drain();
     ZuCheck(link->session_().connection_() == 1 && link->closes &&
@@ -1008,7 +1013,8 @@ static void overlapAdmission()
   for (bool closeOld : {false, true}) {
     for (bool oldFirst : {false, true}) {
       AdmitApp app;
-      ZmRef<AdmitLink> link = new AdmitLink{&app};
+      // Each admission ordering starts with a new physical link lifetime.
+      ZmRef<AdmitLink> link = new AdmitLink{&app}; // @z{suppress: allocation_in_loop}
       link->up(); app.drain();
       ZuCheck(link->logon() == 1); app.drain();
       ZuCheck(link->replies.length() == 1 && link->session_().admissionPending());

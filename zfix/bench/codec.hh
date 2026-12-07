@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef ZfixBenchCodec_HH
-#define ZfixBenchCodec_HH
+#ifndef codec_HH
+#define codec_HH
 
 #include <limits.h>
 #include <stdlib.h>
@@ -66,4 +66,4 @@ template <typename Engine> int codec(Engine &engine, int argc, char **argv) {
 }
 } // ZfixBench
 
-#endif /* ZfixBenchCodec_HH */
+#endif /* codec_HH */

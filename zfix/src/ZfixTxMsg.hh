@@ -50,7 +50,8 @@ template <int32_t Tag> auto sessionValue(const TxConfig &config, const TxContext
   else if constexpr (Tag == 1128) return config.appVersion.data() ? ZuCSpan{config.appVersion} :
     (config.mode == Transport::FIXT11 ? AppVersion::Wire::v2s(config.appVerID) : ZuCSpan{});
   else if constexpr (Tag == 34) return context.seqNo;
-  else if constexpr (Tag == 347) return config.encoding.length() ? ZuCSpan{config.encoding} : ZuCSpan{};
+  else if constexpr (Tag == 347)
+    return config.encoding.length() ? ZuCSpan{config.encoding} : ZuCSpan{};
   else if constexpr (Tag == 43) return context.possDup || context.replay;
   else if constexpr (Tag == 52) return context.sendingTime;
   else if constexpr (Tag == 122) return context.origSendingTime;
@@ -96,7 +97,8 @@ public:
   }
   template <typename F, typename O> decltype(auto) value(const O &o) {
     if constexpr (!Fmt::Component<F, Facet>{} && !Fmt::GroupField<F, Facet>{}) {
-      if constexpr (sessionTag(Fmt::tag<F>())) return sessionValue<Fmt::tag<F>()>(m_config, m_context);
+      if constexpr (sessionTag(Fmt::tag<F>()))
+	return sessionValue<Fmt::tag<F>()>(m_config, m_context);
       else return F::get(o);
     } else return F::get(o);
   }
@@ -275,7 +277,8 @@ private:
       error = {Fmt::ErrorCode::Unresolved, 35}; return {};
     } else {
       using Key = typename Entry::Discrim;
-      enum { Select = Key::Tag && !Fmt::reserved(Key::Tag) && !sessionTag(Key::Tag) ? Key::Tag : 0 };
+      enum { Select = Key::Tag && !Fmt::reserved(Key::Tag) &&
+	!sessionTag(Key::Tag) ? Key::Tag : 0 };
       if constexpr (Select) {
 	Fmt::Read input{bytes, limits, error};
 	input.selectTag = Select;
@@ -296,7 +299,8 @@ private:
     EncodeSink(ZuSpan<char> storage, Fmt::Limits limits, Grow grow, TxBody *body) :
       Sink{storage, limits, grow, body}, m_body{body} { }
     template <typename L> void rangeField(Fmt::FieldPos pos) {
-      using Leaves = typename Fmt::Schema<typename Entry::Object, typename Entry::Mapping>::Leaves;
+      using Leaves = typename Fmt::Schema<
+	typename Entry::Object, typename Entry::Mapping>::Leaves;
       enum { I = ZuTypeIndex<L, Leaves>{} };
       m_body->ranges()[I] = pos;
     }
@@ -456,7 +460,8 @@ Fmt::FrameOutput write(ZuSpan<char> storage, const TxConfig &config, TxContext c
     const Signer &signer = {}) {
   Fmt::FrameOutput result;
   auto error = visit(message, mode,
-    [storage, &config, context, limits, &signer, &result]<typename O, typename Facet>(const O &o) {
+    [storage, &config, context, limits, &signer, &result]
+    <typename O, typename Facet>(const O &o) {
       result = Zfix::writeFrame<MT<O, O::MsgType, Facet>>(
 	storage, config, context, o, limits, signer);
       return result.error;

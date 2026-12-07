@@ -224,13 +224,15 @@ static void writing()
     {bytes.data(), bytes.length()}, config, context, message, Transport::FIX44A);
   ZuCheck(!syncMissing && syncMissing.error.tag == 789);
   message.p<Session::Logon>().nextExpected = 17;
-  auto sync = Session::write({bytes.data(), bytes.length()}, config, context, message, Transport::FIX44A);
+  auto sync = Session::write(
+    {bytes.data(), bytes.length()}, config, context, message, Transport::FIX44A);
   ZuCheck(sync && frame(sync.data).view.content.find("789=17\1") >= 0);
   auto appMissing = Session::write(
     {bytes.data(), bytes.length()}, config, context, message, Transport::FIXT11);
   ZuCheck(!appMissing && appMissing.error.tag == 1137);
   message.p<Session::Logon>().defaultAppVerID = "9";
-  auto app = Session::write({bytes.data(), bytes.length()}, config, context, message, Transport::FIXT11);
+  auto app = Session::write(
+    {bytes.data(), bytes.length()}, config, context, message, Transport::FIXT11);
   ZuCheck(app && frame(app.data).view.content.find("1137=9\1") >= 0);
   Session::Reject reject;
   reject.refSeqNo = 7;

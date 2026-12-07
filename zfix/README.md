@@ -1,18 +1,18 @@
 # Zfix
 
-Zfix follows [the implementation plan](../zfix_plan.md)
-and [resolved decisions Q001–Q018](../zfix.md). The earlier Stage 1–9 results describe the pre-repair snapshot. The current
+Zfix follows [the implementation plan](../arc/zfix/000_session_repair/zfix_plan.md)
+and [resolved decisions Q001–Q018](../arc/zfix/000_session_repair/zfix.md). The earlier Stage 1–9 results describe the pre-repair snapshot. The current
 source implementation and consumer migration of the breaking repair in
-[zfix_repair.md](../zfix_repair.md) and persistent-link replacement in
-[zfix_repair2.md](../zfix_repair2.md) are complete. Current-build verification passes
+[zfix_repair.md](../arc/zfix/000_session_repair/zfix_repair.md) and persistent-link replacement in
+[zfix_repair2.md](../arc/zfix/000_session_repair/zfix_repair2.md) are complete. Current-build verification passes
 with the existing configuration and compatible dependencies for that recorded
 snapshot. The Binary/Header-free API and signing migration below is complete;
 its current [verification](test/README.md#header-free-binary-and-signing-verification-2026-11-01)
-and [measurements](bench/BINARY.md) use the requested clang release build. See
-[STATUS.md](STATUS.md) for checks, repaired failures and verification scope
-and [CONTRACTS.md](CONTRACTS.md) for current source contracts.
-The [state audit](STATE_AUDIT.md) records member ownership, retained-state
-rationale and historical link footprints. The [enum audit](ENUM_AUDIT.md)
+and [measurements](bench/results/2026-11-01-binary.tar.xz) use the requested clang release build. See
+[STATUS.md](../arc/zfix/000_session_repair/status.md) for checks, repaired failures and verification scope
+and [CONTRACTS.md](../arc/zfix/000_session_repair/contracts.md) for current source contracts.
+The [state audit](../arc/zfix/000_session_repair/state_audit.md) records member ownership, retained-state
+rationale and historical link footprints. The [enum audit](../arc/zfix/000_session_repair/enum_audit.md)
 records closed configuration domains and intentionally raw wire strings.
 
 `libZfixFmt` contains standalone conversion and scanner code and depends only
@@ -42,7 +42,7 @@ The source directories have separate README files describing their roles.
 Installed headers use `<zof/Zfix*.hh>`. `Zfix::Fmt` does not include session or
 network headers. ADL `Zfix_Fmt(T *)` selects object/array/union/string handling;
 `Zfix_Config(Facet *)` selects facet configuration and `Zfix_StringFmt(T *)`
-supplies checked custom scalar handling. Managed and raw endpoint hubs/links are described in [ENDPOINTS.md](ENDPOINTS.md). The shared `RxFramer` adapter extracts
+supplies checked custom scalar handling. Managed and raw endpoint hubs/links are described in [ENDPOINTS.md](../arc/zfix/000_session_repair/endpoints.md). The shared `RxFramer` adapter extracts
 one complete pooled frame from a TCP/TLS `ZiRxStream`. Retain that frame across
 application admission pauses and resume extraction after consumption; reset the
 adapter together with its physical stream on disconnect. Actual TCP/TLS loopback
@@ -111,7 +111,7 @@ metadata rejects modeled group selectors at compile time.
 
 Standalone dispatch is caller-owned. Managed endpoints bind the same catalog to
 `fixReceiveRx` and provide a copyable `RequestContext` retaining pooled backing
-for escaped spans. See [ENDPOINTS.md](ENDPOINTS.md) for context and object
+for escaped spans. See [ENDPOINTS.md](../arc/zfix/000_session_repair/endpoints.md) for context and object
 lifetimes, typed send/selector and reply-policy contracts. The
 [application examples](example/README.md) demonstrate explicit correlation,
 multi-response completion, sequence-keyed rejection and replay policy.
@@ -824,7 +824,7 @@ addresses, variable extents, sink growth, archive conflicts, replay, failure
 before publication, and Tx ownership of asynchronous raw submissions. Its
 verification function is application policy, separate from successful parsing.
 The Binary, Header-free API and signing acceptance matrix is specified in
-[zfix_binary.md](../zfix_binary.md). The clang release source and installed unit
+[zfix_binary.md](../arc/zfix/005_binary_fields/zfix_binary.md). The clang release source and installed unit
 gates each pass 391 tests, with TCP/TLS, independent interop and final Valgrind
 checks also passing. See [verification](test/README.md#header-free-binary-and-signing-verification-2026-11-01)
-and [benchmark results](bench/BINARY.md), including retained-buffer growth costs.
+and [benchmark results](bench/results/2026-11-01-binary.tar.xz), including retained-buffer growth costs.

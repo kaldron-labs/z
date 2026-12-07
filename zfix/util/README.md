@@ -2,7 +2,7 @@
 
 The current managed replacement repair is built and verified under the existing
 configuration: native18, canonical76 and lifecycle24 process cases pass; see
-[STATUS.md](../STATUS.md) for exact scope and retained evidence. Measurement
+[STATUS.md](../../arc/zfix/000_session_repair/status.md) for exact scope and retained evidence. Measurement
 archives describe their earlier implementation snapshot and were not rerun.
 
 `zfix` and `zfixd` are separate native initiator/acceptor processes using the
@@ -212,5 +212,5 @@ old-order PossDup/body hashes/original timestamps, ordinary gap fills, cached
 server results and ignored old client reports while completing exactly eight
 distinct business orders. Evidence: `/tmp/zfix-pq-repair/lifecycle-four-pair-recovery2.tap`
 and `/tmp/zfix-lifecycle-uq27nrth/`. Current compiler, memory, measurement and installed-consumer evidence is
-recorded in [STATUS.md](../STATUS.md); post-measurement test-role changes have
+recorded in [STATUS.md](../../arc/zfix/000_session_repair/status.md); post-measurement test-role changes have
 separate affected-check evidence.

@@ -199,7 +199,8 @@ public:
       Text sender; sender << o.sender << '-' << i + 1;
       FIX::SessionID id{"FIX.4.4", Client ? str(sender) : str(o.target),
 	Client ? str(o.target) : str(sender)};
-      m_slots.push(new Item{o, i, id});
+      // Each configured session owns a stable slot for the full peer run.
+      m_slots.push(new Item{o, i, id}); // @z{suppress: allocation_in_loop}
     }
     for (unsigned i = 0; i < o.sessions; ++i) {
       const auto &frozen = m_slots[i]->id.toStringFrozen();

@@ -6,7 +6,7 @@ build-tree path, supplies `zfixio` as the Linux configuration key, and transfers
 the initialized Nif to TCP together with a borrowed Env pointer.
 
 Recorded managed repair verification passed the codec/load/SDK checks and
-all 258 process cases; see [STATUS.md](../STATUS.md) for its captured source and scope.
+all 258 process cases; see [STATUS.md](../../arc/zfix/000_session_repair/status.md) for its captured source and scope.
 Earlier recorded passing counts below belong to their recorded snapshots.
 Native resend always requests application-owned content. The version-4 native
 fixture format saves epoch and directional progress for direct restoration into
@@ -156,7 +156,7 @@ passes 104; the historical duplicate-attachment run covered eight cases;
 checkpoint restart/replay/reset passes 24; and the previous Native
 synchronization-probe timeout passed six. Each includes
 TCP and verified TLS. Stage 9 measurements have separate acceptance gates. See
-[status](../STATUS.md) and [the plan](../../zfix_plan.md).
+[status](../../arc/zfix/000_session_repair/status.md) and [the plan](../../arc/zfix/000_session_repair/zfix_plan.md).
 
 Run the canonical and directional fault profiles with retained evidence:
 
@@ -344,7 +344,7 @@ separate deadline. Deadline expiry alone cannot pass the fixture.
 Neither initiator may withhold all ordinary business admission pending that
 liveness echo. The current source requires nonzero admitted work, zero completed
 work in the silenced direction, and the matching dropped echo plus Native's own
-timeout diagnostic. See [STATUS.md](../STATUS.md) for current repair execution evidence.
+timeout diagnostic. See [STATUS.md](../../arc/zfix/000_session_repair/status.md) for current repair execution evidence.
 The relay must establish exactly one upstream connection and close every accepted
 attempt. QuickFIX's one-second reconnect policy can make an extra attempt after
 Native stops listening. Such attempts must be refused and occur after all
@@ -423,7 +423,7 @@ The independent peer still uses QuickFIX for networking, framing and sessions.
 
 The native producer/consumer can be instrumented with ASan and the independent
 validator can run through `libtool exec valgrind`; see the acceptance evidence in
-[STATUS.md](../STATUS.md). The native frame producer/consumer is the explicit `interop/nativecodec`
+[STATUS.md](../../arc/zfix/000_session_repair/status.md). The native frame producer/consumer is the explicit `interop/nativecodec`
 fixture. Isolated workload unit tests and their installed-consumer entry points
 are documented in [test](../test/README.md); native network suites belong to
 [itest](../itest/README.md).
@@ -432,4 +432,4 @@ This codec check covers independent message conversion. The process gates above
 cover live peer pairings, order progression, transport faults, duplicate
 attachment, checkpoint restart/reset and liveness-probe timeout.
 Benchmark measurements and configured toolchain/memory gates remain separately
-reported in [STATUS.md](../STATUS.md).
+reported in [STATUS.md](../../arc/zfix/000_session_repair/status.md).

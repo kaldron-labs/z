@@ -247,8 +247,9 @@ public:
 
   Sink &operator <<(char c) { put({&c, 1}); return *this; }
 
-  template <typename T, typename = ZuIfT<ZuPrint<T>::OK ||
-    ZuTraits<T>::IsReal || ZuTraits<T>::IsArray || ZuTraits<T>::IsString>>
+  template <typename T,
+    ZuIfT<ZuPrint<T>::OK ||
+      ZuTraits<T>::IsReal || ZuTraits<T>::IsArray || ZuTraits<T>::IsString, int> = 0>
   Sink &operator <<(const T &value) {
     if (failed()) return *this;
     using P = ZuPrint<T>;
@@ -561,7 +562,8 @@ struct Schema_ {
       if constexpr (GroupField<F, Facet>{}) {
 	if (hasSignature<GroupElem<typename F::T>, Facet>()) ok = false;
 	if constexpr (Format<typename F::T, Facet>::ElemCode != ZfFieldTC::UDT) ok = false;
-	else if constexpr (Format<GroupElem<typename F::T>, Facet>::Kind != Kind::Object) ok = false;
+	else if constexpr (Format<GroupElem<typename F::T>, Facet>::Kind != Kind::Object)
+	  ok = false;
       }
       if constexpr (ZfFieldTC::IsVec<F::Type::Code>{})
 	if (!ZuTypeIn<ZuFieldProp::FIX::Multiple, typename F::Props>{}) ok = false;
@@ -705,7 +707,8 @@ template <typename Fields_> struct InspectFields {
 template <typename O, typename Facet = ZuFacet::FIX>
 Error inspect(ZuCSpan input, int32_t tag, FieldPos &out,
     Limits limits = {}, unsigned offset = 0) {
-  return InspectFields<typename WireFields<O, Facet>::T>::inspect(input, tag, out, limits, offset);
+  return InspectFields<typename WireFields<O, Facet>::T>::inspect(
+    input, tag, out, limits, offset);
 }
 
 template <typename O, typename Facet>

@@ -149,7 +149,8 @@ static void retained()
   MessageHandler<Order> restored{frame(ZuCSpan{replay->cspan()}).view};
   auto got = restored.ctor();
   ZuCheck(restored.valid() && got.id == "abc" && got.data == ZuCSpan{"ABCD"});
-  ZuCheck(metadata(frame(replay->cspan()).view).seqNo == 7 && metadata(frame(replay->cspan()).view).possDup &&
+  ZuCheck(metadata(frame(replay->cspan()).view).seqNo == 7 &&
+    metadata(frame(replay->cspan()).view).possDup &&
     metadata(frame(replay->cspan()).view).origSendingTime == h.origSendingTime &&
     metadata(frame(replay->cspan()).view).sendingTime == h.sendingTime);
 }

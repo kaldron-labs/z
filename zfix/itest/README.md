@@ -2,7 +2,7 @@
 
 Current repair verification passes 13 TAP programs/261 scopes (TCP127, TLS132,
 demo2), including 42 demo scenario results;
-see [STATUS.md](../STATUS.md) for evidence and verification scope. Earlier counts below
+see [STATUS.md](../../arc/zfix/000_session_repair/status.md) for evidence and verification scope. Earlier counts below
 belong to their recorded snapshots. Current fixtures use
 `fixRetrieveTx(TxContext, acknowledged, ticket)` for every resend and retain any
 desired records in application stores at publication. Archive notifications carry
@@ -135,7 +135,7 @@ Each test waits for managed stop before finalizing hubs or the multiplex.
 
 The Stage 6 Linux gate covers administrative admission, partial-write faults,
 multiple listeners/sessions, failover, overload, pending work and diagnostics.
-Historical coverage is recorded below and in [status](../STATUS.md).
+Historical coverage is recorded below and in [status](../../arc/zfix/000_session_repair/status.md).
 
 `make -C zfix/itest asan-test` instruments the fixture and adapter code and runs
 both transports with ASan/LSan. Configured dependency DSOs remain uninstrumented.

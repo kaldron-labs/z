@@ -127,7 +127,8 @@ struct TestState {
   ZmAtomic<unsigned>	signedClient{0}, signedServer{0}, verifiedData{0}, verifiedAdmin{0};
   ZmSemaphore		contextReady;
   unsigned		workCase = 0; // immutable before workers start
-  ZmSemaphore		workReady, workStop, workClientStopped, workSent, workStarted, workDrained;
+  ZmSemaphore		workReady, workStop, workClientStopped;
+  ZmSemaphore		workSent, workStarted, workDrained;
   ZmFn<void()>		workRelease, workDrain;
   ZmFn<bool()>		workIsDrained;
   bool			reverse = false; // immutable before workers start
@@ -560,7 +561,8 @@ template <typename Impl> struct Peer {
     else state()->fail();
     if (state()->signing) {
       Fmt::FieldPos pos;
-      if (o.data != ZuBSpan{SignedPayload} || !verifySignature<Order>(context.frame(), o.signature) ||
+      if (o.data != ZuBSpan{SignedPayload} ||
+	  !verifySignature<Order>(context.frame(), o.signature) ||
 	  Fmt::inspect<Order>(context.frame().content, 96, pos) || pos.offset == UINT_MAX ||
 	  o.data.data() != reinterpret_cast<const uint8_t *>(context.frame().content.data() +
 	    pos.offset)) state()->fail();
@@ -772,7 +774,9 @@ struct SrvHub : public Zfix::Server<SrvHub, Dictionary, Network> {
   ZiConnection *accepted(const ZiCxnInfo &);
 
   ZiIP localIP() const { return ZiIP{ZfixTest::ServerIP}; }
-  unsigned localPort() const { return state->listenPort ? state->listenPort : ZfixTest::ServerPort; }
+  unsigned localPort() const {
+    return state->listenPort ? state->listenPort : ZfixTest::ServerPort;
+  }
   unsigned nAccepts() const { return 1; }
 
   void listening(const ZiListenInfo &i) { state->port = i.port; state->listening.post(); }
@@ -2943,8 +2947,10 @@ int main(int argc, char **argv) {
   ZuTestMain();
   ZuTestCall(gapTimerDrain);
   ZuTestCall(loopback, Transport::FIX4, false, 0, Scenario::Normal, false, true, false, 0, true);
-  ZuTestCall(loopback, Transport::FIX44A, false, 0, Scenario::Normal, false, true, false, 0, true);
-  ZuTestCall(loopback, Transport::FIXT11, false, 0, Scenario::Normal, false, true, false, 0, true);
+  ZuTestCall(loopback, Transport::FIX44A, false, 0,
+    Scenario::Normal, false, true, false, 0, true);
+  ZuTestCall(loopback, Transport::FIXT11, false, 0,
+    Scenario::Normal, false, true, false, 0, true);
   ZuTestCall(loopback, Transport::FIX4, false, 0, Scenario::Normal, false, false, false, 1);
   ZuTestCall(loopback, Transport::FIX44A, false, 0, Scenario::Normal, false, false, false, 1);
   ZuTestCall(loopback, Transport::FIXT11, false, 0, Scenario::Normal, false, false, false, 1);

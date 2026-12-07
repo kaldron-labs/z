@@ -9,7 +9,7 @@ A one-order client/server demonstration with typed FIX.4.4 dispatch, two executi
 - [zfix.hh](./zfix.hh): message D order with parties, two type-8 responses selected by tag 150, and custom U1 tick.
 - [zfix.cc](./zfix.cc): client defaults to TCP localhost:16404, quantity 10, price 123.45 and ten-second timeout; optional TLS requires CA.
 - [zfixd.cc](./zfixd.cc): server defaults to TCP 127.0.0.1:16404 and thirty-second timeout; optional TLS requires certificate/key, and port zero allows ephemeral binding.
-- [Makefile.am](./Makefile.am) builds non-installed zfix/zfixd.
+- [zfix.cc](./zfix.cc) and [zfixd.cc](./zfixd.cc) contain the standalone examples.
 
 ## Invariants
 

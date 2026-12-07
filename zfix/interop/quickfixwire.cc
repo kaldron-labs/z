@@ -78,12 +78,13 @@ template <typename MT> static void order(MT &m, const Order &o) {
   put(m, 40, o.type); put(m, 44, o.price); put(m, 453, o.parties.length());
   for (const auto &p : o.parties) {
     using Party = Group<typename MT::NoPartyIDs>;
-    ZuPtr<Party> party{new Party};
+    // QuickFIX takes ownership of each distinct pooled group.
+    ZuPtr<Party> party{new Party}; // @z{suppress: allocation_in_loop}
     put(*party, 448, p.id); put(*party, 447, p.source); put(*party, 452, p.role);
     put(*party, 802, p.subs.length());
     for (const auto &s : p.subs) {
       using Sub = Group<typename MT::NoPartyIDs::NoPartySubIDs>;
-      ZuPtr<Sub> sub{new Sub};
+      ZuPtr<Sub> sub{new Sub}; // @z{suppress: allocation_in_loop}
       put(*sub, 523, s.id); put(*sub, 803, s.type);
       // Counts are already encoded; disabling setCount leaves only SDK vector
       // insertion before ownership transfers, with its strong throw guarantee.

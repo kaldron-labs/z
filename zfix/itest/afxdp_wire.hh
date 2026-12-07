@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef ZfixAFXDPWire_HH
-#define ZfixAFXDPWire_HH
+#ifndef afxdp_wire_HH
+#define afxdp_wire_HH
 
 #include <zof/ZmHeap.hh>
 #include <zof/ZiIOBuf.hh>
@@ -17,11 +17,12 @@ namespace ZfixTest {
   // whole FIX frames and counts their final record completion as usual.
   template <typename Link> Zfix::WireGeometry packetGeometry(Link *link) {
     auto allocator = link->txAllocator();
-    uint64_t backing = uint64_t(allocator->capacity()) + allocator->headRoom + allocator->tailRoom;
+    uint64_t backing = uint64_t(allocator->capacity()) +
+      allocator->headRoom + allocator->tailRoom;
     using Buf = typename Link::TxBufAlloc::Buf;
     return {.size = link->txBufSize_(), .head = allocator->headRoom, .tail = allocator->tailRoom,
       .memory = backing + ZmHeapAllocSize<sizeof(Zi::IOBufStub<Buf>)>{}};
   }
 }
 
-#endif /* ZfixAFXDPWire_HH */
+#endif /* afxdp_wire_HH */

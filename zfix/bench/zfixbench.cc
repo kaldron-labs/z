@@ -244,6 +244,7 @@ struct OfferSchedule {
 struct OfferTime { uint64_t admitted = 0, completed = 0; };
 using OfferTimes = ZtArray<OfferTime, ZtArrayHeapID<"Zfix.Bench.Offers">>;
 
+// The application FIFO needs its own links for shared, immutable core bodies.
 using Queue = ZmList<Zfix::TxBody::Ref, ZmListHeapID<"Zfix.Bench.Queue">>;
 
 struct Config {
@@ -1402,7 +1403,8 @@ static void initDpdkEnv(const Config &c, Zpkt::Env *env, PacketEndpoint &packet)
   ZfCf::handler<Zpkt::Dpdk::PluginCf>(root).update(config);
   auto entry = config.interfaces->find(c.interfaceName);
   if (!entry)
-    throw ZeEXCEPT(Error, "zfixbench", "BENCH_DPDK_CONFIG has no entry for the selected interface");
+    throw ZeEXCEPT(Error, "zfixbench",
+      "BENCH_DPDK_CONFIG has no entry for the selected interface");
   packet.module = ZuMv(load.module);
   env->init(root);
   if (int rc = rte_eth_dev_get_port_by_name(entry->val().port, &packet.port))
@@ -1430,7 +1432,8 @@ static void initPacketEnv(const Config &c, Zpkt::Env *env, PacketEndpoint &packe
 }
 
 static bool initEndpoint(
-  const Config &c, ZiMultiplex &mx, Zpkt::Env *env, PacketEndpoint &packet, bool sharedEnv = false)
+  const Config &c, ZiMultiplex &mx, Zpkt::Env *env, PacketEndpoint &packet,
+  bool sharedEnv = false)
 {
   bool afxdp = c.afxdp();
   enum { SenderSid = 3 };
@@ -1486,7 +1489,8 @@ static bool initEndpoint(
     if (opened.is<ZeException>()) throw ZuMv(opened).p<ZeException>();
     nif = opened.p<Zpkt::Nif *>();
     if (!packet.routeIfindex) packet.routeIfindex = nif->ifindex();
-    Zutcp::MxPlugin::Params settings{.packetCount = c.reserve, .routingIfindex = packet.routeIfindex,
+    Zutcp::MxPlugin::Params settings{
+      .packetCount = c.reserve, .routingIfindex = packet.routeIfindex,
       .maxData = c.tcpWindow,
       .ackHoldTimeout = ZuTime{0, int64_t(c.ackHoldUS) * 1000},
       .congestionControl = c.congestionControl, .txBatch = c.txBatch};
@@ -1693,8 +1697,9 @@ static bool run(const Config &c, State &state, ZiMultiplex &mx, const PacketEndp
       }
     }
 #endif
+    // Each configured connection owns a pooled link for the duration of the run.
     for (unsigned i = 0; i < c.connections; ++i)
-      links[i] = new ClientHub::Link{&hub, i};
+      links[i] = new ClientHub::Link{&hub, i}; // @z{suppress: allocation_in_loop}
     if (c.telemetryDir) state.trafficStart();
     for (auto &link : links) link->connect(c.addressText, Port);
     ok = !c.telemetryDir || telemetryBarrier(state, mx);
@@ -2082,7 +2087,8 @@ int main(int argc, char **argv) {
     server.samples = nullptr;
     if (c.telemetryDir) {
       std::cerr << "DPDK ring pairs record combined process CPU usage\n";
-    } else if (clientNetns && serverNetns && clientOutput && serverOutput && serverRx && serverTx) {
+    } else if (clientNetns && serverNetns && clientOutput && serverOutput &&
+	serverRx && serverTx) {
       server.appRxCPU = server.rxCPU = unsigned(ZuBox<unsigned>{serverRx});
       server.appTxCPU = server.txCPU = unsigned(ZuBox<unsigned>{serverTx});
       ok = runRingPair(c, server, clientNetns, serverNetns, clientOutput, serverOutput);

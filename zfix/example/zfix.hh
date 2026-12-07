@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef zfix_example_HH
-#define zfix_example_HH
+#ifndef zfix_HH
+#define zfix_HH
 
 #include <zof/ZuDateTime.hh>
 #include <zof/ZuDecimal.hh>
@@ -126,4 +126,4 @@ using Tick = Zfix::MT<Event, "U1">; // application-defined unsolicited event
 using MTList = Zfix::MTList<NewOrder, Ack, Fill, Tick>;
 } // Example
 
-#endif /* zfix_example_HH */
+#endif /* zfix_HH */

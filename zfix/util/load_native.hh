@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef ZfixLoadNative_HH
-#define ZfixLoadNative_HH
+#ifndef load_native_HH
+#define load_native_HH
 
 #include <zof/ZuPtr.hh>
 #include <zof/ZuTuple.hh>
@@ -635,4 +635,4 @@ template <typename Net> ZiConnection *NativeHub<Net, false>::accepted(const ZiCx
 int native(bool server, int argc, char **argv);
 } // ZfixLoad
 
-#endif /* ZfixLoadNative_HH */
+#endif /* load_native_HH */

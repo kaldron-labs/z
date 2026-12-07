@@ -127,10 +127,6 @@ struct TxSide : LinkTx<TxSide> {
   bool			queueBehind = false;
   AppQueue		appQueue;
   uint64_t		appBytes = 0;
-  bool enqueueTx(TxBody::Ref);
-  TxBody::Ref dequeueTx();
-  void selectedTx(TxBody::Ref, TxContext, unsigned);
-  void rejectedTx(Zfix::PeerReject);
   Endpoint		*endpoint;
   TxBody::Ref		pendingBody;
   TxContext		pendingContext;
@@ -147,10 +143,16 @@ struct TxSide : LinkTx<TxSide> {
   uint64_t		writeTicket = 0;
   bool			holdNext = false;
   bool			holdCompletion = false;
-  bool write_(TxContext, unsigned, bool, uint64_t);
+
   ZuTime		idleAt;
   uint64_t		idleConnection = 0;
   uint64_t		idleTicket = 0;
+
+  bool enqueueTx(TxBody::Ref);
+  TxBody::Ref dequeueTx();
+  void selectedTx(TxBody::Ref, TxContext, unsigned);
+  void rejectedTx(Zfix::PeerReject);
+  bool write_(TxContext, unsigned, bool, uint64_t);
   TxSide(Endpoint *, SessionConfig);
   void txSchedule(unsigned, uint64_t);
   unsigned associateTx(TxBody::Ref, TxContext, uint64_t);
@@ -226,9 +228,6 @@ struct Endpoint {
   bool				deferLoad = false;
   unsigned			refused = 0;
   Work				deferred;
-  void map_(TxBody::Ref, TxContext);
-  void release_(TxContext);
-  void reject_(Zfix::PeerReject);
   bool				dropNextOrder = false;
   uint64_t			dropped = 0;
   unsigned			completions = 0;
@@ -238,6 +237,10 @@ struct Endpoint {
   ZmRef<ZiIOBuf>		blockedFrame;
   TxContext			blockedContext;
   uint64_t			submission = 1000;
+
+  void map_(TxBody::Ref, TxContext);
+  void release_(TxContext);
+  void reject_(Zfix::PeerReject);
 
   // application IDs are independent of wire sequences
 
@@ -609,7 +612,8 @@ void Loop::drain(unsigned limit)
       case WorkKind::Input: {
 	auto parsed = frame(ZuCSpan{w.frame->cspan()});
 	ZmAssert(parsed.state == FrameState::Complete);
-	ZmRef<RxQueue::Node> msg = new RxQueue::Node;
+	// Each simulated receive transfers its frame into a distinct pooled node.
+	ZmRef<RxQueue::Node> msg = new RxQueue::Node; // @z{suppress: allocation_in_loop}
 	msg->data().buffer = ZuMv(w.frame); msg->data().frame = parsed.view;
 	auto connection = w.context.connection ? w.context.connection :
 	  ep->rx.session_().connection_();
@@ -1047,7 +1051,8 @@ static void reconnectReset()
       const auto &wire = loop.wire[i];
       if (wire.body->msgType() != "A") continue;
       Session::Logon logon;
-      ZuCheck(!loadArchive(logon, wire.body->body()) && logon.resetSeqNum && wire.context.seqNo == 1 &&
+      ZuCheck(!loadArchive(logon, wire.body->body()) && logon.resetSeqNum &&
+	wire.context.seqNo == 1 &&
 	wire.context.epoch == 2 && wire.context.connection == 2);
       ++count;
     }

@@ -10,7 +10,7 @@ Codec/dispatch/body microbenchmarks, paired native/QuickFIX workload orchestrati
 - [dispatchcodec.cc](./dispatchcodec.cc), [binarycodec.cc](./binarycodec.cc), and [txbodycodec.cc](./txbodycodec.cc): selected dispatch modes, binary/text body phases, and dense/sparse immutable-body encoding.
 - [load.py](./load.py): peer pairings, TCP/TLS, scalar/group/text/fragmentation/replay/overload profiles, repetitions, workload/retention settings, local or remote client operation.
 - [results.py](./results.py): retained-case comparison and host-specific latency budgets. [heaptrace.cc](./heaptrace.cc) and [audittrace.cc](./audittrace.cc): optional diagnostic shared libraries.
-- [Makefile.am](./Makefile.am) builds non-installed benchmarks; QuickFIX is conditional. Its codec-bench target runs native and optional QuickFIX; test is empty.
+- [CMakeLists.txt](CMakeLists.txt) defines the native codec and packet benchmarks.
 
 ## Invariants
 

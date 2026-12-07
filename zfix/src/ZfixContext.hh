@@ -58,7 +58,10 @@ public:
   ZuCSpan sender() const { ZmAssert(m_message); return m_message->data().sender; }
   ZuCSpan target() const { ZmAssert(m_message); return m_message->data().target; }
   ZuDateTime sendingTime() const { ZmAssert(m_message); return m_message->data().sendingTime; }
-  ZuDateTime origSendingTime() const { ZmAssert(m_message); return m_message->data().origSendingTime; }
+  ZuDateTime origSendingTime() const {
+    ZmAssert(m_message);
+    return m_message->data().origSendingTime;
+  }
   const Fmt::FrameView &frame() const { ZmAssert(m_message); return m_message->data().frame; }
 
   uint64_t memory() const {

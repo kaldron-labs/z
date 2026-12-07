@@ -123,7 +123,8 @@ static bool checkPacket(const ZiIOBuf &buffer, unsigned expected, Payload &objec
   return object.signature == ZuBSpan{digest};
 }
 struct TestState {
-  ZmSemaphore		listening, done, drained, ready, blocked, held, release, peerReset, submitted;
+  ZmSemaphore		listening, done, drained, ready, blocked;
+  ZmSemaphore		held, release, peerReset, submitted;
   ZmAtomic<unsigned>	errors{0}, received{0}, closed{0}, completed{0}, failed{0};
   ZmAtomic<unsigned>	watch{0}, shortWrites{0}, wouldBlock{0};
   ZmAtomic<unsigned>	holds{0}, socketErrors{0};
@@ -280,6 +281,9 @@ struct Client : public Net::Client<Client> {
   Zi::IOBufAllocator *rxBufAllocator = nullptr;
   Zi::IOBufAllocator *txBufAllocator = nullptr;
 
+  struct Link;
+  TestState	*state;
+
   template <typename Params>
   bool init(Params params) {
     if (!params.rxAllocator()) {
@@ -292,8 +296,6 @@ struct Client : public Net::Client<Client> {
     }
     return Net::Client<Client>::init(ZuMv(params));
   }
-  struct Link;
-  TestState	*state;
 
   explicit Client(TestState *s) : state{s} { }
 
@@ -358,6 +360,11 @@ struct Server : public Net::Server<Server> {
   Zi::IOBufAllocator *rxBufAllocator = nullptr;
   Zi::IOBufAllocator *txBufAllocator = nullptr;
 
+  struct Link;
+  using Links = ZtArray<ZmRef<Link>, ZtArrayHeapID<"Zfix.TransportTest.SrvLinks">>;
+  TestState	*state;
+  Links		links;
+
   template <typename Params>
   bool init(Params params) {
     if (!params.rxAllocator()) {
@@ -370,10 +377,6 @@ struct Server : public Net::Server<Server> {
     }
     return Net::Server<Server>::init(ZuMv(params));
   }
-  struct Link;
-  using Links = ZtArray<ZmRef<Link>, ZtArrayHeapID<"Zfix.TransportTest.SrvLinks">>;
-  TestState	*state;
-  Links		links;
 
   explicit Server(TestState *s) : state{s} { links.size(s->sessions); }
 
@@ -495,8 +498,9 @@ static void loopback(const char *name, unsigned sessions, unsigned payload = 0,
     bool listening = state.listening.timedwait(Zm::now(5)) == 0;
     ZuCheck(listening && state.port);
     if (listening && state.port) {
+      // A distinct pooled link represents each concurrent fixture session.
       for (unsigned i = 0; i < sessions; ++i) {
-	ZmRef<Client::Link> link = new Client::Link{&client};
+	ZmRef<Client::Link> link = new Client::Link{&client}; // @z{suppress: allocation_in_loop}
 	ZfixTest::connect(link.ptr(), state.port);
 	links.push(ZuMv(link));
       }
@@ -601,6 +605,9 @@ struct SwapCli : Net::Client<SwapCli> {
   Zi::IOBufAllocator *rxBufAllocator = nullptr;
   Zi::IOBufAllocator *txBufAllocator = nullptr;
 
+  struct Link;
+  SwapState	*state;
+
   template <typename Params>
   bool init(Params params) {
     if (!params.rxAllocator()) {
@@ -613,8 +620,6 @@ struct SwapCli : Net::Client<SwapCli> {
     }
     return Net::Client<SwapCli>::init(ZuMv(params));
   }
-  struct Link;
-  SwapState	*state;
 
   explicit SwapCli(SwapState *s) : state{s} { }
 
@@ -663,6 +668,17 @@ struct SwapSrv : Net::Server<SwapSrv> {
   Zi::IOBufAllocator *rxBufAllocator = nullptr;
   Zi::IOBufAllocator *txBufAllocator = nullptr;
 
+  struct Link;
+  using Base = Net::Server<SwapSrv>;
+  using CloseFn = ZmFn<void(), ZmFnHeapID<"Zfix.TransportSwap.Close">>;
+  SwapState		*state;
+  ZmRef<Link>		link;
+  ZmRef<ZiConnection>	old;
+  CloseFn		cleanup;
+  unsigned		acceptedCount = 0; // native I/O Rx-owned
+  bool			hold = true, oldPeer = false; // App Rx-owned
+  bool			holdTx = false; // App Rx-owned
+
   template <typename Params>
   bool init(Params params) {
     if (!params.rxAllocator()) {
@@ -675,16 +691,6 @@ struct SwapSrv : Net::Server<SwapSrv> {
     }
     return Net::Server<SwapSrv>::init(ZuMv(params));
   }
-  struct Link;
-  using Base = Net::Server<SwapSrv>;
-  using CloseFn = ZmFn<void(), ZmFnHeapID<"Zfix.TransportSwap.Close">>;
-  SwapState		*state;
-  ZmRef<Link>		link;
-  ZmRef<ZiConnection>	old;
-  CloseFn		cleanup;
-  unsigned		acceptedCount = 0; // native I/O Rx-owned
-  bool			hold = true, oldPeer = false; // App Rx-owned
-  bool			holdTx = false; // App Rx-owned
 
   explicit SwapSrv(SwapState *s) : state{s} { }
 

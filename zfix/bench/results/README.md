@@ -1,24 +1,25 @@
 # Measurement evidence
 
-The current [unchecked-conversion comparison](CONVERT.md) measures native Zu
+The current [unchecked-conversion comparison](2026-11-01-convert.tar.xz) measures native Zu
 conversion without Zfix field prevalidation, including all four pairings.
 
-The earlier [direct-loader comparison](LOADERS.md) measures tag-to-loader function
+The earlier [direct-loader comparison](2026-11-01-loaders.tar.xz) measures tag-to-loader function
 pointers, including all four engine pairings over TCP/TLS with four sessions.
 
-The earlier [signed static-tag comparison](TAGS.md) measures the startup-populated
+The earlier [signed static-tag comparison](2026-11-01-static-tags.tar.xz) measures the startup-populated
 `int32_t` tag map with all four engine pairings, four sessions, and TCP/TLS.
 
-The earlier [one-pass receive comparison](ONEPASS.md) includes the static tag
+The earlier [one-pass receive comparison](2026-11-01-onepass.tar.xz) includes the static tag
 dispatch, text-only codec, before/after measurements and release validation.
 The thread-owner and acceptor comparisons below precede this refactor.
 
-The [fresh thread-owner comparison](THREADS.md) reruns all four pairings with
+The [fresh thread-owner comparison](2026-10-31-threads.tar.xz) reruns all four pairings with
 separate owners, a shared acceptor, and shared owners on both native peers.
 It covers TCP/TLS, one/four sessions and three repetitions per case.
 
 The current uninstrumented release comparison and the investigation of
-QuickFIX-to-zfixd performance are in [ACCEPTOR.md](ACCEPTOR.md). The ASan
+QuickFIX-to-zfixd performance are in the
+[release acceptor archive](2026-10-31-release-acceptor.tar.xz). The ASan
 measurements below describe the earlier build.
 
 ## 10K orders at one and four sessions
@@ -121,7 +122,7 @@ and stderr, allocation observations, codec result rows and their executable
 provenance. Public fixture certificates are included; generated private keys and
 binaries are excluded. Original absolute paths and commands remain as provenance.
 
-Read [the measured baseline](../RESULTS.md) before comparing results. The recorded
+Read [the measured baseline](2026-10-28.tar.xz) before comparing results. The recorded
 build uses optimized, instrumented Zfix with existing debug/ASan dependencies;
 it does not establish ordinary release or production throughput. Verification
 is scoped to Linux x64; ARM and Windows are outside this task.

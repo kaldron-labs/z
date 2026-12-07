@@ -11,17 +11,16 @@ workload for regression comparison; `binarycodec` measures body serialization an
 borrowed live/indexed decoding over configurable payload sizes. `txbodycodec`
 measures the actual retained-body metadata footprint and pooled allocation
 thresholds for dense and sparse schemas. Their source and command descriptions
-appear below. The final clang release measurements, source audit and raw archive
-are in [BINARY.md](BINARY.md), including the measured allocation/growth-copy cost
-at dense and sparse pool boundaries.
+appear below. The [Clang release measurement archive](results/2026-11-01-binary.tar.xz)
+includes allocation and growth-copy data for dense and sparse pool boundaries.
 
-The historical [one-pass receive comparison](results/ONEPASS.md) records its
+The historical [one-pass receive comparison](results/2026-11-01-onepass.tar.xz) records its
 compile-time tag dispatch and streaming decoder, release validation, codec
 timings and all four process pairings. That snapshot used SOH-delimited text and
 omitted Length/Data workloads. Its measurements and the other archives below
 describe their recorded implementations, not the new Binary/API snapshot.
 
-The [release acceptor investigation](results/ACCEPTOR.md) compares all four
+The [release acceptor investigation](results/2026-10-31-release-acceptor.tar.xz) compares all four
 Zfix/QuickFIX client/server pairings over TCP and TLS, with 10K orders per
 session, one and four sessions and three repetitions. It includes the original
 release baseline, controlled changes and the final comparison, CPU samples
@@ -31,13 +30,13 @@ Ordinary execution reports omit OrigClOrdID and declare their scalar fields
 in tag order.
 The [earlier ASan comparison](results/README.md#10k-orders-at-one-and-four-sessions)
 and the original measurement snapshot below remain historical. Current-build
-functional verification is recorded in [STATUS.md](../STATUS.md). Historical
+functional verification is recorded in [STATUS.md](../../arc/zfix/000_session_repair/status.md). Historical
 installation and timing results do not establish the new Binary/API gate.
 
 The dispatch inspection source is [inspect.cc](results/repair3/inspect.cc).
 Generated comparison reports are local run output and are not distributed.
 
-The [recorded baseline](RESULTS.md) covers all four pairings over TCP/TLS,
+The [recorded baseline](results/2026-10-28.tar.xz) covers all four pairings over TCP/TLS,
 six profiles and three repetitions, with separate allocation/copy diagnostics.
 Its [raw evidence](results/README.md) includes manifests, individual results,
 stderr and codec provenance. The build is optimized and ASan-instrumented with
@@ -304,7 +303,7 @@ Reuse existing ABI-compatible dependency artifacts and record their actual
 compiler flags and instrumentation. An instrumented dependency set does not
 provide an uninstrumented whole-framework release baseline. `--build-label`
 labels a run without proving its build configuration.
-See [status](../STATUS.md) and [the plan](../../zfix_plan.md) for configuration,
+See [status](../../arc/zfix/000_session_repair/status.md) and [the plan](../../arc/zfix/000_session_repair/zfix_plan.md) for configuration,
 instrumentation scope and delivery evidence. Verification is scoped to Linux
 x64; ARM and Windows are outside this task.
 

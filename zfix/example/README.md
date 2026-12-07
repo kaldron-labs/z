@@ -39,7 +39,7 @@ external history retention and reconnect policy.
 Ordinary Ready follows Logon and actual directional recovery, without another
 TestRequest/Heartbeat exchange. The current-build TCP and TLS example pairs
 passed with successful client/server exits, expected reports and event, and
-empty sanitizer stderr; see [STATUS.md](../STATUS.md) for evidence. Installation
+empty sanitizer stderr; see [STATUS.md](../../arc/zfix/000_session_repair/status.md) for evidence. Installation
 has not been repeated for this repair.
 
 The server's `fixReplyRx` checks that a request context belongs to its current

@@ -13,7 +13,7 @@ Schema-driven FIX encoding/dispatch and managed or externally managed TCP/TLS tr
 
 ## Interface
 
-[The source manifest](./src/Makefile.am) builds libZfixFmt and libZfix. [The utility manifest](./util/Makefile.am) installs zfix/zfixd; example programs with the same names are non-installed. Applications own business queues, admission policy and durable history.
+[The source manifest](src/CMakeLists.txt) builds libZfixFmt and libZfix. [The utility manifest](util/CMakeLists.txt) installs zfix/zfixd; example programs with the same names are non-installed. Applications own business queues, admission policy and durable history.
 
 ## Invariants
 
@@ -25,4 +25,4 @@ The library allocates/retains buffers, formats data, schedules timers/owner work
 
 ## Verification
 
-From a configured repository root, run `make -j8 && make -C zfix test`. [The module target](./Makefile.am) runs unit and integration checks. Commands were not run for this documentation change.
+From a configured repository root, run `make -j8 && make -C zfix test`. [The module target](Makefile) runs unit and integration checks. Commands were not run for this documentation change.

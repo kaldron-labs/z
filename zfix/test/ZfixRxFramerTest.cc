@@ -210,7 +210,8 @@ static void binarySplits() {
     tail->append({BinaryWire + split, (sizeof(BinaryWire) - 1) - split});
     tail->append(Wire); stream.push(ZuMv(tail));
     if (!n) ZuCheck(parser.next_(stream, alloc, first, &view) == 1);
-    ZuCheck(first && first->cspan() == BinaryWire && view.wire.data() == ZuCSpan{first->cspan()}.data());
+    ZuCheck(first && first->cspan() == BinaryWire &&
+      view.wire.data() == ZuCSpan{first->cspan()}.data());
     if (!first) continue;
     BinaryMessage value;
     ZuCheck(!Fmt::load(value, view.content));

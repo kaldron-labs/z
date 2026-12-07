@@ -73,10 +73,6 @@ static LinkLimits limits(TestState *s) {
 static unsigned seq(unsigned i) { return i == 1 ? 2 : 17; }
 template <typename Impl, typename Base, bool Client>
 struct Peer : Base {
-  using Base::app;
-#if defined(ZFIX_TEST_AFXDP) && !defined(ZFIX_TEST_TLS)
-  Zfix::WireGeometry fixGeometryTx() { return ZfixTest::packetGeometry(this); }
-#endif
   // Application Rx owns input progression and deferred resume state.
   unsigned		received = 0;
   bool			allowed = false, retried = false;
@@ -84,6 +80,11 @@ struct Peer : Base {
   // Manager output belongs only to Tx.
   alignas(Zm::CacheLineSize)
   OutputQueue		queue;
+
+  using Base::app;
+#if defined(ZFIX_TEST_AFXDP) && !defined(ZFIX_TEST_TLS)
+  Zfix::WireGeometry fixGeometryTx() { return ZfixTest::packetGeometry(this); }
+#endif
   using W = Zfix::Work<ZmRef<const RawInput>, Impl>;
   struct WorkReply {
     Peer		*peer;

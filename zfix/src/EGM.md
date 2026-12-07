@@ -10,7 +10,7 @@ Schema-driven FIX formatting, framing and dispatch, with managed session sequenc
 - [Zfix.hh](./Zfix.hh), [ZfixDispatch.hh](./ZfixDispatch.hh), and [ZfixContext.hh](./ZfixContext.hh): message catalogs/selectors, checked-frame dispatch, retained RequestContext, and receive/reply hooks.
 - [ZfixLink.hh](./ZfixLink.hh), [ZfixClient.hh](./ZfixClient.hh), and [ZfixServer.hh](./ZfixServer.hh): managed CRTP links and TCP/TLS client/server bindings. [ZfixRaw.hh](./ZfixRaw.hh) supplies framing/output with session policy delegated to an external manager.
 - [ZfixSession.hh](./ZfixSession.hh), [ZfixSeq.hh](./ZfixSeq.hh), [ZfixRx.hh](./ZfixRx.hh), and [ZfixTx.hh](./ZfixTx.hh): administrative messages, sequence admission/replay, owner-specific receive and transmit state.
-- [ZfixTxMsg.hh](./ZfixTxMsg.hh), [ZfixWire.hh](./ZfixWire.hh), [ZfixWork.hh](./ZfixWork.hh), and [ZfixTrace.hh](./ZfixTrace.hh): immutable bodies, output accounting, retained work, and bounded wire tracing. [Makefile.am](./Makefile.am) builds libZfixFmt and libZfix.
+- [ZfixTxMsg.hh](./ZfixTxMsg.hh), [ZfixWire.hh](./ZfixWire.hh), [ZfixWork.hh](./ZfixWork.hh), and [ZfixTrace.hh](./ZfixTrace.hh): immutable bodies, output accounting, retained work, and bounded wire tracing. [CMakeLists.txt](CMakeLists.txt) builds libZfixFmt and libZfix.
 
 ## Invariants
 
@@ -34,4 +34,4 @@ Schema-driven FIX formatting, framing and dispatch, with managed session sequenc
 
 ## Verification
 
-From a configured repository root, run `make -j8 && make -C zfix test`. The module runs unit and integration targets; unit checks include schema rejection and signing tests. [Unit manifest](../test/Makefile.am), [module target](../Makefile.am). Commands were not run for this documentation change.
+From a configured repository root, run `make -j8 && make -C zfix test`. The module runs unit and integration targets; unit checks include schema rejection and signing tests. [Unit manifest](../test/CMakeLists.txt), [module target](../Makefile). Commands were not run for this documentation change.

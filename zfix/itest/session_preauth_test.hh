@@ -5,8 +5,8 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 // Included after the shared Own fixture in session_io_test.cc.
-#ifndef ZfixSessionPreauthTest_HH
-#define ZfixSessionPreauthTest_HH
+#ifndef session_preauth_test_HH
+#define session_preauth_test_HH
 
 #ifdef __linux__
 #include <sys/socket.h>
@@ -294,4 +294,4 @@ static void nativeStopBeforeBind(unsigned mode)
 }
 #endif
 
-#endif /* ZfixSessionPreauthTest_HH */
+#endif /* session_preauth_test_HH */

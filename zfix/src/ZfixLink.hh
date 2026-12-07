@@ -183,12 +183,6 @@ private:
 
   struct TxSide : public LinkTx<TxSide>, public WireTx<TxSide> {
     static constexpr bool SignMsg = [] { return bool(Impl::SignMsg); }();
-    template <typename S>
-    void signMsg(S &out, const TxBody *body, TxContext context, ZuCSpan message) const {
-      ZmAssert(link->app()->txInvoked());
-      link->impl()->signMsg(out, body, context, message);
-    }
-
     using Ctl = LinkTx<TxSide>;
     using Wire = WireTx<TxSide>;
 
@@ -196,6 +190,12 @@ private:
     uint64_t	stopConnection = 0; // requested drain; Ctl may never have opened
     bool	stopping = false;
     bool	stopPosted = false;
+
+    template <typename S>
+    void signMsg(S &out, const TxBody *body, TxContext context, ZuCSpan message) const {
+      ZmAssert(link->app()->txInvoked());
+      link->impl()->signMsg(out, body, context, message);
+    }
 
     TxSide(Link *l, SessionConfig c, const LinkLimits &limits, uint64_t epoch) :
       Ctl{ZuMv(c), limits.tx, limits.control, epoch}, Wire{limits.wire}, link{l} { }

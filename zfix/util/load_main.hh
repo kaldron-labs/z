@@ -4,11 +4,11 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef ZfixLoadMain_HH
-#define ZfixLoadMain_HH
+#ifndef load_main_HH
+#define load_main_HH
 namespace ZfixLoad {
 
   int native(bool server, int argc, char **argv);
 }
 
-#endif /* ZfixLoadMain_HH */
+#endif /* load_main_HH */

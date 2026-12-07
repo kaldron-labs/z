@@ -6,8 +6,8 @@
 
 // Shared workload objects/accounting; no FIX parser or session dependency
 
-#ifndef ZfixLoad_HH
-#define ZfixLoad_HH
+#ifndef load_HH
+#define load_HH
 
 #include <zof/ZuDateTime.hh>
 #include <zof/ZuDecimal.hh>
@@ -206,4 +206,4 @@ private:
 
 } // ZfixLoad
 
-#endif /* ZfixLoad_HH */
+#endif /* load_HH */

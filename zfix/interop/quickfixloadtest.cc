@@ -32,7 +32,9 @@ static void orders() {
     FIX::Message message; encode(message, o); header(message);
     auto bytes = message.toString(); FIX::Message parsed{bytes, dictionary, true};
     dictionary.validate(parsed);
-    ZmRef<Input<Order>> input = new Input<Order>{unsigned(parsed.calculateLength())};
+    // Each case exercises a fresh decoder arena sized for its wire message.
+    ZmRef<Input<Order>> input =
+      new Input<Order>{unsigned(parsed.calculateLength())}; // @z{suppress: allocation_in_loop}
     decode(parsed, *input);
     ZuCheckRT(input->value.key == o.key && input->value.qty == o.qty &&
       input->value.price == o.price && input->value.time == o.time);
@@ -50,7 +52,9 @@ static void reports() {
     FIX::Message message; encode(message, report); header(message);
     auto bytes = message.toString(); FIX::Message parsed{bytes, dictionary, true};
     dictionary.validate(parsed);
-    ZmRef<Input<Report>> input = new Input<Report>{unsigned(parsed.calculateLength())};
+    // Each case exercises a fresh decoder arena sized for its wire message.
+    ZmRef<Input<Report>> input =
+      new Input<Report>{unsigned(parsed.calculateLength())}; // @z{suppress: allocation_in_loop}
     decode(parsed, *input); const auto &r = input->value;
     ZuCheckRT(r.key == report.key && r.order == 19 && r.exec == 71 && r.kind == kind &&
       r.original == report.original && r.price == report.price && r.time == o.time &&

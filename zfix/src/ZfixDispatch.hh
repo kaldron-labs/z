@@ -143,6 +143,11 @@ template <typename Input, typename Sources> struct Prefix {
     bool prefix;
   };
 
+  Input &input;
+  Fmt::Limits limits;
+  Fmt::Error error;
+  ZuBitmap<SessionFields<Input>::N> seen;
+
   template <int32_t Tag> static consteval bool accepted() {
     if (sessionTag(Tag)) return true;
     bool accepted = false;
@@ -154,7 +159,10 @@ template <typename Input, typename Sources> struct Prefix {
 	using F = typename L::Field;
 	enum { I = ZuTypeIndex<L, Leaves>{} };
 	if (sessionTag(Fmt::tag<F>())) last = I;
-	if (Fmt::tag<F>() == Tag) { index = I; group = bool(Fmt::GroupField<F, typename S::Mapping>{}); }
+	if (Fmt::tag<F>() == Tag) {
+	  index = I;
+	  group = bool(Fmt::GroupField<F, typename S::Mapping>{});
+	}
       });
       if (index >= 0 && index <= last && !group) accepted = true;
     });
@@ -176,14 +184,12 @@ template <typename Input, typename Sources> struct Prefix {
   enum { Bits = Fields::N > 1 ? ZuIntrin::log2(Fields::N) + 2 : 2 };
   struct Index : ZmLHashKV<int32_t, const Item *, ZmLHashStatic<Bits, ZmLHashLocal<>>> {
     Index() {
-      ZuUnroll::all<Fields>([this]<typename F>() { this->add(int32_t(F::Tag), &Handler<F>::item); });
+      ZuUnroll::all<Fields>([this]<typename F>() {
+	this->add(int32_t(F::Tag), &Handler<F>::item);
+      });
     }
   };
   inline static const Index index{};
-  Input &input;
-  Fmt::Limits limits;
-  Fmt::Error error;
-  ZuBitmap<SessionFields<Input>::N> seen;
 
   template <int32_t Tag> bool observe(unsigned offset, unsigned length) {
     if constexpr (sessionTag(Tag)) {
@@ -213,7 +219,10 @@ template <typename Input, typename Sources> struct Prefix {
       if (handler && !handler->prefix) break;
       if (!handler) {
 	if constexpr (!Sources::N) break;
-	if (Fmt::reserved(token.tag)) { error = {Fmt::ErrorCode::Reserved, token.tag, offset}; break; }
+	if (Fmt::reserved(token.tag)) {
+	  error = {Fmt::ErrorCode::Reserved, token.tag, offset};
+	  break;
+	}
       }
       unsigned consumed = handler ? handler->read(*this, token) :
 	Fmt::consume(input.frame.content, token, limits, error);

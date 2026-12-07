@@ -92,7 +92,8 @@ static void typed()
   MessageHandler<Order> received{parsed.view};
   ZuCheck(received.raw<ZfField(Order, id)>() == "abc");
   auto got = received.ctor();
-  ZuCheck(received.valid() && got.id == "abc" && got.sender == "CLIENT" && got.target == "SERVER");
+  ZuCheck(received.valid() && got.id == "abc" && got.sender == "CLIENT" &&
+    got.target == "SERVER");
   ZuCheck(got.seqNo == 7 && got.sendingTime == value.sendingTime);
   // Presence and empty String values follow ordinary field semantics. Session
   // peer checks are a separate policy, not a special standalone writer object.
@@ -108,7 +109,8 @@ static void typed()
   ZuCheck(bool(omitted));
   MessageHandler<Order> absent{frame(omitted.data).view};
   absent.ctor();
-  ZuCheck(!absent.valid() && absent.error().code == ErrorCode::Required && absent.error().tag == 49);
+  ZuCheck(!absent.valid() && absent.error().code == ErrorCode::Required &&
+    absent.error().tag == 49);
   value.sender = "CLIENT"; value.possDup = "Y";
   char replay[(sizeof(Wire) - 1) + sizeof("43=Y\1" "122=20261026-12:34:56\1") - 1];
   // Timestamps pass as declared metadata, including an absent original time.

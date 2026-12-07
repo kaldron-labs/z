@@ -305,7 +305,8 @@ static void factory()
       Limits::FrameBytes);
     constexpr char Expected[] = "Zfix/340282366920938463463374607431768211454/"
       "18446744073709551614/18446744073709551614/18446744073709551614";
-    ZuCheck(largest && !e && !loadArchive(request, largest->body()) && request.testReqID == Expected);
+    ZuCheck(largest && !e && !loadArchive(request, largest->body()) &&
+      request.testReqID == Expected);
     constexpr char Opaque[] = "0001 abc/xyz";
     auto echo = controlBody(SessionAction::Echo, event, s, 17, Opaque, e, Limits::FrameBytes);
     Session::HeartBt hb;

@@ -122,10 +122,12 @@ static void groups() {
   auto record = t.capture_(ZuCSpan{b->cspan()}, {},
     [](void *, ZuCSpan, int32_t tag) { return traceField<GroupBody>(tag); });
   ZuCheck(contains(record->data().text(), "448=party1") &&
-    contains(record->data().text(), "448=party2") && contains(record->data().text(), "11=visible"));
+    contains(record->data().text(), "448=party2") &&
+    contains(record->data().text(), "11=visible"));
   b = wire("D", "9999=unknown\1" "11=HIDDEN\1");
   record = t.capture_(ZuCSpan{b->cspan()}, {}, resolve);
-  ZuCheck(contains(record->data().text(), "<opaque>") && !contains(record->data().text(), "HIDDEN"));
+  ZuCheck(contains(record->data().text(), "<opaque>") &&
+    !contains(record->data().text(), "HIDDEN"));
 }
 struct BinaryBody {
   ZuBSpan data;

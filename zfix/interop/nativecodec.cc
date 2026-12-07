@@ -176,7 +176,7 @@ template <typename Entry, typename Fn> static bool check(ZuCSpan directory, ZuCS
   }
   bool borrowed = true;
   using Schema = Zfix::Fmt::Schema<O, typename Entry::Mapping>;
-  ZuUnroll::all<typename Schema::Leaves>([&]<typename L>() {
+  ZuUnroll::all<typename Schema::Leaves>([&a, &b, &av, &bv, &borrowed]<typename L>() {
     using F = L::Field;
     if constexpr (Zfix::Fmt::Binary<F>{}) {
       Zfix::Fmt::FieldPos ap, bp;

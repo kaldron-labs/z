@@ -6,8 +6,8 @@
 
 // Native-only canonical FIX 4.4 workload mappings
 
-#ifndef ZfixLoadFIX_HH
-#define ZfixLoadFIX_HH
+#ifndef load_fix_HH
+#define load_fix_HH
 
 #include <zof/Zfix.hh>
 #include <zof/ZfixFields.hh>
@@ -93,7 +93,7 @@ template <typename O, typename Fn> decltype(auto) mapping(const O &o, Fn &&fn) {
   if constexpr (ZuIsSame<O, Cancel>{}) return fn(ZuFacet::FIX{});
   else if constexpr (ZuIsSame<O, Replace>{}) return mapping(o.order, ZuFwd<Fn>(fn));
   else {
-    auto select = [&]<typename Facet>(Facet) -> decltype(auto) {
+    auto select = [&o, &fn]<typename Facet>(Facet) -> decltype(auto) {
       if constexpr (ZuIsSame<O, Report>{})
 	if (!o.original) return fn(NoOrig<Facet>{});
       return fn(Facet{});
@@ -116,4 +116,4 @@ using Dictionary = Zfix::MTList<NewOrder, Ack, Fill, CancelOrder, ReplaceOrder, 
   Replaced>;
 } // ZfixLoad
 
-#endif /* ZfixLoadFIX_HH */
+#endif /* load_fix_HH */

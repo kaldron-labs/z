@@ -373,7 +373,8 @@ struct Peer : public Base {
 	  || !meta.seqNo ||
 	meta.version != context.frame().beginString || meta.replay != meta.possDup)
       state()->fail();
-    if (version < Version::N && context.frame().beginString != Version::Wire::v2s(version)) state()->fail();
+    if (version < Version::N && context.frame().beginString != Version::Wire::v2s(version))
+      state()->fail();
     if (!state()->phase || (o.id != "old" && o.id != "new")) state()->fail();
     if constexpr (!Client) {
       if (o.id == "old") {

@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef ZfixLoadRun_HH
-#define ZfixLoadRun_HH
+#ifndef load_run_HH
+#define load_run_HH
 
 #include <iostream>
 #include <zof/ZuPrint.hh>
@@ -299,4 +299,4 @@ bool shape(ZuCSpan text, unsigned textBytes);
 bool shape(const Order &, Shape);
 } // ZfixLoad
 
-#endif /* ZfixLoadRun_HH */
+#endif /* load_run_HH */

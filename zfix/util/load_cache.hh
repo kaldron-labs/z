@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef ZfixLoadCache_HH
-#define ZfixLoadCache_HH
+#ifndef load_cache_HH
+#define load_cache_HH
 
 #include <zof/ZmHash.hh>
 #include <zof/ZmList.hh>
@@ -88,4 +88,4 @@ private:
 
 } // ZfixLoad
 
-#endif /* ZfixLoadCache_HH */
+#endif /* load_cache_HH */

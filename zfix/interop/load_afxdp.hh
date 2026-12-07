@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef ZfixLoadAFXDP_HH
-#define ZfixLoadAFXDP_HH
+#ifndef load_afxdp_HH
+#define load_afxdp_HH
 
 #include <net/if.h>
 #include <stdlib.h>
@@ -105,4 +105,4 @@ inline bool readyAFXDP(ZiMultiplex &mx)
 
 } // namespace ZfixLoad
 
-#endif /* ZfixLoadAFXDP_HH */
+#endif /* load_afxdp_HH */

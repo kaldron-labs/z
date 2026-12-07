@@ -4,8 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef ZfixLoadFrame_HH
-#define ZfixLoadFrame_HH
+#ifndef zfix_load_frame_HH
+#define zfix_load_frame_HH
 
 #include <string.h>
 #include <zof/ZfixTxMsg.hh>

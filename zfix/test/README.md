@@ -1,7 +1,7 @@
 # Zfix unit tests
 
 Current-build repair verification includes all 29 unit programs, 347 scopes and
-the schema checks; see [STATUS.md](../STATUS.md) for the current evidence and
+the schema checks; see [STATUS.md](../../arc/zfix/000_session_repair/status.md) for the current evidence and
 verification scope. Earlier acceptance ledgers below describe their recorded
 snapshots. Current managed resend always calls the application; the core keeps
 only operational unpublished assignments. Archive callbacks carry epoch/ranges,
@@ -533,7 +533,7 @@ Run `make -C zfix/test asan-test ASAN_TESTS='Rx LinkTx Managed'` for focused own
 checks. Concrete scheduler timer drain, transports and public endpoint routing
 are covered separately by native integration fixtures.
 
-The requirement/hook mapping is in [SESSION.md](SESSION.md); ../STATUS.md records
+The requirement/hook mapping is in [the historical session ledger](#historical-session-ledger); ../STATUS.md records
 the current completed lifecycle gate and final acceptance work.
 
 
@@ -547,7 +547,7 @@ disposition. They assert state, cursor changes or preservation, action/output
 selection, callback order and deadline cancellation. The managed-zero-epoch
 regression failed before the Session open guard fix; unknown mode rejection was
 already present and remains covered. Full mapping and static counter-cap review
-are in [SESSION.md](SESSION.md).
+are in [the historical session ledger](#historical-session-ledger).
 
 Run `make -C zfix/test asan-test ASAN_TESTS='LinkState Rx'` for focused matrix
 instrumentation. Concrete TCP/TLS checks pass on Linux; final memory/release and
@@ -605,7 +605,7 @@ All application map mutations/lookups assert their owner; cross-owner posts carr
 retained immutable handles and fixed metadata only. These are fake-owner checks,
 not concurrent-scheduler or actual network evidence.
 
-The completed stage 5 mapping is in [SESSION.md](SESSION.md). Run focused
+The completed stage 5 mapping is in [the historical session ledger](#historical-session-ledger). Run focused
 instrumentation with `make -C zfix/test asan-test ASAN_TESTS='Managed'`.
 
 `ZfixSeqTxTest::deferredWake` is a deterministic regression for an output
@@ -790,7 +790,7 @@ A staged SDK uses hash-verified existing prerequisites. All 30 installed unit
 consumers pass 391 tests and resolve every Z dependency from the stage. The
 new regressions cover nullable components, constructor-required fields,
 archive parse-budget boundaries and constructor-bound binary borrowing.
-See [the benchmark report](../bench/BINARY.md) for measurements and their limits.
+See [the benchmark report](../bench/results/2026-11-01-binary.tar.xz) for measurements and their limits.
 
 The final installed integration gate also passes twelve harness runs and 248
 TAP tests, including the 16-case native client/server matrix. All 45 installed
@@ -803,3 +803,10 @@ The final memory gate runs through `libtool exec valgrind` on 15 core binaries
 selection, retained contexts, Logon, trace, raw/managed delivery, signing,
 restore and TxBody. Valgrind 3.26.0 reports zero memory errors and zero definite,
 indirect or possible lost bytes. No sanitizer builds were used.
+
+## Historical session ledger
+
+The original requirement-to-fixture mappings are in the retired session
+acceptance ledger. Read it with
+`git show 084d9cb5a6:zfix/test/SESSION.md`. The current source contracts are
+in [the session repair archive](../../arc/zfix/000_session_repair/contracts.md).

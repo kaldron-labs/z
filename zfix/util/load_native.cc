@@ -117,8 +117,9 @@ template <typename Net> static int server(const Options &options, Ports ports) {
   auto deadline = Zm::now(options.deadline); auto start = monotonic();
   using Hub = NativeHub<Net, false>;
   Rows<ZuPtr<Hub>> hubs;
+  // Startup assigns each configured session a pooled hub and listener.
   for (unsigned i = 0; i < options.sessions; ++i) {
-    ZuPtr<Hub> hub{new Hub{&state, i}};
+    ZuPtr<Hub> hub{new Hub{&state, i}}; // @z{suppress: allocation_in_loop}
     typename Net::ServerParams params{&mx, "3", "4"};
     if constexpr (Net::Encrypted) params.certPath(options.cert).keyPath(options.key);
     hub->initialized = hub->init(ZuMv(params));
@@ -199,8 +200,10 @@ template <typename Net> static int client(const Options &options, Ports ports) {
   Rows<ZmRef<NativeLink<Net, true>>> links;
   if (!active) state.fail();
   else {
+    // Each configured session needs its own pooled logical link until drain.
     for (unsigned i = 0; i < options.sessions; ++i) {
-      ZmRef<NativeLink<Net, true>> link = new NativeLink<Net, true>{&hub, i};
+      ZmRef<NativeLink<Net, true>> link =
+	new NativeLink<Net, true>{&hub, i}; // @z{suppress: allocation_in_loop}
       if ((options.stateIn.length() || options.resetLogon) && !link->prepare()) state.fail();
       link->connect(options.host, state.ports[i]); links.push(ZuMv(link));
     }
