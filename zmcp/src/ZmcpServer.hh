@@ -709,12 +709,12 @@ public:
   Fixed *fixedPtr() { return m_builder.template ptr<Fixed>(); }
   const Fixed *fixedPtr() const {
     return m_builder.template is<Fixed>() ?
-      ZuAddr(m_builder.template p<Fixed>()) : nullptr;
+      &m_builder.template p<Fixed>() : nullptr;
   }
   Stream *streamPtr() { return m_builder.template ptr<Stream>(); }
   const Stream *streamPtr() const {
     return m_builder.template is<Stream>() ?
-      ZuAddr(m_builder.template p<Stream>()) : nullptr;
+      &m_builder.template p<Stream>() : nullptr;
   }
 
   Zhttp::BodyPolicy::T bodyPolicy() const {

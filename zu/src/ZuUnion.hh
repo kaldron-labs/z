@@ -107,6 +107,13 @@ namespace Union_ { // internal
     else return p_<N - 8>(ZuFwd<Data>(data).r.r.r.r.r.r.r.r);
   }
 
+  // Alternatives can overload unary &, so access the actual union storage.
+  template <typename T>
+  ZuInline constexpr T *storageAddr(T &value) noexcept {
+    if consteval { return ZuAddr(value); }
+    else { return __builtin_addressof(value); }
+  }
+
   template <typename> struct OpBool;
   template <> struct OpBool<bool> { using T = void; };
   template <typename T, typename = void> struct OpStar {
@@ -317,14 +324,14 @@ public:
     using namespace Union_;
     using T0 = Type<0>;
     m_type = 0;
-    if constexpr (!IsVoid<T0>{}) Ops<T0>::ctor(ZuAddr(p_<0>(m_u)));
+    if constexpr (!IsVoid<T0>{}) Ops<T0>::ctor(Union_::storageAddr(p_<0>(m_u)));
   }
 
   constexpr ~Union() noexcept((...&&bool(ZuNXDestroy<Ts>{}))) {
     ZuSwitch::dispatch<N>(m_type, [this](auto I) {
       using namespace Union_;
       using T = Type<I>;
-      if constexpr (!IsVoid<T>{}) Ops<T>::dtor(ZuAddr(p_<I>(m_u)));
+      if constexpr (!IsVoid<T>{}) Ops<T>::dtor(Union_::storageAddr(p_<I>(m_u)));
     });
   }
 
@@ -337,7 +344,7 @@ public:
       using T = Type<I>;
       if constexpr (!IsVoid<T>{})
 	if constexpr (CanCpConstruct<T>{})
-	  Ops<T>::ctor(ZuAddr(p_<I>(m_u)), p_<I>(u.m_u));
+	  Ops<T>::ctor(Union_::storageAddr(p_<I>(m_u)), p_<I>(u.m_u));
     });
   }
   constexpr Union &operator =(const Union &u)
@@ -359,8 +366,8 @@ public:
 	if constexpr (CanCpAssign<T>{})
 	  p_<I>(m_u) = p_<I>(u.m_u);
 	else if constexpr (CanCpConstruct<T>{}) {
-	  Ops<T>::dtor(ZuAddr(p_<I>(m_u)));
-	  Ops<T>::ctor(ZuAddr(p_<I>(m_u)), p_<I>(u.m_u));
+	  Ops<T>::dtor(Union_::storageAddr(p_<I>(m_u)));
+	  Ops<T>::ctor(Union_::storageAddr(p_<I>(m_u)), p_<I>(u.m_u));
 	}
       }
     });
@@ -375,7 +382,7 @@ public:
       using T = Type<I>;
       if constexpr (!IsVoid<T>{})
 	if constexpr (CanMvConstruct<T>{})
-	  Ops<T>::ctor(ZuAddr(p_<I>(m_u)), ZuMv(p_<I>(ZuMv(u.m_u))));
+	  Ops<T>::ctor(Union_::storageAddr(p_<I>(m_u)), ZuMv(p_<I>(ZuMv(u.m_u))));
     });
   }
   constexpr Union &operator =(Union &&u)
@@ -397,8 +404,8 @@ public:
 	  p_<I>(m_u) = ZuMv(p_<I>(ZuMv(u.m_u)));
 	else if constexpr (CanMvConstruct<T>{}) {
 	  if (this != &u) {
-	    Ops<T>::dtor(ZuAddr(p_<I>(m_u)));
-	    Ops<T>::ctor(ZuAddr(p_<I>(m_u)), ZuMv(p_<I>(ZuMv(u.m_u))));
+	    Ops<T>::dtor(Union_::storageAddr(p_<I>(m_u)));
+	    Ops<T>::ctor(Union_::storageAddr(p_<I>(m_u)), ZuMv(p_<I>(ZuMv(u.m_u))));
 	  }
 	}
       }
@@ -420,7 +427,7 @@ public:
       using T = Type<I>;
       if constexpr (!IsVoid<T>{})
 	Ops<T>::ctor(
-	  ZuAddr(p_<I>(m_u)), ZuFwdLike<V &&>(p_<I>(ZuFwdLike<V &&>(u.m_u))));
+	  Union_::storageAddr(p_<I>(m_u)), ZuFwdLike<V &&>(p_<I>(ZuFwdLike<V &&>(u.m_u))));
     });
   }
   template <
@@ -458,7 +465,7 @@ public:
     using namespace Union_;
     enum { I = Index_<V>{} };
     using T = Type<I>;
-    Ops<T>::ctor(ZuAddr(p_<Index_<V>{}>(m_u)), ZuFwd<V>(v));
+    Ops<T>::ctor(Union_::storageAddr(p_<Index_<V>{}>(m_u)), ZuFwd<V>(v));
   }
   template <
     typename V,
@@ -503,14 +510,14 @@ public:
     using namespace Union_;
     using T = Type<I>;
     if constexpr (!IsVoid<T>{})
-      Ops<T>::ctor(ZuAddr(p_<I>(m_u)), ZuFwd<Args>(args)...);
+      Ops<T>::ctor(Union_::storageAddr(p_<I>(m_u)), ZuFwd<Args>(args)...);
   }
 
   constexpr void null() {
     using namespace Union_;
     ZuSwitch::dispatch<N>(m_type, [this](auto I) {
       using T = Type<I>;
-      if constexpr (!IsVoid<T>{}) Ops<T>::dtor(ZuAddr(p_<I>(m_u)));
+      if constexpr (!IsVoid<T>{}) Ops<T>::dtor(Union_::storageAddr(p_<I>(m_u)));
     });
     m_type = 0;
   }
@@ -624,10 +631,11 @@ public:
     } else {
       if (self.m_type != I) {
 	self.~Union();
-	if (ZuConstEval())
+	if consteval {
 	  ZuNew<Union>(ZuAddr(self), New<I>{}, ZuFwd<Args>(args)...);
-	else
-	  new (ZuAddr(self)) Union(New<I>{}, ZuFwd<Args>(args)...);
+	} else {
+	  new (__builtin_addressof(self)) Union(New<I>{}, ZuFwd<Args>(args)...);
+	}
       } else {
 	if constexpr (sizeof...(Args) == 1)
 	  p_<I>(self.m_u) = (..., ZuFwd<Args>(args));
@@ -650,7 +658,7 @@ public:
   constexpr Type<I> *new_() {
     if constexpr (!New) this->~Union();
     m_type = I;
-    return ZuAddr(p_<I>(m_u));
+    return Union_::storageAddr(p_<I>(m_u));
   }
   template <typename T, bool New = false>
   ZuInline constexpr Type<Index<T>{}> *new_() {
@@ -660,7 +668,7 @@ public:
   template <unsigned I>
   constexpr Type<I> *ptr() {
     if (m_type != I) return nullptr;
-    return ZuAddr(p_<I>(m_u));
+    return Union_::storageAddr(p_<I>(m_u));
   }
   template <typename T>
   ZuInline constexpr Type<Index<T>{}> *ptr() {
