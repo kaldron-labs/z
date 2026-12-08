@@ -8,87 +8,19 @@ permissions:
   contents: read
 
 jobs:
-  plan:
-    runs-on: ubuntu-26.04
-    outputs:
-      shards: ${{ steps.paths.outputs.shards }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-      - name: Group the changed paths
-        id: paths
-        run: |
-          node --input-type=module <<'JS'
-          import { execFileSync } from 'node:child_process';
-          import { appendFileSync } from 'node:fs';
-
-          const groups = {
-            database: ['zdb', 'zdb_mem', 'zdb_pq', 'zdb_sl'],
-            fix: ['zfix', 'zfix_fmt'],
-            http: ['zhttp'],
-            services: ['zgrpc', 'zrest', 'zws', 'zjrpc', 'zmcp'],
-            io: ['zi', 'ztcp', 'ztls', 'zdbus'],
-            packets: ['zpkt', 'zquic', 'zutcp'],
-            telemetry: ['ztc', 'zum', 'zdash']
-          };
-          const changed = execFileSync('git', ['diff', '--name-only', '--no-renames', '-z', 'HEAD^1', '--'],
-            { encoding: 'utf8' });
-          const scopes = new Set(changed.split('\0').filter(Boolean).map(path => path.split('/')[0]));
-          const shards = [];
-          for (const [name, modules] of Object.entries(groups)) {
-            const paths = modules.filter(module => scopes.delete(module)).sort();
-            if (paths.length) shards.push({ name, paths });
-          }
-          if (scopes.size || !shards.length)
-            shards.push({ name: 'repository', paths: scopes.size ? [...scopes].sort() : ['.'] });
-          appendFileSync(process.env.GITHUB_OUTPUT, 'shards=' + JSON.stringify(shards) + '\n');
-          JS
-
-  audit:
-    name: zverify audit (${{ matrix.name }})
-    needs: plan
-    runs-on: ubuntu-26.04
-    timeout-minutes: 100
-    strategy:
-      fail-fast: false
-      matrix:
-        include: ${{ fromJSON(needs.plan.outputs.shards) }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 2
-          persist-credentials: false
-
-      - name: Install audit prerequisites
-        run: |
-          npm install --global pnpm@10
-          pnpm --dir tools/zverify install --prod --frozen-lockfile --ignore-scripts
-
-      - name: Audit changes against the PR base
-        env:
-          ZVERIFY_PATHS: ${{ toJSON(matrix.paths) }}
-        shell: bash
-        run: |
-          # Checkout uses GitHub's test merge commit. Its first parent is the PR base.
-          base=$(git rev-parse HEAD^1)
-          mapfile -d '' -t paths < <(
-            node --input-type=module -e '
-              for (const path of JSON.parse(process.env.ZVERIFY_PATHS))
-                process.stdout.write(path + "\0");
-            ')
-          test "${#paths[@]}" -gt 0
-          node tools/zverify/cli --norc --jobs 1 --change "$base" -- "${paths[@]}"
-
   zverify:
     name: zverify PR audit
-    if: always()
-    needs: [plan, audit]
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     steps:
-      - name: Require every audit shard to pass
-        env:
-          PLAN_RESULT: ${{ needs.plan.result }}
-          AUDIT_RESULT: ${{ needs.audit.result }}
-        run: test "$PLAN_RESULT" = success && test "$AUDIT_RESULT" = success
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Install verifier dependencies
+        run: npm --prefix tools/zverify ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+      - name: Audit changes against the PR base
+        # The first parent of GitHub's proposed merge commit is the PR base.
+        run: node tools/zverify/cli --norc --jobs 1 --change HEAD^1
