@@ -8,6 +8,8 @@
 #include <zof/ZmBlock.hh>
 #include <zof/ZmSemaphore.hh>
 #include <zof/ZiLog.hh>
+
+#include "ZiTestResidue.hh"
 #include <zof/ZfCf.hh>
 
 #include "../../zdb/test/ZdbTestCf.hh"
@@ -564,8 +566,9 @@ static void recovery(unsigned mode)
 int main(int argc, char **argv)
 {
   parse(argc, argv);
+  ZiTestResidue::init("zdbsagareptest");
   ZiLog::init("zdbsagareptest");
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(policyReplication, false);

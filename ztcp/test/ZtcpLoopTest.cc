@@ -26,6 +26,8 @@
 
 #include "ZtcpTestPorts.hh"
 
+#include "ZiTestResidue.hh"
+
 using namespace ZuTestUtil;
 
 namespace ZtcpLoopTest {
@@ -539,9 +541,10 @@ int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZtcpLoopTest::mainThread = Zm::getTID();
+  ZiTestResidue::init("ZtcpLoopTest");
   ZiLog::init("ZtcpLoopTest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(ZtcpLoopTest::testLoop, "testLoopIPv4", ZiIP{"127.0.0.1"}, "127.0.0.1",

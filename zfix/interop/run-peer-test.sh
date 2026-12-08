@@ -1,5 +1,9 @@
 #!/bin/sh
 set -eu
+. "$Z_FIX_SCRIPTS/../../zi/itest/zi-test-residue.sh"
+zi_residue_init "zfix-quickfix-$Z_FIX_FIXTURE"
+trap 'status=$?; zi_residue_finish "$status"' EXIT
+log=$(zi_residue_path fixture.log)
 
 run_fixture() {
   case $Z_FIX_FIXTURE in
@@ -25,10 +29,10 @@ run_fixture() {
 }
 
 printf '1..1\n'
-if run_fixture >fixture.log 2>&1; then
+if run_fixture >"$log" 2>&1; then
   printf 'ok 1 - FIX %s fixture\n' "$Z_FIX_FIXTURE"
 else
   printf 'not ok 1 - FIX %s fixture\n' "$Z_FIX_FIXTURE"
-  sed 's/^/# /' fixture.log
+  sed 's/^/# /' "$log"
   exit 1
 fi

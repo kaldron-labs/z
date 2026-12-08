@@ -13,6 +13,8 @@
 
 #include <zof/ZiLog.hh>
 
+#include "ZiTestResidue.hh"
+
 #include <zof/ZfCf.hh>
 
 #include "../../zdb/test/ZdbTestCf.hh"
@@ -98,9 +100,10 @@ static void run()
     Zm::exit(1);
   }
 
+  ZiTestResidue::init("zdbreptest");
   ZiLog::init("zdbreptest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2"))); // log to stderr
+  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   ZmTrap::sigintFn(sigint);

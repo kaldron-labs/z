@@ -12,6 +12,7 @@
 using namespace ZuTestUtil;
 
 void describe(const Zdf::StatsTree<> &w) {
+  if (!verbose) return;
   std::cerr << "iteration\n";
   for (auto i = w.begin(), n = w.end(); i != n; ++i)
     std::cerr << i->first << ' ' << i->second << '\n';

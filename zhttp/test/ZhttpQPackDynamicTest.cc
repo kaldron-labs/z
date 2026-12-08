@@ -19,6 +19,8 @@
 #include <zof/Zhttp.hh>
 #include "../src/ZhttpServerImpl.hh"
 
+#include "ZiTestResidue.hh"
+
 using namespace ZuTestUtil;
 
 static void appendSpan(Zhttp::H3::HdrBytes &bytes, ZuBSpan s)
@@ -2793,8 +2795,9 @@ void testBuilderSensitivity()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
+  ZiTestResidue::init("ZhttpQPackDynamicTest");
   ZiLog::init("ZhttpQPackDynamicTest");
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(testVar);

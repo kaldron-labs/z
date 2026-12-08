@@ -16,6 +16,8 @@
 
 #include <zof/ZiLog.hh>
 
+#include "ZiTestResidue.hh"
+
 #include <zof/Zdb.hh>
 
 #include "ZdbMockStore.hh"
@@ -2717,11 +2719,17 @@ static void abandonRollback()
 
 int main(int argc, char **argv)
 {
+  bool bench = argc == 5 && (!strcmp(argv[1], "--repair-bench") ||
+      !strcmp(argv[1], "--repair-latency"));
   ZiLog::init("ZdbSagaTest");
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  if (bench) {
+    ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  } else {
+    ZiTestResidue::init("ZdbSagaTest");
+    ZiTestResidue::setLogSink();
+  }
   ZiLog::start();
-  if (argc == 5 && (!strcmp(argv[1], "--repair-bench") ||
-      !strcmp(argv[1], "--repair-latency"))) {
+  if (bench) {
     int result = RepairBench::run(ZuBox<unsigned>{argv[2]},
 	ZuBox<unsigned>{argv[3]}, ZuBox<unsigned>{argv[4]},
 	!strcmp(argv[1], "--repair-bench"));

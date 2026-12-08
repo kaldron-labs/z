@@ -28,6 +28,8 @@
 #include <zof/ZdfSeries.hh>
 #include <zof/ZdfStore.hh>
 
+#include "ZiTestResidue.hh"
+
 using namespace ZuTestUtil;
 
 static std::atomic<bool> passed{true};
@@ -241,9 +243,10 @@ int main(int argc, char **argv)
     Zm::exit(1);
   }
 
+  ZiTestResidue::init("ZdfTest");
   ZiLog::init("zdftest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2"))); // log to stderr
+  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   ZmTrap::sigintFn(sigint);

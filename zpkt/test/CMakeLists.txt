@@ -44,6 +44,8 @@ if(TARGET Zpkt_dpdk)
     "-Wl,--no-as-needed" Zpkt_dpdk "-Wl,--as-needed" TESTS ZpktDpdkPoolTest ZpktDpdkInstanceTest)
   target_include_directories(ZpktDpdkPoolTest PRIVATE ../dpdk)
   target_include_directories(ZpktDpdkInstanceTest PRIVATE ../dpdk)
+  z_require_zi_test_support()
+  target_link_libraries(ZpktDpdkInstanceTest PRIVATE ZiTest)
   target_compile_definitions(ZpktDpdkInstanceTest PRIVATE ZPKT_DPDK_MODULE="$<TARGET_FILE:Zpkt_dpdk>")
 endif()
 

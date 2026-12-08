@@ -2767,7 +2767,7 @@ void testInitValidate()
 
   ZiLog::init("ZquicAPITest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   {

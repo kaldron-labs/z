@@ -577,7 +577,7 @@ int main()
   Zt::setenv("ZTC_RING", telName.data());
   g_residue = ZiTestResidue::dir("alerts");
   ZiLog::init("ZtcAlertTest");
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(recoveryCore);

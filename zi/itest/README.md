@@ -9,6 +9,13 @@ removes it on success, and prints and retains it on failure. At most eight
 completed failed directories per test name are retained. Shared-memory names
 registered with a helper are unlinked on either outcome.
 
+C++ tests can call `ZiTestResidue::setLogSink()` after `init(testName)` to
+set up `ZiLog`'s file sink. The sink writes to `<test-name>.log/output.log`
+when `Z_LOGDIR` is set and uses stderr during direct runs with `Z_LOGDIR`
+unset. The residue callback drains and closes the sink before removing
+the directory on a pass. Tests can use `logPath()` to register the same
+directory for a subprocess whose diagnostics need a separate capture.
+
 Node.js drivers import `Residue` from [residue/node-residue](residue/node-residue).
 Use `residue.path(name)` or `residue.dir(name)` for owned artifacts, and call
 `finish(passed)` after all child processes have stopped. Use `tmpDir(tag)` or

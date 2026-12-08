@@ -35,6 +35,7 @@
 #include <zof/ZiAssert.hh>
 #include <zof/ZiFile.hh>
 #include <zof/ZiGlob.hh>
+#include <zof/ZiLog.hh>
 
 namespace ZiTestResidue {
 
@@ -56,6 +57,7 @@ struct State {
     Names		  shmBases;
     unsigned		  counter = 0;
     int			  phase = Uninit;
+    bool		  logSink = false;
 
   static State &instance() { return *ZmSingleton<State>::instance(); }
 };
@@ -374,6 +376,15 @@ ZtString<> logPath()
   return ZtString<>{ZiFile::append(dir("log"), "output.log")};
 }
 
+void setLogSink()
+{
+  auto path = logPath();
+  State &state = state_();
+  State::Guard guard(state.lock);
+  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path(path)));
+  state.logSink = true;
+}
+
 static Zi::Path tmpPath_(ZuCSpan tag)
 {
   validateName_(tag);
@@ -487,6 +498,7 @@ void final(bool passed)
   Paths tmpDirs;
   State::Names shmBases;
   Zi::Name testName;
+  bool logSink;
   {
     State &state = state_();
     State::Guard guard(state.lock);
@@ -497,7 +509,12 @@ void final(bool passed)
     tmpDirs = ZuMv(state.tmpDirs);
     shmBases = ZuMv(state.shmBases);
     testName = state.testName;
+    logSink = state.logSink;
     state.phase = State::Final;
+  }
+  if (passed && logSink) {
+    ZiLog::stop();
+    ZiLog::sink(ZmRef<ZiSink>{});
   }
 
   for (const auto &base : shmBases) cleanupShm_(base);

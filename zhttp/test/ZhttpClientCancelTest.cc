@@ -35,6 +35,8 @@
 
 #include "ZhttpTestPorts.hh"
 
+#include "ZiTestResidue.hh"
+
 using namespace ZuTestUtil;
 
 namespace ZhttpClientCancelTest_ {
@@ -3214,14 +3216,14 @@ int main(int argc, char **argv)
   WSADATA data;
   if (WSAStartup(MAKEWORD(2, 2), &data)) return 1;
 #endif
-  ZiLog::init(
 #ifdef ZHTTP_CLIENT_POOL_TEST
-      "ZhttpClientPoolTest"
+  const char *testName = "ZhttpClientPoolTest";
 #else
-      "ZhttpClientCancelTest"
+  const char *testName = "ZhttpClientCancelTest";
 #endif
-      );
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::init(testName);
+  ZiLog::init(testName);
+  ZiTestResidue::setLogSink();
   ZiLog::start();
   ZuTestMain();
 #ifdef ZHTTP_CLIENT_POOL_TEST

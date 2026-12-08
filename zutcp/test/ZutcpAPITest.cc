@@ -21,6 +21,7 @@
 
 #include <zof/Zutcp.hh>
 
+#include "ZiTestResidue.hh"
 #include "ZutcpTestAlloc.hh"
 #include "ZutcpTestMxPlugin.hh"
 
@@ -193,7 +194,7 @@ void testParams()
   bool rejected = false;
   try { ZutcpTest::MxPlugin::apply(policy, invalid); }
   catch (ZeException &e) {
-    std::cerr << e << '\n' << std::flush;
+    ZiLogEvent(ZuMv(e));
     rejected = true;
   }
   ZuCHECK(rejected,
@@ -395,11 +396,6 @@ void testInitValidate()
 {
   ZuTestScope(testInitValidate);
 
-  ZiLog::init("ZutcpAPITest");
-  ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
-  ZiLog::start();
-
   ZiMultiplex mx(
       ZiMxParams()
 	.scheduler([](auto &s) {
@@ -507,7 +503,6 @@ void testInitValidate()
     ZuCHECK(ok && app.userTimeout() == ZuTime{0},
       "disabled user policy must survive initialization");
   }
-  ZiLog::stop();
 }
 
 void testCongestionControl()
@@ -524,7 +519,8 @@ void testCongestionControl()
     ZuCHECK(ok && params.congestionControl() == enabled && params.ecn() == ecn &&
 	app->congestionControl() == enabled && app->ecn() == (ecn && enabled),
       "MxPlugin must retain congestion control and suppress ECN when it is disabled");
-    params.congestionControl(!enabled).ecn(!ecn);
+    params.congestionControl(!enabled).ecn(!ecn).errorFn(
+      ZutcpTest::Params::ErrorFn{[](ZeException e) { ZiLogEvent(ZuMv(e)); }});
     ZuCHECK(!app->init(params) && app->congestionControl() == enabled &&
         app->ecn() == (ecn && enabled),
       "conflicting stopped configuration must preserve the initialized policy");
@@ -609,6 +605,11 @@ void testApplicationByteSurface()
 int main(int argc, char **argv)
 {
   ZuTestUtil::parse(argc, argv);
+  ZiTestResidue::init("ZutcpAPITest");
+  ZiLog::init("ZutcpAPITest");
+  ZiLog::level(0);
+  ZiTestResidue::setLogSink();
+  ZiLog::start();
   ZuTestMain();
   ZuTestCall(testParams);
   ZuTestCall(testConnectionShape);
@@ -621,4 +622,5 @@ int main(int argc, char **argv)
   ZuTestCall(testApplicationByteSurface);
   ZuTestCall(testHashSizing, false);
   ZuTestCall(testHashSizing, true);
+  ZiLog::stop();
 }

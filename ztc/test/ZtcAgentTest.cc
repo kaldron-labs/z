@@ -204,7 +204,7 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZiTestResidue::init("ZtcAgentTest");
   ZiLog::init("ZtcAgentTest");
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(ZtcAgentTest_::httpLifecycle);

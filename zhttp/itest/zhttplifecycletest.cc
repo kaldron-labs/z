@@ -14,6 +14,8 @@
 #include <zof/ZmSemaphore.hh>
 
 #include <zof/ZiLog.hh>
+
+#include "ZiTestResidue.hh"
 #include <zof/ZiMultiplex.hh>
 
 #include <zof/Ztcp.hh>
@@ -658,7 +660,7 @@ int main(int argc, char **argv)
 
   ZiLog::init("zhttplifecycletest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   TempDir temp;

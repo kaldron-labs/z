@@ -8,6 +8,8 @@
 #include <zof/ZiMxConfig.hh>
 #include <zof/ZiLog.hh>
 
+#include "ZiTestResidue.hh"
+
 #include "ZdbMockStore.hh"
 #include "ZdbTestCf.hh"
 #include "ZdbSagaTestDefs.hh"
@@ -165,8 +167,9 @@ static void invalidRecovery(bool overflow)
 
 int main(int argc, char **argv)
 {
+  ZiTestResidue::init("ZdbSagaRepeatTest");
   ZiLog::init("ZdbSagaRepeatTest");
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(execute, 0, false);

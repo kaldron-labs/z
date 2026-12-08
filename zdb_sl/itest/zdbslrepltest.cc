@@ -25,6 +25,8 @@
 
 #include "ZdbTest.hh"
 
+#include "ZiTestResidue.hh"
+
 using namespace ZuTestUtil;
 
 struct ReplDB : public Zdb {
@@ -56,8 +58,9 @@ static ZuPtr<const ZfCf::AnyNode> config(
 int main()
 {
   ZuTestMain();
+  ZiTestResidue::init("zdbslrepltest");
   ZiLog::init("zdbslrepltest");
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   auto base = ZuCSpan{getenv("ZDB_CONNECT")};

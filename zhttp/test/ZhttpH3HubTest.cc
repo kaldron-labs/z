@@ -10,6 +10,8 @@
 #include "../src/ZhttpServerImpl.hh"
 #include "../src/ZhttpClientImpl.hh"
 
+#include "ZiTestResidue.hh"
+
 namespace ZhttpH3HubTest_ {
 
 ZuDerive(String, (ZtString<ZtStringHeapID<"ZhttpH3HubTest.String">>));
@@ -768,7 +770,7 @@ int main(int argc, char **argv)
   ZiTestResidue::init("ZhttpH3HubTest");
   ZiLog::init("ZhttpH3HubTest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   TempDir temp;

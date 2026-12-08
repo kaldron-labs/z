@@ -13,6 +13,8 @@
 
 #include <zof/Ztcp.hh>
 
+#include "ZiTestResidue.hh"
+
 using namespace ZuTestUtil;
 
 #define ZTCP_CHECK_RT(x, ...) ZuCheckRT(x, log_(__VA_ARGS__))
@@ -101,9 +103,10 @@ static void testValidation()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
+  ZiTestResidue::init("ZtcpInitTest");
   ZiLog::init("ZtcpInitTest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(testValidation);

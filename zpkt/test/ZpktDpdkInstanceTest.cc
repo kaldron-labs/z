@@ -24,12 +24,15 @@
 
 #include <zof/ZmAtomic.hh>
 
+#include <zof/ZiFile.hh>
 #include <zof/ZiMultiplex.hh>
 #include <zof/ZiPlatform.hh>
 #include <zof/Zpkt.hh>
 #include "ZpktDpdk.hh"
 #include "ZpktTestCf.hh"
 #include <zof/ZpktEnv.hh>
+
+#include "ZiTestResidue.hh"
 
 using namespace ZuTestUtil;
 using namespace Zpkt::Dpdk;
@@ -335,6 +338,12 @@ static void testEAL()
     "config-empty", "config-long", "config-nul"
   };
   const char *root = getenv("Z_LOGDIR");
+  ZiFile diagnostic;
+  if (root && *root) {
+    bool opened = diagnostic.open(ZiTestResidue::logPath(), ZiFile::Write | ZiFile::GC) == Zi::OK;
+    ZuCheckRT(opened);
+    if (!opened) return;
+  }
   for (auto scenario : cases) {
     Zi::Path path;
     path << (root && *root ? root : "/tmp") << "/ZpktDpdkInstanceTest.XXXXXX";
@@ -345,6 +354,11 @@ static void testEAL()
     }
     auto pid = fork();
     if (!pid) {
+      if (diagnostic) {
+        int fd = diagnostic.handle();
+        if (::dup2(fd, STDERR_FILENO) < 0) _exit(125);
+        if (fd != STDERR_FILENO) ::close(fd);
+      }
       if (setenv("RUNTIME_DIRECTORY", dir, 1) < 0) _exit(126);
       execl("/proc/self/exe", "ZpktDpdkInstanceTest", "--case", scenario, nullptr);
       _exit(127);
@@ -369,6 +383,7 @@ int main(int argc, char **argv)
     return 0;
   }
   parse(argc, argv);
+  ZiTestResidue::init("ZpktDpdkInstanceTest");
   ZuTestMain();
   ZuTestCall(testEALCLI);
   ZuTestCall(testEAL);

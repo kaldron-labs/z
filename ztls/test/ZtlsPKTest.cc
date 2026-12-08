@@ -22,6 +22,8 @@
 
 #include <iostream>
 
+#include "ZiTestResidue.hh"
+
 using namespace ZuTestUtil;
 
 #define Ztls_CheckRT_1(x, ...) ZuCheckRT(x, log_(__VA_ARGS__))
@@ -386,9 +388,10 @@ int main(int argc, char **argv)
 {
   parseArgs(argc, argv);
 
+  ZiTestResidue::init("ZtlsPKTest");
   ZiLog::init("ZtlsPKTest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   Ztls::Random rng;

@@ -47,7 +47,8 @@ public:
     ZuTestMain();
     ZiLog::init("zdash-test");
     ZiLog::level(Ze::Warning);
-    ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+    auto logPath = ::getenv("ZDASH_TEST_LOG");
+    ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path(logPath ? logPath : "&2")));
     ZiLog::start();
     ZuGuard stop{[]() { ZiLog::stop(); }};
     m_local = !session.online;

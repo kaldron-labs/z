@@ -34,6 +34,8 @@
 #include "ZdbTest.hh"
 #include "ZdbRepairTest.hh"
 
+#include "ZiTestResidue.hh"
+
 using namespace zdbtest;
 using namespace ZuTestUtil;
 
@@ -157,6 +159,11 @@ static void timeWire(PGconn *conn)
   PQclear(result);
 }
 
+static void notice(void *, const char *message)
+{
+  ZiLOG(Info, "zdbpqtest", ([text = ZeString{message}](auto &s) { s << text; }));
+}
+
 static void repairColumns(const char *connect, Zdb_::IOBufAllocFn repairAllocator,
     Zdb_::IOBufAllocFn replacement)
 {
@@ -165,6 +172,7 @@ static void repairColumns(const char *connect, Zdb_::IOBufAllocFn repairAllocato
   bool ok = conn && PQstatus(conn) == CONNECTION_OK;
   ZuCheckRT(ok, log_("conversion fixture connection"));
   if (!ok) { if (conn) PQfinish(conn); return; }
+  PQsetNoticeProcessor(conn, notice, nullptr);
   ZuTestCallRT(timeWire, conn);
   // Reset this fixture's durable stream position before starting at UN zero.
   auto result = PQexec(conn,
@@ -186,6 +194,7 @@ static void schemaMismatch(const char *connect, Zi::IOBufAllocator *allocator)
   ZuCheckRT(ok,
     log_("diagnostic fixture connection"));
   if (!ok) { if (conn) PQfinish(conn); return; }
+  PQsetNoticeProcessor(conn, notice, nullptr);
   const char *reserved = "\"_shard\" uint1, \"_un\" uint8, \"_sn\" uint16, \"_vn\" int8, ";
   ZtString<> columns;
   columns << reserved << "a int4";
@@ -343,9 +352,10 @@ int main(int argc_, char **argv)
     "  txThread: tx\n"
     "}\n", defines);
 
+  ZiTestResidue::init("zdbpqtest");
   ZiLog::init("zdbpqtest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2"))); // log to stderr
+  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   ZmTrap::sigintFn(sigint);

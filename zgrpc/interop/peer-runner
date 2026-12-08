@@ -1,7 +1,7 @@
 import { execFile, spawnSync } from 'node:child_process';
 import { createSocket } from 'node:dgram';
 import { once } from 'node:events';
-import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
+import { chmodSync, closeSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { constants, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -33,18 +33,34 @@ function signalStatus(signal) {
   return -(constants.signals[signal] ?? 1);
 }
 
-async function run([program, ...args], { env, timeout, signal }) {
+async function run([program, ...args], { env, timeout, signal, log }) {
   return new Promise((done, reject) => {
     const child = execFile(program, args, { env, timeout, signal, killSignal: 'SIGKILL', maxBuffer: 16 << 20 },
-      (error, stdout) => {
+      (error, stdout, stderr) => {
+        try {
+          if (log) writeFileSync(log, stderr);
+        } catch (failure) {
+          reject(failure);
+          return;
+        }
         if (!error) done({ code: 0, stdout });
         else if (typeof error.code === 'number') done({ code: error.code, stdout });
         else if (error.signal && !error.killed) done({ code: signalStatus(error.signal), stdout });
         else reject(error);
       });
-    child.stderr.pipe(process.stderr, { end: false });
+    if (!log) child.stderr.pipe(process.stderr, { end: false });
     child.stdin.end();
   });
+}
+
+function launchServer(program, args, options, log) {
+  if (!log) return new LineProcess(program, args, { ...options, stderr: 'inherit' });
+  const fd = openSync(log, 'w');
+  try {
+    return new LineProcess(program, args, { ...options, stderr: fd });
+  } finally {
+    closeSync(fd);
+  }
 }
 
 async function reservePort(datagram) {
@@ -89,7 +105,7 @@ async function shutdown(server, { newline, timeout }) {
   return code ?? signalStatus(signal);
 }
 
-async function runMatrix(options, dotnet, root, signal) {
+async function runMatrix(options, dotnet, root, signal, residue) {
   const peer = resolve(options.peer);
   const cert = join(root, 'cert.pem');
   const key = join(root, 'key.pem');
@@ -103,7 +119,8 @@ async function runMatrix(options, dotnet, root, signal) {
   const certificates = ['--cert=' + cert, '--key=' + key];
   const timeout = dotnet ? 180_000 : 120_000;
   if (options['self-test']) {
-    return report(await run([peer, '--mode=self-test', ...certificates], { timeout, signal }),
+    return report(await run([peer, '--mode=self-test', ...certificates],
+      { timeout, signal, log: residue?.path('peer-self-test.log') }),
       1, 'grpc-dotnet H3 peer self-test');
   }
 
@@ -115,13 +132,15 @@ async function runMatrix(options, dotnet, root, signal) {
   }
 
   let first;
-  const serverOptions = { stderr: 'inherit', signal, killSignal: 'SIGKILL' };
-  const peerServer = new LineProcess(peer, ['--mode=server', ...certificates], serverOptions);
+  const serverOptions = { signal, killSignal: 'SIGKILL' };
+  const peerServer = launchServer(peer, ['--mode=server', ...certificates], serverOptions,
+    residue?.path('peer-server.log'));
   try {
     const address = await ready(peerServer, 15_000);
     const clientEnv = { ...env, ZGRPC_GO_PORT: address.slice(address.lastIndexOf(':') + 1), ZGRPC_GO_CA: cert };
     if (dotnet) Object.assign(clientEnv, { ZGRPC_GO_CERT: cert, ZGRPC_GO_KEY: key });
-    first = report(await run(launch(options.client, options.valgrind), { env: clientEnv, timeout, signal }), 1,
+    first = report(await run(launch(options.client, options.valgrind),
+      { env: clientEnv, timeout, signal, log: residue?.path('native-client.log') }), 1,
       dotnet ? 'native H3 client against grpc-dotnet server' : 'native client against Go server');
   } finally {
     await shutdown(peerServer, { timeout: dotnet ? 15_000 : 10_000 });
@@ -133,7 +152,8 @@ async function runMatrix(options, dotnet, root, signal) {
   };
   if (dotnet) nativeEnv.ZGRPC_GO_CA = cert;
   const [program, ...args] = launch(options.server, options.valgrind);
-  const nativeServer = new LineProcess(program, args, { ...serverOptions, env: nativeEnv });
+  const nativeServer = launchServer(program, args, { ...serverOptions, env: nativeEnv },
+    residue?.path('native-server.log'));
   let second;
   let serverCode;
   try {
@@ -141,7 +161,8 @@ async function runMatrix(options, dotnet, root, signal) {
     const target = dotnet ? 'https://localhost:' + address.slice(address.lastIndexOf(':') + 1) : address;
     const command = [peer, '--mode=client', '--target=' + target, '--ca=' + cert];
     if (!dotnet) command.push('--native');
-    second = await run(command, { env: dotnet ? process.env : nativeEnv, timeout, signal });
+    second = await run(command,
+      { env: dotnet ? process.env : nativeEnv, timeout, signal, log: residue?.path('peer-client.log') });
   } finally {
     serverCode = await shutdown(nativeServer, { newline: true, timeout: dotnet ? 20_000 : 30_000 });
   }
@@ -176,6 +197,7 @@ export async function main(dotnet) {
   }
 
   let root;
+  let residue;
   const controller = new AbortController();
   function interrupt(signal) {
     controller.abort(signal);
@@ -184,14 +206,19 @@ export async function main(dotnet) {
   process.on('SIGTERM', interrupt);
   try {
     console.log('TAP version 13\n1..' + (options.server && !options['self-test'] ? '2' : '1'));
-    root = mkdtempSync(join(tmpdir(), 'zgrpc-' + kind + '-'));
-    process.exitCode = (await runMatrix(options, dotnet, root, controller.signal)) & 0xff;
+    if (process.env.Z_LOGDIR) {
+      const { Residue } = await import('../../zi/itest/residue/node-residue');
+      residue = new Residue('zgrpc-' + kind);
+    }
+    root = residue?.directory ?? mkdtempSync(join(tmpdir(), 'zgrpc-' + kind + '-'));
+    process.exitCode = (await runMatrix(options, dotnet, root, controller.signal, residue)) & 0xff;
   } catch (error) {
     console.error(`run-${kind}: ${error.message}`);
     process.exitCode = controller.signal.aborted ? (controller.signal.reason === 'SIGINT' ? 130 : 143) : 1;
   } finally {
     process.off('SIGINT', interrupt);
     process.off('SIGTERM', interrupt);
-    if (root) rmSync(root, { force: true, recursive: true });
+    if (residue) residue.finish(process.exitCode === 0);
+    else if (root) rmSync(root, { force: true, recursive: true });
   }
 }

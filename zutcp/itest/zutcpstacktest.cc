@@ -34,6 +34,8 @@
 #include "../test/ZutcpTestMxPlugin.hh"
 #include <zof/ZutcpCxn.hh>
 
+#include "ZiTestResidue.hh"
+
 using namespace ZuTestUtil;
 
 enum { RxCount = 4, Head = 14 + 40 + 60, Payload = 32,
@@ -1623,9 +1625,10 @@ int main(int argc, char **argv)
     std::cout << "1..0 # SKIP requires privileged fixture-owned single-queue pair\n";
     return 0;
   }
+  ZiTestResidue::init("zutcpstacktest");
   ZiLog::init("zutcpstacktest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(testStack);

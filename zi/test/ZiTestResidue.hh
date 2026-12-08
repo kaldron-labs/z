@@ -32,6 +32,7 @@ Zi::Path path(ZuCSpan name);
 Zi::Path file(ZuCSpan name);
 Zi::Path dir(ZuCSpan name);
 ZtString<> logPath();
+void setLogSink();
 Zi::Path tmpFile(ZuCSpan tag);
 Zi::Path tmpDir(ZuCSpan tag);
 void add(const Zi::Path &path);

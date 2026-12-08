@@ -100,7 +100,7 @@ async function run(peer, signal) {
     const client = await launch(peer, [residue.path('client.cf')], clientSignal).finished;
     writeFileSync(residue.path('client.log'), Buffer.concat([client.stdout, client.stderr]));
     process.stdout.write(client.stdout);
-    process.stderr.write(client.stderr);
+    if (!process.env.Z_LOGDIR) process.stderr.write(client.stderr);
 
     server.child.stdin.end('\n');
     const echo = await within(server.finished, 30_000, 'echo shutdown timed out');

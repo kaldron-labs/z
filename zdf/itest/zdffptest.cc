@@ -31,6 +31,8 @@
 #include <zof/ZdfStore.hh>
 #include <zof/ZdfStats.hh>
 
+#include "ZiTestResidue.hh"
+
 using namespace ZuTestUtil;
 
 static std::atomic<bool> passed{true};
@@ -210,12 +212,14 @@ struct Test {
 
     v = queue.shift();
     stats.del(v);
-    std::cerr << "min=" << ZuBoxed(stats.minimum()) <<
+    ZeString text;
+    text << "min=" << ZuBoxed(stats.minimum()) <<
       " max=" << ZuBoxed(stats.maximum()) <<
       " mean=" << ZuBoxed(stats.mean()) <<
       " stdev=" << ZuBoxed(stats.std()) <<
       " median=" << ZuBoxed(stats.median()) <<
-      " 95%=" << ZuBoxed(stats.rank(0.95)) << '\n';
+      " 95%=" << ZuBoxed(stats.rank(0.95));
+    ZiLOG(Info, "zdffptest", ([text = ZuMv(text)](auto &s) { s << text; }));
 
     if (rc.reader.offset() < 110) return true;
     df->run([this]() { run_read9(); });
@@ -361,9 +365,10 @@ int main(int argc_, char **argv)
     Zm::exit(1);
   }
 
+  ZiTestResidue::init("zdffptest");
   ZiLog::init("zdffptest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2"))); // log to stderr
+  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   ZmTrap::sigintFn(sigint);

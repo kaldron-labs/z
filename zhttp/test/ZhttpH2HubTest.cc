@@ -23,6 +23,8 @@
 
 #include "ZhttpTestUtil.hh"
 
+#include "ZiTestResidue.hh"
+
 using namespace ZuTestUtil;
 
 namespace ZhttpH2HubTest_ {
@@ -2309,7 +2311,7 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZiTestResidue::init("ZhttpH2HubTest");
   ZiLog::init("ZhttpH2HubTest");
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(ZhttpH2HubTest_::runH1Shards);

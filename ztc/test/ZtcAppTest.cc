@@ -428,7 +428,7 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZiTestResidue::init("ZtcAppTest");
   ZiLog::init("ZtcAppTest");
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(initFinal);

@@ -26,6 +26,8 @@
 
 #include "../test/ZutcpTestMxPlugin.hh"
 
+#include "ZiTestResidue.hh"
+
 using namespace ZuTestUtil;
 
 static bool mac(unsigned index, uint8_t *out)
@@ -394,9 +396,10 @@ int main(int argc, char **argv)
     std::cout << "1..0 # SKIP requires privileged zutcpipfixture.sh setup\n";
     return 0;
   }
+  ZiTestResidue::init("zutcpiptest");
   ZiLog::init("zutcpiptest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(testRouteV4);

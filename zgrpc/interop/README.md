@@ -1,7 +1,7 @@
 # Zgrpc external interoperability
 
 For CMake on Linux, provision Go 1.26 or newer, `protoc`, Node.js, OpenSSL,
-and zprove. Fetch the pinned Go modules and install the two generators into
+`flock` and zprove. Fetch the pinned Go modules and install the two generators into
 a directory on `PATH` before configuring.
 
 ```sh

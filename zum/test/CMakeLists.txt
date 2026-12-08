@@ -1,4 +1,5 @@
 include("${PROJECT_SOURCE_DIR}/zum/src/daemon-targets.cmake")
+z_require_zi_test_support()
 add_library(ZumTestSupport STATIC EXCLUDE_FROM_ALL
   ZumTestSupport.cc ZumTestSupportIdentity.cc ZumTestSupportOIDC.cc
   ZumTestSupportToken.cc ZumTestSupportKeys.cc)
@@ -14,4 +15,5 @@ set(tests
   ZumRuntimeManagementTest ZumRuntimeRoleTest ZumRuntimeConsentTest ZumRuntimeRevocationTest
   ZumOIDCHTTPTest ZumSecretTest ZumScopeTest ZumDaemonTest)
 z_add_unit_tests(LIBRARIES ZumTestSupport TESTS ${tests})
+target_link_libraries(ZumOIDCHTTPTest PRIVATE ZiTest)
 set_tests_properties(${tests} ZumClientTest PROPERTIES RUN_SERIAL TRUE)

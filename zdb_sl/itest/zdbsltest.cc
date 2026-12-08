@@ -31,6 +31,8 @@
 #include "ZdbRepairTest.hh"
 #include "zdbsltypes.hh"
 
+#include "ZiTestResidue.hh"
+
 using namespace zdbtest;
 using namespace zdbsltest;
 using namespace ZuTestUtil;
@@ -548,9 +550,10 @@ int main(int argc_, char **argv)
     "  txThread: tx\n"
     "}\n", defines);
 
+  ZiTestResidue::init("zdbsltest");
   ZiLog::init("zdbsltest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2"))); // log to stderr
+  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   ZmTrap::sigintFn(sigint);

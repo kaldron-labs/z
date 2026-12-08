@@ -97,7 +97,7 @@ static void runtimeIdentity()
   db = {};
   store = {};
   ZiLog::stop();
-  ZiLog::sink(ZiLog::debugSink());
+  ZiLog::sink(ZmRef<ZiSink>{});
   logRows.null();
 }
 

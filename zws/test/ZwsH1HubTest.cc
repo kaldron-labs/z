@@ -24,6 +24,8 @@
 #include "ZhttpTestUtil.hh"
 #include "ZwsTestPorts.hh"
 
+#include "ZiTestResidue.hh"
+
 using namespace ZuTestUtil;
 
 namespace ZwsH1HubTest_ {
@@ -650,7 +652,7 @@ int main(int argc, char **argv)
 #endif
   ZiLog::init("ZwsH1HubTest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   TempDir temp;

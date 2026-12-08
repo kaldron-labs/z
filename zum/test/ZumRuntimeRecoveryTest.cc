@@ -1199,7 +1199,7 @@ static void runtimeRecovery()
   recoveryCapabilityLog.null();
   ZuCheck(browserCode && !logged(browserCode));
   ZiLog::stop();
-  ZiLog::sink(ZiLog::debugSink());
+  ZiLog::sink(ZmRef<ZiSink>{});
   logRows.null();
 }
 

@@ -6,6 +6,8 @@
 
 #include "ZhttpHubFixture.hh"
 
+#include "ZiTestResidue.hh"
+
 int main(int argc, char **argv)
 {
   using namespace ZhttpH1HubTest_;
@@ -14,7 +16,7 @@ int main(int argc, char **argv)
   ZiTestResidue::init("ZhttpH1HubTest");
   ZiLog::init("ZhttpH1HubTest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   TempDir temp;

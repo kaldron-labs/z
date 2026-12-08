@@ -14,6 +14,8 @@
 #include <zof/ZiPlatform.hh>
 #include "../src/zumd_oidc.hh"
 
+#include "ZiTestResidue.hh"
+
 using namespace ZuTestUtil;
 
 class Endpoint {
@@ -158,9 +160,10 @@ static void startupDrain()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
+  ZiTestResidue::init("zumoidchttptest");
   ZiLog::init("zumoidchttptest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(eviction);

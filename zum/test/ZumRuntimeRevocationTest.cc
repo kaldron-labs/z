@@ -418,7 +418,7 @@ static void runtimeRevocation()
   db = {};
   store = {};
   ZiLog::stop();
-  ZiLog::sink(ZiLog::debugSink());
+  ZiLog::sink(ZmRef<ZiSink>{});
   logRows.null();
 }
 

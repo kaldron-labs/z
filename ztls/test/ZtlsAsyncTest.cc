@@ -8,6 +8,8 @@
 
 #include <zof/Ztls.hh>
 
+#include "ZiTestResidue.hh"
+
 using namespace ZuTestUtil;
 
 namespace AsyncTest {
@@ -103,9 +105,10 @@ static void testInitValidation()
 {
   ZuTestScope(testInitValidation);
 
+  ZiTestResidue::init("ZtlsAsyncTest");
   ZiLog::init("ZtlsAsyncTest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   ZuCSpan alpn[] = {"ztls-test"};

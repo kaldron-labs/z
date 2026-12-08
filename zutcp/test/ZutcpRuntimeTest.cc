@@ -17,9 +17,12 @@
 
 #include <zof/ZtArray.hh>
 
+#include <zof/ZiFile.hh>
+
 #include <zof/Zutcp.hh>
 #include <zof/ZutcpUDP.hh>
 
+#include "ZiTestResidue.hh"
 #include "ZutcpTestAlloc.hh"
 #include "ZutcpTestMxPlugin.hh"
 
@@ -866,7 +869,7 @@ static void testStoppedPlugin()
     invalid.maxCxns = 0;
     bool result = false;
     try { cold.init(&mx, env, ZuMv(xdp), ZuMv(invalid)); result = true; }
-    catch (ZeException &e) { std::cerr << e << '\n' << std::flush; }
+    catch (ZeException &e) { log(e); }
     auto admission = cold.txAdmission();
     auto after = ZutcpTest::MxPlugin::parameters(cold);
     ZuCHECK(!result && !cold.ready() && !admission.capacity &&
@@ -932,14 +935,14 @@ static void testHandoff()
   bool otherMxRejected = false;
   try { tcp->init(&otherMx, env, ZuMv(xdp), {}); }
   catch (ZeException &e) {
-    std::cerr << e << '\n' << std::flush;
+    log(e);
     otherMxRejected = true;
   }
   ZuCheck(otherMxRejected && fixture->opens == 1);
   bool configRejected = false;
   try { tcp->init(&mx, env, ZuMv(xdp), {.packetCount = 32}); }
   catch (ZeException &e) {
-    std::cerr << e << '\n' << std::flush;
+    log(e);
     configRejected = true;
   }
   ZuCheck(configRejected);
@@ -947,7 +950,7 @@ static void testHandoff()
   bool envRejected = false;
   try { tcp->init(&mx, otherEnv, ZuMv(xdp), {}); }
   catch (ZeException &e) {
-    std::cerr << e << '\n' << std::flush;
+    log(e);
     envRejected = true;
   }
   ZuCheck(envRejected);
@@ -955,7 +958,7 @@ static void testHandoff()
   bool deviceRejected = false;
   try { tcp->init(&mx, env, ZuMv(other), {}); }
   catch (ZeException &e) {
-    std::cerr << e << '\n' << std::flush;
+    log(e);
     deviceRejected = true;
   }
   ZuCheck(deviceRejected && other);
@@ -1025,10 +1028,16 @@ static void testNeverStartedFinal()
 static void testFatalHandoffs()
 {
   ZuTestScope(testFatalHandoffs);
+  auto logPath = ZiTestResidue::logPath();
+  ZiFile diagnostic;
+  bool opened = logPath == "&2" || diagnostic.open(logPath, ZiFile::Write | ZiFile::GC) == Zi::OK;
+  ZuCheck(opened);
+  if (!opened) return;
   enum { Null, Uninitialized, DifferentMx, Allocated, RepeatAllocated };
   for (int scenario = Null; scenario <= RepeatAllocated; ++scenario) {
     auto pid = fork();
     if (!pid) {
+      if (diagnostic && ::dup2(diagnostic.handle(), STDERR_FILENO) < 0) _exit(1);
       const rlimit limit{0, 0};
       setrlimit(RLIMIT_CORE, &limit);
       auto env = ZutcpTest::fixtureEnv();
@@ -1060,6 +1069,7 @@ static void testFatalHandoffs()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
+  ZiTestResidue::init("ZutcpRuntimeTest");
   ZuTestMain();
   ZuTestCall(testBurstQuantum);
   ZuTestCall(testListenPublication);
