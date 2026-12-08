@@ -52,6 +52,15 @@ when invoked from a module or suite directory. External `Z_LOGDIR` destinations
 are caller-owned.
 The `make clean` and `make pkg` helpers require Node.js.
 
+Run `make distclean` to remove the selected native Ninja build directory,
+including its CMake configuration, binaries, staged headers, and test output.
+It clears the recorded build selection if it points to that directory. Use
+`Z_BUILD_DIR` to select a different dedicated build tree. In the checkout,
+use a subdirectory of `build/` or a directory named `build-*` or
+`cmake-build-*`. Other build trees, installed files, checkout dependencies,
+and caches and logs outside the selected build tree stay in place. Configure
+again before reusing the removed directory.
+
 | Profile (`Z_BUILD_PROFILE`) | Roles enabled by default for selected components |
 | --- | --- |
 | `consumer` | Production libraries, tools, and examples |

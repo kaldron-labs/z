@@ -27,8 +27,8 @@ is_native_build_cache() {
     ! grep -Eq '^Z_CONFIG_TARGET:[^=]*=Windows$' "$1"
 }
 
+selected=$source_root/build/.z-build-dir
 if [ -z "$build" ]; then
-  selected=$source_root/build/.z-build-dir
   if [ -r "$selected" ]; then IFS= read -r build < "$selected" || build=; fi
 fi
 if [ -z "$build" ]; then
@@ -43,7 +43,9 @@ if [ -z "$build" ]; then
       [ -z "$build" ] || die "Multiple configured builds under $source_root/build. Select one with Z_BUILD_DIR."
       build=${candidate%/*}
     done
-    if [ -z "$build" ] && [ "$mode" = clean ]; then exit 0; fi
+    if [ -z "$build" ]; then
+      case $mode in clean|distclean) exit 0 ;; esac
+    fi
     [ -n "$build" ] || die "No configured Linux Ninja build found under $source_root/build. Use Z_BUILD_DIR to select an external build."
   fi
 fi
@@ -58,6 +60,35 @@ grep -Fxq 'CMAKE_GENERATOR:INTERNAL=Ninja' "$cache" ||
 if [ "$mode" = clean ]; then
   is_native_build_cache "$cache" || die 'Cleaning requires a native Linux build.'
   exec "$source_root/scripts/clean-build" "$build"
+fi
+
+if [ "$mode" = distclean ]; then
+  is_native_build_cache "$cache" || die 'Distclean requires a native Linux build.'
+  [ "$build" != / ] || die 'Cannot remove the filesystem root.'
+  case "$source_root/" in
+    "$build/"*) die 'Cannot remove the source directory or one of its ancestors.' ;;
+  esac
+  case "$build" in
+    "$source_root/build") die 'Select a dedicated build directory under build/.' ;;
+    "$source_root/build/"*|"$source_root/build-"*|"$source_root/cmake-build-"*) ;;
+    "$source_root/"*) die 'Cannot remove a directory in the source tree outside the build paths.' ;;
+  esac
+  recorded=$(sed -n 's/^CMAKE_CACHEFILE_DIR:INTERNAL=//p' "$cache")
+  [ -n "$recorded" ] &&
+    [ "$(CDPATH= cd -- "$recorded" 2>/dev/null && pwd -P)" = "$build" ] &&
+    [ -f "$build/build.ninja" ] || die "$build is not a configured Ninja build directory."
+  selection=
+  if [ -r "$selected" ]; then IFS= read -r selection < "$selected" || selection=; fi
+  selection_dir=
+  if [ -n "$selection" ]; then
+    selection_dir=$(CDPATH= cd -- "$selection" 2>/dev/null && pwd -P) || selection_dir=
+  fi
+  rm -rf -- "$build"
+  if [ "$selection_dir" = "$build" ] && [ -r "$selected" ] &&
+    IFS= read -r current_selection < "$selected" && [ "$current_selection" = "$selection" ]; then
+    rm -f -- "$selected"
+  fi
+  exit 0
 fi
 
 if [ -n "${Z_LOGDIR-}" ]; then
