@@ -465,4 +465,59 @@ if "$srcdir/scripts/qir-build-image" \
   exit 1
 fi
 
+
+# Exercise the image helper without touching the actual checkout or invoking CMake.
+image_source="$tmp/image checkout"
+developer="$image_source/build/clang-debug"
+mkdir -p "$image_source/scripts" "$developer" "$image_source/build/other"
+cp "$srcdir/scripts/qir-build-image" "$image_source/scripts/"
+printf '%s\n' "$developer" >"$image_source/build/.z-build-dir"
+ln -s "$developer" "$image_source/build/alias"
+printf '%s\n' 'CMAKE_BUILD_TYPE:STRING=Debug' >"$image_source/build/other/CMakeCache.txt"
+export QIR_CMAKE_CALL="$tmp/image-cmake.log"
+cat >"$tmp/bin/cmake" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$@" >"$QIR_CMAKE_CALL"
+exit 42
+EOF
+chmod +x "$tmp/bin/cmake"
+
+image_helper="$image_source/scripts/qir-build-image"
+if "$image_helper" --build-dir build/alias --allow-dirty >"$tmp/image-error" 2>&1; then
+  echo "qir-build-image accepted the selected developer build via a symlink" >&2
+  exit 1
+fi
+grep -q 'refusing to reconfigure the selected developer build' "$tmp/image-error"
+if "$image_helper" --build-dir build/other --allow-dirty >"$tmp/image-error" 2>&1; then
+  echo "qir-build-image accepted an incompatible existing cache" >&2
+  exit 1
+fi
+grep -q 'refusing to reconfigure a build with different settings' "$tmp/image-error"
+test ! -e "$QIR_CMAKE_CALL"
+
+status=0
+"$image_helper" --allow-dirty >"$tmp/image-error" 2>&1 || status=$?
+test "$status" -eq 42
+test "$(head -n 1 "$QIR_CMAKE_CALL")" = --preset
+
+mkdir -p "$image_source/build/qir"
+cat >"$image_source/build/qir/CMakeCache.txt" <<'EOF'
+CMAKE_BUILD_TYPE:STRING=Release
+CMAKE_C_COMPILER:FILEPATH=/usr/bin/gcc
+CMAKE_CXX_COMPILER:FILEPATH=/usr/bin/g++
+CMAKE_INSTALL_LIBDIR:PATH=lib
+Z_COMPONENTS:STRING=http
+Z_INTEROP_MODULES:STRING=zhttp
+Z_QUIC_QLOG:BOOL=ON
+EOF
+status=0
+"$image_helper" --allow-dirty >"$tmp/image-error" 2>&1 || status=$?
+test "$status" -eq 42
+test "$(head -n 1 "$QIR_CMAKE_CALL")" = --preset
+
+status=0
+"$image_helper" --build-dir build/alias --no-configure --allow-dirty >"$tmp/image-error" 2>&1 || status=$?
+test "$status" -eq 42
+test "$(head -n 1 "$QIR_CMAKE_CALL")" = --build
+
 test -d "$builddir"

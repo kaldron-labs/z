@@ -11,7 +11,7 @@ Build the zhttp QUIC interop Docker image from a CMake build or a staged root.
 Options:
   --tag TAG          Docker image tag, default zhttp-qir:<git-short-rev>
   --jobs N          build parallelism, default MAKE_JOBS or 8
-  --build-dir DIR   CMake build directory, default the qir build next to the source
+  --build-dir DIR   Dedicated QIR build directory, default build/qir
   --prefix PREFIX   install prefix, must be /usr/local for image builds
   --root DIR         staged DESTDIR root containing usr/local
   --platform LIST    docker buildx platforms, for example linux/amd64
@@ -36,6 +36,32 @@ run()
 {
   echo "+ $*" >&2
   "$@"
+}
+
+check_configure_build_dir()
+{
+  build_dir=$(realpath -m -- "$build_dir")
+  selection=$root/build/.z-build-dir
+  if [ -r "$selection" ] && IFS= read -r selected_dir < "$selection" &&
+      [ -n "$selected_dir" ] &&
+      [ "$build_dir" = "$(realpath -m -- "$selected_dir")" ]; then
+    die "refusing to reconfigure the selected developer build: $build_dir." \
+      "Use a dedicated QIR directory or --no-configure."
+  fi
+
+  cache=$build_dir/CMakeCache.txt
+  if [ -e "$cache" ] && ! {
+    grep -Eq '^CMAKE_BUILD_TYPE:[^=]+=Release$' "$cache" &&
+    grep -Eq '^CMAKE_C_COMPILER:[^=]+=(.*/)?gcc$' "$cache" &&
+    grep -Eq '^CMAKE_CXX_COMPILER:[^=]+=(.*/)?g\+\+$' "$cache" &&
+    grep -Eq '^Z_COMPONENTS:[^=]+=http$' "$cache" &&
+    grep -Eq '^Z_INTEROP_MODULES:[^=]+=zhttp$' "$cache" &&
+    grep -Eq '^Z_QUIC_QLOG:[^=]+=ON$' "$cache" &&
+    grep -Eq '^CMAKE_INSTALL_LIBDIR:[^=]+=lib$' "$cache"
+  }; then
+    die "refusing to reconfigure a build with different settings: $build_dir." \
+      "Use a dedicated QIR directory or --no-configure."
+  fi
 }
 
 copy_root()
@@ -202,6 +228,7 @@ trap 'if [ -n "$ctx" ]; then rm -rf -- "$ctx"; fi
 trap 'exit 1' HUP INT TERM
 if [ -z "$root_dir" ]; then
   if [ "$configure" -eq 1 ]; then
+    check_configure_build_dir
     run cmake --preset gcc-release -B "$build_dir" -DZ_COMPONENTS=http \
       -DZ_INTEROP_MODULES=zhttp -DZ_QUIC_QLOG=ON -DCMAKE_INSTALL_LIBDIR=lib
   fi

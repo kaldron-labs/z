@@ -295,6 +295,11 @@ The image helper can also configure, build, and stage the endpoint in one comman
 scripts/qir-build-image --tag zhttp-qir:local
 ```
 
+The helper defaults to the dedicated `build/qir` directory. It rejects
+configuration of the build selected by `zconfig` and existing caches with
+different settings. Use `--no-configure` to build from a compatible existing
+configuration.
+
 Upload only an image that has already been validated:
 
 ```sh
