@@ -131,15 +131,6 @@ ZmHashDerive(Reqs, Req,
       ZmHashLock<ZmNoLock,
         ZmHashHeapID<"Ztc.Agent.PubReq">>>>));
 
-static ZmRef<ZiIOBuf> allocFrame()
-{
-  static ZiMultiplex mx{ZiMxParams{}.scheduler(
-    [](auto &params) { params.id("Ztc.Agent.Frame"); })};
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 1024, ZiIOBuf_Align,
-    ZuStringT<"Ztc.Agent.Frame">, AgentCf::MaxFrame>();
-  return allocator->allocBuf();
-}
-
 struct Mx final : public ZmHeap<Mx>, public ZiMultiplex {
 friend inline ZuStringT<"Ztc.Agent.Mx"> ZmHeapID(Mx *);
   using ZiMultiplex::ZiMultiplex;
@@ -150,6 +141,8 @@ struct StateData {
   AgentCf	cf;
   AgentEnv	env;
   Mx		*mx = nullptr;
+  Zi::IOBufAllocator *frameAllocator = nullptr;
+  Zi::IOBufAllocator *rxAllocator = nullptr;
   Zws::URI	uri;
   Zws::Client<Agent, Zhttp::H1TLS>	client;
   Zum::PingHTTP	http;
@@ -224,10 +217,10 @@ static bool rewriteSeq(uint8_t *data, uint64_t seqNo)
   }
 }
 
-static ZmRef<ZiIOBuf> requestFrame(const Request &request)
+static ZmRef<ZiIOBuf> requestFrame(Agent::State *state, const Request &request)
 {
   Ztc::Builder builder{
-    frameBuf(allocFrame())};
+    frameBuf(state->frameAllocator->allocBuf())};
   auto nested = builder.startNested();
   auto value = Zfb::save(builder, request);
   builder.finish(saveMsg(builder, nested, Body::Request,
@@ -329,7 +322,7 @@ static bool requestApp(Agent::State *state, Pub_ *pub)
     .seqNo = seqNo,
     .group = uint8_t(Group::App),
     .subscribe = true};
-  if (!writeRequest(state, pub->ring, requestFrame(request))) {
+  if (!writeRequest(state, pub->ring, requestFrame(state, request))) {
     pub->appSeqNo = 0;
     return false;
   }
@@ -391,7 +384,7 @@ static void delReq(Agent::State *state, Req *req)
     request.id = leg->pub->id;
     request.seqNo = leg->seqNo;
     request.subscribe = false;
-    (void)writeRequest(state, leg->pub->ring, requestFrame(request));
+    (void)writeRequest(state, leg->pub->ring, requestFrame(state, request));
     leg->active = false;
     unlinkLeg(leg);
   }
@@ -451,7 +444,7 @@ static bool addPub(Agent::State *state, ZuID id)
   if (!pub->val().ready) { delete pub; return false; }
   // A restarted collector begins a new request sequence. Reset the previous
   // collector's subscriptions and sequence fence before requesting inventory.
-  if (!writeRequest(state, pub->val().ring, requestFrame(Request{
+  if (!writeRequest(state, pub->val().ring, requestFrame(state, Request{
       .id = pub->val().id, .seqNo = ZuCmp<uint64_t>::null()}))) {
     delete pub;
     return false;
@@ -496,7 +489,7 @@ static void drainReq(Agent::State *state,
     request.id = leg->pub->id;
     request.seqNo = leg->seqNo;
     request.subscribe = true;
-    if (writeRequest(state, leg->pub->ring, requestFrame(request))) {
+    if (writeRequest(state, leg->pub->ring, requestFrame(state, request))) {
       req->legs.pushNode(static_cast<LegList::Node *>(leg));
       leg->active = true;
     } else {
@@ -711,7 +704,7 @@ static void telemetry(Agent::State *state)
         state->telRing.shift2(recordSize);
         break;
       }
-      ZmRef<ZiIOBuf> frame = allocFrame();
+      ZmRef<ZiIOBuf> frame = state->frameAllocator->allocBuf();
       frame->alloc(size);
       memcpy(frame->data(), hdr->data(), size);
       frame->length = size;
@@ -1005,6 +998,10 @@ void Agent::start_()
 
 bool Agent::initRuntime_()
 {
+  m_state->frameAllocator = m_state->mx->allocator<Zi::IOBufType::App, ZiIOBuf, 1024,
+    ZiIOBuf_Align, ZuStringT<"Ztc.Agent.Frame">, AgentCf::MaxFrame>();
+  m_state->rxAllocator = m_state->mx->allocator<Zi::IOBufType::App, ZiRxQueue::Node>();
+  if (!m_state->frameAllocator || !m_state->rxAllocator) return false;
   // Register both transports before entering an I/O owner callback.
   if (!m_state->http.init(m_state->mx, m_state->env.issuerURL,
       m_state->env.issuerURL, m_state->env.issuerURL, m_state->env.caPath)) return false;
@@ -1174,7 +1171,8 @@ void Agent::stop_2(bool failed)
 	request.id = leg.pub->id;
 	request.seqNo = leg.seqNo;
 	request.subscribe = false;
-	(void)Agent_::writeRequest(m_state, leg.pub->ring, Agent_::requestFrame(request));
+	(void)Agent_::writeRequest(m_state, leg.pub->ring, Agent_::requestFrame(m_state,
+	    request));
       }
       // Both request lists are shadow links. The publisher hash owns storage.
       leg.pub->legs.delNode(static_cast<Agent_::LegHash::Node *>(&leg));
@@ -1326,11 +1324,8 @@ int Agent::process(Link_ &link, Rx &rx)
   unsigned incoming = rx.length();
   unsigned held = message ? message->length : 0;
   if (incoming > m_state->cf.maxFrame - held) return -1;
-  auto alloc = []() -> ZmRef<ZiRxQueue::Node> {
-    static ZiMultiplex mx{ZiMxParams{}.scheduler(
-      [](auto &params) { params.id("Ztc.Agent.Rx"); })};
-    static auto allocator = mx.allocator<Zi::IOBufType::App, ZiRxQueue::Node>();
-    return allocator->allocBuf();
+  auto alloc = [this]() -> ZmRef<ZiRxQueue::Node> {
+    return m_state->rxAllocator->allocBuf();
   };
   while (rx.length()) {
     ZmRef<ZiIOBuf> buf;

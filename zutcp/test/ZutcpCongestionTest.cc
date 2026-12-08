@@ -81,8 +81,8 @@ void testRetransmitQueue()
 {
   ZuTestScope(testRetransmitQueue);
 
-  ZiMultiplex mx;
-  auto buf = ZutcpTest::plaintextAllocator<Zutcp::TxBufAlloc<>>(&mx)->allocBuf();
+  Zutcp::TxBufAlloc<> allocator;
+  auto buf = allocator.allocBuf();
   memcpy(buf->data_(), "data", 4);
   buf->length = 4;
 

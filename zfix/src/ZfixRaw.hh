@@ -314,6 +314,7 @@ public:
     m_pending->buffer = ZuMv(bytes); m_pending->frame = frame;
     m_pending->connection = m_connection; m_pending->received = Zm::now();
     if (m_traceRx.enabled_()) {
+      m_traceRx.allocator(app()->fixTraceAllocator());
       auto entry = m_traceRx.capture_(frame, {0, m_connection, 0}, traceField_, impl());
       if (entry) impl()->fixTraceRx(ZuMv(entry));
     }
@@ -376,7 +377,8 @@ public:
     if (!app()->rxInvoked() && !app()->txInvoked()) {
       error = {Fmt::ErrorCode::Output}; return false;
     }
-    auto body = TxBody::encodeRaw<Entry>(object, id, admin, error, m_outputLimits);
+    auto body = TxBody::encodeRaw<Entry>(app()->fixBodyAllocator(),
+      object, id, admin, error, m_outputLimits);
     if (!body) return false;
     if constexpr (Impl::SignMsg) {
       if (!app()->txInvoked()) {
@@ -498,6 +500,7 @@ private:
 
   void traceTx_(ZuCSpan wire, TxContext c) {
     if (!m_traceTx.enabled_()) return;
+    m_traceTx.allocator(app()->fixTraceAllocator());
     auto entry = m_traceTx.capture_(wire, c, traceField_, impl());
     if (entry) impl()->fixTraceTx(ZuMv(entry));
   }

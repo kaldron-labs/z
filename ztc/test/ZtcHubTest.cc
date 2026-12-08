@@ -16,9 +16,9 @@
 
 static ZmRef<ZiIOBuf> allocFrame()
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf,
-    ZiIOBuf_DefltSize, ZiIOBuf_Align, ZiIOBuf_HeapID, ZiIOBuf_DefltVHMaxSize>();
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf,
+    ZiIOBuf_DefltSize, ZiIOBuf_Align, ZiIOBuf_HeapID, ZiIOBuf_DefltVHMaxSize> storage;
+  auto *allocator = &storage;
   return allocator->allocBuf();
 }
 
@@ -389,9 +389,9 @@ static void appInventory()
   ZuCheck(hub.addFrontend(20, browser, Ztc::HubSendFn{
     [&frames](Ztc::HubPacket frame, Ztc::HubBuildFn build) {
       if (build) {
-	static ZiMultiplex mx;
-	static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf,
-	  1024, ZiIOBuf_Align, ZiIOBuf_HeapID, 1U << 30>();
+	static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf,
+	  1024, ZiIOBuf_Align, ZiIOBuf_HeapID, 1U << 30> storage;
+	auto *allocator = &storage;
 	ZmRef<ZiIOBuf> buf = allocator->allocBuf();
 	auto allocated = buf.ptr();
 	buf->skip = 32;

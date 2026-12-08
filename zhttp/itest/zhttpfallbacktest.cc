@@ -109,7 +109,9 @@ struct RequestRx :
       id < 0 ? -1 : catalog().valueMatch(id, value), name, value);
   }
 
-  RequestRx() : Base{FallbackMaxBody} { }
+  RequestRx() : Base{FallbackMaxBody} {
+    bodyAllocator(ZhttpTest::Allocator<Zhttp::BodyRx::MetaBufAlloc>::get());
+  }
 
   bool operation(
     Zhttp::Method::T method_, Zhttp::Target &target) {
@@ -151,7 +153,9 @@ struct ResponseRx :
       id < 0 ? -1 : catalog().valueMatch(id, value), name, value);
   }
 
-  ResponseRx() : Base{FallbackMaxBody} { }
+  ResponseRx() : Base{FallbackMaxBody} {
+    bodyAllocator(ZhttpTest::Allocator<Zhttp::BodyRx::MetaBufAlloc>::get());
+  }
 
   void status(unsigned v) { statusSeen = v; }
   bool bodyInfo(Zhttp::BodyType::T type, uint64_t length) {

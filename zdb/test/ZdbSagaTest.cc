@@ -4,6 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include "ZdbTestBuffers.hh"
+
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZfCf.hh>
@@ -101,7 +103,7 @@ struct MoveComplete {
 template <typename T>
 static T roundTrip(const T &data)
 {
-  auto fbb = ZdbRowBuilder<T>();
+  auto fbb = ZdbRowBuilder<T>{zdbtest::sampleAllocator<T>()};
   auto bytes = fbb.finish(Zfb::save(fbb, data));
   ZmAssert(Zfb::verify<T>(bytes));
   return Zfb::load<T>(bytes);
@@ -718,6 +720,7 @@ static void collisions()
   auto config = cf();
   auto configFields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
   ZiMultiplex mx{ZiMxParams_load("mx", configFields.mx.p<const ZfCf::AnyNode *>())};
+  auto allocator = registerAppBufAllocator<Order>(&mx);
   ZuCheck(mx.start());
   ZmRef<ZdbMem::Store> store = new ZdbMem::Store{};
   auto storeFields = ZfCf::handler<zdbtest::ConfigFields>(
@@ -729,7 +732,7 @@ static void collisions()
   SchemaBuf schema = SchemaBuf(Zfb::SchemaOut::Schema<Order>::Size);
   Zfb::saveSchema<Order>(schema);
   store->open(false, "collisions", ZfVFields<Order>(), ZfVKeyFields<Order>(),
-    Schema::from<Order>(schema), localBufAllocFn<Order>(),
+    Schema::from<Order>(schema), appBufAllocFn(allocator),
     [&table, &opened](OpenResult result) {
       if (result.is<OpenData>()) table = result.p<OpenData>().storeTbl;
       opened.post();
@@ -737,10 +740,10 @@ static void collisions()
   opened.wait();
   ZuCheck(table);
 
-  auto insert = [table](UN un, uint64_t seqNo) {
+  auto insert = [table, allocator](UN un, uint64_t seqNo) {
     Order row{"IBM", 1, "FIX0", "collision", seqNo,
       zdbtest::Side::Buy, {100}, {1}};
-    Builder fbb{Zdb_::localBufAllocator<Order>()->allocBuf()};
+    Builder fbb{allocator->allocBuf()};
     auto nested = fbb.startNested();
     auto data = fbb.endNested(nested, Zfb::save(fbb, row));
     fbb.finish(saveMsg(fbb,
@@ -761,7 +764,7 @@ static void collisions()
   bool unchanged = false;
   unsigned rows = 0;
   ZmSemaphore selected;
-  Builder fbb{Zdb_::localBufAllocator<Order>()->allocBuf()};
+  Builder fbb{allocator->allocBuf()};
   using GroupKey = SplitKey<Order, 0>::GroupKey;
   fbb.finish(Zfb::save(fbb, GroupKey{}));
   table->select(true, false, false, 0, fbb.buf(), 10,
@@ -786,7 +789,7 @@ static void collisions()
   Zfb::saveSchema<Order>(replacement);
   schema = ZuMv(replacement); // release the first open's metadata owner
   store->open(false, "collisions", ZfVFields<Order>(), ZfVKeyFields<Order>(),
-    Schema::from<Order>(schema), localBufAllocFn<Order>(),
+    Schema::from<Order>(schema), appBufAllocFn(allocator),
     [&position, &table, &opened](OpenResult result) {
       if (result.is<OpenData>()) {
 	auto &data = result.p<OpenData>();
@@ -884,12 +887,14 @@ static void repairBindings()
   auto config = cf();
   auto configFields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
   ZiMultiplex mx{ZiMxParams_load("mx", configFields.mx.p<const ZfCf::AnyNode *>())};
+  auto allocator = tableBufAllocFn<zdbtest::RepairRow>(&mx);
+  auto replacement = tableBufAllocFn<zdbtest::RepairRow>(&mx);
   ZuCheckRT(mx.start());
   ZmRef<ZdbMem::Store> store = new ZdbMem::Store{};
   auto storeFields = ZfCf::handler<zdbtest::ConfigFields>(
     configFields.zdb.p<const ZfCf::AnyNode *>()).ctor();
   ZuCheckRT(store->init(storeFields.store.p<const ZfCf::AnyNode *>(), &mx, 1, {}).is<InitData>());
-  ZuTestCallRT((zdbtest::repairBindings<false>), store.ptr());
+  ZuTestCallRT((zdbtest::repairBindings<false>), store.ptr(), allocator, replacement);
   store->final();
   store = {};
   ZuCheckRT(mx.stop());
@@ -1622,7 +1627,7 @@ static void recoveryError(unsigned mode)
   store = {};
 }
 
-static bool catalogWrite(const Zdb_::OpenData &data, unsigned mode)
+static bool catalogWrite(const Zdb_::OpenData &data, unsigned mode, Zi::IOBufAllocator *allocator)
 {
   using namespace Zdb_;
   // Persist real catalog corruption, rather than only testing its decoder.
@@ -1632,7 +1637,7 @@ static bool catalogWrite(const Zdb_::OpenData &data, unsigned mode)
     SagaOp::T(partial ? SagaOp::Delete : SagaOp::Update)};
   // Catalog columns are immutable: replace a row with delete/insert.
   for (unsigned i = 0, n = partial ? 1 : 2; i < n; ++i) {
-    Builder fbb{Zdb_::localBufAllocator<SagaTypePhase>()->allocBuf()};
+    Builder fbb{allocator->allocBuf()};
     auto nested = fbb.startNested();
     auto payload = fbb.endNested(nested, Zfb::save(fbb, row));
     fbb.finish(saveMsg(fbb,
@@ -1666,6 +1671,7 @@ static bool catalogStart(
     db->sagas({zdbtest::sagaADef(), zdbtest::sagaBDef()});
   else
     db->sagas({Factory()});
+  auto allocator = registerAppBufAllocator<SagaTypePhase>(mx);
   if (!mx->start()) return false;
   bool started = db->start();
   bool reconciled = false;
@@ -1673,17 +1679,17 @@ static bool catalogStart(
     // Successful reconciliation must release the direct store handle.
     SchemaBuf schema = SchemaBuf(Zfb::SchemaOut::Schema<SagaTypePhase>::Size);
     Zfb::saveSchema<SagaTypePhase>(schema);
-    OpenResult result = ZmBlock<OpenResult>{}([store, &schema](auto wake) {
+    OpenResult result = ZmBlock<OpenResult>{}([store, &schema, allocator](auto wake) {
       store->open(true, "saga_type",
 	ZfVFields<SagaTypePhase>(), ZfVKeyFields<SagaTypePhase>(),
 	Schema::from<SagaTypePhase>(schema),
-	localBufAllocFn<SagaTypePhase>(),
+	appBufAllocFn(allocator),
 	[wake = ZuMv(wake)](OpenResult result) mutable { wake(ZuMv(result)); });
     });
     if (result.is<OpenData>()) {
       const auto &data = result.p<OpenData>();
       reconciled = data.count == expectedCount;
-      if (corrupt) reconciled &= catalogWrite(data, corrupt);
+      if (corrupt) reconciled &= catalogWrite(data, corrupt, allocator);
       ZmBlock<>{}([table = data.storeTbl](auto wake) {
 	table->close([wake = ZuMv(wake)]() mutable { wake(); });
       });

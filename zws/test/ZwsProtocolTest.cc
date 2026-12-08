@@ -24,10 +24,9 @@ namespace ZwsProtocolTest_ {
 
 static auto testBufAllocator()
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 256, ZiIOBuf_DefltAlign,
-    ZuStringT<"ZwsProtocolTest.Buf">, 1<<20>();
-  return allocator;
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, 256, ZiIOBuf_DefltAlign,
+    ZuStringT<"ZwsProtocolTest.Buf">, 1<<20> storage;
+  return &storage;
 }
 
 struct WireTx : public ZiTxStream<WireTx> {
@@ -195,11 +194,10 @@ const Zhttp::ChannelOps &channelOps() {
 using OuterRx = ZiRxStream<ZiRxQueue>;
 static auto outerBufAllocator()
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<
+  static Zi::IOBufBuiltinAllocator<
     Zi::IOBufType::App, ZiRxQueue::Node, 256, ZiIOBuf_DefltAlign,
-    ZuStringT<"ZwsTest.OuterRx">, 1<<20>();
-  return allocator;
+    ZuStringT<"ZwsTest.OuterRx">, 1<<20> storage;
+  return &storage;
 }
 
 using Bytes = ZtArray<uint8_t, ZtArrayHeapID<"ZwsTest.Bytes">>;
@@ -207,11 +205,10 @@ using Bytes = ZtArray<uint8_t, ZtArrayHeapID<"ZwsTest.Bytes">>;
 using H1Rx = ZiRxStream<ZiRxQueue>;
 static auto h1BufAllocator()
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<
+  static Zi::IOBufBuiltinAllocator<
     Zi::IOBufType::App, ZiRxQueue::Node, 256, ZiIOBuf_DefltAlign,
-    ZuStringT<"ZwsTest.H1Rx">, 2048>();
-  return allocator;
+    ZuStringT<"ZwsTest.H1Rx">, 2048> storage;
+  return &storage;
 }
 
 void push(H1Rx &rx, ZuCSpan data)
@@ -275,7 +272,7 @@ struct App :
   OuterRx		rx;
 
   App(Link &link, Random &random, Zws::Config config = {}) :
-    Base{link, random, config}, link{link} { }
+    Base{link, random, outerBufAllocator(), config}, link{link} { }
 
   int messageStart(Zws::Opcode::T opcode) {
     ++calls;
@@ -1564,10 +1561,8 @@ void txMixedOwnedCase()
 
 struct TCPOwnedLink {
   using TxBufAlloc = Zhttp::Transport_::TCPTxBufAlloc;
-  ZiMultiplex mx;
-  Zi::IOBufAllocator *allocator = mx.allocator<Zi::IOBufType::TxTCP,
-    typename TxBufAlloc::Buf, TxBufAlloc::Size, ZiIOBuf_DefltAlign,
-    ZiIOBuf_HeapID, TxBufAlloc::VHMaxSize>();
+  TxBufAlloc storage;
+  Zi::IOBufAllocator *allocator = &storage;
   ZmRef<Zhttp::Transport_::TCPHeader> head;
   ZtArray<ZmRef<ZiIOBuf>, ZtArrayHeapID<"Zws.Test.OwnedParts">> parts;
   unsigned allocated = 0, ended = 0, owned = 0;

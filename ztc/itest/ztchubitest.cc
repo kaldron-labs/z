@@ -153,9 +153,9 @@ static void routingScale()
     for (unsigned j = 0; j < cf.subscriptionsPerFrontEnd; ++j)
       ZuCheckRT(hub.removeSubscription(10000 + i, j + 1));
 
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 1024,
-    ZiIOBuf_Align, ZuStringT<"Ztc.Hub.Frame">, 1U << 30>();
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, 1024,
+    ZiIOBuf_Align, ZuStringT<"Ztc.Hub.Frame">, 1U << 30> storage;
+  auto *allocator = &storage;
   Ztc::HubFrame frame = allocator->allocBuf();
   frame->length = 1;
   bool telemetryOK = true;

@@ -22,8 +22,8 @@ void testSliceEnsureSpan()
 {
   ZuTestScope(testSliceEnsureSpan);
 
-  ZiMultiplex allocatorMx;
-  auto allocator = allocatorMx.allocator<>();
+  Zi::IOBufBuiltinAllocator<> storage;
+  auto *allocator = &storage;
   ZmRef<ZiIOBuf> buf = allocator->allocBuf();
   *buf << "fbah";
   ZtString<> s;
@@ -54,8 +54,8 @@ void testAdvanceRewind()
 {
   ZuTestScope(testAdvanceRewind);
 
-  ZiMultiplex allocatorMx;
-  auto allocator = allocatorMx.allocator<>();
+  Zi::IOBufBuiltinAllocator<> storage;
+  auto *allocator = &storage;
   ZmRef<ZiIOBuf> buf = allocator->allocBuf();
   *buf << "abcdef";
   buf->advance(2);
@@ -80,9 +80,9 @@ void testPrependAndGrow()
 {
   ZuTestScope(testPrependAndGrow);
 
-  ZiMultiplex allocatorMx;
-  auto allocator = allocatorMx.allocator<
-    Zi::IOBufType::App, ZiIOBuf, 8, ZiIOBuf_DefltAlign, ZiIOBuf_HeapID, 4096>();
+  Zi::IOBufBuiltinAllocator<
+    Zi::IOBufType::App, ZiIOBuf, 8, ZiIOBuf_DefltAlign, ZiIOBuf_HeapID, 4096> storage;
+  auto *allocator = &storage;
   ZmRef<ZiIOBuf> buf = allocator->allocBuf();
   buf->clear();
   buf->skip = buf->size;
@@ -101,9 +101,9 @@ void testSpanOffsetAndLargeEnsure()
 {
   ZuTestScope(testSpanOffsetAndLargeEnsure);
 
-  ZiMultiplex allocatorMx;
-  auto allocator = allocatorMx.allocator<
-    Zi::IOBufType::App, ZiIOBuf, 16, ZiIOBuf_DefltAlign, ZiIOBuf_HeapID, 1<<20>();
+  Zi::IOBufBuiltinAllocator<
+    Zi::IOBufType::App, ZiIOBuf, 16, ZiIOBuf_DefltAlign, ZiIOBuf_HeapID, 1<<20> storage;
+  auto *allocator = &storage;
   ZmRef<ZiIOBuf> buf = allocator->allocBuf();
   *buf << "0123456789";
 
@@ -123,9 +123,9 @@ void testPrependTailRoom()
 {
   ZuTestScope(testPrependTailRoom);
 
-  ZiMultiplex allocatorMx;
-  auto allocator = allocatorMx.allocator<
-    Zi::IOBufType::App, ZiIOBuf, 8, ZiIOBuf_DefltAlign, ZiIOBuf_HeapID, 4096>();
+  Zi::IOBufBuiltinAllocator<
+    Zi::IOBufType::App, ZiIOBuf, 8, ZiIOBuf_DefltAlign, ZiIOBuf_HeapID, 4096> storage;
+  auto *allocator = &storage;
   ZmRef<ZiIOBuf> buf = allocator->allocBuf();
   buf->owner = &buf;
   auto data = buf->data_();
@@ -449,6 +449,7 @@ void testPoolBacking(bool grow)
   ZmRef<MxPlugin> transport = new MxPlugin{nullptr};
   ZiMultiplex mx{{}, ZuMv(transport)};
   auto allocator = mx.allocator<Zi::IOBufType::TxTCP, ZiIOBuf, 32>();
+  ZuCheckRT(allocator->mx == &mx);
   auto plugin = static_cast<BufPool *>(allocator->pool.ptr());
   int owner = 0;
   auto buf = allocator->allocBuf(&owner);
@@ -476,6 +477,7 @@ void testPoolAllocation()
   ZiMultiplex mx{{}, ZuMv(transport)};
   auto tx = mx.allocator<Zi::IOBufType::TxTCP, ZiIOBuf, 32>();
   auto rx = mx.allocator<Zi::IOBufType::Rx, ZiIOBuf, 32>();
+  ZuCheck(tx->mx == &mx && rx->mx == &mx);
   auto plugin = state->pools[0];
   auto ingress = state->pools[1];
   ZuCheck(tx->pool == plugin && rx->pool == ingress && ingress != plugin);
@@ -800,8 +802,8 @@ void testOutputFailure()
 {
   ZuTestScope(testOutputFailure);
 
-  ZiMultiplex allocatorMx;
-  auto allocator = allocatorMx.allocator<>();
+  Zi::IOBufBuiltinAllocator<> storage;
+  auto *allocator = &storage;
   ZmRef<ZiIOBuf> buf = allocator->allocBuf();
   *buf << "prefix";
   ZuCheck(!buf->append(reinterpret_cast<const uint8_t *>("x"), UINT_MAX));

@@ -61,14 +61,16 @@ static void replay() {
 static void sequenceStore() {
   ZuTestScope(sequenceStore);
   Zfix::Fmt::Error error;
-  auto body = Zfix::TxBody::encode<Req>(Request{1001, 10, "DEMO", {}}, 1001, error);
+  auto body = Zfix::TxBody::encode<Req>(ZfixTest::sampleBodyAllocator(), Request{1001, 10,
+      "DEMO", {}}, 1001, error);
   ZuCheck(body && !error);
   Store store{2};
   ZuCheck(store.associate(body, {7, 2, 3}));
   uint64_t bytes = store.bytes();
   ZuCheck(bytes > body->memory() && store.key(7, 3) == 1001 && !store.key(8, 3));
   ZuCheck(store.associate(body, {7, 2, 3}) && store.bytes() == bytes);
-  auto other = Zfix::TxBody::encode<Req>(Request{1002, 10, "DEMO", {}}, 1002, error);
+  auto other = Zfix::TxBody::encode<Req>(ZfixTest::sampleBodyAllocator(), Request{1002, 10,
+      "DEMO", {}}, 1002, error);
   ZuCheck(!store.associate(other, {7, 2, 3}));
   ZuDateTime original{Zm::now()}, later{Zm::now(10)};
   ZuCheck(store.published({7, 2, 3}, original));
@@ -89,7 +91,8 @@ static void archivePolicy() {
   // it does not ask the session engine to retain or release a replay payload.
   Store live{2}, longTerm{2};
   Zfix::Fmt::Error error;
-  auto body = Zfix::TxBody::encode<Tick>(Event{"DEMO", 100}, 1001, error);
+  auto body = Zfix::TxBody::encode<Tick>(ZfixTest::sampleBodyAllocator(), Event{"DEMO", 100},
+      1001, error);
   ZuDateTime original{ZuDateTimeScan::FIX{}, "20261029-12:00:00.123456789"};
   ZuCheck(body && !error && live.associate(body, {7, 2, 3}));
   if (!body || error) return;
@@ -108,7 +111,8 @@ static void archivePolicy() {
 
   // Repricing and changing type/identity are independent application decisions.
   // Restore at the assigned sequence after replacing the app's own record.
-  auto quote = Zfix::TxBody::encode<Tick>(Event{"DEMO", 125}, 2001, error);
+  auto quote = Zfix::TxBody::encode<Tick>(ZfixTest::sampleBodyAllocator(), Event{"DEMO", 125},
+      2001, error);
   ZuCheck(quote && !error && longTerm.erase(7, 3));
   ZuCheck(longTerm.restore({quote, original, 7, 3}));
   history = longTerm.fetch(7, 3).history;
@@ -117,7 +121,8 @@ static void archivePolicy() {
     history.seqNo == 3);
   ZuCheck((history.body && Zfix::Fmt::read<Event, ZuFacet::FIX, Zfix::ArchiveField>(
     value, history.body->body(), error) && value.price == 125));
-  auto replacement = Zfix::TxBody::encode<Req>(Request{3001, 10, "DEMO", {}}, 3001, error);
+  auto replacement = Zfix::TxBody::encode<Req>(ZfixTest::sampleBodyAllocator(), Request{3001, 10,
+      "DEMO", {}}, 3001, error);
   ZuCheck(replacement && !error && longTerm.erase(7, 3));
   ZuCheck(longTerm.restore({replacement, original, 7, 3}));
   history = longTerm.fetch(7, 3).history;
@@ -140,7 +145,8 @@ static void wireReplay() {
   Results results{2}; ZuCheck(results.restore(1001, {10, 17, 18}));
   for (uint64_t key = 1001; key <= 1002; ++key) {
     Zfix::Fmt::Error error;
-    auto body = Zfix::TxBody::encode<Req>(Request{key, 10, "DEMO", {}}, key, error);
+    auto body = Zfix::TxBody::encode<Req>(ZfixTest::sampleBodyAllocator(), Request{key, 10,
+        "DEMO", {}}, key, error);
     auto output = Zfix::txFrame(frameBuf(), *body, replayConfig(), replayContext(), error);
     ZuCheck(output && !error);
     auto parsed = Zfix::Fmt::frame(output->cspan());
@@ -166,7 +172,7 @@ static void authCodec() {
   ZuTestScope(authCodec);
   Zfix::Fmt::Error error;
   auto body = Zfix::TxBody::restoreControl<LoginMsg>(
-    "98=0\1" "108=30\1" "553=demo\1" "554=example\1", 1, error);
+    ZfixTest::sampleBodyAllocator(), "98=0\1" "108=30\1" "553=demo\1" "554=example\1", 1, error);
   ZuCheck(body && !error);
   auto h = replayContext(); h.possDup = false; h.origSendingTime = ZuDateTime{};
   auto output = Zfix::txFrame(frameBuf(), *body, replayConfig(), h, error);

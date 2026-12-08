@@ -1877,7 +1877,7 @@ struct BoundReqParser : public Zhttp::Parser {
   void init(ServerCore &owner, Channel *channel) {
     channel->resetFrames();
     binding.channel = channel;
-    binding.ops->init(binding.ctx, owner.context());
+    binding.ops->init(binding.ctx, owner.context(), channel);
   }
   void bodyMax(uint64_t max) { binding.ops->bodyMax(binding.ctx, max); }
   void retainedBodyMax(uint64_t max) { binding.ops->retainedBodyMax(binding.ctx, max); }
@@ -1984,6 +1984,8 @@ private:
     void bind(ServerImpl *server_, Link_ *link_) {
       server = server_;
       link = link_;
+      Base::bodyAllocator(server->m_nodeAllocator);
+      link->channel().appAllocators(server->m_appAllocator, server->m_nodeAllocator);
       Base::bodyMax(server->config().bodyMax());
       Base::retainedBodyMax(server->config().retainedBodyMax());
       if constexpr (Profile::HTTPVersion == Version::H2)
@@ -2373,7 +2375,7 @@ private:
 	  limit = server->config().tlsConfig().maxHeaderListSize();
 	else
 	  limit = H3::Params{}.maxHeaderListSize();
-	if (!finalFields.render(limit, catalog, provider)) {
+	if (!finalFields.render(limit, catalog, provider, server->m_appAllocator)) {
 	  failed_(server->stats().tx.responseBuildFailures);
 	  return false;
 	}
@@ -2998,6 +3000,9 @@ private:
     if (!config.port() || !hub.mx()) return false;
     if (m_hubs.count()) return true;
     m_mx = hub.mx();
+    m_appAllocator = BodyRx::registerAppAllocator(m_mx);
+    m_nodeAllocator = BodyRx::registerAllocator(m_mx);
+    if (!m_appAllocator || !m_nodeAllocator) return false;
     m_rxThread = hub.rxThread() ?
       m_mx->sid(hub.rxThread()) : m_mx->rxThread();
     m_txThread = hub.txThread() ?
@@ -3200,6 +3205,8 @@ private:
   }
 
   ZiMultiplex		*m_mx = nullptr;
+  Zi::IOBufAllocator	*m_appAllocator = nullptr;
+  Zi::IOBufAllocator	*m_nodeAllocator = nullptr;
   ServerConfig		m_config;
   MessageString		m_altSvc;
   Backend		m_tcp;

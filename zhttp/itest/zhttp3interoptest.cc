@@ -503,7 +503,10 @@ struct TCPServer::Link :
   using Base::Base;
 
   Link(TCPServer *app) : Base{app} { }
-  void connected(Ztcp::Connected) { }
+  void connected(Ztcp::Connected) {
+    parser.bodyAllocator(
+      app()->mx()->template findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
+  }
   void disconnected(bool) { }
   int process(Ztcp::RxStream &rx) {
     auto s = parser.process(rx);
@@ -557,7 +560,10 @@ struct TLSServer::Link :
   using Base::Base;
 
   Link(TLSServer *app) : Base{app} { }
-  void connected(Ztls::Connected) { }
+  void connected(Ztls::Connected) {
+    parser.bodyAllocator(
+      app()->mx()->template findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
+  }
   void disconnected(bool) { }
   int process(Ztls::RxStream &rx) {
     auto s = parser.process(rx);
@@ -684,6 +690,8 @@ int H3ServerStream::process(Zquic::RxStream &rx)
     return 0;
   }
   ++state->h3DuplexStreams;
+  parser.bodyAllocator(
+    this->link()->app()->mx()->template findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
   parser.qpackRx_ = &this->link()->h3.qpackRxTable;
   using H3Cxn = ZuDecay<decltype(this->link()->h3)>;
   parser.qpackDecoder_ = &this->link()->h3;
@@ -798,6 +806,8 @@ struct H1ClientLinkOps : public Base {
 
   template <typename Connected>
   void connected(Connected) {
+    parser.bodyAllocator(
+      this->app()->mx()->template findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
     sendH1Request(*this, this->app()->state->body);
   }
   void disconnected(bool) {
@@ -966,6 +976,8 @@ int H3Client::Stream::process(Zquic::RxStream &rx)
     return 0;
   }
   if (this->id() != this->link()->app()->responseStreamID) return 0;
+  parser.bodyAllocator(
+    this->link()->app()->mx()->template findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
   parser.qpackRx_ = &this->link()->h3.qpackRxTable;
   using H3Cxn = ZuDecay<decltype(this->link()->h3)>;
   parser.qpackDecoder_ = &this->link()->h3;
@@ -1094,6 +1106,7 @@ void testZhttpClientCaddyHttp()
     "Zhttp client->Caddy HTTP did not become ready");
 
   ZiMultiplex mx(mxParams());
+  ZuCHECK(Zhttp::BodyRx::registerAllocator(&mx), "HTTP body allocator registration failed");
   ClientState state;
   state.body = "";
   TCPClient client{&state};
@@ -1146,6 +1159,7 @@ void testZhttpClientCaddyHttpsH1()
     "Zhttp client->Caddy HTTPS/H1 did not become ready");
 
   ZiMultiplex mx(mxParams());
+  ZuCHECK(Zhttp::BodyRx::registerAllocator(&mx), "HTTP body allocator registration failed");
   ClientState state;
   state.body = "";
   TLSClient client{&state};
@@ -1203,6 +1217,7 @@ void testZhttpClientCaddyHttpsH3()
     "Zhttp client->Caddy HTTPS/H3 did not become H3-ready");
 
   ZiMultiplex mx(mxParams(true));
+  ZuCHECK(Zhttp::BodyRx::registerAllocator(&mx), "HTTP body allocator registration failed");
   ClientState state;
   state.body = "";
   H3Client client{&state};
@@ -1312,6 +1327,7 @@ void testCurlZhttpHttpServer()
   ZuCHECK(state.port, "curl->Zhttp HTTP port allocation failed");
   if (!state.port) return;
   ZiMultiplex mx(mxParams());
+  ZuCHECK(Zhttp::BodyRx::registerAllocator(&mx), "HTTP body allocator registration failed");
   TCPServer server{&state};
   TCPServer::Link::RxAllocator *rxAllocator = TCPServer::Link::rxAllocator(&mx);
   TCPServer::Link::TxAllocator *txAllocator = TCPServer::Link::txAllocator(&mx);
@@ -1352,6 +1368,7 @@ void testCurlZhttpHttpsH1Server()
   ZuCHECK(state.port, "curl->Zhttp HTTPS/H1 port allocation failed");
   if (!state.port) return;
   ZiMultiplex mx(mxParams());
+  ZuCHECK(Zhttp::BodyRx::registerAllocator(&mx), "HTTP body allocator registration failed");
   TLSServer server{&state};
   TLSServer::Link::RxAllocator *rxAllocator = TLSServer::Link::rxAllocator(&mx);
   server.txBufAllocator = Ztls::allocator<Ztls::TxBufAlloc<>>(&mx);
@@ -1391,6 +1408,7 @@ void testCurlZhttpHttpsH3Server()
   ServerTest state;
   state.body = "server-h3-ok";
   ZiMultiplex mx(mxParams(true));
+  ZuCHECK(Zhttp::BodyRx::registerAllocator(&mx), "HTTP body allocator registration failed");
   H3Server server{&state};
   ZuCSpan alpn[] = { "h3" };
   ZuCHECK(server.init(

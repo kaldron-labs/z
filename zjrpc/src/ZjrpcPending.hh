@@ -401,8 +401,9 @@ public:
     for (const auto &item : m_items) if (!item.notification()) ++n;
     return n;
   }
-  ZmRef<ZiIOBuf> frame(unsigned maxBytes) const {
-    ZmRef<ZiIOBuf> body = batchBufAllocator()->allocBuf();
+  ZmRef<ZiIOBuf> frame(Zi::IOBufAllocator *allocator, unsigned maxBytes) const {
+    ZmRef<ZiIOBuf> body = allocator->allocBuf();
+    if (!body) return {};
     BufOutput out{*body, maxBytes};
     write(out);
     return out ? ZuMv(body) : ZmRef<ZiIOBuf>{};

@@ -983,8 +983,8 @@ void testFrameVariantLifetime()
 {
   ZuTestScope(testFrameVariantLifetime);
 
-  ZiMultiplex mx;
-  auto buf = Zquic::plaintextAllocator<Zquic::StreamTxBufAlloc<>>(&mx)->allocBuf();
+  Zquic::StreamTxBufAlloc<> allocator;
+  auto buf = allocator.allocBuf();
   auto stream = Zquic::SentFrameRef::stream(7, Zquic::TxRange{buf, 0, 3, 12}, true);
   ZuCHECK(buf->refCount() == 2 && stream.data.type() == 1,
     "STREAM reference did not retain exactly its selected range");

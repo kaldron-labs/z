@@ -492,6 +492,16 @@ bool parserBodyInfo(P &parser, Channel *, BodyType::T type, uint64_t length, lon
   return parser.bodyInfo(type, length);
 }
 
+template <typename P, typename Context>
+auto parserInit(P &parser, Context &context, Channel *channel, int)
+  -> decltype(parser.init(context, channel), void()) {
+  parser.init(context, channel);
+}
+template <typename P, typename Context>
+void parserInit(P &parser, Context &context, Channel *, long) {
+  parser.init(context);
+}
+
 template <typename P, typename Context, typename = void>
 struct HasParserOwner : ZuFalse { };
 template <typename P, typename Context>
@@ -521,9 +531,10 @@ struct TypedParser : public ZmHeap<TypedParser<P, Context, ContextAxor>> {
   static ParserBinding create(const CatalogView &catalog) {
     static constexpr ParserOps ops = []() {
       ParserOps table{
-      [](void *ctx, void *context) {
-	static_cast<TypedParser *>(ctx)->parser.init(
-	  ContextAxor(*static_cast<Context *>(context)));
+      [](void *ctx, void *context, Channel *channel) {
+	auto &parser = static_cast<TypedParser *>(ctx)->parser;
+	auto &owner = ContextAxor(*static_cast<Context *>(context));
+	parserInit(parser, owner, channel, 0);
       },
       [](void *ctx, uint64_t max) {
 	parserBodyMax(static_cast<TypedParser *>(ctx)->parser, max, 0);

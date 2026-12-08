@@ -108,6 +108,7 @@ struct MsgInput :
   }
 
   MsgInput() {
+    Base::bodyAllocator(ZhttpTest::Allocator<Zhttp::BodyRx::MetaBufAlloc>::get());
     Base::h3(nullptr, this, nullptr, this,
       [](void *ptr, uint64_t code) {
 	auto input = static_cast<MsgInput *>(ptr);

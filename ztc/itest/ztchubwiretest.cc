@@ -114,17 +114,11 @@ static bool bearer(ZtString<> &value)
   return true;
 }
 
-static ZmRef<ZiIOBuf> allocTxFrame()
-{
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::TxTLS>();
-  return allocator->allocBuf();
-}
-
-static ZmRef<ZiIOBuf> subscribe(ZuCSpan deviceID, uint32_t interval,
+static ZmRef<ZiIOBuf> subscribe(Zi::IOBufAllocator *frameAllocator, ZuCSpan deviceID,
+    uint32_t interval,
     Ztc::Group::T group)
 {
-  Ztc::Builder builder{allocTxFrame()};
+  Ztc::Builder builder{frameAllocator->allocBuf()};
   auto nested = builder.startNested();
   auto request = Zfb::save(builder, Ztc::Request{
     .filter = "*", .seqNo = 0, .interval = interval,
@@ -134,9 +128,9 @@ static ZmRef<ZiIOBuf> subscribe(ZuCSpan deviceID, uint32_t interval,
   return builder.buf();
 }
 
-static ZmRef<ZiIOBuf> ack(uint64_t seqNo)
+static ZmRef<ZiIOBuf> ack(Zi::IOBufAllocator *frameAllocator, uint64_t seqNo)
 {
-  Ztc::Builder builder{allocTxFrame()};
+  Ztc::Builder builder{frameAllocator->allocBuf()};
   auto nested = builder.startNested();
   auto value = Zfb::save(builder, Ztc::Ack{ZuID{"wire"}, seqNo, 1000});
   builder.finish(Ztc::saveMsg(
@@ -144,9 +138,10 @@ static ZmRef<ZiIOBuf> ack(uint64_t seqNo)
   return builder.buf();
 }
 
-static ZmRef<ZiIOBuf> telemetry(uint64_t seqNo, uint32_t payload)
+static ZmRef<ZiIOBuf> telemetry(Zi::IOBufAllocator *frameAllocator, uint64_t seqNo,
+    uint32_t payload)
 {
-  Ztc::Builder builder{allocTxFrame()};
+  Ztc::Builder builder{frameAllocator->allocBuf()};
   auto nested = builder.startNested();
   ZtString<> id;
   id.length(payload ? payload : 4);
@@ -168,10 +163,9 @@ static ZmRef<ZiIOBuf> telemetry(uint64_t seqNo, uint32_t payload)
 // Inject an empty unsolicited snapshot completion on the public telemetry ring.
 static bool emptySnapshot(const Ztc::AppCf &cf)
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 1024, ZiIOBuf_Align,
-    ZuStringT<"Ztc.Wire.Snapshot">, 1U<<20>();
-  Ztc::Builder builder{Ztc::frameBuf(allocator->allocBuf())};
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, 1024, ZiIOBuf_Align,
+    ZuStringT<"Ztc.Wire.Snapshot">, 1U << 20> allocator;
+  Ztc::Builder builder{Ztc::frameBuf(allocator.allocBuf())};
   auto nested = builder.startNested();
   auto eos = Zfb::save(builder, Ztc::EOS{cf.id, 0});
   builder.finish(Ztc::saveMsg(builder, nested, Ztc::Body::EOS, eos));
@@ -190,9 +184,10 @@ static bool emptySnapshot(const Ztc::AppCf &cf)
   return ok;
 }
 
-static ZmRef<ZiIOBuf> unsubscribe(ZuCSpan deviceID, uint64_t subID, bool inventory)
+static ZmRef<ZiIOBuf> unsubscribe(Zi::IOBufAllocator *frameAllocator, ZuCSpan deviceID,
+    uint64_t subID, bool inventory)
 {
-  Ztc::Builder builder{allocTxFrame()};
+  Ztc::Builder builder{frameAllocator->allocBuf()};
   auto nested = builder.startNested();
   auto value = Zfb::save(builder, Ztc::Request{
     .filter = inventory ? "*" : "", .seqNo = 0,
@@ -221,6 +216,7 @@ struct App {
   Frame frame;
   ZtString<> authorization;
   bool agent = false;
+  Zi::IOBufAllocator *frameAllocator = nullptr;
   bool failed = false;
   bool subscribed = false;
   bool completed = false;
@@ -244,7 +240,7 @@ struct App {
     if (!agent) {
       ZuCSpan deviceID{options->deviceID};
       if (options->inventory) deviceID = {};
-      sendFrame(link, subscribe(deviceID, options->oneShot ? 0 : 1000,
+      sendFrame(link, subscribe(frameAllocator, deviceID, options->oneShot ? 0 : 1000,
 	options->groupID));
       subscribed = true;
     }
@@ -316,9 +312,9 @@ struct App {
       ++requestCount;
       unsigned controlBurst = requestCount == 2 ? options->controlBurst : 1;
       for (unsigned i = 0; i < controlBurst; ++i)
-        sendFrame(link, ack(requestSeqNo));
+        sendFrame(link, ack(frameAllocator, requestSeqNo));
       for (unsigned i = 0; i < options->telemetry; ++i)
-        sendFrame(link, telemetry(requestSeqNo, options->payload));
+        sendFrame(link, telemetry(frameAllocator, requestSeqNo, options->payload));
       std::cout << "agent request " << requestSeqNo << " telemetry " <<
         options->telemetry << '\n' << std::flush;
       return 1;
@@ -445,7 +441,7 @@ struct App {
       if (subscribed) {
         ZuCSpan deviceID{options->deviceID};
         if (options->inventory) deviceID = {};
-        sendFrame(link, unsubscribe(deviceID, 1, options->inventory));
+        sendFrame(link, unsubscribe(frameAllocator, deviceID, 1, options->inventory));
       }
       link.close();
     }
@@ -592,7 +588,7 @@ int main(int argc, char **argv)
 #endif
   ZiMultiplex mx{ZuMv(params)};
   App app{&options, &done, {}, {}, authorization,
-    options.mode == "agent"};
+    options.mode == "agent", mx.allocator<Zi::IOBufType::App>()};
   App::Client client{&app};
   Zws::Config ws;
   ws.maxMessage = 1U << 20;

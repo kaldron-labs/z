@@ -1041,8 +1041,11 @@ private:
 public:
   Table_(DB *db, TableCf *cf, bool internal) :
     AnyTable{db, cf, internal, [](ZiMultiplex *mx) { return tableBufAllocFn<T>(mx); }},
-    m_schema(Zfb::SchemaOut::Schema<T>::Size)
+    m_schema(Zfb::SchemaOut::Schema<T>::Size),
+    m_appAllocator{registerAppBufAllocator<T>(mx())}
   {
+    if (!m_appAllocator)
+      throw ZeEXCEPT(Fatal, "Zdb", "cannot acquire application buffer allocator");
     Zfb::saveSchema<T>(m_schema);
     unsigned n = nShards_();
     ZuID cacheID = "Zdb.Cache."; cacheID << cf->id;
@@ -1054,6 +1057,8 @@ public:
       new (m_bufCache.push()) BufCache<T>{bufCacheID};
     }
   }
+
+  Zi::IOBufAllocator *appAllocator() const { return m_appAllocator; }
 
   // buffer allocator
 private:
@@ -1646,6 +1651,7 @@ private:
   // pending replications
   ZuDerive(BufCacheArray, (ZtArray<BufCache<T>>));
   BufCacheArray			m_bufCache;
+  Zi::IOBufAllocator		*m_appAllocator;
 };
 
 template <typename T, typename Impl>
@@ -2366,7 +2372,7 @@ inline void Table_<Impl_>::count(GroupKey<KeyID> key, L &&l)
 
   auto context = ZmRef(new Context{ZuFwd<L>(l)});
 
-  Builder fbb{Zdb_::localBufAllocator<T>()->allocBuf(),
+  Builder fbb{m_appAllocator->allocBuf(),
     Zfb::BufferAlign<GroupKey<KeyID>>::N};
   fbb.finish(Zfb::save(fbb, key));
   auto keyBuf = fbb.buf();
@@ -2388,7 +2394,7 @@ inline void Table_<Impl_>::select_(
 
   auto context = ZmRef(new Context{this, ZuFwd<L>(l)});
 
-  Builder fbb{Zdb_::localBufAllocator<T>()->allocBuf(), Zfb::BufferAlign<SelectKey>::N};
+  Builder fbb{m_appAllocator->allocBuf(), Zfb::BufferAlign<SelectKey>::N};
   fbb.finish(Zfb::save(fbb, selectKey));
   auto keyBuf = fbb.buf();
 
@@ -2447,7 +2453,7 @@ inline void Table_<Impl_>::retrieve(
   auto context = ZmRef(new Context{
     this, shard, ZuMv(key), ZuFwd<L>(l)});
 
-  Builder fbb{Zdb_::localBufAllocator<T>()->allocBuf(), Zfb::BufferAlign<Key_>::N};
+  Builder fbb{m_appAllocator->allocBuf(), Zfb::BufferAlign<Key_>::N};
   fbb.finish(Zfb::save(fbb, context->key));
   auto keyBuf = fbb.buf();
   AnyTable::retrieve(KeyID, ZuMv(keyBuf), ZuMv(context));
@@ -2753,6 +2759,7 @@ private:
   SagaTables		m_sagaTables;
   SagaDefs		m_sagaDefs;
   ZmRef<SagaDefHash>	m_sagaDefHash;
+  Zi::IOBufAllocator	*m_catalogAllocator = nullptr;
 };
 
 // --- printing

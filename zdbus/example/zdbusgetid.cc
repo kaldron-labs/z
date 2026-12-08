@@ -57,14 +57,16 @@ int main()
     return 2;
   }
 
-  ZmScheduler sched{ZmSchedParams().id("ZdbusGetId").nThreads(2)};
+  ZiMultiplex sched{ZiMxParams{}.scheduler([](auto &p) {
+    p.id("ZdbusGetId").nThreads(2);
+  }).rxThread(2).txThread(1)};
   ZdbusClient cli;
   ZmSemaphore ready, finished, stopped;
   ZmAtomic<unsigned> failed = 0;
   IDReply reply;
   bool returned = false;
 
-  sched.start();
+  if (!ZdbusClient::registerAllocators(&sched) || !sched.start()) return 1;
   cli.init(&sched, 1, 2, ZuMv(address), {},
     [&ready](ZuCSpan) { ready.post(); }, {}, {},
     [&failed, &ready](auto) {
@@ -74,11 +76,11 @@ int main()
   cli.start();
   bool connected = waitFor(ready) && !failed.load_();
   if (connected) {
-    cli.call<GetIdReq>([](uint32_t serial) {
+    cli.call<GetIdReq>([](Zi::IOBufAllocator *allocator, uint32_t serial) {
       Empty body;
       GetIdReq req;
       req.init(&body);
-      return req.build(serial);
+      return req.build(allocator, serial);
     }, [&reply, &returned, &finished](auto result) {
       using Value = ZuDecay<decltype(result)>;
       if constexpr (ZuIsSame<Value, ZdbusParsed<GetIdRes>>{}) {

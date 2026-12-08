@@ -2759,17 +2759,13 @@ String Daemon::operationsJSON(
 }
 
 template <typename Record, typename Key>
-static String adminCursorEncode(
+static String adminCursorEncode(Zi::IOBufAllocator *allocator,
     ZuBSpan secret, int operation, AppID appID, const Key &key)
 {
   constexpr unsigned headerLength = 10;
   constexpr unsigned macLength = Ztls::HMAC<>::Size;
   constexpr unsigned align = Zfb::BufferAlign<Key>::N;
   constexpr unsigned headRoom = (headerLength + align - 1) & ~(align - 1);
-  static ZiMultiplex mx{ZiMxParams{}.scheduler(
-    [](auto &params) { params.id("Zum.Admin.Cursor"); })};
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize,
-    ZiIOBuf_Align, ZuStringT<"Zum.Admin.Cursor">, ZiIOBuf_DefltVHMaxSize>();
   Zfb::IOBuilder<align> fbb{allocator->allocBuf(), align,
     100U<<20, macLength, headRoom};
   fbb.finish(Zfb::save(fbb, key));
@@ -2930,7 +2926,7 @@ private:
     }
     if (!m_more && m_rawCount == ScanSize) { scan_1(); return; }
     String nextCursor;
-    if (m_more) nextCursor = adminCursorEncode<Record>(m_secret,
+    if (m_more) nextCursor = adminCursorEncode<Record>(m_table->appAllocator(), m_secret,
       m_operation, m_appID, m_lastKey);
     String body;
     if (!adminItemsJSON(m_items, ZuMv(nextCursor), body)) {

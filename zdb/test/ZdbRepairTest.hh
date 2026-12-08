@@ -59,14 +59,12 @@ inline void tableBufPolicy(ZdbTable<T> *table, ZdbTable<T> *other = nullptr)
 
 // Shared supported-column fixture: the caller owns store startup/teardown.
 template <bool CanonicalZero>
-inline void repairBindings(Zdb_::Store *store)
+inline void repairBindings(Zdb_::Store *store,
+    Zdb_::IOBufAllocFn allocator, Zdb_::IOBufAllocFn replacementAllocator)
 {
   ZuTestScopeRT(repairBindings);
   using namespace Zdb_;
   using T = RepairRow;
-  ZiMultiplex mx;
-  auto allocator = tableBufAllocFn<T>(&mx);
-  IOBufAllocFn replacementAllocator;
   auto prototype = allocator();
   ZuCheckRT(policyBuf<T>(prototype.ptr(), prototype->allocator()));
   SchemaBuf schema = SchemaBuf(Zfb::SchemaOut::Schema<T>::Size);
@@ -95,9 +93,9 @@ inline void repairBindings(Zdb_::Store *store)
     in_addr v4;
     memset(&v4, 0x7f, sizeof(v4));
     row.ip = ZiIP{v4};
-    auto write = [&table, &row, baseUN, baseSN]<
+    auto write = [&table, &row, &allocator, baseUN, baseSN]<
       template <typename> class Filter>(UN un, VN vn) {
-      Builder fbb{Zdb_::localBufAllocator<T>()->allocBuf(), Zfb::BufferAlign<T>::N};
+      Builder fbb{allocator.allocator()->allocBuf(), Zfb::BufferAlign<T>::N};
       auto nested = fbb.startNested();
       auto data = fbb.endNested(nested,
 	Zfb::save<ZuFacet::FB, Filter>(fbb, row));
@@ -118,8 +116,8 @@ inline void repairBindings(Zdb_::Store *store)
       });
       ZuCheckRT(result.template is<void>());
     };
-    auto find = [&table, &row]<unsigned KeyID>() {
-      Builder key{Zdb_::localBufAllocator<T>()->allocBuf(), Zfb::BufferAlign<T>::N};
+    auto find = [&table, &row, &allocator]<unsigned KeyID>() {
+      Builder key{allocator.allocator()->allocBuf(), Zfb::BufferAlign<T>::N};
       key.finish(Zfb::save(key, ZuStructKey<KeyID>(row)));
       return ZmBlock<RowResult>{}([&table, buf = key.buf()](auto done) mutable {
 	table->find(KeyID, ZuMv(buf), ZuMv(done));
@@ -160,7 +158,7 @@ inline void repairBindings(Zdb_::Store *store)
     check(find.template operator()<2>());
     {
       using Group = SplitKey<T, 2>::GroupKey;
-      Builder key{Zdb_::localBufAllocator<T>()->allocBuf(), Zfb::BufferAlign<Group>::N};
+      Builder key{allocator.allocator()->allocBuf(), Zfb::BufferAlign<Group>::N};
       key.finish(Zfb::save(key, Group{row.stamp}));
       auto keyBuf = key.buf();
       auto counted = ZmBlock<CountResult>{}([&table, buf = keyBuf](auto done) mutable {
@@ -205,7 +203,6 @@ inline void repairBindings(Zdb_::Store *store)
     SchemaBuf replacement = SchemaBuf(Zfb::SchemaOut::Schema<T>::Size);
     Zfb::saveSchema<T>(replacement);
     schema = ZuMv(replacement);
-    replacementAllocator = tableBufAllocFn<T>(&mx);
     auto replacementPrototype = replacementAllocator();
     ZuCheckRT(prototype->allocator() != replacementPrototype->allocator());
     prototype = ZuMv(replacementPrototype);
@@ -260,7 +257,7 @@ bool repairSizeError(const Result &result)
 
 // Synthetic length words prove policy rejection before allocation/traversal.
 // These intentionally incomplete vectors are never submitted to the engine.
-inline void repairSize(Zdb_::Store *store)
+inline void repairSize(Zdb_::Store *store, Zi::IOBufAllocator *allocator)
 {
   ZuTestScopeRT(repairSize);
   using namespace Zdb_;
@@ -270,9 +267,9 @@ inline void repairSize(Zdb_::Store *store)
   using KeyIDs = ZuStructKeyIDs<T>;
   ZuArray<ZfVFieldArray, KeyIDs::N> keys(KeyIDs::N, false);
   ZuUnroll::all<KeyIDs>([&keys](auto I) { keys[I] = SplitKey<T, I>::storeFields(); });
-  auto opened = ZmBlock<OpenResult>{}([store, &schema, &keys](auto done) {
+  auto opened = ZmBlock<OpenResult>{}([store, &schema, &keys, allocator](auto done) {
     store->open(false, "repair_limit", ZfVFields<T>(), keys,
-      Schema::from<T>(schema), localBufAllocFn<T>(), ZuMv(done));
+      Schema::from<T>(schema), appBufAllocFn(allocator), ZuMv(done));
   });
   ZuCheckRT(opened.is<OpenData>());
   if (!opened.is<OpenData>()) return;
@@ -284,7 +281,7 @@ inline void repairSize(Zdb_::Store *store)
   };
   using Key = ZuStructKeyT<T, 1>;
   using Field = ZuType<0, ZuFields<Key>>;
-  Builder key{Zdb_::localBufAllocator<T>()->allocBuf(), Zfb::BufferAlign<Key>::N};
+  Builder key{allocator->allocBuf(), Zfb::BufferAlign<Key>::N};
   key.finish(Zfb::save(key, ZuStructKey<1>(row)));
   ZmRef<IOBuf> keyBuf = key.buf();
   oversize(Zfb::TableView{Zfb::root(keyBuf->cspan())},
@@ -303,7 +300,7 @@ inline void repairSize(Zdb_::Store *store)
   });
   ZuCheckRT(repairSizeError(find));
   for (VN vn = 0; vn <= 1; ++vn) {
-    Builder builder{Zdb_::localBufAllocator<T>()->allocBuf(), Zfb::BufferAlign<T>::N};
+    Builder builder{allocator->allocBuf(), Zfb::BufferAlign<T>::N};
     auto nested = builder.startNested();
     auto data = builder.endNested(nested, Zfb::save(builder, row));
     builder.finish(saveMsg(builder,
@@ -341,11 +338,13 @@ inline void repairSaga(
   ZmSemaphore paused;
   if (restart) context->paused = &paused;
   db->sagas({repairSagaDef()});
+  auto repairSizeAllocator = paramLimits ?
+    Zdb_::registerAppBufAllocator<RepairLimit>(&mx) : nullptr;
   ZuCheckRT(mx.start());
   bool started = db->start();
   ZuCheckRT(started);
   if (started) {
-    if (paramLimits && !fail) ZuTestCallRT(repairSize, db->store());
+    if (paramLimits && !fail) ZuTestCallRT(repairSize, db->store(), repairSizeAllocator);
     ZmRef<ZdbAnySaga> saga = repairDef(uint64_t(fail) + 1, fail);
     ZmSemaphore submitted, completed;
     bool admitted = false, outcome = false;

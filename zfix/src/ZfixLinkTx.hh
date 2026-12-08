@@ -43,7 +43,7 @@ struct ControlLimits {
 // rxFrameBytes advertises local receive capacity in Session::Logon; txLimits bounds
 // encoding independently. Neither limit is inferred from the peer.
 // action is one output bit from SessionAction; echo preserves opaque tag 112.
-ZfixExtern TxBody::Ref controlBody(unsigned action, const SessionEvent &,
+ZfixExtern TxBody::Ref controlBody(Zi::IOBufAllocator *, unsigned action, const SessionEvent &,
   const LinkState &, uint64_t expected, ZuCSpan echo, Fmt::Error &, unsigned rxFrameBytes,
   Fmt::Limits txLimits = {});
 
@@ -51,7 +51,8 @@ ZfixExtern TxBody::Ref controlBody(unsigned action, const SessionEvent &,
 // from a combined event do not repeat lifecycle/replay side effects. A false
 // emission reports bounded admission failure; accepted prefixes are not undone.
 template <typename Emit>
-Fmt::Error controlCommands(SessionEvent event, const LinkState &session,
+Fmt::Error controlCommands(Zi::IOBufAllocator *allocator, SessionEvent event,
+    const LinkState &session,
     uint64_t expected, ZuCSpan echo, unsigned rxFrameBytes, Emit emit,
     Fmt::Limits txLimits = {}) {
   unsigned actions = event.actions & (SessionAction::SendLogon |
@@ -63,7 +64,7 @@ Fmt::Error controlCommands(SessionEvent event, const LinkState &session,
     unsigned action = actions & -actions;
     actions &= actions - 1;
     Fmt::Error error;
-    auto body = controlBody(action, event, session, expected, echo, error,
+    auto body = controlBody(allocator, action, event, session, expected, echo, error,
       rxFrameBytes, txLimits);
     if (error) return error;
     if (!emit(event, ZuMv(body))) return {Fmt::ErrorCode::Size};
@@ -107,6 +108,7 @@ public:
   LinkTx &operator =(const LinkTx &) = delete;
 
   using Base::limits;
+  using Base::bodyAllocator;
   using Base::next_;
   using Base::published_;
   using Base::acknowledged_;
@@ -402,7 +404,8 @@ public:
       Session::Msg control;
       control.p<Session::HeartBt>(Session::HeartBt{});
       Fmt::Error error;
-      auto body = TxBody::control(control, error, Transport::FIX4, Base::limits().codec);
+      auto body = TxBody::control(Base::bodyAllocator(), control, error,
+	Transport::FIX4, Base::limits().codec);
       if (!error && control_(connection, Base::epoch_(), ZuMv(body)) != TxSelect::Accepted)
 	error = {Fmt::ErrorCode::Size};
       if (error) { fail(error); return true; }

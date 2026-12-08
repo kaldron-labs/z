@@ -56,6 +56,7 @@ namespace Filter_ {
 namespace App_ {
   namespace Delivery { enum { Telemetry, Control }; }
   class AlertEvent;
+  class Frame;
   class Ingress;
   class IngressData;
   class Pending_;
@@ -219,7 +220,7 @@ private:
   }
 
   void req_0();
-  void request_(ZmRef<ZiIOBuf>);
+  void request_(ZmRef<App_::Frame>);
   void constructScheduler();
   void start_();
   void start_0();
@@ -253,8 +254,8 @@ private:
   void failReplay(App_::Subscription_ *, ZuCSpan);
   void armTimer_();
   bool clearSubscriptions(unsigned = UINT_MAX);
-  bool publishRaw(ZmRef<ZiIOBuf>, int);
-  bool publish_(ZmRef<ZiIOBuf>);
+  bool publishRaw(ZmRef<App_::Frame>, int);
+  bool publish_(ZmRef<App_::Frame>);
   bool publishApp(uint64_t);
   void appTelemetry(AppTelemetry &);
   void sendAck(uint64_t, AckStatus::T, uint32_t = 0);

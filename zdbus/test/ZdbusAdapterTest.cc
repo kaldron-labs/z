@@ -7,6 +7,14 @@
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZdbusCatalog.hh>
 
+static Zi::IOBufAllocator *sampleMessageAllocator()
+{
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf,
+    ZiIOBuf_DefltSize, ZiIOBuf_Align, ZuStringT<"Zdbus.Message">,
+    Zdbus_::Wire::MaxMessageSize> allocator;
+  return &allocator;
+}
+
 using namespace ZuTestUtil;
 ZuDerive(Text, (ZtString<ZtStringHeapID<"ZdbusAdapterTest.Text">>));
 
@@ -159,7 +167,7 @@ static void roundTrip()
   Call source = sample();
   CallBuilder builder;
   builder.init(&source);
-  auto made = builder.build(31);
+  auto made = builder.build(sampleMessageAllocator(), 31);
   ZuCHECK(bool(made), "fixed-key request build failed");
   if (!made) return;
   auto parsed = Zdbus_::frame(made.buf->cspan());
@@ -189,7 +197,7 @@ static void runtime()
   Call source = sample();
   RuntimeBuilder builder;
   builder.init(&source);
-  auto made = builder.build(32);
+  auto made = builder.build(sampleMessageAllocator(), 32);
   ZuCHECK(bool(made), "runtime-key request build failed");
   if (!made) return;
   auto parsed = Zdbus_::frame(made.buf->cspan());
@@ -203,7 +211,7 @@ static void duplicate()
   Call source = sample();
   DuplicateBuilder builder;
   builder.init(&source);
-  ZuCheck(!builder.build(33));
+  ZuCheck(!builder.build(sampleMessageAllocator(), 33));
 }
 
 template <typename Builder, typename Parser>
@@ -213,7 +221,7 @@ static bool alternate(unsigned serial, unsigned replySerial,
   Args source{{"changed"}, 19};
   Builder builder;
   builder.init(&source);
-  auto made = builder.build(serial, replySerial);
+  auto made = builder.build(sampleMessageAllocator(), serial, replySerial);
   if (!made) return false;
   auto parsed = Zdbus_::frame(made.buf->cspan());
   if (!parsed || parsed.info.type != kind ||
@@ -307,7 +315,7 @@ static void catalog()
     }
   };
 
-  auto made = reply.build(51, 31);
+  auto made = reply.build(sampleMessageAllocator(), 51, 31);
   ZuCHECK(bool(made), "catalog reply build failed");
   if (!made) return;
   auto parsed = Zdbus_::frame(made.buf->cspan());
@@ -317,7 +325,7 @@ static void catalog()
   ZuCheck(kind == 1 && valueOK);
 
   kind = 0;
-  made = error.build(52, 31);
+  made = error.build(sampleMessageAllocator(), 52, 31);
   ZuCHECK(bool(made), "catalog error build failed");
   if (!made) return;
   parsed = Zdbus_::frame(made.buf->cspan());
@@ -327,7 +335,7 @@ static void catalog()
   ZuCheck(kind == 2 && valueOK);
 
   kind = 0;
-  made = unknown.build(53, 31);
+  made = unknown.build(sampleMessageAllocator(), 53, 31);
   ZuCHECK(bool(made), "unknown error build failed");
   if (!made) return;
   parsed = Zdbus_::frame(made.buf->cspan());

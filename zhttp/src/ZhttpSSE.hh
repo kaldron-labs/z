@@ -27,7 +27,7 @@
 #include <zof/ZtString.hh>
 
 #include <zof/ZiIOBuf.hh>
-#include <zof/ZiMultiplex.hh>
+#include <zof/ZiIOBuf.hh>
 
 namespace Zhttp {
 
@@ -51,6 +51,8 @@ public:
 
   SSEDecoder() = default;
   SSEDecoder(unsigned maxLine, unsigned maxData) { reset(maxLine, maxData); }
+
+  void allocator(Zi::IOBufAllocator *allocator) { m_allocator = allocator; }
 
   void reset(unsigned maxLine, unsigned maxData) {
     m_line.length_(0);
@@ -141,8 +143,8 @@ private:
 	  close();
 	  return;
 	}
-	if (!m_data) m_data = allocData_();
-	if ((separator && !m_data->append(ZuBSpan{"\n"})) ||
+	if (!m_data && m_allocator) m_data = m_allocator->allocBuf();
+	if (!m_data || (separator && !m_data->append(ZuBSpan{"\n"})) ||
 	    !m_data->append(value)) close();
 	else m_haveData = true;
 	break;
@@ -156,13 +158,7 @@ private:
     }
   }
 
-  static ZmRef<ZiIOBuf> allocData_() {
-    static ZiMultiplex mx;
-    static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf,
-      ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, ZuStringT<"Zhttp.SSE.Input">>();
-    return allocator->allocBuf();
-  }
-
+  Zi::IOBufAllocator *m_allocator = nullptr;
   SSELine	m_line;
   ZmRef<ZiIOBuf>	m_data;
   bool		m_haveData = false;

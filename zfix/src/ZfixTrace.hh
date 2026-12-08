@@ -135,6 +135,8 @@ public:
   using Resolve = TraceField (*)(void *, ZuCSpan, int32_t);
 
   explicit WireTrace(TraceLimits limits = {}) : m_limits{limits} { }
+  static Zi::IOBufAllocator *registerAllocator(ZiMultiplex *);
+  void allocator(Zi::IOBufAllocator *allocator) { m_allocator = allocator; }
 
   WireTrace(const WireTrace &) = delete;
   WireTrace &operator =(const WireTrace &) = delete;
@@ -157,6 +159,7 @@ private:
   TraceRef capture_(ZuCSpan, const Fmt::FrameView *, TxContext, Resolve, void *);
 
   const TraceLimits	m_limits;
+  Zi::IOBufAllocator	*m_allocator = nullptr;
   TraceCounters		m_stats;
   TraceQueue		m_queue;
 };

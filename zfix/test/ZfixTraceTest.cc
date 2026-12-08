@@ -63,6 +63,7 @@ static ZmRef<ZiIOBuf> wire(ZuCSpan type, ZuCSpan content) {
 static void redaction() {
   ZuTestScope(redaction);
   WireTrace t{{.bytes = 64 << 10}};
+  t.allocator(ZfixTest::sampleTraceAllocator());
   auto b = wire("A", "49=SECRET_ID\1" "554=password\1" "9000=private-auth\1");
   auto record = t.capture_(ZuCSpan{b->cspan()}, {7, 9, 1}, resolve);
   ZuCheck(record && contains(record->data().text(), "<redacted>"));
@@ -86,6 +87,7 @@ static void redaction() {
 static void escaping() {
   ZuTestScope(escaping);
   WireTrace t{{.bytes = 64 << 10}};
+  t.allocator(ZfixTest::sampleTraceAllocator());
   auto b = wire("D", "11=a\n\r\"\\b\1");
   auto record = t.capture_(ZuCSpan{b->cspan()}, {}, resolve);
   ZuCheck(contains(record->data().text(), "a\\x0A\\x0D\\x22\\x5Cb"));
@@ -98,13 +100,17 @@ static void bounds() {
   ZuTestScope(bounds);
   auto b = wire("D", "11=public\1");
   WireTrace disabled;
+  disabled.allocator(ZfixTest::sampleTraceAllocator());
   ZuCheck(!disabled.capture_(ZuCSpan{b->cspan()}, {}) && !disabled.stats_().records);
   WireTrace small{{.bytes = 1}};
+  small.allocator(ZfixTest::sampleTraceAllocator());
   ZuCheck(!small.capture_(ZuCSpan{b->cspan()}, {}) && small.stats_().dropped == 1);
   WireTrace probe{{.bytes = UINT64_MAX, .recordBytes = 32}};
+  probe.allocator(ZfixTest::sampleTraceAllocator());
   auto old = probe.capture_(ZuCSpan{b->cspan()}, {}, resolve);
   auto charge = probe.stats_().bytes;
   WireTrace t{{.bytes = charge, .recordBytes = 32}};
+  t.allocator(ZfixTest::sampleTraceAllocator());
   auto first = t.capture_(ZuCSpan{b->cspan()}, {1, 1, 1}, resolve);
   auto second = t.capture_(ZuCSpan{b->cspan()}, {1, 1, 2}, resolve);
   auto s = t.stats_();
@@ -118,6 +124,7 @@ static void groups() {
   ZuTestScope(groups);
   ZuCheck(traceField<GroupBody>(448).known && !traceField<GroupBody>(9001).known);
   WireTrace t{{.bytes = 64 << 10}};
+  t.allocator(ZfixTest::sampleTraceAllocator());
   auto b = wire("D", "453=2\1" "448=party1\1" "448=party2\1" "11=visible\1");
   auto record = t.capture_(ZuCSpan{b->cspan()}, {},
     [](void *, ZuCSpan, int32_t tag) { return traceField<GroupBody>(tag); });
@@ -140,6 +147,7 @@ ZfStruct(, (BinaryBody, FIX),
 static void binary() {
   ZuTestScope(binary);
   WireTrace trace{{.bytes = 64 << 10}};
+  trace.allocator(ZfixTest::sampleTraceAllocator());
   constexpr char content[] = "212=14\1" "213=A\1\0=11=FAKE\1" "\xffZ\1" "11=real\1";
   auto b = wire("n", content);
   auto resolve = [](void *, ZuCSpan, int32_t tag) { return traceField<BinaryBody>(tag); };
@@ -178,6 +186,7 @@ ZfStruct(, (RawReplay, FIX), (data, (FIX::ID<95>, FIX::Binary<96>), Bytes));
 static void authentication() {
   ZuTestScope(authentication);
   WireTrace trace{{.bytes = 64 << 10}};
+  trace.allocator(ZfixTest::sampleTraceAllocator());
   constexpr char Credentials[] = "95=10\1" "96=secret\1\0=X\1";
   auto b = wire("A", Credentials);
   auto record = trace.capture_(ZuCSpan{b->cspan()}, {});
@@ -214,6 +223,7 @@ static void interpretations() {
   builtin.merge(application);
   ZuCheck(!builtin.ambiguous);
   WireTrace trace{{.bytes = 64 << 10}};
+  trace.allocator(ZfixTest::sampleTraceAllocator());
   auto b = wire("0", "93=5\1" "89=A\1\0=B\1");
   auto record = trace.capture_(ZuCSpan{b->cspan()}, {},
     [](void *, ZuCSpan, int32_t tag) { return traceField<Session::HeartBt>(tag); });

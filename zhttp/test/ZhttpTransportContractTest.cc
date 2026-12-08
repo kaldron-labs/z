@@ -153,6 +153,11 @@ struct CleanupCxn : ZmHeap<CleanupCxn>, ZiConnection {
   void disconnected(bool) override { }
 };
 
+struct CleanupBarriers : ZmObject, ZmHeap<CleanupBarriers> {
+  friend inline ZuStringT<"Zhttp.Test.CleanupBarriers"> ZmHeapID(CleanupBarriers *);
+  ZmSemaphore entered, release, queued, txBarrier, rxBarrier;
+};
+
 void cleanupDrain()
 {
   ZuTestScopeRT(cleanupDrain);
@@ -162,36 +167,39 @@ void cleanupDrain()
   bool started = mx.start();
   ZuCheckRT(started);
   if (!started) return;
-  ZmSemaphore entered, release, queued, txBarrier, rxBarrier;
-  mx.txRun([&entered, &release] { entered.post(); release.wait(); });
-  bool blocked = entered.timedwait(Zm::now(5)) == 0;
+  ZmRef<CleanupBarriers> barriers = new CleanupBarriers;
+  mx.txRun([barriers] {
+    barriers->entered.post();
+    barriers->release.wait();
+  });
+  bool blocked = barriers->entered.timedwait(Zm::now(5)) == 0;
   ZuCheckRT(blocked);
-  if (!blocked) { release.post(); mx.stop(); return; }
+  if (!blocked) { barriers->release.post(); mx.stop(); return; }
 
   ZmRef<CleanupLink> link = new CleanupLink{&app};
   ZmRef<ZiConnection> cxn = new CleanupCxn{&mx, &app.destroyed, link};
-  app.txRun([link, cxn = ZuMv(cxn), &queued]() mutable {
+  app.txRun([link, cxn = ZuMv(cxn), barriers]() mutable {
     link->cleanupTCP_(ZuMv(cxn));
     link->drainTCP(false, [](ZmRef<CleanupLink> link, bool) {
       auto app = link->app();
       app->notified = 1;
       app->done.post();
     });
-    queued.post();
+    barriers->queued.post();
   });
-  bool submitted = queued.timedwait(Zm::now(5)) == 0;
+  bool submitted = barriers->queued.timedwait(Zm::now(5)) == 0;
   ZuCheckRT(submitted);
-  app.txRun([&txBarrier] { txBarrier.post(); });
-  bool checkedTx = txBarrier.timedwait(Zm::now(5)) == 0;
-  mx.run([&rxBarrier] { rxBarrier.post(); }, app.rxThread());
-  bool checkedRx = rxBarrier.timedwait(Zm::now(5)) == 0;
+  app.txRun([barriers] { barriers->txBarrier.post(); });
+  bool checkedTx = barriers->txBarrier.timedwait(Zm::now(5)) == 0;
+  mx.run([barriers] { barriers->rxBarrier.post(); }, app.rxThread());
+  bool checkedRx = barriers->rxBarrier.timedwait(Zm::now(5)) == 0;
   // Even an empty physical cleanup must hold the hub's stop notification.
   ZuCheckRT(checkedTx && checkedRx && !app.notified.load_());
-  release.post();
+  barriers->release.post();
   bool drained = app.done.timedwait(Zm::now(5)) == 0;
   ZuCheckRT(drained && app.destroyed.load_());
-  mx.run([&rxBarrier] { rxBarrier.post(); }, app.rxThread());
-  bool settled = rxBarrier.timedwait(Zm::now(5)) == 0;
+  mx.run([barriers] { barriers->rxBarrier.post(); }, app.rxThread());
+  bool settled = barriers->rxBarrier.timedwait(Zm::now(5)) == 0;
   ZuCheckRT(settled && link->refCount() == 1);
   mx.stop();
 }
@@ -1400,14 +1408,15 @@ void testParams()
   auto socketRx = TCP::registerRx(&mx);
   auto prepared = Zhttp::TLSConfig{}.rxAllocator(rx).txAllocator(tx)
     .rxPktAllocator(socketRx);
-  auto preparedCli = TLS::clientParams(hub, prepared);
-  auto preparedSrv = TLS::serverParams(hub, prepared);
+  Zhttp::HubConfig preparedHub{&mx};
+  auto preparedCli = TLS::clientParams(preparedHub, prepared);
+  auto preparedSrv = TLS::serverParams(preparedHub, prepared);
   auto preparedH2 = Zhttp::H2Config{}.tls([&prepared](auto &tls) { tls = prepared; });
-  auto preparedH2Cli = Zhttp::TLS_::clientParams(hub, preparedH2);
-  auto preparedH2Srv = Zhttp::TLS_::serverParams(hub, preparedH2);
-  auto checkPrepared = [rx, tx, socketRx](const auto &params) {
+  auto preparedH2Cli = Zhttp::TLS_::clientParams(preparedHub, preparedH2);
+  auto preparedH2Srv = Zhttp::TLS_::serverParams(preparedHub, preparedH2);
+  auto checkPrepared = [rx, tx, socketRx, &mx](const auto &params) {
     return params.rxAllocator() == rx && params.txAllocator() == tx &&
-      tx->type == Zi::IOBufType::TxTLS &&
+      tx->type == Zi::IOBufType::TxTLS && tx->mx == &mx &&
       params.rxPktAllocator() == socketRx;
   };
   ZuCHECK(checkPrepared(preparedCli) && checkPrepared(preparedSrv) &&
@@ -1599,6 +1608,7 @@ void testBodyRx()
   };
 
   Zhttp::BodyRx body{5};
+  body.allocator(ZhttpTest::Allocator<Zhttp::BodyRx::MetaBufAlloc>::get());
   unsigned calls = 0;
   unsigned remaining = 5;
   BodyData gathered;
@@ -1670,6 +1680,7 @@ void testBodySplitOwnership()
   ZiRxStream<ZiRxQueue> wire;
   wire.push(ZuMv(node));
   Zhttp::BodyRx body;
+  body.allocator(ZhttpTest::Allocator<Zhttp::BodyRx::MetaBufAlloc>::get());
   ZuCHECK(body.splice(wire, 4,
       [](ZuBSpan) { return int64_t(6); }, 1, 1, [](auto &) { }) == 6,
     "body envelope split failed");
@@ -1720,6 +1731,7 @@ void testStream()
   StreamConsumer consumer;
   Dispatch dispatch;
   Zhttp::BodyRx body;
+  body.allocator(ZhttpTest::Allocator<Zhttp::BodyRx::MetaBufAlloc>::get());
   dispatch.init(link, consumer);
   ZuCHECK(body.push(buf("ef"),
       [&dispatch](auto &rx) { dispatch.process(rx); }) &&

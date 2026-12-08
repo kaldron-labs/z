@@ -46,18 +46,21 @@ static auto buffer(ZuCSpan bytes) {
 static void controls() {
   ZuTestScope(controls);
   Fmt::Error error;
-  ZuCheck(!TxBody::encode<CustomLogon>(Value{"abc"}, 42,
+  ZuCheck(!TxBody::encode<CustomLogon>(ZfixTest::sampleBodyAllocator(), Value{"abc"}, 42,
     error) && error.code == Fmt::ErrorCode::Reserved);
-  auto body = TxBody::encodeRaw<CustomLogon>(Value{"abc"}, 42, true, error);
+  auto body = TxBody::encodeRaw<CustomLogon>(ZfixTest::sampleBodyAllocator(), Value{"abc"}, 42,
+      true, error);
   ZuCheck(body && !error && body->msgType() == "A" && body->administrative() && body->id() == 42);
-  auto restored = TxBody::restoreRaw<CustomLogon>("9999=private\1" "11=abc\1", 77, false, error);
+  auto restored = TxBody::restoreRaw<CustomLogon>(ZfixTest::sampleBodyAllocator(),
+      "9999=private\1" "11=abc\1", 77, false, error);
   ZuCheck(restored && !error && !restored->administrative() && restored->id() == 77);
   ZuCheck(restored->body() == "9999=private\1" "11=abc\1");
 }
 static void routingFields() {
   ZuTestScope(routingFields);
   Fmt::Error error;
-  auto body = TxBody::encodeRaw<RoutingLogon>(RoutingValue{"abc"}, 51, true, error);
+  auto body = TxBody::encodeRaw<RoutingLogon>(ZfixTest::sampleBodyAllocator(),
+      RoutingValue{"abc"}, 51, true, error);
   TxConfig cfg; cfg.beginString = "FIX.9.9";
   cfg.identity.local = "EXTERNAL"; cfg.identity.peer = "PEER";
   TxContext ctx{.connection = 5, .seqNo = 17,
@@ -76,12 +79,14 @@ static void routingFields() {
 }
 static void opaque() {
   ZuTestScope(opaque);
-  Fmt::Error error; auto body = TxBody::encode<Order>(Value{"abc"}, 23, error);
+  Fmt::Error error; auto body = TxBody::encode<Order>(ZfixTest::sampleBodyAllocator(),
+      Value{"abc"}, 23, error);
   auto bytes = buffer(Wire);
   auto out = RawOutput::fromFrame(body, {0, 1, 0}, bytes, error);
   ZuCheck(out && !error && out->frame() == bytes && out->body() == body);
   ZuCheck(out->context().epoch == 0 && out->context().seqNo == 0 && !*out->originalTime());
-  auto wrong = TxBody::encodeRaw<CustomLogon>(Value{"abc"}, 24, true, error);
+  auto wrong = TxBody::encodeRaw<CustomLogon>(ZfixTest::sampleBodyAllocator(), Value{"abc"}, 24,
+      true, error);
   ZuCheck(!RawOutput::fromFrame(wrong, {0, 1, 0}, bytes, error) && error.tag == 35);
   auto two = buffer(Wire); two->append(Wire);
   ZuCheck(!RawOutput::fromFrame(body, {0, 1, 0}, two,
@@ -95,7 +100,8 @@ static void opaque() {
 }
 static void limits() {
   ZuTestScope(limits);
-  Fmt::Error error; auto body = TxBody::encode<Order>(Value{"abc"}, 1, error);
+  Fmt::Error error; auto body = TxBody::encode<Order>(ZfixTest::sampleBodyAllocator(),
+      Value{"abc"}, 1, error);
   Fmt::Limits l; l.frameBytes = (sizeof(Wire) - 1) - 1;
   ZuCheck(!RawOutput::fromFrame(body, {0, 1, 0}, buffer(Wire), error,
     l) && error.code == Fmt::ErrorCode::Size);
@@ -115,6 +121,8 @@ struct Owner {
   unsigned	destroyed = 0;
   bool		rx = true;
 
+  Zi::IOBufAllocator *fixBodyAllocator() const { return ZfixTest::sampleBodyAllocator(); }
+  Zi::IOBufAllocator *fixTraceAllocator() const { return ZfixTest::sampleTraceAllocator(); }
   bool rxInvoked() const { return rx; }
   bool txInvoked() const { return !rx; }
 
@@ -191,7 +199,8 @@ friend inline ZuStringT<"Zfix.RawTest.Endpoint"> ZmHeapID(Endpoint *);
   void fixRawStoppedRx(uint64_t c, bool) { stopped.push(c); }
 
   unsigned send(uint64_t c) {
-    Fmt::Error error; auto body = TxBody::encode<Order>(Value{"abc"}, 23, error);
+    Fmt::Error error; auto body = TxBody::encode<Order>(ZfixTest::sampleBodyAllocator(),
+        Value{"abc"}, 23, error);
     auto out = RawOutput::fromFrame(body, {0, c, 0}, buffer(Wire), error);
     owner->rx = false;
     unsigned result = sendRaw_(out);

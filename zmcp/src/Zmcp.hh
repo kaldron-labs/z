@@ -2167,6 +2167,10 @@ public:
     }
     return true;
   }
+  bool bodyInfo(Zhttp::Channel *channel, Zhttp::BodyType::T type, uint64_t length) {
+    if (channel) m_input.allocators(channel->appAllocator(), channel->nodeAllocator());
+    return bodyInfo(type, length);
+  }
 
   template <typename Rx>
   bool body(Rx &rx) {

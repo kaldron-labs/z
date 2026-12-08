@@ -58,7 +58,7 @@ public:
   Server(const Server &) = delete;
   Server &operator =(const Server &) = delete;
 
-  void init(ZmScheduler *, unsigned rxSid, unsigned txSid,
+  void init(ZiMultiplex *, unsigned rxSid, unsigned txSid,
     Address, ZuCSpan name, ServerParams, ReadyFn, MethodFn,
     SignalFn, CxnFailFn);
   void start();

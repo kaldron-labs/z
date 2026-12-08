@@ -150,7 +150,9 @@ public:
       .thread(Tx, [](auto &thread) { thread.isolated(1); })},
     m_payload{payload}, m_empty{empty},
     m_call{new Call{1, 1, {&m_scheduler, Rx}, this,
-      {&m_scheduler, Tx}, this, Default::MaxQueue, ops}} { }
+      {&m_scheduler, Tx}, this, Default::MaxQueue, ops}} {
+    m_frame.allocator(ZgrpcTest::Allocator<Pool>::get());
+  }
 
   void run() {
     ZuTestScope(run);

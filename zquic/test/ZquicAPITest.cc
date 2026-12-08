@@ -4,6 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include "ZquicTestBuffers.hh"
+
 #include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
@@ -471,7 +473,7 @@ friend inline ZuStringT<"Zquic.APITest.Link"> ZmHeapID(TestLink *);
     auto alloc = []() {
       return ZmRef<ZiIOBuf>{([](void *owner) {
       static Zi::IOBufAllocator *allocator =
-	([] { static ZiMultiplex mx; return Zquic::pktTxAllocator(&mx); })();
+	ZquicTest::sampleTxAllocator<>();
       return allocator->allocBuf(owner, 0);
     })(nullptr)};
     };
@@ -915,7 +917,7 @@ static ZmRef<ZiIOBuf> streamPkt(
 {
   ZmRef<ZiIOBuf> packet = ([](void *owner) {
       static Zi::IOBufAllocator *allocator =
-	([] { static ZiMultiplex mx; return Zquic::pktRxAllocator(&mx); })();
+	ZquicTest::sampleRxAllocator<>();
       return allocator->allocBuf(owner, 0);
     })(nullptr);
   if (ZuUnlikely(!packet)) return nullptr;

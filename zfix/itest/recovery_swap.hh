@@ -242,14 +242,14 @@ inline bool ReplayClient::init(Network::ClientParams params) {
 static void replayReplacement(unsigned mode, bool logoutA)
 {
   ZuTestScope(replayReplacement);
-  ReplayState state{mode, logoutA};
-  ReplayServer server{&state}; ReplayClient client{&state};
   ZfixTest::TransportFixture transport{ZiMxParams{}.scheduler([](auto &s) {
     s.nThreads(5)
       .thread(1, [](auto &t) { t.isolated(1); }).thread(2, [](auto &t) { t.isolated(1); })
       .thread(3, [](auto &t) { t.isolated(1); }).thread(4, [](auto &t) { t.isolated(1); })
       .thread(5, [](auto &t) { t.isolated(1); });
   }).rxThread(1).txThread(2)};
+  ReplayState state{mode, logoutA};
+  ReplayServer server{&state}; ReplayClient client{&state};
   bool opened = transport.init(); ZuCheck(opened); if (!opened) return;
   auto &mx = transport.mx();
   Network::ServerParams sp{&mx, "3", "4"}; Network::ClientParams cp{&mx, "3", "4"};
@@ -281,8 +281,10 @@ static void replayReplacement(unsigned mode, bool logoutA)
     ZuCheck(snapshot && checkpoint.rx.processed == 2);
     server.txRun([link = server.session] {
       Fmt::Error error;
-      auto old = TxBody::encode<OrderMsg>(Order{"old"}, 301, error);
-      auto stale = TxBody::encode<OrderMsg>(Order{"stale"}, 302, error);
+      auto old = TxBody::encode<OrderMsg>(link->app()->fixBodyAllocator(), Order{"old"}, 301,
+          error);
+      auto stale = TxBody::encode<OrderMsg>(link->app()->fixBodyAllocator(), Order{"stale"}, 302,
+          error);
       if (error || !old || !stale) { link->state()->fail(); return; }
       link->enqueue(ZuMv(old)); link->enqueue(ZuMv(stale));
     });
@@ -322,7 +324,8 @@ static void replayReplacement(unsigned mode, bool logoutA)
     server.txRun([link = server.session] {
       Fmt::Error error;
       auto s = link->state();
-      s->replacement = TxBody::encode<OrderMsg>(Order{"repriced"}, 401, error);
+      s->replacement = TxBody::encode<OrderMsg>(link->app()->fixBodyAllocator(),
+          Order{"repriced"}, 401, error);
       if (error || !s->replacement ||
 	  !link->reloaded(s->ticket, TxHistory{s->replacement, s->oldTime, 1, 2})) s->fail();
     });

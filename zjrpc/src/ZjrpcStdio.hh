@@ -73,20 +73,16 @@ private:
   Zi::Handle	m_output = Zi::nullHandle();
 };
 
-inline auto stdioBufAllocator()
-{
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<
-    Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign,
-    ZuStringT<"Zjrpc.Stdio.Buf">, ZiIOBuf_DefltVHMaxSize>();
-  return allocator;
-}
+using StdioBufAlloc = Zi::IOBufBuiltinAllocator<
+  Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign,
+  ZuStringT<"Zjrpc.Stdio.Buf">, ZiIOBuf_DefltVHMaxSize>;
 
 class StdioFramer {
 public:
   enum { Open, Closed };
 
-  StdioFramer(unsigned maxLine) : m_maxLine{maxLine} { }
+  StdioFramer(Zi::IOBufAllocator *allocator, unsigned maxLine) :
+    m_allocator{allocator}, m_maxLine{maxLine} { }
 
   int state() const { return m_state; }
 
@@ -109,7 +105,7 @@ public:
 	return false;
       }
       auto frame = ZuMv(m_tail);
-      if (!frame) frame = stdioBufAllocator()->allocBuf();
+      if (!frame) frame = m_allocator->allocBuf();
       if (!frame->append(ZuBSpan{input}.offset(begin).trunc(length))) {
 	close();
 	return false;
@@ -125,7 +121,7 @@ public:
       close();
       return false;
     }
-    if (!m_tail) m_tail = stdioBufAllocator()->allocBuf();
+    if (!m_tail) m_tail = m_allocator->allocBuf();
     if (!m_tail->append(ZuBSpan{input}.offset(begin).trunc(length))) {
       close();
       return false;
@@ -143,22 +139,24 @@ public:
   }
 
 private:
+  Zi::IOBufAllocator	*m_allocator;
   ZmRef<ZiIOBuf>	m_tail;
   unsigned	m_maxLine;
   int		m_state = Open;
 };
 
-inline ZmRef<ZiIOBuf> stdioFrame(ZuCSpan message)
+inline ZmRef<ZiIOBuf> stdioFrame(Zi::IOBufAllocator *allocator, ZuCSpan message)
 {
-  ZmRef<ZiIOBuf> frame = stdioBufAllocator()->allocBuf();
+  auto frame = allocator->allocBuf();
   *frame << message << '\n';
   if (frame->failed()) return nullptr;
   return frame;
 }
 
-inline ZmRef<ZiIOBuf> stdioFrame(ZuCSpan message, unsigned maxLine)
+inline ZmRef<ZiIOBuf> stdioFrame(
+    Zi::IOBufAllocator *allocator, ZuCSpan message, unsigned maxLine)
 {
-  ZmRef<ZiIOBuf> frame = stdioBufAllocator()->allocBuf();
+  auto frame = allocator->allocBuf();
   BufOutput out{*frame, uint64_t(maxLine) + 1};
   out << message << '\n';
   if (!out) return nullptr;
@@ -166,9 +164,10 @@ inline ZmRef<ZiIOBuf> stdioFrame(ZuCSpan message, unsigned maxLine)
 }
 
 template <typename M>
-inline ZmRef<ZiIOBuf> stdioFrame(const M &message, unsigned maxLine)
+inline ZmRef<ZiIOBuf> stdioFrame(
+    Zi::IOBufAllocator *allocator, const M &message, unsigned maxLine)
 {
-  ZmRef<ZiIOBuf> frame = stdioBufAllocator()->allocBuf();
+  auto frame = allocator->allocBuf();
   BufOutput out{*frame, uint64_t(maxLine) + 1};
   message.write(out);
   out << '\n';
@@ -183,13 +182,18 @@ struct StdioRecord {
 
 ZmListDerive(StdioRxQueue, ZiIOBuf,
   ZmListNode<ZiIOBuf, ZmListHeapID<"">>);
-inline auto stdioRxBufAllocator()
+using StdioRxBufAlloc = Zi::IOBufBuiltinAllocator<
+  Zi::IOBufType::App, StdioRxQueue::Node, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign,
+  ZuStringT<"Zjrpc.Stdio.Buf">, ZiIOBuf_DefltVHMaxSize>;
+
+inline bool registerStdioAllocators(ZiMultiplex *mx)
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<
-    Zi::IOBufType::App, StdioRxQueue::Node, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign,
-    ZuStringT<"Zjrpc.Stdio.Buf">, ZiIOBuf_DefltVHMaxSize>();
-  return allocator;
+  return (mx->findAllocator<StdioBufAlloc>() ||
+      mx->allocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign,
+	ZuStringT<"Zjrpc.Stdio.Buf">, ZiIOBuf_DefltVHMaxSize>()) &&
+    (mx->findAllocator<StdioRxBufAlloc>() ||
+      mx->allocator<Zi::IOBufType::App, StdioRxQueue::Node, ZiIOBuf_DefltSize,
+	ZiIOBuf_DefltAlign, ZuStringT<"Zjrpc.Stdio.Buf">, ZiIOBuf_DefltVHMaxSize>());
 }
 
 ZmListDerive(StdioTxQueue, StdioRecord,
@@ -209,8 +213,11 @@ public:
   IOLink(
       Impl *impl_, ZiMultiplex *mx_,
       unsigned ownerThread_, StdioConfig config) :
-    m_impl{impl_}, m_mx{mx_}, m_limits{config.limits()},
-    m_framer{m_limits.maxLineBytes}, m_ownerThread{ownerThread_},
+    m_impl{impl_}, m_mx{mx_},
+    m_allocator{mx_ ? mx_->findAllocator<StdioBufAlloc>() : nullptr},
+    m_rxAllocator{mx_ ? mx_->findAllocator<StdioRxBufAlloc>() : nullptr},
+    m_limits{config.limits()},
+    m_framer{m_allocator, m_limits.maxLineBytes}, m_ownerThread{ownerThread_},
     m_rxThread{mx_ ? mx_->sid(config.rxThread()) : 0},
     m_txThread{mx_ ? mx_->sid(config.txThread()) : 0}
   {
@@ -244,6 +251,7 @@ public:
     ZiAssert(invoked_(), "Zjrpc", (),
 	"stdio start outside owner shard", return false);
     if (m_state != StdioState::Initial || !m_impl || !m_mx ||
+	!m_allocator || !m_rxAllocator ||
 	!m_ownerThread ||
 	!m_rxThread || !m_txThread || m_rxThread == m_txThread ||
 	m_ownerThread == m_rxThread || m_ownerThread == m_txThread ||
@@ -272,7 +280,7 @@ public:
     ZiAssert(invoked_(), "Zjrpc", (),
 	"stdio send outside owner shard", return false);
     try {
-      return send_(stdioFrame(message, m_limits.maxLineBytes));
+      return send_(stdioFrame(m_allocator, message, m_limits.maxLineBytes));
     } catch (...) {
       fail_();
       return false;
@@ -341,7 +349,7 @@ private:
 	  rxOutcome(StdioOutcome::Failed);
 	  break;
 	}
-	ZmRef<StdioRxQueue::Node> buf = stdioRxBufAllocator()->allocBuf();
+	ZmRef<StdioRxQueue::Node> buf = m_rxAllocator->allocBuf();
 	int n = input.read(buf->ZiIOBuf::data(), buf->size, false);
 	if (m_rxStopping) break;
 	if (n <= 0) {
@@ -613,6 +621,8 @@ private:
 
   Impl			*m_impl;
   ZiMultiplex		*m_mx;
+  Zi::IOBufAllocator	*m_allocator;
+  Zi::IOBufAllocator	*m_rxAllocator;
   Limits		m_limits;
   StdioFramer		m_framer;
   ZiFile		m_input;
@@ -692,6 +702,7 @@ public:
 protected:
   bool init(ZiMultiplex *mx, StdioConfig config) {
     if (m_mx || !mx || !mx->txThread() || !valid(config.limits())) return false;
+    if (!registerStdioAllocators(mx)) return false;
     m_mx = mx;
     m_owner = mx->txThread();
     m_config = ZuMv(config);

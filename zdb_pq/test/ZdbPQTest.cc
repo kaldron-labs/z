@@ -17,11 +17,10 @@
 
 static auto localBufAllocator()
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<
+  static Zi::IOBufBuiltinAllocator<
     Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize, ZiIOBuf_Align,
-    ZuStringT<"Zdb.PQTest">, ZiIOBuf_DefltVHMaxSize>();
-  return allocator;
+    ZuStringT<"Zdb.PQTest">, ZiIOBuf_DefltVHMaxSize> storage;
+  return &storage;
 }
 
 using namespace ZuTestUtil;

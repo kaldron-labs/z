@@ -4,6 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include "ZquicTestBuffers.hh"
+
 #include <string.h>
 
 #include <zof/ZuTestUtil.hh>
@@ -525,7 +527,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
     Base::setTxPN(level, pn);
     auto alloc = []() { return ([](void *owner) {
       static Zi::IOBufAllocator *allocator =
-	([] { static ZiMultiplex mx; return Zquic::pktTxAllocator(&mx); })();
+	ZquicTest::sampleTxAllocator<>();
       return allocator->allocBuf(owner, 0);
     })(nullptr); };
     auto send = [this, &bytes, reject](auto buf, ZiSockAddr addr) {
@@ -622,7 +624,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
     sends = bytes = 0;
     ZmRef<ZiIOBuf> initial = ([](void *owner) {
       static Zi::IOBufAllocator *allocator =
-	([] { static ZiMultiplex mx; return Zquic::pktTxAllocator(&mx); })();
+	ZquicTest::sampleTxAllocator<>();
       return allocator->allocBuf(owner, 0);
     })(nullptr);
     if (ZuUnlikely(!initial)) return false;
@@ -731,18 +733,9 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
     Zquic::InitialKeyMaterial initialKeys;
     if (!Zquic::InitialCrypto::derive(initialKeys, {})) return false;
     coalesceAlloc = [&mode, &allocations, &first]() -> ZmRef<ZiIOBuf> {
-      static auto *normal = [] {
-	static ZiMultiplex mx;
-	return Zquic::pktTxAllocator(&mx);
-      }();
-      static auto *limited = [] {
-	static ZiMultiplex mx;
-	return Zquic::pktTxAllocator<1200, 1200, "Zquic.Test.LimitedPkt">(&mx);
-      }();
-      static auto *shortBuf = [] {
-	static ZiMultiplex mx;
-	return Zquic::pktTxAllocator<1199, 1199, "Zquic.Test.ShortPkt">(&mx);
-      }();
+      static auto *normal = ZquicTest::sampleTxAllocator<>();
+      static auto *limited = ZquicTest::sampleTxAllocator<1200, 1200, "Zquic.Test.LimitedPkt">();
+      static auto *shortBuf = ZquicTest::sampleTxAllocator<1199, 1199, "Zquic.Test.ShortPkt">();
       auto allocator = mode == 1 ? limited : mode == 6 ? shortBuf : normal;
       auto buf = allocator->allocBuf(nullptr, 0,
 	mode == 6 ? 1199U : mode == 1 ? 1200U : unsigned(-1));
@@ -871,8 +864,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
       Base::txPNLength(Zquic::PktNumSpace::Handshake),
       payload, {}, {}, nullptr, true,
       [] {
-	static ZiMultiplex mx;
-	static auto allocator = Zquic::pktTxAllocator(&mx);
+	auto allocator = ZquicTest::sampleTxAllocator<>();
 	return allocator->allocBuf(nullptr, 0, 7);
       },
       [&sent](auto, ZiSockAddr) {
@@ -885,10 +877,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
     if (!Base::deriveInitial_()) return false;
     validatePath();
     coalesceAlloc = [] {
-      static auto *allocator = [] {
-	static ZiMultiplex mx;
-	return Zquic::pktTxAllocator(&mx);
-      }();
+      static auto *allocator = ZquicTest::sampleTxAllocator<>();
       return allocator->allocBuf(nullptr, 0);
     };
     bool valid = false;
@@ -927,10 +916,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
     recordSentPkt(Zquic::PktNumSpace::Handshake, 0, 60,
       Zquic::SentFrameRef::control(), false);
     coalesceAlloc = [] {
-      static auto *allocator = [] {
-	static ZiMultiplex mx;
-	return Zquic::pktTxAllocator(&mx);
-      }();
+      static auto *allocator = ZquicTest::sampleTxAllocator<>();
       return allocator->allocBuf(nullptr, 0);
     };
     unsigned sent = 0;
@@ -961,10 +947,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
 	return Base::sendCryptoPkt_(level, prefix, data, ref, ZuMv(addr));
       }) && !sent && pendingRetx(Zquic::PktNumSpace::Handshake) == 1;
     auto ackPacket = [this, &secret](bool initial, bool tamper) -> ZmRef<ZiIOBuf> {
-      static auto *allocator = [] {
-	static ZiMultiplex mx;
-	return Zquic::pktRxAllocator(&mx);
-      }();
+      static auto *allocator = ZquicTest::sampleRxAllocator<>();
       auto packet = allocator->allocBuf();
       uint8_t ack[] = {2, 0, 0, 0, 0};
       unsigned pnLength = 4;
@@ -1082,7 +1065,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
   bool pathSend(unsigned bytes) {
     ZmRef<ZiIOBuf> buf = ([](void *owner) {
       static Zi::IOBufAllocator *allocator =
-	([] { static ZiMultiplex mx; return Zquic::pktTxAllocator(&mx); })();
+	ZquicTest::sampleTxAllocator<>();
       return allocator->allocBuf(owner, 0);
     })(nullptr);
     if (ZuUnlikely(!buf)) return false;
@@ -1145,7 +1128,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
       build, ZiSockAddr{}, {}, &refs, true,
       []() {
 	static Zi::IOBufAllocator *allocator =
-	  ([] { static ZiMultiplex mx; return Zquic::pktTxAllocator(&mx); })();
+	  ZquicTest::sampleTxAllocator<>();
 	return allocator->allocBuf(nullptr, 0);
       },
       [this, &wire, fail](auto buf, ZiSockAddr addr, Zquic::EcnMark::T ecn) {
@@ -1165,7 +1148,7 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
       CIDSel::Peer, 1, build, ZiSockAddr{}, {}, &refs, true,
       []() {
 	static Zi::IOBufAllocator *allocator =
-	  ([] { static ZiMultiplex mx; return Zquic::pktTxAllocator(&mx); })();
+	  ZquicTest::sampleTxAllocator<>();
 	return allocator->allocBuf(nullptr, 0);
       },
       [this, &wireBytes](auto buf, ZiSockAddr addr, Zquic::EcnMark::T ecn) {
@@ -1287,13 +1270,13 @@ friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
       payload, ZiSockAddr{}, Zquic::byteSpan(ping, unsigned(n)), nullptr, true,
       []() { return ([](void *owner) {
       static Zi::IOBufAllocator *allocator =
-	([] { static ZiMultiplex mx; return Zquic::pktTxAllocator(&mx); })();
+	ZquicTest::sampleTxAllocator<>();
       return allocator->allocBuf(owner, 0);
     })(nullptr); },
       [&sent](auto buf, ZiSockAddr) {
 	// Model the wire boundary with the receiver's concrete packet metadata.
 	static Zi::IOBufAllocator *allocator =
-	  ([] { static ZiMultiplex mx; return Zquic::pktRxAllocator(&mx); })();
+	  ZquicTest::sampleRxAllocator<>();
 	sent = allocator->allocBuf();
 	sent->append(buf->cspan());
 	return true;
@@ -1462,7 +1445,7 @@ static ZmRef<ZiIOBuf> shortPing(
   if (!tx.init(secret, Zquic::PktNumSpace::AppData, true)) return {};
   ZmRef<ZiIOBuf> buf = ([](void *owner) {
       static Zi::IOBufAllocator *allocator =
-	([] { static ZiMultiplex mx; return Zquic::pktRxAllocator(&mx); })();
+	ZquicTest::sampleRxAllocator<>();
       return allocator->allocBuf(owner, 0);
     })(nullptr);
   if (ZuUnlikely(!buf)) return {};
@@ -1488,7 +1471,7 @@ static ZmRef<ZiIOBuf> zeroRTTLongHdr(uint64_t pn)
 {
   ZmRef<ZiIOBuf> buf = ([](void *owner) {
       static Zi::IOBufAllocator *allocator =
-	([] { static ZiMultiplex mx; return Zquic::pktRxAllocator(&mx); })();
+	ZquicTest::sampleRxAllocator<>();
       return allocator->allocBuf(owner, 0);
     })(nullptr);
   if (ZuUnlikely(!buf)) return {};
@@ -1521,7 +1504,7 @@ static ZmRef<ZiIOBuf> streamPkt(
 {
   ZmRef<ZiIOBuf> packet = ([](void *owner) {
       static Zi::IOBufAllocator *allocator =
-	([] { static ZiMultiplex mx; return Zquic::pktRxAllocator(&mx); })();
+	ZquicTest::sampleRxAllocator<>();
       return allocator->allocBuf(owner, 0);
     })(nullptr);
   if (ZuUnlikely(!packet)) return nullptr;
@@ -1817,7 +1800,7 @@ void testStreamRxSliceDelivery()
 
   ZmRef<ZiIOBuf> packet = ([](void *owner) {
       static Zi::IOBufAllocator *allocator =
-	([] { static ZiMultiplex mx; return Zquic::pktRxAllocator(&mx); })();
+	ZquicTest::sampleRxAllocator<>();
       return allocator->allocBuf(owner, 0);
     })(nullptr);
   ZuCHECK(bool(packet), "packet buffer allocation failed");

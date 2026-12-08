@@ -203,7 +203,8 @@ class LinkState : public ZmObject,
 public:
   using Rx = Base::Rx;
   enum { TLS = !ZuIsSame<Profile, Zhttp::H1TCP>{}, Multiplexed = Profile::Multiplexed };
-  LinkState(Hub *hub) : Base{*this, hub->random(), hub->wsConfig()}, m_hub{hub} { }
+  LinkState(Hub *hub) :
+    Base{*this, hub->random(), hub->frameAllocator(), hub->wsConfig()}, m_hub{hub} { }
   ~LinkState() = default;
   Hub *app() const { return m_hub; }
   Actual &actual() { return *static_cast<Actual *>(this); }
@@ -431,6 +432,9 @@ public:
   bool init(const Zhttp::HubConfig &hub, Config profile,
       Zhttp::Destination destination, Zws::Config ws = {},
       const Zhttp::Config &limits = {}) {
+    if (!hub.mx()) return false;
+    m_frameAllocator = hub.mx()->allocator<Zi::IOBufType::App, ZiRxQueue::Node>();
+    if (!m_frameAllocator) return false;
     m_config = ws;
     Zhttp::TCPConfig tcp;
     Zhttp::H2Config tls;
@@ -454,9 +458,11 @@ public:
   }
   App *app() const { return m_app; }
   Ztls::Random &random() { return m_random; }
+  Zi::IOBufAllocator *frameAllocator() const { return m_frameAllocator; }
   const Zws::Config &wsConfig() const { return m_config; }
 private:
   App *m_app;
+  Zi::IOBufAllocator *m_frameAllocator = nullptr;
   Ztls::Random m_random;
   Zws::Config m_config;
 };
@@ -565,6 +571,9 @@ public:
   void disconnected(Zhttp::Transport::T) { }
   Server(App *app, ZiIP ip, unsigned port) : m_app{app}, m_ip{ZuMv(ip)}, m_port{port} { }
   bool init(const Zhttp::HubConfig &hub, Config profile, Zws::Config ws = {}) {
+    if (!hub.mx()) return false;
+    m_frameAllocator = hub.mx()->allocator<Zi::IOBufType::App, ZiRxQueue::Node>();
+    if (!m_frameAllocator) return false;
     m_config = ws;
     Zhttp::ServerConfig config;
     config.localIP(m_ip).port(m_port);
@@ -584,6 +593,7 @@ public:
   }
   App *app() const { return m_app; }
   Ztls::Random &random() { return m_random; }
+  Zi::IOBufAllocator *frameAllocator() const { return m_frameAllocator; }
   const Zws::Config &wsConfig() const { return m_config; }
   void listening(Zhttp::Transport::T, unsigned port) {
     ZiListenInfo info;
@@ -599,6 +609,7 @@ public:
   }
 private:
   App *m_app;
+  Zi::IOBufAllocator *m_frameAllocator = nullptr;
   Ztls::Random m_random;
   Zws::Config m_config;
   ZiIP m_ip;

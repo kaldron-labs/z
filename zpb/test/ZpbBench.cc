@@ -20,9 +20,8 @@
 
 static auto localBufAllocator()
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<>();
-  return allocator;
+  static Zi::IOBufBuiltinAllocator<> storage;
+  return &storage;
 }
 
 using namespace ZuTestUtil;
@@ -55,10 +54,9 @@ Zpb::AsMessage<"bench.Large"> Zpb_Fmt(BenchLarge *);
 
 static auto benchBufAllocator()
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 32, ZiIOBuf_Align,
-    ZuStringT<"ZpbBench.TxPool">, 1024>();
-  return allocator;
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, 32, ZiIOBuf_Align,
+    ZuStringT<"ZpbBench.TxPool">, 1024> storage;
+  return &storage;
 }
 struct BenchTx : ZiTxStream<BenchTx> {
   using Base = ZiTxStream<BenchTx>;

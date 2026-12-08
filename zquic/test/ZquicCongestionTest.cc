@@ -197,8 +197,8 @@ void testRetransmitQueue()
 {
   ZuTestScope(testRetransmitQueue);
 
-  ZiMultiplex mx;
-  auto buf = Zquic::plaintextAllocator<Zquic::StreamTxBufAlloc<>>(&mx)->allocBuf();
+  Zquic::StreamTxBufAlloc<> allocator;
+  auto buf = allocator.allocBuf();
   memcpy(buf->data_(), "data", 4);
   buf->length = 4;
 

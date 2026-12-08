@@ -4,6 +4,58 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fixture, repository, rules } from './fixture.mjs';
 
+test('rejects static and temporary multiplexers while allowing workload owners', t => {
+  const f = fixture(t);
+  f.write('za/src/ZaOwner.cc', [
+    'class ZiMultiplex { public: int allocator(); bool start(); };',
+    'using Mx = ZiMultiplex;',
+    'extern ZiMultiplex borrowed;',
+    'ZiMultiplex global;',
+    'struct Owner {',
+    '  ZiMultiplex mx;',
+    '  int reg() { return mx.allocator(); }',
+    '};',
+    'int setup(ZiMultiplex &mx) { return mx.allocator(); }',
+    'int invalid() {',
+    '  static Mx local;',
+    '  return ZiMultiplex{}.allocator() + local.allocator();',
+    '}',
+    'int allocationOnly() {',
+    '  Mx scratch;',
+    '  return scratch.allocator();',
+    '}',
+    'bool workload() {',
+    '  Mx active;',
+    '  active.allocator();',
+    '  return active.start();',
+    '}',
+    'static auto heapOwner = new Mx;',
+    'struct IOBufAllocator;',
+    'IOBufAllocator *registerAllocator(Mx *);',
+    'IOBufAllocator *forwardedRegistration() {',
+    '  Mx scratch;',
+    '  return registerAllocator(&scratch);',
+    '}',
+    'static Owner wrapped;',
+    'static auto wrappedHeap = new Owner;',
+    'namespace Nested {',
+    '  struct Holder { Mx transport; };',
+    '  bool run() { Holder active; return active.transport.start(); }',
+    '}',
+    'using Wrapped = Nested::Holder;',
+    'static Wrapped aliasOwner;',
+    'extern Wrapped &borrowedOwner;',
+    'namespace Other { struct Holder {}; static Holder allowed; }'
+  ].join('\n'));
+  const report = f.check(['za/src/ZaOwner.cc']);
+  assert.equal(report.errors.length, 0, report.stderr);
+  assert.deepEqual(report.findings.filter(finding => finding.rule === 'multiplexer_lifetime')
+    .map(finding => [finding.status, finding.location.line]), [
+    ['proven', 4], ['proven', 11], ['proven', 12], ['proven', 15],
+    ['proven', 23], ['proven', 27], ['proven', 30], ['proven', 31], ['proven', 37]
+  ]);
+});
+
 test('reports bypassable SFINAE defaults and predicate-only decltype probes', t => {
   const f = fixture(t);
   f.write('za/src/ZaConstraints.hh', [

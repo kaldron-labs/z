@@ -201,6 +201,7 @@ private:
       Ctl{ZuMv(c), limits.tx, limits.control, epoch}, Wire{limits.wire}, link{l} { }
 
     void bind(SessionEvent e) {
+      Ctl::bodyAllocator(link->app()->fixBodyAllocator());
       auto old = Ctl::connection_();
       idleCancelTx();
       auto result = Ctl::bind_(e);
@@ -442,6 +443,7 @@ public:
     receive_();
     if (retained) {
       context.seqNo = retained->data().seqNo;
+      m_traceRx.allocator(app()->fixTraceAllocator());
       auto entry = m_traceRx.capture_(retained->data().frame, context,
 	traceField_, impl());
       if (entry) impl()->fixTraceRx(ZuMv(entry));
@@ -517,7 +519,7 @@ public:
     if (!app()->rxInvoked() && !app()->txInvoked()) {
       error = {Fmt::ErrorCode::Output}; return false;
     }
-    auto body = TxBody::encode<Entry>(object, id, error, m_codec);
+    auto body = TxBody::encode<Entry>(app()->fixBodyAllocator(), object, id, error, m_codec);
     if (!body) return false;
     if (!submit(body)) { error = {Fmt::ErrorCode::Output}; return false; }
     return true;
@@ -747,6 +749,7 @@ private:
 
   void traceTx_(ZuCSpan wire, TxContext c) {
     if (!m_traceTx.enabled_()) return;
+    m_traceTx.allocator(app()->fixTraceAllocator());
     auto entry = m_traceTx.capture_(wire, c, traceField_, impl());
     if (entry) impl()->fixTraceTx(ZuMv(entry));
   }
@@ -791,7 +794,8 @@ private:
     c.template p<Session::Reject>(Session::Reject{
       .refSeqNo = seqNo, .refTagID = tag, .reason = reason});
     Fmt::Error error;
-    auto body = TxBody::control(c, error, m_rx.session_().config_().mode, m_codec);
+    auto body = TxBody::control(app()->fixBodyAllocator(), c, error,
+      m_rx.session_().config_().mode, m_codec);
     if (error) { fault_(SessionError::Protocol, error.tag); return; }
     const auto &s = m_rx.session_();
     auto connection = s.connection_(), epoch = s.epoch_(), bytes = body->memory();
@@ -878,7 +882,8 @@ private:
     if ((event.actions & SessionAction::Echo) && msg)
       echo = msg->data().control.template p<Session::TestReq>().testReqID;
     if (!m_adminFailed && event.actions != SessionAction::Timers) {
-      auto error = controlCommands(event, m_rx.session_(), m_rx.expected_(), echo,
+      auto error = controlCommands(app()->fixBodyAllocator(), event,
+	m_rx.session_(), m_rx.expected_(), echo,
 	m_framer.limits().frameBytes,
 	[this](SessionEvent e, TxBody::Ref body) {
 	  auto bytes = body ? body->memory() : 0;

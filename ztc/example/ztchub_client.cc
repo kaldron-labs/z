@@ -949,14 +949,7 @@ struct App {
   bool failed = false;
   bool subscribed = false;
   bool received = false;
-
-  static ZmRef<ZiRxQueue::Node> allocRxFrame() {
-    static ZiMultiplex mx{ZiMxParams{}.scheduler(
-      [](auto &params) { params.id("Ztc.Client.Rx"); })};
-    static auto allocator = mx.allocator<Zi::IOBufType::App, ZiRxQueue::Node, 1024,
-      ZiIOBuf_DefltAlign, ZiIOBuf_HeapID, 1U << 20>();
-    return allocator->allocBuf();
-  }
+  Zi::IOBufAllocator *rxAllocator = nullptr;
 
   template <typename Link_>
   void connected(Link_ &link, const Zhttp::ConnectedInfo &)
@@ -993,10 +986,11 @@ struct App {
     if (incoming > (1U << 20) - message.length()) {
       link.close(Zws::CloseCode::TooLarge); failed = true; return -1;
     }
+    auto alloc = [this]() -> ZmRef<ZiRxQueue::Node> { return rxAllocator->allocBuf(); };
     while (rx) {
       if (rx.splice(message,
 	[](ZuBSpan span) -> int64_t { return span.length(); },
-	allocRxFrame, allocRxFrame) <= 0)
+	alloc, alloc) <= 0)
 	{ link.close(Zws::CloseCode::TooLarge); failed = true; return -1; }
     }
     return 1;
@@ -1014,7 +1008,7 @@ struct App {
 	  return 0;
 	}
 	return remaining;
-      }, allocRxFrame, bytes);
+      }, [this]() -> ZmRef<ZiRxQueue::Node> { return rxAllocator->allocBuf(); }, bytes);
     Ztc::MsgView msg = length > 0 ? Ztc::msg(bytes->cspan()) : Ztc::MsgView{};
     if (!msg || !msg.get<Ztc::ZfField(Msg, deviceID)>() ||
       !msg.get<Ztc::ZfField(Msg, agentGen)>() ||
@@ -1095,6 +1089,8 @@ static int session(const ZtcHubClient_::Options &options, ZuCSpan token)
   ZmTrap::trap();
   ZiMultiplex mx{mxParams()};
   App app{&done, {}, options.deviceID};
+  app.rxAllocator = mx.allocator<Zi::IOBufType::App, ZiRxQueue::Node, 1024,
+    ZiIOBuf_DefltAlign, ZiIOBuf_HeapID, 1U << 20>();
   App::Client client{&app};
   Zws::Config ws;
   ws.maxMessage = 1U << 20;
@@ -1105,7 +1101,7 @@ static int session(const ZtcHubClient_::Options &options, ZuCSpan token)
   ws.pongTimeout = 60;
   Zhttp::TLSConfig tls;
   if (options.caPath) tls.caPath(options.caPath);
-  if (!client.init(Zhttp::HubConfig{&mx, "3", "4"}, tls,
+  if (!app.rxAllocator || !client.init(Zhttp::HubConfig{&mx, "3", "4"}, tls,
       Zhttp::Destination{uri.host, uri.port, uri.ipv6Literal}, ws) ||
       !mx.start() || !client.start()) {
     client.final();

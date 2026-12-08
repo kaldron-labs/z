@@ -19,6 +19,7 @@ RxInput::RxInput(bool response, bool streamed, Limits limits, unsigned headerMax
 void RxInput::bind_(Zhttp::Channel *channel)
 {
   if (!channel || m_channel) return;
+  m_frames.allocator(channel->appAllocator());
   m_channel = channel;
   m_route = {channel->mx(), channel->rxThread()};
 }

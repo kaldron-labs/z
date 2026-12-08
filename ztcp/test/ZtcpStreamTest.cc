@@ -18,9 +18,8 @@ using namespace ZuTestUtil;
 
 static Zi::IOBufAllocator *bufAllocator()
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiRxQueue::Node, 16>();
-  return allocator;
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiRxQueue::Node, 16> storage;
+  return &storage;
 }
 
 static ZmRef<ZiIOBuf> buf(ZuCSpan s)

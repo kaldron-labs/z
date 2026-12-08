@@ -23,7 +23,15 @@ uint64_t TxBody::memory() const
     (!builtin() ? Zfix::jumboBytes(size) : 0);
 }
 
-ZmRef<TxBody> TxBody::start(ZuCSpan type, unsigned slots, uint64_t id, bool admin,
+Zi::IOBufAllocator *TxBody::registerAllocator(ZiMultiplex *mx)
+{
+  if (auto allocator = mx->findAllocator<BodyAllocator>()) return allocator;
+  return mx->allocator<Zi::IOBufType::App, TxBody, ZiIOBuf_DefltSize,
+    ZiIOBuf_DefltAlign, BodyHeapID>();
+}
+
+ZmRef<TxBody> TxBody::start(Zi::IOBufAllocator *allocator,
+    ZuCSpan type, unsigned slots, uint64_t id, bool admin,
     Fmt::Error &error, Fmt::Limits limits)
 {
   error = {};
@@ -37,11 +45,11 @@ ZmRef<TxBody> TxBody::start(ZuCSpan type, unsigned slots, uint64_t id, bool admi
       type.length() > BodyMax - metadata) {
     error = {Fmt::ErrorCode::Size}; return {};
   }
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, TxBody,
-    ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, BodyHeapID>();
+  if (!allocator) { error = {Fmt::ErrorCode::Output}; return {}; }
   ZmRef<TxBody> buf = allocator->allocBuf();
-  if (!buf->ensure(metadata + type.length())) { error = {Fmt::ErrorCode::Size}; return {}; }
+  if (!buf || !buf->ensure(metadata + type.length())) {
+    error = {Fmt::ErrorCode::Size}; return {};
+  }
   memcpy(buf->data() + metadata, type.data(), type.length());
   buf->m_slots = slots;
   buf->m_typeLen = type.length();
@@ -58,29 +66,31 @@ ZuSpan<char> TxBody::grow(void *owner, unsigned used, unsigned needed)
   if (!buf->ensure(buf->m_bodyOffset + needed)) return {};
   return buf->storage();
 }
-TxBody::Ref TxBody::control(const Session::Msg &control, Fmt::Error &error,
+TxBody::Ref TxBody::control(Zi::IOBufAllocator *allocator,
+    const Session::Msg &control, Fmt::Error &error,
     unsigned mode, Fmt::Limits limits, uint64_t id)
 {
   Ref result;
   error = Session::visit(control, mode,
-    [&result, id, limits]<typename O, typename Facet>(const O &message) {
+    [allocator, &result, id, limits]<typename O, typename Facet>(const O &message) {
       Fmt::Error error;
-      result = encodeRaw<MT<O, O::MsgType, Facet>>(message, id, true, error, limits);
+      result = encodeRaw<MT<O, O::MsgType, Facet>>(allocator, message, id, true, error, limits);
       return error;
     });
   return error ? Ref{} : ZuMv(result);
 }
 
-TxBody::Ref TxBody::restoreControl(ZuCSpan type, ZuCSpan bytes, uint64_t id,
+TxBody::Ref TxBody::restoreControl(Zi::IOBufAllocator *allocator,
+    ZuCSpan type, ZuCSpan bytes, uint64_t id,
     Fmt::Error &error, Fmt::Limits limits)
 {
   Ref result;
   error = {Fmt::ErrorCode::Unresolved, 35};
   ZuSwitch::dispatch<Session::Msg::N>(Session::type(type),
-    [bytes, id, &error, limits, &result]<typename I>(I) {
+    [allocator, bytes, id, &error, limits, &result]<typename I>(I) {
       using O = Session::Msg::Type<I{}>;
       if constexpr (!ZuIsSame<O, void>{})
-	result = restoreControl<MT<O, O::MsgType>>(bytes, id, error, limits);
+	result = restoreControl<MT<O, O::MsgType>>(allocator, bytes, id, error, limits);
     });
   return result;
 }

@@ -5,6 +5,8 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 // Actual retained TxBody allocation costs around pooled-buffer thresholds.
+#include "../test/ZfixTestAllocator.hh"
+
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
@@ -89,7 +91,7 @@ template <typename O> static bool run(
     auto begin = monotonic(), end = monotonic();
     if (i >= warmup && !clockNs.add(end - begin)) return false;
     begin = monotonic();
-    body = TxBody::encode<MT<O, "n">>(object, object.id, error);
+    body = TxBody::encode<MT<O, "n">>(ZfixTest::sampleBodyAllocator(), object, object.id, error);
     end = monotonic();
     if (!body || error || (i >= warmup && !encodeNs.add(end - begin))) return false;
     result.sink += body->body().length();

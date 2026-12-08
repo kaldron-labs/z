@@ -229,7 +229,7 @@ public:
     ZtString<ZtStringHeapID<"Zfix.Demo.Auth">> bytes{body->body()};
     bytes << "553=demo\1" "554=" << token << '\1';
     Zfix::Fmt::Error error;
-    return Zfix::TxBody::restoreControl<LoginMsg>(bytes, body->id(), error);
+    return Zfix::TxBody::restoreControl<LoginMsg>(body->allocator(), bytes, body->id(), error);
   }
 
   unsigned fixAdmissionRx(Zfix::SessionEvent, ZmRef<Zfix::RxQueue::Node> input,

@@ -83,24 +83,6 @@ ZuDerive(Secret, (ZtString<ZtStringSecret<true,
 // Bound network reassembly and queued telemetry independently of ring size.
 enum { FrameMax = 1U << 20, QueuedInputMax = 1U << 22 };
 using Frame = ZmRef<ZiIOBuf>;
-static ZmRef<ZiIOBuf> allocFrame()
-{
-  static ZiMultiplex mx{ZiMxParams{}.scheduler(
-    [](auto &params) { params.id("ZDash.Frame"); })};
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 1024, ZiIOBuf_Align,
-    ZuStringT<"ZDash.Frame">, FrameMax>();
-  return allocator->allocBuf();
-}
-
-static ZmRef<ZiRxQueue::Node> allocRxFrame()
-{
-  static ZiMultiplex mx{ZiMxParams{}.scheduler(
-    [](auto &params) { params.id("ZDash.Rx"); })};
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiRxQueue::Node, 1024,
-    ZiIOBuf_DefltAlign, ZiIOBuf_HeapID, FrameMax>();
-  return allocator->allocBuf();
-}
-
 struct Subscription {
   using Filter = Ztc::RequestFilter;
   String	deviceID;
@@ -1206,6 +1188,11 @@ public:
 
   bool init(ZiMultiplex *mx, AppCf config, const Zhttp::TLSConfig &tls,
       ZuCSpan token, ModuleSession *module) {
+    m_frameAllocator = mx->allocator<Zi::IOBufType::App, ZiIOBuf, 1024, ZiIOBuf_Align,
+      ZuStringT<"ZDash.Frame">, FrameMax>();
+    m_rxAllocator = mx->allocator<Zi::IOBufType::App, ZiRxQueue::Node, 1024,
+      ZiIOBuf_DefltAlign, ZiIOBuf_HeapID, FrameMax>();
+    if (!m_frameAllocator || !m_rxAllocator) return false;
     m_module = module;
     m_offline = module && module->offline;
     if (!m_offline && (!Zws::URI::parse(m_uri, config.wssURL).ok() ||
@@ -1421,10 +1408,11 @@ public:
     auto &message = m_frame;
     unsigned incoming = rx.length();
     if (incoming > FrameMax - message.length()) { return reject(link, Zws::CloseCode::TooLarge); }
+    auto alloc = [this]() -> ZmRef<ZiRxQueue::Node> { return m_rxAllocator->allocBuf(); };
     while (rx) {
       if (rx.splice(message,
 	[](ZuBSpan span) -> int64_t { return span.length(); },
-	allocRxFrame, allocRxFrame) <= 0)
+	alloc, alloc) <= 0)
 	{ return reject(link, Zws::CloseCode::TooLarge); }
     }
     return 1;
@@ -1441,7 +1429,7 @@ public:
 	  return 0;
 	}
 	return remaining;
-      }, allocRxFrame, frame);
+      }, [this]() -> ZmRef<ZiRxQueue::Node> { return m_rxAllocator->allocBuf(); }, frame);
     auto code = length > 0 ? receive_(frame->cspan(), true) :
       Zws::CloseCode::InvalidData;
     m_frame.clean();
@@ -1679,7 +1667,7 @@ public:
       host.gtkRun = {ZGtk::App::sched(), ZGtk::App::sid(),
 	[this]() { return !m_gtkClosing; }};
       host.request_ = [this]() {
-	return requestFrame(m_sub, true, Frame{allocFrame()});
+	return requestFrame(m_sub, true, m_frameAllocator->allocBuf());
       };
       host.subscription_ = [this](ZuCSpan device, ZuCSpan publisher,
 	  unsigned group) -> uint64_t {
@@ -2056,6 +2044,8 @@ private:
   ZmSemaphore		m_executed;
   ZmSemaphore		m_down;
   TelRing		m_telRing;
+  Zi::IOBufAllocator	*m_frameAllocator = nullptr;
+  Zi::IOBufAllocator	*m_rxAllocator = nullptr;
   ZmScheduler::Timer	m_refreshTimer;
   ZmAtomic<unsigned>	m_failed = false;
   ZmAtomic<unsigned>	m_telCount = 0;

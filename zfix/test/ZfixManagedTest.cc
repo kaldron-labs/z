@@ -266,7 +266,8 @@ struct Loop {
   bool enqueue(Endpoint &endpoint, ZuCSpan id) {
     owner = 2;
     Error e;
-    auto body = TxBody::encode<OrderMsg>(Order{id}, ++endpoint.submission, e);
+    auto body = TxBody::encode<OrderMsg>(ZfixTest::sampleBodyAllocator(), Order{id},
+        ++endpoint.submission, e);
     bool result = !e && endpoint.tx.enqueue_(ZuMv(body));
     owner = 0; return result;
   }
@@ -274,7 +275,8 @@ struct Loop {
   unsigned submit(Endpoint &endpoint, ZuCSpan id) {
     owner = 2;
     Error e;
-    auto body = TxBody::encode<OrderMsg>(Order{id}, ++endpoint.submission, e);
+    auto body = TxBody::encode<OrderMsg>(ZfixTest::sampleBodyAllocator(), Order{id},
+        ++endpoint.submission, e);
     auto result = endpoint.tx.candidate_(ZuMv(body));
     owner = 0;
     return result;
@@ -282,7 +284,9 @@ struct Loop {
 };
 
 RxSide::RxSide(Endpoint *e, SessionConfig c) : Rx<RxSide>{ZuMv(c)}, endpoint{e} { }
-TxSide::TxSide(Endpoint *e, SessionConfig c) : LinkTx<TxSide>{ZuMv(c)}, endpoint{e} { }
+TxSide::TxSide(Endpoint *e, SessionConfig c) : LinkTx<TxSide>{ZuMv(c)}, endpoint{e} {
+  bodyAllocator(ZfixTest::sampleBodyAllocator());
+}
 ZuTime RxSide::nowRx() const { return endpoint->loop->now; }
 void RxSide::rxPost(uint64_t ticket)
 {
@@ -296,7 +300,8 @@ void RxSide::eventRx(SessionEvent event, ZmRef<Msg> msg)
   ZuCSpan echo;
   if ((event.actions & SessionAction::Echo)
     && msg) echo = msg->data().control.p<Session::TestReq>().testReqID;
-  auto error = controlCommands(event, session_(), expected_(), echo, Limits::FrameBytes,
+  auto error = controlCommands(ZfixTest::sampleBodyAllocator(), event, session_(), expected_(),
+      echo, Limits::FrameBytes,
     [this, loop](SessionEvent e, TxBody::Ref body) {
       loop->post(Work{.endpoint = endpoint, .kind = WorkKind::Event, .event = e,
 	.body = ZuMv(body)});
@@ -317,7 +322,7 @@ void RxSide::rejectRx(ZmRef<Msg> msg, int32_t tag, int reason)
   c.p<Session::Reject>(Session::Reject{.refSeqNo = msg->data().seqNo,
     .refTagID = tag, .reason = reason, .text = "bad value"});
   Error e;
-  auto body = TxBody::control(c, e);
+  auto body = TxBody::control(ZfixTest::sampleBodyAllocator(), c, e);
   if (e) { ++endpoint->loop->errors; return; }
   endpoint->loop->post(Work{.endpoint = endpoint, .kind = WorkKind::Control,
     .context = {session_().epoch_(), session_().connection_(), 0}, .body = ZuMv(body)});
@@ -787,7 +792,8 @@ static void priorityPendingRecovery()
     Endpoint server{&loop, false, mode, Version::V4_4};
     client.peer = &server; server.peer = &client;
     Error error;
-    auto body = TxBody::encode<OrderMsg>(Order{"pending"}, 42, error);
+    auto body = TxBody::encode<OrderMsg>(ZfixTest::sampleBodyAllocator(), Order{"pending"}, 42,
+        error);
     // The previous connection exchanged Logon1 in both directions. Business2
     // was assigned but never published before the owners were reconstructed.
     loop.owner = 1;
@@ -1313,7 +1319,7 @@ static void partialWrites()
       ZuCheck(length == framePtr->length && context.seqNo == seqNo && !context.replay);
       auto original = frameTime(framePtr);
       Session::Msg hb; hb.p<Session::HeartBt>(Session::HeartBt{}); Error error;
-      auto body = TxBody::control(hb, error);
+      auto body = TxBody::control(ZfixTest::sampleBodyAllocator(), hb, error);
       loop.post(Work{.endpoint = &client, .kind = WorkKind::Control,
 	.context = {1, 1, 0}, .body = ZuMv(body)}); loop.drain();
       ZuCheck(!error && client.tx.next_() == seqNo + 2 && client.tx.published_() == seqNo + 1 &&
@@ -1587,7 +1593,7 @@ static void associationOwner()
 	ZuCheck(loop.submit(client, "request") == TxSelect::Pending && client.tx.loading() &&
 	  client.tx.next_() == seqNo && loop.wire.length() == count);
 	Session::Msg hb; hb.p<Session::HeartBt>(Session::HeartBt{}); Error error;
-	auto body = TxBody::control(hb, error);
+	auto body = TxBody::control(ZfixTest::sampleBodyAllocator(), hb, error);
 	ZmAssert(body && !error);
 	loop.post(Work{.endpoint = &client, .kind = WorkKind::Control,
 	  .context = {1, 1, 0}, .body = ZuMv(body)});
@@ -1694,7 +1700,8 @@ static void queuedAssociationOwner()
       ZuCheck(client.tx.loading() && !client.selected.length() && client.tx.next_() == seqNo &&
 	loop.wire.length() == count && !client.tx.appQueue.count_());
       Session::Msg hb; hb.p<Session::HeartBt>(Session::HeartBt{}); Error error;
-      auto body = TxBody::control(hb, error); ZmAssert(body && !error);
+      auto body = TxBody::control(ZfixTest::sampleBodyAllocator(), hb, error); ZmAssert(body &&
+          !error);
       loop.post(Work{.endpoint = &client, .kind = WorkKind::Control,
 	.context = {1, 1, 0}, .body = ZuMv(body)}); loop.drain();
       ZuCheck(!loop.errors && client.selected.length() == 1 &&

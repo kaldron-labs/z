@@ -38,26 +38,60 @@ namespace Ztc {
 
 namespace App_ {
 
-enum { DefltFrameSize = 1024 }; // common telemetry/request frame
-struct FrameAllocators {
-  ZiMultiplex mx{ZiMxParams{}.scheduler(
-    [](auto &params) { params.id("Ztc.App.Frames"); })};
-  Zi::IOBufAllocator *req = mx.allocator<
-    Zi::IOBufType::App, ZiIOBuf, DefltFrameSize, ZiIOBuf_Align,
-    ZuStringT<"Ztc.App.ReqFrame">, AppCf::DefltMaxFrame>();
-  Zi::IOBufAllocator *msg = mx.allocator<
-    Zi::IOBufType::App, ZiIOBuf, DefltFrameSize, ZiIOBuf_Align,
-    ZuStringT<"Ztc.App.MsgFrame">, AppCf::DefltMaxFrame>();
-  Zi::IOBufAllocator *alert = mx.allocator<
-    Zi::IOBufType::App, ZiIOBuf, DefltFrameSize, ZiIOBuf_Align,
-    ZuStringT<"Ztc.App.AlertFrame">, AppCf::DefltMaxFrame>();
+// These frames travel through shared rings and alert files.
+class Frame : public ZmObject, public ZmHeap<Frame> {
+friend inline ZuStringT<"Ztc.App.Frame"> ZmHeapID(Frame *);
+
+public:
+  static constexpr auto Align = Ztc::Builder::Align;
+
+  explicit Frame(unsigned length) :
+    m_bytes(0, uint64_t(length) + Align - 1),
+    m_offset{unsigned((-(uintptr_t(m_bytes.data()) + sizeof(Hdr))) & (Align - 1))},
+    m_length{length} { }
+
+  Frame(Zfb::Buffer bytes, unsigned offset, unsigned length) :
+    m_bytes{ZuMv(bytes)}, m_offset{offset}, m_length{length} { }
+
+  static ZmRef<Frame> copy(const void *data, unsigned length) {
+    ZmRef<Frame> frame = new Frame{length};
+    memcpy(frame->data(), data, length);
+    return frame;
+  }
+
+  uint8_t *data() { return m_bytes.data() + m_offset; }
+  const uint8_t *data() const { return m_bytes.data() + m_offset; }
+  unsigned length() const { return m_length; }
+  const Hdr *hdr() const { return reinterpret_cast<const Hdr *>(data()); }
+
+private:
+  Zfb::Buffer m_bytes;
+  unsigned m_offset;
+  unsigned m_length;
 };
 
-static FrameAllocators &frameAllocators()
-{
-  static FrameAllocators allocators;
-  return allocators;
-}
+class FrameBuilder {
+  using Storage = Zfb::ArrayStorage<Frame::Align>;
+
+public:
+  auto &builder() { return m_builder; }
+
+  ZmRef<Frame> finish(Zfb::Offset root) {
+    m_builder.finish(root);
+    unsigned length = m_builder.size();
+    if (length > AppCf::DefltMaxFrame - sizeof(Hdr)) return {};
+    auto header = m_builder.push(sizeof(Hdr));
+    if (!header) return {};
+    new (header) Hdr{uint32_t(length)};
+    unsigned offset = header - m_bytes.data();
+    return new Frame{ZuMv(m_bytes), offset, m_builder.size()};
+  }
+
+private:
+  Zfb::Buffer m_bytes;
+  Storage m_storage{m_bytes};
+  Zfb::Builder<Storage> m_builder{m_storage, Frame::Align};
+};
 
 template <typename T, ZuString HeapID>
 using Samples = ZtArray<T, ZtArrayHeapID<HeapID>>;
@@ -78,7 +112,7 @@ using SubKey = uint64_t;
 using DueKey = ZuTuple<ZuTime, uint64_t>;
 
 struct PendingAlert {
-  ZmRef<ZiIOBuf>	frame;
+  ZmRef<Frame>	frame;
   uint64_t		seqNo = 0;
   uint32_t		date = 0;
 
@@ -167,8 +201,8 @@ using SubIdx = ZmRBTree<SubDueIdx::Node,
 using Subscription = SubIdx::Node;
 using SubDueSets =
   ZtArray<SubDueIdx, ZtArrayHeapID<"Ztc.App.SubDueIdx">>;
-// Alert frames are pooled I/O buffers shared with the writer; they cannot own a queue node.
-using AlertTail = ZmQueue<ZmRef<ZiIOBuf>,
+// Alert frames are shared with the writer through a separate queue node.
+using AlertTail = ZmQueue<ZmRef<Frame>,
   ZmQueueHeapID<"Ztc.App.AlertTail">>;
 
 class AlertStore {
@@ -261,17 +295,17 @@ public:
     return m_usable && retentionOK;
   }
 
-  bool append(const ZiIOBuf *frame, uint64_t seqNo) {
+  bool append(const Frame *frame, uint64_t seqNo) {
     if (!m_prefix) return true;
     if (!m_usable || !m_data || !m_index || seqNo != m_count)
       return false;
-    if (frame->length > m_maxFrame || m_offset < 0 ||
-	uint64_t(m_offset) > UINT64_MAX - frame->length) {
+    if (frame->length() > m_maxFrame || m_offset < 0 ||
+	uint64_t(m_offset) > UINT64_MAX - frame->length()) {
       fail("invalid frame length or file offset");
       return false;
     }
     Zi::Offset offset = m_offset;
-    if (m_data.pwrite(offset, frame->data(), frame->length) != Zi::OK) {
+    if (m_data.pwrite(offset, frame->data(), frame->length()) != Zi::OK) {
       fail("data write failed");
       return false;
     }
@@ -285,13 +319,13 @@ public:
       fail("index write failed");
       return false;
     }
-    m_offset += frame->length;
+    m_offset += frame->length();
     ++m_count;
     return true;
   }
 
   LoadResult::T load(
-      uint32_t date, uint64_t seqNo, ZmRef<ZiIOBuf> &frame,
+      uint32_t date, uint64_t seqNo, ZmRef<Frame> &frame,
       ZiFile &data, ZiFile &index, uint32_t &openDate) const {
     if (!m_prefix) return LoadResult::Missing;
     if (seqNo > uint64_t(INT64_MAX) / sizeof(uint64_t))
@@ -427,7 +461,7 @@ private:
 
   LoadResult::T loadFrame(
       ZiFile &data, Zi::Offset dataSize, uint64_t offset,
-      uint32_t date, uint64_t seqNo, ZmRef<ZiIOBuf> &frame) const {
+      uint32_t date, uint64_t seqNo, ZmRef<Frame> &frame) const {
     if (offset > uint64_t(dataSize) ||
 	uint64_t(dataSize) - offset < sizeof(Hdr))
       return LoadResult::Incomplete;
@@ -439,13 +473,11 @@ private:
       return LoadResult::Corrupt;
     if (total > uint64_t(dataSize) - offset)
       return LoadResult::Incomplete;
-    ZmRef<ZiIOBuf> loaded = frameAllocators().alert->allocBuf();
-    loaded->alloc(unsigned(total));
-    loaded->length = unsigned(total);
+    ZmRef<Frame> loaded = new Frame{unsigned(total)};
     if (data.pread(
 	  Zi::Offset(offset), loaded->data(), unsigned(total)) != int(total))
       return LoadResult::IOError;
-    auto root = msg(loaded->ptr<Hdr>());
+    auto root = msg(loaded->hdr());
     if (!root || msgBody(root).tag() != Body::Telemetry)
       return LoadResult::Corrupt;
     auto telemetry = msgBody(root).get<Body::Telemetry>();
@@ -484,10 +516,10 @@ private:
 	return true;
       }
       LoadResult::T frame(uint64_t seqNo, uint64_t offset, unsigned &length) {
-	ZmRef<ZiIOBuf> frame;
+	ZmRef<Frame> frame;
 	auto result = store->loadFrame(
 	  *dataFile, dataSize_, offset, date, seqNo, frame);
-	if (result == LoadResult::OK) length = frame->length;
+	if (result == LoadResult::OK) length = frame->length();
 	return result;
       }
       bool truncateData(Zi::Offset offset) {
@@ -739,40 +771,36 @@ void indexWarm(Index &index, Key &&key)
 namespace App_ {
 
 template <typename T>
-ZmRef<ZiIOBuf> telemetryFrame(
+ZmRef<Frame> telemetryFrame(
   ZuCSpan id, uint64_t seqNo, unsigned type, const T &data)
 {
-  Ztc::Builder fbb{
-    frameBuf(frameAllocators().msg->allocBuf())};
+  FrameBuilder frame;
+  auto &fbb = frame.builder();
   auto nested = fbb.startNested();
   auto id_ = fbb.string(id);
   auto value =
     Zfb::save<ZuFacet::FB, ZfFieldFilter::All>(fbb, data);
   auto telemetry =
     saveTelemetry(fbb, id_, seqNo, type, value);
-  fbb.finish(
-    saveMsg(fbb, nested, Body::Telemetry, telemetry));
-  return saveHdr(fbb);
+  return frame.finish(saveMsg(fbb, nested, Body::Telemetry, telemetry));
 }
 
-ZmRef<ZiIOBuf> shutdownFrame(ZuCSpan id)
+ZmRef<Frame> shutdownFrame(ZuCSpan id)
 {
-  Ztc::Builder fbb{frameBuf(frameAllocators().msg->allocBuf())};
+  FrameBuilder frame;
+  auto &fbb = frame.builder();
   auto nested = fbb.startNested();
   auto id_ = fbb.string(id);
   auto value = Zfb::save(fbb, Shutdown{});
   auto telemetry = saveTelemetry(fbb, id_, 0,
     TelemetryBody::Shutdown, value);
-  fbb.finish(saveMsg(fbb, nested, Body::Telemetry, telemetry));
-  return saveHdr(fbb);
+  return frame.finish(saveMsg(fbb, nested, Body::Telemetry, telemetry));
 }
 
-ZmRef<ZiIOBuf> alertFrame(uint64_t seqNo, const ZiIOBuf *canonical)
+ZmRef<Frame> alertFrame(uint64_t seqNo, const Frame *canonical)
 {
-  ZmRef<ZiIOBuf> frame = frameAllocators().msg->allocBuf();
-  frame->append(canonical->data(), canonical->length);
-  if (ZuUnlikely(frame->length != canonical->length)) return {};
-  auto root = msg_(frame->ptr<Hdr>());
+  auto frame = Frame::copy(canonical->data(), canonical->length());
+  auto root = msg_(frame->hdr());
   auto telemetry = msgBody(root).get<Body::Telemetry>();
   auto field = telemetry.field<ZfField(Telemetry, seqNo)>();
   if (ZuUnlikely(!field)) return {};
@@ -1241,8 +1269,8 @@ void App::alert_(ZmRef<App_::AlertEvent> event)
     }
     uint64_t alertSeqNo = m_state->alertSeqNo++;
 
-    Ztc::Builder fbb{
-      frameBuf(App_::frameAllocators().alert->allocBuf())};
+    App_::FrameBuilder frame;
+    auto &fbb = frame.builder();
     auto nested = fbb.startNested();
     auto id = fbb.string(m_cf.id);
     auto message = fbb.string(event->message());
@@ -1258,10 +1286,8 @@ void App::alert_(ZmRef<App_::AlertEvent> event)
     // Replay copies this span and updates seqNo in place, including from zero.
     auto telemetry = saveTelemetry<true>(
       fbb, id, 0, TelemetryBody::AlertTelemetry, value);
-    fbb.finish(
-      saveMsg(fbb, nested, Body::Telemetry, telemetry));
-    ZmRef<ZiIOBuf> canonical = saveHdr(fbb);
-    if (ZuUnlikely(!canonical || canonical->length > m_cf.maxFrame)) {
+    auto canonical = frame.finish(saveMsg(fbb, nested, Body::Telemetry, telemetry));
+    if (ZuUnlikely(!canonical || canonical->length() > m_cf.maxFrame)) {
       m_state->degraded = true;
       return;
     }
@@ -1532,17 +1558,12 @@ void App::req_0()
       }
 
       unsigned size = ringSize(ptr);
-      ZmRef<ZiIOBuf> buf = App_::frameAllocators().req->allocBuf();
-      if (size <= m_cf.maxFrame) {
-	buf->alloc(size);
-	memcpy(buf->data(), ptr, size);
-	buf->length = size;
-      } else
-	buf = {};
+      ZmRef<App_::Frame> buf;
+      if (size <= m_cf.maxFrame) buf = App_::Frame::copy(ptr, size);
       m_state->reqRing.shift2(size);
 
       ZmScheduler *scheduler = scheduler_();
-      if (!buf || !msg(buf->ptr<Hdr>())) {
+      if (!buf || !msg(buf->hdr())) {
 	scheduler->run([this]() {
 	  if (active_())
 	    sendError(ZuCmp<uint64_t>::null(), 1,
@@ -1550,10 +1571,8 @@ void App::req_0()
 	}, m_cf.workerThread);
 	continue;
       }
-      buf->owner = this;
-      scheduler->run([buf = ZuMv(buf)]() mutable {
-	auto app = static_cast<App *>(buf->owner);
-	if (app->active_()) app->request_(ZuMv(buf));
+      scheduler->run([this, buf = ZuMv(buf)]() mutable {
+	if (active_()) request_(ZuMv(buf));
       }, m_cf.workerThread);
     }
   } catch (...) {
@@ -1563,7 +1582,7 @@ void App::req_0()
   }
 }
 
-bool App::publishRaw(ZmRef<ZiIOBuf> buf, int delivery)
+bool App::publishRaw(ZmRef<App_::Frame> buf, int delivery)
 {
   if (!buf) return false;
   if (m_state->telRing.closed() &&
@@ -1571,9 +1590,9 @@ bool App::publishRaw(ZmRef<ZiIOBuf> buf, int delivery)
     return false;
   bool evicted = false;
   for (;;) {
-    if (void *ptr = m_state->telRing.push(buf->length)) {
-      memcpy(ptr, buf->data(), buf->length);
-      m_state->telRing.push2(ptr, buf->length);
+    if (void *ptr = m_state->telRing.push(buf->length())) {
+      memcpy(ptr, buf->data(), buf->length());
+      m_state->telRing.push2(ptr, buf->length());
       return true;
     }
     int status = m_state->telRing.writeStatus();
@@ -1594,7 +1613,7 @@ bool App::publishRaw(ZmRef<ZiIOBuf> buf, int delivery)
   }
 }
 
-bool App::publish_(ZmRef<ZiIOBuf> buf)
+bool App::publish_(ZmRef<App_::Frame> buf)
 {
   if (m_state->appPending && publishApp(0))
     m_state->appPending = false;
@@ -1621,9 +1640,9 @@ bool App::publishApp(uint64_t seqNo)
     App_::Delivery::Telemetry);
 }
 
-void App::request_(ZmRef<ZiIOBuf> buf)
+void App::request_(ZmRef<App_::Frame> buf)
 {
-  auto root = msg_(buf->ptr<Hdr>());
+  auto root = msg_(buf->hdr());
   if (ZuUnlikely(msgBody(root).tag() != Body::Request)) {
     sendError(ZuCmp<uint64_t>::null(), 1, "expected Request message");
     return;
@@ -1857,7 +1876,7 @@ void App::replay_1(uint64_t order)
       replay_2(sub);
       return;
     }
-    ZmRef<ZiIOBuf> frame;
+    ZmRef<App_::Frame> frame;
     auto result = m_state->store.load(
       sub->replayDate, sub->replaySeqNo, frame,
       sub->replayData, sub->replayIndex, sub->openDate);
@@ -2377,32 +2396,32 @@ void App::snapshot_2(App_::Pending_ *pending)
 void App::sendAck(
     uint64_t seqNo, AckStatus::T status, uint32_t interval)
 {
-  Ztc::Builder fbb{
-    frameBuf(App_::frameAllocators().msg->allocBuf())};
+  App_::FrameBuilder frame;
+  auto &fbb = frame.builder();
   auto nested = fbb.startNested();
   auto ack = Zfb::save(fbb, Ack{m_cf.id, seqNo, interval, uint8_t(status)});
-  fbb.finish(saveMsg(fbb, nested, Body::Ack, ack));
-  publishRaw(saveHdr(fbb), App_::Delivery::Control);
+  publishRaw(frame.finish(saveMsg(fbb, nested, Body::Ack, ack)),
+    App_::Delivery::Control);
 }
 
 void App::sendError(uint64_t seqNo, int32_t code, ZuCSpan message)
 {
-  Ztc::Builder fbb{
-    frameBuf(App_::frameAllocators().msg->allocBuf())};
+  App_::FrameBuilder frame;
+  auto &fbb = frame.builder();
   auto nested = fbb.startNested();
   auto error = Zfb::save(fbb, Error{ErrorMessage{message}, m_cf.id, seqNo, code});
-  fbb.finish(saveMsg(fbb, nested, Body::Error, error));
-  publishRaw(saveHdr(fbb), App_::Delivery::Control);
+  publishRaw(frame.finish(saveMsg(fbb, nested, Body::Error, error)),
+    App_::Delivery::Control);
 }
 
 void App::sendEOS(uint64_t seqNo)
 {
-  Ztc::Builder fbb{
-    frameBuf(App_::frameAllocators().msg->allocBuf())};
+  App_::FrameBuilder frame;
+  auto &fbb = frame.builder();
   auto nested = fbb.startNested();
   auto eos = Zfb::save(fbb, EOS{m_cf.id, seqNo});
-  fbb.finish(saveMsg(fbb, nested, Body::EOS, eos));
-  publishRaw(saveHdr(fbb), App_::Delivery::Control);
+  publishRaw(frame.finish(saveMsg(fbb, nested, Body::EOS, eos)),
+    App_::Delivery::Control);
 }
 
 } // Ztc

@@ -16,10 +16,9 @@ using namespace ZuTestUtil;
 ZuDerive(Output, (ZtArray<uint8_t, ZtArrayHeapID<"ZpbIOTest.Output">>));
 static auto testBufAllocator()
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 32, ZiIOBuf_Align,
-    ZuStringT<"ZpbIOTest.Pool">, 1024>();
-  return allocator;
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, 32, ZiIOBuf_Align,
+    ZuStringT<"ZpbIOTest.Pool">, 1024> storage;
+  return &storage;
 }
 
 struct Payload { ZuBSpan bytes; };

@@ -76,8 +76,8 @@ static void records()
   role.actions.length(128);
   role.actions.set(7);
 
-  ZiMultiplex mx;
-  auto bufAllocator = mx.allocator<>();
+  Zi::IOBufBuiltinAllocator<> storage;
+  auto *bufAllocator = &storage;
   Zfb::IOBuilder<Zfb::BufferAlign<Zum::Role>::N> fbb{bufAllocator->allocBuf()};
   fbb.finish(Zfb::save(fbb, role));
   auto buf = fbb.buf();
@@ -93,8 +93,8 @@ static void records()
 template <typename T>
 static T roundTrip(const T &value)
 {
-  ZiMultiplex mx;
-  auto bufAllocator = mx.allocator<>();
+  Zi::IOBufBuiltinAllocator<> storage;
+  auto *bufAllocator = &storage;
   Zfb::IOBuilder<Zfb::BufferAlign<T>::N> fbb{bufAllocator->allocBuf()};
   fbb.finish(Zfb::save(fbb, value));
   auto buf = fbb.buf();

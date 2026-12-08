@@ -141,18 +141,17 @@ struct TxBuf : public ZmHeap<TxBuf>, public ZiIOBuf {
 // buffer allocation
 
 template <typename T = void>
-auto localBufAllocator() {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, IOBuf,
+Zi::IOBufAllocator *registerAppBufAllocator(ZiMultiplex *mx) {
+  return mx->allocator<Zi::IOBufType::App, IOBuf,
     ZdbBuf_Size<T>{}, ZiIOBuf_Align, ZdbBuf_HeapID<T>, MaxBufSize>();
-  return allocator;
 }
 
 template <typename T>
 class RowBuilder : public Zfb::IOBuilder<Zfb::BufferAlign<T>::N> {
   using Base = Zfb::IOBuilder<Zfb::BufferAlign<T>::N>;
 public:
-  RowBuilder() : Base{Zdb_::localBufAllocator<T>()->allocBuf(), Base::Align, UINT32_MAX,
+  explicit RowBuilder(Zi::IOBufAllocator *allocator) :
+    Base{allocator->allocBuf(), Base::Align, UINT32_MAX,
     0, Zfb::Wire::MaxAlign} { }
 };
 
@@ -190,13 +189,16 @@ IOBufAllocFn tableBufAllocFn(ZiMultiplex *mx) {
   return fn;
 }
 
-template <typename T>
-IOBufAllocFn localBufAllocFn() {
-  return IOBufAllocFn{[]() {
-    auto buf = ZmRef<IOBuf>{Zdb_::localBufAllocator<T>()->allocBuf()};
+inline IOBufAllocFn appBufAllocFn(Zi::IOBufAllocator *allocator) {
+  if (!allocator) return {};
+  IOBufAllocFn fn{[allocator]() {
+    auto buf = ZmRef<IOBuf>{allocator->allocBuf()};
+    if (!buf) return buf;
     buf->skip = Zfb::Wire::MaxAlign;
     return buf;
   }};
+  fn.allocator(allocator);
+  return fn;
 }
 
 

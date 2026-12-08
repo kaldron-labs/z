@@ -1915,7 +1915,7 @@ struct FinalCmd : MessageRecord {
 // while render() runs; encoders see owned spans when the DATA prefix drains.
 class ZhttpAPI FinalFields {
 public:
-  bool render(unsigned, const CatalogView &, FieldProvider &);
+  bool render(unsigned, const CatalogView &, FieldProvider &, Zi::IOBufAllocator *);
   void fields(FieldOutput &) const;
 
 private:
@@ -1927,8 +1927,6 @@ private:
     bool never;
   };
   using Storage = ZtArray<Field, ZtArrayHeapID<"Zhttp.Final.Fields">>;
-  static ZmRef<ZiIOBuf> allocBytes_();
-
   static const WriterOps &writerOps_();
   ZuSpan<uint8_t> reserve_(unsigned);
   void commit_(unsigned);
@@ -1937,6 +1935,7 @@ private:
     PrintView, PrintView, bool);
 
   Storage m_fields;
+  Zi::IOBufAllocator *m_allocator = nullptr;
   ZmRef<ZiIOBuf> m_bytes;
   unsigned m_limit = 0;
   unsigned m_cost = 0;

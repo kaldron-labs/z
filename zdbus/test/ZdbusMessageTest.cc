@@ -10,6 +10,14 @@
 #include <zof/ZdbusConnection.hh>
 #include <zof/ZdbusMessage.hh>
 
+static Zi::IOBufAllocator *sampleMessageAllocator()
+{
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf,
+    ZiIOBuf_DefltSize, ZiIOBuf_Align, ZuStringT<"Zdbus.Message">,
+    Zdbus_::Wire::MaxMessageSize> allocator;
+  return &allocator;
+}
+
 using namespace ZuTestUtil;
 
 ZuDerive(Text, (ZtString<ZtStringHeapID<"ZdbusMessageTest.Text">>));
@@ -34,7 +42,7 @@ static void call()
   head.member = "Invoke";
   head.destination = "org.example.Service";
   Args args{{"test"}, 42};
-  auto made = Zdbus_::message(head, args);
+  auto made = Zdbus_::message(sampleMessageAllocator(), head, args);
   ZuCHECK(bool(made), "message build failed");
   if (!made) return;
   auto parsed = Zdbus_::frame(made.buf->cspan());
@@ -66,7 +74,7 @@ static void alternate()
   head.errorName = "org.example.Test.Error";
   head.member = "Call"; // valid on the wire, irrelevant to an error reply
   head.order = ZfDBUS::Order::Big;
-  auto made = Zdbus_::message(head, Empty{});
+  auto made = Zdbus_::message(sampleMessageAllocator(), head, Empty{});
   ZuCHECK(bool(made), "error build failed");
   if (!made) return;
   auto parsed = Zdbus_::frame(made.buf->cspan());
@@ -111,7 +119,7 @@ static void emptyString()
   head.path = "/org/example/Test";
   head.member = "Empty";
   Args args{{}, 0};
-  auto made = Zdbus_::message(head, args);
+  auto made = Zdbus_::message(sampleMessageAllocator(), head, args);
   ZuCHECK(bool(made), "empty-string message build failed");
   if (!made) return;
   auto parsed = Zdbus_::frame(made.buf->cspan());
@@ -135,21 +143,21 @@ static void invalid()
   head.serial = 1;
   head.path = "not/a/path";
   head.member = "Call";
-  ZuCheck(!Zdbus_::message(head, Empty{}));
+  ZuCheck(!Zdbus_::message(sampleMessageAllocator(), head, Empty{}));
   head.path = "/ok";
-  ZuCheck(!Zdbus_::message(head, Empty{}, 16));
+  ZuCheck(!Zdbus_::message(sampleMessageAllocator(), head, Empty{}, 16));
   head.member = "1Call";
-  ZuCheck(!Zdbus_::message(head, Empty{}));
+  ZuCheck(!Zdbus_::message(sampleMessageAllocator(), head, Empty{}));
   head.member = "Call";
   head.interface = "org..example";
-  ZuCheck(!Zdbus_::message(head, Empty{}));
+  ZuCheck(!Zdbus_::message(sampleMessageAllocator(), head, Empty{}));
   head.interface = "org.example.Test";
   head.destination = "1example.Service";
-  ZuCheck(!Zdbus_::message(head, Empty{}));
+  ZuCheck(!Zdbus_::message(sampleMessageAllocator(), head, Empty{}));
   head.destination = ":1.42";
-  ZuCheck(bool(Zdbus_::message(head, Empty{})));
+  ZuCheck(bool(Zdbus_::message(sampleMessageAllocator(), head, Empty{})));
   head.serial = 0;
-  ZuCheck(!Zdbus_::message(head, Empty{}));
+  ZuCheck(!Zdbus_::message(sampleMessageAllocator(), head, Empty{}));
 }
 
 namespace Zdbus_ {
@@ -165,7 +173,7 @@ static void frameRanges(bool shortTail)
   head.member = "Copy";
   head.destination = "org.example.Service";
   Args args{{"frame"}, 7};
-  auto made = message(head, args);
+  auto made = message(sampleMessageAllocator(), head, args);
   ZuCheckRT(bool(made), log_("frame build failed"));
   if (!made) return;
 
@@ -173,9 +181,9 @@ static void frameRanges(bool shortTail)
   unsigned tail = shortTail ? 8 : total;
   // The parser's input need not start at its backing's original address.
   unsigned start = sizeof(uint32_t) + 1;
-  ZiMultiplex mx;
-  auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize,
-    ZiIOBuf_Align, ZuStringT<"Zdbus.FrameTest">, Wire::MaxMessageSize>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize,
+    ZiIOBuf_Align, ZuStringT<"Zdbus.FrameTest">, Wire::MaxMessageSize> sampleStorage;
+  auto *allocator = &sampleStorage;
   ZmRef<ZiIOBuf> input = allocator->allocBuf();
   ZuCheckRT(input->ensure(start + total + tail), log_("input allocation failed"));
   if (input->size < start + total + tail) return;
@@ -267,18 +275,18 @@ static void frameAssembly()
   head.interface = "org.example.Test";
   head.member = "Copy";
   Args args{{"first"}, 7};
-  auto first = message(head, args);
+  auto first = message(sampleMessageAllocator(), head, args);
   Args large;
   large.count = 9;
   large.text.length(CxnDefault::RxBytes + Wire::MinHeaderSize);
   memset(large.text.data(), 'x', large.text.length());
-  auto second = message(head, large);
+  auto second = message(sampleMessageAllocator(), head, large);
   ZuCheckRT(bool(first) && bool(second));
   if (!first || !second) return;
 
-  ZiMultiplex mx;
-  auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize,
-    ZiIOBuf_Align, ZuStringT<"Zdbus.FrameTest">, Wire::MaxMessageSize>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize,
+    ZiIOBuf_Align, ZuStringT<"Zdbus.FrameTest">, Wire::MaxMessageSize> sampleStorage;
+  auto *allocator = &sampleStorage;
   ZmRef<ZiIOBuf> input = allocator->allocBuf();
   ZuCheckRT(input->append(first.buf->cspan()));
   ZuCheckRT(input->append(second.buf->data(), Wire::MinHeaderSize));

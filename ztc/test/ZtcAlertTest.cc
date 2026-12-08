@@ -529,10 +529,10 @@ void crossDateReplay()
   bool identityMutated = false;
   {
     ZiFile data{todayData, ZiFile::GC};
-    static ZiMultiplex mx;
-    static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf,
+    static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf,
       1024, ZiIOBuf_Align, ZuStringT<"Ztc.Alert.TestRx">,
-      Ztc::AppCf::DefltMaxFrame>();
+      Ztc::AppCf::DefltMaxFrame> storage;
+    auto *allocator = &storage;
     ZmRef<ZiIOBuf> frame = allocator->allocBuf();
     if (data && identitySize > 0 &&
 	identitySize <= Ztc::AppCf::DefltMaxFrame &&

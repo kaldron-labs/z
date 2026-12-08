@@ -53,8 +53,8 @@ void ordinaryLifetime()
   State state;
   ZmRef<Header> head;
   {
-    ZiMultiplex mx;
-    head = allocate(*mx.allocator<Zi::IOBufType::App, Header>(), state, true);
+    Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, Header> allocator;
+    head = allocate(allocator, state, true);
     ZuCheck(bool(head));
     if (!head) return;
   }

@@ -483,11 +483,9 @@ bool HQServerStream::pumpFile_()
     file.close();
     return this->link()->send(ZmRef<HQServerStream>{this}, ZuBSpan{}, true);
   }
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::TxTLS, ZiIOBuf,
-    ChunkSize, ZiIOBuf_DefltAlign, ZuStringT<"ZhttpQIR.HQFile">, ChunkSize>();
-  auto buf = allocator->allocBuf();
   unsigned count = remaining < ChunkSize ? unsigned(remaining) : unsigned(ChunkSize);
+  auto buf = this->link()->app()->streamTxAllocator()->allocBuf(nullptr, count);
+  if (!buf) return false;
   int n = file.read(buf->data(), count);
   if (n <= 0 || unsigned(n) > count) {
     finished = true;
@@ -727,7 +725,7 @@ struct H3ResponseParser :
 
   H3ResponseParser() : Base{H3RespBodyMax} { }
 
-  void bind(H3Client::Stream *stream_) { stream = stream_; }
+  void bind(H3Client::Stream *stream_);
   Zhttp::H3::QPackRxTable *qpackRx() const;
   bool qpackDecoderWrite(ZuBSpan span) const;
   uint64_t streamID() const;
@@ -838,6 +836,12 @@ struct H3Client::Link :
     return &h3Tx;
   }
 };
+
+void H3ResponseParser::bind(H3Client::Stream *stream_)
+{
+  stream = stream_;
+  bodyAllocator(stream->link()->app()->mx()->findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
+}
 
 Zhttp::H3::QPackRxTable *H3ResponseParser::qpackRx() const
 {
@@ -1328,6 +1332,7 @@ static int runH3Client(const Env &env, Requests requests)
   ZiLog::start();
 
   ZiMultiplex mx{mxParams_()};
+  if (!Zhttp::BodyRx::registerAllocator(&mx)) return Error;
 
   H3Client client{env, ZuMv(requests)};
   int rc = Error;

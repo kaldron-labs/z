@@ -59,7 +59,8 @@ public:
       return ZeEXCEPT(Error, "ZtlsVault", "session bus unavailable");
     m_program = cf.program;
     m_account = cf.account;
-    m_sched.start();
+    if (!ZdbusClient::registerAllocators(&m_sched) || !m_sched.start())
+      return ZeEXCEPT(Error, "ZtlsVault", "cannot start Secret Service workload");
     m_client.init(
       &m_sched, 1, 2, ZuMv(address), {},
       [this](ZuCSpan)
@@ -292,7 +293,7 @@ private:
     auto result = ZmBlock<Zdbus_::CallResult>{}([this, path, interface, member, &arg](auto done)
     {
       m_client.call(
-	[path, interface, member, &arg](uint32_t serial)
+	[path, interface, member, &arg](Zi::IOBufAllocator *allocator, uint32_t serial)
       {
 	Zdbus_::HeadSpec head;
 	head.type = Zdbus_::MessageType::MethodCall;
@@ -301,7 +302,7 @@ private:
 	head.interface = interface;
 	head.member = member;
 	head.destination = Destination;
-	return Zdbus_::message(head, arg);
+	return Zdbus_::message(allocator, head, arg);
       }, ZuMv(done), Zm::now(TimeoutSeconds));
     });
     if (auto error = replyError(result); !!error) return ZuMv(error);
@@ -312,7 +313,9 @@ private:
     return ZuFwd<Fn>(fn)(reply);
   }
 
-  ZmScheduler		m_sched{ZmSchedParams().id("ZtlsVaultKeyRing").nThreads(2)};
+  ZiMultiplex		m_sched{ZiMxParams{}.scheduler([](auto &p) {
+    p.id("ZtlsVaultKeyRing").nThreads(2);
+  }).rxThread(2).txThread(1)};
   ZdbusClient		m_client;
   ZmSemaphore		m_readySem;
   ZmAtomic<unsigned>	m_ready = 0;

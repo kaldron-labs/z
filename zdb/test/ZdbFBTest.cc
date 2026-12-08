@@ -128,8 +128,9 @@ static void poolAllocation()
 static void localAllocation()
 {
   ZuTestScope(localAllocation);
-  auto alloc = localBufAllocFn<Small>();
-  ZuCheck(alloc && !alloc.allocator());
+  ZiMultiplex mx;
+  auto alloc = appBufAllocFn(registerAppBufAllocator<Small>(&mx));
+  ZuCheck(alloc && alloc.allocator() && alloc.allocator()->mx == &mx);
   auto buf = alloc();
   ZuCheck(buf && buf->builtin() && buf->allocator()->type == Zi::IOBufType::App &&
     buf->size >= ZdbBuf_Size<Small>{} && buf->skip == Zfb::Wire::MaxAlign);

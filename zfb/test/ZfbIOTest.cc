@@ -12,9 +12,8 @@
 
 static auto localBufAllocator()
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<>();
-  return allocator;
+  static Zi::IOBufBuiltinAllocator<> storage;
+  return &storage;
 }
 
 using namespace ZuTestUtil;
@@ -132,8 +131,8 @@ static void abandonment()
 static void framingTailRoom()
 {
   ZuTestScope(framingTailRoom);
-  ZiMultiplex mx;
-  auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 208>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, 208> storage;
+  auto *allocator = &storage;
   ZmRef<ZiIOBuf> owner = allocator->allocBuf();
   Zfb::IOBuilder<Zfb::Wire::MaxAlign> builder{owner};
   ::save(builder, ZuBSpan{"tail room"});

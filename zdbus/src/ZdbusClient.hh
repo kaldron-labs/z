@@ -79,7 +79,8 @@ public:
   Client(const Client &) = delete;
   Client &operator =(const Client &) = delete;
 
-  void init(ZmScheduler *, unsigned rxSid, unsigned txSid,
+  static bool registerAllocators(ZiMultiplex *);
+  void init(ZiMultiplex *, unsigned rxSid, unsigned txSid,
     Address, ClientParams, ReadyFn, SignalFn, MethodFn, CxnFailFn);
   void start();
   void stop(CxnStopFn = {});
@@ -130,6 +131,7 @@ private:
 
 private:
   ZmScheduler		*m_sched = nullptr;
+  Zi::IOBufAllocator	*m_messageAllocator = nullptr;
   unsigned		m_rxSid = 0;
   unsigned		m_txSid = 0;
   ClientParams		m_params;

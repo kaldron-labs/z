@@ -184,6 +184,9 @@ struct ResParser : public Response, public Zhttp::Parser {
   auto impl() const { return static_cast<const Impl *>(this); }
 
   void init() { object = new Object(); }
+  void allocators(Zhttp::Channel *channel) {
+    if (channel) input.allocators(channel->appAllocator(), channel->nodeAllocator());
+  }
   void bodyMax(uint64_t max) { inputMax = max; }
 
   auto &bodyObject(Object *object) { return *object; }
@@ -405,6 +408,7 @@ struct MResParser : public Zhttp::Parser {
   using Union = GetUnion<AllResponses>;
   Union		u;
   Builder	*builder = nullptr;
+  Zhttp::Channel *allocatorChannel = nullptr;
   uint64_t	inputMax = 0;
   bool		headersValid = true;
   Zhttp::SSEDecoder sse;
@@ -440,7 +444,11 @@ struct MResParser : public Zhttp::Parser {
   template <typename B>
   static void sseDone(B *builder) { builder->sseCompleted(); }
 
-  void init(Builder &builder_) { builder = &builder_; }
+  void init(Builder &builder_, Zhttp::Channel *channel = nullptr) {
+    builder = &builder_;
+    allocatorChannel = channel;
+    sse.allocator(channel ? channel->appAllocator() : nullptr);
+  }
   void bodyMax(uint64_t max) { inputMax = max; }
 
   bool status(unsigned code) {
@@ -455,6 +463,7 @@ struct MResParser : public Zhttp::Parser {
         using Res = ZuType<J, AllResponses>;
 	auto response = new (u.template new_<J + 1, true>()) Res();
 	response->init();
+	response->allocators(allocatorChannel);
 	response->bodyMax(inputMax);
         return true;
       });
@@ -836,6 +845,7 @@ public:
       ClientConfig config, App *app, const Zhttp::TCPConfig &tcp = {},
       const Zhttp::H2Config &h2 = {}, const Zhttp::QUICConfig &quic = {}) {
     if (m_mx || !app || !hub.mx() || !valid(config.limits()) ||
+	!Input::registerAllocators(hub.mx()) ||
 	!HTTP::init(hub, poolCount, config, tcp, h2, quic)) return false;
     m_mx = hub.mx();
     m_owner = hub.rxThread() ? m_mx->sid(hub.rxThread()) : m_mx->rxThread();

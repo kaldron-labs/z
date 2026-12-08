@@ -144,9 +144,25 @@ public:
     WorkHub<App>{limits.work}, m_limits{limits.link} { }
 
   const LinkLimits &fixLinkLimits() const { return m_limits; }
+  Zi::IOBufAllocator *fixFrameAllocator() const { return m_frameAllocator; }
+  Zi::IOBufAllocator *fixBodyAllocator() const { return m_bodyAllocator; }
+  Zi::IOBufAllocator *fixTraceAllocator() const { return m_traceAllocator; }
+
+protected:
+  bool registerAllocators(ZiMultiplex *mx) {
+    if (!mx) return false;
+    m_frameAllocator = mx->allocator<Zi::IOBufType::App, ZiRxQueue::Node,
+      ZiIOBuf_DefltSize, ZiIOBuf_Align, ZuStringT<"Zfix.Frame.Rx">>();
+    m_bodyAllocator = TxBody::registerAllocator(mx);
+    m_traceAllocator = WireTrace::registerAllocator(mx);
+    return m_frameAllocator && m_bodyAllocator && m_traceAllocator;
+  }
 
 private:
   const LinkLimits	m_limits;
+  Zi::IOBufAllocator	*m_frameAllocator = nullptr;
+  Zi::IOBufAllocator	*m_bodyAllocator = nullptr;
+  Zi::IOBufAllocator	*m_traceAllocator = nullptr;
 };
 
 // Stored inside the selected engine's Rx group, never in an additional base
@@ -247,29 +263,16 @@ public:
     error = {}; return W::alloc_(impl(), input, bytes);
   }
 
-  static auto fixRxAllocator_() {
-    // FIX framing needs stable writable storage while gathering TCP fragments.
-    // A slice cannot borrow a source's embedded transport allocator.
-    static auto allocator = []<
-        Zi::IOBufType::T Type, typename Buf, unsigned Size, unsigned Align,
-        typename HeapID, unsigned VHMaxSize, auto Grow
-      >(Zi::IOBufBuiltinAllocator<Type, Buf, Size, Align, HeapID, VHMaxSize, Grow> *) {
-        static ZiMultiplex mx;
-        return mx.allocator<Type, Buf, Size, Align, HeapID, VHMaxSize, Grow>();
-      }(static_cast<typename Impl::RxBufAlloc *>(nullptr));
-    return allocator;
-  }
-
   ZmRef<ZiRxQueue::Node> fixAllocRx() {
     if constexpr (Net::Encrypted) return impl()->app()->rxAllocator()->allocBuf(impl());
-    else return fixRxAllocator_()->allocBuf(impl());
+    else return impl()->app()->fixFrameAllocator()->allocBuf(impl());
   }
 
   ZmRef<ZiRxQueue::Node> fixAllocSliceRx(
       ZiRxQueue::Node *source, uint8_t *data, unsigned length) {
     if constexpr (!Net::Encrypted)
       return new Zi::RxSlice<ZiRxQueue::Node>{
-	source, data, length, fixRxAllocator_()};
+	source, data, length, impl()->app()->fixFrameAllocator()};
     else return nullptr;
   }
 

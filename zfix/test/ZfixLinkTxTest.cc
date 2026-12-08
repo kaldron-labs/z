@@ -130,7 +130,7 @@ struct Engine : LinkTx<Engine> {
   uint64_t		historyTicket = 0;
 
   explicit Engine(ControlLimits limits = {}, SessionConfig c = config(), TxLimits tx = {}) :
-    LinkTx<Engine>{ZuMv(c), tx, limits} { }
+    LinkTx<Engine>{ZuMv(c), tx, limits} { bodyAllocator(ZfixTest::sampleBodyAllocator()); }
 
   bool enqueueTx(TxBody::Ref body) {
     auto charge = uint64_t(body->size) + sizeof(AppQueue::Node);
@@ -164,7 +164,7 @@ struct Engine : LinkTx<Engine> {
 
   bool queueOrder(uint64_t id) {
     Error e;
-    auto body = TxBody::encode<OrderMsg>(Order{"queued"}, id, e);
+    auto body = TxBody::encode<OrderMsg>(ZfixTest::sampleBodyAllocator(), Order{"queued"}, id, e);
     return !e && enqueue_(ZuMv(body));
   }
 
@@ -242,7 +242,8 @@ struct Engine : LinkTx<Engine> {
   unsigned send(SessionEvent e, unsigned action, ZuCSpan echo = {}) {
     LinkState source{config()};
     Error result;
-    auto body = controlBody(action, e, source, 1, echo, result, Limits::FrameBytes);
+    auto body = controlBody(ZfixTest::sampleBodyAllocator(), action, e, source, 1, echo, result,
+        Limits::FrameBytes);
     if (result) return TxSelect::Invalid;
     return apply_(e, ZuMv(body));
   }
@@ -262,7 +263,7 @@ struct Engine : LinkTx<Engine> {
 
   unsigned sendOrder(uint64_t id) {
     Error e;
-    auto body = TxBody::encode<OrderMsg>(Order{"order"}, id, e);
+    auto body = TxBody::encode<OrderMsg>(ZfixTest::sampleBodyAllocator(), Order{"order"}, id, e);
     return candidate_(ZuMv(body));
   }
 };
@@ -282,7 +283,8 @@ static void factory()
     LinkState s{config(mode)};
     Error e;
     SessionEvent event{.connection = 2, .epoch = 9, .probe = 41};
-    auto body = controlBody(SessionAction::SendLogon, event, s, 17, {}, e, 8192,
+    auto body = controlBody(ZfixTest::sampleBodyAllocator(), SessionAction::SendLogon, event, s,
+        17, {}, e, 8192,
       Limits{.frameBytes = 1024});
     ZuCheck(body && !e && body->msgType() == "A");
     Session::Logon logon;
@@ -290,30 +292,36 @@ static void factory()
     ZuCheck(logon.maxMessageSize == 8192);
     ZuCheck(logon.nextExpected == (mode == Transport::FIX44A ? 17 : 0));
     ZuCheck(logon.defaultAppVerID == (mode == Transport::FIXT11 ? "9" : ""));
-    auto refused = controlBody(SessionAction::SendLogon, event, s, 17, {}, e,
+    auto refused = controlBody(ZfixTest::sampleBodyAllocator(), SessionAction::SendLogon, event,
+        s, 17, {}, e,
       8192, Limits{.frameBytes = 1});
     ZuCheck(!refused && e.code == ErrorCode::Size);
     e = {};
-    auto probe = controlBody(SessionAction::SendProbe, event, s, 17, {}, e, Limits::FrameBytes);
+    auto probe = controlBody(ZfixTest::sampleBodyAllocator(), SessionAction::SendProbe, event, s,
+        17, {}, e, Limits::FrameBytes);
     Session::TestReq request;
     ZuCheck(probe && probe->id() == 41 && !loadArchive(request, probe->body()) &&
       request.testReqID == "Zfix/0/9/2/41");
     auto wide = event;
     wide.instance = uint128_t(-1) - 1;
     wide.epoch = wide.connection = wide.probe = UINT64_MAX - 1;
-    auto largest = controlBody(SessionAction::SendProbe, wide, s, 17, {}, e,
+    auto largest = controlBody(ZfixTest::sampleBodyAllocator(), SessionAction::SendProbe, wide,
+        s, 17, {}, e,
       Limits::FrameBytes);
     constexpr char Expected[] = "Zfix/340282366920938463463374607431768211454/"
       "18446744073709551614/18446744073709551614/18446744073709551614";
     ZuCheck(largest && !e && !loadArchive(request, largest->body()) &&
       request.testReqID == Expected);
     constexpr char Opaque[] = "0001 abc/xyz";
-    auto echo = controlBody(SessionAction::Echo, event, s, 17, Opaque, e, Limits::FrameBytes);
+    auto echo = controlBody(ZfixTest::sampleBodyAllocator(), SessionAction::Echo, event, s, 17,
+        Opaque, e, Limits::FrameBytes);
     Session::HeartBt hb;
     ZuCheck(echo && !loadArchive(hb, echo->body()) && hb.testReqID == Opaque);
-    auto empty = controlBody(SessionAction::Echo, event, s, 17, "", e, Limits::FrameBytes);
+    auto empty = controlBody(ZfixTest::sampleBodyAllocator(), SessionAction::Echo, event, s, 17,
+        "", e, Limits::FrameBytes);
     ZuCheck(empty && empty->body() == "112=\1");
-    ZuCheck(!controlBody(SessionAction::Echo, event, s, 17, {}, e,
+    ZuCheck(!controlBody(ZfixTest::sampleBodyAllocator(), SessionAction::Echo, event, s, 17, {},
+        e,
       Limits::FrameBytes) && e.tag == 112);
   }
 }
@@ -443,7 +451,8 @@ static void priorityPendingRecovery()
     for (bool lifecycle : {false, true}) {
       Engine tx{{}, config(mode)};
       Error error;
-      auto body = TxBody::encode<OrderMsg>(Order{"pending"}, 42, error);
+      auto body = TxBody::encode<OrderMsg>(ZfixTest::sampleBodyAllocator(), Order{"pending"}, 42,
+          error);
       ZuCheck(tx.restore_(1, 2, 1, 1));
       tx.delayHistory = true;
       tx.start();
@@ -495,7 +504,8 @@ static void bounds()
   ZuCheck(!tx.output.length() && tx.next_() == 1 && tx.controlBytes_() == 0);
   LinkState s{config()}; Error e;
   auto event = tx.event(State::Logon, SessionAction::SendHeartbeat);
-  auto body = controlBody(SessionAction::SendHeartbeat, event, s, 1, {}, e, Limits::FrameBytes);
+  auto body = controlBody(ZfixTest::sampleBodyAllocator(), SessionAction::SendHeartbeat, event,
+      s, 1, {}, e, Limits::FrameBytes);
   ZuCheck(tx.control_(1, 1, body) == TxSelect::Overload && tx.next_() == 1);
   ZuCheck(tx.control_(2, 1, body) == TxSelect::Invalid && tx.control_(1, 2,
     body) == TxSelect::Invalid);
@@ -512,13 +522,13 @@ static void controlMemory()
 {
   ZuTestScope(controlMemory);
   Session::Msg c; c.p<Session::HeartBt>(Session::HeartBt{});
-  Error error; auto body = TxBody::control(c, error);
+  Error error; auto body = TxBody::control(ZfixTest::sampleBodyAllocator(), c, error);
   ZuCheck(body && !error);
   auto length = uint64_t(body->size) + 1;
   ZtString text{length, length + 1};
   memset(text.data(), 'x', text.length());
   c.p<Session::TestReq>(Session::TestReq{.testReqID = text});
-  body = TxBody::control(c, error);
+  body = TxBody::control(ZfixTest::sampleBodyAllocator(), c, error);
   ZuCheck(body && !error && !body->builtin());
   // Exposed capacity omits the body object/builtin storage and jumbo heap
   // prefix/cache class. A limit sufficient for the old charge must refuse.
@@ -552,7 +562,8 @@ static void restoredRecovery()
   ZuCheck(tx.notices.length() == 2 && tx.notices[1].kind == TxNoticeKind::Recovery &&
     !tx.notices[1].done);
   Fmt::Error error;
-  auto body = TxBody::encode<OrderMsg>(Order{"history"}, 17, error);
+  auto body = TxBody::encode<OrderMsg>(ZfixTest::sampleBodyAllocator(), Order{"history"}, 17,
+      error);
   ZuCheck(tx.reloaded_(tx.historyTicket, TxHistory{body, tx.stamp, 1, 1}));
   tx.drain();
   ZuCheck(tx.output.length() == 2 && tx.output[1].context.replay &&
@@ -699,7 +710,7 @@ static void drainBoundary()
   tx.loadResult = TxLoad::Accepted;
   Session::Msg heartbeat; heartbeat.p<Session::HeartBt>(Session::HeartBt{});
   Error error;
-  auto body = TxBody::control(heartbeat, error);
+  auto body = TxBody::control(ZfixTest::sampleBodyAllocator(), heartbeat, error);
   ZuCheck(tx.control_(1, 1, body) == TxSelect::Accepted); tx.drain();
   ZuCheck(tx.output.length() == 3 && tx.complete(2) && tx.notices.length() == count + 1);
   ++e.drain; e.change = ++tx.change;
@@ -1058,7 +1069,8 @@ static void queueBounds()
   ZuCheck(!bounded.enqueue_({}));
   ZuCheck(bounded.stats_().enqueueRefused == 1);
   Error error; Session::Msg hb; hb.p<Session::HeartBt>(Session::HeartBt{});
-  ZuCheck(!bounded.enqueue_(TxBody::control(hb, error)) && !bounded.appBytes);
+  ZuCheck(!bounded.enqueue_(TxBody::control(ZfixTest::sampleBodyAllocator(), hb, error)) &&
+      !bounded.appBytes);
   TxLimits limits; limits.queuedOutputBytes = 1;
     limits.adminReserveBytes = Fmt::Limits::FrameBytes;
   Engine tx{{}, config(), limits}; tx.start();
@@ -1075,7 +1087,7 @@ static PeerReject rejectReport(uint64_t refSeqNo = 2)
   c.p<Session::Reject>(Session::Reject{.refSeqNo = refSeqNo, .refTagID = 11, .reason = 5,
     .text = "bad value"});
   Error error;
-  auto body = TxBody::control(c, error);
+  auto body = TxBody::control(ZfixTest::sampleBodyAllocator(), c, error);
   auto wire = txFrame(frameBuf(), *body, txConfig(config()),
     TxContext{.seqNo = 9, .sendingTime =
       ZuDateTime{ZuDateTimeScan::FIX{}, "20261027-12:00:00"}}, error);

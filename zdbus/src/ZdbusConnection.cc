@@ -24,13 +24,15 @@ namespace Zdbus_ {
 
 ZtEnumImplNS(CxnState);
 
-static auto frameAllocator()
+Zi::IOBufAllocator *Connection::registerAllocator(ZiMultiplex *mx)
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<
+  using Alloc = Zi::IOBufBuiltinAllocator<
+    Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize, ZiIOBuf_Align,
+    ZuStringT<"Zdbus.Frame">, Wire::MaxMessageSize>;
+  if (auto allocator = mx->findAllocator<Alloc>()) return allocator;
+  return mx->allocator<
     Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize, ZiIOBuf_Align,
     ZuStringT<"Zdbus.Frame">, Wire::MaxMessageSize>();
-  return allocator;
 }
 
 struct StopDispatch : ZmHeap<StopDispatch>, ZuObject {
@@ -86,11 +88,14 @@ Connection::~Connection()
 }
 
 void Connection::init(
-  ZmScheduler *sched, unsigned rxSid, unsigned txSid,
+  ZiMultiplex *sched, unsigned rxSid, unsigned txSid,
   Address addr, CxnParams params, CxnReadyFn readyFn,
   CxnFrameFn frameFn, CxnFailFn failFn)
 {
   ZmAssert_(!m_sched && sched && addr && rxSid && txSid);
+  m_frameAllocator = registerAllocator(sched);
+  if (!m_frameAllocator)
+    throw ZeEXCEPT(Error, "Zdbus", "cannot register connection allocator");
   m_sched = sched;
   m_startRequested.store_(0);
   m_txStopping = m_txStopped = m_txActive = false;
@@ -119,6 +124,7 @@ void Connection::final()
     !m_stopWaits.count_());
   m_loop.final();
   m_sched = nullptr;
+  m_frameAllocator = nullptr;
   m_readyFn = {};
   m_frameFn = {};
   m_failFn = {};
@@ -249,7 +255,7 @@ void Connection::connected_()
 {
   ZiAssert(m_loop.invoked(), "Zdbus", (), "connected off Rx", return);
   m_state = CxnState::Authenticating;
-  ZmRef<ZiIOBuf> buf = frameAllocator()->allocBuf();
+  auto buf = m_frameAllocator->allocBuf();
   m_auth.start(*buf, unsigned(geteuid()));
   m_output.pushNode(new Out{ZuMv(buf), {}, 0});
 }
@@ -312,7 +318,7 @@ bool Connection::auth_()
     return true;
   }
   m_state = CxnState::Hello;
-  ZmRef<ZiIOBuf> begin = frameAllocator()->allocBuf();
+  auto begin = m_frameAllocator->allocBuf();
   *begin << Auth::begin();
   m_output.pushNode(new Out{ZuMv(begin), {}, 0});
   rxWrite();
@@ -335,7 +341,7 @@ bool detachInput(ZmRef<ZiIOBuf> &input, unsigned size)
   ZmAssert_(input && size >= input->length);
   // A delivered frame still borrows this backing. Construct only the
   // unfinished tail in its final storage before receiving further bytes.
-  ZmRef<ZiIOBuf> next = frameAllocator()->allocBuf();
+  auto next = input->allocator()->allocBuf();
   if (!next->ensure(size)) return false;
   unsigned n = input->length;
   if (n) memcpy(next->data(), input->data(), n);
@@ -382,10 +388,10 @@ void Connection::rxRead()
   unsigned budget = m_params.rxBytes;
   unsigned msgs = 0;
   while (budget && msgs < m_params.msgs) {
-    if (!m_input) m_input = frameAllocator()->allocBuf();
+    if (!m_input) m_input = m_frameAllocator->allocBuf();
     if (!consume_(msgs)) return;
     if (msgs == m_params.msgs) break;
-    if (!m_input) m_input = frameAllocator()->allocBuf();
+    if (!m_input) m_input = m_frameAllocator->allocBuf();
     unsigned n = m_input->length;
     unsigned want, reserve;
     if (m_state == CxnState::Authenticating) {

@@ -12,6 +12,18 @@
 #include <zof/ZjrpcStdio.hh>
 #include <zof/ZjrpcWS.hh>
 
+static Zi::IOBufAllocator *sampleAppAllocator()
+{
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App> allocator;
+  return &allocator;
+}
+static Zi::IOBufAllocator *sampleNodeAllocator()
+{
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiRxQueue::Node> allocator;
+  return &allocator;
+}
+
+
 using namespace ZuTestUtil;
 
 struct ErrorMessage {
@@ -47,10 +59,10 @@ struct BodyOut {
 
 struct Rx : public ZiRxStream<ZiRxQueue> {
   template <typename Span> Rx(Span bytes) {
-    static ZiMultiplex mx;
-    static auto allocator = mx.allocator<
+    static Zi::IOBufBuiltinAllocator<
       Zi::IOBufType::App, ZiRxQueue::Node, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign,
-      ZuStringT<"Zjrpc.Test.Rx">, ZiIOBuf_DefltVHMaxSize>();
+      ZuStringT<"Zjrpc.Test.Rx">, ZiIOBuf_DefltVHMaxSize> storage;
+    auto *allocator = &storage;
     ZmRef<ZiRxQueue::Node> buf = allocator->allocBuf();
     buf->append(bytes);
     push(ZuMv(buf));
@@ -79,6 +91,7 @@ static void sseTest()
 {
   ZuTestScope(sse);
   Zhttp::SSEDecoder decoder{128, 128};
+  decoder.allocator(sampleAppAllocator());
   unsigned events = 0;
   ZtString<> data, id;
   int64_t retry = -1;
@@ -100,6 +113,7 @@ static void sseTest()
   ZuCheck(events == 3);
 
   Zhttp::SSEDecoder bounded{8, 128};
+  bounded.allocator(sampleAppAllocator());
   ZuCheck(bounded.feed("data: {}\n\n", event));
   ZuCheck(events == 4);
   ZuCheck(!bounded.feed("data: {}x\n\n", event));
@@ -117,6 +131,7 @@ static void sseTest()
   ZuCheck(Zhttp::saveSSE(out, "9", 1000, "first\nsecond"));
   ZuCheck(out == "id: 9\nretry: 1000\ndata: first\ndata: second\n\n");
   Zhttp::SSEDecoder round{128, 128};
+  round.allocator(sampleAppAllocator());
   ZtString<> roundData;
   ZuCheck(round.feed(out, [&roundData](const Zhttp::SSEEvent &event) {
     roundData = event.data();
@@ -138,6 +153,7 @@ static void sseLifetimeTest()
 {
   ZuTestScope(sseLifetime);
   Zhttp::SSEDecoder decoder{128, 128};
+  decoder.allocator(sampleAppAllocator());
   ZmRef<ZiIOBuf> first, next;
   auto event = [&first, &next](Zhttp::SSEEvent event) {
     if (!first) first = ZuMv(event.body);
@@ -157,7 +173,7 @@ static void sseLifetimeTest()
 static void stdioTest()
 {
   ZuTestScope(stdio);
-  Zjrpc::StdioFramer framer{64};
+  Zjrpc::StdioFramer framer{sampleAppAllocator(), 64};
   unsigned frames = 0;
   ZtString<> last;
   auto frame = [&frames, &last](ZmRef<ZiIOBuf> buf) {
@@ -170,16 +186,16 @@ static void stdioTest()
   ZuCheck(last == "{}");
   ZuCheck(framer.eof());
 
-  Zjrpc::StdioFramer bounded{4};
+  Zjrpc::StdioFramer bounded{sampleAppAllocator(), 4};
   ZuCheck(!bounded.feed("12345", frame));
   ZuCheck(bounded.state() == Zjrpc::StdioFramer::Closed);
 
-  auto out = Zjrpc::stdioFrame(ZuCSpan{"{}"});
+  auto out = Zjrpc::stdioFrame(sampleAppAllocator(), ZuCSpan{"{}"});
   ZuCheck(out->length == 3);
   ZuCheck(ZuCSpan{*out} == "{}\n");
 
   auto boundedOut = Zjrpc::stdioFrame(
-    ErrorMessage{}, 16);
+    sampleAppAllocator(), ErrorMessage{}, 16);
   ZuCheck(!boundedOut);
 
   Zjrpc::BufOutput failedOut{*out, 64};
@@ -207,7 +223,7 @@ struct FinalOut {
   unsigned headRoom() const { return 19; }
   unsigned tailRoom() const { return 23; }
   ZmRef<ZiIOBuf> allocBuf(unsigned head) {
-    allocated = Zjrpc::batchBufAllocator()->allocBuf();
+    allocated = sampleAppAllocator()->allocBuf();
     allocated->skip += head;
     ++allocs;
     return allocated;
@@ -257,9 +273,9 @@ static void finalSSETest()
 static void retainedInputTest()
 {
   ZuTestScope(retainedInput);
-  ZiMultiplex mx;
-  auto allocator = mx.allocator<Zi::IOBufType::Rx, ZiRxQueue::Node,
-    ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, ZuStringT<"Zjrpc.Wire.Rx">>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::Rx, ZiRxQueue::Node,
+    ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, ZuStringT<"Zjrpc.Wire.Rx">> storage;
+  auto *allocator = &storage;
   ZmRef<ZiRxQueue::Node> source = allocator->allocBuf();
   *source << "padprefix{\"x\":1}tail";
   source->advance(9);
@@ -269,6 +285,7 @@ static void retainedInputTest()
   ZiRxStream<ZiRxQueue> rx;
   rx.push(ZuMv(source));
   Zjrpc::Input input;
+  input.allocators(sampleAppAllocator(), sampleNodeAllocator());
   ZuCheck(input.begin(7, 64) && input.body(rx) && !rx);
   auto body = input.take();
   ZuCheck(body.ptr() == owner && body->data() == ptr && body->allocator() == allocator);
@@ -295,6 +312,9 @@ static void retainedInputTest()
 static void httpInputTest()
 {
   ZuTestScope(httpInput);
+  const Zhttp::ChannelOps ops{};
+  Zhttp::Channel channel{ops};
+  channel.appAllocators(sampleAppAllocator(), sampleNodeAllocator());
   ReqParser parser;
   Zhttp::Target target;
   char path[] = "/rpc";
@@ -305,7 +325,7 @@ static void httpInputTest()
   parser.header<PeerHeader>(Zhttp::FieldSection::Final,
     ZuSpan<char>{peer, sizeof(peer) - 1});
   parser.bound.maxJSONBytes = 7;
-  ZuCheck(parser.bodyInfo(Zhttp::BodyType::Fixed, 7));
+  ZuCheck(parser.bodyInfo(&channel, Zhttp::BodyType::Fixed, 7));
   char first[] = "{\"x\":";
   char last[] = "1}";
   Rx rx1{ZuSpan<char>{first, sizeof(first) - 1}};
@@ -317,11 +337,11 @@ static void httpInputTest()
   auto header = parser.headers.get<PeerHeader>();
   ZuCheck(header.count == 1 && header.value == "peer-7");
   parser.reset();
-  ZuCheck(!parser.bodyInfo(Zhttp::BodyType::Fixed, 8));
+  ZuCheck(!parser.bodyInfo(&channel, Zhttp::BodyType::Fixed, 8));
   parser.complete(static_cast<void *>(nullptr), false);
   ZuCheck(parser.corrupt == 1);
   parser.reset();
-  ZuCheck(parser.bodyInfo(Zhttp::BodyType::Streamed, 0));
+  ZuCheck(parser.bodyInfo(&channel, Zhttp::BodyType::Streamed, 0));
   Rx over1{ZuSpan<char>{first, sizeof(first) - 1}};
   Rx over2{ZuSpan<char>{first, sizeof(first) - 1}};
   ZuCheck(parser.body(over1));
@@ -381,6 +401,7 @@ static void sseOutputTest()
   });
   ZuCheck(messages == 2);
   Zhttp::SSEDecoder decoder{1024, 1024};
+  decoder.allocator(sampleAppAllocator());
   unsigned events = 0;
   ZuCheck(decoder.feed(out.data, [&events](const auto &) { ++events; }));
   ZuCheck(events == 2);
@@ -410,6 +431,7 @@ struct WSFixture : public Zjrpc::WSIO<WSFixture> {
   ZmRef<ZiIOBuf> received;
   unsigned pongs = 0;
   const Zjrpc::Limits &limits() const { return bound; }
+  Zi::IOBufAllocator *frameAllocator() const { return sampleNodeAllocator(); }
   bool wsAccept() const { return true; }
   WSFixture *impl() { return this; }
   template <typename L> void txRun(L &&l) { l(); }

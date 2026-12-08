@@ -406,14 +406,6 @@ private:
   bool m_valid = true;
 };
 
-inline ZmRef<ZiIOBuf> allocPayloadTx()
-{
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::TxTLS, ZiRxQueue::Node,
-    ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, ZuStringT<"Zhttp.H2.Tx">>();
-  return allocator->allocBuf();
-}
-
 template <typename Native, bool AppThread = true>
 class HeaderBlock {
   using DataFrames =
@@ -523,10 +515,14 @@ public:
     };
     auto emit = [this, &remaining, &first, &payload](
 	uint64_t offset, unsigned length) {
+      if (failed()) return;
       do {
 	unsigned chunk = length < m_frameSize ? length : m_frameSize;
-	ZmRef<ZiIOBuf> part = allocPayloadTx();
-	part->append(payload->data() + unsigned(offset), chunk);
+	auto part = allocBuf(0);
+	if (!part || !part->append(payload->data() + unsigned(offset), chunk)) {
+	  fail_();
+	  return;
+	}
 	m_frames.push(TxFrame{FrameHeader{
 	  .length = chunk,
 	  .streamID = m_streamID,
@@ -553,6 +549,7 @@ public:
       first = false;
     } else m_section->eachRange(FrameHeaderSize, emit);
     if (first) emit(FrameHeaderSize, 0);
+    if (failed()) return false;
     m_open = false;
     m_block = nullptr;
     m_section = nullptr;
@@ -2341,14 +2338,18 @@ private:
 	    source = ZuMv(head->buf);
 	    source->advance(FrameHeaderSize);
 	  }
-	  ZmRef<ZiIOBuf> copy = allocPayloadTx();
+	  auto copy = tx.allocBuf(0);
+	  if (!copy) { frameTxFailed(); return; }
 	  ZmRef<ZiIOBuf> first, rest;
 	  if (prefix <= length - prefix) {
-	    copy->append(source->data(), prefix);
+	    if (!copy->append(source->data(), prefix)) { frameTxFailed(); return; }
 	    source->advance(prefix);
 	    first = ZuMv(copy); rest = ZuMv(source);
 	  } else {
-	    copy->append(source->data() + prefix, length - prefix);
+	    if (!copy->append(source->data() + prefix, length - prefix)) {
+	      frameTxFailed();
+	      return;
+	    }
 	    source->length = prefix;
 	    first = ZuMv(source); rest = ZuMv(copy);
 	  }

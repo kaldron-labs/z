@@ -23,31 +23,6 @@
 
 namespace Zjrpc {
 
-inline auto batchBufAllocator()
-{
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<
-    Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign,
-    ZuStringT<"Zjrpc.Batch">, ZiIOBuf_DefltVHMaxSize>();
-  return allocator;
-}
-
-inline Zi::IOBufAllocator *inputBufAllocator()
-{
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App,
-    ZiIOBuf, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, ZuStringT<"Zjrpc.Input">>();
-  return allocator;
-}
-
-inline Zi::IOBufAllocator *inputNodeAllocator()
-{
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App,
-    ZiRxQueue::Node, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, ZuStringT<"Zjrpc.Input">>();
-  return allocator;
-}
-
 template <typename Out>
 class Output {
 public:
@@ -142,6 +117,11 @@ private:
 // Bounded assembly of one transport message, independent of RPC routing/policy.
 class Input {
 public:
+  void allocators(Zi::IOBufAllocator *bytes, Zi::IOBufAllocator *nodes) {
+    m_bytes = bytes;
+    m_nodes = nodes;
+  }
+
   bool begin(uint64_t length, unsigned max) {
     m_body = nullptr;
     m_max = max;
@@ -151,13 +131,15 @@ public:
   }
   bool feed(ZuSpan<uint8_t> span) {
     if (!m_active) return false;
-    if (!m_body) m_body = inputBufAllocator()->allocBuf();
+    if (!m_bytes) { reset(); return false; }
+    if (!m_body) m_body = m_bytes->allocBuf();
+    if (!m_body) { reset(); return false; }
     auto source = m_body->allocator();
     ZmRef<ZiIOBuf> held;
     if (m_body->refCount() > 1 || !source || source->type != Zi::IOBufType::App) {
       held = ZuMv(m_body);
-      m_body = inputBufAllocator()->allocBuf();
-      if (!m_body->append(held->cspan())) { reset(); return false; }
+      m_body = m_bytes->allocBuf();
+      if (!m_body || !m_body->append(held->cspan())) { reset(); return false; }
     }
     if (m_hint && !m_body->ensure(m_hint)) { reset(); return false; }
     unsigned length = m_body->length;
@@ -183,8 +165,9 @@ public:
       ZmRef<ZiIOBuf> buf;
       auto n = rx.extract(
         [](ZuSpan<uint8_t> span) -> int64_t { return span.length(); },
-        []() -> ZmRef<ZiRxQueue::Node> {
-	  return inputNodeAllocator()->allocBuf();
+        [this]() -> ZmRef<ZiRxQueue::Node> {
+	  if (!m_nodes) return {};
+	  return m_nodes->allocBuf();
         }, buf);
       if (n <= 0 || !feed(ZuMv(buf))) { reset(); return false; }
     }
@@ -195,6 +178,8 @@ public:
   void reset() { m_body = nullptr; m_active = false; }
 
 private:
+  Zi::IOBufAllocator *m_bytes = nullptr;
+  Zi::IOBufAllocator *m_nodes = nullptr;
   ZmRef<ZiIOBuf> m_body;
   unsigned m_max = 0;
   unsigned m_hint = 0;

@@ -26,10 +26,9 @@ namespace ZiRxStreamTest_ {
 ZmListDerive(RxQueue, ZiIOBuf, ZmListNode<ZiIOBuf, ZmListHeapID<"">>);
 ZmRef<RxQueue::Node> allocBuf()
 {
-  static ZiMultiplex mx;
-  static auto allocator =
-    mx.allocator<Zi::IOBufType::App, RxQueue::Node, 64,
-      ZiIOBuf_DefltAlign, ZiIOBuf_HeapID, 256>();
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, RxQueue::Node, 64,
+      ZiIOBuf_DefltAlign, ZiIOBuf_HeapID, 256> storage;
+  auto *allocator = &storage;
   return ZmRef<RxQueue::Node>{allocator->allocBuf().ptr<RxQueue::Node>()};
 }
 

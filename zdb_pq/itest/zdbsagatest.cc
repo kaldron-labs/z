@@ -591,13 +591,15 @@ static void batches(
 }
 
 static Zdb_::OpenResult open(
-    Zdb_::Store *store, bool internal, Zdb_::IDString id, Zdb_::Schema schema)
+    Zi::IOBufAllocator *allocator, Zdb_::Store *store, bool internal, Zdb_::IDString id,
+        Zdb_::Schema schema)
 {
   using namespace Zdb_;
   using zdbtest::Order;
-  return ZmBlock<OpenResult>{}([store, internal, id = ZuMv(id), schema](auto wake) mutable {
+  return ZmBlock<OpenResult>{}([store, allocator, internal, id = ZuMv(id),
+    schema](auto wake) mutable {
     store->open(internal, ZuMv(id), ZfVFields<Order>(), ZfVKeyFields<Order>(),
-      schema, localBufAllocFn<Order>(),
+      schema, appBufAllocFn(allocator),
       [wake = ZuMv(wake)](OpenResult result) mutable {
 	if (result.is<ZeException>())
 	  ZiLogEvent(ZuMv(result).p<ZeException>());
@@ -613,14 +615,15 @@ static void close(Zdb_::StoreTbl *table)
   });
 }
 
-static bool write(Zdb_::OpenData &state, ZuCSpan id, int vn, int qty)
+static bool write(Zi::IOBufAllocator *allocator, Zdb_::OpenData &state, ZuCSpan id, int vn,
+    int qty)
 {
   using namespace Zdb_;
   using zdbtest::Order;
   UN un = state.un[0] == nullUN() ? 0 : state.un[0] + 1;
   SN sn = state.sn + 1;
   Order row{"NS", 1, "NS", "probe", 0, zdbtest::Side::Buy, {100}, {qty}};
-  Builder fbb{localBufAllocator<Order>()->allocBuf()};
+  Builder fbb{allocator->allocBuf()};
   auto nested = fbb.startNested();
   auto data = fbb.endNested(nested, Zfb::save(fbb, row));
   fbb.finish(saveMsg(fbb, saveRecord(fbb, id, un, sn, vn, 0, data),
@@ -635,12 +638,12 @@ static bool write(Zdb_::OpenData &state, ZuCSpan id, int vn, int qty)
   return ok;
 }
 
-static int read(Zdb_::StoreTbl *table)
+static int read(Zi::IOBufAllocator *allocator, Zdb_::StoreTbl *table)
 {
   using namespace Zdb_;
   using zdbtest::Order;
   Table<Order>::Key<0> key{"NS", 1};
-  Builder fbb{localBufAllocator<Order>()->allocBuf()};
+  Builder fbb{allocator->allocBuf()};
   fbb.finish(Zfb::save(fbb, key));
   return ZmBlock<int>{}([table, buf = fbb.buf()](auto wake) mutable {
     table->find(0, ZuMv(buf), [wake = ZuMv(wake)](RowResult result) mutable {
@@ -686,8 +689,10 @@ static void namespaces(bool maxID)
   SchemaBuf internalSchema = SchemaBuf(Zfb::SchemaOut::Schema<zdbtest::Order>::Size);
   Zfb::saveSchema<zdbtest::Order>(appSchema);
   Zfb::saveSchema<zdbtest::Order>(internalSchema);
-  auto app = open(db->store(), false, id, Schema::from<zdbtest::Order>(appSchema));
-  auto internal = open(db->store(), true, id, Schema::from<zdbtest::Order>(internalSchema));
+  auto app = open(orders->appAllocator(), db->store(), false, id,
+      Schema::from<zdbtest::Order>(appSchema));
+  auto internal = open(orders->appAllocator(), db->store(), true, id,
+      Schema::from<zdbtest::Order>(internalSchema));
   bool opened = app.is<OpenData>() && internal.is<OpenData>();
   ZuCheckRT(opened);
   if (opened) {
@@ -695,19 +700,24 @@ static void namespaces(bool maxID)
     auto &b = internal.p<OpenData>();
     ZuCheckRT(a.storeTbl != b.storeTbl);
     // Clean only this fixture's key if an earlier failed run left it behind.
-    if (a.count) ZuCheckRT(write(a, id, -1, 0));
-    if (b.count) ZuCheckRT(write(b, id, -1, 0));
-    ZuCheckRT(write(a, id, 0, 11));
-    ZuCheckRT(write(b, id, 0, 22));
-    ZuCheckRT(read(a.storeTbl) == 11 && read(b.storeTbl) == 22);
-    ZuCheckRT(write(a, id, 1, 12));
-    ZuCheckRT(write(b, id, 1, 23));
-    ZuCheckRT(write(a, id, 2, 13)); // deliberately different UN/SN histories
-    ZuCheckRT(read(a.storeTbl) == 13 && read(b.storeTbl) == 23);
+    if (a.count) ZuCheckRT(write(orders->appAllocator(), a, id, -1, 0));
+    if (b.count) ZuCheckRT(write(orders->appAllocator(), b, id, -1, 0));
+    ZuCheckRT(write(orders->appAllocator(), a, id, 0, 11));
+    ZuCheckRT(write(orders->appAllocator(), b, id, 0, 22));
+    ZuCheckRT(read(orders->appAllocator(), a.storeTbl) == 11 && read(orders->appAllocator(),
+        b.storeTbl) == 22);
+    ZuCheckRT(write(orders->appAllocator(), a, id, 1, 12));
+    ZuCheckRT(write(orders->appAllocator(), b, id, 1, 23));
+    ZuCheckRT(write(orders->appAllocator(), a, id, 2, 13));
+        // deliberately different UN/SN histories
+    ZuCheckRT(read(orders->appAllocator(), a.storeTbl) == 13 && read(orders->appAllocator(),
+        b.storeTbl) == 23);
     close(a.storeTbl);
     close(b.storeTbl);
-    auto app2 = open(db->store(), false, id, Schema::from<zdbtest::Order>(appSchema));
-    auto internal2 = open(db->store(), true, id, Schema::from<zdbtest::Order>(internalSchema));
+    auto app2 = open(orders->appAllocator(), db->store(), false, id,
+        Schema::from<zdbtest::Order>(appSchema));
+    auto internal2 = open(orders->appAllocator(), db->store(), true, id,
+        Schema::from<zdbtest::Order>(internalSchema));
     bool reopened = app2.is<OpenData>() && internal2.is<OpenData>();
     ZuCheckRT(reopened);
     if (reopened) {
@@ -715,10 +725,12 @@ static void namespaces(bool maxID)
       auto &b2 = internal2.p<OpenData>();
       ZuCheckRT(a2.count == 1 && a2.un[0] == a.un[0] && a2.sn == a.sn);
       ZuCheckRT(b2.count == 1 && b2.un[0] == b.un[0] && b2.sn == b.sn);
-      ZuCheckRT(read(a2.storeTbl) == 13 && read(b2.storeTbl) == 23);
-      ZuCheckRT(write(a2, id, -3, 0));
-      ZuCheckRT(write(b2, id, -2, 0));
-      ZuCheckRT(read(a2.storeTbl) == -1 && read(b2.storeTbl) == -1);
+      ZuCheckRT(read(orders->appAllocator(), a2.storeTbl) == 13 && read(orders->appAllocator(),
+          b2.storeTbl) == 23);
+      ZuCheckRT(write(orders->appAllocator(), a2, id, -3, 0));
+      ZuCheckRT(write(orders->appAllocator(), b2, id, -2, 0));
+      ZuCheckRT(read(orders->appAllocator(), a2.storeTbl) == -1 && read(orders->appAllocator(),
+          b2.storeTbl) == -1);
       close(a2.storeTbl);
       close(b2.storeTbl);
       // Reconnect with retained handles, then repeat with an entirely new store.
@@ -738,8 +750,9 @@ static void namespaces(bool maxID)
 	bool started = db->start();
 	ZuCheckRT(started);
 	if (!started) break;
-	auto app3 = open(db->store(), false, id, Schema::from<zdbtest::Order>(appSchema));
-	auto internal3 = open(db->store(), true, id,
+	auto app3 = open(orders->appAllocator(), db->store(), false, id,
+	    Schema::from<zdbtest::Order>(appSchema));
+	auto internal3 = open(orders->appAllocator(), db->store(), true, id,
 	  Schema::from<zdbtest::Order>(internalSchema));
 	bool deleted = app3.is<OpenData>() && internal3.is<OpenData>();
 	ZuCheckRT(deleted);

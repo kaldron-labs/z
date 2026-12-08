@@ -19,6 +19,7 @@ const control = 'skills/audit/references/control-flow.md';
 const memory = 'skills/audit/references/memory.md';
 const children = node => node?.inner ?? [];
 const type = node => node?.type?.desugaredQualType ?? node?.type?.qualType ?? '';
+const multiplexerType = /^(?:(?:const|volatile|class|struct)\s+)*(?:::)?ZiMultiplex(?:\s*\[\d*\])*$/;
 // Clang can spell a deduced array reference as T &[N].
 const reference = value => /\(&&?\)|&\s*(?:\[[^\]]*\]\s*)*$/.test(value);
 const span = value =>
@@ -187,6 +188,8 @@ function indexAst(context, ast, file) {
     const isFunction = functions.test(node.kind) || node.kind === 'LambdaExpr';
     const next = {
       parent: node,
+      scope: (node.kind === 'NamespaceDecl' || records.test(node.kind)) &&
+        node.name && !node.isImplicit ? (env.scope ?? '') + node.name + '::' : env.scope,
       fn: functions.test(node.kind) ? node : env.fn,
       record: records.test(node.kind) && !node.isImplicit ? node : env.record,
       loop: repeats(node) ? node : isFunction ? undefined : env.loop,
@@ -261,6 +264,7 @@ function syntax(context, file) {
 function inspectAst(context, ast, file, active, tags) {
   const { entries, declarations, locations, position } = indexAst(context, ast, file);
   const access = new Map();
+  const methodOwners = new Map();
   const singletonAccessors = new Map();
   let parents;
   let callbackDefinitions;
@@ -275,7 +279,17 @@ function inspectAst(context, ast, file, active, tags) {
   let callbackCycles = 0;
   const sfinaeAliases = new Map();
   const names = new Map();
-  for (const { node, fn } of entries) {
+  const muxUses = new Map();
+  const muxOwners = new Set();
+  for (const { node, fn, parent, scope } of entries) {
+    if (node.kind === 'DeclRefExpr' && multiplexerType.test(type(node))) {
+      const owner = declarations.get(ref(node));
+      if (owner?.fn === fn && owner?.node.kind === 'VarDecl') {
+        const uses = muxUses.get(owner.node) ?? [];
+        uses.push({ node, parent });
+        muxUses.set(owner.node, uses);
+      }
+    }
     if (node.kind === 'ClassTemplateDecl' && node.name === 'ZmBlock' &&
         blockTemplate?.id !== node.id)
       blockTemplate = blockTemplate === undefined ? node : null;
@@ -295,12 +309,18 @@ function inspectAst(context, ast, file, active, tags) {
       if (lhs) rememberCallback(backing(lhs, 'object', fn, node)?.id, rhs);
     }
     if (records.test(node.kind) && !node.isImplicit && node.completeDefinition) {
+      if (node.name && children(node).some(child =>
+        child.kind === 'FieldDecl' && multiplexerType.test(type(child))))
+        muxOwners.add((scope ?? '') + node.name);
       let visibility = node.tagUsed === 'class' ? 'private' : 'public';
       let method;
       const data = new Map();
       for (const child of children(node)) {
         if (child.kind === 'AccessSpecDecl') visibility = child.access;
-        if (!child.isImplicit && functions.test(child.kind)) method ??= child;
+        if (!child.isImplicit && functions.test(child.kind)) {
+          method ??= child;
+          methodOwners.set(child.id, node);
+        }
         if (child.kind !== 'FieldDecl' || child.isImplicit) continue;
         access.set(child.id, { visibility, owner: node, node: child });
         data.set(visibility, child);
@@ -316,7 +336,7 @@ function inspectAst(context, ast, file, active, tags) {
       if (node.name) names.set(node.name, node);
     }
   }
-  for (const { node, fn, record, loop, defaultArgCall } of entries) {
+  for (const { node, fn, record, loop, defaultArgCall, scope } of entries) {
     if (node.isImplicit || !active.has(position(node)?.file)) continue;
     if (node.kind === 'FunctionTemplateDecl') inspectSfinae(node);
     if (node.kind.endsWith('Decl') && node.name && /^[\p{ID_Start}_][\p{ID_Continue}_]*$/u.test(node.name)) {
@@ -363,7 +383,9 @@ function inspectAst(context, ast, file, active, tags) {
     }
     if (node.kind === 'MemberExpr' && node.name?.startsWith('m_')) {
       const field = access.get(node.referencedMemberDecl);
-      const caller = declarations.get(fn?.parentDeclContextId)?.node ?? record;
+      // Clang can repeat an inline method's body outside its declaring record.
+      const caller = declarations.get(fn?.parentDeclContextId)?.node ??
+        methodOwners.get(fn?.id) ?? record;
       if (field?.visibility === 'private' && !implementationAccess(caller, field.owner) &&
           !ownsEnclosingLambdaAccess(node, field.owner)) {
         report('friend_member_access', node, shape, `Direct access to private ${field.owner.name}::${node.name}`,
@@ -407,6 +429,16 @@ function inspectAst(context, ast, file, active, tags) {
       report('allocation_in_loop', defaultArgCall ?? node, memory + '#heap-allocation',
         'Allocating new expression inside this loop', [loop, defaultArgCall && node], { severity: 'amber' });
     if (node.kind === 'VarDecl' || node.kind === 'FieldDecl') {
+      if (node.kind === 'VarDecl' && node.storageClass !== 'extern' &&
+          (node.storageClass === 'static' || node.tls || !fn) && ownsMultiplexer(type(node), scope))
+        report('multiplexer_lifetime', node, 'docs/io.md#allocator-registration',
+          `${node.name} has static or thread storage. Own the multiplexer in the workload`);
+      else if (node.kind === 'VarDecl' && multiplexerType.test(type(node))) {
+        const uses = muxUses.get(node);
+        if (uses?.length && uses.every(allocatorOnlyUse))
+          report('multiplexer_lifetime', node, 'docs/io.md#allocator-registration',
+            `${node.name} is used only for allocator registration or lookup. Use the workload multiplexer`);
+      }
       if (retainsListValues(type(node))) {
         const list = names.get('ZmList');
         const listFile = context.cppPaths.find(path => path.endsWith('/ZmList.hh'));
@@ -416,6 +448,19 @@ function inspectAst(context, ast, file, active, tags) {
           `${node.name} holds a retained reference in a separate ZmList node; review shared ownership`,
           [list], { status: 'needs_review', severity: 'amber', extra: related ? [related] : [] });
       }
+    }
+    if (node.kind === 'MaterializeTemporaryExpr' && ownsMultiplexer(type(node), scope) &&
+        (!fn || runtimeContext(node, fn)))
+      report('multiplexer_lifetime', node, 'docs/io.md#allocator-registration',
+        'Temporary ZiMultiplex. Use the workload multiplexer and pass its registered allocator handles');
+    if (node.kind === 'CXXNewExpr' &&
+        (ownsMultiplexer(type(node).replace(/\s*\*$/, ''), scope) ||
+         children(node).some(child =>
+           child.kind === 'CXXConstructExpr' && ownsMultiplexer(type(child), scope)))) {
+      const owner = callbackParents(node, fn).find(parent => parent.kind === 'VarDecl');
+      if (owner && (owner.storageClass === 'static' || owner.tls || !fn))
+        report('multiplexer_lifetime', node, 'docs/io.md#allocator-registration',
+          'ZiMultiplex allocated for static or thread storage. Own the multiplexer in the workload');
     }
     if (node.kind === 'LambdaExpr') inspectLambda(node, fn);
     if (fn && node.kind === 'DeclRefExpr' && declarations.get(ref(node))?.fn === fn) {
@@ -441,6 +486,18 @@ function inspectAst(context, ast, file, active, tags) {
         [...accessors.values()].filter(other => other.fn !== fn).map(other => other.fn), { severity: 'red' });
   }
   inspectTimers();
+
+  function ownsMultiplexer(value, scope = '') {
+    if (multiplexerType.test(value)) return true;
+    const name = value.replace(/^(?:(?:const|volatile|class|struct)\s+)*(?:::)?/, '')
+      .replace(/(?:\s*\[\d*\])+$/, '');
+    while (scope) {
+      if (muxOwners.has(scope + name)) return true;
+      const parent = scope.lastIndexOf('::', scope.length - 3);
+      scope = parent < 0 ? '' : scope.slice(0, parent + 2);
+    }
+    return muxOwners.has(name);
+  }
 
   function inspectSfinae(fn) {
     const params = children(fn);
@@ -1015,6 +1072,19 @@ function inspectAst(context, ast, file, active, tags) {
     for (let parent = byNode.get(node); parent && parent !== fn && parent.kind !== 'LambdaExpr';
       parent = byNode.get(parent)) parents.push(parent);
     return parents;
+  }
+
+  function allocatorOnlyUse({ node, parent }) {
+    if (parent?.kind === 'MemberExpr')
+      return ['allocator', 'findAllocator'].includes(parent.name);
+    if (parent?.kind !== 'UnaryOperator' || parent.opcode !== '&') return false;
+    const parents = callbackParents(node);
+    const call = parents.find(parent => callKinds.test(parent.kind));
+    if (!call) return false;
+    // Only classify a direct argument. Other expressions can use the
+    // address while evaluating an unrelated call or building an owner.
+    const direct = children(call).slice(1).some(arg => unwrap(arg) === parent);
+    return direct && /\bIOBufAllocator\s*\*$/.test(type(call));
   }
 
   function rememberCallback(id, expression) {

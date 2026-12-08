@@ -100,6 +100,13 @@ public:
   explicit Server(HubLimits limits = {}) : EndpointHub<App>{limits} { }
 
   using Params = typename Net::ServerParams;
+  bool init(Params params) {
+    auto mx = params.multiplex();
+    if (!Net::template Server<App>::init(ZuMv(params))) return false;
+    if (this->registerAllocators(mx)) return true;
+    Net::template Server<App>::final();
+    return false;
+  }
   using MessageCatalog = MTList;
   template <typename Impl> using LinkBase = SrvLink<App, Impl, MTList, Net,
     typename Net::template RxBufAlloc<>, typename Net::template TxBufAlloc<>, Engine>;

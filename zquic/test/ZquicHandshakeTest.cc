@@ -96,9 +96,8 @@ using TLSBufAlloc = Zi::IOBufBuiltinAllocator<
 template <typename Policy>
 Zi::IOBufAllocator *allocator()
 {
-  static ZiMultiplex mx;
-  static auto allocator = Zquic::plaintextAllocator<Policy>(&mx);
-  return allocator;
+  static Policy allocator;
+  return &allocator;
 }
 
 struct TLSPeer : public ZmHeap<TLSPeer> {

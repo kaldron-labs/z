@@ -336,6 +336,7 @@ struct ParserStream :
   using Base = Zhttp::H3::Parser<ParserStream, true>;
 
   ParserStream() : Base{1024}, consumer{this} {
+    bodyAllocator(ZhttpTest::Allocator<Zhttp::BodyRx::MetaBufAlloc>::get());
     dispatch.init(link, consumer);
   }
   ~ParserStream() {
@@ -520,7 +521,9 @@ struct ResponseParserStream :
   using Base =
     Zhttp::H3::Parser<ResponseParserStream, false>;
 
-  ResponseParserStream() : Base{1024} { }
+  ResponseParserStream() : Base{1024} {
+    bodyAllocator(ZhttpTest::Allocator<Zhttp::BodyRx::MetaBufAlloc>::get());
+  }
   RxStream &rxStream() { return rx; }
   bool retireRx(uint64_t length) { retired += length; return true; }
   void rescheduleDequeue() { }

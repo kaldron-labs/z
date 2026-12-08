@@ -110,7 +110,8 @@ public:
   Connection(const Connection &) = delete;
   Connection &operator =(const Connection &) = delete;
 
-  void init(ZmScheduler *, unsigned rxSid, unsigned txSid,
+  static Zi::IOBufAllocator *registerAllocator(ZiMultiplex *);
+  void init(ZiMultiplex *, unsigned rxSid, unsigned txSid,
     Address, CxnParams, CxnReadyFn, CxnFrameFn, CxnFailFn);
   void final();
   void start();
@@ -157,6 +158,7 @@ private:
   CxnStopQueue		m_stopWaits;
 
   alignas(Zm::CacheLineSize) ZiEventLoop m_loop;
+  Zi::IOBufAllocator	*m_frameAllocator = nullptr;
   ZmRef<ZiIOBuf>	m_input;
   OutQueue		m_output;
   Auth			m_auth;

@@ -4,6 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include <zof/ZuLib.hh>
 #include <zof/ZmRef.hh>
 #include <zof/ZiFile.hh>
 #include <zof/ZiLog.hh>
@@ -58,7 +59,7 @@ static bool save(const Options &o, const NativeCheckpoint &s) {
   }
   return f.sync() == Zi::OK;
 }
-static bool load(const Options &o, NativeCheckpoint &s) {
+static bool load(const Options &o, NativeCheckpoint &s, Zi::IOBufAllocator *allocator) {
   ZiFile f{o.stateIn, ZiFile::ReadOnly | ZiFile::NoFollow | ZiFile::GC};
   uint32_t magic, version, count;
   if (!f || !get(f, magic, version, s.businessKey, count) ||
@@ -75,7 +76,7 @@ static bool load(const Options &o, NativeCheckpoint &s) {
 	h.epoch != s.epoch || h.seqNo <= last || h.seqNo >= s.tx.loaded || admin ||
 	type != NewOrder::MsgType || !*h.originalTime) return false;
     Zfix::Fmt::Error error;
-    h.body = Zfix::TxBody::restore<NewOrder>(body, id, error);
+    h.body = Zfix::TxBody::restore<NewOrder>(allocator, body, id, error);
     if (error || !h.body || h.body->memory() > o.cacheBytes - bytes) return false;
     Order order;
     if (!Zfix::Fmt::read<Order, ZuFacet::FIX, Zfix::ArchiveField>(order, body, error) ||
@@ -180,14 +181,16 @@ template <typename Net> static int server(const Options &options, Ports ports) {
 }
 template <typename Net> static int client(const Options &options, Ports ports) {
   NativeState state{options, ZuMv(ports)};
-  if (options.stateIn.length() && !load(options, state.checkpoint)) {
-    ZiLOG(Error, "zfix", "invalid native workload checkpoint"); return 1;
-  }
-  NativeHub<Net, true> hub{&state};
   ZiMultiplex mx{muxParams(), muxPlugin()};
+  ZuGuard releaseHistory{[&state]() { state.checkpoint.history.null(); }};
 #ifdef ZFIX_LOAD_AFXDP
   if (!attachAFXDP(state.env, mx, Net::Encrypted)) return 1;
 #endif
+  if (options.stateIn.length() &&
+      !load(options, state.checkpoint, Zfix::TxBody::registerAllocator(&mx))) {
+    ZiLOG(Error, "zfix", "invalid native workload checkpoint"); return 1;
+  }
+  NativeHub<Net, true> hub{&state};
   auto deadline = Zm::now(options.deadline);
   typename Net::ClientParams params{&mx, "3", "4"};
   if constexpr (Net::Encrypted) params.caPath(options.ca);

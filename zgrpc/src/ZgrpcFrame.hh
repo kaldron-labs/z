@@ -48,6 +48,7 @@ Decoded<T> decodeFrame(const Frame &frame, Zpb::VerifyLimits limits = {})
 class ZgrpcAPI FrameRx {
 public:
   explicit FrameRx(unsigned limit = Default::MaxMessageBytes) : m_limit{limit} { }
+  void allocator(Zi::IOBufAllocator *allocator) { m_allocator = allocator; }
   void reset(unsigned limit);
 
   // Consume at most one message and budget bytes; caller resumes the remaining
@@ -65,6 +66,7 @@ public:
 private:
   FrameResult::T fail(FrameError::T error);
 
+  Zi::IOBufAllocator	*m_allocator = nullptr;
   unsigned		m_limit;
   uint8_t		m_prefix[PrefixSize];
   unsigned		m_prefixLen = 0;

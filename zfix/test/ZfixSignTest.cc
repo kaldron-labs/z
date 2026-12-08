@@ -122,10 +122,11 @@ static void signing()
   ZuCheck((ZuCSpan{hex, sizeof(hex)} == Known));
   Error error;
   Signed object{"abc", ZuBSpan{Payload}, ZuBSpan{"stale signature"}};
-  auto body = TxBody::encode<Entry>(object, 42, error);
+  auto body = TxBody::encode<Entry>(ZfixTest::sampleBodyAllocator(), object, 42, error);
   ZuCheck(body && !error && body->body() == Body);
   ZuCheck(object.signature == ZuBSpan{"stale signature"});
-  auto restored = TxBody::restore<Entry>(body->body(), 42, error);
+  auto restored = TxBody::restore<Entry>(ZfixTest::sampleBodyAllocator(), body->body(), 42,
+      error);
   ZuCheck(restored && !error && restored->body() == body->body());
   HmacSign signer;
   TxContext finalContext = context();
@@ -157,7 +158,7 @@ static void signing()
   Sink pair{{scratch.data(), unsigned(wire->length)}};
   pair << supplied; saveBinary<SigField>(pair, received.signature);
   error = {};
-  auto conflict = TxBody::restore<Entry>(pair.data(), 42, error);
+  auto conflict = TxBody::restore<Entry>(ZfixTest::sampleBodyAllocator(), pair.data(), 42, error);
   ZuCheck(!conflict && error.code == ErrorCode::Reserved && error.tag == 93);
   error = {};
   auto unsignedWire = txFrame(frameBuf(), *body, config(), context(), error);
@@ -233,7 +234,7 @@ static void policies()
   ZuTestScope(policies);
   Error error;
   OptionalSigned object{"abc", ZuBSpan{"stale"}};
-  auto body = TxBody::encode<OptEntry>(object, 1, error);
+  auto body = TxBody::encode<OptEntry>(ZfixTest::sampleBodyAllocator(), object, 1, error);
   ZuCheck(body && body->body() == "11=abc\1");
   Disabled disabled;
   auto wire = txFrame(frameBuf(), *body, config(), context(), error, {}, disabled);
@@ -342,7 +343,8 @@ static void managed()
   ZuTestScope(managed);
   Engine engine; engine.start();
   Error error;
-  auto body = TxBody::encode<Entry>(Signed{"abc", ZuBSpan{Payload}, {}}, 12, error);
+  auto body = TxBody::encode<Entry>(ZfixTest::sampleBodyAllocator(), Signed{"abc",
+      ZuBSpan{Payload}, {}}, 12, error);
   ZuCheck(body && engine.select_(body) == TxSelect::Accepted);
   engine.drain();
   ZuCheck(engine.output.length() == 1 && engine.calls == 1 && verify(frame(
@@ -368,7 +370,7 @@ static void managed()
   ZuCheck(engine.output.length() == 3 && engine.next_() == next &&
     verify(frame(engine.output[2].wire->cspan()).view));
   Session::Msg control; control.p<Session::HeartBt>(Session::HeartBt{});
-  auto admin = TxBody::control(control, error);
+  auto admin = TxBody::control(ZfixTest::sampleBodyAllocator(), control, error);
   ZuCheck(admin && admin->administrative() && !admin->body().length());
   ZuCheck(engine.select_(admin) == TxSelect::Accepted); engine.drain();
   ZuCheck(engine.output.length() == 4);
@@ -392,6 +394,8 @@ struct Owner {
   Queue queue;
   bool rx = true;
 
+  Zi::IOBufAllocator *fixBodyAllocator() const { return ZfixTest::sampleBodyAllocator(); }
+  Zi::IOBufAllocator *fixTraceAllocator() const { return ZfixTest::sampleTraceAllocator(); }
   bool rxInvoked() const { return rx; }
   bool txInvoked() const { return !rx; }
   template <typename Fn> void txRun(Fn &&fn) {
@@ -502,10 +506,11 @@ static void componentSignature()
   ZuTestScope(componentSignature);
   Error error;
   ComponentSigned object{"abc", {}};
-  auto body = TxBody::encode<ComponentEntry>(object, 1, error);
+  auto body = TxBody::encode<ComponentEntry>(ZfixTest::sampleBodyAllocator(), object, 1, error);
   ZuCheck(body && !error && body->body() == "11=abc\1");
   if (!body) return;
-  auto archive = TxBody::restore<ComponentEntry>(body->body(), 1, error);
+  auto archive = TxBody::restore<ComponentEntry>(ZfixTest::sampleBodyAllocator(), body->body(),
+      1, error);
   ZuCheck(archive && !error);
   Indexed<ComponentSigned, ZuFacet::FIX> indexed{body->body()};
   ZuCheck(indexed.template check<ArchiveField>());
@@ -559,10 +564,12 @@ static void optionalComponent()
   ZuTestScope(optionalComponent);
   Error error;
   OptionalPartSigned object{"abc", {}, {}};
-  auto body = TxBody::encode<OptionalPartEntry>(object, 1, error);
+  auto body = TxBody::encode<OptionalPartEntry>(ZfixTest::sampleBodyAllocator(), object, 1,
+      error);
   ZuCheck(body && !error);
   if (!body) return;
-  auto archive = TxBody::restore<OptionalPartEntry>(body->body(), 1, error);
+  auto archive = TxBody::restore<OptionalPartEntry>(ZfixTest::sampleBodyAllocator(),
+      body->body(), 1, error);
   ZuCheck(archive && !error);
   auto unsignedWire = txFrame(frameBuf(), *body, config(), context(), error);
   ZuCheck(unsignedWire && !error);
@@ -588,7 +595,7 @@ static void optionalComponent()
   ZuCheck(!partial && error.code == ErrorCode::Required && error.tag == 21);
   object.part = new RequiredPart;
   object.part->id = "part";
-  body = TxBody::encode<OptionalPartEntry>(object, 2, error);
+  body = TxBody::encode<OptionalPartEntry>(ZfixTest::sampleBodyAllocator(), object, 2, error);
   ZuCheck(body && !error);
   if (!body) return;
   wire = txFrame(frameBuf(), *body, config(), context(), error, {}, signer);
@@ -615,7 +622,7 @@ static void constructorValidation()
   ZuTestScope(constructorValidation);
   Error error;
   CtorSigned object{"ctor"};
-  auto body = TxBody::encode<CtorSignEntry>(object, 1, error);
+  auto body = TxBody::encode<CtorSignEntry>(ZfixTest::sampleBodyAllocator(), object, 1, error);
   ZuCheck(body && !error);
   if (!body) return;
   HmacSign signer;
@@ -670,7 +677,7 @@ static void configuredGroups()
   GroupedSigned object;
   object.rows.push(SessionRow{"GROUP", 99, ZuBSpan{Payload}});
   Error error;
-  auto body = TxBody::encode<GroupedEntry>(object, 1, error);
+  auto body = TxBody::encode<GroupedEntry>(ZfixTest::sampleBodyAllocator(), object, 1, error);
   ZuCheck(body && !error && body->body().find("49=GROUP\1") >= 0 &&
     body->body().find("34=99\1") >= 0);
   if (!body) return;

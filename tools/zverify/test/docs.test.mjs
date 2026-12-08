@@ -46,6 +46,18 @@ test('renames and heading edits check unchanged incoming links', t => {
   assert.equal(f.check(['--change', base]).status, 0);
 });
 
+test('change audit reports newly broken anchors in unchanged referrers', t => {
+  const f = fixture(t);
+  f.write('docs/ref.md', '[existing](target.md#already-missing)\n[new](target.md#overview)\n');
+  f.write('docs/target.md', '# Overview\n');
+  const base = baseline(f);
+  f.write('docs/target.md', '# New title\n');
+  const report = f.check(['--change', base]);
+  assert.deepEqual(rules(report), ['local_link_anchor']);
+  assert.equal(report.findings[0].location.line, 2);
+  assert.deepEqual(rules(f.check(['docs/ref.md'])), ['local_link_anchor', 'local_link_anchor']);
+});
+
 test('directives have file-local scope and code examples are inert', t => {
   const f = fixture(t);
   f.write('docs/a.md', [

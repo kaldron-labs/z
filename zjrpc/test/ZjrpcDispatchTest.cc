@@ -8,6 +8,12 @@
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZjrpcDispatch.hh>
 
+static Zi::IOBufAllocator *sampleAppAllocator()
+{
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App> allocator;
+  return &allocator;
+}
+
 using namespace ZuTestUtil;
 
 struct Value { int value = 0; };
@@ -99,7 +105,7 @@ public:
 
   bool receive(ZuCSpan input, bool retain = false,
       Zjrpc::WorkControl *control = nullptr, bool peer = true) {
-    ZmRef<ZiIOBuf> body = Zjrpc::batchBufAllocator()->allocBuf();
+    ZmRef<ZiIOBuf> body = sampleAppAllocator()->allocBuf();
     *body << input;
     return Base::receive(ZuMv(body), [this, retain](auto message, int policy) {
       if (policy == Zjrpc::RoutePolicy::Abort) { m_aborted = true; return true; }
