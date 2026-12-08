@@ -93,6 +93,7 @@ jobs:
           clang_args=(
             "--clang-arg=-I$RUNNER_TEMP/z-sdk/include"
             "--clang-arg=-I$RUNNER_TEMP/z-generated"
+            --clang-arg=-w
             --clang-arg=-Izi/test
             --clang-arg=-Izdb/test
             --clang-arg=-Izf/test

@@ -264,6 +264,7 @@ function syntax(context, file) {
 function inspectAst(context, ast, file, active, tags) {
   const { entries, declarations, locations, position } = indexAst(context, ast, file);
   const access = new Map();
+  const methodOwners = new Map();
   const singletonAccessors = new Map();
   let parents;
   let callbackDefinitions;
@@ -316,7 +317,10 @@ function inspectAst(context, ast, file, active, tags) {
       const data = new Map();
       for (const child of children(node)) {
         if (child.kind === 'AccessSpecDecl') visibility = child.access;
-        if (!child.isImplicit && functions.test(child.kind)) method ??= child;
+        if (!child.isImplicit && functions.test(child.kind)) {
+          method ??= child;
+          methodOwners.set(child.id, node);
+        }
         if (child.kind !== 'FieldDecl' || child.isImplicit) continue;
         access.set(child.id, { visibility, owner: node, node: child });
         data.set(visibility, child);
@@ -379,7 +383,9 @@ function inspectAst(context, ast, file, active, tags) {
     }
     if (node.kind === 'MemberExpr' && node.name?.startsWith('m_')) {
       const field = access.get(node.referencedMemberDecl);
-      const caller = declarations.get(fn?.parentDeclContextId)?.node ?? record;
+      // Clang can repeat an inline method's body outside its declaring record.
+      const caller = declarations.get(fn?.parentDeclContextId)?.node ??
+        methodOwners.get(fn?.id) ?? record;
       if (field?.visibility === 'private' && !implementationAccess(caller, field.owner) &&
           !ownsEnclosingLambdaAccess(node, field.owner)) {
         report('friend_member_access', node, shape, `Direct access to private ${field.owner.name}::${node.name}`,
