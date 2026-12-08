@@ -4,6 +4,9 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+// Exercise the range of ZmFn forms, including deprecated uses.
+// @z{disable: zmfn_single_capture}
+
 #include <stdlib.h>
 
 #include <zof/ZuTestUtil.hh>

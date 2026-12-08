@@ -52,6 +52,10 @@
   Fix: use `ZtBuiltin` sized for 95-99% of hot-path usage, plain `ZtArray` for cold paths, and `ZtScratch` for scratch hot-path storage with heap fallback.
 
 ## Heap allocation
+- Red Flag: an unbound `ZmFn` callback allocates a closure for a single
+  object pointer or `ZmRef` capture. Bind the object directly and pass a
+  captureless lambda. Use `mvFn` when the callback consumes the reference
+  in one invocation. See [Callbacks](../../../docs/framework.md#callbacks).
 - Red Flag: a static or temporary `ZiMultiplex`, or a multiplexer used solely
   to obtain allocators.
   Problem: the allocator belongs to a different owner from the workload and

@@ -7,6 +7,7 @@ export const cppChecks = [
   'returned_local_borrow',
   'line_width',
   'default_lambda_capture',
+  'zmfn_single_capture',
   'anonymous_namespace',
   'named_or_scoped_enum',
   'integer_constant_macro',

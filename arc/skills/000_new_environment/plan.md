@@ -441,6 +441,7 @@ The directive interpreter uses this catalog across all three groups.
 | `returned_local_borrow` | 1 | A returned pointer, reference or view whose backing storage expires on return. |
 | `line_width` | 2 | A source line wider than 98 display columns, counting tabs at eight-column stops. |
 | `default_lambda_capture` | 3 | A lambda with a default capture. |
+| `zmfn_single_capture` | 3 | A non-mutable lambda with a single by-value object pointer or `ZmRef` capture passed to the unbound `ZmFn` constructor or factory. |
 | `anonymous_namespace` | 3 | An anonymous namespace in a `.cc` file. |
 | `named_or_scoped_enum` | 3 | A named or scoped enum declaration, or an unnamed enum with a fixed underlying type. |
 | `integer_constant_macro` | 3 | Use of a prohibited integer constant macro such as `UINT64_C`. |
