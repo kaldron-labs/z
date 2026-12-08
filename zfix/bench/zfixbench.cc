@@ -6,10 +6,10 @@
 
 // Plain, managed FIX over Zi kernel TCP or Zutcp/Zpkt.
 #ifdef HAVE_CONFIG_H
-#include "../test/ZfixTestAllocator.hh"
-
 #include "config.h"
 #endif
+
+#include "../test/ZfixTestAllocator.hh"
 
 #include <net/if.h>
 #include <fcntl.h>

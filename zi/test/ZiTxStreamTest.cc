@@ -47,7 +47,7 @@ struct StreamHarness {
 
   Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, 64, ZiIOBuf_DefltAlign, ZiIOBuf_HeapID,
       256> storage;
-  auto *allocator = &storage;
+  Zi::IOBufAllocator *allocator = &storage;
   SentBufs		sent;
   unsigned		allocCount = 0;
   bool			sendOK = true;
