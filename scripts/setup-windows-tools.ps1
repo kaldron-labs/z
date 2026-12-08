@@ -668,11 +668,13 @@ if ($Components -or $TestModules -or $Selection) {
         $directory = Join-Path $PSScriptRoot $nodeTools[$tool].Directory
         & node (Join-Path $directory $nodeTools[$tool].Probe) 2>$null
         if ($LASTEXITCODE) {
-            $packageManager = Get-Command pnpm.cmd -ErrorAction SilentlyContinue
+            $packageManager = Get-Command pnpm.cmd -ErrorAction SilentlyContinue |
+                Select-Object -First 1
             if ($packageManager) {
                 $packageArgs = @('--dir', $directory, 'install', '--frozen-lockfile', '--ignore-scripts')
             } else {
-                $packageManager = Get-Command npm.cmd -ErrorAction Stop
+                $packageManager = Get-Command npm.cmd -ErrorAction Stop |
+                    Select-Object -First 1
                 $packageArgs = @('--prefix', $directory, 'ci', '--ignore-scripts')
             }
             if ($Offline) { $packageArgs += '--offline' }
