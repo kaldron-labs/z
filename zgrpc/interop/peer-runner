@@ -121,7 +121,7 @@ async function runMatrix(options, dotnet, root, signal, residue) {
   if (options['self-test']) {
     return report(await run([peer, '--mode=self-test', ...certificates],
       { timeout, signal, log: residue?.path('peer-self-test.log') }),
-      1, 'grpc-dotnet H3 peer self-test');
+    1, 'grpc-dotnet H3 peer self-test');
   }
 
   const env = { ...process.env, Z_LOGDIR: join(root, 'logs') };
@@ -141,7 +141,7 @@ async function runMatrix(options, dotnet, root, signal, residue) {
     if (dotnet) Object.assign(clientEnv, { ZGRPC_GO_CERT: cert, ZGRPC_GO_KEY: key });
     first = report(await run(launch(options.client, options.valgrind),
       { env: clientEnv, timeout, signal, log: residue?.path('native-client.log') }), 1,
-      dotnet ? 'native H3 client against grpc-dotnet server' : 'native client against Go server');
+    dotnet ? 'native H3 client against grpc-dotnet server' : 'native client against Go server');
   } finally {
     await shutdown(peerServer, { timeout: dotnet ? 15_000 : 10_000 });
   }
