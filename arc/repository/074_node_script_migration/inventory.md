@@ -8,7 +8,7 @@ ECMAScript imports and exports, and embedded commands. Source counts exclude
 installed dependencies, generated files, submodule contents, and historical
 archive material.
 
-The migrated tree has 57 extensionless Node.js entry points and 68
+The migrated tree has 58 extensionless Node.js entry points and 69
 extensionless modules, workers, tests, and runner inputs. Every entry point
 has the `#!/usr/bin/env node` shebang, its Linux executable bit, and a
 same-name PowerShell wrapper. No live `.js`, `.mjs`, or `.cjs` source or
@@ -18,14 +18,13 @@ extensionless Python entry point was found.
 
 | Source | Current use |
 | --- | --- |
-| [Zum rekey TAP fixture](../../../zum/itest/zumdrekey.py), [HTTP support](../../../zum/itest/zumhttp.py), and [residue support](../../../zi/itest/zi_test_residue.py) | Rekey is explicitly deferred to the follow-up after the other migrations merge. Its CTest registration still stages and uses these Python modules. |
-| [Python package provisioning](../../../scripts/setup-python-packages.py) | The remaining rekey fixture uses `cryptography`. Linux and Windows setup still select the Python environment and provision the package. Retire this helper and its plumbing once its caller migrates. |
 | [Conan dependency recipe](../../../packaging/conan/dependency/conanfile.py), [SDK recipe](../../../packaging/conan/zof/conanfile.py), and [consumer recipe](../../../packaging/conan/zof/test_package/conanfile.py) | Conan loads these Z-authored modules through its Python recipe interface. Maintaining that packaging path under the Node.js standard requires a separate decision about the host integration. |
 
 Python also remains a dependency of selected external tools. The
 [dependency resolver](../../../cmake/ResolveBuild.cmake) keeps Python for the
-rekey selection, the upstream runner, and the PostgreSQL extension
-generator. The migrated TCP, FIX, dashboard, and telemetry paths use Node.js.
+upstream runner and the PostgreSQL extension generator. The [Zum rekey
+fixture](../../../zum/itest/zumdrekey) uses Node.js crypto. Its migration
+removed the Python fixture modules and the Python package provisioning helper.
 
 ## Third-party interoperability
 

@@ -1,0 +1,162 @@
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { createDecipheriv, randomBytes } from 'node:crypto';
+import { closeSync, copyFileSync, openSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { sha256 } from './fixture-auth';
+import { executable, fixtureCommand } from './zum-fixture';
+
+const ENVELOPE_VERSION = Buffer.from([1, 1, 0, 0, 0, 1]);
+const SIGN_KEYS = 'SELECT id, lower(hex(private_material)) FROM "a_zum.sign_key" ORDER BY id';
+const PROVIDERS = 'SELECT lower(hex(id)), lower(hex(client_secret)) FROM "a_zum.provider" ORDER BY id';
+const BINDING = 'SELECT lower(hex(key_check)) FROM "a_zum.issuer"';
+
+export function decryptEnvelope(envelope, key, aad) {
+  assert.ok(envelope.length >= 34 && envelope.subarray(0, 6).equals(ENVELOPE_VERSION), 'invalid encrypted envelope');
+  const cipher = createDecipheriv('aes-256-gcm', Buffer.from(key, 'base64'), envelope.subarray(6, 18));
+  cipher.setAAD(Buffer.from(aad));
+  cipher.setAuthTag(envelope.subarray(-16));
+  return Buffer.concat([cipher.update(envelope.subarray(18, -16)), cipher.final()]);
+}
+
+export function queryDatabase(fixture, statement) {
+  const result = fixtureCommand('sqlite3', ['-batch', '-noheader', fixture.env.ZDB_CONNECT, statement], { env: fixture.env });
+  assert.equal(result.status, 0, 'SQLite fixture query failed');
+  return result.stdout.toString('utf8');
+}
+
+function rows(snapshot) {
+  return snapshot.trimEnd().split('\n').filter(Boolean).map(line => {
+    const split = line.indexOf('|');
+    assert.ok(split >= 0, 'missing SQLite field delimiter');
+    return [line.slice(0, split), line.slice(split + 1)];
+  });
+}
+
+function fingerprints(fixture, snapshot, key, table = 'zum.sign_key', field = 'privateMaterial') {
+  const signing = table === 'zum.sign_key';
+  const issuers = signing ? new Map(rows(queryDatabase(fixture, 'SELECT id, issuer FROM "a_zum.sign_key"'))) : new Map();
+  return Object.fromEntries(rows(snapshot).filter(([, value]) => value).map(([id, value]) => {
+    const record = signing ? id : BigInt('0x' + id).toString();
+    const aad = [issuers.get(id) ?? fixture.origin, table, record, field].join('\0');
+    return [id, sha256(decryptEnvelope(Buffer.from(value, 'hex'), key, aad)).toString('hex')];
+  }));
+}
+
+function rotate(fixture, env, success) {
+  const log = openSync(join(fixture.directory, 'rekey.log'), 'a', 0o600);
+  try {
+    const result = fixtureCommand(executable('../src/zumd'), ['--rekey', '--issuer=' + fixture.origin,
+      '--vault-store=file', '--vault-test-store'], { env, stderr: log });
+    assert.equal(result.status === 0, success, 'unexpected key rotation exit');
+    assert.equal(result.stdout.includes('secret-key rotation complete'), success, 'unexpected key rotation event');
+    assert.ok(!result.stdout.includes('zumd: listening'), 'rekey process opened an HTTP listener');
+  } finally {
+    closeSync(log);
+  }
+}
+
+function wrongKey(fixture, key) {
+  assert.equal(fixture.process, null);
+  const stderr = openSync(join(fixture.directory, 'wrong-key.log'), 'a', 0o600);
+  try {
+    const result = fixtureCommand(executable('../src/zumd'), ['--issuer=' + fixture.origin, '--admin=http-admin',
+      '--vault-store=file', '--vault-test-store', '--bootstrap-output=' + join(fixture.directory, 'enrollment'),
+      '--port=' + fixture.port, '--rp-id=localhost'], { env: { ...fixture.env, ZUM_DB_KEY: key }, stderr });
+    assert.ok(result.status != null && result.status !== 0, 'wrong-key process did not fail cleanly');
+    assert.ok(!result.stdout.includes('zumd: active'), 'wrong database key activated the server');
+  } finally {
+    closeSync(stderr);
+  }
+}
+
+async function checkRestart(fixture) {
+  try {
+    await fixture.start();
+    await fixture.request('GET', '/health/ready');
+    const token = await fixture.login();
+    await fixture.request('GET', '/admin/apps', null, { token });
+  } finally {
+    await fixture.stop();
+  }
+}
+
+export async function rekey(fixture) {
+  assert.equal(fixture.process, null);
+  const oldKey = fixture.env.ZUM_DB_KEY;
+  const newKey = randomBytes(32).toString('base64');
+  const env = { ...fixture.env, ZUM_DB_KEY: newKey };
+  const sql = statement => queryDatabase(fixture, statement);
+  const before = sql(SIGN_KEYS);
+  const providers = sql(PROVIDERS);
+  const keyFingerprints = fingerprints(fixture, before, oldKey);
+  const providerFingerprints = fingerprints(fixture, providers, oldKey, 'provider', 'clientSecret');
+  assert.ok(Object.keys(providerFingerprints).length, 'provider fixture did not seed encrypted secrets');
+  const backup = join(fixture.directory, 'before-rekey.dump');
+  sql('.backup "' + backup.replaceAll('\\', '\\\\').replaceAll('"', '\\"') + '"');
+  const oldBinding = sql(BINDING);
+
+  const savedRows = rows(before).filter(([, value]) => value);
+  assert.ok(savedRows.length >= 2, 'rekey fixture needs multiple signing keys');
+  const [id, saved] = savedRows.at(-1);
+  const quoted = "'" + id.replaceAll("'", "''") + "'";
+  const replace = value => sql(`UPDATE "a_zum.sign_key" SET private_material = X'${value}' WHERE id = ${quoted}`);
+  const corrupt = saved.slice(0, -2) + (Number.parseInt(saved.slice(-2), 16) ^ 1).toString(16).padStart(2, '0');
+  replace(corrupt);
+  try {
+    rotate(fixture, env, false);
+    assert.ok(sql('SELECT length(pending_key_check) FROM "a_zum.issuer"').trim() === '32',
+      'failed rekey did not leave the pending key binding');
+    assert.ok(sql(BINDING) === oldBinding, 'failed rekey changed the key binding');
+    const partial = sql(SIGN_KEYS);
+    const partialRows = new Map(rows(partial));
+    assert.ok(savedRows.some(([keyId, value]) => keyId !== id && partialRows.has(keyId) && partialRows.get(keyId) !== value),
+      'failed rekey did not rewrap an earlier signer');
+    wrongKey(fixture, oldKey);
+    rotate(fixture, { ...env, ZUM_DB_KEY: randomBytes(32).toString('base64') }, false);
+    assert.ok(sql(SIGN_KEYS) === partial && sql(BINDING) === oldBinding, 'third key changed partially rotated data');
+  } finally {
+    replace(saved);
+  }
+
+  const vault = join(fixture.env.ZUMD_HOME, 'vault', 'secrets.json');
+  const oldVault = readFileSync(vault);
+  rotate(fixture, env, true);
+  const after = sql(SIGN_KEYS);
+  assert.ok(after !== before, 'signer ciphertext did not change');
+  // Simulate interruption between the durable database commit and Vault publish.
+  writeFileSync(vault, oldVault);
+  rotate(fixture, env, true);
+  assert.ok(sql(SIGN_KEYS) === after, 'Vault recovery changed the committed signing keys');
+  rotate(fixture, env, false);
+  assert.ok(sql(SIGN_KEYS) === after, 'repeated rotation changed the committed signing keys');
+  assert.equal(sql('SELECT coalesce(length(pending_key_check), 0) FROM "a_zum.issuer"').trim(), '0');
+  assert.ok(sql(BINDING) !== oldBinding, 'rekey did not switch the issuer binding');
+  assert.ok(JSON.stringify(fingerprints(fixture, after, newKey)) === JSON.stringify(keyFingerprints),
+    'signer plaintext changed during rekey');
+  const providerAfter = sql(PROVIDERS);
+  assert.ok(providerAfter !== providers, 'provider ciphertext did not change');
+  assert.ok(JSON.stringify(fingerprints(fixture, providerAfter, newKey, 'provider', 'clientSecret')) ===
+    JSON.stringify(providerFingerprints), 'provider plaintext changed during rekey');
+  assert.ok(JSON.stringify(fingerprints(fixture, before, oldKey)) === JSON.stringify(keyFingerprints),
+    'original ciphertext no longer matches the original key');
+  fixture.env.ZUM_DB_KEY = newKey;
+  wrongKey(fixture, oldKey);
+  await checkRestart(fixture);
+
+  const restored = join(fixture.directory, 'before-rekey-restored.db');
+  copyFileSync(backup, restored);
+  const source = fixture.env;
+  fixture.env = { ...source, ZDB_CONNECT: restored, ZUM_DB_KEY: oldKey,
+    ZUMD_HOME: join(fixture.directory, 'backup-vault-home') };
+  try {
+    assert.ok(sql(SIGN_KEYS) === before && sql(PROVIDERS) === providers, 'backup data differs from pre-rotation database');
+    wrongKey(fixture, newKey);
+    await checkRestart(fixture);
+  } finally {
+    fixture.env = source;
+  }
+  unlinkSync(restored);
+}

@@ -51,11 +51,6 @@ System and user scope both install missing packages for the current user
 using `pnpm -g` or `npm -g`. Local scope installs them under the checkout's
 `deps/pnpm` or `deps/npm`, respectively.
 
-Python packages use a user-owned virtual environment on `PATH` in system
-and user scope. When no user environment is available, setup creates
-`deps/python`. Local scope always uses that checkout virtual environment.
-The configured build and tests use the selected interpreter.
-
 For a pinned source fallback, fetch the verified archives into a local cache
 first. The build command uses those archives and installs into the prefix you
 choose. The source recipes cover OpenSSL, Binutils, PCRE, DPDK, rdma-core,
@@ -283,7 +278,7 @@ suites you intend to run; [testing.md](testing.md) covers environment and ports.
 | --- | --- |
 | [libdbus](https://www.freedesktop.org/wiki/Software/dbus/) | `dbus-1` development package detected by configure; builds the independent `zdbuspeer` reference peer for Zdbus interoperability tests, which also require `dbus-daemon` |
 | [zprove](https://github.com/kaldron-labs/zprove) and Node.js 22.12+ | TAP unit, integration, and interoperability tests |
-| [Python 3](https://www.python.org/), [cryptography](https://cryptography.io/) | The `zumdrekey` fixture and its Python support module |
+| [Python 3](https://www.python.org/) | Upstream QUIC Interop Runner and PostgreSQL extension code generation |
 | [Node.js TOML tools](../scripts/README.md#other-utilities) | Locked TOML 1.1 parser for Zv, the QUIC tooling tests, and TOML-to-JSON configuration rendering |
 | [Go](https://go.dev/) | REST, Protobuf, gRPC, and MCP reference peers. Each `go.mod` declares its required Go version. |
 | [FlatBuffers](https://github.com/google/flatbuffers) and `flatc` | `flatbuffers >= 24`; explicit Zfb/Zdb/Ztc interoperability and comparison targets only |

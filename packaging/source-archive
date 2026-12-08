@@ -51,7 +51,6 @@ function requiredPaths(revision) {
     ...['Makefile', 'LICENSE', 'generate.py'].map(name => `${pguint}/${name}`),
     ...['afp', 'xdp', 'dpdk', 'sf', 'mlx'].map(backend => `zpkt/${backend}/CMakeLists.txt`)
   ];
-  if (git(['ls-tree', revision, 'scripts/setup-python-packages.py'])) paths.push('scripts/setup-python-packages.py');
   if (git(['ls-tree', revision, 'scripts/install-zprove'])) {
     paths.push('scripts/install-zprove', 'scripts/install-zprove.ps1',
       'packaging/dependencies/zprove/pnpm-lock.yaml');

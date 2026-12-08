@@ -13,6 +13,7 @@ import { administrativeQueries, appDisable, definitionLifecycle, managementMatri
   pendingUser, reportCoverage } from './http-management';
 import { rotateClient, signingRotation, testCatalog, wrongSchema } from './http-rotation';
 import { Fixture } from './zum-fixture';
+import { rekey } from './zum-rekey';
 
 const idempotence = () => ({ 'Idempotency-Key': randomBytes(16).toString('hex') });
 const match = etag => ({ 'If-Match': etag });
@@ -194,6 +195,7 @@ try {
   await exercise(fixture);
   await fixture.stop();
   wrongSchema(fixture);
+  await rekey(fixture);
   passed = true;
 } catch (error) {
   tapDiagnostic(error);

@@ -116,6 +116,8 @@ review_context
 !/zum/itest/fixture-ping
 !/zum/itest/http-rotation
 !/zum/itest/zumhttptest
+!/zum/itest/zum-rekey
+!/zum/itest/zumdrekey
 !/zum/itest/http-app-login
 !/zum/itest/http-management
 !/zum/itest/zum-fixture
