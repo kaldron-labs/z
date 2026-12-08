@@ -261,6 +261,11 @@ its Windows executable. Qualify the target binaries on Windows.
 - For large commits involving multiple changes, use a single overview line followed by `- ` bullets, one for each significant change. Keep each line to 94 characters or fewer.
 - Large global renames or cleanups may be summarized as such.
 - For PRs, include a short summary, list touched modules, and note tests run plus platform/toolchain details.
+- Start the PR description with `(patch) [module] summary`, `(minor) [module] summary`,
+  or `(major) [module] summary`. Use `[repository]` for repository-wide work.
+  For example, `(patch) [zi] correct use of ZmFn in ZiMultiplex` and
+  `(minor) [zws] harden the WebSocket upgrade` in one release bump minor once
+  and both appear in its changelog.
 
 
 ## Dependencies & Configuration Notes

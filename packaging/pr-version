@@ -1,0 +1,11 @@
+export function parsePrVersion(body) {
+  const line = (body ?? '').split(/\r?\n/, 1)[0];
+  const impact = /^\((patch|minor|major)\) /.exec(line);
+  if (!impact) throw new Error('Start the PR description with (patch), (minor), or (major), followed by a space.');
+  const module = /^\[([^\[\]\r\n]+)\] /.exec(line.slice(impact[0].length));
+  if (!module?.[1].trim()) throw new Error('Follow the version impact with [module] and a space.');
+  if (!line.slice(impact[0].length + module[0].length).trim()) {
+    throw new Error('Write a short summary after the module.');
+  }
+  return { impact: impact[1], module: module[1], line };
+}

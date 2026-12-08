@@ -90,6 +90,7 @@ review_context
 !/packaging/**/README.md
 !/packaging/package.json
 !/packaging/package-lock.json
+!/packaging/pr-version
 !/packaging/dependencies/windows-*.json
 !/packaging/dependencies/zprove/package.json
 !/packaging/dependencies/zprove/package-lock.json

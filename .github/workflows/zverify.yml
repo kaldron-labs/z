@@ -8,6 +8,29 @@ permissions:
   contents: read
 
 jobs:
+  pr-version:
+    name: PR version impact
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Validate the first line of the PR description
+        run: |
+          node --input-type=module <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { parsePrVersion } from './packaging/pr-version';
+
+          const event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+          try {
+            parsePrVersion(event.pull_request.body);
+          } catch (error) {
+            console.error(`::error::${error.message}`);
+            process.exitCode = 1;
+          }
+          JS
+
   zverify:
     name: zverify PR audit
     runs-on: ubuntu-26.04
