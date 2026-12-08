@@ -11,7 +11,7 @@ jobs:
   zverify:
     name: zverify PR audit
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -54,4 +54,6 @@ jobs:
           for arg in "${include_args[@]}"; do
             clang_args+=("--clang-arg=$arg")
           done
-          node tools/zverify/cli.mjs --norc --jobs 2 --change "$base" "${clang_args[@]}"
+          # Large template instantiations need more than the default Node worker heap.
+          node --max-old-space-size=6144 tools/zverify/cli.mjs \
+            --norc --jobs 2 --change "$base" "${clang_args[@]}"

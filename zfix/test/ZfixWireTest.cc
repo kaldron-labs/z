@@ -487,8 +487,6 @@ struct AdmitTask {
 };
 
 struct AdmitApp {
-  Zi::IOBufAllocator *fixBodyAllocator() const { return ZfixTest::sampleBodyAllocator(); }
-  Zi::IOBufAllocator *fixTraceAllocator() const { return ZfixTest::sampleTraceAllocator(); }
   using Queue = ZmList<AdmitTask, ZmListHeapID<"Zfix.WireTest.Owner">>;
   Queue		queue;
   AdmitMux	mux;
@@ -496,6 +494,8 @@ struct AdmitApp {
   bool		rx = true;
   unsigned	destroyed = 0;
 
+  Zi::IOBufAllocator *fixBodyAllocator() const { return ZfixTest::sampleBodyAllocator(); }
+  Zi::IOBufAllocator *fixTraceAllocator() const { return ZfixTest::sampleTraceAllocator(); }
   AdmitMux *mx() { return &mux; }
   unsigned rxThread() const { return 1; }
   unsigned txThread() const { return 2; }

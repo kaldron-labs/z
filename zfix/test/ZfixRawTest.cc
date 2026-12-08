@@ -116,13 +116,13 @@ struct Task {
 };
 
 struct Owner {
-  Zi::IOBufAllocator *fixBodyAllocator() const { return ZfixTest::sampleBodyAllocator(); }
-  Zi::IOBufAllocator *fixTraceAllocator() const { return ZfixTest::sampleTraceAllocator(); }
   using Queue = ZmList<Task, ZmListHeapID<"Zfix.RawTest.Tasks">>;
   Queue		queue;
   unsigned	destroyed = 0;
   bool		rx = true;
 
+  Zi::IOBufAllocator *fixBodyAllocator() const { return ZfixTest::sampleBodyAllocator(); }
+  Zi::IOBufAllocator *fixTraceAllocator() const { return ZfixTest::sampleTraceAllocator(); }
   bool rxInvoked() const { return rx; }
   bool txInvoked() const { return !rx; }
 
