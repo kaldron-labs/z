@@ -18,3 +18,4 @@
 - [015 · Run zprove directly](015_run_zprove_directly/index.md) · 2026-12-03
 - [016 · make install](016_make_install/index.md) · 2026-12-08
 - [017 · Restore zconfig coverage and profiling](017_restore_instrumentation/index.md) · 2026-12-08
+- [019 · Order instrumentation prompts](019_order_instrumentation_prompts/index.md) · 2026-12-08

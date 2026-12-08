@@ -74,14 +74,6 @@ if [ "$unattended" = no ] && [ -t 0 ] && ( : </dev/tty ) 2>/dev/null; then
     build=$(choose 'Build' release debug)
     set -- "--build=$build" "$@"
   fi
-  if [ "$prompt_coverage" = yes ]; then
-    coverage=$(choose 'Coverage' off on)
-    if [ "$coverage" = on ]; then set -- --build-coverage "$@"; fi
-  fi
-  if [ "$prompt_profiling" = yes ]; then
-    profiling=$(choose 'Profiling' off on)
-    if [ "$profiling" = on ]; then set -- --build-profiling "$@"; fi
-  fi
   if [ "$prompt_components" = yes ]; then
     components=$(choose_from_file 'Components' < "$source_root/scripts/zconfig-components.txt")
     if [ "$components" = custom ]; then
@@ -93,6 +85,14 @@ if [ "$unattended" = no ] && [ -t 0 ] && ( : </dev/tty ) 2>/dev/null; then
   if [ "$prompt_profile" = yes ]; then
     profile=$(choose_from_file 'Profile' < "$source_root/scripts/zconfig-profiles.txt")
     set -- "--profile=$profile" "$@"
+  fi
+  if [ "$prompt_coverage" = yes ]; then
+    coverage=$(choose 'Coverage' off on)
+    if [ "$coverage" = on ]; then set -- --build-coverage "$@"; fi
+  fi
+  if [ "$prompt_profiling" = yes ]; then
+    profiling=$(choose 'Profiling' off on)
+    if [ "$profiling" = on ]; then set -- --build-profiling "$@"; fi
   fi
   exec 3>&-
 fi

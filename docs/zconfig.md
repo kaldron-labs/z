@@ -1,5 +1,6 @@
-Both `zconfig.sh` and `zconfig.ps1` offer **Coverage** and **Profiling** in
-interactive setup. Both default to off and support Clang and GCC.
+In interactive setup, `zconfig.sh` and `zconfig.ps1` offer **Coverage** and
+**Profiling** after the **Profile** choice. Both default to off and support
+Clang and GCC.
 Use `--build-coverage` (`-C`) for Clang source-based coverage or GCC gcov
 coverage. Use `--build-profiling` (`-p`) for gprof. The options can be
 combined, and the default build directory identifies the enabled modes.

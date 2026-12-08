@@ -90,12 +90,6 @@ try {
             $build = & $menu --select-z-choice 'Build' release debug
             $options = @("--build=$build") + $options
         }
-        if ($promptCoverage -and ((& $menu --select-z-choice 'Coverage' off on) -ceq 'on')) {
-            $options = @('--build-coverage') + $options
-        }
-        if ($promptProfiling -and ((& $menu --select-z-choice 'Profiling' off on) -ceq 'on')) {
-            $options = @('--build-profiling') + $options
-        }
         if ($promptComponents) {
             $choices = @(Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/zconfig-components.txt') |
                 Where-Object { $_ -cnotlike 'packet - *' })
@@ -107,6 +101,12 @@ try {
             $choices = @(Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/zconfig-profiles.txt'))
             $profile = & $menu --select-z-choice 'Profile' @choices
             $options = @("--profile=$profile") + $options
+        }
+        if ($promptCoverage -and ((& $menu --select-z-choice 'Coverage' off on) -ceq 'on')) {
+            $options = @('--build-coverage') + $options
+        }
+        if ($promptProfiling -and ((& $menu --select-z-choice 'Profiling' off on) -ceq 'on')) {
+            $options = @('--build-profiling') + $options
         }
     }
     if (!$scope) { $scope = 'local' }
