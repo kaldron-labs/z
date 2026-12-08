@@ -9,13 +9,14 @@ ifneq ($(z_entry_dir),$(z_source_dir))
 endif
 z_make_parallelism = $(if $(filter -j% --jobserver%,$(MAKEFLAGS)),,-j8)
 
-.PHONY: all test itest pkg clean z-cmake-all z-cmake-test z-cmake-itest z-cmake-pkg
+.PHONY: all install test itest pkg clean
+.PHONY: z-cmake-all z-cmake-install z-cmake-test z-cmake-itest z-cmake-pkg
 clean:
 	sh "$(z_source_dir)/scripts/cmake-make" clean "$(Z_BUILD_DIR)"
 
-all test itest pkg:
+all install test itest pkg:
 	$(MAKE) $(z_make_parallelism) z-cmake-$@
 
-z-cmake-all z-cmake-test z-cmake-itest z-cmake-pkg:
+z-cmake-all z-cmake-install z-cmake-test z-cmake-itest z-cmake-pkg:
 	sh "$(z_source_dir)/scripts/cmake-make" "$(@:z-cmake-%=%)" "$(Z_BUILD_DIR)" \
 	  "$(z_make_module)" "$(z_make_suite)"
