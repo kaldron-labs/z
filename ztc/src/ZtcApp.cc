@@ -41,52 +41,56 @@ namespace App_ {
 // These frames travel through shared rings and alert files.
 class Frame : public ZmObject, public ZmHeap<Frame> {
 friend inline ZuStringT<"Ztc.App.Frame"> ZmHeapID(Frame *);
+
 public:
   static constexpr auto Align = Ztc::Builder::Align;
 
-  static ZmRef<Frame> alloc(unsigned length) {
-    ZmRef<Frame> frame = new Frame;
-    frame->bytes.size(uint64_t(length) + Align - 1);
-    auto payload = uintptr_t(frame->bytes.data()) + sizeof(Hdr);
-    frame->offset = unsigned((-payload) & (Align - 1));
-    frame->length = length;
-    return frame;
-  }
+  explicit Frame(unsigned length) :
+    m_bytes(0, uint64_t(length) + Align - 1),
+    m_offset{unsigned((-(uintptr_t(m_bytes.data()) + sizeof(Hdr))) & (Align - 1))},
+    m_length{length} { }
+
+  Frame(Zfb::Buffer bytes, unsigned offset, unsigned length) :
+    m_bytes{ZuMv(bytes)}, m_offset{offset}, m_length{length} { }
+
   static ZmRef<Frame> copy(const void *data, unsigned length) {
-    auto frame = alloc(length);
+    ZmRef<Frame> frame = new Frame{length};
     memcpy(frame->data(), data, length);
     return frame;
   }
 
-  uint8_t *data() { return bytes.data() + offset; }
-  const uint8_t *data() const { return bytes.data() + offset; }
+  uint8_t *data() { return m_bytes.data() + m_offset; }
+  const uint8_t *data() const { return m_bytes.data() + m_offset; }
+  unsigned length() const { return m_length; }
   const Hdr *hdr() const { return reinterpret_cast<const Hdr *>(data()); }
 
-  Zfb::Buffer bytes;
-  unsigned offset = 0;
-  unsigned length = 0;
+private:
+  Zfb::Buffer m_bytes;
+  unsigned m_offset;
+  unsigned m_length;
 };
 
 class FrameBuilder {
   using Storage = Zfb::ArrayStorage<Frame::Align>;
 
-  ZmRef<Frame> m_frame = new Frame;
-  Storage m_storage{m_frame->bytes};
-
 public:
-  Zfb::Builder<Storage> builder{m_storage, Frame::Align};
+  auto &builder() { return m_builder; }
 
   ZmRef<Frame> finish(Zfb::Offset root) {
-    builder.finish(root);
-    unsigned length = builder.size();
+    m_builder.finish(root);
+    unsigned length = m_builder.size();
     if (length > AppCf::DefltMaxFrame - sizeof(Hdr)) return {};
-    auto header = builder.push(sizeof(Hdr));
+    auto header = m_builder.push(sizeof(Hdr));
     if (!header) return {};
     new (header) Hdr{uint32_t(length)};
-    m_frame->offset = unsigned(header - m_frame->bytes.data());
-    m_frame->length = builder.size();
-    return ZuMv(m_frame);
+    unsigned offset = header - m_bytes.data();
+    return new Frame{ZuMv(m_bytes), offset, m_builder.size()};
   }
+
+private:
+  Zfb::Buffer m_bytes;
+  Storage m_storage{m_bytes};
+  Zfb::Builder<Storage> m_builder{m_storage, Frame::Align};
 };
 
 template <typename T, ZuString HeapID>
@@ -295,13 +299,13 @@ public:
     if (!m_prefix) return true;
     if (!m_usable || !m_data || !m_index || seqNo != m_count)
       return false;
-    if (frame->length > m_maxFrame || m_offset < 0 ||
-	uint64_t(m_offset) > UINT64_MAX - frame->length) {
+    if (frame->length() > m_maxFrame || m_offset < 0 ||
+	uint64_t(m_offset) > UINT64_MAX - frame->length()) {
       fail("invalid frame length or file offset");
       return false;
     }
     Zi::Offset offset = m_offset;
-    if (m_data.pwrite(offset, frame->data(), frame->length) != Zi::OK) {
+    if (m_data.pwrite(offset, frame->data(), frame->length()) != Zi::OK) {
       fail("data write failed");
       return false;
     }
@@ -315,7 +319,7 @@ public:
       fail("index write failed");
       return false;
     }
-    m_offset += frame->length;
+    m_offset += frame->length();
     ++m_count;
     return true;
   }
@@ -469,7 +473,7 @@ private:
       return LoadResult::Corrupt;
     if (total > uint64_t(dataSize) - offset)
       return LoadResult::Incomplete;
-    auto loaded = Frame::alloc(unsigned(total));
+    ZmRef<Frame> loaded = new Frame{unsigned(total)};
     if (data.pread(
 	  Zi::Offset(offset), loaded->data(), unsigned(total)) != int(total))
       return LoadResult::IOError;
@@ -515,7 +519,7 @@ private:
 	ZmRef<Frame> frame;
 	auto result = store->loadFrame(
 	  *dataFile, dataSize_, offset, date, seqNo, frame);
-	if (result == LoadResult::OK) length = frame->length;
+	if (result == LoadResult::OK) length = frame->length();
 	return result;
       }
       bool truncateData(Zi::Offset offset) {
@@ -771,7 +775,7 @@ ZmRef<Frame> telemetryFrame(
   ZuCSpan id, uint64_t seqNo, unsigned type, const T &data)
 {
   FrameBuilder frame;
-  auto &fbb = frame.builder;
+  auto &fbb = frame.builder();
   auto nested = fbb.startNested();
   auto id_ = fbb.string(id);
   auto value =
@@ -784,7 +788,7 @@ ZmRef<Frame> telemetryFrame(
 ZmRef<Frame> shutdownFrame(ZuCSpan id)
 {
   FrameBuilder frame;
-  auto &fbb = frame.builder;
+  auto &fbb = frame.builder();
   auto nested = fbb.startNested();
   auto id_ = fbb.string(id);
   auto value = Zfb::save(fbb, Shutdown{});
@@ -795,7 +799,7 @@ ZmRef<Frame> shutdownFrame(ZuCSpan id)
 
 ZmRef<Frame> alertFrame(uint64_t seqNo, const Frame *canonical)
 {
-  auto frame = Frame::copy(canonical->data(), canonical->length);
+  auto frame = Frame::copy(canonical->data(), canonical->length());
   auto root = msg_(frame->hdr());
   auto telemetry = msgBody(root).get<Body::Telemetry>();
   auto field = telemetry.field<ZfField(Telemetry, seqNo)>();
@@ -1266,7 +1270,7 @@ void App::alert_(ZmRef<App_::AlertEvent> event)
     uint64_t alertSeqNo = m_state->alertSeqNo++;
 
     App_::FrameBuilder frame;
-    auto &fbb = frame.builder;
+    auto &fbb = frame.builder();
     auto nested = fbb.startNested();
     auto id = fbb.string(m_cf.id);
     auto message = fbb.string(event->message());
@@ -1283,7 +1287,7 @@ void App::alert_(ZmRef<App_::AlertEvent> event)
     auto telemetry = saveTelemetry<true>(
       fbb, id, 0, TelemetryBody::AlertTelemetry, value);
     auto canonical = frame.finish(saveMsg(fbb, nested, Body::Telemetry, telemetry));
-    if (ZuUnlikely(!canonical || canonical->length > m_cf.maxFrame)) {
+    if (ZuUnlikely(!canonical || canonical->length() > m_cf.maxFrame)) {
       m_state->degraded = true;
       return;
     }
@@ -1586,9 +1590,9 @@ bool App::publishRaw(ZmRef<App_::Frame> buf, int delivery)
     return false;
   bool evicted = false;
   for (;;) {
-    if (void *ptr = m_state->telRing.push(buf->length)) {
-      memcpy(ptr, buf->data(), buf->length);
-      m_state->telRing.push2(ptr, buf->length);
+    if (void *ptr = m_state->telRing.push(buf->length())) {
+      memcpy(ptr, buf->data(), buf->length());
+      m_state->telRing.push2(ptr, buf->length());
       return true;
     }
     int status = m_state->telRing.writeStatus();
@@ -2393,7 +2397,7 @@ void App::sendAck(
     uint64_t seqNo, AckStatus::T status, uint32_t interval)
 {
   App_::FrameBuilder frame;
-  auto &fbb = frame.builder;
+  auto &fbb = frame.builder();
   auto nested = fbb.startNested();
   auto ack = Zfb::save(fbb, Ack{m_cf.id, seqNo, interval, uint8_t(status)});
   publishRaw(frame.finish(saveMsg(fbb, nested, Body::Ack, ack)),
@@ -2403,7 +2407,7 @@ void App::sendAck(
 void App::sendError(uint64_t seqNo, int32_t code, ZuCSpan message)
 {
   App_::FrameBuilder frame;
-  auto &fbb = frame.builder;
+  auto &fbb = frame.builder();
   auto nested = fbb.startNested();
   auto error = Zfb::save(fbb, Error{ErrorMessage{message}, m_cf.id, seqNo, code});
   publishRaw(frame.finish(saveMsg(fbb, nested, Body::Error, error)),
@@ -2413,7 +2417,7 @@ void App::sendError(uint64_t seqNo, int32_t code, ZuCSpan message)
 void App::sendEOS(uint64_t seqNo)
 {
   App_::FrameBuilder frame;
-  auto &fbb = frame.builder;
+  auto &fbb = frame.builder();
   auto nested = fbb.startNested();
   auto eos = Zfb::save(fbb, EOS{m_cf.id, seqNo});
   publishRaw(frame.finish(saveMsg(fbb, nested, Body::EOS, eos)),
