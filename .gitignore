@@ -37,6 +37,7 @@ review_context
 !/docs/**/*.json
 !/docs/**/*.jsonl
 !/docs/**/*.ndjson
+!/scripts/README.md
 !/skills/**/*.md
 !/packaging/**/README.md
 !/packaging/dependencies/windows-*.json
