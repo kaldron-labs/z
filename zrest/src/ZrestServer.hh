@@ -49,7 +49,7 @@ struct ReqParser : public Request, public Zhttp::Parser {
 
   void init() { object = new Object(); }
   void allocators(Zhttp::Channel *channel) {
-    if (channel) input.allocators(channel->appAllocator(), channel->nodeAllocator());
+    input.bind(channel);
   }
   void bodyMax(uint64_t max) { inputMax = max; }
 
@@ -957,12 +957,11 @@ public:
   bool selected() const { return m_selected; }
   bool terminal() const { return m_terminal; }
   bool cancelled() const { return m_cancelled; }
-  ZmRef<SSEProducer> producer(ZmScheduler *scheduler, unsigned thread,
-      Limits limits, Zi::IOBufAllocator *tcp, Zi::IOBufAllocator *tls) {
-    if (m_selected || m_cancelled || !m_route) return {};
+  ZmRef<SSEProducer> producer() {
+    auto owner = m_owner.load_();
+    if (!owner || m_selected || m_cancelled || !m_route) return {};
     if (!m_producer)
-      m_producer = new SSEProducer{scheduler, thread, limits,
-        m_route.channel()->txBufType() == Zi::IOBufType::TxTCP ? tcp : tls};
+      m_producer = owner->newProducer(m_route.channel()->txBufType());
     return m_producer;
   }
   uint64_t seq() const { return m_seq; }
@@ -1208,7 +1207,12 @@ public:
   ZmRef<SSEProducer> producer(Completion<Req, Self> *token) {
     auto work = token ? static_cast<Work *>(token->work()) : nullptr;
     if (!work || !m_up) return {};
-    return work->producer(m_mx, m_tx, m_limits, m_sseTCP, m_sseTLS);
+    return work->producer();
+  }
+
+  ZmRef<SSEProducer> newProducer(Zi::IOBufType::T type) {
+    return new SSEProducer{m_mx, m_tx, m_limits,
+      type == Zi::IOBufType::TxTCP ? m_sseTCP : m_sseTLS};
   }
 
   void retired(Work *work, const Zhttp::ResponseResult &) {

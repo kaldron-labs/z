@@ -50,8 +50,8 @@ ZfixExtern TxBody::Ref controlBody(Zi::IOBufAllocator *, unsigned action, const 
 // The emitter queues one retained body and fixed event to Tx. Subsequent bodies
 // from a combined event do not repeat lifecycle/replay side effects. A false
 // emission reports bounded admission failure; accepted prefixes are not undone.
-template <typename Emit>
-Fmt::Error controlCommands(Zi::IOBufAllocator *allocator, SessionEvent event,
+template <typename Owner, typename Emit>
+Fmt::Error controlCommands(const Owner &owner, SessionEvent event,
     const LinkState &session,
     uint64_t expected, ZuCSpan echo, unsigned rxFrameBytes, Emit emit,
     Fmt::Limits txLimits = {}) {
@@ -64,8 +64,8 @@ Fmt::Error controlCommands(Zi::IOBufAllocator *allocator, SessionEvent event,
     unsigned action = actions & -actions;
     actions &= actions - 1;
     Fmt::Error error;
-    auto body = controlBody(allocator, action, event, session, expected, echo, error,
-      rxFrameBytes, txLimits);
+    auto body = controlBody(owner.fixBodyAllocator(), action, event, session,
+      expected, echo, error, rxFrameBytes, txLimits);
     if (error) return error;
     if (!emit(event, ZuMv(body))) return {Fmt::ErrorCode::Size};
     event.actions = 0;
@@ -108,7 +108,7 @@ public:
   LinkTx &operator =(const LinkTx &) = delete;
 
   using Base::limits;
-  using Base::bodyAllocator;
+  Zi::IOBufAllocator *fixBodyAllocator() const { return signer_().fixBodyAllocator(); }
   using Base::next_;
   using Base::published_;
   using Base::acknowledged_;

@@ -17,6 +17,11 @@ static Zi::IOBufAllocator *sampleAppAllocator()
   static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App> allocator;
   return &allocator;
 }
+
+struct SampleHub {
+  auto appAllocator() const { return sampleAppAllocator(); }
+};
+static constexpr SampleHub sampleHub;
 static Zi::IOBufAllocator *sampleNodeAllocator()
 {
   static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiRxQueue::Node> allocator;
@@ -91,7 +96,7 @@ static void sseTest()
 {
   ZuTestScope(sse);
   Zhttp::SSEDecoder decoder{128, 128};
-  decoder.allocator(sampleAppAllocator());
+  decoder.bind(&sampleHub);
   unsigned events = 0;
   ZtString<> data, id;
   int64_t retry = -1;
@@ -113,7 +118,7 @@ static void sseTest()
   ZuCheck(events == 3);
 
   Zhttp::SSEDecoder bounded{8, 128};
-  bounded.allocator(sampleAppAllocator());
+  bounded.bind(&sampleHub);
   ZuCheck(bounded.feed("data: {}\n\n", event));
   ZuCheck(events == 4);
   ZuCheck(!bounded.feed("data: {}x\n\n", event));
@@ -131,7 +136,7 @@ static void sseTest()
   ZuCheck(Zhttp::saveSSE(out, "9", 1000, "first\nsecond"));
   ZuCheck(out == "id: 9\nretry: 1000\ndata: first\ndata: second\n\n");
   Zhttp::SSEDecoder round{128, 128};
-  round.allocator(sampleAppAllocator());
+  round.bind(&sampleHub);
   ZtString<> roundData;
   ZuCheck(round.feed(out, [&roundData](const Zhttp::SSEEvent &event) {
     roundData = event.data();
@@ -153,7 +158,7 @@ static void sseLifetimeTest()
 {
   ZuTestScope(sseLifetime);
   Zhttp::SSEDecoder decoder{128, 128};
-  decoder.allocator(sampleAppAllocator());
+  decoder.bind(&sampleHub);
   ZmRef<ZiIOBuf> first, next;
   auto event = [&first, &next](Zhttp::SSEEvent event) {
     if (!first) first = ZuMv(event.body);
@@ -285,7 +290,11 @@ static void retainedInputTest()
   ZiRxStream<ZiRxQueue> rx;
   rx.push(ZuMv(source));
   Zjrpc::Input input;
-  input.allocators(sampleAppAllocator(), sampleNodeAllocator());
+  struct Hub {
+    auto appAllocator() const { return sampleAppAllocator(); }
+    auto nodeAllocator() const { return sampleNodeAllocator(); }
+  } hub;
+  input.bind(&hub);
   ZuCheck(input.begin(7, 64) && input.body(rx) && !rx);
   auto body = input.take();
   ZuCheck(body.ptr() == owner && body->data() == ptr && body->allocator() == allocator);
@@ -312,9 +321,10 @@ static void retainedInputTest()
 static void httpInputTest()
 {
   ZuTestScope(httpInput);
-  const Zhttp::ChannelOps ops{};
+  const Zhttp::ChannelOps ops{
+    .appAllocator = [](const void *) { return sampleAppAllocator(); },
+    .nodeAllocator = [](const void *) { return sampleNodeAllocator(); }};
   Zhttp::Channel channel{ops};
-  channel.appAllocators(sampleAppAllocator(), sampleNodeAllocator());
   ReqParser parser;
   Zhttp::Target target;
   char path[] = "/rpc";
@@ -401,7 +411,7 @@ static void sseOutputTest()
   });
   ZuCheck(messages == 2);
   Zhttp::SSEDecoder decoder{1024, 1024};
-  decoder.allocator(sampleAppAllocator());
+  decoder.bind(&sampleHub);
   unsigned events = 0;
   ZuCheck(decoder.feed(out.data, [&events](const auto &) { ++events; }));
   ZuCheck(events == 2);
@@ -445,7 +455,7 @@ static void wsInputTest()
   ZuTestScope(wsInput);
   WSFixture fixture;
   ZmRef<WSFixture::Link> link = new WSFixture::Link{&fixture};
-  link->rx.open();
+  link->rx.open(*link);
   ZuCheck(fixture.messageStart(*link, Zws::Opcode::Text) > 0);
   char first[] = "{\"jsonrpc\":\"2.0\",\"id\":7,";
   char last[] = "\"result\":{}}";

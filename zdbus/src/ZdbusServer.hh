@@ -75,6 +75,7 @@ public:
         parseTyped<Req>(ZuMv(frame), info, fn);
       }});
   }
+  Zi::IOBufAllocator *messageAllocator() const;
   void call(BuildFn, CallFn, ZuTime timeout = {});
   void cancel(uint32_t serial, CxnSendFn done = {});
   template <typename Req, typename Fn>

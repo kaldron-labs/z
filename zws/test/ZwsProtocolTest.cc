@@ -131,9 +131,18 @@ struct FakeMx {
   }
 };
 
+static auto outerBufAllocator()
+{
+  static Zi::IOBufBuiltinAllocator<
+    Zi::IOBufType::App, ZiRxQueue::Node, 256, ZiIOBuf_DefltAlign,
+    ZuStringT<"ZwsTest.OuterRx">, 1<<20> storage;
+  return &storage;
+}
+
 struct FakeHub {
   FakeMx mx_;
 
+  Zi::IOBufAllocator *frameAllocator() const { return outerBufAllocator(); }
   FakeMx *mx() { return &mx_; }
   unsigned rxThread() const { return 0; }
   template <typename L>
@@ -192,13 +201,6 @@ const Zhttp::ChannelOps &channelOps() {
 }
 
 using OuterRx = ZiRxStream<ZiRxQueue>;
-static auto outerBufAllocator()
-{
-  static Zi::IOBufBuiltinAllocator<
-    Zi::IOBufType::App, ZiRxQueue::Node, 256, ZiIOBuf_DefltAlign,
-    ZuStringT<"ZwsTest.OuterRx">, 1<<20> storage;
-  return &storage;
-}
 
 using Bytes = ZtArray<uint8_t, ZtArrayHeapID<"ZwsTest.Bytes">>;
 
@@ -272,7 +274,7 @@ struct App :
   OuterRx		rx;
 
   App(Link &link, Random &random, Zws::Config config = {}) :
-    Base{link, random, outerBufAllocator(), config}, link{link} { }
+    Base{link, random, config}, link{link} { }
 
   int messageStart(Zws::Opcode::T opcode) {
     ++calls;

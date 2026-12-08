@@ -223,8 +223,8 @@ static void client()
         }
         if (info.headers.signature != "s") return;
         if (info.headers.member == "Fail") {
-          srv.send([frame = ZuMv(frame), info,
-              &failResSerial](Zi::IOBufAllocator *allocator, uint32_t serial) {
+          srv.send([&srv, frame = ZuMv(frame), info,
+              &failResSerial](uint32_t serial) {
             failResSerial.store_(serial);
             Zdbus_::HeadSpec head;
             head.type = Zdbus_::MessageType::Error;
@@ -233,7 +233,7 @@ static void client()
             head.destination = info.headers.sender;
             head.errorName = "org.example.ZdbusTest.Error.Rejected";
             ErrorBody body{{"rejected"}, 23};
-            return Zdbus_::message(allocator, head, body);
+            return Zdbus_::message(srv.messageAllocator(), head, body);
           });
           return;
         }
@@ -252,9 +252,8 @@ static void client()
           noReplySeen.post();
           return;
         }
-        srv.send([frame = ZuMv(result.frame), info = result.info,
-            &echoResSerial](
-            Zi::IOBufAllocator *allocator, uint32_t serial) {
+        srv.send([&srv, frame = ZuMv(result.frame), info = result.info,
+            &echoResSerial](uint32_t serial) {
           echoResSerial.store_(serial);
           auto body = info.body();
           auto handler = ZfDBUS::handler<IDReply>({body, "s",
@@ -266,7 +265,7 @@ static void client()
           head.serial = serial;
           head.replySerial = info.serial;
           head.destination = info.headers.sender;
-          return Zdbus_::message(allocator, head, handler.ctor());
+          return Zdbus_::message(srv.messageAllocator(), head, handler.ctor());
         });
       }
       }), "exact Echo route registration failed");
@@ -314,12 +313,12 @@ static void client()
     bool connected = waitFor(ready) && !failed.load_();
     ZuCHECK(connected, "Hello did not complete");
     if (connected) {
-      cli.call<GetIdReq>([&firstSerial](Zi::IOBufAllocator *allocator, uint32_t serial) {
+      cli.call<GetIdReq>([&cli, &firstSerial](uint32_t serial) {
         firstSerial.store_(serial);
         Empty body;
         GetIdReq req;
         req.init(&body);
-        return req.build(allocator, serial);
+        return req.build(cli.messageAllocator(), serial);
       }, [&good, &returned](auto result) {
         using Value = ZuDecay<decltype(result)>;
         if constexpr (ZuIsSame<Value, ZdbusParsed<GetIdRes>>{})
@@ -329,7 +328,7 @@ static void client()
       ZuCHECK(waitFor(returned), "GetId did not return");
       ZuCHECK(good.load_() == 1, "GetId response was invalid");
 
-      cli.call([&secondSerial](Zi::IOBufAllocator *allocator, uint32_t serial) {
+      cli.call([&cli, &secondSerial](uint32_t serial) {
         secondSerial.store_(serial);
         Zdbus_::HeadSpec head;
         head.type = Zdbus_::MessageType::MethodCall;
@@ -338,7 +337,7 @@ static void client()
         head.interface = "org.freedesktop.DBus";
         head.member = "DefinitelyAbsentMethod";
         head.destination = "org.freedesktop.DBus";
-        return Zdbus_::message(allocator, head, Empty{});
+        return Zdbus_::message(cli.messageAllocator(), head, Empty{});
       }, [&errorOK, &errored, &secondSerial](Zdbus_::CallResult result) {
         if (result && result.frame &&
             result.info.type == Zdbus_::MessageType::Error &&
@@ -353,7 +352,7 @@ static void client()
         "outbound serials were not distinct");
       ZuCHECK(errorOK.load_() == 1, "named error was not correlated");
 
-      cli.call([&echoReqSerial](Zi::IOBufAllocator *allocator, uint32_t serial) {
+      cli.call([&cli, &echoReqSerial](uint32_t serial) {
         echoReqSerial.store_(serial);
         Zdbus_::HeadSpec head;
         head.type = Zdbus_::MessageType::MethodCall;
@@ -363,7 +362,7 @@ static void client()
         head.member = "Echo";
         head.destination = "org.example.ZdbusTest";
         IDReply request{{"hello"}};
-        return Zdbus_::message(allocator, head, request);
+        return Zdbus_::message(cli.messageAllocator(), head, request);
       }, [&echoOK, &echoed, &echoReqSerial,
           &echoResSerial](Zdbus_::CallResult result) {
         if (result && result.frame &&
@@ -382,7 +381,7 @@ static void client()
       ZuCHECK(echoOK.load_() == 1, "service Echo response was invalid");
       ZuCHECK(routed.load_() == 1, "exact Echo route was not selected");
 
-      cli.send([&noReplySerial](Zi::IOBufAllocator *allocator, uint32_t serial) {
+      cli.send([&cli, &noReplySerial](uint32_t serial) {
         noReplySerial.store_(serial);
         Zdbus_::HeadSpec head;
         head.type = Zdbus_::MessageType::MethodCall;
@@ -392,7 +391,7 @@ static void client()
         head.interface = "org.example.ZdbusTest";
         head.member = "Echo";
         head.destination = "org.example.ZdbusTest";
-        return Zdbus_::message(allocator, head, IDReply{{"hello"}});
+        return Zdbus_::message(cli.messageAllocator(), head, IDReply{{"hello"}});
       }, [&noReplySent](bool ok) {
         if (ok) noReplySent.post();
       });
@@ -402,7 +401,7 @@ static void client()
         noReplySerial.load_() != secondSerial.load_(),
         "no-reply call did not use an independent serial");
 
-      cli.call([](Zi::IOBufAllocator *allocator, uint32_t serial) {
+      cli.call([&cli](uint32_t serial) {
         Zdbus_::HeadSpec head;
         head.type = Zdbus_::MessageType::MethodCall;
         head.serial = serial;
@@ -410,16 +409,16 @@ static void client()
         head.interface = "org.example.ZdbusTest";
         head.member = "Hold";
         head.destination = "org.example.ZdbusTest";
-        return Zdbus_::message(allocator, head, Empty{});
+        return Zdbus_::message(cli.messageAllocator(), head, Empty{});
       }, [&timeoutOK, &timedOut](Zdbus_::CallResult result) {
         if (result.error == Zdbus_::ClientError::Timeout) ++timeoutOK;
         timedOut.post();
       }, Zm::now(1));
-      cli.call([](Zi::IOBufAllocator *allocator, uint32_t serial) {
+      cli.call([&cli](uint32_t serial) {
         Empty body;
         GetIdReq req;
         req.init(&body);
-        return req.build(allocator, serial);
+        return req.build(cli.messageAllocator(), serial);
       }, [&queueOK, &queued](Zdbus_::CallResult result) {
         if (result.error == Zdbus_::ClientError::Queue) ++queueOK;
         queued.post();
@@ -430,11 +429,11 @@ static void client()
       ZuCHECK(waitFor(timedOut) && timeoutOK.load_() == 1,
         "non-replying method did not time out exactly once");
       auto recover = [&cli, &recoveryOK, &recovered] {
-        cli.call<GetIdReq>([](Zi::IOBufAllocator *allocator, uint32_t serial) {
+        cli.call<GetIdReq>([&cli](uint32_t serial) {
           Empty body;
           GetIdReq req;
           req.init(&body);
-          return req.build(allocator, serial);
+          return req.build(cli.messageAllocator(), serial);
         }, [&recoveryOK, &recovered](auto result) {
           using Value = ZuDecay<decltype(result)>;
           if constexpr (ZuIsSame<Value, ZdbusParsed<GetIdRes>>{})
@@ -446,7 +445,7 @@ static void client()
       ZuCHECK(waitFor(recovered) && recoveryOK.load_() == 1,
         "pending-call slot was not released after timeout");
 
-      cli.call([&cancelSerial](Zi::IOBufAllocator *allocator, uint32_t serial) {
+      cli.call([&cli, &cancelSerial](uint32_t serial) {
         cancelSerial.store_(serial);
         Zdbus_::HeadSpec head;
         head.type = Zdbus_::MessageType::MethodCall;
@@ -455,7 +454,7 @@ static void client()
         head.interface = "org.example.ZdbusTest";
         head.member = "Hold";
         head.destination = "org.example.ZdbusTest";
-        return Zdbus_::message(allocator, head, Empty{});
+        return Zdbus_::message(cli.messageAllocator(), head, Empty{});
       }, [&cancelOK, &cancelCalls, &cancelled](
           Zdbus_::CallResult result) {
         ++cancelCalls;
@@ -474,12 +473,12 @@ static void client()
       ZuCHECK(waitFor(recovered) && recoveryOK.load_() == 2,
         "pending-call slot was not released after cancellation");
 
-      cli.call<FailReq>([&failReqSerial](Zi::IOBufAllocator *allocator, uint32_t serial) {
+      cli.call<FailReq>([&cli, &failReqSerial](uint32_t serial) {
         failReqSerial.store_(serial);
         IDReply request{{"ignored"}};
         FailReq req;
         req.init(&request);
-        return req.build(allocator, serial);
+        return req.build(cli.messageAllocator(), serial);
       }, [&rejectOK, &rejected, &failReqSerial,
           &failResSerial](auto result) {
         using Value = ZuDecay<decltype(result)>;
@@ -533,19 +532,19 @@ static void client()
       }, Zm::now(TimeoutSeconds));
       ZuCHECK(waitFor(matched), "AddMatch did not return");
       Zdbus_::SubText heldSender{heldInfo.headers.sender};
-      srv.send([heldSender = ZuMv(heldSender),
-          replySerial = heldInfo.serial](Zi::IOBufAllocator *allocator, uint32_t serial) {
+      srv.send([&srv, heldSender = ZuMv(heldSender),
+          replySerial = heldInfo.serial](uint32_t serial) {
         Zdbus_::HeadSpec head;
         head.type = Zdbus_::MessageType::MethodReturn;
         head.serial = serial;
         head.replySerial = replySerial;
         head.destination = heldSender;
-        return Zdbus_::message(allocator, head, IDReply{{"late"}});
+        return Zdbus_::message(srv.messageAllocator(), head, IDReply{{"late"}});
       }, [&lateSent](bool ok) {
         if (ok) lateSent.post();
       });
       ZuCHECK(waitFor(lateSent), "late return was not sent");
-      srv.send([&signalOutSerial](Zi::IOBufAllocator *allocator, uint32_t serial) {
+      srv.send([&srv, &signalOutSerial](uint32_t serial) {
         signalOutSerial.store_(serial);
         Zdbus_::HeadSpec head;
         head.type = Zdbus_::MessageType::Signal;
@@ -554,7 +553,7 @@ static void client()
         head.interface = "org.example.ZdbusTest";
         head.member = "Changed";
         IDReply body{{"changed"}};
-        return Zdbus_::message(allocator, head, body);
+        return Zdbus_::message(srv.messageAllocator(), head, body);
       });
       ZuCHECK(waitFor(signalled), "service signal did not arrive");
       ZuCHECK(waitFor(signalBarrier) && cancelCalls.load_() == 1,
@@ -576,14 +575,14 @@ static void client()
         "org.example.ZdbusTest", "Changed", firstSub.load_(),
         [&subRemoved](bool ok) { if (ok) subRemoved.post(); });
       ZuCHECK(waitFor(subRemoved), "signal unsubscribe failed");
-      srv.send([](Zi::IOBufAllocator *allocator, uint32_t serial) {
+      srv.send([&srv](uint32_t serial) {
         Zdbus_::HeadSpec head;
         head.type = Zdbus_::MessageType::Signal;
         head.serial = serial;
         head.path = "/org/example/ZdbusTest";
         head.interface = "org.example.ZdbusTest";
         head.member = "Changed";
-        return Zdbus_::message(allocator, head, IDReply{{"changed"}});
+        return Zdbus_::message(srv.messageAllocator(), head, IDReply{{"changed"}});
       });
       ZuCHECK(waitFor(subSignalled) && subOK.load_() == 3,
         "unsubscribed signal handler was still dispatched");

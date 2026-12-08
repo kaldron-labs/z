@@ -136,8 +136,10 @@ struct Engine : Zfix::Tx<Engine> {
   bool			detachHistory = false, reattachedHistory = false;
   bool			associationBeforeWire = true;
 
+  Zi::IOBufAllocator *fixBodyAllocator() const { return ZfixTest::sampleBodyAllocator(); }
+
   explicit Engine(TxLimits limits = {}, SessionConfig c = config(), uint64_t epoch = 1) :
-    Zfix::Tx<Engine>{ZuMv(c), limits, epoch} { bodyAllocator(ZfixTest::sampleBodyAllocator()); }
+    Zfix::Tx<Engine>{ZuMv(c), limits, epoch} { }
 
   void txPost(unsigned kind, uint64_t ticket) { tasks.push(Task{kind, ticket}); }
 

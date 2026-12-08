@@ -61,9 +61,8 @@ private:
 // where Zws's own Rx queue no longer accounts for their retained input buffers.
 class WSRx {
 public:
-  int begin(Zws::Opcode::T opcode, const Limits &limits, Zi::IOBufAllocator *allocator) {
+  int begin(Zws::Opcode::T opcode, const Limits &limits) {
     if (m_closed || opcode != Zws::Opcode::Text) return -1;
-    m_input.allocators(allocator, allocator);
     return m_input.begin(0, limits.maxJSONBytes) ? 1 : -1;
   }
   template <typename Rx>
@@ -72,7 +71,12 @@ public:
     while (rx && ok) ok = m_input.body(rx);
     return ok && m_input.buffer() ? 1 : -1;
   }
-  void open() { m_closed = false; }
+  template <typename Link>
+  void open(Link &link) {
+    using Hub = ZuDecay<decltype(*link.app())>;
+    m_input.bind<&Hub::frameAllocator, &Hub::frameAllocator>(link.app());
+    m_closed = false;
+  }
   void close() { m_closed = true; m_input.reset(); }
   bool up() const { return !m_closed; }
 
@@ -125,8 +129,7 @@ public:
       link.close(Zws::CloseCode::Unsupported);
       return -1;
     }
-    int rc = link.state().rx.begin(
-      opcode, endpoint()->limits(), link.app()->frameAllocator());
+    int rc = link.state().rx.begin(opcode, endpoint()->limits());
     if (rc < 0) link.close(Zws::CloseCode::TooLarge);
     return rc;
   }

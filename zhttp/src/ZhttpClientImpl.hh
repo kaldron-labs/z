@@ -263,6 +263,25 @@ private:
     }
   };
 
+  using TargetString = ZtString<ZtStringHeapID<"Zhttp.Target">>;
+  struct TargetOutput {
+    TargetString &target;
+    App &app;
+
+    template <typename T>
+    void operator <<(const T &value) { target << value; }
+    auto ensure(unsigned length) { return target.ensure(length); }
+    auto length() const { return target.length(); }
+    void length(unsigned length) { target.length(length); }
+
+    ZmRef<ZiIOBuf> allocBuf(unsigned headRoom) const {
+      auto buf = app.appAllocator()->allocBuf();
+      if (!buf || headRoom > buf->avail()) return {};
+      buf->skip += headRoom;
+      return buf;
+    }
+  };
+
 public:
   using ParserState = Parser::State;
 
@@ -276,7 +295,6 @@ public:
     ZmAssert(!m_responseActive);
     m_request = request;
     if (!request) return;
-    m_link->channel().appAllocators(m_app->appAllocator(), m_app->nodeAllocator());
     m_requestApp = request->request;
     m_operationOK = false;
     m_target.length(0);
@@ -293,9 +311,8 @@ public:
 	self->m_requestMethod = method;
 	emit(PrintSink{self, [](void *ctx, PrintView value) {
 	  auto self = static_cast<ClientSession *>(ctx);
-	  Writer out{&self->m_target,
-	    Native_::bufferWriterOps<ZuDecay<decltype(self->m_target)>, true>(),
-	    self->m_app->appAllocator()};
+	  TargetOutput target{self->m_target, *self->m_app};
+	  Writer out{&target, Native_::bufferWriterOps<TargetOutput, true>()};
 	  value.write(out);
 	}});
 	self->m_operationOK = true;
@@ -627,7 +644,6 @@ private:
   Link		*m_link = nullptr;
   LiveReq	*m_request = nullptr;
   Request	*m_requestApp = nullptr;
-  using TargetString = ZtString<ZtStringHeapID<"Zhttp.Target">>;
   TargetString	m_target;
   Method::T	m_requestMethod = Method::GET;
   bool		m_operationOK = false;

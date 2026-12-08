@@ -56,7 +56,9 @@ Treat static or temporary `ZiMultiplex` instances and multiplexers created
 solely to obtain allocators as red flags. Check static and temporary owners
 for multiplexer members. Trace each buffer allocator to the running
 workload's multiplexer and check that transport buffers retain the provider's
-backing and registration.
+backing and registration. Check that the hub registers allocators at startup
+and exposes them through accessors. Flag allocator parameters forwarded
+through callers that already have a path to the owner.
 See [allocator registration](../../docs/io.md#allocator-registration).
 
 Run `scripts/zverify --module zm` for a full module audit or

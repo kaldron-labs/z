@@ -302,6 +302,8 @@ struct Engine : Zfix::Tx<Engine>, HmacSign {
   bool fail = false;
   Error error;
 
+  Zi::IOBufAllocator *fixBodyAllocator() const { return ZfixTest::sampleBodyAllocator(); }
+
   static SessionConfig config() {
     SessionConfig c;
     c.identity.local = "CLIENT"; c.identity.peer = "SERVER";

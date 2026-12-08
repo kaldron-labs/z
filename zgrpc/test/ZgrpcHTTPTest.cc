@@ -189,8 +189,8 @@ static void request()
   ZuCheck(req.sent && req.ended && !req.failures && req.signs == 1);
   ZuCheck(emit->sink.data.length() == PrefixSize + req.signedBytes);
   FrameRx framed;
-  framed.allocator(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
-    Zi::IOBufType::App>>::get());
+  framed.bind(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
+    Zi::IOBufType::App>>::owner());
   Frame frame;
   unsigned used;
   ZuCheck(framed.feed(emit->sink.data, nullptr, used, frame) == FrameResult::Message &&
@@ -671,8 +671,8 @@ static void ownedRawOutput()
   ZuCheck(res.sendRaw_(ZuMv(buf)));
   ZuCheck(emit->sink.lastBuf.ptr() == identity);
   FrameRx parser;
-  parser.allocator(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
-    Zi::IOBufType::App>>::get());
+  parser.bind(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
+    Zi::IOBufType::App>>::owner());
   Frame frame;
   unsigned used;
   ZuCheck(parser.feed(emit->sink.data, emit->sink.lastBuf, used, frame) ==

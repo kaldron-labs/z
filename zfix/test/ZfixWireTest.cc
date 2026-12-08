@@ -312,6 +312,8 @@ struct SessionOwner : public LinkTx<SessionOwner> {
   bool		admitted = false, notified = false;
   Fmt::Error	error;
 
+  Zi::IOBufAllocator *fixBodyAllocator() const { return ZfixTest::sampleBodyAllocator(); }
+
   static SessionConfig config() {
     SessionConfig c; c.identity.version = Version::V4_4;
     c.identity.local = "LOCAL"; c.identity.peer = "PEER"; return c;

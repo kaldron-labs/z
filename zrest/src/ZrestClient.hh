@@ -185,7 +185,7 @@ struct ResParser : public Response, public Zhttp::Parser {
 
   void init() { object = new Object(); }
   void allocators(Zhttp::Channel *channel) {
-    if (channel) input.allocators(channel->appAllocator(), channel->nodeAllocator());
+    input.bind(channel);
   }
   void bodyMax(uint64_t max) { inputMax = max; }
 
@@ -447,7 +447,7 @@ struct MResParser : public Zhttp::Parser {
   void init(Builder &builder_, Zhttp::Channel *channel = nullptr) {
     builder = &builder_;
     allocatorChannel = channel;
-    sse.allocator(channel ? channel->appAllocator() : nullptr);
+    sse.bind(channel);
   }
   void bodyMax(uint64_t max) { inputMax = max; }
 

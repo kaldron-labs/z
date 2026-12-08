@@ -1915,7 +1915,8 @@ struct FinalCmd : MessageRecord {
 // while render() runs; encoders see owned spans when the DATA prefix drains.
 class ZhttpAPI FinalFields {
 public:
-  bool render(unsigned, const CatalogView &, FieldProvider &, Zi::IOBufAllocator *);
+  explicit FinalFields(const Channel &channel) : m_channel{channel} { }
+  bool render(unsigned, const CatalogView &, FieldProvider &);
   void fields(FieldOutput &) const;
 
 private:
@@ -1935,7 +1936,7 @@ private:
     PrintView, PrintView, bool);
 
   Storage m_fields;
-  Zi::IOBufAllocator *m_allocator = nullptr;
+  const Channel &m_channel;
   ZmRef<ZiIOBuf> m_bytes;
   unsigned m_limit = 0;
   unsigned m_cost = 0;
@@ -2155,6 +2156,12 @@ const ChannelOps &serverChannelOps()
 	ok = out.flush();
       });
       return ok;
+    },
+    [](const void *ctx) {
+      return static_cast<const Link *>(ctx)->app()->server->appAllocator();
+    },
+    [](const void *ctx) {
+      return static_cast<const Link *>(ctx)->app()->server->nodeAllocator();
     }};
   return ops;
 }
@@ -2322,6 +2329,12 @@ const ChannelOps &clientChannelOps()
 	ok = out.flush();
       });
       return ok;
+    },
+    .appAllocator = [](const void *ctx) {
+      return static_cast<const Link *>(ctx)->pool()->owner()->appAllocator();
+    },
+    .nodeAllocator = [](const void *ctx) {
+      return static_cast<const Link *>(ctx)->pool()->owner()->nodeAllocator();
     }};
   return ops;
 }

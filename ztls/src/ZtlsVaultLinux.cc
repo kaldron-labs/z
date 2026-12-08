@@ -293,7 +293,7 @@ private:
     auto result = ZmBlock<Zdbus_::CallResult>{}([this, path, interface, member, &arg](auto done)
     {
       m_client.call(
-	[path, interface, member, &arg](Zi::IOBufAllocator *allocator, uint32_t serial)
+	[this, path, interface, member, &arg](uint32_t serial)
       {
 	Zdbus_::HeadSpec head;
 	head.type = Zdbus_::MessageType::MethodCall;
@@ -302,7 +302,7 @@ private:
 	head.interface = interface;
 	head.member = member;
 	head.destination = Destination;
-	return Zdbus_::message(allocator, head, arg);
+	return Zdbus_::message(m_client.messageAllocator(), head, arg);
       }, ZuMv(done), Zm::now(TimeoutSeconds));
     });
     if (auto error = replyError(result); !!error) return ZuMv(error);

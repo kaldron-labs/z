@@ -532,7 +532,7 @@ public:
     return m_state == HTTPState::Receiving;
   }
   bool bodyInfo(Zhttp::Channel *channel, Zhttp::BodyType::T type, uint64_t length) {
-    if (channel) m_input.allocators(channel->appAllocator(), channel->nodeAllocator());
+    m_input.bind(channel);
     return bodyInfo(type, length);
   }
   template <typename Rx>
@@ -621,10 +621,8 @@ public:
     return true;
   }
   bool bodyInfo(Zhttp::Channel *channel, Zhttp::BodyType::T type, uint64_t length) {
-    if (channel) {
-      m_input.allocators(channel->appAllocator(), channel->nodeAllocator());
-      m_sse.allocator(channel->appAllocator());
-    }
+    m_input.bind(channel);
+    m_sse.bind(channel);
     return bodyInfo(type, length);
   }
 

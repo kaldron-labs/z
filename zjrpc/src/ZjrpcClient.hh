@@ -349,7 +349,7 @@ public:
   }
 
   void connected(Link &link, Zhttp::ConnectedInfo info) {
-    link.state().rx.open();
+    link.state().rx.open(link);
     if (!wsAccept()) { link.close(Zws::CloseCode::GoingAway); return; }
     ZmRef<WSOpen<Link>> action = new WSOpen<Link>{&link, ZuMv(info)};
     continue_([this, action = ZuMv(action)]() mutable {

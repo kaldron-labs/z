@@ -76,11 +76,11 @@ int main()
   cli.start();
   bool connected = waitFor(ready) && !failed.load_();
   if (connected) {
-    cli.call<GetIdReq>([](Zi::IOBufAllocator *allocator, uint32_t serial) {
+    cli.call<GetIdReq>([&cli](uint32_t serial) {
       Empty body;
       GetIdReq req;
       req.init(&body);
-      return req.build(allocator, serial);
+      return req.build(cli.messageAllocator(), serial);
     }, [&reply, &returned, &finished](auto result) {
       using Value = ZuDecay<decltype(result)>;
       if constexpr (ZuIsSame<Value, ZdbusParsed<GetIdRes>>{}) {

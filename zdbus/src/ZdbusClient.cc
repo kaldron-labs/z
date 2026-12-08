@@ -88,11 +88,11 @@ void Client::init(ZiMultiplex *sched, unsigned rxSid, unsigned txSid,
   m_methodFn = ZuMv(methodFn);
   m_failFn = ZuMv(failFn);
   m_cxn.init(sched, rxSid, txSid, ZuMv(addr), params.cxn,
-    [this] { connected_(); },
-    [this](ZmRef<ZiIOBuf> frame, FrameInfo info) {
-      frame_(ZuMv(frame), info);
-    },
-    [this](CxnFailure failure) { failed_(failure); });
+    CxnReadyFn{this, [](Client *self) { self->connected_(); }},
+    CxnFrameFn{this, [](Client *self, ZmRef<ZiIOBuf> frame, FrameInfo info) {
+      self->frame_(ZuMv(frame), info);
+    }},
+    CxnFailFn{this, [](Client *self, CxnFailure failure) { self->failed_(failure); }});
 }
 
 void Client::start()
@@ -153,12 +153,14 @@ void Client::txHello_0()
     "Hello off Tx", return);
   if (m_phase != ClientPhase::Stopped) return;
   m_phase = ClientPhase::Hello;
-  txCall_([](Zi::IOBufAllocator *allocator, uint32_t serial) {
+  txCall_(BuildFn{this, [](Client *self, uint32_t serial) {
     HelloBody body;
     HelloReq req;
     req.init(&body);
-    return req.build(allocator, serial);
-  }, [this](CallResult result) { txHello_1(ZuMv(result)); }, {}, true);
+    return req.build(self->messageAllocator(), serial);
+  }}, CallFn{this, [](Client *self, CallResult result) {
+    self->txHello_1(ZuMv(result));
+  }}, {}, true);
 }
 
 void Client::txHello_1(CallResult result)
@@ -207,21 +209,21 @@ void Client::send(BuildFn build, CxnSendFn fn)
 
 void Client::addMatch(ZuCSpan rule, CallFn fn, ZuTime timeout)
 {
-  call([rule = SubText{rule}](Zi::IOBufAllocator *allocator, uint32_t serial) {
+  call([this, rule = SubText{rule}](uint32_t serial) {
     MatchArgs args{rule};
     AddMatchReq req;
     req.init(&args);
-    return req.build(allocator, serial);
+    return req.build(messageAllocator(), serial);
   }, ZuMv(fn), timeout);
 }
 
 void Client::removeMatch(ZuCSpan rule, CallFn fn, ZuTime timeout)
 {
-  call([rule = SubText{rule}](Zi::IOBufAllocator *allocator, uint32_t serial) {
+  call([this, rule = SubText{rule}](uint32_t serial) {
     MatchArgs args{rule};
     RemoveMatchReq req;
     req.init(&args);
-    return req.build(allocator, serial);
+    return req.build(messageAllocator(), serial);
   }, ZuMv(fn), timeout);
 }
 
@@ -326,7 +328,7 @@ void Client::txSend_(BuildFn build, CxnSendFn fn)
     if (fn) fn(false);
     return;
   }
-  auto made = build(m_messageAllocator, serial);
+  auto made = build(serial);
   if (!made) {
     if (fn) fn(false);
     return;
@@ -358,7 +360,7 @@ void Client::txCall_(BuildFn build, CallFn fn, ZuTime timeout, bool hello)
     if (fn) fn(CallResult{{}, {}, ClientError::Queue});
     return;
   }
-  auto made = build(m_messageAllocator, serial);
+  auto made = build(serial);
   if (!made) {
     if (fn) fn(CallResult{{}, {}, ClientError::Build});
     return;
@@ -428,7 +430,7 @@ void Client::stop_0(CxnStopFn fn)
   if (fn) m_stopWaits.pushNode(new CxnStopQueue::Node{ZuMv(fn)});
   if (m_phase == ClientPhase::Stopping) return;
   m_phase = ClientPhase::Stopping;
-  m_cxn.stop([this] { stop_1(); });
+  m_cxn.stop(CxnStopFn{this, [](Client *self) { self->stop_1(); }});
 }
 
 void Client::stop_1()

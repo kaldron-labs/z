@@ -72,8 +72,8 @@ static void splits()
   const uint8_t wire[] = {0, 0, 0, 0, 3, 'a', 'b', 'c'};
   for (unsigned split = 0; split <= sizeof(wire); split++) {
     FrameRx rx;
-    rx.allocator(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
-      Zi::IOBufType::App>>::get());
+    rx.bind(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
+      Zi::IOBufType::App>>::owner());
     Frame frame;
     unsigned used = 0;
     auto result = rx.feed({wire, split}, nullptr, used, frame);
@@ -88,8 +88,8 @@ static void splits()
   }
   // Feed every byte independently, then reuse the input before inspecting output.
   FrameRx rx;
-  rx.allocator(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
-    Zi::IOBufType::App>>::get());
+  rx.bind(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
+    Zi::IOBufType::App>>::owner());
   Frame frame;
   for (unsigned i = 0; i < sizeof(wire); i++) {
     uint8_t c = wire[i];
@@ -107,8 +107,8 @@ static void coalesced()
   ZuTestScopeRT(coalesced);
   const uint8_t wire[] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 'x', 0, 0, 0, 0, 0};
   FrameRx rx;
-  rx.allocator(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
-    Zi::IOBufType::App>>::get());
+  rx.bind(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
+    Zi::IOBufType::App>>::owner());
   unsigned offset = 0;
   for (unsigned i = 0; i < 3; i++) {
     Frame frame;
@@ -127,8 +127,8 @@ static void errors()
   const uint8_t wire[] = {0, 0, 0, 0, 3, 'a', 'b', 'c'};
   for (unsigned n = 1; n < sizeof(wire); n++) {
     FrameRx rx;
-    rx.allocator(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
-      Zi::IOBufType::App>>::get());
+    rx.bind(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
+      Zi::IOBufType::App>>::owner());
     Frame frame;
     unsigned used;
     rx.feed({wire, n}, nullptr, used, frame);
@@ -141,8 +141,8 @@ static void errors()
   for (auto flag : flags) {
     uint8_t prefix[] = {flag, 0, 0, 0, 0};
     FrameRx rx;
-    rx.allocator(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
-      Zi::IOBufType::App>>::get());
+    rx.bind(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
+      Zi::IOBufType::App>>::owner());
     Frame frame;
     unsigned used;
     ZuCheckRT(rx.feed(prefix, nullptr, used, frame) == FrameResult::Failed);
@@ -150,8 +150,8 @@ static void errors()
     ZuCheckRT(!frame.backing);
   }
   FrameRx rx{2};
-  rx.allocator(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
-    Zi::IOBufType::App>>::get());
+  rx.bind(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
+    Zi::IOBufType::App>>::owner());
   Frame frame;
   unsigned used;
   ZuCheckRT(rx.feed(wire, nullptr, used, frame) == FrameResult::Failed && used == 5);
@@ -167,8 +167,8 @@ static void budgets()
   ZuTestScopeRT(budgets);
   const uint8_t wire[] = {0, 0, 0, 0, 3, 'a', 'b', 'c'};
   FrameRx rx;
-  rx.allocator(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
-    Zi::IOBufType::App>>::get());
+  rx.bind(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
+    Zi::IOBufType::App>>::owner());
   Frame frame;
   unsigned used, offset = 0;
   ZuCheckRT(rx.feed(wire, nullptr, used, frame, 0) == FrameResult::More && !used);
@@ -189,8 +189,8 @@ static void buffers()
   memcpy(buf->data(), wire, sizeof(wire));
   buf->length = sizeof(wire);
   FrameRx rx;
-  rx.allocator(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
-    Zi::IOBufType::App>>::get());
+  rx.bind(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
+    Zi::IOBufType::App>>::owner());
   Frame frame;
   unsigned used;
   ZuCheck(rx.feed(buf->cspan(), buf, used, frame) == FrameResult::Message);
@@ -214,8 +214,8 @@ static void protobuf()
     ZuCheckRT(buf.ptr() == identity);
     ZuCheckRT(buf && error == FrameError::OK && buf->skip >= 8 && buf->avail() >= 4);
     FrameRx rx;
-    rx.allocator(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
-      Zi::IOBufType::App>>::get());
+    rx.bind(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
+      Zi::IOBufType::App>>::owner());
     Frame frame;
     unsigned used;
     ZuCheckRT(rx.feed(buf->cspan(), buf, used, frame) == FrameResult::Message);
@@ -249,8 +249,8 @@ static void decoding()
   auto encoded = encodeFrame(ZgrpcTest::Allocator<Pool>::get()->allocBuf(), 0, 100,
     CtorOnly{Payload{{"borrowed"}}}, error);
   FrameRx rx;
-  rx.allocator(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
-    Zi::IOBufType::App>>::get());
+  rx.bind(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
+    Zi::IOBufType::App>>::owner());
   Frame frame;
   unsigned used;
   ZuCheck(rx.feed(encoded->cspan(), encoded, used, frame) == FrameResult::Message);
@@ -305,8 +305,8 @@ static void rich()
     if (changed) memcpy(input->data() + PrefixSize + sizeof(wire), last, sizeof(last));
     input->length = PrefixSize + size;
     FrameRx rx;
-    rx.allocator(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
-      Zi::IOBufType::App>>::get());
+    rx.bind(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
+      Zi::IOBufType::App>>::owner());
     Frame frame;
     unsigned used;
     ZuCheckRT(rx.feed(input->cspan(), input, used, frame) == FrameResult::Message && rx.end());
@@ -348,8 +348,8 @@ static void fragmentedOwner()
     auto identity = first.ptr();
     auto input = first->cspan();
     FrameRx parser;
-    parser.allocator(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
-      Zi::IOBufType::App>>::get());
+    parser.bind(ZgrpcTest::Allocator<Zi::IOBufBuiltinAllocator<
+      Zi::IOBufType::App>>::owner());
     Frame out;
     unsigned used;
     ZuCheck(parser.feed(input, ZuMv(first), used, out, UINT_MAX, true) == FrameResult::More);

@@ -43,6 +43,8 @@ struct Receiver : Rx<Receiver> {
 };
 
 struct Sender : Tx<Sender> {
+  Zi::IOBufAllocator *fixBodyAllocator() const { return ZfixTest::sampleBodyAllocator(); }
+
   explicit Sender(SessionConfig c = config(), uint64_t epoch = 1) :
     Tx<Sender>{ZuMv(c), {}, epoch} { }
 

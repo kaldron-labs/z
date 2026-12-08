@@ -81,8 +81,7 @@ static bool parse(const ZmRef<ZiIOBuf> &frame, const Zdbus_::FrameInfo &info, Bo
 static void
 method(ZdbusServer &server, PeerState &state, ZmRef<ZiIOBuf> frame, Zdbus_::FrameInfo info)
 {
-  server.send([frame = ZuMv(frame), info, &state, &server](Zi::IOBufAllocator *allocator,
-      uint32_t serial)
+  server.send([frame = ZuMv(frame), info, &state, &server](uint32_t serial)
   {
     auto head = replyHead(serial, info);
     if (info.headers.member == "OpenSession" && info.headers.path == ServicePath) {
@@ -90,12 +89,12 @@ method(ZdbusServer &server, PeerState &state, ZmRef<ZiIOBuf> frame, Zdbus_::Fram
       if (!parse(frame, info, arg) || arg.algorithm != "plain")
 	return Zdbus_::BuildResult{{}, {}, Zdbus_::BuildError::Body};
       ++state.sessions;
-      return Zdbus_::message(allocator, head, OpenSessionRes{Variant{Text{""}},
+      return Zdbus_::message(server.messageAllocator(), head, OpenSessionRes{Variant{Text{""}},
           Text{SessionPath}});
     }
     if (info.headers.member == "Close" && info.headers.path == SessionPath) {
       ++state.closes;
-      return Zdbus_::message(allocator, head, Empty{});
+      return Zdbus_::message(server.messageAllocator(), head, Empty{});
     }
     if (info.headers.member == "SearchItems" && info.headers.path == ServicePath) {
       SearchArg arg;
@@ -107,7 +106,7 @@ method(ZdbusServer &server, PeerState &state, ZmRef<ZiIOBuf> frame, Zdbus_::Fram
 	else
 	  reply.unlocked.push(Text{ItemPath});
       }
-      return Zdbus_::message(allocator, head, reply);
+      return Zdbus_::message(server.messageAllocator(), head, reply);
     }
     if (info.headers.member == "ReadAlias" && info.headers.path == ServicePath) {
       Text path;
@@ -115,20 +114,21 @@ method(ZdbusServer &server, PeerState &state, ZmRef<ZiIOBuf> frame, Zdbus_::Fram
 	path = CollectionPath;
       else
 	path = "/";
-      return Zdbus_::message(allocator, head, ReadAliasRes{ZuMv(path)});
+      return Zdbus_::message(server.messageAllocator(), head, ReadAliasRes{ZuMv(path)});
     }
     if (info.headers.member == "CreateCollection" && info.headers.path == ServicePath) {
       CreateCollectionArg arg;
       if (!parse(frame, info, arg)) return Zdbus_::BuildResult{{}, {}, Zdbus_::BuildError::Body};
       ++state.collections;
       state.hasCollection = true;
-      return Zdbus_::message(allocator, head, CreateCollectionRes{Text{CollectionPath},
-          Text{"/"}});
+      return Zdbus_::message(server.messageAllocator(), head,
+        CreateCollectionRes{Text{CollectionPath}, Text{"/"}});
     }
     if (info.headers.member == "Unlock" && info.headers.path == ServicePath) {
       UnlockArg arg;
       if (!parse(frame, info, arg)) return Zdbus_::BuildResult{{}, {}, Zdbus_::BuildError::Body};
-      return Zdbus_::message(allocator, head, UnlockRes{ZuMv(arg.objects), Text{"/"}});
+      return Zdbus_::message(server.messageAllocator(), head,
+        UnlockRes{ZuMv(arg.objects), Text{"/"}});
     }
     if (info.headers.member == "CreateItem" && info.headers.path == CollectionPath) {
       CreateItemArg arg;
@@ -139,7 +139,7 @@ method(ZdbusServer &server, PeerState &state, ZmRef<ZiIOBuf> frame, Zdbus_::Fram
       if (requestedKey == "global/denied") {
 	head.type = Zdbus_::MessageType::Error;
 	head.errorName = "org.freedesktop.Secret.Error.IsLocked";
-	return Zdbus_::message(allocator, head, Empty{});
+	return Zdbus_::message(server.messageAllocator(), head, Empty{});
       }
       state.key = ZuMv(requestedKey);
       state.value = decltype(state.value){arg.secret.value};
@@ -150,11 +150,12 @@ method(ZdbusServer &server, PeerState &state, ZmRef<ZiIOBuf> frame, Zdbus_::Fram
       state.withhold = state.key == "global/timedout";
       Text item = state.promptItem ? Text{"/"} : Text{ItemPath};
       Text prompt = state.promptItem ? Text{PromptObjPath} : Text{"/"};
-      return Zdbus_::message(allocator, head, CreateItemRes{ZuMv(item), ZuMv(prompt)});
+      return Zdbus_::message(server.messageAllocator(), head,
+        CreateItemRes{ZuMv(item), ZuMv(prompt)});
     }
     if (info.headers.member == "GetSecret" && info.headers.path == ItemPath) {
       ++state.secrets;
-      return Zdbus_::message(allocator,
+      return Zdbus_::message(server.messageAllocator(),
 	head,
 	GetSecretRes{
 	  Secret{Text{SessionPath}, {}, state.value, Text{"application/octet-stream"}}
@@ -162,9 +163,9 @@ method(ZdbusServer &server, PeerState &state, ZmRef<ZiIOBuf> frame, Zdbus_::Fram
     }
     if (info.headers.member == "Prompt" && info.headers.path == PromptObjPath) {
       ++state.prompts;
-      if (state.withhold) return Zdbus_::message(allocator, head, Empty{});
+      if (state.withhold) return Zdbus_::message(server.messageAllocator(), head, Empty{});
       bool dismiss = state.dismiss;
-      server.send([dismiss](Zi::IOBufAllocator *allocator, uint32_t signalSerial)
+      server.send([&server, dismiss](uint32_t signalSerial)
       {
 	Zdbus_::HeadSpec signal;
 	signal.type = Zdbus_::MessageType::Signal;
@@ -176,9 +177,9 @@ method(ZdbusServer &server, PeerState &state, ZmRef<ZiIOBuf> frame, Zdbus_::Fram
 	ZfDBUS::save(encoded, Ztls_::SS::PromptPath{Text{ItemPath}});
 	PromptCompleted body{
 	  dismiss, Variant{ZfDBUS::Any{encoded, "o", 0, ZfDBUS::Order::Little}}};
-	return Zdbus_::message(allocator, signal, body);
+	return Zdbus_::message(server.messageAllocator(), signal, body);
       });
-      return Zdbus_::message(allocator, head, Empty{});
+      return Zdbus_::message(server.messageAllocator(), head, Empty{});
     }
     return Zdbus_::BuildResult{{}, {}, Zdbus_::BuildError::Body};
   });

@@ -21,11 +21,21 @@ static Zi::IOBufAllocator *sampleAppAllocator()
   static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App> allocator;
   return &allocator;
 }
+
 static Zi::IOBufAllocator *sampleNodeAllocator()
 {
   static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiRxQueue::Node> allocator;
   return &allocator;
 }
+
+struct SampleHub {
+  auto appAllocator() const { return sampleAppAllocator(); }
+  auto nodeAllocator() const { return sampleNodeAllocator(); }
+};
+static constexpr SampleHub sampleHub;
+static constexpr Zhttp::ChannelOps sampleChannelOps{
+  .appAllocator = [](const void *) { return sampleHub.appAllocator(); },
+  .nodeAllocator = [](const void *) { return sampleHub.nodeAllocator(); }};
 
 
 using namespace ZuTestUtil;
@@ -543,9 +553,7 @@ static void zeroBodyTest()
 static void streamedBodyTest()
 {
   ZuTestScope(streamedBody);
-  const Zhttp::ChannelOps ops{};
-  Zhttp::Channel channel{ops};
-  channel.appAllocators(sampleAppAllocator(), sampleNodeAllocator());
+  Zhttp::Channel channel{sampleChannelOps};
   URIReqParser uriRequest;
   uriRequest.allocators(&channel);
   uriRequest.init();
@@ -639,9 +647,7 @@ static void streamedBodyTest()
 static void fixedBodyTest()
 {
   ZuTestScope(fixedBody);
-  const Zhttp::ChannelOps ops{};
-  Zhttp::Channel channel{ops};
-  channel.appAllocators(sampleAppAllocator(), sampleNodeAllocator());
+  Zhttp::Channel channel{sampleChannelOps};
   RawResParser raw;
   raw.allocators(&channel);
   raw.init();
@@ -694,9 +700,7 @@ static void fixedBodyTest()
 static void borrowedBodyTest()
 {
   ZuTestScope(borrowedBody);
-  const Zhttp::ChannelOps ops{};
-  Zhttp::Channel channel{ops};
-  channel.appAllocators(sampleAppAllocator(), sampleNodeAllocator());
+  Zhttp::Channel channel{sampleChannelOps};
   TestString source;
   source << "owned";
   BorrowedReqParser request;
@@ -756,9 +760,7 @@ static void borrowedFieldsTest()
 static void sseReceiveTest()
 {
   ZuTestScope(sseReceive);
-  const Zhttp::ChannelOps ops{};
-  Zhttp::Channel channel{ops};
-  channel.appAllocators(sampleAppAllocator(), sampleNodeAllocator());
+  Zhttp::Channel channel{sampleChannelOps};
   using Request = Zrest::ClientReq<SSEApp, SSECatalog, Zhttp::Profiles<Zhttp::H1TCP>>;
   ZmRef<SSECall> call = new SSECall{};
   Request request;
@@ -863,17 +865,17 @@ static void sseReceiveTest()
     !rejectedCall->completed && rejectedCall->failures == 1);
 
   Zhttp::SSEDecoder lineLimited{7, 32};
-  lineLimited.allocator(sampleAppAllocator());
+  lineLimited.bind(&sampleHub);
   ZuCheck(!lineLimited.feed("data: ab\n\n",
     [](Zhttp::SSEEvent) { }));
   Zhttp::SSEDecoder eventLimited{32, 1};
-  eventLimited.allocator(sampleAppAllocator());
+  eventLimited.bind(&sampleHub);
   ZuCheck(!eventLimited.feed("data: ab\n\n",
     [](Zhttp::SSEEvent) { }));
 
   unsigned atLimit = 0;
   Zhttp::SSEDecoder exactLine{8, 2};
-  exactLine.allocator(sampleAppAllocator());
+  exactLine.bind(&sampleHub);
   ZuCheck(exactLine.feed("data: ", [&atLimit](Zhttp::SSEEvent) {
     ++atLimit;
   }));
@@ -882,12 +884,12 @@ static void sseReceiveTest()
   }));
   ZuCheck(atLimit == 1 && exactLine.complete());
   Zhttp::SSEDecoder splitLine{8, 4};
-  splitLine.allocator(sampleAppAllocator());
+  splitLine.bind(&sampleHub);
   ZuCheck(splitLine.feed("data: ", [](Zhttp::SSEEvent) { }));
   ZuCheck(!splitLine.feed("xyz", [](Zhttp::SSEEvent) { }));
 
   Zhttp::SSEDecoder splitEvent{32, 4};
-  splitEvent.allocator(sampleAppAllocator());
+  splitEvent.bind(&sampleHub);
   ZuCheck(splitEvent.feed("data: ab\n", [](Zhttp::SSEEvent) { }));
   ZuCheck(!splitEvent.feed("data: cd\n\n",
     [](Zhttp::SSEEvent) { }));
@@ -1218,9 +1220,7 @@ static void rootPathTest()
 
   RootServer server;
   RootParser parser;
-  const Zhttp::ChannelOps ops{};
-  Zhttp::Channel channel{ops};
-  channel.appAllocators(sampleAppAllocator(), sampleNodeAllocator());
+  Zhttp::Channel channel{sampleChannelOps};
   parser.init(server);
   parser.allocators(&channel);
   parser.bodyMax(4096);
@@ -1317,9 +1317,7 @@ static bool authReceive(TestString wire, bool *decoded = nullptr)
 {
   if (decoded) *decoded = false;
   TestString original{wire}; // JSON/URI parsing may mutate its input.
-  const Zhttp::ChannelOps ops{};
-  Zhttp::Channel channel{ops};
-  channel.appAllocators(sampleAppAllocator(), sampleNodeAllocator());
+  Zhttp::Channel channel{sampleChannelOps};
   Parser parser;
   parser.allocators(&channel);
   parser.init();
@@ -1507,7 +1505,7 @@ static void inputOwnedTest()
   ZiRxStream<ZiRxQueue> rx;
   rx.push(ZuMv(original));
   Zrest::Input input;
-  input.allocators(sampleAppAllocator(), sampleNodeAllocator());
+  input.bind(&sampleHub);
   ZuCheck(input.begin(4, 32) && input.body(rx) && !rx);
   auto retained = input.take();
   ZuCheck(retained.ptr() == source && retained->data() == data &&
@@ -1561,9 +1559,7 @@ template <typename Parser>
 static void fragmentedFixedBody()
 {
   ZuTestScopeRT(fragmentedFixedBody);
-  const Zhttp::ChannelOps ops{};
-  Zhttp::Channel channel{ops};
-  channel.appAllocators(sampleAppAllocator(), sampleNodeAllocator());
+  Zhttp::Channel channel{sampleChannelOps};
   Parser parser;
   parser.allocators(&channel);
   parser.init();
