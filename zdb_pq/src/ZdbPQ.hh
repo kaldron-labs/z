@@ -265,7 +265,7 @@ inline unsigned vecSize(unsigned n, unsigned size) {
 }
 // return total size of an array buffer (variable-size elements)
 template <typename L>
-inline unsigned vecVarSize(unsigned n, L &&l /* @z{nr} */) {
+inline unsigned vecVarSize(unsigned n, L &&l) {
   unsigned size = vecSize(n, 0);
   if (size == UINT_MAX) return UINT_MAX;
   for (unsigned i = 0; i < n; i++) {
@@ -281,7 +281,7 @@ inline void vecInit(ZuSpan<uint8_t> &buf, unsigned oid, unsigned n) {
 }
 // append array element
 template <typename L>
-inline void vecAppend(ZuSpan<uint8_t> &buf, unsigned length, L &&l /* @z{nr} */) {
+inline void vecAppend(ZuSpan<uint8_t> &buf, unsigned length, L &&l) {
   new (buf.data()) VecElem{length};
   buf.offset(sizeof(VecElem));
   ZuFwd<L>(l)(buf.data(), length);
@@ -305,7 +305,7 @@ inline int validateVecHdr(const VecHdr *hdr)
 }
 // read array element (advances buf)
 template <typename L>
-inline auto vecElem(ZuBSpan &buf, L &&l /* @z{nr} */) {
+inline auto vecElem(ZuBSpan &buf, L &&l) {
   auto elem = reinterpret_cast<const VecElem *>(buf.data());
   unsigned length = elem->length;
   buf.offset(sizeof(VecElem));
@@ -315,7 +315,7 @@ inline auto vecElem(ZuBSpan &buf, L &&l /* @z{nr} */) {
 }
 
 template <typename S, typename L>
-inline void printVec(S &s, ZuBSpan buf, L &&print /* @z{nr} */) {
+inline void printVec(S &s, ZuBSpan buf, L &&print) {
   auto n = validateVecHdr(vecHdr(buf));
   s << '[';
   for (int i = 0; i < n; ++i) {

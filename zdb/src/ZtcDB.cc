@@ -61,7 +61,7 @@ public:
     m_map.del(db);
   }
 
-  unsigned all(Ztc::DBMgr::AllFn fn /* @z{nr} */) const {
+  unsigned all(Ztc::DBMgr::AllFn fn) const {
     ReadGuard guard(m_watchLock);
     unsigned n = 0;
     auto i = m_map.citer();
@@ -72,7 +72,7 @@ public:
     return n;
   }
 
-  void capture(Ztc::DBMgr::CaptureFn fn /* @z{nr} */) const {
+  void capture(Ztc::DBMgr::CaptureFn fn) const {
     ReadGuard guard(m_watchLock);
     unsigned count = m_map.count_();
     auto captures = ZmScratch(

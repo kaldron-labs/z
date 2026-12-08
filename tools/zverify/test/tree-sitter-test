@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { fixture, windows } from './fixture';
+
+test('a shared header and include cycle use one parse per changed snapshot across CLI processes', t => {
+  const f = fixture(t);
+  const a = 'za/src/ZaFirst.cc';
+  const b = 'za/src/ZaSecond.cc';
+  const h = 'za/src/ZaOuter.hh';
+  const nested = 'zb/src/ZbMacro.hh';
+  f.write(a, '#include <ZaOuter.hh>\n');
+  f.write(b, '#include "ZaOuter.hh"\n');
+  f.write(h, '#ifndef ZaOuter_HH\n#define ZaOuter_HH\n#include <zof/ZbMacro.hh>\n#endif // Old_HH\n');
+  const macro = val => f.write(nested, `#ifndef ZbMacro_HH\n#define ZbMacro_HH\n#include <ZaOuter.hh>\n#define NUMBER ${val}\n#endif\n`);
+  macro(7);
+  const trace = f.write('calls', '');
+  const preload = f.write('trace.mjs', `
+import { Parser } from ${JSON.stringify(import.meta.resolve('web-tree-sitter'))};
+import { appendFileSync } from 'node:fs';
+const parse = Parser.prototype.parse;
+Parser.prototype.parse = function (source, ...rest) {
+  appendFileSync(${JSON.stringify(trace)}, JSON.stringify(source) + '\\n');
+  return parse.call(this, source, ...rest);
+};
+`);
+  function audit(args) {
+    writeFileSync(trace, '');
+    const report = f.check(args, { NODE_OPTIONS: '--import=' + pathToFileURL(preload).href });
+    const output = readFileSync(trace, 'utf8').trim();
+    const calls = output ? output.split('\n').map(line => JSON.parse(line)) : [];
+    assert.equal(report.cache.calls, calls.length);
+    assert.equal(new Set(calls).size, calls.length);
+    assert.deepEqual(report.errors, [], report.stderr);
+    return report;
+  }
+  const args = ['-j4', '--apply', a, b, h, h];
+  const cold = audit(args);
+  assert.deepEqual(cold.changed, [h]);
+  assert.deepEqual(cold.cache, { calls: 4, hits: 0, misses: 4 });
+  assert.deepEqual(cold.files.dependencies, [nested]);
+  assert.match(readFileSync(join(f.root, h), 'utf8'), /#endif \/\/ ZaOuter_HH/);
+  const warm = audit(args);
+  assert.deepEqual(warm.findings, cold.findings);
+  assert.deepEqual(warm.files, cold.files);
+  assert.deepEqual(warm.cache, { calls: 0, hits: 4, misses: 0 });
+  macro(8);
+  assert.deepEqual(audit([a]).cache, { calls: 1, hits: 2, misses: 1 });
+  if (!windows) {
+    const alias = 'za/src/ZaAlias.hh';
+    symlinkSync('ZaOuter.hh', join(f.root, alias));
+    assert.deepEqual(audit([alias, h]).cache, { calls: 0, hits: 2, misses: 0 });
+  }
+  const dir = join(f.root, '.zverify/tree-sitter');
+  writeFileSync(join(dir, readdirSync(dir)[0]), 'truncated');
+  assert.deepEqual(audit(args).cache, { calls: 1, hits: 3, misses: 1 });
+});
+
+test('literal includes use the tracked header map and preserve uncertainty locally', t => {
+  const f = fixture(t);
+  const file = 'za/src/ZaUse.cc';
+  const hdr = 'zb/src/ZbAlias.hh';
+  f.write(hdr, '#ifndef ZbAlias_HH\n#define ZbAlias_HH\nusing Slice = ZuSpan<int>;\n#endif\n');
+  for (const role of ['afp', 'xdp']) f.write(`zpkt/${role}/ZpktCommon.hh`, '// shared basename\n');
+  f.write('zpkt/xdp/ZpktUnique.hh', '#ifndef ZpktUnique_HH\n#define ZpktUnique_HH\n#endif\n');
+  f.write('zb/test/ZbFlag.hh', '');
+  f.write(file, ['#if MODE', '#include <zof/ZbAlias.hh>', '#endif', 'constexpr Slice maybe{};',
+    '#include <ZpktUnique.hh>', '#include <ZpktCommon.hh>', '#include "ZbFlag.hh"', '#include PROJECT_HEADER',
+    '#include <vector>', 'struct S {', '#if PRIVATE', 'private:', '#endif', '  int either;', '};',
+    'int badSyntax = ;', 'int abcdefghijklmnopqrstuvwxyzabc;'].join('\n'));
+  const r = f.check([file]);
+  assert.ok(r.findings.some(f => f.rule === 'identifier_length' && f.location.line === 17));
+  assert.ok(!r.findings.some(f => ['constexpr_span', 'private_member_prefix'].includes(f.rule)));
+  assert.deepEqual(r.files.dependencies, [hdr, 'zpkt/xdp/ZpktUnique.hh']);
+  assert.deepEqual(r.diagnostics.filter(d => d.reason.includes('include')).map(d => d.location.line), [6, 7, 8]);
+  rmSync(join(f.root, hdr));
+  assert.equal(f.check([file]).cache.calls, 0);
+});
+
+test('log cleanup keeps reusable syntax and ignores paths outside the cache', t => {
+  const f = fixture(t);
+  assert.deepEqual(f.check(['--clean']).removedLogs, []);
+  assert.ok(!existsSync(join(f.root, '.zverify')));
+  const src = 'za/src/ZaValid.cc';
+  f.write(src, '\uFEFF// 🍀\r\nint abcdefghijklmnopqrstuvwxyzabc;\r\n');
+  const cold = f.check([src]);
+  assert.deepEqual(cold.findings[0].location, { file: src, line: 2, column: 5 });
+  const log = '.zverify/reports/previous.log';
+  f.write(log, 'Previous report');
+  const outside = f.write('reports/keep.log', '');
+  if (!windows) symlinkSync(join(f.root, 'reports'), join(f.root, '.zverify/external'));
+  assert.equal(f.check(['--clean', src]).status, 2);
+  assert.deepEqual(f.check(['--clean']).removedLogs, [log]);
+  assert.ok(existsSync(outside));
+  assert.deepEqual(f.check([src]).cache, { calls: 0, hits: 1, misses: 0 });
+});
+
+test('a recovered syntax tree with an ERROR root is reusable', t => {
+  const f = fixture(t);
+  const file = 'za/src/ZaRecovery.cc';
+  f.write(file, [
+    'struct PrintScan {',
+    '  static int scanLast(ZuCSpan s) {',
+    '    while (offset < length) {',
+    '      offset += j;',
+    "      if (offset < length && data[offset] == '-') {",
+    '        if ((j = end.scan(data + offset + 1, length - offset - 1)) > 0) {'
+  ].join('\n'));
+  const cold = f.check([file]);
+  const dir = join(f.root, '.zverify/tree-sitter');
+  const slot = JSON.parse(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'));
+  assert.equal(JSON.parse(slot.payload)[0][0], 'ERROR');
+  assert.deepEqual(cold.cache, { calls: 1, hits: 0, misses: 1 });
+  const warm = f.check([file]);
+  assert.deepEqual(warm.cache, { calls: 0, hits: 1, misses: 0 });
+  assert.deepEqual(cold.diagnostics, warm.diagnostics);
+});

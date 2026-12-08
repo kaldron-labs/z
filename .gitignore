@@ -205,10 +205,11 @@ tags
 
 # zverify source package and generated installations.
 !/tools/zverify/.npmrc
-!/tools/zverify/ast
-!/tools/zverify/ast-worker
+!/tools/zverify/atomic-write
+!/tools/zverify/tree-sitter
+!/tools/zverify/includes
+!/tools/zverify/syntax-rules
 !/tools/zverify/cli
-!/tools/zverify/compilation
 !/tools/zverify/context
 !/tools/zverify/cpp
 !/tools/zverify/directives
@@ -224,6 +225,7 @@ tags
 !/tools/zverify/package.json
 !/tools/zverify/package-lock.json
 !/tools/zverify/pnpm-lock.yaml
+!/tools/zverify/probe
 !/tools/zverify/report
 !/tools/zverify/setup
 !/tools/zverify/skills

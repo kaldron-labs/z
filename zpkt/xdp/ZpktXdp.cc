@@ -147,7 +147,7 @@ public:
   unsigned send(ZuSpan<const TxPacket>) override;
   void rx() override;
   unsigned pollTx() override { return ready() ? reapTx(mx()->txQuantum()) : 0; }
-  unsigned allQueues(Ztc::QueueMgr::AllFn /* @z{nr} */) const override;
+  unsigned allQueues(Ztc::QueueMgr::AllFn) const override;
 
   void reserveTxPools(ZuSpan<Zi::IOBufPool *const> pools) override {
     ZmAssert_(mx() && Engine::state() == ZmEngineState::Stopped && !allocated());

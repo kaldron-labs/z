@@ -139,13 +139,13 @@ struct Array {
 // iteration - all() is const by default, all<true>() is mutable
   template <bool Mutable = false, typename _ = Underlying, typename L,
     ZuIfT<ZuIsConst<_>{} || !Mutable, int> = 0>
-  void all(L &&l /* @z{nr} */) const {
+  void all(L &&l) const {
     for (uint64_t i = 0, n = impl()->length(); i < n; i++)
       ZuFwd<L>(l)((*this)[i]);
   }
   template <bool Mutable, typename _ = Underlying, typename L,
     ZuIfT<Mutable && !ZuIsConst<_>{}, int> = 0>
-  void all(L &&l /* @z{nr} */) {
+  void all(L &&l) {
     for (uint64_t i = 0, n = impl()->length(); i < n; i++)
       ZuFwd<L>(l)((*this)[i]);
   }

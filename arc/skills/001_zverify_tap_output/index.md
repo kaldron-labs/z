@@ -24,7 +24,7 @@ for its file. [Regression tests](../../../tools/zverify/test/report-test)
 Valid cached ASTs provide dependency and lookup data during preparation.
 Workers decode each AST once for verification. The progress display reserves
 space for the full `AST` label when Clang runs. A compatible tag database is
-updated with `global -u`. [Cache and tag update tests](../../../tools/zverify/test/ast-test)
+updated with `global -u`. [Cache and tag update tests](https://github.com/kaldron-labs/z/blob/4a4c83eef7eb8287135e5d58ce49385c681ef3de/tools/zverify/test/ast-test)
 
 AST generation uses the same job limit and scheduling rules as verification.
 Each AST worker reads Clang's output directly and caches the compressed

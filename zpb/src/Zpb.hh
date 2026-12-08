@@ -997,7 +997,7 @@ public:
   }
 
   template <typename F, typename L>
-  static consteval void eachNumber(L &&l /* @z{nr} */) {
+  static consteval void eachNumber(L &&l) {
     if constexpr (UnionField<F>{}) {
       using T = ObjectType<typename F::T>;
       using Alts = As<T>::Types;
@@ -1515,7 +1515,7 @@ private:
   template <bool Validate, typename F, bool Required = true,
     typename Apply>
   static bool readField(ZuBSpan bytes, unsigned &pos, Wire::T type,
-    Apply &&apply /* @z{nr} */, unsigned depth = UINT_MAX) {
+    Apply &&apply, unsigned depth = UINT_MAX) {
     constexpr unsigned code = F::Code;
     if constexpr (code == ZfFieldTC::Bool ||
       (code >= ZfFieldTC::Int8 && code <= ZfFieldTC::UInt64)) {
@@ -1637,7 +1637,7 @@ private:
 
   template <template <typename> class Filter, typename Apply>
   static bool scan(
-    ZuBSpan bytes, Apply &&apply /* @z{nr} */, unsigned maxDepth = UINT_MAX)
+    ZuBSpan bytes, Apply &&apply, unsigned maxDepth = UINT_MAX)
   {
     using Active = ZuTypeGrep<Filter, Fields>;
     using Dispatch = ZuTypeApply<ZuTypeConcat, ZuTypeMap<Cases, Active>>;

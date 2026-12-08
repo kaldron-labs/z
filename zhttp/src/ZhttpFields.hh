@@ -46,7 +46,7 @@ ZtEnumNS(ZhttpAPI, FieldSection, int8_t, Informational, Final, Trailers);
 namespace FieldSection { enum { Invalid = -1 }; }
 
 template <typename Rx, typename L>
-bool bodyEach(Rx &rx, L &&l /* @z{nr} */) {
+bool bodyEach(Rx &rx, L &&l) {
   while (rx) {
     int64_t n = rx.consume(
       [](ZuSpan<uint8_t> span) -> int64_t { return span.length(); },

@@ -1,0 +1,571 @@
+import { isHeader } from './source';
+
+const naming = 'docs/style.md#length-and-abbreviations';
+const shape = 'docs/style.md#class-and-struct-shape';
+const lifetime = 'docs/io.md#lifetime';
+const storage = 'docs/framework.md#storage-and-lifetime';
+const control = 'skills/audit/references/control-flow.md';
+const memory = 'skills/audit/references/memory.md';
+const review = 'needs_review';
+const recordType = /^(?:struct|class|union)_specifier$/;
+const scopeType = /^(?:compound_statement|function_definition|lambda_expression|for_statement|for_range_loop|if_statement|while_statement|field_declaration_list|namespace_definition|translation_unit)$/;
+const declKind = /^(?:declaration|field_declaration|parameter_declaration|optional_parameter_declaration|function_definition|type_definition)$/;
+const identifier = /^(?:identifier|type_identifier|field_identifier|namespace_identifier)$/;
+
+function ancestor(node, predicate) {
+  for (let p = node?.parent; p; p = p.parent) if (predicate(p)) return p;
+}
+
+const field = (node, role) => node?.children.find(n => n.field === role);
+const declarators = node => node.children.filter(n => n.field === 'declarator');
+function declared(node) {
+  if (!node || identifier.test(node.kind)) return node;
+  if (node.kind === 'qualified_identifier') return declared(field(node, 'name'));
+  const child = field(node, 'declarator') ?? node.children.find(n =>
+    n.kind.endsWith('_declarator') || identifier.test(n.kind));
+  return declared(child);
+}
+
+function tree(rows) {
+  const nodes = [];
+  for (const [kind, field, index, start, end, missing] of rows) {
+    const parent = nodes[index];
+    const node = { kind, field, parent, start, end, children: [] };
+    if (missing || kind === 'ERROR') {
+      for (let p = node; p && !p.damaged; p = p.parent) p.damaged = true;
+    }
+    parent?.children.push(node);
+    nodes.push(node);
+  }
+  return nodes;
+}
+
+function methodDeclarator(d) {
+  while (d) {
+    if (d.kind === 'function_declarator') return field(d, 'declarator')?.kind !== 'parenthesized_declarator';
+    d = field(d, 'declarator') ?? d.children.find(c => c.kind.endsWith('_declarator'));
+  }
+  return false;
+}
+
+export function declarationFacts(file, rows, text, location, guard) {
+  const facts = [];
+  const records = new Map();
+  const accessible = new Map();
+  for (let i = 0; i < rows.length; i++) {
+    const [kind, , parent, start, end] = rows[i];
+    if (recordType.test(kind)) records.set(i, { access: kind === 'class_specifier' ? 'private' : 'public' });
+    if (rows[i][1] === 'name' && records.has(parent)) records.get(parent).name = text.slice(start, end);
+    if (kind === 'field_declaration_list' && records.has(parent)) accessible.set(i, records.get(parent));
+    const owner = accessible.get(parent);
+    if (owner && kind === 'access_specifier') owner.access = text.slice(start, end);
+    if (owner && /^preproc_(?:if|el)/.test(kind) && /\b(?:public|private|protected)\s*:/.test(text.slice(start, end)))
+      owner.access = undefined;
+    if (kind === 'field_identifier' && rows[i][1] === 'declarator' && rows[parent][0] === 'field_declaration') {
+      const cls = accessible.get(rows[parent][2]);
+      const name = text.slice(start, end);
+      if (cls?.name && cls.access === 'private' && name.startsWith('m_')) {
+        let j = rows[rows[parent][2]][2];
+        while (j > 0 && !/^preproc_(?:if|el)|^namespace_definition$/.test(rows[j][0])) j = rows[j][2];
+        if (!j || j === guard)
+          facts.push({ kind: 'field', name: cls.name + '::' + name, site: location(file, start) });
+      }
+    }
+    if (kind !== 'alias_declaration' && kind !== 'function_definition' && kind !== 'declaration') continue;
+    // Only standalone, unconditionally visible namespace-scope evidence can
+    // support a cross-file lookup by the plain spelling used here.
+    let j = parent;
+    while (j > 0) {
+      if (j !== guard) break;
+      j = rows[j][2];
+    }
+    if (j > 0) continue;
+    const value = text.slice(start, end);
+    if (kind === 'alias_declaration') {
+      const match = /^using\s+(\w+)\s*=\s*([^;]+);$/.exec(value);
+      if (match) facts.push({ kind: 'alias', name: match[1], type: match[2].trim(), site: location(file, start) });
+    } else {
+      const fn = /^(?:inline\s+|static\s+)?[\w:*&<> ]+?\s*\b(\w+)\s*\(([^()]*)\)\s*(;|\{[\s\S]*)$/.exec(value);
+      if (fn) facts.push({ kind: 'function', name: fn[1], site: location(file, start),
+        allocates: /^\{\s*return\s+new\s+[\w:]+\s*(?:\{\}|\(\))?\s*;\s*\}$/.test(fn[3]),
+        defaultNew: /^(?:[^,]*,)*[^,]*=\s*new\s+[\w:]+(?:\{\}|\(\))?\s*$/.test(fn[2]) ?
+          fn[2].split(',').length - 1 : -1 });
+    }
+  }
+  return facts;
+}
+
+export function inspectSyntax(context, file, rows, facts) {
+  const source = context.read(file).text;
+  const nodes = tree(rows);
+  const text = n => n ? source.slice(n.start, n.end) : '';
+  const site = n => context.location(file, n.start);
+  const report = (rule, n, guide, message, related = [], status = 'proven', severity) => {
+    context.find(rule, file, n.start, guide, message, { related: related.map(r => r.file ? r : site(r)), status, severity });
+  };
+  // The grammar can recover a statement-looking fragment from the middle
+  // of a multiline macro definition. Its tokens do not declare members.
+  const macroLines = [...source.matchAll(/^[ \t]*#[ \t]*define\b(?:[^\\\r\n]|\\(?:\r?\n|[^\r\n]))*/gm)]
+    .map(m => [m.index, m.index + m[0].length]);
+  function inMacro(offset) {
+    let lo = 0, hi = macroLines.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (macroLines[mid][1] <= offset) lo = mid + 1;
+      else hi = mid;
+    }
+    return macroLines[lo]?.[0] <= offset;
+  }
+  const names = new Map();
+  const localAliases = new Map();
+  const imported = new Map();
+  for (const fact of facts) {
+    const key = fact.kind + ':' + fact.name;
+    imported.set(key, imported.has(key) ? null : fact);
+  }
+  const bindings = new Map();
+  function noteName(node) {
+    if (node && identifier.test(node.kind) && !inMacro(node.start)) names.set(node.start, node);
+  }
+  for (const n of nodes) {
+    if (declKind.test(n.kind)) {
+      for (const d of declarators(n)) {
+        const name = declared(d);
+        noteName(name);
+        if (!name || n.kind === 'function_definition') continue;
+        const key = text(name);
+        if (!bindings.has(key)) bindings.set(key, []);
+        const scope = ancestor(n, p => scopeType.test(p.kind));
+        const arm = ancestor(n, p => /^preproc_(?:if|el)/.test(p.kind));
+        bindings.get(key).push({ n, d, name, scope, arm, type: text(field(n, 'type')) });
+      }
+    } else if (recordType.test(n.kind) || /^(?:namespace_definition|enumerator|enum_specifier|alias_declaration)$/.test(n.kind)) {
+      noteName(field(n, 'name'));
+      if (n.kind === 'alias_declaration') {
+        const name = text(field(n, 'name'));
+        localAliases.set(name, localAliases.has(name) ? null : n);
+      }
+    } else if (n.kind === 'type_parameter_declaration') noteName(n.children.find(c => identifier.test(c.kind)));
+  }
+  function lookup(name, use) {
+    const candidates = bindings.get(name);
+    if (!candidates) return;
+    for (let p = use; p; p = p.parent) {
+      const matches = candidates.filter(b => b.scope === p &&
+        (b.name.start <= use.start || p.kind === 'field_declaration_list') &&
+        (!b.arm || ancestor(use, a => a === b.arm)));
+      if (matches.length) return matches.length === 1 ? matches[0] : undefined;
+    }
+  }
+  function resolveType(type, use) {
+    const related = [];
+    const seen = new Set();
+    while (/^\w+$/.test(type) && !seen.has(type)) {
+      seen.add(type);
+      if (localAliases.has(type)) {
+        const alias = localAliases.get(type);
+        if (!alias || alias.end > use.start) break;
+        const scope = ancestor(alias, p => scopeType.test(p.kind) || /^preproc_(?:if|el)/.test(p.kind));
+        if (scope && !ancestor(use, p => p === scope)) break;
+        related.push(alias);
+        type = text(field(alias, 'type'));
+      } else {
+        const fact = imported.get('alias:' + type);
+        if (!fact) break;
+        related.push(fact.site);
+        type = fact.type;
+      }
+    }
+    return { type, related };
+  }
+  for (const n of names.values()) {
+    const name = text(n);
+    const length = Buffer.byteLength(name);
+    if (length > 28) report('identifier_length', n, naming, `Declaration ${name} (${length} bytes)` +
+      (name.endsWith('__') ? '. Shorten the stem and preserve the trailing underscores' : ''));
+    const words = name.replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+    if (words.split(/[ _0-9]+/).some(w => /^(?:acked|nack|nackd|nacked)$/i.test(w)))
+      report('ack_nak_spelling', n, naming, `${name} uses a nonstandard ACK/NAK spelling`);
+  }
+
+  const privateFields = new Map();
+  function inspectRecord(record) {
+    const name = text(field(record, 'name'));
+    const body = field(record, 'body');
+    if (!body) return;
+    let mixed = false;
+    function sequence(members, state) {
+      for (const node of members) {
+        // Recovery can swallow the end of one record and attach the next
+        // record's fields to it. Stop using this owner at the unmatched brace.
+        if (node.damaged) {
+          let depth = 0;
+          for (const token of context.read(file).cpp.masked.slice(node.start, node.end).match(/[{}]/g) ?? []) {
+            depth += token === '{' ? 1 : -1;
+            if (depth < 0) return { closed: true };
+          }
+        }
+        if (/^preproc_(?:if|ifdef)$/.test(node.kind)) {
+          const branches = [];
+          let arm = node;
+          while (arm) {
+            branches.push(sequence(arm.children.filter(c => !['condition', 'alternative', 'name'].includes(c.field)),
+              { ...state }));
+            if (arm.kind === 'preproc_else') break;
+            arm = field(arm, 'alternative');
+          }
+          if (!arm) branches.push(state);
+          if (branches.some(b => b.closed)) return { closed: true };
+          state = Object.fromEntries(Object.keys(state).map(key =>
+            [key, branches.every(b => b[key] === branches[0][key]) ? branches[0][key] : undefined]));
+        } else if (node.kind === 'access_specifier') state.access = text(node);
+        else if (node.kind === 'function_definition') state.method = node;
+        else if (node.kind === 'field_declaration') {
+          const isStatic = node.children.some(c => c.kind === 'storage_class_specifier' && text(c) === 'static');
+          for (const d of declarators(node)) {
+            const id = declared(d);
+            if (!id || node.damaged || inMacro(id.start) || id.kind !== 'field_identifier' ||
+                /^(?:private|protected|public|unsigned|signed|long|short|nullptr|void|bool|int)$/.test(text(id))) continue;
+            if (methodDeclarator(d)) { state.method = id; continue; }
+            if (isStatic) continue;
+            if (state.access === 'private') {
+              if (!text(id).startsWith('m_')) report('private_member_prefix', id, shape, `Private field ${text(id)} requires m_`);
+              const key = name + '::' + text(id);
+              privateFields.set(key, privateFields.has(key) ? null : { record, id });
+            }
+            if (state.access === 'public' && record.kind === 'struct_specifier' && state.method)
+              report('struct_field_order', id, shape, `Public field ${text(id)} follows a member function`, [state.method]);
+            if (state.access === 'private' || state.access === 'public') {
+              const opposite = state[state.access === 'private' ? 'public' : 'private'];
+              if (!mixed && opposite) {
+                mixed = true;
+                report('mixed_member_access', field(record, 'name') ?? record, shape, `${name} mixes public and private data`, [opposite, id]);
+              }
+              state[state.access] = id;
+            }
+          }
+        }
+      }
+      return state;
+    }
+    sequence(body.children, { access: record.kind === 'class_specifier' ? 'private' : 'public',
+      public: undefined, private: undefined, method: undefined });
+  }
+  for (const n of nodes) if (recordType.test(n.kind)) inspectRecord(n);
+
+  function isFunctionParameter(n) {
+    const template = n.parent?.parent;
+    return template?.kind === 'template_declaration' && template.children.some(c =>
+      c.kind === 'function_definition' || (c.kind === 'declaration' && declarators(c).some(methodDeclarator)));
+  }
+  function enclosingFunction(n) {
+    return ancestor(n, p => p.kind === 'function_definition' || p.kind === 'lambda_expression');
+  }
+  function loopFor(n) {
+    for (let p = n.parent; p; p = p.parent) {
+      if (p.kind === 'function_definition' || p.kind === 'lambda_expression') break;
+      if (/^(?:for_statement|for_range_loop|while_statement)$/.test(p.kind) ||
+          (p.kind === 'do_statement' && !/^\(\s*(?:false|0)\s*\)$/.test(text(field(p, 'condition'))))) return p;
+    }
+  }
+  const local = (b, fn) => b && fn && enclosingFunction(b.n) === fn &&
+    !b.n.children.some(p => p.kind === 'storage_class_specifier') && !/[&]/.test(text(b.d).slice(0, b.name.start - b.d.start));
+  const expr = n => n?.children.find(c => c.kind !== 'comment');
+  const simple = n => text(n).replace(/\s+/g, '');
+  const fnName = fn => text(declared(field(fn, 'declarator')));
+  const timers = new Map();
+  const receiverType = (name, n) => resolveType(lookup(name, n)?.type ?? '', n).type;
+  function checkLambda(n) {
+    const captures = text(field(n, 'captures'));
+    const outer = enclosingFunction(n);
+    const call = ancestor(n, p => p.kind === 'call_expression' || p.kind === 'lambda_expression' || p.kind === 'compound_statement');
+    const target = text(field(call, 'function'));
+    for (const match of captures.matchAll(/(?:\[|,)\s*&\s*([\w]+)\s*(?=,|\])/g)) {
+      const b = lookup(match[1], n);
+      if (!local(b, outer)) continue;
+      const ret = ancestor(n, p => p.kind !== 'parenthesized_expression');
+      if (ret?.kind === 'return_statement') {
+        report('escaping_callback_borrow', ret, lifetime, `Returned callback borrows automatic ${match[1]}`, [b.name]);
+        break;
+      }
+      const container = ancestor(n, p => p.kind === 'declaration' || p.kind.endsWith('_statement'));
+      if (/\b(?:rxRun|txRun|defer|enqueue|runLater)$/.test(target) ||
+          (container?.kind === 'declaration' && /^static\b/.test(text(container)))) {
+        report('escaping_callback_borrow', n, lifetime, `Deferred callback borrows ${match[1]}`, [b.name], review);
+        break;
+      }
+    }
+    const match = /^\[\s*(\w+)\s*\]$/.exec(captures);
+    if (!match || /\bmutable\b/.test(source.slice(n.start, field(n, 'body')?.start))) return;
+    const b = lookup(match[1], n);
+    if (!(match[1] === 'this' || (b && (/\*/.test(source.slice(b.d.start, b.name.start)) ||
+        /^ZmRef\s*</.test(resolveType(b.type, n).type))))) return;
+    const owner = ancestor(n, p => /^(?:declaration|call_expression|compound_literal_expression|expression_statement)$/.test(p.kind));
+    const factory = /^(.*?)::(?:Lambda::)?(?:fn|mvFn)$/.exec(target);
+    const type = resolveType(factory?.[1] ?? text(field(owner, 'type')), n).type;
+    if (/^(?:::)?ZmFn\s*</.test(type))
+      report('zmfn_single_capture', n, 'docs/framework.md#callbacks', 'Use the built-in ZmFn capture for this pointer or ZmRef');
+  }
+  function checkBlock(n) {
+    const pure = new Map();
+    let cleared;
+    for (const statement of n.children) {
+      if (statement.kind === 'comment') continue;
+      const d = field(statement, 'declarator');
+      const value = field(d, 'value');
+      const key = simple(value);
+      if (cleared && /^(?:return_statement|expression_statement|declaration)$/.test(statement.kind)) {
+        function dereferences(node) {
+          if (node.kind === 'lambda_expression') return false;
+          const receiver = field(node, 'argument');
+          if (node.kind === 'field_expression' && text(field(node, 'operator')) === '->' &&
+              receiver?.kind === 'identifier' && text(receiver) === cleared.name) return true;
+          return node.children.some(dereferences);
+        }
+        if (dereferences(statement))
+          report('invalidated_handle_use', statement, lifetime, `Use of ${cleared.name} after it was cleared`, [cleared.node]);
+      }
+      cleared = undefined;
+      const clear = /^(\w+)\s*(?:\.\s*reset\s*\(\s*\)|=\s*nullptr)\s*;$/.exec(text(statement));
+      if (clear && /^(?:Z[mu]Ref)\s*</.test(receiverType(clear[1], statement)))
+        cleared = { name: clear[1], node: statement };
+      if (statement.kind !== 'declaration' || !value || !/^(?:primitive_type|sized_type_specifier|placeholder_type_specifier)$/.test(field(statement, 'type')?.kind)) {
+        pure.clear();
+        continue;
+      }
+      let readsLocal = false;
+      function pureOperands(node) {
+        if (!node) return false;
+        if (node.kind === 'number_literal') return /^\d+[ul]*$/i.test(text(node));
+        if (node.kind === 'identifier') {
+          readsLocal = true;
+          const b = lookup(text(node), statement);
+          return b && /^(?:(?:unsigned|signed|short|long|int|char|bool)\s*)+$/.test(b.type) &&
+            !b.n.children.some(c => text(c) === 'volatile') && !/[&*]/.test(text(b.d).split('=')[0]);
+        }
+        if (node.kind === 'parenthesized_expression') return pureOperands(expr(node));
+        return node.kind === 'binary_expression' && /^(?:[+*/%&|^-]|<<|>>)$/.test(text(field(node, 'operator'))) &&
+          pureOperands(field(node, 'left')) && pureOperands(field(node, 'right'));
+      }
+      if (!pureOperands(value)) { pure.clear(); continue; }
+      if (value.kind === 'binary_expression' && readsLocal) {
+        if (pure.has(key)) report('repeated_pure_read', value, control, 'Repeated pure expression with unchanged operands', [pure.get(key)]);
+        pure.set(key, value);
+      }
+    }
+  }
+  function checkCall(n) {
+    const callee = field(n, 'function');
+    const target = text(callee);
+    const fn = enclosingFunction(n);
+    const method = text(field(callee, 'field'));
+    const receiver = text(field(callee, 'argument'));
+    const type = receiverType(receiver, n);
+    const recoveredConstantArm = ancestor(n, p => {
+      if (p.kind !== 'compound_statement' || !p.parent) return false;
+      const previous = p.parent.children[p.parent.children.indexOf(p) - 1];
+      return previous?.kind === 'ERROR' && /^if\s+consteval$/.test(text(previous).trim());
+    });
+    if (/^(?:::)?ZuAddr$/.test(target) && fn && !recoveredConstantArm && !ancestor(n, p =>
+      /^(?:decltype|sizeof_expression|noexcept_expression|requires_expression|static_assert_declaration)$/.test(p.kind) ||
+      (p.kind === 'declaration' && p.children.some(c => /^(?:constexpr|constinit)$/.test(text(c)))) ||
+      (p.kind === 'function_definition' && p.children.some(c => /^(?:constexpr|consteval)$/.test(text(c)))) ||
+      (p.kind === 'if_statement' && /^if\s*!?\s*consteval\b/.test(text(p))))) {
+      report('runtime_zuaddr', n, 'docs/cpp.md#core-language', 'ZuAddr appears in a runtime expression',
+        [], imported.get('function:ZuAddr')?.site.file === 'zu/src/ZuLib.hh' ? 'proven' : review);
+    }
+    const singleton = /^(?:::)?ZmSingleton\s*<\s*([\w:]+(?:<[^<>]+>)?)\s*>\s*::\s*(?:instance|get)$/.exec(target);
+    if (singleton) {
+      const owner = singleton[1];
+      const record = ancestor(n, p => recordType.test(p.kind));
+      const signature = text(field(fn, 'declarator'));
+      const own = text(field(record, 'name')) === owner || signature.replace(/^[\s*&]+/, '').startsWith(owner + '::');
+      const parameter = ancestor(n, p => p.kind === 'template_declaration' &&
+        field(p, 'parameters')?.children.some(c => c.kind === 'type_parameter_declaration' &&
+          c.children.some(part => text(part) === owner)));
+      const localAccessor = !record && fn && /^static\b/.test(text(fn)) &&
+        nodes.some(c => recordType.test(c.kind) && text(field(c, 'name')) === owner && field(c, 'body'));
+      if (!parameter && (isHeader(file) || (!own && !localAccessor)))
+        report('singleton_lookup', n, storage, `Concrete ${owner} singleton lookup outside its owning accessor`, [], review);
+    }
+    const loop = loopFor(n);
+    if (loop && /^\w+$/.test(target)) {
+      const fact = imported.get('function:' + target);
+      const argc = field(n, 'arguments')?.children.filter(c => c.kind !== 'comment').length;
+      if (fact && (fact.allocates || fact.defaultNew === argc))
+        report('allocation_in_loop', n, memory + '#heap-allocation', 'Visible callee or omitted argument allocates inside the loop',
+          [loop, fact.site], review, 'amber');
+    }
+    if (/^(?:add|del|invoke|rxInvoke|txInvoke|release|reset|deref|drain)$/.test(method)) {
+      const owner = ancestor(n, p => recordType.test(p.kind));
+      if (owner) {
+        if (!timers.has(owner)) timers.set(owner, []);
+        timers.get(owner).push({ n, method, type, fn });
+      }
+    }
+    const shard = /^(rx|tx)(?:Run|Invoke)$/.exec(method)?.[1];
+    if (shard && /^(?:ZiMultiplex|ZiConnection)$/.test(type)) {
+      const lambda = field(n, 'arguments')?.children.find(c => c.kind === 'lambda_expression');
+      if (lambda) {
+        function visit(node) {
+          if (node.kind === 'lambda_expression') return;
+          if (identifier.test(node.kind)) {
+            const b = lookup(text(node), node);
+            if (b?.n.kind === 'field_declaration') {
+              const contract = /^\s*\/\/\s*(Rx|Tx)[ -]only\b/i.exec(source.slice(b.n.end).split('\n', 1)[0]);
+              if (contract && contract[1].toLowerCase() !== shard)
+                report('cross_shard_access', node, 'docs/io.md#cross-shard-handoffs',
+                  `${method} callback accesses ${contract[1]}-only ${text(node)}`, [b.name, n], review);
+            }
+          }
+          for (const child of node.children) visit(child);
+        }
+        if (field(lambda, 'body')) visit(field(lambda, 'body'));
+      }
+    }
+  }
+
+  for (const n of nodes) {
+    if (inMacro(n.start)) continue;
+    switch (n.kind) {
+      case 'declaration':
+      case 'field_declaration':
+        for (const d of declarators(n)) {
+          const id = declared(d);
+          if (!id || /[&*()]/.test(source.slice(d.start, id.start))) continue;
+          if (d.kind === 'function_declarator') continue;
+          const { type, related } = resolveType(text(field(n, 'type')), n);
+          const name = text(id);
+          if (/^(?:::)?ZuSpan\s*</.test(type) && n.children.some(c => text(c) === 'constexpr'))
+            report('constexpr_span', id, 'docs/cpp.md#constant-literals', `constexpr object ${name} has type ${type}`, related);
+          if (/^(?:::)?ZmList\s*<\s*(?:::)?ZmRef\s*</.test(type)) {
+            let depth = 0;
+            let owns = false;
+            for (let i = type.indexOf('<') + 1; i < type.length; i++) {
+              if (type[i] === '<') depth++;
+              if (type[i] === '>' && --depth === 0) { owns = /^\s*[,>]/.test(type.slice(i + 1)); break; }
+            }
+            if (owns) report('extra_container_node', id, memory + '#containers-and-intrusion',
+              `${name} holds a retained reference in a separate ZmList node`, related, review, 'amber');
+          }
+          const init = field(d, 'value');
+          const heapMux = init?.kind === 'new_expression' &&
+            resolveType(text(field(init, 'type')), n).type === 'ZiMultiplex' && !field(init, 'placement');
+          if ((type === 'ZiMultiplex' || heapMux) && n.kind === 'declaration' && !n.children.some(c => text(c) === 'extern')) {
+            const fn = enclosingFunction(n);
+            if (!fn || n.children.some(c => /^(?:static|thread_local)$/.test(text(c))))
+              report('multiplexer_lifetime', id, 'docs/io.md#allocator-registration', `${name} has static or thread storage`, related);
+            else {
+              const uses = nodes.filter(u => u.kind === 'identifier' && u !== id && u.start > n.end &&
+                u.end <= fn.end && text(u) === name && lookup(name, u)?.name === id);
+              if (uses.length && uses.every(u => u.parent.kind === 'field_expression' &&
+                  /^(?:allocator|findAllocator)$/.test(text(field(u.parent, 'field')))))
+                report('multiplexer_lifetime', id, 'docs/io.md#allocator-registration',
+                  `${name} is used only for allocator access in this function`, related, review);
+            }
+          }
+        }
+        break;
+      case 'optional_type_parameter_declaration': {
+        if (!isFunctionParameter(n) || !/^(?:class|typename)\s*=/.test(text(n))) break;
+        const application = field(n, 'default_type');
+        const helper = text(field(application, 'name'));
+        const arity = helper === 'ZuIfT' ? 2 : helper === 'ZuStatelessLambda' ? 3 : 0;
+        const args = field(application, 'arguments')?.children.filter(c => c.kind !== 'comment');
+        if (arity && args?.length && (args.length < arity || (args.length === arity && text(args.at(-1)) === 'void')))
+          report('sfinae_default', n, 'docs/cpp.md#sfinae-parameter-constraints', 'Caller can bypass the constraint by supplying a type');
+        break;
+      }
+      case 'optional_parameter_declaration': {
+        if (!isFunctionParameter(n)) break;
+        const probe = /^decltype\s*\(([\s\S]+),\s*int\s*\(\s*\)\s*\)\s*=\s*0$/.exec(text(n));
+        if (!probe) break;
+        const value = probe[1].trim();
+        if (/^ZuIfT\s*<[\s\S]+,\s*int\s*>\s*\{\s*\}$/.test(value) && !/\}\s*,/.test(value))
+          report('sfinae_predicate', n, 'docs/cpp.md#sfinae-parameter-constraints', 'Use the explicit ZuIfT as the parameter type');
+        else if (/^\(?\s*!?ZuIs\w+</.test(value) || n.parent.children.some(p =>
+          p.kind === 'parameter_declaration' && text(field(p, 'type')) === 'bool' && text(field(p, 'declarator')) === value))
+          report('sfinae_predicate', n, 'docs/cpp.md#sfinae-parameter-constraints', 'Well-formed predicate may need to be true', [], review);
+        break;
+      }
+      case 'new_expression': {
+        const loop = loopFor(n);
+        if (loop && !field(n, 'placement'))
+          report('allocation_in_loop', n, memory + '#heap-allocation', 'Allocating new expression inside this loop', [loop], 'proven', 'amber');
+        break;
+      }
+      case 'compound_literal_expression':
+        if (text(field(n, 'type')) === 'ZiMultiplex')
+          report('multiplexer_lifetime', n, 'docs/io.md#allocator-registration', 'Temporary ZiMultiplex cannot own a workload');
+        break;
+      case 'call_expression': checkCall(n); break;
+      case 'lambda_expression': checkLambda(n); break;
+      case 'compound_statement': checkBlock(n); break;
+      case 'return_statement': {
+        const match = /^return\s+(?:(\*?\s*&)\s*)?(\w+)(\s*\[\s*\d+\s*\])?\s*;$/.exec(text(n));
+        const span = /^return\s+ZuSpan\s*<[^>]+>\s*\{\s*(\w+)\s*\}\s*;$/.exec(text(n));
+        const fn = enclosingFunction(n);
+        if ((!match && !span) || !fn) break;
+        const b = lookup(match?.[2] ?? span[1], n);
+        if (!local(b, fn)) break;
+        const decl = field(fn, 'declarator');
+        const signature = source.slice(fn.start, field(fn, 'body')?.start).trim();
+        const reference = decl?.kind === 'reference_declarator' || /->[^{}]+&$/.test(signature);
+        const array = b.d.kind === 'array_declarator';
+        if ((span && array) || (match && (!match[3] || array) &&
+            (match[1]?.trim() === '&' || reference)))
+          report('returned_local_borrow', n, lifetime, `Returned borrow refers to automatic ${text(b.name)}`, [b.name]);
+        break;
+      }
+      case 'field_expression': {
+        const member = field(n, 'field');
+        if (!text(member).startsWith('m_')) break;
+        const owner = receiverType(text(field(n, 'argument')), n);
+        const info = privateFields.get(owner + '::' + text(member));
+        const record = ancestor(n, p => recordType.test(p.kind));
+        const remote = imported.get('field:' + owner + '::' + text(member));
+        const method = ancestor(n, p => p.kind === 'function_definition');
+        if ((info || remote) && !ancestor(n, p => p === info?.record) &&
+            !text(field(record, 'name')).startsWith(owner + '::') &&
+            !text(field(method, 'declarator')).includes(owner + '::'))
+          report('friend_member_access', member, shape, `Direct access to private ${owner}::${text(member)}`,
+            [info?.id ?? remote.site], review);
+        break;
+      }
+      case 'if_statement': {
+        const target = /^\(\s*(?:!\s*(\w+)|(\w+)\s*==\s*nullptr)\s*\)$/.exec(text(field(n, 'condition')));
+        if (!target) break;
+        const name = target[1] ?? target[2];
+        const b = lookup(name, n);
+        if (!b) break;
+        const previous = n.parent.children[n.parent.children.indexOf(n) - 1];
+        const value = field(b.d, 'value') ?? field(b.n, 'value');
+        const callee = field(value, 'function');
+        const method = text(field(callee, 'field'));
+        const type = receiverType(text(field(callee, 'argument')), n);
+        if (previous === b.n && (/^(?:ZmHeap|ZmVHeap|ZmScratch|ZtScratch)(?:<[^>]*>)?::(?:alloc|allocate|malloc|valloc)$/.test(text(callee)) ||
+          (/^(?:ZmHeap|ZmVHeap|ZmScratch|ZtScratch)(?:<[^>]*>)?$/.test(type) && /^(?:alloc|allocate|malloc|valloc)$/.test(method))))
+          report('nonnull_heap_check', n, storage, `Null-failure branch on ${text(callee)}`, [b.name], 'proven', 'red');
+        const loop = ancestor(n, p => p.kind === 'while_statement');
+        const body = field(loop, 'body');
+        if (method === 'val' && /Iter/.test(type) && loop && field(loop, 'condition') === b.n.parent &&
+            (body === n || expr(body) === n))
+          report('redundant_iterator_check', n, control, `Successful iterator condition already established ${name}`, [b.name, loop]);
+        break;
+      }
+    }
+  }
+  for (const sites of timers.values()) {
+    for (const add of sites.filter(s => s.method === 'add' && s.type === 'ZmScheduler')) {
+      const timer = /^\(\s*&\s*(\w+)\s*\)$/.exec(text(field(add.n, 'arguments')))?.[1];
+      if (!timer || receiverType(timer, add.n) !== 'ZmScheduler::Timer') continue;
+      const del = sites.filter(s => s.method === 'del' && simple(field(s.n, 'arguments')) === '(&' + timer + ')');
+      const teardown = sites.filter(s => /(?:stop|close|final|drain)/i.test(fnName(s.fn)));
+      const drains = teardown.filter(s => /^(?:invoke|rxInvoke|txInvoke|drain)$/.test(s.method));
+      const releases = teardown.filter(s => /^(?:release|reset|deref)$/.test(s.method));
+      report('timer_teardown', add.n, 'docs/framework.md#timer-teardown',
+        `Timer registration. Cancellation sites: ${del.length}, possible drain sites: ${drains.length}, possible release sites: ${releases.length}`,
+        [...del, ...drains, ...releases].map(s => s.n), review);
+    }
+  }
+}

@@ -156,7 +156,7 @@ public:
   bool abort(Code::T);
 
   template <typename Write, typename Fail = NoFail>
-  bool write(Write &&write /* @z{nr} */, Fail &&fail = {} /* @z{nr} */) {
+  bool write(Write &&write, Fail &&fail = {}) {
     if (!ready() || m_direction.ended()) return false;
     bool written = false;
     auto emit = m_emit.p<Zhttp::BodyEmitter>();

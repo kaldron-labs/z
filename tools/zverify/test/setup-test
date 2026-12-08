@@ -44,7 +44,7 @@ test('verification host capabilities are exclusive to the contributor profile', 
         '-DCMAKE_SYSTEM_NAME=Linux', '-P', join(repository, 'cmake/ResolveBuild.cmake')], { encoding: 'utf8' });
       assert.equal(result.status, 0, result.stderr);
       const requirements = result.stdout.trim().split(';');
-      for (const name of ['analysis-clang', 'global', 'universal-ctags', 'node'])
+      for (const name of ['tree-sitter', 'node'])
         assert.equal(requirements.includes(name), profile === 'contributor', `${compiler}/${profile}/${name}`);
     }
   }

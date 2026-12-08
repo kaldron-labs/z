@@ -88,10 +88,10 @@ struct FlowApp {
     run(shard_, ZuMv(task));
     return true;
   }
-  template <typename L> void runTx(L &&l /* @z{nr} */) { run(Tx, ZuFwd<L>(l)); }
+  template <typename L> void runTx(L &&l) { run(Tx, ZuFwd<L>(l)); }
 
 private:
-  template <typename L> void run(int shard_, L &&l /* @z{nr} */) {
+  template <typename L> void run(int shard_, L &&l) {
     int prev = shard;
     shard = shard_;
     ZuFwd<L>(l)();

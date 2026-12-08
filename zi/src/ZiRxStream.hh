@@ -277,7 +277,7 @@ public:
     unsigned Padding = 0,
     ZuString HeapID = typename Queue::HeapID{}(),
     typename Frame, typename Data>
-  int64_t consume(Frame &&frame /* @z{nr} */, Data &&data /* @z{nr} */) {
+  int64_t consume(Frame &&frame, Data &&data) {
     RxFramePos pos;
     int64_t framed = scan_(ZuFwd<Frame>(frame), pos);
     if (framed <= 0) return framed;

@@ -75,13 +75,14 @@ prepare_selection() {
   selection=$(cmake "$@" -DCMAKE_SYSTEM_NAME=Linux -P "$source_root/cmake/ResolveBuild.cmake") ||
     die 'cannot resolve the requested CMake selection'
   # ResolveBuild emits capability names without whitespace.
-  ensure $(printf '%s\n' "$selection" | tr ';' ' ')
+  # Provision the verifier after its Node runtime and package manager.
+  ensure $(printf '%s\n' "$selection" | tr ';' '\n' | grep -vx tree-sitter)
   case ";$selection;" in
-    *';analysis-clang;'*)
+    *';tree-sitter;'*)
       if [ -n "$install" ]; then
-        "$source_root/tools/zverify/setup" --scope "$install" \
-          --tool-path "$z_local_prefix/bin" --tool-path "$z_user_prefix/bin" ||
-          die 'zverify installation failed'
+        "$source_root/tools/zverify/setup" --scope "$install" || die 'zverify installation failed'
+      else
+        probe_capability tree-sitter || die 'install the contributor verifier with tools/zverify/setup'
       fi ;;
   esac
 }
@@ -146,13 +147,9 @@ CPP
     make)
       case $(make --version 2>/dev/null) in 'GNU Make '*) return 0 ;; *) return 1 ;; esac
       ;;
-    analysis-clang)
-      clang++ -std=gnu++23 -fsyntax-only -x c++ - <<'CPP'
-struct Probe { void f(this Probe &) {} };
-CPP
-      ;;
-    global) have global && have gtags ;;
-    universal-ctags) ctags --version | grep -q '^Universal Ctags ' ;;
+    tree-sitter)
+      "$source_root/tools/zverify/setup" --check --scope local ||
+        "$source_root/tools/zverify/setup" --check --scope user ;;
     pkg-config) "$pkg_config" --version ;;
     openssl-cli) have openssl ;;
     dbus-daemon) have dbus-daemon ;;
@@ -268,9 +265,6 @@ packages_for() {
   case $1 in
     gcc) packages='gcc g++|gcc gcc-c++|gcc|gcc gcc-c++' ;;
     clang) packages='clang g++|clang gcc-c++|clang gcc|clang gcc-c++' ;;
-    analysis-clang) packages='clang|clang|clang|clang' ;;
-    global) packages='global|global|global|global' ;;
-    universal-ctags) packages='universal-ctags|ctags|ctags|universal-ctags' ;;
     cmake) packages='cmake|cmake|cmake|cmake' ;;
     ninja) packages='ninja-build|ninja-build|ninja|ninja' ;;
     make) packages='make|make|make|make' ;;
@@ -463,8 +457,6 @@ install_prefix_packages() {
         fi
         # The bootstrap linker variant lacks Zstandard DWARF support.
         packages="$packages binutils_impl_${target}=*=default_*" ;;
-      analysis-clang) packages='clang>=19 clangxx>=19' ;;
-      global|universal-ctags) packages=$capability ;;
       cmake) packages='cmake>=3.25' ;;
       ninja|make|pkg-config|openssl-cli|dbus-daemon|dbus-devel|python3)
         case $capability in

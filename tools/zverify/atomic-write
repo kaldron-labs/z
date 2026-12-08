@@ -1,0 +1,13 @@
+import { randomUUID } from 'node:crypto';
+import { renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+export function atomicWrite(path, data, options) {
+  const temp = join(dirname(path), `.zverify-${randomUUID()}.tmp`);
+  try {
+    writeFileSync(temp, data, { ...options, flag: 'wx' });
+    renameSync(temp, path);
+  } finally {
+    rmSync(temp, { force: true });
+  }
+}

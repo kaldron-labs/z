@@ -17,6 +17,10 @@ Windows Clang uses LLD for instrumented builds. If the pinned x64 WinLibs
 Clang distribution omits its coverage runtime, `zconfig.ps1` provisions
 the matching compiler-rt profile library under `deps`.
 
+The contributor profile installs Tree-sitter and the C++ grammar with
+`zverify` on Linux and Windows. The consumer profile omits the verifier.
+[Repository verification](dependencies.md#repository-verification)
+
 `zconfig` options (both `.sh` and `.ps1`):
 - `--scope SCOPE`
 - `SCOPE` values:

@@ -95,8 +95,8 @@ public:
   using DelFn = ZmFn<void(Heap *), WatchFnHeapID>;
 
   // Visits arenas in key order, with all arenas of an ID contiguous.
-  static unsigned all(AllFn /* @z{nr} */);
-  static void capture(MatchFn match /* @z{nr} */, CaptureFn fn /* @z{nr} */);
+  static unsigned all(AllFn);
+  static void capture(MatchFn match, CaptureFn fn);
   template <typename L> static void guard(L &&l) {
     WatchGuard guard(watchLock_());
     ZuFwd<L>(l)();

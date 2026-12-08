@@ -1319,7 +1319,7 @@ public:
   // - caller ensures supplied data is consistent with an existing durable row
   // - insert lambda(ZdbRow<T> *)
   template <typename L>
-  void insert(ZmRef<Row> row, L &&l /* @z{nr} */) {
+  void insert(ZmRef<Row> row, L &&l) {
     auto shard = row->shard();
 
     ZmAssert(invoked(shard));
@@ -1329,7 +1329,7 @@ public:
   // create new row at an intended UN
   // - lambda(OpResult::T, ZdbRow<T> *, UN)
   template <typename L>
-  void insert(UN un, ZmRef<Row> row, L &&l /* @z{nr} */) {
+  void insert(UN un, ZmRef<Row> row, L &&l) {
     auto shard = row->shard();
 
     ZiAssert(invoked(shard), "Zdb", (shard),
@@ -1356,7 +1356,7 @@ public:
 
   // update row
   template <typename KeyIDs_ = ZuSeq<>, typename L>
-  void update(ZmRef<Row> row, L &&l /* @z{nr} */) {
+  void update(ZmRef<Row> row, L &&l) {
     auto shard = row->shard();
 
     ZmAssert(invoked(shard));
@@ -1366,7 +1366,7 @@ public:
   // update row at an intended UN
   // - lambda(OpResult::T, ZdbRow<T> *, UN)
   template <typename KeyIDs_ = ZuSeq<>, typename L>
-  void update(ZmRef<Row> row, UN un, L &&l /* @z{nr} */) {
+  void update(ZmRef<Row> row, UN un, L &&l) {
     auto shard = row->shard();
 
     ZiAssert(invoked(shard), "Zdb", (shard),
@@ -1431,7 +1431,7 @@ public:
 
   // delete record
   template <typename L>
-  void del(ZmRef<Row> row, L &&l /* @z{nr} */) {
+  void del(ZmRef<Row> row, L &&l) {
     auto shard = row->shard();
 
     ZmAssert(invoked(shard));
@@ -1441,7 +1441,7 @@ public:
   // delete record at an intended UN
   // - lambda(OpResult::T, ZdbRow<T> *, UN)
   template <typename L>
-  void del(ZmRef<Row> row, UN un, L &&l /* @z{nr} */) {
+  void del(ZmRef<Row> row, UN un, L &&l) {
     auto shard = row->shard();
 
     ZiAssert(invoked(shard), "Zdb", (shard),
@@ -1504,7 +1504,7 @@ public:
 
 private:
   template <typename L>
-  bool insert_(UN un, Row *row, L &l /* @z{nr} */) {
+  bool insert_(UN un, Row *row, L &l) {
     if (!row->insert_(un)) return false;
     try {
       l(row);
@@ -1514,7 +1514,7 @@ private:
   }
 
   template <typename KeyIDs_, typename L>
-  bool update_(UN un, Row *row, L &l /* @z{nr} */) {
+  bool update_(UN un, Row *row, L &l) {
     if (!update_(row, un)) return false;
     // keep stale buffers alive until commit or rollback is complete
     auto bufs = ZmScratch(ZmRef<RepBuf<T>>, KeyIDs::N);	// undo buffer
@@ -1545,7 +1545,7 @@ private:
   }
 
   template <typename L>
-  bool del_(UN un, Row *row, L &l /* @z{nr} */) {
+  bool del_(UN un, Row *row, L &l) {
     if (!del_(row, un)) return false;
     // all row keys are being invalidated, need to:
     // - evict from cache
@@ -2107,7 +2107,7 @@ private:
 
   void allDone(bool ok);
 
-  template <typename L> void all_(L &&l /* @z{nr} */) const {
+  template <typename L> void all_(L &&l) const {
     auto i = m_tables.citer();
     while (auto table = i.val()) l(table);
   }

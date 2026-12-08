@@ -13,7 +13,7 @@ test('Markdown resolves reference links, images, GFM slugs and authored HTML', t
   f.write('docs/img space.png', '');
   f.write('docs/target.md', '# Heading\n\n## Repeat\n\n## Repeat\n\n<a id="manual"></a>\n');
   const args = ['docs/ref.md'];
-  const result = f.check(args, { ZVERIFY_CLANG: 'unavailable-clang' });
+  const result = f.check(args);
   assert.equal(result.status, 0, result.stderr);
   assert.ok(!existsSync(join(f.root, '.zverify')));
   f.write('docs/target.md', '# New heading\n\n## Repeat\n\n## Repeat\n\n<a id="manual"></a>\n');
@@ -37,7 +37,7 @@ test('renames and heading edits check unchanged incoming links', t => {
   for (const staged of [false, true]) {
     if (staged) f.git('add', '-A');
     const renamed = f.check(['--change', base, 'docs/new.md']);
-    assert.deepEqual(renamed.coverage.removed, ['docs/target.md']);
+    assert.deepEqual(renamed.files.removed, ['docs/target.md']);
     assert.deepEqual(rules(renamed), ['local_link_target']);
     assert.equal(renamed.findings[0].location.file, 'docs/ref.md');
   }

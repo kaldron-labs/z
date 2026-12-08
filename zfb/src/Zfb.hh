@@ -795,7 +795,7 @@ public:
 
   template <typename Table, typename Fill>
   void fieldInline(Table &table, unsigned id,
-    unsigned width, unsigned align_, Fill &&fill /* @z{nr} */) {
+    unsigned width, unsigned align_, Fill &&fill) {
     align(align_, width);
     if (auto p = push(width)) {
       ZuFwd<Fill>(fill)(p);
@@ -852,7 +852,7 @@ public:
   // Scalar/inline vectors need no intermediate initialized container.
   template <typename Fill>
   unsigned vector(
-    unsigned count, unsigned stride, unsigned align_, Fill &&fill /* @z{nr} */)
+    unsigned count, unsigned stride, unsigned align_, Fill &&fill)
   {
     uint64_t n = uint64_t(count) * stride;
     if (n >= Wire::MaxSize - sizeof(Offset)) {

@@ -251,7 +251,7 @@ public:
     ZmAssert_(!endpoint.sendingTx()); // the copy-volume fixture completes synchronously
   }
   static bool publishUDP(
-    Zutcp::MxPlugin &instance, ZiConnectFn connected /* @z{nr} */,
+    Zutcp::MxPlugin &instance, ZiConnectFn connected,
     ZiCxnInfo info, Zutcp::IPPath path) {
     ZmAssert_(instance.rxInvoked());
     ZmRef<Zutcp::MxPlugin::UdpCxn> endpoint =

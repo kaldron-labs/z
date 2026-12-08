@@ -263,7 +263,7 @@ private:
   }
 
   template <typename L>
-  bool write(const Path &path, int mode, L l /* @z{nr} */) {
+  bool write(const Path &path, int mode, L l) {
     ZiFile file;
     if (!open(file, path, mode)) return false;
     auto data = ZmScratch(char, MaxRowLen);
@@ -283,11 +283,11 @@ private:
 
 public:
   template <typename L>
-  PullFile(const Path &path, int mode, L l /* @z{nr} */) {
+  PullFile(const Path &path, int mode, L l) {
     write(path, mode, ZuMv(l));
   }
   template <typename L>
-  PullFile(Columns columns, const Path &path, int mode, L l /* @z{nr} */) :
+  PullFile(Columns columns, const Path &path, int mode, L l) :
       Base{columns} {
     write(path, mode, ZuMv(l));
   }
@@ -306,7 +306,7 @@ template <
   typename O,
   typename Facet = ZuFacet::Core,
   typename L>
-ZuUnion<void, ZeException> writeFile(Path path, int mode, L l /* @z{nr} */) {
+ZuUnion<void, ZeException> writeFile(Path path, int mode, L l) {
   PullFile<O, Facet> pull(ZuMv(path), mode, ZuMv(l));
   if (pull) return {};
   return ZuMv(pull.error);
@@ -317,7 +317,7 @@ template <
   typename Facet = ZuFacet::Core,
   typename L>
 ZuUnion<void, ZeException> writeFile(
-    Columns columns, Path path, int mode, L l /* @z{nr} */) {
+    Columns columns, Path path, int mode, L l) {
   PullFile<O, Facet> pull(
     columns, ZuMv(path), mode, ZuMv(l));
   if (pull) return {};
@@ -334,7 +334,7 @@ struct Reader : public ZfCSV::Reader<O_, Facet> {
   Reader(Args &&...args) : Base(ZuFwd<Args>(args)...) { }
 
   template <typename Path, typename L>
-  ZuUnion<void, ZeException> readFile(const Path &path, L l /* @z{nr} */) {
+  ZuUnion<void, ZeException> readFile(const Path &path, L l) {
     ZiFile file;
     if (file.open(path, ZiFile::ReadOnly | ZiFile::GC) != Zi::OK) goto error;
     {

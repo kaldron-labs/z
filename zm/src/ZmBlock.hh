@@ -33,7 +33,7 @@ namespace ZmBlock_ {
 template <typename ...Args> struct ZmBlock {
   using R = ZuTuple<Args...>;
   template <typename L>
-  R operator ()(L &&l /* @z{nr} */) const {
+  R operator ()(L &&l) const {
     R r;
     auto &sem = ZmBlock_::sem();
     ZuFwd<L>(l)([&sem, &r](Args... args) mutable {
@@ -44,7 +44,7 @@ template <typename ...Args> struct ZmBlock {
     return r;
   }
   template <typename L, typename Reduce>
-  R operator ()(unsigned n, L &&l /* @z{nr} */, Reduce &&reduce /* @z{nr} */) const {
+  R operator ()(unsigned n, L &&l, Reduce &&reduce) const {
     auto r = ZmScratch(R, n, ZmBlock_::VHeap);
     auto &sem = ZmBlock_::sem();
     for (unsigned i = 0; i < n; i++) {
@@ -62,7 +62,7 @@ template <typename ...Args> struct ZmBlock {
 template <typename Arg> struct ZmBlock<Arg> {
   using R = Arg;
   template <typename L>
-  R operator ()(L &&l /* @z{nr} */) const {
+  R operator ()(L &&l) const {
     R r;
     auto &sem = ZmBlock_::sem();
     ZuFwd<L>(l)([&sem, &r](Arg arg) mutable {
@@ -73,7 +73,7 @@ template <typename Arg> struct ZmBlock<Arg> {
     return r;
   }
   template <typename L, typename Reduce>
-  R operator ()(unsigned n, L &&l /* @z{nr} */, Reduce &&reduce /* @z{nr} */) const {
+  R operator ()(unsigned n, L &&l, Reduce &&reduce) const {
     auto r = ZmScratch(R, n, ZmBlock_::VHeap);
     auto &sem = ZmBlock_::sem();
     for (unsigned i = 0; i < n; i++) {
@@ -90,14 +90,14 @@ template <typename Arg> struct ZmBlock<Arg> {
 };
 template <> struct ZmBlock<> {
   template <typename L>
-  void operator ()(L &&l /* @z{nr} */) const {
+  void operator ()(L &&l) const {
     auto &sem = ZmBlock_::sem();
     ZuFwd<L>(l)([&sem]() mutable { sem.post(); });
     sem.wait();
     return;
   }
   template <typename L>
-  void operator ()(unsigned n, L &&l /* @z{nr} */) const {
+  void operator ()(unsigned n, L &&l) const {
     auto &sem = ZmBlock_::sem();
     for (unsigned i = 0; i < n; i++)
       l(i, [&sem]() mutable { sem.post(); });

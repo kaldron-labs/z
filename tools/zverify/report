@@ -27,13 +27,8 @@ export function errorText({ file, tool, message, log }) {
   return `${file ? nameText(file) + ': ' : ''}${tool}: ${visibleText(message)}${log ? '\nLog: ' + nameText(log) : ''}`;
 }
 
-function compilationText(unit) {
-  return unit.source + (unit.database ? ' (' + unit.database + ')' : '') +
-    (unit.overrides.length ? ' with explicit overrides ' + unit.overrides.join(' ') : '');
-}
-
 function observations(report, order = []) {
-  const checked = new Set([...report.coverage.selected, ...report.coverage.dependencies]);
+  const checked = new Set([...report.files.selected, ...report.files.dependencies]);
   const rows = new Map();
   function row(file) {
     if (!rows.has(file)) rows.set(file, { file, findings: new Map(), errors: [], gaps: [] });
@@ -47,28 +42,26 @@ function observations(report, order = []) {
     findings.get(finding.rule).push(finding);
   }
   for (const error of report.errors) if (error.file) row(error.file).errors.push(error);
-  for (const gap of report.coverage.gaps) row(gap.file).gaps.push(gap);
+  for (const gap of report.diagnostics) row(gap.file).gaps.push(gap);
   return [...rows.values()].map(({ file, findings, errors, gaps }) => {
     const cpp = isCpp(file);
     const catalog = catalogFor(file);
     const lines = [`1..${catalog.length}`];
-    const unit = report.coverage.compilations?.[file];
-    if (unit) lines.push(...comments('Clang context: ' + compilationText(unit)));
     let failed = false;
     for (const [index, rule] of catalog.entries()) {
       const found = findings.get(rule) ?? [];
       const proven = found.some(finding => finding.status === 'proven');
       const skipped = !found.length && (!checked.has(file) ? 'outside selected scope' :
         cpp && file.endsWith('.fbs') && !rule.startsWith('filename_') ? 'schema file' :
-          cpp && gaps.length && !sourceChecks.has(rule) ? 'Clang analysis unavailable' : '');
+          cpp && gaps.some(gap => gap.unavailable) && (!sourceChecks.has(rule) || errors.some(e => e.tool === 'read')) ? 'Source analysis unavailable' : '');
       const directive = skipped ? ' # SKIP ' + skipped : !proven && found.length ? ' # TODO review' : '';
       lines.push(`${proven || found.length ? 'not ok' : 'ok'} ${index + 1} - ${rule}${directive}`);
       for (const finding of found) lines.push(...comments(findingText(finding)));
       failed ||= proven;
     }
-    for (const gap of gaps) lines.push(...comments(`${nameText(file)}: coverage: ${gap.reason}`));
+    for (const gap of gaps) lines.push(...comments(`${gap.location ? site(gap.location) : nameText(file)}: ${gap.reason}`));
     for (const error of errors) lines.push(...comments(errorText(error)));
-    return { file, name: nameText(file), lines, errors, gaps, failed: failed || errors.length > 0 || gaps.length > 0 };
+    return { file, name: nameText(file), lines, errors, gaps, failed: failed || errors.length > 0 };
   });
 }
 
@@ -92,7 +85,7 @@ export class TapReport {
   finish(report, order) {
     if (!this.started) process.stdout.write('TAP version 14\n');
     const entries = observations(report, order);
-    const selected = new Set(report.coverage.selected);
+    const selected = new Set(report.files.selected);
     const related = [];
     const lines = [];
     let number = 0;
@@ -133,7 +126,7 @@ class PlannedDisplay extends Display {
     const [[name, job]] = this.jobs;
     if (job.written || job.plan === '?') return;
     if (advance) job.frame++;
-    const status = job.ast ? this.time(performance.now() - job.started) : `0/${job.plan}`;
+    const status = `0/${job.plan}`;
     this.drawLine(this.prefix(name) + status + ' ' + this.spinner(job.frame));
   }
 
@@ -181,22 +174,13 @@ export class VerificationDisplay {
     this.display.showCursor();
   }
 
-  startAst(file) {
-    this.startActivity(`AST ${file}`, 1, true);
-  }
-
-  endAst(file) {
-    this.endActivity(`AST ${file}`);
-  }
-
-  startActivity(name, plan = catalogFor(name).length, ast = false) {
+  startActivity(name, plan = catalogFor(name).length) {
     const display = this.display;
     this.active.set(name, { started: performance.now(), cpu: process.cpuUsage() });
     const label = nameText(name);
     const measured = this.options.timer ? `${display.clock()} ${label}` : label;
     if (Array.from(measured).length > display.longestName) this.measure([measured]);
     display.start(label);
-    display.jobs.get(label).ast = ast;
     display.event(label, { type: 'plan', depth: 0, count: plan });
     display.redraw();
   }
@@ -230,8 +214,8 @@ export class VerificationDisplay {
       }
       const parser = new TapParser({ ...this.options, onEvent: event => display.event(entry.name, event) });
       parser.write(Buffer.from(entry.lines.join('\n') + '\n'));
-      const coverageError = entry.errors[0]?.tool ?? (entry.gaps.length ? 'coverage incomplete' : undefined);
-      const verdict = parser.finish({ launchError: coverageError });
+      const launchError = entry.errors[0]?.tool;
+      const verdict = parser.finish({ launchError });
       results.push({ name: entry.name, verdict });
       display.end(entry.name, verdict);
     }
@@ -242,15 +226,12 @@ export class VerificationDisplay {
     if (globalErrors.length) {
       results.push({ name: 'zverify', verdict: new TapParser().finish({ launchError: globalErrors[0].tool }) });
     }
-    for (const [file, unit] of Object.entries(report.coverage.compilations ?? {}))
-      if (unit.database || unit.overrides.length || this.options.verbose)
-        display.diagnostic(nameText(file) + ': ' + visibleText(compilationText(unit)) + '\n');
     for (const finding of report.findings) {
       const style = finding.status === 'proven' ? display.failureColor : display.colors.yellow;
       display.diagnostic(style(findingText(finding)) + '\n');
     }
-    for (const gap of report.coverage.gaps)
-      display.diagnostic(display.colors.yellow(`${nameText(gap.file)}: coverage: ${gap.reason}`) + '\n');
+    for (const gap of report.diagnostics)
+      display.diagnostic(display.colors.yellow(`${gap.location ? site(gap.location) : nameText(gap.file)}: ${gap.reason}`) + '\n');
     for (const error of report.errors) display.diagnostic(display.failureColor(errorText(error)) + '\n');
     if (report.changed.length)
       display.output(display.successColor('Repaired ') + report.changed.map(nameText).join(', ') + '\n');

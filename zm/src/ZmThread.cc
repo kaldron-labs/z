@@ -136,7 +136,7 @@ public:
     m_map.del(thread);
   }
 
-  unsigned all(Ztc::ThreadMgr::AllFn fn /* @z{nr} */) const {
+  unsigned all(Ztc::ThreadMgr::AllFn fn) const {
     ReadGuard guard(m_watchLock);
     unsigned n = 0;
     auto i = m_map.citer();

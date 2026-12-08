@@ -8,11 +8,11 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { parseOptions as parseZproveOptions } from 'zprove/src/cli.js';
 import { loadRules, makeSchedule, runSchedule } from 'zprove/src/scheduler.js';
-import { atomicWrite } from './ast';
+import { atomicWrite } from './atomic-write';
 import { prepareCpp } from './cpp';
 import { digest, makeContext, slash } from './context';
 import { errorText, findingText, TapReport, VerificationDisplay } from './report';
-import { isCpp } from './source';
+import { inspectHeaderGuard, isCpp, isHeader } from './source';
 
 const sort = (a, b) => a < b ? -1 : a === b ? 0 : 1;
 const excluded = /(?:^|\/)(?:\.[^/]+|node_modules|build(?:-[^/]+)?|cmake-build-[^/]+|CMakeFiles|Testing|deps|review_context)(?:\/|$)/;
@@ -62,6 +62,7 @@ function changes(root, baseline) {
 function discover(root, tracked) {
   const paths = [];
   const dirs = [];
+  const aliases = new Map();
   function visit(directory) {
     for (const entry of readdirSync(join(root, directory), { withFileTypes: true })) {
       const path = directory ? directory + '/' + entry.name : entry.name;
@@ -70,6 +71,12 @@ function discover(root, tracked) {
       if (entry.isDirectory()) {
         dirs.push(path);
         visit(path);
+      } else if (entry.isSymbolicLink() && isCpp(path) && (!tracked || tracked.has(path))) {
+        try {
+          const canonical = slash(relative(root, realpathSync(join(root, path))));
+          if (!outside(canonical) && isCpp(canonical) && (!tracked || tracked.has(canonical)))
+            aliases.set(path, canonical);
+        } catch { /* A dangling link has no source snapshot. */ }
       } else if (entry.isFile() && (!tracked || tracked.has(path) ||
           /^skills\//.test(path) && path.endsWith('.md'))) {
         paths.push(path);
@@ -77,7 +84,7 @@ function discover(root, tracked) {
     }
   }
   visit('');
-  return { paths: paths.sort(sort), dirs: dirs.sort(sort) };
+  return { paths: paths.sort(sort), dirs: dirs.sort(sort), aliases };
 }
 
 function group(path) {
@@ -104,7 +111,7 @@ const displayOptions = Object.fromEntries([
 const cliOptions = {
   root: { type: 'string' },
   module: { type: 'string', multiple: true }, change: { type: 'string' },
-  'compile-commands': { type: 'string' }, 'clang-arg': { type: 'string', multiple: true }, json: { type: 'boolean' },
+  json: { type: 'boolean' },
   tap: { type: 'boolean' }, apply: { type: 'boolean' }, clean: { type: 'boolean' },
   help: { type: 'boolean', short: 'h' }, ...displayOptions
 };
@@ -126,38 +133,51 @@ function parameters({ values, positionals, tokens }, format) {
   if (values.help) return values;
   if (values.tap && values.json) throw new Error('Choose either --tap or --json');
   if (values.clean && (positionals.length || values.module || values.change !== undefined ||
-      values['compile-commands'] || values['clang-arg'] || values.apply || format === 'tap'))
+      values.apply || format === 'tap'))
     throw new Error('--clean cannot be combined with verification targets, --apply or --tap');
   const runOptions = values.clean ? undefined : parseZproveOptions(zproveArgs);
   const rules = values.clean ? undefined : loadRules(runOptions.rules);
   if (values.change?.startsWith('-') || values.change === '') throw new Error('Expected a Git baseline for --change');
   const root = realpathSync(values.root ?? process.env.ZVERIFY_ROOT ?? process.cwd());
-  const limits = positionals.map(path => slash(relative(root, resolve(root, path))));
-  if (limits.some(outside)) throw new Error('Target paths must be within the checkout');
+  const limits = new Set();
+  for (const arg of positionals) {
+    const path = resolve(root, arg);
+    const spelling = slash(relative(root, path));
+    if (outside(spelling)) throw new Error('Target paths must be within the checkout');
+    limits.add(spelling);
+    if (existsSync(path)) {
+      const canonical = slash(relative(root, realpathSync(path)));
+      if (outside(canonical)) throw new Error('Target paths must be within the checkout');
+      limits.add(canonical);
+    }
+  }
   const modules = (values.module ?? []).map(module => {
     if (!/^z[a-z0-9_]+$/.test(module) || !statSync(join(root, module), { throwIfNoEntry: false })?.isDirectory())
       throw new Error(`Unknown module: ${module}`);
     return module;
   });
-  const clangArgs = values['clang-arg'] ?? [];
-  return { ...values, format, root, limits, modules, clangArgs, runOptions, rules };
+  return { ...values, format, root, limits: [...limits], modules, runOptions, rules };
 }
 
 function select(options) {
   const { root, limits, modules } = options;
   const changeset = options.change ? changes(root, options.change) : undefined;
   const tracked = trackedPaths(root);
-  const { paths, dirs } = discover(root, tracked);
+  const { paths, dirs, aliases } = discover(root, tracked);
   // An explicitly named maintained file can be checked while the author is
   // still drafting it, even when Git ignores private drafts by default.
   for (const path of limits) {
-    if (path && group(path) && !paths.includes(path) && lstatSync(join(root, path), { throwIfNoEntry: false })?.isFile() &&
-        !outside(slash(relative(root, realpathSync(join(root, path)))))) paths.push(path);
+    if (!path || !group(path) || paths.includes(path) || !lstatSync(join(root, path), { throwIfNoEntry: false })?.isFile())
+      continue;
+    const canonical = slash(relative(root, realpathSync(join(root, path))));
+    if (path === canonical) paths.push(path);
+    else if (!outside(canonical) && group(canonical)) aliases.set(path, canonical);
   }
   const eligible = path => (!limits.length || limits.some(limit => within(path, limit))) &&
     (!modules.length || modules.some(module => within(path, module)));
-  const selected = paths.filter(path => group(path) && eligible(path) &&
-    (!changeset || changeset.current.has(path))).sort(sort);
+  const candidates = [...paths, ...aliases.keys()];
+  const selected = [...new Set(candidates.filter(path => group(path) && eligible(path) &&
+    (!changeset || changeset.current.has(path))).map(path => aliases.get(path) ?? path))].sort(sort);
   // Git has no index entry for the destination of an unstaged move. Match
   // an identical untracked replacement when a scope limit would otherwise
   // discard the old path. Do not attribute ambiguous matches.
@@ -191,7 +211,7 @@ function select(options) {
   const selectedDirs = dirs.filter(path => eligible(path) &&
     /^(?:arc\/[^/]+(?:\/[^/]+)?|skills\/[^/]+)$/.test(path) &&
     (!changeset || [...selected, ...old].some(file => within(file, path))));
-  return { paths, directories: dirs, selected, old, selectedDirs };
+  return { paths, directories: dirs, aliases, selected, old, selectedDirs };
 }
 
 
@@ -268,7 +288,7 @@ async function scheduleFiles(paths, options, execute) {
 }
 
 async function verifyPrepared(context, selection, options, prepared, docs, display) {
-  const { tasks, active, evidence } = prepared;
+  const { tasks } = prepared;
   const workers = new Set();
   const idle = [];
   const results = new Map();
@@ -277,7 +297,7 @@ async function verifyPrepared(context, selection, options, prepared, docs, displ
     let worker;
     try {
       worker = idle.pop() ?? new Worker(new URL('./verify-worker', import.meta.url), {
-        workerData: { root: options.root, selection, active, evidence, docs }
+        workerData: { root: options.root, selection, docs }
       });
       workers.add(worker);
       const cancellation = new AbortController();
@@ -289,6 +309,7 @@ async function verifyPrepared(context, selection, options, prepared, docs, displ
           })
         ]);
         worker.postMessage(tasks.get(file));
+        tasks.delete(file);
         results.set(file, await wait);
         idle.push(worker);
       } finally {
@@ -298,7 +319,7 @@ async function verifyPrepared(context, selection, options, prepared, docs, displ
       if (worker) await worker.terminate();
       results.set(file, { findings: [], consulted: [],
         errors: [{ file, tool: 'verification', message: error.message }],
-        gaps: [{ file, reason: 'Source verification could not complete' }] });
+        gaps: [{ file, reason: 'Source verification could not complete', unavailable: true }] });
     } finally {
       display?.endActivity(file);
     }
@@ -329,8 +350,6 @@ Verification:
       --root CHECKOUT      Select a checkout
       --change BASE        Check files changed since BASE
       --module ZMODULE     Select a module (repeatable)
-      --compile-commands PATH  Use this compilation database or build directory
-      --clang-arg ARG      Pass an extra Clang analysis argument (repeatable)
       --apply              Apply eligible C++ repairs
       --clean              Remove previous logs from .zverify
       --json               Print the structured report
@@ -397,9 +416,7 @@ async function main(options, tap) {
   async function inspect() {
     const context = makeContext(options, selection, markdown);
     const sources = selected.filter(isCpp);
-    if (options.apply) for (const file of sources) context.read(file);
-    const prepared = await prepareCpp(context, sources,
-      (files, execute) => scheduleFiles(files, options, execute), display);
+    const prepared = await prepareCpp(context, sources, display);
     if (docs) display?.activity('Markdown links');
     const readBaseline = options.change && (path => {
       try { return git(options.root, ['show', `${options.change}:${path}`]); }
@@ -422,28 +439,29 @@ async function main(options, tap) {
   }
 
   async function verifyAndReport() {
-    let { context, order, dependencies } = await inspect();
     const changed = [];
+    const repairErrors = [];
     if (options.apply) {
-      repairs(context, changed);
-      if (changed.length) {
-        const previous = context.errors.filter(error => error.tool === 'repair');
-        ({ context, order, dependencies } = await inspect());
-        context.errors.push(...previous);
-        for (const file of changed) {
-          if (context.findings.some(finding => finding.location.file === file && finding.edit))
-            context.error(file, 'repair', 'Repair did not settle after rechecking');
-        }
+      const before = makeContext(options, selection, markdown);
+      for (const file of selected.filter(file => isCpp(file) && isHeader(file))) {
+        try { inspectHeaderGuard(before, file); } catch { /* The final audit reports read errors. */ }
       }
+      repairs(before, changed);
+      repairErrors.push(...before.errors);
+    }
+    const { context, order, dependencies } = await inspect();
+    context.errors.push(...repairErrors);
+    for (const file of changed) {
+      if (context.findings.some(finding => finding.location.file === file && finding.edit))
+        context.error(file, 'repair', 'Repair did not settle after rechecking');
     }
     const { findings, errors, gaps } = context;
     findings.sort((a, b) => sort(a.location.file, b.location.file) ||
       a.location.line - b.location.line || a.location.column - b.location.column || sort(a.rule, b.rule));
     const status = errors.length ? 2 : findings.some(finding => finding.status === 'proven') ? 1 : 0;
-    const coverage = { selected, dependencies: [...dependencies].sort(sort), directories: selectedDirs, removed: old,
-      consulted: [...context.consulted].filter(path => !selected.includes(path)).sort(sort), gaps,
-      compilations: context.compilations, ast: context.cache };
-    const report = { findings, errors, coverage, changed, status };
+    const files = { selected, dependencies: [...dependencies].sort(sort), directories: selectedDirs, removed: old,
+      consulted: [...context.consulted].filter(path => !selected.includes(path)).sort(sort) };
+    const report = { findings, errors, files, diagnostics: gaps, cache: context.cache, changed, status };
     if (options.format !== 'text') {
       if (options.format === 'json') console.log(JSON.stringify(report, null, 2));
       else tap.finish(report, order);
@@ -465,7 +483,8 @@ try {
 } catch (error) {
   console.error(`zverify: ${error.message}`);
   const report = { findings: [], errors: [{ tool: 'zverify', message: error.message }],
-    coverage: { selected: [], dependencies: [], directories: [], removed: [], consulted: [], gaps: [], compilations: {}, ast: { hits: 0, misses: 0 } },
+    files: { selected: [], dependencies: [], directories: [], removed: [], consulted: [] },
+    diagnostics: [], cache: { hits: 0, misses: 0, calls: 0 },
     changed: [], status: 2 };
   if (format === 'json') console.log(JSON.stringify(report));
   else if (format === 'tap') tap.finish(report);

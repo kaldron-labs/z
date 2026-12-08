@@ -547,12 +547,12 @@ public:
 // iteration
 
   template <bool Mutable = false, typename L, ZuIfT<!Mutable, int> = 0>
-  constexpr void all(L &&l /* @z{nr} */) const {
+  constexpr void all(L &&l) const {
     auto data_ = data();
     for (unsigned i = 0, n = length_; i < n; i++) ZuFwd<L>(l)(data_[i]);
   }
   template <bool Mutable, typename L, ZuIfT<Mutable, int> = 0>
-  constexpr void all(L &&l /* @z{nr} */) {
+  constexpr void all(L &&l) {
     auto data_ = data();
     for (unsigned i = 0, n = length_; i < n; i++) ZuFwd<L>(l)(data_[i]);
   }

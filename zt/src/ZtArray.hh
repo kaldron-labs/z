@@ -1021,11 +1021,11 @@ public:
 
 // iteration - all() is const by default, all<true>() is mutable
   template <bool Mutable = false, typename L, ZuIfT<!Mutable, int> = 0>
-  void all(L &&l /* @z{nr} */) const {
+  void all(L &&l) const {
     for (uint64_t i = 0, n = length(); i < n; i++) ZuFwd<L>(l)(m_data[i]);
   }
   template <bool Mutable, typename L, ZuIfT<Mutable, int> = 0>
-  void all(L &&l /* @z{nr} */) {
+  void all(L &&l) {
     for (uint64_t i = 0, n = length(); i < n; i++) ZuFwd<L>(l)(m_data[i]);
   }
 
@@ -1558,8 +1558,8 @@ public:
 
   template <typename Removed, typename Replace>
   void splice(
-    Removed &&removed /* @z{nr} */, int64_t offset, int64_t length,
-    Replace &&replace /* @z{nr} */, uint64_t rlength)
+    Removed &&removed, int64_t offset, int64_t length,
+    Replace &&replace, uint64_t rlength)
   {
     uint64_t n = this->length();
     uint64_t z = size();
@@ -1654,7 +1654,7 @@ public:
     splice([](ZuSpan<T>) { }, offset, length, [](ZuSpan<T>) { return 0; }, 0);
   }
   template <typename Removed>
-  void splice(Removed &&removed /* @z{nr} */, int64_t offset, int64_t length) {
+  void splice(Removed &&removed, int64_t offset, int64_t length) {
     splice(ZuFwd<Removed>(removed), offset, length, [](ZuSpan<T>) { return 0; }, 0);
   }
 
@@ -1669,7 +1669,7 @@ public:
     typename Removed, typename S,
     ZuIfT<(IsAnyString<S>{}) || (IsAltString<S>{}), int> = 0>
   void
-  splice(Removed &&removed /* @z{nr} */, int64_t offset, int64_t length, const S &s_) {
+  splice(Removed &&removed, int64_t offset, int64_t length, const S &s_) {
     if constexpr (IsAnyString<S>{}) {
       ZuSpan<const typename ZuTraits<S>::Elem> s(s_);
       splice(ZuFwd<Removed>(removed), offset, length,
@@ -1694,7 +1694,7 @@ public:
   }
   template <typename Removed, typename C, MatchAltChar<C, int> = 0>
   void
-  splice(Removed &&removed /* @z{nr} */, int64_t offset, int64_t length, C c_) {
+  splice(Removed &&removed, int64_t offset, int64_t length, C c_) {
     AltChar c = c_;
     splice(ZuFwd<Removed>(removed), offset, length,
       [c](ZuSpan<T> span) -> uint64_t {
@@ -1721,7 +1721,7 @@ public:
     typename Removed, typename A,
     ZuIfT<(IsZtArray<A>{}) || (IsSpan<A>{}) || (IsElem<A>{}), int> = 0>
   void
-  splice(Removed &&removed /* @z{nr} */, int64_t offset, int64_t length, A &&a) {
+  splice(Removed &&removed, int64_t offset, int64_t length, A &&a) {
     if constexpr (IsZtArray<A>{}) {
       Fwd_ZtArray<A &&>::splice_(this,
 	ZuFwd<Removed>(removed), offset, length, ZuFwd<A>(a));

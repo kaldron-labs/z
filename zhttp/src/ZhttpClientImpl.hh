@@ -134,7 +134,7 @@ private:
     uint64_t contentLength() const { return produced; }
     Request &appBuilder() { return *app; }
     template <typename Emit>
-    void emitBody(Emit &&emit /* @z{nr} */) {
+    void emitBody(Emit &&emit) {
       Native_::BorrowedEmit<ZuDeref<Emit>> control{emit};
       app->body(BodyEmitter{&control.record});
     }

@@ -364,10 +364,9 @@ to use a separate copy of the pinned dictionary.
 
 ## Repository verification
 
-Contributor setup provisions a host Clang with GNU C++23 support, GNU Global
-with its Universal Ctags parser, Universal Ctags, and Node.js. A GCC build uses
-Clang independently for static analysis. The consumer profile installs only
-the dependencies of its selected build components and suites.
+Contributor setup provisions Node.js and the locked Tree-sitter runtime and
+C++ grammar for source verification. The consumer profile installs the
+dependencies of its selected build components and suites.
 
 On Linux, use `scripts/zverify`. On native Windows, use
 `scripts/zverify.ps1`. The launchers use the Node executable and package
@@ -390,40 +389,27 @@ formatter by default. Use `--timer` for per-file timing, `--verbose` for the
 assertions, or `--QUIET` for the summary. Run `scripts/zverify --help` for
 the full display and scheduling options.
 
-Use `--tap` for TAP 14. Each C++ file has a plan of 27 checks, each
+Use `--tap` for TAP 14. Each C++ file has a plan of 32 checks, each
 documentation file has 7, and each skill file has 16. Review suggestions
-appear as `TODO` assertions and uncovered checks as `SKIP` assertions.
+appear as `TODO` assertions and unavailable checks as `SKIP` assertions.
 The run emits its plan before preparation. Its `related checks` result covers
 forward dependencies and findings on other related paths.
 `zverify` also emits TAP when run under a harness that sets `HARNESS_ACTIVE=1`.
-Use `--json` for structured findings and coverage.
+Use `--json` for findings, diagnostics, selected files and reached repository
+headers under `files`, and parse calls, hits and misses under `cache`.
 
-GNU Global indexing and all required Clang AST preparation finish before
-any verification begins. Set `-j4` or `--jobs 4` to run up to four jobs
-concurrently in each phase. The default is one job, and `-j1` explicitly
-selects serial processing. Both phases accept `zprove` scheduling rules such as
-`--rules 'seq=zu/src/*.hh' --rules 'par=**'`.
+Each authored C++ file is parsed at most once per run. Tree-sitter reads
+literal includes in conditional branches and follows quoted local paths,
+`zof/` headers, and unique module header names. Compiler options, expanded
+macros, and external or generated headers are outside the analysis. Review
+diagnostics identify unresolved project includes and syntax recovery sites.
+Use `--jobs N` to schedule per-file checks concurrently.
 
-Setup uses pnpm when available and npm otherwise. Local package installs live
-under `deps/pnpm/zverify` or `deps/npm/zverify`. System and user scopes install
-the Node package under the current user's package area. Windows setup can
-provision its pinned UCRT tag tools in the selected scope.
+Setup uses pnpm when available and npm otherwise. Local installations live
+under `deps/pnpm/zverify` or `deps/npm/zverify`. User and system scopes
+install the package in the user's package area.
 
-Analysis uses a checkout-local include view and a disposable `.zverify/ast/`
-cache. It reuses valid ASTs and updates an existing tag database with
-`global -u`. An `AST` progress row indicates that Clang is generating an AST.
-Concurrent generation shows completed jobs over queued jobs, such as
-`AST [001/100]`, with a spinner. Cache hits require no generation jobs.
-The AST worker projects Clang's JSON stream directly into the compressed cache.
-For C++, verification follows Clang's forward includes to other files in Z.
-It parses an explicitly selected header directly if the selected translation
-units leave it uncovered. The JSON report lists extra checked files under
-`coverage.dependencies`.
-The default analysis context uses the host target and disables debug,
-network filtering, and QUIC logging. Pass repeatable `--clang-arg=ARG`
-options for additional SDK include paths or predefined macros.
-Markdown checks only require the installed Node package.
-
-Run `scripts/zverify --clean` to remove previous `.log` files under
-`.zverify/` while keeping the AST cache for later runs. On native Windows,
-use `scripts/zverify.ps1 --clean`.
+Fresh syntax projections are reused across CLI processes. Run
+`scripts/zverify --clean` (Windows: `scripts/zverify.ps1 --clean`) to
+remove logs. To reset the syntax cache, remove `.zverify/tree-sitter/`
+from the input checkout.

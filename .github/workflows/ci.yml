@@ -39,7 +39,7 @@ jobs:
     steps:
       - name: Install verifier dependencies
         run: |
-          dnf install -y git cmake clang gcc-c++ global ctags nodejs npm openssl
+          dnf install -y git cmake nodejs npm openssl
           npm install --global pnpm@10
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -63,12 +63,8 @@ jobs:
         run: |
           npm install --global pnpm@10
           ./scripts/setup-windows-tools.ps1 -Cache "$env:RUNNER_TEMP/zverify-deps" -PreferInstalled -TLS `
-            -Tools @('git', 'cmake', 'ninja', 'clang', 'node') `
-            -Selection @('-DZ_BUILD_PROFILE=contributor', '-DZ_COMPONENTS=foundation', '-DZ_TEST_MODULES=zu')
-          if (!(Get-Command global.exe -ErrorAction SilentlyContinue)) {
-            $tags = Get-ChildItem deps -Filter global.exe -File -Recurse | Select-Object -First 1
-            if ($tags) { $env:PATH += ";$($tags.DirectoryName)" }
-          }
+            -Tools @('git', 'cmake', 'ninja', 'node') `
+            -Selection @('-DZ_BUILD_PROFILE=contributor', '-DZ_COMPONENTS=u', '-DZ_TEST_MODULES=zu')
           pnpm --dir tools/zverify install --frozen-lockfile --ignore-scripts
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           pnpm --dir zi/itest/residue install --frozen-lockfile --ignore-scripts
@@ -87,13 +83,15 @@ jobs:
           $report = Join-Path $env:RUNNER_TEMP zverify-zm.json
           $diagnostics = Join-Path $env:RUNNER_TEMP zverify-zm.stderr
           Set-Location $env:RUNNER_TEMP
-          & "$env:GITHUB_WORKSPACE/scripts/zverify.ps1" --norc --jobs 2 --module zm --json > $report 2> $diagnostics
-          $exit = $LASTEXITCODE
-          $audit = Get-Content -Raw -LiteralPath $report | ConvertFrom-Json
-          if ($audit.status -ne $exit -or !$audit.coverage.selected.Count -or
-              ($audit.coverage.ast.hits + $audit.coverage.ast.misses) -eq 0 -or
-              @($audit.errors | Where-Object { !$_.file }).Count) {
-            Get-Content -LiteralPath $diagnostics
-            exit 1
+          foreach ($run in 'cold', 'warm') {
+            & "$env:GITHUB_WORKSPACE/scripts/zverify.ps1" --norc --jobs 2 --module zm --json > $report 2> $diagnostics
+            $exit = $LASTEXITCODE
+            $audit = Get-Content -Raw -LiteralPath $report | ConvertFrom-Json
+            if ($exit -notin 0,1 -or $audit.status -ne $exit -or !$audit.files.selected.Count -or
+                $audit.errors.Count -or ($audit.cache.hits + $audit.cache.misses) -eq 0 -or
+                ($run -eq 'warm' -and $audit.cache.calls -ne 0)) {
+              Get-Content -LiteralPath $diagnostics
+              exit 1
+            }
           }
           exit 0

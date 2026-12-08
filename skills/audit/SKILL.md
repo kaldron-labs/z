@@ -69,11 +69,10 @@ source evidence and inspect any gaps that affect the requested rules. Use
 `--json` for structured findings, `--tap` for per-file check results, and
 `--apply` for authorized, eligible source repairs.
 
-For target-dependent code, select the build with `--compile-commands BUILD`
-and inspect `coverage.compilations` in the JSON report. Identify the recorded
-command, standalone fallback, and explicit overrides when reporting a gap.
-A Linux parse can skip the Windows IOCP body. Verify that body with a
-Windows-target command and distinguish parsing from native execution.
+Use the JSON `files` and `diagnostics` fields to identify reached headers,
+unresolved includes, and grammar recovery. Tree-sitter checks authored
+conditional arms. Review code that depends on template instantiation,
+macro expansion, or build-specific includes using the relevant source context.
 
 A line comment, block comment, or Markdown HTML comment can contain one or more
 `@z{...}` tags anywhere in its text. For example, use
@@ -82,10 +81,7 @@ Use `@z{pop}` to restore the saved checks or `@z{enable: line_width}`
 to restore an individual check.
 Commands execute left to right, and each file begins with every check enabled.
 Use `// @z{suppress: line_width, identifier_length}` to suppress findings
-on that line. Add `/* @z{nr} */` after a C++ callback parameter, before the
-comma or closing parenthesis, to declare that no copy of or reference to the
-callback can survive the call. Arguments passed to that callback have their
-own lifetimes.
+on that line.
 
 An instance method may retain a callback until its receiver is destroyed.
 A reference capture is safe under this default when its target outlives the

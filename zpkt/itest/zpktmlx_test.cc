@@ -426,7 +426,7 @@ struct Fixture {
     return ok;
   }
 
-  template <typename Fn> bool onTx(Fn fn /* @z{nr} */) {
+  template <typename Fn> bool onTx(Fn fn) {
     return ZmBlock<bool>{}([this, &fn](auto complete) {
       mx.txRun([&fn, complete = ZuMv(complete)]() mutable {
         complete(fn());

@@ -46,12 +46,22 @@ function regexPatterns(text, masked) {
   return spans;
 }
 
+function cInterface(context, path, name) {
+  return /^[a-z][a-z0-9]*_[a-z0-9_]+$/.test(name) && path.split('/')[1] === 'src' &&
+    (extname(path) === '.h' || context.exists(`${dirname(path)}/${name}.h`));
+}
+
+export function inspectHeaderGuard(context, path) {
+  const name = basename(path, extname(path));
+  if (isHeader(path) && !cInterface(context, path, name))
+    inspectGuard(context, path, context.read(path), `${name}_HH`);
+}
+
 export function inspectSource(context, path) {
   const source = context.read(path);
   const { text } = source;
   const [module, role] = path.split('/');
   const name = basename(path, extname(path));
-  const directory = dirname(path);
   const peers = context.cppNames.get(path.toLowerCase()) ?? [];
   if (peers.length > 1) {
     context.find('filename_collision', path, 0, spelling,
@@ -62,8 +72,6 @@ export function inspectSource(context, path) {
   const sourceRole = role === 'src' || role === 'test' || isPacketBackend(module, role);
   // The src role permits both component names and lowercase program names.
   const lowercaseSrc = role === 'src' && /^[a-z][a-z0-9_]*$/.test(name);
-  const cInterface = lowercaseSrc && /^[a-z][a-z0-9]*_[a-z0-9_]+$/.test(name) &&
-    (extname(path) === '.h' || context.exists(`${directory}/${name}.h`));
   if (path.endsWith('.fbs')) {
     if (!/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(name))
       context.find('filename_case', path, 0, spelling, `Schema basename ${name} must use snake case`);
@@ -78,7 +86,7 @@ export function inspectSource(context, path) {
       context.find('filename_prefix', path, 0, spelling, `Basename ${name} requires the ${module} prefix`);
   }
 
-  if (isHeader(path) && !cInterface) inspectGuard(context, path, source, `${name}_HH`);
+  inspectHeaderGuard(context, path);
   const patterns = regexPatterns(text, source.cpp.masked);
   let pattern = 0;
   let offset = 0;

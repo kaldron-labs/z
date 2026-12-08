@@ -376,21 +376,21 @@ public:
 
   // iteration
   template <typename L>
-  decltype(auto) all(L &&l /* @z{nr} */) const & {
+  decltype(auto) all(L &&l) const & {
     return ZuUnroll::all<Indices>(
       [this, &l](auto J) mutable -> decltype(auto) {
 	return ZuFwd<L>(l)(static_cast<const Tuple_ &>(*this).template p<J>());
       });
   }
   template <typename L>
-  decltype(auto) all(L &&l /* @z{nr} */) & {
+  decltype(auto) all(L &&l) & {
     return ZuUnroll::all<Indices>(
       [this, &l](auto J) mutable -> decltype(auto) {
 	return ZuFwd<L>(l)(static_cast<Tuple_ &>(*this).template p<J>());
       });
   }
   template <typename L>
-  decltype(auto) all(L &&l /* @z{nr} */) && {
+  decltype(auto) all(L &&l) && {
     return ZuUnroll::all<Indices>(
       [this, &l](auto J) mutable -> decltype(auto) {
 	return ZuFwd<L>(l)(ZuMv(*this).template p<J>());
@@ -461,13 +461,13 @@ public:
 
   // dispatching
   template <typename L>
-  constexpr decltype(auto) dispatch(unsigned i, L &&l /* @z{nr} */) {
+  constexpr decltype(auto) dispatch(unsigned i, L &&l) {
     return ZuSwitch::dispatch<N>(i, [this, &l](auto I) mutable {
       return ZuFwd<L>(l)(I, this->p<I>());
     });
   }
   template <typename L>
-  constexpr decltype(auto) cdispatch(unsigned i, L &&l /* @z{nr} */) const {
+  constexpr decltype(auto) cdispatch(unsigned i, L &&l) const {
     return ZuSwitch::dispatch<N>(i, [this, &l](auto I) mutable {
       return ZuFwd<L>(l)(I, this->p<I>());
     });

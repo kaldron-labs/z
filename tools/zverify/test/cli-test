@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { chmodSync, readFileSync } from 'node:fs';
-import { baseline, fixture, rules, skill, windows } from './fixture';
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+import { baseline, fixture, rules, skill } from './fixture';
 
 test('positional targets accept file lists and directories within the checkout', t => {
   const f = fixture(t);
@@ -13,7 +14,7 @@ test('positional targets accept file lists and directories within the checkout',
   const args = ['za/src/ZaFirst.cc', './za/src/ZaSecond.cc', note, 'docs/selected'];
   const positional = f.check(args);
   assert.equal(positional.status, 0, positional.stderr);
-  assert.deepEqual(positional.coverage.selected, [
+  assert.deepEqual(positional.files.selected, [
     'docs/selected/nested.md', 'docs/with spaces.md', 'za/src/ZaFirst.cc', 'za/src/ZaSecond.cc'
   ]);
   const legacy = f.check(['--path', 'docs/selected']);
@@ -50,18 +51,19 @@ test('one report spans an ordinary document, source, skill and reference', t => 
     ['local_link_target', 'skills/audit/references/notes.md', 1, 1],
     ['identifier_length', 'za/src/ZaMixed.cc', 1, 5]
   ]);
-  assert.deepEqual(f.check(['--change', base, 'tools', 'scripts']).coverage.selected, []);
+  assert.deepEqual(f.check(['--change', base, 'tools', 'scripts']).files.selected, []);
 });
 
 test('text and JSON report tool failure and a proven source violation', t => {
   const f = fixture(t);
   f.write('za/src/badName.cc', 'int value;\n');
-  const report = f.check([], { ZVERIFY_CLANG: 'zverify-missing-clang' });
+  f.write('za/src/ZaUnreadable.cc', Buffer.from([255]));
+  const report = f.check([]);
   assert.equal(report.status, 2);
   assert.deepEqual(rules(report), ['filename_case', 'filename_prefix']);
-  assert.match(report.stderr, /zverify-missing-clang/);
+  assert.ok(report.errors.some(e => e.tool === 'read'));
   assert.match(report.stderr, /za\/src\/badName.cc:1:1: filename_case/);
-  assert.equal(report.coverage.gaps.length, 1);
+  assert.equal(report.diagnostics.length, 1);
 });
 
 test('review suggestions alone return status zero', t => {
@@ -107,7 +109,6 @@ test('source directives compose and restore state across nested comments', t => 
   assert.deepEqual(report.findings.map(f => [f.rule, f.location.file, f.location.line]), [
     ['identifier_length', 'za/src/ZaDirectives.cc', 6],
     ['identifier_length', 'za/src/ZaDirectives.cc', 14],
-    ['identifier_length', 'za/src/ZaDirectives.cc', 18],
     ['identifier_length', 'za/src/ZaHeader.hh', 3],
     ['identifier_length', 'za/src/ZaOther.cc', 1]
   ]);
@@ -138,18 +139,29 @@ test('suppress applies to the whole source line and preserves the surrounding st
   ], report.stderr);
 });
 
-test('stale edits are rejected even when external analysis finished', t => {
-  if (windows) return t.skip('This fixture wraps Clang with a POSIX shell');
+test('a concurrent header edit is preserved before syntax preparation', t => {
   const f = fixture(t);
   const path = f.write('za/src/ZaGuard.hh', '#ifndef ZaGuard_HH\n#define ZaGuard_HH\n#endif // Old_HH\n');
-  const fake = f.write('clang-wrapper', [
-    '#!/bin/sh', 'if [ "$1" != --version ]; then',
-    '  printf "%s\\n" "// concurrent edit" >> "$ZVERIFY_TEST_FILE"', 'fi', 'exec clang++ "$@"'
-  ].join('\n'));
-  chmodSync(fake, 0o755);
-  const report = f.check(['--apply'], { ZVERIFY_CLANG: fake, ZVERIFY_TEST_FILE: path });
+  const preload = f.write('concurrent.mjs', `
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { isMainThread } from 'node:worker_threads';
+const read = fs.readFileSync;
+let changed = false;
+if (isMainThread) fs.readFileSync = function (file, ...args) {
+  const result = read.call(this, file, ...args);
+  if (!changed && file === ${JSON.stringify(path)}) {
+    changed = true;
+    fs.appendFileSync(file, '// concurrent edit\\n');
+  }
+  return result;
+};
+syncBuiltinESMExports();
+`);
+  const report = f.check(['--apply'], { NODE_OPTIONS: '--import=' + pathToFileURL(preload).href });
   assert.equal(report.status, 2);
   assert.match(report.stderr, /Source changed since inspection/);
   assert.deepEqual(report.changed, []);
+  assert.equal(report.cache.calls, 1);
   assert.match(readFileSync(path, 'utf8'), /Old_HH/);
 });

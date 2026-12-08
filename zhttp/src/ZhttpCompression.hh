@@ -282,7 +282,7 @@ public:
   }
 
   template <typename L>
-  void eachRange(uint64_t start, L &&l /* @z{nr} */) const {
+  void eachRange(uint64_t start, L &&l) const {
     uint64_t offset = start;
     uint32_t link = m_head;
     while (link) {
@@ -299,7 +299,7 @@ public:
   }
 
   template <typename L>
-  void each(uint64_t start, L &&l /* @z{nr} */) const {
+  void each(uint64_t start, L &&l) const {
     eachRange(start, [this, &l](uint64_t offset, unsigned length) {
       l(ZuBSpan{m_bytes.data() + offset, length});
     });

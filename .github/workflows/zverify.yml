@@ -63,57 +63,23 @@ jobs:
 
       - name: Install audit prerequisites
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            global universal-ctags pkgconf binutils-dev libiberty-dev libck-dev \
-            libhwloc-dev libc-ares-dev libssl-dev libbrotli-dev libdbus-1-dev \
-            libgtk-3-dev libncurses-dev libpq-dev libsqlite3-dev libdpdk-dev \
-            libibverbs-dev flatbuffers-compiler libflatbuffers-dev libprotobuf-dev libprotoc-dev \
-            libquickfix-dev
-          sudo update-alternatives --set ctags /usr/bin/ctags-universal
-          scripts/setup-deps fetch --cache "$RUNNER_TEMP/z-deps" pcre onload
-          scripts/setup-deps build --cache "$RUNNER_TEMP/z-deps" \
-            --prefix "$RUNNER_TEMP/z-sdk" --jobs 2 pcre onload
-          mkdir -p "$RUNNER_TEMP/z-generated"
-          flatc --cpp --cpp-std c++17 -o "$RUNNER_TEMP/z-generated" \
-            zdb/interop/dbmsg.fbs zfb/interop/bench.fbs ztc/interop/telemetry.fbs
           npm install --global pnpm@10
           pnpm --dir tools/zverify install --prod --frozen-lockfile --ignore-scripts
 
       - name: Audit changes against the PR base
         env:
-          ZVERIFY_CLANG: clang++-21
           ZVERIFY_PATHS: ${{ toJSON(matrix.paths) }}
         shell: bash
         run: |
           # Checkout uses GitHub's test merge commit. Its first parent is the PR base.
           base=$(git rev-parse HEAD^1)
-          includes=$(pkg-config --cflags-only-I dbus-1 gtk+-3.0 libdpdk libpq)
-          read -r -a include_args <<< "$includes"
-          clang_args=(
-            "--clang-arg=-I$RUNNER_TEMP/z-sdk/include"
-            "--clang-arg=-I$RUNNER_TEMP/z-generated"
-            --clang-arg=-w
-            --clang-arg=-Izi/test
-            --clang-arg=-Izdb/test
-            --clang-arg=-Izf/test
-            --clang-arg=-Izhttp/test
-            --clang-arg=-Izhttp/util
-            '--clang-arg=-DZFIX_XDP_MODULE="libZpkt_xdp.so"'
-            '--clang-arg=-DZFIX_AFP_MODULE="libZpkt_afp.so"'
-          )
-          for arg in "${include_args[@]}"; do
-            clang_args+=("--clang-arg=$arg")
-          done
           mapfile -d '' -t paths < <(
             node --input-type=module -e '
               for (const path of JSON.parse(process.env.ZVERIFY_PATHS))
                 process.stdout.write(path + "\0");
             ')
           test "${#paths[@]}" -gt 0
-          # Large template instantiations need more than the default Node worker heap.
-          node --max-old-space-size=10240 tools/zverify/cli \
-            --norc --jobs 1 --change "$base" "${clang_args[@]}" -- "${paths[@]}"
+          node tools/zverify/cli --norc --jobs 1 --change "$base" -- "${paths[@]}"
 
   zverify:
     name: zverify PR audit

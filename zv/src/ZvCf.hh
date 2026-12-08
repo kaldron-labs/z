@@ -70,7 +70,7 @@ using namespace ZfCf;
 using ZfCf::AnyNode;
 
 ZvExtern ZuTuple<int, ZuPtr<const AnyNode>> load(
-  const Zi::Path &, PctFn pctFn = {} /* @z{nr} */,
+  const Zi::Path &, PctFn pctFn = {},
   ZmRef<Defines> = new Defines());
 
 template <

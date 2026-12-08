@@ -145,9 +145,9 @@ public:
 
   static void add(DB *);
   static void del(DB *);
-  static unsigned all(AllFn fn /* @z{nr} */);
-  static void capture(CaptureFn fn /* @z{nr} */);
-  template <typename L> static void guard(L &&l /* @z{nr} */) {
+  static unsigned all(AllFn fn);
+  static void capture(CaptureFn fn);
+  template <typename L> static void guard(L &&l) {
     WatchGuard guard(watchLock_());
     ZuFwd<L>(l)();
   }

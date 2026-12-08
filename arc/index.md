@@ -33,4 +33,5 @@ Each module index lists numbered iterations. Dates mark the earliest evidence of
 - [zum](zum/index.md)
 - [zutcp](zutcp/index.md)
 - [zv](zv/index.md)
+- [zverify](zverify/index.md)
 - [zws](zws/index.md)

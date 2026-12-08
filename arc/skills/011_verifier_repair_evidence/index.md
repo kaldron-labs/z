@@ -8,7 +8,7 @@ previous verifier cleared one existing site, the [ZiLog accessor](../../../zi/sr
 [Semantic checks](../../../tools/zverify/cpp) · [Regression tests](../../../tools/zverify/test/cpp-test)
 
 A selected compilation database supplies per-unit Clang contexts. Coverage
-records standalone fallback and explicit overrides. [Build guidance](../../../docs/build.md#build-configuration) · [Cache tests](../../../tools/zverify/test/ast-test)
+records standalone fallback and explicit overrides. [Build guidance](../../../docs/build.md#build-configuration) · [Cache tests](https://github.com/kaldron-labs/z/blob/4a4c83eef7eb8287135e5d58ce49385c681ef3de/tools/zverify/test/ast-test)
 
 The [audit procedure](../../../skills/audit/SKILL.md#repair-procedure) covers
 reducing suspected verifier errors before rewriting callers. The language and

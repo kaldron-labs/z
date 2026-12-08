@@ -233,7 +233,7 @@ ZtEnumStruct(ZhttpAPI, QPackSeedResult, int8_t,
 
 template <typename Write>
 QPackSeedResult::T installQPackSeeds(
-    H3::QPackTxTable &tx, const HeaderSeeds &seeds, Write &&write /* @z{nr} */) {
+    H3::QPackTxTable &tx, const HeaderSeeds &seeds, Write &&write) {
   uint32_t capacity = tx.effectiveCapacity();
   if (!capacity || !seeds) {
     tx.freeze();

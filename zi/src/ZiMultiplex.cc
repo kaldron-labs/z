@@ -78,7 +78,7 @@ public:
     m_map.del(mx);
   }
 
-  unsigned all(Ztc::MxMgr::AllFn fn /* @z{nr} */) const {
+  unsigned all(Ztc::MxMgr::AllFn fn) const {
     ReadGuard guard(m_watchLock);
     unsigned n = 0;
     auto i = m_map.citer();

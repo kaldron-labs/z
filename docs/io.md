@@ -134,10 +134,10 @@ running on the wrong I/O thread.
 
 ### Lifetime
 
-Declare a callback parameter `/* @z{nr} */` when the callee releases every
-copy and reference before returning, as in a synchronous visitor. The
-annotation applies to that callable alone. For example, `ZmBlock` invokes
-its callable immediately and waits for the semaphore post, which may be queued.
+A synchronous visitor releases every copy and reference to the callback
+before returning. Arguments supplied to the callback have their own
+lifetimes. For example, `ZmBlock` invokes its callable immediately and
+waits for the semaphore post, which may be queued.
 For a one-shot `ZmBlock` handoff, finish using borrowed storage before calling
 the matching completion. In `done(fn())`, the call to `fn` finishes before
 `done` can wake the waiting caller.

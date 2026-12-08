@@ -254,7 +254,7 @@ public:
   // l(unsigned index, unsigned value) -> bool
   // - evaluating to false aborts iteration
   template <typename L>
-  bool all(L &&l /* @z{nr} */) {
+  bool all(L &&l) {
     for (unsigned i = 0, n = m_size; i < n; i++) {
       uint64_t w = m_data[index(i)];
       if (!w) continue;
@@ -484,7 +484,7 @@ public:
 
   // l(unsigned index, unsigned value) -> bool
   template <typename L>
-  bool all(L &&l /* @z{nr} */) {
+  bool all(L &&l) {
     for (unsigned i = 0, k = 0, n = m_size; i < n; i++) {
       uint64_t w = m_data[index(i)];
       if (!w) continue;
@@ -706,7 +706,7 @@ public:
 
   // l(unsigned index, unsigned value) -> bool
   template <typename L>
-  bool all(L &&l /* @z{nr} */) {
+  bool all(L &&l) {
     for (unsigned i = 0, n = m_size; i < n; i++) {
       uint64_t v = m_data[index(i)];
       if (!v) continue;

@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parseOptions } from 'zprove/src/cli.js';
 import { TapParser } from 'zprove/src/tap-parser.js';
 import { cppChecks, documentationChecks, skillChecks } from '../directives';
-import { VerificationDisplay } from '../report';
 import { fixture, project, skill } from './fixture';
 
 function invoke(root, args, env = {}, node = []) {
@@ -58,10 +55,16 @@ test('TAP emits a fixed catalog for every selected source, document and skill', 
   assert.match(harnessed.stdout, /^TAP version 14\n1\.\.2\n/);
   assert.match(harnessed.stdout, /ok 2 - related checks # SKIP no related findings/);
 
-  const uncovered = invoke(f.root, ['--tap', 'za/src/ZaGood.cc'], { ZVERIFY_CLANG: 'zverify-missing-clang' });
+  f.write('za/src/ZaGood.cc', Buffer.from([255]));
+  const uncovered = invoke(f.root, ['--tap', 'za/src/ZaGood.cc']);
   assert.equal(uncovered.status, 2);
-  assert.match(uncovered.stdout, /ok 6 - returned_local_borrow # SKIP Clang analysis unavailable/);
-  assert.match(uncovered.stdout, /Bail out! zverify analysis could not complete/);
+  assert.match(uncovered.stdout, /ok 6 - returned_local_borrow # SKIP Source analysis unavailable/);
+  assert.match(uncovered.stdout, /not ok 1 - za\/src\/ZaGood.cc/);
+  f.write('za/src/ZaGood.cc', '#include "Unknown.hh"\nint v;');
+  const recovered = invoke(f.root, ['--tap', 'za/src/ZaGood.cc']);
+  assert.equal(recovered.status, 0);
+  assert.match(recovered.stdout, /Unresolved project include/);
+  assert.match(recovered.stdout, /\nok 1 - za\/src\/ZaGood.cc/);
 });
 
 test('the run TAP plan precedes preparation and accounts for related failures', t => {
@@ -70,7 +73,7 @@ test('the run TAP plan precedes preparation and accounts for related failures', 
   f.write('docs/source.md', '[Source](../za/src/ZaGood.cc#missing)\n');
   const preload = f.write('observe', `
 import assert from 'node:assert/strict';
-import childProcess from 'node:child_process';
+import fs from 'node:fs';
 import { syncBuiltinESMExports } from 'node:module';
 import { isMainThread } from 'node:worker_threads';
 if (isMainThread) {
@@ -80,10 +83,10 @@ if (isMainThread) {
     output += chunk;
     return write.call(this, chunk, ...args);
   };
-  const spawnSync = childProcess.spawnSync;
-  childProcess.spawnSync = function (command, args, ...rest) {
-    if (command === 'global' && args[0] === '--version') assert.match(output, /^TAP version 14\\n1\\.\\.2\\n/);
-    return spawnSync(command, args, ...rest);
+  const read = fs.readFileSync;
+  fs.readFileSync = function (file, ...args) {
+    if (String(file).endsWith('ZaGood.cc')) assert.ok(output.startsWith('TAP version 14\\n1..2\\n'));
+    return read.call(this, file, ...args);
   };
   syncBuiltinESMExports();
 }
@@ -150,106 +153,41 @@ test('zprove formatter controls plain text, colors, timing and quiet output', t 
   assert.ok(!machine.stdout.includes('\x1b['));
 });
 
-test('AST progress displays a single filename or a concurrent batch count', () => {
-  const file = 'za/src/ZaLongTranslationUnit.cc';
-  let output = '';
-  const terminal = { isTTY: true, columns: 100, write: text => { output += text; } };
-  const options = parseOptions(['--norc', '-j2', '--timer', '--nocolor'], {});
-  const display = new VerificationDisplay(options, [file], terminal);
-  try {
-    display.beginBatch(100, 'AST ');
-    display.startAst(file);
-    assert.match(output, /\[\d\d:\d\d:\d\d\] AST za\/src\/ZaLongTranslationUnit\.cc \.{3,} (?:<1|\d+)ms/);
-    const other = 'za/src/ZaOther.cc';
-    display.startAst(other);
-    assert.match(output, /AST \[000\/100\] ⠇/);
-    display.endAst(file);
-    assert.match(output, /AST \[001\/100\] ⠇/);
-    display.endAst(other);
-    display.endBatch();
-    for (const name of [file, 'docs/example.md', 'skills/example/SKILL.md']) {
-      display.startActivity(name);
-      display.endActivity(name);
-    }
-    assert.match(output, new RegExp(`0/${cppChecks.length}\\b`));
-    assert.match(output, /0\/7/);
-    assert.match(output, /0\/16/);
-    assert.ok(!output.includes('/?'));
-    assert.ok(!output.includes('===('));
-  } finally {
-    display.cleanup();
-  }
-});
-
-test('AST and verification each honor the scheduler and verification waits for preparation', t => {
+test('verification schedules finalized snapshots in parallel or in rule order', t => {
   const f = fixture(t);
   f.write('za/src/ZaOne.cc', 'int one;\n');
   f.write('za/src/ZaTwo.cc', 'int two;\n');
-  const trace = f.write('trace.txt', '');
-  const probe = f.write('observe', `
+  const probe = f.write('schedule.mjs', `
 import assert from 'node:assert/strict';
-import childProcess from 'node:child_process';
-import fs from 'node:fs';
-import { syncBuiltinESMExports } from 'node:module';
-import { basename, join } from 'node:path';
-import { isMainThread } from 'node:worker_threads';
-const { ZVERIFY_TEST_ROOT: root, ZVERIFY_TEST_TRACE: trace, ZVERIFY_TEST_PARALLEL, ZVERIFY_TEST_ASTS } = process.env;
-if (!isMainThread) {
-  const read = fs.readFileSync;
-  const observed = new Set();
-  const wait = new Int32Array(new SharedArrayBuffer(4));
-  function overlap(phase) {
-    if (ZVERIFY_TEST_PARALLEL !== 'yes') return;
-    const deadline = Date.now() + 5000;
-    while (read(trace, 'utf8').split('\\n').filter(line => line.startsWith(phase + ' start ')).length < 2) {
-      assert.ok(Date.now() < deadline, 'expected two ' + phase + ' workers to overlap');
-      Atomics.wait(wait, 0, 0, 10);
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { Worker, isMainThread } from 'node:worker_threads';
+if (isMainThread) {
+  const send = Worker.prototype.postMessage;
+  const events = [];
+  Worker.prototype.postMessage = function (task, ...args) {
+    if (task.file) {
+      assert.ok(task.snapshot.text && task.rows.length);
+      assert.equal(readdirSync(join(process.env.CHECK_ROOT, '.zverify/tree-sitter')).length, 2);
+      events.push('start ' + task.file);
+      this.once('message', () => events.push('end ' + task.file));
     }
-  }
-  const spawn = childProcess.spawn;
-  childProcess.spawn = function (command, args, options) {
-    const child = spawn(command, args, options);
-    if (args.includes('-ast-dump=json')) {
-      assert.ok(fs.existsSync(join(root, 'GTAGS')));
-      assert.equal(options.stdio[1], 'pipe');
-      const file = basename(args.at(-1));
-      fs.appendFileSync(trace, 'AST start ' + file + '\\n');
-      child.once('close', () => fs.appendFileSync(trace, 'AST end ' + file + '\\n'));
-      overlap('AST');
-    }
-    return child;
+    return send.call(this, task, ...args);
   };
-  fs.readFileSync = function (path, ...args) {
-    if (typeof path === 'string' && /^Za(?:One|Two)\\.cc$/.test(basename(path)) && !observed.has(path)) {
-      observed.add(path);
-      assert.ok(fs.existsSync(join(root, 'GTAGS')));
-      assert.equal(fs.readdirSync(join(root, '.zverify', 'ast')).filter(name => name.endsWith('.ast.gz')).length,
-        Number(ZVERIFY_TEST_ASTS));
-      fs.appendFileSync(trace, 'verify start ' + basename(path) + '\\n');
-      overlap('verify');
-      fs.appendFileSync(trace, 'verify end ' + basename(path) + '\\n');
-    }
-    return read.call(this, path, ...args);
-  };
-  syncBuiltinESMExports();
+  process.on('beforeExit', () => {
+    if (process.env.PARALLEL === 'yes')
+      assert.deepEqual(events.map(e => e.split(' ')[0]), ['start', 'start', 'end', 'end']);
+    else assert.deepEqual(events, [
+      'start za/src/ZaOne.cc', 'end za/src/ZaOne.cc', 'start za/src/ZaTwo.cc', 'end za/src/ZaTwo.cc'
+    ]);
+  });
 }
 `);
-  const env = { ZVERIFY_TEST_ROOT: f.root, ZVERIFY_TEST_TRACE: trace };
-  const preload = ['--import', pathToFileURL(probe).href];
-  const parallel = invoke(f.root, ['--json', '--jobs', '2', '--rules', 'par=**'],
-    { ...env, ZVERIFY_TEST_PARALLEL: 'yes', ZVERIFY_TEST_ASTS: '2' }, preload);
-  assert.equal(parallel.status, 0, parallel.stderr);
-  assert.deepEqual(readFileSync(trace, 'utf8').trim().split('\n').map(line => line.replace(/ Za.*$/, '')), [
-    'AST start', 'AST start', 'AST end', 'AST end', 'verify start', 'verify start', 'verify end', 'verify end'
-  ]);
-  for (const [index, options] of [['-j1'], ['-j2', '--rules', 'seq=**']].entries()) {
-    f.write('trace.txt', '');
-    const serial = invoke(f.root, ['--json', `--clang-arg=-DZVERIFY_CONTEXT=${index}`, ...options],
-      { ...env, ZVERIFY_TEST_ASTS: String(4 + index * 2) }, preload);
-    assert.equal(serial.status, 0, serial.stderr);
-    assert.deepEqual(readFileSync(trace, 'utf8').trim().split('\n'), [
-      'AST start ZaOne.cc', 'AST end ZaOne.cc', 'AST start ZaTwo.cc', 'AST end ZaTwo.cc',
-      'verify start ZaOne.cc', 'verify end ZaOne.cc', 'verify start ZaTwo.cc', 'verify end ZaTwo.cc'
-    ]);
+  for (const [parallel, args] of [
+    ['yes', ['-j2', '--rules', 'par=**']], ['no', ['-j1']], ['no', ['-j2', '--rules', 'seq=**']]
+  ]) {
+    const run = invoke(f.root, ['--json', ...args], { PARALLEL: parallel, CHECK_ROOT: f.root },
+      ['--import', pathToFileURL(probe).href]);
+    assert.equal(run.status, 0, run.stderr);
   }
 });

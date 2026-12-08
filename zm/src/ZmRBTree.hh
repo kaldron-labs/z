@@ -625,7 +625,7 @@ private:
       (Direction == ZmRBTreeLessEqual) ||
       (Direction == ZmRBTreeLess), int> = 0>
   Node *find_(
-    MatchCmp matchCmp /* @z{nr} */, MatchEquals matchEquals /* @z{nr} */) const
+    MatchCmp matchCmp, MatchEquals matchEquals) const
   {
     if constexpr (Direction == ZmRBTreeEqual) {
       Node *node = m_root;

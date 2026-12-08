@@ -786,7 +786,7 @@ public:
   }
 
   template <typename Fn>
-  void fields(GtkTreeIter *iter, Fn fn /* @z{nr} */) {
+  void fields(GtkTreeIter *iter, Fn fn) {
     reinterpret_cast<Iter *>(iter)->cdispatch([&fn](auto, auto ptr) {
       using Row = ZuDecay<decltype(*ptr)>;
       if constexpr (ZuTypeIn<Row, RowTypes>{}) {

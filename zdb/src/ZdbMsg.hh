@@ -188,7 +188,7 @@ inline int loadHdr(const Buf *buf) {
 
 // returns -1 if the header is invalid/corrupted, or lambda return
 template <typename Buf, typename L>
-inline int verifyHdr(ZmRef<Buf> buf, L &&l /* @z{nr} */) {
+inline int verifyHdr(ZmRef<Buf> buf, L &&l) {
   if (ZuUnlikely(buf->length < sizeof(Hdr))) return -1;
   auto hdr = buf->template ptr<Hdr>();
   unsigned length = hdr->length;

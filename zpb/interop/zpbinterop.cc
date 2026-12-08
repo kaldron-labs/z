@@ -1643,7 +1643,7 @@ static void testWordMappings()
 }
 
 template <typename T, typename Fn>
-static bool mappedSchema(ZuCSpan fileName, ZuCSpan name, Fn &&fn /* @z{nr} */,
+static bool mappedSchema(ZuCSpan fileName, ZuCSpan name, Fn &&fn,
   ZuCSpan package = "Zf", Syntax::T syntax = Syntax::Proto3)
 {
   DescSet descriptor;
@@ -1987,7 +1987,7 @@ static void testWireNumbers()
 
 template <typename T, typename Read, typename Write, typename Check>
 static bool benchExchange(ZuCSpan fileName, ZuCSpan name, const T &native,
-  Read read /* @z{nr} */, Write write /* @z{nr} */, Check check /* @z{nr} */)
+  Read read, Write write, Check check)
 {
   return mappedSchema<T>(fileName, name,
     [&native, &read, &write, &check](const Schema &schema, const MsgDesc &reflected,

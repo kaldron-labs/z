@@ -59,7 +59,7 @@ public:
   unsigned send(ZuSpan<const Zpkt::TxPacket>) override { return 0; }
   void rx() override { }
   unsigned pollTx() override { return 0; }
-  unsigned allQueues(Ztc::QueueMgr::AllFn /* @z{nr} */) const override { return 0; }
+  unsigned allQueues(Ztc::QueueMgr::AllFn) const override { return 0; }
   void status() override { }
 private:
   void start_() override { Engine::started(true); }

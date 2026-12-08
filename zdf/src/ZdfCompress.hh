@@ -79,7 +79,7 @@ public:
   // seek forward, informing upper layer of skipped values
   // l(int64_t value, unsigned offset)
   template <typename L>
-  bool seek(unsigned offset, L &&l /* @z{nr} */) {
+  bool seek(unsigned offset, L &&l) {
     while (offset) {
       int64_t value;
       if (m_rle)
@@ -105,7 +105,7 @@ public:
   // l(int64_t value, unsigned runlength) -> unsigned skip
   // search ends when skip < runlength
   template <typename L>
-  bool search(L &&l /* @z{nr} */) {
+  bool search(L &&l) {
     const uint8_t *prevPos;
     unsigned skip;
     if (m_rle) {
@@ -404,7 +404,7 @@ public:
 
   // seek forward
   template <typename L>
-  bool seek(unsigned offset, L &&l /* @z{nr} */) {
+  bool seek(unsigned offset, L &&l) {
     return Base::seek(offset,
       [this, &l](int64_t skip, unsigned rle) {
 	for (unsigned i = 0; i < rle; i++)
@@ -414,7 +414,7 @@ public:
 
   // search forward
   template <typename L>
-  bool search(L &&l /* @z{nr} */) {
+  bool search(L &&l) {
     return Base::search(
       [this, &l](int64_t skip, unsigned rle) {
 	int64_t value;
@@ -515,7 +515,7 @@ public:
   // seek forward, informing upper layer of skipped values
   // l(int64_t value, unsigned offset)
   template <typename L>
-  bool seek(unsigned offset, L &&l /* @z{nr} */) {
+  bool seek(unsigned offset, L &&l) {
     while (offset) {
       double value;
       auto context = save();
@@ -534,7 +534,7 @@ public:
   // - l(double value, unsigned offset) -> unsigned skipped
   // - search ends when skipped < offset
   template <typename L>
-  bool search(L &&l /* @z{nr} */) {
+  bool search(L &&l) {
     double value;
     for (;;) {
       auto context = save();

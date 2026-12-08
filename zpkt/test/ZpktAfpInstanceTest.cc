@@ -312,7 +312,7 @@ struct Endpoint {
   }
 
   void rx() { mx.rxRun([this] { nif->rx(); rxDone.post(); }); }
-  template <typename L> bool onTx(L &&l /* @z{nr} */) {
+  template <typename L> bool onTx(L &&l) {
     return ZmBlock<bool>{}([this, &l](auto done) {
       mx.txRun([&l, done = ZuMv(done)]() mutable {
         done(l());

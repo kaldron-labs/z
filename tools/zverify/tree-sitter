@@ -1,0 +1,132 @@
+import { lstatSync, mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { digest } from './context';
+import { atomicWrite } from './atomic-write';
+
+const schema = 1;
+let identity;
+function fingerprint() {
+  if (identity) return identity;
+  const artifacts = [import.meta.url, ...['web-tree-sitter', 'web-tree-sitter/web-tree-sitter.wasm',
+    'tree-sitter-cpp/tree-sitter-cpp.wasm'].map(name => import.meta.resolve(name))];
+  return identity = digest(artifacts.map(url => digest(readFileSync(new URL(url)))).join(':'));
+}
+
+export async function makeParser() {
+  const { Parser, Language } = await import('web-tree-sitter');
+  await Parser.init();
+  const grammar = fileURLToPath(import.meta.resolve('tree-sitter-cpp/tree-sitter-cpp.wasm'));
+  const language = await Language.load(grammar);
+  return new Parser().setLanguage(language);
+}
+
+// Preorder rows use the WASM binding's UTF-16 offsets into the original JS string.
+function project(tree) {
+  const cursor = tree.walk();
+  const rows = [];
+  const parents = [];
+  let depth = 0;
+  try {
+    for (;;) {
+      const parent = depth ? parents[depth - 1] : -1;
+      const missing = cursor.nodeIsMissing;
+      const field = cursor.currentFieldName;
+      if (cursor.nodeIsNamed || field || missing) {
+        parents[depth] = rows.length;
+        rows.push([cursor.nodeType, field, parent, cursor.startIndex, cursor.endIndex, Number(missing)]);
+      } else parents[depth] = parent;
+      if (cursor.gotoFirstChild()) {
+        depth++;
+        continue;
+      }
+      while (!cursor.gotoNextSibling()) {
+        if (!cursor.gotoParent()) return rows;
+        depth--;
+      }
+    }
+  } finally {
+    cursor.delete();
+  }
+}
+
+function valid(rows, length) {
+  // The grammar can recover an entire file under a single ERROR root.
+  return Array.isArray(rows) && rows.length && ['translation_unit', 'ERROR'].includes(rows[0]?.[0]) &&
+    rows.every((row, i) => Array.isArray(row) && row.length === 6 && typeof row[0] === 'string' &&
+      (row[1] == null || typeof row[1] === 'string') && Number.isInteger(row[2]) &&
+      (i ? row[2] >= 0 && row[2] < i : row[2] === -1) &&
+      Number.isInteger(row[3]) && Number.isInteger(row[4]) && row[4] >= row[3] &&
+      row[3] >= 0 && row[4] <= length && (!i || (row[3] >= rows[row[2]][3] && row[4] <= rows[row[2]][4])) &&
+      (row[5] === 0 || row[5] === 1));
+}
+
+function cacheDirectory(root) {
+  let dir = root;
+  for (const part of ['.zverify', 'tree-sitter']) {
+    dir = join(dir, part);
+    try { mkdirSync(dir); } catch (error) { if (error.code !== 'EEXIST') throw error; }
+    if (!lstatSync(dir).isDirectory()) throw new Error('Unavailable cache directory');
+  }
+  return dir;
+}
+
+export function syntaxStore(context) {
+  const loads = new Map();
+  let parser;
+  let directory;
+  async function load(file) {
+    const source = context.read(file);
+    const parserId = fingerprint();
+    let path;
+    try {
+      directory ??= cacheDirectory(context.root);
+      path = join(directory, digest(file) + '.json');
+      const stat = lstatSync(path, { throwIfNoEntry: false });
+      if (stat && !stat.isFile()) path = undefined;
+      if (stat?.isFile()) {
+        const entry = JSON.parse(readFileSync(path, 'utf8'));
+        if (entry.schema === schema && entry.source === source.digest && entry.parser === parserId &&
+            entry.checksum === digest(entry.payload)) {
+          const rows = JSON.parse(entry.payload);
+          if (valid(rows, source.text.length)) {
+            context.cache.hits++;
+            return rows;
+          }
+        }
+      }
+    } catch { /* A missing or damaged slot is a cold load. */ }
+    context.cache.misses++;
+    parser ??= makeParser();
+    const instance = await parser;
+    context.cache.calls++;
+    let tree;
+    try {
+      tree = instance.parse(source.text);
+      if (!tree) throw new Error('Tree-sitter did not return a syntax tree');
+    } catch (error) {
+      instance.reset();
+      throw error;
+    }
+    let rows;
+    try { rows = project(tree); } finally { tree.delete(); }
+    if (path) {
+      try {
+        const payload = JSON.stringify(rows);
+        atomicWrite(path, JSON.stringify({ schema, source: source.digest, parser: parserId,
+          checksum: digest(payload), payload }));
+      } catch { /* The in-memory projection is sufficient for this run. */ }
+    }
+    return rows;
+  }
+  return {
+    load(file) {
+      if (!loads.has(file)) loads.set(file, Promise.resolve().then(() => load(file)));
+      return loads.get(file);
+    },
+    async close() {
+      loads.clear();
+      if (parser) (await parser.catch(() => undefined))?.delete();
+    }
+  };
+}

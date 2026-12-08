@@ -60,7 +60,7 @@ struct Pool {
   ZuDerive(TelKey, (ZuTuple<ZuCSpan, ZuCSpan>));
   virtual TelKey telKey() const = 0;	// { hubID, id }
   virtual void telemetry(PoolTelemetry &data) const = 0;
-  virtual unsigned allQueues(QueueMgr::AllFn fn /* @z{nr} */) const = 0;
+  virtual unsigned allQueues(QueueMgr::AllFn fn) const = 0;
 };
 
 } // Ztc

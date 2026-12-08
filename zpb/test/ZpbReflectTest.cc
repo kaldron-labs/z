@@ -159,7 +159,7 @@ ZfStruct(, (CrossRow, PB),
   (child,, UDT), (state, (Enum<DepStateMap>), Int32));
 Zpb::AsMessage<"demo.CrossRow"> Zpb_Fmt(CrossRow *);
 struct BadStateMap : DepStateMap {
-  template <typename Fn> static void all(Fn fn /* @z{nr} */) {
+  template <typename Fn> static void all(Fn fn) {
     fn("None", 0);
     fn("Ready", 2);
   }

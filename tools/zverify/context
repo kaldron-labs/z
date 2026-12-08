@@ -26,20 +26,19 @@ export function makeContext(options, selection, markdown) {
   }
   const reported = new Set();
   const context = {
-    root, paths, directories, selected, old, selectedDirs, cppPaths, cppSet: new Set(cppPaths), cppNames,
-    compileCommands: options['compile-commands'], compilations: {},
-    clangArgs: options.clangArgs, consulted, findings, errors, gaps, cache: { hits: 0, misses: 0 },
+    root, paths, directories, selected, old, selectedDirs, aliases: selection.aliases, cppPaths, cppSet: new Set(cppPaths), cppNames,
+    consulted, findings, errors, gaps, cache: { hits: 0, misses: 0, calls: 0 },
     exists(file) {
       return existsSync(join(root, file));
     },
-    read(file) {
+    read(file, snapshot) {
       if (!files.has(file)) {
         const path = join(root, file);
-        const bytes = readFileSync(path);
+        const bytes = snapshot ? undefined : readFileSync(path);
         // Keep the BOM when present so offsets and edits preserve the encoding.
-        const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+        const text = snapshot?.text ?? new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
         const source = {
-          text, digest: digest(bytes), ascii: bytes.length === text.length, lineStarts: [0], byteOffsets: new Map(),
+          text, digest: snapshot?.digest ?? digest(bytes), lineStarts: [0],
           get cpp() { return this.cppValue ??= cppText(text); },
           get markdown() { return this.mdValue ??= markdown(text); },
           get directives() {
@@ -53,16 +52,8 @@ export function makeContext(options, selection, markdown) {
       consulted.add(file);
       return files.get(file);
     },
-    offset(file, bytes) {
-      const source = context.read(file);
-      if (source.ascii) return bytes;
-      if (!source.byteBuffer) source.byteBuffer = Buffer.from(source.text);
-      if (!source.byteOffsets.has(bytes))
-        source.byteOffsets.set(bytes, source.byteBuffer.subarray(0, bytes).toString('utf8').length);
-      return source.byteOffsets.get(bytes);
-    },
     location(file, offset) {
-      if (!context.exists(file) || !statSync(join(root, file)).isFile()) return { file, line: 1, column: 1 };
+      if (!files.has(file) && (!context.exists(file) || !statSync(join(root, file)).isFile())) return { file, line: 1, column: 1 };
       const starts = context.read(file).lineStarts;
       let low = 0;
       let high = starts.length;
@@ -77,7 +68,7 @@ export function makeContext(options, selection, markdown) {
       status = 'proven', severity, related = [], edit
     } = {}) {
       if (!checks.has(rule)) throw new Error(`Unknown check ${rule}`);
-      if (context.exists(file) && statSync(join(root, file)).isFile() &&
+      if ((files.has(file) || (context.exists(file) && statSync(join(root, file)).isFile())) &&
           !context.read(file).directives.enabled(rule, offset))
         return;
       const location = context.location(file, offset);
@@ -93,8 +84,9 @@ export function makeContext(options, selection, markdown) {
     error(file, tool, message, log) {
       errors.push({ file, tool, message, ...(log ? { log: slash(relative(root, log)) } : {}) });
     },
-    gap(file, reason) {
-      gaps.push({ file, reason });
+    gap(file, reason, offset, unavailable = false) {
+      gaps.push({ file, reason, ...(offset !== undefined && { location: context.location(file, offset) }),
+        ...(unavailable && { unavailable }) });
     }
   };
   return context;

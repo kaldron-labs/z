@@ -384,12 +384,12 @@ public:
 
   // allSync() synchronously blocks
   template <bool Delete = false, typename L, ZuIfT<!Delete, int> = 0>
-  void allSync(L &&l /* @z{nr} */) const {
+  void allSync(L &&l) const {
     m_lock.lock();
     const_cast<ZmCache *>(this)->all_<Delete, true>(ZuFwd<L>(l));
   }
   template <bool Delete, typename L, ZuIfT<Delete, int> = 0>
-  void allSync(L &&l /* @z{nr} */) {
+  void allSync(L &&l) {
     m_lock.lock();
     all_<Delete, true>(ZuFwd<L>(l));
   }

@@ -1,0 +1,44 @@
+import { posix } from 'node:path';
+import { isHeader, isPacketBackend } from './source';
+
+// A header guard encloses every non-comment top-level declaration.
+export function headerGuard(rows, text, file) {
+  if (!isHeader(file)) return -1;
+  let guard = -1;
+  for (let i = 1; i < rows.length; i++) {
+    const [kind, , parent, start] = rows[i];
+    if (parent !== 0 || kind === 'comment') continue;
+    if (guard !== -1 || kind !== 'preproc_ifdef' ||
+        !/^#\s*ifndef\s+(\w+)[^\n]*\n\s*#\s*define\s+\1\b/.test(text.slice(start, start + 300))) return -1;
+    guard = i;
+  }
+  return guard;
+}
+
+export function includeResolver(context) {
+  const names = new Map();
+  for (const file of [...context.cppPaths, ...context.aliases.keys()]) {
+    const [module, role, ...parts] = file.split('/');
+    if (!isHeader(file) || (role !== 'src' && !isPacketBackend(module, role))) continue;
+    const name = parts.join('/');
+    const canonical = context.aliases.get(file) ?? file;
+    if (names.has(name) && names.get(name) !== canonical) names.set(name, null);
+    else names.set(name, canonical);
+  }
+  return (file, spelling) => {
+    const literal = /^(?:"([^"\n]+)"|<([^>\n]+)>)$/.exec(spelling);
+    if (!literal) return { reason: 'Unresolved macro include ' + spelling };
+    const name = literal[1] ?? literal[2];
+    if (literal[1]) {
+      const local = posix.join(posix.dirname(file), name);
+      if (context.aliases.has(local)) return { file: context.aliases.get(local) };
+      if (context.cppSet.has(local)) return { file: local };
+    }
+    const mapped = name.startsWith('zof/') ? name.slice(4) : name;
+    if ((!literal[1] || name.startsWith('zof/')) && names.has(mapped)) return names.get(mapped) ? { file: names.get(mapped) } :
+      { reason: 'Ambiguous project include ' + spelling };
+    if (literal[1] || name.startsWith('zof/') || /^Z[A-Z]/.test(name))
+      return { reason: 'Unresolved project include ' + spelling };
+    return {};
+  };
+}

@@ -135,7 +135,7 @@ public:
   }
   template <typename R>
   unsigned mg(
-    ZuCSpan s, R &&r /* @z{nr} */, unsigned offset = 0, int options = 0) const
+    ZuCSpan s, R &&r, unsigned offset = 0, int options = 0) const
   {
     ZtRegexOVector(ovector, m_captureCount);
     ZtRegexCaptures(captures, m_captureCount - 1);
@@ -169,7 +169,7 @@ public:
   template <typename S, typename R,
     typename = decltype(void(bool(IsCallable<R>{})))>
   unsigned s(
-    S &s, R &&r /* @z{nr} */, unsigned offset = 0, int options = 0) const
+    S &s, R &&r, unsigned offset = 0, int options = 0) const
   {
     if constexpr (IsCallable<R>{}) {
       ZtRegexOVector(ovector, m_captureCount);
@@ -195,7 +195,7 @@ public:
   template <typename S, typename R,
     typename = decltype(void(bool(IsCallable<R>{})))>
   unsigned sg(
-    S &s, R &&r /* @z{nr} */, unsigned offset = 0, int options = 0) const
+    S &s, R &&r, unsigned offset = 0, int options = 0) const
   {
     if constexpr (IsCallable<R>{}) {
       ZtRegexOVector(ovector, m_captureCount);

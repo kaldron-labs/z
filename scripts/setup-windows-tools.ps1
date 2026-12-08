@@ -495,7 +495,7 @@ function Find-ZInstalledGtkPackage([string] $Archive, [string[]] $Prefixes) {
 }
 
 function Install-ZSdk($Name) {
-    if ($Name -notin 'zverify', 'clang-profile' -and $PreferInstalled -and (Use-ZInstalledSdk $Name $requirements)) { return }
+    if ($Name -ne 'clang-profile' -and $PreferInstalled -and (Use-ZInstalledSdk $Name $requirements)) { return }
     $sdkLockPath = Join-Path $PSScriptRoot "../packaging/dependencies/windows-$Name.json"
     $sdkLock = Get-Content -Raw -LiteralPath $sdkLockPath | ConvertFrom-Json
     $sdkId = (Get-FileHash -Algorithm SHA256 -LiteralPath $sdkLockPath).Hash.Substring(0, 16)
@@ -566,10 +566,7 @@ function Install-ZSdk($Name) {
     }
     $bundleRoot = $sdkRoot
     $bundleName = "ucrt-$sdkId"
-    if ($Name -eq 'zverify') {
-        if (!$FixtureInstallRoot -and $Scope -ne 'local') { $bundleRoot = $scopeRoots[$Scope] }
-        $bundleName = "zverify-$sdkId"
-    } elseif ($Name -eq 'clang-profile') {
+    if ($Name -eq 'clang-profile') {
         $bundleName = "clang-profile-$sdkId"
     }
     $sdk = Join-Path $bundleRoot $bundleName
@@ -605,9 +602,7 @@ function Install-ZSdk($Name) {
     }
 
     $sdkBin = Join-Path $sdk bin
-    if ($Name -eq 'zverify') {
-        $env:PATH = "$sdkBin;$env:PATH"
-    } elseif ($Name -ne 'clang-profile') {
+    if ($Name -ne 'clang-profile') {
         Add-ZSdkPrefix $sdk
     }
     $pkgConfig = Join-Path $sdkBin 'pkgconf.exe'
@@ -627,7 +622,7 @@ if ($Components -or $TestModules -or $Selection) {
     $requirements = $requirements -split ';'
     if ($requirements -contains 'binutils') { $Foundation = $true }
     if ($requirements -contains 'openssl') { $TLS = $true }
-    if ($requirements -contains 'analysis-clang') {
+    if ($requirements -contains 'tree-sitter') {
         $analysisOptions = @{
             Cache = $Cache; FixtureInstallRoot = $FixtureInstallRoot; Offline = $Offline
             PreferInstalled = $true; OfferPackageScopes = $OfferPackageScopes; Scope = $Scope
@@ -641,37 +636,10 @@ if ($Components -or $TestModules -or $Selection) {
             $nodeBin = Split-Path -Parent (Find-ZInstalledTool node)
             $env:PATH = "$nodeBin;$env:PATH"
         }
-        $analysisClang = Get-Command clang++.exe -CommandType Application -ErrorAction SilentlyContinue
-        if ($analysisClang) {
-            'struct Probe { void f(this Probe &) {} };' | & $analysisClang.Source -std=gnu++23 -fsyntax-only -x c++ - 2>$null
-            if ($LASTEXITCODE) { $analysisClang = $null }
-        }
-        $buildPath = $env:PATH
-        $buildDependencies = $env:Z_DEPENDENCY_PATH
-        if (!$analysisClang) {
-            & $PSCommandPath @analysisOptions -Tools @('clang')
-            $analysisClang = Get-Command clang++.exe -CommandType Application -ErrorAction Stop
-            $env:PATH = $buildPath
-            $env:Z_DEPENDENCY_PATH = $buildDependencies
-        }
-        $tagBins = @()
-        foreach ($name in 'global', 'gtags', 'ctags') {
-            $tag = Get-Command "$name.exe" -CommandType Application -ErrorAction SilentlyContinue
-            if (!$tag) { break }
-            $version = & $tag.Source --version 2>$null
-            if ($LASTEXITCODE -or ($name -eq 'ctags' -and !($version -match '^Universal Ctags '))) { break }
-            $tagBins += Split-Path -Parent $tag.Source
-        }
-        if ($tagBins.Count -ne 3) {
-            $tagSdk = Install-ZSdk zverify
-            $tagBins = @(Join-Path $tagSdk bin)
-        }
-        $verifyArgs = @('--scope', $Scope, '--tool-path', (Split-Path -Parent $analysisClang.Source))
-        foreach ($bin in ($tagBins | Select-Object -Unique)) { $verifyArgs += @('--tool-path', $bin) }
+        $verifyArgs = @('--scope', $Scope)
         if ($Offline) { $verifyArgs += '--offline' }
         & (Join-Path $PSScriptRoot '../tools/zverify/setup.ps1') @verifyArgs | Out-Host
         if ($LASTEXITCODE) { throw 'Cannot provision zverify' }
-        $env:PATH = $buildPath
     }
     if ($requirements -contains 'zprove') {
         if ($Tools -notcontains 'node') {

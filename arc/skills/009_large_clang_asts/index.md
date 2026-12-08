@@ -7,7 +7,7 @@ dump as it reads each declaration and its children, resolving elided file
 locations in Clang's traversal order.
 The projected tree is serialized as binary before compression, avoiding a
 single JSON string for the cache entry. The cache key includes the Node
-serialization version. [AST reader and cache](../../../tools/zverify/ast)
+serialization version. [AST reader and cache](https://github.com/kaldron-labs/z/blob/4a4c83eef7eb8287135e5d58ce49385c681ef3de/tools/zverify/ast)
 
 The span check recognizes the declared type at the start of Clang's type
 spelling. Span arguments in member-function pointer types no longer trigger

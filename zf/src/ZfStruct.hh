@@ -1095,7 +1095,7 @@ namespace VecScan {
 // A valid prefix starts a replacement vector, including an empty one.
 // Accept a parsed prefix of the elements if the input ends early.
 template <typename L>
-inline bool scan(ZuCSpan s, const ZtVFmt &fmt, L &&l /* @z{nr} */) {
+inline bool scan(ZuCSpan s, const ZtVFmt &fmt, L &&l) {
   s.trim();
   if (!s.match(fmt.vecPrefix)) return false;
   s.offset(fmt.vecPrefix.length());

@@ -1,0 +1,11 @@
+import { makeParser } from './tree-sitter';
+
+const parser = await makeParser();
+try {
+  const tree = parser.parse('struct Probe { int value; };');
+  if (!tree) throw new Error('Tree-sitter C++ probe failed');
+  try {
+    if (tree.rootNode.hasError || tree.rootNode.firstNamedChild?.type !== 'struct_specifier')
+      throw new Error('Tree-sitter C++ grammar did not recognize the probe');
+  } finally { tree.delete(); }
+} finally { parser.delete(); }

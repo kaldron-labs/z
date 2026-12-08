@@ -261,7 +261,7 @@ friend Cxn;
     data.type = Ztc::LinkType::TCP;
     data.state = state_();
   }
-  unsigned allQueues(Ztc::QueueMgr::AllFn fn /* @z{nr} */) const override {
+  unsigned allQueues(Ztc::QueueMgr::AllFn fn) const override {
     TelQueue rxQueue{this, Ztc::QueueType::Rx};
     fn(&rxQueue);
     TelQueue txQueue{this, Ztc::QueueType::Tx};

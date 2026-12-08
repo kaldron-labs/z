@@ -4,10 +4,10 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync,
   renameSync, rmSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { atomicWrite } from './ast';
+import { atomicWrite } from './atomic-write';
 
 const windows = process.platform === 'win32';
 const project = dirname(fileURLToPath(import.meta.url));
@@ -15,7 +15,7 @@ const root = resolve(project, '../..');
 const { values } = parseArgs({ options: {
   scope: { type: 'string', default: 'local' }, prefix: { type: 'string' },
   manager: { type: 'string' }, offline: { type: 'boolean' },
-  'tool-path': { type: 'string', multiple: true }
+  check: { type: 'boolean' }
 } });
 
 function packageCommand(manager, args, options = {}) {
@@ -60,6 +60,15 @@ function install() {
   const destination = join(prefix, manager + '-' + version);
   const manifest = JSON.parse(readFileSync(join(project, 'package.json'), 'utf8'));
   const entry = join(destination, manifest.bin.zverify);
+  const probe = dir => {
+    const result = spawnSync(process.execPath, [join(dir, 'probe')], { cwd: dir, encoding: 'utf8' });
+    if (result.status !== 0) throw new Error(result.error?.message || result.stderr || 'Tree-sitter probe failed');
+  };
+  if (values.check) {
+    if (!existsSync(entry)) throw new Error('Current contributor verifier is not installed');
+    probe(destination);
+    return;
+  }
   mkdirSync(prefix, { recursive: true });
   if (!existsSync(entry)) {
     const stage = mkdtempSync(join(prefix, '.install-'));
@@ -72,6 +81,7 @@ function install() {
       if (values.offline) args.push('--offline');
       const result = packageCommand(manager, args, { cwd: stage, stdio: ['ignore', 2, 2] });
       if (result.status !== 0) throw new Error(result.error?.message || `${manager} installation failed (${result.status})`);
+      probe(stage);
       try {
         renameSync(stage, destination);
       } catch (error) {
@@ -82,25 +92,20 @@ function install() {
     }
   }
 
-  const paths = [...values['tool-path'] ?? [], join(root, 'deps', 'bin')].join(delimiter);
   const launcher = join(root, 'scripts', windows ? 'zverify.ps1' : 'zverify');
   const contents = windows ? `$previousRoot = $env:ZVERIFY_ROOT
-$previousPath = $env:PATH
 try {
     $env:ZVERIFY_ROOT = ${powershellQuote(root)}
-    $env:PATH = ${powershellQuote(paths + delimiter)} + $previousPath
     & ${powershellQuote(process.execPath)} ${powershellQuote(entry)} @args
     $status = $LASTEXITCODE
 } finally {
     $env:ZVERIFY_ROOT = $previousRoot
-    $env:PATH = $previousPath
 }
 exit $status
 ` : `#!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
 
 process.env.ZVERIFY_ROOT = ${JSON.stringify(root)};
-process.env.PATH = ${JSON.stringify(paths + delimiter)} + (process.env.PATH ?? '');
 const result = spawnSync(${JSON.stringify(process.execPath)},
   [${JSON.stringify(entry)}, ...process.argv.slice(2)], { stdio: 'inherit' });
 if (result.error) console.error(result.error.message);

@@ -95,7 +95,7 @@ public:
     if (m_delPoolFn) m_delPoolFn(pool);
   }
 
-  unsigned all(Ztc::HubMgr::AllFn fn /* @z{nr} */) const {
+  unsigned all(Ztc::HubMgr::AllFn fn) const {
     ReadGuard guard(m_watchLock);
     unsigned n = 0;
     auto i = m_map.citer();

@@ -90,7 +90,7 @@ struct Fixture {
     app = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 128>();
     return rx && tx && app && mx.start();
   }
-  template <typename Fn> void onTx(Fn fn /* @z{nr} */) {
+  template <typename Fn> void onTx(Fn fn) {
     ZmBlock<>{}([this, &fn](auto done) {
       mx.txRun([&fn, done = ZuMv(done)]() mutable {
         fn();

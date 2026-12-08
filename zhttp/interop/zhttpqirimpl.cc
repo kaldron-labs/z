@@ -270,7 +270,7 @@ static void restoreSigHandlers(
 }
 
 template <typename L>
-static int consumeRx(Zquic::RxStream &rx, L l /* @z{nr} */)
+static int consumeRx(Zquic::RxStream &rx, L l)
 {
   int n = 0;
   while (!rx.empty()) {

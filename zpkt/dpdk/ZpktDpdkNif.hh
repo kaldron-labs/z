@@ -57,7 +57,7 @@ public:
   unsigned send(ZuSpan<const TxPacket>) override;
   void rx() override;
   unsigned pollTx() override;
-  unsigned allQueues(Ztc::QueueMgr::AllFn /* @z{nr} */) const override;
+  unsigned allQueues(Ztc::QueueMgr::AllFn) const override;
 
 private:
   using Result = ZuUnion<void, ZeException>;
