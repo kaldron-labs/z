@@ -63,14 +63,14 @@ void Server::init(ZiMultiplex *sched, unsigned rxSid, unsigned txSid,
   if (!m_params.routeLimit) m_params.routeLimit = 1;
   m_cli = new ServerClient{};
   m_cli->cli.init(sched, rxSid, txSid, ZuMv(addr), params.cli,
-    [this](ZuCSpan uniqueName) { connected_0(uniqueName); },
+    ReadyFn{this, [](Server *self, ZuCSpan uniqueName) { self->connected_0(uniqueName); }},
     ZuMv(signalFn),
-    [this](ZmRef<ZiIOBuf> frame, FrameInfo info) {
-      method_(ZuMv(frame), info);
-    },
-    [this](CxnFailure failure) {
-      if (m_failFn) m_failFn(failure);
-    });
+    MethodFn{this, [](Server *self, ZmRef<ZiIOBuf> frame, FrameInfo info) {
+      self->method_(ZuMv(frame), info);
+    }},
+    CxnFailFn{this, [](Server *self, CxnFailure failure) {
+      if (self->m_failFn) self->m_failFn(failure);
+    }});
 }
 
 void Server::start() { m_started = true; m_cli->cli.start(); }

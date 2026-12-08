@@ -19,3 +19,7 @@ startup and accessor requirements.
 The Clang Debug build and focused allocator, protocol, and headless
 integration tests passed, including REST, MCP, FIX over TCP and TLS, and
 D-Bus Vault calls.
+
+The follow-up D-Bus audit replaced seven single-pointer callback closures
+with built-in `ZmFn` bindings in the client and server. The bindings preserve
+the existing callback signatures, frame moves, and shutdown order.

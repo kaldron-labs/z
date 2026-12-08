@@ -88,11 +88,11 @@ void Client::init(ZiMultiplex *sched, unsigned rxSid, unsigned txSid,
   m_methodFn = ZuMv(methodFn);
   m_failFn = ZuMv(failFn);
   m_cxn.init(sched, rxSid, txSid, ZuMv(addr), params.cxn,
-    [this] { connected_(); },
-    [this](ZmRef<ZiIOBuf> frame, FrameInfo info) {
-      frame_(ZuMv(frame), info);
-    },
-    [this](CxnFailure failure) { failed_(failure); });
+    CxnReadyFn{this, [](Client *self) { self->connected_(); }},
+    CxnFrameFn{this, [](Client *self, ZmRef<ZiIOBuf> frame, FrameInfo info) {
+      self->frame_(ZuMv(frame), info);
+    }},
+    CxnFailFn{this, [](Client *self, CxnFailure failure) { self->failed_(failure); }});
 }
 
 void Client::start()
@@ -430,7 +430,7 @@ void Client::stop_0(CxnStopFn fn)
   if (fn) m_stopWaits.pushNode(new CxnStopQueue::Node{ZuMv(fn)});
   if (m_phase == ClientPhase::Stopping) return;
   m_phase = ClientPhase::Stopping;
-  m_cxn.stop([this] { stop_1(); });
+  m_cxn.stop(CxnStopFn{this, [](Client *self) { self->stop_1(); }});
 }
 
 void Client::stop_1()
