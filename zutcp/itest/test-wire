@@ -1,0 +1,237 @@
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { capture, tcp } from '../interop/pcap-tcp';
+
+export { capture } from '../interop/pcap-tcp';
+export const MASK32 = 0xffffffff;
+
+export function sha256(data) {
+  return createHash('sha256').update(data).digest('hex');
+}
+
+export function wireTcp(frame) {
+  if (frame.length < 14) return;
+  const ip = frame.subarray(14);
+  const ether = frame.readUInt16BE(12);
+  const isV4 = ether === 0x0800;
+  if (isV4 ? ip.length < 20 || ip[9] !== 6 : ether !== 0x86dd || ip.length < 40 || ip[6] !== 6) return;
+  const packet = tcp(frame, { allowReset: true, retainSegment: true });
+  const { sport, dport, seq, ack, flags, window, segment, payload } = packet;
+  const source = isV4 ? ip.subarray(12, 16) : ip.subarray(8, 24);
+  const target = isV4 ? ip.subarray(16, 20) : ip.subarray(24, 40);
+  return { key: [source.toString('hex'), sport, target.toString('hex'), dport],
+    tcp: segment, body: payload, options: segment.subarray(20, (segment[12] >> 4) * 4).toString('hex'),
+    sport, dport, wire_seq: seq, wire_ack: ack, flags, window };
+}
+
+export function sameTuple(left, right) {
+  return left.every((part, index) => part === right[index]);
+}
+
+export class WireOrigins {
+  flows = new Map();
+  dataSpans = new Map();
+
+  static reverse([source, sport, target, dport]) {
+    return [target, dport, source, sport];
+  }
+
+  observe(frame) {
+    const packet = wireTcp(frame);
+    if (!packet || !(packet.flags & 2)) return;
+    if ((packet.flags & 0x17) === 2) {
+      assert.equal(packet.wire_ack, 0);
+      const identity = JSON.stringify([packet.key, packet.wire_seq]);
+      if (!this.flows.has(identity)) {
+        this.flows.set(identity, { client: packet.key, client_isn: packet.wire_seq, syns: 0,
+          synacks: 0, final_acks: 0, early_bytes: packet.body.length });
+      }
+      ++this.flows.get(identity).syns;
+      return;
+    }
+    assert.equal(packet.flags & 0x17, 0x12);
+    const reverse = WireOrigins.reverse(packet.key);
+    const candidates = [...this.flows].filter(([, flow]) => sameTuple(flow.client, reverse));
+    const distance = flow => (packet.wire_ack - flow.client_isn - 1) >>> 0;
+    let matches = candidates.filter(([, flow]) => distance(flow) <= flow.early_bytes);
+    if (!matches.length) {
+      matches = candidates.filter(([identity, flow]) => flow.synacks && flow.server_isn === packet.wire_seq &&
+        this.dataCovered(identity, distance(flow)));
+    }
+    assert.equal(matches.length, 1, 'TCP SYNACK must match exactly one captured SYN');
+    const flow = matches[0][1];
+    if (flow.synacks) assert.equal(flow.server_isn, packet.wire_seq);
+    flow.server_isn = packet.wire_seq;
+    ++flow.synacks;
+  }
+
+  data(frame) {
+    const packet = wireTcp(frame);
+    if (!packet || (packet.flags & 2) || !packet.body.length) return;
+    for (const [identity, flow] of this.flows) {
+      if (!sameTuple(packet.key, flow.client)) continue;
+      const first = (packet.wire_seq - flow.client_isn - 1) >>> 0;
+      if (first < 2 ** 31) {
+        if (!this.dataSpans.has(identity)) this.dataSpans.set(identity, []);
+        this.dataSpans.get(identity).push([first, first + packet.body.length]);
+      }
+    }
+  }
+
+  dataCovered(identity, end) {
+    if (!end) return true;
+    let frontier = this.flows.get(identity).early_bytes;
+    const spans = this.dataSpans.get(identity) ?? [];
+    for (const [first, last] of spans.toSorted(([a], [b]) => a - b)) {
+      if (first > frontier) break;
+      frontier = Math.max(frontier, last);
+    }
+    return end <= frontier;
+  }
+
+  relative(frame) {
+    const packet = wireTcp(frame);
+    if (!packet || (packet.flags & 2)) return;
+    const matches = [];
+    for (const flow of this.flows.values()) {
+      if (!flow.synacks) {
+        const base = (flow.client_isn + 1) >>> 0;
+        if (sameTuple(packet.key, flow.client) && (packet.flags & 0x14) === 4) {
+          const seq = (packet.wire_seq - base) >>> 0;
+          matches.push([seq, seq, 0, base, null]);
+        } else if (sameTuple(packet.key, WireOrigins.reverse(flow.client)) &&
+          (packet.flags & 0x14) === 0x14 && packet.wire_ack === base) {
+          matches.push([0, null, 0, null, base]);
+        }
+        continue;
+      }
+      const server = sameTuple(packet.key, WireOrigins.reverse(flow.client));
+      if (!server && !sameTuple(packet.key, flow.client)) continue;
+      const seqBase = ((server ? flow.server_isn : flow.client_isn) + 1) >>> 0;
+      const ackBase = ((server ? flow.client_isn : flow.server_isn) + 1) >>> 0;
+      const seq = (packet.wire_seq - seqBase) >>> 0;
+      const ack = packet.flags & 16 ? (packet.wire_ack - ackBase) >>> 0 : 0;
+      // Original transfers fit below half the sequence space. Persist uses NXT-1.
+      matches.push([Math.min(seq, (seq + 1) >>> 0) + ack, seq, ack, seqBase, ackBase]);
+    }
+    assert.ok(matches.length, 'TCP segment lacks a captured SYN origin');
+    matches.sort(([a], [b]) => a - b);
+    if (matches.length > 1) assert.notEqual(matches[0][0], matches[1][0], 'ambiguous TCP incarnation');
+    const [, seq, ack, seqBase, ackBase] = matches[0];
+    return { ...packet, seq, ack, seq_base: seqBase, ack_base: ackBase };
+  }
+
+  finalAck(frame) {
+    const packet = wireTcp(frame);
+    if (!packet || (packet.flags & 0x17) !== 0x10) return;
+    for (const flow of this.flows.values()) {
+      if (sameTuple(flow.client, packet.key) && flow.synacks &&
+        packet.wire_seq === ((flow.client_isn + 1) >>> 0) &&
+        packet.wire_ack === ((flow.server_isn + 1) >>> 0)) ++flow.final_acks;
+    }
+  }
+
+  evidence() {
+    return [...this.flows.values()];
+  }
+}
+
+export function captureOrigins(path) {
+  const directory = dirname(path);
+  const records = readdirSync(directory).filter(name => name.endsWith('.pcap')).sort()
+    .flatMap(name => [...capture(join(directory, name))]);
+  const origins = new WireOrigins();
+  // Direction-only captures may list SYNACK before the other file's SYN.
+  for (const [, frame] of records) {
+    const packet = wireTcp(frame);
+    if (packet && (packet.flags & 0x17) === 2) origins.observe(frame);
+  }
+  for (const [, frame] of records.toSorted(([a], [b]) => a - b)) {
+    const packet = wireTcp(frame);
+    if (packet && (packet.flags & 0x17) === 0x12) origins.observe(frame);
+    else origins.data(frame);
+  }
+  for (const [, frame] of records) origins.finalAck(frame);
+  assert.ok(origins.flows.size, `no captured TCP SYN bootstrap: ${path}`);
+  return origins;
+}
+
+export function decode(path, expected, key, base) {
+  const origins = captureOrigins(path);
+  const data = [], acks = [], controls = [];
+  const coverage = Buffer.alloc(expected.length);
+  let packets = 0;
+  let frontier = 0;
+  for (const [stamp, frame] of capture(path)) {
+    const packet = origins.relative(frame);
+    if (!packet || (key !== undefined && !sameTuple(packet.key, key)) ||
+      (base !== undefined && packet.seq_base !== base)) continue;
+    ++packets;
+    const { seq, body, flags, window, wire_seq, wire_ack, seq_base, ack_base, options } = packet;
+    if (flags & 16) acks.push({ time: stamp, next: packet.ack, seq, window, wire_seq, wire_ack, seq_base, ack_base, options });
+    if (body.length) {
+      const end = seq + body.length;
+      assert.ok(end <= expected.length && body.equals(expected.subarray(seq, end)),
+        `unexpected bytes at offset ${seq}: ${path}`);
+      coverage.fill(1, seq, end);
+      data.push({ time: stamp, offset: seq, length: body.length, fin: Boolean(flags & 1),
+        key: packet.key, seq_base, sha256: sha256(body) });
+      frontier = Math.max(frontier, end);
+    }
+    if (flags & 1) {
+      assert.equal(seq + body.length, expected.length, `unexpected FIN: ${path}`);
+      controls.push({ time: stamp, type: 'fin', value: seq + body.length });
+    } else if (!body.length && (flags & 0x1f) === 0x10 && ((seq + 1) >>> 0) === frontier) {
+      controls.push({ time: stamp, type: 'persist', value: frontier });
+    }
+  }
+  assert.ok(!coverage.includes(0), `capture does not cover the expected stream: ${path}`);
+  const offsets = [...new Set(data.map(packet => packet.offset))];
+  return { packets, data, acks, controls, first_seen_offsets: offsets,
+    reordered: offsets.some((offset, index) => index > 0 && offset < offsets[index - 1]),
+    payload_bytes_covered: expected.length, expected_bytes: expected.length,
+    pcap_sha256: sha256(readFileSync(path)), tcp_origins: origins.evidence() };
+}
+
+export function writeJson(path, report) {
+  writeFileSync(path, `${JSON.stringify(report, null, 2)}\n`);
+}
+
+export function packetHeader(packet, stamp) {
+  const { body, ...fields } = packet;
+  delete fields.tcp;
+  return { ...fields, data_length: body.length, time: stamp };
+}
+
+export function resetPackets(path) {
+  const origins = captureOrigins(path);
+  const packets = [];
+  for (const [stamp, frame] of capture(path)) {
+    const packet = origins.relative(frame);
+    if (!packet) continue;
+    const header = packetHeader(packet, stamp);
+    packets.push({ ...header, persist: !header.data_length && (header.flags & 0x1f) === 0x10 });
+  }
+  return packets;
+}
+
+export function ackBands(base, first, last) {
+  const lower = (Number(base) + Number(first)) >>> 0;
+  const upper = (Number(base) + Number(last)) >>> 0;
+  const intervals = lower <= upper ? [[lower, upper]] : [[lower, MASK32], [0, upper]];
+  const bands = [];
+  for (const [low, high] of intervals) {
+    for (let offset = low; offset <= high;) {
+      const alignment = offset ? (offset & -offset) >>> 0 : 2 ** 32;
+      const size = Math.min(alignment, 2 ** Math.floor(Math.log2(high - offset + 1)));
+      bands.push([offset, (MASK32 ^ (size - 1)) >>> 0]);
+      offset += size;
+    }
+  }
+  return bands;
+}

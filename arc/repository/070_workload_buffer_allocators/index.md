@@ -15,7 +15,7 @@ These frames stay within the publisher's ring and file paths.
 
 The [I/O guidelines](../../../docs/io.md#allocator-registration) and
 [audit skill](../../../skills/audit/SKILL.md#static-verification) specify the
-ownership rule. [zverify](../../../tools/zverify/cpp.mjs) checks static and
+ownership rule. [zverify](../../../tools/zverify/cpp) checks static and
 temporary instances, including directly embedded multiplexer members,
 allocations into static storage, and local multiplexers used only for
 allocator registration or lookup.

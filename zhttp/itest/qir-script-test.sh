@@ -140,55 +140,18 @@ TESTCASE=transfer PATH="$tmp/netbin:$PATH" sh "$tmp/entrypoint" client \
 grep -q 'via fd00:cafe:cafe:100::2' "$QIR_ROUTE_LOG"
 grep -q 'nc -z sim 57832' "$QIR_ROUTE_LOG"
 
-# Validate the preferred-address rule without Docker or a packet capture.
-python3 - "$srcdir/zhttp/interop/qir-run.py" <<'PYTEST'
-import runpy
-import sys
-from types import SimpleNamespace
-
-rules = runpy.run_path(sys.argv[1])
-probes = rules["server_probes"]
-matched = rules["matched_responses"]
-def field(values):
-    return SimpleNamespace(all_fields=[SimpleNamespace(show=v) for v in values])
-def packet(path, frames, challenge=None, response=None):
-    quic = SimpleNamespace(frame_type=field([hex(f) for f in frames]))
-    if challenge is not None:
-        setattr(quic, "path_challenge.data", field([challenge]))
-    if response is not None:
-        setattr(quic, "path_response.data", field([response]))
-    return {"path": path, "quic": quic}
-def path_of(p):
-    return p["path"]
-
-original = packet("original", [6])
-response = packet("preferred", [0x1b, 0], response="client-probe")
-challenge = packet("preferred", [0x1a, 0], challenge="server-probe")
-data = packet("preferred", [8])
-assert probes([original, response, challenge, data], path_of) == {"server-probe"}
-assert probes([original, challenge, data], path_of) == {"server-probe"}
-assert probes([original, response], path_of) is None
-assert probes([original, response, data, challenge], path_of) is None
-assert probes([original], path_of) is None
-assert probes([original, challenge, packet("other", [0x1b], response="x")],
-              path_of) is None
-assert matched({"server-probe"}, [packet("preferred", [0x1b],
-                                       response="server-probe")])
-# RFC 9000 section 8.2.3 permits the response to arrive on another path.
-assert matched({"server-probe"}, [packet("original", [0x1b],
-                                       response="server-probe")])
-assert not matched({"server-probe"}, [])
-assert not matched({"server-probe"}, [response])
-
-class Fields(dict):
-    def get_all(self, name):
-        return self.get(name, [])
-
-flat = Fields(path="preferred", **{"quic.frame_type": [0x1a, 0],
-                                   "quic.path_challenge.data": [b"probe"]})
-assert probes([original, flat, data], path_of) == {str(b"probe")}
-assert matched({str(b"probe")}, [Fields(**{"quic.path_response.data": [b"probe"]})])
-PYTEST
+# Dry runs plan the pinned checkout without touching the offline cache.
+"$srcdir/scripts/qir-run-local" --runner-cache "$tmp/cache" --offline \
+  --image zhttp-qir:test --peers ngtcp2 --tests handshake --dry-run \
+  --out "$tmp/pinned-plan"
+test ! -e "$tmp/cache"
+grep -q "^runner_rev=$("$srcdir/scripts/qir-acquire" --revision)$" "$tmp/pinned-plan/metadata.env"
+if "$srcdir/scripts/qir-acquire" --cache "$tmp/cache" --offline \
+    --destination "$tmp/absent-runner"; then
+  echo 'qir-acquire accepted an empty offline cache' >&2
+  exit 1
+fi
+test ! -e "$tmp/absent-runner"
 
 mkdir -p "$tmp/runner/logs/a" "$tmp/runner/logs_extra/c" \
   "$tmp/runner/results/b" "$tmp/runner/results_extra/d" "$tmp/out"
@@ -229,8 +192,7 @@ for script in \
   qir-build-image \
   qir-upload-image \
   qir-run-local \
-  qir-collect-results \
-  qir-report
+  qir-collect-results
 do
   sh -n "$srcdir/scripts/$script"
   "$srcdir/scripts/$script" --help >/dev/null 2>&1
@@ -239,6 +201,12 @@ do
     exit 1
   fi
 done
+node --check "$srcdir/scripts/qir-report"
+"$srcdir/scripts/qir-report" --help >/dev/null 2>&1
+if "$srcdir/scripts/qir-report" --bad-option >/dev/null 2>&1; then
+  echo "qir-report accepted an invalid option" >&2
+  exit 1
+fi
 sh -n "$srcdir/zhttp/interop/qir_endpoint.sh"
 
 "$srcdir/scripts/qir-collect-results" \
@@ -317,7 +285,7 @@ grep -q 'logs/a/log.txt' "$tmp/report.md"
 grep -q 'stderr' "$tmp/report.md"
 
 cp -R "$srcdir/zhttp/itest/testdata/qir-results/fixture" "$tmp/fixture"
-python3 "$srcdir/scripts/toml-to-json" \
+"$srcdir/scripts/toml-to-json" \
   "$tmp/fixture/zquic-server_ngtcp2-client/results.toml" \
   >"$tmp/fixture/zquic-server_ngtcp2-client/results.json"
 
@@ -346,7 +314,7 @@ test -f "$tmp/run/zquic-server_ngtcp2-client/tests"
 test -f "$tmp/run/zquic-server_ngtcp2-client/started_at"
 test -f "$tmp/run/zquic-server_ngtcp2-client/finished_at"
 test -f "$tmp/run/ngtcp2-server_zquic-client/command"
-test -f "$tmp/run/python_compat/sitecustomize.py"
+test ! -e "$tmp/run/python_compat"
 test -f "$tmp/run/report.md"
 test "$(cat "$tmp/run/zquic-server_ngtcp2-client/status")" = 0
 test "$(cat "$tmp/run/ngtcp2-server_zquic-client/status")" = 0
@@ -398,39 +366,52 @@ grep -q -- '-t rebind-port,rebind-addr' \
   --runner "$tmp/runner" --image zhttp-qir:test \
   --peers ngtcp2,quiche,quic-go,msquic --out "$tmp/full" \
   --dry-run >/dev/null 2>&1
-python3 - "$tmp/full" <<'PY'
-from pathlib import Path
-import sys
-runs = list(Path(sys.argv[1]).glob("*/tests"))
-assert len(runs) == 8
-for run in runs:
-    tests = run.read_text().strip().split(",")
-    assert len(tests) == len(set(tests)) == 22
-    assert {"multiplexing", "connectionmigration", "rebind-port", "rebind-addr"} <= set(tests)
-PY
+node --input-type=module - "$tmp/full" <<'NODE'
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-cat >"$tmp/runner/run.py" <<'PY'
-import argparse
-import json
+const directory = process.argv[2];
+const runs = readdirSync(directory, { withFileTypes: true })
+  .filter(entry => entry.isDirectory()).map(entry => join(directory, entry.name, 'tests'))
+  .filter(path => existsSync(path));
+assert.equal(runs.length, 8);
+for (const run of runs) {
+  const tests = readFileSync(run, 'utf8').trim().split(',');
+  assert.equal(tests.length, 22);
+  assert.equal(new Set(tests).size, tests.length);
+  for (const name of ['multiplexing', 'connectionmigration', 'rebind-port', 'rebind-addr']) {
+    assert.ok(tests.includes(name), `${run} is missing ${name}`);
+  }
+}
+NODE
 
-parser = argparse.ArgumentParser()
-parser.add_argument("-s")
-parser.add_argument("-c")
-parser.add_argument("-t")
-parser.add_argument("--json", required=True)
-args = parser.parse_args()
-with open(args.json, "w", encoding="utf-8") as f:
-    json.dump({"results": [[
-        {"name": "handshake", "result": "succeeded"},
-        {"name": "transfer", "result": "succeeded"},
-        {"name": "http3", "result": "unsupported"}
-    ]]}, f)
-PY
+cat >"$tmp/bin/runner-node" <<'NODE'
+#!/usr/bin/env node
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+
+const [entry, ...args] = process.argv.slice(2);
+if (entry !== 'run.py') throw new Error('expected the upstream runner entry');
+if (existsSync('noncompliant')) {
+  console.log('Not compliant, skipping');
+} else {
+  const cases = readFileSync('test-cells.json', 'utf8');
+  writeFileSync(args[args.indexOf('--json') + 1], cases);
+}
+NODE
+chmod +x "$tmp/bin/runner-node"
+cat >"$tmp/runner/test-cells.json" <<'JSON'
+{"results": [[
+  {"name": "handshake", "result": "succeeded"},
+  {"name": "transfer", "result": "succeeded"},
+  {"name": "http3", "result": "unsupported"}
+]]}
+JSON
 "$srcdir/scripts/qir-run-local" \
   --runner "$tmp/runner" \
   --image zhttp-qir:test \
   --peers msquic \
-  --tests handshake,transfer,http3 \
+  --tests handshake,transfer,http3 --python "$tmp/bin/runner-node" \
   --out "$tmp/json-run" >/dev/null 2>&1
 test -f "$tmp/json-run/zquic-server_msquic-client/results.json"
 test -f "$tmp/json-run/msquic-server_zquic-client/results.json"
@@ -441,10 +422,10 @@ grep -q '| `zquic` | `msquic` | `http3` | 0 | unsupported |' \
 grep -q '| `msquic` | `zquic` | `http3` | 0 | unsupported |' \
   "$tmp/json-run/report.md"
 
-sed -i 's/"transfer", "result": "succeeded"/"transfer", "result": "failed"/' "$tmp/runner/run.py"
+sed -i 's/"transfer", "result": "succeeded"/"transfer", "result": "failed"/' "$tmp/runner/test-cells.json"
 if "$srcdir/scripts/qir-run-local" \
     --runner "$tmp/runner" --image zhttp-qir:test --peers msquic \
-    --tests handshake,transfer,http3 --out "$tmp/json-failed" >/dev/null 2>&1; then
+    --tests handshake,transfer,http3 --python "$tmp/bin/runner-node" --out "$tmp/json-failed" >/dev/null 2>&1; then
   echo "qir-run-local accepted a failed JSON cell with a zero runner exit" >&2
   exit 1
 fi
@@ -463,14 +444,12 @@ if "$srcdir/scripts/qir-run-local" \
   exit 1
 fi
 
-cat >"$tmp/runner/run.py" <<'PY'
-print("Not compliant, skipping")
-PY
+: >"$tmp/runner/noncompliant"
 if "$srcdir/scripts/qir-run-local" \
     --runner "$tmp/runner" \
     --image zhttp-qir:test \
     --peers ngtcp2 \
-    --tests handshake \
+    --tests handshake --python "$tmp/bin/runner-node" \
     --out "$tmp/noncompliant" >/dev/null 2>&1; then
   echo "qir-run-local accepted runner non-compliance as success" >&2
   exit 1

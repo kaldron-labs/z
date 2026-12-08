@@ -60,3 +60,5 @@
 - [070 · Workload buffer allocator ownership](070_workload_buffer_allocators/index.md) · 2026-12-08
 - [071 · Hub buffer allocator accessors](071_hub_buffer_accessors/index.md) · 2026-12-08
 - [072 · ZmFn single capture](072_zmfn_single_capture/index.md) · 2026-12-08
+- [073 · Node.js script guidelines](073_node_script_guidelines/index.md) · 2026-12-08
+- [074 · Python and Node.js migration](074_node_script_migration/index.md) · 2026-12-08

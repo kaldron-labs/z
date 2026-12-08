@@ -4,7 +4,7 @@ The [network protocol audit](../063_network_protocol_audit/index.md) reverted
 pointer captures in five Zpkt and Zutcp fixtures. Their wait already kept
 the callable alive through its invocation.
 
-The [C++ verifier](../../../tools/zverify/cpp.mjs) resolves one-shot
+The [C++ verifier](../../../tools/zverify/cpp) resolves one-shot
 `ZmBlock` handoffs queued by `ZiMultiplex`. For the recognized straight-line
 form, it tracks the captured completion and the borrowed callable. Invoking
 the callable in the completion argument is safe. A use of automatic storage
@@ -13,7 +13,7 @@ Handoffs outside the recognized form keep the usual borrow analysis.
 
 The verifier also reports direct framework `ZuAddr` calls in evident runtime
 contexts. It exempts unevaluated calls and uses that may run in constant
-evaluation. The [regressions](../../../tools/zverify/test/cpp.test.mjs)
+evaluation. The [regressions](../../../tools/zverify/test/cpp-test)
 cover both checks.
 
 The five fixtures passed the new handoff check without their suppressions.

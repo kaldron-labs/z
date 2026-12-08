@@ -1,6 +1,6 @@
 # Naming and test hook findings
 
-The [filename checker](../../../tools/zverify/source.mjs) applies the directory
+The [filename checker](../../../tools/zverify/source) applies the directory
 role and permits lowercase program basenames in `src`. The `ZmThread` member
 function named `main` no longer changes the classification of its files.
 

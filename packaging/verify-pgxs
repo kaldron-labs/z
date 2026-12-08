@@ -6,6 +6,7 @@ if [[ $# != 1 || $(id -u) == 0 ]]; then
     printf 'Usage (as a regular user): %s BUILD_DIRECTORY\n' "$0" >&2
     exit 2
 fi
+packaging=$(cd -- "$(dirname -- "$0")" && pwd -P)
 build=$(realpath -- "$1")
 cache="$build/CMakeCache.txt"
 pg_config=$(sed -n 's/^Z_PG_CONFIG:FILEPATH=//p' "$cache")
@@ -43,9 +44,13 @@ zu=$(find "$stage" -type f -name 'libZu-*.so' -print -quit)
 test -n "$zu"
 
 # Preserve the relative layout expected by the relocated PostgreSQL tools.
-for directory in "$bindir" "$sharedir" "$pkglibdir"; do
+for directory in "$sharedir" "$pkglibdir"; do
     mkdir -p -- "$server$directory"
     cp -a -- "$directory/." "$server$directory/"
+done
+mkdir -p -- "$bin"
+for tool in createdb initdb pg_ctl pg_config postgres psql; do
+    cp -a -- "$bindir/$tool" "$bin/"
 done
 for extension in uint zof; do
     cp -- "$stage$pkglibdir/$extension.so" "$server$pkglibdir/"
@@ -78,13 +83,13 @@ done
 ZDB_CONNECT='dbname=zdb_packaging' Z_LOGDIR="$work/logs" \
     ctest --test-dir "$build/zdb_pq/itest" -L '^zdb_pq-integration$' --parallel 1 \
         --no-tests=error --output-on-failure --output-junit "$work/zdb-pq.xml"
-python3 - "$work/zdb-pq.xml" <<'PY'
-from pathlib import Path
-import sys
-from xml.etree import ElementTree
-
-tests = ElementTree.parse(Path(sys.argv[1])).findall(".//testcase")
-if not tests or any(test.find("skipped") is not None for test in tests):
-    sys.exit("PostgreSQL integration tests must run without skips")
-PY
+node --input-type=module - "$packaging/junit" "$work/zdb-pq.xml" <<'JS'
+import { pathToFileURL } from 'node:url';
+const [helper, report] = process.argv.slice(2);
+const { countTestCases } = await import(pathToFileURL(helper));
+if (!countTestCases(report) || countTestCases(report, '[skipped]')) {
+  console.error('PostgreSQL integration tests must run without skips');
+  process.exitCode = 1;
+}
+JS
 printf 'Staged PostgreSQL extension regressions and ZdbPQ integration passed\n'

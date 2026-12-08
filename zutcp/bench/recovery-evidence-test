@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import { checkFault, closedResets, digest, readPackets, save } from './recovery-evidence';
+
+function frame(number, length = 60) {
+  const raw = Buffer.alloc(length);
+  raw.writeUInt16BE(length - 14, 16);
+  raw[length - 1] = number;
+  return raw.toString('hex');
+}
+
+function packet(time, number, side, seq, ack, flags, payload = []) {
+  const reverse = side === 'client';
+  return {
+    time, frame: frame(number, payload.length ? 200 : 60), side,
+    family: 4, source: reverse ? 's' : 'c', target: reverse ? 'c' : 's',
+    sport: reverse ? 18187 : 40000, dport: reverse ? 40000 : 18187,
+    seq, ack, flags, payload, window: 4000, options: {}
+  };
+}
+
+function fixture(mode) {
+  const root = mkdtempSync(join(tmpdir(), 'zutcp-recovery-evidence-'));
+  const put = (name, value) => writeFileSync(join(root, name), value);
+  for (const side of ['client', 'server']) {
+    mkdirSync(join(root, side));
+    for (const phase of ['before', 'after']) put(side + '/netstat.' + phase, 'TcpOutRsts 0\n');
+  }
+  for (const name of ['fault-source.log', 'fault-control-source.log']) put(name, '2 packets captured\n0 packets dropped by kernel\n');
+  put('counter-snapshot.before', '0');
+  put('counter-snapshot.after', '100');
+  put('settings', `recovery=${mode}\ntopology=bridge\nconnections=1\nwarmup=0\n`);
+  const syn = packet(1, 1, 'server', 99, 0, 2);
+  const reply = packet(2, 2, 'client', 199, 100, 18);
+  const original = packet(4, 3, 'server', 100, 200, 24, Array(146).fill(97));
+  const higher = packet(5, 4, 'server', 246, 200, 24, Array(146).fill(98));
+  const retry = packet(7, 5, 'server', 100, 200, 24, Array(146).fill(97));
+  const source = { ...reply, time: 1.5 };
+  const wire = { flows: [{ bases: [100, 200], last_fin_ack_time: 9 }] };
+  const data = {
+    'to-server.pcap': [syn, higher, { ...(mode === 'loss' ? retry : original), time: 8 }],
+    'to-client.pcap': [reply], 'fault-source.pcap': [syn, original, higher, retry], 'fault-control-source.pcap': [source]
+  };
+  const held = Buffer.from(reply.frame, 'hex');
+  put('held-synack.packet', held);
+  save(join(root, 'fault-control.json'), { held_synack_sha256: digest(held), forwarded_synack_time: 1.9 });
+  save(join(root, 'fault-observer.json'), { overflow: 0, receive_actual: 8 << 20 });
+  put('fault-control-open-time', '1.8');
+  put('fault-control-qdisc', 'dropped 1');
+  put('fault-filter-release-time', '6');
+  const stats = mode === 'loss' ? 'dropped 1 backlog 0b 0p' : 'delay 20ms dropped 0 backlog 0b 0p';
+  put('fault-data-qdisc', stats);
+
+  const helper = {
+    capture: path => data[basename(path)].map(p => [p.time, { ...p, toString: () => p.frame }]),
+    tcp: p => ({ ...p })
+  };
+  const analyzer = (directory, decoder, qualify) => {
+    const packets = readPackets(directory, decoder);
+    assert.equal(qualify(directory, packets, { recovery: mode }, wire).length, packets.filter(p => p.flags & 4).length);
+    return { status: 'pass', ...structuredClone(wire) };
+  };
+  return { root, put, data, helper, analyzer, wire, stats, syn, reply, original };
+}
+
+test.each(['loss', 'reorder'])('requires complete evidence for %s recovery', mode => {
+  const { root, put, data, helper, analyzer, stats, syn } = fixture(mode);
+  try {
+    assert.equal(checkFault(root, helper, analyzer).recovery.profile, mode);
+    const files = Object.fromEntries(readdirSync(root, { withFileTypes: true })
+      .filter(entry => entry.isFile()).map(entry => [entry.name, readFileSync(join(root, entry.name))]));
+    const good = structuredClone(data);
+    for (const corrupt of [
+      () => put('fault-source.log', '1 packets dropped by kernel\n'),
+      () => save(join(root, 'fault-observer.json'), { overflow: 1, receive_actual: 8 << 20 }),
+      () => put('held-synack.packet', 'wrong'),
+      () => { data['to-client.pcap'][0].time = 1.7; },
+      () => put('fault-control-qdisc', 'dropped 0'),
+      () => put('fault-data-qdisc', stats.replace('0p', '1p')),
+      () => put('fault-data-qdisc', 'dropped 0 backlog 0b 0p'),
+      () => { data['fault-source.pcap'] = [syn]; }
+    ]) {
+      corrupt();
+      assert.throws(() => checkFault(root, helper, analyzer), assert.AssertionError);
+      Object.assign(data, structuredClone(good));
+      for (const [file, contents] of Object.entries(files)) put(file, contents);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('qualifies only an actual kernel-counted post-close reset caused by delayed original DATA', () => {
+  const { root, put, data, helper, wire, syn, reply, original } = fixture('reorder');
+  try {
+    const reset = { ...packet(12, 8, 'client', 200, 0, 4), frame: frame(8, 54), window: 0 };
+    const delayed = { ...original, time: 10, ack: 200 };
+    data['fault-control-source.pcap'].push({ ...reset, time: 11 });
+    put('server/netstat.after', 'TcpOutRsts 1\n');
+    const captured = [syn, reply, delayed, reset].map(({ side, ...packet }) => packet);
+    const verify = packets => closedResets(root, packets, { recovery: 'reorder' }, wire, helper);
+    assert.equal(verify(captured).length, 1);
+    const good = structuredClone(data);
+    for (const corrupt of [
+      packets => { packets.at(-1).time = 8; },
+      packets => { ++packets.at(-1).seq; },
+      packets => { packets.at(-1).options = { ts: [1, 2] }; },
+      packets => { packets.at(-1).frame = frame(8, 60); },
+      () => put('server/netstat.after', 'TcpOutRsts 0\n'),
+      () => data['fault-source.pcap'].push(packet(13, 9, 'server', 100, 0, 16)),
+      () => { data['fault-source.pcap'][1].time = 9.5; },
+      () => { data['fault-source.pcap'] = [syn]; }
+    ]) {
+      const bad = structuredClone(captured);
+      corrupt(bad);
+      assert.throws(() => verify(bad), assert.AssertionError);
+      Object.assign(data, structuredClone(good));
+      put('server/netstat.after', 'TcpOutRsts 1\n');
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

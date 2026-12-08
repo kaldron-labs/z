@@ -1,6 +1,6 @@
 # Autobahn WebSocket tests
 
-These tests are opt-in and require Docker and Python 3.11+ (or Python with Tomli).
+These tests are opt-in and require Docker and [the locked Node.js TOML tools](../../../scripts/README.md#other-utilities).
 The checked-in TOML configurations are rendered as JSON in the owned report
 directory before invoking Autobahn.
 

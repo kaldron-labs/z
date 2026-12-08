@@ -91,37 +91,4 @@ wait "$server_pid"; server_pid=
 sleep .05
 stop_capture
 
-PYTHONDONTWRITEBYTECODE=1 python3 - "$(dirname "$0")" "$out" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-sys.path.insert(0, sys.argv[1])
-from zutcprecovery import decode, pcap_frames, wire_tcp
-
-out = Path(sys.argv[2])
-payload_size = 4096
-streams = {}
-for side, byte in (('server', ord('a')), ('client', ord('A'))):
-    footer = (out / ('to-' + side + '.capture')).read_text().splitlines()
-    assert '0 packets dropped by kernel' in footer, (side, footer)
-    path = out / ('to-' + side + '.pcap')
-    for stamp, frame in pcap_frames(path):
-        packet = wire_tcp(frame)
-        assert packet and not packet['flags'] & 4, ('RST or unexpected frame', side, stamp)
-    payload = bytes(byte + (i % 26) for i in range(payload_size))
-    stream = decode(path, payload)
-    assert len(stream['tcp_origins']) == 1
-    origin = stream['tcp_origins'][0]
-    assert origin['syns'] and origin['synacks'] and origin['final_acks'], origin
-    assert len(stream['first_seen_offsets']) > 1, stream
-    streams[side] = {**stream, 'tcp_resets': 0}
-for side, peer in (('client', 'server'), ('server', 'client')):
-    fins = [event['time'] for event in streams[side]['controls'] if event['type'] == 'fin']
-    assert fins and any(ack['next'] == payload_size + 1 and ack['time'] >= min(fins)
-                        for ack in streams[peer]['acks']), ('missing FIN ACK', side)
-(out / 'wire-evidence.json').write_text(json.dumps(streams, indent=2) + '\n')
-summary = [f"{side} verified payload bytes {stream['payload_bytes_covered']}"
-           for side, stream in streams.items()]
-(out / 'wire-summary').write_text(' | '.join(summary) + ' | FINs acknowledged, zero RSTs\n')
-PY
+node "$(dirname "$0")/zutcp-afp-evidence" "$out"

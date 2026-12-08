@@ -330,7 +330,8 @@ dependency DSOs retain their configured instrumentation. Stage the foundation
 header before installed-consumer checks. Run Valgrind after installation finishes,
 since libtool installation can temporarily relink source-tree shared libraries.
 These tests use application-owned in-memory records. Separate-process checkpoint
-restart/reset is exercised by ../interop/lifecycle-test.py; byte-exact body reload
+restart and reset are exercised by [lifecycle-test](../interop/lifecycle-test).
+Byte-exact body reload
 is also covered by TxFrame unit tests. Application durability remains a policy
 outside the library.
 

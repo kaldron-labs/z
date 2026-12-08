@@ -45,6 +45,7 @@ test output from the selected build tree. The linked libraries, programs
 The next `make` recompiles the production objects. Cleanup has the same scope
 when invoked from a module or suite directory. External `Z_LOGDIR` destinations
 are caller-owned.
+The `make clean` and `make pkg` helpers require Node.js.
 
 | Profile (`Z_BUILD_PROFILE`) | Roles enabled by default for selected components |
 | --- | --- |
@@ -93,9 +94,12 @@ or Red Hat family from the host distribution. [Packaging Z](../packaging/README.
 
 Create the archive from the release commit, then verify it as a regular
 user in the prepared offline Linux build environment. Run a consumer job and a
-contributor job with explicit suites.
+contributor job with explicit suites. Both commands require Node.js 22.12 or
+later and the `xz` command. The verifier uses `xmllint` for suite reports.
+Install the locked packaging tools before entering the offline environment.
 
 ```sh
+pnpm --dir packaging install --frozen-lockfile --ignore-scripts
 archive=$(packaging/source-archive /tmp/z-release)
 packaging/verify-source-archive "$archive"
 packaging/verify-source-archive "$archive" --suite unit:zu
@@ -169,8 +173,11 @@ configuration in `share/cmake/zof` so `CMAKE_PREFIX_PATH` can find it.
   selection. For an external build with a read-only checkout, select the
   directory explicitly with `Z_BUILD_DIR` for the Linux Make entry points or
   `cmake --build <directory>` on either platform.
-- Keep separate build directories for release, debug, and sanitizer builds.
-  Reuse those directories when changing configurations.
+- Each `zconfig` run clears the selected build directory's CMake cache and
+  generated configuration before applying the requested options. Ninja retains
+  compiled outputs and rebuilds those whose inputs or commands changed. Use
+  separate directories to keep release, debug, and sanitizer configurations
+  available.
 - Declare native SDK discovery and capability checks in CMake. Prefer the
   development package's pkg-config metadata.
 - Linux executables and libraries use Zstandard-compressed DWARF at link time.

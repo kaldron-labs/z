@@ -93,7 +93,7 @@ local object with the same operation on caller-owned storage.
   Build missing indexes with `gtags --gtagsconf "$PWD/gtags.conf"` from the
   repository root and refresh stale indexes with `global --gtagsconf "$PWD/gtags.conf" -u`.
   The repository configuration and file-list hook define which sources are
-  indexed. [Tag configuration](../../../gtags.conf) · [File-list hook](../../../scripts/gtags_hook.py)
+  indexed. [Tag configuration](../../../gtags.conf) · [File-list hook](../../../scripts/gtags-hook)
 - **Macro-aware navigation.** Use the checkout's Universal Ctags rules through
   Global. For example, the `ZuStruct` rules index the generated `ZuFields_*`
   name at the invocation, and the enum and flag rules index names from macro
@@ -154,8 +154,8 @@ project under `tools/<name>/`. The verifier lives in `tools/zverify/`, alongside
 its manifest, lockfile, modules, and tool-specific tests. Use `scripts/` for
 executable entry points. The verifier installs its `zverify` launcher there.
 Implement the three verification groups as separate JavaScript modules in
-`tools/zverify/`. The CLI dispatches C++ to `cpp.mjs`, documentation to
-`docs.mjs`, and skill authoring to `skills.mjs`. For skill Markdown it calls
+`tools/zverify/`. The CLI dispatches C++ to `cpp`, documentation to
+`docs`, and skill authoring to `skills`. For skill Markdown it calls
 both Markdown modules with the same parsed document. Each module owns its
 rules and follows the repository relationships those rules depend on. The CLI
 combines their findings using the shared directive and reporting logic.
@@ -165,19 +165,19 @@ hook. Keep the verification dependency chain free of Perl.
 | New repository file | Responsibility |
 | --- | --- |
 | `tools/zverify/package.json` | Declare the package, its runtime dependencies, and the `zverify` executable entry point. |
-| `tools/zverify/cli.mjs` | Select scope, dispatch checks, combine findings and coverage, and apply eligible edits when explicitly requested. |
-| `tools/zverify/source.mjs` | Inspect C++ filenames, header guards and display columns directly in the checkout. |
-| `tools/zverify/cpp.mjs` | Own C++ verification. Run the file checks in `source.mjs` and follow Global tags and Clang bindings to the declarations, definitions, macro invocations and uses needed by semantic rules. |
-| `tools/zverify/ast.mjs` | Maintain the checkout-local AST cache, resolve analysis headers and invoke Clang when a selected entry needs refreshing. |
-| `tools/zverify/directives.mjs` | Interpret commands from positioned comments against the shared check catalog. Resolve check state at a file location. |
-| `tools/zverify/markdown.mjs` | Parse a Markdown file once and expose links, headings, HTML comments and source positions to both Markdown groups. |
-| `tools/zverify/docs.mjs` | Own documentation integrity. Use `links.mjs` to resolve destinations and fragments and `organization.mjs` to check document roles and archive indexes. |
-| `tools/zverify/skills.mjs` | Own skill authoring checks. Use `metadata.mjs` for entry points and frontmatter and `discovery.mjs` for routes between the agent index, workflows and supporting references. |
+| `tools/zverify/cli` | Select scope, dispatch checks, combine findings and coverage, and apply eligible edits when explicitly requested. |
+| `tools/zverify/source` | Inspect C++ filenames, header guards and display columns directly in the checkout. |
+| `tools/zverify/cpp` | Own C++ verification. Run the file checks in `source` and follow Global tags and Clang bindings to the declarations, definitions, macro invocations and uses needed by semantic rules. |
+| `tools/zverify/ast` | Maintain the checkout-local AST cache, resolve analysis headers and invoke Clang when a selected entry needs refreshing. |
+| `tools/zverify/directives` | Interpret commands from positioned comments against the shared check catalog. Resolve check state at a file location. |
+| `tools/zverify/markdown` | Parse a Markdown file once and expose links, headings, HTML comments and source positions to both Markdown groups. |
+| `tools/zverify/docs` | Own documentation integrity. Use `links` to resolve destinations and fragments and `organization` to check document roles and archive indexes. |
+| `tools/zverify/skills` | Own skill authoring checks. Use `metadata` for entry points and frontmatter and `discovery` for routes between the agent index, workflows and supporting references. |
 
 Provision the package through the Linux and Windows `zconfig` dependency setup.
 Use pnpm when available and npm as the fallback, following the installation
 scope selected by the user. Once the package is installed, expose its declared
-bin entry through `scripts/zverify` on Linux and `scripts/zverify.cmd` for
+bin entry through `scripts/zverify` on Linux and `scripts/zverify.ps1` for
 native Windows callers. Each launcher resolves the configured package and
 forwards arguments and exit status, including when its install prefix is absent
 from `PATH`. Re-running setup refreshes the launcher for the selected prefix.
@@ -186,7 +186,7 @@ and exclude installed launchers and `node_modules/`.
 Exercise both package managers and invoke the installed launcher from outside
 the checkout to verify its path resolution and exit status. [Dependency scopes](../../../docs/dependencies.md) ·
 [Linux setup](../../../scripts/setup-deps) · [Windows setup](../../../scripts/setup-windows-tools.ps1) ·
-[zprove provisioning example](../../../scripts/setup-zprove.mjs)
+[zprove provisioning example](../../../scripts/install-zprove)
 
 `zverify` runs the groups selected for each file. With `--apply`, it
 also applies eligible C++ repairs within the requested scope. Markdown checks
@@ -195,7 +195,7 @@ report findings for author correction.
 ### Skill-to-program mapping
 
 Static check examples use `scripts/zverify` from the checkout root
-(`scripts/zverify.cmd` on native Windows). For example, a module audit runs
+(`scripts/zverify.ps1` on native Windows). For example, a module audit runs
 `scripts/zverify --module zm`. `BASE` is the plan or change baseline. `--change BASE` includes the difference from that baseline through
 the current working tree. A skill can further limit it by passing target files
 or directories after `zverify`. `--module` selects a
@@ -391,7 +391,7 @@ Open the [generated report](report.md). <!-- @z{suppress: local_link_target} -->
 Extract actual comment tokens from C++ source and actual HTML comments from
 parsed Markdown. Treat C++ strings, Markdown inline code and fenced or indented
 code blocks as literal text. Pass comment bodies and source positions to
-`directives.mjs` once per file, in order. All applicable groups consult the
+`directives` once per file, in order. All applicable groups consult the
 same state at the finding's primary location, including the authored invocation
 for a macro-site finding. A single HTML comment in a skill may control both
 documentation and skill checks.
@@ -416,7 +416,7 @@ Run the package tests at each handoff. Each slice lists its repository-relative
 files. **Create** introduces a tracked file. **Modify** updates a tracked file,
 including one delivered by an earlier slice.
 
-**Generated locally.** Setup writes `scripts/zverify` or `scripts/zverify.cmd`
+**Generated locally.** Setup writes `scripts/zverify` or `scripts/zverify.ps1`
 and package dependencies in `node_modules/` under the selected prefix. Checks
 maintain `.zverify/` (analysis headers and AST cache), `GPATH`, `GRTAGS`,
 `GTAGS` and `gtags.files`. Native configuration records `build/.z-build-dir`.
@@ -498,17 +498,17 @@ The directive interpreter uses this catalog across all three groups.
 - **Create** `tools/zverify/package.json`,
   `tools/zverify/package-lock.json`,
   `tools/zverify/pnpm-lock.yaml`,
-  `tools/zverify/setup.mjs`,
-  `tools/zverify/cli.mjs`,
-  `tools/zverify/directives.mjs`,
-  `tools/zverify/source.mjs`,
-  `tools/zverify/cpp.mjs`,
-  `tools/zverify/ast.mjs`,
-  `tools/zverify/test/setup.test.mjs`,
-  `tools/zverify/test/cli.test.mjs`,
-  `tools/zverify/test/source.test.mjs`,
-  `tools/zverify/test/cpp.test.mjs`,
-  `tools/zverify/test/ast.test.mjs`.
+  `tools/zverify/setup`,
+  `tools/zverify/cli`,
+  `tools/zverify/directives`,
+  `tools/zverify/source`,
+  `tools/zverify/cpp`,
+  `tools/zverify/ast`,
+  `tools/zverify/test/setup-test`,
+  `tools/zverify/test/cli-test`,
+  `tools/zverify/test/source-test`,
+  `tools/zverify/test/cpp-test`,
+  `tools/zverify/test/ast-test`.
 - **Modify** `.gitignore`,
   `cmake/ResolveBuild.cmake`,
   `scripts/setup-deps`,
@@ -517,10 +517,10 @@ The directive interpreter uses this catalog across all three groups.
   `skills/audit/SKILL.md`.
 
 - **Package and setup.** Create `tools/zverify/package.json` with a `bin` entry
-  for `cli.mjs`, JavaScript ES modules, and a `node --test` test command. Keep
+  for `cli`, JavaScript ES modules, and a `node --test` test command. Keep
   npm's `package-lock.json` and pnpm's `pnpm-lock.yaml` in that directory.
   Exercise both locked installs when dependencies change. Implement
-  `tools/zverify/setup.mjs` as the setup entry for both platforms. Install from
+  `tools/zverify/setup` as the setup entry for both platforms. Install from
   this checkout's package with the selected manager and dependency scope.
   Install the launcher under `scripts/` and propagate setup errors to `zconfig`.
 - **Provisioning.** In `cmake/ResolveBuild.cmake`, select the C++ verification
@@ -545,7 +545,7 @@ The directive interpreter uses this catalog across all three groups.
   executables, opening tag databases or creating an AST cache.
   Update `.gitignore` to include the manifest and lockfiles and exclude package
   installations, the checkout-local `.zverify/` cache and generated launchers.
-- **Command contract.** Create `tools/zverify/cli.mjs` with the invocation
+- **Command contract.** Create `tools/zverify/cli` with the invocation
   described above. Add `--root` for an explicit checkout and `--json` for
   skill consumption. Read Git paths with NUL delimiters. A baseline-to-worktree
   comparison must include staged, unstaged, renamed, and deleted paths, plus
@@ -559,16 +559,16 @@ The directive interpreter uses this catalog across all three groups.
   Return findings with rule ID, guideline link, severity where assigned,
   evidence status (proven or needs review), primary and related locations, and
   an optional edit. Report coverage gaps with the affected file and a
-  reason. Implement the exit and stderr contract above. In `cli.test.mjs`,
+  reason. Implement the exit and stderr contract above. In `cli-test`,
   capture stdout, stderr and status separately. Cover a review suggestion,
   a proven violation, and a missing required tool alongside a known violation.
   With `--json`, also parse stdout independently. For eligible edits, verify
   the expected source content, reject overlapping replacements,
   preserve encoding and line endings, and write each file by atomic replacement.
   Report exactly which files changed if a later file fails. Recheck after repair.
-- **Directive interpreter.** Implement `tools/zverify/directives.mjs`. Define all 43 public IDs from the catalog here. Interpret comment commands in source order and apply
+- **Directive interpreter.** Implement `tools/zverify/directives`. Define all 43 public IDs from the catalog here. Interpret comment commands in source order and apply
   the resulting state in the common findings path before reporting or selecting
-  edits. In `cli.test.mjs`, exercise standalone commands, multi-ID lists,
+  edits. In `cli-test`, exercise standalone commands, multi-ID lists,
   left-to-right command sequences, nested restoration and `--apply`. Assert
   that `push; pop` preserves an existing suppression and outer stack frame. End one
   fixture with a saved state and a disabled check. Verify that a second source
@@ -576,11 +576,11 @@ The directive interpreter uses this catalog across all three groups.
   enabled. Cover macro invocations and both comment forms, including inline
   block comments. Test tags embedded in prose, multiple tags in one comment,
   and literal text in strings. Document the command syntax in the audit skill.
-- **Source-file checks.** Create `tools/zverify/source.mjs`. Start with C++
+- **Source-file checks.** Create `tools/zverify/source`. Start with C++
   filename collisions, casing by module role and header guards. Exercise the
   guard-comment repair on a simple matching directive pair.
-- **First semantic checks.** Implement the cache in `tools/zverify/ast.mjs`.
-  Have `cpp.mjs` request the AST from it. On a cache miss or stale entry, invoke `clang++` on
+- **First semantic checks.** Implement the cache in `tools/zverify/ast`.
+  Have `cpp` request the AST from it. On a cache miss or stale entry, invoke `clang++` on
   a selected translation unit with `-fsyntax-only -Xclang -ast-dump=json`.
   Use the project's C++23 dialect and allow repeatable `--clang-arg` values
   for explicit analysis inputs such as include paths and defines. Pass arguments
@@ -612,22 +612,22 @@ The directive interpreter uses this catalog across all three groups.
 
 **Files**
 
-- **Modify** `tools/zverify/source.mjs`,
-  `tools/zverify/test/source.test.mjs`.
+- **Modify** `tools/zverify/source`,
+  `tools/zverify/test/source-test`.
 
-Extend `source.mjs` and `source.test.mjs` with the 98-column limit,
+Extend `source` and `source-test` with the 98-column limit,
 eight-column tab stops, and the filename exceptions in the candidate table.
 
 ### 3. Complete C++ naming, class shape, and framework checks
 
 **Files**
 
-- **Modify** `tools/zverify/cpp.mjs`,
-  `tools/zverify/test/cpp.test.mjs`,
+- **Modify** `tools/zverify/cpp`,
+  `tools/zverify/test/cpp-test`,
   `skills/discovery/SKILL.md`,
   `skills/implementation-audit/SKILL.md`.
 
-Extend `cpp.mjs` and `cpp.test.mjs` with the language, naming, encapsulation,
+Extend `cpp` and `cpp-test` with the language, naming, encapsulation,
 and framework rows of the candidate table. Use source tokens for spelling,
 Clang declaration bindings for access and desugared types for template families.
 For a macro expansion, retain both its source invocation and its AST evidence.
@@ -651,7 +651,7 @@ be discoverable in the source.
 Supply a violation and a documented exception for every rule with an exception.
 Include a friend accessing private data and the permitted base/derived case,
 a template-dependent singleton accessor, and several aliases of one view
-template. In `cpp.test.mjs`, select a single source file declaring a
+template. In `cpp-test`, select a single source file declaring a
 `constexpr` object through a type alias defined in another module's header.
 Change only the alias between a `ZuSpan` specialization and a permitted type.
 Verify that `constexpr_span` follows the resolved type and that the finding
@@ -665,12 +665,12 @@ commands and `skills/implementation-audit/SKILL.md` with change-scoped checking.
 
 **Files**
 
-- **Modify** `tools/zverify/cpp.mjs`,
-  `tools/zverify/test/cpp.test.mjs`,
+- **Modify** `tools/zverify/cpp`,
+  `tools/zverify/test/cpp-test`,
   `skills/implementation/SKILL.md`,
   `skills/optimization/SKILL.md`.
 
-Extend `cpp.mjs` and `cpp.test.mjs` with the remaining lifetime, performance,
+Extend `cpp` and `cpp-test` with the remaining lifetime, performance,
 and teardown rows. Begin with intraprocedural paths. Track declaration identity,
 storage duration, alias creation, transfer, invalidation, and subsequent use.
 Carry a fact across a branch merge only if all incoming paths support it, or
@@ -699,7 +699,7 @@ and the report limits conclusions to what the source establishes.
 
 **Files**
 
-- **Create** `packaging/tests/windows-build-selection.mjs`.
+- **Create** `packaging/tests/windows-build-selection`.
 - **Modify** `zconfig.ps1`,
   `docs/build.md`.
 
@@ -723,12 +723,12 @@ and the report limits conclusions to what the source establishes.
 
 **Files**
 
-- **Create** `tools/zverify/markdown.mjs`,
-  `tools/zverify/docs.mjs`,
-  `tools/zverify/links.mjs`,
-  `tools/zverify/organization.mjs`,
-  `tools/zverify/test/docs.test.mjs`.
-- **Modify** `tools/zverify/cli.mjs`,
+- **Create** `tools/zverify/markdown`,
+  `tools/zverify/docs`,
+  `tools/zverify/links`,
+  `tools/zverify/organization`,
+  `tools/zverify/test/docs-test`.
+- **Modify** `tools/zverify/cli`,
   `tools/zverify/package.json`,
   `tools/zverify/package-lock.json`,
   `tools/zverify/pnpm-lock.yaml`,
@@ -759,7 +759,7 @@ and applicable rule.
   phase. Select one document linking to a heading in another file. Remove and
   restore only the destination heading and assert that `local_link_anchor`
   changes at the referring link. Check the exact location in JSON and the finding's exit status.
-  In `docs.test.mjs`, bracket a broken link with HTML push/disable and pop
+  In `docs-test`, bracket a broken link with HTML push/disable and pop
   comments. Assert that an identical link after the pop and a link in a
   second file still report. Repeat with directive text inside inline and
   fenced code to confirm the example text is inert.
@@ -769,15 +769,15 @@ and applicable rule.
 
 **Files**
 
-- **Create** `tools/zverify/skills.mjs`,
-  `tools/zverify/metadata.mjs`,
-  `tools/zverify/discovery.mjs`,
-  `tools/zverify/test/skills.test.mjs`.
-- **Modify** `tools/zverify/cli.mjs`,
+- **Create** `tools/zverify/skills`,
+  `tools/zverify/metadata`,
+  `tools/zverify/discovery`,
+  `tools/zverify/test/skills-test`.
+- **Modify** `tools/zverify/cli`,
   `tools/zverify/package.json`,
   `tools/zverify/package-lock.json`,
   `tools/zverify/pnpm-lock.yaml`,
-  `tools/zverify/test/cli.test.mjs`,
+  `tools/zverify/test/cli-test`,
   `skills/maintenance/SKILL.md`,
   `skills/z-skills/SKILL.md`.
 
@@ -807,7 +807,7 @@ the references needed to assess discovery.
   workflow's `SKILL.md` and remove and restore its sole incoming route in a
   different skill. Verify that `workflow_reachability` changes for the selected
   workflow while its contents stay identical.
-- In `skills.test.mjs`, exercise HTML-comment commands in skill Markdown,
+- In `skills-test`, exercise HTML-comment commands in skill Markdown,
   including a comment naming both a skill check and a documentation check.
   Assert that both findings are suppressed in that range and that enabling
   only the skill check restores its findings. Verify that a linked
@@ -816,7 +816,7 @@ the references needed to assess discovery.
 
 ### Package tests and CI
 
-In slice 7, put the mixed-file regression in `tools/zverify/test/cli.test.mjs`. The package's `node --test`
+In slice 7, put the mixed-file regression in `tools/zverify/test/cli-test`. The package's `node --test`
 entry runs setup, CLI, C++, documentation and skill regressions.
 After installing dependencies, run the package tests from the checkout root.
 

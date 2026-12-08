@@ -1,107 +1,137 @@
-#!/usr/bin/env python3
-"""Write release metadata and SHA256 checksums for a package build."""
+#!/usr/bin/env node
+import { createHash } from 'node:crypto';
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 
-import argparse
-import hashlib
-import json
-from pathlib import Path
-import re
+const root = fileURLToPath(new URL('..', import.meta.url));
+const buildFields = ['architecture', 'compiler', 'components', 'configuration', 'cpu_baseline', 'system', 'version'];
+const usage = 'Usage: release-manifest --build-info FILE --dependencies FILE --runtime RUNTIME ' +
+  '[--source-sha256 HASH] [--image IMAGE=sha256:DIGEST] OUTPUT_DIR ARTIFACT ...';
 
-
-ROOT = Path(__file__).resolve().parent.parent
-BUILD_FIELDS = {
-    "version", "components", "system", "architecture", "cpu_baseline",
-    "compiler", "configuration",
+function lines(path) {
+  const values = readFileSync(path, 'utf8').split(/\r?\n/);
+  if (values.at(-1) === '') values.pop();
+  return values;
 }
 
+async function digest(path) {
+  const checksum = createHash('sha256');
+  for await (const block of createReadStream(path)) checksum.update(block);
+  return checksum.digest('hex');
+}
 
-def digest(path):
-    checksum = hashlib.sha256()
-    with path.open("rb") as data:
-        for block in iter(lambda: data.read(1024 * 1024), b""):
-            checksum.update(block)
-    return checksum.hexdigest()
+function readBuildInfo(path) {
+  const fields = Object.create(null);
+  for (const line of lines(path)) {
+    const separator = line.indexOf('\t');
+    if (separator < 0) throw new Error('invalid or incomplete CMake build information');
+    const key = line.slice(0, separator);
+    if (Object.hasOwn(fields, key)) throw new Error(`duplicate build field ${key}`);
+    fields[key] = line.slice(separator + 1);
+  }
+  if (Object.keys(fields).length !== buildFields.length || !buildFields.every(key => fields[key])) {
+    throw new Error('invalid or incomplete CMake build information');
+  }
+  fields.components = fields.components.split(';');
+  return fields;
+}
 
+function readImages(args) {
+  const images = Object.create(null);
+  for (const value of args) {
+    const separator = value.lastIndexOf('=');
+    const name = value.slice(0, separator);
+    const checksum = value.slice(separator + 1);
+    if (separator < 1 || !/^sha256:[0-9a-f]{64}$/.test(checksum)) {
+      throw new Error('expected IMAGE=sha256:DIGEST');
+    }
+    if (Object.hasOwn(images, name)) throw new Error('duplicate image name');
+    images[name] = checksum;
+  }
+  return images;
+}
 
-def read_build_info(path):
-    fields = {}
-    for line in path.read_text().splitlines():
-        key, value = line.split("\t", 1)
-        if key in fields:
-            raise ValueError(f"duplicate build field {key}")
-        fields[key] = value
-    if fields.keys() != BUILD_FIELDS or not all(fields.values()):
-        raise ValueError("invalid or incomplete CMake build information")
-    fields["components"] = fields["components"].split(";")
-    return fields
+async function readPins() {
+  const directory = join(root, 'packaging', 'dependencies');
+  const locks = {};
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (entry.isFile() && /\.(?:json|lock)$/.test(entry.name)) {
+      locks[entry.name] = await digest(join(directory, entry.name));
+    } else if (entry.isDirectory()) {
+      for (const lock of ['package-lock.json', 'pnpm-lock.yaml']) {
+        const path = join(directory, entry.name, lock);
+        if (existsSync(path)) locks[`${entry.name}/${lock}`] = await digest(path);
+      }
+    }
+  }
+  return locks;
+}
 
+function manifestJSON(manifest) {
+  // Use sorted own keys even for artifact names that look like array indices.
+  return JSON.stringify(manifest, (_key, value) => {
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) return value;
+    return new Proxy(value, { ownKeys: object => Object.keys(object).sort() });
+  }, 2)
+    .replace(/[^\x00-\x7e]/g, character => '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0')) + '\n';
+}
 
-def image_digest(value):
-    name, separator, checksum = value.rpartition("=")
-    if not name or not separator or not re.fullmatch(r"sha256:[0-9a-f]{64}", checksum):
-        raise argparse.ArgumentTypeError("expected IMAGE=sha256:DIGEST")
-    return name, checksum
+async function main() {
+  const { values, positionals: [output, ...paths] } = parseArgs({
+    options: {
+      'build-info': { type: 'string' },
+      dependencies: { type: 'string' },
+      runtime: { type: 'string' },
+      'source-sha256': { type: 'string' },
+      image: { type: 'string', multiple: true, default: [] },
+      help: { type: 'boolean', short: 'h' }
+    },
+    allowPositionals: true
+  });
+  if (values.help) {
+    console.log(usage);
+    return;
+  }
+  if (values['build-info'] === undefined || values.dependencies === undefined ||
+      values.runtime === undefined || !output || !paths.length) throw new Error(usage);
 
+  const build = readBuildInfo(values['build-info']);
+  if (build.version !== readFileSync(join(root, 'VERSION'), 'utf8').trim()) {
+    throw new Error('the build version differs from the release source');
+  }
+  const dependencies = lines(values.dependencies);
+  if (!dependencies.length) throw new Error('empty dependency inventory');
+  const images = readImages(values.image);
+  const artifacts = Object.create(null);
+  for (const path of paths) {
+    const name = basename(path);
+    if (!/^[a-zA-Z0-9_.+-]+$/.test(name)) throw new Error(`invalid artifact name: ${name}`);
+    if (Object.hasOwn(artifacts, name) || ['manifest.json', 'SHA256SUMS'].includes(name)) {
+      throw new Error(`duplicate or reserved artifact name: ${name}`);
+    }
+    artifacts[name] = { sha256: await digest(path), bytes: statSync(path).size };
+  }
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--build-info", type=Path, required=True)
-    parser.add_argument("--dependencies", type=Path, required=True,
-                        help="inventory of installed dependency versions")
-    parser.add_argument("--runtime", required=True, help="C and C++ runtime used by the build")
-    parser.add_argument("--source-sha256", help="SHA256 of the source archive used for the build")
-    parser.add_argument("--image", type=image_digest, action="append", default=[])
-    parser.add_argument("output_dir", type=Path)
-    parser.add_argument("artifacts", type=Path, nargs="+")
-    args = parser.parse_args()
+  const manifest = { build, runtime: values.runtime, dependencies,
+    dependency_locks: await readPins(), images, artifacts };
+  if (values['source-sha256'] !== undefined) {
+    if (!/^[0-9a-f]{64}$/.test(values['source-sha256'])) throw new Error('invalid source archive SHA256');
+    manifest.source_archive_sha256 = values['source-sha256'];
+  }
+  mkdirSync(output, { recursive: true });
+  const manifestPath = join(output, 'manifest.json');
+  writeFileSync(manifestPath, manifestJSON(manifest));
+  const checksums = Object.fromEntries(Object.entries(artifacts).map(([name, data]) => [name, data.sha256]));
+  checksums['manifest.json'] = await digest(manifestPath);
+  writeFileSync(join(output, 'SHA256SUMS'),
+    Object.keys(checksums).sort().map(name => `${checksums[name]}  ${name}\n`).join(''));
+}
 
-    manifest_file = args.output_dir / "manifest.json"
-    checksums_file = args.output_dir / "SHA256SUMS"
-    try:
-        build = read_build_info(args.build_info)
-        if build["version"] != (ROOT / "VERSION").read_text().strip():
-            raise ValueError("the build version differs from the release source")
-        dependencies = args.dependencies.read_text().splitlines()
-        if not dependencies:
-            raise ValueError("empty dependency inventory")
-        images = dict(args.image)
-        if len(images) != len(args.image):
-            raise ValueError("duplicate image name")
-        artifacts = {}
-        for path in args.artifacts:
-            name = path.name
-            if not re.fullmatch(r"[a-zA-Z0-9_.+-]+", name):
-                raise ValueError(f"invalid artifact name: {name}")
-            if name in artifacts or name in (manifest_file.name, checksums_file.name):
-                raise ValueError(f"duplicate or reserved artifact name: {name}")
-            artifacts[name] = {"sha256": digest(path), "bytes": path.stat().st_size}
-        pins = {
-            str(path.relative_to(ROOT / "packaging/dependencies")): digest(path)
-            for pattern in ("*.json", "*.lock", "*/package-lock.json")
-            for path in sorted((ROOT / "packaging/dependencies").glob(pattern))
-        }
-        manifest = {
-            "build": build,
-            "runtime": args.runtime,
-            "dependencies": dependencies,
-            "dependency_locks": pins,
-            "images": images,
-            "artifacts": artifacts,
-        }
-        if args.source_sha256 is not None:
-            if not re.fullmatch(r"[0-9a-f]{64}", args.source_sha256):
-                raise ValueError("invalid source archive SHA256")
-            manifest["source_archive_sha256"] = args.source_sha256
-        args.output_dir.mkdir(parents=True, exist_ok=True)
-        manifest_file.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
-        checksums = {name: data["sha256"] for name, data in artifacts.items()}
-        checksums[manifest_file.name] = digest(manifest_file)
-        checksums_file.write_text("".join(
-            f"{checksum}  {name}\n" for name, checksum in sorted(checksums.items())
-        ))
-    except (OSError, ValueError) as error:
-        parser.error(str(error))
-
-
-if __name__ == "__main__":
-    main()
+try {
+  await main();
+} catch (error) {
+  console.error(`release-manifest: ${error.message}`);
+  process.exitCode = 2;
+}

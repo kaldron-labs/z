@@ -5,7 +5,7 @@
 [daemon implementation](../../../ztc/src/ztchub_daemon.cc) defines the
 generated name lookup with `ZtEnumImplNS`.
 
-The [enum checker](../../../tools/zverify/cpp.mjs) now detects an authored
+The [enum checker](../../../tools/zverify/cpp) now detects an authored
 unnamed enum with a fixed underlying type. Its
-[regression](../../../tools/zverify/test/cpp.test.mjs) covers both colon
+[regression](../../../tools/zverify/test/cpp-test) covers both colon
 spellings, a plain unnamed enum, and a qualified enum type reference.

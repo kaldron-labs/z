@@ -1,0 +1,387 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync,
+  realpathSync, writeFileSync, writeSync } from 'node:fs';
+import { arch, constants, release, type } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const RELAY = fileURLToPath(new URL('../interop/fault-proxy', import.meta.url));
+const QUICKFIX_LOCK = new URL('../interop/quickfix.lock', import.meta.url);
+const WINDOWS = process.platform === 'win32';
+
+export function records(path, parse = JSON.parse) {
+  const text = readFileSync(path, 'utf8');
+  assert.ok(!text || text.endsWith('\n'), 'incomplete JSON output: ' + path);
+  return text.split(/\r?\n/).filter(line => line.trim()).map(line => parse(line));
+}
+
+export function digest(path) {
+  const hash = createHash('sha256');
+  const fd = openSync(path, 'r');
+  const buffer = Buffer.allocUnsafe(64 * 1024);
+  try {
+    let count;
+    while ((count = readSync(fd, buffer)) > 0) hash.update(buffer.subarray(0, count));
+    return hash.digest('hex');
+  } finally {
+    closeSync(fd);
+  }
+}
+
+async function bounded(promise, seconds, message, signal) {
+  signal?.throwIfAborted();
+  let timer;
+  let abort;
+  try {
+    return await Promise.race([promise, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), seconds * 1000);
+      abort = () => reject(signal.reason);
+      signal?.addEventListener('abort', abort, { once: true });
+    })]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', abort);
+  }
+}
+
+export class FixtureProcess {
+  #process;
+  #completion;
+  #events = new Map();
+  #exitStatus;
+  #stopSignal;
+
+  constructor(command, output, errors, readiness = false, stopSignal) {
+    this.#stopSignal = stopSignal;
+    const out = openSync(output, 'w');
+    try {
+      const err = openSync(errors, 'w');
+      try {
+        this.#process = spawn(command[0], command.slice(1), {
+          detached: !WINDOWS, stdio: ['ignore', readiness ? 'pipe' : out, err], windowsHide: true
+        });
+      } finally {
+        closeSync(err);
+      }
+    } finally {
+      if (!readiness || !this.#process) closeSync(out);
+    }
+    const child = this.#process;
+    this.#completion = new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', (code, signal) => {
+        this.#exitStatus = code ?? -(constants.signals[signal] ?? 1);
+        resolve(this.#exitStatus);
+      });
+    });
+    this.#completion.catch(() => {});
+    if (readiness) {
+      const awaiting = new Map();
+      for (const name of readiness === true ? ['ready'] : readiness) {
+        const event = Promise.withResolvers();
+        event.promise.catch(() => {});
+        this.#events.set(name, event.promise);
+        awaiting.set(name, event);
+      }
+      const fail = error => {
+        for (const event of awaiting.values()) event.reject(error);
+        awaiting.clear();
+      };
+      let pending = Buffer.alloc(0);
+      child.stdout.on('data', chunk => {
+        try {
+          writeSync(out, chunk);
+          if (!awaiting.size) return;
+          pending = Buffer.concat([pending, chunk]);
+          for (let end; awaiting.size && (end = pending.indexOf(10)) >= 0;) {
+            const line = pending.subarray(0, end).toString('utf8').trim();
+            pending = pending.subarray(end + 1);
+            if (!line) continue;
+            const value = JSON.parse(line);
+            awaiting.get(value.event)?.resolve(value);
+            awaiting.delete(value.event);
+          }
+          if (!awaiting.size) pending = undefined;
+        } catch (error) {
+          fail(error);
+          child.stdout.destroy(error);
+        }
+      });
+      child.stdout.once('error', fail);
+      child.stdout.once('close', () => {
+        closeSync(out);
+        for (const [name, event] of awaiting) event.reject(new Error('acceptor closed output before ' + name));
+        awaiting.clear();
+      });
+      child.once('error', fail);
+    }
+  }
+
+  get pid() { return this.#process.pid; }
+  get running() { return Boolean(this.pid) && this.#process.exitCode === null && this.#process.signalCode === null; }
+  get exitStatus() { return this.#exitStatus; }
+
+  ready(timeout, signal) {
+    return this.event('ready', timeout, signal);
+  }
+
+  event(name, timeout, signal) {
+    const pending = this.#events.get(name);
+    if (!pending) throw new Error('fixture is not capturing ' + name);
+    return bounded(pending, timeout, 'acceptor ' + name + ' deadline expired', signal);
+  }
+
+  wait(timeout, signal) {
+    return bounded(this.#completion, timeout, 'fixture process deadline expired', signal);
+  }
+
+  async stop() {
+    const child = this.#process;
+    if (!this.running) return this.#completion;
+    const send = signal => {
+      try {
+        if (this.#stopSignal) this.#stopSignal(child, signal);
+        else if (WINDOWS) child.kill(signal);
+        else process.kill(-child.pid, signal);
+      } catch (error) {
+        if (error.code !== 'ESRCH') throw error;
+      }
+    };
+    send('SIGTERM');
+    try {
+      return await this.wait(3);
+    } catch (error) {
+      send('SIGKILL');
+      return this.wait(3);
+    }
+  }
+}
+
+export function certificate(root, serverIp) {
+  const names = ['DNS:localhost', 'IP:127.0.0.1'];
+  if (serverIp) names.push('IP:' + serverIp);
+  const { status, error } = spawnSync(process.env.ZFIX_TEST_OPENSSL || 'openssl', [
+    'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=localhost', '-addext', 'subjectAltName=' + names.join(','),
+    '-keyout', join(root, 'key.pem'), '-out', join(root, 'cert.pem')
+  ], { timeout: 30_000, stdio: 'ignore' });
+  if (status !== 0) throw error ?? new Error('openssl certificate generation failed (' + status + ')');
+}
+
+export function stamp(value) {
+  const [whole, fraction = ''] = value.split('.');
+  assert.ok(fraction.length <= 9);
+  return whole + '.' + fraction.padEnd(9, '0');
+}
+
+export function relayResult(directory, action, direction, negative) {
+  const wire = records(join(directory, 'wire.jsonl'));
+  const outcome = wire.filter(entry => entry.event === 'result');
+  assert.equal(outcome.length, 1);
+  assert.equal(outcome[0].errors, 0);
+  const faults = wire.entries().filter(([, entry]) => entry.event === 'fault');
+  if (action !== 'pass') assert.ok(wire.some(entry => entry.event === 'fault'), 'the declared wire fault was not applied');
+  if (action === 'fragment') assert.ok(outcome[0].chunks > outcome[0].frames);
+  if (['drop', 'checksum', 'length'].includes(action) && !negative) {
+    for (const [index, lost] of faults) {
+      const next = wire.slice(index + 1);
+      const replay = next.find(entry => entry.event === 'frame' && entry.direction === direction &&
+        entry.kind === lost.kind && entry.session === lost.session && entry.seq === lost.seq);
+      assert.ok(replay, 'no replay for dropped sequence ' + lost.seq);
+      assert.equal(replay.possDup, 'Y');
+      assert.equal(stamp(replay.original), stamp(lost.time));
+      assert.ok(stamp(replay.time) >= stamp(replay.original));
+      assert.ok(next.some(entry => entry.event === 'frame' && entry.direction !== direction && entry.kind === '2' &&
+        entry.session === lost.session && Number(entry.admin['7']) <= lost.seq &&
+        (Number(entry.admin['16']) === 0 || lost.seq <= Number(entry.admin['16']))));
+    }
+  }
+  if (['qty', 'unknown'].includes(action) && negative) {
+    const tag = action === 'qty' ? '38' : '9999';
+    assert.ok(wire.some(entry => entry.event === 'frame' && entry.direction !== direction &&
+      entry.kind === '3' && entry.admin?.['371'] === tag), 'no Session::Reject naming the injected tag ' + tag);
+  }
+  return outcome[0];
+}
+
+function sortedResults(path) {
+  return records(path).filter(record => record.event === 'result').sort((a, b) => a.session - b.session);
+}
+
+function checkResults(clients, servers, { count, warmup, sessions, negative, common, clientExit, serverExit }) {
+  assert.equal(clients.length, sessions);
+  assert.equal(servers.length, sessions);
+  if (negative) {
+    assert.equal(clientExit, 1);
+    assert.equal(serverExit, 1);
+    assert.ok([...clients, ...servers].some(result => result.errors));
+    return;
+  }
+  assert.equal(clientExit, 0);
+  assert.equal(serverExit, 0);
+  const reports = common.includes('--scenario') && common[common.indexOf('--scenario') + 1] === 'replace' ? 3 : 2;
+  for (const [index, client] of clients.entries()) {
+    const server = servers[index];
+    const { progress } = client;
+    assert.equal(client.session, server.session);
+    assert.equal(client.errors, 0);
+    assert.equal(server.errors, 0);
+    assert.equal(progress.offered, progress.complete);
+    assert.equal(progress.admitted, progress.complete);
+    if (common.includes('--duration')) assert.ok(progress.complete > 0 && progress.complete <= count);
+    else assert.equal(progress.complete, count);
+    assert.equal(progress.ack, progress.complete);
+    assert.equal(progress.reports, reports * progress.complete);
+    for (const key of ['inFlight', 'invalid', 'unknown', 'refused']) assert.equal(progress[key], 0);
+    assert.ok(progress.peak > 0 && progress.peak <= 4);
+    assert.equal(client.warmup, warmup);
+    for (const key of ['ackNs', 'terminalNs', 'scheduleNs']) assert.equal(client[key].count, progress.complete);
+    assert.equal(server.progress.admitted, warmup + progress.complete);
+    assert.equal(server.progress.complete, server.progress.admitted);
+    assert.ok(client.rxFrames && client.txFrames && client.rxBytes && client.txBytes);
+  }
+}
+
+export async function runCase(client, server, root, transport, workload, {
+  pair = 'native-native', readyTimeout = 10, processTimeout = 40, relay, signal,
+  clientArgs = [], serverArgs = [], clientCa, serverCert, serverKey, launch,
+  log = console.log, diagnostic = console.error
+} = {}) {
+  const [name, args, count, warmup, sessions, negative] = workload;
+  signal?.throwIfAborted();
+  if (relay && launch) throw new Error('relay and namespaced peer launch are separate fixtures');
+  const directory = join(root, transport + '-' + name);
+  mkdirSync(directory);
+  const common = ['--count', String(count), '--warmup', String(warmup), '--sessions', String(sessions),
+    '--deadline', negative ? '4' : '15', '--inflight', '4', ...args];
+  const cert = join(root, 'cert.pem');
+  const key = join(root, 'key.pem');
+  const clientTransport = transport === 'tcp' ? ['--tcp'] : ['--cert', cert, '--key', key, '--ca', clientCa ?? cert];
+  const serverTransport = transport === 'tcp' ? ['--tcp'] :
+    ['--cert', serverCert ?? cert, '--key', serverKey ?? key, '--ca', cert];
+  const serverLog = join(directory, 'server.jsonl');
+  const serverErrors = join(directory, 'server.log');
+  const clientLog = join(directory, 'client.jsonl');
+  const clientErrors = join(directory, 'client.log');
+  function command(role, argv) { return launch ? launch(role, argv) : argv; }
+  const serverCommand = command('server', [server, '--port', '0', ...common, ...serverTransport, ...serverArgs]);
+  const result = {
+    pair, transport, case: name, sessions, expected_failure: negative, server_command: serverCommand,
+    ready_timeout: readyTimeout, process_timeout: processTimeout, status: 'running'
+  };
+
+  let acceptor, initiator, proxy;
+  try {
+    acceptor = new FixtureProcess(serverCommand, serverLog, serverErrors, true);
+    let { ports } = await acceptor.ready(readyTimeout, signal);
+    assert.ok(ports.length === sessions && new Set(ports).size === sessions &&
+      ports.every(port => Number.isInteger(port) && port > 0 && port < 65536), JSON.stringify(ports));
+    if (relay) {
+      const relayTransport = transport === 'tcp' ? ['--tcp'] : ['--cert', cert, '--key', key, '--ca', cert];
+      const relayCommand = [
+        process.execPath, RELAY, '--ports', ports.join(','), '--trace', join(directory, 'wire.jsonl'),
+        '--deadline', String(processTimeout), ...relay, ...relayTransport
+      ];
+      result.relay_command = relayCommand;
+      result.relay_sha256 = digest(RELAY);
+      proxy = new FixtureProcess(relayCommand, join(directory, 'relay.jsonl'), join(directory, 'relay.log'), true);
+      ({ ports } = await proxy.ready(readyTimeout, signal));
+    }
+    result.client_command = command('client', [client, '--ports', ports.join(','), ...common, ...clientTransport, ...clientArgs]);
+    initiator = new FixtureProcess(result.client_command, clientLog, clientErrors);
+    result.server_exit = await acceptor.wait(processTimeout, signal);
+    result.client_exit = await initiator.wait(processTimeout, signal);
+    if (proxy) {
+      result.relay_exit = await proxy.wait(processTimeout, signal);
+      assert.equal(result.relay_exit, 0);
+      result.wire = relayResult(directory, relay[relay.indexOf('--action') + 1], relay[relay.indexOf('--direction') + 1], negative);
+    }
+    const clients = sortedResults(clientLog);
+    const servers = sortedResults(serverLog);
+    checkResults(clients, servers, { count, warmup, sessions, negative, common,
+      clientExit: result.client_exit, serverExit: result.server_exit });
+    result.status = 'passed';
+    result.measured = clients.reduce((sum, record) => sum + record.progress.complete, 0);
+    const { client_command, server_command, relay_command, ...summary } = result;
+    log(JSON.stringify(summary));
+    return [clients, servers];
+  } catch (error) {
+    result.status = 'failed';
+    result.error = error.message;
+    for (const path of [serverLog, serverErrors, clientLog, clientErrors]) {
+      if (existsSync(path)) diagnostic(path + ':\n' + readFileSync(path, 'utf8'));
+    }
+    throw error;
+  } finally {
+    const outcomes = await Promise.allSettled([initiator?.stop(), acceptor?.stop(), proxy?.stop()]);
+    writeFileSync(join(directory, 'case.json'), JSON.stringify(result, null, 2) + '\n');
+    const cleanupFailure = outcomes.find(outcome => outcome.status === 'rejected');
+    if (cleanupFailure) {
+      if (result.status === 'failed') diagnostic('fixture cleanup: ' + cleanupFailure.reason.message);
+      else throw cleanupFailure.reason;
+    }
+  }
+}
+
+export function pairCases({ smoke, canonical, workflows, names } = {}) {
+  const cases = [['scalar', [], 37, 5, 1, false]];
+  if (!smoke) {
+    cases.push(['sessions', [], 17, 3, 3, false],
+      ['retention', ['--retain', '2'], 37, 5, 1, false],
+      ['groups', ['--scenario', 'groups', '--text', '24'], 9, 2, 2, false],
+      ['paced', ['--rate', '20'], 6, 2, 2, false],
+      ['duration', ['--rate', '50', '--duration', '1'], 1000, 2, 1, false]);
+    if (workflows) cases.push(['cancel', ['--scenario', 'cancel'], 13, 3, 2, false],
+      ['replace', ['--scenario', 'replace'], 13, 3, 2, false]);
+    if (!canonical) cases.push(['44A', ['--mode', '44A'], 11, 2, 1, false],
+      ['T11', ['--mode', 'T11', '--version', 'FIXT.1.1'], 11, 2, 1, false]);
+    cases.push(['quota', ['--cache-bytes', '1'], 1, 0, 1, true]);
+  }
+  if (!names?.length) return cases;
+  const unknown = [...new Set(names)].filter(name => !cases.some(workload => workload[0] === name)).sort();
+  if (unknown.length) throw new Error('cases unavailable in selected profile: ' + unknown.join(', '));
+  return cases.filter(workload => names.includes(workload[0]));
+}
+
+export async function runPair(client, server, artifacts, workloads, {
+  pair = 'native-native', tcpOnly, canonical = false, workflows = false, args = {}, relay, signal,
+  readyTimeout = 10, processTimeout = 40, timeout, launch, serverIp,
+  log = console.log, diagnostic = console.error
+} = {}) {
+  client = realpathSync(client);
+  server = realpathSync(server);
+  const root = resolve(artifacts);
+  mkdirSync(root, { recursive: true });
+  if (readdirSync(root).length) throw new Error('artifact directory must be empty: ' + root);
+  const deadline = timeout === undefined ? Infinity : performance.now() + timeout * 1000;
+  const clientHash = digest(client);
+  const serverHash = digest(server);
+  const manifest = {
+    pair, platform: [type(), release(), arch()].join('-'), client, server, client_sha256: clientHash,
+    server_sha256: serverHash, canonical, client_binary: client, server_binary: server,
+    client_binary_sha256: clientHash, server_binary_sha256: serverHash, workflows, arguments: args
+  };
+  if (!tcpOnly) {
+    certificate(root, serverIp);
+    manifest.certificate_sha256 = digest(join(root, 'cert.pem'));
+  }
+  if (serverIp) manifest.server_ip = serverIp;
+  if (existsSync(QUICKFIX_LOCK)) manifest.quickfix_lock = readFileSync(QUICKFIX_LOCK, 'utf8');
+  writeFileSync(join(root, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  log(JSON.stringify({ event: 'artifacts', pair, path: root }));
+  let completed = 0;
+  for (const transport of tcpOnly ? ['tcp'] : ['tcp', 'tls']) {
+    for (const workload of workloads) {
+      const remaining = (deadline - performance.now()) / 1000;
+      if (remaining <= 0) throw new Error('pair profile deadline expired');
+      await runCase(client, server, root, transport, workload, {
+        pair, readyTimeout: Math.min(readyTimeout, remaining), processTimeout: Math.min(processTimeout, remaining),
+        relay, launch, signal, log, diagnostic
+      });
+      ++completed;
+    }
+  }
+  return completed;
+}

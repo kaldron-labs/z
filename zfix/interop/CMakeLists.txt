@@ -1,8 +1,13 @@
 find_package(quickfix CONFIG REQUIRED)
 find_package(OpenSSL 3.5 REQUIRED COMPONENTS SSL Crypto)
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
 find_program(Z_FIX_INTEROP_SHELL NAMES sh REQUIRED)
 find_program(Z_FIX_INTEROP_OPENSSL NAMES openssl REQUIRED)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  find_program(Z_FIX_INTEROP_FLOCK NAMES flock REQUIRED)
+  get_filename_component(flock_directory "${Z_FIX_INTEROP_FLOCK}" DIRECTORY)
+endif()
+get_filename_component(node_directory "${Z_NODE_EXECUTABLE}" DIRECTORY)
+get_filename_component(openssl_directory "${Z_FIX_INTEROP_OPENSSL}" DIRECTORY)
 
 find_file(Z_QUICKFIX_DICTIONARY NAMES FIX44.xml
   PATHS "${quickfix_DIR}/../../quickfix" NO_DEFAULT_PATH)
@@ -45,20 +50,26 @@ foreach(fixture IN ITEMS codec dependency process fault security duplicate lifec
   set_property(TARGET "${test}" PROPERTY Z_TAP_FILES "${peer_runner}" run-peer-test.sh)
   set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT
     "Z_FIX_FIXTURE=${fixture}" "Z_FIX_SCRIPTS=${CMAKE_CURRENT_SOURCE_DIR}"
-    "Z_FIX_PYTHON=${Python3_EXECUTABLE}" "ZPROVE_JS=${ZPROVE_JS}"
+    "Z_FIX_NODE=${Z_NODE_EXECUTABLE}" "ZPROVE_JS=${ZPROVE_JS}"
+    "ZFIX_TEST_OPENSSL=${Z_FIX_INTEROP_OPENSSL}"
     "Z_FIX_DICTIONARY=${Z_QUICKFIX_DICTIONARY}"
     "Z_FIX_NATIVE_CLIENT=$<TARGET_FILE:zfix>" "Z_FIX_NATIVE_SERVER=$<TARGET_FILE:zfixd>"
     "Z_FIX_PEER_CLIENT=$<TARGET_FILE:zfix-quickfix-client>"
     "Z_FIX_PEER_SERVER=$<TARGET_FILE:zfix-quickfix-server>"
     "Z_FIX_NATIVE_CODEC=$<TARGET_FILE:zfix-interop-nativecodec>" "Z_FIX_PEER_CODEC=$<TARGET_FILE:codec_test>"
-    "Z_FIX_PEER_PROBE=$<TARGET_FILE:quickfixprobe>" "PYTHONDONTWRITEBYTECODE=1")
+    "Z_FIX_PEER_PROBE=$<TARGET_FILE:quickfixprobe>")
   if(fixture STREQUAL "codec")
     add_dependencies("${test}" zfix-interop-nativecodec codec_test)
   elseif(fixture STREQUAL "dependency")
     add_dependencies("${test}" quickfixprobe)
+    if(flock_directory)
+      set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${flock_directory}")
+    endif()
   else()
     add_dependencies("${test}" zfix zfixd zfix-quickfix-client zfix-quickfix-server)
   endif()
+  set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT_MODIFICATION
+    "PATH=path_list_prepend:${node_directory}" "PATH=path_list_prepend:${openssl_directory}")
   set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
 endforeach()
 set_tests_properties(quickfixloadtest PROPERTIES RUN_SERIAL TRUE)

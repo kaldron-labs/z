@@ -10,8 +10,8 @@ Build and run QUIC interoperability images, collect and report results, convert 
 - `qir-run-local --runner RUNNER --image IMAGE` exercises each selected peer with the local implementation in both client and server roles. [qir-run-local:usage] [qir-run-local:csv_words]
 - `qir-collect-results` copies runner artifacts into `--out/--name`; `qir-report` writes a Markdown result matrix and failure-artifact listing. [qir-collect-results:usage] [qir-report:case_result]
 - `qir-upload-image --source SOURCE --target TARGET` tags and publishes an image. [qir-upload-image:run]
-- `toml-to-json INPUT` parses TOML using `tomllib` or `tomli` and writes JSON to stdout. [toml-to-json:json.dump]
-- `gtags_hook.py` lists regular, non-symlink source/schema files. [gtags_hook.py:main]
+- `toml-to-json INPUT` uses the locked Node.js TOML 1.1 parser and writes JSON to stdout. [toml-to-json:parseToml]
+- `gtags-hook` lists regular, non-symlink source/schema files. [gtags-hook:listSources]
 
 ## Invariants
 
@@ -28,4 +28,4 @@ Build and run QUIC interoperability images, collect and report results, convert 
 
 ## Verification
 
-From the repository root, syntax-check shell scripts with `for script in qir-build-image qir-run-local qir-collect-results qir-report qir-upload-image; do sh -n "scripts/$script" || exit; done` and the tag hook with `python3 -m py_compile scripts/gtags_hook.py`. For configured interop build verification, build the CMake target `zhttp-interop-tests`. Image upload and runner execution have the side effects described above.
+From the repository root, syntax-check shell scripts with `for script in qir-build-image qir-run-local qir-collect-results qir-report qir-upload-image; do sh -n "scripts/$script" || exit; done` and the tag hook with `node --check scripts/gtags-hook`. For configured interop build verification, build the CMake target `zhttp-interop-tests`. Image upload and runner execution have the side effects described above.

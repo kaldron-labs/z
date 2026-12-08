@@ -40,4 +40,4 @@ Resolve the numbered open questions with the user; retain their numbers and reco
 - do not retain legacy compatibility
 
 Run `scripts/zverify PATH_TO_DOCUMENT` on the plan or requirements
-document before handing it back. On native Windows use `scripts/zverify.cmd`.
+document before handing it back. On native Windows use `scripts/zverify.ps1`.

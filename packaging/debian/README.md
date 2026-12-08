@@ -55,3 +55,15 @@ in the Z build environment, then add
 `-DZ_DEBIAN_PCRE_DEV_PACKAGE=libzof-pcre-dev` when configuring Z. The PCRE
 runtime package provides Debian shared-library dependency metadata so CPack can
 record it in the Z runtime packages that use it.
+
+## Verify interactive onboarding
+
+Build the `installer-bootstrap` target from the [packaging image Dockerfile](../images/Dockerfile).
+Provide a fixture directory containing the checkout’s `zinstall.sh` and a bare
+`repository.git` for the installer to clone. The check runs on Linux with Docker,
+Node.js, and the util-linux `script` command.
+
+```sh
+docker build --target installer-bootstrap -t zof-installer-bootstrap -f packaging/images/Dockerfile packaging/images
+packaging/debian/verify-installer zof-installer-bootstrap /path/to/fixture
+```

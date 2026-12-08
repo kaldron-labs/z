@@ -9,3 +9,8 @@ z_add_library(Zutcp
     ZutcpCliCxn.hh ZutcpSrvCxn.hh ZutcpPath.hh ZutcpSock.hh ZutcpConnectionUtil.hh
     ZutcpSched.hh ZutcpRecovery.hh ZutcpDiag.hh ZutcpUDP.hh)
 target_link_libraries(Zutcp PRIVATE OpenSSL::Crypto)
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_executable(zutcprecoveryio EXCLUDE_FROM_ALL ../bench/zutcprecoveryio.cc)
+  z_target_build_options(zutcprecoveryio)
+endif()

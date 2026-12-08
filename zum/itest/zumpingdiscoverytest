@@ -1,0 +1,115 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import { Residue, closeServer, freePort, listenLoopback, tapDiagnostic } from './fixture-io';
+
+const runFile = promisify(execFile);
+const executable = fileURLToPath(new URL(process.platform === 'win32' ? '../example/zumping.exe' : '../example/zumping', import.meta.url));
+const residue = new Residue('zumping-discovery');
+let body;
+const server = createServer((request, response) => {
+  if (request.method !== 'GET' || request.url !== '/.well-known/oauth-authorization-server/oauth2/42') {
+    response.writeHead(404).end();
+    return;
+  }
+  response.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': body.length });
+  response.end(body);
+});
+
+let passed = false;
+let tests = 0;
+try {
+  const origin = 'http://127.0.0.1:' + await listenLoopback(server);
+  const issuer = origin + '/oauth2/42';
+
+  async function run(value) {
+    body = Buffer.isBuffer(value) ? value : Buffer.from(JSON.stringify(value));
+    const directory = residue.dir('case-' + tests);
+    const config = join(directory, 'zumping.cf');
+    writeFileSync(config, `issuerURL: ${JSON.stringify(issuer)},
+serviceURL: ${JSON.stringify(origin)},
+clientID: "zumping-test",
+scope: "ping",
+callbackPort: ${await freePort()},
+loginTimeout: 1,
+loopbackTest: true
+`);
+    const env = { ...process.env, ZUMPING_HOME: join(directory, 'vault'), DBUS_SESSION_BUS_ADDRESS: 'unsupported:address' };
+    try {
+      return { ...await runFile(executable, ['--config', config, '--no-browser'], { env, timeout: 8000 }), code: 0 };
+    } catch (error) {
+      if (typeof error.code === 'number') return error;
+      throw error;
+    }
+  }
+
+  function metadata(changes = {}) {
+    return {
+      issuer,
+      authorization_endpoint: origin + '/custom/authorize?tenant=42',
+      token_endpoint: origin + '/custom/token',
+      jwks_uri: origin + '/custom/keys',
+      revocation_endpoint: origin + '/custom/revoke',
+      response_types_supported: ['code'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
+      code_challenge_methods_supported: ['S256'],
+      ...changes
+    };
+  }
+
+  async function check(name, test) {
+    ++tests;
+    try {
+      await test();
+      console.log(`ok ${tests} - ${name}`);
+    } catch (error) {
+      console.log(`not ok ${tests} - ${name}`);
+      throw error;
+    }
+  }
+
+  await check('advertised non-default endpoint', async () => {
+    const result = await run(metadata());
+    assert.equal(result.code, 1, result.stdout + result.stderr);
+    const urls = result.stdout.split(/\r?\n/).filter(line => line.startsWith('http://'));
+    assert.equal(urls.length, 1, result.stdout + result.stderr);
+    const url = new URL(urls[0]);
+    assert.equal(url.pathname, '/custom/authorize');
+    assert.deepEqual(url.searchParams.getAll('tenant'), ['42']);
+    assert.deepEqual(url.searchParams.getAll('client_id'), ['zumping-test']);
+  });
+
+  const json = JSON.stringify(metadata());
+  for (const [name, value] of [
+    ['exact issuer', metadata({ issuer: origin + '/oauth2/43' })],
+    ['absolute endpoint', metadata({ authorization_endpoint: '/authorize' })],
+    ['secure endpoint', metadata({ token_endpoint: 'http://example.com/token' })],
+    ['fragment-free endpoint', metadata({ jwks_uri: origin + '/keys#fragment' })],
+    ['unique metadata fields', Buffer.from(json.slice(0, -1) + `,"issuer":"${issuer}"}`)],
+    ['bounded metadata', Buffer.from(json + ' '.repeat(70 << 10))],
+    ['refresh grant advertised', metadata({ grant_types_supported: ['authorization_code'] })],
+    ['PKCE S256 advertised', metadata({ code_challenge_methods_supported: ['plain'] })]
+  ]) {
+    await check(name, async () => {
+      const result = await run(value);
+      assert.notEqual(result.code, 0);
+      assert.match(result.stderr, /OAuth discovery failed/);
+    });
+  }
+  passed = true;
+} catch (error) {
+  tapDiagnostic(error);
+  process.exitCode = 1;
+} finally {
+  if (server.listening) await closeServer(server);
+  console.log(`1..${tests}`);
+  residue.finish(passed);
+}

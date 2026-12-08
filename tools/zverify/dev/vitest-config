@@ -1,0 +1,16 @@
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  root: fileURLToPath(new URL('../../..', import.meta.url)),
+  test: {
+    globals: true,
+    environment: 'node',
+    include: ['tools/zverify/test/*-test', 'packaging/tests/windows-build-selection',
+      'zi/itest/residue/node-residue-test', 'zum/itest/zumidp-test',
+      'zutcp/bench/wire-analysis-test', 'zutcp/bench/recovery-evidence-test',
+      'zfix/bench/load-report-test', 'zhttp/itest/qir-probes-test'],
+    testTimeout: 30_000,
+    hookTimeout: 30_000
+  }
+});

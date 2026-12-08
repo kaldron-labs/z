@@ -1,0 +1,53 @@
+#!/usr/bin/env node
+// (c) Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { check, fixtureBytes } from './kernel-evidence';
+import { monitor } from './kernel-monitor';
+
+const USAGE = 'usage: zutcptcp DIRECTORY {native-client|kernel-client} {4|6} [PROFILE]\n' +
+  '       zutcptcp observe DIRECTORY DEVICE MODE [NATIVE-OBSERVER]\n' +
+  '       zutcptcp prepare DIRECTORY PROFILE\n' +
+  '       zutcptcp stamp FILE';
+
+async function observe(directory, device, mode, helper) {
+  const cancellation = new AbortController();
+  const cancel = () => cancellation.abort();
+  process.once('SIGTERM', cancel);
+  process.once('SIGINT', cancel);
+  try {
+    await monitor(directory, device, mode, helper ?? fileURLToPath(new URL('./zutcpkernelio', import.meta.url)),
+      cancellation.signal);
+  } finally {
+    process.off('SIGTERM', cancel);
+    process.off('SIGINT', cancel);
+  }
+}
+
+const [command, ...args] = process.argv.slice(2);
+try {
+  if (command === '--help') console.log(USAGE);
+  else if (command === 'observe') {
+    assert.ok(args.length === 3 || args.length === 4, USAGE);
+    await observe(...args);
+  } else if (command === 'prepare') {
+    assert.equal(args.length, 2, USAGE);
+    const [directory, profile] = args;
+    const { request, expected } = fixtureBytes(profile);
+    writeFileSync(join(directory, 'request'), request);
+    writeFileSync(join(directory, 'expected'), expected);
+  } else if (command === 'stamp') {
+    assert.equal(args.length, 1, USAGE);
+    writeFileSync(args[0], `${(performance.timeOrigin + performance.now()) / 1000}\n`);
+  } else {
+    assert.ok(command && (args.length === 2 || args.length === 3), USAGE);
+    check(command, args[0], Number(args[1]), args[2]);
+  }
+} catch (error) {
+  console.error(error.stack ?? error);
+  process.exitCode = 1;
+}

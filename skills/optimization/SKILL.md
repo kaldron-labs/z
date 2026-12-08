@@ -24,4 +24,4 @@ Task Steps:
 Run `scripts/zverify --json --change BASE` before and after the repair,
 passing target files or directories to narrow the check as needed. Review the
 source evidence before changing behavior, and use `--apply` for authorized
-repairs. On native Windows use `scripts/zverify.cmd`.
+repairs. On native Windows use `scripts/zverify.ps1`.

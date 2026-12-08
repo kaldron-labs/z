@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { capture, flowTuple, reverseTuple, tcp } from '../interop/pcap-tcp';
+import { analyze, PORT, settings } from './wire-analysis';
+
+const CAPTURE = { capture, tcp };
+
+export function save(path, value) {
+  const temporary = path + '.tmp';
+  writeFileSync(temporary, JSON.stringify(value, null, 2) + '\n');
+  renameSync(temporary, path);
+}
+
+export function sameFlow(packet, first, reverse = false) {
+  const from = flowTuple(first);
+  const target = reverse ? reverseTuple(from) : from;
+  return flowTuple(packet).every((value, index) => value === target[index]);
+}
+
+export function digest(data) {
+  return createHash('sha256').update(data).digest('hex');
+}
+
+function captured(directory, helper, name, allowReset, side) {
+  const packets = [];
+  for (const [time, frame] of helper.capture(join(directory, name))) {
+    const packet = helper.tcp(frame, { allowReset });
+    if (packet) packets.push({ ...packet, time, frame: frame.toString('hex'), ...(side && { side }) });
+  }
+  return packets;
+}
+
+export function readPackets(directory, helper) {
+  return ['client', 'server'].flatMap(side => captured(directory, helper, 'to-' + side + '.pcap', true, side))
+    .sort((a, b) => a.time - b.time);
+}
+
+function sourcePackets(directory, helper, reverse = false) {
+  const name = reverse ? 'fault-control-source.pcap' : 'fault-source.pcap';
+  return captured(directory, helper, name, reverse).sort((a, b) => a.time - b.time);
+}
+
+function hostCount(path) {
+  const match = /^\s*TcpOutRsts\s+(\d+)(?:\s|$)/m.exec(readFileSync(path, 'utf8'));
+  assert.ok(match, 'missing isolated kernel TcpOutRsts counter');
+  return BigInt(match[1]);
+}
+
+function ipSize(packet) {
+  return Buffer.from(packet.frame, 'hex').readUInt16BE(packet.family === 4 ? 16 : 18);
+}
+
+function firstSyn(packets) {
+  const first = packets.find(packet => packet.dport === PORT && (packet.flags & 0x17) === 2);
+  assert.ok(first, 'missing initiating SYN');
+  return first;
+}
+
+export function closedResets(directory, packets, settings, wire, helper) {
+  const resets = packets.filter(packet => packet.flags & 4);
+  const source = sourcePackets(directory, helper);
+  const reverseSource = sourcePackets(directory, helper, true);
+  const emitted = reverseSource.filter(packet => packet.flags & 4);
+  const before = Number(readFileSync(join(directory, 'counter-snapshot.before'), 'utf8'));
+  const after = Number(readFileSync(join(directory, 'counter-snapshot.after'), 'utf8'));
+  const allSource = [...source, ...reverseSource];
+  assert.ok(allSource.length && allSource.every(packet => before < packet.time && after > packet.time) &&
+    packets.every(packet => after > packet.time), 'kernel counters do not bracket actual source/destination evidence');
+  for (const [side, count] of [['client', 0], ['server', emitted.length]]) {
+    const delta = hostCount(join(directory, side, 'netstat.after')) - hostCount(join(directory, side, 'netstat.before'));
+    assert.equal(delta, BigInt(count), 'kernel/source reset count mismatch');
+  }
+  assert.equal(emitted.length, resets.length, 'kernel reset source/destination mismatch');
+  if (!resets.length) return [];
+
+  assert.equal(settings.recovery, 'reorder', 'reset outside reorder profile');
+  assert.equal(wire.flows.length, 1, 'fault scope requires one flow');
+  const [flow] = wire.flows;
+  const closed = flow.last_fin_ack_time;
+  assert.ok(!allSource.some(packet => packet.payload.length && packet.time > closed),
+    'new source DATA after both FIN acknowledgments');
+  const first = firstSyn(packets);
+  const base = flow.bases[0];
+  const used = new Set(), delayed = [];
+  for (const packet of packets) {
+    if (!sameFlow(packet, first) || !packet.payload.length || packet.seq !== base) continue;
+    const index = source.findIndex((candidate, i) => !used.has(i) &&
+      candidate.frame === packet.frame && candidate.time < packet.time);
+    assert.ok(index >= 0, 'destination first-range copy lacks actual source copy');
+    used.add(index);
+    if (source[index].time < closed && closed < packet.time && ipSize(packet) >= 128 && (packet.flags & 0x17) === 0x10) {
+      delayed.push(packet);
+    }
+  }
+  const usedReset = new Set();
+  return resets.map(reset => {
+    assert.ok(sameFlow(reset, first, true), 'wrong closed reset tuple/direction');
+    assert.ok(reset.time > closed && reset.flags === 4 && !reset.ack && !reset.window &&
+      !Object.keys(reset.options).length && !reset.payload.length, 'not the exact post-close bare RST');
+    assert.equal(reset.frame.length / 2, reset.family === 4 ? 54 : 74, 'not the unpadded kernel reset geometry');
+    const copy = emitted.findIndex((packet, index) => !usedReset.has(index) && packet.frame === reset.frame &&
+      closed < packet.time && packet.time <= reset.time);
+    assert.ok(copy >= 0, 'reset has no identical kernel-counted source emission');
+    usedReset.add(copy);
+    const match = delayed.findIndex(packet => packet.time < emitted[copy].time && packet.ack === reset.seq);
+    assert.ok(match >= 0, 'reset lacks a unique queued old DATA trigger');
+    const [trigger] = delayed.splice(match, 1);
+    assert.ok(!source.some(packet => packet.time > reset.time), 'source output/reflection after closed reset');
+    return { sender: 'receiving kernel TCP after close', closed, trigger: trigger.time, time: reset.time,
+      trigger_sha256: digest(Buffer.from(trigger.frame, 'hex')) };
+  });
+}
+
+function read(directory, name) {
+  return readFileSync(join(directory, name), 'utf8');
+}
+
+function selectedRecovery(directory, mode, original, direct, delivered, drops, stats) {
+  if (mode === 'loss') {
+    const release = Number(read(directory, 'fault-filter-release-time'));
+    const count = Math.max(...drops);
+    assert.ok(count > 0, 'no actual DATA loss');
+    const retries = direct.slice(1).filter(packet => packet.seq === original.seq);
+    assert.ok(retries.length, 'missing real first-range retry');
+    const repaired = delivered.filter(packet => packet.seq === original.seq);
+    assert.ok(repaired.length && repaired.every(packet => packet.time >= release), 'initial DATA escaped the loss gate');
+    assert.ok(retries.some(retry => repaired.some(packet => retry.time < packet.time && retry.frame === packet.frame)),
+      'retry did not reach receiver');
+    return { original_source: original.time, recovered: repaired[0].time, actual_data_drops: count };
+  }
+  assert.ok(drops.length && drops.every(count => count === 0), 'reorder lost DATA');
+  const delayed = delivered.find(packet => packet.frame === original.frame);
+  assert.ok(delayed, 'missing delayed first original');
+  const higher = delivered.find(packet => {
+    const delta = (packet.seq - original.seq) >>> 0;
+    return delta > 0 && delta < 0x80000000 && packet.time < delayed.time;
+  });
+  assert.ok(higher && original.time < higher.time, 'no actual first-original order inversion');
+  assert.match(stats, /delay 20(?:\.0)?ms/, 'wrong reorder fault');
+  return { original_source: original.time, higher: higher.time, delayed_original: delayed.time, actual_data_drops: 0 };
+}
+
+export function checkFault(directory, helper = CAPTURE, analyzer = analyze) {
+  const configured = settings(directory);
+  assert.ok(['loss', 'reorder'].includes(configured.recovery) && configured.topology === 'bridge',
+    'wrong recovery topology/profile');
+  assert.ok(configured.connections === '1' && configured.warmup === '0', 'fault profile must be a measured single-flow workload');
+  const report = analyzer(directory, helper, (d, p, s, w) => closedResets(d, p, s, w, helper));
+  assert.equal(report.status, 'pass', 'missing complete FIX wire proof');
+
+  for (const log of ['fault-source.log', 'fault-control-source.log']) {
+    assert.deepEqual([...read(directory, log).matchAll(/(\d+) packets dropped by kernel/g)].map(match => match[1]),
+      ['0'], 'source capture incomplete');
+  }
+  const packets = readPackets(directory, helper);
+  const source = sourcePackets(directory, helper);
+  const first = firstSyn(packets);
+  const direct = source.filter(packet => sameFlow(packet, first) && packet.payload.length);
+  assert.ok(direct.length, 'no actual source original');
+  const [original] = direct;
+  assert.ok(ipSize(original) >= 128 && (original.flags & 0x17) === 0x10, 'source first original is outside the DATA classifier');
+  assert.equal(original.seq, (first.seq + 1) >>> 0, 'not the first original');
+  const delivered = packets.filter(packet => packet.side === 'server' && packet.payload.length);
+  const control = JSON.parse(read(directory, 'fault-control.json'));
+  const observed = JSON.parse(read(directory, 'fault-observer.json'));
+  assert.ok(!observed.overflow && observed.receive_actual >= (4 << 20), 'observer evidence incomplete');
+  const originalSynack = readFileSync(join(directory, 'held-synack.packet'));
+  assert.equal(digest(originalSynack), control.held_synack_sha256, 'control source identity changed');
+  const held = originalSynack.toString('hex');
+  assert.ok(packets.some(packet => packet.frame === held && packet.time >= control.forwarded_synack_time),
+    'actual held SYNACK was not forwarded');
+  const opened = Number(read(directory, 'fault-control-open-time'));
+  assert.ok(sourcePackets(directory, helper, true).some(packet => packet.frame === held && packet.time < opened),
+    'held SYNACK lacks actual source-capture provenance');
+  assert.ok(!packets.some(packet => packet.side === 'client' && (packet.flags & 2) && packet.time < opened),
+    'handshake escaped its setup gate');
+  assert.match(read(directory, 'fault-control-qdisc'), /dropped \d*[1-9]\d*/, 'no held SYNACK');
+  const stats = read(directory, 'fault-data-qdisc');
+  const drops = [...stats.matchAll(/dropped (\d+)/g)].map(match => Number(match[1]));
+  const backlog = [...stats.matchAll(/backlog \S+ (\d+)p/g)];
+  assert.ok(backlog.length && backlog.every(match => Number(match[1]) === 0), 'fault queue was flushed before draining');
+  report.recovery = { ...selectedRecovery(directory, configured.recovery, original, direct, delivered, drops, stats),
+    profile: configured.recovery, unchanged_synack_gate: true, observer: observed };
+  save(join(directory, 'recovery-evidence.json'), report);
+  console.log('# FIX recovery/control evidence PASS: ' + configured.recovery);
+  return report;
+}

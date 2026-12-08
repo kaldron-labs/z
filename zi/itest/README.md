@@ -1,6 +1,6 @@
 # Test residue helpers
 
-C++ tests use `ZiTestResidue` from `zi/test`. Python, shell, and Go tests use
+C++ tests use `ZiTestResidue` from `zi/test`. Node.js, Python, shell, and Go tests use
 the helpers in this directory. Set `Z_LOGDIR` to choose the artifact root.
 CTest and Make use the build tree's `logs` directory by default. When run
 directly with `Z_LOGDIR` unset, the helpers use the current directory.
@@ -8,6 +8,17 @@ Each test creates an owned directory,
 removes it on success, and prints and retains it on failure. At most eight
 completed failed directories per test name are retained. Shared-memory names
 registered with a helper are unlinked on either outcome.
+
+Node.js drivers import `Residue` from [residue/node-residue](residue/node-residue).
+Use `residue.path(name)` or `residue.dir(name)` for owned artifacts, and call
+`finish(passed)` after all child processes have stopped. Use `tmpDir(tag)` or
+`tmpFile(tag)` only for paths that must be in the system temporary directory.
+Call `shm(name)` before starting an owner that creates a named ring.
+
+The standalone [residue check](zi-node-residue-check) emits TAP for CTest.
+The same cases run with Vitest. On Linux they use `flock`; on Windows
+install the locked native binding with
+`pnpm --dir zi/itest/residue install --frozen-lockfile --ignore-scripts`.
 
 Python drivers add `zi/itest` to `PYTHONPATH`, then use
 `with Residue("test-name") as residue:` from `zi_test_residue`. Create files
@@ -31,7 +42,7 @@ modules use a local `replace` directive to point at this directory.
 
 Select `zi` integration to build and run the residue, heap, and hash tests.
 On Linux the suite also runs the shared-memory ring matrix and the shell and
-Python residue checks. Go 1.22 or later enables the Go residue checks on Linux.
+Node.js residue checks. Go 1.22 or later enables the Go residue checks on Linux.
 
 ```sh
 cmake --preset gcc-release -DZ_INTEGRATION_MODULES=zi

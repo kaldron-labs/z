@@ -1,0 +1,84 @@
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { createHash, createPublicKey, generateKeyPairSync, randomBytes, sign, verify } from 'node:crypto';
+
+export const sha256 = value => createHash('sha256').update(value).digest();
+export const b64 = value => Buffer.from(value).toString('base64url');
+export const unb64 = value => Buffer.from(value, 'base64url');
+
+function cborHeader(major, value) {
+  assert.ok(Number.isInteger(value) && value >= 0 && value <= 65535, 'unsupported fixture CBOR size');
+  if (value < 24) return Buffer.from([major * 32 + value]);
+  if (value < 256) return Buffer.from([major * 32 + 24, value]);
+  return Buffer.from([major * 32 + 25, value >> 8, value & 255]);
+}
+
+function cbor(input) {
+  if (Number.isInteger(input)) return input >= 0 ? cborHeader(0, input) : cborHeader(1, -input - 1);
+  if (Buffer.isBuffer(input) || typeof input === 'string') {
+    const bytes = Buffer.from(input);
+    return Buffer.concat([cborHeader(typeof input === 'string' ? 3 : 2, bytes.length), bytes]);
+  }
+  const pairs = input instanceof Map ? [...input] : Object.entries(input);
+  return Buffer.concat([cborHeader(5, pairs.length), ...pairs.flatMap(([key, value]) => [cbor(key), cbor(value)])]);
+}
+
+export class Authenticator {
+  constructor(origin) {
+    this.origin = origin;
+    const { publicKey, privateKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    this.publicKey = publicKey.export({ format: 'jwk' });
+    this.privateKey = privateKey;
+    this.credential = randomBytes(32);
+    this.handle = null;
+    this.counter = 0;
+  }
+
+  clientData(type, challenge) {
+    return Buffer.from(JSON.stringify({ type, challenge, origin: this.origin, crossOrigin: false }));
+  }
+
+  wire(response) {
+    const id = b64(this.credential);
+    return { id, rawId: id, type: 'public-key', response };
+  }
+
+  register(options) {
+    this.handle = options.user.id;
+    const { x, y } = this.publicKey;
+    const cose = cbor(new Map([[1, 2], [3, -7], [-1, 1], [-2, unb64(x)], [-3, unb64(y)]]));
+    const data = Buffer.concat([sha256(options.rp.id), Buffer.from([0x45]), Buffer.alloc(20),
+      Buffer.from([0, this.credential.length]), this.credential, cose]);
+    return this.wire({
+      clientDataJSON: b64(this.clientData('webauthn.create', options.challenge)),
+      attestationObject: b64(cbor({ fmt: 'none', authData: data, attStmt: {} }))
+    });
+  }
+
+  assertion(options) {
+    const client = this.clientData('webauthn.get', options.challenge);
+    const counter = Buffer.alloc(4);
+    counter.writeUInt32BE(++this.counter);
+    const data = Buffer.concat([sha256(options.rpId), Buffer.from([0x05]), counter]);
+    return this.wire({ clientDataJSON: b64(client), authenticatorData: b64(data),
+      signature: b64(sign('sha256', Buffer.concat([data, sha256(client)]), this.privateKey)), userHandle: this.handle });
+  }
+}
+
+export function verifyToken(token, keys) {
+  const values = token.split('.');
+  assert.equal(values.length, 3, 'expected a signed token');
+  const [encodedHeader, encodedClaims, encodedSignature] = values;
+  const header = JSON.parse(unb64(encodedHeader));
+  const signature = unb64(encodedSignature);
+  const matching = keys.filter(key => key.kid === header.kid);
+  assert.ok(header.alg === 'ES256' && signature.length === 64 && matching.length === 1,
+    'unexpected token signing key or algorithm');
+  const key = matching[0];
+  assert.ok(key.kty === 'EC' && key.crv === 'P-256', 'unexpected token signing curve');
+  assert.ok(verify('sha256', Buffer.from(encodedHeader + '.' + encodedClaims),
+    { key: createPublicKey({ key, format: 'jwk' }), dsaEncoding: 'ieee-p1363' }, signature), 'token signature rejected');
+  return JSON.parse(unb64(encodedClaims));
+}

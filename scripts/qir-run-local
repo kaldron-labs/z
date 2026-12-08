@@ -4,7 +4,7 @@ set -eu
 usage()
 {
   cat >&2 <<'EOF'
-Usage: scripts/qir-run-local --runner PATH --image IMAGE [OPTION]...
+Usage: scripts/qir-run-local --image IMAGE [OPTION]...
 
 Run a zquic image against reference QUIC interop stacks.
 
@@ -12,6 +12,9 @@ The script temporarily registers STACK in the upstream runner's
 implementations_quic.json and restores the file on exit.
 
 Options:
+  --runner PATH         use an existing checkout instead of acquiring the pinned runner
+  --runner-cache DIR    override the pinned runner cache directory
+  --offline             reuse the cached runner checkout
   --stack NAME          local stack name, default zquic
   --url URL             source URL for runner registration
   --peers LIST          comma-separated peers, default ngtcp2,quiche,quic-go,msquic
@@ -139,8 +142,6 @@ cleanup_runner_containers()
       docker compose --env-file empty.env down -v --remove-orphans
     ) >/dev/null 2>&1 || true
   fi
-  echo "+ docker rm -f server client sim" >&2
-  docker rm -f server client sim >/dev/null 2>&1 || true
 }
 
 restore_registration()
@@ -152,13 +153,27 @@ restore_registration()
   fi
 }
 
-signal_cleanup()
+finish()
 {
   restore_registration
+  if [ -n "${pending_results:-}" ]; then
+    rm -f "$pending_results"
+  fi
+  if [ -n "${runner_temp:-}" ]; then
+    rm -rf "$runner_temp"
+  fi
+}
+
+signal_cleanup()
+{
+  cleanup_runner_containers
   exit 130
 }
 
 runner=
+runner_temp=
+runner_cache=
+offline=0
 image=
 stack=zquic
 url=
@@ -178,6 +193,15 @@ while [ $# -gt 0 ]; do
       [ $# -ge 2 ] || die "--runner requires an argument"
       runner=$2
       shift 2
+      ;;
+    --runner-cache)
+      [ $# -ge 2 ] || die "--runner-cache requires an argument"
+      runner_cache=$2
+      shift 2
+      ;;
+    --offline)
+      offline=1
+      shift
       ;;
     --image)
       [ $# -ge 2 ] || die "--image requires an argument"
@@ -237,12 +261,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ -n "$runner" ] || die "--runner is required"
 [ -n "$image" ] || die "--image is required"
-[ -d "$runner" ] || die "runner directory does not exist: $runner"
-[ -f "$runner/run.py" ] || die "runner does not contain run.py: $runner"
-impl_file=$runner/implementations_quic.json
-[ -f "$impl_file" ] || die "runner does not contain implementations_quic.json"
 [ -n "$url" ] || url=$(source_url)
 validate_csv peers "$peers"
 validate_csv tests "$tests"
@@ -256,11 +275,47 @@ fi
 mkdir -p "$out"
 out_abs=$(CDPATH= cd -- "$out" && pwd)
 
+published_revision=$("$root/scripts/qir-acquire" --revision)
+runner_revision=
+has_runner=1
+pinned_contract=0
+trap finish EXIT
+trap signal_cleanup HUP INT TERM
+if [ -z "$runner" ]; then
+  runner_revision=$published_revision
+  if [ "$dry_run" -eq 1 ]; then
+    runner=pinned-quic-interop-runner
+    has_runner=0
+    pinned_contract=1
+  else
+    runner_temp=$(mktemp -d "${TMPDIR:-/tmp}/z-qir-runner.XXXXXXXX")
+    runner=$runner_temp/runner
+    set -- --destination "$runner"
+    [ -z "$runner_cache" ] || set -- "$@" --cache "$runner_cache"
+    [ "$offline" -eq 0 ] || set -- "$@" --offline
+    runner_revision=$("$root/scripts/qir-acquire" "$@")
+  fi
+fi
+if [ "$has_runner" -eq 1 ]; then
+  [ -d "$runner" ] || die "runner directory does not exist: $runner"
+  runner=$(CDPATH= cd -- "$runner" && pwd)
+  [ -f "$runner/run.py" ] || die "runner does not contain run.py: $runner"
+  impl_file=$runner/implementations_quic.json
+  [ -f "$impl_file" ] || die "runner does not contain implementations_quic.json"
+  if [ -z "$runner_revision" ] && [ -e "$runner/.git" ]; then
+    runner_revision=$(git -C "$runner" rev-parse HEAD)
+  fi
+  if [ "$runner_revision" = "$published_revision" ] &&
+      git -C "$runner" diff --quiet HEAD -- run.py interop.py testcase.py testcases_quic.py trace.py; then
+    pinned_contract=1
+  fi
+fi
+
 compose_name=$(printf '%s' "$stack" |
   tr 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' 'abcdefghijklmnopqrstuvwxyz' |
   tr -c 'abcdefghijklmnopqrstuvwxyz0123456789_-' '_')
 [ -n "$compose_name" ] || compose_name=zquic
-COMPOSE_PROJECT_NAME=qir_${compose_name}_interop
+COMPOSE_PROJECT_NAME=qir_${compose_name}_interop_$$
 export COMPOSE_PROJECT_NAME
 
 # QIR multiplexing transfers 1999 files. Reference clients may retain every
@@ -280,67 +335,13 @@ YAML
   export COMPOSE_FILE
 fi
 
-py_compat=$out_abs/python_compat
-mkdir -p "$py_compat"
-cat >"$py_compat/sitecustomize.py" <<'PY'
-import asyncio
-
-try:
-    asyncio.get_event_loop_policy().get_event_loop()
-except RuntimeError:
-    asyncio.set_event_loop(asyncio.new_event_loop())
-
-_policy = asyncio.get_event_loop_policy()
-_get_event_loop = _policy.get_event_loop
-def _compat_get_event_loop():
-    try:
-        return _get_event_loop()
-    except RuntimeError:
-        loop = asyncio.new_event_loop()
-        _policy.set_event_loop(loop)
-        return loop
-_policy.get_event_loop = _compat_get_event_loop
-
-if not hasattr(asyncio, "SafeChildWatcher"):
-    class SafeChildWatcher:
-        def attach_loop(self, loop):
-            return None
-        pass
-    asyncio.SafeChildWatcher = SafeChildWatcher
-
-if not hasattr(asyncio, "set_child_watcher"):
-    def set_child_watcher(watcher):
-        return None
-    asyncio.set_child_watcher = set_child_watcher
-
-if not hasattr(asyncio, "get_child_watcher"):
-    _watcher = asyncio.SafeChildWatcher()
-    def get_child_watcher():
-        return _watcher
-    asyncio.get_child_watcher = get_child_watcher
-PY
-
-impl_backup=$out/implementations_quic.json.orig
-cp "$impl_file" "$impl_backup"
-trap restore_registration EXIT
-trap signal_cleanup HUP INT TERM
-
-"$python" - "$impl_file" "$stack" "$image" "$url" <<'PY'
-import json
-import sys
-
-path, stack, image, url = sys.argv[1:5]
-with open(path, "r", encoding="utf-8") as f:
-    data = json.load(f)
-data[stack] = {
-    "image": image,
-    "url": url,
-    "role": "both",
-}
-with open(path, "w", encoding="utf-8") as f:
-    json.dump(data, f, indent=2)
-    f.write("\n")
-PY
+if [ "$has_runner" -eq 1 ]; then
+  impl_backup=$out/implementations_quic.json.orig
+  cp "$impl_file" "$impl_backup"
+  "$root/scripts/qir-data" register "$impl_file" "$stack" "$image" "$url"
+else
+  impl_file=implementations_quic.json
+fi
 
 {
   host_kernel=$(uname -a)
@@ -363,7 +364,7 @@ PY
   printf 'cpu_model=%s\n' "$cpu"
   printf 'docker_version=%s\n' "$docker_ver"
   git -C "$root" rev-parse HEAD 2>/dev/null | sed 's/^/z_rev=/'
-  git -C "$runner" rev-parse HEAD 2>/dev/null | sed 's/^/runner_rev=/'
+  printf 'runner_rev=%s\n' "${runner_revision:-unknown}"
   docker image inspect "$image" --format 'image_id={{.Id}}' 2>/dev/null || true
   docker image inspect "$image" \
     --format 'image_repo_digests={{range .RepoDigests}}{{.}} {{end}}' \
@@ -388,20 +389,29 @@ for peer in $(csv_words "$peers"); do
 
     run_dir=$out/$dirn
     mkdir -p "$run_dir"
-    printf '%s --json %s\n' "$python $root/zhttp/interop/qir-run.py run.py -s $server -c $client -t $tests" \
-      "$out_abs/$dirn/results.json" \
-      >"$run_dir/command"
+    result_path=$out_abs/$dirn/results.json
+    if [ "$dry_run" -eq 0 ]; then
+      pending_results=$(mktemp "$out_abs/$dirn/.results.XXXXXXXX")
+      result_path=$pending_results
+    fi
+    {
+      printf '%s --json %s' "$python run.py -s $server -c $client -t $tests" "$result_path"
+      if [ "$pinned_contract" -eq 1 ]; then
+        printf ' --log-dir %s' "$out_abs/$dirn/logs"
+      fi
+      printf '\n'
+    } >"$run_dir/command"
     printf '%s\n' "$server" >"$run_dir/server"
     printf '%s\n' "$client" >"$run_dir/client"
     printf '%s\n' "$tests" >"$run_dir/tests"
     printf '%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$run_dir/started_at"
 
-    if [ "$keep_logs" -ne 1 ]; then
+    if [ "$dry_run" -eq 0 ] && [ "$keep_logs" -ne 1 ]; then
       rm -rf "$runner/logs" "$runner"/logs_* \
 	"$runner/results" "$runner"/results_*
     fi
 
-    echo "+ (cd $runner && $python $root/zhttp/interop/qir-run.py run.py -s $server -c $client -t $tests)" >&2
+    echo "+ (cd $runner && $python run.py -s $server -c $client -t $tests)" >&2
     if [ "$dry_run" -eq 1 ]; then
       printf 'dry-run\n' >"$run_dir/stdout"
       : >"$run_dir/stderr"
@@ -409,33 +419,42 @@ for peer in $(csv_words "$peers"); do
     else
       set +e
       (
-	cd "$runner"
-	PYTHONPATH="$py_compat${PYTHONPATH:+:$PYTHONPATH}" \
-	  "$python" "$root/zhttp/interop/qir-run.py" run.py \
-	    -s "$server" -c "$client" -t "$tests" \
-	    --json "$out_abs/$dirn/results.json"
+        cd "$runner"
+        set -- -s "$server" -c "$client" -t "$tests" --json "$result_path"
+        if [ "$pinned_contract" -eq 1 ]; then
+          set -- "$@" --log-dir "$out_abs/$dirn/logs"
+        fi
+        "$python" run.py "$@"
       ) >"$run_dir/stdout" 2>"$run_dir/stderr"
       rc=$?
       set -e
-      if [ "$rc" -eq 0 ] &&
-	  grep -qi 'not compliant' "$run_dir/stdout" "$run_dir/stderr"; then
-	rc=1
+      printf '%s\n' "$rc" >"$run_dir/runner.status"
+      fresh_results=0
+      if [ -s "$pending_results" ]; then
+        mv "$pending_results" "$run_dir/results.json"
+        fresh_results=1
+      else
+        rm -f "$pending_results"
       fi
-      if [ "$rc" -eq 0 ] && ! "$python" - "$run_dir/results.json" "$tests" <<'PYRESULT'
-import json
-import sys
-
-try:
-    with open(sys.argv[1], encoding="utf-8") as f:
-        rows = json.load(f)["results"]
-    for name in sys.argv[2].split(","):
-        results = [case["result"] for row in rows for case in row
-                   if case["name"] == name]
-        if len(results) != 1 or results[0] not in ("succeeded", "unsupported"):
-            sys.exit(1)
-except (OSError, ValueError, KeyError, TypeError):
-    sys.exit(1)
-PYRESULT
+      pending_results=
+      if grep -qi 'not compliant' "$run_dir/stdout" "$run_dir/stderr"; then
+        [ "$rc" -ne 0 ] || rc=1
+      elif [ "$fresh_results" -eq 1 ] && [ "$rc" -le 1 ] && [ "$pinned_contract" -eq 1 ]; then
+        case ",$tests," in
+          *,connectionmigration,*)
+            if outcome=$("$root/scripts/qir-probes" "$run_dir/results.json" \
+                "$run_dir/logs/${server}_${client}/connectionmigration" 2>>"$run_dir/stderr"); then
+              if [ "$outcome" = corrected ]; then
+                rc=0
+              fi
+            else
+              rc=1
+            fi
+            ;;
+        esac
+      fi
+      if [ "$rc" -eq 0 ] &&
+          { [ "$fresh_results" -ne 1 ] || ! "$root/scripts/qir-data" check-results "$run_dir/results.json" "$tests"; };
       then
         rc=1
       fi
@@ -443,13 +462,14 @@ PYRESULT
     printf '%s\n' "$rc" >"$run_dir/status"
     printf '%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$run_dir/finished_at"
 
-    "$root/scripts/qir-collect-results" \
-      --runner "$runner" \
-      --out "$out" \
-      --name "$dirn" \
-      --stdout "$run_dir/stdout" \
-      --stderr "$run_dir/stderr" \
-      --status "$rc"
+    if [ "$dry_run" -eq 1 ] || [ "$pinned_contract" -eq 1 ]; then
+      printf '%s\n' "${runner_revision:-unknown}" >"$run_dir/runner.rev"
+      printf '%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$run_dir/collected_at"
+    else
+      "$root/scripts/qir-collect-results" \
+        --runner "$runner" --out "$out" --name "$dirn" \
+        --stdout "$run_dir/stdout" --stderr "$run_dir/stderr" --status "$rc"
+    fi
     cleanup_runner_containers
 
     [ "$rc" -eq 0 ] || failed=1

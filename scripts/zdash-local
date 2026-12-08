@@ -1,362 +1,358 @@
-#!/usr/bin/env python3
-# (c) Copyright 2026 Huw Rogers
-# This code is licensed by the MIT license (see LICENSE for details)
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
 
-"""Run a disposable dashboard and telemetry stack from a Linux CMake build."""
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { constants, accessSync, closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync,
+  readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { homedir, constants as osConstants } from 'node:os';
+import { join, resolve } from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 
-import argparse
-import base64
-from contextlib import ExitStack
-import http.client
-import json
-import os
-from pathlib import Path
-import secrets
-import shutil
-import signal
-import socket
-import subprocess
-import sys
-import tempfile
-import time
-from urllib.parse import urlsplit
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const SHM = '/dev/shm';
+const PROGRAMS = ['zumd', 'ztchub', 'ztcagent', 'zdash'];
+const STARTUP_TIMEOUT = 30_000;
 
+class LaunchError extends Error {}
 
-ROOT = Path(__file__).resolve().parents[1]
-SHM = Path("/dev/shm")
-PROGRAMS = ("zumd", "ztchub", "ztcagent", "zdash")
-STARTUP_TIMEOUT = 30
+function buildDirectory(path) {
+  path ??= process.env.Z_BUILD_DIR;
+  if (path === undefined && existsSync('CMakeCache.txt')) path = process.cwd();
+  const selection = join(ROOT, 'build/.z-build-dir');
+  if (path === undefined && existsSync(selection)) path = readFileSync(selection, 'utf8').trim();
+  if (!path) throw new LaunchError('pass a configured CMake build directory');
+  return resolve(path);
+}
 
-
-class LaunchError(Exception):
-    pass
-
-
-class ShutdownRequested(Exception):
-    pass
-
-
-def build_directory(path):
-    if path is None:
-        path = os.environ.get("Z_BUILD_DIR")
-    if path is None and Path("CMakeCache.txt").is_file():
-        path = Path.cwd()
-    if path is None:
-        selection = ROOT / "build/.z-build-dir"
-        if selection.is_file():
-            path = selection.read_text().strip()
-    if not path:
-        raise LaunchError("pass a configured CMake build directory")
-    return Path(path).resolve()
-
-
-def sqlite_module(build):
-    for program in PROGRAMS:
-        executable = build / "bin" / program
-        if not executable.is_file() or not os.access(executable, os.X_OK):
-            raise LaunchError(f"{executable} is missing or is not executable. "
-                              "Build the zumd, ztchub, ztcagent, zdash, and ZdbSL targets.")
-    modules = {path.resolve() for path in (build / "zdb_sl/src").glob("libZdbSL*.so")
-               if path.is_file()}
-    if len(modules) != 1:
-        raise LaunchError(f"expected one built ZdbSL library under {build / 'zdb_sl/src'}")
-    return modules.pop()
-
-
-def loopback_ports():
-    with ExitStack() as stack:
-        listeners = [stack.enter_context(socket.socket()) for _ in range(4)]
-        for listener in listeners:
-            listener.bind(("127.0.0.1", 0))
-        return [listener.getsockname()[1] for listener in listeners]
-
-
-def config(path, **fields):
-    path.write_text(",\n".join(f"{key}: {json.dumps(value)}"
-                               for key, value in fields.items()) + "\n")
-    return path
-
-
-def desktop_paths():
-    home = Path.home()
-    return {
-        "HOME": str(home),
-        "XDG_CONFIG_HOME": os.environ.get("XDG_CONFIG_HOME") or str(home / ".config"),
-        "XDG_DATA_HOME": os.environ.get("XDG_DATA_HOME") or str(home / ".local/share"),
+function sqliteModule(build) {
+  for (const program of PROGRAMS) {
+    const executable = join(build, 'bin', program);
+    try {
+      if (!statSync(executable).isFile()) throw new Error();
+      accessSync(executable, constants.X_OK);
+    } catch {
+      throw new LaunchError(executable + ' is missing or is not executable. ' +
+        'Build the zumd, ztchub, ztcagent, zdash, and ZdbSL targets.');
     }
+  }
+  const directory = join(build, 'zdb_sl/src');
+  const modules = new Set((existsSync(directory) ? readdirSync(directory) : [])
+    .filter(name => /^libZdbSL.*\.so$/.test(name))
+    .map(name => join(directory, name))
+    .filter(path => statSync(path, { throwIfNoEntry: false })?.isFile())
+    .map(path => realpathSync(path)));
+  if (modules.size !== 1) throw new LaunchError('expected one built ZdbSL library under ' + directory);
+  return [...modules][0];
+}
 
+async function loopbackPorts() {
+  const { closeServer, listenLoopback } = await import('../zum/itest/fixture-io');
+  const listeners = [];
+  const ports = [];
+  try {
+    for (let index = 0; index < 4; ++index) {
+      const listener = createServer();
+      listeners.push(listener);
+      ports.push(await listenLoopback(listener));
+    }
+    return ports;
+  } finally {
+    await Promise.all(listeners.filter(listener => listener.listening).map(closeServer));
+  }
+}
 
-class Stack:
-    def __init__(self, build):
-        self.build = build
-        self.processes = {}
-        self.signal = None
-        self.publisher = "zumd-" + secrets.token_hex(6)
-        self.ring = "ztc-" + secrets.token_hex(6)
+function config(path, fields) {
+  writeFileSync(path, Object.entries(fields).map(([key, value]) => key + ': ' + JSON.stringify(value)).join(',\n') + '\n');
+  return path;
+}
 
-    def configure(self, directory):
-        self.directory = directory
-        registry = directory / "registry"
-        registry.mkdir()
-        self.env = {name: value for name, value in os.environ.items()
-                    if not name.startswith(("ZUM", "ZDB", "ZTC", "ZDASH"))}
-        self.env.setdefault("XAUTHORITY", str(Path.home() / ".Xauthority"))
-        for name, folder in (("HOME", "home"), ("XDG_CONFIG_HOME", "config"),
-                             ("XDG_CACHE_HOME", "cache"), ("XDG_DATA_HOME", "data"),
-                             ("XDG_STATE_HOME", "state")):
-            path = directory / folder
-            path.mkdir()
-            self.env[name] = str(path)
-        self.env.update(DBUS_SESSION_BUS_ADDRESS="unsupported:address",
-                        TMPDIR=str(directory), Z_LOGDIR=str(directory),
-                        ZTC_DIR=registry.name, ZTC_RING=self.ring)
+function desktopPaths() {
+  const home = homedir();
+  return {
+    HOME: home,
+    XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME || join(home, '.config'),
+    XDG_DATA_HOME: process.env.XDG_DATA_HOME || join(home, '.local/share')
+  };
+}
 
-    def interrupt(self, signum, _frame):
-        self.signal = self.signal or signum
+function outputLines(path) {
+  return readFileSync(path, 'utf8').split(/\r?\n/);
+}
 
-    def start(self, program, *args, **env):
-        if self.signal is not None:
-            raise ShutdownRequested
-        stdout = self.directory / (program + ".out")
-        stderr = self.directory / (program + ".err")
-        with stdout.open("wb") as out, stderr.open("wb") as err:
-            self.processes[program] = subprocess.Popen(
-                [self.build / "bin" / program, *args], cwd=self.build,
-                env=dict(self.env, **env), stdin=subprocess.DEVNULL,
-                stdout=out, stderr=err, start_new_session=True)
-        return stdout
+class Stack {
+  constructor(build, directory) {
+    this.build = build;
+    this.directory = directory;
+    this.publisher = 'zumd-' + randomBytes(6).toString('hex');
+    this.ring = 'ztc-' + randomBytes(6).toString('hex');
+    this.processes = new Map();
+    this.controller = new AbortController();
+  }
 
-    def wait_for(self, condition, description):
-        deadline = time.monotonic() + STARTUP_TIMEOUT
-        while self.signal is None:
-            for name, process in self.processes.items():
-                if process.poll() is not None:
-                    raise LaunchError(f"{name} exited with status {process.returncode}"
-                                      f" while waiting for {description}")
-            result = condition()
-            if result:
-                return result
-            if time.monotonic() >= deadline:
-                raise LaunchError(f"timed out waiting for {description}")
-            time.sleep(0.05)
-        raise ShutdownRequested
+  configure() {
+    this.env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(?:ZUM|ZDB|ZTC|ZDASH)/.test(name)));
+    this.env.XAUTHORITY ??= join(homedir(), '.Xauthority');
+    for (const [name, folder] of Object.entries({
+      HOME: 'home', XDG_CONFIG_HOME: 'config', XDG_CACHE_HOME: 'cache', XDG_DATA_HOME: 'data', XDG_STATE_HOME: 'state'
+    })) {
+      const path = join(this.directory, folder);
+      mkdirSync(path);
+      this.env[name] = path;
+    }
+    mkdirSync(join(this.directory, 'registry'));
+    Object.assign(this.env, { DBUS_SESSION_BUS_ADDRESS: 'unsupported:address', TMPDIR: this.directory,
+      Z_LOGDIR: this.directory, ZTC_DIR: 'registry', ZTC_RING: this.ring });
+  }
 
-    def wait(self):
-        dashboard = self.processes["zdash"]
-        while self.signal is None:
-            for name in PROGRAMS[:-1]:
-                status = self.processes[name].poll()
-                if status is not None:
-                    raise LaunchError(f"{name} exited with status {status}")
-            try:
-                status = dashboard.wait(timeout=0.25)
-            except subprocess.TimeoutExpired:
-                continue
-            if status and self.signal is None:
-                raise LaunchError(f"zdash exited with status {status}")
-            break
-        if self.signal is None:
-            return 0
-        return 128 + self.signal
+  start(program, args, env = {}) {
+    this.controller.signal.throwIfAborted();
+    const stdout = join(this.directory, program + '.out');
+    const out = openSync(stdout, 'w');
+    try {
+      const err = openSync(join(this.directory, program + '.err'), 'w');
+      try {
+        const child = spawn(join(this.build, 'bin', program), args, {
+          cwd: this.build, env: { ...this.env, ...env }, stdio: ['ignore', out, err], detached: true
+        });
+        const state = { child, status: null, closed: null };
+        state.closed = new Promise(resolve => {
+          child.once('error', error => { state.status = error.code ?? 'spawn error'; });
+          child.once('close', (code, signal) => {
+            state.status ??= code ?? signal;
+            resolve();
+          });
+        });
+        this.processes.set(program, state);
+      } finally {
+        closeSync(err);
+      }
+    } finally {
+      closeSync(out);
+    }
+    return stdout;
+  }
 
-    def stop(self):
-        for process in reversed(self.processes.values()):
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=10)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
-        for ring in (self.ring, self.publisher):
-            for suffix in (".ctrl", ".data"):
-                (SHM / (ring + suffix)).unlink(missing_ok=True)
+  async waitFor(condition, description) {
+    const deadline = performance.now() + STARTUP_TIMEOUT;
+    for (;;) {
+      this.controller.signal.throwIfAborted();
+      for (const [name, state] of this.processes) {
+        if (state.status !== null) throw new LaunchError(`${name} exited with status ${state.status} while waiting for ${description}`);
+      }
+      const result = condition();
+      if (result) return result;
+      if (performance.now() >= deadline) throw new LaunchError('timed out waiting for ' + description);
+      await delay(50, undefined, { signal: this.controller.signal });
+    }
+  }
 
+  async wait() {
+    const dashboard = this.processes.get('zdash');
+    while (dashboard.status === null) {
+      this.controller.signal.throwIfAborted();
+      for (const name of PROGRAMS.slice(0, -1)) {
+        const { status } = this.processes.get(name);
+        if (status !== null) throw new LaunchError(`${name} exited with status ${status}`);
+      }
+      await delay(250, undefined, { signal: this.controller.signal });
+    }
+    if (dashboard.status !== 0) throw new LaunchError('zdash exited with status ' + dashboard.status);
+    return 0;
+  }
 
-def register_client(iam, admin, app_id, role, label, profile, callback=None):
-    client = iam.request("POST", "/admin/clients", {
-        "app_id": app_id, "label": label, "profile": profile,
-        "redirect_uris": [callback] if callback else [],
-        "grants": "AuthCode,Refresh" if callback else "ClientCredentials",
-        "refresh_allowed": bool(callback),
-    }, token=admin, headers={"Idempotency-Key": secrets.token_hex(16)},
-        status=201)[0]["item"]
-    iam.request("PUT", f"/admin/apps/{app_id}/client-access/{client['id']}",
-                {"role_ids": [role]}, token=admin,
-                headers={"If-None-Match": "*"}, status=201)
-    return client
+  async stop() {
+    for (const { child, closed } of [...this.processes.values()].reverse()) {
+      if (child.exitCode === null && child.signalCode === null && child.pid !== undefined) {
+        child.kill('SIGTERM');
+        const timeout = new AbortController();
+        try {
+          await Promise.race([closed, delay(10_000, undefined, { signal: timeout.signal })]);
+        } finally {
+          timeout.abort();
+        }
+      }
+      if (child.exitCode === null && child.signalCode === null && child.pid !== undefined) child.kill('SIGKILL');
+      await closed;
+    }
+    for (const ring of [this.ring, this.publisher]) {
+      for (const suffix of ['.ctrl', '.data']) rmSync(join(SHM, ring + suffix), { force: true });
+    }
+  }
+}
 
+function idempotent() {
+  return { 'Idempotency-Key': randomBytes(16).toString('hex') };
+}
 
-def authorize_dashboard(stack, iam, output, app_id, callback_port):
-    def authorization_url():
-        for line in output.read_text().splitlines():
-            if line.startswith(iam.origin + "/"):
-                return urlsplit(line)
-        return None
+async function registerClient(iam, admin, appId, role, label, profile, callback) {
+  const [{ item: client }] = await iam.request('POST', '/admin/clients', {
+    app_id: appId, label, profile,
+    redirect_uris: callback ? [callback] : [],
+    grants: callback ? 'AuthCode,Refresh' : 'ClientCredentials',
+    refresh_allowed: Boolean(callback)
+  }, { token: admin, headers: idempotent(), status: 201 });
+  await iam.request('PUT', `/admin/apps/${appId}/client-access/${client.id}`,
+    { role_ids: [role] }, { token: admin, headers: { 'If-None-Match': '*' }, status: 201 });
+  return client;
+}
 
-    url = stack.wait_for(authorization_url, "dashboard OAuth authorization URL")
-    if url.path != iam.oauth(app_id, "authorize"):
-        raise LaunchError("dashboard requested authorization from an unexpected issuer")
-    location = urlsplit(iam.authorize(url.path + "?" + url.query))
-    if (location.scheme != "http" or location.netloc != f"127.0.0.1:{callback_port}"
-            or location.path != "/callback"):
-        raise LaunchError("dashboard OAuth redirected to an unexpected callback")
-    connection = http.client.HTTPConnection("127.0.0.1", callback_port, timeout=15)
-    try:
-        connection.request("GET", location.path + "?" + location.query)
-        response = connection.getresponse()
-        if response.status != 200:
-            raise LaunchError(f"dashboard OAuth callback returned HTTP {response.status}")
-        response.read()
-    finally:
-        connection.close()
+async function authorizeDashboard(stack, iam, output, appId, callbackPort) {
+  const { httpRequest } = await import('../zum/itest/fixture-io');
+  const line = await stack.waitFor(() => outputLines(output).find(line => line.startsWith(iam.origin + '/')),
+    'dashboard OAuth authorization URL');
+  const url = new URL(line);
+  if (url.pathname !== iam.oauth(appId, 'authorize')) {
+    throw new LaunchError('dashboard requested authorization from an unexpected issuer');
+  }
+  const callback = new URL(await iam.authorize(url.pathname + url.search));
+  if (callback.origin !== `http://127.0.0.1:${callbackPort}` || callback.pathname !== '/callback') {
+    throw new LaunchError('dashboard OAuth redirected to an unexpected callback');
+  }
+  const { status } = await httpRequest(callback, { timeout: 15_000 });
+  if (status !== 200) throw new LaunchError('dashboard OAuth callback returned HTTP ' + status);
+}
 
+async function launch(stack, sqlite) {
+  const { Fixture } = await import('../zum/itest/zum-fixture');
+  const { directory } = stack;
+  const [identityPort, hubPort, ssfPort, callbackPort] = await loopbackPorts();
+  const iam = new Fixture(directory, identityPort);
+  const { origin } = iam;
+  const audience = origin + '/admin';
+  const wss = `wss://127.0.0.1:${hubPort}/ztc`;
+  const callback = `http://127.0.0.1:${callbackPort}/callback`;
+  const cert = join(directory, 'hub-cert.pem');
+  const key = join(directory, 'hub-key.pem');
+  const openssl = spawnSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', key, '-out', cert], {
+    cwd: stack.build, env: stack.env, stdio: 'ignore', timeout: 15_000, killSignal: 'SIGKILL'
+  });
+  if (openssl.error?.code === 'ENOENT') throw new LaunchError('openssl is required on PATH');
+  if (openssl.error || openssl.status !== 0) throw new LaunchError('openssl could not create the local TLS certificate');
 
-def launch(stack, module, fixture):
-    directory = stack.directory
-    identity_port, hub_port, ssf_port, callback_port = loopback_ports()
-    origin = f"http://localhost:{identity_port}"
-    audience = origin + "/admin"
-    wss = f"wss://127.0.0.1:{hub_port}/ztc"
-    callback = f"http://127.0.0.1:{callback_port}/callback"
-    cert, key = directory / "hub-cert.pem", directory / "hub-key.pem"
-    subprocess.run([
-        "openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-        "-subj", "/CN=127.0.0.1", "-addext", "subjectAltName=IP:127.0.0.1",
-        "-keyout", key, "-out", cert,
-    ], cwd=stack.build, env=stack.env, stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=15, check=True)
+  const node = join(directory, 'zumd.cf');
+  const fixtureConfig = readFileSync(join(ROOT, 'zum/itest/zumd.cf'), 'utf8').trimEnd();
+  writeFileSync(node, fixtureConfig + ',\n' +
+    `oidc: {caPath: ${JSON.stringify(cert)}},\nztc: {id: "${stack.publisher}", alertPrefix: ""}\n`);
+  const enrollment = join(directory, 'enrollment');
+  const identityOutput = stack.start('zumd', [
+    '--config=' + node, '--module=' + sqlite, '--connect=' + join(directory, 'iam.db'),
+    '--issuer=' + origin, '--addr=127.0.0.1', '--port=' + identityPort, '--rp-id=localhost',
+    '--admin=http-admin', '--bootstrap-output=' + enrollment, '--vault-store=file', '--vault-test-store', '--ztcPublish'
+  ], { ZUM_DB_KEY: randomBytes(32).toString('base64'), ZUMD_HOME: join(directory, 'zumd-home') });
+  await stack.waitFor(() => {
+    const lines = outputLines(identityOutput);
+    return lines.includes('zumd: active') && lines.includes('zumd: listening');
+  }, 'zumd activation and listener');
+  await iam.enroll();
+  rmSync(enrollment, { force: true });
+  const admin = await iam.login({ offline: false });
+  const [{ item: app }] = await iam.request('POST', '/admin/apps', { name: 'zdash-local', audience },
+    { token: admin, headers: idempotent(), status: 201 });
+  const appId = app.app_id;
+  const issuer = iam.issuer(appId);
 
-    iam = fixture(directory)
-    # Keep the fixture's HTTP helpers and software authenticator, with the
-    # same loopback origin for both the daemon and the WebAuthn ceremonies.
-    iam.port = identity_port
-    iam.origin = origin
-    iam.authenticator.origin = origin
-    node = directory / "zumd.cf"
-    node.write_text((ROOT / "zum/itest/zumd.cf").read_text().rstrip() + ",\n"
-                    f"oidc: {{caPath: {json.dumps(str(cert))}}},\n"
-                    f'ztc: {{id: "{stack.publisher}", alertPrefix: ""}}\n')
-    output = stack.start(
-        "zumd", f"--config={node}", f"--module={module}", f"--connect={directory / 'iam.db'}",
-        f"--issuer={origin}", "--addr=127.0.0.1", f"--port={identity_port}",
-        "--rp-id=localhost", "--admin=http-admin", f"--bootstrap-output={directory / 'enrollment'}",
-        "--vault-store=file", "--vault-test-store", "--ztcPublish",
-        ZUM_DB_KEY=base64.b64encode(secrets.token_bytes(32)).decode(),
-        ZUMD_HOME=str(directory / "zumd-home"))
-    stack.wait_for(lambda: {"zumd: active", "zumd: listening"} <=
-                   set(output.read_text().splitlines()), "zumd activation and listener")
-    iam.enroll()
-    (directory / "enrollment").unlink(missing_ok=True)
-    admin = iam.login(offline=False)
-    app = iam.request("POST", "/admin/apps", {"name": "zdash-local", "audience": audience},
-                      token=admin, headers={"Idempotency-Key": secrets.token_hex(16)},
-                      status=201)[0]["item"]
-    app_id = app["app_id"]
-    issuer = iam.issuer(app_id)
+  const hubConfig = config(join(directory, 'ztchub.cf'), {
+    listeners: [{ bind: '127.0.0.1', port: hubPort, path: '/ztc', cert, key, browserPath: '/session', ssfPort }],
+    issuer, audience, managementIssuer: iam.issuer(), managementURL: origin, managementClientID: app.client_id,
+    ssfDeliveryURL: `https://127.0.0.1:${ssfPort}/ssf`, actions: ['Request', 'Telemetry'], roles: ['Client', 'Agent'],
+    expectedAgents: 1, publishersPerAgent: 1, activeFrontEnds: 1, subscriptionsPerFrontEnd: 32
+  });
+  const hubOutput = stack.start('ztchub', ['--config=' + hubConfig], {
+    ZUM_CLIENT_SECRET: app.client_secret, ZUM_SSF_AUTH: 'Bearer ' + randomBytes(24).toString('base64url'),
+    ZTCHUB_HOME: join(directory, 'hub-home')
+  });
+  await stack.waitFor(() => outputLines(hubOutput).includes('ztchub ready'), 'ztchub catalog and listeners');
 
-    hub_config = config(
-        directory / "ztchub.cf",
-        listeners=[dict(bind="127.0.0.1", port=hub_port, path="/ztc", cert=str(cert),
-                        key=str(key), browserPath="/session", ssfPort=ssf_port)],
-        issuer=issuer, audience=audience, managementIssuer=iam.issuer(),
-        managementURL=origin, managementClientID=app["client_id"],
-        ssfDeliveryURL=f"https://127.0.0.1:{ssf_port}/ssf",
-        actions=["Request", "Telemetry"], roles=["Client", "Agent"],
-        expectedAgents=1, publishersPerAgent=1, activeFrontEnds=1,
-        subscriptionsPerFrontEnd=32)
-    hub_output = stack.start("ztchub", f"--config={hub_config}",
-                             ZUM_CLIENT_SECRET=app["client_secret"],
-                             ZUM_SSF_AUTH="Bearer " + secrets.token_urlsafe(24),
-                             ZTCHUB_HOME=str(directory / "hub-home"))
-    stack.wait_for(lambda: "ztchub ready" in hub_output.read_text().splitlines(),
-                   "ztchub catalog and listeners")
+  const prefix = '/admin/apps/' + appId;
+  const [{ items: roleItems }] = await iam.request('GET', prefix + '/roles', null, { token: admin });
+  const roles = Object.fromEntries(roleItems.map(role => [role.name, role.id]));
+  const [{ items: [user] }] = await iam.request('GET', '/admin/users?name=http-admin&source=Local', null, { token: admin });
+  const [{ item: member }] = await iam.request('POST', prefix + '/assignments', { user_id: user.id },
+    { token: admin, headers: idempotent(), status: 201 });
+  await iam.request('PUT', `${prefix}/assignments/${user.id}/roles`, { role_ids: [roles.Client] },
+    { token: admin, headers: { 'If-Match': member.etag } });
+  const dashboard = await registerClient(iam, admin, appId, roles.Client, 'Dashboard', 'native', callback);
+  const agent = await registerClient(iam, admin, appId, roles.Agent, 'Local agent', 'server');
+  const device = agent.id;
+  const agentConfig = config(join(directory, 'ztcagent.cf'), {
+    loopbackTest: true, maxFrame: 65_536, vaultStore: 'file', vaultTestStore: true
+  });
+  stack.start('ztcagent', ['--config=' + agentConfig], {
+    ZTC_ISSUER: issuer, ZTC_CLIENT_ID: device, ZTC_DEVICE_ID: device, ZTC_CLIENT_SECRET: agent.client_secret,
+    ZTC_WSS_URL: wss, ZTC_CA_PATH: cert, ZTCAGENT_HOME: join(directory, 'agent-home')
+  });
+  await stack.waitFor(() => outputLines(hubOutput).includes('agent accepted ' + device), 'ztchub to accept the local agent');
 
-    prefix = f"/admin/apps/{app_id}"
-    roles = {role["name"]: role["id"] for role in
-             iam.request("GET", prefix + "/roles", token=admin)[0]["items"]}
-    user = iam.request("GET", "/admin/users?name=http-admin&source=Local",
-                       token=admin)[0]["items"][0]
-    member = iam.request("POST", prefix + "/assignments", {"user_id": user["id"]},
-                         token=admin, headers={"Idempotency-Key": secrets.token_hex(16)},
-                         status=201)[0]["item"]
-    iam.request("PUT", prefix + "/assignments/" + user["id"] + "/roles",
-                {"role_ids": [roles["Client"]]}, token=admin,
-                headers={"If-Match": member["etag"]})
-    dashboard = register_client(iam, admin, app_id, roles["Client"], "Dashboard",
-                                "native", callback)
-    agent = register_client(iam, admin, app_id, roles["Agent"], "Local agent", "server")
-    device = agent["id"]
-    agent_config = config(directory / "ztcagent.cf", loopbackTest=True, maxFrame=65536,
-                          vaultStore="file", vaultTestStore=True)
-    stack.start("ztcagent", f"--config={agent_config}", ZTC_ISSUER=issuer,
-                ZTC_CLIENT_ID=device, ZTC_DEVICE_ID=device, ZTC_CLIENT_SECRET=agent["client_secret"],
-                ZTC_WSS_URL=wss, ZTC_CA_PATH=str(cert), ZTCAGENT_HOME=str(directory / "agent-home"))
-    stack.wait_for(lambda: ("agent accepted " + device) in hub_output.read_text().splitlines(),
-                   "ztchub to accept the local agent")
+  const dashboardConfig = config(join(directory, 'zdash.cf'), {
+    wssURL: wss, caPath: cert, deviceID: device, telRing: { name: 'zdash-local', size: 1_048_576 },
+    gtkGlade: join(ROOT, 'zdash/src/zdash.glade'), issuerURL: issuer, clientID: dashboard.id,
+    scope: 'Client offline_access', callbackPort, loginTimeout: STARTUP_TIMEOUT / 1000, loopbackTest: true
+  });
+  const dashboardHome = join(directory, 'dashboard-home');
+  // GTK uses the desktop theme, while the vault, cache and state stay private.
+  const dashboardOutput = stack.start('zdash', ['--config=' + dashboardConfig, '--no-browser'],
+    { ZDASH_HOME: dashboardHome, ...desktopPaths() });
+  await authorizeDashboard(stack, iam, dashboardOutput, appId, callbackPort);
+  await stack.waitFor(() => statSync(join(dashboardHome, 'vault/secrets.json'), { throwIfNoEntry: false })?.isFile(),
+    'dashboard sign-in');
+  console.log('zdash signed in. Close the window or press Ctrl+C to stop the stack.');
+  return stack.wait();
+}
 
-    dashboard_config = config(
-        directory / "zdash.cf", wssURL=wss, caPath=str(cert), deviceID=device,
-        telRing=dict(name="zdash-local", size=1048576),
-        gtkGlade=str(ROOT / "zdash/src/zdash.glade"), issuerURL=issuer,
-        clientID=dashboard["id"], scope="Client offline_access", callbackPort=callback_port,
-        loginTimeout=STARTUP_TIMEOUT, loopbackTest=True)
-    dashboard_home = directory / "dashboard-home"
-    # GTK reads the desktop's theme files. Vault, cache and state still use
-    # the private runtime directory.
-    output = stack.start("zdash", f"--config={dashboard_config}", "--no-browser",
-                         ZDASH_HOME=str(dashboard_home), **desktop_paths())
-    authorize_dashboard(stack, iam, output, app_id, callback_port)
-    stack.wait_for((dashboard_home / "vault/secrets.json").is_file, "dashboard sign-in")
-    print("zdash signed in. Close the window or press Ctrl+C to stop the stack.", flush=True)
-    return stack.wait()
+async function main(args) {
+  if (args.includes('-h') || args.includes('--help')) {
+    console.log('Usage: zdash-local [BUILD_DIR]\n\nRun a disposable dashboard and telemetry stack from a Linux CMake build.');
+    return 0;
+  }
+  if (args.length > 1 || args[0]?.startsWith('-')) {
+    console.error('zdash-local: expected a single CMake build directory. See --help.');
+    return 2;
+  }
+  let stack;
+  let stopSignal;
+  const interrupt = signal => {
+    stopSignal ??= signal;
+    stack?.controller.abort();
+  };
+  const handlers = new Map(['SIGINT', 'SIGTERM', 'SIGHUP'].map(signal => [signal, () => interrupt(signal)]));
+  try {
+    if (process.platform !== 'linux' || !statSync(SHM, { throwIfNoEntry: false })?.isDirectory()) {
+      throw new LaunchError('Linux with /dev/shm is required');
+    }
+    const build = buildDirectory(args[0]);
+    const sqlite = sqliteModule(build);
+    if (!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+      throw new LaunchError('a graphical session or xvfb-run is required');
+    }
+    // Prevent crashes in the local stack from writing credentials into core dumps.
+    const limit = spawnSync('prlimit', ['--pid', String(process.pid), '--core=0'],
+      { stdio: 'ignore', timeout: 15_000, killSignal: 'SIGKILL' });
+    if (limit.error || limit.status !== 0) throw new LaunchError('prlimit is required to disable core dumps');
+    process.umask(0o077);
+    stack = new Stack(build, mkdtempSync(join(SHM, 'zdash-local-')));
+    for (const [signal, handler] of handlers) process.on(signal, handler);
+    stack.configure();
+    await launch(stack, sqlite);
+    return stopSignal ? 128 + osConstants.signals[stopSignal] : 0;
+  } catch (error) {
+    if (stopSignal) return 128 + osConstants.signals[stopSignal];
+    // Bootstrap errors may contain credential-bearing response bodies.
+    console.error('zdash-local: ' + (error instanceof LaunchError ? error.message : `startup failed (${error.name})`));
+    return 1;
+  } finally {
+    try {
+      if (stack) await stack.stop();
+    } finally {
+      if (stack) rmSync(stack.directory, { recursive: true, force: true });
+      for (const [signal, handler] of handlers) process.off(signal, handler);
+    }
+  }
+}
 
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("build_dir", nargs="?", help="CMake build directory (any build type)")
-    args = parser.parse_args()
-    try:
-        if sys.platform != "linux" or not SHM.is_dir():
-            raise LaunchError("Linux with /dev/shm is required")
-        import resource
-
-        build = build_directory(args.build_dir)
-        module = sqlite_module(build)
-        if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
-            raise LaunchError("a graphical session or xvfb-run is required")
-        if not shutil.which("openssl"):
-            raise LaunchError("openssl is required on PATH")
-        sys.dont_write_bytecode = True
-        sys.path[:0] = [str(ROOT / "zum/itest"), str(ROOT / "zi/itest")]
-        try:
-            from zumhttp import Fixture
-        except ModuleNotFoundError as error:
-            if error.name != "cryptography":
-                raise
-            raise LaunchError("Python cryptography is required") from error
-
-        resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-        os.umask(0o077)
-        stack = Stack(build)
-        for signum in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
-            signal.signal(signum, stack.interrupt)
-        with tempfile.TemporaryDirectory(prefix="zdash-local-", dir=SHM) as temp:
-            stack.configure(Path(temp))
-            try:
-                return launch(stack, module, Fixture)
-            except ShutdownRequested:
-                return 128 + stack.signal
-            finally:
-                stack.stop()
-    except LaunchError as error:
-        print(f"zdash-local: {error}", file=sys.stderr)
-    except (AssertionError, KeyError, OSError, ValueError, subprocess.SubprocessError,
-            http.client.HTTPException) as error:
-        # Some bootstrap errors can contain credential-bearing response bodies.
-        print(f"zdash-local: startup failed ({type(error).__name__})", file=sys.stderr)
-    return 1
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+process.exitCode = await main(process.argv.slice(2));

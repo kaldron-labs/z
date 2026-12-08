@@ -1,0 +1,408 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Authenticator, b64, sha256 } from './fixture-auth';
+import { Residue, tapDiagnostic } from './fixture-io';
+import { executable, Fixture } from './zum-fixture';
+import { Provider, TLSProxy } from './zumidp';
+import { pingClient, pingService } from './fixture-ping';
+
+const DESCRIPTION = 'SQLite federation with an independent TLS identity provider';
+const REDIRECT = 'http://127.0.0.1:49152/callback';
+const EXTERNAL_LOGIN = 'external-user';
+
+async function exercise(fixture, provider) {
+  await fixture.start();
+  await fixture.enroll();
+  await fixture.adminCli();
+  const admin = await fixture.login();
+  const request = (...args) => fixture.request(...args);
+  const adminRequest = (method, path, body, options = {}) => request(method, path, body, { token: admin, ...options });
+  const create = async (path, body) => (await adminRequest('POST', path, body,
+    { status: 201, headers: { 'Idempotency-Key': randomBytes(16).toString('hex') } }))[0].item;
+  const query = async path => (await adminRequest('GET', path))[0].items;
+  const usersPath = '/admin/users?limit=1000';
+  const evidencePath = '/admin/evidence?limit=1000';
+  const externalUsers = async () => (await query(usersPath)).filter(user => user.source === 'External');
+  const appPath = id => '/admin/apps/' + id;
+  const assignmentPath = (app, user) => `${appPath(app)}/assignments?user_id=${user}`;
+  const roleMappings = id => `${appPath(id)}/role-mappings?limit=1000`;
+  const providerCalls = () => ({ ...provider.calls });
+  const callCount = path => provider.calls[path] ?? 0;
+  const reset = () => fixture.cookies.clear();
+  const registerRedirect = id => provider.redirects.add(fixture.issuer(id) + '/v1/oidc/callback');
+  const verifyJwt = token => fixture.verifyJwt(token);
+
+  async function createApp(name, audience, label, withLabels = false) {
+    const { app_id: id } = await create('/admin/apps', { name, audience });
+    registerRedirect(id);
+    const prefix = appPath(id);
+    const entry = withLabels ? { name: 'ping', label: 'Ping' } : { name: 'ping' };
+    const action = await create(prefix + '/actions', entry);
+    const role = await create(prefix + '/roles', entry);
+    await adminRequest('PUT', prefix + '/roles/' + role.id + '/actions',
+      { action_ids: [action.id] }, { headers: { 'If-Match': role.etag } });
+    const client = await create('/admin/clients', {
+      app_id: id, label, profile: 'native', redirect_uris: [REDIRECT],
+      grants: 'AuthCode,Refresh', refresh_allowed: true, identity_scopes: ['openid']
+    });
+    await adminRequest('PUT', prefix + '/client-access/' + client.id, { role_ids: [role.id] },
+      { headers: { 'If-None-Match': '*' }, status: 201 });
+    return { id, audience, client, role, prefix };
+  }
+
+  const primary = await createApp('federation', 'https://federation.example/api', 'Independent federation client', true);
+  const { id: appId, client, role, prefix } = primary;
+  const enrollProvider = name => create('/admin/providers', {
+    name, issuer: provider.issuer, client_id: provider.clientId, client_secret: provider.clientSecret,
+    scopes: ['openid', 'roles'], role_claim: 'roles', claim_source: 'IDToken'
+  });
+  const upstream = await enrollProvider('independent-fixture');
+  assert.ok(!Object.hasOwn(upstream, 'client_secret'), 'provider response disclosed its secret');
+
+  async function setPolicy(id = appId, { maxAge = 300, mode = 'MappedRole', values = [], providerId = upstream.id } = {}) {
+    const [policy] = await query('/admin/auth-policies?app_id=' + id);
+    const value = { provider_id: providerId, local_first: true, eligibility_mode: mode, assignment_max_age: maxAge,
+      session_idle: 1800, session_absolute: 43_200, token_lifetime: 300, consent_policy: 'Explicit', state: 'Active' };
+    if (mode === 'ClaimValues') {
+      value.eligibility_claim = 'roles';
+      value.eligibility_values = values;
+    }
+    await adminRequest('PUT', appPath(id) + '/auth-policy', value, { headers: { 'If-Match': policy.etag } });
+  }
+
+  function putMapping(id, providerId, name, roleId) {
+    return adminRequest('PUT', `${appPath(id)}/role-mappings/${providerId}/${b64(name)}`,
+      { role_id: roleId }, { headers: { 'If-None-Match': '*' }, status: 201 });
+  }
+
+  async function delegate(id, roleId, providerId = upstream.id) {
+    for (const name of ['operators', 'readers']) await putMapping(id, providerId, name, roleId);
+    await setPolicy(id, { providerId });
+  }
+
+  const externalLogin = (target = primary) => fixture.login({
+    clientId: target.client.id, scope: 'openid ping', appId: target.id, returnTokens: true, login: EXTERNAL_LOGIN
+  });
+  const refresh = async (value, { id = appId, clientId = client.id, status = 200 } = {}) =>
+    (await request('POST', fixture.oauth(id, 'token'), {
+      grant_type: 'refresh_token', client_id: clientId, refresh_token: value.refresh_token
+    }, { form: true, status }))[0];
+
+  async function verifyAccess(tokens, target = primary, actions = ['ping']) {
+    const claims = await verifyJwt(tokens.access_token);
+    assert.equal(claims.iss, fixture.issuer(target.id));
+    assert.equal(claims.aud, target.audience);
+    assert.equal(claims.zum_app_id, target.id);
+    assert.equal(claims.client_id, target.client.id);
+    assert.equal(claims.scope, 'openid ping offline_access');
+    assert.deepEqual(claims.actions, actions);
+    const now = Date.now() / 1000;
+    assert.ok(claims.iat <= now && now < claims.exp, 'access token outside its validity interval');
+  }
+
+  const authorizePath = (target, options = {}) => fixture.oauth(target.id, 'authorize') + '?' + new URLSearchParams({
+    response_type: 'code', client_id: target.client.id, redirect_uri: REDIRECT, scope: 'openid ping',
+    state: b64(randomBytes(24)), nonce: b64(randomBytes(24)), code_challenge_method: 'S256',
+    code_challenge: b64(sha256(b64(randomBytes(32)))), ...options
+  });
+
+  async function startLogin(target, login, status) {
+    const [page] = await request('GET', authorizePath(target));
+    const ceremony = /const id='([^']+)'/.exec(page)?.[1];
+    assert.ok(ceremony, 'authorization did not return a login ceremony');
+    return request('POST', fixture.oauth(target.id, 'login'), { id: ceremony, login }, { form: true, status });
+  }
+
+  async function deniedLogin(target = primary) {
+    reset();
+    const [, headers] = await startLogin(target, EXTERNAL_LOGIN, 302);
+    const callback = new URL(await provider.authorize(headers.location));
+    return (await request('GET', callback.pathname + callback.search, null, { status: 400 }))[0];
+  }
+
+  await delegate(appId, role.id);
+  assert.deepEqual(await externalUsers(), []);
+  reset();
+  let tokens = await externalLogin();
+  await verifyAccess(tokens);
+  const users = await externalUsers();
+  assert.equal(users.length, 1);
+  const user = users[0];
+  assert.deepEqual(await query(assignmentPath(appId, user.id)), [], 'upstream authority created a local role assignment');
+  // Refresh-family state lives in its dedicated table and mapped authority in evidence.
+  const grants = (await query('/admin/grants?limit=1000')).filter(grant => grant.user_id === user.id && grant.app_id === appId);
+  assert.deepEqual(grants, []);
+  const evidence = async () => {
+    const all = await query(evidencePath);
+    const rows = all.filter(row => row.app_id === appId && row.user_id === user.id);
+    assert.equal(rows.length, 1, 'external evidence mismatch');
+    return rows[0];
+  };
+
+  const observed = await evidence();
+  assert.ok(observed.eligible);
+  assert.deepEqual(observed.role_values, provider.roles);
+  assert.ok((await verifyJwt(tokens.access_token)).exp <= observed.deadline);
+  for (const path of ['/.well-known/openid-configuration', '/authorize', '/token', '/jwks']) assert.ok(callCount(path));
+  // Local administrator and refresh remain available during an upstream outage.
+  const beforeOutage = providerCalls();
+  provider.outage = true;
+  const refreshed = await refresh(tokens);
+  await verifyAccess(refreshed);
+  assert.ok((await verifyJwt(refreshed.access_token)).exp <= observed.deadline);
+  assert.deepEqual(await evidence(), observed, 'refresh extended upstream assignment freshness');
+  reset();
+  await fixture.login();
+  assert.deepEqual(provider.calls, beforeOutage);
+  provider.outage = false;
+  reset();
+  tokens = await externalLogin();
+  await verifyAccess(tokens);
+  assert.equal(BigInt((await evidence()).version), BigInt(observed.version) + 1n);
+  assert.equal((await externalUsers()).length, 1);
+
+  await pingService(fixture, async (app, catalog, registration) => {
+    registerRedirect(app.app_id);
+    const [policy] = await query('/admin/auth-policies?app_id=' + app.app_id);
+    if (policy.provider_id !== upstream.id) await delegate(app.app_id, catalog.roleQuery[0].id);
+    assert.deepEqual(await query(assignmentPath(app.app_id, user.id)), []);
+    await pingClient(fixture, registration, { login: EXTERNAL_LOGIN });
+  });
+  await fixture.stop();
+  await fixture.start();
+  tokens = await externalLogin();
+  await verifyAccess(tokens);
+  const persisted = await externalUsers();
+  assert.equal(persisted.length, 1);
+  assert.equal(persisted[0].id, user.id);
+
+  // The same subject and upstream issuer enrolled through two providers must
+  // have separate identities, mappings, evidence, refresh and signing keys.
+  const isolated = await createApp('provider-isolation', 'https://provider-isolation.example/api', 'Provider isolation client');
+  const isolatedProvider = await enrollProvider('second-fixture');
+  await putMapping(isolated.id, isolatedProvider.id, 'outsiders', isolated.role.id);
+  await setPolicy(isolated.id, { providerId: isolatedProvider.id });
+  assert.equal((await deniedLogin(isolated)).error, 'access_denied');
+  const isolatedMaps = await query(roleMappings(isolated.id));
+  assert.equal(isolatedMaps.length, 1);
+  assert.equal(isolatedMaps[0].provider_id, isolatedProvider.id);
+  await delegate(isolated.id, isolated.role.id, isolatedProvider.id);
+  reset();
+  const isolatedTokens = await externalLogin(isolated);
+  await verifyAccess(isolatedTokens, isolated);
+  for (const [value, id, clientId] of [[tokens, isolated.id, client.id], [isolatedTokens, appId, isolated.client.id]]) {
+    assert.equal((await refresh(value, { id, clientId, status: 401 })).error, 'invalid_client');
+  }
+  const [{ keys: primaryKeys }] = await request('GET', fixture.oauth(appId, 'keys'));
+  const [{ keys: isolatedKeys }] = await request('GET', fixture.oauth(isolated.id, 'keys'));
+  assert.ok(!primaryKeys.some(key => isolatedKeys.some(candidate => candidate.kid === key.kid)));
+  const isolatedRows = (await query(evidencePath)).filter(row => row.app_id === isolated.id);
+  assert.equal(isolatedRows.length, 1);
+  assert.equal(isolatedRows[0].provider_id, isolatedProvider.id);
+  assert.notEqual(isolatedRows[0].user_id, user.id);
+  assert.deepEqual(await query(assignmentPath(isolated.id, isolatedRows[0].user_id)), []);
+  assert.ok(!isolatedRows.some(row => row.provider_id === upstream.id));
+  assert.ok(!(await query(roleMappings(isolated.id))).some(row => row.provider_id === upstream.id));
+
+  // Role mapping and claim-value eligibility are independent.
+  const claimPolicy = values => setPolicy(appId, { mode: 'ClaimValues', values });
+  await claimPolicy(['readers']);
+  reset();
+  await verifyAccess(await externalLogin());
+  await claimPolicy(['administrators']);
+  assert.equal((await deniedLogin()).error, 'access_denied');
+  await claimPolicy(['readers']);
+  provider.idOverrides = { roles: 7 };
+  assert.equal((await deniedLogin()).error, 'access_denied');
+  provider.idOverrides = { roles: 'readers' };
+  reset();
+  await verifyAccess(await externalLogin());
+  provider.idOverrides = {};
+  await setPolicy();
+
+  // UserInfo replaces the role claim while preserving signed subject binding.
+  const currentProvider = (await query('/admin/providers?limit=1000')).find(row => row.id === upstream.id);
+  await adminRequest('PATCH', '/admin/providers/' + upstream.id, { claim_source: 'UserInfo' },
+    { headers: { 'If-Match': currentProvider.etag } });
+  let beforeUserinfo = callCount('/userinfo');
+  let beforeEvidence = await evidence();
+  provider.userinfoRoles = ['readers'];
+  reset();
+  tokens = await externalLogin();
+  await verifyAccess(tokens);
+  assert.equal(callCount('/userinfo'), beforeUserinfo + 1);
+  const infoEvidence = await evidence();
+  assert.equal(BigInt(infoEvidence.version), BigInt(beforeEvidence.version) + 1n);
+  assert.deepEqual(infoEvidence.role_values, ['readers']);
+  assert.deepEqual(await query(assignmentPath(appId, user.id)), []);
+
+  beforeEvidence = await evidence();
+  const beforeUsers = await query(usersPath);
+  provider.userinfoSubject = 'different-user';
+  assert.ok((await deniedLogin()).error);
+  assert.deepEqual(await evidence(), beforeEvidence);
+  assert.deepEqual(await query(usersPath), beforeUsers);
+  provider.userinfoSubject = null;
+  for (const [claim, value] of [['nonce', 'wrong-transaction'], ['aud', 'different-client'],
+    ['iss', 'https://different-issuer.invalid']]) {
+    beforeEvidence = await evidence();
+    beforeUserinfo = callCount('/userinfo');
+    provider.idOverrides = { [claim]: value };
+    assert.ok((await deniedLogin()).error, 'invalid upstream ' + claim + ' was accepted');
+    assert.deepEqual(await evidence(), beforeEvidence);
+    assert.equal(callCount('/userinfo'), beforeUserinfo);
+  }
+  provider.idOverrides = {};
+
+  // Let the real authority deadline elapse while the session remains valid.
+  await setPolicy(appId, { maxAge: 5 });
+  reset();
+  const expiring = await externalLogin();
+  const shortEvidence = await evidence();
+  const deadline = Number(shortEvidence.deadline);
+  assert.ok((await verifyJwt(expiring.access_token)).exp <= deadline);
+  const sessions = (await query('/admin/sessions?limit=1000')).filter(row => row.user_id === user.id);
+  assert.ok(sessions.some(row => Number(row.idle_deadline) > deadline && Number(row.absolute_deadline) > deadline));
+  const remaining = (deadline + 1) * 1000 - Date.now();
+  assert.ok(remaining < 10_000);
+  if (remaining > 0) await sleep(remaining);
+  const upstreamCalls = providerCalls();
+  assert.equal((await refresh(expiring, { status: 400 })).error, 'invalid_grant');
+  assert.deepEqual(provider.calls, upstreamCalls, 'refresh silently renewed upstream authority');
+  assert.deepEqual(await evidence(), shortEvidence);
+  await setPolicy();
+  reset();
+  tokens = await externalLogin();
+  await verifyAccess(tokens);
+  assert.ok(Number((await evidence()).deadline) > deadline);
+
+  // Current mappings and role state constrain refresh without another upstream login.
+  let mappedEvidence = await evidence();
+  const mappings = await query(roleMappings(appId));
+  assert.equal(mappings.length, 2);
+  for (const mapping of mappings) {
+    await adminRequest('DELETE', `${prefix}/role-mappings/${mapping.provider_id}/${b64(mapping.value)}`,
+      null, { headers: { 'If-Match': mapping.etag } });
+  }
+  let beforeCalls = providerCalls();
+  const narrowed = await refresh(tokens);
+  await verifyAccess(narrowed, primary, []);
+  assert.deepEqual(await evidence(), mappedEvidence);
+  assert.deepEqual(provider.calls, beforeCalls);
+  for (const mapping of mappings) await putMapping(appId, mapping.provider_id, mapping.value, mapping.role_id);
+  await verifyAccess(await refresh(narrowed), primary, []);
+  reset();
+  tokens = await externalLogin();
+  await verifyAccess(tokens);
+  async function changeRole(state) {
+    const current = (await query(prefix + '/roles?limit=1000')).find(row => row.id === role.id);
+    await adminRequest('PUT', prefix + '/roles/' + role.id + '/state', { state }, { headers: { 'If-Match': current.etag } });
+  }
+  await changeRole('Disabled');
+  mappedEvidence = await evidence();
+  beforeCalls = providerCalls();
+  assert.equal((await refresh(tokens, { status: 400 })).error, 'invalid_scope');
+  assert.deepEqual(await evidence(), mappedEvidence);
+  assert.deepEqual(provider.calls, beforeCalls);
+  await changeRole('Active');
+  await verifyAccess(await refresh(tokens));
+  reset();
+  tokens = await externalLogin();
+  await verifyAccess(tokens);
+
+  provider.roles = ['unmapped'];
+  provider.userinfoRoles = null;
+  assert.equal((await deniedLogin()).error, 'access_denied');
+  assert.ok(!(await evidence()).eligible);
+  assert.equal((await refresh(tokens, { status: 400 })).error, 'invalid_grant');
+
+  // A local account takes routing priority while keeping its own identity.
+  provider.roles = ['readers'];
+  reset();
+  tokens = await externalLogin();
+  const projectedName = user.name;
+  const sessionCookies = new Map(fixture.cookies);
+  assert.notEqual(projectedName, EXTERNAL_LOGIN);
+  await create('/admin/users', { name: EXTERNAL_LOGIN });
+  tokens = await refresh(tokens);
+  const externalPath = '/admin/users?id=' + user.id;
+  const [beforeExternal] = await query(externalPath);
+  const local = await create('/admin/users', { name: projectedName });
+  const [afterExternal] = await query(externalPath);
+  assert.equal(BigInt(afterExternal.auth_version), BigInt(beforeExternal.auth_version) + 1n);
+  assert.equal(BigInt(afterExternal.version), BigInt(beforeExternal.version) + 1n);
+  assert.equal(afterExternal.name, beforeExternal.name);
+  assert.equal(afterExternal.source, 'External');
+  const localPath = '/admin/users?' + new URLSearchParams({ name: projectedName, source: 'Local' });
+  const localRows = await query(localPath);
+  assert.equal(localRows.length, 1);
+  assert.notEqual(localRows[0].id, user.id);
+  assert.deepEqual(await query(assignmentPath(appId, localRows[0].id)), []);
+  beforeCalls = providerCalls();
+  reset();
+  const [page, headers] = await startLogin(primary, projectedName, 200);
+  assert.ok(page.includes('navigator.credentials') && !Object.hasOwn(headers, 'location'));
+  assert.deepEqual(provider.calls, beforeCalls, 'local account did not suppress upstream fallback');
+  assert.equal((await refresh(tokens, { status: 400 })).error, 'invalid_grant');
+  assert.deepEqual(provider.calls, beforeCalls);
+
+  fixture.cookies = sessionCookies;
+  const [, response] = await request('GET', authorizePath(primary, { state: 'conflict-check', prompt: 'none' }),
+    null, { status: 302 });
+  const result = new URL(response.location).searchParams;
+  assert.deepEqual(result.getAll('error'), ['login_required']);
+  assert.ok(!result.has('code'));
+  assert.deepEqual(result.getAll('state'), ['conflict-check']);
+  assert.deepEqual(provider.calls, beforeCalls);
+  assert.deepEqual(await query(localPath), localRows);
+  assert.ok(local.enrollment_url);
+  await fixture.stop();
+  assert.ok(!readFileSync(join(fixture.directory, 'server.log'), 'utf8').includes(provider.clientSecret));
+}
+
+console.log('1..1');
+let residue;
+let fixture;
+let provider;
+let proxy;
+let passed = false;
+try {
+  assert.ok(process.env.ZDB_MODULE && process.env.ZDB_CONNECT, 'set ZDB_MODULE and ZDB_CONNECT for a fresh federation fixture');
+  residue = new Residue('zum-federation');
+  const directory = residue.directory;
+  provider = await Provider.start(directory);
+  fixture = await Fixture.create(directory);
+  proxy = await TLSProxy.start(fixture.port, provider);
+  fixture.origin = proxy.origin;
+  fixture.authenticator = new Authenticator(fixture.origin);
+  fixture.idp = provider;
+  fixture.caPath = provider.caPath;
+  fixture.requestOrigin = proxy.origin;
+  fixture.requestCa = readFileSync(provider.caPath);
+  fixture.nodeConfig = join(directory, 'node.cf');
+  const config = readFileSync(executable('./zumd.cf'), 'utf8');
+  writeFileSync(fixture.nodeConfig, config + ',\noidc: {caPath: ' + JSON.stringify(provider.caPath) + '}\n');
+  await exercise(fixture, provider);
+  passed = true;
+} catch (error) {
+  tapDiagnostic(error);
+} finally {
+  for (const close of [() => fixture?.stop(), () => proxy?.close(), () => provider?.close()]) {
+    try {
+      await close();
+    } catch (error) {
+      tapDiagnostic(error);
+      passed = false;
+    }
+  }
+  residue?.finish(passed);
+}
+console.log(`${passed ? 'ok' : 'not ok'} 1 - ${DESCRIPTION}`);
+process.exitCode = passed ? 0 : 1;

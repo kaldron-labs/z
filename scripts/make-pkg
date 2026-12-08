@@ -1,0 +1,137 @@
+#!/usr/bin/env node
+import { execFileSync, spawnSync } from 'node:child_process';
+import { accessSync, closeSync, constants, mkdirSync, mkdtempSync, openSync, readFileSync, readSync,
+  readdirSync, realpathSync, renameSync, rmSync, statSync } from 'node:fs';
+import { constants as osConstants } from 'node:os';
+import { delimiter, dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = dirname(dirname(realpathSync(fileURLToPath(import.meta.url))));
+const tools = {
+  debian: ['cpack', 'dpkg-deb', 'dpkg-shlibdeps', 'file'],
+  arch: ['makepkg', 'fakeroot'],
+  redhat: ['cpack', 'rpmbuild', 'rpm']
+};
+
+function commandOutput(program, args) {
+  return execFileSync(program, args, { encoding: 'utf8' }).trim();
+}
+
+function run(program, args, options) {
+  const result = spawnSync(program, args, { stdio: 'inherit', ...options });
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    process.exitCode = result.status ?? (result.signal ? -osConstants.signals[result.signal] : 1);
+  }
+  return result.status === 0;
+}
+
+function readCache(build) {
+  const cache = new Map();
+  for (const line of readFileSync(join(build, 'CMakeCache.txt'), 'utf8').split(/\r?\n/)) {
+    const field = /^([^#/:][^:=]*)(?::[^=]*)?=(.*)$/.exec(line);
+    if (field) cache.set(field[1], field[2]);
+  }
+  return cache;
+}
+
+function findTool(name) {
+  return (process.env.PATH ?? '/bin:/usr/bin').split(delimiter).some(directory => {
+    const path = resolve(directory, name);
+    try {
+      accessSync(path, constants.X_OK);
+      return statSync(path).isFile();
+    } catch (error) {
+      if (!['ENOENT', 'EACCES', 'ENOTDIR'].includes(error.code)) throw error;
+      return false;
+    }
+  });
+}
+
+function redhatOptions() {
+  const libdir = commandOutput('rpm', ['--eval', '%{_lib}']);
+  const options = [`-DCMAKE_INSTALL_LIBDIR=${libdir}`];
+  // Fedora can ship libbfd.so as a linker script for a static archive.
+  const lib = join('/usr', libdir);
+  const bfd = join(lib, 'libbfd.so');
+  const header = Buffer.alloc(16);
+  if (statSync(bfd, { throwIfNoEntry: false })?.isFile()) {
+    const fd = openSync(bfd, 'r');
+    try {
+      readSync(fd, header);
+    } finally {
+      closeSync(fd);
+    }
+  }
+  if (header.toString() === '/* GNU ld script') {
+    const shared = commandOutput('rpm', ['-ql', 'binutils']).split('\n')
+      .filter(path => dirname(path) === lib && /^libbfd-.*\.so$/.test(path.slice(lib.length + 1)));
+    if (shared.length === 1) options.push(`-DZ_BFD_LIBRARY=${shared[0]}`, '-DZ_BFD_INCLUDE_DIR=/usr/include',
+      `-DZ_LIBIBERTY_LIBRARY=${join(lib, 'libiberty.a')}`);
+  }
+  return options;
+}
+
+function main() {
+  if (process.platform !== 'linux') throw new Error('requires Linux');
+  const family = commandOutput(join(root, 'scripts', 'linux-family'), []);
+  if (!Object.hasOwn(tools, family)) {
+    throw new Error(`unsupported distribution ${family} (expected Debian, Arch or Red Hat family)`);
+  }
+  const [selected, ...buildArgs] = process.argv.slice(2);
+  const selection = realpathSync(selected);
+  const cache = readCache(selection);
+  if (cache.get('Z_CONFIG_TARGET') === 'Windows') throw new Error('requires a native Linux configuration');
+  for (const tool of tools[family]) {
+    if (!findTool(tool)) throw new Error(`install ${tool} for ${family} packaging`);
+  }
+  if (family === 'arch' && process.geteuid() === 0) throw new Error('Arch makepkg requires an unprivileged user');
+
+  const build = join(selection, 'pkg', family);
+  console.log(`Packaging ${cache.get('Z_COMPONENTS')} for ${family}`);
+  // Install paths can be compiled into programs, so configure with the final prefix.
+  const args = ['-S', root, '-B', build, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
+    '-DCMAKE_INSTALL_PREFIX=/usr', `-DZ_PACKAGE_FAMILY=${family}`];
+  for (const name of ['CMAKE_C_COMPILER', 'CMAKE_CXX_COMPILER', 'CMAKE_MAKE_PROGRAM',
+    'CMAKE_TOOLCHAIN_FILE', 'CMAKE_PREFIX_PATH', 'Z_COMPONENTS', 'Z_DISABLED_COMPONENTS',
+    'Z_CPU_BASELINE', 'Z_TLS_BROTLI', 'Z_NET_FILTER', 'Z_QUIC_QLOG',
+    'Z_DEPENDENCY_PREFIX_PATH', 'Z_DEPENDENCY_PKG_CONFIG_PATH', 'Z_DEPENDENCY_PKG_CONFIG']) {
+    if (cache.has(name)) args.push(`-D${name}=${cache.get(name)}`);
+  }
+  if (family === 'debian') {
+    const maintainer = process.env.Z_DEBIAN_MAINTAINER || readFileSync(join(root, 'AUTHORS'), 'utf8').split(/\r?\n/)[0];
+    args.push(`-DZ_DEBIAN_MAINTAINER=${maintainer}`,
+      `-DZ_DEBIAN_PCRE_DEV_PACKAGE=${process.env.Z_DEBIAN_PCRE_DEV_PACKAGE ?? 'libpcre3-dev'}`);
+  } else if (family === 'redhat') {
+    args.push(...redhatOptions());
+  } else {
+    args.push('-DCMAKE_INSTALL_LIBDIR=lib');
+  }
+  if (!run('cmake', args) || !run('cmake', ['--build', build, ...buildArgs])) return;
+
+  const output = join(root, 'packages');
+  mkdirSync(output, { recursive: true });
+  const scratch = mkdtempSync(join(output, '.package-'));
+  try {
+    const packaged = family === 'arch' ?
+      run('makepkg', ['--force'], { cwd: join(build, 'arch'),
+        env: { ...process.env, PKGDEST: scratch, Z_PACKAGE_BUILD: build } }) :
+      run('cpack', ['--config', join(build, 'CPackConfig.cmake'), '-B', scratch]);
+    if (!packaged) return;
+    for (const artifact of readdirSync(scratch).sort()) {
+      if (!statSync(join(scratch, artifact), { throwIfNoEntry: false })?.isFile()) continue;
+      const path = join(output, artifact);
+      renameSync(join(scratch, artifact), path);
+      console.log(path);
+    }
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+try {
+  main();
+} catch (error) {
+  console.error(`make pkg: ${error.message}`);
+  process.exitCode = Number.isInteger(error.status) ? error.status : 1;
+}

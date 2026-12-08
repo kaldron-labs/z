@@ -1,0 +1,276 @@
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { closeSync, constants, openSync, readFileSync, readSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { checksum } from '../interop/pcap-tcp';
+import { withPackets } from './packet-io';
+import { sha256, wireTcp, WireOrigins, writeJson } from './test-wire';
+
+const now = () => (performance.timeOrigin + performance.now()) / 1000;
+
+export async function publish(path, text) {
+  assert.ok(statSync(path).isFIFO(), `not a private fixture FIFO: ${path}`);
+  const deadline = performance.now() + 15000;
+  while (performance.now() < deadline) {
+    let fd;
+    try {
+      fd = openSync(path, constants.O_WRONLY | constants.O_NONBLOCK);
+    } catch (error) {
+      if (error.code !== 'ENXIO') throw error;
+      await delay(5);
+      continue;
+    }
+    try {
+      assert.equal(writeSync(fd, text), Buffer.byteLength(text));
+      return;
+    } finally {
+      closeSync(fd);
+    }
+  }
+  throw new Error(`fixture gate did not open: ${path}`);
+}
+
+async function release(path) {
+  assert.ok(statSync(path).isFIFO(), `not a private fixture FIFO: ${path}`);
+  const fd = openSync(path, constants.O_RDWR | constants.O_NONBLOCK);
+  const deadline = performance.now() + 15000;
+  const byte = Buffer.alloc(1);
+  try {
+    while (performance.now() < deadline) {
+      try {
+        if (readSync(fd, byte, 0, byte.length, null)) {
+          assert.equal(byte.toString(), 'R');
+          return;
+        }
+      } catch (error) {
+        if (error.code !== 'EAGAIN') throw error;
+      }
+      await delay(5);
+    }
+  } finally {
+    closeSync(fd);
+  }
+  throw new Error(`fixture release did not arrive: ${path}`);
+}
+
+export function* tcpOptions(tcp) {
+  const end = (tcp[12] >> 4) * 4;
+  assert.ok(end >= 20 && end <= Math.min(60, tcp.length));
+  for (let offset = 20; offset < end;) {
+    const kind = tcp[offset];
+    if (!kind) break;
+    if (kind === 1) {
+      ++offset;
+      continue;
+    }
+    const length = tcp[offset + 1];
+    assert.ok(length >= 2 && offset + length <= end);
+    yield [kind, offset, length];
+    offset += length;
+  }
+}
+
+export function rebuildFrame(template, segment) {
+  const v4 = template.readUInt16BE(12) === 0x0800;
+  const ip = Buffer.from(template.subarray(14, 14 + (v4 ? (template[14] & 15) * 4 : 40)));
+  const tail = Buffer.alloc(v4 ? 4 : 8);
+  const addresses = ip.subarray(v4 ? 12 : 8, v4 ? 20 : 40);
+  if (v4) {
+    ip.writeUInt16BE(ip.length + segment.length, 2);
+    ip.writeUInt16BE(0, 10);
+    ip.writeUInt16BE(checksum(ip), 10);
+    tail[1] = 6;
+    tail.writeUInt16BE(segment.length, 2);
+  } else {
+    ip.writeUInt16BE(segment.length, 4);
+    tail.writeUInt32BE(segment.length);
+    tail[7] = 6;
+  }
+  segment.writeUInt16BE(0, 16);
+  segment.writeUInt16BE(checksum(Buffer.concat([addresses, tail, segment])), 16);
+  return Buffer.concat([template.subarray(0, 14), ip, segment]);
+}
+
+export function tcpPacket(template, seq, payload, flags, tsval) {
+  const { tcp } = wireTcp(template);
+  const header = Buffer.from(tcp.subarray(0, (tcp[12] >> 4) * 4));
+  header.writeUInt32BE(seq, 4);
+  header[13] = flags;
+  const timestamp = [...tcpOptions(header)].find(([kind]) => kind === 8);
+  if (timestamp && tsval != null) {
+    assert.equal(timestamp[2], 10);
+    header.writeUInt32BE(tsval >>> 0, timestamp[1] + 2);
+  }
+  return rebuildFrame(template, Buffer.concat([header, payload]));
+}
+
+export function tcpSacks(segment, base) {
+  const ranges = [];
+  for (const [kind, offset, length] of tcpOptions(segment)) {
+    if (kind !== 5) continue;
+    assert.ok(length >= 10 && (length - 2) % 8 === 0);
+    for (let edge = offset + 2; edge < offset + length; edge += 8) {
+      ranges.push([(segment.readUInt32BE(edge) - base) >>> 0, (segment.readUInt32BE(edge + 4) - base) >>> 0]);
+    }
+  }
+  return ranges;
+}
+
+export async function* received(wire, deadline) {
+  for (;;) {
+    const result = await wire.receive(deadline);
+    if (!result) return;
+    yield result;
+  }
+}
+
+export function wireGate(directory, device, port) {
+  return withPackets(device, {}, async wire => {
+    const origins = new WireOrigins();
+    writeFileSync(join(directory, 'wire-monitor-ready'), 'ready\n');
+    for await (const { frame } of received(wire, performance.now() + 20000)) {
+      origins.observe(frame);
+      const ready = origins.evidence().filter(flow => flow.client[3] === Number(port) && flow.synacks);
+      if (!ready.length) continue;
+      assert.equal(ready.length, 1);
+      const flow = ready[0];
+      writeJson(join(directory, 'wire-origins.json'), flow);
+      await publish(join(directory, 'wire-origins'),
+        `${[flow.client_isn, flow.server_isn].map(isn => (isn + 1) >>> 0).join(' ')}\n`);
+      return;
+    }
+    throw new Error('no actual SYN/SYNACK for application fault gate');
+  });
+}
+
+export function inject(filename) {
+  return withPackets('zutcpsa', { targets: ['zutcpca'] }, async wire => {
+    writeFileSync(filename.replace(/\.[^.]+$/, '.ready'), 'ready');
+    const origins = new WireOrigins();
+    let first;
+    for await (const { frame } of received(wire, performance.now() + 15000)) {
+      origins.observe(frame);
+      const packet = origins.relative(frame);
+      if (!packet) continue;
+      if (packet.dport === 18181 && packet.body.length >= 1024 && !first) {
+        first = { monotonic: performance.now(), stamp: now(), length: packet.body.length };
+      }
+      if (packet.sport !== 18181 || !first || !(packet.flags & 16) || packet.ack < 1072) continue;
+      const partial = 536;
+      assert.ok(partial < first.length);
+      const segment = Buffer.from(packet.tcp.subarray(0, (packet.tcp[12] >> 4) * 4));
+      segment[13] = 16;
+      const partialWire = (packet.ack_base + partial) >>> 0;
+      segment.writeUInt32BE(partialWire, 8);
+      // Retain the actual timestamp echo without making a selective ACK claim.
+      for (const [kind, offset, length] of tcpOptions(segment)) {
+        if (kind === 5) segment.fill(1, offset, offset + length);
+      }
+      const injected = rebuildFrame(frame, segment);
+      const remaining = first.monotonic + 150 - performance.now();
+      if (remaining > 0) await delay(remaining);
+      const stamp = now();
+      await wire.send(injected);
+      writeJson(filename, { partial_frontier: partial, original_frontier: packet.ack,
+        wire_original_frontier: packet.wire_ack, ack_base: packet.ack_base, wire_partial_frontier: partialWire,
+        first_data_time: first.stamp, injected_time: stamp, delay_from_first_data: stamp - first.stamp,
+        packet_sha256: sha256(injected) });
+      return;
+    }
+    throw new Error('no established DATA/ACK suitable for partial ACK injection');
+  });
+}
+
+function finWindowPacket(frame, origins) {
+  origins.observe(frame);
+  const packet = origins.relative(frame);
+  if (!packet) return;
+  const { wire_seq, wire_ack, seq_base, ack_base, sport, dport, seq, ack, flags, window, body } = packet;
+  return { wire_seq, wire_ack, seq_base, ack_base, sport, dport, seq, ack, flags, window,
+    data_length: body.length, persist: !body.length && (flags & 0x1f) === 0x10 };
+}
+
+export function windowProbe(directory, device, positive) {
+  return withPackets(device, {}, async wire => {
+    const initiator = positive ? 18192 : Number(readFileSync(join(directory, 'fin-window-role'), 'utf8'));
+    const origins = new WireOrigins();
+    const evidence = [];
+    const deadline = performance.now() + (positive ? 20000 : 15000);
+    writeFileSync(join(directory, 'monitor-ready'), 'ready\n');
+    const stages = positive ? [[400, 'reopen'], [800, 'reopen-second']] : [[19, 'reopen']];
+    for (const [frontier, gate] of stages) {
+      let zero, witness;
+      for await (const { frame } of received(wire, deadline)) {
+        const packet = finWindowPacket(frame, origins);
+        if (!packet) continue;
+        if (packet.sport === initiator) {
+          assert.ok(!(packet.flags & 1), 'FIN escaped a closed window');
+          if (packet.persist && packet.seq === (positive ? 999 : 18) && zero) {
+            witness = { zero_window: zero, persist: packet };
+            break;
+          }
+        } else if ((!positive || packet.sport === 18191) && packet.ack === frontier && !packet.window) {
+          zero = packet;
+        }
+      }
+      assert.ok(witness, `no persist after strict receiver window ${frontier}`);
+      if (positive) evidence.push(witness);
+      else writeJson(join(directory, 'persist-observed.json'), witness);
+      await publish(join(directory, gate), 'R');
+    }
+    if (positive) writeJson(join(directory, 'positive-window-probes.json'), evidence);
+  });
+}
+
+export function abortInject(directory, device) {
+  return withPackets(device, { targets: [device] }, async wire => {
+    const victim = Number(readFileSync(join(directory, 'abort-victim'), 'utf8'));
+    const origins = new WireOrigins();
+    writeFileSync(join(directory, 'monitor-ready'), 'ready\n');
+    await release(join(directory, 'ready'));
+    const deadline = performance.now() + 15000;
+    let original, template;
+    const suffix = Buffer.from('native-mx-byte-path');
+    for await (const { frame } of received(wire, deadline)) {
+      origins.observe(frame);
+      const packet = origins.relative(frame);
+      if (packet && packet.dport === victim && packet.seq === 0 && (packet.flags & 8) &&
+        packet.body.subarray(-suffix.length).equals(suffix)) {
+        original = packet;
+        template = frame;
+        break;
+      }
+    }
+    assert.ok(template, 'no actual established DATA suitable for fatal-input injection');
+    const timestamp = [...tcpOptions(original.tcp)].find(([kind]) => kind === 8);
+    if (timestamp) assert.equal(timestamp[2], 10);
+    const freshTs = timestamp ? (original.tcp.readUInt32BE(timestamp[1] + 2) + 1000) >>> 0 : null;
+    const future = tcpPacket(template, (original.seq_base + 32) >>> 0, Buffer.from('?'), 0x18, freshTs);
+    writeFileSync(join(directory, 'future-data.packet'), future);
+    await wire.send(future);
+    let witness;
+    for await (const { frame } of received(wire, deadline)) {
+      origins.observe(frame);
+      const packet = origins.relative(frame);
+      if (!packet || packet.sport !== victim || packet.dport !== original.sport) continue;
+      const { tcp, body, ...header } = packet;
+      const ranges = tcpSacks(tcp, packet.ack_base);
+      if (ranges.some(([left, right]) => left === 32 && right === 33)) {
+        assert.equal(packet.ack, 19, 'future DATA advanced ACK');
+        witness = { header, sack_blocks: ranges };
+        break;
+      }
+    }
+    assert.ok(witness, 'future DATA was not acknowledged as retained');
+    const final = tcpPacket(template, (original.seq_base + 19) >>> 0, Buffer.alloc(0), 0x11, freshTs);
+    writeFileSync(join(directory, 'conflicting-fin.packet'), final);
+    await wire.send(final);
+    writeJson(join(directory, 'fatal-injection.json'), { future_sequence: 32, fin_sequence: 19,
+      probe_timestamp: freshTs, retained_future_ack: witness, future_sha256: sha256(future),
+      fin_sha256: sha256(final) });
+    await publish(join(directory, 'injected'), 'R');
+  });
+}

@@ -1,0 +1,379 @@
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { b64, unb64 } from './fixture-auth';
+
+export { stateCycle } from './fixture-ping';
+
+const STALE_ETAG = '"stale"';
+
+function idempotence() {
+  return { 'Idempotency-Key': randomBytes(16).toString('hex') };
+}
+
+function management(fixture, token) {
+  return async (method, path, body, options) => (await fixture.request(method, path, body, { token, ...options }))[0];
+}
+
+export async function appDisable(fixture, token, appId) {
+  const request = management(fixture, token);
+  const query = '/admin/apps?id=' + appId;
+  const before = (await request('GET', query)).items[0];
+  const changed = await request('PUT', '/admin/apps/' + appId + '/state',
+    { state: 'Disabled' }, { headers: { 'If-Match': before.etag } });
+  assert.notEqual(changed.item.etag, before.etag);
+  const disabled = (await request('GET', query)).items[0];
+  assert.equal(disabled.state, 'Disabled');
+  await fixture.request('GET', '/.well-known/oauth-authorization-server/oauth2/' + appId, null, { status: 500 });
+  await fixture.request('GET', fixture.oauth(appId, 'keys'), null, { status: 500 });
+}
+
+export async function managementMatrix(fixture, token, workload) {
+  const request = management(fixture, token);
+  const catalog = await request('GET', '/admin/operations?limit=1000');
+  const operations = catalog.items;
+  fixture.operations = operations;
+  assert.equal(operations.length, 61);
+  assert.ok(!Object.hasOwn(catalog, 'next_cursor'));
+  assert.equal(new Set(operations.map(operation => operation.id)).size, operations.length);
+  assert.equal(new Set(operations.map(operation => operation.name)).size, operations.length);
+  const issuer = await request('GET', '/admin/issuer');
+  const readKey = idempotence();
+  for (let attempt = 0; attempt < 2; ++attempt) {
+    const replay = await request('GET', '/admin/issuer', null, { headers: readKey });
+    assert.deepEqual(replay.items, issuer.items);
+  }
+  const readQuery = new URLSearchParams({ operation: 'issuerQuery', idempotence: readKey['Idempotency-Key'] });
+  const readRequest = await request('GET', '/admin/operations?' + readQuery);
+  assert.deepEqual(readRequest.items, []);
+  const coreId = issuer.items[0].core_app_id;
+  const actions = (await request('GET', '/admin/apps/' + coreId + '/actions?limit=1000')).items;
+  const byId = new Map(actions.map(action => [action.id, action]));
+  const workloadActions = (await fixture.verifyJwt(workload)).actions;
+  const routes = new Map();
+  const body = method => method === 'GET' || method === 'DELETE' ? null : {};
+  for (const operation of operations) {
+    assert.equal(operation.action, 'Zum.' + operation.name);
+    assert.equal(byId.get(operation.id)?.name, operation.action);
+    const path = operation.path.replace(/\{[^}]+\}/g, '1');
+    const { method } = operation;
+    if (!routes.has(path)) routes.set(path, new Set());
+    routes.get(path).add(method);
+    await fixture.request(method, path, body(method), { status: 401 });
+    await fixture.request(method, path, body(method), { token: 'invalid', status: 401 });
+    // The enrolled service gets operationQuery through AdminAccess rather than its token's catalog actions.
+    if (!workloadActions.includes(operation.action) && operation.name !== 'operationQuery') {
+      await fixture.request(method, path, body(method), { token: workload, status: 403 });
+    }
+  }
+  for (const [path, allowed] of routes) {
+    const method = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].find(candidate => !allowed.has(candidate));
+    assert.ok(method, 'no disallowed method for ' + path);
+    const [, headers] = await fixture.request(method, path, body(method), { status: 405 });
+    assert.deepEqual(new Set(headers.allow.split(',').map(value => value.trim())), allowed);
+  }
+}
+
+export function reportCoverage(fixture) {
+  const observed = new Map();
+  for (const operation of fixture.operations) {
+    const pattern = operation.path.split(/(\{[^}]+\})/).map(part =>
+      part.startsWith('{') ? '[^/]+' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('');
+    const route = new RegExp('^' + operation.method + ' ' + pattern + '$');
+    const statuses = new Set();
+    for (const [key, values] of fixture.calls) {
+      if (route.test(key)) for (const value of values) statuses.add(value);
+    }
+    observed.set(operation.name, statuses);
+  }
+  const missing = [...observed].filter(([, values]) => ![...values].some(value => value >= 200 && value < 300))
+    .map(([name]) => name).sort();
+  console.log(`# administrative operations with observed success: ${observed.size - missing.length}/${observed.size}`);
+  console.log('# administrative operations without success coverage: ' + missing.join(', '));
+  assert.deepEqual(missing, [], 'administrative success coverage is incomplete');
+  for (const status of [401, 403, 400, 412, 503]) {
+    const absent = [...observed].filter(([, values]) => !values.has(status)).map(([name]) => name).sort();
+    console.log(`# administrative operations with observed HTTP${status}: ${observed.size - absent.length}/${observed.size}`);
+    if (status === 401 || status === 403) assert.deepEqual(absent, [], `administrative HTTP${status} coverage missing`);
+  }
+}
+
+export async function administrativeQueries(fixture, token, appId) {
+  const request = management(fixture, token);
+  const hidden = new Set(['owner', 'private_material', 'provider_ref', 'public_key', 'digest', 'spent', 'challenge',
+    'binding_digest', 'pkce_challenge', 'oauth_state', 'refresh_token', 'secret', 'secret_digest']);
+  for (const collection of ['credentials', 'auth-policies', 'identities', 'evidence', 'sessions', 'consents', 'grants', 'signing-keys']) {
+    const path = '/admin/' + collection;
+    const all = await request('GET', path + '?limit=1000');
+    assert.ok(!Object.hasOwn(all, 'next_cursor'));
+    const keys = all.items.flatMap(row => Object.keys(row));
+    assert.ok(keys.every(key => /^[a-z][a-z0-9_]*$/.test(key)), collection);
+    assert.equal(all.items.length === 0, collection === 'identities' || collection === 'evidence', collection);
+    assert.ok(!keys.some(key => hidden.has(key)), collection);
+    assert.ok(!JSON.stringify(all).includes(token));
+    await request('GET', path + '?unsupported=x', null, { status: 400 });
+    const pages = [];
+    let cursor;
+    do {
+      const query = new URLSearchParams({ limit: 1 });
+      if (cursor) query.set('cursor', cursor);
+      const page = await request('GET', path + '?' + query);
+      pages.push(...page.items);
+      assert.ok(pages.length <= all.items.length, collection);
+      cursor = page.next_cursor;
+    } while (cursor);
+    assert.deepEqual(pages, all.items, collection);
+  }
+  const policy = await request('GET', '/admin/auth-policies?app_id=' + appId);
+  assert.equal(policy.items.length, 1);
+  assert.equal(policy.items[0].app_id, appId);
+  await request('GET', '/admin/auth-policies?app_id=invalid', null, { status: 400 });
+}
+
+async function revokeUserRecords(request, user) {
+  const grantsPath = '/admin/grants?limit=1000';
+  const grants = (await request('GET', grantsPath)).items;
+  const selected = grants.find(row => row.user_id === user.id && row.state === 'Active');
+  assert.ok(selected, 'recovery did not create an active grant');
+  assert.equal(b64(unb64(selected.id)), selected.id);
+  const selectedQuery = { id: selected.id, limit: 1 };
+  for (const expected of [1, 0]) {
+    const result = await request('POST', '/admin/grants/revoke', selectedQuery, { headers: idempotence() });
+    assert.equal(result.item.revoked, expected);
+    const rows = (await request('GET', grantsPath)).items;
+    assert.equal(rows.find(row => row.id === selected.id)?.state, 'Revoked');
+    assert.deepEqual(rows.filter(row => row.id !== selected.id), grants.filter(row => row.id !== selected.id));
+  }
+  const belongs = row => row.user_id === user.id;
+  const active = row => belongs(row) && row.state !== 'Revoked' && row.state !== 'Consumed';
+  for (const collection of ['sessions', 'consents', 'grants']) {
+    const query = '/admin/' + collection + '?limit=1000';
+    const path = '/admin/' + collection + '/revoke';
+    const before = (await request('GET', query)).items;
+    const eligible = before.filter(active);
+    const body = { user_id: user.id, limit: 1 };
+    const revoke = async (value = body) => (await request('POST', path, value, { headers: idempotence() })).item.revoked;
+    await request('POST', path, body, { status: 400 });
+    await request('POST', path, { ...body, limit: 0 }, { headers: idempotence(), status: 400 });
+    if (!eligible.length) {
+      // Exact revocation can remove the last grant while the filtered call still succeeds.
+      assert.equal(collection, 'grants');
+      assert.equal(await revoke(), 0);
+      continue;
+    }
+    assert.equal(await revoke(), 1, collection + ' did not revoke one eligible record');
+    const after = (await request('GET', query)).items;
+    assert.deepEqual(after.filter(row => !belongs(row)), before.filter(row => !belongs(row)));
+    const remaining = after.filter(active);
+    assert.equal(remaining.length, eligible.length - 1);
+    assert.equal(await revoke({ ...body, limit: 1000 }), remaining.length);
+    assert.equal(await revoke(), 0);
+  }
+}
+
+async function cleanupGrants(request) {
+  const query = '/admin/grants?limit=1000';
+  const path = '/admin/grants/cleanup';
+  const grants = (await request('GET', query)).items;
+  await request('POST', path, { limit: 1 }, { status: 400 });
+  await request('POST', path, { limit: 0 }, { headers: idempotence(), status: 400 });
+  const now = () => Math.floor(Date.now() / 1000);
+  await request('POST', path, { limit: 1, before: now() + 86_400 }, { headers: idempotence(), status: 400 });
+  const cleaned = await request('POST', path, { limit: 1 }, { headers: idempotence() });
+  const cutoff = now();
+  const after = (await request('GET', query)).items;
+  const remaining = new Set(after.map(row => row.id));
+  const removed = grants.filter(row => !remaining.has(row.id));
+  assert.equal(removed.length, cleaned.item.removed);
+  assert.ok(removed.length <= 1);
+  assert.ok(removed.every(row => row.expires <= cutoff));
+  assert.deepEqual(after, grants.filter(row => remaining.has(row.id)));
+}
+
+export async function definitionLifecycle(fixture, token, appId) {
+  const request = management(fixture, token);
+  const create = async (path, body) => (await request('POST', path, body, { headers: idempotence(), status: 201 })).item;
+  const items = async path => (await request('GET', path)).items;
+  const first = async path => (await items(path))[0];
+
+  async function edit(query, path, method, value) {
+    const before = await first(query);
+    const mutate = (etag, status) => request(method, path, value, { headers: etag ? { 'If-Match': etag } : {}, status });
+    await mutate(null, 428);
+    await mutate(STALE_ETAG, 412);
+    const changed = await mutate(before.etag, 200);
+    const after = await first(query);
+    assert.equal(after.etag, changed.item.etag);
+    assert.notEqual(after.etag, before.etag);
+    assert.equal(BigInt(after.version), BigInt(before.version) + 1n);
+    for (const [key, wanted] of Object.entries(value)) assert.deepEqual(after[key], wanted);
+    await mutate(before.etag, 412);
+    assert.deepEqual(await first(query), after);
+  }
+
+  const prefix = '/admin/apps/' + appId;
+  const policyQuery = '/admin/auth-policies?app_id=' + appId;
+  const policy = await first(policyQuery);
+  const policyFields = ['provider_id', 'local_first', 'eligibility_mode', 'eligibility_claim', 'eligibility_values',
+    'assignment_max_age', 'session_idle', 'session_absolute', 'token_lifetime', 'consent_policy', 'state'];
+  const replacement = Object.fromEntries(policyFields.map(field => [field, policy[field]]));
+  replacement.token_lifetime = policy.token_lifetime - 1;
+  await edit(policyQuery, prefix + '/auth-policy', 'PUT', replacement);
+  const mappingsQuery = prefix + '/role-mappings?limit=1000';
+  const mappings = await items(mappingsQuery);
+  assert.ok(mappings.length);
+  const mapping = mappings[0];
+  const mappingPath = `${prefix}/role-mappings/${mapping.provider_id}/${b64(mapping.value)}`;
+  await request('DELETE', mappingPath, null, { status: 428 });
+  await request('DELETE', mappingPath, null, { headers: { 'If-Match': STALE_ETAG }, status: 412 });
+  await request('DELETE', mappingPath, null, { headers: { 'If-Match': mapping.etag } });
+  assert.deepEqual(await items(mappingsQuery), mappings.slice(1));
+
+  const role = await create(prefix + '/roles', { name: 'lifecycle', label: 'Lifecycle' });
+  const roleQuery = prefix + '/roles?id=' + role.id;
+  const rolePath = prefix + '/roles/' + role.id;
+  await edit(roleQuery, rolePath, 'PATCH', { label: 'Updated lifecycle' });
+  await edit(roleQuery, rolePath + '/state', 'PUT', { state: 'Disabled' });
+  const client = await create('/admin/clients', {
+    app_id: appId, profile: 'native', label: 'Lifecycle', redirect_uris: ['http://127.0.0.1:49152/callback'], grants: 'AuthCode'
+  });
+  await edit('/admin/clients?id=' + client.id, '/admin/clients/' + client.id + '/state', 'PUT', { state: 'Disabled' });
+  const secret = randomBytes(32).toString('base64url');
+  const provider = await create('/admin/providers', {
+    name: 'lifecycle', issuer: 'https://lifecycle.example', client_id: 'before', client_secret: secret,
+    scopes: ['openid', 'roles'], role_claim: 'roles', claim_source: 'IDToken'
+  });
+  const providerQuery = '/admin/providers?id=' + provider.id;
+  const providerPath = '/admin/providers/' + provider.id;
+  assert.ok(!JSON.stringify(provider).includes(secret));
+  assert.ok(!JSON.stringify(await request('GET', providerQuery)).includes(secret));
+  await edit(providerQuery, providerPath, 'PATCH', { client_id: 'after' });
+  await edit(providerQuery, providerPath + '/state', 'PUT', { state: 'Disabled' });
+
+  const invited = await create('/admin/users', { name: 'lifecycle-user' });
+  assert.ok(invited.enrollment_url);
+  const user = await first('/admin/users?name=user&source=Local');
+  const userQuery = '/admin/users?id=' + user.id;
+  const userPath = '/admin/users/' + user.id;
+  await edit(userQuery, userPath, 'PATCH', { profile: 'Ping user', email: 'user@example.com' });
+  const credentials = await items('/admin/credentials?user_id=' + user.id);
+  assert.equal(credentials.length, 1);
+  const credentialId = credentials[0].id;
+  const credentialQuery = '/admin/credentials?id=' + credentialId;
+  const credentialPath = '/admin/credentials/' + credentialId;
+  assert.deepEqual(await items(credentialQuery), credentials);
+  const limited = await request('GET', '/admin/credentials?' + new URLSearchParams({ user_id: user.id, limit: 1 }));
+  assert.deepEqual(limited.items, credentials);
+  assert.ok(!Object.hasOwn(limited, 'next_cursor'));
+  for (const query of [{ user_id: 'invalid' }, { id: '!' }, { id: credentialId, user_id: user.id }]) {
+    await request('GET', '/admin/credentials?' + new URLSearchParams(query), null, { status: 400 });
+  }
+  assert.deepEqual(await items('/admin/credentials?user_id=' + invited.id), []);
+  await edit(credentialQuery, credentialPath, 'PATCH', { label: 'Updated passkey' });
+  await edit(credentialQuery, credentialPath + '/state', 'PUT', { state: 'Disabled' });
+
+  const before = await first(userQuery);
+  const recoveryHeaders = idempotence();
+  const recover = (etag, status = 200) =>
+    request('POST', userPath + '/recover', {}, { headers: etag ? { ...recoveryHeaders, 'If-Match': etag } : recoveryHeaders, status });
+  await recover(null, 428);
+  await recover(STALE_ETAG, 412);
+  const recovery = await recover(before.etag);
+  assert.equal(recovery.item.id, user.id);
+  assert.ok(recovery.item.recovery_url);
+  const after = await first(userQuery);
+  assert.equal(after.state, 'Suspended');
+  assert.equal(BigInt(after.version), BigInt(before.version) + 1n);
+  assert.equal(BigInt(after.auth_version), BigInt(before.auth_version) + 1n);
+  const replay = await recover(before.etag);
+  assert.equal(replay.status, 'complete');
+  assert.ok(!JSON.stringify(replay).includes('recovery_url'));
+  assert.deepEqual(await first(userQuery), after);
+  await revokeUserRecords(request, user);
+  await cleanupGrants(request);
+}
+
+export async function numericFilters(fixture, token, appId, actionId) {
+  const request = management(fixture, token);
+  const prefix = '/admin/apps/' + appId;
+  const filters = [
+    ...['apps', 'users', 'providers'].map(collection => ['/admin/' + collection, 'id']),
+    ['/admin/auth-policies', 'app_id'], [prefix + '/assignments', 'user_id'],
+    [prefix + '/actions', 'id'], [prefix + '/roles', 'id']
+  ];
+  for (const [path, field] of filters) {
+    for (const invalid of ['invalid', '1tail', '-1', '18446744073709551615', '']) {
+      await request('GET', path + '?' + new URLSearchParams({ [field]: invalid }), null, { status: 400 });
+    }
+  }
+  await request('GET', prefix + '/actions?id=4294967296', null, { status: 400 });
+  for (const invalid of ['invalid', '0', '18446744073709551615', appId + 'tail']) {
+    await request('GET', '/admin/apps/' + invalid + '/roles', null, { status: 400 });
+  }
+  const padded = (await request('GET', '/admin/apps?id=000' + appId)).items;
+  assert.equal(padded.length, 1);
+  assert.equal(padded[0].id, appId);
+  const maximum = await request('GET', '/admin/apps?id=18446744073709551614');
+  assert.deepEqual(maximum.items, []);
+
+  // The first action is addressable by its zero-based position.
+  assert.equal(actionId, 0);
+  const query = prefix + '/actions?id=' + actionId;
+  const path = prefix + '/actions/' + actionId + '/state';
+  const first = async () => (await request('GET', query)).items[0];
+  let current = await first();
+  const change = (state, etag, status = 200) =>
+    request('PUT', path, { state }, { headers: etag ? { 'If-Match': etag } : {}, status });
+  await change('Suspended', null, 428);
+  await change('Suspended', STALE_ETAG, 412);
+  for (const state of ['Suspended', 'Active']) {
+    await change(state, current.etag);
+    const changed = await first();
+    assert.equal(changed.id, actionId);
+    assert.equal(changed.state, state);
+    assert.equal(BigInt(changed.version), BigInt(current.version) + 1n);
+    await change(state, changed.etag);
+    assert.deepEqual(await first(), changed);
+    current = changed;
+  }
+  await fixture.stop();
+  await fixture.start();
+  assert.deepEqual(await first(), current);
+}
+
+export async function pendingUser(fixture, token) {
+  const request = management(fixture, token);
+  const { item: user } = await fixture.adminSecret('userInvite', { name: 'pending-state' });
+  assert.ok(user.enrollment_url);
+  const query = '/admin/users?id=' + user.id;
+  const path = '/admin/users/' + user.id + '/state';
+  const first = async () => (await request('GET', query)).items[0];
+  const change = (state, etag, status = 200) =>
+    request('PUT', path, { state }, { headers: etag ? { 'If-Match': etag } : {}, status });
+  let current = await first();
+  assert.equal(current.state, 'Pending');
+  await change('Active', null, 428);
+  await change('Active', STALE_ETAG, 412);
+  const rejected = await change('Active', current.etag, 409);
+  const failures = [rejected.correlation_id];
+  for (const state of ['Suspended', 'Disabled']) {
+    await change(state, current.etag);
+    const changed = await first();
+    assert.equal(changed.state, state);
+    assert.equal(BigInt(changed.version), BigInt(current.version) + 1n);
+    assert.equal(BigInt(changed.auth_version), BigInt(current.auth_version) + 1n);
+    const failure = await change('Active', changed.etag, 409);
+    failures.push(failure.correlation_id);
+    assert.deepEqual(await first(), changed);
+    current = changed;
+  }
+  await request('GET', '/admin/audit', null, { status: 404 });
+  await request('POST', '/admin/audit/cleanup', {}, { status: 404 });
+  const capability = new URL(user.enrollment_url).searchParams.get('capability');
+  assert.ok(capability, 'pending user invitation lacks capability');
+  return [query, path, current, {
+    actor: (await fixture.verifyJwt(token)).sub, path, failures, secrets: [token, capability, user.enrollment_url]
+  }];
+}

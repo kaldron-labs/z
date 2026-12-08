@@ -1,0 +1,54 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createWriteStream } from 'node:fs';
+import { pipeline } from 'node:stream/promises';
+import tar from 'tar-stream';
+
+async function childStreams(program, args, options, use) {
+  const child = spawn(program, args, { stdio: ['ignore', 'pipe', 'inherit'], ...options });
+  const exited = once(child, 'close').then(([code, signal]) => {
+    if (code !== 0) throw new Error(`${program} failed with ${signal ?? code}`);
+  });
+  try {
+    await Promise.all([exited, use(child)]);
+  } catch (error) {
+    child.kill();
+    await exited.catch(() => {});
+    throw error;
+  }
+}
+
+export function readTar(program, args, consume, cwd) {
+  return childStreams(program, args, { cwd }, async child => {
+    const input = tar.extract();
+    async function readEntries() {
+      for await (const entry of input) {
+        await consume(entry);
+        entry.resume();
+      }
+    }
+    await Promise.all([pipeline(child.stdout, input), readEntries()]);
+  });
+}
+
+export function writeCompressedTar(path, fill) {
+  const env = { ...process.env, XZ_DEFAULTS: '', XZ_OPT: '' };
+  return childStreams('xz', ['-6', '--threads=1', '--stdout'],
+    { stdio: ['pipe', 'pipe', 'inherit'], env }, async child => {
+      const archive = tar.pack();
+      async function fillArchive() {
+        try {
+          await fill(archive);
+          archive.finalize();
+        } catch (error) {
+          archive.destroy(error);
+          throw error;
+        }
+      }
+      await Promise.all([
+        pipeline(archive, child.stdin),
+        pipeline(child.stdout, createWriteStream(path, { mode: 0o600 })),
+        fillArchive()
+      ]);
+    });
+}

@@ -1,0 +1,91 @@
+import { once } from 'node:events';
+import { request as requestHttp } from 'node:http';
+import { request as requestHttps } from 'node:https';
+import assert from 'node:assert/strict';
+import { createConnection, createServer } from 'node:net';
+import { pathToFileURL } from 'node:url';
+
+const residueFile = process.env.Z_ZI_RESIDUE_MODULE;
+const residuePath = residueFile ? pathToFileURL(residueFile) : new URL('../../zi/itest/residue/node-residue', import.meta.url);
+
+export { LineProcess } from '../../zi/itest/line-process';
+export const { Residue } = await import(residuePath);
+
+export async function listenLoopback(server) {
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  return server.address().port;
+}
+
+export function closeServer(server) {
+  return new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+}
+
+export async function freePort() {
+  const server = createServer();
+  const port = await listenLoopback(server);
+  await closeServer(server);
+  return port;
+}
+
+export function httpRequest(url, { method = 'GET', headers, body, ca, timeout = 20_000 } = {}) {
+  const parsed = new URL(url);
+  const request = parsed.protocol === 'https:' ? requestHttps : requestHttp;
+  return new Promise((resolve, reject) => {
+    const pending = request(parsed, { method, headers, ca, signal: AbortSignal.timeout(timeout) }, async response => {
+      try {
+        const chunks = [];
+        for await (const chunk of response) chunks.push(chunk);
+        resolve({ status: response.statusCode, headers: response.headers, body: Buffer.concat(chunks) });
+      } catch (error) {
+        reject(error);
+      }
+    });
+    pending.once('error', reject);
+    pending.end(body);
+  });
+}
+
+export function tapDiagnostic(error) {
+  for (const line of String(error.message ?? error).split('\n')) console.log(`# ${line}`);
+}
+
+export async function availablePorts(count) {
+  const reservations = [];
+  try {
+    const ports = [];
+    for (let index = 0; index < count; ++index) {
+      const listener = createServer();
+      reservations.push(listener);
+      ports.push(await listenLoopback(listener));
+    }
+    return ports;
+  } finally {
+    await Promise.all(reservations.map(listener => closeServer(listener)));
+  }
+}
+
+export function openPort(port) {
+  return new Promise((resolve, reject) => {
+    const socket = createConnection({ port, host: '127.0.0.1' });
+    socket.setTimeout(1000, () => socket.destroy(new Error('cluster connection timed out')));
+    socket.once('connect', () => { socket.destroy(); resolve(true); });
+    socket.once('error', error => error.code === 'ECONNREFUSED' ? resolve(false) : reject(error));
+  });
+}
+
+export async function activeNode(processes) {
+  const events = processes.map(() => new Set());
+  const waiting = new Map(processes.map((process, index) => [index, process.line(30_000).then(line => ({ index, line }))]));
+  for (;;) {
+    const { index, line } = await Promise.race(waiting.values());
+    const seen = events[index];
+    if (line === 'zumd: active' || line === 'zumd: listening') seen.add(line);
+    if (seen.size === 2) {
+      const follower = 1 - index;
+      assert.equal(events[follower].size, 0, 'only the active node may bind HTTP');
+      return { leader: index, follower, pending: waiting.get(follower) };
+    }
+    waiting.set(index, processes[index].line(30_000).then(value => ({ index, line: value })));
+  }
+}

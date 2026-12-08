@@ -1,0 +1,575 @@
+#!/usr/bin/env node
+// (c) Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readSync, readdirSync,
+  realpathSync, statSync } from 'node:fs';
+import { constants, cpus, machine, release, tmpdir, type } from 'node:os';
+import { dirname, extname, join, relative, resolve } from 'node:path';
+import { isIPv4 } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { performance } from 'node:perf_hooks';
+import { certificate, digest, FixtureProcess, records } from '../util/pair-test';
+import { json, parseJson, writeJson } from './measurement-json';
+import { report } from './load-report';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const BASE = dirname(HERE);
+const ROOT = dirname(BASE);
+const PROFILES = ['scalar', 'groups', 'text', 'fragmentation', 'replay', 'overload'];
+const PAIRS = ['native-native', 'native-quickfix', 'quickfix-native', 'quickfix-quickfix'];
+const TRANSPORTS = ['tcp', 'tls'];
+const DEFAULTS = {
+  'native-client': null, 'native-server': null, 'quickfix-client': null, 'quickfix-server': null,
+  dictionary: null, artifacts: null,
+  pair: null, profile: null, transport: null, count: 10000, warmup: 1000, rate: 0,
+  'overload-rate': 1000000, inflight: 64, sessions: 1, repeat: 3, retain: 4096,
+  'cache-bytes': 64 << 20, 'queue-bytes': 16 << 20, parties: 32, subs: 8, text: 4096, fragment: 64,
+  seed: 1, sender: 'ZFIX-C', target: 'ZFIX-S', deadline: 120, 'ready-timeout': 15, 'process-timeout': 150,
+  'build-label': 'unverified', network: 'loopback', 'tcp-backend': 'kernel', heaptrace: null, audittrace: null,
+  'framework-heaps': false, 'remote-host': null, 'remote-ports': null, 'remote-client': 'native',
+  'remote-server-label': 'external', ca: null
+};
+const REPEATED = new Set(['pair', 'profile', 'transport']);
+const CHOICES = { pair: PAIRS, profile: PROFILES, transport: TRANSPORTS, network: ['loopback', 'fixture-veth'],
+  tcpBackend: ['kernel', 'zutcp'], remoteClient: ['native', 'quickfix'] };
+const HELP = 'Usage: load --dictionary FIX44.xml [OPTIONS]\n' +
+  'Measure independent FIX peers in separate processes and retain raw evidence.\n\n' +
+  Object.entries(DEFAULTS).map(([name, value]) => `  --${name}${typeof value === 'boolean' ? '' : ' VALUE'}`).join('\n') + '\n';
+
+function optionName(name) {
+  return name.replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+}
+
+function numberOption(key, raw) {
+  if (key.endsWith('-timeout')) {
+    const value = Number(raw);
+    assert.ok(raw.trim() && Number.isFinite(value), 'invalid number for --' + key);
+    return value;
+  }
+  assert.match(raw, /^[+-]?\d+$/, 'invalid integer for --' + key);
+  if (['seed', 'cache-bytes', 'queue-bytes'].includes(key)) return parseJson(BigInt(raw).toString());
+  const value = Number(raw);
+  assert.ok(Number.isSafeInteger(value), 'integer outside supported range for --' + key);
+  return value;
+}
+
+function readOptions(args) {
+  const options = Object.fromEntries(Object.entries(DEFAULTS).map(([name, value]) =>
+    [name, { type: typeof value === 'boolean' ? 'boolean' : 'string', multiple: REPEATED.has(name) }]));
+  const { values } = parseArgs({ args, options: { ...options, help: { type: 'boolean', short: 'h' } } });
+  if (values.help) return;
+  return Object.fromEntries(Object.entries(DEFAULTS).map(([name, value]) => [
+    optionName(name),
+    values[name] === undefined ? value : typeof value === 'number' ? numberOption(name, values[name]) : values[name]
+  ]));
+}
+
+function validateOptions(options) {
+  assert.notEqual(process.platform, 'win32', 'wait4 process resource measurement requires a supported POSIX host');
+  assert.ok(options.dictionary, '--dictionary is required');
+  for (const [key, choices] of Object.entries(CHOICES)) {
+    if (options[key] === null) continue;
+    assert.ok([options[key]].flat().every(value => choices.includes(value)), 'invalid choice for ' + key);
+  }
+  assert.ok(options.tcpBackend !== 'zutcp' || options.network === 'fixture-veth',
+    'Zutcp measurements require --network fixture-veth');
+  options.clientNamespace = null;
+  options.serverNamespace = null;
+  options.serverIp = null;
+  options.nativePoolCount = null;
+  if (options.network === 'fixture-veth') {
+    assert.ok(!options.remoteHost && !(options.profile ?? PROFILES).some(value => ['fragmentation', 'replay'].includes(value)),
+      'fixture-veth requires local direct profiles (no fragmentation/replay)');
+    assert.equal(process.env.ZFIX_INTEROP_AFXDP, '1', 'launch fixture-veth through zfix/interop/afxdp-fixture.sh');
+    options.clientNamespace = process.env.ZFIX_INTEROP_CLIENT_NS;
+    options.serverNamespace = process.env.ZFIX_INTEROP_SERVER_NS;
+    options.serverIp = process.env.ZFIX_INTEROP_SERVER_IP;
+    assert.ok(typeof options.serverIp === 'string' && isIPv4(options.serverIp),
+      'fixture-veth requires the fixture server IPv4 address');
+    assert.ok(options.clientNamespace && options.serverNamespace, 'fixture-veth requires both peer namespaces');
+    assert.ok(options.sessions <= 65536 - 19140, 'fixture-veth sessions exceed the fixed listener port range');
+    if (options.tcpBackend === 'zutcp') {
+      options.nativePoolCount = numberOption('pool-count', process.env.ZFIX_INTEROP_POOL_COUNT ?? '1024');
+      assert.ok(options.nativePoolCount >= 1024 && options.nativePoolCount <= 65536,
+        'ZFIX_INTEROP_POOL_COUNT must be between 1024 and 65536');
+    }
+  }
+  const bin = process.env.Z_BUILD_DIR && resolve(process.env.Z_BUILD_DIR, 'bin');
+  const nativePrefix = options.tcpBackend === 'zutcp' ? 'afxdp_' : '';
+  const nativeDirectory = bin || join(BASE, nativePrefix ? 'interop' : 'util');
+  options.nativeClient ??= join(nativeDirectory, nativePrefix + 'zfix');
+  options.nativeServer ??= join(nativeDirectory, nativePrefix + 'zfixd');
+  options.quickfixClient ??= bin ? join(bin, 'zfix-quickfix-client') : join(BASE, 'interop', 'quickfix');
+  options.quickfixServer ??= bin ? join(bin, 'zfix-quickfix-server') : join(BASE, 'interop', 'quickfixd');
+  const positive = ['count', 'inflight', 'sessions', 'repeat', 'retain', 'cacheBytes', 'queueBytes',
+    'parties', 'subs', 'text', 'fragment', 'deadline', 'readyTimeout', 'processTimeout', 'overloadRate'];
+  assert.ok(positive.every(key => options[key] > 0) && options.warmup >= 0 && options.rate >= 0,
+    'positive bounds and nonnegative warmup/rate required');
+  assert.ok(Number.isSafeInteger(options.count * options.sessions) && Number.isSafeInteger(2 * options.count) &&
+    Number.isSafeInteger(options.count + options.warmup), 'workload counters outside supported range');
+  assert.equal(Boolean(options.remoteHost), Boolean(options.remotePorts),
+    '--remote-host and --remote-ports must be supplied together');
+  if (options.remoteHost) {
+    assert.ok(!options.pair, 'select --remote-client instead of --pair in remote mode');
+    options.remotePorts = options.remotePorts.split(',').map(port => numberOption('remote-ports', port.trim()));
+    assert.ok(options.remotePorts.length === options.sessions && options.remotePorts.every(port => port > 0 && port < 65536),
+      'remote ports must match sessions and be valid TCP ports');
+    assert.ok(!(options.transport ?? TRANSPORTS).includes('tls') || options.ca, 'remote TLS requires an explicit trusted --ca');
+  }
+  assert.ok(!(options.heaptrace && options.audittrace), '--heaptrace and --audittrace are mutually exclusive');
+  const glibc = (options.heaptrace || options.audittrace) && process.report.getReport().header.glibcVersionRuntime;
+  if (options.heaptrace || options.audittrace) {
+    assert.ok(!process.env.LD_PRELOAD && !process.env.LD_AUDIT, 'diagnostics require no inherited preload/audit observer');
+  }
+  if (options.heaptrace) {
+    assert.ok(!process.env.ASAN_OPTIONS && !process.env.LSAN_OPTIONS,
+      'heap diagnostics must run without another preload or sanitizer environment');
+    assert.ok(glibc && statSync(options.heaptrace, { throwIfNoEntry: false })?.isFile(),
+      'heap diagnostics require the existing glibc observer shared library');
+  }
+  if (options.audittrace) {
+    assert.ok(process.platform === 'linux' && process.arch === 'x64' && glibc &&
+      statSync(options.audittrace, { throwIfNoEntry: false })?.isFile(),
+    'audit diagnostics require the existing Linux x64/glibc observer library');
+  }
+}
+
+function commandOutput(command) {
+  const result = spawnSync(command[0], command.slice(1), { encoding: 'utf8', timeout: 20_000 });
+  return { command, exit: result.status, output: result.error?.message ?? result.stdout + result.stderr };
+}
+
+function affinity() {
+  if (!existsSync('/proc/self/status')) return null;
+  const list = /^Cpus_allowed_list:\s*(.+)$/m.exec(readFileSync('/proc/self/status', 'utf8'))?.[1];
+  return list?.split(',').flatMap(range => {
+    const [first, last = first] = range.split('-').map(Number);
+    return Array.from({ length: last - first + 1 }, (_, index) => first + index);
+  }) ?? null;
+}
+
+function sourceFiles() {
+  const excluded = new Set(['.libs', '.deps', 'zof', '__pycache__', 'build', 'generated', 'results']);
+  const suffixes = new Set(['.cc', '.hh', '.py', '.cmake', '.patch', '.lock', '.sh']);
+  const sources = ['zm/src/ZmPQueue.hh', 'ztcp/src/Ztcp.hh', 'ztls/src/Ztls.hh'].map(path => join(ROOT, path));
+  function collect(directory) {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) {
+        if (!excluded.has(entry.name)) collect(path);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      if (suffixes.has(extname(path)) || entry.name === 'CMakeLists.txt') {
+        sources.push(path);
+      } else if (!extname(path) && nodeSource(path)) {
+        sources.push(path);
+      }
+    }
+  }
+  for (const role of ['src', 'test', 'util', 'example', 'itest', 'interop', 'bench']) collect(join(BASE, role));
+  return Object.fromEntries(sources.sort().map(path => [relative(ROOT, path), digest(path)]));
+}
+
+function nodeSource(path) {
+  const fd = openSync(path, 'r');
+  try {
+    const header = Buffer.allocUnsafe(4096);
+    const length = readSync(fd, header);
+    const input = header.subarray(0, length);
+    return !input.includes(0) && (/^#![^\n]*\bnode\b/.test(input) || /^(?:import|export) /m.test(input));
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function metadata(options, programs, collector, lock) {
+  const buildFlags = {};
+  const caches = Object.values(programs).map(path => join(dirname(path), '..', 'CMakeCache.txt'));
+  const cache = caches.find(path => existsSync(path));
+  if (cache) {
+    for (const line of readFileSync(cache, 'utf8').split(/\r?\n/)) {
+      const match = /^((?:CMAKE_CXX_COMPILER|CMAKE_CXX_FLAGS|CMAKE_EXE_LINKER_FLAGS)[^:=]*):?[^=]*=(.*)$/.exec(line);
+      if (match) buildFlags[match[1]] = match[2];
+    }
+  }
+  const hardware = existsSync('/proc/cpuinfo') ? readFileSync('/proc/cpuinfo', 'utf8').split('\n')
+    .filter(line => /^(?:model name|Hardware|CPU implementer|CPU part)/.test(line)) : [];
+  const glibc = process.report.getReport().header.glibcVersionRuntime;
+  const platform = [type(), release(), machine(), ...(glibc ? ['with-glibc' + glibc] : [])].join('-');
+  const result = {
+    platform, machine: machine(),
+    cpu: [...new Set(hardware)].sort(), logicalCpus: cpus().length, affinity: affinity(),
+    buildLabel: options.buildLabel, buildFlags,
+    compiler: commandOutput([buildFlags.CMAKE_CXX_COMPILER ?? 'c++', '--version']),
+    git: commandOutput(['git', '-C', ROOT, 'rev-parse', 'HEAD']),
+    dictionary: realpathSync(options.dictionary), dictionarySha256: digest(options.dictionary),
+    quickfixLock: lock, harnessSha256: digest(fileURLToPath(import.meta.url)), sourceFiles: sourceFiles(),
+    programs: {}, linkedLibraries: {},
+    arguments: Object.fromEntries(Object.entries(options).map(([key, value]) =>
+      [key.replace(/[A-Z]/g, letter => '_' + letter.toLowerCase()), value])),
+    network: { topology: options.network, zfixTcpBackend: options.tcpBackend, quickfixTcpBackend: 'kernel',
+      serverIp: options.serverIp, nativePoolCount: options.nativePoolCount },
+    differences: {
+      bind: options.network === 'fixture-veth' ? 'Zfix fixture IPv4; QuickFIX wildcard IPv4; clients use fixture IPv4'
+        : 'native loopback; QuickFIX wildcard IPv4; local clients use localhost',
+      validation: 'native declared typed dictionary; QuickFIX canonical dictionary and default validation; ' +
+        'directional interop expectations are recorded separately',
+      archive: 'application-selected native bodies; QuickFIX serialized FIX messages; ' +
+        'same configured count/byte bounds, different stored representation',
+      logging: 'peer wire/event logging disabled; timing relay aggregate summary',
+      wireCounters: 'native socket-completed; QuickFIX SDK wire attempts',
+      measuredWindow: "client CLOCK_MONOTONIC nanoseconds; first session's measured start through last session's " +
+        'measured finish; sum of session rates also reported',
+      resources: 'wait4 whole process including startup/warmup/shutdown and fork-exec highwater; ' +
+        'inherited pre-exec RSS can dominate small cases; latency/throughput cover measured workload',
+      relay: 'fragmentation/replay traverse Node.js and, for TLS, verified termination/re-encryption; ' +
+        'compare to same relay profile only',
+      remote: 'remote server resources and binary identity unmeasured unless provided separately; ' +
+        'remote service lifecycle externally managed'
+    },
+    wait4Collector: { path: collector, sha256: digest(collector) }
+  };
+  for (const [name, path] of Object.entries(programs)) {
+    const hash = digest(path);
+    const dependencies = commandOutput(['ldd', path]);
+    result.programs[name] = { path, wrapperSha256: hash, elf: path, elfSha256: hash,
+      fileBytes: statSync(path).size, sections: commandOutput(['size', '-A', path]), dependencies };
+    for (const token of dependencies.output.split(/\s+/)) {
+      if (!token.startsWith('/') || !statSync(token, { throwIfNoEntry: false })?.isFile() ||
+        Object.hasOwn(result.linkedLibraries, token)) continue;
+      result.linkedLibraries[token] = { resolvedPath: realpathSync(token), sha256: digest(token),
+        fileBytes: statSync(token).size, sections: commandOutput(['size', '-A', token]) };
+    }
+  }
+  result.observerLibraries = Object.fromEntries(['heaptrace', 'audittrace'].filter(name => options[name]).map(name => {
+    const path = realpathSync(options[name]);
+    return [name, { path, sha256: digest(path), fileBytes: statSync(path).size }];
+  }));
+  return result;
+}
+
+function peerCommand(options, command, directory, role, observer) {
+  const env = options.frameworkHeaps ? ['ZFIX_HEAPSTATS=1'] : [];
+  if (observer === 'audit') env.push('LD_AUDIT=' + realpathSync(options.audittrace),
+    'ZFIX_AUDITTRACE_FILE=' + join(directory, role + '-audit.json'));
+  if (observer === 'heap') env.push('LD_PRELOAD=' + realpathSync(options.heaptrace),
+    'ZFIX_HEAPTRACE_FILE=' + join(directory, role + '-heap.json'));
+  if (env.length) command = ['env', ...env, ...command];
+  if (options.network === 'fixture-veth') {
+    const namespace = role === 'client' ? options.clientNamespace : options.serverNamespace;
+    command = ['ip', 'netns', 'exec', namespace, ...command];
+  }
+  return command;
+}
+
+function commonArgs(options, profile) {
+  const rate = profile === 'overload' ? options.overloadRate : options.rate;
+  const args = ['--count', options.count, '--warmup', options.warmup, '--sessions', options.sessions,
+    '--inflight', options.inflight, '--rate', rate, '--deadline', options.deadline, '--retain', options.retain,
+    '--cache-bytes', options.cacheBytes, '--queue-bytes', options.queueBytes, '--seed', options.seed,
+    '--sender', options.sender, '--target', options.target, '--mode', 4, '--version', 'FIX.4.4'];
+  if (profile === 'groups') args.push('--scenario', 'groups', '--parties', options.parties, '--subs', options.subs);
+  if (profile === 'text' || profile === 'fragmentation') args.push('--text', options.text);
+  return args.map(String);
+}
+
+function fixtureRecords(directory, role) {
+  const path = join(directory, role + '.jsonl');
+  return existsSync(path) ? records(path, parseJson) : [];
+}
+
+function verifyResults(run, directory, options) {
+  run.clients = fixtureRecords(directory, 'client').filter(item => item.event === 'result');
+  run.servers = run.remote ? [] : fixtureRecords(directory, 'server').filter(item => item.event === 'result');
+  assert.equal(run.clients.length, options.sessions, 'client session results');
+  if (!run.remote) assert.equal(run.servers.length, options.sessions, 'server session results');
+  for (const row of run.clients) {
+    const progress = row.progress;
+    assert.equal(row.errors, 0);
+    assert.equal(progress.invalid, 0);
+    assert.equal(progress.unknown, 0);
+    assert.equal(progress.complete, options.count);
+    assert.equal(progress.admitted, options.count);
+    assert.equal(progress.reports, 2 * options.count);
+    assert.equal(progress.inFlight, 0);
+    assert.ok(row.startNs > 0 && row.endNs > row.startNs);
+    assert.equal(BigInt(row.endNs) - BigInt(row.startNs), BigInt(row.elapsedNs));
+  }
+  for (const row of run.servers) {
+    assert.equal(row.errors, 0);
+    assert.equal(row.progress.complete, options.count + options.warmup);
+  }
+  run.backendObservations = {};
+  for (const role of run.remote ? ['client'] : ['client', 'server']) {
+    const observed = fixtureRecords(directory, role).filter(item => item.event === 'tcp_backend');
+    if (run.tcpBackends[role] === 'Zutcp/AF_XDP') {
+      assert.equal(observed.length, 1, role + ': missing active native backend record');
+      assert.equal(observed[0].backend, 'Zutcp/AF_XDP');
+      assert.equal(observed[0].ready, true);
+      assert.equal(observed[0].poolCount, options.nativePoolCount);
+      run.backendObservations[role] = observed[0];
+    } else {
+      assert.equal(observed.length, 0, role + ': unexpected native transport activation');
+    }
+  }
+  if (run.commands.relay) {
+    const events = fixtureRecords(directory, 'relay-summary');
+    assert.ok(events.every(item => !['frame', 'fault'].includes(item.event)));
+    const outcome = events.filter(item => item.event === 'result');
+    assert.equal(outcome.length, 1);
+    assert.equal(outcome[0].errors, 0);
+    assert.ok(outcome[0].faults > 0);
+    if (run.profile === 'fragmentation') assert.ok(outcome[0].chunks > outcome[0].frames);
+    run.relay = outcome[0];
+  }
+  run.startNs = run.clients.map(row => row.startNs).reduce((min, value) => value < min ? value : min);
+  run.endNs = run.clients.map(row => row.endNs).reduce((max, value) => value > max ? value : max);
+  run.elapsedNs = parseJson((BigInt(run.endNs) - BigInt(run.startNs)).toString());
+}
+
+function recordObservations(run, directory, role, options) {
+  const path = join(directory, role + '.jsonl');
+  if (existsSync(path)) {
+    try {
+      const output = fixtureRecords(directory, role);
+      run[role === 'client' ? 'clients' : 'servers'] = output.filter(item => item.event === 'result');
+      const framework = output.filter(item => item.event === 'heap');
+      assert.ok(framework.length <= 1);
+      if (options.frameworkHeaps) assert.equal(framework.length, 1);
+      if (framework.length) {
+        const [value] = framework;
+        assert.equal(value.scope, 'process-framework-heaps-at-logical-drain');
+        for (const name of ['frameworkAllocCalls', 'frameworkLiveBytes']) assert.ok(nonnegativeInteger(value[name]));
+        (run.frameworkHeap ??= {})[role] = value;
+      }
+    } catch {
+      Object.assign(run, { status: 'failed', outputError: 'invalid JSON: ' + role });
+    }
+  }
+  const observer = run.diagnosticObserver;
+  if (!observer || !run.commands[role]) return;
+  try {
+    const value = json(join(directory, role + '-' + observer + '.json'));
+    if (observer === 'audit') {
+      assert.ok(value.scope.startsWith('LD_AUDIT main-namespace PLT entries'));
+      for (const key of ['allocAttempts', 'requestedBytes', 'requestOverflows', 'freeCalls', 'copyCalls', 'copyBytes',
+        'asanCopyCalls', 'asanCopyBytes']) assert.ok(nonnegativeInteger(value[key]));
+      assert.ok(value.asanCopyCalls <= value.copyCalls && value.asanCopyBytes <= value.copyBytes);
+    }
+    (run[observer] ??= {})[role] = value;
+  } catch {
+    Object.assign(run, { status: 'failed', observerError: 'invalid ' + observer + ' output: ' + role });
+  }
+}
+
+function nonnegativeInteger(value) {
+  return (typeof value === 'bigint' || Number.isSafeInteger(value)) && value >= 0;
+}
+
+async function runCase(options, root, programs, collector, label, profile, transport, repeat, diagnostic, signal) {
+  const observer = diagnostic ? (options.audittrace ? 'audit' : 'heap') : null;
+  const tag = [label, transport, profile, repeat, ...(observer ? [observer] : [])].join('-');
+  const directory = join(root, tag);
+  mkdirSync(directory);
+  const remote = Boolean(options.remoteHost);
+  const [clientKind, serverKind] = remote ? [options.remoteClient, 'external'] : label.split('-');
+  const common = commonArgs(options, profile);
+  const cert = join(root, 'cert.pem');
+  const key = join(root, 'key.pem');
+  if (transport === 'tcp') common.push('--tcp');
+  else if (remote) common.push('--ca', realpathSync(options.ca));
+  else common.push('--cert', cert, '--key', key, '--ca', cert);
+  const backend = kind => kind === 'external' ? 'external (unmeasured)' :
+    kind === 'native' && options.tcpBackend === 'zutcp' ? 'Zutcp/AF_XDP' : 'kernel TCP';
+  const run = { pair: label, profile, transport, repeat, diagnostic, diagnosticObserver: observer, remote,
+    commands: {}, resources: {}, status: 'running', timeouts: 0, expectedOrders: options.count * options.sessions,
+    network: options.network, zfixTcpBackend: options.tcpBackend,
+    nativePoolCount: [clientKind, serverKind].includes('native') ? options.nativePoolCount : null,
+    tcpBackends: { client: backend(clientKind), server: backend(serverKind) } };
+  const processes = {};
+  const started = performance.now();
+
+  function launch(role, command, needReady) {
+    run.commands[role] = command;
+    const evidence = join(directory, role + '-wait4.json');
+    return processes[role] = {
+      evidence,
+      peer: new FixtureProcess([collector, evidence, ...command], join(directory, role + '.jsonl'),
+        join(directory, role + '.log'), needReady,
+        (child, request) => child.kill(request === 'SIGKILL' ? 'SIGUSR1' : request))
+    };
+  }
+
+  try {
+    let ports = options.remotePorts;
+    if (!remote) {
+      const fixture = options.network === 'fixture-veth';
+      const command = [programs[serverKind + '_server'], '--port', fixture ? '19140' : '0', ...common];
+      if (fixture && serverKind === 'native') command.push('--bind', options.serverIp);
+      const server = launch('server', peerCommand(options, command, directory, 'server', observer), true);
+      ({ ports } = await server.peer.ready(options.readyTimeout, signal));
+      assert.ok(ports.length === options.sessions && new Set(ports).size === ports.length, 'server ready port list');
+    }
+    const relay = profile === 'fragmentation' || profile === 'replay';
+    if (relay) {
+      const fragment = profile === 'fragmentation';
+      const command = [process.execPath, join(BASE, 'interop', 'fault-proxy'),
+        '--host', options.remoteHost ?? '127.0.0.1', '--peer', options.remoteHost ?? 'localhost',
+        '--ports', ports.join(','), '--summary', '--action', fragment ? 'fragment' : 'drop',
+        '--kind', fragment ? 'D' : '8', '--direction', fragment ? 'up' : 'down',
+        '--at', String((fragment ? options.warmup : 2 * options.warmup) + 1), '--fragment', String(options.fragment),
+        '--trace', join(directory, 'relay-summary.jsonl'), '--deadline', String(options.processTimeout)];
+      if (transport === 'tcp') command.push('--tcp');
+      else command.push('--cert', cert, '--key', key, '--ca', remote ? realpathSync(options.ca) : cert);
+      ({ ports } = await launch('relay', command, true).peer.ready(options.readyTimeout, signal));
+    }
+    const host = remote && relay ? 'localhost' : options.remoteHost ?? options.serverIp ?? 'localhost';
+    const command = [programs[clientKind + '_client'], '--host', host, '--ports', ports.join(','), ...common];
+    if (remote && relay && transport === 'tls') command[command.indexOf('--ca') + 1] = cert;
+    launch('client', peerCommand(options, command, directory, 'client', observer), false);
+
+    const deadline = performance.now() + options.processTimeout * 1000;
+    for (const role of ['server', 'client', 'relay']) {
+      const process = processes[role];
+      if (!process) continue;
+      assert.equal(await process.peer.wait(Math.max(0, deadline - performance.now()) / 1000, signal), 0,
+        role + ' resource collector failed');
+      run.resources[role] = readUsage(process.evidence);
+      assert.equal(run.resources[role].exit, 0, role + ' exited unsuccessfully');
+    }
+    verifyResults(run, directory, options);
+    run.status = 'passed';
+  } catch (error) {
+    run.status = 'failed';
+    if (error.message === 'fixture process deadline expired') {
+      run.timeouts = 1;
+      run.error = 'process diagnostic deadline expired';
+    } else {
+      run.error = error.stack ?? String(error);
+    }
+  } finally {
+    await Promise.all(Object.entries(processes).map(async ([role, child]) => {
+      try {
+        await child.peer.stop();
+      } catch (error) {
+        Object.assign(run, { status: 'failed', cleanupError: role + ': ' + error.message });
+      }
+    }));
+    for (const [role, child] of Object.entries(processes)) {
+      try {
+        run.resources[role] ??= readUsage(child.evidence);
+      } catch {
+        run.resources[role] = { pid: null, exit: child.peer.exitStatus ?? null, wait4: null };
+        Object.assign(run, { status: 'failed', resourceError: 'missing wait4 usage: ' + role });
+      }
+    }
+    for (const role of ['client', 'server']) recordObservations(run, directory, role, options);
+    run.wallSeconds = (performance.now() - started) / 1000;
+    run.complete = (run.clients ?? []).reduce((total, item) => total + item.progress.complete, 0);
+    run.unfinished = Math.max(0, run.expectedOrders - run.complete);
+    run.errors = [...(run.clients ?? []), ...(run.servers ?? [])].reduce((total, item) => total + item.errors, 0);
+    run.processErrors = Object.values(run.resources).filter(value => value.exit !== 0 || !value.wait4).length;
+    writeJson(join(directory, 'case.json'), run);
+  }
+  return run;
+}
+
+function readUsage(path) {
+  const observation = json(path);
+  assert.ok(observation.pid > 0 && Number.isInteger(observation.exit) && observation.wait4,
+    'invalid wait4 usage');
+  return observation;
+}
+
+function collectorPath(programs) {
+  const options = [process.env.ZFIX_WAIT4,
+    ...Object.values(programs).map(path => join(dirname(path), 'zfixwait4')),
+    process.env.Z_BUILD_DIR && join(process.env.Z_BUILD_DIR, 'bin', 'zfixwait4')].filter(Boolean);
+  for (const path of options) {
+    if (statSync(path, { throwIfNoEntry: false })?.isFile()) return realpathSync(path);
+  }
+  throw new Error('build the zfixwait4 benchmark target and set ZFIX_WAIT4 to its path');
+}
+
+async function main(options, signal) {
+  const lock = readFileSync(join(BASE, 'interop', 'quickfix.lock'), 'utf8');
+  const expected = /^QUICKFIX_FIX44_SHA256=(\w+)$/m.exec(lock)?.[1];
+  if (!expected || digest(options.dictionary) !== expected) {
+    console.error('load: canonical dictionary hash mismatch');
+    return 2;
+  }
+  const names = options.remoteHost ? [options.remoteClient + '_client']
+    : ['native_client', 'native_server', 'quickfix_client', 'quickfix_server'];
+  const programs = Object.fromEntries(names.map(name => [name, realpathSync(options[optionName(name.replace('_', '-'))])]));
+  const collector = collectorPath(programs);
+  const root = options.artifacts ? resolve(options.artifacts) : mkdtempSync(join(tmpdir(), 'zfix-load-'));
+  mkdirSync(root, { recursive: true });
+  if (readdirSync(root).length) {
+    console.error('load: artifact directory must be empty: ' + root);
+    return 2;
+  }
+  const manifest = metadata(options, programs, collector, lock);
+  const transports = options.transport ?? TRANSPORTS;
+  if (transports.includes('tls')) {
+    certificate(root, options.serverIp);
+    manifest.certificateSha256 = digest(join(root, 'cert.pem'));
+  }
+  writeJson(join(root, 'manifest.json'), manifest);
+  console.log(JSON.stringify({ event: 'artifacts', path: root }));
+  const labels = options.remoteHost ? [`${options.remoteClient}-${options.remoteServerLabel}`] : options.pair ?? PAIRS;
+  const results = [];
+  const diagnostics = options.heaptrace || options.audittrace ? [false, true] : [false];
+  matrix: for (const label of labels) {
+    for (const transport of transports) {
+      for (const profile of options.profile ?? PROFILES) {
+        for (let repeat = 1; repeat <= options.repeat; ++repeat) {
+          for (const diagnostic of diagnostics) {
+            if (signal.aborted) break matrix;
+            const result = await runCase(options, root, programs, collector, label, profile, transport, repeat,
+              diagnostic, signal);
+            results.push(result);
+            report(root, manifest, results);
+            const fields = ['pair', 'profile', 'transport', 'repeat', 'diagnostic', 'status', 'complete', 'unfinished',
+              'errors', 'timeouts'];
+            console.log(JSON.stringify(Object.fromEntries(fields.map(key => [key, result[key]]))));
+          }
+        }
+      }
+    }
+  }
+  const summary = { cases: results.length, failed: results.filter(run => run.status !== 'passed').length,
+    buildLabel: options.buildLabel, artifacts: root };
+  writeJson(join(root, 'summary.json'), summary);
+  return summary.failed ? 1 : 0;
+}
+
+let options;
+try {
+  options = readOptions(process.argv.slice(2));
+  if (options) validateOptions(options);
+  else console.log(HELP);
+} catch (error) {
+  console.error('load: ' + error.message);
+  process.exitCode = 2;
+}
+if (options && !process.exitCode) {
+  const interrupt = new AbortController();
+  const onSignal = signal => interrupt.abort(new Error(signal));
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
+  try {
+    process.exitCode = await main(options, interrupt.signal);
+  } catch (error) {
+    console.error('load benchmark: ' + error.message);
+    process.exitCode = 1;
+  } finally {
+    process.removeListener('SIGINT', onSignal);
+    process.removeListener('SIGTERM', onSignal);
+    if (interrupt.signal.aborted) process.exitCode = 128 + constants.signals[interrupt.signal.reason.message];
+  }
+}

@@ -1,0 +1,17 @@
+#!/usr/bin/env node
+import { residueChecks, scratchCheck } from './residue/node-checks';
+
+console.log('TAP version 14');
+console.log(`1..${residueChecks.length}`);
+let count = 0;
+for (const [name, check] of residueChecks) {
+  ++count;
+  try {
+    await scratchCheck(check);
+    console.log(`ok ${count} - ${name}`);
+  } catch (error) {
+    for (const line of String(error.stack ?? error).split('\n')) console.log(`# ${line}`);
+    console.log(`not ok ${count} - ${name}`);
+    process.exitCode = 1;
+  }
+}

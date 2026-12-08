@@ -218,17 +218,7 @@ startServer() {
 startServer
 host_tcp() {
   local side=$1 ns=$2 phase=$3
-  ip netns exec "$ns" python3 -c '
-import json, time
-lines = open("/proc/net/snmp").read().splitlines()
-for i, line in enumerate(lines):
-    if line.startswith("Tcp:"):
-        fields = dict(zip(line.split()[1:], map(int, lines[i + 1].split()[1:])))
-        print(json.dumps({"time": time.time(), "out_rsts": fields["OutRsts"]}))
-        break
-else:
-    raise SystemExit("missing kernel TCP counters")
-' > "$out/$side-host-$phase.json"
+  ip netns exec "$ns" node "$root/zutcp/itest/test-recovery" host-tcp > "$out/$side-host-$phase.json"
 }
 if [[ $mode == reorder ]]; then
   host_tcp client "$cli" before
@@ -331,7 +321,7 @@ esac
 # Keep actual directional TCP evidence for every scenario.
 if [[ -n $mode ]]; then
   if [[ $mode == partial-ack ]]; then
-    python3 "$root/zutcp/itest/zutcprecovery.py" inject "$out/injection.json" \
+    "$root/zutcp/itest/test-recovery" inject "$out/injection.json" \
       > "$out/injection.log" 2>&1 &
     inject_pid=$!
     for ((i=0;i<1000;i++)); do
@@ -401,7 +391,7 @@ fi
 if [[ $mode == ecn || $mode == tail || $mode == ack-loss || $mode == partial-ack ||
       $mode == sack-holes || $mode == sack-reneging ]]; then
   mkfifo "$out/wire-origins" "$out/wire-release"
-  python3 "$root/zutcp/itest/zutcprecovery.py" wire-gate "$out" zutcpca 18181 &
+  "$root/zutcp/itest/test-recovery" wire-gate "$out" zutcpca 18181 &
   origin_monitor=$!
   for ((i=0;i<1000;i++)); do
     if [[ -f $out/wire-monitor-ready ]]; then break; fi
@@ -427,15 +417,15 @@ if [[ $mode == loss ]]; then
     grep -q 'listening on' "$out/bootstrap-$side.capture"
   done
 fi
-request=$(python3 -c 'print("native-zpkt-" * 600, end="")')
+request=$(node --input-type=module -e "process.stdout.write('native-zpkt-'.repeat(600))")
 if [[ $mode == tfo ]]; then
-  request=$(python3 -c 'print("tfo-original-" * 20, end="")')
+  request=$(node --input-type=module -e "process.stdout.write('tfo-original-'.repeat(20))")
 fi
 if [[ $mode == options || $mode == ecn || $mode == tail || $mode == sack-holes || $mode == sack-reneging ]]; then
-  request=$(python3 -c 'print("native-zpkt-" * 6800, end="")')
+  request=$(node --input-type=module -e "process.stdout.write('native-zpkt-'.repeat(6800))")
 fi
 if [[ $mode == sack-holes || $mode == sack-reneging ]]; then
-  python3 "$root/zutcp/itest/zutcpoptions.py" fault "$out" "$mode" zutcpca zutcpsa \
+  "$root/zutcp/itest/test-options" fault "$out" "$mode" zutcpca zutcpsa \
     > "$out/sack-monitor.log" 2>&1 &
   inject_pid=$!
   for ((i=0;i<1000;i++)); do
@@ -446,7 +436,7 @@ if [[ $mode == sack-holes || $mode == sack-reneging ]]; then
   [[ -f "$out/sack-monitor-ready" ]]
 fi
 if [[ $mode == tail ]]; then
-  python3 "$root/zutcp/itest/zutcpoptions.py" tail-fault "$out" \
+  "$root/zutcp/itest/test-options" tail-fault "$out" \
     > "$out/tail-monitor.log" 2>&1 &
   inject_pid=$!
   for ((i=0;i<1000;i++)); do
@@ -567,7 +557,7 @@ if [[ $mode == sack-holes || $mode == sack-reneging ]]; then
   origin_monitor=
   protocol=ip iphead=20 protocol_offset=9
   if [[ $family == 6 ]]; then protocol=ipv6 iphead=40 protocol_offset=6; fi
-  python3 "$root/zutcp/itest/zutcprecovery.py" ack-bands "$client_base" 4096 8191 \
+  node "$root/zutcp/itest/test-recovery" ack-bands "$client_base" 4096 8191 \
     > "$out/sack-seq-bands"
   if [[ $mode == sack-holes ]]; then
     printf '0x%08x 0xffffffff\n' "$client_base" >> "$out/sack-seq-bands"
@@ -591,7 +581,7 @@ if [[ $mode == ack-loss || $mode == partial-ack ]]; then
   short_offset=40 protocol_offset=9
   if [[ $family == 6 ]]; then short_offset=60 protocol_offset=6; fi
   tcp_ack=$((short_offset - 12))
-  python3 "$root/zutcp/itest/zutcprecovery.py" ack-bands "$client_base" 1024 8191 \
+  node "$root/zutcp/itest/test-recovery" ack-bands "$client_base" 1024 8191 \
     > "$out/wire-ack-bands"
   while read -r value mask; do
     tc filter add dev zutcpca parent 1: protocol "$([[ $family == 6 ]] && echo ipv6 || echo ip)" \
@@ -661,39 +651,7 @@ if [[ $mode == reorder ]]; then
 fi
 stop_capture
 # Refuse an incomplete observation before protocol/coverage checks can claim success.
-python3 - "$root" "$out" <<'CAPTURE'
-import json, re, sys
-from pathlib import Path
-sys.path.insert(0, str(Path(sys.argv[1]) / 'zutcp/itest'))
-from zutcprecovery import pcap_frames
-out = Path(sys.argv[2])
-links = {}
-for name in ('client-port', 'server-port', 'client-link', 'server-link'):
-    records = json.loads((out / ('capture-' + name + '.json')).read_text())
-    assert len(records) == 1 and records[0]['mtu'] == 1500, (name, records)
-    links[name] = {'name': records[0]['ifname'], 'mtu': records[0]['mtu']}
-files = {}
-for path in sorted(out.glob('*.pcap')):
-    footer = path.with_suffix('.capture').read_text().splitlines()
-    complete = any(re.fullmatch(r'[0-9]+ packets captured', line) for line in footer)
-    complete &= any(re.fullmatch(r'[0-9]+ packets received by filter', line) for line in footer)
-    assert complete and '0 packets dropped by kernel' in footer, ('incomplete capture', path, footer)
-    raw = path.read_bytes()
-    little = raw[:4] in (bytes.fromhex('d4c3b2a1'), bytes.fromhex('4d3cb2a1'))
-    endian = 'little' if little else 'big'
-    snap = int.from_bytes(raw[16:20], endian)
-    assert snap == 2048, (path, snap)
-    count = maximum = 0
-    for stamp, frame in pcap_frames(path): # also requires caplen == original wire length
-        assert len(frame) <= 1514, ('capture exceeds private MTU plus Ethernet', path, len(frame))
-        count += 1
-        maximum = max(maximum, len(frame))
-    files[path.name] = {'packets': count, 'max_wire_bytes': maximum, 'snaplen': snap,
-                        'kernel_drops': 0, 'untruncated': True}
-assert files, 'missing complete directional captures'
-(out / 'capture-evidence.json').write_text(json.dumps(
-    {'links': links, 'buffer_kib': 8192, 'captures': files}, indent=2) + '\n')
-CAPTURE
+node "$root/zutcp/itest/capture-evidence" "$out"
 if [[ $mode == tfo && $tfo_profile == setup-duplicate ]]; then
   netemStats zutcpsa > "$out/tfo-fault"
 fi
@@ -709,17 +667,17 @@ if [[ $mode == tfo ]]; then
 fi
 cmp "$out/expected" "$out/client.out"
 if [[ $mode == tfo ]]; then
-  python3 "$root/zutcp/itest/zutcptfo.py" "$out"
+  node "$root/zutcp/itest/zutcptfo" "$out"
 elif [[ $mode == options ]]; then
-  python3 "$root/zutcp/itest/zutcpoptions.py" "$out"
+  "$root/zutcp/itest/test-options" "$out"
 elif [[ $mode == sack-holes || $mode == sack-reneging ]]; then
-  python3 "$root/zutcp/itest/zutcpoptions.py" selective "$out" "$mode"
+  "$root/zutcp/itest/test-options" selective "$out" "$mode"
 elif [[ $mode == ecn ]]; then
   tc -s filter show dev zutcpsa egress > "$out/ecn-filter"
-  python3 "$root/zutcp/itest/zutcpoptions.py" ecn "$out"
+  "$root/zutcp/itest/test-options" ecn "$out"
 elif [[ $mode == tail ]]; then
   tc -s qdisc show dev zutcpsa > "$out/tail-loss"
-  python3 "$root/zutcp/itest/zutcpoptions.py" tail-check "$out"
+  "$root/zutcp/itest/test-options" tail-check "$out"
 fi
 if [[ $mode == duplicate ]]; then
   for port in zutcpsa zutcpca; do
@@ -734,23 +692,23 @@ if [[ $mode == duplicate ]]; then
 fi
 
 if [[ $mode == reorder || $mode == ack-loss || $mode == partial-ack ]]; then
-  python3 "$root/zutcp/itest/zutcprecovery.py" check "$out" "$mode"
+  node "$root/zutcp/itest/test-recovery" check "$out" "$mode"
 fi
 
 if [[ $mode == wait-eof ]]; then
-  python3 "$root/zutcp/itest/zutcprecovery.py" half-close "$out"
+  node "$root/zutcp/itest/test-recovery" half-close "$out"
 fi
 
 if [[ $mode == loss ]]; then
   for side in client server; do
     grep -q '0 packets dropped by kernel' "$out/bootstrap-$side.capture"
   done
-  python3 "$root/zutcp/itest/zutcprecovery.py" syn-evidence "$out" retransmit
+  node "$root/zutcp/itest/test-recovery" syn-evidence "$out" retransmit
 fi
 
 if [[ $mode == plain || $mode == wait-eof || $mode == loss || $mode == data-loss ||
       $mode == duplicate || $mode == reorder || $mode == ack-loss ]]; then
   pair_check=pair
   if [[ $mode == reorder ]]; then pair_check=pair-reorder; fi
-  python3 "$root/zutcp/itest/zutcprecovery.py" "$pair_check" "$out"
+  node "$root/zutcp/itest/test-recovery" "$pair_check" "$out"
 fi

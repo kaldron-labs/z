@@ -1,0 +1,210 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Residue, tapDiagnostic } from './fixture-io';
+import { pingService, stateCycle } from './fixture-ping';
+import { appLogin } from './http-app-login';
+import { administrativeQueries, appDisable, definitionLifecycle, managementMatrix, numericFilters,
+  pendingUser, reportCoverage } from './http-management';
+import { rotateClient, signingRotation, testCatalog, wrongSchema } from './http-rotation';
+import { Fixture } from './zum-fixture';
+
+const idempotence = () => ({ 'Idempotency-Key': randomBytes(16).toString('hex') });
+const match = etag => ({ 'If-Match': etag });
+
+function checkUserAudit(fixture, audit) {
+  const log = readFileSync(join(fixture.directory, 'server.log'), 'utf8');
+  const changes = log.split(/\r?\n/).filter(line => line.includes(' target=' + audit.path + ' ') &&
+    line.includes(' detail=userState'));
+  assert.ok(changes.length);
+  assert.ok(changes.every(line => line.includes(' actor=' + audit.actor + ' ') && line.includes(' event=8 ')));
+  for (const correlation of audit.failures) {
+    assert.ok(changes.some(line => line.includes(' correlation=' + correlation + ' ') && line.includes(' outcome=1 ')));
+  }
+  assert.ok(changes.some(line => line.includes(' outcome=0 ')));
+  assert.ok(audit.secrets.every(secret => !log.includes(secret)), 'user audit logged a secret');
+}
+
+async function exercise(fixture) {
+  await fixture.start();
+  await fixture.enroll();
+  let token = await fixture.login();
+  await fixture.adminCli();
+  const [pendingQuery, pendingPath, pending, audit] = await pendingUser(fixture, token);
+  const admin = (method, path, value, options = {}) => fixture.request(method, path, value, { token, ...options });
+  const list = async path => (await admin('GET', path))[0].items;
+  await fixture.request('GET', '/admin/apps', null, { status: 401 });
+  const initial = await list('/admin/apps');
+  assert.equal(initial.length, 1);
+  const coreId = initial[0].id;
+
+  // Idempotence compares the exact request bytes sent by the CLI.
+  const input = { name: 'http-orders', audience: 'https://orders.example/api', label: 'HTTP Orders' };
+  const appHeaders = idempotence();
+  const { item: app } = await fixture.adminSecret('appEnroll', input, { idempotence: appHeaders['Idempotency-Key'] });
+  assert.ok(app.client_secret && app.client_id);
+  assert.equal(app.client_id, input.name);
+  const appId = app.app_id;
+  const basic = Buffer.from(app.client_id + ':' + app.client_secret).toString('base64');
+  const workloadToken = async (status = 200) =>
+    (await fixture.request('POST', fixture.oauth(appId, 'token'), { grant_type: 'client_credentials', scope: 'zum.catalog' },
+      { form: true, headers: { Authorization: 'Basic ' + basic }, status }))[0];
+  const workload = await workloadToken();
+  assert.ok(workload.access_token && !('refresh_token' in workload));
+  await managementMatrix(fixture, token, workload.access_token);
+
+  const updatePath = '/admin/apps/' + appId;
+  const delegationPath = updatePath + '/admin-access';
+  const delegation = (await list(delegationPath)).find(row => row.actor_kind === 'Client' && row.actor_id === app.client_id);
+  assert.ok(delegation);
+  const statePath = delegationPath + '/client/' + delegation.actor_id + '/state';
+  const [{ item: suspended }] = await admin('PUT', statePath, { state: 'Suspended' }, { headers: match(delegation.etag) });
+  await admin('GET', '/admin/operations', null, { token: workload.access_token, status: 403 });
+  await admin('PUT', statePath, { state: 'Active' }, { headers: match(suspended.etag) });
+  await admin('GET', '/admin/operations', null, { token: workload.access_token });
+  await admin('GET', '/admin/apps', null, { token: workload.access_token, status: 403 });
+
+  const assertEnrollmentReplay = async () => {
+    const [replay] = await admin('POST', '/admin/apps', input, { headers: appHeaders });
+    assert.equal(replay.status, 'complete');
+    assert.ok(replay.result_ids.includes(appId));
+    assert.ok(!('client_secret' in replay) && !('item' in replay));
+    assert.ok(!JSON.stringify(replay).includes(app.client_secret), 'enrollment replay leaked client secret');
+  };
+  await assertEnrollmentReplay();
+  await admin('POST', '/admin/apps', { ...input, label: 'Changed' }, { headers: appHeaders, status: 409 });
+  const appQuery = '/admin/apps?id=' + appId;
+  const [current] = await list(appQuery);
+  assert.equal(current.id, appId);
+  assert.equal((await list(appQuery)).length, 1);
+  const update = { label: 'Updated HTTP Orders' };
+  await admin('PATCH', updatePath, update, { status: 428 });
+  const [{ item: updated }] = await admin('PATCH', updatePath, update, { headers: match(current.etag) });
+  assert.notEqual(updated.etag, current.etag);
+  await admin('PATCH', updatePath, { label: 'Stale overwrite' }, { headers: match(current.etag), status: 412 });
+  await admin('GET', '/admin/apps?unsupported=x', null, { status: 400 });
+
+  const actionPath = updatePath + '/actions';
+  const actionBody = { name: 'ping', label: 'Ping' };
+  const actionHeaders = idempotence();
+  const [{ item: action }] = await admin('POST', actionPath, actionBody, { headers: actionHeaders, status: 201 });
+  const actionId = action.id;
+  assert.ok(Number.isInteger(actionId));
+  const assertAction = async () => {
+    const actions = await list(actionPath);
+    assert.equal(actions.length, 1);
+    assert.equal(actions[0].name, 'ping');
+    assert.equal(actions[0].id, actionId);
+    const [replay] = await admin('POST', actionPath, actionBody, { headers: actionHeaders });
+    assert.equal(replay.status, 'complete');
+    assert.deepEqual(replay.result_ids, [String(actionId)]);
+  };
+  await assertAction();
+  const failedHeaders = idempotence();
+  for (let attempt = 0; attempt < 2; ++attempt) {
+    await admin('POST', actionPath, actionBody, { headers: failedHeaders, status: 409 });
+    const query = new URLSearchParams({ operation: 'actionAdd', idempotence: failedHeaders['Idempotency-Key'] });
+    assert.deepEqual(await list('/admin/operations?' + query), []);
+  }
+
+  const issuerUnavailable = async () => {
+    await workloadToken(400);
+    await fixture.request('GET', '/.well-known/oauth-authorization-server/oauth2/' + appId, null, { status: 500 });
+  };
+  const appStatePath = updatePath + '/state';
+  await stateCycle(fixture, appQuery, appStatePath, token, issuerUnavailable);
+  await workloadToken();
+  const [active] = await list(appQuery);
+  const [{ item: disabled }] = await admin('PUT', appStatePath, { state: 'Disabled' }, { headers: match(active.etag) });
+  await issuerUnavailable();
+  const [{ item: changed }] = await admin('PUT', appStatePath, { state: 'Active' }, { headers: match(disabled.etag) });
+  const [reactivated] = await list(appQuery);
+  assert.equal(reactivated.etag, changed.etag);
+  assert.equal(reactivated.state, 'Active');
+  await workloadToken();
+
+  const accessQuery = '/admin/apps/' + coreId + '/client-access?' + new URLSearchParams({ client_id: app.client_id });
+  assert.deepEqual(await list(accessQuery), []);
+  await workloadToken();
+  const clientQuery = '/admin/clients?' + new URLSearchParams({ id: app.client_id });
+  const [client] = await list(clientQuery);
+  await admin('PATCH', '/admin/clients/' + app.client_id,
+    { label: 'Updated service client' }, { headers: match(client.etag) });
+  await workloadToken();
+
+  await fixture.stop();
+  const provisionedKey = fixture.env.ZUM_DB_KEY;
+  delete fixture.env.ZUM_DB_KEY;
+  try {
+    await fixture.start();
+  } finally {
+    fixture.env.ZUM_DB_KEY = provisionedKey;
+  }
+  await fixture.request('GET', '/health/ready');
+  token = await fixture.login();
+  assert.deepEqual((await list(pendingQuery))[0], pending);
+  await assertEnrollmentReplay();
+  checkUserAudit(fixture, audit);
+  await admin('PUT', pendingPath, { state: 'Active' }, { headers: match(pending.etag), status: 409 });
+  await assertAction();
+  assert.equal((await list('/admin/apps')).length, 2);
+  const [persisted] = await list(appQuery);
+  assert.equal(persisted.label, update.label);
+  assert.equal(persisted.auth_version, reactivated.auth_version);
+  assert.deepEqual(await list(accessQuery), []);
+  assert.equal((await list(clientQuery))[0].label, 'Updated service client');
+  await workloadToken();
+  await assertEnrollmentReplay();
+  const publisher = await workloadToken();
+
+  const ssfPath = updatePath + '/ssf';
+  const ssf = { receiver_id: 'http-fixture', delivery_url: fixture.origin + '/ssf',
+    callback_auth: 'Bearer ' + randomBytes(24).toString('base64url'), expires_in: 2 };
+  await admin('POST', ssfPath, ssf, { status: 403 });
+  await admin('POST', ssfPath, { ...ssf, expires_in: 1 }, { token: publisher.access_token, status: 400 });
+  const [lease] = await admin('POST', ssfPath, ssf, { token: publisher.access_token });
+  assert.equal(lease.expires_in, 2);
+  assert.ok(Number(lease.expires) > Date.now() / 1000);
+
+  await testCatalog(fixture, token, publisher.access_token, appId, coreId);
+  const foreignAccess = await appLogin(fixture, token, appId, actionId, input.audience);
+  await administrativeQueries(fixture, token, appId);
+  await numericFilters(fixture, token, appId, actionId);
+  await rotateClient(fixture, token, app.client_id, basic, appId);
+  await signingRotation(fixture, token);
+  assert.deepEqual((await fixture.verifyJwt(foreignAccess)).actions, ['ping']);
+  await pingService(fixture, undefined, [token, foreignAccess]);
+  await definitionLifecycle(fixture, token, appId);
+  await appDisable(fixture, token, appId);
+  reportCoverage(fixture);
+}
+
+const residue = new Residue('zum-http');
+let fixture;
+let passed = false;
+console.log('1..1');
+try {
+  for (const name of ['ZDB_MODULE', 'ZDB_CONNECT']) assert.ok(process.env[name], 'set ' + name + ' for an HTTP fixture');
+  fixture = await Fixture.create(residue.directory);
+  await exercise(fixture);
+  await fixture.stop();
+  wrongSchema(fixture);
+  passed = true;
+} catch (error) {
+  tapDiagnostic(error);
+} finally {
+  try {
+    await fixture?.stop();
+  } catch (error) {
+    tapDiagnostic(error);
+    passed = false;
+  }
+  residue.finish(passed);
+}
+console.log((passed ? 'ok' : 'not ok') + ' 1 - SQLite HTTP admission and administration');
+process.exitCode = passed ? 0 : 1;

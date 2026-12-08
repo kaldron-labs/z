@@ -1,0 +1,197 @@
+import { execFile, spawnSync } from 'node:child_process';
+import { createSocket } from 'node:dgram';
+import { once } from 'node:events';
+import { chmodSync, mkdtempSync, rmSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { constants, tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { LineProcess } from '../../zi/itest/line-process';
+
+const VALGRIND_FLAGS = [
+  '--vgdb=no', '--error-exitcode=99', '--leak-check=full',
+  '--show-leak-kinds=definite,indirect,possible',
+  '--errors-for-leak-kinds=definite,indirect,possible'
+];
+
+function report({ code, stdout }, number, name, serverCode = 0) {
+  console.log('# Subtest: ' + name);
+  if (stdout) {
+    for (const line of stdout.replace(/\r?\n$/, '').split(/\r?\n/)) console.log('    ' + line);
+  }
+  if (serverCode) console.log('    # native server exit ' + serverCode);
+  console.log(`${code || serverCode ? 'not ok' : 'ok'} ${number} - ${name}`);
+  return code || serverCode;
+}
+
+function launch(program, valgrind) {
+  const path = resolve(program);
+  return valgrind ? ['valgrind', ...VALGRIND_FLAGS, path] : [path];
+}
+
+function signalStatus(signal) {
+  return -(constants.signals[signal] ?? 1);
+}
+
+async function run([program, ...args], { env, timeout, signal }) {
+  return new Promise((done, reject) => {
+    const child = execFile(program, args, { env, timeout, signal, killSignal: 'SIGKILL', maxBuffer: 16 << 20 },
+      (error, stdout) => {
+        if (!error) done({ code: 0, stdout });
+        else if (typeof error.code === 'number') done({ code: error.code, stdout });
+        else if (error.signal && !error.killed) done({ code: signalStatus(error.signal), stdout });
+        else reject(error);
+      });
+    child.stderr.pipe(process.stderr, { end: false });
+    child.stdin.end();
+  });
+}
+
+async function reservePort(datagram) {
+  const socket = datagram ? createSocket('udp4') : createServer();
+  try {
+    const listening = once(socket, 'listening');
+    if (datagram) socket.bind(0, '127.0.0.1');
+    else socket.listen(0, '127.0.0.1');
+    await listening;
+    const port = socket.address().port;
+    await new Promise(resolve => socket.close(resolve));
+    return port;
+  } catch (error) {
+    try { socket.close(); } catch { /* a failed UDP bind may leave no handle */ }
+    throw error;
+  }
+}
+
+async function ready(server, timeout) {
+  const line = await server.line(timeout);
+  if (!/^READY .+:\d+$/.test(line)) throw new Error('peer startup failed: ' + line);
+  return line.slice('READY '.length);
+}
+
+async function shutdown(server, { newline, timeout }) {
+  let status;
+  try {
+    if (newline) {
+      await server.send('');
+      status = await server.wait(timeout);
+    } else {
+      status = await server.stop('SIGTERM', timeout);
+    }
+  } catch (error) {
+    try {
+      status = await server.stop();
+    } catch {
+      throw error;
+    }
+  }
+  const [code, signal] = status;
+  return code ?? signalStatus(signal);
+}
+
+async function runMatrix(options, dotnet, root, signal) {
+  const peer = resolve(options.peer);
+  const cert = join(root, 'cert.pem');
+  const key = join(root, 'key.pem');
+  const { status, error } = spawnSync('openssl', [
+    'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=localhost', '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1',
+    '-keyout', key, '-out', cert
+  ], { stdio: 'ignore' });
+  if (status !== 0) throw error ?? new Error('openssl certificate generation failed (' + status + ')');
+  chmodSync(key, 0o600);
+  const certificates = ['--cert=' + cert, '--key=' + key];
+  const timeout = dotnet ? 180_000 : 120_000;
+  if (options['self-test']) {
+    return report(await run([peer, '--mode=self-test', ...certificates], { timeout, signal }),
+      1, 'grpc-dotnet H3 peer self-test');
+  }
+
+  const env = { ...process.env, Z_LOGDIR: join(root, 'logs') };
+  if (options.h3 || dotnet) env.ZGRPC_GO_H3 = '1';
+  if (options.valgrind) {
+    env.OPENSSL_ia32cap = '0';
+    if (dotnet) env.ZGRPC_PEER_TIMEOUT = '60';
+  }
+
+  let first;
+  const serverOptions = { stderr: 'inherit', signal, killSignal: 'SIGKILL' };
+  const peerServer = new LineProcess(peer, ['--mode=server', ...certificates], serverOptions);
+  try {
+    const address = await ready(peerServer, 15_000);
+    const clientEnv = { ...env, ZGRPC_GO_PORT: address.slice(address.lastIndexOf(':') + 1), ZGRPC_GO_CA: cert };
+    if (dotnet) Object.assign(clientEnv, { ZGRPC_GO_CERT: cert, ZGRPC_GO_KEY: key });
+    first = report(await run(launch(options.client, options.valgrind), { env: clientEnv, timeout, signal }), 1,
+      dotnet ? 'native H3 client against grpc-dotnet server' : 'native client against Go server');
+  } finally {
+    await shutdown(peerServer, { timeout: dotnet ? 15_000 : 10_000 });
+  }
+  if ((!dotnet && first) || !options.server) return first;
+
+  const nativeEnv = {
+    ...env, ZGRPC_GO_PORT: String(await reservePort(dotnet || options.h3)), ZGRPC_GO_CERT: cert, ZGRPC_GO_KEY: key
+  };
+  if (dotnet) nativeEnv.ZGRPC_GO_CA = cert;
+  const [program, ...args] = launch(options.server, options.valgrind);
+  const nativeServer = new LineProcess(program, args, { ...serverOptions, env: nativeEnv });
+  let second;
+  let serverCode;
+  try {
+    const address = await ready(nativeServer, dotnet ? 15_000 : 30_000);
+    const target = dotnet ? 'https://localhost:' + address.slice(address.lastIndexOf(':') + 1) : address;
+    const command = [peer, '--mode=client', '--target=' + target, '--ca=' + cert];
+    if (!dotnet) command.push('--native');
+    second = await run(command, { env: dotnet ? process.env : nativeEnv, timeout, signal });
+  } finally {
+    serverCode = await shutdown(nativeServer, { newline: true, timeout: dotnet ? 20_000 : 30_000 });
+  }
+  return first | report(second, 2, dotnet ? 'grpc-dotnet H3 client against native server' :
+    'Go client against native server', serverCode);
+}
+
+export async function main(dotnet) {
+  const kind = dotnet ? 'dotnet' : 'go';
+  let options;
+  try {
+    const spec = {
+      peer: { type: 'string' }, client: { type: 'string' }, server: { type: 'string' },
+      valgrind: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+      ...(dotnet ? { 'self-test': { type: 'boolean' } } : { h3: { type: 'boolean' } })
+    };
+    options = parseArgs({ options: spec }).values;
+    if (options.help) {
+      console.log(dotnet
+        ? 'Usage: run-dotnet --peer FILE [--self-test | --client FILE --server FILE [--valgrind]]'
+        : 'Usage: run-go --peer FILE --client FILE [--server FILE] [--h3] [--valgrind]');
+      return;
+    }
+    if (!options.peer || (!options['self-test'] && (!options.client || (dotnet && !options.server)))) {
+      throw new Error(dotnet ? '--peer and either --self-test or --client and --server are required' :
+        '--peer and --client are required');
+    }
+  } catch (error) {
+    console.error(`run-${kind}: ${error.message}`);
+    process.exitCode = 2;
+    return;
+  }
+
+  let root;
+  const controller = new AbortController();
+  function interrupt(signal) {
+    controller.abort(signal);
+  }
+  process.on('SIGINT', interrupt);
+  process.on('SIGTERM', interrupt);
+  try {
+    console.log('TAP version 13\n1..' + (options.server && !options['self-test'] ? '2' : '1'));
+    root = mkdtempSync(join(tmpdir(), 'zgrpc-' + kind + '-'));
+    process.exitCode = (await runMatrix(options, dotnet, root, controller.signal)) & 0xff;
+  } catch (error) {
+    console.error(`run-${kind}: ${error.message}`);
+    process.exitCode = controller.signal.aborted ? (controller.signal.reason === 'SIGINT' ? 130 : 143) : 1;
+  } finally {
+    process.off('SIGINT', interrupt);
+    process.off('SIGTERM', interrupt);
+    if (root) rmSync(root, { force: true, recursive: true });
+  }
+}

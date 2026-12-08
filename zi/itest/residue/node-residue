@@ -1,0 +1,272 @@
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync,
+  readdirSync, realpathSync, renameSync, rmSync, utimesSync, writeFileSync, writeSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+
+export const AGE = 8;
+const ACTIVE = '.active';
+const FAILED = '.failed';
+const windows = process.platform === 'win32';
+const windowsLock = windows ? (await import('./windows-lock')).lock : undefined;
+const running = new Set();
+
+function validName(name) {
+  if (typeof name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(name) || name.includes('..')) {
+    throw new TypeError(`invalid residue name: ${JSON.stringify(name)}`);
+  }
+  return name;
+}
+
+function acquireLock(path, { create = false, blocking = true } = {}) {
+  if (windows) return windowsLock(path, { create, blocking });
+  const fd = openSync(path, 'r');
+  // The inherited descriptor refers to the same open file description, so
+  // the lock survives until this process closes its own descriptor.
+  const flags = blocking ? ['-x'] : ['-x', '-n'];
+  const result = spawnSync('flock', [...flags, '-E', '77', '3'],
+    { stdio: ['ignore', 'ignore', 'pipe', fd], encoding: 'utf8' });
+  if (result.status === 0) return () => closeSync(fd);
+  closeSync(fd);
+  if (!blocking && result.status === 77) return;
+  throw result.error ?? new Error(`flock failed for ${path}: ${result.stderr.trim() || result.status}`);
+}
+
+function lockRoot(root, work) {
+  const unlock = acquireLock(windows ? join(root, '.zi-residue.lock') : root, { create: true });
+  try {
+    return work();
+  } finally {
+    unlock();
+  }
+}
+
+function alive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0 || pid > 0x7fffffff) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if (error.code === 'EPERM') return true;
+    if (error.code === 'ESRCH') return false;
+    throw error;
+  }
+}
+
+function startTime(pid) {
+  try {
+    const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+    // Field 2 is parenthesized and can contain whitespace or parentheses.
+    return stat.slice(stat.lastIndexOf(')') + 1).trim().split(/\s+/)[19];
+  } catch (error) {
+    if (['ENOENT', 'EACCES', 'EPERM'].includes(error.code)) return;
+    throw error;
+  }
+}
+
+function shellOwner(path) {
+  if (process.platform !== 'linux') return false;
+  const marker = /^(\d+) (\d*)\n$/.exec(readFileSync(path, 'utf8'));
+  return Boolean(marker && alive(Number(marker[1])) &&
+    (!marker[2] || startTime(Number(marker[1])) === marker[2]));
+}
+
+function age(root, prefix) {
+  const stale = [];
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    if (!entry.name.startsWith(prefix)) continue;
+    let path = join(root, entry.name);
+    try {
+      if (entry.isFile() && !entry.name.endsWith(FAILED)) {
+        const [pid] = entry.name.slice(prefix.length).split('.', 1);
+        if (!/^\d+$/.test(pid) || alive(Number(pid))) continue;
+        renameSync(path, path + FAILED);
+        path += FAILED;
+      } else if (entry.isDirectory()) {
+        const marker = join(path, ACTIVE);
+        if (lstatSync(marker, { throwIfNoEntry: false })?.isFile()) {
+          const unlock = acquireLock(marker, { blocking: false });
+          if (!unlock) continue;
+          try {
+            if (shellOwner(marker)) continue;
+          } finally {
+            unlock();
+          }
+          renameSync(marker, join(path, FAILED));
+        }
+        if (!lstatSync(join(path, FAILED), { throwIfNoEntry: false })?.isFile()) continue;
+      } else if (!entry.isFile()) {
+        continue;
+      }
+      stale.push({ path, modified: lstatSync(path, { bigint: true }).mtimeNs });
+    } catch (error) {
+      // The shell helper may finish and remove its directory while we scan.
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  stale.sort((a, b) => a.modified > b.modified ? -1 : (a.modified < b.modified ? 1 : 0));
+  for (const item of stale.slice(AGE)) rmSync(item.path, { recursive: true, force: true });
+}
+
+function diagnostic(text) {
+  writeSync(1, `# ${text}\n`);
+}
+
+function retainOnExit() {
+  for (const residue of running) {
+    try {
+      residue.finish(false);
+    } catch (error) {
+      diagnostic(`residue cleanup error: ${error.message}`);
+    }
+  }
+}
+
+function interrupted(signal) {
+  if (process.listenerCount(signal) === 1) {
+    retainOnExit();
+    process.kill(process.pid, signal);
+  }
+}
+
+function register(residue) {
+  if (!running.size) {
+    process.on('exit', retainOnExit);
+    if (!windows) {
+      process.on('SIGINT', interrupted);
+      process.on('SIGTERM', interrupted);
+    }
+  }
+  running.add(residue);
+}
+
+function unregister(residue) {
+  running.delete(residue);
+  if (!running.size) {
+    process.off('exit', retainOnExit);
+    process.off('SIGINT', interrupted);
+    process.off('SIGTERM', interrupted);
+  }
+}
+
+export class Residue {
+  #directories = [];
+  #files = [];
+  #shared = new Set();
+  #finished = false;
+
+  constructor(name) {
+    this.name = validName(name);
+    const root = resolve(process.env.Z_LOGDIR || process.cwd());
+    mkdirSync(root, { recursive: true });
+    this.root = realpathSync(root);
+    this.directory = this.#directory(this.root, name + '.');
+    register(this);
+  }
+
+  #directory(root, prefix) {
+    return lockRoot(root, () => {
+      const path = mkdtempSync(join(root, prefix));
+      let unlock;
+      try {
+        const marker = join(path, ACTIVE);
+        // Keep the process start time for readers using the shell protocol.
+        const start = process.platform === 'linux' ? startTime(process.pid) : undefined;
+        writeFileSync(marker, start ? `${process.pid} ${start}\n` : String(process.pid), { mode: 0o600 });
+        unlock = acquireLock(marker);
+        age(root, prefix);
+        this.#directories.push({ root, prefix, path, unlock });
+        return path;
+      } catch (error) {
+        unlock?.();
+        rmSync(path, { recursive: true, force: true });
+        throw error;
+      }
+    });
+  }
+
+  path(name) {
+    return join(this.directory, validName(name));
+  }
+
+  dir(name) {
+    const path = this.path(name);
+    mkdirSync(path);
+    return path;
+  }
+
+  tmpDir(tag) {
+    return this.#directory(realpathSync(tmpdir()), `ZiTest.${this.name}.${validName(tag)}.`);
+  }
+
+  tmpFile(tag) {
+    const root = realpathSync(tmpdir());
+    const prefix = `ZiTest.${this.name}.${validName(tag)}.`;
+    return lockRoot(root, () => {
+      const path = join(root, `${prefix}${process.pid}.${randomBytes(8).toString('hex')}`);
+      closeSync(openSync(path, 'wx', 0o600));
+      this.#files.push({ root, prefix, path });
+      age(root, prefix);
+      return path;
+    });
+  }
+
+  shm(name) {
+    validName(name);
+    if (this.#shared.has(name)) throw new Error(`duplicate shared-memory name: ${name}`);
+    this.#shared.add(name);
+    return name;
+  }
+
+  finish(passed) {
+    if (this.#finished) return;
+    this.#finished = true;
+    unregister(this);
+    const errors = [];
+    function attempt(work) {
+      try {
+        work();
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (!windows && existsSync('/dev/shm')) {
+      for (const name of this.#shared) {
+        for (const suffix of ['.ctrl', '.data']) {
+          attempt(() => rmSync(join('/dev/shm', name + suffix), { force: true }));
+        }
+      }
+    }
+    for (const entry of this.#directories) {
+      let unlocked = false;
+      attempt(() => lockRoot(entry.root, () => {
+        entry.unlock();
+        unlocked = true;
+        if (passed) {
+          rmSync(entry.path, { recursive: true, force: true });
+        } else {
+          renameSync(join(entry.path, ACTIVE), join(entry.path, FAILED));
+          const now = new Date();
+          utimesSync(entry.path, now, now);
+          diagnostic(`residue: ${entry.path}`);
+          age(entry.root, entry.prefix);
+        }
+      }));
+      if (!unlocked) attempt(entry.unlock);
+    }
+    for (const entry of this.#files) {
+      attempt(() => lockRoot(entry.root, () => {
+        if (passed) {
+          rmSync(entry.path, { force: true });
+        } else {
+          renameSync(entry.path, entry.path + FAILED);
+          diagnostic(`residue: ${entry.path + FAILED}`);
+          age(entry.root, entry.prefix);
+        }
+      }));
+    }
+    if (errors.length && passed) throw new AggregateError(errors, `residue cleanup failed: ${this.directory}`);
+    for (const error of errors) diagnostic(`residue cleanup error: ${error.message}`);
+  }
+}

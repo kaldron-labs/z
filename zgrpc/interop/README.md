@@ -1,6 +1,6 @@
 # Zgrpc external interoperability
 
-For CMake on Linux, provision Go 1.26 or newer, `protoc`, Python, OpenSSL,
+For CMake on Linux, provision Go 1.26 or newer, `protoc`, Node.js, OpenSSL,
 and zprove. Fetch the pinned Go modules and install the two generators into
 a directory on `PATH` before configuring.
 
@@ -49,20 +49,20 @@ run and full Valgrind leak checking pass, with zero errors and no definite or
 indirect leaks. The fixture declares explicit protobuf zero defaults in its Zpb
 field facets to match the proto3 schema.
 
-The native-client harness also requires Python 3 and openssl. It creates an
+The native-client harness also requires Node.js and OpenSSL. It creates an
 ephemeral localhost certificate, waits for the Go server readiness signal, runs
 the native TAP program with a bounded timeout and tears the server down. For
 Valgrind, run from the repository root:
 
 ```
-python3 zgrpc/interop/run-go.py --peer=zgrpc/interop/go/zgrpcpeer \
+zgrpc/interop/run-go --peer=zgrpc/interop/go/zgrpcpeer \
   --client=zgrpc/interop/zgrpcgoclient --valgrind
 ```
 
 The same target runs the Go-client matrix against the complete native server
 endpoint (14 H2 cases and 13 H3 cases) and checks native shutdown status. Both directions pass normally
 and under Valgrind on H2 and H3, with zero errors and no definite or indirect leaks. Add
-`--server=zgrpc/interop/zgrpcgoserver` to the direct Python command above to run
+`--server=zgrpc/interop/zgrpcgoserver` to the direct Node.js command above to run
 and memory-check both directions. Each transport harness emits one nested TAP stream.
 
 Run a server with an ordinary PEM certificate/key covering localhost:
@@ -102,7 +102,7 @@ race detector.
 Run only H3 from the repository root:
 
 ```
-python3 zgrpc/interop/run-go.py --h3 --peer=zgrpc/interop/go/zgrpch3peer \
+zgrpc/interop/run-go --h3 --peer=zgrpc/interop/go/zgrpch3peer \
   --client=zgrpc/interop/zgrpcgoclient --server=zgrpc/interop/zgrpcgoserver
 ```
 
@@ -123,18 +123,18 @@ ctest --test-dir ../z-grpc-dotnet -R '^zgrpc-dotnet-h3$' --output-on-failure
 ```
 
 `Z_GRPC_DOTNET_INTEROP` defaults to off. Before configuring with it enabled,
-install .NET SDK 10 and MsQuic, then populate the user NuGet cache with the
-locked packages. The Make `dotnet` target can populate that cache from a
+install .NET SDK 10, MsQuic, and [the locked Node.js TOML tools](../../scripts/README.md#other-utilities).
+Then populate the user NuGet cache with the locked packages. The Make `dotnet` target can populate that cache from a
 separate source copy. CMake restores in locked mode from the cache, with an
 empty local package feed and no network access required.
 
-The Make `test` target includes this peer. The dedicated Make and Python entry
+The Make `test` target includes this peer. The dedicated Make and Node.js entry
 points are:
 
 ```
 make -C zgrpc/interop dotnet-peer-test
 make -C zgrpc/interop dotnet-test
-python3 zgrpc/interop/run-dotnet.py \
+zgrpc/interop/run-dotnet \
   --peer=zgrpc/interop/dotnet/bin/Release/net10.0/Peer \
   --client=zgrpc/interop/zgrpcgoclient --server=zgrpc/interop/zgrpcgoserver --valgrind
 ```
@@ -145,6 +145,9 @@ NuGet dependencies are pinned in `Peer.csproj` and `packages.lock.toml`. The
 peer make target renders `obj/packages.lock.json` for NuGet and restores in locked
 mode. They are confined to these explicit peer targets.
 The fixture generates protobuf bindings from the shared `zgrpc.proto`.
+
+Windows launchers accept the same arguments. See [run-go.ps1](run-go.ps1)
+and [run-dotnet.ps1](run-dotnet.ps1).
 
 The peer self-test has 13 cases. Actual native qualification runs both roles
 and covers all four RPC forms, large and empty messages/streams, duplex before

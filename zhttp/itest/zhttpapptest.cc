@@ -96,17 +96,10 @@ static bool writeHTTPAppScript(
     "sleep 1\n";
   if (transport == "http" && !ipv6)
     script <<
-      "python3 -c 'import socket,sys; s=socket.create_connection((\"127.0.0.1\"," <<
-      port << ")); s.sendall(b\"WHAT /bad HTTP/1.1\\r\\nhost: localhost\\r\\n\\r\\n\"); "
-      "d=s.recv(128); s.close(); sys.exit(0 if not d else 1)'\n"
+      "\"${Z_HTTP_APP_NODE:-node}\" ./http-app-probe invalid-method " << port << '\n' <<
       "kill -0 \"$pid\"\n"
       "test \"$(grep -c 'zhttpd.access' " << tempPath << "/server.err)\" -eq 0\n"
-      "python3 -c 'import socket,sys; s=socket.create_connection((\"127.0.0.1\"," <<
-      port << ")); s.sendall(b\"GET /pipeline-a HTTP/1.1\\r\\nhost: localhost\\r\\n\\r\\n"
-      "GET /pipeline-b HTTP/1.1\\r\\nhost: localhost\\r\\nconnection: close\\r\\n\\r\\n\"); "
-      "d=b\"\".join(iter(lambda:s.recv(4096),b\"\")); s.close(); "
-      "a=d.find(b\"pipeline-a\"); b=d.find(b\"pipeline-b\"); "
-      "sys.exit(0 if a>=0 and b>a else 1)'\n";
+      "\"${Z_HTTP_APP_NODE:-node}\" ./http-app-probe pipeline " << port << '\n';
   script <<
     "ok=0\n"
     "for i in $(seq 1 80); do\n"

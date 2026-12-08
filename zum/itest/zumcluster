@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { chmodSync, closeSync, copyFileSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { setTimeout as delay } from 'node:timers/promises';
+import { Authenticator } from './fixture-auth';
+import { activeNode, availablePorts, openPort, LineProcess, Residue, tapDiagnostic } from './fixture-io';
+import { awaitLine, executable, Fixture, fixtureCommand, fixtureConnection } from './zum-fixture';
+
+async function waitReplication(process, port) {
+  const end = performance.now() + 30_000;
+  do {
+    assert.ok(process.running, 'standby exited before replication startup');
+    if (await openPort(port)) return;
+    await delay(50);
+  } while (performance.now() < end);
+  throw new Error('replication listener did not start');
+}
+
+function launch(directory, index, config, args, env) {
+  const path = join(directory, 'node' + index + '.cf');
+  writeFileSync(path, config);
+  const stderr = openSync(join(directory, 'node' + index + '.log'), 'a', 0o600);
+  try {
+    return new LineProcess(executable('../src/zumd'), ['--config=' + path, ...args], { env, stderr, windowsHide: true });
+  } finally {
+    closeSync(stderr);
+  }
+}
+
+function bootstrapIds(connection) {
+  const result = fixtureCommand('sqlite3', ['-batch', '-noheader', connection,
+    'SELECT id, schema_version, core_app_i_d, initial_user_i_d, initial_client_i_d FROM "a_zum.issuer" ORDER BY id']);
+  assert.ok(result.status === 0 && result.stdout.toString('utf8').trim(), 'cluster bootstrap snapshot query failed');
+  return result.stdout;
+}
+
+async function exercise(directory) {
+  const module = process.env.ZDB_MODULE;
+  const primary = fixtureConnection(directory, 'ZDB_CONNECT');
+  const secondary = fixtureConnection(directory, 'ZUM_CLUSTER_PEER_CONNECT');
+  assert.ok(module && primary && secondary && primary !== secondary, 'cluster nodes need separate disposable stores');
+  const connections = [primary, secondary];
+  const ports = await availablePorts(4);
+  const key = randomBytes(32).toString('base64');
+  const issuer = 'http://localhost:' + ports[0];
+  const config = readFileSync(new URL('./zumd.cf', import.meta.url), 'utf8');
+  const processes = [];
+  let failed = false;
+  try {
+    for (const [index, connection] of connections.entries()) {
+      const hosts = `hostID: ${index}, hosts: {0: {priority: 100, ip: 127.0.0.1, port: ${ports[2]}},` +
+        `1: {priority: 80, ip: 127.0.0.1, port: ${ports[3]}}}`;
+      const args = ['--vault-store=file', '--vault-test-store', '--issuer=' + issuer, '--admin=cluster-admin',
+        '--rp-id=localhost', '--port=' + ports[index], '--bootstrap-output=' + join(directory, 'enrollment' + index)];
+      const env = { ...process.env, ZDB_MODULE: module, ZDB_CONNECT: connection, ZUM_DB_KEY: key,
+        ZUMD_HOME: join(directory, 'vault-node' + index) };
+      processes.push(launch(directory, index, config.replace('hostID: self, hosts: {self: {standalone: true}}', hosts),
+        args, env));
+    }
+
+    const { leader, follower, pending } = await activeNode(processes);
+    await waitReplication(processes[follower], ports[2 + follower]);
+    assert.ok(!(await openPort(ports[follower])) && processes[follower].running, 'standby HTTP listener accepted a connection');
+    const fixture = new Fixture(directory, ports[leader]);
+    fixture.origin = issuer;
+    fixture.authenticator = new Authenticator(issuer);
+    await fixture.request('GET', '/health/live');
+    await fixture.request('GET', '/health/ready', null, { status: 503 });
+    const enrollment = join(directory, 'enrollment');
+    copyFileSync(join(directory, 'enrollment' + leader), enrollment);
+    if (process.platform !== 'win32') chmodSync(enrollment, 0o600);
+    await fixture.enroll();
+    const admin = await fixture.login({ offline: false });
+    const users = '/admin/users?name=cluster-admin&source=Local';
+    const credentials = '/admin/credentials?limit=1000';
+    const [enrolled] = await fixture.request('GET', users, null, { token: admin });
+    const [registered] = await fixture.request('GET', credentials, null, { token: admin });
+    assert.ok(enrolled.items.length === 1 && registered.items.length === 1, 'unexpected cluster enrollment state');
+
+    const original = bootstrapIds(connections[leader]);
+    assert.deepEqual(await processes[leader].stop('SIGTERM', 30_000), [0, null], 'active node did not stop cleanly');
+    const previous = await pending;
+    if (previous.line !== 'zumd: active') await awaitLine(processes[follower], line => line === 'zumd: active');
+    assert.ok(bootstrapIds(connections[follower]).equals(original), 'activation changed bootstrap identities');
+    fixture.port = ports[follower];
+    await fixture.request('GET', '/health/live');
+    await fixture.request('GET', '/health/ready');
+    fixture.cookies.clear();
+    const promoted = await fixture.login({ offline: false });
+    await fixture.verifyJwt(promoted);
+    const [replicatedUser] = await fixture.request('GET', users, null, { token: admin });
+    const [replicatedCredential] = await fixture.request('GET', credentials, null, { token: admin });
+    assert.deepEqual(replicatedUser, enrolled);
+    assert.deepEqual(replicatedCredential, registered);
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    const stops = await Promise.allSettled(processes.map(async process => {
+      try {
+        assert.deepEqual(await process.stop('SIGTERM', 30_000), [0, null], 'cluster node did not drain cleanly');
+      } catch (error) {
+        await process.stop();
+        throw error;
+      }
+    }));
+    if (stops.some(result => result.status === 'rejected')) {
+      if (failed) console.log('# cluster shutdown also failed to drain');
+      else throw new Error('cluster shutdown did not drain cleanly');
+    }
+  }
+}
+
+const residue = new Residue('zum-cluster');
+let passed = false;
+console.log('1..1');
+try {
+  await exercise(residue.directory);
+  passed = true;
+} catch (error) {
+  tapDiagnostic(error);
+} finally {
+  residue.finish(passed);
+}
+console.log(`${passed ? 'ok' : 'not ok'} 1 - SQLite two-node Zum admission and failover`);
+process.exitCode = passed ? 0 : 1;

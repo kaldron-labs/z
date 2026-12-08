@@ -1,234 +1,160 @@
-#!/bin/sh
-set -eu
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
 
-usage()
-{
-  cat >&2 <<'EOF'
-Usage: scripts/qir-report --in DIR --out REPORT.md
+import { readFileSync, readdirSync, renameSync, statSync, writeFileSync } from 'node:fs';
+import { sep } from 'node:path';
+import { testcaseResults } from './qir-data';
 
-Generate a markdown summary from scripts/qir-run-local output.
-EOF
+const usage = 'Usage: scripts/qir-report --in DIR --out REPORT.md\n\nGenerate a markdown summary from scripts/qir-run-local output.';
+const tableText = value => value.replaceAll('|', '\\|');
+const sorted = entries => entries.sort((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)));
+
+function readOptional(path) {
+  if (!statSync(path, { throwIfNoEntry: false })?.isFile()) return;
+  try {
+    return readFileSync(path, 'utf8');
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
 }
 
-die()
-{
-  echo "qir-report: $*" >&2
-  exit 1
+function textBlock(lines, value) {
+  lines.push('```text');
+  if (value) lines.push(...value.replace(/\n$/, '').split('\n').slice(0, 120));
+  lines.push('```', '');
 }
 
-csv_words()
-{
-  printf '%s\n' "$1" | tr ',' ' '
+function caseResult(run, name) {
+  const { cases, directory, status } = run;
+  if (cases) {
+    switch (cases.get(name)) {
+      case 'succeeded': return 'pass';
+      case 'failed': return 'fail';
+      case 'unsupported': return 'unsupported';
+      default: return 'unknown';
+    }
+  }
+
+  if (status === '0') {
+    const stdout = readOptional(directory + '/stdout');
+    return stdout?.split('\n').includes('dry-run') ? 'planned' : 'unknown';
+  }
+  if (status === '127') return 'unsupported';
+  return status === 'unknown' ? status : 'fail';
 }
 
-run_server()
-{
-  d=$1
-  name=$2
-  if [ -f "$d/server" ]; then
-    cat "$d/server"
-  else
-    printf '%s\n' "$name" | sed 's/-server_.*//'
-  fi
+function readCases(path) {
+  try {
+    const raw = readOptional(path);
+    if (raw !== undefined) return testcaseResults(raw);
+  } catch (error) {
+    if (!(error instanceof SyntaxError || error instanceof TypeError || error.code)) throw error;
+    return new Map();
+  }
 }
 
-run_client()
-{
-  d=$1
-  name=$2
-  if [ -f "$d/client" ]; then
-    cat "$d/client"
-  else
-    printf '%s\n' "$name" | sed 's/.*-server_//; s/-client$//'
-  fi
+function runData(directory, name) {
+  const raw = readOptional(directory + '/command');
+  const status = readOptional(directory + '/status');
+  const command = raw?.replaceAll('\n', ' ');
+  const fallback = raw?.split('\n')
+    .map(line => /.* -t ([^ ]*).*/.exec(line)?.[1]).filter(value => value !== undefined).join('\n');
+  const tests = (readOptional(directory + '/tests') ?? fallback ?? 'unknown').split(/[, \n\t]+/).filter(Boolean);
+  return {
+    directory, name, status: status?.replace(/\n+$/, '') ?? 'unknown', hasStatus: status !== undefined, command, tests,
+    cases: readCases(directory + '/results.json')
+  };
 }
 
-run_tests()
-{
-  d=$1
-  if [ -f "$d/tests" ]; then
-    cat "$d/tests"
-  elif [ -f "$d/command" ]; then
-    sed -n 's/.* -t \([^ ]*\).*/\1/p' "$d/command"
-  else
-    printf '%s\n' unknown
-  fi
+function failureArtifacts(directory) {
+  const artifacts = [];
+  function visit(path, inArtifactDir) {
+    for (const entry of readdirSync(path, { withFileTypes: true })) {
+      const file = path + '/' + entry.name;
+      if (entry.isDirectory()) {
+        visit(file, inArtifactDir || /^(logs|results)/.test(entry.name));
+      } else if (entry.isFile() && (inArtifactDir ||
+          /^(stdout|stderr)$|\.(log|qlog|sqlog|pcap|pcapng)$/.test(entry.name))) {
+        artifacts.push(file);
+      }
+    }
+  }
+  visit(directory, directory.split(/[\\/]/).some(name => /^(logs|results)/.test(name)));
+  return artifacts.sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
 }
 
-run_result()
-{
-  case "$1" in
-    0)
-      printf '%s\n' pass
-      ;;
-    127)
-      printf '%s\n' unsupported
-      ;;
-    unknown)
-      printf '%s\n' unknown
-      ;;
-    *)
-      printf '%s\n' fail
-      ;;
-  esac
+function report(input, output) {
+  const lines = ['# QUIC Interop Report', '',
+    'Generated: ' + new Date().toISOString().replace(/\.\d+Z$/, 'Z'), ''];
+  const metadata = readOptional(input + '/metadata.env');
+  if (metadata !== undefined) {
+    lines.push('## Metadata', '');
+    textBlock(lines, metadata);
+  }
+  lines.push('## Matrix', '',
+    'Status is the runner exit code; result is the exported testcase outcome.', '',
+    '| server | client | testcase | status | result | command | artifacts |',
+    '|---|---|---|---:|---|---|---|');
+
+  const runs = sorted(readdirSync(input, { withFileTypes: true }))
+    .filter(entry => !entry.name.startsWith('.') && (entry.isDirectory() ||
+      (entry.isSymbolicLink() && statSync(input + '/' + entry.name, { throwIfNoEntry: false })?.isDirectory())))
+    .map(entry => runData(input + '/' + entry.name, entry.name));
+  const matrix = runs.filter(run => run.command !== undefined);
+  for (const run of matrix) {
+    const { directory, name, command, status } = run;
+    const server = readOptional(directory + '/server')?.replace(/\n+$/, '') ?? name.replace(/-server_.*/, '');
+    const client = readOptional(directory + '/client')?.replace(/\n+$/, '') ?? name.replace(/.*-server_/, '').replace(/-client$/, '');
+    for (const testcase of run.tests) {
+      const code = value => '`' + tableText(value) + '`';
+      lines.push('| ' + [code(server), code(client), code(testcase), status, caseResult(run, testcase),
+        code(command), code(directory)].join(' | ') + ' |');
+    }
+  }
+  if (!matrix.length) lines.push('| none |  |  |  |  |  |  |');
+
+  lines.push('', '## Failures', '');
+  const failures = runs.filter(run => run.hasStatus && (run.status !== '0' ||
+    run.tests.some(testcase => ['fail', 'unknown'].includes(caseResult(run, testcase)))));
+  for (const { directory, name, status } of failures) {
+    lines.push('### ' + name, '', 'Status: ' + status, '', 'Artifacts: `' + directory + '`', '');
+    const files = failureArtifacts(directory);
+    if (files.length) lines.push(...files.map(file => '- `' + file + '`'), '');
+    const stderr = readOptional(directory + '/stderr');
+    if (stderr) textBlock(lines, stderr);
+  }
+  if (!failures.length) lines.push('No failed runs recorded.', '');
+
+  writeFileSync(output + '.tmp', lines.join('\n') + '\n');
+  renameSync(output + '.tmp', output);
 }
 
-case_result()
-{
-  if [ -f "$1/results.json" ]; then
-    python3 - "$1/results.json" "$2" <<'PY'
-import json
-import sys
-
-try:
-    with open(sys.argv[1], encoding="utf-8") as f:
-        data = json.load(f)
-    results = [test.get("result") for row in data["results"] for test in row
-               if test.get("name") == sys.argv[2]]
-    result = results[0] if len(results) == 1 else None
-    print({"succeeded": "pass", "failed": "fail",
-           "unsupported": "unsupported"}.get(result, "unknown"))
-except (OSError, ValueError, KeyError, TypeError, AttributeError):
-    print("unknown")
-PY
-  elif [ "$3" = 0 ]; then
-    if [ -f "$1/stdout" ] && grep -qx 'dry-run' "$1/stdout"; then
-      printf '%s\n' planned
-    else
-      printf '%s\n' unknown
-    fi
-  else
-    run_result "$3"
-  fi
+function main(args) {
+  const options = new Map();
+  for (let i = 0; i < args.length; ++i) {
+    const option = args[i];
+    if (option === '-h' || option === '--help') {
+      console.error(usage);
+      return;
+    }
+    if (option !== '--in' && option !== '--out') throw new Error('unknown option: ' + option);
+    if (++i === args.length) throw new Error(option + ' requires an argument');
+    options.set(option, args[i]);
+  }
+  const input = options.get('--in');
+  const output = options.get('--out');
+  if (!input) throw new Error('--in is required');
+  if (!output) throw new Error('--out is required');
+  if (!statSync(input, { throwIfNoEntry: false })?.isDirectory()) {
+    throw new Error('input directory does not exist: ' + input);
+  }
+  report(input.endsWith('/') || input.endsWith(sep) ? input.slice(0, -1) : input, output);
 }
 
-failure_artifacts()
-{
-  find "$1" -type f \( \
-    -name stdout -o -name stderr -o \
-    -path '*/logs*/*' -o -path '*/results*/*' -o \
-    -name '*.log' -o -name '*.qlog' -o -name '*.sqlog' -o \
-    -name '*.pcap' -o -name '*.pcapng' \
-  \) 2>/dev/null | sort | sed 's/^/- `/; s/$/`/'
+try {
+  main(process.argv.slice(2));
+} catch (error) {
+  console.error('qir-report: ' + error.message);
+  process.exitCode = 1;
 }
-
-in_dir=
-out_file=
-
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --in)
-      [ $# -ge 2 ] || die "--in requires an argument"
-      in_dir=$2
-      shift 2
-      ;;
-    --out)
-      [ $# -ge 2 ] || die "--out requires an argument"
-      out_file=$2
-      shift 2
-      ;;
-    -h|--help)
-      usage
-      exit 0
-      ;;
-    *)
-      die "unknown option: $1"
-      ;;
-  esac
-done
-
-[ -n "$in_dir" ] || die "--in is required"
-[ -n "$out_file" ] || die "--out is required"
-[ -d "$in_dir" ] || die "input directory does not exist: $in_dir"
-
-tmp=$out_file.tmp
-
-{
-  echo "# QUIC Interop Report"
-  echo
-  echo "Generated: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  echo
-
-  if [ -f "$in_dir/metadata.env" ]; then
-    echo "## Metadata"
-    echo
-    echo '```text'
-    sed -n '1,120p' "$in_dir/metadata.env"
-    echo '```'
-    echo
-  fi
-
-  echo "## Matrix"
-  echo
-  echo "Status is the runner exit code; result is the exported testcase outcome."
-  echo
-  echo "| server | client | testcase | status | result | command | artifacts |"
-  echo "|---|---|---|---:|---|---|---|"
-
-  found=0
-  for d in "$in_dir"/*; do
-    [ -d "$d" ] || continue
-    [ -f "$d/command" ] || continue
-    found=1
-    name=$(basename "$d")
-    status=unknown
-    [ -f "$d/status" ] && status=$(cat "$d/status")
-    command=$(tr '\n' ' ' <"$d/command" | sed 's/|/\\|/g')
-    artifacts=$(printf '%s' "$d" | sed 's/|/\\|/g')
-    server=$(run_server "$d" "$name" | sed 's/|/\\|/g')
-    client=$(run_client "$d" "$name" | sed 's/|/\\|/g')
-    for testcase in $(csv_words "$(run_tests "$d")"); do
-      result=$(case_result "$d" "$testcase" "$status")
-      testcase=$(printf '%s' "$testcase" | sed 's/|/\\|/g')
-      echo "| \`$server\` | \`$client\` | \`$testcase\` | $status | $result | \`$command\` | \`$artifacts\` |"
-    done
-  done
-
-  if [ "$found" -eq 0 ]; then
-    echo "| none |  |  |  |  |  |  |"
-  fi
-
-  echo
-  echo "## Failures"
-  echo
-
-  failed=0
-  for d in "$in_dir"/*; do
-    [ -d "$d" ] || continue
-    [ -f "$d/status" ] || continue
-    status=$(cat "$d/status")
-    run_failed=0
-    [ "$status" = 0 ] || run_failed=1
-    for testcase in $(csv_words "$(run_tests "$d")"); do
-      result=$(case_result "$d" "$testcase" "$status")
-      case "$result" in fail|unknown) run_failed=1 ;; esac
-    done
-    [ "$run_failed" -eq 1 ] || continue
-    failed=1
-    name=$(basename "$d")
-    echo "### $name"
-    echo
-    echo "Status: $status"
-    echo
-    echo "Artifacts: \`$d\`"
-    echo
-    artifacts=$(failure_artifacts "$d")
-    if [ -n "$artifacts" ]; then
-      echo "$artifacts"
-      echo
-    fi
-    if [ -s "$d/stderr" ]; then
-      echo '```text'
-      sed -n '1,120p' "$d/stderr"
-      echo '```'
-      echo
-    fi
-  done
-
-  if [ "$failed" -eq 0 ]; then
-    echo "No failed runs recorded."
-    echo
-  fi
-} >"$tmp"
-
-mv "$tmp" "$out_file"

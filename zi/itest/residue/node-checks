@@ -1,0 +1,181 @@
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, relative } from 'node:path';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { AGE, Residue } from './node-residue';
+
+const Windows = process.platform === 'win32';
+const helper = new URL('./node-residue', import.meta.url).href;
+const shell = fileURLToPath(new URL('../zi-test-residue.sh', import.meta.url));
+
+export async function scratchCheck(check) {
+  const root = mkdtempSync(join(realpathSync(tmpdir()), 'zof-residue-check-'));
+  const keys = ['Z_LOGDIR', 'TMPDIR', 'TEMP', 'TMP'];
+  const environment = keys.map(key => process.env[key]);
+  try {
+    for (const key of keys) process.env[key] = root;
+    await check(root);
+  } finally {
+    for (const [index, key] of keys.entries()) {
+      if (environment[index] === undefined) delete process.env[key];
+      else process.env[key] = environment[index];
+    }
+    rmSync(root, { force: true, recursive: true });
+  }
+}
+
+function passedAndFailed() {
+  const passed = new Residue('node-residue');
+  writeFileSync(passed.path('output'), 'pass');
+  passed.finish(true);
+  assert.ok(!existsSync(passed.directory));
+
+  const failed = new Residue('node-residue');
+  writeFileSync(failed.path('output'), 'diagnostic');
+  failed.finish(false);
+  assert.equal(readFileSync(failed.path('output'), 'utf8'), 'diagnostic');
+  assert.ok(existsSync(join(failed.directory, '.failed')));
+}
+
+function aged(root) {
+  const live = new Residue('node-age');
+  try {
+    for (let index = 0; index < AGE + 2; ++index) new Residue('node-age').finish(false);
+    const failed = readdirSync(root).filter(name => existsSync(join(root, name, '.failed')));
+    assert.equal(failed.length, AGE);
+    assert.ok(existsSync(join(live.directory, '.active')));
+  } finally {
+    live.finish(true);
+  }
+}
+
+function invalidNames() {
+  for (const name of ['', '../escape', 'a/b', '.hidden', 'newline\n']) {
+    assert.throws(() => new Residue(name), /invalid residue name/);
+  }
+  const run = new Residue('node-valid');
+  try {
+    assert.throws(() => run.path('../escape'), /invalid residue name/);
+    const named = run.shm('node-valid-shm');
+    assert.throws(() => run.shm(named), /duplicate shared-memory name/);
+  } finally {
+    run.finish(true);
+    run.finish(false);
+  }
+}
+
+function temporaryAndShared() {
+  const run = new Residue('node-temp');
+  const registry = run.tmpDir('registry');
+  const blocker = run.tmpFile('registry');
+  assert.ok(existsSync(blocker));
+  writeFileSync(join(registry, 'pid'), '123');
+  const name = run.shm('node-shm-test-' + process.pid);
+  const object = join('/dev/shm', name + '.ctrl');
+  const testShm = !Windows && existsSync('/dev/shm');
+  if (testShm) writeFileSync(object, '', { flag: 'wx', mode: 0o600 });
+  try {
+    run.finish(false);
+    assert.ok(existsSync(join(registry, '.failed')));
+    assert.ok(existsSync(blocker + '.failed'));
+    if (testShm) assert.ok(!existsSync(object));
+  } finally {
+    if (testShm) rmSync(object, { force: true });
+  }
+}
+
+async function otherProcess(program, args, name) {
+  const child = spawn(program, args, { stdio: ['pipe', 'pipe', 'inherit'], signal: AbortSignal.timeout(10_000) });
+  child.stdin.on('error', () => {});
+  const result = once(child, 'close');
+  const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
+  try {
+    const first = await Promise.race([
+      once(lines, 'line').then(([line]) => line),
+      result.then(() => { throw new Error('residue owner exited before reporting its directory'); })
+    ]);
+    for (let index = 0; index < AGE + 2; ++index) new Residue(name).finish(false);
+    assert.ok(existsSync(join(first, '.active')));
+    child.stdin.end('done\n');
+    assert.deepEqual(await result, [0, null]);
+    assert.ok(!existsSync(first));
+  } finally {
+    lines.close();
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await result.catch(() => {});
+  }
+}
+
+async function otherOwners() {
+  const javascript = `
+import { Residue } from ${JSON.stringify(helper)};
+const run = new Residue('node-parallel');
+console.log(run.directory);
+process.stdin.once('data', () => { run.finish(true); process.stdin.pause(); });
+`;
+  await otherProcess(process.execPath, ['--input-type=module', '-e', javascript], 'node-parallel');
+  if (!Windows) {
+    await otherProcess('sh', ['-eu', '-c', `
+. "$1"
+zi_residue_init node-shell
+printf '%s\\n' "$ZI_RESIDUE_DIR"
+read -r _input
+zi_residue_finish 0
+`, 'residue-check', shell], 'node-shell');
+  }
+}
+
+function interrupted(root) {
+  const javascript = `
+import { writeFileSync } from 'node:fs';
+import { Residue } from ${JSON.stringify(helper)};
+const run = new Residue('node-term');
+writeFileSync(run.path('output'), 'interrupted');
+process.kill(process.pid, 'SIGTERM');
+setTimeout(() => {}, 1000);
+`;
+  const result = spawnSync(process.execPath, ['--input-type=module', '-e', javascript], {
+    encoding: 'utf8', timeout: 10_000
+  });
+  assert.ifError(result.error);
+  assert.equal(result.signal, 'SIGTERM', result.stderr);
+  assert.match(result.stdout, /# residue:/);
+  const [failed] = readdirSync(root).filter(name => name.startsWith('node-term.'));
+  assert.equal(readFileSync(join(root, failed, 'output'), 'utf8'), 'interrupted');
+}
+
+function relativeRoot(root) {
+  process.env.Z_LOGDIR = relative(process.cwd(), root);
+  const run = new Residue('node-relative');
+  try {
+    assert.equal(run.root, realpathSync(root));
+  } finally {
+    run.finish(true);
+  }
+}
+
+function temporaryFileAge(root) {
+  for (let index = 0; index < AGE + 2; ++index) {
+    const run = new Residue('node-file-age');
+    run.tmpFile('block');
+    run.finish(false);
+  }
+  const files = readdirSync(root).filter(name => name.startsWith('ZiTest.node-file-age.block.'));
+  assert.equal(files.length, AGE);
+  assert.ok(files.every(name => name.endsWith('.failed')));
+}
+
+export const residueChecks = [
+  ['success removes residue and failure retains diagnostics', passedAndFailed],
+  ['aging retains eight failures and skips the locked owner', aged],
+  ['names are validated and cleanup is idempotent', invalidNames],
+  ['temporary files, temporary directories and shared memory are owned', temporaryAndShared],
+  ['owners in other Node and shell processes remain active', otherOwners],
+  ...(Windows ? [] : [['SIGTERM retains diagnostics', interrupted]]),
+  ['relative artifact root is canonicalized', relativeRoot],
+  ['failed temporary files are aged', temporaryFileAge]
+];

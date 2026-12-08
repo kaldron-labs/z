@@ -1,0 +1,70 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+
+const SOURCE = 'https://github.com/quic-interop/quic-interop-runner.git';
+const REVISION = '6eefc1cd8ee7bf00a31ea902ffbfd420a6b83c2a';
+
+function git(args, allowFailure = false) {
+  const result = spawnSync('git', args, { encoding: 'utf8', windowsHide: true });
+  if (!allowFailure && result.status !== 0) {
+    throw new Error(result.error?.message ?? result.stderr.trim() ?? 'Git failed');
+  }
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+function checkout(cache, destination, offline) {
+  const repository = join(cache, REVISION);
+  const ref = 'refs/heads/pinned';
+  const matches = path => git(['--git-dir=' + path, 'rev-parse', '--verify', ref + '^{commit}'], true) === REVISION;
+  if (!matches(repository)) {
+    assert.ok(!existsSync(repository), 'invalid pinned runner cache: ' + repository);
+    assert.ok(!offline, 'no verified runner checkout in the offline cache: ' + repository);
+    mkdirSync(cache, { recursive: true });
+    const staged = mkdtempSync(join(cache, '.fetch-'));
+    try {
+      git(['init', '--bare', '--quiet', staged]);
+      git(['--git-dir=' + staged, 'fetch', '--quiet', '--depth=1', '--no-tags', SOURCE, REVISION + ':' + ref]);
+      assert.ok(matches(staged), 'fetched runner does not match the pinned revision');
+      try {
+        renameSync(staged, repository);
+      } catch (error) {
+        if (!matches(repository)) throw error;
+      }
+    } finally {
+      rmSync(staged, { recursive: true, force: true });
+    }
+  }
+  mkdirSync(dirname(destination), { recursive: true });
+  git(['clone', '--quiet', '--no-hardlinks', '--single-branch', '--branch', 'pinned', repository, destination]);
+  assert.equal(git(['-C', destination, 'rev-parse', 'HEAD']), REVISION);
+}
+
+try {
+  const { values } = parseArgs({ options: {
+    cache: { type: 'string' }, destination: { type: 'string' }, offline: { type: 'boolean' },
+    revision: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }
+  } });
+  if (values.help) {
+    console.log('Usage: qir-acquire --destination PATH [--cache DIRECTORY] [--offline] | --revision');
+  } else {
+    if (!values.revision) {
+      assert.ok(values.destination, '--destination is required');
+      const cache = resolve(values.cache ?? join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'z', 'qir'));
+      const destination = resolve(values.destination);
+      assert.ok(!existsSync(destination), 'runner destination already exists: ' + destination);
+      checkout(cache, destination, values.offline);
+    }
+    console.log(REVISION);
+  }
+} catch (error) {
+  console.error('qir-acquire: ' + error.message);
+  process.exitCode = 1;
+}

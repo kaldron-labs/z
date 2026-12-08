@@ -1,0 +1,553 @@
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { capture, captureOrigins, decode, packetHeader, resetPackets, sameTuple, wireTcp, WireOrigins, writeJson } from './test-wire';
+import { tcpOptions } from './test-live';
+
+const SIDES = ['client', 'server'];
+const NATIVE = Buffer.from('native-mx-byte-path');
+const REUSED = Buffer.from('reuse-mx-byte-path!');
+const readText = path => readFileSync(path, 'utf8');
+const readJson = path => JSON.parse(readText(path));
+const timestamp = path => statSync(path).mtimeMs / 1000;
+const containsPort = (packet, port) => packet.sport === port || packet.dport === port;
+const noReset = packets => packets.every(packet => !(packet.flags & 4));
+const firstTime = packets => Math.min(...packets.map(packet => packet.time));
+const finalCount = packets => packets.filter(packet => packet.flags & 1).length;
+const bytesPattern = size => Buffer.from(Array.from({ length: size }, (_, i) => (i * 13 + 7) & 255));
+
+function sideCaptures(directory, pathForSide = side => join(directory, `${side}-side.pcap`)) {
+  return SIDES.map(side => {
+    const path = pathForSide(side);
+    return [side, path, resetPackets(path)];
+  });
+}
+
+function streamsByPort(path, packets, ports) {
+  const streams = {};
+  for (const port of ports) {
+    const first = packets.find(packet => packet.sport === port);
+    assert.ok(first, `missing source port ${port}`);
+    streams[port] = decode(path, NATIVE, first.key);
+  }
+  return streams;
+}
+
+export function window(directory, mode, selectorEvidence) {
+  const restart = mode === 'restart';
+  const lost = mode === 'lost-window';
+  const size = 1024;
+  const message = bytesPattern(size);
+  const expected = Buffer.concat([message, message]);
+  const rounds = [];
+  let tuples = [undefined];
+  if (restart) {
+    const handshakes = captureOrigins(join(directory, 'to-client.pcap')).evidence()
+      .filter(flow => flow.synacks).sort((a, b) => a.client[1] - b.client[1]);
+    assert.deepEqual([...new Set(handshakes.map(flow => flow.client[1]))], [18192, 18193]);
+    assert.ok(handshakes.every(flow => flow.final_acks));
+    tuples = handshakes.map(flow => flow.client);
+  }
+  for (const client of tuples) {
+    const streams = {
+      client: decode(join(directory, 'to-client.pcap'), expected, client && WireOrigins.reverse(client)),
+      server: decode(join(directory, 'to-server.pcap'), expected, client)
+    };
+    for (const side of SIDES) {
+      const peer = side === 'client' ? 'server' : 'client';
+      const stream = streams[side];
+      const other = streams[peer];
+      assert.ok(readText(join(directory, `to-${side}.capture`)).includes('0 packets dropped by kernel'));
+      const first = stream.data.find(packet => packet.offset === 0);
+      const second = stream.data.find(packet => packet.offset === size);
+      assert.ok(first?.length === size && second?.length === size && second.time - first.time > 3.2);
+      const probesFor = candidate => candidate.controls.filter(packet => packet.type === 'persist' && packet.value === size);
+      const probes = probesFor(stream);
+      assert.ok(probes.length >= 2, 'missing closed-window probes');
+      const gap = probes[1].time - probes[0].time;
+      const firstDelay = probes[0].time - first.time;
+      assert.ok(firstDelay > 0.9 && firstDelay < 1.5 && gap > 1.8 && gap < 2.5);
+      for (const probe of probes.slice(0, 2)) {
+        assert.ok(other.acks.some(ack => ack.next === size && !ack.window &&
+          ack.time - probe.time >= 0 && ack.time - probe.time < 0.5));
+      }
+      const opening = other.acks.find(ack => ack.next === size && ack.window === size && [size, size * 2].includes(ack.seq));
+      assert.ok(opening && second.time - opening.time >= -0.01 && second.time - opening.time < 0.5);
+      stream.persist_evidence = { closed_edge: size, probe_times: probes.map(packet => packet.time),
+        probe_gap_seconds: gap, opening_edge: size * 2, resume_seconds: second.time - opening.time };
+      if (lost) {
+        let recovery = probes;
+        let recoverySide = side;
+        if (probes.length >= 3) assert.ok(probes[2].time - probes[1].time > 3.8 && probes[2].time - probes[1].time < 4.5);
+        // Peer DATA can carry the reopened window before the local third probe.
+        if (probes.length < 3 || opening.time < probes[2].time) {
+          recovery = probesFor(other);
+          recoverySide = peer;
+          assert.ok(recovery.length >= 3);
+          assert.ok(other.data.some(packet => packet.offset === size && packet.time === opening.time));
+          assert.ok(stream.acks.some(ack => ack.seq === size && ack.next === size && ack.window === size &&
+            recovery[2].time <= ack.time && ack.time <= opening.time));
+        }
+        const laterGap = recovery[2].time - recovery[1].time;
+        assert.ok(laterGap > 3.8 && laterGap < 4.5);
+        assert.ok(opening.time - recovery[2].time >= 0 && opening.time - recovery[2].time < 0.5);
+        assert.ok(second.time >= recovery[2].time);
+        const port = side === 'client' ? 'zutcpmlpa' : 'zutcpmlpb';
+        assert.ok(Number(readText(join(directory, `${port}.opening-drops`))) > 0);
+        Object.assign(stream.persist_evidence, { recovery_probe_stream: recoverySide,
+          recovery_probe_time: recovery[2].time, duplex_reopening: recoverySide !== side });
+      }
+    }
+    rounds.push({ client_port: client ? client[1] : null, window: size, streams });
+  }
+  const evidence = restart ? { rounds } : rounds[0].streams;
+  if (lost) evidence.wire_fault_selector = selectorEvidence(directory, 1024);
+  const name = lost ? 'opening-loss' : restart ? 'restart' : 'window';
+  writeJson(join(directory, `${name}-evidence.json`), evidence);
+  console.log(`# mapped ${mode}: exact bytes, probe/backoff/reply and immediate reopening passed`);
+}
+
+function retiredRecovery(packets, active, after) {
+  const requests = packets.filter(packet => packet.sport !== active && !(packet.flags & 4) &&
+    (packet.data_length || (packet.flags & 1)));
+  for (const packet of requests) {
+    assert.ok(packet.seq < 20);
+    if (packet.data_length) assert.ok(packet.seq === 0 && packet.data_length === 19);
+    if (packet.flags & 1) assert.equal(packet.seq + packet.data_length, 19);
+  }
+  const replies = packets.filter(packet => packet.sport === active && packet.flags === 0x10 &&
+    !packet.data_length && !packet.window && packet.time > after && packet.ack === 20);
+  assert.ok(replies.length && replies.every(packet => packet.seq === 20));
+  let previous = after;
+  return replies.map(reply => {
+    const request = requests.findLast(packet => previous < packet.time && packet.time < reply.time);
+    assert.ok(request, 'retired ACK without a new DATA/FIN request');
+    assert.ok(requests.some(packet => packet.time < request.time && packet.seq === request.seq &&
+      packet.data_length === request.data_length && (packet.flags & 1) === (request.flags & 1)));
+    previous = reply.time;
+    return { request, reply };
+  });
+}
+
+export function finalAck(directory, selectorEvidence) {
+  const path = join(directory, 'peer-fin.pcap');
+  const peer = resetPackets(path);
+  const packets = peer.concat(resetPackets(join(directory, 'final-ack.pcap'))).sort((a, b) => a.time - b.time);
+  assert.ok(noReset(packets), 'graceful final-ACK recovery emitted RST');
+  const active = peer[0].sport === 18192 ? 18191 : 18192;
+  const stream = decode(path, NATIVE, peer.find(packet => packet.data_length).key);
+  const retired = join(directory, 'retired');
+  const loss = join(directory, 'final-ack.loss');
+  const chains = retiredRecovery(packets, active, Math.max(timestamp(retired), timestamp(loss)));
+  const fins = peer.filter(packet => packet.flags & 1);
+  assert.ok(fins.length);
+  for (const name of ['peer-fin', 'final-ack']) {
+    assert.ok(readText(join(directory, `${name}.capture`)).includes('0 packets dropped by kernel'));
+  }
+  writeJson(join(directory, 'final-ack-evidence.json'), { retired_recovery_chains: chains, peer_stream: stream,
+    peer_fin_sequences: fins.map(packet => packet.seq), wire_peer_fins: fins, selector: selectorEvidence(directory, 20),
+    owner_retired_before_loss_release: statSync(retired).isFile(), drops: readText(loss) });
+  console.log('# final ACK loss: retransmitted DATA/FIN and retired-owner response passed');
+}
+
+export function finWindow(directory) {
+  const initiator = Number(readText(join(directory, 'fin-window-role')));
+  const packets = sideCaptures(directory, side => join(directory, `to-${side}.pcap`))
+    .flatMap(([, , records]) => records).sort((a, b) => a.time - b.time);
+  assert.ok(noReset(packets), 'graceful FIN window emitted RST');
+  const data = packets.find(packet => packet.sport === initiator && (packet.flags & 8));
+  const fin = packets.find(packet => packet.sport === initiator && (packet.flags & 1));
+  const zero = packets.find(packet => packet.sport !== initiator && packet.ack === 19 && !packet.window);
+  assert.ok(data && data.seq === 0 && !(data.flags & 1) && fin && zero);
+  const probe = packets.find(packet => packet.sport === initiator && packet.persist &&
+    packet.seq === 18 && packet.time >= zero.time);
+  assert.ok(probe);
+  const opening = packets.find(packet => packet.sport !== initiator && packet.ack === 19 &&
+    packet.window > 0 && packet.time > probe.time);
+  assert.ok(opening && fin.seq === 19 && fin.time > opening.time && !(fin.flags & 8));
+  assert.ok(statSync(join(directory, 'persist-observed.json')).isFile());
+  const summary = ({ key, options, ...fields }) => fields;
+  writeJson(join(directory, 'fin-window-evidence.json'), { first_data: summary(data), zero_window: summary(zero),
+    persist: summary(probe), reopening: summary(opening), standalone_fin: summary(fin) });
+  console.log('# FIN window: exact DATA, persist, reopening and standalone FIN passed');
+}
+
+export function resetPair(directory, isAbort, selectorEvidence) {
+  const role = Number(readText(join(directory, isAbort ? 'abort-victim' : 'rst-role')));
+  const fatal = isAbort && readText(join(directory, 'abort-mode')).trim() !== 'abort-reject';
+  const evidence = {};
+  for (const [side, , packets] of sideCaptures(directory)) {
+    const old = packets.filter(packet => containsPort(packet, 18192));
+    const resets = old.filter(packet => packet.flags & 4);
+    assert.equal(resets.length, 1);
+    const [reset] = resets;
+    assert.ok(reset.sport === role && reset.flags === 0x14 && !reset.data_length);
+    assert.equal(reset.seq, isAbort ? 0 : 19);
+    assert.equal(reset.ack, fatal ? 19 : 0);
+    const replies = old.filter(packet => packet.sport !== role && packet.time > reset.time &&
+      (!isAbort || (packet.flags & 4) || (packet.flags & 0x1d) === 0x10));
+    assert.equal(replies.length, 0);
+    const fresh = packets.filter(packet => containsPort(packet, 18193));
+    assert.ok(fresh.length && noReset(fresh) && finalCount(fresh));
+    for (const port of [18191, 18193]) assert.ok(fresh.some(packet => (packet.flags & 8) && packet.sport === port));
+    evidence[side] = { reset, [isAbort ? 'responses_after_reset' : 'peer_packets_after_reset']: replies.length,
+      fresh_packets: fresh.length };
+  }
+  if (fatal) {
+    const injection = readJson(join(directory, 'fatal-injection.json'));
+    assert.equal(injection.retained_future_ack.header.ack, 19);
+    assert.ok(injection.retained_future_ack.sack_blocks.some(([a, b]) => a === 32 && b === 33));
+    evidence.injection = injection;
+    evidence.suppressed_injected_ack = readText(join(directory, 'injected-ack.loss'));
+    evidence.wire_fault_selector = selectorEvidence(directory, 19);
+  }
+  if (!isAbort) evidence.data_drop = readText(join(directory, 'rst-data.loss'));
+  writeJson(join(directory, `${isAbort ? 'abort' : 'rst'}-evidence.json`), evidence);
+  console.log(isAbort ? '# meaningful abort: rejection/fatal input, accepted RST and fresh listener passed' :
+    '# RST: wire abort without ACK/reflection, backing drain and fresh listener passed');
+}
+
+export function nativeHistory(directory, selectorEvidence) {
+  const active = Number(readText(join(directory, 'native-active')));
+  const passive = active === 18192 ? 18191 : 18192;
+  const retired = join(directory, 'retired');
+  const before = readText(retired).trim().split(/\s+/).map(Number);
+  const after = readText(join(directory, 'recovered')).trim().split(/\s+/).map(Number);
+  assert.ok(before.length === 3 && before[0] > 0);
+  assert.deepEqual(before, after);
+  const held = join(directory, 'held-reader');
+  assert.ok(statSync(join(directory, 'post-eof')).isFile() && statSync(held).isFile());
+  const captures = sideCaptures(directory);
+  const activeHeader = captures[0][2].find(packet => containsPort(packet, 18192) && packet.sport === active);
+  const offsets = [(before[1] - activeHeader.seq_base) >>> 0, (before[2] - activeHeader.ack_base) >>> 0];
+  assert.deepEqual(offsets, [20, 20]);
+  const evidence = { normalized_closed_frontiers: offsets };
+  for (const [side, path, packets] of captures) {
+    assert.ok(noReset(packets));
+    const old = packets.filter(packet => containsPort(packet, 18192));
+    const fresh = packets.filter(packet => containsPort(packet, 18193));
+    assert.ok(old.length && fresh.length);
+    const streams = streamsByPort(path, old, [18191, 18192]);
+    const activeFin = old.find(packet => packet.sport === active && (packet.flags & 1));
+    const reply = streams[passive].data.toSorted((a, b) => a.time - b.time)[0];
+    assert.ok(reply.time > activeFin.time);
+    for (const port of [18191, 18193]) assert.ok(fresh.some(packet => packet.sport === port && (packet.flags & 8)));
+    assert.ok(finalCount(fresh) >= 2);
+    evidence[side] = { first_streams: streams, fresh_packets: fresh.length, first_peer_fin: activeFin,
+      first_post_eof_positive_data: reply };
+  }
+  const activeSide = active === 18192 ? 'client' : 'server';
+  const old = captures.find(([side]) => side === activeSide)[2].filter(packet => containsPort(packet, 18192));
+  const fins = old.filter(packet => packet.sport === passive && (packet.flags & 1));
+  assert.ok(fins.length);
+  const loss = join(directory, 'native-final-ack.loss');
+  const chains = retiredRecovery(old, active, Math.max(timestamp(retired), timestamp(loss)));
+  Object.assign(evidence, { retired_recovery_chains: chains, closed_record_before: before,
+    closed_record_after: after, retired_history_replies: chains.map(chain => chain.reply),
+    repeated_peer_fins: fins, drops: readText(loss), wire_fault_selector: selectorEvidence(directory, 20),
+    retained_reader_release: readText(held) });
+  writeJson(join(directory, 'native-history-evidence.json'), evidence);
+  console.log('# direct native: retired DATA/FIN recovery, successive owners and held reader passed');
+}
+
+function admissionPackets(path) {
+  return [...capture(path)].flatMap(([stamp, frame]) => {
+    const packet = wireTcp(frame);
+    return packet ? [packetHeader(packet, stamp)] : [];
+  });
+}
+
+export function sharedAdmission(directory) {
+  const passive = readText(join(directory, 'shared-mode')).trim() === 'shared-passive';
+  const evidence = {};
+  for (const [side, path, packets] of sideCaptures(directory)) {
+    const allPackets = admissionPackets(path);
+    const flows = {};
+    for (const port of passive ? [18192, 18196] : [18192, 18193, 18196]) {
+      const flow = packets.filter(packet => containsPort(packet, port));
+      assert.ok(flow.length && noReset(flow) && finalCount(flow) >= 2);
+      flows[port] = streamsByPort(path, flow, [port, port === 18196 ? 18195 : 18191]);
+    }
+    if (passive) {
+      const denied = allPackets.filter(packet => packet.sport === 18193 && packet.dport === 18195);
+      assert.ok(denied.some(packet => packet.flags & 2));
+      const requests = denied.filter(packet => (packet.flags & 0x17) === 2);
+      const refusals = allPackets.filter(packet => packet.sport === 18195 && packet.dport === 18193);
+      assert.ok(refusals.length && refusals.every(packet => packet.flags === 0x14 && !packet.data_length &&
+        !packet.wire_seq && !packet.window && !packet.options && requests.some(request =>
+        request.time < packet.time && packet.wire_ack === ((request.wire_seq + 1) >>> 0))));
+      evidence[side] = { flows, denied_initials: denied, refusal_resets: refusals };
+    } else {
+      assert.ok(!allPackets.some(packet => containsPort(packet, 18194) || containsPort(packet, 18198)));
+      const pending = allPackets.filter(packet => packet.sport === 18197 && packet.dport === 18199);
+      assert.ok(pending.some(packet => packet.flags & 2));
+      evidence[side] = { flows, pending_initials: pending, mapped_denial_packets: 0 };
+    }
+  }
+  writeJson(join(directory, 'shared-admission-evidence.json'), evidence);
+  console.log('# shared MxPlugin admission: native Hubs/listeners, mapped denial and slot reuse passed');
+}
+
+export function conservativeTuple(directory) {
+  const evidence = {};
+  for (const [side, path, packets] of sideCaptures(directory)) {
+    const frames = admissionPackets(path);
+    assert.ok(noReset(frames));
+    const flows = {};
+    for (const port of [49152, 49153]) {
+      const flow = packets.filter(packet => containsPort(packet, port));
+      assert.ok(flow.length && finalCount(flow) >= 2);
+      flows[port] = streamsByPort(path, flow, [port, 18191]);
+    }
+    const firstFin = firstTime(packets.filter(packet => containsPort(packet, 49152) && (packet.flags & 1)));
+    const lateInitials = frames.filter(packet => packet.sport === 49152 && (packet.flags & 2) && packet.time > firstFin);
+    assert.equal(lateInitials.length, 0);
+    const newInitials = frames.filter(packet => packet.sport === 49153 && (packet.flags & 2));
+    assert.ok(newInitials.length && firstTime(newInitials) > firstFin);
+    evidence[side] = { flows, rejected_reuse_initials: lateInitials, automatic_port_initials: newInitials };
+  }
+  writeJson(join(directory, 'conservative-tuple-evidence.json'), evidence);
+  console.log('# conservative tuple: fixed reuse refused without wire output; automatic 49153 passed');
+}
+
+export function positiveWindow(directory) {
+  const expected = bytesPattern(1000);
+  const evidence = {};
+  for (const [side, path, packets] of sideCaptures(directory)) {
+    assert.ok(packets.length && noReset(packets));
+    const key = packets.find(packet => packet.sport === 18192 && packet.data_length).key;
+    const stream = decode(path, expected, key);
+    const data = stream.data;
+    assert.ok(data.length >= 3 && stream.payload_bytes_covered === 1000);
+    assert.ok(data.every(packet => packet.offset === 0 && packet.length === 1000 && !packet.fin));
+    const clientFin = packets.find(packet => packet.sport === 18192 && (packet.flags & 1));
+    assert.ok(clientFin && clientFin.seq === 1000 && !(clientFin.flags & 8));
+    const eligible = packets.find(packet => packet.sport === 18191 && packet.ack <= 1000 &&
+      1000 < packet.ack + packet.window && packet.time < clientFin.time);
+    const lastData = Math.max(...data.map(packet => packet.time));
+    const final = packets.find(packet => packet.sport === 18191 && packet.ack === 1001 && packet.time > lastData);
+    assert.ok(eligible && final);
+    const phases = [];
+    for (const frontier of [400, 800]) {
+      const zero = packets.find(packet => packet.sport === 18191 && packet.ack === frontier && !packet.window);
+      const probe = packets.find(packet => packet.sport === 18192 && packet.persist &&
+        packet.seq === 999 && packet.time > zero.time);
+      const opening = packets.find(packet => packet.sport === 18191 && packet.ack === frontier &&
+        packet.window === 400 && packet.time > probe.time);
+      assert.ok(opening && !data.some(packet => zero.time < packet.time && packet.time < opening.time));
+      phases.push({ zero, probe, opening });
+    }
+    const reverse = packets.filter(packet => packet.sport === 18191 && (packet.flags & 1));
+    assert.ok(reverse.length && reverse.every(packet => !packet.data_length && !packet.seq));
+    evidence[side] = { original_data: data, zero_reopen: phases,
+      fin_credit: eligible, final_ack: final, standalone_fin: clientFin };
+  }
+  evidence.observed_probes = readJson(join(directory, 'positive-window-probes.json'));
+  writeJson(join(directory, 'positive-window-evidence.json'), evidence);
+  console.log('# positive window: original1000, strict400/400/200, persist/recovery and FIN passed');
+}
+
+export function nativeLifecycle(directory) {
+  const mode = readText(join(directory, 'lifecycle-mode')).trim();
+  const stop = mode !== 'native-zero-close';
+  const initiator = mode === 'native-error-client' ? 18192 : 18191;
+  const receiver = initiator === 18192 ? 18191 : 18192;
+  const evidence = {};
+  for (const [side, path, packets] of sideCaptures(directory)) {
+    const old = packets.filter(packet => containsPort(packet, 18192));
+    if (stop) {
+      const resets = old.filter(packet => packet.flags & 4);
+      assert.equal(resets.length, 1);
+      const [reset] = resets;
+      assert.ok(reset.sport === initiator && reset.flags === 0x14 && reset.seq === 19 && reset.ack === 0 && !reset.data_length);
+      assert.ok(!old.some(packet => packet.sport === receiver && packet.time > reset.time) && finalCount(old) === 0);
+      const fresh = packets.filter(packet => containsPort(packet, 18193));
+      assert.ok(fresh.length && noReset(fresh) && finalCount(fresh) >= 2);
+      evidence[side] = { reset, surviving_listener_streams: streamsByPort(path, fresh, [18193, 18195]) };
+      if (side === (initiator === 18192 ? 'client' : 'server')) {
+        const data = old.filter(packet => packet.sport === initiator && (packet.flags & 8));
+        assert.ok(data.length && firstTime(data) < reset.time);
+        evidence[side].outstanding_data = data;
+      }
+    } else {
+      assert.ok(old.length && noReset(packets) && finalCount(old) >= 2);
+      const streams = streamsByPort(path, old, [18191, 18192]);
+      const localFin = firstTime(old.filter(packet => packet.sport === 18192 && (packet.flags & 1)));
+      const reverse = firstTime(streams[18191].data);
+      assert.ok(reverse > localFin);
+      evidence[side] = { streams, client_fin: localFin, first_positive_reverse_data: reverse };
+    }
+  }
+  if (stop) evidence.actual_data_loss = readText(join(directory, 'hub-stop.loss'));
+  writeJson(join(directory, 'native-lifecycle-evidence.json'), evidence);
+  console.log('# native public lifecycle: zero/default FIN or numeric/Hub RST with listener reuse passed');
+}
+
+function timestampPair(segment) {
+  const option = [...tcpOptions(segment)].find(([kind]) => kind === 8);
+  assert.ok(option && option[2] === 10, 'missing TCP timestamp option');
+  const offset = option[1] + 2;
+  return [segment.readUInt32BE(offset), segment.readUInt32BE(offset + 4)];
+}
+
+export function pawsWrap(directory) {
+  const evidence = {};
+  for (const side of SIDES) {
+    const path = join(directory, `${side}-side.pcap`);
+    const origins = captureOrigins(path);
+    for (const port of [49152, 49153]) {
+      const flows = origins.evidence().filter(flow => flow.client[1] === port);
+      assert.ok(flows.length === 1 && flows[0].synacks && flows[0].final_acks);
+    }
+    const records = [];
+    const liveReset = [];
+    for (const [stamp, frame] of capture(path)) {
+      const packet = wireTcp(frame);
+      if (!packet || !containsPort(packet, 18191)) continue;
+      if (containsPort(packet, 49153)) {
+        if (packet.flags & 2) timestampPair(packet.tcp);
+        else liveReset.push(packetHeader(origins.relative(frame), stamp));
+        continue;
+      }
+      if (!containsPort(packet, 49152)) continue;
+      assert.ok(!(packet.flags & 4));
+      const [tsval, tsecr] = timestampPair(packet.tcp);
+      const { sport, flags, wire_seq, wire_ack, body } = packet;
+      const row = { time: stamp, sport, flags, tsval, tsecr, wire_seq, wire_ack, syn: Boolean(flags & 2) };
+      if (!row.syn) {
+        const { seq, ack } = origins.relative(frame);
+        Object.assign(row, { seq, ack, data: [] });
+        if (body.length || (flags & 1)) row.data.push({ offset: seq, length: body.length,
+          bytes: body.toString('hex'), fin: Boolean(flags & 1) });
+      } else {
+        assert.equal(body.length, 0, 'ordinary SYN must have no intermediate envelope');
+      }
+      records.push(row);
+    }
+    const syn = records.find(packet => packet.sport === 49152 && packet.flags === 2);
+    const synack = records.find(packet => packet.sport === 18191 && packet.flags === 0x12);
+    const setup = records.find(packet => packet.sport === 49152 && packet.flags === 0x10);
+    assert.ok(syn && syn.tsval === 0xfffffff0 && !syn.tsecr);
+    assert.ok(synack && synack.tsecr === syn.tsval);
+    assert.ok(setup && setup.seq === 0 && setup.ack === 0 && setup.tsval === 0xfffffff1 && setup.tsecr === synack.tsval);
+    const sent = records.filter(packet => packet.sport === 49152 && !packet.syn && packet !== setup);
+    assert.deepEqual(sent.map(packet => packet.seq), [0, 0, 19, 19, 20]);
+    assert.deepEqual(sent.map(packet => packet.tsval), [0xfffffff0, 0x10, 0xfffffff0, 0x11, 0x12]);
+    const [old, wrapped, oldTail, fin, final] = sent;
+    const rejected = NATIVE.toString('hex');
+    for (const [packet, bytes, offset] of [[old, rejected, 0], [wrapped, REUSED.toString('hex'), 0], [oldTail, rejected, 19]]) {
+      assert.equal(packet.flags, 0x18);
+      assert.deepEqual(packet.data, [{ offset, length: 19, bytes, fin: false }]);
+    }
+    assert.equal(fin.flags, 0x11);
+    assert.deepEqual(fin.data, [{ offset: 19, length: 0, bytes: '', fin: true }]);
+    assert.ok(final.flags === 0x10 && !final.data.length && final.ack === 20);
+    const replies = records.filter(packet => packet.sport === 18191 && !packet.syn);
+    const replyTo = (request, following, ack, echo) => {
+      const reply = replies.find(packet => request.time < packet.time && packet.time < following.time &&
+        packet.ack === ack && packet.tsecr === echo && !packet.data.length);
+      assert.ok(reply, 'missing rejection ACK');
+      return reply;
+    };
+    const firstReply = replyTo(old, wrapped, 0, 0xfffffff1);
+    const tailReply = replyTo(oldTail, fin, 19, 0x10);
+    assert.ok(laterTimestamp(wrapped.tsval, setup.tsval));
+    const data = replies.filter(packet => packet.data.some(span => span.length));
+    assert.ok(data.length && data.every(packet => packet.tsecr === 0x11 && packet.data.every(span =>
+      !span.length || (span.offset === 0 && span.length === 19 && span.bytes === rejected))));
+    const fins = replies.filter(packet => packet.flags & 1);
+    assert.ok(fins.length);
+    for (const packet of fins) {
+      assert.ok([19, 20].includes(packet.ack) && packet.tsecr === 0x11 && packet.time > fin.time);
+      assert.equal(packet.seq + packet.data.reduce((total, span) => total + span.length, 0), 19);
+      assert.deepEqual(packet.data.filter(span => span.fin).map(span => span.offset + span.length), [19]);
+    }
+    // The final cumulative ACK may be carried alongside FIN or in its own segment.
+    assert.ok(replies.some(packet => packet.ack === 20 && packet.time <= final.time));
+    assert.ok(final.time > fins[0].time && final.tsecr === fins[0].tsval);
+    const resets = liveReset.filter(packet => packet.flags & 4);
+    assert.equal(resets.length, 1);
+    const [reset] = resets;
+    assert.ok(reset.sport === 49153 && reset.flags === 0x14 && !reset.options);
+    assert.equal(reset.seq, 0);
+    assert.equal(reset.ack, 0);
+    assert.equal(reset.data_length, 0);
+    assert.ok(!liveReset.some(packet => (packet.flags & 1) || packet.data_length ||
+      (packet.sport === 18191 && packet.time > reset.time)));
+    evidence[side] = { syn, synack, setup_ack: setup, old_data: old, old_data_reply: firstReply,
+      wrapped_data: wrapped, old_tail: oldTail, old_tail_reply: tailReply, valid_fin: fin,
+      reverse_data: data, reverse_fins: fins, final_ack: final, origins: origins.evidence(),
+      live_reset_without_ts: reset, live_reset_no_reflection: true };
+  }
+  writeJson(join(directory, 'paws-wrap-evidence.json'), evidence);
+  console.log('# actual native PAWS: rejected old bytes, accepted wrapped TS and exact FIN passed');
+}
+
+function laterTimestamp(value, previous) {
+  const offset = (value - previous) >>> 0;
+  return offset > 0 && offset < 0x80000000;
+}
+
+function incarnationStreams(path, flow, payload) {
+  return {
+    [flow.client[1]]: decode(path, payload, flow.client, (flow.client_isn + 1) >>> 0),
+    [flow.client[3]]: decode(path, payload, WireOrigins.reverse(flow.client), (flow.server_isn + 1) >>> 0)
+  };
+}
+
+export function passiveTuple(directory) {
+  const controls = readJson(join(directory, 'passive-controls.json'));
+  assert.deepEqual(controls, { guarded_total: 1, guarded_pending: 0, race_pending: 1, duplicate_pending: 1,
+    released_total: 0, factory_calls: 4, stop_callbacks: 1 });
+  const evidence = { controlled_server_paths: controls };
+  for (const [side, path, packets] of sideCaptures(directory)) {
+    const headers = admissionPackets(path);
+    assert.ok(noReset(headers));
+    const origins = captureOrigins(path);
+    const flowsFor = (port, serverPort) => origins.evidence()
+      .filter(flow => flow.client[1] === port && flow.client[3] === serverPort && flow.synacks);
+    const paired = flowsFor(49152, 18191);
+    assert.equal(paired.length, 2);
+    const firstSyn = flow => firstTime(headers.filter(packet => (packet.flags & 0x17) === 2 &&
+      sameTuple(packet.key, flow.client) && packet.wire_seq === flow.client_isn));
+    const [prior, current] = paired.sort((a, b) => firstSyn(a) - firstSyn(b));
+    assert.deepEqual(current.client, prior.client);
+    assert.ok(laterTimestamp(current.client_isn, (prior.client_isn + 20) >>> 0));
+    assert.ok(laterTimestamp(current.server_isn, (prior.server_isn + 20) >>> 0));
+    assert.ok(current.final_acks && prior.final_acks);
+    const flows = {};
+    for (const [port, serverPort] of [[49152, 18191], [49153, 18191], [49154, 18195]]) {
+      flows[port] = incarnationStreams(path, port === 49152 ? prior : flowsFor(port, serverPort)[0], NATIVE);
+    }
+    const reuse = incarnationStreams(path, current, REUSED);
+    const start = firstSyn(current);
+    const reverse = WireOrigins.reverse(prior.client);
+    const oldRequests = packets.filter(packet => sameTuple(packet.key, prior.client) &&
+      packet.seq_base === ((prior.client_isn + 1) >>> 0) && packet.time > start &&
+      (packet.data_length || (packet.flags & 1)));
+    assert.deepEqual(oldRequests.map(packet => packet.flags), [0x18, 0x11]);
+    assert.deepEqual(oldRequests.map(packet => packet.seq), [0, 19]);
+    const oldReplies = packets.filter(packet => sameTuple(packet.key, reverse) &&
+      packet.seq_base === ((prior.server_isn + 1) >>> 0) && packet.time > start);
+    assert.ok(oldReplies.length === 2 && oldReplies.every(packet => packet.seq === 20 && packet.ack === 20 &&
+      packet.flags === 0x10 && !packet.data_length));
+    const newData = firstTime(reuse[49152].data);
+    assert.ok(oldRequests.every((packet, index) => packet.time < newData && packet.time < oldReplies[index].time));
+    const refused = headers.filter(packet => sameTuple(packet.key, prior.client) &&
+      (packet.flags & 0x17) === 2 && packet.wire_seq === ((prior.client_isn + 20) >>> 0));
+    assert.equal(refused.length, 1);
+    const marker = firstTime(flows[49153][49153].data);
+    const firstFin = firstTime(packets.filter(packet => sameTuple(packet.key, prior.client) &&
+      (packet.flags & 1) && packet.time < start));
+    assert.ok(firstFin < refused[0].time && refused[0].time < marker);
+    assert.ok(!headers.some(packet => sameTuple(packet.key, reverse) && refused[0].time < packet.time && packet.time < marker));
+    evidence[side] = { refused_syn: refused[0], flows, ordered_fresh_data_marker: marker, prior_origins: prior,
+      reused_origins: current, reused_streams: reuse, old_requests_with_new_owner: oldRequests,
+      old_history_replies_with_new_owner: oldReplies };
+  }
+  writeJson(join(directory, 'passive-tuple-evidence.json'), evidence);
+  console.log('# passive tuple: conservative SYN refusal, pending race, FIFO and eligible reuse passed');
+}

@@ -7,10 +7,12 @@
     "node": ">=22.12"
   },
   "bin": {
-    "zverify": "./cli.mjs"
+    "zverify": "./cli"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs"
+    "test": "vitest run --configLoader native --config dev/vitest-config",
+    "test:watch": "vitest --configLoader native --config dev/vitest-config",
+    "lint": "node dev/lint"
   },
   "dependencies": {
     "github-slugger": "2.0.0",
@@ -21,5 +23,11 @@
     "unified": "11.0.5",
     "yaml": "2.9.1",
     "zprove": "https://codeload.github.com/kaldron-labs/zprove/tar.gz/4379fe5707f7832b3b9bf824f7bf4ff71cf6217b"
+  },
+  "devDependencies": {
+    "eslint": "9.39.5",
+    "eslint-plugin-n": "17.24.0",
+    "globals": "17.14.0",
+    "vitest": "5.0.5"
   }
 }

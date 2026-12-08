@@ -1,0 +1,112 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { capture, flowTuple, reverseTuple, tcp } from '../../zutcp/interop/pcap-tcp';
+import { expected, fixFrames, PORT, settings, stream } from '../../zutcp/bench/wire-analysis';
+
+const HEADER = ['35', '49', '56', '34', '52'];
+const FIELDS = {
+  order: [['11', '55', '54', '60', '38', '40', '44'],
+    ['11', '17', '37', '150', '39', '55', '54', '38', '44', '151', '14', '6']],
+  marketdata: [['262', '263', '264', '267', '269', '146', '55'], ['262', '55', '268', '269', '270', '271']],
+  updates: Array(2).fill(['262', '268', '279', '269', '278', '55', '270', '271'])
+};
+
+function checkMessages(messages, response, configured) {
+  const total = Number(configured.messages) + Number(configured.warmup);
+  const workload = configured.workload;
+  const order = FIELDS[workload][Number(response)];
+  const type = expected(workload, response, 1)['35'];
+  assert.equal(messages[0]?.tags['35'], 'A', 'managed Logon first');
+  assert.ok(messages.some(message => message.tags['35'] === '5'), 'managed Logout missing');
+  const business = messages.filter(message => message.tags['35'] === type);
+  assert.equal(business.length, total, 'business count');
+  for (const [index, message] of business.entries()) {
+    const wanted = expected(workload, response, index + 1);
+    assert.ok(message.tags['49'] === wanted['49'] && message.tags['56'] === wanted['56'], 'managed sender/target');
+    assert.deepEqual(message.order.slice(-order.length), order, 'business field order');
+    assert.deepEqual(new Set(message.order), new Set([...order, ...HEADER]), 'business field set');
+    for (const tag of order) assert.equal(message.tags[tag], wanted[tag], 'business field ' + tag);
+  }
+  assert.ok(messages.every((message, index) => Number(message.tags['34']) === index + 1), 'FIX sequence continuity');
+  const sizes = business.map(message => message.end - message.offset);
+  const sum = bytes => bytes.reduce((total, size) => total + size, 0);
+  return {
+    frames: messages.length, business: business.length, controls: messages.length - business.length,
+    business_bytes: sum(sizes), measured_business_bytes: sum(sizes.slice(Number(configured.warmup))),
+    frame_sizes: [...new Set(sizes)].sort((a, b) => a - b)
+  };
+}
+
+function checkRun(directory) {
+  const configured = settings(directory);
+  assert.ok(statSync(join(directory, 'complete'), { throwIfNoEntry: false })?.isFile(), 'fixture not complete');
+  assert.equal(configured.capture, '1', 'capture required');
+  const bridge = configured.capture_topology === 'bridge';
+  if (!bridge) assert.ok([configured.client_backend, configured.server_backend].includes('kernel'), 'native/native requires bridge capture');
+  const logs = bridge ? ['capture-client.log', 'capture-server.log'] : ['capture.log'];
+  for (const log of logs) {
+    const text = readFileSync(join(directory, log), 'utf8');
+    assert.deepEqual([...text.matchAll(/(\d+) packets dropped by kernel/g)].map(match => match[1]), ['0'],
+      'capture drops or incomplete capture');
+  }
+  const names = bridge ? ['to-client.pcap', 'to-server.pcap'] : ['diagnostic.pcap'];
+  const flows = new Map(), syns = new Map();
+  for (const name of names) {
+    for (const [time, raw] of capture(join(directory, name))) {
+      const packet = tcp(raw);
+      if (!packet) continue;
+      assert.equal(packet.family, Number(configured.family), 'IP family');
+      const tuple = flowTuple(packet);
+      const key = JSON.stringify(tuple);
+      if (!flows.has(key)) flows.set(key, []);
+      flows.get(key).push({ ...packet, time });
+      if (packet.dport === PORT && (packet.flags & 2) && !(packet.flags & 16)) syns.set(key, packet);
+    }
+  }
+  assert.equal(syns.size, Number(configured.connections), 'connection count');
+  const results = [];
+  for (const [key, syn] of syns) {
+    const direct = flows.get(key);
+    const reverse = flows.get(JSON.stringify(reverseTuple(flowTuple(syn)))) ?? [];
+    const synack = reverse.find(packet => packet.flags & 2);
+    assert.ok(synack, 'SYNACK missing');
+    const bound = (Number(configured.messages) + Number(configured.warmup) + 32) * 4096;
+    const report = {};
+    for (const [response, [role, packets, seq]] of [['client', direct, syn.seq], ['server', reverse, synack.seq]].entries()) {
+      const [raw] = stream(packets, (seq + 1) >>> 0, bound);
+      report[role] = { ...checkMessages([...fixFrames(raw)], Boolean(response), configured), bytes: raw.length };
+    }
+    results.push(report);
+  }
+  for (const role of ['client', 'server']) {
+    const output = readFileSync(join(directory, role, 'output'), 'utf8');
+    assert.match(output, new RegExp('^result role=' + role + ' backend=\\w+ exact=1 ', 'm'), 'application result');
+  }
+  return { directory, status: 'pass', flows: results, claim: 'functional managed FIX/TCP evidence only' };
+}
+
+try {
+  const { values, positionals } = parseArgs({
+    options: { help: { type: 'boolean', short: 'h' } }, allowPositionals: true
+  });
+  if (values.help) console.log('Usage: check-wire RUN_DIRECTORY [...]');
+  else {
+    if (!positionals.length) throw new Error('one or more run directories are required');
+    const runs = [], errors = [];
+    for (const directory of positionals) {
+      try {
+        runs.push(checkRun(directory));
+      } catch (error) {
+        errors.push({ directory, error: error.message.split('\n')[0] });
+      }
+    }
+    console.log(JSON.stringify({ runs, errors }, null, 2));
+    if (errors.length) process.exitCode = 1;
+  }
+} catch (error) {
+  console.error('check-wire: ' + error.message);
+  process.exitCode = 2;
+}

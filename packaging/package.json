@@ -1,0 +1,11 @@
+{
+  "name": "zof-packaging-tools",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "tar-stream": "3.2.2"
+  }
+}

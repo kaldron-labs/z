@@ -10,6 +10,7 @@ Conan host and build profiles for that toolchain. Z needs a GNU C++23 host
 profile. Fetch the dependency archives while networking is available.
 
 ```sh
+pnpm --dir packaging install --frozen-lockfile --ignore-scripts
 archive=$(packaging/source-archive "$PWD/release")
 scripts/setup-deps fetch --cache "$PWD/dependency-cache" pcre
 Z_CONAN_DEPENDENCY_CACHE="$PWD/dependency-cache" \

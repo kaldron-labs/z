@@ -139,11 +139,11 @@ stop does not promise a logout callback for every session. Main waits on
 callback semaphores; workers never block to establish fixture ordering. No
 sleeps, SDK interception or sanitizer suppression establish shutdown ordering.
 
-`dependency-test.py` creates a disposable CA, SAN certificates and keys through
+[dependency-test](dependency-test) creates a disposable CA, SAN certificates and keys through
 OpenSSL. It verifies the TAP plan, then reruns the six session cases through the
 probe's JSON interface: every stdout line must decode as a readiness/result
 record, and TLS certificate diagnostics must remain in stderr. Successful fixture
-keys/logs are removed; failed runs use the repository's Python residue helper.
+keys/logs are removed; failed runs use the repository's Node.js residue helper.
 Pass `--artifacts NEW_DIRECTORY` directly to the script to retain a successful
 run's configuration/diagnostic evidence. These are SDK prerequisites, not the
 four-pairing workload/protocol interoperability gate.
@@ -161,10 +161,12 @@ TCP and verified TLS. Stage 9 measurements have separate acceptance gates. See
 Run the canonical and directional fault profiles with retained evidence:
 
 ```sh
-python3 zfix/interop/matrix.py --profile canonical --artifacts /tmp/zfix-canonical
-python3 zfix/interop/matrix.py --profile faults --artifacts /tmp/zfix-faults
+zfix/interop/matrix --profile canonical --artifacts /tmp/zfix-canonical
+zfix/interop/matrix --profile faults --artifacts /tmp/zfix-faults
 ```
 
+The [PowerShell matrix launcher](matrix.ps1) accepts the same arguments.
+The [fault relay](fault-proxy) runs as a standalone Node.js process.
 Artifact directories must be new. The canonical profile includes scalar,
 multiple sessions, bounded retention, group/text payloads, pacing/duration,
 cancel/replace, quota refusal and separately declared native 44A/T11 modes.
@@ -176,10 +178,14 @@ On Linux the canonical profile can also run Zfix through Zutcp and AF_XDP. Build
 the private fixture peers after the configured `zfix` libraries and utilities.
 
 ```sh
-make -C zfix/interop -j8 all afxdp-programs
+cmake --build "$Z_BUILD_DIR" --target afxdp_zfix afxdp_zfixd \
+  zfix-quickfix-client zfix-quickfix-server
 sudo -n unshare --mount --net --propagation private \
   bash zfix/interop/afxdp-fixture.sh \
-  python3 -B zfix/interop/matrix.py --afxdp --profile canonical \
+  zfix/interop/matrix --afxdp --profile canonical \
+    --native-client "$Z_BUILD_DIR/bin/afxdp_zfix" --native-server "$Z_BUILD_DIR/bin/afxdp_zfixd" \
+    --quickfix-client "$Z_BUILD_DIR/bin/zfix-quickfix-client" \
+    --quickfix-server "$Z_BUILD_DIR/bin/zfix-quickfix-server" \
     --artifacts /tmp/zfix-afxdp-canonical
 ```
 
@@ -208,7 +214,7 @@ After building all four peers, run:
 make -C zfix/interop security-test
 ```
 
-`security-test.py` emits 40 TAP results across native/native, native/QuickFIX,
+[security-test](security-test) emits 40 TAP results across native/native, native/QuickFIX,
 QuickFIX/native and QuickFIX/QuickFIX. Each pairing covers a valid TCP session;
 wrong FIX SenderCompID and TargetCompID over TCP and TLS; verified TLS with DNS
 and numeric-IP identities; trusted-chain DNS/IP mismatches; and an independent,
@@ -243,17 +249,17 @@ original client remains connected.
 make -C zfix/interop duplicate-test
 ```
 
-`duplicate-test.py` emits four TAP results: native and QuickFIX initiators each
+[duplicate-test](duplicate-test) emits four TAP results: native and QuickFIX initiators each
 connect to a QuickFIX acceptor over TCP and verified TLS. This gate checks the
 SDK's active-session rejection policy. It does not run a native acceptor or
 establish native connection displacement behavior; that repair coverage remains
 missing. The former eight-case refusal gate is historical and does not define
 native session policy after removal of the attachment registry.
 
-After the original client's actual Logon readiness event, the parent sends that
-owned process SIGSTOP and waits for its stopped status with
-`waitpid(WUNTRACED)`. It records the established socket's inode, descriptor and
-peer before launching a second client with the same FIX identity. The paced
+After the original client reports Logon readiness, the parent sends SIGSTOP and
+checks that every thread under `/proc/PID/task` has stopped. It records the
+established socket's inode, descriptor and peer before launching a second
+client with the same FIX identity. The paced
 original workload uses four orders at one order per second; readiness and OS
 stop confirmation establish the ordering, without a timed sleep.
 
@@ -278,12 +284,12 @@ in the printed artifact directory. Use `--artifacts NEW_DIRECTORY` to select it.
 ```sh
 make -C zfix/interop lifecycle-test
 # Retain a specifically named successful run:
-python3 zfix/interop/lifecycle-test.py \
+zfix/interop/lifecycle-test \
   --dictionary /tmp/zfix-deps/install/share/quickfix/FIX44.xml \
   --artifacts /tmp/zfix-lifecycle
 ```
 
-`lifecycle-test.py` passes 24 cases: all four pairings over TCP/TLS, each with
+[lifecycle-test](lifecycle-test) passes 24 cases: all four pairings over TCP/TLS, each with
 ordinary checkpoint restart, persisted-history replay and a separate explicit
 reset. One acceptor remains running for eight orders across two fresh four-order
 client processes. Client
@@ -331,7 +337,7 @@ separate profile assertions; a successful reconnect alone cannot pass recovery.
 make -C zfix/interop probe-test
 ```
 
-`probe-test.py` specifies six cases: native/native, native/QuickFIX and
+[probe-test](probe-test) specifies six cases: native/native, native/QuickFIX and
 QuickFIX/native over TCP/TLS. Both initiators must reach Ready and admit business
 after Logon and actual recovery, without waiting for a synchronization exchange.
 Native then publishes a receive-idle liveness TestRequest. A verified relay passes Logon, then drops every frame

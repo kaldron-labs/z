@@ -3,10 +3,6 @@
     "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-bzip2-1.0.8-4-any.pkg.tar.zst",
     "sha256": "f03a2174034ddd2d96cecd34f617c5f8e2ef86c812b8d2bb3b8875257f2c8bfa"
   },
-  "cc-libs": {
-    "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-cc-libs-16.2.0-7-any.pkg.tar.zst",
-    "sha256": "bf7dea230d49527d4634cb959a9e500b0f15f44e8ccfc690b99cba2299f17797"
-  },
   "ctags": {
     "url": "https://repo.msys2.org/mingw/ucrt64/mingw-w64-ucrt-x86_64-ctags-6.2.1-2-any.pkg.tar.zst",
     "sha256": "af83358aedc3d62dbb8811c0d2344af6a46973e173400bd4fe0cfc10cff90606"

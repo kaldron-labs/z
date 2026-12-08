@@ -387,7 +387,7 @@ selection; no sequence is reserved by the earlier local handoff.
 
 ## Native utility process suite
 
-`native_io_test.py` launches the `../util/zfix` and `../util/zfixd` tools as
+[native-io-test](native-io-test) launches the `../util/zfix` and `../util/zfixd` tools as
 separate processes. It checks 18 cases: scalar orders, multiple sessions,
 retention, groups with text data, pacing, duration, FIX4.4A, FIXT1.1 and
 expected byte-quota refusal, each over TCP and verified TLS. Readiness is
@@ -395,27 +395,17 @@ pipe-driven; child results, exact business counts and shutdown exit codes are
 validated. Every run retains commands, hashes, JSON results and stderr logs in
 its printed artifact directory.
 
-`make -C zfix/itest test` runs `native_io_test`, a thin ZuTest driver with
-one scope requiring the complete18-case fixture to succeed. Build
-the native utilities first, as the module's normal `src`, `test`, `util`, `itest`
-traversal does. Direct and specialized entry points are:
+CTest's `native_io_test` runs the same Node.js driver with one TAP assertion
+for the full profile. Run a focused JSON-producing case from the repository root:
 
 ```sh
-make -C zfix/itest io-test
-make -C zfix/itest asan-io-test
-make -C zfix/itest installed-io-test ZFIX_PREFIX=/tmp/zfix-stage/opt/z
-python3 zfix/itest/native_io_test.py --tcp-only --case scalar
+zfix/itest/native-io-test --client build/bin/zfix --server build/bin/zfixd --tcp-only --case scalar
 ```
 
-The specialized targets compile utility consumers in the integration build
-directory, retaining the original sanitizer and installed-header/library
-checks, including a ZuTest driver for each build. They do not rebuild dependency
-modules. `--client` and `--server` select explicit executables for the JSON
-fixture. `ZFIX_IO_DIR`, `ZFIX_IO_CLIENT` and `ZFIX_IO_SERVER` configure the driver;
-its child diagnostics go to stderr so only ZuTest emits TAP. Shared readiness,
-certificate, process cleanup, workload profiles and case validation remain in
-`../util/pair-test.py`. Interoperability callers invoke that reusable utility
-runner directly and do not depend on an integration-test entry point.
+[The PowerShell launcher](native-io-test.ps1) accepts the same arguments.
+Use `--artifacts` to choose an empty output directory. Shared readiness,
+certificates, process cleanup, workload profiles and case validation live in
+[the pair module](../util/pair-test).
 
 ## Application-policy regression fixtures
 

@@ -23,4 +23,4 @@ forward into the design. Raise highly complex or infeasible requirements with
 their technical reasons so the author can resolve them.
 
 Run `scripts/zverify PATH_TO_DOCUMENT` on the plan or requirements
-document before handing it back. On native Windows use `scripts/zverify.cmd`.
+document before handing it back. On native Windows use `scripts/zverify.ps1`.

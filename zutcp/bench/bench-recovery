@@ -1,0 +1,40 @@
+#!/usr/bin/env node
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import { checkFault } from './recovery-evidence';
+import { monitor } from './recovery-monitor';
+
+const usage = 'Usage: bench-recovery check DIRECTORY [--tcp-helper MODULE] [--fix-analyzer MODULE]\n' +
+  '       bench-recovery monitor DIRECTORY loss|reorder --packet-helper PROGRAM';
+
+const controller = new AbortController();
+const interrupt = signal => controller.abort(new Error(signal));
+process.on('SIGINT', interrupt);
+process.on('SIGTERM', interrupt);
+try {
+  const { values, positionals: [command, directory, mode, ...extra] } = parseArgs({
+    options: {
+      'tcp-helper': { type: 'string' }, 'fix-analyzer': { type: 'string' }, 'packet-helper': { type: 'string' },
+      help: { type: 'boolean', short: 'h' }
+    }, allowPositionals: true
+  });
+  const localImport = path => pathToFileURL(resolve(path));
+  if (values.help) console.log(usage);
+  else if (command === 'check' && directory && mode === undefined) {
+    const helper = values['tcp-helper'] ? await import(localImport(values['tcp-helper'])) : undefined;
+    const analyzer = values['fix-analyzer'] ? (await import(localImport(values['fix-analyzer']))).analyze : undefined;
+    checkFault(directory, helper, analyzer);
+  } else if (command === 'monitor' && directory && ['loss', 'reorder'].includes(mode) && !extra.length && values['packet-helper']) {
+    await monitor(directory, mode, values['packet-helper'], controller.signal);
+  } else {
+    console.error(usage);
+    process.exitCode = 2;
+  }
+} catch (error) {
+  console.error('bench-recovery: ' + error.message);
+  process.exitCode = controller.signal.aborted ? (controller.signal.reason.message === 'SIGINT' ? 130 : 143) : 1;
+} finally {
+  process.off('SIGINT', interrupt);
+  process.off('SIGTERM', interrupt);
+}

@@ -10,7 +10,7 @@ zi_residue_init "zwsautobahnclient"
 trap 'status=$?; zi_residue_finish "$status"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-python3 "$here/../../../scripts/toml-to-json" \
+"$here/../../../scripts/toml-to-json" \
   "$here/fuzzingserver.toml" >"$ZI_RESIDUE_DIR/fuzzingserver.json"
 
 docker run --rm --pull=never -p 9001:9001 -v "$here:/config:ro" -v "$ZI_RESIDUE_DIR:/reports" \

@@ -171,7 +171,7 @@ Historical mode reports unavailable or changed current paths separately. Use
 `--require-current-hashes` only when the original executable, dependency and
 source paths are available and should still match the measured snapshot.
 
-To regenerate the combined report after unpacking, invoke `zfix/bench/results.py`
+To regenerate the combined report after unpacking, invoke `zfix/bench/summarize-results`
 from the repository with the extracted `process` directory and all six extracted
 codec JSONL files as `--codec` arguments. Original commands and configure site
 are included; adjust checkout, dependency and output paths for another machine.

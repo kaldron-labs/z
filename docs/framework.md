@@ -2,6 +2,16 @@
 
 Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 
+## Non-C++ scripts and programs
+
+Use the [Node.js scripting guidelines](node.md) when adding or maintaining
+Z-owned non-C++ scripts and programs.
+
+### Third-party interoperability programs
+
+The [interoperability rule](node.md#runtime-and-source-layout) covers on-demand
+acquisition and the upstream runtime exemption.
+
 ## Leveraging Key Z Framework Capabilities
 
 ### Assertions

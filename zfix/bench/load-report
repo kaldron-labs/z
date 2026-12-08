@@ -1,0 +1,120 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fixed, rate } from './measurement-json';
+
+function resource(run, role) {
+  const value = run.resources[role]?.wait4;
+  return value ? `${fixed(value.userSeconds + value.systemSeconds, 6)} / ${value.maxRssBytes}` : 'unmeasured';
+}
+
+function row(cells) {
+  return '| ' + cells.join(' | ') + ' |';
+}
+
+function label(run, separator = '/') {
+  return [run.pair, run.profile, run.transport, run.repeat].join(separator);
+}
+
+export function report(root, manifest, results) {
+  const lines = [
+    '# FIX process load measurements', '',
+    `Build label: ${manifest.buildLabel}. Platform: ${manifest.platform}.`,
+    'No configured clean release or platform acceptance is inferred from a label.', '',
+    `Network: ${manifest.network.topology}; Zfix TCP stack: ${manifest.network.zfixTcpBackend}. ` +
+      'QuickFIX always uses kernel TCP. Per-role active backend observations and exact commands are retained in case.json.', '',
+    "CPU/RSS cover whole local processes; latency and orders/s use each client's measured phase. " +
+      'Wire bytes include warmup and controls, so wire B/s uses case wall duration including setup/teardown. ' +
+      "Shared-window orders/s divides all measured completions by the interval from the first session's measured " +
+      "start to the last session's measured finish in the same client process. Sum-of-session rates are also retained. " +
+      'LinkState quantiles are reported separately and are not averaged across sessions or repeats.', '',
+    '| Pair / profile / transport / repeat | Transport | Status | Complete / unfinished | Errors / bad exits / timeouts | ' +
+      'Shared-window orders/s | Sum session orders/s | Client CPU s / RSS bytes | Server CPU s / RSS bytes |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+  ];
+  for (const run of results) {
+    const throughput = (run.clients ?? []).reduce((total, item) =>
+      total + (item.elapsedNs ? rate(item.progress.complete, item.elapsedNs) : 0), 0);
+    const shared = run.elapsedNs ? fixed(rate(run.complete, run.elapsedNs), 3) : 'unmeasured';
+    lines.push(row([label(run, ' / '), run.diagnostic ? run.diagnosticObserver + ' diagnostic' : 'timing',
+      run.status, `${run.complete} / ${run.unfinished}`, `${run.errors} / ${run.processErrors} / ${run.timeouts}`,
+      shared, fixed(throughput, 3), resource(run, 'client'), resource(run, 'server')]));
+  }
+  lines.push('', '## Work and process counters', '',
+    "Wire counts include warmup, controls and any replay. Retention is the application history cache's " +
+      'observed high-water mark, not total heap usage.', '',
+    '| Case / role / session | Offered / admitted / complete | Ack / reports | In-flight / peak | ' +
+      'Rx / Tx frames | Rx / Tx bytes | Retained bytes |',
+    '| --- | --- | --- | --- | --- | --- | --- |');
+  const timing = results.filter(run => !run.diagnostic);
+  for (const run of timing) {
+    for (const [role, key] of [['client', 'clients'], ['server', 'servers']]) {
+      for (const item of run[key] ?? []) {
+        const p = item.progress;
+        lines.push(row([`${label(run)} / ${role} / ${item.session}`, `${p.offered} / ${p.admitted} / ${p.complete}`,
+          `${p.ack} / ${p.reports}`, `${p.inFlight} / ${p.peak}`, `${item.rxFrames} / ${item.txFrames}`,
+          `${item.rxBytes} / ${item.txBytes}`, item.retainedPeak]));
+      }
+    }
+  }
+  lines.push('', '## Per-session latency and retention', '',
+    'All latency entries are ns, in p50 / p95 / p99 / p99.9 / max order.', '',
+    '| Case / session | Ack | Terminal | Scheduling delay | Intended ack | Intended terminal | ' +
+      'Client retained bytes | Client wire B/s |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |');
+  for (const run of timing) {
+    for (const item of run.clients ?? []) {
+      const entries = ['ackNs', 'terminalNs', 'scheduleNs', 'intendedAckNs', 'intendedTerminalNs'].map(name =>
+        item[name] ? ['p50', 'p95', 'p99', 'p999', 'max'].map(key => item[name][key]).join(' / ') : 'unavailable');
+      const wire = Number(BigInt(item.rxBytes) + BigInt(item.txBytes)) / run.wallSeconds;
+      lines.push(row([`${label(run)} / ${item.session}`, ...entries, item.retainedPeak, fixed(wire, 3)]));
+    }
+  }
+  lines.push('', '## Diagnostic allocation/copy observations', '',
+    'These separate reruns change execution and are excluded from timing results. The glibc observer counts ' +
+      'dynamic calls after initialization through its exit hook; it excludes inlined copies and custom allocator ' +
+      'internals. Counts cover startup, warmup, measured work and shutdown. Allocation counts include only ' +
+      'successful calls; realloc adds its full requested size, not a live-byte delta. Free counts exclude null ' +
+      'pointers; copy counts cover dynamic memcpy/memmove.', '',
+    '| Case / role | Successful allocation calls | Requested bytes | Free calls | Copy calls | Copy bytes |',
+    '| --- | --- | --- | --- | --- | --- |');
+  for (const run of results) {
+    for (const [role, observed] of Object.entries(run.heap ?? {})) {
+      lines.push(row([`${label(run)} / ${role}`, ...['allocCalls', 'requestedBytes', 'freeCalls', 'copyCalls', 'copyBytes']
+        .map(key => observed[key])]));
+    }
+  }
+  lines.push('', '## Separate PLT audit observations', '',
+    'LD_AUDIT diagnostic reruns preserve sanitizer checks and do not replace the allocator. Observations cover ' +
+      'main-namespace PLT entries from preinit through the audit exit hook. Selected entries are ' +
+      'malloc/calloc/realloc/aligned_alloc/posix_memalign, free, memcpy/memmove and __asan_memcpy/__asan_memmove. ' +
+      'Other APIs, direct/local/inlined/non-PLT calls and custom allocator internals are unobserved. Allocations ' +
+      'count attempts, not successes or live bytes; calloc products that overflow are omitted from requested ' +
+      'bytes and counted separately. Free includes null pointers. Copy sums can include nested calls; ASan copy ' +
+      'counts/bytes are a subset of those sums, not additional totals. These rows are excluded from timing results.', '',
+    '| Case / role | Allocation attempts | Requested bytes | Request overflows | Free calls | ' +
+      'Copy entries | Copy bytes | ASan subset entries / bytes |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- |');
+  for (const run of results) {
+    for (const [role, observed] of Object.entries(run.audit ?? {})) {
+      lines.push(row([`${label(run)} / ${role}`, ...['allocAttempts', 'requestedBytes', 'requestOverflows', 'freeCalls',
+        'copyCalls', 'copyBytes'].map(key => observed[key]), `${observed.asanCopyCalls} / ${observed.asanCopyBytes}`]));
+    }
+  }
+  lines.push('', '## Framework heap observations', '',
+    'Cold logical-drain samples cover Ztc::HeapMgr arenas only. They exclude SDK, STL and libc allocation paths; ' +
+      'live bytes are a drain-time sample, not peak resident memory or total process heap usage.', '',
+    '| Case / role | Framework allocation calls | Framework live bytes |', '| --- | --- | --- |');
+  for (const run of results) {
+    const mode = run.diagnostic ? '/' + run.diagnosticObserver + '-diagnostic' : '';
+    for (const [role, observed] of Object.entries(run.frameworkHeap ?? {})) {
+      lines.push(row([`${label(run)}${mode} / ${role}`, observed.frameworkAllocCalls, observed.frameworkLiveBytes]));
+    }
+  }
+  lines.push('', '## Comparability and evidence', '',
+    ...Object.entries(manifest.differences).map(([key, value]) => `- ${key}: ${value}.`), '',
+    'Actual ELF hashes, file bytes, section sizes, linked-library lists, compiler flags, SDK/dictionary pins and ' +
+      'CPU metadata are in manifest.json. All commands, exits, raw session quantiles, wire counts, resource ' +
+      'observations and failures are in each case.json. The independent correctness gate supplies detailed ' +
+      'replay/OriginalSendingTime proof; aggregate timing relay counters do not.', '');
+  writeFileSync(join(root, 'report.md'), lines.join('\n'));
+}

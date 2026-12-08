@@ -1,0 +1,7 @@
+import { execFileSync } from 'node:child_process';
+
+export function countTestCases(report, predicate = '') {
+  return Number(execFileSync('xmllint', [
+    '--nonet', '--xpath', `count(//testcase${predicate})`, report
+  ], { encoding: 'utf8' }).trim());
+}

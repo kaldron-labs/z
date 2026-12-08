@@ -1,0 +1,12 @@
+{
+  "name": "zof-toml-tools",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "smol-toml": "1.9.1",
+    "temporal-polyfill": "1.0.9"
+  }
+}

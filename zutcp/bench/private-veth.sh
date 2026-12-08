@@ -140,7 +140,7 @@ snapshot() {
     ip netns exec "$ns" nstat -az > "$out/$side/netstat.$phase"
   done
   if [[ $recovery != none ]]; then
-    python3 -c 'import time; print(time.time())' > "$out/counter-snapshot.$phase"
+    date +%s.%N > "$out/counter-snapshot.$phase"
   fi
 }
 for side in client server; do
@@ -235,7 +235,8 @@ if [[ $recovery != none ]]; then
     match u8 6 0xff at "$protocol_offset" \
     match u16 18187 0xffff at "$iphead" \
     match u8 0x12 0x17 at "$((iphead + 13))" flowid 1:3
-  python3 -B "$script/bench-recovery.py" monitor "$out" "$recovery" \
+  node "$script/bench-recovery" monitor "$out" "$recovery" \
+    --packet-helper "${ZUTCP_RECOVERY_IO:-$(dirname "$binary")/zutcprecoveryio}" \
     > "$out/fault-monitor.out" 2> "$out/fault-monitor.err" &
   fault_pid=$!
   for ((i=0;i<1000;i++)); do
@@ -314,27 +315,24 @@ if [[ $recovery != none ]]; then
   held=0
   for ((i=0;i<1000;i++)); do
     tc -s qdisc show dev zbenchca > "$out/fault-control-qdisc"
-    if python3 -c 'import re,sys; sys.exit(not any(int(n)>0 for n in
-      re.findall(r"dropped (\d+)",open(sys.argv[1]).read())))' "$out/fault-control-qdisc"; then
+    if grep -Eq 'dropped [0-9]*[1-9][0-9]*' "$out/fault-control-qdisc"; then
       held=1; break
     fi
     kill -0 "$fault_pid"; sleep .01
   done
   ((held))
-  python3 -c 'import time; print(time.time())' > "$out/fault-control-open-time"
+  date +%s.%N > "$out/fault-control-open-time"
   tc filter del dev zbenchca parent 1: protocol "$protocol" pref 1 u32
   timeout 10 bash -c 'printf "R\n" > "$1"' bash "$out/fault-release"
   if [[ $recovery == loss ]]; then
     lost=0
     for ((i=0;i<1000;i++)); do
       tc -s qdisc show dev zbenchsa > "$out/fault-data-initial-qdisc"
-      if python3 -c 'import re,sys; sys.exit(not any(int(n)>0 for n in
-        re.findall(r"dropped (\d+)",open(sys.argv[1]).read())))' \
-          "$out/fault-data-initial-qdisc"; then lost=1; break; fi
+      if grep -Eq 'dropped [0-9]*[1-9][0-9]*' "$out/fault-data-initial-qdisc"; then lost=1; break; fi
       kill -0 "$fault_pid"; sleep .01
     done
     ((lost))
-    python3 -c 'import time; print(time.time())' > "$out/fault-filter-release-time"
+    date +%s.%N > "$out/fault-filter-release-time"
     tc filter del dev zbenchsa parent 1: protocol "$protocol" pref 20 u32
   fi
   timeout 30 cat "$out/fault-done" > "$out/fault-done-result"
@@ -374,45 +372,50 @@ if [[ $backend == afp ]]; then
     for side in client server; do
       grep -q '^0 packets dropped by kernel$' "$out/capture-$side.log"
     done
-    python3 -B - "$script/../interop" "$out" "$client_address" "$server_address" \
-      "$connections" <<'PY'
-from pathlib import Path
-import sys
+    node --input-type=module - "$script/../interop/pcap-tcp" "$out" "$client_address" "$server_address" \
+      "$connections" <<'NODE'
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-sys.path.insert(0, sys.argv[1])
-from zutcptcp import capture, tcp
-
-directory, client, server, connections = sys.argv[2:]
-directions = []
-for side, source, target in (("client", server, client), ("server", client, server)):
-    syns, fins, acks = set(), {}, {}
-    for when, frame in capture(Path(directory) / f"to-{side}.pcap"):
-        packet = tcp(frame)
-        assert packet, "expected TCP"
-        assert (packet["source"], packet["target"]) == (source, target), "wrong capture direction"
-        sport, dport = packet["sport"], packet["dport"]
-        assert (sport if side == "client" else dport) == 18187, "wrong capture port"
-        flow = dport if side == "client" else sport
-        if packet["flags"] & 2:
-            syns.add(flow)
-        if packet["flags"] & 1:
-            end = (packet["seq"] + len(packet["payload"]) + 1) & 0xffffffff
-            assert fins.setdefault(flow, (end, when))[0] == end, "conflicting FIN"
-        if packet["flags"] & 16:
-            acks[(flow, packet["ack"])] = when
-    assert syns == fins.keys() and len(syns) == int(connections), "incomplete TCP lifecycle"
-    directions.append((syns, fins, acks))
-assert directions[0][0] == directions[1][0], "mismatched TCP flows"
-for own, peer in (directions, directions[::-1]):
-    for flow, (end, when) in own[1].items():
-        assert peer[2].get((flow, end), -1) >= when, "missing FIN acknowledgment"
-print("peer checksums valid and no resets through close")
-PY
+const [module, directory, client, server, count] = process.argv.slice(2);
+const { capture, tcp } = await import(pathToFileURL(module));
+const directions = [];
+for (const [side, source, target] of [['client', server, client], ['server', client, server]]) {
+  const syns = new Set(), fins = new Map(), acks = new Map();
+  for (const [when, frame] of capture(join(directory, 'to-' + side + '.pcap'))) {
+    const packet = tcp(frame);
+    assert.ok(packet, 'expected TCP');
+    assert.deepEqual([packet.source, packet.target], [source, target], 'wrong capture direction');
+    const { sport, dport, flags } = packet;
+    assert.equal(side === 'client' ? sport : dport, 18187, 'wrong capture port');
+    const flow = side === 'client' ? dport : sport;
+    if (flags & 2) syns.add(flow);
+    if (flags & 1) {
+      const end = (packet.seq + packet.payload.length + 1) >>> 0;
+      if (fins.has(flow)) assert.equal(fins.get(flow)[0], end, 'conflicting FIN');
+      else fins.set(flow, [end, when]);
+    }
+    if (flags & 16) acks.set(flow + ':' + packet.ack, when);
+  }
+  assert.deepEqual(syns, new Set(fins.keys()), 'incomplete TCP lifecycle');
+  assert.equal(syns.size, Number(count), 'incomplete TCP lifecycle');
+  directions.push({ syns, fins, acks });
+}
+assert.deepEqual(directions[0].syns, directions[1].syns, 'mismatched TCP flows');
+for (const [index, own] of directions.entries()) {
+  const peer = directions[1 - index];
+  for (const [flow, [end, when]] of own.fins) {
+    assert.ok(peer.acks.get(flow + ':' + end) >= when, 'missing FIN acknowledgment');
+  }
+}
+console.log('peer checksums valid and no resets through close');
+NODE
   fi
 fi
 printf '%s\n' "observation=complete topology=$topology build=$label backend=$backend" \
   "performance_comparison=$matched" > "$out/complete"
 
 if [[ $recovery != none ]]; then
-  python3 -B "$script/bench-recovery.py" check "$out"
+  node "$script/bench-recovery" check "$out"
 fi

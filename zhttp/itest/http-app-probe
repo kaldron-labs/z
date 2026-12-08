@@ -1,0 +1,44 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { createConnection } from 'node:net';
+
+const REQUESTS = new Map([
+  ['invalid-method', 'WHAT /bad HTTP/1.1\r\nhost: localhost\r\n\r\n'],
+  ['pipeline', 'GET /pipeline-a HTTP/1.1\r\nhost: localhost\r\n\r\n' +
+    'GET /pipeline-b HTTP/1.1\r\nhost: localhost\r\nconnection: close\r\n\r\n']
+]);
+
+async function exchange(port, request, firstChunkOnly) {
+  const socket = createConnection({ host: '127.0.0.1', port, signal: AbortSignal.timeout(10_000) });
+  try {
+    socket.write(request);
+    const chunks = [];
+    for await (const chunk of socket) {
+      chunks.push(chunk);
+      if (firstChunkOnly) break;
+    }
+    return Buffer.concat(chunks).toString();
+  } finally {
+    socket.destroy();
+  }
+}
+
+try {
+  const [mode, portText] = process.argv.slice(2);
+  const port = Number(portText);
+  assert.ok(REQUESTS.has(mode) && Number.isInteger(port) && port > 0 && port <= 65535,
+    'usage: http-app-probe {invalid-method|pipeline} PORT');
+  const response = await exchange(port, REQUESTS.get(mode), mode === 'invalid-method');
+  if (mode === 'invalid-method') {
+    assert.equal(response, '', 'the server sent a response to an invalid method');
+  } else {
+    const first = response.indexOf('pipeline-a');
+    assert.ok(first >= 0 && response.indexOf('pipeline-b') > first, 'pipelined responses were missing or out of order');
+  }
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

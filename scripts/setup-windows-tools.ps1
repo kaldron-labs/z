@@ -666,7 +666,7 @@ if ($Components -or $TestModules -or $Selection) {
         $verifyArgs = @('--scope', $Scope, '--tool-path', (Split-Path -Parent $analysisClang.Source))
         foreach ($bin in ($tagBins | Select-Object -Unique)) { $verifyArgs += @('--tool-path', $bin) }
         if ($Offline) { $verifyArgs += '--offline' }
-        & node (Join-Path $PSScriptRoot '../tools/zverify/setup.mjs') @verifyArgs | Out-Host
+        & (Join-Path $PSScriptRoot '../tools/zverify/setup.ps1') @verifyArgs | Out-Host
         if ($LASTEXITCODE) { throw 'Cannot provision zverify' }
         $env:PATH = $buildPath
     }
@@ -675,20 +675,41 @@ if ($Components -or $TestModules -or $Selection) {
             & $PSCommandPath -Cache $Cache -FixtureInstallRoot $FixtureInstallRoot -Tools @('node') `
                 -Offline:$Offline -PreferInstalled:$PreferInstalled -OfferPackageScopes:$OfferPackageScopes -Scope $Scope
         }
-        $zproveSetup = Join-Path $PSScriptRoot 'setup-zprove.mjs'
+        $zproveInstaller = Join-Path $PSScriptRoot 'install-zprove.ps1'
         if (!$FixtureInstallRoot) {
-            $program = & node $zproveSetup --scope $Scope
+            $program = & $zproveInstaller --scope $Scope
         } else {
             $zproveArgs = @('--cache', (Join-Path $Cache 'zprove'))
             if ($Offline) { $zproveArgs += '--offline' }
-            if ($PreferInstalled) { $program = & node $zproveSetup --find 2>$null }
-            if (!$PreferInstalled -or $LASTEXITCODE) { $program = & node $zproveSetup @zproveArgs }
+            if ($PreferInstalled) { $program = & $zproveInstaller --find 2>$null }
+            if (!$PreferInstalled -or $LASTEXITCODE) { $program = & $zproveInstaller @zproveArgs }
         }
         if ($LASTEXITCODE) { throw 'Cannot provision zprove' }
         $env:ZPROVE_JS = $program
         if (!$FixtureInstallRoot) { Add-ZNodePackageBins }
     }
-    $pythonPackages = @($requirements | Where-Object { $_ -in 'python-cryptography', 'python-tomli' } |
+    $nodeTools = @{
+        'node-toml' = @{ Directory = 'toml'; Probe = 'parse' }
+        'node-residue' = @{ Directory = '../zi/itest/residue'; Probe = 'node-residue' }
+    }
+    foreach ($tool in $nodeTools.Keys) {
+        if ($requirements -notcontains $tool) { continue }
+        $directory = Join-Path $PSScriptRoot $nodeTools[$tool].Directory
+        & node (Join-Path $directory $nodeTools[$tool].Probe) 2>$null
+        if ($LASTEXITCODE) {
+            $packageManager = Get-Command pnpm.cmd -ErrorAction SilentlyContinue
+            if ($packageManager) {
+                $packageArgs = @('--dir', $directory, 'install', '--frozen-lockfile', '--ignore-scripts')
+            } else {
+                $packageManager = Get-Command npm.cmd -ErrorAction Stop
+                $packageArgs = @('--prefix', $directory, 'ci', '--ignore-scripts')
+            }
+            if ($Offline) { $packageArgs += '--offline' }
+            & $packageManager.Source @packageArgs
+            if ($LASTEXITCODE) { throw "Cannot provision $tool" }
+        }
+    }
+    $pythonPackages = @($requirements | Where-Object { $_ -eq 'python-cryptography' } |
         ForEach-Object { $_.Substring(7) })
     if ($requirements -contains 'python3' -or $pythonPackages) {
         if ($Tools -notcontains 'python') {

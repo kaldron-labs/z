@@ -1,20 +1,25 @@
-#!/usr/bin/env python3
-# (c) Copyright 2026 Huw Rogers
-# This code is licensed by the MIT license (see LICENSE for details)
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
 
-"""Render a checked-in TOML configuration/fixture for a JSON-only consumer."""
+import { readFileSync } from 'node:fs';
+import { parseToml } from './toml/parse';
 
-import json
-import sys
+try {
+  const [file, ...extra] = process.argv.slice(2);
+  if (!file || extra.length) throw new Error('Usage: scripts/toml-to-json INPUT.toml');
 
-try:
-    import tomllib
-except ModuleNotFoundError:
-    import tomli as tomllib
-
-if len(sys.argv) != 2:
-    sys.exit("Usage: scripts/toml-to-json INPUT.toml")
-
-with open(sys.argv[1], "rb") as source:
-    json.dump(tomllib.load(source), sys.stdout, indent=2, ensure_ascii=False)
-sys.stdout.write("\n")
+  const value = parseToml(readFileSync(file));
+  const json = JSON.stringify(value, function (name, field) {
+    if (typeof field === 'bigint') return JSON.rawJSON(field.toString());
+    if (this[name] instanceof Temporal.ZonedDateTime) return this[name].toString({ timeZoneName: 'never' });
+    if (typeof field === 'number' && !Number.isFinite(field)) {
+      throw new Error(`non-finite TOML number cannot be represented in JSON: ${name}`);
+    }
+    return field;
+  }, 2);
+  process.stdout.write(json + '\n');
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

@@ -1,0 +1,38 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { capture, decode, wireTcp, writeJson } from './test-wire';
+
+const [directory] = process.argv.slice(2);
+assert.ok(directory, 'missing capture directory');
+const STREAM_SIZE = 4096;
+const streams = {};
+for (const [side, first] of [['server', 97], ['client', 65]]) {
+  const stem = join(directory, `to-${side}`);
+  const footer = readFileSync(`${stem}.capture`, 'utf8').split(/\r?\n/);
+  assert.ok(footer.includes('0 packets dropped by kernel'), `incomplete ${side} capture`);
+  const path = `${stem}.pcap`;
+  for (const [stamp, frame] of capture(path)) {
+    const packet = wireTcp(frame);
+    assert.ok(packet && !(packet.flags & 4), `reset or unexpected frame at ${stamp}: ${side}`);
+  }
+  const payload = Buffer.from(Array.from({ length: STREAM_SIZE }, (_, index) => first + index % 26));
+  const evidence = decode(path, payload);
+  assert.equal(evidence.tcp_origins.length, 1);
+  const [origin] = evidence.tcp_origins;
+  assert.ok(origin.syns && origin.synacks && origin.final_acks, `incomplete ${side} handshake`);
+  assert.ok(evidence.first_seen_offsets.length > 1, `transfer must span packets: ${side}`);
+  streams[side] = { ...evidence, tcp_resets: 0 };
+}
+for (const [side, peer] of [['client', 'server'], ['server', 'client']]) {
+  const fins = streams[side].controls.filter(event => event.type === 'fin').map(event => event.time);
+  assert.ok(fins.length && streams[peer].acks.some(ack => ack.next === STREAM_SIZE + 1 && ack.time >= Math.min(...fins)),
+    `missing FIN ACK: ${side}`);
+}
+writeJson(join(directory, 'wire-evidence.json'), streams);
+const summary = Object.entries(streams).map(([side, stream]) => `${side} verified payload bytes ${stream.payload_bytes_covered}`);
+writeFileSync(join(directory, 'wire-summary'), `${summary.join(' | ')} | FINs acknowledged, zero RSTs\n`);

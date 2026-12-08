@@ -8,7 +8,7 @@ paths are supplied per target. Stop/drain and buffer-return ordering is unchange
 
 These Linux tests exercise actual MxPlugin/Zpkt packet I/O, standard TCP headers
 and raw application bytes. They require sudo/root, network namespaces, iproute2,
-ethtool, tcpdump, Python3 and zprove. AF_XDP cases require usable AF_XDP/BPF.
+ethtool, tcpdump, Node.js and zprove. AF_XDP cases require usable AF_XDP/BPF.
 AFP cases require kernel nftables netdev ingress and owned-table support. Missing privileges or fixture variables produce
 visible skips.
 See the [kernel/native quickstart](../util/README.md) for application integration,
@@ -63,7 +63,12 @@ Ztls application drivers below. Use explicit native targets while developing TCP
   established DATA loss, duplication, reordering, ACK loss, partial ACK, SACK holes
   and reneging, option negotiation/absence, ECN, TLP and Fast Open. Middle-bridge
   filters affect actual packets; capture/checker evidence establishes the intended
-  fault, byte progress, recovery and FIN completion. It does not use kernel TCP
+  fault, byte progress, recovery and FIN completion.
+  [Capture evidence](capture-evidence) checks capture completeness and frame
+  size. The [Fast Open checker](zutcptfo) verifies cookie bootstrap, SYN data,
+  callback order and the request and echo streams. Both Node.js programs take
+  the capture directory and have matching PowerShell wrappers.
+  The pair driver does not use kernel TCP
   as a native fallback.
 - `zutcppooltest` checks Zi allocators backed by one shared Zpkt arena:
   factory geometry, registered backing, borrowed/native views, allocation versus
@@ -111,14 +116,16 @@ Ztls application drivers below. Use explicit native targets while developing TCP
   retained tuples and incarnation reuse, delayed packets, PAWS, simultaneous close,
   restart and resource drain. FIFO gates block only the fixture control caller.
 
-The wire helpers `zutcprecovery.py`, `zutcpoptions.py` and `zutcptfo.py` observe
-standard TCP independently of the production codec. They validate packet checksums,
-sequence/ACK/window positions, original/recovery byte ranges and actual fault
-witnesses. Captures require zero kernel capture drops; one profile does not stand
-in for another. The fixed zero-window hold is a protocol stimulus allowing the
-real one/two-second persist intervals; capture evidence, rather than elapsed time
-alone, proves probes and reopening. Transport ACK releases the allocation lease;
-independent CQ/kernel retirement gates physical reuse.
+The [recovery](test-recovery), [option](test-options) and [Fast Open](zutcptfo)
+checkers observe standard TCP independently of the production codec. They validate
+packet checksums, sequence/ACK/window positions, original and recovery byte ranges,
+and fault witnesses. CMake stages the `zutcppacketio` helper for the live recovery
+and option probes. It opens raw packet sockets inside the private Linux fixture
+while the Node.js programs control the probes and verify their evidence.
+Captures require zero kernel capture drops. The fixed zero-window hold allows
+the one- and two-second persist intervals. The capture proves the probes and
+reopening. Transport ACK releases the allocation lease, and independent
+CQ/kernel retirement gates physical reuse.
 
 ## Independent kernel peer and optional application consumers
 

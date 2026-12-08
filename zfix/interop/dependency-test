@@ -1,0 +1,132 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { Residue } from '../../zi/itest/residue/node-residue';
+
+function credentials(residue) {
+  function openssl(...args) {
+    const result = spawnSync(process.env.ZFIX_TEST_OPENSSL || 'openssl', args, { timeout: 30_000 });
+    const path = residue.path('openssl.log');
+    appendFileSync(path, result.stdout ?? '');
+    appendFileSync(path, result.stderr ?? '');
+    if (result.status !== 0) throw result.error ?? new Error('openssl exited ' + result.status);
+  }
+  const ca = residue.path('ca.pem');
+  const caKey = residue.path('ca.key');
+  const csr = residue.path('server.csr');
+  const key = residue.path('server.key');
+  openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=Zfix dependency fixture CA', '-addext', 'basicConstraints=critical,CA:TRUE',
+    '-addext', 'keyUsage=critical,keyCertSign,cRLSign', '-keyout', caKey, '-out', ca);
+  residue.dir('ca-dir');
+  copyFileSync(ca, join(residue.path('ca-dir'), 'ca.pem'));
+  const caBytes = readFileSync(ca);
+  writeFileSync(residue.path('ca-dupe.pem'), Buffer.concat([caBytes, caBytes]));
+  openssl('req', '-new', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=localhost', '-keyout', key, '-out', csr);
+  for (const [index, [name, san]] of [
+    ['valid', 'DNS:localhost,IP:127.0.0.1'],
+    ['name', 'DNS:wrong.invalid,IP:127.0.0.1'],
+    ['ip', 'DNS:localhost,IP:127.0.0.2']
+  ].entries()) {
+    const ext = residue.path(name + '.ext');
+    writeFileSync(ext, 'basicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\n' +
+      'extendedKeyUsage=serverAuth\nsubjectAltName=' + san + '\n');
+    openssl('x509', '-req', '-in', csr, '-CA', ca, '-CAkey', caKey, '-set_serial', String(index + 1), '-days', '1',
+      '-extfile', ext, '-out', residue.path(name + '.pem'));
+  }
+  openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=Other dependency fixture CA', '-addext', 'basicConstraints=critical,CA:TRUE',
+    '-keyout', residue.path('other.key'), '-out', residue.path('other.pem'));
+}
+
+function run(residue, probe, dictionary) {
+  function execute(program, args, timeout, output, errors) {
+    const result = spawnSync(program, args, { encoding: 'utf8', timeout, maxBuffer: 8 << 20 });
+    if (output) writeFileSync(residue.path(output), result.stdout ?? '');
+    if (errors) writeFileSync(residue.path(errors), result.stderr ?? '');
+    if (result.error) throw result.error;
+    return result;
+  }
+
+  credentials(residue);
+  const baseArgs = [dictionary, residue.directory];
+  const result = execute(probe, baseArgs, 180_000, 'probe.tap', 'probe.log');
+  process.stdout.write(result.stdout);
+  assert.equal(result.status, 0, 'TAP probe failed; see ' + residue.path('probe.log'));
+  const cli = process.env.ZPROVE_JS;
+  const [runner, ...args] = cli ? [process.execPath, cli] : ['zprove'];
+  const checked = execute(runner, [...args, '--exec', 'cat', residue.path('probe.tap')], 20_000);
+  writeFileSync(residue.path('tap-check.log'), checked.stdout + checked.stderr);
+  assert.equal(checked.status, 0, 'invalid or failing TAP plan');
+
+  for (const name of ['tcp', 'tls-dns', 'tls-ip', 'wrong-name', 'wrong-ip', 'untrusted']) {
+    const result = execute(probe, ['--json', name, ...baseArgs], 45_000, name + '.jsonl', name + '.log');
+    assert.equal(result.status, 0, name);
+    const lines = result.stdout.trimEnd().split(/\r?\n/);
+    assert.equal(lines.length, 2, name);
+    const [ready, completed] = lines.map(line => JSON.parse(line));
+    assert.equal(ready.event, 'ready');
+    assert.equal(ready.scenario, name);
+    assert.equal(completed.event, 'result');
+    assert.equal(completed.scenario, name);
+    assert.equal(completed.errors, 0);
+    const ports = ready.ports;
+    assert.equal(ports.length, completed.sessions);
+    assert.equal(new Set(ports).size, ports.length);
+    assert.ok(ports.every(port => Number.isInteger(port) && port > 0 && port < 65536));
+    if (completed.expectedFailure) {
+      assert.equal(completed.client, 0);
+      assert.equal(completed.server, 0);
+      assert.ok(completed.failures > 0);
+    } else {
+      assert.equal(completed.sessions, 2);
+      assert.equal(completed.client, 3);
+      assert.equal(completed.server, 3);
+      assert.equal(completed.failures, 0);
+    }
+    if (name !== 'tcp') assert.ok(result.stderr.includes('Certificate Verification:'), name);
+    console.log('# independent SDK JSON/diagnostic separation: ' + name);
+  }
+}
+
+const usage = 'Usage: dependency-test PROBE DICTIONARY [--artifacts DIRECTORY]';
+let options;
+try {
+  const { values, positionals } = parseArgs({ options: {
+    artifacts: { type: 'string' }, help: { type: 'boolean', short: 'h' }
+  }, allowPositionals: true });
+  if (values.help) console.log(usage);
+  else {
+    if (positionals.length !== 2) throw new Error('probe and dictionary are required');
+    options = { probe: resolve(positionals[0]), dictionary: resolve(positionals[1]), artifacts: values.artifacts };
+  }
+} catch (error) {
+  console.error(error.message + '\n' + usage);
+  process.exitCode = 2;
+}
+
+if (options) {
+  let residue;
+  let passed = false;
+  try {
+    residue = new Residue('zfix-qf-dependency');
+    run(residue, options.probe, options.dictionary);
+    if (options.artifacts) {
+      const artifacts = resolve(options.artifacts);
+      mkdirSync(dirname(artifacts), { recursive: true });
+      mkdirSync(artifacts);
+      cpSync(residue.directory, artifacts, {
+        recursive: true, filter: path => path !== join(residue.directory, '.active')
+      });
+    }
+    passed = true;
+  } catch (error) {
+    console.log('Bail out! independent SDK dependency check: ' + error.message.split('\n')[0]);
+    process.exitCode = 1;
+  } finally {
+    residue?.finish(passed);
+  }
+}

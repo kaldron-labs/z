@@ -1,0 +1,216 @@
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { AGENT_CONFIG, collectorProcess } from './hub-agent';
+import { configText, name, Peer, runWire, waitAgents } from './hub-fixture';
+
+const DASHBOARD_TIMEOUT = 30_000;
+
+function track(peers, peer) {
+  peers.push(peer);
+  return peer;
+}
+
+function remove(peers, peer) {
+  const index = peers.indexOf(peer);
+  assert.ok(index >= 0, 'untracked publisher or collector');
+  peers.splice(index, 1);
+}
+
+async function stopAgents(agents) {
+  for (const agent of agents) await agent.stop();
+  agents.length = 0;
+}
+
+async function complete(peer) {
+  assert.equal(await peer.wait(), 0, peer.diagnostic);
+}
+
+function front(state, device, options = {}) {
+  const { root, issuer, wss1, cert, frontToken, fronts } = state;
+  return track(fronts, runWire(root, 'front', issuer, device, wss1, cert, { token: frontToken, ...options }));
+}
+
+function publisher(state, id, env) {
+  const peer = new Peer(join(state.root, 'ztc/itest/ztchubwiretest'),
+    ['--mode=publisher', '--device-id=' + id, '--controlled'], { cwd: state.directory, env });
+  return track(state.agents, peer);
+}
+
+function collector(state, agentConfig, env) {
+  return track(state.agents, collectorProcess(state.root, agentConfig, state.directory, env));
+}
+
+function collectorEnv(state, device, home, ring, registry) {
+  return { ...process.env, ZTC_ISSUER: state.issuer, ZTC_CLIENT_ID: device.id, ZTC_DEVICE_ID: device.id,
+    ZTC_CLIENT_SECRET: device.client_secret, ZTC_WSS_URL: state.wss1, ZTCAGENT_HOME: join(state.directory, home),
+    ZTC_CA_PATH: state.cert, ZTC_RING: ring, ZTC_DIR: registry };
+}
+
+async function startProducer(state, agentConfig, device) {
+  const { residue } = state;
+  const ring = residue.shm(name('ztc-real-'));
+  const registry = basename(residue.tmpDir('publisher-registry'));
+  const publisherId = residue.shm(name('ztc-pub-'));
+  const env = collectorEnv(state, device, 'agent-vault', ring, registry);
+  const writer = publisher(state, publisherId, env);
+  await writer.line('publisher ready');
+  const reader = collector(state, agentConfig, env);
+  await state.hub.line('agent accepted ' + device.id);
+  return { id: device.id, publisherId, env, writer, reader };
+}
+
+async function dashboardChecks(state, agentConfig, source) {
+  const { directory, root, wss1, cert, frontToken, fronts, agents, residue } = state;
+  const config = join(directory, 'dashboard.cf');
+  writeFileSync(config, configText({
+    wssURL: wss1, caPath: cert, gtkGlade: join(root, 'zdash/src/zdash.glade'), deviceID: source.id,
+    interval: 1000, maxSubscriptions: 16, telRing: { name: 'zdash-live-test', size: 1_048_576 }
+  }) + '\n');
+  const env = { ...process.env, ZDASH_TEST: join(root, 'zdash/test/.libs/zdash_test.so'), ZDASH_TEST_TOKEN: frontToken,
+    ZDASH_TEST_LIVE: '1', ZDASH_TEST_DEVICE: source.id, ZDASH_TEST_PUBLISHER: source.publisherId,
+    ZDASH_TEST_TIMEOUT: '120', G_DEBUG: 'fatal-warnings', GDK_BACKEND: 'x11', NO_AT_BRIDGE: '1' };
+  delete env.WAYLAND_DISPLAY;
+  delete env.DBUS_SESSION_BUS_ADDRESS;
+  const dashboard = track(fronts, new Peer('xvfb-run',
+    ['-a', join(root, 'zdash/src/zdash'), '--config=' + config], { env, detached: true }));
+  await dashboard.line('# dashboard initial', DASHBOARD_TIMEOUT);
+  await source.writer.send('e');
+  await source.writer.line('publisher snapshot boundary');
+  await source.writer.send('u');
+  await dashboard.line('# dashboard live update', DASHBOARD_TIMEOUT);
+
+  const late = publisher(state, residue.shm(name('ztc-late-')), source.env);
+  await late.line('publisher ready');
+  await dashboard.line('# dashboard late publisher', DASHBOARD_TIMEOUT);
+  await source.reader.stop();
+  remove(agents, source.reader);
+  source.reader = collector(state, agentConfig, source.env);
+  await state.hub.line('agent accepted ' + source.id);
+  await dashboard.line('# dashboard transport reconnection', DASHBOARD_TIMEOUT);
+
+  // The aggregate snapshot ends only after both source snapshots finish.
+  const fanout = front(state, source.id, { group: 'Heap', oneShot: true, expectPublishers: 2 });
+  await fanout.line('front eos', DASHBOARD_TIMEOUT);
+  await complete(fanout);
+
+  // A retired publisher reports its failure while the other lane remains active.
+  const survivor = front(state, source.id, { group: 'Heap', snapshots: 5, sourceErrors: true });
+  await survivor.line('front snapshot 2', DASHBOARD_TIMEOUT);
+  await late.send('q');
+  await complete(late);
+  await survivor.line('front error', DASHBOARD_TIMEOUT);
+  await survivor.line('front snapshot 5', DASHBOARD_TIMEOUT);
+  await complete(survivor);
+  remove(agents, late);
+
+  await source.writer.send('q');
+  await complete(source.writer);
+  remove(agents, source.writer);
+  await dashboard.line('# dashboard publisher shutdown', DASHBOARD_TIMEOUT);
+  await complete(dashboard);
+
+  // An empty publisher set fails the snapshot request instead of issuing EOS.
+  const empty = front(state, source.id, { group: 'Heap', oneShot: true, expect: 0 });
+  assert.equal(await empty.line('front error', DASHBOARD_TIMEOUT), 'front error 7');
+  await complete(empty);
+
+  source.writer = publisher(state, source.publisherId, source.env);
+  await source.writer.line('publisher ready');
+  await source.writer.send('u');
+  await source.writer.line('publisher changed');
+}
+
+async function checkTelemetry(state, source, changes) {
+  const live = front(state, source.id);
+  await live.line('front telemetry 1');
+  await complete(live);
+
+  // The agent route survives the asynchronous snapshot ACK until EOS arrives.
+  const snapshot = front(state, source.id, { oneShot: true, group: 'Heap' });
+  await snapshot.line('front telemetry 1');
+  await snapshot.line('front eos');
+  await complete(snapshot);
+
+  const continuing = front(state, source.id, { group: 'Heap', snapshots: 3, changes });
+  if (changes) {
+    await continuing.line('front snapshot 1');
+    await source.writer.send('u');
+    await source.writer.line('publisher changed');
+  }
+  await continuing.line('front snapshot 3');
+  if (changes) await continuing.line('front new heap and updated heap');
+  await complete(continuing);
+}
+
+async function checkOverflow(state, devices) {
+  const { config, resumedEnv, startHub } = state;
+  const normal = readFileSync(config, 'utf8');
+  const small = normal.replace('telemetryFrames: 1024', 'telemetryFrames: 1');
+  assert.notEqual(small, normal);
+  async function restart(text) {
+    assert.equal(await state.hub.stop(), 0, state.hub.diagnostic);
+    writeFileSync(config, text);
+    state.hub = startHub(config, resumedEnv);
+    await state.hub.line('ztchub ready');
+    await waitAgents(state.hub, devices);
+  }
+
+  await restart(small);
+  // Collector discovery samples each second. Allow two samples and scheduling margin.
+  await delay(3000);
+  const survivor = front(state, devices[0], { snapshots: 4 });
+  await survivor.line('front snapshot 1', DASHBOARD_TIMEOUT);
+  const overflow = front(state, '', { inventory: true, expect: 100 });
+  assert.match(await overflow.line('front error', DASHBOARD_TIMEOUT), / 5$/);
+  await complete(overflow);
+  await survivor.line('front snapshot 4', DASHBOARD_TIMEOUT);
+  await complete(survivor);
+  await restart(normal);
+}
+
+export async function checkPublishers(state) {
+  const { agents, agent1, agent2, directory, liveDashboard, zumdRegdir, zumdPublisher, zumdRing, zumdRegistry } = state;
+  await stopAgents(agents);
+  const agentConfig = join(directory, 'agent.cf');
+  writeFileSync(agentConfig, AGENT_CONFIG);
+  const sources = [];
+  for (const device of [agent1, agent2]) sources.push(await startProducer(state, agentConfig, device));
+  if (liveDashboard) await dashboardChecks(state, agentConfig, sources[0]);
+
+  for (const [index, source] of sources.entries()) await checkTelemetry(state, source, !liveDashboard || index > 0);
+
+  // Independent consumers keep their replies after a peer unsubscribes.
+  const devices = sources.map(source => source.id);
+  const shorter = front(state, devices[0], { snapshots: 2 });
+  const longer = front(state, devices[0], { snapshots: 4 });
+  await shorter.line('front snapshot 2');
+  await complete(shorter);
+  await longer.line('front snapshot 4');
+  await complete(longer);
+
+  // The bounded inventory queue must not cancel someone else's App stream.
+  if (liveDashboard) await checkOverflow(state, devices);
+
+  const inventory = front(state, '', { expect: devices.length, inventory: true, waitShutdown: true });
+  await inventory.line('front telemetry ' + devices.length);
+  await sources[0].writer.stop();
+  await inventory.line('front shutdown');
+  await complete(inventory);
+  const remaining = front(state, '', { expect: devices.length - 1, inventory: true, oneShot: true });
+  await remaining.line('front telemetry ' + (devices.length - 1));
+  await complete(remaining);
+  await stopAgents(agents);
+
+  // Attach a collector to the existing zumd publisher and observe its App stream.
+  assert.ok(existsSync(join(zumdRegdir, zumdPublisher + '.pid')));
+  collector(state, agentConfig, collectorEnv(state, agent1, 'zumd-agent-vault', zumdRing, zumdRegistry));
+  await state.hub.line('agent accepted ' + agent1.id);
+  const zumd = front(state, agent1.id);
+  await zumd.line('front telemetry 1');
+  await complete(zumd);
+}

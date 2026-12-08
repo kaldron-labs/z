@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict';
+import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
+
+const PCAP_FORMATS = new Map([
+  [0xd4c3b2a1, [true, 1_000_000]], [0x4d3cb2a1, [true, 1_000_000_000]],
+  [0xa1b2c3d4, [false, 1_000_000]], [0xa1b23c4d, [false, 1_000_000_000]]
+]);
+
+export function checksum(bytes) {
+  let sum = 0, offset = 0;
+  while (offset + 1 < bytes.length) {
+    sum += bytes.readUInt16BE(offset);
+    offset += 2;
+  }
+  if (offset < bytes.length) sum += bytes[offset] << 8;
+  while (sum > 0xffff) sum = (sum & 0xffff) + Math.floor(sum / 65536);
+  return ~sum & 0xffff;
+}
+
+function readBytes(fd, buffer) {
+  let offset = 0;
+  while (offset < buffer.length) {
+    const n = readSync(fd, buffer, offset, buffer.length - offset, null);
+    if (!n) break;
+    offset += n;
+  }
+  return offset;
+}
+
+export function* capture(path, { snapLength } = {}) {
+  const fd = openSync(path, 'r');
+  try {
+    const global = Buffer.alloc(24);
+    assert.equal(readBytes(fd, global), global.length, 'incomplete pcap header');
+    const format = PCAP_FORMATS.get(global.readUInt32BE());
+    assert.ok(format, 'unsupported pcap byte order or precision');
+    const [little, scale] = format;
+    const field = (buffer, offset) => little ? buffer.readUInt32LE(offset) : buffer.readUInt32BE(offset);
+    assert.equal(field(global, 20), 1, 'capture must use Ethernet link type');
+    if (snapLength !== undefined) assert.equal(field(global, 16), snapLength, 'unexpected pcap snap length');
+    let remaining = fstatSync(fd).size - global.length;
+    const record = Buffer.alloc(16);
+    for (;;) {
+      const count = readBytes(fd, record);
+      if (!count) break;
+      assert.equal(count, record.length, 'incomplete pcap packet header');
+      const [seconds, subseconds, size, wire] = [0, 4, 8, 12].map(offset => field(record, offset));
+      assert.equal(size, wire, 'capture did not retain the entire frame');
+      remaining -= count + size;
+      assert.ok(remaining >= 0, 'incomplete pcap frame');
+      const frame = Buffer.allocUnsafe(size);
+      assert.equal(readBytes(fd, frame), size, 'incomplete pcap frame');
+      yield [seconds + subseconds / scale, frame];
+    }
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function tcpOptions(bytes, syn) {
+  const options = {};
+  let offset = 0;
+  while (offset < bytes.length) {
+    const kind = bytes[offset++];
+    if (!kind) break;
+    if (kind === 1) continue;
+    assert.ok(offset < bytes.length, 'missing TCP option length');
+    const length = bytes[offset++];
+    const end = offset + length - 2;
+    assert.ok(length >= 2 && end <= bytes.length, 'TCP option length outside the header');
+    const value = bytes.subarray(offset, end);
+    offset = end;
+    switch (kind) {
+      case 2:
+        assert.ok(length === 4 && syn, 'invalid TCP MSS option');
+        options.mss = value.readUInt16BE();
+        break;
+      case 3:
+        assert.ok(length === 3 && syn, 'invalid TCP window scale option');
+        options.scale = Math.min(value[0], 14);
+        break;
+      case 4:
+        assert.ok(length === 2 && syn, 'invalid TCP SACK-permitted option');
+        options.sack_permitted = true;
+        break;
+      case 5: {
+        assert.ok(length >= 10 && (length - 2) % 8 === 0 && !syn, 'invalid TCP SACK option');
+        const blocks = [];
+        for (let i = 0; i < value.length; i += 8) blocks.push([value.readUInt32BE(i), value.readUInt32BE(i + 4)]);
+        options.sack = blocks;
+        break;
+      }
+      case 8:
+        assert.equal(length, 10, 'invalid TCP timestamp option');
+        options.ts = [value.readUInt32BE(), value.readUInt32BE(4)];
+        break;
+      case 34:
+        if (syn && (length === 2 || (length >= 6 && length <= 18 && length % 2 === 0))) {
+          options.tfo = value.toString('hex');
+        }
+        break;
+    }
+  }
+  return options;
+}
+
+function address(bytes) {
+  if (bytes.length === 4) return Array.from(bytes).join('.');
+  const groups = [];
+  for (let i = 0; i < bytes.length; i += 2) groups.push(bytes.readUInt16BE(i).toString(16));
+  return new URL('http://[' + groups.join(':') + ']').hostname.slice(1, -1);
+}
+
+export function tcp(frame, { allowReset = false, retainSegment = false } = {}) {
+  assert.ok(frame.length >= 14, 'incomplete Ethernet frame');
+  const ether = frame.readUInt16BE(12);
+  const ip = frame.subarray(14);
+  let family, source, target, segment, pseudo;
+  if (ether === 0x0800) {
+    family = 4;
+    assert.ok(ip.length >= 20 && ip[0] >> 4 === 4, 'incomplete IPv4 header');
+    const head = (ip[0] & 15) * 4;
+    const length = ip.readUInt16BE(2);
+    assert.ok(head >= 20 && head <= length && length <= ip.length && checksum(ip.subarray(0, head)) === 0,
+      'invalid IPv4 header length or checksum');
+    assert.equal(ip.readUInt16BE(6) & 0x3fff, 0, 'fragmented IPv4 packet');
+    if (ip[9] !== 6) return;
+    source = ip.subarray(12, 16);
+    target = ip.subarray(16, 20);
+    segment = ip.subarray(head, length);
+    pseudo = Buffer.alloc(4);
+    pseudo[1] = 6;
+    pseudo.writeUInt16BE(segment.length, 2);
+  } else if (ether === 0x86dd) {
+    family = 6;
+    assert.ok(ip.length >= 40 && ip[0] >> 4 === 6, 'incomplete IPv6 header');
+    const length = ip.readUInt16BE(4);
+    assert.ok(40 + length <= ip.length, 'IPv6 payload exceeds captured bytes');
+    if (ip[6] !== 6) return;
+    source = ip.subarray(8, 24);
+    target = ip.subarray(24, 40);
+    segment = ip.subarray(40, 40 + length);
+    pseudo = Buffer.alloc(8);
+    pseudo.writeUInt32BE(segment.length);
+    pseudo[7] = 6;
+  } else {
+    return;
+  }
+  assert.ok(segment.length >= 20 && checksum(Buffer.concat([source, target, pseudo, segment])) === 0,
+    'incomplete TCP header or invalid checksum');
+  const head = (segment[12] >> 4) * 4;
+  assert.ok(head >= 20 && head <= 60 && head <= segment.length, 'invalid TCP data offset');
+  const sport = segment.readUInt16BE(), dport = segment.readUInt16BE(2), flags = segment[13];
+  assert.ok(allowReset || !(flags & 4), 'unexpected reset from ' + address(source) + ':' + sport +
+    ' to ' + address(target) + ':' + dport);
+  return {
+    family, source: address(source), sport, target: address(target), dport,
+    seq: segment.readUInt32BE(4), ack: segment.readUInt32BE(8), flags, window: segment.readUInt16BE(14),
+    ecn: family === 4 ? ip[1] & 3 : (ip[1] >> 4) & 3,
+    options: tcpOptions(segment.subarray(20, head), Boolean(flags & 2)), payload: segment.subarray(head),
+    ...(retainSegment && { segment })
+  };
+}
+
+export function flowTuple(packet) {
+  return [packet.source, packet.sport, packet.target, packet.dport];
+}
+
+export function reverseTuple([source, sport, target, dport]) {
+  return [target, dport, source, sport];
+}

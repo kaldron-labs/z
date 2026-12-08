@@ -1,0 +1,197 @@
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto';
+import { closeSync, openSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { executable, fixtureCommand } from './zum-fixture';
+
+const idempotence = () => ({ 'Idempotency-Key': randomBytes(16).toString('hex') });
+const epoch = () => Math.floor(Date.now() / 1000);
+
+function failedStartup(fixture, logPath, env) {
+  assert.equal(fixture.process, null);
+  const stderr = openSync(logPath, 'a', 0o600);
+  try {
+    const result = fixtureCommand(executable('../src/zumd'),
+      ['--issuer=' + fixture.origin, '--admin=http-admin', '--vault-store=file', '--vault-test-store',
+        '--bootstrap-output=' + join(fixture.directory, 'enrollment'), '--port=' + fixture.port, '--rp-id=localhost'],
+      { env, stderr });
+    assert.notEqual(result.status, 0);
+    assert.ok(!result.stdout.includes('zumd: active'));
+  } finally {
+    closeSync(stderr);
+  }
+}
+
+export function wrongSchema(fixture) {
+  const sql = statement => {
+    const result = fixtureCommand('sqlite3', ['-batch', '-noheader', fixture.env.ZDB_CONNECT, statement],
+      { env: fixture.env });
+    assert.equal(result.status, 0, 'SQLite schema-test query failed');
+    return result.stdout.toString('utf8').trim();
+  };
+  const version = Number(sql('SELECT schema_version FROM "a_zum.issuer"'));
+  const counts = 'SELECT (SELECT count(*) FROM "a_zum.user"), (SELECT count(*) FROM "a_zum.app")';
+  const before = sql(counts);
+  const log = join(fixture.directory, 'wrong-schema.log');
+  sql('UPDATE "a_zum.issuer" SET schema_version = 0');
+  try {
+    failedStartup(fixture, log, fixture.env);
+    assert.ok(readFileSync(log, 'utf8').includes('unsupported database schema'));
+    assert.equal(sql('SELECT schema_version FROM "a_zum.issuer"'), '0');
+    assert.equal(sql(counts), before);
+  } finally {
+    sql('UPDATE "a_zum.issuer" SET schema_version = ' + version);
+  }
+}
+
+export async function rotateClient(fixture, token, clientId, original, appId) {
+  const query = '/admin/clients?' + new URLSearchParams({ id: clientId });
+  const path = '/admin/clients/' + clientId + '/rotate-secret';
+  const current = async () => (await fixture.request('GET', query, null, { token }))[0].items[0];
+  const authenticate = (basic, status = 200) =>
+    fixture.request('POST', fixture.oauth(appId, 'token'), { grant_type: 'client_credentials', scope: 'zum.catalog' },
+      { form: true, headers: { Authorization: 'Basic ' + basic }, status });
+  let before = await current();
+  for (const [etag, status] of [[undefined, 428], ['"stale"', 412]]) {
+    const headers = idempotence();
+    if (etag) headers['If-Match'] = etag;
+    await fixture.request('POST', path, { overlap_seconds: 60 }, { token, headers, status });
+    assert.deepEqual(await current(), before);
+  }
+  let previous = original;
+  for (const overlap of [60, 0]) {
+    const headers = { ...idempotence(), 'If-Match': before.etag };
+    const body = { overlap_seconds: overlap };
+    const [{ item }] = await fixture.request('POST', path, body, { token, headers });
+    assert.equal(item.id, clientId);
+    assert.ok(item.client_secret);
+    const basic = Buffer.from(clientId + ':' + item.client_secret).toString('base64');
+    const after = await current();
+    assert.equal(BigInt(after.version), BigInt(before.version) + 1n);
+    assert.equal(BigInt(after.secret_version), BigInt(before.secret_version) + 1n);
+    assert.ok(['client_secret', 'secret_digest', 'previous_secret_digest'].every(key => !Object.hasOwn(after, key)));
+    const [replay] = await fixture.request('POST', path, body, { token, headers });
+    assert.equal(replay.status, 'complete');
+    assert.ok(replay.result_ids.includes(clientId));
+    assert.ok(!('item' in replay) && !('client_secret' in replay));
+    assert.deepEqual(await current(), after);
+    await authenticate(basic);
+    await authenticate(previous, overlap ? 200 : 401);
+    await fixture.stop();
+    await fixture.start();
+    assert.deepEqual(await current(), after);
+    await authenticate(basic);
+    await authenticate(previous, overlap ? 200 : 401);
+    if (!overlap) await authenticate(original, 401);
+    before = after;
+    previous = basic;
+  }
+}
+
+export function signCatalog(catalog, revision) {
+  const sorted = JSON.stringify(catalog, (_key, value) => {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]));
+    }
+    return value;
+  });
+  const ascii = sorted.replace(/[^\x00-\x7f]/g, character =>
+    '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'));
+  return { catalog, revision: String(revision), digest: createHash('sha256').update(ascii).digest('base64url') };
+}
+
+export function catalogManifest(revision, empty = false) {
+  const actions = [{ name: 'catalog.probe', label: 'Catalog é probe / "\\\n\u0001 🎵' }];
+  const roles = [{ name: 'catalog.probe', actions: ['catalog.probe'] }];
+  return signCatalog(empty ? { actions: [], roles: [] } : { actions, roles }, revision);
+}
+
+export async function testCatalog(fixture, token, workload, appId, coreId) {
+  const publish = (target, value, { token, headers, status } = {}) =>
+    fixture.request('PUT', target, value, { token, headers: { ...idempotence(), ...headers }, status });
+  const prefix = '/admin/apps/' + appId;
+  const path = prefix + '/catalog';
+  const manifest = catalogManifest(1);
+  const headers = { 'If-Match': '"catalog-0"' };
+  await publish(path, manifest, { token, headers, status: 403 });
+  await publish('/admin/apps/' + coreId + '/catalog', manifest, { token: workload, headers, status: 403 });
+  await publish(path, manifest, { token: workload, status: 428 });
+  await publish(path, manifest, { token: workload, headers: { 'If-Match': '"catalog-stale"' }, status: 412 });
+  const [published] = await publish(path, manifest, { token: workload, headers });
+  assert.equal(published.item.revision, '1');
+  const paths = ['/admin/apps?id=' + appId, prefix + '/actions?name=catalog.probe', prefix + '/roles?name=catalog.probe'];
+  const snapshots = [];
+  for (const query of paths) snapshots.push((await fixture.request('GET', query, null, { token }))[0]);
+  assert.ok(snapshots.every(result => result.items.length === 1));
+  for (const result of snapshots.slice(1)) {
+    assert.equal(result.items[0].origin, 'Standard');
+    assert.equal(result.items[0].catalog_revision, '1');
+  }
+  const [retry] = await publish(path, manifest, { token: workload });
+  assert.deepEqual(retry, published);
+  await publish(path, { ...manifest, digest: Buffer.alloc(32).toString('base64url') }, { token: workload, headers, status: 409 });
+  await publish(path, { ...manifest, revision: '2' }, { token: workload, status: 428 });
+  const forged = { ...manifest, catalog: { ...manifest.catalog, actions: [{ name: 'catalog.probe', label: 'forged' }] } };
+  await publish(path, forged, { token: workload, status: 400 });
+  for (const [index, query] of paths.entries()) {
+    assert.deepEqual((await fixture.request('GET', query, null, { token }))[0], snapshots[index]);
+  }
+}
+
+export async function signingRotation(fixture, token) {
+  const path = '/admin/signing-keys';
+  const generate = () => generateKeyPairSync('ec', { namedCurve: 'prime256v1' }).privateKey.export({ format: 'jwk' });
+  const { x, y, d: material } = generate();
+  const kid = 'zz-http-rotation-' + randomBytes(8).toString('hex');
+  const jwk = { kty: 'EC', crv: 'P-256', alg: 'ES256', use: 'sig', kid, x, y };
+  const fields = { app_id: fixture.coreAppId, id: kid, algorithm: 'ES256', public_jwk: JSON.stringify(jwk),
+    not_before: epoch() };
+  const value = { ...fields, private_material: material };
+  const list = async () => (await fixture.request('GET', path, null, { token }))[0];
+  const add = (value, status) => fixture.request('POST', path, value, { token, headers: idempotence(), status });
+  const before = await list();
+  for (const [candidate, status] of [[{ ...fields, provider_ref: 'test-provider' }, 400],
+    [{ ...value, private_material: generate().d }, 400], [{ ...value, app_id: '18446744073709551614' }, 404]]) {
+    await add(candidate, status);
+    assert.deepEqual(await list(), before);
+  }
+  const [added] = await add(value, 201);
+  const listed = await list();
+  assert.equal(listed.items.length, before.items.length + 1);
+  for (const result of [added, listed]) {
+    const text = JSON.stringify(result);
+    assert.ok(!text.includes(material) && !text.includes('private_material'), 'signing response leaked private material');
+  }
+  const keyId = token => JSON.parse(Buffer.from(token.split('.')[0], 'base64url')).kid;
+  for (const restarted of [false, true]) {
+    if (restarted) {
+      await fixture.stop();
+      failedStartup(fixture, join(fixture.directory, 'wrong-key.log'),
+        { ...fixture.env, ZUM_DB_KEY: randomBytes(32).toString('base64') });
+      await fixture.start();
+    }
+    await fixture.request('GET', '/health/ready');
+    const rotated = await fixture.login();
+    assert.equal(keyId(rotated), kid);
+    await fixture.verifyJwt(rotated);
+    await list();
+  }
+  const oldKid = keyId(token);
+  const old = (await list()).items.find(item => item.id === oldKid);
+  const retirePath = path + '/' + oldKid + '/retire';
+  const retirement = { retire_after: epoch() + 86400 };
+  const retire = (headers, status) => fixture.request('POST', retirePath, retirement, { token, headers, status });
+  await retire({}, 400);
+  await retire(idempotence(), 428);
+  await retire({ ...idempotence(), 'If-Match': '"stale"' }, 412);
+  await retire({ ...idempotence(), 'If-Match': old.etag }, 200);
+  const retired = (await list()).items.find(item => item.id === oldKid);
+  assert.equal(retired.state, 'Suspended');
+  assert.equal(retired.retire_after, retirement.retire_after);
+  assert.equal(BigInt(retired.version), BigInt(old.version) + 1n);
+  await fixture.verifyJwt(token);
+  await retire({ ...idempotence(), 'If-Match': old.etag }, 412);
+}

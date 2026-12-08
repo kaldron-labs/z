@@ -1,0 +1,232 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join } from 'node:path';
+import { capture, checksum, tcp } from '../interop/pcap-tcp';
+import { analyze, analyzePackets, expected, fixStream, PORT, stream } from './wire-analysis';
+
+function message(workload, response, sequence) {
+  const values = expected(workload, response, sequence);
+  const type = values['35'];
+  delete values['35'];
+  const body = '35=' + type + '\x01' + Object.entries(values).map(([key, value]) => key + '=' + value + '\x01').join('');
+  const frame = Buffer.from('8=FIX.4.4\x019=' + body.length + '\x01' + body);
+  const check = frame.reduce((total, byte) => total + byte, 0) % 256;
+  return Buffer.concat([frame, Buffer.from('10=' + String(check).padStart(3, '0') + '\x01')]);
+}
+
+function packets(workload, port = 40000, shift = 0) {
+  const request = Buffer.concat([1, 2, 3].map(n => message(workload, false, n)));
+  const response = Buffer.concat([1, 2, 3].map(n => message(workload, true, n)));
+  const client = 0xffffff80, server = 0xfffffe00;
+  const result = [];
+  function packet(reverse, seq, ack, flags, time, payload = Buffer.alloc(0)) {
+    result.push({
+      family: 4, source: reverse ? '198.18.87.2' : '198.18.87.1', target: reverse ? '198.18.87.1' : '198.18.87.2',
+      sport: reverse ? PORT : port, dport: reverse ? port : PORT, seq: seq >>> 0, ack: ack >>> 0,
+      flags, payload, time: time + shift
+    });
+  }
+  packet(false, client - 1, 0, 2, 1);
+  packet(true, server - 1, client, 18, 2);
+  packet(false, client, server, 16, 3);
+  packet(false, client + 100, server, 24, 4, request.subarray(100));
+  packet(false, client, server, 24, 5, request.subarray(0, 100));
+  packet(false, client, server, 24, 6, request.subarray(0, 100));
+  packet(true, server, client + request.length, 25, 7, response);
+  packet(false, client + request.length, server + response.length + 1, 17, 8);
+  packet(true, server + response.length + 1, client + request.length + 1, 16, 9);
+  return result;
+}
+
+const configuration = { messages: '2', warmup: '1', connections: '1', workload: 'order', burst_size: '1' };
+
+test.each(['order', 'marketdata', 'updates'])('validates %s FIX records and TCP flows', workload => {
+  for (const response of [false, true]) {
+    const raw = Buffer.concat([1, 2, 3].map(n => message(workload, response, n)));
+    assert.equal(fixStream(raw, workload, response, 3).length, 3);
+    const text = raw.toString();
+    const bad = [raw.subarray(0, -1), Buffer.concat([raw, Buffer.from('x')]),
+      Buffer.from(text.replace('9=', '9=9')), Buffer.from(text.replace('10=', '10=0'))];
+    for (const value of bad) assert.throws(() => fixStream(value, workload, response, 3), assert.AssertionError);
+    assert.throws(() => fixStream(raw, workload, !response, 3), assert.AssertionError);
+    assert.throws(() => fixStream(raw, workload, response, 2), assert.AssertionError);
+  }
+  const settings = { ...configuration, workload };
+  const result = analyzePackets(packets(workload), settings);
+  assert.equal(result.flows[0].request.records, 3);
+  const bad = [
+    list => list.filter(packet => ![5, 6].includes(packet.time)),
+    list => {
+      list[5].payload = Buffer.concat([Buffer.from('x'), list[5].payload.subarray(1)]);
+      return list;
+    },
+    list => list.slice(0, -1),
+    list => {
+      ++list[1].ack;
+      return list;
+    },
+    list => {
+      ++list.at(-2).seq;
+      return list;
+    }
+  ];
+  for (const alter of bad) assert.throws(() => analyzePackets(alter(packets(workload)), settings), assert.AssertionError);
+  assert.equal(analyzePackets([...packets(workload), ...packets(workload, 40001, 0.5)],
+    { ...settings, connections: '2' }).max_overlapping_data_flows, 2);
+});
+
+test('retains disjoint first-arrival byte runs', () => {
+  const raw = Buffer.from('abcdefghijklmnopqrstuvwxyz1234');
+  const [assembled, arrivals] = stream([
+    { seq: 110, flags: 16, payload: raw.subarray(10, 20), time: 1 },
+    { seq: 100, flags: 17, payload: raw, time: 2 }
+  ], 100, 100);
+  assert.deepEqual(assembled, raw);
+  assert.deepEqual(arrivals, [[10, 20, 1], [0, 10, 2], [20, 30, 2]]);
+});
+
+function writeSettings(root, values) {
+  writeFileSync(join(root, 'settings'), Object.entries(values).map(([key, value]) => key + '=' + value).join('\n') + '\n');
+}
+
+test('reconciles capture and application evidence, including reset qualification', () => {
+  const root = mkdtempSync(join(tmpdir(), 'zutcp-analysis-'));
+  try {
+    const configured = { ...configuration, capture: '1', capture_endpoint: 'server', family: '4', pipeline: '1',
+      client_backend: 'native', server_backend: 'kernel', burst_interval_us: '1000' };
+    writeSettings(root, configured);
+    writeFileSync(join(root, 'complete'), '');
+    const log = join(root, 'capture.log');
+    writeFileSync(log, '12 packets captured\n0 packets dropped by kernel\n');
+    const req = message('order', false, 1).length;
+    const resp = message('order', true, 1).length;
+    for (const [role, native, size] of [['client', true, resp], ['server', false, req]]) {
+      mkdirSync(join(root, role));
+      writeFileSync(join(root, role, 'output'),
+        `connection id=0 plugin_actual=${Number(native)} kernel_rcvbuf_actual=4096 kernel_sndbuf_actual=4096 pipeline_peak=1 ` +
+        'application_bursts=3 late_bursts=0 received=3 accepted=3\n' +
+        `result role=${role} backend=${native ? 'native' : 'kernel'} exact=1 connections=1 pipeline=1 warmup=1 ` +
+        `measured_per_connection=2 workload=order burst_size=1 burst_us=1000 received_fix_bytes=${size * 3}\n` +
+        (native ? 'native_stopped running=0 cxns=0 tx_outstanding=0\n' +
+          `application_bytes request_frame=${req} response_frame=${resp} measured_request=${req * 2} measured_response=${resp * 2}\n` : ''));
+    }
+    const original = packets('order');
+    const fake = list => list.map(packet => [packet.time, packet]);
+    const decode = (packet, { allowReset } = {}) => {
+      assert.ok(allowReset || !(packet.flags & 4), 'strict default reset rejection');
+      return { ...packet };
+    };
+    const helper = { capture: () => fake(original), tcp: decode };
+    assert.equal(analyze(root, helper).status, 'pass');
+    for (const text of ['listening on zbenchs\n', '1 packets dropped by kernel\n']) {
+      writeFileSync(log, text);
+      assert.throws(() => analyze(root, helper), assert.AssertionError);
+    }
+    writeFileSync(log, '0 packets dropped by kernel\n');
+    const clientPath = join(root, 'client', 'output');
+    const valid = readFileSync(clientPath, 'utf8');
+    for (const [search, replacement] of [['tx_outstanding=0', 'tx_outstanding=1'], ['plugin_actual=1', 'plugin_actual=0'],
+      ['received_fix_bytes=', 'received_fix_bytes=1'], ['application_bursts=3', 'application_bursts=2']]) {
+      writeFileSync(clientPath, valid.replace(search, replacement));
+      assert.throws(() => analyze(root, helper), assert.AssertionError);
+    }
+    writeFileSync(clientPath, valid);
+    configured.capture_topology = 'bridge';
+    writeSettings(root, configured);
+    for (const side of ['client', 'server']) writeFileSync(join(root, 'capture-' + side + '.log'), '0 packets dropped by kernel\n');
+    const bridge = (path, list = original) => fake(list.filter(packet => (packet.sport === PORT) === (basename(path) === 'to-client.pcap')));
+    helper.capture = bridge;
+    assert.equal(analyze(root, helper).capture_topology, 'bridge');
+    helper.capture = () => fake(original);
+    assert.throws(() => analyze(root, helper), assert.AssertionError);
+    const reset = { ...original.at(-1), flags: 4, time: 10 };
+    helper.capture = path => bridge(path, [...original, reset]).map(([time, packet]) =>
+      [time, { ...packet, toString: () => 'selftest' }]);
+    assert.throws(() => analyze(root, helper), assert.AssertionError);
+    assert.throws(() => analyze(root, helper, () => []), assert.AssertionError);
+    const accepted = analyze(root, helper, (directory, all, settings, wire) => {
+      assert.equal(directory, root);
+      assert.deepEqual(settings, configured);
+      assert.equal(wire.flows.length, 1);
+      assert.equal(all.filter(packet => packet.flags & 4).length, 1);
+      return [{ selftest_only: true }];
+    });
+    assert.deepEqual(accepted.wire.qualified_resets, [{ selftest_only: true }]);
+    assert.throws(() => analyze(root, helper, () => assert.fail('unqualified reset')), assert.AssertionError);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+function ethernet(family) {
+  const eth = Buffer.alloc(14);
+  eth.writeUInt16BE(family === 4 ? 0x0800 : 0x86dd, 12);
+  const ip = Buffer.alloc(family === 4 ? 20 : 40);
+  const segment = Buffer.alloc(25);
+  segment.writeUInt16BE(PORT);
+  segment.writeUInt16BE(4321, 2);
+  segment.writeUInt32BE(0xffffffee, 4);
+  segment.writeUInt32BE(6, 8);
+  segment[12] = 5 << 4;
+  segment[13] = 0x10;
+  segment.writeUInt16BE(4096, 14);
+  segment.set(Buffer.from('hello'), 20);
+  let pseudo;
+  if (family === 4) {
+    ip[0] = 0x45;
+    ip[1] = 2;
+    ip.writeUInt16BE(20 + segment.length, 2);
+    ip[8] = 64;
+    ip[9] = 6;
+    ip.set([198, 18, 87, 2, 198, 18, 87, 1], 12);
+    ip.writeUInt16BE(checksum(ip), 10);
+    pseudo = Buffer.concat([ip.subarray(12, 20), Buffer.from([0, 6, 0, 25])]);
+  } else {
+    ip[0] = 0x60;
+    ip[1] = 0x20;
+    ip.writeUInt16BE(segment.length, 4);
+    ip[6] = 6;
+    ip[7] = 64;
+    Buffer.from('20010db800000000000000000000000220010db8000000000000000000000001', 'hex').copy(ip, 8);
+    pseudo = Buffer.concat([ip.subarray(8), Buffer.from([0, 0, 0, 25, 0, 0, 0, 6])]);
+  }
+  segment.writeUInt16BE(checksum(Buffer.concat([pseudo, segment])), 16);
+  return Buffer.concat([eth, ip, segment]);
+}
+
+test.each([4, 6])('decodes checksummed IPv%d captures in every pcap format', family => {
+  const root = mkdtempSync(join(tmpdir(), 'zutcp-pcap-'));
+  try {
+    const path = join(root, 'trace.pcap');
+    const frame = ethernet(family);
+    for (const [magic, little, scale] of [
+      [0xd4c3b2a1, true, 1_000_000], [0x4d3cb2a1, true, 1_000_000_000],
+      [0xa1b2c3d4, false, 1_000_000], [0xa1b23c4d, false, 1_000_000_000]
+    ]) {
+      const header = Buffer.alloc(40);
+      header.writeUInt32BE(magic);
+      const put = (value, offset) => little ? header.writeUInt32LE(value, offset) : header.writeUInt32BE(value, offset);
+      put(1, 20);
+      put(17, 24);
+      put(scale / 4, 28);
+      put(frame.length, 32);
+      put(frame.length, 36);
+      writeFileSync(path, Buffer.concat([header, frame]));
+      const [[time, value]] = [...capture(path)];
+      const packet = tcp(value);
+      assert.equal(time, 17.25);
+      assert.equal(packet.family, family);
+      assert.equal(packet.source, family === 4 ? '198.18.87.2' : '2001:db8::2');
+      assert.equal(packet.target, family === 4 ? '198.18.87.1' : '2001:db8::1');
+      assert.equal(packet.ecn, 2);
+      assert.equal(packet.payload.toString(), 'hello');
+      value[value.length - 1] ^= 1;
+      assert.throws(() => tcp(value), /checksum/);
+      writeFileSync(path, Buffer.concat([header, frame.subarray(0, -1)]));
+      assert.throws(() => [...capture(path)], /incomplete pcap frame/);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

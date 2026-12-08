@@ -1,0 +1,13 @@
+{
+  "name": "zof-test-residue",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "optionalDependencies": {
+    "@koromix/koffi-win32-arm64": "3.3.8",
+    "@koromix/koffi-win32-ia32": "3.3.8",
+    "@koromix/koffi-win32-x64": "3.3.8"
+  }
+}

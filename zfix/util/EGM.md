@@ -9,7 +9,7 @@ Installed FIX initiator/acceptor load programs and shared deterministic workload
 - [zfix.cc](./zfix.cc), [zfixd.cc](./zfixd.cc), and [load_main.hh](./load_main.hh): initiator/acceptor entry points through ZfixLoad::native.
 - [load_run.hh](./load_run.hh), [load_run.cc](./load_run.cc): workload options, Run/Broker state, and JSON readiness/result reporting.
 - [load.hh](./load.hh), [load.cc](./load.cc), [load_fix.hh](./load_fix.hh): deterministic order/cancel/replace/report models, validation, exact bounded latency samples, and FIX dictionary/rendering.
-- [load_native.hh](./load_native.hh), [load_native.cc](./load_native.cc): native adapters, history association, reconnect/recovery/reset profiles, and checkpoints. [pair-test.py](./pair-test.py) exposes imported harness functions.
+- [load_native.hh](./load_native.hh), [load_native.cc](./load_native.cc): native adapters, history association, reconnect/recovery/reset profiles, and checkpoints. [pair-test](./pair-test) exposes imported harness functions.
 - [CMakeLists.txt](CMakeLists.txt) builds convenience libraries and installed zfix/zfixd.
 
 ## Invariants
@@ -24,7 +24,7 @@ Installed FIX initiator/acceptor load programs and shared deterministic workload
 
 - Programs open TCP or TLS sockets, start threads, log to stderr, and flush JSON readiness/results to stdout. ZFIX_HEAPSTATS enables framework allocator observations. [load_native.cc](./load_native.cc), [load_run.cc](./load_run.cc)
 - Checkpoints use NoFollow file access; output uses mode 0600 and sync. [load_native.cc](./load_native.cc)
-- The imported pair harness requires an empty artifact directory, records logs/commands/hashes/case results, can invoke openssl for a temporary certificate, and launches peers and optional fault proxy in separate process sessions. Cleanup sends TERM then KILL after a grace period. [pair-test.py](./pair-test.py)
+- The imported pair harness requires an empty artifact directory, records logs/commands/hashes/case results, can invoke openssl for a temporary certificate, and launches peers and optional fault proxy in separate process sessions. Cleanup sends TERM then KILL after a grace period. [pair-test](./pair-test)
 
 ## Verification
 

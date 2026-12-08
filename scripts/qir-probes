@@ -1,0 +1,154 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { constants, copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync,
+  statSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HOSTS = {
+  server: ['193.167.100.100', 'fd00:cafe:cafe:100::100'],
+  client: ['193.167.0.100', 'fd00:cafe:cafe:0::100']
+};
+const PROBING_TYPES = new Set([0, 0x18, 0x1a, 0x1b]);
+const USAGE = 'Usage: qir-probes RESULTS_JSON MIGRATION_LOG_DIRECTORY';
+
+export function checkPaths(server, client) {
+  assert.ok(server.length && client.length, 'missing directional QUIC packets');
+  const original = server[0].path;
+  const paths = new Set();
+  const challenged = new Set();
+  const challenges = new Set();
+  for (const packet of server) {
+    if (packet.path === original) continue;
+    paths.add(packet.path);
+    if (packet.challenges.length) {
+      challenged.add(packet.path);
+      for (const challenge of packet.challenges) challenges.add(challenge);
+    }
+    assert.ok(challenged.has(packet.path) ||
+      (packet.types.length && packet.types.every(value => PROBING_TYPES.has(value))),
+    'server sent non-probing frames before PATH_CHALLENGE on ' + packet.path);
+  }
+  assert.ok(paths.size && challenged.size === paths.size, 'missing server PATH_CHALLENGE on an observed new path');
+  const responses = new Set(client.flatMap(packet => packet.responses));
+  assert.ok([...challenges].every(challenge => responses.has(challenge)), 'missing client PATH_RESPONSE');
+
+  const withDcid = client.filter(packet => packet.dcid !== undefined);
+  assert.ok(withDcid.length, 'missing client connection IDs');
+  const visited = new Set([withDcid[0].path]);
+  let previous = withDcid[0].dcid;
+  for (const packet of withDcid) {
+    if (visited.has(packet.path)) continue;
+    assert.notEqual(packet.dcid, previous, 'first client packet on a new path reused the previous DCID');
+    visited.add(packet.path);
+    previous = packet.dcid;
+  }
+  return { serverPaths: paths.size, challenges: challenges.size, clientPaths: visited.size };
+}
+
+function fields(tree, name) {
+  if (!tree || typeof tree !== 'object') return [];
+  return Object.entries(tree).flatMap(([key, value]) => key === name ? [value].flat().filter(
+    item => ['number', 'string'].includes(typeof item)) : fields(value, name));
+}
+
+function tokens(node, name) {
+  const values = fields(node, name).map(value => value.toString().replaceAll(':', '').toLowerCase());
+  assert.ok(values.every(value => /^[0-9a-f]{16}$/.test(value)), 'invalid ' + name);
+  return values;
+}
+
+function readPackets(path, keylog, role) {
+  const [ipv4, ipv6] = HOSTS[role];
+  const result = spawnSync('tshark', ['-n', '-r', path, '-o', 'tls.keylog_file:' + keylog,
+    '--disable-protocol', 'http3', '-d', 'udp.port==443,quic', '-Y',
+    `quic && !icmp && !icmpv6 && (ip.src==${ipv4} || ipv6.src==${ipv6})`,
+    '-T', 'json', '--no-duplicate-keys', '-J', 'ip ipv6 udp quic'],
+  { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, timeout: 60_000 });
+  if (result.error || result.status !== 0) throw new Error(result.error?.message ?? result.stderr.trim());
+  const frames = JSON.parse(result.stdout);
+  return frames.flatMap(({ _source: { layers } }) => {
+    const source = fields(layers, 'ip.src')[0] ?? fields(layers, 'ipv6.src')[0];
+    const target = fields(layers, 'ip.dst')[0] ?? fields(layers, 'ipv6.dst')[0];
+    const sport = fields(layers, 'udp.srcport')[0], dport = fields(layers, 'udp.dstport')[0];
+    assert.ok(source && target && sport && dport, 'missing UDP path in capture frame');
+    const flow = JSON.stringify([source, sport, target, dport]);
+    return [layers.quic].flat().filter(packet => packet && typeof packet === 'object').map(packet => ({
+      path: flow, types: fields(packet, 'quic.frame_type').map(Number),
+      challenges: tokens(packet, 'quic.path_challenge.data'), responses: tokens(packet, 'quic.path_response.data'),
+      dcid: fields(packet, 'quic.dcid')[0]?.replaceAll(':', '').toLowerCase()
+    }));
+  });
+}
+
+function replaceResult(path, report, test, result) {
+  const directory = dirname(path);
+  const original = join(directory, 'results.upstream.json');
+  try {
+    copyFileSync(path, original, constants.COPYFILE_EXCL);
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+  }
+  const staged = mkdtempSync(join(directory, '.qir-probes-'));
+  try {
+    test.result = result;
+    const updated = join(staged, 'results.json');
+    writeFileSync(updated, JSON.stringify(report, null, 2) + '\n');
+    renameSync(updated, path);
+  } finally {
+    rmSync(staged, { recursive: true, force: true });
+  }
+}
+
+export function updateResult(path, directory, read = readPackets) {
+  const report = JSON.parse(readFileSync(path, 'utf8'));
+  const selected = report.results.flat().filter(test => test.name === 'connectionmigration');
+  assert.equal(selected.length, 1, 'expected exactly one connectionmigration result');
+  const [test] = selected;
+  if (test.result === 'unsupported') return;
+  if (test.result === 'failed') {
+    // At the pinned revision this diagnostic follows the upstream transfer,
+    // version and handshake checks and precedes its client DCID check.
+    const log = readFileSync(join(directory, 'output.txt'), 'utf8');
+    if (!/First server packet on new path .* did not contain a PATH_CHALLENGE frame/.test(log)) return;
+  } else {
+    assert.equal(test.result, 'succeeded', 'unexpected upstream migration result');
+  }
+  let evidence;
+  try {
+    const keylog = ['client', 'server'].map(role => join(directory, role, 'keys.log')).find(file =>
+      existsSync(file) && /^SERVER_HANDSHAKE_TRAFFIC_SECRET /m.test(readFileSync(file, 'utf8')));
+    assert.ok(keylog, 'missing valid TLS key log for preferred-address recheck');
+    const server = read(join(directory, 'sim', 'trace_node_right.pcap'), keylog, 'server');
+    const client = read(join(directory, 'sim', 'trace_node_left.pcap'), keylog, 'client');
+    evidence = checkPaths(server, client);
+  } catch (error) {
+    if (test.result === 'succeeded') replaceResult(path, report, test, 'failed');
+    throw error;
+  }
+  writeFileSync(join(dirname(path), 'migration-evidence.json'), JSON.stringify(evidence, null, 2) + '\n');
+  if (test.result === 'failed') {
+    replaceResult(path, report, test, 'succeeded');
+    return true;
+  }
+  return false;
+}
+
+const entry = process.argv[1];
+if (entry && statSync(entry, { throwIfNoEntry: false })?.isFile() &&
+    realpathSync(entry) === fileURLToPath(import.meta.url)) {
+  try {
+    if (process.argv.length === 3 && ['--help', '-h'].includes(process.argv[2])) console.log(USAGE);
+    else {
+      assert.equal(process.argv.length, 4, USAGE);
+      if (updateResult(process.argv[2], process.argv[3])) console.log('corrected');
+    }
+  } catch (error) {
+    console.error('qir-probes: ' + error.message);
+    process.exitCode = 1;
+  }
+}

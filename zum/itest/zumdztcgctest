@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { LineProcess, Residue, tapDiagnostic } from './fixture-io';
+
+const name = 'zumd-gc-' + randomUUID().replaceAll('-', '');
+const probe = fileURLToPath(new URL(process.platform === 'win32' ? './zumdztcprobe.exe' : './zumdztcprobe', import.meta.url));
+const env = { ...process.env, ZTC_RING: name };
+const residue = new Residue('zumd-ztc-gc');
+residue.shm(name);
+const description = 'dead reader PID is reclaimed on writer reopen';
+let writer;
+let reader;
+let passed = false;
+
+console.log('1..1');
+try {
+  writer = new LineProcess(probe, [name], { env });
+  assert.equal(await writer.line(), 'ready');
+  reader = new LineProcess(probe, [name, 'stale-read'], { env });
+  assert.equal(await reader.line(), 'ready');
+  await writer.send('p');
+  assert.equal(await writer.line(), 'pushed');
+  assert.deepEqual(await reader.stop(), [null, 'SIGKILL']);
+  await writer.send('g');
+  assert.equal(await writer.line(), 'reclaimed');
+  await writer.send('q');
+  assert.deepEqual(await writer.wait(), [0, null], writer.stderr);
+  passed = true;
+} catch (error) {
+  tapDiagnostic(error);
+} finally {
+  for (const child of [reader, writer]) {
+    try {
+      await child?.stop();
+    } catch (error) {
+      tapDiagnostic(error);
+      passed = false;
+    }
+  }
+  residue.finish(passed);
+}
+console.log(`${passed ? 'ok' : 'not ok'} 1 - ${description}`);
+process.exitCode = passed ? 0 : 1;

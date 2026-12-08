@@ -21,3 +21,12 @@ installation host at compatible versions. PostgreSQL server extensions use their
 
 The [Windows SDK ZIP](windows/), [Conan recipe](conan/), and
 [contributor images](images/) have separate local build instructions.
+
+## Release utilities
+
+Install the Node.js packaging dependencies with
+`pnpm --dir packaging install --frozen-lockfile --ignore-scripts` from the
+checkout root. Use `npm --prefix packaging ci --ignore-scripts` when pnpm
+is unavailable. [Source archive verification](../docs/build.md#source-archive-verification)
+describes the archive commands and their host prerequisites. The PostgreSQL
+verification command also uses Node.js and `xmllint` to check its CTest report.

@@ -1,0 +1,78 @@
+#!/usr/bin/env node
+import { existsSync, readFileSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { basename, join, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const source = realpathSync(fileURLToPath(new URL('..', import.meta.url)));
+const intermediate = /\.(?:o|obj|d|rsp|gcno|gcda|dwo|pch|gch|pcm|ddi|modmap|i|ii|s)$/;
+
+function isFile(path) {
+  return statSync(path, { throwIfNoEntry: false })?.isFile();
+}
+
+function cleanIntermediates(build, directory = build, inCMakeFiles = false) {
+  const entries = readdirSync(directory, { withFileTypes: true });
+  const cmakeDirectory = basename(directory) === 'CMakeFiles';
+  if (directory !== build && entries.some(entry => entry.name === 'CMakeCache.txt')) return;
+
+  for (const entry of entries) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) {
+      if (directory === build && entry.name !== 'CMakeFiles' &&
+          !isFile(join(source, entry.name, 'src', 'CMakeLists.txt'))) continue;
+      if (cmakeDirectory && !entry.name.endsWith('.dir')) continue;
+      cleanIntermediates(build, path, inCMakeFiles || entry.name === 'CMakeFiles');
+    } else if (inCMakeFiles && intermediate.test(entry.name)) {
+      rmSync(path, { force: true });
+    }
+  }
+}
+
+function clean(build) {
+  const prefix = build.endsWith(sep) ? build : build + sep;
+  if (build === source || source.startsWith(prefix)) {
+    throw new Error(`refusing to clean a source directory or its ancestor: ${build}`);
+  }
+  // The cache must describe this build before any output can be removed.
+  const recorded = readFileSync(join(build, 'CMakeCache.txt'), 'utf8')
+    .match(/^CMAKE_CACHEFILE_DIR:INTERNAL=(.*)$/m)?.[1];
+  if (!recorded || !existsSync(recorded) || realpathSync(recorded) !== build) {
+    throw new Error(`CMake cache does not belong to ${build}`);
+  }
+
+  cleanIntermediates(build);
+
+  // PGXS compiles and runs regression tests in its staged extension sources.
+  for (const extension of ['zof', 'pguint128']) {
+    const stage = join(build, 'zdb_pq', 'ext', extension);
+    if (!isFile(join(stage, 'Makefile')) || realpathSync(stage) !== stage) continue;
+    for (const name of readdirSync(stage)) {
+      const path = join(stage, name);
+      if (/(?:\.o|\.d|^regression\.(?:diffs|out))$/.test(name) && isFile(path)) rmSync(path);
+    }
+    for (const name of ['results', 'tmp_check', 'log']) {
+      rmSync(join(stage, name), { recursive: true, force: true });
+    }
+  }
+
+  // CMake writes the NuGet lock file at configure time.
+  const dotnetObj = join(build, 'zgrpc', 'interop', 'dotnet-peer', 'dotnet', 'obj');
+  if (statSync(dotnetObj, { throwIfNoEntry: false })?.isDirectory() &&
+      realpathSync(dotnetObj) === dotnetObj) {
+    for (const name of readdirSync(dotnetObj)) {
+      if (name !== 'packages.lock.json') {
+        rmSync(join(dotnetObj, name), { recursive: true, force: true });
+      }
+    }
+  }
+
+  for (const name of ['logs', 'Testing']) rmSync(join(build, name), { recursive: true, force: true });
+  for (const name of ['.ninja_log', '.ninja_deps']) rmSync(join(build, name), { force: true });
+}
+
+try {
+  clean(realpathSync(process.argv[2]));
+} catch (error) {
+  console.error(`make clean: ${error.message}`);
+  process.exitCode = 1;
+}

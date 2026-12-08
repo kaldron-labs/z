@@ -1,0 +1,208 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
+import { freePort, httpRequest, LineProcess, Residue, tapDiagnostic } from './fixture-io';
+import { registerUser } from './fixture-ping';
+import { awaitLine, executable, Fixture } from './zum-fixture';
+import { Provider, TLSProxy } from './zumidp';
+
+const DESCRIPTION = 'SSF refresh-family delivery and restart';
+const AUDIENCE = 'https://ssf.example/api';
+const execute = promisify(execFile);
+
+async function waitFor(check) {
+  const deadline = performance.now() + 15000;
+  while (performance.now() < deadline) {
+    const value = await check();
+    if (value) return value;
+    await delay(20);
+  }
+  throw new Error('SSF lifecycle deadline exceeded');
+}
+
+async function sqliteRows(database, query) {
+  const { stdout } = await execute('sqlite3', ['-readonly', '-json', '-cmd', '.timeout 1500', database, query],
+    { timeout: 5000, windowsHide: true });
+  return stdout ? JSON.parse(stdout) : [];
+}
+
+function receiverStore(database) {
+  const receivers = () => sqliteRows(database, `SELECT receiver_i_d AS id,
+    hex(callback_auth) AS auth,
+    CASE WHEN typeof(expires) = 'blob' THEN '0x' || hex(expires) ELSE CAST(expires AS TEXT) END AS expiry
+    FROM "a_zum.ssf_rx"`);
+  const receiver = async suffix => (await receivers()).find(row => row.id.endsWith(suffix));
+  const deliveries = () => sqliteRows(database, `SELECT hex(event_i_d) AS event,
+    receiver_i_d AS receiver FROM "a_zum.ssf_delivery"`);
+  return { receivers, receiver, deliveries };
+}
+
+async function exercise(fixture, provider, proxy, servicePort) {
+  const directory = fixture.directory;
+  await fixture.start();
+  await fixture.enroll();
+  const admin = await fixture.login();
+  await fixture.adminCli();
+  const app = (await fixture.adminSecret('appEnroll', { name: 'ssf-service', audience: AUDIENCE },
+    { idempotence: randomBytes(16).toString('hex') })).item;
+  const appId = app.app_id;
+  const nodeConfig = readFileSync(executable('./zumd.cf'), 'utf8').trimEnd();
+  fixture.nodeConfig = join(directory, 'zumd-ssf.cf');
+  writeFileSync(fixture.nodeConfig, `${nodeConfig},\noidc: {caPath: ${JSON.stringify(provider.caPath)}},\n` +
+    'ssf: {leaseMax: 30, receiverMax: 3, errorMax: 3}\n');
+  await fixture.stop();
+  await fixture.start();
+  await fixture.request('GET', '/health/ready');
+
+  const deliveryUrl = `${proxy.origin}/ssf`;
+  const serviceConfig = join(directory, 'zumpingd-ssf.cf');
+  writeFileSync(serviceConfig, `zum: {issuerURL: ${JSON.stringify(fixture.issuer(appId))}, ` +
+    `managementIssuerURL: ${JSON.stringify(fixture.issuer(fixture.coreAppId))}, ` +
+    `managementURL: ${JSON.stringify(fixture.origin)}, clientID: ${JSON.stringify(app.client_id)} }, ` +
+    `caPath: "", audience: ${JSON.stringify(AUDIENCE)}, ssfDeliveryURL: ${JSON.stringify(deliveryUrl)}, ` +
+    `ssfLease: 8, port: ${servicePort}\n`);
+  const callbackAuth = `Bearer ${randomBytes(24).toString('base64url')}`;
+  const env = { ...process.env, ZUM_CLIENT_SECRET: app.client_secret, ZUM_SSF_AUTH: callbackAuth,
+    ZUMPINGD_HOME: join(directory, 'zumpingd-vault'), DBUS_SESSION_BUS_ADDRESS: 'unsupported:address' };
+  for (const key of ['ZUM_DB_KEY', 'ZDB_MODULE', 'ZDB_CONNECT']) delete env[key];
+  const log = openSync(join(directory, 'zumpingd-ssf.log'), 'a', 0o600);
+  let service;
+  async function launchService() {
+    service = new LineProcess(executable('../example/zumpingd'), ['--config', serviceConfig],
+      { env, stderr: log, windowsHide: true });
+    await awaitLine(service, line => line.startsWith('zumpingd listening on port '));
+  }
+  async function stopService() {
+    if (!service) return;
+    try {
+      assert.deepEqual(await service.stop('SIGTERM', 30000), [0, null], 'zumpingd shutdown failed');
+    } catch (error) {
+      await service.stop();
+      throw error;
+    } finally {
+      service = undefined;
+    }
+  }
+
+  try {
+    await launchService();
+    // The catalog comes from the resource server that owns it.
+    const catalog = {};
+    for (const operation of ['actionQuery', 'roleQuery']) {
+      catalog[operation] = (await fixture.adminCommand(operation, { app_id: appId })).items;
+      assert.equal(catalog[operation].length, 1);
+    }
+    const registration = await registerUser(fixture, app, catalog, servicePort);
+    const { clientId } = registration;
+
+    const { receivers, receiver, deliveries } = receiverStore(fixture.env.ZDB_CONNECT);
+    const first = await waitFor(() => receiver(deliveryUrl));
+    assert.ok(!Buffer.from(first.auth, 'hex').includes(callbackAuth), 'callback stored in plaintext');
+    const initialExpiry = BigInt(first.expiry);
+    await waitFor(async () => {
+      const row = await receiver(deliveryUrl);
+      return row && BigInt(row.expiry) > initialExpiry;
+    });
+
+    const basic = Buffer.from(`${app.client_id}:${app.client_secret}`).toString('base64');
+    const endpoint = fixture.oauth(appId, 'token');
+    const [credentials] = await fixture.request('POST', endpoint, { grant_type: 'client_credentials', scope: 'zum.catalog' },
+      { form: true, headers: { Authorization: `Basic ${basic}` } });
+    const path = `/admin/apps/${appId}/ssf`;
+    const register = async (name, { ttl = 300, url = deliveryUrl, status = 200, token = credentials.access_token } = {}) =>
+      (await fixture.request('POST', path, { receiver_id: name, delivery_url: url, callback_auth: callbackAuth,
+        expires_in: ttl }, { token, status }))[0];
+
+    await register('expired', { ttl: 2, token: null, status: 401 });
+    await register('expired', { ttl: 2, token: admin, status: 403 });
+    await register('bad-url', { url: 'http://example.test/ssf', status: 400 });
+    const expiring = await register('expired', { ttl: 2 });
+    assert.equal(expiring.expires_in, 2);
+    await waitFor(() => receiver('expired'));
+    await waitFor(async () => !await receiver('expired'));
+
+    // Capacity spans applications. Receiver identity remains scoped to its client and application.
+    const deadPort = await freePort();
+    const dead = await register('dead', { url: `http://127.0.0.1:${deadPort}/ssf` });
+    assert.equal(dead.expires_in, 30);
+    await register('capacity', { ttl: 2 });
+    await register('overflow', { status: 429 });
+    await waitFor(async () => !await receiver('capacity'));
+
+    fixture.authenticator = registration.authenticator;
+    const user = { clientId, appId, scope: 'ping', returnTokens: true, login: 'user',
+      redirect: `http://127.0.0.1:${registration.port}/callback` };
+    const tokens = await fixture.login({ ...user, replayRefresh: true });
+    await awaitLine(service, line => line.startsWith('zumpingd refresh family revoked'));
+    await waitFor(async () => !await receiver('dead'));
+    await waitFor(async () => !(await deliveries()).some(row => row.receiver === first.id));
+
+    const ping = await httpRequest(`http://127.0.0.1:${servicePort}/ping`,
+      { headers: { Authorization: `Bearer ${tokens.access_token}` }, timeout: 15000 });
+    assert.equal(ping.status, 200, 'refresh revocation rejected access token');
+
+    // Keep a second delivery pending through restart to exercise the durable outbox.
+    fixture.cookies.clear();
+    const pending = await fixture.login(user);
+    await stopService();
+    proxy.backendPort = await freePort();
+    const previous = new Set((await deliveries()).map(row => row.event));
+    const refresh = { grant_type: 'refresh_token', client_id: clientId, refresh_token: pending.refresh_token };
+    await fixture.request('POST', endpoint, refresh, { form: true });
+    await fixture.request('POST', endpoint, refresh, { form: true, status: 400 });
+    await waitFor(async () => (await deliveries()).some(row => !previous.has(row.event)));
+
+    await launchService();
+    await fixture.stop();
+    await fixture.start();
+    await fixture.request('GET', '/health/ready');
+    proxy.backendPort = servicePort;
+    await awaitLine(service, line => line.startsWith('zumpingd refresh family revoked'));
+    await stopService();
+    await waitFor(async () => (await receivers()).length === 0);
+  } finally {
+    try {
+      await stopService();
+    } finally {
+      closeSync(log);
+    }
+  }
+}
+
+console.log('1..1');
+let residue, fixture, provider, proxy;
+let passed = false;
+try {
+  assert.ok(process.env.ZDB_MODULE && process.env.ZDB_CONNECT, 'set ZDB_MODULE and ZDB_CONNECT for a fresh SSF fixture');
+  residue = new Residue('zum-ssf');
+  fixture = await Fixture.create(residue.directory);
+  const tls = join(residue.directory, 'tls');
+  mkdirSync(tls);
+  provider = await Provider.start(tls);
+  const servicePort = await freePort();
+  proxy = await TLSProxy.start(servicePort, provider);
+  await exercise(fixture, provider, proxy, servicePort);
+  passed = true;
+} catch (error) {
+  tapDiagnostic(error);
+} finally {
+  for (const close of [() => fixture?.stop(), () => proxy?.close(), () => provider?.close()]) {
+    try {
+      await close();
+    } catch (error) {
+      tapDiagnostic(error);
+      passed = false;
+    }
+  }
+  residue?.finish(passed);
+}
+console.log(`${passed ? 'ok' : 'not ok'} 1 - ${DESCRIPTION}`);
+process.exitCode = passed ? 0 : 1;

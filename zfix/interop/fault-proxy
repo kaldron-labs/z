@@ -1,0 +1,391 @@
+#!/usr/bin/env node
+import { createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { closeSync, openSync, readFileSync, writeSync } from 'node:fs';
+import { connect as connectTcp, createServer as createTcpServer, isIP } from 'node:net';
+import { checkServerIdentity, connect as connectTls, createServer as createTlsServer } from 'node:tls';
+import { parseArgs } from 'node:util';
+
+const SOH = 1;
+const HEADER = new Set([35, 49, 56, 34, 50, 57, 142, 143, 43, 97, 52, 122, 347, 369, 1128]);
+const ADMIN = new Set(['7', '16', '36', '45', '371', '373', '112', '123', '141', '789']);
+const ACTIONS = ['pass', 'drop', 'duplicate', 'fragment', 'unknown', 'qty', 'checksum', 'length'];
+const CONNECTION_ERRORS = new Set(['ECONNRESET', 'ECONNREFUSED', 'EPIPE', 'ERR_STREAM_PREMATURE_CLOSE',
+  'ERR_STREAM_DESTROYED', 'ERR_SOCKET_CLOSED', 'FIX_INCOMPLETE']);
+
+function fields(frame) {
+  const first = frame.indexOf(SOH);
+  const second = frame.indexOf(SOH, first + 1);
+  const body = frame.subarray(second + 1, -7);
+  const header = [];
+  let offset = 0;
+  while (offset < body.length) {
+    const end = body.indexOf(SOH, offset);
+    const equals = body.indexOf(61, offset);
+    if (end < 0 || equals <= offset || equals > end) throw new Error('invalid FIX field');
+    const tag = Number(body.toString('ascii', offset, equals));
+    if (!HEADER.has(tag)) break;
+    header.push([tag, body.subarray(equals + 1, end)]);
+    offset = end + 1;
+  }
+  return [frame.subarray(0, first), header, body.subarray(offset)];
+}
+
+function checksum(bytes) {
+  let total = 0;
+  for (const byte of bytes) total = (total + byte) & 255;
+  return Buffer.from('10=' + String(total).padStart(3, '0') + '\x01');
+}
+
+function build(begin, header, body) {
+  const content = Buffer.concat([...header.flatMap(([tag, value]) => [Buffer.from(tag + '='), value, Buffer.of(SOH)]), body]);
+  const wire = Buffer.concat([begin, Buffer.from('\x019=' + content.length + '\x01'), content]);
+  return Buffer.concat([wire, checksum(wire)]);
+}
+
+function duplicate(wire) {
+  const [begin, header, body] = fields(wire);
+  const saved = new Map(header);
+  if (!saved.has(52)) throw new Error('source frame lacks SendingTime');
+  const replacements = [];
+  for (const [tag, value] of header) {
+    if (tag === 43 || tag === 122) continue;
+    if (tag === 52) replacements.push([43, Buffer.from('Y')]);
+    replacements.push([tag, value]);
+    if (tag === 52) replacements.push([122, saved.get(122) ?? saved.get(52)]);
+  }
+  return build(begin, replacements, body);
+}
+
+function mutate(wire, action) {
+  if (action === 'checksum') {
+    const value = (Number(wire.toString('ascii', wire.length - 4, wire.length - 1)) + 1) & 255;
+    return Buffer.concat([wire.subarray(0, -4), Buffer.from(String(value).padStart(3, '0') + '\x01')]);
+  }
+  if (action === 'length') {
+    const first = wire.indexOf(SOH);
+    const second = wire.indexOf(SOH, first + 1);
+    const length = Number(wire.toString('ascii', first + 3, second)) + 1;
+    const before = Buffer.concat([wire.subarray(0, first + 1), Buffer.from('9=' + length), wire.subarray(second, -7)]);
+    return Buffer.concat([before, checksum(before)]);
+  }
+  const [begin, header, body] = fields(wire);
+  if (action === 'unknown') return build(begin, header, Buffer.concat([body, Buffer.from('9999=fixture\x01')]));
+  if (action === 'qty') {
+    const changed = body.toString('latin1').split('\x01')
+      .map(field => field.startsWith('38=') ? '38=invalid' : field).join('\x01');
+    return build(begin, header, Buffer.from(changed, 'latin1'));
+  }
+  throw new Error('unknown mutation ' + action);
+}
+
+async function* frames(socket, limit) {
+  const maximum = 3 * limit + 9;
+  let buffer = Buffer.allocUnsafe(Math.min(4096, maximum));
+  let length = 0;
+  let frameBytes = 0;
+  for await (const chunk of socket.iterator({ destroyOnReturn: false })) {
+    let offset = 0;
+    while (offset < chunk.length) {
+      if (length === buffer.length && buffer.length < maximum) {
+        const larger = Buffer.allocUnsafe(Math.min(2 * buffer.length, maximum));
+        buffer.copy(larger, 0, 0, length);
+        buffer = larger;
+      }
+      const count = Math.min(buffer.length - length, chunk.length - offset);
+      if (!count) throw new Error('source frame exceeds fixture working-storage bound');
+      chunk.copy(buffer, length, offset, offset + count);
+      length += count;
+      offset += count;
+      while (length) {
+        const view = buffer.subarray(0, length);
+        if (!frameBytes) {
+          const first = view.indexOf(SOH);
+          const second = first < 0 ? -1 : view.indexOf(SOH, first + 1);
+          const fieldEnd = second < 0 ? length : second;
+          if (first < 0 ? length > limit : first > limit || fieldEnd - first > limit + 1) {
+            throw new Error('source frame exceeds fixture working-storage bound');
+          }
+          if (second < 0) {
+            break;
+          }
+          if (!view.subarray(0, first).toString('ascii').startsWith('8=FIX') ||
+              view.toString('ascii', first + 1, first + 3) !== '9=') {
+            throw new Error('source is not a FIX frame');
+          }
+          const size = view.toString('ascii', first + 3, second);
+          const bodyBytes = Number(size);
+          if (!/^\d+$/.test(size) || bodyBytes <= 0 || bodyBytes > limit) {
+            throw new Error('source frame exceeds fixture working-storage bound');
+          }
+          frameBytes = second + 1 + bodyBytes + 7;
+        }
+        if (length < frameBytes) break;
+        const wire = view.subarray(0, frameBytes);
+        if (wire.at(-1) !== SOH || wire.toString('ascii', frameBytes - 7, frameBytes - 4) !== '10=') {
+          throw new Error('invalid source checksum field boundary');
+        }
+        yield wire;
+        view.copyWithin(0, frameBytes, length);
+        length -= frameBytes;
+        frameBytes = 0;
+      }
+    }
+  }
+  if (length) throw Object.assign(new Error('source closed with an incomplete FIX frame'), { code: 'FIX_INCOMPLETE' });
+}
+
+function describe(wire, summary) {
+  const [, header, body] = fields(wire);
+  const byTag = new Map(header.map(([tag, value]) => [tag, value.toString('utf8')]));
+  const kind = byTag.get(35);
+  const seq = Number(byTag.get(34));
+  if (!kind || !Number.isSafeInteger(seq)) throw new Error('invalid FIX message type or sequence');
+  const info = {
+    kind, seq, possDup: byTag.get(43) ?? 'N', time: byTag.get(52) ?? '', original: byTag.get(122) ?? ''
+  };
+  if (!summary) info.body_sha256 = createHash('sha256').update(body).digest('hex');
+  if (['0', '1', '2', '3', '4', 'A'].includes(kind)) {
+    info.admin = {};
+    for (const token of body.toString('utf8').split('\x01')) {
+      const equals = token.indexOf('=');
+      const tag = token.slice(0, equals);
+      if (equals > 0 && ADMIN.has(tag)) info.admin[tag] = token.slice(equals + 1);
+    }
+  }
+  return info;
+}
+
+function send(socket, value) {
+  return new Promise((resolve, reject) => {
+    socket.write(value, error => error ? reject(error) : resolve());
+  });
+}
+
+class Relay {
+  #options;
+  #tls;
+  #trace;
+  #started = process.hrtime.bigint();
+  #listeners = [];
+  #connections = new Set();
+  #tasks = new Set();
+  #done;
+  #stats = { errors: 0, opened: 0, closed: 0, frames: 0, chunks: 0, bytes: 0, faults: 0 };
+
+  constructor(options) {
+    this.#options = options;
+    if (!options.tcp) this.#tls = {
+      cert: readFileSync(options.cert), key: readFileSync(options.key), ca: readFileSync(options.ca)
+    };
+  }
+
+  #record(event, data) {
+    if (this.#options.summary && ['frame', 'fault'].includes(event)) return;
+    writeSync(this.#trace, JSON.stringify({ event, ns: Number(process.hrtime.bigint() - this.#started), ...data }) + '\n');
+  }
+
+  async #pump(source, sink, session, direction) {
+    const options = this.#options;
+    const stats = this.#stats;
+    let matched = 0;
+    for await (const wire of frames(source, options.frameBytes)) {
+      const info = describe(wire, options.summary);
+      ++stats.frames;
+      this.#record('frame', { session, direction, ...info });
+      const chosen = direction === options.direction &&
+        (info.kind === options.kind || (options.kind === '*' && info.kind !== 'A'));
+      if (chosen) ++matched;
+      const fault = chosen && options.action !== 'pass' &&
+        (options.action === 'fragment' || options.repeat || matched === options.at);
+      let output = [wire];
+      if (fault) {
+        ++stats.faults;
+        this.#record('fault', { session, direction, action: options.action, ...info });
+        switch (options.action) {
+          case 'drop': output = []; break;
+          case 'duplicate': output.push(duplicate(wire)); break;
+          case 'fragment': break;
+          default: output = [mutate(wire, options.action)]; break;
+        }
+      }
+      for (const value of output) {
+        const step = fault && options.action === 'fragment' ? options.fragment : value.length;
+        for (let offset = 0; offset < value.length; offset += step) {
+          const part = value.subarray(offset, offset + step);
+          await send(sink, part);
+          ++stats.chunks;
+          stats.bytes += part.length;
+        }
+      }
+    }
+  }
+
+  async #closeSocket(socket, session) {
+    if (!socket || socket.closed) return;
+    const closed = new Promise(resolve => socket.once('close', resolve));
+    const timer = setTimeout(() => {
+      this.#record('forced-close', { session });
+      socket.destroy();
+    }, this.#options.closeTimeout * 1000);
+    try {
+      socket.end();
+      await closed;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  #watch(socket) {
+    this.#connections.add(socket);
+    socket.once('close', () => this.#connections.delete(socket));
+    socket.on('error', () => {}); // The connect wait and frame readers observe operational errors.
+    return socket;
+  }
+
+  async #accept(downstream, session, port) {
+    const options = this.#options;
+    const stats = this.#stats;
+    ++stats.opened;
+    const base = { host: options.host, port, allowHalfOpen: true };
+    const upstream = this.#watch(this.#tls ? connectTls({
+      ...base, ca: this.#tls.ca, servername: isIP(options.peer) ? undefined : options.peer,
+      checkServerIdentity: (_, cert) => checkServerIdentity(options.peer, cert)
+    }) : connectTcp(base));
+    this.#watch(downstream);
+    let pumps = [];
+    let failed;
+    let connected = false;
+    try {
+      await Promise.race([
+        once(upstream, this.#tls ? 'secureConnect' : 'connect'),
+        once(upstream, 'close').then(() => { throw Object.assign(new Error('upstream closed before readiness'), { code: 'ECONNRESET' }); })
+      ]);
+      connected = true;
+      this.#record('connected', { session, tls: !options.tcp });
+      pumps = [this.#pump(downstream, upstream, session, 'up'), this.#pump(upstream, downstream, session, 'down')];
+      await Promise.race(pumps);
+    } catch (error) {
+      failed = error;
+    } finally {
+      const closing = [this.#closeSocket(downstream, session), this.#closeSocket(upstream, session)];
+      // Half-close wakes both readers. The close deadline bounds stalled peers.
+      await Promise.allSettled([...closing, ...pumps]);
+      if (failed) {
+        if (CONNECTION_ERRORS.has(failed.code)) {
+          this.#record('closed', { session, detail: failed.message, code: failed.code, connected });
+        }
+        else {
+          ++stats.errors;
+          this.#record('error', { session, detail: failed.message });
+          console.error('fault relay: ' + failed.message);
+        }
+      }
+      ++stats.closed;
+      if (stats.closed >= options.ports.length) this.#done();
+    }
+  }
+
+  async run(signal) {
+    const options = this.#options;
+    this.#trace = openSync(options.trace, 'w');
+    let timer;
+    let abort;
+    const done = new Promise(resolve => { this.#done = resolve; });
+    const deadline = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error('relay deadline expired')), options.deadline * 1000);
+      abort = () => reject(signal.reason);
+      signal.addEventListener('abort', abort, { once: true });
+    });
+    try {
+      const ports = [];
+      for (const [session, port] of options.ports.entries()) {
+        const accepted = socket => {
+          const task = this.#accept(socket, session, port);
+          this.#tasks.add(task);
+          task.then(() => this.#tasks.delete(task), () => this.#done());
+        };
+        const listener = this.#tls
+          ? createTlsServer({ ...this.#tls, allowHalfOpen: true, handshakeTimeout: options.deadline * 1000 }, accepted)
+          : createTcpServer({ allowHalfOpen: true }, accepted);
+        listener.on('connection', socket => this.#watch(socket));
+        this.#listeners.push(listener);
+        const listening = once(listener, 'listening');
+        listener.listen(0, '127.0.0.1');
+        await Promise.race([listening, deadline]);
+        ports.push(listener.address().port);
+      }
+      console.log(JSON.stringify({ event: 'ready', engine: 'fixture-relay', ports }));
+      await Promise.race([done, deadline]);
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', abort);
+      const listeners = this.#listeners.map(listener => new Promise(resolve => listener.close(resolve)));
+      for (const socket of this.#connections) socket.destroy();
+      try {
+        await Promise.all([...listeners, ...this.#tasks]);
+      } finally {
+        this.#record('result', this.#stats);
+        closeSync(this.#trace);
+      }
+    }
+    return this.#stats.errors ? 1 : 0;
+  }
+}
+
+function options() {
+  const string = value => ({ type: 'string', default: value });
+  const bool = { type: 'boolean' };
+  const { values } = parseArgs({ options: {
+    ports: string(), host: string('127.0.0.1'), peer: string('localhost'), tcp: bool,
+    cert: string(), key: string(), ca: string(), trace: string(), action: string('pass'), kind: string('D'),
+    direction: string('up'), at: string('1'), repeat: bool, fragment: string('1'), 'frame-bytes': string('1048576'),
+    deadline: string('30'), 'close-timeout': string('3'), summary: bool, help: { type: 'boolean', short: 'h' }
+  } });
+  if (values.help) return;
+  const ports = values.ports?.split(',').map(Number);
+  const at = Number(values.at), fragment = Number(values.fragment), frameBytes = Number(values['frame-bytes']);
+  const deadline = Number(values.deadline), closeTimeout = Number(values['close-timeout']);
+  if (!ports?.length || ports.some(port => !Number.isInteger(port) || port <= 0 || port >= 65536) ||
+      ![at, fragment, frameBytes].every(value => Number.isSafeInteger(value) && value > 0) ||
+      ![deadline, closeTimeout].every(value => Number.isFinite(value) && value > 0)) {
+    throw new Error('positive ports, ordinal, fragment, storage bound and deadlines required');
+  }
+  if (!values.trace) throw new Error('--trace is required');
+  if (!ACTIONS.includes(values.action) || !['up', 'down'].includes(values.direction)) {
+    throw new Error('unknown relay action or direction');
+  }
+  if (!values.tcp && !(values.cert && values.key && values.ca)) {
+    throw new Error('TLS requires fixture certificate, key and trusted upstream CA');
+  }
+  return { ...values, ports, at, fragment, frameBytes, deadline, closeTimeout };
+}
+
+let input;
+try {
+  input = options();
+  if (!input) {
+    console.log('Usage: fault-proxy --ports LIST --trace FILE [--tcp | --cert FILE --key FILE --ca FILE]\n' +
+      '  [--host HOST] [--peer NAME] [--action ACTION] [--kind MSGTYPE] [--direction up|down]\n' +
+      '  [--at N] [--repeat] [--fragment N] [--frame-bytes N] [--deadline SECONDS] [--close-timeout SECONDS] [--summary]');
+  }
+} catch (error) {
+  console.error('fault relay: ' + error.message);
+  process.exitCode = 2;
+}
+
+if (input) {
+  const controller = new AbortController();
+  const interrupted = signal => controller.abort(new Error(signal));
+  process.on('SIGINT', interrupted);
+  process.on('SIGTERM', interrupted);
+  try {
+    process.exitCode = await new Relay(input).run(controller.signal);
+  } catch (error) {
+    console.error('fault relay failed: ' + error.message);
+    process.exitCode = controller.signal.aborted ? (controller.signal.reason.message === 'SIGINT' ? 130 : 143) : 1;
+  } finally {
+    process.off('SIGINT', interrupted);
+    process.off('SIGTERM', interrupted);
+  }
+}

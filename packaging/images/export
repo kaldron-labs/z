@@ -40,34 +40,34 @@ for role in contributor fixtures; do
     printf '%s\t%s\t%s\t%s\n' "$tag" "$image_id" "$name.tar.gz" "$name.packages.tsv" >> "$stage/image-list"
 done
 
-python3 - "$stage" "$version" "$digest" <<'PY'
-import hashlib
-import json
-from pathlib import Path
-import sys
+node --input-type=module - "$stage" "$version" "$digest" <<'JS'
+import { createHash } from 'node:crypto';
+import { createReadStream, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
-stage = Path(sys.argv[1])
-index = stage / "image-list"
-images = []
-checksums = {}
+const [stage, version, sourceArchiveSha256] = process.argv.slice(2);
+const index = join(stage, 'image-list');
+const images = [];
+const checksums = new Map();
 
+async function checksum(name) {
+  const hash = createHash('sha256');
+  for await (const block of createReadStream(join(stage, name))) hash.update(block);
+  const digest = hash.digest('hex');
+  checksums.set(name, digest);
+  return digest;
+}
 
-def checksum(name):
-    with (stage / name).open("rb") as artifact:
-        checksums[name] = hashlib.file_digest(artifact, "sha256").hexdigest()
-    return checksums[name]
-
-
-for entry in index.read_text().splitlines():
-    tag, config_digest, archive, packages = entry.split("\t")
-    images.append({"tag": tag, "config_digest": config_digest,
-                   "archive": archive, "archive_sha256": checksum(archive),
-                   "packages": packages, "packages_sha256": checksum(packages)})
-manifest = {"version": sys.argv[2], "platform": "linux/amd64",
-            "source_archive_sha256": sys.argv[3], "images": images}
-(stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-checksum("manifest.json")
-(stage / "SHA256SUMS").write_text("".join(f"{checksums[name]}  {name}\n" for name in sorted(checksums)))
-index.unlink()
-PY
+for (const entry of readFileSync(index, 'utf8').trimEnd().split('\n')) {
+  const [tag, configDigest, archive, packages] = entry.split('\t');
+  images.push({ tag, config_digest: configDigest, archive, archive_sha256: await checksum(archive),
+    packages, packages_sha256: await checksum(packages) });
+}
+const manifest = { version, platform: 'linux/amd64', source_archive_sha256: sourceArchiveSha256, images };
+writeFileSync(join(stage, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+await checksum('manifest.json');
+writeFileSync(join(stage, 'SHA256SUMS'),
+  [...checksums.keys()].sort().map(name => checksums.get(name) + '  ' + name + '\n').join(''));
+unlinkSync(index);
+JS
 mv -T -- "$stage" "$output"

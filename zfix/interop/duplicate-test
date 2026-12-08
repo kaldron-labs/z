@@ -1,0 +1,194 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync, readdirSync, readlinkSync } from 'node:fs';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
+import { certificate, digest, records } from '../util/pair-test';
+import { casesTap, finishCase, fixture, launch, positiveSeconds, programManifest, tlsArgs, writeJson } from './fixture-config';
+
+function connection(pid, port) {
+  const proc = '/proc/' + pid;
+  const sockets = new Map();
+  for (const fd of readdirSync(join(proc, 'fd'))) {
+    try {
+      const match = /^socket:\[(\d+)\]$/.exec(readlinkSync(join(proc, 'fd', fd)));
+      if (match) sockets.set(match[1], fd);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  const matches = [];
+  for (const family of ['tcp', 'tcp6']) {
+    const lines = readFileSync(join(proc, 'net', family), 'utf8').trimEnd().split('\n').slice(1);
+    for (const line of lines) {
+      const columns = line.trim().split(/\s+/);
+      const [, local, peer, state] = columns;
+      const inode = columns[9];
+      if (sockets.has(inode) && Number.parseInt(peer.split(':')[1], 16) === port) {
+        matches.push({ fd: sockets.get(inode), inode, family, local, peer, state });
+      }
+    }
+  }
+  assert.equal(matches.length, 1, 'expected one socket belonging to the original initiator');
+  assert.equal(matches[0].state, '01', 'original socket must remain ESTABLISHED');
+  return matches[0];
+}
+
+async function stopped(peer, seconds, signal) {
+  const tasks = '/proc/' + peer.pid + '/task';
+  const deadline = performance.now() + seconds * 1000;
+  while (performance.now() < deadline) {
+    signal.throwIfAborted();
+    assert.ok(peer.running, 'original initiator exited before stopping');
+    const states = readdirSync(tasks).map(tid => {
+      try {
+        const status = readFileSync(join(tasks, tid, 'status'), 'utf8');
+        return [tid, /^State:\s+(\S)/m.exec(status)?.[1]];
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+        return [tid, undefined];
+      }
+    });
+    if (states.length && states.every(([, state]) => state === 'T')) return Object.fromEntries(states);
+    await delay(10, undefined, { signal });
+  }
+  throw new Error('original initiator threads did not all reach the stopped state');
+}
+
+function result(directory, name) {
+  const rows = records(join(directory, name + '.jsonl'));
+  const results = rows.filter(row => row.event === 'result');
+  assert.equal(results.length, 1, name);
+  return [rows, results[0]];
+}
+
+function completed(row, client) {
+  assert.equal(row.session, 1);
+  assert.equal(row.errors, 0);
+  assert.equal(row.connections, 1);
+  const progress = row.progress;
+  for (const key of ['admitted', 'complete']) assert.equal(progress[key], 4);
+  assert.equal(progress.reports, 8);
+  for (const key of ['invalid', 'unknown', 'refused']) assert.equal(progress[key], 0);
+  if (client) {
+    for (const key of ['offered', 'ack']) assert.equal(progress[key], 4);
+    assert.equal(progress.inFlight, 0);
+    assert.ok(progress.peak > 0 && progress.peak <= 1);
+    for (const key of ['ackNs', 'terminalNs', 'scheduleNs']) assert.equal(row[key].count, 4);
+  }
+}
+
+async function runCase(root, client, server, pair, transport, values, signal) {
+  const directory = join(root, pair + '-' + transport);
+  mkdirSync(directory);
+  const common = ['--warmup', '0', '--sessions', '1', '--inflight', '1', '--heartbeat', '30',
+    '--mode', '4', '--version', 'FIX.4.4', '--sender', 'ZFIX-C', '--target', 'ZFIX-S',
+    ...tlsArgs(root, transport)];
+  const serverCommand = [server, '--port', '0', '--count', '4', '--deadline', '30', ...common];
+  const data = {
+    pair, transport, server_command: serverCommand, events: [], status: 'running',
+    ready_timeout: values.readyTimeout, process_timeout: values.processTimeout
+  };
+  const peers = {};
+  const started = process.hrtime.bigint();
+  const record = (action, values) => data.events.push({ action, ns: Number(process.hrtime.bigint() - started), ...values });
+  let paused = false;
+  try {
+    peers.server = launch(directory, 'server', serverCommand, true);
+    record('acceptor-started', { pid: peers.server.pid });
+    const opened = await peers.server.ready(values.readyTimeout, signal);
+    const ports = opened.ports;
+    assert.equal(opened.role, 'acceptor');
+    assert.ok(ports.length === 1 && ports[0] > 0 && ports[0] < 65536);
+    record('acceptor-ready', { pid: peers.server.pid, ports });
+    const endpoint = ['--host', 'localhost', '--ports', String(ports[0])];
+    data.original_command = [client, ...endpoint, '--count', '4', '--rate', '1', '--deadline', '30', ...common];
+    const original = peers.original = launch(directory, 'original', data.original_command, true);
+    record('original-started', { pid: original.pid });
+    assert.equal((await original.ready(values.readyTimeout, signal)).role, 'initiator');
+    record('original-ready', { pid: original.pid });
+    process.kill(original.pid, 'SIGSTOP');
+    paused = true;
+    const threads = await stopped(original, values.readyTimeout, signal);
+    const held = connection(original.pid, ports[0]);
+    record('original-stopped', { pid: original.pid, thread_states: threads, socket: held });
+    assert.ok(peers.server.running, 'acceptor exited before duplicate attempt');
+    data.duplicate_command = [client, ...endpoint, '--count', '1', '--deadline', '4', ...common];
+    const duplicate = peers.duplicate = launch(directory, 'duplicate', data.duplicate_command);
+    record('duplicate-started', { pid: duplicate.pid });
+    data.duplicate_exit = await duplicate.wait(values.processTimeout, signal);
+    assert.equal(data.duplicate_exit, 1);
+    const [rows, refused] = result(directory, 'duplicate');
+    assert.ok(!rows.some(row => row.event === 'ready'));
+    assert.ok(refused.errors > 0);
+    assert.equal(refused.connections, 0);
+    for (const key of ['admitted', 'complete', 'reports']) assert.equal(refused.progress[key], 0);
+    assert.ok(peers.server.running, 'duplicate attempt terminated the acceptor');
+    const retained = connection(original.pid, ports[0]);
+    assert.deepEqual(retained, held);
+    record('duplicate-refused-original-retained', { socket: retained });
+    process.kill(original.pid, 'SIGCONT');
+    paused = false;
+    record('original-continued', { pid: original.pid });
+    data.original_exit = await original.wait(values.processTimeout, signal);
+    data.server_exit = await peers.server.wait(values.processTimeout, signal);
+    assert.equal(data.original_exit, 0);
+    assert.equal(data.server_exit, 0);
+    const [originalRows, worked] = result(directory, 'original');
+    assert.equal(originalRows.filter(row => row.event === 'ready').length, 1);
+    completed(worked, true);
+    completed(result(directory, 'server')[1], false);
+    record('original-workload-complete', { original_exit: 0, server_exit: 0, count: 4 });
+    data.status = 'passed';
+  } catch (error) {
+    Object.assign(data, { status: 'failed', error: error.message, traceback: error.stack });
+    throw error;
+  } finally {
+    if (paused) {
+      try {
+        process.kill(peers.original.pid, 'SIGCONT');
+        record('cleanup-continued-original', { pid: peers.original.pid });
+      } catch (error) {
+        if (error.code !== 'ESRCH') data.resume_error = error.message;
+      }
+    }
+    await finishCase(directory, data, Object.values(peers), () => {
+      for (const [name, peer] of Object.entries(peers)) data[name + '_exit'] = peer.exitStatus ?? null;
+    });
+  }
+}
+
+if (process.platform !== 'linux') {
+  console.log('1..0 # SKIP ordered process stop/socket-state gate requires Linux');
+} else {
+  await fixture('duplicate-test', {
+    roles: ['native-client', 'quickfix-client', 'quickfix-server'],
+    options: {
+      'ready-timeout': { type: 'string', default: '10' },
+      'process-timeout': { type: 'string', default: '40' }
+    },
+    usage: '[--ready-timeout SECONDS] [--process-timeout SECONDS]',
+    validate: values => {
+      values.readyTimeout = positiveSeconds(values['ready-timeout']);
+      values.processTimeout = positiveSeconds(values['process-timeout']);
+    }
+  }, async ({ root, programs, manifest, values, signal }) => {
+    certificate(root);
+    writeJson(join(root, 'manifest.json'), {
+      ...manifest, programs: programManifest(programs),
+      certificate_sha256: digest(join(root, 'cert.pem')), harness_sha256: digest(fileURLToPath(import.meta.url)),
+      bind: { quickfix_acceptor: '0.0.0.0' },
+      scope: 'QuickFIX acceptor duplicate attachment policy',
+      verification: 'Direct TLS validates CA and localhost identity',
+      ordering: 'initiator Ready -> SIGSTOP -> all threads stopped -> refusal -> same ESTABLISHED socket -> SIGCONT -> four orders'
+    });
+    const cases = ['native-quickfix', 'quickfix-quickfix'].flatMap(pair => ['tcp', 'tls'].map(transport => ({
+      label: pair + ' ' + transport + ' SDK duplicate policy', pair, transport
+    })));
+    await casesTap(root, 'duplicate', cases, '# retained QuickFIX duplicate-session policy artifacts: ', signal,
+      ({ pair, transport }) => runCase(root, programs[pair.split('-')[0] + '_client'], programs.quickfix_server,
+        pair, transport, values, signal),
+      { errorDetails: ({ pair, transport }) => join(root, pair + '-' + transport, 'case.json') });
+  });
+}

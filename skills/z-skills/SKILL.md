@@ -30,4 +30,4 @@ If a sibling skill is missing from this table, check its frontmatter description
 
 When editing this index or adding a workflow, run
 `scripts/zverify skills` to check maintained links and agent
-discovery routes. On native Windows use `scripts/zverify.cmd`.
+discovery routes. On native Windows use `scripts/zverify.ps1`.

@@ -139,10 +139,10 @@ correctness runs are not a performance budget or benchmark result.
 The utility directory contains native workload programs and reusable support.
 Isolated workload/model/mapping tests run from [test](../test/README.md);
 native end-to-end process suites and installed-tool checks run from
-[itest](../itest/README.md). Shared `pair-test.py` supervision supplies the JSON
+[itest](../itest/README.md). The shared [Node.js pair module](pair-test) supplies the JSON
 readiness/result interface, ephemeral listeners and verified localhost
 certificates to integration, interoperability and benchmark harnesses. Its
-`pair_cases` workload parameters and `run_pair` profile runner are shared by the
+`pairCases` workload parameters and `runPair` profile runner are shared by the
 native integration fixture and the independent matrix; neither emits TAP or
 requires an integration-test program.
 

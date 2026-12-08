@@ -1,0 +1,203 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, writeFileSync, writeSync } from 'node:fs';
+import { isIPv4 } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { certificate, pairCases, runCase, runPair } from '../util/pair-test';
+
+const LABELS = ['native-native', 'native-quickfix', 'quickfix-native', 'quickfix-quickfix'];
+const FAULTS = ['fragment', 'drop', 'duplicate', 'unknown', 'checksum', 'length']
+  .flatMap(action => [['up', 'D'], ['down', '8']].map(([direction, kind]) =>
+    [action + '-' + direction, action, direction, kind]));
+FAULTS.push(['qty-up', 'qty', 'up', 'D']);
+
+const USAGE = 'Usage: matrix [--native-client FILE] [--native-server FILE] [--quickfix-client FILE]\n' +
+  '  [--quickfix-server FILE] [--profile smoke|canonical|faults|all] [--pair PAIR] [--fault-case CASE]\n' +
+  '  [--tcp-only] [--afxdp] [--artifacts DIR] [--timeout SECONDS]';
+
+function options() {
+  const string = value => ({ type: 'string', default: value });
+  const bool = { type: 'boolean' };
+  const names = { type: 'string', multiple: true };
+  const executable = path => fileURLToPath(new URL(path + (process.platform === 'win32' ? '.exe' : ''), import.meta.url));
+  const { values } = parseArgs({ options: {
+    'native-client': string(), 'native-server': string(), 'quickfix-client': string(executable('./quickfix')),
+    'quickfix-server': string(executable('./quickfixd')), profile: string('canonical'),
+    pair: names, 'fault-case': names, 'tcp-only': bool, afxdp: bool, artifacts: string(), timeout: string('300'),
+    help: { type: 'boolean', short: 'h' }
+  } });
+  if (values.help) return;
+  const { profile, afxdp } = values;
+  if (!['smoke', 'canonical', 'faults', 'all'].includes(profile)) throw new Error('unknown profile: ' + profile);
+  const pairs = values.pair ?? LABELS;
+  if (pairs.some(pair => !LABELS.includes(pair))) throw new Error('unknown peer pairing');
+  const faults = values['fault-case'] ?? FAULTS.map(([name]) => name);
+  if (faults.some(name => !FAULTS.some(([known]) => known === name))) throw new Error('unknown fault case');
+  const timeout = Number(values.timeout);
+  if (!Number.isFinite(timeout) || timeout <= 0) throw new Error('timeout must be positive and finite');
+  const serverIp = process.env.ZFIX_INTEROP_SERVER_IP;
+  const clientNamespace = process.env.ZFIX_INTEROP_CLIENT_NS;
+  const serverNamespace = process.env.ZFIX_INTEROP_SERVER_NS;
+  if (afxdp) {
+    if (['all', 'faults'].includes(profile)) throw new Error('--afxdp supports the direct smoke and canonical profiles');
+    if (process.env.ZFIX_INTEROP_AFXDP !== '1') throw new Error('launch --afxdp through afxdp-fixture.sh');
+    if (!isIPv4(serverIp ?? '')) throw new Error('AF_XDP fixture requires a server IPv4 address');
+    if (!clientNamespace || !serverNamespace) throw new Error('AF_XDP fixture requires both peer namespaces');
+  }
+  return {
+    profile, afxdp, serverIp, clientNamespace, serverNamespace, timeout, tcpOnly: values['tcp-only'],
+    pairs: LABELS.filter(pair => pairs.includes(pair)), faults: FAULTS.filter(([name]) => faults.includes(name)),
+    nativeClient: resolve(values['native-client'] ?? executable(afxdp ? './afxdp_zfix' : '../util/zfix')),
+    nativeServer: resolve(values['native-server'] ?? executable(afxdp ? './afxdp_zfixd' : '../util/zfixd')),
+    quickfixClient: resolve(values['quickfix-client']), quickfixServer: resolve(values['quickfix-server']),
+    artifacts: values.artifacts
+  };
+}
+
+async function withLogs(root, label, work) {
+  const output = openSync(join(root, label + '.jsonl'), 'w');
+  try {
+    const errors = openSync(join(root, label + '.log'), 'w');
+    try {
+      return await work({
+        log: line => writeSync(output, line + '\n'), diagnostic: line => writeSync(errors, line + '\n')
+      });
+    } finally {
+      closeSync(errors);
+    }
+  } finally {
+    closeSync(output);
+  }
+}
+
+async function runProfile(options, root, label, client, server, signal, nativeVersions = false) {
+  const directory = join(root, label);
+  const canonical = !nativeVersions;
+  const smoke = options.profile === 'smoke';
+  const workflows = canonical && !smoke;
+  const workloads = pairCases({ smoke, canonical, workflows, names: nativeVersions ? ['44A', 'T11'] : undefined });
+  const [clientKind, serverKind] = nativeVersions ? ['native', 'native'] : label.split('-');
+  const backends = kind => options.afxdp && kind === 'native' ? 'Zutcp/AF_XDP' : 'kernel TCP';
+  let launch;
+  if (options.afxdp) {
+    launch = (role, command) => {
+      if (role === 'server' && serverKind === 'native') {
+        command[command.indexOf('--port') + 1] = '19140';
+        command.push('--bind', options.serverIp);
+      }
+      if (role === 'client') command.push('--host', options.serverIp);
+      const namespace = role === 'server' ? options.serverNamespace : options.clientNamespace;
+      return ['ip', 'netns', 'exec', namespace, ...command];
+    };
+  }
+  await withLogs(root, label, logging => runPair(client, server, directory, workloads, {
+    pair: label, tcpOnly: options.tcpOnly, canonical, workflows, timeout: options.timeout,
+    launch, serverIp: options.afxdp ? options.serverIp : undefined, signal, ...logging,
+    args: {
+      profile: options.profile, native_versions: nativeVersions, network: options.afxdp ? 'afxdp-veth' : 'kernel-loopback',
+      tcp_backends: { client: backends(clientKind), server: backends(serverKind) },
+      client, server, artifacts: directory
+    }
+  }));
+  const cases = readdirSync(directory, { withFileTypes: true })
+    .filter(entry => entry.isDirectory()).map(entry => JSON.parse(readFileSync(join(directory, entry.name, 'case.json'), 'utf8')));
+  const perTransport = nativeVersions ? 2 : (smoke ? 1 : 9);
+  assert.equal(cases.length, perTransport * (options.tcpOnly ? 1 : 2));
+  assert.ok(cases.every(test => test.status === 'passed'));
+  return cases.length;
+}
+
+async function runFault(root, pair, client, server, transport, entry, signal) {
+  const [name, action, direction, kind] = entry;
+  const receiver = pair.split('-')[direction === 'up' ? 1 : 0];
+  const negative = action === 'qty' || (['checksum', 'length'].includes(action) && receiver === 'native') ||
+    (action === 'unknown' && receiver === 'quickfix');
+  const directory = join(root, pair, 'faults');
+  mkdirSync(directory, { recursive: true });
+  if (transport === 'tls' && !existsSync(join(directory, 'cert.pem'))) certificate(directory);
+  const relay = ['--action', action, '--direction', direction, '--kind', kind];
+  await withLogs(root, [pair, transport, name].join('-'), logging => runCase(client, server, directory, transport,
+    [name, [], 7, 0, 1, negative], { pair, relay, signal, ...logging }));
+  return 1;
+}
+
+async function main(options, signal) {
+  const root = options.artifacts ? resolve(options.artifacts) : mkdtempSync(join(tmpdir(), 'zfix-matrix-'));
+  mkdirSync(root, { recursive: true });
+  if (readdirSync(root).length) throw new Error('artifact directory must be empty: ' + root);
+  const actions = [];
+  if (options.profile !== 'faults') {
+    for (const pair of options.pairs) {
+      const [client, server] = pair.split('-');
+      actions.push([pair, () => runProfile(options, root, pair, options[client + 'Client'], options[server + 'Server'], signal)]);
+    }
+    if (options.profile !== 'smoke' && options.pairs.includes('native-native')) {
+      actions.push(['native-versions', () => runProfile(options, root, 'native-versions',
+        options.nativeClient, options.nativeServer, signal, true)]);
+    }
+  }
+  if (['faults', 'all'].includes(options.profile)) {
+    for (const pair of options.pairs) {
+      const [client, server] = pair.split('-');
+      for (const transport of options.tcpOnly ? ['tcp'] : ['tcp', 'tls']) {
+        for (const entry of options.faults) {
+          actions.push([[pair, transport, entry[0]].join('-'),
+            () => runFault(root, pair, options[client + 'Client'], options[server + 'Server'], transport, entry, signal)]);
+        }
+      }
+    }
+  }
+  console.log(`TAP version 14\n1..${actions.length}\n# artifacts: ${root}`);
+  let passed = 0, failed = 0, cases = 0;
+  for (const [label, run] of actions) {
+    signal.throwIfAborted();
+    try {
+      cases += await run();
+      ++passed;
+      console.log(`ok ${passed + failed} - ${label}`);
+    } catch (error) {
+      ++failed;
+      console.log(`not ok ${passed + failed} - ${label}`);
+      for (const line of error.message.split('\n')) console.log('# ' + line);
+    }
+  }
+  signal.throwIfAborted();
+  const summary = {
+    passed, failed, cases, artifacts: root, profile: options.profile,
+    differences: {
+      native_server_bind: options.afxdp ? options.serverIp : '127.0.0.1',
+      quickfix_server_bind: '0.0.0.0 (SDK API)',
+      quickfix_outgoing_counts: 'SDK wire attempts, not socket completion',
+      history: 'application-selected native bodies; QuickFIX serialized frames'
+    }
+  };
+  writeFileSync(join(root, 'summary.json'), JSON.stringify(summary, null, 2) + '\n');
+  return failed ? 1 : 0;
+}
+
+let input;
+try {
+  input = options();
+  if (!input) console.log(USAGE);
+} catch (error) {
+  console.error(error.message + '\n' + USAGE);
+  process.exitCode = 2;
+}
+if (input) {
+  const controller = new AbortController();
+  const interrupted = signal => controller.abort(new Error(signal));
+  process.on('SIGINT', interrupted);
+  process.on('SIGTERM', interrupted);
+  try {
+    process.exitCode = await main(input, controller.signal);
+  } catch (error) {
+    console.error('matrix: ' + error.message);
+    process.exitCode = controller.signal.aborted ? (controller.signal.reason.message === 'SIGINT' ? 130 : 143) : 1;
+  } finally {
+    process.off('SIGINT', interrupted);
+    process.off('SIGTERM', interrupted);
+  }
+}

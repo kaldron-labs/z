@@ -1,0 +1,154 @@
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { basename, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { closeServer, listenLoopback } from '../../zum/itest/fixture-io';
+import { makeCert, name, Peer, serviceToken } from './hub-fixture';
+
+export const AGENT_CONFIG = 'loopbackTest: true, maxFrame: 65536, vaultStore: "file", vaultTestStore: true\n';
+
+export function collectorProcess(root, config, directory, env) {
+  return new Peer(join(root, 'ztc/src/ztcagent'), ['--config=' + config], { cwd: directory, env });
+}
+
+export async function checkAgentVault(state) {
+  const { root, agents, hub, residue, directory, issuer, wss1, cert, agent1 } = state;
+  const config = join(directory, 'agent.cf');
+  writeFileSync(config, AGENT_CONFIG);
+  const vault = join(directory, 'agent-vault');
+  const vaultFile = join(vault, 'vault/secrets.json');
+  const env = {
+    ...process.env, ZTC_ISSUER: issuer, ZTC_CLIENT_ID: agent1.id, ZTC_DEVICE_ID: agent1.id,
+    ZTC_CLIENT_SECRET: agent1.client_secret, ZTC_WSS_URL: wss1, ZTC_CA_PATH: cert, ZTCAGENT_HOME: vault,
+    ZTC_RING: residue.shm(name('ztc-early-')), ZTC_DIR: basename(residue.tmpDir('early-registry'))
+  };
+  delete env.ZTC_ACCESS_TOKEN;
+  delete env.ZTC_CREDENTIAL_STORE;
+  state.agentConfig = config;
+  state.openCollector = (childEnv = env, childConfig = config) => {
+    const peer = collectorProcess(root, childConfig, directory, childEnv);
+    agents.push(peer);
+    return peer;
+  };
+  state.closeCollector = async peer => {
+    assert.equal(await peer.stop(), 0, 'collector shutdown failed: ' + peer.diagnostic);
+    agents.splice(agents.indexOf(peer), 1);
+  };
+  const accepted = 'agent accepted ' + agent1.id;
+  const admit = async () => {
+    const collector = state.openCollector();
+    await hub.line(accepted);
+    await state.closeCollector(collector);
+  };
+  await admit();
+  delete env.ZTC_CLIENT_SECRET;
+  await admit();
+  const storedSecret = readFileSync(vaultFile);
+  const invalid = state.openCollector({ ...env, ZTC_CLIENT_SECRET: 'invalid-device-secret' });
+  await delay(2000);
+  assert.ok(invalid.running, 'rejected exchange exited rather than reconnecting');
+  await state.closeCollector(invalid);
+  assert.deepEqual(readFileSync(vaultFile), storedSecret);
+  await admit();
+
+  const secure = join(directory, 'agent-secure.cf');
+  writeFileSync(secure, 'loopbackTest: true, vaultStore: "keyring"\n');
+  const securePeer = state.openCollector({ ...env, DBUS_SESSION_BUS_ADDRESS: 'unsupported:address' }, secure);
+  assert.notEqual(await securePeer.wait(20_000), 0);
+  assert.deepEqual(readFileSync(vaultFile), storedSecret);
+  const badIssuer = state.openCollector({ ...env,
+    ZTC_ISSUER: 'http://example.test/oauth2/7', ZTC_CLIENT_SECRET: 'invalid-device-secret' });
+  assert.notEqual(await badIssuer.wait(20_000), 0);
+  assert.deepEqual(readFileSync(vaultFile), storedSecret);
+
+  const otherCert = join(directory, 'other-cert.pem');
+  makeCert(otherCert, join(directory, 'other-key.pem'));
+  const untrusted = state.openCollector({ ...env, ZTC_CA_PATH: otherCert });
+  await assert.rejects(hub.line(accepted, 5000), /wire fixture output timed out/);
+  await state.closeCollector(untrusted);
+  state.agentEnv = env;
+}
+
+function result(response, status, value) {
+  const body = JSON.stringify(value);
+  response.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
+  response.end(body);
+}
+
+async function waitFor(condition, timeout, message) {
+  const deadline = performance.now() + timeout;
+  while (!condition()) {
+    assert.ok(performance.now() < deadline, message);
+    await delay(25);
+  }
+}
+
+export async function checkAgentFaults(state) {
+  const { fixture, appId, agent1, directory, env, config, agentEnv, openCollector, closeCollector } = state;
+  const { promise: released, resolve: release } = Promise.withResolvers();
+  let hang = false;
+  let inflight = false;
+  let posts = 0;
+  let tokenPosts = 0;
+  let tokens = [];
+  let issuer;
+  const oauth = createServer((request, response) => {
+    if (request.method === 'GET') {
+      result(response, 200, { issuer, token_endpoint: issuer + '/v1/token' });
+      return;
+    }
+    request.resume();
+    request.on('end', async () => {
+      if (hang) {
+        inflight = true;
+        await released;
+        result(response, 503, { error: 'unavailable' });
+      } else if (tokens.length) {
+        const token = tokens[Math.min(tokenPosts++, 1)];
+        result(response, 200, { token_type: 'Bearer', access_token: token, expires_in: 3 });
+      } else if (++posts === 1) {
+        result(response, 503, { error: 'unavailable' });
+      } else {
+        result(response, 200, { token_type: 'Bearer', access_token: 'invalid' });
+      }
+    });
+  });
+  const port = await listenLoopback(oauth);
+  issuer = 'http://127.0.0.1:' + port + '/oauth2/7';
+  const faultVault = join(directory, 'fault-vault');
+  const faultEnv = { ...agentEnv, ZTC_ISSUER: issuer, ZTC_CLIENT_SECRET: 'fault-test-secret', ZTCAGENT_HOME: faultVault };
+  try {
+    const fault = openCollector(faultEnv);
+    await waitFor(() => posts >= 2, 15_000, 'token outage was not retried');
+    await waitFor(() => posts >= 3, 15_000, 'invalid token was not retried');
+    await closeCollector(fault);
+    assert.ok(!existsSync(join(faultVault, 'vault/secrets.json')));
+    hang = true;
+    const pending = openCollector(faultEnv);
+    await waitFor(() => inflight, 10_000, 'token request did not start');
+    await closeCollector(pending);
+    release();
+    hang = false;
+    tokens = [await serviceToken(fixture, appId, agent1), await serviceToken(fixture, appId, agent1)];
+    assert.notEqual(tokens[0], tokens[1]);
+    const short = join(directory, 'agent-short.cf');
+    writeFileSync(short, AGENT_CONFIG.trimEnd() + ', upgradeTimeout: 1\n');
+    const reconnecting = openCollector({ ...faultEnv, ZTC_CLIENT_SECRET: agent1.client_secret }, short);
+    const accepted = 'agent accepted ' + agent1.id;
+    await state.hub.line(accepted);
+    await delay(4000);
+    assert.equal(await state.hub.stop(), 0);
+    state.hub = state.startHub(config, env);
+    await state.hub.line('ztchub ready');
+    await state.hub.line(accepted);
+    assert.ok(tokenPosts >= 2);
+    await closeCollector(reconnecting);
+  } finally {
+    release();
+    await closeServer(oauth);
+  }
+}

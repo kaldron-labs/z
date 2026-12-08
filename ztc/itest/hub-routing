@@ -1,0 +1,148 @@
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { closeSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { freePort } from '../../zum/itest/fixture-io';
+import { appClient, assertPort, configText, https, Peer, rejectSubprotocol, runWire, sessionCookie, wss } from './hub-fixture';
+
+async function checkExample(state) {
+  const { root, directory, fixture, admin, appId, prefix, role, issuer, wss2, cert, agent2, fronts } = state;
+  const port = await freePort();
+  const client = await appClient(fixture, admin, appId, prefix, role.Client.id, 'ztchub example', 5, 'native', port);
+  const config = join(directory, 'example.cf');
+  writeFileSync(config, configText({
+    issuerURL: issuer, clientID: client.id, scope: 'Client offline_access', callbackPort: port, loginTimeout: 30, loopbackTest: true
+  }) + '\n');
+  // Vault derives its environment prefix from the OAuth logger's program.
+  const env = {
+    ...process.env, 'NATIVE-OAUTH_HOME': join(directory, 'example-vault'), DBUS_SESSION_BUS_ADDRESS: 'unsupported:address'
+  };
+  const logPath = join(directory, 'example.log');
+  const log = openSync(logPath, 'a');
+  const program = join(root, 'ztc/example/ztchub_client');
+  const args = ['--config=' + config, '--no-browser', '--device-id=' + agent2.id, '--wss=' + wss2, '--ca=' + cert];
+  const count = text => (text.match(/telemetry device=/g) ?? []).length;
+  try {
+    const example = new Peer(program, args, { env, stderr: log });
+    fronts.push(example);
+    fixture.cookies.clear();
+    try {
+      await fixture.cliCallback({ line: timeout => example.line('', timeout) }, port, { appId });
+    } catch (error) {
+      if (readFileSync(logPath, 'utf8').includes('OAuth: issuer HTTP client start failed')) {
+        throw new Error('native example: issuer HTTP client start failed');
+      }
+      throw new Error('native example did not complete authorization', { cause: error });
+    }
+    assert.equal(await example.wait(30_000), 0, 'native example failed');
+    assert.equal(count(example.stdout), 2);
+    assert.ok(example.stdout.includes('refresh token rotated'));
+    const resumed = new Peer(program, args, { env, stderr: log });
+    fronts.push(resumed);
+    assert.equal(await resumed.wait(30_000), 0, 'stored-token example failed');
+    assert.equal(count(resumed.stdout), 1);
+    assert.ok(!resumed.stdout.includes('Open this URL'));
+  } finally {
+    closeSync(log);
+  }
+}
+
+export async function checkRouting(state) {
+  const { root, fixture, admin, issuer, prefix, cert, agent1, agent2, token1, token2, frontToken, frontPort,
+    secondPort, ssfPort, wss1, wss2, agents, fronts } = state;
+  const front = (device, endpoint, options = {}) => {
+    const peer = runWire(root, 'front', issuer, device, endpoint, cert, { token: frontToken, ...options });
+    fronts.push(peer);
+    return peer;
+  };
+  const agent = (device, endpoint, token, options = {}) => {
+    const peer = runWire(root, 'agent', issuer, device, endpoint, cert, { token, ...options });
+    agents.push(peer);
+    return peer;
+  };
+
+  await rejectSubprotocol(frontPort, frontToken);
+  const invalid = front(agent1.id, wss1, { token: await fixture.login({ offline: false }) });
+  assert.notEqual(await invalid.wait(), 0);
+  const agentProcess1 = agent(agent1.id, wss2, token1, { controlBurst: 512 });
+  await agentProcess1.line('agent ready');
+  await state.hub.line('agent accepted ' + agent1.id);
+  const agentProcess2 = agent(agent2.id, wss1, token2);
+  await agentProcess2.line('agent ready');
+  await state.hub.line('agent accepted ' + agent2.id);
+  const native = front(agent1.id, wss1);
+  await agentProcess1.line('agent request ');
+  await native.line('front ack');
+  await native.line('front telemetry 1');
+  assert.equal(await native.wait(), 0);
+
+  const cookie = await sessionCookie(ssfPort, frontToken, https(frontPort));
+  const browser = front(agent2.id, wss2, { token: null, cookie, origin: https(secondPort) });
+  await agentProcess2.line('agent request ');
+  await browser.line('front telemetry 1');
+  assert.equal(await browser.wait(), 0);
+  // Hub restart must cancel this browser session's expiry callback.
+  await sessionCookie(ssfPort, frontToken, https(frontPort));
+  await checkExample(state);
+
+  const control = front(agent1.id, wss1, { expect: 1000, stallMs: 2000 });
+  // Require the second request burst before checking the overflow failure.
+  await agentProcess1.line('agent request ');
+  assert.notEqual(await control.wait(), 0);
+  const duplicate = agent(agent1.id, wss1, token1);
+  try {
+    await duplicate.wait(10_000);
+  } catch (error) {
+    if (!error.message.includes('timed out')) throw error;
+    duplicate.kill('SIGTERM');
+    await duplicate.wait(10_000);
+  }
+  assert.ok(!duplicate.stdout.includes('agent request'));
+
+  const eos = front(agent1.id, wss1, { expect: 100 });
+  await eos.line('front telemetry 1');
+  agentProcess1.kill('SIGTERM');
+  await eos.line('front error', 15_000);
+  await agentProcess1.wait(10_000);
+  assert.equal(await eos.wait(), 0);
+  agents.splice(agents.indexOf(agentProcess1), 1);
+
+  // The four-frame egress queue must overflow before the TLS transport saturates.
+  const overflowAgent = agent(agent1.id, wss2, token1, { telemetry: 512, payload: 1024 });
+  await overflowAgent.line('agent ready');
+  await state.hub.line('agent accepted ' + agent1.id);
+  const overflow = front(agent1.id, wss2, { expect: 1000, stallMs: 10_000 });
+  await overflowAgent.line('agent request ');
+  assert.ok((await overflow.line('front error', 60_000)).endsWith(' 5'));
+  await overflow.wait();
+
+  const roles = async () => (await fixture.request('GET', prefix + '/roles?limit=1000', null, { token: admin }))[0].items;
+  const before = await roles();
+  assert.equal(await state.hub.stop(), 0, 'hub shutdown failed');
+  assert.ok(await assertPort(frontPort, false), 'ztchub accepted after deactivation');
+  if (state.cluster) {
+    state.hub = state.standby;
+    state.frontPort = state.standbyPort;
+    state.secondPort = state.standbyPort + 1;
+    state.wss1 = wss(state.frontPort);
+    state.wss2 = wss(state.secondPort);
+  } else {
+    // Restore full heap snapshot capacity for the restarted hub.
+    writeFileSync(state.config, state.snapshotConfig);
+    state.resumedEnv = { ...state.env };
+    delete state.resumedEnv.ZUM_CLIENT_SECRET;
+    delete state.resumedEnv.ZUM_SSF_AUTH;
+    state.hub = state.startHub(state.config, state.resumedEnv);
+  }
+  await state.hub.line('ztchub ready');
+  const restartedAgent = agent(agent1.id, state.wss1, token1);
+  await restartedAgent.line('agent ready');
+  if (state.cluster) await state.hub.line('agent accepted ' + agent1.id);
+  const restartedFront = front(agent1.id, state.wss1);
+  await restartedAgent.line('agent request ');
+  await restartedFront.line('front telemetry 1');
+  assert.equal(await restartedFront.wait(), 0);
+  assert.deepEqual(await roles(), before);
+}

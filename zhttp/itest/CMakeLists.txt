@@ -21,6 +21,9 @@ foreach(test IN ITEMS zhttpapptest zhttpmultirequesttest)
   set_target_properties("${test}" PROPERTIES Z_TAP_DIRECTORY zhttp/itest
     Z_TAP_FILES "$<TARGET_FILE:zhttp>;zhttp/util/zhttp;$<TARGET_FILE:zhttpd>;zhttp/util/zhttpd")
 endforeach()
+set_property(TARGET zhttpapptest APPEND PROPERTY Z_TAP_FILES
+  "${CMAKE_CURRENT_SOURCE_DIR}/http-app-probe" zhttp/itest/http-app-probe)
+set_property(TEST zhttpapptest APPEND PROPERTY ENVIRONMENT "Z_HTTP_APP_NODE=${Z_NODE_EXECUTABLE}")
 add_dependencies(zhttpclientfallbacktest zhttpd)
 set_target_properties(zhttpclientfallbacktest PROPERTIES Z_TAP_DIRECTORY zhttp/itest
   Z_TAP_FILES "$<TARGET_FILE:zhttpd>;zhttp/util/zhttpd")

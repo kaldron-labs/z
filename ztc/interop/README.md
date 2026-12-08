@@ -181,15 +181,15 @@ clock microbenchmark are in `zfb/interop/evidence/m2-e2e-latency/`. The reduced
 agent counts, new test-only timestamps and prior consumer binaries mean these
 are diagnostic results, not final full-workload migration acceptance.
 
-Reproduce an isolated run with a fresh SQLite database:
+Reproduce an isolated run from a CMake build with the `ztc` integration
+suite enabled. The test stage includes the native peers and a fresh SQLite fixture.
 
 ```sh
-ZDB_MODULE="$PWD/zdb_sl/src/.libs/libZdbSL.so" \
-ZDB_CONNECT=/tmp/zffb-isolated-new.db \
-PYTHONPATH=zi/itest:zum/itest ZTC_LOAD=1 \
+cmake --build BUILD_DIR --target ztchub-routing
+ZTC_LOAD=1 \
 ZTC_LOAD_AGENTS=2 ZTC_LOAD_CLIENTS=1 ZTC_LOAD_SUBS=1 \
 ZTC_LOAD_PUBLISHERS=1 ZTC_LOAD_ROUNDS=1000 ZTC_LOAD_MESSAGES_PS=100 \
-python3 ztc/itest/ztchubtest.py
+ctest --test-dir BUILD_DIR -R '^ztchub-routing$' --verbose
 ```
 
 For the rate sweep use clients=32, subs=32, publishers=256, rounds=3 and the
@@ -214,7 +214,7 @@ rebuild was required for these test-only changes.
 
 ### Direct WSS versus hub forwarding (2026-10-08)
 
-`ztcdirecttest.py` runs the load peer against a separate-process WSS echo
+[`ztcdirecttest`](../itest/ztcdirecttest) runs the load peer against a separate-process WSS echo
 endpoint in that same binary (`direct: true`, server additionally `echo: true`).
 It uses the production TLS/WebSocket stack and verifies the external FlatBuffer
 before echoing it. There is no Zum authentication, routing lookup, subscription
@@ -273,16 +273,20 @@ available, so no cross-host result is claimed. HPET timing overhead identified
 above also remains present in every measurement.
 
 Raw logs, exact comparison commands, byte counts, source/binary hashes and the
-machine-readable summary are in `zfb/interop/evidence/m2-loopback/`. Reproduce a
-direct case with:
+machine-readable summary are in `zfb/interop/evidence/m2-loopback/`. Build
+the native `ztchubloadtest` target with the Ztc integration suite enabled.
+Pass its executable path to reproduce a direct case:
 
 ```sh
 ZTC_LOAD_CLIENTS=32 ZTC_LOAD_SUBS=32 ZTC_LOAD_PUBLISHERS=256 \
 ZTC_LOAD_ROUNDS=3 ZTC_LOAD_MESSAGES_PS=262144 ZTC_LOAD_TURN=64 \
-python3 ztc/itest/ztcdirecttest.py
+ztc/itest/ztcdirecttest ../z-telemetry-build/bin/ztchubloadtest
 ```
 
-Use the same parameters with `ztchubtest.py` and a fresh SQLite fixture for the
+On Windows, invoke [`ztcdirecttest.ps1`](../itest/ztcdirecttest.ps1) with
+the `ztchubloadtest.exe` path and the same environment variables.
+
+Use the same parameters with [`ztchubtest`](../itest/ztchubtest) and a fresh SQLite fixture for the
 hub path. `compare.py` and `connections.py` in the evidence directory record
 the actual case order, environment and commands used in this run. They contain
 local evidence-output paths; choose fresh paths when repeating them.

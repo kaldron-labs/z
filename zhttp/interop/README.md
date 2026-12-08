@@ -365,18 +365,23 @@ topology, it disables checksum offload and routes simulator traffic through
 
 ## Upstream Runner
 
-Clone the upstream `quic-interop-runner` outside this repository and run the
-local lifecycle wrapper. The wrapper temporarily adds a `zquic` entry to the
-runner's `implementations_quic.json`, runs the selected matrix, collects logs,
-and restores the runner file on exit.
+The local wrapper fetches the [pinned QUIC Interop Runner](../../scripts/qir-acquire)
+on demand into the user cache and creates a temporary checkout. It
+registers `zquic`, runs the selected matrix and collects logs. Use
+`--runner PATH` for an existing runner checkout. Its registration file is
+restored on exit. `--runner-cache DIR` selects a cache, and `--offline`
+requires a cached runner revision. Docker image availability is managed
+separately.
 
-Install the runner's Python requirements in a virtual environment and pass
-its Python executable to the wrapper.
+Install the pinned runner's Python requirements in a virtual environment and
+pass its interpreter to the wrapper. To obtain those requirements before
+the first run, stage the pinned checkout with
+`scripts/qir-acquire --destination /path/to/qir-runner`.
 
 Run the local lifecycle wrapper:
 
 ```sh
-scripts/qir-run-local --runner /path/to/quic-interop-runner \
+scripts/qir-run-local \
   --image zhttp-qir:local \
   --url https://github.com/<final-upstream>/z \
   --python /path/to/qir-venv/bin/python \
@@ -433,9 +438,13 @@ QIR endpoints use dedicated UDP receive and transmit allocators registered with
 the multiplexer. Stream and CRYPTO buffers retain application bytes independently
 of packet I/O.
 
-The local QIR launcher uses `qir-run.py` to correct the preferred-address
-probe-order check: RFC 9000 section 9.6.2 allows a server PATH_RESPONSE before
-its own PATH_CHALLENGE. The check still requires a challenge on every new
-server path before non-probing output, matching client responses, successful
-file transfer, and the upstream client CID-change checks. Ordinary rebinding
-checks and the external runner checkout are unchanged.
+For the pinned runner, the
+[Node.js preferred-address check](../../scripts/qir-probes) reads the
+upstream result, captures and TLS key log. RFC 9000 section 9.6.2 allows a
+server PATH_RESPONSE before its own PATH_CHALLENGE. The check requires a
+challenge on every new server path before non-probing output, matching client
+responses, successful file transfer and client CID changes. When the
+upstream probe-order check rejects an otherwise validated transfer and the
+capture passes these checks, the report retains the original result as
+`results.upstream.json` and records separate migration evidence. The run's
+`runner.status` retains the upstream exit status.

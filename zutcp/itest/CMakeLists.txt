@@ -6,18 +6,24 @@ function(z_add_utcp_integration_test target)
 endfunction()
 
 if(TARGET Zpkt_xdp)
+  add_executable(zutcppacketio EXCLUDE_FROM_ALL zutcppacketio.cc)
+  z_target_build_options(zutcppacketio)
   foreach(test IN ITEMS zutcppooltest zutcpstacktest zutcpiptest zutcpmxtest)
     z_add_utcp_integration_test("${test}")
   endforeach()
   z_stage_utcp_fixture(zutcpmxtest zutcp/itest zutcp/util/zutcpfixture.sh
-    zutcp/itest/zutcpmxfixture.sh zutcp/itest/zutcpmxlossfixture.sh zutcp/itest/zutcprecovery.py)
+    zutcp/itest/zutcpmxfixture.sh zutcp/itest/zutcpmxlossfixture.sh
+    zutcp/itest/test-wire zutcp/itest/test-live zutcp/itest/test-mapped zutcp/itest/test-recovery zutcp/itest/packet-io zutcp/interop/pcap-tcp
+    zi/itest/line-process)
   z_stage_utcp_program(zutcpmxtest zutcpmxtest zutcp/itest/zutcpmxtest)
+  z_stage_utcp_program(zutcpmxtest zutcppacketio zutcp/itest/zutcppacketio)
 
   z_add_test_executable(zutcpudptest zutcpudptest.cc)
   z_configure_utcp_fixture(zutcpudptest)
   set_target_properties(zutcpudptest PROPERTIES Z_TAP_RUNNER "${CMAKE_CURRENT_SOURCE_DIR}/zutcpudpdriver.sh")
   z_register_tap_test(zutcpudptest)
-  z_stage_utcp_fixture(zutcpudptest zutcp/itest zutcp/itest/zutcpudpfixture.sh)
+  z_stage_utcp_fixture(zutcpudptest zutcp/itest zutcp/itest/zutcpudpfixture.sh
+    zutcp/itest/zutcp-udp-peers zi/itest/line-process)
   z_stage_utcp_program(zutcpudptest zutcpudptest zutcp/itest/zutcpudptest)
 
   if(TARGET Ztcp)
@@ -25,9 +31,12 @@ if(TARGET Zpkt_xdp)
     z_require_utcp_pair_test()
     z_register_tap_test(zutcppairtest)
     z_stage_utcp_fixture(zutcppairtest zutcp/itest
-      zutcp/itest/zutcppairfixture.sh zutcp/itest/zutcprecovery.py
-      zutcp/itest/zutcpoptions.py zutcp/itest/zutcptfo.py)
+      zutcp/itest/zutcppairfixture.sh
+      zutcp/itest/test-options zutcp/itest/capture-evidence
+      zutcp/itest/zutcptfo zutcp/itest/test-wire zutcp/itest/test-live zutcp/itest/test-mapped zutcp/itest/test-recovery zutcp/itest/packet-io
+      zutcp/interop/pcap-tcp zi/itest/line-process)
     z_stage_utcp_program(zutcppairtest zutcppairtest zutcp/itest/zutcppairtest)
+    z_stage_utcp_program(zutcppairtest zutcppacketio zutcp/itest/zutcppacketio)
     z_stage_utcp_program(zutcppairtest zutcp zutcp/example/zutcp)
     z_stage_utcp_program(zutcppairtest zutcpd zutcp/example/zutcpd)
 

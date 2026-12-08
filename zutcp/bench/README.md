@@ -152,8 +152,8 @@ Add `afp` to `BENCH_BACKENDS` for the AFP copy-path smoke tests. The default
 requests qdisc bypass. Repeat with `BENCH_AFP_QDISC_BYPASS=0` for ordinary kernel
 egress scheduling. Each AFP endpoint claims its own veth ingress on open. With `BENCH_CAPTURE=1` the fixture captures each
 direction at the intermediate bridge and verifies checksums, matching SYN and
-FIN flows, and zero resets. Use `analyze-wire.py` to reconstruct and compare the
-exact application stream. Performance runs use the same isolation with capture
+FIN flows, and zero resets. Use [analyze-wire](analyze-wire) to reconstruct and compare the
+exact application stream. The capture checks require Node.js. Performance runs use the same isolation with capture
 disabled.
 
 ```sh
@@ -328,13 +328,15 @@ closes both capture processes before publishing the complete marker.
 
 ## Independent capture analysis
 
-After a captured run closes, use `python3 analyze-wire.py RUN_DIRECTORY` to
+After a captured run closes, use `zutcp/bench/analyze-wire RUN_DIRECTORY` to
 check the TCP streams, FIN acknowledgments, complete FIX records and application
 readbacks. Bridge mode checks both direction-specific captures and supports
 native/native visibility. Endpoint capture supports kernel and mixed runs;
 native/native endpoint captures are explicitly excluded. The CLI rejects RSTs.
-Run `python3 analyze-wire-selftest.py` for the analyzer's positive and negative
-controls. Capture evidence establishes functionality, not physical-NIC behavior.
+Run `pnpm --dir tools/zverify test zutcp/bench/wire-analysis-test` for the
+analyzer’s positive and negative controls. The capture checks establish
+functional behavior in the fixture. The [PowerShell launcher](analyze-wire.ps1)
+accepts the same capture arguments.
 
 ### Selected recovery/control runs
 
@@ -345,8 +347,12 @@ These are representative recovery profiles, not an additional full matrix or a
 performance threshold. Keep corpus, CPU, reserve and scheduler settings identical
 when comparing matched backends; mixed roles remain functional observations.
 
-For example, run a matched order/execution loss pair and mixed market-data
-reordering with a previously built binary and fresh output directories:
+Build the Linux `zutcprecoveryio` target with the endpoint. The fixture looks
+for it beside the benchmark binary. Set `ZUTCP_RECOVERY_IO` when the helper
+is in a separate build directory.
+
+Run a matched order/execution loss pair and mixed market-data reordering with
+a previously built binary and fresh output directories:
 
 ```sh
 sudo env BENCH_TOPOLOGY=bridge BENCH_CAPTURE=1 BENCH_RECOVERY=loss \
@@ -380,8 +386,8 @@ FIN ACKs first, an identical pre-close source DATA copy delivered after close,
 a unique trigger and actual source RST, and matching kernel OutRsts deltas.
 Other resets remain errors. No active native reset is silently ignored.
 
-Run `python3 -B zutcp/bench/bench-recovery-selftest.py` for pure evidence-boundary
-vectors (no sockets). These complement the independent FIX analyzer tests;
-they do not substitute for running the real private-veth profiles. Reuse `pg`
-instead of `release` only with a separately built profiling closure, retaining
-the per-role profiling and DSO-attribution limitations described above.
+Use `zutcp/bench/bench-recovery check RUN_DIRECTORY` to recheck saved evidence.
+On Windows, use [bench-recovery.ps1](bench-recovery.ps1) with the same arguments.
+Run `pnpm --dir tools/zverify test zutcp/bench/recovery-evidence-test` for
+the offline positive and negative controls. Run both private-veth profiles
+when changing the observer or bridge gate.

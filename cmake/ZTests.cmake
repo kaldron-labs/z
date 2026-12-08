@@ -100,7 +100,7 @@ function(z_add_selected_roles)
           message(FATAL_ERROR "Selected test suites require Node.js 22.12 or later")
         endif()
         if(NOT ZPROVE_JS)
-          execute_process(COMMAND "${Z_NODE_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/setup-zprove.mjs" --find
+          execute_process(COMMAND "${Z_NODE_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/scripts/install-zprove" --find
             OUTPUT_VARIABLE ZPROVE_JS OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
         endif()
         if(NOT EXISTS "${ZPROVE_JS}")

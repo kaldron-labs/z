@@ -1,0 +1,32 @@
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { json, writeJson } from './measurement-json';
+import { report } from './load-report';
+
+test('retains full-width wire and timing integers through case JSON and the Markdown report', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'zfix-load-report-'));
+  try {
+    const path = join(directory, 'case.json');
+    const measured = 9007199254740993n;
+    writeJson(path, { pair: 'native-external', profile: 'scalar', transport: 'tls', repeat: 1,
+      diagnostic: false, status: 'passed', complete: 1, unfinished: 0, errors: 0, processErrors: 0, timeouts: 0,
+      elapsedNs: 10, wallSeconds: 1, resources: { client: { wait4: {
+        userSeconds: 0.000001, systemSeconds: 0.000002, maxRssBytes: 4096
+      } } }, clients: [{ session: 0, progress: { offered: 1, admitted: 1, complete: 1,
+        ack: 1, reports: 2, inFlight: 0, peak: 1 }, elapsedNs: 10, rxFrames: 5, txFrames: 6,
+      rxBytes: measured, txBytes: 1, retainedPeak: 8, ackNs: { p50: 1, p95: 2, p99: 3, p999: 4, max: measured } }] });
+    const retained = json(path);
+    expect(retained.clients[0].rxBytes).toBe(measured);
+    expect(readFileSync(path, 'utf8')).toContain('"rxBytes": 9007199254740993');
+    report(directory, { platform: 'linux', buildLabel: 'fixture', network: { topology: 'loopback',
+      zfixTcpBackend: 'kernel' }, differences: {} }, [retained]);
+    const text = readFileSync(join(directory, 'report.md'), 'utf8');
+    expect(text).toContain('100000000.000 | 100000000.000 | 0.000003 / 4096 | unmeasured');
+    expect(text).toContain('9007199254740993 / 1 | 8');
+    expect(text).toContain('1 / 2 / 3 / 4 / 9007199254740993');
+    expect(text).toContain('9007199254740994.000');
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,237 @@
+#!/usr/bin/env node
+// (c) Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { capture, flowTuple, reverseTuple, tcp } from '../interop/pcap-tcp';
+
+const PROFILES = new Set(['authorized', 'sender-denied', 'receiver-denied', 'stale',
+  'setup-loss', 'setup-duplicate', 'disabled-service', 'response-loss']);
+
+function fastOpenCookie(segment) {
+  const end = (segment[12] >> 4) * 4;
+  let cookie = null;
+  let offset = 20;
+  while (offset < end) {
+    const kind = segment[offset++];
+    if (!kind) break;
+    if (kind === 1) continue;
+    const length = segment[offset];
+    if (kind === 34) {
+      assert.ok(cookie === null && (length === 2 || (length >= 6 && length <= 18 && length % 2 === 0)),
+        'invalid or repeated Fast Open cookie');
+      cookie = segment.subarray(offset + 1, offset + length - 1).toString('hex');
+    }
+    offset += length - 1;
+  }
+  return cookie;
+}
+
+function readPackets(directory, source) {
+  const result = [];
+  const sides = source === 'client' ? ['server'] : source === 'server' ? ['client'] : ['server', 'client'];
+  for (const side of sides) {
+    const name = source ? 'tfo-' + source + '-source' : 'to-' + side;
+    const path = join(directory, name);
+    assert.ok(readFileSync(path + '.capture', 'utf8').includes('0 packets dropped by kernel'));
+    for (const [time, frame] of capture(path + '.pcap')) {
+      const packet = tcp(frame, { retainSegment: true });
+      if (!packet) continue;
+      const tuple = flowTuple(packet);
+      result.push({ ...packet, tuple, key: JSON.stringify(tuple), time, side,
+        cookie: fastOpenCookie(packet.segment) });
+    }
+  }
+  return result.sort((left, right) => left.time - right.time);
+}
+
+function checkSynAcks(flow, attempts, expectedAck, clientFinTime) {
+  for (const [index, packet] of attempts.entries()) {
+    assert.equal(packet.seq, flow.serverIsn);
+    assert.equal(packet.payload.length, 0);
+    if (packet.ack === expectedAck) continue;
+    // A late retry can also cover the FIN delivered after the SYN data.
+    assert.ok(index > 0 && clientFinTime !== undefined && clientFinTime <= packet.time &&
+      packet.ack === (expectedAck + 1) >>> 0, 'unexpected SYN-ACK acknowledgment');
+  }
+}
+
+function collectFlows(captured, profile, count) {
+  const flows = new Map();
+  for (const packet of captured) {
+    if (packet.side !== 'server' || (packet.flags & 0x17) !== 2) continue;
+    const identity = packet.key + '/' + packet.seq;
+    if (!flows.has(identity)) {
+      flows.set(identity, { key: packet.key, tuple: packet.tuple,
+        reverse: JSON.stringify(reverseTuple(packet.tuple)), clientIsn: packet.seq, syn: [] });
+    }
+    flows.get(identity).syn.push(packet);
+  }
+  assert.equal(flows.size, count, 'actual Fast Open connection count');
+  const connections = [...flows.values()];
+  const first = connections[0];
+  for (const [index, flow] of connections.entries()) {
+    assert.equal(flow.tuple[0], first.tuple[0]);
+    assert.deepEqual(flow.tuple.slice(2), first.tuple.slice(2));
+    flow.synAck = captured.filter(packet =>
+      packet.side === 'client' && packet.key === flow.reverse && (packet.flags & 0x17) === 0x12);
+    assert.ok(flow.synAck.length, 'missing SYN-ACK');
+    flow.serverIsn = flow.synAck[0].seq;
+    for (const { cookie } of flow.synAck) {
+      if (profile === 'response-loss' && index === 1) {
+        assert.ok(cookie === null || cookie === first.synAck[0].cookie);
+      } else if (profile === 'disabled-service' ||
+        (index === 1 && (profile === 'sender-denied' || profile === 'setup-loss'))) {
+        assert.equal(cookie, null);
+      } else {
+        assert.equal(cookie?.length, 32, 'expected a 16-byte Fast Open cookie');
+      }
+    }
+  }
+  if (profile === 'stale') {
+    assert.notEqual(first.synAck[0].cookie, connections[1].synAck[0].cookie);
+    assert.equal(connections[1].synAck[0].cookie, connections[2].synAck[0].cookie);
+  }
+  return connections;
+}
+
+function checkStream(captured, side, key, base, expected, peerTerminal, early) {
+  const seen = Buffer.alloc(expected.length);
+  let acknowledged = false;
+  let fin;
+  for (const packet of captured) {
+    if (packet.side !== side || packet.key !== key || (packet.flags & 2)) continue;
+    const start = (packet.seq - base) >>> 0;
+    const end = start + packet.payload.length;
+    if (packet.payload.length) {
+      assert.ok(end <= expected.length);
+      assert.ok(packet.payload.equals(expected.subarray(start, end)));
+      seen.fill(1, start, end);
+    }
+    if (packet.flags & 1) {
+      assert.equal(end, expected.length, 'FIN position');
+      fin ??= packet;
+    }
+    if ((packet.flags & 16) && packet.ack === peerTerminal) acknowledged = true;
+  }
+  // SYN payload equality and the SYN-ACK byte acknowledgment cover early data.
+  assert.ok((early || !seen.includes(0)) && fin && acknowledged,
+    'incomplete stream, FIN or terminal acknowledgment on ' + side);
+  return fin;
+}
+
+function checkResponseLoss(directory, flow, evidence, cookie, expectedAck, clientFinTime) {
+  const source = readPackets(directory, 'server')
+    .filter(packet => (packet.flags & 0x17) === 0x12 && packet.key === flow.reverse);
+  assert.ok(source.length >= 2);
+  checkSynAcks(flow, source, expectedAck, clientFinTime);
+  assert.equal(source[0].cookie, cookie);
+  assert.ok(source.slice(1).every(packet => packet.cookie === null || packet.cookie === cookie));
+  const delivered = flow.synAck[0].time;
+  // Both server attempts precede delivery even if the attempts are identical.
+  assert.ok(source[0].time < source[1].time && source[1].time <= delivered);
+  assert.match(readFileSync(join(directory, 'tfo-fault'), 'utf8'), /dropped [1-9][0-9]*/);
+  const retry = flow.syn[1];
+  Object.assign(evidence, { response_source_synacks: source.length,
+    dropped_synack_time: source[0].time, recovered_synack_time: delivered,
+    ordinary_syn_retries: flow.syn.length - 1,
+    recovery_first: retry && retry.time < delivered ? 'client-retry' : 'server-response' });
+}
+
+function checkSetupFault(directory, profile, flows, request, evidence) {
+  if (profile !== 'setup-loss' && profile !== 'setup-duplicate') return;
+  const fault = readFileSync(join(directory, 'tfo-fault'), 'utf8');
+  const flow = flows[1];
+  if (profile === 'setup-duplicate') {
+    assert.ok(flow.syn.length > new Set(flow.syn.map(packet => packet.segment.toString('hex'))).size);
+    assert.ok(fault.includes('duplicate 100%'));
+    return;
+  }
+  const source = readPackets(directory, 'client').filter(packet =>
+    (packet.flags & 0x17) === 2 && packet.key === flow.key && packet.seq === flow.clientIsn);
+  assert.ok(source.length >= 2 && source[0].time < flow.syn[0].time);
+  assert.equal(source[0].cookie, flows[0].synAck[0].cookie);
+  assert.ok(source[0].payload.equals(request));
+  assert.ok(source.slice(1).every(packet => packet.cookie === null && !packet.payload.length));
+  assert.match(fault, /dropped [1-9][0-9]*/);
+  evidence[1].source_syns = source.length;
+}
+
+function checkCallbacks(directory, profile, evidence, requestSize) {
+  const client = readFileSync(join(directory, 'client.err'), 'utf8').split('\n');
+  const server = readFileSync(join(directory, 'server.err'), 'utf8').split('\n');
+  const occurrences = (lines, row) => lines.filter(line => line === row).length;
+  for (const { connection, early, early_sent: earlySent } of evidence) {
+    const queued = 'tfo queued=' + connection;
+    const connected = 'tfo connected=' + connection;
+    const processed = 'tfo process=' + connection + ' early=' + Number(early) + ' bytes=' + requestSize;
+    assert.equal(occurrences(client, queued), 1);
+    assert.equal(occurrences(client, connected), 1);
+    assert.ok(client.indexOf(queued) < client.indexOf(connected));
+    assert.equal(occurrences(server, processed), 1);
+    assert.ok(server.includes(connected));
+    assert.equal(server.indexOf(processed) < server.indexOf(connected), early);
+    assert.equal(occurrences(client, 'tfo accepted=' + connection), Number(early));
+    const rejected = occurrences(client, 'tfo rejected=' + connection);
+    if (earlySent && !early) assert.equal(rejected, 1);
+    if (profile === 'response-loss' && connection === 2) assert.equal(rejected, 0);
+  }
+}
+
+function check(directory) {
+  const profilePath = join(directory, 'tfo-profile');
+  const profile = existsSync(profilePath) ? readFileSync(profilePath, 'utf8').trim() : 'authorized';
+  assert.ok(PROFILES.has(profile), 'unknown Fast Open profile');
+  const count = profile === 'stale' ? 3 : 2;
+  const request = readFileSync(join(directory, 'request'));
+  assert.ok(request.length > 0 && request.length <= 400);
+  const response = Buffer.concat([Buffer.from('echo: '), request]);
+  const captured = readPackets(directory);
+  const flows = collectFlows(captured, profile, count);
+  const evidence = flows.map((flow, index) => {
+    const earlySent = index > 0 && profile !== 'sender-denied' && profile !== 'disabled-service';
+    const fallbackSyn = profile === 'setup-loss' && index === 1;
+    const early = earlySent && profile !== 'receiver-denied' && !fallbackSyn &&
+      !(profile === 'stale' && index === 1);
+    const expectedAck = (flow.clientIsn + 1 + (early ? request.length : 0)) >>> 0;
+    const cookie = earlySent ? flows[index - 1].synAck[0].cookie : '';
+    for (const [attempt, packet] of flow.syn.entries()) {
+      const ordinaryRetry = profile === 'response-loss' && index === 1 && attempt > 0;
+      const noCookie = fallbackSyn || ordinaryRetry || (profile === 'sender-denied' && index === 1);
+      const synData = earlySent && !fallbackSyn && !ordinaryRetry;
+      assert.equal(packet.cookie, noCookie ? null : cookie);
+      assert.ok(synData ? packet.payload.equals(request) : !packet.payload.length);
+      assert.equal(packet.flags & 1, 0);
+    }
+
+    const firstClientFin = checkStream(captured, 'server', flow.key, flow.clientIsn + 1, request,
+      (flow.serverIsn + response.length + 2) >>> 0, early);
+    checkStream(captured, 'client', flow.reverse, flow.serverIsn + 1, response,
+      (flow.clientIsn + request.length + 2) >>> 0, false);
+    const responseLoss = profile === 'response-loss' && index === 1;
+    const clientFinTime = responseLoss ? firstClientFin.time : undefined;
+    checkSynAcks(flow, flow.synAck, expectedAck, clientFinTime);
+    const result = { connection: index + 1, early_sent: earlySent, early, fallback_syn: fallbackSyn,
+      syns: flow.syn.length, synacks: flow.synAck.length, cookie: flow.syn[0].cookie ?? '', bytes: request.length };
+    if (responseLoss) {
+      assert.ok(firstClientFin.flags & 16);
+      checkResponseLoss(directory, flow, result, cookie, expectedAck, clientFinTime);
+    }
+    return result;
+  });
+
+  checkSetupFault(directory, profile, flows, request, evidence);
+  checkCallbacks(directory, profile, evidence, request.length);
+  const line = Buffer.concat([response, Buffer.from('\n')]);
+  assert.ok(readFileSync(join(directory, 'client.out')).equals(Buffer.concat(Array(count).fill(line))));
+  const report = { mode: 'tfo', profile, same_process_connections: count,
+    connections: evidence, request_sha256: createHash('sha256').update(request).digest('hex') };
+  writeFileSync(join(directory, 'tfo-evidence.json'), JSON.stringify(report, null, 2) + '\n');
+  console.log('# TFO ' + profile + ': exact retained bytes, callbacks, ordinary FIN and echo');
+}
+
+assert.equal(process.argv.length, 3, 'Usage: zutcptfo DIRECTORY');
+check(process.argv[2]);

@@ -20,7 +20,7 @@ import (
 	"github.com/quic-go/quic-go/http3"
 )
 
-// Independent peer self-test; native transport qualification is run-go.py.
+// Independent peer self-test; run-go qualifies the native transport.
 func TestPeer(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {

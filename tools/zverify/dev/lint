@@ -1,0 +1,45 @@
+#!/usr/bin/env node
+import { execFileSync } from 'node:child_process';
+import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ESLint } from 'eslint';
+import config from './eslint-config';
+
+const root = fileURLToPath(new URL('../../..', import.meta.url));
+const options = process.argv.slice(2);
+if (options.some(option => option !== '--fix')) throw new Error('Usage: lint [--fix]');
+const eslint = new ESLint({
+  cwd: root,
+  fix: options.includes('--fix'),
+  overrideConfigFile: true,
+  overrideConfig: config
+});
+
+const paths = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], { cwd: root, encoding: 'utf8' });
+const results = [];
+for (const path of new Set(paths.split('\0'))) {
+  if (!path || path.startsWith('arc/') || path.includes('/node_modules/')) continue;
+  const extension = extname(path);
+  if (extension && !['.js', '.mjs', '.cjs'].includes(extension)) continue;
+  const file = join(root, path);
+  if (!statSync(file, { throwIfNoEntry: false })?.isFile()) continue;
+  const source = readFileSync(file, 'utf8');
+  if (!extension) {
+    const nodeEntry = /^#![^\n]*\bnode\b/.test(source);
+    const module = !source.startsWith('#!') &&
+      /^(?:import +(?:['"{*]|\w+(?:,| +from +))|export +(?:async +|const |let |function |class |default |\{|\*))/m.test(source);
+    if (!nodeEntry && !module) continue;
+  }
+
+  // ESLint needs a JavaScript filename to select JavaScript rules.
+  const [result] = await eslint.lintText(source, { filePath: extension ? file : file + '.js' });
+  if (result.output !== undefined) writeFileSync(file, result.output);
+  result.filePath = file;
+  results.push(result);
+}
+
+const formatter = await eslint.loadFormatter('stylish');
+const report = await formatter.format(results);
+if (report) process.stderr.write(report);
+if (results.some(result => result.errorCount || result.warningCount)) process.exitCode = 1;

@@ -68,7 +68,7 @@ netemStats() {
 }
 start_wire_gate() {
   mkfifo "$out/wire-origins" "$out/wire-release"
-  python3 ./zutcprecovery.py wire-gate "$out" zutcpmlpa 18191 &
+  ./test-recovery wire-gate "$out" zutcpmlpa 18191 &
   origin_monitor=$!
   for ((i=0;i<1000;i++)); do
     if [[ -f $out/wire-monitor-ready ]]; then break; fi
@@ -123,7 +123,7 @@ if [[ $mode == passive-tuple || $mode == paws-wrap ]]; then
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
   zprove --exec cat "$out/native.out" > "$out/tapcheck.log"
-  python3 ./zutcprecovery.py "$mode" "$out"
+  ./test-recovery "$mode" "$out"
   exit 0
 fi
 if [[ $mode == positive-window ]]; then
@@ -141,7 +141,7 @@ if [[ $mode == positive-window ]]; then
     done
     grep -q 'listening on' "$out/$side-side.capture"
   done
-  python3 ./zutcprecovery.py positive-window-probe "$out" zutcpmlpa &
+  ./test-recovery positive-window-probe "$out" zutcpmlpa &
   monitor=$!
   for ((i=0;i<1000;i++)); do
     if [[ -f $out/monitor-ready ]]; then break; fi
@@ -162,7 +162,7 @@ if [[ $mode == positive-window ]]; then
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
   zprove --exec cat "$out/native.out" > "$out/tapcheck.log"
-  python3 ./zutcprecovery.py positive-window "$out"
+  ./test-recovery positive-window "$out"
   exit 0
 fi
 if [[ $mode == native-zero-close || $mode == native-hub-stop ||
@@ -227,7 +227,7 @@ if [[ $mode == native-zero-close || $mode == native-hub-stop ||
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
   zprove --exec cat "$out/native.out" > "$out/tapcheck.log"
-  python3 ./zutcprecovery.py native-lifecycle "$out"
+  ./test-recovery native-lifecycle "$out"
   exit 0
 fi
 if [[ $mode == shared-active || $mode == shared-passive || $mode == conservative-tuple ]]; then
@@ -262,9 +262,9 @@ if [[ $mode == shared-active || $mode == shared-passive || $mode == conservative
   zprove --exec cat "$out/native.out" > "$out/tapcheck.log"
   if [[ $mode == conservative-tuple ]]; then
     grep -q 'client tuple remains in closed history' "$out/native.err"
-    python3 ./zutcprecovery.py conservative-tuple "$out"
+    ./test-recovery conservative-tuple "$out"
   else
-    python3 ./zutcprecovery.py shared-admission "$out"
+    ./test-recovery shared-admission "$out"
   fi
   exit 0
 fi
@@ -333,7 +333,7 @@ if [[ $mode == native-history-client || $mode == native-history-server ]]; then
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
   zprove --exec cat "$out/native.out" > "$out/tapcheck.log"
-  python3 ./zutcprecovery.py native-history "$out"
+  ./test-recovery native-history "$out"
   exit 0
 fi
 if [[ $mode == abort-reject || $mode == abort-fatal-client || $mode == abort-fatal-server ]]; then
@@ -374,7 +374,7 @@ if [[ $mode == abort-reject || $mode == abort-fatal-client || $mode == abort-fat
     grep -q 'listening on' "$out/$side-side.capture"
   done
   if [[ $mode != abort-reject ]]; then
-    timeout 25 python3 ./zutcprecovery.py abort-inject "$out" "$monitor_dev" &
+    timeout 25 ./test-recovery abort-inject "$out" "$monitor_dev" &
     monitor=$!
     for ((i=0;i<1000;i++)); do
       if [[ -f $out/monitor-ready ]]; then break; fi
@@ -415,7 +415,7 @@ if [[ $mode == abort-reject || $mode == abort-fatal-client || $mode == abort-fat
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
   zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
-  python3 ./zutcprecovery.py abort "$out"
+  ./test-recovery abort "$out"
   exit 0
 fi
 if [[ $mode == rst-client || $mode == rst-server ]]; then
@@ -473,7 +473,7 @@ if [[ $mode == rst-client || $mode == rst-server ]]; then
     grep -q '0 packets dropped by kernel' "$out/$direction-side.capture"
   done
   zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
-  python3 ./zutcprecovery.py rst "$out"
+  ./test-recovery rst "$out"
   exit 0
 fi
 if [[ $mode == fin-window-client || $mode == fin-window-server ]]; then
@@ -499,7 +499,7 @@ if [[ $mode == fin-window-client || $mode == fin-window-server ]]; then
     done
     grep -q 'listening on' "$out/to-$direction.capture"
   done
-  python3 ./zutcprecovery.py fin-window-probe "$out" "$monitor_dev" &
+  ./test-recovery fin-window-probe "$out" "$monitor_dev" &
   monitor=$!
   for ((i=0;i<1000;i++)); do
     if [[ -f $out/monitor-ready ]]; then break; fi
@@ -520,7 +520,7 @@ if [[ $mode == fin-window-client || $mode == fin-window-server ]]; then
     grep -q '0 packets dropped by kernel' "$out/to-$direction.capture"
   done
   zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
-  python3 ./zutcprecovery.py fin-window "$out"
+  ./test-recovery fin-window "$out"
   exit 0
 fi
 if [[ $mode == fin-client || $mode == fin-server ]]; then
@@ -586,7 +586,7 @@ if [[ $mode == fin-client || $mode == fin-server ]]; then
   stop_capture
   grep -q '0 packets dropped by kernel' "$out/final-ack.capture"
   zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
-  python3 ./zutcprecovery.py final-ack "$out"
+  ./test-recovery final-ack "$out"
   exit 0
 fi
 if [[ $mode == window || $mode == restart || $mode == lost-window ]]; then
@@ -654,7 +654,7 @@ if [[ $mode == window || $mode == restart || $mode == lost-window ]]; then
   sleep 1.1 # final libpcap drain on the fixture control caller
   stop_capture
   zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
-  python3 ./zutcprecovery.py "$mode" "$out"
+  ./test-recovery "$mode" "$out"
   exit 0
 fi
 [[ $mode == loss ]]

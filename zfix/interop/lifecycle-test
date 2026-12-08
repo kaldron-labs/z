@@ -1,0 +1,199 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { mkdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { certificate, digest, records, stamp } from '../util/pair-test';
+import { casesTap, finishCase, fixture, launch, PAIRS, RELAY, tlsArgs, writeJson } from './fixture-config';
+
+function completed(rows, count, client, connections, recover = false) {
+  const results = rows.filter(row => row.event === 'result');
+  assert.equal(results.length, 1);
+  const [row] = results;
+  assert.equal(row.session, 1);
+  assert.equal(row.errors, 0);
+  assert.equal(row.connections, connections);
+  const progress = row.progress;
+  for (const key of ['admitted', 'complete']) assert.equal(progress[key], count);
+  if (recover) assert.ok(progress.reports >= count * 2);
+  else assert.equal(progress.reports, count * 2);
+  for (const key of ['unknown', 'invalid', 'refused']) assert.equal(progress[key], 0);
+  if (client) {
+    for (const key of ['offered', 'ack']) assert.equal(progress[key], count);
+    assert.equal(progress.inFlight, 0);
+    for (const key of ['ackNs', 'terminalNs']) assert.equal(row[key].count, count);
+  }
+  return row;
+}
+
+function wire(path) {
+  const rows = records(path);
+  const results = rows.filter(row => row.event === 'result');
+  assert.equal(results.length, 1);
+  assert.equal(results[0].errors, 0);
+  return rows.filter(row => row.event === 'frame');
+}
+
+function continuity(first, second, reset) {
+  return Object.fromEntries(['up', 'down'].map(direction => {
+    const previous = first.filter(row => row.direction === direction && row.possDup !== 'Y');
+    const logon = second.find(row => row.direction === direction);
+    assert.ok(previous.length && logon?.kind === 'A');
+    const prior = Math.max(...previous.map(row => row.seq));
+    if (reset) {
+      assert.equal(logon.seq, 1);
+      assert.equal(logon.admin['141'], 'Y');
+    } else {
+      assert.equal(logon.seq, prior + 1);
+      assert.notEqual(logon.admin['141'], 'Y');
+    }
+    return [direction, { previous_last: prior, next_logon: logon }];
+  }));
+}
+
+function recovered(first, second) {
+  const upOrders = row => row.direction === 'up' && row.kind === 'D';
+  const original = first.filter(row => upOrders(row) && row.possDup !== 'Y');
+  assert.ok(original.length, 'saved business history was not recorded');
+  const bySeq = new Map(original.map(row => [row.seq, row]));
+  const persisted = [...bySeq.keys()];
+  const replay = [];
+  for (const row of second.filter(upOrders)) {
+    const old = bySeq.get(row.seq);
+    if (row.possDup !== 'Y') {
+      assert.ok(!old, 'ordinary sequence reused: ' + row.seq);
+      bySeq.set(row.seq, row);
+      continue;
+    }
+    assert.ok(old, 'replay has no preceding original: ' + row.seq);
+    assert.equal(row.body_sha256, old.body_sha256);
+    assert.equal(stamp(row.original), stamp(old.time));
+    assert.ok(stamp(row.time) >= stamp(row.original));
+    replay.push(row);
+  }
+  const replayed = new Set(replay.map(row => row.seq));
+  assert.ok(persisted.every(seq => replayed.has(seq)), 'replay omitted a persisted order');
+  const requests = second.filter(row => row.direction === 'down' && row.kind === '2');
+  const low = Math.min(...persisted), high = Math.max(...persisted);
+  assert.ok(requests.some(row => Number(row.admin['7']) <= low &&
+    (Number(row.admin['16']) === 0 || Number(row.admin['16']) >= high)));
+  const fills = second.filter(row => row.direction === 'up' && row.kind === '4' && row.admin['123'] === 'Y');
+  assert.ok(fills.length, 'unavailable standard administrative history was not gap-filled');
+  return { replayed: replay, requests, gap_fills: fills };
+}
+
+async function runCase(root, client, server, pair, transport, profile, signal) {
+  const reset = profile === 'reset', recover = profile === 'recover';
+  const directory = join(root, [pair, transport, profile].join('-'));
+  mkdirSync(directory);
+  const common = ['--warmup', '0', '--sessions', '1', '--inflight', '4', '--deadline', '25',
+    '--heartbeat', '30', '--version', 'FIX.4.4', '--mode', '4'];
+  const tls = tlsArgs(root, transport);
+  const data = { pair, transport, profile, reset, commands: {}, status: 'running', events: [] };
+  const peers = new Map();
+  const started = process.hrtime.bigint();
+  function record(event, values) {
+    data.events.push({ event, ns: Number(process.hrtime.bigint() - started), ...values });
+  }
+  function start(name, command, events = true) {
+    data.commands[name] = command;
+    const peer = launch(directory, name, command, events);
+    peers.set(name, peer);
+    record('started', { name, pid: peer.pid });
+    return peer;
+  }
+  async function finish(name, seconds) {
+    const peer = peers.get(name);
+    assert.equal(await peer.wait(seconds, signal), 0, name + ' did not finish cleanly');
+    return records(join(directory, name + '.jsonl'));
+  }
+
+  try {
+    const serverCommand = [server, '--port', '0', '--count', '8', '--connections', '2', ...common, ...tls];
+    if (reset) serverCommand.push('--reset-logon');
+    if (recover) serverCommand.push('--recover-rx', '1');
+    const acceptor = start('server', serverCommand, ['ready', 'reconnect_ready']);
+    const opened = await acceptor.ready(10, signal);
+    assert.ok(opened.ports.length === 1 && opened.ports[0] > 0);
+    const checkpoint = join(directory, 'checkpoint.bin');
+    const traces = [];
+    const clients = [];
+    for (const phase of [1, 2]) {
+      const relayName = 'relay' + phase;
+      const trace = join(directory, 'wire' + phase + '.jsonl');
+      const relay = start(relayName, [process.execPath, RELAY, '--ports', String(opened.ports[0]),
+        '--trace', trace, '--deadline', '35', ...tls]);
+      const endpoint = await relay.ready(10, signal);
+      const command = [client, '--host', 'localhost', '--ports', String(endpoint.ports[0]),
+        '--count', '4', ...common, ...tls];
+      if (phase === 1) command.push('--state-out', checkpoint);
+      else {
+        command.push('--key-offset', '4');
+        if (reset) command.push('--reset-logon');
+        else command.push('--state-in', checkpoint);
+      }
+      const name = 'client' + phase;
+      const initiator = start(name, command);
+      record('client-ready', { phase, record: await initiator.ready(10, signal) });
+      clients.push(completed(await finish(name, 35), 4, true, 1));
+      record('client-exited', { phase, exit: initiator.exitStatus });
+      await finish(relayName, 10);
+      traces.push(wire(trace));
+      if (phase === 1) {
+        const saved = statSync(checkpoint);
+        assert.ok(saved.isFile() && saved.size > 0);
+        data.checkpoint = { bytes: saved.size, sha256: digest(checkpoint) };
+        const barrier = await acceptor.event('reconnect_ready', 10, signal);
+        assert.equal(barrier.connection, 2);
+        assert.deepEqual(barrier.ports, opened.ports);
+        assert.ok(['owner-drained', 'sdk-drop-before-accept'].includes(barrier.barrier), JSON.stringify(barrier));
+        record('reconnect-barrier', { record: barrier });
+      }
+    }
+    const served = completed(await finish('server', 35), 8, false, 2, recover);
+    data.continuity = continuity(...traces, reset);
+    if (recover) {
+      data.recovery = recovered(...traces);
+      assert.ok(served.cached > 0 && clients[1].oldReports > 0);
+    }
+    data.results = { clients, server: served };
+    data.status = 'passed';
+  } catch (error) {
+    Object.assign(data, { status: 'failed', error: error.message, traceback: error.stack });
+    throw error;
+  } finally {
+    await finishCase(directory, data, [...peers.values()].reverse(), () => {
+      data.exits = Object.fromEntries([...peers].map(([name, peer]) => [name, peer.exitStatus ?? null]));
+    });
+  }
+}
+
+const PROFILES = ['resume', 'reset', 'recover'];
+await fixture('lifecycle-test', {
+  options: { 'tcp-only': { type: 'boolean' }, profile: { type: 'string', multiple: true }, pair: { type: 'string' } },
+  usage: '[--tcp-only] [--profile resume|reset|recover] [--pair PAIR]',
+  validate: values => {
+    if (values.pair && !PAIRS.includes(values.pair)) throw new Error('unknown peer pairing');
+    if (values.profile?.some(profile => !PROFILES.includes(profile))) throw new Error('unknown lifecycle profile');
+  }
+}, async ({ root, programs, manifest, values, signal }) => {
+  certificate(root);
+  writeJson(join(root, 'manifest.json'), {
+    ...manifest, harness_sha256: digest(fileURLToPath(import.meta.url)),
+    programs: Object.fromEntries(Object.values(programs).map(path => {
+      const sha256 = digest(path);
+      return [path, { wrapper_sha256: sha256, binary_sha256: sha256 }];
+    })),
+    verification: 'TLS relay validates upstream CA and localhost. Client validates relay.',
+    scope: 'fresh client checkpoint restart, explicit reset and persisted replay against one acceptor'
+  });
+  const pairs = values.pair ? [values.pair] : PAIRS;
+  const cases = pairs.flatMap(pair => (values['tcp-only'] ? ['tcp'] : ['tcp', 'tls'])
+    .flatMap(transport => (values.profile ?? PROFILES).map(profile => ({
+      label: [pair, transport, profile].join(' '), pair, transport, profile
+    }))));
+  await casesTap(root, 'lifecycle', cases, '# artifacts: ', signal, ({ pair, transport, profile }) => {
+    const [client, server] = pair.split('-');
+    return runCase(root, programs[client + '_client'], programs[server + '_server'], pair, transport, profile, signal);
+  }, { summary: false });
+});

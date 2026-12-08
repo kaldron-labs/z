@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { pairCases, runPair } from '../util/pair-test';
+
+const usage = 'Usage: native-io-test [--client FILE] [--server FILE] [--pair NAME] [--artifacts DIR]\n' +
+  '  [--tcp-only] [--smoke] [--canonical] [--workflows] [--case NAME] [--fault ACTION]\n' +
+  '  [--fault-kind MSGTYPE] [--fault-direction up|down] [--expect-reject]\n' +
+  '  [--ready-timeout SECONDS] [--process-timeout SECONDS]';
+
+const tap = process.env.ZFIX_IO_TAP === '1';
+
+function options() {
+  const def = name => fileURLToPath(new URL('../util/' + name + (process.platform === 'win32' ? '.exe' : ''), import.meta.url));
+  const { values } = parseArgs({ options: {
+    client: { type: 'string', default: process.env.ZFIX_IO_CLIENT ?? def('zfix') },
+    server: { type: 'string', default: process.env.ZFIX_IO_SERVER ?? def('zfixd') },
+    pair: { type: 'string', default: 'native-native' }, artifacts: { type: 'string' },
+    'tcp-only': { type: 'boolean' }, smoke: { type: 'boolean' }, canonical: { type: 'boolean' },
+    workflows: { type: 'boolean' }, case: { type: 'string', multiple: true },
+    'ready-timeout': { type: 'string', default: '10' }, 'process-timeout': { type: 'string', default: '40' },
+    fault: { type: 'string' }, 'fault-kind': { type: 'string', default: 'D' },
+    'fault-direction': { type: 'string', default: 'up' }, 'expect-reject': { type: 'boolean' },
+    help: { type: 'boolean', short: 'h' }
+  } });
+  if (values.help) return;
+  if (values.fault !== undefined && !['pass', 'drop', 'duplicate', 'fragment', 'unknown', 'qty', 'checksum', 'length'].includes(values.fault)) {
+    throw new Error('invalid fault: ' + values.fault);
+  }
+  if (!['up', 'down'].includes(values['fault-direction'])) throw new Error('fault direction must be up or down');
+  const readyTimeout = Number(values['ready-timeout']);
+  const processTimeout = Number(values['process-timeout']);
+  if (![readyTimeout, processTimeout].every(value => Number.isFinite(value) && value > 0)) {
+    throw new Error('timeouts must be positive and finite');
+  }
+  const cases = pairCases({ smoke: values.smoke, canonical: values.canonical, workflows: values.workflows, names: values.case });
+  return { values, readyTimeout, processTimeout, cases };
+}
+
+let input;
+try {
+  input = options();
+  if (!input) console.log(usage);
+} catch (error) {
+  console.error(error.message + '\n' + usage);
+  process.exitCode = 2;
+}
+
+if (input) {
+  const controller = new AbortController();
+  const interrupted = signal => controller.abort(new Error(signal));
+  process.on('SIGINT', interrupted);
+  process.on('SIGTERM', interrupted);
+  if (tap) console.log('TAP version 13\n1..1');
+  try {
+    const { values, readyTimeout, processTimeout } = input;
+    const root = values.artifacts ? resolve(values.artifacts) : mkdtempSync(join(tmpdir(), 'zfix-pair-'));
+    const direction = values['fault-direction'];
+    const receiver = values.pair.split('-')[direction === 'up' ? 1 : 0];
+    const fault = values.fault;
+    const negative = values['expect-reject'] || fault === 'qty' ||
+      (['checksum', 'length'].includes(fault) && receiver === 'native');
+    const cases = negative ? input.cases.map(workload => [...workload.slice(0, -1), true]) : input.cases;
+    const relay = fault ? ['--action', fault, '--kind', values['fault-kind'], '--direction', direction] : undefined;
+    const args = {
+      client: values.client, server: values.server, pair: values.pair, artifacts: root,
+      tcp_only: Boolean(values['tcp-only']), smoke: Boolean(values.smoke), canonical: Boolean(values.canonical),
+      workflows: Boolean(values.workflows), cases: values.case ?? null, ready_timeout: readyTimeout,
+      process_timeout: processTimeout, fault: fault ?? null, fault_kind: values['fault-kind'],
+      fault_direction: direction, expect_reject: Boolean(values['expect-reject'])
+    };
+    await runPair(values.client, values.server, root, cases, {
+      pair: values.pair, tcpOnly: args.tcp_only, canonical: args.canonical, workflows: args.workflows, args,
+      relay, readyTimeout, processTimeout, signal: controller.signal, log: tap ? console.error : console.log
+    });
+    if (tap) console.log('ok 1 - native FIX utility pair');
+  } catch (error) {
+    console.error('native-io-test: ' + error.message);
+    if (tap) console.log('not ok 1 - native FIX utility pair');
+    process.exitCode = controller.signal.aborted ? (controller.signal.reason.message === 'SIGINT' ? 130 : 143) : 1;
+  } finally {
+    process.off('SIGINT', interrupted);
+    process.off('SIGTERM', interrupted);
+  }
+}

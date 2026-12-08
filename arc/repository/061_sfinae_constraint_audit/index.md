@@ -8,14 +8,14 @@ A separate compiler probe confirmed that
 [`ZtArray::all`](../../../zt/src/ZtArray.hh#L1016) accepts an explicit
 `void` at a call that fails when deduction uses its default.
 
-[`sfinae_default`](../../../tools/zverify/cpp.mjs) checks constraint-only
+[`sfinae_default`](../../../tools/zverify/cpp) checks constraint-only
 defaults on function templates. It follows aliases that forward a result
 type through `ZuIfT` and recognizes Z wrappers that select a helper's member
 type. Defaults consumed as types and class-template detection parameters
 stay outside the check. The checker reports without applying edits because
 a signature change can affect overloads, explicit calls, and symbols.
 
-[`sfinae_predicate`](../../../tools/zverify/cpp.mjs) reports a redundant
+[`sfinae_predicate`](../../../tools/zverify/cpp) reports a redundant
 `decltype` around an existing `ZuIfT` gate. It reports predicate-only
 probes for review because changing them to test truth changes participation.
 The [array deduction guide](../../../zu/src/ZuArray.hh#L1034) is an example.

@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { arch, release, tmpdir, type } from 'node:os';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import { digest, FixtureProcess } from '../util/pair-test';
+
+export const PAIRS = ['native-native', 'native-quickfix', 'quickfix-native', 'quickfix-quickfix'];
+export const RELAY = fileURLToPath(new URL('./fault-proxy', import.meta.url));
+
+const EXECUTABLES = {
+  'native-client': '../util/zfix', 'native-server': '../util/zfixd',
+  'quickfix-client': './quickfix', 'quickfix-server': './quickfixd'
+};
+const LOCK = new URL('./quickfix.lock', import.meta.url);
+
+export function positiveSeconds(value) {
+  const count = Number(value);
+  if (!Number.isFinite(count) || count <= 0) throw new Error('timeout must be positive and finite');
+  return count;
+}
+
+export function dictionaryManifest(dictionary) {
+  const lock = readFileSync(LOCK, 'utf8');
+  const expected = /^QUICKFIX_FIX44_SHA256=(\S+)$/m.exec(lock)?.[1];
+  assert.ok(expected, 'invalid QuickFIX dictionary pin');
+  assert.equal(digest(dictionary), expected, 'canonical FIX44 dictionary mismatch');
+  return {
+    platform: [type(), release(), arch()].join('-'), dictionary: resolve(dictionary),
+    dictionary_sha256: expected, quickfix_lock: lock
+  };
+}
+
+export function programManifest(programs) {
+  return Object.fromEntries(Object.entries(programs).map(([name, path]) => {
+    const sha256 = digest(path);
+    return [name, { path, sha256, binary_sha256: sha256 }];
+  }));
+}
+
+export function writeJson(path, data) {
+  writeFileSync(path, JSON.stringify(data, null, 2) + '\n');
+}
+
+export function tlsArgs(root, transport) {
+  return transport === 'tcp' ? ['--tcp'] : [
+    '--cert', join(root, 'cert.pem'), '--key', join(root, 'key.pem'), '--ca', join(root, 'cert.pem')
+  ];
+}
+
+export function launch(directory, name, command, events) {
+  return new FixtureProcess(command, join(directory, name + '.jsonl'), join(directory, name + '.log'), events);
+}
+
+export async function finishCase(directory, data, processes, finish = () => {}) {
+  const cleanup = await Promise.allSettled(processes.map(peer => peer?.stop()));
+  finish();
+  const failure = cleanup.find(outcome => outcome.status === 'rejected');
+  if (failure) {
+    data.status = 'failed';
+    data.cleanup_error = failure.reason.message;
+  }
+  writeJson(join(directory, 'case.json'), data);
+  if (failure) throw failure.reason;
+}
+
+export async function fixture(name, { options, usage, validate, roles = Object.keys(EXECUTABLES) }, work) {
+  const spec = Object.fromEntries(roles.map(role => [role, { type: 'string',
+    default: fileURLToPath(new URL(EXECUTABLES[role] + (process.platform === 'win32' ? '.exe' : ''), import.meta.url))
+  }]));
+  let values;
+  try {
+    ({ values } = parseArgs({ options: {
+      ...spec, dictionary: { type: 'string' }, artifacts: { type: 'string' },
+      ...options, help: { type: 'boolean', short: 'h' }
+    } }));
+    if (values.help) {
+      console.log('Usage: ' + name + ' --dictionary FILE [--artifacts DIR] ' + usage);
+      return;
+    }
+    if (!values.dictionary) throw new Error('--dictionary is required');
+    validate?.(values);
+  } catch (error) {
+    console.error(name + ': ' + error.message);
+    process.exitCode = 2;
+    return;
+  }
+
+  const controller = new AbortController();
+  const interrupt = signal => controller.abort(new Error(signal));
+  process.on('SIGINT', interrupt);
+  process.on('SIGTERM', interrupt);
+  try {
+    const root = values.artifacts ? resolve(values.artifacts) : mkdtempSync(join(tmpdir(), 'zfix-' + name + '-'));
+    mkdirSync(root, { recursive: true });
+    assert.equal(readdirSync(root).length, 0, 'artifact directory must be empty: ' + root);
+    const programs = Object.fromEntries(roles.map(role => [role.replace('-', '_'), resolve(values[role])]));
+    await work({ root, programs, values, manifest: dictionaryManifest(values.dictionary), signal: controller.signal });
+  } catch (error) {
+    process.stdout.write('Bail out! ' + name + ': ' + error.message.split('\n')[0] + '\n');
+    process.exitCode = controller.signal.aborted ? (controller.signal.reason.message === 'SIGINT' ? 130 : 143) : 1;
+  } finally {
+    process.off('SIGINT', interrupt);
+    process.off('SIGTERM', interrupt);
+  }
+}
+
+export async function casesTap(root, name, cases, title, signal, run, { errorDetails, summary = true } = {}) {
+  const tap = line => {
+    appendFileSync(join(root, name + '.tap'), line + '\n');
+    console.log(line);
+  };
+  tap(title + root);
+  tap('1..' + cases.length);
+  let failed = 0;
+  for (const [index, test] of cases.entries()) {
+    signal.throwIfAborted();
+    const number = index + 1;
+    const label = test.label;
+    try {
+      await run(test);
+      tap(`ok ${number} - ${label}`);
+    } catch (error) {
+      signal.throwIfAborted();
+      ++failed;
+      tap(`not ok ${number} - ${label}`);
+      if (errorDetails) {
+        const path = errorDetails(test, number, error);
+        tap('# details: ' + path);
+      } else {
+        for (const line of error.message.split('\n')) tap('# ' + line);
+      }
+    }
+  }
+  if (summary) {
+    writeJson(join(root, 'summary.json'), { cases: cases.length, failed, passed: cases.length - failed });
+  }
+  if (failed) process.exitCode = 1;
+}
+
+export function retainError(root, number, error) {
+  const path = join(root, 'failure-' + number + '.log');
+  writeFileSync(path, error.stack + '\n');
+  return path;
+}

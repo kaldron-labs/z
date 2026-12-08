@@ -50,9 +50,16 @@ zfb/interop/zfbiobench 100000 64 7 wideops
 Arguments are count, payload size, sample count, and optional `wide`, `ops`,
 `wideops`, `vectors`, `write` or `widewrite` mode. Correctness checks run before timing. Compiler barriers prevent repeated
 reads from being hoisted and make the complete constructed object observable,
-including fields outside the checksum; they emit no CPU instructions. Use `libtool exec`
-with GDB and `trace-growth.py` for separate allocator-request and growth-copy measurements on the retained x86-64 build;
-never interpret instrumented runs as latency measurements.
+including fields outside the checksum; they emit no CPU instructions. Run
+the [Node.js allocation tracer](trace-growth) with GDB on the Linux x86-64
+release build with debug information.
+
+```sh
+zfb/interop/trace-growth build/gcc-release/bin/zfbiobench 3 65536 1
+```
+
+For a libtool build, invoke the tracer through `libtool --mode=execute`.
+Treat the instrumented run as allocation and copy evidence.
 
 The `ops` and `wideops` modes also report `verify_canonical_schema` and
 `verify_native_schema`. Each gives both verifiers identical BFBS and payload
@@ -217,9 +224,9 @@ work or encoded size. This applies to byte, inline and table vectors.
 
 ### Release allocation trace
 
-`trace-growth.py` now uses the retained release build's allocation-cache entry.
-It separates fixed-pool requests from variable-heap requests and includes
-`Bench::run` setup/teardown. The original allocation-only traces omitted unavailable growth/copy counters
+`trace-growth` uses GDB/MI to observe the retained release build's allocation-cache
+entry and caller-visible variable-heap entry points. It includes `Bench::run`
+setup and teardown. The original allocation-only traces omitted unavailable growth/copy counters
 rather than returning misleading zeroes. Narrow/wide 64-byte and vector 65536-byte
 three-iteration traces match canonical/native allocation requests.
 This does not close the full allocation/copy or latency acceptance gates.

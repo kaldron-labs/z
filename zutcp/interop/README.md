@@ -30,9 +30,12 @@ repeating connections within the same process; the baseline uses one connection.
 
 Each case retains request/output/error files, role identities, kernel version,
 kernel SACK/WS/TS/ECN/TFO settings, offload settings, two directional captures and
-`tcp-evidence.json` in its test residue directory. The standalone Python checker
+`tcp-evidence.json` in its test residue directory. The [Node.js checker](zutcptcp)
 verifies checksums, standard TCP options, raw application payload, sequence
-positions, EOF framing and final FIN acknowledgments. `roles` identifies the
+positions, EOF framing and final FIN acknowledgments. To recheck retained
+evidence, run `./zutcp/interop/zutcptcp DIRECTORY DIRECTION FAMILY PROFILE`
+or use [zutcptcp.ps1](zutcptcp.ps1) with the same arguments on Windows.
+`roles` identifies the
 native driver as `application` or `protocol`. The application reports successful
 multiplexer stop. Private protocol roles additionally report the stopped
 MxPlugin's empty connection/Tx admissions and configured control count; these
@@ -65,8 +68,9 @@ roles. The separate Ztls consumer fixture is not invoked by these tools.
   FIN directions; native owner/provider drain remains mandatory.
 
 FIFO waits run on utility main threads. Native callbacks only signal readiness or
-retain the existing Reader and return. The observer reads raw frames but never
-transmits a TCP segment. Kernel version, effective namespace TCP policies,
+retain the existing Reader and return. On Linux, `zutcpkernelio` reads raw
+frames inside the private bridge namespace. The Node.js observer interprets
+the packet records and releases the fixture gates. Kernel version, effective namespace TCP policies,
 offloads, pcaps, fault counters and `tcp-evidence.json` remain in each residue.
 These profiles complement the controlled backing-lifetime assertions. Repeated
 sessions, reset and opt-in kernel TFO have the separate profiles below.

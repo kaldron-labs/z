@@ -80,7 +80,7 @@ prepare_selection() {
   case ";$selection;" in
     *';analysis-clang;'*)
       if [ -n "$install" ]; then
-        node "$source_root/tools/zverify/setup.mjs" --scope "$install" \
+        "$source_root/tools/zverify/setup" --scope "$install" \
           --tool-path "$z_local_prefix/bin" --tool-path "$z_user_prefix/bin" ||
           die 'zverify installation failed'
       fi ;;
@@ -119,7 +119,7 @@ use_cmake_pkg_config_prefixes() {
 }
 
 have_node() {
-  have node && node -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22 || (a===22 && b>=12) ? 0 : 1)'
+  have node && node --input-type=module -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22 || (a===22 && b>=12) ? 0 : 1)'
 }
 
 link_cpp() {
@@ -162,7 +162,6 @@ CPP
     gnome-keyring) have gnome-keyring-daemon ;;
     xvfb-run) have xvfb-run && have Xvfb && have xauth ;;
     python-cryptography) python3 -c 'import cryptography' >/dev/null 2>&1 ;;
-    python-tomli) python3 -c 'import tomli; tomli.loads("text = {\n time = 12:34,\n}")' ;;
     go1.*)
       minimum_go_minor=${1#go1.}
       go_version=$(GOTOOLCHAIN=local go env GOVERSION 2>/dev/null) || return 1
@@ -173,9 +172,11 @@ CPP
       [ "$go_major" -gt 1 ] ||
         { [ "$go_major" -eq 1 ] && [ "$go_minor" -ge "$minimum_go_minor" ]; } ;;
     iproute2) have ip ;;
+    flock) have flock ;;
     time) [ -x /usr/bin/time ] || [ -x "$z_local_prefix/bin/time" ] || [ -x "$z_user_prefix/bin/time" ] ;;
     node) have_node && { COREPACK_ENABLE_NETWORK=0 pnpm --version >/dev/null 2>&1 || have npm; } ;;
-    zprove) have_node && node "$source_root/scripts/setup-zprove.mjs" --find ;;
+    node-toml) have_node && node "$source_root/scripts/toml/parse" ;;
+    zprove) have_node && "$source_root/scripts/install-zprove" --find ;;
     ck) "$pkg_config" --exists 'ck >= 0.6' ;;
     hwloc) "$pkg_config" --exists 'hwloc >= 2' ;;
     pcre) "$pkg_config" --exists libpcre ;;
@@ -276,7 +277,7 @@ packages_for() {
     ninja) packages='ninja-build|ninja-build|ninja|ninja' ;;
     make) packages='make|make|make|make' ;;
     node) packages='nodejs npm|nodejs npm|nodejs npm|nodejs npm' ;;
-    zprove) return 0 ;;
+    zprove|node-toml) return 0 ;;
     pkg-config) packages='pkgconf|pkgconf-pkg-config|pkgconf|/usr/bin/pkg-config' ;;
     binutils) packages='binutils-dev libiberty-dev|binutils-devel libiberty-devel|binutils|binutils-devel' ;;
     ck) packages='libck-dev|ck-devel|libck|libck-devel' ;;
@@ -308,9 +309,9 @@ packages_for() {
     linux-headers|linux-xdp) packages='linux-libc-dev|kernel-headers|linux-api-headers|linux-glibc-devel' ;;
     iconv|threads) packages='libc6-dev|glibc-devel|glibc|glibc-devel' ;;
     iproute2) packages='iproute2|iproute|iproute2|iproute2' ;;
+    flock) packages='util-linux|util-linux|util-linux|util-linux' ;;
     python3) packages='python3|python3|python|python3' ;;
     python-cryptography) packages='python3-cryptography|python3-cryptography|python-cryptography|python3-cryptography' ;;
-    python-tomli) packages='python3-tomli|python3-tomli|python-tomli|python3-tomli' ;;
     timeout) printf '%s\n' coreutils; return ;;
     time) packages='time|time|time|time' ;;
     openonload|quickfix|grpc-go-generators) return 0 ;;
@@ -377,7 +378,7 @@ $missing"
     if ! detect_manager; then
       manager=
       if [ "$install" != local ] &&
-        printf '%s\n' "$missing" | grep -qvE '^(zprove|python-cryptography|python-tomli|openonload|quickfix|grpc-go-generators)$'; then
+        printf '%s\n' "$missing" | grep -qvE '^(zprove|node-toml|python-cryptography|openonload|quickfix|grpc-go-generators)$'; then
         die 'no supported distribution package manager is available'
       fi
     fi
@@ -395,7 +396,7 @@ $missing"
   python_packages=
   for capability in $missing; do
     case $capability in
-      python-cryptography|python-tomli)
+      python-cryptography)
         python_packages="$python_packages ${capability#python-}"
         continue ;;
     esac
@@ -434,7 +435,7 @@ $missing"
   use_user_dependencies
   if [ -n "$python_packages" ]; then
     python_packages=$(for capability do
-      case $capability in python-cryptography|python-tomli) printf '%s\n' "${capability#python-}" ;; esac
+      case $capability in python-cryptography) printf '%s\n' "${capability#python-}" ;; esac
     done)
     provision_python_packages $python_packages
   fi
@@ -458,6 +459,7 @@ See docs/dependencies.md and rerun setup-deps after provisioning."
 install_prefix_packages() {
   needs_zprove=no
   needs_go_generators=no
+  needs_toml=no
   needs_quickfix=no
   sources=
   set_packages=
@@ -489,6 +491,8 @@ install_prefix_packages() {
           *) packages=$capability ;;
         esac ;;
       node) packages='nodejs>=22.12' ;;
+      flock) packages=util-linux ;;
+      node-toml) needs_toml=yes; packages= ;;
       zprove) needs_zprove=yes; packages= ;;
       quickfix) needs_quickfix=yes; packages= ;;
       grpc-go-generators) packages=; needs_go_generators=yes ;;
@@ -567,8 +571,16 @@ install_prefix_packages() {
     GOBIN="$install_prefix/bin" go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.36.12
     GOBIN="$install_prefix/bin" go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.6.2
   fi
+  if [ "$needs_toml" = yes ]; then
+    if COREPACK_ENABLE_NETWORK=0 pnpm --version >/dev/null 2>&1; then
+      pnpm --dir "$source_root/scripts/toml" install --frozen-lockfile --ignore-scripts ||
+        die 'TOML tooling installation failed'
+    else
+      npm --prefix "$source_root/scripts/toml" ci --ignore-scripts || die 'TOML tooling installation failed'
+    fi
+  fi
   if [ "$needs_zprove" = yes ]; then
-    node "$source_root/scripts/setup-zprove.mjs" --scope "$install" ||
+    "$source_root/scripts/install-zprove" --scope "$install" ||
       die 'zprove installation failed'
   fi
 }

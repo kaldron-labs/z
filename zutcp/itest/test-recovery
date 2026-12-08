@@ -1,0 +1,283 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ackBands, capture, captureOrigins, decode, MASK32, resetPackets, sameTuple, sha256, wireTcp, WireOrigins, writeJson } from './test-wire';
+import { abortInject, inject, windowProbe, wireGate } from './test-live';
+import { conservativeTuple, finalAck, finWindow, nativeHistory, nativeLifecycle, passiveTuple, pawsWrap,
+  positiveWindow, resetPair, sharedAdmission, window } from './test-mapped';
+
+const DIRECTIONS = [['client', 'server'], ['server', 'client']];
+const readText = path => readFileSync(path, 'utf8');
+const readJson = path => JSON.parse(readText(path));
+const round = value => Number(value.toFixed(6));
+
+function requireCapture(directory, name) {
+  assert.ok(readText(join(directory, `${name}.capture`)).includes('0 packets dropped by kernel'),
+    `incomplete capture: ${name}`);
+}
+
+
+function synEvidence(directory, mode) {
+  const paired = captureOrigins(join(directory, 'bootstrap-client.pcap')).evidence().filter(flow => flow.synacks);
+  assert.ok(paired.length && paired.every(flow => flow.final_acks));
+  const counts = {};
+  for (const [side, flags] of [['client', 2], ['server', 0x12]]) {
+    const source = [...capture(join(directory, `bootstrap-${side}.pcap`))]
+      .map(([, frame]) => wireTcp(frame)).filter(packet => packet && (packet.flags & 0x17) === flags);
+    assert.ok(source.length);
+    assert.equal(new Set(source.map(packet => packet.wire_seq)).size, 1);
+    counts[side] = source.length;
+  }
+  const retransmit = mode === 'retransmit';
+  if (retransmit) assert.ok(Object.values(counts).every(count => count >= 2));
+  writeJson(join(directory, 'tcp-origins-evidence.json'), {
+    handshakes: paired, source_syn_submissions: counts, retransmission_required: retransmit
+  });
+  console.log('# native SYN origins: anchored data bases, final ACK and stable retransmissions passed');
+}
+
+function selectorEvidence(directory, frontier) {
+  const learned = readJson(join(directory, 'wire-origins.json'));
+  const actual = captureOrigins(join(directory, 'client-side.pcap')).evidence()
+    .filter(flow => flow.synacks && flow.client_isn === learned.client_isn && sameTuple(flow.client, learned.client));
+  assert.equal(actual.length, 1);
+  const bases = [actual[0].client_isn, actual[0].server_isn].map(isn => (isn + 1) >>> 0);
+  assert.deepEqual(readText(join(directory, 'wire-bases')).trim().split(/\s+/).map(Number), bases);
+  if (frontier !== undefined) {
+    const rules = readText(join(directory, 'wire-ack-selector')).trim().split(/\r?\n/).map(line => {
+      const [device, wire, base, relative] = line.split(/\s+/);
+      assert.ok(bases.includes(Number(base)) && Number(relative) === frontier &&
+        Number(wire) === ((Number(base) + frontier) >>> 0), 'incorrect exact ACK rule');
+      return { device, wire_ack: Number(wire), ack_base: Number(base), relative_frontier: frontier };
+    });
+    assert.ok(rules.length);
+    return { syn_bases: bases, exact_ack_rules: rules };
+  }
+  const expected = ackBands(bases[0], 1024, 8191);
+  const actualBands = readText(join(directory, 'wire-ack-bands')).trim().split(/\r?\n/)
+    .map(line => line.split(/\s+/).map(part => Number.parseInt(part, 16)));
+  assert.deepEqual(actualBands, expected);
+  assert.equal(expected.reduce((count, [, mask]) => count + ((MASK32 ^ mask) >>> 0) + 1, 0), 7168);
+  return { syn_bases: bases, relative_ack_interval: [1024, 8191], wire_mask_bands: actualBands };
+}
+
+
+function requestAndEcho(directory) {
+  const expected = readFileSync(join(directory, 'expected'));
+  assert.ok(expected.subarray(0, 6).equals(Buffer.from('echo: ')) && expected.at(-1) === 10);
+  assert.ok(readFileSync(join(directory, 'client.out')).equals(expected), 'client echo differs');
+  return [expected.subarray(6, -1), expected.subarray(0, -1)];
+}
+
+function earliest(items, predicate) {
+  const matches = items.filter(predicate);
+  assert.ok(matches.length, 'missing required packet evidence');
+  return Math.min(...matches.map(packet => packet.time));
+}
+
+function reorderHostResets(packets, source, ends, counts) {
+  const fins = {};
+  for (const [sender] of DIRECTIONS) {
+    fins[sender] = earliest(packets, packet => packet.sender === sender && (packet.flags & 1) &&
+      ((packet.wire_seq + packet.body.length + 1) >>> 0) === ends[sender]);
+  }
+  const closed = Math.max(...DIRECTIONS.map(([sender, peer]) => earliest(packets,
+    packet => packet.sender === sender && (packet.flags & 0x14) === 0x10 &&
+      packet.wire_ack === ends[peer] && packet.time >= fins[peer])));
+  const resets = packets.filter(packet => packet.flags & 4).sort((a, b) => a.time - b.time);
+  for (const [sender] of DIRECTIONS) {
+    const actual = source.filter(packet => packet.sender === sender && (packet.flags & 4));
+    const delivered = resets.filter(packet => packet.sender === sender);
+    const [before, after] = counts[sender];
+    assert.ok(before.time < Math.min(...source.map(packet => packet.time)));
+    assert.ok(after.time > Math.max(...[...packets, ...source].map(packet => packet.time)));
+    assert.equal(after.out_rsts - before.out_rsts, actual.length, `kernel reset count mismatch: ${sender}`);
+    assert.equal(actual.length, delivered.length, `reset count mismatch across link: ${sender}`);
+  }
+  assert.ok(!source.some(packet => packet.body.length && packet.time > closed),
+    'new DATA source output after both FIN acknowledgments');
+  const usedSource = new Set(), usedTrigger = new Set(), usedReset = new Set();
+  return resets.map(reset => {
+    assert.ok(reset.time > closed && reset.flags === 4 && !reset.wire_ack && !reset.window &&
+      !reset.options && !reset.body.length);
+    assert.equal(reset.frame.length / 2, reset.family === 4 ? 54 : 74, 'unexpected reset geometry');
+    const emitted = source.find(packet => !usedReset.has(packet) && packet.sender === reset.sender &&
+      packet.frame === reset.frame && packet.time > closed && packet.time <= reset.time);
+    assert.ok(emitted, 'reset lacks its kernel-counted source copy');
+    usedReset.add(emitted);
+    const triggers = packets.filter(packet => !usedTrigger.has(packet) && packet.sender !== reset.sender &&
+      sameTuple(packet.key, WireOrigins.reverse(reset.key)) && (packet.flags & 0x17) === 0x10 &&
+      packet.body.length && packet.ip_size >= 1024 && packet.ip_size < 2048 &&
+      closed < packet.time && packet.time < emitted.time && reset.wire_seq === packet.wire_ack);
+    assert.ok(triggers.length, 'reset lacks a new queued DATA trigger');
+    const trigger = triggers.reduce((latest, packet) => packet.time > latest.time ? packet : latest);
+    usedTrigger.add(trigger);
+    const sent = source.find(packet => !usedSource.has(packet) && packet.sender === trigger.sender &&
+      packet.frame === trigger.frame && packet.time < closed);
+    assert.ok(sent, 'queued DATA lacks its pre-close source copy');
+    usedSource.add(sent);
+    return { owner: 'kernel TCP CLOSED', sender: reset.sender, both_fin_acks_time: closed,
+      source_time: sent.time, trigger_time: trigger.time, reset_time: reset.time,
+      reset_source_time: emitted.time, reset_wire_seq: reset.wire_seq,
+      trigger_wire_ack: trigger.wire_ack, trigger_sha256: sha256(Buffer.from(trigger.frame, 'hex')) };
+  });
+}
+
+function reorderHostEvidence(directory, request, response) {
+  const origins = captureOrigins(join(directory, 'to-server.pcap')).evidence();
+  assert.ok(origins.length === 1 && origins[0].synacks);
+  const [flow] = origins;
+  const packets = [], source = [], counts = {};
+  for (const [sender, target] of DIRECTIONS) {
+    const key = sender === 'client' ? flow.client : WireOrigins.reverse(flow.client);
+    for (const [name, destination] of [[`to-${target}`, packets], [`${sender}-source`, source]]) {
+      requireCapture(directory, name);
+      for (const [stamp, frame] of capture(join(directory, `${name}.pcap`))) {
+        const packet = wireTcp(frame);
+        if (!packet) continue;
+        assert.ok(sameTuple(packet.key, key));
+        const ipv4 = frame.readUInt16BE(12) === 0x0800;
+        destination.push({ ...packet, time: stamp, sender, frame: frame.toString('hex'),
+          family: ipv4 ? 4 : 6, ip_size: frame.readUInt16BE(ipv4 ? 16 : 18) });
+      }
+    }
+    counts[sender] = ['before', 'after'].map(phase => readJson(join(directory, `${sender}-host-${phase}.json`)));
+  }
+  const ends = { client: (flow.client_isn + request.length + 2) >>> 0,
+    server: (flow.server_isn + response.length + 2) >>> 0 };
+  const evidence = reorderHostResets(packets, source, ends, counts);
+  writeJson(join(directory, 'closed-host-reset-evidence.json'), { kernel_counts: counts, causal_chains: evidence });
+  return evidence;
+}
+
+function pair(directory, reorder = false) {
+  const [request, echo] = requestAndEcho(directory);
+  const streams = {};
+  for (const [side, payload, peer] of [['server', request, echo], ['client', echo, request]]) {
+    requireCapture(directory, `to-${side}`);
+    const path = join(directory, `to-${side}.pcap`);
+    const stream = decode(path, payload);
+    assert.ok(new Set(stream.data.map(packet => packet.offset)).size > 1);
+    assert.ok(stream.controls.some(packet => packet.type === 'fin'));
+    assert.ok(stream.acks.some(ack => ack.next === peer.length + 1));
+    if (!reorder) assert.ok(!resetPackets(path).some(packet => packet.flags & 4));
+    streams[side] = stream;
+  }
+  if (reorder) streams.closed_host_resets = reorderHostEvidence(directory, request, echo);
+  writeJson(join(directory, 'pair-tcp-evidence.json'), streams);
+  console.log('# native standard TCP: exact payload, multi-packet stream, FIN and ACK passed');
+}
+
+function check(directory, mode) {
+  assert.ok(['reorder', 'ack-loss', 'partial-ack'].includes(mode), 'unknown TCP fault mode');
+  const [request, echo] = requestAndEcho(directory);
+  const streams = {};
+  for (const [side, payload] of [['server', request], ['client', echo]]) {
+    requireCapture(directory, `to-${side}`);
+    streams[side] = decode(join(directory, `to-${side}.pcap`), payload);
+  }
+  if (mode === 'reorder') {
+    assert.ok(Object.values(streams).every(stream => stream.reordered));
+  } else {
+    const first = streams.server.data.find(packet => packet.offset === 0);
+    const copies = streams.server.data.filter(packet => packet.offset === 0 && packet.length === first.length);
+    assert.ok(copies.length >= 3);
+    assert.equal(new Set(copies.map(packet => packet.sha256)).size, 1);
+    const gaps = copies.slice(1).map((packet, index) => round(packet.time - copies[index].time));
+    const evidence = { offset: 0, length: first.length, gaps_seconds: gaps, payload_sha256: first.sha256 };
+    if (mode === 'ack-loss') {
+      assert.ok(gaps[0] > 0.15 && gaps[1] > gaps[0] * 1.5);
+    } else {
+      const partial = readJson(join(directory, 'injection.json')).partial_frontier;
+      assert.ok(partial > 0 && partial < first.length);
+      const receipts = streams.client.acks.filter(ack => ack.next === partial);
+      assert.equal(receipts.length, 1);
+      const stamp = receipts[0].time;
+      const delta = stamp - copies[0].time;
+      const restart = copies[1].time - stamp;
+      assert.ok(delta > 0.12 && delta < 0.19 && restart > 0.15 && restart < 0.30 && gaps[0] > 0.30);
+      Object.assign(evidence, { partial_ack_frontier: partial, injection_delay_seconds: round(delta),
+        retry_since_partial_ack_seconds: round(restart) });
+    }
+    assert.ok(streams.client.acks.some(ack => ack.next !== null && ack.next >= request.length));
+    streams.rto_evidence = evidence;
+    streams.wire_fault_selector = selectorEvidence(directory);
+  }
+  writeJson(join(directory, 'regression-evidence.json'), streams);
+  console.log(`# recovery ${mode}: exact DATA coverage and wire assertions passed`);
+}
+
+function halfClose(directory) {
+  const [request, echo] = requestAndEcho(directory);
+  assert.ok(request.length > 0 && request.length < 65535);
+  const streams = {}, headers = {};
+  for (const [side, payload] of [['server', request], ['client', echo]]) {
+    requireCapture(directory, `to-${side}`);
+    const path = join(directory, `to-${side}.pcap`);
+    streams[side] = decode(path, payload);
+    headers[side] = resetPackets(path);
+    assert.ok(!headers[side].some(packet => packet.flags & 4));
+  }
+  const firstFin = headers.server.filter(packet => packet.flags & 1).sort((a, b) => a.time - b.time)[0];
+  assert.ok(firstFin);
+  assert.equal(firstFin.seq + firstFin.data_length, request.length);
+  const firstReply = streams.client.data.reduce((first, packet) => packet.time < first.time ? packet : first);
+  assert.ok(firstReply.time > firstFin.time);
+  assert.ok(headers.client.some(packet => packet.ack === request.length + 1));
+  const marker = `receive EOF; reply bytes=${request.length}`;
+  assert.equal(readText(join(directory, 'server.err')).split(/\r?\n/).filter(line => line === marker).length, 1);
+  writeJson(join(directory, 'half-close-evidence.json'), { request_bytes: request.length, reply_bytes: echo.length,
+    peer_fin: firstFin, first_positive_reply: firstReply, application_eof_before_enqueue: marker, streams });
+  console.log('# native half-close: new exact echo DATA generated after peer EOF passed');
+}
+
+function hostTcp() {
+  const lines = readText('/proc/net/snmp').split('\n');
+  const index = lines.findIndex(line => line.startsWith('Tcp:'));
+  assert.ok(index >= 0 && lines[index + 1]?.startsWith('Tcp:'), 'missing kernel TCP counters');
+  const column = lines[index].split(/\s+/).indexOf('OutRsts');
+  assert.ok(column > 0, 'missing kernel TCP reset counter');
+  const outRsts = Number(lines[index + 1].split(/\s+/)[column]);
+  assert.ok(Number.isSafeInteger(outRsts));
+  console.log(JSON.stringify({ time: Date.now() / 1000, out_rsts: outRsts }));
+}
+
+const [command, first, second, third] = process.argv.slice(2);
+switch (command) {
+  case 'window':
+  case 'restart':
+  case 'lost-window': window(first, command, selectorEvidence); break;
+  case 'final-ack': finalAck(first, selectorEvidence); break;
+  case 'fin-window': finWindow(first); break;
+  case 'rst': resetPair(first, false, selectorEvidence); break;
+  case 'abort': resetPair(first, true, selectorEvidence); break;
+  case 'native-history': nativeHistory(first, selectorEvidence); break;
+  case 'shared-admission': sharedAdmission(first); break;
+  case 'conservative-tuple': conservativeTuple(first); break;
+  case 'positive-window': positiveWindow(first); break;
+  case 'native-lifecycle': nativeLifecycle(first); break;
+  case 'paws-wrap': pawsWrap(first); break;
+  case 'passive-tuple': passiveTuple(first); break;
+  case 'host-tcp': hostTcp(); break;
+  case 'inject': await inject(first); break;
+  case 'wire-gate': await wireGate(first, second, third); break;
+  case 'fin-window-probe': await windowProbe(first, second, false); break;
+  case 'positive-window-probe': await windowProbe(first, second, true); break;
+  case 'abort-inject': await abortInject(first, second); break;
+  case 'ack-bands': {
+    for (const band of ackBands(first, second, third)) {
+      console.log(band.map(value => `0x${value.toString(16).padStart(8, '0')}`).join(' '));
+    }
+    break;
+  }
+  case 'syn-evidence': synEvidence(first, second); break;
+  case 'check': check(first, second); break;
+  case 'half-close': halfClose(first); break;
+  case 'pair': pair(first); break;
+  case 'pair-reorder': pair(first, true); break;
+  default: throw new Error(`unknown recovery evidence command: ${command}`);
+}

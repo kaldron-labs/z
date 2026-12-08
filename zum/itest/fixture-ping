@@ -1,0 +1,252 @@
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { closeSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { Authenticator } from './fixture-auth';
+import { freePort, httpRequest, LineProcess } from './fixture-io';
+import { awaitLine, executable, fixtureCommandAsync } from './zum-fixture';
+
+const AUDIENCE = 'https://ping.example/api';
+const CLIENT_PORT = 8081;
+const SERVICE = '../example/zumpingd';
+const CLIENT = '../example/zumping';
+
+function logFile(fixture, name) {
+  return openSync(join(fixture.directory, name + '.log'), 'a', 0o600);
+}
+
+function childEnvironment() {
+  const env = { ...process.env, DBUS_SESSION_BUS_ADDRESS: 'unsupported:address' };
+  for (const key of ['ZUM_CLIENT_SECRET', 'ZUM_DB_KEY', 'ZDB_MODULE', 'ZDB_CONNECT']) delete env[key];
+  return env;
+}
+
+function vaultDirectory(fixture, name) {
+  return join(fixture.directory, name + '-' + randomBytes(8).toString('hex'));
+}
+
+async function stopChild(child) {
+  try {
+    return await child.stop('SIGTERM', 30_000);
+  } catch {
+    return child.stop();
+  }
+}
+
+export async function stateCycle(fixture, query, path, token, denied) {
+  const state = async () => (await fixture.request('GET', query, null, { token }))[0].items[0];
+  const change = async (value, etag, status = 200) =>
+    (await fixture.request('PUT', path, { state: value }, { token, status, headers: etag ? { 'If-Match': etag } : {} }))[0];
+  const before = await state();
+  await change('Suspended', null, 428);
+  const changed = await change('Suspended', before.etag);
+  const suspended = await state();
+  assert.equal(suspended.state, 'Suspended');
+  assert.equal(BigInt(suspended.version), BigInt(before.version) + 1n);
+  assert.equal(BigInt(suspended.auth_version), BigInt(before.auth_version) + 1n);
+  assert.equal(changed.item.etag, suspended.etag);
+  await denied();
+  const unchanged = await change('Suspended', suspended.etag);
+  assert.equal(unchanged.item.etag, suspended.etag);
+  await change('Active', before.etag, 412);
+  await change('Active', suspended.etag);
+  const active = await state();
+  assert.equal(active.state, 'Active');
+  assert.equal(BigInt(active.version), BigInt(before.version) + 2n);
+  assert.equal(BigInt(active.auth_version), BigInt(before.auth_version) + 2n);
+  return active.auth_version;
+}
+
+export async function registerUser(fixture, app, catalog, servicePort) {
+  const appId = app.app_id;
+  const invited = (await fixture.adminSecret('userInvite', { name: 'user' })).item;
+  const authenticator = new Authenticator(fixture.origin);
+  fixture.cookies.clear();
+  const capability = new URL(invited.enrollment_url).searchParams.get('capability');
+  assert.ok(capability, 'ping user invitation lacks capability');
+  const [begin] = await fixture.request('POST', fixture.oauth(fixture.coreAppId, 'passkey/begin'),
+    { purpose: 'bootstrap', capability });
+  await fixture.request('POST', fixture.oauth(fixture.coreAppId, 'passkey/finish') + '?id=' + begin.ceremony,
+    authenticator.register(begin.options.publicKey));
+  const destination = { app_id: appId, user_id: invited.id };
+  const membership = (await fixture.adminCommand('assignmentAdd', destination)).item;
+  const roles = [catalog.roleQuery[0].id];
+  await fixture.adminCommand('assignmentRoles', { ...destination, role_ids: roles }, { ifMatch: membership.etag });
+  const assigned = (await fixture.adminCommand('assignmentQuery', destination)).items;
+  assert.equal(assigned.length, 1);
+  assert.deepEqual(assigned[0].role_ids, roles);
+  const core = (await fixture.adminCommand('appQuery', { name: 'zum' })).items[0].id;
+  assert.deepEqual((await fixture.adminCommand('assignmentQuery', { app_id: core, user_id: invited.id })).items, []);
+  const client = (await fixture.adminCommand('clientQuery', { id: 'zumping' })).items[0];
+  assert.deepEqual(client.redirect_uris, [`http://127.0.0.1:${CLIENT_PORT}/callback`]);
+  const config = join(fixture.directory, 'zumping.cf');
+  writeFileSync(config, `issuerURL: ${JSON.stringify(fixture.issuer(appId))}, ` +
+    `serviceURL: "http://127.0.0.1:${servicePort}", clientID: ${JSON.stringify(client.id)}, scope: "ping offline_access", ` +
+    `caPath: ${JSON.stringify(fixture.caPath ?? '')}, callbackPort: ${CLIENT_PORT}, loginTimeout: 30, loopbackTest: true\n`);
+  return { config, port: CLIENT_PORT, authenticator, appId, clientId: client.id };
+}
+
+export async function pingClient(fixture, registration, {
+  beforeCallback, login = 'user', vaultHome = vaultDirectory(fixture, 'zumping-vault'), cached = false
+} = {}) {
+  fixture.cookies.clear();
+  const { config, port, authenticator, appId } = registration;
+  const env = { ...childEnvironment(), ZUMPING_HOME: vaultHome };
+  const stderr = logFile(fixture, 'zumping');
+  try {
+    const child = new LineProcess(executable(CLIENT), ['--config', config, '--no-browser'], { env, stderr, windowsHide: true });
+    try {
+      if (!cached) await fixture.cliCallback(child, port, { login, authenticator, appId, beforeCallback });
+      const lines = [];
+      try {
+        for (;;) lines.push(await child.line(30_000));
+      } catch (error) {
+        if (!error.message.startsWith('process exited without a response')) throw error;
+      }
+      const result = await child.wait();
+      const replies = lines.filter(line => line.startsWith('{')).map(line => JSON.parse(line));
+      if (beforeCallback) {
+        assert.deepEqual(result, [1, null], 'zumping did not reject removed authority');
+        assert.deepEqual(replies, [], 'zumping received pong after role removal');
+        return;
+      }
+      assert.deepEqual(result, [0, null], 'zumping failed');
+      assert.deepEqual(replies, cached ? [{ reply: 'pong' }] : [{ reply: 'pong' }, { reply: 'pong' }]);
+      if (!cached) assert.ok(lines.some(line => line.includes('refresh token rotated')));
+    } finally {
+      await stopChild(child);
+    }
+  } finally {
+    closeSync(stderr);
+  }
+  return vaultHome;
+}
+
+async function pingUnavailable(fixture, config, server) {
+  const unavailable = join(fixture.directory, 'zumping-unavailable.cf');
+  const source = readFileSync(config, 'utf8');
+  const shortened = source.replace('loginTimeout: 30', 'loginTimeout: 3');
+  assert.notEqual(shortened, source);
+  writeFileSync(unavailable, shortened);
+  const env = { ...childEnvironment(), ZUMPING_HOME: vaultDirectory(fixture, 'zumping-unavailable') };
+  const stderr = logFile(fixture, 'zumping');
+  try {
+    const result = await fixtureCommandAsync(executable(CLIENT), ['--config', unavailable, '--no-browser'], { env, stderr });
+    assert.notEqual(result.status, 0, 'zumping accepted unavailable ' + server);
+    assert.ok(!result.stdout.toString().split(/\r?\n/).some(line => line.startsWith('{')),
+      'zumping received pong with unavailable ' + server);
+  } finally {
+    closeSync(stderr);
+  }
+}
+
+export async function pingService(fixture, afterLogin, foreignTokens = []) {
+  const app = (await fixture.adminSecret('appEnroll', { name: 'zumpingd', audience: AUDIENCE })).item;
+  const appId = app.app_id;
+  const stored = (await fixture.adminCommand('appQuery', { id: appId })).items;
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].audience, AUDIENCE);
+  assert.deepEqual((await fixture.adminCommand('clientQuery', { id: 'zumping' })).items, []);
+  const port = await freePort();
+  const config = join(fixture.directory, 'zumpingd.cf');
+  writeFileSync(config, `zum: {issuerURL: ${JSON.stringify(fixture.issuer(appId))}, ` +
+    `managementIssuerURL: ${JSON.stringify(fixture.issuer(fixture.coreAppId))}, ` +
+    `managementURL: ${JSON.stringify(fixture.origin)}, clientID: ${JSON.stringify(app.client_id)} }, ` +
+    `caPath: ${JSON.stringify(fixture.caPath ?? '')}, audience: ${JSON.stringify(AUDIENCE)}, port: ${port}\n`);
+  const env = { ...childEnvironment(), ZUM_CLIENT_SECRET: app.client_secret,
+    ZUM_SSF_AUTH: 'Bearer ' + randomBytes(24).toString('base64url'), ZUMPINGD_HOME: join(fixture.directory, 'zumpingd-vault') };
+  const invalidSecret = 'invalid-' + randomBytes(32).toString('base64url');
+  const service = executable(SERVICE);
+  const args = ['--config', config];
+  const stderr = logFile(fixture, 'zumpingd');
+  try {
+    const missing = { ...env };
+    delete missing.ZUM_CLIENT_SECRET;
+    assert.equal((await fixtureCommandAsync(service, args, { env: missing, stderr })).status, 1);
+    const invalid = { ...env, ZUM_CLIENT_SECRET: invalidSecret, ZUMPINGD_HOME: join(fixture.directory, 'invalid-zumpingd-vault') };
+    assert.equal((await fixtureCommandAsync(service, args, { env: invalid, stderr })).status, 1);
+    const log = readFileSync(join(fixture.directory, 'zumpingd.log'), 'utf8');
+    assert.ok(!log.includes(app.client_secret) && !log.includes(invalidSecret), 'ping service logged a secret');
+
+    let previous;
+    let user;
+    for (const restart of [false, true]) {
+      const startup = { ...env };
+      if (restart) {
+        delete startup.ZUM_CLIENT_SECRET;
+        delete startup.ZUM_SSF_AUTH;
+      }
+      const child = new LineProcess(service, args, { env: startup, stderr, windowsHide: true });
+      try {
+        await awaitLine(child, line => line.startsWith('zumpingd listening on port '));
+        const getStatus = async (method, path, headers) =>
+          (await httpRequest(`http://127.0.0.1:${port}${path}`, { method, headers })).status;
+        assert.equal(await getStatus('GET', '/ping'), 401);
+        for (const [method, path] of [['GET', '/authorize'], ['POST', '/token'], ['POST', '/revoke']]) {
+          assert.equal(await getStatus(method, path), 404, 'resource server exposes an OAuth facade');
+        }
+        for (const token of foreignTokens) {
+          const claims = await fixture.verifyJwt(token);
+          const now = Date.now() / 1000;
+          assert.equal(claims.iss, fixture.issuer(claims.zum_app_id));
+          assert.notEqual(claims.aud, AUDIENCE);
+          assert.ok(claims.iat <= now && now < claims.exp);
+          assert.equal(await getStatus('GET', '/ping', { Authorization: 'Bearer ' + token }), 401,
+            'ping accepted a different application token');
+        }
+        const catalog = {};
+        for (const operation of ['actionQuery', 'roleQuery']) {
+          const records = (await fixture.adminCommand(operation, { app_id: appId })).items;
+          assert.equal(records.length, 1);
+          assert.equal(records[0].name, 'ping');
+          catalog[operation] = records;
+        }
+        const clients = (await fixture.adminCommand('clientQuery', { id: 'zumping' })).items;
+        assert.equal(clients.length, 1);
+        assert.equal(clients[0].app_id, String(appId));
+        const access = (await fixture.adminCommand('clientAccessQuery', { app_id: appId, client_id: 'zumping' })).items;
+        assert.equal(access.length, 1);
+        assert.deepEqual(access[0].role_ids, [catalog.roleQuery[0].id]);
+        const accessPath = '/admin/apps/' + appId + '/client-access';
+        await stateCycle(fixture, accessPath + '?client_id=zumping', accessPath + '/zumping/state', await fixture.login(), () => {});
+        if (previous) assert.deepEqual(catalog, previous, 'ping restart changed its catalog');
+        else user = await registerUser(fixture, app, catalog, port);
+        previous = catalog;
+        const vaultHome = await pingClient(fixture, user);
+        await pingClient(fixture, user, { vaultHome, cached: true });
+        if (afterLogin) await afterLogin(app, catalog, user, port);
+        if (restart) {
+          const userId = (await fixture.adminCommand('userQuery', { name: 'user', source: 'Local' })).items[0].id;
+          const destination = { app_id: appId, user_id: userId };
+          const assign = async roles => {
+            const member = (await fixture.adminCommand('assignmentQuery', destination)).items[0];
+            await fixture.adminCommand('assignmentRoles', { ...destination, role_ids: roles }, { ifMatch: member.etag });
+          };
+          try {
+            await pingClient(fixture, user, { beforeCallback: () => assign([]) });
+          } finally {
+            await assign([catalog.roleQuery[0].id]);
+          }
+          await pingClient(fixture, user);
+          await fixture.stop();
+          try {
+            await pingUnavailable(fixture, user.config, 'zumd');
+          } finally {
+            await fixture.start();
+          }
+          await fixture.request('GET', '/health/ready');
+          await pingClient(fixture, user);
+        }
+        assert.deepEqual(await child.stop('SIGTERM', 30_000), [0, null], 'ping service shutdown failed');
+      } finally {
+        await stopChild(child);
+      }
+      if (restart) await pingUnavailable(fixture, user.config, 'zumpingd');
+    }
+  } finally {
+    closeSync(stderr);
+  }
+}

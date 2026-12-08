@@ -1,0 +1,531 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { withPackets } from './packet-io';
+import { rebuildFrame, received, tcpOptions, tcpPacket, tcpSacks } from './test-live';
+import { ackBands, capture, MASK32, sha256, wireTcp, WireOrigins, writeJson } from './test-wire';
+
+const DIRECTIONS = [['client', 'server'], ['server', 'client']];
+const PORT = 18181;
+const TAIL = 81600;
+const mono = () => performance.now() / 1000;
+const now = () => performance.timeOrigin / 1000 + mono();
+const tc = (...args) => execFileSync('tc', args.map(String), { encoding: 'utf8' });
+const readText = path => readFileSync(path, 'utf8');
+const readJson = path => JSON.parse(readText(path));
+const sourceOf = packet => packet.dport === PORT ? 'client' : 'server';
+const protocolOf = frame => frame.readUInt16BE(12) === 0x0800 ? 'ip' : 'ipv6';
+
+function optionValues(segment) {
+  const values = {};
+  for (const [kind, offset, length] of tcpOptions(segment)) {
+    values[kind] ??= segment.subarray(offset + 2, offset + length);
+  }
+  return values;
+}
+
+function readProfiles() {
+  const profiles = {};
+  for (const [side] of DIRECTIONS) {
+    const value = Number(process.env[`ZUTCP_TEST_${side.toUpperCase()}_OPTIONS`]);
+    assert.ok(Number.isInteger(value), `missing option profile for ${side}`);
+    profiles[side] = value;
+  }
+  return profiles;
+}
+
+function capturePair(directory) {
+  return DIRECTIONS.flatMap(([, target]) => [...capture(join(directory, `to-${target}.pcap`))])
+    .sort(([a], [b]) => a - b);
+}
+
+function check(directory) {
+  const profiles = readProfiles();
+  const timestamps = Boolean(profiles.client & profiles.server & 4);
+  const scaling = Boolean(profiles.client & profiles.server & 2);
+  const streams = {}, hashes = {};
+  for (const [source, target] of DIRECTIONS) {
+    const name = `to-${target}`;
+    const path = join(directory, `${name}.pcap`);
+    const captureLog = readText(join(directory, `${name}.capture`)).split(/\r?\n/);
+    assert.ok(captureLog.includes('0 packets dropped by kernel'), `incomplete capture: ${path}`);
+    const packets = [];
+    for (const [time, frame] of capture(path)) {
+      const packet = wireTcp(frame);
+      if (packet && sourceOf(packet) === source) packets.push({ ...packet, time, options: optionValues(packet.tcp) });
+    }
+    const syns = packets.filter(packet => packet.flags & 2);
+    assert.ok(syns.length && packets.some(packet => (packet.flags & 8) && !(packet.flags & 2)));
+    const expectedWs = source === 'server' ? scaling : Boolean(profiles[source] & 2);
+    const expectedTs = source === 'server' ? timestamps : Boolean(profiles[source] & 4);
+    for (const packet of syns) {
+      const options = packet.options;
+      assert.equal(3 in options, expectedWs);
+      assert.equal(8 in options, expectedTs);
+      assert.equal(4 in options, Boolean(profiles[source] & 1));
+      assert.ok(options[2]?.length === 2 && options[2].readUInt16BE() > 0 && packet.window <= 65535);
+      if (3 in options) assert.ok(options[3].length === 1 && options[3][0] > 0 && options[3][0] <= 14);
+    }
+    for (const packet of packets) {
+      if (!(packet.flags & (2 | 4))) assert.equal(8 in packet.options, timestamps);
+    }
+    if (scaling) {
+      const scale = syns[0].options[3]?.[0] ?? 0;
+      assert.ok(packets.some(packet => !(packet.flags & 2) && (packet.window << scale) > 65535));
+    }
+    streams[source] = packets;
+    hashes[`${name}.pcap`] = sha256(readFileSync(path));
+  }
+  for (const [source, target] of DIRECTIONS) {
+    if (timestamps) {
+      const sent = new Set(streams[target].filter(packet => 8 in packet.options).map(packet => packet.options[8].readUInt32BE()));
+      const echoes = streams[source].filter(packet => !(packet.flags & (2 | 4))).map(packet => packet.options[8].readUInt32BE(4));
+      assert.ok(echoes.length && echoes.every(echo => sent.has(echo)));
+    }
+    const mss = streams[target].find(packet => packet.flags & 2).options[2].readUInt16BE();
+    assert.ok(streams[source].every(packet => (packet.flags & 2) || packet.tcp.length - 20 <= mss));
+  }
+  const expected = readFileSync(join(directory, 'expected'));
+  assert.ok(expected.equals(readFileSync(join(directory, 'client.out'))));
+  assert.ok(expected.subarray(0, 6).equals(Buffer.from('echo: ')) && expected.at(-1) === 10);
+  const result = { profiles, timestamps, window_scaling: scaling, request_bytes: expected.length - 7,
+    exact_echo: true, pcap_sha256: hashes, packets: { client: streams.client.length, server: streams.server.length },
+    result: 'PASS' };
+  writeJson(join(directory, 'option-evidence.json'), result);
+  console.log(`# native option matrix: ${JSON.stringify(result)}`);
+}
+
+function nativePacket(frame, origins) {
+  origins.observe(frame);
+  const raw = wireTcp(frame);
+  if (!raw || (raw.sport !== PORT && raw.dport !== PORT) || (raw.flags & 2)) return;
+  const packet = origins.relative(frame);
+  const options = optionValues(packet.tcp);
+  const data = packet.body.length ? [[packet.seq, packet.body.length, packet.body]] : [];
+  return { ...packet, options, data, sack: tcpSacks(packet.tcp, packet.ack_base) };
+}
+
+function withSack(frame, ranges, window) {
+  const packet = wireTcp(frame);
+  const { tcp } = packet;
+  const kept = [...tcpOptions(tcp)].filter(([kind]) => kind !== 5)
+    .map(([, offset, length]) => tcp.subarray(offset, offset + length));
+  if (ranges.length) {
+    const blocks = Buffer.alloc(2 + ranges.length * 8);
+    blocks[0] = 5;
+    blocks[1] = blocks.length;
+    ranges.forEach(([left, right], index) => {
+      blocks.writeUInt32BE(left, 2 + index * 8);
+      blocks.writeUInt32BE(right, 6 + index * 8);
+    });
+    kept.push(blocks);
+  }
+  const size = kept.reduce((total, option) => total + option.length, 0);
+  const padding = (4 - size % 4) % 4;
+  assert.ok(size + padding <= 40);
+  const segment = Buffer.concat([tcp.subarray(0, 20), ...kept, Buffer.alloc(padding), packet.body]);
+  segment[12] = ((20 + size + padding) / 4) << 4 | (segment[12] & 15);
+  segment.writeUInt16BE(window, 14);
+  return rebuildFrame(frame, segment);
+}
+
+async function* ingress(wire, deadline, origins) {
+  for await (const { frame, side, outgoing } of received(wire, deadline)) {
+    // Observe real endpoints before the bridge egress loss classifiers.
+    if (outgoing) continue;
+    const raw = wireTcp(frame);
+    if (!raw || (side === 'c') !== (raw.dport === PORT)) continue;
+    const packet = nativePacket(frame, origins);
+    if (packet) yield { frame, packet, source: sourceOf(packet), protocol: protocolOf(frame) };
+  }
+}
+
+function releaseAt(device, preference, protocol) {
+  const stats = tc('-s', 'qdisc', 'show', 'dev', device);
+  tc('filter', 'del', 'dev', device, 'parent', '1:', 'protocol', protocol, 'pref', preference);
+  return stats;
+}
+
+function rememberTimestamp(packet, source, times) {
+  if (8 in packet.options) times[source] = packet.options[8].readUInt32BE();
+}
+
+function renegingFault(directory, client, server) {
+  const mark = 0x5a17;
+  return withPackets('bridge', { targets: [client], mark }, async wire => {
+    const origins = new WireOrigins();
+    const originals = new Map();
+    const events = [];
+    const evidence = { mode: 'sack-reneging', controlled_feedback: events, injector_mark: mark };
+    let claimed = [], firstHole, primer = false, fakeCount = 0, frontier;
+    const stamps = {};
+    const deadline = performance.now() + 22000;
+    const release = (device, preference, protocol) => {
+      evidence[`qdisc_before_release_${device}_${preference}`] = releaseAt(device, preference, protocol);
+    };
+    async function forward(frame, packet, ranges, name) {
+      // Preserve actual receiver feedback and keep duplicate ACKs at the primer window.
+      const window = ranges.length ? events[0].window : packet.window;
+      assert.ok(window);
+      const ack = tcpPacket(frame, packet.wire_seq, Buffer.alloc(0), 0x10, stamps.server);
+      const base = packet.ack_base;
+      const blocks = ranges.length ? [[(base + ranges[0][0]) >>> 0, (base + ranges.at(-1)[1]) >>> 0]] : [];
+      const forwarded = withSack(ack, blocks, window);
+      const filters = tc('-s', 'filter', 'show', 'dev', client, 'parent', '1:');
+      writeFileSync(join(directory, 'feedback-filter'), filters);
+      evidence.feedback_filter = filters;
+      writeFileSync(join(directory, `${name}.packet`), forwarded);
+      const time = now(), monotonic = mono();
+      await wire.send(forwarded);
+      events.push({ name, ordinal: events.length, ack: packet.ack, actual_tsval: stamps.server ?? null,
+        time, monotonic, source_packet_sha256: sha256(frame), source_flags: packet.flags,
+        window, source_window: packet.window });
+      writeFileSync(join(directory, `${name}.source.packet`), frame);
+    }
+    tc('filter', 'add', 'dev', client, 'parent', '1:', 'protocol', 'all',
+      'pref', 1, 'handle', `0x${mark.toString(16)}`, 'fw', 'flowid', '1:1');
+    writeFileSync(join(directory, 'sack-monitor-ready'), 'ready\n');
+    try {
+      for await (const { frame, packet, source, protocol } of ingress(wire, deadline, origins)) {
+        const observed = mono();
+        rememberTimestamp(packet, source, stamps);
+        if (source === 'client') {
+          for (const [start, size] of packet.data) {
+            if (!originals.has(start)) originals.set(start, { size, time: observed });
+            const original = originals.get(start);
+            if (!primer || observed === original.time) continue;
+            if (start === firstHole) {
+              assert.ok(events.length > 1, 'hole recovery preceded selective feedback');
+              evidence.unclaimed_hole_retry ??= { offset: start, wire_seq: packet.wire_seq,
+                delay_from_original: observed - original.time, delay_from_first_false_sack: observed - events[1].monotonic };
+            }
+            if (claimed.length && start === claimed[0][0]) {
+              assert.ok(fakeCount && frontier !== undefined && events.at(-1).name === 'reneging-frontier');
+              const sinceFrontier = observed - events.at(-1).monotonic;
+              assert.ok(sinceFrontier >= 0.15 && evidence.unclaimed_hole_retry.delay_from_first_false_sack < 0.15);
+              evidence.claimed_original_retry = { offset: start, length: size, wire_seq: packet.wire_seq,
+                delay_from_original: observed - original.time, delay_from_forwarded_frontier: sinceFrontier,
+                cumulative_frontier_before_retry: frontier };
+              release(server, 2, protocol);
+              release(client, 10, protocol);
+              break;
+            }
+          }
+          if (evidence.claimed_original_retry) break;
+          continue;
+        }
+        const dropped = [...originals.keys()].filter(start => start >= 4096 && start <= 8191).sort((a, b) => a - b);
+        if (!primer && originals.size >= 4 && dropped.length >= 2 && packet.ack === dropped[0]) {
+          claimed = dropped.slice(1).map(start => [start, start + originals.get(start).size]);
+          assert.ok(claimed.every(([start], index) => index === 0 || claimed[index - 1][1] === start));
+          firstHole = dropped[0];
+          const iphead = protocol === 'ip' ? 20 : 40;
+          const protocolOffset = protocol === 'ip' ? 9 : 6;
+          for (const [left] of claimed) {
+            tc('filter', 'add', 'dev', server, 'parent', '1:', 'protocol', protocol, 'pref', 2, 'u32',
+              'match', 'u8', 6, '0xff', 'at', protocolOffset, 'match', 'u8', '0x08', '0x0e', 'at', iphead + 13,
+              'match', 'u32', `0x${((packet.ack_base + left) >>> 0).toString(16)}`, '0xffffffff', 'at', iphead + 4,
+              'flowid', '1:3');
+          }
+          release(server, 1, protocol);
+          Object.assign(evidence, { fake_sack: claimed, cumulative_ack_at_fake: packet.ack, originals_before_fake: originals.size });
+          await forward(frame, packet, [], 'reneging-primer');
+          primer = true;
+        } else if (primer && frontier === undefined && fakeCount < 3 && packet.ack === firstHole) {
+          await forward(frame, packet, claimed, `reneged-sack${fakeCount ? `-${fakeCount}` : ''}`);
+          if (!fakeCount) Object.assign(evidence, { fake_ack: packet.ack, fake_sent_time: events.at(-1).time,
+            fake_actual_tsval: stamps.server ?? null });
+          ++fakeCount;
+        } else if (fakeCount && frontier === undefined && packet.ack === claimed[0][0] && evidence.unclaimed_hole_retry) {
+          await forward(frame, packet, [], 'reneging-frontier');
+          frontier = packet.ack;
+        }
+      }
+      assert.ok(evidence.claimed_original_retry, 'controlled SACK reneging did not reach retained-original recovery');
+      evidence.result = 'fault evidence complete; exact application echo checked separately';
+    } finally {
+      writeJson(join(directory, 'sack-fault.json'), evidence);
+    }
+  });
+}
+
+function sackFault(directory, mode, client, server) {
+  if (mode === 'sack-reneging') return renegingFault(directory, client, server);
+  assert.equal(mode, 'sack-holes');
+  return withPackets('bridge', { targets: [server, client] }, async wire => {
+    const origins = new WireOrigins();
+    const originals = new Map();
+    const evidence = { mode };
+    const stamps = {};
+    let injected;
+    const deadline = performance.now() + 22000;
+    writeFileSync(join(directory, 'sack-monitor-ready'), 'ready\n');
+    for await (const { frame, packet, source, protocol } of ingress(wire, deadline, origins)) {
+      rememberTimestamp(packet, source, stamps);
+      if (source === 'client') {
+        for (const [start, size] of packet.data) {
+          if (!originals.has(start)) originals.set(start, { size, frame, packet });
+        }
+        continue;
+      }
+      if (!injected && originals.size >= 4 && packet.sack.length >= 2) {
+        // Form both holes before exposing selective feedback to the sender.
+        writeFileSync(join(directory, 'two-hole-feedback.packet'), frame);
+        evidence.feedback_source_sha256 = sha256(frame);
+        evidence.feedback_release_time = now();
+        evidence.feedback_gate_filter = tc('-s', 'filter', 'show', 'dev', client, 'parent', '1:');
+        evidence.qdisc_before_release_10 = releaseAt(client, 10, protocol);
+        await wire.send(frame, 1);
+        const start = [...originals.keys()].sort((a, b) => a - b).find(offset => offset > 0 && offset < 4096);
+        const original = originals.get(start);
+        const duplicate = tcpPacket(original.frame, original.packet.wire_seq,
+          original.packet.body, original.packet.flags, stamps.client);
+        writeFileSync(join(directory, 'duplicate.packet'), duplicate);
+        await wire.send(duplicate);
+        injected = [start, start + original.size];
+        Object.assign(evidence, { originals_before_duplicate: originals.size, two_hole_sack: packet.sack,
+          duplicate_range: injected, duplicate_actual_tsval: stamps.client ?? null });
+      } else if (injected && packet.sack.length && packet.sack[0][0] === injected[0] && packet.sack[0][1] === injected[1]) {
+        const [left, right] = packet.sack[0];
+        if (right <= packet.ack || packet.sack.slice(1).some(([a, b]) => a <= left && right <= b)) {
+          evidence.dsack = packet.sack;
+          evidence.dsack_ack = packet.ack;
+          evidence.qdisc_before_release_1 = releaseAt(server, 1, protocol);
+          break;
+        }
+      }
+    }
+    assert.ok(evidence.dsack, 'no actual SACK/DSACK or reneged-original recovery evidence');
+    evidence.result = 'fault evidence complete; exact application echo checked separately';
+    writeJson(join(directory, 'sack-fault.json'), evidence);
+  });
+}
+
+function sackCheck(directory, mode) {
+  check(directory);
+  assert.ok(Object.values(readProfiles()).every(profile => profile & 1));
+  const fault = readJson(join(directory, 'sack-fault.json'));
+  assert.equal(fault.mode, mode);
+  const seen = { client: [], server: [] };
+  const origins = new WireOrigins();
+  const frames = capturePair(directory);
+  for (const [time, frame] of frames) {
+    const packet = nativePacket(frame, origins);
+    if (packet) seen[sourceOf(packet)].push({ ...packet, time });
+  }
+  const [flow] = origins.evidence();
+  const bases = [flow.client_isn, flow.server_isn].map(isn => (isn + 1) >>> 0);
+  assert.deepEqual(readText(join(directory, 'wire-bases')).trim().split(/\s+/).map(Number), bases);
+  const expectedBands = ackBands(bases[0], 4096, 8191);
+  if (mode === 'sack-holes') expectedBands.push([bases[0], MASK32]);
+  const actualBands = readText(join(directory, 'sack-seq-bands')).trim().split(/\r?\n/)
+    .map(line => line.split(/\s+/).map(value => Number.parseInt(value, 16)));
+  assert.deepEqual(actualBands, expectedBands);
+  assert.ok(Object.values(fault).some(value => typeof value === 'string' && positiveDrop(value)));
+  const request = readFileSync(join(directory, 'expected')).subarray(6, -1);
+  const covered = Buffer.alloc(request.length);
+  for (const packet of seen.client) {
+    for (const [start, size, payload] of packet.data) {
+      assert.ok(payload.equals(request.subarray(start, start + size)));
+      covered.fill(1, start, start + size);
+    }
+  }
+  assert.ok(covered.length && !covered.includes(0));
+  assert.ok(new Set(seen.client.filter(packet => packet.data.length).map(packet => packet.seq)).size >= 4);
+  if (mode === 'sack-holes') {
+    const feedback = readFileSync(join(directory, 'two-hole-feedback.packet'));
+    assert.equal(sha256(feedback), fault.feedback_source_sha256);
+    assert.ok(nativePacket(feedback, origins).sack.length >= 2);
+    const released = fault.feedback_release_time;
+    assert.ok(!seen.server.some(packet => packet.time < released));
+    assert.ok(frames.some(([time, frame]) => time >= released && frame.equals(feedback)));
+    assert.ok(seen.server.some(packet => packet.sack.length >= 2));
+    assert.ok(seen.server.some(packet => packet.sack.length &&
+      packet.sack[0][0] === fault.duplicate_range[0] && packet.sack[0][1] === fault.duplicate_range[1]));
+    const injected = readFileSync(join(directory, 'duplicate.packet'));
+    assert.ok(frames.some(([, frame]) => frame.equals(injected)));
+  } else {
+    const injected = readFileSync(join(directory, 'reneged-sack.packet'));
+    assert.ok(frames.some(([, frame]) => frame.equals(injected)));
+    const retry = fault.claimed_original_retry;
+    assert.equal(retry.offset, fault.fake_sack[0][0]);
+    assert.equal(retry.cumulative_frontier_before_retry, retry.offset);
+    assert.ok(retry.delay_from_forwarded_frontier >= 0.15 && fault.unclaimed_hole_retry.delay_from_first_false_sack < 0.15);
+    const feedback = fault.controlled_feedback;
+    assert.ok(feedback.length >= 3 && feedback.length <= 5);
+    const names = ['reneged-sack', 'reneged-sack-1', 'reneged-sack-2'].slice(0, feedback.length - 2);
+    assert.deepEqual(feedback.map(event => event.name), ['reneging-primer', ...names, 'reneging-frontier']);
+    for (const [index, event] of feedback.entries()) {
+      assert.equal(event.ordinal, index);
+      const source = readFileSync(join(directory, `${event.name}.source.packet`));
+      const forwarded = readFileSync(join(directory, `${event.name}.packet`));
+      const a = nativePacket(source, origins), b = nativePacket(forwarded, origins);
+      assert.ok(!frames.some(([time, frame]) => time < event.time && frame.equals(source)));
+      assert.ok(a.wire_seq === b.wire_seq && a.wire_ack === b.wire_ack);
+      assert.deepEqual(a.options[8], b.options[8]);
+      assert.ok(a.window === event.source_window && b.window === event.window);
+      assert.ok(b.flags === 0x10 && !b.data.length);
+      assert.ok(frames.some(([, frame]) => frame.equals(forwarded)));
+    }
+    const selective = frames.find(([, frame]) => frame.equals(injected))[0];
+    const firstHole = fault.cumulative_ack_at_fake;
+    const firstHoleTime = Math.min(...seen.client.filter(packet => packet.data.some(([start]) => start === firstHole))
+      .map(packet => packet.time));
+    assert.ok(firstHoleTime > selective);
+    const claimed = new Set(fault.fake_sack.map(([left]) => left));
+    assert.ok(!seen.client.some(packet => packet.time < fault.fake_sent_time &&
+      packet.data.some(([start]) => claimed.has(start))), 'claimed originals were never stored at receiver');
+  }
+  Object.assign(fault, { exact_request_bytes: request.length, exact_echo: true, request_coverage: covered.length, result: 'PASS' });
+  writeJson(join(directory, 'sack-evidence.json'), fault);
+  console.log(`# native selective recovery: ${JSON.stringify(fault)}`);
+}
+
+function positiveDrop(text) {
+  return [...text.matchAll(/dropped (\d+)/g)].some(([, count]) => Number(count) > 0);
+}
+
+function tailFault(directory) {
+  return withPackets('zutcpca', { targets: ['zutcpsa'], mark: 0x5a18, reserve: true }, async wire => {
+    const reserve = 4 << 20;
+    assert.ok(wire.receiveActual >= reserve);
+    const observer = { receive_requested: reserve, receive_actual: wire.receiveActual, receive_force: wire.receiveForced,
+      overflow_enabled: true, overflow_reported: 0, overflow_messages: 0, frames: 0 };
+    const observerPath = join(directory, 'tail-observer.json');
+    writeJson(observerPath, observer);
+    const origins = new WireOrigins();
+    let first, probe;
+    const deadline = performance.now() + 20000;
+    writeFileSync(join(directory, 'tail-monitor-ready'), 'ready\n');
+    try {
+      for await (const { frame, drops } of received(wire, deadline)) {
+        ++observer.frames;
+        if (drops >= 0) {
+          ++observer.overflow_messages;
+          observer.overflow_reported = drops;
+        }
+        assert.equal(observer.overflow_reported, 0, 'tail observer lost input');
+        const packet = nativePacket(frame, origins);
+        if (!packet) continue;
+        const observed = mono();
+        if (packet.dport === PORT && packet.data.length && packet.seq + packet.body.length === TAIL) {
+          const [start, size, payload] = packet.data.at(-1);
+          assert.equal(start + size, TAIL);
+          if (!first) {
+            first = { observed, packet, payload, time: now() };
+            writeFileSync(join(directory, 'tail-original.packet'), frame);
+          } else if (!probe) {
+            assert.ok(payload.equals(first.payload) && packet.seq === first.packet.seq);
+            assert.ok(observed - first.observed > 0 && observed - first.observed < 0.15, 'tail recovery waited for cumulative RTO');
+            writeFileSync(join(directory, 'tail-probe.packet'), frame);
+            probe = { observed, time: now() };
+            await wire.send(frame);
+          }
+        } else if (probe && packet.sport === PORT && packet.ack >= TAIL + 1) {
+          assert.ok(observed - first.observed < 0.15);
+          const result = { observer, original_time: first.observed, probe_time: probe.observed,
+            original_wire_time: first.time, probe_wire_time: probe.time, offset: first.packet.seq, length: first.payload.length,
+            probe_delay: probe.observed - first.observed, ack_delay: observed - first.observed, cumulative_ack: packet.ack,
+            payload_sha256: sha256(first.payload), peer_ack_allowance_us: 0, result: 'probe acknowledged' };
+          writeJson(join(directory, 'tail-fault.json'), result);
+          return;
+        }
+      }
+      throw new Error('no acknowledged early tail probe');
+    } finally {
+      writeJson(observerPath, observer);
+    }
+  });
+}
+
+function tailCheck(directory) {
+  check(directory);
+  const result = readJson(join(directory, 'tail-fault.json'));
+  const observer = readJson(join(directory, 'tail-observer.json'));
+  assert.ok(observer.overflow_enabled && observer.overflow_reported === 0 &&
+    observer.receive_actual >= observer.receive_requested && observer.receive_requested === 4 * 1024 * 1024);
+  assert.deepEqual(result.observer, observer);
+  const probe = readFileSync(join(directory, 'tail-probe.packet'));
+  const original = readFileSync(join(directory, 'tail-original.packet'));
+  const delivered = [...capture(join(directory, 'to-server.pcap'))];
+  assert.ok((wireTcp(original).flags & 1) && (wireTcp(probe).flags & 1));
+  for (const [, frame] of delivered) {
+    const packet = wireTcp(frame);
+    if (packet && packet.dport === PORT && (packet.flags & 1)) {
+      assert.ok(packet.body.length, 'standalone FIN after an accepted final DATA segment');
+    }
+  }
+  const [producer, tail] = readText(join(directory, 'tail-producer')).trim().split(/\s+/).map(Number);
+  assert.ok(result.offset === tail && tail === Math.floor((TAIL - 1) / producer) * producer);
+  assert.equal(result.offset + result.length, TAIL);
+  assert.ok(delivered.some(([, frame]) => frame.equals(probe)));
+  assert.ok(!delivered.some(([time, frame]) => time < result.probe_wire_time &&
+    frame.equals(original)), 'original tail was not lost');
+  assert.ok(positiveDrop(readText(join(directory, 'tail-loss'))));
+  assert.ok(result.original_time < result.probe_time);
+  assert.ok(result.probe_delay > 0 && result.probe_delay < result.ack_delay && result.ack_delay < 0.15);
+  Object.assign(result, { result: 'PASS', exact_request_bytes: TAIL, exact_echo: true });
+  writeJson(join(directory, 'tail-evidence.json'), result);
+  console.log(`# native tail probe: ${JSON.stringify(result)}`);
+}
+
+function ecnCheck(directory) {
+  check(directory);
+  const profile = readProfiles();
+  const negotiated = Boolean(profile.client & profile.server & 8);
+  const origins = new WireOrigins();
+  const packets = { client: [], server: [] };
+  const originals = { client: new Set(), server: new Set() };
+  for (const [time, frame] of capturePair(directory)) {
+    const raw = wireTcp(frame);
+    if (!raw) continue;
+    const source = sourceOf(raw);
+    const mark = protocolOf(frame) === 'ip' ? frame[15] & 3 : (frame[15] >> 4) & 3;
+    const packet = nativePacket(frame, origins);
+    if (raw.flags & 2) {
+      const offered = source === 'client' ? Boolean(profile.client & 8) : negotiated;
+      const expected = source === 'client' ? 0xc0 : 0x40;
+      assert.equal(raw.flags & 0xc0, offered ? expected : 0);
+      assert.equal(mark, 0);
+    } else if (packet) {
+      Object.assign(raw, packet);
+      const fresh = packet.data.length > 0 && packet.data.every(([start]) => !originals[source].has(start));
+      if (negotiated) assert.ok(fresh ? [2, 3].includes(mark) : mark === 0);
+      else assert.ok(!mark && !(raw.flags & 0xc0));
+      if (raw.flags & 0x80) assert.ok(fresh, 'CWR belongs to accepted new DATA');
+      for (const [start] of packet.data) originals[source].add(start);
+    }
+    packets[source].push({ ...raw, time, ecn: mark });
+  }
+  const ce = packets.client.filter(packet => packet.ecn === 3);
+  const ece = packets.server.filter(packet => (packet.flags & 0x40) && !(packet.flags & 2));
+  const cwr = packets.client.filter(packet => (packet.flags & 0x80) && !(packet.flags & 2));
+  if (negotiated) {
+    assert.ok(ce.length === 1 && ece.length && cwr.length);
+    assert.ok(ce[0].seq === 0 && ce[0].time < ece[0].time && ece[0].time < cwr[0].time);
+    const end = Math.max(...cwr[0].data.map(([start, size]) => start + size));
+    assert.ok(packets.server.some(packet => packet.time > cwr[0].time && (packet.ack ?? 0) >= end &&
+      !(packet.flags & 0x40)), 'unmarked CWR must clear the peer ECE latch');
+  } else {
+    assert.ok(!ce.length && !ece.length && !cwr.length);
+  }
+  const result = { profiles: [profile.client, profile.server], negotiated, ce_packets: ce.length,
+    ece_packets: ece.length, cwr_packets: cwr.length, exact_request_bytes: TAIL, exact_echo: true, result: 'PASS' };
+  writeJson(join(directory, 'ecn-evidence.json'), result);
+  console.log(`# native classic ECN: ${JSON.stringify(result)}`);
+}
+
+const [command, first, second, third, fourth] = process.argv.slice(2);
+switch (command) {
+  case 'fault': await sackFault(first, second, third, fourth); break;
+  case 'selective': sackCheck(first, second); break;
+  case 'tail-fault': await tailFault(first); break;
+  case 'tail-check': tailCheck(first); break;
+  case 'ecn': ecnCheck(first); break;
+  default: check(command);
+}

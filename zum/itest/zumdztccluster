@@ -1,0 +1,172 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { chmodSync, closeSync, copyFileSync, existsSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { setTimeout as delay } from 'node:timers/promises';
+import { Authenticator } from './fixture-auth';
+import { activeNode, availablePorts, LineProcess, openPort, Residue, tapDiagnostic } from './fixture-io';
+import { Fixture, fixtureCommand } from './zum-fixture';
+import { PROBE, SERVER, probe, waitLine } from './zumdztctest';
+
+async function waitProbe(name, env, group, process) {
+  const end = performance.now() + 10_000;
+  for (;;) {
+    try {
+      probe(name, env, group);
+      return;
+    } catch (error) {
+      if (!process.running || performance.now() >= end) throw error;
+      await delay(50);
+    }
+  }
+}
+
+async function waitClosed(process, port) {
+  const end = performance.now() + 10_000;
+  do {
+    assert.ok(process.running, 'passive node exited during listener shutdown');
+    if (!(await openPort(port))) return;
+    await delay(50);
+  } while (performance.now() < end);
+  throw new Error('passive HTTP listener remained open');
+}
+
+async function exercise(residue) {
+  const directory = residue.directory;
+  const name = 'zumd-ztc-' + randomBytes(8).toString('hex');
+  const ring = name + '-ring';
+  const ids = [name + '-0', name + '-1', name + '-2'];
+  const regdir = residue.tmpDir('registry');
+  const registry = basename(regdir);
+  for (const resource of [ring, ...ids]) residue.shm(resource);
+  const ports = await availablePorts(6);
+  const key = randomBytes(32).toString('base64');
+  const issuer = 'http://localhost:' + ports[0];
+  const base = readFileSync(new URL('./zumd.cf', import.meta.url), 'utf8');
+  const standalone = join(directory, 'standalone.cf');
+  writeFileSync(standalone, base);
+  const configurations = [];
+  const environments = [];
+  for (const [index, id] of ids.entries()) {
+    const hosts = `hostID: ${index}, hosts: {0: {priority: 100, ip: 127.0.0.1, port: ${ports[3]}},` +
+      `1: {priority: 80, ip: 127.0.0.1, port: ${ports[4]}},2: {priority: 120, ip: 127.0.0.1, port: ${ports[5]}}}`;
+    const config = join(directory, 'node' + index + '.cf');
+    const alerts = join(directory, 'alerts' + index);
+    writeFileSync(config, base.replace('hostID: self, hosts: {self: {standalone: true}}', hosts).trimEnd() +
+      ',\nztcPublish: true,\nztc: {id: ' + JSON.stringify(id) + ', alertPrefix: ' + JSON.stringify(alerts) + '}\n');
+    configurations.push(config);
+    environments.push({ ...process.env, ZDB_CONNECT: join(directory, 'node' + index + '.db'),
+      ZUM_DB_KEY: key, ZUMD_HOME: join(directory, 'home' + index), ZTC_RING: ring, ZTC_DIR: registry });
+  }
+  let collector;
+  const processes = [];
+  let checked = false;
+
+  function start(index, config = configurations[index]) {
+    const log = openSync(join(directory, 'node' + index + '.log'), 'a', 0o600);
+    try {
+      processes[index] = new LineProcess(SERVER, ['--config=' + config, '--vault-store=file', '--vault-test-store',
+        '--issuer=' + issuer, '--admin=cluster-admin', '--rp-id=localhost', '--port=' + ports[index],
+        '--bootstrap-output=' + join(directory, 'enrollment' + index)], { env: environments[index], stderr: log });
+    } finally {
+      closeSync(log);
+    }
+  }
+
+  async function stop(index) {
+    assert.deepEqual(await processes[index].stop('SIGTERM', 30_000), [0, null], 'cluster node did not drain');
+  }
+
+  try {
+    collector = new LineProcess(PROBE, [ids[0]], { env: environments[0] });
+    await waitLine(collector, 'ready');
+    start(0);
+    start(1);
+    const { leader, follower, pending } = await activeNode(processes);
+    assert.equal(leader, 0, 'higher-priority node was not elected');
+
+    const registration = join(regdir, ids[follower] + '.pid');
+    await waitProbe(ids[follower], environments[follower], 'app', processes[follower]);
+    probe(ids[follower], environments[follower], 'mx');
+    await waitProbe(ids[follower], environments[follower], 'db-passive', processes[follower]);
+    await waitClosed(processes[follower], ports[follower]);
+    assert.ok(existsSync(registration), 'passive publisher not registered');
+    const originalPid = readFileSync(registration);
+
+    const fixture = new Fixture(directory, ports[leader]);
+    fixture.origin = issuer;
+    fixture.authenticator = new Authenticator(issuer);
+    const enrollment = join(directory, 'enrollment');
+    copyFileSync(join(directory, 'enrollment' + leader), enrollment);
+    if (process.platform !== 'win32') chmodSync(enrollment, 0o600);
+    await fixture.enroll();
+
+    await stop(leader);
+    if ((await pending).line !== 'zumd: active') await waitLine(processes[follower], 'zumd: active');
+    probe(ids[follower], environments[follower], 'db-active');
+    assert.ok(readFileSync(registration).equals(originalPid), 'publisher PID changed during promotion');
+    probe(ids[follower], environments[follower], 'app');
+
+    const backup = fixtureCommand('sqlite3', ['-batch', environments[follower].ZDB_CONNECT,
+      '.backup "' + environments[2].ZDB_CONNECT.replaceAll('\\', '\\\\').replaceAll('"', '\\"') + '"']);
+    assert.equal(backup.status, 0, 'active-node SQLite snapshot failed');
+    start(2, standalone);
+    await waitLine(processes[2], 'zumd: active');
+    fixture.port = ports[2];
+    const token = await fixture.login({ offline: false });
+    await fixture.request('POST', '/admin/providers', {
+      name: 'ahead-peer', issuer: 'https://ahead.example', client_id: 'ahead-client',
+      client_secret: randomBytes(32).toString('base64url'), scopes: ['openid'], role_claim: 'roles', claim_source: 'IDToken'
+    }, { token, headers: { 'Idempotency-Key': randomBytes(16).toString('hex') }, status: 201 });
+    await stop(2);
+    start(2);
+    await waitLine(processes[2], 'zumd: active');
+    await waitProbe(ids[follower], environments[follower], 'db-passive', processes[follower]);
+    await waitClosed(processes[follower], ports[follower]);
+    probe(ids[follower], environments[follower], 'app');
+    probe(ids[follower], environments[follower], 'mx');
+    assert.ok(readFileSync(registration).equals(originalPid), 'publisher PID changed during demotion');
+
+    await stop(2);
+    await waitLine(processes[follower], 'zumd: active');
+    probe(ids[follower], environments[follower], 'db-active');
+    assert.ok(readFileSync(registration).equals(originalPid), 'publisher PID changed on second promotion');
+    fixture.port = ports[follower];
+    await fixture.request('GET', '/health/ready');
+    await stop(follower);
+    assert.ok(!existsSync(registration), 'publisher registration retained');
+    checked = true;
+  } finally {
+    const results = await Promise.allSettled([
+      ...processes.map(async child => { try { await child.stop('SIGTERM', 30_000); } catch { await child.stop(); } }),
+      (async () => {
+        if (collector?.running) {
+          try { await collector.send('q'); await collector.wait(); }
+          catch (error) { await collector.stop(); throw error; }
+        }
+      })()
+    ]);
+    const failure = results.find(result => result.status === 'rejected');
+    if (checked && failure) throw failure.reason;
+  }
+}
+
+const residue = new Residue('zumdztccluster');
+let passed = false;
+console.log('1..1');
+try {
+  assert.ok(process.env.ZDB_MODULE, 'ZDB_MODULE is required');
+  await exercise(residue);
+  passed = true;
+} catch (error) {
+  tapDiagnostic(error);
+} finally {
+  residue.finish(passed);
+}
+console.log(`${passed ? 'ok' : 'not ok'} 1 - publisher survives passive and active Zdb cycles`);
+process.exitCode = passed ? 0 : 1;

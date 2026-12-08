@@ -21,6 +21,7 @@ Use the [development skill index](skills/z-skills/SKILL.md) to select a workflow
 | When the task involves | Open |
 | --- | --- |
 | Choosing types, containers, strings, storage or ownership, errors, callbacks, metadata, synchronization, timers, or persistence | [docs/framework.md](docs/framework.md). Before choosing an STL or third-party facility, check the [API comparison](docs/z_stl_boost_folly_bde_rust.md#contents) for a Z equivalent. |
+| Adding, maintaining, or testing Node.js scripts and programs | [docs/node.md](docs/node.md) |
 | Changing I/O, Rx/Tx ownership, dispatch, cross-shard handoffs, lifetime, or teardown | [docs/io.md](docs/io.md) and the relevant I/O sections of [docs/framework.md](docs/framework.md#io-and-system-integration). |
 | Changing build files, placing code or tests, configuring, building, debugging, or preparing a PR | [docs/build.md](docs/build.md). See [docs/dependencies.md](docs/dependencies.md) for toolchains, libraries, and optional peers. |
 | Writing or running tests, setting up fixtures, or checking interoperability and benchmarks | [docs/testing.md](docs/testing.md) and the affected test directory's README when present. |

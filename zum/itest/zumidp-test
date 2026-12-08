@@ -1,0 +1,93 @@
+import { createHash, createPublicKey, verify } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { closeServer, httpRequest, listenLoopback } from './fixture-io';
+import { Provider, TLSProxy } from './zumidp';
+
+async function fixture(t) {
+  const directory = mkdtempSync(join(tmpdir(), 'z-oidc-provider-'));
+  t.onTestFinished(() => rmSync(directory, { force: true, recursive: true }));
+  const provider = await Provider.start(directory);
+  return provider;
+}
+
+test('the upstream fixture issues signed tokens and consumes authorization codes', async t => {
+  const provider = await fixture(t);
+  try {
+    const ca = readFileSync(provider.caPath);
+    if (process.platform !== 'win32') expect(statSync(provider.keyPath).mode & 0o777).toBe(0o600);
+    const redirect = 'http://127.0.0.1:8080/callback';
+    provider.redirects.add(redirect);
+    const fetch = (path, options) => httpRequest(provider.issuer + path, { ca, ...options });
+    const discovery = JSON.parse((await fetch('/.well-known/openid-configuration')).body);
+    expect(discovery.issuer).toBe(provider.issuer);
+    expect(discovery.code_challenge_methods_supported).toEqual(['S256']);
+    const verifier = 'the-test-verifier';
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+    const authorization = new URLSearchParams({
+      client_id: provider.clientId, redirect_uri: redirect, response_type: 'code',
+      code_challenge_method: 'S256', state: 'fixture-state', nonce: 'fixture-nonce',
+      code_challenge: challenge, scope: 'openid roles'
+    });
+    const callback = new URL(await provider.authorize(discovery.authorization_endpoint + '?' + authorization));
+    expect(callback.searchParams.get('state')).toBe('fixture-state');
+    const form = new URLSearchParams({
+      code: callback.searchParams.get('code'), grant_type: 'authorization_code',
+      redirect_uri: redirect, code_verifier: verifier
+    }).toString();
+    const headers = {
+      Authorization: 'Basic ' + Buffer.from(provider.clientId + ':' + provider.clientSecret).toString('base64'),
+      'Content-Length': Buffer.byteLength(form), 'Content-Type': 'application/x-www-form-urlencoded'
+    };
+    const tokens = await fetch('/token', { method: 'POST', headers, body: form });
+    expect(tokens.status).toBe(200);
+    const token = JSON.parse(tokens.body);
+    const [head, body, signature] = token.id_token.split('.');
+    const claims = JSON.parse(Buffer.from(body, 'base64url'));
+    expect(claims).toMatchObject({ iss: provider.issuer, sub: provider.subject, nonce: 'fixture-nonce', roles: provider.roles });
+    const [jwk] = JSON.parse((await fetch('/jwks')).body).keys;
+    const key = createPublicKey({ key: jwk, format: 'jwk' });
+    expect(verify('sha256', Buffer.from(head + '.' + body), { key, dsaEncoding: 'ieee-p1363' },
+      Buffer.from(signature, 'base64url'))).toBe(true);
+    expect((await fetch('/token', { method: 'POST', headers, body: form })).status).toBe(400);
+    provider.userinfoRoles = ['readers'];
+    provider.userinfoSubject = 'other-test-subject';
+    const profile = await fetch('/userinfo', { headers: { Authorization: 'Bearer ' + token.access_token } });
+    expect(JSON.parse(profile.body)).toEqual({ sub: 'other-test-subject', roles: ['readers'] });
+    provider.outage = true;
+    expect((await fetch('/userinfo')).status).toBe(503);
+    expect(provider.calls['/userinfo']).toBe(2);
+  } finally {
+    await provider.close();
+  }
+});
+
+test('the TLS proxy forwards HTTP requests and preserves repeated cookie headers', async t => {
+  const provider = await fixture(t);
+  const backend = createServer(async (request, response) => {
+    const chunks = [];
+    for await (const chunk of request) chunks.push(chunk);
+    response.setHeader('Set-Cookie', ['first=1', 'second=2']);
+    response.writeHead(201).end(request.method + ' ' + request.url + ' ' + Buffer.concat(chunks).toString());
+  });
+  let proxy;
+  try {
+    proxy = await TLSProxy.start(await listenLoopback(backend), provider);
+    const body = 'payload';
+    const ca = readFileSync(provider.caPath);
+    const reply = await httpRequest(proxy.origin + '/test?value=42', {
+      ca, method: 'POST', headers: { 'Content-Length': body.length }, body
+    });
+    expect(reply.status).toBe(201);
+    expect(reply.body.toString()).toBe('POST /test?value=42 payload');
+    expect(reply.headers['set-cookie']).toEqual(['first=1', 'second=2']);
+    await closeServer(backend);
+    expect((await httpRequest(proxy.origin + '/test', { ca })).status).toBe(503);
+  } finally {
+    if (backend.listening) await closeServer(backend);
+    await proxy?.close();
+    await provider.close();
+  }
+});

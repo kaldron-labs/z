@@ -1,0 +1,38 @@
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { LineProcess } from '../../zi/itest/line-process';
+
+export async function withPackets(device, { targets = [], mark = 0, reserve = false } = {}, run) {
+  const helper = fileURLToPath(new URL('./zutcppacketio', import.meta.url));
+  const process = new LineProcess(helper, [device, targets[0] ?? '-', targets[1] ?? '-',
+    mark.toString(16), reserve ? 'reserve' : '-']);
+  try {
+    const ready = /^R (\d+) ([01])$/.exec(await process.line());
+    assert.ok(ready, 'packet helper did not initialize');
+    return await run({
+      receiveActual: Number(ready[1]),
+      receiveForced: ready[2] === '1',
+      async receive(deadline) {
+        const remaining = Math.ceil(deadline - performance.now());
+        if (remaining <= 0) return;
+        const timeout = Math.min(30000, remaining);
+        await process.send(`R ${timeout}`);
+        const line = await process.line(timeout + 1000);
+        if (line === 'T') return;
+        const packet = /^P ([-cs]) ([01]) (-?\d+) ([a-f0-9]+)$/.exec(line);
+        assert.ok(packet && packet[4].length % 2 === 0, 'invalid packet helper response');
+        return { side: packet[1], outgoing: packet[2] === '1', drops: Number(packet[3]),
+          frame: Buffer.from(packet[4], 'hex') };
+      },
+      async send(frame, slot = 0) {
+        await process.send(`S ${slot} ${frame.toString('hex')}`);
+        assert.equal(await process.line(), 'S');
+      }
+    });
+  } finally {
+    await process.stop();
+  }
+}

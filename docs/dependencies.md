@@ -90,7 +90,7 @@ To build Z and pinned dependency recipes from an offline Conan cache, see
   execute the build. The Linux source-root Make commands use
   [GNU Make](https://www.gnu.org/software/make/) 4.4 and Ninja 1.13 or later for
   the shared jobserver.
-- The GNU Global tag hook uses Python 3.
+- The GNU Global tag hook uses Node.js 22.12 or later.
 - Linux x86 Debug builds that include Zm use Valgrind's `helgrind.h` client
   annotations. `zconfig.sh --build debug` and the Clang Debug ASan shortcut
   `zconfig.sh -D` check for the headers.
@@ -225,7 +225,7 @@ neighbors on two hosts; the helper does not reconfigure those interfaces.
 See [packet setup](../zpkt/util/README.md) and
 [privileged tests](../zpkt/itest/README.md). Zutcp adds standard TCP over that
 packet service; see its [kernel/native quickstart](../zutcp/util/README.md).
-Native and independent-kernel fixtures also require ethtool, tcpdump and Python3.
+Native and independent-kernel fixtures also require ethtool, tcpdump and Node.js.
 
 ## Required platform services
 
@@ -283,7 +283,8 @@ suites you intend to run; [testing.md](testing.md) covers environment and ports.
 | --- | --- |
 | [libdbus](https://www.freedesktop.org/wiki/Software/dbus/) | `dbus-1` development package detected by configure; builds the independent `zdbuspeer` reference peer for Zdbus interoperability tests, which also require `dbus-daemon` |
 | [zprove](https://github.com/kaldron-labs/zprove) and Node.js 22.12+ | TAP unit, integration, and interoperability tests |
-| [Python 3](https://www.python.org/), [cryptography](https://cryptography.io/), [Tomli](https://github.com/hukkin/tomli) | Integration drivers; Zum cryptographic fixtures; independent TOML parser (must support the TOML 1.1 cases in the fixture) |
+| [Python 3](https://www.python.org/), [cryptography](https://cryptography.io/) | The `zumdrekey` fixture and its Python support module |
+| [Node.js TOML tools](../scripts/README.md#other-utilities) | Locked TOML 1.1 parser for Zv, the QUIC tooling tests, and TOML-to-JSON configuration rendering |
 | [Go](https://go.dev/) | REST, Protobuf, gRPC, and MCP reference peers. Each `go.mod` declares its required Go version. |
 | [FlatBuffers](https://github.com/google/flatbuffers) and `flatc` | `flatbuffers >= 24`; explicit Zfb/Zdb/Ztc interoperability and comparison targets only |
 | [Protocol Buffers](https://github.com/protocolbuffers/protobuf) and `protoc` | Zpb interoperability requires `protobuf >= 25`. The Zgrpc Go interop peer uses `protoc` with the Go plugins listed in its [README](../zgrpc/interop/README.md). |
@@ -374,13 +375,13 @@ Clang independently for static analysis. The consumer profile installs only
 the dependencies of its selected build components and suites.
 
 On Linux, use `scripts/zverify`. On native Windows, use
-`scripts/zverify.cmd`. The launchers use the Node executable and package
+`scripts/zverify.ps1`. The launchers use the Node executable and package
 selected by setup, including when you run them from outside the checkout.
 Supply `--root` to check another checkout. To install only the verifier
 package when the prerequisites are available, run this from the checkout root.
 
 ```sh
-node tools/zverify/setup.mjs --scope local
+tools/zverify/setup --scope local
 scripts/zverify --module zm
 ```
 
@@ -430,4 +431,4 @@ Markdown checks only require the installed Node package.
 
 Run `scripts/zverify --clean` to remove previous `.log` files under
 `.zverify/` while keeping the AST cache for later runs. On native Windows,
-use `scripts/zverify.cmd --clean`.
+use `scripts/zverify.ps1 --clean`.

@@ -1,0 +1,271 @@
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
+import { chmodSync, constants, copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:https';
+import { join } from 'node:path';
+import { closeServer, httpRequest, listenLoopback } from './fixture-io';
+
+function openssl(args, cwd) {
+  execFileSync(process.env.Z_FIXTURE_OPENSSL ?? 'openssl', args, { cwd, stdio: ['ignore', 'ignore', 'pipe'] });
+}
+
+function certificates(directory) {
+  const temp = mkdtempSync(join(directory, 'ca-'));
+  const serial = () => '0x' + randomBytes(16).toString('hex');
+  try {
+    openssl(['req', '-new', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-noenc',
+      '-keyout', 'ca.key', '-out', 'upstream-ca.pem', '-subj', '/CN=Zum test CA', '-days', '1',
+      '-set_serial', serial(), '-sha256', '-addext', 'basicConstraints=critical,CA:TRUE,pathlen:0',
+      '-addext', 'keyUsage=critical,digitalSignature,keyCertSign,cRLSign',
+      '-addext', 'subjectKeyIdentifier=hash', '-addext', 'authorityKeyIdentifier=keyid:always'], temp);
+    openssl(['req', '-new', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-noenc',
+      '-keyout', 'upstream-key.pem', '-out', 'server.csr', '-subj', '/CN=localhost'], temp);
+    writeFileSync(join(temp, 'server.ext'), 'basicConstraints=critical,CA:FALSE\n' +
+      'authorityKeyIdentifier=keyid\nsubjectAltName=DNS:localhost,IP:127.0.0.1\n');
+    openssl(['x509', '-req', '-in', 'server.csr', '-CA', 'upstream-ca.pem', '-CAkey', 'ca.key',
+      '-set_serial', serial(), '-out', 'upstream-cert.pem', '-days', '1', '-sha256',
+      '-extfile', 'server.ext'], temp);
+    const files = ['upstream-ca.pem', 'upstream-cert.pem', 'upstream-key.pem'];
+    return files.map(file => {
+      const target = join(directory, file);
+      copyFileSync(join(temp, file), target, constants.COPYFILE_EXCL);
+      chmodSync(target, 0o600);
+      return target;
+    });
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+function tlsOptions(provider) {
+  return {
+    key: readFileSync(provider.keyPath),
+    cert: readFileSync(provider.certPath),
+    ALPNProtocols: ['http/1.1']
+  };
+}
+
+function reply(response, status, value = {}, location) {
+  const body = Buffer.from(JSON.stringify(value));
+  const headers = { 'Content-Type': 'application/json', 'Content-Length': body.length, Connection: 'close' };
+  if (location) headers.Location = location;
+  response.writeHead(status, headers).end(body);
+}
+
+function values(params, name) {
+  return params.getAll(name).filter(Boolean);
+}
+
+function hasValue(params, name, expected) {
+  const entries = values(params, name);
+  return entries.length === 1 && entries[0] === expected;
+}
+
+function omitHeaders(headers, names) {
+  return Object.fromEntries(Object.entries(headers).filter(([name]) => !names.includes(name)));
+}
+
+async function bodyOf(request) {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  return Buffer.concat(chunks);
+}
+
+export class Provider {
+  static async start(directory) {
+    const provider = new Provider(directory);
+    const port = await listenLoopback(provider.server);
+    provider.issuer = 'https://localhost:' + port;
+    return provider;
+  }
+
+  constructor(directory) {
+    this.clientId = 'zum-upstream';
+    this.clientSecret = randomBytes(32).toString('base64url');
+    this.redirects = new Set();
+    this.roles = ['operators', 'readers', 'unmapped'];
+    this.userinfoRoles = null;
+    this.userinfoSubject = null;
+    this.idOverrides = {};
+    this.subject = 'external-user';
+    this.outage = false;
+    this.calls = {};
+    this.codes = new Map();
+    this.tokens = new Map();
+    const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'prime256v1' });
+    this.signingKey = privateKey;
+    this.jwk = { ...publicKey.export({ format: 'jwk' }), alg: 'ES256', use: 'sig', kid: 'fixture-key' };
+    [this.caPath, this.certPath, this.keyPath] = certificates(directory);
+    this.server = createServer(tlsOptions(this), (request, response) => {
+      this.handle(request, response).catch(error => response.destroy(error));
+    });
+  }
+
+  async close() {
+    await closeServer(this.server);
+    this.codes.clear();
+    this.tokens.clear();
+  }
+
+  signed(claims) {
+    const header = { alg: 'ES256', kid: 'fixture-key' };
+    const data = [header, claims].map(value => Buffer.from(JSON.stringify(value)).toString('base64url')).join('.');
+    const signature = sign('sha256', Buffer.from(data), { key: this.signingKey, dsaEncoding: 'ieee-p1363' });
+    return data + '.' + signature.toString('base64url');
+  }
+
+  discovery() {
+    return {
+      issuer: this.issuer,
+      authorization_endpoint: this.issuer + '/authorize',
+      token_endpoint: this.issuer + '/token',
+      jwks_uri: this.issuer + '/jwks',
+      userinfo_endpoint: this.issuer + '/userinfo',
+      response_types_supported: ['code'],
+      subject_types_supported: ['public'],
+      id_token_signing_alg_values_supported: ['ES256'],
+      token_endpoint_auth_methods_supported: ['client_secret_basic'],
+      code_challenge_methods_supported: ['S256'],
+      scopes_supported: ['openid', 'roles']
+    };
+  }
+
+  authorization(params, response) {
+    const redirects = values(params, 'redirect_uri');
+    if (!hasValue(params, 'client_id', this.clientId) ||
+        redirects.length !== 1 || !this.redirects.has(redirects[0]) ||
+        !hasValue(params, 'response_type', 'code') || !hasValue(params, 'code_challenge_method', 'S256') ||
+        !['state', 'nonce', 'code_challenge', 'scope'].every(name => values(params, name).length === 1)) {
+      reply(response, 400, { error: 'invalid_request' });
+      return;
+    }
+    const code = randomBytes(32).toString('base64url');
+    const [redirect] = redirects;
+    this.codes.set(code, {
+      redirect, nonce: values(params, 'nonce')[0], challenge: values(params, 'code_challenge')[0],
+      scope: values(params, 'scope')[0]
+    });
+    const callback = new URLSearchParams({ code, state: values(params, 'state')[0] });
+    reply(response, 302, {}, redirect + '?' + callback);
+  }
+
+  async token(request, response) {
+    const basic = 'Basic ' + Buffer.from(this.clientId + ':' + this.clientSecret).toString('base64');
+    if (request.method !== 'POST' || request.headers.authorization !== basic) {
+      reply(response, 401, { error: 'invalid_client' });
+      return;
+    }
+    const length = Number(request.headers['content-length'] ?? 0);
+    if (!Number.isInteger(length) || length < 1 || length > 8192) {
+      reply(response, 400, { error: 'invalid_request' });
+      return;
+    }
+    const params = new URLSearchParams((await bodyOf(request)).toString());
+    const key = values(params, 'code')[0];
+    const code = this.codes.get(key);
+    this.codes.delete(key);
+    const verifier = values(params, 'code_verifier')[0] ?? '';
+    const challenge = createHash('sha256').update(verifier).digest('base64url');
+    if (!code || !hasValue(params, 'grant_type', 'authorization_code') ||
+        !hasValue(params, 'redirect_uri', code.redirect) || challenge !== code.challenge) {
+      reply(response, 400, { error: 'invalid_grant' });
+      return;
+    }
+    const now = Math.floor(Date.now() / 1000);
+    const claims = {
+      iss: this.issuer, sub: this.subject, aud: this.clientId, iat: now, auth_time: now,
+      exp: now + 300, nonce: code.nonce, roles: [...this.roles], ...this.idOverrides
+    };
+    const access = randomBytes(32).toString('base64url');
+    this.tokens.set(access, { sub: this.subject, roles: [...this.roles] });
+    reply(response, 200, {
+      access_token: access, token_type: 'Bearer', expires_in: 300, scope: code.scope, id_token: this.signed(claims)
+    });
+  }
+
+  userinfo(request, response) {
+    const token = (request.headers.authorization ?? '').replace(/^Bearer /, '');
+    const entry = this.tokens.get(token);
+    if (!entry) {
+      reply(response, 401, { error: 'invalid_token' });
+      return;
+    }
+    const claims = { ...entry };
+    if (this.userinfoRoles !== null) claims.roles = [...this.userinfoRoles];
+    if (this.userinfoSubject !== null) claims.sub = this.userinfoSubject;
+    reply(response, 200, claims);
+  }
+
+  async handle(request, response) {
+    const url = new URL(request.url, this.issuer);
+    const path = url.pathname;
+    this.calls[path] = (this.calls[path] ?? 0) + 1;
+    if (this.outage) {
+      reply(response, 503, { error: 'temporarily_unavailable' });
+      return;
+    }
+    switch (path) {
+      case '/.well-known/openid-configuration':
+        reply(response, 200, this.discovery());
+        break;
+      case '/jwks':
+        reply(response, 200, { keys: [this.jwk] });
+        break;
+      case '/authorize':
+        this.authorization(url.searchParams, response);
+        break;
+      case '/token':
+        await this.token(request, response);
+        break;
+      case '/userinfo':
+        this.userinfo(request, response);
+        break;
+      default:
+        reply(response, 404);
+    }
+  }
+
+  async authorize(location) {
+    assert.equal(new URL(location).origin, this.issuer);
+    const result = await httpRequest(location, { ca: readFileSync(this.caPath) });
+    assert.equal(result.status, 302, 'upstream fixture rejected authorization');
+    const callback = result.headers.location;
+    assert.ok([...this.redirects].some(redirect => callback.startsWith(redirect + '?')));
+    return callback;
+  }
+}
+
+// Terminate TLS for the fixture while keeping the canonical HTTPS issuer.
+export class TLSProxy {
+  static async start(backendPort, provider) {
+    const proxy = new TLSProxy(backendPort, provider);
+    proxy.port = await listenLoopback(proxy.server);
+    proxy.origin = 'https://127.0.0.1:' + proxy.port;
+    return proxy;
+  }
+
+  constructor(backendPort, provider) {
+    this.backendPort = backendPort;
+    this.server = createServer(tlsOptions(provider), async (request, response) => {
+      try {
+        const headers = omitHeaders(request.headers, ['connection', 'transfer-encoding']);
+        const body = await bodyOf(request);
+        const backend = `http://127.0.0.1:${this.backendPort}${request.url}`;
+        const result = await httpRequest(backend, { method: request.method, headers, body, timeout: 30_000 });
+        const output = omitHeaders(result.headers, ['connection', 'transfer-encoding', 'content-length']);
+        response.writeHead(result.status, { ...output, 'Content-Length': result.body.length, Connection: 'close' });
+        response.end(result.body);
+      } catch {
+        response.writeHead(503, { 'Content-Length': '0', Connection: 'close' }).end();
+      }
+    });
+  }
+
+  close() {
+    return closeServer(this.server);
+  }
+}

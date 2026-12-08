@@ -1,0 +1,81 @@
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createInterface } from 'node:readline';
+
+async function deadline(work, timeout, message) {
+  let timer;
+  try {
+    return await Promise.race([
+      work,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(message)), timeout);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export class LineProcess {
+  #child;
+  #completion;
+  #lines;
+  #stderr = '';
+  #stdout = '';
+
+  constructor(program, args, { stderr = 'pipe', events = 'stdout', ...options } = {}) {
+    this.#child = spawn(program, args, { ...options, stdio: ['pipe', 'pipe', stderr] });
+    this.#completion = once(this.#child, 'close');
+    // A caller waiting for the first output line also observes spawn errors.
+    this.#completion.catch(() => {});
+    this.#child.stdin.on('error', () => {}); // reported by send() write callbacks
+    for (const stream of ['stdout', 'stderr']) {
+      if (stream === 'stdout' && events === 'stdout') continue;
+      this.#child[stream]?.setEncoding('utf8').on('data', chunk => {
+        if (stream === 'stderr') this.#stderr = (this.#stderr + chunk).slice(-128 * 1024);
+        else this.#stdout = (this.#stdout + chunk).slice(-128 * 1024);
+      });
+    }
+    this.#lines = createInterface({ input: this.#child[events], crlfDelay: Infinity })[Symbol.asyncIterator]();
+  }
+
+  get stderr() {
+    return this.#stderr;
+  }
+
+  get stdout() {
+    return this.#stdout;
+  }
+
+  get running() {
+    return this.#child.exitCode === null && this.#child.signalCode === null;
+  }
+
+  get pid() {
+    return this.#child.pid;
+  }
+
+  async line(timeout = 5000) {
+    const { value, done } = await deadline(this.#lines.next(), timeout, 'process output timed out');
+    if (done) {
+      const [code, signal] = await this.wait(timeout);
+      throw new Error(`process exited without a response (${signal ?? code}): ${this.stderr.trim()}`);
+    }
+    return value.trim();
+  }
+
+  send(line) {
+    return new Promise((resolve, reject) => {
+      this.#child.stdin.write(line + '\n', error => error ? reject(error) : resolve());
+    });
+  }
+
+  wait(timeout = 5000) {
+    return deadline(this.#completion, timeout, 'process exit timed out');
+  }
+
+  async stop(signal = 'SIGKILL', timeout = 5000) {
+    if (this.#child.exitCode === null && this.#child.signalCode === null) this.#child.kill(signal);
+    return this.wait(timeout);
+  }
+}

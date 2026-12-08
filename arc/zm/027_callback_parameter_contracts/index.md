@@ -9,8 +9,8 @@ for one signal per invocation. Its visitor parameter carries `@z{nr}`.
 The verifier follows the closure through construction of a temporary `ZmFn`.
 For a dependent member call through a field whose type aliases a class
 template, it considers the visible specializations and overloads.
-[Verifier](../../../tools/zverify/cpp.mjs) and
-[regression tests](../../../tools/zverify/test/cpp.test.mjs).
+[Verifier](../../../tools/zverify/cpp) and
+[regression tests](../../../tools/zverify/test/cpp-test).
 
 The module audit cleared all five library findings and four test callers.
 At that point the 51 remaining test findings covered engine transitions (31), scheduler

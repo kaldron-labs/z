@@ -1,0 +1,34 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { Residue, tapDiagnostic } from '../../zum/itest/fixture-io';
+import { runHubTest } from '../../ztc/itest/ztchubtest';
+
+const title = 'live GTK telemetry, late discovery and generation replacement';
+const xvfb = spawnSync('xvfb-run', ['--help'], { stdio: 'ignore' });
+if (!process.env.ZDB_MODULE || xvfb.error) {
+  console.log('1..0 # SKIP ZDB_MODULE and xvfb-run are required');
+} else {
+  const residue = new Residue('zdash-live');
+  process.env.ZDB_CONNECT = join(residue.directory, 'iam.db');
+  // Keep the database in the outer dashboard residue on failure.
+  delete process.env.ZUM_RESIDUE_DATABASES;
+  process.env.ZDASH_LIVE_TEST = '1';
+  for (const name of ['ZTC_LOAD', 'ZTC_CLUSTER', 'ZTC_AGENT_ONLY']) delete process.env[name];
+  let passed = false;
+  console.log('1..1');
+  try {
+    await runHubTest();
+    console.log('ok 1 - ' + title);
+    passed = true;
+  } catch (error) {
+    tapDiagnostic(error);
+    console.log('not ok 1 - ' + title);
+    process.exitCode = 1;
+  } finally {
+    residue.finish(passed);
+  }
+}

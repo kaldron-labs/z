@@ -980,7 +980,8 @@ int main(int argc, char **argv)
       .txAllocator(TLS::registerTx(&mx))
       .rxPktAllocator(mx.allocator<Zi::IOBufType::Rx, ZiIOBuf,
         Ztls_::RxPacketCapacity>());
-  if (!mx.start()) return 1;
+  if (!Zhttp::BodyRx::registerAppAllocator(&mx) ||
+      !Zhttp::BodyRx::registerAllocator(&mx) || !mx.start()) return 1;
 
   Client issuerClient;
   if (!initClient(issuerClient, mx, issuerURL.url(), config.caPath, tcp, tls)) {

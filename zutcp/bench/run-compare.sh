@@ -11,11 +11,15 @@ script=$(cd "$(dirname "$0")" && pwd)
 [[ ! -e $out && ! -L $out ]]
 mkdir -p "$out"
 # All overrides apply to BOTH transport selections. Pin explicit available CPUs.
-read -r crx ctx srx stx < <(python3 - <<'PY'
-import os
-cpus = sorted(os.sched_getaffinity(0))
-print(*(cpus[i % len(cpus)] for i in range(4)))
-PY
+read -r crx ctx srx stx < <(node --input-type=module - <<'NODE'
+import { readFileSync } from 'node:fs';
+const list = /^Cpus_allowed_list:\s*(.+)$/m.exec(readFileSync('/proc/self/status', 'utf8'))[1];
+const cpus = list.split(',').flatMap(range => {
+  const [start, end = start] = range.split('-').map(Number);
+  return Array.from({ length: end - start + 1 }, (_, index) => start + index);
+});
+console.log(Array.from({ length: 4 }, (_, index) => cpus[index % cpus.length]).join(' '));
+NODE
 )
 crx=${BENCH_CLIENT_RX_CPU:-$crx} ctx=${BENCH_CLIENT_TX_CPU:-$ctx}
 srx=${BENCH_SERVER_RX_CPU:-$srx} stx=${BENCH_SERVER_TX_CPU:-$stx}

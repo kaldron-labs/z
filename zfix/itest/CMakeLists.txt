@@ -1,6 +1,5 @@
 find_program(Z_FIX_TEST_SHELL NAMES sh REQUIRED)
 find_program(Z_FIX_TEST_OPENSSL NAMES openssl REQUIRED)
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
 z_require_zi_test_support()
 
 function(z_add_fix_transport_test target source transport afxdp)
@@ -66,11 +65,11 @@ add_dependencies(zfix_demo_test zfix_demo)
 set_tests_properties(zfix_demo_test PROPERTIES RUN_SERIAL TRUE ENVIRONMENT
   "ZFIX_DEMO_DIR=${CMAKE_CURRENT_SOURCE_DIR};ZFIX_DEMO_PROGRAM=$<TARGET_FILE:zfix_demo>;ZFIX_TEST_OPENSSL=${Z_FIX_TEST_OPENSSL}")
 
-z_add_tap_test(native_io_test)
-target_link_libraries(native_io_test PRIVATE Zu)
+add_custom_target(native_io_test)
+set_target_properties(native_io_test PROPERTIES
+  Z_TAP_RUNNER "${CMAKE_CURRENT_SOURCE_DIR}/native-io-test"
+  Z_TAP_INTERPRETER "${Z_NODE_EXECUTABLE}")
+z_register_tap_test(native_io_test)
 add_dependencies(native_io_test zfix zfixd)
 set_tests_properties(native_io_test PROPERTIES RUN_SERIAL TRUE ENVIRONMENT
-  "ZFIX_IO_DIR=${CMAKE_CURRENT_SOURCE_DIR};ZFIX_IO_CLIENT=$<TARGET_FILE:zfix>;ZFIX_IO_SERVER=$<TARGET_FILE:zfixd>;PYTHONDONTWRITEBYTECODE=1")
-get_filename_component(fix_python_dir "${Python3_EXECUTABLE}" DIRECTORY)
-set_property(TEST native_io_test APPEND PROPERTY ENVIRONMENT_MODIFICATION
-  "PATH=path_list_prepend:${fix_python_dir}")
+  "ZFIX_IO_TAP=1;ZFIX_IO_CLIENT=$<TARGET_FILE:zfix>;ZFIX_IO_SERVER=$<TARGET_FILE:zfixd>;ZFIX_TEST_OPENSSL=${Z_FIX_TEST_OPENSSL}")

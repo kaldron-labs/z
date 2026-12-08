@@ -1,0 +1,62 @@
+#!/usr/bin/env node
+import { createPublicKey } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+function integer(der, offset) {
+  const size = der[offset + 1];
+  const start = offset + 2;
+  const end = start + size;
+  if (der[offset] !== 2 || !size || end > der.length) throw new Error('invalid ECDSA signature');
+  const first = der.subarray(start, end).findIndex(byte => byte !== 0);
+  if (first < 0 || size - first > 32) throw new Error('invalid ECDSA integer');
+  const value = Buffer.alloc(32);
+  der.copy(value, 32 - (size - first), start + first, end);
+  return [value, end];
+}
+
+function signatureBytes(der) {
+  if (der.length < 8 || der[0] !== 0x30 || der[1] !== der.length - 2) throw new Error('invalid ECDSA signature');
+  const [r, offset] = integer(der, 2);
+  const [s, end] = integer(der, offset);
+  if (end !== der.length) throw new Error('trailing ECDSA data');
+  return Buffer.concat([r, s]);
+}
+
+function publicBytes(der) {
+  const key = createPublicKey({ key: der, type: 'spki', format: 'der' }).export({ format: 'jwk' });
+  if (key.kty !== 'EC' || key.crv !== 'P-256') throw new Error('invalid P-256 public key');
+  return Buffer.concat([Buffer.of(4), Buffer.from(key.x, 'base64url'), Buffer.from(key.y, 'base64url')]);
+}
+
+try {
+  const [directory, finish, ...extra] = process.argv.slice(2);
+  if (!directory || extra.length || (finish !== undefined && finish !== 'finish')) {
+    throw new Error('Usage: jwt-fixture DIRECTORY [finish]');
+  }
+  const header = { typ: 'at+jwt', alg: 'ES256', kid: 'interop' };
+  const claims = {
+    iss: 'https://issuer.example',
+    sub: 'workload',
+    aud: 'orders',
+    client_id: 'workload',
+    zum_app_id: '1',
+    iat: 100,
+    nbf: 100,
+    exp: 200,
+    jti: 'fixture',
+    scope: 'read',
+    actions: ['orders.read']
+  };
+  const input = [header, claims].map(value => Buffer.from(JSON.stringify(value)).toString('base64url')).join('.');
+  writeFileSync(join(directory, 'input'), input);
+  if (finish) {
+    const signature = signatureBytes(readFileSync(join(directory, 'signature.der')));
+    const key = publicBytes(readFileSync(join(directory, 'public.der')));
+    writeFileSync(join(directory, 'token'), input + '.' + signature.toString('base64url'));
+    writeFileSync(join(directory, 'public.hex'), key.toString('hex').toUpperCase());
+  }
+} catch (error) {
+  console.error(`jwt-fixture: ${error.message}`);
+  process.exitCode = 1;
+}

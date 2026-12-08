@@ -1,0 +1,312 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { capture, flowTuple, reverseTuple, tcp } from '../interop/pcap-tcp';
+
+export const PORT = 18187;
+export const STAMP = '20260101-00:00:00.000';
+
+export function fields(line) {
+  return Object.fromEntries([...line.matchAll(/(\w+)=([^\s]+)/g)].map(([, key, value]) => [key, value]));
+}
+
+export function settings(directory) {
+  const lines = readFileSync(join(directory, 'settings'), 'utf8').trimEnd().split(/\r?\n/);
+  return Object.fromEntries(lines.map(line => {
+    const equals = line.indexOf('=');
+    assert.ok(equals >= 0, 'invalid capture settings entry');
+    return [line.slice(0, equals), line.slice(equals + 1)];
+  }));
+}
+
+export function expected(workload, response, sequence) {
+  const seq = String(sequence).padStart(10, '0');
+  const standard = { 49: response ? 'PEER' : 'BENCH', 56: response ? 'BENCH' : 'PEER', 34: seq, 52: STAMP };
+  if (workload === 'order') {
+    return { ...standard, 35: response ? '8' : 'D', 11: seq, 55: 'TEST', 54: '1', 38: '100', 44: '123.45',
+      ...response ? { 17: seq, 37: seq, 150: '0', 39: '0', 151: '100', 14: '0', 6: '0' } : { 60: STAMP, 40: '2' } };
+  }
+  if (workload === 'marketdata') {
+    return { ...standard, 35: response ? 'W' : 'V', 262: seq, 55: 'TEST',
+      ...response ? { 268: '1', 269: '0', 270: '123.45', 271: '100' } : { 263: '0', 264: '1', 267: '1', 269: '0', 146: '1' } };
+  }
+  assert.equal(workload, 'updates', 'unknown workload');
+  return { ...standard, 35: 'X', 262: seq, 268: '1', 279: '0', 269: '0', 278: seq, 55: 'TEST', 270: '123.45', 271: '100' };
+}
+
+export function* fixFrames(raw, limit = Infinity) {
+  const text = raw.toString('latin1');
+  const header = /8=FIX\.4\.4\x019=([0-9]+)\x01/y;
+  let offset = 0;
+  while (offset < raw.length) {
+    header.lastIndex = offset;
+    const match = header.exec(text);
+    assert.ok(match, 'FIX header');
+    const start = header.lastIndex;
+    const trailer = start + Number(match[1]);
+    const end = trailer + 7;
+    assert.ok(end <= raw.length && end - offset <= limit, 'FIX frame bounds');
+    assert.match(text.slice(trailer, end), /^10=[0-9]{3}\x01$/, 'FIX trailer');
+    let sum = 0;
+    for (let i = offset; i < trailer; ++i) sum = (sum + raw[i]) & 255;
+    assert.equal(sum, Number(text.slice(trailer + 3, trailer + 6)), 'FIX checksum');
+    assert.equal(raw[trailer - 1], 1, 'FIX BodyLength ends inside field');
+    const order = [];
+    const tags = {};
+    for (const token of text.slice(start, trailer - 1).split('\x01')) {
+      const field = /^(\d+)=([\x00-\x7f]*)$/.exec(token);
+      assert.ok(field, 'FIX field syntax');
+      const [, tag, value] = field;
+      assert.ok(!Object.hasOwn(tags, tag), 'unexpected duplicate FIX tag');
+      order.push(tag);
+      tags[tag] = value;
+    }
+    assert.equal(order[0], '35', 'MsgType must start body');
+    yield { tags, order, offset, end };
+    offset = end;
+  }
+}
+
+export function fixStream(raw, workload, response, count) {
+  const records = [];
+  for (const frame of fixFrames(raw, 256)) {
+    assert.ok(records.length < count, 'extra FIX records');
+    const sequence = records.length + 1;
+    assert.deepEqual(frame.tags, expected(workload, response, sequence), 'FIX corpus/sequence mismatch ' + sequence);
+    records.push([frame.offset, frame.end]);
+  }
+  assert.equal(records.length, count, 'missing FIX records');
+  return records;
+}
+
+export function stream(packets, base, bound) {
+  const fins = packets.filter(packet => packet.flags & 1)
+    .map(packet => ((packet.seq - base) >>> 0) + packet.payload.length);
+  assert.ok(fins.length && fins.every(fin => fins[0] === fin), 'missing or conflicting FIN frontier');
+  const end = fins[0];
+  assert.ok(end > 0 && end <= bound, 'stream size outside configured FIX bound');
+  const raw = Buffer.alloc(end);
+  const seen = new Uint8Array(end);
+  const arrivals = [];
+  let placed = 0;
+  for (const { flags, seq, payload, time } of packets) {
+    if (flags & 2) {
+      assert.equal(payload.length, 0, 'unexpected SYN application bytes');
+      continue;
+    }
+    if (!payload.length) continue;
+    const first = (seq - base) >>> 0;
+    const last = first + payload.length;
+    assert.ok(last <= end, 'payload beyond FIN');
+    let start = -1;
+    for (let i = first; i < last; ++i) {
+      const value = payload[i - first];
+      if (seen[i]) {
+        assert.equal(raw[i], value, 'conflicting TCP retransmission');
+        if (start >= 0) {
+          arrivals.push([start, i, time]);
+          start = -1;
+        }
+      } else {
+        if (start < 0) start = i;
+        raw[i] = value;
+        seen[i] = 1;
+        ++placed;
+      }
+    }
+    if (start >= 0) arrivals.push([start, last, time]);
+  }
+  assert.equal(placed, end, 'TCP byte gap');
+  return [raw, arrivals, end];
+}
+
+function recordTimes(records, arrivals) {
+  const byOffset = [...arrivals].sort((a, b) => a[0] - b[0]);
+  let previous = 0, cursor = 0;
+  return records.map(([first, last]) => {
+    while (cursor < byOffset.length && byOffset[cursor][1] <= first) ++cursor;
+    let earliest = Infinity;
+    for (let i = cursor; i < byOffset.length && byOffset[i][0] < last; ++i) {
+      const time = byOffset[i][2];
+      earliest = Math.min(earliest, time);
+      previous = Math.max(previous, time);
+    }
+    assert.notEqual(earliest, Infinity, 'record without source bytes');
+    return [earliest, previous];
+  });
+}
+
+export function analyzePackets(packets, settings) {
+  const total = Number(settings.messages) + Number(settings.warmup);
+  const syns = new Map(), directions = new Map(), known = new Set();
+  for (const packet of packets) {
+    const tuple = flowTuple(packet);
+    const key = JSON.stringify(tuple);
+    if (!directions.has(key)) directions.set(key, []);
+    directions.get(key).push(packet);
+    if (packet.dport !== PORT || !(packet.flags & 2) || (packet.flags & 16)) continue;
+    const saved = syns.get(key);
+    if (saved) assert.equal(saved.seq, packet.seq, 'tuple incarnation ambiguity');
+    else syns.set(key, packet);
+    known.add(key);
+    known.add(JSON.stringify(reverseTuple(tuple)));
+  }
+  assert.equal(syns.size, Number(settings.connections), 'connection count differs from SYN flows');
+  for (const key of directions.keys()) assert.ok(known.has(key), 'packet without captured initiating SYN');
+  const reports = [], intervals = [], totals = [0, 0];
+  for (const [key, syn] of syns) {
+    const tuple = flowTuple(syn);
+    const direct = directions.get(key);
+    const reverse = directions.get(JSON.stringify(reverseTuple(tuple))) ?? [];
+    const replies = reverse.filter(packet => packet.flags & 2);
+    const clientBase = (syn.seq + 1) >>> 0;
+    assert.ok(replies.length && replies.every(packet => packet.time >= syn.time && (packet.flags & 16) &&
+      packet.ack === clientBase && packet.seq === replies[0].seq), 'SYNACK origin/ACK mismatch');
+    const bases = [clientBase, (replies[0].seq + 1) >>> 0];
+    const flow = { tuple, bases };
+    const times = [], finalAcks = [];
+    for (const [direction, own] of [direct, reverse].entries()) {
+      const base = bases[direction];
+      const [raw, arrivals, end] = stream(own, base, total * 256);
+      const records = fixStream(raw, settings.workload, Boolean(direction), total);
+      const peer = direction ? direct : reverse;
+      const terminal = (base + end + 1) >>> 0;
+      const firstFin = own.reduce((time, packet) => packet.flags & 1 ? Math.min(time, packet.time) : time, Infinity);
+      let finalAck = Infinity;
+      for (const packet of peer) {
+        if (!(packet.flags & 16)) continue;
+        assert.ok(((packet.ack - base) >>> 0) <= end + 1, 'ACK beyond byte/FIN frontier');
+        if (packet.ack === terminal && packet.time >= firstFin) finalAck = Math.min(finalAck, packet.time);
+      }
+      assert.notEqual(finalAck, Infinity, 'missing final cumulative FIN ACK');
+      finalAcks.push(finalAck);
+      totals[direction] += raw.length;
+      flow[direction ? 'response' : 'request'] = {
+        bytes: raw.length, records: records.length,
+        frame_lengths: [...new Set(records.map(([a, b]) => b - a))].sort((a, b) => a - b),
+        sha256: createHash('sha256').update(raw).digest('hex'), fin_position: end
+      };
+      times.push(recordTimes(records, arrivals));
+    }
+    intervals.push([times[0][0][0], 1], [times[1].at(-1)[1], -1]);
+    const burst = Number(settings.burst_size);
+    assert.ok(Number.isSafeInteger(burst) && burst >= 0, 'invalid burst size');
+    const gaps = [];
+    if (burst) {
+      const warmup = Number(settings.warmup);
+      for (const [start, end] of [[burst, warmup], [warmup + burst, total]]) {
+        for (let i = start; i < end; i += burst) gaps.push(times[0][i][0] - times[0][i - 1][1]);
+      }
+    }
+    flow.request_burst_boundary_gaps_seconds = gaps;
+    flow.last_fin_ack_time = Math.max(...finalAcks);
+    reports.push(flow);
+  }
+  let active = 0, peak = 0;
+  for (const [, delta] of intervals.sort((a, b) => (a[0] - b[0]) || (a[1] - b[1]))) {
+    active += delta;
+    peak = Math.max(active, peak);
+  }
+  return { flows: reports, request_bytes: totals[0], response_bytes: totals[1],
+    max_overlapping_data_flows: peak, concurrent_data_observed: peak >= 2 };
+}
+
+function oneLine(lines, prefix) {
+  const matches = lines.filter(line => line.startsWith(prefix));
+  assert.equal(matches.length, 1, 'expected one ' + prefix + 'line');
+  return fields(matches[0]);
+}
+
+function application(directory, configured) {
+  const outputs = {};
+  const total = Number(configured.messages) + Number(configured.warmup);
+  for (const role of ['client', 'server']) {
+    const lines = readFileSync(join(directory, role, 'output'), 'utf8').split(/\r?\n/);
+    const result = oneLine(lines, 'result ');
+    assert.ok(result.role === role && result.backend === configured[role + '_backend'] && result.exact === '1',
+      'application result/backend mismatch');
+    for (const [field, setting] of [['connections', 'connections'], ['pipeline', 'pipeline'], ['warmup', 'warmup'],
+      ['measured_per_connection', 'messages'], ['workload', 'workload'], ['burst_size', 'burst_size'], ['burst_us', 'burst_interval_us']]) {
+      assert.equal(result[field], configured[setting], 'result/settings mismatch: ' + field);
+    }
+    const connections = lines.filter(line => line.startsWith('connection ')).map(fields);
+    assert.deepEqual(connections.map(connection => Number(connection.id)).sort((a, b) => a - b),
+      Array.from({ length: Number(configured.connections) }, (_, index) => index), 'application connection IDs/count');
+    for (const connection of connections) {
+      assert.equal(Number(connection.plugin_actual), Number(result.backend !== 'kernel'), 'actual backend');
+      assert.ok(Number(connection.received) === total && Number(connection.accepted) === total, 'application counts');
+      if (role === 'client') {
+        assert.ok(Number(connection.pipeline_peak) > 0 && Number(connection.pipeline_peak) <= Number(configured.pipeline),
+          'bounded pipeline');
+        const burst = Number(configured.burst_size);
+        const wanted = burst ? Math.ceil(Number(configured.warmup) / burst) + Math.ceil(Number(configured.messages) / burst) : 0;
+        assert.equal(Number(connection.application_bursts), wanted, 'application burst count');
+      }
+      if (result.backend === 'kernel') {
+        assert.ok(Number(connection.kernel_rcvbuf_actual) > 0 && Number(connection.kernel_sndbuf_actual) > 0, 'kernel socket readback');
+      }
+    }
+    if (result.backend !== 'kernel') {
+      const stopped = oneLine(lines, 'native_stopped ');
+      assert.ok(['running', 'cxns', 'tx_outstanding' in stopped ? 'tx_outstanding' : 'tx_queued'].every(key => Number(stopped[key]) === 0),
+        'native application connection/Tx drain');
+    }
+    outputs[role] = { result, connections };
+  }
+  return outputs;
+}
+
+export function analyze(directory, helper = { capture, tcp }, resetValidator) {
+  const configured = settings(directory);
+  assert.ok(statSync(join(directory, 'complete'), { throwIfNoEntry: false })?.isFile(), 'run not complete');
+  assert.equal(configured.capture, '1', 'capture not enabled');
+  const outputs = application(directory, configured);
+  const report = { directory, settings: configured,
+    claim: 'functional TCP/FIX evidence only; no performance or physical-NIC claim', application: outputs };
+  const bridge = configured.capture_topology === 'bridge';
+  const logs = bridge ? ['capture-client.log', 'capture-server.log'] : ['capture.log'];
+  for (const log of logs) {
+    const footer = readFileSync(join(directory, log), 'utf8');
+    assert.deepEqual([...footer.matchAll(/(\d+) packets dropped by kernel/g)].map(match => match[1]), ['0'],
+      'capture not closed or kernel capture drops: ' + log);
+    assert.ok([...footer.matchAll(/(\d+) packets dropped by interface/g)].every(match => Number(match[1]) === 0), 'interface capture drops');
+  }
+  if (!bridge && configured.client_backend === 'native' && configured.server_backend === 'native') {
+    return { ...report, status: 'excluded_native_native_capture', independent_kernel: false,
+      reason: 'native/native endpoint capture may omit AF_XDP packets' };
+  }
+  if (!bridge) assert.equal(configured[configured.capture_endpoint + '_backend'], 'kernel', 'complete capture must be at kernel endpoint');
+  const captures = bridge ? [['to-client.pcap', 'sport'], ['to-server.pcap', 'dport']] : [['diagnostic.pcap']];
+  const packets = [];
+  for (const [name, side] of captures) {
+    for (const [time, frame] of helper.capture(join(directory, name))) {
+      const packet = helper.tcp(frame, { allowReset: Boolean(resetValidator) });
+      if (!packet) continue;
+      assert.ok([packet.sport, packet.dport].includes(PORT), 'unexpected capture TCP port');
+      if (side) assert.equal(packet[side], PORT, 'middle-bridge capture includes wrong egress direction');
+      assert.equal(packet.family, Number(configured.family), 'capture family mismatch');
+      packets.push({ ...packet, time, ...(resetValidator ? { frame: frame.toString('hex') } : {}) });
+    }
+  }
+  packets.sort((a, b) => a.time - b.time);
+  const wire = analyzePackets(packets.filter(packet => !(packet.flags & 4)), configured);
+  if (resetValidator) {
+    const evidence = resetValidator(directory, packets, configured, wire);
+    assert.ok(Array.isArray(evidence) && evidence.length === packets.filter(packet => packet.flags & 4).length,
+      'reset validator must account for every captured RST');
+    wire.qualified_resets = evidence;
+  }
+  assert.equal(Number(outputs.client.result.received_fix_bytes), wire.response_bytes, 'wire/application byte totals');
+  assert.equal(Number(outputs.server.result.received_fix_bytes), wire.request_bytes, 'wire/application byte totals');
+  const lines = readFileSync(join(directory, 'client', 'output'), 'utf8').split(/\r?\n/);
+  const measured = oneLine(lines, 'application_bytes ');
+  for (const name of ['request', 'response']) {
+    const sizes = new Set(wire.flows.flatMap(flow => flow[name].frame_lengths));
+    assert.deepEqual(sizes, new Set([Number(measured[name + '_frame'])]), 'application frame size readback');
+    assert.equal(Number(measured['measured_' + name]), Number(configured.connections) * Number(configured.messages) *
+      Number(measured[name + '_frame']), 'measured application byte count');
+  }
+  return { ...report, status: 'pass', independent_kernel: [configured.client_backend, configured.server_backend].includes('kernel'),
+    capture_topology: bridge ? 'bridge' : 'endpoint', mixed_backend: configured.client_backend !== configured.server_backend, wire };
+}

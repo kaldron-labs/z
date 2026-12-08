@@ -1,0 +1,301 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { freePort, Residue, tapDiagnostic } from '../../zum/itest/fixture-io';
+import { Fixture } from '../../zum/itest/zum-fixture';
+import { appClient, checkLoadLimits, configText, https, hubProcess, key, makeCert, name, runLoad, runWire,
+  serviceToken, waitStandby, wss } from './hub-fixture';
+import { checkAgentVault, checkAgentFaults } from './hub-agent';
+import { checkRouting } from './hub-routing';
+import { checkPublishers } from './hub-publishers';
+
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
+const SNAPSHOT_CAPACITY = {
+  controlFrames: 64, telemetryFrames: 1024, controlBytes: 1_048_576, telemetryBytes: 4_194_304, queueMem: 1_073_741_824,
+  expectedAgents: 2, publishersPerAgent: 64, activeFrontEnds: 2, subscriptionsPerFrontEnd: 16
+};
+
+function getCounts() {
+  const values = { agents: 2048, clients: 32, subs: 32, publishers: 256, rounds: 3 };
+  return Object.fromEntries(Object.entries(values)
+    .map(([field, fallback]) => [field, Number(process.env['ZTC_LOAD_' + field.toUpperCase()] ?? fallback)]));
+}
+
+function hubConfig(state, [front, second, ssf, secondSsf], capacity) {
+  const { issuer, serviceAudience, fixture, app, cert, privateKey, load } = state;
+  const listener = (port, ssfPort) => ({
+    bind: '127.0.0.1', path: '/ztc', cert, key: privateKey, browserPath: '/session', origins: [https(port)], port, ssfPort
+  });
+  return configText({
+    listeners: [listener(front, ssf), listener(second, secondSsf)],
+    issuer, audience: serviceAudience, managementIssuer: fixture.issuer(), managementURL: fixture.origin,
+    managementClientID: app.client_id, caPath: '', ssfCallbackPath: '/ssf',
+    ssfDeliveryURL: https(ssf) + '/ssf', ssfLease: 8, actions: ['Request', 'Telemetry'], roles: ['Client', 'Agent'],
+    maxFrame: 65_536, ...capacity, ...(load ? { idleTimeout: 900 } : {}),
+    minRefreshMS: 1000, fanoutSLOMS: 200, schedulerTurnWork: 64
+  }) + '\n';
+}
+
+function ssfExpiry(database, port) {
+  // Node.js 22.12 enables this built-in explicitly in the fallback below.
+  // eslint-disable-next-line n/no-unsupported-features/node-builtins
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite') ?? {};
+  if (!DatabaseSync) {
+    // Node.js 22.12 exposes its built-in SQLite API behind a runtime flag.
+    assert.ok(!process.execArgv.includes('--experimental-sqlite'), 'Node.js SQLite API is unavailable');
+    const result = spawnSync(process.execPath, ['--experimental-sqlite', fileURLToPath(import.meta.url), '--ssf-expiry',
+      database, String(port)], { encoding: 'utf8', timeout: 5000, killSignal: 'SIGKILL' });
+    assert.equal(result.status, 0, 'SQLite expiry read failed');
+    return BigInt(result.stdout.trim());
+  }
+  const db = new DatabaseSync(database, { readOnly: true });
+  try {
+    db.exec('PRAGMA busy_timeout = 5000');
+    const query = db.prepare('SELECT receiver_i_d, expires FROM "a_zum.ssf_rx" WHERE receiver_i_d LIKE ?');
+    query.setReadBigInts(true);
+    const row = query.get('%' + https(port) + '/ssf');
+    if (!row) return 0n;
+    return row.expires instanceof Uint8Array ? BigInt('0x' + Buffer.from(row.expires).toString('hex')) : row.expires;
+  } finally {
+    db.close();
+  }
+}
+
+async function startIdentity(state) {
+  const { fixture, directory, residue, cert, privateKey } = state;
+  await fixture.start();
+  await fixture.enroll();
+  await fixture.login({ offline: false });
+  await fixture.adminCli();
+  state.serviceAudience = fixture.origin + '/admin';
+  const { item: app } = await fixture.adminSecret('appEnroll', { name: 'ztchub-itest', audience: state.serviceAudience },
+    { idempotence: key() });
+  state.app = app;
+  state.appId = state.app.app_id;
+  state.issuer = fixture.issuer(state.appId);
+  state.prefix = '/admin/apps/' + state.appId;
+  const { items } = await fixture.adminCommand('appQuery', { id: String(state.appId) });
+  assert.equal(items.length, 1);
+  assert.equal(items[0].audience, state.serviceAudience);
+  makeCert(cert, privateKey);
+  const source = readFileSync(join(ROOT, 'zum/itest/zumd.cf'), 'utf8').trimEnd();
+  state.zumdRing = residue.shm(name('ztc-zumd-'));
+  state.zumdRegdir = residue.tmpDir('zumd-registry');
+  state.zumdRegistry = basename(state.zumdRegdir);
+  state.zumdPublisher = residue.shm(name('zumd-'));
+  Object.assign(fixture.env, { ZUMD_ZTC_PUBLISH: '1', ZTC_RING: state.zumdRing, ZTC_DIR: state.zumdRegistry });
+  fixture.nodeConfig = join(directory, 'zumd-ztchub.cf');
+  writeFileSync(fixture.nodeConfig, source + ',\n' + configText({
+    oidc: { caPath: cert }, ztc: { id: state.zumdPublisher, alertPrefix: join(directory, 'zumd-alerts') }
+  }) + '\n');
+  await fixture.stop();
+  await fixture.start(false);
+  await fixture.request('GET', '/health/ready');
+  state.admin = await fixture.login({ offline: false });
+}
+
+async function startHub(state) {
+  const { directory, fixture, app, hubs, load, counts, cluster, fronts } = state;
+  const { agents, clients, publishers, subs } = counts;
+  const capacity = load ? {
+    controlFrames: 256, telemetryFrames: subs * publishers * 2, controlBytes: 1_048_576, telemetryBytes: 16_777_216,
+    queueMem: 34_359_738_368, expectedAgents: agents, publishersPerAgent: publishers, activeFrontEnds: clients + fronts.length,
+    subscriptionsPerFrontEnd: subs
+  } : {
+    controlFrames: 4, telemetryFrames: 4, controlBytes: 131_072, telemetryBytes: 65_536, queueMem: 1_073_741_824,
+    expectedAgents: 2, publishersPerAgent: 64, activeFrontEnds: 2, subscriptionsPerFrontEnd: 2
+  };
+  const ports = [];
+  for (let index = 0; index < 4; ++index) ports.push(await freePort());
+  [state.frontPort, state.secondPort, state.ssfPort] = ports;
+  state.wss1 = wss(state.frontPort);
+  state.wss2 = wss(state.secondPort);
+  const { ssfPort } = state;
+  const config = join(directory, 'ztchub.cf');
+  state.config = config;
+  state.snapshotConfig = hubConfig(state, ports, SNAPSHOT_CAPACITY);
+  writeFileSync(config, hubConfig(state, ports, capacity));
+  const env = {
+    ...process.env, ZUM_CLIENT_SECRET: app.client_secret, ZUM_SSF_AUTH: 'Bearer ' + randomBytes(24).toString('base64url'),
+    ZTCHUB_HOME: join(directory, 'ztchub-vault'), DBUS_SESSION_BUS_ADDRESS: 'unsupported:address'
+  };
+  for (const field of ['ZUM_DB_KEY', 'ZDB_MODULE', 'ZDB_CONNECT', 'ZTCHUB_HOSTS', 'ZTCHUB_HOSTID']) delete env[field];
+  let standbyDbPort;
+  if (cluster) {
+    const dbPort = await freePort();
+    standbyDbPort = await freePort();
+    env.ZTCHUB_HOSTS = JSON.stringify({
+      hot: { priority: 100, ip: '127.0.0.1', port: dbPort },
+      warm: { priority: 50, ip: '127.0.0.1', port: standbyDbPort }
+    });
+    env.ZTCHUB_HOSTID = 'hot';
+  }
+  state.startHub = (config, childEnv) => {
+    const peer = hubProcess(ROOT, config, directory, childEnv);
+    hubs.push(peer);
+    return peer;
+  };
+  state.env = env;
+  state.hub = state.startHub(config, env);
+  await state.hub.line('ztchub ready');
+  const expiry = () => ssfExpiry(fixture.env.ZDB_CONNECT, ssfPort);
+  const initialExpiry = expiry();
+  assert.ok(initialExpiry, 'hub did not register its SSF receiver');
+  const deadline = performance.now() + 15_000;
+  while (expiry() <= initialExpiry) {
+    assert.ok(performance.now() < deadline, 'hub did not renew its SSF receiver');
+    await delay(20);
+  }
+  if (cluster) {
+    state.standbyPort = await freePort();
+    const standbySsfPort = await freePort();
+    const standbyPorts = [state.standbyPort, state.standbyPort + 1, standbySsfPort, standbySsfPort + 1];
+    const standbyConfig = join(directory, 'ztchub-standby.cf');
+    writeFileSync(standbyConfig, hubConfig(state, standbyPorts, SNAPSHOT_CAPACITY));
+    state.standby = state.startHub(standbyConfig, { ...env, ZTCHUB_HOSTID: 'warm' });
+    await waitStandby(state.standby, standbyDbPort, standbyPorts);
+  }
+}
+
+async function prepareClients(state) {
+  const { fixture, admin, appId, prefix } = state;
+  const [{ items: roles }] = await fixture.request('GET', prefix + '/roles?limit=1000', null, { token: admin });
+  const role = Object.fromEntries(roles.map(item => [item.name, item]));
+  assert.deepEqual(new Set(Object.keys(role)), new Set(['Client', 'Agent']));
+  const [{ items: actions }] = await fixture.request('GET', prefix + '/actions?limit=1000', null, { token: admin });
+  assert.deepEqual(new Set(actions.map(item => item.name)), new Set(['Request', 'Telemetry']));
+  const actionName = Object.fromEntries(actions.map(item => [item.id, item.name]));
+  const roleActions = name => {
+    const ids = role[name].actions;
+    return (Array.isArray(ids) ? ids : String(ids).split(',')).map(item => actionName[item]);
+  };
+  assert.deepEqual(roleActions('Client'), ['Request']);
+  assert.deepEqual(roleActions('Agent'), ['Telemetry']);
+  const [{ items: [user] }] = await fixture.request('GET', '/admin/users?name=http-admin&source=Local', null, { token: admin });
+  const [{ item: member }] = await fixture.request('POST', prefix + '/assignments', { user_id: user.id },
+    { token: admin, headers: { 'Idempotency-Key': key() }, status: 201 });
+  await fixture.request('PUT', prefix + '/assignments/' + user.id + '/roles', { role_ids: [role.Client.id] },
+    { token: admin, headers: { 'If-Match': member.etag } });
+  state.role = role;
+  state.frontClient = await appClient(fixture, admin, appId, prefix, role.Client.id, 'ztchub native front end', 5, 'native');
+  state.agent1 = await appClient(fixture, admin, appId, prefix, role.Agent.id, 'ztchub device one', 2, 'server');
+  state.agent2 = await appClient(fixture, admin, appId, prefix, role.Agent.id, 'ztchub device two', 2, 'server');
+  assert.notEqual(state.agent1.id, state.agent2.id);
+  state.token1 = await serviceToken(fixture, appId, state.agent1);
+  state.token2 = await serviceToken(fixture, appId, state.agent2);
+}
+
+export async function runHubTest() {
+  for (const key of ['ZDB_MODULE', 'ZDB_CONNECT']) {
+    assert.ok(process.env[key], 'set ' + key + ' for a fresh ztchub fixture');
+  }
+  const residue = new Residue('ztchubtest');
+  const { directory } = residue;
+  const { ZTC_LOAD, ZTC_CLUSTER, ZTC_AGENT_ONLY, ZDASH_LIVE_TEST, ZTC_VALGRIND } = process.env;
+  const load = Boolean(ZTC_LOAD);
+  const counts = getCounts();
+  const state = {
+    root: ROOT, directory, residue, cert: join(directory, 'hub-cert.pem'), privateKey: join(directory, 'hub-key.pem'),
+    load, counts, cluster: Boolean(ZTC_CLUSTER), liveDashboard: Boolean(ZDASH_LIVE_TEST),
+    agents: [], fronts: [], hubs: []
+  };
+  let passed = false;
+  try {
+    if (load) {
+      assert.ok(counts.agents >= 2 && Object.values(counts).every(value => Number.isSafeInteger(value) && value > 0));
+      checkLoadLimits(counts);
+    }
+    const zum = join(directory, 'zum');
+    mkdirSync(zum);
+    const fixture = await Fixture.create(zum);
+    state.fixture = fixture;
+    await startIdentity(state);
+    await startHub(state);
+    await prepareClients(state);
+    await checkAgentVault(state);
+    if (ZTC_AGENT_ONLY) {
+      await checkAgentFaults(state);
+    } else {
+      if (state.cluster) {
+        const probe = runWire(ROOT, 'agent', state.issuer, state.agent1.id, wss(state.standbyPort), state.cert,
+          { token: state.token1 });
+        try {
+          let accepted = false;
+          try {
+            await state.standby.line('agent accepted ' + state.agent1.id, 10_000);
+            accepted = true;
+          } catch {}
+          assert.ok(!accepted, 'standby admitted an agent');
+        } finally {
+          await probe.stop();
+        }
+      }
+      fixture.cookies.clear();
+      const tokens = await fixture.login({ clientId: state.frontClient.id, scope: 'Client', appId: state.appId,
+        returnTokens: true, replayRefresh: true });
+      state.frontToken = tokens.access_token;
+      assert.deepEqual((await fixture.verifyJwt(state.frontToken)).actions, ['Request']);
+      await state.hub.line('refresh family revocation received');
+      if (load) {
+        await runLoad(ROOT, { ...state, roleId: state.role.Agent.id, devices: [state.agent1, state.agent2], endpoint: state.wss1 });
+      } else {
+        await checkRouting(state);
+        await checkPublishers(state);
+      }
+    }
+    passed = true;
+  } finally {
+    try {
+      for (const [index, peer] of [...state.fronts, ...state.agents].entries()) {
+        await peer.stop();
+        if (!passed && peer.diagnostic) writeFileSync(join(directory, 'peer-' + index + '.log'), peer.diagnostic);
+      }
+      for (const [index, peer] of state.hubs.entries()) {
+        await peer.stop();
+        if (peer.diagnostic) writeFileSync(join(directory, 'hub-' + index + '.log'), peer.diagnostic);
+      }
+      if (passed) {
+        const statuses = state.hubs.map(peer => peer.returncode);
+        assert.ok(statuses.every(status => status === 0), 'hub shutdown failed: ' + statuses.join(', '));
+      }
+    } catch (error) {
+      passed = false;
+      throw error;
+    } finally {
+      try { await state.fixture?.stop(); } catch {}
+      if (ZTC_VALGRIND) {
+        for (const path of readdirSync(directory).filter(name => /^valgrind-.*\.log$/.test(name)).sort()) {
+          console.log(readFileSync(join(directory, path), 'utf8'));
+        }
+      }
+      residue.finish(passed);
+    }
+  }
+}
+
+async function main() {
+  const label = process.env.ZTC_AGENT_ONLY ? 'ztcagent Vault provisioning and restart' :
+    process.env.ZTC_LOAD ? 'ztchub WSS workload and latency' : 'ztchub OAuth, WSS routing, overflow, and restart';
+  console.log('1..1');
+  try {
+    await runHubTest();
+    console.log('ok 1 - ' + label);
+  } catch (error) {
+    tapDiagnostic(error);
+    console.log('not ok 1 - ' + label);
+    process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  if (process.argv[2] === '--ssf-expiry') console.log(String(ssfExpiry(process.argv[3], Number(process.argv[4]))));
+  else await main();
+}

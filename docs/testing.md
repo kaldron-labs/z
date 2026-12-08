@@ -5,6 +5,9 @@ peers. Module `test/`, `itest/`, `interop/`, and `bench/` directories contain
 unit tests, integration tests, interoperability tooling, and benchmarks.
 Their READMEs describe individual entry points and coverage.
 
+Run `pnpm --dir tools/zverify test` for the Node.js Vitest suites. See the
+[Node.js guide](node.md#tests-and-lint) for installing dependencies and linting.
+
 ## Build and run
 
 Test suites need Node.js 22.12 or later and zprove. Configuration reuses a
@@ -17,7 +20,7 @@ to install the command yourself.
 For a build environment that pins the runner, provision Z's locked release:
 
 ```sh
-export ZPROVE_JS=$(node scripts/setup-zprove.mjs)
+export ZPROVE_JS=$(scripts/install-zprove)
 ```
 
 Use `--cache DIRECTORY` to choose an archive staging directory and `--offline`
@@ -205,7 +208,7 @@ remove owned artifacts on success, retain and print them on failure, and keep
 at most eight completed failed directories per test name. Registered shared
 memory is unlinked on either outcome. Caller-owned database paths and explicit
 QIR result directories are retained. See [test residue helpers](../zi/itest/README.md)
-for C++, shell, Python, and Go integration.
+for C++, Node.js, shell, Python, and Go integration.
 
 ## Test port allocations
 

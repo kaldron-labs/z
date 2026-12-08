@@ -436,7 +436,8 @@ public:
       .txAllocator(TLS::registerTx(mx))
       .rxPktAllocator(mx->allocator<Zi::IOBufType::Rx, ZiIOBuf,
         Ztls_::RxPacketCapacity>());
-    return true;
+    return Zhttp::BodyRx::registerAppAllocator(mx) &&
+      Zhttp::BodyRx::registerAllocator(mx);
   }
 
   const Zhttp::TCPConfig &tcp() const { return m_tcp; }

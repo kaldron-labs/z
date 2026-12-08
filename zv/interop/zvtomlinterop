@@ -1,0 +1,25 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { parseToml } from '../../scripts/toml/parse';
+
+// Verify the independent parser supports the TOML 1.1 fixture features.
+const v11 = parseToml(Buffer.from('value = {\n text = "\\e\\x41",\n time = 12:34,\n}\n'));
+assert.equal(v11.value.text, '\x1bA');
+assert.ok(v11.value.time instanceof Temporal.PlainTime);
+assert.equal(v11.value.time.toString(), '12:34:00');
+
+const producer = process.env.ZV_TOML_PRODUCER;
+const doc = parseToml(producer ? execFileSync(producer, ['--interop']) : readFileSync(0));
+assert.equal(doc.title, 'tools');
+assert.equal(doc.enabled, true);
+assert.deepEqual(doc.values, ['one', 'two']);
+assert.deepEqual(Object.entries(doc.nested), [['value', 7]]);
+assert.ok(doc.when instanceof Temporal.ZonedDateTime);
+assert.equal(doc.when.toString({ timeZoneName: 'never' }), '2024-02-29T12:34:56+00:00');
+assert.deepEqual(Object.entries(doc.inlineMap), [['a.b', 11]]);
+assert.deepEqual(Object.entries(doc.tableMap), [['beta', 12]]);
+assert.deepEqual(doc.products.map(item => ({ ...item })),
+  [{ name: 'hammer', count: 1 }, { name: 'nail', count: 20 }]);
+console.log('TAP version 14\n1..1\nok 1 - canonical TOML accepted by the independent TOML 1.1 parser');

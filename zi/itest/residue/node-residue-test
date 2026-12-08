@@ -1,0 +1,5 @@
+import { residueChecks, scratchCheck } from './node-checks';
+
+for (const [name, check] of residueChecks) {
+  test(name, () => scratchCheck(check));
+}

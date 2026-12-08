@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { certificate, digest, records } from '../util/pair-test';
+import { casesTap, finishCase, fixture, launch, PAIRS, positiveSeconds, programManifest, RELAY,
+  retainError, tlsArgs, writeJson } from './fixture-config';
+
+function relayConnections(wire, result, quickfixClient) {
+  assert.equal(wire.filter(row => row.event === 'connected').length, 1);
+  const refused = wire.filter(row => row.event === 'closed' && !row.connected &&
+    ['ECONNREFUSED', 'ECONNRESET'].includes(row.code));
+  assert.ok(quickfixClient || !refused.length);
+  assert.equal(result.opened, 1 + refused.length);
+  assert.equal(result.closed, result.opened);
+  const traffic = wire.filter(row => ['frame', 'fault'].includes(row.event)).map(row => row.ns);
+  assert.ok(traffic.length && refused.every(row => traffic.every(ns => row.ns > ns)));
+  return { established: 1, acceptedAttempts: result.opened, closedAttempts: result.closed, refusedAfterTraffic: refused.length };
+}
+
+async function runCase(root, programs, pair, transport, values, signal) {
+  const [clientKind, serverKind] = pair.split('-');
+  const direction = clientKind === 'native' ? 'down' : 'up';
+  const target = direction === 'down' ? 'client' : 'server';
+  const directory = join(root, pair + '-' + transport);
+  mkdirSync(directory);
+  const tls = tlsArgs(root, transport);
+  const common = ['--count', '4', '--warmup', '0', '--inflight', '4', '--heartbeat', '1',
+    '--deadline', String(values.deadline), ...tls];
+  const serverCommand = [programs[serverKind + '_server'], '--port', '0', ...common];
+  const data = {
+    pair, transport, native_target: target, silenced_direction: direction, server_command: serverCommand, status: 'running'
+  };
+  const start = performance.now();
+  let server, client, relay;
+  try {
+    server = launch(directory, 'server', serverCommand, true);
+    const opened = await server.ready(values.timeout, signal);
+    assert.ok(opened.ports.length === 1 && opened.ports[0] > 0 && opened.ports[0] < 65536);
+    const trace = join(directory, 'wire.jsonl');
+    data.relay_command = [process.execPath, RELAY, '--ports', String(opened.ports[0]), '--trace', trace,
+      '--action', 'drop', '--kind', '*', '--repeat', '--direction', direction,
+      '--deadline', String(values.timeout), ...tls];
+    relay = launch(directory, 'relay', data.relay_command, true);
+    const forwarded = await relay.ready(values.timeout, signal);
+    data.client_command = [programs[clientKind + '_client'], '--port', String(forwarded.ports[0]), ...common];
+    client = launch(directory, 'client', data.client_command);
+    data.server_exit = await server.wait(values.timeout, signal);
+    data.client_exit = await client.wait(values.timeout, signal);
+    data.relay_exit = await relay.wait(values.timeout, signal);
+    data.elapsed = (performance.now() - start) / 1000;
+    assert.equal(data.relay_exit, 0);
+    assert.ok([0, 1].includes(data.client_exit) && [0, 1].includes(data.server_exit));
+    assert.equal(data[target + '_exit'], 1);
+    assert.ok(data.elapsed < values.deadline, 'process deadline elapsed before native probe timeout');
+    assert.match(readFileSync(join(directory, target + '.log'), 'utf8'), /FIX session timeout\r?\n/);
+    const results = {};
+    for (const role of ['client', 'server']) {
+      const rows = records(join(directory, role + '.jsonl'));
+      if (role === 'client') assert.ok(rows.some(row => row.event === 'ready'));
+      const completed = rows.filter(row => row.event === 'result');
+      assert.equal(completed.length, 1);
+      results[role] = completed[0];
+    }
+    assert.ok(results[target].errors > 0 && results.client.progress.admitted > 0);
+    assert.equal(results.client.progress.complete, 0);
+    const wire = records(trace);
+    const outcome = wire.filter(row => row.event === 'result');
+    assert.equal(outcome.length, 1);
+    assert.equal(outcome[0].errors, 0);
+    data.relayConnections = relayConnections(wire, outcome[0], clientKind === 'quickfix');
+    const matched = [];
+    let requests = 0;
+    for (const [index, request] of wire.entries()) {
+      if (request.event !== 'frame' || request.direction === direction || request.kind !== '1' || !request.admin?.['112']) continue;
+      ++requests;
+      const id = request.admin['112'];
+      const echo = wire.slice(index + 1).find(row => row.event === 'fault' && row.action === 'drop' &&
+        row.direction === direction && row.kind === '0' && row.admin?.['112'] === id);
+      if (echo) matched.push({ id, request_seq: request.seq, echo_seq: echo.seq });
+    }
+    assert.ok(requests, 'no actual Native TestRequest112 on the wire');
+    assert.ok(matched.length, 'no dropped Heartbeat carrying the actual TestRequest112');
+    Object.assign(data, {
+      status: 'passed', probes: matched, target_result: results[target], phase: 'receive-idle liveness after Logon/recovery',
+      client_ready: true, expected: 'Native session Timeout after published liveness-probe echo is dropped'
+    });
+  } catch (error) {
+    Object.assign(data, { status: 'failed', error: error.message });
+    throw error;
+  } finally {
+    await finishCase(directory, data, [client, server, relay]);
+  }
+}
+
+await fixture('probe-test', {
+  options: { deadline: { type: 'string', default: '15' }, 'process-timeout': { type: 'string', default: '30' } },
+  usage: '[--deadline SECONDS] [--process-timeout SECONDS]',
+  validate: values => {
+    values.deadline = Number(values.deadline);
+    values.timeout = positiveSeconds(values['process-timeout']);
+    if (!Number.isInteger(values.deadline) || values.deadline < 8 || values.timeout <= values.deadline) {
+      throw new Error('deadline >=8 and larger process timeout required');
+    }
+  }
+}, async ({ root, programs, manifest, values, signal }) => {
+  writeJson(join(root, 'manifest.json'), {
+    ...manifest, relay_sha256: digest(RELAY), programs: programManifest(programs),
+    phase: 'receive-idle liveness after ordinary readiness',
+    'quickfix-quickfix': 'This gate requires a Native session timeout',
+    tls: 'verified fixture termination and verified upstream reference identity'
+  });
+  certificate(root);
+  const cases = PAIRS.slice(0, 3).flatMap(pair => ['tcp', 'tls'].map(transport => ({
+    label: pair + ' ' + transport + ' Native probe timeout', pair, transport
+  })));
+  await casesTap(root, 'probe', cases, '# retained probe artifacts: ', signal,
+    ({ pair, transport }) => runCase(root, programs, pair, transport, values, signal),
+    { errorDetails: (_, number, error) => retainError(root, number, error) });
+});

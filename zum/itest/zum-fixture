@@ -1,0 +1,449 @@
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { closeSync, existsSync, openSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { basename, join } from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { fileURLToPath } from 'node:url';
+import { Authenticator, b64, sha256, unb64, verifyToken } from './fixture-auth';
+import { freePort, httpRequest, LineProcess } from './fixture-io';
+
+const EXPECTED_ERRORS = new Set(['invalid_request', 'access_denied', 'server_error', 'invalid_client',
+  'invalid_grant', 'invalid_scope']);
+const POSITIONAL = {
+  appEnroll: ['name', 'audience'], clientAdd: ['app_id', 'profile'], userInvite: ['name'],
+  assignmentQuery: ['app_id'], assignmentAdd: ['app_id', 'user_id'],
+  assignmentRoles: ['app_id', 'user_id', 'role_ids'], roleQuery: ['app_id'],
+  actionQuery: ['app_id'], clientAccessQuery: ['app_id']
+};
+const ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#x27;' };
+
+function escapeHtml(text) {
+  return text.replace(/[&<>"']/g, character => ENTITIES[character]);
+}
+
+function unescapeHtml(text) {
+  return text.replace(/&(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);/gi, entity => {
+    const value = entity.slice(1, -1).toLowerCase();
+    if (value.startsWith('#')) {
+      const code = value.startsWith('#x') ? Number.parseInt(value.slice(2), 16) : Number(value.slice(1));
+      return Number.isInteger(code) && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+    }
+    return Object.entries(ENTITIES).find(([, escaped]) => escaped === entity)?.[0] ?? (value === 'apos' ? "'" : entity);
+  });
+}
+
+function authorization(clientId, secret) {
+  return { Authorization: 'Basic ' + Buffer.from(clientId + ':' + secret).toString('base64') };
+}
+
+export function executable(path) {
+  const full = fileURLToPath(new URL(path, import.meta.url));
+  return process.platform === 'win32' && existsSync(full + '.exe') ? full + '.exe' : full;
+}
+
+export function fixtureConnection(directory, variable) {
+  const path = process.env[variable];
+  return path && process.env.ZUM_RESIDUE_DATABASES === '1' ? join(directory, basename(path)) : path;
+}
+
+export function fixtureCommand(program, args, { env, stderr = 'pipe', stdout = 'pipe' } = {}) {
+  const result = spawnSync(program, args, { env, stdio: ['ignore', stdout, stderr], windowsHide: true,
+    timeout: 30_000, killSignal: 'SIGKILL', maxBuffer: 8 * 1024 * 1024 });
+  if (result.error) throw new Error(program + ' failed: ' + result.error.code);
+  return result;
+}
+
+export function fixtureCommandAsync(program, args, { env, stderr = 'pipe', stdout = 'pipe' } = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(program, args, { env, stdio: ['ignore', stdout, stderr], windowsHide: true });
+    const chunks = [];
+    let length = 0;
+    const timer = setTimeout(() => child.kill('SIGKILL'), 30_000);
+    child.stdout?.on('data', chunk => {
+      length += chunk.length;
+      if (length > 8 * 1024 * 1024) child.kill('SIGKILL');
+      else chunks.push(chunk);
+    });
+    child.stderr?.resume();
+    child.once('error', error => reject(new Error(program + ' failed: ' + error.code)));
+    child.once('close', (status, signal) => {
+      clearTimeout(timer);
+      if (signal) reject(new Error(program + ' stopped by ' + signal));
+      else resolve({ status, stdout: Buffer.concat(chunks) });
+    });
+  });
+}
+
+export async function awaitLine(process, predicate, timeout = 30_000) {
+  const end = performance.now() + timeout;
+  for (;;) {
+    const remaining = end - performance.now();
+    assert.ok(remaining > 0, 'process output timed out');
+    let line;
+    try {
+      line = await process.line(remaining);
+    } catch (error) {
+      // Readiness and browser callback events can contain credentials.
+      throw new Error(error.message.startsWith('process exited') ? 'process exited before expected output' :
+        'process output timed out or unavailable');
+    }
+    if (predicate(line)) return line;
+  }
+}
+
+export class Fixture {
+  static async create(directory) {
+    return new Fixture(directory, await freePort());
+  }
+
+  constructor(directory, port) {
+    this.directory = directory;
+    this.port = port;
+    this.origin = `http://localhost:${port}`;
+    this.env = { ...process.env, ZUM_DB_KEY: process.env.ZUM_HTTP_DB_KEY ?? randomBytes(32).toString('base64'),
+      ZUMD_HOME: join(directory, 'vault-home'), ZDB_CONNECT: fixtureConnection(directory, 'ZDB_CONNECT') };
+    if (this.env.ZDB_CONNECT === undefined) delete this.env.ZDB_CONNECT;
+    this.cookies = new Map();
+    this.process = null;
+    this.authenticator = new Authenticator(this.origin);
+    this.operations = [];
+    this.calls = new Map();
+    this.starts = 0;
+    this.nodeConfig = null;
+    this.idp = null;
+    this.caPath = null;
+    this.coreAppId = null;
+    this.consentLabels = {};
+  }
+
+  issuer(appId = this.coreAppId) {
+    assert.ok(appId, 'missing application issuer');
+    return this.origin + '/oauth2/' + appId;
+  }
+
+  oauth(appId, endpoint) {
+    return '/oauth2/' + appId + '/v1/' + endpoint;
+  }
+
+  async start(bootstrap = true, flags = []) {
+    assert.equal(this.process, null, 'server is already running');
+    this.cookies.clear();
+    const args = ['--issuer=' + this.origin];
+    if (bootstrap) args.push('--admin=http-admin', '--bootstrap-output=' + join(this.directory, 'enrollment'));
+    args.push('--vault-store=file', '--vault-test-store', '--port=' + this.port, '--rp-id=localhost');
+    if (this.starts || this.nodeConfig) args.push('--config=' + (this.nodeConfig ?? executable('./zumd.cf')));
+    args.push(...flags);
+    const log = openSync(join(this.directory, 'server.log'), 'a', 0o600);
+    try {
+      this.process = new LineProcess(executable('../src/zumd'), args, { env: this.env, stderr: log, windowsHide: true });
+    } finally {
+      closeSync(log);
+    }
+    ++this.starts;
+    const events = new Set();
+    await awaitLine(this.process, line => {
+      if (line === 'zumd: listening' || line === 'zumd: active') events.add(line);
+      return events.size === 2;
+    });
+  }
+
+  async stop() {
+    const process = this.process;
+    this.process = null;
+    if (!process) return;
+    let closed;
+    try {
+      closed = await process.stop('SIGTERM', 30_000);
+    } catch {
+      try {
+        await process.stop('SIGABRT', 2000);
+      } catch {
+        await process.stop();
+      }
+      throw new Error('server did not drain and stop');
+    }
+    assert.deepEqual(closed, [0, null], 'server shutdown failed');
+  }
+
+  async request(method, path, value, { form = false, token, headers = {}, status = 200 } = {}) {
+    const fields = { ...headers };
+    if (token) fields.Authorization = 'Bearer ' + token;
+    if (this.cookies.size) fields.Cookie = [...this.cookies].map(([key, item]) => key + '=' + item).join('; ');
+    let body;
+    if (value != null) {
+      body = form ? new URLSearchParams(value).toString() : JSON.stringify(value);
+      fields['Content-Type'] = form ? 'application/x-www-form-urlencoded' : 'application/json';
+      fields['Content-Length'] = Buffer.byteLength(body);
+    }
+    const route = path.split('?')[0];
+    let response;
+    try {
+      const origin = this.requestOrigin ?? 'http://127.0.0.1:' + this.port;
+      response = await httpRequest(origin + path, { method, headers: fields, body, ca: this.requestCa, timeout: 15_000 });
+    } catch {
+      throw new Error(method + ' ' + route + ': HTTP request failed');
+    }
+    const key = method + ' ' + route;
+    if (!this.calls.has(key)) this.calls.set(key, new Set());
+    this.calls.get(key).add(response.status);
+    for (const cookie of response.headers['set-cookie'] ?? []) {
+      const match = /^([^=;]+)=([^;]*)/.exec(cookie);
+      if (match) this.cookies.set(match[1], match[2]);
+    }
+    const accepted = Array.isArray(status) ? status : [status];
+    if (!accepted.includes(response.status)) {
+      let code;
+      try { code = JSON.parse(response.body)?.error; } catch { /* use the status alone */ }
+      throw new Error(`${key}: expected ${accepted.join('/')}, got ${response.status}` +
+        (EXPECTED_ERRORS.has(code) ? ' (' + code + ')' : ''));
+    }
+    let raw = response.body.toString('utf8');
+    if (response.headers['content-type']?.startsWith('application/json')) {
+      try {
+        raw = JSON.parse(raw);
+      } catch {
+        throw new Error(key + ': invalid JSON response');
+      }
+    }
+    return [raw, response.headers];
+  }
+
+  async enroll() {
+    await this.request('GET', '/health/live');
+    await this.request('GET', '/health/ready', null, { status: 503 });
+    const path = join(this.directory, 'enrollment');
+    if (process.platform !== 'win32') assert.equal(statSync(path).mode & 0o777, 0o600);
+    const enrollment = new URL(readFileSync(path, 'utf8').trim());
+    const capability = enrollment.searchParams.get('capability');
+    assert.ok(capability, 'missing bootstrap capability');
+    const [page] = await this.request('GET', enrollment.pathname + enrollment.search);
+    const match = /\/oauth2\/([0-9]+)\/v1\/passkey\/begin/.exec(page);
+    assert.ok(match, 'bootstrap page did not identify its application issuer');
+    this.coreAppId = match[1];
+    const [begin] = await this.request('POST', this.oauth(this.coreAppId, 'passkey/begin'),
+      { purpose: 'bootstrap', capability });
+    const registration = this.authenticator.register(begin.options.publicKey);
+    await this.request('POST', this.oauth(this.coreAppId, 'passkey/finish') + '?id=' + begin.ceremony, registration);
+    await this.request('GET', '/health/ready');
+    const [metadata] = await this.request('GET', '/.well-known/oauth-authorization-server/oauth2/' + this.coreAppId);
+    assert.equal(metadata.issuer, this.issuer());
+    assert.equal(metadata.authorization_endpoint, this.issuer() + '/v1/authorize');
+    assert.equal(metadata.token_endpoint, this.issuer() + '/v1/token');
+    assert.equal(metadata.jwks_uri, this.issuer() + '/v1/keys');
+    const [oidc] = await this.request('GET', '/oauth2/' + this.coreAppId + '/.well-known/openid-configuration');
+    assert.deepEqual(oidc, metadata);
+  }
+
+  async login({ clientId = 'zum-admin', scope = 'zum.admin', appId = this.coreAppId, returnTokens = false,
+    clientSecret, replayRefresh = false, redirect = 'http://127.0.0.1:49152/callback',
+    login = 'http-admin', wrongAppId, offline = true } = {}) {
+    if (offline && !scope.split(/\s+/).includes('offline_access')) scope += ' offline_access';
+    const verifier = b64(randomBytes(32));
+    const state = b64(randomBytes(24));
+    const query = { response_type: 'code', client_id: clientId, redirect_uri: redirect, scope, state,
+      code_challenge: b64(sha256(verifier)), code_challenge_method: 'S256' };
+    const nonce = scope.split(/\s+/).includes('openid') ? b64(randomBytes(24)) : null;
+    if (nonce) query.nonce = nonce;
+    const location = await this.authorize(this.oauth(appId, 'authorize') + '?' + new URLSearchParams(query), login);
+    const result = new URL(location).searchParams;
+    assert.ok(location.startsWith(redirect + '?') && result.get('state') === state && result.get('code'),
+      'authorization callback did not match its redirect or state');
+    const input = { grant_type: 'authorization_code', client_id: clientId, redirect_uri: redirect,
+      code: result.get('code'), code_verifier: verifier };
+    const endpoint = this.oauth(appId, 'token');
+    if (wrongAppId != null) {
+      const [denied] = await this.request('POST', this.oauth(wrongAppId, 'token'), input, { form: true, status: 401 });
+      assert.equal(denied.error, 'invalid_client');
+    }
+    const headers = clientSecret == null ? {} : authorization(clientId, clientSecret);
+    const tokenRequest = async value => {
+      if (clientSecret != null) {
+        for (const invalid of [{}, authorization(clientId, 'incorrect-secret')]) {
+          const [denied] = await this.request('POST', endpoint, value, { form: true, headers: invalid, status: 401 });
+          assert.equal(denied.error, 'invalid_client');
+        }
+        if (value.grant_type === 'authorization_code') {
+          const [denied] = await this.request('POST', endpoint, { ...value, code_verifier: b64(randomBytes(32)) },
+            { form: true, headers, status: 400 });
+          assert.equal(denied.error, 'invalid_grant');
+        }
+      }
+      return (await this.request('POST', endpoint, value, { form: true, headers }))[0];
+    };
+    const tokens = await tokenRequest(input);
+    assert.ok(tokens.token_type.toLowerCase() === 'bearer' && tokens.access_token, 'missing bearer access token');
+    if (nonce) await this.verifyIdentity(tokens.id_token, appId, clientId, nonce, true);
+    if (!offline) {
+      assert.ok(!Object.hasOwn(tokens, 'refresh_token'), 'unexpected refresh token');
+      return returnTokens ? tokens : tokens.access_token;
+    }
+    await this.request('POST', endpoint, input, { form: true, headers, status: 400 });
+    const refresh = { grant_type: 'refresh_token', client_id: clientId, refresh_token: tokens.refresh_token };
+    const refreshed = await tokenRequest(refresh);
+    assert.ok(refreshed.token_type.toLowerCase() === 'bearer' && refreshed.access_token, 'missing refreshed access token');
+    assert.ok(refreshed.refresh_token !== tokens.refresh_token, 'refresh token was not rotated');
+    if (replayRefresh) {
+      const [denied] = await this.request('POST', endpoint, refresh, { form: true, headers, status: 400 });
+      assert.equal(denied.error, 'invalid_grant');
+    }
+    if (nonce) await this.verifyIdentity(refreshed.id_token, appId, clientId, nonce);
+    return returnTokens ? refreshed : refreshed.access_token;
+  }
+
+  async verifyJwt(token, appId) {
+    const keyAppId = appId ?? JSON.parse(unb64(token.split('.')[1])).zum_app_id;
+    const [jwks] = await this.request('GET', this.oauth(keyAppId, 'keys'));
+    return verifyToken(token, jwks.keys);
+  }
+
+  async verifyIdentity(token, appId, clientId, nonce, checkTime = false) {
+    const identity = await this.verifyJwt(token, appId);
+    assert.ok(identity.iss === this.issuer(appId) && identity.aud === clientId &&
+      identity.nonce === nonce && identity.sub, 'unexpected identity claims');
+    if (checkTime) {
+      const now = Date.now() / 1000;
+      assert.ok(identity.iat <= now && now < identity.exp, 'identity token outside its validity interval');
+    }
+  }
+
+  async authorize(path, login = 'http-admin', authenticator = this.authenticator) {
+    const route = /^\/oauth2\/([^/]+)\/v1\//.exec(path);
+    assert.ok(route, 'authorization request lacks application issuer path');
+    const appId = route[1];
+    const [page, response] = await this.request('GET', path, null, { status: [200, 302] });
+    if (response.location) return response.location;
+    let finish = page;
+    if (!/name=id value="([^"]+)"/.test(page)) {
+      const match = /const id='([^']+)',o=(.*?),loginPath='/.exec(page);
+      assert.ok(match, 'authorization did not return a passkey page');
+      const [, ceremony, options] = match;
+      const [, headers] = await this.request('POST', this.oauth(appId, 'login'), { id: ceremony, login },
+        { form: true, status: [200, 302] });
+      if (headers.location) {
+        assert.ok(this.idp, 'no upstream browser fixture configured');
+        const callback = new URL(await this.idp.authorize(headers.location));
+        await this.rejectOtherIssuer(appId, 'GET', 'oidc/callback' + callback.search);
+        const [result, responseHeaders] = await this.request('GET', callback.pathname + callback.search,
+          null, { status: [200, 302] });
+        if (responseHeaders.location) return responseHeaders.location;
+        finish = result;
+      } else {
+        const assertion = authenticator.assertion(JSON.parse(options).publicKey);
+        [finish] = await this.request('POST', this.oauth(appId, 'passkey/finish') + '?id=' + ceremony, assertion);
+      }
+    }
+    if (typeof finish !== 'string') return finish.redirect_uri;
+    const consent = /name=id value="([^"]+)"/.exec(finish);
+    assert.ok(consent && finish.includes('Requested permissions'), 'unexpected passkey completion page');
+    const query = new URL(path, this.origin).searchParams;
+    const requested = new Set((query.get('scope') ?? '').split(/\s+/).filter(Boolean));
+    const displayed = new Set(Array.from(finish.matchAll(/<li><code>(.*?)<\/code>/g), match => unescapeHtml(match[1])));
+    assert.deepEqual(displayed, requested, 'consent must show the exact requested scopes');
+    const clientId = query.get('client_id');
+    assert.ok(finish.includes('<code>' + escapeHtml(clientId) + '</code>'), 'consent client was not displayed');
+    const label = this.consentLabels[clientId];
+    if (label) assert.ok(finish.includes('<strong>' + escapeHtml(label) + '</strong>') && !finish.includes(label),
+      'client labels must be HTML-escaped');
+    const approval = { id: consent[1], decision: 'approve' };
+    await this.rejectOtherIssuer(appId, 'POST', 'consent', approval);
+    const [, headers] = await this.request('POST', this.oauth(appId, 'consent'), approval, { form: true, status: 302 });
+    return headers.location;
+  }
+
+  async rejectOtherIssuer(appId, method, endpoint, value) {
+    if (!this.coreAppId || appId === this.coreAppId) return;
+    const cookies = new Map(this.cookies);
+    try {
+      const [denied] = await this.request(method, this.oauth(this.coreAppId, endpoint), value,
+        { form: value != null, status: 400 });
+      assert.equal(denied.error, 'access_denied');
+    } finally {
+      this.cookies = cookies;
+    }
+  }
+
+  async cliCallback(process, port, { login, authenticator, appId = this.coreAppId, beforeCallback } = {}) {
+    const url = new URL(await awaitLine(process, line => /^https?:\/\//.test(line)));
+    assert.equal(url.origin, this.origin, 'unexpected CLI authorization origin');
+    assert.equal(url.pathname, this.oauth(appId, 'authorize'));
+    const location = new URL(await this.authorize(url.pathname + url.search, login, authenticator));
+    assert.ok(location.hostname === '127.0.0.1' && Number(location.port) === port && location.pathname === '/callback',
+      'unexpected CLI callback address');
+    if (beforeCallback) await beforeCallback();
+    const response = await httpRequest('http://127.0.0.1:' + port + location.pathname + location.search, { timeout: 15_000 });
+    assert.equal(response.status, 200);
+  }
+
+  async adminCli() {
+    this.cookies.clear();
+    const config = join(this.directory, 'admin.cf');
+    const home = join(this.directory, 'admin-vault');
+    const port = await freePort();
+    writeFileSync(config, `issuerURL: ${JSON.stringify(this.issuer())}, managementURL: ${JSON.stringify(this.origin)}, ` +
+      `scope: "zum.admin offline_access", caPath: ${JSON.stringify(this.caPath ?? '')}, ` +
+      `callbackPort: ${port}, loginTimeout: 30, loopbackTest: true\n`);
+    const child = new LineProcess(executable('../src/zum'), ['--config', config, 'login', '--no-browser'],
+      { env: { ...this.env, ZUM_HOME: home, DBUS_SESSION_BUS_ADDRESS: 'unsupported:address' }, events: 'stderr' });
+    try {
+      await this.cliCallback(child, port);
+      assert.deepEqual(await child.wait(30_000), [0, null], 'admin CLI login failed');
+      assert.equal(child.stdout, '', 'login diagnostics leaked to stdout');
+    } catch (error) {
+      if (child.stderr.includes('zum: issuer HTTP client start failed')) {
+        throw new Error('admin CLI: issuer HTTP client start failed');
+      }
+      throw error;
+    } finally {
+      try { await child.stop('SIGTERM', 10_000); } catch { await child.stop(); }
+    }
+    if (process.platform !== 'win32') assert.equal(statSync(join(home, 'vault', 'secrets.json')).mode & 0o777, 0o600);
+    const apps = await this.adminCommand('appQuery', {});
+    assert.ok(apps.items.length === 1 && apps.items[0].name === 'zum', 'admin CLI query returned unexpected apps');
+  }
+
+  async adminCommand(operation, value, { ifMatch, idempotence, output } = {}) {
+    const required = POSITIONAL[operation] ?? [];
+    const positional = operation === 'userQuery' && Object.hasOwn(value, 'name') ? ['name'] : [];
+    const command = operation.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(' ');
+    if (command[0] === 'assignment') command[0] = 'assign';
+    const last = command.at(-1);
+    command[command.length - 1] = { query: 'list', enroll: 'add', invite: 'add' }[last] ?? last;
+    const arg = item => Array.isArray(item) ? item.join(',') : String(item);
+    const args = [...command, ...[...required, ...positional].map(key => arg(value[key]))];
+    for (const [key, item] of Object.entries(value)) {
+      if (required.includes(key) || positional.includes(key)) continue;
+      args.push('--' + key.replace(/([a-z])([A-Z])/g, '$1-$2').replaceAll('_', '-').toLowerCase(), arg(item));
+    }
+    if (ifMatch != null) args.push('--if-match', ifMatch);
+    if (idempotence != null) args.push('--idempotence', idempotence);
+    args.push('--no-browser');
+    const errors = openSync(join(this.directory, 'admin.log'), 'a', 0o600);
+    try {
+      const result = await fixtureCommandAsync(executable('../src/zum'), args, { stderr: errors, stdout: output ?? 'pipe',
+        env: { ...this.env, ZUM_CONFIG: join(this.directory, 'admin.cf'), ZUM_HOME: join(this.directory, 'admin-vault'),
+          DBUS_SESSION_BUS_ADDRESS: 'unsupported:address' } });
+      assert.equal(result.status, 0, 'admin CLI ' + operation + ' failed');
+      if (output == null) {
+        try { return JSON.parse(result.stdout); } catch { throw new Error('admin CLI ' + operation + ' returned invalid JSON'); }
+      }
+    } finally {
+      closeSync(errors);
+    }
+  }
+
+  async adminSecret(operation, value, options = {}) {
+    const path = join(this.directory, operation + '-secret.json');
+    const output = openSync(path, 'w', 0o600);
+    try {
+      await this.adminCommand(operation, value, { ...options, output });
+    } finally {
+      closeSync(output);
+    }
+    if (process.platform !== 'win32') assert.equal(statSync(path).mode & 0o777, 0o600);
+    return JSON.parse(readFileSync(path));
+  }
+}

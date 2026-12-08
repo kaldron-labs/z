@@ -1,0 +1,160 @@
+// (c) Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { closeSync, constants, openSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
+import { tcp } from './pcap-tcp';
+import { PORT, sameFlow } from './kernel-evidence';
+
+async function publish(path, text, signal) {
+  assert.ok(statSync(path).isFIFO(), 'not a fixture FIFO: ' + path);
+  for (;;) {
+    signal.throwIfAborted();
+    let fd;
+    try {
+      fd = openSync(path, constants.O_WRONLY | constants.O_NONBLOCK);
+    } catch (error) {
+      if (error.code !== 'ENXIO') throw error;
+      await delay(5, undefined, { signal });
+      continue;
+    }
+    try {
+      assert.equal(writeSync(fd, text), Buffer.byteLength(text), 'incomplete fixture FIFO write');
+      return;
+    } finally {
+      closeSync(fd);
+    }
+  }
+}
+
+function writeEvidence(directory, name, data) {
+  writeFileSync(join(directory, name + '-observation.json'), JSON.stringify(data, null, 2) + '\n');
+}
+
+function frameRecord(line, allowReset) {
+  const [side, outgoing, seconds, nanoseconds, frame] = line.split(' ');
+  assert.ok((side === 'c' || side === 's') && [0, 1].includes(Number(outgoing)) && frame?.length >= 28,
+    'invalid kernel fixture packet record');
+  const time = Number(seconds) + Number(nanoseconds) / 1e9;
+  assert.ok(Number.isFinite(time), 'invalid kernel fixture packet timestamp');
+  const packet = tcp(Buffer.from(frame, 'hex'), { allowReset });
+  if (packet) return { packet, time, frame, clientPort: side === 'c', outgoing: outgoing === '1' };
+}
+
+async function observeReorder(directory, records, signal) {
+  let first, reply, original, higher;
+  for await (const line of records) {
+    signal.throwIfAborted();
+    const row = frameRecord(line, false);
+    if (!row) continue;
+    const { packet, time, frame, clientPort, outgoing } = row;
+    if (!first) {
+      if (clientPort && !outgoing && packet.dport === PORT && (packet.flags & 0x12) === 2) first = packet;
+      continue;
+    }
+    const base = (first.seq + 1) >>> 0;
+    if (!reply) {
+      if (!clientPort && !outgoing && sameFlow(packet, first, true) && (packet.flags & 0x12) === 0x12) {
+        assert.ok(packet.ack === base && !packet.payload.length);
+        reply = packet;
+        await publish(join(directory, 'origins'), `${base} ${(packet.seq + 1) >>> 0}\n`, signal);
+      }
+      continue;
+    }
+    if (!sameFlow(packet, first) || !packet.payload.length) continue;
+    const current = { time, frame, seq: packet.seq };
+    if (clientPort && !outgoing && !original) {
+      assert.equal(packet.seq, base);
+      original = current;
+    } else if (!clientPort && outgoing && original) {
+      if (frame === original.frame) {
+        assert.ok(higher, 'the exact original arrived before any higher DATA');
+        writeEvidence(directory, 'reorder', { source_original: original, higher_arrival: higher, delayed_original: current });
+        await publish(join(directory, 'reorder-ready'), 'R\n', signal);
+        return;
+      }
+      const offset = (packet.seq - base) >>> 0;
+      if (!higher && offset > 0 && offset < 0x80000000) higher = current;
+    }
+  }
+  signal.throwIfAborted();
+  throw new Error('exact delayed original after higher DATA was not observed');
+}
+
+async function observeClient(directory, mode, requestSize, records, signal) {
+  let first, reply, zero, probe;
+  let nextSent = 0;
+  for await (const line of records) {
+    signal.throwIfAborted();
+    const row = frameRecord(line, mode === 'reset');
+    if (!row) continue;
+    const { packet, time, frame } = row;
+    if (!first) {
+      if (packet.dport === PORT && (packet.flags & 0x12) === 2) first = packet;
+      continue;
+    }
+    const base = (first.seq + 1) >>> 0;
+    if (!reply && sameFlow(packet, first, true) && (packet.flags & 0x12) === 0x12) {
+      assert.ok(packet.ack === base && !packet.payload.length);
+      reply = packet;
+      if (mode === 'origins') {
+        await publish(join(directory, 'origins'), `${base} ${(packet.seq + 1) >>> 0}\n`, signal);
+        return;
+      }
+    }
+    if (!reply || (packet.flags & 2)) continue;
+    if (sameFlow(packet, first)) {
+      const offset = (packet.seq - base) >>> 0;
+      if (packet.payload.length) nextSent = Math.max(nextSent, offset + packet.payload.length);
+      if (zero && !(packet.flags & 7) && packet.payload.length <= 1 &&
+        [((zero.ack - 1) >>> 0), ((base + nextSent - 1) >>> 0)].includes(packet.seq)) {
+        probe = { time, seq: packet.seq, frame };
+      }
+    } else if (sameFlow(packet, first, true) && (packet.flags & 16)) {
+      const frontier = (packet.ack - base) >>> 0;
+      if (mode === 'reset' && frontier === 260 && nextSent === 260) {
+        writeEvidence(directory, 'reset', { ack_time: time, ack_frame: frame });
+        await publish(join(directory, 'reset-ready'), 'R\n', signal);
+        return;
+      }
+      if (packet.window || frontier <= 0 || frontier >= requestSize) continue;
+      if (!zero) zero = { time, ack: packet.ack, frontier, frame };
+      else if (probe && packet.ack === zero.ack) {
+        writeEvidence(directory, 'window', { zero, probe, reply: { time, frame } });
+        await publish(join(directory, 'window-ready'), 'R\n', signal);
+        return;
+      }
+    }
+  }
+  signal.throwIfAborted();
+  throw new Error('actual SYN origins/zero-window probe reply were not observed');
+}
+
+export async function monitor(directory, device, mode, helper, cancellation) {
+  assert.equal(device, 'ztcpkca', 'invalid kernel fixture source device');
+  assert.ok(['reorder', 'origins', 'window', 'reset'].includes(mode), 'invalid kernel fixture observer mode');
+  assert.ok(helper, 'kernel fixture native observer is required');
+  const signal = AbortSignal.any([cancellation, AbortSignal.timeout(25_000)]);
+  const child = spawn(helper, [mode === 'reorder' ? 'bridge' : 'client'], { stdio: ['pipe', 'pipe', 'inherit'], signal });
+  const completion = once(child, 'close');
+  completion.catch(() => {});
+  const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
+  const iterator = lines[Symbol.asyncIterator]();
+  try {
+    const initialization = await iterator.next();
+    assert.equal(initialization.value, 'ready', 'kernel fixture observer did not report readiness');
+    writeFileSync(join(directory, 'observer-ready'), 'ready\n');
+    if (mode === 'reorder') await observeReorder(directory, iterator, signal);
+    else await observeClient(directory, mode, statSync(join(directory, 'request')).size, iterator, signal);
+  } finally {
+    lines.close();
+    child.stdin.destroy();
+    if (child.exitCode === null && child.signalCode === null && child.pid) child.kill('SIGTERM');
+    await completion.catch(() => {});
+  }
+}

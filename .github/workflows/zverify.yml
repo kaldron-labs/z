@@ -20,32 +20,31 @@ jobs:
       - name: Group the changed paths
         id: paths
         run: |
-          python3 - <<'PY'
-          import json, os, subprocess
+          node --input-type=module <<'JS'
+          import { execFileSync } from 'node:child_process';
+          import { appendFileSync } from 'node:fs';
 
-          groups = {
-              "database": ("zdb", "zdb_mem", "zdb_pq", "zdb_sl"),
-              "fix": ("zfix", "zfix_fmt"),
-              "http": ("zhttp",),
-              "services": ("zgrpc", "zrest", "zws", "zjrpc", "zmcp"),
-              "io": ("zi", "ztcp", "ztls", "zdbus"),
-              "packets": ("zpkt", "zquic", "zutcp"),
-              "telemetry": ("ztc", "zum", "zdash"),
+          const groups = {
+            database: ['zdb', 'zdb_mem', 'zdb_pq', 'zdb_sl'],
+            fix: ['zfix', 'zfix_fmt'],
+            http: ['zhttp'],
+            services: ['zgrpc', 'zrest', 'zws', 'zjrpc', 'zmcp'],
+            io: ['zi', 'ztcp', 'ztls', 'zdbus'],
+            packets: ['zpkt', 'zquic', 'zutcp'],
+            telemetry: ['ztc', 'zum', 'zdash']
+          };
+          const changed = execFileSync('git', ['diff', '--name-only', '--no-renames', '-z', 'HEAD^1', '--'],
+            { encoding: 'utf8' });
+          const scopes = new Set(changed.split('\0').filter(Boolean).map(path => path.split('/')[0]));
+          const shards = [];
+          for (const [name, modules] of Object.entries(groups)) {
+            const paths = modules.filter(module => scopes.delete(module)).sort();
+            if (paths.length) shards.push({ name, paths });
           }
-          changed = subprocess.check_output(
-              ["git", "diff", "--name-only", "--no-renames", "-z", "HEAD^1", "--"])
-          scopes = {os.fsdecode(path).split("/")[0] for path in changed.split(b"\0") if path}
-          shards = []
-          for name, modules in groups.items():
-              paths = sorted(scopes.intersection(modules))
-              if paths:
-                  shards.append({"name": name, "paths": paths})
-                  scopes.difference_update(paths)
-          if scopes or not shards:
-              shards.append({"name": "repository", "paths": sorted(scopes) or ["."]})
-          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              print("shards=" + json.dumps(shards), file=out)
-          PY
+          if (scopes.size || !shards.length)
+            shards.push({ name: 'repository', paths: scopes.size ? [...scopes].sort() : ['.'] });
+          appendFileSync(process.env.GITHUB_OUTPUT, 'shards=' + JSON.stringify(shards) + '\n');
+          JS
 
   audit:
     name: zverify audit (${{ matrix.name }})
@@ -78,7 +77,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/z-generated"
           flatc --cpp --cpp-std c++17 -o "$RUNNER_TEMP/z-generated" \
             zdb/interop/dbmsg.fbs zfb/interop/bench.fbs ztc/interop/telemetry.fbs
-          npm --prefix tools/zverify ci --ignore-scripts
+          npm install --global pnpm@10
+          pnpm --dir tools/zverify install --prod --frozen-lockfile --ignore-scripts
 
       - name: Audit changes against the PR base
         env:
@@ -106,12 +106,13 @@ jobs:
             clang_args+=("--clang-arg=$arg")
           done
           mapfile -d '' -t paths < <(
-            python3 -c 'import json, os, sys
-          for path in json.loads(os.environ["ZVERIFY_PATHS"]):
-              sys.stdout.buffer.write(os.fsencode(path) + b"\0")')
+            node --input-type=module -e '
+              for (const path of JSON.parse(process.env.ZVERIFY_PATHS))
+                process.stdout.write(path + "\0");
+            ')
           test "${#paths[@]}" -gt 0
           # Large template instantiations need more than the default Node worker heap.
-          node --max-old-space-size=10240 tools/zverify/cli.mjs \
+          node --max-old-space-size=10240 tools/zverify/cli \
             --norc --jobs 1 --change "$base" "${clang_args[@]}" -- "${paths[@]}"
 
   zverify:

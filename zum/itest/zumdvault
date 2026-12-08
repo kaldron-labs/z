@@ -1,0 +1,284 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { chmodSync, closeSync, existsSync, openSync, readFileSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
+import { Authenticator, unb64 } from './fixture-auth';
+import { Residue, tapDiagnostic } from './fixture-io';
+import { executable, Fixture, fixtureCommand } from './zum-fixture';
+
+const DESCRIPTION = 'zumd Vault provisioning and startup';
+const REDIRECT = 'http://127.0.0.1:8081/callback';
+
+function startup(fixture, enrollment) {
+  return ({ store, success = true, testStore = true, reissue = false, output, log,
+    repairAdmin = false, bootstrap = true } = {}) => {
+    const args = ['--config=' + fixture.nodeConfig, '--issuer=' + fixture.origin, '--once'];
+    if (bootstrap) args.push('--admin=http-admin');
+    if (bootstrap || output) args.push('--bootstrap-output=' + (output ?? enrollment));
+    if (reissue) args.push('--bootstrap-reissue');
+    if (repairAdmin) args.push('--repair-admin-client');
+    if (log) args.push('--log=' + log);
+    if (store) args.push('--vault-store=' + store);
+    if (testStore) args.push('--vault-test-store');
+    const result = fixtureCommand(executable('../src/zumd'), args,
+      { env: { ...fixture.env, DBUS_SESSION_BUS_ADDRESS: 'unsupported:address' } });
+    assert.equal(result.status === 0, success, result.stderr.toString());
+    assert.equal(result.stdout.includes('zumd: active'), success, result.stdout.toString());
+    return result;
+  };
+}
+
+function database(fixture, statement, format = '-quote') {
+  const result = fixtureCommand('sqlite3', ['-batch', '-noheader', format, fixture.env.ZDB_CONNECT, statement],
+    { env: fixture.env });
+  assert.equal(result.status, 0, result.stderr.toString());
+  return result.stdout.toString().trimEnd();
+}
+
+function checkPermissions(path) {
+  if (process.platform !== 'win32') {
+    assert.equal(statSync(path).mode & 0o777, 0o600, 'enrollment is readable by other users');
+  }
+}
+
+function capability(enrollment) {
+  const value = new URL(readFileSync(enrollment, 'utf8')).searchParams.get('capability');
+  assert.ok(value, 'enrollment did not contain a capability');
+  return value;
+}
+
+function checkWrongKey(fixture, enrollment) {
+  assert.equal(fixture.process, null);
+  const stderr = openSync(join(fixture.directory, 'wrong-key.log'), 'a', 0o600);
+  try {
+    const result = fixtureCommand(executable('../src/zumd'), ['--issuer=' + fixture.origin, '--admin=http-admin',
+      '--vault-store=file', '--vault-test-store', '--bootstrap-output=' + enrollment,
+      '--port=' + fixture.port, '--rp-id=localhost'],
+    { env: { ...fixture.env, ZUM_DB_KEY: randomBytes(32).toString('base64') }, stderr });
+    assert.notEqual(result.status, 0, 'wrong database key did not fail');
+    assert.ok(!result.stdout.includes('zumd: active'), 'wrong database key activated the server');
+  } finally {
+    closeSync(stderr);
+  }
+}
+
+function checkProvisioning(fixture, enrollment, runOnce) {
+  const sql = (statement, format) => database(fixture, statement, format);
+  runOnce({ success: false, testStore: false });
+  let missing = runOnce({ bootstrap: false, success: false });
+  assert.ok(missing.stderr.includes('initial bootstrap requires --admin and --bootstrap-output'));
+  assert.equal(sql('SELECT count(*) FROM "a_zum.issuer"'), '0');
+  runOnce({ repairAdmin: true, success: false });
+  runOnce({ reissue: true });
+  const grants = sql('SELECT digest FROM "a_zum.grant" ORDER BY id');
+  missing = runOnce({ reissue: true, bootstrap: false, success: false });
+  assert.ok(missing.stderr.includes('bootstrap reissue requires --bootstrap-output'));
+  assert.equal(sql('SELECT digest FROM "a_zum.grant" ORDER BY id'), grants);
+  runOnce({ reissue: true, bootstrap: false, output: enrollment });
+  runOnce({ bootstrap: false });
+  const original = readFileSync(enrollment);
+  writeFileSync(enrollment, Buffer.concat([original, Buffer.from('stale trailing bytes')]));
+  chmodSync(enrollment, 0o644);
+  runOnce({ reissue: true });
+  const renewed = readFileSync(enrollment);
+  assert.notDeepEqual(renewed, original);
+  assert.equal(renewed.length, original.length);
+  checkPermissions(enrollment);
+
+  // The configured log receives file errors, including rejection of symlinks.
+  const link = join(fixture.directory, 'enrollment-link');
+  symlinkSync(enrollment, link, 'file');
+  const absent = join(fixture.directory, 'missing', 'enrollment');
+  for (const [output, error] of [[link, /Too many levels of symbolic links|ELOOP/i], [absent, /No such file or directory|ENOENT/i]]) {
+    const log = join(fixture.directory, basename(dirname(output)) + '-' + basename(output) + '.log');
+    const result = runOnce({ reissue: true, output, log, success: false });
+    const message = readFileSync(log, 'utf8');
+    assert.ok(message.includes('bootstrap output open(' + output + ') failed: '));
+    assert.match(message, error);
+    assert.ok(message.includes('bootstrap/signing preparation failed'));
+    assert.ok(message.includes(' FATAL "zumd.cc":'));
+    assert.ok(message.includes('[zumd] main()'));
+    assert.ok(message.includes(' ERROR [Zum]'));
+    assert.ok(!result.stderr.includes('bootstrap/signing preparation failed'));
+    assert.deepEqual(readFileSync(enrollment), renewed);
+  }
+  runOnce({ reissue: true });
+}
+
+async function checkPasskeyReissue(fixture, enrollment, runOnce) {
+  const sql = (statement, format) => database(fixture, statement, format);
+  const reissue = () => runOnce({ reissue: true, bootstrap: false, output: enrollment });
+  const login = () => fixture.login({ redirect: REDIRECT });
+  const originalAuthenticator = fixture.authenticator;
+  const beginPath = fixture.oauth(fixture.coreAppId, 'passkey/begin');
+  const finishPath = fixture.oauth(fixture.coreAppId, 'passkey/finish');
+  const begin = async (value, status = 200) =>
+    (await fixture.request('POST', beginPath, { purpose: 'bootstrap', capability: value }, { status }))[0];
+  const finish = (ceremony, registration, status = 200) =>
+    fixture.request('POST', finishPath + '?id=' + ceremony, registration, { status });
+  const snapshot = table => sql(`SELECT * FROM "a_zum.${table}" ORDER BY id`);
+
+  const consumed = capability(enrollment);
+  const users = snapshot('user');
+  const assignmentRows = () => sql('SELECT * FROM "a_zum.assignment" ORDER BY app_i_d, user_i_d');
+  const assignments = assignmentRows();
+  const grants = snapshot('grant');
+  runOnce({ reissue: true, bootstrap: false, success: false });
+  assert.equal(snapshot('grant'), grants);
+  reissue();
+  const first = capability(enrollment);
+  assert.notEqual(first, consumed);
+  checkPermissions(enrollment);
+
+  await fixture.start(false);
+  await fixture.request('GET', '/health/ready');
+  await begin(consumed, 400);
+  const interrupted = await begin(first);
+  const abandoned = new Authenticator(fixture.origin);
+  const abandonedRegistration = abandoned.register(interrupted.options.publicKey);
+  assert.equal(abandoned.handle, originalAuthenticator.handle);
+  await fixture.stop();
+
+  reissue();
+  const second = capability(enrollment);
+  assert.notEqual(second, first);
+  await fixture.start(false);
+  await finish(interrupted.ceremony, abandonedRegistration, 400);
+  await begin(first, 400);
+  const pending = await begin(second);
+  const added = new Authenticator(fixture.origin);
+  const registration = added.register(pending.options.publicKey);
+  assert.equal(added.handle, originalAuthenticator.handle);
+  await finish(pending.ceremony, registration);
+  await fixture.request('GET', '/health/ready');
+  await begin(second, 400);
+  assert.equal(snapshot('user'), users);
+  assert.equal(assignmentRows(), assignments);
+  const ids = sql('SELECT lower(hex(id)) FROM "a_zum.cred" ORDER BY id', '-list').split(/\r?\n/);
+  assert.deepEqual(ids, [originalAuthenticator.credential.toString('hex'), added.credential.toString('hex')].sort());
+  fixture.cookies.clear();
+  await login();
+  fixture.authenticator = added;
+  fixture.cookies.clear();
+  await login();
+  fixture.authenticator = originalAuthenticator;
+  await fixture.stop();
+
+  // An enrolled administrator's newly issued capability can still expire.
+  reissue();
+  const expired = capability(enrollment);
+  const id = unb64(expired.split('.')[0]).toString('hex');
+  sql(`UPDATE "a_zum.grant" SET expires=0 WHERE id=X'${id}'`);
+  await fixture.start(false);
+  await begin(expired, 400);
+  await login();
+  await fixture.stop();
+
+  // A new reissue works after an added credential also consumes its capability.
+  reissue();
+  const repeated = capability(enrollment);
+  await fixture.start(false);
+  await fixture.request('GET', '/health/ready');
+  const third = await begin(repeated);
+  const another = new Authenticator(fixture.origin);
+  const anotherRegistration = another.register(third.options.publicKey);
+  assert.equal(another.handle, originalAuthenticator.handle);
+  await finish(third.ceremony, anotherRegistration);
+  fixture.authenticator = another;
+  fixture.cookies.clear();
+  await login();
+  fixture.authenticator = originalAuthenticator;
+  await fixture.stop();
+}
+
+async function checkRepair(fixture, runOnce) {
+  const sql = (statement, format) => database(fixture, statement, format);
+  const admin = ' FROM "a_zum.client" WHERE id=\'zum-admin\'';
+  const version = sql('SELECT hex(version)' + admin, '-list');
+  // Model the dropped administrator string vectors in the stopped database.
+  sql('UPDATE "a_zum.client" SET redirects=X\'00000000\', identity_scopes=X\'00000000\' WHERE id=\'zum-admin\'');
+  runOnce({ repairAdmin: true, bootstrap: false });
+  const repaired = sql('SELECT version, _un, _sn, _vn' + admin);
+  assert.equal(BigInt('0x' + sql('SELECT hex(version)' + admin, '-list')), BigInt('0x' + version) + 1n);
+  runOnce({ repairAdmin: true, bootstrap: false });
+  assert.equal(sql('SELECT version, _un, _sn, _vn' + admin), repaired);
+  await fixture.start(false);
+  await fixture.login({ redirect: REDIRECT, scope: 'openid profile email zum.admin offline_access' });
+  await fixture.stop();
+}
+
+async function exercise(fixture) {
+  const directory = fixture.directory;
+  const enrollment = join(directory, 'enrollment');
+  const home = join(directory, 'vault-home');
+  const stored = () => JSON.parse(readFileSync(join(home, 'vault', 'secrets.json'), 'utf8')).accounts[fixture.origin];
+  fixture.nodeConfig = join(directory, 'zumd-vault.cf');
+  const source = readFileSync(executable('./zumd.cf'), 'utf8').trimEnd();
+  writeFileSync(fixture.nodeConfig, source + ',\nvault: {store: "file"}\n');
+  const runOnce = startup(fixture, enrollment);
+
+  checkProvisioning(fixture, enrollment, runOnce);
+  const key = stored()['global/dbKey'];
+  assert.deepEqual(Buffer.from(key, 'base64'), Buffer.from(fixture.env.ZUM_DB_KEY, 'base64'));
+  delete fixture.env.ZUM_DB_KEY;
+  await fixture.start(false);
+  assert.ok(!existsSync(join(home, 'vault', 'vault.pid')));
+  await fixture.enroll();
+  await fixture.login({ redirect: REDIRECT });
+  await fixture.stop();
+  await fixture.start(false);
+  await fixture.login({ redirect: REDIRECT });
+  await fixture.stop();
+
+  await checkPasskeyReissue(fixture, enrollment, runOnce);
+  await checkRepair(fixture, runOnce);
+
+  runOnce();
+  checkWrongKey(fixture, enrollment);
+  assert.equal(stored()['global/dbKey'], key);
+  for (const invalid of ['bad', '']) {
+    fixture.env.ZUM_DB_KEY = invalid;
+    runOnce({ success: false });
+  }
+  delete fixture.env.ZUM_DB_KEY;
+  fixture.env.ZUMD_HOME = join(directory, 'missing-home');
+  runOnce({ success: false });
+
+  // A valid key reaches bootstrap, but a blocked publication must fail startup.
+  const blocked = join(directory, 'blocked-home');
+  writeFileSync(blocked, 'not a directory');
+  fixture.env.ZUM_DB_KEY = key;
+  fixture.env.ZUMD_HOME = blocked;
+  runOnce({ success: false });
+  fixture.env.ZUMD_HOME = home;
+  delete fixture.env.ZUM_DB_KEY;
+  runOnce({ store: 'keyring', success: false });
+}
+
+console.log('1..1');
+let residue;
+let fixture;
+let passed = false;
+try {
+  assert.ok(process.env.ZDB_MODULE && process.env.ZDB_CONNECT, 'set ZDB_MODULE and ZDB_CONNECT for a fresh Vault fixture');
+  residue = new Residue('zumd-vault');
+  fixture = await Fixture.create(residue.directory);
+  await exercise(fixture);
+  passed = true;
+} catch (error) {
+  tapDiagnostic(error);
+} finally {
+  try {
+    await fixture?.stop();
+  } catch (error) {
+    tapDiagnostic(error);
+    passed = false;
+  }
+  residue?.finish(passed);
+}
+console.log(`${passed ? 'ok' : 'not ok'} 1 - ${DESCRIPTION}`);
+process.exitCode = passed ? 0 : 1;

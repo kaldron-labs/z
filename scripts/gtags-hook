@@ -1,0 +1,17 @@
+#!/usr/bin/env node
+import { readdirSync } from 'node:fs';
+
+const sourceSuffix = /\.(?:h|hh|c|cc|fbs|sql)$/;
+
+function listSources(directory) {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = `${directory}/${entry.name}`;
+    if (entry.isDirectory() && entry.name !== 'build' && entry.name !== 'review_context') {
+      listSources(path);
+    } else if (entry.isFile() && sourceSuffix.test(entry.name)) {
+      console.log(path);
+    }
+  }
+}
+
+listSources('.');

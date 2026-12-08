@@ -63,7 +63,7 @@ See [allocator registration](../../docs/io.md#allocator-registration).
 
 Run `scripts/zverify --module zm` for a full module audit or
 `scripts/zverify --change BASE` for a change review. On native Windows
-use `scripts/zverify.cmd`. Pass target files or directories to narrow the
+use `scripts/zverify.ps1`. Pass target files or directories to narrow the
 review. Add `--jobs N` to verify files concurrently. Check each finding's
 source evidence and inspect any gaps that affect the requested rules. Use
 `--json` for structured findings, `--tap` for per-file check results, and

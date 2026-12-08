@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { closeSync, constants, openSync, readSync, statSync, writeFileSync, writeSync } from 'node:fs';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
+import { tcp } from '../interop/pcap-tcp';
+import { PORT } from './wire-analysis';
+import { digest, sameFlow, save } from './recovery-evidence';
+
+const now = () => (performance.timeOrigin + performance.now()) / 1000;
+
+async function publish(path, text, signal) {
+  assert.ok(statSync(path).isFIFO(), 'not a fixture FIFO: ' + path);
+  for (;;) {
+    signal.throwIfAborted();
+    let fd;
+    try {
+      fd = openSync(path, constants.O_WRONLY | constants.O_NONBLOCK);
+    } catch (error) {
+      if (error.code !== 'ENXIO') throw error;
+      await delay(5, undefined, { signal });
+      continue;
+    }
+    try {
+      assert.equal(writeSync(fd, text), Buffer.byteLength(text), 'incomplete fixture FIFO write');
+      return;
+    } finally {
+      closeSync(fd);
+    }
+  }
+}
+
+async function waitRelease(path, signal) {
+  assert.ok(statSync(path).isFIFO(), 'not a fixture FIFO: ' + path);
+  const fd = openSync(path, constants.O_RDWR | constants.O_NONBLOCK);
+  const bytes = Buffer.alloc(3);
+  try {
+    let count = 0;
+    while (count < 2) {
+      signal.throwIfAborted();
+      try {
+        count += readSync(fd, bytes, count, bytes.length - count, null);
+      } catch (error) {
+        if (error.code !== 'EAGAIN') throw error;
+      }
+      if (count < 2) await delay(5, undefined, { signal });
+    }
+    assert.equal(bytes.subarray(0, count).toString('ascii'), 'R\n', 'missing control release');
+  } finally {
+    closeSync(fd);
+  }
+}
+
+function observedPacket(words, evidence) {
+  assert.equal(words[0], 'P', 'invalid native observer output');
+  const [, side, outgoing, overflow, id, hex] = words;
+  evidence.overflow = Number(overflow);
+  assert.equal(evidence.overflow, 0, 'fault observer dropped packets');
+  ++evidence.frames;
+  if (side === '-') return;
+  const raw = Buffer.from(hex, 'hex');
+  const packet = tcp(raw, { allowReset: true });
+  if (!packet || (packet.dport !== PORT && packet.sport !== PORT)) return;
+  return { raw, packet, side, outgoing: outgoing === '1', id: Number(id) };
+}
+
+export async function monitor(directory, mode, helper, cancellation) {
+  const signal = AbortSignal.any([cancellation, AbortSignal.timeout(30_000)]);
+  const child = spawn(helper, [], { stdio: ['pipe', 'pipe', 'inherit'], signal });
+  const completion = once(child, 'close');
+  completion.catch(() => {});
+  child.stdin.on('error', () => {}); // reported by write callbacks
+  const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
+  const iterator = lines[Symbol.asyncIterator]();
+  const evidence = { mode, receive_requested: 0, receive_actual: 0, overflow: 0, frames: 0 };
+  async function next() {
+    signal.throwIfAborted();
+    const { value, done } = await iterator.next();
+    if (done) {
+      signal.throwIfAborted();
+      const [code, signalName] = await completion;
+      throw new Error('native observer stopped before the fixture witness (' + (signalName ?? code) + ')');
+    }
+    return value.split(' ');
+  }
+
+  let syn, held, original, higher = false;
+  const pending = [];
+  let cursor = 0;
+  try {
+    const [ready, reserved, actual] = await next();
+    assert.equal(ready, 'R', 'native observer did not report readiness');
+    evidence.receive_requested = Number(reserved);
+    evidence.receive_actual = Number(actual);
+    assert.ok(evidence.receive_requested === (4 << 20) && evidence.receive_actual >= evidence.receive_requested,
+      'fault observer receive reserve unavailable');
+    writeFileSync(join(directory, 'fault-monitor-ready'), 'ready\n');
+    for (;;) {
+      const row = cursor < pending.length ? pending[cursor++] : await next();
+      const observed = observedPacket(row, evidence);
+      if (!observed) continue;
+      const { raw, packet, side, outgoing, id } = observed;
+      if (!syn) {
+        if (side === 'c' && !outgoing && packet.dport === PORT && (packet.flags & 0x17) === 2) {
+          assert.equal(packet.payload.length, 0, 'unexpected early SYN data');
+          syn = packet;
+        }
+        continue;
+      }
+      const base = (syn.seq + 1) >>> 0;
+      if (!held) {
+        if (side !== 's' || outgoing || !sameFlow(packet, syn, true) || (packet.flags & 0x17) !== 0x12) continue;
+        assert.ok(!packet.payload.length && packet.ack === base && id > 0, 'actual SYNACK origin mismatch');
+        held = raw;
+        writeFileSync(join(directory, 'held-synack.packet'), raw);
+        evidence.held_synack_sha256 = digest(raw);
+        evidence.held_synack_observed = now();
+        await publish(join(directory, 'fault-origins'), base + ' ' + packet.family + '\n', signal);
+        await waitRelease(join(directory, 'fault-release'), signal);
+        await new Promise((resolve, reject) => child.stdin.write('R ' + id + '\n', error => error ? reject(error) : resolve()));
+        for (;;) {
+          const acknowledgment = await next();
+          if (acknowledgment[0] === 'S') {
+            evidence.forwarded_synack_time = Number(acknowledgment[1]) + Number(acknowledgment[2]) / 1e9;
+            break;
+          }
+          pending.push(acknowledgment);
+        }
+        save(join(directory, 'fault-control.json'), evidence);
+        continue;
+      }
+      if (!sameFlow(packet, syn) || !packet.payload.length) continue;
+      if (side === 'c' && !outgoing && !original) {
+        assert.equal(packet.seq, base, 'observer missed first request original');
+        original = raw;
+        writeFileSync(join(directory, 'fault-original.packet'), raw);
+      } else if (side === 's' && outgoing && original) {
+        const offset = (packet.seq - base) >>> 0;
+        if (offset > 0 && offset < 0x80000000) higher = true;
+        const recovered = mode === 'loss' && packet.seq === base;
+        const reordered = mode === 'reorder' && raw.equals(original) && higher;
+        if (recovered || reordered) {
+          evidence.observed_destination_time = now();
+          evidence.original_sha256 = digest(original);
+          save(join(directory, 'fault-observation.json'), evidence);
+          await publish(join(directory, 'fault-done'), 'R\n', signal);
+          return;
+        }
+      }
+    }
+  } finally {
+    lines.close();
+    if (child.exitCode === null && child.signalCode === null && child.pid) child.kill('SIGTERM');
+    try {
+      await completion;
+    } finally {
+      save(join(directory, 'fault-observer.json'), evidence);
+    }
+  }
+}

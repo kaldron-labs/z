@@ -1,0 +1,148 @@
+#!/usr/bin/env node
+// (c) Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import { spawn } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { Residue, freePort } from '../../zum/itest/fixture-io';
+
+const SETTINGS = {
+  clients: ['CLIENTS', 32],
+  subs: ['SUBS', 32],
+  publishers: ['PUBLISHERS', 256],
+  rounds: ['ROUNDS', 3],
+  messagesPS: ['MESSAGES_PS', 262144],
+  turn: ['TURN', 64]
+};
+
+function workload() {
+  return Object.fromEntries(Object.entries(SETTINGS).map(([field, [suffix, fallback]]) => {
+    const name = 'ZTC_LOAD_' + suffix;
+    const value = (process.env[name] ?? String(fallback)).trim();
+    if (!/^[+-]?\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+      throw new Error(name + ' must be an integer');
+    }
+    return [field, Number(value)];
+  }));
+}
+
+function launch(program, args, signal, stderr = 'pipe') {
+  const child = spawn(program, args, { stdio: ['pipe', 'pipe', stderr], signal, killSignal: 'SIGKILL' });
+  const output = [];
+  const diagnostics = [];
+  child.stdout.on('data', chunk => output.push(chunk));
+  child.stderr?.on('data', chunk => diagnostics.push(chunk));
+  child.stdin.on('error', () => { /* An already exited child cannot receive shutdown. */ });
+  let error;
+  child.on('error', failure => { error = failure; });
+  const finished = new Promise(resolve => {
+    child.once('close', (code, exitSignal) => resolve({
+      code, signal: exitSignal, error, stdout: Buffer.concat(output), stderr: Buffer.concat(diagnostics)
+    }));
+  });
+  return { child, finished };
+}
+
+async function within(work, timeout, message) {
+  let timer;
+  try {
+    return await Promise.race([
+      work, new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(message)), timeout); })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function ready(server) {
+  const lines = createInterface({ input: server.child.stdout, crlfDelay: Infinity });
+  async function waitForListener() {
+    for await (const line of lines) {
+      if (line.startsWith('echo listening')) return;
+    }
+    const result = await server.finished;
+    throw result.error ?? new Error('echo peer exited before listening (' + (result.signal ?? result.code) + ')');
+  }
+  try {
+    await within(waitForListener(), process.env.ZTC_VALGRIND ? 120_000 : 20_000, 'echo listener timed out');
+  } finally {
+    lines.close();
+  }
+}
+
+async function run(peer, signal) {
+  const residue = new Residue('ztcdirecttest');
+  const cert = residue.path('cert.pem');
+  const key = residue.path('key.pem');
+  let server;
+  let success = false;
+  try {
+    const openssl = launch('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+      '-days', '1', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1',
+      '-keyout', key, '-out', cert], signal, 'ignore');
+    const generated = await openssl.finished;
+    if (generated.code !== 0) throw generated.error ?? new Error('cannot generate echo TLS certificate');
+
+    const port = await freePort();
+    const values = { devices: [], tokenFile: '', token: '', direct: true,
+      wss: `wss://127.0.0.1:${port}/ztc`, ca: cert, key, ...workload() };
+    for (const mode of ['echo', 'client']) {
+      const config = { ...values, echo: mode === 'echo' };
+      const content = Object.entries(config).map(([field, value]) => field + ': ' + JSON.stringify(value));
+      writeFileSync(residue.path(mode + '.cf'), content.join(', ') + '\n');
+    }
+
+    server = launch(peer, [residue.path('echo.cf')], signal);
+    await ready(server);
+    const clientSignal = AbortSignal.any([signal, AbortSignal.timeout(300_000)]);
+    const client = await launch(peer, [residue.path('client.cf')], clientSignal).finished;
+    writeFileSync(residue.path('client.log'), Buffer.concat([client.stdout, client.stderr]));
+    process.stdout.write(client.stdout);
+    process.stderr.write(client.stderr);
+
+    server.child.stdin.end('\n');
+    const echo = await within(server.finished, 30_000, 'echo shutdown timed out');
+    success = client.code === 0 && echo.code === 0;
+    if (client.error || echo.error) throw client.error ?? echo.error;
+    return success ? 0 : 1;
+  } finally {
+    try {
+      if (server) {
+        if (server.child.exitCode === null && server.child.signalCode === null) server.child.kill('SIGKILL');
+        const echo = await server.finished;
+        writeFileSync(residue.path('echo.log'), echo.stdout);
+        writeFileSync(residue.path('echo.err'), echo.stderr);
+      }
+    } catch (error) {
+      success = false;
+      throw error;
+    } finally {
+      residue.finish(success);
+    }
+  }
+}
+
+const [peerArg, ...extra] = process.argv.slice(2);
+const programName = process.platform === 'win32' ? 'ztchubloadtest.exe' : 'ztchubloadtest';
+const peer = peerArg ?? fileURLToPath(new URL(programName, import.meta.url));
+if (extra.length) {
+  console.error('usage: ztcdirecttest [path-to-ztchubloadtest]');
+  process.exitCode = 1;
+} else {
+  const controller = new AbortController();
+  const interrupt = signal => controller.abort(signal);
+  process.on('SIGINT', interrupt);
+  process.on('SIGTERM', interrupt);
+  try {
+    process.exitCode = await run(peer, controller.signal);
+  } catch (error) {
+    console.error('ztcdirecttest: ' + error.message);
+    process.exitCode = 1;
+  } finally {
+    process.off('SIGINT', interrupt);
+    process.off('SIGTERM', interrupt);
+    if (controller.signal.aborted) process.exitCode = controller.signal.reason === 'SIGINT' ? 130 : 143;
+  }
+}

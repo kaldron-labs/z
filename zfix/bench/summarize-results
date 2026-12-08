@@ -1,0 +1,257 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, parse } from 'node:path';
+import { parseArgs } from 'node:util';
+
+import { fixed, json, parseJson, rate, writeJson } from './measurement-json';
+
+function selected(object, keys) {
+  return keys.map(key => {
+    assert.ok(Object.hasOwn(object, key), 'missing field: ' + key);
+    return object[key];
+  });
+}
+
+function provenance(manifest, current, root) {
+  const network = value => value.network === undefined ? null : selected(value.network,
+    ['topology', 'zfixTcpBackend', 'quickfixTcpBackend', 'serverIp', 'nativePoolCount']);
+  assert.deepEqual(network(current), network(manifest), 'different network/backend/pool provenance: ' + root);
+  for (const key of ['buildFlags', 'dictionarySha256', 'cpu', 'affinity', 'sourceFiles']) {
+    assert.deepEqual(selected(current, [key]), selected(manifest, [key]), 'different ' + key + ': ' + root);
+  }
+  for (const [key, hash] of [['programs', 'elfSha256'], ['linkedLibraries', 'sha256']]) {
+    const hashes = value => Object.fromEntries(Object.entries(value[key]).map(([name, info]) => [name, selected(info, [hash])[0]]));
+    assert.deepEqual(hashes(current), hashes(manifest), 'different ' + key + ': ' + root);
+  }
+  assert.equal(current.wait4Collector?.sha256, manifest.wait4Collector?.sha256, 'different process collector: ' + root);
+  for (const key of ['count', 'warmup', 'inflight', 'rate', 'overload_rate', 'retain', 'cache_bytes',
+    'queue_bytes', 'parties', 'subs', 'text', 'fragment', 'seed']) {
+    assert.deepEqual(selected(current.arguments, [key]), selected(manifest.arguments, [key]),
+      'different workload ' + key + ': ' + root);
+  }
+}
+
+function collect(map, key, value) {
+  const index = JSON.stringify(key);
+  if (!map.has(index)) map.set(index, { key, rows: [] });
+  map.get(index).rows.push(value);
+}
+
+function compare(left, right) {
+  return left < right ? -1 : (left > right ? 1 : 0);
+}
+
+function ordered(groups) {
+  return [...groups.values()].sort((a, b) => {
+    for (const [index, left] of a.key.entries()) {
+      const order = compare(left, b.key[index]);
+      if (order) return order;
+    }
+    return 0;
+  });
+}
+
+function middle(values) {
+  values.sort(compare);
+  const index = Math.floor(values.length / 2);
+  return [values[index - (values.length % 2 ? 0 : 1)], values[index]];
+}
+
+function median(values) {
+  const [a, b] = middle(values);
+  return (a + b) / 2;
+}
+
+function integerMedian(values, even = false) {
+  const [a, b] = middle(values);
+  const sum = BigInt(a) + BigInt(b);
+  const whole = sum / 2n;
+  return even && sum % 2n && whole % 2n ? whole + 1n : whole;
+}
+
+function maximum(rows, value) {
+  return rows.map(value).reduce((max, value) => value > max ? value : max);
+}
+
+function measurements(roots) {
+  let manifest;
+  const processes = new Map(), groups = new Map();
+  for (const root of roots) {
+    const current = json(join(root, 'manifest.json'));
+    if (manifest) provenance(manifest, current, root);
+    else manifest = current;
+    const summary = json(join(root, 'summary.json'));
+    assert.ok(Object.hasOwn(summary, 'failed') && !summary.failed, 'failed retained cases: ' + root);
+    const paths = readdirSync(root).map(name => join(root, name, 'case.json')).filter(path => {
+      try {
+        return statSync(path, { throwIfNoEntry: false })?.isFile();
+      } catch (error) {
+        if (error.code !== 'ENOTDIR') throw error;
+      }
+    }).sort();
+    assert.ok(paths.length > 0 && paths.length === summary.cases, 'incomplete retained case evidence');
+    const sessions = current.arguments.sessions;
+    for (const path of paths) {
+      const test = json(path);
+      assert.equal(test.status, 'passed', path);
+      if (test.diagnostic) continue;
+      assert.equal(test.clients.length, sessions, 'missing client results: ' + path);
+      const key = [test.pair, test.transport, test.profile, sessions];
+      collect(processes, key, test);
+      for (const row of test.clients) {
+        assert.ok(row.progress.complete > 0 && row.elapsedNs > 0, path);
+        collect(groups, [...key, row.session], row);
+      }
+    }
+  }
+  assert.ok(groups.size, 'no retained timing cases');
+  return { manifest, processes, groups };
+}
+
+function table(lines, columns) {
+  lines.push('| ' + columns.join(' | ') + ' |', '| ' + columns.map(() => '---').join(' | ') + ' |');
+}
+
+function row(lines, values) {
+  lines.push('| ' + values.join(' | ') + ' |');
+}
+
+function compareProcesses(lines, processes) {
+  const comparison = [];
+  for (const { key: [pair, transport, profile, sessions], rows: cases } of ordered(processes)) {
+    const sumSessionRateMedian = median(cases.map(test => test.clients
+      .reduce((sum, row) => sum + rate(row.progress.complete, row.elapsedNs), 0)));
+    const sharedWindowRateMedian = cases.every(test => test.elapsedNs)
+      ? median(cases.map(test => rate(test.complete, test.elapsedNs))) : null;
+    const clients = cases.flatMap(test => test.clients);
+    const ackP99WorstNs = maximum(clients, client => client.ackNs.p99);
+    const terminalP99WorstNs = maximum(clients, client => client.terminalNs.p99);
+    row(lines, [[pair, transport, profile].join(' / '), sessions, cases.length,
+      sharedWindowRateMedian === null ? 'unmeasured' : fixed(sharedWindowRateMedian, 1),
+      fixed(sumSessionRateMedian, 1), fixed(Number(ackP99WorstNs) / 1e6, 3), fixed(Number(terminalP99WorstNs) / 1e6, 3)]);
+    const item = { pair, transport, profile, sessions, runs: cases.length, sharedWindowRateMedian,
+      sumSessionRateMedian, ackP99WorstNs, terminalP99WorstNs };
+    for (const role of ['client', 'server']) {
+      const values = cases.map(test => test.resources[role]?.wait4);
+      if (values.every(value => value != null)) {
+        item[role] = {
+          cpuSecondsMedian: median(values.map(value => value.userSeconds + value.systemSeconds)),
+          maxRssBytes: maximum(values, value => value.maxRssBytes)
+        };
+      }
+    }
+    comparison.push(item);
+  }
+  return comparison;
+}
+
+function compareSessions(lines, groups) {
+  const budgets = [];
+  for (const { key, rows } of ordered(groups)) {
+    assert.ok(rows.every(row => row.intendedTerminalNs.count === row.progress.complete));
+    const throughput = median(rows.map(row => rate(row.progress.complete, row.elapsedNs)));
+    const ack50 = integerMedian(rows.map(row => row.ackNs.p50), true);
+    const ack99 = maximum(rows, row => row.ackNs.p99);
+    const terminal99 = maximum(rows, row => row.terminalNs.p99);
+    const intended99 = maximum(rows, row => row.intendedTerminalNs.p99);
+    const budget = (BigInt(intended99) * 5n + 3n) / 4n;
+    row(lines, [key.join(' / '), rows.length, fixed(throughput, 1), ack50, ack99, terminal99, intended99, budget]);
+    const [pair, transport, profile, sessions, session] = key;
+    budgets.push({ pair, transport, profile, sessions, session, runs: rows.length,
+      observedIntendedTerminalP99MaxNs: intended99, regressionEnvelopeNs: budget });
+  }
+  return budgets;
+}
+
+function compareCodecs(lines, paths) {
+  if (!paths.length) return;
+  const codecs = new Map();
+  for (const path of paths) {
+    const values = readFileSync(path, 'utf8').split(/\r?\n/).filter(line => line.trim()).map(line => parseJson(line));
+    assert.ok(values.length, 'empty codec evidence: ' + path);
+    for (const value of values) {
+      assert.ok(value.event === 'codec' && value.bytes > 0 && value.count > 0, path);
+      assert.ok(['encodeNs', 'decodeNs', 'clockNs'].every(key => value[key].count === value.count), path);
+      collect(codecs, [value.engine, value.shape], value);
+    }
+  }
+  lines.push('', '## Standalone codec', '',
+    'Encoding includes typed bodies and FIX framing. Decoding includes framing, checksums, typed construction, and validation. ' +
+    'QuickFIX applies canonical dictionary validation. The measurements include each codec’s allocation and copying costs. ' +
+    'Clock-pair overhead is reported separately.', '');
+  table(lines, ['Engine / shape', 'Runs', 'Frame bytes', 'Encode p50 median ns', 'Encode p99 worst ns',
+    'Decode p50 median ns', 'Decode p99 worst ns', 'Clock p50 median ns']);
+  for (const { key, rows } of ordered(codecs)) {
+    row(lines, [key.join(' / '), rows.length, rows[0].bytes,
+      integerMedian(rows.map(value => value.encodeNs.p50)), maximum(rows, value => value.encodeNs.p99),
+      integerMedian(rows.map(value => value.decodeNs.p50)), maximum(rows, value => value.decodeNs.p99),
+      integerMedian(rows.map(value => value.clockNs.p50))]);
+  }
+}
+
+function report(roots, output, codec) {
+  const { manifest, processes, groups } = measurements(roots);
+  const flags = manifest.buildFlags;
+  const lines = [
+    '# FIX measured baseline', '',
+    `Build \`${manifest.buildLabel}\` on ${manifest.platform}.`,
+    `CPU ${manifest.cpu.join(', ')}. Affinity ${manifest.affinity}.`,
+    `Compiler \`${flags.CXX ?? 'None'}\` with flags \`${flags.CXXFLAGS ?? 'None'}\`.`, '',
+    'Worst p99 is the largest individual-run p99. The source artifacts contain the full quantiles, resource counts, ' +
+    'wire counts, diagnostics, commands and hashes.', '',
+    'The regression envelope is 1.25 times the worst intended-terminal p99, rounded up. It applies to equivalent runs ' +
+    'on the recorded host. Overload intended latency includes the wait before a bounded client can submit.', '',
+    '## Client and server comparison', '',
+    'The shared window spans the first measured session start through the last measured session finish in one client process. ' +
+    'The sum of session rates uses each session’s own window. Reported rates are medians across repetitions.', ''
+  ];
+  table(lines, ['Pair / transport / shape', 'Sessions', 'Runs', 'Shared-window orders/s median',
+    'Sum session orders/s median', 'Ack p99 worst ms', 'Terminal p99 worst ms']);
+  const comparison = compareProcesses(lines, processes);
+  lines.push('', '## Local process resources', '',
+    'CPU seconds include startup, warmup and shutdown. RSS is the largest process high-water mark across repetitions. ' +
+    'Fork and exec can inherit the parent’s pre-exec high-water floor.', '');
+  table(lines, ['Pair / transport / shape', 'Sessions', 'Client CPU s median', 'Server CPU s median',
+    'Client RSS MiB max', 'Server RSS MiB max']);
+  for (const item of comparison) {
+    const resource = (role, key, scale = 1) =>
+      item[role] ? fixed(Number(item[role][key]) / scale, 3) : 'unmeasured';
+    row(lines, [[item.pair, item.transport, item.profile].join(' / '), item.sessions,
+      resource('client', 'cpuSecondsMedian'), resource('server', 'cpuSecondsMedian'),
+      resource('client', 'maxRssBytes', 1 << 20), resource('server', 'maxRssBytes', 1 << 20)]);
+  }
+  lines.push('', '## Individual session measurements', '');
+  table(lines, ['Pair / transport / shape / session count / session', 'Runs', 'Orders/s median', 'Ack p50 median ns',
+    'Ack p99 worst ns', 'Terminal p99 worst ns', 'Intended terminal p99 worst ns', 'Regression envelope ns']);
+  const budgets = compareSessions(lines, groups);
+  compareCodecs(lines, codec);
+  lines.push('', 'Source artifacts are in ' + roots.map(root => '\`' + root + '\`').join(', ') + '.', '');
+  writeFileSync(output, lines.join('\n'));
+  writeJson(join(dirname(output), 'budgets.json'), { scope: manifest.buildLabel, multiplier: 1.25, hostSpecific: true, budgets });
+  writeJson(join(dirname(output), parse(output).name + '.json'), { buildLabel: manifest.buildLabel, comparison });
+}
+
+const usage = 'Usage: summarize-results ARTIFACTS [ARTIFACTS ...] --output FILE [--codec FILE ...]';
+let input;
+try {
+  const { values, positionals } = parseArgs({ options: {
+    output: { type: 'string' }, codec: { type: 'string', multiple: true }, help: { type: 'boolean', short: 'h' }
+  }, allowPositionals: true });
+  if (values.help) console.log(usage);
+  else {
+    if (!positionals.length || !values.output) throw new Error('artifacts and --output are required');
+    input = { roots: positionals, ...values };
+  }
+} catch (error) {
+  console.error(error.message + '\n' + usage);
+  process.exitCode = 2;
+}
+if (input) {
+  try {
+    report(input.roots.map(root => realpathSync(root)), input.output, input.codec ?? []);
+  } catch (error) {
+    console.error('summarize-results: ' + error.message);
+    process.exitCode = 1;
+  }
+}

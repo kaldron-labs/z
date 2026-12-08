@@ -1,0 +1,48 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
+import { LineProcess } from '../../zi/itest/line-process';
+
+const args = process.argv.slice(2);
+assert.equal(args.length, 10, 'expected program, namespaces, addresses, mode, family, MAC, alternate and gateway');
+const [program, client, server, clientIp, serverIp, mode, family, mac, alternate, gateway] = args;
+const prefix = family === '6' ? 128 : 32;
+const ip = (...command) => execFileSync('ip', ['-n', client, `-${family}`, ...command], { stdio: 'inherit' });
+
+const peers = [];
+try {
+  for (const [ns, device, local, remote, role] of [
+    [server, 'zutcpub', serverIp, clientIp, 'server'],
+    [client, 'zutcpua', clientIp, serverIp, 'client']
+  ]) {
+    peers.push(new LineProcess('ip', ['netns', 'exec', ns, program, device, local, remote, role, mode, alternate],
+      { stderr: 'inherit' }));
+  }
+  for (let cycle = 0; cycle < 2; ++cycle) {
+    const phases = mode === 'udp' && cycle === 0 ?
+      ['ready', 'neighbor', 'restore', 'route', 'restore', 'passed'] : ['ready', 'passed'];
+    let restore;
+    for (const phase of phases) {
+      for (const peer of peers) assert.equal(await peer.line(20000), `${phase} ${cycle}`);
+      if (phase === 'neighbor') {
+        ip('neigh', 'del', serverIp, 'dev', 'zutcpua');
+        restore = ['neigh', 'replace', serverIp, 'lladdr', mac, 'nud', 'permanent', 'dev', 'zutcpua'];
+      } else if (phase === 'route') {
+        // Force actual FIB resolution through a next hop without a permanent neighbor.
+        ip('route', 'replace', `${serverIp}/${prefix}`, 'via', gateway, 'dev', 'zutcpua', 'onlink');
+        restore = ['route', 'replace', `${serverIp}/${prefix}`, 'dev', 'zutcpua', 'src', clientIp];
+      } else if (phase === 'restore') {
+        ip(...restore);
+      }
+      if (['neighbor', 'route', 'restore'].includes(phase)) await delay(50);
+      for (const peer of peers) await peer.send('g');
+    }
+  }
+  for (const peer of peers) assert.deepEqual(await peer.wait(15000), [0, null], 'UDP fixture peer did not exit cleanly');
+} finally {
+  await Promise.allSettled(peers.map(peer => peer.stop()));
+}

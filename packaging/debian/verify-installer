@@ -1,0 +1,234 @@
+#!/usr/bin/env node
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { realpathSync } from 'node:fs';
+
+const checkMissing = String.raw`
+for tool in git gcc clang cmake ninja make; do
+    if command -v "$tool"; then exit 1; fi
+done
+`;
+const piped = 'cat /input/zinstall.sh | sh -s --';
+const checkArguments = String.raw`
+sh /input/zinstall.sh --help | grep -Fx 'Usage: zinstall [OPTIONS] [DIRECTORY [DEPTH]]'
+reject_argument() {
+    diagnostic=$1
+    shift
+    status=0
+    sh /input/zinstall.sh "$@" 2>/tmp/z-install-argument.log || status=$?
+    test "$status" -eq 1
+    grep -Fx "zinstall: $diagnostic" /tmp/z-install-argument.log
+}
+reject_argument 'compiler must be gcc or clang' --compiler msvc
+reject_argument 'depth must be a positive integer' --depth=0
+reject_argument 'scope must be system, user, or local' --scope invalid
+reject_argument 'unknown option: --global' --global
+reject_argument 'unknown option: -g' -g
+`;
+
+function installerCommand(scenario) {
+  if (scenario === 'approve') return String.raw`${checkMissing}
+${piped} --depth=1 --directory 'piped checkout'
+grep -Fx 'Z_COMPONENTS:STRING=foundation;sqlite' 'piped checkout/build/clang-release/CMakeCache.txt'
+grep -q '^build zi-examples:' 'piped checkout/build/clang-release/build.ninja'
+grep -Eq '^CMAKE_CXX_COMPILER:[^=]+=.*/clang\+\+$' 'piped checkout/build/clang-release/CMakeCache.txt'
+pkg-config --exists 'sqlite3 >= 3.37.0'
+PKG_CONFIG_PATH="$PWD/piped checkout/deps/lib/pkgconfig" pkg-config --exists libpcre
+make --version
+git -C 'piped checkout' rev-parse --is-shallow-repository | grep -Fx true
+sh /input/zinstall.sh --non-interactive --directory=downloaded --depth 1 --compiler=clang
+grep -Fx 'Z_COMPONENTS:STRING=all' downloaded/build/clang-release/CMakeCache.txt
+grep -q '^build bin/zdash:' downloaded/build/clang-release/build.ninja
+git -C downloaded rev-parse --is-shallow-repository | grep -Fx true
+touch downloaded/local-marker
+sh /input/zinstall.sh --non-interactive --directory=downloaded --compiler=clang > installer-rerun.log
+grep -Fx 'Updating existing Z checkout in downloaded' installer-rerun.log
+test -f downloaded/local-marker
+grep -Fx 'Z_COMPONENTS:STRING=all' downloaded/build/clang-release/CMakeCache.txt
+`;
+  const options = scenario === 'unattended' ? ' --non-interactive --scope invalid' : '';
+  const argumentChecks = scenario === 'unattended' ? checkArguments : '';
+  return String.raw`${checkMissing}
+${argumentChecks}
+status=0
+${piped}${options} || status=$?
+test "$status" -eq 1
+if command -v git; then exit 1; fi
+test ! -e z
+`;
+}
+
+// Inspect sudo's audit log as root after the regular user's installer exits.
+const launch = String.raw`
+set -e
+runuser -u ubuntu -- sh -ec "$1"
+case "$2" in
+    unattended|decline) test ! -s /var/log/z-bootstrap-sudo ;;
+    *) test -s /var/log/z-bootstrap-sudo ;;
+esac
+`;
+
+const shellQuote = value => "'" + value.replaceAll("'", "'\\''") + "'";
+
+async function deadline(description, work) {
+  let timer;
+  try {
+    return await Promise.race([
+      work(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`timed out waiting for ${description}`)), 300_000);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+class Terminal {
+  #output;
+  #buffer = '';
+
+  constructor(child) {
+    this.input = child.stdin;
+    this.input.on('error', () => {}); // write callbacks report errors from closed input
+    this.#output = child.stdout.setEncoding('utf8')[Symbol.asyncIterator]();
+  }
+
+  async #read() {
+    const { value, done } = await this.#output.next();
+    if (done) return false;
+    process.stdout.write(value);
+    this.#buffer += value;
+    return true;
+  }
+
+  expect(...patterns) {
+    return deadline(JSON.stringify(patterns), async () => {
+      const keep = Math.max(...patterns.map(pattern => pattern.length)) - 1;
+      for (;;) {
+        let match;
+        let index = Infinity;
+        for (const pattern of patterns) {
+          const offset = this.#buffer.indexOf(pattern);
+          if (offset >= 0 && offset < index) {
+            match = pattern;
+            index = offset;
+          }
+        }
+        if (match !== undefined) {
+          this.#buffer = this.#buffer.slice(index + match.length);
+          return match;
+        }
+        this.#buffer = keep ? this.#buffer.slice(-keep) : '';
+        if (!await this.#read()) throw new Error(`terminal closed before ${JSON.stringify(patterns)}`);
+      }
+    });
+  }
+
+  send(text) {
+    return new Promise((resolve, reject) => {
+      this.input.write(text, error => error ? reject(error) : resolve());
+    });
+  }
+
+  eof() {
+    return deadline('end of terminal output', async () => {
+      while (await this.#read()) this.#buffer = '';
+    });
+  }
+}
+
+async function prompts(terminal, scenario) {
+  if (scenario !== 'unattended') {
+    const first = await terminal.expect('> 1. local', 'Checkout directory [');
+    if (scenario === 'approve') {
+      if (first !== '> 1. local') throw new Error('The installer prompted for an explicit checkout directory');
+    } else {
+      if (first !== 'Checkout directory [') throw new Error('The installer skipped the default checkout directory prompt');
+      await terminal.send('\n');
+      await terminal.expect('> 1. local');
+    }
+    if (scenario === 'unavailable') {
+      await terminal.send('\r');
+      await terminal.expect('Install Git');
+      await terminal.expect('> 1. local - Keep local scope');
+      await terminal.expect('2. system - Install with sudo apt-get');
+      await terminal.send('2');
+    } else {
+      await terminal.send(scenario === 'decline' ? '\x1b' : '\x1b[A\r');
+    }
+  }
+
+  if (scenario === 'approve') {
+    for (const [prompt, input] of [
+      ['> 1. clang', '\x1b[B'],
+      ['> 2. gcc', '\x1b[Z\r'],
+      ['> 1. release', '\r']
+    ]) {
+      await terminal.expect(prompt);
+      await terminal.send(input);
+    }
+    await terminal.expect('> 1. all - All libraries and applications for this platform, including zdash');
+    await terminal.expect('6. postgres - Z database with the PostgreSQL backing store and native types');
+    await terminal.expect('9. custom');
+    await terminal.send('9');
+    await terminal.expect('Component or bundle names (comma-separated): ');
+    await terminal.send('foundation,sqlite\n');
+    await terminal.expect('> 1. consumer - Enable production libraries, applications, and examples');
+    await terminal.expect('2. contributor - Include test, interoperability and benchmarking dependencies');
+    await terminal.send('1');
+  } else {
+    const diagnostics = {
+      unattended: 'scope must be system, user, or local',
+      decline: 'Selection cancelled.',
+      unavailable: 'APT could not refresh its package index.'
+    };
+    await terminal.expect(diagnostics[scenario]);
+  }
+  await terminal.eof();
+}
+
+async function exercise(image, work, scenario) {
+  const args = ['run', '--rm', '-it', '--memory', '4g', '--memory-swap', '4g',
+    '--volume', `${work}:/input:ro`, '--workdir', '/home/ubuntu', '--env', 'TERM=xterm',
+    '--env', 'GIT_CONFIG_COUNT=2', '--env', 'GIT_CONFIG_KEY_0=url.file:///input/repository.git.insteadOf',
+    '--env', 'GIT_CONFIG_VALUE_0=https://github.com/kaldron-labs/z',
+    '--env', 'GIT_CONFIG_KEY_1=safe.directory', '--env', 'GIT_CONFIG_VALUE_1=/input/repository.git'];
+  if (scenario === 'unavailable' || scenario === 'decline') args.push('--network', 'none');
+  args.push('--', image, 'sh', '-c', launch, 'sh', installerCommand(scenario), scenario);
+  console.log(`Linux installer scenario ${scenario}`);
+
+  // A real terminal is required for Docker -it and for the installer's key handling.
+  const command = 'exec docker ' + args.map(shellQuote).join(' ');
+  const child = spawn('script', ['--quiet', '--flush', '--return', '--echo', 'never',
+    '--command', command, '/dev/null'], {
+    stdio: ['pipe', 'pipe', 'inherit'], env: { ...process.env, SHELL: '/bin/sh' }
+  });
+  const result = once(child, 'close');
+  const stop = () => child.kill();
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+  try {
+    await once(child, 'spawn');
+    await prompts(new Terminal(child), scenario);
+    const [status, signal] = await deadline('installer status', () => result);
+    if (status !== 0) throw new Error(`installer check failed with status ${signal ?? status}`);
+  } catch (error) {
+    child.kill();
+    await result.catch(() => {});
+    throw new Error(`${scenario}: ${error.message}`);
+  } finally {
+    process.off('SIGINT', stop);
+    process.off('SIGTERM', stop);
+  }
+}
+
+try {
+  const [image, directory, ...extra] = process.argv.slice(2);
+  if (!image || !directory || extra.length) throw new Error('Usage: verify-installer IMAGE INPUT_DIRECTORY');
+  const work = realpathSync(directory);
+  for (const scenario of ['unattended', 'decline', 'unavailable', 'approve']) await exercise(image, work, scenario);
+} catch (error) {
+  console.error(`verify-installer: ${error.message}`);
+  process.exitCode = 1;
+}

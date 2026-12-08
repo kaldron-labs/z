@@ -1,0 +1,61 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import { readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+export function testcaseResults(source) {
+  const { results } = JSON.parse(source);
+  if (!Array.isArray(results)) throw new TypeError('Expected an array of testcase rows');
+  const cases = new Map();
+  for (const row of results) {
+    if (!Array.isArray(row)) throw new TypeError('Expected an array of testcases');
+    for (const test of row) {
+      if (!test || typeof test !== 'object') throw new TypeError('Expected a testcase object');
+      const { name, result } = test;
+      cases.set(name, cases.has(name) ? undefined : result);
+    }
+  }
+  return cases;
+}
+
+function register(path, stack, image, url) {
+  const data = JSON.parse(readFileSync(path, 'utf8'));
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new TypeError('Expected an object of runner implementations');
+  }
+  const registered = { ...data, [stack]: { image, url, role: 'both' } };
+  const formatted = JSON.stringify(registered, null, 2).replace(/[^\x00-\x7e]/g,
+    character => '\\u' + character.charCodeAt(0).toString(16).padStart(4, '0'));
+  writeFileSync(path, formatted + '\n');
+}
+
+function main([command, ...args]) {
+  if (command === 'register' && args.length === 4) {
+    register(...args);
+    return;
+  }
+  if (command === 'check-results' && args.length === 2) {
+    const [path, tests] = args;
+    try {
+      const cases = testcaseResults(readFileSync(path, 'utf8'));
+      return tests.split(',').every(test => ['succeeded', 'unsupported'].includes(cases.get(test))) ? 0 : 1;
+    } catch (error) {
+      if (error instanceof SyntaxError || error instanceof TypeError || error.code) return 1;
+      throw error;
+    }
+  }
+  throw new Error('Usage: qir-data register FILE STACK IMAGE URL | check-results FILE TESTS');
+}
+
+const entry = process.argv[1];
+if (entry && statSync(entry, { throwIfNoEntry: false })?.isFile() &&
+    realpathSync(entry) === fileURLToPath(import.meta.url)) {
+  try {
+    process.exitCode = main(process.argv.slice(2));
+  } catch (error) {
+    console.error('qir-data: ' + error.message);
+    process.exitCode = 1;
+  }
+}

@@ -1,12 +1,12 @@
 # C++ filename suffixes
 
 The [naming rule](../../../docs/style.md#casing-and-member-prefixes) and
-[`zverify`](../../../tools/zverify/source.mjs) permit one or more trailing
+[`zverify`](../../../tools/zverify/source) permit one or more trailing
 underscores or one lowercase word after an underscore on C++ library and
 unit-test basenames. Module-prefix, include-guard, and case-insensitive
 collision checks still apply.
 
-The [regression test](../../../tools/zverify/test/source.test.mjs) exercises
+The [regression test](../../../tools/zverify/test/source-test) exercises
 both accepted suffix forms in source and test directories and rejects
 uppercase, numeric, and multiword suffixes.
 

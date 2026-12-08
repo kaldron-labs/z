@@ -15,8 +15,9 @@ add_dependencies(zhashtune zhashwork)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   find_program(zi_test_shell sh REQUIRED)
   find_program(zi_test_timeout timeout REQUIRED)
-  find_package(Python3 REQUIRED COMPONENTS Interpreter)
+  find_program(zi_test_flock flock REQUIRED)
   get_filename_component(timeout_directory "${zi_test_timeout}" DIRECTORY)
+  get_filename_component(flock_directory "${zi_test_flock}" DIRECTORY)
 
   if(NOT TARGET ZiRingTest)
     z_add_test_executable(ZiRingTest ../test/ZiRingTest.cc)
@@ -41,7 +42,9 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   endfunction()
 
   z_add_residue_helper_test(shell "${zi_test_shell}")
-  z_add_residue_helper_test(python "${Python3_EXECUTABLE}")
+  z_add_residue_helper_test(node "${Z_NODE_EXECUTABLE}")
+  set_property(TEST zi-node-residue APPEND PROPERTY ENVIRONMENT_MODIFICATION
+    "PATH=path_list_prepend:${flock_directory}")
   find_program(zi_test_go go)
   if(zi_test_go)
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env GOTOOLCHAIN=local "${zi_test_go}" env GOVERSION

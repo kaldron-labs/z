@@ -1,0 +1,217 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { closeSync, existsSync, openSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { basename, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { LineProcess, Residue, tapDiagnostic } from './fixture-io';
+import { awaitLine, executable, Fixture, fixtureCommand } from './zum-fixture';
+
+export const PROBE = executable('./zumdztcprobe');
+export const SERVER = executable('../src/zumd');
+const CONFIG = fileURLToPath(new URL('./zumd.cf', import.meta.url));
+
+export function waitLine(process, expected, timeout) {
+  return awaitLine(process, line => line === expected, timeout);
+}
+
+export function probe(name, env, group) {
+  const result = fixtureCommand(PROBE, [name, group], { env });
+  assert.equal(result.status, 0, group + ' telemetry failed');
+}
+
+async function setup(label, { invalidPublisher = false, registry = true } = {}) {
+  const residue = new Residue(label);
+  const fixture = await Fixture.create(residue.directory);
+  const name = 'zumd-ztc-' + randomBytes(8).toString('hex');
+  const ring = name + (registry ? '-ring' : '');
+  const publisher = name + '-pub';
+  const registration = registry ? (invalidPublisher ? residue.tmpFile('registry') : residue.tmpDir('registry')) : null;
+  residue.shm(ring);
+  if (registry) residue.shm(publisher);
+  Object.assign(fixture.env, { ZDB_CONNECT: join(residue.directory, 'zumd.db'), ZTC_RING: ring });
+  if (registration) fixture.env.ZTC_DIR = basename(registration);
+  return { residue, fixture, publisher, ring, registration: registration && join(registration, publisher + '.pid') };
+}
+
+function configure(fixture, publisher, enabled, malformedTuning = false) {
+  const node = enabled == null ? '' : 'ztcPublish: ' + JSON.stringify(enabled) + ',\n';
+  const tuning = malformedTuning ? 'reqSize: "invalid"' :
+    'alertPrefix: ' + JSON.stringify(join(fixture.directory, 'alerts'));
+  const config = join(fixture.directory, 'node.cf');
+  writeFileSync(config, readFileSync(CONFIG, 'utf8').trimEnd() +
+    ',\n' + node + 'ztc: {id: ' + JSON.stringify(publisher) + ', ' + tuning + '}\n');
+  fixture.nodeConfig = config;
+}
+
+function invocation(fixture, filename, args, env = fixture.env) {
+  const log = openSync(join(fixture.directory, filename), 'w', 0o600);
+  try {
+    return fixtureCommand(SERVER, args, { env, stderr: log });
+  } finally {
+    closeSync(log);
+  }
+}
+
+function bootArgs(fixture) {
+  return ['--config=' + (fixture.nodeConfig ?? CONFIG), '--issuer=' + fixture.origin, '--admin=http-admin',
+    '--vault-store=file', '--vault-test-store', '--bootstrap-output=' + join(fixture.directory, 'enrollment'),
+    '--port=' + fixture.port, '--rp-id=localhost'];
+}
+
+async function manage(label, options, action) {
+  const state = await setup(label, options);
+  const { fixture, residue, publisher } = state;
+  let collector;
+  let passed = false;
+  try {
+    await action(state, async () => {
+      collector = new LineProcess(PROBE, [publisher], { env: fixture.env });
+      await waitLine(collector, 'ready');
+    });
+    passed = true;
+  } finally {
+    const cleanup = await Promise.allSettled([fixture.stop(), (async () => {
+      if (collector?.running) {
+        try {
+          await collector.send('q');
+          assert.deepEqual(await collector.wait(), [0, null], 'collector shutdown failed');
+        } catch (error) {
+          await collector.stop();
+          throw error;
+        }
+      }
+    })()]);
+    const error = cleanup.find(result => result.status === 'rejected');
+    residue.finish(passed && !error);
+    if (passed && error) throw error.reason;
+  }
+}
+
+function publisherCase({ node, envValue, cli = false, enabled = false, collect = false,
+  collectLate = false, malformedTuning = false } = {}) {
+  return manage('zumdztctest', {}, async ({ fixture, publisher, registration }, collector) => {
+    delete fixture.env.ZUMD_ZTC_PUBLISH;
+    if (envValue != null) fixture.env.ZUMD_ZTC_PUBLISH = envValue;
+    configure(fixture, publisher, node, malformedTuning);
+    if (enabled && !collectLate) await collector();
+    await fixture.start(true, cli ? ['--ztcPublish'] : []);
+    const task = join('/proc', String(fixture.process.pid), 'task');
+    const threads = readdirSync(task).map(entry => readFileSync(join(task, entry, 'comm'), 'utf8').trim());
+    if (enabled) {
+      assert.ok(existsSync(registration), 'publisher registration missing');
+      assert.ok(threads.includes('ztcReq'), 'publisher request worker missing');
+      if (collectLate) {
+        await collector();
+        probe(publisher, fixture.env, 'app');
+      }
+      if (collect) {
+        await fixture.request('GET', '/health/ready', null, { status: 503 });
+        for (const group of ['app', 'mx', 'db', 'db-active']) probe(publisher, fixture.env, group);
+        const hold = new LineProcess(PROBE, [publisher, 'app', 'hold'], { env: fixture.env });
+        try {
+          await waitLine(hold, 'ready');
+          await fixture.stop();
+          assert.deepEqual(await hold.wait(30_000), [0, null], 'shutdown frame missing');
+        } finally {
+          if (hold.running) await hold.stop();
+        }
+      }
+    } else {
+      assert.ok(!existsSync(registration) && !threads.includes('ztcReq') &&
+        !existsSync(join('/dev/shm', publisher + '.ctrl')), 'disabled publisher initialized telemetry');
+    }
+    await fixture.stop();
+    assert.ok(!existsSync(registration), 'publisher registration retained');
+  });
+}
+
+function startupFailure(invalidPublisher) {
+  return manage('zumdztcstartup', { invalidPublisher }, async ({ fixture, publisher, registration }, collector) => {
+    if (!invalidPublisher) fixture.env.ZUM_DB_KEY = 'invalid-key';
+    configure(fixture, publisher, true);
+    await collector();
+    const result = invocation(fixture, 'server.log', bootArgs(fixture));
+    assert.notEqual(result.status, 0, 'startup unexpectedly succeeded');
+    const expected = invalidPublisher ? 'telemetry publisher startup failed' : 'ZUM_DB_KEY must be a base64-encoded 256-bit key';
+    assert.ok(readFileSync(join(fixture.directory, 'server.log'), 'utf8').includes(expected), 'wrong startup failure');
+    if (!invalidPublisher) assert.ok(!existsSync(registration), 'publisher registration retained after startup error');
+  });
+}
+
+function onceCase(malformed = false) {
+  return manage('zumdztconce', {}, async ({ fixture, publisher, registration }, collector) => {
+    configure(fixture, publisher, malformed ? 'invalid' : true);
+    if (!malformed) await collector();
+    const result = invocation(fixture, 'server.log', [...bootArgs(fixture), '--once']);
+    assert.equal(result.status === 0, !malformed, 'unexpected --once status');
+    assert.equal(result.stdout.includes('zumd: active'), !malformed, 'unexpected --once activation');
+    assert.ok(!existsSync(registration), 'publisher registration retained after --once');
+  });
+}
+
+function rekeyCase() {
+  return manage('zumdztcrekey', {}, async ({ fixture, publisher, registration }, collector) => {
+    configure(fixture, publisher, true);
+    await collector();
+    await fixture.start();
+    await fixture.stop();
+    const env = { ...fixture.env, ZUM_DB_KEY: randomBytes(32).toString('base64') };
+    const result = invocation(fixture, 'rekey.log', ['--config=' + fixture.nodeConfig, '--rekey',
+      '--issuer=' + fixture.origin, '--vault-store=file', '--vault-test-store'], env);
+    assert.ok(result.status === 0 && result.stdout.includes('secret-key rotation complete'), 'enabled rekey failed');
+    assert.ok(!existsSync(registration), 'publisher registration retained after rekey');
+    fixture.env.ZUM_DB_KEY = env.ZUM_DB_KEY;
+    await fixture.start();
+    await fixture.request('GET', '/health/live');
+    await fixture.stop();
+  });
+}
+
+function cliRejectCase(flag) {
+  return manage('zumdztccli', { registry: false }, ({ fixture, ring }) => {
+    delete fixture.env.ZUMD_ZTC_PUBLISH;
+    const result = invocation(fixture, 'server.log', [...bootArgs(fixture), '--once', flag]);
+    assert.ok(result.status !== 0 && !result.stdout.includes('zumd: active'), 'invalid CLI flag was accepted');
+    assert.ok(!existsSync(join('/dev/shm', ring + '.ctrl')), 'invalid invocation initialized telemetry');
+  });
+}
+
+async function main() {
+  const cases = [
+    ['default disabled', {}],
+    ['disabled ignores publisher tuning', { malformedTuning: true }],
+    ['node enabled', { node: true, enabled: true, collect: true }],
+    ['exact environment enabled', { envValue: '1', enabled: true }],
+    ['CLI enabled', { cli: true, enabled: true }],
+    ['CLI overrides environment zero', { cli: true, envValue: '0', enabled: true }],
+    ['collector attaches after daemon', { node: true, enabled: true, collectLate: true }],
+    ['environment zero disabled', { envValue: '0' }],
+    ['environment true disabled', { envValue: 'true' }],
+    ['environment 01 disabled', { envValue: '01' }],
+    ['empty environment disabled', { envValue: '' }],
+    ['publisher startup failure cleans up', () => startupFailure(true)],
+    ['IAM startup failure cleans up publisher', () => startupFailure(false)],
+    ['enabled once completes and cleans up', () => onceCase()],
+    ['malformed node boolean fails', () => onceCase(true)],
+    ['enabled rekey drains and restarts', rekeyCase],
+    ['CLI flag rejects a value', () => cliRejectCase('--ztcPublish=1')],
+    ['CLI flag is case-sensitive', () => cliRejectCase('--ztcpublish')]
+  ];
+  console.log('1..' + cases.length);
+  for (const [index, [label, run]] of cases.entries()) {
+    try {
+      await (typeof run === 'function' ? run() : publisherCase(run));
+      console.log(`ok ${index + 1} - ${label}`);
+    } catch (error) {
+      console.log(`not ok ${index + 1} - ${label}`);
+      tapDiagnostic(error);
+      process.exitCode = 1;
+    }
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) await main();

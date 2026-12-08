@@ -1,0 +1,155 @@
+#!/usr/bin/env node
+// (c) Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { statSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { setTimeout as delay } from 'node:timers/promises';
+import { promisify } from 'node:util';
+import { LineProcess, Residue, closeServer, httpRequest, listenLoopback, tapDiagnostic } from '../../zum/itest/fixture-io';
+
+const execute = promisify(execFile);
+const TITLE = 'dashboard OAuth renewal, rejection and Vault reuse';
+
+function reply(response, status, value) {
+  const body = JSON.stringify(value);
+  response.writeHead(status, { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) });
+  response.end(body);
+}
+
+async function tokenRequest(request, response, state) {
+  if (request.method !== 'POST' || request.url !== '/token') return reply(response, 404, {});
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  const form = new URLSearchParams(Buffer.concat(chunks).toString());
+  if (form.get('grant_type') === 'authorization_code') {
+    assert.deepEqual(form.getAll('code'), ['fixture-code']);
+    assert.deepEqual(form.getAll('client_id'), ['client']);
+    assert.ok((form.get('code_verifier') ?? '').length >= 43, 'short PKCE verifier');
+    state.codeSeen = true;
+    return reply(response, 200, tokens('fresh'));
+  }
+  const expected = 'refresh-' + state.seen.length;
+  const valid = form.getAll('grant_type').length === 1 && form.get('grant_type') === 'refresh_token' &&
+    form.getAll('client_id').length === 1 && form.get('client_id') === 'client' &&
+    form.getAll('refresh_token').length === 1 && form.get('refresh_token') === expected;
+  if (!valid) return reply(response, 400, { error: 'invalid_grant' });
+  if (state.seen.length === 6 && !state.rejected) {
+    state.rejected = true;
+    return reply(response, 400, { error: 'invalid_grant' });
+  }
+  state.seen.push(expected);
+  reply(response, 200, tokens(state.seen.length));
+}
+
+function tokens(suffix) {
+  return { access_token: `access-${suffix}`, refresh_token: `refresh-${suffix}`,
+    token_type: 'Bearer', expires_in: 2, scope: 'Client offline_access' };
+}
+
+async function callback(target) {
+  const deadline = performance.now() + 10_000;
+  let response;
+  for (;;) {
+    const remaining = Math.ceil(deadline - performance.now());
+    if (remaining <= 0) throw new Error('dashboard callback timed out');
+    try {
+      response = await httpRequest(target, { timeout: remaining });
+      break;
+    } catch (error) {
+      if (error.code !== 'ECONNREFUSED') throw error;
+      await delay(20);
+    }
+  }
+  assert.equal(response.status, 200, 'dashboard OAuth callback');
+}
+
+async function freshLogin(binary, issuer, home, env, state) {
+  const child = new LineProcess(binary, ['run', issuer, 'access-fresh', '0'],
+    { env: { ...env, ZDASH_HOME: home } });
+  try {
+    assert.ok((await child.line(10_000)).startsWith('Open this URL'), 'missing browser instruction');
+    const authorization = new URL(await child.line(10_000));
+    const query = authorization.searchParams;
+    const redirect = new URL(query.get('redirect_uri'));
+    redirect.search = new URLSearchParams({ code: 'fixture-code', state: query.get('state') }).toString();
+    await callback(redirect);
+    assert.deepEqual(await child.wait(15_000), [0, null], child.stderr);
+    assert.ok(state.codeSeen, 'authorization code was not exchanged');
+  } finally {
+    await child.stop();
+  }
+}
+
+async function run(binary, residue) {
+  const state = { seen: [], rejected: false, codeSeen: false };
+  let requestError;
+  let origin;
+  let tokenOrigin;
+  const discovery = createServer((request, response) => {
+    if (request.method !== 'GET' || request.url !== '/.well-known/oauth-authorization-server/oauth2/1') {
+      return reply(response, 404, {});
+    }
+    reply(response, 200, {
+      issuer: origin + '/oauth2/1',
+      authorization_endpoint: origin + '/authorize',
+      token_endpoint: tokenOrigin + '/token',
+      jwks_uri: origin + '/keys',
+      response_types_supported: ['code'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
+      code_challenge_methods_supported: ['S256']
+    });
+  });
+  const tokenServer = createServer((request, response) => {
+    tokenRequest(request, response, state).catch(error => {
+      requestError ??= error;
+      if (!response.headersSent) reply(response, 500, {});
+      else response.destroy();
+    });
+  });
+  try {
+    origin = 'http://127.0.0.1:' + await listenLoopback(discovery);
+    tokenOrigin = 'http://127.0.0.1:' + await listenLoopback(tokenServer);
+    const issuer = origin + '/oauth2/1';
+    const home = residue.path('vault-home');
+    const env = { ...process.env, ZDASH_HOME: home, DBUS_SESSION_BUS_ADDRESS: 'unsupported:address' };
+    for (const [command, ...args] of [
+      ['seed'], ['run', 'access-1', '2'], ['run', 'access-4', '1'], ['run', 'access-6', '-1'], ['run', 'access-7', '0']
+    ]) {
+      let result;
+      try {
+        result = await execute(binary, [command, issuer, ...args], { env, timeout: 30_000, killSignal: 'SIGKILL' });
+      } catch (error) {
+        throw requestError ?? new Error(`dashboard OAuth ${command} fixture failed (${error.code ?? error.signal})`);
+      }
+      assert.ok(!result.stdout.includes('Open this URL'), 'Vault reuse opened a browser');
+      if (args.at(-1) === '-1') assert.ok(result.stderr.includes('credential renewal failed'));
+    }
+    assert.deepEqual(state.seen, Array.from({ length: 7 }, (_, index) => 'refresh-' + index));
+    assert.ok(state.rejected, 'renewal rejection was not exercised');
+    assert.equal(statSync(home + '/vault/secrets.json').mode & 0o777, 0o600);
+    await freshLogin(binary, issuer, residue.path('fresh-home'), env, state);
+    if (requestError) throw requestError;
+  } finally {
+    await Promise.all([discovery, tokenServer].filter(server => server.listening).map(closeServer));
+  }
+}
+
+const binary = process.env.ZDASH_OAUTH_BIN;
+let residue;
+let passed = false;
+console.log('1..1');
+try {
+  assert.ok(binary, 'set ZDASH_OAUTH_BIN to the native OAuth test peer');
+  residue = new Residue('zdash-oauth');
+  await run(binary, residue);
+  passed = true;
+} catch (error) {
+  tapDiagnostic(error);
+} finally {
+  residue?.finish(passed);
+}
+console.log(`${passed ? 'ok' : 'not ok'} 1 - ${TITLE}`);
+process.exitCode = passed ? 0 : 1;

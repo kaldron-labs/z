@@ -930,9 +930,13 @@ void testFinalFields()
   SensitiveFields builder;
   BuilderFields<SensitiveFields, false> adapter{&builder, &catalog};
   auto provider = adapter.provider();
-  Native_::FinalFields owned;
-  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App> allocator;
-  ZuCHECK(owned.render(1024, catalog, provider, &allocator) &&
+  static constexpr ChannelOps ops{
+    .appAllocator = [](const void *) {
+      return ZhttpTest::Allocator<Zi::IOBufBuiltinAllocator<Zi::IOBufType::App>>::get();
+    }};
+  Channel channel{ops};
+  Native_::FinalFields owned{channel};
+  ZuCHECK(owned.render(1024, catalog, provider) &&
       builder.fixed == 1 && builder.named == 2 &&
       builder.names == 1 && builder.values == 5 && builder.policies == 6,
     "final fields render all forms and each printable and policy once");
@@ -952,7 +956,7 @@ void testFinalFields()
   const auto &empty = CatalogData<DefltHdrCatalog>::configure();
   BuilderFields<FinalProvider, false> dynamicAdapter{&dynamic, &empty};
   auto dynamicProvider = dynamicAdapter.provider();
-  ZuCHECK(owned.render(43, empty, dynamicProvider, &allocator),
+  ZuCHECK(owned.render(43, empty, dynamicProvider),
     "final fields admit exact name plus value plus per-field overhead limit");
   dynamic.name = "reused";
   dynamic.value = "changed";
@@ -966,21 +970,21 @@ void testFinalFields()
     "queued final fields own names and values after provider storage changes");
   dynamic.name = "x-done";
   dynamic.value = "owned";
-  ZuCHECK(!owned.render(42, empty, dynamicProvider, &allocator),
+  ZuCHECK(!owned.render(42, empty, dynamicProvider),
     "final fields reject header list overflow");
   dynamic.name = ":status";
-  ZuCHECK(!owned.render(1024, empty, dynamicProvider, &allocator),
+  ZuCHECK(!owned.render(1024, empty, dynamicProvider),
     "final fields reject pseudo-fields");
   dynamic.name = ":unknown";
-  ZuCHECK(!owned.render(1024, empty, dynamicProvider, &allocator),
+  ZuCHECK(!owned.render(1024, empty, dynamicProvider),
     "final fields reject unknown pseudo-fields");
   dynamic.name = "content-length";
   dynamic.value = "1";
-  ZuCHECK(!owned.render(1024, empty, dynamicProvider, &allocator),
+  ZuCHECK(!owned.render(1024, empty, dynamicProvider),
     "final fields reject content-length");
   dynamic.name = "connection";
   dynamic.value = "close";
-  ZuCHECK(!owned.render(1024, empty, dynamicProvider, &allocator),
+  ZuCHECK(!owned.render(1024, empty, dynamicProvider),
     "final fields reject forbidden connection fields");
 
   struct Unsupported : public ZmObject {

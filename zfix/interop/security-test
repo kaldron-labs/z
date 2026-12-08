@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { records, runCase } from '../util/pair-test';
+import { casesTap, fixture, PAIRS, positiveSeconds, programManifest, retainError, writeJson } from './fixture-config';
+
+function credentials(root) {
+  function openssl(expected, ...args) {
+    const command = [process.env.ZFIX_TEST_OPENSSL || 'openssl', ...args];
+    const result = spawnSync(command[0], args, { timeout: 30_000, encoding: 'utf8' });
+    appendFileSync(join(root, 'openssl.jsonl'), JSON.stringify({
+      command, exit: result.status, output: (result.stdout ?? '') + (result.stderr ?? '')
+    }) + '\n');
+    if (result.error) throw result.error;
+    assert.equal(result.status, expected, command.join(' '));
+  }
+  const ca = join(root, 'cert.pem');
+  const other = join(root, 'other.pem');
+  openssl(0, 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=FIX security fixture CA', '-addext', 'basicConstraints=critical,CA:TRUE',
+    '-addext', 'keyUsage=critical,keyCertSign,cRLSign', '-keyout', join(root, 'key.pem'), '-out', ca);
+  openssl(0, 'req', '-new', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=localhost',
+    '-keyout', join(root, 'server.key'), '-out', join(root, 'server.csr'));
+  for (const [index, [name, san]] of [
+    ['valid', 'DNS:localhost,IP:127.0.0.1'],
+    ['wrong-dns', 'DNS:wrong.invalid,IP:127.0.0.1'],
+    ['wrong-ip', 'DNS:localhost,IP:127.0.0.2']
+  ].entries()) {
+    const ext = join(root, name + '.ext');
+    writeFileSync(ext, 'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\n' +
+      'extendedKeyUsage=serverAuth\nsubjectAltName=' + san + '\n');
+    openssl(0, 'x509', '-req', '-in', join(root, 'server.csr'), '-CA', ca, '-CAkey', join(root, 'key.pem'),
+      '-set_serial', String(index + 1), '-days', '1', '-extfile', ext, '-out', join(root, name + '.pem'));
+  }
+  openssl(0, 'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
+    '-subj', '/CN=Independent untrusted fixture CA', '-addext', 'basicConstraints=critical,CA:TRUE',
+    '-keyout', join(root, 'other.key'), '-out', other);
+  const valid = join(root, 'valid.pem');
+  for (const [kind, identity, wrong] of [['hostname', 'localhost', 'wrong-dns'], ['ip', '127.0.0.1', 'wrong-ip']]) {
+    openssl(0, 'verify', '-CAfile', ca, '-verify_' + kind, identity, valid);
+    openssl(2, 'verify', '-CAfile', ca, '-verify_' + kind, identity, join(root, wrong + '.pem'));
+    openssl(0, 'verify', '-CAfile', ca, join(root, wrong + '.pem'));
+  }
+  openssl(0, 'verify', '-CAfile', ca, '-verify_ip', '127.0.0.1', join(root, 'wrong-dns.pem'));
+  openssl(0, 'verify', '-CAfile', ca, '-verify_hostname', 'localhost', join(root, 'wrong-ip.pem'));
+  openssl(2, 'verify', '-CAfile', other, '-verify_hostname', 'localhost', valid);
+}
+
+function checkRejection(directory, name, clientKind, clients, servers) {
+  const output = records(join(directory, 'client.jsonl'));
+  assert.ok(!output.some(row => row.event === 'ready'), 'unexpected initiator Session::Logon');
+  const certificateErrors = { 'wrong-dns': 62, 'wrong-ip': 64, untrusted: 20 };
+  const code = certificateErrors[name];
+  for (const result of [...clients, ...servers]) {
+    assert.ok(result.errors > 0);
+    for (const key of ['admitted', 'complete', 'reports']) assert.equal(result.progress[key], 0);
+    if (code) {
+      assert.equal(result.rxFrames, 0);
+      assert.equal(result.txFrames, 0);
+    }
+  }
+  if (code && clientKind === 'quickfix') {
+    assert.ok(readFileSync(join(directory, 'client.log'), 'utf8')
+      .includes(`Certificate Verification: Error (${code}):`), 'missing certificate verification diagnostic');
+  }
+}
+
+const options = {
+  'ready-timeout': { type: 'string', default: '10' },
+  'process-timeout': { type: 'string', default: '40' }
+};
+
+await fixture('security-test', {
+  options, usage: '[--ready-timeout SECONDS] [--process-timeout SECONDS]',
+  validate: values => {
+    values.readyTimeout = positiveSeconds(values['ready-timeout']);
+    values.processTimeout = positiveSeconds(values['process-timeout']);
+  }
+}, async ({ root, programs, values, manifest, signal }) => {
+  writeJson(join(root, 'manifest.json'), {
+    ...manifest, programs: programManifest(programs), bind: { native: '127.0.0.1', quickfix: '0.0.0.0' },
+    verification: 'Direct TLS validates CA and DNS/IP reference identity',
+    negative_contract: 'both exits 1, no initiator Session::Logon readiness, no business admission',
+    ready_timeout: values.readyTimeout, process_timeout: values.processTimeout
+  });
+  credentials(root);
+  const profiles = [
+    ['tcp', 'valid', 'localhost', [], false],
+    ['tcp', 'wrong-sender', 'localhost', ['--sender', 'WRONG'], true],
+    ['tcp', 'wrong-target', 'localhost', ['--target', 'WRONG'], true],
+    ['tls', 'valid-dns', 'localhost', [], false],
+    ['tls', 'valid-ip', '127.0.0.1', [], false],
+    ['tls', 'wrong-sender', 'localhost', ['--sender', 'WRONG'], true],
+    ['tls', 'wrong-target', 'localhost', ['--target', 'WRONG'], true],
+    ['tls', 'wrong-dns', 'localhost', [], true],
+    ['tls', 'wrong-ip', '127.0.0.1', [], true],
+    ['tls', 'untrusted', 'localhost', [], true]
+  ];
+  const cases = PAIRS.flatMap(pair => profiles.map(profile => ({
+    label: [pair, ...profile.slice(0, 2)].join(' '), pair, profile
+  })));
+  await casesTap(root, 'security', cases, '# retained security artifacts: ', signal, async ({ pair, profile }) => {
+    const [clientKind, serverKind] = pair.split('-');
+    const [transport, name, host, extra, negative] = profile;
+    const caseName = pair + '-' + name;
+    const directory = join(root, transport + '-' + caseName);
+    const cert = ['wrong-dns', 'wrong-ip'].includes(name) ? name : 'valid';
+    const ca = join(root, name === 'untrusted' ? 'other.pem' : 'cert.pem');
+    const [clients, servers] = await runCase(programs[clientKind + '_client'], programs[serverKind + '_server'],
+      root, transport, [caseName, [], 3, 0, 1, negative], {
+        pair, readyTimeout: values.readyTimeout, processTimeout: values.processTimeout, signal,
+        clientArgs: ['--host', host, ...extra], clientCa: ca, serverCert: join(root, cert + '.pem'),
+        serverKey: join(root, 'server.key'),
+        log: line => appendFileSync(join(root, 'events.jsonl'), line + '\n')
+      });
+    if (negative) checkRejection(directory, name, clientKind, clients, servers);
+    writeJson(join(directory, 'security.json'), {
+      expected: negative ? 'reject before Session::Logon/business admission' :
+        'verified Session::Logon, complete workload and Session::Logout',
+      reference_identity: host, certificate: cert, client_ca: ca, passed: true
+    });
+  }, { errorDetails: (_, number, error) => retainError(root, number, error) });
+});

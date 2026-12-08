@@ -1,0 +1,43 @@
+#!/usr/bin/env node
+// (c) Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { capture } from '../interop/pcap-tcp';
+
+const SNAP_LENGTH = 2048;
+const MTU = 1500;
+const ETHERNET_HEADER = 14;
+
+assert.equal(process.argv.length, 3, 'Usage: capture-evidence DIRECTORY');
+const directory = process.argv[2];
+const links = Object.fromEntries(['client-port', 'server-port', 'client-link', 'server-link'].map(name => {
+  const records = JSON.parse(readFileSync(join(directory, 'capture-' + name + '.json'), 'utf8'));
+  assert.equal(records.length, 1, name);
+  assert.equal(records[0].mtu, MTU, name);
+  return [name, { name: records[0].ifname, mtu: records[0].mtu }];
+}));
+
+const names = readdirSync(directory).filter(name => name.endsWith('.pcap')).sort();
+assert.ok(names.length, 'missing complete directional captures');
+const captures = Object.fromEntries(names.map(name => {
+  const footer = readFileSync(join(directory, name.slice(0, -5) + '.capture'), 'utf8');
+  const lines = footer.split(/\r?\n/);
+  assert.ok(lines.some(line => /^[0-9]+ packets captured$/.test(line)) &&
+    lines.some(line => /^[0-9]+ packets received by filter$/.test(line)) &&
+    lines.includes('0 packets dropped by kernel'), 'incomplete capture: ' + name);
+  let count = 0;
+  let maximum = 0;
+  for (const [, frame] of capture(join(directory, name), { snapLength: SNAP_LENGTH })) {
+    assert.ok(frame.length <= MTU + ETHERNET_HEADER, 'capture exceeds Ethernet MTU: ' + name);
+    ++count;
+    maximum = Math.max(maximum, frame.length);
+  }
+  return [name, { packets: count, max_wire_bytes: maximum, snaplen: SNAP_LENGTH,
+    kernel_drops: 0, untruncated: true }];
+}));
+
+const report = { links, buffer_kib: 8192, captures };
+writeFileSync(join(directory, 'capture-evidence.json'), JSON.stringify(report, null, 2) + '\n');

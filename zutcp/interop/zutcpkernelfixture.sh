@@ -13,6 +13,8 @@ profile=${4:-baseline}
 [[ $direction == native-client || $direction == kernel-client ]]
 mkdir -p "$out"
 root=$(cd "$(dirname "$0")/../.." && pwd)
+node_cmd=${ZUTCP_KERNEL_NODE:-node}
+evidence="$root/zutcp/interop/zutcptcp"
 cli=zutcp-kcli-$$
 srv=zutcp-ksrv-$$
 cli_made=0 srv_made=0 bridge_made=0 cli_link_made=0 srv_link_made=0
@@ -84,15 +86,7 @@ ip netns exec "$cli" ethtool -k ztcpkc > "$out/client.offload"
 ip netns exec "$srv" ethtool -k ztcpks > "$out/server.offload"
 server=198.18.8.2
 if [[ $family == 6 ]]; then server=2001:db8:8::2; fi
-python3 - "$out" "$profile" <<'PY'
-from pathlib import Path
-import sys
-out = Path(sys.argv[1])
-request = bytes(range(256)) * (128 if sys.argv[2] == 'window' else 32)
-(out / 'request').write_bytes(request)
-copies = 2 if sys.argv[2] in ('repeat', 'tfo', 'tfo-fallback') else 1
-(out / 'expected').write_bytes((b'echo: ' + request) * copies)
-PY
+"$node_cmd" "$evidence" prepare "$out" "$profile"
 native_driver=application
 native_program=("$root/zutcp/util/zutcppair")
 if [[ $profile != baseline && $profile != repeat ]]; then
@@ -187,7 +181,7 @@ if [[ $profile == loss || $profile == window || $profile == reset || \
   if [[ $profile == window ]]; then mode=window; fi
   if [[ $profile == reset ]]; then mode=reset; fi
   if [[ $profile == reorder ]]; then mode=reorder; fi
-  python3 "$root/zutcp/interop/zutcptcp.py" observe "$out" ztcpkca "$mode" \
+  "$node_cmd" "$evidence" observe "$out" ztcpkca "$mode" \
     > "$out/observer.out" 2> "$out/observer.err" &
   observer_pid=$!
   for ((i=0;i<100;i++)); do
@@ -254,11 +248,7 @@ if [[ $profile == window ]]; then
   timeout 25 cat "$out/window-ready" > "$out/window-ready-result"
   wait "$observer_pid"
   observer_pid=
-  python3 - "$out/window-release-time" <<'PY'
-import sys, time
-from pathlib import Path
-Path(sys.argv[1]).write_text(str(time.time()) + '\n')
-PY
+  "$node_cmd" "$evidence" stamp "$out/window-release-time"
   timeout 10 bash -c 'printf R > "$1"' bash "$out/read-gate"
 fi
 wait "$client_pid"
@@ -280,4 +270,4 @@ sleep .05
 stopCapture
 cmp "$out/expected" "$out/client.out"
 [[ ! -s "$out/server.out" ]]
-python3 "$root/zutcp/interop/zutcptcp.py" "$out" "$direction" "$family" "$profile"
+"$node_cmd" "$evidence" "$out" "$direction" "$family" "$profile"

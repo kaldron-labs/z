@@ -1,18 +1,18 @@
 # Zum integration tests
 
-`zumdztctest.py` runs disposable SQLite backed `zumd` processes with isolated
+`zumdztctest` runs disposable SQLite backed `zumd` processes with isolated
 publisher IDs, rings, PID registries and alert paths. It checks the default
 off state, node/environment/CLI enable inputs, App/Mx/DB ring replies before
 administrator enrollment, late collector attachment, subscription shutdown,
 `--once` and `--rekey` cleanup, malformed node boolean rejection, and cleanup
-after publisher and IAM startup failures. `zumdztcgctest.py`
+after publisher and IAM startup failures. `zumdztcgctest`
 kills an attached ring reader without detaching it and verifies that ZiRing's
 writer-open PID liveness check reclaims its unread message.
-The `ztc/itest/ztchubtest.py` fixture also starts `zumd` publishing before
+The `ztc/itest/ztchubtest` fixture also starts `zumd` publishing before
 an agent exists, then attaches a real `ztcagent` and confirms its App telemetry
 reaches a WSS front end through the hub.
 
-`zumdztccluster.py` starts a persistent standby publisher, promotes it after
+`zumdztccluster` starts a persistent standby publisher, promotes it after
 its leader exits, joins a deliberately ahead peer to deactivate it, and
 promotes it again after that peer exits. It checks the same publisher PID
 registration and App/Mx/DB request path throughout, with HTTP unavailable on
@@ -45,7 +45,10 @@ the new key through `ZUM_DB_KEY`; failed rotations retain the old key, and a
 successful rotation persists the new key. It models interruption between
 durable database commit and Vault publication by restoring the old disposable
 Vault image, then checks same-key retry without ciphertext changes.
-`zumdvault.py` separately checks
+[zumcluster](zumcluster) uses the same Node.js WebAuthn fixture to verify
+two-node bootstrap and failover. Its CTest entry keeps the SQLite files
+inside each run's residue directory.
+`zumdvault` separately checks
 node-file Vault selection, `--once`, first provision, bootstrap reissue over an
 existing output file with owner-only permissions and truncation, reissue after
 administrator enrollment without changing the identity or assignments, old-link
@@ -61,7 +64,8 @@ explicit wrong or malformed key, missing stored key,
 native KeyRing failure with a deliberately unsupported D-Bus address. It also blocks
 Vault publication after bootstrap and checks that the daemon never reports
 successful activation. Source ordering keeps request admission behind publication.
-The SSF delivery fixture uses client REST registration and timer renewal. It
+The [Node.js SSF delivery fixture](zumssf) uses client REST registration,
+timer renewal and read-only SQLite checks through the `sqlite3` CLI. It
 checks callback credential encryption, lease expiry, unreachable receiver
 removal, and durable notification delivery across daemon restart.
 These fixtures never use a real home or native credential store.
@@ -153,16 +157,15 @@ retained send function, plus an owner barrier before the startup-drain case.
 These lifecycle additions remain unbuilt and unrun.
 These tests do not establish TLS certificate validation or OIDC interoperability.
 
-`zumfederationtest` invokes `zumfederation.py` and requires a separate fresh
-SQLite file in `ZDB_CONNECT`, plus `ZDB_MODULE` and the
-same Python dependencies as `zumhttptest`. Run `zprove -v -j1 zumfederationtest`.
-It uses `zumidp.py`, an independent local TLS/OIDC fixture with an ephemeral CA
+`zumfederationtest` stages the Node.js `zumfederation` program with a fresh
+SQLite file and the configured store module. Run `zprove -v -j1 zumfederationtest`.
+It uses `zumidp`, an independent local TLS/OIDC fixture with an ephemeral CA
 and ES256 signing key. The daemon's non-secret `oidc.caPath` configuration
 selects that CA; certificate verification is not bypassed and system trust is
 not modified. Test credentials/keys stay in its private temporary directory.
 The same fixture CA authenticates a test-only TLS reverse proxy in front of
-`zumd`; its canonical issuer and OIDC callback are HTTPS. The Python browser
-driver verifies that certificate too. Production HTTPS requirements are unchanged.
+`zumd`. The canonical issuer and OIDC callback are HTTPS, and the Node.js
+browser driver verifies the fixture certificate.
 It checks discovery, Basic-authenticated code exchange with PKCE, signed ID-token
 claims, N:1 role mapping, automatic external identity projection, downstream token issuance
 and refresh, and local administrator login during an external provider outage.
@@ -201,17 +204,16 @@ See `../IMPLEMENTATION.md` for the execution status of newly added checks.
 The optional manual transport probe in `ZumOIDCHTTPTest` also accepts
 `ZUM_OIDC_TEST_CA` alongside `ZUM_OIDC_TEST_URL` for a private CA.
 
-`zumhttptest` invokes `zumhttp.py`, requiring Python 3 and its `cryptography`
-package, `sqlite3` on `PATH`, plus the already-built `../src/zumd`, `../src/zum` and
-`../example/zumpingd` and `../example/zumping`. It uses a separate fresh
-SQLite file selected by `ZDB_CONNECT` and the configured store module. For
-a focused run, use `zprove -v -j1 zumhttptest` here.
+`zumhttptest` runs on Node.js and requires `sqlite3` on `PATH`. CTest stages
+the native `zumd`, `zum`, `zumpingd` and `zumping` programs and gives each run
+a fresh SQLite database. Run `ctest --output-on-failure -R '^zumhttptest(-stage)?$'`
+in the configured build directory for a focused check.
 After draining/stopping the daemon, the fixture changes only the disposable
 store's issuer version marker, checks explicit unsupported-schema refusal with
 no listener activation or added users/apps, and restores the marker. Runtime
 startup does not open a passive health listener before validation. This tests
 rejection without modifying the unsupported store.
-It launches the source-tree wrapper, waits for the listener startup event,
+It waits for the listener startup event,
 using standalone defaults on its first start and `--config zumd.cf` on subsequent
 starts. That fixture keeps the store unchanged but changes numeric thread order,
 checking that request dispatch resolves the named `shard` thread. This exercises

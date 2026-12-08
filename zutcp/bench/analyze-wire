@@ -1,0 +1,29 @@
+#!/usr/bin/env node
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import { analyze } from './wire-analysis';
+
+try {
+  const { values, positionals } = parseArgs({
+    options: { 'tcp-helper': { type: 'string' }, help: { type: 'boolean', short: 'h' } }, allowPositionals: true
+  });
+  if (values.help) console.log('Usage: analyze-wire RUN_DIRECTORY [...] [--tcp-helper MODULE]');
+  else {
+    if (!positionals.length) throw new Error('one or more run directories are required');
+    const helper = values['tcp-helper'] ? await import(pathToFileURL(resolve(values['tcp-helper']))) : undefined;
+    const runs = [], errors = [];
+    for (const directory of positionals) {
+      try {
+        runs.push(analyze(directory, helper));
+      } catch (error) {
+        errors.push({ directory, error: error.message.split('\n')[0] });
+      }
+    }
+    console.log(JSON.stringify({ runs, errors }, null, 2));
+    if (errors.length) process.exitCode = 1;
+  }
+} catch (error) {
+  console.error('analyze-wire: ' + error.message);
+  process.exitCode = 2;
+}

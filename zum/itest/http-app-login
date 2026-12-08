@@ -1,0 +1,423 @@
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+import { b64, sha256, unb64 } from './fixture-auth';
+
+const REDIRECT = 'http://127.0.0.1:49152/callback';
+const VERSIONS = ['version', 'auth_version'];
+const idempotence = () => ({ 'Idempotency-Key': randomBytes(16).toString('hex') });
+const match = etag => ({ 'If-Match': etag });
+const ABSENT = { 'If-None-Match': '*' };
+const queryPath = (path, params) => `${path}?${new URLSearchParams(params)}`;
+const bearer = (fixture, token) => async (method, path, body, options) =>
+  (await fixture.request(method, path, body, { token, ...options }))[0];
+const list = (request, path) => request('GET', path).then(response => response.items);
+const first = (request, path) => list(request, path).then(items => items[0]);
+
+async function restart(fixture) {
+  await fixture.stop();
+  await fixture.start();
+}
+
+async function verifyAccess(fixture, token, clientId, appId, audience, actions) {
+  const claims = await fixture.verifyJwt(token);
+  assert.equal(claims.iss, fixture.issuer(appId));
+  assert.equal(claims.aud, audience);
+  assert.equal(claims.zum_app_id, appId);
+  assert.equal(claims.client_id, clientId);
+  assert.equal(claims.scope, 'openid ping offline_access');
+  assert.deepEqual(claims.actions, actions);
+  const now = Date.now() / 1000;
+  assert.ok(claims.iat <= now && now < claims.exp);
+}
+
+async function sessionLifecycle(fixture, clientId, appId) {
+  const cookies = new Map(fixture.cookies);
+  fixture.cookies.clear();
+  const native = await fixture.login({ clientId, scope: 'ping', appId, returnTokens: true });
+  fixture.cookies = cookies;
+
+  async function silent(client, scope, issuerApp, error, maxAge) {
+    const verifier = b64(randomBytes(32));
+    const state = b64(randomBytes(24));
+    const query = { response_type: 'code', client_id: client, redirect_uri: REDIRECT, scope, state,
+      prompt: 'none', code_challenge: b64(sha256(verifier)), code_challenge_method: 'S256' };
+    if (maxAge !== undefined) query.max_age = maxAge;
+    const [, headers] = await fixture.request('GET', queryPath(fixture.oauth(issuerApp, 'authorize'), query),
+      null, { status: 302 });
+    assert.ok(headers.location.startsWith(`${REDIRECT}?`));
+    const result = new URL(headers.location).searchParams;
+    assert.deepEqual(result.getAll('state'), [state]);
+    if (error) {
+      assert.deepEqual(result.getAll('error'), [error]);
+      assert.ok(!result.has('code'));
+      return;
+    }
+    assert.ok(result.has('code') && !result.has('error'), 'silent login failed');
+    return (await fixture.request('POST', fixture.oauth(issuerApp, 'token'), {
+      grant_type: 'authorization_code', client_id: client, redirect_uri: REDIRECT, code: result.get('code'),
+      code_verifier: verifier
+    }, { form: true }))[0];
+  }
+
+  // Reuse confidential-client SSO within the same issuer, then check provider and app boundaries.
+  const ordinary = await silent(clientId, 'ping', appId);
+  assert.ok(!Object.hasOwn(ordinary, 'refresh_token'));
+  const session = new Map(fixture.cookies);
+  await silent(clientId, 'offline_access ping', appId, 'consent_required');
+  fixture.cookies = new Map(session);
+  await silent('zum-admin', 'zum.admin', fixture.coreAppId, 'login_required');
+  fixture.cookies.clear();
+  const admin = await fixture.login({ returnTokens: true });
+  fixture.cookies = new Map(session);
+  await silent(clientId, 'ping', appId, undefined, 3600);
+  // Cross a real protocol-second boundary before checking max_age=0.
+  await delay(1050 - Date.now() % 1000);
+  await silent(clientId, 'ping', appId, 'login_required', 0);
+  fixture.cookies = new Map(session);
+  await silent(clientId, 'ping', appId);
+  const [reauth] = await fixture.request('GET', queryPath(fixture.oauth(appId, 'authorize'), {
+    response_type: 'code', client_id: clientId, redirect_uri: REDIRECT, scope: 'ping', prompt: 'login',
+    state: b64(randomBytes(24)), code_challenge_method: 'S256', code_challenge: b64(sha256(randomBytes(32)))
+  }));
+  assert.ok(reauth.includes('navigator.credentials'), 'prompt=login must require authentication');
+  fixture.cookies = session;
+  const [page] = await fixture.request('GET', fixture.oauth(appId, 'login'));
+  const csrf = /name=csrf value="([^"]+)"/.exec(page);
+  assert.ok(csrf, 'provider session must offer CSRF-bound logout');
+  await fixture.request('POST', fixture.oauth(appId, 'logout'), { csrf: 'incorrect' }, { form: true, status: 400 });
+  await silent(clientId, 'ping', appId);
+  const old = new Map(fixture.cookies);
+  const [signedOut, headers] = await fixture.request('POST', fixture.oauth(appId, 'logout'), { csrf: csrf[1] }, { form: true });
+  assert.ok(signedOut.includes('Signed out of Zum') && !Object.hasOwn(headers, 'location'));
+  await silent(clientId, 'ping', appId, 'login_required');
+  fixture.cookies = old;
+  await silent(clientId, 'ping', appId, 'login_required');
+  fixture.cookies.clear();
+  // Independent app grants survive logout. Refresh replay must revoke the whole family.
+  for (const [client, issuerApp, tokens] of [[clientId, appId, native], ['zum-admin', fixture.coreAppId, admin]]) {
+    const endpoint = fixture.oauth(issuerApp, 'token');
+    const refresh = (token, status = 200) => fixture.request('POST', endpoint, {
+      grant_type: 'refresh_token', client_id: client, refresh_token: token
+    }, { form: true, status });
+    const [refreshed] = await refresh(tokens.refresh_token);
+    assert.ok(refreshed.access_token);
+    assert.notEqual(refreshed.refresh_token, tokens.refresh_token);
+    for (const consumed of [tokens.refresh_token, refreshed.refresh_token]) {
+      const [denied] = await refresh(consumed, 400);
+      assert.equal(denied.error, 'invalid_grant');
+    }
+  }
+}
+
+async function assignmentRoles(fixture, request, prefix, userId, roles) {
+  const query = queryPath(`${prefix}/assignments`, { user_id: userId });
+  const path = `${prefix}/assignments/${userId}/roles`;
+  const before = await first(request, query);
+  const appQuery = queryPath('/admin/apps', { id: before.app_id });
+  const app = await first(request, appQuery);
+  const body = { role_ids: roles };
+  await request('PUT', path, body, { status: 428 });
+  await request('PUT', path, body, { headers: match('"stale"'), status: 412 });
+  const invalid = [['0'], ['18446744073709551615']];
+  if (roles.length) invalid.push([roles[0], roles[0]]);
+  for (const ids of invalid) {
+    await request('PUT', path, { role_ids: ids }, { headers: match(before.etag), status: 400 });
+  }
+  assert.deepEqual(await first(request, query), before);
+  assert.deepEqual(await first(request, appQuery), app);
+  const changed = await fixture.adminCommand('assignmentRoles', { ...body, app_id: before.app_id, user_id: userId },
+    { ifMatch: before.etag });
+  const after = await first(request, query);
+  assert.deepEqual(after.role_ids, roles);
+  assert.equal(after.etag, changed.item.etag);
+  const delta = before.role_ids.length === roles.length && before.role_ids.every((id, i) => id === roles[i]) ? 0n : 1n;
+  const appAfter = await first(request, appQuery);
+  for (const field of VERSIONS) {
+    assert.equal(BigInt(after[field]), BigInt(before[field]) + delta);
+    assert.equal(BigInt(appAfter[field]), BigInt(app[field]) + delta);
+  }
+  assert.deepEqual(await request('PUT', path, body, { headers: match(after.etag) }), changed);
+  assert.deepEqual(await first(request, query), after);
+  assert.deepEqual(await first(request, appQuery), appAfter);
+  return changed;
+}
+
+async function groupedQueries(request, appId, roleId, clients) {
+  const prefix = `/admin/apps/${appId}`;
+  const core = `/admin/apps/${(await first(request, '/admin/issuer')).core_app_id}`;
+  const [role] = await list(request, `${core}/roles`);
+  const expected = new Set();
+  for (let index = 0; index < 2; ++index) {
+    const provider = await request('POST', '/admin/providers', {
+      name: `query-provider-${index}`, issuer: `https://query-provider-${index}.example`, client_id: 'query-client',
+      scopes: ['openid', 'roles'], role_claim: 'roles', claim_source: 'IDToken'
+    }, { headers: idempotence(), status: 201 });
+    const providerId = provider.item.id;
+    for (const value of ['reader', 'operator']) {
+      const suffix = `/role-mappings/${providerId}/${b64(value)}`;
+      await request('PUT', prefix + suffix, { role_id: roleId }, { headers: ABSENT, status: 201 });
+      expected.add(`${providerId}/${value}`);
+      await request('PUT', core + suffix, { role_id: role.id }, { headers: ABSENT, status: 201 });
+    }
+  }
+  const snapshots = [];
+  for (const collection of ['client-access', 'role-mappings']) {
+    const path = `${prefix}/${collection}`;
+    const items = await list(request, queryPath(path, { limit: 1000 }));
+    assert.ok(items.length && items.every(item => item.app_id === appId));
+    if (collection === 'client-access') assert.ok(clients.every(client => items.some(item => item.client_id === client)));
+    else assert.deepEqual(new Set(items.map(item => `${item.provider_id}/${item.value}`)), expected);
+    const firstPage = await request('GET', queryPath(path, { limit: 1 }));
+    const pages = firstPage.items.slice();
+    let cursor = firstPage.next_cursor;
+    assert.ok(cursor);
+    await request('GET', queryPath(`${core}/${collection}`, { cursor }), null, { status: 400 });
+    await request('GET', queryPath(path, { cursor: `${cursor}!` }), null, { status: 400 });
+    const altered = unb64(cursor);
+    altered[altered.length - 1] ^= 1;
+    await request('GET', queryPath(path, { cursor: b64(altered) }), null, { status: 400 });
+    const other = collection === 'client-access' ? 'role-mappings' : 'client-access';
+    await request('GET', queryPath(`${prefix}/${other}`, { cursor }), null, { status: 400 });
+    while (cursor) {
+      const page = await request('GET', queryPath(path, { cursor, limit: 1 }));
+      pages.push(...page.items);
+      assert.ok(pages.length <= items.length, 'pagination returned more rows than the snapshot');
+      cursor = page.next_cursor;
+    }
+    assert.deepEqual(pages, items, collection);
+    snapshots.push([path, items]);
+  }
+  return snapshots;
+}
+
+async function crossAppRefs(request, appId, userId, clientId) {
+  const coreId = (await first(request, '/admin/issuer')).core_app_id;
+  const prefix = `/admin/apps/${appId}`;
+  const foreignPath = `/admin/apps/${coreId}/roles?limit=1000`;
+  const foreignRoles = await list(request, foreignPath);
+  const foreign = foreignRoles.find(row => row.name === 'zum.admin');
+  assert.ok(foreign);
+  assert.ok((await list(request, `${prefix}/roles?limit=1000`)).every(row => row.id !== foreign.id));
+  const appQuery = queryPath('/admin/apps', { id: appId });
+  const beforeApp = await list(request, appQuery);
+  for (const [lookup, path] of [
+    [queryPath(`${prefix}/assignments`, { user_id: userId }), `${prefix}/assignments/${userId}/roles`],
+    [queryPath(`${prefix}/client-access`, { client_id: clientId }), `${prefix}/client-access/${clientId}`]
+  ]) {
+    const before = await list(request, lookup);
+    assert.equal(before.length, 1);
+    await request('PUT', path, { role_ids: [foreign.id] }, { headers: match(before[0].etag), status: 400 });
+    assert.deepEqual(await list(request, lookup), before, 'cross-app rejection changed target records');
+    assert.deepEqual(await list(request, appQuery), beforeApp, 'cross-app rejection changed app authority');
+  }
+  const lookup = `${prefix}/admin-access?limit=1000`;
+  const before = await list(request, lookup);
+  assert.ok(!before.some(row => row.actor_kind === 'User' && row.actor_id === userId));
+  await request('PUT', `${prefix}/admin-access/user/${userId}`,
+    { operation_ids: [], role_ids: [foreign.id] }, { headers: ABSENT, status: 400 });
+  assert.deepEqual(await list(request, lookup), before);
+  assert.deepEqual(await list(request, appQuery), beforeApp);
+  assert.deepEqual(await list(request, foreignPath), foreignRoles);
+}
+
+export async function appLogin(fixture, token, appId, actionId, audience) {
+  const request = bearer(fixture, token);
+  const create = async (path, body) => (await request('POST', path, body, { headers: idempotence(), status: 201 })).item;
+  const prefix = `/admin/apps/${appId}`;
+  const users = await list(request, '/admin/users?name=http-admin&source=Local');
+  assert.equal(users.length, 1);
+  const userId = users[0].id;
+  const roleBody = { name: 'ping', label: 'Ping' };
+  const rolesPath = `${prefix}/roles`;
+  const rolesKey = idempotence();
+  const role = (await request('POST', rolesPath, roleBody, { headers: rolesKey, status: 201 })).item;
+  await request('POST', rolesPath, roleBody, { headers: idempotence(), status: 409 });
+  await request('PUT', `${rolesPath}/${role.id}/actions`, { action_ids: [actionId] }, { headers: match(role.etag) });
+  // Required wire fields and query keys are snake_case.
+  const assignments = `${prefix}/assignments`;
+  await request('GET', queryPath(assignments, { userID: userId }), null, { status: 400 });
+  await request('POST', assignments, { userID: userId }, { headers: idempotence(), status: 400 });
+  const memberBody = { user_id: userId };
+  const memberKey = idempotence();
+  const assignment = await fixture.adminCommand('assignmentAdd', { ...memberBody, app_id: appId },
+    { idempotence: memberKey['Idempotency-Key'] });
+  assert.equal(assignment.item.app_id, appId);
+  assert.equal(assignment.item.user_id, userId);
+  for (const shouldRestart of [false, true]) {
+    if (shouldRestart) await restart(fixture);
+    const replayRole = await request('POST', rolesPath, roleBody, { headers: rolesKey });
+    assert.equal(replayRole.status, 'complete');
+    assert.deepEqual(replayRole.result_ids, [role.id]);
+    const replayMember = await request('POST', assignments, memberBody, { headers: memberKey });
+    assert.equal(replayMember.status, 'complete');
+    assert.deepEqual(replayMember.result_ids, [`${appId}:${userId}`]);
+  }
+  const duplicateKey = idempotence();
+  for (let attempt = 0; attempt < 2; ++attempt) {
+    await request('POST', assignments, memberBody, { headers: duplicateKey, status: 409 });
+    const query = queryPath('/admin/operations', { operation: 'assignmentAdd', idempotence: duplicateKey['Idempotency-Key'] });
+    assert.deepEqual(await list(request, query), []);
+  }
+  await assignmentRoles(fixture, request, prefix, userId, [role.id]);
+  const client = await create('/admin/clients', {
+    app_id: appId, label: 'Native <script> & "client"', profile: 'native', redirect_uris: [REDIRECT],
+    grants: 'AuthCode,Refresh', refresh_allowed: true, identity_scopes: ['openid']
+  });
+  const grantClient = id => request('PUT', `${prefix}/client-access/${id}`, { role_ids: [role.id] },
+    { headers: ABSENT, status: 201 });
+  await grantClient(client.id);
+  fixture.consentLabels = { [client.id]: client.label };
+  await crossAppRefs(request, appId, userId, client.id);
+  const appQuery = queryPath('/admin/apps', { id: appId });
+  assert.ok(BigInt((await first(request, appQuery)).auth_version) > 1n);
+  fixture.cookies.clear();
+  const native = { clientId: client.id, scope: 'openid ping', appId, returnTokens: true };
+  const tokens = await fixture.login({ ...native, wrongAppId: fixture.coreAppId });
+  const ordinary = await fixture.login({ ...native, offline: false });
+  assert.ok(!Object.hasOwn(ordinary, 'refresh_token'));
+  await verifyAccess(fixture, tokens.access_token, client.id, appId, audience, ['ping']);
+  const identity = await fixture.verifyJwt(tokens.id_token, appId);
+  const userinfo = (method, clientToken, status = 200) =>
+    request(method, fixture.oauth(appId, 'userinfo'), null, { token: clientToken, status });
+  for (const method of ['GET', 'POST']) {
+    assert.deepEqual(await userinfo(method, tokens.access_token), { sub: identity.sub }, 'ungranted identity claims leaked');
+    for (const invalid of [null, 'invalid', tokens.id_token, token]) {
+      assert.equal((await userinfo(method, invalid, 401)).error, 'invalid_token');
+    }
+  }
+  const clientPath = `/admin/clients/${client.id}/state`;
+  const registered = await first(request, queryPath('/admin/clients', { id: client.id }));
+  const disabled = await request('PUT', clientPath, { state: 'Suspended' }, { headers: match(registered.etag) });
+  for (const method of ['GET', 'POST']) {
+    assert.equal((await userinfo(method, tokens.access_token, 401)).error, 'invalid_token');
+  }
+  await request('PUT', clientPath, { state: 'Active' }, { headers: match(disabled.item.etag) });
+  for (const method of ['GET', 'POST']) {
+    assert.deepEqual(await userinfo(method, tokens.access_token), { sub: identity.sub });
+  }
+  const webRedirect = 'https://orders.example/callback';
+  const web = await create('/admin/clients', {
+    app_id: appId, label: 'Independent web client', profile: 'server', redirect_uris: [webRedirect],
+    grants: 'AuthCode,Refresh', refresh_allowed: true, identity_scopes: ['openid']
+  });
+  const webEntries = await list(request, queryPath('/admin/clients', { id: web.id }));
+  assert.equal(webEntries.length, 1);
+  assert.ok(!Object.hasOwn(webEntries[0], 'client_secret') && !Object.hasOwn(webEntries[0], 'secret_digest'));
+  await grantClient(web.id);
+  const collections = await groupedQueries(request, appId, role.id, [client.id, web.id]);
+  fixture.cookies.clear();
+  const webTokens = await fixture.login({ clientId: web.id, scope: 'openid ping', appId, returnTokens: true,
+    clientSecret: web.client_secret, redirect: webRedirect });
+  await verifyAccess(fixture, webTokens.access_token, web.id, appId, audience, ['ping']);
+  await sessionLifecycle(fixture, client.id, appId);
+  const assignmentPath = `${assignments}/${userId}`;
+  await assignmentRoles(fixture, request, prefix, userId, []);
+
+  const refresh = async (current, status = 200) => (await fixture.request('POST', fixture.oauth(appId, 'token'), {
+    grant_type: 'refresh_token', client_id: client.id, refresh_token: current.refresh_token
+  }, { form: true, status }))[0];
+  const narrowed = await refresh(tokens);
+  await verifyAccess(fixture, narrowed.access_token, client.id, appId, audience, []);
+  const restored = await assignmentRoles(fixture, request, prefix, userId, [role.id]);
+  const stillNarrowed = await refresh(narrowed);
+  await verifyAccess(fixture, stillNarrowed.access_token, client.id, appId, audience, []);
+  const memberQuery = queryPath(assignments, { user_id: userId });
+  const before = await first(request, memberQuery);
+  const appBefore = await first(request, appQuery);
+  const statePath = `${assignmentPath}/state`;
+  const suspended = await request('PUT', statePath, { state: 'Suspended' }, { headers: match(restored.item.etag) });
+  await request('PUT', `${assignmentPath}/roles`, { role_ids: [] }, { headers: match(before.etag), status: 412 });
+  assert.deepEqual(await request('PUT', statePath, { state: 'Suspended' }, { headers: match(suspended.item.etag) }), suspended);
+  const after = await first(request, memberQuery);
+  assert.equal(after.state, 'Suspended');
+  assert.deepEqual(after.role_ids, before.role_ids);
+  const appAfter = await first(request, appQuery);
+  for (const field of VERSIONS) {
+    assert.equal(BigInt(after[field]), BigInt(before[field]) + 1n);
+    assert.equal(BigInt(appAfter[field]), BigInt(appBefore[field]) + 1n);
+  }
+  assert.equal((await refresh(stillNarrowed, 400)).error, 'invalid_grant');
+  await restart(fixture);
+  await fixture.request('GET', '/health/ready');
+  assert.equal((await refresh(stillNarrowed, 400)).error, 'invalid_grant');
+  for (const [path, items] of collections) {
+    assert.deepEqual(await list(request, queryPath(path, { limit: 1000 })), items);
+  }
+  await roleRemoval(fixture, request, appId, userId, client.id, role.id);
+  return tokens.access_token;
+}
+
+async function roleRemoval(fixture, request, appId, userId, clientId, retainedRole) {
+  const prefix = `/admin/apps/${appId}`;
+  const rolesPath = `${prefix}/roles`;
+  const roles = await list(request, queryPath(rolesPath, { name: 'catalog.probe' }));
+  assert.equal(roles.length, 1);
+  const [role] = roles;
+  const roleId = role.id;
+  const memberQuery = queryPath(`${prefix}/assignments`, { user_id: userId });
+  const member = await first(request, memberQuery);
+  await request('PUT', `${prefix}/assignments/${userId}/roles`,
+    { role_ids: [retainedRole, roleId] }, { headers: match(member.etag) });
+  const clientQuery = queryPath(`${prefix}/client-access`, { client_id: clientId });
+  const access = await first(request, clientQuery);
+  await request('PUT', `${prefix}/client-access/${clientId}`, { role_ids: [roleId] }, { headers: match(access.etag) });
+  const accessPath = `${prefix}/admin-access/user`;
+  const delegationBody = { operation_ids: [], role_ids: [roleId] };
+  for (const invalid of ['0', '18446744073709551615', `${userId}junk`]) {
+    await request('PUT', `${accessPath}/${invalid}`, delegationBody, { headers: ABSENT, status: 400 });
+  }
+  await request('PUT', `${accessPath}/00${userId}`, delegationBody, { headers: ABSENT, status: 201 });
+  const adminQuery = `${prefix}/admin-access?limit=1000`;
+  const belongsToUser = row => row.actor_kind === 'User' && row.actor_id === userId;
+  const delegations = await list(request, adminQuery);
+  const matching = delegations.filter(belongsToUser);
+  assert.equal(matching.length, 1);
+  assert.ok(delegations.every(row => row.actor_id !== `00${userId}`));
+  await request('PUT', `${accessPath}/000${userId}/state`, { state: 'Suspended' }, { headers: match(matching[0].etag) });
+  const suspended = (await list(request, adminQuery)).find(belongsToUser);
+  assert.equal(suspended.state, 'Suspended');
+  await request('PUT', `${accessPath}/${userId}/state`, { state: 'Active' }, { headers: match(suspended.etag) });
+  const providerId = (await first(request, '/admin/providers?limit=1000')).id;
+  await request('PUT', `${prefix}/role-mappings/${providerId}/${b64('catalog-probe')}`,
+    { role_id: roleId }, { headers: ABSENT, status: 201 });
+  const queries = [memberQuery, clientQuery, adminQuery, `${prefix}/role-mappings?limit=1000`];
+  async function snapshot() {
+    // The fixture owns one cookie jar. Preserve request order.
+    const lists = [];
+    for (const query of queries) lists.push(await list(request, query));
+    return lists;
+  }
+  const before = await snapshot();
+  const path = `${rolesPath}/${roleId}`;
+  await request('DELETE', path, null, { status: 400 });
+  const missing = await request('DELETE', path, null, { headers: idempotence(), status: 428 });
+  const stale = await request('DELETE', path, null, { headers: { ...match('"stale"'), ...idempotence() }, status: 412 });
+  for (const [response, error] of [[missing, 'precondition_required'], [stale, 'precondition_failed']]) {
+    assert.equal(response.error, error);
+    assert.ok(response.message && response.correlation_id);
+  }
+  assert.deepEqual(await snapshot(), before);
+  const headers = { ...match(role.etag), ...idempotence() };
+  const result = await request('DELETE', path, null, { headers });
+  const deleted = await first(request, queryPath(rolesPath, { id: roleId }));
+  assert.ok(deleted.tombstone);
+  assert.equal(deleted.state, 'Revoked');
+  assert.equal(deleted.etag, result.item.etag);
+  assert.equal(BigInt(deleted.version), BigInt(role.version) + 1n);
+  const after = await snapshot();
+  for (const items of after) {
+    assert.ok(items.every(item => !item.role_ids?.includes(roleId) && item.role_id !== roleId));
+  }
+  assert.deepEqual(after[0][0].role_ids, [retainedRole]);
+  assert.deepEqual(after[1][0].role_ids, []);
+  assert.deepEqual(after[2].find(belongsToUser).role_ids, []);
+  await restart(fixture);
+  assert.deepEqual(await snapshot(), after);
+  const replay = await request('DELETE', path, null, { headers });
+  assert.equal(replay.status, 'complete');
+  assert.deepEqual(await snapshot(), after);
+}

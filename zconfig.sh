@@ -120,7 +120,7 @@ fi
 use_user_dependencies
 use_scope_python "$scope"
 use_scope_pkg_config
-set -- -S "$source_root" -B "$build_dir" -G Ninja
+set -- --fresh -S "$source_root" -B "$build_dir" -G Ninja
 while IFS= read -r option; do set -- "$@" "$option"; done < "$scratch/selection"
 while IFS= read -r option; do set -- "$@" "$option"; done < "$scratch/configure"
 cmake "$@" "-DZ_DEPENDENCY_PREFIX_PATH=${CMAKE_PREFIX_PATH-}" \

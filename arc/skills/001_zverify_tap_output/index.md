@@ -19,12 +19,12 @@ GNU Global indexing and Clang AST preparation complete before the file
 workers begin. `--jobs` sets the maximum number of concurrent file workers.
 `--rules` controls which file sets can overlap. Cross-file findings are
 collected before the final reports so each assertion reflects all evidence
-for its file. [Regression tests](../../../tools/zverify/test/report.test.mjs)
+for its file. [Regression tests](../../../tools/zverify/test/report-test)
 
 Valid cached ASTs provide dependency and lookup data during preparation.
 Workers decode each AST once for verification. The progress display reserves
 space for the full `AST` label when Clang runs. A compatible tag database is
-updated with `global -u`. [Cache and tag update tests](../../../tools/zverify/test/ast.test.mjs)
+updated with `global -u`. [Cache and tag update tests](../../../tools/zverify/test/ast-test)
 
 AST generation uses the same job limit and scheduling rules as verification.
 Each AST worker reads Clang's output directly and caches the compressed

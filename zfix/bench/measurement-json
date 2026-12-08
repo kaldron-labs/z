@@ -1,0 +1,31 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+
+export function parseJson(text) {
+  return JSON.parse(text, (_, value, context) =>
+    typeof value === 'number' && !Number.isSafeInteger(value) && /^-?\d+$/.test(context.source)
+      ? BigInt(context.source) : value);
+}
+
+export function json(path) {
+  return parseJson(readFileSync(path, 'utf8'));
+}
+
+export function writeJson(path, value) {
+  writeFileSync(path, JSON.stringify(value, (_, item) =>
+    typeof item === 'bigint' ? JSON.rawJSON(item.toString()) : item, 2) + '\n');
+}
+
+export function rate(progress, elapsed) {
+  return Number(progress) * 1e9 / Number(elapsed);
+}
+
+export function fixed(value, digits) {
+  // At an exact binary midpoint, choose the even last decimal digit.
+  const scaled = value * 2 ** digits;
+  if (Number.isSafeInteger(scaled * 2) && !Number.isInteger(scaled)) {
+    const decimal = scaled * 5 ** digits;
+    const floor = Math.floor(decimal);
+    return ((floor + floor % 2) / 10 ** digits).toFixed(digits);
+  }
+  return value.toFixed(digits);
+}

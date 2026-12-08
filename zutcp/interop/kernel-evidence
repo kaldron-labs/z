@@ -1,0 +1,528 @@
+// (c) Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { capture, flowTuple, tcp } from './pcap-tcp';
+
+export const PORT = 18181;
+const ECHO = Buffer.from('echo: ');
+const PREFIX = 260;
+const RESET_ERROR = '1311768467463790320';
+const STANDARD = ['baseline', 'absent', 'loss', 'window', 'reorder'];
+const TFO = ['tfo', 'tfo-fallback'];
+const MULTIPLE = ['repeat', 'reset', ...TFO];
+
+const u32 = number => number >>> 0;
+const text = (directory, name) => readFileSync(join(directory, name), 'utf8');
+const json = (directory, name) => JSON.parse(text(directory, name));
+const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
+const byTime = (left, right) => left.time - right.time;
+const ordered = packets => packets.toSorted(byTime);
+const syn = packet => packet.side === 'server' && (packet.flags & 0x12) === 2;
+const synack = packet => packet.side === 'client' && (packet.flags & 0x12) === 0x12;
+const reset = packet => Boolean(packet.flags & 4);
+const hasData = packet => Boolean(packet.payload.length);
+const count = (log, line) => log.split(line).length - 1;
+
+export function sameFlow(packet, first, reverse = false) {
+  return reverse ? packet.source === first.target && packet.sport === first.dport &&
+    packet.target === first.source && packet.dport === first.sport :
+    packet.source === first.source && packet.sport === first.sport &&
+    packet.target === first.target && packet.dport === first.dport;
+}
+
+export function fixtureBytes(profile) {
+  assert.ok([...STANDARD, ...MULTIPLE].includes(profile), 'unknown kernel interop profile');
+  const request = Buffer.alloc(profile === 'window' ? 32768 : 8192);
+  for (let offset = 0; offset < request.length; ++offset) request[offset] = offset & 255;
+  const response = Buffer.concat([ECHO, request]);
+  const expected = profile === 'repeat' || TFO.includes(profile) ? Buffer.concat([response, response]) : response;
+  return { request, expected };
+}
+
+function firstMatch(packets, predicate, description) {
+  let first;
+  for (const packet of packets) {
+    if (predicate(packet) && (!first || packet.time < first.time)) first = packet;
+  }
+  assert.ok(first, 'missing ' + description);
+  return first;
+}
+
+function* capturePackets(directory, name, allowReset = false) {
+  for (const [time, raw] of capture(join(directory, name + '.pcap'))) {
+    const packet = tcp(raw, { allowReset });
+    if (packet) yield { ...packet, time, frame: raw.toString('hex') };
+  }
+}
+
+function sourceData(directory, first) {
+  assert.ok(text(directory, 'fault-source.capture').includes('0 packets dropped by kernel'));
+  return ordered([...capturePackets(directory, 'fault-source')].filter(packet =>
+    sameFlow(packet, first) && hasData(packet)));
+}
+
+function nativeLogs(directory, direction) {
+  const side = direction === 'native-client' ? 'client' : 'server';
+  const peer = side === 'client' ? 'server' : 'client';
+  return { side, peer, native: text(directory, side + '.err'), kernel: text(directory, peer + '.err') };
+}
+
+function lossEvidence(directory, direction, packets, first, base) {
+  const source = sourceData(directory, first);
+  const lost = firstMatch(source, packet => packet.seq === base, 'first DATA at the source');
+  const delivered = ordered(packets.filter(packet => packet.side === 'server' && hasData(packet)));
+  const recovered = firstMatch(delivered, packet => packet.seq === base, 'recovered DATA');
+  const retry = firstMatch(source, packet => packet.seq === base && packet.time > lost.time, 'source retry');
+  assert.ok(lost.time < retry.time && retry.time <= recovered.time);
+  const retained = direction === 'native-client' ? lost.payload : lost.payload.subarray(0, recovered.payload.length);
+  assert.ok(retained.equals(recovered.payload), 'recovered DATA changed');
+  assert.notEqual(delivered[0].seq, base, 'loss must actually expose a receive gap');
+  assert.ok(!delivered.some(packet => packet.frame === lost.frame && packet.time < recovered.time));
+  const drops = [...text(directory, 'fault-loss').matchAll(/dropped (\d+)/g)].map(match => Number(match[1]));
+  assert.ok(drops.length && Math.max(...drops) >= 1);
+  return { lost_first_data_bytes: lost.payload.length, source_first_time: lost.time, source_retry_time: retry.time,
+    recovered_time: recovered.time, out_of_order_first_seq: delivered[0].seq, actual_drops: Math.max(...drops) };
+}
+
+function recordedIpLength(packet) {
+  return Buffer.from(packet.frame, 'hex').readUInt16BE(packet.family === 4 ? 16 : 18);
+}
+
+function reorderEvidence(directory, packets, first, base) {
+  const [original] = sourceData(directory, first);
+  assert.ok(original && original.seq === base);
+  const length = recordedIpLength(original);
+  assert.ok(length >= 1024 && length < 2048);
+  const delivered = ordered(packets.filter(packet => packet.side === 'server' && hasData(packet)));
+  assert.ok(delivered.length && delivered[0].seq !== base);
+  const delayed = firstMatch(delivered, packet => packet.frame === original.frame, 'exact delayed original');
+  assert.ok(original.time < delivered[0].time && delivered[0].time < delayed.time);
+  assert.ok(delayed.payload.equals(original.payload));
+  const observed = json(directory, 'reorder-observation.json');
+  assert.equal(observed.source_original.frame, original.frame);
+  assert.equal(observed.delayed_original.frame, delayed.frame);
+  assert.ok(delivered.some(packet => packet.frame === observed.higher_arrival.frame && packet.time < delayed.time));
+  const stats = text(directory, 'fault-reorder');
+  const drops = [...stats.matchAll(/dropped (\d+)/g)].map(match => Number(match[1]));
+  const backlog = [...stats.matchAll(/backlog \S+ (\d+)p/g)].map(match => Number(match[1]));
+  assert.match(stats, /qdisc netem[^\n]*\bdelay\s+20(?:\.0+)?ms\b/);
+  assert.ok(drops.length && drops.every(value => !value) && backlog.length && backlog.every(value => !value));
+  const netem = stats.slice(stats.indexOf('qdisc netem')).split('\nqdisc ', 1)[0];
+  const served = /Sent (\d+) bytes (\d+) pkt/.exec(netem);
+  assert.ok(served && Number(served[1]) > 0 && Number(served[2]) > 0);
+  return { source_first_time: original.time, higher_first_time: delivered[0].time, delayed_original_time: delayed.time,
+    original_sha256: sha256(Buffer.from(original.frame, 'hex')), delayed_packets_served: Number(served[2]),
+    actual_drops: 0, drained_backlog_packets: 0 };
+}
+
+function windowEvidence(directory, direction, packets, base) {
+  const observation = json(directory, 'window-observation.json');
+  const release = Number(text(directory, 'window-release-time'));
+  const { zero } = observation;
+  const zeroWire = packets.find(packet => packet.frame === zero.frame);
+  const probeWire = packets.filter(packet => packet.frame === observation.probe.frame);
+  const replyWire = packets.filter(packet => packet.frame === observation.reply.frame);
+  assert.ok(zeroWire && probeWire.length && replyWire.length);
+  assert.ok(zeroWire.side === 'client' && !zeroWire.window);
+  assert.ok(probeWire[0].side === 'server' && probeWire[0].payload.length <= 1);
+  const probe = firstMatch(probeWire, packet => packet.time >= zeroWire.time, 'window probe');
+  const reply = firstMatch(replyWire, packet => packet.time > probe.time, 'window probe reply');
+  assert.ok(zeroWire.time < probe.time && probe.time < reply.time && reply.time < release);
+  const opened = firstMatch(packets, packet => packet.side === 'client' && (packet.flags & 16) &&
+    packet.window && packet.time >= release && packet.ack === zero.ack, 'window reopening');
+  assert.ok(packets.some(packet => packet.side === 'server' && hasData(packet) && packet.time > opened.time &&
+    u32(packet.seq - base) >= zero.frontier));
+  const server = text(directory, 'server.err');
+  assert.equal(count(server, 'window reader=held\n'), 1);
+  assert.equal(count(server, 'window reader=released\n'), 1);
+  if (direction === 'native-client') {
+    const rcvbuf = /window kernel_rcvbuf=(\d+)/.exec(server);
+    assert.ok(rcvbuf && Number(rcvbuf[1]) >= 4096);
+  }
+  return { zero_frontier: zero.frontier, probe_time: probe.time, zero_reply_time: reply.time,
+    release_time: release, reopened_time: opened.time };
+}
+
+function reassemble(packets, side, expected, base, peer, peerBytes, early) {
+  const seen = new Uint8Array(expected.length);
+  let dataPackets = 0;
+  let firstFin;
+  let ack = 0;
+  for (const packet of packets) {
+    if (packet.side !== side) continue;
+    const opening = Boolean(packet.flags & 2);
+    if (opening && !early) continue;
+    const offset = opening ? 0 : u32(packet.seq - base);
+    const { payload } = packet;
+    if (opening) assert.ok(payload.equals(expected.subarray(0, early)));
+    if (payload.length) {
+      assert.ok(offset + payload.length <= expected.length);
+      assert.ok(payload.equals(expected.subarray(offset, offset + payload.length)),
+        'non-application bytes, gap or corruption at ' + side + ' offset ' + offset);
+      seen.fill(1, offset, offset + payload.length);
+      ++dataPackets;
+    }
+    if (packet.flags & 1) {
+      assert.equal(offset + payload.length, expected.length);
+      firstFin = Math.min(firstFin ?? packet.time, packet.time);
+    }
+    if ((packet.flags & 16) && !opening) {
+      const frontier = u32(packet.ack - peer);
+      assert.ok(frontier <= peerBytes + 1);
+      ack = Math.max(ack, frontier);
+    }
+  }
+  assert.ok(!seen.includes(0) && dataPackets > 1 && firstFin !== undefined && ack === peerBytes + 1);
+  return { bytes: expected.length, data_packets: dataPackets, first_fin: firstFin, peer_acked: ack };
+}
+
+function checkFlow(directory, direction, family, profile, packets, request, tfo = false) {
+  const response = Buffer.concat([ECHO, request]);
+  const syns = packets.filter(syn);
+  const replies = packets.filter(synack);
+  const first = firstMatch(syns, () => true, 'client SYN');
+  const reply = firstMatch(replies, () => true, 'server SYNACK');
+  assert.equal(first.dport, PORT);
+  assert.ok(sameFlow(reply, first, true));
+  const clientBase = u32(first.seq + 1), serverBase = u32(reply.seq + 1);
+  assert.ok(syns.every(packet => packet.seq === first.seq && (tfo || !hasData(packet))));
+  const early = tfo && reply.ack === u32(clientBase + first.payload.length) ? first.payload.length : 0;
+  assert.ok(replies.every(packet => packet.seq === reply.seq && packet.ack === u32(clientBase + early) && !hasData(packet)));
+  assert.ok(STANDARD.includes(profile));
+  if (profile === 'absent') {
+    assert.ok([...syns, ...replies].every(packet =>
+      !['scale', 'ts', 'sack_permitted'].some(name => name in packet.options) && !(packet.flags & 0xc0)));
+    assert.ok(packets.every(packet =>
+      !['ts', 'sack'].some(name => name in packet.options) && !(packet.flags & 0xc0) && !packet.ecn));
+  } else {
+    assert.ok('mss' in first.options && 'mss' in reply.options);
+  }
+  const streams = {
+    server: reassemble(packets, 'server', request, clientBase, serverBase, response.length, early),
+    client: reassemble(packets, 'client', response, serverBase, clientBase, request.length, 0)
+  };
+  const firstResponse = firstMatch(packets, packet => packet.side === 'client' && hasData(packet), 'response DATA');
+  assert.ok(firstResponse.time >= streams.server.first_fin);
+  const { side, peer, native, kernel } = nativeLogs(directory, direction);
+  assert.ok(native.includes('transport=AF_XDP role=' + side + ' ready=1'));
+  const role = /^native_driver=(.*)$/m.exec(text(directory, 'roles'));
+  const nativeDriver = role?.[1];
+  assert.ok(['application', 'protocol'].includes(nativeDriver), 'fixture must identify native driver');
+  if (nativeDriver === 'protocol') {
+    const drained = /^transport=AF_XDP stopped=1 cxns=0 pending=0 tx=0 control_count=(\d+)$/m.exec(native);
+    assert.ok(drained && Number(drained[1]) > 0, 'native owner/Tx drain or control configuration');
+  } else {
+    assert.match(native, /^transport=AF_XDP stopped=1$/m, 'application must report successful multiplexer stop');
+  }
+  assert.ok(kernel.includes('transport=kernel-tcp role=' + peer));
+  let selected = {};
+  if (profile === 'loss') selected = lossEvidence(directory, direction, packets, first, clientBase);
+  if (profile === 'reorder') selected = reorderEvidence(directory, packets, first, clientBase);
+  if (profile === 'window') selected = windowEvidence(directory, direction, packets, clientBase);
+  return { mode: 'kernel-interop', profile, direction, family, selected, request_sha256: sha256(request),
+    client_syn_options: first.options, server_syn_options: reply.options, streams,
+    native_backend: 'AF_XDP', peer_backend: 'kernel-tcp', native_driver: nativeDriver };
+}
+
+function bareReset(packet, seq) {
+  assert.ok(packet.flags === 4 && packet.seq === seq && !packet.ack && !packet.window &&
+    !Object.keys(packet.options).length && !hasData(packet), 'unexpected closed-host reset');
+}
+
+function checkReset(directory, direction, packets, request) {
+  const first = firstMatch(packets, syn, 'reset flow SYN');
+  const reply = firstMatch(packets, synack, 'reset flow SYNACK');
+  const base = u32(first.seq + 1), peer = u32(reply.seq + 1);
+  assert.ok(packets.filter(syn).every(packet => packet.seq === first.seq && !hasData(packet)));
+  assert.ok(packets.filter(synack).every(packet =>
+    packet.seq === reply.seq && packet.ack === base && !hasData(packet)));
+  const seen = new Uint8Array(PREFIX);
+  for (const packet of packets) {
+    assert.ok(!(packet.flags & 1), 'reset connection must not send FIN');
+    if (!hasData(packet)) continue;
+    assert.equal(packet.side, 'server');
+    const offset = u32(packet.seq - base), end = offset + packet.payload.length;
+    assert.ok(end <= PREFIX && packet.payload.equals(request.subarray(offset, end)));
+    seen.fill(1, offset, end);
+  }
+  assert.ok(!seen.includes(0));
+  const resets = ordered(packets.filter(reset));
+  assert.ok(resets.length === 1 || (direction === 'kernel-client' && resets.length === 2));
+  const [closed, replyReset] = resets;
+  assert.ok(closed.side === 'server' && closed.flags === 0x14 && !hasData(closed));
+  assert.ok(closed.seq === u32(base + PREFIX) && closed.ack === peer);
+  const ack = firstMatch(packets, packet => packet.side === 'client' && (packet.flags & 16) &&
+    packet.ack === u32(base + PREFIX) && packet.time < closed.time, 'cumulative ACK before reset');
+  const late = packets.filter(packet => packet.side === 'client' && packet.time > closed.time);
+  let closedReply = null;
+  if (replyReset) {
+    // The linger-zero close raced an already-transmitted final window ACK.
+    assert.equal(late.length, 1);
+    const [trigger] = late;
+    assert.ok(trigger.flags === 0x10 && !hasData(trigger) && trigger.seq === closed.ack && trigger.ack === closed.seq);
+    assert.ok(replyReset.side === 'server' && replyReset.time > trigger.time);
+    bareReset(replyReset, trigger.ack);
+    closedReply = { ack_time: trigger.time, reset_time: replyReset.time };
+  } else {
+    assert.equal(late.length, 0);
+  }
+  const observed = json(directory, 'reset-observation.json');
+  assert.ok(packets.some(packet => packet.frame === observed.ack_frame));
+  const { native, kernel } = nativeLogs(directory, direction);
+  if (direction === 'native-client') {
+    assert.equal(count(native, 'reset native_client peer=0 local_error=' + RESET_ERROR + '\n'), 1);
+    assert.equal(count(kernel, 'reset kernel_server errno=104 bytes=260\n'), 1);
+  } else {
+    assert.equal(count(native, 'reset native_server peer=1 bytes=260\n'), 1);
+    assert.equal(count(kernel, 'reset kernel_client linger=0\n'), 1);
+    assert.ok('ts' in first.options && 'ts' in reply.options);
+    const seeded = [...native.matchAll(/reset fixture_history_seed id=(\d+) timestamps=1 live_slot=1/g)];
+    const retired = [...native.matchAll(/reset fixture_history_retired seed=(\d+) current=(\d+) fin=0 slot=0/g)];
+    assert.ok(seeded.length === 1 && retired.length === 1);
+    assert.ok(BigInt(seeded[0][1]) > 0n && retired[0][1] === seeded[0][1]);
+    assert.ok(BigInt(retired[0][2]) !== BigInt(seeded[0][1]) && BigInt(retired[0][2]) > 0n);
+  }
+  return { prefix_bytes: PREFIX, ack_time: ack.time, reset_time: closed.time, post_close_host_reset: closedReply,
+    local_error: direction === 'native-client' ? JSON.rawJSON(RESET_ERROR) : null,
+    fixture_seeded_history: direction === 'kernel-client', actual_reset_options: closed.options,
+    missing_ts_live_reset: direction === 'kernel-client' && !('ts' in closed.options) };
+}
+
+function checkTfo(directory, direction, profile, connections, request) {
+  let cookie;
+  const evidence = [];
+  for (const [index, flow] of connections.entries()) {
+    const first = firstMatch(flow, packet => packet.side === 'server' && (packet.flags & 2), 'TFO SYN');
+    const reply = firstMatch(flow, packet => packet.side === 'client' && (packet.flags & 2), 'TFO SYNACK');
+    const base = u32(first.seq + 1);
+    if (!index) {
+      assert.ok(first.options.tfo === '' && !hasData(first));
+      cookie = reply.options.tfo;
+      assert.ok(cookie?.length >= 8 && cookie.length <= 32 && cookie.length % 4 === 0);
+      assert.equal(reply.ack, base);
+    } else if (profile === 'tfo-fallback' && direction === 'native-client') {
+      assert.ok(!('tfo' in first.options) && !hasData(first));
+      assert.equal(reply.ack, base);
+    } else {
+      assert.equal(first.options.tfo, cookie);
+      const prefix = request.subarray(0, PREFIX);
+      assert.ok(first.payload.equals(prefix));
+      const accepted = profile === 'tfo';
+      assert.equal(reply.ack, u32(base + (accepted ? PREFIX : 0)));
+      if (!accepted) {
+        assert.ok(flow.some(packet => packet.side === 'server' && !(packet.flags & 2) && packet.seq === base &&
+          packet.payload.subarray(0, PREFIX).equals(prefix) && packet.time > reply.time));
+      }
+    }
+    evidence.push({ cookie: first.options.tfo ?? null, syn_bytes: first.payload.length,
+      synack_acked_bytes: u32(reply.ack - base) });
+  }
+  const { side, native, kernel } = nativeLogs(directory, direction);
+  for (const index of [1, 2]) {
+    if (side === 'client') {
+      const queued = 'tfo native_client queued=' + index + '\n';
+      const connected = 'tfo native_client connected=' + index + '\n';
+      assert.ok(count(native, queued) === 1 && count(native, connected) === 1);
+      assert.ok(native.indexOf(queued) < native.indexOf(connected));
+      assert.equal(count(native, 'tfo native_client accepted=' + index + '\n'), Number(profile === 'tfo' && index === 2));
+      assert.ok(!native.includes('tfo native_client rejected='));
+    } else {
+      assert.equal(count(native, 'tfo native_server connected=' + index + '\n'), 1);
+      const entries = [...native.matchAll(/tfo native_server process=(\d+) bytes=(\d+) connected=([01])/g)]
+        .filter(match => Number(match[1]) === index);
+      assert.ok(entries.length && entries.reduce((sum, match) => sum + Number(match[2]), 0) === request.length);
+      const early = entries.filter(match => match[3] === '0').map(match => Number(match[2]));
+      assert.deepEqual(early, profile === 'tfo' && index === 2 ? [PREFIX] : []);
+    }
+  }
+  if (side === 'client') assert.ok(kernel.includes('tfo kernel_server supported=1\n'));
+  else assert.equal([...kernel.matchAll(/connected=1 tfo_sent=\d+/g)].length, 2);
+  return evidence;
+}
+
+function finAcknowledged(packets, side, frontier, stream) {
+  return firstMatch(packets, packet => packet.side !== side && (packet.flags & 16) &&
+    packet.ack === frontier && packet.time >= stream.first_fin, 'ACK after ' + side + ' FIN').time;
+}
+
+function completedAt(packets, first, reply, streams) {
+  const clientDone = finAcknowledged(packets, 'server', u32(first.seq + streams.server.bytes + 2), streams.server);
+  const serverDone = finAcknowledged(packets, 'client', u32(reply.seq + streams.client.bytes + 2), streams.client);
+  return Math.max(clientDone, serverDone);
+}
+
+function reorderClosedReplies(directory, packets, report, request) {
+  const resets = ordered(packets.filter(reset));
+  if (!resets.length) return [];
+  const first = firstMatch(packets, syn, 'reorder flow SYN');
+  const reply = firstMatch(packets, synack, 'reorder flow SYNACK');
+  const base = u32(first.seq + 1);
+  const closed = completedAt(packets, first, reply, report.streams);
+  // Source resets and reflections are forbidden even after the FIN exchange.
+  const source = ordered([...capturePackets(directory, 'fault-source')].filter(packet => sameFlow(packet, first)));
+  const usedSource = new Set(), delayed = [];
+  for (const packet of ordered(packets)) {
+    if (packet.side !== 'server' || !sameFlow(packet, first) || packet.seq !== base || !hasData(packet)) continue;
+    const sent = source.find(candidate => !usedSource.has(candidate) &&
+      candidate.frame === packet.frame && candidate.time < packet.time);
+    assert.ok(sent, 'delayed DATA lacks its actual source copy');
+    usedSource.add(sent);
+    const size = recordedIpLength(packet);
+    if (sent.time < closed && closed < packet.time && size >= 1024 && size < 2048 && (packet.flags & 0x17) === 0x10) {
+      assert.ok(packet.payload.equals(request.subarray(0, packet.payload.length)));
+      delayed.push({ packet, sent });
+    }
+  }
+  return resets.map(closedReset => {
+    assert.ok(closedReset.side === 'client' && sameFlow(closedReset, first, true) && closedReset.time > closed);
+    const index = delayed.findIndex(({ packet }) => packet.time < closedReset.time && closedReset.seq === packet.ack);
+    assert.ok(index >= 0, 'closed reset lacks an unmatched queued old DATA trigger');
+    const [{ packet: trigger, sent }] = delayed.splice(index, 1);
+    bareReset(closedReset, trigger.ack);
+    assert.ok(source.every(packet => packet.time <= closedReset.time), 'unexpected source output after closed-host reset');
+    return { sender: 'receiving host after TCP close', both_fin_acks_time: closed, source_time: sent.time,
+      trigger_time: trigger.time, reset_time: closedReset.time, trigger_sha256: sha256(Buffer.from(trigger.frame, 'hex')),
+      reset_wire_seq: closedReset.seq, trigger_wire_ack: trigger.ack };
+  });
+}
+
+function lossClosedReply(packets, requestSize) {
+  const resets = packets.filter(reset);
+  if (!resets.length) return;
+  const first = firstMatch(packets, syn, 'loss flow SYN');
+  const flow = ordered(packets.filter(packet => sameFlow(packet, first) || sameFlow(packet, first, true)));
+  assert.ok(flow.length >= 5);
+  const [fin, retry, ack, duplicate, closed] = flow.slice(-5);
+  assert.ok(resets.length === 1 && resets[0] === closed, 'unexpected reset in loss capture');
+  assert.ok([fin, retry].every(packet => sameFlow(packet, first, true) && packet.side === 'client' &&
+    packet.flags === 0x11 && !hasData(packet)));
+  assert.ok(fin.seq === retry.seq && fin.ack === retry.ack && fin.ack === u32(first.seq + requestSize + 2));
+  assert.ok([ack, duplicate].every(packet => sameFlow(packet, first) && packet.side === 'server' &&
+    packet.flags === 0x10 && !hasData(packet) && packet.ack === u32(fin.seq + 1) && packet.seq === fin.ack));
+  assert.equal(ack.frame, duplicate.frame);
+  assert.ok(fin.time < retry.time && retry.time < ack.time && ack.time < duplicate.time && duplicate.time < closed.time);
+  assert.ok(sameFlow(closed, first, true) && closed.side === 'client');
+  bareReset(closed, duplicate.ack);
+  // Both FINs preceded the first ACK. Its second copy reached the closed peer.
+  return { fin_time: fin.time, fin_retransmit_time: retry.time, first_ack_time: ack.time,
+    duplicate_ack_time: duplicate.time, reset_time: closed.time, reset_wire_seq: closed.seq };
+}
+
+function nativeClientClosedReply(flow) {
+  const packets = ordered(flow);
+  assert.ok(packets.length >= 3);
+  const [closing, ack, closed] = packets.slice(-3);
+  const resets = flow.filter(reset);
+  assert.ok(resets.length === 1 && resets[0] === closed && closed.side === 'client');
+  assert.ok(sameFlow(closing, ack) && sameFlow(closed, ack, true));
+  assert.ok(closing.side === 'server' && ack.side === 'server' && closing.ack === ack.ack);
+  assert.ok(ack.flags === 0x10 && !hasData(ack));
+  const fins = packets.slice(0, -3).filter(packet => packet.side === 'client' && sameFlow(packet, ack, true) &&
+    packet.flags === 0x11 && !hasData(packet) && u32(packet.seq + 1) === ack.ack && packet.ack === ack.seq);
+  assert.ok(fins.length && fins.at(-1).time < closing.time && closing.time < ack.time && ack.time < closed.time);
+  if (closing.flags === 0x19) {
+    assert.ok(hasData(closing) && u32(closing.seq + closing.payload.length + 1) === ack.seq);
+    assert.ok(packets.some(packet => packet.time < fins[0].time && packet.side === 'server' && sameFlow(packet, ack) &&
+      packet.flags === closing.flags && packet.seq === closing.seq && packet.payload.equals(closing.payload)));
+  } else {
+    assert.ok(closing.flags === 0x10 && !hasData(closing) && closing.seq === ack.seq && fins.length >= 2);
+  }
+  bareReset(closed, ack.ack);
+  return { fin_time: fins[0].time, first_ack_time: closing.time, duplicate_ack_time: ack.time,
+    reset_time: closed.time, reset_wire_seq: closed.seq };
+}
+
+function checkMultiple(directory, direction, family, profile, packets, request) {
+  const starts = new Map();
+  for (const packet of ordered(packets)) {
+    if (!syn(packet)) continue;
+    const key = JSON.stringify(flowTuple(packet));
+    if (!starts.has(key)) starts.set(key, packet);
+  }
+  assert.equal(starts.size, 2, 'two actual independent TCP connections are required');
+  const nativeClient = direction === 'native-client';
+  const fallbackNative = profile === 'tfo-fallback' && nativeClient;
+  if (fallbackNative) {
+    assert.ok(packets.filter(reset).every(packet => [...starts.values()].some(first => sameFlow(packet, first, true))));
+  }
+  const reports = [], connections = [];
+  let priorDone;
+  for (const first of starts.values()) {
+    let flow = packets.filter(packet => sameFlow(packet, first) || sameFlow(packet, first, true));
+    connections.push(flow);
+    if (priorDone !== undefined) {
+      assert.ok(first.time > priorDone, 'next connection started before the prior application close boundary');
+    }
+    if (profile === 'reset' && !reports.length) {
+      const report = checkReset(directory, direction, flow, request);
+      priorDone = report.reset_time;
+      reports.push(report);
+      continue;
+    }
+    let closedReply;
+    // A native retransmission can reach the kernel after the earlier FIN closed the tuple.
+    if ((fallbackNative || (profile === 'repeat' && nativeClient)) && flow.some(reset)) {
+      closedReply = nativeClientClosedReply(flow);
+      flow = flow.filter(packet => !reset(packet));
+    }
+    const report = checkFlow(directory, direction, family, 'baseline', flow, request, TFO.includes(profile));
+    if (closedReply) report.selected.post_close_host_reset = closedReply;
+    const reply = firstMatch(flow, synack, 'connection SYNACK');
+    const finalAck = completedAt(flow, first, reply, report.streams);
+    // Native main explicitly waits for the public disconnect callback. Kernel close
+    // can still have its own unacknowledged FIN after response EOF returns.
+    priorDone = nativeClient ? finalAck : report.streams.client.first_fin;
+    Object.assign(report, { client_port: first.sport, final_ack_time: finalAck, next_open_barrier_time: priorDone,
+      next_open_barrier: nativeClient ? 'disconnect-callback' : 'response-eof' });
+    reports.push(report);
+  }
+  const { side, native } = nativeLogs(directory, direction);
+  assert.equal(count(native, 'transport=AF_XDP role=' + side + ' connected=1\n'), 2);
+  if (nativeClient) {
+    assert.equal(count(native, 'native disconnect_complete=1\n'), 1);
+    assert.equal(count(native, 'native disconnect_complete=2\n'), 1);
+  }
+  const report = { mode: 'kernel-interop', profile, direction, family, connections: reports, same_stack: true };
+  if (TFO.includes(profile)) report.tfo = checkTfo(directory, direction, profile, connections, request);
+  return report;
+}
+
+export function check(directory, direction, family, profile = 'baseline') {
+  assert.ok([...STANDARD, ...MULTIPLE].includes(profile), 'unknown kernel interop profile');
+  assert.ok(['native-client', 'kernel-client'].includes(direction), 'invalid kernel interop direction');
+  assert.ok([4, 6].includes(family), 'invalid kernel interop IP family');
+  const request = readFileSync(join(directory, 'request'));
+  const response = Buffer.concat([ECHO, request]);
+  const expected = profile === 'repeat' || TFO.includes(profile) ? Buffer.concat([response, response]) : response;
+  assert.ok(readFileSync(join(directory, 'client.out')).equals(expected), 'client echo does not match request');
+  const nativeClient = direction === 'native-client';
+  const allowReset = (nativeClient && ['loss', 'tfo-fallback', 'baseline', 'repeat'].includes(profile)) ||
+    ['reset', 'reorder'].includes(profile);
+  const packets = [];
+  for (const side of ['server', 'client']) {
+    assert.ok(text(directory, 'to-' + side + '.capture').includes('0 packets dropped by kernel'));
+    for (const packet of capturePackets(directory, 'to-' + side, allowReset)) {
+      assert.equal(packet.family, family);
+      packets.push({ ...packet, side });
+    }
+  }
+  let report;
+  if (MULTIPLE.includes(profile)) {
+    report = checkMultiple(directory, direction, family, profile, packets, request);
+  } else {
+    report = checkFlow(directory, direction, family, profile, packets.filter(packet => !reset(packet)), request);
+    if (profile === 'reorder') report.selected.post_close_host_resets = reorderClosedReplies(directory, packets, report, request);
+    else if (profile === 'loss' && nativeClient) {
+      const closedReply = lossClosedReply(packets, request.length);
+      if (closedReply) report.selected.post_close_host_reset = closedReply;
+    } else if (profile === 'baseline' && nativeClient && packets.some(reset)) {
+      report.selected.post_close_host_reset = nativeClientClosedReply(packets);
+    }
+  }
+  writeFileSync(join(directory, 'tcp-evidence.json'), JSON.stringify(report, null, 2) + '\n');
+  console.log('# ordinary kernel TCP/' + direction + ': exact binary bytes, standard SYN/ACK/FIN');
+}

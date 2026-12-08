@@ -1,0 +1,315 @@
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { request } from 'node:https';
+import { createConnection } from 'node:net';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { setTimeout as delay } from 'node:timers/promises';
+import { connect } from 'node:tls';
+
+export const key = () => randomBytes(16).toString('hex');
+export const name = prefix => prefix + randomBytes(6).toString('hex');
+export const wss = port => `wss://127.0.0.1:${port}/ztc`;
+export const https = port => 'https://127.0.0.1:' + port;
+export const configText = fields => Object.entries(fields).map(([field, value]) => field + ': ' + JSON.stringify(value)).join(', ');
+
+export async function assertPort(port, open) {
+  const socket = createConnection({ port, host: '127.0.0.1', timeout: 1000 });
+  socket.on('timeout', () => socket.destroy(new Error('listener timed out')));
+  try {
+    await once(socket, 'connect');
+    return open;
+  } catch (error) {
+    if (error.code !== 'ECONNREFUSED') throw error;
+    return !open;
+  } finally {
+    socket.destroy();
+  }
+}
+
+export async function waitStandby(peer, dbPort, appPorts) {
+  const deadline = performance.now() + 30_000;
+  do {
+    assert.ok(peer.running, 'standby exited before replication startup');
+    assert.ok(performance.now() < deadline, 'standby replication did not start');
+    if (await assertPort(dbPort, true)) break;
+    await delay(50);
+  } while (true);
+  for (const port of appPorts) {
+    assert.ok(await assertPort(port, false), 'standby application listener accepted a connection');
+  }
+}
+
+export function checkLoadLimits(counts) {
+  const required = counts.agents + counts.clients + 64;
+  const limits = readFileSync('/proc/self/limits', 'utf8');
+  const soft = Number(/Max open files\s+(\S+)/.exec(limits)?.[1]);
+  if (Number.isFinite(soft)) assert.ok(required * 2 < soft, `load needs about ${required * 2} descriptors, RLIMIT_NOFILE is ${soft}`);
+  let range;
+  try {
+    range = readFileSync('/proc/sys/net/ipv4/ip_local_port_range', 'utf8').trim();
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    return;
+  }
+  const [first, last] = range.split(/\s+/).map(Number);
+  assert.ok(required < last - first + 1, `load needs about ${required} ephemeral ports, range is ${first}-${last}`);
+}
+
+export class Peer {
+  #process;
+  #closed;
+  #lines;
+  #pending;
+  #recent = [];
+  #group;
+  returncode = null;
+  stdout = '';
+  diagnostic = '';
+
+  constructor(program, args, { env, cwd, detached = false, stderr } = {}) {
+    this.#group = detached;
+    this.#process = spawn(program, args, { env, cwd, detached, stdio: ['pipe', 'pipe', stderr ?? 'pipe'] });
+    this.#closed = once(this.#process, 'close');
+    this.#closed.catch(() => {});
+    this.#process.stdin.on('error', () => {});
+    this.#process.stdout.setEncoding('utf8').on('data', chunk => { this.stdout += chunk; });
+    this.#process.stderr?.setEncoding('utf8').on('data', chunk => { this.diagnostic += chunk; });
+    this.#lines = createInterface({ input: this.#process.stdout, crlfDelay: Infinity })[Symbol.asyncIterator]();
+  }
+
+  get running() { return this.#process.exitCode === null && this.#process.signalCode === null; }
+
+  async line(prefix, timeout = process.env.ZTC_VALGRIND ? 120_000 : 20_000) {
+    const deadline = performance.now() + timeout;
+    for (;;) {
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) throw new Error('wire fixture output timed out: ' + prefix);
+      let line;
+      try {
+        this.#pending ??= this.#lines.next();
+        const { value, done } = await this.#deadline(this.#pending, remaining);
+        this.#pending = undefined;
+        if (done) throw new Error('process output ended');
+        line = value;
+      } catch (error) {
+        const last = JSON.stringify(this.#recent);
+        const reason = error.message.includes('timed out') ? 'wire fixture output timed out' : 'wire fixture exited before output';
+        throw new Error(`${reason}: ${prefix}; stdout: ${last}; stderr: ${this.diagnostic}`);
+      }
+      this.#recent.push(line);
+      if (this.#recent.length > 8) this.#recent.shift();
+      if (line.startsWith(prefix)) return line;
+    }
+  }
+
+  async #deadline(work, timeout) {
+    const timer = new AbortController();
+    try {
+      return await Promise.race([work, delay(timeout, undefined, { signal: timer.signal }).then(() => {
+        throw new Error('process timed out');
+      })]);
+    } finally {
+      timer.abort();
+    }
+  }
+
+  send(line = '') {
+    return new Promise((resolve, reject) => {
+      this.#process.stdin.write(line + '\n', error => error ? reject(error) : resolve());
+    });
+  }
+
+  kill(signal) {
+    if (!this.running || !this.#process.pid) return;
+    if (!this.#group) {
+      this.#process.kill(signal);
+      return;
+    }
+    try {
+      process.kill(-this.#process.pid, signal);
+    } catch (error) {
+      if (error.code !== 'ESRCH') throw error;
+    }
+  }
+
+  async wait(timeout = 15_000) {
+    const [code, signal] = await this.#deadline(this.#closed, timeout);
+    this.returncode = code ?? signal;
+    return this.returncode;
+  }
+
+  async stop(timeout = 20_000) {
+    this.kill('SIGTERM');
+    try {
+      return await this.wait(timeout);
+    } catch (error) {
+      if (!error.message.includes('timed out')) {
+        this.returncode = 1;
+        return this.returncode;
+      }
+    }
+    this.kill('SIGKILL');
+    return this.wait();
+  }
+}
+
+export async function waitAgents(peer, devices) {
+  const pending = new Set(devices);
+  const deadline = performance.now() + 30_000;
+  while (pending.size) {
+    const line = await peer.line('agent accepted ', Math.max(100, deadline - performance.now()));
+    pending.delete(line.slice('agent accepted '.length));
+  }
+}
+
+export function runWire(root, mode, issuer, device, endpoint, ca, {
+  token, cookie, origin, telemetry = 1, expect = 1, stallMs = 0, payload = 0, controlBurst = 1, inventory,
+  oneShot, waitShutdown, group = 'App', snapshots = 1, changes, expectPublishers = 0, sourceErrors
+} = {}) {
+  const env = { ...process.env };
+  if (token) env.ZTC_ACCESS_TOKEN = token;
+  else delete env.ZTC_ACCESS_TOKEN;
+  const fields = { mode, issuer, 'device-id': device, wss: endpoint, ca, telemetry, expect, group, snapshots };
+  if (stallMs) fields['stall-ms'] = stallMs;
+  if (payload) fields.payload = payload;
+  if (controlBurst !== 1) fields['control-burst'] = controlBurst;
+  if (expectPublishers) fields['expect-publishers'] = expectPublishers;
+  if (cookie) fields.cookie = cookie;
+  if (origin) fields.origin = origin;
+  const args = Object.entries(fields).map(([field, value]) => '--' + field + '=' + value);
+  for (const [field, enabled] of Object.entries({
+    inventory, 'one-shot': oneShot, 'wait-shutdown': waitShutdown, changes, 'source-errors': sourceErrors
+  })) {
+    if (enabled) args.push('--' + field);
+  }
+  return new Peer(join(root, 'ztc/itest/ztchubwiretest'), args, { env });
+}
+
+export async function sessionCookie(port, token, origin) {
+  const response = await new Promise((resolve, reject) => {
+    const pending = request(https(port) + '/session', {
+      method: 'POST', rejectUnauthorized: false, ALPNProtocols: ['http/1.1'],
+      headers: { Authorization: 'Bearer ' + token, Origin: origin }, signal: AbortSignal.timeout(15_000)
+    }, resolve);
+    pending.once('error', reject);
+    pending.end();
+  });
+  response.resume();
+  assert.equal(response.statusCode, 201);
+  const cookie = (response.headers['set-cookie'] ?? []).find(value => value.startsWith('__Host-ztc_session='));
+  const entry = cookie?.split(';')[0];
+  assert.match(entry ?? '', /^__Host-ztc_session=[^=]+$/);
+  return entry;
+}
+
+export async function rejectSubprotocol(port, token) {
+  const socket = connect({ host: '127.0.0.1', port, rejectUnauthorized: false, ALPNProtocols: ['http/1.1'],
+    signal: AbortSignal.timeout(5000) });
+  try {
+    await once(socket, 'secureConnect');
+    socket.write(`GET /ztc HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\n` +
+      'Upgrade: websocket\r\nConnection: Upgrade\r\n' +
+      `Sec-WebSocket-Key: ${randomBytes(16).toString('base64')}\r\nSec-WebSocket-Version: 13\r\n` +
+      `Sec-WebSocket-Protocol: invalid.v1\r\nAuthorization: Bearer ${token}\r\n\r\n`);
+    const [data] = await once(socket, 'data');
+    assert.ok(data.length && !data.toString().startsWith('HTTP/1.1 101'));
+  } finally {
+    socket.destroy();
+  }
+}
+
+export async function appClient(fixture, admin, appId, prefix, roleId, label, grants, profile, redirectPort = 49152) {
+  const { item } = await fixture.adminSecret('clientAdd', {
+    app_id: appId, label, profile,
+    redirect_uris: profile === 'native' ? [`http://127.0.0.1:${redirectPort}/callback`] : [],
+    grants: [[1, 'AuthCode'], [2, 'ClientCredentials'], [4, 'Refresh']]
+      .filter(([bit]) => grants & bit).map(([, grant]) => grant).join(','),
+    refresh_allowed: grants >= 5
+  }, { idempotence: key() });
+  await fixture.request('PUT', prefix + '/client-access/' + item.id, { role_ids: [roleId] },
+    { token: admin, headers: { 'If-None-Match': '*' }, status: 201 });
+  return item;
+}
+
+export async function serviceToken(fixture, appId, client) {
+  const authorization = Buffer.from(client.id + ':' + client.client_secret).toString('base64');
+  const [{ access_token: token }] = await fixture.request('POST', fixture.oauth(appId, 'token'), {
+    grant_type: 'client_credentials', scope: 'Agent'
+  }, { form: true, headers: { Authorization: 'Basic ' + authorization } });
+  const claims = await fixture.verifyJwt(token);
+  assert.equal(claims.iss, fixture.issuer(appId));
+  assert.deepEqual(claims.actions, ['Telemetry']);
+  assert.equal(claims.sub, client.id);
+  return token;
+}
+
+export function hubProcess(root, config, directory, env) {
+  const program = join(root, 'ztc/src/ztchub');
+  const args = ['--config', config];
+  return process.env.ZTC_VALGRIND ?
+    new Peer('valgrind', ['--leak-check=full', '--errors-for-leak-kinds=definite', '--error-exitcode=97',
+      '--log-file=' + join(directory, 'valgrind-%p.log'), program, ...args], { env }) :
+    new Peer(program, args, { env });
+}
+
+export function makeCert(cert, privateKey) {
+  const result = spawnSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes',
+    '-days', '1', '-subj', '/CN=127.0.0.1', '-addext', 'subjectAltName=IP:127.0.0.1', '-keyout', privateKey, '-out', cert],
+  { stdio: 'ignore', timeout: 15_000, killSignal: 'SIGKILL' });
+  assert.equal(result.status, 0, 'OpenSSL certificate creation failed');
+}
+
+export async function runLoad(root, { fixture, directory, hub, appId, prefix, roleId, frontClient, devices, endpoint, cert, fronts, counts }) {
+  let admin = await fixture.login({ offline: false });
+  let renewed = performance.now();
+  for (let index = devices.length; index < counts.agents; ++index) {
+    if (performance.now() - renewed > 120_000) {
+      admin = await fixture.login({ offline: false });
+      renewed = performance.now();
+    }
+    const [{ item: client }] = await fixture.request('POST', '/admin/clients', {
+      app_id: appId, label: 'load device ' + index, profile: 'server', redirect_uris: [], grants: 'ClientCredentials'
+    }, { token: admin, headers: { 'Idempotency-Key': key() }, status: 201 });
+    await fixture.request('PUT', prefix + '/client-access/' + client.id, { role_ids: [roleId] },
+      { token: admin, headers: { 'If-None-Match': '*' }, status: 201 });
+    devices.push(client);
+  }
+  const tokens = [];
+  for (const device of devices) tokens.push(await serviceToken(fixture, appId, device));
+  const token = await fixture.login({ clientId: frontClient.id, scope: 'Client', appId, offline: false });
+  const config = join(directory, 'load.cf');
+  const tokenFile = join(directory, 'load.tokens');
+  writeFileSync(tokenFile, tokens.join('\n') + '\n', { mode: 0o600 });
+  const { clients, subs, publishers, rounds } = counts;
+  writeFileSync(config, configText({
+    devices: devices.map(({ id }) => ({ id })), tokenFile, token, wss: endpoint, ca: cert, clients, subs, publishers, rounds,
+    messagesPS: Number(process.env.ZTC_LOAD_MESSAGES_PS ?? 0), turn: Number(process.env.ZTC_LOAD_TURN ?? 64)
+  }) + '\n', { mode: 0o600 });
+  const peer = new Peer(join(root, 'ztc/itest/ztchubloadtest'), [config]);
+  fronts.push(peer);
+  try {
+    const pending = new Set(devices.map(device => device.id));
+    while (pending.size) {
+      assert.ok(peer.running, 'load peer exited before all agents were accepted');
+      const line = await hub.line('agent accepted ', 300_000);
+      assert.ok(pending.delete(line.slice('agent accepted '.length).trim()), 'duplicate or unexpected admitted load agent');
+    }
+    await peer.line('load agents connected', 300_000);
+    await peer.send();
+    await peer.wait(300_000);
+    for (const line of peer.stdout.split(/\r?\n/)) {
+      if (line.startsWith('# load ') || line.startsWith('# latency ')) console.log(line);
+    }
+    assert.equal(peer.returncode, 0, 'WSS workload/SLO failed; see load.log');
+  } finally {
+    await peer.stop();
+    writeFileSync(join(directory, 'load.log'), peer.stdout + peer.diagnostic + '\n# peer returncode ' + peer.returncode + '\n');
+  }
+}

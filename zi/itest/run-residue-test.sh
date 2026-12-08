@@ -4,12 +4,9 @@ set -eu
 printf '1..1\n'
 case "$Z_ZI_RESIDUE_LANGUAGE" in
   shell) set -- "$Z_ZI_RESIDUE_SOURCE/zi-test-residue-test.sh" ;;
-  python)
-    export PYTHONDONTWRITEBYTECODE=1
-    set -- "$Z_ZI_RESIDUE_SOURCE/zi_test_residue_test.py"
-    ;;
+  node) set -- "$Z_ZI_RESIDUE_SOURCE/zi-node-residue-check" ;;
   go)
-    export GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local GOTELEMETRY=off GOCACHE="$TMPDIR/go-cache"
+    export GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local GOTELEMETRY=off GOCACHE="${TMPDIR:-$PWD}/go-cache"
     set -- -C "$Z_ZI_RESIDUE_SOURCE/residue" test -p 1 -count=1 ./...
     ;;
 esac

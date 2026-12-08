@@ -102,22 +102,38 @@ without constituting final performance evidence.
 
 ## Four-pairing process loads
 
+Build the four peers and the native POSIX resource collector in a configured
+build with the Zfix interop and benchmark modules enabled.
+
+```sh
+export Z_BUILD_DIR=/absolute/path/to/configured-build
+cmake --build "$Z_BUILD_DIR" --target zfix zfixd zfix-quickfix-client \
+  zfix-quickfix-server zfixwait4
+```
+
+[load](load) uses those binaries when `Z_BUILD_DIR` is set. Pass explicit peer
+paths with `--native-client`, `--native-server`, `--quickfix-client`, and
+`--quickfix-server` when needed. The collector can sit beside a peer binary or
+be selected through `ZFIX_WAIT4`. The [PowerShell wrapper](load.ps1) reports
+the POSIX runtime requirement on native Windows.
+
 For the one/four-session scalar comparison, use a separate artifact directory
 per session count. `--count` and `--warmup` apply to each session, so four
 sessions measure 40,000 orders per case and allow 256 orders in flight overall:
 
 ```sh
 for sessions in 1 4; do
-  python3 zfix/bench/load.py \
+  zfix/bench/load \
     --dictionary /tmp/zfix-qf-release/quickfix-2ce8a60667d95a55cdc57a210f165e19cb757126/spec/FIX44.xml \
     --artifacts /tmp/zfix-10k-s$sessions \
     --count 10000 --warmup 1000 --sessions "$sessions" --inflight 64 \
     --repeat 3 --profile scalar --build-label clang21-O3-release
 done
-python3 zfix/bench/results.py /tmp/zfix-10k-s1 /tmp/zfix-10k-s4 \
+zfix/bench/summarize-results /tmp/zfix-10k-s1 /tmp/zfix-10k-s4 \
   --output /tmp/zfix-10k-comparison.md
 ```
 
+The [PowerShell launcher](summarize-results.ps1) accepts the same arguments.
 The reducer accepts one or more artifact roots from the same build and workload,
 keeps session counts separate, and rejects different executable/library hashes
 or workload settings. It adds client/server comparison and process-resource
@@ -130,7 +146,7 @@ session rates is retained alongside it. Latency quantiles remain separate.
 For the full six-profile matrix:
 
 ```sh
-python3 zfix/bench/load.py \
+zfix/bench/load \
   --dictionary /tmp/zfix-deps/install/share/quickfix/FIX44.xml \
   --artifacts /tmp/zfix-load --count 10000 --warmup 1000 \
   --rate 0 --inflight 64 --repeat 3 --framework-heaps \
@@ -149,10 +165,10 @@ text dimensions, seed and history/queue bounds are configurable; see `--help`.
 Readiness comes from actual JSON events. Process deadlines diagnose failures;
 the fixture does not sleep to establish ordering. Raw outputs and failures are
 always retained, with exact argv, exit status, unfinished work and timeouts.
-Fragmentation/replay use the verified Python relay in aggregate-summary mode,
+Fragmentation/replay use the verified Node.js relay in aggregate-summary mode,
 without per-message timing traces. Aggregate faults/chunks prove the requested
 fault occurred; detailed FIX replay/original-time correctness belongs to the
-independent interoperability gate. Relay profiles include Python processing and
+independent interoperability gate. Relay profiles include Node.js processing and
 TLS termination/re-encryption, so compare them with the same relay profile.
 
 `report.md` includes offered/admitted/completed work, reports, in-flight work,
@@ -164,8 +180,9 @@ unavailable. Quantiles remain separate per session and repeat. Shared-window
 and sum-of-session order rates use client measured phases; wire rates use the complete case wall
 interval, including setup, warmup and teardown.
 
-The harness uses `wait4` to measure each local child, including startup,
-warmup and shutdown. CPU/RSS therefore cover a broader interval
+The harness uses `zfixwait4` to measure each local child, including startup,
+warmup and shutdown. It retains the measured peer PID, exit and resource
+usage, with the collector hash in the manifest. CPU/RSS therefore cover a broader interval
 than the client's measured latency phase. The fork/exec RSS high-water mark can
 include an inherited pre-exec memory baseline, which can dominate small runs;
 it does not isolate workload resident memory. Local resources are reported for the
@@ -189,7 +206,7 @@ or malformed observation fails the run; otherwise the event is optional.
 
 ## Matched veth stack and implementation matrix
 
-`load.py --network fixture-veth --tcp-backend kernel|zutcp` uses the existing
+`load --network fixture-veth --tcp-backend kernel|zutcp` uses the existing
 `zfix/interop/afxdp-fixture.sh` topology for both stack selections. The initiator
 and acceptor run in separate namespaces over the same veth settings. In the
 `zutcp` selection only Zfix roles use `afxdp_zfix`/`afxdp_zfixd`; QuickFIX always
@@ -199,15 +216,15 @@ not stacks. `case.json` records the selection and each role's actual expected
 stack, with a required runtime plugin-ready/pool-count observation from every
 Zutcp role. Kernel roles must not emit that native activation observation.
 
-Build the private peers with `make -C zfix/interop -j8 all afxdp-programs` after
-their configured dependencies. Run the same dictionary, workload, in-flight
+Build the private peers with
+`cmake --build "$Z_BUILD_DIR" --target afxdp_zfix afxdp_zfixd zfixwait4`. Run the same dictionary, workload, in-flight
 bound and affinity for the two selections. For example, one stack/session row
 (all four implementation pairings, plain TCP) is:
 
 ```sh
 sudo -n unshare --mount --net --propagation private \
-  env ZFIX_INTEROP_POOL_COUNT=65536 bash zfix/interop/afxdp-fixture.sh \
-  python3 -B zfix/bench/load.py --network fixture-veth --tcp-backend zutcp \
+  env Z_BUILD_DIR="$Z_BUILD_DIR" ZFIX_INTEROP_POOL_COUNT=65536 bash zfix/interop/afxdp-fixture.sh \
+  zfix/bench/load --network fixture-veth --tcp-backend zutcp \
     --dictionary /absolute/quickfix/prefix/share/quickfix/FIX44.xml \
     --artifacts /new/output/zutcp-128 --sessions 128 --inflight 64 \
     --count 10000 --warmup 1000 --repeat 3 --profile scalar --transport tcp \
@@ -282,7 +299,7 @@ library and its source alongside the peer artifacts.
 ## Client-only remote service
 
 ```sh
-python3 zfix/bench/load.py \
+zfix/bench/load \
   --dictionary /tmp/zfix-deps/install/share/quickfix/FIX44.xml \
   --remote-host peer.example --remote-ports 4430 --remote-client native \
   --remote-server-label independent-peer --ca /path/to/trusted-ca.pem \
@@ -329,7 +346,7 @@ After collecting release process and codec output from the same configured
 build, generate the combined report:
 
 ```sh
-python3 zfix/bench/results.py /tmp/zfix-load \
+zfix/bench/summarize-results /tmp/zfix-load \
   --codec /tmp/nativecodec.jsonl --codec /tmp/quickfixcodec.jsonl \
   --output /tmp/zfix-load/release-report.md
 ```
@@ -432,7 +449,7 @@ records the requested and effective setting on each endpoint.
 The [private launcher](../../zutcp/bench/README.md#private-veth-runs-and-complete-workload-matrix)
 supports `BENCH_BACKENDS='kernel native afp'` over veth. Each AFP endpoint takes over ingress on its own veth.
 With `BENCH_CAPTURE=1` the launcher checks both peer directions for valid
-checksums and zero resets. Run `zfix/bench/check-wire.py` on the resulting
+checksums and zero resets. Run `zfix/bench/check-wire` on the resulting
 directories to check managed FIX bytes and orderly TCP completion. The
 existing reorder validator retains its closed-connection RST evidence rule.
 
@@ -647,9 +664,10 @@ both update directions use the same `X` message schema and body. Its serial
 business IDs retain the direct corpus's 10-character formatting. Managed
 SendingTime, sequence numbers, Logon, and Logout remain session controlled, so
 full frames and process costs differ from the direct byte-stream benchmark.
-`check-wire.py` validates captured FIX framing, checksums, session controls,
+[check-wire](check-wire) validates captured FIX framing, checksums, session controls,
 exact typed business fields and ordering, frame sizes, and TCP byte identity.
-Use a bridge capture for native/native evidence. Small functional smoke runs:
+Use a bridge capture for native/native evidence. On Windows, use
+[check-wire.ps1](check-wire.ps1) to analyze saved runs. Small functional smoke runs:
 
 ```sh
 sudo unshare -n -- bash zutcp/bench/private-veth.sh \
@@ -666,7 +684,7 @@ the multiplexer Rx/Tx slots. Any `BENCH_CLIENT_APP_RX_CPU`,
 `BENCH_SERVER_APP_TX_CPU` override must match its role's Rx/Tx CPU.
 Assign the third slot through `BENCH_CLIENT_XDP_TX_CPU` and
 `BENCH_SERVER_XDP_TX_CPU`. The fixture does not
-invoke the managed wire checker automatically. Run `check-wire.py` on captured
+invoke the managed wire checker automatically. Run [check-wire](check-wire) on captured
 directories before treating them as wire evidence.
 
 ### Fixed scheduled offers

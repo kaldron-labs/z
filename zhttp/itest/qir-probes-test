@@ -1,0 +1,68 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { checkPaths, updateResult } from '../../scripts/qir-probes';
+
+const packet = (path, types, { challenges = [], responses = [], dcid } = {}) =>
+  ({ path, types, challenges, responses, dcid });
+
+const original = packet('original', [6]);
+const answer = packet('preferred', [0x1b, 0], { responses: ['client-token'] });
+const challenge = packet('preferred', [0x1a, 0], { challenges: ['server-token'] });
+const data = packet('preferred', [8]);
+const client = [packet('original', [6], { dcid: 'original' }),
+  packet('preferred', [0x1a], { dcid: 'new' }),
+  packet('original', [0x1b], { dcid: 'original', responses: ['server-token'] })];
+
+test('accepts a probing response before the server challenge and a client response on the original path', () => {
+  expect(checkPaths([original, answer, challenge, data], client))
+    .toEqual({ serverPaths: 1, challenges: 1, clientPaths: 2 });
+  expect(checkPaths([original, challenge, data], client).serverPaths).toBe(1);
+});
+
+test('rejects non-probing frames and requires a challenge on every new server path', () => {
+  expect(() => checkPaths([original, answer, data, challenge], client)).toThrow('non-probing');
+  expect(() => checkPaths([original, answer], client)).toThrow('missing server PATH_CHALLENGE');
+  expect(() => checkPaths([original, challenge, packet('other', [0x1b])], client)).toThrow('missing server PATH_CHALLENGE');
+  expect(() => checkPaths([original], client)).toThrow('missing server PATH_CHALLENGE');
+});
+
+test('requires a matching response and a fresh client connection ID on first use of a new path', () => {
+  expect(() => checkPaths([original, challenge], client.slice(0, -1))).toThrow('missing client PATH_RESPONSE');
+  expect(() => checkPaths([original, challenge], [client[0], { ...client[1], dcid: 'original' }, client[2]]))
+    .toThrow('reused the previous DCID');
+});
+
+test('preserves unrelated upstream failures and archives the exact result before correcting probe order', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'qir-probe-test-'));
+  try {
+    const path = join(directory, 'results.json');
+    const raw = '{"results":[[{"name":"connectionmigration","result":"failed"}]]}';
+    writeFileSync(path, raw);
+    writeFileSync(join(directory, 'output.txt'), 'Expected exactly 1 handshake. Got: 0');
+    updateResult(path, directory, () => { throw new Error('an unrelated failure must not read the capture'); });
+    expect(readFileSync(path, 'utf8')).toBe(raw);
+    expect(existsSync(join(directory, 'results.upstream.json'))).toBe(false);
+
+    mkdirSync(join(directory, 'client'));
+    writeFileSync(join(directory, 'client', 'keys.log'), 'SERVER_HANDSHAKE_TRAFFIC_SECRET fixture\n');
+    writeFileSync(join(directory, 'output.txt'),
+      'First server packet on new path (preferred) did not contain a PATH_CHALLENGE frame');
+    updateResult(path, directory, (_capture, _keylog, role) =>
+      role === 'server' ? [original, answer, challenge, data] : client);
+    expect(JSON.parse(readFileSync(path, 'utf8')).results[0][0].result).toBe('succeeded');
+    expect(readFileSync(join(directory, 'results.upstream.json'), 'utf8')).toBe(raw);
+    expect(JSON.parse(readFileSync(join(directory, 'migration-evidence.json'), 'utf8')))
+      .toEqual({ serverPaths: 1, challenges: 1, clientPaths: 2 });
+
+    const passed = '{"results":[[{"name":"connectionmigration","result":"succeeded"}]]}';
+    writeFileSync(path, passed);
+    rmSync(join(directory, 'results.upstream.json'));
+    expect(() => updateResult(path, directory, (_capture, _keylog, role) =>
+      role === 'server' ? [original, answer] : client)).toThrow('missing server PATH_CHALLENGE');
+    expect(JSON.parse(readFileSync(path, 'utf8')).results[0][0].result).toBe('failed');
+    expect(readFileSync(join(directory, 'results.upstream.json'), 'utf8')).toBe(passed);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

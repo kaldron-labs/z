@@ -3,7 +3,17 @@ $ProgressPreference = 'SilentlyContinue'
 $sourceRoot = $PSScriptRoot
 $unattended = $false
 $scope = ''
-$options = @($args)
+$options = @(
+    for ($i = 0; $i -lt $args.Count; ++$i) {
+        $argument = [string] $args[$i]
+        # pwsh -File splits drive-qualified values written as --option=C:\path.
+        if ($argument -cmatch '^--(build-dir|toolchain|build-tools-dir|prefix)=[A-Za-z]$' -and
+            $i + 1 -lt $args.Count -and $args[$i + 1] -match '^[\\/]') {
+            $argument = "${argument}:$($args[++$i])"
+        }
+        $argument
+    }
+)
 $promptCompiler = $true
 $promptBuild = $true
 $promptComponents = $true
@@ -109,7 +119,7 @@ try {
     } else {
         & $setup @setupOptions -Tools @('ninja')
     }
-    & cmake -S $sourceRoot -B $buildDir -G Ninja @selection @configure `
+    & cmake --fresh -S $sourceRoot -B $buildDir -G Ninja @selection @configure `
         "-DZ_DEPENDENCY_BIN_PATH=$env:Z_DEPENDENCY_PATH" `
         "-DZ_DEPENDENCY_PREFIX_PATH=$env:CMAKE_PREFIX_PATH" `
         "-DZ_DEPENDENCY_PKG_CONFIG_PATH=$env:PKG_CONFIG_PATH" `
@@ -125,11 +135,11 @@ try {
             [void] [IO.Directory]::CreateDirectory($selectionDirectory)
             [IO.File]::WriteAllText($temporary, "$([IO.Path]::GetFullPath($buildDir))`n",
                 [Text.UTF8Encoding]::new($false))
-            try { [IO.File]::Replace($temporary, $record, $null) }
+            try { [IO.File]::Replace($temporary, $record, [NullString]::Value) }
             catch [IO.FileNotFoundException] {
                 # Bootstrap the record, or replace one published concurrently.
                 try { [IO.File]::Move($temporary, $record) }
-                catch [IO.IOException] { [IO.File]::Replace($temporary, $record, $null) }
+                catch [IO.IOException] { [IO.File]::Replace($temporary, $record, [NullString]::Value) }
             }
         } catch [UnauthorizedAccessException], [IO.IOException] {
             Write-Warning "Could not record the native build in $record. Select the build directory explicitly."

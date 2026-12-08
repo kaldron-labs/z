@@ -57,7 +57,7 @@ grep -Fxq 'CMAKE_GENERATOR:INTERNAL=Ninja' "$cache" ||
 
 if [ "$mode" = clean ]; then
   is_native_build_cache "$cache" || die 'Cleaning requires a native Linux build.'
-  exec python3 "$source_root/scripts/clean-build.py" "$build"
+  exec "$source_root/scripts/clean-build" "$build"
 fi
 
 if [ -n "${Z_LOGDIR-}" ]; then
@@ -86,7 +86,7 @@ case " ${MAKEFLAGS-} " in
 esac
 
 if [ "$mode" = pkg ]; then
-  exec python3 "$source_root/scripts/make-pkg.py" "$build" "$@"
+  exec "$source_root/scripts/make-pkg" "$build" "$@"
 fi
 
 test_dependency_hint() {
