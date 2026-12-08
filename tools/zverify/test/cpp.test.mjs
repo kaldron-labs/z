@@ -4,6 +4,51 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fixture, repository, rules } from './fixture.mjs';
 
+test('requires inline binding for a single pointer or ZmRef capture in ZmFn', t => {
+  const f = fixture(t);
+  const file = 'za/src/ZaCallback.cc';
+  const source = [
+    'template <typename T> struct ZmRef { T *operator->() const; };',
+    'template <typename T = void()> struct ZmFn {',
+    '  ZmFn() = default;',
+    '  template <typename L> ZmFn(L &&) {}',
+    '  template <typename O, typename L> ZmFn(O &&, L &&) {}',
+    '  template <typename L> static ZmFn fn(L &&) { return {}; }',
+    '  template <typename O, typename L> static ZmFn mvFn(O &&, L &&) { return {}; }',
+    '  struct Lambda { template <typename L> static ZmFn fn(L &&) { return {}; } };',
+    '};',
+    'using Fn = ZmFn<>;',
+    'struct Obj { void run(); void test(); };',
+    'void submit(Fn);',
+    'template <typename L> void generic(L &&) {}',
+    'void Obj::test() { submit([this] { run(); }); }', // finding
+    'void checks(ZmRef<Obj> obj, Obj *ptr, int n) {',
+    '  Fn copy{[obj] { obj->run(); }};', // finding
+    '  Fn move{[o = static_cast<ZmRef<Obj> &&>(obj)] { o->run(); }};', // finding
+    '  auto factory = Fn::fn([ptr] { ptr->run(); });', // finding
+    '  auto nested = Fn::Lambda::fn([ptr] { ptr->run(); });', // finding
+    '  auto closure = [ptr](auto...) { ptr->run(); };',
+    '  Fn named{closure};', // finding
+    '  Fn bound{obj, [](Obj *o) { o->run(); }};',
+    '  auto once = Fn::mvFn(obj, [](ZmRef<Obj> o) { o->run(); });',
+    '  Fn empty{[] {}};',
+    '  Fn scalar{[n] { (void)n; }};',
+    '  Fn multi{[ptr, n] { if (n) ptr->run(); }};',
+    '  Fn mut{[ptr]() mutable { ptr = nullptr; }};',
+    '  Fn borrowed{[&ptr] { ptr->run(); }};',
+    '  generic([ptr] { ptr->run(); });',
+    '  Fn allowed{[ptr] { ptr->run(); }}; // @z{suppress: zmfn_single_capture}',
+    '}',
+  ];
+  f.write(file, source.join('\n'));
+  const report = f.check([file]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.filter(({ rule }) => rule === 'zmfn_single_capture')
+    .map(({ location, status }) => [location.line, status]), [
+    [14, 'proven'], [16, 'proven'], [17, 'proven'], [18, 'proven'], [19, 'proven'], [21, 'proven']
+  ], report.stderr);
+});
+
 test('rejects static and temporary multiplexers while allowing workload owners', t => {
   const f = fixture(t);
   f.write('za/src/ZaOwner.cc', [
@@ -1018,10 +1063,11 @@ test('instance callback borrows use the lifetime of the receiving object', t => 
   f.write('za/src/ZaOwner.cc', source.join('\n'));
   const report = f.check();
   assert.deepEqual(report.errors, [], report.stderr);
-  assert.deepEqual(report.findings.map(({ rule, status, location }) => [rule, status, location.line]),
+  const borrows = report.findings.filter(({ rule }) => rule === 'escaping_callback_borrow');
+  assert.deepEqual(borrows.map(({ rule, status, location }) => [rule, status, location.line]),
     source.flatMap((line, i) => line.endsWith('// review') ? [['escaping_callback_borrow', 'needs_review', i + 1]] : []),
-    JSON.stringify(report.findings));
-  const at = text => report.findings.find(f => source[f.location.line - 1].includes(text)).evidence;
+    JSON.stringify(borrows));
+  const at = text => borrows.find(f => source[f.location.line - 1].includes(text)).evidence;
   assert.match(at('object.hold([&early, &late]'), /late passed to hold argument 1 \(task\).*receiver object/);
   assert.match(at('unknown->hold'), /early passed to hold argument 1 \(task\).*pointee of unknown/);
   assert.match(at('freeCall([&early]'), /freeCall argument 1.*retention is unresolved/);

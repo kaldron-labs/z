@@ -296,7 +296,17 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 
 ### Callbacks
 - Use `ZmFn` for type-erased lambdas.
-- Consolidate captures into a single 64-bit value where possible, e.g. `ZmRef`; use `ZmFn` built-in capture to elide heap allocation and leverage `mvFn`.
+- Use `ZmFn`'s built-in capture when the callback needs only an object pointer
+  (including `this`) or a `ZmRef`. Pass the object as the first argument and
+  take it as the first parameter of a captureless lambda. This keeps the
+  context in `ZmFn` and avoids allocating a closure.
+  `ZmFn<>{ZuMv(obj), [](Obj *obj) { obj->run(); }}` retains the `ZmRef`
+  in the callback and borrows its pointee on each invocation.
+- For a one-shot callback that consumes the reference, use
+  `ZmFn<>::mvFn(ZuMv(obj), [](ZmRef<Obj> obj) { obj->run(); })`.
+  This transfers the stored reference into the invocation without incrementing
+  its count. Choose the retaining form for callbacks that can run repeatedly.
+  See the [single-capture examples](../zm/src/ZmFn.hh#L73-L77).
 - Use `ZiRxFn`/`ZiRxContext` for receive callbacks and
   `ZiTxFn`/`ZiTxContext` for transmit callbacks; both retain `ZmAnyFn` storage.
 

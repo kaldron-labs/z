@@ -15,6 +15,7 @@ const sfinaeHelpers = new Map([
 ]);
 const lifetime = 'docs/io.md#lifetime';
 const storage = 'docs/framework.md#storage-and-lifetime';
+const callbacks = 'docs/framework.md#callbacks';
 const control = 'skills/audit/references/control-flow.md';
 const memory = 'skills/audit/references/memory.md';
 const children = node => node?.inner ?? [];
@@ -338,6 +339,8 @@ function inspectAst(context, ast, file, active, tags) {
   }
   for (const { node, fn, record, loop, defaultArgCall, scope } of entries) {
     if (node.isImplicit || !active.has(position(node)?.file)) continue;
+    if (/^(?:CXXConstructExpr|CXXTemporaryObjectExpr|CXXUnresolvedConstructExpr|CallExpr)$/.test(node.kind))
+      inspectZmFnCapture(node);
     if (node.kind === 'FunctionTemplateDecl') inspectSfinae(node);
     if (node.kind.endsWith('Decl') && node.name && /^[\p{ID_Start}_][\p{ID_Continue}_]*$/u.test(node.name)) {
       const pos = position(node);
@@ -540,6 +543,43 @@ function inspectAst(context, ast, file, active, tags) {
       severity: options.severity,
       status: options.status
     });
+  }
+
+  function inspectZmFnCapture(node) {
+    const args = children(node);
+    const [first] = args;
+    let argument = first;
+    if (node.kind === 'CallExpr') {
+      if (args.length !== 2) return;
+      const target = declarations.get(callee(node));
+      if (!target || !/^(?:fn|mvFn)$/.test(target.node.name)) return;
+      const owner = target.record;
+      if (owner?.name !== 'ZmFn' && !(owner?.name === 'Lambda' &&
+          declarations.get(owner.id)?.record?.name === 'ZmFn')) return;
+      argument = args[1];
+    } else if (args.length !== 1 || !/^(?:::)?ZmFn\s*</.test(type(node))) return;
+    const value = unwrap(argument);
+    const closures = value?.kind === 'LambdaExpr' ? [value] :
+      type(value).startsWith('(lambda at ') ? namedCallbacks.get(ref(value)) ?? [] : [];
+    for (const closure of closures) {
+      const members = children(children(closure)[0]);
+      const fields = members.filter(member => member.kind === 'FieldDecl');
+      if (fields.length !== 1) continue;
+      const call = members.map(member => member.kind === 'FunctionTemplateDecl' ?
+        children(member).find(child => child.kind === 'CXXMethodDecl') : member)
+        .find(member => member?.name === 'operator()');
+      // Mutable closures can update their stored capture across invocations.
+      if (!/\) const(?: noexcept)?(?: -> |$)/.test(type(call))) continue;
+      const captured = type(fields[0]);
+      if (/\bvolatile\b/.test(captured)) continue;
+      const refCapture = /^(?:const\s+)?(?:::)?ZmRef\s*<.*>\s*(?:const)?$/.test(captured);
+      const ptrCapture = /(?<!:)\*\s*(?:const)?$/.test(captured);
+      if (!refCapture && !ptrCapture) continue;
+      report('zmfn_single_capture', value, callbacks,
+        'Use a stateless lambda with ZmFn\'s built-in capture to avoid allocating a closure' +
+        (refCapture ? '. Use mvFn for a one-shot transfer of the ZmRef' : ''),
+        value === closure ? [] : [closure]);
+    }
   }
 
   function ownsAccess(caller, owner) {
