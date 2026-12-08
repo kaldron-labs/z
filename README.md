@@ -214,8 +214,7 @@ selected during setup. The default Z install prefix is `$HOME/.local`.
 ```sh
 cd z
 export PATH="$PWD/deps/bin:$HOME/.local/bin:$PATH"
-cmake --build build/clang-release
-cmake --install build/clang-release
+make install
 ```
 
 ### Install Z on Windows

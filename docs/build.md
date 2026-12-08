@@ -16,9 +16,12 @@ With dependencies already available, `cmake --preset clang-release` selects
 the same compiler and build directory as the default configuration scripts.
 On Windows, put GNU-mode Clang from a MinGW-w64 UCRT toolchain on `PATH`.
 
-After running `./zconfig.sh`, Linux users can invoke `make`, `make test`, and
-`make itest` from the source root. GNU Make 4.4 and Ninja 1.13 or later share
-an eight-slot jobserver by default. Plain `make` builds production.
+After running `./zconfig.sh`, Linux users can invoke `make`, `make install`,
+`make test`, and `make itest` from the source root. GNU Make 4.4 and Ninja 1.13
+or later share an eight-slot jobserver by default. Plain `make` builds
+production. `make install` builds production and installs the selected
+configuration's libraries, tools, and public headers under its configured
+prefix. Use `DESTDIR` to stage the install under another root.
 `make test` builds the selected unit suites and stops at the first failing
 suite. A suite of plain TAP executables runs in one zprove invocation.
 Suites with test-specific CTest properties use CTest, which calls zprove

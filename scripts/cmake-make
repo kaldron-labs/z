@@ -97,6 +97,9 @@ test_dependency_hint() {
 }
 
 export Z_CMAKE_MAKE_MODE=$mode
+if [ "$mode" = install ]; then
+  export Z_CMAKE_MAKE_MODE=all
+fi
 export Z_CMAKE_MAKE_MODULE=$module
 export Z_CMAKE_MAKE_SUITE=$suite_directory
 status=0
@@ -104,6 +107,9 @@ cmake -S "$source_root" -B "$build" || status=$?
 if [ "$status" -ne 0 ]; then
   test_dependency_hint
   exit "$status"
+fi
+if [ "$mode" = install ]; then
+  exec cmake --build "$build" "$@" --target install
 fi
 if [ -z "$module" ] || [ "$mode" = all ]; then
   cmake --build "$build" "$@"
