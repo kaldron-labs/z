@@ -71,7 +71,6 @@ prepare_selection() {
     *) die "unsupported compiler: $compiler" ;;
   esac
   ensure "$compiler" cmake ninja make
-  use_scope_python "${install:-local}"
   use_cmake_pkg_config_prefixes
   selection=$(cmake "$@" -DCMAKE_SYSTEM_NAME=Linux -P "$source_root/cmake/ResolveBuild.cmake") ||
     die 'cannot resolve the requested CMake selection'
@@ -161,7 +160,6 @@ CPP
     gdbus) have gdbus ;;
     gnome-keyring) have gnome-keyring-daemon ;;
     xvfb-run) have xvfb-run && have Xvfb && have xauth ;;
-    python-cryptography) python3 -c 'import cryptography' >/dev/null 2>&1 ;;
     go1.*)
       minimum_go_minor=${1#go1.}
       go_version=$(GOTOOLCHAIN=local go env GOVERSION 2>/dev/null) || return 1
@@ -311,7 +309,6 @@ packages_for() {
     iproute2) packages='iproute2|iproute|iproute2|iproute2' ;;
     flock) packages='util-linux|util-linux|util-linux|util-linux' ;;
     python3) packages='python3|python3|python|python3' ;;
-    python-cryptography) packages='python3-cryptography|python3-cryptography|python-cryptography|python3-cryptography' ;;
     timeout) printf '%s\n' coreutils; return ;;
     time) packages='time|time|time|time' ;;
     openonload|quickfix|grpc-go-generators) return 0 ;;
@@ -378,7 +375,7 @@ $missing"
     if ! detect_manager; then
       manager=
       if [ "$install" != local ] &&
-        printf '%s\n' "$missing" | grep -qvE '^(zprove|node-toml|python-cryptography|openonload|quickfix|grpc-go-generators)$'; then
+        printf '%s\n' "$missing" | grep -qvE '^(zprove|node-toml|openonload|quickfix|grpc-go-generators)$'; then
         die 'no supported distribution package manager is available'
       fi
     fi
@@ -393,13 +390,7 @@ $missing"
       fi
     fi
   fi
-  python_packages=
   for capability in $missing; do
-    case $capability in
-      python-cryptography)
-        python_packages="$python_packages ${capability#python-}"
-        continue ;;
-    esac
     packages=
     if [ -n "$manager" ]; then
       packages=$(packages_for "$capability")
@@ -433,13 +424,6 @@ $missing"
     install_prefix=$z_local_prefix install_prefix_packages $local_capabilities
   fi
   use_user_dependencies
-  if [ -n "$python_packages" ]; then
-    python_packages=$(for capability do
-      case $capability in python-cryptography) printf '%s\n' "${capability#python-}" ;; esac
-    done)
-    provision_python_packages $python_packages
-  fi
-  use_scope_python "$install"
   use_scope_pkg_config
   use_cmake_pkg_config_prefixes
   missing=$(missing_capabilities "$@")
@@ -585,23 +569,6 @@ install_prefix_packages() {
   fi
 }
 
-provision_python_packages() {
-  helper=$source_root/scripts/setup-python-packages.py
-  if python3 -I "$helper" --scope "$install" "$@"; then
-    return
-  else
-    status=$?
-  fi
-  [ "$status" -eq 2 ] || die 'Python package installation failed'
-  # Some distribution interpreters ship ensurepip separately.
-  sh "$source_root/scripts/install-user-packages.sh" "$z_local_prefix" python ||
-    die 'could not provision Python for the checkout virtual environment'
-  python=$z_local_prefix/pkg/bin/python3
-  [ -x "$python" ] || python=$z_local_prefix/.packages/bin/python3
-  "$python" -I "$helper" --scope "$install" "$@" ||
-    die 'Python package installation failed'
-}
-
 install_prefix_native_tools() {
   detect_manager || die 'a supported distribution package manager is required to download native runtime tools'
   archives=$(mktemp -d "$probe/native-tools.XXXXXXXX")
@@ -699,11 +666,6 @@ trap 'rm -rf -- "$probe"' EXIT
 trap 'exit 1' HUP INT TERM
 if [ "${1-}" = probe-suite ]; then
   [ "$#" -eq 6 ] || die 'invalid suite probe'
-  if [ -n "${Z_DEPENDENCY_PYTHON-}" ]; then
-    export PATH="${Z_DEPENDENCY_PYTHON%/*}:$PATH"
-  else
-    use_scope_python local
-  fi
   use_cmake_pkg_config_prefixes
   set -- "$(cmake "-DZ_PROBE_ROLE=$2" "-DZ_PROBE_MODULE=$3" "-Dcomponents=$4" \
     "-DZ_PB_CANONICAL_INTEROP=${5:-ON}" "-DZ_PB_GO_INTEROP=$6" -P "$source_root/cmake/ResolveBuild.cmake")"

@@ -73,8 +73,6 @@ $setupOptions = @{
 }
 $savedZprove = $env:ZPROVE_JS
 $savedDependencyPath = $env:Z_DEPENDENCY_PATH
-$savedPython = $env:Z_DEPENDENCY_PYTHON
-$env:Z_DEPENDENCY_PYTHON = ''
 $env:Z_DEPENDENCY_PATH = ''
 try {
     if ($interactive) {
@@ -123,8 +121,7 @@ try {
         "-DZ_DEPENDENCY_BIN_PATH=$env:Z_DEPENDENCY_PATH" `
         "-DZ_DEPENDENCY_PREFIX_PATH=$env:CMAKE_PREFIX_PATH" `
         "-DZ_DEPENDENCY_PKG_CONFIG_PATH=$env:PKG_CONFIG_PATH" `
-        "-DZ_DEPENDENCY_PKG_CONFIG=$env:PKG_CONFIG" `
-        "-DZ_DEPENDENCY_PYTHON_EXECUTABLE=$env:Z_DEPENDENCY_PYTHON"
+        "-DZ_DEPENDENCY_PKG_CONFIG=$env:PKG_CONFIG"
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
     if ($target -ceq $buildHost) {
@@ -154,6 +151,5 @@ try {
 } finally {
     $env:ZPROVE_JS = $savedZprove
     $env:Z_DEPENDENCY_PATH = $savedDependencyPath
-    $env:Z_DEPENDENCY_PYTHON = $savedPython
     if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse }
 }

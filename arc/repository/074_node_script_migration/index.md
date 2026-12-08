@@ -148,8 +148,14 @@ interoperability frameworks.
   suites passed. The full HTTP, native ping discovery, federation and SSF
   fixtures passed with the native HTTP allocators registered before their
   multiplexers start. The standalone Python rekey fixture and the Python
-  support it uses remain in the first migration PR. Its Node.js port and
-  the rekey scenario previously also called by HTTP move in the follow-up.
+  support it used remained in the first migration commit. The follow-up
+  runs the [standalone rekey fixture](../../../zum/itest/zumdrekey) and the
+  HTTP fixture's rekey scenario with [Node.js crypto](../../../zum/itest/zum-rekey).
+  Both exercise recovery after partial rotation, idempotent retry, and backup
+  restore. The standalone fixture also checks the persisted SSF callback
+  credential under both keys. The Python fixture modules and their package
+  installer have been removed. On Linux, both fixtures and their staging
+  checks passed all four CTests.
 - The [TCP kernel interoperability fixture](../../../zutcp/interop/zutcptcp)
   passed all 36 live Linux profiles and reproduced the 36 Python reports.
   The Windows wrapper replayed retained evidence from a path with spaces.

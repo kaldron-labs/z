@@ -709,31 +709,9 @@ if ($Components -or $TestModules -or $Selection) {
             if ($LASTEXITCODE) { throw "Cannot provision $tool" }
         }
     }
-    $pythonPackages = @($requirements | Where-Object { $_ -eq 'python-cryptography' } |
-        ForEach-Object { $_.Substring(7) })
-    if ($requirements -contains 'python3' -or $pythonPackages) {
-        if ($Tools -notcontains 'python') {
-            & $PSCommandPath -Cache $Cache -FixtureInstallRoot $FixtureInstallRoot -Tools @('python') `
-                -Offline:$Offline -PreferInstalled:$PreferInstalled -OfferPackageScopes:$OfferPackageScopes -Scope $Scope
-        }
-        if ($pythonPackages) {
-            $helper = Join-Path $PSScriptRoot 'setup-python-packages.py'
-            $python = & python -I $helper --scope $Scope --select
-            if ($LASTEXITCODE) { throw 'Cannot select a Python virtual environment' }
-            if ($python) { $probe = $python } else { $probe = (Get-Command python.exe).Source }
-            $imports = 'import ' + ($pythonPackages -join ', ')
-            & $probe -I -c $imports 2>$null
-            if ($LASTEXITCODE) {
-                $python = & python -I $helper --scope $Scope @pythonPackages
-                if ($LASTEXITCODE) { throw 'Cannot provision Python packages' }
-            }
-            if ($python) {
-                $env:Z_DEPENDENCY_PYTHON = $python
-                $bin = Split-Path -Parent $python
-                Add-ZDependencyBins @($bin)
-                $env:PATH = "$bin;$env:PATH"
-            }
-        }
+    if ($requirements -contains 'python3' -and $Tools -notcontains 'python') {
+        & $PSCommandPath -Cache $Cache -FixtureInstallRoot $FixtureInstallRoot -Tools @('python') `
+            -Offline:$Offline -PreferInstalled:$PreferInstalled -OfferPackageScopes:$OfferPackageScopes -Scope $Scope
     }
     if ($resolverArgs -contains '-DZ_TLS_BROTLI=ON') { $Brotli = $true }
 }

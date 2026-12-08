@@ -1,14 +1,6 @@
 # zconfig records Windows portable/toolchain directories so regenerating a
 # build or running CTest works from a new shell. Linux prefixes are fixed.
 set(z_dependency_bins "${Z_DEPENDENCY_BIN_PATH}")
-if(Z_DEPENDENCY_PYTHON_EXECUTABLE)
-  get_filename_component(z_python_bin "${Z_DEPENDENCY_PYTHON_EXECUTABLE}" DIRECTORY)
-  list(PREPEND z_dependency_bins "${z_python_bin}")
-  set(ENV{Z_DEPENDENCY_PYTHON} "${Z_DEPENDENCY_PYTHON_EXECUTABLE}")
-  if(NOT Python3_EXECUTABLE)
-    set(Python3_EXECUTABLE "${Z_DEPENDENCY_PYTHON_EXECUTABLE}")
-  endif()
-endif()
 if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
   foreach(prefix IN ITEMS "${CMAKE_CURRENT_SOURCE_DIR}/deps" "$ENV{HOME}/.local")
     foreach(bin IN ITEMS "${prefix}/pkg/bin" "${prefix}/.packages/bin" "${prefix}/bin")

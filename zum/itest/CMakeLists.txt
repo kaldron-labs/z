@@ -56,22 +56,5 @@ set_property(TARGET zumdztccluster APPEND PROPERTY Z_TAP_FILES
 z_add_zum_http_fixture(zumdvault zumdvault)
 z_add_zum_http_fixture(zumfederationtest zumfederation zumidp fixture-ping)
 z_add_zum_http_fixture(zumssf zumssf zumidp fixture-ping)
-z_add_zum_http_fixture(zumhttptest zumhttptest fixture-ping http-app-login http-management http-rotation)
-
-find_package(Python3 REQUIRED COMPONENTS Interpreter)
-execute_process(COMMAND "${Python3_EXECUTABLE}" -c "import cryptography"
-  RESULT_VARIABLE rekey_cryptography ERROR_QUIET)
-if(NOT rekey_cryptography EQUAL 0)
-  message(FATAL_ERROR "The zumdrekey fixture needs cryptography in ${Python3_EXECUTABLE}")
-endif()
-z_add_staged_tap_script(zumdrekey "${CMAKE_CURRENT_SOURCE_DIR}/zumdrekey.py" "${Python3_EXECUTABLE}")
-set_target_properties(zumdrekey PROPERTIES Z_TAP_DIRECTORY zum/itest)
-z_stage_zum_binaries(zumdrekey)
-set_property(TARGET zumdrekey APPEND PROPERTY Z_TAP_FILES
-  "${CMAKE_CURRENT_SOURCE_DIR}/zumdrekey.py" zum/itest/zumdrekey.py
-  "${CMAKE_CURRENT_SOURCE_DIR}/zumhttp.py" zum/itest/zumhttp.py)
-set_property(TEST zumdrekey APPEND PROPERTY ENVIRONMENT
-  "PYTHONPATH=${PROJECT_SOURCE_DIR}/zi/itest:../../zum/itest" "PYTHONDONTWRITEBYTECODE=1")
-get_filename_component(python_directory "${Python3_EXECUTABLE}" DIRECTORY)
-set_property(TEST zumdrekey APPEND PROPERTY ENVIRONMENT_MODIFICATION
-  "PATH=path_list_prepend:${python_directory}")
+z_add_zum_http_fixture(zumhttptest zumhttptest fixture-ping http-app-login http-management http-rotation zum-rekey)
+z_add_zum_http_fixture(zumdrekey zumdrekey zum-rekey)

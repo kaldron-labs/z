@@ -40,7 +40,7 @@ with disposable `ZUMD_HOME` directories; deployment must select a secure
 KeyRing or Module store explicitly. The HTTP fixture provisions `global/dbKey`
 from `ZUM_DB_KEY`, then restarts without that variable to exercise Vault loading.
 An explicitly supplied wrong key fails rather than falling back to the stored
-key. The focused `zumdrekey.py` fixture loads the old key from Vault and supplies
+key. The focused `zumdrekey` Node.js fixture loads the old key from Vault and supplies
 the new key through `ZUM_DB_KEY`; failed rotations retain the old key, and a
 successful rotation persists the new key. It models interruption between
 durable database commit and Vault publication by restoring the old disposable

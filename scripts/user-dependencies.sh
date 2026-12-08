@@ -32,14 +32,6 @@ use_user_dependencies() {
   if [ -n "${CMAKE_PREFIX_PATH-}" ]; then export CMAKE_PREFIX_PATH; fi
 }
 
-use_scope_python() {
-  z_python=
-  command -v python3 >/dev/null 2>&1 || return 0
-  z_python=$(python3 -I "$source_root/scripts/setup-python-packages.py" --select --scope "$1") ||
-    return 1
-  if [ -n "$z_python" ]; then export PATH="${z_python%/*}:$PATH"; fi
-}
-
 use_scope_pkg_config() {
   pkg_config=${PKG_CONFIG:-pkg-config}
   z_pkg_config_env=${PKG_CONFIG-}

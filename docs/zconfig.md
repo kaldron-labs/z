@@ -37,7 +37,3 @@ Node package dependencies:
 - if requested scope is either `system` or `user`, node packages are installed with `user` scope (`npm -g` or `pnpm -g`)
 - probe the node package manager, preferring `pnpm` to `npm`
 - install `local` scope node package dependencies in `.../z/deps/npm` or `.../z/deps/pnpm` (depending on the node package manager)
-
-Python package dependencies:
-- if requested scope is either `system` or `user`, probe for a user-local venv in the path that should be used as `user` scope, falling back to `local` scope
-- install `local` scope python packages in a venv named `.../z/deps/python`

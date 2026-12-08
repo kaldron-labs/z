@@ -1,0 +1,67 @@
+#!/usr/bin/env node
+// Copyright 2026 Huw Rogers
+// This code is licensed by the MIT license (see LICENSE for details).
+
+import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { Residue, tapDiagnostic } from './fixture-io';
+import { Fixture } from './zum-fixture';
+import { decryptEnvelope, queryDatabase, rekey } from './zum-rekey';
+
+async function exercise(fixture) {
+  await fixture.start();
+  await fixture.enroll();
+  const token = await fixture.login();
+  await fixture.request('POST', '/admin/providers', {
+    name: 'rekey-provider', issuer: 'https://rekey.example', client_id: 'rekey-client',
+    client_secret: randomBytes(32).toString('base64url'), scopes: ['openid'], role_claim: 'roles', claim_source: 'IDToken'
+  }, { token, headers: { 'Idempotency-Key': randomBytes(16).toString('hex') }, status: 201 });
+  await fixture.adminCli();
+  const app = (await fixture.adminSecret('appEnroll', { name: 'rekey-ssf', audience: 'https://rekey.example/api' },
+    { idempotence: randomBytes(16).toString('hex') })).item;
+  const basic = Buffer.from(app.client_id + ':' + app.client_secret).toString('base64');
+  const [workload] = await fixture.request('POST', fixture.oauth(app.app_id, 'token'),
+    { grant_type: 'client_credentials', scope: 'zum.catalog' }, { form: true, headers: { Authorization: 'Basic ' + basic } });
+  const callback = 'Bearer ' + randomBytes(24).toString('base64url');
+  await fixture.request('POST', '/admin/apps/' + app.app_id + '/ssf', {
+    receiver_id: 'rekey', delivery_url: 'https://rekey.example/ssf', callback_auth: callback, expires_in: 300
+  }, { token: workload.access_token });
+  await fixture.stop();
+
+  const credential = () => {
+    const record = queryDatabase(fixture, 'SELECT hex(receiver_i_d), hex(callback_auth) FROM "a_zum.ssf_rx"').trim();
+    assert.ok(record && !record.includes('\n'), 'expected one callback credential');
+    const [identity, envelope] = record.split('|');
+    assert.ok(identity && envelope, 'callback credential was not persisted');
+    return [Buffer.from(identity, 'hex').toString('utf8'), Buffer.from(envelope, 'hex')];
+  };
+  const [identity, before] = credential();
+  const oldKey = fixture.env.ZUM_DB_KEY;
+  await rekey(fixture);
+  const [afterIdentity, after] = credential();
+  assert.ok(identity === afterIdentity && !before.equals(after), 'callback credential was not rewrapped');
+  const aad = [fixture.origin, 'zum.ssf_rx', identity, 'callbackAuth'].join('\0');
+  for (const [envelope, key] of [[before, oldKey], [after, fixture.env.ZUM_DB_KEY]]) {
+    assert.ok(decryptEnvelope(envelope, key, aad).equals(Buffer.from(callback)), 'callback plaintext changed');
+  }
+}
+
+const description = 'zumd Vault rekey and boundary retry';
+console.log('1..1');
+let residue;
+let fixture;
+let passed = false;
+try {
+  assert.ok(process.env.ZDB_MODULE && process.env.ZDB_CONNECT, 'set ZDB_MODULE and ZDB_CONNECT for a fresh rekey fixture');
+  residue = new Residue('zumd-rekey');
+  fixture = await Fixture.create(residue.directory);
+  await exercise(fixture);
+  passed = true;
+} catch (error) {
+  tapDiagnostic(error);
+} finally {
+  try { await fixture?.stop(); } catch (error) { tapDiagnostic(error); passed = false; }
+  residue?.finish(passed);
+}
+console.log(`${passed ? 'ok' : 'not ok'} 1 - ${description}`);
+process.exitCode = passed ? 0 : 1;

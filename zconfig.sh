@@ -118,14 +118,12 @@ else
 fi
 
 use_user_dependencies
-use_scope_python "$scope"
 use_scope_pkg_config
 set -- --fresh -S "$source_root" -B "$build_dir" -G Ninja
 while IFS= read -r option; do set -- "$@" "$option"; done < "$scratch/selection"
 while IFS= read -r option; do set -- "$@" "$option"; done < "$scratch/configure"
 cmake "$@" "-DZ_DEPENDENCY_PREFIX_PATH=${CMAKE_PREFIX_PATH-}" \
   "-DZ_DEPENDENCY_PKG_CONFIG_PATH=${PKG_CONFIG_PATH-}" \
-  "-DZ_DEPENDENCY_PYTHON_EXECUTABLE=$z_python" \
   "-DZ_DEPENDENCY_PKG_CONFIG=$z_pkg_config_env"
 
 # Record only a successful native configuration. An external build can also
