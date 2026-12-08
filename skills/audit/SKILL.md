@@ -53,9 +53,10 @@ For a focused review, open the topics touched by the change. For a full audit, c
 ## Static verification
 
 Treat static or temporary `ZiMultiplex` instances and multiplexers created
-solely to obtain allocators as red flags. Trace each buffer allocator to the
-running workload's multiplexer and check that transport buffers retain the
-provider's backing and registration.
+solely to obtain allocators as red flags. Check static and temporary owners
+for multiplexer members. Trace each buffer allocator to the running
+workload's multiplexer and check that transport buffers retain the provider's
+backing and registration.
 See [allocator registration](../../docs/io.md#allocator-registration).
 
 Run `scripts/zverify --module zm` for a full module audit or

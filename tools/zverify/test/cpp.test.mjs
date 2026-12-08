@@ -35,14 +35,24 @@ test('rejects static and temporary multiplexers while allowing workload owners',
     'IOBufAllocator *forwardedRegistration() {',
     '  Mx scratch;',
     '  return registerAllocator(&scratch);',
-    '}'
+    '}',
+    'static Owner wrapped;',
+    'static auto wrappedHeap = new Owner;',
+    'namespace Nested {',
+    '  struct Holder { Mx transport; };',
+    '  bool run() { Holder active; return active.transport.start(); }',
+    '}',
+    'using Wrapped = Nested::Holder;',
+    'static Wrapped aliasOwner;',
+    'extern Wrapped &borrowedOwner;',
+    'namespace Other { struct Holder {}; static Holder allowed; }'
   ].join('\n'));
   const report = f.check(['za/src/ZaOwner.cc']);
   assert.equal(report.errors.length, 0, report.stderr);
   assert.deepEqual(report.findings.filter(finding => finding.rule === 'multiplexer_lifetime')
     .map(finding => [finding.status, finding.location.line]), [
     ['proven', 4], ['proven', 11], ['proven', 12], ['proven', 15],
-    ['proven', 23], ['proven', 27]
+    ['proven', 23], ['proven', 27], ['proven', 30], ['proven', 31], ['proven', 37]
   ]);
 });
 

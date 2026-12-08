@@ -1400,14 +1400,15 @@ void testParams()
   auto socketRx = TCP::registerRx(&mx);
   auto prepared = Zhttp::TLSConfig{}.rxAllocator(rx).txAllocator(tx)
     .rxPktAllocator(socketRx);
-  auto preparedCli = TLS::clientParams(hub, prepared);
-  auto preparedSrv = TLS::serverParams(hub, prepared);
+  Zhttp::HubConfig preparedHub{&mx};
+  auto preparedCli = TLS::clientParams(preparedHub, prepared);
+  auto preparedSrv = TLS::serverParams(preparedHub, prepared);
   auto preparedH2 = Zhttp::H2Config{}.tls([&prepared](auto &tls) { tls = prepared; });
-  auto preparedH2Cli = Zhttp::TLS_::clientParams(hub, preparedH2);
-  auto preparedH2Srv = Zhttp::TLS_::serverParams(hub, preparedH2);
-  auto checkPrepared = [rx, tx, socketRx](const auto &params) {
+  auto preparedH2Cli = Zhttp::TLS_::clientParams(preparedHub, preparedH2);
+  auto preparedH2Srv = Zhttp::TLS_::serverParams(preparedHub, preparedH2);
+  auto checkPrepared = [rx, tx, socketRx, &mx](const auto &params) {
     return params.rxAllocator() == rx && params.txAllocator() == tx &&
-      tx->type == Zi::IOBufType::TxTLS &&
+      tx->type == Zi::IOBufType::TxTLS && tx->mx == &mx &&
       params.rxPktAllocator() == socketRx;
   };
   ZuCHECK(checkPrepared(preparedCli) && checkPrepared(preparedSrv) &&

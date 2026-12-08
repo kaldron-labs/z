@@ -188,6 +188,8 @@ function indexAst(context, ast, file) {
     const isFunction = functions.test(node.kind) || node.kind === 'LambdaExpr';
     const next = {
       parent: node,
+      scope: (node.kind === 'NamespaceDecl' || records.test(node.kind)) &&
+        node.name && !node.isImplicit ? (env.scope ?? '') + node.name + '::' : env.scope,
       fn: functions.test(node.kind) ? node : env.fn,
       record: records.test(node.kind) && !node.isImplicit ? node : env.record,
       loop: repeats(node) ? node : isFunction ? undefined : env.loop,
@@ -277,7 +279,8 @@ function inspectAst(context, ast, file, active, tags) {
   const sfinaeAliases = new Map();
   const names = new Map();
   const muxUses = new Map();
-  for (const { node, fn, parent } of entries) {
+  const muxOwners = new Set();
+  for (const { node, fn, parent, scope } of entries) {
     if (node.kind === 'DeclRefExpr' && multiplexerType.test(type(node))) {
       const owner = declarations.get(ref(node));
       if (owner?.fn === fn && owner?.node.kind === 'VarDecl') {
@@ -305,6 +308,9 @@ function inspectAst(context, ast, file, active, tags) {
       if (lhs) rememberCallback(backing(lhs, 'object', fn, node)?.id, rhs);
     }
     if (records.test(node.kind) && !node.isImplicit && node.completeDefinition) {
+      if (node.name && children(node).some(child =>
+        child.kind === 'FieldDecl' && multiplexerType.test(type(child))))
+        muxOwners.add((scope ?? '') + node.name);
       let visibility = node.tagUsed === 'class' ? 'private' : 'public';
       let method;
       const data = new Map();
@@ -326,7 +332,7 @@ function inspectAst(context, ast, file, active, tags) {
       if (node.name) names.set(node.name, node);
     }
   }
-  for (const { node, fn, record, loop, defaultArgCall } of entries) {
+  for (const { node, fn, record, loop, defaultArgCall, scope } of entries) {
     if (node.isImplicit || !active.has(position(node)?.file)) continue;
     if (node.kind === 'FunctionTemplateDecl') inspectSfinae(node);
     if (node.kind.endsWith('Decl') && node.name && /^[\p{ID_Start}_][\p{ID_Continue}_]*$/u.test(node.name)) {
@@ -418,7 +424,7 @@ function inspectAst(context, ast, file, active, tags) {
         'Allocating new expression inside this loop', [loop, defaultArgCall && node], { severity: 'amber' });
     if (node.kind === 'VarDecl' || node.kind === 'FieldDecl') {
       if (node.kind === 'VarDecl' && node.storageClass !== 'extern' &&
-          (node.storageClass === 'static' || node.tls || !fn) && multiplexerType.test(type(node)))
+          (node.storageClass === 'static' || node.tls || !fn) && ownsMultiplexer(type(node), scope))
         report('multiplexer_lifetime', node, 'docs/io.md#allocator-registration',
           `${node.name} has static or thread storage. Own the multiplexer in the workload`);
       else if (node.kind === 'VarDecl' && multiplexerType.test(type(node))) {
@@ -437,13 +443,14 @@ function inspectAst(context, ast, file, active, tags) {
           [list], { status: 'needs_review', severity: 'amber', extra: related ? [related] : [] });
       }
     }
-    if (node.kind === 'MaterializeTemporaryExpr' && multiplexerType.test(type(node)) &&
+    if (node.kind === 'MaterializeTemporaryExpr' && ownsMultiplexer(type(node), scope) &&
         (!fn || runtimeContext(node, fn)))
       report('multiplexer_lifetime', node, 'docs/io.md#allocator-registration',
         'Temporary ZiMultiplex. Use the workload multiplexer and pass its registered allocator handles');
     if (node.kind === 'CXXNewExpr' &&
-        (multiplexerType.test(type(node).replace(/\s*\*$/, '')) ||
-         children(node).some(child => child.kind === 'CXXConstructExpr' && multiplexerType.test(type(child))))) {
+        (ownsMultiplexer(type(node).replace(/\s*\*$/, ''), scope) ||
+         children(node).some(child =>
+           child.kind === 'CXXConstructExpr' && ownsMultiplexer(type(child), scope)))) {
       const owner = callbackParents(node, fn).find(parent => parent.kind === 'VarDecl');
       if (owner && (owner.storageClass === 'static' || owner.tls || !fn))
         report('multiplexer_lifetime', node, 'docs/io.md#allocator-registration',
@@ -473,6 +480,18 @@ function inspectAst(context, ast, file, active, tags) {
         [...accessors.values()].filter(other => other.fn !== fn).map(other => other.fn), { severity: 'red' });
   }
   inspectTimers();
+
+  function ownsMultiplexer(value, scope = '') {
+    if (multiplexerType.test(value)) return true;
+    const name = value.replace(/^(?:(?:const|volatile|class|struct)\s+)*(?:::)?/, '')
+      .replace(/(?:\s*\[\d*\])+$/, '');
+    while (scope) {
+      if (muxOwners.has(scope + name)) return true;
+      const parent = scope.lastIndexOf('::', scope.length - 3);
+      scope = parent < 0 ? '' : scope.slice(0, parent + 2);
+    }
+    return muxOwners.has(name);
+  }
 
   function inspectSfinae(fn) {
     const params = children(fn);

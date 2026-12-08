@@ -449,6 +449,7 @@ void testPoolBacking(bool grow)
   ZmRef<MxPlugin> transport = new MxPlugin{nullptr};
   ZiMultiplex mx{{}, ZuMv(transport)};
   auto allocator = mx.allocator<Zi::IOBufType::TxTCP, ZiIOBuf, 32>();
+  ZuCheckRT(allocator->mx == &mx);
   auto plugin = static_cast<BufPool *>(allocator->pool.ptr());
   int owner = 0;
   auto buf = allocator->allocBuf(&owner);
@@ -476,6 +477,7 @@ void testPoolAllocation()
   ZiMultiplex mx{{}, ZuMv(transport)};
   auto tx = mx.allocator<Zi::IOBufType::TxTCP, ZiIOBuf, 32>();
   auto rx = mx.allocator<Zi::IOBufType::Rx, ZiIOBuf, 32>();
+  ZuCheck(tx->mx == &mx && rx->mx == &mx);
   auto plugin = state->pools[0];
   auto ingress = state->pools[1];
   ZuCheck(tx->pool == plugin && rx->pool == ingress && ingress != plugin);

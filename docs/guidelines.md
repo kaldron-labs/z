@@ -37,7 +37,8 @@ in performance-oriented low-latency C++ systems and network programming.**
 - Each I/O workload owns its `ZiMultiplex` for the lifetime of that workload.
   Register its buffer allocators on that multiplexer during setup and pass the
   handles to consumers. Static multiplexers, temporary multiplexers, and
-  multiplexers created solely to obtain allocators are prohibited.
+  multiplexers created solely to obtain allocators are prohibited. The
+  restriction also applies when another object owns the multiplexer.
 
 ### No dogma
 - immutability
