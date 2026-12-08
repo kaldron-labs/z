@@ -46,6 +46,7 @@ jobs:
           persist-credentials: false
       - name: Test verifier package
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           pnpm --dir tools/zverify install --frozen-lockfile --ignore-scripts
           pnpm --dir packaging install --frozen-lockfile --ignore-scripts
           pnpm --dir scripts/toml install --frozen-lockfile --ignore-scripts
