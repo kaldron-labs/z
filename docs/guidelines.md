@@ -34,6 +34,10 @@ in performance-oriented low-latency C++ systems and network programming.**
   - threads dedicated to specific work and thread-affined data
   - fast inter-thread communication with ring buffers
 - asynchronous continuation-based functional style
+- Each I/O workload owns its `ZiMultiplex` for the lifetime of that workload.
+  Register its buffer allocators on that multiplexer during setup and pass the
+  handles to consumers. Static multiplexers, temporary multiplexers, and
+  multiplexers created solely to obtain allocators are prohibited.
 
 ### No dogma
 - immutability

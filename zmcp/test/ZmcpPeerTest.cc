@@ -21,6 +21,12 @@
 #include <zof/ZmcpServer.hh>
 #include <zof/Zmcp.hh>
 
+static Zi::IOBufAllocator *sampleAppAllocator()
+{
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App> allocator;
+  return &allocator;
+}
+
 using namespace ZuTestUtil;
 
 static uint64_t zmcpAllocated()
@@ -106,9 +112,9 @@ static ZuSpan<uint8_t> mutableBytes(char (&s)[N]) {
 
 struct HTTPRx : ZiRxStream<ZiRxQueue> {
   HTTPRx(ZuSpan<uint8_t> data) {
-    static ZiMultiplex mx;
-    static auto allocator =
-      mx.allocator<Zi::IOBufType::App, ZiRxQueue::Node, ZiIOBuf_DefltSize>();
+    static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiRxQueue::Node,
+        ZiIOBuf_DefltSize> storage;
+    auto *allocator = &storage;
     auto buf = ZmRef<ZiRxQueue::Node>{allocator->allocBuf()};
     buf->append(data);
     push(ZuMv(buf));
@@ -409,7 +415,7 @@ struct HTTPResponderHarness : public Zjrpc::Dispatcher<HTTPResponderHarness<Cata
     return true;
   }
   bool receive(ZuCSpan input) {
-    ZmRef<ZiIOBuf> body = Zjrpc::batchBufAllocator()->allocBuf();
+    ZmRef<ZiIOBuf> body = sampleAppAllocator()->allocBuf();
     *body << input;
     return Dispatch::receive(ZuMv(body), [this](auto message, int policy) {
       if (policy == Zjrpc::RoutePolicy::Abort) { failed(); return false; }
@@ -458,7 +464,7 @@ static void batchDeclarationTest()
   ZuCheck(batch.request<Echo>(int64_t{51}, EchoReq{51}));
   batch.notify<Echo>(EchoReq{52});
   ZuCheck(batch.count() == 2 && batch.calls() == 1);
-  auto frame = batch.frame(Zjrpc::Default::MaxJSONBytes);
+  auto frame = batch.frame(sampleAppAllocator(), Zjrpc::Default::MaxJSONBytes);
   ZuCheck(frame, (return));
   auto parsed = Zjrpc::parse(ZuSpan<char>{frame->span()}, frame->length);
   ZuCheck(parsed.batch(), (return));
@@ -523,6 +529,7 @@ static void httpBatchTest_()
   if constexpr (Streaming) {
     Zhttp::SSEDecoder decoder{harness.limits().maxSSELineBytes,
       harness.limits().maxSSEEventBytes};
+    decoder.allocator(sampleAppAllocator());
     ZuCheckRT(decoder.feed(output.data, [&process](const auto &event) {
       process(event.body->span());
     }));
@@ -592,7 +599,7 @@ public:
   template <typename L> void continue_(L &&l) { m_turns.push(ZuFwd<L>(l)); }
 
   bool receive(ZuCSpan input) {
-    ZmRef<ZiIOBuf> body = Zjrpc::batchBufAllocator()->allocBuf();
+    ZmRef<ZiIOBuf> body = sampleAppAllocator()->allocBuf();
     *body << input;
     return Dispatch::receive(ZuMv(body), [this](auto message, int policy) {
       if (policy == Zjrpc::RoutePolicy::Abort) { fail_(); return false; }
@@ -821,7 +828,7 @@ static void emptyTest()
     "\"supportedVersions\":[\"2026-07-28\"]}}";
   ZuCheck(client.receive(discovered, emit));
   ZuCheck(client.tools(emit).is<int64_t>());
-  ZmRef<ZiIOBuf> listed = Zjrpc::stdioBufAllocator()->allocBuf();
+  ZmRef<ZiIOBuf> listed = sampleAppAllocator()->allocBuf();
   *listed << "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{"
     "\"tools\":[]}}";
   ZuCheck(client.receive(ZuMv(listed), emit));
@@ -904,7 +911,7 @@ static void clientTest()
   ZuCheck(out == expected);
   auto toolsID = client.tools(emit);
   ZuCheck(toolsID.is<int64_t>() && toolsID.template p<int64_t>() == 3);
-  ZmRef<ZiIOBuf> catalog = Zjrpc::stdioBufAllocator()->allocBuf();
+  ZmRef<ZiIOBuf> catalog = sampleAppAllocator()->allocBuf();
   *catalog << "{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{"
     "\"tools\":[{\"name\":\"echo\"}]}}";
   ZuCheck(client.receive(ZuMv(catalog), emit));
@@ -1190,6 +1197,10 @@ static void completionPostsTest()
 static void httpTest()
 {
   ZuTestScopeRT(http);
+  const Zhttp::ChannelOps ops{};
+  Zhttp::Channel channel{ops};
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiRxQueue::Node> nodes;
+  channel.appAllocators(sampleAppAllocator(), &nodes);
   HTTPHarness parser;
   Zhttp::Target target;
   char path[] = "/mcp";
@@ -1208,7 +1219,7 @@ static void httpTest()
     Zhttp::FieldSection::Final, mutableBytes(method));
   parser.template header<HTTPHarness::Name>(
     Zhttp::FieldSection::Final, mutableBytes(name));
-  ZuCheckRT(parser.bodyInfo(Zhttp::BodyType::Fixed, 7));
+  ZuCheckRT(parser.bodyInfo(&channel, Zhttp::BodyType::Fixed, 7));
   HTTPRx rx{mutableBytes(body)};
   ZuCheckRT(parser.body(rx));
   parser.complete(static_cast<void *>(nullptr), true);
@@ -1222,7 +1233,7 @@ static void httpTest()
   ZuCheckRT(parser.operation(Zhttp::Method::DELETE, target));
   parser.template header<HTTPHarness::Origin>(
     Zhttp::FieldSection::Final, mutableBytes(origin));
-  ZuCheckRT(parser.bodyInfo(Zhttp::BodyType::Fixed, 0));
+  ZuCheckRT(parser.bodyInfo(&channel, Zhttp::BodyType::Fixed, 0));
   parser.complete(static_cast<void *>(nullptr), true);
   ZuCheckRT(parser.deletes == 1);
 
@@ -1231,7 +1242,7 @@ static void httpTest()
   ZuCheckRT(parser.operation(Zhttp::Method::POST, target));
   parser.template header<HTTPHarness::Origin>(
     Zhttp::FieldSection::Final, mutableBytes(origin));
-  ZuCheckRT(!parser.bodyInfo(Zhttp::BodyType::Fixed, 5));
+  ZuCheckRT(!parser.bodyInfo(&channel, Zhttp::BodyType::Fixed, 5));
   parser.complete(static_cast<void *>(nullptr), false);
   ZuCheckRT(parser.corrupt == 1);
 
@@ -1240,7 +1251,7 @@ static void httpTest()
   ZuCheckRT(parser.operation(Zhttp::Method::POST, target));
   parser.template header<HTTPHarness::Origin>(
     Zhttp::FieldSection::Final, mutableBytes(rejectedOrigin));
-  ZuCheckRT(!parser.bodyInfo(Zhttp::BodyType::Fixed, 0));
+  ZuCheckRT(!parser.bodyInfo(&channel, Zhttp::BodyType::Fixed, 0));
   parser.complete(static_cast<void *>(nullptr), false);
   ZuCheckRT(parser.originRejected == 1);
 
@@ -1383,7 +1394,7 @@ static void httpTest()
   ZuCheckRT(generic.bodyPolicy() == Zhttp::BodyPolicy::None);
 
   // HTTP output must retain the dispatcher's borrowed input until it closes.
-  ZmRef<ZiIOBuf> input = Zjrpc::batchBufAllocator()->allocBuf();
+  ZmRef<ZiIOBuf> input = sampleAppAllocator()->allocBuf();
   using WireMessage = Zmcp::Server_::DispatchPolicy<EchoCatalog>::Message;
   WireMessage pinned{Zjrpc::ErrorMessage{
     Zjrpc::ID{int64_t{23}}, Zjrpc::ErrorCode::InvalidRequest, "Duplicate request ID"}};
@@ -1603,8 +1614,7 @@ static void httpTest()
   fixed.status(200);
   fixed.template header<Zmcp::SessionID>(
     Zhttp::FieldSection::Final, mutableBytes(responseSession));
-  ZuCheckRT(fixed.bodyInfo(
-    Zhttp::BodyType::Fixed, sizeof(responseBody) - 1));
+  ZuCheckRT(fixed.bodyInfo(&channel, Zhttp::BodyType::Fixed, sizeof(responseBody) - 1));
   HTTPRx fixedRx{mutableBytes(responseBody)};
   ZuCheckRT(fixed.body(fixedRx));
   fixed.complete(static_cast<void *>(nullptr), true);
@@ -1622,7 +1632,7 @@ static void httpTest()
   streamed.status(200);
   streamed.template header<HTTPResponseHarness::ContentType,
     HTTPResponseHarness::SSEContent>(Zhttp::FieldSection::Final);
-  ZuCheckRT(streamed.bodyInfo(Zhttp::BodyType::Streamed, 0));
+  ZuCheckRT(streamed.bodyInfo(&channel, Zhttp::BodyType::Streamed, 0));
   char sse1[] = "id: 1\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"not";
   char sse2[] = "ifications/progress\"}\n\n"
     "id: 2\ndata: {\"jsonrpc\":\"2.0\",\"id\":21,\"result\":{}}\n\n";
@@ -1642,7 +1652,7 @@ static void httpTest()
   rejectedEvent.status(200);
   rejectedEvent.template header<HTTPResponseHarness::ContentType,
     HTTPResponseHarness::SSEContent>(Zhttp::FieldSection::Final);
-  ZuCheckRT(rejectedEvent.bodyInfo(Zhttp::BodyType::Streamed, 0));
+  ZuCheckRT(rejectedEvent.bodyInfo(&channel, Zhttp::BodyType::Streamed, 0));
   char rejectedSSE[] = "data: {}\n\n";
   HTTPRx rejectedRx{mutableBytes(rejectedSSE)};
   ZuCheckRT(!rejectedEvent.body(rejectedRx));
@@ -1654,8 +1664,7 @@ static void httpTest()
   jsonOverride.status(200);
   jsonOverride.template header<HTTPResponseHarness::ContentType,
     HTTPResponseHarness::JSONContent>(Zhttp::FieldSection::Final);
-  ZuCheckRT(jsonOverride.bodyInfo(
-    Zhttp::BodyType::Fixed, sizeof(responseBody) - 1));
+  ZuCheckRT(jsonOverride.bodyInfo(&channel, Zhttp::BodyType::Fixed, sizeof(responseBody) - 1));
   HTTPRx jsonOverrideRx{mutableBytes(responseBody)};
   ZuCheckRT(jsonOverride.body(jsonOverrideRx));
   jsonOverride.complete(static_cast<void *>(nullptr), true);
@@ -1664,7 +1673,7 @@ static void httpTest()
   HTTPResponseHarness bounded;
   bounded.streaming(true);
   bounded.limits_.maxSSELineBytes = 4;
-  ZuCheckRT(bounded.bodyInfo(Zhttp::BodyType::Streamed, 0));
+  ZuCheckRT(bounded.bodyInfo(&channel, Zhttp::BodyType::Streamed, 0));
   char oversizedSSE[] = "data: {}\n\n";
   HTTPRx boundedRx{mutableBytes(oversizedSSE)};
   ZuCheckRT(!bounded.body(boundedRx));

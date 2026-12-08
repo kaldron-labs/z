@@ -15,6 +15,12 @@
 namespace ZutcpTest {
 using namespace Zutcp;
 
+inline Zi::IOBufAllocator *sampleRxAllocator() {
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::Rx, Zutcp_::BufNode,
+    BufSize, ZiIOBuf_Align, ZuStringT<"Zutcp.Pkt.Rx">> allocator;
+  return &allocator;
+}
+
 template <typename Policy>
 Zi::IOBufAllocator *plaintextAllocator(ZiMultiplex *mx) {
   return [mx]<

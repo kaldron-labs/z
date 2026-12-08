@@ -38,8 +38,10 @@ using Entry = MT<Order, "D">;
 constexpr char Wire[] = "8=FIX.4.4\1" "9=12\1" "35=D\1" "11=abc\1" "10=171\1";
 static TxBody::Ref body(bool admin = false) {
   Fmt::Error error;
-  if (!admin) return TxBody::encode<Entry>(Order{"abc"}, 99, error);
-  Session::Msg c; c.p<Session::HeartBt>(Session::HeartBt{}); return TxBody::control(c, error);
+  if (!admin) return TxBody::encode<Entry>(ZfixTest::sampleBodyAllocator(), Order{"abc"}, 99,
+      error);
+  Session::Msg c; c.p<Session::HeartBt>(Session::HeartBt{});
+      return TxBody::control(ZfixTest::sampleBodyAllocator(), c, error);
 }
 static auto frame() {
   auto buf = frameBuf();
@@ -362,7 +364,8 @@ struct SessionOwner : public LinkTx<SessionOwner> {
     LinkState source{config()}; Fmt::Error e;
     SessionEvent event{.actions = SessionAction::SendLogon, .state = State::Logon,
       .connection = 1, .epoch = 1, .change = 2, .heartBtInt = 30};
-    auto b = controlBody(SessionAction::SendLogon, event, source, 1, {}, e,
+    auto b = controlBody(ZfixTest::sampleBodyAllocator(), SessionAction::SendLogon, event,
+        source, 1, {}, e,
       Fmt::Limits::FrameBytes);
     apply_(event, ZuMv(b)); drain();
   }
@@ -484,6 +487,8 @@ struct AdmitTask {
 };
 
 struct AdmitApp {
+  Zi::IOBufAllocator *fixBodyAllocator() const { return ZfixTest::sampleBodyAllocator(); }
+  Zi::IOBufAllocator *fixTraceAllocator() const { return ZfixTest::sampleTraceAllocator(); }
   using Queue = ZmList<AdmitTask, ZmListHeapID<"Zfix.WireTest.Owner">>;
   Queue		queue;
   AdmitMux	mux;
@@ -672,7 +677,7 @@ friend inline ZuStringT<"Zfix.WireTest.Link"> ZmHeapID(AdmitLink *);
 
   int control(uint64_t seqNo, const Session::Msg &msg) {
     Fmt::Error error;
-    auto body = TxBody::control(msg, error);
+    auto body = TxBody::control(ZfixTest::sampleBodyAllocator(), msg, error);
     auto peer = config(); peer.identity.local = "PEER"; peer.identity.peer = "LOCAL";
     auto cfg = txConfig(ZuMv(peer));
     auto frame = txFrame(frameBuf(), *body, cfg,
@@ -699,8 +704,10 @@ static void queuedBeforeReady()
   ZuCheck(link->replies.length() == 1 && link->session_().admissionPending());
 
   Fmt::Error error;
-  link->beforeReady = TxBody::encode<Entry>(Order{"first"}, 1, error);
-  link->afterReady = TxBody::encode<Entry>(Order{"second"}, 2, error);
+  link->beforeReady = TxBody::encode<Entry>(ZfixTest::sampleBodyAllocator(), Order{"first"}, 1,
+      error);
+  link->afterReady = TxBody::encode<Entry>(ZfixTest::sampleBodyAllocator(), Order{"second"}, 2,
+      error);
   ZuCheck(link->beforeReady && link->afterReady && !error);
   // Public Ready observers bracket the real lifecycle handoff with submissions.
   // Admission itself is not Ready: it requires Tx/Rx recovery owner turns first.

@@ -334,6 +334,7 @@ struct App {
   Ztc::ListenerCf	cf;
   ZmSemaphore		*done = nullptr;
   bool			failed = false;
+  Zi::IOBufAllocator	*rxAllocator = nullptr;
 
   struct Egress {
     using FrameQ =
@@ -624,11 +625,8 @@ struct App {
     unsigned incoming = rx.length();
     unsigned held = message ? message->length : 0;
     if (incoming > hub->config().maxFrame - held) { state.closed = true; return -1; }
-    auto alloc = []() -> ZmRef<ZiRxQueue::Node> {
-      static ZiMultiplex mx{ZiMxParams{}.scheduler(
-	[](auto &params) { params.id("Ztc.Hub.Rx"); })};
-      static auto allocator = mx.allocator<Zi::IOBufType::App, ZiRxQueue::Node>();
-      return allocator->allocBuf();
+    auto alloc = [this]() -> ZmRef<ZiRxQueue::Node> {
+      return rxAllocator->allocBuf();
     };
     while (rx.length()) {
       Ztc::HubFrame buf;
@@ -965,6 +963,8 @@ public:
     m_server{&m_app, ZiIP{m_cf.bind}, m_cf.port} { }
 
   bool init(ZiMultiplex *mx) {
+    m_app.rxAllocator = mx->allocator<Zi::IOBufType::App, ZiRxQueue::Node>();
+    if (!m_app.rxAllocator) return false;
     Zws::Config ws;
     ws.maxMessage = m_hub->config().maxFrame;
     ws.maxQueuedInput = m_hub->config().telemetryBytes;

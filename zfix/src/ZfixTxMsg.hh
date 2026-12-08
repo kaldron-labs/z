@@ -183,6 +183,8 @@ class ZfixAPI TxBody : public ZiIOBuf {
 public:
   using Ref = ZmRef<const TxBody>;
 
+  static Zi::IOBufAllocator *registerAllocator(ZiMultiplex *);
+
   TxBody(uint8_t *data, unsigned size, Zi::IOBufAllocator_ *allocator,
       void *owner = nullptr, unsigned length = 0,
       bool builtin = false, bool registered = false) :
@@ -212,21 +214,22 @@ public:
   }
 
   template <typename Entry>
-  static Ref encode(const typename Entry::Object &o, uint64_t id,
+  static Ref encode(Zi::IOBufAllocator *allocator, const typename Entry::Object &o, uint64_t id,
       Fmt::Error &error, Fmt::Limits limits = {}) {
     if (Session::type(Entry::MsgType)) {
       error = {Fmt::ErrorCode::Reserved, 35}; return {};
     }
-    return encodeRaw<Entry>(o, id, false, error, limits);
+    return encodeRaw<Entry>(allocator, o, id, false, error, limits);
   }
 
   // External managers choose their own control schemas and administrative
   // classification; raw conversion reserves no built-in session MsgTypes.
   template <typename Entry>
-  static Ref encodeRaw(const typename Entry::Object &o, uint64_t id, bool admin,
+  static Ref encodeRaw(Zi::IOBufAllocator *allocator, const typename Entry::Object &o,
+      uint64_t id, bool admin,
       Fmt::Error &error, Fmt::Limits limits = {}) {
     using S = Fmt::Schema<typename Entry::Object, typename Entry::Mapping>;
-    auto buf = start(Entry::MsgType, S::Leaves::N, id, admin, error, limits);
+    auto buf = start(allocator, Entry::MsgType, S::Leaves::N, id, admin, error, limits);
     if (!buf) return {};
     auto cfg = limits;
     cfg.frameBytes -= buf->m_typeLen;
@@ -243,32 +246,34 @@ public:
   // Archive reload validates the application-selected schema and retains exact
   // bytes. Store the entry/facet identity with history; no union trial decoding.
   template <typename Entry>
-  static Ref restore(ZuCSpan bytes, uint64_t id, Fmt::Error &error, Fmt::Limits limits = {}) {
+  static Ref restore(Zi::IOBufAllocator *allocator, ZuCSpan bytes, uint64_t id,
+    Fmt::Error &error, Fmt::Limits limits = {}) {
     if (Session::type(Entry::MsgType)) { error = {Fmt::ErrorCode::Reserved, 35}; return {}; }
-    return restore_<Entry>(bytes, id, false, error, limits);
+    return restore_<Entry>(allocator, bytes, id, false, error, limits);
   }
 
   template <typename Entry>
-  static Ref restoreControl(ZuCSpan bytes, uint64_t id,
+  static Ref restoreControl(Zi::IOBufAllocator *allocator, ZuCSpan bytes, uint64_t id,
       Fmt::Error &error, Fmt::Limits limits = {}) {
     if (!Session::type(Entry::MsgType)) { error = {Fmt::ErrorCode::Unresolved, 35}; return {}; }
-    return restore_<Entry>(bytes, id, true, error, limits);
+    return restore_<Entry>(allocator, bytes, id, true, error, limits);
   }
 
   template <typename Entry>
-  static Ref restoreRaw(ZuCSpan bytes, uint64_t id, bool admin,
+  static Ref restoreRaw(Zi::IOBufAllocator *allocator, ZuCSpan bytes, uint64_t id, bool admin,
       Fmt::Error &error, Fmt::Limits limits = {}) {
-    return restore_<Entry>(bytes, id, admin, error, limits);
+    return restore_<Entry>(allocator, bytes, id, admin, error, limits);
   }
 
-  static Ref restoreControl(ZuCSpan msgType, ZuCSpan bytes, uint64_t id,
+  static Ref restoreControl(Zi::IOBufAllocator *, ZuCSpan msgType, ZuCSpan bytes, uint64_t id,
     Fmt::Error &, Fmt::Limits limits = {});
-  static Ref control(const Session::Msg &, Fmt::Error &, unsigned mode = Transport::FIX4,
+  static Ref control(Zi::IOBufAllocator *, const Session::Msg &, Fmt::Error &,
+      unsigned mode = Transport::FIX4,
     Fmt::Limits limits = {}, uint64_t id = 0);
 
 private:
   template <typename Entry>
-  static Ref restore_(ZuCSpan bytes, uint64_t id, bool admin,
+  static Ref restore_(Zi::IOBufAllocator *allocator, ZuCSpan bytes, uint64_t id, bool admin,
       Fmt::Error &error, Fmt::Limits limits) {
     error = {};
     using O = Entry::Object;
@@ -289,7 +294,7 @@ private:
 	if (!error) error = TxFrame_::match<Key>(bytes, input.selector);
 	if (error) return {};
       }
-      auto buf = archive_<Entry>(bytes, id, admin, error, limits);
+      auto buf = archive_<Entry>(allocator, bytes, id, admin, error, limits);
       return buf;
     }
   }
@@ -309,7 +314,8 @@ private:
   };
 
   template <typename Entry>
-  static ZmRef<TxBody> archive_(ZuCSpan bytes, uint64_t id, bool admin,
+  static ZmRef<TxBody> archive_(Zi::IOBufAllocator *allocator, ZuCSpan bytes, uint64_t id,
+      bool admin,
       Fmt::Error &error, Fmt::Limits limits) {
     using O = Entry::Object;
     using Facet = Entry::Mapping;
@@ -317,7 +323,7 @@ private:
     if (S::Leaves::N > limits.parseBytes/sizeof(Fmt::Position)) {
       error = {Fmt::ErrorCode::Size}; return {};
     }
-    auto buf = start(Entry::MsgType, S::Leaves::N, id, admin, error, limits);
+    auto buf = start(allocator, Entry::MsgType, S::Leaves::N, id, admin, error, limits);
     if (!buf) return {};
     if (bytes.length() > limits.frameBytes - buf->m_typeLen ||
 	bytes.length() > TxBodyAllocMax() - buf->m_bodyOffset) {
@@ -356,7 +362,8 @@ private:
   }
 
   static unsigned TxBodyAllocMax();
-  static ZmRef<TxBody> start(ZuCSpan, unsigned slots, uint64_t, bool, Fmt::Error &, Fmt::Limits);
+  static ZmRef<TxBody> start(Zi::IOBufAllocator *, ZuCSpan, unsigned slots, uint64_t, bool,
+      Fmt::Error &, Fmt::Limits);
   static ZuSpan<char> grow(void *, unsigned used, unsigned needed);
   ZuSpan<char> storage() { return {data() + m_bodyOffset, size - m_bodyOffset}; }
 

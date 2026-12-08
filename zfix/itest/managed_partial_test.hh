@@ -258,7 +258,7 @@ static bool partialLogon(int fd)
 {
   Session::Msg msg; msg.p<Session::Logon>(Session::Logon{});
   Fmt::Error error;
-  auto body = TxBody::control(msg, error);
+  auto body = TxBody::control(ZfixTest::sampleBodyAllocator(), msg, error);
   using Allocator = Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize>;
   auto frame = body ? txFrame(ZfixTest::Allocator<Allocator>::get()->allocBuf(),
     *body, txConfig(config(true,
@@ -287,14 +287,14 @@ static void managedPartial()
   ZuTestScope(managedPartial);
   // Below the field limit, above the deliberately small real TCP window.
   enum { PayloadBytes = 200<<10 };
-  PartialState state;
-  PartialServer server{&state}; PartialClient client{&state};
   ZiMultiplex mx{ZiMxParams{}.scheduler([](auto &s) {
     s.nThreads(5)
       .thread(1, [](auto &t) { t.isolated(1); }).thread(2, [](auto &t) { t.isolated(1); })
       .thread(3, [](auto &t) { t.isolated(1); }).thread(4, [](auto &t) { t.isolated(1); })
       .thread(5, [](auto &t) { t.isolated(1); });
   }).rxThread(1).txThread(2)};
+  PartialState state;
+  PartialServer server{&state}; PartialClient client{&state};
   partialSend = &state;
   bool si = server.init(Network::ServerParams{&mx, "3", "4"});
   bool ci = client.init(Network::ClientParams{&mx, "3", "4"}); ZuCheck(si && ci);
@@ -317,7 +317,8 @@ static void managedPartial()
     bool logon = partialLogon(raw) && wait(state.initialReady); ZuCheck(logon);
     if (!logon) break;
     Fmt::Error error;
-    state.replacement = TxBody::encode<OrderMsg>(Order{"repriced"}, 401, error);
+    state.replacement = TxBody::encode<OrderMsg>(client.fixBodyAllocator(), Order{"repriced"},
+        401, error);
     ZuCheck(!error && state.replacement); if (error || !state.replacement) break;
     server.rxRun([link = server.session] {
       int size = 4096; auto s = link->state();
@@ -330,7 +331,8 @@ static void managedPartial()
 	data->ensure(PayloadBytes);
 	memset(data->data(), 'X', PayloadBytes); data->length = PayloadBytes;
 	Fmt::Error error;
-	auto body = TxBody::encode<OrderMsg>(Order{data->cspan()}, 301, error);
+	auto body = TxBody::encode<OrderMsg>(link->app()->fixBodyAllocator(),
+	    Order{data->cspan()}, 301, error);
 	if (error || !body) { link->state()->fail(); return; }
 	link->enqueue(ZuMv(body));
       });

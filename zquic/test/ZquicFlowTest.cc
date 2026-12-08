@@ -4,6 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include "ZquicTestBuffers.hh"
+
 #include <zof/ZuTestUtil.hh>
 #include <zof/Zquic.hh>
 
@@ -66,7 +68,7 @@ static ZmRef<ZiIOBuf> streamPkt(
 {
   ZmRef<ZiIOBuf> packet = ([](void *owner) {
       static Zi::IOBufAllocator *allocator =
-	([] { static ZiMultiplex mx; return Zquic::pktRxAllocator(&mx); })();
+	ZquicTest::sampleRxAllocator<>();
       return allocator->allocBuf(owner, 0);
     })(nullptr);
   if (ZuUnlikely(!packet)) return nullptr;

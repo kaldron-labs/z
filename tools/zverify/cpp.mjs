@@ -19,6 +19,7 @@ const control = 'skills/audit/references/control-flow.md';
 const memory = 'skills/audit/references/memory.md';
 const children = node => node?.inner ?? [];
 const type = node => node?.type?.desugaredQualType ?? node?.type?.qualType ?? '';
+const multiplexerType = /^(?:(?:const|volatile|class|struct)\s+)*(?:::)?ZiMultiplex(?:\s*\[\d*\])*$/;
 // Clang can spell a deduced array reference as T &[N].
 const reference = value => /\(&&?\)|&\s*(?:\[[^\]]*\]\s*)*$/.test(value);
 const span = value =>
@@ -275,7 +276,16 @@ function inspectAst(context, ast, file, active, tags) {
   let callbackCycles = 0;
   const sfinaeAliases = new Map();
   const names = new Map();
-  for (const { node, fn } of entries) {
+  const muxUses = new Map();
+  for (const { node, fn, parent } of entries) {
+    if (node.kind === 'DeclRefExpr' && multiplexerType.test(type(node))) {
+      const owner = declarations.get(ref(node));
+      if (owner?.fn === fn && owner?.node.kind === 'VarDecl') {
+        const uses = muxUses.get(owner.node) ?? [];
+        uses.push({ node, parent });
+        muxUses.set(owner.node, uses);
+      }
+    }
     if (node.kind === 'ClassTemplateDecl' && node.name === 'ZmBlock' &&
         blockTemplate?.id !== node.id)
       blockTemplate = blockTemplate === undefined ? node : null;
@@ -407,6 +417,16 @@ function inspectAst(context, ast, file, active, tags) {
       report('allocation_in_loop', defaultArgCall ?? node, memory + '#heap-allocation',
         'Allocating new expression inside this loop', [loop, defaultArgCall && node], { severity: 'amber' });
     if (node.kind === 'VarDecl' || node.kind === 'FieldDecl') {
+      if (node.kind === 'VarDecl' && node.storageClass !== 'extern' &&
+          (node.storageClass === 'static' || node.tls || !fn) && multiplexerType.test(type(node)))
+        report('multiplexer_lifetime', node, 'docs/io.md#allocator-registration',
+          `${node.name} has static or thread storage. Own the multiplexer in the workload`);
+      else if (node.kind === 'VarDecl' && multiplexerType.test(type(node))) {
+        const uses = muxUses.get(node);
+        if (uses?.length && uses.every(allocatorOnlyUse))
+          report('multiplexer_lifetime', node, 'docs/io.md#allocator-registration',
+            `${node.name} is used only for allocator registration or lookup. Use the workload multiplexer`);
+      }
       if (retainsListValues(type(node))) {
         const list = names.get('ZmList');
         const listFile = context.cppPaths.find(path => path.endsWith('/ZmList.hh'));
@@ -416,6 +436,18 @@ function inspectAst(context, ast, file, active, tags) {
           `${node.name} holds a retained reference in a separate ZmList node; review shared ownership`,
           [list], { status: 'needs_review', severity: 'amber', extra: related ? [related] : [] });
       }
+    }
+    if (node.kind === 'MaterializeTemporaryExpr' && multiplexerType.test(type(node)) &&
+        (!fn || runtimeContext(node, fn)))
+      report('multiplexer_lifetime', node, 'docs/io.md#allocator-registration',
+        'Temporary ZiMultiplex. Use the workload multiplexer and pass its registered allocator handles');
+    if (node.kind === 'CXXNewExpr' &&
+        (multiplexerType.test(type(node).replace(/\s*\*$/, '')) ||
+         children(node).some(child => child.kind === 'CXXConstructExpr' && multiplexerType.test(type(child))))) {
+      const owner = callbackParents(node, fn).find(parent => parent.kind === 'VarDecl');
+      if (owner && (owner.storageClass === 'static' || owner.tls || !fn))
+        report('multiplexer_lifetime', node, 'docs/io.md#allocator-registration',
+          'ZiMultiplex allocated for static or thread storage. Own the multiplexer in the workload');
     }
     if (node.kind === 'LambdaExpr') inspectLambda(node, fn);
     if (fn && node.kind === 'DeclRefExpr' && declarations.get(ref(node))?.fn === fn) {
@@ -1015,6 +1047,19 @@ function inspectAst(context, ast, file, active, tags) {
     for (let parent = byNode.get(node); parent && parent !== fn && parent.kind !== 'LambdaExpr';
       parent = byNode.get(parent)) parents.push(parent);
     return parents;
+  }
+
+  function allocatorOnlyUse({ node, parent }) {
+    if (parent?.kind === 'MemberExpr')
+      return ['allocator', 'findAllocator'].includes(parent.name);
+    if (parent?.kind !== 'UnaryOperator' || parent.opcode !== '&') return false;
+    const parents = callbackParents(node);
+    const call = parents.find(parent => callKinds.test(parent.kind));
+    if (!call) return false;
+    // Only classify a direct argument. Other expressions can use the
+    // address while evaluating an unrelated call or building an owner.
+    const direct = children(call).slice(1).some(arg => unwrap(arg) === parent);
+    return direct && /\bIOBufAllocator\s*\*$/.test(type(call));
   }
 
   function rememberCallback(id, expression) {

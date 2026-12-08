@@ -550,10 +550,10 @@ private:
 
   template <typename Entry> bool submit(const typename Entry::Object &o, uint64_t id,
     Zfix::Fmt::Error &error) {
-    auto body = mapping(o, [&o, id, &error]<typename Facet>(Facet) {
+    auto body = mapping(o, [this, &o, id, &error]<typename Facet>(Facet) {
       using E = Zfix::MT<typename Entry::Object, Entry::MsgType, Facet,
 	typename Entry::Discrim>;
-      return Zfix::TxBody::encode<E>(o, id, error);
+      return Zfix::TxBody::encode<E>(app()->fixBodyAllocator(), o, id, error);
     });
     if (!body || error) return false;
     if (Base::submit(ZuMv(body))) return true;

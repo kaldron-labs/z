@@ -166,13 +166,14 @@ void fragmentedRecord(
   PlainPool pool;
   auto	   &output = rx->plaintext;
   output.reset(&pool, &pool);
-  ZiMultiplex mx;
-  auto	      packetOutput = mx.allocator<Zi::IOBufType::TxTCP, Ztls::TxPacket, 71>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::TxTCP, Ztls::TxPacket, 71> storage;
+  auto *packetOutput = &storage;
   struct DiscardPublisher : Ztls::RecordPublisher {
     int publish(ZmRef<ZiIOBuf>) override { return 0; }
   } publisher;
   Ztls::RecordSink writer{packetOutput, &pool, 71, publisher};
-  auto		   input = mx.allocator<Zi::IOBufType::Rx, ZiRxQueue::Node, 31>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::Rx, ZiRxQueue::Node, 31> inputStorage;
+  auto *input = &inputStorage;
   unsigned	   acquired = 0;
   int		   result = Ztls_ErrorInProgress;
   bool		   spansValid = true, unpublished = true;

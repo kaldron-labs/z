@@ -281,7 +281,7 @@ class Channel;
 // Rx-owned. The typed session/operation owns ctx and its actual parser object.
 // Completion does not destroy that storage; its owner destroys it after drain.
 struct ParserOps {
-  void (*init)(void *, void *);
+  void (*init)(void *, void *, Channel *);
   void (*bodyMax)(void *, uint64_t);
   void (*retainedBodyMax)(void *, uint64_t);
   void (*destroy)(void *);
@@ -305,7 +305,7 @@ struct ParserBinding {
   Channel *channel = nullptr;
 
   void init(void *context, uint64_t max) {
-    ops->init(ctx, context);
+    ops->init(ctx, context, channel);
     ops->bodyMax(ctx, max);
   }
   void destroy() { ops->destroy(ctx); }

@@ -83,9 +83,9 @@ struct TxHarness : public FakeConnection, public ZiTx<TxHarness> {
 
 static ZmRef<ZiIOBuf> mkBuf(char c, unsigned n)
 {
-  static ZiMultiplex mx;
-  static auto allocator =
-    mx.allocator<Zi::IOBufType::App, ZiIOBuf, 32, ZiIOBuf_DefltAlign, ZiIOBuf_HeapID, 128>();
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, 32, ZiIOBuf_DefltAlign,
+      ZiIOBuf_HeapID, 128> storage;
+  auto *allocator = &storage;
   ZmRef<ZiIOBuf> buf{allocator->allocBuf().ptr<ZiIOBuf>()};
   for (unsigned i = 0; i < n; ++i)
     buf->append(ZuSpan{&c, 1});

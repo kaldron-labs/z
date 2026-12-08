@@ -149,8 +149,11 @@ static void transport()
     ::close(listener);
     return;
   }
-  ZmScheduler sched{ZmSchedParams().id("ZdbusConnectionTest").nThreads(3)};
-  sched.start();
+  ZiMultiplex sched{ZiMxParams{}.scheduler([](auto &p) {
+    p.id("ZdbusConnectionTest").nThreads(3);
+  }).rxThread(2).txThread(1)};
+  auto allocator = ZdbusConnection::registerAllocator(&sched);
+  ZuCHECK(allocator && sched.start(), "failed to start D-Bus multiplexer");
   SocketReady source;
   ZDBUS_CHECK_RT(source.start(&sched), "peer event loop did not start");
   if (source.state.load_() != 1) {
@@ -159,8 +162,6 @@ static void transport()
     return;
   }
 
-  ZiMultiplex mx;
-  auto allocator = mx.allocator<>();
   ZdbusConnection cxn;
   ZmSemaphore ready;
   ZmSemaphore frame;
@@ -296,11 +297,14 @@ static void stopBeforeStart()
     "unix:abstract=zdbus-stop-before-start"), "address parse failed");
   if (!address) return;
 
-  ZmScheduler sched{ZmSchedParams().id("ZdbusStopBeforeStart").nThreads(2)};
+  ZiMultiplex sched{ZiMxParams{}.scheduler([](auto &p) {
+    p.id("ZdbusStopBeforeStart").nThreads(2);
+  }).rxThread(2).txThread(1)};
   ZdbusConnection cxn;
   ZmSemaphore stopped;
   ZmAtomic<unsigned> failures = 0;
-  sched.start();
+  ZuCHECK(ZdbusConnection::registerAllocator(&sched) && sched.start(),
+      "failed to start D-Bus multiplexer");
   cxn.init(&sched, 1, 2, ZuMv(address), {}, {}, {},
     [&failures](Zdbus_::CxnFailure) { ++failures; });
   cxn.stop([&stopped] { stopped.post(); });

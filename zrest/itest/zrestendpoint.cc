@@ -1251,6 +1251,8 @@ void call()
   ZuCheckRT(streamJSON.init(hub, port, {}, true));
   ZuCheckRT(responseStream.init(hub,
     uint16_t(Zhttp::Test::loopbackPort(20830)), {}, {}, false, true));
+  auto queueAllocator = Zrest::registerSSEAllocator<Zi::IOBufType::TxTCP>(&mx);
+  ZuCheckRT(queueAllocator);
   bool mxUp = mx.start();
   ZuCheckRT(mxUp);
   if (!mxUp) return;
@@ -1465,7 +1467,7 @@ void call()
   Zrest::Limits queueLimits;
   queueLimits.maxQueue = 1;
   ZmRef<Zrest::SSEProducer> bounded = new Zrest::SSEProducer{
-    &mx, mx.sid("tx"), queueLimits};
+    &mx, mx.sid("tx"), queueLimits, queueAllocator};
   ZuCheckRT(bounded->emit("first"));
   ZmSemaphore queueEnqueued;
   mx.run([&queueEnqueued]() { queueEnqueued.post(); }, mx.sid("tx"));
@@ -1479,7 +1481,7 @@ void call()
 
   queueLimits.maxQueueBytes = 8;
   ZmRef<Zrest::SSEProducer> byteBounded = new Zrest::SSEProducer{
-    &mx, mx.sid("tx"), queueLimits};
+    &mx, mx.sid("tx"), queueLimits, queueAllocator};
   ZuCheckRT(!byteBounded->emit("a") && byteBounded->failed());
   ZmSemaphore byteDrained;
   mx.run([&byteDrained]() { byteDrained.post(); }, mx.sid("tx"));

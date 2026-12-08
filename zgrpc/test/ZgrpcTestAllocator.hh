@@ -18,9 +18,8 @@ template <
   typename HeapID, unsigned VHMaxSize, auto Grow>
 struct Allocator<Zi::IOBufBuiltinAllocator<Type, Buf, Size, Align, HeapID, VHMaxSize, Grow>> {
   static Zi::IOBufAllocator *get() {
-    static ZiMultiplex mx;
-    static auto allocator = mx.allocator<Type, Buf, Size, Align, HeapID, VHMaxSize, Grow>();
-    return allocator;
+    static Zi::IOBufBuiltinAllocator<Type, Buf, Size, Align, HeapID, VHMaxSize, Grow> storage;
+    return &storage;
   }
 };
 

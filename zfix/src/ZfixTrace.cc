@@ -13,6 +13,17 @@
 
 namespace Zfix {
 
+using TraceHeapID = ZuStringT<"Zfix.TraceBuf">;
+using TraceAlloc = Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, TraceQueue::Node,
+  ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, TraceHeapID>;
+
+Zi::IOBufAllocator *WireTrace::registerAllocator(ZiMultiplex *mx)
+{
+  if (auto allocator = mx->findAllocator<TraceAlloc>()) return allocator;
+  return mx->allocator<Zi::IOBufType::App, TraceQueue::Node, ZiIOBuf_DefltSize,
+    ZiIOBuf_DefltAlign, TraceHeapID>();
+}
+
 template <typename F> using SessionWire = Fmt::WireField<Fmt::tag<F>(), Fmt::payloadTag<F>()>;
 
 TraceField traceBuiltin(ZuCSpan type, int32_t tag)
@@ -73,20 +84,15 @@ TraceRef WireTrace::capture_(ZuCSpan wire, const Fmt::FrameView *known,
 {
   if (!enabled_()) return {};
   constexpr unsigned RecordMax = 1<<20;
-  using HeapID = ZuStringT<"Zfix.TraceBuf">;
-  using Alloc = Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, TraceQueue::Node,
-    ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, HeapID>;
   uint64_t charge = uint64_t(ZmHeapAllocSize<sizeof(Zi::IOBufBuiltin<TraceQueue::Node,
-    Alloc::Size, ZiIOBuf_Align>)>{}) +
-    (m_limits.recordBytes > Alloc::Size ? jumboBytes(m_limits.recordBytes) : 0);
+    TraceAlloc::Size, ZiIOBuf_Align>)>{}) +
+    (m_limits.recordBytes > TraceAlloc::Size ? jumboBytes(m_limits.recordBytes) : 0);
   if (m_limits.recordBytes > RecordMax || charge > m_limits.bytes) {
     ++m_stats.dropped; return {};
   }
   while (m_stats.bytes > m_limits.bytes - charge) { pop_(); ++m_stats.rotated; }
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, TraceQueue::Node,
-    ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, HeapID>();
-  ZmRef<TraceQueue::Node> node = allocator->allocBuf();
+  ZmRef<TraceQueue::Node> node = m_allocator ? m_allocator->allocBuf() : nullptr;
+  if (!node) { ++m_stats.dropped; return {}; }
   ZiIOBuf *buffer = node.ptr();
   buffer->alloc(m_limits.recordBytes);
   Fmt::FrameResult parsed;

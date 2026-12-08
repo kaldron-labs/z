@@ -50,7 +50,7 @@ Server::~Server()
   ZmAssert_(!m_name.length() && !m_routes.count_() && !m_cli);
 }
 
-void Server::init(ZmScheduler *sched, unsigned rxSid, unsigned txSid,
+void Server::init(ZiMultiplex *sched, unsigned rxSid, unsigned txSid,
   Address addr, ZuCSpan name, ServerParams params, ReadyFn readyFn,
   MethodFn methodFn, SignalFn signalFn, CxnFailFn failFn)
 {
@@ -152,11 +152,11 @@ void Server::unsubscribe(ZuCSpan path, ZuCSpan interface, ZuCSpan member,
 
 void Server::connected_0(ZuCSpan)
 {
-  m_cli->cli.call([this](uint32_t serial) {
+  m_cli->cli.call([this](Zi::IOBufAllocator *allocator, uint32_t serial) {
     NameArgs args{m_name, 0};
     NameReq req;
     req.init(&args);
-    return req.build(serial);
+    return req.build(allocator, serial);
   }, [this](CallResult result) { connected_1(ZuMv(result)); });
 }
 

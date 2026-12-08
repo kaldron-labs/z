@@ -424,8 +424,8 @@ void testSocketBackpressure()
 
   // Limit the fixture's work even if the host has a large socket send buffer.
   constexpr unsigned FillLimit = 1U << 20;
-  ZiMultiplex allocatorMx;
-  auto allocator = allocatorMx.allocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize> storage;
+  auto *allocator = &storage;
   ZmRef<ZiIOBuf> fill = allocator->allocBuf();
   memset(fill->data(), 'F', fill->size);
   unsigned filled = 0;
@@ -712,8 +712,8 @@ void testHandleWriteReady()
     return;
   }
 
-  ZiMultiplex allocatorMx;
-  auto allocator = allocatorMx.allocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize> storage;
+  auto *allocator = &storage;
   ZmRef<ZiIOBuf> fill = allocator->allocBuf();
   memset(fill->data(), 'F', fill->size);
   unsigned filled = 0;

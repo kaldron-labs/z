@@ -5,23 +5,12 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <string.h>
-#include <zof/ZiMultiplex.hh>
 #include <zof/ZgrpcFrame.hh>
 
 namespace Zgrpc {
 
 ZtEnumImplNS(FrameError);
 ZtEnumImplNS(FrameResult);
-
-// Reuse Zi's tuned packet size and heap, allowing assembly up to the codec's
-// implementation ceiling. The per-call limit is checked before allocation.
-static ZmRef<ZiIOBuf> allocMessage(unsigned length)
-{
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf,
-    ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, ZuStringT<"Zgrpc.Message">>();
-  return allocator->allocBuf(nullptr, length);
-}
 
 void FrameRx::reset(unsigned limit)
 {
@@ -84,7 +73,8 @@ FrameResult::T FrameRx::feed(ZuBSpan input, ZmRef<ZiIOBuf> backing,
       m_buf = ZuMv(backing);
       if (!m_buf->ensure(m_length)) return fail(FrameError::Limit);
     } else {
-      if (!m_buf) m_buf = allocMessage(m_length);
+      if (!m_buf) m_buf = m_allocator ? m_allocator->allocBuf(nullptr, m_length) : nullptr;
+      if (!m_buf) return fail(FrameError::Limit);
       memcpy(m_buf->data() + m_received, input.data() + used, n);
     }
     m_received += n;

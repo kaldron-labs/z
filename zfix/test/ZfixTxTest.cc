@@ -137,7 +137,7 @@ struct Engine : Zfix::Tx<Engine> {
   bool			associationBeforeWire = true;
 
   explicit Engine(TxLimits limits = {}, SessionConfig c = config(), uint64_t epoch = 1) :
-    Zfix::Tx<Engine>{ZuMv(c), limits, epoch} { }
+    Zfix::Tx<Engine>{ZuMv(c), limits, epoch} { bodyAllocator(ZfixTest::sampleBodyAllocator()); }
 
   void txPost(unsigned kind, uint64_t ticket) { tasks.push(Task{kind, ticket}); }
 
@@ -193,7 +193,8 @@ struct Engine : Zfix::Tx<Engine> {
       if (history[i].epoch == epoch && history[i].seqNo == key) return {history[i]};
     for (const auto &record : stored) {
       if (record.epoch != epoch || record.seqNo != key) continue;
-      auto body = TxBody::restore<OrderMsg>(record.bytes, record.id, error);
+      auto body = TxBody::restore<OrderMsg>(ZfixTest::sampleBodyAllocator(), record.bytes,
+          record.id, error);
       if (!body) return {};
       return {TxHistory{ZuMv(body), record.original, epoch, key}};
     }
@@ -236,13 +237,13 @@ struct Engine : Zfix::Tx<Engine> {
 
   unsigned send(uint64_t id, ZuCSpan text = "order") {
     Fmt::Error e;
-    auto body = TxBody::encode<OrderMsg>(Order{text}, id, e);
+    auto body = TxBody::encode<OrderMsg>(ZfixTest::sampleBodyAllocator(), Order{text}, id, e);
     return select_(ZuMv(body));
   }
 
   unsigned control(Session::Msg c) {
     Fmt::Error e;
-    auto body = TxBody::control(c, e);
+    auto body = TxBody::control(ZfixTest::sampleBodyAllocator(), c, e);
     return select_(ZuMv(body));
   }
 };
@@ -259,7 +260,8 @@ static void assignment()
   tx.start();
   tx.loadResult = TxLoad::Pending;
   Fmt::Error error;
-  auto body = TxBody::encode<OrderMsg>(Order{"first"}, 81, error);
+  auto body = TxBody::encode<OrderMsg>(ZfixTest::sampleBodyAllocator(), Order{"first"}, 81,
+      error);
   ZuCheck(body && !error && tx.next_() == 1);
   ZuCheck(tx.select_(body) == TxSelect::Pending && tx.loading() && tx.next_() == 1);
   ZuCheck(tx.send(82) == TxSelect::Busy);
@@ -686,7 +688,8 @@ static void restoredRetained()
   ZuTestScope(restoredRetained);
   Engine tx;
   Fmt::Error error;
-  auto body = TxBody::encode<OrderMsg>(Order{"restored"}, 42, error);
+  auto body = TxBody::encode<OrderMsg>(ZfixTest::sampleBodyAllocator(), Order{"restored"}, 42,
+      error);
   ZuCheck(tx.restore_(1, 3, 1, 1) && tx.attach_(1));
   tx.delayHistory = true;
   Session::Msg logon;
@@ -714,7 +717,8 @@ static void priorityPendingReplay()
   for (bool bounded : {false, true}) {
     Engine tx;
     Fmt::Error error;
-    auto body = TxBody::encode<OrderMsg>(Order{"pending"}, 42, error);
+    auto body = TxBody::encode<OrderMsg>(ZfixTest::sampleBodyAllocator(), Order{"pending"}, 42,
+        error);
       ZuCheck(tx.restore_(1, 2, 1, 1) && tx.attach_(1));
     tx.delayHistory = true;
     Session::Msg logon;
@@ -947,13 +951,15 @@ static void appReplayChoice()
   ZuCheck(tx.send(1, "old-price") == TxSelect::Accepted); tx.drain();
   Fmt::Error error;
   using Quote = MT<Order, "8">;
-  auto replacement = TxBody::encode<Quote>(Order{"new-price"}, 991, error);
+  auto replacement = TxBody::encode<Quote>(ZfixTest::sampleBodyAllocator(), Order{"new-price"},
+      991, error);
   ZuCheck(replacement && !error && !tx.retained_() && tx.output[0].body->id() == 1);
   tx.history[0].body = replacement;
   tx.refuseOutput = true;
   ZuCheck(tx.replay_(1, 1)); tx.drain();
   ZuCheck(tx.failed_() && tx.historyCalls == 1 && !tx.retained_());
-  auto latest = TxBody::encode<Quote>(Order{"latest-price"}, 992, error);
+  auto latest = TxBody::encode<Quote>(ZfixTest::sampleBodyAllocator(), Order{"latest-price"},
+      992, error);
   tx.history[0].body = latest;
   tx.refuseOutput = false; tx.resume_(); tx.drain();
   ZuCheck(tx.historyCalls == 2 && tx.output.length() == 2 && !tx.retained_());
@@ -1001,8 +1007,8 @@ static void reloadReservation()
 {
   ZuTestScope(reloadReservation);
   Fmt::Error error;
-  auto old = TxBody::encode<OrderMsg>(Order{"old"}, 17, error);
-  auto next = TxBody::encode<OrderMsg>(Order{"next"}, 18, error);
+  auto old = TxBody::encode<OrderMsg>(ZfixTest::sampleBodyAllocator(), Order{"old"}, 17, error);
+  auto next = TxBody::encode<OrderMsg>(ZfixTest::sampleBodyAllocator(), Order{"next"}, 18, error);
   uint64_t oldCharge = old->size + sizeof(Engine::Msg);
   uint64_t nextCharge = next->size + sizeof(Engine::Msg);
   TxLimits limits;

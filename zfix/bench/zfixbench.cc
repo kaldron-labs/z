@@ -6,6 +6,8 @@
 
 // Plain, managed FIX over Zi kernel TCP or Zutcp/Zpkt.
 #ifdef HAVE_CONFIG_H
+#include "../test/ZfixTestAllocator.hh"
+
 #include "config.h"
 #endif
 
@@ -1876,21 +1878,21 @@ static bool selftest() {
   constexpr auto number = "0000000001";
   Zfix::Fmt::Error error;
   Order order; order.id = number;
-  auto d = Zfix::TxBody::encode<OrderReq>(order, 1, error);
+  auto d = Zfix::TxBody::encode<OrderReq>(ZfixTest::sampleBodyAllocator(), order, 1, error);
   if (!d || error || d->msgType() != "D") return false;
   Execution execution; execution.id = execution.execID = execution.orderID = number;
-  auto e = Zfix::TxBody::encode<OrderRes>(execution, 1, error);
+  auto e = Zfix::TxBody::encode<OrderRes>(ZfixTest::sampleBodyAllocator(), execution, 1, error);
   if (!e || error || e->msgType() != "8") return false;
   MarketRequest request; request.mdReqID = number;
   request.types.push(EntryType{}); request.symbols.push(RelatedSymbol{});
-  auto v = Zfix::TxBody::encode<MarketReq>(request, 1, error);
+  auto v = Zfix::TxBody::encode<MarketReq>(ZfixTest::sampleBodyAllocator(), request, 1, error);
   if (!v || error || v->msgType() != "V") return false;
   Snapshot snapshot; snapshot.mdReqID = number; snapshot.entries.push(SnapshotEntry{});
-  auto w = Zfix::TxBody::encode<MarketRes>(snapshot, 1, error);
+  auto w = Zfix::TxBody::encode<MarketRes>(ZfixTest::sampleBodyAllocator(), snapshot, 1, error);
   if (!w || error || w->msgType() != "W") return false;
   Update update; update.mdReqID = number;
   UpdateEntry entry; entry.id = number; update.entries.push(entry);
-  auto x = Zfix::TxBody::encode<UpdateMsg>(update, 1, error);
+  auto x = Zfix::TxBody::encode<UpdateMsg>(ZfixTest::sampleBodyAllocator(), update, 1, error);
   return bool(x) && !error && x->msgType() == "X";
 }
 

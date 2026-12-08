@@ -37,7 +37,7 @@ using ReplyEntry = MT<Order, "8">;
 using RequestEntry = MT<Order, "D", ZuFacet::FIX, NoDiscrim, ZuTypeList<ReplyEntry>>;
 template <typename E = Entry> static RequestContext make(ZuCSpan &id) {
   Fmt::Error error;
-  auto body = TxBody::encode<E>(Order{"retained"}, 99, error);
+  auto body = TxBody::encode<E>(ZfixTest::sampleBodyAllocator(), Order{"retained"}, 99, error);
   auto stamp = ZuDateTime{ZuDateTimeScan::FIX{}, "20261027-12:34:56"};
   SessionConfig c; c.identity.version = Version::V4_4;
   c.identity.local = "PEER"; c.identity.peer = "LOCAL";

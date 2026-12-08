@@ -32,9 +32,9 @@ using Ring = Ztc::Ring;
 
 inline ZmRef<ZiIOBuf> allocFrame()
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 1024, ZiIOBuf_Align,
-    ZuStringT<"Ztc.TestClient.Frame">, Ztc::AppCf::DefltMaxFrame>();
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, 1024, ZiIOBuf_Align,
+    ZuStringT<"Ztc.TestClient.Frame">, Ztc::AppCf::DefltMaxFrame> storage;
+  auto *allocator = &storage;
   return allocator->allocBuf();
 }
 

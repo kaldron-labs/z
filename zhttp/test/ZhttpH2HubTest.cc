@@ -1203,7 +1203,10 @@ struct ClientParser :
 
   ClientParser() : consumer{this} { }
 
-  void bind(ClientLink &link) { dispatch.init(link, consumer); }
+  template <typename Link> void bind(Link &link) {
+    bodyAllocator(link.app()->mx()->template findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
+    dispatch.init(link, consumer);
+  }
   void final() {
     dispatch.disable_();
     dispatch.final_();
@@ -1418,7 +1421,10 @@ struct ServerParser :
 
   ServerParser() : consumer{this} { }
 
-  void bind(ServerLink &link) { dispatch.init(link, consumer); }
+  template <typename Link> void bind(Link &link) {
+    bodyAllocator(link.app()->mx()->template findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
+    dispatch.init(link, consumer);
+  }
   void final() {
     dispatch.disable_();
     dispatch.final_();
@@ -1483,6 +1489,7 @@ struct ServerSession {
   template <typename Link>
   void connected(Link &link) {
     connected_ = true;
+    parser.bodyAllocator(link.app()->mx()->template findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
     if constexpr (ZuIsSame<ZuDecay<Link>, ServerLink>{})
       parser.bind(link);
     parser.extendedConnect(Zhttp::Stream{link}.localCap());
@@ -1844,6 +1851,7 @@ void SharedClient::connected(
     state->response.post();
     return;
   }
+  link.parser.bodyAllocator(mx()->findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
   this->txRun([link = &link]() {
     auto tx = link->txStream_();
     RequestBuilder builder;
@@ -1896,6 +1904,7 @@ void run()
   if (!state.port) return;
 
   ZiMultiplex mx{mxParams()};
+  ZuCHECK(Zhttp::BodyRx::registerAllocator(&mx), "HTTP body allocator registration failed");
 
   Zhttp::HubConfig hub{&mx, "3", "4"};
   auto tx = Zhttp::Transport_::Traits<Zhttp::TLS>::registerTx(&mx);
@@ -1983,6 +1992,7 @@ void runStream()
   if (!state.port) return;
 
   ZiMultiplex mx{mxParams()};
+  ZuCHECK(Zhttp::BodyRx::registerAllocator(&mx), "HTTP body allocator registration failed");
 
   Zhttp::HubConfig hub{&mx, "3", "4"};
   auto serverConfig = Zhttp::H2Config().tls([&cert](auto &tls) {
@@ -2069,6 +2079,7 @@ void runSharedTLS()
   if (!state.port) return;
 
   ZiMultiplex mx{mxParams()};
+  ZuCHECK(Zhttp::BodyRx::registerAllocator(&mx), "HTTP body allocator registration failed");
 
   Zhttp::HubConfig hub{&mx, "3", "4"};
   auto serverConfig = Zhttp::H2Config().tls([&cert](auto &tls) {
@@ -2236,6 +2247,7 @@ void runForceMismatch()
   if (!state.port) return;
 
   ZiMultiplex mx{mxParams()};
+  ZuCHECK(Zhttp::BodyRx::registerAllocator(&mx), "HTTP body allocator registration failed");
 
   Zhttp::HubConfig hub{&mx, "3", "4"};
   auto serverConfig = Zhttp::H2Config().tls([&cert](auto &tls) {

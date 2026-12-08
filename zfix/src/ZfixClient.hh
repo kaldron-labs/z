@@ -103,6 +103,13 @@ public:
   explicit Client(HubLimits limits = {}) : EndpointHub<App>{limits} { }
 
   using Params = typename Net::ClientParams;
+  bool init(Params params) {
+    auto mx = params.multiplex();
+    if (!Net::template Client<App>::init(ZuMv(params))) return false;
+    if (this->registerAllocators(mx)) return true;
+    Net::template Client<App>::final();
+    return false;
+  }
   using MessageCatalog = MTList;
   template <typename Impl> using LinkBase = CliLink<App, Impl, MTList, Net,
     typename Net::template RxBufAlloc<>, typename Net::template TxBufAlloc<>, Engine>;

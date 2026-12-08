@@ -33,24 +33,34 @@
 
 namespace Zrest {
 
-inline Zi::IOBufAllocator *inputBufAllocator()
-{
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App,
-    ZiIOBuf, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, ZuStringT<"Zrest.Input">>();
-  return allocator;
-}
-
-inline Zi::IOBufAllocator *inputNodeAllocator()
-{
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App,
-    ZiRxQueue::Node, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, ZuStringT<"Zrest.Input">>();
-  return allocator;
-}
-
 class Input {
+  template <typename Buf>
+  using Alloc = Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, Buf,
+    ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, ZuStringT<"Zrest.Input">>;
+
+  template <typename Buf>
+  static Zi::IOBufAllocator *registerAllocator(ZiMultiplex *mx) {
+    if (auto allocator = mx->findAllocator<Alloc<Buf>>()) return allocator;
+    return mx->allocator<Zi::IOBufType::App, Buf, ZiIOBuf_DefltSize,
+      ZiIOBuf_DefltAlign, ZuStringT<"Zrest.Input">>();
+  }
+
 public:
+  static bool registerAllocators(ZiMultiplex *mx) {
+    return registerAllocator<ZiIOBuf>(mx) && registerAllocator<ZiRxQueue::Node>(mx);
+  }
+
+  void allocators(Zi::IOBufAllocator *bytes, Zi::IOBufAllocator *nodes) {
+    m_bytes = bytes;
+    m_nodes = nodes;
+    if (bytes && bytes->mx) {
+      if (auto allocator = bytes->mx->findAllocator<Alloc<ZiIOBuf>>())
+	m_bytes = allocator;
+      if (auto allocator = bytes->mx->findAllocator<Alloc<ZiRxQueue::Node>>())
+	m_nodes = allocator;
+    }
+  }
+
   bool begin(uint64_t length, uint64_t max) {
     reset();
     if (!max || length > max) return false;
@@ -64,13 +74,14 @@ public:
   bool feed(ZuSpan<uint8_t> span) {
     if (!fits_(span.length())) { reset(); return false; }
     if (!span.length()) return true;
-    buffer();
+    if (!buffer()) return false;
     auto source = m_body->allocator();
     ZmRef<ZiIOBuf> shared;
     if (m_body->refCount() > 1 || !source || source->type != Zi::IOBufType::App) {
       shared = ZuMv(m_body);
-      m_body = inputBufAllocator()->allocBuf();
-      if (!m_body->ensure(m_length + span.length()) || !m_body->append(shared->cspan())) {
+      m_body = m_bytes ? m_bytes->allocBuf() : nullptr;
+      if (!m_body || !m_body->ensure(m_length + span.length()) ||
+	  !m_body->append(shared->cspan())) {
 	reset();
 	return false;
       }
@@ -97,8 +108,9 @@ public:
       ZmRef<ZiIOBuf> buf;
       auto n = rx.extract(
         [](ZuSpan<uint8_t> span) -> int64_t { return span.length(); },
-        []() -> ZmRef<ZiRxQueue::Node> {
-	  return inputNodeAllocator()->allocBuf();
+        [this]() -> ZmRef<ZiRxQueue::Node> {
+	  if (!m_nodes) return {};
+	  return m_nodes->allocBuf();
         }, buf);
       if (n <= 0 || !feed(ZuMv(buf))) { reset(); return false; }
     }
@@ -106,8 +118,8 @@ public:
   }
 
   const ZmRef<ZiIOBuf> &buffer() {
-    if (!m_body && m_max)
-      m_body = inputBufAllocator()->allocBuf();
+    if (!m_body && m_max && m_bytes)
+      m_body = m_bytes->allocBuf();
     return m_body;
   }
   ZmRef<ZiIOBuf> take() {
@@ -123,6 +135,8 @@ private:
     return m_max && length <= m_max - m_length;
   }
 
+  Zi::IOBufAllocator *m_bytes = nullptr;
+  Zi::IOBufAllocator *m_nodes = nullptr;
   ZmRef<ZiIOBuf> m_body;
   unsigned m_max = 0;
   unsigned m_length = 0;
@@ -144,15 +158,15 @@ friend inline ZuStringT<"Zrest.Borrowed"> ZmHeapID(BorrowedData *);
   ZuPtr<ZfJSON::AnyNode> json;
   ZuPtr<ZfURI::AnyNode> query;
   ZuPtr<ZfURI::AnyNode> body;
-  ZtArray<ZmRef<ZiIOBuf>,
+  using Bytes = ZtBArray<ZtArrayHeapID<"Zrest.Borrowed.Bytes">>;
+  ZtArray<Bytes,
     ZtArrayHeapID<"Zrest.Borrowed.Buffers">> buffers;
 
   template <typename Span>
   bool retain(Span input, Span &output) {
     if (!input.length()) { output = input; return true; }
-    ZmRef<ZiIOBuf> buffer = inputBufAllocator()->allocBuf();
-    if (!buffer->append(input)) return false;
-    output = Span{buffer->data(), buffer->length};
+    Bytes buffer{ZuBSpan{input}};
+    output = Span{buffer.data(), buffer.length()};
     buffers.push(ZuMv(buffer));
     return true;
   }

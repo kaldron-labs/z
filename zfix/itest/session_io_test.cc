@@ -4,6 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include "../test/ZfixTestAllocator.hh"
+
 #include <string.h>
 #include <stdlib.h>
 
@@ -347,7 +349,7 @@ template <typename Impl> struct Peer {
     if (state()->trace)
       auth << "553=trace-user\1" "554=trace-secret\1" "10001=auth-private\1";
     Fmt::Error error;
-    auto out = TxBody::restoreControl("A", auth, body->id(), error);
+    auto out = TxBody::restoreControl(body->allocator(), "A", auth, body->id(), error);
     if (error) state()->fail(); return out;
   }
 
@@ -485,7 +487,8 @@ template <typename Impl> struct Peer {
       if (client != state()->reverse) {
 	Fmt::Error error;
 	if (state()->forceBusy) {
-	  auto b = TxBody::encode<OrderMsg>(Order{"req", state()->lane}, 101, error);
+	  auto b = TxBody::encode<OrderMsg>(self()->app()->fixBodyAllocator(), Order{"req",
+	      state()->lane}, 101, error);
 	  if (error) state()->fail();
 	  else self()->app()->txRun([this, b = ZuMv(b)] {
 	    // Submit on the same Tx turn, before the queued pump can clear the marker.
@@ -1074,7 +1077,8 @@ static void routeMatrix(unsigned mode) {
   unsigned begin = 1, end = links.length();
   for (unsigned i = begin; i < end; ++i) {
     auto *s = states[i]; Fmt::Error error;
-    auto body = TxBody::encode<OrderMsg>(Order{"req", s->lane}, 301 + i, error);
+    auto body = TxBody::encode<OrderMsg>(client.fixBodyAllocator(), Order{"req", s->lane},
+        301 + i, error);
     ZuCheck(body && !error);
     client.rxRun([link = links[i], body = ZuMv(body), s] {
       if (!link->submit(body)) ++s->errors;
@@ -1500,7 +1504,8 @@ static void reloadBudget(bool local) {
   ZtString text{16 * 1024, 16 * 1024 + 1};
   memset(text.data(), 'x', text.length());
   Fmt::Error error;
-  TxHistory history{TxBody::encode<OrderMsg>(Order{text}, 999, error), {}, 1, 1};
+  TxHistory history{TxBody::encode<OrderMsg>(ZfixTest::sampleBodyAllocator(), Order{text}, 999,
+      error), {}, 1, 1};
   ZuCheck(!error && history.body && !history.body->builtin());
   auto original = history.body;
   ZuCheck(!link->reloaded(UINT64_MAX, history)); // main is not an owner
@@ -1692,7 +1697,8 @@ static void adminBudget(unsigned kind) {
     } else {
       auto initial = rx.frames;
       Session::Msg control; control.p<Session::HeartBt>(Session::HeartBt{});
-      Fmt::Error error; auto body = TxBody::control(control, error); ZuCheck(body && !error);
+      Fmt::Error error; auto body = TxBody::control(client.fixBodyAllocator(), control, error);
+          ZuCheck(body && !error);
       unsigned size = body->size;
       if (size < SrvHub::Link::RxBufAlloc::Size) size = SrvHub::Link::RxBufAlloc::Size;
       ZtString text(size + 1, size + 2);
@@ -1709,7 +1715,7 @@ static void adminBudget(unsigned kind) {
 	  control.p<Session::ResendReq>(Session::ResendReq{
 	    .beginSeqNo = 2, .endSeqNo = 1}); break;
       }
-      body = TxBody::control(control, error); ZuCheck(body && !error);
+      body = TxBody::control(client.fixBodyAllocator(), control, error); ZuCheck(body && !error);
       auto inject = [&client, &link, &rival, &body, kind](unsigned ordinal, bool second = false) {
 	auto peer = second ? rival : link;
 	client.txRun([link = ZuMv(peer), body, ordinal, kind] {
@@ -1877,6 +1883,7 @@ static void readAheadOverload() {
   HubLimits limits;
   {
     WireTrace sizing{TraceLimits{.bytes = UINT64_MAX}};
+    sizing.allocator(ZfixTest::sampleTraceAllocator());
     auto record = sizing.capture_(ZuCSpan{}, {});
     ZuCheck(record);
     if (!record) return;
@@ -1904,7 +1911,8 @@ static void readAheadOverload() {
   // Refusal at the public handoff must not invoke Tx selection or reserve a
   // sequence. The retained handle remains available for a later accepted post.
   Fmt::Error refusedError;
-  auto refusedBody = TxBody::encode<OrderMsg>(Order{"req", 0}, 300, refusedError);
+  auto refusedBody = TxBody::encode<OrderMsg>(client.fixBodyAllocator(), Order{"req", 0}, 300,
+      refusedError);
   ZuCheck(refusedBody && !refusedError && !link->submit(refusedBody));
   ZuCheck(!link->send<Lane0>(Order{"req", 0}, 300, refusedError) &&
     refusedError.code == Fmt::ErrorCode::Output);
@@ -1940,7 +1948,8 @@ static void readAheadOverload() {
   // the two-record Logon/business baseline, waiting for its actual echo.
   link->probe();
   ZuCheck(state.done.timedwait(Zm::now(5)) == 0);
-  Fmt::Error error; auto body = TxBody::encode<OrderMsg>(Order{"req", 0}, 301, error);
+  Fmt::Error error; auto body = TxBody::encode<OrderMsg>(client.fixBodyAllocator(), Order{"req",
+      0}, 301, error);
   ZuCheck(body && !error);
   // Inject one valid but high-sequence FIX frame below managed publication.
   // The zero hub read-ahead count must refuse it before business dispatch.

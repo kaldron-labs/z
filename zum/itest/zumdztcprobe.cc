@@ -15,7 +15,7 @@
 #include <zof/ZuCmp.hh>
 #include <zof/ZuLib.hh>
 #include <zof/ZiRing.hh>
-#include <zof/ZiMultiplex.hh>
+#include <zof/ZiIOBuf.hh>
 #include <zof/ZtcApp.hh>
 #include <zof/ZtcFB.hh>
 #include <zof/ZtcMsg.hh>
@@ -23,10 +23,9 @@
 
 static ZmRef<ZiIOBuf> allocFrame()
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 1024, ZiIOBuf_Align,
-    ZuStringT<"Zum.ZtcProbe.Frame">, Ztc::AppCf::DefltMaxFrame>();
-  return allocator->allocBuf();
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, 1024, ZiIOBuf_Align,
+    ZuStringT<"Zum.ZtcProbe.Frame">, Ztc::AppCf::DefltMaxFrame> allocator;
+  return allocator.allocBuf();
 }
 
 static ZmRef<ZiIOBuf> request(ZuCSpan id, Ztc::Group::T group,

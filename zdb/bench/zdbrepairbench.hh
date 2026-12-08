@@ -113,25 +113,26 @@ static void output(const Samples &samples, unsigned warm, unsigned round)
 }
 
 template <typename T>
-static auto key(const T &value)
+static auto key(Zi::IOBufAllocator *allocator, const T &value)
 {
 #ifdef Zfb_HH
-  Zdb_::Builder b{Zdb_::localBufAllocator<zdbtest::Order>()->allocBuf(),
+  Zdb_::Builder b{allocator->allocBuf(),
     Zfb::BufferAlign<T>::N};
   b.finish(Zfb::save(b, value));
 #else
-  Zfb::IOBuilder b{Zdb_::localBufAllocator<zdbtest::Order>()->allocBuf()};
+  Zfb::IOBuilder b{allocator->allocBuf()};
   b.Finish(ZfbStruct::save(b, value));
 #endif
   return b.buf();
 }
 
 template <template <typename> class Filter>
-static auto record(const zdbtest::Order &row, Zdb_::UN un, Zdb_::VN vn)
+static auto record(Zi::IOBufAllocator *allocator, const zdbtest::Order &row, Zdb_::UN un,
+    Zdb_::VN vn)
 {
   using namespace Zdb_;
 #ifdef Zfb_HH
-  Builder b{Zdb_::localBufAllocator<zdbtest::Order>()->allocBuf(),
+  Builder b{allocator->allocBuf(),
     Zfb::BufferAlign<zdbtest::Order>::N};
   auto nested = b.startNested();
   auto data = b.endNested(nested,
@@ -139,7 +140,7 @@ static auto record(const zdbtest::Order &row, Zdb_::UN un, Zdb_::VN vn)
   b.finish(saveMsg(b, saveRecord(b, "repairbench", un, SN{un}, vn, 0, data),
     Msg::Tag::Replication));
 #else
-  Zfb::IOBuilder b{Zdb_::localBufAllocator<zdbtest::Order>()->allocBuf()};
+  Zfb::IOBuilder b{allocator->allocBuf()};
   auto data = Zfb::Save::nest(b, [&row](Zfb::Builder &b) {
     return ZfbStruct::save<ZuFacet::Core, Filter>(b, row).Union();
   });
@@ -187,6 +188,7 @@ static void store(unsigned count, unsigned rounds, unsigned width)
   auto config = RepairBench::config();
   auto configFields = ZfCf::handler<zdbtest::ConfigFields>(config).ctor();
   ZiMultiplex mx{ZiMxParams_load("mx", configFields.mx.p<const ZfCf::AnyNode *>())};
+  auto allocator = registerAppBufAllocator<T>(&mx);
   check(mx.start());
   auto store = newStore();
   auto storeFields = ZfCf::handler<zdbtest::ConfigFields>(
@@ -201,9 +203,9 @@ static void store(unsigned count, unsigned rounds, unsigned width)
 #else
   auto schemaView = reflection::GetSchema(ZfbSchema<T>::data());
 #endif
-  auto opened = ZmBlock<OpenResult>{}([&store, schemaView](auto done) {
+  auto opened = ZmBlock<OpenResult>{}([&store, schemaView, allocator](auto done) {
     store->open(false, "repairbench", ZfVFields<T>(), ZfVKeyFields<T>(),
-	schemaView, localBufAllocFn<T>(), ZuMv(done));
+	schemaView, appBufAllocFn(allocator), ZuMv(done));
   });
   check(opened.is<OpenData>());
   auto table = opened.p<OpenData>().storeTbl;
@@ -212,9 +214,9 @@ static void store(unsigned count, unsigned rounds, unsigned width)
   row.prices.length(width, false);
   row.qtys.length(width, false);
   for (unsigned i = 0; i < width; ++i) row.prices[i] = i + 100, row.qtys[i] = i + 1;
-  auto keyBuf = key(ZuStructKey<0>(row));
+  auto keyBuf = key(allocator, ZuStructKey<0>(row));
   using Group = SplitKey<T, 0>::GroupKey;
-  auto groupBuf = key(Group{});
+  auto groupBuf = key(allocator, Group{});
   Samples samples((count + 1)*11);
   UN un = 0;
   for (unsigned round = 0; round < rounds; ++round) {
@@ -222,8 +224,8 @@ static void store(unsigned count, unsigned rounds, unsigned width)
     for (unsigned i = 0; i <= count; ++i) {
       ZmRef<IOBuf> insert, update, vectorUpdate, del;
       auto insertUN = un;
-      measure(samples, "codec.insert", [&row, &un, &insert]() -> uint64_t {
-	insert = record<ZfFieldFilter::Save>(row, un++, 0); return insert->length;
+      measure(samples, "codec.insert", [&row, &un, &insert, allocator]() -> uint64_t {
+	insert = record<ZfFieldFilter::Save>(allocator, row, un++, 0); return insert->length;
       });
       if (!round && !i) shape("insert", insert, fieldMask<ZfFieldFilter::Save>());
       auto write = [table](ZmRef<IOBuf> buf) -> uint64_t {
@@ -260,14 +262,14 @@ static void store(unsigned count, unsigned rounds, unsigned width)
 	check(rows == 1); return bytes;
       });
       ++row.seqNo;
-      measure(samples, "codec.update", [&row, &un, &update]() -> uint64_t {
-	update = record<ZfFieldFilter::Upd>(row, un++, 1); return update->length;
+      measure(samples, "codec.update", [&row, &un, &update, allocator]() -> uint64_t {
+	update = record<ZfFieldFilter::Upd>(allocator, row, un++, 1); return update->length;
       });
       if (!round && !i) shape("update", update, fieldMask<ZfFieldFilter::Upd>());
       measure(samples, "store.update", [&write, &update]() { return write(ZuMv(update)); });
       row.qtys[width/2] ^= 1;
-      measure(samples, "codec.update-one", [&row, &un, &vectorUpdate]() -> uint64_t {
-	vectorUpdate = record<ZfFieldFilter::Upd>(row, un++, 2);
+      measure(samples, "codec.update-one", [&row, &un, &vectorUpdate, allocator]() -> uint64_t {
+	vectorUpdate = record<ZfFieldFilter::Upd>(allocator, row, un++, 2);
 	return vectorUpdate->length;
       });
       measure(samples, "store.update-one", [&write, &vectorUpdate]() {
@@ -297,8 +299,8 @@ static void store(unsigned count, unsigned rounds, unsigned width)
       // Both implementations receive the repaired primary-key-only contract.
       // Native core deletion and the inherited HEAD producer are measured
       // separately by the complete saga workload below.
-      measure(samples, "codec.delete", [&row, &un, &del]() -> uint64_t {
-	del = record<ZfFieldFilter::Del>(row, un++, -3); return del->length;
+      measure(samples, "codec.delete", [&row, &un, &del, allocator]() -> uint64_t {
+	del = record<ZfFieldFilter::Del>(allocator, row, un++, -3); return del->length;
       });
       if (!round && !i)
 	shape("delete", del, fieldMask<ZfFieldFilter::Del>());

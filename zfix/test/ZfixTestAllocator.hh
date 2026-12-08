@@ -8,6 +8,8 @@
 #define ZfixTestAllocator_HH
 
 #include <zof/ZiMultiplex.hh>
+#include <zof/ZfixTxMsg.hh>
+#include <zof/ZfixTrace.hh>
 
 namespace ZfixTest {
 
@@ -21,11 +23,23 @@ struct Allocator<Zi::IOBufBuiltinAllocator<Type, Buf, Size, Align, HeapID, VHMax
     return mx.allocator<Type, Buf, Size, Align, HeapID, VHMaxSize, Grow>();
   }
   static Zi::IOBufAllocator *get() {
-    static ZiMultiplex mx;
-    static auto allocator = registerWith(mx);
-    return allocator;
+    static Zi::IOBufBuiltinAllocator<Type, Buf, Size, Align, HeapID, VHMaxSize, Grow>
+      allocator;
+    return &allocator;
   }
 };
+
+inline Zi::IOBufAllocator *sampleBodyAllocator() {
+  using Policy = Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, Zfix::TxBody,
+    ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, ZuStringT<"Zfix.TxBody">>;
+  return Allocator<Policy>::get();
+}
+
+inline Zi::IOBufAllocator *sampleTraceAllocator() {
+  using Policy = Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, Zfix::TraceQueue::Node,
+    ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, ZuStringT<"Zfix.TraceBuf">>;
+  return Allocator<Policy>::get();
+}
 
 } // ZfixTest
 

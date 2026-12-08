@@ -48,6 +48,9 @@ struct ReqParser : public Request, public Zhttp::Parser {
   auto impl() const { return static_cast<const Impl *>(this); }
 
   void init() { object = new Object(); }
+  void allocators(Zhttp::Channel *channel) {
+    if (channel) input.allocators(channel->appAllocator(), channel->nodeAllocator());
+  }
   void bodyMax(uint64_t max) { inputMax = max; }
 
   auto &queryObject(Object *object) { return *object; }
@@ -483,6 +486,7 @@ struct MReqParser : public Zhttp::Parser {
   using Union = Policy::Union;
 
   Union		u;
+  Zhttp::Channel *allocatorChannel = nullptr;
   Policy		policy;
   uint64_t	inputMax = 0;
   bool		headersValid = true;
@@ -490,6 +494,12 @@ struct MReqParser : public Zhttp::Parser {
   template <typename Server>
   void init(Server &server) { policy.init(*this, server); }
   void init() { policy.init(*this); }
+  void allocators(Zhttp::Channel *channel) {
+    allocatorChannel = channel;
+    if (u.type()) u.dispatch([channel](auto, auto &request) {
+      request.allocators(channel);
+    });
+  }
 
   void bodyMax(uint64_t max) { inputMax = max; }
 
@@ -501,6 +511,7 @@ struct MReqParser : public Zhttp::Parser {
 
   bool operation(Zhttp::Method::T method, Zhttp::Target &target) {
     if (!policy.operation(*this, method, target)) return false;
+    allocators(allocatorChannel);
     u.dispatch([this](auto, auto &request) {
       request.bodyMax(inputMax);
     });
@@ -947,11 +958,11 @@ public:
   bool terminal() const { return m_terminal; }
   bool cancelled() const { return m_cancelled; }
   ZmRef<SSEProducer> producer(ZmScheduler *scheduler, unsigned thread,
-      Limits limits) {
-    if (m_selected || m_cancelled) return {};
+      Limits limits, Zi::IOBufAllocator *tcp, Zi::IOBufAllocator *tls) {
+    if (m_selected || m_cancelled || !m_route) return {};
     if (!m_producer)
       m_producer = new SSEProducer{scheduler, thread, limits,
-        m_route ? m_route.channel()->txBufType() : Zi::IOBufType::T{Zi::IOBufType::App}};
+        m_route.channel()->txBufType() == Zi::IOBufType::TxTCP ? tcp : tls};
     return m_producer;
   }
   uint64_t seq() const { return m_seq; }
@@ -1016,11 +1027,12 @@ struct Parser : public Decoder {
   using Base = Decoder;
   using HdrCatalog = Decoder::HdrCatalog;
 
-  void init(Owner &owner) {
+  void init(Owner &owner, Zhttp::Channel *channel = nullptr) {
     m_owner = &owner;
     m_context = {};
     m_method = Zhttp::Method::GET;
     Base::init();
+    Base::allocators(channel);
   }
 
   bool operation(Zhttp::Method::T method, Zhttp::Target &target) {
@@ -1141,6 +1153,17 @@ public:
 
   bool init(const Zhttp::HubConfig &hub, ServerConfig config, App *app) {
     if (m_mx || !app || !hub.mx() || !valid(config.limits())) return false;
+    if (!Input::registerAllocators(hub.mx())) return false;
+    if constexpr (ZuTypeIn<Zhttp::H1TCP, typename Selection::List>{}) {
+      m_sseTCP = registerSSEAllocator<Zi::IOBufType::TxTCP>(hub.mx());
+      if (!m_sseTCP) return false;
+    }
+    if constexpr (ZuTypeIn<Zhttp::H1TLS, typename Selection::List>{} ||
+        ZuTypeIn<Zhttp::H2TLS, typename Selection::List>{} ||
+        ZuTypeIn<Zhttp::H3QUIC, typename Selection::List>{}) {
+      m_sseTLS = registerSSEAllocator<Zi::IOBufType::TxTLS>(hub.mx());
+      if (!m_sseTLS) return false;
+    }
     m_limits = config.limits();
     if (!HTTP::init(hub, ZuMv(config))) {
       HTTP::final();
@@ -1185,7 +1208,7 @@ public:
   ZmRef<SSEProducer> producer(Completion<Req, Self> *token) {
     auto work = token ? static_cast<Work *>(token->work()) : nullptr;
     if (!work || !m_up) return {};
-    return work->producer(m_mx, m_tx, m_limits);
+    return work->producer(m_mx, m_tx, m_limits, m_sseTCP, m_sseTLS);
   }
 
   void retired(Work *work, const Zhttp::ResponseResult &) {
@@ -1347,6 +1370,8 @@ private:
   }
 
   ZiMultiplex *m_mx = nullptr;
+  Zi::IOBufAllocator *m_sseTCP = nullptr;
+  Zi::IOBufAllocator *m_sseTLS = nullptr;
   App *m_app = nullptr;
   Limits m_limits;
   WorkQ m_work;

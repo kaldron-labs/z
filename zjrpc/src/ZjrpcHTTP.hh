@@ -531,6 +531,10 @@ public:
       HTTPState::Receiving : HTTPState::OverLimit;
     return m_state == HTTPState::Receiving;
   }
+  bool bodyInfo(Zhttp::Channel *channel, Zhttp::BodyType::T type, uint64_t length) {
+    if (channel) m_input.allocators(channel->appAllocator(), channel->nodeAllocator());
+    return bodyInfo(type, length);
+  }
   template <typename Rx>
   bool body(Rx &rx) {
     if (m_state != HTTPState::Receiving) return false;
@@ -615,6 +619,13 @@ public:
       return false;
     }
     return true;
+  }
+  bool bodyInfo(Zhttp::Channel *channel, Zhttp::BodyType::T type, uint64_t length) {
+    if (channel) {
+      m_input.allocators(channel->appAllocator(), channel->nodeAllocator());
+      m_sse.allocator(channel->appAllocator());
+    }
+    return bodyInfo(type, length);
   }
 
   template <typename Rx>

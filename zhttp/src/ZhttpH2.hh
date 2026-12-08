@@ -568,6 +568,8 @@ public:
     m_bodyMax{bodyMax}, m_retainedBodyMax{retainedBodyMax},
     m_bodyRx{retainedBodyMax} { }
 
+  void bodyAllocator(Zi::IOBufAllocator *allocator) { m_bodyRx.allocator(allocator); }
+
   auto impl() { return static_cast<Impl *>(this); }
 
   enum { Request = Request_ };

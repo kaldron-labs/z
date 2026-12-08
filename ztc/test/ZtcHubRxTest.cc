@@ -20,15 +20,15 @@ namespace ZtcHubRxTest_ {
 
 static ZmRef<ZiIOBuf> allocFrame()
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 1024,
-    ZiIOBuf_Align, ZuStringT<"Ztc.Hub.Frame">, 1U<<30>();
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, 1024,
+    ZiIOBuf_Align, ZuStringT<"Ztc.Hub.Frame">, 1U<<30> storage;
+  auto *allocator = &storage;
   return allocator->allocBuf();
 }
 
 struct Timers {
-  ZiMultiplex mx;
-  Zi::IOBufAllocator *allocator{mx.allocator<Zi::IOBufType::RxTLS, ZiRxQueue::Node, 64>()};
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::RxTLS, ZiRxQueue::Node, 64> storage;
+  Zi::IOBufAllocator *allocator = &storage;
   auto rxAllocator(bool) { return allocator; }
   template <typename ...Args> void add(Args &&...) { }
   template <typename T> void del(T *) { }
@@ -111,11 +111,13 @@ static Ztc::HubdCf config(unsigned frames)
 template <auto &ZuTest_scope, bool RT = false>
 struct Fixture {
   Ztc::Hubd hub;
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiRxQueue::Node> assembly;
   ZtcHub_::App app{&hub};
   Server server{&app};
   ZmRef<Link> link{new Link{&server}};
 
   Fixture(unsigned frames = 4) {
+    app.rxAllocator = &assembly;
     if constexpr (RT)
       ZuCheckRT(hub.init(config(frames)) && hub.start());
     else
@@ -582,9 +584,9 @@ static void retainedInput()
   ZuTestScope(retainedInput);
   Fixture<ZuTest_scope> f;
   auto first = ack(71), second = ack(72);
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiRxQueue::Node, 1024, ZiIOBuf_Align,
-    ZuStringT<"Ztc.Test.Input">, 1U<<20>();
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiRxQueue::Node, 1024, ZiIOBuf_Align,
+    ZuStringT<"Ztc.Test.Input">, 1U<<20> storage;
+  auto *allocator = &storage;
   ZmRef<ZiRxQueue::Node> wire{allocator->allocBuf().ptr<ZiRxQueue::Node>()};
   const uint8_t prefix[13] = {};
   wire->append(prefix, sizeof(prefix));

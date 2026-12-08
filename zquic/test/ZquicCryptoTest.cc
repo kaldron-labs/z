@@ -13,9 +13,8 @@ using namespace ZuTestUtil;
 template <typename Policy>
 static Zi::IOBufAllocator *allocator()
 {
-  static ZiMultiplex mx;
-  static auto allocator = Zquic::plaintextAllocator<Policy>(&mx);
-  return allocator;
+  static Policy allocator;
+  return &allocator;
 }
 
 void testCryptoPosture()

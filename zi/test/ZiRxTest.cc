@@ -35,9 +35,9 @@ struct RxHarness : public ZiRx<RxHarness, 64> {
     Fail
   };
 
-  ZiMultiplex mx;
-  Zi::IOBufAllocator *allocator = mx.allocator<
-    Zi::IOBufType::App, RxBuf, 32, ZiIOBuf_DefltAlign, ZuStringT<"ZiRxTest.Buf">, 64>();
+  Zi::IOBufBuiltinAllocator<
+    Zi::IOBufType::App, RxBuf, 32, ZiIOBuf_DefltAlign, ZuStringT<"ZiRxTest.Buf">, 64> storage;
+  auto *allocator = &storage;
   int		mode = Normal;
 
   unsigned	hdrCalls = 0;

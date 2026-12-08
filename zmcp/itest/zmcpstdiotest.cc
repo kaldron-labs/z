@@ -29,13 +29,19 @@
 
 #include "zmcpitestbatch.hh"
 
+static Zi::IOBufAllocator *sampleAppAllocator()
+{
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App> allocator;
+  return &allocator;
+}
+
 using namespace ZuTestUtil;
 
 static void testFramer()
 {
   ZuTestScope(testFramer);
 
-  Zjrpc::StdioFramer framer{12};
+  Zjrpc::StdioFramer framer{sampleAppAllocator(), 12};
   ZtString<> first;
   ZtString<> second;
   unsigned frames = 0;
@@ -50,11 +56,11 @@ static void testFramer()
   ZuCheck(second == "{\"two\":2}");
   ZuCheck(framer.eof());
 
-  Zjrpc::StdioFramer incomplete{12};
+  Zjrpc::StdioFramer incomplete{sampleAppAllocator(), 12};
   ZuCheck(incomplete.feed("{\"one\":1}", receive));
   ZuCheck(!incomplete.eof());
 
-  Zjrpc::StdioFramer bounded{4};
+  Zjrpc::StdioFramer bounded{sampleAppAllocator(), 4};
   ZuCheck(!bounded.feed("12345", receive));
   ZuCheck(bounded.state() == Zjrpc::StdioFramer::Closed);
 }
@@ -315,6 +321,7 @@ static void testPipe()
   output.read = Zi::nullHandle(); // transferred to outputRead
 
   ZiMultiplex mx{mxParams()};
+  ZuCHECK(Zjrpc::registerStdioAllocators(&mx), "stdio allocator registration failed");
   ZuCHECK(mx.start(), "multiplexer start failed");
 
   Harness harness;
@@ -422,6 +429,7 @@ static void testFailure()
   output.read = Zi::nullHandle(); // transferred to outputRead
 
   ZiMultiplex mx{mxParams()};
+  ZuCHECK(Zjrpc::registerStdioAllocators(&mx), "stdio allocator registration failed");
   ZuCHECK(mx.start(), "multiplexer start failed");
 
   enum { TestFrameBytes = 128U << 10 };
@@ -448,8 +456,8 @@ static void testFailure()
   started.wait();
   ZuCheck(startOK);
 
-  ZmRef<ZiIOBuf> first = Zjrpc::stdioBufAllocator()->allocBuf();
-  ZmRef<ZiIOBuf> second = Zjrpc::stdioBufAllocator()->allocBuf();
+  ZmRef<ZiIOBuf> first = mx.findAllocator<Zjrpc::StdioBufAlloc>()->allocBuf();
+  ZmRef<ZiIOBuf> second = mx.findAllocator<Zjrpc::StdioBufAlloc>()->allocBuf();
   first->alloc(TestFrameBytes);
   second->alloc(TestFrameBytes);
   memset(first->data(), 'x', TestFrameBytes);
@@ -478,11 +486,10 @@ static ZtString<> readLine(ZiFile &file)
 {
   ZtString<> line;
   for (;;) {
-    ZmRef<ZiIOBuf> buf = Zjrpc::stdioBufAllocator()->allocBuf();
-    int length = file.read(buf->data(), buf->size, false);
+    char buf[ZiIOBuf_DefltSize];
+    int length = file.read(buf, sizeof(buf), false);
     if (length <= 0) return {};
-    buf->length = unsigned(length);
-    line << ZuCSpan{buf->cspan()};
+    line << ZuCSpan{buf, unsigned(length)};
     if (line && line.end()[-1] == '\n') {
       line.length_(line.length() - 1);
       return line;
@@ -508,6 +515,7 @@ static void testServer()
   output.read = Zi::nullHandle(); // transferred to outputRead
 
   ZiMultiplex mx{mxParams()};
+  ZuCHECK(Zjrpc::registerStdioAllocators(&mx), "stdio allocator registration failed");
   ZuCheckRT(mx.start(), log_("multiplexer start failed"));
 
   ServerApp app;
@@ -606,6 +614,7 @@ static void testClient()
   responses.write = Zi::nullHandle(); // transferred to responseWrite
 
   ZiMultiplex mx{mxParams()};
+  ZuCHECK(Zjrpc::registerStdioAllocators(&mx), "stdio allocator registration failed");
   ZuCheckRT(mx.start(), log_("multiplexer start failed"));
 
   ClientApp app;

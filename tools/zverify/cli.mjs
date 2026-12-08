@@ -401,7 +401,11 @@ async function main(options, tap) {
     const prepared = await prepareCpp(context, sources,
       (files, execute) => scheduleFiles(files, options, execute), display);
     if (docs) display?.activity('Markdown links');
-    const docTargets = docs?.prepareDocs(context, documents, oldDocuments);
+    const readBaseline = options.change && (path => {
+      try { return git(options.root, ['show', `${options.change}:${path}`]); }
+      catch { return undefined; }
+    });
+    const docTargets = docs?.prepareDocs(context, documents, oldDocuments, readBaseline);
     for (const file of docTargets?.referrers ?? []) prepared.tasks.set(file, { file, markdown: true });
     display?.activity();
     const order = await verifyPrepared(context, selection, options, prepared, docTargets, display);

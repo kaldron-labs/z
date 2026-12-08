@@ -101,7 +101,8 @@ struct Peer : Base {
 
   RawOutput::Ref output() {
     Fmt::Error error;
-    auto body = TxBody::encodeRaw<Entry>(Packet{1}, 1, false, error);
+    auto body = TxBody::encodeRaw<Entry>(this->app()->fixBodyAllocator(), Packet{1}, 1, false,
+        error);
     TxConfig config; config.beginString = "FIX.9.9";
     config.identity.local = "EXTERNAL-C"; config.identity.peer = "EXTERNAL-S";
     TxContext context{.connection = 1, .seqNo = 17, .sendingTime = ZuDateTime{Zm::now()}};

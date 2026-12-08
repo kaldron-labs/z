@@ -459,21 +459,18 @@ private:
 	rx.advance(unsigned(n));
 	return retire_(stream, unsigned(n)) ? n : -1;
       }
-      m_qpackBuf = BodyRx::allocMeta();
     }
-    auto buf = m_qpackBuf.ptr();
-    if (buf->length >= QPackInsnMax)
+    if (m_qpackBuf.length() >= QPackInsnMax)
       return fail_(ExcessiveLoad) ? 0 : -1;
     uint64_t available = rx.length();
-    unsigned held = buf->length;
+    unsigned held = m_qpackBuf.length();
     unsigned length = QPackInsnMax - held;
     if (length > available) length = unsigned(available);
     if (!length) return 0;
-    auto data = buf->ensure(held + length);
-    if (!data || rx.copy(0, {data + held, length}) != length)
+    m_qpackBuf.length(held + length, false);
+    if (rx.copy(0, {m_qpackBuf.data() + held, length}) != length)
       return fail_(InternalError) ? 0 : -1;
-    buf->length = held + length;
-    int n = decode(buf->span(), insn);
+    int n = decode(m_qpackBuf, insn);
     if (n <= 0 && n != -2) return -1;
     if (n > 0 && unsigned(n) < held)
       return fail_(InternalError) ? 0 : -1;
@@ -483,9 +480,8 @@ private:
     rx.advance(taken);
     if (!retire_(stream, taken)) return -1;
     if (n == -2) return int(taken);
-    buf->length = unsigned(n);
     if (!apply(insn)) return -1;
-    m_qpackBuf = nullptr;
+    m_qpackBuf.length(0);
     return n;
   }
 
@@ -585,7 +581,7 @@ public:
     m_controlVar = 0;
     m_controlKey = -1;
     m_controlVarLen = m_controlVarUsed = 0;
-    m_qpackBuf = nullptr;
+    m_qpackBuf.length(0);
     m_error = 0;
     m_maxPushID = m_goawayID = -1;
   }
@@ -626,7 +622,7 @@ private:
   uint64_t		m_controlType = 0;
   uint64_t		m_controlVar = 0;
   uint64_t		m_controlKey = -1;
-  ZmRef<ZiIOBuf>	m_qpackBuf;
+  ZtBArray<ZtArrayHeapID<"Zhttp.H3.QPackRx">> m_qpackBuf;
   unsigned		m_controlVarLen = 0;
   unsigned		m_controlVarUsed = 0;
   bool		m_settings = false;
@@ -645,6 +641,8 @@ public:
       uint64_t retainedBodyMax = DefltMaxBody) :
     m_bodyMax{bodyMax}, m_retainedBodyMax{retainedBodyMax},
     m_bodyRx{retainedBodyMax} { }
+
+  void bodyAllocator(Zi::IOBufAllocator *allocator) { m_bodyRx.allocator(allocator); }
 
   auto impl() const { return static_cast<const Impl *>(this); }
   auto impl() { return static_cast<Impl *>(this); }
@@ -967,7 +965,7 @@ private:
 	  return 0;
 	}
 	return remaining;
-      }, metaAlloc, buf);
+      }, [this]() { return m_bodyRx.allocMeta(); }, buf);
     if (ZuUnlikely(n <= 0)) return fail_(InternalError);
     if (!retire_(stream, frame.total)) return false;
     auto span = buf->span();
@@ -1019,10 +1017,6 @@ private:
     uint64_t length = rx.length();
     rx.clean();
     (void)retire_(stream, length);
-  }
-
-  static ZmRef<ZiRxQueue::Node> metaAlloc() {
-    return BodyRx::allocMeta();
   }
 
 public:
@@ -1084,9 +1078,11 @@ public:
 	  case 0x03: // CANCEL_PUSH
 	  case 0x05: // PUSH_PROMISE
 	  case 0x0d: // MAX_PUSH_ID
-	    m_metaBuf = BodyRx::allocMeta();
+	    m_metaBuf = m_bodyRx.allocMeta();
+	    if (!m_metaBuf) fail_(InternalError);
 	    break;
 	}
+	if (m_state == State::Error) break;
 	rx.advance(frame.header);
 	if (!retire_(stream, frame.header)) break;
 	++processed;

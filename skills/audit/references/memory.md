@@ -52,6 +52,13 @@
   Fix: use `ZtBuiltin` sized for 95-99% of hot-path usage, plain `ZtArray` for cold paths, and `ZtScratch` for scratch hot-path storage with heap fallback.
 
 ## Heap allocation
+- Red Flag: a static or temporary `ZiMultiplex`, or a multiplexer used solely
+  to obtain allocators.
+  Problem: the allocator belongs to a different owner from the workload and
+  can register unrelated scheduler and connection telemetry.
+  Fix: register the allocator on the workload's multiplexer during setup and
+  pass its handle to the consumer. Check every buffer's lifetime against that
+  multiplexer. See [allocator registration](../../../docs/io.md#allocator-registration).
 - Red Flag: buffer or queue-node management bypassing optimized Z heap paths.
   Problem: common data-path allocations miss pooling and telemetry.
   Fix: use `ZmHeap`-optimized buffer and queue-node management.

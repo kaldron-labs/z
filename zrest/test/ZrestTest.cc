@@ -16,6 +16,18 @@
 #include <zof/ZmSemaphore.hh>
 #include <zof/ZtlsHMAC.hh>
 
+static Zi::IOBufAllocator *sampleAppAllocator()
+{
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App> allocator;
+  return &allocator;
+}
+static Zi::IOBufAllocator *sampleNodeAllocator()
+{
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiRxQueue::Node> allocator;
+  return &allocator;
+}
+
+
 using namespace ZuTestUtil;
 
 ZuDerive(TestString, ZtString<ZtStringHeapID<"Zrest.Test.String">>);
@@ -53,7 +65,7 @@ struct BodySink {
   unsigned tailRoom() const { return 0; }
   unsigned maxSize() const { return UINT_MAX; }
   ZmRef<ZiIOBuf> allocBuf(unsigned head) {
-    allocated = Zrest::inputBufAllocator()->allocBuf();
+    allocated = sampleAppAllocator()->allocBuf();
     allocated->skip += head;
     return allocated;
   }
@@ -295,10 +307,10 @@ static void endpointHandoffTest()
 
 struct FragmentRx : public ZiRxStream<ZiRxQueue> {
   FragmentRx(ZuSpan<uint8_t> bytes) {
-    static ZiMultiplex mx;
-    static auto allocator = mx.allocator<
+    static Zi::IOBufBuiltinAllocator<
       Zi::IOBufType::App, ZiRxQueue::Node, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign,
-      ZuStringT<"Zrest.Test.Rx">, ZiIOBuf_DefltVHMaxSize>();
+      ZuStringT<"Zrest.Test.Rx">, ZiIOBuf_DefltVHMaxSize> storage;
+    auto *allocator = &storage;
     ZmRef<ZiRxQueue::Node> buf = allocator->allocBuf();
     buf->append(bytes);
     push(ZuMv(buf));
@@ -531,16 +543,22 @@ static void zeroBodyTest()
 static void streamedBodyTest()
 {
   ZuTestScope(streamedBody);
+  const Zhttp::ChannelOps ops{};
+  Zhttp::Channel channel{ops};
+  channel.appAllocators(sampleAppAllocator(), sampleNodeAllocator());
   URIReqParser uriRequest;
+  uriRequest.allocators(&channel);
   uriRequest.init();
   uriRequest.bodyMax(64);
   ZuCheck(!uriRequest.bodyInfo(Zhttp::BodyType::Streamed, 0));
   URIResParser uriResponse;
+  uriResponse.allocators(&channel);
   uriResponse.init();
   uriResponse.bodyMax(64);
   ZuCheck(!uriResponse.bodyInfo(Zhttp::BodyType::Streamed, 0));
 
   LimitedReqParser request;
+  request.allocators(&channel);
   request.init();
   request.bodyMax(2);
   ZuCheck(request.bodyInfo(Zhttp::BodyType::Streamed, 0));
@@ -553,6 +571,7 @@ static void streamedBodyTest()
   request.reset();
 
   RawResParser response;
+  response.allocators(&channel);
   response.init();
   response.bodyMax(4);
   ZuCheck(response.bodyInfo(Zhttp::BodyType::Streamed, 0));
@@ -576,6 +595,7 @@ static void streamedBodyTest()
   response.reset();
 
   JSONReqParser jsonRequest;
+  jsonRequest.allocators(&channel);
   jsonRequest.init();
   jsonRequest.bodyMax(64);
   ZuCheck(jsonRequest.bodyInfo(Zhttp::BodyType::Streamed, 0));
@@ -596,6 +616,7 @@ static void streamedBodyTest()
   jsonRequest.reset();
 
   JSONResParser jsonResponse;
+  jsonResponse.allocators(&channel);
   jsonResponse.init();
   jsonResponse.bodyMax(64);
   ZuCheck(jsonResponse.bodyInfo(Zhttp::BodyType::Streamed, 0));
@@ -618,7 +639,11 @@ static void streamedBodyTest()
 static void fixedBodyTest()
 {
   ZuTestScope(fixedBody);
+  const Zhttp::ChannelOps ops{};
+  Zhttp::Channel channel{ops};
+  channel.appAllocators(sampleAppAllocator(), sampleNodeAllocator());
   RawResParser raw;
+  raw.allocators(&channel);
   raw.init();
   raw.bodyMax(4);
   ZuCheck(!raw.bodyInfo(Zhttp::BodyType::Fixed, uint64_t(-1)));
@@ -633,6 +658,7 @@ static void fixedBodyTest()
   raw.reset();
 
   JSONReqParser json;
+  json.allocators(&channel);
   json.init();
   json.bodyMax(64);
   TestString valid;
@@ -668,9 +694,13 @@ static void fixedBodyTest()
 static void borrowedBodyTest()
 {
   ZuTestScope(borrowedBody);
+  const Zhttp::ChannelOps ops{};
+  Zhttp::Channel channel{ops};
+  channel.appAllocators(sampleAppAllocator(), sampleNodeAllocator());
   TestString source;
   source << "owned";
   BorrowedReqParser request;
+  request.allocators(&channel);
   request.init();
   request.bodyMax(16);
   ZuCheck(request.bodyInfo(Zhttp::BodyType::Fixed, source.length()));
@@ -686,6 +716,7 @@ static void borrowedBodyTest()
   source.length_(0);
   source << "reply";
   BorrowedResParser response;
+  response.allocators(&channel);
   response.init();
   response.bodyMax(16);
   ZuCheck(response.bodyInfo(Zhttp::BodyType::Fixed, source.length()));
@@ -725,12 +756,15 @@ static void borrowedFieldsTest()
 static void sseReceiveTest()
 {
   ZuTestScope(sseReceive);
+  const Zhttp::ChannelOps ops{};
+  Zhttp::Channel channel{ops};
+  channel.appAllocators(sampleAppAllocator(), sampleNodeAllocator());
   using Request = Zrest::ClientReq<SSEApp, SSECatalog, Zhttp::Profiles<Zhttp::H1TCP>>;
   ZmRef<SSECall> call = new SSECall{};
   Request request;
   request.init<SSEReqBuilder>(ZmRef<TestObject>{new TestObject{}}, call);
   Zrest::MResParser<SSECatalog, Request> parser;
-  parser.init(request);
+  parser.init(request, &channel);
   parser.bodyMax(128);
   ZuCheck(parser.status(200));
   parser.template header<ZuStringT<"content-type">,
@@ -765,7 +799,7 @@ static void sseReceiveTest()
   Request fixed;
   fixed.init<SSEReqBuilder>(ZmRef<TestObject>{new TestObject{}}, fixedCall);
   Zrest::MResParser<SSECatalog, Request> fixedParser;
-  fixedParser.init(fixed);
+  fixedParser.init(fixed, &channel);
   fixedParser.bodyMax(128);
   ZuCheck(fixedParser.status(200));
   fixedParser.template header<ZuStringT<"content-type">,
@@ -789,7 +823,7 @@ static void sseReceiveTest()
   partial.init<SSEReqBuilder>(ZmRef<TestObject>{new TestObject{}},
     partialCall);
   Zrest::MResParser<SSECatalog, Request> partialParser;
-  partialParser.init(partial);
+  partialParser.init(partial, &channel);
   partialParser.bodyMax(128);
   ZuCheck(partialParser.status(200));
   partialParser.template header<ZuStringT<"content-type">,
@@ -811,7 +845,7 @@ static void sseReceiveTest()
   rejected.init<SSEReqBuilder>(ZmRef<TestObject>{new TestObject{}},
     rejectedCall);
   Zrest::MResParser<SSECatalog, Request> rejectedParser;
-  rejectedParser.init(rejected);
+  rejectedParser.init(rejected, &channel);
   rejectedParser.bodyMax(128);
   ZuCheck(rejectedParser.status(200));
   rejectedParser.template header<ZuStringT<"content-type">,
@@ -829,14 +863,17 @@ static void sseReceiveTest()
     !rejectedCall->completed && rejectedCall->failures == 1);
 
   Zhttp::SSEDecoder lineLimited{7, 32};
+  lineLimited.allocator(sampleAppAllocator());
   ZuCheck(!lineLimited.feed("data: ab\n\n",
     [](Zhttp::SSEEvent) { }));
   Zhttp::SSEDecoder eventLimited{32, 1};
+  eventLimited.allocator(sampleAppAllocator());
   ZuCheck(!eventLimited.feed("data: ab\n\n",
     [](Zhttp::SSEEvent) { }));
 
   unsigned atLimit = 0;
   Zhttp::SSEDecoder exactLine{8, 2};
+  exactLine.allocator(sampleAppAllocator());
   ZuCheck(exactLine.feed("data: ", [&atLimit](Zhttp::SSEEvent) {
     ++atLimit;
   }));
@@ -845,10 +882,12 @@ static void sseReceiveTest()
   }));
   ZuCheck(atLimit == 1 && exactLine.complete());
   Zhttp::SSEDecoder splitLine{8, 4};
+  splitLine.allocator(sampleAppAllocator());
   ZuCheck(splitLine.feed("data: ", [](Zhttp::SSEEvent) { }));
   ZuCheck(!splitLine.feed("xyz", [](Zhttp::SSEEvent) { }));
 
   Zhttp::SSEDecoder splitEvent{32, 4};
+  splitEvent.allocator(sampleAppAllocator());
   ZuCheck(splitEvent.feed("data: ab\n", [](Zhttp::SSEEvent) { }));
   ZuCheck(!splitEvent.feed("data: cd\n\n",
     [](Zhttp::SSEEvent) { }));
@@ -858,7 +897,7 @@ static void sseReceiveTest()
   total.init<SSEReqBuilder>(ZmRef<TestObject>{new TestObject{}},
     totalCall);
   Zrest::MResParser<SSECatalog, Request> totalParser;
-  totalParser.init(total);
+  totalParser.init(total, &channel);
   totalParser.bodyMax(8);
   ZuCheck(totalParser.status(200));
   totalParser.template header<ZuStringT<"content-type">,
@@ -965,8 +1004,9 @@ static void sseSendPostsTest()
     .thread(1, [](auto &thread) { thread.isolated(1); })};
   Zrest::Limits limits;
   limits.maxQueue = 2;
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, Zrest::SSEQueue::Node> allocator;
   ZmRef<Zrest::SSEProducer> producer =
-    new Zrest::SSEProducer{&scheduler, 1, limits};
+    new Zrest::SSEProducer{&scheduler, 1, limits, &allocator};
   ZuCheckRT(producer->emit("one"));
   ZuCheckRT(producer->emit("two"));
   for (unsigned i = 0; i < 8; ++i)
@@ -1178,7 +1218,11 @@ static void rootPathTest()
 
   RootServer server;
   RootParser parser;
+  const Zhttp::ChannelOps ops{};
+  Zhttp::Channel channel{ops};
+  channel.appAllocators(sampleAppAllocator(), sampleNodeAllocator());
   parser.init(server);
+  parser.allocators(&channel);
   parser.bodyMax(4096);
 
   auto app = target("/oauth2/42/v1/token?grant_type=refresh_token");
@@ -1273,7 +1317,11 @@ static bool authReceive(TestString wire, bool *decoded = nullptr)
 {
   if (decoded) *decoded = false;
   TestString original{wire}; // JSON/URI parsing may mutate its input.
+  const Zhttp::ChannelOps ops{};
+  Zhttp::Channel channel{ops};
+  channel.appAllocators(sampleAppAllocator(), sampleNodeAllocator());
   Parser parser;
+  parser.allocators(&channel);
   parser.init();
   parser.bodyMax(wire.length());
   if (!parser.bodyInfo(Zhttp::BodyType::Fixed, wire.length())) return false;
@@ -1443,11 +1491,11 @@ static void signatureQueryTest()
 static void inputOwnedTest()
 {
   ZuTestScope(inputOwned);
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<
+  static Zi::IOBufBuiltinAllocator<
     Zi::IOBufType::Rx, ZiRxQueue::Node, 32, ZiIOBuf_DefltAlign,
-    ZuStringT<"Zrest.InputOwnedTest">, 512>();
-  auto alloc = []() -> ZmRef<ZiRxQueue::Node> {
+    ZuStringT<"Zrest.InputOwnedTest">, 512> storage;
+  auto *allocator = &storage;
+  auto alloc = [allocator]() -> ZmRef<ZiRxQueue::Node> {
     return allocator->allocBuf();
   };
   auto original = alloc();
@@ -1459,6 +1507,7 @@ static void inputOwnedTest()
   ZiRxStream<ZiRxQueue> rx;
   rx.push(ZuMv(original));
   Zrest::Input input;
+  input.allocators(sampleAppAllocator(), sampleNodeAllocator());
   ZuCheck(input.begin(4, 32) && input.body(rx) && !rx);
   auto retained = input.take();
   ZuCheck(retained.ptr() == source && retained->data() == data &&
@@ -1512,14 +1561,18 @@ template <typename Parser>
 static void fragmentedFixedBody()
 {
   ZuTestScopeRT(fragmentedFixedBody);
+  const Zhttp::ChannelOps ops{};
+  Zhttp::Channel channel{ops};
+  channel.appAllocators(sampleAppAllocator(), sampleNodeAllocator());
   Parser parser;
+  parser.allocators(&channel);
   parser.init();
   parser.bodyMax(4);
   ZuCheckRT(parser.bodyInfo(Zhttp::BodyType::Fixed, 4));
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<
+  static Zi::IOBufBuiltinAllocator<
     Zi::IOBufType::App, ZiRxQueue::Node, 32, ZiIOBuf_DefltAlign,
-    ZuStringT<"Zrest.Test.FixedBody">, 512>();
+    ZuStringT<"Zrest.Test.FixedBody">, 512> storage;
+  auto *allocator = &storage;
   Zhttp::Input rx;
   ZmRef<ZiRxQueue::Node> first = allocator->allocBuf();
   *first << "ab";

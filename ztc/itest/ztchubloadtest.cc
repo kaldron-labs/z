@@ -73,19 +73,10 @@ ZfStruct(, (Config, Cf),
   (key,		(Mutable),		String));
 
 using Frame = ZmRef<ZiIOBuf>;
-static ZmRef<ZiIOBuf> allocTxFrame()
+static Zi::IOBufAllocator *registerFrameAllocator(ZiMultiplex &mx)
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::TxTLS, ZiIOBuf, 1024, ZiIOBuf_Align,
+  return mx.allocator<Zi::IOBufType::App, ZiIOBuf, 1024, ZiIOBuf_Align,
     ZuStringT<"Ztc.Load.Frame">, 1U << 16>();
-  return allocator->allocBuf();
-}
-static ZmRef<ZiIOBuf> allocRxFrame()
-{
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 1024, ZiIOBuf_Align,
-    ZuStringT<"Ztc.Load.Frame">, 1U << 16>();
-  return allocator->allocBuf();
 }
 
 static void send(auto &link, Frame frame)
@@ -96,9 +87,10 @@ static void send(auto &link, Frame frame)
   }, Zws::Opcode::Binary);
 }
 
-static Frame request(ZuCSpan device, uint64_t sub, bool subscribe)
+static Frame request(Zi::IOBufAllocator *frameAllocator, ZuCSpan device, uint64_t sub,
+    bool subscribe)
 {
-  Ztc::Builder builder{Frame{allocTxFrame()}};
+  Ztc::Builder builder{Frame{frameAllocator->allocBuf()}};
   auto nested = builder.startNested();
   auto body = Zfb::save(builder, Ztc::Request{
     .seqNo = 0, .interval = subscribe ? 1000U : 0U,
@@ -150,6 +142,7 @@ struct App {
   };
 
   Config *cf;
+  Zi::IOBufAllocator *frameAllocator;
   ZtArray<Timing, ZtArrayHeapID<"Ztc.Load.Timing">> timings;
   unsigned maxInFlight = 0;
   Client *client = nullptr;
@@ -209,7 +202,7 @@ struct App {
       auto publisher = unsigned((sent / routes.length()) % cf->publishers);
       ZtString<> name{"publisher-"};
       name << publisher;
-      Ztc::Builder builder{Frame{allocTxFrame()}};
+      Ztc::Builder builder{Frame{frameAllocator->allocBuf()}};
       auto nested = builder.startNested();
       auto id = builder.string(name);
       auto value = Zfb::save(builder, Ztc::AppTelemetry{
@@ -265,13 +258,13 @@ struct App {
     // Pre-authentication input is bounded. The first ACK proves admission
     // before we pipeline the remaining subscription requests.
     auto device = (uint64_t(state.index) * cf->subs) % cf->devices.length();
-    send(link, request(cf->devices[device].id, 1, true));
+    send(link, request(frameAllocator, cf->devices[device].id, 1, true));
   }
 
   template <typename L> int messageStart(L &link, Zws::Opcode::T opcode) {
     if (opcode != Zws::Opcode::Binary) { fail("opcode"); return -1; }
     auto &frame = link.state().frame;
-    if (!frame) frame = allocRxFrame();
+    if (!frame) frame = frameAllocator->allocBuf();
     frame->length = 0;
     return 1;
   }
@@ -298,7 +291,7 @@ struct App {
       if (!body.get<Ztc::ZfField(Request, subscribe)>()) return 1;
       if (routes.length() >= uint64_t(cf->clients) * cf->subs) { fail("route count"); return -1; }
       routes.push(Route{&link, body.get<Ztc::ZfField(Request, seqNo)>()});
-      Ztc::Builder builder{Frame{allocTxFrame()}};
+      Ztc::Builder builder{Frame{frameAllocator->allocBuf()}};
       auto nested = builder.startNested();
       auto ack = Zfb::save(builder,
 	Ztc::Ack{ZuID{"publisher"}, body.get<Ztc::ZfField(Request, seqNo)>(), 1000});
@@ -331,7 +324,7 @@ struct App {
 	if (sub == 1) {
 	  for (unsigned i = 1; i < cf->subs; ++i) {
 	    auto device = (uint64_t(state.index) * cf->subs + i) % cf->devices.length();
-	    send(link, request(cf->devices[device].id, i + 1, true));
+	    send(link, request(frameAllocator, cf->devices[device].id, i + 1, true));
 	  }
 	}
 	return 1;
@@ -403,6 +396,7 @@ struct App {
 
 struct Echo {
   struct LinkState { Frame frame; };
+  Zi::IOBufAllocator *frameAllocator;
   ZmSemaphore ready;
   bool listeningOK = false;
 
@@ -419,7 +413,7 @@ struct Echo {
   template <typename L> void disconnected(L &, bool) { }
   template <typename L> int messageStart(L &link, Zws::Opcode::T opcode) {
     if (opcode != Zws::Opcode::Binary) return -1;
-    link.state().frame = allocRxFrame();
+    link.state().frame = frameAllocator->allocBuf();
     return 1;
   }
   template <typename L, typename Rx> int process(L &link, Rx &rx) {
@@ -447,7 +441,7 @@ static bool runEcho(const Config &cf, const Zws::URI &uri)
     for (unsigned i = 1; i <= 4; ++i) s.thread(i).isolated(true);
   }).rxThread(1).txThread(2);
   ZiMultiplex mx{ZuMv(params)};
-  Echo app;
+  Echo app{registerFrameAllocator(mx)};
   Zws::Server<Echo, Zhttp::H1TLS> server{&app, ZiIP{uri.host}, uri.port};
   auto tls = Zhttp::TLSConfig{}.certPath(cf.ca).keyPath(cf.key);
   if (!server.init(Zhttp::HubConfig{&mx, "1", "2"}, tls) ||
@@ -490,7 +484,7 @@ static bool run(const char *path)
     for (unsigned i = 1; i <= 8; ++i) s.thread(i).isolated(true);
   }).rxThread(1).txThread(2);
   ZiMultiplex mx{ZuMv(params)};
-  App app{&cf};
+  App app{&cf, registerFrameAllocator(mx)};
   app.timings.length(app.rate() * cf.rounds);
   App::Client client{&app};
   app.client = &client;

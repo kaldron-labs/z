@@ -106,7 +106,8 @@ struct Peer : Base {
   }
 
   void order(unsigned phase) {
-    Fmt::Error error; auto body = TxBody::encode<Entry>(Order{phase}, phase, error);
+    Fmt::Error error; auto body = TxBody::encode<Entry>(this->app()->fixBodyAllocator(),
+        Order{phase}, phase, error);
     if (error) { side()->fail(); return; } enqueue(ZuMv(body));
   }
 

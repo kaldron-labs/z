@@ -97,7 +97,7 @@ Zfb::AsTable<"test.DiagTwo"> ZfbFmt(DiagTwo *);
 
 template <typename T>
 static void mismatch(
-  PGconn *conn, ZuCSpan id, ZuCSpan columns, const char *expected)
+  PGconn *conn, Zi::IOBufAllocator *allocator, ZuCSpan id, ZuCSpan columns, const char *expected)
 {
   ZuTestScopeRT(mismatch);
   using namespace Zdb_;
@@ -119,9 +119,9 @@ static void mismatch(
   SchemaBuf bytes(Zfb::SchemaOut::Schema<T>::Size);
   Zfb::saveSchema<T>(bytes);
   auto schema = Schema::from<T>(bytes);
-  auto result = ZmBlock<OpenResult>{}([id, schema](auto wake) {
+  auto result = ZmBlock<OpenResult>{}([id, schema, allocator](auto wake) {
     db->store()->open(false, IDString{id}, ZfVFields<T>(), ZfVKeyFields<T>(),
-      schema, localBufAllocFn<T>(), ZuMv(wake));
+      schema, appBufAllocFn(allocator), ZuMv(wake));
   });
   ZuCheckRT(result.template is<Event>(),
     log_("OID mismatch completes open with error"));
@@ -157,7 +157,8 @@ static void timeWire(PGconn *conn)
   PQclear(result);
 }
 
-static void repairColumns(const char *connect)
+static void repairColumns(const char *connect, Zdb_::IOBufAllocFn repairAllocator,
+    Zdb_::IOBufAllocFn replacement)
 {
   ZuTestScopeRT(repairColumns);
   auto conn = PQconnectdb(connect);
@@ -173,10 +174,11 @@ static void repairColumns(const char *connect)
   if (result) PQclear(result);
   PQfinish(conn);
   ZuCheckRT(ok, log_("conversion fixture reset"));
-  if (ok) ZuTestCallRT((zdbtest::repairBindings<false>), db->store());
+  if (ok) ZuTestCallRT((zdbtest::repairBindings<false>), db->store(), repairAllocator,
+      replacement);
 }
 
-static void schemaMismatch(const char *connect)
+static void schemaMismatch(const char *connect, Zi::IOBufAllocator *allocator)
 {
   ZuTestScopeRT(schemaMismatch);
   auto conn = PQconnectdb(connect);
@@ -187,15 +189,17 @@ static void schemaMismatch(const char *connect)
   const char *reserved = "\"_shard\" uint1, \"_un\" uint8, \"_sn\" uint16, \"_vn\" int8, ";
   ZtString<> columns;
   columns << reserved << "a int4";
-  ZuTestCallRT(mismatch<DiagOne>, conn, "repair_diag_one", columns, "field[0]={id=a");
+  ZuTestCallRT(mismatch<DiagOne>, conn, allocator, "repair_diag_one", columns, "field[0]={id=a");
   // Physical/catalog order differs from metadata; both names are counted before a fails.
   columns.null(); columns << reserved << "b int8, a int4";
-  ZuTestCallRT(mismatch<DiagTwo>, conn, "repair_diag_shuffled", columns, "field[0]={id=a");
+  ZuTestCallRT(mismatch<DiagTwo>, conn, allocator, "repair_diag_shuffled", columns,
+      "field[0]={id=a");
   columns.null(); columns << reserved << "a int8, b int4";
-  ZuTestCallRT(mismatch<DiagTwo>, conn, "repair_diag_last", columns, "field[1]={id=b");
+  ZuTestCallRT(mismatch<DiagTwo>, conn, allocator, "repair_diag_last", columns, "field[1]={id=b");
   columns.null(); columns << reserved << "a int8";
-  ZuTestCallRT(mismatch<DiagTwo>, conn, "repair_diag_missing", columns, "matched=1 nFields=2");
-  ZuTestCallRT(mismatch<DiagOne>, conn, "repair_diag_reserved",
+  ZuTestCallRT(mismatch<DiagTwo>, conn, allocator, "repair_diag_missing", columns,
+      "matched=1 nFields=2");
+  ZuTestCallRT(mismatch<DiagOne>, conn, allocator, "repair_diag_reserved",
     "\"_shard\" int4, \"_un\" uint8, \"_sn\" uint16, \"_vn\" int8, a int8",
     "failed=1 matched=0 nFields=1");
   PQfinish(conn);
@@ -366,6 +370,9 @@ int main(int argc_, char **argv)
     orders = db->initTable<Order>("order"); // might throw
     payments = db->initTable<Order>("payment");
 
+    auto repairAllocator = Zdb_::tableBufAllocFn<zdbtest::RepairRow>(mx);
+    auto replacement = Zdb_::tableBufAllocFn<zdbtest::RepairRow>(mx);
+    auto diagnosticAllocator = Zdb_::registerAppBufAllocator<>(mx);
     if (!mx->start()) throw ZeEXCEPT(Fatal, "zdbpqtest", "multiplexer start failed");
     if (!db->start()) throw ZeEXCEPT(Fatal, "zdbpqtest", "Zdb start failed");
 
@@ -557,9 +564,9 @@ int main(int argc_, char **argv)
     });
     ZuCHECK(active, "DB remains active after repeated inserts");
 
-    ZuTestCall(repairColumns, options.connect.data());
+    ZuTestCall(repairColumns, options.connect.data(), repairAllocator, replacement);
     ZuTestCall(cursors);
-    ZuTestCall(schemaMismatch, options.connect.data());
+    ZuTestCall(schemaMismatch, options.connect.data(), diagnosticAllocator);
 
     db->stop(); // closes all tables
 

@@ -153,7 +153,7 @@ struct BuildAdapter : public Builder {
     return ok;
   }
 
-  BuildResult build(uint32_t serial, uint32_t replySerial = 0,
+  BuildResult build(Zi::IOBufAllocator *allocator, uint32_t serial, uint32_t replySerial = 0,
     ZuCSpan destination = {}, unsigned limit = Wire::MaxMessageSize) const {
     ZmAssert_(object);
     HeadSpec head;
@@ -165,7 +165,7 @@ struct BuildAdapter : public Builder {
     const auto &body = impl()->bodyObject(object);
     using Body = ZuDecay<decltype(body)>;
     using Facet = Impl::Body_DBUS_Facet;
-    return message<Body, Facet>(head, body, limit);
+    return message<Body, Facet>(allocator, head, body, limit);
   }
 };
 

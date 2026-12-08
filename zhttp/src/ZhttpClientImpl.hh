@@ -268,6 +268,7 @@ public:
 
   ClientSession(App *app, Link *link) :
     m_app{app}, m_link{link} {
+    m_parser.bodyAllocator(app->nodeAllocator());
     m_response.construct(*app->owner());
   }
 
@@ -275,6 +276,7 @@ public:
     ZmAssert(!m_responseActive);
     m_request = request;
     if (!request) return;
+    m_link->channel().appAllocators(m_app->appAllocator(), m_app->nodeAllocator());
     m_requestApp = request->request;
     m_operationOK = false;
     m_target.length(0);
@@ -292,7 +294,8 @@ public:
 	emit(PrintSink{self, [](void *ctx, PrintView value) {
 	  auto self = static_cast<ClientSession *>(ctx);
 	  Writer out{&self->m_target,
-	    Native_::bufferWriterOps<ZuDecay<decltype(self->m_target)>, true>()};
+	    Native_::bufferWriterOps<ZuDecay<decltype(self->m_target)>, true>(),
+	    self->m_app->appAllocator()};
 	  value.write(out);
 	}});
 	self->m_operationOK = true;
@@ -5580,7 +5583,7 @@ struct BoundResParser : public Zhttp::Parser {
   void init(RequestRecord &request, Channel *channel) {
     channel->resetFrames();
     binding.channel = channel;
-    binding.ops->init(binding.ctx, request.ctx);
+    binding.ops->init(binding.ctx, request.ctx, channel);
   }
   void bodyMax(uint64_t max) { binding.ops->bodyMax(binding.ctx, max); }
   void retainedBodyMax(uint64_t max) { binding.ops->retainedBodyMax(binding.ctx, max); }
@@ -5825,6 +5828,8 @@ public:
 
   PoolCore *owner() const { return m_owner; }
   ZiMultiplex *mx() const { return m_mx; }
+  Zi::IOBufAllocator *appAllocator() const { return m_appAllocator; }
+  Zi::IOBufAllocator *nodeAllocator() const { return m_nodeAllocator; }
   unsigned rxThread() const { return m_rxThread; }
   unsigned txThread() const { return m_txThread; }
   Hubs &hubs() { return m_hubs; }
@@ -5859,6 +5864,9 @@ public:
     m_dest = ZuMv(dest);
     tls.policy(config.h2Policy());
     m_mx = hub.mx();
+    m_appAllocator = BodyRx::registerAppAllocator(m_mx);
+    m_nodeAllocator = BodyRx::registerAllocator(m_mx);
+    if (!m_appAllocator || !m_nodeAllocator) return false;
     m_rxThread = hub.rxThread() ?
       m_mx->sid(hub.rxThread()) : m_mx->rxThread();
     m_txThread = hub.txThread() ?
@@ -7520,6 +7528,8 @@ private:
   // Stable/shared for the configured pool lifetime.  Counters are telemetry
   // snapshots and may be read uncleanly by application threads.
   ZiMultiplex	*m_mx = nullptr;
+  Zi::IOBufAllocator *m_appAllocator = nullptr;
+  Zi::IOBufAllocator *m_nodeAllocator = nullptr;
   Client		*m_client = nullptr;
   unsigned	m_rxThread = 0;
   unsigned	m_txThread = 0;

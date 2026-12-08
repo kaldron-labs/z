@@ -206,7 +206,10 @@ struct ClientParser :
 
   ClientParser() : consumer{this} { }
 
-  void bind(StreamClientLink &link) { dispatch.init(link, consumer); }
+  template <typename Link> void bind(Link &link) {
+    bodyAllocator(link.app()->mx()->template findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
+    dispatch.init(link, consumer);
+  }
   void final() {
     dispatch.disable_();
     dispatch.final_();
@@ -457,7 +460,10 @@ struct ServerParser :
 
   ServerParser() : consumer{this} { }
 
-  void bind(StreamServerLink &link) { dispatch.init(link, consumer); }
+  template <typename Link> void bind(Link &link) {
+    bodyAllocator(link.app()->mx()->template findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
+    dispatch.init(link, consumer);
+  }
   void final() {
     dispatch.disable_();
     dispatch.final_();
@@ -635,6 +641,7 @@ void runStream(const Zhttp::Test::TempDir &temp, bool large = false)
   if (!state.port) return;
 
   ZiMultiplex mx{ZhttpH1HubTest_::mxParams()};
+  ZuCHECK(Zhttp::BodyRx::registerAllocator(&mx), "HTTP body allocator registration failed");
 
   Zhttp::HubConfig hub{&mx, "3", "4"};
   auto serverConfig = Zhttp::QUICConfig{}

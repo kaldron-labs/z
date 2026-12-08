@@ -212,7 +212,8 @@ struct Output : public Zfix::WireTx<Output<Link>> {
     Zfix::Fmt::Error error;
     Payload object;
     error = Zfix::Fmt::load(object, view.content);
-    auto body = error ? Zfix::TxBody::Ref{} : Zfix::TxBody::encode<Packet>(object, ++seq, error);
+    auto body = error ? Zfix::TxBody::Ref{} :
+      Zfix::TxBody::encode<Packet>(link->app()->bodyAllocator, object, ++seq, error);
     // The fixture packet remains unchanged; TLS encrypts record copies.
     auto buf = recordAlloc(0);
     if (error || !buf || !buf->append(packet->cspan()) ||
@@ -280,12 +281,15 @@ struct Client : public Net::Client<Client> {
   using TxBufAlloc = Net::TxBufAlloc<>;
   Zi::IOBufAllocator *rxBufAllocator = nullptr;
   Zi::IOBufAllocator *txBufAllocator = nullptr;
+  Zi::IOBufAllocator *bodyAllocator = nullptr;
 
   struct Link;
   TestState	*state;
 
   template <typename Params>
   bool init(Params params) {
+    bodyAllocator = Zfix::TxBody::registerAllocator(params.multiplex());
+    if (!bodyAllocator) return false;
     if (!params.rxAllocator()) {
       rxBufAllocator = ZfixTest::Allocator<RxBufAlloc>::registerWith(*params.multiplex());
       params.rxAllocator(rxBufAllocator);
@@ -359,6 +363,7 @@ struct Server : public Net::Server<Server> {
   using TxBufAlloc = Net::TxBufAlloc<>;
   Zi::IOBufAllocator *rxBufAllocator = nullptr;
   Zi::IOBufAllocator *txBufAllocator = nullptr;
+  Zi::IOBufAllocator *bodyAllocator = nullptr;
 
   struct Link;
   using Links = ZtArray<ZmRef<Link>, ZtArrayHeapID<"Zfix.TransportTest.SrvLinks">>;
@@ -367,6 +372,8 @@ struct Server : public Net::Server<Server> {
 
   template <typename Params>
   bool init(Params params) {
+    bodyAllocator = Zfix::TxBody::registerAllocator(params.multiplex());
+    if (!bodyAllocator) return false;
     if (!params.rxAllocator()) {
       rxBufAllocator = ZfixTest::Allocator<RxBufAlloc>::registerWith(*params.multiplex());
       params.rxAllocator(rxBufAllocator);
@@ -604,12 +611,15 @@ struct SwapCli : Net::Client<SwapCli> {
   using TxBufAlloc = Net::TxBufAlloc<>;
   Zi::IOBufAllocator *rxBufAllocator = nullptr;
   Zi::IOBufAllocator *txBufAllocator = nullptr;
+  Zi::IOBufAllocator *bodyAllocator = nullptr;
 
   struct Link;
   SwapState	*state;
 
   template <typename Params>
   bool init(Params params) {
+    bodyAllocator = Zfix::TxBody::registerAllocator(params.multiplex());
+    if (!bodyAllocator) return false;
     if (!params.rxAllocator()) {
       rxBufAllocator = ZfixTest::Allocator<RxBufAlloc>::registerWith(*params.multiplex());
       params.rxAllocator(rxBufAllocator);
@@ -667,6 +677,7 @@ struct SwapSrv : Net::Server<SwapSrv> {
   using TxBufAlloc = Net::TxBufAlloc<>;
   Zi::IOBufAllocator *rxBufAllocator = nullptr;
   Zi::IOBufAllocator *txBufAllocator = nullptr;
+  Zi::IOBufAllocator *bodyAllocator = nullptr;
 
   struct Link;
   using Base = Net::Server<SwapSrv>;
@@ -681,6 +692,8 @@ struct SwapSrv : Net::Server<SwapSrv> {
 
   template <typename Params>
   bool init(Params params) {
+    bodyAllocator = Zfix::TxBody::registerAllocator(params.multiplex());
+    if (!bodyAllocator) return false;
     if (!params.rxAllocator()) {
       rxBufAllocator = ZfixTest::Allocator<RxBufAlloc>::registerWith(*params.multiplex());
       params.rxAllocator(rxBufAllocator);

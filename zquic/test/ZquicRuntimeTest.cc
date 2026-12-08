@@ -1240,9 +1240,7 @@ void testOwnedStreamAPI(const Sender &sender, const Receiver &receiver,
   auto output = openStream(sender);
   Zquic_CheckRT_1(output, "owned stream did not open");
   if (!output) return;
-  static ZiMultiplex mx;
-  static auto allocator = Zquic::plaintextAllocator<
-    Zquic::StreamTxBufAlloc<8192, 8192>>(&mx);
+  auto allocator = sender->app()->streamTxAllocator();
   auto backing = allocator->allocBuf();
   backing->skip = 9;
   backing->append(ZuBSpan{"prefix!"});

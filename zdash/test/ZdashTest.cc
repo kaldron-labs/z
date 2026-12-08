@@ -34,10 +34,9 @@ using TypeList = ZuTypeList<
 using Frame = ZmRef<ZiIOBuf>;
 static ZmRef<ZiIOBuf> allocFrame()
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 1024, ZiIOBuf_Align,
-    ZuStringT<"ZDash.TestFrame">, (1U << 20)>();
-  return allocator->allocBuf();
+  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, 1024, ZiIOBuf_Align,
+    ZuStringT<"ZDash.TestFrame">, (1U << 20)> allocator;
+  return allocator.allocBuf();
 }
 // Several GTK clock-check batches fit in the fixture's 64 KiB ring.
 enum { Burst = 256 };

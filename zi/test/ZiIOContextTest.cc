@@ -19,8 +19,8 @@ void testInitAndCallback()
 
   bool called = false;
   ZiTxContext io;
-  ZiMultiplex allocatorMx;
-  auto allocator = allocatorMx.allocator<Zi::IOBufType::App, ZiIOBuf, 8>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, 8> storage;
+  auto *allocator = &storage;
   ZmRef<ZiIOBuf> buf = allocator->allocBuf();
 
   io.tos = uint8_t(3);
@@ -48,8 +48,8 @@ void testCompleteAndDisconnect()
   ZuTestScope(testCompleteAndDisconnect);
 
   ZiRxContext io;
-  ZiMultiplex allocatorMx;
-  auto allocator = allocatorMx.allocator<Zi::IOBufType::App, ZiIOBuf, 4>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, 4> storage;
+  auto *allocator = &storage;
   ZmRef<ZiIOBuf> buf = allocator->allocBuf();
 
   io.tos = uint8_t(2);
@@ -72,8 +72,8 @@ void testCompleteAndDisconnect()
 static void testTxTerminal()
 {
   ZuTestScope(testTxTerminal);
-  ZiMultiplex mx;
-  auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 8>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf, 8> storage;
+  auto *allocator = &storage;
   auto first = allocator->allocBuf();
   auto later = allocator->allocBuf();
   *first << "data";

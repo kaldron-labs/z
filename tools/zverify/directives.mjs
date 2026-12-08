@@ -26,6 +26,7 @@ export const cppChecks = [
   'repeated_pure_read',
   'redundant_iterator_check',
   'allocation_in_loop',
+  'multiplexer_lifetime',
   'extra_container_node',
   'cross_shard_access',
   'timer_teardown',

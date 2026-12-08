@@ -57,3 +57,4 @@
 - [067 · Require zverify on pull requests](067_zverify_pr_audit/index.md) · 2026-12-07
 - [068 · full codebase audit](068_full_codebase_audit/index.md) · 2026-12-07
 - [069 · residual audit repairs](069_residual_audit_repairs/index.md) · 2026-12-07
+- [070 · Workload buffer allocator ownership](070_workload_buffer_allocators/index.md) · 2026-12-08

@@ -576,12 +576,14 @@ int main(int argc_, char **argv)
     payments = db->initTable<Order>("payment");
     allTypes = db->initTable<AllTypes>("all_types");
 
+    auto repairAllocator = Zdb_::tableBufAllocFn<zdbtest::RepairRow>(mx);
+    auto replacement = Zdb_::tableBufAllocFn<zdbtest::RepairRow>(mx);
     if (!mx->start()) throw ZeEXCEPT(Fatal, "zdbsltest", "multiplexer start failed");
     if (!db->start()) throw ZeEXCEPT(Fatal, "zdbsltest", "Zdb start failed");
 
     ZuTestCall(zdbtest::tableBufPolicy<Order>, orders.ptr(), payments.ptr());
     ZuTestCall(zdbtest::tableBufPolicy<AllTypes>, allTypes.ptr());
-    ZuTestCall((zdbtest::repairBindings<true>), db->store());
+    ZuTestCall((zdbtest::repairBindings<true>), db->store(), repairAllocator, replacement);
 
     payments->run(1, [] {
       payments->find<0>(1, ZuFwdTuple("MISSING", uint64_t(0)),

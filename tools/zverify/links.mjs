@@ -19,7 +19,7 @@ export function destination(file, url) {
   }
 }
 
-export function inspectLink(context, file, link, dest) {
+export function inspectLink(context, file, link, dest, baselineAnchors) {
   const { target, fragment, malformed } = dest;
   const resolved = target === undefined ? undefined : join(context.root, target);
   const info = resolved && !target.split('/').includes('..') ? statSync(resolved, { throwIfNoEntry: false }) : undefined;
@@ -28,6 +28,7 @@ export function inspectLink(context, file, link, dest) {
     context.find('local_link_target', file, link.offset, linkGuideline,
       `Local destination ${JSON.stringify(link.url)} ${malformed ? 'has invalid URL encoding' : 'does not resolve'}`);
   } else if (fragment && info.isFile() && markdown(target) &&
+      (!baselineAnchors || baselineAnchors.has(fragment)) &&
       !context.read(target).markdown.anchors.has(fragment)) {
     context.find('local_link_anchor', file, link.offset, linkGuideline,
       `Fragment ${JSON.stringify(fragment)} is absent from ${target} for ${JSON.stringify(link.url)}`,

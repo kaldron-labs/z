@@ -38,7 +38,7 @@ ZmRef<ZiIOBuf> packet_(ZuBSpan data)
 {
   ZmRef<ZiIOBuf> packet = ([](void *owner) {
       static Zi::IOBufAllocator *allocator =
-	([] { static ZiMultiplex mx; return ZutcpTest::pktRxAllocator(&mx); })();
+	ZutcpTest::sampleRxAllocator();
       return allocator->allocBuf(owner, 0);
     })(nullptr);
   if (ZuUnlikely(!packet)) return nullptr;
@@ -52,8 +52,8 @@ void testRxOverlapDrop()
 {
   ZuTestScope(testRxOverlapDrop);
 
-  ZiMultiplex mx;
-  auto allocator = mx.allocator<Zi::IOBufType::App>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App> storage;
+  auto *allocator = &storage;
   Zutcp::DataRxPQueue q{0};
   auto first = packet_("world");
   auto dup = packet_("WORLD");
@@ -90,8 +90,8 @@ void testOutOfOrderDrain()
 {
   ZuTestScopeRT(testOutOfOrderDrain);
 
-  ZiMultiplex mx;
-  auto allocator = mx.allocator<Zi::IOBufType::App>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App> storage;
+  auto *allocator = &storage;
   Zutcp::DataRxPQueue q{0};
   for (unsigned i = 1; i < 32; ++i) {
     auto packet = packet_("x");
@@ -414,8 +414,8 @@ static bool addSACKRange(
 void testRxSACKOrder()
 {
   ZuTestScope(testRxSACKOrder);
-  ZiMultiplex mx;
-  auto allocator = mx.allocator<Zi::IOBufType::App>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App> storage;
+  auto *allocator = &storage;
   Zutcp::DataRxPQueue queue{0};
   Zutcp::RxSACK state;
   bool setup = true;
@@ -467,8 +467,8 @@ void testRxSACKOrder()
 void testRxDSACKVersion()
 {
   ZuTestScope(testRxDSACKVersion);
-  ZiMultiplex mx;
-  auto allocator = mx.allocator<Zi::IOBufType::App>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App> storage;
+  auto *allocator = &storage;
   Zutcp::DataRxPQueue queue{0};
   Zutcp::RxSACK state;
   bool setup = addSACKRange(queue, allocator, 20, 10) &&
@@ -515,8 +515,8 @@ void testRxDSACKVersion()
 void testRxSACKWrap()
 {
   ZuTestScope(testRxSACKWrap);
-  ZiMultiplex mx;
-  auto allocator = mx.allocator<Zi::IOBufType::App>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App> storage;
+  auto *allocator = &storage;
   Zutcp::DataRxPQueue queue{0};
   Zutcp::RxSACK state;
   uint64_t base = (uint64_t(1)<<32) - 16;
@@ -544,8 +544,8 @@ void testRxSACKWrap()
 void testRxSACKQueueAuthority()
 {
   ZuTestScope(testRxSACKQueueAuthority);
-  ZiMultiplex mx;
-  auto allocator = mx.allocator<Zi::IOBufType::App>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App> storage;
+  auto *allocator = &storage;
   Zutcp::DataRxPQueue queue{0};
   Zutcp::RxSACK state;
   bool setup = addSACKRange(queue, allocator, 20, 10);

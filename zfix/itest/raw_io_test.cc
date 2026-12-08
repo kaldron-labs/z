@@ -136,7 +136,8 @@ struct Peer : Base {
 
   RawOutput::Ref packet(uint64_t connection, unsigned i) {
     Fmt::Error error;
-    auto body = TxBody::encodeRaw<Entry>(Packet{Client ? "req" : "res", state()->text->cspan()},
+    auto body = TxBody::encodeRaw<Entry>(this->app()->fixBodyAllocator(),
+        Packet{Client ? "req" : "res", state()->text->cspan()},
       (Client ? 101 : 201) + i, true, error);
     if (error) { state()->fail(); return {}; }
     auto out = RawOutput::encode(this->txAllocator()->allocBuf(this),

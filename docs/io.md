@@ -65,6 +65,15 @@ A class with both facilities keeps each base subobject on its owner.
 
 ### Allocator registration
 
+Register allocators on the `ZiMultiplex` that runs the workload. Pass the
+registered handles to protocol, serialization, and other buffer-building
+code that needs them. Keep the workload multiplexer alive until dependent
+buffers have retired. Do not construct a static or temporary multiplexer,
+or create one solely to obtain an allocator.
+For transport buffers, use the allocator registered for the intended
+transport. A user-mode TCP provider can require specific backing storage,
+alignment, and headroom for a buffer to be usable on its connections.
+
 `ZiMultiplex::allocator<...>()` creates a typed allocator and returns a handle
 while the multiplexer is stopped. Attach any plugin before the first allocator
 request, allocation, or start attempt. The application must serialize these

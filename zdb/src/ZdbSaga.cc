@@ -451,6 +451,9 @@ void SagaDB::sagas(SagaDefs sagaDefs)
         return false;
       }
     }
+    m_catalogAllocator = registerAppBufAllocator<SagaTypePhase>(mx());
+    if (!m_catalogAllocator)
+      throw ZeEXCEPT(Fatal, "Zdb", "cannot acquire saga catalog buffer allocator");
     m_sagaDefHash = ZuMv(sagaDefHash);
     m_sagaCatalogFn = [this]() { sagaCatalog(); };
     m_sagaScanFn = [this]() { sagaScanData(m_sagaScan, false); };
@@ -475,6 +478,7 @@ void SagaDB::final()
   m_sagaDefHash = nullptr;
   m_sagaDefs.null();
   m_sagaTables.null();
+  m_catalogAllocator = nullptr;
 }
 
 int SagaDB::match(ZuCSpan type) const
@@ -630,7 +634,7 @@ void SagaDB::sagaCatalog()
     true, "saga_type", ZfVFields<SagaTypePhase>(),
     ZfVKeyFields<SagaTypePhase>(),
     schema,
-    localBufAllocFn<SagaTypePhase>(),
+    appBufAllocFn(m_catalogAllocator),
     [this, context = ZuMv(context)](OpenResult result) mutable {
       run([this, context = ZuMv(context), result = ZuMv(result)]() mutable {
 	sagaCatalogOpen(ZuMv(context), ZuMv(result));
@@ -666,7 +670,7 @@ void SagaDB::sagaCatalogScan(ZmRef<SagaCatalog> context, bool next)
   ZmAssert(invoked());
   context->pageCount = 0;
 
-  auto fbb = RowBuilder<SagaTypePhase>();
+  auto fbb = RowBuilder<SagaTypePhase>{m_catalogAllocator};
   if (next) {
     using Key = ZuStructKeyT<SagaTypePhase, 0>;
     Key key{context->type, uint32_t(context->phase - 1)};
@@ -733,7 +737,7 @@ void SagaDB::sagaCatalogWrite(ZmRef<SagaCatalog> context)
   ++context->writePhase;
   UN un = context->nextUN++;
   SN sn = allocSN();
-  auto fbb = RowBuilder<SagaTypePhase>();
+  auto fbb = RowBuilder<SagaTypePhase>{m_catalogAllocator};
   auto nested = fbb.startNested();
   auto root = Zfb::save(fbb, row);
   auto data = fbb.endNested(nested, root);

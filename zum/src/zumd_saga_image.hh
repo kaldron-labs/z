@@ -17,27 +17,15 @@
 
 #include <zof/Zfb.hh>
 
-#include <zof/ZiIOBuf.hh>
-#include <zof/ZiMultiplex.hh>
-
 namespace Zum {
 
 struct SagaImage {
-  static ZmRef<ZiIOBuf> allocImage()
-  {
-    static ZiMultiplex mx{ZiMxParams{}.scheduler(
-      [](auto &params) { params.id("Zum.Saga.Image"); })};
-    static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf, ZiIOBuf_DefltSize,
-      ZiIOBuf_Align, ZuStringT<"Zum.Saga.Image">>();
-    return allocator->allocBuf();
-  }
-
   template <typename T>
   static Bytes save(const T &item)
   {
-    Zfb::IOBuilder<Zfb::BufferAlign<T>::N> fbb{allocImage()};
-    fbb.finish(Zfb::save(fbb, item));
-    return Bytes{fbb.span()};
+    Bytes bytes;
+    Zfb::save(bytes, item);
+    return bytes;
   }
 
   template <typename T>

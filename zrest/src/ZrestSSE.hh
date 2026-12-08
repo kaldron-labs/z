@@ -34,29 +34,11 @@ struct SSEData : public ZiIOBuf {
 };
 ZmListDerive(SSEQueue, SSEData,
   ZmListNode<SSEData, ZmListHeapID<"">>);
-inline Zi::IOBufAllocator *sseBufAllocator(Zi::IOBufType::T type)
+template <Zi::IOBufType::T Type>
+Zi::IOBufAllocator *registerSSEAllocator(ZiMultiplex *mx)
 {
-  if (type == Zi::IOBufType::App) {
-    static ZiMultiplex mx;
-    static auto allocator = mx.allocator<Zi::IOBufType::App,
-      SSEQueue::Node, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign,
-      ZuStringT<"Zrest.SSE.Buffer">>();
-    return allocator;
-  }
-  if (type == Zi::IOBufType::TxTCP) {
-    static ZiMultiplex mx;
-    static auto allocator = mx.allocator<Zi::IOBufType::TxTCP,
-      SSEQueue::Node, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign,
-      ZuStringT<"Zrest.SSE.Buffer">>();
-    return allocator;
-  }
-  {
-    static ZiMultiplex mx;
-    static auto allocator = mx.allocator<Zi::IOBufType::TxTLS,
-      SSEQueue::Node, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign,
-      ZuStringT<"Zrest.SSE.Buffer">>();
-    return allocator;
-  }
+  return mx->allocator<Type, SSEQueue::Node, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign,
+    ZuStringT<"Zrest.SSE.Buffer">>();
 }
 
 class SSEProducer;
@@ -80,9 +62,9 @@ friend inline ZuStringT<"Zrest.SSE.Producer"> ZmHeapID(SSEProducer *);
 
 public:
   SSEProducer(ZmScheduler *scheduler, unsigned thread, Limits limits,
-      Zi::IOBufType::T type = Zi::IOBufType::App) :
+      Zi::IOBufAllocator *allocator) :
     m_scheduler{scheduler}, m_thread{thread}, m_limits{limits},
-    m_allocator{sseBufAllocator(type)} { }
+    m_allocator{allocator} { }
   ~SSEProducer() { close_(); }
 
   bool emit(ZuCSpan body, ZuCSpan id = {}, int64_t retry = -1,
@@ -109,7 +91,7 @@ public:
       m_bytes += framed;
     }
     ZmRef<SSEQueue::Node> record = m_allocator->allocBuf();
-    if (!Zhttp::saveSSE(*record, id, retry, body) || record->failed() ||
+    if (!record || !Zhttp::saveSSE(*record, id, retry, body) || record->failed() ||
 	record->length != framed) {
       ZmGuard guard{m_admit};
       --m_queued;

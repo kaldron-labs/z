@@ -4,6 +4,8 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include "ZquicTestBuffers.hh"
+
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZmHeap.hh>
 #include <zof/ZtArray.hh>
@@ -24,7 +26,7 @@ ZmRef<ZiIOBuf> packet_(ZuBSpan data)
 {
   ZmRef<ZiIOBuf> packet = ([](void *owner) {
       static Zi::IOBufAllocator *allocator =
-	([] { static ZiMultiplex mx; return Zquic::pktRxAllocator(&mx); })();
+	ZquicTest::sampleRxAllocator<>();
       return allocator->allocBuf(owner, 0);
     })(nullptr);
   if (ZuUnlikely(!packet)) return nullptr;
@@ -36,9 +38,8 @@ void testCryptoRxClipping()
 {
   ZuTestScope(testCryptoRxClipping);
 
-  ZiMultiplex mx;
-  ZmRef<Zquic::CryptoRxPQueue::Node> buf =
-    Zquic::plaintextAllocator<Zquic::CryptoRxBufAlloc<>>(&mx)->allocBuf();
+  Zquic::CryptoRxBufAlloc<> allocator;
+  ZmRef<Zquic::CryptoRxPQueue::Node> buf = allocator.allocBuf();
   fillBuffer(buf, "abcdef");
   auto &data = buf->data();
   data.skip = 1;
@@ -67,8 +68,8 @@ void testRxOverlapDrop()
 {
   ZuTestScope(testRxOverlapDrop);
 
-  ZiMultiplex mx;
-  auto allocator = mx.allocator<Zi::IOBufType::App>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App> storage;
+  auto *allocator = &storage;
   Zquic::StreamRxPQueue q{0};
   auto first = packet_("world");
   auto dup = packet_("WORLD");
@@ -105,8 +106,8 @@ void testOutOfOrderDrain()
 {
   ZuTestScopeRT(testOutOfOrderDrain);
 
-  ZiMultiplex mx;
-  auto allocator = mx.allocator<Zi::IOBufType::App>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::App> storage;
+  auto *allocator = &storage;
   Zquic::StreamRxPQueue q{0};
   for (unsigned i = 1; i < 32; ++i) {
     auto packet = packet_("x");

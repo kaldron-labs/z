@@ -4,6 +4,8 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include "ZdbTestBuffers.hh"
+
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZfCf.hh>
@@ -168,7 +170,7 @@ void run()
   {
     Zdb_::DBState state{2};
     state.update("o", ZdbShard{1}, 42);
-    Zdb_::Builder fbb{Zdb_::localBufAllocator<>()->allocBuf()};
+    Zdb_::Builder fbb{zdbtest::sampleAllocator<>()->allocBuf()};
     auto bytes = fbb.finish(Zfb::save(fbb, state));
     auto fbo = Zfb::view<Zdb_::Msg::DBState>(bytes);
     Zdb_::DBState loaded{fbo};

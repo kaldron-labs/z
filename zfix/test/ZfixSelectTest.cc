@@ -47,18 +47,22 @@ static TxContext context() {
 static void known() {
   ZuTestScope(known);
   Error error;
-  auto body = TxBody::encode<Selected<150, "A">>(Order{"A", "id"}, 42, error);
+  auto body = TxBody::encode<Selected<150, "A">>(ZfixTest::sampleBodyAllocator(), Order{"A",
+      "id"}, 42, error);
   ZuCheck(body && !error && body->id() == 42
     && body->body() == "150=A\1" "11=id\1");
-  auto wrong = TxBody::encode<Selected<150, "A">>(Order{"B", "id"}, 43, error);
+  auto wrong = TxBody::encode<Selected<150, "A">>(ZfixTest::sampleBodyAllocator(), Order{"B",
+      "id"}, 43, error);
   ZuCheck(!wrong && error.code == ErrorCode::Unresolved && error.tag == 150);
-  auto empty = TxBody::encode<Selected<150, "">>(Order{"", "id"}, 47, error);
+  auto empty = TxBody::encode<Selected<150, "">>(ZfixTest::sampleBodyAllocator(), Order{"",
+      "id"}, 47, error);
   ZuCheck(empty && !error && empty->body() == "150=\1" "11=id\1");
 }
 static void unmodelled() {
   ZuTestScope(unmodelled);
   Error error;
-  auto body = TxBody::encode<Selected<9000, "A">>(Order{{}, "id"}, 42,
+  auto body = TxBody::encode<Selected<9000, "A">>(ZfixTest::sampleBodyAllocator(), Order{{},
+      "id"}, 42,
     error);
   ZuCheck(body && !error
     && body->body() == "150=\1" "11=id\1" "9000=A\1");
@@ -73,13 +77,16 @@ static void unmodelled() {
       });
     ZuCheck(!error && called == 1);
   }
-  auto wrong = TxBody::encode<Selected<9000, "bad\1key">>(Order{{}, "id"}, 1, error);
+  auto wrong = TxBody::encode<Selected<9000, "bad\1key">>(ZfixTest::sampleBodyAllocator(),
+      Order{{}, "id"}, 1, error);
   ZuCheck(wrong && !error);
   Limits limits; limits.parseBytes = 0;
-  wrong = TxBody::encode<Selected<9000, "A">>(Order{{}, "id"}, 1, error, limits);
+  wrong = TxBody::encode<Selected<9000, "A">>(ZfixTest::sampleBodyAllocator(), Order{{}, "id"},
+      1, error, limits);
   ZuCheck(wrong && !error); // selector inspection allocates no parse slots
   limits = {}; limits.frameBytes = 10;
-  wrong = TxBody::encode<Selected<9000, "A">>(Order{{}, "id"}, 1, error, limits);
+  wrong = TxBody::encode<Selected<9000, "A">>(ZfixTest::sampleBodyAllocator(), Order{{}, "id"},
+      1, error, limits);
   ZuCheck(!wrong && error.code == ErrorCode::Size);
 }
 struct SignedOrder { ZuCSpan kind; };
@@ -90,7 +97,8 @@ using SignedEntry = MT<SignedOrder, "N", ZuFacet::FIX, Discrim<-150, "A">>;
 static void negative() {
   ZuTestScope(negative);
   Error error;
-  auto body = TxBody::encode<Selected<-9000, "A">>(Order{{}, "id"}, 42, error);
+  auto body = TxBody::encode<Selected<-9000, "A">>(ZfixTest::sampleBodyAllocator(), Order{{},
+      "id"}, 42, error);
   ZuCheck(body && !error && body->body() == "150=\1" "11=id\1" "-9000=A\1");
   if (!body) return;
   auto wire = txFrame(frameBuf(), *body, config(), context(), error);
@@ -103,7 +111,8 @@ static void negative() {
       ++called; ZuCheck(o.id == "id"); return {};
     });
   ZuCheck(!error && called == 1);
-  auto known = TxBody::encode<SignedEntry>(SignedOrder{"A"}, 43, error);
+  auto known = TxBody::encode<SignedEntry>(ZfixTest::sampleBodyAllocator(), SignedOrder{"A"}, 43,
+      error);
   ZuCheck(known && !error);
   if (!known) return;
   wire = txFrame(frameBuf(), *known, config(), context(), error);
@@ -119,34 +128,43 @@ static void negative() {
 static void history() {
   ZuTestScope(history);
   Error error;
-  auto body = TxBody::restore<Selected<9000, "A">>("11=id\1" "9000=A\1", 12, error);
+  auto body = TxBody::restore<Selected<9000, "A">>(ZfixTest::sampleBodyAllocator(),
+      "11=id\1" "9000=A\1", 12, error);
   ZuCheck(body && !error && body->body() == "11=id\1" "9000=A\1");
   Limits exact;
   exact.parseBytes = Schema<Order, ZuFacet::FIX>::Leaves::N * sizeof(Position);
-  auto bounded = TxBody::restore<Selected<9000, "A">>("11=id\1" "9000=A\1", 12, error, exact);
+  auto bounded = TxBody::restore<Selected<9000, "A">>(ZfixTest::sampleBodyAllocator(),
+      "11=id\1" "9000=A\1", 12, error, exact);
   ZuCheck(bounded && !error);
   --exact.parseBytes;
-  bounded = TxBody::restore<Selected<9000, "A">>("11=id\1" "9000=A\1", 12, error, exact);
+  bounded = TxBody::restore<Selected<9000, "A">>(ZfixTest::sampleBodyAllocator(),
+      "11=id\1" "9000=A\1", 12, error, exact);
   ZuCheck(!bounded && error.code == ErrorCode::Size);
-  auto missing = TxBody::restore<Selected<9000, "A">>("11=id\1", 13, error);
+  auto missing = TxBody::restore<Selected<9000, "A">>(ZfixTest::sampleBodyAllocator(), "11=id\1",
+      13, error);
   ZuCheck(!missing && error.code == ErrorCode::Required && error.tag == 9000);
-  auto wrong = TxBody::restore<Selected<9000, "A">>("11=id\1" "9000=B\1", 13, error);
+  auto wrong = TxBody::restore<Selected<9000, "A">>(ZfixTest::sampleBodyAllocator(),
+      "11=id\1" "9000=B\1", 13, error);
   ZuCheck(!wrong && error.code == ErrorCode::Unresolved && error.tag == 9000);
-  auto duplicate = TxBody::restore<Selected<9000, "A">>("11=id\1" "9000=A\1" "9000=A\1", 13,
+  auto duplicate = TxBody::restore<Selected<9000, "A">>(ZfixTest::sampleBodyAllocator(),
+      "11=id\1" "9000=A\1" "9000=A\1", 13,
     error);
   ZuCheck(!duplicate && error.code == ErrorCode::Duplicate && error.tag == 9000);
-  auto raw = TxBody::encodeRaw<Selected<150, "A">>(Order{"B", "id"}, 15, false, error);
+  auto raw = TxBody::encodeRaw<Selected<150, "A">>(ZfixTest::sampleBodyAllocator(), Order{"B",
+      "id"}, 15, false, error);
   ZuCheck(!raw && error.code == ErrorCode::Unresolved && error.tag == 150);
 }
 static void sessionSelector() {
   ZuTestScope(sessionSelector);
   Error error;
-  auto body = TxBody::encode<Selected<49, "CLIENT">>(Order{{}, "id"}, 42, error);
+  auto body = TxBody::encode<Selected<49, "CLIENT">>(ZfixTest::sampleBodyAllocator(), Order{{},
+      "id"}, 42, error);
   ZuCheck(body && !error && body->validates());
   if (!body) return;
   auto cfg = config(); auto wire = txFrame(frameBuf(), *body, cfg, context(), error);
   ZuCheck(wire && !error);
-  auto unqualified = TxBody::encode<MT<Order, "X">>(Order{{}, "id"}, 42, error);
+  auto unqualified = TxBody::encode<MT<Order, "X">>(ZfixTest::sampleBodyAllocator(), Order{{},
+      "id"}, 42, error);
   cfg.identity.local = "OTHER";
   auto otherWire = txFrame(frameBuf(), *unqualified, cfg, context(), error);
   auto raw = RawOutput::fromFrame(body, {}, otherWire, error);
@@ -154,7 +172,8 @@ static void sessionSelector() {
 
   wire = txFrame(frameBuf(), *body, cfg, context(), error);
   ZuCheck(!wire && error.code == ErrorCode::Unresolved && error.tag == 49 && error.offset);
-  auto restored = TxBody::restore<Selected<49, "CLIENT">>(body->body(), 42, error);
+  auto restored = TxBody::restore<Selected<49, "CLIENT">>(ZfixTest::sampleBodyAllocator(),
+      body->body(), 42, error);
   ZuCheck(restored && !error && restored->validates());
   wire = restored ? txFrame(frameBuf(), *restored, cfg, context(), error) : ZmRef<ZiIOBuf>{};
   ZuCheck(!wire && error.code == ErrorCode::Unresolved && error.tag == 49);
@@ -179,14 +198,16 @@ static void binaryUnmodelled()
   constexpr char Payload[] = "9000=B\1" "150=FAKE\1" "35=Z\1" "10=000\1";
   BinaryOrder object{{}, "id", ZuBSpan{Payload}};
   Error error; Limits limits; limits.parseBytes = 0;
-  auto body = TxBody::encode<BinarySelected>(object, 1, error, limits);
+  auto body = TxBody::encode<BinarySelected>(ZfixTest::sampleBodyAllocator(), object, 1, error,
+      limits);
   ZuCheck(body && !error);
   if (!body) return;
   FieldPos selector;
   ZuCheck(!inspect<BinaryOrder>(body->body(), 9000, selector, limits));
   ZuCheck(selector.offset != UINT_MAX && selector.length == 1 &&
     body->body()[selector.offset] == 'A');
-  auto restored = TxBody::restore<BinarySelected>(body->body(), 1, error);
+  auto restored = TxBody::restore<BinarySelected>(ZfixTest::sampleBodyAllocator(), body->body(),
+      1, error);
   ZuCheck(restored && !error);
   auto wire = txFrame(frameBuf(), *body, config(), context(), error);
   ZuCheck(wire && !error);
@@ -207,10 +228,12 @@ static void binaryUnmodelled()
   Sink onlyPair{{storage.data(), unsigned(body->body().length())}};
   saveBinary<ZfField(BinaryOrder, data)>(onlyPair, ZuBSpan{"9000=A\1"});
   onlyPair << "11=id\1";
-  auto missing = TxBody::restore<BinarySelected>(onlyPair.data(), 1, error);
+  auto missing = TxBody::restore<BinarySelected>(ZfixTest::sampleBodyAllocator(),
+      onlyPair.data(), 1, error);
   ZuCheck(!missing && error.code == ErrorCode::Required && error.tag == 9000);
   onlyPair << "9000=B\1";
-  auto wrong = TxBody::restore<BinarySelected>(onlyPair.data(), 1, error);
+  auto wrong = TxBody::restore<BinarySelected>(ZfixTest::sampleBodyAllocator(), onlyPair.data(),
+      1, error);
   ZuCheck(!wrong && error.code == ErrorCode::Unresolved && error.tag == 9000);
 }
 static void binaryPairKeys()
@@ -220,14 +243,16 @@ static void binaryPairKeys()
   constexpr char SelectedData[] = "A\1\0B";
   constexpr char OtherData[] = "Z\1\0B";
   BinaryOrder object{{}, "id", ZuBSpan{SelectedData}};
-  auto payload = TxBody::encode<PayloadSelected>(object, 1, error);
+  auto payload = TxBody::encode<PayloadSelected>(ZfixTest::sampleBodyAllocator(), object, 1,
+      error);
   ZuCheck(payload && !error);
-  auto length = TxBody::encode<LengthSelected>(object, 1, error);
+  auto length = TxBody::encode<LengthSelected>(ZfixTest::sampleBodyAllocator(), object, 1, error);
   ZuCheck(length && payload && !error && length->body() == payload->body());
   if (!payload) return;
-  auto padded = TxBody::encode<PaddedLength>(object, 1, error);
+  auto padded = TxBody::encode<PaddedLength>(ZfixTest::sampleBodyAllocator(), object, 1, error);
   ZuCheck(!padded && error.code == ErrorCode::Unresolved && error.tag == 212);
-  auto restored = TxBody::restore<PaddedLength>("212=0004\1" "213=A\1\0B\1" "11=id\1",
+  auto restored = TxBody::restore<PaddedLength>(ZfixTest::sampleBodyAllocator(),
+      "212=0004\1" "213=A\1\0B\1" "11=id\1",
     1, error);
   ZuCheck(restored && !error);
   auto raw = RawOutput::encode(frameBuf(), payload, config(), context(), error);
@@ -239,10 +264,11 @@ static void binaryPairKeys()
   ZuCheck(selector.length == 4 && parsed.view.content[selector.offset] == 'A' &&
     parsed.view.content[selector.offset + 2] == '\0');
   object.data = ZuBSpan{OtherData};
-  auto invalid = TxBody::encode<PayloadSelected>(object, 1, error);
+  auto invalid = TxBody::encode<PayloadSelected>(ZfixTest::sampleBodyAllocator(), object, 1,
+      error);
   ZuCheck(!invalid && error.code == ErrorCode::Unresolved && error.tag == 213);
   using Plain = MT<BinaryOrder, "J">;
-  auto otherBody = TxBody::encode<Plain>(object, 2, error);
+  auto otherBody = TxBody::encode<Plain>(ZfixTest::sampleBodyAllocator(), object, 2, error);
   auto otherWire = otherBody ?
     txFrame(frameBuf(), *otherBody, config(), context(), error) : ZmRef<ZiIOBuf>{};
   ZuCheck(otherWire && !error);
@@ -276,17 +302,19 @@ static void binaryGroupSelector()
   // misplaced key nor the key-like bytes inside the pair can satisfy restore.
   constexpr char misplaced[] = "453=1\1" "448=p\1" "212=8\1" "213=9000=A\1X\1"
     "9000=B\1" "452=7\1" "11=end\1";
-  auto invalid = TxBody::restore<GroupSelected>(misplaced, 1, error);
+  auto invalid = TxBody::restore<GroupSelected>(ZfixTest::sampleBodyAllocator(), misplaced, 1,
+      error);
   ZuCheck(!invalid && error.code == ErrorCode::Required && error.tag == 452);
   constexpr char missing[] = "453=1\1" "448=p\1" "212=8\1" "213=9000=B\1X\1"
     "452=7\1" "11=end\1";
-  invalid = TxBody::restore<GroupSelected>(missing, 1, error);
+  invalid = TxBody::restore<GroupSelected>(ZfixTest::sampleBodyAllocator(), missing, 1, error);
   ZuCheck(!invalid && error.code == ErrorCode::Required && error.tag == 9000);
   // The real root key may follow the last entry immediately, without a footer
   // field separating it from the group. Archive bytes retain the exact pair.
   constexpr char valid[] = "453=1\1" "448=p\1" "212=8\1" "213=9000=A\1X\1"
     "452=7\1" "9000=B\1" "11=end\1";
-  auto restored = TxBody::restore<GroupSelected>(valid, 2, error);
+  auto restored = TxBody::restore<GroupSelected>(ZfixTest::sampleBodyAllocator(), valid, 2,
+      error);
   ZuCheck(restored && !error && restored->body() == valid);
 }
 

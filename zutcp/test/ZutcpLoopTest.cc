@@ -159,7 +159,7 @@ static ZmRef<ZiIOBuf> dataPkt(
 {
   ZmRef<ZiIOBuf> packet = ([](void *owner) {
       static Zi::IOBufAllocator *allocator =
-	([] { static ZiMultiplex mx; return ZutcpTest::pktRxAllocator(&mx); })();
+	ZutcpTest::sampleRxAllocator();
       return allocator->allocBuf(owner, 0);
     })(nullptr);
   if (ZuUnlikely(!packet)) return nullptr;
@@ -410,10 +410,7 @@ void testDatagramPayloadHeadroom(unsigned headroom)
   ZmRef<App> appRef = new App;
   auto &app = *appRef;
   ZmRef<TestLink> link = new TestLink{&app};
-  Zi::IOBufAllocator *allocator = ([] {
-    static ZiMultiplex mx;
-    return ZutcpTest::pktRxAllocator(&mx);
-  })();
+  Zi::IOBufAllocator *allocator = ZutcpTest::sampleRxAllocator();
   auto buf = allocator->allocBuf();
   ZuCheckRT(bool(buf));
   if (!buf) return;

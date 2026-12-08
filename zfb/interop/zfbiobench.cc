@@ -33,9 +33,8 @@
 
 static auto localBufAllocator()
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<>();
-  return allocator;
+  static Zi::IOBufBuiltinAllocator<> storage;
+  return &storage;
 }
 
 namespace Bench {

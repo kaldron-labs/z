@@ -55,14 +55,6 @@ FieldName CatalogView::match(ZuBSpan name) const
 
 namespace Native_ {
 
-ZmRef<ZiIOBuf> FinalFields::allocBytes_()
-{
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::TxTLS, ZiRxQueue::Node,
-    ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, ZuStringT<"Zhttp.Final.Bytes">>();
-  return allocator->allocBuf();
-}
-
 const WriterOps &FinalFields::writerOps_()
 {
   static const WriterOps ops{
@@ -88,12 +80,7 @@ const WriterOps &FinalFields::writerOps_()
     [](const void *ctx) { return static_cast<const FinalFields *>(ctx)->m_limit; },
     [](const void *) { return 0U; },
     [](const void *) { return 0U; },
-    [](void *, unsigned head) -> ZmRef<ZiIOBuf> {
-      auto buf = allocBytes_();
-      if (head > buf->size - buf->skip) return nullptr;
-      buf->skip += head;
-      return buf;
-    },
+    nullptr,
     [](void *ctx, unsigned length) {
       return static_cast<FinalFields *>(ctx)->reserve_(length);
     },
@@ -113,7 +100,8 @@ ZuSpan<uint8_t> FinalFields::reserve_(unsigned length)
 {
   if (m_failed) return {};
   if (length > m_limit - m_cost) { m_failed = true; return {}; }
-  if (!m_bytes) m_bytes = allocBytes_();
+  if (!m_bytes) m_bytes = m_allocator->allocBuf();
+  if (!m_bytes) { m_failed = true; return {}; }
   auto data = m_bytes->ensure(m_bytes->length + length);
   if (!data) { m_failed = true; return {}; }
   m_reserved = length;
@@ -155,7 +143,7 @@ void FinalFields::field_(const CatalogView &catalog, FieldForm::T form,
   if (m_limit - m_cost < 32) { m_failed = true; return; }
   m_cost += 32;
   unsigned name = m_bytes ? m_bytes->length : 0;
-  Writer out{this, writerOps_()};
+  Writer out{this, writerOps_(), m_allocator};
   key.write(out);
   if (!out.flush()) return;
   unsigned valueOffset = m_bytes->length;
@@ -179,8 +167,13 @@ void FinalFields::field_(const CatalogView &catalog, FieldForm::T form,
 }
 
 bool FinalFields::render(unsigned limit,
-    const CatalogView &catalog, FieldProvider &provider)
+    const CatalogView &catalog, FieldProvider &provider, Zi::IOBufAllocator *allocator)
 {
+  if (!allocator) return false;
+  if (m_allocator != allocator) {
+    m_bytes = nullptr;
+    m_allocator = allocator;
+  }
   m_fields.length(0);
   if (m_bytes) m_bytes->clear();
   m_limit = limit;

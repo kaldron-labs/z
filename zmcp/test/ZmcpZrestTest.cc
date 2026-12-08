@@ -138,10 +138,10 @@ static SharedOutcome restCall(ZuCSpan authorization)
   constexpr unsigned jsonLength = sizeof(json) - 1;
   request.bodyMax(jsonLength);
   if (!request.bodyInfo(Zhttp::BodyType::Fixed, jsonLength)) return {};
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<
+  static Zi::IOBufBuiltinAllocator<
     Zi::IOBufType::App, ZiRxQueue::Node, ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign,
-    ZuStringT<"Zmcp.ZrestTest.Rx">, ZiIOBuf_DefltVHMaxSize>();
+    ZuStringT<"Zmcp.ZrestTest.Rx">, ZiIOBuf_DefltVHMaxSize> storage;
+  auto *allocator = &storage;
   ZmRef<ZiRxQueue::Node> buf = allocator->allocBuf();
   if (!buf->append(ZuSpan<uint8_t>{json, jsonLength})) return {};
   ZiRxStream<ZiRxQueue> rx;

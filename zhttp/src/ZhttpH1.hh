@@ -158,6 +158,8 @@ public:
     m_bodyMax{bodyMax}, m_retainedBodyMax{retainedBodyMax},
     m_bodyRx{retainedBodyMax} { }
 
+  void bodyAllocator(Zi::IOBufAllocator *allocator) { m_bodyRx.allocator(allocator); }
+
   auto impl() const { return static_cast<const Impl *>(this); }
   auto impl() { return static_cast<Impl *>(this); }
 

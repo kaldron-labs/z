@@ -1599,6 +1599,7 @@ void testBodyRx()
   };
 
   Zhttp::BodyRx body{5};
+  body.allocator(ZhttpTest::Allocator<Zhttp::BodyRx::MetaBufAlloc>::get());
   unsigned calls = 0;
   unsigned remaining = 5;
   BodyData gathered;
@@ -1670,6 +1671,7 @@ void testBodySplitOwnership()
   ZiRxStream<ZiRxQueue> wire;
   wire.push(ZuMv(node));
   Zhttp::BodyRx body;
+  body.allocator(ZhttpTest::Allocator<Zhttp::BodyRx::MetaBufAlloc>::get());
   ZuCHECK(body.splice(wire, 4,
       [](ZuBSpan) { return int64_t(6); }, 1, 1, [](auto &) { }) == 6,
     "body envelope split failed");
@@ -1720,6 +1722,7 @@ void testStream()
   StreamConsumer consumer;
   Dispatch dispatch;
   Zhttp::BodyRx body;
+  body.allocator(ZhttpTest::Allocator<Zhttp::BodyRx::MetaBufAlloc>::get());
   dispatch.init(link, consumer);
   ZuCHECK(body.push(buf("ef"),
       [&dispatch](auto &rx) { dispatch.process(rx); }) &&

@@ -82,15 +82,7 @@ const WriterOps &bufferWriterOps()
     [](const void *) { return unsigned(UINT_MAX); },
     [](const void *) { return 0U; },
     [](const void *) { return 0U; },
-    [](void *, unsigned head) -> ZmRef<ZiIOBuf> {
-      static ZiMultiplex mx;
-      static auto allocator = mx.allocator<Zi::IOBufType::App, ZiRxQueue::Node,
-	ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, ZuStringT<"Zhttp.Header.Print">>();
-      auto buf = allocator->allocBuf();
-      if (head > buf->size - buf->skip) return nullptr;
-      buf->skip += head;
-      return buf;
-    },
+    nullptr,
     [](void *ctx, unsigned length) -> ZuSpan<uint8_t> {
       auto &out = *static_cast<Out *>(ctx);
       if constexpr (String) {
@@ -244,11 +236,21 @@ public:
 
   BodyRx(uint64_t max = uint64_t(-1)) : m_max{max} { }
 
-  static ZmRef<ZiRxQueue::Node> allocMeta() {
-    static ZiMultiplex mx;
-    static auto allocator = mx.allocator<Zi::IOBufType::App, Queue::Node,
+  static Zi::IOBufAllocator *registerAppAllocator(ZiMultiplex *mx) {
+    if (auto allocator = mx->findAllocator<Zi::IOBufBuiltinAllocator<>>()) return allocator;
+    return mx->allocator<Zi::IOBufType::App>();
+  }
+
+  static Zi::IOBufAllocator *registerAllocator(ZiMultiplex *mx) {
+    if (auto allocator = mx->findAllocator<MetaBufAlloc>()) return allocator;
+    return mx->allocator<Zi::IOBufType::App, Queue::Node,
       ZiIOBuf_DefltSize, ZiIOBuf_DefltAlign, ZuStringT<"Zhttp.Meta.Rx">>();
-    return allocator->allocBuf();
+  }
+
+  void allocator(Zi::IOBufAllocator *allocator) { m_allocator = allocator; }
+  ZmRef<ZiRxQueue::Node> allocMeta() const {
+    if (!m_allocator) return {};
+    return m_allocator->allocBuf();
   }
 
   void reset() {
@@ -303,8 +305,8 @@ public:
     if (ZuLikely(length <= m_max - m_rx.length())) {
       int64_t n = src.splice(
 	m_rx, ZuFwd<Frame>(frame),
-	[]() { return allocMeta(); },
-	[]() { return allocMeta(); },
+	[this]() { return allocMeta(); },
+	[this]() { return allocMeta(); },
 	headLen, tailLen, ZuFwd<Transform>(transform));
       if (n <= 0) return n;
       m_received += length;
@@ -339,8 +341,8 @@ public:
 	  }
 	  return rest;
 	},
-	[]() { return allocMeta(); },
-	[]() { return allocMeta(); },
+	[this]() { return allocMeta(); },
+	[this]() { return allocMeta(); },
 	0, 0, transform);
       if (ZuUnlikely(moved <= 0)) return discard();
       m_received += n;
@@ -364,6 +366,7 @@ public:
 
 private:
   Stream	m_rx;
+  Zi::IOBufAllocator *m_allocator = nullptr;
   uint64_t	m_max;
   uint64_t	m_received = 0;
   uint64_t	m_consumed = 0;

@@ -92,7 +92,9 @@ struct ResponseParser :
   using Base = Zhttp::H1::Parser<ResponseParser, false>;
   using Base::reset;
 
-  ResponseParser() : Base{1024} { }
+  ResponseParser() : Base{1024} {
+    bodyAllocator(ZhttpTest::Allocator<Zhttp::BodyRx::MetaBufAlloc>::get());
+  }
 
   bool enable1xx() const { return informational; }
   void status(unsigned v) { statusSeen = v; ++statusCalls; }
@@ -195,7 +197,9 @@ struct RequestParser :
   using Base = Zhttp::H1::Parser<RequestParser, true>;
   using Base::reset;
 
-  RequestParser() : Base{1024} { }
+  RequestParser() : Base{1024} {
+    bodyAllocator(ZhttpTest::Allocator<Zhttp::BodyRx::MetaBufAlloc>::get());
+  }
 
   bool operation(
     Zhttp::Method::T method_, Zhttp::Target &target) {
@@ -253,6 +257,9 @@ struct LimitedRequestParser :
     LimitedRequestParser, true, 16, 32>;
   using Base::reset;
   using HdrCatalog = Zhttp::DefltHdrCatalog;
+  LimitedRequestParser() {
+    bodyAllocator(ZhttpTest::Allocator<Zhttp::BodyRx::MetaBufAlloc>::get());
+  }
   void complete(Zhttp::H1::ParserState::T) { ++completeCalls; }
 };
 
@@ -285,7 +292,9 @@ struct RejectingParser :
   using Base = Zhttp::H1::Parser<RejectingParser<Request>, Request>;
   using Base::reset;
 
-  RejectingParser() : Base{1024} { }
+  RejectingParser() : Base{1024} {
+    this->bodyAllocator(ZhttpTest::Allocator<Zhttp::BodyRx::MetaBufAlloc>::get());
+  }
 
   bool operation(Zhttp::Method::T, Zhttp::Target &) {
     ++operations;

@@ -186,8 +186,8 @@ void sharedGeometry()
     ZuCheckRT(buf->size == 73 + PacketPool::Head + PacketPool::Tail);
   ZuCheckRT(!pool.live && pool.intact && pool.acquired == pool.released);
 
-  ZiMultiplex mx;
-  auto	      kernel = mx.allocator<Zi::IOBufType::TxTCP, Ztls::TxPacket, 64>();
+  Zi::IOBufBuiltinAllocator<Zi::IOBufType::TxTCP, Ztls::TxPacket, 64> storage;
+  auto *kernel = &storage;
   ZuCheckRT(!kernel->allocBuf(nullptr, 18, 17));
   Published	   output;
   Ztls::RecordSink builtin{kernel, &output, 17, output};

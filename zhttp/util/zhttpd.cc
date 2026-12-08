@@ -211,11 +211,9 @@ struct ResBuilder_ : public ZmObject, public Zhttp::ResBuilder {
   ProducerClose		producerClose;
 
   template <Zi::IOBufType::T Type>
-  static Zi::IOBufAllocator *fileAllocator() {
-    static ZiMultiplex mx;
-    static auto allocator = mx.allocator<Type, ZiIOBuf, FileChunk, ZiIOBuf_DefltAlign,
+  static Zi::IOBufAllocator *fileAllocator(ZiMultiplex *mx) {
+    return mx->allocator<Type, ZiIOBuf, FileChunk, ZiIOBuf_DefltAlign,
       ZuStringT<"Zhttpd.FileBody">, FileChunk>();
-    return allocator;
   }
   template <typename Emit>
   struct FileProducer : public ZmHeap<FileProducer<Emit>>, public ZmPolymorph {
@@ -479,6 +477,13 @@ public:
 
   App(State *state_) : m_state{state_} { }
 
+  bool init(const Zhttp::HubConfig &hub, Zhttp::ServerConfig config) {
+    if (!hub.mx()) return false;
+    m_fileTCP = ResBuilder::fileAllocator<Zi::IOBufType::TxTCP>(hub.mx());
+    m_fileTLS = ResBuilder::fileAllocator<Zi::IOBufType::TxTLS>(hub.mx());
+    return m_fileTCP && m_fileTLS && HTTP::init(hub, ZuMv(config));
+  }
+
   void enqueue(WorkFn fn) {
     ++m_pending;
     bool post = false;
@@ -522,8 +527,7 @@ public:
       if (response->plan.file) {
 	response->mode = ResBuilder::Mode::File;
 	response->fileBodyAllocator = route.session().transport == Zhttp::Transport::TCP ?
-	  ResBuilder::fileAllocator<Zi::IOBufType::TxTCP>() :
-	  ResBuilder::fileAllocator<Zi::IOBufType::TxTLS>();
+	  m_fileTCP : m_fileTLS;
       }
       else if (response->plan.generated)
 	response->mode = ResBuilder::Mode::Generated;
@@ -591,6 +595,8 @@ public:
 private:
   State		*m_state = nullptr;
   ZmLock	m_workLock;
+  Zi::IOBufAllocator *m_fileTCP = nullptr;
+  Zi::IOBufAllocator *m_fileTLS = nullptr;
   WorkQ		m_work;
   ZmSemaphore	m_drained;
   ZmAtomic<unsigned> m_pending = 0;

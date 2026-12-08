@@ -23,12 +23,13 @@
 
 namespace Zdbus_ {
 
-inline auto messageAllocator()
+inline Zi::IOBufAllocator *registerMessageAllocator(ZiMultiplex *mx)
 {
-  static ZiMultiplex mx;
-  static auto allocator = mx.allocator<Zi::IOBufType::App, ZiIOBuf,
+  using Alloc = Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf,
+    ZiIOBuf_DefltSize, ZiIOBuf_Align, ZuStringT<"Zdbus.Message">, Wire::MaxMessageSize>;
+  if (auto allocator = mx->findAllocator<Alloc>()) return allocator;
+  return mx->allocator<Zi::IOBufType::App, ZiIOBuf,
     ZiIOBuf_DefltSize, ZiIOBuf_Align, ZuStringT<"Zdbus.Message">, Wire::MaxMessageSize>();
-  return allocator;
 }
 
 struct HeadSpec {
@@ -90,7 +91,7 @@ ZdbusExtern void writeHead(Sink &, const HeadPlan &, const HeadSpec &,
   ZuCSpan signature, unsigned bodyLength);
 
 template <typename Body, typename Facet = ZuFacet::DBUS>
-BuildResult message(const HeadSpec &head, const Body &body,
+BuildResult message(Zi::IOBufAllocator *allocator, const HeadSpec &head, const Body &body,
   unsigned limit = Wire::MaxMessageSize)
 {
   BuildResult result;
@@ -112,8 +113,12 @@ BuildResult message(const HeadSpec &head, const Body &body,
     result.error = BuildError::Resource;
     return result;
   }
-  result.buf = messageAllocator()->allocBuf();
-  result.buf->ensure(total);
+  result.buf = allocator->allocBuf();
+  if (!result.buf || !result.buf->ensure(total)) {
+    result.buf = nullptr;
+    result.error = BuildError::Resource;
+    return result;
+  }
   Sink sink{result.buf.ptr()};
   writeHead(sink, plan, head, signature, total - plan.bodyOffset);
   ZmAssert_(result.buf->length == plan.bodyOffset);

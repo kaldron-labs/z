@@ -247,7 +247,9 @@ static void clientToPeer()
     "libdbus service did not become ready");
   if (readyLine != "READY") return;
 
-  ZmScheduler sched{ZmSchedParams().id("ZdbusInteropTest").nThreads(2)};
+  ZiMultiplex sched{ZiMxParams{}.scheduler([](auto &p) {
+    p.id("ZdbusInteropTest").nThreads(2);
+  }).rxThread(2).txThread(1)};
   ZdbusClient cli;
   ZmSemaphore ready;
   ZmSemaphore echoDone;
@@ -277,7 +279,8 @@ static void clientToPeer()
   ZmAtomic<uint32_t> failSerial = 0;
   ZmAtomic<uint32_t> otherSerial = 0;
 
-  sched.start();
+  ZuCHECK(ZdbusClient::registerAllocators(&sched) && sched.start(),
+      "failed to start D-Bus multiplexer");
   cli.init(&sched, 1, 2, ZuMv(address), {},
     [&ready](ZuCSpan name) { if (name.length()) ready.post(); },
     [&signalOK, &signalDone](ZmRef<ZiIOBuf> frame,
@@ -299,9 +302,9 @@ static void clientToPeer()
   bool connected = waitFor(ready) && !failures.load_();
   ZuCHECK(connected, "native client Hello failed");
   if (connected) {
-    cli.call([&echoSerial](uint32_t serial) {
+    cli.call([&echoSerial](Zi::IOBufAllocator *allocator, uint32_t serial) {
       echoSerial.store_(serial);
-      return Zdbus_::message(peerHead(serial, "Echo"),
+      return Zdbus_::message(allocator, peerHead(serial, "Echo"),
         TextBody{{"hello"}});
     }, [&echoOK, &echoDone, &echoSerial](Zdbus_::CallResult result) {
       if (result && result.frame &&
@@ -318,11 +321,11 @@ static void clientToPeer()
     ZuCHECK(waitFor(echoDone) && echoOK.load_() == 1,
       "libdbus Echo return did not round-trip");
 
-    cli.call([&complexSerial](uint32_t serial) {
+    cli.call([&complexSerial](Zi::IOBufAllocator *allocator, uint32_t serial) {
       complexSerial.store_(serial);
       ComplexBody body;
       initComplex(body);
-      return Zdbus_::message(peerHead(serial, "Complex"), body);
+      return Zdbus_::message(allocator, peerHead(serial, "Complex"), body);
     }, [&complexPassed, &complexDone, &complexSerial](
         Zdbus_::CallResult result) {
       if (result && result.frame &&
@@ -344,9 +347,9 @@ static void clientToPeer()
     ZuCHECK(waitFor(complexDone) && complexPassed.load_() == 1,
       "libdbus complex return did not round-trip");
 
-    cli.call([&failSerial](uint32_t serial) {
+    cli.call([&failSerial](Zi::IOBufAllocator *allocator, uint32_t serial) {
       failSerial.store_(serial);
-      return Zdbus_::message(peerHead(serial, "Fail"),
+      return Zdbus_::message(allocator, peerHead(serial, "Fail"),
         TextBody{{"ignored"}});
     }, [&failOK, &failDone, &failSerial](Zdbus_::CallResult result) {
       if (result && result.frame &&
@@ -370,11 +373,11 @@ static void clientToPeer()
     ZuCheck(echoSerial.load_() && failSerial.load_() &&
       echoSerial.load_() != failSerial.load_());
 
-    cli.call<OddReq>([](uint32_t serial) {
+    cli.call<OddReq>([](Zi::IOBufAllocator *allocator, uint32_t serial) {
       Empty body;
       OddReq req;
       req.init(&body);
-      return req.build(serial);
+      return req.build(allocator, serial);
     }, [&oddOK, &oddDone](auto result) {
       using Value = ZuDecay<decltype(result)>;
       if constexpr (ZuIsSame<Value, ZdbusTypedFault>{})
@@ -384,12 +387,12 @@ static void clientToPeer()
     ZuCHECK(waitFor(oddDone) && oddOK.load_() == 1,
       "mismatched libdbus reply signature was not rejected");
 
-    cli.call<OtherReq>([&otherSerial](uint32_t serial) {
+    cli.call<OtherReq>([&otherSerial](Zi::IOBufAllocator *allocator, uint32_t serial) {
       otherSerial.store_(serial);
       Empty body;
       OtherReq req;
       req.init(&body);
-      return req.build(serial);
+      return req.build(allocator, serial);
     }, [&otherOK, &otherDone, &otherSerial](auto result) {
       using Value = ZuDecay<decltype(result)>;
       if constexpr (ZuIsSame<Value, ZdbusRemoteError>{}) {
@@ -415,8 +418,8 @@ static void clientToPeer()
     ZuCHECK(waitFor(matchDone) && matchOK.load_() == 1,
       "AddMatch did not return");
 
-    cli.call([](uint32_t serial) {
-      return Zdbus_::message(peerHead(serial, "Emit"), Empty{});
+    cli.call([](Zi::IOBufAllocator *allocator, uint32_t serial) {
+      return Zdbus_::message(allocator, peerHead(serial, "Emit"), Empty{});
     }, [&emitOK, &emitDone](Zdbus_::CallResult result) {
       if (result && result.info.type ==
           Zdbus_::MessageType::MethodReturn) ++emitOK;
@@ -436,8 +439,8 @@ static void clientToPeer()
     ZuCHECK(waitFor(unmatchDone) && unmatchOK.load_() == 1,
       "RemoveMatch did not return");
 
-    cli.call([](uint32_t serial) {
-      return Zdbus_::message(peerHead(serial, "Quit"), Empty{});
+    cli.call([](Zi::IOBufAllocator *allocator, uint32_t serial) {
+      return Zdbus_::message(allocator, peerHead(serial, "Quit"), Empty{});
     }, [&quitOK, &quitDone](Zdbus_::CallResult result) {
       if (result && result.info.type ==
           Zdbus_::MessageType::MethodReturn) ++quitOK;
@@ -472,7 +475,9 @@ static void peerToServer()
     "private bus did not report an address");
   if (!address) return;
 
-  ZmScheduler sched{ZmSchedParams().id("ZdbusInteropSrv").nThreads(2)};
+  ZiMultiplex sched{ZiMxParams{}.scheduler([](auto &p) {
+    p.id("ZdbusInteropSrv").nThreads(2);
+  }).rxThread(2).txThread(1)};
   ZdbusServer srv;
   ZmSemaphore ready;
   ZmSemaphore stopped;
@@ -482,7 +487,8 @@ static void peerToServer()
   ZmAtomic<unsigned> complexCalls = 0;
   ZmAtomic<unsigned> failCalls = 0;
   ZmAtomic<unsigned> emitCalls = 0;
-  sched.start();
+  ZuCHECK(ZdbusClient::registerAllocators(&sched) && sched.start(),
+      "failed to start D-Bus multiplexer");
   srv.init(&sched, 1, 2, ZuMv(address),
     "org.example.ZdbusService", {},
     [&ready](ZuCSpan name) {
@@ -496,13 +502,13 @@ static void peerToServer()
     [&srv, &echoCalls](ZmRef<ZiIOBuf> frame,
         Zdbus_::FrameInfo info) {
       ++echoCalls;
-      srv.send([frame = ZuMv(frame), info](uint32_t serial) {
+      srv.send([frame = ZuMv(frame), info](Zi::IOBufAllocator *allocator, uint32_t serial) {
         auto handler = ZfDBUS::handler<TextBody>({
           info.body(), info.headers.signature,
           info.bodyOffset, info.order});
         if (!handler) return Zdbus_::BuildResult{{}, {},
           Zdbus_::BuildError::Body};
-        return Zdbus_::message(replyHead(serial, info,
+        return Zdbus_::message(allocator, replyHead(serial, info,
           Zdbus_::MessageType::MethodReturn), handler.ctor());
       });
     }), "Echo route registration failed");
@@ -511,7 +517,7 @@ static void peerToServer()
     [&srv, &complexCalls](ZmRef<ZiIOBuf> frame,
         Zdbus_::FrameInfo info) {
       ++complexCalls;
-      srv.send([frame = ZuMv(frame), info](uint32_t serial) {
+      srv.send([frame = ZuMv(frame), info](Zi::IOBufAllocator *allocator, uint32_t serial) {
         auto handler = ZfDBUS::handler<ComplexBody>({
           info.body(), info.headers.signature,
           info.bodyOffset, info.order});
@@ -524,7 +530,7 @@ static void peerToServer()
             Zdbus_::BuildError::Body};
         ComplexBody reply;
         initComplex(reply);
-        return Zdbus_::message(replyHead(serial, info,
+        return Zdbus_::message(allocator, replyHead(serial, info,
           Zdbus_::MessageType::MethodReturn), reply);
       });
     }), "Complex route registration failed");
@@ -533,10 +539,10 @@ static void peerToServer()
     [&srv, &failCalls](ZmRef<ZiIOBuf> frame,
         Zdbus_::FrameInfo info) {
       ++failCalls;
-      srv.send([frame = ZuMv(frame), info](uint32_t serial) {
+      srv.send([frame = ZuMv(frame), info](Zi::IOBufAllocator *allocator, uint32_t serial) {
         auto head = replyHead(serial, info, Zdbus_::MessageType::Error);
         head.errorName = "org.example.ZdbusPeer.Rejected";
-        return Zdbus_::message(head, ErrorBody{23, {"rejected"}});
+        return Zdbus_::message(allocator, head, ErrorBody{23, {"rejected"}});
       });
     }), "Fail route registration failed");
   ZuCHECK(srv.route("/org/example/ZdbusPeer",
@@ -544,12 +550,12 @@ static void peerToServer()
     [&srv, &emitCalls](ZmRef<ZiIOBuf> frame,
         Zdbus_::FrameInfo info) {
       ++emitCalls;
-      srv.send([frame, info](uint32_t serial) {
-        return Zdbus_::message(replyHead(serial, info,
+      srv.send([frame, info](Zi::IOBufAllocator *allocator, uint32_t serial) {
+        return Zdbus_::message(allocator, replyHead(serial, info,
           Zdbus_::MessageType::MethodReturn), Empty{});
       });
-      srv.send([](uint32_t serial) {
-        return Zdbus_::message(signalHead(serial),
+      srv.send([](Zi::IOBufAllocator *allocator, uint32_t serial) {
+        return Zdbus_::message(allocator, signalHead(serial),
           TextBody{{"changed"}});
       });
     }), "Emit route registration failed");
@@ -575,8 +581,8 @@ static void peerToServer()
       ZuCHECK(subscriber.line(readyLine) && readyLine == "READY",
         "libdbus subscriber did not install its match rule");
       if (readyLine == "READY") {
-        srv.send([](uint32_t serial) {
-          return Zdbus_::message(signalHead(serial),
+        srv.send([](Zi::IOBufAllocator *allocator, uint32_t serial) {
+          return Zdbus_::message(allocator, signalHead(serial),
             TextBody{{"changed"}});
         }, [&signalSent](bool ok) {
           if (ok) signalSent.post();

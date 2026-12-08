@@ -108,7 +108,7 @@ static bool save(const ZiFile::Path &path, const Store &s) {
   }
   return f.sync() == Zi::OK;
 }
-static ZmRef<Store> load(const ZiFile::Path &path) {
+static ZmRef<Store> load(const ZiFile::Path &path, Zi::IOBufAllocator *allocator) {
   ZiFile f{path, ZiFile::ReadOnly | ZiFile::NoFollow | ZiFile::GC};
   uint32_t version, count; ZmRef<Store> s = new Store;
   if (!f || !get(f, version, count, s->lastLoad) || version != 4 ||
@@ -120,8 +120,9 @@ static ZmRef<Store> load(const ZiFile::Path &path) {
 	h.originalTime.sec(), h.originalTime.nsec()) || !getText(f, type) || !getText(f, bytes))
       return {};
     Fmt::Error error;
-    if (admin) h.body = TxBody::restoreControl(type, bytes, id, error);
-    else if (type == OrderMsg::MsgType) h.body = TxBody::restore<OrderMsg>(bytes, id, error);
+    if (admin) h.body = TxBody::restoreControl(allocator, type, bytes, id, error);
+    else if (type == OrderMsg::MsgType) h.body = TxBody::restore<OrderMsg>(allocator, bytes, id,
+        error);
     else return {};
     if (error || !h.body || h.body->body() != bytes) return {};
     s->history.push(ZuMv(h));
@@ -359,7 +360,8 @@ struct Peer : public Base {
 	this->app()->txRun([this] { holdQueue = false; this->queued(); }); return;
       }
       Fmt::Error error;
-      auto b = TxBody::encode<OrderMsg>(Order{state()->phase ? "new" : "old"},
+      auto b = TxBody::encode<OrderMsg>(this->app()->fixBodyAllocator(),
+          Order{state()->phase ? "new" : "old"},
 	101 + state()->phase, error);
       if (error) state()->fail(); else enqueue(ZuMv(b));
     }
@@ -383,7 +385,8 @@ struct Peer : public Base {
 	++state()->oldReceived;
 	state()->oldDelivered.post();
       } else ++state()->newReceived;
-      Fmt::Error error; auto b = TxBody::encode<OrderMsg>(o, o.id == "old" ? 201 : 202, error);
+      Fmt::Error error; auto b = TxBody::encode<OrderMsg>(this->app()->fixBodyAllocator(), o,
+          o.id == "old" ? 201 : 202, error);
       if (error) return error; enqueue(ZuMv(b));
     } else if (o.id == "new") state()->done.post();
     return {};
@@ -499,17 +502,22 @@ bool SrvHub::init(Network::ServerParams params) {
 ZiConnection *SrvHub::accepted(
   const ZiCxnInfo &ci) { return session ? new Link::Cxn{session.ptr(), ci} : nullptr; }
 
-static void run(TestState &state, unsigned begin, unsigned end) {
-  ZuTestScope(run);
-  SrvHub server{&state}; CliHub client{&state};
-  ZfixTest::TransportFixture transport{ZiMxParams{}.scheduler([](auto &s) {
+static ZiMxParams recoveryMxParams() {
+  return ZiMxParams{}.scheduler([](auto &s) {
     s.nThreads(5)
       .thread(1, [](auto &t) { t.isolated(1); })
       .thread(2, [](auto &t) { t.isolated(1); })
       .thread(3, [](auto &t) { t.isolated(1); })
       .thread(4, [](auto &t) { t.isolated(1); })
       .thread(5, [](auto &t) { t.isolated(1); });
-  }).rxThread(1).txThread(2)};
+  }).rxThread(1).txThread(2);
+}
+
+static void run(TestState &state, unsigned begin, unsigned end,
+    ZfixTest::TransportFixture &transport,
+    const ZiFile::Path &clientPath = {}, const ZiFile::Path &serverPath = {}) {
+  ZuTestScope(run);
+  SrvHub server{&state}; CliHub client{&state};
   bool opened = transport.init(); ZuCheck(opened); if (!opened) return;
   auto &mx = transport.mx();
   typename Network::ServerParams sp{&mx, "3", "4"};
@@ -520,6 +528,12 @@ static void run(TestState &state, unsigned begin, unsigned end) {
   sp.certPath(cert).keyPath(key); cp.caPath(cert);
 #endif
   bool si = server.init(ZuMv(sp)), ci = client.init(ZuMv(cp)); ZuCheck(si && ci);
+  if (begin) {
+    state.client = load(clientPath, client.fixBodyAllocator());
+    state.server = load(serverPath, server.fixBodyAllocator());
+    ZuCheck(state.client && state.server);
+    if (!state.client || !state.server) return;
+  }
   bool started = mx.start(); ZuCheck(started); if (!started) return;
   bool ss = si && server.start(), cs = ci && client.start(); ZuCheck(ss && cs);
   ZmRef<CliHub::Link> link = new CliHub::Link{&client};
@@ -553,11 +567,13 @@ static void run(TestState &state, unsigned begin, unsigned end) {
 }
 static void recovery(unsigned mode, bool restart) {
   ZuTestScope(recovery);
+  ZfixTest::TransportFixture transport{recoveryMxParams()};
+  ZuPtr<ZfixTest::TransportFixture> restarted;
   TestState state; state.mode = mode; state.restart = restart;
   if (restart && mode == Transport::FIX4) state.version = Version::V4_2;
-  if (!restart) ZuTestCall(run, state, 0, 2);
+  if (!restart) ZuTestCall(run, state, 0, 2, transport);
   else {
-    ZuTestCall(run, state, 0, 1);
+    ZuTestCall(run, state, 0, 1, transport);
     // Destroy the original stores and all payload references after writing.
     // Fresh links recover only from files read into new application stores.
     auto cliPath = ZiTestResidue::file(ZiTestResidue::uniqueName("client"));
@@ -565,13 +581,12 @@ static void recovery(unsigned mode, bool restart) {
     bool saved = save(cliPath, *state.client) && save(srvPath, *state.server);
     ZuCheck(saved); if (!saved) return;
     state.client = nullptr; state.server = nullptr;
-    state.client = load(cliPath); state.server = load(srvPath);
-    ZuCheck(state.client && state.server); if (!state.client || !state.server) return;
     // The selected links retain their sequence epoch across a coordinated wire change.
     if (mode == Transport::FIX4) state.version = Version::V4_3;
     // A fresh listening endpoint/port, hubs, mux and both session owners.
     state.port = 0;
-    ZuTestCall(run, state, 1, 2);
+    restarted = new ZfixTest::TransportFixture{recoveryMxParams()};
+    ZuTestCall(run, state, 1, 2, *restarted, cliPath, srvPath);
   }
   ZuCheck(!state.errors.load_() && state.closed.load_() == 4);
   ZuCheck(state.ready.load_() == 4 && state.logons.load_() == 4);
@@ -586,14 +601,9 @@ static void recovery(unsigned mode, bool restart) {
 static bool wait(ZmSemaphore &s) { return s.timedwait(Zm::now(10)) == 0; }
 static void failover(unsigned mode, bool cold) {
   ZuTestScope(failover);
+  ZfixTest::TransportFixture transport{recoveryMxParams()};
   TestState state; state.mode = mode; state.failover = true;
   SrvHub primary{&state}, backup{&state, ZfixTest::OtherPort}; CliHub client{&state};
-  ZfixTest::TransportFixture transport{ZiMxParams{}.scheduler([](auto &s) {
-    s.nThreads(5)
-      .thread(1, [](auto &t) { t.isolated(1); }).thread(2, [](auto &t) { t.isolated(1); })
-      .thread(3, [](auto &t) { t.isolated(1); }).thread(4, [](auto &t) { t.isolated(1); })
-      .thread(5, [](auto &t) { t.isolated(1); });
-  }).rxThread(1).txThread(2)};
   bool opened = transport.init(); ZuCheck(opened); if (!opened) return;
   auto &mx = transport.mx();
 #ifdef ZFIX_TEST_TLS
@@ -642,7 +652,7 @@ static void failover(unsigned mode, bool cold) {
   ZuCheck(primaryPort && backupPort && primaryPort != backupPort);
   ZfixTest::connect(link.ptr(), primaryPort); ZuCheck(wait(state.dropped));
   Fmt::Error error;
-  auto queued = TxBody::encode<OrderMsg>(Order{"new"}, 102, error);
+  auto queued = TxBody::encode<OrderMsg>(client.fixBodyAllocator(), Order{"new"}, 102, error);
   ZuCheck(queued && !error); link->enqueue(ZuMv(queued));
   bool retained = false;
   ZmBlock<>{}([&client, &link, &state, &retained](auto wake) {
@@ -695,7 +705,8 @@ static void failover(unsigned mode, bool cold) {
     auto previous = state.server;
     bool saved = save(path, *previous); ZuCheck(saved);
     if (!saved) { final(); return; }
-    state.server = load(path); ZuCheck(state.server && state.server != previous);
+    state.server = load(path, backup.fixBodyAllocator()); ZuCheck(state.server &&
+        state.server != previous);
     if (!state.server) { final(); return; }
     ZuCheck(state.server->lastLoad == previous->lastLoad
       && state.server->history.length() == previous->history.length());
