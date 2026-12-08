@@ -57,6 +57,8 @@ set(Z_CPU_BASELINE "" CACHE STRING "CPU architecture passed to -march")
 option(Z_TLS_BROTLI "Enable Brotli TLS certificate compression" OFF)
 option(Z_PGXS_EXTENSIONS "Build the native PostgreSQL server extensions" OFF)
 option(Z_ASAN "Instrument Z libraries and tests with AddressSanitizer" OFF)
+option(Z_COVERAGE "Instrument Z targets for code coverage" OFF)
+option(Z_PROFILING "Instrument Z targets for gprof profiling" OFF)
 option(Z_DEBIAN_PACKAGES "Generate split Debian packages with CPack" OFF)
 set(Z_BUILD_TOOLS_DIR "" CACHE PATH "Host build tree with runnable Z code generators for cross builds")
 if(NOT CMAKE_BUILD_TYPE)
@@ -65,6 +67,22 @@ endif()
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS ON)
+
+if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  include(CheckIncludeFileCXX)
+  check_include_file_cxx(system_error Z_HAVE_SYSTEM_ERROR)
+  if(NOT Z_HAVE_SYSTEM_ERROR)
+    # WinLibs under a long WinGet path can miss its own target headers.
+    # Give GCC the normalized path it reported to CMake.
+    foreach(directory IN LISTS CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES)
+      if(EXISTS "${directory}/bits/error_constants.h")
+        add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-isystem${directory}>")
+        break()
+      endif()
+    endforeach()
+  endif()
+endif()
+include(cmake/ZInstrumentation.cmake)
 
 check_cxx_source_compiles([=[
   #include <bit>

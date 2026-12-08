@@ -1,3 +1,22 @@
+Both `zconfig.sh` and `zconfig.ps1` offer **Coverage** and **Profiling** in
+interactive setup. Both default to off and support Clang and GCC.
+Use `--build-coverage` (`-C`) for Clang source-based coverage or GCC gcov
+coverage. Use `--build-profiling` (`-p`) for gprof. The options can be
+combined, and the default build directory identifies the enabled modes.
+`--no-build-coverage` and `--no-build-profiling` disable them explicitly.
+`make test` runs the configured programs and reports their TAP results.
+The reporting tools read these outputs after the run.
+
+| Mode | Output and reporting tools |
+| --- | --- |
+| Clang coverage | Set `LLVM_PROFILE_FILE` to a writable path containing `%m` to give each instrumented binary or library its own `.profraw` file. Merge profiles with `llvm-profdata merge` and pass the result to `llvm-cov report` with the matching executable or library. |
+| GCC coverage | The program writes `.gcda` counters beside the compiled objects. Run `gcov` on a matching `.gcda` file to report source coverage. |
+| Profiling | Run the executable in a writable directory and pass its `gmon.out` and the executable to `gprof`. Give each execution its own directory to retain separate profiles. |
+
+Windows Clang uses LLD for instrumented builds. If the pinned x64 WinLibs
+Clang distribution omits its coverage runtime, `zconfig.ps1` provisions
+the matching compiler-rt profile library under `deps`.
+
 `zconfig` options (both `.sh` and `.ps1`):
 - `--scope SCOPE`
 - `SCOPE` values:

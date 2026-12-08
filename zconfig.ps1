@@ -16,6 +16,8 @@ $options = @(
 )
 $promptCompiler = $true
 $promptBuild = $true
+$promptCoverage = $true
+$promptProfiling = $true
 $promptComponents = $true
 $promptProfile = $true
 for ($i = 0; $i -lt $options.Count; ++$i) {
@@ -51,6 +53,8 @@ for ($i = 0; $i -lt $options.Count; ++$i) {
             '-L' { $promptCompiler = $false }
             '--build' { $promptBuild = $false }
             '-d' { $promptBuild = $false }
+            { $_ -cin @('-C', '--build-coverage', '--no-build-coverage') } { $promptCoverage = $false }
+            { $_ -cin @('-p', '--build-profiling', '--no-build-profiling') } { $promptProfiling = $false }
             '-D' { $promptCompiler = $false; $promptBuild = $false }
             '--components' { $promptComponents = $false }
             '--profile' { $promptProfile = $false }
@@ -86,6 +90,12 @@ try {
             $build = & $menu --select-z-choice 'Build' release debug
             $options = @("--build=$build") + $options
         }
+        if ($promptCoverage -and ((& $menu --select-z-choice 'Coverage' off on) -ceq 'on')) {
+            $options = @('--build-coverage') + $options
+        }
+        if ($promptProfiling -and ((& $menu --select-z-choice 'Profiling' off on) -ceq 'on')) {
+            $options = @('--build-profiling') + $options
+        }
         if ($promptComponents) {
             $choices = @(Get-Content -LiteralPath (Join-Path $sourceRoot 'scripts/zconfig-components.txt') |
                 Where-Object { $_ -cnotlike 'packet - *' })
@@ -113,7 +123,13 @@ try {
     $selection = @(Get-Content -LiteralPath (Join-Path $scratch selection))
     $configure = @(Get-Content -LiteralPath (Join-Path $scratch configure))
     if ($target -ceq $buildHost) {
+        $clangProfileLibrary = ''
+        if ($compiler -eq 'clang' -and $configure -contains '-DZ_COVERAGE=ON' -and
+            !($configure -like '-DCMAKE_TOOLCHAIN_FILE=*')) {
+            $setupOptions.ClangProfileLibrary = [ref] $clangProfileLibrary
+        }
         & $setup @setupOptions -Tools @('cmake', 'ninja', $compiler) -Selection $selection
+        if ($clangProfileLibrary) { $configure += "-DZ_CLANG_PROFILE_LIBRARY:FILEPATH=$clangProfileLibrary" }
     } else {
         & $setup @setupOptions -Tools @('ninja')
     }

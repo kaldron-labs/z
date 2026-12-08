@@ -11,6 +11,8 @@ need_scope=no
 skip_config_value=no
 prompt_compiler=yes
 prompt_build=yes
+prompt_coverage=yes
+prompt_profiling=yes
 prompt_components=yes
 prompt_profile=yes
 for arg do
@@ -23,6 +25,8 @@ for arg do
   case ${arg%%=*} in
     --compiler|-L) prompt_compiler=no ;;
     --build|-d) prompt_build=no ;;
+    --build-coverage|--no-build-coverage|-C) prompt_coverage=no ;;
+    --build-profiling|--no-build-profiling|-p) prompt_profiling=no ;;
     -D) prompt_compiler=no; prompt_build=no ;;
     --components) prompt_components=no ;;
     --profile) prompt_profile=no ;;
@@ -69,6 +73,14 @@ if [ "$unattended" = no ] && [ -t 0 ] && ( : </dev/tty ) 2>/dev/null; then
   if [ "$prompt_build" = yes ]; then
     build=$(choose 'Build' release debug)
     set -- "--build=$build" "$@"
+  fi
+  if [ "$prompt_coverage" = yes ]; then
+    coverage=$(choose 'Coverage' off on)
+    if [ "$coverage" = on ]; then set -- --build-coverage "$@"; fi
+  fi
+  if [ "$prompt_profiling" = yes ]; then
+    profiling=$(choose 'Profiling' off on)
+    if [ "$profiling" = on ]; then set -- --build-profiling "$@"; fi
   fi
   if [ "$prompt_components" = yes ]; then
     components=$(choose_from_file 'Components' < "$source_root/scripts/zconfig-components.txt")

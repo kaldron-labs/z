@@ -5,6 +5,8 @@ Configure Z in a separate Ninja build directory.
   --architecture ARCH         CPU baseline; -a ARCH
   --build debug|release       Build type (default: release); -d selects debug
   --build-asan                Enable AddressSanitizer; -D selects Clang, debug and ASan
+  --build-coverage, -C        Enable code coverage with Clang or GCC (default: off)
+  --build-profiling, -p       Enable gprof profiling with Clang or GCC (default: off)
   --build-dir DIRECTORY       Build directory (default: build/<configuration>)
   --toolchain FILE            CMake toolchain file, required for cross builds
   --build-tools-dir DIRECTORY Native build containing host code generators

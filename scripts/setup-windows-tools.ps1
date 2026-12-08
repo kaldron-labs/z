@@ -7,6 +7,7 @@ param(
     [string[]] $Components,
     [string[]] $TestModules,
     [string[]] $Selection,
+    [ref] $ClangProfileLibrary,
     [switch] $Foundation,
     [switch] $TLS,
     [switch] $Brotli,
@@ -494,7 +495,7 @@ function Find-ZInstalledGtkPackage([string] $Archive, [string[]] $Prefixes) {
 }
 
 function Install-ZSdk($Name) {
-    if ($Name -ne 'zverify' -and $PreferInstalled -and (Use-ZInstalledSdk $Name $requirements)) { return }
+    if ($Name -notin 'zverify', 'clang-profile' -and $PreferInstalled -and (Use-ZInstalledSdk $Name $requirements)) { return }
     $sdkLockPath = Join-Path $PSScriptRoot "../packaging/dependencies/windows-$Name.json"
     $sdkLock = Get-Content -Raw -LiteralPath $sdkLockPath | ConvertFrom-Json
     $sdkId = (Get-FileHash -Algorithm SHA256 -LiteralPath $sdkLockPath).Hash.Substring(0, 16)
@@ -568,6 +569,8 @@ function Install-ZSdk($Name) {
     if ($Name -eq 'zverify') {
         if (!$FixtureInstallRoot -and $Scope -ne 'local') { $bundleRoot = $scopeRoots[$Scope] }
         $bundleName = "zverify-$sdkId"
+    } elseif ($Name -eq 'clang-profile') {
+        $bundleName = "clang-profile-$sdkId"
     }
     $sdk = Join-Path $bundleRoot $bundleName
     if (!(Test-Path -LiteralPath $sdk -PathType Container)) {
@@ -604,7 +607,7 @@ function Install-ZSdk($Name) {
     $sdkBin = Join-Path $sdk bin
     if ($Name -eq 'zverify') {
         $env:PATH = "$sdkBin;$env:PATH"
-    } else {
+    } elseif ($Name -ne 'clang-profile') {
         Add-ZSdkPrefix $sdk
     }
     $pkgConfig = Join-Path $sdkBin 'pkgconf.exe'
@@ -722,3 +725,13 @@ if ($Brotli -or $requirements -contains 'gtk') { Install-ZSdk brotli }
 if ($requirements -contains 'sqlite') { Install-ZSdk sqlite }
 if ($requirements -contains 'libpq') { Install-ZSdk postgresql }
 if ($requirements -contains 'gtk') { Install-ZSdk gtk }
+
+# WinLibs' x64 Clang 23 bundle omits the compiler-rt profile archive.
+if ($ClangProfileLibrary) {
+    $resource = (& clang -print-resource-dir).Trim()
+    if ((Split-Path -Leaf $resource) -eq '23' -and (& clang -dumpmachine) -eq 'x86_64-w64-windows-gnu' -and
+        !(Get-ChildItem -LiteralPath (Join-Path $resource lib) -Filter 'libclang_rt.profile*.a' -Recurse -ErrorAction SilentlyContinue)) {
+        $sdk = Install-ZSdk clang-profile
+        $ClangProfileLibrary.Value = Join-Path $sdk 'lib/clang/23/lib/windows/libclang_rt.profile-x86_64.a'
+    }
+}

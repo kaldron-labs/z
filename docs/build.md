@@ -39,6 +39,11 @@ Make uses the build directory selected by the last successful native
 `zconfig.sh` run. Set `Z_BUILD_DIR` to use another configured directory. Use
 `make -j1` for a serial build. zprove uses its own scheduling defaults.
 
+For coverage, configure with `--build-coverage` (`-C`) or select **Coverage**
+in interactive setup. For gprof, use `--build-profiling` (`-p`) or select
+**Profiling**. Both default to off. Linux and Windows support both modes with
+Clang and GCC. See the [zconfig options](zconfig.md) for reporting commands.
+
 Run `make clean` to remove compiler intermediates, Ninja build history, and
 test output from the selected build tree. The linked libraries, programs
 (including test executables), SDK headers, and CMake configuration stay in place.
