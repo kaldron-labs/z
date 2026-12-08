@@ -292,7 +292,9 @@ int main(int argc, char **argv)
 
   ZiLog::init("ZiRingTest");
   ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2"))); // log to stderr
+  // Named ring peers share the integration driver's per-case stderr capture.
+  auto logPath = generatedName ? ZiTestResidue::logPath() : ZtString<>{"&2"};
+  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path(logPath)));
   ZiLog::start();
 
   ZuTestMain();
@@ -308,6 +310,7 @@ int main(int argc, char **argv)
   ZuCheck(ok);
 
   ZiLog::stop();
+  ZiLog::sink(ZmRef<ZiSink>{});
   return 0;
 }
 

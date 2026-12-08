@@ -32,3 +32,4 @@
 - [029 · consumer example targets](029_consumer_example_targets/index.md) · 2026-12-02
 - [030 · final buffer fin](030_final_buffer_fin/index.md)
 - [031 · zverify repairs](031_zverify_repairs/index.md) · 2026-12-06
+- [032 · unit test logging](032_unit_test_logging/index.md) · 2026-12-08

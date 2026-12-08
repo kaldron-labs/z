@@ -31,6 +31,7 @@ void init(const char *testName);
 Zi::Path path(ZuCSpan name);
 Zi::Path file(ZuCSpan name);
 Zi::Path dir(ZuCSpan name);
+ZtString<> logPath();
 Zi::Path tmpFile(ZuCSpan tag);
 Zi::Path tmpDir(ZuCSpan tag);
 void add(const Zi::Path &path);

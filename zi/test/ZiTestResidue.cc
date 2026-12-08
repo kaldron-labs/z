@@ -367,6 +367,13 @@ Zi::Path dir(ZuCSpan name)
   return result;
 }
 
+ZtString<> logPath()
+{
+  auto env = Zt::getpath("Z_LOGDIR");
+  if (!env || !*env) return "&2";
+  return ZtString<>{ZiFile::append(dir("log"), "output.log")};
+}
+
 static Zi::Path tmpPath_(ZuCSpan tag)
 {
   validateName_(tag);

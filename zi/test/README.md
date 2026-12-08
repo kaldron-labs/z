@@ -1,5 +1,11 @@
 # Zi unit tests
 
+`make test` sets `Z_LOGDIR`. The daemon, multiplexer startup failure, ring,
+and receive framing tests write logger output to `<test-name>.log/output.log`
+under that directory. `ZiTestResidue` removes the log directory on success
+and retains it on failure. Direct runs with `Z_LOGDIR` unset log to stderr.
+Named ring peers in `zringmatrix` write to the driver's per-case capture.
+
 `ZiIOBufTest` exercises typed allocators, pool backing, buffer growth and
 slot return using a Zi-only plugin and in-memory backing.
 
@@ -249,5 +255,5 @@ packets and backingless registered stubs with headroom/tailroom. It checks
 original-backing delivery, every short frame split, coalesced frames, larger
 messages, bounded unknown headers, malformed input, drop/error/completion,
 replacement/rearm notifications, allocation rejection, partial teardown and
-final packet release off the Rx owner. No network listeners or test residue are
-created by this synthetic fixture.
+final packet release off the Rx owner. This synthetic fixture opens no network
+listeners.

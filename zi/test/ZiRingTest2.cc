@@ -652,7 +652,7 @@ int main(int argc, char **argv)
 	    }
 
   ZiLog::init("ZiRingTest2");
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path(ZiTestResidue::logPath())));
   ZiLog::start();
   ZuTestMain();
 
@@ -665,5 +665,6 @@ int main(int argc, char **argv)
   ZuCheck(ok);
 
   ZiLog::stop();
+  ZiLog::sink(ZmRef<ZiSink>{});
   return 0;
 }

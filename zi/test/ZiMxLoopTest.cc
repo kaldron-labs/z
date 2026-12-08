@@ -23,6 +23,7 @@
 #include <zof/ZiMultiplex.hh>
 
 #include "ZiTestPorts.hh"
+#include "ZiTestResidue.hh"
 
 using namespace ZuTestUtil;
 
@@ -1089,6 +1090,7 @@ static void testNativeDrain()
 static void testNativeStartFailure()
 {
   ZuTestScopeRT(testNativeStartFailure);
+  auto logPath = ZiTestResidue::logPath();
   // Keep descriptor limits and failure-time cleanup isolated from the harness.
   pid_t child = ::fork();
   ZuCheckRT(child >= 0);
@@ -1098,30 +1100,33 @@ static void testNativeStartFailure()
     // Error reporting must already own its ring: the injection targets native
     // multiplexer setup, not lazy logger initialization under descriptor limits.
     ZiLog::init("ZiMxLoopTest");
-    ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+    ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path(logPath)));
     ZiLog::start();
+    auto finish = [](int status) {
+      ZiLog::stop();
+      _exit(status);
+    };
     {
       ZmAtomic<unsigned> retired = 0;
       ZiMultiplex mx;
       mx.threadFinal([&retired]() { ++retired; });
       struct rlimit saved;
-      if (::getrlimit(RLIMIT_NOFILE, &saved)) _exit(1);
+      if (::getrlimit(RLIMIT_NOFILE, &saved)) finish(1);
       struct rlimit limited = saved;
       limited.rlim_cur = 0;
-      if (::setrlimit(RLIMIT_NOFILE, &limited)) _exit(2);
+      if (::setrlimit(RLIMIT_NOFILE, &limited)) finish(2);
       bool started = mx.start();
-      if (::setrlimit(RLIMIT_NOFILE, &saved)) _exit(3);
-      if (started || mx.state() != ZmEngineState::Stopped) _exit(4);
-      if (mx.allocator<>()) _exit(8);
+      if (::setrlimit(RLIMIT_NOFILE, &saved)) finish(3);
+      if (started || mx.state() != ZmEngineState::Stopped) finish(4);
+      if (mx.allocator<>()) finish(8);
       // Failure is reported only after every worker has exited. In particular,
       // destructor cleanup must not be what retires this failed start's workers.
       unsigned n = mx.params().nThreads();
-      if (retired.load_() != n) _exit(5);
-      if (!mx.start() || !mx.stop()) _exit(6);
-      if (retired.load_() != n + n) _exit(7);
+      if (retired.load_() != n) finish(5);
+      if (!mx.start() || !mx.stop()) finish(6);
+      if (retired.load_() != n + n) finish(7);
     }
-    ZiLog::stop();
-    _exit(0);
+    finish(0);
   }
   int status = 0;
   pid_t result;
@@ -1158,6 +1163,9 @@ static void testWakeBurst()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
+#ifdef linux
+  ZiTestResidue::init("ZiMxLoopTest");
+#endif
   ZuTestMain();
 #ifdef linux
   ZuTestCall(testNativeStartFailure);

@@ -333,7 +333,7 @@ int main(int argc, char **argv)
   ZiTestResidue::init("ZiDaemonTest");
   g_root = ZiTestResidue::dir("daemon");
   ZiLog::init("ZiDaemonTest");
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path(ZiTestResidue::logPath())));
   ZiLog::start();
 
   ZuTestMain();
@@ -345,5 +345,6 @@ int main(int argc, char **argv)
   ZuTestCall(testCLIParsing);
   ZuTestCall(testChildAndDaemonize, argv[0]);
   ZiLog::stop();
+  ZiLog::sink(ZmRef<ZiSink>{});
   return 0;
 }

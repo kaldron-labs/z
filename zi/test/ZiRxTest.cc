@@ -15,6 +15,8 @@
 #include <zof/ZiMultiplex.hh>
 #include <zof/ZiRx.hh>
 
+#include "ZiTestResidue.hh"
+
 using namespace ZuTestUtil;
 
 namespace ZiRxTest_ {
@@ -537,10 +539,11 @@ using namespace ZiRxTest_;
 
 int main(int argc, char **argv)
 {
-  ZiLog::init("ZiRxTest");
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
-
   parse(argc, argv);
+  ZiTestResidue::init("ZiRxTest");
+  ZiLog::init("ZiRxTest");
+  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path(ZiTestResidue::logPath())));
+
   ZuTestMain();
   ZuTestCall(testRecvMemFragmented);
   ZuTestCall(testRecvMemOversize);
@@ -554,5 +557,6 @@ int main(int argc, char **argv)
   ZuTestCall(testConnectionFrames, true, true, false);
   ZuTestCall(testConnectionFrames, true, true, true);
   ZiLog::stop();
+  ZiLog::sink(ZmRef<ZiSink>{});
   return 0;
 }
