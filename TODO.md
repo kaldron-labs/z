@@ -1,8 +1,26 @@
 # TODO
 
+- reset version number to 0.1.0
+
+- each PR should be accompanied by an indication of its version impact as a prefix in the description (always followed by a space):
+  - `(patch)` (increment patch)
+  - `(minor)` (zero patch, increment minor)
+  - `(major)` (zero minor, patch, increment major)
+  - impact should be followed by the module in `[...]`, followed by succinct title of PR
+  - example: `(patch) [zi] correct use of ZmFn in ZiMultiplex`
+  - example: `(major) [repository] repo-wide zverify audit/repair` (`repository` aligns with use in `arc` to identify the whole repository)
+  - add a github action to reject PRs that omit the prefix or the module
+  - on merge, add a github action to process the prefix, update the version, commit the change, include the version-change commit in the PR, merge the PR together with version change
+
 ## zdash
 
 - get running, retest
+  - `ZmPolyHash`, `ZmPolyCache`: name each index individually
+  - need sorting of heaps by allocations
+
+- need heap autotuning
+
+- inventory env vars and check consistency
 
 ## Zum
 
