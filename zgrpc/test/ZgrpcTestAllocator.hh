@@ -17,6 +17,13 @@ template <
   Zi::IOBufType::T Type, typename Buf, unsigned Size, unsigned Align,
   typename HeapID, unsigned VHMaxSize, auto Grow>
 struct Allocator<Zi::IOBufBuiltinAllocator<Type, Buf, Size, Align, HeapID, VHMaxSize, Grow>> {
+  Zi::IOBufAllocator *appAllocator() const { return get(); }
+
+  static const Allocator *owner() {
+    static constexpr Allocator allocator;
+    return &allocator;
+  }
+
   static Zi::IOBufAllocator *get() {
     static Zi::IOBufBuiltinAllocator<Type, Buf, Size, Align, HeapID, VHMaxSize, Grow> storage;
     return &storage;

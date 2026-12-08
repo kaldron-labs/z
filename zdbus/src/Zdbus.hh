@@ -54,7 +54,7 @@ struct CallResult {
   explicit operator bool() const { return error == ClientError::None; }
 };
 
-using BuildFn = ZmFn<BuildResult(Zi::IOBufAllocator *, uint32_t),
+using BuildFn = ZmFn<BuildResult(uint32_t),
   ZmFnHeapID<"Zdbus.BuildFn">>;
 using CallFn = ZmFn<void(CallResult), ZmFnHeapID<"Zdbus.CallFn">>;
 using ReadyFn = ZmFn<void(ZuCSpan), ZmFnHeapID<"Zdbus.ReadyFn">>;

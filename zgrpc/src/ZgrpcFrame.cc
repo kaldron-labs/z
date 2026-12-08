@@ -73,7 +73,8 @@ FrameResult::T FrameRx::feed(ZuBSpan input, ZmRef<ZiIOBuf> backing,
       m_buf = ZuMv(backing);
       if (!m_buf->ensure(m_length)) return fail(FrameError::Limit);
     } else {
-      if (!m_buf) m_buf = m_allocator ? m_allocator->allocBuf(nullptr, m_length) : nullptr;
+      if (!m_buf && m_owner)
+	if (auto allocator = m_allocator(m_owner)) m_buf = allocator->allocBuf(nullptr, m_length);
       if (!m_buf) return fail(FrameError::Limit);
       memcpy(m_buf->data() + m_received, input.data() + used, n);
     }

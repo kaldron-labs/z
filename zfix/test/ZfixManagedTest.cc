@@ -148,6 +148,8 @@ struct TxSide : LinkTx<TxSide> {
   uint64_t		idleConnection = 0;
   uint64_t		idleTicket = 0;
 
+  Zi::IOBufAllocator *fixBodyAllocator() const { return ZfixTest::sampleBodyAllocator(); }
+
   bool enqueueTx(TxBody::Ref);
   TxBody::Ref dequeueTx();
   void selectedTx(TxBody::Ref, TxContext, unsigned);
@@ -284,9 +286,7 @@ struct Loop {
 };
 
 RxSide::RxSide(Endpoint *e, SessionConfig c) : Rx<RxSide>{ZuMv(c)}, endpoint{e} { }
-TxSide::TxSide(Endpoint *e, SessionConfig c) : LinkTx<TxSide>{ZuMv(c)}, endpoint{e} {
-  bodyAllocator(ZfixTest::sampleBodyAllocator());
-}
+TxSide::TxSide(Endpoint *e, SessionConfig c) : LinkTx<TxSide>{ZuMv(c)}, endpoint{e} { }
 ZuTime RxSide::nowRx() const { return endpoint->loop->now; }
 void RxSide::rxPost(uint64_t ticket)
 {
@@ -300,7 +300,7 @@ void RxSide::eventRx(SessionEvent event, ZmRef<Msg> msg)
   ZuCSpan echo;
   if ((event.actions & SessionAction::Echo)
     && msg) echo = msg->data().control.p<Session::TestReq>().testReqID;
-  auto error = controlCommands(ZfixTest::sampleBodyAllocator(), event, session_(), expected_(),
+  auto error = controlCommands(endpoint->tx, event, session_(), expected_(),
       echo, Limits::FrameBytes,
     [this, loop](SessionEvent e, TxBody::Ref body) {
       loop->post(Work{.endpoint = endpoint, .kind = WorkKind::Event, .event = e,

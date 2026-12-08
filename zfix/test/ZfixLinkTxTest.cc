@@ -129,8 +129,10 @@ struct Engine : LinkTx<Engine> {
   bool			delayHistory = false;
   uint64_t		historyTicket = 0;
 
+  Zi::IOBufAllocator *fixBodyAllocator() const { return ZfixTest::sampleBodyAllocator(); }
+
   explicit Engine(ControlLimits limits = {}, SessionConfig c = config(), TxLimits tx = {}) :
-    LinkTx<Engine>{ZuMv(c), tx, limits} { bodyAllocator(ZfixTest::sampleBodyAllocator()); }
+    LinkTx<Engine>{ZuMv(c), tx, limits} { }
 
   bool enqueueTx(TxBody::Ref body) {
     auto charge = uint64_t(body->size) + sizeof(AppQueue::Node);

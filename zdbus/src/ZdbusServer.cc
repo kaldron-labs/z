@@ -113,6 +113,11 @@ void Server::final()
   m_started = false;
 }
 
+Zi::IOBufAllocator *Server::messageAllocator() const
+{
+  return m_cli ? m_cli->cli.messageAllocator() : nullptr;
+}
+
 void Server::call(BuildFn build, CallFn fn, ZuTime timeout)
 {
   m_cli->cli.call(ZuMv(build), ZuMv(fn), timeout);
@@ -152,12 +157,14 @@ void Server::unsubscribe(ZuCSpan path, ZuCSpan interface, ZuCSpan member,
 
 void Server::connected_0(ZuCSpan)
 {
-  m_cli->cli.call([this](Zi::IOBufAllocator *allocator, uint32_t serial) {
-    NameArgs args{m_name, 0};
+  m_cli->cli.call(BuildFn{this, [](Server *self, uint32_t serial) {
+    NameArgs args{self->m_name, 0};
     NameReq req;
     req.init(&args);
-    return req.build(allocator, serial);
-  }, [this](CallResult result) { connected_1(ZuMv(result)); });
+    return req.build(self->messageAllocator(), serial);
+  }}, CallFn{this, [](Server *self, CallResult result) {
+    self->connected_1(ZuMv(result));
+  }});
 }
 
 void Server::connected_1(CallResult result)

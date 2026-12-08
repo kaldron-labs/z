@@ -200,8 +200,11 @@ private:
     TxSide(Link *l, SessionConfig c, const LinkLimits &limits, uint64_t epoch) :
       Ctl{ZuMv(c), limits.tx, limits.control, epoch}, Wire{limits.wire}, link{l} { }
 
+    Zi::IOBufAllocator *fixBodyAllocator() const {
+      return link->app()->fixBodyAllocator();
+    }
+
     void bind(SessionEvent e) {
-      Ctl::bodyAllocator(link->app()->fixBodyAllocator());
       auto old = Ctl::connection_();
       idleCancelTx();
       auto result = Ctl::bind_(e);
@@ -882,7 +885,7 @@ private:
     if ((event.actions & SessionAction::Echo) && msg)
       echo = msg->data().control.template p<Session::TestReq>().testReqID;
     if (!m_adminFailed && event.actions != SessionAction::Timers) {
-      auto error = controlCommands(app()->fixBodyAllocator(), event,
+      auto error = controlCommands(*app(), event,
 	m_rx.session_(), m_rx.expected_(), echo,
 	m_framer.limits().frameBytes,
 	[this](SessionEvent e, TxBody::Ref body) {

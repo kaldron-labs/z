@@ -2102,7 +2102,7 @@ public:
   void listening() { Zws::H1_::listening(*m_impl, 0); }
   void listenFailed(bool transient) { Zws::H1_::listenFailed(*m_impl, transient, 0); }
   void connected(Link &link, Zhttp::ConnectedInfo info) {
-    link.state().rx.open();
+    link.state().rx.open(link);
     ZmRef<Zjrpc::WSOpen<Link>> action = new Zjrpc::WSOpen<Link>{&link, ZuMv(info)};
     ws().txRun([this, action = ZuMv(action)]() mutable {
       if (!wsAccept()) return;

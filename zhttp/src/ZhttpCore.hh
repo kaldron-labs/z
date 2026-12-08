@@ -287,8 +287,7 @@ struct WriterOps {
 
 class Writer {
 public:
-  Writer(void *ctx, const WriterOps &ops, Zi::IOBufAllocator *allocator = nullptr) :
-    m_ctx{ctx}, m_ops{&ops}, m_allocator{allocator} { }
+  Writer(void *ctx, const WriterOps &ops) : m_ctx{ctx}, m_ops{&ops} { }
   Writer(const Writer &) = delete;
   Writer &operator =(const Writer &) = delete;
   ~Writer() { (void)flush(); }
@@ -300,12 +299,7 @@ public:
   unsigned headRoom() const { return m_ops->headRoom(m_ctx); }
   unsigned tailRoom() const { return m_ops->tailRoom(m_ctx); }
   ZmRef<ZiIOBuf> allocBuf(unsigned headRoom) {
-    if (m_ops->alloc) return m_ops->alloc(m_ctx, headRoom);
-    if (!m_allocator) return {};
-    auto buf = m_allocator->allocBuf();
-    if (!buf || headRoom > buf->avail()) return {};
-    buf->skip += headRoom;
-    return buf;
+    return m_ops->alloc ? m_ops->alloc(m_ctx, headRoom) : ZmRef<ZiIOBuf>{};
   }
   bool allocatedBuf(const ZiIOBuf *buf) const {
     return m_ops->allocated && m_ops->allocated(m_ctx, buf);
@@ -392,7 +386,6 @@ private:
   bool m_failed = false;
   void		*m_ctx;
   const WriterOps *m_ops;
-  Zi::IOBufAllocator *m_allocator;
   ZuSpan<uint8_t> m_span;
 };
 
@@ -736,6 +729,8 @@ struct ChannelOps {
   // Synchronous pooled-buffer production. The existing native application
   // stream transfers completed buffers to Tx; no printer context escapes.
   bool (*streamWrite)(void *, PrintView);
+  Zi::IOBufAllocator *(*appAllocator)(const void *) = nullptr;
+  Zi::IOBufAllocator *(*nodeAllocator)(const void *) = nullptr;
 };
 
 class Channel : public MessageRecord {
@@ -759,12 +754,12 @@ public:
   }
 
   ZiMultiplex *mx() const { return m_channelOps->mx(ctx); }
-  void appAllocators(Zi::IOBufAllocator *bytes, Zi::IOBufAllocator *nodes) {
-    m_appAllocator = bytes;
-    m_nodeAllocator = nodes;
+  Zi::IOBufAllocator *appAllocator() const {
+    return m_channelOps->appAllocator ? m_channelOps->appAllocator(ctx) : nullptr;
   }
-  Zi::IOBufAllocator *appAllocator() const { return m_appAllocator; }
-  Zi::IOBufAllocator *nodeAllocator() const { return m_nodeAllocator; }
+  Zi::IOBufAllocator *nodeAllocator() const {
+    return m_channelOps->nodeAllocator ? m_channelOps->nodeAllocator(ctx) : nullptr;
+  }
   unsigned rxThread() const { return m_channelOps->rxThread(ctx); }
   unsigned txThread() const { return m_channelOps->txThread(ctx); }
   template <typename L> void rxRun(L &&);
@@ -817,8 +812,6 @@ private:
   void resetFrames() { m_frames = {}; }
 
   const ChannelOps *m_channelOps;
-  Zi::IOBufAllocator *m_appAllocator = nullptr;
-  Zi::IOBufAllocator *m_nodeAllocator = nullptr;
   FrameSink m_frames;
 };
 

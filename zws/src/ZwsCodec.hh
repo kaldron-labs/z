@@ -36,8 +36,8 @@ public:
   using Stream = Zhttp::Channel;
   using Rx = ZiRxStream<ZiRxQueue>;
 
-  Codec(Link &link, Random &random, Zi::IOBufAllocator *allocator, Config config = {}) :
-    m_link{&link}, m_random{&random}, m_rxAllocator{allocator}, m_config{config} { }
+  Codec(Link &link, Random &random, Config config = {}) :
+    m_link{&link}, m_random{&random}, m_config{config} { }
 
   auto impl() const { return static_cast<const Impl *>(this); }
   auto impl() { return static_cast<Impl *>(this); }
@@ -58,7 +58,8 @@ public:
     } else if (lower) {
       uint64_t remaining = lower;
       auto alloc = [this]() -> ZmRef<ZiRxQueue::Node> {
-	return m_rxAllocator->allocBuf();
+	if (!m_link) return {};
+	return m_link->app()->frameAllocator()->allocBuf();
       };
       int64_t n = httpRx.splice(
 	m_wire,
@@ -384,7 +385,8 @@ private:
     if (length) {
       uint64_t remaining = length;
       auto alloc = [this]() -> ZmRef<ZiRxQueue::Node> {
-	return m_rxAllocator->allocBuf();
+	if (!m_link) return {};
+	return m_link->app()->frameAllocator()->allocBuf();
       };
       int64_t consumed = rx.splice(
 	m_rx,
@@ -636,7 +638,6 @@ private:
 
   Link			*m_link;
   Random		*m_random;
-  Zi::IOBufAllocator	*m_rxAllocator;
   Config		m_config;
   ZmAtomic<unsigned>	m_txEnabled = 0;
   Rx			m_wire;

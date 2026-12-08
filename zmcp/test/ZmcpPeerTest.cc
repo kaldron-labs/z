@@ -27,6 +27,11 @@ static Zi::IOBufAllocator *sampleAppAllocator()
   return &allocator;
 }
 
+struct SampleHub {
+  auto appAllocator() const { return sampleAppAllocator(); }
+};
+static constexpr SampleHub sampleHub;
+
 using namespace ZuTestUtil;
 
 static uint64_t zmcpAllocated()
@@ -529,7 +534,7 @@ static void httpBatchTest_()
   if constexpr (Streaming) {
     Zhttp::SSEDecoder decoder{harness.limits().maxSSELineBytes,
       harness.limits().maxSSEEventBytes};
-    decoder.allocator(sampleAppAllocator());
+    decoder.bind(&sampleHub);
     ZuCheckRT(decoder.feed(output.data, [&process](const auto &event) {
       process(event.body->span());
     }));
@@ -1197,10 +1202,13 @@ static void completionPostsTest()
 static void httpTest()
 {
   ZuTestScopeRT(http);
-  const Zhttp::ChannelOps ops{};
+  const Zhttp::ChannelOps ops{
+    .appAllocator = [](const void *) { return sampleAppAllocator(); },
+    .nodeAllocator = [](const void *) -> Zi::IOBufAllocator * {
+      static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiRxQueue::Node> nodes;
+      return &nodes;
+    }};
   Zhttp::Channel channel{ops};
-  static Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiRxQueue::Node> nodes;
-  channel.appAllocators(sampleAppAllocator(), &nodes);
   HTTPHarness parser;
   Zhttp::Target target;
   char path[] = "/mcp";

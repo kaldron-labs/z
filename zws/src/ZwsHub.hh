@@ -204,7 +204,7 @@ public:
   using Rx = Base::Rx;
   enum { TLS = !ZuIsSame<Profile, Zhttp::H1TCP>{}, Multiplexed = Profile::Multiplexed };
   LinkState(Hub *hub) :
-    Base{*this, hub->random(), hub->frameAllocator(), hub->wsConfig()}, m_hub{hub} { }
+    Base{*this, hub->random(), hub->wsConfig()}, m_hub{hub} { }
   ~LinkState() = default;
   Hub *app() const { return m_hub; }
   Actual &actual() { return *static_cast<Actual *>(this); }

@@ -82,7 +82,11 @@ const WriterOps &bufferWriterOps()
     [](const void *) { return unsigned(UINT_MAX); },
     [](const void *) { return 0U; },
     [](const void *) { return 0U; },
-    nullptr,
+    [](void *ctx, unsigned headRoom) -> ZmRef<ZiIOBuf> {
+      if constexpr (requires (Out &out) { out.allocBuf(headRoom); })
+        return static_cast<Out *>(ctx)->allocBuf(headRoom);
+      else return {};
+    },
     [](void *ctx, unsigned length) -> ZuSpan<uint8_t> {
       auto &out = *static_cast<Out *>(ctx);
       if constexpr (String) {

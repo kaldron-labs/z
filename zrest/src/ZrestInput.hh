@@ -50,13 +50,15 @@ public:
     return registerAllocator<ZiIOBuf>(mx) && registerAllocator<ZiRxQueue::Node>(mx);
   }
 
-  void allocators(Zi::IOBufAllocator *bytes, Zi::IOBufAllocator *nodes) {
-    m_bytes = bytes;
-    m_nodes = nodes;
-    if (bytes && bytes->mx) {
-      if (auto allocator = bytes->mx->findAllocator<Alloc<ZiIOBuf>>())
+  template <typename Owner>
+  void bind(const Owner *owner) {
+    m_bytes = owner ? owner->appAllocator() : nullptr;
+    m_nodes = owner ? owner->nodeAllocator() : nullptr;
+    if (m_bytes && m_bytes->mx) {
+      auto mx = m_bytes->mx;
+      if (auto allocator = mx->findAllocator<Alloc<ZiIOBuf>>())
 	m_bytes = allocator;
-      if (auto allocator = bytes->mx->findAllocator<Alloc<ZiRxQueue::Node>>())
+      if (auto allocator = mx->findAllocator<Alloc<ZiRxQueue::Node>>())
 	m_nodes = allocator;
     }
   }

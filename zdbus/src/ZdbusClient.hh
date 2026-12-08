@@ -85,6 +85,7 @@ public:
   void start();
   void stop(CxnStopFn = {});
   void final();
+  Zi::IOBufAllocator *messageAllocator() const { return m_messageAllocator; }
   void call(BuildFn, CallFn, ZuTime timeout = {});
   void cancel(uint32_t serial, CxnSendFn = {});
   template <typename Req, typename Fn>

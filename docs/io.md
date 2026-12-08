@@ -65,12 +65,13 @@ A class with both facilities keeps each base subobject on its owner.
 
 ### Allocator registration
 
-Register allocators on the `ZiMultiplex` that runs the workload. Pass the
-registered handles to protocol, serialization, and other buffer-building
-code that needs them. Keep the workload multiplexer alive until dependent
-buffers have retired. Do not construct a static or temporary multiplexer,
-including as a member of a static or temporary owner. A multiplexer must
-serve the workload that uses its allocators.
+Register allocators on the `ZiMultiplex` that runs the workload at startup.
+The owning hub retains each allocator and exposes an accessor. Code that
+already has a hub, link, or channel uses that path to reach the allocator.
+Keep the workload multiplexer alive until dependent buffers have retired.
+Do not construct a static or temporary multiplexer, including as a member
+of a static or temporary owner. A multiplexer must serve the workload that
+uses its allocators.
 For transport buffers, use the allocator registered for the intended
 transport. A user-mode TCP provider can require specific backing storage,
 alignment, and headroom for a buffer to be usable on its connections.
@@ -83,8 +84,9 @@ operations with each other and with teardown.
 Acquire every allocator, including App, before the first explicit or implicit
 `alloc()` call. After that call begins, all allocator requests return
 `nullptr`. Registration binds the allocator directly without I/O dispatch.
-A network allocator remains bound to one multiplexer for its lifetime. Protocols
-retain their Rx handle and pass it to each endpoint setup, including reconnect.
+A network allocator remains bound to one multiplexer for its lifetime.
+Bind the registered Rx allocator when setting up each transport endpoint,
+including reconnects.
 `findAllocator<Concrete>()` only looks up an existing registration; it remains
 available after registration closes and creates no allocator or storage.
 Serialize lookup with setup and teardown as well.

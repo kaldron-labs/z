@@ -2168,7 +2168,7 @@ public:
     return true;
   }
   bool bodyInfo(Zhttp::Channel *channel, Zhttp::BodyType::T type, uint64_t length) {
-    if (channel) m_input.allocators(channel->appAllocator(), channel->nodeAllocator());
+    m_input.bind(channel);
     return bodyInfo(type, length);
   }
 

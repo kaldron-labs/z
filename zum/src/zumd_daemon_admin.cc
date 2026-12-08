@@ -2758,38 +2758,6 @@ String Daemon::operationsJSON(
   return adminJSON(ZuMv(reply));
 }
 
-template <typename Record, typename Key>
-static String adminCursorEncode(Zi::IOBufAllocator *allocator,
-    ZuBSpan secret, int operation, AppID appID, const Key &key)
-{
-  constexpr unsigned headerLength = 10;
-  constexpr unsigned macLength = Ztls::HMAC<>::Size;
-  constexpr unsigned align = Zfb::BufferAlign<Key>::N;
-  constexpr unsigned headRoom = (headerLength + align - 1) & ~(align - 1);
-  Zfb::IOBuilder<align> fbb{allocator->allocBuf(), align,
-    100U<<20, macLength, headRoom};
-  fbb.finish(Zfb::save(fbb, key));
-  auto raw = fbb.buf();
-  if (!raw) return {};
-  raw->skip -= headerLength;
-  raw->length += headerLength;
-  auto data = raw->data();
-  data[0] = 1;
-  data[1] = uint8_t(operation);
-  ZuBigEndian<uint64_t> app{appID};
-  memcpy(data + 2, &app, sizeof(app));
-  Ztls::HMAC<> hmac;
-  hmac.start(secret);
-  hmac.update(raw->cspan());
-  hmac.finish({raw->end(), macLength});
-  raw->length += macLength;
-  String encoded;
-  encoded.length(ZuBase64URL::enclen(raw->length));
-  encoded.length(ZuBase64URL::encode(encoded.span(), raw->cspan()));
-  ZuClear(raw->span());
-  return encoded;
-}
-
 template <typename Table, unsigned KeyID = 0>
 static bool adminCursorDecode(
     ZuBSpan secret, int operation, AppID appID, ZuCSpan encoded,
@@ -2882,6 +2850,36 @@ public:
 private:
   enum { ScanSize = AdminQueryLimit::Scan };
 
+  String encodeCursor_() const
+  {
+    constexpr unsigned headerLength = 10;
+    constexpr unsigned macLength = Ztls::HMAC<>::Size;
+    constexpr unsigned align = Zfb::BufferAlign<Key>::N;
+    constexpr unsigned headRoom = (headerLength + align - 1) & ~(align - 1);
+    Zfb::IOBuilder<align> fbb{m_table->appAllocator()->allocBuf(), align,
+      100U<<20, macLength, headRoom};
+    fbb.finish(Zfb::save(fbb, m_lastKey));
+    auto raw = fbb.buf();
+    if (!raw) return {};
+    raw->skip -= headerLength;
+    raw->length += headerLength;
+    auto data = raw->data();
+    data[0] = 1;
+    data[1] = uint8_t(m_operation);
+    ZuBigEndian<uint64_t> app{m_appID};
+    memcpy(data + 2, &app, sizeof(app));
+    Ztls::HMAC<> hmac;
+    hmac.start(m_secret);
+    hmac.update(raw->cspan());
+    hmac.finish({raw->end(), macLength});
+    raw->length += macLength;
+    String encoded;
+    encoded.length(ZuBase64URL::enclen(raw->length));
+    encoded.length(ZuBase64URL::encode(encoded.span(), raw->cspan()));
+    ZuClear(raw->span());
+    return encoded;
+  }
+
   void scan_0()
   {
     m_rawCount = 0;
@@ -2926,8 +2924,7 @@ private:
     }
     if (!m_more && m_rawCount == ScanSize) { scan_1(); return; }
     String nextCursor;
-    if (m_more) nextCursor = adminCursorEncode<Record>(m_table->appAllocator(), m_secret,
-      m_operation, m_appID, m_lastKey);
+    if (m_more) nextCursor = encodeCursor_();
     String body;
     if (!adminItemsJSON(m_items, ZuMv(nextCursor), body)) {
       finish_(adminErrorResult(503, "unavailable", "query encoding failed"));

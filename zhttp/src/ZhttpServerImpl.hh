@@ -1985,7 +1985,6 @@ private:
       server = server_;
       link = link_;
       Base::bodyAllocator(server->m_nodeAllocator);
-      link->channel().appAllocators(server->m_appAllocator, server->m_nodeAllocator);
       Base::bodyMax(server->config().bodyMax());
       Base::retainedBodyMax(server->config().retainedBodyMax());
       if constexpr (Profile::HTTPVersion == Version::H2)
@@ -2275,7 +2274,7 @@ private:
 
     StreamBody(ServerImpl *server_, Link_ *link_, ResBuilder *appResponse_) :
       server{server_}, link{link_}, appResponse{appResponse_},
-      response{server_, appResponse_->data(), true} {
+      response{server_, appResponse_->data(), true}, finalFields{link_->channel()} {
       final.bind(this);
       final.emit = [](void *ctx) { static_cast<Self *>(ctx)->final_(); };
       final.cancel = [](void *ctx) { static_cast<Self *>(ctx)->stop_(); };
@@ -2375,7 +2374,7 @@ private:
 	  limit = server->config().tlsConfig().maxHeaderListSize();
 	else
 	  limit = H3::Params{}.maxHeaderListSize();
-	if (!finalFields.render(limit, catalog, provider, server->m_appAllocator)) {
+	if (!finalFields.render(limit, catalog, provider)) {
 	  failed_(server->stats().tx.responseBuildFailures);
 	  return false;
 	}
@@ -2981,6 +2980,8 @@ public:
   ServerImpl(ServerCore *owner) : m_owner{owner} { }
 
   ServerCore *owner() const { return m_owner; }
+  Zi::IOBufAllocator *appAllocator() const { return m_appAllocator; }
+  Zi::IOBufAllocator *nodeAllocator() const { return m_nodeAllocator; }
 
   void txErrorFn(ZiTxErrorFn fn) { m_txErrorFn = ZuMv(fn); }
 

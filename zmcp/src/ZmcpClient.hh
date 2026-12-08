@@ -2338,7 +2338,7 @@ public:
   bool wsAccept() const { return Engine::state() == ZmEngineState::Running; }
 
   void connected(Link &link, Zhttp::ConnectedInfo info) {
-    link.state().rx.open();
+    link.state().rx.open(link);
     if (!wsAccept()) { link.close(Zws::CloseCode::GoingAway); return; }
     ZmRef<Zjrpc::WSOpen<Link>> action = new Zjrpc::WSOpen<Link>{&link, ZuMv(info)};
     m_ws.txRun([this, action = ZuMv(action)]() mutable {

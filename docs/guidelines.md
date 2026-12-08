@@ -35,10 +35,11 @@ in performance-oriented low-latency C++ systems and network programming.**
   - fast inter-thread communication with ring buffers
 - asynchronous continuation-based functional style
 - Each I/O workload owns its `ZiMultiplex` for the lifetime of that workload.
-  Register its buffer allocators on that multiplexer during setup and pass the
-  handles to consumers. Static multiplexers, temporary multiplexers, and
-  multiplexers created solely to obtain allocators are prohibited. The
-  restriction also applies when another object owns the multiplexer.
+  Register its buffer allocators on that multiplexer at startup. The owning
+  hub retains the registrations and exposes accessors to its callers.
+  Static multiplexers, temporary multiplexers, and multiplexers created
+  solely to obtain allocators are prohibited. The restriction also applies
+  when another object owns the multiplexer.
 
 ### No dogma
 - immutability

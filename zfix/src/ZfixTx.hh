@@ -102,8 +102,7 @@ public:
   void signMsg(S &, const TxBody *, TxContext, ZuCSpan) const { }
 
   const Impl &signer_() const { return *static_cast<const Impl *>(this); }
-  void bodyAllocator(Zi::IOBufAllocator *allocator) { m_bodyAllocator = allocator; }
-  Zi::IOBufAllocator *bodyAllocator() const { return m_bodyAllocator; }
+  Zi::IOBufAllocator *bodyAllocator() const { return signer_().fixBodyAllocator(); }
 
   using Msg = TxQueue::Node;
   using Span = TxQueue::Span;
@@ -477,7 +476,7 @@ private:
     reset.gapFill = true;
     control.template p<Session::SeqReset>(reset);
     Fmt::Error error;
-    auto body = TxBody::control(m_bodyAllocator, control, error, m_config.mode, m_limits.codec);
+    auto body = TxBody::control(bodyAllocator(), control, error, m_config.mode, m_limits.codec);
     TxContext context{m_epoch, m_connection, gap.key(), true};
     if (!body) { ++m_stats.encodeErrors; impl()->errorTx(context, error); return false; }
     auto now = impl()->utcTx();
@@ -501,7 +500,6 @@ private:
   }
 
   const TxConfig	m_config;
-  Zi::IOBufAllocator	*m_bodyAllocator = nullptr;
   const TxLimits	m_limits;
 
   // Tx-owned association, reset transaction and statistics.

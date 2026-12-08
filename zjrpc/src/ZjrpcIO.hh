@@ -117,9 +117,18 @@ private:
 // Bounded assembly of one transport message, independent of RPC routing/policy.
 class Input {
 public:
-  void allocators(Zi::IOBufAllocator *bytes, Zi::IOBufAllocator *nodes) {
-    m_bytes = bytes;
-    m_nodes = nodes;
+  template <typename Owner>
+  void bind(const Owner *owner) {
+    bind<&Owner::appAllocator, &Owner::nodeAllocator>(owner);
+  }
+
+  template <auto Bytes, auto Nodes, typename Owner>
+  void bind(const Owner *owner) {
+    static constexpr Allocators allocators{
+      [](const void *ctx) { return (static_cast<const Owner *>(ctx)->*Bytes)(); },
+      [](const void *ctx) { return (static_cast<const Owner *>(ctx)->*Nodes)(); }};
+    m_owner = owner;
+    m_allocators = &allocators;
   }
 
   bool begin(uint64_t length, unsigned max) {
@@ -131,14 +140,15 @@ public:
   }
   bool feed(ZuSpan<uint8_t> span) {
     if (!m_active) return false;
-    if (!m_bytes) { reset(); return false; }
-    if (!m_body) m_body = m_bytes->allocBuf();
+    auto allocator = m_owner ? m_allocators->bytes(m_owner) : nullptr;
+    if (!allocator) { reset(); return false; }
+    if (!m_body) m_body = allocator->allocBuf();
     if (!m_body) { reset(); return false; }
     auto source = m_body->allocator();
     ZmRef<ZiIOBuf> held;
     if (m_body->refCount() > 1 || !source || source->type != Zi::IOBufType::App) {
       held = ZuMv(m_body);
-      m_body = m_bytes->allocBuf();
+      m_body = allocator->allocBuf();
       if (!m_body || !m_body->append(held->cspan())) { reset(); return false; }
     }
     if (m_hint && !m_body->ensure(m_hint)) { reset(); return false; }
@@ -166,8 +176,9 @@ public:
       auto n = rx.extract(
         [](ZuSpan<uint8_t> span) -> int64_t { return span.length(); },
         [this]() -> ZmRef<ZiRxQueue::Node> {
-	  if (!m_nodes) return {};
-	  return m_nodes->allocBuf();
+	  auto allocator = m_owner ? m_allocators->nodes(m_owner) : nullptr;
+	  if (!allocator) return {};
+	  return allocator->allocBuf();
         }, buf);
       if (n <= 0 || !feed(ZuMv(buf))) { reset(); return false; }
     }
@@ -178,8 +189,12 @@ public:
   void reset() { m_body = nullptr; m_active = false; }
 
 private:
-  Zi::IOBufAllocator *m_bytes = nullptr;
-  Zi::IOBufAllocator *m_nodes = nullptr;
+  struct Allocators {
+    Zi::IOBufAllocator *(*bytes)(const void *);
+    Zi::IOBufAllocator *(*nodes)(const void *);
+  };
+  const Allocators *m_allocators = nullptr;
+  const void *m_owner = nullptr;
   ZmRef<ZiIOBuf> m_body;
   unsigned m_max = 0;
   unsigned m_hint = 0;
