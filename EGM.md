@@ -8,6 +8,15 @@ Z is a C++ framework organized into foundation libraries, scheduling and I/O, pr
 
 The directory contracts below are the architectural index. Source contracts identify installed libraries/headers, application-provided interfaces, and executable entry points. Examples and utilities have their own contracts where they contain production source.
 
+## Work archive
+
+Start EGM work at the [archive index](./arc/index.md) and follow the
+[work archive rules in AGENTS.md](./AGENTS.md#work-archive). Keep plans,
+review findings, and verification evidence together in the relevant
+`arc/<project>/<NNN>_<short_snake_case_name>/` phase. Summarize the work
+and link its artifacts in the phase’s `index.md`. Link each new phase from
+the project index and each new project from the archive index.
+
 ## Subdirectories & System Boundaries
 
 | Directory | Boundary |
