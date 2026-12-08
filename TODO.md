@@ -1,7 +1,5 @@
 # TODO
 
-- reset version number to 0.1.0
-
 - each PR should be accompanied by an indication of its version impact as a prefix in the description (always followed by a space):
   - `(patch)` (increment patch)
   - `(minor)` (zero patch, increment minor)
