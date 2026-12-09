@@ -54,6 +54,49 @@ ZfStructRender(, Foo, Bah,
 
 ZuStructReflect(Foo, ZuFacet::SmallASN1, ZuFacet::Bah);
 
+struct TaggedNumber {
+  int32_t	value;
+
+  using Props = ZfProps<ZuFieldProp::ASN1::Fmt<9, tag(2)>, ZuFieldProp::ASN1::Type<Set>>;
+friend Props ZfStruct_Props(TaggedNumber *);
+};
+
+struct TaggedFields {
+  TaggedNumber	first, second, plain, grouped;
+};
+
+ZuDerive(TaggedValues, (ZtArray<TaggedNumber, ZtArrayHeapID<"ZfASN1Test.Tagged">>));
+struct TaggedArray : public TaggedValues {
+  ZuDerive_(TaggedArray, TaggedValues);
+friend ZfASN1::AsArray<ZfFieldTC::UDT> ZfASN1_Fmt(TaggedArray *);
+};
+
+ZfStruct(, (TaggedNumber, ASN1), (value, (Mutable), Int32));
+ZfStruct(, TaggedFields,
+  (first, (Mutable), UDT),
+  (second, (Mutable), UDT),
+  (plain, (Mutable), UDT),
+  (grouped, (Mutable), UDT));
+ZfStructRender(, TaggedFields, ASN1,
+  (first, ASN1::Fmt<0>),
+  (second, (ASN1::Fmt<1, tag(4)>)),
+  (plain, (ASN1::Fmt<2, tagU()>)),
+  (grouped, (ASN1::Fmt<3, tagI(1), set_(1)>)));
+
+ZuDerive(TextValues, (ZtArray<ZuCSpan, ZtArrayHeapID<"ZfASN1Test.Text">>));
+struct TextArray : public TextValues {
+  ZuDerive_(TextArray, TextValues);
+  using Props = ZfProps<ZuFieldProp::ASN1::ElemType<PrintableString>>;
+friend Props ZfStruct_Props(TextArray *);
+friend ZfASN1::AsArray<ZfFieldTC::String> ZfASN1_Fmt(TextArray *);
+};
+struct TextPair {
+  TextArray	first, second;
+};
+ZfStruct(, (TextPair, ASN1),
+  (first, (Mutable), UDT),
+  (second, (Mutable, ASN1::ElemType<ZfASN1::UTF8String>), UDT));
+
 void roundTrip()
 {
   ZuTestScope(roundTrip);
@@ -105,10 +148,51 @@ void roundTrip()
   ZuCheck(asn1 == asn2);
 }
 
+static void typeProps()
+{
+  ZuTestScope(typeProps);
+  char tagged[] = {'\xa2', 5, 0x31, 3, 0x02, 1, 42};
+  auto value = ZfASN1::handler<TaggedNumber>({tagged, sizeof(tagged)}).ctor();
+  ZuCheck(value.value == 42);
+  ZtString<> out;
+  ZfASN1::save(out, value);
+  ZuCheck(ZuCSpan(out) == ZuCSpan(tagged, sizeof(tagged)));
+
+  char siblings[] = {
+    0x30, 28,
+    '\xa2', 5, 0x31, 3, 0x02, 1, 42,
+    '\xa4', 5, 0x31, 3, 0x02, 1, 43,
+    0x31, 3, 0x02, 1, 44,
+    '\xa1', 7, '\xa2', 5, 0x31, 3, 0x02, 1, 45};
+  auto fields = ZfASN1::handler<TaggedFields>({siblings, sizeof(siblings)}).ctor();
+  ZuCheck(fields.first.value == 42 && fields.second.value == 43);
+  ZuCheck(fields.plain.value == 44 && fields.grouped.value == 45);
+  out.length(0);
+  ZfASN1::save(out, fields);
+  ZuCheck(ZuCSpan(out) == ZuCSpan(siblings, sizeof(siblings)));
+
+  char elements[] = {
+    0x30, 14, '\xa2', 5, 0x31, 3, 0x02, 1, 42, '\xa2', 5, 0x31, 3, 0x02, 1, 43};
+  auto array = ZfASN1::handler<TaggedArray>({elements, sizeof(elements)}).ctor();
+  ZuCheck(array.length() == 2 && array[0].value == 42 && array[1].value == 43);
+  out.length(0);
+  ZfASN1::save(out, array);
+  ZuCheck(ZuCSpan(out) == ZuCSpan(elements, sizeof(elements)));
+
+  char texts[] = {0x30, 10, 0x30, 3, 0x13, 1, 'a', 0x30, 3, 0x0c, 1, 'b'};
+  auto lists = ZfASN1::handler<TextPair>({texts, sizeof(texts)}).ctor();
+  ZuCheck(lists.first.length() == 1 && lists.first[0] == "a");
+  ZuCheck(lists.second.length() == 1 && lists.second[0] == "b");
+  out.length(0);
+  ZfASN1::save(out, lists);
+  ZuCheck(ZuCSpan(out) == ZuCSpan(texts, sizeof(texts)));
+}
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(roundTrip);
+  ZuTestCall(typeProps);
   return 0;
 }

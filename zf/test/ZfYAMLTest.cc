@@ -146,6 +146,31 @@ struct YAMLTextData { YAMLText text; };
 ZfStruct(, (YAMLTextData, YAML),
   (text, (Ctor<0>),	UDT));
 
+struct YAMLQuoted : public ZtString<> {
+  YAMLQuoted() = default;
+  YAMLQuoted(ZuCSpan text) : ZtString<>{text} { }
+  using Props = ZfProps<ZuFieldProp::YAML::DoubleQuoted>;
+  friend Props ZfStruct_Props(YAMLQuoted *);
+  friend ZfYAML::AsString ZfYAML_Fmt(YAMLQuoted *);
+};
+struct YAMLPlain : public YAMLQuoted {
+  using YAMLQuoted::YAMLQuoted;
+  using Props = ZfProps<ZuFieldProp::YAML::Plain>;
+  friend Props ZfStruct_Props(YAMLPlain *);
+};
+struct YAMLQuotedList : public ZtArray<YAMLQuoted> {
+  using ZtArray<YAMLQuoted>::ZtArray;
+  friend ZfYAML::AsArray<ZfFieldTC::UDT> ZfYAML_Fmt(YAMLQuotedList *);
+};
+struct YAMLQuotes {
+  YAMLQuoted		primary, backup;
+  YAMLQuotedList	list;
+};
+ZfStruct(, (YAMLQuotes, YAML),
+  (primary, (Ctor<0>),				UDT),
+  (backup, (Ctor<1>, YAML::SingleQuoted),	UDT),
+  (list, (Ctor<2>),				UDT));
+
 struct YAMLData {
   const char *cstr = nullptr;
   ZtString<> string;
@@ -593,6 +618,29 @@ static void invalid()
   const char overlong[] = "a: \xe0\x80\x80\n";
   ZuCheck(error({overlong, unsigned(sizeof(overlong) - 1)}).
     find("invalid Unicode") >= 0);
+}
+
+static void typeScalarFormats()
+{
+  ZuTestScope(typeScalarFormats);
+  YAMLQuotes value{YAMLQuoted{"it's quoted"}, YAMLQuoted{"it's quoted"}, {}};
+  value.list.push(YAMLQuoted{"item"});
+  ZtString<> saved;
+  ZfYAML::save(saved, value.primary);
+  ZuCheck(saved == "\"it's quoted\"");
+  saved.null();
+  ZfYAML::save(saved, YAMLPlain{"plain text"});
+  ZuCheck(saved == "plain text");
+
+  saved.null();
+  ZfYAML::save(saved, value);
+  ZuCheck(saved ==
+    "primary: \"it's quoted\"\nbackup: 'it''s quoted'\nlist:\n  - \"item\"");
+  auto tree = ZfYAML::scan(
+    "primary: \"it's quoted\"\nbackup: 'it''s quoted'\nlist: ['item']\n");
+  auto loaded = ZfYAML::handler<YAMLQuotes>(tree.p<1>()).ctor();
+  ZuCheck(loaded.primary == value.primary && loaded.backup == value.backup);
+  ZuCheck(loaded.list.length() == 1 && loaded.list[0] == "item");
 }
 
 static void scalarFormats()
@@ -1136,6 +1184,7 @@ int main(int argc, char **argv)
   ZuTestCall(blockScalars);
   ZuTestCall(invalid);
   ZuTestCall(scalarFormats);
+  ZuTestCall(typeScalarFormats);
   ZuTestCall(handlers);
   ZuTestCall(transformEdges);
   ZuTestCall(transformGolden);

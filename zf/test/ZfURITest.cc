@@ -71,6 +71,57 @@ ZfStruct(, (NestedJSON, Bah),
   (i1, (Ctor<0>),	Int32),
   (i2, (Ctor<1>),	Int32));
 
+struct URIEmbeddedValue_ : public ZmObject {
+  int value = 0;
+
+  explicit URIEmbeddedValue_(int value_ = 0) : value{value_} { }
+  friend ZfProps<ZuFieldProp::JSON::Opt> ZfStruct_Props(URIEmbeddedValue_ *);
+};
+
+using URIEmbeddedValue = ZfHeapTest<"ZfTest.URI.EmbeddedValue", URIEmbeddedValue_>;
+ZfStruct(, (URIEmbeddedValue, Bah),
+  (value, (Ctor<0>),	Int32));
+
+struct URIEmbedded {
+  ZmRef<URIEmbeddedValue> omitted, retained;
+  int value = 0;
+
+  friend ZfURI::AsJSON ZfURI_Fmt(URIEmbedded *);
+  friend ZfProps<ZuFieldProp::URI::ID<"ignored">> ZfStruct_Props(URIEmbedded *);
+};
+
+ZfStruct(, (URIEmbedded, Bah),
+  (omitted, (Ctor<0>),				UDT),
+  (retained, (Ctor<1>, JSON::Optional<false>),	UDT),
+  (value, (Ctor<2>, JSON::ID<"facetValue">),	Int32));
+
+struct URIEmbeddedQuery {
+  URIEmbedded payload;
+};
+
+ZfStruct(, (URIEmbeddedQuery, Bah),
+  (payload, (Ctor<0>, URI::ID<"body">),	UDT));
+
+static void embeddedProps()
+{
+  ZuTestScope(embeddedProps);
+  URIEmbeddedQuery query;
+  query.payload.value = 7;
+  ZtString<> out;
+  ZfURI::save<ZuFacet::Bah>(out, query);
+  ZuCheck(out == "?body={%22retained%22:null,%22facetValue%22:7}");
+
+  char input[] = "?body={%22retained%22:{%22value%22:9},%22facetValue%22:8}";
+  auto scan = ZfURI::scan(input);
+  auto handler = ZfURI::handler<URIEmbeddedQuery, ZuFacet::Bah>(scan.p<1>());
+  ZuCheck(handler.valid);
+  if (handler.valid) {
+    auto copy = handler.ctor();
+    ZuCheck(!copy.payload.omitted && copy.payload.value == 8);
+    ZuCheck(copy.payload.retained && copy.payload.retained->value == 9);
+  }
+}
+
 struct Blur : public ZtArray<ZtArray<uint8_t>> {
   ZuDerive_(Blur, ZtArray<ZtArray<uint8_t>>)
   template <typename T>
@@ -883,6 +934,7 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(roundTrip);
+  ZuTestCall(embeddedProps);
   ZuTestCall(directPath);
   ZuTestCall(fieldlessUDT);
   ZuTestCall(arraySave);

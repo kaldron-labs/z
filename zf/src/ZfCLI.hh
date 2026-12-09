@@ -1573,6 +1573,9 @@ inline void saveField(S &s, const O &o, ZuCSpan prefix)
 {
   enum { TypeCode = Field::Type::Code };
   using Props = Field::Props;
+  using EmitProps = ZuIf<
+    TypeCode == ZfFieldTC::UDT && ZuFieldProp::CLI::GetArgs<Props>{}() < 0,
+    ZfValueProps<typename Field::T, Props>, Props>;
   auto save = [&s, prefix](const auto &v) mutable {
     // append long option name to prefix (copy on stack)
     ZuCSpan longOpt = ZuFieldProp::CLI::GetLong<Field>{}().cspan();
@@ -1589,7 +1592,7 @@ inline void saveField(S &s, const O &o, ZuCSpan prefix)
   };
   if constexpr (
       ZuFieldProp::CLI::GetArg<Props>{}() < 0 &&
-      !ZuFieldProp::CLI::GetAlwaysEmit<Props>{}) {
+      !ZuFieldProp::CLI::GetAlwaysEmit<EmitProps>{}) {
     if constexpr (
 	TypeCode == ZfFieldTC::CString ||
 	TypeCode == ZfFieldTC::String) {

@@ -518,6 +518,15 @@ struct IsObjPtr_<U, AsDeflt> {
 template <typename U>
 using IsObjPtr = IsObjPtr_<U>::T;
 
+template <typename T, bool = IsObjPtr<T>{}>
+struct ValueType_ { using T_ = T; };
+template <typename T>
+struct ValueType_<T, true> {
+  using T_ = ZuDecay<decltype(*ZuDeclVal<const T &>())>;
+};
+template <typename T>
+using ValueType = ValueType_<ZuDecay<T>>::T_;
+
 // save/load handler for object-formatted types {...}
 struct AsObject {
   template <typename O_, typename Facet>
@@ -708,7 +717,7 @@ struct AsObject {
 	    As<V>::template Handler<V, Facet>::template save<Filter>(s, v);
 	  else {
 	    if (ZuLikely(v)) {
-	      using U = ZuDecay<decltype(*v)>;
+	      using U = ValueType<V>;
 	      As<U>::template Handler<U, Facet>::template save<Filter>(s, *v);
 	    } else
 	      s << "null";
@@ -808,7 +817,7 @@ struct AsArray {
 	    if (handler.valid) handler.update(o[i]);
 	  }
 	} else {
-	  using U = ZuDecay<decltype(*(ZuDeclVal<const Elem &>()))>;
+	  using U = ValueType<Elem>;
 	  using ElemHandler = As<U>::template Handler<U, Facet>;
 	  for (unsigned i = 0; i < n; i++) {
 	    auto &p = o[i];
@@ -1163,7 +1172,7 @@ inline void saveValue_(S &s, const T_ &v_)
       As<T>::template Handler<T, Facet>::template save<Filter>(s, v_);
     else {
       if (ZuUnlikely(!v_)) { s << "null"; return; }
-      using U = ZuDecay<decltype(*v_)>;
+      using U = ValueType<T>;
       As<U>::template Handler<U, Facet>::template save<Filter>(s, *v_);
     }
   }
@@ -1198,6 +1207,8 @@ inline bool saveField(S &s, const O &o, bool first)
 {
   enum { TypeCode = Field::Type::Code };
   using Props = Field::Props;
+  using OptProps = ZuIf<TypeCode == ZfFieldTC::UDT,
+    ZfValueProps<ValueType<typename Field::T>, Props>, Props>;
   auto save = [&s, first](const auto &v) mutable -> bool {
     auto fieldID = ZuFieldProp::JSON::GetID<Field>{}().cspan();
     if (!first) s << ',';
@@ -1205,7 +1216,7 @@ inline bool saveField(S &s, const O &o, bool first)
     saveValue<Facet, Filter, TypeCode, Props>(s, v);
     return true;
   };
-  if constexpr (ZuFieldProp::JSON::GetOptional<Props>{}) {
+  if constexpr (ZuFieldProp::JSON::GetOptional<OptProps>{}) {
     if constexpr (
 	TypeCode == ZfFieldTC::CString ||
 	TypeCode == ZfFieldTC::String) {
@@ -1489,7 +1500,7 @@ inline T loadValue_(AnyNode *node)
       if (ZuUnlikely(!handler.valid)) return ZuCmp<T>::null();
       return handler.ctor();
     } else {
-      using U = ZuDecay<decltype(*(ZuDeclVal<const T &>()))>;
+      using U = ValueType<T>;
       using Handler = As<U>::template Handler<U, Facet>;
       auto handler = Handler{node};
       if (ZuUnlikely(!handler.valid)) return nullptr;
@@ -1531,7 +1542,7 @@ inline S &save(S &s, const O &v) {
     if (ZuUnlikely(!v))
       s << "null";
     else {
-      using U = ZuDecay<decltype(*v)>;
+      using U = ValueType<O>;
       As<U>::template Handler<U, Facet>::template save<Filter>(s, *v);
     }
   }

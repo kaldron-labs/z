@@ -96,7 +96,17 @@ struct GetScalarFmt_<Props, true> {
 template <typename Props>
 using GetScalarFmt = GetScalarFmt_<Props>::T;
 
-struct Inline { };
+template <bool B> struct InlineTable { };
+using Inline = InlineTable<true>;
+
+template <typename Props, bool = HasValue<Props, InlineTable>{}>
+struct GetInlineTable_ { using T = ZuFalse; };
+template <typename Props>
+struct GetInlineTable_<Props, true> {
+  using T = GetValue<Props, InlineTable>;
+};
+template <typename Props>
+using GetInlineTable = GetInlineTable_<Props>::T;
 
 } // ZuFieldProp::TOML
 
@@ -776,27 +786,43 @@ template <
   unsigned TypeCode, typename Props, typename S, typename T>
 void saveValue(S &s, const T &v, SaveCtx &ctx, ZuCSpan key = {});
 
-template <typename T, typename Facet>
+template <unsigned TypeCode, typename Props, typename T>
+using ValueProps = ZuIf<TypeCode == ZfFieldTC::UDT,
+  ZfValueProps<ObjType<T>, Props>, Props>;
+
+template <unsigned TypeCode, typename Props, typename T>
+constexpr bool InlineValue =
+  ZuFieldProp::TOML::GetInlineTable<ValueProps<TypeCode, Props, T>>{};
+
+template <typename T, typename Facet, typename Props>
 consteval bool tableShape()
 {
   using Handler = ObjHandler<T, Facet>;
-  return Handler::Object || Handler::Map;
+  return (Handler::Object || Handler::Map) &&
+    !InlineValue<ZfFieldTC::UDT, Props, T>;
 }
 
-template <typename T, typename Facet>
-struct AllTableShapes_ : public ZuBool<tableShape<ObjType<T>, Facet>()> { };
-template <typename ...Ts, typename Facet>
-struct AllTableShapes_<Union<Ts...>, Facet> : public ZuBool<(
-  tableShape<ObjType<Ts>, Facet>() && ...)> { };
-template <typename T, typename Facet>
-using AllTableShapes = AllTableShapes_<ObjType<T>, Facet>;
+template <typename T, typename Facet, typename Props>
+struct AllTableShapes_ : public ZuBool<tableShape<T, Facet, Props>()> { };
+template <typename ...Ts, typename Facet, typename Props>
+struct AllTableShapes_<Union<Ts...>, Facet, Props> : public ZuBool<(
+  tableShape<Ts, Facet, Props>() && ...)> { };
 
-template <unsigned ElemCode, typename Elem, typename Facet>
+template <unsigned ElemCode, typename Elem, typename Facet, typename Props>
 consteval bool tableElems()
 {
   if constexpr (ElemCode != ZfFieldTC::UDT) return false;
-  else return AllTableShapes<Elem, Facet>{};
+  else return !InlineValue<ElemCode, Props, Elem> &&
+    AllTableShapes_<ObjType<Elem>, Facet, Props>{};
 }
+
+template <typename Handler, typename = void>
+struct ArrayElemProps_ { using T = ZfProps<>; };
+template <typename Handler>
+struct ArrayElemProps_<Handler,
+    decltype(ZuDeclVal<typename Handler::ElemProps>(), void())> {
+  using T = Handler::ElemProps;
+};
 
 template <typename T, typename Facet>
 consteval bool tableArray()
@@ -809,7 +835,8 @@ consteval bool tableArray()
     return false;
   else {
     using Elem = ZuDecay<decltype(ZuDeclVal<O &>()[0])>;
-    return AllTableShapes<Elem, Facet>{};
+    return tableElems<Handler::ElemCode, Elem, Facet,
+      typename ArrayElemProps_<Handler>::T>();
   }
 }
 
@@ -822,7 +849,7 @@ Route routeValue(const T &v, const SaveCtx &ctx)
     enum { ElemCode = ZfFieldTC::Elem<TypeCode>{} };
     using Elem = ZuDecay<decltype(v[0])>;
     if (!ZuTraits<T>::length(v)) return Assignment;
-    if constexpr (tableElems<ElemCode, Elem, Facet>()) return TableArray;
+    if constexpr (tableElems<ElemCode, Elem, Facet, Props>()) return TableArray;
   } else if constexpr (TypeCode == ZfFieldTC::UDT) {
     using O = ObjType<T>;
     using Handler = ObjHandler<T, Facet>;
@@ -832,7 +859,7 @@ Route routeValue(const T &v, const SaveCtx &ctx)
 	  ZfTOMLError::badValue(nullptr, "non-null", "null"));
     const auto &v_ = obj_(v);
     if constexpr (IsUnion<O>{}) {
-      return Handler::route(v_, ctx);
+      return Handler::template route<Props>(v_, ctx);
     } else if constexpr (Handler::Object || Handler::Map) {
       return Table;
     } else if constexpr (Handler::Array) {
@@ -847,7 +874,8 @@ template <typename Field, typename O>
 bool fieldPresent(const O &o)
 {
   enum { TypeCode = Field::Type::Code };
-  using Props = Field::Props;
+  using Props = ValueProps<TypeCode, typename Field::Props,
+    decltype(Field::get(o))>;
   if constexpr (!ZuFieldProp::TOML::GetOptional<Props>{}) {
     return true;
   } else if constexpr (TypeCode == ZfFieldTC::CString ||
@@ -873,7 +901,7 @@ void saveArray(S &s, const O &o, SaveCtx &ctx, ZuCSpan key)
 {
   unsigned n = ZuTraits<O>::length(o);
   using Elem = ZuDecay<decltype(o[0])>;
-  if constexpr (tableElems<ElemCode, Elem, Facet>()) {
+  if constexpr (tableElems<ElemCode, Elem, Facet, Props>()) {
     if (!ctx.inline_ && n) {
       for (unsigned i = 0; i < n; ++i) {
 	const auto &elem = o[i];
@@ -919,15 +947,15 @@ void saveValue(S &s, const T &v, SaveCtx &ctx, ZuCSpan key)
 	Handler::Map) {
       Handler::template save_<Filter, Props>(s, v_, ctx, key);
     } else {
-      constexpr unsigned Style =
-	ZuFieldProp::TOML::GetScalarFmt<Props>{};
+      using ScalarProps = ValueProps<TypeCode, Props, T>;
+      constexpr unsigned Style = ZuFieldProp::TOML::GetScalarFmt<ScalarProps>{};
       if constexpr (Style == NativeScalar || Style == BasicScalar) {
 	BasicOut<S> out{s};
 	Handler::template save<Filter>(out, v_);
       } else {
 	auto buf = ZtScratch(ScalarScratch, Config<Facet>::ScalarScratchSize);
 	Handler::template save<Filter>(buf, v_);
-	saveText<Props>(s, unquote(buf), key);
+	saveText<ScalarProps>(s, unquote(buf), key);
       }
     }
   } else {
@@ -939,8 +967,10 @@ template <
   typename Facet, template <typename> class Filter,
   unsigned TypeCode, typename Props, typename S, typename T>
 bool saveEntry(
-    S &s, ZuCSpan key, const T &v, SaveCtx &ctx, SavePass pass, bool first)
+    S &s, ZuCSpan key, const T &v, SaveCtx &parent, SavePass pass, bool first)
 {
+  SaveCtx ctx{parent.output, parent.prefix,
+    parent.inline_ || InlineValue<TypeCode, Props, T>};
   auto route = routeValue<TypeCode, Props, T, Facet>(v, ctx);
   switch (pass) {
     case ValuePass:
@@ -949,6 +979,7 @@ bool saveEntry(
       if (!first) s << (pass == ValuePass ? ", " : "\n");
       saveKey(s, key);
       s << " = ";
+      ctx.inline_ = true;
       saveValue<Facet, Filter, TypeCode, Props>(s, v, ctx, key);
       ctx.output = true;
       return true;
@@ -978,11 +1009,9 @@ bool saveField(
   if (!fieldPresent<Field>(o)) return false;
   enum { TypeCode = Field::Type::Code };
   using Props = Field::Props;
-  SaveCtx child{ctx.output, ctx.prefix,
-    ctx.inline_ || ZuTypeIn<ZuFieldProp::TOML::Inline, Props>{}};
   return saveEntry<Facet, Filter, TypeCode, Props>(s,
     ZuFieldProp::TOML::GetID<Field>{}().cspan(), Field::get(o),
-    child, pass, first);
+    ctx, pass, first);
 }
 
 template <
@@ -1099,12 +1128,13 @@ struct AsUnion {
       });
     }
 
+    template <typename Props, bool Named = true>
     static Route route(const O &o, const SaveCtx &ctx) {
       if (ctx.inline_) return Assignment;
       Route route = Assignment;
       dispatch_(o, [&route, &ctx]<typename V>(const V &v) {
-	route = routeValue<
-	  ZfFieldTC::UDT, ZuTypeList<>, V, Facet>(v, ctx);
+	if constexpr (!Named || !InlineValue<ZfFieldTC::UDT, Props, V>)
+	  route = routeValue<ZfFieldTC::UDT, Props, V, Facet>(v, ctx);
       });
       return route;
     }
@@ -1121,10 +1151,10 @@ struct AsUnion {
     static void save(S &s, const O &o) {
       bool output = false;
       SaveCtx ctx{output, {}, false};
-      if (route(o, ctx) != Table)
+      if (route<ZfProps<>, false>(o, ctx) != Table)
 	throw ZfTOML_EXCEPT(
 	  ZfTOMLError::badValue(nullptr, "table", "non-table union"));
-      save_<Filter, ZuTypeList<>>(s, o, ctx, {});
+      save_<Filter, ZfProps<>>(s, o, ctx, {});
       if (output) s << '\n';
     }
 

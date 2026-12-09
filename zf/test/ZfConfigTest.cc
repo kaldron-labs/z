@@ -35,6 +35,87 @@ inline ZfCf::AsMap<ZfFieldTC::UDT> ZfCf_Fmt(ConfigMap *);
 inline ZfTOML::AsMap<ZfFieldTC::UDT> ZfTOML_Fmt(ConfigMap *);
 inline ZfYAML::AsMap<ZfFieldTC::UDT> ZfYAML_Fmt(ConfigMap *);
 
+struct Endpoint {
+  int port = 0;
+  using Props = ZfProps<ZuFieldProp::TOML::Inline>;
+  friend Props ZfStruct_Props(Endpoint *);
+};
+ZfStruct(, (Endpoint, TOML), (port, (Ctor<0>), Int32));
+
+struct Endpoints { Endpoint primary, backup; };
+ZfStruct(, (Endpoints, TOML),
+  (primary, (Ctor<0>),				UDT),
+  (backup, (Ctor<1>, TOML::InlineTable<false>),	UDT));
+
+struct InlineEndpoints { Endpoints endpoints; };
+ZfStruct(, (InlineEndpoints, TOML),
+  (endpoints, (Ctor<0>, TOML::Inline),	UDT));
+
+struct EndpointList : public ZtArray<Endpoint> {
+  using ZtArray<Endpoint>::ZtArray;
+  friend ZfTOML::AsArray<ZfFieldTC::UDT> ZfTOML_Fmt(EndpointList *);
+};
+struct EndpointTables : public ZtArray<Endpoint> {
+  using ZtArray<Endpoint>::ZtArray;
+  friend ZfTOML::AsArray<ZfFieldTC::UDT,
+    ZfProps<ZuFieldProp::TOML::InlineTable<false>>>
+      ZfTOML_Fmt(EndpointTables *);
+};
+struct EndpointArrays {
+  EndpointList	list;
+  EndpointTables	tables;
+};
+ZfStruct(, (EndpointArrays, TOML),
+  (list, (Ctor<0>),	UDT),
+  (tables, (Ctor<1>),	UDT));
+
+struct EndpointChoice { ZfTOML::Union<Endpoint, Endpoints> endpoint; };
+ZfStruct(, (EndpointChoice, TOML), (endpoint, (Ctor<0>), UDT));
+
+static void inlineTables()
+{
+  ZuTestScope(inlineTables);
+  const Endpoints endpoints{{8000}, {8001}};
+  ZtString<> out;
+  ZfTOML::save(out, endpoints.primary);
+  ZuCheck(out == "port = 8000\n");
+
+  out.null();
+  ZfTOML::save(out, endpoints);
+  ZuCheck(out == "primary = {port = 8000}\n[backup]\nport = 8001\n");
+  auto tree = ZfTOML::scan("primary = {port = 8000}\n[backup]\nport = 8001\n");
+  auto value = ZfTOML::handler<Endpoints>(tree.p<1>()).ctor();
+  ZuCheck(value.primary.port == 8000 && value.backup.port == 8001);
+
+  out.null();
+  ZfTOML::save(out, InlineEndpoints{endpoints});
+  ZuCheck(out == "endpoints = {primary = {port = 8000}, backup = {port = 8001}}\n");
+  tree = ZfTOML::scan(out);
+  auto nested = ZfTOML::handler<InlineEndpoints>(tree.p<1>()).ctor();
+  ZuCheck(nested.endpoints.primary.port == 8000 &&
+    nested.endpoints.backup.port == 8001);
+
+  EndpointArrays arrays;
+  arrays.list.push(Endpoint{8000});
+  arrays.tables.push(Endpoint{8001});
+  out.null();
+  ZfTOML::save(out, arrays);
+  ZuCheck(out == "list = [{port = 8000}]\n[[tables]]\nport = 8001\n");
+  tree = ZfTOML::scan(out);
+  auto round = ZfTOML::handler<EndpointArrays>(tree.p<1>()).ctor();
+  ZuCheck(round.list.length() == 1 && round.list[0].port == 8000);
+  ZuCheck(round.tables.length() == 1 && round.tables[0].port == 8001);
+
+  EndpointChoice choice;
+  choice.endpoint = endpoints.primary;
+  out.null();
+  ZfTOML::save(out, choice.endpoint);
+  ZuCheck(out == "port = 8000\n");
+  out.null();
+  ZfTOML::save(out, choice);
+  ZuCheck(out == "endpoint = {port = 8000}\n");
+}
+
 template <typename Scan, typename Handler>
 static void config(Scan scan, Handler handler, ZuCSpan valid, ZuCSpan invalid)
 {
@@ -92,6 +173,7 @@ int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
+  ZuTestCall(inlineTables);
   ZuTestCall(config,
     [](ZuCSpan s) { return ZfCf::scan(s); },
     [](auto node) { return ZfCf::handler<Config, ZuFacet::Core>(node); },

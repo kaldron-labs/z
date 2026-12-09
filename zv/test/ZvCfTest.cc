@@ -29,6 +29,18 @@ ZfStruct(, (FileCf, Cf),
   (value,	(Ctor<0>),	String),
   (number,	(Ctor<1>),	Int32));
 
+struct FileOptText : public ZtString<> {
+  FileOptText() = default;
+  FileOptText(ZuCSpan text) : ZtString<>{text} { }
+  using Props = ZfProps<ZuFieldProp::Cf::Opt>;
+  friend Props ZfStruct_Props(FileOptText *);
+  friend ZfCf::AsString ZfCf_Fmt(FileOptText *);
+};
+struct FileOptTexts { FileOptText primary, backup; };
+ZfStruct(, (FileOptTexts, Cf),
+  (primary, (Ctor<0>),				UDT),
+  (backup, (Ctor<1>, Cf::Optional<false>),	UDT));
+
 static Zi::Path g_dir;
 
 static Zi::Path path(ZuCSpan name)
@@ -236,6 +248,26 @@ static void saveLoad()
   ZiFile::remove(savePath);
 }
 
+static void fileTypeProps()
+{
+  ZuTestScope(fileTypeProps);
+  auto savePath = path("type-props.cf");
+  ZvCf::save(savePath, FileOptTexts{});
+  {
+    constexpr char Expected[] = "{\"backup\":\"\"}";
+    char bytes[sizeof(Expected) - 1]{};
+    ZiFile file;
+    ZuCheck(file.open(savePath, ZiFile::ReadOnly | ZiFile::GC) == Zi::OK);
+    ZuCheck(file.size() == sizeof(bytes));
+    ZuCheck(file.read(bytes, sizeof(bytes)) == int(sizeof(bytes)));
+    ZuCheck((ZuCSpan{bytes, sizeof(bytes)} == Expected));
+  }
+  auto tree = ZvCf::load(savePath);
+  auto loaded = ZfCf::handler<FileOptTexts>(tree.p<1>()).ctor();
+  ZuCheck(!loaded.primary && !loaded.backup);
+  ZiFile::remove(savePath);
+}
+
 static void includeErrors()
 {
   ZuTestScope(includeErrors);
@@ -376,5 +408,6 @@ int main(int argc, char **argv)
   ZuTestCall(emptyAndErrors);
   ZuTestCall(nestedObjectAndDuplicates);
   ZuTestCall(saveLoad);
+  ZuTestCall(fileTypeProps);
   ZuTestCall(includeErrors);
 }

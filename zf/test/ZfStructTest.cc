@@ -10,10 +10,12 @@
 
 #include <zof/ZmDemangle.hh>
 #include <zof/ZmHash.hh>
+#include <zof/ZmHeap.hh>
 #include <zof/ZmLHash.hh>
 #include <zof/ZmRBTree.hh>
 
 #include <zof/ZfStruct.hh>
+#include <zof/ZfCBOR.hh>
 #include <zof/ZfJSON.hh>
 
 #include "ZfMapTest.hh"
@@ -101,6 +103,88 @@ ZtEnumImplNS(Values);
 ZtEnumImplNS(Flags);
 
 ZuStructFacet(Bah);
+
+struct Price : public ZmHeap<Price>, public ZmObject {
+  using Props = ZfProps<ZuFieldProp::JSON::Opt, ZuFieldProp::CBOR::Tag<60000>>;
+
+  int	value = 0;
+
+  friend ZuStringT<"ZfStructTest.Price"> ZmHeapID(Price *);
+  friend Props ZfStruct_Props(Price *);
+  Price() = default;
+  explicit Price(int value_) : value{value_} { }
+};
+ZfStruct(, (Price, JSON), (value, (Ctor<0>, Mutable), Int32));
+ZfStructRender(, Price, Bah, (value, JSON::ID<"cents">));
+
+struct OldPrice : public Price { };
+struct NewPrice : public Price {
+  friend ZfProps<ZuFieldProp::JSON::Optional<false>> ZfStruct_Props(NewPrice *);
+  struct Fmt {
+    template <typename O, typename Facet>
+    using Handler = ZfJSON::AsObject::Handler<O, Facet>;
+  };
+  friend Fmt ZfJSON_Fmt(NewPrice *);
+};
+
+struct Invoice {
+  ZmRef<Price>	bid;
+  ZmRef<Price>	ask;
+};
+ZfStruct(, (Invoice, JSON),
+  (bid,	(Ctor<0>, Mutable),			UDT),
+  (ask,	(Ctor<1>, JSON::Optional<false>),	UDT));
+ZfStructRender(, Invoice, Bah, (bid, CBOR::Tag<60001>), ask);
+
+struct Quote {
+  ZmRef<Price>	head;
+  ZmRef<Price>	middle;
+  ZmRef<Price>	tail;
+  int		left = 1;
+  int		right = 2;
+};
+ZfStruct(, (Quote, JSON),
+  (head,,	UDT),
+  (left,,	Int32),
+  (middle,,	UDT),
+  (right,,	Int32),
+  (tail,,	UDT));
+
+struct PriceArray : public ZtArray<ZmRef<Price>> {
+  ZuDerive_(PriceArray, ZtArray<ZmRef<Price>>);
+  friend ZfJSON::AsArray<ZfFieldTC::UDT> ZfJSON_Fmt(PriceArray *);
+};
+struct HexArray : public ZtArray<unsigned> {
+  ZuDerive_(HexArray, ZtArray<unsigned>);
+  friend ZfJSON::AsArray<ZfFieldTC::UInt32, ZfProps<ZuFieldProp::Hex>>
+    ZfJSON_Fmt(HexArray *);
+};
+struct QuoteArrays {
+  PriceArray	prices;
+  HexArray	hex;
+};
+ZfStruct(, (QuoteArrays, JSON),
+  (prices,,				UDT),
+  (hex,	(JSON::ID<"codes">),		UDT));
+
+using BidProps = ZfValueProps<Price, ZfField(Invoice_Bah, bid)::Props>;
+using AskProps = ZfValueProps<Price, ZfField(Invoice_Bah, ask)::Props>;
+ZuAssert((ZuIsSame<ZfTypeProps<Plain>, ZfProps<>>{}));
+ZuAssert((ZuIsSame<ZfJSON::As<Plain>, ZfJSON::AsDeflt>{}));
+ZuAssert((ZuIsSame<ZfTypeProps<Price>, Price::Props>{}));
+ZuAssert((ZuIsSame<ZfJSON::As<Price>, ZfJSON::AsDeflt>{}));
+ZuAssert((ZuIsSame<ZfTypeProps<OldPrice>, Price::Props>{}));
+ZuAssert((ZuIsSame<ZfTypeProps<NewPrice>, ZfProps<ZuFieldProp::JSON::Optional<false>>>{}));
+ZuAssert((ZuIsSame<ZfJSON::As<NewPrice>, NewPrice::Fmt>{}));
+ZuAssert((ZuIsSame<
+  ZfValueHandler<NewPrice::Fmt, NewPrice, ZuFacet::Bah, Price::Props>,
+  NewPrice::Fmt::Handler<NewPrice, ZuFacet::Bah>>{}));
+ZuAssert((ZuIsSame<ZfTypeProps<HexArray>, ZfProps<>>{}));
+ZuAssert((!ZuIsSame<ZfJSON::As<HexArray>, ZfJSON::AsDeflt>{}));
+ZuAssert(ZuFieldProp::JSON::GetOptional<BidProps>{});
+ZuAssert(!ZuFieldProp::JSON::GetOptional<AskProps>{});
+ZuAssert(ZuFieldProp::CBOR::GetTag<BidProps>{} == 60001);
+ZuAssert(ZuFieldProp::CBOR::GetTag<AskProps>{} == 60000);
 
 struct Nested {
   int i1 = 0, i2 = 0;
@@ -789,6 +873,53 @@ int main(int argc, char **argv)
     ZuCheck(loaded.required == 4);
     ZuCheck(loaded.kept == 5);
     ZuCheck(loaded.reset == 6);
+  }
+
+  {
+    Invoice invoice;
+    ZtString<> json;
+    ZfJSON::save(json, invoice);
+    ZuCheck(json == "{\"ask\":null}");
+
+    char input[] = "{\"bid\":{\"cents\":42},\"ask\":null}";
+    auto parsed = ZfJSON::scan(input);
+    auto handler = ZfJSON::handler<Invoice, ZuFacet::Bah>((*parsed.p<1>())[0]);
+    ZuCheck(handler.valid);
+    auto constructed = handler.ctor();
+    ZuCheck(constructed.bid && constructed.bid->value == 42 && !constructed.ask);
+
+    invoice.ask = new Price{7};
+    handler.load(invoice);
+    ZuCheck(invoice.bid && invoice.bid->value == 42 && !invoice.ask);
+    invoice.bid = new Price{12};
+    invoice.ask = new Price{7};
+    handler.update(invoice);
+    ZuCheck(invoice.bid && invoice.bid->value == 42 && invoice.ask && invoice.ask->value == 7);
+    json.length(0);
+    ZfJSON::saveUpd<ZuFacet::Bah>(json, invoice);
+    ZuCheck(json == "{\"bid\":{\"cents\":42}}");
+
+    json.length(0);
+    ZfJSON::save<ZuFacet::Bah>(json, invoice.bid);
+    ZuCheck(json == "{\"cents\":42}");
+    json.length(0);
+    ZfJSON::save(json, Quote{});
+    ZuCheck(json == "{\"left\":1,\"right\":2}");
+
+    QuoteArrays arrays;
+    arrays.prices = {ZmRef(new Price{8}), nullptr};
+    arrays.hex = {0x2a};
+    json.length(0);
+    ZfJSON::save(json, arrays);
+    ZuCheck(json == "{\"prices\":[{\"value\":8},null],\"codes\":[\"2a\"]}");
+    char arrayInput[] = "{\"prices\":[{\"value\":9},null],\"codes\":[\"2b\"]}";
+    auto arrayParse = ZfJSON::scan(arrayInput);
+    auto arrayHandler = ZfJSON::handler<QuoteArrays>((*arrayParse.p<1>())[0]);
+    ZuCheck(arrayHandler.valid);
+    arrayHandler.load(arrays);
+    ZuCheck(arrays.prices.length() == 2 && arrays.prices[0] &&
+      arrays.prices[0]->value == 9 && !arrays.prices[1]);
+    ZuCheck(arrays.hex.length() == 1 && arrays.hex[0] == 0x2b);
   }
 
   {

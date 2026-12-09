@@ -156,14 +156,7 @@ ZfXML::DefaultStringFmt ZfXML_StringFmt(...);
 
 namespace ZfXML {
 
-template <typename T, bool = ZfJSON::IsObjPtr<T>{}>
-struct ValueType_ { using T_ = T; };
-template <typename T>
-struct ValueType_<T, true> {
-  using T_ = ZuDecay<decltype(*ZuDeclVal<const T &>())>;
-};
-template <typename T>
-using ValueType = ValueType_<ZuDecay<T>>::T_;
+using ZfJSON::ValueType;
 
 template <typename T>
 using As = decltype(ZfXML_Fmt(ZuDeclVal<ValueType<T> *>()));
@@ -217,7 +210,7 @@ constexpr Name selector() {
 }
 
 template <typename T, typename Props>
-using ValueProps = ZuTypeConcat<ZfTypeProps<ValueType<T>>, Props>;
+using ValueProps = ZfValueProps<ValueType<T>, Props>;
 
 template <typename Field>
 struct FieldInfo {
@@ -228,7 +221,7 @@ struct FieldInfo {
   static constexpr Name rawAttr = selector<Props, Prop::Attr>();
   static constexpr Name rawNested = selector<Props, Prop::Nested>();
   static constexpr Name rawWrapper = selector<Props, Prop::In>();
-  static constexpr Name rawKey = selector<Props, Prop::KeyAttr>();
+  static constexpr Name rawKey = selector<typename Field::Props, Prop::KeyAttr>();
 
   static constexpr bool text = ZuTypeIn<Prop::Text, Props>{};
   static constexpr bool nested = rawNested.local.length() != 0;
@@ -236,7 +229,7 @@ struct FieldInfo {
   static constexpr bool list = ZuTypeIn<Prop::List, Props>{};
   static constexpr bool cdata = ZuTypeIn<Prop::CDATA, Props>{};
   static constexpr bool child = nested || rawTag.local.length() || (!rawAttr.local && !text);
-  static constexpr int index = GetValue<Props, Prop::Index, -1>{};
+  static constexpr int index = GetValue<typename Field::Props, Prop::Index, -1>{};
 
   static constexpr Name qualified(Name name) {
     constexpr unsigned count =

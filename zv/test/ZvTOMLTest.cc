@@ -2282,6 +2282,18 @@ ZfStruct(, (FileTOML, TOML),
   (value, (Ctor<0>, Keys<0>),		String),
   (number, (Ctor<1>, Mutable),		Int32));
 
+struct FileEndpoint {
+  int port = 0;
+  using Props = ZfProps<ZuFieldProp::TOML::Inline>;
+  friend Props ZfStruct_Props(FileEndpoint *);
+};
+ZfStruct(, (FileEndpoint, TOML), (port, (Ctor<0>), Int32));
+
+struct FileEndpoints { FileEndpoint primary, backup; };
+ZfStruct(, (FileEndpoints, TOML),
+  (primary, (Ctor<0>),				UDT),
+  (backup, (Ctor<1>, TOML::InlineTable<false>),	UDT));
+
 struct FileItem { ZtString<> name; };
 ZfStruct(, (FileItem, TOML),
   (name, (Ctor<0>),	String));
@@ -2424,6 +2436,26 @@ static void errorsSave()
   ZiFile::remove(emptyPath);
 }
 
+static void fileTypeProps()
+{
+  ZuTestScope(fileTypeProps);
+  auto savePath = path("type-props.toml");
+  ZvTOML::save(savePath, FileEndpoints{{8000}, {8001}});
+  {
+    constexpr char Expected[] = "primary = {port = 8000}\n[backup]\nport = 8001\n";
+    char bytes[sizeof(Expected) - 1]{};
+    ZiFile file;
+    ZuCheck(file.open(savePath, ZiFile::ReadOnly | ZiFile::GC) == Zi::OK);
+    ZuCheck(file.size() == sizeof(bytes));
+    ZuCheck(file.read(bytes, sizeof(bytes)) == int(sizeof(bytes)));
+    ZuCheck((ZuCSpan{bytes, sizeof(bytes)} == Expected));
+  }
+  auto tree = ZvTOML::load(savePath);
+  auto loaded = ZfTOML::handler<FileEndpoints>(tree.p<1>()).ctor();
+  ZuCheck(loaded.primary.port == 8000 && loaded.backup.port == 8001);
+  ZiFile::remove(savePath);
+}
+
 int main(int argc, char **argv)
 {
   if (argc == 2 && ZuCSpan{argv[1]} == "--interop") {
@@ -2437,6 +2469,7 @@ int main(int argc, char **argv)
   ZuTestMain();
 
   ZuTestCall(files);
+  ZuTestCall(fileTypeProps);
   ZuTestCall(errorsSave);
 
   ZuTestCall(rootScalars);

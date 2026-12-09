@@ -83,11 +83,6 @@ boundaries and lifetimes follow those interfaces. [CSV](../zf/src/ZfCSV.hh) · [
   sequences their own array format. Each format defines its supported shapes
   and fallback. Type-level string formatting can itself delegate to a
   formatter selected by ADL. [JSON handlers](../zf/src/ZfJSON.hh) · [ASN.1 handlers](../zf/src/ZfASN1.hh)
-- When an adapter accepts a property both on a UDT's type format and on
-  the containing field, use the field's explicit setting for that member.
-  Inherit the type setting when the field omits it, then use the adapter
-  default if neither supplies it. Resolve each property in its own scope
-  so that overriding a container property preserves its item properties.
 - Keep field selection, type representation, and adapter-wide tuning distinct.
   Field properties describe one member. An `As...` format describes a value
   wherever its type occurs. Where tuning must follow a facet, use the
@@ -95,6 +90,52 @@ boundaries and lifetimes follow those interfaces. [CSV](../zf/src/ZfCSV.hh) · [
   size, TOML scratch size, and CSV's hard row-size limit illustrate the
   difference between a storage optimization and an input/output limit.
   [Facet configuration](../zf/README.md#zfstruct-and-its-format-bindings)
+
+### Defaults declared by a UDT
+
+Declare format properties with a hidden friend independently of the
+adapter's representation hook. One list can contain families from several
+adapters. Lookup uses the mapped type, including the pointee when the adapter
+maps a pointer as an object. A derived type can inherit a base overload or
+declare its own list.
+
+```cpp
+struct Amount {
+  using Props = ZfProps<ZuFieldProp::JSON::Opt, ZuFieldProp::CBOR::Tag<60000>>;
+  friend Props ZfStruct_Props(Amount *);
+  // Value members and any independent representation hooks go here.
+};
+```
+
+In the containing schema, `JSON::Optional<false>` on one `Amount` field
+requests explicit null emission for that member. `CBOR::Tag<60001>` on a
+sibling retags that member and leaves the JSON setting in effect.
+
+Resolve each family in order of explicit use-site setting, type default,
+then adapter default. An explicit false is a setting. Pass the rendered
+use-site properties after the mapped type properties so the last matching
+family wins. Resolve member omission and placement at the parent before
+writing names, separators, counts, or headers. Each item, map value, and
+union alternative has its own mapping. Preserve positions and consult
+applicable value defaults when encoding or decoding those positions.
+Field IDs, indices, constructor positions, mutability, keys, and operation
+filters belong to the enclosing schema.
+
+| Adapter | Supported defaults and roles |
+| --- | --- |
+| JSON | `JSON::Optional<bool>` controls omission of a null UDT in a named member. Standalone values and positional entries keep their ordinary null representation. |
+| CBOR | `CBOR::Tag<N>` describes the semantic tag of the mapped value, including standalone values, members, and typed collection entries. `CBOR::Optional<bool>` controls omission in an object map. `CBOR::Type<T>` and the `Simple` marker apply to compatible field and item conversions. `CBOR::ElemType<T>` selects an array's element conversion. |
+| TOML | `TOML::InlineTable<bool>` controls layout of table-valued members, map values, and array items. `TOML::Inline` selects true. An inline table's descendants follow TOML's inline layout constraints. `TOML::ScalarFmt` controls the spelling of string-mapped values in the document. `JSON::Optional<bool>` applies to eligible named members. |
+| YAML | `YAML::ScalarFmt` controls the spelling of string-mapped values, including standalone, member, and typed collection output. `JSON::Optional<bool>` applies to eligible named members. |
+| Cf | `JSON::Optional<bool>` controls omission of eligible UDT members in Cf objects. |
+| ASN.1 | `ASN1::Type<T>` and the tag component of `ASN1::Fmt` describe the identifier of standalone values, members, and typed elements. A position-only `Fmt` inherits the type tag. An explicit `tagU()` selects the natural universal tag. The containing schema supplies field positions and grouping. `ASN1::ElemType<T>` selects an array's element type. |
+| D-Bus | `DBUS::ElemType<T>` selects the element wire type for typed arrays, including nested array values. `DBUS::Type<T>` selects the wire type in string conversions. Signature generation, save, and load use the same selection. |
+| XML | `Tag`, `Attr`, `Nested`, `In`, `NS`, `Text`, `List`, and `Optional` apply to compatible member mappings. `CDATA` applies to embedded JSON elements. The bytes, boolean, number, and time families apply to compatible lexical values. Root and collection names come from their declared formats. Occurrence indices and field key attributes belong to the enclosing schema. |
+| CLI | `CLI::AlwaysEmit<bool>` controls emission of an eligible named UDT option. A typed JSON option also uses JSON's rules inside the payload. |
+| URI | A typed JSON value uses JSON's rules inside the payload. URI parameter names and path positions come from the enclosing schema. |
+| FIX | `FIX::Optional<bool>` applies to eligible scalar UDT fields. `FIX::Number<Fmt>` sets the number format for delimited numeric tokens in an `AsMultiple` value when its element mapping leaves the family open. |
+| CSV | UDT cells use their declared string format. Column positions come from the row schema. |
+| FlatBuffers and Protobuf | Table and message declarations provide value mappings. Slots, field numbers, and reflection metadata come from the enclosing schema. |
 
 ## Field and value dispatch
 

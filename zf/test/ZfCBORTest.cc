@@ -124,6 +124,32 @@ struct IntArray : public IntValues {
   friend ZfCBOR::AsArray<ZfFieldTC::Int32> ZfCBOR_Fmt(IntArray *);
 };
 
+struct Amount {
+  unsigned	units;
+
+  bool operator !() const { return !units; }
+
+  using Props = ZfProps<CBOR::Tag<60000>, CBOR::Opt>;
+friend Props ZfStruct_Props(Amount *);
+friend ZfCBOR::AsObject ZfCBOR_Fmt(Amount *);
+};
+
+struct Amounts {
+  Amount	a, b, c;
+};
+
+ZuDerive(AmountValues, (ZtArray<Amount, ZtArrayHeapID<"ZfCBORTest.Amounts">>));
+struct AmountArray : public AmountValues {
+  ZuDerive_(AmountArray, AmountValues);
+friend ZfCBOR::AsArray<ZfFieldTC::UDT> ZfCBOR_Fmt(AmountArray *);
+};
+
+ZfStruct(, (Amount, CBOR), (units, (Mutable, Deflt<99>), UInt32));
+ZfStruct(, (Amounts, CBOR),
+  (a, (Mutable), UDT),
+  (b, (Mutable, CBOR::Optional<false>), UDT),
+  (c, (Mutable, CBOR::Tag<60001>), UDT));
+
 ZfStruct(, Object,
   (kty,	(Mutable),		Int32),
   (data,	(Mutable),	Bytes));
@@ -584,6 +610,49 @@ static void asArray()
   ZuCheck(overValue.length() == 2 && overValue[1] == 2);
 }
 
+static void typeProps()
+{
+  ZuTestScope(typeProps);
+  uint8_t amount[] = {0xd9, 0xea, 0x60, 0xa1, 0x65, 'u', 'n', 'i', 't', 's', 7};
+  auto value = ZfCBOR::handler<Amount>(amount).ctor();
+  ZuCheck(value.units == 7);
+  TestBuf out;
+  ZfCBOR::save(out, value);
+  ZuCheck(ZuBSpan(out) == ZuBSpan(amount));
+
+  uint8_t omitted[] = {
+    0xa2, 0x61, 'a', 0xd9, 0xea, 0x60, 0xa1, 0x65, 'u', 'n', 'i', 't', 's', 7,
+    0x61, 'b', 0xd9, 0xea, 0x60, 0xa1, 0x65, 'u', 'n', 'i', 't', 's', 0};
+  out.length(0);
+  ZfCBOR::save(out, Amounts{{7}, {0}, {0}});
+  ZuCheck(ZuBSpan(out) == ZuBSpan(omitted));
+
+  uint8_t siblings[] = {
+    0xa2, 0x61, 'b', 0xd9, 0xea, 0x60, 0xa1, 0x65, 'u', 'n', 'i', 't', 's', 0,
+    0x61, 'c', 0xd9, 0xea, 0x61, 0xa1, 0x65, 'u', 'n', 'i', 't', 's', 8};
+  auto invoice = ZfCBOR::handler<Amounts>(siblings).ctor();
+  ZuCheck(!invoice.a.units && !invoice.b.units && invoice.c.units == 8);
+  out.length(0);
+  ZfCBOR::save(out, invoice);
+  ZuCheck(ZuBSpan(out) == ZuBSpan(siblings));
+
+  siblings[18] = 0x60;
+  auto badSibling = ZfCBOR::handler<Amounts>(siblings).ctor();
+  ZuCheck(!badSibling.b.units && badSibling.c.units == 99);
+  amount[2] = 0x61;
+  auto badRoot = ZfCBOR::handler<Amount>(amount).ctor();
+  ZuCheck(badRoot.units == 99);
+
+  uint8_t items[] = {
+    0x82, 0xd9, 0xea, 0x60, 0xa1, 0x65, 'u', 'n', 'i', 't', 's', 7,
+    0xd9, 0xea, 0x60, 0xa1, 0x65, 'u', 'n', 'i', 't', 's', 0};
+  auto array = ZfCBOR::handler<AmountArray>(items).ctor();
+  ZuCheck(array.length() == 2 && array[0].units == 7 && !array[1].units);
+  out.length(0);
+  ZfCBOR::save(out, array);
+  ZuCheck(ZuBSpan(out) == ZuBSpan(items));
+}
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
@@ -607,5 +676,6 @@ int main(int argc, char **argv)
   ZuTestCall(bignum);
   ZuTestCall(udt);
   ZuTestCall(asArray);
+  ZuTestCall(typeProps);
   return 0;
 }

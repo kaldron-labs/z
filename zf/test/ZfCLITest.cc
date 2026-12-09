@@ -140,6 +140,52 @@ static void argvFacet()
   ZuCheck(row.value == 17);
 }
 
+struct CLIEmbedded {
+  int value = 0;
+
+  bool operator !() const { return !value; }
+  friend ZfCLI::AsJSON ZfCLI_Fmt(CLIEmbedded *);
+  friend ZfProps<ZuFieldProp::CLI::Emit, ZuFieldProp::CLI::Long<"ignored">,
+    ZuFieldProp::CLI::Arg<1>> ZfStruct_Props(CLIEmbedded *);
+};
+
+ZfStruct(, (CLIEmbedded, Bah),
+  (value, (Ctor<0>, JSON::ID<"facetValue">),	Int32));
+
+struct CLIEmbeddedArgs {
+  CLIEmbedded	payload, optional;
+  Scalar	positional;
+};
+
+ZfStruct(, (CLIEmbeddedArgs, Bah),
+  (payload, (Ctor<0>, CLI::Long<"body">),				UDT),
+  (optional, (Ctor<1>, CLI::AlwaysEmit<false>),			UDT),
+  (positional, (Ctor<2>, CLI::Arg<1>),				UDT));
+
+static void embeddedProps()
+{
+  ZuTestScope(embeddedProps);
+  ZfCLI::OutArgv out;
+  out.argv.push("test");
+  ZfCLI::saveArgv<ZuFacet::Bah>(out, CLIEmbeddedArgs{{}, {}, {"tail"}});
+  ZuCheck(out.argc() == 3);
+  if (out.argc() == 3) {
+    ZuCheck(out.argv[1] == "--body={\"facetValue\":0}");
+    ZuCheck(out.argv[2] == "tail");
+  }
+
+  char prog[] = "test", body[] = "--body={\"facetValue\":7}",
+    opt[] = "--optional", value[] = "{\"facetValue\":8}",
+    positional[] = "tail";
+  const char *argv[] = {prog, body, opt, value, positional};
+  ZfCLI::InArgv<> in(5, argv);
+  ZfCLI::Parser<CLIEmbeddedArgs, ZuFacet::Bah> parser;
+  parser.scanArgv(in.argv);
+  auto copy = ZfCLI::handler<CLIEmbeddedArgs, ZuFacet::Bah>(parser.root()).ctor();
+  ZuCheck(copy.payload.value == 7 && copy.optional.value == 8);
+  ZuCheck(copy.positional.value == "tail");
+}
+
 
 struct LongOnly {
   unsigned	port = 0;
@@ -717,6 +763,7 @@ int main(int argc, char **argv)
   ZuTestMain();
   ZuTestCall(roundTrip);
   ZuTestCall(argvFacet);
+  ZuTestCall(embeddedProps);
   ZuTestCall(fieldlessUDT);
   ZuTestCall(allocation);
   ZuTestCall(bareArraySave);

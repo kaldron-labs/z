@@ -355,6 +355,15 @@ struct IsObjPtr_<U, AsDeflt> { using T = IsObjPtr__<U>::T; };
 template <typename U>
 using IsObjPtr = IsObjPtr_<U>::T;
 
+template <typename T, bool = IsObjPtr<ZuDecay<T>>{}>
+struct ObjType_ { using T_ = ZuDecay<T>; };
+template <typename T>
+struct ObjType_<T, true> {
+  using T_ = ZuDecay<decltype(*(ZuDeclVal<const ZuDecay<T> &>()))>;
+};
+template <typename T>
+using ObjType = ObjType_<T>::T_;
+
 template <typename O, typename Facet>
 auto handler_(const AnyNode *);
 
@@ -539,13 +548,12 @@ void saveValue(S &s, const T &v)
     }
     s << ']';
   } else if constexpr (TypeCode == ZfFieldTC::UDT) {
-    using O = ZuDecay<T>;
-    if constexpr (!IsObjPtr<O>{})
+    using O = ObjType<T>;
+    if constexpr (!IsObjPtr<ZuDecay<T>>{})
       As<O>::template Handler<O, Facet>::template save<Filter>(s, v);
-    else if (ZuLikely(v)) {
-      using U = ZuDecay<decltype(*v)>;
-      As<U>::template Handler<U, Facet>::template save<Filter>(s, *v);
-    } else
+    else if (ZuLikely(v))
+      As<O>::template Handler<O, Facet>::template save<Filter>(s, *v);
+    else
       s << "null";
   } else {
     ZfJSON::saveValue<Facet, Filter, TypeCode, Props>(s, v);
@@ -559,6 +567,9 @@ bool saveField(S &s, const O &o, bool first)
 {
   enum { TypeCode = Field::Type::Code };
   using Props = Field::Props;
+  using T = decltype(Field::get(o));
+  using ValueProps = ZuIf<TypeCode == ZfFieldTC::UDT,
+    ZfValueProps<ObjType<T>, Props>, Props>;
   auto save = [&s, first](const auto &v) {
     if (!first) s << ',';
     ZfJSON::quote(s, ZuFieldProp::Cf::GetID<Field>{}().cspan());
@@ -566,7 +577,7 @@ bool saveField(S &s, const O &o, bool first)
     saveValue<Facet, Filter, TypeCode, Props>(s, v);
     return true;
   };
-  if constexpr (ZuFieldProp::Cf::GetOptional<Props>{}) {
+  if constexpr (ZuFieldProp::Cf::GetOptional<ValueProps>{}) {
     if constexpr (
 	TypeCode == ZfFieldTC::CString || TypeCode == ZfFieldTC::String) {
       ZuCSpan v = Field::get(o);
@@ -704,13 +715,7 @@ template <
   template <typename> class Filter = ZfFieldFilter::Save,
   typename S, typename O>
 inline S &save(S &s, const O &v) {
-  if constexpr (!IsObjPtr<O>{})
-    As<O>::template Handler<O, Facet>::template save<Filter>(s, v);
-  else if (ZuLikely(v)) {
-    using U = ZuDecay<decltype(*v)>;
-    As<U>::template Handler<U, Facet>::template save<Filter>(s, *v);
-  } else
-    s << "null";
+  saveValue<Facet, Filter, ZfFieldTC::UDT, ZfProps<>>(s, v);
   return s;
 }
 template <

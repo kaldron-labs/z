@@ -203,18 +203,20 @@ constexpr uint32_t nestPos(uint32_t nesting) {
 
 using namespace Encoding;
 
+static constexpr uint32_t InheritTag = UINT32_MAX;
+
 // overall field formatting
 // - position defaults to field definition order if unspecified
 template <
   uint32_t Pos_,		// position (within sequence/set)
-  uint32_t Tag_ = tagU(),	// tag
-  uint32_t Nesting_ = 0,	// nesting
-  uint32_t NestTag_ = tagU()>	// tag within nested sequence/set
+  uint32_t Tag_ = InheritTag,		// tag
+  uint32_t Nesting_ = 0,			// nesting
+  uint32_t NestTag_ = InheritTag>	// tag within nested sequence/set
 struct Fmt {
   static constexpr uint32_t Pos = Pos_;
-  static constexpr uint32_t Tag = Tag_;
+  static constexpr uint32_t Tag = Tag_ == InheritTag ? tagU() : Tag_;
   static constexpr uint32_t Nesting = Nesting_;
-  static constexpr uint32_t NestTag = NestTag_;
+  static constexpr uint32_t NestTag = NestTag_ == InheritTag ? tagU() : NestTag_;
 
   static constexpr uint32_t InnerTag = Nesting ? NestTag : Tag;
 
@@ -241,9 +243,9 @@ template <bool> struct Optional { };
 //   [0] IMPLICIT SET { [0] value ... } ...
 template <
   uint32_t Pos,
-  uint32_t Tag = ZfASN1::tagU(),
+  uint32_t Tag = ZfASN1::InheritTag,
   uint32_t Nesting = 0,
-  uint32_t NestTag = ZfASN1::tagU()>
+  uint32_t NestTag = ZfASN1::InheritTag>
 using Fmt = Fmt_<ZfASN1::Fmt<Pos, Tag, Nesting, NestTag>>;
 
 // shorthand for Optional<true>
@@ -306,6 +308,38 @@ struct GetOptional_<Props, true> {
 };
 template <typename Props>
 using GetOptional = GetOptional_<Props>::T;
+
+// A type supplies value representation, while the field owns its layout.
+template <typename P> struct TypeProp { using T = ZfProps<>; };
+template <uint8_t C> struct TypeProp<Type<C>> { using T = ZfProps<Type<C>>; };
+template <uint8_t C> struct TypeProp<ElemType<C>> { using T = ZfProps<ElemType<C>>; };
+
+template <typename ...P>
+using TypeProps = ZuTypeConcat<typename TypeProp<P>::T...>;
+
+template <typename F, uint32_t Default>
+struct DefaultTag { using T = F; };
+template <
+  uint32_t Pos, uint32_t Tag, uint32_t Nesting, uint32_t NestTag,
+  uint32_t Default>
+struct DefaultTag<ZfASN1::Fmt<Pos, Tag, Nesting, NestTag>, Default> {
+  using T = ZfASN1::Fmt<Pos,
+    !Nesting && Tag == ZfASN1::InheritTag ? Default : Tag,
+    Nesting,
+    Nesting && NestTag == ZfASN1::InheritTag ? Default : NestTag>;
+};
+
+template <typename Props, typename Defaults, bool = HasType<Defaults, Fmt_>{}>
+struct ValueProps_ {
+  using T = ZuTypeConcat<ZuTypeApply<TypeProps, Defaults>, Props>;
+};
+template <typename Props, typename Defaults>
+struct ValueProps_<Props, Defaults, true> {
+  using F = DefaultTag<GetFmt<Props>, GetFmt<Defaults>::Tag>::T;
+  using T = ZuTypeConcat<ZuTypeApply<TypeProps, Defaults>, Props, ZfProps<Fmt_<F>>>;
+};
+template <typename T, typename Props = ZfProps<>>
+using ValueProps = ValueProps_<Props, ZfTypeProps<T>>::T;
 
 } // ZuFieldProp::ASN1
 
@@ -648,31 +682,32 @@ bad:
   return {-1, -1};
 }
 
+template <typename Props>
+inline ZuSpan<char> loadContent(ZuSpan<char> span)
+{
+  using Fmt = ZuFieldProp::ASN1::GetFmt<Props>;
+  using ASNType = ZuFieldProp::ASN1::GetType<Props, Sequence>;
+  auto [offset, length] = loadTL<Fmt::InnerTag, ASNType{}>(span);
+  if (ZuUnlikely(offset < 0)) return {};
+  return {span.data() + offset, unsigned(length)};
+}
+
 template <typename Props, typename Fields>
 struct LoadContext {
   ZuSpan<char>	fields[Fields::N];
 
   template <typename TopLevel>
   LoadContext(TopLevel, ZuSpan<char> span) {
-    using Fmt = ZuFieldProp::ASN1::GetFmt<Props>;
-    using ASNType = ZuFieldProp::ASN1::GetType<Props, Sequence>;
-    constexpr uint32_t Tag = Fmt::Tag;
-
+    if constexpr (TopLevel{}) span = loadContent<Props>(span);
     uint64_t o = 0, n = span.length();
-
-    if constexpr (TopLevel{}) {
-      auto [o_, l_] = loadTL<Tag, ASNType{}>(span);
-      if (ZuUnlikely(o_ < 0)) return;
-      o += o_;
-      span.trunc(n = o_ + l_);
-    }
 
     int nestID_ = -1; // current nested seq/set
     uint64_t nestEnd = 0; // end offset within span of current nested seq/set
     ZuUnroll::all<Fields>([
       this, &span, &n, &o, &nestID_, &nestEnd
     ]<typename Field>() {
-      using FieldProps = Field::Props;
+      using FieldProps =
+	ZuFieldProp::ASN1::ValueProps<typename Field::T, typename Field::Props>;
       using FieldFmt = ZuFieldProp::ASN1::GetFmt<FieldProps>;
       enum { TypeCode = Field::Type::Code };
       using ASNType =
@@ -681,6 +716,7 @@ struct LoadContext {
       if (FieldNestID != nestID_) {
 	if (nestID_ >= 0) o = nestEnd;
 	if ((nestID_ = FieldNestID) >= 0) {
+	  if (o >= n) return;
 	  constexpr uint8_t NestType = nestType(FieldFmt::Nesting);
 	  auto [o_, l_] = loadTL<FieldFmt::Tag, NestType>({&span[o], n - o});
 	  if (ZuUnlikely(o_ < 0)) return;
@@ -689,6 +725,7 @@ struct LoadContext {
 	  nestEnd = o + l_; // remember the end of this nested seq/set
 	}
       }
+      if (o >= n) return;
       auto [o_, l_] =
 	loadTL<FieldFmt::InnerTag, ASNType{}>({&span[o], n - o});
       if (ZuLikely(o_ >= 0)) {
@@ -945,12 +982,11 @@ struct LoadOID : public LoadOID_ {
 ZuDerive(LoadVec_, (ZtArray<ZuSpan<char>, ZtArrayHeapID<"ZfASN1.LoadVec">>));
 template <
   typename Facet,
-  typename Props,	// sequence props
   unsigned TypeCode,	// type code of element
   typename ElemProps,	// element props
   typename T>		// element type
 struct LoadVec :
-  public ZuMArray<LoadVec<Facet, Props, TypeCode, ElemProps, T>, LoadVec_, T>
+  public ZuMArray<LoadVec<Facet, TypeCode, ElemProps, T>, LoadVec_, T>
 {
   using Base = ZuMArray<LoadVec, LoadVec_, T>;
   using Base::underlying;
@@ -964,9 +1000,10 @@ struct LoadVec :
   LoadVec(ZuSpan<char> span) : Base(underlying_) {
     unsigned o = 0, n = span.length();
 
-    using ElemFmt = ZuFieldProp::ASN1::GetFmt<ElemProps>;
+    using ValueProps = ZuFieldProp::ASN1::ValueProps<T, ElemProps>;
+    using ElemFmt = ZuFieldProp::ASN1::GetFmt<ValueProps>;
     using ElemASNType =
-      ZuFieldProp::ASN1::GetType<ElemProps, DefltASNType<TypeCode>()>;
+      ZuFieldProp::ASN1::GetType<ValueProps, DefltASNType<TypeCode>()>;
     enum { ElemNestID = nestID(ElemFmt::Nesting) };
     if constexpr (ElemNestID >= 0) {
       if (n <= 2) return;
@@ -989,7 +1026,7 @@ struct LoadVec :
   }
 
   T get(unsigned i) const & {
-    return loadValue<Facet, TypeCode, Props, T>(underlying[i]);
+    return loadValue<Facet, TypeCode, ElemProps, T>(underlying[i]);
   }
   template <typename V> void set(unsigned, const V &) { } // unused
 };
@@ -1014,15 +1051,8 @@ struct AsArray {
       SaveContext outer{stash};
       outer.template begin<nestID(Fmt::Nesting)>();
       unsigned n = ZuTraits<O>::length(o);
-      if constexpr (ElemCode == ZfFieldTC::UDT) {
-	using ElemHandler =
-	  As<Elem>::template Handler<Elem, Facet, ElemProps>;
-	for (unsigned i = 0; i < n; i++)
-	  ElemHandler::save1(stash, o[i]);
-      } else {
-	for (unsigned i = 0; i < n; i++)
-	  saveValue1<Facet, ElemCode, ElemProps>(stash, o[i]);
-      }
+      for (unsigned i = 0; i < n; i++)
+	saveValue1<Facet, ElemCode, ElemProps>(stash, o[i]);
       outer.template end<Fmt::InnerTag, 0, Optional>();
     }
     template <typename S>
@@ -1031,32 +1061,23 @@ struct AsArray {
       using ASNType = ZuFieldProp::ASN1::GetType<Props, Sequence>;
 
       if (!stash[0].length) return;
-      saveTL<Fmt::InnerTag, ASNType>(s, stash[0].constructed.n);
+      saveTL<Fmt::InnerTag, ASNType{}>(s, stash[0].constructed.n);
       unsigned n = ZuTraits<O>::length(o);
       unsigned i = 1;
-      if constexpr (ElemCode == ZfFieldTC::UDT) {
-	using ElemHandler =
-	  As<Elem>::template Handler<Elem, Facet, ElemProps>;
-	for (unsigned j = 0; j < n; j++) {
-	  auto count = stash[i].count;
-	  ElemHandler::save2(s, o[j], {stash[i], count});
-	  i += count;
-	}
-      } else {
-	for (unsigned j = 0; j < n; j++) {
-	  auto count = stash[i].count;
-	  saveValue2<Facet, ElemCode, ElemProps>(s, o[j], {&stash[i], count});
-	  i += count;
-	}
+      for (unsigned j = 0; j < n; j++) {
+	auto count = stash[i].count;
+	saveValue2<Facet, ElemCode, ElemProps>(s, o[j], {&stash[i], count});
+	i += count;
       }
     }
 
-    using LoadVec_ = LoadVec<Facet, Props, ElemCode, ElemProps, Elem>;
+    using LoadVec_ = LoadVec<Facet, ElemCode, ElemProps, Elem>;
 
     LoadVec_	vec;
 
-    template <typename TopLevel, ZuIfT<!TopLevel{}, int> = 0>
-    Handler(TopLevel, ZuSpan<char> span) : vec(span) { };
+    template <typename TopLevel>
+    Handler(TopLevel, ZuSpan<char> span) :
+      vec(TopLevel{} ? loadContent<Props>(span) : span) { }
 
     template <typename ...Args>
     O ctor(Args &&...args) const { return O(vec); }
@@ -1348,14 +1369,15 @@ inline void saveValue1_(SaveValue &sv, const T &v_)
 
 template <
   typename Facet,
-  unsigned TypeCode, typename Props,
+  unsigned TypeCode, typename Props_,
   typename Stash, typename T_>
 inline void saveValue1(Stash &stash, const T_ &v)
 {
   using T = ZuDecay<T_>;
+  using Props = ZuFieldProp::ASN1::ValueProps<T, Props_>;
   if constexpr (!ZfFieldTC::IsVec<TypeCode>{}) {
     if constexpr (TypeCode == ZfFieldTC::UDT) {
-      using Handler = As<T>::template Handler<T, Facet, Props>;
+      using Handler = ZfValueHandler<As<T>, T, Facet, Props>;
       Handler::save1(stash, v);
     } else {
       saveValue1_<Facet, TypeCode, Props>(*stash.push(), v);
@@ -1691,14 +1713,15 @@ inline void saveValue2_(S &s, const T &v_, const SaveValue &sv)
 
 template <
   typename Facet,
-  unsigned TypeCode, typename Props,
+  unsigned TypeCode, typename Props_,
   typename S, typename T_>
 inline void saveValue2(S &s, const T_ &v, SaveSpan stash)
 {
   using T = ZuDecay<T_>;
+  using Props = ZuFieldProp::ASN1::ValueProps<T, Props_>;
   if constexpr (!ZfFieldTC::IsVec<TypeCode>{}) {
     if constexpr (TypeCode == ZfFieldTC::UDT) {
-      using Handler = As<T>::template Handler<T, Facet, Props>;
+      using Handler = ZfValueHandler<As<T>, T, Facet, Props>;
       Handler::save2(s, v, stash);
     } else {
       saveValue2_<Facet, TypeCode, Props>(s, v, stash[0]);
@@ -1917,13 +1940,14 @@ inline T loadValue_(ZuSpan<char> span)
       return T{};
     }
   } else if constexpr (TypeCode == ZfFieldTC::UDT) {
-    return typename As<T>::template Handler<T, Facet>{ZuFalse{}, span}.ctor();
+    return ZfValueHandler<As<T>, T, Facet, Props>{ZuFalse{}, span}.ctor();
   }
 }
 
-template <typename Facet, unsigned TypeCode, typename Props, typename T>
+template <typename Facet, unsigned TypeCode, typename Props_, typename T>
 inline auto loadValue(ZuSpan<char> span)
 {
+  using Props = ZuFieldProp::ASN1::ValueProps<T, Props_>;
   if constexpr (!ZfFieldTC::IsVec<TypeCode>{}) {
     return loadValue_<Facet, TypeCode, Props, T>(span);
   } else {
@@ -1939,7 +1963,7 @@ inline auto loadValue(ZuSpan<char> span)
       enum { ElemCode = ZfFieldTC::Elem<TypeCode>{} };
       using ElemProps = ZuFieldProp::ASN1::GetElemProps<Props>;
       using Elem = ZfFieldTC::Type<ElemCode>;
-      using LoadVec_ = LoadVec<Facet, Props, ElemCode, ElemProps, Elem>;
+      using LoadVec_ = LoadVec<Facet, ElemCode, ElemProps, Elem>;
       return LoadVec_(span);
     }
   }
@@ -1951,7 +1975,7 @@ template <
 inline S &save(S &s, const O &v)
 {
   auto stash = ZtScratch(SaveScratch, Config<Facet>::StashSize);
-  using Handler = As<O>::template Handler<O, Facet>;
+  using Handler = ZfValueHandler<As<O>, O, Facet, ZuFieldProp::ASN1::ValueProps<O>>;
   Handler::save1(stash, v);
   Handler::save2(s, v, stash);
   return s;
@@ -1959,7 +1983,8 @@ inline S &save(S &s, const O &v)
 
 template <typename O, typename Facet = ZuFacet::ASN1>
 auto handler(ZuSpan<char> span) {
-  return typename As<O>::template Handler<O, Facet>{ZuTrue{}, span};
+  using Handler = ZfValueHandler<As<O>, O, Facet, ZuFieldProp::ASN1::ValueProps<O>>;
+  return Handler{ZuTrue{}, span};
 }
 
 } // ZfASN1

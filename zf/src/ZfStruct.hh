@@ -164,6 +164,24 @@ ZfProps<> ZfStruct_Props(...);
 template <typename T>
 using ZfTypeProps = decltype(ZfStruct_Props(ZuDeclVal<T *>()));
 
+// T is the adapter's mapped type. Put use-site settings last for family lookup.
+template <typename T, typename Props = ZfProps<>>
+using ZfValueProps = ZuTypeConcat<ZfTypeProps<T>, Props>;
+
+template <
+  typename Fmt, typename T, typename Facet, typename Props,
+  typename = void>
+struct ZfValueHandler_ {
+  using H = Fmt::template Handler<T, Facet>;
+};
+template <typename Fmt, typename T, typename Facet, typename Props>
+struct ZfValueHandler_<Fmt, T, Facet, Props,
+  decltype(ZuDeclVal<typename Fmt::template Handler<T, Facet, Props>>(), void())> {
+  using H = Fmt::template Handler<T, Facet, Props>;
+};
+template <typename Fmt, typename T, typename Facet, typename Props>
+using ZfValueHandler = ZfValueHandler_<Fmt, T, Facet, Props>::H;
+
 namespace ZfFieldTC {
 
 ZtEnum(ZfAPI, ZfFieldTC, int8_t,

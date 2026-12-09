@@ -561,7 +561,7 @@ void blockScalar(S &s, ZuCSpan v, unsigned indent_, char style)
 {
   unsigned n = v.length(), trailing = 0;
   while (trailing < n && v[n - trailing - 1] == '\n') ++trailing;
-  s << ' ' << style;
+  s << style;
   if (!trailing) s << '-';
   else if (trailing > 1) s << '+';
   s << '\n';
@@ -573,18 +573,16 @@ void blockScalar(S &s, ZuCSpan v, unsigned indent_, char style)
 }
 
 template <typename Props, typename S>
-void saveText(S &s, ZuCSpan v, unsigned indent_)
+void saveText(S &s, ZuCSpan v, unsigned indent_, bool spaced = true)
 {
   constexpr unsigned Fmt = ZuFieldProp::YAML::GetScalarFmt<Props>{};
+  if (spaced) s << ' ';
   if constexpr (Fmt == Plain) {
-    s << ' ';
     if (plainScalar(v)) s << v;
     else ZfJSON::quote(s, v);
   } else if constexpr (Fmt == SingleQuoted) {
-    s << ' ';
     singleQuote(s, v);
   } else if constexpr (Fmt == DoubleQuoted) {
-    s << ' ';
     ZfJSON::quote(s, v);
   } else if constexpr (Fmt == BlockLiteral) {
     blockScalar(s, v, indent_, '|');
@@ -603,6 +601,37 @@ inline ZuSpan<char> scalarSpan(ScalarBuf &buf)
   auto r = ZfJSON::eos(span);
   if (r.p<0>() < 0) return {};
   return ZuSpan<char>(span.data(), r.p<0>());
+}
+
+template <
+  template <typename> class Filter, typename Handler, typename Props,
+  typename S, typename O>
+void saveUDTScalar(
+    S &s, const O &o, unsigned indent_, bool spaced = true)
+{
+  ScalarBuf buf;
+  Handler::template save<Filter>(buf, o);
+  saveText<Props>(s, scalarSpan(buf), indent_, spaced);
+}
+
+template <typename Handler, typename = void>
+struct IsScalarHandler : public ZuFalse { };
+template <typename Handler>
+struct IsScalarHandler<Handler, decltype(Handler::Scalar, void())> :
+  public ZuBool<Handler::Scalar> { };
+
+template <
+  typename Facet, template <typename> class Filter,
+  typename S, typename O>
+void saveNative(S &s, const O &o, unsigned indent_ = 0)
+{
+  using Handler = As<O>::template Handler<O, Facet>;
+  using Props = ZfTypeProps<O>;
+  if constexpr (IsScalarHandler<Handler>{} &&
+      ZuFieldProp::HasValue<Props, ZuFieldProp::YAML::ScalarFmt>{})
+    saveUDTScalar<Filter, Handler, Props>(s, o, indent_ + 2, false);
+  else
+    Handler::template save<Filter>(s, o);
 }
 
 template <
@@ -642,9 +671,8 @@ void saveUDT(S &s, const T &v, unsigned indent_)
     s << '\n';
     Handler::template save_<Filter>(s, o, indent_);
   } else if constexpr (Handler::Scalar) {
-    ScalarBuf buf;
-    Handler::template save<Filter>(buf, o);
-    saveText<Props>(s, scalarSpan(buf), indent_);
+    using ValueProps = ZfValueProps<O, Props>;
+    saveUDTScalar<Filter, Handler, ValueProps>(s, o, indent_);
   } else {
     s << ' ';
     Handler::template save<Filter>(s, o);
@@ -697,6 +725,9 @@ bool saveField(S &s, const O &o, unsigned indent_, bool first)
 {
   enum { TypeCode = Field::Type::Code };
   using Props = Field::Props;
+  using T = decltype(Field::get(o));
+  using ValueProps = ZuIf<TypeCode == ZfFieldTC::UDT,
+    ZfValueProps<ObjType<T>, Props>, Props>;
   auto save = [&s, indent_, first](const auto &v) {
     if (!first) s << '\n';
     indent(s, indent_);
@@ -705,7 +736,7 @@ bool saveField(S &s, const O &o, unsigned indent_, bool first)
     saveFieldValue<Facet, Filter, TypeCode, Props>(s, v, indent_ + 2);
     return true;
   };
-  if constexpr (ZuFieldProp::YAML::GetOptional<Props>{}) {
+  if constexpr (ZuFieldProp::YAML::GetOptional<ValueProps>{}) {
     if constexpr (
 	TypeCode == ZfFieldTC::CString ||
 	TypeCode == ZfFieldTC::String) {
@@ -802,7 +833,7 @@ struct AsObject {
 	      Handler::template save_<Filter>(s, v, indent_);
 	    else {
 	      indent(s, indent_);
-	      Handler::template save<Filter>(s, v);
+	      saveNative<Facet, Filter>(s, v, indent_);
 	    }
 	  } else {
 	    using U = ZuDecay<decltype(*v)>;
@@ -812,7 +843,7 @@ struct AsObject {
 		Handler::template save_<Filter>(s, *v, indent_);
 	      else {
 		indent(s, indent_);
-		Handler::template save<Filter>(s, *v);
+		saveNative<Facet, Filter>(s, *v, indent_);
 	      }
 	    }
 	    else {
@@ -980,11 +1011,10 @@ template <
   typename S, typename O>
 inline S &save(S &s, const O &v) {
   if constexpr (!IsObjPtr<O>{})
-    As<O>::template Handler<O, Facet>::template save<Filter>(s, v);
-  else if (ZuLikely(v)) {
-    using U = ZuDecay<decltype(*v)>;
-    As<U>::template Handler<U, Facet>::template save<Filter>(s, *v);
-  } else
+    saveNative<Facet, Filter>(s, v);
+  else if (ZuLikely(v))
+    saveNative<Facet, Filter>(s, *v);
+  else
     s << "null";
   return s;
 }

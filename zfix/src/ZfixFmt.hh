@@ -866,6 +866,13 @@ template <typename Props, typename Facet = ZuFacet::FIX>
 using TimeFmt = FormatProp<Props, ZuFieldProp::FIX::TimeFmt,
   typename Config<Facet>::TimeFmt>::T;
 
+// A numeric list's value format supplies a default for its delimited tokens.
+// The list's explicit element mapping can select its own number format.
+template <typename A, typename T, typename Props>
+using MultipleProps = ZuTypeConcat<
+  ZuFieldProp::GrepType<ZfValueProps<T, Props>, ZuFieldProp::FIX::NumberFmt>,
+  typename A::ElemProps>;
+
 template <unsigned Fmt> struct BytesCodec;
 template <> struct BytesCodec<ZtBytesFmt::Base64> : ZuBase64 { };
 
@@ -1139,7 +1146,7 @@ T scalar(ZuCSpan value, Error &error) {
   } else if constexpr (Code == ZfFieldTC::UDT) {
     if constexpr (Multiple<As<T>>{}) {
       using A = As<T>;
-      return loadMultiple<A::ElemCode, typename A::ElemProps, T, Facet>(value, error);
+      return loadMultiple<A::ElemCode, MultipleProps<A, T, Props>, T, Facet>(value, error);
     } else {
       using Fmt = decltype(Zfix_StringFmt(ZuDeclVal<T *>()));
       return Fmt::template Handler<T>::load(value, error);
@@ -1196,7 +1203,7 @@ void saveScalar(Out &out, const T &value) {
   else if constexpr (Code == ZfFieldTC::UDT) {
     if constexpr (Multiple<As<T>>{}) {
       using A = As<T>;
-      saveMultiple<Facet, A::ElemCode, typename A::ElemProps>(out, value);
+      saveMultiple<Facet, A::ElemCode, MultipleProps<A, T, Props>>(out, value);
     } else {
       using Fmt = decltype(Zfix_StringFmt(ZuDeclVal<T *>()));
       Fmt::template Handler<T>::save(out, value);
@@ -1293,9 +1300,12 @@ void saveObject(Out &out, const O &o) {
 	if (out.failed()) return;
 	if constexpr (Track) if (!SaveValue<Out, F, O>::enabled(out, o)) return;
 	const auto &value = saveValue<Track, F>(out, o);
-	if constexpr (ZuFieldProp::FIX::GetOptional<typename F::Props>{}) {
+	using Props = F::Props;
+	using OptProps = ZuIf<F::Type::Code == ZfFieldTC::UDT && !GroupField<F, Facet>{},
+	  ZfValueProps<typename F::T, Props>, Props>;
+	if constexpr (ZuFieldProp::FIX::GetOptional<OptProps>{}) {
 	  if constexpr (F::Type::Code != ZfFieldTC::Bool) {
-	    if constexpr (ZuFieldProp::HasEnum<typename F::Props>{}) {
+	    if constexpr (ZuFieldProp::HasEnum<Props>{}) {
 	      if (value < 0) return;
 	    } else if constexpr (F::Type::Code == ZfFieldTC::DateTime) {
 	      if (!*value) return;

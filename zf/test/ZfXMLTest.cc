@@ -288,8 +288,10 @@ ZfStruct(, (CcyDoc, XML), (value, (Mutable, XML::Text), UDT));
 struct Party : public ZmObject {
   unsigned	id = 0;
 
-  friend ZfProps<ZuFieldProp::XML::Opt, ZuFieldProp::JSON::ID<"ignored">>
-    ZfStruct_Props(Party *);
+  using Props = ZfProps<
+    ZuFieldProp::XML::Opt, ZuFieldProp::JSON::ID<"ignored">,
+    ZuFieldProp::XML::Index<2>, ZuFieldProp::XML::KeyAttr<"ignored">>;
+  friend Props ZfStruct_Props(Party *);
   friend ZfXML::AsTag<"party", "urn:party"> ZfXML_Fmt(Party *);
 };
 ZfStruct(, (Party, XML),

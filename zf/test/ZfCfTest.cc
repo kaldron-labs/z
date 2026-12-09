@@ -223,6 +223,26 @@ ZfStruct(, (CfOptional, Cf),
   (req,  (Ctor<1>),			CString),
   (tail, (Ctor<2>),			CString));
 
+struct CfOptText : public ZtString<> {
+  CfOptText() = default;
+  CfOptText(ZuCSpan text) : ZtString<>{text} { }
+  using Props = ZfProps<ZuFieldProp::Cf::Opt>;
+  friend Props ZfStruct_Props(CfOptText *);
+  friend ZfCf::AsString ZfCf_Fmt(CfOptText *);
+};
+struct CfOptTexts : public ZtArray<CfOptText> {
+  using ZtArray<CfOptText>::ZtArray;
+  friend ZfCf::AsArray<ZfFieldTC::UDT> ZfCf_Fmt(CfOptTexts *);
+};
+struct CfTypeOptional {
+  CfOptText	primary, backup;
+  CfOptTexts	items;
+};
+ZfStruct(, (CfTypeOptional, Cf),
+  (primary, (Ctor<0>, Mutable),				UDT),
+  (backup, (Ctor<1>, Mutable, Cf::Optional<false>),	UDT),
+  (items, (Ctor<2>),					UDT));
+
 struct CfRange {
   int value = 42;
 };
@@ -1202,6 +1222,33 @@ static void pointers()
   ZuCheck(saved.find("\"one\":{\"value\":8}") >= 0);
 }
 
+static void typeOptional()
+{
+  ZuTestScope(typeOptional);
+  CfTypeOptional value;
+  value.items.push(CfOptText{});
+  value.items.push(CfOptText{"item"});
+  ZtString<> saved;
+  ZfCf::save(saved, value.primary);
+  ZuCheck(saved == "\"\"");
+
+  saved.null();
+  ZfCf::save(saved, value);
+  ZuCheck(saved == "{\"backup\":\"\",\"items\":[\"\",\"item\"]}");
+
+  auto tree = ZfCf::scan("backup: \"\", items: [\"\", \"item\"]");
+  auto handler = ZfCf::handler<CfTypeOptional>(tree.p<1>());
+  auto loaded = handler.ctor();
+  ZuCheck(!loaded.primary && !loaded.backup);
+  ZuCheck(loaded.items.length() == 2 && !loaded.items[0] &&
+    loaded.items[1] == "item");
+
+  value.primary = CfOptText{"keep"};
+  value.backup = CfOptText{"clear"};
+  handler.update(value);
+  ZuCheck(value.primary == "keep" && !value.backup);
+}
+
 int main(int argc, char **argv) {
   parse(argc, argv);
   ZuTestMain();
@@ -1217,6 +1264,7 @@ int main(int argc, char **argv) {
   ZuTestCall(duplicates);
   ZuTestCall(loadTypes);
   ZuTestCall(loadSave);
+  ZuTestCall(typeOptional);
   ZuTestCall(compatibility);
   ZuTestCall(formattedInteger);
   ZuTestCall(maps);

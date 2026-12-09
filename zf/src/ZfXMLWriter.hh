@@ -368,7 +368,7 @@ void mapContent(Writer &writer, Element &scope, const O &o) {
     auto key = [entry](Element &elem, bool declarations) {
       elem.attr(Fmt::KeyAttr::name, declarations, [entry](auto put) {
 	using K = ZuDecay<decltype(entry->key())>;
-	lexical<Facet, Filter, ValueCode<K>, ZfTypeProps<K>>(entry->key(), put);
+	lexical<Facet, Filter, ValueCode<K>, ValueProps<K, ZfProps<>>>(entry->key(), put);
       });
     };
     auto state = presence<Code, Props, false>(v);

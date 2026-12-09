@@ -27,6 +27,18 @@ ZfStruct(, (FileYAML, YAML),
   (value,	(Ctor<0>),	String),
   (number,	(Ctor<1>),	Int32));
 
+struct FileQuoted : public ZtString<> {
+  FileQuoted() = default;
+  FileQuoted(ZuCSpan text) : ZtString<>{text} { }
+  using Props = ZfProps<ZuFieldProp::YAML::DoubleQuoted>;
+  friend Props ZfStruct_Props(FileQuoted *);
+  friend ZfYAML::AsString ZfYAML_Fmt(FileQuoted *);
+};
+struct FileQuotes { FileQuoted primary, backup; };
+ZfStruct(, (FileQuotes, YAML),
+  (primary, (Ctor<0>),			UDT),
+  (backup, (Ctor<1>, YAML::SingleQuoted),	UDT));
+
 static Zi::Path g_dir;
 
 static Zi::Path path(ZuCSpan name)
@@ -183,6 +195,27 @@ static void emptyErrorsSave()
   ZiFile::remove(emptyPath);
 }
 
+static void fileTypeProps()
+{
+  ZuTestScope(fileTypeProps);
+  auto savePath = path("type-props.yaml");
+  ZvYAML::save(savePath,
+    FileQuotes{FileQuoted{"it's quoted"}, FileQuoted{"it's quoted"}});
+  {
+    constexpr char Expected[] = "primary: \"it's quoted\"\nbackup: 'it''s quoted'";
+    char bytes[sizeof(Expected) - 1]{};
+    ZiFile file;
+    ZuCheck(file.open(savePath, ZiFile::ReadOnly | ZiFile::GC) == Zi::OK);
+    ZuCheck(file.size() == sizeof(bytes));
+    ZuCheck(file.read(bytes, sizeof(bytes)) == int(sizeof(bytes)));
+    ZuCheck((ZuCSpan{bytes, sizeof(bytes)} == Expected));
+  }
+  auto tree = ZvYAML::load(savePath);
+  auto loaded = ZfYAML::handler<FileQuotes>(tree.p<1>()).ctor();
+  ZuCheck(loaded.primary == "it's quoted" && loaded.backup == loaded.primary);
+  ZiFile::remove(savePath);
+}
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
@@ -191,6 +224,7 @@ int main(int argc, char **argv)
 
   ZuTestMain();
   ZuTestCall(files);
+  ZuTestCall(fileTypeProps);
   ZuTestCall(transforms);
   ZuTestCall(emptyErrorsSave);
 }

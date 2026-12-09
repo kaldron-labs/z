@@ -60,6 +60,60 @@ struct CSVInit {
 ZfStruct(, (CSVInit, CSV),
   (value, (Mutable),		Int32));
 
+struct CellFormat {
+  template <typename O>
+  struct Handler {
+    template <typename S>
+    static void save(S &s, const O &o) {
+      if (o.text) s << ZfCSV::Quote::String{o.text};
+    }
+
+    static O load(ZuCSpan text) { return O{text}; }
+  };
+};
+
+struct Cell {
+  ZuCArray<8>	text;
+
+  friend CellFormat ZfCSV_StringFmt(Cell *);
+  friend ZfProps<ZuFieldProp::CSV::ID<"ignored">> ZfStruct_Props(Cell *);
+};
+
+struct CellRow {
+  int	first;
+  Cell	cell;
+  int	last;
+};
+
+ZfStruct(, (CellRow, CSV),
+  (first, (Ctor<0>),			Int32),
+  (cell, (Ctor<1>, CSV::ID<"value">),	UDT),
+  (last, (Ctor<2>),			Int32));
+
+static void testUDTCell()
+{
+  ZuTestScope(testUDTCell);
+  ZtString<> out;
+  auto writer = ZfCSV::write<CellRow>(out);
+  ZuCheck(writer(CellRow{11, {}, 22}));
+  ZuCheck(writer(CellRow{33, Cell{"a,b"}, 44}));
+  ZuCheck(out == "first,value,last\n11,,22\n33,\"a,b\",44\n");
+
+  char input[] = "first,value,last\n55,,66\n77,\"c,d\",88\n";
+  auto reader = ZfCSV::reader<CellRow>();
+  unsigned rows = 0;
+  reader.read(input, [&rows](const auto &row) {
+    auto value = row.ctor();
+    if (!rows) {
+      ZuCheck(value.first == 55 && !value.cell.text && value.last == 66);
+    } else {
+      ZuCheck(value.first == 77 && value.cell.text == "c,d" && value.last == 88);
+    }
+    ++rows;
+  });
+  ZuCheck(rows == 2);
+}
+
 void testReaderConsumptionAndInit()
 {
   ZuTestScope(testReaderConsumptionAndInit);
@@ -370,6 +424,7 @@ int main(int argc, char **argv)
   ZuTestCall(testPullLimit);
   ZuTestCall(testIntegerRange);
   ZuTestCall(testRealRange);
+  ZuTestCall(testUDTCell);
   ZuTestCall(testReaderConsumptionAndInit);
   return 0;
 }

@@ -475,7 +475,8 @@ struct LoadVec : public ZuMArray<LoadVec<Facet, TypeCode, Props, T>, LoadVec_, T
   }
 
   auto get(unsigned i) const & {
-    return loadValue<Facet, ZuFieldProp::CBOR::GetType<Props, TypeCode>{}, Props, T>(
+    using ValueProps = ZfValueProps<T, Props>;
+    return loadValue<Facet, ZuFieldProp::CBOR::GetType<ValueProps, TypeCode>{}, Props, T>(
       underlying[i]);
   }
   template <typename V> void set(unsigned, const V &) { }
@@ -583,9 +584,10 @@ inline ZuDecimal decimalValue(ZuBSpan span);
 inline ZuTime timeValue(ZuBSpan span);
 inline ZuDateTime dateTimeValue(ZuBSpan span);
 
-template <typename Facet, unsigned TypeCode, typename Props, typename T>
+template <typename Facet, unsigned TypeCode, typename Props_, typename T>
 inline auto loadValue(ZuBSpan span)
 {
+  using Props = ZfValueProps<T, Props_>;
   ZuAssert(ZfFieldTC::IsVec<TypeCode>{} ||
     !ZuFieldProp::CBOR::IsSimple<Props>{} || TypeCode == ZfFieldTC::UInt8);
   if constexpr (ZfFieldTC::IsVec<TypeCode>{}) {
@@ -753,8 +755,7 @@ using As = decltype(ZfCBOR_Fmt(ZuDeclVal<O *>()));
 template <typename Facet, typename T, typename Props>
 inline T loadUDT(ZuBSpan span)
 {
-  return typename As<T>::template Handler<T, Facet, Props>{
-    ZuFalse{}, span}.ctor();
+  return ZfValueHandler<As<T>, T, Facet, Props>{ZuFalse{}, span}.ctor();
 }
 
 template <typename S>
@@ -875,23 +876,20 @@ struct AsObject {
       constexpr uint64_t Tag = ZuFieldProp::CBOR::GetTag<Props>{};
       unsigned n = 0;
       ZuUnroll::all<SaveFields>([&o, &n]<typename Field>() {
-	using FieldProps = Field::Props;
+	using FieldProps = ZfValueProps<typename Field::T, typename Field::Props>;
 	if constexpr (!ZuFieldProp::CBOR::GetOptional<FieldProps>{}) ++n;
 	else if (!ZuNull(Field::get(o))) ++n;
       });
       if constexpr (Tag != UINT64_MAX) writeHead(s, 6, Tag);
       writeHead(s, 5, n);
       ZuUnroll::all<SaveFields>([&s, &o]<typename Field>() {
-	using FieldProps = Field::Props;
-	enum { TypeCode = ZuFieldProp::CBOR::GetType<
-	  FieldProps, Field::Type::Code>{} };
-	if constexpr (!ZuFieldProp::CBOR::GetOptional<FieldProps>{}) {
-	  saveKey<S, Field>(s);
-	  saveValue<Facet, S, TypeCode, FieldProps>(s, Field::get(o));
-	} else if (!ZuNull(Field::get(o))) {
-	  saveKey<S, Field>(s);
-	  saveValue<Facet, S, TypeCode, FieldProps>(s, Field::get(o));
-	}
+	using FieldProps = ZfValueProps<typename Field::T, typename Field::Props>;
+	enum { TypeCode = ZuFieldProp::CBOR::GetType<FieldProps, Field::Type::Code>{} };
+	const auto &value = Field::get(o);
+	if constexpr (ZuFieldProp::CBOR::GetOptional<FieldProps>{})
+	  if (ZuNull(value)) return;
+	saveKey<S, Field>(s);
+	saveValue<Facet, S, TypeCode, typename Field::Props>(s, value);
       });
     }
 
@@ -900,9 +898,9 @@ struct AsObject {
     template <typename Field>
     auto loadField(const FieldSpansScratch &fields) const {
       enum { I = ZuTypeIndex<Field, AllFields>{} };
-      enum { TypeCode = ZuFieldProp::CBOR::GetType<
-	typename Field::Props, Field::Type::Code>{} };
       using T = Field::T;
+      using FieldProps = ZfValueProps<T, typename Field::Props>;
+      enum { TypeCode = ZuFieldProp::CBOR::GetType<FieldProps, Field::Type::Code>{} };
       using R = decltype(
 	loadValue<Facet, TypeCode, typename Field::Props, T>(ZuBSpan{}));
       if (fields[I]) return loadValue<Facet, TypeCode, typename Field::Props, T>(fields[I]);
@@ -1004,9 +1002,10 @@ struct AsArray {
       if constexpr (Tag != UINT64_MAX) writeHead(s, 6, Tag);
       unsigned n = ZuTraits<O>::length(o);
       writeHead(s, 4, n);
+      using ValueProps = ZfValueProps<Elem, ElemProps>;
+      enum { TypeCode = ZuFieldProp::CBOR::GetType<ValueProps, ElemCode>{} };
       for (unsigned i = 0; i < n; ++i)
-      saveValue<Facet, S, ZuFieldProp::CBOR::GetType<ElemProps, ElemCode>{},
-	ElemProps>(s, o[i]);
+	saveValue<Facet, S, TypeCode, ElemProps>(s, o[i]);
     }
     template <typename ...Args>
     O ctor(Args &&...) const { return O(vec); }
@@ -1137,9 +1136,10 @@ inline void saveInt(S &s, T value)
   }
 }
 
-template <typename Facet, typename S, unsigned TypeCode, typename Props, typename T>
+template <typename Facet, typename S, unsigned TypeCode, typename Props_, typename T>
 inline void saveValue(S &s, const T &v)
 {
+  using Props = ZfValueProps<T, Props_>;
   ZuAssert(ZfFieldTC::IsVec<TypeCode>{} ||
     !ZuFieldProp::CBOR::IsSimple<Props>{} || TypeCode == ZfFieldTC::UInt8);
   constexpr uint64_t Tag = ZuFieldProp::CBOR::GetTag<Props>{};
@@ -1192,11 +1192,13 @@ inline void saveValue(S &s, const T &v)
   } else if constexpr (ZfFieldTC::IsVec<TypeCode>{}) {
     enum { ElemCode = ZfFieldTC::Elem<TypeCode>{} };
     using ElemProps = ZuFieldProp::CBOR::GetElemProps<Props>;
+    using Elem = ZuDecay<decltype(v[0])>;
+    using ValueProps = ZfValueProps<Elem, ElemProps>;
+    enum { Code = ZuFieldProp::CBOR::GetType<ValueProps, ElemCode>{} };
     unsigned n = ZuTraits<T>::length(v);
     writeHead(s, 4, n);
     for (unsigned i = 0; i < n; ++i)
-      saveValue<Facet, S, ZuFieldProp::CBOR::GetType<ElemProps, ElemCode>{},
-	ElemProps>(s, v[i]);
+      saveValue<Facet, S, Code, ElemProps>(s, v[i]);
   } else if constexpr (
       TypeCode == ZfFieldTC::Int8 || TypeCode == ZfFieldTC::Int16 ||
       TypeCode == ZfFieldTC::Int32 || TypeCode == ZfFieldTC::Int64 ||
@@ -1205,7 +1207,7 @@ inline void saveValue(S &s, const T &v)
       TypeCode == ZfFieldTC::UInt64 || TypeCode == ZfFieldTC::UInt128) {
     saveInt(s, v);
   } else if constexpr (TypeCode == ZfFieldTC::UDT) {
-    using Handler = As<T>::template Handler<T, Facet, Props>;
+    using Handler = ZfValueHandler<As<T>, T, Facet, Props>;
     Handler::save(s, v);
   }
 }
@@ -1213,14 +1215,14 @@ inline void saveValue(S &s, const T &v)
 template <typename Facet = ZuFacet::CBOR, typename S, typename O>
 inline S &save(S &s, const O &v)
 {
-  using Handler = As<O>::template Handler<O, Facet>;
+  using Handler = ZfValueHandler<As<O>, O, Facet, ZfTypeProps<O>>;
   Handler::save(s, v);
   return s;
 }
 
 template <typename O, typename Facet = ZuFacet::CBOR>
 auto handler(ZuBSpan span) {
-  return typename As<O>::template Handler<O, Facet>{ZuTrue{}, span};
+  return ZfValueHandler<As<O>, O, Facet, ZfTypeProps<O>>{ZuTrue{}, span};
 }
 
 } // namespace ZfCBOR

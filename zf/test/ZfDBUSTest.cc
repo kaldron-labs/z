@@ -80,6 +80,26 @@ struct ReservedArray : public Values {
   }
   friend ZfDBUS::AsArray<ZfFieldTC::UInt32> ZfDBUS_Fmt(ReservedArray *);
 };
+struct PathArray : public TextValues {
+  ZuDerive_(PathArray, TextValues);
+  using Props = ZfProps<DBUS::ElemType<ZfDBUS::Type::ObjectPath>>;
+friend Props ZfStruct_Props(PathArray *);
+friend ZfDBUS::AsArray<ZfFieldTC::String> ZfDBUS_Fmt(PathArray *);
+};
+struct PathArrays {
+  PathArray	paths, strings;
+};
+
+ZuDerive(PathValues, (ZtArray<PathArray, ZtArrayHeapID<"ZfDBUSTest.PathValues">>));
+struct PathGroups : public PathValues {
+  ZuDerive_(PathGroups, PathValues);
+friend ZfDBUS::AsArray<ZfFieldTC::UDT> ZfDBUS_Fmt(PathGroups *);
+};
+
+ZfStruct(, (PathArrays, DBUS),
+  (paths, (Mutable), UDT),
+  (strings, (Mutable, DBUS::ElemType<ZfDBUS::Type::String>), UDT));
+
 using UIntArrayValues = ZtArray<UIntArray,
   ZtArrayHeapID<"ZfDBUSTest.UIntArrayValues">>;
 struct NestedArrays : public UIntArrayValues {
@@ -121,6 +141,7 @@ struct Nested {
   Nested(Made inner_) : inner(ZuMv(inner_)) { }
 };
 struct Alt { Text text; uint32_t value; };
+struct AltParent { Alt child; };
 
 ZfStruct(, Body,
   (text,	(Mutable),	String),
@@ -201,6 +222,7 @@ ZfStructRender(, Alt, JSON, text, value);
 ZfStructRender(, Alt, CBOR, text, value);
 ZfStructRender(, Alt, DBUS, text, value);
 ZfStructRender(, Alt, CustomDBUS, value, text);
+ZfStruct(, (AltParent, CustomDBUS), (child, (Mutable), UDT));
 
 static void scalar()
 {
@@ -344,6 +366,56 @@ static void overrides()
   buffer.length(0);
   ZfDBUS::save(buffer, signedByte);
   ZuCheck(uint8_t(buffer[buffer.length() - 1]) == 0xff);
+}
+
+static void typeProps()
+{
+  ZuTestScope(typeProps);
+  ZuCheck(ZfDBUS::signature<PathArray>() == "ao");
+  uint8_t path[] = {7, 0, 0, 0, 2, 0, 0, 0, '/', 'a', 0};
+  auto root = ZfDBUS::handler<PathArray>({path, "ao"});
+  ZuCheck(bool(root));
+  auto array = root.ctor();
+  ZuCheck(array.length() == 1 && array[0] == "/a");
+  Buffer out;
+  ZfDBUS::save(out, array);
+  ZuCheck(ZuBSpan(out) == ZuBSpan(path));
+  array[0] = "name";
+  ZuCheck(!ZfDBUS::measure(array));
+
+  uint8_t siblings[] = {
+    7, 0, 0, 0, 2, 0, 0, 0, '/', 'a', 0, 0,
+    9, 0, 0, 0, 4, 0, 0, 0, 'n', 'a', 'm', 'e', 0};
+  ZuCheck(ZfDBUS::signature<PathArrays>() == "aoas");
+  auto member = ZfDBUS::handler<PathArrays>({siblings, "aoas"});
+  ZuCheck(bool(member));
+  auto pair = member.ctor();
+  ZuCheck(pair.paths.length() == 1 && pair.paths[0] == "/a");
+  ZuCheck(pair.strings.length() == 1 && pair.strings[0] == "name");
+  out.length(0);
+  ZfDBUS::save(out, pair);
+  ZuCheck(ZuBSpan(out) == ZuBSpan(siblings));
+
+  uint8_t elements[] = {11, 0, 0, 0, 7, 0, 0, 0, 2, 0, 0, 0, '/', 'a', 0};
+  ZuCheck(ZfDBUS::signature<PathGroups>() == "aao");
+  auto items = ZfDBUS::handler<PathGroups>({elements, "aao"});
+  ZuCheck(bool(items));
+  auto paths = items.ctor();
+  ZuCheck(paths.length() == 1 && paths[0].length() == 1 && paths[0][0] == "/a");
+  out.length(0);
+  ZfDBUS::save(out, paths);
+  ZuCheck(ZuBSpan(out) == ZuBSpan(elements));
+
+  uint8_t custom[] = {42, 0, 0, 0, 1, 0, 0, 0, 'x', 0};
+  using Facet = ZuFacet::CustomDBUS;
+  ZuCheck((ZfDBUS::signature<AltParent, Facet>() == "(us)"));
+  auto handler = ZfDBUS::handler<AltParent, Facet>({custom, "(us)"});
+  ZuCheck(bool(handler));
+  auto parent = handler.ctor();
+  ZuCheck(parent.child.value == 42 && parent.child.text == "x");
+  out.length(0);
+  ZfDBUS::save<Facet>(out, parent);
+  ZuCheck(ZuBSpan(out) == ZuBSpan(custom));
 }
 
 static void framing()
@@ -750,6 +822,7 @@ int main(int argc, char **argv)
   ZuTestCall(array);
   ZuTestCall(construction);
   ZuTestCall(overrides);
+  ZuTestCall(typeProps);
   ZuTestCall(framing);
   ZuTestCall(containers);
   ZuTestCall(mappings);

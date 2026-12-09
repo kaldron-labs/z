@@ -151,6 +151,8 @@ struct Label {
   Label() = default;
 
   explicit Label(ZuCSpan s) : value{s} { }
+  bool operator !() const { return !value; }
+  friend ZfProps<ZuFieldProp::FIX::Opt> ZfStruct_Props(Label *);
 };
 
 struct LabelFormat {
@@ -756,6 +758,8 @@ static void customAndBorrowed()
   ZuCheck(save(out, o) && out.data() == Wire);
   ZuCheck(load(o, "55=bad\1").code == ErrorCode::Value);
   ZuCheck(!load(o, {}) && !o.label.value);
+  Sink omitted{{}};
+  ZuCheck(save(omitted, o) && !omitted.length());
   char backing[] = "11=borrowed\1";
   Borrowed b;
   ZuCheck(!load(b, ZuCSpan{backing, sizeof(backing) - 1}));
@@ -815,6 +819,43 @@ struct NumberFormats {
 
 using HexNumber = ZtFmt::Alt<ZtFmt::Hex<true>>;
 using PaddedNumber = ZtFmt::Right<8, ' '>;
+
+struct WireCodes : public ZtArray<unsigned, ZtArrayHeapID<"Zfix.WireCodes">> {
+  ZuDerive_(WireCodes, (ZtArray<unsigned, ZtArrayHeapID<"Zfix.WireCodes">>));
+
+  friend AsMultiple<ZfFieldTC::UInt32> Zfix_Fmt(WireCodes *);
+  friend ZfProps<ZuFieldProp::FIX::Number<HexNumber>, ZuFieldProp::FIX::Opt,
+    ZuFieldProp::FIX::Sig<6309, 6310>> ZfStruct_Props(WireCodes *);
+};
+
+struct WireCodeLists {
+  WireCodes	hex, decimal, omitted, retained;
+};
+
+ZfStruct(, (WireCodeLists, FIX),
+  (hex, (FIX::ID<6301>, Mutable),				UDT),
+  (decimal, (FIX::ID<6302>, FIX::Number<ZtFmt::Default>, Mutable),	UDT),
+  (omitted, (FIX::ID<6303>, Mutable),				UDT),
+  (retained, (FIX::ID<6304>, FIX::Optional<false>, Mutable),	UDT));
+ZfStructImpl(WireCodeLists, FIX);
+
+static void multipleProps()
+{
+  ZuTestScope(multipleProps);
+  constexpr char Wire[] = "6301=0xABC 0xDEF\1" "6302=2748 3567\1" "6304=\1";
+  WireCodeLists value;
+  value.hex = {0xabc, 0xdef};
+  value.decimal = {0xabc, 0xdef};
+  char bytes[sizeof(Wire) - 1];
+  Sink out{{bytes, sizeof(bytes)}};
+  ZuCheck(save(out, value) && out.data() == Wire);
+
+  WireCodeLists copy;
+  ZuCheck(!load(copy, "6301=0xA 0xBC\1" "6302=10 188\1" "6304=\1"));
+  ZuCheck(copy.hex.length() == 2 && copy.hex[0] == 10 && copy.hex[1] == 188);
+  ZuCheck(copy.decimal.length() == 2 && copy.decimal[0] == 10 && copy.decimal[1] == 188);
+  ZuCheck(!copy.omitted && !copy.retained);
+}
 
 ZfStruct(, (NumberFormats, FIX),
   (hex, (FIX::ID<6201>, FIX::Number<HexNumber>),		UInt32),
@@ -1310,6 +1351,7 @@ int main(int argc, char **argv)
   ZuTestCall(names);
   ZuTestCall(pointers);
   ZuTestCall(multiple);
+  ZuTestCall(multipleProps);
   ZuTestCall(defaults);
   ZuTestCall(conversions);
   ZuTestCall(construction);

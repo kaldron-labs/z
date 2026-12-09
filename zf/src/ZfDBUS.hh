@@ -565,14 +565,15 @@ constexpr bool validStringType(uint8_t wire)
     wire == Type::Signature;
 }
 
-template <typename Field, typename S> constexpr void signatureField(S &);
-template <typename S, typename Field>
+template <typename Field, typename Facet = ZuFacet::DBUS>
+constexpr void signatureField(auto &);
+template <typename S, typename Field, typename Facet = ZuFacet::DBUS>
 bool saveField(S &, State_ &, const typename Field::T &);
-template <typename Field>
+template <typename Field, typename Facet = ZuFacet::DBUS>
 bool loadField(Reader &, typename Field::T &);
-template <typename Field>
+template <typename Field, typename Facet = ZuFacet::DBUS>
 bool skipField(Reader &);
-template <typename Field>
+template <typename Field, typename Facet = ZuFacet::DBUS>
 Field::T loadFieldValue(Reader &);
 
 template <typename T_, unsigned Code_, typename Props_ = ZuTypeList<>>
@@ -582,7 +583,7 @@ struct ValueField {
   struct Type { enum { Code = Code_ }; };
 };
 
-template <typename Field>
+template <typename Field, typename Facet = ZuFacet::DBUS>
 constexpr unsigned fieldAlignment();
 template <typename Field>
 constexpr unsigned fieldSize();
@@ -606,16 +607,16 @@ namespace ZfDBUS {
 template <typename O>
 using As = decltype(ZfDBUS_Fmt(ZuDeclVal<O *>()));
 
-template <typename Field>
+template <typename Field, typename Facet>
 constexpr unsigned fieldAlignment()
 {
   using T = Field::T;
-  using Props = Field::Props;
+  using Props = ZfValueProps<T, typename Field::Props>;
   constexpr unsigned Code = Field::Type::Code;
   if constexpr (ZfFieldTC::IsVec<Code>{} || Code == ZfFieldTC::Bytes)
     return 4;
   else if constexpr (Code == ZfFieldTC::UDT)
-    return As<T>::template Handler<T, ZuFacet::DBUS, Props>::Alignment;
+    return ZfValueHandler<As<T>, T, Facet, Props>::Alignment;
   else if constexpr (Code == ZfFieldTC::CString || Code == ZfFieldTC::String) {
     constexpr uint8_t TypeCode =
       ZuFieldProp::DBUS::GetType<Props, Type::String>{};
@@ -627,23 +628,23 @@ constexpr unsigned fieldAlignment()
 template <typename O, typename Facet = ZuFacet::DBUS>
 Signature signature();
 
-template <typename Field, typename S>
-constexpr void signatureField(S &s)
+template <typename Field, typename Facet>
+constexpr void signatureField(auto &s)
 {
   using T = Field::T;
-  using Props = Field::Props;
+  using Props = ZfValueProps<T, typename Field::Props>;
   constexpr unsigned Code = Field::Type::Code;
   if constexpr (ZfFieldTC::IsVec<Code>{}) {
     s << 'a';
     enum { ElemCode = ZfFieldTC::Elem<Code>{} };
     using Elem = ZuDecay<decltype(ZuDeclVal<const T &>()[0])>;
     using ElemProps = ZuFieldProp::DBUS::GetElemProps<Props>;
-    signatureField<ValueField<Elem, ElemCode, ElemProps>>(s);
+    signatureField<ValueField<Elem, ElemCode, ElemProps>, Facet>(s);
   } else if constexpr (Code == ZfFieldTC::Bytes) {
     s << "ay";
   } else if constexpr (Code == ZfFieldTC::UDT) {
-    As<T>::template Handler<T, ZuFacet::DBUS, Props>::template
-      signature<T, ZuFacet::DBUS, Props>(s);
+    ZfValueHandler<As<T>, T, Facet, Props>::template
+      signature<T, Facet, Props>(s);
   } else if constexpr (
       Code == ZfFieldTC::CString || Code == ZfFieldTC::String) {
     constexpr uint8_t TypeCode =
@@ -706,7 +707,7 @@ struct LoadRaw_<O, decltype(
   }
 };
 
-template <typename S, typename O, typename ElemField>
+template <typename S, typename O, typename ElemField, typename Facet = ZuFacet::DBUS>
 bool saveArrayElems(S &s, State_ &context, const O &o, unsigned n)
 {
   if constexpr (rawField<ElemField>()) {
@@ -718,11 +719,11 @@ bool saveArrayElems(S &s, State_ &context, const O &o, unsigned n)
     }
   }
   for (unsigned i = 0; i < n; ++i)
-    if (!saveField<S, ElemField>(s, context, o[i])) return false;
+    if (!saveField<S, ElemField, Facet>(s, context, o[i])) return false;
   return true;
 }
 
-template <typename S, typename O, typename ElemField>
+template <typename S, typename O, typename ElemField, typename Facet = ZuFacet::DBUS>
 bool saveArray(S &s, State_ &context, const O &o)
 {
   SaveDepth_ nesting{context};
@@ -734,9 +735,9 @@ bool saveArray(S &s, State_ &context, const O &o)
     align(s, context, 4);
     unsigned patchAt = unsigned(context.offset);
     integer(s, context, uint32_t(0));
-    align(s, context, fieldAlignment<ElemField>());
+    align(s, context, fieldAlignment<ElemField, Facet>());
     uint64_t begin = context.offset;
-    if (!saveArrayElems<S, O, ElemField>(s, context, o, n)) return false;
+    if (!saveArrayElems<S, O, ElemField, Facet>(s, context, o, n)) return false;
     uint64_t length = context.offset - begin;
     if (length > Limit::Array) return context.fail(Error::Overflow);
     s.patch32(patchAt, uint32_t(length), context.order);
@@ -746,13 +747,13 @@ bool saveArray(S &s, State_ &context, const O &o)
   Measure measure;
   align(measure, measured, 4);
   integer(measure, measured, uint32_t(0));
-  align(measure, measured, fieldAlignment<ElemField>());
+  align(measure, measured, fieldAlignment<ElemField, Facet>());
   uint64_t begin = measured.offset;
   if constexpr (fieldSize<ElemField>()) {
     measured.offset += uint64_t(n) * fieldSize<ElemField>();
   } else {
     for (unsigned i = 0; i < n; ++i) {
-      if (!saveField<Measure, ElemField>(measure, measured, o[i])) {
+      if (!saveField<Measure, ElemField, Facet>(measure, measured, o[i])) {
 	context.fail(measured.error == Error::OK ?
 	  Error::Unsupported : measured.error);
 	return false;
@@ -767,16 +768,16 @@ bool saveArray(S &s, State_ &context, const O &o)
   }
   align(s, context, 4);
   integer(s, context, uint32_t(length));
-  align(s, context, fieldAlignment<ElemField>());
-  return saveArrayElems<S, O, ElemField>(s, context, o, n);
+  align(s, context, fieldAlignment<ElemField, Facet>());
+  return saveArrayElems<S, O, ElemField, Facet>(s, context, o, n);
 }
 
-template <typename O, typename ElemField>
+template <typename O, typename ElemField, typename Facet = ZuFacet::DBUS>
 bool loadArray(Reader &reader, O &o)
 {
   uint32_t n;
   if (!reader.align(4) || !reader.integer(n) ||
-      !reader.align(fieldAlignment<ElemField>())) return false;
+      !reader.align(fieldAlignment<ElemField, Facet>())) return false;
   if (n > Limit::Array) return reader.fail(Error::Overflow);
   if (uint64_t(reader.end - reader.p) < n)
     return reader.fail(Error::Bounds);
@@ -794,7 +795,7 @@ bool loadArray(Reader &reader, O &o)
     Reader scanned = reader;
     while (scanned.result && scanned.p != scanned.end) {
       auto before = scanned.p;
-      if (!skipField<ElemField>(scanned)) break;
+      if (!skipField<ElemField, Facet>(scanned)) break;
       if (scanned.p == before) {
 	scanned.fail(Error::Syntax);
 	break;
@@ -818,7 +819,7 @@ bool loadArray(Reader &reader, O &o)
   Reserve_<O>::run(o, count);
   while (reader.result && reader.p != reader.end) {
     auto before = reader.p;
-    auto value = loadFieldValue<ElemField>(reader);
+    auto value = loadFieldValue<ElemField, Facet>(reader);
     if (!reader.result) break;
     if (reader.p == before) {
       reader.fail(Error::Syntax);
@@ -831,14 +832,14 @@ bool loadArray(Reader &reader, O &o)
   return ok;
 }
 
-template <typename ElemField>
+template <typename ElemField, typename Facet = ZuFacet::DBUS>
 bool skipArray(Reader &reader)
 {
   ReadDepth_ nesting{reader};
   if (!nesting) return false;
   uint32_t n;
   if (!reader.align(4) || !reader.integer(n) ||
-      !reader.align(fieldAlignment<ElemField>())) return false;
+      !reader.align(fieldAlignment<ElemField, Facet>())) return false;
   if (n > Limit::Array) return reader.fail(Error::Overflow);
   if (uint64_t(reader.end - reader.p) < n)
     return reader.fail(Error::Bounds);
@@ -856,7 +857,7 @@ bool skipArray(Reader &reader)
   }
   while (reader.result && reader.p != reader.end) {
     auto before = reader.p;
-    if (!skipField<ElemField>(reader)) break;
+    if (!skipField<ElemField, Facet>(reader)) break;
     if (reader.p == before) {
       reader.fail(Error::Syntax);
       break;
@@ -867,18 +868,18 @@ bool skipArray(Reader &reader)
   return ok;
 }
 
-template <typename S, typename Field>
+template <typename S, typename Field, typename Facet>
 bool saveField(S &s, State_ &context, const typename Field::T &value)
 {
   using T = Field::T;
-  using Props = Field::Props;
+  using Props = ZfValueProps<T, typename Field::Props>;
   constexpr unsigned Code = Field::Type::Code;
   if constexpr (ZfFieldTC::IsVec<Code>{}) {
     enum { ElemCode = ZfFieldTC::Elem<Code>{} };
     using Elem = ZuDecay<decltype(value[0])>;
     using ElemProps = ZuFieldProp::DBUS::GetElemProps<Props>;
     using ElemField = ValueField<Elem, ElemCode, ElemProps>;
-    return saveArray<S, T, ElemField>(s, context, value);
+    return saveArray<S, T, ElemField, Facet>(s, context, value);
   } else if constexpr (Code == ZfFieldTC::CString || Code == ZfFieldTC::String) {
     constexpr uint8_t TypeCode =
       ZuFieldProp::DBUS::GetType<Props, Type::String>{};
@@ -925,25 +926,25 @@ bool saveField(S &s, State_ &context, const typename Field::T &value)
     align(s, context, 8); integer(s, context, ZuPun<double, uint64_t>(double(value)).out);
     return true;
   } else if constexpr (Code == ZfFieldTC::UDT) {
-    return As<T>::template Handler<T, ZuFacet::DBUS, Props>::save(
+    return ZfValueHandler<As<T>, T, Facet, Props>::save(
       s, context, value);
   } else {
     ZuAssert(Code == ZfFieldTC::UDT);
   }
 }
 
-template <typename Field>
+template <typename Field, typename Facet>
 bool loadField(Reader &reader, typename Field::T &value)
 {
   using T = Field::T;
-  using Props = Field::Props;
+  using Props = ZfValueProps<T, typename Field::Props>;
   constexpr unsigned Code = Field::Type::Code;
   if constexpr (ZfFieldTC::IsVec<Code>{}) {
     enum { ElemCode = ZfFieldTC::Elem<Code>{} };
     using Elem = ZuDecay<decltype(value[0])>;
     using ElemProps = ZuFieldProp::DBUS::GetElemProps<Props>;
     using ElemField = ValueField<Elem, ElemCode, ElemProps>;
-    return loadArray<T, ElemField>(reader, value);
+    return loadArray<T, ElemField, Facet>(reader, value);
   } else if constexpr (Code == ZfFieldTC::CString || Code == ZfFieldTC::String) {
     constexpr uint8_t TypeCode =
       ZuFieldProp::DBUS::GetType<Props, Type::String>{};
@@ -981,24 +982,24 @@ bool loadField(Reader &reader, typename Field::T &value)
     value = T(ZuPun<uint64_t, double>(v).out);
     return true;
   } else if constexpr (Code == ZfFieldTC::UDT) {
-    return As<T>::template Handler<T, ZuFacet::DBUS, Props>::load(reader, value);
+    return ZfValueHandler<As<T>, T, Facet, Props>::load(reader, value);
   } else {
     return reader.fail(Error::Unsupported);
   }
 }
 
-template <typename Field>
+template <typename Field, typename Facet>
 bool skipField(Reader &reader)
 {
   using T = Field::T;
-  using Props = Field::Props;
+  using Props = ZfValueProps<T, typename Field::Props>;
   constexpr unsigned Code = Field::Type::Code;
   if constexpr (ZfFieldTC::IsVec<Code>{}) {
     enum { ElemCode = ZfFieldTC::Elem<Code>{} };
     using Elem = ZuDecay<decltype(ZuDeclVal<const T &>()[0])>;
     using ElemProps = ZuFieldProp::DBUS::GetElemProps<Props>;
     using ElemField = ValueField<Elem, ElemCode, ElemProps>;
-    return skipArray<ElemField>(reader);
+    return skipArray<ElemField, Facet>(reader);
   } else if constexpr (Code == ZfFieldTC::CString || Code == ZfFieldTC::String) {
     constexpr uint8_t TypeCode =
       ZuFieldProp::DBUS::GetType<Props, Type::String>{};
@@ -1020,7 +1021,7 @@ bool skipField(Reader &reader)
   } else if constexpr (Code == ZfFieldTC::Int16 || Code == ZfFieldTC::UInt16 ||
       Code == ZfFieldTC::Int32 || Code == ZfFieldTC::UInt32 ||
       Code == ZfFieldTC::Int64 || Code == ZfFieldTC::UInt64) {
-    if (!reader.align(fieldAlignment<Field>())) return false;
+    if (!reader.align(fieldAlignment<Field, Facet>())) return false;
     ZuBSpan ignored;
     return reader.bytes(Code == ZfFieldTC::Int16 || Code == ZfFieldTC::UInt16 ?
       2 : Code == ZfFieldTC::Int32 || Code == ZfFieldTC::UInt32 ? 4 : 8,
@@ -1030,22 +1031,22 @@ bool skipField(Reader &reader)
     ZuBSpan ignored;
     return reader.bytes(8, ignored);
   } else if constexpr (Code == ZfFieldTC::UDT) {
-    return As<T>::template Handler<T, ZuFacet::DBUS, Props>::skip(reader);
+    return ZfValueHandler<As<T>, T, Facet, Props>::skip(reader);
   } else {
     return reader.fail(Error::Unsupported);
   }
 }
 
-template <typename Field>
+template <typename Field, typename Facet>
 Field::T loadFieldValue(Reader &reader)
 {
   using T = Field::T;
+  using Props = ZfValueProps<T, typename Field::Props>;
   if constexpr (Field::Type::Code == ZfFieldTC::UDT)
-    return As<T>::template Handler<T, ZuFacet::DBUS,
-      typename Field::Props>::loadCtor(reader);
+    return ZfValueHandler<As<T>, T, Facet, Props>::loadCtor(reader);
   else {
     T value;
-    if (!reader.result || !loadField<Field>(reader, value))
+    if (!reader.result || !loadField<Field, Facet>(reader, value))
       return ZuCmp<T>::null();
     return value;
   }
@@ -1087,20 +1088,20 @@ struct AsObject {
       ZuAssert(WireFields::N);
       s << '(';
       ZuUnroll::all<WireFields>([&s]<typename Field>() {
-	signatureField<Field>(s);
+	signatureField<Field, Facet>(s);
       });
       s << ')';
     }
     static constexpr void signatureTop(auto &s) {
       ZuUnroll::all<WireFields>([&s]<typename Field>() {
-	signatureField<Field>(s);
+	signatureField<Field, Facet>(s);
       });
     }
     template <typename S>
     static bool saveFields(S &s, State_ &context, const O &o) {
       bool ok = true;
       ZuUnroll::all<WireFields>([&s, &context, &o, &ok]<typename Field>() {
-	if (ok) ok = saveField<S, Field>(
+	if (ok) ok = saveField<S, Field, Facet>(
 	  s, context, Field::get(o));
       });
       return ok;
@@ -1129,7 +1130,7 @@ struct AsObject {
 	auto begin = reader.p;
 	unsigned offset = reader.view.offset +
 	  unsigned(begin - reader.view.bytes.begin());
-	if (!skipField<Field>(reader)) return;
+	if (!skipField<Field, Facet>(reader)) return;
 	fields << View{{begin, unsigned(reader.p - begin)}, {}, offset,
 	  reader.view.order};
       });
@@ -1139,7 +1140,7 @@ struct AsObject {
     static Field::T value(const FieldViewsScratch &fields) {
       constexpr unsigned I = ZuTypeIndex<Field, WireFields>{};
       Reader reader{I < fields.length() ? fields[I] : View{}};
-      return loadFieldValue<Field>(reader);
+      return loadFieldValue<Field, Facet>(reader);
     }
 
     template <typename ...Field>
@@ -1206,7 +1207,7 @@ struct AsObject {
     }
     static bool skipFields(Reader &reader) {
       ZuUnroll::all<WireFields>([&reader]<typename Field>() {
-	if (reader.result) skipField<Field>(reader);
+	if (reader.result) skipField<Field, Facet>(reader);
       });
       return bool(reader.result);
     }
@@ -1223,13 +1224,13 @@ struct AsObject {
 	if constexpr (ZfFieldFilter::Load<Field>{}) {
 	  if constexpr (ZuIsSame<decltype(Field::get(o)),
 	      typename Field::T &>{}) {
-	    loadField<Field>(reader, Field::get(o));
+	    loadField<Field, Facet>(reader, Field::get(o));
 	  } else {
-	    auto value = loadFieldValue<Field>(reader);
+	    auto value = loadFieldValue<Field, Facet>(reader);
 	    if (reader.result) Field::set(o, ZuMv(value));
 	  }
 	} else {
-	  skipField<Field>(reader);
+	  skipField<Field, Facet>(reader);
 	}
       });
       return bool(reader.result);
@@ -1309,14 +1310,14 @@ struct AsArray {
     template <typename T, typename F, typename P>
     static constexpr void signature(auto &s) {
       s << 'a';
-      signatureField<ElemField>(s);
+      signatureField<ElemField, Facet>(s);
     }
     static constexpr void signatureTop(auto &s) {
       signature<O, Facet, Props>(s);
     }
     template <typename S>
     static bool saveValue(S &s, State_ &context, const O &o) {
-      return saveArray<S, O, ElemField>(s, context, o);
+      return saveArray<S, O, ElemField, Facet>(s, context, o);
     }
     template <typename S>
     static bool save(S &s, State_ &context, const O &o) {
@@ -1327,7 +1328,7 @@ struct AsArray {
       return saveValue(s, context, o);
     }
     static bool load_(Reader &reader, O &o) {
-      return loadArray<O, ElemField>(reader, o);
+      return loadArray<O, ElemField, Facet>(reader, o);
     }
     static bool loadValue(Reader &reader, O &o) {
       return load_(reader, o);
@@ -1341,7 +1342,7 @@ struct AsArray {
       return loadValue(reader, o);
     }
     static bool skip(Reader &reader) {
-      return skipArray<ElemField>(reader);
+      return skipArray<ElemField, Facet>(reader);
     }
     static bool skipTop(Reader &reader) { return skip(reader); }
     static Result check(const View &view) {
@@ -1374,14 +1375,14 @@ struct AsMap {
 	if constexpr (KeyTC == ZfFieldTC::CString ||
 	    KeyTC == ZfFieldTC::String)
 	  return ZuFieldProp::DBUS::GetType<
-	    typename KeyField::Props, Type::String>{};
+	    ZfValueProps<Key, KeyProps>, Type::String>{};
 	else
 	  return type(KeyTC);
       }();
       ZuAssert(basicType(KeyType) && KeyType != Type::UnixFD);
       s << "a{";
-      signatureField<KeyField>(s);
-      signatureField<ValField>(s);
+      signatureField<KeyField, Facet>(s);
+      signatureField<ValField, Facet>(s);
       s << '}';
     }
     static constexpr void signatureTop(auto &s) {
@@ -1394,8 +1395,8 @@ struct AsMap {
 	SaveDepth_ nesting{context};
 	if (!nesting) return false;
 	align(s, context, 8);
-	if (!saveField<S, KeyField>(s, context, node->key()) ||
-	    !saveField<S, ValField>(s, context, node->val())) return false;
+	if (!saveField<S, KeyField, Facet>(s, context, node->key()) ||
+	    !saveField<S, ValField, Facet>(s, context, node->val())) return false;
       }
       return true;
     }
@@ -1456,9 +1457,9 @@ struct AsMap {
       reader.end = reader.p + n;
       while (reader.result && reader.p != reader.end) {
 	if (!reader.align(8)) break;
-	auto key = loadFieldValue<KeyField>(reader);
+	auto key = loadFieldValue<KeyField, Facet>(reader);
 	if (!reader.result) break;
-	auto value = loadFieldValue<ValField>(reader);
+	auto value = loadFieldValue<ValField, Facet>(reader);
 	if (!reader.result) break;
 	o.add(ZuMv(key), ZuMv(value));
       }
@@ -1492,8 +1493,8 @@ struct AsMap {
       while (reader.result && reader.p != reader.end) {
 	ReadDepth_ entryDepth{reader};
 	if (!entryDepth || !reader.align(8) ||
-	    !skipField<KeyField>(reader) ||
-	    !skipField<ValField>(reader)) break;
+	    !skipField<KeyField, Facet>(reader) ||
+	    !skipField<ValField, Facet>(reader)) break;
       }
       bool ok = bool(reader.result) && reader.p == reader.end;
       reader.end = outerEnd;
@@ -1552,7 +1553,7 @@ struct AsVariant {
     template <typename V>
     static constexpr SigConst alternativeSignature() {
       SigConst s;
-      signatureField<RawField<V>>(s);
+      signatureField<RawField<V>, Facet>(s);
       return s;
     }
     template <typename V>
@@ -1587,7 +1588,7 @@ struct AsVariant {
 	  if constexpr (ZuIsSame<S, Measure>{})
 	    if (!validSignature(bytes, true)) return;
 	  writeText(s, context, Type::Signature, ZuBSpan(bytes));
-	  ok = saveField<S, RawField<V>>(s, context, value);
+	  ok = saveField<S, RawField<V>, Facet>(s, context, value);
 	}
       });
       // @z{pop}
@@ -1613,7 +1614,7 @@ struct AsVariant {
 	    using Matched = ZuType<I, Alternatives>;
 	    constexpr unsigned J = ZuTypeIndex<Key<Matched>, typename IDs::Keys>{};
 	    using V = ZuType<J, Alternatives>;
-	    auto value = loadFieldValue<RawField<V>>(reader);
+	    auto value = loadFieldValue<RawField<V>, Facet>(reader);
 	    if (!reader.result) return;
 	    o.template p<ZuTypeIndex<V, Types>{}>(ZuMv(value));
 	  });
@@ -1659,7 +1660,7 @@ struct AsVariant {
 	    using Matched = ZuType<I, Alternatives>;
 	    constexpr unsigned J = ZuTypeIndex<Key<Matched>, typename IDs::Keys>{};
 	    using V = ZuType<J, Alternatives>;
-	    if (!skipField<RawField<V>>(reader) && reader.result)
+	    if (!skipField<RawField<V>, Facet>(reader) && reader.result)
 	      reader.fail(Error::Type);
 	  });
 	return bool(reader.result);
@@ -1687,7 +1688,7 @@ template <typename O, typename Facet>
 inline Signature signature()
 {
   Signature s;
-  using Handler = As<O>::template Handler<O, Facet>;
+  using Handler = ZfValueHandler<As<O>, O, Facet, ZfTypeProps<O>>;
   Handler::signatureTop(s);
   return s;
 }
@@ -1696,7 +1697,7 @@ template <typename O, typename Facet = ZuFacet::DBUS>
 consteval SigConst signatureConst()
 {
   SigConst s;
-  using Handler = As<O>::template Handler<O, Facet>;
+  using Handler = ZfValueHandler<As<O>, O, Facet, ZfTypeProps<O>>;
   Handler::signatureTop(s);
   return s;
 }
@@ -1709,7 +1710,7 @@ inline Result measure(const O &o, Context context = {})
   if (context.order != Order::Little && context.order != Order::Big)
     return {unsigned(context.offset), Error::Syntax};
   State_ state{context};
-  using Handler = As<O>::template Handler<O, Facet>;
+  using Handler = ZfValueHandler<As<O>, O, Facet, ZfTypeProps<O>>;
   auto signature = ZtScratch(SigScratch, Limit::Signature + 1);
   Handler::signatureTop(signature);
   if (!validSignature(signature))
@@ -1730,7 +1731,7 @@ inline S &saveMeasured(S &s, const O &o, Context context, Result measured)
 {
   if (!measured || measured.offset < context.offset) return s;
   State_ state{context};
-  using Handler = As<O>::template Handler<O, Facet>;
+  using Handler = ZfValueHandler<As<O>, O, Facet, ZfTypeProps<O>>;
   Handler::saveTop(s, state, o);
   return s;
 }
@@ -1747,7 +1748,7 @@ inline S &save(S &s, const O &o, Context context = {})
 template <typename O, typename Facet = ZuFacet::DBUS>
 auto handler(const View &view)
 {
-  using Handler = As<O>::template Handler<O, Facet>;
+  using Handler = ZfValueHandler<As<O>, O, Facet, ZfTypeProps<O>>;
   return Handler{view};
 }
 

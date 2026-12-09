@@ -138,6 +138,7 @@ goes through the ordinary [explicit null](#explicit-null) save rule.
 Resolve properties for the same role. A tag names a whole local-name/URI
 pair. A field tag on a map member names its enclosing element, while the
 tag in `AsMap` names each entry. Both apply at their respective levels.
+Declare `XML::Index` and `XML::KeyAttr` on fields in the enclosing schema.
 
 ### Scalar array items and runtime map entries
 
