@@ -387,16 +387,6 @@ template <typename F>
 struct UnionField<F, ZfFieldTC::UDT> :
   ZuBool<As<ObjectType<typename F::T>>::Union> { };
 
-template <typename Selected> struct Effective {
-  template <typename F> struct Find {
-    template <typename G> using Match = ZuBool<
-      ZuString{F::id()} == ZuString{G::id()}>;
-    using Matches = ZuTypeGrep<Match, Selected>;
-    using T = ZuType<0, typename Matches::template Push<F>>;
-  };
-  template <typename F> using Apply = Find<F>::T;
-};
-
 inline ZuCSpan shortName(ZuCSpan name, ZuCSpan package) {
   if (package.length()) {
     if (name.length() <= package.length() ||
@@ -748,8 +738,7 @@ bool message(const DescSet &set, FileDesc &file) {
     using Next = Seen::template Push<T>;
     using Complete = ZuFields<ZuStructured<T>>;
     using Selected = ZuFields<T, Facet>;
-    using SchemaFields = ZuTypeMap<Effective<Selected>::template Apply,
-      Complete>;
+    using SchemaFields = ZuFieldProjection<Complete, Selected>::Fields;
     MsgDesc desc;
     desc.name = name;
     ZuUnroll::all<typename Reserves<As<T>>::Types>([&desc]<typename R>() {

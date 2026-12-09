@@ -222,7 +222,6 @@ template <typename ...Field>
 struct AsTable<Name>::IDs<ZuTypeList<Field...>> {
   template <typename F>
   using Slots = ZuUnsigned<1 + unsigned(IsUnion<typename F::T>{})>;
-  using Fields = ZuTypeList<Field...>;
   // Vtables have two uint16_t header words followed by one word per slot.
   enum { MaxFields = (UINT16_MAX - (sizeof(uint16_t)<<1))/sizeof(uint16_t) };
   enum { N = (0U + ... + Slots<Field>{}) };
@@ -233,34 +232,38 @@ struct AsTable<Name>::IDs<ZuTypeList<Field...>> {
   ZuAssert(Explicit || Implicit);
   ZuAssert(N <= MaxFields);
 
-  template <typename F>
-  static consteval unsigned id() {
+  struct Layout {
+    uint16_t	slot[sizeof...(Field) ? sizeof...(Field) : 1]{};
+    bool	valid = true;
+  };
+
+  static constexpr Layout layout = []() consteval {
+    Layout out;
+    constexpr unsigned widths[] = {Slots<Field>{}..., 0};
     if constexpr (Explicit) {
-      return ZuFieldProp::GetValue<
-	typename F::Props, ZuFieldProp::FB::FieldID>{};
+      constexpr unsigned ids[] = {ZuFieldProp::GetValue<
+	typename Field::Props, ZuFieldProp::FB::FieldID>{}..., 0};
+      bool used[N ? N : 1]{};
+      for (unsigned i = 0; i < sizeof...(Field); ++i) {
+	unsigned id = ids[i];
+	if (id >= N || id + 1 < widths[i]) { out.valid = false; break; }
+	out.slot[i] = id;
+	for (unsigned j = 0; j < widths[i]; ++j) {
+	  if (used[id - j]) out.valid = false;
+	  used[id - j] = true;
+	}
+      }
+      // The widths sum to N, so disjoint in-range slots cover the table.
     } else {
-      constexpr unsigned I = ZuTypeIndex<F, Fields>{};
-      unsigned n = Slots<F>{} - 1;
-      ZuUnroll::all<Fields>([&n]<typename G>() {
-	if constexpr (ZuTypeIndex<G, Fields>{} < I) n += Slots<G>{};
-      });
-      return n;
+      unsigned end = 0;
+      for (unsigned i = 0; i < sizeof...(Field); ++i) {
+	end += widths[i];
+	out.slot[i] = end - 1;
+      }
     }
-  }
-
-  template <typename F> using Index = ZuUnsigned<id<F>()>;
-  using Ordered = ZuTypeSort<Index, Fields>;
-
-  static consteval bool valid() {
-    unsigned next = 0;
-    bool ok = true;
-    ZuUnroll::all<Ordered>([&next, &ok]<typename F>() {
-      next += Slots<F>{};
-      if (id<F>() != next - 1) ok = false;
-    });
-    return ok;
-  }
-  ZuAssert(valid());
+    return out;
+  }();
+  ZuAssert(layout.valid);
 };
 
 // --- input functions
@@ -1773,6 +1776,19 @@ private:
   V m_value;
 };
 
+// A rendered field keeps its source ID but can change its exported name.
+template <typename F, bool = IsUnion<typename F::T>{}> struct ExportNames {
+  using T = ZuStringTL<ZuFieldProp::FB::name<F>()>;
+};
+template <typename F> struct ExportNames<F, true> {
+  static constexpr auto name = ZuFieldProp::FB::name<F>();
+  using T = ZuStringTL<name, name + "_type"_z>;
+};
+
+template <typename Fields> struct ExportNamesUnique;
+template <typename ...F> struct ExportNamesUnique<ZuTypeList<F...>> :
+  public ZuBool<ZuFieldNames<ZuTypeConcat<typename ExportNames<F>::T...>>::unique> { };
+
 template <typename O, typename Facet>
 struct ObjectHandler {
   View<O, Facet> view;
@@ -1782,35 +1798,19 @@ struct ObjectHandler {
   using Selected = ZuFields<O, Facet>;
   using AllFields = ZuActiveFields<O, Facet>;
 
-  template <typename F>
-  struct Find {
-    template <typename G>
-    using Match = ZuBool<ZuString{F::id()} == ZuString{G::id()}>;
-    using Matches = ZuTypeGrep<Match, Selected>;
-    using Candidates = Matches::template Push<F>;
-    using T = ZuType<0, Candidates>;
-  };
-  template <typename F> using Effective = Find<F>::T;
-  // Facets can rename/select fields, but never renumber the complete schema.
-  using SchemaFields = ZuTypeMap<Effective, Complete>;
+  using Projection = ZuFieldProjection<Complete, Selected>;
+  template <typename F> using Effective = Projection::template Effective<F>;
+  using SchemaFields = Projection::Fields;
 
-  static consteval bool namesUnique() {
-    using namespace ZuFieldProp::FB;
-    ZuCSpan names[(SchemaFields::N<<1) + 1];
-    unsigned n = 0;
-    ZuUnroll::all<SchemaFields>([&names, &n]<typename F>() {
-      static constexpr auto field = name<F>();
-      names[n++] = field.cspan();
-      if constexpr (IsUnion<typename F::T>{}) {
-	static constexpr auto tag = field + "_type"_z;
-	names[n++] = tag.cspan();
-      }
-    });
-    for (unsigned i = 0; i < n; ++i)
-      for (unsigned j = 0; j < i; ++j)
-	if (names[i] == names[j]) return false;
-    return true;
+  template <typename F>
+  static consteval unsigned ordinal() {
+    constexpr unsigned i = ZuFieldNames<ZuFieldIDs<Complete>>::
+      template index<F::id(), true>;
+    ZuAssert(i < Complete::N);
+    return i;
   }
+
+  static consteval bool namesUnique() { return ExportNamesUnique<SchemaFields>{}; }
   ZuAssert(namesUnique());
 
 private:
@@ -1924,10 +1924,7 @@ public:
 
   template <typename F>
   static consteval unsigned id() {
-    using Find = Base::template Find<F>;
-    using Matches = ZuTypeGrep<Find::template Match, Complete>;
-    ZuAssert(Matches::N == 1);
-    return ID::template id<ZuType<0, Matches>>();
+    return ID::layout.slot[Base::template ordinal<F>()];
   }
   template <typename F>
   ZuInline static const uint8_t *field(const uint8_t *p) {
@@ -1958,11 +1955,7 @@ public:
   using Children = ZuTypeApply<ZuTypeConcat, ZuTypeMap<WireFieldDeps, AllFields>>;
   template <typename F>
   static consteval unsigned id() {
-    using Find = Base::template Find<F>;
-    using Complete = Base::Complete;
-    using Matches = ZuTypeGrep<Find::template Match, Complete>;
-    ZuAssert(Matches::N == 1);
-    return ZuTypeIndex<ZuType<0, Matches>, Complete>{};
+    return Base::template ordinal<F>();
   }
   template <typename F>
   ZuInline static const uint8_t *field(const uint8_t *p) {

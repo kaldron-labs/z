@@ -25,6 +25,22 @@ template <unsigned ...I> struct ZuSeq {
   using Unshift = ZuSeq<I_..., I...>;
   template <unsigned ...I_>
   using Push = ZuSeq<I..., I_...>;
+
+  // Sparse values (including zero) require storage proportional to the count.
+  static constexpr bool unique = []() consteval {
+    constexpr unsigned values[] = {I..., 0};
+    constexpr unsigned capacity = 2*N + 1;
+    unsigned slots[capacity]{};
+    for (unsigned n = 0; n < N; ++n) {
+      unsigned i = values[n] % capacity;
+      while (slots[i]) {
+	if (values[slots[i] - 1] == values[n]) return false;
+	if (++i == capacity) i = 0;
+      }
+      slots[i] = n + 1;
+    }
+    return true;
+  }();
 };
 
 // generate unsigned sequence [0, N) without instantiating intermediate packs

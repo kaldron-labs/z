@@ -349,10 +349,14 @@ struct AsMap {
   template <typename O, typename Facet = ZuFacet::PB> struct Handler;
 };
 
+template <unsigned N> struct FieldNumber : public ZuUnsigned<N> {
+  ZuAssert(Wire::fieldNumber(N));
+};
+
 template <ZuString Name, unsigned Number, typename T_>
 struct Alt {
   using T = T_;
-  enum { Field = Number };
+  enum { Field = FieldNumber<Number>::V };
   static constexpr auto name() { return Name; }
 };
 
@@ -361,6 +365,7 @@ struct AsUnion {
   static constexpr auto name() { return Name; }
   enum { Repeated = false, Union = true };
   using Types = ZuTypeList<Alts...>;
+  ZuAssert((ZuSeq<Alts::Field...>::unique));
   template <typename O, typename Facet = ZuFacet::PB> struct Handler;
 };
 
@@ -857,6 +862,58 @@ struct FieldCase {
   enum { Number = Number_, Alt = Alt_ };
 };
 
+template <typename F, bool = F::Code == ZfFieldTC::UDT>
+struct MessageUnion : public ZuFalse { };
+template <typename F>
+struct MessageUnion<F, true> : public ZuBool<As<ObjectType<typename F::T>>::Union> { };
+
+// Ordinary tags follow declaration order or an all-explicit schema. A oneof
+// occupies one declaration ordinal and contributes all its alternative tags.
+template <typename Fields> struct MessageNumbers;
+template <typename ...F> struct MessageNumbers<ZuTypeList<F...>> {
+  template <typename G>
+  using ExplicitID = ZuFieldProp::HasValue<typename G::Props, ZuFieldProp::PB::FieldID>;
+  enum { Implicit = 1, Explicit = 2 };
+  static constexpr unsigned numbering = []() consteval {
+    constexpr unsigned modes[] = {
+      (MessageUnion<F>{} ? 0U : ExplicitID<F>{} ? Explicit : Implicit)..., 0
+    };
+    unsigned mode = 0;
+    for (unsigned field : modes) mode |= field;
+    return mode;
+  }();
+  ZuAssert(numbering != (Implicit | Explicit));
+
+  template <typename G, unsigned I>
+  static constexpr unsigned number = []() consteval -> unsigned {
+    if constexpr (MessageUnion<G>{}) return 0;
+    else if constexpr (numbering == Explicit)
+      return FieldNumber<ZuFieldProp::GetValue<typename G::Props,
+	ZuFieldProp::PB::FieldID>{}>::V;
+    else return FieldNumber<I + 1>::V;
+  }();
+
+  template <typename ...A>
+  using AltTags = ZuTypeList<ZuUnsigned<A::Field>...>;
+
+  template <typename G, unsigned I> static consteval auto tags() {
+    if constexpr (MessageUnion<G>{}) {
+      using Alts = As<ObjectType<typename G::T>>::Types;
+      return ZuTypeApply<AltTags, Alts>{};
+    } else return ZuTypeList<ZuUnsigned<number<G, I>>>{};
+  }
+
+  template <typename> struct Layout;
+  template <unsigned ...I> struct Layout<ZuSeq<I...>> {
+    static constexpr unsigned numbers[] = {number<F, I>..., 0};
+    using Tags = ZuTypeConcat<decltype(tags<F, I>())...>;
+    static constexpr bool unique = ZuTypeApply<ZuTLSeq, Tags>::unique;
+  };
+  using L = Layout<ZuMkSeq<sizeof...(F)>>;
+  static constexpr auto &numbers = L::numbers;
+  static constexpr bool unique = L::unique;
+};
+
 template <ZuString Name, typename ...Meta>
 template <typename O, typename Facet>
 class AsMessage<Name, Meta...>::Handler {
@@ -956,68 +1013,28 @@ class AsMessage<Name, Meta...>::Handler {
     }
   };
 
-  template <typename F>
-  struct Find {
-    template <typename G>
-    using Match = ZuBool<ZuString{F::id()} == ZuString{G::id()}>;
-  };
-
-  template <typename F, bool = F::Code == ZfFieldTC::UDT>
-  struct UnionField : ZuFalse { };
-  template <typename F>
-  struct UnionField<F, true> :
-    ZuBool<As<ObjectType<typename F::T>>::Union> { };
-
-  static consteval bool explicitNumbers() {
-    bool explicit_ = true;
-    ZuUnroll::all<Complete>([&explicit_]<typename F>() {
-      if constexpr (!UnionField<F>{})
-	explicit_ &= ZuFieldProp::HasValue<typename F::Props,
-	  ZuFieldProp::PB::FieldID>{};
-    });
-    return explicit_;
-  }
+  template <typename F> using UnionField = MessageUnion<F>;
+  using Numbers = MessageNumbers<Complete>;
+  ZuAssert(Numbers::unique);
 
 public:
   template <typename F>
   static consteval unsigned number() {
     ZuAssert(!UnionField<F>{});
-    using Matches = ZuTypeGrep<Find<F>::template Match, Complete>;
-    ZuAssert(Matches::N == 1);
-    using Core = ZuType<0, Matches>;
-    constexpr unsigned n = [] {
-      if constexpr (explicitNumbers())
-	return unsigned(ZuFieldProp::GetValue<typename Core::Props,
-	  ZuFieldProp::PB::FieldID>{});
-      else
-	return unsigned(ZuTypeIndex<Core, Complete>{}) + 1;
-    }();
-    ZuAssert(Wire::fieldNumber(n));
-    return n;
+    constexpr unsigned i = ZuFieldNames<ZuFieldIDs<Complete>>::
+      template index<F::id(), true>;
+    ZuAssert(i < Complete::N);
+    return Numbers::numbers[i];
   }
 
   template <typename F, typename L>
   static consteval void eachNumber(L &&l) {
     if constexpr (UnionField<F>{}) {
-      using T = ObjectType<typename F::T>;
-      using Alts = As<T>::Types;
+      using Alts = As<ObjectType<typename F::T>>::Types;
       ZuUnroll::all<Alts>([&l]<typename A>() { l(A::Field); });
     } else l(number<F>());
   }
-
-  static consteval bool numbersUnique() {
-    bool ok = true;
-    ZuUnroll::all<Complete>([&ok]<typename F>() {
-      ZuUnroll::all<Complete>([&ok]<typename G>() {
-	if constexpr (ZuTypeIndex<F, Complete>{} < ZuTypeIndex<G, Complete>{})
-	  eachNumber<F>([&ok](unsigned f) {
-	    eachNumber<G>([&ok, &f](unsigned g) { if (f == g) ok = false; });
-	  });
-      });
-    });
-    return ok;
-  }
-  ZuAssert(numbersUnique());
+  static consteval bool numbersUnique() { return Numbers::unique; }
 
   template <typename F>
   static consteval bool zigzag() {

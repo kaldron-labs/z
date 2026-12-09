@@ -72,6 +72,13 @@ using ME = Zfb::As<Explicit>::template Handler<Explicit>;
 using MF = Zfb::As<Implicit>::template Handler<Implicit, ZuFacet::Wire>;
 using Key = ZuStructKeyT<Implicit>;
 using MK = Zfb::As<Key>::template Handler<Key>;
+using Tuple = ZuStructTuple<Implicit>;
+using MT = Zfb::As<Tuple>::Handler<Tuple>;
+using Adapted = ZuFields<Zfb::View<Implicit>, ZuFacet::FB>;
+ZuAssert(Zfb::As<Ping>::Handler<Ping>::N == 0);
+ZuAssert((MI::id<ZuType<2, Adapted>>() == 4));
+ZuAssert((MT::id<ZuType<2, MT::AllFields>>() == 4));
+ZuAssert(MF::id<ZfField(Implicit, body)>() == 3);
 ZuAssert(MI::N == 5);
 ZuAssert(MI::SchemaFields::N == 4);
 ZuAssert(MI::AllFields::N == 3);
@@ -143,6 +150,13 @@ struct Bad { Body body; };
 ZfStruct(, (Bad, FB), (body, (FB::FieldID<0>), UDT));
 Zfb::AsTable<"test.Bad"> ZfbFmt(Bad *);
 ZuAssert(sizeof(Zfb::As<Bad>::template Handler<Bad>) > 0);
+#elif defined(ZFB_BAD_OVERLAP)
+struct Bad { int a; Body body; };
+ZfStruct(, (Bad, FB),
+  (a,    (FB::FieldID<0>), Int32),
+  (body, (FB::FieldID<1>), UDT));
+Zfb::AsTable<"test.Bad"> ZfbFmt(Bad *);
+ZuAssert(sizeof(Zfb::As<Bad>::Handler<Bad>) > 0);
 #elif defined(ZFB_BAD_NAME)
 struct Bad { int a, b; };
 ZfStruct(, (Bad, FB),
@@ -639,9 +653,11 @@ static void keyProjection()
   ZuCheck(!view.has<ZfField(Row, seq)>());
   ZuCheck(!view.has<ZfField(Row, values)>());
 
+  Zfb::Buffer keyBytes{bytes};
   builder.clear();
   bytes = builder.finish(Zfb::save<ZuFacet::FB, ZfFieldFilter::Del>(builder, row));
   ZuCheck(!builder.failed() && Zfb::verify<Row>(bytes));
+  ZuCheck(bytes == ZuBSpan{keyBytes});
   view = Zfb::view<Row>(bytes);
   ZuCheck(view.get<ZfField(Row, name)>() == "key");
   ZuCheck(view.has<ZfField(Row, name)>());
@@ -1034,6 +1050,13 @@ static void run()
   ZuCheck(body.tag() == 2 && body.get<2>().get<ZfField(Record, value)>() == 42);
   auto native = Zfb::handler<Message>(output).ctor();
   ZuCheck(native.seq == 17 && native.body.type() == 2 && native.body.p<2>().value == 42);
+
+  Zfb::Buffer nativeBytes{output};
+  builder.clear();
+  auto tuple = ZuStructExtract<ZuAlwaysTrue>(message);
+  output = builder.finish(Zfb::save(builder, tuple));
+  ZuCheck(!builder.failed() && output == ZuBSpan{nativeBytes});
+  ZuCheck(Zfb::verify<Message>(output));
 
   builder.clear();
   message.body.p<4>(Point{-23});

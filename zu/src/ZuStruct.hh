@@ -111,6 +111,7 @@
 
 #include <zof/ZuTuple.hh>
 #include <zof/ZuUnion.hh>
+#include <zof/ZuSpan.hh>
 #include <zof/ZuString.hh>
 #include <zof/ZuReserved.hh>
 
@@ -488,6 +489,78 @@ template <typename O>
 struct ZuFieldIDs_ : public ZuFieldIDs_<ZuActiveFields<O>> { };
 template <typename U>
 using ZuFieldIDs = ZuFieldIDs_<U>::T;
+
+// Compile-time lookup by spelling, shared by adapters with the same IDs.
+// The table retains the first match and records ambiguity for strict lookup.
+template <typename IDs> struct ZuFieldNames;
+template <typename ...ID>
+struct ZuFieldNames<ZuTypeList<ID...>> {
+  enum { N = sizeof...(ID), Capacity = 2*N + 1 };
+  static constexpr const char *names[] = {ID::V.data()..., nullptr};
+  static constexpr unsigned lengths[] = {ID::V.length()..., 0};
+
+  struct Index {
+    unsigned slots[Capacity]{}; // declaration ordinal + 1; zero is empty
+    bool duplicates[N ? N : 1]{};
+    bool unique = true;
+
+    constexpr unsigned slot(ZuCSpan name) const {
+      uint32_t hash = 2166136261U; // FNV-1a
+      for (unsigned i = 0, n = name.length(); i < n; ++i)
+	hash = (hash ^ uint8_t(name[i])) * 16777619U;
+      unsigned i = hash % Capacity;
+      while (slots[i]) {
+	unsigned j = slots[i] - 1;
+	if (name == ZuCSpan{names[j], lengths[j]}) break;
+	if (++i == Capacity) i = 0;
+      }
+      return i;
+    }
+  };
+
+  static constexpr Index table = []() consteval {
+    Index out;
+    for (unsigned i = 0; i < N; ++i) {
+      auto &stored = out.slots[out.slot(ZuCSpan{names[i], lengths[i]})];
+      if (!stored) stored = i + 1;
+      else {
+	out.duplicates[stored - 1] = true;
+	out.unique = false;
+      }
+    }
+    return out;
+  }();
+  static constexpr bool unique = table.unique;
+
+  template <ZuString Key, bool Unique>
+  static constexpr unsigned index = []() consteval -> unsigned {
+    unsigned n = table.slots[table.slot(Key.cspan())];
+    return n && (!Unique || !table.duplicates[n - 1]) ? n - 1 : N;
+  }();
+};
+
+// Render the selected field type at each declaration ordinal. The identity
+// shortcut is valid only when first-match lookup selects each field itself.
+template <typename Complete, typename Selected, bool Identity =
+  ZuIsSame<Complete, Selected>{} && ZuFieldNames<ZuFieldIDs<Complete>>::unique>
+struct ZuFieldProjection {
+  template <typename F>
+  static consteval auto effective() {
+    constexpr unsigned i = ZuFieldNames<ZuFieldIDs<Selected>>::
+      template index<F::id(), false>;
+    if constexpr (i < Selected::N) return static_cast<ZuType<i, Selected> *>(nullptr);
+    else return static_cast<F *>(nullptr);
+  }
+  template <typename F> using Effective = ZuDeref<decltype(*effective<F>())>;
+  template <typename ...F> using Project = ZuTypeList<Effective<F>...>;
+  using Fields = ZuTypeApply<Project, Complete>;
+};
+
+template <typename Complete>
+struct ZuFieldProjection<Complete, Complete, true> {
+  template <typename F> using Effective = F;
+  using Fields = Complete;
+};
 
 // obtain the base structured type from a possibly-derived type
 template <typename O>

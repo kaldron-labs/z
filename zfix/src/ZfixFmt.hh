@@ -29,6 +29,7 @@
 #include <zof/ZuFixed.hh>
 #include <zof/ZuHex.hh>
 #include <zof/ZuIntrin.hh>
+#include <zof/ZuSeq.hh>
 #include <zof/ZuSpan.hh>
 #include <zof/ZuPrint.hh>
 #include <zof/ZuSwitch.hh>
@@ -509,77 +510,115 @@ template <typename F> consteval int32_t payloadTag() {
   else return 0;
 }
 
-// Validate properties independently of flattening, including component fields.
-template <typename F> consteval bool fieldProps() {
+// A field can occur directly and again as a flattened leaf. Validate its
+// FIX properties independently of its accessor, path and enclosing message.
+template <unsigned Code, typename P>
+inline constexpr bool ValidFieldProps = []() consteval {
   using namespace ZuFieldProp;
-  using P = FIX::Props<typename F::Props>;
-  if (GrepValue<P, FIX::ID>::N > 1 || GrepValue<P, FIX::Binary>::N > 1)
+  if constexpr (GrepValue<P, FIX::ID>::N > 1 || GrepValue<P, FIX::Binary>::N > 1)
     return false;
-  if constexpr (Binary<F>{}) {
-    if (F::Type::Code != ZfFieldTC::String && F::Type::Code != ZfFieldTC::Bytes)
-      return false;
-    if (HasValue<P, FIX::BytesFmt>{} || ZuTypeIn<FIX::Char, P>{} ||
-        ZuTypeIn<FIX::Multiple, P>{}) return false;
-    if (!payloadTag<F>() || payloadTag<F>() == tag<F>()) return false;
-  } else {
-    if (Signature<F>{}) return false;
-    if (F::Type::Code == ZfFieldTC::Bytes && !HasValue<P, FIX::BytesFmt>{})
-      return false;
-  }
-  return true;
+  else if constexpr (ZfFieldTC::IsVec<Code>{} && !ZuTypeIn<FIX::Multiple, P>{})
+    return false;
+  else if constexpr (HasValue<P, FIX::Binary>{}) {
+    if constexpr (!HasValue<P, FIX::ID>{}) return false;
+    else return (Code == ZfFieldTC::String || Code == ZfFieldTC::Bytes) &&
+      !HasValue<P, FIX::BytesFmt>{} && !ZuTypeIn<FIX::Char, P>{} &&
+      !ZuTypeIn<FIX::Multiple, P>{} && GetValue<P, FIX::Binary>{} &&
+      GetValue<P, FIX::Binary>{} != GetValue<P, FIX::ID>{};
+  } else return !ZuTypeIn<FIX::Signature, P>{} &&
+    (Code != ZfFieldTC::Bytes || HasValue<P, FIX::BytesFmt>{});
+}();
+
+template <typename P> using WireProperty = ZuBool<
+  ZuFieldProp::GrepValue_<ZuFieldProp::FIX::ID>::Is<P>{} ||
+  ZuFieldProp::GrepValue_<ZuFieldProp::FIX::Binary>::Is<P>{} ||
+  ZuFieldProp::GrepValue_<ZuFieldProp::FIX::BytesFmt>::Is<P>{} ||
+  ZuIsSame<P, ZuFieldProp::FIX::Char>{} || ZuIsSame<P, ZuFieldProp::FIX::Multiple>{} ||
+  ZuIsSame<P, ZuFieldProp::FIX::Signature>{}>;
+
+template <typename F> static consteval bool fieldProps() {
+  using Props = ZuFieldProp::FIX::Props<typename F::Props>;
+  return ValidFieldProps<F::Type::Code, ZuTypeGrep<WireProperty, Props>>;
 }
 
 template <typename O, typename Facet> consteval bool hasSignature() {
-  bool found = false;
-  using Leaves = Flatten<ZuActiveFields<O, Facet>, Facet, ZuTypeList<>>::T;
-  ZuUnroll::all<Leaves>([&found]<typename L>() {
-    using F = L::Field;
-    if constexpr (Signature<F>{}) found = true;
-    if constexpr (GroupField<F, Facet>{})
-      if (hasSignature<GroupElem<typename F::T>, Facet>()) found = true;
-  });
-  return found;
+  static constexpr bool result = []() consteval {
+    bool found = false;
+    using Leaves = Flatten<ZuActiveFields<O, Facet>, Facet, ZuTypeList<>>::T;
+    ZuUnroll::all<Leaves>([&found]<typename L>() {
+      using F = L::Field;
+      if constexpr (Signature<F>{}) found = true;
+      if constexpr (GroupField<F, Facet>{})
+	if (hasSignature<GroupElem<typename F::T>, Facet>()) found = true;
+    });
+    return found;
+  }();
+  return result;
 }
+
+template <typename T, typename Facet>
+inline constexpr bool ValidGroup = []() consteval {
+  if constexpr (Format<T, Facet>::ElemCode != ZfFieldTC::UDT) return false;
+  else if constexpr (Format<GroupElem<T>, Facet>::Kind != Kind::Object) return false;
+  else return !hasSignature<GroupElem<T>, Facet>();
+}();
+
+template <int32_t Tag> struct ScopeTag : public ZuUnsigned<unsigned(Tag)> {
+  ZuAssert(Tag && !reserved(Tag));
+};
+
+template <typename F> struct LeafTags {
+  using T = ZuTypeList<ScopeTag<tag<F>()>>;
+};
+template <typename F> struct BinaryLeafTags {
+  using T = ZuTypeList<ScopeTag<tag<F>()>, ScopeTag<payloadTag<F>()>>;
+};
+
+template <typename Fields, typename Facet> struct ScopeChecks;
+template <typename ...F, typename Facet>
+struct ScopeChecks<ZuTypeList<F...>, Facet> {
+  template <typename G>
+  using Tags = ZuIf<Binary<G>{}, BinaryLeafTags<G>, LeafTags<G>>::T;
+  using Numbers = ZuTypeApply<ZuTLSeq, ZuTypeConcat<Tags<F>...>>;
+  template <typename G> static consteval bool group() {
+    if constexpr (GroupField<G, Facet>{}) return ValidGroup<typename G::T, Facet>;
+    else return true;
+  }
+  static constexpr bool valid = []() consteval {
+    struct Leaf { bool valid, signature; };
+    constexpr Leaf leaves[] = {{fieldProps<F>() && group<F>(), bool(Signature<F>{})}...,
+      {true, false}};
+    unsigned signatures = 0;
+    for (auto leaf : leaves) {
+      if (!leaf.valid) return false;
+      signatures += leaf.signature;
+    }
+    return Numbers::unique && signatures <= 1;
+  }();
+};
+
+template <typename Fields, typename Facet>
+struct ScopeLayout {
+  using Leaves = Flatten<Fields, Facet, ZuTypeList<>>::T;
+  template <typename L> using Field = L::Field;
+  static constexpr bool valid = []() consteval {
+    // Leaf properties are checked in ScopeChecks. Only components can be
+    // present in Fields without a corresponding leaf of their own.
+    bool ok = ScopeChecks<ZuTypeMap<Field, Leaves>, Facet>::valid;
+    ZuUnroll::all<Fields>([&ok]<typename F>() {
+      if constexpr (Component<F, Facet>{})
+	if (!fieldProps<F>()) ok = false;
+    });
+    return ok;
+  }();
+};
 
 template <typename O, typename Facet, typename Fields_>
 struct Schema_ {
   using Fields = Fields_;
-  using Leaves = Flatten<Fields, Facet, ZuTypeList<>>::T;
-
-  static consteval bool unique() {
-    bool ok = true;
-    unsigned signatures = 0;
-    ZuUnroll::all<Fields>([&ok]<typename F>() {
-      if (!fieldProps<F>()) ok = false;
-    });
-    ZuUnroll::all<Leaves>([&ok, &signatures]<typename L>() {
-      using F = L::Field;
-      enum { N = tag<F>() };
-      if (!fieldProps<F>()) ok = false;
-      if constexpr (Signature<F>{}) ++signatures;
-      if constexpr (Binary<F>{})
-	if (reserved(payloadTag<F>())) ok = false;
-      if constexpr (GroupField<F, Facet>{}) {
-	if (hasSignature<GroupElem<typename F::T>, Facet>()) ok = false;
-	if constexpr (Format<typename F::T, Facet>::ElemCode != ZfFieldTC::UDT) ok = false;
-	else if constexpr (Format<GroupElem<typename F::T>, Facet>::Kind != Kind::Object)
-	  ok = false;
-      }
-      if constexpr (ZfFieldTC::IsVec<F::Type::Code>{})
-	if (!ZuTypeIn<ZuFieldProp::FIX::Multiple, typename F::Props>{}) ok = false;
-      if (!N || reserved(N)) ok = false;
-      ZuUnroll::all<Leaves>([&ok]<typename R>() {
-	if constexpr (ZuTypeIndex<L, Leaves>{} < ZuTypeIndex<R, Leaves>{}) {
-	  using G = R::Field;
-	  if (N == tag<G>() || (payloadTag<G>() && N == payloadTag<G>()) ||
-	      (payloadTag<F>() && (payloadTag<F>() == tag<G>() ||
-		payloadTag<F>() == payloadTag<G>()))) ok = false;
-	}
-      });
-    });
-    return ok && signatures <= 1;
-  }
-
+  using Layout = ScopeLayout<Fields, Facet>;
+  using Leaves = Layout::Leaves;
+  static consteval bool unique() { return Layout::valid; }
   ZuAssert(unique());
 
   template <typename F> static consteval unsigned offset() {
@@ -650,15 +689,11 @@ template <typename O, typename Facet> struct WireFields {
 
 template <typename Fields_> struct InspectFields {
   using Fields = ZuTypeUnique<Fields_>;
-  static consteval bool unique() {
-    bool ok = true;
-    ZuUnroll::all<Fields>([&ok]<typename F>() {
-      ZuUnroll::all<Fields>([&ok]<typename G>() {
-	if constexpr (F::Tag == G::Tag && F::Payload != G::Payload) ok = false;
-      });
-    });
-    return ok;
-  }
+  template <typename F> using Tag = ZuUnsigned<unsigned(F::Tag)>;
+  // Identical (tag, payload) pairs were removed above. A repeated primary
+  // tag now means two readers disagree about its payload.
+  using Tags = ZuTypeApply<ZuTLSeq, ZuTypeMap<Tag, Fields>>;
+  static consteval bool unique() { return Tags::unique; }
   ZuAssert(unique());
   enum { Bits = Fields::N > 1 ? ZuIntrin::log2(Fields::N) + 2 : 2 };
   using Reader = unsigned (*)(ZuCSpan, Token &, Limits, Error &);
