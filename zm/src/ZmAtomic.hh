@@ -50,7 +50,7 @@
 
 // Atomic Operations (compare and exchange, etc.)
 // -----------------
-// gcc or clang - use sync builtins
+// gcc or clang - use atomic and sync builtins
 // Visual Studio - old-school inline assembler
 #ifdef __GNUC__
 #define ZmAtomic_GccBuiltins32
@@ -82,10 +82,10 @@ template <typename Int32> struct ZmAtomicOps<Int32, 4> {
     ZmAtomic_store(ptr, value);
   }
 
-#if defined(__GNUC__) && (defined(__i386__) || defined(__x86_64__))
+#ifdef __GNUC__
   static Int32 atomicXch(volatile Int32 *ptr, Int32 value) {
 #ifdef ZmAtomic_GccBuiltins32
-    return __sync_lock_test_and_set(ptr, value);
+    return __atomic_exchange_n(ptr, value, __ATOMIC_SEQ_CST);
 #else
     Int32 old;
 
@@ -122,7 +122,7 @@ template <typename Int32> struct ZmAtomicOps<Int32, 4> {
     return old;
 #endif
   }
-#endif /* GNUC && (i386 || x86_64) */
+#endif /* __GNUC__ */
 
 #if defined(_WIN32) && defined(_MSC_VER)
   static Int32 atomicXch(volatile Int32 *ptr, Int32 value) {
@@ -163,10 +163,10 @@ template <typename Int64> struct ZmAtomicOps<Int64, 8> {
     ZmAtomic_store(ptr, value);
   }
 
-#if defined(__GNUC__) && (defined(__i386__) || defined(__x86_64__))
+#ifdef __GNUC__
   static Int64 atomicXch(volatile Int64 *ptr, Int64 value) {
 #ifdef ZmAtomic_GccBuiltins64
-    return __sync_lock_test_and_set(ptr, value);
+    return __atomic_exchange_n(ptr, value, __ATOMIC_SEQ_CST);
 #else
     Int64 old;
 
@@ -230,7 +230,7 @@ template <typename Int64> struct ZmAtomicOps<Int64, 8> {
     return old;
 #endif
   }
-#endif /* GNUC && (i386 || x86_64) */
+#endif /* __GNUC__ */
 
 #if defined(_WIN32) && defined(_MSC_VER)
 #ifdef _WIN64

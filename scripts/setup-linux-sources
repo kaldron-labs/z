@@ -158,10 +158,20 @@ SH
     onload)
       export PATH="$work/scripts:$PATH" NDEBUG=1 MMAKE_LIBERAL=1 NOWERROR=1
       platform=$(mmaketool --userbuild)
+      set --
+      if [ "$platform" = gnu_aarch64 ]; then
+        # OpenOnload 9.2.1.70 includes this x86 header without using its intrinsics.
+        sed -i '/^#include <emmintrin\.h>$/d' src/lib/ciul/efcompat_vi.c
+        if [ -n "${Z_ONLOAD_CPU_BASELINE:-}" ]; then
+          set -- "MMAKE_CARCH=-march=$Z_ONLOAD_CPU_BASELINE -DAARCH64_PAGE_SIZE=$(getconf PAGESIZE)"
+        fi
+      elif [ -n "${Z_ONLOAD_CPU_BASELINE:-}" ]; then
+        set -- "MMAKE_CARCH=-march=$Z_ONLOAD_CPU_BASELINE"
+      fi
       mkdir build
       cd build
       mmakebuildtree "$platform"
-      make -C "$platform/lib/ciul" -j"$jobs" ONLOAD_ONLY=1 MMAKE_NO_DEPS=1
+      make -C "$platform/lib/ciul" -j"$jobs" ONLOAD_ONLY=1 MMAKE_NO_DEPS=1 "$@"
       mkdir -p -- "$prefix/include/etherfabric" "$prefix/lib" "$prefix/share/licenses/onload"
       install -m 0644 ../src/include/etherfabric/*.h "$prefix/include/etherfabric/"
       cp -P -- "$platform"/lib/ciul/libciul.so* "$prefix/lib/"

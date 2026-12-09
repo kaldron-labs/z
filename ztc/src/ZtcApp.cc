@@ -391,20 +391,24 @@ private:
     return remove_(dataPath(date)) && remove_(indexPath(date));
   }
 
-  bool partitionDate(ZuCSpan name, uint32_t &date) const {
+  bool partitionDate(const Zi::Path &name, uint32_t &date) const {
     Zi::Path leaf = ZiFile::leafname(m_prefix);
     unsigned prefix = leaf.length();
     unsigned length = name.length();
     if ((length != prefix + 14 && length != prefix + 15) ||
 	!name.match(leaf) || name[prefix] != '.') return false;
-    const char *ptr = name.data() + prefix + 1;
+    const auto *ptr = name.data() + prefix + 1;
     uint32_t value = 0;
     for (unsigned i = 0; i < 8; ++i) {
       if (ptr[i] < '0' || ptr[i] > '9') return false;
       value = value * 10 + unsigned(ptr[i] - '0');
     }
-    ZuCSpan suffix{ptr + 8, length - prefix - 9};
+    ZuSpan suffix{ptr + 8, length - prefix - 9};
+#ifdef _WIN32
+    if (suffix != L".data" && suffix != L".index") return false;
+#else
     if (suffix != ".data" && suffix != ".index") return false;
+#endif
     if (!validDate(value)) return false;
     date = value;
     return true;

@@ -1,6 +1,8 @@
 function(z_target_build_options target)
+  # Large C++ translation units can exhaust GCC's compiler heap on build hosts.
   set(gcc_options -fstrict-aliasing -Wno-class-memaccess -Wno-non-template-friend
-    -Wno-enum-compare -Wno-deprecated-enum-enum-conversion -Wno-int-in-bool-context -Wno-unused-value)
+    -Wno-enum-compare -Wno-deprecated-enum-enum-conversion -Wno-int-in-bool-context -Wno-unused-value
+    --param=ggc-min-expand=30)
   set(clang_options -fconstexpr-steps=10000000 -Wno-unused-private-field
     -Wno-deprecated-enum-enum-conversion -Wno-deprecated-enum-compare
     -Wno-deprecated-anon-enum-enum-conversion -Wno-defaulted-function-deleted

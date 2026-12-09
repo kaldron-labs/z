@@ -15,6 +15,7 @@
 #include <zof/ZuBase64.hh>
 #include <zof/ZuDerive.hh>
 #include <zof/ZuID.hh>
+#include <zof/ZuUTF.hh>
 
 #include <zof/ZmHash.hh>
 #include <zof/ZmHeap.hh>
@@ -1074,12 +1075,19 @@ void Agent::start_3()
     }
     if (result != Zi::OK) { stop_0(true); return; }
     unsigned length = name.length();
-    if (name == "." || name == ".." || length <= 4 ||
-        name.rfind(".pid") != int64_t(length - 4)) continue;
+    if (length <= 4 || length > ZuIDSize + 4) continue;
+#ifdef _WIN32
+    if (!name.rmatch(L".pid")) continue;
+    ZuWSpan stem{name.data(), length - 4};
+    auto encoded = ZuUTF<char, wchar_t>::span(stem);
+    if (encoded.inLen() != stem.length() || encoded.outLen() > ZuIDSize) continue;
+    ZuID id{stem};
+#else
+    if (!name.rmatch(".pid")) continue;
     ZuCSpan stem{name.data(), length - 4};
-    if (stem.length() > ZuIDSize) continue;
     ZuID id{stem};
     if (id != stem) continue;
+#endif
     (void)Agent_::addPub(m_state, ZuMv(id));
   }
   m_state->mx->rxRun([this]() { start_3(); });

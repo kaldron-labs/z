@@ -58,7 +58,9 @@ struct ZiTx {
       // The physical Tx owner drains its callbacks before releasing the producer.
       // @z{push; disable: escaping_callback_borrow}
       if (finish)
-	cxn->send(ZiTxFn{[this](ZiTxContext &io) { return send_({}, io, true); }});
+	cxn->send(ZiTxFn{this, [](ZiTx *tx, ZiTxContext &io) {
+	  return tx->send_({}, io, true);
+	}});
       // @z{pop}
       return;
     }

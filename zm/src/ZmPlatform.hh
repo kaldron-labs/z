@@ -89,6 +89,8 @@ ZuInline ThreadID getTID() {
   __asm__("mov %%fs:0x2d0, %0" : "=r" (tid));
   return tid;
 }
+#elif defined(linux)
+ZuInline ThreadID getTID() { return ::gettid(); }
 #endif
 #ifdef _WIN32
 ZuInline ThreadID getTID() { return GetCurrentThreadId(); }

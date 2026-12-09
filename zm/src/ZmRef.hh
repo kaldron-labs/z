@@ -133,14 +133,8 @@ private:
   // matches ZmRef<U> where U is not T, but is in the same type hierarchy as T
   template <typename V> struct IsOtherRef_ :
       public ZuBool<ZuIsBase<V, T>{} || ZuIsBase<T, V>{}> { };
-  template <typename U> struct IsOtherRef :
-      public IsOtherRef_<decltype(ZmRefType(ZuDeclVal<U *>()))> { };
-  template <typename U, typename = void, bool = IsOtherRef<U>{}>
-  struct MatchOtherRef_ { };
-  template <typename U, typename R>
-  struct MatchOtherRef_<U, R, true> { using T = R; };
   template <typename U, typename R = void>
-  using MatchOtherRef = MatchOtherRef_<U, R>::T;
+  using MatchOtherRef = ZuIfT<IsOtherRef_<decltype(ZmRefType(ZuDeclVal<U *>()))>{}, R>;
 
   // matches ZmRef<U> where U is either T or in the same type hierarchy as T
   template <typename V> struct IsRef_ :
