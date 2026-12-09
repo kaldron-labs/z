@@ -1,0 +1,134 @@
+name: Z release
+
+on:
+  schedule:
+    - cron: '37 2 * * *'
+  workflow_dispatch:
+    inputs:
+      tested_sha:
+        description: Full main commit SHA that passed local top-level make test
+        type: string
+        required: false
+      replace_version:
+        description: Pending unpublished version to replace after a fix merges
+        type: string
+        required: false
+
+concurrency:
+  group: z-release-main
+  queue: max
+
+permissions:
+  contents: read
+  pull-requests: read
+
+env:
+  Z_RELEASE_WRITER: ${{ vars.Z_RELEASE_WRITER }}
+  Z_RELEASE_BASELINE: ${{ vars.Z_RELEASE_BASELINE }}
+  Z_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+  Z_REPLACE_VERSION: ${{ inputs.replace_version }}
+
+jobs:
+  select:
+    name: Select release source and record a tested version
+    environment: z-release-writer
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.Z_RELEASE_ENABLED == 'true')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      candidate: ${{ steps.candidate.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: node packaging/release-driver authorize
+        env:
+          Z_OWNER_READ_TOKEN: ${{ secrets.Z_RELEASE_OWNER_READ_TOKEN }}
+      - name: Prepare release history
+        shell: bash
+        run: |
+          git init --quiet "$RUNNER_TEMP/release-history"
+          git -C "$RUNNER_TEMP/release-history" remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+      - name: Select the current candidate
+        id: selection
+        working-directory: ${{ runner.temp }}/release-history
+        run: node "$GITHUB_WORKSPACE/packaging/release-driver" select
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Report the commit to test locally
+        if: steps.selection.outputs.action == 'test' && github.event_name == 'schedule'
+        run: echo "Test $Z_SELECTED_SHA locally before dispatching this workflow." >> "$GITHUB_STEP_SUMMARY"
+        env:
+          Z_SELECTED_SHA: ${{ steps.selection.outputs.tip }}
+      - name: Check the owner-provided test result
+        if: steps.selection.outputs.action == 'test' && github.event_name == 'workflow_dispatch'
+        env:
+          Z_SELECTED_SHA: ${{ steps.selection.outputs.tip }}
+          Z_TESTED_SHA: ${{ inputs.tested_sha }}
+        run: |
+          if [[ $Z_TESTED_SHA != "$Z_SELECTED_SHA" ]]; then
+            echo "Test $Z_SELECTED_SHA locally and dispatch again with that full SHA." >&2
+            exit 1
+          fi
+          printf '%s\n' "$Z_TESTED_SHA" > "$RUNNER_TEMP/z-release-tested"
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        if: steps.selection.outputs.action == 'test' && github.event_name == 'workflow_dispatch'
+        id: writer
+        with:
+          client-id: ${{ vars.Z_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.Z_RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Commit the tested candidate
+        id: commit
+        if: steps.selection.outputs.action == 'test' && github.event_name == 'workflow_dispatch'
+        working-directory: ${{ runner.temp }}/release-history
+        run: node "$GITHUB_WORKSPACE/packaging/release-driver" commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          Z_WRITE_TOKEN: ${{ steps.writer.outputs.token }}
+      - name: Report a branch advance
+        if: steps.commit.outputs.race == 'true'
+        run: |
+          echo 'main advanced. Test its new tip locally and dispatch again.' >&2
+          exit 1
+      - name: Read the committed or recovered candidate
+        id: candidate
+        working-directory: ${{ runner.temp }}/release-history
+        run: |
+          node "$GITHUB_WORKSPACE/packaging/release-driver" select committed
+          node "$GITHUB_WORKSPACE/packaging/release-driver" describe
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Report a pending release
+        if: steps.candidate.outputs.candidate != ''
+        run: echo "Release $Z_PENDING_VERSION awaits local upload from $Z_PENDING_SHA." >> "$GITHUB_STEP_SUMMARY"
+        env:
+          Z_PENDING_VERSION: ${{ steps.candidate.outputs.version }}
+          Z_PENDING_SHA: ${{ steps.candidate.outputs.sha }}
+
+  prepare:
+    name: Resume or create the release draft
+    environment: z-release-writer
+    needs: select
+    if: github.event_name == 'workflow_dispatch' && needs.select.outputs.candidate != ''
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: node packaging/release-driver authorize
+        env:
+          Z_OWNER_READ_TOKEN: ${{ secrets.Z_RELEASE_OWNER_READ_TOKEN }}
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          client-id: ${{ vars.Z_RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.Z_RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - run: node packaging/release-stage prepare
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          Z_CANDIDATE: ${{ needs.select.outputs.candidate }}

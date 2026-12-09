@@ -1,0 +1,176 @@
+#!/usr/bin/env node
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { collectPullRequests, releaseVersion, SHA_PATTERN, VERSION_PATTERN } from './release-version';
+import { fetchMain, git, list, output, push, read, remoteTagCommit, repo } from './release-github';
+
+const env = process.env;
+const statePath = join(env.RUNNER_TEMP ?? '.', 'z-release-state.json');
+const runPrefix = 'z-release-run/';
+const main = 'refs/remotes/origin/main';
+const manual = env.GITHUB_EVENT_NAME === 'workflow_dispatch';
+const replacement = env.Z_REPLACE_VERSION ?? '';
+const writer = env.Z_RELEASE_WRITER;
+const runId = env.GITHUB_RUN_ID;
+const [command, argument] = process.argv.slice(2);
+
+async function authorize() {
+  if (env.GITHUB_REF !== 'refs/heads/main') throw new Error('Releases must be triggered from main');
+  if (!manual && env.GITHUB_EVENT_NAME !== 'schedule') throw new Error('Unsupported release trigger');
+  // Scheduled runs have no user authorization. A user requesting any rerun must be an owner.
+  const actors = new Set();
+  if (manual) actors.add(env.GITHUB_ACTOR);
+  if (env.GITHUB_RUN_ATTEMPT !== '1') actors.add(env.Z_TRIGGERING_ACTOR);
+  if (actors.size && !env.Z_OWNER_READ_TOKEN) throw new Error('Missing read-only organization membership credential');
+  for (const actor of actors) {
+    if (!actor) throw new Error('Missing workflow actor');
+    const membership = await read(`/orgs/${env.GITHUB_REPOSITORY_OWNER}/memberships/${encodeURIComponent(actor)}`,
+      { token: env.Z_OWNER_READ_TOKEN }).catch(error => {
+      if (error.status !== 404) throw error;
+      return undefined;
+    });
+    if (membership?.state !== 'active' || membership.role !== 'admin') {
+      throw new Error(`${actor} must be an active organization owner to run this release`);
+    }
+  }
+}
+
+function versionAt(sha) {
+  const version = git('show', `${sha}:VERSION`);
+  if (!VERSION_PATTERN.test(version)) throw new Error(`Invalid VERSION at ${sha}`);
+  return version;
+}
+
+function lines(value) {
+  return value ? value.split('\n') : [];
+}
+
+function candidates() {
+  const refs = git('for-each-ref', '--format=%(refname:strip=2) %(*objectname) %(taggeremail)',
+    `refs/tags/${runPrefix}`);
+  return lines(refs).map(ref => {
+    const [tag, sha, email] = ref.split(' ');
+    if (!new RegExp(`^${runPrefix}[0-9]+$`).test(tag) || !SHA_PATTERN.test(sha) || email !== `<${writer}>`) {
+      throw new Error(`Invalid release run tag ${tag}`);
+    }
+    const version = versionAt(sha);
+    if (git('show', '-s', '--format=%ce%n%s', sha) !== `${writer}\nrelease ${version}` ||
+        !git('show', `${sha}:releases/${version}/CHANGELOG.md`).startsWith(`# Z ${version}\n\n`)) {
+      throw new Error(`Invalid release commit ${sha}`);
+    }
+    return { sha, version, runId: tag.slice(runPrefix.length) };
+  });
+}
+
+async function select() {
+  if (!writer || !/^[0-9]+$/.test(runId ?? '')) throw new Error('Missing release writer identity or workflow run ID');
+  fetchMain();
+  const tip = git('rev-parse', main);
+  const history = lines(git('rev-list', '--first-parent', tip));
+  const historySet = new Set(history);
+  const runs = candidates();
+  const byCommit = new Map(runs.map(candidate => [candidate.sha, candidate]));
+  const publicReleases = new Map();
+  for (const release of await list(`${repo}/releases`)) {
+    if (release.draft || release.prerelease || !VERSION_PATTERN.test(release.tag_name.slice(1)) ||
+        !release.tag_name.startsWith('v')) continue;
+    const sha = git('rev-parse', `refs/tags/${release.tag_name}^{commit}`);
+    if (!historySet.has(sha) || versionAt(sha) !== release.tag_name.slice(1)) {
+      throw new Error(`Published release ${release.tag_name} does not match main history and VERSION`);
+    }
+    publicReleases.set(sha, release);
+  }
+  const baseline = history.find(sha => publicReleases.has(sha)) ?? env.Z_RELEASE_BASELINE;
+  if (!SHA_PATTERN.test(baseline ?? '') || !historySet.has(baseline)) {
+    throw new Error('Z_RELEASE_BASELINE must identify a first-parent commit on main');
+  }
+  const unpublished = history.slice(0, history.indexOf(baseline)).filter(sha => byCommit.has(sha))
+    .map(sha => byCommit.get(sha));
+  const [pending] = unpublished;
+  const existing = runs.find(record => record.runId === runId);
+  let selection = { action: 'none' };
+  if (existing) {
+    if (!historySet.has(existing.sha)) throw new Error('This run has a release commit outside main history');
+    if (pending?.sha === existing.sha) selection = { ...pending, action: 'resume', unpublished };
+  } else if (pending && !replacement) {
+    selection = { ...pending, action: 'resume', unpublished };
+  } else if (argument !== 'committed') {
+    if (replacement && (!manual || pending?.version !== replacement || tip === pending.sha)) {
+      throw new Error('Replacement requires an owner dispatch naming the pending version and a new main tip');
+    }
+    const previous = versionAt(baseline);
+    const introductions = lines(git('rev-list', '--first-parent', '--reverse', `${baseline}..${tip}`));
+    const groups = introductions.map(sha => lines(git('rev-list', sha, `^${sha}^1`)));
+    const prs = await collectPullRequests(groups, env.GITHUB_REPOSITORY,
+      sha => list(`${repo}/commits/${sha}/pulls`));
+    if (manual || prs.length) {
+      selection = { action: 'test', tip, previous, prs, unpublished };
+    }
+  }
+  writeFileSync(statePath, JSON.stringify(selection));
+  output({ action: selection.action, tip: selection.tip ?? '' });
+}
+
+async function commit() {
+  const state = JSON.parse(readFileSync(statePath, 'utf8'));
+  if (state.action !== 'test') throw new Error('No tested candidate');
+  const reportedSha = readFileSync(join(env.RUNNER_TEMP, 'z-release-tested'), 'utf8').trim();
+  if (reportedSha !== state.tip) throw new Error('Top-level make test did not pass for the selected SHA');
+  fetchMain();
+  if (git('rev-parse', main) !== state.tip) {
+    output({ race: true });
+    return;
+  }
+  const prs = [];
+  for (const number of state.prs) {
+    const pr = await read(`${repo}/pulls/${number}`);
+    if (!pr.merged || pr.base?.ref !== 'main' || pr.base.repo?.full_name !== env.GITHUB_REPOSITORY) {
+      throw new Error(`PR #${number} no longer matches the release batch`);
+    }
+    prs.push(pr);
+  }
+  const { version, changelog } = releaseVersion(state.previous, prs);
+  git('switch', '--detach', state.tip);
+  const changelogDir = join('releases', version);
+  const changelogPath = join(changelogDir, 'CHANGELOG.md');
+  mkdirSync(changelogDir, { recursive: true });
+  writeFileSync('VERSION', `${version}\n`);
+  writeFileSync(changelogPath, changelog);
+  git('add', '--', 'VERSION', changelogPath);
+  git('-c', 'user.name=Z Release', '-c', `user.email=${writer}`, 'commit', '--allow-empty',
+    '--message', `release ${version}`);
+  const sha = git('rev-parse', 'HEAD');
+  const tag = `${runPrefix}${runId}`;
+  git('-c', 'user.name=Z Release', '-c', `user.email=${writer}`, 'tag', '--annotate', tag,
+    '--message', `release ${version}`);
+  const result = push(env.Z_WRITE_TOKEN, '--atomic', `--force-with-lease=refs/heads/main:${state.tip}`,
+    'origin', `${sha}:refs/heads/main`, `refs/tags/${tag}`);
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    fetchMain();
+    // A disconnected client can lose the response after GitHub accepted the atomic push.
+    const remoteRun = remoteTagCommit(tag);
+    if (remoteRun !== sha) {
+      if (git('rev-parse', main) === state.tip) throw new Error('Version push failed');
+      if (git('tag', '--list', tag)) git('tag', '-d', tag);
+      output({ race: true });
+      return;
+    }
+  }
+  console.log(`Tested ${state.tip}; committed release ${version} as ${sha}`);
+}
+
+try {
+  if (command === 'authorize') await authorize();
+  else if (command === 'select') await select();
+  else if (command === 'commit') await commit();
+  else if (command === 'describe') {
+    const state = JSON.parse(readFileSync(statePath, 'utf8'));
+    if (state.action === 'resume') output({
+      candidate: JSON.stringify(state), sha: state.sha, version: state.version
+    });
+  } else throw new Error('Usage: release-driver authorize|select|commit|describe');
+} catch (error) {
+  console.error(`release-driver: ${error.message}`);
+  process.exitCode = 1;
+}

@@ -63,3 +63,4 @@
 - [073 · Node.js script guidelines](073_node_script_guidelines/index.md) · 2026-12-08
 - [074 · Python and Node.js migration](074_node_script_migration/index.md) · 2026-12-08
 - [075 · test logging audit](075_test_logging_audit/index.md) · 2026-12-08
+- [076 · PR version impact and release cadence](076_release_versions/index.md) · 2026-12-08

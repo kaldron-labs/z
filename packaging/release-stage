@@ -1,0 +1,222 @@
+#!/usr/bin/env node
+import { createReadStream, statSync } from 'node:fs';
+import { basename } from 'node:path';
+import { digest } from './release-files';
+import { fetchMain, git, gitText, list, push, read, repo, request, write } from './release-github';
+import { SHA_PATTERN, VERSION_PATTERN } from './release-version';
+
+const env = process.env;
+const [command, ...paths] = process.argv.slice(2);
+const releases = `${repo}/releases`;
+const packageName = /^[A-Za-z0-9][A-Za-z0-9_.+-]*\.(deb|ddeb|rpm|pkg\.tar\.zst|zip)$/;
+const runTagPrefix = 'z-release-run/';
+
+function marker(candidate) {
+  return `<!-- Z release candidate ${candidate.sha} -->`;
+}
+
+function matchesDraft(release, candidate) {
+  return release.target_commitish === candidate.sha && release.body === marker(candidate);
+}
+
+function requireCurrent(candidate, local = false) {
+  if (local) git('fetch', '--tags', 'origin', 'main');
+  else fetchMain();
+  const refs = git('for-each-ref', '--format=%(*objectname)', `refs/tags/${runTagPrefix}`);
+  const recorded = new Set(refs.split('\n'));
+  const latest = git('rev-list', '--first-parent', 'origin/main').split('\n').find(sha => recorded.has(sha));
+  if (latest !== candidate.sha) throw new Error(`Candidate ${candidate.sha} is no longer the current release`);
+}
+
+async function assetList(release) {
+  return new Map((await list(`${releases}/${release.id}/assets`)).map(asset => [asset.name, asset]));
+}
+
+async function remove(path) {
+  await request(path, { method: 'DELETE' });
+}
+
+async function publicMatches(release, candidate) {
+  if (release.body !== notes(candidate)) throw new Error('Published release notes differ from the committed changelog');
+  await ensureTag(candidate, false);
+}
+
+async function releaseFor(candidate) {
+  // Drafts do not always resolve through the get-by-tag endpoint.
+  const matches = (await list(releases)).filter(release => release.tag_name === `v${candidate.version}`);
+  if (matches.length > 1) throw new Error(`Multiple releases for v${candidate.version}`);
+  return matches[0];
+}
+
+function notePath(candidate) {
+  return `releases/${candidate.version}/CHANGELOG.md`;
+}
+
+function notes(candidate) {
+  return gitText('show', `${candidate.sha}:${notePath(candidate)}`);
+}
+
+async function prepare(candidate) {
+  let release = await releaseFor(candidate);
+  if (release && !release.draft) {
+    await publicMatches(release, candidate);
+    return undefined;
+  }
+  for (const previous of candidate.unpublished.slice(1)) {
+    const draft = previous.version === candidate.version ? release : await releaseFor(previous);
+    if (draft?.draft && matchesDraft(draft, previous)) {
+      // A publication can fail after creating its public tag and before publishing the draft.
+      await deleteTag(previous);
+      await remove(`${releases}/${draft.id}`);
+      if (draft === release) release = undefined;
+    }
+  }
+  if (!release) {
+    release = await write(releases, 'POST', {
+      tag_name: `v${candidate.version}`, target_commitish: candidate.sha,
+      name: `Z ${candidate.version}`, draft: true, body: marker(candidate)
+    });
+  }
+  if (!release.draft || !matchesDraft(release, candidate)) throw new Error('Draft belongs to a different candidate');
+  return release;
+}
+
+async function tagSha(tag) {
+  try {
+    let { object } = await read(`${repo}/git/ref/tags/${tag}`);
+    while (object.type === 'tag') ({ object } = await read(`${repo}/git/tags/${object.sha}`));
+    if (object.type !== 'commit') throw new Error(`Invalid release tag ${tag}`);
+    return object.sha;
+  } catch (error) {
+    if (error.status === 404) return undefined;
+    throw error;
+  }
+}
+
+async function deleteTag(candidate) {
+  const tag = `v${candidate.version}`;
+  const sha = await tagSha(tag);
+  if (!sha) return;
+  if (sha !== candidate.sha) throw new Error(`Refusing to delete ${tag} at ${sha}`);
+  await remove(`${repo}/git/refs/tags/${tag}`);
+}
+
+async function ensureTag(candidate, create) {
+  const tag = `v${candidate.version}`;
+  let sha = await tagSha(tag);
+  if (!sha && create) {
+    await write(`${repo}/git/refs`, 'POST', { ref: `refs/tags/${tag}`, sha: candidate.sha });
+    sha = await tagSha(tag);
+  }
+  if (sha !== candidate.sha) throw new Error(`Release tag ${tag} does not match ${candidate.sha}`);
+}
+
+async function prepareRun(candidate) {
+  requireCurrent(candidate);
+  const tag = `${runTagPrefix}${env.GITHUB_RUN_ID}`;
+  if (!/^z-release-run\/[0-9]+$/.test(tag)) throw new Error('Missing workflow run ID');
+  const current = await tagSha(tag);
+  if (!current) {
+    git('-c', 'user.name=Z Release', '-c', `user.email=${env.Z_RELEASE_WRITER}`, 'tag', '--annotate', tag,
+      '--message', `release ${candidate.version}`, candidate.sha);
+    const result = push(env.GH_TOKEN, 'origin', `refs/tags/${tag}`);
+    if (result.error) throw result.error;
+    if (result.status !== 0 && await tagSha(tag) !== candidate.sha) throw new Error('Could not bind recovery run');
+  } else if (current !== candidate.sha) throw new Error('Workflow run refers to another candidate');
+  const draft = await prepare(candidate);
+  if (draft) console.log(`Draft for ${candidate.sha}: ${draft.html_url}`);
+}
+
+function assetMatches(file, asset) {
+  return asset?.state === 'uploaded' && asset.size === file.size && asset.digest === `sha256:${file.sha256}`;
+}
+
+async function localFiles() {
+  const expected = new Map(paths.map(path => [basename(path), path]));
+  if (!paths.length || expected.size !== paths.length || ![...expected.keys()].some(name => packageName.test(name))) {
+    throw new Error('Specify at least one package with unique asset names');
+  }
+  const files = [];
+  for (const [name, path] of expected) {
+    if (!packageName.test(name) &&
+        !(name.endsWith('.sha256') && packageName.test(name.slice(0, -7)) && expected.has(name.slice(0, -7)))) {
+      throw new Error(`Invalid package or companion checksum: ${name}`);
+    }
+    const stat = statSync(path);
+    if (!stat.isFile() || !stat.size) throw new Error(`Empty or invalid package file: ${path}`);
+    files.push({ name, path, size: stat.size, sha256: await digest(path) });
+  }
+  return files;
+}
+
+async function upload(release, file) {
+  const url = new URL(release.upload_url.split('{')[0]);
+  url.searchParams.set('name', file.name);
+  const asset = await read(url, { method: 'POST', body: createReadStream(file.path),
+    contentType: 'application/octet-stream', size: file.size });
+  if (!assetMatches(file, asset)) throw new Error(`GitHub digest mismatch for ${file.name}`);
+}
+
+async function publish(candidate) {
+  if (git('status', '--porcelain', '--untracked-files=no')) {
+    throw new Error('Use a clean checkout of the draft commit');
+  }
+  const files = await localFiles();
+  const release = await releaseFor(candidate);
+  if (!release) throw new Error('Release draft is missing. Run Z release on GitHub first.');
+  if (!release.draft) {
+    await publicMatches(release, candidate);
+    const assets = await assetList(release);
+    if (!files.every(file => assetMatches(file, assets.get(file.name)))) {
+      throw new Error('The published release has different assets');
+    }
+    console.log(`Already published ${release.html_url} from ${candidate.sha}`);
+    return;
+  }
+  requireCurrent(candidate, true);
+  if (!matchesDraft(release, candidate)) throw new Error('Check out the commit recorded in the release draft');
+  const expected = new Set(files.map(file => file.name));
+  const assets = await assetList(release);
+  if ([...assets.keys()].some(name => !expected.has(name))) {
+    throw new Error('Supply the complete set of asset paths already on the draft, or remove unwanted draft assets');
+  }
+  for (const file of files) {
+    const asset = assets.get(file.name);
+    if (assetMatches(file, asset)) continue;
+    if (asset) await remove(`${releases}/assets/${asset.id}`);
+    await upload(release, file);
+  }
+  const staged = await assetList(release);
+  if (staged.size !== files.length || !files.every(file => assetMatches(file, staged.get(file.name)))) {
+    throw new Error('Draft assets differ from the local package files');
+  }
+  requireCurrent(candidate, true);
+  await ensureTag(candidate, true);
+  try {
+    await write(`${releases}/${release.id}`, 'PATCH', { draft: false, body: notes(candidate), make_latest: 'true' });
+  } catch (error) {
+    const current = await releaseFor(candidate);
+    if (!current || current.draft) throw error;
+    await publicMatches(current, candidate);
+  }
+  const published = await releaseFor(candidate);
+  if (!published || published.draft) throw new Error('Release is still a draft');
+  await publicMatches(published, candidate);
+  console.log(`Published ${published.html_url} from ${candidate.sha}`);
+}
+
+try {
+  if (command !== 'prepare' && command !== 'publish') {
+    throw new Error('Usage: release-stage prepare | publish PACKAGE [PACKAGE ...]');
+  }
+  const candidate = command === 'prepare' ? JSON.parse(env.Z_CANDIDATE) :
+    { sha: git('rev-parse', 'HEAD'), version: git('show', 'HEAD:VERSION') };
+  if (!SHA_PATTERN.test(candidate.sha) || !VERSION_PATTERN.test(candidate.version)) {
+    throw new Error('Invalid release candidate');
+  }
+  if (command === 'prepare') await prepareRun(candidate);
+  else await publish(candidate);
+} catch (error) {
+  console.error(`release-stage: ${error.message}`);
+  process.exitCode = 1;
+}

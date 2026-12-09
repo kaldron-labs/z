@@ -7,6 +7,7 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['tools/zverify/test/*-test', 'packaging/tests/windows-build-selection',
+      'packaging/tests/release-*-test',
       'zi/itest/residue/node-residue-test', 'zum/itest/zumidp-test',
       'zutcp/bench/wire-analysis-test', 'zutcp/bench/recovery-evidence-test',
       'zfix/bench/load-report-test', 'zhttp/itest/qir-probes-test'],

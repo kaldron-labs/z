@@ -1,0 +1,38 @@
+#!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const real = process.env.Z_RELEASE_ZPROVE;
+const args = process.argv.slice(2);
+const version = args.length === 1 && args[0] === '--version';
+const archive = version ? undefined : mkdtempSync(join(tmpdir(), 'z-release-tap-'));
+try {
+  if (!real) throw new Error('Z_RELEASE_ZPROVE must point at the pinned zprove CLI');
+  const options = version ? [] : ['--norc', '--archive', archive];
+  const result = spawnSync(process.execPath, [real, ...options, ...args], { stdio: 'inherit' });
+  if (result.error) throw result.error;
+  process.exitCode = result.status ?? 1;
+  if (archive && process.exitCode === 0) {
+    const reports = readdirSync(archive, { recursive: true, withFileTypes: true })
+      .filter(entry => entry.isFile() && entry.name !== 'meta.yml');
+    if (!reports.length) throw new Error('zprove produced no TAP reports');
+    for (const entry of reports) {
+      const file = join(entry.parentPath, entry.name);
+      const tap = readFileSync(file, 'utf8');
+      // ZuTest can emit a zero-count subtest for a group of static assertions.
+      // Explicit skip directives still disqualify a subtest.
+      if (!/^ok\b/m.test(tap) || /^1\.\.0\b/m.test(tap) ||
+          /^[ \t]*(?:not )?ok\b[^\r\n]*[ \t]#[ \t]*(?:skip|todo)\b/im.test(tap) ||
+          /^[ \t]*1\.\.\d+[ \t]+(?:#[ \t]*skip\b|todo\b)/im.test(tap)) {
+        throw new Error(`Required tests did not all pass in ${entry.name}`);
+      }
+    }
+  }
+} catch (error) {
+  console.error(`release-zprove: ${error.message}`);
+  process.exitCode = 1;
+} finally {
+  if (archive) rmSync(archive, { recursive: true, force: true });
+}

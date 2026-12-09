@@ -1,0 +1,35 @@
+# Provision the native packages used by the local Ubuntu release test.
+native_dependency() {
+  local name=$1
+  local stage="$buildroot/dependency-$name" package="$buildroot/package-$name"
+  local version artifact
+  version=$(awk -F'|' -v "name=$name" '$1 == name {print $2}' packaging/dependencies/linux-source.lock)
+  [[ -n $version ]]
+  mkdir -p "$stage" "$package/source"
+  scripts/setup-deps fetch --cache "$buildroot/cache" "$name"
+  Z_ONLOAD_CPU_BASELINE="$Z_CPU_BASELINE" \
+    scripts/setup-deps build --cache "$buildroot/cache" --prefix "$stage" --jobs 3 "$name"
+  cp packaging/release-dependency.cmake "$package/source/CMakeLists.txt"
+  cmake -S "$package/source" -B "$package" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib "-DZ_DEP_ROOT=$stage" \
+    "-DZ_DEP_NAME=$name" "-DZ_DEP_VERSION=$version" \
+    "-DZ_DEBIAN_MAINTAINER=$(head -n 1 AUTHORS)"
+  cpack --config "$package/CPackConfig.cmake" -B "$package/artifacts"
+  artifact=$(find "$package/artifacts" -maxdepth 1 -name '*.deb' -type f)
+  [[ -f $artifact ]]
+  apt-get install -y -- "$artifact"
+}
+
+native_release_dependencies() {
+  local version
+  version=$(apt-cache policy libdpdk-dev | awk '/Candidate:/ {print $2}')
+  if [[ -n $version && $version != '(none)' ]] && dpkg --compare-versions "$version" ge 25.11; then
+    apt-get install -y --no-install-recommends libdpdk-dev
+  else
+    apt-get install -y --no-install-recommends meson python3-pyelftools zlib1g-dev libpcap-dev libnuma-dev libbsd-dev
+  fi
+  if ! pkg-config --atleast-version=25.11 libdpdk; then
+    native_dependency dpdk
+  fi
+  native_dependency onload
+}

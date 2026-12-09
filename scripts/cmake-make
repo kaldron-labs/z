@@ -150,6 +150,9 @@ if [ -n "$module" ] && [ ! -s "$build/ZMakeSuites.txt" ]; then
   test_dependency_hint
   die "No $mode suites are enabled for $module${suite_directory:+/$suite_directory} in $build."
 fi
+if [ "${Z_RELEASE_REQUIRE_PASS-}" = yes ] && [ ! -s "$build/ZMakeSuites.txt" ]; then
+  die 'No required unit test suites were selected.'
+fi
 export Z_LOGDIR=${Z_LOGDIR:-$build/logs}
 mkdir -p -- "$Z_LOGDIR"
 run_suite() (
@@ -172,7 +175,17 @@ while IFS= read -r suite <&3; do
   if [ -s "$manifest" ]; then
     run_suite 4< "$manifest"
   else
-    ctest --test-dir "$build" --parallel 1 --stop-on-failure --no-tests=error \
-      --output-on-failure -L "^$suite$"
+    if [ "${Z_RELEASE_REQUIRE_PASS-}" = yes ]; then
+      report=$build/ZMakeTests/$suite.junit.xml
+      mkdir -p "$build/ZMakeTests"
+      ctest --test-dir "$build" --parallel 1 --stop-on-failure --no-tests=error \
+        --output-on-failure --output-junit "$report" -L "^$suite$"
+      if ! grep -q '<testcase ' "$report" || grep -Eq '<(skipped|failure|error)([[:space:]/>])' "$report"; then
+        die "Required tests did not all pass in $suite."
+      fi
+    else
+      ctest --test-dir "$build" --parallel 1 --stop-on-failure --no-tests=error \
+        --output-on-failure -L "^$suite$"
+    fi
   fi
 done 3< "$build/ZMakeSuites.txt"

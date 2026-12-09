@@ -1,0 +1,156 @@
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const stage = fileURLToPath(new URL('../release-stage', import.meta.url));
+
+it('publishes local packages, retries a partial upload, and recovers a lost publish response', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'z-release-stage-'));
+  const server = createServer();
+  try {
+    const git = (...args) => execFileSync('git', args,
+      { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    git('init');
+    git('config', 'user.name', 'Release bot');
+    git('config', 'user.email', 'release@example.org');
+    const version = '0.1.1';
+    const changelog = '# Z 0.1.1\n\n- (patch) [repository] correct the configuration  \n';
+    mkdirSync(join(root, 'releases', version), { recursive: true });
+    writeFileSync(join(root, 'releases', version, 'CHANGELOG.md'), changelog);
+    writeFileSync(join(root, 'VERSION'), `${version}\n`);
+    git('add', '.');
+    git('commit', '-m', 'release 0.1.1');
+    const sha = git('rev-parse', 'HEAD');
+    git('branch', '-M', 'main');
+    git('tag', '-a', 'z-release-run/101', '-m', '{}');
+    git('remote', 'add', 'origin', root);
+    const candidate = { sha, version, unpublished: [] };
+    const prefix = '/repos/fixture/z';
+    let draftExists = false;
+    const release = { id: 1, tag_name: 'v0.1.1', target_commitish: sha, draft: true,
+      body: `<!-- Z release candidate ${sha} -->`, html_url: 'https://example.org/release' };
+    const assets = new Map();
+    let nextId = 1;
+    let tag;
+    let interrupted = true;
+    const uploadCounts = new Map();
+    server.on('request', async (request, response) => {
+      const url = new URL(request.url, 'http://localhost');
+      const path = url.pathname;
+      const data = [];
+      for await (const chunk of request) data.push(chunk);
+      const body = Buffer.concat(data);
+      const reply = (status, json) => {
+        response.writeHead(status, { 'Content-Type': 'application/json' });
+        response.end(JSON.stringify(json));
+      };
+      if (path === `${prefix}/releases`) {
+        if (request.method === 'GET') return reply(200, draftExists ? [release] : []);
+        if (request.method === 'POST' && !draftExists) {
+          const record = JSON.parse(body);
+          if (record.tag_name !== release.tag_name || record.target_commitish !== sha ||
+              record.draft !== true || record.body !== release.body) return reply(422, {});
+          draftExists = true;
+          return reply(201, release);
+        }
+      }
+      if (path === `${prefix}/releases/1/assets`) {
+        return reply(200, [...assets.values()].map(({ record }) => record));
+      }
+      if (path.startsWith(`${prefix}/releases/assets/`)) {
+        const id = Number(path.split('/').at(-1));
+        const asset = assets.get(id);
+        if (!asset) return reply(404, { error: 'asset not found' });
+        if (request.method === 'DELETE') {
+          assets.delete(id);
+          response.writeHead(204);
+          return response.end();
+        }
+        response.writeHead(200, { 'Content-Type': 'application/octet-stream' });
+        return response.end(asset.body);
+      }
+      if (path === '/upload') {
+        const name = url.searchParams.get('name');
+        uploadCounts.set(name, (uploadCounts.get(name) ?? 0) + 1);
+        if (interrupted && name.endsWith('.sha256')) {
+          interrupted = false;
+          return reply(502, { error: 'transient failure' });
+        }
+        const id = nextId++;
+        const record = { id, name, size: body.length, state: 'uploaded',
+          digest: `sha256:${createHash('sha256').update(body).digest('hex')}` };
+        assets.set(id, { record, body });
+        return reply(201, record);
+      }
+      if (path === `${prefix}/git/ref/tags/v0.1.1`) {
+        return tag ? reply(200, { object: { type: 'commit', sha: tag } }) : reply(404, {});
+      }
+      if (path === `${prefix}/git/ref/tags/z-release-run/101`) {
+        return reply(200, { object: { type: 'commit', sha } });
+      }
+      if (path === `${prefix}/git/refs`) {
+        tag = JSON.parse(body).sha;
+        return reply(201, {});
+      }
+      if (request.method === 'PATCH' && path === `${prefix}/releases/1`) {
+        Object.assign(release, JSON.parse(body));
+        return response.destroy();
+      }
+      return reply(404, { path, method: request.method });
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const api = `http://127.0.0.1:${server.address().port}`;
+    release.upload_url = `${api}/upload{?name,label}`;
+    const directory = join(root, 'qualified');
+    const filename = 'zof-0.1.1-windows-x64-gcc.zip';
+    mkdirSync(directory);
+    writeFileSync(join(directory, filename), 'package data');
+    writeFileSync(join(directory, `${filename}.sha256`), 'checksum recorded by packager');
+
+    async function run(command, ...files) {
+      return await new Promise((resolve, reject) => {
+        const child = spawn(process.execPath, [stage, command, ...files.map(file => join(directory, file))], {
+          cwd: root, env: { ...process.env, GITHUB_API_URL: api, GITHUB_REPOSITORY: 'fixture/z',
+            GITHUB_RUN_ID: '101', GH_TOKEN: 'test-token', Z_CANDIDATE: JSON.stringify(candidate) }
+        });
+        let stdout = '';
+        let stderr = '';
+        child.stdout.on('data', chunk => { stdout += chunk; });
+        child.stderr.on('data', chunk => { stderr += chunk; });
+        child.on('error', reject);
+        child.on('close', code => resolve({ stdout, stderr, code }));
+      });
+    }
+
+    expect((await run('publish', filename)).stderr).toContain('Release draft is missing');
+    const prepared = await run('prepare');
+    expect(prepared.code, prepared.stderr).toBe(0);
+    expect(prepared.stdout).toContain(`Draft for ${sha}`);
+    writeFileSync(join(root, 'VERSION'), '9.9.9\n');
+    expect((await run('publish', filename)).stderr).toContain('clean checkout');
+    git('restore', 'VERSION');
+    const checksum = `${filename}.sha256`;
+    expect((await run('publish')).stderr).toContain('Specify at least one package');
+    expect((await run('publish', checksum)).stderr).toContain('Specify at least one package');
+    expect((await run('publish', filename, checksum)).stderr).toContain('transient failure');
+    expect(release.draft).toBe(true);
+    expect(tag).toBeUndefined();
+    const result = await run('publish', filename, checksum);
+    expect(result.code, result.stderr).toBe(0);
+    expect(uploadCounts.get(filename)).toBe(1);
+    expect(tag).toBe(sha);
+    expect(release.draft).toBe(false);
+    expect(release.body).toBe(changelog);
+    expect((await run('publish', filename, checksum)).code).toBe(0);
+    writeFileSync(join(directory, filename), 'unexpected package data');
+    expect((await run('publish', filename, checksum)).stderr).toContain('different assets');
+
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    rmSync(root, { force: true, recursive: true });
+  }
+});

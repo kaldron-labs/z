@@ -1,0 +1,69 @@
+import { parsePrVersion } from '../pr-version';
+import { collectPullRequests, releaseVersion } from '../release-version';
+
+describe('the first line of a release PR description', () => {
+  it.each(['patch', 'minor', 'major'])('accepts %s and preserves spelling on CRLF', impact => {
+    const line = `(${impact}) [repository] Build the SDK  `;
+    expect(parsePrVersion(`${line}\r\nThe full description`)).toEqual({
+      impact, module: 'repository', line
+    });
+  });
+
+  it.each([
+    [null, /version|Start/],
+    ['\n(patch) [zi] fix', /Start/],
+    ['(patch) zi fix', /module/],
+    ['(patch) [] fix', /module/],
+    ['(patch) [ ] fix', /module/],
+    ['(minor) [zws] ', /summary/],
+    ['(minor) [zws] \t', /summary/]
+  ])('rejects %j', (body, error) => {
+    expect(() => parsePrVersion(body)).toThrow(error);
+  });
+});
+
+describe('release version commits', () => {
+  it('uses the highest impact once and keeps both lines in merge order', () => {
+    const lines = ['(patch) [zi] fix ZmFn use in ZiMultiplex',
+      '(minor) [zws] harden websockets upgrade from http'];
+    expect(releaseVersion('0.1.9', lines.map((body, index) => ({ number: index + 1, body }))))
+      .toEqual({ version: '0.2.0', changelog: `# Z 0.2.0\n\n- ${lines.join('\n- ')}\n` });
+  });
+
+  it('bumps patch for an empty manual batch', () => {
+    expect(releaseVersion('0.1.0', []).version).toBe('0.1.1');
+  });
+
+  it('resets both lower fields on a major bump', () => {
+    expect(releaseVersion('1.2.3', [{ number: 12, body: '(major) [repository] update SDK' }]).version)
+      .toBe('2.0.0');
+  });
+
+  it('identifies the PR that needs correction', () => {
+    expect(() => releaseVersion('0.1.0', [{ number: 13, body: 'missing prefix' }]))
+      .toThrow(/PR #13/);
+  });
+});
+
+describe('collecting merged PRs on main', () => {
+  const pr = (number, merge_commit_sha, ref = 'main', full_name = 'kaldron-labs/z', merged_at = '2026-12-08') =>
+    ({ number, merge_commit_sha, merged_at, base: { ref, repo: { full_name } } });
+
+  it('preserves introduction order across merge, squash, rebase and direct pushes', async () => {
+    const associated = {
+      direct: [pr(88, 'direct', 'branch'), pr(89, 'direct', 'main', 'fork/z'),
+        pr(90, 'direct', 'main', 'kaldron-labs/z', null), pr(91, 'outside')],
+      merge: [pr(51, 'merge')], mergedCommit: [pr(51, 'merge')], squash: [pr(21, 'squash')],
+      rebaseFirst: [pr(11, 'rebaseSecond')], rebaseSecond: [pr(11, 'rebaseSecond')]
+    };
+    const groups = [['direct'], ['merge', 'mergedCommit'], ['squash'], ['rebaseFirst'], ['rebaseSecond']];
+    expect(await collectPullRequests(groups, 'kaldron-labs/z', sha => associated[sha]))
+      .toEqual([51, 21, 11]);
+  });
+
+  it('propagates an API error', async () => {
+    await expect(collectPullRequests([['commit']], 'kaldron-labs/z', () => {
+      throw new Error('GitHub API unavailable');
+    })).rejects.toThrow('GitHub API unavailable');
+  });
+});

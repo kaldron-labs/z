@@ -1,12 +1,11 @@
 #!/usr/bin/env node
-import { createHash } from 'node:crypto';
-import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { digest, readBuildInfo } from './release-files';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const buildFields = ['architecture', 'compiler', 'components', 'configuration', 'cpu_baseline', 'system', 'version'];
 const usage = 'Usage: release-manifest --build-info FILE --dependencies FILE --runtime RUNTIME ' +
   '[--source-sha256 HASH] [--image IMAGE=sha256:DIGEST] OUTPUT_DIR ARTIFACT ...';
 
@@ -14,28 +13,6 @@ function lines(path) {
   const values = readFileSync(path, 'utf8').split(/\r?\n/);
   if (values.at(-1) === '') values.pop();
   return values;
-}
-
-async function digest(path) {
-  const checksum = createHash('sha256');
-  for await (const block of createReadStream(path)) checksum.update(block);
-  return checksum.digest('hex');
-}
-
-function readBuildInfo(path) {
-  const fields = Object.create(null);
-  for (const line of lines(path)) {
-    const separator = line.indexOf('\t');
-    if (separator < 0) throw new Error('invalid or incomplete CMake build information');
-    const key = line.slice(0, separator);
-    if (Object.hasOwn(fields, key)) throw new Error(`duplicate build field ${key}`);
-    fields[key] = line.slice(separator + 1);
-  }
-  if (Object.keys(fields).length !== buildFields.length || !buildFields.every(key => fields[key])) {
-    throw new Error('invalid or incomplete CMake build information');
-  }
-  fields.components = fields.components.split(';');
-  return fields;
 }
 
 function readImages(args) {

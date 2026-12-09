@@ -1,0 +1,91 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
+
+const repository = process.env.GITHUB_REPOSITORY;
+const api = process.env.GITHUB_API_URL ?? 'https://api.github.com';
+export const repo = `/repos/${repository}`;
+
+export async function request(path, { method = 'GET', body, token = process.env.GH_TOKEN,
+  accept = 'application/vnd.github+json', contentType = 'application/json', size } = {}) {
+  if (!token) throw new Error('Missing GitHub API token');
+  const url = new URL(path, api);
+  // Release asset uploads use a distinct GitHub origin.
+  if (![new URL(api).origin, 'https://uploads.github.com'].includes(url.origin)) {
+    throw new Error(`Unexpected GitHub API origin: ${url.origin}`);
+  }
+  const headers = { Authorization: `Bearer ${token}`, Accept: accept,
+    'X-GitHub-Api-Version': '2022-11-28' };
+  if (body !== undefined) headers['Content-Type'] = contentType;
+  if (size !== undefined) headers['Content-Length'] = String(size);
+  const response = await fetch(url, { method, headers, body, duplex: 'half' });
+  if (!response.ok) {
+    const error = new Error(`GitHub ${method} ${url.pathname} returned ${response.status}: ${await response.text()}`);
+    error.status = response.status;
+    throw error;
+  }
+  return response;
+}
+
+export async function read(path, options) {
+  return (await request(path, options)).json();
+}
+
+export async function list(path) {
+  const values = [];
+  let url = `${path}${path.includes('?') ? '&' : '?'}per_page=100`;
+  while (url) {
+    const response = await request(url);
+    const page = await response.json();
+    if (!Array.isArray(page)) throw new Error(`Expected a paginated array at ${path}`);
+    values.push(...page);
+    url = /<([^>]+)>; rel="next"/.exec(response.headers.get('link') ?? '')?.[1];
+  }
+  return values;
+}
+
+export function write(path, method, data) {
+  return read(path, { method, body: JSON.stringify(data) });
+}
+
+export function gitText(...args) {
+  return execFileSync('git', args, { encoding: 'utf8' });
+}
+
+function authenticatedGit(...args) {
+  const token = process.env.GH_TOKEN;
+  const header = Buffer.from(`x-access-token:${token}`).toString('base64');
+  return execFileSync('git', ['--config-env=http.extraheader=Z_RELEASE_AUTH', ...args], {
+    encoding: 'utf8',
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', Z_RELEASE_AUTH: `AUTHORIZATION: basic ${header}` }
+  });
+}
+
+export function fetchMain() {
+  authenticatedGit('fetch', '--prune', '--prune-tags', '--tags', 'origin', 'main');
+}
+
+export function remoteTagCommit(tag) {
+  return authenticatedGit('ls-remote', '--tags', 'origin', `refs/tags/${tag}^{}`).split('\t', 1)[0];
+}
+
+export function git(...args) {
+  return gitText(...args).trimEnd();
+}
+
+export function push(token, ...args) {
+  if (!token) throw new Error('Missing release writer token');
+  const header = Buffer.from(`x-access-token:${token}`).toString('base64');
+  // Give only this git process credentials. Do not retain them in a checkout.
+  return spawnSync('git', ['--config-env=http.extraheader=Z_RELEASE_AUTH', 'push', ...args], {
+    stdio: 'inherit',
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', Z_RELEASE_AUTH: `AUTHORIZATION: basic ${header}` }
+  });
+}
+
+export function output(fields) {
+  for (const [name, value] of Object.entries(fields)) {
+    const line = `${name}=${value}\n`;
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, line);
+    else process.stdout.write(line);
+  }
+}

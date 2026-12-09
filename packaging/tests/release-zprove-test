@@ -1,0 +1,33 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+const fromVerifier = createRequire(new URL('../../tools/zverify/package.json', import.meta.url));
+const real = fromVerifier.resolve('zprove/bin/zprove.js');
+const wrapper = fileURLToPath(new URL('../release-zprove', import.meta.url));
+
+it.each([
+  ['1..1\nok 1 - passed\n', 0],
+  ['1..1\nnot ok 1 - failed\n', 1],
+  ['1..1\nok 1 - optional # SKIP environment\n', 1],
+  ['1..1\nnot ok 1 - later # TODO planned\n', 1],
+  ['1..0\n', 1],
+  ['TAP version 14\n1..1\n# Subtest: static assertions\n    1..0\nok 1 - static assertions\n', 0],
+  ['TAP version 14\n1..1\n# Subtest: optional\n    1..0 # SKIP environment\nok 1 - optional\n', 1],
+  ['1..0 # SKIP no prereqs\n', 1]
+])('applies the all-passed gate to TAP %j', (tap, expected) => {
+  const directory = mkdtempSync(join(tmpdir(), 'z-release-strict-tap-'));
+  try {
+    writeFileSync(join(directory, 'emitter.t'), tap);
+    const run = spawnSync(process.execPath, [wrapper, '--', 'emitter.t'], {
+      env: { ...process.env, Z_RELEASE_ZPROVE: real }, cwd: directory, encoding: 'utf8'
+    });
+    expect(run.stderr, run.stdout).not.toContain('ERR_MODULE_NOT_FOUND');
+    expect(run.status, run.stderr + run.stdout).toBe(expected);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

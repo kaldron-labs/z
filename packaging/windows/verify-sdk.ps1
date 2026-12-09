@@ -4,6 +4,8 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $Cache,
 
+    [switch] $AllComponents,
+
     [ValidatePattern('^[0-9a-fA-F]{64}$')]
     [string] $SourceSha256
 )
@@ -68,12 +70,40 @@ try {
         }
     }
 
+    $components = @('http')
+    if ($AllComponents) {
+        $components = @('all')
+        $buildInfo = Join-Path $sdk 'ZBuildInfo.tsv'
+        $metadata = @{}
+        foreach ($line in Get-Content -LiteralPath $buildInfo) {
+            $field, $value = $line -split "`t", 2
+            $metadata.Add($field, $value)
+        }
+        foreach ($field in @('version', 'configuration', 'architecture', 'system', 'compiler', 'cpu_baseline')) {
+            if ($metadata[$field] -cne $manifest.build.$field) { throw "SDK metadata mismatch for $field" }
+        }
+        if ($metadata.components -cne ($manifest.build.components -join ';')) {
+            throw 'SDK component inventory differs from its manifest'
+        }
+    }
+
     $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
     $env:CMAKE_PREFIX_PATH = ''
     $env:PKG_CONFIG = ''
     $env:PKG_CONFIG_PATH = ''
     & (Join-Path $root 'scripts/setup-windows-tools.ps1') -Cache $Cache -FixtureInstallRoot (Join-Path $Cache tools) `
-        -Tools @('cmake', 'ninja', 'gcc') -Components @('http') -Offline
+        -Tools @('cmake', 'ninja', 'gcc') -Components $components -Offline
+    if ($AllComponents) {
+        Invoke-ZNative cmake.exe @("-DZ_BUILD_INFO=$buildInfo", '-P', (Join-Path $root 'packaging/release-components.cmake'))
+        $inventory = Get-Content -LiteralPath (Join-Path $sdk 'install-inventory.txt')
+        if (!$inventory) { throw 'Empty SDK installation inventory' }
+        foreach ($path in $inventory) {
+            if (!$path -or [IO.Path]::IsPathRooted($path) -or $path -match '(^|/)\.\.(/|$)' -or
+                !(Test-Path -LiteralPath (Join-Path $sdk $path) -PathType Leaf)) {
+                throw "Missing or invalid SDK inventory path: $path"
+            }
+        }
+    }
     $env:PATH = "$(Join-Path $sdk bin);$env:PATH"
     $env:CMAKE_PREFIX_PATH = "$sdk;$env:CMAKE_PREFIX_PATH"
     $env:PKG_CONFIG_PATH = "$(Join-Path $sdk 'lib/pkgconfig');$env:PKG_CONFIG_PATH"

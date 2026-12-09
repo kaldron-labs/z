@@ -1,0 +1,52 @@
+import { parsePrVersion } from './pr-version';
+
+export const VERSION_PATTERN = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
+export const SHA_PATTERN = /^[0-9a-f]{40}$/;
+const impacts = ['patch', 'minor', 'major'];
+
+export function releaseVersion(previous, pullRequests) {
+  const match = VERSION_PATTERN.exec(previous);
+  if (!match) throw new Error(`Invalid release version: ${previous}`);
+  let highest = 0;
+  const lines = pullRequests.map(({ number, body }) => {
+    try {
+      const declaration = parsePrVersion(body);
+      highest = Math.max(highest, impacts.indexOf(declaration.impact));
+      return declaration.line;
+    } catch (error) {
+      throw new Error(`PR #${number}: ${error.message}`, { cause: error });
+    }
+  });
+  const position = 2 - highest;
+  const version = match.slice(1).map((field, index) => {
+    if (index > position) return '0';
+    if (index === position) return String(BigInt(field) + 1n);
+    return field;
+  }).join('.');
+  const entries = lines.length ?
+    lines.map(line => `- ${line}`).join('\n') :
+    'Owner-triggered release with no merged PRs since the previous release.';
+  return { version, changelog: `# Z ${version}\n\n${entries}\n` };
+}
+
+export async function collectPullRequests(groups, repository, associated) {
+  const positions = new Map();
+  const included = new Map();
+  for (const [position, commits] of groups.entries()) {
+    for (const sha of commits) positions.set(sha, position);
+  }
+  for (const commits of groups) {
+    for (const sha of commits) {
+      for (const pr of await associated(sha)) {
+        const position = positions.get(pr.merge_commit_sha);
+        if (position !== undefined && pr.merged_at && pr.base?.ref === 'main' &&
+            pr.base.repo?.full_name === repository) {
+          included.set(pr.number, { position, merged: pr.merged_at });
+        }
+      }
+    }
+  }
+  return [...included.entries()].sort(([a, first], [b, second]) =>
+    first.position - second.position || first.merged.localeCompare(second.merged) || a - b)
+    .map(([number]) => number);
+}

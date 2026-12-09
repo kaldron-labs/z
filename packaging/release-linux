@@ -1,0 +1,91 @@
+#!/bin/bash
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+case ${1-} in
+  test)
+    sha=$(git rev-parse --verify "${2:-HEAD}^{commit}")
+    work=$(mktemp -d)
+    trap 'rm -rf "$work"' EXIT
+    git archive "$sha" | tar -xf - -C "$work"
+    docker run --rm --init -v "$work:/src:ro" ubuntu:26.04 /src/packaging/release-linux test-in-container
+    printf 'Tested release source %s\n' "$sha"
+    exit
+    ;;
+  test-in-container) ;;
+  *) printf 'Usage: release-linux test [SHA]\n' >&2; exit 2 ;;
+esac
+
+buildroot=/var/tmp/z-release
+source_dir=$buildroot/source
+mkdir -p "$source_dir"
+cp -R /src/. "$source_dir"
+cd "$source_dir"
+Z_TARGET_ARCH=x86_64
+Z_CPU_BASELINE=x86-64
+[[ $(uname -m) == "$Z_TARGET_ARCH" ]]
+
+apt-get update
+apt-get install -y --no-install-recommends ca-certificates cmake gcc g++ make ninja-build \
+  pkgconf curl git nodejs npm sudo file dpkg-dev python3 xz-utils unzip debianutils
+
+if [[ $(printf '%s\n' "$(ninja --version)" 1.13 | sort -V | head -n 1) != 1.13 ]]; then
+  ninja_archive=ninja-linux.zip
+  ninja_sha=5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6
+  curl -fsSL --retry 2 "https://github.com/ninja-build/ninja/releases/download/v1.13.2/$ninja_archive" \
+    -o "$buildroot/$ninja_archive"
+  printf '%s  %s\n' "$ninja_sha" "$buildroot/$ninja_archive" | sha256sum --check
+  unzip -p "$buildroot/$ninja_archive" ninja > /usr/local/bin/ninja
+  chmod 0755 /usr/local/bin/ninja
+fi
+
+make_jobs=1
+memory_bytes=$(awk '/^MemTotal:/ {printf "%.0f\n", $2 * 1024}' /proc/meminfo)
+if [[ -r /sys/fs/cgroup/memory.max ]]; then
+  read -r memory_limit </sys/fs/cgroup/memory.max
+  if [[ $memory_limit != max && $memory_limit -lt $memory_bytes ]]; then
+    memory_bytes=$memory_limit
+  fi
+fi
+parallel_memory=$((24 * 1024 ** 3))
+# Compiling large Zhttp and Zum translation units can exhaust available memory.
+if [[ $memory_bytes -ge $parallel_memory ]]; then
+  make_jobs=3
+fi
+if [[ $(printf '%s\n' "$(make --version | awk 'NR == 1 {print $NF}')" 4.4 | sort -V | head -n 1) != 4.4 ]]; then
+  make_jobs=1
+fi
+
+pcre_candidate=$(apt-cache policy libpcre3-dev | awk '/Candidate:/ {print $2}')
+if [[ -z $pcre_candidate || $pcre_candidate == '(none)' ]]; then
+  # Build the pinned PCRE dependency when Ubuntu lacks the development package.
+  prefix="$buildroot/pcre"
+  scripts/setup-deps fetch --cache "$buildroot/cache" pcre
+  scripts/setup-deps build --cache "$buildroot/cache" --prefix "$prefix" pcre
+  maintainer=$(head -n 1 AUTHORS)
+  cmake -S packaging/debian/pcre -B "$buildroot/pcre-deb" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_INSTALL_PREFIX=/usr "-DZ_PCRE_PREFIX=$prefix" "-DZ_DEBIAN_MAINTAINER=$maintainer"
+  cpack --config "$buildroot/pcre-deb/CPackConfig.cmake" -B "$buildroot/pcre-packages"
+  apt-get install -y "$buildroot/pcre-packages/"*.deb
+  export Z_DEBIAN_PCRE_DEV_PACKAGE=libzof-pcre-dev
+fi
+
+# Run configuration and unit tests as an unprivileged user.
+useradd --create-home --shell /bin/bash zrelease
+chown -R zrelease "$buildroot"
+printf 'zrelease ALL=(root) NOPASSWD: ALL\n' >/etc/sudoers.d/zrelease
+chmod 0440 /etc/sudoers.d/zrelease
+as_builder() { sudo --preserve-env=Z_DEBIAN_PCRE_DEV_PACKAGE,ZPROVE_JS,Z_RELEASE_REQUIRE_PASS,Z_RELEASE_ZPROVE,Z_CMAKE_MAKE_MODE -u zrelease -H -- "$@"; }
+
+. packaging/release-dependencies
+native_release_dependencies
+
+# Ztls unit tests run the locked Go fixtures with networking disabled.
+apt-get install -y --no-install-recommends golang-go
+as_builder go -C ztls/test/keyfixture mod download
+as_builder go -C ztls/test/keyfixture mod verify
+Z_RELEASE_ZPROVE=$(as_builder scripts/install-zprove)
+export Z_RELEASE_ZPROVE ZPROVE_JS="$source_dir/packaging/release-zprove" Z_RELEASE_REQUIRE_PASS=yes
+Z_CMAKE_MAKE_MODE=test as_builder ./zconfig.sh --non-interactive --scope system \
+  --compiler gcc --build release --components all --profile contributor
+as_builder env MAKEFLAGS="-j$make_jobs" make test

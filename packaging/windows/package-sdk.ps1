@@ -47,6 +47,12 @@ $stage = Join-Path ([IO.Path]::GetTempPath()) ("Z SDK " + [Guid]::NewGuid().ToSt
 $pending = Join-Path $output ('.' + [Guid]::NewGuid().ToString('N') + '.zip')
 try {
     Invoke-ZNative cmake.exe @('--install', $build, '--prefix', $stage)
+    Copy-Item -LiteralPath (Join-Path $build 'ZBuildInfo.tsv') -Destination (Join-Path $stage 'ZBuildInfo.tsv')
+    $files = Get-Content -LiteralPath (Join-Path $build 'install_manifest.txt') | ForEach-Object {
+        [IO.Path]::GetRelativePath($stage, $_).Replace('\', '/')
+    }
+    if (!$files) { throw 'SDK installation did not produce an inventory' }
+    $files | Set-Content -LiteralPath (Join-Path $stage 'install-inventory.txt') -Encoding utf8
     foreach ($file in @('include/zof/ZuLib.hh', 'include/zof/ZBuildConfig.hh',
                         'include/zof/ZVersion.hh', 'lib/ZuUTF8.o',
                         'lib/cmake/zof/zofConfig.cmake', 'lib/pkgconfig/Zu.pc',

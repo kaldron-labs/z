@@ -1,0 +1,228 @@
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const driver = fileURLToPath(new URL('../release-driver', import.meta.url));
+const writer = '123+release[bot]@users.noreply.github.com';
+let root;
+let source;
+let remote;
+let server;
+let api;
+let baseline;
+let publications;
+let associations;
+let membership;
+let beforeReadingPR;
+
+function git(cwd, ...args) {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+}
+
+function commit(name) {
+  git(source, 'commit', '--allow-empty', '-m', name);
+  return git(source, 'rev-parse', 'HEAD');
+}
+
+function pr(number, merge_commit_sha, body = '(patch) [repository] correct the configuration') {
+  return { number, merge_commit_sha, body, merged: true, merged_at: '2026-12-08',
+    base: { ref: 'main', repo: { full_name: 'fixture/z' } } };
+}
+
+async function run(command, options = {}, args = []) {
+  const values = {
+    ...process.env, RUNNER_TEMP: root, GITHUB_REPOSITORY: 'fixture/z',
+    GITHUB_REPOSITORY_OWNER: 'fixture', GITHUB_REF: 'refs/heads/main',
+    GITHUB_ACTOR: 'owner', Z_TRIGGERING_ACTOR: 'owner', GITHUB_RUN_ATTEMPT: '1',
+    GITHUB_EVENT_NAME: 'schedule', GITHUB_API_URL: api, GITHUB_RUN_ID: '101',
+    Z_RELEASE_BASELINE: baseline, Z_RELEASE_WRITER: writer, GH_TOKEN: 'read-token',
+    Z_WRITE_TOKEN: 'write-token', Z_OWNER_READ_TOKEN: 'owner-read-token', ...options
+  };
+  return await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [driver, command, ...args], { cwd: source, env: values });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', chunk => { stdout += chunk; });
+    child.stderr.on('data', chunk => { stderr += chunk; });
+    child.on('error', reject);
+    child.on('close', code => resolve({ stdout, stderr, code }));
+  });
+}
+
+function state() {
+  return JSON.parse(readFileSync(join(root, 'z-release-state.json'), 'utf8'));
+}
+
+beforeEach(async () => {
+  root = mkdtempSync(join(tmpdir(), 'z-release-driver-'));
+  source = join(root, 'src');
+  remote = join(root, 'origin');
+  mkdirSync(source);
+  mkdirSync(remote);
+  git(remote, 'init', '--bare', '--initial-branch=main');
+  git(source, 'init', '--initial-branch=main');
+  git(source, 'config', 'user.name', 'Developer');
+  git(source, 'config', 'user.email', 'developer@example.org');
+  git(source, 'remote', 'add', 'origin', remote);
+  writeFileSync(join(source, 'VERSION'), '0.1.0\n');
+  git(source, 'add', 'VERSION');
+  baseline = commit('Activate release workflow');
+  git(source, 'push', 'origin', 'main');
+  publications = [];
+  associations = new Map();
+  membership = new Map([
+    ['owner', { state: 'active', role: 'admin' }],
+    ['member', { state: 'active', role: 'member' }]
+  ]);
+  beforeReadingPR = undefined;
+  server = createServer((request, response) => {
+    const url = new URL(request.url, 'http://localhost');
+    const parts = url.pathname.split('/');
+    let result;
+    if (parts[1] === 'orgs') result = membership.get(parts.at(-1));
+    else if (parts.at(-1) === 'releases') result = publications;
+    else if (parts.at(-1) === 'pulls') result = associations.get(parts.at(-2)) ?? [];
+    else if (parts.at(-2) === 'pulls') {
+      beforeReadingPR?.();
+      result = [...associations.values()].flat().find(entry => entry.number === Number(parts.at(-1)));
+    }
+    response.writeHead(result === undefined ? 404 : 200, { 'Content-Type': 'application/json' });
+    response.end(JSON.stringify(result ?? { message: 'not found' }));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  api = `http://127.0.0.1:${server.address().port}`;
+});
+
+afterEach(async () => {
+  await new Promise(resolve => server.close(resolve));
+  rmSync(root, { force: true, recursive: true });
+});
+
+it('does not test an empty nightly but an owner dispatch can release it', async () => {
+  expect((await run('select')).code).toBe(0);
+  expect(state().action).toBe('none');
+  expect((await run('select', { GITHUB_EVENT_NAME: 'workflow_dispatch' })).code).toBe(0);
+  expect(state()).toMatchObject({ action: 'test', tip: baseline, prs: [] });
+});
+
+it('rejects unauthorized owners, rerun actors and refs', async () => {
+  const manual = { GITHUB_EVENT_NAME: 'workflow_dispatch' };
+  expect((await run('authorize', manual)).code).toBe(0);
+  expect((await run('authorize', { ...manual, GITHUB_ACTOR: 'member' })).stderr)
+    .toMatch(/active organization owner/);
+  const nonmember = await run('authorize', { ...manual, GITHUB_ACTOR: 'nonmember' });
+  expect(nonmember.code).toBe(1);
+  expect(nonmember.stderr).toMatch(/active organization owner/);
+  expect((await run('authorize', { GITHUB_RUN_ATTEMPT: '2', Z_TRIGGERING_ACTOR: 'member' })).code).toBe(1);
+  expect((await run('authorize', { ...manual, GITHUB_REF: 'refs/heads/topic' })).code).toBe(1);
+});
+
+it('recovers a pushed candidate before its draft without retesting or adding later merges', async () => {
+  const tip = commit('Merge a feature');
+  git(source, 'push', 'origin', 'main');
+  associations.set(tip, [pr(15, tip, '(minor) [repository] add feature')]);
+  expect((await run('select')).code).toBe(0);
+  expect(state()).toMatchObject({ action: 'test', tip, prs: [15] });
+  expect((await run('commit')).code).toBe(1);
+  writeFileSync(join(root, 'z-release-tested'), tip);
+  const committed = await run('commit');
+  expect(committed.stderr).not.toContain('release-driver:');
+  expect(committed.code).toBe(0);
+  const sha = git(remote, 'rev-parse', 'main');
+  expect(git(remote, 'rev-parse', 'main^')).toBe(tip);
+  expect(git(remote, 'show', '-s', '--format=%s', sha)).toBe('release 0.2.0');
+  expect(git(remote, 'show', `${sha}:releases/0.2.0/CHANGELOG.md`))
+    .toBe('# Z 0.2.0\n\n- (minor) [repository] add feature');
+  git(source, 'switch', '-C', 'main', sha);
+  const later = commit('Merge more work');
+  git(source, 'push', 'origin', 'main');
+  associations.set(later, [pr(18, later)]);
+  expect((await run('select', { GITHUB_RUN_ID: '102' })).code).toBe(0);
+  expect(state()).toMatchObject({ action: 'resume', sha, version: '0.2.0' });
+
+  git(remote, 'tag', 'v0.2.0', sha);
+  publications.push({ tag_name: 'v0.2.0', draft: false });
+  expect((await run('select', { GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_RUN_ATTEMPT: '2' })).code).toBe(0);
+  expect(state().action).toBe('none');
+  expect((await run('select', { GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_RUN_ID: '103' })).code).toBe(0);
+  expect(state()).toMatchObject({ action: 'test', tip: later, previous: '0.2.0', prs: [18] });
+});
+
+it('refuses to write a version commit on a branch tip that advanced', async () => {
+  const manual = { GITHUB_EVENT_NAME: 'workflow_dispatch' };
+  expect((await run('select', manual)).code).toBe(0);
+  writeFileSync(join(root, 'z-release-tested'), baseline);
+  const next = commit('Direct push');
+  git(source, 'push', 'origin', 'main');
+  expect((await run('commit', manual)).stdout).toContain('race=true');
+  expect(git(remote, 'rev-parse', 'main')).toBe(next);
+  expect((await run('select', manual)).code).toBe(0);
+  expect(state()).toMatchObject({ action: 'test', tip: next });
+});
+
+it('keeps the run tag and version commit out of the remote when the push lease fails', async () => {
+  const tip = commit('Merge a patch');
+  associations.set(tip, [pr(15, tip)]);
+  git(source, 'push', 'origin', 'main');
+  expect((await run('select')).code).toBe(0);
+  writeFileSync(join(root, 'z-release-tested'), tip);
+  let next;
+  beforeReadingPR = () => {
+    next = commit('Main advances immediately before version push');
+    git(source, 'push', 'origin', 'main');
+  };
+  expect((await run('commit')).stdout).toContain('race=true');
+  expect(git(remote, 'rev-parse', 'main')).toBe(next);
+  expect(git(remote, 'tag', '--list')).toBe('');
+});
+
+it('replaces an unpublished candidate and keeps the original batch', async () => {
+  const first = commit('Merge original patch');
+  associations.set(first, [pr(31, first)]);
+  git(source, 'push', 'origin', 'main');
+  expect((await run('select')).code).toBe(0);
+  writeFileSync(join(root, 'z-release-tested'), first);
+  expect((await run('commit')).code).toBe(0);
+  const old = git(remote, 'rev-parse', 'main');
+  git(source, 'switch', '-C', 'main', old);
+  const repair = commit('Merge the packaging fix');
+  associations.set(repair, [pr(42, repair, '(minor) [repository] repair packaging and add SDK metadata')]);
+  git(source, 'push', 'origin', 'main');
+
+  const replacement = { GITHUB_RUN_ID: '102', GITHUB_EVENT_NAME: 'workflow_dispatch', Z_REPLACE_VERSION: '0.1.1' };
+  expect((await run('select', replacement)).code).toBe(0);
+  expect(state()).toMatchObject({ action: 'test', tip: repair, previous: '0.1.0', prs: [31, 42] });
+  writeFileSync(join(root, 'z-release-tested'), repair);
+  expect((await run('commit', replacement)).code).toBe(0);
+  expect((await run('select', replacement)).code).toBe(0);
+  const current = git(remote, 'rev-parse', 'main');
+  expect(state()).toMatchObject({ action: 'resume', sha: current, version: '0.2.0',
+    unpublished: [{ sha: current }, { sha: old }] });
+  expect(git(remote, 'rev-parse', 'main^')).toBe(repair);
+  expect(git(remote, 'show', 'main:releases/0.2.0/CHANGELOG.md')).toContain(
+    '- (patch) [repository] correct the configuration\n- (minor) [repository] repair packaging and add SDK metadata');
+});
+
+it('collects actual merge, squash and rebase history and ignores direct pushes', async () => {
+  git(source, 'switch', '-c', 'topic');
+  const topic = commit('Feature branch commit');
+  git(source, 'switch', 'main');
+  git(source, 'merge', '--no-ff', 'topic', '-m', 'Merge feature branch');
+  const merge = git(source, 'rev-parse', 'HEAD');
+  const squash = commit('Squash a PR');
+  const firstRebased = commit('First rebased commit');
+  const lastRebased = commit('Final rebased commit');
+  const direct = commit('Direct maintenance push');
+  associations.set(merge, [pr(8, merge)]);
+  associations.set(topic, [pr(8, merge)]);
+  associations.set(squash, [pr(11, squash)]);
+  associations.set(firstRebased, [pr(19, lastRebased)]);
+  associations.set(lastRebased, [pr(19, lastRebased)]);
+  git(source, 'push', 'origin', 'main');
+
+  expect((await run('select')).code).toBe(0);
+  expect(state()).toMatchObject({ action: 'test', tip: direct, prs: [8, 11, 19] });
+});
