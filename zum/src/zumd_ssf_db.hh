@@ -11,11 +11,7 @@
 #include <zof/zumd.hh>
 #include <zof/zumd_db.hh>
 
-namespace Zum {
-
-ZdbTableDerive(SSFRxTable, SSFRx);
-ZdbTableDerive(SSFDeliveryTable, SSFDelivery);
-
-} // namespace Zum
+#include "zumd_ssf_rx_tbl.hh"
+#include "zumd_ssf_delivery_tbl.hh"
 
 #endif /* zumd_ssf_db_HH */

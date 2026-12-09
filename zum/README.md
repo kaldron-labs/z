@@ -280,6 +280,16 @@ supported through their Zdb store modules. Zdb supplies sharding,
 activation/deactivation, replication where configured, and durable saga
 recovery for multi-record changes.
 
+Each saga's public header declares its input and factories. Its codec source
+defines the persistent fields, live construction and recovery decoder. The
+private saga header contains the phase method declarations and state shared
+with the table implementation. Group related tables in one implementation
+file with their registration, typed row operations and phase arrays. Keep
+the concrete callable at the shard post so the inter-thread ring stores its
+captures directly. The assignment saga illustrates the split.
+[Factory](src/zumd_saga_assignment_add.hh) · [Codec](src/zumd_saga_assignment_add.cc) ·
+[Table operations](src/zumd_membership_effects.cc).
+
 Its main features are:
 
 - application-scoped OAuth 2.0 and OIDC issuers with discovery, authorization

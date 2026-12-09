@@ -554,7 +554,7 @@ public:
     (static_cast<Impl *>(saga)->*Fn)(ZuMv(complete));
   }
 
-  const SagaDef &definition() const override { return def(); }
+  const SagaDef &definition() const override { return Impl::def(); }
   int save(SagaPayload &data) const override {
     data.length(0);
     return Zfb::save(data, *static_cast<const Impl *>(this));
@@ -565,13 +565,17 @@ public:
       throw ZeEXCEPT(Fatal, "Zdb", "invalid saved saga");
     return Zfb::handler<Impl>(data).alloc();
   }
-  static const SagaDef &def() {
-    static constexpr SagaDef def{Impl::Type::V.cspan(), Impl::phases, load};
+  static const SagaDef &def() { return define<load>(); }
+
+protected:
+  // The table implementation can bind a decoder defined in the payload translation unit.
+  template <SagaDef::LoadFn Load>
+  static const SagaDef &define() {
+    static constexpr SagaDef def{Impl::Type::V.cspan(), Impl::phases, Load};
     ZuAssert(def.valid(), "invalid saga definition");
     return def;
   }
 
-protected:
   Saga() = default;
 };
 

@@ -20,7 +20,6 @@ struct ConsentCodeArgs {
   int64_t now = 0;
 };
 
-Zdb_::SagaDef consentCodeDef();
 SagaRef consentCode(ZuBSpan);
 SagaRef consentCode(ConsentCodeArgs);
 

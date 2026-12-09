@@ -23,7 +23,6 @@ struct KeyRetireArgs {
   bool unchanged() const { return false; }
 };
 
-Zdb_::SagaDef keyRetireDef();
 SagaRef keyRetire(ZuBSpan);
 SagaRef keyRetire(KeyRetireArgs);
 

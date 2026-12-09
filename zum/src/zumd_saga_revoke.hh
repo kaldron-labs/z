@@ -23,7 +23,6 @@ struct RevokeArgs {
   unsigned count() const;
 };
 
-Zdb_::SagaDef revokeDef();
 SagaRef revoke(ZuBSpan);
 SagaRef revoke(RevokeArgs);
 

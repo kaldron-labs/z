@@ -23,7 +23,6 @@ struct RoleDeleteArgs {
   IdemRequest request;
 };
 
-Zdb_::SagaDef roleDeleteDef();
 SagaRef roleDelete(ZuBSpan);
 SagaRef roleDelete(RoleDeleteArgs);
 

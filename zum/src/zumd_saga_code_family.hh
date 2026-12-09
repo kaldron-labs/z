@@ -9,8 +9,6 @@
 
 #include <zof/zumd_saga.hh>
 #include <zof/zumd.hh>
-#include <zof/zumd_oauth.hh>
-#include <zof/zumd_identity_db.hh>
 #include <zof/ZtlsRandom.hh>
 
 namespace Zum {
@@ -46,7 +44,6 @@ struct CodeFamilyArgs {
   uint64_t	assignmentVersion = 0;
 };
 
-Zdb_::SagaDef codeFamilyDef();
 SagaRef codeFamily(ZuBSpan);
 SagaRef codeFamily(CodeFamilyArgs);
 

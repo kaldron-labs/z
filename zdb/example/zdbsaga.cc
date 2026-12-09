@@ -23,9 +23,8 @@
 
 #include <zof/ZiMxConfig.hh>
 
-#include <zof/Zfb.hh>
-
-#include <zof/Zdb.hh>
+#include "zdbsaga_db.hh"
+#include "zdbsaga_transfer.hh"
 #include <zof/ZdbMemStore.hh>
 
 namespace zdbsaga {
@@ -37,171 +36,6 @@ struct ConfigFields {
 ZfStruct(, (ConfigFields, Cf),
   (mx,		(Ctor<0>),	UDT),
   (zdb,		(Ctor<1>),	UDT));
-
-struct Account {
-friend ZuStringT<"Zdb.Example.Account"> ZdbHeapID(Account *);
-friend ZuUnsigned<128> ZdbBufSize(Account *);
-friend ZuStringT<"Zdb.Example.Account.Buf"> ZdbBufHeapID(Account *);
-friend Zfb::AsTable<"zdbsaga.fbs.Account"> ZfbFmt(Account *);
-
-  uint64_t	id = 0;
-  int64_t	balance = 0;
-};
-
-ZfStruct(, (Account, FB),
-  (id,		(Ctor<0>, Keys<0>),	UInt64),
-  (balance,	(Ctor<1>, Mutable),	Int64));
-
-ZfStructImpl(Account);
-ZfStructImpl(Account, FB);
-
-ZtEnumNS(, TransferStatus, int8_t, Pending, Complete);
-namespace TransferStatus {
-  Zfb::AsEnum<"zdbsaga.fbs.TransferStatus"> ZfbFmt(Map *);
-}
-ZtEnumImplNS(TransferStatus);
-
-struct Transfer {
-friend ZuStringT<"Zdb.Example.Transfer"> ZdbHeapID(Transfer *);
-friend ZuUnsigned<192> ZdbBufSize(Transfer *);
-friend ZuStringT<"Zdb.Example.Transfer.Buf"> ZdbBufHeapID(Transfer *);
-friend Zfb::AsTable<"zdbsaga.fbs.Transfer"> ZfbFmt(Transfer *);
-
-  uint64_t	id = 0;
-  uint64_t	fromID = 0;
-  uint64_t	toID = 0;
-  int64_t	amount = 0;
-  int8_t	status = TransferStatus::Pending;
-};
-
-ZfStruct(, (Transfer, FB),
-  (id,		(Ctor<0>, Keys<0>),				UInt64),
-  (fromID,	(Ctor<1>),					UInt64),
-  (toID,	(Ctor<2>),					UInt64),
-  (amount,	(Ctor<3>),					Int64),
-  (status,	(Ctor<4>, Enum<TransferStatus::Map>, Mutable),	Int8));
-
-ZfStructImpl(Transfer);
-ZfStructImpl(Transfer, FB);
-
-ZdbTableDerive(AccountTable, Account);
-ZdbTableDerive(TransferTable, Transfer);
-
-struct DB : public ZdbSagaDB {
-  ZmSemaphore		active;
-  ZdbTable<Transfer>	*transfers = nullptr;
-  ZdbTable<Account>	*accounts = nullptr;
-  ZmSemaphore		completed;
-  bool			failed = false;
-};
-
-static ZdbShard transferShard(uint64_t id) { return (id - 1) & 1; }
-static ZdbShard accountShard(uint64_t id) { return (id - 1) & 1; }
-
-struct BalanceTransfer : public ZmHeap<BalanceTransfer>,
-    public ZdbSaga<BalanceTransfer, DB> {
-friend inline ZuStringT<"Zdb.Example.BalanceTransfer"> ZmHeapID(BalanceTransfer *);
-friend Zfb::AsTable<"zdbsaga.fbs.BalanceTransfer"> ZfbFmt(BalanceTransfer *);
-
-  using Base = ZdbSaga<BalanceTransfer, DB>;
-  using Base::db;
-  using Type = ZuStringT<"balanceTransfer">;
-  static const ZdbSagaPhase	phases[];
-
-  uint64_t	transferID = 0;
-  uint64_t	fromID = 0;
-  uint64_t	toID = 0;
-  int64_t	amount = 0;
-
-  template <bool Fwd> void openTransfer(CompleteFn complete) {
-    auto table = db()->transfers;
-    auto shard = transferShard(transferID);
-    table->run(shard, [this, table, shard, complete = ZuMv(complete)]() mutable {
-      if constexpr (Fwd) {
-	ZdbRowRef<Transfer> row = new ZdbRow<Transfer>{table, shard};
-	insert(table, ZuMv(row), ZuMv(complete),
-	  [this](ZdbRow<Transfer> *row, CompleteFn &&complete) {
-	    new (row->ptr()) Transfer{
-	      transferID, fromID, toID, amount, TransferStatus::Pending};
-	    complete(bool(row->commit()));
-	  });
-      } else {
-	findDel<0>(table, shard, ZuFwdTuple(transferID), ZuMv(complete),
-	  [](ZdbRow<Transfer> *row, CompleteFn &&complete) {
-	    complete(bool(row->commit()));
-	  });
-      }
-    });
-  }
-
-  template <bool Fwd> void debit(CompleteFn complete) {
-    db()->accounts->run(accountShard(fromID),
-      [this, complete = ZuMv(complete)]() mutable {
-	auto shard = accountShard(fromID);
-	this->template findUpd<0>(db()->accounts, shard, ZuFwdTuple(fromID),
-	  ZuMv(complete), [this](ZdbRow<Account> *row, CompleteFn &&complete) mutable {
-	    if constexpr (Fwd)
-	      row->data().balance -= amount;
-	    else
-	      row->data().balance += amount;
-	    complete(bool(row->commit()));
-	  });
-      });
-  }
-
-  template <bool Fwd> void credit(CompleteFn complete) {
-    db()->accounts->run(accountShard(toID),
-      [this, complete = ZuMv(complete)]() mutable {
-	auto shard = accountShard(toID);
-	this->template findUpd<0>(db()->accounts, shard, ZuFwdTuple(toID),
-	  ZuMv(complete), [this](ZdbRow<Account> *row, CompleteFn &&complete) mutable {
-	    if constexpr (Fwd)
-	      row->data().balance += amount;
-	    else
-	      row->data().balance -= amount;
-	    complete(bool(row->commit()));
-	  });
-      });
-  }
-
-  void finish(CompleteFn complete) {
-    db()->transfers->run(transferShard(transferID),
-      [this, complete = ZuMv(complete)]() mutable {
-	auto shard = transferShard(transferID);
-	this->template findUpd<0>(
-	  db()->transfers, shard, ZuFwdTuple(transferID),
-	  ZuMv(complete), [](ZdbRow<Transfer> *row, CompleteFn &&complete) mutable {
-	    row->data().status = TransferStatus::Complete;
-	    complete(bool(row->commit()));
-	  });
-      });
-  }
-
-  BalanceTransfer() = default;
-  BalanceTransfer(uint64_t transferID_, uint64_t fromID_,
-      uint64_t toID_, int64_t amount_) :
-    transferID{transferID_}, fromID{fromID_}, toID{toID_}, amount{amount_} { }
-};
-
-constexpr ZdbSagaPhase BalanceTransfer::phases[] = {
-  ZdbSagaPhase(transfer, Insert, ZdbSagaBoth(openTransfer)),
-  ZdbSagaPhase(account, Update, ZdbSagaBoth(debit)),
-  ZdbSagaPhase(account, Update, ZdbSagaBoth(credit)),
-  ZdbSagaPhase(transfer, Update, ZdbSagaFn(finish))
-};
-
-ZfStruct(, (BalanceTransfer, FB),
-  (transferID,	(Ctor<0>),	UInt64),
-  (fromID,	(Ctor<1>),	UInt64),
-  (toID,	(Ctor<2>),	UInt64),
-  (amount,	(Ctor<3>),	Int64));
-
-ZfStructImpl(BalanceTransfer);
-ZfStructImpl(BalanceTransfer, FB);
-
-Zdb_::SagaDef balanceTransferDef() {
-  return BalanceTransfer::def();
-}
 
 static ZuPtr<const ZfCf::AnyNode> config()
 {
@@ -225,54 +59,6 @@ static ZuPtr<const ZfCf::AnyNode> config()
   return ZuMv(scan.p<1>());
 }
 
-static bool accountInsert(
-    ZdbTable<Account> *table, ZdbShard shard, uint64_t id, int64_t balance)
-{
-  return ZmBlock<bool>{}([
-      table, shard, id, balance](auto wake) mutable {
-    table->run(shard, [
-	table, shard, id, balance, wake = ZuMv(wake)]() mutable {
-      ZdbRowRef<Account> row = new ZdbRow<Account>{table, shard};
-      table->insert(row, [
-	id, balance, wake = ZuMv(wake)](ZdbRow<Account> *row) mutable {
-	if (!row) { wake(false); return; }
-	new (row->ptr()) Account{id, balance};
-	wake(bool(row->commit()));
-      });
-    });
-  });
-}
-
-static bool accountBalance(
-    ZdbTable<Account> *table, ZdbShard shard, uint64_t id, int64_t &balance)
-{
-  auto result = ZmBlock<bool, int64_t>{}([table, shard, id](auto wake) {
-    table->run(shard, [table, shard, id, wake = ZuMv(wake)]() mutable {
-      table->find<0>(shard, ZuFwdTuple(id),
-	[wake = ZuMv(wake)](ZdbRowRef<Account> row) mutable {
-	  wake(bool(row), row ? row->data().balance : 0);
-	});
-    });
-  });
-  if (!result.p<0>()) return false;
-  balance = result.p<1>();
-  return true;
-}
-
-static bool transferComplete(
-    ZdbTable<Transfer> *table, ZdbShard shard, uint64_t id)
-{
-  return ZmBlock<bool>{}([table, shard, id](auto wake) mutable {
-    table->run(shard, [
-	table, shard, id, wake = ZuMv(wake)]() mutable {
-      table->find<0>(shard, ZuFwdTuple(id), [
-	  wake = ZuMv(wake)](ZdbRowRef<Transfer> row) mutable {
-	wake(row && row->data().status == TransferStatus::Complete);
-      });
-    });
-  });
-}
-
 static int run()
 {
   auto cf = config();
@@ -287,23 +73,20 @@ static int run()
       static_cast<DB *>(db_)->active.post();
     }
   }, store);
-  ZdbTblRef<Transfer> transfers = db->initTable<Transfer>("transfer");
-  ZdbTblRef<Account> accounts = db->initTable<Account>("account");
-  db->transfers = transfers;
-  db->accounts = accounts;
+  registerTables(db);
   db->sagas({balanceTransferDef()});
 
   if (!mx.start()) return 1;
   bool ok = db->start();
   if (ok) {
     db->active.wait();
-    ok = accountInsert(accounts, 0, 1, 1000) &&
-	accountInsert(accounts, 1, 2, 250);
+    ok = accountInsert(db->accounts, 0, 1, 1000) &&
+	accountInsert(db->accounts, 1, 2, 250);
   }
 
   if (ok) {
     ZmRef<ZdbAnySaga> saga =
-      new BalanceTransfer{1, 1, 2, 125};
+      balanceTransfer(1, 1, 2, 125);
     ok = ZmBlock<bool>{}([
       db = db.ptr(), saga = ZuMv(saga)
     ](auto wake) mutable {
@@ -324,9 +107,9 @@ static int run()
   int64_t fromBalance = 0;
   int64_t toBalance = 0;
   if (ok)
-    ok = accountBalance(accounts, 0, 1, fromBalance) &&
-	accountBalance(accounts, 1, 2, toBalance) &&
-	transferComplete(transfers, 0, 1);
+    ok = accountBalance(db->accounts, 0, 1, fromBalance) &&
+	accountBalance(db->accounts, 1, 2, toBalance) &&
+	transferComplete(db->transfers, 0, 1);
 
   if (ok) {
     std::cout << "transfer 1 complete: account 1 = " << fromBalance <<
@@ -335,8 +118,6 @@ static int run()
   }
 
   if (!db->stop()) ok = false;
-  transfers = {};
-  accounts = {};
   if (!mx.stop()) ok = false;
   db->final();
   db = {};

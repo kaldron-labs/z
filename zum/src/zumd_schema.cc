@@ -5,44 +5,36 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <zof/zumd_db.hh>
-#include <zof/zumd_identity_db.hh>
-#include <zof/zumd_app_db.hh>
-#include <zof/zumd_provider_db.hh>
-#include <zof/zumd_request_db.hh>
-#include <zof/zumd_key_db.hh>
-#include <zof/zumd_ssf_db.hh>
+
+#include "zumd_tables.hh"
 
 namespace Zum {
 
 void registerSchema(DB *db)
 {
-  db->issuers = db->initTable<Issuer>("zum.issuer");
-  db->apps = db->initTable<App>("zum.app");
-  db->users = db->initTable<User>("zum.user");
-  db->creds = db->initTable<Cred>("zum.cred");
-  db->assignments = db->initTable<Assignment>("zum.assignment");
-  db->actions = db->initTable<Action>("zum.action");
-  db->roles = db->initTable<Role>("zum.role");
-  db->clients = db->initTable<Client>("zum.client");
-  db->clientAccess =
-    db->initTable<ClientAccess>("zum.client_access");
-  db->adminAccess =
-    db->initTable<AdminAccess>("zum.admin_access");
-  db->providers = db->initTable<Provider>("zum.provider");
-  db->authPolicies =
-    db->initTable<AuthPolicy>("zum.auth_policy");
-  db->extIdentities =
-    db->initTable<ExtIdentity>("zum.ext_identity");
-  db->roleMaps = db->initTable<RoleMap>("zum.role_map");
-  db->evidence = db->initTable<Evidence>("zum.evidence");
-  db->sessions = db->initTable<Session>("zum.session");
-  db->consents = db->initTable<Consent>("zum.consent");
-  db->grants = db->initTable<Grant>("zum.grant");
-  db->refresh = db->initTable<Refresh>("zum.refresh");
-  db->signKeys = db->initTable<SignKey>("zum.sign_key");
-  db->requests = db->initTable<IdemRequest>("zum.request");
-  db->ssfRx = db->initTable<SSFRx>("zum.ssf_rx");
-  db->ssfDeliveries = db->initTable<SSFDelivery>("zum.ssf_delivery");
+  registerIssuer(db);
+  registerApp(db);
+  registerUser(db);
+  registerCred(db);
+  registerAssignment(db);
+  registerAction(db);
+  registerRole(db);
+  registerClient(db);
+  registerClientAccess(db);
+  registerAdminAccess(db);
+  registerProvider(db);
+  registerAuthPolicy(db);
+  registerExtIdentity(db);
+  registerRoleMap(db);
+  registerEvidence(db);
+  registerSession(db);
+  registerConsent(db);
+  registerGrant(db);
+  registerRefresh(db);
+  registerSignKey(db);
+  registerIdemRequest(db);
+  registerSSFRx(db);
+  registerSSFDelivery(db);
   sagaInit(db);
 }
 

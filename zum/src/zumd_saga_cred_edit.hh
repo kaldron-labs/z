@@ -25,7 +25,6 @@ struct CredEditArgs {
   bool unchanged() const { return stateOnly && state == before.state; }
 };
 
-Zdb_::SagaDef credEditDef();
 SagaRef credEdit(ZuBSpan);
 SagaRef credEdit(CredEditArgs);
 

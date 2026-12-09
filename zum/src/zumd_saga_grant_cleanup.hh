@@ -20,7 +20,6 @@ struct GrantCleanupArgs {
   ZmRef<RevokeResult> result;
 };
 
-Zdb_::SagaDef grantCleanupDef();
 SagaRef grantCleanup(ZuBSpan);
 SagaRef grantCleanup(GrantCleanupArgs);
 

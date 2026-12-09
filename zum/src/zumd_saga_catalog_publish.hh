@@ -22,7 +22,6 @@ struct CatalogPublishArgs {
   IdemRequest request;
 };
 
-Zdb_::SagaDef catalogPublishDef();
 SagaRef catalogPublish(ZuBSpan);
 SagaRef catalogPublish(CatalogPublishArgs);
 

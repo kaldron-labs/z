@@ -28,7 +28,6 @@ struct ClientEditArgs {
   bool unchanged() const { return stateOnly && state == before.state; }
 };
 
-Zdb_::SagaDef clientEditDef();
 SagaRef clientEdit(ZuBSpan);
 SagaRef clientEdit(ClientEditArgs);
 

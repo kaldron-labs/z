@@ -7,7 +7,8 @@
 #ifndef zumd_saga_admin_ops_HH
 #define zumd_saga_admin_ops_HH
 
-#include <zof/zumd_app_db.hh>
+#include "zumd_app_effects.hh"
+#include "zumd_role_tbl.hh"
 #include <zof/zumd_admin.hh>
 
 namespace Zum {

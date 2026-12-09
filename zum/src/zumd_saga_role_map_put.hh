@@ -25,7 +25,6 @@ struct RoleMapPutArgs {
   bool unchanged() const { return false; }
 };
 
-Zdb_::SagaDef roleMapPutDef();
 SagaRef roleMapPut(ZuBSpan);
 SagaRef roleMapPut(RoleMapPutArgs);
 

@@ -5,47 +5,6 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <zof/zumd_db.hh>
-#include <zof/zumd_saga_enrollment.hh>
-#include <zof/zumd_saga_credential_add.hh>
-#include <zof/zumd_saga_recovery_start.hh>
-#include <zof/zumd_saga_recovery_enroll.hh>
-#include <zof/zumd_saga_code_family.hh>
-#include <zof/zumd_saga_app_enrollment.hh>
-#include <zof/zumd_saga_ext_projection.hh>
-#include <zof/zumd_saga_app_action_add.hh>
-#include <zof/zumd_saga_assign_change.hh>
-#include <zof/zumd_saga_role_delete.hh>
-#include <zof/zumd_saga_catalog_publish.hh>
-#include <zof/zumd_saga_assignment_add.hh>
-#include <zof/zumd_saga_role_edit.hh>
-#include <zof/zumd_saga_action_edit.hh>
-#include <zof/zumd_saga_app_change.hh>
-#include <zof/zumd_saga_user_edit.hh>
-#include <zof/zumd_saga_cred_edit.hh>
-#include <zof/zumd_saga_provider_edit.hh>
-#include <zof/zumd_saga_client_edit.hh>
-#include <zof/zumd_saga_key_retire.hh>
-#include <zof/zumd_saga_cli_acc_state.hh>
-#include <zof/zumd_saga_admin_acc_state.hh>
-#include <zof/zumd_saga_role_map_delete.hh>
-#include <zof/zumd_saga_role_map_put.hh>
-#include <zof/zumd_saga_policy_put.hh>
-#include <zof/zumd_saga_client_access.hh>
-#include <zof/zumd_saga_admin_access.hh>
-#include <zof/zumd_saga_provider_add.hh>
-#include <zof/zumd_saga_role_add.hh>
-#include <zof/zumd_saga_user_invite.hh>
-#include <zof/zumd_saga_client_add.hh>
-#include <zof/zumd_saga_key_add.hh>
-#include <zof/zumd_saga_revoke.hh>
-#include <zof/zumd_saga_grant_cleanup.hh>
-#include <zof/zumd_saga_session_cleanup.hh>
-#include <zof/zumd_saga_refresh_cleanup.hh>
-#include <zof/zumd_saga_app_cleanup.hh>
-#include <zof/zumd_saga_consent_code.hh>
-#include <zof/zumd_saga_key_binding.hh>
-#include <zof/zumd_saga_secret_rekey.hh>
-#include <zof/zumd_saga_ssf_delivery.hh>
 
 namespace Zum {
 

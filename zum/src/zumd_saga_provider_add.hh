@@ -22,7 +22,6 @@ struct ProviderAddArgs {
   bool unchanged() const { return false; }
 };
 
-Zdb_::SagaDef providerAddDef();
 SagaRef providerAdd(ZuBSpan);
 SagaRef providerAdd(ProviderAddArgs);
 

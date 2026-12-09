@@ -7,34 +7,12 @@
 #ifndef zumd_saga_grant_delete_HH
 #define zumd_saga_grant_delete_HH
 
-#include <zof/zumd_identity_db.hh>
+#include <zof/ZumTypes.hh>
+#include <zof/zumd_saga.hh>
 
 namespace Zum {
 
-template <bool Fwd, typename Def>
-void grantDelete(Def *def, Bytes id, SagaFn complete)
-{
-  auto table = def->db()->grants;
-  table->run(0, [def, table, id = ZuMv(id), complete = ZuMv(complete)]() mutable {
-    if constexpr (Fwd) {
-      def->template findDel<0>(table, 0, ZuFwdTuple(ZuMv(id)), ZuMv(complete),
-	[def](ZdbRow<Grant> *row, SagaFn &&complete) mutable {
-	  if (!row || row->data().owner != def->id() ||
-	      row->data().state != State::Consumed) { complete(false); return; }
-	  complete(row->commit());
-	});
-    } else {
-      ZdbRowRef<Grant> row = new ZdbRow<Grant>{table, ZdbShard{0}};
-      def->insert(table, ZuMv(row), ZuMv(complete),
-	[def](ZdbRow<Grant> *row, SagaFn &&complete) mutable {
-	  new (row->ptr()) Grant{def->beforeGrant};
-	  row->data().state = State::Consumed;
-	  row->data().owner = def->id();
-	  complete(row->commit());
-	});
-    }
-  });
-}
+void deleteConsumedGrant(ZdbAnySaga *, Bytes id, SagaFn);
 
 } // namespace Zum
 

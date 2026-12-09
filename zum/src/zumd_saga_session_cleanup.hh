@@ -17,7 +17,6 @@ struct SessionCleanupArgs {
   int64_t updated = 0;
 };
 
-Zdb_::SagaDef sessionCleanupDef();
 SagaRef sessionCleanup(ZuBSpan);
 SagaRef sessionCleanup(SessionCleanupArgs);
 

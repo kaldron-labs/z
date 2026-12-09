@@ -9,8 +9,6 @@
 
 #include <zof/zumd_saga.hh>
 #include <zof/zumd.hh>
-#include <zof/zumd_key_db.hh>
-#include <zof/zumd_request_db.hh>
 
 namespace Zum {
 
@@ -28,7 +26,6 @@ struct AppEnrollmentArgs {
   IdemRequest	request;
 };
 
-Zdb_::SagaDef appEnrollmentDef();
 SagaRef appEnrollment(ZuBSpan);
 SagaRef appEnrollment(AppEnrollmentArgs);
 

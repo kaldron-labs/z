@@ -1,6 +1,31 @@
 include_guard(GLOBAL)
 
 set(zumd_headers
+  zumd_issuer_tbl.hh
+  zumd_app_tbl.hh
+  zumd_user_tbl.hh
+  zumd_cred_tbl.hh
+  zumd_assignment_tbl.hh
+  zumd_action_tbl.hh
+  zumd_role_tbl.hh
+  zumd_client_tbl.hh
+  zumd_client_access_tbl.hh
+  zumd_admin_access_tbl.hh
+  zumd_provider_tbl.hh
+  zumd_auth_policy_tbl.hh
+  zumd_ext_identity_tbl.hh
+  zumd_role_map_tbl.hh
+  zumd_evidence_tbl.hh
+  zumd_session_tbl.hh
+  zumd_consent_tbl.hh
+  zumd_grant_tbl.hh
+  zumd_refresh_tbl.hh
+  zumd_sign_key_tbl.hh
+  zumd_idem_request_tbl.hh
+  zumd_ssf_rx_tbl.hh
+  zumd_ssf_delivery_tbl.hh
+  zumd_saga_request.hh
+  zumd_app_effects.hh
   zumd.hh zumd_admin.hh zumd_authorize.hh
   zumd_db.hh zumd_discovery.hh zumd_secret.hh
   zumd_scope.hh zumd_identity_db.hh zumd_app_db.hh
@@ -34,6 +59,19 @@ foreach(header IN LISTS zumd_headers)
 endforeach()
 
 set(zumd_sources
+  zumd_membership_effects.cc
+  zumd_roles_effects.cc
+  zumd_role_maps_effects.cc
+  zumd_clients_effects.cc
+  zumd_admin_access_effects.cc
+  zumd_providers_effects.cc
+  zumd_keys_effects.cc
+  zumd_credentials_effects.cc
+  zumd_recovery_effects.cc
+  zumd_grants_effects.cc
+  zumd_sessions_effects.cc
+  zumd_delivery_effects.cc
+  zumd_catalog_effects.cc
   zumd_bootstrap.cc zumd_daemon.cc zumd_daemon_admin.cc
   zumd_role_delete.cc zumd_core.cc zumd_admin.cc
   zumd_authorize.cc zumd_db.cc zumd_db_ops.cc zumd_schema.cc

@@ -20,7 +20,6 @@ struct KeyBindingArgs {
   Bytes afterPending;
 };
 
-Zdb_::SagaDef keyBindingDef();
 SagaRef keyBinding(ZuBSpan);
 SagaRef keyBinding(KeyBindingArgs);
 

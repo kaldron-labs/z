@@ -28,7 +28,6 @@ struct RoleEditArgs {
   bool unchanged() const { return kind == Status && state == before.state; }
 };
 
-Zdb_::SagaDef roleEditDef();
 SagaRef roleEdit(ZuBSpan);
 SagaRef roleEdit(RoleEditArgs);
 

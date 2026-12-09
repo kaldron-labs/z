@@ -24,7 +24,6 @@ struct AppActionAddArgs {
   IdemRequest request;
 };
 
-Zdb_::SagaDef appActionAddDef();
 SagaRef appActionAdd(ZuBSpan);
 SagaRef appActionAdd(AppActionAddArgs);
 

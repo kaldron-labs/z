@@ -19,7 +19,6 @@ struct AppCleanupArgs {
   int64_t updated = 0;
 };
 
-Zdb_::SagaDef appCleanupDef();
 SagaRef appCleanup(ZuBSpan);
 SagaRef appCleanup(AppCleanupArgs);
 

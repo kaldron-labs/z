@@ -25,7 +25,6 @@ struct PolicyPutArgs {
   bool unchanged() const { return false; }
 };
 
-Zdb_::SagaDef policyPutDef();
 SagaRef policyPut(ZuBSpan);
 SagaRef policyPut(PolicyPutArgs);
 

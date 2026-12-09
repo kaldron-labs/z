@@ -25,7 +25,6 @@ struct AppChangeArgs {
   bool unchanged() const { return stateOnly && state == before.state; }
 };
 
-Zdb_::SagaDef appChangeDef();
 SagaRef appChange(ZuBSpan);
 SagaRef appChange(AppChangeArgs);
 
