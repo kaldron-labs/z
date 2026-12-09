@@ -23,7 +23,6 @@ struct RoleMapDeleteArgs {
   bool unchanged() const { return false; }
 };
 
-Zdb_::SagaDef roleMapDeleteDef();
 SagaRef roleMapDelete(ZuBSpan);
 SagaRef roleMapDelete(RoleMapDeleteArgs);
 

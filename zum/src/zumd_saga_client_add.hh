@@ -23,7 +23,6 @@ struct ClientAddArgs {
   bool unchanged() const { return false; }
 };
 
-Zdb_::SagaDef clientAddDef();
 SagaRef clientAdd(ZuBSpan);
 SagaRef clientAdd(ClientAddArgs);
 

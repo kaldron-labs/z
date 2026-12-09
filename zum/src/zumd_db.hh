@@ -18,8 +18,6 @@
 
 namespace Zum {
 
-using SagaFn = Zdb_::SagaCompleteFn;
-
 struct IssuerTable;
 struct UserTable;
 struct CredTable;

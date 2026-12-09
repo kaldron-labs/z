@@ -23,7 +23,6 @@ struct SecretRekeyArgs {
   Bytes after;
 };
 
-Zdb_::SagaDef secretRekeyDef();
 SagaRef secretRekey(ZuBSpan);
 SagaRef secretRekey(SecretRekeyArgs);
 

@@ -22,9 +22,9 @@
 #include <zof/ZmPolymorph.hh>
 #include <zof/ZmRef.hh>
 
-namespace Zum {
+#include "zumd_sign_key_tbl.hh"
 
-ZdbTableDerive(SignKeyTable, SignKey);
+namespace Zum {
 
 ZumExtern bool signKeyPublic(const SignKey &, Bytes &);
 ZumExtern bool signKeyMatch(Ztls::Random &, const SignKey &, ZuBSpan privateKey);

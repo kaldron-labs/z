@@ -34,7 +34,6 @@ struct AssignmentChangeArgs {
   bool unchanged() const { return oldRoles == newRoles && oldState == newState; }
 };
 
-Zdb_::SagaDef assignmentChangeDef();
 SagaRef assignmentChange(ZuBSpan);
 SagaRef assignmentChange(AssignmentChangeArgs);
 

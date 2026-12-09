@@ -16,19 +16,6 @@
 #include <zof/Zdb.hh>
 #include <zof/zumd.hh>
 
-namespace Zum {
-
-ZdbTableDerive(IdemRequestTable, IdemRequest);
-
-// The completion keeps the saga and its request member alive across shard calls.
-template <bool Fwd>
-void requestInsert(
-  ZdbAnySaga *saga, IdemRequestTable *table,
-  const IdemRequest &request, Zdb_::SagaCompleteFn complete);
-void requestComplete(
-  ZdbAnySaga *saga, IdemRequestTable *table, const IdemRequest &request,
-  StringVec ids, int64_t updated, Zdb_::SagaCompleteFn complete);
-
-} // namespace Zum
+#include "zumd_idem_request_tbl.hh"
 
 #endif /* zumd_request_db_HH */

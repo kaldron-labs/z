@@ -23,7 +23,6 @@ struct RoleAddArgs {
   bool unchanged() const { return false; }
 };
 
-Zdb_::SagaDef roleAddDef();
 SagaRef roleAdd(ZuBSpan);
 SagaRef roleAdd(RoleAddArgs);
 

@@ -316,7 +316,15 @@ repeated phase produces as many steps as its payload count specifies. `BalanceTr
 phase array and FlatBuffer decoder for registration. The decoder verifies the
 saved buffer and constructs a fresh saga with
 `Zfb::handler<BalanceTransfer>(saved).alloc()`. Serialize the request payload
-with `ZfStruct` metadata. See `example/zdbsaga.cc` for the complete definition.
+with `ZfStruct` metadata.
+
+To compile table operations separately, declare the phase methods and `def()`
+on the private saga type. Define the phase array in the table implementation
+and return `define<decoder>()` from `def()`. The decoder is an ordinary
+function with signature `ZmRef<ZdbAnySaga>(ZuBSpan)`. Define it alongside the
+payload metadata and live factory. This keeps construction, verification and
+serialization in one translation unit. [Transfer codec](example/zdbsaga_transfer.cc)
+and [table implementation](example/zdbsaga_tables.cc).
 
 After table registration, populate the derived DB's members and call
 `db->sagas({BalanceTransfer::def()})`. Live and recovered sagas access that
@@ -370,7 +378,7 @@ count/element semantics, requires a new type ID after outstanding intents are
 drained. Existing PostgreSQL internal catalog schemas require the added boolean
 field before opening with this schema.
 
-In the [transfer example](example/zdbsaga.cc), `openTransfer<Fwd>` posts to the
+In the [transfer example](example/zdbsaga_tables.cc), `openTransfer<Fwd>` posts to the
 transfer's shard in both directions. The forward handler inserts the pending
 transfer and the reverse handler deletes it.
 

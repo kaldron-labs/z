@@ -4,108 +4,9 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zof/zumd_saga_policy_put.hh>
-#include <zof/zumd_identity_db.hh>
-#include <zof/zumd_app_db.hh>
-#include <zof/zumd_provider_db.hh>
-#include <zof/zumd_key_db.hh>
-#include <zof/zumd_request_db.hh>
-#include <zof/zumd_saga_admin_ops.hh>
+#include "saga/zumd_policy_put.hh"
 
 namespace Zum {
-
-struct PolicyPutSaga : public ZmHeap<PolicyPutSaga>,
-    public ZdbSaga<PolicyPutSaga, DB> {
-friend inline ZuStringT<"Zum.PolicyPutSaga"> ZmHeapID(PolicyPutSaga *);
-friend Zfb::AsTable<"Zum.fbs.PolicyPut"> ZfbFmt(PolicyPutSaga *);
-
-  using Base = ZdbSaga<PolicyPutSaga, DB>;
-  using Base::db;
-  using Base::id;
-  using Base::iteration;
-  using Base::skip;
-  using Base::insert;
-  using Base::update;
-  using Base::findUpd;
-  using Base::findDel;
-  using Base::result_;
-  using Base::shard;
-  using Type = ZuStringT<"policyPut.v1">;
-  static const ZdbSagaPhase	phases[];
-
-  using ResultRef = ZmRef<AdminEditResult<AuthPolicy>>;
-
-  App		app;
-  AuthPolicy	before;
-  AuthPolicy	values;
-  String	ifMatch;
-  String	ifNoneMatch;
-  int64_t	updated = 0;
-  IdemRequest	request;
-  unsigned	error = 0;
-  ResultRef	response;
-
-  bool unchanged() const { return false; }
-  ZumAPI unsigned appError(const App &) const;
-  ZumAPI unsigned recordError(const AuthPolicy &) const;
-  ZumAPI void validate(Zdb_::SagaCompleteFn);
-  ZumAPI AuthPolicy result() const;
-
-  template <bool Fwd> void openRequest(CompleteFn complete) {
-    requestInsert<Fwd>(this, db()->requests, request, ZuMv(complete));
-  }
-  template <bool Fwd> void lockApp(CompleteFn complete) {
-    appEditStart<Fwd>(this, ZuMv(complete));
-  }
-  template <bool Fwd> void insertAuthPolicy(CompleteFn complete) {
-    recordPut<Fwd, true>(this, db()->authPolicies, ZuMv(complete));
-  }
-  template <bool Fwd> void updateAuthPolicy(CompleteFn complete) {
-    recordPut<Fwd, false>(this, db()->authPolicies, ZuMv(complete));
-  }
-  template <bool Fwd> void releaseAuthPolicy(CompleteFn complete) {
-    appEditRelease<Fwd>(this, db()->authPolicies, ZuMv(complete));
-  }
-  template <bool Fwd> void publishApp(CompleteFn complete) {
-    appEditPublish<Fwd>(this, true, ZuMv(complete));
-  }
-  void finish(CompleteFn complete) {
-    requestComplete(this, db()->requests, request, {}, updated, ZuMv(complete));
-  }
-
-  PolicyPutSaga() = default;
-  PolicyPutSaga(
-    App app_, AuthPolicy before_, AuthPolicy values_, String ifMatch_, String ifNoneMatch_,
-    int64_t updated_, IdemRequest request_)
-  :
-    app{ZuMv(app_)},
-    before{ZuMv(before_)},
-    values{ZuMv(values_)},
-    ifMatch{ZuMv(ifMatch_)},
-    ifNoneMatch{ZuMv(ifNoneMatch_)},
-    updated{ZuMv(updated_)},
-    request{ZuMv(request_)} { }
-  PolicyPutSaga(PolicyPutArgs args) :
-    PolicyPutSaga{
-      ZuMv(args.app), ZuMv(args.before), ZuMv(args.values), ZuMv(args.ifMatch),
-      ZuMv(args.ifNoneMatch), ZuMv(args.updated), ZuMv(args.request)}
-  {
-    response = ZuMv(args.result);
-    if (response) response->item = result();
-  }
-  void setError(unsigned value) { error = value; if (response) response->error = value; }
-  ~PolicyPutSaga() override;
-};
-
-constexpr ZdbSagaPhase PolicyPutSaga::phases[] = {
-  ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),
-  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(lockApp)),
-  ZdbSagaPhase(zum.auth_policy, Insert, ZdbSagaBoth(insertAuthPolicy)),
-  ZdbSagaPhase(zum.auth_policy, Update, ZdbSagaBoth(updateAuthPolicy)),
-  ZdbSagaPhase(zum.auth_policy, Update, ZdbSagaBoth(releaseAuthPolicy)),
-  ZdbSagaPhase(zum.app, Update, ZdbSagaBoth(publishApp)),
-  ZdbSagaPhase(zum.request, Update, ZdbSagaFn(finish))
-};
 
 ZfStruct(, (PolicyPutSaga, FB),
   (app,		(Ctor<0>),	UDT),
@@ -116,53 +17,25 @@ ZfStruct(, (PolicyPutSaga, FB),
   (updated,	(Ctor<5>),	Int64),
   (request,	(Ctor<6>),	UDT));
 
-unsigned PolicyPutSaga::appError(const App &item) const
-{
-  return appVersionError(app, item);
-}
+PolicyPutSaga::PolicyPutSaga(
+  App app_, AuthPolicy before_, AuthPolicy values_, String ifMatch_, String ifNoneMatch_,
+  int64_t updated_, IdemRequest request_)
+:
+  app{ZuMv(app_)},
+  before{ZuMv(before_)},
+  values{ZuMv(values_)},
+  ifMatch{ZuMv(ifMatch_)},
+  ifNoneMatch{ZuMv(ifNoneMatch_)},
+  updated{ZuMv(updated_)},
+  request{ZuMv(request_)} { }
 
-unsigned PolicyPutSaga::recordError(const AuthPolicy &item) const
+PolicyPutSaga::PolicyPutSaga(PolicyPutArgs args) :
+  PolicyPutSaga{
+    ZuMv(args.app), ZuMv(args.before), ZuMv(args.values), ZuMv(args.ifMatch),
+    ZuMv(args.ifNoneMatch), ZuMv(args.updated), ZuMv(args.request)}
 {
-  return putError(*this, item);
-}
-
-AuthPolicy PolicyPutSaga::result() const
-{
-  AuthPolicy item = values;
-  item.version = before.version + 1;
-  item.created = before.version ? before.created : updated;
-  item.updated = updated;
-  item.owner = 0;
-  return item;
-}
-
-void PolicyPutSaga::validate(Zdb_::SagaCompleteFn complete)
-{
-  if (!values.appID || values.appID != before.appID || values.appID != app.id ||
-      !values.localFirst ||
-      values.eligibilityMode < 0 || values.eligibilityMode >= EligibilityMode::N ||
-      values.consentPolicy < 0 || values.consentPolicy >= ConsentPolicy::N ||
-      values.state < 0 || values.state >= State::N || !values.assignmentMaxAge ||
-      !values.sessionIdle || !values.sessionAbsolute || !values.tokenLifetime ||
-      values.sessionIdle > values.sessionAbsolute ||
-      (values.providerID && values.eligibilityMode == EligibilityMode::ClaimValues &&
-	(!values.eligibilityClaim || !values.eligibilityValues))) {
-    setError(400); complete(false); return;
-  }
-  if (!before.version && (ifMatch || ifNoneMatch != "*")) {
-    setError(ifMatch ? 412 : 428); complete(false); return;
-  }
-  if (!values.providerID) { complete(true); return; }
-  auto providers = db()->providers;
-  providers->run(0, [this, providers, complete = ZuMv(complete)]() mutable {
-    providers->template find<0>(0, ZuFwdTuple(values.providerID),
-      [this, complete = ZuMv(complete)](ZdbRowRef<Provider> row) mutable {
-	if (!row || row->data().owner || row->data().state != State::Active) {
-	  setError(400); complete(false); return;
-	}
-	complete(true);
-      });
-  });
+  response = ZuMv(args.result);
+  if (response) response->item = result();
 }
 
 PolicyPutSaga::~PolicyPutSaga() = default;
@@ -174,6 +47,7 @@ SagaRef policyPut(ZuBSpan data) {
 Zdb_::SagaDef policyPutDef() {
   return PolicyPutSaga::def();
 }
+
 SagaRef policyPut(PolicyPutArgs args) {
   return new PolicyPutSaga{ZuMv(args)};
 }

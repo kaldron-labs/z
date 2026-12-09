@@ -13,9 +13,8 @@
 #include <zof/ZumLib.hh>
 #endif
 
-#include <zof/zumd_app_db.hh>
+#include <zof/zumd.hh>
 #include <zof/zumd_saga_image.hh>
-#include <zof/zumd_request_db.hh>
 
 namespace Zum {
 

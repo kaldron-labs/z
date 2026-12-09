@@ -25,7 +25,6 @@ struct ClientAccessPutArgs {
   bool unchanged() const { return false; }
 };
 
-Zdb_::SagaDef clientAccessPutDef();
 SagaRef clientAccessPut(ZuBSpan);
 SagaRef clientAccessPut(ClientAccessPutArgs);
 

@@ -9,10 +9,10 @@
 
 #include <zof/zumd_saga.hh>
 #include <zof/zumd.hh>
-#include <zof/zumd_webauthn.hh>
-#include <zof/zumd_identity_db.hh>
 
 namespace Zum {
+
+struct RegistrationInput;
 
 struct EnrollmentArgs {
   Bytes		ceremonyID;
@@ -31,7 +31,6 @@ struct EnrollmentArgs {
   User		beforeUser;
 };
 
-Zdb_::SagaDef enrollmentDef();
 SagaRef enrollment(ZuBSpan);
 SagaRef enrollment(EnrollmentArgs);
 

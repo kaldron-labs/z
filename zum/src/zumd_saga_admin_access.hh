@@ -25,7 +25,6 @@ struct AdminAccessPutArgs {
   bool unchanged() const { return false; }
 };
 
-Zdb_::SagaDef adminAccessPutDef();
 SagaRef adminAccessPut(ZuBSpan);
 SagaRef adminAccessPut(AdminAccessPutArgs);
 

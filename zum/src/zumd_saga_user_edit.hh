@@ -27,7 +27,6 @@ struct UserEditArgs {
   bool unchanged() const { return stateOnly && state == before.state; }
 };
 
-Zdb_::SagaDef userEditDef();
 SagaRef userEdit(ZuBSpan);
 SagaRef userEdit(UserEditArgs);
 

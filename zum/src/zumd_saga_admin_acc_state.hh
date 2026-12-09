@@ -23,7 +23,6 @@ struct AdminAccessStateArgs {
   bool unchanged() const { return state == before.state; }
 };
 
-Zdb_::SagaDef adminAccessStateDef();
 SagaRef adminAccessState(ZuBSpan);
 SagaRef adminAccessState(AdminAccessStateArgs);
 

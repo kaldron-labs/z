@@ -8,7 +8,10 @@
 #include <zof/ZiMultiplex.hh>
 #include <zof/ZtlsSec.hh>
 #include <zof/zumd_saga_admin_ops.hh>
-#include <zof/zumd_db.hh>
+#include <zof/zumd_app_db.hh>
+#include <zof/zumd_identity_db.hh>
+#include <zof/zumd_provider_db.hh>
+#include <zof/zumd_request_db.hh>
 #include <zof/zumd_key_db.hh>
 #include <zof/zumd_saga_app_cleanup.hh>
 #include <zof/zumd_saga_app_enrollment.hh>

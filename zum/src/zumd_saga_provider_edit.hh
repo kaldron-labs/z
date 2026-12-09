@@ -26,7 +26,6 @@ struct ProviderEditArgs {
   bool unchanged() const { return stateOnly && state == before.state; }
 };
 
-Zdb_::SagaDef providerEditDef();
 SagaRef providerEdit(ZuBSpan);
 SagaRef providerEdit(ProviderEditArgs);
 

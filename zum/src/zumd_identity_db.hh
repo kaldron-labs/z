@@ -17,16 +17,12 @@
 #include <zof/zumd.hh>
 #include <zof/zumd_db.hh>
 
-namespace Zum {
-
-ZdbTableDerive(IssuerTable, Issuer);
-ZdbTableDerive(UserTable, User);
-ZdbTableDerive(CredTable, Cred);
-ZdbTableDerive(GrantTable, Grant);
-ZdbTableDerive(RefreshTable, Refresh);
-ZdbTableDerive(SessionTable, Session);
-ZdbTableDerive(ConsentTable, Consent);
-
-} // namespace Zum
+#include "zumd_issuer_tbl.hh"
+#include "zumd_user_tbl.hh"
+#include "zumd_cred_tbl.hh"
+#include "zumd_grant_tbl.hh"
+#include "zumd_refresh_tbl.hh"
+#include "zumd_session_tbl.hh"
+#include "zumd_consent_tbl.hh"
 
 #endif /* zumd_identity_db_HH */

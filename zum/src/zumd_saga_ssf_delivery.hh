@@ -12,7 +12,6 @@
 
 namespace Zum {
 
-Zdb_::SagaDef ssfDeliveryAddDef();
 SagaRef ssfDeliveryAdd(ZuBSpan);
 SagaRef ssfDeliveryAdd(SSFDelivery);
 

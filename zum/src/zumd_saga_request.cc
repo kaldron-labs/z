@@ -4,19 +4,25 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zof/zumd_request_db.hh>
+#include "zumd_saga_request.hh"
+#include "zumd_tables.hh"
+#include "zumd_idem_request_tbl.hh"
+#include <zof/zumd_db.hh>
 
 namespace Zum {
 
+void registerIdemRequest(DB *db) { db->requests = db->initTable<IdemRequest>("zum.request"); }
+
 template <bool Fwd>
 void requestInsert(
-  ZdbAnySaga *saga, IdemRequestTable *table,
+  ZdbAnySaga *saga,
   const IdemRequest &request, Zdb_::SagaCompleteFn complete)
 {
   if (!request.idempotence) {
     saga->skip(ZuMv(complete));
     return;
   }
+  auto table = static_cast<DB *>(saga->db())->requests;
   table->run(0, [saga, &request, table, complete = ZuMv(complete)]() mutable {
     if constexpr (Fwd) {
       ZdbRowRef<IdemRequest> row =
@@ -40,18 +46,19 @@ void requestInsert(
 }
 
 template void requestInsert<true>(
-  ZdbAnySaga *, IdemRequestTable *, const IdemRequest &, Zdb_::SagaCompleteFn);
+  ZdbAnySaga *, const IdemRequest &, Zdb_::SagaCompleteFn);
 template void requestInsert<false>(
-  ZdbAnySaga *, IdemRequestTable *, const IdemRequest &, Zdb_::SagaCompleteFn);
+  ZdbAnySaga *, const IdemRequest &, Zdb_::SagaCompleteFn);
 
 void requestComplete(
-  ZdbAnySaga *saga, IdemRequestTable *table, const IdemRequest &request,
+  ZdbAnySaga *saga, const IdemRequest &request,
   StringVec ids, int64_t updated, Zdb_::SagaCompleteFn complete)
 {
   if (!request.idempotence) {
     saga->skip(ZuMv(complete));
     return;
   }
+  auto table = static_cast<DB *>(saga->db())->requests;
   table->run(0, [saga, &request, table, ids = ZuMv(ids), updated,
       complete = ZuMv(complete)]() mutable {
     saga->findUpd<0>(table, 0,

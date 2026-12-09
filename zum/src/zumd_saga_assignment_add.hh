@@ -27,7 +27,6 @@ struct AssignmentAddArgs {
   ZmRef<AssignmentAddResult> result;
 };
 
-Zdb_::SagaDef assignmentAddDef();
 SagaRef assignmentAdd(ZuBSpan);
 SagaRef assignmentAdd(AssignmentAddArgs);
 

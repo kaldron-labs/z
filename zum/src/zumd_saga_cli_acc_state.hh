@@ -23,7 +23,6 @@ struct ClientAccessStateArgs {
   bool unchanged() const { return state == before.state; }
 };
 
-Zdb_::SagaDef clientAccessStateDef();
 SagaRef clientAccessState(ZuBSpan);
 SagaRef clientAccessState(ClientAccessStateArgs);
 

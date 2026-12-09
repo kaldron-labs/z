@@ -17,13 +17,9 @@
 #include <zof/zumd.hh>
 #include <zof/zumd_db.hh>
 
-namespace Zum {
-
-ZdbTableDerive(ProviderTable, Provider);
-ZdbTableDerive(ExtIdentityTable, ExtIdentity);
-ZdbTableDerive(RoleMapTable, RoleMap);
-ZdbTableDerive(EvidenceTable, Evidence);
-
-} // namespace Zum
+#include "zumd_provider_tbl.hh"
+#include "zumd_ext_identity_tbl.hh"
+#include "zumd_role_map_tbl.hh"
+#include "zumd_evidence_tbl.hh"
 
 #endif /* zumd_provider_db_HH */

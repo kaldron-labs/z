@@ -9,8 +9,6 @@
 
 #include <zof/zumd_saga.hh>
 #include <zof/zumd.hh>
-#include <zof/zumd_identity_db.hh>
-#include <zof/zumd_request_db.hh>
 
 namespace Zum {
 
@@ -29,7 +27,6 @@ struct RecoveryStartArgs {
   IdemRequest request;
 };
 
-Zdb_::SagaDef recoveryStartDef();
 SagaRef recoveryStart(ZuBSpan);
 SagaRef recoveryStart(RecoveryStartArgs);
 

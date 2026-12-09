@@ -24,7 +24,6 @@ struct UserInviteArgs {
   bool unchanged() const { return false; }
 };
 
-Zdb_::SagaDef userInviteDef();
 SagaRef userInvite(ZuBSpan);
 SagaRef userInvite(UserInviteArgs);
 

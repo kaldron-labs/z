@@ -22,7 +22,6 @@ struct KeyAddArgs {
   bool unchanged() const { return false; }
 };
 
-Zdb_::SagaDef keyAddDef();
 SagaRef keyAdd(ZuBSpan);
 SagaRef keyAdd(KeyAddArgs);
 

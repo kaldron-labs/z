@@ -9,7 +9,6 @@
 
 #include <zof/zumd_saga.hh>
 #include <zof/zumd.hh>
-#include <zof/zumd_identity_db.hh>
 
 namespace Zum {
 
@@ -23,7 +22,6 @@ struct ExternalProjectionArgs {
   int64_t	created = 0;
 };
 
-Zdb_::SagaDef externalProjectionDef();
 SagaRef externalProjection(ZuBSpan);
 SagaRef externalProjection(ExternalProjectionArgs);
 

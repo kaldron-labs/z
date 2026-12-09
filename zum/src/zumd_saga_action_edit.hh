@@ -24,7 +24,6 @@ struct ActionEditArgs {
   bool unchanged() const { return state == before.state; }
 };
 
-Zdb_::SagaDef actionEditDef();
 SagaRef actionEdit(ZuBSpan);
 SagaRef actionEdit(ActionEditArgs);
 
