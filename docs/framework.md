@@ -186,6 +186,8 @@ acquisition and the upstream runtime exemption.
 
 ### Metadata
 - Use `ZuStruct` and `ZfStruct` for compile-time extract/transform metadata.
+- Follow the [format adapter conventions](adapter_patterns.md) when binding
+  that metadata to a wire or text format.
 - For CLI and configuration (`ZfCLI`, `ZfCf`, `ZfTOML`, `ZfYAML`), keep
   defaults in C++ constructors/member initializers. Apply configuration with
   `update()` to fields marked `Mutable`, preserving omitted values. Do not

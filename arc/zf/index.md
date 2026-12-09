@@ -8,3 +8,5 @@
 - [005 · update zfcli flag parsing](005_update_zfcli_flag_parsing/index.md) · 2026-11-19
 - [006 · repair verifier findings](006_verifier_findings/index.md) · 2026-12-06
 - [007 · restore parser bodies](007_restore_parser_bodies/index.md) · 2026-12-06
+- [008 · XML adapter](008_xml/index.md) · 2026-12-09
+- [009 · format properties declared by a UDT](009_udt_props/index.md) · 2026-12-09

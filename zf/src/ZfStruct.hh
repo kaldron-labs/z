@@ -157,6 +157,13 @@
 #include <zof/ZtScanBool.hh>
 #include <zof/ZtFmt.hh>
 
+// Optional, adapter-independent type defaults selected through ADL.
+template <typename ...Props> using ZfProps = ZuTypeList<Props...>;
+ZfProps<> ZfStruct_Props(...);
+
+template <typename T>
+using ZfTypeProps = decltype(ZfStruct_Props(ZuDeclVal<T *>()));
+
 namespace ZfFieldTC {
 
 ZtEnum(ZfAPI, ZfFieldTC, int8_t,

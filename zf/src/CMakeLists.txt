@@ -4,6 +4,7 @@ z_add_library(Zf
     ZfLib.cc
     ZfStruct.cc
     ZfJSON.cc
+    ZfXML.cc
     ZfURI.cc
     ZfCBOR.cc
     ZfDBUS.cc
@@ -16,6 +17,9 @@ z_add_library(Zf
     ZfLib.hh
     ZfStruct.hh
     ZfJSON.hh
+    ZfXML.hh
+    ZfXMLCore.hh
+    ZfXMLWriter.hh
     ZfURI.hh
     ZfCBOR.hh
     ZfDBUS.hh

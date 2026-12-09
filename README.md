@@ -48,6 +48,7 @@ documents:
 - [C++ rules](docs/cpp.md): language idioms, constraints and portability.
 - [Code style](docs/style.md): header layout, indentation, class shape and naming.
 - [Framework facilities](docs/framework.md): Z types, storage, concurrency and other APIs.
+- [Format adapter conventions](docs/adapter_patterns.md) for field mappings, presence, and load/save lifetimes.
 - [I/O ownership](docs/io.md): Rx/Tx sharding, handoffs, lifetime and teardown.
 - [Audit flags and fixes](skills/audit/SKILL.md): audit scope, repair procedure and review criteria.
 

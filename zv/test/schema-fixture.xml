@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<doc:messageSchema xmlns:doc="urn:zof:test:schema"
+                   xmlns:fmt="urn:zof:test:formats"
+                   package="test_observatory"
+                   id="27"
+                   version="3">
+    <!-- Sample definitions are outside the projection used by the test. -->
+    <types>
+        <type name="observationId" primitiveType="uint64"/>
+        <type name="clockTicks" primitiveType="uint32"/>
+        <type name="sensorId" primitiveType="uint16"/>
+        <type name="scale" primitiveType="int8"/>
+        <type name="reading" primitiveType="int32"/>
+        <type name="shortText" primitiveType="uint8" length="0"/>
+        <composite name="coordinate">
+            <type name="latitude" primitiveType="int32"/>
+            <type name="longitude" primitiveType="int32"/>
+        </composite>
+        <enum name="quality" encodingType="uint8">
+            <validValue name="Unchecked">0</validValue>
+            <validValue name="Validated">1</validValue>
+            <validValue name="Rejected">2</validValue>
+        </enum>
+    </types>
+
+    <doc:message id="11" name="Observations">
+        <field id="1" name="observation" type="observationId"/>
+        <field id="2" name="captureTime" type="clockTicks"/>
+        <field id="3" name="station" type="sensorId"/>
+        <field id="4" name="scale" type="scale"/>
+        <group id="7" name="samples" dimensionType="count8">
+            <field id="1" name="sensor" type="sensorId"/>
+            <field id="2" name="temperature" type="reading" fmt:format="celsius"/>
+            <field id="3" name="pressure" type="reading" fmt:format="hectopascals"/>
+            <field id="4" name="quality" type="quality"/>
+            <field id="5" name="validated" type="quality" presence="constant"
+                   valueRef="quality.Validated"/>
+        </group>
+        <data id="12" name="comment" type="shortText"/>
+    </doc:message>
+
+    <doc:message id="12" name="StationStatus">
+        <field id="1" name="station" type="sensorId"/>
+        <field id="2" name="reportedTime" type="clockTicks"/>
+        <data id="3" name="summary" type="shortText"/>
+    </doc:message>
+
+    <doc:message id="13" name="Calibration">
+        <field id="1" name="sensor" type="sensorId"/>
+        <group id="2" name="corrections" dimensionType="count8">
+            <field id="1" name="offset" type="reading" fmt:format="celsius"/>
+            <field id="2" name="scale" type="scale"/>
+        </group>
+        <field id="3" name="quality" type="quality"/>
+    </doc:message>
+
+    <doc:message id="14" name="Location">
+        <field id="1" name="station" type="sensorId"/>
+        <field id="2" name="coordinate" type="coordinate"/>
+        <data id="3" name="label" type="shortText"/>
+    </doc:message>
+</doc:messageSchema>

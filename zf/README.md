@@ -5,6 +5,9 @@ configuration parsing. Include the installed headers as `<zof/ZfJSON.hh>`
 (and similarly for other components) and link with `libZf` and its framework
 dependencies. The library is not header-only.
 
+The [format adapter conventions](../docs/adapter_patterns.md) describe field
+dispatch, missing and null values, and ownership of loaded data across adapters.
+
 **JSON and URI are intended for latency-sensitive use cases.** They use
 compile-time field dispatch and formatting, decode into mutable input in place,
 and support borrowed values to avoid unnecessary copies. FlatBuffers has the
@@ -337,6 +340,83 @@ JSON uses the selected CLI facet. Input decoding may mutate argument storage;
 the default assumes writable `argv`. Build with `ZfCLI_MutableArgv=0` for
 platforms with immutable arguments. Preserve the backing storage of borrowed
 values. See [ZfCLITest.cc](test/ZfCLITest.cc) for complete examples.
+
+## XML
+
+[ZfXML.hh](src/ZfXML.hh) maps XML tags, attributes, and direct text through
+the XML facet. An expanded name consists of a local name and a namespace
+URI. The same mapping accepts any prefix bound to that URI.
+
+```cpp
+struct BorrowedNote {
+  ZuCSpan title;
+  friend ZfXML::AsTag<"note"> ZfXML_Fmt(BorrowedNote *);
+};
+ZfStruct(, (BorrowedNote, XML), (title, (XML::Attr<"title">), String));
+
+struct OwnedNote {
+  ZtString<> title;
+  friend ZfXML::AsTag<"note"> ZfXML_Fmt(OwnedNote *);
+};
+ZfStruct(, (OwnedNote, XML), (title, (XML::Attr<"title">), String));
+
+ZtString<> copyNote() {
+  OwnedNote owned;
+  {
+    ZtString<> input{"<note title='A &amp; B'/>"};
+    auto scanned = ZfXML::scan({input.ensure(input.length() + 1), input.length()});
+    auto &root = scanned.p<1>();
+    if (scanned.p<0>() != input.length() || !root) return {};
+
+    BorrowedNote borrowed;
+    auto view = ZfXML::handler<BorrowedNote>(root.ptr());
+    auto copy = ZfXML::handler<OwnedNote>(root.ptr());
+    if (!view || !copy || !view.load(borrowed) || !copy.load(owned))
+      return {};
+
+    // borrowed.title refers to the decoded bytes in input.
+    // Use it while input is alive.
+  }
+
+  ZtString<> output;
+  ZfXML::save(output, owned);
+  return output;
+}
+```
+
+Scanning owns the structure and borrows the writable input. Check the
+consumed length when you expect one complete document. A handler borrows
+the root and exposes `ctor`, `alloc`, `new_`, `load`, and `update`.
+`load` and `update` report mapping and conversion failures as `false`.
+Earlier assignments and in-place changes may already have occurred.
+Construction reports these failures with `ZfXML::LoadError`.
+
+Character data and byte decoding can compact input in place. Keep the
+input alive for borrowed strings, bytes, and fragments. Direct text on
+both sides of a child may need root-owned storage so the child's data
+remains available to another field. Keep the root alive for those views
+as well. Owning destinations copy their values.
+
+You can reuse a handler on the same scan tree for the same mapping. Decoded
+character data, scalar byte fields, and embedded JSON retain their decoded
+representation in the tree. Use fresh input and rescan before rereading a
+list of C strings or encoded byte sequences because token conversion mutates
+the list's backing bytes.
+
+Use `XML::Nested<"body">` on a string or byte field to capture the exact
+bytes inside `<body>`. Those bytes are emitted verbatim. Keep captured
+markup disjoint from decoded fields and supply any namespace bindings its
+contents require. Declare `ZfXML::AsJSON ZfXML_Fmt(Payload *)` to opt a
+reflected payload into typed embedded JSON. A member such as
+`(payload, (XML::Tag<"payload">), UDT)` then passes its decoded text to
+the JSON handler using the selected facet. `XML::CDATA` requests CDATA
+for its saved text. Ordinary string fields can carry the same characters.
+
+Use `saveUpd` and `saveDel` for update and primary-key fields. Pass a
+`ZfXML::WriterOptions` to choose indentation, an XML declaration,
+namespace prefixes, or the empty-element spelling. See the [XML
+specification](../arc/zf/008_xml/spec.md) for collection declarations and
+the mapping examples.
 
 ## Build and tests
 
