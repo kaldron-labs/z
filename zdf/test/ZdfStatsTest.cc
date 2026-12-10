@@ -4,8 +4,6 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <iostream>
-
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZdfStats.hh>
 
@@ -13,24 +11,23 @@ using namespace ZuTestUtil;
 
 void describe(const Zdf::StatsTree<> &w) {
   if (!verbose) return;
-  std::cerr << "iteration\n";
+  log("iteration");
   for (auto i = w.begin(), n = w.end(); i != n; ++i)
-    std::cerr << i->first << ' ' << i->second << '\n';
-  std::cerr << "\norder\n";
-  for (unsigned i = 0,n = w.count(); i < n; i++) {
+    log(i->first, ' ', i->second);
+  log("\norder");
+  for (unsigned i = 0, n = w.count(); i < n; i++) {
     auto j = w.order(i);
-    std::cerr << j->first << ' ' << j->second << '\n';
+    log(j->first, ' ', j->second);
   }
-  std::cerr << "\nstats\n";
-  std::cerr <<
-    "count=" << ZuBoxed(w.count()) <<
-    " min=" << ZuBoxed(w.minimum()) <<
-    " max=" << ZuBoxed(w.maximum()) <<
-    " mean=" << ZuBoxed(w.mean()).fp<-8>() <<
-    " stddev=" << ZuBoxed(w.std()).fp<-8>() <<
-    " median=" << ZuBoxed(w.median()).fp<-8>() <<
-    " 80%=" << ZuBoxed(w.rank(0.80)) <<
-    " 95%=" << ZuBoxed(w.rank(0.95)) << "\n\n";
+  log("\nstats",
+    "\ncount=", ZuBoxed(w.count()),
+    " min=", ZuBoxed(w.minimum()),
+    " max=", ZuBoxed(w.maximum()),
+    " mean=", ZuBoxed(w.mean()).fp<-8>(),
+    " stddev=", ZuBoxed(w.std()).fp<-8>(),
+    " median=", ZuBoxed(w.median()).fp<-8>(),
+    " 80%=", ZuBoxed(w.rank(0.80)),
+    " 95%=", ZuBoxed(w.rank(0.95)), '\n');
 }
 
 int main(int argc, char **argv)
@@ -72,6 +69,6 @@ int main(int argc, char **argv)
     describe(w);
   }
   ZuCHECK(w.count() == 2, "final count");
-  ZuCHECK(w.minimum() < w.maximum(), "final range");
+  ZuCHECK(w.minimum() == 42 && w.maximum() == 42.1, "final range");
   return 0;
 }

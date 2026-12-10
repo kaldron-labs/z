@@ -1,6 +1,6 @@
 z_require_zi_test_support()
 z_add_unit_tests(LIBRARIES Zdf TESTS ZdfCompressTest ZdfStatsTest)
-z_add_unit_tests(LIBRARIES Zdf ZdbMem ZiTest TESTS ZdfSeriesTest ZdfStoreTest ZdfTest)
-foreach(test IN ITEMS ZdfCompressTest ZdfStatsTest ZdfSeriesTest ZdfStoreTest ZdfTest)
+z_add_unit_tests(LIBRARIES Zdf ZdbMem ZiTest TESTS ZdfFloatTest ZdfSeriesTest ZdfStoreTest ZdfTest)
+foreach(test IN ITEMS ZdfCompressTest ZdfFloatTest ZdfStatsTest ZdfSeriesTest ZdfStoreTest ZdfTest)
   set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
 endforeach()

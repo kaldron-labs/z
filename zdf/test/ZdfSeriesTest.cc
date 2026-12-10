@@ -5,33 +5,31 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <iostream>
-#include <atomic>
 
 #include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 
+#include <zof/ZmAtomic.hh>
 #include <zof/ZmTrap.hh>
 
 #include <zof/ZtcHash.hh>
 
-#include <zof/ZfCf.hh>
-
-#include "../../zdb/test/ZdbTestCf.hh"
 #include <zof/ZiMxConfig.hh>
-
-#include <zof/ZdbMemStore.hh>
 
 #include <zof/ZdfCompress.hh>
 #include <zof/ZdfSeries.hh>
 #include <zof/ZdfStore.hh>
 
+#include "ZdfTestCf.hh"
 #include "ZiTestResidue.hh"
 
 using namespace ZuTestUtil;
 
-static std::atomic<bool> passed{true};
-#define CHECK(x) do { if (!(x)) passed.store(false); } while (0)
-#define CHECK2(x, y) CHECK((x) == (y))
+static ZmAtomic<const char *> failure{};
+static ZmAtomic<unsigned> completed{0};
+
+// Worker callbacks record failures for the main thread to report in TAP.
+#define ZdfTestCheck(x) do { if (!(x)) failure = #x; } while (0)
 
 // database
 ZmRef<Zdb> db;
@@ -46,21 +44,8 @@ ZmSemaphore done;
 
 void sigint()
 {
-  std::cerr << "SIGINT\n" << std::flush;
+  log_("SIGINT");
   done.post();
-}
-
-ZuPtr<const ZfCf::AnyNode> inlineCf(ZuCSpan s)
-{
-  auto scan = ZfCf::scan(s);
-  return ZuMv(scan.p<1>());
-}
-
-void gtfo()
-{
-  if (mx) mx->stop();
-  ZiLog::stop();
-  Zm::exit(1);
 }
 
 using Series = Zdf::Series<Zdf::Decoder>;
@@ -78,57 +63,69 @@ struct Test {
   void run_opened() {
     if (!series) {
       ZiLOG(Fatal, "zdfseriestest", "open failed");
-      gtfo();
+      failure = "open failed";
+      done.post();
+      return;
+    }
+    if (auto count = series->count()) {
+      if (count == 308) run_read();
+      else {
+	failure = "unexpected persisted series length";
+	done.post();
+      }
       return;
     }
     series->write([this](auto w) {
       run_write(ZuMv(w));
     }, []() {
       ZiLOG(Fatal, "zdfseriestest", "write1 failed");
-      gtfo();
+      failure = "write1 failed";
+      done.post();
     }, 0);
   }
   void run_write(ZmRef<Series::Writer> w) {
-    CHECK(w->write(42));
-    CHECK(w->write(42));
+    ZdfTestCheck(w->write(42));
+    ZdfTestCheck(w->write(42));
     w->stop();
     series->write([this](auto w) {
       run_write2(ZuMv(w));
     }, []() {
       ZiLOG(Fatal, "zdfseriestest", "write2 failed");
-      gtfo();
+      failure = "write2 failed";
+      done.post();
     }, 2);
   }
   void run_write2(ZmRef<Series::Writer> w) {
-    CHECK(w->write(4301));
-    CHECK(w->write(4302));
+    ZdfTestCheck(w->write(4301));
+    ZdfTestCheck(w->write(4302));
     w->stop();
     series->write([this](auto w) {
       run_write3(ZuMv(w));
     }, []() {
       ZiLOG(Fatal, "zdfseriestest", "write3 failed");
-      gtfo();
+      failure = "write3 failed";
+      done.post();
     }, 3);
   }
   void run_write3(ZmRef<Series::Writer> w) {
-    CHECK(w->write(43030));
-    CHECK(w->write(43040));
+    ZdfTestCheck(w->write(43030));
+    ZdfTestCheck(w->write(43040));
     w->stop();
     series->write([this](auto w) mutable {
       run_write4(ZuMv(w));
     }, []() {
       ZiLOG(Fatal, "zdfseriestest", "write4 failed");
-      gtfo();
+      failure = "write4 failed";
+      done.post();
     }, 4);
   }
   void run_write4(ZmRef<Series::Writer> w) {
-    CHECK(w->write(430500));
-    CHECK(w->write(430600));
+    ZdfTestCheck(w->write(430500));
+    ZdfTestCheck(w->write(430600));
     for (unsigned i = 0; i < 300; i++) {
-      w->write(430700);
-      // CHECK(w->write(430700));
+      ZdfTestCheck(w->write(430700));
     }
-    CHECK(w->series()->blkCount() == 4);
+    ZdfTestCheck(w->series()->blkCount() == 4);
     w->stop();
     run_read();
   }
@@ -136,31 +133,31 @@ struct Test {
     series->seek(0, [this, i = 0](auto &rc, ZuFixed v) mutable {
       switch (i++) {
 	case 0:
-	  CHECK(v.mantissa == 42 && !v.ndp);
+	  ZdfTestCheck(v.mantissa == 42 && !v.ndp);
 	  break;
 	case 1:
-	  CHECK(v.mantissa == 42 && !v.ndp);
+	  ZdfTestCheck(v.mantissa == 42 && !v.ndp);
 	  break;
 	case 2:
-	  CHECK(v.mantissa == 4301 && v.ndp == 2);
+	  ZdfTestCheck(v.mantissa == 4301 && v.ndp == 2);
 	  break;
 	case 3:
-	  CHECK(v.mantissa == 4302 && v.ndp == 2);
+	  ZdfTestCheck(v.mantissa == 4302 && v.ndp == 2);
 	  break;
 	case 4:
-	  CHECK(v.mantissa == 43030 && v.ndp == 3);
+	  ZdfTestCheck(v.mantissa == 43030 && v.ndp == 3);
 	  break;
 	case 5:
-	  CHECK(v.mantissa == 43040 && v.ndp == 3);
+	  ZdfTestCheck(v.mantissa == 43040 && v.ndp == 3);
 	  break;
 	case 6:
-	  CHECK(v.mantissa == 430500 && v.ndp == 4);
+	  ZdfTestCheck(v.mantissa == 430500 && v.ndp == 4);
 	  break;
 	case 7:
-	  CHECK(v.mantissa == 430600 && v.ndp == 4);
+	  ZdfTestCheck(v.mantissa == 430600 && v.ndp == 4);
 	  break;
 	default:
-	  CHECK(v.mantissa == 430700 && v.ndp == 4);
+	  ZdfTestCheck(v.mantissa == 430700 && v.ndp == 4);
 	  break;
       }
       if (i >= 308) {
@@ -170,42 +167,47 @@ struct Test {
       return true;
     }, []() {
       ZiLOG(Fatal, "zdfseriestest", "read failed");
-      gtfo();
+      failure = "read failed";
+      done.post();
     });
   }
   void run_read2() {
     series->find(ZuFixed{425, 1}, [this](auto &rc, ZuFixed v) {
-      CHECK(v.mantissa == 4301 && v.ndp == 2);
+      ZdfTestCheck(v.mantissa == 4301 && v.ndp == 2);
       rc.stop([this]() { run_read3(); });
       return false;
     }, []() {
       ZiLOG(Fatal, "zdfseriestest", "read2 failed");
-      gtfo();
+      failure = "read2 failed";
+      done.post();
     });
   }
   void run_read3() {
     series->find(ZuFixed{43020, 3}, [this](auto &rc, ZuFixed v) {
-      CHECK(v.mantissa == 4302 && v.ndp == 2);
+      ZdfTestCheck(v.mantissa == 4302 && v.ndp == 2);
       rc.purge();
       rc.stop([this]() { run_read4(); });
       return false;
     }, []() {
       ZiLOG(Fatal, "zdfseriestest", "read3 failed");
-      gtfo();
+      failure = "read3 failed";
+      done.post();
     });
   }
   void run_read4() {
     series->find(ZuFixed{44, 0}, [this](auto &rc, ZuFixed v) {
-      CHECK(!*v);
+      ZdfTestCheck(!*v);
       rc.stop([this]() { run_read5(); });
       return false;
     }, []() {
       ZiLOG(Fatal, "zdfseriestest", "read4 failed");
-      gtfo();
+      failure = "read4 failed";
+      done.post();
     });
   }
   void run_read5() {
-    CHECK(series->blkCount() == 4);
+    ZdfTestCheck(series->blkCount() == 4);
+    completed = 1;
     done.post();
   }
 };
@@ -214,27 +216,27 @@ struct Test {
     {
       auto r = series->find<DeltaDecoder<>>(ZuFixed{44, 0});
       ZuFixed v;
-      CHECK(!r);
-      CHECK(!r.read(v));
+      ZdfTestCheck(!r);
+      ZdfTestCheck(!r.read(v));
     }
     {
       auto r = series->seek<DeltaDecoder<>>();
       ZuFixed v;
-      CHECK(r.read(v)); CHECK(v.mantissa == 4301 && v.ndp == 2);
+      ZdfTestCheck(r.read(v)); ZdfTestCheck(v.mantissa == 4301 && v.ndp == 2);
     }
     {
       auto r = series->seek<DeltaDecoder<>>(208);
       ZuFixed v;
       for (unsigned i = 0; i < 50; i++) {
-	CHECK(r.read(v));
-	CHECK(v.mantissa == 430700 && v.ndp == 4);
+	ZdfTestCheck(r.read(v));
+	ZdfTestCheck(v.mantissa == 430700 && v.ndp == 4);
       }
-      CHECK(r.offset() == 258);
+      ZdfTestCheck(r.offset() == 258);
       for (unsigned i = 0; i < 50; i++) {
-	CHECK(r.read(v));
-	CHECK(v.mantissa == 430700 && v.ndp == 4);
+	ZdfTestCheck(r.read(v));
+	ZdfTestCheck(v.mantissa == 430700 && v.ndp == 4);
       }
-      CHECK(!r.read(v));
+      ZdfTestCheck(!r.read(v));
     }
 #endif
 
@@ -244,41 +246,7 @@ int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
-  ZuPtr<const ZfCf::AnyNode> cf;
-
-  try {
-    cf = inlineCf(
-      "zdb: {\n"
-      "  thread: zdb,\n"
-      "  store: {thread: zdb_mem},\n"
-      "  hostID: 0,\n"
-      "  hosts: {0: {standalone: true}},\n"
-      "  tables: {},\n"
-      "  debug: true\n"
-      "},\n"
-      "mx: {\n"
-      "  nThreads: 4,\n"
-      "  threads: {\n"
-      "    1: {name: rx, isolated: true},\n"
-      "    2: {name: tx, isolated: true},\n"
-      "    3: {name: zdb, isolated: true},\n"
-      "    4: {name: zdb_mem, isolated: true}\n"
-      "  },\n"
-      "  rxThread: rx,\n"
-      "  txThread: tx\n"
-      "}\n"
-    );
-
-  } catch (const ZeException &e) {
-    std::cerr << e << '\n' << std::flush;
-    Zm::exit(1);
-  } catch (const ZeError &e) {
-    std::cerr << e << '\n' << std::flush;
-    Zm::exit(1);
-  } catch (...) {
-    Zm::exit(1);
-  }
-
+  auto module = zdftest::storeModule();
   ZiTestResidue::init("ZdfSeriesTest");
   ZiLog::init("zdfstoretest");
   ZiLog::level(0);
@@ -288,10 +256,11 @@ int main(int argc, char **argv)
   ZmTrap::sigintFn(sigint);
   ZmTrap::trap();
 
+  bool lifecycleOK = false;
   try {
+    auto cf = zdftest::testCf(module, getenv("ZDB_CONNECT"), true);
     auto cfFields = ZfCf::handler<zdbtest::ConfigFields>(cf).ctor();
     mx = new ZiMultiplex{ZiMxParams_load("mx", cfFields.mx.p<const ZfCf::AnyNode *>())};
-
 
     db = new Zdb();
 
@@ -309,18 +278,18 @@ int main(int argc, char **argv)
       .downFn = [](Zdb *, bool) {
 	ZiLOG(Info, "zdfseriestest", "INACTIVE");
       }
-    }, new ZdbMem::Store());
+    }, zdftest::testStore(module));
 
     store = new Zdf::Store{};
     store->init(db);
 
     if (!mx->start()) throw ZeEXCEPT(Fatal, "zdfseriestest", "multiplexer start failed");
-    db->start();
+    if (!db->start()) throw ZeEXCEPT(Fatal, "zdfseriestest", "database start failed");
     done.wait(); // ensure active
 
     store->run(0, []() {
       store->open([](bool ok) {
-	passed.store(ok);
+	if (!ok) failure = "opening Zdf store";
 	if (ok)
 	  test.run();
 	else
@@ -334,28 +303,27 @@ int main(int argc, char **argv)
 
     db->final();
 
-    mx->stop();
-
     ZiLOG(Debug, "zdfseriestest", (ZeString{} << '\n' << Ztc::hashCSV()));
 
-    db = {};
-    store = {};
-
-  } catch (ZeException &e) {
-    ZiLogEvent(ZuMv(e));
-    gtfo();
+    lifecycleOK = true;
+  } catch (const ZeException &e) {
+    log_(e);
   } catch (const ZeError &e) {
-    ZiLOG(Fatal, "zdfseriestest", e.message());
-    gtfo();
+    log_(e);
   } catch (...) {
-    ZiLOG(Fatal, "zdfseriestest", "unknown exception");
-    gtfo();
+    log_("unknown exception");
   }
 
+  if (mx) mx->stop();
+  store = {};
+  db = {};
   mx = {};
 
   ZiLog::stop();
 
-  ZuCHECK(passed.load(), "in-memory series lifecycle and queries");
+  const char *failed = failure;
+  ZuCHECK(lifecycleOK && completed && !failed,
+    failed ? failed : "test did not complete", " in ",
+    "series lifecycle and queries");
   return 0;
 }

@@ -11,6 +11,7 @@ Each module index lists numbered iterations. Dates mark the earliest evidence of
 - [zdb_pq](zdb_pq/index.md)
 - [zdb_sl](zdb_sl/index.md)
 - [zdbus](zdbus/index.md)
+- [zdf](zdf/index.md)
 - [ze](ze/index.md)
 - [zf](zf/index.md)
 - [zfb](zfb/index.md)

@@ -4,23 +4,14 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <iostream>
-
-#include <zof/ZuArray.hh>
 #include <zof/ZuTestUtil.hh>
-
-#include <zof/ZmDemangle.hh>
 
 #include <zof/ZdfCompress.hh>
 
 using namespace ZuTestUtil;
 
-static bool passed = true;
-#define CHECK(x) do { if (!(x)) passed = false; } while (0)
-#define CHECK2(x, y) CHECK((x) == (y))
-
 template <typename Decoder>
-void test() {
+static bool roundTrip() {
   using Encoder = Zdf::Encoder<Decoder>;
 
   uint8_t p[4096], n[4096];
@@ -30,18 +21,18 @@ void test() {
       Encoder pw{p, p + 4096};
       Encoder nw{n, n + 4096};
       for (int64_t k = 0; k < 10; k++) {
-	for (unsigned l = 0; l < 10; l++) CHECK(pw.write(j + k));
-	CHECK(pw.write(j + k + 1));
-	CHECK(pw.write(j + k + 2));
-	CHECK(pw.write(j + k + 4));
-	CHECK(pw.write(j + k + 8));
-	CHECK(pw.write(j + k * k));
-	CHECK(nw.write(-(j + k)));
-	CHECK(nw.write(-(j + k + 1)));
-	CHECK(nw.write(-(j + k + 2)));
-	CHECK(nw.write(-(j + k + 4)));
-	CHECK(nw.write(-(j + k + 8)));
-	CHECK(nw.write(-(j + k * k)));
+	for (unsigned l = 0; l < 10; l++) if (!pw.write(j + k)) return false;
+	if (!pw.write(j + k + 1)) return false;
+	if (!pw.write(j + k + 2)) return false;
+	if (!pw.write(j + k + 4)) return false;
+	if (!pw.write(j + k + 8)) return false;
+	if (!pw.write(j + k * k)) return false;
+	if (!nw.write(-(j + k))) return false;
+	if (!nw.write(-(j + k + 1))) return false;
+	if (!nw.write(-(j + k + 2))) return false;
+	if (!nw.write(-(j + k + 4))) return false;
+	if (!nw.write(-(j + k + 8))) return false;
+	if (!nw.write(-(j + k * k))) return false;
       }
     }
     {
@@ -50,22 +41,23 @@ void test() {
       int64_t v;
       for (int64_t k = 0; k < 10; k++) {
 	for (unsigned l = 0; l < 10; l++) {
-	  CHECK(pr.read(v)); CHECK2(v, (j + k));
+	  if (!pr.read(v) || v != (j + k)) return false;
 	}
-	CHECK(pr.read(v)); CHECK2(v, (j + k + 1));
-	CHECK(pr.read(v)); CHECK2(v, (j + k + 2));
-	CHECK(pr.read(v)); CHECK2(v, (j + k + 4));
-	CHECK(pr.read(v)); CHECK2(v, (j + k + 8));
-	CHECK(pr.read(v)); CHECK2(v, (j + k * k));
-	CHECK(nr.read(v)); CHECK2(v, (-(j + k)));
-	CHECK(nr.read(v)); CHECK2(v, (-(j + k + 1)));
-	CHECK(nr.read(v)); CHECK2(v, (-(j + k + 2)));
-	CHECK(nr.read(v)); CHECK2(v, (-(j + k + 4)));
-	CHECK(nr.read(v)); CHECK2(v, (-(j + k + 8)));
-	CHECK(nr.read(v)); CHECK2(v, (-(j + k * k)));
+	if (!pr.read(v) || v != (j + k + 1)) return false;
+	if (!pr.read(v) || v != (j + k + 2)) return false;
+	if (!pr.read(v) || v != (j + k + 4)) return false;
+	if (!pr.read(v) || v != (j + k + 8)) return false;
+	if (!pr.read(v) || v != (j + k * k)) return false;
+	if (!nr.read(v) || v != (-(j + k))) return false;
+	if (!nr.read(v) || v != (-(j + k + 1))) return false;
+	if (!nr.read(v) || v != (-(j + k + 2))) return false;
+	if (!nr.read(v) || v != (-(j + k + 4))) return false;
+	if (!nr.read(v) || v != (-(j + k + 8))) return false;
+	if (!nr.read(v) || v != (-(j + k * k))) return false;
       }
     }
   }
+  return true;
 }
 
 int main(int argc, char **argv)
@@ -73,9 +65,8 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZuTestMain();
   using namespace Zdf;
-  test<Decoder>();
-  test<DeltaDecoder<>>();
-  test<DeltaDecoder<DeltaDecoder<>>>();
-  ZuCHECK(passed, "all encoder/decoder round trips");
+  ZuCHECK(roundTrip<Decoder>(), "integer codec round trip");
+  ZuCHECK(roundTrip<DeltaDecoder<>>(), "delta codec round trip");
+  ZuCHECK(roundTrip<DeltaDecoder<DeltaDecoder<>>>(), "delta-of-delta codec round trip");
   return 0;
 }
