@@ -26,6 +26,7 @@
 
 namespace Ztc {
 
+// Note: ZtEnumNS can't be used in zm
 namespace QueueType {
   using T = int8_t;
   enum { Thread, IPC, Rx, Tx, N };
