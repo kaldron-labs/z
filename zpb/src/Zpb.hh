@@ -608,7 +608,8 @@ template <unsigned Bits>
 Zpb::Values::BitmapMap<Bitmap<Bits>> ZpbTransform(Bitmap<Bits> *);
 } // ZuBitmap_
 namespace ZtBitmap_ {
-Zpb::Values::BitmapMap<Bitmap> ZpbTransform(Bitmap *);
+template <ZuString HeapID>
+Zpb::Values::BitmapMap<Bitmap<HeapID>> ZpbTransform(Bitmap<HeapID> *);
 } // ZtBitmap_
 namespace ZmBitmap_ {
 Zpb::Values::HwBitmapMap ZpbTransform(Bitmap *);

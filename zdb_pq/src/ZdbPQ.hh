@@ -1892,11 +1892,11 @@ class Store : public Zdb_::Store {
 public:
   StoreSize size() const override { return m_size.get(); }
 
-  InitResult init(const ZfCf::AnyNode *, ZiMultiplex *, unsigned, FailFn);
-  void final();
+  InitResult init(const ZfCf::AnyNode *, ZiMultiplex *, unsigned, FailFn) override;
+  void final() override;
 
-  void start(StartFn);
-  void stop(StopFn);
+  void start(StartFn) override;
+  void stop(StopFn) override;
 
   void open(
     bool internal,
@@ -1905,7 +1905,7 @@ public:
     ZfVKeyFieldArray keyFields,
     Schema schema,
     IOBufAllocFn bufAllocFn,
-    OpenFn openFn);
+    OpenFn openFn) override;
 
   bool stopping() const { return m_stopping; }
 

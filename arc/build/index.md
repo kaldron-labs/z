@@ -21,3 +21,4 @@
 - [018 · Preserve staged header timestamps](018_staged_header_timestamps/index.md) · 2026-12-08
 - [019 · Order instrumentation prompts](019_order_instrumentation_prompts/index.md) · 2026-12-08
 - [020 · Add make distclean](020_make_distclean/index.md) · 2026-12-08
+- [021 · Repair the top-level build](021_top_level_build_repair/index.md) · 2026-12-10

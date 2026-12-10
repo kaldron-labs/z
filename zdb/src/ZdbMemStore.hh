@@ -947,7 +947,7 @@ private:
 public:
   InitResult init(
       const ZfCf::AnyNode *cf, ZiMultiplex *mx, unsigned nShards,
-      FailFn failFn) {
+      FailFn failFn) override {
     if (!m_storeTbls) m_storeTbls = new StoreTbls{};
     if (m_nShards && m_nShards != nShards)
       return ZeEXCEPT(Fatal, "ZdbMem", ([
@@ -980,7 +980,7 @@ public:
     m_nShards = nShards;
     return InitData{.replicated = false};
   }
-  void final() {
+  void final() override {
     m_failFn = FailFn{};
     if (!m_preserve) {
       m_storeTbls->clean();
@@ -999,7 +999,7 @@ public:
     IDString id,
     ZfVFieldArray fields, ZfVKeyFieldArray keyFields,
     Schema schema,
-    IOBufAllocFn bufAllocFn, OpenFn openFn)
+    IOBufAllocFn bufAllocFn, OpenFn openFn) override
   {
     StoreTblNode *storeTbl =
       m_storeTbls->find(ZuTuple<bool, ZuCSpan>{internal, id});

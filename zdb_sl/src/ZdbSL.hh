@@ -206,13 +206,13 @@ class ZdbSLAPI Store : public Zdb_::Store {
 public:
   StoreSize size() const override { return m_size.get(); }
 
-  InitResult init(const ZfCf::AnyNode *, ZiMultiplex *, unsigned, FailFn);
-  void final();
-  void start(StartFn);
-  void stop(StopFn);
+  InitResult init(const ZfCf::AnyNode *, ZiMultiplex *, unsigned, FailFn) override;
+  void final() override;
+  void start(StartFn) override;
+  void stop(StopFn) override;
   void open(
     bool, IDString, ZfVFieldArray, ZfVKeyFieldArray,
-    Schema, IOBufAllocFn, OpenFn);
+    Schema, IOBufAllocFn, OpenFn) override;
 
   bool stopping() const { return m_stopping; }
   sqlite3 *conn() const { return m_conn; }
