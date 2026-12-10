@@ -1,14 +1,5 @@
 # TODO
 
-rename `ZFIX_TEST_...` to `Zfix_TEST_...`
-- check for other examples of wrongly named macros
-- add a `zverify` check for this
-
-1. arc/ztcp/000_refactor/plan.md
-2. arc/ztls/014_refactor/plan.md
-3. arc/zquic/039_refactor/plan.md
-4. arc/zfix/010_sbe/plan.md
-
 ## zdash
 
 - get running, retest
