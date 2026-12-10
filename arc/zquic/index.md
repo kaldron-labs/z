@@ -40,3 +40,4 @@
 - [037 · qir server stress](037_qir_server_stress/index.md) · 2026-11-28
 - [038 · qir teardown atomics](038_qir_teardown_atomics/index.md) · 2026-11-28
 - [039 · connection and client link lifetimes](039_refactor/index.md) · 2026-12-09
+- [040 · QIR interoperability rerun](040_qir_rerun/index.md) · 2026-12-10

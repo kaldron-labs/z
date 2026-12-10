@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { checkPaths, updateResult } from '../../scripts/qir-probes';
 
 const packet = (path, types, { challenges = [], responses = [], dcid } = {}) =>
@@ -45,11 +45,24 @@ test('preserves unrelated upstream failures and archives the exact result before
     expect(existsSync(join(directory, 'results.upstream.json'))).toBe(false);
 
     mkdirSync(join(directory, 'client'));
-    writeFileSync(join(directory, 'client', 'keys.log'), 'SERVER_HANDSHAKE_TRAFFIC_SECRET fixture\n');
+    const keylog = 'SERVER_HANDSHAKE_TRAFFIC_SECRET fixture\n';
+    writeFileSync(join(directory, 'client', 'keys.log'), keylog);
+    mkdirSync(join(directory, 'sim'));
+    writeFileSync(join(directory, 'sim', 'trace_node_right.pcap'), 'server');
+    writeFileSync(join(directory, 'sim', 'trace_node_left.pcap'), 'client');
     writeFileSync(join(directory, 'output.txt'),
       'First server packet on new path (preferred) did not contain a PATH_CHALLENGE frame');
-    updateResult(path, directory, (_capture, _keylog, role) =>
-      role === 'server' ? [original, answer, challenge, data] : client);
+    let stagedDirectory;
+    updateResult(path, directory, (capture, stagedKeylog, role) => {
+      stagedDirectory = dirname(capture);
+      expect(dirname(stagedDirectory)).toBe(tmpdir());
+      expect(stagedDirectory).not.toBe(directory);
+      expect(dirname(stagedKeylog)).toBe(stagedDirectory);
+      expect(readFileSync(capture, 'utf8')).toBe(role);
+      expect(readFileSync(stagedKeylog, 'utf8')).toBe(keylog);
+      return role === 'server' ? [original, answer, challenge, data] : client;
+    });
+    expect(existsSync(stagedDirectory)).toBe(false);
     expect(JSON.parse(readFileSync(path, 'utf8')).results[0][0].result).toBe('succeeded');
     expect(readFileSync(join(directory, 'results.upstream.json'), 'utf8')).toBe(raw);
     expect(JSON.parse(readFileSync(join(directory, 'migration-evidence.json'), 'utf8')))
@@ -58,8 +71,11 @@ test('preserves unrelated upstream failures and archives the exact result before
     const passed = '{"results":[[{"name":"connectionmigration","result":"succeeded"}]]}';
     writeFileSync(path, passed);
     rmSync(join(directory, 'results.upstream.json'));
-    expect(() => updateResult(path, directory, (_capture, _keylog, role) =>
-      role === 'server' ? [original, answer] : client)).toThrow('missing server PATH_CHALLENGE');
+    expect(() => updateResult(path, directory, (capture, _keylog, role) => {
+      stagedDirectory = dirname(capture);
+      return role === 'server' ? [original, answer] : client;
+    })).toThrow('missing server PATH_CHALLENGE');
+    expect(existsSync(stagedDirectory)).toBe(false);
     expect(JSON.parse(readFileSync(path, 'utf8')).results[0][0].result).toBe('failed');
     expect(readFileSync(join(directory, 'results.upstream.json'), 'utf8')).toBe(passed);
   } finally {
