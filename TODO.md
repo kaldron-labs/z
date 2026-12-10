@@ -1,22 +1,6 @@
 # TODO
 
-## zdash
-
-- get running, retest
-  - `ZmPolyHash`, `ZmPolyCache`: name each index individually
-  - need sorting of heaps by allocations
-
-- tcp/tls link byte/msg counts
-
-- need heap autotuning
-
-- inventory env vars and check consistency
-
-## Zum
-
-- check implementation
-  - need administration of all tables for built-in use
-  - need to prove OIDC integration
+## zdash overhaul
 
 ## Zdf
 
@@ -32,25 +16,30 @@
 - python
 - node.js / v8
 
+## General
+
+- heap autotuning
+
+- inventory env vars and check consistency
+
+## Zum
+
+- check implementation
+  - need administration of all tables for built-in use
+  - need to prove OIDC integration
+
 ## `zpkt` for Windows:
 
 - XDP for windows and its XSK
 - DPDK
 
-## Benchmarking, Containerization
+## Containerization
 
-- Nanobench?
 - Containerize?
 
 ## MxMD
 
 - reimplement mxmd on zdf
-
-## Zrest
-
-- codegen tool?
-- REST interfaces (can be codegen) (3x - core/cli/srv)
-  - `xxx{,_cli,_srv}.{hh,cc}` - interface files
 
 ## zdb_pq
 
@@ -83,7 +72,6 @@
 ### Documentation Future Work
 
 - internals docs
-- doxygen + htags?
 - shields.io badges (see README.md for reflect-cpp)
 
 ### devlayer
