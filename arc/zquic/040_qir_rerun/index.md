@@ -23,10 +23,48 @@ On this host, TShark's AppArmor profile rejected capture reads in the
 checkout. The local checker now stages the two captures and the selected
 test TLS key log in a private temporary directory, then removes the copies
 after the check. Both ngtcp2 directions reproduced the upstream probe-order
-verdict and passed the local recheck with preserved upstream results.
+verdict and passed the local recheck. The result directories retain
+`results.upstream.json`, `runner.status`, and `migration-evidence.json`.
 [Probe checker](../../../scripts/qir-probes) · [Probe fixtures](../../../zhttp/itest/qir-probes-test)
 
-The completed ngtcp2 pairings each have 21 passes and one unsupported
-case, QUIC v2. The other six pairings were still running at this checkpoint.
+## Completed matrix
+
+The image ID was `sha256:984d3b5c3f04586b092dd34eb342bb9864eb23e64058d82e1b391470174e14bc`.
+All 176 cases returned a verdict. Upstream QIR recorded 144 passes, 21
+unsupported cases, and 11 failures. The two ngtcp2 migration rechecks
+yielded **146 passes, 21 unsupported cases, and 9 failures**.
+
+| Server | Client | Passed | Unsupported | Failed | Failing cases |
+| --- | --- | ---: | ---: | ---: | --- |
+| ngtcp2 | Zquic | 21 | 1 | 0 | |
+| Zquic | ngtcp2 | 21 | 1 | 0 | |
+| quiche | Zquic | 16 | 3 | 3 | Handshake corruption, port rebinding, address rebinding |
+| Zquic | quiche | 16 | 4 | 2 | Multiplexing, preferred-address migration |
+| quic-go | Zquic | 18 | 3 | 1 | Handshake corruption |
+| Zquic | quic-go | 18 | 2 | 2 | Handshake corruption, preferred-address migration |
+| MsQuic | Zquic | 18 | 4 | 0 | |
+| Zquic | MsQuic | 18 | 3 | 1 | Preferred-address migration |
+
+Handshake, transfer, Retry, resumption, 0-RTT, and IPv6 passed in all eight
+pairings. HTTP/3 passed all six supported pairings, and QUIC v2 was
+unsupported in all eight.
+
+In each of the three remaining preferred-address failures, Zquic advertised
+IPv4 and IPv6 port 8443 and QIR verified the download. Both simulator
+captures for each pairing showed zero datagrams to port 8443. The quiche
+client multiplexing run timed out after 1,944 of 1,999 requests completed.
+Both behaviors were recorded in the earlier verification.
+[Previous verification](../039_refactor/verification.md#qir)
+
+The local output retains the per-case JSON, logs, captures, and peer
+image digests. [Report](../../../zhttp/interop/qir-results/20261210-85fdc4764/report.md) ·
+[Peer image digests](../../../zhttp/interop/qir-results/20261210-85fdc4764/peer-images.txt)
+
+## Checks
+
 The focused probe tests passed all four cases. The Node suite recorded
 119 passes and one skip, and the Node lint and QIR script fixtures passed.
+Replaying the committed checker on the migration captures reproduced the
+two ngtcp2 corrections. The completed matrix contains all 22 test cases for
+each of the eight pairings, and its Docker containers and networks were
+removed.
