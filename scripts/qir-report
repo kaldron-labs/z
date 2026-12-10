@@ -6,7 +6,13 @@ import { readFileSync, readdirSync, renameSync, statSync, writeFileSync } from '
 import { sep } from 'node:path';
 import { testcaseResults } from './qir-data';
 
-const usage = 'Usage: scripts/qir-report --in DIR --out REPORT.md\n\nGenerate a markdown summary from scripts/qir-run-local output.';
+const usage = 'Usage: scripts/qir-report --in DIR --out REPORT.md [--attribution FILE]\n\n' +
+  'Generate a markdown summary from scripts/qir-run-local output.';
+const attributions = new Map([
+  ['peer-behavior', 'Peer behavior'],
+  ['zquic-defect', 'Zquic defect'],
+  ['unresolved', 'Unresolved']
+]);
 const tableText = value => value.replaceAll('|', '\\|');
 const sorted = entries => entries.sort((a, b) => Buffer.compare(Buffer.from(a.name), Buffer.from(b.name)));
 
@@ -54,6 +60,26 @@ function readCases(path) {
   }
 }
 
+function readAttribution(path, required) {
+  const raw = readOptional(path);
+  if (raw === undefined && !required) return new Map();
+  if (raw === undefined) throw new Error('attribution file does not exist: ' + path);
+  const entries = JSON.parse(raw);
+  if (!Array.isArray(entries)) throw new Error('attribution file must contain an array: ' + path);
+  const notes = new Map();
+  for (const entry of entries) {
+    const { pair, testcase, kind, evidence } = entry ?? {};
+    if (![pair, testcase, evidence].every(value =>
+      typeof value === 'string' && value.trim() && !/[\r\n]/.test(value)) || !attributions.has(kind)) {
+      throw new Error('invalid attribution entry: ' + JSON.stringify(entry));
+    }
+    const key = pair + '/' + testcase;
+    if (notes.has(key)) throw new Error('duplicate attribution: ' + key);
+    notes.set(key, { kind, evidence });
+  }
+  return notes;
+}
+
 function runData(directory, name) {
   const raw = readOptional(directory + '/command');
   const status = readOptional(directory + '/status');
@@ -84,7 +110,7 @@ function failureArtifacts(directory) {
   return artifacts.sort((a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)));
 }
 
-function report(input, output) {
+function report(input, output, notes) {
   const lines = ['# QUIC Interop Report', '',
     'Generated: ' + new Date().toISOString().replace(/\.\d+Z$/, 'Z'), ''];
   const metadata = readOptional(input + '/metadata.env');
@@ -92,26 +118,40 @@ function report(input, output) {
     lines.push('## Metadata', '');
     textBlock(lines, metadata);
   }
-  lines.push('## Matrix', '',
-    'Status is the runner exit code; result is the exported testcase outcome.', '',
-    '| server | client | testcase | status | result | command | artifacts |',
-    '|---|---|---|---:|---|---|---|');
-
   const runs = sorted(readdirSync(input, { withFileTypes: true }))
     .filter(entry => !entry.name.startsWith('.') && (entry.isDirectory() ||
       (entry.isSymbolicLink() && statSync(input + '/' + entry.name, { throwIfNoEntry: false })?.isDirectory())))
     .map(entry => runData(input + '/' + entry.name, entry.name));
   const matrix = runs.filter(run => run.command !== undefined);
+  const matrixRows = [];
+  const attributionRows = [];
   for (const run of matrix) {
     const { directory, name, command, status } = run;
     const server = readOptional(directory + '/server')?.replace(/\n+$/, '') ?? name.replace(/-server_.*/, '');
     const client = readOptional(directory + '/client')?.replace(/\n+$/, '') ?? name.replace(/.*-server_/, '').replace(/-client$/, '');
     for (const testcase of run.tests) {
       const code = value => '`' + tableText(value) + '`';
-      lines.push('| ' + [code(server), code(client), code(testcase), status, caseResult(run, testcase),
+      const result = caseResult(run, testcase);
+      matrixRows.push('| ' + [code(server), code(client), code(testcase), status, result,
         code(command), code(directory)].join(' | ') + ' |');
+      if (result !== 'fail') continue;
+      const key = name + '/' + testcase;
+      const note = notes.get(key);
+      notes.delete(key);
+      attributionRows.push('| ' + [code(server), code(client), code(testcase),
+        attributions.get(note?.kind ?? 'unresolved'), tableText(note?.evidence ?? 'Awaiting diagnosis.')].join(' | ') + ' |');
     }
   }
+  if (notes.size) throw new Error('attribution requires a failed testcase: ' + [...notes.keys()].join(', '));
+  if (attributionRows.length) {
+    lines.push('## Failure attribution', '',
+      '| server | client | testcase | attribution | evidence |',
+      '|---|---|---|---|---|', ...attributionRows, '');
+  }
+  lines.push('## Matrix', '',
+    'Status is the recorded exit code for the pairing. Result is the exported testcase outcome.', '',
+    '| server | client | testcase | status | result | command | artifacts |',
+    '|---|---|---|---:|---|---|---|', ...matrixRows);
   if (!matrix.length) lines.push('| none |  |  |  |  |  |  |');
 
   lines.push('', '## Failures', '');
@@ -138,7 +178,7 @@ function main(args) {
       console.error(usage);
       return;
     }
-    if (option !== '--in' && option !== '--out') throw new Error('unknown option: ' + option);
+    if (option !== '--in' && option !== '--out' && option !== '--attribution') throw new Error('unknown option: ' + option);
     if (++i === args.length) throw new Error(option + ' requires an argument');
     options.set(option, args[i]);
   }
@@ -149,7 +189,9 @@ function main(args) {
   if (!statSync(input, { throwIfNoEntry: false })?.isDirectory()) {
     throw new Error('input directory does not exist: ' + input);
   }
-  report(input.endsWith('/') || input.endsWith(sep) ? input.slice(0, -1) : input, output);
+  const directory = input.endsWith('/') || input.endsWith(sep) ? input.slice(0, -1) : input;
+  const attribution = options.get('--attribution');
+  report(directory, output, readAttribution(attribution ?? directory + '/attribution.json', attribution !== undefined));
 }
 
 try {

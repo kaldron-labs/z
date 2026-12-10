@@ -430,6 +430,29 @@ scripts/qir-report \
   --out zhttp/interop/qir-results/<run-dir>/report.md
 ```
 
+The report shows an attribution and its evidence for each failed testcase.
+Cases awaiting diagnosis appear as **Unresolved**. Save reviewed findings
+as `attribution.json` in the run directory, or pass `--attribution FILE`
+when regenerating the report. Each entry identifies the pairing directory,
+testcase, attribution, and a single-line evidence summary.
+
+```json
+[
+  {
+    "pair": "zquic-server_quiche-client",
+    "testcase": "connectionmigration",
+    "kind": "peer-behavior",
+    "evidence": "File verification passed and both simulator captures showed zero datagrams to the preferred port."
+  }
+]
+```
+
+Use `peer-behavior` for observed peer behavior that explains the failure,
+`zquic-defect` when the evidence establishes a Zquic defect, and `unresolved`
+when the evidence supports observations without a causal diagnosis. Record
+uncertainty in the evidence summary. Attribution leaves the exported
+testcase results and runner exit statuses intact.
+
 For an upstream registration PR, add the implementation entry in the upstream
 runner repository, include the tested image digest, attach the generated report
 summary, and do not commit credentials or local paths.

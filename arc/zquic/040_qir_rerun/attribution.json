@@ -1,0 +1,56 @@
+[
+  {
+    "pair": "zquic-server_quiche-client",
+    "testcase": "connectionmigration",
+    "kind": "peer-behavior",
+    "evidence": "File verification passed. Both simulator captures showed zero datagrams to the advertised preferred port 8443."
+  },
+  {
+    "pair": "zquic-server_quic-go-client",
+    "testcase": "connectionmigration",
+    "kind": "peer-behavior",
+    "evidence": "File verification passed. Both simulator captures showed zero datagrams to the advertised preferred port 8443."
+  },
+  {
+    "pair": "zquic-server_msquic-client",
+    "testcase": "connectionmigration",
+    "kind": "peer-behavior",
+    "evidence": "File verification passed. Both simulator captures showed zero datagrams to the advertised preferred port 8443."
+  },
+  {
+    "pair": "zquic-server_quiche-client",
+    "testcase": "multiplexing",
+    "kind": "peer-behavior",
+    "evidence": "Quiche left 55 requests without a stream FIN. Zquic returned complete responses for all 1,944 finished requests."
+  },
+  {
+    "pair": "quiche-server_zquic-client",
+    "testcase": "rebind-port",
+    "kind": "peer-behavior",
+    "evidence": "Quiche validated the new path. The server-side capture contains one send of the first missing byte at offset 350,775, on the original path. It never reached the client. The evidence points to quiche recovery."
+  },
+  {
+    "pair": "quiche-server_zquic-client",
+    "testcase": "rebind-addr",
+    "kind": "peer-behavior",
+    "evidence": "Quiche validated the new path. The server-side capture contains one send of the first missing byte at offset 343,068, on the original path. It never reached the client. The evidence points to quiche recovery."
+  },
+  {
+    "pair": "quiche-server_zquic-client",
+    "testcase": "handshakecorruption",
+    "kind": "unresolved",
+    "evidence": "Quiche logged idle timeouts and the Zquic client exited with failure under the runner's 30% corruption scenario."
+  },
+  {
+    "pair": "quic-go-server_zquic-client",
+    "testcase": "handshakecorruption",
+    "kind": "unresolved",
+    "evidence": "The quic-go server logged inactivity and stream-accept timeouts while the simulator corrupted handshake traffic."
+  },
+  {
+    "pair": "zquic-server_quic-go-client",
+    "testcase": "handshakecorruption",
+    "kind": "unresolved",
+    "evidence": "The quic-go client repeatedly retransmitted Initial CRYPTO before an inactivity timeout. QIR counted 6 of the 50 expected handshakes."
+  }
+]

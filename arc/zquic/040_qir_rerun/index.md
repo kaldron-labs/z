@@ -56,6 +56,12 @@ client multiplexing run timed out after 1,944 of 1,999 requests completed.
 Both behaviors were recorded in the earlier verification.
 [Previous verification](../039_refactor/verification.md#qir)
 
+The report records six failures as peer behavior and three as unresolved.
+The peer findings cover three clients that stayed on the original path,
+one quiche client that left requests unfinished, and two rebind cases
+where missing bytes pointed to quiche server recovery. The three corruption
+cases leave the responsible endpoint unresolved. [Attribution notes](attribution.json)
+
 The local output retains the per-case JSON, logs, captures, and peer
 image digests. [Report](../../../zhttp/interop/qir-results/20261210-85fdc4764/report.md) ·
 [Peer image digests](../../../zhttp/interop/qir-results/20261210-85fdc4764/peer-images.txt)

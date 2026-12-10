@@ -283,6 +283,28 @@ grep -q '| `zquic` | `msquic` | `retry` | 1 | unknown |' "$tmp/report.md"
 grep -q '| `missing` | `missing` | `handshake` | 0 | unknown |' "$tmp/report.md"
 grep -q 'logs/a/log.txt' "$tmp/report.md"
 grep -q 'stderr' "$tmp/report.md"
+grep -Fq '| `zquic` | `msquic` | `transfer` | Unresolved | Awaiting diagnosis. |' "$tmp/report.md"
+cat >"$tmp/out/attribution.json" <<'EOF'
+[{"pair":"mixed","testcase":"transfer","kind":"peer-behavior","evidence":"Peer log recorded a timeout."}]
+EOF
+cp "$tmp/out/mixed/results.json" "$tmp/mixed-results.orig"
+"$srcdir/scripts/qir-report" --in "$tmp/out" --out "$tmp/attributed.md"
+grep -Fq '| `zquic` | `msquic` | `transfer` | Peer behavior | Peer log recorded a timeout. |' \
+  "$tmp/attributed.md"
+grep -Fq '| `zquic` | `msquic` | `transfer` | 1 | fail |' "$tmp/attributed.md"
+cmp "$tmp/out/mixed/results.json" "$tmp/mixed-results.orig"
+sed 's/peer-behavior/zquic-defect/' "$tmp/out/attribution.json" >"$tmp/attribution.json"
+"$srcdir/scripts/qir-report" --in "$tmp/out" --out "$tmp/override.md" \
+  --attribution "$tmp/attribution.json"
+grep -Fq '| `zquic` | `msquic` | `transfer` | Zquic defect |' "$tmp/override.md"
+sed 's/"transfer"/"handshake"/' "$tmp/out/attribution.json" >"$tmp/stale-attribution.json"
+if "$srcdir/scripts/qir-report" --in "$tmp/out" --out "$tmp/stale-report.md" \
+    --attribution "$tmp/stale-attribution.json" 2>"$tmp/attribution-error"; then
+  echo 'qir-report accepted attribution for a passing testcase' >&2
+  exit 1
+fi
+grep -Fq 'attribution requires a failed testcase: mixed/handshake' "$tmp/attribution-error"
+test ! -e "$tmp/stale-report.md"
 
 cp -R "$srcdir/zhttp/itest/testdata/qir-results/fixture" "$tmp/fixture"
 "$srcdir/scripts/toml-to-json" \
