@@ -54,6 +54,8 @@ struct ZiAPI HubTelemetry {
   uint8_t	txThread = 0;
   LinkType::T	linkType = 0;	// primary key
   HubState::T	state = -1;
+  uint32_t	nCxns = 0;
+  uint32_t	nPendingCxns = 0;
 
   RAG::T rag() const {
     switch (state) {

@@ -14,7 +14,8 @@ and zero kernel headroom. A syscall fixture applies seven-byte partial writes
 and EAGAIN. The test explicitly triggers the retry because the synthetic error
 leaves kernel writability unchanged. The retained ciphertext must resume
 without duplicate TLS/application bytes. A two-buffer queue limit rejects output after a
-ciphertext prefix and verifies one failed packet callback and terminal teardown.
+ciphertext prefix and verifies failure callbacks for rejected and abandoned
+packets before terminal teardown.
 Every reservation position for a full record is failed in turn after
 establishment, checking unchanged retained plaintext, no protected/published
 application record, origin disconnection and final retirement of all packet
@@ -51,5 +52,12 @@ deterministically suspends the real certificate-signature callback, checks
 resume on both owner arrangements, then closes a suspended connection and
 restarts the hubs for a successful reconnect. Input and async-job counts must
 balance after final drain. Run the `ztlsrxpackettest` CTest case to focus on Rx.
+The same fixture completes an unbound client and server handshake, replies
+under TLS before binding, consumes a fragmented identity and hands its unread
+suffix to the selected link. The connection moves A to B to A while preserving
+application records. Separate cases queue bind and finish in both orders and
+exercise both cancellation and hub stop while a dial remains unbound after
+its handshake. An ALPN policy refusal keeps the incumbent socket live and
+verifies protected output on it after refusing the incoming connection.
 Authentication gating and the absence of ciphertext
 gathering are established separately by the isolated sink/parser tests.

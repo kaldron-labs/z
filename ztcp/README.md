@@ -26,15 +26,23 @@ Client links implement `connected(Ztcp::Connected)`, `connectFailed(bool)`,
 `disconnected(bool)` and `process(Ztcp::RxStream &)`. The application may set
 its reconnect policy through `reconnFreq()`. On the server, supply `localIP()`,
 `localPort()`, `nAccepts()` and `accepted(const ZiCxnInfo &)`, plus listener
-success/failure callbacks. The example's accept callback creates a link and
-its connection wrapper:
+success/failure callbacks. An accept callback can choose an existing application-owned link, acquire
+an ephemeral link through the hub, or allow the connection to identify its
+link after one or more reads. The example creates an ephemeral link:
 
 ```cpp
-// Member definition after App::Link has been declared/defined.
 ZiConnection *App::accepted(const ZiCxnInfo &info) {
-  return new Link::Cxn(new Link(this), info);
+  ZmRef<Link> link = new Link(this);
+  auto cxn = new Link::Cxn(this, info, link.ptr());
+  ownLink(ZuMv(link));
+  return cxn;
 }
 ```
+
+The link owns its current connection. The connection borrows the bound link
+on application Rx and owns its I/O queues and receive stream. Use `cxn()`
+on application Rx, `txCxn_()` on application Tx, and `cxnRef()` to retain
+the physical connection selected at the point of a cross-owner handoff.
 
 The full types and their lifetimes are demonstrated by
 [ztcpclient.cc](example/ztcpclient.cc) and
@@ -55,6 +63,7 @@ Ztcp::ClientParams params(&mx, rxThreadID, txThreadID);
 params.txAllocator(tx);
 if (!app.init(ZuMv(params))) return false;
 if (!mx.start()) return false;
+if (!app.start()) return false;
 ```
 
 Check initialization and start results. The thread IDs select transport work
@@ -69,12 +78,12 @@ packet backing on delivery. Each accepted connection inherits its listener's
 allocator, and rearming uses the allocator carried by the connection.
 
 For clients, retain the link with `ZmRef`, call `connect(host, port)` and handle
-completion asynchronously. For servers, call `start()` after successful
-initialization, then `listen()`; call `stop()` to stop accepting and drain
-connections before `final()`. Keep the application, multiplexer and
-buffer infrastructure alive until links and queued callbacks have quiesced,
-then call `final()` and stop the multiplexer. Do not block an Rx/Tx callback
-waiting for work that needs the same scheduler.
+completion asynchronously. Retire application-owned bound client links before
+stopping the client hub. For servers, call `listen()` after start. Server
+`stop()` drains the listener and physical connection retirement before
+`final()`. Keep the application, multiplexer and buffer infrastructure alive
+until links and queued callbacks have quiesced, then stop the multiplexer.
+Do not block an Rx/Tx callback waiting for work that needs the same scheduler.
 
 A server retains the actual bound address, so `localPort() == 0` requests an
 ephemeral listener that `stop()` can remove. A success callback arriving after
@@ -85,6 +94,43 @@ Call `final()` after failed initialization before correcting parameters and
 initializing again. Zfix's [integration suite](../zfix/itest/README.md) exercises
 failed startup, bind conflicts, exact-port rebinding and pending-listen shutdown
 through the production transport hubs.
+
+## Admission and rebinding
+
+Return `new Link::Cxn(this, info)` to accept before selecting a link.
+The server retains the connection until it binds or closes. An outgoing
+application can call `dial<Link>(ip, port)` to start the same pending
+lifecycle over a connected client socket. The pending connection enters
+`pendingConnected(Cxn *)` and delivers buffered data through
+`processPending(Cxn *, Ztcp::RxStream &)` on application Rx. A pending
+parser can send using the connection's `allocTxBuf_()` and `send()`, and
+return a negative result to reject the peer. Use `pausePending_()` and
+`resumePending_()` while awaiting an admission decision. Buffer credits
+continue to bound retained input while admission is paused.
+
+Use `cxn->bind_(link, done)` on application Rx. Tx resolves the bind and
+any earlier final send in publication order. The completion runs on
+application Rx, after a successful binding's Tx route is ready. A move
+preserves retained bytes and physical output. Binding an occupied link
+closes its incumbent, and the same-link case keeps the current generation.
+Applications can validate a connection or target using
+`bindAllowed_(Cxn *, bool attaching)` before either association changes.
+
+The logical loss hook `bindingLost(Cxn *, bool peer, bool replacing)`
+identifies the originating connection. Its default calls `disconnected(bool)`
+when the link has no replacement. An application can observe the native
+lifetime independently with `physicalConnected(Cxn *)` and
+`physicalDisconnected(Cxn *)` on its hub. A preselected link rejected before
+attachment receives `bindingRejected_(Cxn *)`. A native setup failure that
+discards the connection before installation supplies a null connection.
+
+The hub parameters set a pending connection limit (`maxPending`),
+receive credit in bytes (`pendingRxCap`), and an admission timeout in
+seconds (`pendingTimeout`). Listener stop waits for pending connections, installed
+connections, displaced sockets, and their native teardown continuations.
+Hub telemetry reports installed physical sockets in `nCxns` and the subset
+awaiting link admission in `nPendingCxns`. Logical link counts have their own
+fields.
 
 ## Receiving and framing
 
@@ -112,17 +158,15 @@ void sendPing() {
 }
 ```
 
-Install `txErrorFn(ZiTxErrorFn{...})` to handle `ZeException` transmit failures;
-the examples log the exception and return `false`. Physical send failures notify
-on I/O Tx; Zi closes that original socket independently of the callback result.
-App Tx validation failures notify through an Rx post, where `false` requests
-close only if the originating socket is still current after the callback.
-Rejections detected by public `send()` are diagnostic only and notify on the
-calling thread without capturing a socket origin. Callbacks must dispatch
-mutations to their owner shard; they do not all run on Rx. A local flush is not a peer
-application acknowledgement. Preserve Rx/Tx ownership when building replies,
-and use the public dispatching entry points rather than calling internal
-trailing-underscore methods from an arbitrary thread.
+Install `txErrorFn(ZiTxErrorFn{...})` to handle transmit errors. Zi closes
+the originating physical socket after a native write failure. TCP
+completion runs on application Rx and uses the admitting binding.
+Override `bindingSent(Cxn *, uint64_t generation, ZmRef<ZiIOBuf>, bool ok)`
+when the application needs that identity. The default delegates to
+`sent(ZmRef<ZiIOBuf>, bool)`. A writer captures its binding at construction,
+so delayed flushes and final sends cannot change another binding. A local
+flush reports submission to the transport. Use an application-level response
+for peer delivery confirmation.
 
 To try the examples in separate terminals after building:
 
@@ -136,20 +180,22 @@ in the top-level testing guide.
 
 ## Examples and tests
 
-Run `make -C ztcp/test test` after building the module in a configured tree.
+Run `make -C ztcp test` after building the module in a configured tree.
 `ZtcpLoopTest` checks the link-specific Rx policy acquired during server
 initialization and the supplied Rx handle retained during client
 initialization. It verifies the same handles in listener, accept and outbound
 connection callbacks. The fixture collects worker diagnostics and reports them
-on the test thread after owner drain.
+on the test thread after owner drain. It also checks fragmented admission,
+coalesced payload, binding and final-send ordering, displacement under
+receive and output pressure, and pending dial cancellation.
 
 Outgoing TCP links resolve hostnames asynchronously and consume the resolver's
-terminal continuation before submitting a socket connect. Submitted DNS and TCP
-operations complete normally; applications keep links, hubs and the multiplex
-alive until their continuations and connection shutdown have drained. Stopping
-prevents new setup work and closes a late successful socket through the ordinary
-connection path. There is no protocol-imposed DNS/connect cancellation or native
-setup deadline. Busy links reject overlapping connects before address/SNI mutation.
-`connectRetired_()` starts protocol owner drain after pre-readiness failure;
-`connectFailed()` reports native failures. Reconnect timers retain the owner and
-ignore queued callbacks from earlier timer generations.
+terminal continuation before submitting a socket connect. Keep the hub and
+multiplexer alive while these callbacks drain. A later attachment supersedes an
+earlier reconnect attempt and cancels its retry timer. Disconnect an idle link
+before releasing it if the link has scheduled a retry. Client hub stop waits
+for outstanding client dials, including preselected dials whose native setup
+arrives during stop. Busy links reject overlapping connects before changing
+the destination. `connectRetired_()`
+starts protocol owner drain after pre-readiness failure, and `connectFailed()`
+reports native failures.

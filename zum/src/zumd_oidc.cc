@@ -1649,6 +1649,8 @@ public:
   bool init(ZiMultiplex *mx, unsigned sid, unsigned origins, ZuCSpan caPath) {
     if (!mx || m_mx || !sid || !origins || sid > mx->params().nThreads() ||
         sid == mx->rxThread() || sid == mx->txThread()) return false;
+    if (!Zhttp::BodyRx::registerAppAllocator(mx) ||
+        !Zhttp::BodyRx::registerAllocator(mx)) return false;
     m_mx = mx;
     m_sid = sid;
     m_origins = origins;

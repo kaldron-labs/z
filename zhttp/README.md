@@ -26,6 +26,12 @@ buffer type and geometry must match the selected transport's
 `NativeTraits<Profile>::Transport::RxAllocator/TxAllocator` types. Endpoints
 retain the original receive buffers.
 
+HTTP/1.1 and HTTP/2 select a socket-scoped link when they create or accept a
+native TCP or TLS connection. Server hubs retain these links through
+retirement. Request parsers and HTTP/2 compression and stream state follow
+that connection. TLS closing delegates to the transport's ordered finish
+on application Tx.
+
 The HTTP/3 surface includes ordinary messages and ordered Extended CONNECT
 logical streams:
 

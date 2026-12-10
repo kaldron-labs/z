@@ -133,7 +133,10 @@ friend inline ZuStringT<"Zutcp.Afp.Server"> ZmHeapID(Link *);
 
 ZiConnection *Server::accepted(const ZiCxnInfo &info)
 {
-  return new Link::Cxn{new Link{this}, info};
+  ZmRef<Link> link = new Link{this};
+  auto cxn = new Link::Cxn(this, info, link.ptr());
+  ownLink(ZuMv(link));
+  return cxn;
 }
 
 static bool serverRun(ZiMultiplex &mx, const char *address, Exchange &exchange)
@@ -161,9 +164,11 @@ static bool clientRun(ZiMultiplex &mx, const char *address, Exchange &exchange)
   Ztcp::ClientParams params{&mx, "3", "4"};
   params.rxAllocator(rx).txAllocator(tx);
   if (!app.init(ZuMv(params)) || !mx.start()) return false;
+  if (!app.start()) { app.final(); mx.stop(); return false; }
   ZmRef<Client::Link> link = new Client::Link{&app};
   link->connect(Ztcp::Host{address}, Port);
   bool done = !exchange.done.timedwait(Zm::now() + ZuTime{18});
+  done = app.stop() && done;
   app.final();
   return mx.stop() && done;
 }

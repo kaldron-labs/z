@@ -11,6 +11,16 @@ not a startup probe round trip. Explicit liveness/progress/drain probes remain.
 With existing dependencies available, build `make -C zfix/src -j8`,
 `make -C zfix/test -j8` and `make -C zfix/test test`.
 
+- `ZfixSBETest`, `ZfixSBEGroupTest`, and `ZfixSBESemanticTest` link
+  through `ZfixFmt` and compare exact bytes, fixed and variable
+  encodings, both byte orders, nested traversal, and schema evolution.
+  `ZfixSBESchemaTest` checks compile-time layout rejection.
+- `ZfixFIXPStateTest` checks independent published-schema control
+  vectors, handshake correlation and deadlines, logical finish, and
+  binding-scoped retransmit requests.
+- `ZfixFIXPLinkTest` exercises SOFH and custom framing, the retained
+  typed receive context, replay and idempotent queues, and managed TCP
+  admission, reply, and teardown. [FIXP transport tests](../itest/README.md#fixp-tcp-and-tls)
 - `ZfixLoadTest`: six isolated workload/model/accounting/sample and cancel/replace
   policy scopes, with compile-time guards against native codec/session includes.
 - `ZfixLoadFIXTest`: eight native mapping scopes covering scalar/text,

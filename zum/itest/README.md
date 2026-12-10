@@ -35,6 +35,10 @@ ctest --test-dir "$ZBUILD" -R '^zumdztc(test|cluster|gctest)$' --no-tests=error 
 `Ztls::Vault`, including client identity separation. It uses a disposable
 Vault home and needs no external service.
 
+`zumrestarttest` uses a fresh SQLite database for each configured run and
+reopens that database during its restart scenarios. Direct invocations can
+set `ZDB_CONNECT` to a disposable database path.
+
 The real `zumd` fixtures select `--vault-store=file --vault-test-store` only
 with disposable `ZUMD_HOME` directories; deployment must select a secure
 KeyRing or Module store explicitly. The HTTP fixture provisions `global/dbKey`

@@ -229,6 +229,7 @@ struct ClientApp::Link : public Ztcp::CliLink<ClientApp, Link> {
   Link(ClientApp *app) : Base(app, ZuID{"client"}) { }
 
   void connected(Ztcp::Connected) {
+    m_physical = cxn();
     ZTCP_CHECK_RT(this->stream() == this, "client bidi stream is not link");
     ZTCP_CHECK_RT(cxn() && cxn()->info().rxAllocator == app()->rxAllocator(),
       "outbound connection did not use the hub Rx allocator");
@@ -242,7 +243,7 @@ struct ClientApp::Link : public Ztcp::CliLink<ClientApp, Link> {
     for (unsigned i = 0; i < count; ++i) sendBytes(*this, Ping);
   }
   void disconnected(bool) {
-    ZTCP_CHECK_RT(this->txQueue.empty_(),
+    ZTCP_CHECK_RT(!m_physical->txCount(),
       "disconnect completed before I/O Tx drained");
   }
 
@@ -257,12 +258,15 @@ struct ClientApp::Link : public Ztcp::CliLink<ClientApp, Link> {
     disconnect();
     return 1;
   }
+private:
+  ZmRef<Cxn> m_physical;
 };
 
 struct ServerApp : public Ztcp::Server<ServerApp> {
   struct Link;
 
   State *state = nullptr;
+  unsigned submitted = 0; // physical Tx, reset after each retirement
 
   ServerApp(State *state_) : state{state_} { }
 
@@ -278,6 +282,15 @@ struct ServerApp : public Ztcp::Server<ServerApp> {
     state->listening.post();
   }
   void listenFailed(bool) { state->fail(); }
+  template <typename Cxn>
+  void physicalSending(Cxn *, ZiTxContext &io) {
+    auto mode = state->finishCase.load_();
+    if (mode == FinishCase::None || mode == FinishCase::Empty) return;
+    submitted += io.buf->length;
+    ZTCP_CHECK_RT(io.disconnected() == (submitted == finishedBytes(mode)),
+      "physical buffer has incorrect finish flag");
+  }
+
 };
 
 // Small receive backing makes the credit boundary deterministic with a bounded
@@ -292,6 +305,7 @@ struct ServerApp::Link : public Ztcp::SrvLink<ServerApp, Link, Ztcp::RxBufAlloc<
   }
 
   void connected(Ztcp::Connected) {
+    m_physical = cxn();
     ZTCP_CHECK_RT(this->stream() == this, "server bidi stream is not link");
     Link::StreamRef stream = this->stream();
     ZTCP_CHECK_RT(stream, "server stream ref is null");
@@ -317,24 +331,17 @@ struct ServerApp::Link : public Ztcp::SrvLink<ServerApp, Link, Ztcp::RxBufAlloc<
     out << Zi::finish();
     ZTCP_CHECK_RT(!out.failed(), "public TCP stream rejected finish");
     if (pendingCase(mode)) {
-      app()->txRun([link = ZmRef(this)] {
-	link->app()->mx()->txRun([link] {
-	  ZTCP_CHECK_RT(link->txQueue.count_() > 1, "final TCP entry did not queue behind data");
-	  link->app()->state->finishQueued.post();
+      auto app = this->app();
+      app->txRun([cxn = m_physical, app]() mutable {
+	app->mx()->txRun([cxn = ZuMv(cxn), app] {
+	  ZTCP_CHECK_RT(cxn->txQueue.count_() > 1, "final TCP entry did not queue behind data");
+	  app->state->finishQueued.post();
 	});
       });
     }
   }
-  void sending(ZiTxContext &io) {
-    auto mode = m_finishCase;
-    if (mode == FinishCase::None || mode == FinishCase::Empty) return;
-    unsigned total = finishedBytes(mode);
-    m_submitted += io.buf->length;
-    ZTCP_CHECK_RT(io.disconnected() == (m_submitted == total),
-      "physical buffer has incorrect finish flag");
-  }
   void disconnected(bool) {
-    ZTCP_CHECK_RT(this->txQueue.empty_(),
+    ZTCP_CHECK_RT(!m_physical->txCount(),
       "disconnect completed before I/O Tx drained");
     if (m_finishCase != FinishCase::None) app()->state->done.post();
   }
@@ -354,16 +361,17 @@ struct ServerApp::Link : public Ztcp::SrvLink<ServerApp, Link, Ztcp::RxBufAlloc<
 private:
   const unsigned m_finishCase;
   const bool m_finishOnTx;
-  unsigned m_submitted = 0;	// physical Tx owner
+  ZmRef<Cxn> m_physical;
 };
 
 ZiConnection *ServerApp::accepted(const ZiCxnInfo &ci)
 {
   ZTCP_CHECK_RT(ci.rxAllocator == rxAllocator(), "accepted connection lost the hub Rx allocator");
-  auto link = new Link(this);
-  auto cxn = new Link::Cxn(link, ci);
-  state->serverLink = link;
+  ZmRef<Link> link = new Link(this);
+  auto cxn = new Link::Cxn(this, ci, link.ptr());
+  state->serverLink = link.ptr();
   state->serverCxn = cxn;
+  ownLink(ZuMv(link));
   return cxn;
 }
 
@@ -492,6 +500,7 @@ void testFinish()
     for (auto mode : {FinishCase::Data, FinishCase::FlushData,
 	FinishCase::EmptyAfterFlush, FinishCase::Empty}) {
       if (!listening) break;
+      server.submitted = 0;
       state.finishOnTx = onTx;
       state.finishCase = unsigned(mode);
       Zi::Socket fd = ::socket(AF_INET, SOCK_STREAM, 0);
@@ -535,6 +544,573 @@ void testFinish()
   ZuCheckRT(!cbErrors.load_(), log_("finish callback checks failed"));
 }
 
+class BindPeer {
+public:
+  ~BindPeer() { if (!Zi::nullSocket(m_fd)) Zi::closeSocket(m_fd); }
+
+  bool connect(uint16_t port) {
+    m_fd = ::socket(AF_INET, SOCK_STREAM, 0);
+    if (Zi::nullSocket(m_fd)) return false;
+#ifdef _WIN32
+    DWORD timeout = 5000;
+#else
+    timeval timeout{5, 0};
+#endif
+    sockaddr_in peer{};
+    peer.sin_family = AF_INET;
+    peer.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    peer.sin_port = htons(port);
+    int window = 4096;
+    return !::setsockopt(m_fd, SOL_SOCKET, SO_RCVBUF,
+        reinterpret_cast<const char *>(&window), sizeof(window)) &&
+      !::setsockopt(m_fd, SOL_SOCKET, SO_RCVTIMEO,
+        reinterpret_cast<const char *>(&timeout), sizeof(timeout)) &&
+      !::connect(m_fd, reinterpret_cast<const sockaddr *>(&peer), sizeof(peer));
+  }
+  bool send(ZuCSpan bytes) {
+    while (bytes) {
+      auto n = ::send(m_fd, bytes.data(), bytes.length(), 0);
+      if (n <= 0) return false;
+      bytes = {bytes.data() + n, bytes.length() - unsigned(n)};
+    }
+    return true;
+  }
+  bool expect(ZuCSpan bytes) {
+    char buf[64];
+    while (bytes) {
+      unsigned length = bytes.length();
+      if (length > sizeof(buf)) length = sizeof(buf);
+      auto n = ::recv(m_fd, buf, length, 0);
+      if (n <= 0 || memcmp(buf, bytes.data(), n)) return false;
+      bytes = {bytes.data() + n, bytes.length() - unsigned(n)};
+    }
+    return true;
+  }
+  bool closed() {
+    char buf[256];
+    int n;
+    do { n = ::recv(m_fd, buf, sizeof(buf), 0); } while (n > 0);
+    if (!n) return true;
+#ifdef _WIN32
+    return WSAGetLastError() == WSAECONNRESET;
+#else
+    return errno == ECONNRESET;
+#endif
+  }
+
+private:
+  Zi::Socket m_fd = Zi::nullSocket();
+};
+
+struct BindServer : Ztcp::Server<BindServer> {
+  struct Link;
+  using Native = Ztcp::Cxn<BindServer, Link>;
+  struct Wire;
+
+  ZmRef<Link>		a, b;
+  ZmRef<Wire>		late;
+  ZmRef<Native>		displacing; // app Rx, pins the displaced identity
+  ZmAtomic<Native *>	delay{nullptr};
+  ZmSemaphore		listened, fragmented, parked, queued, moved, rejected, lateClose, pending,
+			retired, discardedSetup;
+  ZmAtomic<unsigned>	finishErrors{0}, staleBuffers{0}, discarded{0}, deliveries{0},
+			admitted{0}, completed{0};
+  uint16_t		port = 0;
+  bool			fragmentSeen = false, holdB = true, latePeer = false;
+
+  ZiIP localIP() const { return ZiIP{"127.0.0.1"}; }
+  uint16_t localPort() const { return 0; }
+  unsigned nAccepts() const { return 8; }
+  void listening(const ZiListenInfo &info) { port = info.port; listened.post(); }
+  void listenFailed(bool) { listened.post(); }
+  void pendingConnected(Native *) { pending.post(); }
+  void physicalDisconnected(Native *) { retired.post(); }
+  ZiConnection *accepted(const ZiCxnInfo &ci);
+  int processPending(Native *, Ztcp::RxStream &);
+  void queueIncumbent();
+  void move();
+  void finishFirst();
+};
+
+struct BindServer::Link : Ztcp::SrvLink<BindServer, Link, Ztcp::RxBufAlloc<128>> {
+  using Base = Ztcp::SrvLink<BindServer, Link, Ztcp::RxBufAlloc<128>>;
+  unsigned ready = 0, lost = 0;
+  bool setupRejected = false;
+
+  Link(BindServer *app) : Base{app} {
+    txErrorFn(ZiTxErrorFn{[app](ZeException &) {
+      ++app->finishErrors;
+      return false;
+    }});
+  }
+  ~Link() {
+    if (setupRejected) app()->discardedSetup.post();
+  }
+  void bindingRejected_(Cxn *cxn) {
+    ZTCP_CHECK_RT(!cxn && app()->rxInvoked(), "native setup rejection identified a live socket");
+    setupRejected = true;
+  }
+  void connected(Ztcp::Connected) { ++ready; }
+  void bindingLost(Cxn *, bool, bool) { ++lost; }
+  void bindingSent(Cxn *origin, uint64_t, ZmRef<ZiIOBuf>, bool ok) {
+    if (origin == app()->displacing) {
+      ++app()->completed;
+      if (!ok) ++app()->discarded;
+    } else if (!ok && app()->a == this) ++app()->staleBuffers;
+  }
+  int process(Ztcp::RxStream &rx) {
+    if (app()->b == this && app()->holdB) {
+      if (rx.length() >= 256) app()->parked.post();
+      return 0;
+    }
+    if (!consume(rx, Ping)) return 0;
+    ++app()->deliveries;
+    sendBytes(*this, Pong);
+    return 1;
+  }
+};
+
+struct BindServer::Wire : Native {
+  Wire(BindServer *app, const ZiCxnInfo &ci) : Native{app, ci} { }
+  void retire(bool peer) { Native::disconnected(peer); }
+  void disconnected(bool peer) override {
+    auto server = app();
+    if (server->delay.load_() != this) { Native::disconnected(peer); return; }
+    server->rxRun([server, wire = ZmRef(this), peer]() mutable {
+      server->late = ZuMv(wire);
+      server->latePeer = peer;
+      server->lateClose.post();
+    });
+  }
+};
+
+ZiConnection *BindServer::accepted(const ZiCxnInfo &ci)
+{
+  return new Wire(this, ci);
+}
+
+int BindServer::processPending(Native *cxn, Ztcp::RxStream &rx)
+{
+  if (rx.length() < 5) {
+    if (!fragmentSeen) { fragmentSeen = true; fragmented.post(); }
+    return 0;
+  }
+  uint8_t identity[5];
+  rx.copy(0, identity);
+  auto name = ZuCSpan{identity, sizeof(identity)};
+  auto target = name == "openA" ? a.ptr() : name == "openB" ? b.ptr() : nullptr;
+  if (!target) return -1;
+  rx.advance(sizeof(identity));
+  auto reply = cxn->allocTxBuf_();
+  if (!reply) return -1;
+  reply->append("ack");
+  if (reply->failed() || !cxn->send(ZuMv(reply))) return -1;
+  cxn->bind_(target, [cxn](bool ok) {
+    ZTCP_CHECK_RT(ok, "pending bind rejected");
+    if (!ok) cxn->disconnect_(false);
+  });
+  return 1;
+}
+
+void BindServer::queueIncumbent()
+{
+  auto cxn = ZmRef(b->cxn());
+  if (!cxn) { ZTCP_CHECK_RT(false, "incumbent vanished"); queued.post(); return; }
+  displacing = cxn;
+  auto out = b->txStream();
+  for (unsigned i = 0; i < QueuedPings; ++i) out << Ping;
+  out.flush();
+  txRun([this, incumbent = b, cxn = ZuMv(cxn)]() mutable {
+    Ztc::QueueTelemetry rx, tx;
+    queueTelemetry(*incumbent, rx, tx);
+    admitted = unsigned(tx.inCount);
+    mx()->txRun([this, cxn = ZuMv(cxn)] {
+      ZTCP_CHECK_RT(cxn->txQueue.count_() > 1, "displaced output did not queue");
+      queued.post();
+    });
+  });
+}
+
+void BindServer::move()
+{
+  auto cxn = a->cxn();
+  auto incumbent = b->cxn();
+  if (!cxn || !incumbent) {
+    ZTCP_CHECK_RT(false, "missing original connection");
+    moved.post();
+    return;
+  }
+  ZTCP_CHECK_RT(incumbent->rxParked(), "displaced connection did not park");
+  delay = incumbent;
+  auto stale = a->txStream();
+  stale << "stale";
+  auto finish = a->txStream();
+  cxn->bind_(b, [this, cxn, stale = ZuMv(stale)](bool ok) mutable {
+    ZTCP_CHECK_RT(ok && b->cxn() == cxn && !a->cxn(), "move to occupied link failed");
+    if (!ok) { moved.post(); return; }
+    ZTCP_CHECK_RT(b->lost == 1 && a->lost == 1, "wrong binding loss count after displacement");
+    holdB = false;
+    auto ready = b->ready;
+    bool same = false;
+    cxn->bind_(b, [&same](bool ok) { same = ok; });
+    ZTCP_CHECK_RT(same && b->ready == ready, "same-link bind was not idempotent");
+    sendBytes(*b, "bound");
+    cxn->bind_(a, [this, cxn, stale = ZuMv(stale)](bool ok) mutable {
+      ZTCP_CHECK_RT(ok && a->cxn() == cxn && !b->cxn(), "move back to origin failed");
+      ZTCP_CHECK_RT(a->ready == 2 && b->lost == 2, "wrong callback count after round trip");
+      stale.flush();
+      moved.post();
+    });
+  });
+  finish << Zi::finish();
+}
+
+void BindServer::finishFirst()
+{
+  auto cxn = a->cxn();
+  auto incumbent = b->cxn();
+  if (!cxn || !incumbent) {
+    ZTCP_CHECK_RT(false, "missing connection for finish-first case");
+    rejected.post();
+    return;
+  }
+  auto finish = a->txStream();
+  finish << Zi::finish();
+  cxn->bind_(b, [this, incumbent = ZmRef(incumbent)](bool ok) {
+    ZTCP_CHECK_RT(!ok && b->cxn() == incumbent, "finish-first bind displaced incumbent");
+    rejected.post();
+  });
+}
+
+
+// Both hubs and workers drain before the stack fixture can be released.
+// @z{push; disable: escaping_callback_borrow}
+void testBinding()
+{
+  ZuTestScopeRT(testBinding);
+  cbErrors = 0;
+  BindServer server;
+  ZiMultiplex mx(mxParams(true).txBufSize(4096));
+  Ztcp::ServerParams params(&mx, "3", "4");
+  params.txAllocator(BindServer::Link::txAllocator(&mx));
+  params.pendingRxCap = 128;
+  params.pendingTimeout = 30;
+  if (!server.init(ZuMv(params)) || !mx.start() || !server.start()) {
+    ZuCheckRT(false, log_("binding fixture initialization failed"));
+    return;
+  }
+  // A failed native registration can discard a factory result before connected().
+  mx.rxRun([&server] {
+    ZmRef<BindServer::Link> initial = new BindServer::Link(&server);
+    ZiCxnInfo info{.type = ZiCxnType::TCPIn, .socket = Zi::nullSocket()};
+    ZmRef<BindServer::Native> discarded = new BindServer::Native(&server, info, initial.ptr());
+    server.ownLink(ZuMv(initial));
+  });
+  ZuCheckRT(!server.discardedSetup.timedwait(Zm::now(5)),
+    log_("never-installed socket left the tentative link owned"));
+  server.a = new BindServer::Link(&server);
+  server.b = new BindServer::Link(&server);
+  server.listen();
+  bool listening = !server.listened.timedwait(Zm::now(5)) && server.port;
+  ZuCheckRT(listening, log_("binding fixture listen failed"));
+  BindPeer c, d;
+  bool first = listening && c.connect(server.port) && c.send("o") &&
+    !server.fragmented.timedwait(Zm::now(5)) &&
+    c.send("penAping\r\n") && c.expect("ackpong\r\n");
+  ZuCheckRT(first, log_("fragmented admission or coalesced business input failed"));
+  bool second = first && d.connect(server.port) && d.send("openB") && d.expect("ack");
+  ZuCheckRT(second, log_("incumbent admission failed"));
+  char backlog[512];
+  memset(backlog, 'd', sizeof(backlog));
+  if (second && d.send(ZuCSpan{backlog, sizeof(backlog)})) {
+    ZuCheckRT(!server.parked.timedwait(Zm::now(5)), log_("incumbent park timed out"));
+    server.rxRun([&server] { server.queueIncumbent(); });
+    ZuCheckRT(!server.queued.timedwait(Zm::now(5)), log_("incumbent queue timed out"));
+    server.rxRun([&server] { server.move(); });
+    ZuCheckRT(!server.moved.timedwait(Zm::now(5)), log_("binding round trip timed out"));
+    ZuCheckRT(!server.lateClose.timedwait(Zm::now(5)), log_("displaced socket did not close"));
+    ZuCheckRT(d.closed() && c.expect("bound") && c.send(Ping) && c.expect(Pong),
+      log_("move changed physical socket or allowed stale output"));
+    server.rxRun([&server] {
+      server.delay = nullptr;
+      server.b = new BindServer::Link(&server);
+      auto late = ZuMv(server.late);
+      if (late) late->retire(server.latePeer);
+    });
+    ZuCheckRT(server.staleBuffers.load_() == 1 && server.finishErrors.load_() == 1,
+      log_("old writer or old final did not fail exactly once"));
+    BindPeer e;
+    if (e.connect(server.port) && e.send("openB") && e.expect("ack")) {
+      server.rxRun([&server] { server.finishFirst(); });
+      ZuCheckRT(!server.rejected.timedwait(Zm::now(5)), log_("finish-first bind timed out"));
+      ZuCheckRT(c.closed() && e.send(Ping) && e.expect(Pong),
+        log_("finish-first bind changed incumbent or failed to finish origin"));
+    } else {
+      ZuCheckRT(false, log_("finish-first fixture could not install incumbent"));
+    }
+  }
+
+  BindPeer pending;
+  ZuCheckRT(listening && pending.connect(server.port), log_("pending stop peer connect failed"));
+  ZuCheckRT(server.stop(), log_("TCP stop with pending peer failed"));
+  ZuCheckRT(pending.closed(), log_("TCP stop left a pending peer open"));
+  server.a = nullptr;
+  server.b = nullptr;
+  server.displacing = nullptr;
+  server.final();
+  mx.stop();
+  ZuCheckRT(server.admitted.load_() == server.completed.load_() && server.discarded.load_(),
+    log_("displaced socket did not complete every admitted buffer exactly once"));
+  ZuCheckRT(server.deliveries.load_() == 3 && !cbErrors.load_(),
+    log_("binding callback or suffix delivery checks failed"));
+}
+
+// @z{pop}
+
+struct DialClient : Ztcp::Client<DialClient> {
+  struct Link;
+  using Native = Ztcp::Cxn<DialClient, Link>;
+
+  ZmRef<Native>		cxn;
+  ZmSemaphore		ready, stopped;
+  unsigned		opened = 0, retired = 0; // application Rx
+
+  void pendingConnected(Native *native) {
+    ++opened;
+    cxn = native;
+    ready.post();
+  }
+  void physicalDisconnected(Native *) { ++retired; }
+};
+
+struct DialClient::Link : Ztcp::CliLink<DialClient, Link> {
+  void connected(Ztcp::Connected) { }
+  void disconnected(bool) { }
+  int process(Ztcp::RxStream &) { return 0; }
+};
+
+// Shutdown drains the pending connect and the posted stop callback.
+// @z{push; disable: escaping_callback_borrow}
+void testDial()
+{
+  ZuTestScopeRT(testDial);
+  BindServer server;
+  DialClient client;
+  ZiMultiplex mx(mxParams());
+  Ztcp::ServerParams sp(&mx, "3", "4");
+  Ztcp::ClientParams cp(&mx, "3", "4");
+  sp.txAllocator(BindServer::Link::txAllocator(&mx));
+  cp.txAllocator(DialClient::Link::txAllocator(&mx));
+  sp.maxPending = 1;
+  sp.pendingTimeout = 2;
+  if (!server.init(ZuMv(sp)) || !client.init(ZuMv(cp)) || !mx.start() ||
+      !server.start() || !client.start()) {
+    ZuCheckRT(false, log_("unbound dial fixture initialization failed"));
+    return;
+  }
+  server.listen();
+  bool listening = !server.listened.timedwait(Zm::now(5)) && server.port;
+  ZuCheckRT(listening, log_("unbound dial fixture listen failed"));
+  if (listening) {
+    client.dial<DialClient::Link>(server.localIP(), server.port);
+    bool began = !client.ready.timedwait(Zm::now(5)) &&
+      !server.pending.timedwait(Zm::now(5));
+    ZuCheckRT(began, log_("client did not start an unbound connection"));
+    if (began) {
+      Ztc::HubTelemetry nativeClient, nativeServer;
+      client.telemetry(nativeClient);
+      server.telemetry(nativeServer);
+      ZuCheckRT(nativeClient.nCxns == 1 && nativeClient.nPendingCxns == 1 &&
+        !nativeClient.nLinks && nativeServer.nCxns == 1 &&
+        nativeServer.nPendingCxns == 1 && !nativeServer.nLinks,
+        log_("pending connections were not counted independently of links"));
+      BindPeer extra;
+      ZuCheckRT(extra.connect(server.port) && extra.closed(),
+        log_("pending admission limit did not close the new peer"));
+    }
+  }
+  ZuCheckRT(client.stop(), log_("client stop failed with unbound connection"));
+  ZuCheckRT(client.opened == 1 && client.retired == 1 && client.cxn && !client.cxn->up(),
+    log_("client stop did not retire the unbound connection"));
+  client.cxn = nullptr;
+  Ztc::HubTelemetry stoppedClient;
+  client.telemetry(stoppedClient);
+  ZuCheckRT(!stoppedClient.nCxns && !stoppedClient.nPendingCxns,
+    log_("client stop left pending telemetry"));
+
+  if (listening && !server.retired.timedwait(Zm::now(5)) &&
+      !server.retired.timedwait(Zm::now(5))) {
+    BindPeer idle;
+    ZuCheckRT(idle.connect(server.port) && !server.pending.timedwait(Zm::now(5)) && idle.closed(),
+      log_("pending admission deadline did not close the idle peer"));
+  } else {
+    ZuCheckRT(false, log_("pending peers did not retire before deadline case"));
+  }
+
+  if (listening && client.start()) {
+    client.rxRun([&client, &server] {
+      client.dial<DialClient::Link>(server.localIP(), server.port);
+      client.stop([&client](bool ok) {
+        ZTCP_CHECK_RT(ok, "client stop failed during pending dial");
+        client.stopped.post();
+      });
+    });
+    ZuCheckRT(!client.stopped.timedwait(Zm::now(5)), log_("stop did not await pending dial"));
+    ZuCheckRT(client.opened == 1, log_("a cancelled dial published a pending connection"));
+  }
+  ZuCheckRT(server.stop(), log_("server stop failed after client cancellation"));
+  client.final();
+  server.final();
+  mx.stop();
+}
+
+// @z{pop}
+
+
+namespace ConnectRace {
+  enum { Retry, Posted, Stop };
+}
+
+struct RaceClient : Ztcp::Client<RaceClient> {
+  struct Link;
+  using Base = Ztcp::Client<RaceClient>;
+  using Native = Ztcp::Cxn<RaceClient, Link>;
+
+  ZmRef<Link>		target;
+  ZmSemaphore		ready, logicalClosed, captured, retired, stopped;
+  ZmAtomic<unsigned>	connections{0}, holdNative{0};
+  ZmFn<>		held;
+  bool			pendingNative = false;
+
+  unsigned reconnFreq() const { return 1; }
+
+  template <typename L>
+  void rxRun(L &&fn) {
+    if (this->mx()->invoked(this->mx()->rxThread()) && holdNative.xch(0)) {
+      held = ZuFwd<L>(fn);
+      captured.post();
+      return;
+    }
+    Base::rxRun(ZuFwd<L>(fn));
+  }
+  void release() {
+    Base::rxRun([fn = ZuMv(held)]() mutable { if (fn) fn(); });
+  }
+  void physicalDisconnected(Native *) { retired.post(); }
+  void pendingConnected(Native *cxn);
+};
+
+struct RaceClient::Link : Ztcp::CliLink<RaceClient, Link> {
+  using Base = Ztcp::CliLink<RaceClient, Link>;
+
+  Link(RaceClient *app, uint16_t port) : Base{app, Ztcp::Host{"127.0.0.1"}, port} { }
+
+  void connected(Ztcp::Connected) { ++app()->connections; app()->ready.post(); }
+  void connectIP_(ZiIP ip) {
+    if (app()->pendingNative) app()->holdNative = 1;
+    Base::connectIP_(ip);
+  }
+  void disconnected(bool) { app()->logicalClosed.post(); }
+  int process(Ztcp::RxStream &) { return 0; }
+};
+
+void RaceClient::pendingConnected(Native *cxn) { cxn->bind_(target); }
+
+// Stop or a full logical and physical close drains callbacks before teardown.
+// @z{push; disable: escaping_callback_borrow}
+void testConnectRace(unsigned mode)
+{
+  cbErrors = 0;
+  BindServer server;
+  RaceClient client;
+  ZiMultiplex mx(mxParams());
+  Ztcp::ServerParams sp(&mx, "3", "4");
+  Ztcp::ClientParams cp(&mx, "3", "4");
+  sp.txAllocator(BindServer::Link::txAllocator(&mx));
+  cp.txAllocator(RaceClient::Link::txAllocator(&mx));
+  sp.pendingTimeout = 30;
+  if (!server.init(ZuMv(sp)) || !client.init(ZuMv(cp)) || !mx.start() ||
+      !server.start() || !client.start()) {
+    ZuCheckRT(false, log_("connect race fixture initialization failed"));
+    return;
+  }
+  server.listen();
+  bool listening = !server.listened.timedwait(Zm::now(5)) && server.port;
+  ZuCheckRT(listening, log_("connect race fixture listen failed"));
+  if (listening) {
+    client.target = new RaceClient::Link(&client, server.port);
+    client.pendingNative = mode != ConnectRace::Retry;
+    if (client.pendingNative) {
+      client.target->connect();
+      bool captured = !client.captured.timedwait(Zm::now(5));
+      ZuCheckRT(captured, log_("could not hold the native connect result"));
+      if (!captured) mode = ConnectRace::Retry;
+    }
+    if (mode == ConnectRace::Stop) {
+      client.stop([&client](bool ok) {
+        ZTCP_CHECK_RT(ok, "client stop failed during preselected setup");
+        client.stopped.post();
+      });
+      bool stoppedEarly = !client.stopped.timedwait(Zm::now(1));
+      client.release();
+      auto retired = !client.retired.timedwait(Zm::now(5));
+      auto stopped = stoppedEarly || !client.stopped.timedwait(Zm::now(5));
+      ZuCheckRT(!stoppedEarly && retired && stopped && !client.connections.load_(),
+        log_("stop did not await rejected preselected native setup"));
+    } else {
+      client.rxRun([&client, &server, mode] {
+        if (mode == ConnectRace::Retry) client.target->connectFailed(true);
+        client.dial<RaceClient::Link>(server.localIP(), server.port);
+      });
+      bool first = !client.ready.timedwait(Zm::now(5));
+      ZuCheckRT(first, log_("unbound dial did not install the replacement"));
+      if (mode == ConnectRace::Posted) {
+        client.release();
+        ZuCheckRT(!client.retired.timedwait(Zm::now(5)),
+          log_("superseded preselected socket did not retire"));
+      } else {
+        ZuCheckRT(client.ready.timedwait(Zm::now(2)),
+          log_("superseded retry reconnected the current link"));
+      }
+      ZuCheckRT(client.connections.load_() == 1,
+        log_("an obsolete connect setup changed the link"));
+    }
+    if (client.connections.load_()) {
+      client.rxRun([&client] { client.target->disconnect_(); });
+      ZuCheckRT(!client.logicalClosed.timedwait(Zm::now(5)),
+        log_("replacement link did not close"));
+    }
+  }
+  bool clientStopped = client.stop();
+  bool serverStopped = server.stop();
+  ZuCheckRT(clientStopped && serverStopped && !cbErrors.load_(),
+    log_("connect race fixture did not stop cleanly"));
+  client.target = nullptr;
+  client.final();
+  server.final();
+  mx.stop();
+}
+
+// @z{pop}
+
+void testStaleConnectRetry()
+{
+  ZuTestScopeRT(testStaleConnectRetry);
+  testConnectRace(ConnectRace::Retry);
+}
+
+void testStalePostedConnect()
+{
+  ZuTestScopeRT(testStalePostedConnect);
+  testConnectRace(ConnectRace::Posted);
+}
+
+void testStopPreselectedConnect()
+{
+  ZuTestScopeRT(testStopPreselectedConnect);
+  testConnectRace(ConnectRace::Stop);
+}
+
 } // namespace ZtcpLoopTest
 
 int main(int argc, char **argv)
@@ -554,6 +1130,11 @@ int main(int argc, char **argv)
   ZuTestCall(ZtcpLoopTest::testLoop, "testCreditIPv4", ZiIP{"127.0.0.1"}, "127.0.0.1",
     ZtcpTestPort::Loop4, 100);
   ZuTestCall(ZtcpLoopTest::testFinish);
+  ZuTestCall(ZtcpLoopTest::testBinding);
+  ZuTestCall(ZtcpLoopTest::testDial);
+  ZuTestCall(ZtcpLoopTest::testStaleConnectRetry);
+  ZuTestCall(ZtcpLoopTest::testStalePostedConnect);
+  ZuTestCall(ZtcpLoopTest::testStopPreselectedConnect);
   ZiLog::stop();
   return 0;
 }

@@ -73,27 +73,24 @@ public:
   using ZmHeap<AppCxn>::operator new;
   using ZmHeap<AppCxn>::operator delete;
   AppCxn(App *app) : Base{app} { }
-  class Wire : public ZmHeap<Wire>, public Ztcp::SrvCxn<AppCxn> {
+  class Wire : public ZmHeap<Wire>, public Ztcp::Cxn<App, AppCxn> {
   friend inline ZuStringT<"Zutcp.Example.Wire"> ZmHeapID(Wire *);
-    using Base = Ztcp::SrvCxn<AppCxn>;
+    using Base = Ztcp::Cxn<App, AppCxn>;
   public:
     using ZmHeap<Wire>::operator new;
     using ZmHeap<Wire>::operator delete;
-    Wire(AppCxn *link, const ZiCxnInfo &info) : Base{link, info}, m_link{link} { }
+    Wire(App *app, const ZiCxnInfo &info, AppCxn *link) : Base{app, info, link} { }
     void connected(ZiRxContext &io) override {
       Base::connected(io);
-      io.fn = ZiRxFn{[link = m_link, data = ZuMv(io.fn)](ZiRxContext &io) mutable {
+      io.fn = ZiRxFn{[cxn = this, data = ZuMv(io.fn)](ZiRxContext &io) mutable {
 	if (io.buf && !io.buf->length) {
-	  auto owner = ZmRef<AppCxn>{link};
 	  io.complete();
-	  owner->app()->rxRun([owner = ZuMv(owner)] { owner->eof(); });
+	  cxn->withLink_([](AppCxn *link) { link->eof(); });
 	  return true;
 	}
 	return data.as<ZiRxFn>()(io);
       }};
     }
-  private:
-    AppCxn *m_link;
   };
   void connected(Ztcp::Connected) {
     std::cerr << "connection established\n" << std::flush;
@@ -143,7 +140,10 @@ private:
 
 ZiConnection *App::accepted(const ZiCxnInfo &info)
 {
-  return new AppCxn::Wire{new AppCxn{this}, info};
+  ZmRef<AppCxn> link = new AppCxn{this};
+  auto cxn = new AppCxn::Wire{this, info, link.ptr()};
+  ownLink(ZuMv(link));
+  return cxn;
 }
 
 static void usage()

@@ -5451,7 +5451,7 @@ V2 adds no application capabilities and does not deprecate v1
   <td><a href="https://docs.rs/quinn/latest/quinn/struct.TransportConfig.html"><code>TransportConfig</code></a> / <a href="https://docs.rs/quinn/latest/quinn/struct.ClientConfig.html"><code>ClientConfig</code></a> / <a href="https://docs.rs/quinn/latest/quinn/struct.ServerConfig.html"><code>ServerConfig</code></a></td>
 </tr>
 <tr valign="top">
-  <td><a href="https://github.com/kaldron-labs/z/blob/main/zquic/src/ZquicCliLink.hh"><code>Zquic::CliLink</code></a>, <a href="https://github.com/kaldron-labs/z/blob/main/zquic/src/ZquicSrvLink.hh"><code>SrvLink</code></a><br>➕ shared connection runtime, stream scheduling and migration callbacks</td>
+  <td><a href="https://github.com/kaldron-labs/z/blob/main/zquic/src/ZquicCliLink.hh"><code>Zquic::CliLink</code></a>, <a href="https://github.com/kaldron-labs/z/blob/main/zquic/src/ZquicSrvCxn.hh"><code>SrvCxn</code></a><br>➕ shared connection runtime, stream scheduling and migration callbacks</td>
   <td>N/A</td>
   <td><a href="https://docs.rs/quinn/latest/quinn/struct.Connection.html"><code>quinn::Connection</code></a></td>
 </tr>
@@ -5593,7 +5593,7 @@ supplies HTTP/1 and WebSocket facilities; [Zhttp](https://github.com/kaldron-lab
   <td><a href="https://docs.rs/h2/latest/h2/"><code>h2</code></a> / <a href="https://docs.rs/hyper/latest/hyper/client/conn/http2/index.html"><code>hyper HTTP/2</code></a></td>
 </tr>
 <tr valign="top">
-  <td>HTTP/3 and QPACK (<a href="https://github.com/kaldron-labs/z/blob/main/zhttp/src/Zhttp.hh"><code>Zhttp</code></a>)<br>➕ HTTP messages, control streams and compression over <a href="https://github.com/kaldron-labs/z/blob/main/zquic/src/ZquicSrvLink.hh">Zquic</a><br>➖ nonzero blocked-stream buffering is outside the current QPACK profile</td>
+  <td>HTTP/3 and QPACK (<a href="https://github.com/kaldron-labs/z/blob/main/zhttp/src/Zhttp.hh"><code>Zhttp</code></a>)<br>➕ HTTP messages, control streams and compression over <a href="https://github.com/kaldron-labs/z/blob/main/zquic/src/ZquicSrvCxn.hh">Zquic</a><br>➖ nonzero blocked-stream buffering is outside the current QPACK profile</td>
   <td>None: <a href="https://www.boost.org/doc/libs/latest/libs/beast/doc/html/beast/ref.html">Beast</a></td>
   <td>Partial: <a href="https://docs.rs/h3/latest/h3/"><code>h3</code></a>, <a href="https://docs.rs/h3-quinn/latest/h3_quinn/"><code>h3-quinn</code></a>, <a href="https://docs.rs/quiche/latest/quiche/"><code>quiche</code></a></td>
 </tr>

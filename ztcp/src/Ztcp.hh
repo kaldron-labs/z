@@ -83,6 +83,9 @@ struct HubParams {
   ZiMultiplex		*mx = nullptr;
   ParamString		rxThread;
   ParamString		txThread;
+  uint64_t		pendingRxCap = 64U<<10;
+  unsigned		maxPending = 128;
+  unsigned		pendingTimeout = 5; // seconds
   ErrorFn		errorFn_;
 
   HubParams(
@@ -118,41 +121,577 @@ struct ServerParams : public HubParams {
     { HubParams::errorFn(ZuMv(v)); return ZuMv(*this); }
 };
 
-template <typename Link_, typename LinkRef_>
-class Cxn : public ZiConnection {
+using RxStream = Ztcp_::RxStream;
+
+template <
+  typename App, typename Impl, typename RxBufAlloc, typename TxBufAlloc>
+class Link;
+
+template <
+  typename App, typename Impl, typename RxBufAlloc, typename TxBufAlloc>
+class CliLink;
+
+template <typename App, typename Link>
+class Cxn : public ZiConnection, public ZmHeap<Cxn<App, Link>>, public ZiTx<Cxn<App, Link>> {
+friend inline ZuStringT<"Ztcp.Cxn"> ZmHeapID(Cxn *);
+template <typename, typename, typename, typename> friend class Ztcp::Link;
+template <typename, typename, typename, typename> friend class CliLink;
+
+  using Tx = ZiTx<Cxn>;
+  using LinkFn = ZmFn<void(Link *), ZmFnHeapID<"Ztcp.Cxn.LinkFn">>;
+
+  struct TxOrigin {
+    ZmRef<Link>	link;
+    uint64_t	gen = 0;
+  };
+  struct TxRun {
+    TxOrigin	origin;
+    unsigned	count = 0;
+  };
+  using TxRuns = ZmList<TxRun, ZmListHeapID<"Ztcp.Cxn.TxRuns">>;
+
 public:
-  using Link = Link_;
-  using LinkRef = LinkRef_;
+  using BindFn = ZmFn<void(bool), ZmFnHeapID<"Ztcp.Cxn.Bind">>;
+  void send(ZiTxFn fn) { ZiConnection::send(ZuMv(fn)); }
+  using ZiConnection::send_;
 
-  Cxn(LinkRef link, const ZiCxnInfo &ci) :
-    ZiConnection(link->app()->mx(), ci), m_link(ZuMvPtr(link)) { }
+  Cxn(App *app, const ZiCxnInfo &ci, Link *initial = nullptr, bool dial = false) :
+    ZiConnection(app->mx(), ci), m_app{app}, m_txAllocator{app->txAllocator()},
+    m_rxCap{initial ? initial->rxCap_() : app->pendingRxCap_()},
+    m_initial{initial}, m_dial{dial} { }
 
-  void connected(ZiRxContext &io) override { m_link->connected_0(this, io); }
-  void disconnected(bool peer) override {
-    LinkRef link_ = ZuMvPtr(m_link);
-    if (Link *link = link_)
-      link->disconnected_0(this, ZuMvPtr(link_), peer);
+  ~Cxn() override {
+    // Native registration can fail after the factory returns, before connected().
+    if ((!m_initial && !m_dial) || !mx()->running()) return;
+    app()->rxRun([
+      app = app(), initial = ZuMv(m_initial), attempt = m_initialAttempt, dial = m_dial
+    ] {
+      if (initial && initial->app() == app && initial->connectAttempt_(attempt)) {
+        initial->bindingRejected_(static_cast<Cxn *>(nullptr));
+        app->releaseLink_(initial.ptr());
+      }
+      if (dial) app->pendingDialDone_();
+    });
   }
-  uint64_t rxAdd(unsigned n) { return m_rxQueued.xchAdd(n) + n; }
-  uint64_t rxRelease(uint64_t n) { return m_rxQueued.xchAdd(-n) - n; }
+
+  App *app() const { return m_app; }
+  Link *link() const {
+    ZmAssert(app()->rxInvoked());
+    return m_link;
+  }
+
+  void connected(ZiRxContext &io) override {
+    bool dial = m_dial;
+    m_dial = false;
+    app()->rxRun([cxn = ZmRef(this), initial = ZuMv(m_initial), dial]() mutable {
+      cxn->connected_(ZuMv(initial), dial);
+    });
+    auto buf = allocRxBuf_();
+    if (ZuUnlikely(!buf)) { io.disconnect(); return; }
+    io.init(rxFn_(), ZuMv(buf));
+  }
+  void disconnected(bool peer) override {
+    app()->rxRun([cxn = ZmRef(this), peer] { cxn->disconnected_(peer); });
+  }
+
   uint64_t rxQueued() const { return m_rxQueued.load_(); }
-  bool rxPark() { return !m_rxParked.xch(1); }
-  bool rxUnpark() { return m_rxParked.xch(0); }
   bool rxParked() const { return m_rxParked.load_(); }
-  void rxCurrent(bool v) { m_rxCurrent = unsigned(v); }
-  bool rxCurrent() const { return m_rxCurrent.load_(); }
+  void disconnect_(bool notify = true) {
+    ZmAssert(app()->rxInvoked());
+    m_rxCurrent = 0;
+    app()->txRun([cxn = ZmRef(this), notify] { cxn->closeTx_(notify); });
+  }
+  unsigned rxCount() const { return m_rxCount.load_(); }
+  unsigned txCount() const { return m_txCount.load_(); }
+
+  // Application Rx. Successful admission completes after Tx publication.
+  bool bind_(Link *target, BindFn done = {}) {
+    ZmAssert(app()->rxInvoked());
+    if (ZuUnlikely(!bindable_(target))) {
+      if (done) done(false);
+      return false;
+    }
+    if (target == m_link) {
+      if (done) done(true);
+      return true;
+    }
+    auto owner = ZmRef(target);
+    auto source = ZmRef(m_link);
+    if (ZuUnlikely(!target->bindAllowed_(this, true) ||
+        (source && (source->bindTo_() || !source->bindAllowed_(this, false))) ||
+        !bindable_(target) || m_link != source || (source && source->bindTo_()))) {
+      if (done) done(false);
+      return false;
+    }
+    auto incumbent = target->cxn();
+    auto incGen = incumbent ? incumbent->m_rxGen : 0;
+    m_binding = true;
+    target->bindTo_(this);
+    if (m_link) m_link->bindTo_(this);
+    app()->txRun([
+      cxn = ZmRef(this), target = ZuMv(owner), source = ZuMv(source),
+      incumbent = ZmRef(incumbent), incGen, gen = m_rxGen, done = ZuMv(done)
+    ]() mutable {
+      bool ok = cxn->canSend_(gen) &&
+        (!incumbent || (incumbent->txGen_() == incGen && !incumbent->m_txTerminal));
+      if (ok) {
+        ++cxn->m_txGen;
+        if (source) source->publishTx_({});
+        if (incumbent) {
+          incumbent->m_txTerminal = true;
+          target->publishTx_({});
+        }
+      }
+      cxn->app()->rxRun([
+        cxn = ZuMv(cxn), target = ZuMv(target), source = ZuMv(source),
+        incumbent = ZuMv(incumbent), ok, done = ZuMv(done)
+      ]() mutable {
+        cxn->bound_(ZuMv(target), ZuMv(source), ZuMv(incumbent), ok, ZuMv(done));
+      });
+    });
+    return true;
+  }
+
+  void pausePending_() {
+    ZmAssert(app()->rxInvoked());
+    if (!m_link) m_paused = true;
+  }
+  void resumePending_() {
+    ZmAssert(app()->rxInvoked());
+    if (!m_link) { m_paused = false; drainRx_(); }
+  }
+  bool send(ZmRef<ZiIOBuf> buf, bool finish = false) {
+    ZmAssert(app()->rxInvoked());
+    if (m_link || !m_rxCurrent.load_() || m_nativeGone) return false;
+    app()->txRun([cxn = ZmRef(this), buf = ZuMv(buf), finish]() mutable {
+      cxn->send_(ZuMv(buf), finish);
+    });
+    return true;
+  }
+  bool send_(ZmRef<ZiIOBuf> buf, bool finish = false) {
+    ZmAssert(app()->txInvoked());
+    if (!canSend_(0) || (buf ? buf->failed() || !buf->length : !finish)) return false;
+    sendBuf_({}, ZuMv(buf), finish);
+    return true;
+  }
+  bool finishTx_(uint64_t gen) {
+    ZmAssert(app()->txInvoked());
+    if (!canSend_(gen)) return false;
+    m_txTerminal = true;
+    return true;
+  }
+
+  unsigned txBufSize_() const {
+    auto cap = m_txAllocator->capacity();
+    auto mps = info().mps;
+    return (cap < mps ? cap : mps) + m_txAllocator->headRoom + m_txAllocator->tailRoom;
+  }
+  ZmRef<ZiIOBuf> allocTxBuf_() {
+    auto buf = m_txAllocator->allocBuf(this, 0, info().mps);
+    if (ZuUnlikely(!buf)) close();
+    return buf;
+  }
+
+  void txEnqueued(ZiIOBuf *) {
+    auto setup = ZuMv(*m_txSetup);
+    m_txSetup = nullptr;
+    auto tail = m_txRuns.tailPtr();
+    auto &run = tail ? tail->data() : m_txHead;
+    if (!run.count) run = {ZuMv(setup), 1};
+    else if (run.origin.gen == setup.gen) ++run.count;
+    else m_txRuns.push(TxRun{ZuMv(setup), 1});
+  }
+  void txRejected(ZmRef<ZiIOBuf> buf) { sent(ZuMv(buf), false); }
+  void txQueueFull(ZiTxContext &io, ZmRef<ZiIOBuf> buf) {
+    sent(ZuMv(buf), false);
+    io.close();
+  }
+  void txFailed() {
+    while (auto buf = Tx::txQueue.shift()) sent(ZuMv(buf), false);
+  }
+  void sent(ZmRef<ZiIOBuf> buf, bool ok) {
+    m_txCount = Tx::txQueue.count_();
+    TxOrigin origin;
+    if (m_txSetup) {
+      origin = ZuMv(*m_txSetup);
+      m_txSetup = nullptr;
+    } else {
+      ZmAssert(m_txHead.count);
+      if (--m_txHead.count) origin = m_txHead.origin;
+      else {
+        origin = ZuMv(m_txHead.origin);
+        if (auto next = m_txRuns.shift()) m_txHead = ZuMv(next->data());
+      }
+    }
+    completeTx_(ZuMv(origin), ZuMv(buf), ok);
+  }
+
+  void sending(ZiTxContext &io) {
+    if constexpr (decltype(physicalSending_<App>(0)){})
+      app()->physicalSending(this, io);
+  }
+
+protected:
+  void withLink_(LinkFn fn) {
+    app()->rxRun([cxn = ZmRef(this), fn = ZuMv(fn)]() mutable {
+      if (cxn->m_link && cxn->m_ready && !cxn->m_binding) fn(cxn->m_link);
+      else if (!cxn->m_nativeGone) cxn->m_linkFn = ZuMv(fn);
+    });
+  }
+
 private:
-  // immutable
-  LinkRef	m_link = nullptr;
-  alignas(Zm::CacheLineSize) ZmAtomic<uint64_t> m_rxQueued{0};
+  template <typename A>
+  static auto physicalSending_(int) ->
+    decltype(ZuDeclVal<A *>()->physicalSending(ZuDeclVal<Cxn *>(),
+      ZuDeclVal<ZiTxContext &>()), ZuTrue{});
+  template <typename> static ZuFalse physicalSending_(long);
+
+  void initialAttempt_(uint64_t attempt) {
+    m_initialAttempt = attempt;
+    m_dial = true;
+  }
+  void finishInitialDial_() {
+    if (!m_initialDial) return;
+    m_initialDial = false;
+    app()->pendingDialDone_();
+  }
+
+  bool bindable_(Link *target) const {
+    return m_tracked && m_rxCurrent.load_() && !m_nativeGone && !m_binding &&
+      up() && target && target->app() == app() && !target->closing_() &&
+      !target->bindTo_() && app()->bindAllowed_();
+  }
+
+  void rejectInitial_(Link *initial) {
+    if (m_rxGen) return;
+    if (initial && initial->app() == app() && initial->connectAttempt_(m_initialAttempt)) {
+      initial->bindingRejected_(this);
+      app()->releaseLink_(initial);
+    }
+    disconnect_(false);
+  }
+
+  void connected_(ZmRef<Link> initial, bool dial) {
+    ZmAssert(app()->rxInvoked());
+    m_tracked = true;
+    bool admit = app()->trackCxn_(this, !initial);
+    m_rxCurrent = admit;
+    // A preselected dial still owns its stop barrier until attach or retirement.
+    if (dial && initial) m_initialDial = true;
+    else if (dial) app()->pendingDialDone_();
+    if (admit && initial && initial->app() == app() &&
+        initial->connectAttempt_(m_initialAttempt)) {
+      auto target = initial.ptr();
+      bind_(target, [cxn = this, initial = ZuMv(initial)](bool ok) {
+	if (!ok) cxn->rejectInitial_(initial.ptr());
+      });
+      app()->physicalConnected(this);
+      return;
+    }
+    app()->physicalConnected(this);
+    if (!admit || initial) {
+      rejectInitial_(initial.ptr());
+      return;
+    }
+    if (!m_rxCurrent.load_()) return;
+    unsigned timeout = app()->pendingTimeout_();
+    if (timeout) mx()->add(
+      &m_pendingTimer, Zm::now(timeout), ZmScheduler::Update,
+      [cxn = ZmRef(this)](auto &&arm) {
+        return arm([cxn] {
+          cxn->app()->txRun([cxn] { if (!cxn->txGen_()) cxn->closeTx_(false); });
+        });
+      }, app()->rxThread());
+    app()->pendingConnected(this);
+  }
+
+  void disconnected_(bool peer) {
+    ZmAssert(app()->rxInvoked());
+    m_nativeGone = true;
+    m_peerClosed = peer;
+    m_rxCurrent = 0;
+    mx()->del(&m_pendingTimer);
+    if (!m_binding && (!m_link || !m_link->bindTo_())) retireClosed_();
+  }
+
+  void retireClosed_() {
+    ZmAssert(app()->rxInvoked());
+    if (m_retiring) return;
+    m_retiring = true;
+    ZmRef<Link> owner = m_link;
+    m_link = nullptr;
+    if (owner) {
+      owner->detach_();
+      owner->retiring_(this);
+    }
+    if (m_rxCap) m_rxQueued.xchAdd(-m_rxStream.length());
+    m_rxStream.clean();
+    m_linkFn = {};
+    m_rxCount = 0;
+    app()->txRun([cxn = ZmRef(this), owner = ZuMv(owner)]() mutable {
+      cxn->m_txTerminal = true;
+      if (owner && owner->txCxn_() == cxn) owner->publishTx_({});
+      cxn->mx()->txRun([cxn = ZuMv(cxn), owner = ZuMv(owner)]() mutable {
+        cxn->txFailed();
+        cxn->m_txCount = 0;
+        cxn->app()->rxRun([cxn = ZuMv(cxn), owner = ZuMv(owner)] {
+          if (owner && owner->retiring_() == cxn) {
+            owner->retiring_(nullptr);
+            owner->lost_(cxn.ptr(), cxn->m_peerClosed, false);
+          }
+          if (cxn->m_tracked) {
+            cxn->app()->physicalDisconnected(cxn.ptr());
+            cxn->app()->retireCxn_(cxn.ptr());
+            cxn->finishInitialDial_();
+          }
+        });
+      });
+    });
+  }
+
+  uint64_t txGen_() const {
+    ZmAssert(app()->txInvoked());
+    return m_txGen;
+  }
+  bool canSend_(uint64_t gen) const {
+    ZmAssert(app()->txInvoked());
+    return m_txGen == gen && !m_txTerminal && up();
+  }
+  void closeTx_(bool notify) {
+    ZmAssert(app()->txInvoked());
+    m_txTerminal = true;
+    if (notify) ZiConnection::disconnect();
+    else close();
+  }
+
+  void bound_(
+    ZmRef<Link> target, ZmRef<Link> source, ZmRef<Cxn> incumbent,
+    bool ok, BindFn done)
+  {
+    ZmAssert(app()->rxInvoked());
+    m_binding = false;
+    target->bindTo_(nullptr);
+    if (source) source->bindTo_(nullptr);
+    if (!ok) {
+      if (done) done(false);
+      if (incumbent && incumbent->m_nativeGone) incumbent->retireClosed_();
+      if (m_nativeGone) retireClosed_();
+      else if (source) drainRx_();
+      return;
+    }
+    const auto gen = ++m_rxGen;
+    auto retiring = ZmRef(target->retiring_());
+    target->retiring_(nullptr);
+    if (source) source->detach_();
+    if (incumbent) {
+      incumbent->m_link = nullptr;
+      incumbent->m_rxCurrent = 0;
+      if (incumbent->m_nativeGone) incumbent->retireClosed_();
+      else incumbent->close();
+    }
+    m_link = target.ptr();
+    m_ready = false;
+    m_paused = false;
+    mx()->del(&m_pendingTimer);
+    target->attach_(this, gen);
+    app()->boundCxn_(this);
+    finishInitialDial_();
+    app()->linkConnected_();
+    if (source) source->lost_(this, false, false);
+    if (incumbent) target->lost_(incumbent.ptr(), false, true);
+    if (retiring) target->lost_(retiring.ptr(), retiring->m_peerClosed, true);
+
+    if (m_link != target || m_rxGen != gen || m_nativeGone) {
+      if (done) done(false);
+      if (m_nativeGone) retireClosed_();
+      return;
+    }
+    if (!target->connectSocket_(incumbent || retiring)) {
+      if (done) done(false);
+      if (m_link == target && m_rxGen == gen) target->disconnect_(false);
+      return;
+    }
+    // Protocol Tx bind work posted by connectSocket_ precedes the ready callback.
+    app()->txRun([
+      cxn = ZmRef(this), target = ZuMv(target), gen, done = ZuMv(done)
+    ]() mutable {
+      bool published = cxn->canSend_(gen);
+      if (published) target->publishTx_({cxn, gen});
+      cxn->app()->rxRun([
+        cxn = ZuMv(cxn), target = ZuMv(target), gen, published, done = ZuMv(done)
+      ]() mutable {
+        bool ready = published && cxn->m_link == target && cxn->m_rxGen == gen &&
+          !cxn->m_nativeGone && !target->closing_() && target->connectReady_();
+        if (ready) {
+          cxn->m_ready = true;
+          target->connected(Connected{});
+        }
+        if (done) done(ready && cxn->m_link == target && cxn->m_rxGen == gen);
+        if (!ready && cxn->m_link == target && cxn->m_rxGen == gen && !cxn->m_binding)
+          target->disconnect_(false);
+        cxn->drainRx_();
+        if (cxn->m_linkFn && cxn->m_rxGen == gen && cxn->m_ready && !cxn->m_binding &&
+            !target->closing_()) {
+          auto fn = ZuMv(cxn->m_linkFn);
+          fn(target.ptr());
+        }
+      });
+    });
+  }
+
+  ZiRxFn rxFn_() {
+    return ZiRxFn{this, [](Cxn *cxn, ZiRxContext &io) { return cxn->recvBuf_(io); }};
+  }
+  ZmRef<ZiIOBuf> allocRxBuf_() {
+    const auto &ci = info();
+    return ci.rxAllocator->allocBuf(this, 0, ci.mps);
+  }
+  bool recvBuf_(ZiRxContext &io) {
+    if (io.buf && io.buf->length) {
+      auto buf = ZuMv(io.buf);
+      if (m_rxCap) m_rxQueued.xchAdd(buf->length);
+      app()->rxRun([cxn = ZmRef(this), buf = ZuMv(buf)]() mutable {
+        cxn->rcvd_(ZuMv(buf));
+      });
+      if (m_rxCap && rxQueued() >= rxHigh_()) {
+        io.complete();
+        m_rxParked = 1;
+        // Consumption may have crossed the watermark before the park.
+        rxWake_();
+        return true;
+      }
+    }
+    io.buf = allocRxBuf_();
+    if (ZuUnlikely(!io.buf)) io.disconnect();
+    return true;
+  }
+  uint64_t rxHigh_() const {
+    const auto &ci = info();
+    unsigned size = ci.rxAllocator->capacity();
+    if (size > ci.mps) size = ci.mps;
+    return m_rxCap > UINT64_MAX - size ? UINT64_MAX : m_rxCap + size;
+  }
+  void rxWake_() {
+    if (rxQueued() >= m_rxCap || !m_rxParked.xch(0)) return;
+    mx()->rxRun([cxn = ZmRef(this)] {
+      if (cxn->m_rxCurrent.load_() && cxn->rxUp().load_())
+        cxn->ZiConnection::recv_(cxn->rxFn_());
+    });
+  }
+  void rcvd_(ZmRef<ZiIOBuf> buf) {
+    ZmAssert(app()->rxInvoked());
+    if (ZuUnlikely(!m_rxCurrent.load_())) {
+      if (m_rxCap) m_rxQueued.xchAdd(-uint64_t(buf->length));
+      return;
+    }
+    m_rxStream.push(ZuMv(buf));
+    drainRx_();
+  }
+  void drainRx_() {
+    ZmAssert(app()->rxInvoked());
+    if (m_rxAccounting || m_binding || !m_rxCurrent.load_() ||
+        (m_link ? (!m_ready || m_link->closing_()) : m_paused)) return;
+    uint64_t before = m_rxStream.length();
+    m_rxAccounting = true;
+    while (m_rxStream && m_rxCurrent.load_() && !m_binding && !m_paused) {
+      auto link = m_link;
+      if (link && link->closing_()) break;
+      int n = link ? link->process(m_rxStream) : app()->processPending(this, m_rxStream);
+      if (!n) break;
+      if (ZuUnlikely(n < 0)) {
+        if (link) link->disconnect_();
+        else disconnect_(false);
+        break;
+      }
+    }
+    m_rxAccounting = false;
+    m_rxCount = m_rxStream.count_();
+    rxProgress_(before - m_rxStream.length());
+  }
+  void rxProgress_(uint64_t n) {
+    ZmAssert(app()->rxInvoked());
+    if (!m_rxCap || !n || m_rxAccounting) return;
+    m_rxQueued.xchAdd(-n);
+    if (m_rxCurrent.load_()) rxWake_();
+  }
+
+  void completeTx_(TxOrigin origin, ZmRef<ZiIOBuf> buf, bool ok) {
+    if (!origin.link) return;
+    app()->rxRun([
+      cxn = ZmRef(this), origin = ZuMv(origin), buf = ZuMv(buf), ok
+    ]() mutable {
+      // Completion belongs to the admitting binding even if Rx has moved on.
+      origin.link->bindingSent(cxn.ptr(), origin.gen, ZuMv(buf), ok);
+    });
+  }
+
+  void sendBuf_(TxOrigin origin, ZmRef<ZiIOBuf> buf, bool finish) {
+    ZmAssert(app()->txInvoked());
+    if (finish) m_txTerminal = true;
+    if (buf) buf->owner = this;
+    mx()->txRun([
+      cxn = ZmRef(this), origin = ZuMv(origin), buf = ZuMv(buf), finish
+    ]() mutable {
+      if (ZuUnlikely(!cxn->up() || cxn->txContext().state)) {
+        if (buf) cxn->completeTx_(ZuMv(origin), ZuMv(buf), false);
+        return;
+      }
+      cxn->m_txSetup = buf ? &origin : nullptr;
+      cxn->ZiConnection::send_(ZiTxFn{
+        [buf = ZuMv(buf), finish](ZiTxContext &io) mutable {
+          auto cxn = static_cast<Cxn *>(io.cxn);
+          bool ready = cxn->Tx::send_(ZuMv(buf), io, finish);
+          cxn->m_txCount = cxn->Tx::txQueue.count_();
+          return ready;
+        }});
+      cxn->m_txSetup = nullptr;
+    });
+  }
+
+  // Native I/O Tx. The inline head covers the common single-binding queue.
+  TxRun			m_txHead;
+  TxRuns		m_txRuns;
+  TxOrigin		*m_txSetup = nullptr;
+
+  // Immutable physical configuration.
+  using Allocator = Zi::IOBufAllocator;
+  App			*const m_app;
+  Allocator		*const m_txAllocator;
+  const uint64_t	m_rxCap;
+  // Consumed by native Rx during installation.
+  ZmRef<Link>		m_initial;
+  uint64_t		m_initialAttempt = 0;
+  bool			m_dial;
+  bool			m_initialDial = false; // application Rx
+
+  // Application Tx.
+  uint64_t		m_txGen = 0;
+  bool			m_txTerminal = false;
+
+  // Shared between the application and native I/O owners.
+  alignas(Zm::CacheLineSize)
+  ZmAtomic<uint64_t>	m_rxQueued{0};
   ZmAtomic<unsigned>	m_rxParked{0};
   ZmAtomic<unsigned>	m_rxCurrent{0};
+  ZmAtomic<unsigned>	m_rxCount{0};
+  ZmAtomic<unsigned>	m_txCount{0};
+
+  // Application Rx.
+  alignas(Zm::CacheLineSize)
+  RxStream		m_rxStream;
+  ZmScheduler::Timer	m_pendingTimer;
+  LinkFn		m_linkFn;
+  Link			*m_link = nullptr;
+  uint64_t		m_rxGen = 0;
+  bool			m_rxAccounting = false;
+  bool			m_ready = false;
+  bool			m_tracked = false;
+  bool			m_binding = false;
+  bool			m_paused = false;
+  bool			m_nativeGone = false;
+  bool			m_peerClosed = false;
+  bool			m_retiring = false;
 };
-
-template <typename Link> using CliCxn = Cxn<Link, Link *>;
-template <typename Link> using SrvCxn = Cxn<Link, ZmRef<Link>>;
-
-using RxStream = Ztcp_::RxStream;
 
 template <
   unsigned Size = ZiIOBuf_DefltSize,
@@ -167,11 +706,9 @@ template <
 using TxBufAlloc = Ztcp_::TxBufAlloc<Size, MaxSize, HeapID>;
 
 template <
-  typename App, typename Impl, typename RxBufAlloc_, typename TxBufAlloc_,
-  typename Cxn_, typename CxnRef_>
+  typename App, typename Impl, typename RxBufAlloc_, typename TxBufAlloc_>
 class Link :
   public ZmPolymorph,
-  public ZiTx<Impl>,
   public Ztc::Link
 {
   ZuAssert((ZuIs_<typename RxBufAlloc_::Buf, Ztcp_::RxQueue::Node>{}));
@@ -203,9 +740,8 @@ public:
   using TxBufAlloc = TxBufAlloc_;
   using RxAllocator = Zi::IOBufAllocator;
   using TxAllocator = Zi::IOBufAllocator;
-  using Cxn = Cxn_;
-  using CxnRef = CxnRef_;
-  using Tx = ZiTx<Impl>;
+  using Cxn = Ztcp::Cxn<App, Impl>;
+  using CxnRef = ZmRef<Cxn>;
   using Stream = Impl;
   using StreamRef = Impl *;
 
@@ -244,7 +780,12 @@ friend Cxn;
   TxAllocator *txAllocator() const {
     return static_cast<TxAllocator *>(app()->txAllocator());
   }
-  Cxn *cxn() const { return m_cxn; }
+  Cxn *cxn() const { return m_cxn; } // application Rx
+  uint64_t rxBindingGeneration() const {
+    ZmAssert(app()->rxInvoked());
+    return m_rxGen;
+  }
+  CxnRef cxnRef() const { return route_().cxn; }
   StreamRef stream() { return impl(); }
 
   TelKey telKey() const override {
@@ -272,231 +813,90 @@ friend Cxn;
   void down() override { disconnect(); }
 
 private:
-  void connected_0(Cxn *cxn, ZiRxContext &io) {
-    app()->rxRun([impl = ZmRef(this->impl()), cxn = ZmRef(cxn)]() {
-      impl->connected_1(ZuMv(cxn));
-    });
-    recvRaw_(io);
+  struct Route {
+    CxnRef		cxn;
+    uint64_t		gen = 0;
+
+    bool operator !() const { return !cxn; }
+    ZuOpBool
+    bool operator ==(const Route &r) const { return cxn == r.cxn && gen == r.gen; }
+  };
+
+  Cxn *bindTo_() const { return m_bindTo; }
+  void bindTo_(Cxn *cxn) { m_bindTo = cxn; }
+  Cxn *retiring_() const { return m_retiring; }
+  void retiring_(Cxn *cxn) { m_retiring = cxn; }
+  bool closing_() const { return state_() == LinkState::Disconnecting; }
+
+  void attach_(Cxn *cxn, uint64_t gen) {
+    ZmAssert(app()->rxInvoked());
+    m_cxn = cxn;
+    m_rxGen = gen;
+    impl()->connectBound_();
+    state_(LinkState::Up);
   }
-
-  static bool recvFn_(Impl *link, ZiRxContext &io) {
-    auto cxn = static_cast<Cxn *>(io.cxn);
-    if (!io.buf) {
-      const auto &ci = cxn->info();
-      io.buf = static_cast<RxAllocator *>(ci.rxAllocator)->allocBuf(link, 0, ci.mps);
-      if (ZuUnlikely(!io.buf)) io.disconnect();
-      return true;
-    }
-    auto buf = ZuMv(io.buf);
-    if (buf->length) {
-      auto n = buf->length;
-      if (link->m_rxCap) cxn->rxAdd(n);
-      link->app()->rxRun([
-	cxn = ZmRef(cxn), buf = ZuMv(buf)
-      ]() mutable {
-	auto link = static_cast<Impl *>(buf->owner);
-	link->rcvd_(cxn.ptr(), ZuMv(buf));
-      });
-      if (link->m_rxCap && cxn->rxQueued() >= link->rxHigh_(cxn)) {
-	io.complete();
-	cxn->rxPark();
-	// A concurrent application drain may have crossed the low watermark
-	// before the park was published. Recheck after the exchange.
-	link->rxWake_(cxn);
-	return true;
-      }
-    }
-    const auto &ci = cxn->info();
-    io.buf = static_cast<RxAllocator *>(ci.rxAllocator)->allocBuf(link, 0, ci.mps);
-    if (ZuUnlikely(!io.buf)) io.disconnect();
-    return true;
-  }
-
-  void recvRaw_(ZiRxContext &io) {
-    const auto &ci = io.cxn->info();
-    auto buf = static_cast<RxAllocator *>(ci.rxAllocator)->allocBuf(
-      impl(), 0, ci.mps);
-    if (ZuUnlikely(!buf)) { io.disconnect(); return; }
-    io.init(ZiRxFn{impl(), [](Impl *link, ZiRxContext &io) {
-      return recvFn_(link, io);
-    }}, ZuMv(buf));
-  }
-
-  uint64_t rxHigh_(Cxn *cxn) const {
-    const auto &ci = cxn->info();
-    unsigned size = ci.rxAllocator->capacity();
-    if (size > ci.mps) size = ci.mps;
-    return m_rxCap > UINT64_MAX - size ? UINT64_MAX : m_rxCap + size;
-  }
-
-  void rxWake_(Cxn *cxn) {
-    if (cxn->rxQueued() >= m_rxCap || !cxn->rxUnpark()) return;
-    auto impl_ = ZmRef<Impl>{impl()};
-    auto cxn_ = ZmRef<Cxn>{cxn};
-    app()->mx()->rxRun([
-      impl = ZuMv(impl_), cxn = ZuMv(cxn_)
-    ] {
-      if (!cxn->rxCurrent() || !cxn->rxUp().load_()) return;
-      cxn->recv_(ZiRxFn{impl.ptr(), [](Impl *link, ZiRxContext &io) {
-	return recvFn_(link, io);
-      }});
-    });
-  }
-
-  void connected_1(ZmRef<Cxn> cxn) {
-    ZiAssert(app()->rxInvoked(), "Ztcp", (),
-      "TCP connected dispatch outside Rx thread", return);
-    if (ZuUnlikely(m_cxn == cxn)) return;
-    auto oldState = state_();
-    ZmRef<Cxn> old{ZuMvPtr(m_cxn)};
-    if (!old) old = m_closing.load_();
-    bool replacing = bool(old);
-    m_closing = nullptr;
-    if (ZuUnlikely(old)) {
-      old->rxCurrent(false);
-      old->close();
-      // Retire the old physical output on I/O Tx before publishing B. This
-      // neither flushes A nor waits for its disconnect callbacks. Delayed A
-      // send setups must reject the closed socket before touching the queue.
-      auto mx = old->mx();
-      mx->txRun([
-	impl = ZmRef(this->impl()), cxn = ZuMv(old)
-      ] {
-	cxn->txContext().close();
-	impl->Tx::resetTxQueue();
-      });
-    }
-    m_cxn = ZuMv(cxn);
-    m_cxn->rxCurrent(true);
-    m_disconnecting = 0;
-    stateChanged_(oldState);
-    m_rxStream.clean();
-    app()->linkConnected_();
-    if (!impl()->connectSocket_(replacing)) { impl()->disconnect_(false); return; }
-    // Protocol binding posts first; connected() publication follows this post.
-    app()->txRun([impl = ZmRef(this->impl()), cxn = ZmRef<Cxn>{m_cxn}]() mutable {
-      impl->m_txCxn = ZuMv(cxn);
-    });
-    if (!impl()->connectReady_()) return;
-    impl()->connected(Connected{});
-  }
-
-  Cxn *closing_() const { return m_closing.load_(); }
-  void closing_(Cxn *cxn) { m_closing = cxn; }
-
-  template <typename ImplRef_>
-  void disconnected_0(Cxn *cxn, ImplRef_ impl_, bool peer) {
-    ZmRef<Impl> impl{ZuMvPtr(impl_)};
-    app()->rxRun([impl = ZuMv(impl), cxn = ZmRef(cxn), peer]() mutable {
-      impl->disconnected_(cxn.ptr());
-      auto app = impl->app();
-      app->txRun([impl = ZuMv(impl), cxn = ZuMv(cxn), peer]() mutable {
-	if (impl->m_txCxn == cxn) impl->m_txCxn = nullptr;
-	// Retain owners across posted work; stale closes cannot clean the successor.
-	auto mx = cxn->mx();
-	mx->txRun([
-	  impl = ZuMv(impl), cxn = ZuMv(cxn), peer
-	]() mutable {
-	  if (impl->closing_() == cxn.ptr()) impl->Tx::resetTxQueue();
-	  auto app = impl->app();
-	  app->rxRun([
-	    impl = ZuMv(impl), cxn = ZuMv(cxn), peer
-	  ]() mutable {
-	    if (impl->closing_() == cxn.ptr()) {
-	      impl->closing_(nullptr);
-	      impl->disconnected_1(peer);
-	    }
-	    impl->app()->linkDisconnected_();
-	    (void)cxn;
-	  });
-	});
-      });
-    });
-  }
-
-  void disconnected_(Cxn *cxn) {
-    ZiAssert(app()->rxInvoked(), "Ztcp", (),
-      "TCP disconnected dispatch outside Rx thread", return);
-    if (m_cxn != cxn && m_closing.load_() != cxn) return;
-    auto oldState = state_();
-    cxn->rxCurrent(false);
+  void detach_() {
+    ZmAssert(app()->rxInvoked());
     m_cxn = nullptr;
-    m_closing = cxn;
-    m_disconnecting = 0;
-    stateChanged_(oldState);
+    m_rxGen = 0;
+    state_(LinkState::Down);
+  }
+  void lost_(Cxn *origin, bool peer, bool replacing) {
+    ZmAssert(app()->rxInvoked());
+    if (!m_cxn) impl()->connectClosed_();
+    impl()->bindingLost(origin, peer, replacing);
+    if (!m_cxn && !m_bindTo) app()->releaseLink_(impl());
+    app()->linkDisconnected_();
   }
 
-  void disconnected_1(bool peer) {
-    ZiAssert(app()->rxInvoked(), "Ztcp", (),
-      "TCP disconnect completion outside Rx thread", return);
-    m_rxStream.clean();
-    impl()->connectClosed_();
-    impl()->disconnected(peer);
+  void publishTx_(Route route) {
+    ZmAssert(app()->txInvoked());
+    ZmGuard guard{m_routeLock};
+    m_txRoute = ZuMv(route);
   }
-
-  void rcvd_(Cxn *cxn, ZmRef<ZiIOBuf> buf) {
-    ZiAssert(app()->rxInvoked(), "Ztcp", (),
-      "TCP receive dispatch outside Rx thread", return);
-    if (ZuUnlikely(m_cxn != cxn)) {
-      if (m_rxCap) cxn->rxRelease(buf->length);
-      return;
-    }
-    m_rxStream.push(ZuMv(buf));
-    drainRx_();
+  Route txRoute() const {
+    ZmGuard guard{m_routeLock};
+    return m_txRoute;
   }
 
 public:
   void drainRx_() {
-    ZiAssert(app()->rxInvoked(), "Ztcp", (),
-      "TCP receive drain outside Rx thread", return);
-    if (m_rxAccounting || !m_cxn) return;
-    auto cxn = ZmRef<Cxn>{m_cxn};
-    uint64_t before = m_rxStream.length();
-    m_rxAccounting = true;
-    while (m_rxStream) {
-      int n = impl()->process(m_rxStream);
-      if (!n) break;
-      if (ZuUnlikely(n < 0)) {
-	disconnect_(true);
-	break;
-      }
-    }
-    m_rxAccounting = false;
-    rxProgress_(cxn.ptr(), before - m_rxStream.length());
+    ZmAssert(app()->rxInvoked());
+    if (auto cxn = m_cxn) cxn->drainRx_();
   }
-
   void rxCap_(uint64_t cap) { m_rxCap = cap; }
+  uint64_t rxCap_() const { return m_rxCap; }
 
   void rxProgress_(Cxn *cxn, uint64_t n) {
-    ZiAssert(app()->rxInvoked(), "Ztcp", (),
-      "TCP receive credit outside Rx thread", return);
-    if (!m_rxCap || !n || m_rxAccounting) return;
-    cxn->rxRelease(n);
-    if (m_cxn == cxn && !m_disconnecting.load_()) rxWake_(cxn);
+    ZmAssert(app()->rxInvoked());
+    if (m_cxn == cxn && cxn) cxn->rxProgress_(n);
   }
 
-  unsigned txMPS_() const {
-    Cxn *cxn = m_cxn;
-    return cxn ? cxn->info().mps : ~uint32_t(0);
+  Cxn *txCxn_() const {
+    ZmAssert(app()->txInvoked());
+    return m_txRoute.cxn;
   }
-
+  uint64_t txBindingGen_() const {
+    ZmAssert(app()->txInvoked());
+    return m_txRoute.gen;
+  }
   unsigned txBufSize_() const {
-    auto allocator = txAllocator();
-    unsigned ps = allocator->capacity();
-    unsigned mps = txMPS_();
-    if (ps > mps) ps = mps;
-    return ps + allocator->headRoom + allocator->tailRoom;
+    if (auto route = route_()) return route.cxn->txBufSize_();
+    return txAllocator()->size;
   }
-
   ZmRef<ZiIOBuf> allocTxBuf_() {
-    auto buf = txAllocator()->allocBuf(impl(), 0, txMPS_());
-    if (ZuUnlikely(!buf)) {
-      if (Cxn *cxn = m_cxn) cxn->close();
-      return nullptr;
-    }
-    return buf;
+    if (auto route = route_()) return route.cxn->allocTxBuf_();
+    return nullptr;
   }
 
+private:
+  Route route_() const {
+    if (app()->txInvoked()) return m_txRoute;
+    if (app()->rxInvoked()) return {m_cxn, m_rxGen};
+    return txRoute();
+  }
+
+public:
   template <bool AppThread>
   class TxStream_ : public Zi::TxStream<TxStream_<AppThread>> {
     using Base = Zi::TxStream<TxStream_<AppThread>>;
@@ -505,7 +905,7 @@ public:
     TxStream_(Link &link) :
       Base(link.txBufSize_(),
 	link.txAllocator()->headRoom, link.txAllocator()->tailRoom),
-      m_link{&link}
+      m_link{link.impl()}, m_route{link.route_()}
     {
     }
 
@@ -514,7 +914,8 @@ public:
     TxStream_ &operator =(TxStream_ &&) = default;
 
     ZmRef<ZiIOBuf> allocBuf_(unsigned skip) {
-      auto buf = m_link->allocTxBuf_();
+      if (!m_route) return nullptr;
+      auto buf = m_route.cxn->allocTxBuf_();
       if (ZuUnlikely(!buf)) return nullptr;
       if (skip < buf->skip) skip = buf->skip;
       if (ZuUnlikely(skip > buf->size ||
@@ -527,14 +928,15 @@ public:
     bool sendBuf_(ZmRef<ZiIOBuf> buf, Zi::SendFlags::T flags) {
       bool finish = flags & Zi::SendFlags::Finish();
       if constexpr (AppThread)
-	return m_link->send(ZuMv(buf), finish);
+	return static_cast<Link *>(m_link.ptr())->send(m_route, ZuMv(buf), finish);
       else
-	return m_link->send_(ZuMv(buf), finish);
+	return static_cast<Link *>(m_link.ptr())->send_(m_route, ZuMv(buf), finish);
     }
 
   private:
     // immutable
-    Link	*m_link;
+    ZmRef<Impl>	m_link;
+    Route	m_route;
   };
 
 
@@ -551,82 +953,86 @@ public:
   }
 
   bool send(ZmRef<ZiIOBuf> buf, bool finish = false) {
-    if (ZuUnlikely((buf ? buf->failed() || !buf->length : !finish) || m_disconnecting.load_()))
-      return tcpTxError_(
-	"TCP connection is closed for transmission");
-    app()->txInvoke([this, buf = ZuMv(buf), finish]() mutable {
-      send_(ZuMv(buf), finish);
+    return send(route_(), ZuMv(buf), finish);
+  }
+
+private:
+  bool send(Route route, ZmRef<ZiIOBuf> buf, bool finish) {
+    if (ZuUnlikely(!route || (buf ? buf->failed() || !buf->length : !finish)))
+      return tcpTxError_("TCP connection is closed for transmission");
+    app()->txInvoke([
+      impl = ZmRef(this->impl()), route = ZuMv(route), buf = ZuMv(buf), finish
+    ]() mutable {
+      static_cast<Link *>(impl.ptr())->send_(route, ZuMv(buf), finish);
     });
     return true;
   }
 
 protected:
-  bool send_(ZmRef<ZiIOBuf> buf, bool finish = false) { // direct call from within tx thread
-    ZiAssert(app()->txInvoked(), "Ztcp", (),
-      "TCP send_ outside Tx thread", return false);
-    if (ZuUnlikely((buf ? buf->failed() || !buf->length : !finish) ||
-	m_disconnecting.load_() || !m_txCxn)) {
-      queueTxError_(m_txCxn, "TCP connection is closed for transmission");
+  bool send_(ZmRef<ZiIOBuf> buf, bool finish = false) {
+    return send_(m_txRoute, ZuMv(buf), finish);
+  }
+
+  bool sendBound_(ZmRef<ZiIOBuf> buf, const Cxn *cxn, uint64_t generation) {
+    ZmAssert(app()->txInvoked());
+    return m_txRoute.cxn.ptr() == cxn && m_txRoute.gen == generation &&
+      send_(m_txRoute, ZuMv(buf), false);
+  }
+
+private:
+  bool send_(const Route &route, ZmRef<ZiIOBuf> buf, bool finish) {
+    ZmAssert(app()->txInvoked());
+    if (ZuUnlikely(!route || route != m_txRoute ||
+        !route.cxn->canSend_(route.gen) || (buf ? buf->failed() || !buf->length : !finish))) {
+      queueTxError_(route, ZuMv(buf));
       return false;
     }
     if (buf) {
       m_txInCount.store_(m_txInCount.load_() + 1);
       m_txInBytes.store_(m_txInBytes.load_() + buf->length);
     }
-    if (finish) {
-      auto cxn = ZuMv(m_txCxn);
-      Tx::send(cxn.ptr(), ZuMv(buf), true);
-    } else
-      Tx::send(m_txCxn.ptr(), ZuMv(buf));
+    route.cxn->sendBuf_({ZmRef(impl()), route.gen}, ZuMv(buf), finish);
     return true;
   }
 
 public:
-  void txQueueFull(ZiTxContext &io, ZmRef<ZiIOBuf>) {
-    io.close();
-    tcpTxError_("TCP transmit queue full");
+  void bindingLost(Cxn *, bool peer, bool replacing) {
+    if (!replacing) impl()->disconnected(peer);
   }
 
+  void bindingSent(Cxn *, uint64_t, ZmRef<ZiIOBuf> buf, bool ok) {
+    impl()->sent(ZuMv(buf), ok);
+  }
   void sent(ZmRef<ZiIOBuf>, bool ok) {
-    // ZiConnection::errorSend already closes the failed physical socket.
-    // A diagnostic callback cannot authorize closing a different successor.
-    if (ZuUnlikely(!ok))
-      tcpTxError_("TCP transmit failed");
+    if (ZuUnlikely(!ok)) tcpTxError_("TCP transmit failed");
   }
 
 public:
   void disconnect() {
-    auto oldState = state_();
-    m_disconnecting = 1;
-    stateChanged_(oldState);
-    app()->rxInvoke([impl = ZmRef(this->impl())]() {
-	impl->disconnect_();
+    if (app()->rxInvoked()) { disconnect_(); return; }
+    app()->rxRun([owner = ZmRef(impl()), route = route_()] {
+      if (route == owner->route_()) owner->disconnect_();
     });
   }
-  void disconnect_(bool notify = true) { // direct call from within rx thread
-    ZiAssert(app()->rxInvoked(), "Ztcp", (),
-      "TCP disconnect outside Rx thread", return);
-    auto oldState = state_();
-    m_disconnecting = 1;
-    stateChanged_(oldState);
+  void disconnect_(bool notify = true) {
+    ZmAssert(app()->rxInvoked());
     impl()->cancelReconn_();
     impl()->stopConnect_();
-    auto cxn = ZmRef<Cxn>{ZuMvPtr(m_cxn)};
-    if (cxn) {
-      cxn->rxCurrent(false);
-      m_closing = cxn.ptr();
-      auto mx = cxn->mx();
-      if (notify)
-	mx->txRun([cxn = ZuMv(cxn)]() { cxn->disconnect(); });
-      else
-	cxn->close();
-    }
+    if (!m_cxn || closing_()) return;
+    state_(LinkState::Disconnecting);
+    app()->txRun([cxn = m_cxn, gen = m_rxGen, notify] {
+      if (cxn->txGen_() == gen) cxn->closeTx_(notify);
+    });
   }
 
 protected:
   void up_() { }
   void cancelReconn_() { }
   void stopConnect_() { }
+  bool bindAllowed_(Cxn *, bool) { return true; }
+  void bindingRejected_(Cxn *) { }
+  bool connectAttempt_(uint64_t) const { return true; }
+  void connectBound_() { }
   bool connectSocket_(bool) { return true; }
   bool connectReady_() { return true; }
   void connectClosed_() { }
@@ -639,23 +1045,25 @@ private:
     return false;
   }
 
-  void queueTxError_(ZmRef<Cxn> cxn, const char *message) {
-    app()->rxRun([impl = ZmRef(this->impl()), cxn = ZuMv(cxn), message] {
-      auto e = ZeEXCEPT(Error, "Ztcp", message);
-      bool close = impl->m_txErrorFn && !impl->m_txErrorFn(e);
-      // Policy callbacks may themselves replace or close the connection.
-      if (close && cxn && impl->m_cxn == cxn.ptr()) impl->disconnect_(false);
+  void queueTxError_(Route route, ZmRef<ZiIOBuf> buf) {
+    app()->rxRun([
+      owner = ZmRef(impl()), route = ZuMv(route), buf = ZuMv(buf)
+    ]() mutable {
+      if (buf) {
+        owner->bindingSent(route.cxn.ptr(), route.gen, ZuMv(buf), false);
+      } else {
+        auto e = ZeEXCEPT(Error, "Ztcp", "TCP connection is closed for transmission");
+        bool close = owner->m_txErrorFn && !owner->m_txErrorFn(e);
+        if (close && route && route == owner->route_()) owner->disconnect_(false);
+      }
     });
   }
 
-  LinkState::T state_() const {
-    if (m_disconnecting.load_()) return LinkState::Disconnecting;
-    return m_cxn ? LinkState::Up : LinkState::Down;
-  }
+  LinkState::T state_() const { return LinkState::T(m_state.load_()); }
 
-  void stateChanged_(LinkState::T oldState) {
-    auto newState = state_();
-    if (oldState != newState) app()->linkState_(oldState, newState);
+  void state_(LinkState::T state) {
+    auto old = LinkState::T(m_state.xch(unsigned(state)));
+    if (old != state) app()->linkState_(old, state);
   }
 
   void rxQueueTelemetry_(Ztc::QueueTelemetry &data) const {
@@ -665,7 +1073,8 @@ private:
     data.outBytes = 0;
     data.inCount = 0;
     data.outCount = 0;
-    data.count = m_rxStream.count_();
+    auto cxn = txRoute();
+    data.count = cxn ? cxn.cxn->rxCount() : 0;
     data.size = 0;
     data.full = 0;
     data.type = Ztc::QueueType::Rx;
@@ -678,7 +1087,8 @@ private:
     data.inBytes = m_txInBytes.load_();
     data.outBytes = 0;
     data.outCount = 0;
-    data.count = Tx::txQueue.count_();
+    auto cxn = txRoute();
+    data.count = cxn ? cxn.cxn->txCount() : 0;
     data.size = 0;
     data.full = 0;
     data.type = Ztc::QueueType::Tx;
@@ -689,54 +1099,37 @@ private:
   const ZuID		m_id;
 
   // shared
-  ZmAtomic<unsigned>	m_disconnecting = 0;
+  ZmAtomic<unsigned>	m_state = unsigned(LinkState::Down);
   // Configured before the link is used, then stable.
   ZiTxErrorFn		m_txErrorFn;
   // Set by the enclosing FIX link before connection setup, then immutable.
   uint64_t		m_rxCap = 0;
-  // Read-mostly connection reference; mutation remains Rx-owned.
-  CxnRef		m_cxn = nullptr;
-  // A pending close owns cleanup only until a new association invalidates it.
-  // Rx mutates the token; queued Tx/I/O cleanup only reads it. The close
-  // continuations retain the connection, so its address cannot be recycled.
-  ZmAtomic<Cxn *>	m_closing = nullptr;
+  // Application Rx.
+  CxnRef		m_cxn;
+  Cxn			*m_bindTo = nullptr;
+  Cxn			*m_retiring = nullptr;
+  uint64_t		m_rxGen = 0;
 
-  // Rx thread exclusive
-  alignas(Zm::CacheLineSize)
-  RxStream		m_rxStream;
-  bool			m_rxAccounting = false;
+  // App Tx publishes the retained route for public writers and telemetry.
+  mutable ZmPLock	m_routeLock;
+  Route			m_txRoute;
 
-  // Tx thread exclusive
-  alignas(Zm::CacheLineSize)
-  // Producer destination changes on this shard before connected() work runs.
-  ZmRef<Cxn>		m_txCxn;
+  // Application Tx writes, telemetry reads.
   ZmAtomic<uint64_t>	m_txInCount = 0;
   ZmAtomic<uint64_t>	m_txInBytes = 0;
 };
 
 template <
   typename App, typename Impl,
-  typename RxBufAlloc, typename TxBufAlloc,
-  typename Cxn>
-using CliLink_ = Link<App, Impl, RxBufAlloc, TxBufAlloc, Cxn, ZmRef<Cxn>>;
-
-template <
-  typename App, typename Impl,
-  typename RxBufAlloc, typename TxBufAlloc,
-  typename Cxn>
-using SrvLink_ = Link<App, Impl, RxBufAlloc, TxBufAlloc, Cxn, Cxn *>;
-
-template <
-  typename App, typename Impl,
   typename RxBufAlloc_ = Ztcp::RxBufAlloc<>,
   typename TxBufAlloc_ = Ztcp::TxBufAlloc<>>
 class CliLink :
-  public CliLink_<App, Impl, RxBufAlloc_, TxBufAlloc_, CliCxn<Impl>> {
+  public Link<App, Impl, RxBufAlloc_, TxBufAlloc_> {
 public:
-  using Cxn = CliCxn<Impl>;
+  using Cxn = Ztcp::Cxn<App, Impl>;
   using RxBufAlloc = RxBufAlloc_;
   using TxBufAlloc = TxBufAlloc_;
-  using Base = CliLink_<App, Impl, RxBufAlloc, TxBufAlloc, Cxn>;
+  using Base = Link<App, Impl, RxBufAlloc, TxBufAlloc>;
 
   using Base::impl;
   using Base::app;
@@ -751,16 +1144,17 @@ template <typename> friend class Client;
   CliLink(App *app, ZuID id, Host server, uint16_t port) :
       Base{app, ZuMv(id)}, m_server{ZuMv(server)}, m_port{port} { }
 
-  void connect() { app()->rxInvoke([this]() mutable { connect_(); }); }
-  void connect(Host server, uint16_t port) {
-    app()->rxInvoke(
-      [this, server = ZuMv(server), port]() mutable {
-	if (m_connectBusy || !impl()->connectAllowed_()) return;
-	m_server = ZuMv(server);
-	m_port = port;
-	connect_();
-      });
+  void connect() {
+    app()->rxInvoke([owner = ZmRef(impl())] { owner->connect_(); });
   }
+  void connect(Host server, uint16_t port) {
+    app()->rxInvoke([
+      owner = ZmRef(impl()), server = ZuMv(server), port
+    ]() mutable {
+      static_cast<CliLink *>(owner.ptr())->connect_(ZuMv(server), port);
+    });
+  }
+
 
   const Host &server() const { return m_server; }
   uint16_t port() const { return m_port; }
@@ -768,54 +1162,93 @@ template <typename> friend class Client;
   void connect_() { // direct call from within rx thread
     ZiAssert(app()->rxInvoked(), "Ztcp", (),
       "TCP connect outside Rx thread", return);
-    if (m_connectBusy) return;
+    if (m_connectBusy || Base::cxn() || !app()->running()) return;
     if (!impl()->connectAllowed_()) { retryConnect_(); return; }
+    if (!app()->beginDial_()) return;
     cancelReconn_();
     m_connectBusy = true;
     m_connectStopping = false;
+    auto attempt = ++m_connectAttempt;
     // Consume the resolver through its terminal continuation, including both
     // address families. Move the retained owner into the application post.
     ZiResolver::resolve(m_server, ZiResolver_::ResolveFn{
-      [owner = ZmRef(impl()), ip = ZiIP{}](auto result) mutable {
+      [owner = ZmRef(impl()), attempt, ip = ZiIP{}](auto result) mutable {
 	if (result.template is<ZiIP>()) {
 	  if (!ip) ip = result.template p<ZiIP>();
 	  return true;
 	}
 	auto app = owner->app();
-	app->rxRun([owner = ZuMv(owner), ip] { owner->resolved_(ip); });
+	app->rxRun([owner = ZuMv(owner), ip, attempt] { owner->resolved_(ip, attempt); });
 	return false;
       }});
   }
 
+private:
+  void connect_(Host server, uint16_t port) {
+    ZmAssert(app()->rxInvoked());
+    if (m_connectBusy || Base::cxn() || !impl()->connectAllowed_()) return;
+    m_server = ZuMv(server);
+    m_port = port;
+    connect_();
+  }
+
+public:
   bool connectAllowed_() const { return true; }
   void connectRetired_() { }
+  bool connectAttempt_(uint64_t attempt) const {
+    return !attempt || attempt == m_connectAttempt;
+  }
+  void connectBound_() {
+    cancelReconn_();
+    ++m_connectAttempt;
+    m_connectBusy = true;
+  }
   bool connectSocket_(bool) { return !m_connectStopping; }
   bool connectReady_() { return !m_connectStopping; }
+  bool bindAllowed_(Cxn *, bool attaching) const { return !attaching || !m_connectStopping; }
+  void bindingRejected_(Cxn *) {
+    m_connectBusy = false;
+    impl()->connectRetired_();
+  }
   void connectClosed_() { m_connectBusy = false; }
   // Shutdown stops new setup work, but submitted DNS/socket operations drain
   // through their ordinary completion. The hub/multiplex must remain alive.
   void stopConnect_() { m_connectStopping = true; }
-  void resolved_(ZiIP ip) {
-    if (!ip) { setupFailed_(true); return; }
-    if (m_connectStopping) {
-      m_connectBusy = false; impl()->connectRetired_(); return;
+  void resolved_(ZiIP ip, uint64_t attempt) {
+    if (!connectAttempt_(attempt)) {
+      app()->pendingDialDone_();
+      return;
+    }
+    // A submitted DNS failure still completes the originating link setup.
+    if (!ip) { setupFailed_(true, attempt); return; }
+    if (m_connectStopping || !app()->bindAllowed_()) {
+      m_connectBusy = false;
+      impl()->connectRetired_();
+      app()->pendingDialDone_();
+      return;
     }
     impl()->connectIP_(ip);
   }
-  void setupFailed_(bool transient) {
-    m_connectBusy = false;
-    impl()->connectRetired_();
-    impl()->connectFailed(transient);
+  void setupFailed_(bool transient, uint64_t attempt) {
+    if (connectAttempt_(attempt)) {
+      m_connectBusy = false;
+      impl()->connectRetired_();
+      if (app()->bindAllowed_()) impl()->connectFailed(transient);
+    }
+    app()->pendingDialDone_();
   }
   void connectIP_(ZiIP ip) {
+    auto attempt = m_connectAttempt;
     app()->mx()->connect(
-      ZiConnectFn{ZmRef(impl()),
-	[](Impl *impl, const ZiCxnInfo &ci) -> ZiConnection * {
-	  return new Cxn(impl, ci);
-	}},
-      ZiFailFn{ZmRef(impl()), [](Impl *impl, bool transient) {
-	auto app = impl->app();
-	app->rxRun([owner = ZmRef(impl), transient] { owner->setupFailed_(transient); });
+      ZiConnectFn{[owner = ZmRef(impl()), attempt](const ZiCxnInfo &ci) -> ZiConnection * {
+        auto cxn = new Cxn(owner->app(), ci, owner.ptr());
+        cxn->initialAttempt_(attempt);
+        return cxn;
+      }},
+      ZiFailFn{[owner = ZmRef(impl()), attempt](bool transient) {
+        owner->app()->rxRun([owner, transient, attempt] {
+          owner->setupFailed_(transient, attempt);
+        });
       }}, ZiIP{}, 0, ip, m_port, app()->rxAllocator());
   }
 
@@ -855,6 +1288,7 @@ private:
   alignas(Zm::CacheLineSize)
   ZmScheduler::Timer	m_reconnTimer;
   uint64_t m_reconnSerial = 0;
+  uint64_t m_connectAttempt = 0;
   bool m_connectBusy = false, m_connectStopping = false;
   Host			m_server;
   uint16_t		m_port = 0;
@@ -865,12 +1299,12 @@ template <
   typename RxBufAlloc_ = Ztcp::RxBufAlloc<>,
   typename TxBufAlloc_ = Ztcp::TxBufAlloc<>>
 class SrvLink :
-  public SrvLink_<App, Impl, RxBufAlloc_, TxBufAlloc_, SrvCxn<Impl>> {
+  public Link<App, Impl, RxBufAlloc_, TxBufAlloc_> {
 public:
-  using Cxn = SrvCxn<Impl>;
+  using Cxn = Ztcp::Cxn<App, Impl>;
   using RxBufAlloc = RxBufAlloc_;
   using TxBufAlloc = TxBufAlloc_;
-  using Base = SrvLink_<App, Impl, RxBufAlloc, TxBufAlloc, Cxn>;
+  using Base = Link<App, Impl, RxBufAlloc, TxBufAlloc>;
 
   using Base::impl;
   using Base::app;
@@ -885,8 +1319,7 @@ template <typename App_> class Hub :
   public ZmEngine<App_>,
   public Ztc::Hub {
 friend ZmEngine<App_>;
-template <typename, typename, typename, typename, typename, typename>
-friend class Link;
+template <typename, typename, typename, typename> friend class Link;
 template <typename, typename, typename, typename> friend class CliLink;
 template <typename, typename, typename, typename> friend class SrvLink;
 
@@ -930,6 +1363,8 @@ public:
     data.txThread = m_txThread;
     data.linkType = Ztc::LinkType::TCP;
     data.state = state();
+    data.nCxns = m_live.count_();
+    data.nPendingCxns = m_nPending.load_();
   }
   unsigned allLinks(Ztc::Hub::AllLinksFn fn) const override {
     return app()->allLinks_(ZuMv(fn));
@@ -954,6 +1389,9 @@ protected:
     m_mx = params.mx;
     m_rxAllocator = rxAllocator;
     m_txAllocator = params.txAllocator();
+    m_pendingRxCap = params.pendingRxCap;
+    m_pendingTimeout = params.pendingTimeout;
+    m_maxPending = params.maxPending;
     m_rxThread = thread_(params.rxThread, m_mx->rxThread());
     m_txThread = thread_(params.txThread, m_mx->txThread());
     if (!ZuFwd<L>(l)(params)) return false;
@@ -1058,6 +1496,42 @@ public:
   Zi::IOBufAllocator *rxAllocator() const { return m_rxAllocator; }
   Zi::IOBufAllocator *txAllocator() const { return m_txAllocator; }
 
+  template <typename Cxn> int processPending(Cxn *, RxStream &) { return -1; }
+  template <typename Cxn> void pendingConnected(Cxn *) { }
+  template <typename Cxn> void physicalConnected(Cxn *) { }
+  template <typename Cxn> void physicalDisconnected(Cxn *) { }
+  void pendingDialDone_() { }
+
+  bool bindAllowed_() const { return !this->stopping(); }
+  unsigned pendingTimeout_() const { return m_pendingTimeout; }
+  uint64_t pendingRxCap_() const { return m_pendingRxCap; }
+
+  bool trackCxn_(ZiConnection *cxn, bool unbound) {
+    ZmAssert(rxInvoked());
+    bool admit = app()->bindAllowed_() && (!unbound || m_nPending.load_() < m_maxPending);
+    ZmRef<ZiConnection> pending;
+    if (unbound) {
+      pending = cxn;
+      ++m_nPending;
+    }
+    m_live.add(cxn, ZuMv(pending));
+    return admit;
+  }
+  void boundCxn_(ZiConnection *cxn) {
+    ZmAssert(rxInvoked());
+    auto node = m_live.findPtr(cxn);
+    ZmAssert(node);
+    if (node->val()) { node->val() = nullptr; --m_nPending; }
+  }
+  void retireCxn_(ZiConnection *cxn) {
+    ZmAssert(rxInvoked());
+    auto node = m_live.del(cxn);
+    ZmAssert(node);
+    if (node->val()) --m_nPending;
+    app()->cxnDrain_();
+  }
+
+  void releaseLink_(Ztc::Link *) { }
   void linkConnected_() { }
   void linkDisconnected_() { }
 
@@ -1127,12 +1601,31 @@ protected:
     this->started(true);
   }
 
-  // ZmEngine hook; public stop(done) retains done until stop_1() calls
-  // stopped(true).  Returning from this function does not complete stop.
-  void stop_() {		// enter Rx thread
-    rxRun([this]() { stop_0(); });
+  void closePending_() {
+    ZmAssert(rxInvoked());
+    auto iter = m_live.citer();
+    while (auto entry = iter()) if (auto cxn = entry->val()) cxn->close();
+  }
+  bool hasLiveCxn_() const { return m_live.count_(); }
+  bool hasPendingCxn_() const { return bool(m_nPending.load_()); }
+
+  // The client has no listener. Its application still owns its logical links.
+  void stop_() {
+    rxRun([this] {
+      m_stopWait = true;
+      closePending_();
+      app()->cxnDrain_();
+    });
+  }
+public:
+  void cxnDrain_() {
+    if (m_stopWait && !hasPendingCxn_()) {
+      m_stopWait = false;
+      stop_0();
+    }
   }
 
+protected:
   void stop_0() {		// Rx thread - enter Tx thread
     txRun([this]() { stop_1(); });
   }
@@ -1170,9 +1663,19 @@ private:
   AllocatorRef		m_txAllocator = nullptr;
   ZiMultiplex		*m_mx = nullptr;
   ErrorFn		m_errorFn;
+  uint64_t		m_pendingRxCap = 0;
+  unsigned		m_maxPending = 0;
+  unsigned		m_pendingTimeout = 0;
   bool			m_registered = false;
   unsigned		m_rxThread = 0;
   unsigned		m_txThread = 0;
+
+  // Application Rx. Bound sockets have a live index entry and no pending reference.
+  using Live = ZmHashKV<ZiConnection *, ZmRef<ZiConnection>,
+    ZmHashHeapID<"Ztcp.Hub.Live">>;
+  Live			m_live;
+  ZmAtomic<unsigned>	m_nPending = 0;
+  bool			m_stopWait = false;
 
   // shared
   // Exceptional lock-guarded registry used by lifecycle and telemetry callers.
@@ -1194,10 +1697,50 @@ friend Base;
     return Base::init_(ZuMv(params), [](const ClientParams &) { return true; });
   }
 
+  template <typename Link>
+  void dial(ZiIP ip, uint16_t port) {
+    this->rxInvoke([this, ip, port] {
+      if (!beginDial_()) return;
+      this->mx()->connect(
+        ZiConnectFn{this, [](Client *client, const ZiCxnInfo &ci) -> ZiConnection * {
+          return new Cxn<App, Link>(client->app(), ci, nullptr, true);
+        }},
+        ZiFailFn{this, [](Client *client, bool transient) {
+          client->rxRun([client, transient] {
+            auto app = client->app();
+            if (app->bindAllowed_()) app->pendingConnectFailed(transient);
+            client->pendingDialDone_();
+          });
+        }}, ZiIP{}, 0, ip, port, this->rxAllocator());
+    });
+  }
+
+  void pendingConnectFailed(bool transient) {
+    auto message = transient ?
+      "pending TCP connect failed transiently" : "pending TCP connect failed";
+    this->error_(ZeEXCEPT(Error, "Ztcp", message));
+  }
+  bool beginDial_() {
+    ZmAssert(this->rxInvoked());
+    if (!this->running() || !app()->bindAllowed_()) return false;
+    ++m_dials;
+    return true;
+  }
+  void pendingDialDone_() {
+    ZmAssert(this->rxInvoked() && m_dials);
+    --m_dials;
+    cxnDrain_();
+  }
+  void cxnDrain_() {
+    if (!m_dials) Base::cxnDrain_();
+  }
+
   void final() { Base::final(); }
 
 protected:
   unsigned reconnFreq() const { return 0; }
+private:
+  unsigned m_dials = 0; // application Rx
 };
 
 template <typename App_>
@@ -1247,11 +1790,30 @@ friend Base;
       this->rxAllocator(), ZiCxnOptions());
   }
 
+  template <typename Link>
+  void ownLink(ZmRef<Link> link) {
+    this->rxInvoke([this, link = ZuMv(link)]() mutable {
+      auto key = static_cast<Ztc::Link *>(link.ptr());
+      m_ownedLinks.add(key, ZmRef<ZmPolymorph>{ZuMv(link)});
+    });
+  }
+
+  void releaseLink_(Ztc::Link *link) { m_ownedLinks.del(link); }
+
   void stopListening() {
     mx()->del(&m_rebindTimer);
     if (m_listening)
       mx()->stopListening(m_listenIP, m_listenPort);
     m_listening = false;
+  }
+
+  bool bindAllowed_() const { return this->running(); }
+
+  void cxnDrain_() {
+    if (this->stopping() && m_stopDrained && !m_pending && !this->hasLiveCxn_()) {
+      m_stopDrained = false;
+      Base::stop_0();
+    }
   }
 
   void linkConnected_() {
@@ -1264,8 +1826,8 @@ friend Base;
       "TCP server link completion outside Rx thread", return);
     ZiAssert(m_pending, "Ztcp", (),
       "TCP server disconnect without pending connection", return);
-    if (!--m_pending && this->stopping() && m_stopDrained)
-      Base::stop_0();
+    --m_pending;
+    cxnDrain_();
   }
 
 protected:
@@ -1340,6 +1902,7 @@ protected:
     }
     // Link lifetime can extend beyond disconnect completion. Count accepted
     // connections until their completion, not retained telemetry links.
+    this->closePending_();
     this->template downLinks_<typename App::Link>();
     this->rxRun([this]() { stop_2(); });
   }
@@ -1348,12 +1911,15 @@ protected:
     ZiAssert(this->rxInvoked(), "Ztcp", (),
       "TCP server stop completion outside Rx thread", return);
     m_stopDrained = true;
-    if (!m_pending) Base::stop_0();
+    cxnDrain_();
   }
 
 private:
   // Rx thread exclusive
+  using OwnedLinks = ZmHashKV<Ztc::Link *, ZmRef<ZmPolymorph>,
+    ZmHashHeapID<"Ztcp.Server.Links">>;
   alignas(Zm::CacheLineSize)
+  OwnedLinks		m_ownedLinks;
   ZmScheduler::Timer	m_rebindTimer;
   unsigned		m_pending = 0;
   ZiIP			m_listenIP;

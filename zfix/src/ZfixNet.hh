@@ -20,35 +20,6 @@
 
 namespace Zfix {
 
-// Borrow the transport-owned stream while the link is alive. Application
-// continuations reuse its existing extraction operations and return plain-TCP
-// ingress credit when bytes leave the stream.
-template <typename Impl, typename Net> class NetInput {
-  using Stream = typename Net::RxStream;
-
-public:
-  void resumeRx() {
-    auto impl = static_cast<Impl *>(this);
-    ZmAssert(impl->app()->rxInvoked());
-    if constexpr (!Net::Encrypted) {
-      impl->drainRx_();
-    } else {
-      auto &input = impl->nativeRx().input;
-      auto stream = input;
-      if (!stream) return;
-      while (input == stream && *stream) {
-	int n = impl->process_(*stream);
-	if (!n) return;
-	if (n < 0) { impl->fixCloseRx(true); return; }
-      }
-    }
-  }
-
-protected:
-  void input_(Stream &stream) { static_cast<Impl *>(this)->nativeRx().input = &stream; }
-  void clearInput() { static_cast<Impl *>(this)->nativeRx().input = nullptr; }
-};
-
 struct TCP {
   enum { Encrypted = false };
   using Connected = Ztcp::Connected;
@@ -167,10 +138,9 @@ private:
 
 // Stored inside the selected engine's Rx group, never in an additional base
 // after that engine's Tx group. Both managed and raw engines use these credits.
-template <typename Net> struct NativeRx {
-  PostedIngress			submit;
-  WorkBudget			work;
-  typename Net::RxStream	*input = nullptr;
+struct NativeRx {
+  PostedIngress	submit;
+  WorkBudget	work;
 
   explicit NativeRx(const LinkLimits &limits) :
     submit{{limits.postedSubmitBytes}}, work{limits.work} { }
@@ -180,6 +150,11 @@ template <typename Net> struct NativeRx {
 template <typename Impl, typename Net> class LinkHooks {
 public:
   static constexpr bool fixSharedRx() { return !Net::Encrypted; }
+
+  void resumeRx() {
+    ZmAssert(impl()->app()->rxInvoked());
+    impl()->drainRx_();
+  }
 
   static uint64_t fixRxCap(const LinkLimits &limits) {
     uint64_t cap = limits.rx.readAheadBytes;
@@ -231,8 +206,9 @@ public:
 
     void operator ()() {
       auto bytes = work->bytes();
+      auto ticket = link->workTicket(link->impl(), work->input(), 0);
       delete work;
-      link->workDone_1(bytes);
+      link->workDone_1(bytes, ticket);
     }
   };
 
@@ -306,16 +282,25 @@ public:
 
   bool fixSendTx(ZmRef<ZiIOBuf> b) { return impl()->sendRecord(ZuMv(b)); }
 
-  static SessionConfig role(SessionConfig config, bool initiator) {
+  template <typename Config>
+  static Config role(Config config, bool initiator) {
     config.initiator = initiator; return config;
   }
 
 private:
   auto impl() { return static_cast<Impl *>(this); }
 
-  void workDone_1(uint64_t bytes) {
+  struct NoWorkTicket { };
+  template <typename I, typename Input>
+  static auto workTicket(I *owner, const Input &input, int)
+    -> decltype(owner->fixWorkTicketRx(input)) { return owner->fixWorkTicketRx(input); }
+  template <typename I, typename Input>
+  static NoWorkTicket workTicket(I *, const Input &, long) { return {}; }
+
+  template <typename Ticket> void workDone_1(uint64_t bytes, Ticket ticket) {
     impl()->nativeRx().work.release_(bytes); impl()->app()->fixWorkRx().release_(bytes);
-    impl()->workDrainedRx();
+    if constexpr (ZuIsSame<Ticket, NoWorkTicket>{}) impl()->workDrainedRx();
+    else impl()->workDrainedRx(ticket);
   }
 };
 

@@ -238,6 +238,8 @@ public:
 
   bool connectAllowed_() const { return true; }
 
+  using Config = SessionConfig;
+
   explicit Raw(SessionConfig config, LinkLimits limits = {}, uint64_t = 0) :
     m_outputLimits{limits.tx.codec},
     m_bufferBytes{limits.rx.bufferBytes}, m_native{limits}, m_framer{limits.rx.codec},
@@ -281,9 +283,8 @@ public:
   }
 
   void transportSent(ZmRef<ZiIOBuf> buf, bool ok) {
-    buf->owner = this;
-    app()->txRun([buf = ZuMv(buf), ok] {
-      auto link = static_cast<Raw *>(buf->owner);
+    app()->txRun([owner = ZmRef{impl()}, buf = ZuMv(buf), ok] {
+      auto link = static_cast<Raw *>(owner.ptr());
       link->m_tx.record_(buf.ptr(), ok);
     });
   }

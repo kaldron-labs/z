@@ -953,7 +953,7 @@ ZiConnection *ServerHub::accepted(const ZiCxnInfo &info) {
   if (id >= links.length()) { state->fail("accept-count", id); return nullptr; }
   state->created.xchAdd(1);
   links[id] = new Link{this, id};
-  return new Link::Cxn{links[id], info};
+  return new Link::Cxn{this, info, links[id].ptr()};
 }
 
 static int compare(const void *a, const void *b) {

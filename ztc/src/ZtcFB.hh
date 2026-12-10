@@ -234,7 +234,9 @@ ZfStruct(ZtcAPI, (HubTelemetry, FB),
   (rxThread,	(Ctor<9>),					UInt8),
   (txThread,	(Ctor<10>),					UInt8),
   (state,	(Ctor<12>, Mutable, Enum<EngineState::Map>),	Int8),
-  ((rag, RdFn),	(Synthetic, Series, Enum<RAG::Map>),		Int8));
+  ((rag, RdFn),	(Synthetic, Series, Enum<RAG::Map>),		Int8),
+  (nCxns,	(Ctor<13>, Mutable, Series, Deflt<0>),		UInt32),
+  (nPendingCxns, (Ctor<14>, Mutable, Series, Deflt<0>),	UInt32));
 Zfb::AsTable<"Ztc.fbs.HubTelemetry"> ZfbFmt(HubTelemetry *);
 
 ZuAssert((ZuIsSame<

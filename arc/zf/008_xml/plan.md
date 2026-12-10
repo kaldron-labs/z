@@ -20,8 +20,7 @@ Z applications can already use typed mappings for JSON, YAML, and other
 formats. A developer working with an XML schema also needs to distinguish
 attributes from children, identify names by namespace URI, and retain the
 order of children with different tags. A lookup keyed only by local field
-name would lose information needed by the first intended consumer, an SBE
-schema compiler.
+name would lose information needed to read an SBE schema.
 
 The original [schema fixture](../../../zv/test/schema-fixture.xml) contains
 an `Observations` message with four `field` children, followed by a
@@ -48,8 +47,10 @@ must recover both attributes and the declaration order.
 
 ## Non-Goals
 
-The future `zsbe` project owns SBE schema compilation and binary message
-encoding. Venue adapters own transport framing and session recovery.
+[ZfixSBE](../../zfix/010_sbe/requirements.md) owns binary message encoding
+from C++ field metadata. Generating code from an XML schema is outside its
+scope. The same phase covers managed FIXP session recovery in `libZfix`.
+Venue adapters own their proprietary packet framing.
 An ordinary XML `String` or `Bytes` mapping gives the caller the decoded
 text or bytes. The caller can pass those to a second reader. Certificate
 interpretation belongs to the certificate reader.

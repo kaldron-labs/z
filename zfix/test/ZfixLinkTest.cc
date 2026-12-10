@@ -33,15 +33,13 @@ ZuAssert(Fill::Discrim::Tag == 150);
 ZuAssert(Cancel::Discrim::Value == "4");
 
 
-// Adapter bases must stay stateless: native Rx state belongs inside the engine,
+// The adapter base stays stateless: native Rx state belongs inside the engine,
 // before its Tx group, including when TCP/TLS and the engine use MI.
 struct LayoutLink;
 template <typename Net> static void layout() {
   ZuTestScope(layout);
   using Hooks = Zfix::LinkHooks<LayoutLink, Net>;
-  using Input = Zfix::NetInput<LayoutLink, Net>;
   ZuCheck(ZuTraits<Hooks>::IsEmpty);
-  ZuCheck(ZuTraits<Input>::IsEmpty);
 }
 
 

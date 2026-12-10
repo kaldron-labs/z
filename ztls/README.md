@@ -22,6 +22,50 @@ handshake completion and negotiated information; consume plaintext through the
 receive stream and emit plaintext through `txStream(allocator)` for encryption/output.
 Use `txStream_(allocator)` on the TLS Tx thread.
 
+`Link::Cxn` represents one socket and its TLS handshake, record keys, unread
+plaintext, pending signing job and ciphertext queue. Each logical link owns its
+current connection with a `ZmRef`. The connection borrows the current link on
+application Rx. The application owns the links. A server with transient links
+can register each accepted link with the hub before returning its connection.
+
+```cpp
+Link::Cxn *accepted(const ZiCxnInfo &ci)
+{
+  auto link = ownLink(ZmRef{new Link(this)});
+  return new Link::Cxn(this, ci, link);
+}
+```
+
+For deferred admission, return `new Link::Cxn(this, ci)` from the server.
+Clients can call `connectPending(serverName, remoteIP, port)` and cancel an
+unbound dial with `cancelPending()`. A pending connection performs the native
+TLS handshake using the hub's credentials and ALPN policy. On application Rx,
+`connectedPending(cxn)` can send its initial plaintext with `cxn->send(buf)`.
+`processPending(cxn, rx)` consumes the application identity prefix and can
+return zero while awaiting more input or a deferred admission decision.
+`ServerParams::pendingAccepts` and `pendingTimeout` bound admission in count
+and seconds. Pending plaintext also has a per-connection size limit.
+
+On application Rx, `cxn->bind_(target, done)` requests installation or transfer.
+The completion reports whether application Tx accepted the change. The same
+connection delivers an unread suffix to the new binding after its ready
+callback. Binding again to the current link succeeds without another ready or
+loss callback. Replacement closes the destination's incumbent socket. A
+transfer preserves the same TLS keys, record sequence and queued ciphertext.
+The application can check its link policy in `bindAllowed_(cxn, attaching)` and
+observe each removed binding in `bindingLost(cxn, peer, replacing)`.
+`physicalConnected(cxn)` and `physicalDisconnected(cxn)` observe the native
+socket lifetime on application Rx. Hub telemetry reports installed physical
+sockets in `nCxns` and the subset awaiting link admission in `nPendingCxns`.
+Queue telemetry reads counts published by the owners of the plaintext Rx and
+ciphertext Tx queues.
+
+Writers capture the connection and binding generation when constructed. They
+reject stale sends and finishes instead of writing to a successor. On
+application Tx, `finish_()` accepts an orderly finish behind previously
+admitted plaintext. The connection emits `close_notify` and drains the native
+ciphertext queue before closing.
+
 The hub accepts an RxTLS plaintext allocator through `rxAllocator(rx)`.
 `Ztls::RxBufAlloc<>` names its ordinary builtin/heap policy. It must supply
 `Ztls_::RxRecordCapacity`, enough for a full 16 KiB record plus inner content
@@ -83,7 +127,7 @@ auto other = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 4096>();
 auto params = Ztls::ClientParams{&mx, "3", "4"}.hub([rx, rxPkt](auto &p) {
   p.rxAllocator(rx).rxPktAllocator(rxPkt);
 });
-if (!app.init(ZuMv(params)) || !mx.start()) return false;
+if (!app.init(ZuMv(params)) || !mx.start() || !app.start()) return false;
 // Once connected, choose an allocator for each application writer.
 {
   auto tx = link.txStream(output);
@@ -97,14 +141,15 @@ if (!app.init(ZuMv(params)) || !mx.start()) return false;
 }
 ```
 
-Create all allocators while the multiplexer is stopped, then start it before
-publishing links or listeners. Allocators must outlive their streams and retained
-buffers. A formatting stream grows plaintext storage through its allocator as
+Create all allocators while the multiplexer is stopped. Start the multiplexer
+and then the hub before connecting or listening. Allocators must outlive their
+streams and retained buffers. A formatting stream grows plaintext storage through its allocator as
 needed; allocator selection and first sends never register policies implicitly.
 Keep owners alive through pending I/O and drain links before stopping the multiplexer.
 
-`sent(buf, ok)` reports each ciphertext packet through the existing ZiTx
-completion contract. Forward overrides to the base hook. A dependent retaining
+`sent(buf, ok)` reports each ciphertext packet on multiplexer Tx through the
+ZiTx completion contract. The native send diagnostic reaches `txErrorFn` on
+application Rx while the originating binding remains current. A dependent retaining
 plaintext identity for completion may use `txPacketized(plaintext, lastPacket)`
 on the TLS Tx owner before publication to track the final ciphertext packet.
 There is no record completion aggregator. TCP retains ciphertext and owns
@@ -112,7 +157,7 @@ partial writes and retransmission at their original TCP positions; TLS never
 re-encrypts or appends an accepted prefix for retry.
 
 Check a `ZiTxStream` writer's `failed()` after its final flush and disconnect on
-failure. ZiTx queues output up to `maxQueueLen()` (1024 by default); rejection
+failure. Each connection snapshots `App::txQueueLimit()` (1024 by default); rejection
 reports `sent(buf, false)` and closes the original physical connection. Deferred
 protection/reservation failures fence the Tx generation and schedule teardown
 on Rx. A configured `txErrorFn` observes these errors; disconnect/recovery is

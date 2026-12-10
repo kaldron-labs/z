@@ -7,14 +7,15 @@ and catalog. Neither application uses the load tools or regression fixtures.
 Build with the repository's configured dependencies:
 
 ```sh
-make -C zfix/example -j8
+cmake --build build/clang-debug --target zfix-examples
 ```
 
 Start the one-session server, then run the client in another terminal:
 
 ```sh
-./zfix/example/zfixd --port 16404
-./zfix/example/zfix --host localhost --port 16404 --symbol ZFIX --qty 10 --price 123.45
+build/clang-debug/bin/zfix-example-server --port 16404
+build/clang-debug/bin/zfix-example-client --host localhost --port 16404 \
+  --symbol ZFIX --qty 10 --price 123.45
 ```
 
 The server prints its actual listening port, receives a typed NewOrderSingle and
@@ -47,17 +48,24 @@ session and epoch. Its `fixAdmissionRx` accepts Logon without FIX credentials;
 an application can validate its own credentials there. This example imposes no
 FIX authentication scheme.
 
+With `--late-bind`, the server precreates the session link and accepts an
+unbound TCP or TLS connection. It validates the first Logon against the
+configured session identity on application Rx before requesting the bind.
+The receive stream keeps the Logon and any following bytes on the connection
+while the bind is pending. The managed engine receives them after attachment.
+If the first order arrives with Logon, the server can queue its replies until
+the send side is ready.
+
 TCP is the default. TLS uses the existing transport certificate configuration:
 
 ```sh
-./zfix/example/zfixd --tls --cert server.pem --key server.key --port 16404
-./zfix/example/zfix --tls --ca ca.pem --host localhost --port 16404
+build/clang-debug/bin/zfix-example-server --tls --cert server.pem --key server.key --port 16404
+build/clang-debug/bin/zfix-example-client --tls --ca ca.pem --host localhost --port 16404
 ```
 
 The server certificate must match the client host name and trusted CA. A server
 port of zero selects an ephemeral port and prints it as `listening port=N tls=0`
 (or `tls=1`). `--timeout` bounds the application's waits; `--help` lists options.
 
-The richer application-policy regression model lives in `test`; its separate
-TCP/TLS scenario driver and process checks live in `itest`. Example sources and
-this directory's Makefile contain no test harness or regression targets.
+The richer application-policy regression model lives in `test`. Its separate
+TCP/TLS scenario driver and process checks live in `itest`.

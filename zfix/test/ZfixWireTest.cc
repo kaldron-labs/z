@@ -258,7 +258,7 @@ static void order() {
   h.finish(1); ZuCheck(h.done.length() == 1);
   h.close_(1);
   ZuCheck(!h.open_(1)); ZuCheck(h.open_(2));
-  ZuCheck(!h.admit_(body(), {1, 2, 0}, frame()));
+  ZuCheck(!h.admit_(body(), {1, 1, 2}, frame()));
 }
 static void limits() {
   ZuTestScope(limits);
@@ -421,18 +421,95 @@ static void writable() {
 static void rawMetadata() {
   ZuTestScope(rawMetadata);
   Harness h; ZuCheck(h.open_(1));
-  ZuCheck(!h.admit_(body(), {0, 1, 0}, frame()));
   ZuCheck(h.admitRaw(body(), {0, 1, 0}, frame())); h.flush();
   h.finish(0);
   ZuCheck(h.done.length() == 1 && h.done[0].ok && !h.done[0].context.epoch
     && !h.done[0].context.seqNo);
   ZuCheck(!h.admitRaw(body(), {0, 2, 0}, frame()));
 }
+
+struct BinaryOutput : public WireTx<BinaryOutput, ZmRef<ZiIOBuf>> {
+  using Base = WireTx<BinaryOutput, ZmRef<ZiIOBuf>>;
+  struct Output {
+    ZmRef<ZiIOBuf>	buf;
+    TxContext		context;
+    bool		ok;
+  };
+  Items<Output>	records;
+  Items<Output>	done;
+
+  explicit BinaryOutput(WireLimits limits = {}) : Base{limits} { }
+
+  ZmRef<ZiIOBuf> recordAlloc(unsigned head) {
+    auto buf = frameBuf();
+    buf->skip += head;
+    return buf;
+  }
+
+  bool recordSend(ZmRef<ZiIOBuf> plain, TxContext context) {
+    auto packet = frameBuf();
+    packet->append(plain->data(), plain->length);
+    packetized_(plain.ptr(), packet);
+    records.push(Output{ZuMv(packet), context, true});
+    return true;
+  }
+
+  void outputDone(ZmRef<ZiIOBuf> body, TxContext context, bool ok) {
+    done.push(Output{ZuMv(body), context, ok});
+  }
+};
+
+static void binaryMetadata() {
+  ZuTestScope(binaryMetadata);
+  const uint8_t bytes[] = {0, 0xeb, 0x50, 0, 0x80, 0, 0xff, 0};
+  auto makeFrame = [&bytes] {
+    auto buf = frameBuf();
+    buf->append(bytes, sizeof(bytes));
+    return buf;
+  };
+  WireGeometry geometry{7, 1, 1, sizeof(ZiIOBuf) + ZiIOBuf_DefltSize};
+  BinaryOutput measured;
+  ZuCheck(measured.open_(1, geometry));
+  auto original = makeFrame();
+  ZuCheck(measured.admit_(original, {0, 1, 0}, original, {}));
+  auto charge = measured.bytes_();
+  measured.close_(1);
+
+  BinaryOutput output{{charge, charge}};
+  ZuCheck(output.open_(1, geometry));
+  auto command = makeFrame();
+  auto application = makeFrame();
+  ZuCheck(output.admit_(application, {0, 1, 0}, application, {}));
+  ZuCheck(!output.records.length());
+  output.flush_();
+  ZuCheck(!output.admit_(command, {7, 1, 0}, command, {}));
+  ZuCheck(output.admit_(command, {7, 1, 0}, command, {.administrative = true, .reject = true}));
+  output.flush_();
+  ZuCheck(output.records.length() == 4 && output.bytes_() == 2 * charge);
+  auto stats = output.stats_();
+  ZuCheck(stats.admitted == 2 && stats.published == 2 && stats.rejects == 1 &&
+    stats.refused == 1 && !stats.completed);
+  ZuCheck(output.records[0].context.epoch == 0 && output.records[2].context.epoch == 7 &&
+    !output.records[0].context.seqNo && !output.records[2].context.seqNo);
+  ZuCheck(!output.record_(application.ptr(), true));
+  ZuCheck(!output.record_(output.records[0].buf.ptr(), true) && !output.done.length());
+  ZuCheck(output.record_(output.records[1].buf.ptr(), true) && output.done.length() == 1);
+  ZuCheck(output.done[0].ok && !output.done[0].context.seqNo &&
+    output.done[0].buf == application && output.done[0].buf->cspan() == ZuBSpan{bytes});
+
+  ZuCheck(output.open_(2, geometry));
+  ZuCheck(output.done.length() == 2 && !output.done[1].ok &&
+    output.done[1].buf == command && output.done[1].context.epoch == 7 &&
+    output.done[1].context.connection == 1);
+  ZuCheck(!output.record_(output.records[3].buf.ptr(), true));
+  ZuCheck(output.done.length() == 2 && !output.bytes_());
+}
+
 static void statistics() {
   ZuTestScope(statistics);
   Harness h; ZuCheck(h.open_(1));
   auto native = body(); auto bytes = frame();
-  ZuCheck(!h.admit_(native, {0, 1, 1}, bytes));
+  ZuCheck(!h.admit_(native, {0, 2, 1}, bytes));
   ZuCheck(h.admit_(native, {1, 1, 1}, bytes));
   auto s = h.stats_();
   ZuCheck(s.admitted == 1 && !s.published && s.refused == 1 && s.queuedCount == 1);
@@ -695,6 +772,27 @@ friend inline ZuStringT<"Zfix.WireTest.Link"> ZmHeapID(AdmitLink *);
     return control(1, msg);
   }
 };
+
+static void classicMetadata()
+{
+  ZuTestScope(classicMetadata);
+  AdmitApp app;
+  ZmRef<AdmitLink> link = new AdmitLink{&app, {}, true};
+  link->holdOutput = true;
+  app.txRun([link] {
+    ZuCheck(!link->restoreTx(1, {.loaded = 0, .sent = 0, .acknowledged = 0}));
+    ZuCheck(!link->restoreTx(0, {}));
+    ZuCheck(link->restoreTx(1, {}));
+  });
+  app.drain();
+  link->up(); app.drain();
+  ZuCheck(link->records.length() == 1 && !link->completions.length());
+  link->finish(0, true); app.drain();
+  ZuCheck(link->completions.length() == 1 && link->completions[0].ok &&
+    link->completions[0].context.epoch == 1 && link->completions[0].context.seqNo == 1);
+  link->down(true); app.drain();
+  ZuCheck(link->stopped == 1 && !link->faults);
+}
 
 static void queuedBeforeReady()
 {
@@ -1082,7 +1180,9 @@ int main(int argc, char **argv) {
   ZuTestCall(session);
   ZuTestCall(writable);
   ZuTestCall(rawMetadata);
+  ZuTestCall(binaryMetadata);
   ZuTestCall(statistics);
+  ZuTestCall(classicMetadata);
   ZuTestCall(queuedBeforeReady);
   ZuTestCall(earlyAssociation);
   ZuTestCall(preauthClose);

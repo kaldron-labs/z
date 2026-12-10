@@ -3,7 +3,21 @@
 
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include <zof/Ztls.hh>
 #include <zof/ZtlsMD.hh>
+
+struct Server : Ztls::Server<Server> {
+  struct Link;
+};
+
+struct Server::Link : Ztls::SrvLink<Server, Link, Ztls::RxBufAlloc<>> { };
+
+using Cxn = Server::Link::Cxn;
+using Pending = decltype(new Cxn{static_cast<Server *>(nullptr), ZiCxnInfo{}});
+using Bound = decltype(new Cxn{
+  static_cast<Server *>(nullptr), ZiCxnInfo{}, static_cast<Server::Link *>(nullptr)});
+ZuAssert((ZuIsSame<Pending, Cxn *>{}));
+ZuAssert((ZuIsSame<Bound, Cxn *>{}));
 
 int main()
 {

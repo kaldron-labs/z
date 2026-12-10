@@ -248,7 +248,9 @@ struct TCPServer::Link : public Ztcp::SrvLink<TCPServer, Link> {
 
 ZiConnection *TCPServer::accepted(const ZiCxnInfo &ci)
 {
-  return new Link::Cxn(new Link{this}, ci);
+  auto link = new Link{this};
+  ownLink(ZmRef{link});
+  return new Link::Cxn{this, ci, link};
 }
 
 struct TLSClient : public Ztls::Client<TLSClient> {
@@ -328,7 +330,9 @@ struct TLSServer::Link :
 
 ZiConnection *TLSServer::accepted(const ZiCxnInfo &ci)
 {
-  return new Link::Cxn(new Link{this}, ci);
+  auto link = new Link{this};
+  ownLink(ZmRef{link});
+  return new Link::Cxn{this, ci, link};
 }
 
 struct QUICClient : public Zquic::Client<QUICClient> {

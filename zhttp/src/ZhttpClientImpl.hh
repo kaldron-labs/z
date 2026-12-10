@@ -984,6 +984,10 @@ friend Wire_;
     Wire_::finalWire();
   }
 
+  bool bindAllowed_(auto *, bool attaching) {
+    return attaching && !this->cxn();
+  }
+
   const Ztls::Host &host() const { return m_host; }
   uint16_t port() const { return m_port; }
   unsigned id() const { return m_id; }
@@ -2026,6 +2030,10 @@ friend Wire;
   }
   ~CliLink() {
     Wire::finalWire();
+  }
+
+  bool bindAllowed_(auto *, bool attaching) {
+    return attaching && !this->cxn();
   }
 
   const Ztls::Host &host() const { return m_host; }
@@ -6325,6 +6333,7 @@ public:
 	      finish_(link, attempt, ResultCode::ReplayUnsafe, false);
 	      return;
 	    }
+	    if (attempt.failure.kind == FailureKind::Connect) break;
 	    {
 	      uint64_t previous = attempt.identity.attempt;
 	      nextAttempt(attempt, false);
@@ -7299,13 +7308,14 @@ private:
     }
     uint64_t previous = attempt.identity.attempt;
     ++attempt.retries;
-    if (attempt.protocol.transport == Transport::QUIC &&
+    auto transport = attempt.protocol.transport;
+    if (transport == Transport::QUIC &&
 	attempt.route.endpoints && attempt.route.endpointIndex + 1 <
 	  attempt.route.endpoints->endpoints().length())
       ++attempt.route.endpointIndex;
     nextAttempt(attempt, false);
     retried_(attempt, previous);
-    switch (attempt.protocol.transport) {
+    switch (transport) {
       case Transport::TCP:
 	startTCP(attempt);
 	break;

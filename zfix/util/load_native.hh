@@ -613,7 +613,8 @@ public:
   using ZmHeap<NativeCxn>::operator new;
   using ZmHeap<NativeCxn>::operator delete;
 
-  NativeCxn(Hub *hub, const ZiCxnInfo &info) : Base{hub->connection, info}, m_hub{hub} { }
+  NativeCxn(Hub *hub, const ZiCxnInfo &info) :
+    Base{hub, info, hub->connection.ptr()}, m_hub{hub} { }
 
   void disconnected(bool peer) override {
     // Zi may repeat this notification; consume the observer once. Enqueue its

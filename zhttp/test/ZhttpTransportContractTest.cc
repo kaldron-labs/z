@@ -117,6 +117,7 @@ struct CleanupApp {
   ZmSemaphore		done;
   ZiMultiplex		*multiplex;
   ZmAtomic<unsigned>	destroyed = 0;
+  ZmAtomic<unsigned>	closedTx = 0;
   ZmAtomic<unsigned>	notified = 0;
 
   ZiMultiplex *mx() { return multiplex; }
@@ -140,15 +141,16 @@ struct CleanupLink : ZmHeap<CleanupLink>, CleanupProtocol {
 };
 struct CleanupCxn : ZmHeap<CleanupCxn>, ZiConnection {
   friend inline ZuStringT<"Zhttp.Test.CleanupCxn"> ZmHeapID(CleanupCxn *);
-  ZmAtomic<unsigned> *destroyed;
   ZmRef<CleanupLink> link;
 
-  CleanupCxn(ZiMultiplex *mx, ZmAtomic<unsigned> *destroyed_,
-      ZmRef<CleanupLink> link_) :
+  CleanupCxn(ZiMultiplex *mx, ZmRef<CleanupLink> link_) :
     ZiConnection{mx, ZiCxnInfo{
       .type = ZiCxnType::TCPOut, .socket = Zi::nullSocket()}},
-    destroyed{destroyed_}, link{ZuMv(link_)} { }
-  ~CleanupCxn() { *destroyed = 1; }
+    link{ZuMv(link_)} { }
+  ~CleanupCxn() {
+    link->app()->closedTx = txContext().closed();
+    link->app()->destroyed = 1;
+  }
   void connected(ZiRxContext &) override { }
   void disconnected(bool) override { }
 };
@@ -177,7 +179,7 @@ void cleanupDrain()
   if (!blocked) { barriers->release.post(); mx.stop(); return; }
 
   ZmRef<CleanupLink> link = new CleanupLink{&app};
-  ZmRef<ZiConnection> cxn = new CleanupCxn{&mx, &app.destroyed, link};
+  ZmRef<ZiConnection> cxn = new CleanupCxn{&mx, link};
   app.txRun([link, cxn = ZuMv(cxn), barriers]() mutable {
     link->cleanupTCP_(ZuMv(cxn));
     link->drainTCP(false, [](ZmRef<CleanupLink> link, bool) {
@@ -197,7 +199,7 @@ void cleanupDrain()
   ZuCheckRT(checkedTx && checkedRx && !app.notified.load_());
   barriers->release.post();
   bool drained = app.done.timedwait(Zm::now(5)) == 0;
-  ZuCheckRT(drained && app.destroyed.load_());
+  ZuCheckRT(drained && app.destroyed.load_() && !app.closedTx.load_());
   mx.run([barriers] { barriers->rxBarrier.post(); }, app.rxThread());
   bool settled = barriers->rxBarrier.timedwait(Zm::now(5)) == 0;
   ZuCheckRT(settled && link->refCount() == 1);

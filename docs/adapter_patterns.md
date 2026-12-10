@@ -265,6 +265,31 @@ already assigned. Scanning offsets, handler validity, exceptions, and binary
 result objects serve different callers. Specify the actual error contract at
 each public entry point. [Storage guidelines](framework.md#storage-and-lifetime) · [Zf source contracts](../zf/src/EGM.md)
 
+## SBE layouts and ownership
+
+`ZfixSBE` compiles the active `ZfStruct` facet into a fixed layout
+followed by groups and variable data. `SBE::Offset`, `BlockLength`,
+`SinceVersion`, `Encoding`, `Count`, `Null`, and `Optional` describe
+wire slots. `Group<Entry, Dimensions>` and `VarData<Length>` describe
+the variable tail. The raw view preserves wire values. Materialization
+reports a conversion error when a native enum, choice, decimal, or time
+value cannot represent the wire value.
+
+Views and span fields borrow their bounded input. An owning string or
+array copies its bytes on materialization. A FIXP receive context owns
+the pooled frame. Keep a context copy alive with any span or iterator
+retained beyond the callback. A version-inactive field supplies the
+native fallback on a selected load or update. Optional fixed nulls and
+present empty variable fields have separate representations.
+
+Each root and group uses its acting block length. Count metadata and
+known dimension or length encodings establish variable boundaries. An
+uncounted schema can declare `SBE::FixedExtensions` where its venue
+guarantees fixed-only evolution. If a newer variable layout is
+unresolved, verification reports the first unknown offset and the
+caller can use its enclosing frame to continue.
+[Standalone SBE API](../zfix/README.md#sbe-and-managed-fixp)
+
 ## Checks for an adapter
 
 Use the public entry points in tests. Exercise constructor order, a getter-only

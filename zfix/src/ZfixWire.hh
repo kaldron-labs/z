@@ -4,7 +4,7 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-// Complete FIX frame admission and transport-record completion
+// Complete frame admission and transport-record completion
 
 #ifndef ZfixWire_HH
 #define ZfixWire_HH
@@ -41,25 +41,24 @@ struct WireLimits {
   uint64_t	adminBytes = TxLimits{}.adminReserveBytes;
 };
 
-struct WireFrame {
-  TxBody::Ref		body;
-  TxContext		context;
-  ZmRef<ZiIOBuf>	frame;
-  uint64_t		charge = 0;
+struct WireFlags {
+  bool	administrative = false;
+  bool	reject = false;
 };
-
-using WireQueue = ZmList<WireFrame, ZmListHeapID<"Zfix.WireQueue",
-  ZmListNode<ZmObject>>>;
 
 // Tx-owned. admit_ retains a complete frame without exposing bytes; flush_
 // follows the LinkTx publication notice and makes that admission writable.
+// The submitting engine validates sequence metadata according to its flow,
+// provides any completion payload, and selects the administrative reserve.
 // Exactly one outputDone is posted per admission, including failed/closed
 // frames whose queued records never received a socket completion. A successful
 // result means every record was written locally; it never means peer ack.
 //
 // Impl hooks, all on Tx:
 // recordAlloc(head) -> ZmRef<ZiIOBuf>, with capacity >= geometry.size;
-// recordSend(ZmRef<ZiIOBuf>) -> bool, transferring one record to TCP/TLS;
+// recordSend(ZmRef<ZiIOBuf>, TxContext) -> bool, transferring one record to TCP/TLS.
+// The context lets the caller check the transport route for this admission.
+// Callers whose transport already tracks that route may omit the context argument.
 // outputDone(body, context, ok) MUST POST completion, never invoke LinkTx
 //   inline: the core publication cursor advances after flush_ returns. On Tx,
 //   call LinkTx::sent_ and then writable_(context.connection) on success to
@@ -74,7 +73,16 @@ using WireQueue = ZmList<WireFrame, ZmListHeapID<"Zfix.WireQueue",
 // record backing stays alive through the transport's own buffer references.
 // Terminal close follows I/O Tx shutdown; drain posted completions before owner
 // destruction. Each transmission attempt uses distinct output buffers.
-template <typename Impl> class WireTx {
+template <typename Impl, typename Body = TxBody::Ref> class WireTx {
+  struct WireFrame {
+    Body		body;
+    TxContext		context;
+    ZmRef<ZiIOBuf>	frame;
+    uint64_t		charge = 0;
+  };
+  using WireQueue = ZmList<WireFrame, ZmListHeapID<"Zfix.WireQueue",
+    ZmListNode<ZmObject>>>;
+
 public:
   explicit WireTx(WireLimits limits = {}) : m_limits{limits} {
     ZmAssert(limits.adminBytes <= UINT64_MAX - limits.queuedBytes);
@@ -100,48 +108,56 @@ public:
   auto count_() const { return m_queue.count_(); }
   bool failed_() const { return m_failed; }
 
-  bool admit_(TxBody::Ref body, TxContext context, ZmRef<ZiIOBuf> frame) {
-    if (!context.epoch || !context.seqNo) return refuse();
-    return admit(ZuMv(body), context, ZuMv(frame));
+  bool admit_(TxBody::Ref body, TxContext context, ZmRef<ZiIOBuf> frame)
+    requires (bool(ZuIsSame<Body, TxBody::Ref>{}))
+  {
+    if (!body) return refuse_();
+    WireFlags flags{body->administrative(), body->msgType() == "3"};
+    return admit_(ZuMv(body), context, ZuMv(frame), flags);
   }
 
-  // Raw tracking metadata belongs to the external manager; zero epoch/sequence
-  // is allowed here and never interpreted as managed session progress.
-  bool admitRaw(TxBody::Ref body, TxContext context, ZmRef<ZiIOBuf> frame) {
-    return admit(ZuMv(body), context, ZuMv(frame));
+  bool admitRaw(TxBody::Ref body, TxContext context, ZmRef<ZiIOBuf> frame)
+    requires (bool(ZuIsSame<Body, TxBody::Ref>{}))
+  {
+    return admit_(ZuMv(body), context, ZuMv(frame));
   }
 
-private:
-  bool admit(TxBody::Ref body, TxContext context, ZmRef<ZiIOBuf> frame) {
+  bool admit_(Body body, TxContext context, ZmRef<ZiIOBuf> frame, WireFlags flags) {
     if (!m_live || m_staged || !body || !frame || !frame->length || frame->failed() ||
-	context.connection != m_connection) return refuse();
-    uint64_t memory = sizeof(ZiIOBuf) + uint64_t(frame->size);
-    unsigned parts = 1;
-    if (m_geometry.size) {
-      unsigned capacity = m_geometry.size - m_geometry.head - m_geometry.tail;
-      parts = frame->length / capacity + !!(frame->length % capacity);
-      if (m_geometry.memory > (UINT64_MAX - memory) / parts) return refuse();
-      memory += m_geometry.memory * parts;
-    }
-    if (memory > UINT64_MAX - sizeof(WireQueue::Node)) return refuse();
-    uint64_t charge = memory + sizeof(WireQueue::Node);
-    uint64_t limit = m_limits.queuedBytes +
-      (body->administrative() ? m_limits.adminBytes : 0);
-    if (charge > limit || m_bytes > limit - charge) return refuse();
+	context.connection != m_connection) return refuse_();
+    uint64_t charge = charge_(*frame);
+    if (!charge || charge > available_(flags.administrative)) return refuse_();
     auto node = m_queue.push(WireFrame{ZuMv(body), context, ZuMv(frame), charge});
     m_bytes += charge; m_staged = node; ++m_stats.admitted;
+    m_stagedReject = flags.reject;
     if (m_bytes > m_stats.peakBytes) m_stats.peakBytes = m_bytes;
     return true;
   }
 
-public:
+  uint64_t charge_(const ZiIOBuf &frame) const {
+    if (!frame.length) return 0;
+    uint64_t memory = sizeof(ZiIOBuf) + uint64_t(frame.size) + sizeof(typename WireQueue::Node);
+    if (m_geometry.size) {
+      unsigned capacity = m_geometry.size - m_geometry.head - m_geometry.tail;
+      unsigned parts = frame.length/capacity + !!(frame.length%capacity);
+      if (m_geometry.memory > (UINT64_MAX - memory)/parts) return 0;
+      memory += m_geometry.memory*parts;
+    }
+    return memory;
+  }
+
+  uint64_t available_(bool administrative) const {
+    auto limit = m_limits.queuedBytes + (administrative ? m_limits.adminBytes : 0);
+    return m_bytes < limit ? limit - m_bytes : 0;
+  }
+
   void flush_() {
     if (!m_staged) return;
     auto node = m_staged; m_staged = nullptr;
     const auto &item = node->data();
     ++m_stats.published; m_stats.bytes += item.frame->length;
     if (item.context.replay) ++m_stats.replays;
-    if (item.body->msgType() == "3") ++m_stats.rejects;
+    if (m_stagedReject) ++m_stats.rejects;
     impl()->frameTrace(ZuCSpan{item.frame->cspan()}, item.context);
     send(node->data());
   }
@@ -170,10 +186,11 @@ public:
     while (m_queue.count_()) finish(false);
   }
 
+protected:
+  bool refuse_() { ++m_stats.refused; return false; }
+
 private:
   auto impl() { return static_cast<Impl *>(this); }
-
-  bool refuse() { ++m_stats.refused; return false; }
 
   void fail() {
     m_failed = true;
@@ -188,13 +205,22 @@ private:
     impl()->outputDone(ZuMv(item.body), item.context, ok);
   }
 
+  bool sendRecord(WireFrame &item, ZmRef<ZiIOBuf> record) {
+    m_submitting = &item;
+    bool ok;
+    if constexpr (requires { impl()->recordSend(ZuMv(record), item.context); })
+      ok = impl()->recordSend(ZuMv(record), item.context);
+    else
+      ok = impl()->recordSend(ZuMv(record));
+    m_submitting = nullptr;
+    if (!ok) fail();
+    return ok;
+  }
+
   void send(WireFrame &item) {
     if (!m_live) return;
     if (!m_geometry.size) {
-      m_submitting = &item;
-      bool ok = impl()->recordSend(item.frame);
-      m_submitting = nullptr;
-      if (!ok) fail();
+      sendRecord(item, item.frame);
       return;
     }
     unsigned offset = 0;
@@ -214,10 +240,7 @@ private:
       if (!buf->append(data + offset, length)) { fail(); return; }
       offset += length;
       if (offset == size) item.frame = buf;
-      m_submitting = &item;
-      bool ok = impl()->recordSend(ZuMv(buf));
-      m_submitting = nullptr;
-      if (!ok) { fail(); return; }
+      if (!sendRecord(item, ZuMv(buf))) return;
     }
   }
 
@@ -227,12 +250,13 @@ private:
   WireCounters		m_stats;
   WireGeometry		m_geometry;
   WireQueue		m_queue;
-  WireQueue::Node	*m_staged = nullptr;
+  typename WireQueue::Node	*m_staged = nullptr;
   WireFrame	*m_submitting = nullptr;
   uint64_t		m_connection = 0;
   uint64_t		m_bytes = 0;
   bool			m_live = false;
   bool			m_failed = false;
+  bool			m_stagedReject = false;
 };
 
 } // Zfix

@@ -390,7 +390,7 @@ private:
 
 template <typename Net> ZiConnection *Hub<Net, false>::accepted(const ZiCxnInfo &info) {
   if (!connection) connection = new Link{this};
-  return new typename Link::Cxn{connection, info};
+  return new typename Link::Cxn{this, info, connection.ptr()};
 }
 } // ZfixDemo
 

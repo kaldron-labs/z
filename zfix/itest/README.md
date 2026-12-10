@@ -21,6 +21,33 @@ cmake --build ../z-fix-integration --target zfix-integration-tests --parallel 1
 ctest --test-dir ../z-fix-integration -L '^zfix-integration$' --output-on-failure
 ```
 
+## FIXP TCP and TLS
+
+Use the configured build to run `zfix-fixp-tcp` and `zfix-fixp-tls`.
+The TLS runner provisions the existing local test certificate.
+
+```sh
+cmake --build build/clang-debug --target zfix-fixp-tcp zfix-fixp-tls
+ctest --test-dir build/clang-debug --output-on-failure -R '^zfix-fixp-(tcp|tls)$'
+```
+
+Both managed roles exercise partial replay across a gap at 71–72 and
+hold live report 73 while admission of 72 is paused. The reconnect case
+keeps 72's original context and backing and delivers through 74. The
+idempotent case checks `NotApplied`, duplicate suppression, and the
+implicit number after `Applied`. The outbound recovery case compares
+replay bytes after local send completion and checks unavailable
+history. The TLS routing case preserves the original connections and
+coalesced frames across attachment for two UUIDs.
+
+In both managed roles, a mixed-flow session loses order 20 and report 72
+before reconnecting under the same UUID. The new binding recovers report 72
+and releases held report 73. The application responds to `NotApplied(20)`
+with a fresh order at 22. The managed initiator also sees a failed completion
+from an old socket buffer after its successor establishes.
+
+## AF_XDP and native fixtures
+
 Select `fix;packet;utcp` and the same integration module to expose the
 separate AF_XDP target. Run it in a private network namespace.
 
@@ -60,6 +87,12 @@ The private namespace disables effective reverse-path filtering on the peer
 because its ingress and return route deliberately differ in this reflection
 topology. Host network policy is unchanged.
 The Zfix unit suite is transport-independent and runs from `zfix/test`.
+
+The managed session driver includes a TCP and TLS late-bind case. It defers
+attaching a validated Logon to a precreated session and checks that each side
+admits and observes one Logon before exchanging business messages. The
+receive-framer unit test checks every split point and preserves a coalesced
+following frame during inspection.
 
 `tcp_test` and `tls_test` compile the same transport fixture over Ztcp
 and Ztls. Each runs one connection, three simultaneous connections, and two

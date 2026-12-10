@@ -42,10 +42,10 @@ initiators also accept a link ID. Omitting `LinkLimits` inherits the hub default
 An explicit `LinkLimits` before the epoch replaces that complete snapshot for
 one link; copy `hub.fixLinkLimits()` first to override individual settings. Roles set the ordinary
 Logon initiator flag independently of the declared FIX version. Acceptor hubs
-supply their native listener/accepted-connection hooks, constructing a link's
-`Cxn` with that link and the transport's connection information. A persistent
-session owner must be selected by application policy; business correlation
-remains application-owned.
+supply their native listener and accepted-connection hooks. Construct the
+physical connection with the hub and connection information, and pass the
+selected link when it is already known. Applications select persistent
+session owners and manage business correlation.
 
 These endpoint classes implement the three managed modes and a separate raw
 engine selected through the aliases below. Stage 6 transport/lifecycle acceptance
@@ -254,11 +254,10 @@ The configurable receive/output allocators preserve the underlying pools. A
 custom output allocator must derive its node from `WireBuf`.
 
 `Link` is the transport-independent managed owner. Native `CliLink` and `SrvLink`
-compose that owner directly with the TCP/TLS link, stream input adapter and
-internal stateless `LinkHooks_` mixin. Native posted/work credits and the
-borrowed stream pointer reside in the selected engine's Rx group through
-`NativeRx<Net>`; the adapter bases contain no data after the engine's Tx group.
-The mixin supplies pooled transport allocation,
+compose that owner with the TCP/TLS link and stateless `LinkHooks` mixin.
+Native posted/work credits reside in the selected engine's Rx group through
+`NativeRx`. The physical connection owns the stream and continues its guarded
+drain when FIX resumes ingress. The mixin supplies pooled transport allocation,
 posted-submission quotas, Work leases and catalog-aware tracing to both managed
 and raw endpoints. `Raw` remains a separate engine with no managed session,
 sequencer or FIX timer. This shared hook implementation avoids
@@ -481,12 +480,16 @@ receive quota, posted-receive credit ledger or transport admission hook.
 
 ## Application control and connection ownership
 
-Applications own link population and admission in the native `accepted()`
-factory, which runs on network Rx and can return null before a Zfix connection
-is created. Initiators create their own links. Native TCP/TLS permit one active
-setup attempt per link, drain it through its completion continuation, and gate
-logical open until readiness. Native connection, hostname and reconnect
-commands use the application's scheduling policy and lifetime contract.
+Applications own link population and admission. The native `accepted()`
+factory runs on network Rx and can decline a connection before creating it.
+It can also return an unbound Cxn and select a precreated session on
+application Rx. `PendingLogon` inspects the identifying frame while the
+connection retains its bytes and any coalesced suffix. Once policy accepts
+the candidate, `bind_` installs the link's owning reference and publishes
+its Tx route before the managed engine receives the frame. The connection
+borrows its current link. Initiators can still select a link before dialing.
+Native connection, hostname and reconnect commands use the application's
+scheduling policy and lifetime contract.
 
 The fixed control dispatchers `admit`, `loaded`, `unloaded`, `queued`,
 `logout` and `reset` transfer control values to their owner. The existing

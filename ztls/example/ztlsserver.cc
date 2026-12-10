@@ -89,7 +89,8 @@ public:
   };
 
   using Cxn = Link::Cxn;
-  Cxn *accepted(const ZiCxnInfo &ci) { return new Cxn(new Link(this), ci); }
+  Cxn *accepted(const ZiCxnInfo &ci)
+  { return new Cxn(this, ci, ownLink(ZmRef{new Link(this)})); }
 
   App(ZiIP server, unsigned port, unsigned repeats)
   :

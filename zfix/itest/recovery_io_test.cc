@@ -500,7 +500,7 @@ bool SrvHub::init(Network::ServerParams params) {
 }
 
 ZiConnection *SrvHub::accepted(
-  const ZiCxnInfo &ci) { return session ? new Link::Cxn{session.ptr(), ci} : nullptr; }
+  const ZiCxnInfo &ci) { return session ? new Link::Cxn{this, ci, session.ptr()} : nullptr; }
 
 static ZiMxParams recoveryMxParams() {
   return ZiMxParams{}.scheduler([](auto &s) {

@@ -35,9 +35,10 @@ using ResultHdr = ZuStringT<"x-result">;
 struct SrvApp {
   ZiMultiplex *mx = nullptr;
   ZmSemaphore listening_;
+  ZmSemaphore disconnected_;
   ZmSemaphore arrived;
   ZmSemaphore notified;
-  ZmFn<void()> deferred;
+  ZmFn<bool()> deferred;
   ZuRef<Zjrpc::HTTPPeer> context;
   unsigned calls = 0;
   unsigned enriched = 0;
@@ -46,7 +47,7 @@ struct SrvApp {
   void listening(int, unsigned) { listening_.post(); }
   void listenFailed(int, bool) { ++failures; listening_.post(); }
   void connected(int) { }
-  void disconnected(int) { }
+  void disconnected(int) { disconnected_.post(); }
   ZuRef<Zjrpc::HTTPPeer> peer(const auto &) {
     if (!mx->invoked(mx->rxThread())) ++failures;
     return context;
@@ -58,9 +59,9 @@ struct SrvApp {
     if (field.count == 1 && field.value == "call") ++enriched;
     if (!token) { notified.post(); return; }
     ++calls;
-    if (value.value == 42) {
+    if (value.value == 42 || value.value == 19) {
       deferred = [value, token = ZuMv(token)]() mutable {
-	token->complete(Zjrpc::Reply<EchoOK>{value});
+	return token->complete(Zjrpc::Reply<EchoOK>{value});
       };
       arrived.post();
     } else token->complete(Zjrpc::Reply<EchoOK>{value});
@@ -179,7 +180,7 @@ static void testHTTP()
     ZuCheckRT(client.call<Echo>(Value{42}, fixed));
     srv.arrived.wait();
     auto complete = ZuMv(srv.deferred);
-    complete();
+    ZuCheckRT(complete());
     fixed->done.wait();
     ZuCheckRT(fixed->value == 42 && !fixed->failures);
     ZmRef<Call> stream = new Call{};
@@ -196,6 +197,11 @@ static void testHTTP()
     ZuCheckRT(aggregate->reply.entries().length() == 2);
     ZuCheckRT(client.notify<Echo>(Value{1}));
     srv.notified.wait();
+    ZmRef<Call> abandoned = new Call{};
+    bool arrived = client.call<Echo>(Value{42}, abandoned) &&
+      !srv.arrived.timedwait(Zm::now(10));
+    ZuCheckRT(arrived);
+    auto stale = arrived ? ZuMv(srv.deferred) : ZmFn<bool()>{};
     ZmSemaphore clientStopped;
     bool clientStopOK = false;
     client.stop([&clientStopOK, &clientStopped](bool ok) {
@@ -204,6 +210,28 @@ static void testHTTP()
     });
     clientStopped.wait();
     ZuCheckRT(clientStopOK && !client.up());
+    ZuCheckRT(arrived && !abandoned->done.timedwait(Zm::now(10)) &&
+      abandoned->failures == 1 && !abandoned->value);
+    ZuCheckRT(!srv.disconnected_.timedwait(Zm::now(10)));
+    bool restarted = client.start();
+    ZuCheckRT(restarted);
+    if (restarted) {
+      bool readyAgain = !cli.ready_.timedwait(Zm::now(10));
+      ZmRef<Call> fresh = new Call{};
+      bool received = readyAgain && client.call<Echo>(Value{19}, fresh) &&
+	!srv.arrived.timedwait(Zm::now(10));
+      ZuCheckRT(received);
+      ZuCheckRT(bool(stale));
+      // The logical HTTP peer can accept completion after its old route retired.
+      if (stale) stale();
+      if (received) {
+	auto finish = ZuMv(srv.deferred);
+	ZuCheckRT(finish());
+	ZuCheckRT(!fresh->done.timedwait(Zm::now(10)) &&
+	  fresh->value == 19 && !fresh->failures);
+      }
+      ZuCheckRT(client.stop());
+    }
   }
   client.final();
   ZmSemaphore httpStopped;
@@ -243,8 +271,8 @@ static void testHTTP()
     Zhttp::H2TLS>> partial;
   ZuCheckRT(!partial.init(Zhttp::HubConfig{&validationMx, "1", "2"}, serverConfig(true), &srv));
   partial.final();
-  ZuCheckRT(srv.calls == 4 && srv.enriched == 3 && !srv.failures);
-  ZuCheckRT(cli.enriched == 2 && !cli.failures);
+  ZuCheckRT(srv.calls == 6 && srv.enriched == 5 && !srv.failures);
+  ZuCheckRT(cli.enriched == 3 && !cli.failures);
 }
 
 int main(int argc, char **argv)

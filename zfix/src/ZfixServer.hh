@@ -23,14 +23,14 @@ template <typename App, typename Impl, typename MTList, typename Net = TCP,
   typename TxAlloc = typename Net::template TxBufAlloc<>,
   template <typename, typename> class Engine = Link>
 class SrvLink : public Net::template SrvLink<App, Impl, RxAlloc, TxAlloc>,
-    public Engine<Impl, NativeRx<Net>>, public LinkHooks<Impl, Net>,
-    public NetInput<Impl, Net> {
+    public Engine<Impl, NativeRx>, public LinkHooks<Impl, Net> {
   ZuAssert((ZuIs_<typename TxAlloc::Buf, ZiIOBuf>{}));
   using NetBase = Net::template SrvLink<App, Impl, RxAlloc, TxAlloc>;
-  using EngineBase = Engine<Impl, NativeRx<Net>>;
+  using EngineBase = Engine<Impl, NativeRx>;
   using Hooks = LinkHooks<Impl, Net>;
 public:
   using MessageCatalog = MTList;
+  using Config = typename EngineBase::Config;
   using NetBase::app;
   using NetBase::impl;
   using EngineBase::send;
@@ -45,17 +45,17 @@ public:
   using typename NetBase::RxBufAlloc;
   using typename NetBase::TxBufAlloc;
 
-  SrvLink(App *app, SessionConfig config, uint64_t epoch = 1) :
+  SrvLink(App *app, Config config, uint64_t epoch = 1) :
     SrvLink{app, ZuMv(config), app->fixLinkLimits(), epoch} { }
 
-  SrvLink(App *app, SessionConfig config, LinkLimits limits, uint64_t epoch = 1) :
+  SrvLink(App *app, Config config, LinkLimits limits, uint64_t epoch = 1) :
     NetBase{app}, EngineBase{Hooks::role(ZuMv(config), false), limits, epoch} {
     if constexpr (!Net::Encrypted) NetBase::rxCap_(Hooks::fixRxCap(limits));
   }
 
   bool connectSocket_(bool replacing) {
     if (!NetBase::connectSocket_(replacing)) return false;
-    this->clearInput(); return this->transportBind(replacing);
+    return this->transportBind(replacing);
   }
 
   bool connectReady_() {
@@ -64,21 +64,24 @@ public:
     return NetBase::connectReady_() && app()->running();
   }
 
-  void connected(typename Net::Connected) { this->clearInput(); this->transportUp_0(); }
+  void connected(typename Net::Connected) { this->transportUp_0(); }
 
   void down() override {
     // Native hub stop can visit a link retained only for FIX completion drain.
     if (this->cxn()) NetBase::down();
   }
 
-  void disconnected(bool peer) { this->clearInput(); this->transportDown_0(peer); }
-
-  int process(typename Net::RxStream &s) {
-    NetInput<Impl, Net>::input_(s);
-    return this->process_(s);
+  void disconnected(bool peer) {
+    // The following connectSocket_ revokes the old FIX generation on replacement.
+    if (!this->cxn()) this->transportDown_0(peer);
   }
 
+  int process(typename Net::RxStream &s) { return this->process_(s); }
+
   bool sendRecord(ZmRef<ZiIOBuf> b) { return NetBase::send_(ZuMv(b)); }
+  bool sendBoundRecord(ZmRef<ZiIOBuf> b, const Cxn *cxn, uint64_t gen) {
+    return NetBase::sendBound_(ZuMv(b), cxn, gen);
+  }
 
   void txPacketized(const ZiIOBuf *plain, ZmRef<ZiIOBuf> packet) {
     if constexpr (Net::Encrypted) this->transportPacketized(plain, ZuMv(packet));

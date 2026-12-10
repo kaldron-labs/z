@@ -214,8 +214,8 @@ struct Client : Ztls::Client<Client> {
     void connected_()
     {
       auto app = this->app();
-      this->tls()->initialize(app->ctx(), true, this);
-      this->tls()->plaintext.reset(app->rxAllocator(), this);
+      this->tls()->initialize(app->ctx(), true, this->cxn());
+      this->tls()->plaintext.reset(app->rxAllocator(), this->cxn());
       app->peer.initialize(app->ctx(), false);
       app->peerReady = ZtlsTest::handshake(&app->peer, this->tls());
       if (!app->peerReady || !this->processRx_()) app->done.post();
@@ -245,7 +245,6 @@ struct Client : Ztls::Client<Client> {
       app->received.post();
       return n > 0 ? 1 : 0;
     }
-    void invalidate() { this->resetTLS(); }
     bool sendFor(ZmRef<ZiIOBuf> buf, uint64_t gen) { return this->send(ZuMv(buf), gen); }
     void txPacketized(const ZiIOBuf *, ZmRef<ZiIOBuf>) { this->app()->packetized.post(); }
     void failCurrent()
@@ -271,10 +270,8 @@ void txGenerations(Client &client, ZmRef<Client::Link> link)
   {
     return ZmBlock<uint64_t>{}([&client, link](auto done)
     {
-      client.rxRun([&client, link, done = ZuMv(done)]() mutable
-      {
-	auto cxn = ZmRef(link->cxn());
-	client.txRun([cxn = ZuMv(cxn), done = ZuMv(done)]() mutable { done(cxn->txGeneration); });
+      client.rxRun([link, done = ZuMv(done)]() mutable {
+	done(link->cxn()->bindingGeneration_());
       });
     });
   };
@@ -394,12 +391,12 @@ void run(bool stub, bool corrupt, bool partial, bool stale, bool txErrors = fals
     bool     incomplete = !pass && (partial || stale);
     unsigned length = incomplete ? 23 : unsigned(wire.off);
     if (stale && !pass) {
-      // Reset is ordered ahead of the input's owner-directed handoff.
+      // Close is ordered ahead of the input's owner-directed handoff.
       // The drain below fences this Rx turn and the client Rx work it posts.
       mx.rxRun([&client, link, provider, // @z{suppress: escaping_callback_borrow}
 	data = wire.base, length]()
       {
-	client.rxRun([link]() { link->invalidate(); });
+	client.rxRun([link]() { link->disconnect_(false); });
 	provider->wire = data;
 	provider->length = length;
 	provider->offset = 0;

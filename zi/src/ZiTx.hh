@@ -77,8 +77,11 @@ struct ZiTx {
   // Queue prepared output while already inside the physical Tx setup callback.
   bool send_(ZmRef<ZiIOBuf> buf, ZiTxContext &io, bool finish = false) {
     // A queued setup can run after abrupt close and physical-queue handoff.
-    if (ZuUnlikely(!io.cxn->up())) return false;
     auto impl_ = impl();
+    if (ZuUnlikely(!io.cxn->up())) {
+      if (buf) impl_->txRejected(ZuMv(buf));
+      return false;
+    }
     if (ZuUnlikely(txFinal)) {
       if (buf) impl_->sent(ZuMv(buf), false);
       return false;
@@ -98,6 +101,7 @@ struct ZiTx {
     if (finish) txFinal = true;
     auto buf_ = buf.ptr();
     txQueue.pushNode(ZuMv(buf));
+    impl_->txEnqueued(buf_);
     if (count) return false;
     io.init(ZiTxFn{buf_,
       [](ZiIOBuf *buf, ZiTxContext &io) {
@@ -105,7 +109,7 @@ struct ZiTx {
 	auto &queue = impl_->ZiTx::txQueue;
 	if (ZuUnlikely(io.length < 0)) {
 	  impl_->sent(queue.shift(), false);
-	  queue.clean();
+	  impl_->txFailed();
 	  io.complete();
 	  return true;
 	}
@@ -132,6 +136,10 @@ struct ZiTx {
   void txQueueFull(ZiTxContext &, ZmRef<ZiIOBuf> buf) { impl()->sent(ZuMv(buf), false); }
 
   void resetTxQueue() { txQueue.clean(); txFinal = false; }
+
+  void txEnqueued(ZiIOBuf *) { } // optional physical admission hook
+  void txRejected(ZmRef<ZiIOBuf>) { } // connection closed before setup
+  void txFailed() { txQueue.clean(); }
 
   void sent(ZmRef<ZiIOBuf>, bool ok) { } // can be overridden
   void sending(ZiTxContext &) { } // optional per-buffer address/TOS setup

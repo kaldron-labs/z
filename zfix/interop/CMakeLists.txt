@@ -73,3 +73,5 @@ foreach(fixture IN ITEMS codec dependency process fault security duplicate lifec
   set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
 endforeach()
 set_tests_properties(quickfixloadtest PROPERTIES RUN_SERIAL TRUE)
+
+add_subdirectory(sbe)

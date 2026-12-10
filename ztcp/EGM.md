@@ -6,7 +6,7 @@ TCP transport and ping/pong examples built on the framework multiplexer. The lib
 
 ## Subdirectories & Boundaries
 
-- [Transport library](./src/EGM.md): `Ztcp::Hub`, `Client`, `Server`, and link templates.
+- [Transport library](./src/EGM.md): `Ztcp::Hub`, `Client`, `Server`, and connection and link templates.
 - [Examples](./example/EGM.md): `ztcpclient` and `ztcpserver` demonstrate explicit scheduler, allocator, and endpoint setup.
 
 ## Interface
@@ -23,4 +23,4 @@ The library exports `libZtcp.la` and public headers; the examples are non-instal
 
 ## Verification
 
-From a configured repository root, run `make -j8 && make -C ztcp/test test`. Tests were not run for this documentation change. Test-only directories are outside this contract index.
+Run `make -C ztcp test` from the configured repository. See the [refactor verification record](../arc/ztcp/000_refactor/verification.md) for native fixture coverage.

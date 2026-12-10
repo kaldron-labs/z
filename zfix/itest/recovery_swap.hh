@@ -168,7 +168,7 @@ friend inline ZuStringT<"Zfix.ReplaySwap.Cxn"> ZmHeapID(Cxn *);
   const bool	first;
   bool		held = false; // native Rx
 
-  Cxn(Link *link, const ZiCxnInfo &info, bool initial) : Base{ZmRef<Link>{link}, info},
+  Cxn(Link *link, const ZiCxnInfo &info, bool initial) : Base{link->app(), info, link},
     state{link->state()}, hub{link->app()}, first{initial} { }
 
   void disconnected(bool peer) override {

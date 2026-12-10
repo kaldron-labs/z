@@ -107,6 +107,7 @@ review_context
 !/packaging/dependencies/zprove/package.json
 !/packaging/dependencies/zprove/package-lock.json
 !/zu/itest/README.md
+!/zfix/interop/sbe/README.md
 !/zi/itest/residue/package.json
 !/zi/itest/residue/package-lock.json
 !/zi/itest/residue/node-checks

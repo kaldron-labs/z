@@ -154,6 +154,10 @@ struct TestState {
   SessionString		sub;
   ZmRef<ServerLink>	serverLink; // network Rx-owned; released after owner drains
   bool			asyncAdmission = false, forceBusy = false, trace = false;
+  bool			lateBind = false;
+  ZmSemaphore		logonSelected;
+  ZmFn<void()>		bindLogon; // published through logonSelected
+  ZmAtomic<unsigned>	logons{0}, refusedLogons{0};
   bool			asymmetric = false;
   ZmAtomic<unsigned>	traceRx{0}, traceTx{0}, traceLogons{0};
   ZmAtomic<unsigned>	busy{0}, downEvents{0};
@@ -453,6 +457,7 @@ template <typename Impl> struct Peer {
   }
 
   void fixControlTx(TxBody::Ref body, TxContext) {
+    if (state()->lateBind && body->msgType() == "A") ++state()->logons;
     if (body->msgType() == "0" && !body->body().length())
       if (state()->periodic.xchAdd(1) == 1) state()->timerDone.post();
   }
@@ -766,6 +771,7 @@ bool CliHub::init(Network::ClientParams params) {
 struct SrvHub : public Zfix::Server<SrvHub, Dictionary, Network> {
   using Base = Zfix::Server<SrvHub, Dictionary, Network>;
   using Link = ServerLink;
+  struct PendingCxn;
   TestState		*state;
   Items<TestState *>	routes; // immutable after worker start
   unsigned		next = 0; // native network Rx owner, used only by accepted()
@@ -775,6 +781,7 @@ struct SrvHub : public Zfix::Server<SrvHub, Dictionary, Network> {
   void final();
 
   ZiConnection *accepted(const ZiCxnInfo &);
+  int processPending(ZiConnection *, Network::RxStream &);
 
   ZiIP localIP() const { return ZiIP{ZfixTest::ServerIP}; }
   unsigned localPort() const {
@@ -853,7 +860,9 @@ bool SrvHub::init(Network::ServerParams params) {
     tx = Link::txAllocator(params.multiplex());
     params.txAllocator(tx);
   }
-  return Zfix::Server<SrvHub, Dictionary, Network>::init(ZuMv(params));
+  if (!Base::init(ZuMv(params))) return false;
+  if (state->lateBind) state->serverLink = new Link{this, state};
+  return true;
 }
 
 void SrvHub::final() {
@@ -863,18 +872,58 @@ void SrvHub::final() {
   clear(state); for (auto *s : routes) clear(s);
   Base::final();
 }
+struct SrvHub::PendingCxn : ZmHeap<PendingCxn>, Link::Cxn {
+friend inline ZuStringT<"Zfix.Test.Pending"> ZmHeapID(PendingCxn *);
+  using ZmHeap<PendingCxn>::operator new;
+  using ZmHeap<PendingCxn>::operator delete;
+  using Base = Link::Cxn;
+
+  PendingLogon	logon;
+  bool		selecting = false;
+
+  PendingCxn(SrvHub *hub, const ZiCxnInfo &info) :
+    Base{hub, info}, logon{hub->fixLinkLimits().rx.codec} { }
+};
+
+int SrvHub::processPending(ZiConnection *cxn, Network::RxStream &stream) {
+  auto pending = static_cast<PendingCxn *>(cxn);
+  if (pending->selecting) return 0;
+  RxMsg input;
+  int status = pending->logon.inspect_(stream, fixFrameAllocator(), input);
+  if (status <= 0) return status;
+  auto link = state->serverLink.ptr();
+  if (link->session_().validateSession(input)) {
+    ++state->refusedLogons;
+    return -1;
+  }
+  pending->logon.reset_();
+  pending->selecting = true;
+  state->bindLogon = [this, pending = ZmRef{pending}] {
+    rxRun([this, pending] {
+      pending->bind_(state->serverLink.ptr(), [this, pending](bool bound) {
+	if (!bound) { state->fail(); pending->disconnect_(false); }
+      });
+    });
+  };
+  state->logonSelected.post();
+  return 0;
+}
+
 ZiConnection *SrvHub::accepted(const ZiCxnInfo &ci) {
+  if (state->lateBind) return new PendingCxn{this, ci};
   auto *s = routes.length() && next < routes.length() ? routes[next++] : state;
   if (!s->serverLink) s->serverLink = new Link{this, s};
-  return new Link::Cxn{s->serverLink, ci};
+  return new Link::Cxn{this, ci, s->serverLink.ptr()};
 }
 static void loopback(unsigned mode, bool async = false, unsigned heartbeat = 30,
   unsigned scenario = Scenario::Normal, bool forceBusy = false, bool keepContext = false,
-  bool reverse = false, unsigned workCase = 0, bool signing = false) {
+  bool reverse = false, unsigned workCase = 0, bool signing = false, bool lateBind = false) {
   ZuTestScope(loopback);
   TestState state; state.mode = mode; state.asyncAdmission = async; state.heartbeat = heartbeat;
+  TestState refused;
+  refused.mode = mode; refused.scenario = Scenario::Refused; refused.sub = "WRONG";
     state.scenario = scenario; state.forceBusy = forceBusy;
-  state.asymmetric = true; state.signing = signing;
+  state.asymmetric = true; state.signing = signing; state.lateBind = lateBind;
   HubLimits sl, cl;
   sl.link.rx.codec.frameBytes = 8192; sl.link.tx.codec.frameBytes = 2048;
   cl.link.rx.codec.frameBytes = 4096; cl.link.tx.codec.frameBytes = 1024;
@@ -900,13 +949,22 @@ static void loopback(unsigned mode, bool async = false, unsigned heartbeat = 30,
   bool si = server.init(ZuMv(sp)), ci = client.init(ZuMv(cp)); ZuCheck(si && ci);
   bool started = mx.start(); ZuCheck(started); if (!started) return;
   bool ss = si && server.start(), cs = ci && client.start(); ZuCheck(ss && cs);
-  ZmRef<CliHub::Link> link;
+  ZmRef<CliHub::Link> link, wrong;
   if (ss && cs) {
     server.listen();
     bool listening = state.listening.timedwait(Zm::now(5)) == 0; ZuCheck(listening && state.port);
     if (listening && state.port) {
       link = new CliHub::Link{&client};
       ZfixTest::connect(link.ptr(), state.port);
+      if (lateBind) {
+	bool selected = state.logonSelected.timedwait(Zm::now(5)) == 0;
+	ZuCheck(selected);
+	if (selected) {
+	  ZuCheck(state.admission.load_() == 0 && state.logons.load_() == 1);
+	  auto bind = ZuMv(state.bindLogon);
+	  bind();
+	}
+      }
       if (workCase >= 2) {
 	ZuCheck(state.workReady.timedwait(Zm::now(5)) == 0);
 	ZuCheck(state.workSent.timedwait(Zm::now(5)) == 0);
@@ -953,6 +1011,20 @@ static void loopback(unsigned mode, bool async = false, unsigned heartbeat = 30,
 	  ZuCheck(state.done.timedwait(Zm::now(5)) == 0); break;
 	default:
 	  ZuCheck(state.done.timedwait(Zm::now(5)) == 0);
+	  if (lateBind) {
+	    wrong = new CliHub::Link{&client, &refused, ZuID{"wrongLogon"}};
+	    ZfixTest::connect(wrong.ptr(), state.port);
+	    ZuCheck(refused.stoppedOne.timedwait(Zm::now(5)) == 0);
+	    ZuCheck(state.refusedLogons.load_() == 1 && !refused.errors.load_());
+	    bool incumbent = ZmBlock<bool>{}([&server, &state](auto wake) {
+	      server.rxRun([&state, wake = ZuMv(wake)]() mutable {
+		auto link = state.serverLink.ptr();
+		wake(link->session_().ready_() && link->cxn() && link->cxn()->up() &&
+		  link->rxProgress().processed == 3);
+	      });
+	    });
+	    ZuCheck(incumbent && !state.closed.load_());
+	  }
 	  if (heartbeat == 1) ZuCheck(state.timerDone.timedwait(Zm::now(5)) == 0);
 	  if (async) ZuCheck(state.blocked.load_() > 0);
 	  if (keepContext) ZuCheck(state.contextReady.timedwait(Zm::now(5)) == 0);
@@ -965,6 +1037,7 @@ static void loopback(unsigned mode, bool async = false, unsigned heartbeat = 30,
       } else if (scenario == Scenario::Normal) {
 	ZuCheck(state.ready.load_() == 2 && state.received.load_() == 2);
 	ZuCheck(state.admission.load_() == 2 && state.businessSent.load_() == 2);
+	if (lateBind) ZuCheck(state.logons.load_() == 2);
 	if (forceBusy) ZuCheck(state.busy.load_() > 0);
       } else {
 	ZuCheck(!state.received.load_() && !state.businessSent.load_() && state.failures.load_());
@@ -984,7 +1057,7 @@ static void loopback(unsigned mode, bool async = false, unsigned heartbeat = 30,
   }
   if (cs) { bool stopped = client.stop(); ZuCheck(stopped); }
   if (ss) { bool stopped = server.stop(); ZuCheck(stopped); }
-  client.final(); server.final(); mx.stop(); link = nullptr;
+  client.final(); server.final(); mx.stop(); link = wrong = nullptr;
   if (keepContext) {
     auto copy = state.retained;
     state.retained = {};
@@ -2101,7 +2174,7 @@ struct OwnState {
   ZmAtomic<unsigned>	errors{0}, accepted{0}, logical{0}, physicalOpen{0}, physicalClosed{0},
     serverStops{0}, aReady{0}, bReady{0}, bStarted{0}, served{0}, received{0}, oldDecisions{0},
     loadPublished{0}, workReplied{0}, stopOutputFaults{0}, stopOutputEvents{0},
-    stopTransportEvents{0};
+    stopTransportEvents{0}, serverStopFaults{0};
   unsigned		port = 0;
   uint64_t		bLogon = 0; // client Tx; published before business semaphore
   AdmitFn		admit; // server AppRx
@@ -2220,10 +2293,9 @@ struct OwnServer : Zfix::Server<OwnServer, Dictionary, Network> {
 
   ZiConnection *accepted(const ZiCxnInfo &);
 
-  void linkConnected_() { Base::linkConnected_(); ++state->physicalOpen; }
+  void physicalConnected(ZiConnection *) { ++state->physicalOpen; }
 
-  void linkDisconnected_() {
-    Base::linkDisconnected_();
+  void physicalDisconnected(ZiConnection *) {
     if (state->physicalClosed.xchAdd(1) == 0) state->physicalOne.post();
     state->physicalAny.post();
   }
@@ -2375,6 +2447,10 @@ friend inline ZuStringT<"Zfix.Own.Server"> ZmHeapID(OwnSrvLink *);
 
   void fixEventRx(SessionEvent e, ZmRef<Zfix::RxQueue::Node>) {
     if (e.actions & SessionAction::Failure) {
+      if (test->terminal && e.connection == 1 && e.error == SessionError::Transport) {
+	++test->serverStopFaults;
+	return;
+      }
       log("# replacement server failure state=", e.state, " error=", e.error, " tag=", e.tag,
 	" actions=", e.actions, " conn=", e.connection, " epoch=", e.epoch);
       test->fail();
@@ -2429,7 +2505,7 @@ friend inline ZuStringT<"Zfix.Own.Cxn"> ZmHeapID(OwnCxn *);
   bool		held = false; // native Rx
 
   OwnCxn(OwnSrvLink *link, const ZiCxnInfo &info, bool initial) :
-    Base{ZmRef<OwnSrvLink>{link}, info}, state{link->test}, first{initial} { }
+    Base{link->app(), info, link}, state{link->test}, first{initial} { }
 
   void disconnected(bool peer) override {
     if (held) return;
@@ -2979,6 +3055,8 @@ int main(int argc, char **argv) {
   ZuTestCall(loopback, Transport::FIX44A, false, 0, Scenario::Normal, false, true, false, 3);
   ZuTestCall(loopback, Transport::FIXT11, false, 0, Scenario::Normal, false, true, false, 3);
   ZuTestCall(loopback, Transport::FIX4);
+  ZuTestCall(loopback, Transport::FIX4, false, 0,
+    Scenario::Normal, false, false, false, 0, false, true);
   ZuTestCall(loopback, Transport::FIX4, false, 0, Scenario::Normal, false, false, true);
   ZuTestCall(loopback, Transport::FIX44A, false, 0, Scenario::Normal, false, false, true);
   ZuTestCall(loopback, Transport::FIXT11, false, 0, Scenario::Normal, false, false, true);

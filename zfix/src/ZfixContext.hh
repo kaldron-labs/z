@@ -85,17 +85,25 @@ namespace Context_ {
 
 // Missing overloads are side-effect-safe rejects, including when a derived
 // application supplies only some of its catalog's receive hooks.
-template <typename Impl, typename Entry, typename = void> struct Receive {
-  static Fmt::Error call(Impl *, Entry *, const typename Entry::Object &,
-      const RequestContext &) { return {Fmt::ErrorCode::Unresolved, 35}; }
+template <
+  typename Impl, typename Entry, typename Ctx = RequestContext,
+  typename Value = typename Entry::Object, typename = void>
+struct Receive {
+  enum { Available = false };
+
+  static Fmt::Error call(Impl *, Entry *, const Value &, const Ctx &) {
+    return {Fmt::ErrorCode::Unresolved, 35};
+  }
 };
 
-template <typename Impl, typename Entry>
-struct Receive<Impl, Entry, decltype(ZuDeclVal<Impl *>()->fixReceiveRx(
-    ZuDeclVal<Entry *>(), ZuDeclVal<const typename Entry::Object &>(),
-    ZuDeclVal<const RequestContext &>()), void())> {
-  static Fmt::Error call(Impl *impl, Entry *type, const typename Entry::Object &object,
-      const RequestContext &context) { return impl->fixReceiveRx(type, object, context); }
+template <typename Impl, typename Entry, typename Ctx, typename Value>
+struct Receive<Impl, Entry, Ctx, Value, decltype(ZuDeclVal<Impl *>()->fixReceiveRx(
+    ZuDeclVal<Entry *>(), ZuDeclVal<const Value &>(), ZuDeclVal<const Ctx &>()), void())> {
+  enum { Available = true };
+
+  static Fmt::Error call(Impl *impl, Entry *type, const Value &value, const Ctx &context) {
+    return impl->fixReceiveRx(type, value, context);
+  }
 };
 
 // Reply policy belongs to the application. Missing overloads refuse locally;

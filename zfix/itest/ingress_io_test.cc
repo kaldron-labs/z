@@ -204,7 +204,7 @@ bool SrvHub::init(Network::ServerParams params) {
 
 ZiConnection *SrvHub::accepted(const ZiCxnInfo &i) {
   auto link = next++ ? second : first;
-  return link ? new Link::Cxn{link.ptr(), i} : nullptr;
+  return link ? new Link::Cxn{this, i, link.ptr()} : nullptr;
 }
 struct Harness {
   TestState		state;

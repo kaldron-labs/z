@@ -14,7 +14,7 @@ TCP client/server examples using the Ztcp transport library and explicit schedul
 
 - Client `main` rejects zero port or repeat count; server `main` rejects a zero port. Both require two or three positional arguments. [ztcpclient.cc](./ztcpclient.cc), [ztcpserver.cc](./ztcpserver.cc)
 - Client `App::Link::process` accepts a six-byte `pong\r\n` frame and disconnects at the configured repeat count. Server `App::Link::process` responds to a six-byte `ping\r\n` frame. [ztcpclient.cc](./ztcpclient.cc), [ztcpserver.cc](./ztcpserver.cc)
-- Both programs initialize the application with multiplexer-owned allocators before starting the multiplexer. Client `main` retains its link while awaiting completion. Server `main` waits on `done`; its only explicit post is in `listenFailed`, so accepted-client disconnection does not terminate the server. [ztcpclient.cc](./ztcpclient.cc), [ztcpserver.cc](./ztcpserver.cc)
+- Both programs initialize the application with multiplexer-owned allocators before starting the multiplexer. Client `main` retains its link while awaiting completion. Server `accepted` transfers ownership of its ephemeral link to the hub before returning the physical connection. Server `main` waits on `done`; its only explicit post is in `listenFailed`, so accepted-client disconnection does not terminate the server. [ztcpclient.cc](./ztcpclient.cc), [ztcpserver.cc](./ztcpserver.cc)
 
 ## Side Effects
 

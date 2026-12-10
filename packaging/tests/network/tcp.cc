@@ -5,6 +5,19 @@
 
 #include <zof/Ztcp.hh>
 
+struct Server : Ztcp::Server<Server> {
+  struct Link;
+};
+
+struct Server::Link : Ztcp::SrvLink<Server, Link> { };
+
+using Cxn = Server::Link::Cxn;
+using Pending = decltype(new Cxn{static_cast<Server *>(nullptr), ZiCxnInfo{}});
+using Bound = decltype(new Cxn{
+  static_cast<Server *>(nullptr), ZiCxnInfo{}, static_cast<Server::Link *>(nullptr)});
+ZuAssert((ZuIsSame<Pending, Cxn *>{}));
+ZuAssert((ZuIsSame<Bound, Cxn *>{}));
+
 int main()
 {
   Ztcp::lib_init();

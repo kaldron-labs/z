@@ -327,7 +327,9 @@ bool SrvHub::init(Network::ServerParams params) {
   return Zfix::Server<SrvHub, Dictionary, Network>::init(ZuMv(params));
 }
 
-ZiConnection *SrvHub::accepted(const ZiCxnInfo &i) { return new Link::Cxn{link.ptr(), i}; }
+ZiConnection *SrvHub::accepted(const ZiCxnInfo &i) {
+  return new Link::Cxn{this, i, link.ptr()};
+}
 struct Progress {
   uint64_t	epoch = 0;
   RxProgress	rx;

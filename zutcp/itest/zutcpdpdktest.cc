@@ -366,8 +366,8 @@ class StreamConnection : public Server::Link::Cxn {
   using Base = Server::Link::Cxn;
 
 public:
-  StreamConnection(Server *app, const ZiCxnInfo &info) :
-    Base{new Server::Link{app}, info}, m_server{app} { }
+  StreamConnection(Server *app, const ZiCxnInfo &info, Server::Link *link) :
+    Base{app, info, link}, m_server{app} { }
   void connected(ZiRxContext &io) override {
     Base::connected(io);
     auto buf = io.buf;
@@ -394,7 +394,13 @@ private:
   ZmAnyFn	m_receive;
 };
 
-ZiConnection *Server::accepted(const ZiCxnInfo &info) { return new StreamConnection{this, info}; }
+ZiConnection *Server::accepted(const ZiCxnInfo &info)
+{
+  ZmRef<Link> link = new Link{this};
+  auto cxn = new StreamConnection{this, info, link.ptr()};
+  ownLink(ZuMv(link));
+  return cxn;
+}
 
 static bool ready(Operation &operation)
 {

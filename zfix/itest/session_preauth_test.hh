@@ -207,7 +207,7 @@ static void nativeStopBeforeBind(unsigned mode)
   bool ss = si && server.start(), cs = ci && client.start(); ZuCheck(ss && cs);
   ZmRef<OwnCliLink> a, b;
   ZmSemaphore hubStopped;
-  bool attemptedA = false, attemptedB = false, stopping = false, stopped = false;
+  bool attemptedA = false, attemptedB = false, stopping = false;
   bool exercised = false;
   if (ss && cs) do {
     server.listen();
@@ -249,13 +249,12 @@ static void nativeStopBeforeBind(unsigned mode)
     if (accepted) ZmBlock<>{}([&mx](auto wake) { mx.rxRun(ZuMv(wake)); });
     state.stopGate.release.post();
     if (!clientBound) break;
-    stopped = state.stoppedServer.timedwait(Zm::now(5)) == 0;
-    ZuCheck(stopped && state.serverStops.load_() == 1 && state.physicalOpen.load_() == 2);
-    ZuCheck(state.oldClosed.timedwait(Zm::now(5)) == 0);
+    bool oldClosed = state.oldClosed.timedwait(Zm::now(5)) == 0;
+    ZuCheck(oldClosed && state.physicalOpen.load_() == 2);
     ZuCheck(state.authenticated.trywait() != 0 && !state.aReady.load_() &&
       !state.bReady.load_() && !state.served.load_() && !state.received.load_());
     ZuCheck(hubStopped.trywait() != 0); // A still owns native physical accounting.
-    exercised = stopped;
+    exercised = oldClosed;
   } while (false);
   state.stopGate.release.post();
   if (si) preauthReleaseOld(mx, server, state);
@@ -271,7 +270,7 @@ static void nativeStopBeforeBind(unsigned mode)
     bool done = state.stoppedB.timedwait(Zm::now(5)) == 0;
     ZuCheck(done); drained &= done;
   }
-  if (!stopped && state.accepted.load_()) {
+  if (state.accepted.load_()) {
     bool done = state.stoppedServer.timedwait(Zm::now(5)) == 0;
     ZuCheck(done); drained &= done;
   }
@@ -281,7 +280,7 @@ static void nativeStopBeforeBind(unsigned mode)
   bool cstop = !cs || client.stop(); ZuCheck(cstop);
   client.final(); server.final(); mx.stop();
   state.serverLink = nullptr; a = b = nullptr;
-  ZuCheck(state.stopOutputFaults.load_() <= 1 &&
+  ZuCheck(state.serverStopFaults.load_() <= 1 && state.stopOutputFaults.load_() <= 1 &&
     state.stopOutputEvents.load_() <= state.stopOutputFaults.load_() &&
     state.stopOutputEvents.load_() + state.stopTransportEvents.load_() <= 1 &&
     (!state.stopOutputFaults.load_() ||

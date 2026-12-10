@@ -8,7 +8,7 @@ foreach(test IN ITEMS zumvaulttest zumrestarttest zumoidchttptest)
 endforeach()
 add_dependencies(zumrestarttest ZdbSL)
 set_tests_properties(zumrestarttest PROPERTIES
-  ENVIRONMENT "ZDB_MODULE=$<TARGET_FILE:ZdbSL>;ZDB_CONNECT=restart.db")
+  ENVIRONMENT "ZDB_MODULE=$<TARGET_FILE:ZdbSL>")
 
 z_add_test_executable(zumdztcprobe zumdztcprobe.cc)
 target_link_libraries(zumdztcprobe PRIVATE ZtcApp)

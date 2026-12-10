@@ -427,6 +427,11 @@ void rag()
   ZuCheck(pool.rag() == Ztc::RAG::Off);
 }
 
+template <typename F>
+using BeforeHubCxnCounts = ZuBool<
+  !ZuIsSame<F, Ztc::ZfField(HubTelemetry, nCxns)>{} &&
+  !ZuIsSame<F, Ztc::ZfField(HubTelemetry, nPendingCxns)>{}>;
+
 void telemetryValues()
 {
   ZuTestScope(telemetryValues);
@@ -617,6 +622,11 @@ void telemetryValues()
 	fbo.get<Ztc::ZfField(MxTelemetry, nThreads)>() == data.nThreads);
   }
   {
+    using Handler = Zfb::As<Ztc::HubTelemetry>::Handler<Ztc::HubTelemetry>;
+    ZuAssert(Handler::id<Ztc::ZfField(HubTelemetry, rag)>() == 13);
+    ZuAssert(Handler::id<Ztc::ZfField(HubTelemetry, nCxns)>() == 14);
+    ZuAssert(Handler::id<Ztc::ZfField(HubTelemetry, nPendingCxns)>() == 15);
+
     Ztc::HubTelemetry data;
     data.id = "hub";
     data.mxID = "mx";
@@ -631,6 +641,8 @@ void telemetryValues()
     data.txThread = 202;
     data.linkType = Ztc::LinkType::QUIC;
     data.state = ZmEngineState::Running;
+    data.nCxns = 0x10007;
+    data.nPendingCxns = 0x10002;
     Ztc::Builder fbb{allocFrame()};
     fbb.finish(
       Zfb::save<ZuFacet::FB, ZfFieldFilter::All>(fbb, data));
@@ -650,6 +662,21 @@ void telemetryValues()
       int(fbo.get<Ztc::ZfField(HubTelemetry, linkType)>()) == int(data.linkType) &&
       int(fbo.get<Ztc::ZfField(HubTelemetry, state)>()) == int(data.state) &&
       fbo.get<Ztc::ZfField(HubTelemetry, rag)>() == Ztc::RAG::Green);
+    ZuCheck(fbo && fbo.get<Ztc::ZfField(HubTelemetry, nCxns)>() == data.nCxns &&
+      fbo.get<Ztc::ZfField(HubTelemetry, nPendingCxns)>() == data.nPendingCxns);
+    if (fbo) {
+      auto loaded = Zfb::load<Ztc::HubTelemetry>(fbb.span());
+      ZuCheck(loaded.nCxns == data.nCxns && loaded.nPendingCxns == data.nPendingCxns);
+    }
+
+    Ztc::Builder legacy{allocFrame()};
+    legacy.finish(Zfb::save<ZuFacet::FB, BeforeHubCxnCounts>(legacy, data));
+    auto legacyView = Zfb::verify<Ztc::HubTelemetry>(legacy.span()) ?
+      Zfb::view<Ztc::HubTelemetry>(legacy.span()) : Zfb::View<Ztc::HubTelemetry>{};
+    ZuCheck(legacyView &&
+      legacyView.get<Ztc::ZfField(HubTelemetry, rag)>() == Ztc::RAG::Green &&
+      !legacyView.get<Ztc::ZfField(HubTelemetry, nCxns)>() &&
+      !legacyView.get<Ztc::ZfField(HubTelemetry, nPendingCxns)>());
   }
   {
     Ztc::LinkTelemetry data;

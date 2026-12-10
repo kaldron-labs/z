@@ -59,14 +59,14 @@ friend inline ZuStringT<"ZjrpcWSTest.Aggregate"> ZmHeapID(Aggregate *);
 struct App {
   ZmSemaphore notified;
   ZmSemaphore arrived;
-  ZmFn<void()> deferred;
+  ZmFn<bool()> deferred;
 
   template <typename Req, typename Token>
   void request(Req *, const Value &value, Token token) {
     if (!token) { notified.post(); return; }
-    if (value.value == 42) {
+    if (value.value == 42 || value.value == 19) {
       deferred = [value, token = ZuMv(token)]() mutable {
-	token->complete(Zjrpc::Reply<EchoOK>{value});
+	return token->complete(Zjrpc::Reply<EchoOK>{value});
       };
       arrived.post();
       return;
@@ -163,13 +163,14 @@ static void testWS(const Zquic::Test::TempDir &temp, unsigned port)
   bool clientStarted = listening && Zws::URI::parse(uri, text).ok() && client.start();
   bool ready = clientStarted && client.connect(uri, "jrpc") &&
     wait(cli.ready_) && !cli.failures && wait(srv.connected_);
+  ZmFn<bool()> stale;
   ZuCheckRT(ready);
   if (ready) {
     ZmRef<Call> outbound = new Call{};
     ZuCheckRT(client.template call<Echo>(Value{42}, outbound));
     bool arrived = wait(srv.arrived);
     ZuCheckRT(arrived);
-    if (arrived) { auto complete = ZuMv(srv.deferred); complete(); }
+    if (arrived) { auto complete = ZuMv(srv.deferred); ZuCheckRT(complete()); }
     ZuCheckRT(wait(outbound->done));
     ZuCheckRT(outbound->value == 42 && !outbound->failures);
     ZmRef<Call> reverse = new Call{};
@@ -197,7 +198,7 @@ static void testWS(const Zquic::Test::TempDir &temp, unsigned port)
   }
   if (clientStarted && !ready) ZuCheckRT(client.stop());
   ZuCheckRT(server.stop());
-  srv.deferred = {};
+  stale = ZuMv(srv.deferred);
   srv.link = nullptr;
   if (ready) {
     bool serverRestarted = server.start();
@@ -209,8 +210,14 @@ static void testWS(const Zquic::Test::TempDir &temp, unsigned port)
     ZuCheckRT(readyAgain);
     if (readyAgain) {
       ZmRef<Call> fresh = new Call{};
-      bool sent = client.template call<Echo>(Value{19}, fresh);
-      bool completed = sent && wait(fresh->done);
+      bool arrived = client.template call<Echo>(Value{19}, fresh) && wait(srv.arrived);
+      ZuCheckRT(arrived);
+      ZuCheckRT(stale && !stale());
+      if (arrived) {
+	auto complete = ZuMv(srv.deferred);
+	ZuCheckRT(complete());
+      }
+      bool completed = arrived && wait(fresh->done);
       ZuCheckRT(completed);
       if (completed) ZuCheckRT(fresh->value == 19 && !fresh->failures);
     }

@@ -9,6 +9,7 @@
 #include <zof/ZuPrint.hh>
 #include <zof/ZmAtomic.hh>
 #include <zof/ZmHeap.hh>
+#include <zof/ZmList.hh>
 #include <zof/ZmRef.hh>
 #include <zof/ZmSemaphore.hh>
 #include <zof/ZePlatform.hh>
@@ -38,7 +39,7 @@ using namespace Example;
 struct Options {
   ZuCSpan	bind{"127.0.0.1"}, cert, key;
   unsigned	port = 16404, timeout = 30;
-  bool		tls = false, help = false;
+  bool		tls = false, lateBind = false, help = false;
 };
 
 ZfStruct(, (Options, CLI),
@@ -48,6 +49,7 @@ ZfStruct(, (Options, CLI),
   (cert,	(CLI::Long<"cert">),				String),
   (key,		(CLI::Long<"key">),				String),
   (tls,		(CLI::Long<"tls">),				Bool),
+  (lateBind,	(CLI::Long<"late-bind">),				Bool),
   (help,	(CLI::Flag<'h'>, CLI::Long<"help">),		Bool));
 ZfStructImpl(Options, CLI);
 
@@ -126,10 +128,28 @@ public:
     if (event.actions & Zfix::SessionAction::Failure) app()->fail("FIX session failed");
   }
 
-  void fixSubmittedTx(Zfix::TxBody::Ref, unsigned result) {
+  void fixSubmittedTx(Zfix::TxBody::Ref body, unsigned result) {
+    if (result == Zfix::TxSelect::Busy || result == Zfix::TxSelect::Held) {
+      // The order can arrive with Logon while the Tx owner is still opening.
+      if (m_output.count_() == 3) { app()->fail("reply queue full"); return; }
+      m_output.push(ZuMv(body));
+      this->queued();
+      return;
+    }
     if (result != Zfix::TxSelect::Accepted && result != Zfix::TxSelect::Pending)
       app()->fail("reply admission failed");
   }
+
+  Zfix::TxBody::Ref fixDequeueTx() {
+    auto node = m_output.shift();
+    return node ? ZuMv(node->data()) : Zfix::TxBody::Ref{};
+  }
+
+  void fixSelectedTx(Zfix::TxBody::Ref, Zfix::TxContext, unsigned result) {
+    if (result != Zfix::TxSelect::Accepted) app()->fail("queued reply admission failed");
+  }
+
+  void fixStopTx(uint64_t) { m_output.clean(); }
 
   void fixRejectedTx(Zfix::PeerReject reject) {
     ZiLOG(Error, "zfixd", ([epoch = reject.context.epoch, seq = reject.message.refSeqNo,
@@ -146,15 +166,31 @@ public:
   }
 
   void fixStoppedRx(bool) { app()->retired(); }
+
+private:
+  // Application Tx owns the unsequenced replies for the single example order.
+  ZmList<Zfix::TxBody::Ref, ZmListHeapID<"Zfix.Example.Replies">> m_output;
 };
 
 template <typename Net> struct Server : Zfix::Server<Server<Net>, MTList, Net> {
   using Link = ::Link<Net>;
+  using Cxn = typename Link::Cxn;
+  struct PendingCxn : ZmHeap<PendingCxn>, Cxn {
+  friend inline ZuStringT<"Zfix.Example.Pending"> ZmHeapID(PendingCxn *);
+    using ZmHeap<PendingCxn>::operator new;
+    using ZmHeap<PendingCxn>::operator delete;
+
+    Zfix::PendingLogon	logon;
+    bool		selecting = false;
+
+    PendingCxn(Server *app, const ZiCxnInfo &info) :
+      Cxn{app, info}, logon{app->fixLinkLimits().rx.codec} { }
+  };
   const Options		options;
   ZmSemaphore		listeningDone, done, stopped;
   ZmAtomic<unsigned>	errors{0};
   unsigned		port = 0, orders = 0;
-  ZmRef<Link>		connection; // network Rx-owned persistent logical link
+  ZmRef<Link>		link; // network Rx-owned persistent logical link
 
   explicit Server(const Options &o) : options{o} { }
 
@@ -163,8 +199,26 @@ template <typename Net> struct Server : Zfix::Server<Server<Net>, MTList, Net> {
   unsigned nAccepts() const { return 1; }
 
   ZiConnection *accepted(const ZiCxnInfo &info) {
-    if (!connection) connection = new Link{this};
-    return new typename Link::Cxn{connection, info};
+    if (options.lateBind) return new PendingCxn{this, info};
+    if (!link) link = new Link{this};
+    return new Cxn{this, info, link.ptr()};
+  }
+
+  int processPending(Cxn *cxn, typename Net::RxStream &stream) {
+    auto pending = static_cast<PendingCxn *>(cxn);
+    if (pending->selecting) return 0;
+    Zfix::RxMsg msg;
+    int status = pending->logon.inspect_(stream, this->fixFrameAllocator(), msg);
+    if (status <= 0) return status;
+    const auto &session = link->session_();
+    if (session.validateSession(msg) || msg.seqNo < link->rxProgress().received ||
+	msg.control.template p<Zfix::Session::Logon>().resetSeqNum) return -1;
+    pending->logon.reset_();
+    pending->selecting = true;
+    cxn->bind_(link.ptr(), [cxn = ZmRef{cxn}](bool bound) {
+      if (!bound) cxn->disconnect_(false);
+    });
+    return 0;
   }
 
   void listening(const ZiListenInfo &info) { port = info.port; listeningDone.post(); }
@@ -176,8 +230,8 @@ template <typename Net> struct Server : Zfix::Server<Server<Net>, MTList, Net> {
     done.post();
   }
 
-  void close() { this->mx()->rxRun([this] {
-    if (connection) connection->disconnect(); else stopped.post();
+  void close() { this->rxRun([this] {
+    if (link && link->cxn()) link->disconnect(); else stopped.post();
   }); }
 
   void retired() { this->mx()->rxRun([this] {
@@ -195,7 +249,9 @@ template <typename Net> struct Server : Zfix::Server<Server<Net>, MTList, Net> {
       tx = Link::txAllocator(params.multiplex());
       params.txAllocator(tx);
     }
-    return Zfix::Server<Server<Net>, MTList, Net>::init(ZuMv(params));
+    if (!Zfix::Server<Server<Net>, MTList, Net>::init(ZuMv(params))) return false;
+    if (options.lateBind) link = new Link{this};
+    return true;
   }
 };
 
@@ -230,7 +286,7 @@ template <typename Net> static int run(const Options &options) {
   if (running && !server.stop()) server.fail("server stop failed");
   server.final(); // also release any resources retained by a failed init()
   mx.stop();
-  server.connection = nullptr;
+  server.link = nullptr;
   if (!server.orders) server.fail("no order received");
   if (!server.errors.load_()) std::cout << "served orders=1\n";
   return server.errors.load_() ? 1 : 0;
@@ -242,7 +298,7 @@ int main(int argc, char **argv) {
   if (options.help || argc != 1 || !options.bind || options.port > 65535 ||
       !options.timeout || (options.tls && (!options.cert || !options.key))) {
     std::cerr << "usage: zfixd [--bind ADDRESS --port PORT] [--timeout SECONDS]\n"
-      "  [--tls --cert PEM --key PEM]\n";
+      "  [--tls --cert PEM --key PEM] [--late-bind]\n";
     return options.help ? 0 : 2;
   }
   ZiLog::init("zfixd");

@@ -155,7 +155,10 @@ friend inline ZuStringT<"Zutcp.App.Server"> ZmHeapID(Link *);
 
 ZiConnection *ServerApp::accepted(const ZiCxnInfo &info)
 {
-  return new Link::Cxn{new Link{this}, info};
+  ZmRef<Link> link = new Link{this};
+  auto cxn = new Link::Cxn{this, info, link.ptr()};
+  ownLink(ZuMv(link));
+  return cxn;
 }
 
 static bool service(
@@ -216,6 +219,7 @@ static bool service(
     if (native && stack->txAdmission().capacity != txCapacity + ZiIOBuf_DefltCount)
       ++state.errors;
     if (!initialized || !mx.start()) return false;
+    if (!app.start()) { app.final(); mx.stop(); return false; }
     ZmRef<ClientApp::Link> link = new ClientApp::Link{&app};
     link->connect(AppIO::Host{peerText}, port);
     ok = !state.done.timedwait(Zm::now() + ZuTime{20});
@@ -223,6 +227,7 @@ static bool service(
       std::cerr << "WAIT errors=" << unsigned(state.errors) <<
 	" connected=" << unsigned(state.connected) <<
 	" received=" << unsigned(state.received) << '\n';
+    ok = app.stop() && ok;
     app.final();
     ok = mx.stop() && ok;
     link = nullptr;

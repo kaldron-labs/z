@@ -138,22 +138,17 @@ verbatim.
     - encapsulates transport state
 - Server-side:
   - `Hub`:
-    - keeps track of `Link`s
-    - explicitly configured
-    - can be started/stopped under app control
-    - long living, typically the same lifetime as the process
-  - `Pool`: unused on server-side
+    - owns or tracks application links as configured
+    - tracks live physical connections and owns unbound admissions
+    - can be started and stopped under application control
   - `Link`:
-    - instantiated on-demand when incoming connections are accepted
-    - encapsulates application message processing
-    - is constructed with origin, and often enriched with identity following auth
-    - the same lifetime as the incoming connection
-    - sometimes termed "line" or "session" in other frameworks
+    - carries application message processing and logical session identity
+    - may be created at acceptance or selected after a transport or application handshake
+    - owns its current connection and can survive replacement
   - `Cxn`:
-    - instantiated by the transport once the app calls `listen` and connections are accepted
-    - owns the `Link`
-    - transient and can be short-lived
-    - encapsulates transport state
+    - is instantiated when the transport accepts a connection
+    - owns socket-scoped input, output and transport state
+    - borrows its attached link on the application Rx shard
 
 ### Mapping the model to Zi and protocol types
 
@@ -162,24 +157,22 @@ verbatim.
 | `Hub` | [`Ztc::Hub`](src/ZtcHub.hh) supplies common control, link/pool enumeration and telemetry. | A protocol hub implements lifecycle and ownership; for TCP, `Ztcp::Hub<App>` underlies `Ztcp::Client<App>` and `Ztcp::Server<App>`. |
 | `Link` | [`Ztc::Link`](src/ZtcLink.hh) supplies common up/down control and telemetry. | A protocol link carries application processing and routing state; TCP uses `Ztcp::CliLink` and `Ztcp::SrvLink`. |
 | `Pool` | [`Ztc::Pool`](src/ZtcPool.hh) supplies the common link-pool telemetry and queue enumeration interface. | A client protocol pool implements grouping and load balancing of outbound links. |
-| `Cxn` | [`ZiConnection`](src/ZiMultiplex.hh) supplies socket transport state, receive/send operations and connection callbacks. | A protocol connection wrapper binds transport to a link; TCP uses `Ztcp::CliCxn` and `Ztcp::SrvCxn`. |
+| `Cxn` | [`ZiConnection`](src/ZiMultiplex.hh) supplies socket transport state, receive/send operations and connection callbacks. | A protocol connection owns one native transport lifetime. TCP uses `Ztcp::Cxn<App, Link>` in both roles. |
 
 `ZiMultiplex` supplies the scheduler and socket I/O runtime used by protocol
 hubs. A hub uses it to connect or listen; the multiplexer is a separate runtime
 object from the model's `Hub`. `ZiCxnInfo` supplies connection metadata,
 including local and remote addresses. At the socket API boundary, a
 `ZiConnectFn` completion callback returns the concrete `ZiConnection` subclass
-for an outgoing connection or an accepted incoming connection. This is where
-the protocol constructs the model's transport connection and, on acceptance,
-its server link.
+for an outgoing connection or an accepted incoming connection. The
+protocol may construct that connection with an initial link or let the
+application select a link after receiving data.
 
-The ownership distinction in the model is explicit in
-[`Ztcp.hh`](../ztcp/src/Ztcp.hh): a client link holds a `ZmRef<Cxn>` and its
-`Ztcp::CliCxn` holds a raw link pointer, allowing the link to survive replacement
-connections. A server link holds a raw connection pointer and its
-`Ztcp::SrvCxn` holds a `ZmRef<Link>`, tying the link to the accepted connection.
-Other protocols must preserve these model relationships in their own types.
-See the [Ztcp guide](../ztcp/README.md) for complete client/server examples.
+Both TCP link roles hold a `ZmRef<Cxn>` and the connection borrows its
+current link on application Rx. A pending connection can accept input
+and emit physical output before installation. Moving it to another link
+preserves the connection's stream, queued output and physical identity.
+See the [Ztcp guide](../ztcp/README.md) for admission, transfer, and teardown.
 
 The model's `Pool` groups links for outbound routing. The receive/transmit buffer
 pools described below allocate I/O storage and serve a different purpose.

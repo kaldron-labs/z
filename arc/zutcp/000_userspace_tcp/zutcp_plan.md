@@ -1107,7 +1107,7 @@ The transport slices remain adopted. The corrected raw packet boundary and curre
 
 Preserve the copied association between Rx/Tx functionality and thread-exclusive state, including applicable cache-line separation. Zutcp protocol and packet I/O run directly on mx's Rx/Tx owners from phase 1 onward, configured through ZiMxParams. Remove copied HubParams rxThread/txThread selectors during initial adaptation after the mandatory mechanical copy/rename. Control/startup and logging do not become protocol-data owners.
 
-The starting ownership map comes from the copied implementation, including the explicit Rx/Tx sections and assertions in [ZquicStream.hh](../../../zquic/src/ZquicStream.hh) and [ZquicLink.hh](../../../zquic/src/ZquicLink.hh). Adapt protocol semantics within those ownership boundaries. Do not consolidate the connection into a shared mutable TCP control block accessed from either thread.
+The starting ownership map comes from the copied implementation, including the explicit Rx/Tx sections and assertions in [ZquicStream.hh](../../../zquic/src/ZquicStream.hh) and [ZquicCxn.hh](../../../zquic/src/ZquicCxn.hh). Adapt protocol semantics within those ownership boundaries. Do not consolidate the connection into a shared mutable TCP control block accessed from either thread.
 
 The ownership table applies in every phase. Packet I/O and Zutcp share the corresponding mx owner. Keep the Rx-to-Tx and Tx-to-Rx handoffs required by state ownership; introduce no independent Zutcp worker pair or packet-I/O-to-protocol queue.
 
@@ -1134,7 +1134,7 @@ Deleting TLS does not delete the transport's need to identify a connection, lear
 * The server routes an unknown Initial to `App::accepted(...)`, obtains the application's link, and retains it; see the server's `routeLong_()` and `accept_()` in [Zquic.hh](../../../zquic/src/Zquic.hh).
 * [ServerBootstrap](../../../zquic/src/Zquic.cc) records the client's source ID and original destination ID, chooses a server source ID, and supplies bootstrap metadata. Bootstrap reset-token generation and state have now been removed; transport identity does not require them. Remaining excluded-feature dependencies still require removal.
 * Packet numbers, ACK ranges, retained control output, loss recovery, and PTO provide transport delivery evidence and recovery independently of TLS message contents.
-* The lifecycle already separates Starting, Handshaking, and Established in [ZquicLink.hh](../../../zquic/src/ZquicLink.hh). A pending setup state can remain after the TLS machinery is deleted.
+* The lifecycle already separates Starting, Handshaking, and Established in [ZquicCxn.hh](../../../zquic/src/ZquicCxn.hh). A pending setup state can remain after the TLS machinery is deleted.
 
 The current coupling is explicit: `readyToEstablish()` requires `oneRTTReady()` and installed transmit/receive AppData secrets. Client startup still emits TLS output to cause the first Initial. Peer transport parameters have now moved into the Rx-owned link, with a bounded owner-directed Tx snapshot for ACK timing and stream limits. The remaining crypto readiness and initial-output dependencies still need replacement; removing the cryptographic code without doing that leaves a silent client or a connection that never becomes established.
 

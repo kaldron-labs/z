@@ -17,11 +17,14 @@
 #include <zof/ZfCf.hh>
 
 #include "../../zdb/test/ZdbTestCf.hh"
+#include "ZiTestResidue.hh"
 
+#include <zof/ZiFile.hh>
 #include <zof/ZiMxConfig.hh>
 
 #include <zof/zumd_db.hh>
 #include <zof/zumd_db_ops.hh>
+#include <zof/zumd_idem_request_tbl.hh>
 #include <zof/zumd_key_db.hh>
 #include <zof/zumd_provider_db.hh>
 #include <zof/ZumMgmt.hh>
@@ -1840,11 +1843,19 @@ int main(int argc, char **argv)
 {
   parse(argc, argv);
   auto module = Zt::getpath("ZDB_MODULE");
-  auto connect = ::getenv("ZDB_CONNECT");
-  if (!module || !*module || !connect || !*connect) {
-    std::cerr << "zumrestarttest: set ZDB_MODULE and ZDB_CONNECT "
-      "for a fresh disposable SQLite database\n";
+  if (!module || !*module) {
+    std::cerr << "zumrestarttest: set ZDB_MODULE to the SQLite backend\n";
     return 1;
+  }
+  ZiTestResidue::init("zumrestarttest");
+  auto connect = ::getenv("ZDB_CONNECT");
+  if (!connect || !*connect) {
+    auto dir = ZiTestResidue::tmpDir("sqlite");
+    if (ZiFile::mkdir(dir) != Zi::OK) {
+      std::cerr << "zumrestarttest: cannot create its SQLite fixture directory\n";
+      return 1;
+    }
+    Zt::setenv("ZDB_CONNECT", ZiFile::append(dir, "restart.db"));
   }
   // Recovery boundaries and conditional outcomes require runtime TAP counts.
   ZuTestMain();

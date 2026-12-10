@@ -163,6 +163,7 @@ struct Client : Ztls::Client<Client> {
     ZuStringT<"Ztls.ITest.Cli.Packet">>;
   State	&state;
   explicit Client(State &s) : state{s} { }
+  unsigned txQueueLimit() const { return state.mode == Overflow ? 2 : 1024; }
   struct Link : ZmHeap<Link>, PacketHooks<Ztls::CliLink<Client, Link>> {
   friend inline ZuStringT<"Ztls.TxPair.CliLink"> ZmHeapID(Link *);
     using Base = PacketHooks<Ztls::CliLink<Client, Link>>;
@@ -204,7 +205,6 @@ struct Client : Ztls::Client<Client> {
 	sendPayload(*this);
       }
     }
-    unsigned maxQueueLen() { return this->app()->state.mode == Overflow ? 2 : 1024; }
     void disconnected(bool) { this->app()->state.done.post(); }
     void connectFailed(bool) { this->app()->state.fail(); }
     int process(Ztls::RxStream &rx)
@@ -240,7 +240,8 @@ struct Server : Ztls::Server<Server> {
   };
   ZiIP localIP() const { return ZiIP{"127.0.0.1"}; }
   unsigned localPort() const { return 0; }
-  Link::Cxn *accepted(const ZiCxnInfo &info) { return new Link::Cxn{new Link{this}, info}; }
+  Link::Cxn *accepted(const ZiCxnInfo &info)
+  { return new Link::Cxn{this, info, ownLink(ZmRef{new Link{this}})}; }
   void listening(const ZiListenInfo &info)
   {
     state.port = info.port;
@@ -356,7 +357,7 @@ void workingPair(unsigned mode, unsigned failAt = unsigned(-1))
 	ZuCheckRT(state.retainedPlain && state.retainedPlain->length == PlainSize);
 	ZuCheckRT(!memcmp(state.retainedPlain->data(), state.plain, PlainSize));
       } else if (mode == Overflow) {
-	ZuCheckRT(state.rejected.load_() == 1);
+	ZuCheckRT(state.rejected.load_() >= 3);
 	ZuCheckRT(state.protectedRecords.load_() == 1 && state.packetized.load_() == 1);
 	ZuCheckRT(state.srvBytes.load_() < PlainSize && !state.cliBytes.load_());
 	ZuCheckRT(state.output.shortWrites.load_() && state.output.blocked.load_());

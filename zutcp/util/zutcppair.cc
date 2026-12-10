@@ -129,27 +129,24 @@ public:
   using ZmHeap<ServerCxn>::operator new;
   using ZmHeap<ServerCxn>::operator delete;
   ServerCxn(ServerApp *app) : Base{app} { }
-  class Wire : public ZmHeap<Wire>, public Ztcp::SrvCxn<ServerCxn> {
+  class Wire : public ZmHeap<Wire>, public Ztcp::Cxn<ServerApp, ServerCxn> {
   friend inline ZuStringT<"Zutcp.Peer.Wire"> ZmHeapID(Wire *);
-    using Base = Ztcp::SrvCxn<ServerCxn>;
+    using Base = Ztcp::Cxn<ServerApp, ServerCxn>;
   public:
     using ZmHeap<Wire>::operator new;
     using ZmHeap<Wire>::operator delete;
-    Wire(ServerCxn *link, const ZiCxnInfo &info) : Base{link, info}, m_link{link} { }
+    Wire(ServerApp *app, const ZiCxnInfo &info, ServerCxn *link) : Base{app, info, link} { }
     void connected(ZiRxContext &io) override {
       Base::connected(io);
-      io.fn = ZiRxFn{[link = m_link, data = ZuMv(io.fn)](ZiRxContext &io) mutable {
+      io.fn = ZiRxFn{[cxn = this, data = ZuMv(io.fn)](ZiRxContext &io) mutable {
 	if (io.buf && !io.buf->length) {
-	  auto owner = ZmRef<ServerCxn>{link};
 	  io.complete();
-	  owner->app()->rxRun([owner = ZuMv(owner)] { owner->eof(); });
+	  cxn->withLink_([](ServerCxn *link) { link->eof(); });
 	  return true;
 	}
 	return data.as<ZiRxFn>()(io);
       }};
     }
-  private:
-    ServerCxn *m_link;
   };
   void connected(Ztcp::Connected) {
     std::cerr << "transport=AF_XDP role=server connected=1\n" << std::flush;
@@ -185,7 +182,10 @@ private:
 
 ZiConnection *ServerApp::accepted(const ZiCxnInfo &info)
 {
-  return new ServerCxn::Wire{new ServerCxn{this}, info};
+  ZmRef<ServerCxn> link = new ServerCxn{this};
+  auto cxn = new ServerCxn::Wire{this, info, link.ptr()};
+  ownLink(ZuMv(link));
+  return cxn;
 }
 
 static bool readFile(const char *name, PeerBytes &bytes)
@@ -286,7 +286,8 @@ int main(int argc, char **argv)
     params.rxAllocator(ClientApp::Cxn::rxAllocator(&mx))
       .txAllocator(ClientApp::Cxn::txAllocator(&mx));
     bool initialized = app.init(ZuMv(params));
-    if (!initialized || !mx.start()) result.fail("native client start");
+    bool started = initialized && mx.start() && app.start();
+    if (!started) result.fail("native client start");
     else {
       std::cerr << "transport=AF_XDP role=client ready=1\n" << std::flush;
       for (unsigned i = 0; i < count && !result.failed(); ++i) {
@@ -297,6 +298,7 @@ int main(int argc, char **argv)
 	std::cerr << "native disconnect_complete=" << i + 1 << '\n';
       }
     }
+    if (started && !app.stop()) result.fail("native client stop");
     if (initialized) app.final();
     mx.stop();
   }

@@ -268,6 +268,12 @@ int main(int argc, char **argv)
     std::cerr << "ZiMultiplex start failed\n" << std::flush;
     return 1;
   }
+  if (!app.start()) {
+    std::cerr << "TLS client start failed\n" << std::flush;
+    app.final();
+    mx.stop();
+    return 1;
+  }
 
   {
     ZmRef<App::Link> link = new App::Link(&app);
@@ -277,6 +283,8 @@ int main(int argc, char **argv)
     app.wait();
   }
 
+  if (!app.stop()) app.setError("TLS client stop failed");
+  app.final();
   mx.stop();
 
   ZiLog::stop();

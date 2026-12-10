@@ -144,7 +144,7 @@ int main(int argc, char **argv)
   Ztcp::ClientParams params{&mx, "3", "4"};
   params.rxAllocator(App::Cxn::rxAllocator(&mx)).txAllocator(App::Cxn::txAllocator(&mx));
   bool initialized = app.init(ZuMv(params));
-  bool started = initialized && mx.start();
+  bool started = initialized && mx.start() && app.start();
   if (!started) app.setError("client initialization/start failed");
   else {
     ZmRef<App::Cxn> link = new App::Cxn{&app};
@@ -154,10 +154,11 @@ int main(int argc, char **argv)
       ZmBlock<>{}([&app](auto wake) {
 	app.txRun([wake = ZuMv(wake)]() mutable { wake(); });
       });
-      if (auto cxn = link->cxn()) { cxn->sync(); cxn->disconnect(); }
+      if (auto cxn = link->cxnRef()) { cxn->sync(); cxn->disconnect(); }
     }
     app.wait();
   }
+  if (started && !app.stop()) app.setError("client stop failed");
   if (initialized) app.final();
   mx.stop();
   ZiLog::stop();

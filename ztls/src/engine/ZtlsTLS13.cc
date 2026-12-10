@@ -5001,8 +5001,6 @@ void Cxn::retireTx()
   ZuClear(&txTraffic, sizeof(txTraffic));
   needsKeyUpdate = false;
   keyUpdateSendRequest = false;
-  txClosing = false;
-  txGeneration = 0;
 }
 
 Cxn::~Cxn()

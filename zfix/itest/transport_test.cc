@@ -59,6 +59,7 @@ template <bool AppThread = false, typename Link> auto writer(Link &link) {
 
 
 constexpr char Wire[] = "8=FIX.4.4\1" "9=13\1" "35=D\1" "58=ABCD\1" "10=155\1";
+constexpr char HeldWire[] = "8=FIX.4.4\1" "9=13\1" "35=D\1" "58=ABCE\1" "10=156\1";
 struct Payload {
   ZuBSpan text, bytes, signature;
 };
@@ -315,17 +316,24 @@ friend inline ZuStringT<"Zfix.transport_test.Link"> ZmHeapID(Link *);
     Net::RxBufAlloc<>, Net::TxBufAlloc<>>;
   Output<Link>		output{this};
   Zfix::RxFramer	frame;
+  ZmRef<typename Base::Cxn> physical;
 
   explicit Link(Client *app) : Base{app, ZuID{"fixClient"}} { }
 
   void connected(Net::Connected) {
+    physical = this->cxn();
     frame.reset_(); output.open();
     if (app()->state->partial) app()->state->ready.post();
     else sendFrames(this);
   }
 
   void disconnected(bool) {
-    if (!this->txQueue.empty_()) app()->state->errors = 1;
+#ifdef ZFIX_TEST_TLS
+    if (physical && physical->txPacketCount()) app()->state->errors = 1;
+#else
+    if (physical && physical->txCount()) app()->state->errors = 1;
+#endif
+    physical = nullptr;
     frame.reset_(); output.close();
   }
 
@@ -407,16 +415,23 @@ friend inline ZuStringT<"Zfix.transport_test.Link"> ZmHeapID(Link *);
     Net::RxBufAlloc<>, Net::TxBufAlloc<>>;
   Output<Link>		output{this};
   Zfix::RxFramer	frame;
+  ZmRef<typename Base::Cxn> physical;
 
   explicit Link(Server *app) : Base{app} { }
 
   void connected(Net::Connected) {
+    physical = this->cxn();
     frame.reset_(); output.open();
     if (app()->state->partial) app()->state->ready.post();
   }
 
   void disconnected(bool) {
-    if (!this->txQueue.empty_()) app()->state->errors = 1;
+#ifdef ZFIX_TEST_TLS
+    if (physical && physical->txPacketCount()) app()->state->errors = 1;
+#else
+    if (physical && physical->txCount()) app()->state->errors = 1;
+#endif
+    physical = nullptr;
     frame.reset_(); output.close();
   }
 
@@ -462,7 +477,7 @@ friend inline ZuStringT<"Zfix.transport_test.Link"> ZmHeapID(Link *);
 
 ZiConnection *Server::accepted(const ZiCxnInfo &ci) {
   ZmRef<Link> link = new Link{this}; links.push(link);
-  return new Link::Cxn{ZuMv(link), ci};
+  return new Link::Cxn{this, ci, link.ptr()};
 }
 static void loopback(const char *name, unsigned sessions, unsigned payload = 0,
   bool partial = false, bool abort = false) {
@@ -579,14 +594,13 @@ static void loopback(const char *name, unsigned sessions, unsigned payload = 0,
 struct SwapState {
   ZmSemaphore		listening, clientReady, serverReady, oldClosed, oldRetired,
     cleanupHeld, prefix, response, clientClosed, serverClosed, clientStopped, serverStopped,
-    lateChecked, associated, protectedRecord, protectRelease, txError;
+    lateChecked, candidate, associated, protectedRecord, protectRelease, txError;
   ZmAtomic<unsigned>	errors{0}, replies{0}, staleCloses{0}, closed{0};
   ZmAtomic<unsigned>	connectedClients{0}, connectedServers{0};
   ZmAtomic<unsigned>	shutdowns{0}, protectNext{0}, txErrors{0};
   ZmAtomic<int>		oldSocket{-1};
   unsigned		port = 0;
   bool			late = false, refuse = false; // immutable before workers start
-  unsigned		retiredOutput = 0; // App Tx; sampled after owner drain
   bool			checkLate = false; // immutable before workers start
 
   void fail(unsigned line = __builtin_LINE()) {
@@ -642,8 +656,9 @@ friend inline ZuStringT<"Zfix.TransportSwap.Cli"> ZmHeapID(Link *);
   using ZmHeap<Link>::operator delete;
   using Base = Net::CliLink<SwapCli, Link>;
   Zfix::RxFramer	frame;
+  const bool	predecessor;
 
-  explicit Link(SwapCli *hub) : Base{hub} { }
+  explicit Link(SwapCli *hub, bool first = false) : Base{hub}, predecessor{first} { }
 
   void connected(Net::Connected) {
     ++app()->state->connectedClients; app()->state->clientReady.post();
@@ -666,6 +681,7 @@ friend inline ZuStringT<"Zfix.TransportSwap.Cli"> ZmHeapID(Link *);
       [this] { return this->app()->rxAllocator()->allocBuf(this); }, bytes);
     if (n < 0) { app()->state->fail(); return -1; }
     if (!n) return 0;
+    if (predecessor && ZuCSpan{bytes->cspan()} == HeldWire) return 1;
     if (ZuCSpan{bytes->cspan()} != ZuCSpan{Wire}) { app()->state->fail(); return -1; }
     ++app()->state->replies; app()->state->response.post(); return 1;
   }
@@ -737,8 +753,7 @@ friend inline ZuStringT<"Zfix.TransportSwap.Srv"> ZmHeapID(Link *);
 
   bool connectSocket_(bool) {
     if (++sockets != 2) return true;
-    // Signal after connected_1 completes its Rx turn and installs B's TLS
-    // generation; waking main inside this hook could resume A before resetTLS.
+    // Signal after the Rx turn that commits B's accepted Tx binding.
     auto state = app()->state;
     app()->rxRun([state] { state->associated.post(); });
     return !state->refuse;
@@ -749,33 +764,22 @@ friend inline ZuStringT<"Zfix.TransportSwap.Srv"> ZmHeapID(Link *);
     auto s = app()->state;
     if (!s->protectNext.xch(0)) return;
     s->protectedRecord.post();
-    // Hold only this application Tx producer at the actual protection
-    // boundary. Native association and Rx remain free to install B.
+    // A native accept may arrive here. Its bind waits in App Tx until A's
+    // previously admitted output finishes protection and publication.
     s->protectRelease.wait();
   }
 #endif
 
-  void write() {
-    app()->txRun([this] {
-#ifdef ZFIX_TEST_TLS
-      bool protectedAttempt = app()->state->protectNext.load_();
-#endif
-      auto output = writer(*this); output << Wire;
+  void write(ZuCSpan bytes = Wire) {
+    app()->txRun([this, bytes] {
+      auto output = writer(*this); output << bytes;
 #ifndef ZFIX_TEST_TLS
       auto s = app()->state;
       if (s->protectNext.xch(0)) {
 	s->protectedRecord.post(); s->protectRelease.wait();
       }
 #endif
-      if (!output.flush()) {
-#ifdef ZFIX_TEST_TLS
-	// Replacement closes A while protection is held before publication.
-	// The unpublished ciphertext must be rejected on that old generation.
-	if (protectedAttempt) ++app()->state->retiredOutput;
-	else
-#endif
-	  app()->state->fail();
-      }
+      if (!output.flush()) app()->state->fail();
     });
   }
 
@@ -807,13 +811,16 @@ friend inline ZuStringT<"Zfix.TransportSwap.Srv"> ZmHeapID(Link *);
   }
 };
 
-struct SwapCxn : SwapSrv::Link::Cxn {
+struct SwapCxn : ZmHeap<SwapCxn>, SwapSrv::Link::Cxn {
+friend inline ZuStringT<"Zfix.TransportSwap.Cxn"> ZmHeapID(SwapCxn *);
+  using ZmHeap<SwapCxn>::operator new;
+  using ZmHeap<SwapCxn>::operator delete;
   using Base = SwapSrv::Link::Cxn;
   SwapSrv		*const hub;
   const unsigned	index;
 
   SwapCxn(SwapSrv *h, const ZiCxnInfo &ci, unsigned i) :
-    Base{h->link, ci}, hub{h}, index{i} { }
+    Base{h, ci, h->link.ptr()}, hub{h}, index{i} { }
 
   void disconnected(bool peer) override {
     if (index != 1) { Base::disconnected(peer); return; }
@@ -834,6 +841,7 @@ struct SwapCxn : SwapSrv::Link::Cxn {
 ZiConnection *SwapSrv::accepted(const ZiCxnInfo &ci) {
   unsigned index = ++acceptedCount;
   if (index == 1) state->oldSocket = int(ci.socket);
+  if (index == 2) state->candidate.post();
   return new SwapCxn{this, ci, index};
 }
 
@@ -989,7 +997,7 @@ static void replacement(bool late = false, bool refuse = false,
       hub->rxRun([s = hub->state] { s->txError.post(); });
       return false;
     }});
-    run->a = new SwapCli::Link{&run->client}; run->b = new SwapCli::Link{&run->client};
+    run->a = new SwapCli::Link{&run->client, true}; run->b = new SwapCli::Link{&run->client};
     run->server.listen();
     bool listening = swapWait(s.listening); ZuCheck(listening && s.port);
     auto connect = [&s](SwapCli::Link *link) {
@@ -1004,7 +1012,7 @@ static void replacement(bool late = false, bool refuse = false,
 	  bool held = swapWait(s.cleanupHeld); ZuCheck(held);
 	}
 	if (protect) {
-	  s.protectNext = 1; run->server.link->write();
+	  s.protectNext = 1; run->server.link->write(HeldWire);
 	  bool protectedRecord = swapWait(s.protectedRecord); ZuCheck(protectedRecord);
 	}
 #ifdef ZFIX_TEST_TLS
@@ -1013,8 +1021,9 @@ static void replacement(bool late = false, bool refuse = false,
 #endif
 	connect(run->b.ptr());
 	if (protect) {
-	  bool associated = swapWait(s.associated); ZuCheck(associated);
+	  ZuCheck(swapWait(s.candidate) && s.associated.trywait() != 0);
 	  s.protectRelease.post();
+	  ZuCheck(swapWait(s.associated));
 	}
 	bool bReady = false;
 	if (refuse) {
@@ -1066,9 +1075,6 @@ static void replacement(bool late = false, bool refuse = false,
   ZuCheck(s.connectedClients.load_() == (refuse ? 1U : 2U) &&
     s.connectedServers.load_() == (refuse ? 1U : 2U));
   ZuCheck(s.closed.load_() == 2 && !s.shutdowns.load_());
-#ifdef ZFIX_TEST_TLS
-  ZuCheck(s.retiredOutput == unsigned(protect));
-#endif
   if (!clientStopped || !serverStopped) {
     // Do not destroy a still-running native owner to conceal broken accounting.
     // The final scope reports failure before main terminates this reproducer.

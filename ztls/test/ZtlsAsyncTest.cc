@@ -71,7 +71,8 @@ struct ServerApp : public Ztls::Server<ServerApp> {
   };
   ZiIP localIP() const { return ZiIP("127.0.0.1"); }
   unsigned localPort() const { return 0; }
-  Link::Cxn *accepted(const ZiCxnInfo &ci) { return new Link::Cxn(new Link(this), ci); }
+  Link::Cxn *accepted(const ZiCxnInfo &ci)
+  { return new Link::Cxn(this, ci, ownLink(ZmRef{new Link(this)})); }
 };
 
 struct HubApp : public Ztls::Hub<HubApp> {
@@ -187,10 +188,10 @@ static void testInitValidation()
 	mx.allocator<Zi::IOBufType::TxTLS, ZiIOBuf, ZiIOBuf_DefltSize * 2>();
       auto other = mx.allocator<Zi::IOBufType::App, ZiIOBuf, 4096>();
       {
-	ClientApp::Link link(&app);
-	ZuCHECK(link.stream() == &link, "TLS client bidi stream is not link");
-	auto first = link.txStream(output);
-	auto second = link.txStream(other);
+	ZmRef<ClientApp::Link> link = new ClientApp::Link(&app);
+	ZuCHECK(link->stream() == link.ptr(), "TLS client bidi stream is not link");
+	auto first = link->txStream(output);
+	auto second = link->txStream(other);
 	auto a = first.allocBuf(0), b = second.allocBuf(0);
 	ZuCHECK(a && a->allocator() == output, "first stream lost its allocator");
 	ZuCHECK(b && b->allocator() == other, "second stream lost its allocator");

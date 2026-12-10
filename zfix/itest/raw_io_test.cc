@@ -331,7 +331,11 @@ bool SrvHub::init(Network::ServerParams params) {
   return Zfix::RawServer<SrvHub, Dictionary, Network>::init(ZuMv(params));
 }
 
-ZiConnection *SrvHub::accepted(const ZiCxnInfo &i) { return new Link::Cxn{new Link{this}, i}; }
+ZiConnection *SrvHub::accepted(const ZiCxnInfo &i) {
+  auto link = new Link{this};
+  ownLink(ZmRef{link});
+  return new Link::Cxn{this, i, link};
+}
 static void loopback(bool pause, bool stop, bool quota, unsigned payload = 4) {
   ZuTestScope(loopback);
   TestState state; state.pause = pause; state.deferStop = stop; state.quota = quota;
@@ -674,7 +678,7 @@ bool SwapServer::init(Network::ServerParams params) {
 
 ZiConnection *SwapServer::accepted(const ZiCxnInfo &i) {
   if (!link) link = new Link{this};
-  return new Link::Cxn{link, i};
+  return new Link::Cxn{this, i, link.ptr()};
 }
 
 static void replacement() {

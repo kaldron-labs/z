@@ -768,6 +768,9 @@ public:
     }
     return true;
   }
+  bool bindAllowed_(auto *, bool attaching) {
+    return attaching && !this->cxn();
+  }
   void connectClosed_() {
     Base::connectClosed_();
     if constexpr (Traits::ID == Transport::TCP)
@@ -786,7 +789,8 @@ public:
   bool sendTCP_(ZmRef<TCPHeader> header, unsigned bytes) {
     ZiAssert(this->app()->txInvoked(), "Zhttp", (),
       "HTTP TCP admission outside App Tx", return false);
-    if (!m_tcp.cxn || !m_tcp.cxn->up() || !header->length) return false;
+    if (!m_tcp.cxn || m_tcp.cxn.ptr() != this->txCxn_() ||
+	!m_tcp.cxn->up() || !header->length) return false;
     ++m_tcp.inCount;
     m_tcp.inBytes.store_(m_tcp.inBytes.load_() + bytes);
     header->connection = m_tcp.cxn;
@@ -816,7 +820,6 @@ public:
     ++m_tcp.count; // cleanup must retire before disconnected drain completes
     auto mx = cxn->mx();
     mx->txRun([link = ZmRef(impl()), cxn = ZuMv(cxn)]() mutable {
-      cxn->txContext().close();
       TCPTxOps::cleanup(link.ptr(), link->m_tcp.io, cxn.ptr());
       auto mx = cxn->mx();
       // Let this callback release its physical Cxn before acknowledging cleanup.
@@ -972,6 +975,11 @@ public:
   }
   template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   bool pendingTCP() const { return m_tcp.count; }
+  template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
+  bool finishTCP_() {
+    auto cxn = this->txCxn_();
+    return cxn && cxn == m_tcp.cxn.ptr() && cxn->finishTx_(this->txBindingGen_());
+  }
   void drainTCP(bool peer, typename TCPDrain<Impl>::Notify notify) {
     auto app = this->app();
     app->txRun([link = ZmRef(impl()), peer, notify]() mutable {
@@ -1044,50 +1052,6 @@ using ServerProtocol = TCPProtocol<
 
 // The optional H1 TLS close capability is armed once on I/O Tx, after the
 // final record submissions. It never participates in allocation or data sends.
-template <typename Impl>
-class TLSClose {
-public:
-  void closeAfterTx() {
-    closeLink()->app()->rxInvoke([link = ZmRef(closeLink())]() mutable {
-      auto cxn = ZmRef{link->cxn()}; // exact physical capability, Rx-owned lookup
-      if (!cxn) return;
-      cxn->send(ZiTxFn{ZuMv(link), [](Impl *link, ZiTxContext &io) {
-	if (!io.cxn->up()) return false;
-	auto self = static_cast<TLSClose *>(link);
-	self->m_end = ZmRef{io.cxn};
-	self->closeTLSIO(io);
-	return false;
-      }});
-    });
-  }
-  void sentTLS(bool ok) {
-    if (!m_end) return;
-    if (!ok) { m_end = nullptr; return; } // core aborts the failed physical send
-    // Same-owner control; the actual retirement already retains the Cxn.
-    // A stateless bound callback allocates no Fn closure or submission node.
-    m_end->send_(ZiTxFn{closeLink(), [](Impl *link, ZiTxContext &io) {
-      static_cast<TLSClose *>(link)->closeTLSIO(io);
-      return false;
-    }});
-  }
-  void endedTLS() {
-    // Quiescent terminal handoff: the existing physical I/O cleanup fence has
-    // passed and Rx cleared cxn(), preventing later end controls from arming.
-    m_end = nullptr;
-  }
-private:
-  auto closeLink() { return static_cast<Impl *>(this); }
-  void closeTLSIO(ZiTxContext &io) {
-    if (m_end.ptr() != io.cxn) return;
-    if (!io.cxn->up()) { m_end = nullptr; return; }
-    if (io.buf || closeLink()->txQueue.count_()) return;
-    m_end = nullptr;
-    closeLink()->streamTxClose();
-  }
-  ZmRef<ZiConnection> m_end; // I/O Tx; one cold handle per closing TLS link
-};
-struct NoTLSClose { };
-
 } // namespace Transport_
 
 template <
@@ -1618,8 +1582,10 @@ private:
     m_streamTx = false;
     if constexpr (Traits::ID != Transport::TLS) {
       bool pending;
-      if constexpr (Traits::ID == Transport::TCP) pending = this->pendingTCP();
-      else pending = this->txQueue.count_();
+      if constexpr (Traits::ID == Transport::TCP) {
+	if (!this->finishTCP_()) return;
+	pending = this->pendingTCP();
+      } else pending = this->txQueue.count_();
       if (pending) {
 	m_streamEnd = true;
 	return;
@@ -1654,13 +1620,10 @@ template <
   typename App, typename Impl, typename Profile, typename Session>
 class ServerLink :
   public Transport_::ServerProtocol<
-    App, Impl, typename NativeTraits<Profile>::Transport>,
-  public ZuIf<NativeTraits<Profile>::Transport::ID == Transport::TLS,
-    Transport_::TLSClose<Impl>, Transport_::NoTLSClose> {
+    App, Impl, typename NativeTraits<Profile>::Transport> {
   using HTTP = NativeTraits<Profile>;
   using Traits = HTTP::Transport;
   using Base = Transport_::ServerProtocol<App, Impl, Traits>;
-  friend Transport_::TLSClose<Impl>;
   using StreamBinding =
     H1::StreamBinding<Impl, Impl>;
 
@@ -1686,6 +1649,8 @@ public:
   Session &rxState() { return m_session; }
   const Session &rxState() const { return m_session; }
 
+  void bindingRejected_(ZiConnection *) { notifyDisconnect_1(); }
+
   void connected(Traits::Connected info) {
     m_session.connected(*impl());
     this->app()->connected(*impl(), HTTP::connected(ZuMv(info)));
@@ -1701,7 +1666,6 @@ public:
       }, this->app()->rxThread());
   }
   void notifyDisconnected_(bool peer) {
-    if constexpr (Traits::ID == Transport::TLS) this->endedTLS();
     if constexpr (Traits::ID == Transport::TCP) {
       this->drainTCP(peer, [](ZmRef<Impl> link, bool peer) {
 	link->notifyDisconnect_0(peer);
@@ -1776,9 +1740,7 @@ public:
   }
   void sent(ZmRef<ZiIOBuf> buf, bool ok) {
     Base::sent(ZuMv(buf), ok);
-    if constexpr (Traits::ID == Transport::TCP) return;
-    if constexpr (Traits::ID == Transport::TLS) this->sentTLS(ok);
-    else {
+    if constexpr (Traits::ID != Transport::TCP && Traits::ID != Transport::TLS) {
       if (!m_streamEnd || (ok && this->txQueue.count_())) return;
       m_streamEnd = false;
       streamTxClose();
@@ -1871,11 +1833,13 @@ public:
     ZmAssert(this->app()->txInvoked());
     m_streamTx = false;
     if constexpr (Traits::ID == Transport::TLS)
-      Transport_::TLSClose<Impl>::closeAfterTx();
+      this->finish_();
     else {
       bool pending;
-      if constexpr (Traits::ID == Transport::TCP) pending = this->pendingTCP();
-      else pending = this->txQueue.count_();
+      if constexpr (Traits::ID == Transport::TCP) {
+	if (!this->finishTCP_()) return;
+	pending = this->pendingTCP();
+      } else pending = this->txQueue.count_();
       if (pending) { m_streamEnd = true; return; }
       streamTxClose();
     }
@@ -1898,8 +1862,7 @@ private:
   bool			m_disconnected = false;
   alignas(Zm::CacheLineSize)
   bool			m_streamTx = false;	// Tx-owned
-  ZuCanOverlap ZuIf<Traits::ID == Transport::TLS,
-    Transport_::NoTLSClose, bool> m_streamEnd{}; // App Tx for cleartext
+  bool			m_streamEnd = false;	// App Tx for cleartext
 };
 
 namespace Native_ {

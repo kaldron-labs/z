@@ -241,8 +241,9 @@ public:
 
   ZiConnection *accepted(const ZiCxnInfo &ci) {
     if (!impl()->admit(ci)) return nullptr;
-    return new AppLink::Cxn(
-      new AppLink{impl(), ci}, ci);
+    auto link = new AppLink{impl(), ci};
+    this->ownLink(ZmRef{link});
+    return new AppLink::Cxn{impl(), ci, link};
   }
 
   bool admit(const ZiCxnInfo &) { return true; }
@@ -287,8 +288,9 @@ public:
   void listenFailed(bool transient) { user()->listenFailed(transient); }
   ZiConnection *accepted(const ZiCxnInfo &ci) {
     if (!user()->admit(ci)) return nullptr;
-    return new Link::Cxn(
-      new Link{this, ci, m_config}, ci);
+    auto link = new Link{this, ci, m_config};
+    this->ownLink(ZmRef{link});
+    return new Link::Cxn{this, ci, link};
   }
   bool start() {
     if (!Base::start()) return false;
@@ -390,6 +392,11 @@ friend Wire_;
   ~SrvLink() {
     Wire_::finalWire();
   }
+
+  bool bindAllowed_(Cxn *, bool attaching) {
+    return attaching && !this->cxn();
+  }
+  void bindingRejected_(Cxn *) { this->app()->user()->release(); }
 
   void connected(Ztls::Connected info) {
     if (info.alpn != "h2") {
@@ -905,8 +912,9 @@ public:
   void listenFailed(bool transient) { user()->listenFailed(transient); }
   ZiConnection *accepted(const ZiCxnInfo &ci) {
     if (!user()->admit(ci)) return nullptr;
-    return new Link::Cxn(
-      new Link{this, ci, m_config}, ci);
+    auto link = new Link{this, ci, m_config};
+    this->ownLink(ZmRef{link});
+    return new Link::Cxn{this, ci, link};
   }
   bool start() {
     if (!Base::start()) return false;
@@ -995,8 +1003,7 @@ class SrvLink :
   public ZmHeap<SrvLink<App>>,
   public Ztls::SrvLink<ServerHub<App>, SrvLink<App>,
     Transport_::TLSRxBufAlloc>,
-  public H2_::Wire<SrvLink<App>, typename App::H2Link>,
-  public Transport_::TLSClose<SrvLink<App>> {
+  public H2_::Wire<SrvLink<App>, typename App::H2Link> {
   friend inline ZuStringT<"Zhttp.Server.TLSLink"> ZmHeapID(SrvLink *);
 public:
   using Hub = ServerHub<App>;
@@ -1006,7 +1013,6 @@ public:
     Transport_::TLSRxBufAlloc>;
   using Wire = H2_::Wire<SrvLink, H2AppLink>;
 friend Wire;
-  friend Transport_::TLSClose<SrvLink>;
   using Cxn = Base::Cxn;
   using Active = typename H2ClearState<H2AppLink>::Active;
 
@@ -1021,6 +1027,11 @@ friend Wire;
   ~SrvLink() {
     Wire::finalWire();
   }
+
+  bool bindAllowed_(Cxn *, bool attaching) {
+    return attaching && !this->cxn();
+  }
+  void bindingRejected_(Cxn *) { this->app()->user()->release(); }
 
 private:
   using Base::send;
@@ -1054,7 +1065,6 @@ public:
   void disconnected(bool peer) {
     if (m_down) return;
     m_down = true;
-    this->endedTLS();
     Wire::stopWire();
     if (m_h1) {
       m_h1->disconnected_(peer);
@@ -1104,15 +1114,7 @@ public:
     const auto &user = *this->app()->user();
     return AppHPackSeedPlans<ZuDecay<decltype(user)>>::get(user);
   }
-  void sent(ZmRef<ZiIOBuf> buffer, bool ok) {
-    Base::sent(ZuMv(buffer), ok);
-    this->sentTLS(ok);
-  }
-private:
-  void streamTxClose() {
-    this->app()->rxRun([link = ZmRef(this)]() mutable { link->disconnectNative(); });
-  }
-public:
+  void closeAfterTx() { Base::finish_(); }
   void disconnectNative() { Base::disconnect(); }
   void drain() {
     if (m_version != Version::H2 || m_draining || m_down) return;

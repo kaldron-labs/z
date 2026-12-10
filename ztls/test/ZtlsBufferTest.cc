@@ -432,6 +432,7 @@ template <typename State> struct BaseClient : public Ztls::Client<BaseClient<Sta
   struct Link : ZmHeap<Link>, Ztls::CliLink<BaseClient, Link, RxBufAlloc> {
   friend inline ZuStringT<"Ztls.BufferTest.CliLink"> ZmHeapID(Link *);
     using BaseLink = Ztls::CliLink<BaseClient, Link, RxBufAlloc>;
+    ZmRef<typename BaseLink::Cxn> socket;
     ZmAtomic<unsigned>	rxOffset{0};
 
     Link(BaseClient *app) : BaseLink{app, ZuID{"client"}} { }
@@ -440,6 +441,7 @@ template <typename State> struct BaseClient : public Ztls::Client<BaseClient<Sta
     {
       auto &state = this->app()->state;
       if (state.checkALPN && info.alpn != "h2") state.fail("server ALPN preference lost");
+      socket = this->cxn();
       checkQueues(*this);
       state.cliConnected = 1;
       state.cliTlsver = unsigned(info.version);
@@ -453,7 +455,7 @@ template <typename State> struct BaseClient : public Ztls::Client<BaseClient<Sta
     void disconnected(bool peer)
     {
       auto &state = this->app()->state;
-      if (!this->txQueue.empty_())
+      if (socket && ZuMv(socket)->txPacketCount())
 	state.fail("client disconnect completed before I/O Tx drained");
       state.cliPeerClosed = peer;
       state.doneOne();
@@ -549,6 +551,7 @@ template <typename State> struct BaseServer : public Ztls::Server<BaseServer<Sta
   struct Link : ZmHeap<Link>, Ztls::SrvLink<BaseServer, Link, RxBufAlloc> {
   friend inline ZuStringT<"Ztls.BufferTest.SrvLink"> ZmHeapID(Link *);
     using BaseLink = Ztls::SrvLink<BaseServer, Link, RxBufAlloc>;
+    ZmRef<typename BaseLink::Cxn> socket;
     ZmAtomic<unsigned>	rxOffset{0};
 
     Link(BaseServer *app) : BaseLink{app} { }
@@ -557,6 +560,7 @@ template <typename State> struct BaseServer : public Ztls::Server<BaseServer<Sta
     {
       auto &state = this->app()->state;
       if (state.checkALPN && info.alpn != "h2") state.fail("server ALPN preference lost");
+      socket = this->cxn();
       checkQueues(*this);
       state.srvConnected = 1;
       state.srvTlsver = unsigned(info.version);
@@ -565,7 +569,7 @@ template <typename State> struct BaseServer : public Ztls::Server<BaseServer<Sta
     void disconnected(bool)
     {
       auto &state = this->app()->state;
-      if (!this->txQueue.empty_())
+      if (socket && ZuMv(socket)->txPacketCount())
 	state.fail("server disconnect completed before I/O Tx drained");
       if (!state.multi && state.srvConnected.load_())
 	queueTelemetry(*this, state.srvRx, state.srvTx);
@@ -620,7 +624,8 @@ template <typename State> struct BaseServer : public Ztls::Server<BaseServer<Sta
   };
 
   using Cxn = Link::Cxn;
-  Cxn *accepted(const ZiCxnInfo &ci) { return new Cxn(new Link(this), ci); }
+  Cxn *accepted(const ZiCxnInfo &ci)
+  { return new Cxn(this, ci, this->ownLink(ZmRef{new Link(this)})); }
 
   BaseServer(State &state_, ZiIP ip_) : state(state_), ip(ip_) { }
 

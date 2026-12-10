@@ -115,6 +115,14 @@ memory failures:
   OpenSSL documents [system entropy polling](https://docs.openssl.org/3.5/man3/RAND_add/)
   and [borrowed certificate public keys](https://docs.openssl.org/3.5/man3/X509_get_pubkey/).
 
+## SBE and FIXP peers
+
+The SBE suite uses the Aeron-generated Java codec for independent
+quote and nested-book encodings in both byte orders. The FIXP session
+suite runs Z and pinned fix2 in both roles over standard SOFH, with a
+recoverable return flow. Their fixture commands, dependency pins,
+and wire assertions are documented together. [SBE and FIXP fixture guide](sbe/README.md)
+
 ## Dependency routing and TLS check
 
 After building the SDK and configured fixture programs:

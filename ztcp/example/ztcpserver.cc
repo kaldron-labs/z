@@ -81,7 +81,10 @@ struct App::Link :
 
 ZiConnection *App::accepted(const ZiCxnInfo &ci)
 {
-  return new Link::Cxn(new Link(this), ci);
+  ZmRef<Link> link = new Link(this);
+  auto cxn = new Link::Cxn(this, ci, link.ptr());
+  ownLink(ZuMv(link));
+  return cxn;
 }
 
 void usage()

@@ -46,6 +46,10 @@ public:
 
   void restore_(Key received) { m_received = received; }
 
+  void observe_(Key received) {
+    if (received > m_received) m_received = received;
+  }
+
   Key tail() const {
     auto tail = Queue::tail();
     return tail > m_received ? tail : m_received;
@@ -109,7 +113,15 @@ public:
   bool held_() const { return m_held; }
   Span gap_() const { return m_queue.gap(); }
 
-  unsigned receive_(ZmRef<Msg> msg) {
+  // Observe a peer's advertised next key without manufacturing a queue node.
+  bool observe_(uint64_t next) {
+    if (!next || next - 1 > m_limits.sequenceLimit) return false;
+    m_queue.observe_(next);
+    return true;
+  }
+
+  // bytes/count cover an externally retained in-order delivery taken from us.
+  unsigned receive_(ZmRef<Msg> msg, uint64_t heldBytes = 0, unsigned heldCount = 0) {
     auto &item = msg->data();
     typename Queue::Fn fn{item};
     uint64_t key = fn.key(), bytes = item.retainedBytes();
@@ -118,12 +130,25 @@ public:
     if (key < expected_()) return SeqResult::Low;
     if (m_queue.has(key)) return SeqResult::Duplicate;
     bool queued = m_held || m_scheduled || key != expected_();
-    if (queued && (m_queue.count_() >= m_limits.readAheadCount ||
-	bytes > m_limits.readAheadBytes || m_bytes > m_limits.readAheadBytes - bytes))
+    if (queued &&
+	(heldCount >= m_limits.readAheadCount ||
+	  m_queue.count_() >= m_limits.readAheadCount - heldCount ||
+	  heldBytes > m_limits.readAheadBytes || bytes > m_limits.readAheadBytes - heldBytes ||
+	  m_bytes > m_limits.readAheadBytes - heldBytes - bytes))
       return SeqResult::Overload;
     m_bytes += bytes;
     Base::rcvd(ZuMv(msg));
     return SeqResult::Accepted;
+  }
+
+  // Final retirement can discard queued input. Transport loss uses hold_().
+  void clear_(uint64_t next = 1) {
+    ZmAssert(next && next - 1 <= m_limits.sequenceLimit);
+    hold_();
+    Base::rxReset(next);
+    Base::startQueuing();
+    m_requested = {};
+    m_bytes = 0;
   }
 
   void hold_() {

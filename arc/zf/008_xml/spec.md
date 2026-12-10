@@ -7,16 +7,15 @@ save it again. A user-defined type selects its XML format with
 `ZfXML_Fmt`. Field properties on the XML facet describe where each value
 appears.
 
-The first intended consumer is a future `zsbe` schema compiler alongside
-`zfb` and `zpb`. SBE uses XML for schema definitions and a binary encoding
-for messages. The XML adapter comes first. The SBE codec, transport framing,
-and exchange session handling are separate work.
+SBE uses XML for schema definitions. These schemas exercise namespace and
+declaration-order handling in XML fixtures. The binary message adapter,
+[ZfixSBE](../../zfix/010_sbe/requirements.md), takes its mapping from C++ field metadata.
 
 ## Adapter conventions
 
-`ZfXML` is a latency-sensitive text adapter. Its first consumer reads SBE
-schema files, but applications may also load XML on a latency-sensitive
-message path. Prioritize speed, efficiency, and resilience on the ordinary
+`ZfXML` is a latency-sensitive text adapter. Applications may read SBE
+schema files or load XML on a latency-sensitive message path.
+Prioritize speed, efficiency, and resilience on the ordinary
 typed load/save path. Minimize copies and per-message heap allocations.
 Follow the `ZfJSON` scan/tree/handler model. The scan result owns the
 structural nodes, and spans refer to the caller's buffer. An XML element

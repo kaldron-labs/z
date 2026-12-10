@@ -11,6 +11,7 @@
 #include <zof/ZmBlock.hh>
 #include <zof/ZmContext.hh>
 #include <zof/ZmSemaphore.hh>
+#include <zof/ZiLog.hh>
 #include <zof/ZiResolver.hh>
 #include <zof/ZiTx.hh>
 #include <zof/Zquic.hh>
@@ -725,6 +726,9 @@ int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZiTestResidue::init("zgrpcclienttest");
+  ZiLog::init("zgrpcclienttest");
+  ZiTestResidue::setLogSink();
+  ZiLog::start();
   ZuTestMain();
   ZuTestCall(nativeCodes);
   ZuTestCall(initFinal);
@@ -757,4 +761,5 @@ int main(int argc, char **argv)
   ZuTestCall(wire, true, true, Mode::Deadline);
   ZuTestCall(wire, false, true, Mode::LateRx);
   ZuTestCall(wire, true, true, Mode::LateRx);
+  ZiLog::stop();
 }

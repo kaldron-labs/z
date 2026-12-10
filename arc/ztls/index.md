@@ -14,3 +14,4 @@
 - [011 · review ztls direct2 md](011_review_ztls_direct2_md/index.md) · 2026-11-19
 - [012 · modify ztls dependents](012_modify_ztls_dependents/index.md) · 2026-11-20
 - [013 · update ztls egm bootstrap](013_update_ztls_egm_bootstrap/index.md) · 2026-11-20
+- [014 · connection ownership and link binding](014_refactor/index.md) · 2026-12-09

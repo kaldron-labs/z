@@ -304,6 +304,7 @@ private:
     ZmRef<ZiIOBuf> allocTx() { return link->impl()->fixAllocTx(0); }
 
     bool admitFrameTx(TxBody::Ref b, TxContext c, ZmRef<ZiIOBuf> f, ZuDateTime) {
+      if (!c.epoch || !c.seqNo) return Wire::refuse_();
       return Wire::admit_(ZuMv(b), c, ZuMv(f));
     }
 
@@ -355,6 +356,8 @@ private:
   };
 
 public:
+  using Config = SessionConfig;
+
   explicit Link(SessionConfig config, LinkLimits limits = {}, uint64_t epoch = 1) :
     m_gapRetry{limits.gapRetry}, m_codec{limits.tx.codec},
     m_rx{this, config, limits.rx, epoch}, m_native{limits}, m_framer{limits.rx.codec},
@@ -413,9 +416,8 @@ public:
   }
 
   void transportSent(ZmRef<ZiIOBuf> buf, bool ok) {
-    buf->owner = this;
-    app()->txRun([buf = ZuMv(buf), ok] {
-      auto link = static_cast<Link *>(buf->owner);
+    app()->txRun([owner = ZmRef{impl()}, buf = ZuMv(buf), ok] {
+      auto link = static_cast<Link *>(owner.ptr());
       link->m_tx.Wire::record_(buf.ptr(), ok); link->m_tx.checkStop();
     });
   }

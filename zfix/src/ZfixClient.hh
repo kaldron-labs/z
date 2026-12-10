@@ -23,14 +23,14 @@ template <typename App, typename Impl, typename MTList, typename Net = TCP,
   typename TxAlloc = typename Net::template TxBufAlloc<>,
   template <typename, typename> class Engine = Link>
 class CliLink : public Net::template CliLink<App, Impl, RxAlloc, TxAlloc>,
-    public Engine<Impl, NativeRx<Net>>, public LinkHooks<Impl, Net>,
-    public NetInput<Impl, Net> {
+    public Engine<Impl, NativeRx>, public LinkHooks<Impl, Net> {
   ZuAssert((ZuIs_<typename TxAlloc::Buf, ZiIOBuf>{}));
   using NetBase = Net::template CliLink<App, Impl, RxAlloc, TxAlloc>;
-  using EngineBase = Engine<Impl, NativeRx<Net>>;
+  using EngineBase = Engine<Impl, NativeRx>;
   using Hooks = LinkHooks<Impl, Net>;
 public:
   using MessageCatalog = MTList;
+  using Config = typename EngineBase::Config;
   using NetBase::app;
   using NetBase::impl;
   using EngineBase::send;
@@ -45,18 +45,18 @@ public:
   using typename NetBase::RxBufAlloc;
   using typename NetBase::TxBufAlloc;
 
-  CliLink(App *app, SessionConfig config, uint64_t epoch = 1) :
+  CliLink(App *app, Config config, uint64_t epoch = 1) :
     CliLink{app, ZuMv(config), app->fixLinkLimits(), epoch} { }
 
-  CliLink(App *app, SessionConfig config, LinkLimits limits, uint64_t epoch = 1) :
+  CliLink(App *app, Config config, LinkLimits limits, uint64_t epoch = 1) :
     NetBase{app}, EngineBase{Hooks::role(ZuMv(config), true), limits, epoch} {
     if constexpr (!Net::Encrypted) NetBase::rxCap_(Hooks::fixRxCap(limits));
   }
 
-  CliLink(App *app, ZuID id, SessionConfig config, uint64_t epoch = 1) :
+  CliLink(App *app, ZuID id, Config config, uint64_t epoch = 1) :
     CliLink{app, ZuMv(id), ZuMv(config), app->fixLinkLimits(), epoch} { }
 
-  CliLink(App *app, ZuID id, SessionConfig config,
+  CliLink(App *app, ZuID id, Config config,
       LinkLimits limits, uint64_t epoch = 1) :
     NetBase{app, ZuMv(id)},
     EngineBase{Hooks::role(ZuMv(config), true), limits, epoch} {
@@ -65,23 +65,25 @@ public:
 
   using EngineBase::connectAllowed_;
 
-  void connectRetired_() { this->clearInput(); this->transportDown_0(false); }
+  void connectRetired_() { this->transportDown_0(false); }
 
   bool connectSocket_(bool replacing) {
     if (!NetBase::connectSocket_(replacing)) return false;
-    this->clearInput(); return this->transportBind(replacing);
+    return this->transportBind(replacing);
   }
 
-  void connected(typename Net::Connected) { this->clearInput(); this->transportUp_0(); }
+  void connected(typename Net::Connected) { this->transportUp_0(); }
 
-  void disconnected(bool peer) { this->clearInput(); this->transportDown_0(peer); }
-
-  int process(typename Net::RxStream &s) {
-    NetInput<Impl, Net>::input_(s);
-    return this->process_(s);
+  void disconnected(bool peer) {
+    if (!this->cxn()) this->transportDown_0(peer);
   }
+
+  int process(typename Net::RxStream &s) { return this->process_(s); }
 
   bool sendRecord(ZmRef<ZiIOBuf> b) { return NetBase::send_(ZuMv(b)); }
+  bool sendBoundRecord(ZmRef<ZiIOBuf> b, const Cxn *cxn, uint64_t gen) {
+    return NetBase::sendBound_(ZuMv(b), cxn, gen);
+  }
 
   void txPacketized(const ZiIOBuf *plain, ZmRef<ZiIOBuf> packet) {
     if constexpr (Net::Encrypted) this->transportPacketized(plain, ZuMv(packet));

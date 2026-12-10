@@ -27,6 +27,45 @@ static void push(Stream &stream, ZuCSpan bytes) {
   auto buf = alloc(); buf->append(bytes); stream.push(ZuMv(buf));
 }
 
+static void pendingLogon() {
+  ZuTestScope(pendingLogon);
+  char storage[192];
+  Fmt::FrameWriter writer{{storage, sizeof(storage)}, "FIX.4.4"};
+  writer.body() << "35=A\1" "49=CLIENT\1" "56=SERVER\1" "34=1\1"
+    "52=20261209-00:00:00\1" "98=0\1" "108=30\1";
+  auto wire = writer.finish();
+  ZuCheck(bool(wire));
+  if (!wire) return;
+  auto allocator = ZfixTest::Allocator<BufferAllocator>::get();
+  for (unsigned split = 0; split < wire.data.length(); ++split) {
+    Stream stream;
+    PendingLogon pending{{}};
+    RxMsg msg;
+    if (split) {
+      push(stream, {wire.data.data(), split});
+      ZuCheck(pending.inspect_(stream, allocator, msg) == 0);
+    }
+    auto tail = alloc();
+    tail->append({wire.data.data() + split, unsigned(wire.data.length()) - split});
+    tail->append(Wire);
+    stream.push(ZuMv(tail));
+    ZuCheck(pending.inspect_(stream, allocator, msg) == 1);
+    ZuCheck(msg.sender == "CLIENT" && msg.target == "SERVER" && msg.seqNo == 1);
+    ZuCheck(stream.length() == wire.data.length() + sizeof(Wire) - 1);
+
+    RxFramer framer;
+    ZmRef<ZiIOBuf> out;
+    ZuCheck(framer.next_(stream, alloc, out) == 1 && out->cspan() == wire.data);
+    ZuCheck(framer.next_(stream, alloc, out) == 1 && out->cspan() == Wire && !stream);
+  }
+  Stream stream;
+  PendingLogon pending{{}};
+  RxMsg msg;
+  push(stream, Wire);
+  ZuCheck(pending.inspect_(stream, allocator, msg) == -1);
+  ZuCheck(stream.length() == sizeof(Wire) - 1);
+}
+
 static void splits() {
   ZuTestScope(splits);
   for (unsigned split = 0; split <= (sizeof(Wire) - 1); ++split) {
@@ -242,6 +281,7 @@ static void binarySplits() {
 int main(int argc, char **argv) {
   parse(argc, argv); ZuTestMain();
   ZuTestCall(binarySplits);
+  ZuTestCall(pendingLogon);
   ZuTestCall(splits);
   ZuTestCall(bytes);
   ZuTestCall(coalesced);

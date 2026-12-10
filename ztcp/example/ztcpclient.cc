@@ -117,15 +117,20 @@ int main(int argc, char **argv)
   Zi::IOBufAllocator *tx = App::Link::txAllocator(&mx);
   Ztcp::ClientParams params(&mx, "3", "4");
   params.txAllocator(tx);
-  if (!app.init(ZuMv(params))) return 1;
-  if (!mx.start()) return 1;
+  if (!app.init(ZuMv(params)) || !mx.start() || !app.start()) {
+    app.final();
+    mx.stop();
+    ZiLog::stop();
+    return 1;
+  }
   {
     ZmRef<App::Link> link = new App::Link(&app);
     link->connect(server, port);
     app.sem.wait();
   }
+  bool stopped = app.stop();
   app.final();
   mx.stop();
   ZiLog::stop();
-  return 0;
+  return stopped && app.count.load_() == repeat ? 0 : 1;
 }

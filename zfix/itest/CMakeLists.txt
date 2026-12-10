@@ -57,6 +57,9 @@ foreach(suite IN LISTS fix_transport_suites)
   endforeach()
 endforeach()
 
+z_add_fix_transport_test(zfix-fixp-tcp fixp_io_test.cc tcp OFF)
+z_add_fix_transport_test(zfix-fixp-tls fixp_io_test.cc tls OFF)
+
 z_add_test_executable(zfix_demo zfix_demo.cc ../test/ZfixDemo.cc)
 target_link_libraries(zfix_demo PRIVATE Zfix)
 z_add_tap_test(zfix_demo_test)

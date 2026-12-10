@@ -169,8 +169,6 @@ struct Ztls_API Cxn {
   Ztls_::TrafficProtection		txTraffic{};
   bool					needsKeyUpdate = false;
   bool					keyUpdateSendRequest = false;
-  bool					txClosing = false;
-  uint64_t				txGeneration = 0;
 
   Cxn(const Cxn &) = delete;
   Cxn &operator=(const Cxn &) = delete;

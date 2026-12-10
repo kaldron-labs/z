@@ -40,8 +40,8 @@ struct SrvApp {
   ZmSemaphore arrived;
   ZmSemaphore cancelled_;
   ZmSemaphore closed_;
-  ZmFn<void()> deferred;
-  ZmFn<void()> deferredBatch;
+  ZmFn<bool()> deferred;
+  ZmFn<bool()> deferredBatch;
   unsigned failures = 0;
   unsigned calls = 0;
 
@@ -59,7 +59,7 @@ struct SrvApp {
     ++calls;
     if (value.value == 43) {
       deferredBatch = [value, token = ZuMv(token)]() mutable {
-	token->complete(Zjrpc::Reply<EchoOK>{value});
+	return token->complete(Zjrpc::Reply<EchoOK>{value});
       };
       arrived.post();
       return;
@@ -67,8 +67,10 @@ struct SrvApp {
     if (value.value == 42) {
       (void)token->progress(1, 2, "working");
       (void)token->log("info", "message", "test");
+    }
+    if (value.value == 42 || value.value == 19) {
       deferred = [value, token = ZuMv(token)]() mutable {
-	token->complete(Zjrpc::Reply<EchoOK>{value});
+	return token->complete(Zjrpc::Reply<EchoOK>{value});
       };
       arrived.post();
       return;
@@ -308,8 +310,8 @@ static void testWS(const Zquic::Test::TempDir &temp, unsigned port)
   if (clientStarted && !ready) ZuCheckRT(client.stop());
   cli.link = nullptr;
   ZuCheckRT(server.stop());
-  srv.deferred = {};
-  srv.deferredBatch = {};
+  auto stale = ZuMv(srv.deferred);
+  auto cancelled = ZuMv(srv.deferredBatch);
   if (ready) {
     bool serverRestarted = server.start();
     bool listeningAgain = serverRestarted && wait(srv.listening_);
@@ -320,8 +322,15 @@ static void testWS(const Zquic::Test::TempDir &temp, unsigned port)
     ZuCheckRT(readyAgain && cli.era == Zmcp::Era::Modern);
     if (readyAgain) {
       ZmRef<Call> fresh = new Call{};
-      bool sent = client.template call<Echo>(Value{19}, fresh);
-      bool completed = sent && wait(fresh->done);
+      bool arrived = client.template call<Echo>(Value{19}, fresh) && wait(srv.arrived);
+      ZuCheckRT(arrived);
+      ZuCheckRT(stale && !stale());
+      ZuCheckRT(cancelled && !cancelled());
+      if (arrived) {
+	auto complete = ZuMv(srv.deferred);
+	ZuCheckRT(complete());
+      }
+      bool completed = arrived && wait(fresh->done);
       ZuCheckRT(completed && fresh->value == 19 && !fresh->failures);
     }
     if (clientRestarted) ZuCheckRT(client.stop());

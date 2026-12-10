@@ -1,0 +1,7 @@
+add_executable(zfix-example-client zfix.cc)
+add_executable(zfix-example-server zfixd.cc)
+foreach(target IN ITEMS zfix-example-client zfix-example-server)
+  z_target_build_options("${target}")
+  target_link_libraries("${target}" PRIVATE Zfix)
+  add_dependencies("${Z_ROLE_TARGET}" "${target}")
+endforeach()

@@ -201,11 +201,11 @@ void sendH1Response(Stream &stream, ZuCSpan body)
 template <typename Stream>
 void sendH3Response(Stream &stream, ZuCSpan body)
 {
-  auto ref = stream.link()->findStream(stream.id());
+  auto ref = stream.cxn()->findStream(stream.id());
   if (!ref) return;
   ZtString<> body_{body};
-  stream.link()->app()->txInvoke([
-    link = stream.link(), ref, body_ = ZuMv(body_)
+  stream.cxn()->app()->txInvoke([
+    link = stream.cxn(), ref, body_ = ZuMv(body_)
   ]() mutable {
     auto tx = ref->txStream_();
     H3ResponseBuilder builder{body_};
@@ -431,11 +431,11 @@ void sendH1Request(Stream &stream, ZuCSpan body)
 template <typename Stream>
 void sendH3Request(Stream &stream, ZuCSpan body)
 {
-  auto ref = stream.link()->findStream(stream.id());
+  auto ref = stream.cxn()->findStream(stream.id());
   if (!ref) return;
   ZtString<> body_{body};
-  stream.link()->app()->txInvoke([
-    link = stream.link(), ref, body_ = ZuMv(body_)
+  stream.cxn()->app()->txInvoke([
+    link = stream.cxn(), ref, body_ = ZuMv(body_)
   ]() mutable {
     auto tx = ref->txStream_();
     H3RequestBuilder builder{body_};
@@ -526,7 +526,9 @@ struct TCPServer::Link :
 
 ZiConnection *TCPServer::accepted(const ZiCxnInfo &ci)
 {
-  return new Link::Cxn(new Link(this), ci);
+  auto link = new Link{this};
+  ownLink(ZmRef{link});
+  return new Link::Cxn{this, ci, link};
 }
 
 struct TLSServer : public Ztls::Server<TLSServer> {
@@ -583,7 +585,9 @@ struct TLSServer::Link :
 
 ZiConnection *TLSServer::accepted(const ZiCxnInfo &ci)
 {
-  return new Link::Cxn(new Link(this), ci);
+  auto link = new Link{this};
+  ownLink(ZmRef{link});
+  return new Link::Cxn{this, ci, link};
 }
 
 struct H3ServerLink;

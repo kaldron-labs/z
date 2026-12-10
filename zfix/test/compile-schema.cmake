@@ -17,6 +17,12 @@ endif()
 foreach(directory IN LISTS INCLUDE_DIRS)
   list(APPEND flags "-I${directory}")
 endforeach()
+list(APPEND flags -w)
+if(NOT SHOULD_COMPILE)
+  # A negative case asserts on the first diagnostic. Stop before cascades
+  # from attempting to instantiate the rest of the deliberately invalid code.
+  list(APPEND flags -Wfatal-errors)
+endif()
 execute_process(
   COMMAND "${COMPILER}" ${flags} -std=gnu++23 -fsyntax-only "${SOURCE}"
   RESULT_VARIABLE result OUTPUT_VARIABLE output ERROR_VARIABLE errors)

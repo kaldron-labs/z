@@ -1,0 +1,23 @@
+# Independent interop fixture inputs.
+FIXP_STANDARD_SOURCE=https://github.com/FIXTradingCommunity/fixp-specification.git
+FIXP_STANDARD_COMMIT=af0e9d7eca87b2b7a9a1ace996dd3076013e37d2
+FIXP_STANDARD_SCHEMA_SHA256=e14417224cbd625ca21fab118ef8ac1776a0ad7c70799950e1d3e807f4dcdac1
+
+AERON_SBE_SOURCE=https://github.com/aeron-io/simple-binary-encoding.git
+AERON_SBE_VERSION=1.42.1
+AERON_SBE_COMMIT=d92e83ed63e097fa6706440479e62c615fdb243d
+AERON_SBE_ARTIFACT=uk.co.real-logic:sbe-all:1.42.1
+AERON_SBE_JAR_SHA256=97de6dd7999f20e9ca2383efd3189a0aa117b0a4d3432f13a393ecff67b2479e
+QUOTE_SCHEMA_SHA256=b2e73722b1c6de71f67a2ca03c859a6f9e71127929b3ebd482ba8d8b3c503d5e
+BOOK_SCHEMA_SHA256=6434fe633d293bada8a1a9eadceb000f509b59395ec39ca12bb8866ceccdf622
+
+# Both point-to-point roles and recovery qualified using standard SOFH.
+FIX2_SOURCE=https://github.com/sylr/fix2.git
+FIX2_COMMIT=7edb44b50133299038a6a53eb8c8ecf8bb447f7c
+FIX2_SCHEMA_SHA256=e14417224cbd625ca21fab118ef8ac1776a0ad7c70799950e1d3e807f4dcdac1
+
+# Initial candidate, retained to reproduce the Idempotent handshake and recovery limitation.
+SILVERFLASH_SOURCE=https://github.com/FIXTradingCommunity/silverflash.git
+SILVERFLASH_VERSION=1.1.2-SNAPSHOT
+SILVERFLASH_COMMIT=ef066d2ffd4d123763e226c7caca1a976041e9f7
+SILVERFLASH_SCHEMA_SHA256=ecdc91bba65c36f497d85dfb661ae06dbfd7582c40558ecd5934c7bfba1ae269

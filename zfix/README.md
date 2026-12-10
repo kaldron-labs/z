@@ -53,6 +53,14 @@ to `LinkTx::sent_`, followed by `writable_` on success; local completion never
 advances peer acknowledgement. Close the adapter after physical I/O Tx drains,
 then drain its posted completions before releasing the enclosing owner.
 
+The application owns the FIX session link across native connections. The link
+retains its bound TCP or TLS connection. A server may preselect that link in
+the native constructor or inspect an unbound connection's first message with
+`PendingLogon`. The latter borrows the parsed fields during the pending Rx
+callback. The native stream retains the bytes until the application validates
+the candidate and the bind publishes the output route. Resuming managed or raw
+ingress uses the native connection drain on application Rx.
+
 The application selects and supplies its Rx and formatting Tx allocators through
 `rxAllocator()` and `txAllocator()` on the FIX transport parameters before
 endpoint initialization. For TLS, FIX retains the formatting allocator in its
@@ -75,6 +83,55 @@ Socket completions retain the completed buffer reference and follow the existing
 `ZiTx` queue and `ZiTxContext` cursor. FIFO completion of the final TLS record
 completes its frame; native send errors close the connection and fail unfinished
 frames through the existing teardown path.
+
+## SBE and managed FIXP
+
+Include `<zof/ZfixSBE.hh>` and link `ZfixFmt` to encode and decode
+bounded SBE messages. Select a schema, template ID, and facet with
+`ZfixSBE::MT`. One object can carry a nullable number and an opaque
+payload in either TagValue or SBE.
+
+```cpp
+using namespace ZuFieldProp;
+
+struct Report {
+  ZuBox<uint16_t> quantity;
+  ZuBSpan payload;
+};
+
+ZfStruct(, Report, (quantity,, UInt16), (payload,, Bytes));
+ZfStructRender(, Report, FIX,
+  (quantity, FIX::ID<38>, FIX::Opt),
+  (payload, FIX::ID<95>, FIX::Binary<96>));
+ZfStructRender(, Report, SBE,
+  (quantity, SBE::ID<38>, SBE::Opt),
+  (payload, SBE::ID<96>, SBE::VarData<uint16_t>));
+
+using ReportEntry = ZfixSBE::MT<Report, 7, 42>;
+```
+
+`ZfixSBE::verify<ReportEntry>` reports the consumed extent or the first
+unresolved offset. On verified bytes, `view<ReportEntry>` exposes
+borrowed fields. `load` and `update` apply the field metadata to native
+storage. `encodedSize` measures layout and payload capacity before
+`save` writes into a caller-owned buffer.
+
+Include `<zof/ZfixFIXPLink.hh>` and link `Zfix` for FIXP 1.0.
+`Zfix::FIXP::Client` and `Server` take a typed SBE catalog, a TCP or TLS
+transport, and a framing type. Their default framing is SOFH with the
+inclusive length and little-endian SBE encoding identifier. Alternate
+framing uses `ZfixSBE::StreamFrame<Header>`. The server's pending
+connection uses `FIXP::Pending<Link>` to select an application-owned
+link by UUID before binding that same connection.
+
+The receive hook takes `Zfix::FIXPRequestContext` and a typed SBE view
+or a materialized object. Copy the context with any borrowed fields
+that outlive the hook. An application can authorize a typed reply with
+`fixReplyRx`, hold bounded deferred work with `work<Entry>`, or pause
+receive admission with `fixAdmitRx` and resume with the binding token.
+Recoverable output uses bounded history and the optional
+`fixArchiveTx` and `fixHistoryTx` hooks. `fixCompleteTx` reports local
+transport completion. [SBE and FIXP verification](../arc/zfix/010_sbe/codec_verification.md)
 
 ## Catalog decoding
 

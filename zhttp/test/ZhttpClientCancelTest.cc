@@ -2343,7 +2343,8 @@ void retryLimit(bool noReplay = false, bool tls = false)
     .tcp(true).tls(true).quic(false);
   bool started;
   if (tls) {
-    config.tcp(false).tls(true).secure(true).maxRetries(0);
+    config.tcp(false).tls(true).secure(true);
+    if (noReplay) config.maxRetries(0);
     started = app.init(
       Zhttp::HubConfig{&mx, "3", "4"}, 1, config,
       Zhttp::TCPConfig{}, Zhttp::H2Config{}, Zhttp::QUICConfig{});
@@ -2387,6 +2388,7 @@ void retryLimit(bool noReplay = false, bool tls = false)
 }
 
 void retryNoReplay() { retryLimit(true); }
+void tlsRetryLimit() { retryLimit(false, true); }
 void tlsNoReplay() { retryLimit(true, true); }
 
 void configuration()
@@ -3265,6 +3267,7 @@ int main(int argc, char **argv)
   ZuTestCall(crossOriginRedirect);
   ZuTestCall(retryLimit);
   ZuTestCall(retryNoReplay);
+  ZuTestCall(tlsRetryLimit);
   ZuTestCall(tlsNoReplay);
   ZuTestCall(resolverLifecycle);
 #endif

@@ -135,6 +135,7 @@ static void testIO()
   ZuCheckRT(requests.open(), (return));
   ZuCheckRT(replies.open(), (return));
   ZiMultiplex mx{mxParams()};
+  ZuCheckRT(Zjrpc::registerStdioAllocators(&mx), (return));
   ZuCheckRT(mx.start(), (return));
   SrvApp srv;
   CliApp cli;
@@ -142,12 +143,12 @@ static void testIO()
   Zjrpc::IOClient<CliApp, Catalog> client;
   ZuCheckRT(server.init(&mx, Zjrpc::StdioConfig{}
     .input(requests.read).output(replies.write)
-    .rxThread("srvRx").txThread("srvTx"), &srv));
+    .rxThread("srvRx").txThread("srvTx"), &srv), (return));
   ZuCheckRT(client.init(&mx, Zjrpc::StdioConfig{}
     .input(replies.read).output(requests.write)
-    .rxThread("cliRx").txThread("cliTx"), &cli));
-  ZuCheckRT(server.start());
-  ZuCheckRT(client.start());
+    .rxThread("cliRx").txThread("cliTx"), &cli), (return));
+  ZuCheckRT(server.start(), (return));
+  ZuCheckRT(client.start(), (return));
   ZmRef<Call> call = new Call{};
   ZuCheckRT(client.call<Echo>(Value{42}, call));
   srv.arrived.wait();
@@ -223,6 +224,7 @@ static void testInitAndFailure()
 {
   ZuTestScopeRT(testInitAndFailure);
   ZiMultiplex mx{mxParams()};
+  ZuCheckRT(Zjrpc::registerStdioAllocators(&mx), (return));
   ZuCheckRT(mx.start(), (return));
   CliApp app;
   Zjrpc::IOClient<CliApp, Catalog> client;

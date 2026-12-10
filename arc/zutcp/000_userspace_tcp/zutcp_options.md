@@ -22,7 +22,7 @@ These sources provide mechanisms, not evidence that their performance or correct
 
 **Decision:** The author selected OQ-1.A in the plan: transport parameters directly in plaintext Initial payloads, with Initial/ACK-bearing Initial response/ACK establishment. The options below are historical alternatives; Option B is not selected.
 
-The first deliverable stays neither QUIC nor TCP. Remove encryption and TLS completely; do not replace them with a null cipher or retain a TLS dependency disguised as an unencrypted mode. The copied server currently calls `initTLS_()`, `startHandshake_()`, and `markEstablished_()` in [ZquicSrvLink.hh](../../../zquic/src/ZquicSrvLink.hh). Deleting these requires a replacement establishment trigger.
+The first deliverable stays neither QUIC nor TCP. Remove encryption and TLS completely; do not replace them with a null cipher or retain a TLS dependency disguised as an unencrypted mode. The copied server currently calls `initTLS_()`, `startHandshake_()`, and `markEstablished_()` in [ZquicSrvCxn.hh](../../../zquic/src/ZquicSrvCxn.hh). Deleting these requires a replacement establishment trigger.
 
 ### Option A: Minimal plaintext setup exchange
 

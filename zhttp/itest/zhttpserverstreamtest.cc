@@ -674,6 +674,9 @@ void activeStop()
   if (!state.port) return;
 
   ZiMultiplex mx{mxParams()};
+  auto meta = Zhttp::BodyRx::registerAllocator(&mx);
+  ZuCheckRT(meta, log_("register response metadata allocator"));
+  if (!meta) return;
   state.mx = &mx;
   state.checkThreads = true;
   Zhttp::HubConfig hub{&mx, "3", "4"};
@@ -756,7 +759,10 @@ void activeStop()
       link->ZmPolymorph::debug();
   }
 #endif
-  if (link) link->parser.state = &state;
+  if (link) {
+    link->parser.state = &state;
+    link->parser.bodyAllocator(meta);
+  }
   if (link) link->connect("localhost", state.port);
   bool connected = link &&
     state.connected.timedwait(Zm::now(10)) == 0;
