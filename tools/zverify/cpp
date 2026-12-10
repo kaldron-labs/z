@@ -20,6 +20,9 @@ function syntax(context, file) {
   for (const [rule, pattern] of patterns)
     for (const match of masked.matchAll(pattern))
       context.find(rule, file, match.index, language, `Written construct ${match[0].trim()}`);
+  for (const match of masked.matchAll(/(?<![\p{ID_Continue}_$])__builtin_(?:FILE|LINE)(?![\p{ID_Continue}_$])/gu))
+    context.find('builtin_source_location', file, match.index, 'docs/cpp.md#caller-source-location',
+      `Use a call-site macro instead of ${match[0]}`);
   // Identifiers embedded in an inactive branch of a function or class can
   // be obscured by parse recovery. Only
   // recognize spellings with an explicit, unambiguous declaration keyword.

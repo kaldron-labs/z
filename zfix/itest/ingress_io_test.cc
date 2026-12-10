@@ -14,6 +14,7 @@
 #include <zof/ZfixClient.hh>
 #include <zof/ZfixServer.hh>
 
+#include "test_failure.hh"
 #include "transport_fixture.hh"
 
 using namespace ZuTestUtil;
@@ -43,8 +44,8 @@ struct Side {
   unsigned		expectedSubmit = RawSend::Accepted;
   ZmAtomic<unsigned>	errors{0}, receives{0}, stops{0}, faults{0}, published{0}, complete{0};
 
-  void fail(unsigned line = __builtin_LINE()) {
-    log("# ZfixIngressIOTest failure line=", line); ++errors;
+  void markFailed() {
+    ++errors;
   }
 };
 
@@ -69,34 +70,35 @@ struct Peer : Base {
     Base{hub, config(), limits}, state{s} { }
 
   void fixRawUpRx(uint64_t c) {
-    if (!app()->rxInvoked() || c != 1) state->fail(); state->ready.post();
+    if (!app()->rxInvoked() || c != 1) ZfixTest_FAIL(*state); state->ready.post();
   }
 
   bool fixRawRx(ZmRef<RawInput> input, Fmt::Limits limits) {
     Fmt::MessageHandler<Packet> handler{input->frame, limits}; auto packet = handler.ctor();
-    if (!app()->rxInvoked() || !handler.valid() || packet.value != 1) state->fail();
+    if (!app()->rxInvoked() || !handler.valid() || packet.value != 1) ZfixTest_FAIL(*state);
     ++state->receives; state->received.post(); return !state->pause;
   }
 
   void fixRawFaultRx(uint64_t, Fmt::Error e) {
-    if (!app()->rxInvoked() || e.code != Fmt::ErrorCode::Size) state->fail(); ++state->faults;
+    if (!app()->rxInvoked() || e.code != Fmt::ErrorCode::Size) ZfixTest_FAIL(*state);
+    ++state->faults;
   }
 
   void fixRawPublishedTx(const RawOutput &) {
-    if (!app()->txInvoked()) state->fail(); ++state->published;
+    if (!app()->txInvoked()) ZfixTest_FAIL(*state); ++state->published;
   }
 
   void fixRawSubmittedTx(RawOutput::Ref, unsigned result) {
-    if (!app()->txInvoked() || result != state->expectedSubmit) state->fail();
+    if (!app()->txInvoked() || result != state->expectedSubmit) ZfixTest_FAIL(*state);
     state->submitted.post();
   }
 
   void fixRawCompleteTx(TxBody::Ref, TxContext, bool) {
-    if (!app()->txInvoked()) state->fail(); ++state->complete;
+    if (!app()->txInvoked()) ZfixTest_FAIL(*state); ++state->complete;
   }
 
   void fixRawStoppedRx(uint64_t, bool) {
-    if (!app()->rxInvoked()) state->fail(); ++state->stops; state->stopped.post();
+    if (!app()->rxInvoked()) ZfixTest_FAIL(*state); ++state->stops; state->stopped.post();
   }
 
   RawOutput::Ref output() {
@@ -108,25 +110,25 @@ struct Peer : Base {
     TxContext context{.connection = 1, .seqNo = 17, .sendingTime = ZuDateTime{Zm::now()}};
     auto output = RawOutput::encode(this->txAllocator()->allocBuf(this),
       ZuMv(body), config, context, error);
-    if (error || !output) state->fail();
+    if (error || !output) ZfixTest_FAIL(*state);
     return output;
   }
 
   void fixTraceRx(TraceRef entry) {
     if (!app()->rxInvoked() || !entry || entry->data().context.epoch ||
-	entry->data().context.seqNo) state->fail();
+	entry->data().context.seqNo) ZfixTest_FAIL(*state);
     state->rxTrace = ZuMv(entry);
   }
 
   void fixTraceTx(TraceRef entry) {
     if (!app()->txInvoked() || !entry || entry->data().context.epoch ||
-	entry->data().context.seqNo != 17) state->fail();
+	entry->data().context.seqNo != 17) ZfixTest_FAIL(*state);
     state->txTrace = ZuMv(entry);
   }
 
   void packet() {
     app()->rxRun([this, output = output()] {
-      if (!this->sendRaw(output)) state->fail();
+      if (!this->sendRaw(output)) ZfixTest_FAIL(*state);
     });
   }
 };
@@ -175,7 +177,7 @@ struct SrvHub : RawServer<SrvHub, Dictionary, Network> {
 
   void listening(const ZiListenInfo &i) { state->port = i.port; state->listening.post(); }
 
-  void listenFailed(bool) { state->srv1.fail(); state->listening.post(); }
+  void listenFailed(bool) { ZfixTest_FAIL(state->srv1); state->listening.post(); }
 
   ZiConnection *accepted(const ZiCxnInfo &);
 
@@ -293,7 +295,7 @@ struct Harness {
       if (s->tx.wire.published != s->published.load_() ||
 	  s->tx.wire.completed + s->tx.wire.failed != s->complete.load_() ||
 	  s->tx.wire.queuedCount || s->tx.wire.queuedBytes || s->tx.inFlight ||
-	  s->rx.frames != s->receives.load_() || s->rx.pendingBytes) s->fail();
+	  s->rx.frames != s->receives.load_() || s->rx.pendingBytes) ZfixTest_FAIL(*s);
     }
     bool cs = client.stop(), ss = server.stop();
     client.final(); server.final(); bool clean = transport.mx().stop();

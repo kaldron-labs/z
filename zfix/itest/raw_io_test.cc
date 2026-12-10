@@ -7,6 +7,8 @@
 #include "../test/ZfixTestAllocator.hh"
 
 #include <stdlib.h>
+#include "test_failure.hh"
+
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZmSingleton.hh>
 #include <zof/ZmAtomic.hh>
@@ -57,7 +59,7 @@ struct TestState {
   bool			pause = false, deferStop = false, quota = false, setup = false;
   ZmRef<ZiIOBuf>	text;
 
-  void fail() { ++errors; done.post(); }
+  void markFailed() { ++errors; done.post(); }
 
   void stopped() { if (closed.xchAdd(1) == 1) drained.post(); stoppedOne.post(); }
 };
@@ -96,7 +98,7 @@ struct Peer : Base {
       auto c = peer->context(work->input()->connection, index); Fmt::Error error;
       if (!peer->template reply<Entry, Response>(*work->input(), Packet{"res", data},
 	201 + index, peer->routing(), c, true,
-	  error)) peer->state()->fail();
+	  error)) ZfixTest_FAIL(*peer->state());
     }
   };
 
@@ -110,7 +112,7 @@ struct Peer : Base {
       if (peer->app()->rxInvoked() || peer->app()->txInvoked() ||
 	data != peer->state()->text->cspan() ||
 	Fmt::frame(work->input()->frame.wire).state != Fmt::FrameState::Complete)
-	peer->state()->fail();
+	ZfixTest_FAIL(*peer->state());
       peer->app()->rxRun(WorkReply{peer, work, data, index});
     }
   };
@@ -139,10 +141,10 @@ struct Peer : Base {
     auto body = TxBody::encodeRaw<Entry>(this->app()->fixBodyAllocator(),
         Packet{Client ? "req" : "res", state()->text->cspan()},
       (Client ? 101 : 201) + i, true, error);
-    if (error) { state()->fail(); return {}; }
+    if (error) { ZfixTest_FAIL(*state()); return {}; }
     auto out = RawOutput::encode(this->txAllocator()->allocBuf(this),
       body, routing(), context(connection, i), error);
-    if (error) state()->fail(); return out;
+    if (error) ZfixTest_FAIL(*state()); return out;
   }
 
   void enqueue(RawOutput::Ref out) {
@@ -156,40 +158,40 @@ struct Peer : Base {
       if (state()->quota && result == RawSend::Overload) {
 	++state()->refused; state()->done.post(); return;
       }
-      if (result != RawSend::Held && result != RawSend::Overload) state()->fail();
+      if (result != RawSend::Held && result != RawSend::Overload) ZfixTest_FAIL(*state());
       return;
     }
   }
 
   void fixRawUpRx(uint64_t connection) {
-    if (!this->app()->rxInvoked() || connection != 1) state()->fail();
+    if (!this->app()->rxInvoked() || connection != 1) ZfixTest_FAIL(*state());
     if constexpr (Client) for (unsigned i = 0; i < 4; ++i) enqueue(packet(connection, i));
   }
 
   bool fixRawRx(ZmRef<RawInput> msg, Fmt::Limits l) {
-    if (!this->app()->rxInvoked() || msg->connection != 1) state()->fail();
+    if (!this->app()->rxInvoked() || msg->connection != 1) ZfixTest_FAIL(*state());
     if (!Client && state()->pause && !allowed) {
-      if (pausedInput) state()->fail(); pausedInput = msg.ptr(); ++state()->paused;
+      if (pausedInput) ZfixTest_FAIL(*state()); pausedInput = msg.ptr(); ++state()->paused;
       this->app()->mx()->run([this, c = msg->connection] {
 	this->app()->rxRun([this, c] { allowed = true; this->resumeRaw_(c); });
       }, 5);
       return false;
     }
-    if (pausedInput && !retried) { if (msg.ptr() != pausedInput) state()->fail();
+    if (pausedInput && !retried) { if (msg.ptr() != pausedInput) ZfixTest_FAIL(*state());
       retried = true; }
     Fmt::MessageHandler<Packet> h{msg->frame, l}; auto p = h.ctor();
-    if (!h.valid()) { state()->fail(); return true; }
-    if (msg->frame.msgType != (Client ? "8" : "A")) state()->fail();
+    if (!h.valid()) { ZfixTest_FAIL(*state()); return true; }
+    if (msg->frame.msgType != (Client ? "8" : "A")) ZfixTest_FAIL(*state());
     if (p.value != (Client ? "res" : "req") || p.data != state()->text->cspan() ||
 	p.seqNo != seq(received) || msg->frame.beginString != "FIX.9.9" ||
-	p.possDup != (received == 3)) state()->fail();
+	p.possDup != (received == 3)) ZfixTest_FAIL(*state());
     ++state()->received;
     if constexpr (!Client) {
       constexpr uint64_t Extra =
 	ZmHeapAllocSize<sizeof(WorkRun) + sizeof(ZmRingFn<ZmRingFn_Defaults>)>{} +
 	ZmHeapAllocSize<sizeof(WorkReply) + sizeof(ZmRingFn<ZmRingFn_Defaults>)>{};
       Fmt::Error error; auto work = this->work(ZmRef<const RawInput>{msg}, error, Extra);
-      if (!work || error) state()->fail();
+      if (!work || error) ZfixTest_FAIL(*state());
       else this->app()->mx()->run(WorkRun{this, work, p.data, received}, 5);
     }
     if (++received == 4 && Client) state()->done.post();
@@ -197,7 +199,7 @@ struct Peer : Base {
   }
 
   Fmt::Error fixReplyRx(Entry *, Response *, const RawInput &input) {
-    if (!this->app()->rxInvoked()) state()->fail();
+    if (!this->app()->rxInvoked()) ZfixTest_FAIL(*state());
     // Raw manager accepts the fixture's repeated/low wire sequences explicitly.
     return input.connection == this->rawConnection() ? Fmt::Error{} :
       Fmt::Error{Fmt::ErrorCode::Unresolved, 35};
@@ -208,29 +210,29 @@ struct Peer : Base {
     if (result == RawSend::Held || result == RawSend::Overload) {
       queue.push(ZuMv(out)); return;
     }
-    state()->fail();
+    ZfixTest_FAIL(*state());
   }
 
   void fixRawPublishedTx(const RawOutput &out) {
     if (!this->app()->txInvoked() || out.context().epoch
-      || out.body()->msgType() != (Client ? "A" : "8")) state()->fail();
+      || out.body()->msgType() != (Client ? "A" : "8")) ZfixTest_FAIL(*state());
     ++state()->published;
   }
 
   void fixRawCompleteTx(TxBody::Ref b, TxContext c, bool ok) {
     if (!this->app()->txInvoked() || c.epoch || !ok
-      || b->msgType() != (Client ? "A" : "8")) state()->fail();
+      || b->msgType() != (Client ? "A" : "8")) ZfixTest_FAIL(*state());
     ++state()->complete;
   }
 
   void fixRawWritableTx(uint64_t) { flush(); }
 
-  void fixRawFaultRx(uint64_t, Fmt::Error) { state()->fail(); }
+  void fixRawFaultRx(uint64_t, Fmt::Error) { ZfixTest_FAIL(*state()); }
 
-  void fixRawFaultTx(uint64_t, Fmt::Error) { state()->fail(); }
+  void fixRawFaultTx(uint64_t, Fmt::Error) { ZfixTest_FAIL(*state()); }
 
   void fixRawStopRx(uint64_t, RawStopRequest &request) {
-    if (!this->app()->rxInvoked()) state()->fail();
+    if (!this->app()->rxInvoked()) ZfixTest_FAIL(*state());
     if (!state()->deferStop) return;
     this->app()->mx()->run([this, done = request.defer()] {
       ++state()->cancelled; done();
@@ -239,7 +241,7 @@ struct Peer : Base {
   }
 
   void fixRawStopTx(uint64_t, RawStopRequest &request) {
-    if (!this->app()->txInvoked()) state()->fail();
+    if (!this->app()->txInvoked()) ZfixTest_FAIL(*state());
     queue.clean();
     if (!state()->deferStop) return;
     if (state()->setup) {
@@ -254,7 +256,7 @@ struct Peer : Base {
   }
 
   void fixRawStoppedRx(uint64_t c, bool) {
-    if (!this->app()->rxInvoked() || c != (state()->setup ? 0 : 1)) state()->fail();
+    if (!this->app()->rxInvoked() || c != (state()->setup ? 0 : 1)) ZfixTest_FAIL(*state());
       state()->stopped();
   }
 };
@@ -306,7 +308,7 @@ struct SrvHub : RawServer<SrvHub, Dictionary, Network> {
 
   void listening(const ZiListenInfo &i) { state->port = i.port; state->listening.post(); }
 
-  void listenFailed(bool) { state->fail(); state->listening.post(); }
+  void listenFailed(bool) { ZfixTest_FAIL(*state); state->listening.post(); }
 
   bool init(Network::ServerParams params);
 };
@@ -432,7 +434,7 @@ struct SwapState {
     serverStops{0}, rxStops{0}, txStops{0}, completed{0}, failed{0};
   unsigned		port = 0;
 
-  void fail() { ++errors; reply.post(); }
+  void markFailed() { ++errors; reply.post(); }
 };
 
 template <typename Impl, typename Base, bool Client>
@@ -450,12 +452,12 @@ struct SwapPeer : Base {
   auto state() { return this->app()->state; }
 
   void fixRawUpRx(uint64_t c) {
-    if (!this->app()->rxInvoked()) state()->fail();
+    if (!this->app()->rxInvoked()) ZfixTest_FAIL(*state());
     if constexpr (Client) {
-      if (c != 1) state()->fail();
+      if (c != 1) ZfixTest_FAIL(*state());
       ++state()->clientUps; state()->clientUp.post();
     } else {
-      if (c != state()->serverUps.xchAdd(1) + 1) state()->fail();
+      if (c != state()->serverUps.xchAdd(1) + 1) ZfixTest_FAIL(*state());
       state()->serverUp.post();
     }
   }
@@ -476,7 +478,7 @@ struct SwapPeer : Base {
     this->app()->rxRun([this] {
       Fmt::Error error;
       if (!this->template send<Entry>(Packet{"req", "ABCD"}, 101, routing(),
-	  context(this->rawConnection()), true, error)) state()->fail();
+	  context(this->rawConnection()), true, error)) ZfixTest_FAIL(*state());
     });
   }
 
@@ -485,13 +487,13 @@ struct SwapPeer : Base {
     if (!this->app()->rxInvoked() || !handler.valid() ||
 	msg->connection != this->rawConnection() || p.data != "ABCD" ||
 	p.value != (Client ? "res" : "req") || p.seqNo != 17) {
-      state()->fail(); return true;
+      ZfixTest_FAIL(*state()); return true;
     }
     if constexpr (Client) { ++state()->replies; state()->reply.post(); }
     else {
       Fmt::Error error;
       if (!this->template reply<Entry, Response>(*msg, Packet{"res", p.data}, 201, routing(),
-	  context(msg->connection), true, error)) state()->fail();
+	  context(msg->connection), true, error)) ZfixTest_FAIL(*state());
     }
     return true;
   }
@@ -521,7 +523,7 @@ struct SwapPeer : Base {
       // completion, which Wire must retire when the next connection is bound.
       this->app()->txRun([this, b, ok]() mutable {
 	  if (b.ptr() == firstOutput.ptr()) {
-	    if (oldOutput || !ok) state()->fail();
+	    if (oldOutput || !ok) ZfixTest_FAIL(*state());
 	    oldOutput = ZuMv(b); state()->oldOutput.post(); return;
 	  }
 	  this->transportSent(b, ok);
@@ -533,24 +535,24 @@ struct SwapPeer : Base {
   }
 
   void fixRawCompleteTx(TxBody::Ref, TxContext c, bool ok) {
-    if (!this->app()->txInvoked() || c.epoch) state()->fail();
+    if (!this->app()->txInvoked() || c.epoch) ZfixTest_FAIL(*state());
     if constexpr (!Client) {
       if (!ok) {
-	if (c.connection != 1) state()->fail();
+	if (c.connection != 1) ZfixTest_FAIL(*state());
 	++state()->failed;
       } else { ++state()->completed; state()->outputDone.post(); }
-    } else if (!ok) state()->fail();
+    } else if (!ok) ZfixTest_FAIL(*state());
   }
 
   void fixRawSubmittedTx(RawOutput::Ref, unsigned result) {
-    if (result != RawSend::Accepted) state()->fail();
+    if (result != RawSend::Accepted) ZfixTest_FAIL(*state());
   }
 
-  void fixRawFaultRx(uint64_t, Fmt::Error) { state()->fail(); }
-  void fixRawFaultTx(uint64_t, Fmt::Error) { state()->fail(); }
+  void fixRawFaultRx(uint64_t, Fmt::Error) { ZfixTest_FAIL(*state()); }
+  void fixRawFaultTx(uint64_t, Fmt::Error) { ZfixTest_FAIL(*state()); }
 
   void fixRawStopRx(uint64_t c, RawStopRequest &request) {
-    if (!this->app()->rxInvoked()) state()->fail();
+    if (!this->app()->rxInvoked()) ZfixTest_FAIL(*state());
     if constexpr (!Client) {
       ++state()->rxStops;
       if (c == 1) { rxStop = request.defer(); state()->rxPending.post(); }
@@ -559,7 +561,7 @@ struct SwapPeer : Base {
   }
 
   void fixRawStopTx(uint64_t c, RawStopRequest &request) {
-    if (!this->app()->txInvoked()) state()->fail();
+    if (!this->app()->txInvoked()) ZfixTest_FAIL(*state());
     if constexpr (!Client) {
       ++state()->txStops;
       if (c == 1) { txStop = request.defer(); state()->txPending.post(); }
@@ -568,19 +570,19 @@ struct SwapPeer : Base {
   }
 
   void fixRawStoppedRx(uint64_t c, bool) {
-    if (!this->app()->rxInvoked()) state()->fail();
+    if (!this->app()->rxInvoked()) ZfixTest_FAIL(*state());
     if constexpr (Client) {
-      if (c != 1) state()->fail();
+      if (c != 1) ZfixTest_FAIL(*state());
       ++state()->clientStops; state()->clientStopped.post();
     } else {
-      if (c != 3) state()->fail();
+      if (c != 3) ZfixTest_FAIL(*state());
       ++state()->serverStops; state()->serverStopped.post();
     }
   }
 
   void releaseRx() {
     this->app()->rxRun([this] {
-      auto done = ZuMv(rxStop); if (!done) { state()->fail(); return; }
+      auto done = ZuMv(rxStop); if (!done) { ZfixTest_FAIL(*state()); return; }
       done(); done();
       this->app()->rxRun([this] { state()->rxReleased.post(); });
     });
@@ -588,7 +590,7 @@ struct SwapPeer : Base {
 
   void releaseRecord() {
     this->app()->txRun([this] {
-      auto b = ZuMv(oldOutput); if (!b) { state()->fail(); return; }
+      auto b = ZuMv(oldOutput); if (!b) { ZfixTest_FAIL(*state()); return; }
       firstOutput = nullptr;
       this->transportSent(b, true);
       this->app()->txRun([this] { state()->recordReleased.post(); });
@@ -597,7 +599,7 @@ struct SwapPeer : Base {
 
   void releaseTx() {
     this->app()->txRun([this] {
-      auto done = ZuMv(txStop); if (!done) { state()->fail(); return; }
+      auto done = ZuMv(txStop); if (!done) { ZfixTest_FAIL(*state()); return; }
       done(); done();
     });
   }
@@ -648,7 +650,7 @@ struct SwapServer : RawServer<SwapServer, Dictionary, Network> {
   unsigned localPort() const { return ZfixTest::ServerPort; }
   unsigned nAccepts() const { return 1; }
   void listening(const ZiListenInfo &i) { state->port = i.port; state->listening.post(); }
-  void listenFailed(bool) { state->fail(); state->listening.post(); }
+  void listenFailed(bool) { ZfixTest_FAIL(*state); state->listening.post(); }
 
   bool init(Network::ServerParams params);
 };

@@ -447,6 +447,7 @@ The directive interpreter uses this catalog across all three groups.
 | `named_or_scoped_enum` | 3 | A named or scoped enum declaration, or an unnamed enum with a fixed underlying type. |
 | `function_pointer_typedef` | 3 | A C++ `typedef` with an explicit function pointer declarator. |
 | `integer_constant_macro` | 3 | Use of a prohibited integer constant macro such as `UINT64_C`. |
+| `builtin_source_location` | 3 | Use of `__builtin_FILE` or `__builtin_LINE` to capture a source location. |
 | `sfinae_default` | 3 | A constraint-only function template parameter whose default type can be bypassed. |
 | `sfinae_predicate` | 3 | A redundant `decltype` wrapper or a predicate whose truth value is discarded by an expression probe. |
 | `ack_nak_spelling` | 3 | An identifier word that violates the prescribed `ack`, `ackd`, `nak` or `nakd` spelling. |

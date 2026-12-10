@@ -19,6 +19,7 @@
 #include <zof/ZiLog.hh>
 #include <zof/ZfixClient.hh>
 #include <zof/ZfixServer.hh>
+#include "io_failure.hh"
 #include "load_run.hh"
 #include "load_cache.hh"
 #include "load_fix.hh"
@@ -76,10 +77,7 @@ struct NativeState {
     for (unsigned i = 0; i < o.sessions; ++i) results[i].session = i + 1;
   }
 
-  void fail(const char *file = __builtin_FILE(), unsigned line = __builtin_LINE()) {
-    ZiLOG(Error, "zfix", ([file, line](auto &s) {
-      s << "zfix failure " << file << ':' << line;
-    }));
+  void markFailed() {
     ++errors; readySem.post(); done.post();
   }
 
@@ -182,7 +180,7 @@ friend inline ZuStringT<"Zfix.Load.Hub"> ZmHeapID(NativeHub *);
   void listening(const ZiListenInfo &info) { state->ports[index] = info.port;
     state->listening.post(); }
 
-  void listenFailed(bool) { state->fail(); state->listening.post(); }
+  void listenFailed(bool) { Zfix_IO_FAIL(*state); state->listening.post(); }
 
   void close() { this->mx()->rxRun([this] { if (connection) connection->disconnect(); }); }
 
@@ -211,7 +209,7 @@ friend inline ZuStringT<"Zfix.Load.Hub"> ZmHeapID(NativeHub *);
 	  if (connection != link || acceptedCount != round) {
 	    retired_1(link, generation, false); return;
 	  }
-	  if (!ok) state->fail();
+	  if (!ok) Zfix_IO_FAIL(*state);
 	  bool ready = ok && !state->errors.load_();
 	  if (ready) connection = ZuMv(next);
 	  retired_1(link, generation, ready);
@@ -342,7 +340,7 @@ public:
     // before a peer can respond. Core holds only unpublished operational work.
     bool saved = store_().history.put({c.epoch, c.seqNo},
       Zfix::TxHistory{body, time, c.epoch, c.seqNo}, body->memory());
-    if (!saved && !body->administrative()) state()->fail();
+    if (!saved && !body->administrative()) Zfix_IO_FAIL(*state());
   }
 
   // The cache's count/byte policy retains these records beyond archive progress
@@ -355,11 +353,13 @@ public:
 
   void fixSubmittedTx(Zfix::TxBody::Ref body, unsigned selected) {
     if (selected == Zfix::TxSelect::Accepted || selected == Zfix::TxSelect::Pending) return;
-    if (selected != Zfix::TxSelect::Busy && selected != Zfix::TxSelect::Held) { state()->fail();
-      return; }
+    if (selected != Zfix::TxSelect::Busy && selected != Zfix::TxSelect::Held) {
+      Zfix_IO_FAIL(*state());
+      return;
+    }
     auto bytes = body->memory() + ZmHeapAllocSize<sizeof(typename NativeQueue::Node)>{};
     if (bytes > options().queueBytes || m_queueBytes > options().queueBytes - bytes) {
-      state()->fail(); return;
+      Zfix_IO_FAIL(*state()); return;
     }
     m_queue.push(ZuMv(body)); m_queueBytes += bytes; this->queued();
   }
@@ -372,7 +372,7 @@ public:
   }
 
   void fixSelectedTx(Zfix::TxBody::Ref, Zfix::TxContext, unsigned selected) {
-    if (selected != Zfix::TxSelect::Accepted && !m_stopping) state()->fail();
+    if (selected != Zfix::TxSelect::Accepted && !m_stopping) Zfix_IO_FAIL(*state());
   }
 
   Zfix::TxBody::Ref fixLogonTx(Zfix::TxBody::Ref body) {
@@ -389,7 +389,7 @@ public:
       reason = reject.message.reason](auto &s) {
       s << "session reject: refSeq=" << seq << " tag=" << tag << " reason=" << reason;
     }));
-    state()->fail();
+    state()->markFailed();
   }
 
   void fixEventRx(Zfix::SessionEvent event, ZmRef<Zfix::RxQueue::Node>) {
@@ -398,7 +398,7 @@ public:
       else ZiLOG(Error, "zfix", ([error = event.error, tag = event.tag](auto &s) {
 	s << "FIX session failure error=" << error << " tag=" << tag;
       }));
-      state()->fail();
+      state()->markFailed();
     }
     if (!(event.actions & Zfix::SessionAction::Ready)) return;
     if (m_ready) return;
@@ -430,7 +430,7 @@ public:
   Zfix::Fmt::Error fixReceiveRx(Entry *, const Report &r, const Zfix::RequestContext &) {
     if constexpr (!Client) return {Zfix::Fmt::ErrorCode::Unresolved, 35};
     else {
-      if (!m_run.shape(r.text)) { state()->fail();
+      if (!m_run.shape(r.text)) { Zfix_IO_FAIL(*state());
 	return {Zfix::Fmt::ErrorCode::Value, 355}; }
       auto outcome = m_run.receive(r, monotonic(), [this]<typename O>(const O &o) {
 	Zfix::Fmt::Error error;
@@ -440,7 +440,7 @@ public:
 	  else return o.order.key;
 	}(), error);
       });
-      if (outcome == Outcome::Invalid) state()->fail();
+      if (outcome == Outcome::Invalid) Zfix_IO_FAIL(*state());
       if (outcome == Outcome::Complete) pump_();
       return {};
     }
@@ -487,7 +487,7 @@ public:
       // drains. Committed business knowledge and sender history remain intact.
       if (m_round == 1 && options().recoverRx) {
 	auto &rx = store_().rx;
-	if (options().recoverRx >= rx.processed) state()->fail();
+	if (options().recoverRx >= rx.processed) Zfix_IO_FAIL(*state());
 	else {
 	  rx.received = rx.processed = options().recoverRx;
 	  rx.gapBegin = rx.gapEnd = 0;
@@ -561,7 +561,7 @@ private:
   }
 
   void start_() {
-    if constexpr (Client) { if (!m_run.start(monotonic())) state()->fail(); else pump_(); }
+    if constexpr (Client) { if (!m_run.start(monotonic())) Zfix_IO_FAIL(*state()); else pump_(); }
   }
 
   void pump_() {
@@ -571,7 +571,7 @@ private:
       m_run.pump(monotonic(), [this](const Order &o) {
 	Zfix::Fmt::Error error; return submit<NewOrder>(o, o.key, error);
       });
-      if (m_run.phase() == Phase::Failed) { state()->fail(); return; }
+      if (m_run.phase() == Phase::Failed) { Zfix_IO_FAIL(*state()); return; }
       if (m_run.phase() == Phase::Complete) { m_done = true; state()->doneRx(); return; }
       auto now = monotonic(), at = m_run.nextDue(now); if (!at) return;
       auto delay = at > now ? at - now : 0;

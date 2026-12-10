@@ -7,6 +7,8 @@
 #ifndef managed_partial_test_HH
 #define managed_partial_test_HH
 
+#include "test_failure.hh"
+
 #if defined(__linux__) && !defined(ZFIX_TEST_TLS)
 #include "../test/ZfixTestAllocator.hh"
 
@@ -70,7 +72,7 @@ struct PartialServer : Zfix::Server<PartialServer, Dictionary, Network> {
   unsigned nAccepts() const { return 1; }
 
   void listening(const ZiListenInfo &i) { state->port = i.port; state->listening.post(); }
-  void listenFailed(bool) { state->fail(); state->listening.post(); }
+  void listenFailed(bool) { ZfixTest_FAIL(*state); state->listening.post(); }
   ZiConnection *accepted(const ZiCxnInfo &);
 
   bool init(Network::ServerParams params);
@@ -94,50 +96,50 @@ friend inline ZuStringT<"Zfix.ManagedPartial.Server"> ZmHeapID(Link *);
   using Parent::Peer;
 
   void fixEventRx(SessionEvent e, ZmRef<Msg>) {
-    if (e.actions & SessionAction::Failure) state()->fail();
+    if (e.actions & SessionAction::Failure) ZfixTest_FAIL(*state());
     if (!(e.actions & SessionAction::Ready) || readyConnection == e.connection) return;
     readyConnection = e.connection;
     (e.connection == 1 ? state()->initialReady : state()->peerReady).post();
   }
 
   void fixPublishedTx(TxBody::Ref body, TxContext c, ZuDateTime original) {
-    if (!app()->txInvoked() || c.epoch != 1) state()->fail();
+    if (!app()->txInvoked() || c.epoch != 1) ZfixTest_FAIL(*state());
     if (!c.replay) {
       auto record = store->find(c.epoch, c.seqNo);
-      if (!record || record->body != body) { state()->fail(); return; }
+      if (!record || record->body != body) { ZfixTest_FAIL(*state()); return; }
       record->originalTime = original;
       if (body->id() == 301) {
-	if (c.connection != 1 || c.seqNo != 2) state()->fail();
+	if (c.connection != 1 || c.seqNo != 2) ZfixTest_FAIL(*state());
 	state()->oldSeq = c.seqNo; state()->oldTime = original; ++state()->published;
       }
       if (body->msgType() == "1") {
-	if (c.connection != 2 || state()->probeTarget) state()->fail();
+	if (c.connection != 2 || state()->probeTarget) ZfixTest_FAIL(*state());
 	state()->probeTarget = c.seqNo + 1;
       }
     } else if (body->msgType() == "D") {
       if (c.connection != 2 || c.seqNo != 2 || body != state()->replacement ||
-	  original != state()->oldTime) state()->fail();
+	  original != state()->oldTime) ZfixTest_FAIL(*state());
       ++state()->replacements;
     }
   }
 
   TxReload fixRetrieveTx(TxContext c, uint64_t, uint64_t) {
-    if (!app()->txInvoked() || !c.replay || c.epoch != 1) state()->fail();
+    if (!app()->txInvoked() || !c.replay || c.epoch != 1) ZfixTest_FAIL(*state());
     if (c.seqNo != 2) return {}; // application suppresses old operational controls
     ++state()->loads;
     return {TxHistory{state()->replacement, state()->oldTime, 1, 2}};
   }
 
   void fixCompleteTx(TxBody::Ref body, TxContext c, bool ok) {
-    if (!app()->txInvoked()) state()->fail();
+    if (!app()->txInvoked()) ZfixTest_FAIL(*state());
     if (body->id() == 301) {
-      if (c.connection != 1 || c.seqNo != 2 || c.replay || ok) state()->fail();
+      if (c.connection != 1 || c.seqNo != 2 || c.replay || ok) ZfixTest_FAIL(*state());
       ++state()->completed;
     }
   }
 
   void fixArchiveTx(uint64_t epoch, uint64_t begin, uint64_t end) {
-    if (!app()->txInvoked() || epoch != 1 || begin >= end) state()->fail();
+    if (!app()->txInvoked() || epoch != 1 || begin >= end) ZfixTest_FAIL(*state());
     if (state()->probeTarget && end >= state()->probeTarget) {
       state()->probeTarget = 0; state()->archived.post();
     }
@@ -211,7 +213,7 @@ friend inline ZuStringT<"Zfix.ManagedPartial.Client"> ZmHeapID(Link *);
   using Parent::Peer;
 
   void fixEventRx(SessionEvent e, ZmRef<Msg>) {
-    if (e.actions & SessionAction::Failure) state()->fail();
+    if (e.actions & SessionAction::Failure) ZfixTest_FAIL(*state());
     if (!(e.actions & SessionAction::Ready) || readyConnection == e.connection) return;
     readyConnection = e.connection; state()->done.post();
   }
@@ -219,7 +221,7 @@ friend inline ZuStringT<"Zfix.ManagedPartial.Client"> ZmHeapID(Link *);
   Fmt::Error fixReceiveRx(OrderMsg *, const Order &o, const RequestContext &context) {
     if (!app()->rxInvoked() || o.id != "repriced" || context.context().epoch != 1 ||
 	context.seqNo() != 2 || !context.possDup() ||
-	context.origSendingTime() != state()->oldTime) state()->fail();
+	context.origSendingTime() != state()->oldTime) ZfixTest_FAIL(*state());
     ++state()->delivered; state()->selected.post(); return {};
   }
 
@@ -323,7 +325,10 @@ static void managedPartial()
     server.rxRun([link = server.session] {
       int size = 4096; auto s = link->state();
       int fd = link->cxn()->info().socket;
-      if (setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &size, sizeof(size))) { s->fail(); return; }
+      if (setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &size, sizeof(size))) {
+        ZfixTest_FAIL(*s);
+        return;
+      }
       s->socket = fd; s->watch = 1;
       link->app()->txRun([link] {
 	ZmRef<ZiIOBuf> data = ZfixTest::Allocator<Zi::IOBufBuiltinAllocator<Zi::IOBufType::App,
@@ -333,7 +338,7 @@ static void managedPartial()
 	Fmt::Error error;
 	auto body = TxBody::encode<OrderMsg>(link->app()->fixBodyAllocator(),
 	    Order{data->cspan()}, 301, error);
-	if (error || !body) { link->state()->fail(); return; }
+	if (error || !body) { ZfixTest_FAIL(*link->state()); return; }
 	link->enqueue(ZuMv(body));
       });
     });

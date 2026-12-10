@@ -5,7 +5,8 @@ import { isCpp } from './source';
 
 const sourceChecks = new Set([
   'filename_collision', 'filename_case', 'filename_prefix', 'header_guard', 'line_width',
-  'default_lambda_capture', 'anonymous_namespace', 'named_or_scoped_enum', 'integer_constant_macro'
+  'default_lambda_capture', 'anonymous_namespace', 'named_or_scoped_enum', 'integer_constant_macro',
+  'builtin_source_location'
 ]);
 
 const skillCatalog = [...documentationChecks, ...skillChecks];

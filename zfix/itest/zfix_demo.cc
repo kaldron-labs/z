@@ -10,6 +10,7 @@
 #include <zof/ZmRef.hh>
 #include <zof/ZtString.hh>
 #include <zof/ZfJSON.hh>
+#include <zof/ZiLog.hh>
 #include "zfix_demo_io.hh"
 
 namespace ZfixDemo {
@@ -20,6 +21,7 @@ namespace ZfixDemo {
 
 using namespace ZfixDemo;
 template <typename Net> static int run(Options options) {
+  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
   State state{options};
   Hub<Net, false> server{&state}; Hub<Net, true> client{&state};
   ZiMultiplex mx{ZiMxParams{}.scheduler([](auto &s) {
@@ -38,40 +40,41 @@ template <typename Net> static int run(Options options) {
   if (!mx.start()) return 1;
   bool ss = si && server.start(), cs = ci && client.start();
   ZmRef<Link<Net, true>> link;
-  if (!ss || !cs) state.fail();
+  if (!ss || !cs) Zfix_IO_FAIL(state);
   else {
     server.listen();
-    if (state.listening.timedwait(Zm::now(5)) || !state.port) state.fail();
+    if (state.listening.timedwait(Zm::now(5)) || !state.port) Zfix_IO_FAIL(state);
     else {
       link = new Link<Net, true>{&client};
       if constexpr (Net::Encrypted) link->connect("localhost", state.port, ZiIP{"127.0.0.1"});
       else link->connect("127.0.0.1", state.port);
-      if (state.done.timedwait(Zm::now(5))) state.fail();
+      if (state.done.timedwait(Zm::now(5))) Zfix_IO_FAIL(state);
       if (options.badAuth || state.errors.load_()) link->disconnect();
       else link->logout();
-      if (state.stopped.timedwait(Zm::now(5))) { state.fail(); link->disconnect(); }
+      if (state.stopped.timedwait(Zm::now(5))) { Zfix_IO_FAIL(state); link->disconnect(); }
     }
   }
-  if (cs && !client.stop()) state.fail();
-  if (ss && !server.stop()) state.fail();
+  if (cs && !client.stop()) Zfix_IO_FAIL(state);
+  if (ss && !server.stop()) Zfix_IO_FAIL(state);
   if (ci) client.final();
   if (si) server.final();
   mx.stop(); link = nullptr; server.connection = nullptr;
   auto &s = state.summary;
   if (options.badAuth) {
-    if (!s.authRefused || s.registered || s.complete || s.fresh) state.fail();
+    if (!s.authRefused || s.registered || s.complete || s.fresh) Zfix_IO_FAIL(state);
   } else {
     if (s.authAccepted != 2 || s.authRefused || s.registered != options.calls() ||
-	s.complete != options.calls()) state.fail();
+	s.complete != options.calls()) Zfix_IO_FAIL(state);
     switch (options.scenario) {
-      case Scenario::RPC: if (s.fresh != 1) state.fail(); break;
-      case Scenario::Groups: if (s.fresh != 1 || s.groups != 2) state.fail(); break;
-      case Scenario::Events: if (s.events != 1 || s.fresh) state.fail(); break;
-      case Scenario::Reject: if (s.rejected != 1 || s.seqRejects != 1 || s.fresh) state.fail();
+      case Scenario::RPC: if (s.fresh != 1) Zfix_IO_FAIL(state); break;
+      case Scenario::Groups: if (s.fresh != 1 || s.groups != 2) Zfix_IO_FAIL(state); break;
+      case Scenario::Events: if (s.events != 1 || s.fresh) Zfix_IO_FAIL(state); break;
+      case Scenario::Reject:
+        if (s.rejected != 1 || s.seqRejects != 1 || s.fresh) Zfix_IO_FAIL(state);
 	break;
       case Scenario::Policy:
 	if (s.fresh != 2 || s.cached != 1 || s.duplicate != 4 || s.unknown != 1 ||
-	    s.firstComplete != 1002) state.fail();
+	    s.firstComplete != 1002) Zfix_IO_FAIL(state);
 	break;
     }
   }
@@ -79,6 +82,7 @@ template <typename Net> static int run(Options options) {
   s.errors = state.errors.load_();
   ZtString<ZtStringHeapID<"Zfix.Demo.JSON">> json;
   ZfJSON::save(json, s); json << '\n'; std::cout << json;
+  ZiLog::stop();
   return s.errors ? 1 : 0;
 }
 int main(int argc, char **argv) {

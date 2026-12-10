@@ -6,6 +6,8 @@
 
 #include <stdlib.h>
 
+#include "test_failure.hh"
+
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZmBlock.hh>
 #include <zof/ZmSemaphore.hh>
@@ -306,21 +308,23 @@ friend inline ZuStringT<"Zfix.Test.FIXP.TLS.Peer"> ZmHeapID(Peer *);
       const auto credentials = ZuBSpan{reinterpret_cast<const uint8_t *>("deny"), 4};
       if (!append<FIXP::Entry<FIXP::Establish>>(packet,
 	  FIXP::Establish{id, DeniedStamp, 10000, FIXP::NullSeqNo, credentials}) ||
-	  !send(ZuMv(packet))) fail();
+	  !send(ZuMv(packet))) ZfixTest_FAIL(*this);
     } else if (reconnect) {
       uint64_t nextReport = mode == Mixed ? 74 : FIXP::NullSeqNo;
       FIXP::Establish request{id, EstablishStamp+1, 10000, nextReport};
-      if (!append<FIXP::Entry<FIXP::Establish>>(packet, request) || !send(ZuMv(packet))) fail();
+      if (!append<FIXP::Entry<FIXP::Establish>>(packet, request) || !send(ZuMv(packet)))
+        ZfixTest_FAIL(*this);
     } else {
       FIXP::Flow::T flow = mode == Replay || mode == Unavailable || mode == Mixed ?
         FIXP::Flow::Recoverable : FIXP::Flow::Idempotent;
       FIXP::Negotiate request{id, NegotiateStamp, flow};
-      if (!append<FIXP::Entry<FIXP::Negotiate>>(packet, request) || !send(ZuMv(packet))) fail();
+      if (!append<FIXP::Entry<FIXP::Negotiate>>(packet, request) || !send(ZuMv(packet)))
+        ZfixTest_FAIL(*this);
     }
   }
 
   void disconnected(bool) { lane.closed.post(); }
-  void connectFailed(bool) { fail(); lane.closed.post(); }
+  void connectFailed(bool) { ZfixTest_FAIL(*this); lane.closed.post(); }
 
   bool request() {
     auto packet = app()->output->allocBuf();
@@ -395,7 +399,7 @@ friend inline ZuStringT<"Zfix.Test.FIXP.TLS.Peer"> ZmHeapID(Peer *);
 	if (value.template is<M>()) accepted = receive(value.template p<M>());
       });
     if (read && accepted) return 1;
-    fail();
+    ZfixTest_FAIL(*this);
     return -1;
   }
 
@@ -404,7 +408,7 @@ private:
     return append<Request>(packet, Message{{&seq, 1}});
   }
 
-  void fail() {
+  void markFailed() {
     ++lane.errors;
     lane.response.post();
     lane.ready.post();

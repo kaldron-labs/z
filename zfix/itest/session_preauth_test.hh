@@ -8,6 +8,8 @@
 #ifndef session_preauth_test_HH
 #define session_preauth_test_HH
 
+#include "test_failure.hh"
+
 #ifdef __linux__
 #include <sys/socket.h>
 #include <unistd.h>
@@ -233,7 +235,7 @@ static void nativeStopBeforeBind(unsigned mode)
     // OwnServer::stop_ queues this gate before Base queues actual stopRx_.
     // Once it enters, stopRx_ is already ahead of any later socket binding.
     server.stop([&state, &hubStopped](bool ok) {
-      if (!ok) state.fail(); hubStopped.post();
+      if (!ok) ZfixTest_FAIL(state); hubStopped.post();
     });
     stopping = true;
     bool gated = state.stopGate.entered.timedwait(Zm::now(5)) == 0;

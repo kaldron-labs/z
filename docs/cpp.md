@@ -117,6 +117,14 @@ identity and explicit template arguments before changing existing signatures.
 - Target gcc and clang; use `__GNUC__`, intrinsics, `int128_t`, and `uint128_t` where appropriate.
 - Target Linux and native Windows with MinGW-w64. Use `_WIN32` for Windows-specific paths.
 
+### Caller source location
+
+Capture the caller's source location with a macro that expands `__FILE__`
+and `__LINE__` at the call site. Do not use `__builtin_FILE` or
+`__builtin_LINE`, including in default arguments. For diagnostics, use
+[`ZiLOG` or `ZeEVENT`](framework.md#errors-and-events), which already capture
+this metadata.
+
 ### Enums
 - do not use `enum class`, `enum T`, or `enum : T`
   - Z **intentionally** uses enums as fully convertible with integers

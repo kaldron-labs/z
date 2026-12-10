@@ -21,6 +21,7 @@
 #include <zof/ZfixClient.hh>
 #include <zof/ZfixServer.hh>
 
+#include "test_failure.hh"
 #include "transport_fixture.hh"
 
 using namespace ZuTestUtil;
@@ -148,8 +149,7 @@ struct TestState {
   uint64_t		oldSeq = 0;
   ZuDateTime		oldTime;
 
-  void fail(unsigned line = __builtin_LINE()) {
-    log("# ZfixRecoveryIOTest failure line=", line, " mode=", mode, " phase=", phase);
+  void markFailed() {
     ++errors; dropped.post(); done.post();
   }
 
@@ -192,7 +192,7 @@ struct Peer : public Base {
 
   unsigned fixAssociateTx(TxBody::Ref b, TxContext c, uint64_t ticket) {
     if (!this->app()->txInvoked() || c.epoch != 1 || c.seqNo != store->lastLoad + 1)
-      state()->fail();
+      ZfixTest_FAIL(*state());
     store->lastLoad = c.seqNo;
     bool business = b->msgType() == "D";
     store->history.push(TxHistory{ZuMv(b), {}, c.epoch, c.seqNo});
@@ -214,7 +214,7 @@ struct Peer : public Base {
   void fixArchiveTx(uint64_t epoch, uint64_t begin, uint64_t end) {
     // Keep the fixture's app-owned records available after archive progress.
     // An archive notification carries no payload and releases no core history.
-    if (!this->app()->txInvoked() || epoch != 1 || begin >= end) state()->fail();
+    if (!this->app()->txInvoked() || epoch != 1 || begin >= end) ZfixTest_FAIL(*state());
   }
 
   TxReload fixRetrieveTx(TxContext context, uint64_t, uint64_t ticket) {
@@ -229,21 +229,21 @@ struct Peer : public Base {
     this->app()->mx()->run([this, ticket, history = ZuMv(history)]() mutable {
       // Storage owns this single outstanding response until AppRx can admit
       // it. On refusal, return the response on Tx without a library post.
-      if (this->reloaded(ticket, history)) state()->fail(); // storage owner
+      if (this->reloaded(ticket, history)) ZfixTest_FAIL(*state()); // storage owner
       this->app()->rxRun([this, ticket, history = ZuMv(history)]() mutable {
 	// Alternate real response delivery with a full hub budget. Existing
 	// reservations stay intact; restore its limit before another Rx task.
 	auto &budget = this->app()->fixAdminRx(); auto limits = budget.limits_();
 	bool force = !(state()->responses++ & 1);
-	if (force && !budget.limits_({budget.state_().bytes})) state()->fail();
+	if (force && !budget.limits_({budget.state_().bytes})) ZfixTest_FAIL(*state());
 	bool accepted = this->reloaded(ticket, history);
 	if (force) {
 	  bool restored = budget.limits_(limits);
-	  if (accepted || !restored) state()->fail();
+	  if (accepted || !restored) ZfixTest_FAIL(*state());
 	  ++state()->reloadRefused;
 	} else if (accepted) { ++state()->reloadAdmitted; return; }
 	this->app()->txRun([this, ticket, history = ZuMv(history)] {
-	  if (!this->reloaded(ticket, history)) state()->fail();
+	  if (!this->reloaded(ticket, history)) ZfixTest_FAIL(*state());
 	});
       });
     }, 5);
@@ -254,13 +254,14 @@ struct Peer : public Base {
     dropFrame = false;
     if (!c.replay) {
       auto record = store->find(c.epoch, c.seqNo);
-      if (!record || record->body != body) { state()->fail(); return; }
+      if (!record || record->body != body) { ZfixTest_FAIL(*state()); return; }
       record->originalTime = original;
     }
     if (body->msgType() == "D" && c.replay) {
       auto record = store->find(c.epoch, c.seqNo);
       if (!record || body != record->body || c.seqNo != state()->oldSeq ||
-	  original != state()->oldTime || record->originalTime != original) state()->fail();
+	  original != state()->oldTime || record->originalTime != original)
+	ZfixTest_FAIL(*state());
       ++state()->replayed;
     }
     if constexpr (Client) if (state()->failover && state()->phase &&
@@ -301,12 +302,12 @@ struct Peer : public Base {
     this->app()->txRun([this] {
       holdWire = false;
       while (auto node = pendingWire.shift())
-	if (!Base::fixSendTx(ZuMv(node->data()))) state()->fail();
+	if (!Base::fixSendTx(ZuMv(node->data()))) ZfixTest_FAIL(*state());
     });
   }
 
   void connectFailed(bool) {
-    if (!Client || !state()->failover || !this->app()->rxInvoked()) state()->fail();
+    if (!Client || !state()->failover || !this->app()->rxInvoked()) ZfixTest_FAIL(*state());
     ++state()->setupFailures; state()->setupFailed.post();
   }
 
@@ -314,8 +315,8 @@ struct Peer : public Base {
     if (b->msgType() != "A") return;
     Session::Logon logon; Fmt::Error error;
     Fmt::read<Session::Logon, ZuFacet::FIX, ArchiveField>(logon, b->body(), error);
-    if (error || logon.resetSeqNum || c.epoch != 1) state()->fail();
-    if (state()->phase && c.seqNo != store->tx.loaded) state()->fail();
+    if (error || logon.resetSeqNum || c.epoch != 1) ZfixTest_FAIL(*state());
+    if (state()->phase && c.seqNo != store->tx.loaded) ZfixTest_FAIL(*state());
     ++state()->logons;
   }
 
@@ -327,7 +328,7 @@ struct Peer : public Base {
   }
 
   void fixSelectedTx(TxBody::Ref, TxContext, unsigned result) {
-    if (result != TxSelect::Accepted) state()->fail();
+    if (result != TxSelect::Accepted) ZfixTest_FAIL(*state());
   }
 
   void enqueue(TxBody::Ref b) {
@@ -337,23 +338,23 @@ struct Peer : public Base {
   }
 
   void fixCompleteTx(TxBody::Ref body, TxContext c, bool) {
-    if (!this->app()->txInvoked()) state()->fail();
+    if (!this->app()->txInvoked()) ZfixTest_FAIL(*state());
     if (Client && state()->failover && state()->phase && body->msgType() == "D" && !c.replay)
       ++state()->newCompleted;
     if (wireHeld()) state()->wirePending.post();
   }
 
-  void fixFaultTx(TxContext, Fmt::Error) { state()->fail(); }
+  void fixFaultTx(TxContext, Fmt::Error) { ZfixTest_FAIL(*state()); }
 
   void fixEventRx(SessionEvent e, ZmRef<Msg>) {
     if (e.actions & SessionAction::Failure) {
-      if (state()->phase || e.error != SessionError::Transport) state()->fail();
+      if (state()->phase || e.error != SessionError::Transport) ZfixTest_FAIL(*state());
     }
     if (!(e.actions & SessionAction::Ready) || e.connection == readyConnection) return;
     readyConnection = e.connection;
     unsigned expected = state()->restart || (state()->failover
       && !Client) ? 1 : state()->phase + 1;
-    if (e.epoch != 1 || e.connection != expected) state()->fail();
+    if (e.epoch != 1 || e.connection != expected) ZfixTest_FAIL(*state());
     ++state()->ready;
     if constexpr (Client) {
       if (state()->failover && state()->phase) {
@@ -363,7 +364,7 @@ struct Peer : public Base {
       auto b = TxBody::encode<OrderMsg>(this->app()->fixBodyAllocator(),
           Order{state()->phase ? "new" : "old"},
 	101 + state()->phase, error);
-      if (error) state()->fail(); else enqueue(ZuMv(b));
+      if (error) ZfixTest_FAIL(*state()); else enqueue(ZuMv(b));
     }
   }
 
@@ -374,14 +375,14 @@ struct Peer : public Base {
 	meta.epoch != 1 || meta.connection != this->session_().connection_()
 	  || !meta.seqNo ||
 	meta.version != context.frame().beginString || meta.replay != meta.possDup)
-      state()->fail();
+      ZfixTest_FAIL(*state());
     if (version < Version::N && context.frame().beginString != Version::Wire::v2s(version))
-      state()->fail();
-    if (!state()->phase || (o.id != "old" && o.id != "new")) state()->fail();
+      ZfixTest_FAIL(*state());
+    if (!state()->phase || (o.id != "old" && o.id != "new")) ZfixTest_FAIL(*state());
     if constexpr (!Client) {
       if (o.id == "old") {
 	if (!meta.possDup || meta.seqNo != state()->oldSeq ||
-	    context.origSendingTime() != state()->oldTime) state()->fail();
+	    context.origSendingTime() != state()->oldTime) ZfixTest_FAIL(*state());
 	++state()->oldReceived;
 	state()->oldDelivered.post();
       } else ++state()->newReceived;
@@ -394,26 +395,26 @@ struct Peer : public Base {
 
   void fixStopRx(uint64_t, uint64_t ticket) {
     store->rx = this->rxProgress();
-    if (ticket) state()->fail();
+    if (ticket) ZfixTest_FAIL(*state());
   }
 
   void fixStopTx(uint64_t) {
     holdWire = false; pendingWire.clean();
     if (pendingLoad) {
-      state()->fail(); this->loaded(pendingLoad, false); pendingLoad = 0;
+      ZfixTest_FAIL(*state()); this->loaded(pendingLoad, false); pendingLoad = 0;
     }
     bool retain = Client && state()->failover && !state()->newPublished.load_();
     store->tx = this->txProgress();
-    if (queue.count_() && (!retain || queue.count_() != 1)) state()->fail();
+    if (queue.count_() && (!retain || queue.count_() != 1)) ZfixTest_FAIL(*state());
   }
 
   void fixStoppedRx(bool) { state()->stopped(Client); }
 
   void restore() {
     this->app()->rxRun([this] {
-      if (!this->restoreRx(1, store->rx)) state()->fail();
+      if (!this->restoreRx(1, store->rx)) ZfixTest_FAIL(*state());
       this->app()->txRun([this] {
-	if (!this->restoreTx(1, store->tx)) state()->fail();
+	if (!this->restoreTx(1, store->tx)) ZfixTest_FAIL(*state());
 	++state()->restoredCount; state()->restored.post();
       });
     });
@@ -472,7 +473,7 @@ struct SrvHub : public Zfix::Server<SrvHub, Dictionary, Network> {
 
   void listening(const ZiListenInfo &i) { state->port = i.port; state->listening.post(); }
 
-  void listenFailed(bool) { state->fail(); state->listening.post(); }
+  void listenFailed(bool) { ZfixTest_FAIL(*state); state->listening.post(); }
 
   bool init(Network::ServerParams params);
 };

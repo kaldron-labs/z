@@ -389,9 +389,9 @@ formatter by default. Use `--timer` for per-file timing, `--verbose` for the
 assertions, or `--QUIET` for the summary. Run `scripts/zverify --help` for
 the full display and scheduling options.
 
-Use `--tap` for TAP 14. Each C++ file has a plan of 33 checks, each
-documentation file has 7, and each skill file has 16. Review suggestions
-appear as `TODO` assertions and unavailable checks as `SKIP` assertions.
+Use `--tap` for TAP 14. Each file's plan lists the checks for its kind.
+Review suggestions appear as `TODO` assertions and unavailable checks as
+`SKIP` assertions.
 The run emits its plan before preparation. Its `related checks` result covers
 forward dependencies and findings on other related paths.
 `zverify` also emits TAP when run under a harness that sets `HARNESS_ACTIVE=1`.

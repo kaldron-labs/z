@@ -15,6 +15,7 @@
 #include <zof/ZfixClient.hh>
 #include <zof/ZfixServer.hh>
 
+#include "test_failure.hh"
 #include "transport_fixture.hh"
 
 using namespace ZuTestUtil;
@@ -57,8 +58,8 @@ struct Side {
   Pending		queue;
   History		history;
 
-  void fail(unsigned line = __builtin_LINE()) {
-    log("# ZfixResetIOTest failure line=", line); ++errors;
+  void markFailed() {
+    ++errors;
   }
 };
 
@@ -108,7 +109,7 @@ struct Peer : Base {
   void order(unsigned phase) {
     Fmt::Error error; auto body = TxBody::encode<Entry>(this->app()->fixBodyAllocator(),
         Order{phase}, phase, error);
-    if (error) { side()->fail(); return; } enqueue(ZuMv(body));
+    if (error) { ZfixTest_FAIL(*side()); return; } enqueue(ZuMv(body));
   }
 
   TxBody::Ref fixDequeueTx() {
@@ -117,7 +118,7 @@ struct Peer : Base {
 
   unsigned fixAssociateTx(TxBody::Ref body, TxContext c, uint64_t) {
     if (!app()->txInvoked() || c.epoch != side()->txEpoch || c.seqNo != ++side()->lastLoad)
-      side()->fail();
+      ZfixTest_FAIL(*side());
     if (!body->administrative()) side()->businessEnd = c.seqNo + 1;
     return TxLoad::Accepted;
   }
@@ -135,19 +136,19 @@ struct Peer : Base {
   }
 
   void fixSelectedTx(TxBody::Ref, TxContext, unsigned result) {
-    if (result != TxSelect::Accepted) side()->fail();
+    if (result != TxSelect::Accepted) ZfixTest_FAIL(*side());
   }
 
   void fixCompleteTx(TxBody::Ref body, TxContext context, bool ok) {
     if (body->msgType() == "A" && context.epoch == 2 && context.connection == 1 && ok)
       side()->resetSent.post();
     if (body->msgType() == "D") {
-      if (!ok) side()->fail(); side()->completed.post();
+      if (!ok) ZfixTest_FAIL(*side()); side()->completed.post();
     }
   }
 
   TxBody::Ref fixLogonTx(TxBody::Ref body) {
-    if (!app()->txInvoked()) side()->fail();
+    if (!app()->txInvoked()) ZfixTest_FAIL(*side());
     if constexpr (Client) {
       if (app()->test->fault == Fault::RefusedLogon && side()->txEpoch == 2
 	&& !side()->refusedLogon) {
@@ -160,16 +161,15 @@ struct Peer : Base {
   void fixFaultTx(TxContext c, Fmt::Error e) {
     if (!app()->txInvoked() || app()->test->fault != Fault::RefusedLogon ||
 	!Client || c.epoch != 2 || e.code != Fmt::ErrorCode::Output) {
-      log("# ZfixResetIOTest unexpected Tx fault mode=", app()->test->mode, " fault=",
+      ZfixTest_FAIL(*side(), "unexpected Tx fault mode=", app()->test->mode, " fault=",
 	app()->test->fault, " role=", Client ? "client" : "server", " epoch=", c.epoch,
 	" connection=", c.connection, " code=", e.code, " tag=", e.tag);
-      side()->fail();
     }
     ++side()->outputs;
   }
 
   void fixBlockedRx(TxContext) {
-    if (!app()->rxInvoked()) side()->fail();
+    if (!app()->rxInvoked()) ZfixTest_FAIL(*side());
     side()->blocked.post();
   }
 
@@ -177,30 +177,30 @@ struct Peer : Base {
     if (body->msgType() != "A") return;
     Session::Logon logon; Fmt::Error error;
     Fmt::read<Session::Logon, ZuFacet::FIX, ArchiveField>(logon, body->body(), error);
-    if (error || c.epoch != side()->txEpoch) side()->fail();
-    if (app()->test->fault && c.connection > 1 && logon.resetSeqNum) side()->fail();
+    if (error || c.epoch != side()->txEpoch) ZfixTest_FAIL(*side());
+    if (app()->test->fault && c.connection > 1 && logon.resetSeqNum) ZfixTest_FAIL(*side());
     if (logon.resetSeqNum) {
-      if (c.seqNo != 1) side()->fail(); ++side()->resetLogons;
+      if (c.seqNo != 1) ZfixTest_FAIL(*side()); ++side()->resetLogons;
     }
   }
 
   void fixEpochTx(TxContext old, uint64_t epoch, TxProgress p, uint64_t) {
     if (!app()->txInvoked() || old.epoch != side()->txEpoch || epoch != old.epoch + 1 ||
 	p.acknowledged < side()->businessEnd || p.acknowledged > p.sent || p.sent != p.loaded)
-      side()->fail();
+      ZfixTest_FAIL(*side());
     side()->txEpoch = epoch; side()->lastLoad = 0; side()->businessEnd = 1;
     side()->history.length(0); ++side()->epochsTx;
   }
 
   void fixEpochRx(uint64_t, uint64_t old, uint64_t epoch, RxProgress p) {
     if (!app()->rxInvoked() || epoch != old + 1 || p.received != p.processed || p.gapBegin)
-      side()->fail();
+      ZfixTest_FAIL(*side());
     ++side()->epochsRx;
   }
 
   void fixEventRx(SessionEvent e, ZmRef<Msg>) {
     if (e.actions & SessionAction::Failure) {
-      if (!app()->test->fault) side()->fail();
+      if (!app()->test->fault) ZfixTest_FAIL(*side());
       ++side()->failures;
       if (e.error == SessionError::Timeout) ++side()->timeouts;
     }
@@ -213,7 +213,7 @@ struct Peer : Base {
     if (e.actions & SessionAction::Ready) {
       if (side()->observedReady || (e.actions & SessionAction::Pause) ||
 	  e.state != State::Established || !this->session_().ready_() ||
-	  !this->session_().txDone_()) side()->fail();
+	  !this->session_().txDone_()) ZfixTest_FAIL(*side());
       side()->observedReady = true;
       if (side()->recoveryPauses.load_() > side()->recoveryReadies.load_())
 	++side()->recoveryReadies;
@@ -224,29 +224,30 @@ struct Peer : Base {
   }
 
   void fixControlRx(ZmRef<Msg> msg) {
-    if (!app()->rxInvoked()) side()->fail();
+    if (!app()->rxInvoked()) ZfixTest_FAIL(*side());
     if (msg && msg->data().control.template is<Session::ResendReq>()) ++side()->resendReqs;
   }
 
   void fixResetRx(ResetRequest, bool accepted) {
-    if (!app()->rxInvoked()) side()->fail(); side()->accepted = accepted; side()->result.post();
+    if (!app()->rxInvoked()) ZfixTest_FAIL(*side());
+    side()->accepted = accepted; side()->result.post();
   }
 
   Fmt::Error fixBusinessRx(Msg *msg, Fmt::Limits limits) {
     Fmt::MessageHandler<Order> handler{msg->data().frame, limits}; auto o = handler.ctor();
     if (!handler.valid()) return handler.error();
     if (!app()->rxInvoked() || o.phase != this->session_().epoch_() ||
-	msg->data().seqNo < 2) side()->fail();
+	msg->data().seqNo < 2) ZfixTest_FAIL(*side());
     side()->received.post();
     if constexpr (!Client) order(o.phase);
     return {};
   }
 
-  void fixStopRx(uint64_t, uint64_t ticket) { if (ticket) side()->fail(); }
+  void fixStopRx(uint64_t, uint64_t ticket) { if (ticket) ZfixTest_FAIL(*side()); }
 
   void fixStopTx(uint64_t) {
     if (side()->queue.count_() &&
-	!(Client && app()->test->fault && side()->queue.count_() == 1)) side()->fail();
+	!(Client && app()->test->fault && side()->queue.count_() == 1)) ZfixTest_FAIL(*side());
   }
 
   void fixStoppedRx(bool) { side()->stopped.post(); }
@@ -300,7 +301,7 @@ struct SrvHub : Zfix::Server<SrvHub, Dictionary, Network> {
 
   void listening(const ZiListenInfo &i) { test->port = i.port; test->listening.post(); }
 
-  void listenFailed(bool) { test->srv.fail(); test->listening.post(); }
+  void listenFailed(bool) { ZfixTest_FAIL(test->srv); test->listening.post(); }
 
   bool init(Network::ServerParams params);
 };

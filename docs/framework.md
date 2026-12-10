@@ -78,6 +78,14 @@ acquisition and the upstream runtime exemption.
 
 ### Errors and events
 
+- Use `ZiLOG` to format and dispatch diagnostics through the configured
+  logger. Use `ZeEVENT` for a diagnostic that needs formatting only, for
+  example `std::cerr << ZeEVENT(Error, "component", "message") << '\n';`.
+  Both macros capture the caller's file and line in the event metadata.
+  Stream insertion of a `ZeEVENT` writes its message. A message lambda can
+  take a second parameter of type `const ZeEventInfo &` to show file and
+  line when the output requires them. Use a custom diagnostic format when
+  an external consumer requires it.
 - At `ze` and above, errors must be represented by low-level OS `ZeError`
   values or structured `ZeEvent`-derived events, including typed events and
   the type-erased `ZeException`.
@@ -325,7 +333,10 @@ acquisition and the upstream runtime exemption.
 
 ### Tests
 - C++ TAP emitters use `ZuTestUtil`, or underlying `ZuTest` when the utilities
-  are not a fit. Use `log` for diagnostics in `ZuTestUtil` dependents.
+  are not a fit. Use `log` or `log_` for diagnostics on stderr in
+  `ZuTestUtil` dependents. Record asynchronous failures on the worker, then
+  report the TAP verdict on the owning test thread after cleanup. Reserve
+  process aborts for failures that make continued execution unsafe.
   Initialize verbosity through `ZuTestUtil::parse`, which honors
   `HARNESS_ACTIVE`; do not duplicate that environment check in callers.
 - Intentional whole-program skips may emit their TAP skip plan manually.

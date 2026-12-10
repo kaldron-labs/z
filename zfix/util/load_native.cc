@@ -132,15 +132,15 @@ template <typename Net> static int server(const Options &options, Ports ports) {
 #endif
   for (auto &hub : hubs) {
     hub->active = hub->initialized && hub->start();
-    if (!hub->active) state.fail();
+    if (!hub->active) Zfix_IO_FAIL(state);
     else hub->listen();
   }
   if (!state.errors.load_()) {
     for (unsigned i = 0; i < options.sessions; ++i)
-      if (state.listening.timedwait(deadline)) { state.fail(); break; }
+      if (state.listening.timedwait(deadline)) { Zfix_IO_FAIL(state); break; }
     if (!state.errors.load_()) {
       Ready ready; ready.role = "acceptor"; ready.ports = state.ports; output(ready);
-      if (state.done.timedwait(deadline)) state.fail();
+      if (state.done.timedwait(deadline)) Zfix_IO_FAIL(state);
     }
   }
   // Stop admission on AppRx, then cross a network Rx barrier before sampling
@@ -151,23 +151,23 @@ template <typename Net> static int server(const Options &options, Ports ports) {
     ++active; auto p = hub.ptr();
     p->rxRun([p, &listeners] { p->stopListening(); listeners.post(); });
   }
-  for (unsigned i = 0; i < active; ++i) if (listeners.timedwait(closing)) state.fail();
+  for (unsigned i = 0; i < active; ++i) if (listeners.timedwait(closing)) Zfix_IO_FAIL(state);
   for (auto &hub : hubs) if (hub->active) hub->close();
   unsigned expected = 0; ZmSemaphore sampled;
   // Network Rx publishes its exact construction count through this barrier.
   mx.rxRun([&state, &expected, &sampled] { expected = state.created; sampled.post(); });
   if (sampled.timedwait(closing)) {
-    state.fail(); sampled.wait(); // retain/drain the publication even on timeout
+    Zfix_IO_FAIL(state); sampled.wait(); // retain/drain the publication even on timeout
   }
   for (unsigned i = 0; i < expected; ++i) if (state.stopped.timedwait(closing)) {
-    state.fail(); for (auto &hub : hubs) if (hub->active) hub->close();
+    Zfix_IO_FAIL(state); for (auto &hub : hubs) if (hub->active) hub->close();
     state.stopped.wait();
   }
   heapEvent();
-  for (auto &hub : hubs) if (hub->active && !hub->stop()) state.fail();
+  for (auto &hub : hubs) if (hub->active && !hub->stop()) Zfix_IO_FAIL(state);
   for (auto &hub : hubs) if (hub->initialized) hub->final();
   mx.stop(); hubs.length(0);
-  if (state.closed != state.expected || state.ready != state.expected) state.fail();
+  if (state.closed != state.expected || state.ready != state.expected) Zfix_IO_FAIL(state);
   const unsigned errors = state.errors.load_(); bool failed = errors;
   for (auto &r : state.results) {
     r.role = "acceptor"; r.errors += errors; r.elapsedNs = monotonic() - start;
@@ -201,38 +201,39 @@ template <typename Net> static int client(const Options &options, Ports ports) {
 #endif
   bool active = initialized && hub.start();
   Rows<ZmRef<NativeLink<Net, true>>> links;
-  if (!active) state.fail();
+  if (!active) Zfix_IO_FAIL(state);
   else {
     // Each configured session needs its own pooled logical link until drain.
     for (unsigned i = 0; i < options.sessions; ++i) {
       ZmRef<NativeLink<Net, true>> link =
 	new NativeLink<Net, true>{&hub, i}; // @z{suppress: allocation_in_loop}
-      if ((options.stateIn.length() || options.resetLogon) && !link->prepare()) state.fail();
+      if ((options.stateIn.length() || options.resetLogon) && !link->prepare())
+        Zfix_IO_FAIL(state);
       link->connect(options.host, state.ports[i]); links.push(ZuMv(link));
     }
-    if (state.readySem.timedwait(deadline)) state.fail();
+    if (state.readySem.timedwait(deadline)) Zfix_IO_FAIL(state);
     else if (!state.errors.load_()) { Ready ready; ready.role = "initiator";
       ready.ports = state.ports; output(ready); }
-    if (!state.errors.load_() && state.done.timedwait(deadline)) state.fail();
+    if (!state.errors.load_() && state.done.timedwait(deadline)) Zfix_IO_FAIL(state);
     for (auto &link : links) {
       if (state.errors.load_()) link->disconnect(); else link->logout();
     }
     auto closing = Zm::now(options.deadline);
     for (unsigned i = 0, n = links.length(); i < n; ++i)
       if (state.stopped.timedwait(closing)) {
-	state.fail(); for (auto &link : links) link->disconnect();
+	Zfix_IO_FAIL(state); for (auto &link : links) link->disconnect();
 	// Forced local retirement no longer depends on a peer Session::Logout. Preserve
 	// owners until the normal framework stop barrier has actually drained.
 	state.stopped.wait();
       }
   }
   heapEvent();
-  if (active && !hub.stop()) state.fail();
+  if (active && !hub.stop()) Zfix_IO_FAIL(state);
   if (initialized) hub.final();
-  if (!ZiResolver::stop()) state.fail();
+  if (!ZiResolver::stop()) Zfix_IO_FAIL(state);
   ZiResolver::final();
   mx.stop(); links.length(0);
-  if (state.closed != options.sessions || state.ready != options.sessions) state.fail();
+  if (state.closed != options.sessions || state.ready != options.sessions) Zfix_IO_FAIL(state);
   const unsigned errors = state.errors.load_(); bool failed = errors;
   for (auto &r : state.results) {
     state.measurements[r.session - 1].finish(r);

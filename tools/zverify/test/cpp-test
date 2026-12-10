@@ -3,6 +3,34 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixture, rules } from './fixture';
 
+test('requires call-site macros for source locations', t => {
+  const f = fixture(t);
+  const file = 'za/src/ZaSource.cc';
+  f.write(file, [
+    'void fail(const char *file = __builtin_FILE(), unsigned line = __builtin_LINE());',
+    '#define BAD_LINE __builtin_LINE()',
+    '#if 0',
+    'const char *file = __builtin_FILE();',
+    '#endif',
+    '#define SOURCE_SITE __FILE__, __LINE__',
+    '// __builtin_FILE()',
+    '/* __builtin_LINE() */',
+    'const char *name = "__builtin_LINE()";',
+    'const char *raw = R"(__builtin_FILE())";',
+    'int __builtin_LINE_extra = 0;',
+    'int prefixed__builtin_FILE = 0;',
+    'int µ__builtin_LINE = 0;',
+    'unsigned allowed = __builtin_LINE(); // @z{suppress: builtin_source_location}',
+  ].join('\n'));
+  const report = f.check([file]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.filter(({ rule }) => rule === 'builtin_source_location')
+    .map(({ location, evidence }) => [location.file, location.line, evidence.split(' ').at(-1)]), [
+    [file, 1, '__builtin_FILE'], [file, 1, '__builtin_LINE'],
+    [file, 2, '__builtin_LINE'], [file, 4, '__builtin_FILE'],
+  ], report.stderr);
+});
+
 test('requires using for explicit C++ function pointer aliases', t => {
   const f = fixture(t);
   const file = 'za/src/ZaCallback.cc';

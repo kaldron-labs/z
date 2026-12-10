@@ -35,6 +35,7 @@ using Net = Zfix::TCP;
 #include <zof/ZfixSeq.hh>
 #include <zof/ZfixServer.hh>
 
+#include "test_failure.hh"
 #include "transport_fixture.hh"
 
 using namespace ZuTestUtil;
@@ -167,8 +168,7 @@ struct TestState {
   ZmSemaphore		clientTransportUp, serverTransportUp;
 #endif
 
-  void fail(const char *file = __builtin_FILE(), unsigned line = __builtin_LINE()) {
-    log("# ZfixLinkStateIOTest failure ", file, ":", line, " mode=", mode, " lane=", lane);
+  void markFailed() {
     ++errors; done.post();
   }
 
@@ -227,7 +227,7 @@ template <typename Impl> struct Peer {
       Fmt::Error error;
       if (!peer->self()->template reply<Entry, Response>(work->input(), Order{"res",
 	order.lane}, 201, error))
-	peer->state()->fail();
+	ZfixTest_FAIL(*peer->state());
     }
   };
 
@@ -238,7 +238,7 @@ template <typename Impl> struct Peer {
 
     void operator ()() {
       if (peer->self()->app()->rxInvoked() || peer->self()->app()->txInvoked() ||
-	order.id != "req" || !work->input().template is<Entry>()) peer->state()->fail();
+	order.id != "req" || !work->input().template is<Entry>()) ZfixTest_FAIL(*peer->state());
       peer->self()->app()->rxRun(WorkReply<Entry>{peer, work, order});
     }
   };
@@ -247,27 +247,29 @@ template <typename Impl> struct Peer {
   auto admitWork(const RequestContext &context, uint64_t extra) {
     Fmt::Error error;
     auto work = self()->template work<Entry>(context, error, extra);
-    if (!work || error) { state()->fail(); return work; }
+    if (!work || error) { ZfixTest_FAIL(*state()); return work; }
     auto &local = self()->workBudget(); auto &hub = self()->app()->fixWorkRx();
-    if (local.limits_().count != 1 || hub.limits_().count != 1) state()->fail();
+    if (local.limits_().count != 1 || hub.limits_().count != 1) ZfixTest_FAIL(*state());
     auto failed = self()->template work<Entry>(context, error, UINT64_MAX);
-    if (failed || error.code != Fmt::ErrorCode::Size) state()->fail();
+    if (failed || error.code != Fmt::ErrorCode::Size) ZfixTest_FAIL(*state());
     failed = self()->template work<Entry>(context, error, extra);
-    if (failed || error.code != Fmt::ErrorCode::Size) state()->fail();
-    if (!local.limits_({WorkLimits{}.bytes, 2})) state()->fail();
+    if (failed || error.code != Fmt::ErrorCode::Size) ZfixTest_FAIL(*state());
+    if (!local.limits_({WorkLimits{}.bytes, 2})) ZfixTest_FAIL(*state());
     failed = self()->template work<Entry>(context, error, extra);
-    if (failed || error.code != Fmt::ErrorCode::Size) state()->fail();
+    if (failed || error.code != Fmt::ErrorCode::Size) ZfixTest_FAIL(*state());
     auto bytes = work->bytes();
-    if (local.limits_({bytes - 1, 2}) || hub.limits_({bytes - 1, 2})) state()->fail();
-    if (!local.limits_({2 * bytes - 1, 2}) || !hub.limits_({2 * bytes, 2})) state()->fail();
+    if (local.limits_({bytes - 1, 2}) || hub.limits_({bytes - 1, 2})) ZfixTest_FAIL(*state());
+    if (!local.limits_({2 * bytes - 1, 2}) || !hub.limits_({2 * bytes, 2}))
+      ZfixTest_FAIL(*state());
     failed = self()->template work<Entry>(context, error, extra);
-    if (failed || error.code != Fmt::ErrorCode::Size) state()->fail();
-    if (!local.limits_({2 * bytes, 2})) state()->fail();
+    if (failed || error.code != Fmt::ErrorCode::Size) ZfixTest_FAIL(*state());
+    if (!local.limits_({2 * bytes, 2})) ZfixTest_FAIL(*state());
     auto second = self()->template work<Entry>(context, error, extra);
     if (!second || error || second->bytes() != bytes || local.state_().count != 2 ||
-	hub.state_().count != 2 || local.state_().bytes != 2 * bytes) state()->fail();
+	hub.state_().count != 2 || local.state_().bytes != 2 * bytes) ZfixTest_FAIL(*state());
     second = nullptr; // retirement stays charged until the next Rx owner turn
-    if (local.state_().count != 2 || !local.limits_({}) || !hub.limits_({})) state()->fail();
+    if (local.state_().count != 2 || !local.limits_({}) || !hub.limits_({}))
+      ZfixTest_FAIL(*state());
     return work;
   }
 
@@ -282,7 +284,10 @@ template <typename Impl> struct Peer {
     auto link = static_cast<const Impl *>(this);
     auto s = link->test;
     if (!s->signing) return;
-    if (!link->app()->txInvoked()) { s->fail(); out.fail(Fmt::ErrorCode::Output); return; }
+    if (!link->app()->txInvoked()) {
+      ZfixTest_FAIL(*s);
+      out.fail(Fmt::ErrorCode::Output); return;
+    }
     Ztls::HMAC<> mac;
     mac.start(ZuBSpan{"session fixture"}); mac.update(ZuBSpan{message});
     uint8_t digest[Ztls::HMAC<>::Size]; mac.finish(digest);
@@ -291,7 +296,8 @@ template <typename Impl> struct Peer {
   }
 
   unsigned fixAssociateTx(TxBody::Ref b, TxContext c, uint64_t ticket) {
-    if (!self()->app()->txInvoked() || c.epoch != 1 || c.seqNo != ++lastLoad) state()->fail();
+    if (!self()->app()->txInvoked() || c.epoch != 1 || c.seqNo != ++lastLoad)
+      ZfixTest_FAIL(*state());
     if (!b->administrative() &&
 	((client && state()->scenario == Scenario::LoadClose) ||
 	 (!client && state()->scenario == Scenario::DrainHold))) {
@@ -302,7 +308,7 @@ template <typename Impl> struct Peer {
 
   void fixStopTx(uint64_t) {
     queue.clean();
-    if (!self()->txProgress().loaded) state()->fail();
+    if (!self()->txProgress().loaded) ZfixTest_FAIL(*state());
     ++state()->snapshots;
     if (pendingLoad) {
       if (state()->scenario == Scenario::DrainHold) {
@@ -322,7 +328,7 @@ template <typename Impl> struct Peer {
   void fixStopRx(uint64_t, uint64_t) {
     if (!client && state()->workCase == 2)
       self()->app()->rxRun([this] { state()->workStop.post(); });
-    if (!self()->rxProgress().processed) state()->fail();
+    if (!self()->rxProgress().processed) ZfixTest_FAIL(*state());
     ++state()->snapshots;
     if (admission) {
       ++state()->cancelled;
@@ -344,7 +350,7 @@ template <typename Impl> struct Peer {
   }
 
   TxBody::Ref fixLogonTx(TxBody::Ref body) {
-    if (!self()->app()->txInvoked()) state()->fail();
+    if (!self()->app()->txInvoked()) ZfixTest_FAIL(*state());
     if (client && state()->scenario == Scenario::PrepareRefused) return {};
     if (!state()->trace && !state()->signing) return body;
     SessionString auth;
@@ -354,55 +360,55 @@ template <typename Impl> struct Peer {
       auth << "553=trace-user\1" "554=trace-secret\1" "10001=auth-private\1";
     Fmt::Error error;
     auto out = TxBody::restoreControl(body->allocator(), "A", auth, body->id(), error);
-    if (error) state()->fail(); return out;
+    if (error) ZfixTest_FAIL(*state()); return out;
   }
 
   void fixCompleteTx(TxBody::Ref b, TxContext, bool ok) {
     if (!self()->app()->txInvoked() || (!ok
-      && state()->scenario == Scenario::Normal)) state()->fail();
+      && state()->scenario == Scenario::Normal)) ZfixTest_FAIL(*state());
     if (b->msgType() == "D" || b->msgType() == "8") ++state()->businessSent;
     if (state()->workCase >= 2 && ok && !b->administrative()) state()->workSent.post();
   }
 
   void fixAckdTx(TxContext, uint64_t previous, uint64_t next) {
     if (!state()->trace) return;
-    if (!self()->app()->txInvoked() || next <= previous) state()->fail();
+    if (!self()->app()->txInvoked() || next <= previous) ZfixTest_FAIL(*state());
     state()->done.post();
   }
 
   void traceCheck(TraceRef entry) {
-    if (!state()->trace || !entry) { state()->fail(); return; }
+    if (!state()->trace || !entry) { ZfixTest_FAIL(*state()); return; }
     auto text = entry->data().text();
     if (contains(text, "trace-user") || contains(text, "trace-secret") || contains(text,
-      "auth-private")) state()->fail();
+      "auth-private")) ZfixTest_FAIL(*state());
     if (contains(text, "35=A")) {
-      if (!contains(text, "<redacted>")) state()->fail(); ++state()->traceLogons;
+      if (!contains(text, "<redacted>")) ZfixTest_FAIL(*state()); ++state()->traceLogons;
     }
-    for (auto c : text) if (uint8_t(c) < 32 || uint8_t(c) >= 127) state()->fail();
+    for (auto c : text) if (uint8_t(c) < 32 || uint8_t(c) >= 127) ZfixTest_FAIL(*state());
   }
 
   void fixTraceRx(TraceRef entry) {
-    if (!self()->app()->rxInvoked()) state()->fail();
+    if (!self()->app()->rxInvoked()) ZfixTest_FAIL(*state());
     traceCheck(entry); rxTrace = ZuMv(entry); ++state()->traceRx;
   }
 
   void fixTraceTx(TraceRef entry) {
-    if (!self()->app()->txInvoked()) state()->fail();
+    if (!self()->app()->txInvoked()) ZfixTest_FAIL(*state());
     traceCheck(entry); txTrace = ZuMv(entry); ++state()->traceTx;
   }
 
   void fixFaultTx(TxContext, Fmt::Error) {
-    if (state()->scenario == Scenario::Normal && state()->workCase != 2) state()->fail();
+    if (state()->scenario == Scenario::Normal && state()->workCase != 2) ZfixTest_FAIL(*state());
   }
 
   unsigned fixAdmissionRx(SessionEvent, ZmRef<Msg> msg, AdmitRequest &request) {
     if (!self()->app()->rxInvoked() || !msg || !msg->data().control.template is<Session::Logon>())
-      state()->fail();
+      ZfixTest_FAIL(*state());
     if (state()->asymmetric && msg && msg->data().control.template is<Session::Logon>()) {
       // Peer receive capacity differs from both our receive and its Tx limit.
       unsigned expected = client ? 8192 : 4096;
       if (msg->data().control.template p<Session::Logon>().maxMessageSize != expected)
-	state()->fail();
+	ZfixTest_FAIL(*state());
     }
     if (state()->signing || state()->trace) {
       const auto &auth = msg->data().control.template p<Session::Logon>().rawAuth;
@@ -410,11 +416,12 @@ template <typename Impl> struct Peer {
       if (Fmt::inspect<Session::Logon>(msg->data().frame.content, 96, pos) ||
 	  pos.offset == UINT_MAX || auth != ZuBSpan{SignedPayload} ||
 	  auth.data() != reinterpret_cast<const uint8_t *>(
-	    msg->data().frame.content.data() + pos.offset)) state()->fail();
+	    msg->data().frame.content.data() + pos.offset)) ZfixTest_FAIL(*state());
     }
     if (state()->signing) {
       const auto &logon = msg->data().control.template p<Session::Logon>();
-      if (!verifySignature<Session::Logon>(msg->data().frame, logon.signature)) state()->fail();
+      if (!verifySignature<Session::Logon>(msg->data().frame, logon.signature))
+        ZfixTest_FAIL(*state());
       ++state()->verifiedAdmin;
     }
     ++state()->admission;
@@ -443,7 +450,7 @@ template <typename Impl> struct Peer {
 	  if constexpr (!ZuIsSame<O, void>{}) verified = verifySignature<O>(
 	    msg->data().frame, msg->data().control.template p<O>().signature);
 	});
-      if (!verified) state()->fail();
+      if (!verified) ZfixTest_FAIL(*state());
       ++state()->verifiedAdmin;
     }
     if (client || !state()->cutReplay
@@ -452,7 +459,7 @@ template <typename Impl> struct Peer {
     // reservation in the hub so the following replay command must be refused.
     state()->replayCut = self()->adminPosted();
     if (!state()->replayCut.count ||
-	!self()->app()->fixAdminRx().limits_({state()->replayCut.bytes})) state()->fail();
+	!self()->app()->fixAdminRx().limits_({state()->replayCut.bytes})) ZfixTest_FAIL(*state());
     state()->cutReplay = false;
   }
 
@@ -465,7 +472,7 @@ template <typename Impl> struct Peer {
   void fixEventRx(SessionEvent e, ZmRef<Msg>) {
     if (!client && state()->workCase == 3 && (e.actions & SessionAction::Drained))
       state()->workDrained.post();
-    if (!self()->app()->rxInvoked()) state()->fail();
+    if (!self()->app()->rxInvoked()) ZfixTest_FAIL(*state());
     if (state()->adminTest && e.state == State::Disconnected) ++state()->downEvents;
     if (e.actions & SessionAction::Failure) {
       log("# session failure role=", client ? "client" : "server", " mode=", state()->mode,
@@ -474,7 +481,8 @@ template <typename Impl> struct Peer {
 	e.tag, " conn=", e.connection, " epoch=", e.epoch, " actions=", e.actions);
       ++state()->failures;
       if (e.error == SessionError::Overload) ++state()->overloadEvents;
-      if (state()->scenario == Scenario::Normal && state()->workCase != 2) state()->fail();
+      if (state()->scenario == Scenario::Normal && state()->workCase != 2)
+        ZfixTest_FAIL(*state());
       else state()->done.post();
     }
     if ((e.actions & SessionAction::Ready) && !submitted) {
@@ -494,14 +502,14 @@ template <typename Impl> struct Peer {
 	if (state()->forceBusy) {
 	  auto b = TxBody::encode<OrderMsg>(self()->app()->fixBodyAllocator(), Order{"req",
 	      state()->lane}, 101, error);
-	  if (error) state()->fail();
+	  if (error) ZfixTest_FAIL(*state());
 	  else self()->app()->txRun([this, b = ZuMv(b)] {
 	    // Submit on the same Tx turn, before the queued pump can clear the marker.
 	    self()->queued();
-	    if (!self()->submit(b)) state()->fail();
+	    if (!self()->submit(b)) ZfixTest_FAIL(*state());
 	  });
 	} else if (!sendOrder(Order{"req", state()->lane}, client ? 101 : 201,
-	  error)) state()->fail();
+	  error)) ZfixTest_FAIL(*state());
       }
     }
   }
@@ -527,7 +535,7 @@ template <typename Impl> struct Peer {
       (!client && state()->scenario == Scenario::DrainHold);
     if (!self()->app()->txInvoked() ||
 	(result != TxSelect::Accepted && !(cancelled
-	  && result == TxSelect::Refused))) state()->fail();
+	  && result == TxSelect::Refused))) ZfixTest_FAIL(*state());
   }
 
   void fixSubmittedTx(TxBody::Ref body, unsigned result) {
@@ -542,8 +550,8 @@ template <typename Impl> struct Peer {
     bool pending = state()->scenario == Scenario::LoadClose ||
       (!client && state()->scenario == Scenario::DrainHold);
     if (result != (pending ? TxSelect::Pending : TxSelect::Accepted)) {
-      log("# submission result=", result, " client=", client, " lane=", state()->lane);
-      state()->fail();
+      ZfixTest_FAIL(*state(), "submission result=", result, " client=", client,
+	" lane=", state()->lane);
     }
   }
 
@@ -557,23 +565,23 @@ template <typename Impl> struct Peer {
 	meta.replay != o.possDup ||
 	meta.possDup != o.possDup || context.sender() != session.config_().identity.peer ||
 	context.target() != session.config_().identity.local || !*context.received()
-	  || !*context.utc()) state()->fail();
+	  || !*context.utc()) ZfixTest_FAIL(*state());
     if constexpr ((ZuIsSame<Entry, Lane0>{} || ZuIsSame<Entry,
-      Reply0>{})) { if (o.lane) state()->fail(); }
+      Reply0>{})) { if (o.lane) ZfixTest_FAIL(*state()); }
     else if constexpr ((ZuIsSame<Entry, Lane1>{} || ZuIsSame<Entry,
-      Reply1>{})) { if (o.lane != 1) state()->fail(); }
+      Reply1>{})) { if (o.lane != 1) ZfixTest_FAIL(*state()); }
     else if constexpr ((ZuIsSame<Entry, Lane2>{} || ZuIsSame<Entry,
-      Reply2>{})) { if (o.lane != 2) state()->fail(); }
+      Reply2>{})) { if (o.lane != 2) ZfixTest_FAIL(*state()); }
     else if constexpr ((ZuIsSame<Entry, Lane3>{} || ZuIsSame<Entry,
-      Reply3>{})) { if (o.lane != 3) state()->fail(); }
-    else state()->fail();
+      Reply3>{})) { if (o.lane != 3) ZfixTest_FAIL(*state()); }
+    else ZfixTest_FAIL(*state());
     if (state()->signing) {
       Fmt::FieldPos pos;
       if (o.data != ZuBSpan{SignedPayload} ||
 	  !verifySignature<Order>(context.frame(), o.signature) ||
 	  Fmt::inspect<Order>(context.frame().content, 96, pos) || pos.offset == UINT_MAX ||
 	  o.data.data() != reinterpret_cast<const uint8_t *>(context.frame().content.data() +
-	    pos.offset)) state()->fail();
+	    pos.offset)) ZfixTest_FAIL(*state());
       ++state()->verifiedData;
     }
     if (!client && state()->keepContext) {
@@ -583,10 +591,10 @@ template <typename Impl> struct Peer {
       state()->contextReady.post();
     }
     if (!self()->app()->rxInvoked() || o.id != (client != state()->reverse ? "res" : "req")
-      || o.lane != state()->lane) state()->fail();
+      || o.lane != state()->lane) ZfixTest_FAIL(*state());
     ++state()->received;
     if constexpr (Entry::Responses::N) {
-      if (client != state()->reverse) { state()->fail(); return {}; }
+      if (client != state()->reverse) { ZfixTest_FAIL(*state()); return {}; }
       using Response = ZuType<0, typename Entry::Responses>;
       if (state()->workCase && !client) {
 	constexpr uint64_t RunBytes =
@@ -609,10 +617,10 @@ template <typename Impl> struct Peer {
 	      link->app()->rxRun([link] {
 		const auto &session = link->session_();
 		if (!link->reset_({session.connection_(), session.epoch_(),
-		  ResetOp::Drain})) link->state()->fail();
+		  ResetOp::Drain})) ZfixTest_FAIL(*link->state());
 		Fmt::Error error;
 		if (link->template work<Entry>(link->pendingWork->input(), error) ||
-		    error.code != Fmt::ErrorCode::Output) link->state()->fail();
+		    error.code != Fmt::ErrorCode::Output) ZfixTest_FAIL(*link->state());
 		link->state()->workStarted.post();
 	      });
 	    }};
@@ -625,28 +633,28 @@ template <typename Impl> struct Peer {
       Fmt::Error error; unsigned before = replyCalls;
       if (self()->template reply<Entry, Response>({}, Order{"res", state()->lane}, 201, error) ||
 	error.code != Fmt::ErrorCode::Unresolved || error.tag != 35
-	  || replyCalls != before) state()->fail();
+	  || replyCalls != before) ZfixTest_FAIL(*state());
       if (state()->lane != 3 && (self()->template reply<Lane3, Reply3>(context,
 	  Order{"res", 3}, 201, error) || error.code != Fmt::ErrorCode::Unresolved ||
-	  error.tag != 35 || replyCalls != before)) state()->fail();
+	  error.tag != 35 || replyCalls != before)) ZfixTest_FAIL(*state());
       refuseReply = true;
       if (self()->template reply<Entry, Response>(context, Order{"res", state()->lane}, 201,
 	error) ||
 	error.code != Fmt::ErrorCode::Value || error.tag != 11 || error.offset != 37 ||
-	replyCalls != before + 1) state()->fail();
+	replyCalls != before + 1) ZfixTest_FAIL(*state());
       refuseReply = false;
       Order response{"res", state()->lane};
       if (state()->signing) response.data = ZuBSpan{SignedPayload};
       if (!self()->template reply<Entry, Response>(context,
 	response, client ? 101 : 201, error)) return error;
-      if (replyCalls != before + 2) state()->fail();
+      if (replyCalls != before + 2) ZfixTest_FAIL(*state());
     } else {
-      if (client == state()->reverse) state()->fail();
+      if (client == state()->reverse) ZfixTest_FAIL(*state());
       Fmt::Error error; unsigned before = replyCalls;
       if (self()->template reply<Lane0, Reply0>(context, Order{"res", state()->lane}, 201,
 	error) ||
 	error.code != Fmt::ErrorCode::Unresolved || error.tag != 35
-	  || replyCalls != before) state()->fail();
+	  || replyCalls != before) ZfixTest_FAIL(*state());
       state()->done.post();
     }
     return {};
@@ -654,7 +662,7 @@ template <typename Impl> struct Peer {
 
   template <typename Request, typename Response>
   Fmt::Error fixReplyRx(Request *, Response *, const RequestContext &context) {
-    if (!self()->app()->rxInvoked()) state()->fail();
+    if (!self()->app()->rxInvoked()) ZfixTest_FAIL(*state());
     ++replyCalls;
     if (refuseReply) return {Fmt::ErrorCode::Value, 11, 37};
     // This fixture permits replies in the same runtime session/epoch, including
@@ -667,7 +675,7 @@ template <typename Impl> struct Peer {
 
   void fixStoppedRx(bool) {
     if (!self()->app()->rxInvoked()
-      || self()->session_().state_() != State::Disconnected) state()->fail();
+      || self()->session_().state_() != State::Disconnected) ZfixTest_FAIL(*state());
     ++stopReports;
     state()->stopped();
     if (client && state()->workCase == 2) state()->workClientStopped.post();
@@ -716,7 +724,7 @@ friend inline ZuStringT<"Zfix.session_io_test.Link"> ZmHeapID(Link *);
 
   void connectFailed(bool transient) {
     if (!test->setup) { Base::connectFailed(transient); return; }
-    if (!app()->rxInvoked()) test->fail();
+    if (!app()->rxInvoked()) ZfixTest_FAIL(*test);
     ++test->setupFailures;
     if (test->reconn) Base::connectFailed(transient); // opt into native retry
   }
@@ -793,7 +801,7 @@ struct SrvHub : public Zfix::Server<SrvHub, Dictionary, Network> {
 
   void listenFailed(bool) {
     ++state->listenFailures;
-    if (!state->expectListenFailure) state->fail();
+    if (!state->expectListenFailure) ZfixTest_FAIL(*state);
     state->listening.post();
   }
 
@@ -901,7 +909,7 @@ int SrvHub::processPending(ZiConnection *cxn, Network::RxStream &stream) {
   state->bindLogon = [this, pending = ZmRef{pending}] {
     rxRun([this, pending] {
       pending->bind_(state->serverLink.ptr(), [this, pending](bool bound) {
-	if (!bound) { state->fail(); pending->disconnect_(false); }
+	if (!bound) { ZfixTest_FAIL(*state); pending->disconnect_(false); }
       });
     });
   };
@@ -1801,20 +1809,23 @@ static void adminBudget(unsigned kind) {
 	  head = link->template txHeadRoom<false>();
 #endif
 	  auto buf = link->fixAllocTx(head);
-	  if (error || !frame || !buf || !buf->append(frame->cspan())) { state.fail(); return; }
+	  if (error || !frame || !buf || !buf->append(frame->cspan())) {
+	    ZfixTest_FAIL(state);
+	    return;
+	  }
 	  if (kind == 5 && ordinal == 3) {
 	    // Two complete frames in one native write/TLS record. Overload on the
 	    // first must stop parsing the second, even before physical down arrives.
 	    ++c.seqNo; frame = txFrame(link->fixAllocTx(0), *body, cfg, c, error);
-	    if (error || !frame || !buf->append(frame->cspan())) { state.fail(); return; }
+	    if (error || !frame || !buf->append(frame->cspan())) { ZfixTest_FAIL(state); return; }
 	  }
 #if defined(ZFIX_TEST_TLS) || defined(ZFIX_TEST_AFXDP)
 	  // Preserve the injected stream when a FIX frame needs multiple records.
 	  auto stream = writer(*link);
 	  stream << buf->cspan() << Zi::flush();
-	  if (stream.failed()) state.fail();
+	  if (stream.failed()) ZfixTest_FAIL(state);
 #else
-	  if (!link->sendRecord(ZuMv(buf))) state.fail();
+	  if (!link->sendRecord(ZuMv(buf))) ZfixTest_FAIL(state);
 #endif
 	});
       };
@@ -2037,7 +2048,7 @@ static void readAheadOverload() {
 #endif
     auto buf = link->fixAllocTx(head);
     if (error || !frame || !buf || !buf->append(frame->cspan()) ||
-	  !link->sendRecord(ZuMv(buf))) state.fail();
+	  !link->sendRecord(ZuMv(buf))) ZfixTest_FAIL(state);
   });
   ZuCheck(state.drained.timedwait(Zm::now(5)) == 0);
   ZuCheck(state.overloadEvents.load_() == 1);
@@ -2192,8 +2203,7 @@ struct OwnState {
 
   unsigned connection() const { return independent ? 1U : preauth || chain ? 3U : 2U; }
 
-  void fail(const char *file = __builtin_FILE(), unsigned line = __builtin_LINE()) {
-    log_("# replacement failure ", file, ":", line, " mode=", mode);
+  void markFailed() {
     ++errors;
   }
 };
@@ -2252,11 +2262,11 @@ static void ownSubmitted(Impl *link, TxBody::Ref body, unsigned result)
 {
   switch (result) {
     case TxSelect::Busy: case TxSelect::Held:
-      if (!link->output.enqueue(ZuMv(body))) link->test->fail();
+      if (!link->output.enqueue(ZuMv(body))) ZfixTest_FAIL(*link->test);
       else link->queued();
       return;
     case TxSelect::Accepted: case TxSelect::Pending: return;
-    default: link->test->fail(); return;
+    default: ZfixTest_FAIL(*link->test); return;
   }
 }
 
@@ -2265,9 +2275,8 @@ template <typename Impl> static void ownStopped(Impl *link)
   Ztc::LinkTelemetry data;
   link->telemetry(data);
   if (data.state != Ztc::LinkState::Down) {
-    log_("# stopped native state=", int(data.state), " id=", data.id,
+    ZfixTest_FAIL(*link->test, "stopped native state=", int(data.state), " id=", data.id,
       " connection=", bool(link->cxn()));
-    link->test->fail();
   }
 }
 
@@ -2289,7 +2298,7 @@ struct OwnServer : Zfix::Server<OwnServer, Dictionary, Network> {
     state->port = info.port; state->listening.post();
   }
 
-  void listenFailed(bool) { state->fail(); state->listening.post(); }
+  void listenFailed(bool) { ZfixTest_FAIL(*state); state->listening.post(); }
 
   ZiConnection *accepted(const ZiCxnInfo &);
 
@@ -2343,13 +2352,13 @@ friend inline ZuStringT<"Zfix.Own.Server"> ZmHeapID(OwnSrvLink *);
       const auto &s = session_();
       if (s.connection_() < 2 || s.connection_() > state->connection() ||
 	  s.state_() != State::Disconnected ||
-	  s.ready_() || *s.deadline_(SessionTimer::Logon)) state->fail();
+	  s.ready_() || *s.deadline_(SessionTimer::Logon)) ZfixTest_FAIL(*state);
       if (s.connection_() == 2) {
 	if (state->established) {
-	  if (!held || held->input().context().connection != 1) state->fail();
+	  if (!held || held->input().context().connection != 1) ZfixTest_FAIL(*state);
 	} else {
 	  auto reply = ZuMv(state->admit);
-	  if (!reply) state->fail();
+	  if (!reply) ZfixTest_FAIL(*state);
 	  else { reply(true); ++state->oldDecisions; }
 	}
       }
@@ -2388,17 +2397,17 @@ friend inline ZuStringT<"Zfix.Own.Server"> ZmHeapID(OwnSrvLink *);
   TxBody::Ref fixDequeueTx() { return output.dequeue(); }
 
   void fixSelectedTx(TxBody::Ref, TxContext, unsigned result) {
-    if (result != TxSelect::Accepted && result != TxSelect::Pending) test->fail();
+    if (result != TxSelect::Accepted && result != TxSelect::Pending) ZfixTest_FAIL(*test);
   }
 
   void fixPublishedTx(TxBody::Ref body, TxContext c, ZuDateTime time) {
     if (test->established && body->id() == 502 && !c.replay) {
       if (c.epoch != 1 || c.connection != test->connection() ||
 	  c.seqNo != test->loadContext.seqNo)
-	test->fail();
+	ZfixTest_FAIL(*test);
       ++test->loadPublished;
     }
-    if (!output.published(ZuMv(body), c, time)) test->fail();
+    if (!output.published(ZuMv(body), c, time)) ZfixTest_FAIL(*test);
   }
 
   TxReload fixRetrieveTx(TxContext c, uint64_t, uint64_t) { return output.retrieve(c); }
@@ -2415,33 +2424,33 @@ friend inline ZuStringT<"Zfix.Own.Server"> ZmHeapID(OwnSrvLink *);
 
   Fmt::Error fixReceiveRx(Lane0 *, const Order &order, const RequestContext &context) {
     auto state = test;
-    if (context.context().epoch != 1) state->fail();
+    if (context.context().epoch != 1) ZfixTest_FAIL(*state);
     ++test->served;
     Fmt::Error error;
     if (state->established && order.id == "held") {
-      if (held || context.context().connection != 1) state->fail();
+      if (held || context.context().connection != 1) ZfixTest_FAIL(*state);
       held = work<Lane0>(context, error); heldID = order.id;
-      if (!held || error) state->fail();
+      if (!held || error) ZfixTest_FAIL(*state);
       state->workReady.post(); return error;
     }
     auto id = state->established ? 502U : 501U;
     if ((state->established && (order.id != "load" || context.context().connection != 1)) ||
 	(!state->established && session_().connection_() != state->connection()))
-      state->fail();
-    if (!reply<Lane0, Reply0>(context, order, id, error) || error) state->fail();
+      ZfixTest_FAIL(*state);
+    if (!reply<Lane0, Reply0>(context, order, id, error) || error) ZfixTest_FAIL(*state);
     return error;
   }
 
   void completeWork() {
     auto work = ZuMv(held);
-    if (!work) { test->fail(); return; }
+    if (!work) { ZfixTest_FAIL(*test); return; }
     const auto &context = work->input();
     if (session_().connection_() != test->connection() || context.context().connection != 1 ||
 	context.context().epoch != 1 || context.context().session != session_().instance_() ||
-	heldID != "held") test->fail();
+	heldID != "held") ZfixTest_FAIL(*test);
     Fmt::Error error;
     if (!reply<Lane0, Reply0>(context, Order{heldID, 0}, 503, error) || error)
-      test->fail();
+      ZfixTest_FAIL(*test);
     heldID = {}; ++test->workReplied;
   }
 
@@ -2451,16 +2460,14 @@ friend inline ZuStringT<"Zfix.Own.Server"> ZmHeapID(OwnSrvLink *);
 	++test->serverStopFaults;
 	return;
       }
-      log("# replacement server failure state=", e.state, " error=", e.error, " tag=", e.tag,
-	" actions=", e.actions, " conn=", e.connection, " epoch=", e.epoch);
-      test->fail();
+      ZfixTest_FAIL(*test, "replacement server state=", e.state, " error=", e.error,
+	" tag=", e.tag, " actions=", e.actions, " conn=", e.connection, " epoch=", e.epoch);
     }
   }
 
   void fixFaultTx(TxContext c, Fmt::Error error) {
-    log_("# replacement server Tx fault code=", error.code, " tag=", error.tag, " epoch=",
-      c.epoch, " conn=", c.connection, " seq=", c.seqNo);
-    test->fail();
+    ZfixTest_FAIL(*test, "replacement server Tx fault code=", error.code, " tag=", error.tag,
+      " epoch=", c.epoch, " conn=", c.connection, " seq=", c.seqNo);
   }
 
   void fixStopRx(uint64_t, uint64_t) {
@@ -2523,9 +2530,9 @@ ZiConnection *OwnServer::accepted(const ZiCxnInfo &info)
   if (state->chain) switch (ordinal) {
     case 0: case 2: case 3: break; // A, B, C share the application-owned session.
     case 1: selected = side; break;
-    default: state->fail(); return nullptr;
+    default: ZfixTest_FAIL(*state); return nullptr;
   }
-  if (!selected) { state->fail(); return nullptr; }
+  if (!selected) { ZfixTest_FAIL(*state); return nullptr; }
   if (!selected->serverLink) {
     selected->serverLink = new OwnSrvLink{this, selected}; ++selected->logical;
   }
@@ -2581,7 +2588,7 @@ friend inline ZuStringT<"Zfix.Own.Client"> ZmHeapID(OwnCliLink *);
   TxBody::Ref fixDequeueTx() { return output.dequeue(); }
 
   void fixSelectedTx(TxBody::Ref, TxContext, unsigned result) {
-    if (result != TxSelect::Accepted && result != TxSelect::Pending) test->fail();
+    if (result != TxSelect::Accepted && result != TxSelect::Pending) ZfixTest_FAIL(*test);
   }
 
   TxReload fixRetrieveTx(TxContext c, uint64_t, uint64_t) { return output.retrieve(c); }
@@ -2592,7 +2599,7 @@ friend inline ZuStringT<"Zfix.Own.Client"> ZmHeapID(OwnCliLink *);
 
   void business(ZuCSpan id) {
     Fmt::Error error;
-    if (!send<Lane0>(Order{id, 0}, 501, error) || error) test->fail();
+    if (!send<Lane0>(Order{id, 0}, 501, error) || error) ZfixTest_FAIL(*test);
   }
 
   void fixEventRx(SessionEvent e, ZmRef<Zfix::RxQueue::Node>) {
@@ -2613,14 +2620,13 @@ friend inline ZuStringT<"Zfix.Own.Client"> ZmHeapID(OwnCliLink *);
     if ((e.actions & SessionAction::Failure) && !primary &&
 	(e.error != SessionError::Transport ||
 	 (!test->terminal && !(middle && test->accepted.load_() >= 4)))) {
-      log_("# replacement B failure state=", e.state, " error=", e.error, " tag=", e.tag,
+      ZfixTest_FAIL(*test, "replacement B state=", e.state, " error=", e.error, " tag=", e.tag,
 	" actions=", e.actions, " conn=", e.connection, " epoch=", e.epoch);
-      test->fail();
     }
     if (!(e.actions & SessionAction::Ready)) return;
-    if (test->terminal || middle) { test->fail(); return; }
+    if (test->terminal || middle) { ZfixTest_FAIL(*test); return; }
     if (primary) {
-      if (!test->established) { test->fail(); return; }
+      if (!test->established) { ZfixTest_FAIL(*test); return; }
       if (started) return;
       started = true; ++test->aReady;
       business("held"); business("load"); return;
@@ -2637,7 +2643,7 @@ friend inline ZuStringT<"Zfix.Own.Client"> ZmHeapID(OwnCliLink *);
     if (!primary && !c.replay && body->msgType() == "A") {
       test->bLogon = c.seqNo; test->clientLogon.post();
     }
-    if (!output.published(ZuMv(body), c, time)) test->fail();
+    if (!output.published(ZuMv(body), c, time)) ZfixTest_FAIL(*test);
   }
 
   Fmt::Error fixReceiveRx(Reply0 *, const Order &order, const RequestContext &context) {
@@ -2646,7 +2652,7 @@ friend inline ZuStringT<"Zfix.Own.Client"> ZmHeapID(OwnCliLink *);
     ZuCSpan expected = state->established ? (index ? "held" : "load") :
       (index ? "after" : "before");
     if (primary || index >= OwnOutput::Calls || order.id != expected ||
-	context.context().epoch != 1) state->fail();
+	context.context().epoch != 1) ZfixTest_FAIL(*state);
     state->business.post(); return {};
   }
 
@@ -2658,9 +2664,8 @@ friend inline ZuStringT<"Zfix.Own.Client"> ZmHeapID(OwnCliLink *);
       ++test->stopOutputFaults;
       return;
     }
-    log_("# replacement B Tx fault code=", error.code, " tag=", error.tag, " epoch=", c.epoch,
-      " conn=", c.connection, " seq=", c.seqNo);
-    test->fail();
+    ZfixTest_FAIL(*test, "replacement B Tx fault code=", error.code, " tag=", error.tag,
+      " epoch=", c.epoch, " conn=", c.connection, " seq=", c.seqNo);
   }
 
   void fixStoppedRx(bool) {
@@ -2914,7 +2919,7 @@ static void nativeChain(unsigned mode)
       state.loadContext.epoch == 1 && state.loadContext.seqNo == 2);
     client.txRun([a, &state] {
       auto output = writer(*a); output << "8=F";
-      if (!output.flush()) state.fail();
+      if (!output.flush()) ZfixTest_FAIL(state);
     });
     bool prefix = state.prefix.timedwait(Zm::now(5)) == 0;
     ZuCheck(prefix); if (!prefix) break;

@@ -5,6 +5,7 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include "../test/ZfixTestAllocator.hh"
+#include "test_failure.hh"
 #include "transport_fixture.hh"
 
 #include <iostream>
@@ -137,8 +138,7 @@ struct TestState {
   ZmAtomic<unsigned>	binaryViews{0}, retainedViews{0};
   ZmRef<ZiIOBuf>	packet;
 
-  void fail(unsigned line = __builtin_LINE()) {
-    log_("# transport failure line=", line);
+  void markFailed() {
     errors = 1; done.post();
   }
 
@@ -204,7 +204,7 @@ struct Output : public Zfix::WireTx<Output<Link>> {
 #elif defined(ZFIX_TEST_AFXDP)
       geometry = ZfixTest::packetGeometry(link);
 #endif
-      if (!Base::open_(1, geometry)) link->app()->state->fail();
+      if (!Base::open_(1, geometry)) ZfixTest_FAIL(*link->app()->state);
     });
   }
 
@@ -219,7 +219,7 @@ struct Output : public Zfix::WireTx<Output<Link>> {
     auto buf = recordAlloc(0);
     if (error || !buf || !buf->append(packet->cspan()) ||
 	!Base::admit_(ZuMv(body), {1, 1, seq}, ZuMv(buf))) {
-      link->app()->state->fail(); return;
+      ZfixTest_FAIL(*link->app()->state); return;
     }
     // A managed endpoint posts LinkTx's Rx publication notice here.
     Base::flush_();
@@ -242,9 +242,9 @@ struct Output : public Zfix::WireTx<Output<Link>> {
   void outputDone(Zfix::TxBody::Ref, Zfix::TxContext context, bool ok) {
     link->app()->txRun([this, context, ok] {
       if (!link->app()->txInvoked() || (!ok
-	&& !link->app()->state->abort)) link->app()->state->fail();
+	&& !link->app()->state->abort)) ZfixTest_FAIL(*link->app()->state);
       if (context.epoch != 1 || context.connection != 1 || context.seqNo != ++finished)
-	link->app()->state->fail();
+	ZfixTest_FAIL(*link->app()->state);
       if (!ok) ++link->app()->state->failed;
       ++link->app()->state->completed;
     });
@@ -261,7 +261,7 @@ struct Output : public Zfix::WireTx<Output<Link>> {
   void close() {
     link->app()->txRun([link = link] {
       link->output.close_(1);
-      if (link->output.count_() || link->output.bytes_()) link->app()->state->fail();
+      if (link->output.count_() || link->output.bytes_()) ZfixTest_FAIL(*link->app()->state);
       // Main retains both client/server links until this final Rx barrier.
       link->app()->txRun([link] {
 	link->app()->rxRun([link] { link->app()->state->disconnected(); });
@@ -338,16 +338,21 @@ friend inline ZuStringT<"Zfix.transport_test.Link"> ZmHeapID(Link *);
   }
 
   int process(Net::RxStream &stream) {
-    if (!app()->rxInvoked()) { app()->state->fail(); return -1; }
+    if (!app()->rxInvoked()) { ZfixTest_FAIL(*app()->state); return -1; }
     ZmRef<ZiIOBuf> buf;
     int n = frame.next_(stream,
       [this] { return this->app()->rxAllocator()->allocBuf(this); }, buf);
-    if (n < 0) { app()->state->fail(); return -1; }
+    if (n < 0) { ZfixTest_FAIL(*app()->state); return -1; }
     if (!n) return 0;
-    if (ZuCSpan{buf->cspan()} != ZuCSpan{app()->state->packet->cspan()}) { app()->state->fail();
-      return -1; }
+    if (ZuCSpan{buf->cspan()} != ZuCSpan{app()->state->packet->cspan()}) {
+      ZfixTest_FAIL(*app()->state);
+      return -1;
+    }
     Payload object;
-    if (!checkPacket(*buf, app()->state->payload, object)) { app()->state->fail(); return -1; }
+    if (!checkPacket(*buf, app()->state->payload, object)) {
+      ZfixTest_FAIL(*app()->state);
+      return -1;
+    }
     if (app()->state->payload) ++app()->state->binaryViews;
     if (app()->state->received.xchAdd(1) + 1 == 2 * app()->state->sessions)
       app()->state->done.post();
@@ -403,7 +408,7 @@ struct Server : public Net::Server<Server> {
 
   void listening(const ZiListenInfo &info) { state->port = info.port; state->listening.post(); }
 
-  void listenFailed(bool) { state->fail(); state->listening.post(); }
+  void listenFailed(bool) { ZfixTest_FAIL(*state); state->listening.post(); }
 };
 
 struct Server::Link : public ZmHeap<Link>, public Net::SrvLink<Server, Link,
@@ -436,16 +441,21 @@ friend inline ZuStringT<"Zfix.transport_test.Link"> ZmHeapID(Link *);
   }
 
   int process(Net::RxStream &stream) {
-    if (!app()->rxInvoked()) { app()->state->fail(); return -1; }
+    if (!app()->rxInvoked()) { ZfixTest_FAIL(*app()->state); return -1; }
     ZmRef<ZiIOBuf> buf;
     int n = frame.next_(stream,
       [this] { return this->app()->rxAllocator()->allocBuf(this); }, buf);
-    if (n < 0) { app()->state->fail(); return -1; }
+    if (n < 0) { ZfixTest_FAIL(*app()->state); return -1; }
     if (!n) return 0;
-    if (ZuCSpan{buf->cspan()} != ZuCSpan{app()->state->packet->cspan()}) { app()->state->fail();
-      return -1; }
+    if (ZuCSpan{buf->cspan()} != ZuCSpan{app()->state->packet->cspan()}) {
+      ZfixTest_FAIL(*app()->state);
+      return -1;
+    }
     Payload object;
-    if (!checkPacket(*buf, app()->state->payload, object)) { app()->state->fail(); return -1; }
+    if (!checkPacket(*buf, app()->state->payload, object)) {
+      ZfixTest_FAIL(*app()->state);
+      return -1;
+    }
     if (app()->state->payload) ++app()->state->binaryViews;
     // Preserve the extracted buffer across the Rx -> Tx handoff.
     buf->owner = this;
@@ -455,7 +465,10 @@ friend inline ZuStringT<"Zfix.transport_test.Link"> ZmHeapID(Link *);
 	Payload retained;
 	if (!checkPacket(*buf, link->app()->state->payload, retained) ||
 	    retained.bytes.data() != bytes.data() ||
-	    retained.signature.data() != signature.data()) { link->app()->state->fail(); return; }
+	    retained.signature.data() != signature.data()) {
+	  ZfixTest_FAIL(*link->app()->state);
+	  return;
+	}
 	++link->app()->state->retainedViews;
       }
       link->output.send_(ZuMv(buf));
@@ -603,8 +616,7 @@ struct SwapState {
   bool			late = false, refuse = false; // immutable before workers start
   bool			checkLate = false; // immutable before workers start
 
-  void fail(unsigned line = __builtin_LINE()) {
-    log("# native replacement failure line=", line);
+  void markFailed() {
     ++errors; response.post();
   }
 };
@@ -671,7 +683,7 @@ friend inline ZuStringT<"Zfix.TransportSwap.Cli"> ZmHeapID(Link *);
   void write(ZuCSpan bytes) {
     app()->txRun([this, bytes] {
       auto output = writer(*this); output << bytes;
-      if (!output.flush()) app()->state->fail();
+      if (!output.flush()) ZfixTest_FAIL(*app()->state);
     });
   }
 
@@ -679,10 +691,10 @@ friend inline ZuStringT<"Zfix.TransportSwap.Cli"> ZmHeapID(Link *);
     ZmRef<ZiIOBuf> bytes;
     int n = frame.next_(stream,
       [this] { return this->app()->rxAllocator()->allocBuf(this); }, bytes);
-    if (n < 0) { app()->state->fail(); return -1; }
+    if (n < 0) { ZfixTest_FAIL(*app()->state); return -1; }
     if (!n) return 0;
     if (predecessor && ZuCSpan{bytes->cspan()} == HeldWire) return 1;
-    if (ZuCSpan{bytes->cspan()} != ZuCSpan{Wire}) { app()->state->fail(); return -1; }
+    if (ZuCSpan{bytes->cspan()} != ZuCSpan{Wire}) { ZfixTest_FAIL(*app()->state); return -1; }
     ++app()->state->replies; app()->state->response.post(); return 1;
   }
 };
@@ -737,7 +749,7 @@ struct SwapSrv : Net::Server<SwapSrv> {
 
   void listening(const ZiListenInfo &i) { state->port = i.port; state->listening.post(); }
 
-  void listenFailed(bool) { state->fail(); state->listening.post(); }
+  void listenFailed(bool) { ZfixTest_FAIL(*state); state->listening.post(); }
 };
 
 struct SwapSrv::Link : ZmHeap<Link>, Net::SrvLink<SwapSrv, Link> {
@@ -779,7 +791,7 @@ friend inline ZuStringT<"Zfix.TransportSwap.Srv"> ZmHeapID(Link *);
 	s->protectedRecord.post(); s->protectRelease.wait();
       }
 #endif
-      if (!output.flush()) app()->state->fail();
+      if (!output.flush()) ZfixTest_FAIL(*app()->state);
     });
   }
 
@@ -797,15 +809,15 @@ friend inline ZuStringT<"Zfix.TransportSwap.Srv"> ZmHeapID(Link *);
     ZmRef<ZiIOBuf> bytes;
     int n = frame.next_(stream,
       [this] { return this->app()->rxAllocator()->allocBuf(this); }, bytes);
-    if (n < 0) { app()->state->fail(); return -1; }
+    if (n < 0) { ZfixTest_FAIL(*app()->state); return -1; }
     if (!n) {
       if (!prefixSeen) { prefixSeen = true; app()->state->prefix.post(); }
       return 0;
     }
-    if (ZuCSpan{bytes->cspan()} != ZuCSpan{Wire}) { app()->state->fail(); return -1; }
+    if (ZuCSpan{bytes->cspan()} != ZuCSpan{Wire}) { ZfixTest_FAIL(*app()->state); return -1; }
     app()->txRun([this] {
       auto output = writer(*this); output << Wire;
-      if (!output.flush()) app()->state->fail();
+      if (!output.flush()) ZfixTest_FAIL(*app()->state);
     });
     return 1;
   }
@@ -868,7 +880,7 @@ void SwapSrv::oldClose(ZmRef<ZiConnection> cxn, bool peer) {
 
 void SwapSrv::beginClose() {
   this->rxRun([this] {
-    if (!link || !link->cxn()) { state->fail(); return; }
+    if (!link || !link->cxn()) { ZfixTest_FAIL(*state); return; }
     holdTx = true;
 #ifdef ZFIX_TEST_TLS
     if (state->refuse) link->disconnect_(false);
@@ -889,14 +901,14 @@ struct ClosedOutput : ZiTx<ClosedOutput> {
 void SwapSrv::checkClosed(ZmRef<ZiConnection> cxn) {
   auto io = this->mx();
   io->txRun([s = state, cxn = ZuMv(cxn)] {
-    if (cxn->up()) { s->fail(); return; }
+    if (cxn->up()) { ZfixTest_FAIL(*s); return; }
     using Policy = Zi::IOBufBuiltinAllocator<Zi::IOBufType::App, ZiIOBuf>;
     ZmRef<ZiIOBuf> buf = ZfixTest::Allocator<Policy>::get()->allocBuf();
-    if (!buf->append(Wire)) { s->fail(); return; }
+    if (!buf->append(Wire)) { ZfixTest_FAIL(*s); return; }
     // ZiConnection::send invokes its real I/O-context starter inline on this
     // socket's I/O Tx owner. A down socket must not repopulate any Tx queue.
     ClosedOutput output{cxn.ptr()}; output.send(ZuMv(buf));
-    if (!output.txQueue.empty_()) s->fail();
+    if (!output.txQueue.empty_()) ZfixTest_FAIL(*s);
   });
   // This marker runs after the probe closure releases its old connection ref.
   io->txRun([s = state] { s->lateChecked.post(); });
@@ -991,7 +1003,7 @@ static void replacement(bool late = false, bool refuse = false,
   if (ss && cs) {
     run->server.link = new SwapSrv::Link{&run->server};
     if (stale) run->server.link->txErrorFn(ZiTxErrorFn{[hub = &run->server](ZeException &) {
-      if (!hub->rxInvoked()) hub->state->fail();
+      if (!hub->rxInvoked()) ZfixTest_FAIL(*hub->state);
       ++hub->state->txErrors;
       // Observe the policy after its complete Rx turn, including any close.
       hub->rxRun([s = hub->state] { s->txError.post(); });
@@ -1066,8 +1078,8 @@ static void replacement(bool late = false, bool refuse = false,
   if (run->a) ZuCheck(swapWait(s.clientClosed));
   if (run->b) ZuCheck(swapWait(s.clientClosed));
   if (run->server.link && !serverClosed) ZuCheck(swapWait(s.serverClosed));
-  if (cs) run->client.stop([&s](bool ok) { if (!ok) s.fail(); s.clientStopped.post(); });
-  if (ss) run->server.stop([&s](bool ok) { if (!ok) s.fail(); s.serverStopped.post(); });
+  if (cs) run->client.stop([&s](bool ok) { if (!ok) ZfixTest_FAIL(s); s.clientStopped.post(); });
+  if (ss) run->server.stop([&s](bool ok) { if (!ok) ZfixTest_FAIL(s); s.serverStopped.post(); });
   bool clientStopped = !cs || swapWait(s.clientStopped);
   bool serverStopped = !ss || swapWait(s.serverStopped);
   ZuCheck(clientStopped && serverStopped);
@@ -1130,12 +1142,12 @@ static void partialReplacement()
 	run->server.rxRun([&server = run->server, &writes] {
 	  int size = 4096;
 	  if (setsockopt(server.link->cxn()->info().socket, SOL_SOCKET,
-	      SO_SNDBUF, &size, sizeof(size))) { server.state->fail(); return; }
+	      SO_SNDBUF, &size, sizeof(size))) { ZfixTest_FAIL(*server.state); return; }
 	  writes.watch = 1;
 	  server.txRun([link = server.link, &writes] {
 	    auto packet = makePacket(200 * 1024);
 	    auto output = writer(*link); output << packet->cspan();
-	    if (!output.flush()) link->app()->state->fail();
+	    if (!output.flush()) ZfixTest_FAIL(*link->app()->state);
 	    writes.ready.post();
 	  });
 	});
@@ -1160,8 +1172,8 @@ static void partialReplacement()
   if (raw >= 0) ::close(raw);
   if (run->b) { run->b->disconnect(); ZuCheck(swapWait(s.clientClosed)); }
   if (run->server.link) ZuCheck(swapWait(s.serverClosed));
-  if (cs) run->client.stop([&s](bool ok) { if (!ok) s.fail(); s.clientStopped.post(); });
-  if (ss) run->server.stop([&s](bool ok) { if (!ok) s.fail(); s.serverStopped.post(); });
+  if (cs) run->client.stop([&s](bool ok) { if (!ok) ZfixTest_FAIL(s); s.clientStopped.post(); });
+  if (ss) run->server.stop([&s](bool ok) { if (!ok) ZfixTest_FAIL(s); s.serverStopped.post(); });
   bool clientStopped = !cs || swapWait(s.clientStopped);
   bool serverStopped = !ss || swapWait(s.serverStopped);
   ZuCheck(clientStopped && serverStopped);
@@ -1253,7 +1265,10 @@ static void resetTxPolicy()
   if (a >= 0) ::close(a);
   if (b >= 0) ::close(b);
   if (run->server.link) ZuCheck(swapWait(s.serverClosed));
-  if (active) run->server.stop([&s](bool ok) { if (!ok) s.fail(); s.serverStopped.post(); });
+  if (active) run->server.stop([&s](bool ok) {
+    if (!ok) ZfixTest_FAIL(s);
+    s.serverStopped.post();
+  });
   bool stopped = !active || swapWait(s.serverStopped); ZuCheck(stopped);
   ZuCheck(!s.errors.load_() && !s.staleCloses.load_() && !s.shutdowns.load_() &&
     s.connectedServers.load_() == 2 && s.txErrors.load_() == 1 &&

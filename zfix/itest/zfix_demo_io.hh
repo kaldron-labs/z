@@ -7,7 +7,6 @@
 #ifndef zfix_demo_io_HH
 #define zfix_demo_io_HH
 
-#include <zof/ZuTestUtil.hh>
 #include <zof/ZmAtomic.hh>
 #include <zof/ZmHeap.hh>
 #include <zof/ZmList.hh>
@@ -20,6 +19,7 @@
 #include <zof/ZfixClient.hh>
 #include <zof/ZfixServer.hh>
 #include "../test/ZfixDemo.hh"
+#include "../util/io_failure.hh"
 
 namespace ZfixDemo {
 
@@ -62,8 +62,8 @@ struct State {
 
   explicit State(Options value) : options{value} { }
 
-  void fail(const char *file = __builtin_FILE(), unsigned line = __builtin_LINE()) {
-    ZuTestUtil::log("demo failure ", file, ":", line); ++errors; done.post();
+  void markFailed() {
+    ++errors; done.post();
   }
 
   void closed_() { if (closed.xchAdd(1) == 1) stopped.post(); }
@@ -114,7 +114,7 @@ template <typename Net> struct Hub<Net, false> : Zfix::Server<Hub<Net, false>, D
 
   void listening(const ZiListenInfo &info) { state->port = info.port; state->listening.post(); }
 
-  void listenFailed(bool) { state->fail(); state->listening.post(); }
+  void listenFailed(bool) { Zfix_IO_FAIL(*state); state->listening.post(); }
 
   bool init(typename Net::ServerParams params) {
     Zi::IOBufAllocator *rx = nullptr;
@@ -170,7 +170,7 @@ public:
   void fixPublishedTx(Zfix::TxBody::Ref body, Zfix::TxContext c, ZuDateTime time) {
     ZmAssert(app()->txInvoked());
     if ((!body->administrative() || body->msgType() == "3") &&
-	!m_store.published(c, time) && !body->administrative()) state()->fail();
+	!m_store.published(c, time) && !body->administrative()) Zfix_IO_FAIL(*state());
   }
 
   void fixArchiveTx(uint64_t, uint64_t begin, uint64_t end) {
@@ -184,18 +184,23 @@ public:
 
   void fixCompleteTx(Zfix::TxBody::Ref, Zfix::TxContext, bool ok) {
     ZmAssert(app()->txInvoked());
-    if (!ok && !options().badAuth) state()->fail();
+    if (!ok && !options().badAuth) Zfix_IO_FAIL(*state());
     if (ok) ++state()->summary.localSent; // local transport completion, never Calls::complete
   }
 
   void fixSubmittedTx(Zfix::TxBody::Ref body, unsigned result) {
     ZmAssert(app()->txInvoked());
     if (result == Zfix::TxSelect::Accepted || result == Zfix::TxSelect::Pending) return;
-    if (result != Zfix::TxSelect::Busy && result != Zfix::TxSelect::Held) { state()->fail();
-      return; }
+    if (result != Zfix::TxSelect::Busy && result != Zfix::TxSelect::Held) {
+      Zfix_IO_FAIL(*state());
+      return;
+    }
     uint64_t bytes = body->memory() + ZmHeapAllocSize<sizeof(BodyQueue::Node)>{};
     if (m_queue.count_() >= options().messages() + options().requests() ||
-	bytes > QueueBytes || m_queueBytes > QueueBytes - bytes) { state()->fail(); return; }
+	bytes > QueueBytes || m_queueBytes > QueueBytes - bytes) {
+      Zfix_IO_FAIL(*state());
+      return;
+    }
     m_queue.push(body); m_queueBytes += bytes; this->queued();
   }
 
@@ -206,7 +211,7 @@ public:
   }
 
   void fixSelectedTx(Zfix::TxBody::Ref body, Zfix::TxContext, unsigned result) {
-    if (result != Zfix::TxSelect::Accepted && !m_stopping) state()->fail();
+    if (result != Zfix::TxSelect::Accepted && !m_stopping) Zfix_IO_FAIL(*state());
   }
 
   void fixRejectedTx(Zfix::PeerReject report) {
@@ -216,10 +221,10 @@ public:
       auto history = m_store.fetch(report.context.epoch, report.message.refSeqNo).history;
       auto key = history.body ? history.body->id() : 0;
       if (!key || history.body->msgType() != "U1" || report.message.refTagID != 38 ||
-	  key == report.message.refSeqNo) { state()->fail(); return; }
+	  key == report.message.refSeqNo) { Zfix_IO_FAIL(*state()); return; }
       ++state()->summary.seqRejects;
       app()->rxRun([this, key] { m_calls.reject(key); ++m_messages; finished(); });
-    } else state()->fail();
+    } else Zfix_IO_FAIL(*state());
   }
 
   Zfix::TxBody::Ref fixLogonTx(Zfix::TxBody::Ref body) {
@@ -247,7 +252,7 @@ public:
   void fixEventRx(Zfix::SessionEvent event, ZmRef<Zfix::RxQueue::Node>) {
     ZmAssert(app()->rxInvoked());
     if (event.actions & Zfix::SessionAction::Failure) {
-      if (!options().badAuth) state()->fail(); else state()->done.post();
+      if (!options().badAuth) Zfix_IO_FAIL(*state()); else state()->done.post();
     }
     if (!(event.actions & Zfix::SessionAction::Ready) || m_started) return;
     m_started = true;
@@ -255,13 +260,13 @@ public:
       if (options().scenario == Scenario::Events) return;
       for (unsigned i = 0; i < options().calls(); ++i) {
 	uint64_t key = 1001 + i;
-	if (!m_calls.add(key)) state()->fail();
+	if (!m_calls.add(key)) Zfix_IO_FAIL(*state());
 	submitRequest(key);
       }
       if (options().scenario == Scenario::Policy) submitRequest(1001);
     } else if (options().scenario == Scenario::Events) {
       Zfix::Fmt::Error error;
-      if (!this->template send<Tick>(Event{"DEMO", 12345}, 20001, error)) state()->fail();
+      if (!this->template send<Tick>(Event{"DEMO", 12345}, 20001, error)) Zfix_IO_FAIL(*state());
     }
   }
 
@@ -321,7 +326,7 @@ public:
 
   Zfix::Fmt::Error fixReceiveRx(Tick *, const Event &event, const Zfix::RequestContext &) {
     if constexpr (Client) {
-      if (event.symbol != "DEMO" || event.price != 12345) state()->fail();
+      if (event.symbol != "DEMO" || event.price != 12345) Zfix_IO_FAIL(*state());
       ++m_events; ++m_messages; finished(); return {};
     } else return {Zfix::Fmt::ErrorCode::Unresolved, 35};
   }
@@ -332,7 +337,7 @@ public:
       const auto &s = m_calls.stats(); auto &out = state()->summary;
       out.registered = s.registered; out.complete = s.complete; out.duplicate = s.duplicate;
       out.unknown = s.unknown; out.rejected = s.rejected; out.firstComplete = s.firstComplete;
-      out.events = m_events; if (s.invalid) state()->fail(); m_calls.clear();
+      out.events = m_events; if (s.invalid) Zfix_IO_FAIL(*state()); m_calls.clear();
     } else {
       state()->summary.fresh = m_results.stats().fresh;
       state()->summary.cached = m_results.stats().cached; m_results.clear();
@@ -354,7 +359,7 @@ private:
       request.parties.push(Party{"desk", 1}); request.parties.push(Party{"trader", 2});
     }
     Zfix::Fmt::Error error;
-    if (!this->template send<Req>(request, key, error)) state()->fail();
+    if (!this->template send<Req>(request, key, error)) Zfix_IO_FAIL(*state());
   }
 
   Zfix::Fmt::Error replies(const Zfix::RequestContext &context, uint64_t key, bool reverse) {
@@ -371,7 +376,7 @@ private:
 
   void finished() {
     if (m_messages == options().messages()) state()->done.post();
-    else if (m_messages > options().messages()) state()->fail();
+    else if (m_messages > options().messages()) Zfix_IO_FAIL(*state());
   }
 
   static constexpr uint64_t	QueueBytes = uint64_t(Zfix::Fmt::Limits::FrameBytes)<<2;

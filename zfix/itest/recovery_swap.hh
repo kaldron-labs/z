@@ -7,6 +7,8 @@
 #ifndef recovery_swap_HH
 #define recovery_swap_HH
 
+#include "test_failure.hh"
+
 // Included by recovery_io_test.cc: reuse its application store/queue and native
 // parameters, while keeping the live replacement scenario independent of cold
 // failover. Actual sockets carry every frame except the deliberately lost seq2.
@@ -46,7 +48,7 @@ struct ReplayServer : Zfix::Server<ReplayServer, Dictionary, Network> {
   unsigned nAccepts() const { return 1; }
 
   void listening(const ZiListenInfo &i) { state->port = i.port; state->listening.post(); }
-  void listenFailed(bool) { state->fail(); state->listening.post(); }
+  void listenFailed(bool) { ZfixTest_FAIL(*state); state->listening.post(); }
   ZiConnection *accepted(const ZiCxnInfo &);
 
   bool init(Network::ServerParams params);
@@ -70,7 +72,7 @@ friend inline ZuStringT<"Zfix.ReplaySwap.Server"> ZmHeapID(Link *);
   using Parent::Peer;
 
   void fixEventRx(SessionEvent e, ZmRef<Msg>) {
-    if (e.actions & SessionAction::Failure) state()->fail();
+    if (e.actions & SessionAction::Failure) ZfixTest_FAIL(*state());
     if (e.actions & SessionAction::Replay) {
       if (e.replayBegin == 2) ++state()->requests;
     }
@@ -90,7 +92,7 @@ friend inline ZuStringT<"Zfix.ReplaySwap.Server"> ZmHeapID(Link *);
     dropFrame = false;
     if (!c.replay) {
       auto record = store->find(c.epoch, c.seqNo);
-      if (!record || record->body != body) { state()->fail(); return; }
+      if (!record || record->body != body) { ZfixTest_FAIL(*state()); return; }
       record->originalTime = original;
       if (body->msgType() == "D" && c.seqNo == 2) {
 	dropFrame = true; state()->oldSeq = c.seqNo; state()->oldTime = original;
@@ -99,18 +101,18 @@ friend inline ZuStringT<"Zfix.ReplaySwap.Server"> ZmHeapID(Link *);
       if (state()->logoutA && body->msgType() == "5" && c.connection == 1)
 	dropFrame = true; // retain A in Logout until B displaces its socket
       if (body->msgType() == "1") {
-	if (c.connection != 2 || state()->probeTarget) state()->fail();
+	if (c.connection != 2 || state()->probeTarget) ZfixTest_FAIL(*state());
 	state()->probeTarget = c.seqNo + 1;
       }
     } else if (body->msgType() == "D") {
       if (c.connection != 2 || c.epoch != 1 || c.seqNo != 2 ||
-	  body != state()->replacement || original != state()->oldTime) state()->fail();
+	  body != state()->replacement || original != state()->oldTime) ZfixTest_FAIL(*state());
       if (state()->replaced.xchAdd(1) == 1) state()->replayComplete.post();
     }
   }
 
   TxReload fixRetrieveTx(TxContext c, uint64_t, uint64_t ticket) {
-    if (!app()->txInvoked() || !c.replay || c.epoch != 1) state()->fail();
+    if (!app()->txInvoked() || !c.replay || c.epoch != 1) ZfixTest_FAIL(*state());
     switch (c.seqNo) {
       case 2:
 	++state()->replayLoads;
@@ -128,7 +130,7 @@ friend inline ZuStringT<"Zfix.ReplaySwap.Server"> ZmHeapID(Link *);
   void fixArchiveTx(uint64_t epoch, uint64_t begin, uint64_t end) {
     auto s = state();
     if (!app()->txInvoked() || epoch != 1 || begin >= end ||
-	(s->archiveEnd && s->archiveEnd != begin)) s->fail();
+	(s->archiveEnd && s->archiveEnd != begin)) ZfixTest_FAIL(*s);
     if (!s->archiveBegin) s->archiveBegin = begin;
     s->archiveEnd = end;
     if (s->probeTarget && end >= s->probeTarget) {
@@ -206,7 +208,7 @@ friend inline ZuStringT<"Zfix.ReplaySwap.Client"> ZmHeapID(Link *);
   Link(ReplayClient *hub, bool first) : Parent{hub}, initial{first} { }
 
   void fixEventRx(SessionEvent e, ZmRef<Msg>) {
-    if ((e.actions & SessionAction::Failure) && !initial) state()->fail();
+    if ((e.actions & SessionAction::Failure) && !initial) ZfixTest_FAIL(*state());
     if (!(e.actions & SessionAction::Ready) || readyConnection == e.connection) return;
     readyConnection = e.connection;
     (initial ? state()->initialReady : state()->done).post();
@@ -215,7 +217,7 @@ friend inline ZuStringT<"Zfix.ReplaySwap.Client"> ZmHeapID(Link *);
   Fmt::Error fixReceiveRx(OrderMsg *, const Order &o, const RequestContext &context) {
     if (initial || o.id != "repriced" || context.context().epoch != 1 ||
 	context.context().seqNo != 2 || !context.context().possDup ||
-	context.origSendingTime() != state()->oldTime) state()->fail();
+	context.origSendingTime() != state()->oldTime) ZfixTest_FAIL(*state());
     ++state()->delivered; state()->selected.post(); return {};
   }
 
@@ -285,7 +287,7 @@ static void replayReplacement(unsigned mode, bool logoutA)
           error);
       auto stale = TxBody::encode<OrderMsg>(link->app()->fixBodyAllocator(), Order{"stale"}, 302,
           error);
-      if (error || !old || !stale) { link->state()->fail(); return; }
+      if (error || !old || !stale) { ZfixTest_FAIL(*link->state()); return; }
       link->enqueue(ZuMv(old)); link->enqueue(ZuMv(stale));
     });
     bool pending = wait(state.resendPending); ZuCheck(pending);
@@ -327,7 +329,8 @@ static void replayReplacement(unsigned mode, bool logoutA)
       s->replacement = TxBody::encode<OrderMsg>(link->app()->fixBodyAllocator(),
           Order{"repriced"}, 401, error);
       if (error || !s->replacement ||
-	  !link->reloaded(s->ticket, TxHistory{s->replacement, s->oldTime, 1, 2})) s->fail();
+	  !link->reloaded(s->ticket, TxHistory{s->replacement, s->oldTime, 1, 2}))
+	ZfixTest_FAIL(*s);
     });
     bool recovered = wait(state.selected) && wait(state.done) && wait(state.peerReady) &&
       wait(state.replayComplete);

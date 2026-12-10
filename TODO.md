@@ -1,13 +1,5 @@
 # TODO
 
-scan for use of `__builtin_FILE` or `__builtin_LINE`, replace with:
-- a macro using `__FILE__` and `__LINE__`
-  - when building a diagnostic message, unless a custom output format is genuinely needed, use:
-  - `ZiLOG` (for both logging and formatting) or `ZeEVENT` (formatting only)
-    - `std::cerr << ZeEVENT(...)` for example
-- add a corresponding check to `zverify` and guideline to docs
-- repair all violations
-
 rename `ZFIX_TEST_...` to `Zfix_TEST_...`
 - check for other examples of wrongly named macros
 - add a `zverify` check for this
