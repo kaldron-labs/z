@@ -1,10 +1,29 @@
 # TODO
 
+rerun QIR
+
+guidelines: don't use `__builtin_FILE` or `__builtin_LINE`
+- instead, use a macro with `__FILE__` and `__LINE__`
+  - unless a custom format is genuinely needed, use `ZiLOG` (for both logging and formatting) or `ZeEVENT` (formatting only)
+- add a corresponding check to `zverify`
+- repair existing violations
+
+rename `ZFIX_TEST_...` to `Zfix_TEST_...`
+- check for other examples of wrongly named macros
+- add a `zverify` check for this
+
+1. arc/ztcp/000_refactor/plan.md
+2. arc/ztls/014_refactor/plan.md
+3. arc/zquic/039_refactor/plan.md
+4. arc/zfix/010_sbe/plan.md
+
 ## zdash
 
 - get running, retest
   - `ZmPolyHash`, `ZmPolyCache`: name each index individually
   - need sorting of heaps by allocations
+
+- tcp/tls link byte/msg counts
 
 - need heap autotuning
 
@@ -34,8 +53,6 @@
 
 - XDP for windows and its XSK
 - DPDK
-
-## `Zsbe`: SBE (simple binary encoding)
 
 ## Benchmarking, Containerization
 
