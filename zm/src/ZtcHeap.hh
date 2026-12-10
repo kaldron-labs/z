@@ -28,10 +28,10 @@
 namespace Ztc {
 
 // display sequence:
-//   id, size, alignment, partition, sharded,
+//   id, size, alignment, partition, sharded, vshift,
 //   cacheSize, cpuset, cacheAllocs, cacheFrees, crossFrees,
 //   heapAllocs, heapFrees, globalHeapAllocs, globalHeapFrees,
-//   globalHeapMax, allocated (*)
+//   globalHeapMax, allocated (*), rag
 // derived display fields:
 //   allocated = (heapAllocs + cacheAllocs) - (cacheFrees + heapFrees)
 // globalHeapAllocs, globalHeapFrees and globalHeapMax are per-ID,
@@ -70,8 +70,8 @@ struct HeapTelemetry {
 // Note: ZtStruct metadata declaration is deferred
 
 struct Heap {
-  // id, partition, size, alignment, sharded
-  ZuDerive(TelKey, (ZuTuple<ZuCSpan, uint16_t, uint32_t, uint16_t, bool>));
+  // id, size, alignment, partition, sharded
+  ZuDerive(TelKey, (ZuTuple<ZuCSpan, uint32_t, uint16_t, uint16_t, bool>));
   virtual TelKey telKey() const = 0;
   virtual void telemetry(HeapTelemetry &data) const = 0;
 };

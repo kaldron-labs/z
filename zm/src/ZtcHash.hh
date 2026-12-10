@@ -29,26 +29,26 @@
 namespace Ztc {
 
 // display sequence:
-//   id, addr, linear, bits, cBits, loadFactor, nodeSize,
-//   count, maxCount, effLoadFactor, resized
+//   id, addr, logicalID, indexID, primary, shadow, linear, bits, cBits,
+//   loadFactor, nodeSize, count, maxCount, effLoadFactor, resized, rag
 // derived display fields:
 //   slots = 1<<bits
 //   locks = 1<<cBits
 struct HashTelemetry {
   ZuID		id;		// primary key
+  uint64_t	logicalID = 0;	// zero is absent on older records
   uintptr_t	addr = 9;	// primary key
   double	loadFactor = 0.0; // (double)N / 16.0
   double	effLoadFactor = 0.0; // graphable (*)
   uint64_t	count = 0;	// graphable (*)
   uint64_t	maxCount = 0;	// graphable (*)
   uint32_t	nodeSize = 0;
+  uint32_t	indexID = 0;
   uint32_t	resized = 0;	// dynamic
   uint8_t	bits = 0;
   uint8_t	cBits = 0;
   uint8_t	linear = 0;
   uint8_t	shadow = 0;
-  uint64_t	logicalID = 0;	// zero is absent on older records
-  uint32_t	indexID = 0;
   bool		primary = false;
 
   RAG::T rag() const {

@@ -10,3 +10,4 @@
 - [007 · compare qir loss rates](007_compare_qir_loss_rates/index.md) · 2026-11-28
 - [008 · hub readiness enum](008_hub_readiness_enum/index.md) · 2026-12-07
 - [009 · local hub ABI mismatch](009_local_hub_abi_mismatch/index.md) · 2026-12-08
+- [010 · telemetry layout and display order](010_telemetry_order/index.md) · 2026-12-10

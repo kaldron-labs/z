@@ -14,11 +14,12 @@ and tables. It also checks heading colours in both theme palettes, the new
 category accents, thread formatting and the absence of a duplicate RAG
 column in each category and nested table.
 
-Each table has a bounded scroll area. Its column headings stay visible while
-the rows scroll independently of the category pane. Tables are indented to
-align their first column with the parent health marker when present. Tables
-under categories without a marker keep the category's indent. The mapped
-fixture checks both behaviours with a long heap table and a nested arena table.
+The Heaps and Hash tables lists have a bounded scroll area and fixed column
+headings. Expanded arena and index tables show all rows and scroll with their
+parent rows. The mapped fixture checks both 24-row sub-tables and verifies
+that a heap and its arena table move together when the list is re-sorted.
+Tables align their first column with the parent health marker when present.
+Tables under categories without a marker keep the category's indent.
 Details actions update when the selected object changes. The mapped fixture
 checks the position and width of the action button while telemetry updates
 selected queue, link, engine, pool and multiplexer rows.

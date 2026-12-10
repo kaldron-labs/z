@@ -33,7 +33,7 @@ namespace Ztc {
 // display sequence:
 //   id, state, nThreads, rxThread, txThread,
 //   priority, stackSize, partition, rxBufSize, txBufSize,
-//   queueSize, ll, spin, timeout
+//   rxBufMin, rxBufMax, txBufMin, txBufMax, queueSize, ll, spin, timeout, rag
 struct MxTelemetry { // not graphable
   ZuID		id;		// primary key
   uint32_t	stackSize = 0;
@@ -42,6 +42,10 @@ struct MxTelemetry { // not graphable
   uint32_t	timeout = 0;	// milliseconds
   uint32_t	rxBufSize = 0;
   uint32_t	txBufSize = 0;
+  uint32_t	rxBufMin = ZuCmp<uint32_t>::null(); // effective bytes on live native sockets
+  uint32_t	rxBufMax = ZuCmp<uint32_t>::null();
+  uint32_t	txBufMin = ZuCmp<uint32_t>::null();
+  uint32_t	txBufMax = ZuCmp<uint32_t>::null();
   uint16_t	rxThread = 0;
   uint16_t	txThread = 0;
   uint16_t	partition = ZuCmp<uint16_t>::null();
@@ -49,10 +53,6 @@ struct MxTelemetry { // not graphable
   uint8_t	ll = 0;
   uint8_t	priority = ZuCmp<uint8_t>::null();
   uint8_t	nThreads = 0;
-  uint32_t	rxBufMin = ZuCmp<uint32_t>::null(); // effective bytes on live native sockets
-  uint32_t	rxBufMax = ZuCmp<uint32_t>::null();
-  uint32_t	txBufMin = ZuCmp<uint32_t>::null();
-  uint32_t	txBufMax = ZuCmp<uint32_t>::null();
 
   RAG::T rag() const {
     switch (state) {

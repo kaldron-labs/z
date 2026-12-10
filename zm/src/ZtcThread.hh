@@ -32,7 +32,7 @@ namespace Ztc {
 
 // display sequence:
 //   name, sid, tid, cpuUsage, cpuset, priority, sysPriority,
-//   stackSize, allocStack, allocHeap, partition, main, detached
+//   stackSize, allocStack, allocHeap, partition, main, detached, rag
 struct ThreadTelemetry {
   ZuID		name;
   uint64_t	tid = 0;	// primary key

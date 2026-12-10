@@ -74,6 +74,7 @@ struct Error {
   friend ZfStructPrint ZuPrintType(Error *);
 };
 
+// display sequence: version, role, startTime, state, degraded, rag, ztcver
 struct AppTelemetry {
   ZuID			version;
   ZuID			role;
@@ -89,6 +90,7 @@ struct AppTelemetry {
 using AlertMessage =
   ZtString<ZtStringHeapID<"Ztc.App.AlertMsg">>;
 
+// display sequence: date, seqNo, time, tid, severity, message
 struct AlertTelemetry {
   AlertMessage	message;
   ZuTime	time;

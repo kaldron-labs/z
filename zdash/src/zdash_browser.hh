@@ -34,6 +34,9 @@ class Browser : private BrowserFields {
     GtkWidget *header = nullptr;
     GtkWidget *label = nullptr;
     GtkBox *body;
+    GtkWidget *content;
+    GtkScrolledWindow *listScroll = nullptr;
+    Run *listHeadings = nullptr;
     ZtArray<Run *, ZtArrayHeapID<"ZDash.Runs">> runs;
     bool open = false;
     bool dirty = true;
@@ -44,7 +47,8 @@ class Browser : private BrowserFields {
 
     Section(Browser *browser_, GtkTreeRowReference *ref_, GtkTreeIter iter_,
 	GtkBox *box_, GtkBox *body_) :
-      browser{browser_}, ref{ref_}, iter{iter_}, box{box_}, body{body_} { }
+      browser{browser_}, ref{ref_}, iter{iter_}, box{box_}, body{body_},
+      content{GTK_WIDGET(body_)} { }
     ~Section() {
       gtk_tree_row_reference_free(ref);
       gtk_widget_destroy(GTK_WIDGET(box));
@@ -53,6 +57,14 @@ class Browser : private BrowserFields {
 	g_object_unref(run->store);
 	delete run;
       }
+      if (listHeadings) {
+	g_object_unref(listHeadings->store);
+	delete listHeadings;
+      }
+    }
+    template <typename Fn> void eachRun(Fn fn) {
+      if (listHeadings) fn(listHeadings);
+      for (auto run : runs) fn(run);
     }
   };
   using Sections = ZtArray<Section *, ZtArrayHeapID<"ZDash.Sections">>;
@@ -273,6 +285,16 @@ public:
   }
 
 private:
+  static int rowY(Run *run, unsigned index) {
+    auto path = gtk_tree_path_new_from_indices(index, -1);
+    GdkRectangle area{};
+    gtk_tree_view_get_cell_area(run->view, path, nullptr, &area);
+    gtk_tree_path_free(path);
+    int y;
+    gtk_tree_view_convert_bin_window_to_widget_coords(run->view, 0, area.y, nullptr, &y);
+    return y;
+  }
+
   static bool disclosure(GtkTreeIter &iter) {
     return reinterpret_cast<Iter *>(&iter)->cdispatch([](auto, auto ptr) {
       using T = ZuDecay<decltype(*ptr)>;
@@ -285,6 +307,21 @@ private:
     return reinterpret_cast<Iter *>(&iter)->cdispatch([](auto, auto ptr) {
       return bool(ZuTypeIn<ZuDecay<decltype(*ptr)>, RowTypes>{});
     });
+  }
+
+  static bool hasInlineTables(GtkTreeIter &iter) {
+    return reinterpret_cast<Iter *>(&iter)->cdispatch([](auto, auto ptr) {
+      using T = ZuDecay<decltype(*ptr)>;
+      return ZuIsSame<T, HeapParent>{} || ZuIsSame<T, HashTblParent>{};
+    });
+  }
+
+  static GtkScrolledWindow *enclosingListScroll(GtkWidget *widget) {
+    for (auto parent = gtk_widget_get_parent(widget); parent;
+	parent = gtk_widget_get_parent(parent))
+      if (g_object_get_data(G_OBJECT(parent), "zdash-list-scroll"))
+	return GTK_SCROLLED_WINDOW(parent);
+    return nullptr;
   }
 
   GtkWidget *rowsWidget() const { return GTK_WIDGET(m_rows); }
@@ -335,7 +372,28 @@ private:
     } else {
       gtk_widget_set_margin_start(GTK_WIDGET(body), ExpanderWidth + CellPad);
     }
-    gtk_box_pack_start(box, GTK_WIDGET(body), false, false, 0);
+    if (hasInlineTables(iter)) {
+      auto horizontal = GTK_SCROLLED_WINDOW(gtk_scrolled_window_new(nullptr, nullptr));
+      section->content = GTK_WIDGET(horizontal);
+      gtk_scrolled_window_set_policy(horizontal, GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+      gtk_scrolled_window_set_propagate_natural_height(horizontal, true);
+      auto layout = GTK_BOX(gtk_box_new(GTK_ORIENTATION_VERTICAL, 0));
+      gtk_container_add(GTK_CONTAINER(horizontal), GTK_WIDGET(layout));
+      section->listHeadings = addRun(section, true);
+      gtk_box_pack_start(layout, section->listHeadings->scroll, false, false, 0);
+      auto scroll = section->listScroll = GTK_SCROLLED_WINDOW(
+	gtk_scrolled_window_new(nullptr, nullptr));
+      gtk_widget_set_name(GTK_WIDGET(scroll), "zdash-list-scroll");
+      g_object_set_data(G_OBJECT(scroll), "zdash-list-scroll", section);
+      gtk_scrolled_window_set_policy(scroll, GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+      gtk_scrolled_window_set_overlay_scrolling(scroll, false);
+      gtk_scrolled_window_set_max_content_height(scroll, TableMaxHeight);
+      gtk_scrolled_window_set_propagate_natural_height(scroll, true);
+      gtk_container_add(GTK_CONTAINER(scroll), GTK_WIDGET(body));
+      gtk_box_pack_start(layout, GTK_WIDGET(scroll), false, false, 0);
+      gtk_box_pack_start(box, GTK_WIDGET(horizontal), false, false, 0);
+      gtk_widget_show_all(GTK_WIDGET(horizontal));
+    } else gtk_box_pack_start(box, GTK_WIDGET(body), false, false, 0);
     gtk_widget_show(GTK_WIDGET(box));
     m_sections << section;
     auto key = Model::identity(&section->iter);
@@ -453,7 +511,7 @@ private:
 	uint16_t(fg.blue * UINT16_MAX + 0.5)));
       styleHeadings(m_detailView);
       for (auto section : m_sections)
-	for (auto run : section->runs) styleHeadings(run->view);
+	section->eachRun([this](Run *run) { styleHeadings(run->view); });
     }
     for (auto current = widget; current && bg.alpha < 1;
 	current = gtk_widget_get_parent(current)) {
@@ -523,8 +581,8 @@ private:
 
   void render(Section *section) {
     if (section->label) label(section, section->label);
-    if (!section->open) { gtk_widget_hide(GTK_WIDGET(section->body)); return; }
-    gtk_widget_show(GTK_WIDGET(section->body));
+    if (!section->open) { gtk_widget_hide(section->content); return; }
+    gtk_widget_show(section->content);
     if (!section->dirty && section->laidOut) return;
     section->dirty = false;
     section->laidOut = true;
@@ -663,22 +721,26 @@ private:
     return row;
   }
 
-  Run *addRun(Section *section) {
+  Run *addRun(Section *section, bool headingsOnly = false) {
     auto store = gtk_list_store_new(2, G_TYPE_POINTER, G_TYPE_UINT);
     auto view = GTK_TREE_VIEW(gtk_tree_view_new_with_model(GTK_TREE_MODEL(store)));
     auto scroll = gtk_scrolled_window_new(nullptr, nullptr);
     auto viewport = GTK_SCROLLED_WINDOW(scroll);
-    gtk_scrolled_window_set_policy(viewport, GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+    bool inSharedList = headingsOnly || enclosingListScroll(GTK_WIDGET(section->body));
+    auto policy = inSharedList ? GTK_POLICY_NEVER : GTK_POLICY_AUTOMATIC;
+    gtk_scrolled_window_set_policy(viewport, policy, policy);
+    if (inSharedList)
+      gtk_scrollable_set_vscroll_policy(GTK_SCROLLABLE(view), GTK_SCROLL_NATURAL);
     gtk_scrolled_window_set_overlay_scrolling(viewport, false);
-    gtk_scrolled_window_set_max_content_height(viewport, TableMaxHeight);
+    if (!inSharedList) gtk_scrolled_window_set_max_content_height(viewport, TableMaxHeight);
     gtk_scrolled_window_set_propagate_natural_height(viewport, true);
     gtk_container_add(GTK_CONTAINER(scroll), GTK_WIDGET(view));
     gtk_widget_show(GTK_WIDGET(view));
     auto run = new Run{section, scroll, view, store};
-    section->runs << run;
+    if (!headingsOnly) section->runs << run;
     gtk_tree_view_set_enable_search(view, false);
     gtk_tree_view_set_fixed_height_mode(view, true);
-    gtk_tree_view_set_headers_visible(view, true);
+    gtk_tree_view_set_headers_visible(view, headingsOnly || !section->listScroll);
     for (auto field : columns(section->iter)) {
       if (!field) continue;
       auto col = gtk_tree_view_column_new();
@@ -705,7 +767,7 @@ private:
 	auto width = gtk_tree_view_column_get_fixed_width(col);
 	if (!field || section->widths[field] == width) return;
 	section->widths[field] = width;
-	for (auto run : section->runs) {
+	section->eachRun([field, col, width](Run *run) {
 	  auto cols = gtk_tree_view_get_columns(run->view);
 	  for (auto item = cols; item; item = item->next) {
 	    auto other = GTK_TREE_VIEW_COLUMN(item->data);
@@ -714,7 +776,7 @@ private:
 	      gtk_tree_view_column_set_fixed_width(other, width);
 	  }
 	  g_list_free(cols);
-	}
+	});
       }), section);
       gtk_tree_view_column_set_sort_indicator(col, section->order == field);
       gtk_tree_view_column_set_sort_order(col,
@@ -756,7 +818,7 @@ private:
 	auto field = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(col), "zdash-field"));
 	section->descending = section->order == field && !section->descending;
 	section->order = field;
-	for (auto run : section->runs) {
+	section->eachRun([field, section](Run *run) {
 	  auto cols = gtk_tree_view_get_columns(run->view);
 	  for (auto c = cols; c; c = c->next) {
 	    auto other = GTK_TREE_VIEW_COLUMN(c->data);
@@ -766,7 +828,7 @@ private:
 	      section->descending ? GTK_SORT_DESCENDING : GTK_SORT_ASCENDING);
 	  }
 	  g_list_free(cols);
-	}
+	});
 	section->dirty = true;
 	auto self = section->browser;
 	self->markParent(section->iter);
@@ -783,7 +845,7 @@ private:
     if (run->expander)
       g_signal_connect(view, "button-press-event", G_CALLBACK(+[](
 	  GtkTreeView *view, GdkEventButton *event, Run *run) -> gboolean {
-	if (event->button != GDK_BUTTON_PRIMARY || event->type != GDK_BUTTON_PRESS ||
+	if (event->button != GDK_BUTTON_PRIMARY ||
 	    event->window != gtk_tree_view_get_bin_window(view) ||
 	    (event->state & gtk_accelerator_get_default_mod_mask())) return false;
 	GtkTreePath *path = nullptr;
@@ -800,6 +862,8 @@ private:
 	    x < start || x >= start + width) return false;
 	auto row = run->rows[index];
 	auto self = run->section->browser;
+	if (event->type != GDK_BUTTON_PRESS)
+	  return self->m_model->iter_has_child(&row);
 	return self->expand(&row, !self->expanded(&row));
       }), run);
     g_signal_connect(view, "row-activated", G_CALLBACK(+[](
@@ -863,7 +927,19 @@ private:
 	m_selecting = false;
 	gtk_widget_grab_focus(GTK_WIDGET(run->view));
 	gtk_tree_view_scroll_to_cell(run->view, path, nullptr, false, 0, 0);
-	reveal(run->scroll);
+	if (auto shared = enclosingListScroll(run->scroll)) {
+	  auto viewport = gtk_bin_get_child(GTK_BIN(shared));
+	  auto adjust = gtk_scrolled_window_get_vadjustment(shared);
+	  int x, y;
+	  if (gtk_widget_translate_coordinates(GTK_WIDGET(run->view), viewport,
+	      0, rowY(run, i), &x, &y)) {
+	    auto top = gtk_adjustment_get_value(adjust);
+	    auto page = gtk_adjustment_get_page_size(adjust);
+	    if (y < 0 || y >= page)
+	      gtk_adjustment_set_value(adjust, top + y - page / 2);
+	  }
+	  reveal(GTK_WIDGET(shared));
+	} else reveal(run->scroll);
 	gtk_tree_path_free(path);
 	return true;
       }

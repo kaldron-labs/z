@@ -1122,10 +1122,9 @@ public:
       }
       if constexpr (Field::Code == ZfFieldTC::String || Field::Code == ZfFieldTC::CString)
 	m_value << raw;
-      else if constexpr (Field::Code == ZfFieldTC::Bool) {
-	using Print = Field::Type::template Print<ZtFmt::Comma<>>;
-	m_value << Print{bool(raw)};
-      } else {
+      else if constexpr (Field::Code == ZfFieldTC::Bool)
+	m_value << (raw ? "true" : "false");
+      else {
 	using Print = Field::Type::template Print<ZtFmt::Comma<>>;
 	m_value << Print{raw};
       }

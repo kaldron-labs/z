@@ -40,9 +40,14 @@ namespace HubState {
     Stopped, Starting, Running, Stopping, StartPending, StopPending);
 }
 
+// display sequence:
+//   linkType, id, mxID, down, disabled, transient, up, reconn, failed, nLinks,
+//   rxThread, txThread, state, rag, nCxns, nPendingCxns, failedMeasured
 struct ZiAPI HubTelemetry {
   ZuID		id;		// primary key
   ZuID		mxID;
+  uint32_t	nCxns = 0;
+  uint32_t	nPendingCxns = 0;
   uint16_t	down = 0;
   uint16_t	disabled = 0;
   uint16_t	transient = 0;
@@ -54,8 +59,6 @@ struct ZiAPI HubTelemetry {
   uint8_t	txThread = 0;
   LinkType::T	linkType = 0;	// primary key
   HubState::T	state = -1;
-  uint32_t	nCxns = 0;
-  uint32_t	nPendingCxns = 0;
   bool		failedMeasured = false;
 
   RAG::T rag() const {

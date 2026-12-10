@@ -604,8 +604,8 @@ void Ztc::HeapMgr::unwatch()
 ZmHeapCache::TelKey ZmHeapCache::telKey() const
 {
   return {
-    m_info.id, m_info.partition,
-    m_info.size, m_info.alignment, m_info.sharded
+    m_info.id, m_info.size,
+    m_info.alignment, m_info.partition, m_info.sharded
   };
 }
 

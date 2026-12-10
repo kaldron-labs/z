@@ -22,10 +22,16 @@ GTK path round trips and notification affinity.
 The mapped browser check opens Threads and Heaps together, sorts Threads
 by CPU in both directions, and verifies that the selected TID and its
 10.01% reading survive the reorder. It drives disclosure with header clicks
-and Left/Right events. It scrolls a 2,048-row heap table independently of the
-outer pane, checks its fixed column headings and parent-marker indentation,
-then folds it from its pinned category header and uses Tab to reach the next
-category. Live GTK style changes
+and Left/Right events. It scrolls a 2,048-row heap list independently of the
+outer pane, checks that the expanded arena table moves with its parent and
+verifies fixed column headings and parent-marker indentation. It opens and
+closes a heap from the same point in the scrolled list. Reversing the sort
+moves an expanded heap and its arena table out of view together, leaves the
+scroll offset intact and allows collapse at the new position. Expanded
+24-row arena and hash-index tables expose every row through their parent
+lists' scrollbars. The fixture also folds the heap list from its pinned
+category header and uses Tab to reach the next category.
+Live GTK style changes
 exercise dark, light and equal foreground/background luminance.
 
 A repeated heap arena contributes once to the complete total. A missing

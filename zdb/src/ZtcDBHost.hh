@@ -43,13 +43,14 @@ ZtEnumNS(ZdbAPI, DBHostState, int8_t,
   Stopping);
 namespace DBHostState { Zfb::AsEnum<"Ztc.fbs.DBHostState"> ZfbFmt(Map *); }
 
+// display sequence: ip, dbID, id, priority, state, voted, port, rag
 struct DBHostTelemetry {
 friend ZfStructPrint ZuPrintType(DBHostTelemetry *);
 friend Zfb::AsTable<"Ztc.fbs.DBHostTelemetry"> ZfbFmt(DBHostTelemetry *);
 
-  ZiIP		ip;
   ZuID		dbID;		// primary key
   ZuID		id;		// primary key
+  ZiIP		ip;
   uint32_t	priority = 0;
   uint16_t	port = 0;
   DBHostState::T state = DBHostState::Instantiated;
@@ -69,9 +70,9 @@ friend Zfb::AsTable<"Ztc.fbs.DBHostTelemetry"> ZfbFmt(DBHostTelemetry *);
   void rag(RAG::T) { } // unused
 };
 ZfStruct(ZdbAPI, (DBHostTelemetry, FB),
-  (ip,		(Ctor<0>),					UDT),
-  (dbID,	(Ctor<1>, Keys<0>),				String),
-  (id,		(Ctor<2>, Keys<0>),				String),
+  (ip,		(Ctor<2>),					UDT),
+  (dbID,	(Ctor<0>, Keys<0>),				String),
+  (id,		(Ctor<1>, Keys<0>),				String),
   (priority,	(Ctor<3>),					UInt32),
   (state,	(Ctor<5>, Mutable, Enum<DBHostState::Map>),	Int8),
   (voted,	(Ctor<6>, Mutable, Series),			Bool),

@@ -29,6 +29,8 @@ ZtEnumNS(ZiAPI, PoolState, int8_t,
   Up,
   Failed);
 
+// display sequence:
+//   hubID, id, rxCalls, rxBytes, txCalls, txBytes, idle, busy, down, type, state, rag
 struct PoolTelemetry {
   ZuID		hubID;		// primary key
   ZuID		id;		// primary key

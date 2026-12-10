@@ -34,10 +34,10 @@ void defaults()
   using HashH = Zfb::As<Ztc::HashTelemetry>::Handler<Ztc::HashTelemetry>;
   static_assert(TelH::id<Ztc::ZfField(Telemetry, value)>() == 3);
   static_assert(TelH::id<Ztc::ZfField(Telemetry, captureNs)>() == 4);
-  static_assert(HashH::id<Ztc::ZfField(HashTelemetry, resized)>() == 11);
-  static_assert(HashH::id<Ztc::ZfField(HashTelemetry, logicalID)>() == 13);
-  static_assert(HashH::id<Ztc::ZfField(HashTelemetry, indexID)>() == 14);
-  static_assert(HashH::id<Ztc::ZfField(HashTelemetry, primary)>() == 15);
+  static_assert(HashH::id<Ztc::ZfField(HashTelemetry, logicalID)>() == 2);
+  static_assert(HashH::id<Ztc::ZfField(HashTelemetry, indexID)>() == 3);
+  static_assert(HashH::id<Ztc::ZfField(HashTelemetry, primary)>() == 4);
+  static_assert(HashH::id<Ztc::ZfField(HashTelemetry, resized)>() == 14);
   Ztc::Builder builder{allocFrame()};
   auto table = builder.startTable();
   auto bytes = builder.finish(builder.endTable(table));

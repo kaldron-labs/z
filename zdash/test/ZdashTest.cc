@@ -56,6 +56,7 @@ class Driver : public ZDash::Module {
   enum {
     QueueAction = 15, LinkAction, EngineAction, PoolAction, MxAction, ActionEnd
   };
+  enum { FullLeafRows = 24 };
   ZuAssert(ActionEnd - QueueAction == sizeof(ActionChecks) / sizeof(*ActionChecks));
 
 public:
@@ -444,7 +445,7 @@ private:
     return ok;
   }
 
-  bool clickExpander_(GtkTreeIter row) {
+  bool clickExpander_(GtkTreeIter row, GdkPoint *point = nullptr) {
     auto view = m_host.table_(row);
     if (!view) return false;
     gtk_container_check_resize(GTK_CONTAINER(m_host.window));
@@ -470,15 +471,142 @@ private:
     GdkRectangle area{};
     gtk_tree_view_get_cell_area(view, path, col, &area);
     gtk_tree_path_free(path);
+    int x = area.x + start + width / 2;
+    int y = area.y + area.height / 2;
+    if (point) {
+      int widgetX, widgetY;
+      gtk_tree_view_convert_bin_window_to_widget_coords(view, x, y, &widgetX, &widgetY);
+      if (!gtk_widget_translate_coordinates(GTK_WIDGET(view), GTK_WIDGET(m_host.browser),
+	  widgetX, widgetY, &point->x, &point->y)) return false;
+    }
+    return clickTable_(view, x, y);
+  }
+
+  static bool clickTable_(GtkTreeView *view, int x, int y, GdkEventType type = GDK_BUTTON_PRESS) {
     GdkEventButton event{};
-    event.type = GDK_BUTTON_PRESS;
+    event.type = type;
     event.window = gtk_tree_view_get_bin_window(view);
     event.button = GDK_BUTTON_PRIMARY;
-    event.x = area.x + start + width / 2;
-    event.y = area.y + area.height / 2;
+    event.x = x;
+    event.y = y;
     gboolean handled = false;
     g_signal_emit_by_name(view, "button-press-event", &event, &handled);
     return handled;
+  }
+
+  bool checkScrolledHeapDisclosure_(GtkTreeView *view, GtkTreeIter heaps, GtkTreePath *first,
+      GtkScrolledWindow *scroll, GtkTreeViewColumn *sort) {
+    auto model = gtk_tree_view_get_model(view);
+    GtkTreeIter cell;
+    if (!gtk_tree_model_iter_nth_child(model, &cell, nullptr,
+	gtk_tree_path_get_indices(first)[0] + 2)) return false;
+    void *key = nullptr;
+    gtk_tree_model_get(model, &cell, 0, &key, -1);
+    GtkTreeIter heap;
+    if (!gtk_tree_model_iter_children(m_host.model, &heap, &heaps)) return false;
+    while (m_host.identity_(heap) != key)
+      if (!gtk_tree_model_iter_next(m_host.model, &heap)) return false;
+    GdkPoint point{};
+    if (!clickExpander_(heap, &point) || !m_host.expanded_(heap)) return false;
+    gtk_container_check_resize(GTK_CONTAINER(m_host.window));
+    view = m_host.table_(heap);
+    if (!view) return false;
+    int x, y;
+    if (!gtk_widget_translate_coordinates(GTK_WIDGET(m_host.browser), GTK_WIDGET(view),
+	point.x, point.y, &x, &y)) return false;
+    gtk_tree_view_convert_widget_to_bin_window_coords(view, x, y, &x, &y);
+    if (!clickTable_(view, x, y) || m_host.expanded_(heap)) return false;
+    if (!clickTable_(view, x, y, GDK_2BUTTON_PRESS) || m_host.expanded_(heap))
+      return false;
+    return checkSortedHeapDisclosure_(heap, scroll, sort);
+  }
+
+  bool checkSortedHeapDisclosure_(GtkTreeIter heap, GtkScrolledWindow *scroll,
+      GtkTreeViewColumn *sort) {
+    if (!clickExpander_(heap) || !m_host.expanded_(heap)) return false;
+    auto adjust = gtk_scrolled_window_get_vadjustment(scroll);
+    auto before = gtk_adjustment_get_value(adjust);
+    gtk_tree_view_column_clicked(sort);
+    gtk_container_check_resize(GTK_CONTAINER(m_host.window));
+    auto clip = gtk_bin_get_child(GTK_BIN(scroll));
+    GtkTreeIter child;
+    auto summary = m_host.table_(heap);
+    auto arena = gtk_tree_model_iter_children(m_host.model, &child, &heap) ?
+      m_host.table_(child) : nullptr;
+    bool ok = summary && arena && m_host.expanded_(heap) && selected_(m_heap) &&
+      gtk_tree_view_column_get_sort_order(sort) == GTK_SORT_DESCENDING &&
+      gtk_adjustment_get_value(adjust) == before;
+    if (!ok) log("Heap sort state: summary=", bool(summary), " arena=", bool(arena),
+      " expanded=", m_host.expanded_(heap), " selected=", selected_(m_heap),
+      " scroll=", gtk_adjustment_get_value(adjust), " expected=", before);
+    if (ok) {
+      auto model = gtk_tree_view_get_model(summary);
+      auto index = gtk_tree_model_iter_n_children(model, nullptr) - 1;
+      GtkTreeIter cell;
+      void *key = nullptr;
+      if (gtk_tree_model_iter_nth_child(model, &cell, nullptr, index))
+	gtk_tree_model_get(model, &cell, 0, &key, -1);
+      auto path = gtk_tree_path_new_from_indices(index, -1);
+      GdkRectangle area{};
+      gtk_tree_view_get_background_area(summary, path, nullptr, &area);
+      gtk_tree_path_free(path);
+      int x, heapY = 0, arenaY = 0;
+      gtk_tree_view_convert_bin_window_to_widget_coords(summary, 0, area.y, &x, &heapY);
+      ok = key == m_host.identity_(heap) &&
+	gtk_widget_translate_coordinates(GTK_WIDGET(summary), clip, x, heapY, &x, &heapY) &&
+	gtk_widget_translate_coordinates(GTK_WIDGET(arena), clip, 0, 0, &x, &arenaY) &&
+	heapY >= gtk_adjustment_get_page_size(adjust) && arenaY == heapY + area.height;
+      if (!ok) log("Sorted heap geometry: identity=", key == m_host.identity_(heap),
+	" heap=", heapY, " height=", area.height, " arena=", arenaY,
+	" page=", gtk_adjustment_get_page_size(adjust));
+      if (ok) {
+	gtk_adjustment_set_value(adjust, before + heapY - area.height);
+	ok = clickExpander_(heap) && !m_host.expanded_(heap);
+      }
+    }
+    gtk_tree_view_column_clicked(sort);
+    gtk_container_check_resize(GTK_CONTAINER(m_host.window));
+    gtk_adjustment_set_value(adjust, before);
+    if (!ok) log("Expanded heap sort, scroll position or arena adjacency");
+    return ok;
+  }
+
+  bool findLeaf_(GtkTreeIter list, ZuCSpan name, GtkTreeIter &parent) {
+    if (!gtk_tree_model_iter_children(m_host.model, &parent, &list)) return false;
+    do {
+      ZGtk::Value id;
+      gtk_tree_model_get_value(m_host.model, &parent, 1, &id);
+      if (ZuCSpan{id.get_string()} == name) return true;
+    } while (gtk_tree_model_iter_next(m_host.model, &parent));
+    log("Missing leaf table ", name);
+    return false;
+  }
+
+  bool checkFullLeafTable_(GtkTreeIter parent) {
+    GtkTreeIter first;
+    auto view = gtk_tree_model_iter_children(m_host.model, &first, &parent) ?
+      m_host.table_(first) : nullptr;
+    bool ok = false;
+    if (view) {
+      auto scroll = GTK_SCROLLED_WINDOW(gtk_widget_get_parent(GTK_WIDGET(view)));
+      GtkPolicyType horizontal, vertical;
+      gtk_scrolled_window_get_policy(scroll, &horizontal, &vertical);
+      auto n = gtk_tree_model_iter_n_children(gtk_tree_view_get_model(view), nullptr);
+      if (n) {
+	auto last = gtk_tree_path_new_from_indices(n - 1, -1);
+	GdkRectangle row{};
+	gtk_tree_view_get_background_area(view, last, nullptr, &row);
+	int y;
+	gtk_tree_view_convert_bin_window_to_widget_coords(view, 0, row.y, nullptr, &y);
+	auto height = gtk_widget_get_allocated_height(GTK_WIDGET(view));
+	ok = horizontal == GTK_POLICY_NEVER && vertical == GTK_POLICY_NEVER &&
+	  n == FullLeafRows && row.height > 0 && y + row.height <= height;
+	if (!ok) log("Leaf rows=", n, " last row ends at ", y + row.height, " height=", height,
+	  " scroll policies=", int(horizontal), "/", int(vertical));
+	gtk_tree_path_free(last);
+      }
+    } else log("Expanded leaf table has no view");
+    return ok;
   }
 
   static bool foreground_(PangoAttrList *attrs, unsigned index,
@@ -703,6 +831,21 @@ private:
     return false;
   }
 
+  bool checkDetailOrder_(ZuSpan<const ZuCSpan> fields) {
+    auto model = gtk_tree_view_get_model(m_host.details);
+    for (unsigned i = 0; i < fields.length(); ++i) {
+      GtkTreeIter iter;
+      if (!gtk_tree_model_iter_nth_child(model, &iter, nullptr, i)) return false;
+      ZGtk::Value key;
+      gtk_tree_model_get_value(model, &iter, 0, &key);
+      if (ZuCSpan{key.get_string()} != fields[i]) {
+	log("detail row ", i, " expected ", fields[i], " got ", key.get_string());
+	return false;
+      }
+    }
+    return true;
+  }
+
   bool checkKeys_() {
     auto lookup = [this](const char *path, GtkTreeIter &iter) {
       return gtk_tree_model_get_iter_from_string(m_host.model, &iter, path);
@@ -726,9 +869,10 @@ private:
     auto threadView = m_host.table_(thread);
     headers &= cell_(threadView, 2, 0, "10.01%") &&
       checkDetail_("cpuUsage", "10.01%", true) &&
+      checkDetailOrder_({"name", "sid", "tid", "cpuUsage", "cpuset"}) &&
       cell_(threadView, 1, 0, "1234567") && checkDetail_("tid", "1234567", true) &&
       checkDetail_("sid", "", true) && checkDetail_("sysPriority", "", true) &&
-      checkDetail_("main", "0", false) &&
+      checkDetail_("main", "false", false) &&
       checkDetail_("partition", "", true);
     if (threadView) {
       auto cpu = gtk_tree_view_get_column(threadView, 2);
@@ -855,10 +999,10 @@ private:
     // A GTK path followed by the five identity columns.
     static const char *rows[][6] = {
       {"0", "publisher", "test-a", "2", "", ""},
-      {"0:0", "heaps", "size", "alignment", "sharded", ""},
+      {"0:0", "heaps", "alignment", "partition", "sharded", ""},
       {"0:0:0", "heap", "", "", "", ""},
-      {"0:0:0:0", "7", "128", "64", "1", ""},
-      {"0:0:0:1", "8", "128", "64", "1", ""},
+      {"0:0:0:0", "128", "64", "7", "1", ""},
+      {"0:0:0:1", "128", "64", "8", "1", ""},
       {"0:1", "hashTbls", "addr", "", "", ""},
       {"0:1:0", "hash", "", "", "", ""},
       {"0:1:0:0", "hash", "1234", "", "", ""},
@@ -890,6 +1034,8 @@ private:
       checkDetail_("id", "heap", false) &&
       checkDetail_("size", "128", true) &&
       checkDetail_("partition", "7", true) &&
+      checkDetail_("sharded", "true", false) &&
+      checkDetailOrder_({"id", "size", "alignment", "partition", "sharded"}) &&
       checkDetail_("allocated", "0", true) &&
       checkDetail_("rag", "Off", false);
     for (const auto &row: rows) {
@@ -1120,6 +1266,12 @@ private:
 	  id << "scroll-heap-" << (batch * 128 + i);
 	  heap.id = id;
 	  send(heap);
+	  if (!batch && !i) {
+	    for (unsigned arena = 1; arena < FullLeafRows; ++arena) {
+	      ++heap.partition;
+	      send(heap);
+	    }
+	  }
 	}
 	break;
       case 5: case 6: case 7: {
@@ -1136,13 +1288,16 @@ private:
 	    send(hash, capture);
 	  }
 	  hash.logicalID = 12;
-	  hash.addr = 0x3000;
-	  hash.indexID = 0;
+	  hash.id = "scroll-hash";
 	  hash.count = 200;
-	  hash.primary = true;
 	  hash.resized = 1;
-	  send(hash, capture);
-	  complete(Ztc::Group::Hash, capture, 5);
+	  for (unsigned index = 0; index < FullLeafRows; ++index) {
+	    hash.addr = 0x3000 + index;
+	    hash.indexID = index;
+	    hash.primary = !index;
+	    send(hash, capture);
+	  }
+	  complete(Ztc::Group::Hash, capture, 4 + FullLeafRows);
 	};
 	if (phase > 5) {
 	  auto heap = sample<Ztc::HeapTelemetry>();
@@ -1566,7 +1721,7 @@ private:
 	gtk_tree_path_free(path);
 	ZGtk::Value value;
 	gtk_tree_model_get_value(m_host.model, &m_heap, 1, &value);
-	ok &= ZuCSpan{value.get_string()} == "7";
+	ok &= ZuCSpan{value.get_string()} == "128";
 	if (phase == 6)
 	  ok &= m_host.expanded_(heaps) && m_host.expand_(heaps, false) &&
 	    !m_host.expanded_(heaps) && checkDetail_("id", "heap", false);
@@ -1581,7 +1736,10 @@ private:
 	    m_host.select_(logical) && checkDetail_("Count", "100", true) &&
 	    checkDetail_("Resizes", "9", true) &&
 	    gtk_tree_model_get_iter_from_string(m_host.model, &index, "0:1:1:1") &&
-	    m_host.select_(index) && checkDetail_("resized", "9", true);
+	    m_host.select_(index) && checkDetail_("resized", "9", true) &&
+	    checkDetailOrder_({"id", "addr", "logicalID", "indexID", "primary", "shadow"}) &&
+	    checkDetail_("logicalID", "11", true) && checkDetail_("indexID", "1", true) &&
+	    checkDetail_("primary", "false", false);
 	  ok &= m_host.select_(db);
 	  ok &= checkDetail_("state", "Stopping", false) &&
 	    checkDetail_("rag", "Amber", false);
@@ -1622,6 +1780,22 @@ private:
 	    checkDetail_("id", "heap", false) && m_host.expand_(heaps, true);
 	  m_longOpened = ok;
 	}
+	if (ok && !m_fullLeavesChecked) {
+	  GtkTreeIter manyArenas, manyIndices;
+	  ok = findLeaf_(heaps, "scroll-heap-0", manyArenas) &&
+	    findLeaf_(hashes, "scroll-hash", manyIndices);
+	  if (ok && !m_fullLeavesOpened) {
+	    ok = m_host.expand_(hashes, true) && m_host.expand_(manyArenas, true) &&
+	      m_host.expand_(manyIndices, true);
+	    if (ok) { m_fullLeavesOpened = true; return; }
+	  }
+	  if (ok) {
+	    ok = checkFullLeafTable_(manyArenas) && checkFullLeafTable_(manyIndices) &&
+	      m_host.expand_(manyArenas, false) && m_host.expand_(manyIndices, false);
+	    m_fullLeavesChecked = ok;
+	    gtk_container_check_resize(GTK_CONTAINER(m_host.window));
+	  }
+	}
 	if (ok) {
 	  GtkTreeIter last, heapID;
 	  auto n = gtk_tree_model_iter_n_children(m_host.model, &heaps);
@@ -1642,25 +1816,69 @@ private:
 	    return;
 	  }
 	  auto inner = gtk_widget_get_parent(GTK_WIDGET(table));
+	  while (inner && ZuCSpan{gtk_widget_get_name(inner)} != "zdash-list-scroll")
+	    inner = gtk_widget_get_parent(inner);
+	  if (!inner) {
+	    log("Missing shared heap scrollbar");
+	    m_failed = true;
+	    m_host.stop();
+	    return;
+	  }
 	  auto scrollY = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(outer));
 	  auto tableY = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(inner));
 	  if (gtk_adjustment_get_upper(tableY) < 10000) return;
 	  auto bar = gtk_scrolled_window_get_vscrollbar(GTK_SCROLLED_WINDOW(inner));
-	  ok &= selected_(m_heap) && gtk_tree_view_get_headers_visible(table) &&
+	  auto layout = gtk_widget_get_parent(inner);
+	  auto widgets = gtk_container_get_children(GTK_CONTAINER(layout));
+	  auto headingScroll = widgets ? GTK_WIDGET(widgets->data) : nullptr;
+	  g_list_free(widgets);
+	  if (!headingScroll) {
+	    log("Missing fixed heap headings");
+	    m_failed = true;
+	    m_host.stop();
+	    return;
+	  }
+	  auto headings = GTK_TREE_VIEW(gtk_bin_get_child(GTK_BIN(headingScroll)));
+	  ok &= selected_(m_heap) && gtk_tree_view_get_headers_visible(headings) &&
 	    gtk_widget_get_visible(bar);
-	  auto heading = gtk_tree_view_column_get_button(gtk_tree_view_get_column(table, 0));
+	  auto heading = gtk_tree_view_column_get_button(gtk_tree_view_get_column(headings, 0));
 	  int headingX = 0, headingY = 0, x = 0, y = 0;
 	  ok &= gtk_widget_get_mapped(heading) &&
 	    gtk_widget_translate_coordinates(heading, inner, 0, 0, &headingX, &headingY);
+	  gtk_adjustment_set_value(tableY, 0);
+	  int summaryY = 0, arenaY = 0;
+	  ok &= gtk_widget_translate_coordinates(GTK_WIDGET(summary), inner, 0, 0, &x, &summaryY) &&
+	    gtk_widget_translate_coordinates(GTK_WIDGET(arena), inner, 0, 0, &x, &arenaY);
+	  gtk_adjustment_set_value(tableY, 32);
+	  ok &= gtk_widget_translate_coordinates(GTK_WIDGET(summary), inner, 0, 0, &x, &y) &&
+	    y == summaryY - 32 &&
+	    gtk_widget_translate_coordinates(GTK_WIDGET(arena), inner, 0, 0, &x, &y) &&
+	    y == arenaY - 32;
 	  gtk_adjustment_set_value(tableY, 5000);
 	  ok &= gtk_adjustment_get_value(tableY) == 5000 && gtk_widget_get_mapped(heading) &&
 	    gtk_widget_translate_coordinates(heading, inner, 0, 0, &x, &y) && y == headingY;
 	  if (!ok) log("Nested scrollbar or heading position");
 	  GtkTreePath *first = nullptr;
-	  if (gtk_tree_view_get_visible_range(table, &first, nullptr)) {
+	  auto clip = gtk_bin_get_child(GTK_BIN(inner));
+	  gtk_widget_translate_coordinates(clip, GTK_WIDGET(table), 5, 0, &x, &y);
+	  gtk_tree_view_convert_widget_to_bin_window_coords(table, x, y, &x, &y);
+	  if (gtk_tree_view_get_path_at_pos(table, x, y, &first, nullptr, nullptr, nullptr)) {
 	    ok &= gtk_tree_path_get_indices(first)[0] > 0;
+	    if (!checkScrolledHeapDisclosure_(table, heaps, first, GTK_SCROLLED_WINDOW(inner),
+		gtk_tree_view_get_column(headings, 0))) {
+	      log("Scrolled heap did not open and close at the same position");
+	      ok = false;
+	    }
 	    gtk_tree_path_free(first);
 	  } else ok = false;
+	  table = m_host.table_(last);
+	  summary = m_host.table_(heapID);
+	  arena = m_host.table_(m_heap);
+	  if (!table || !summary || !arena) {
+	    m_failed = true;
+	    m_host.stop();
+	    return;
+	  }
 
 	  // A category without a health marker keeps both table runs at its indent.
 	  auto label = GTK_LABEL(gtk_bin_get_child(GTK_BIN(header)));
@@ -1785,6 +2003,8 @@ private:
   bool m_painted = false;
   bool m_wrapped = false;
   bool m_longOpened = false;
+  bool m_fullLeavesOpened = false;
+  bool m_fullLeavesChecked = false;
   bool m_closing = false;
   bool m_shutdownPending = false;
 };

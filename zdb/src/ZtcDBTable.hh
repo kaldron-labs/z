@@ -39,6 +39,8 @@ namespace DBCacheMode { Zfb::AsEnum<"Ztc.fbs.DBCacheMode"> ZfbFmt(Map *); }
 using DBTableID =
   ZtString<ZtStringHeapID<"Ztc.DBTableID">>;
 
+// display sequence:
+//   dbID, id, cacheMode, cacheSize, count, cacheLoads, cacheMisses, cacheEvictions, rag
 struct DBTableTelemetry {
 friend ZfStructPrint ZuPrintType(DBTableTelemetry *);
 friend Zfb::AsTable<"Ztc.fbs.DBTableTelemetry"> ZfbFmt(DBTableTelemetry *);

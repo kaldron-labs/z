@@ -77,9 +77,9 @@ Zfb::AsUnion<"Ztc.fbs.TelemetryBody",
   Zfb::Alt<"Shutdown", Shutdown>,
   Zfb::Alt<"AlertTelemetry", AlertTelemetry>> ZfbFmt(TelemetryValue *);
 struct Telemetry {
+  TelemetryValue value;
   ZuCSpan id;
   uint64_t seqNo;
-  TelemetryValue value;
   uint64_t captureNs = 0;
 };
 ZfStruct(ZtcAPI, (Telemetry, FB),

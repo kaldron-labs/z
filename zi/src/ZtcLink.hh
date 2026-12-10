@@ -41,6 +41,9 @@ ZtEnumNS(ZiAPI, LinkState, int8_t,
   ConnectPending,
   DisconnectPending);
 
+// display sequence:
+//   hubID, id, rxCalls, txCalls, rxBytes, txBytes, reconnects, type, state,
+//   rag, trafficMeasured
 struct LinkTelemetry {
   ZuID		hubID;		// primary key
   ZuID		id;		// primary key

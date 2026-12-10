@@ -51,14 +51,21 @@ namespace QueueOwnerKind {
   using Names = ZuStringTL<"None", "Link", "Pool", "Multiplexer">;
 }
 
+// display sequence:
+//   ownerID, id, type, inBytes, outBytes, inCount, outCount, count, size, full,
+//   rag, occupancyUnit, capacityUnit, departureUnit, fullMeasured, ownerKind,
+//   ownerProtocol, ownerEngineID, ownerObjectID, occupancyNs
 struct QueueTelemetry {
   ZuID		ownerID;	// primary key
   ZuID		id;		// primary key
+  ZuID		ownerEngineID;
+  ZuID		ownerObjectID;
   uint64_t	inBytes = 0;	// dynamic
   uint64_t	outBytes = 0;	// dynamic
   uint64_t	inCount = 0;	// dynamic (*)
   uint64_t	outCount = 0;	// dynamic (*)
   uint64_t	count = 0;	// dynamic - may not equal in - out
+  uint64_t	occupancyNs = 0; // original time when depth was sampled elsewhere
   uint32_t	size = 0;	// 0 if not fixed-size
   uint32_t	full = 0;	// dynamic - how many times queue overflowed
   QueueType::T	type = -1;	// primary key - QueueType
@@ -68,9 +75,6 @@ struct QueueTelemetry {
   bool		fullMeasured = false;
   QueueOwnerKind::T ownerKind = QueueOwnerKind::None;
   int8_t	ownerProtocol = -1;
-  ZuID		ownerEngineID;
-  ZuID		ownerObjectID;
-  uint64_t	occupancyNs = 0; // original time when depth was sampled elsewhere
 
   RAG::T rag() const {
     if (!size || !occupancyUnit || occupancyUnit != capacityUnit)

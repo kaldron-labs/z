@@ -356,7 +356,10 @@ to the parent of a folded branch or leaf. Tab from a table moves to the next
 category header. Selection and the Field/Value pane follow an object as its
 score or rank changes. Folding a branch keeps its selected object's details
 and restores the highlight when the branch reopens.
-Click the arrow beside an individual row to open or fold its children.
+Click the arrow beside an individual row to open or fold its children. The
+Heaps scrollbar moves expanded arena tables together with their parent rows,
+and the Hash tables scrollbar does the same for expanded index tables. Both
+types of sub-table show all their rows.
 
 Green type labels identify heaps and arenas, blue identifies hashes and
 indices, and purple identifies multiplexers. Threads use teal, queues use

@@ -215,6 +215,12 @@ publisher snapshots complete; a failed snapshot reports `SnapshotFailed`.
 Agent disconnection reports `AgentGone`; confirmed publisher removal publishes
 `Shutdown`. Neither event is represented by EOS.
 
+Telemetry payload members are declared from largest to smallest. Each
+payload's display sequence is documented above its declaration and followed
+by its `ZfStruct` metadata. `Ctor<N>` indexes the physical member order.
+Once the wire schema is stable, new wire fields are append-only and existing
+field IDs stay fixed.
+
 Native clients use the bearer directly in the WSS upgrade. Browsers first
 POST the bearer over TLS to the configured session path and then use the
 returned host-only, Secure, HttpOnly, SameSite cookie for WSS. Refresh-family
