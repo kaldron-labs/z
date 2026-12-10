@@ -24,7 +24,7 @@
 #include "ZhttpTestUtil.hh"
 #include "ZwsTestPorts.hh"
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -644,15 +644,13 @@ int main(int argc, char **argv)
 
   parse(argc, argv);
 #ifdef Zws_H2_TEST
-  ZiTestResidue::init("ZwsH2HubTest");
+  ZiTest::init("ZwsH2HubTest");
 #elif defined(Zws_H3_TEST)
-  ZiTestResidue::init("ZwsH3HubTest");
+  ZiTest::init("ZwsH3HubTest");
 #else
-  ZiTestResidue::init("ZwsH1HubTest");
+  ZiTest::init("ZwsH1HubTest");
 #endif
-  ZiLog::init("ZwsH1HubTest");
-  ZiLog::level(0);
-  ZiTestResidue::setLogSink();
+
   ZiLog::start();
 
   TempDir temp;

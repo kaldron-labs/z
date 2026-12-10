@@ -23,9 +23,8 @@ production. `make install` builds production and installs the selected
 configuration's libraries, tools, and public headers under its configured
 prefix. Use `DESTDIR` to stage the install under another root.
 `make test` builds the selected unit suites and stops at the first failing
-suite. A suite of plain TAP executables runs in one zprove invocation.
-Suites with test-specific CTest properties use CTest, which calls zprove
-directly for TAP tests. `make itest` runs the unit suites before the
+suite. Make and native CTest share a manifest and pass every selected TAP
+program in a suite to one zprove invocation. `make itest` runs the unit suites before the
 enabled integration and interoperability suites. Automatic selection uses
 migrated suites for the configured components and skips optional suites with
 unavailable prerequisites. Explicit suite selectors remain required to pass.
@@ -45,7 +44,8 @@ in interactive setup. For gprof, use `--build-profiling` (`-p`) or select
 Clang and GCC. See the [zconfig options](zconfig.md) for reporting commands.
 
 Run `make clean` to remove compiler intermediates, Ninja build history, and
-test output from the selected build tree. The linked libraries, programs
+test output from the selected build tree, and the checkout's default
+`logs/` directory. The linked libraries, programs
 (including test executables), SDK headers, and CMake configuration stay in place.
 The next `make` recompiles the production objects. Cleanup has the same scope
 when invoked from a module or suite directory. External `Z_LOGDIR` destinations
@@ -120,8 +120,8 @@ packaging/verify-source-archive "$archive" --suite unit:zu
 ```
 
 The verifier uses read-only sources, a separate build directory, and a
-staged install. It runs selected CTest suites with `Z_LOGDIR` unset to
-exercise the build directory's default log root. It runs each SDK consumer
+staged install. It gives selected CTest suites a writable `Z_LOGDIR`
+inside the verification workspace. It runs each SDK consumer
 through CMake and pkg-config after relocating the install. The default
 foundation check links each foundation library directly. Use `--components`
 and `--consumer` to qualify another selection, such as

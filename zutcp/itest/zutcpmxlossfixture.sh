@@ -4,7 +4,31 @@ set -euo pipefail
 [[ $(readlink /proc/self/ns/net) != $(readlink /proc/1/ns/net) ]]
 family=$1
 out=$2
-child=
+child= tap_forwarder=
+. ./zutcptap.sh
+# These fixtures run as the body of a dynamic ZuTest scope. Its caller
+# emits the enclosing TAP assertion after waitpid returns.
+start_peer() {
+  printf '    # Subtest: Zutcp peer\n'
+  local output
+  exec {output}> >(zutcp_forward_tap '        ')
+  tap_forwarder=$!
+  "$@" >&"$output" &
+  child=$!
+  exec {output}>&-
+}
+wait_peer() {
+  local status=0 forward_status=0
+  wait "$child" || status=$?
+  child=
+  wait "$tap_forwarder" || forward_status=$?
+  tap_forwarder=
+  if ((status)); then
+    printf 'Zutcp peer exited with status %s\n' "$status" >&2
+    return "$status"
+  fi
+  return "$forward_status"
+}
 mode=${3:-loss}
 capture_cli= capture_srv= monitor= origin_monitor=
 stop_capture() {
@@ -27,6 +51,10 @@ cleanup() {
   if [[ -n $child ]]; then
     kill "$child" 2>/dev/null || true
     wait "$child" 2>/dev/null || true
+  fi
+  if [[ -n $tap_forwarder ]]; then
+    kill "$tap_forwarder" 2>/dev/null || true
+    wait "$tap_forwarder" 2>/dev/null || true
   fi
   if ((a)); then ip link del zutcpmla 2>/dev/null || true; fi
   if ((b)); then ip link del zutcpmlb 2>/dev/null || true; fi
@@ -68,7 +96,7 @@ netemStats() {
 }
 start_wire_gate() {
   mkfifo "$out/wire-origins" "$out/wire-release"
-  ./test-recovery wire-gate "$out" zutcpmlpa 18191 &
+  ./test-recovery wire-gate "$out" zutcpmlpa 18191 >&2 &
   origin_monitor=$!
   for ((i=0;i<1000;i++)); do
     if [[ -f $out/wire-monitor-ready ]]; then break; fi
@@ -109,21 +137,18 @@ if [[ $mode == passive-tuple || $mode == paws-wrap ]]; then
     grep -q 'listening on' "$out/$side-side.capture"
   done
   if [[ $mode == paws-wrap ]]; then
-    env ZUTCP_PAWS_WRAP="$family" ./zutcpmxtest > "$out/native.out" 2> "$out/native.err" &
+    start_peer env ZUTCP_PAWS_WRAP="$family" ./zutcpmxtest
   else
-    env ZUTCP_PASSIVE_TUPLE="$family" ZUTCP_PASSIVE_TUPLE_DIR="$out" \
-      ./zutcpmxtest > "$out/native.out" 2> "$out/native.err" &
+    start_peer env ZUTCP_PASSIVE_TUPLE="$family" ZUTCP_PASSIVE_TUPLE_DIR="$out" \
+      ./zutcpmxtest
   fi
-  child=$!
-  wait "$child"
-  child=
+  wait_peer
   sleep 1.1 # Capture drain only; route work uses explicit worker/Rx completion gates.
   stop_capture
   for side in client server; do
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
-  zprove --exec cat "$out/native.out" > "$out/tapcheck.log"
-  ./test-recovery "$mode" "$out"
+  ./test-recovery "$mode" "$out" >&2
   exit 0
 fi
 if [[ $mode == positive-window ]]; then
@@ -141,7 +166,7 @@ if [[ $mode == positive-window ]]; then
     done
     grep -q 'listening on' "$out/$side-side.capture"
   done
-  ./test-recovery positive-window-probe "$out" zutcpmlpa &
+  ./test-recovery positive-window-probe "$out" zutcpmlpa >&2 &
   monitor=$!
   for ((i=0;i<1000;i++)); do
     if [[ -f $out/monitor-ready ]]; then break; fi
@@ -149,20 +174,17 @@ if [[ $mode == positive-window ]]; then
     sleep .01
   done
   [[ -f $out/monitor-ready ]]
-  env ZUTCP_POSITIVE_WINDOW="$family" ZUTCP_POSITIVE_WINDOW_DIR="$out" \
-    ./zutcpmxtest > "$out/native.out" 2> "$out/native.err" &
-  child=$!
+  start_peer env ZUTCP_POSITIVE_WINDOW="$family" ZUTCP_POSITIVE_WINDOW_DIR="$out" \
+    ./zutcpmxtest
   wait "$monitor"
   monitor=
-  wait "$child"
-  child=
+  wait_peer
   sleep 1.1 # libpcap drain after actual owner and callback completion gates.
   stop_capture
   for side in client server; do
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
-  zprove --exec cat "$out/native.out" > "$out/tapcheck.log"
-  ./test-recovery positive-window "$out"
+  ./test-recovery positive-window "$out" >&2
   exit 0
 fi
 if [[ $mode == native-zero-close || $mode == native-hub-stop ||
@@ -202,9 +224,8 @@ if [[ $mode == native-zero-close || $mode == native-hub-stop ||
     done
     grep -q 'listening on' "$out/$side-side.capture"
   done
-  env ZUTCP_NATIVE_LIFECYCLE="$family" ZUTCP_NATIVE_LIFECYCLE_DIR="$out" "${role[@]}" \
-    ./zutcpmxtest > "$out/native.out" 2> "$out/native.err" &
-  child=$!
+  start_peer env ZUTCP_NATIVE_LIFECYCLE="$family" ZUTCP_NATIVE_LIFECYCLE_DIR="$out" "${role[@]}" \
+    ./zutcpmxtest
   if ((abrupt)); then
     dropped=0
     for ((i=0;i<3000;i++)); do
@@ -218,16 +239,14 @@ if [[ $mode == native-zero-close || $mode == native-hub-stop ||
     ((dropped))
     timeout 10 bash -c 'printf R > "$1"' bash "$out/stop"
   fi
-  wait "$child"
-  child=
+  wait_peer
   if ((abrupt)); then tc qdisc del dev "$loss_dev" root; fi
   sleep 1.1 # libpcap drain after actual owner and callback completion gates.
   stop_capture
   for side in client server; do
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
-  zprove --exec cat "$out/native.out" > "$out/tapcheck.log"
-  ./test-recovery native-lifecycle "$out"
+  ./test-recovery native-lifecycle "$out" >&2
   exit 0
 fi
 if [[ $mode == shared-active || $mode == shared-passive || $mode == conservative-tuple ]]; then
@@ -249,22 +268,27 @@ if [[ $mode == shared-active || $mode == shared-passive || $mode == conservative
   done
   variable=ZUTCP_SHARED_ADMISSION
   if [[ $mode == conservative-tuple ]]; then variable=ZUTCP_CONSERVATIVE_TUPLE; fi
-  env "$variable=$family" "${role[@]}" \
-    ./zutcpmxtest > "$out/native.out" 2> "$out/native.err" &
-  child=$!
-  wait "$child"
-  child=
+  if [[ $mode == conservative-tuple ]]; then
+    exec {diagnostics}> >(tee "$out/native.err" >&2)
+    diagnostic_forwarder=$!
+    start_peer env "$variable=$family" "${role[@]}" ./zutcpmxtest 2>&"$diagnostics"
+    exec {diagnostics}>&-
+    wait_peer
+    wait "$diagnostic_forwarder"
+  else
+    start_peer env "$variable=$family" "${role[@]}" ./zutcpmxtest
+    wait_peer
+  fi
   sleep 1.1 # libpcap drain after all callback/owner gates completed.
   stop_capture
   for side in client server; do
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
-  zprove --exec cat "$out/native.out" > "$out/tapcheck.log"
   if [[ $mode == conservative-tuple ]]; then
     grep -q 'client tuple remains in closed history' "$out/native.err"
-    ./test-recovery conservative-tuple "$out"
+    ./test-recovery conservative-tuple "$out" >&2
   else
-    ./test-recovery shared-admission "$out"
+    ./test-recovery shared-admission "$out" >&2
   fi
   exit 0
 fi
@@ -296,9 +320,8 @@ if [[ $mode == native-history-client || $mode == native-history-server ]]; then
     done
     grep -q 'listening on' "$out/$side-side.capture"
   done
-  env ZUTCP_NATIVE_HISTORY="$family" ZUTCP_NATIVE_HISTORY_DIR="$out" "${role[@]}" \
-    ./zutcpmxtest > "$out/native.out" 2> "$out/native.err" &
-  child=$!
+  start_peer env ZUTCP_NATIVE_HISTORY="$family" ZUTCP_NATIVE_HISTORY_DIR="$out" "${role[@]}" \
+    ./zutcpmxtest
   read_wire_origins
   ack_base=$server_base
   if [[ $active == 18191 ]]; then ack_base=$client_base; fi
@@ -325,15 +348,13 @@ if [[ $mode == native-history-client || $mode == native-history-server ]]; then
     bash "$out/retired-gate"
   [[ -f $out/retired ]]
   tc qdisc del dev "$dev" root
-  wait "$child"
-  child=
+  wait_peer
   sleep 1.1 # libpcap drain only; fault release required native owner retirement and loss.
   stop_capture
   for side in client server; do
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
-  zprove --exec cat "$out/native.out" > "$out/tapcheck.log"
-  ./test-recovery native-history "$out"
+  ./test-recovery native-history "$out" >&2
   exit 0
 fi
 if [[ $mode == abort-reject || $mode == abort-fatal-client || $mode == abort-fatal-server ]]; then
@@ -374,7 +395,7 @@ if [[ $mode == abort-reject || $mode == abort-fatal-client || $mode == abort-fat
     grep -q 'listening on' "$out/$side-side.capture"
   done
   if [[ $mode != abort-reject ]]; then
-    timeout 25 ./test-recovery abort-inject "$out" "$monitor_dev" &
+    timeout 25 ./test-recovery abort-inject "$out" "$monitor_dev" >&2 &
     monitor=$!
     for ((i=0;i<1000;i++)); do
       if [[ -f $out/monitor-ready ]]; then break; fi
@@ -383,9 +404,8 @@ if [[ $mode == abort-reject || $mode == abort-fatal-client || $mode == abort-fat
     done
     [[ -f $out/monitor-ready ]]
   fi
-  env ZUTCP_MX_ABORT="$family" ZUTCP_ABORT_DIR="$out" "${role[@]}" \
-    ./zutcpmxtest > "$out/mapped.out" 2> "$out/mapped.err" &
-  child=$!
+  start_peer env ZUTCP_MX_ABORT="$family" ZUTCP_ABORT_DIR="$out" "${role[@]}" \
+    ./zutcpmxtest
   if [[ $mode != abort-reject ]]; then
     read_wire_origins
     ack_base=$server_base
@@ -401,8 +421,7 @@ if [[ $mode == abort-reject || $mode == abort-fatal-client || $mode == abort-fat
     release_wire_gate
   fi
   if [[ -n $monitor ]]; then wait "$monitor"; monitor=; fi
-  wait "$child"
-  child=
+  wait_peer
   if [[ $mode != abort-reject ]]; then
     stats=$(netemStats "$source_dev")
     printf '%s\n' "$stats" > "$out/injected-ack.loss"
@@ -414,8 +433,7 @@ if [[ $mode == abort-reject || $mode == abort-fatal-client || $mode == abort-fat
   for side in client server; do
     grep -q '0 packets dropped by kernel' "$out/$side-side.capture"
   done
-  zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
-  ./test-recovery abort "$out"
+  ./test-recovery abort "$out" >&2
   exit 0
 fi
 if [[ $mode == rst-client || $mode == rst-server ]]; then
@@ -451,9 +469,8 @@ if [[ $mode == rst-client || $mode == rst-server ]]; then
     done
     grep -q 'listening on' "$out/$direction-side.capture"
   done
-  env ZUTCP_MX_RST="$family" ZUTCP_RST_DIR="$out" "${role[@]}" \
-    ./zutcpmxtest > "$out/mapped.out" 2> "$out/mapped.err" &
-  child=$!
+  start_peer env ZUTCP_MX_RST="$family" ZUTCP_RST_DIR="$out" "${role[@]}" \
+    ./zutcpmxtest
   dropped=0
   for ((i=0;i<1500;i++)); do
     stats=$(netemStats "$dev")
@@ -465,15 +482,13 @@ if [[ $mode == rst-client || $mode == rst-server ]]; then
   printf '%s\n' "$stats" > "$out/rst-data.loss"
   ((dropped))
   timeout 5 bash -c 'printf R > "$1"' bash "$out/close"
-  wait "$child"
-  child=
+  wait_peer
   sleep 1.1 # libpcap drain only; abrupt close was gated by the actual DATA drop.
   stop_capture
   for direction in client server; do
     grep -q '0 packets dropped by kernel' "$out/$direction-side.capture"
   done
-  zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
-  ./test-recovery rst "$out"
+  ./test-recovery rst "$out" >&2
   exit 0
 fi
 if [[ $mode == fin-window-client || $mode == fin-window-server ]]; then
@@ -499,7 +514,7 @@ if [[ $mode == fin-window-client || $mode == fin-window-server ]]; then
     done
     grep -q 'listening on' "$out/to-$direction.capture"
   done
-  ./test-recovery fin-window-probe "$out" "$monitor_dev" &
+  ./test-recovery fin-window-probe "$out" "$monitor_dev" >&2 &
   monitor=$!
   for ((i=0;i<1000;i++)); do
     if [[ -f $out/monitor-ready ]]; then break; fi
@@ -507,20 +522,17 @@ if [[ $mode == fin-window-client || $mode == fin-window-server ]]; then
     sleep .01
   done
   [[ -f $out/monitor-ready ]]
-  env ZUTCP_MX_FIN_WINDOW="$family" ZUTCP_FIN_DIR="$out" "${role[@]}" \
-    ./zutcpmxtest > "$out/mapped.out" 2> "$out/mapped.err" &
-  child=$!
+  start_peer env ZUTCP_MX_FIN_WINDOW="$family" ZUTCP_FIN_DIR="$out" "${role[@]}" \
+    ./zutcpmxtest
   wait "$monitor"
   monitor=
-  wait "$child"
-  child=
+  wait_peer
   sleep 1.1 # libpcap drain only; correctness is gated by the actual persist packet.
   stop_capture
   for direction in client server; do
     grep -q '0 packets dropped by kernel' "$out/to-$direction.capture"
   done
-  zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
-  ./test-recovery fin-window "$out"
+  ./test-recovery fin-window "$out" >&2
   exit 0
 fi
 if [[ $mode == fin-client || $mode == fin-server ]]; then
@@ -554,9 +566,8 @@ if [[ $mode == fin-client || $mode == fin-server ]]; then
     sleep .01
   done
   grep -q 'listening on' "$out/final-ack.capture"
-  env ZUTCP_MX_FIN="$family" ZUTCP_FIN_DIR="$out" "${role[@]}" \
-    ./zutcpmxtest > "$out/mapped.out" 2> "$out/mapped.err" &
-  child=$!
+  start_peer env ZUTCP_MX_FIN="$family" ZUTCP_FIN_DIR="$out" "${role[@]}" \
+    ./zutcpmxtest
   read_wire_origins
   ack_base=$server_base
   if [[ $mode == fin-server ]]; then ack_base=$client_base; fi
@@ -580,13 +591,11 @@ if [[ $mode == fin-client || $mode == fin-server ]]; then
   ((dropped))
   [[ -f $out/retired ]]
   tc qdisc del dev "$dev" root
-  wait "$child"
-  child=
+  wait_peer
   sleep 1.1
   stop_capture
   grep -q '0 packets dropped by kernel' "$out/final-ack.capture"
-  zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
-  ./test-recovery final-ack "$out"
+  ./test-recovery final-ack "$out" >&2
   exit 0
 fi
 if [[ $mode == window || $mode == restart || $mode == lost-window ]]; then
@@ -615,8 +624,7 @@ if [[ $mode == window || $mode == restart || $mode == lost-window ]]; then
   done
   variable=ZUTCP_MX_WINDOW
   if [[ $mode == restart ]]; then variable=ZUTCP_MX_RESTART; fi
-  env "$variable=$family" ./zutcpmxtest > "$out/mapped.out" 2> "$out/mapped.err" &
-  child=$!
+  start_peer env "$variable=$family" ./zutcpmxtest
   if [[ $mode == lost-window ]]; then
     read_wire_origins
     for dev in zutcpmlpa zutcpmlpb; do
@@ -649,12 +657,10 @@ if [[ $mode == window || $mode == restart || $mode == lost-window ]]; then
       tc qdisc del dev "$dev" root
     done
   fi
-  wait "$child"
-  child=
+  wait_peer
   sleep 1.1 # final libpcap drain on the fixture control caller
   stop_capture
-  zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
-  ./test-recovery "$mode" "$out"
+  ./test-recovery "$mode" "$out" >&2
   exit 0
 fi
 [[ $mode == loss ]]
@@ -673,8 +679,7 @@ for dev in zutcpmlpa zutcpmlpb; do
     match u8 0x08 0x0e at "$((short_offset - 7))" \
     match u8 0x04 0xfc at "$length_offset" flowid 1:3
 done
-env ZUTCP_MX_LOSS="$family" ./zutcpmxtest > "$out/mapped.out" 2> "$out/mapped.err" &
-child=$!
+start_peer env ZUTCP_MX_LOSS="$family" ./zutcpmxtest
 
 for dev in zutcpmlpa zutcpmlpb; do
   dropped=0
@@ -689,6 +694,4 @@ for dev in zutcpmlpa zutcpmlpb; do
   ((dropped))
   tc qdisc del dev "$dev" root
 done
-wait "$child"
-child=
-zprove --exec cat "$out/mapped.out" > "$out/tapcheck.log"
+wait_peer

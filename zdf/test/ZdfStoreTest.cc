@@ -5,10 +5,13 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 
+#include <atomic>
+
 #include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
 #include <zof/ZmTrap.hh>
 
 #include <zof/ZtcHash.hh>
@@ -20,7 +23,7 @@
 #include <zof/ZdfStore.hh>
 
 #include "ZdfTestCf.hh"
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 // database
 ZmRef<Zdb> db;
@@ -35,23 +38,35 @@ ZuPtr<Zdf::Store> store;
 // multiplexer
 ZuPtr<ZiMultiplex> mx;
 
-ZmSemaphore done;
+static ZmSemaphore done;
+static ZmAtomic<unsigned> ready = 0, finished = 0;
+static std::atomic<bool> interrupted{false};
+static_assert(decltype(interrupted)::is_always_lock_free);
 
-void sigint()
+static void sigint()
 {
-  log_("SIGINT");
+  interrupted.store(true, std::memory_order_relaxed);
+  done.post();
+}
+
+static void waitFor(const ZmAtomic<unsigned> &complete)
+{
+  // A wakeup from SIGINT does not establish that the operation has completed.
+  while (!complete) done.wait();
+}
+
+static void finish()
+{
+  finished = 1;
   done.post();
 }
 
 int main(int argc, char **argv)
 {
+  ZiTest::init("ZdfStoreTest");
   parse(argc, argv);
   ZuTestMain();
   auto module = zdftest::storeModule();
-  ZiTestResidue::init("ZdfStoreTest");
-  ZiLog::init("zdfstoretest");
-  ZiLog::level(0);
-  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   ZmTrap::sigintFn(sigint);
@@ -71,45 +86,47 @@ int main(int argc, char **argv)
 
     db->init(ZuMv(dbCf), mx, ZdbHandler{
       .upFn = [](Zdb *, ZdbHost *host) {
-	ZiLOG(Info, "zdfstoretest", ([id = host ? ZuID{host->id()} : ZuID{"unset"}](auto &s) {
+	ZiLOG(Info, "ZdfStoreTest", ([id = host ? ZuID{host->id()} : ZuID{"unset"}](auto &s) {
 	  s << "ACTIVE (was " << id << ')';
 	}));
+	ready = 1;
 	done.post();
       },
       .downFn = [](Zdb *, bool) {
-	ZiLOG(Info, "zdfstoretest", "INACTIVE");
+	ZiLOG(Info, "ZdfStoreTest", "INACTIVE");
       }
     }, zdftest::testStore(module));
 
     store = new Zdf::Store{};
     store->init(db);
 
-    if (!mx->start()) throw ZeEXCEPT(Fatal, "zdfstoretest", "multiplexer start failed");
-    if (!db->start()) throw ZeEXCEPT(Fatal, "zdfstoretest", "database start failed");
-    done.wait(); // ensure active
+    if (!mx->start()) throw ZeEXCEPT(Fatal, "ZdfStoreTest", "multiplexer start failed");
+    if (!db->start()) throw ZeEXCEPT(Fatal, "ZdfStoreTest", "database start failed");
+    waitFor(ready);
 
-    store->run(0, []() {
-      store->open([](bool ok) {
-	opened = ok;
-	done.post();
+    if (!interrupted) {
+      store->run(0, []() {
+        store->open([](bool ok) {
+	  opened = ok;
+	  finish();
+        });
       });
-    });
-
-    done.wait();
+      waitFor(finished);
+    }
 
     db->stop(); // closes all tables
 
     db->final();
 
-    ZiLOG(Debug, "zdfstoretest", (ZeString{} << '\n' << Ztc::hashCSV()));
+    ZiLOG(Debug, "ZdfStoreTest", (ZeString{} << '\n' << Ztc::hashCSV()));
 
     lifecycleOK = true;
-  } catch (const ZeException &e) {
-    log_(e);
+  } catch (ZeException &e) {
+    ZiLogEvent(ZuMv(e));
   } catch (const ZeError &e) {
-    log_(e);
+    ZiLOG(Fatal, "ZdfStoreTest", e.message());
   } catch (...) {
-    log_("unknown exception");
+    ZiLOG(Fatal, "ZdfStoreTest", "unknown exception");
   }
 
   if (mx) mx->stop();
@@ -117,8 +134,9 @@ int main(int argc, char **argv)
   db = {};
   mx = {};
 
-  ZiLog::stop();
+  if (interrupted) ZiLOG(Info, "ZdfStoreTest", "SIGINT");
 
-  ZuCHECK(lifecycleOK && opened, "Zdf store lifecycle");
+  ZuCHECK(!interrupted && lifecycleOK && opened, "Zdf store lifecycle");
+  ZiLog::stop();
   return 0;
 }

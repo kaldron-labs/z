@@ -27,8 +27,8 @@ Use the configured build to run `zfix-fixp-tcp` and `zfix-fixp-tls`.
 The TLS runner provisions the existing local test certificate.
 
 ```sh
-cmake --build build/clang-debug --target zfix-fixp-tcp zfix-fixp-tls
-ctest --test-dir build/clang-debug --output-on-failure -R '^zfix-fixp-(tcp|tls)$'
+cmake --build build/clang-debug --target zfix-integration-tests
+ctest --test-dir build/clang-debug --output-on-failure -L '^zfix-integration$'
 ```
 
 Both managed roles exercise partial replay across a gap at 71–72 and
@@ -188,7 +188,7 @@ Disk I/O runs on main after owner stop. Deferred reload continuations run throug
 a third application owner. Assertions check unchanged epoch/reset flag, advancing
 new sequences, exact replay body/identity/original timestamp, one application
 receipt of the lost request, and normal traffic after recovery. The fixture uses
-ephemeral ports and ZiTestResidue cleanup/failed-artifact retention under `logs`.
+ephemeral ports and scoped checkpoint fixtures. The test runner captures diagnostics under `logs`.
 
 `make -C zfix/itest asan-recovery-test` instruments and runs these fixtures.
 `installed-recovery-test ZFIX_PREFIX=/path/to/prefix` compiles them with installed

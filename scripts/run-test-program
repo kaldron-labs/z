@@ -1,0 +1,68 @@
+#!/usr/bin/env node
+import { spawn, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
+
+try {
+  const { command: [program, ...args], directory: [cwd], environment, modifications, timeout } =
+    JSON.parse(readFileSync(process.argv[2], 'utf8'));
+  const env = { ...process.env };
+  function envKey(name) {
+    if (process.platform !== 'win32') return name;
+    return Object.keys(env).find(key => key.toUpperCase() === name.toUpperCase()) ?? name;
+  }
+  for (const assignment of environment) {
+    const split = assignment.indexOf('=');
+    env[envKey(assignment.slice(0, split))] = assignment.slice(split + 1);
+  }
+  for (const modification of modifications) {
+    const match = /^([^=]+)=path_list_prepend:(.*)$/.exec(modification);
+    if (!match) throw new Error(`Unsupported TAP environment modification: ${modification}`);
+    const key = envKey(match[1]);
+    env[key] = env[key] ? match[2] + delimiter + env[key] : match[2];
+  }
+  const windows = process.platform === 'win32';
+  const isolated = timeout > 0 && !windows;
+  const child = spawn(program, args, { cwd, env, stdio: 'inherit', detached: isolated });
+  let stopped = false;
+  function stop() {
+    if (stopped) return;
+    stopped = true;
+    if (!child.pid) return;
+    // A peer can inherit the TAP pipe and outlive the test process.
+    if (isolated) {
+      try {
+        process.kill(-child.pid, 'SIGKILL');
+      } catch (error) {
+        if (error.code !== 'ESRCH') console.error(error.message);
+      }
+    } else {
+      const taskkill = process.env.SystemRoot ?
+        join(process.env.SystemRoot, 'System32', 'taskkill.exe') : 'taskkill.exe';
+      const result = spawnSync(taskkill, ['/pid', String(child.pid), '/t', '/f'], { stdio: 'ignore', timeout: 5000 });
+      if (result.status !== 0) child.kill('SIGKILL');
+    }
+  }
+  let timer;
+  if (timeout > 0) {
+    process.once('SIGINT', stop);
+    process.once('SIGTERM', stop);
+    timer = setTimeout(() => {
+      console.error(`Test timed out after ${timeout} seconds: ${program}`);
+      stop();
+    }, timeout * 1000);
+  }
+  child.once('error', error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+  child.once('close', code => {
+    clearTimeout(timer);
+    process.off('SIGINT', stop);
+    process.off('SIGTERM', stop);
+    process.exitCode = stopped ? 1 : code ?? 1;
+  });
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

@@ -11,10 +11,10 @@ function(z_stage_zum_binaries target)
     "$<TARGET_FILE:zumping>" zum/example/zumping
     "$<TARGET_FILE:zumpingd>" zum/example/zumpingd
     "${source}/zumd.cf" zum/itest/zumd.cf)
-  set_tests_properties("${target}" PROPERTIES RUN_SERIAL TRUE)
-  set_property(TEST "${target}" APPEND PROPERTY ENVIRONMENT
+  z_set_tap_properties("${target}" PROPERTIES RUN_SERIAL TRUE)
+  z_append_tap_property("${target}" ENVIRONMENT
     "ZDB_MODULE=$<TARGET_FILE:ZdbSL>" "ZDB_CONNECT=fixture.db" "ZUM_CLUSTER_PEER_CONNECT=peer.db")
   get_filename_component(openssl_directory "${Z_FIXTURE_OPENSSL}" DIRECTORY)
-  set_property(TEST "${target}" APPEND PROPERTY ENVIRONMENT_MODIFICATION
+  z_append_tap_property("${target}" ENVIRONMENT_MODIFICATION
     "PATH=path_list_prepend:${openssl_directory}")
 endfunction()

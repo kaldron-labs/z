@@ -12,6 +12,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZmBlock.hh>
@@ -27,7 +28,8 @@
 #include <zof/ZiFile.hh>
 #include <zof/ZiLog.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 #include "../test/ZutcpTestMxPlugin.hh"
 
 using namespace ZuTestUtil;
@@ -217,9 +219,7 @@ static int run(int argc, char **argv)
     if (!count) usage();
   }
 
-  ZiLog::init("zutcp");
-  ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTest::init("zutcp");
   ZiLog::start();
 
   ZmRef<Zpkt::Env> env = new Zpkt::Env;
@@ -470,9 +470,7 @@ static int run(int argc, char **argv)
   if (positional == 5) count = ZuBox<unsigned>(argv[4]);
   if (!interface || !port || !count) usage();
 
-  ZiLog::init("zutcpd");
-  ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTest::init("zutcpd");
   ZiLog::start();
 
   ZmRef<Zpkt::Env> env = new Zpkt::Env;
@@ -963,9 +961,7 @@ static int run(int argc, char **argv)
   unsigned count = server ? unsigned(ZuBox<unsigned>(argv[5])) :
     (argc == 7 ? unsigned(ZuBox<unsigned>(argv[6])) : 1);
   if (!interface || !port || port > 65535 || !count) usage();
-  ZiLog::init("zutcppair");
-  ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTest::init("zutcppair");
   ZiLog::start();
   ZuGuard logStop{[] { ZiLog::stop(); }};
   PeerBytes request;
@@ -1064,7 +1060,13 @@ static void exchange(bool v6, const char *mode)
   ZuTestScopeRT(exchange);
   Zi::Name name;
   name << (v6 ? "v6-" : "v4-") << mode;
-  auto directory = ZiTestResidue::dir(name);
+  ZiTestDir fixture;
+  bool ready = fixture.init(name) == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
   auto child = fork();
   if (!child) {
     execl("/bin/bash", "bash", "./zutcppairfixture.sh", v6 ? "6" : "4", mode,
@@ -1123,7 +1125,7 @@ int main(int argc, char **argv)
     std::cout << "1..0 # SKIP requires privileged private namespace fixture\n";
     return 0;
   }
-  ZiTestResidue::init("zutcppairtest");
+  ZiTest::init("zutcppairtest");
   ZuTestMain();
   ZuTestCall(testV4);
   ZuTestCall(testV6);

@@ -20,7 +20,7 @@ Single-process WebSocket round-trip benchmark with warmup, latency samples and p
 ## Side Effects
 
 - `run` starts scheduler threads, opens a loopback listener/client, exchanges warmup/measured traffic, and allocates payload/sample storage. Server validates and echoes payload; client validates response spans or exact pong payload. [zwsbench.cc](./zwsbench.cc)
-- `main` initializes `Zhttp::Test::TempDir` and `ZiTestResidue` helpers even for plain TCP; TLS uses helper certificate/key paths. Their filesystem implementation belongs to the imported helpers. `report` writes stdout and logging uses stderr. [zwsbench.cc](./zwsbench.cc)
+- `main` initializes the `Zhttp::Test::TempDir` fixture for certificate and key paths and configures stderr diagnostics with `ZiTest::init`. `report` writes benchmark results to stdout. [zwsbench.cc](./zwsbench.cc)
 
 ## Verification
 

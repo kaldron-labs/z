@@ -11,12 +11,10 @@ number=0
 for family in 4 6; do
   for mode in udp mixed; do
     number=$((number + 1))
-    output="udp-$family-$mode.log"
-    if unshare --net bash ./zutcpudpfixture.sh "$family" "$mode" > "$output" 2>&1; then
+    if unshare --net bash ./zutcpudpfixture.sh "$family" "$mode" >&2; then
       printf 'ok %s - IPv%s %s\n' "$number" "$family" "$mode"
     else
       printf 'not ok %s - IPv%s %s\n' "$number" "$family" "$mode"
-      sed 's/^/# /' "$output"
     fi
   done
 done

@@ -11,9 +11,11 @@
 #include <unistd.h>
 #include <iostream>
 
+#include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 
@@ -23,7 +25,13 @@ static void exchange(bool v6, const char *direction, const char *profile = "base
   Zi::Name name;
   name << (v6 ? "v6-" : "v4-") << direction;
   if (strcmp(profile, "baseline")) name << '-' << profile;
-  auto directory = ZiTestResidue::dir(name);
+  ZiTestDir fixture;
+  bool ready = fixture.init(name) == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
   auto child = fork();
   if (!child) {
     execl("/bin/bash", "bash", "./zutcpkernelfixture.sh", v6 ? "6" : "4", direction,
@@ -89,7 +97,7 @@ int main(int argc, char **argv)
     std::cout << "1..0 # SKIP requires privileged private namespace fixture\n";
     return 0;
   }
-  ZiTestResidue::init("zutcpkerneltest");
+  ZiTest::init("zutcpkerneltest");
   ZuTestMain();
   ZuTestCall(nativeClientV4);
   ZuTestCall(nativeClientV6);

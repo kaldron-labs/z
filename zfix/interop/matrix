@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, writeFileSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, writeFileSync, writeSync } from 'node:fs';
 import { isIPv4 } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -18,14 +18,14 @@ const USAGE = 'Usage: matrix [--native-client FILE] [--native-server FILE] [--qu
   '  [--quickfix-server FILE] [--profile smoke|canonical|faults|all] [--pair PAIR] [--fault-case CASE]\n' +
   '  [--tcp-only] [--afxdp] [--artifacts DIR] [--timeout SECONDS]';
 
-function options() {
+function options(defaultProfile) {
   const string = value => ({ type: 'string', default: value });
   const bool = { type: 'boolean' };
   const names = { type: 'string', multiple: true };
   const executable = path => fileURLToPath(new URL(path + (process.platform === 'win32' ? '.exe' : ''), import.meta.url));
   const { values } = parseArgs({ options: {
     'native-client': string(), 'native-server': string(), 'quickfix-client': string(executable('./quickfix')),
-    'quickfix-server': string(executable('./quickfixd')), profile: string('canonical'),
+    'quickfix-server': string(executable('./quickfixd')), profile: string(defaultProfile),
     pair: names, 'fault-case': names, 'tcp-only': bool, afxdp: bool, artifacts: string(), timeout: string('300'),
     help: { type: 'boolean', short: 'h' }
   } });
@@ -63,7 +63,10 @@ async function withLogs(root, label, work) {
     const errors = openSync(join(root, label + '.log'), 'w');
     try {
       return await work({
-        log: line => writeSync(output, line + '\n'), diagnostic: line => writeSync(errors, line + '\n')
+        log: line => writeSync(output, line + '\n'), diagnostic: line => {
+          writeSync(errors, line + '\n');
+          console.error(line);
+        }
       });
     } finally {
       closeSync(errors);
@@ -161,7 +164,7 @@ async function main(options, signal) {
     } catch (error) {
       ++failed;
       console.log(`not ok ${passed + failed} - ${label}`);
-      for (const line of error.message.split('\n')) console.log('# ' + line);
+      console.error(error.stack ?? error);
     }
   }
   signal.throwIfAborted();
@@ -178,26 +181,32 @@ async function main(options, signal) {
   return failed ? 1 : 0;
 }
 
-let input;
-try {
-  input = options();
-  if (!input) console.log(USAGE);
-} catch (error) {
-  console.error(error.message + '\n' + USAGE);
-  process.exitCode = 2;
-}
-if (input) {
-  const controller = new AbortController();
-  const interrupted = signal => controller.abort(new Error(signal));
-  process.on('SIGINT', interrupted);
-  process.on('SIGTERM', interrupted);
+export async function runMatrix(defaultProfile) {
+  let input;
   try {
-    process.exitCode = await main(input, controller.signal);
+    input = options(defaultProfile);
+    if (!input) console.log(USAGE);
   } catch (error) {
-    console.error('matrix: ' + error.message);
-    process.exitCode = controller.signal.aborted ? (controller.signal.reason.message === 'SIGINT' ? 130 : 143) : 1;
-  } finally {
-    process.off('SIGINT', interrupted);
-    process.off('SIGTERM', interrupted);
+    console.error(error.message + '\n' + USAGE);
+    process.exitCode = 2;
   }
+  if (input) {
+    const controller = new AbortController();
+    const interrupted = signal => controller.abort(new Error(signal));
+    process.on('SIGINT', interrupted);
+    process.on('SIGTERM', interrupted);
+    try {
+      process.exitCode = await main(input, controller.signal);
+    } catch (error) {
+      console.error('matrix: ' + error.message);
+      process.exitCode = controller.signal.aborted ? (controller.signal.reason.message === 'SIGINT' ? 130 : 143) : 1;
+    } finally {
+      process.off('SIGINT', interrupted);
+      process.off('SIGTERM', interrupted);
+    }
+  }
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  await runMatrix('canonical');
 }

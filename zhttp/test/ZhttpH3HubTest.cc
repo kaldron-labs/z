@@ -10,7 +10,7 @@
 #include "../src/ZhttpServerImpl.hh"
 #include "../src/ZhttpClientImpl.hh"
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 namespace ZhttpH3HubTest_ {
 
@@ -894,10 +894,8 @@ int main(int argc, char **argv)
   using namespace ZhttpH1HubTest_;
 
   parse(argc, argv);
-  ZiTestResidue::init("ZhttpH3HubTest");
-  ZiLog::init("ZhttpH3HubTest");
-  ZiLog::level(0);
-  ZiTestResidue::setLogSink();
+  ZiTest::init("ZhttpH3HubTest");
+
   ZiLog::start();
 
   TempDir temp;

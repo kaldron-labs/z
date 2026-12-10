@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -31,3 +31,36 @@ it.each([
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+it('probes log capture support without creating a log directory', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'z-release-probe-'));
+  try {
+    const logs = join(directory, 'probe logs');
+    const run = spawnSync(process.execPath, [wrapper, '--norc', '-l', logs, '--version'], {
+      env: { ...process.env, Z_RELEASE_ZPROVE: real }, cwd: directory, encoding: 'utf8'
+    });
+    expect(run.status, run.stderr + run.stdout).toBe(0);
+    expect(run.stdout).toMatch(/^zprove /);
+    expect(readdirSync(directory)).toEqual([]);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+it.each([['ok 1 - passed', 0], ['ok 1 - optional # SKIP environment', 1]])(
+  'captures diagnostics and applies the archive gate to %s', (tap, expected) => {
+    const directory = mkdtempSync(join(tmpdir(), 'z-release-capture-'));
+    try {
+      writeFileSync(join(directory, 'emitter.cjs'),
+        `console.log('1..1'); console.log(${JSON.stringify(tap)}); console.error('test diagnostics');\n`);
+      const run = spawnSync(process.execPath, [wrapper, '-l', 'test logs', '--exec',
+        JSON.stringify(process.execPath), '--', 'emitter.cjs'], {
+        env: { ...process.env, Z_RELEASE_ZPROVE: real }, cwd: directory, encoding: 'utf8'
+      });
+      expect(run.status, run.stderr + run.stdout).toBe(expected);
+      expect(run.stderr).not.toContain('test diagnostics');
+      expect(readFileSync(join(directory, 'test logs', 'emitter.cjs.log'), 'utf8')).toBe('test diagnostics\n');
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });

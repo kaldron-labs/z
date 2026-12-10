@@ -11,7 +11,8 @@
 #include <zof/ZiRing.hh>
 #include <zof/ZtcRing.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestRing.hh"
 
 using namespace ZuTestUtil;
 
@@ -35,8 +36,8 @@ static void slowReader()
 {
   ZuTestScope(slow_reader);
   enum { Size = 4096, Frame = 3000 };
-  Zi::Name name = ZiTestResidue::uniqueName("slow-reader");
-  ZiTestResidue::addShm(name);
+  ZiTestRing owned{"ztcagenttest-slow-reader"};
+  const auto &name = owned.name();
   TestRing writer{ZiRingParams{name, Size}.timeout(1).killWait(0)};
   TestRing slow{ZiRingParams{name, 0}.timeout(1)};
   TestRing healthy{ZiRingParams{name, 0}.timeout(1)};
@@ -84,7 +85,7 @@ static void slowReader()
 
 int main()
 {
-  ZiTestResidue::init("ztcagenttest");
+  ZiTest::init("ztcagenttest");
   ZuTestMain();
   ZuTestCall(slowReader);
 }

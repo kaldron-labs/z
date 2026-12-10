@@ -2,7 +2,7 @@ include("${PROJECT_SOURCE_DIR}/zdb/test/support.cmake")
 foreach(test IN ITEMS zdbsltest zdbsagatest zdbslrepltest)
   z_add_tap_test("${test}")
   target_link_libraries("${test}" PRIVATE ZdbTest ZdbSL)
-  set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE ENVIRONMENT
+  z_set_tap_properties("${test}" PROPERTIES RUN_SERIAL TRUE ENVIRONMENT
     "ZDB_MODULE=$<TARGET_FILE:ZdbSL>;ZDB_CONNECT=sqlite.db")
 endforeach()
 
@@ -11,8 +11,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   add_dependencies("${Z_ROLE_TARGET}" ZdbSLInspect)
   foreach(test IN ITEMS zdbslconfigtest zdbslinspecttest zdbslschematest zdbslplantest)
     z_test_workspace("${test}" work)
-    z_add_zprove_test("${test}" "${CMAKE_CURRENT_SOURCE_DIR}/${test}" "${work}" "")
-    set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE
+    z_add_tap_command("${test}" "${work}" "${CMAKE_CURRENT_SOURCE_DIR}/${test}")
+    z_set_tap_properties("${test}" PROPERTIES RUN_SERIAL TRUE
       ENVIRONMENT "ZDB_MODULE=$<TARGET_FILE:ZdbSL>;ZDBSL_INSPECT=$<TARGET_FILE:ZdbSLInspect>;ZDBSL_TEST_PROGRAM=$<TARGET_FILE:zdbsltest>;Z_SQLITE3=${Z_SQLITE3_EXECUTABLE}")
   endforeach()
 endif()

@@ -185,11 +185,11 @@ Reproduce an isolated run from a CMake build with the `ztc` integration
 suite enabled. The test stage includes the native peers and a fresh SQLite fixture.
 
 ```sh
-cmake --build BUILD_DIR --target ztchub-routing
+cmake --build BUILD_DIR --target ztc-integration-tests
 ZTC_LOAD=1 \
 ZTC_LOAD_AGENTS=2 ZTC_LOAD_CLIENTS=1 ZTC_LOAD_SUBS=1 \
 ZTC_LOAD_PUBLISHERS=1 ZTC_LOAD_ROUNDS=1000 ZTC_LOAD_MESSAGES_PS=100 \
-ctest --test-dir BUILD_DIR -R '^ztchub-routing$' --verbose
+ctest --test-dir BUILD_DIR -L '^ztc-integration$' --verbose
 ```
 
 For the rate sweep use clients=32, subs=32, publishers=256, rounds=3 and the

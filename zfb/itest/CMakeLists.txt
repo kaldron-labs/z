@@ -159,7 +159,8 @@ foreach(variant IN ITEMS default alt)
     "Zflatc_BUILTIN=<${directory}/flatcbuiltinagain.${extension}>")
 endforeach()
 
-add_test(NAME zflatc-generated-digests COMMAND "${CMAKE_COMMAND}"
+z_test_workspace(zflatc-generated-digests work)
+z_add_tap_command(zflatc-generated-digests "${work}" "${CMAKE_COMMAND}"
+  "-DTEST_NAME=zflatc-generated-digests"
   "-DROOT=${out}" "-DMANIFEST=${CMAKE_CURRENT_SOURCE_DIR}/flatc.sha256"
   -P "${CMAKE_CURRENT_SOURCE_DIR}/check-digests.cmake")
-set_tests_properties(zflatc-generated-digests PROPERTIES LABELS zfb-integration)

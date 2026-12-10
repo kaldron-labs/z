@@ -26,7 +26,9 @@
 #include <zof/ZtString.hh>
 
 #include <zof/ZiFile.hh>
-#include "../test/ZiTestResidue.hh"
+#include "../test/ZiTest.hh"
+#include "../test/ZiTestDir.hh"
+#include "../test/ZiTestRing.hh"
 
 using namespace ZuTestUtil;
 
@@ -152,36 +154,27 @@ static void printFile(const char *label, ZuCSpan path)
 }
 
 struct TempDir {
-  Zi::Path	path;
-  ZtString<>	script;
-  ZtString<>	log;
+  ZiTestDir	directory;
+  Zi::Path	script;
 
   bool init()
   {
-    static unsigned counter;
-    Zi::Name name;
-    name << "case-" << ZuBox<unsigned>{++counter};
-    path = ZiTestResidue::dir(name);
-    script << path << "/case.sh";
-    log << path << "/case.log";
+    if (directory.init("zringmatrix") != Zi::OK) return false;
+    script = ZiFile::append(directory.path(), "case.sh");
     return true;
   }
 };
 
 struct CaseScript {
   ZtString<> text;
-  ZtString<> ring;
+  ZiTestRing ring{"zringmatrix"};
   ZtString<> exe;
-  ZtString<> log;
   ZtString<> ready;
 
   CaseScript(const TempDir &temp)
   {
-    ring = ZiTestResidue::uniqueName("ring");
-    ZiTestResidue::addShm(Zi::Name{ring});
     exe << matrixDir << "/ZiRingTest";
-    log = temp.log;
-    ready << temp.log << ".ready";
+    ready = ZiFile::append(temp.directory.path(), "reader.ready");
     text <<
       "#!/bin/sh\n"
       "set -u\n"
@@ -194,26 +187,23 @@ struct CaseScript {
       "trap 'exit 125' HUP INT TERM\n";
   }
 
-  void command(ZuCSpan args, bool verbose = false)
+  void command(ZuCSpan args)
   {
-    if (verbose) text << "env -u HARNESS_ACTIVE ";
     shellQuote(text, exe);
     if (args) text << ' ' << args;
-    text << " >>";
-    shellQuote(text, log);
-    text << " 2>&1";
+    text << " >/dev/null";
   }
 
-  void background(const char *pid, ZuCSpan args, bool verbose = false)
+  void background(const char *pid, ZuCSpan args)
   {
-    command(args, verbose);
+    command(args);
     text << " &\n" << pid << "=$!\npids=\"$pids $" << pid << "\"\n";
   }
 
-  void foreground(ZuCSpan args, bool verbose = false)
+  void foreground(ZuCSpan args)
   {
     text << "if ! ";
-    command(args, verbose);
+    command(args);
     text << "; then exit 1; fi\n";
   }
 
@@ -225,7 +215,7 @@ struct CaseScript {
   ZtString<> args(ZuCSpan options) const
   {
     ZtString<> s;
-    s << options << ' ' << ring;
+    s << options << ' ' << ring.name();
     return s;
   }
 
@@ -234,20 +224,6 @@ struct CaseScript {
     text << "exit 0\n";
   }
 };
-
-static void cleanupRing(ZuCSpan name)
-{
-#ifndef _WIN32
-  ZtString<> path;
-  path << '/' << name << ".ctrl";
-  ::shm_unlink(path.data());
-  path.length(0);
-  path << '/' << name << ".data";
-  ::shm_unlink(path.data());
-#else
-  static_cast<void>(name);
-#endif
-}
 
 template <typename Build>
 static bool runCase(const char *name, Build build)
@@ -266,22 +242,15 @@ static bool runCase(const char *name, Build build)
     ZtString<> command;
     command << "HARNESS_ACTIVE=1 timeout -k .1 " << CaseTimeout << " sh ";
     shellQuote(command, temp.script);
-    command << " >>";
-    shellQuote(command, temp.log);
-    command << " 2>&1";
     ok = systemOK(::system(command.data()));
   }
   if (!ok) {
     log("failed case: ", name);
     if (!written) log("failed to write case script");
-    printFile("child output", temp.log);
     printFile("script", temp.script);
-    log("preserved logs: ", static_cast<const char *>(temp.path));
   }
-  cleanupRing(script.ring);
-#ifndef _WIN32
-  ::unlink(script.ready.data());
-#endif
+  script.ring.close();
+  ok = temp.directory.close() == Zi::OK && ok;
   ZuTestMgr::check(nullptr, ok, name);
   return ok;
 }
@@ -401,14 +370,17 @@ static void runMatrix()
   });
 
   runCase("slow reader backpressure", [](CaseScript &s) {
-    auto r = opts("-r", WrapCount, RingSize, "-S -i .01");
-    auto w = opts("-w", WrapCount);
-    s.background("r", s.args(r), true);
-    s.foreground(s.args(w), true);
-    s.wait("r");
-    s.text << "grep -Eq 'ring full [1-9][0-9]* times' ";
-    shellQuote(s.text, s.log);
+    auto r = opts("-r", WrapCount, RingSize, "-S -i .01 -F 3");
+    auto w = opts("-w", WrapCount, RingSize, "--expect-full");
+    s.text << "mkfifo ";
+    shellQuote(s.text, s.ready);
+    s.text << " || exit 1\nexec 3<>";
+    shellQuote(s.text, s.ready);
     s.text << " || exit 1\n";
+    s.background("r", s.args(r));
+    s.text << "IFS= read -r ready <&3 || exit 1\nexec 3>&-\n";
+    s.foreground(s.args(w));
+    s.wait("r");
   });
 
   runCase("reset and reuse", [](CaseScript &s) {
@@ -447,7 +419,7 @@ int main(int argc, char **argv)
 {
   ZuTestUtil::parse(argc, argv);
   matrixDir = executableDir(argv[0]);
-  ZiTestResidue::init("zringmatrix");
+  ZiTest::init("zringmatrix");
   ZuTestMain();
   ZuTestCall(runMatrix);
   return 0;

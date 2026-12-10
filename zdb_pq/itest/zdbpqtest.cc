@@ -34,7 +34,7 @@
 #include "ZdbTest.hh"
 #include "ZdbRepairTest.hh"
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace zdbtest;
 using namespace ZuTestUtil;
@@ -72,7 +72,8 @@ void usage()
     "  -T, --heap-tel\toutput heap telemetry CSV at exit\n"
     ;
 
-  std::cerr << help << std::flush;
+  ZiLOG(Error, "zdbpqtest", help);
+  ZiLog::stop();
   Zm::exit(1);
 }
 
@@ -381,6 +382,7 @@ static void storeSize(const char *connect)
 
 int main(int argc_, char **argv)
 {
+  ZiTest::init("zdbpqtest");
   if (auto connect = ::getenv("ZDB_CONNECT"); argc_ == 1 && (!connect || !*connect)) {
     std::cout << "1..0 # SKIP ZDB_CONNECT is required\n";
     return 0;
@@ -391,7 +393,8 @@ int main(int argc_, char **argv)
   try {
     argc = ZfCLI::load(options, argc_, argv);
   } catch (const ZeException &e) {
-    std::cerr << e << '\n';
+    ZiLOG(Error, "zdbpqtest", (ZeString{} << e));
+    ZiLog::stop();
     usage();
   }
   if (argc != 1) usage();
@@ -402,11 +405,13 @@ int main(int argc_, char **argv)
     if (auto path = Zt::getpath("ZDB_MODULE"))
       options.module = moduleEnv = path;
   if (!options.module) {
-    std::cerr << "set ZDB_MODULE or use --module=MODULE\n" << std::flush;
+    ZiLOG(Error, "zdbpqtest", "set ZDB_MODULE or use --module=MODULE");
+    ZiLog::stop();
     Zm::exit(1);
   }
   if (!options.connect) {
-    std::cerr << "set ZDB_CONNECT or use --connect=CONNECT\n" << std::flush;
+    ZiLOG(Error, "zdbpqtest", "set ZDB_CONNECT or use --connect=CONNECT");
+    ZiLog::stop();
     Zm::exit(1);
   }
 
@@ -440,10 +445,7 @@ int main(int argc_, char **argv)
     "  txThread: tx\n"
     "}\n", defines);
 
-  ZiTestResidue::init("zdbpqtest");
-  ZiLog::init("zdbpqtest");
-  ZiLog::level(0);
-  ZiTestResidue::setLogSink();
+
   ZiLog::start();
 
   ZmTrap::sigintFn(sigint);

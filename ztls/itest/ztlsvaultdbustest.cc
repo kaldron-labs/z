@@ -12,6 +12,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <zof/ZuLib.hh>
 #include <zof/ZuHex.hh>
 #include <zof/ZuTestUtil.hh>
 
@@ -29,7 +30,8 @@
 
 #include "../../zdbus/util/zdbustesttool.hh"
 #include "../src/ZtlsVaultSS.hh"
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 
@@ -270,7 +272,13 @@ static void native()
   }};
   ZuCheckRT(!ready.timedwait(Zm::now(5)) && !failed.load_());
 
-  Zi::Path home = ZiTestResidue::tmpDir("ztls-vault-dbus");
+  ZiTestDir ownedDir;
+  bool dirReady = ownedDir.init("ztlsvaultdbustest-ztls-vault-dbus") == Zi::OK;
+  ZuCheckRT(dirReady, return);
+  ZuGuard cleanupFixture{[&ownedDir]() {
+    ZuCheckRT(ownedDir.close() == Zi::OK);
+  }};
+  Zi::Path home = ZiFile::append(ownedDir.path(), "home");
   Zt::setenv("ZTLSVAULTDBUSTEST_HOME", home);
 
   Ztls::VaultConfig cf;
@@ -422,7 +430,7 @@ static void native()
 
 int main()
 {
-  ZiTestResidue::init("ztlsvaultdbustest");
+  ZiTest::init("ztlsvaultdbustest");
   ZuTestMain();
   ZuTestCall_("native", VaultDBusTest_::native);
 }

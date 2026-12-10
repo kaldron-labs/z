@@ -11,7 +11,7 @@ inside a fresh private veth namespace. For example, from the source root with
 ```sh
 cmake --build build/packet --target zpkt-integration-tests -j8
 sudo -n unshare --net bash zutcp/util/zutcpfixture.sh \
-  ctest --test-dir build/packet -R '^zpkt(packet|wake|filter)test$' --output-on-failure
+  ctest --test-dir build/packet -L '^zpkt-integration$' --output-on-failure
 ```
 
 ## AF_XDP
@@ -92,8 +92,8 @@ in TAP diagnostics.
 
 ```sh
 cmake --build build/packet --target zpktdkpackettest zpktdkwaketest zpktdklooptest zpktniftest
-sudo -n ctest --test-dir build/packet -R '^zpkt(dk(packet|wake|loop)|nif)test$' \
-  --no-tests=error --output-on-failure
+sudo -n zprove -- build/packet/bin/zpktdkpackettest build/packet/bin/zpktdkwaketest \
+  build/packet/bin/zpktdklooptest build/packet/bin/zpktniftest
 ```
 
 * `zpktniftest` checks named DPDK creation without host lookup, absent native
@@ -142,7 +142,7 @@ sudo -n env ZPKT_RUN_FIXTURE=1 ctest --test-dir build/packet \
 
 The fixture checks the software socket path. For a loader smoke test with
 the installed module on the library search path, run
-`ZPKT_NATIVE_MODULE=libZpkt_afp.so ctest --test-dir build/packet -R '^ZpktEnvTest$'`.
+`ZPKT_NATIVE_MODULE=libZpkt_afp.so zprove -- build/packet/bin/ZpktEnvTest`.
 
 ## Mellanox physical wire
 

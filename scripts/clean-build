@@ -71,7 +71,8 @@ function clean(build) {
 }
 
 try {
-  clean(realpathSync(process.argv[2]));
+  if (process.argv[2] !== '--logs-only') clean(realpathSync(process.argv[2]));
+  rmSync(join(source, 'logs'), { recursive: true, force: true });
 } catch (error) {
   console.error(`make clean: ${error.message}`);
   process.exitCode = 1;

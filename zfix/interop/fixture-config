@@ -98,7 +98,7 @@ export async function fixture(name, { options, usage, validate, roles = Object.k
     const programs = Object.fromEntries(roles.map(role => [role.replace('-', '_'), resolve(values[role])]));
     await work({ root, programs, values, manifest: dictionaryManifest(values.dictionary), signal: controller.signal });
   } catch (error) {
-    process.stdout.write('Bail out! ' + name + ': ' + error.message.split('\n')[0] + '\n');
+    console.error(error.stack ?? error);
     process.exitCode = controller.signal.aborted ? (controller.signal.reason.message === 'SIGINT' ? 130 : 143) : 1;
   } finally {
     process.off('SIGINT', interrupt);
@@ -127,10 +127,9 @@ export async function casesTap(root, name, cases, title, signal, run, { errorDet
       tap(`not ok ${number} - ${label}`);
       if (errorDetails) {
         const path = errorDetails(test, number, error);
-        tap('# details: ' + path);
-      } else {
-        for (const line of error.message.split('\n')) tap('# ' + line);
+        console.error('Details in ' + path);
       }
+      console.error(error.stack ?? error);
     }
   }
   if (summary) {

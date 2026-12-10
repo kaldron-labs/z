@@ -34,7 +34,7 @@
 #include "../test/ZutcpTestMxPlugin.hh"
 #include <zof/ZutcpCxn.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -381,9 +381,9 @@ static void checkHeldHeaders(
       while (sum>>16) sum = (sum & 0xffff) + (sum>>16);
       received = sum == 0xffff && (mode & 4 || wireSum(ip, l3) == 0xffff);
     }
-    std::cout << "# held header mode=" << mode << " accepted=" << accepted
-      << " refused=" << refused << " unchanged=" << unchanged
-      << " peer=" << received << " wireBytes=" << length << '\n';
+    ZiLOG(Info, "zutcpstacktest", (ZeString{} << "held header mode=" << mode
+      << " accepted=" << accepted << " refused=" << refused << " unchanged=" << unchanged
+      << " peer=" << received << " wireBytes=" << length));
     ZuCheckRT(accepted && refused && unchanged && received,
       log_("refused recovery preserves the held frame; peer receives its exact bytes/checksum"));
   }
@@ -637,12 +637,14 @@ static void checkIdleRefusal(ZiMultiplex &mx, Zutcp::MxPlugin *stack,
       cxn->submitted == unsigned(recovery) &&
       (!recovery || cxn->recoveryPending()) &&
       stack->txAdmission().outstanding == (scenario == 3 ? 6 : 5);
-    if (scenario == 4) std::cout << "# recovery queued=" << queued << " primed=" << primed
-      << " full=" << full << " attempted=" << attempted << " refused=" << cxn->refused
-      << " queuedCount=" << cxn->txQueueCount() << " sent=" << cxn->submitted
-      << " recovery=" << cxn->recoveryPending() << " ref=" << bool(cxn->retry)
-      << " refBytes=" << cxn->retry.length
-      << " outstanding=" << stack->txAdmission().outstanding << '\n';
+    if (scenario == 4)
+      ZiLOG(Info, "zutcpstacktest", (ZeString{} << "recovery queued=" << queued
+        << " primed=" << primed << " full=" << full
+        << " attempted=" << attempted << " refused=" << cxn->refused
+        << " queuedCount=" << cxn->txQueueCount() << " sent=" << cxn->submitted
+        << " recovery=" << cxn->recoveryPending() << " ref=" << bool(cxn->retry)
+        << " refBytes=" << cxn->retry.length
+        << " outstanding=" << stack->txAdmission().outstanding));
     owner.post();
   });
   owner.wait();
@@ -738,13 +740,13 @@ static void checkFinalACK(ZiMultiplex &mx, Zutcp::MxPlugin *stack, int wire, boo
   mx.txRun([cxn, stack, &blocked, &owner] {
     blocked = cxn->controls == 1 && cxn->allocRefused && !cxn->finishes &&
       stack->txAdmission().outstanding == 1;
-    std::cout << "# final ACK before CQ controls=" << cxn->controls
+    ZiLOG(Info, "zutcpstacktest", (ZeString{} << "final ACK before CQ controls=" << cxn->controls
       << " allocRefused=" << cxn->allocRefused << " finishes=" << cxn->finishes
-      << " pending=" << stack->txAdmission().outstanding << '\n';
+      << " pending=" << stack->txAdmission().outstanding));
     owner.post();
   });
   owner.wait();
-  std::cout << "# final ACK local=" << local << " peer=" << peer << '\n';
+  ZiLOG(Info, "zutcpstacktest", (ZeString{} << "final ACK local=" << local << " peer=" << peer));
   ZuCheckRT(local && peer && blocked,
     log_("peer FIN is retired but its refused ACK cannot finish graceful close"));
   release.post();
@@ -758,9 +760,9 @@ static void checkFinalACK(ZiMultiplex &mx, Zutcp::MxPlugin *stack, int wire, boo
       if (drained) {
 	auto slot = stack->allocPacket(cxn.ptr(), ZiIPType::V4, true);
 	returned = slot && !stack->allocPacket(cxn.ptr(), ZiIPType::V4, true);
-	std::cout << "# final ACK after CQ controls=" << cxn->controls
-	  << " resume=" << cxn->resumedFinalACK << " finishes=" << cxn->finishes
-	  << " returned=" << returned << '\n';
+	ZiLOG(Info, "zutcpstacktest", (ZeString{} << "final ACK after CQ"
+	  << " controls=" << cxn->controls << " resume=" << cxn->resumedFinalACK
+	  << " finishes=" << cxn->finishes << " returned=" << returned));
       }
       owner.post();
     });
@@ -856,9 +858,9 @@ static void checkSourceRetirement(ZiMultiplex &mx, Zutcp::MxPlugin *stack, int w
 	other = stack->allocPacket(cxn.ptr(), family);
 	if (other) {
 	  auto a = uintptr_t(origin), b = uintptr_t(other->data_());
-	  std::cout << "# retained-source payload=8 logical=" << source.size
-	    << " poolCapacity=" << source.pool->size << " slotSpacing=" << (a > b ? a - b : b - a)
-	    << " fin=" << fin << '\n';
+	  ZiLOG(Info, "zutcpstacktest", (ZeString{} << "retained-source payload=8"
+	    << " logical=" << source.size << " poolCapacity=" << source.pool->size
+	    << " slotSpacing=" << (a > b ? a - b : b - a) << " fin=" << fin));
 	}
 	submitted &= other && source.fin == fin && cxn->txNext() == unsigned(8 + fin) &&
 	  stack->txAdmission().outstanding == 1;
@@ -1360,8 +1362,9 @@ static void testStack()
   mx.txRun([&leases] { leases.start(); });
   leases.done.wait();
   if (!leases.retired || !leases.refused || !leases.held)
-    std::cout << "# lease submitted=" << leases.submitted << " retired=" << leases.retired
-      << " refused=" << leases.refused << " held=" << leases.held << '\n';
+    ZiLOG(Info, "zutcpstacktest", (ZeString{} << "lease submitted=" << leases.submitted
+      << " retired=" << leases.retired << " refused=" << leases.refused
+      << " held=" << leases.held));
   ZuCheckRT(leases.retired && leases.refused && leases.held,
     log_("CQ/loss hold backing; late ACK returns its slot; refusal preserves metadata"));
 
@@ -1625,10 +1628,8 @@ int main(int argc, char **argv)
     std::cout << "1..0 # SKIP requires privileged fixture-owned single-queue pair\n";
     return 0;
   }
-  ZiTestResidue::init("zutcpstacktest");
-  ZiLog::init("zutcpstacktest");
-  ZiLog::level(0);
-  ZiTestResidue::setLogSink();
+  ZiTest::init("zutcpstacktest");
+
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(testStack);

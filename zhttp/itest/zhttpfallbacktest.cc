@@ -376,14 +376,13 @@ bool runCurlZhttpH1(unsigned port, ZuCSpan expectedBody)
   if (!temp.init("ZhttpFallbackCurl")) return false;
   auto body = temp.pathOf("curl.body");
   auto version = temp.pathOf("curl.version");
-  auto err = temp.pathOf("curl.err");
 
   ZtString<> cmd;
   cmd <<
     "curl --http1.1 -k --fail -sS --connect-timeout 2 --max-time 5 "
     "-o " << body << " -w '%{http_version}' "
     "http://127.0.0.1:" << port << "/zhttp-fallback "
-    ">" << version << " 2>" << err;
+    ">" << version;
   if (!Zhttp::Test::systemOK(::system(cmd.data()))) return false;
 
   cmd.length(0);
@@ -484,13 +483,13 @@ void cliHttp11Fallback()
 	rx.contentLengthSeen == 11 &&
 	rx.bodyData == "zhttp-h1-ok" &&
 	!stream)) {
-    std::cout <<
-      "# fallback response diag:"
+    ZiLOG(Info, "zhttpfallbacktest", (ZeString{} <<
+      "fallback response diag:"
       " state=" << int(respState) <<
       " respLen=" << respLen <<
       " status=" << rx.statusSeen <<
       " contentLength=" << rx.contentLengthSeen <<
-      " body='" << rx.bodyData << "'\n";
+      " body='" << rx.bodyData << "'"));
   }
   ZuCHECK(respState == Zhttp::H1::ParserState::Complete &&
       rx.statusSeen == 200 &&
@@ -505,7 +504,7 @@ void cliHttp11Fallback()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("zhttpfallbacktest");
+  ZiTest::init("zhttpfallbacktest");
   ZuTestMain();
   ZuTestCall(testInteropPrerequisites);
   ZuTestCall(testCurlZhttpHttp11Fallback);

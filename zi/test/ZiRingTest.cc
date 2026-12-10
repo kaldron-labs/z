@@ -9,6 +9,7 @@
 #include <string.h>
 
 #ifndef _WIN32
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -27,7 +28,8 @@
 
 #include <zof/ZiRing.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestRing.hh"
 
 using namespace ZuTestUtil;
 
@@ -45,6 +47,7 @@ void usage_()
     "  -X\t\t- reset buffer (overrides -r -w -x)\n"
     "  -W\t\t- multiple writers (default: single writer)\n"
     "  -R\t\t- multiple readers (no-op for intrinsically MR ZiRing)\n"
+    "  --expect-full\t- require writer backpressure\n"
     "  --no-eof\t- do not send/wait for EOF\n"
 #ifndef _WIN32
     "  -F FD\t- signal reader attachment on FD, then close it\n"
@@ -93,6 +96,7 @@ struct Params {
   bool			reset = false;
   bool			mw = false;
   bool			mr = false;
+  bool			expectFull = false;
   bool			noEOF = false;
   bool			defaultUnit = false;
   unsigned		bufsize = 8192;
@@ -132,7 +136,7 @@ private:
   template <typename ...Args>
   void fail(Args &&...args) {
     ++m_errors;
-    log_(ZuFwd<Args>(args)...);
+    ZiLOG(Error, "ZiRingTest", (ZeString{} << ... << ZuFwd<Args>(args)));
   }
 
   Ring				m_ring;
@@ -146,8 +150,8 @@ void testOpenExisting()
   ZuTestScope(testOpenExisting);
 
   using Ring = ZiRing<ZmRingT<Msg, ZmRingMW<true>>>;
-  Zi::Name name = ZiTestResidue::uniqueName("existing");
-  ZiTestResidue::addShm(name);
+  ZiTestRing existing{"ZiRingTest-existing"}, fresh{"ZiRingTest-initial"};
+  auto name = existing.name();
   Ring opener{ZiRingParams{name, 0}};
   ZuCheck(opener.open(Ring::Write) != Zi::OK);
   ZuCheck(opener.closed());
@@ -166,8 +170,7 @@ void testOpenExisting()
   opener.close();
   creator.close();
 
-  name = ZiTestResidue::uniqueName("initial");
-  ZiTestResidue::addShm(name);
+  name = fresh.name();
   initial.init(ZiRingParams{name, 0}.initial(6000));
   ZuCheck(initial.open(Ring::Write) == Zi::OK);
   size = initial.size();
@@ -180,20 +183,47 @@ void testOpenExisting()
   initial.close();
 }
 
+static void testFailedRing()
+{
+  ZuTestScope(testFailedRing);
+#ifndef _WIN32
+  Zi::Path ctrlPath;
+  {
+    ZiTestRing owned{"ZiRingTest-failure"};
+    ctrlPath << '/' << owned.name() << ".ctrl";
+    using Ring = ZiRing<ZmRingT<Msg, ZmRingMW<true>>>;
+    Ring writer{ZiRingParams{owned.name(), 8192}};
+    ZuCheck(writer.open(Ring::Write) == Zi::OK);
+    // A real segment exists even though the fixture cannot complete setup.
+    int fd = ::shm_open(ctrlPath, O_RDONLY, 0);
+    ZuCheck(fd >= 0);
+    if (fd >= 0) ::close(fd);
+    Ring shadow{writer};
+    ZuCheck(shadow.open(Ring::Write) == Zi::OK);
+    ZuCheck(shadow.open(Ring::Read) != Zi::OK);
+  }
+  int fd = ::shm_open(ctrlPath, O_RDONLY, 0);
+  ZuCheck(fd < 0 && errno == ENOENT);
+  if (fd >= 0) ::close(fd);
+#else
+  ZuCheck(true);
+#endif
+}
+
 int main(int argc, char **argv)
 {
   Params params;
   params.defaultUnit = argc == 1;
 
-  ZiTestResidue::init("ZiRingTest");
-  ZmTrap::sigintFn([] {
-    ZiTestResidue::cleanup();
-    Zm::exit(1);
-  });
+  ZiTest::init("ZiRingTest");
   ZmTrap::trap();
 
   ZuTestUtil::parse(1, argv);
   for (int i = 1; i < argc; i++) {
+    if (!::strcmp(argv[i], "--expect-full")) {
+      params.expectFull = true;
+      continue;
+    }
     if (!::strcmp(argv[i], "--no-eof")) {
       params.noEOF = true;
       continue;
@@ -279,26 +309,20 @@ int main(int argc, char **argv)
     }
   }
 
-  bool generatedName = !params.name;
-  if (generatedName) {
-    params.name = ZiTestResidue::uniqueName("ring");
+  ZiTestRing owned;
+  if (!params.name) {
+    owned.init("ZiRingTest");
+    params.name = owned.name();
     if (!params.modeSet) {
       params.write = true;
       params.read = true;
     }
   }
-  if (generatedName || !::getenv("HARNESS_ACTIVE"))
-    ZiTestResidue::addShm(params.name);
-
-  ZiLog::init("ZiRingTest");
-  ZiLog::level(0);
-  // Named ring peers share the integration driver's per-case stderr capture.
-  auto logPath = generatedName ? ZiTestResidue::logPath() : ZtString<>{"&2"};
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path(logPath)));
   ZiLog::start();
 
   ZuTestMain();
   ZuTestCall(testOpenExisting);
+  ZuTestCall(testFailedRing);
   bool ok = ZuSwitch::dispatch<4>(
     (static_cast<unsigned>(params.mw)<<1) |
     static_cast<unsigned>(params.mr),
@@ -547,5 +571,6 @@ void App<Ring>::writer()
       << "ring full " << ZuBoxed(writer.full()) << " times\n";
     log(s);
   }
+  if (expectFull && !writer.full()) fail("writer did not encounter a full ring");
   writer.close();
 }

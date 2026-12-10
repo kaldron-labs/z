@@ -4,16 +4,20 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include <atomic>
+
 #include <iostream>
 
 #include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
 #include <zof/ZmTrap.hh>
 
 #include <zof/ZtcHash.hh>
 
+#include <zof/ZiLog.hh>
 #include <zof/ZiMxConfig.hh>
 
 #include <zof/ZdfCompress.hh>
@@ -21,7 +25,7 @@
 #include <zof/ZdfStore.hh>
 
 #include "ZdfTestCf.hh"
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -40,11 +44,26 @@ ZuPtr<Zdf::Store> store;
 // multiplexer
 ZuPtr<ZiMultiplex> mx;
 
-ZmSemaphore done;
+static ZmSemaphore done;
+static ZmAtomic<unsigned> ready = 0, finished = 0;
+static std::atomic<bool> interrupted{false};
+static_assert(decltype(interrupted)::is_always_lock_free);
 
-void sigint()
+static void sigint()
 {
-  log_("SIGINT");
+  interrupted.store(true, std::memory_order_relaxed);
+  done.post();
+}
+
+static void waitFor(const ZmAtomic<unsigned> &complete)
+{
+  // A wakeup from SIGINT does not establish that the operation has completed.
+  while (!complete) done.wait();
+}
+
+static void finish()
+{
+  finished = 1;
   done.post();
 }
 
@@ -64,14 +83,14 @@ struct Test {
     if (!series) {
       ZiLOG(Fatal, "zdfseriestest", "open failed");
       failure = "open failed";
-      done.post();
+      finish();
       return;
     }
     if (auto count = series->count()) {
       if (count == 308) run_read();
       else {
 	failure = "unexpected persisted series length";
-	done.post();
+	finish();
       }
       return;
     }
@@ -80,7 +99,7 @@ struct Test {
     }, []() {
       ZiLOG(Fatal, "zdfseriestest", "write1 failed");
       failure = "write1 failed";
-      done.post();
+      finish();
     }, 0);
   }
   void run_write(ZmRef<Series::Writer> w) {
@@ -92,7 +111,7 @@ struct Test {
     }, []() {
       ZiLOG(Fatal, "zdfseriestest", "write2 failed");
       failure = "write2 failed";
-      done.post();
+      finish();
     }, 2);
   }
   void run_write2(ZmRef<Series::Writer> w) {
@@ -104,7 +123,7 @@ struct Test {
     }, []() {
       ZiLOG(Fatal, "zdfseriestest", "write3 failed");
       failure = "write3 failed";
-      done.post();
+      finish();
     }, 3);
   }
   void run_write3(ZmRef<Series::Writer> w) {
@@ -116,7 +135,7 @@ struct Test {
     }, []() {
       ZiLOG(Fatal, "zdfseriestest", "write4 failed");
       failure = "write4 failed";
-      done.post();
+      finish();
     }, 4);
   }
   void run_write4(ZmRef<Series::Writer> w) {
@@ -168,7 +187,7 @@ struct Test {
     }, []() {
       ZiLOG(Fatal, "zdfseriestest", "read failed");
       failure = "read failed";
-      done.post();
+      finish();
     });
   }
   void run_read2() {
@@ -179,7 +198,7 @@ struct Test {
     }, []() {
       ZiLOG(Fatal, "zdfseriestest", "read2 failed");
       failure = "read2 failed";
-      done.post();
+      finish();
     });
   }
   void run_read3() {
@@ -191,7 +210,7 @@ struct Test {
     }, []() {
       ZiLOG(Fatal, "zdfseriestest", "read3 failed");
       failure = "read3 failed";
-      done.post();
+      finish();
     });
   }
   void run_read4() {
@@ -202,13 +221,13 @@ struct Test {
     }, []() {
       ZiLOG(Fatal, "zdfseriestest", "read4 failed");
       failure = "read4 failed";
-      done.post();
+      finish();
     });
   }
   void run_read5() {
     ZdfTestCheck(series->blkCount() == 4);
     completed = 1;
-    done.post();
+    finish();
   }
 };
 // FIXME
@@ -244,13 +263,10 @@ Test test;
 
 int main(int argc, char **argv)
 {
+  ZiTest::init("ZdfSeriesTest");
   parse(argc, argv);
   ZuTestMain();
   auto module = zdftest::storeModule();
-  ZiTestResidue::init("ZdfSeriesTest");
-  ZiLog::init("zdfstoretest");
-  ZiLog::level(0);
-  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   ZmTrap::sigintFn(sigint);
@@ -273,6 +289,7 @@ int main(int argc, char **argv)
 	ZiLOG(Info, "zdfseriestest", ([id = host ? ZuID{host->id()} : ZuID{"unset"}](auto &s) {
 	  s << "ACTIVE (was " << id << ')';
 	}));
+	ready = 1;
 	done.post();
       },
       .downFn = [](Zdb *, bool) {
@@ -285,19 +302,20 @@ int main(int argc, char **argv)
 
     if (!mx->start()) throw ZeEXCEPT(Fatal, "zdfseriestest", "multiplexer start failed");
     if (!db->start()) throw ZeEXCEPT(Fatal, "zdfseriestest", "database start failed");
-    done.wait(); // ensure active
+    waitFor(ready);
 
-    store->run(0, []() {
-      store->open([](bool ok) {
-	if (!ok) failure = "opening Zdf store";
-	if (ok)
-	  test.run();
-	else
-	  done.post();
+    if (!interrupted) {
+      store->run(0, []() {
+        store->open([](bool ok) {
+	  if (!ok) failure = "opening Zdf store";
+	  if (ok)
+	    test.run();
+	  else
+	    finish();
+        });
       });
-    });
-
-    done.wait();
+      waitFor(finished);
+    }
 
     db->stop(); // closes all tables
 
@@ -306,12 +324,12 @@ int main(int argc, char **argv)
     ZiLOG(Debug, "zdfseriestest", (ZeString{} << '\n' << Ztc::hashCSV()));
 
     lifecycleOK = true;
-  } catch (const ZeException &e) {
-    log_(e);
+  } catch (ZeException &e) {
+    ZiLogEvent(ZuMv(e));
   } catch (const ZeError &e) {
-    log_(e);
+    ZiLOG(Fatal, "ZdfSeriesTest", e.message());
   } catch (...) {
-    log_("unknown exception");
+    ZiLOG(Fatal, "ZdfSeriesTest", "unknown exception");
   }
 
   if (mx) mx->stop();
@@ -319,11 +337,12 @@ int main(int argc, char **argv)
   db = {};
   mx = {};
 
-  ZiLog::stop();
+  if (interrupted) ZiLOG(Info, "ZdfSeriesTest", "SIGINT");
 
   const char *failed = failure;
-  ZuCHECK(lifecycleOK && completed && !failed,
-    failed ? failed : "test did not complete", " in ",
+  ZuCHECK(!interrupted && lifecycleOK && completed && !failed,
+    interrupted ? "interrupted" : failed ? failed : "test did not complete", " in ",
     "series lifecycle and queries");
+  ZiLog::stop();
   return 0;
 }

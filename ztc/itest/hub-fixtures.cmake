@@ -12,6 +12,6 @@ function(z_stage_hub_fixtures target)
   endforeach()
   set_property(TARGET "${target}" APPEND PROPERTY Z_TAP_FILES
     "${PROJECT_SOURCE_DIR}/zi/itest/line-process" zi/itest/line-process)
-  set_property(TEST "${target}" APPEND PROPERTY ENVIRONMENT
+  z_append_tap_property("${target}" ENVIRONMENT
     "Z_ZI_RESIDUE_MODULE=${PROJECT_SOURCE_DIR}/zi/itest/residue/node-residue" "ZUM_RESIDUE_DATABASES=1")
 endfunction()

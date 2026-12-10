@@ -6,6 +6,7 @@
 
 #include <string.h>
 
+#include <zof/ZuLib.hh>
 #include <zof/ZuBase64.hh>
 #include <zof/ZuTestUtil.hh>
 
@@ -15,7 +16,8 @@
 #include <zof/ZtlsKEM.hh>
 #include <zof/ZtlsPK.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 #include "ZtlsTestKeys.hh"
 
@@ -69,7 +71,13 @@ static void nativeKeys()
 static void scryptFile()
 {
   ZuTestScopeRT(scryptFile);
-  auto	       path = ZiTestResidue::file("scrypt.age");
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZtlsAgeTest") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto path = ZiFile::append(fixture.path(), "scrypt.age");
   Ztls::Random rng;
   ZuCheckRT(rng.init());
   ZtlsAge	     age;
@@ -141,7 +149,13 @@ static void scryptFile()
 static void recipientFiles()
 {
   ZuTestScopeRT(recipientFiles);
-  auto	       path = ZiTestResidue::file("recipient.age");
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZtlsAgeTest") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto path = ZiFile::append(fixture.path(), "recipient.age");
   Ztls::Random rng;
   ZuCheckRT(rng.init());
   ZtlsAge age;
@@ -218,7 +232,13 @@ static void recipientFiles()
 static void malformedFile()
 {
   ZuTestScopeRT(malformedFile);
-  auto	       path = ZiTestResidue::file("malformed.age");
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZtlsAgeTest") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto path = ZiFile::append(fixture.path(), "malformed.age");
   Ztls::Random rng;
   ZuCheckRT(rng.init());
   uint8_t seed[Ztls::X25519KeySize], publicKey[sizeof(seed)];
@@ -340,7 +360,13 @@ static void stanzaArgs()
   ZuGuard clear{[&seed]() { ZuClear(seed, sizeof(seed)); }};
   ZuCheckRT(ZtlsTestKeys::read("alice", seed), return);
   ZtlsAge::Identity identity = ZtlsAge::X25519Identity{seed};
-  auto		    path = ZiTestResidue::file("stanza-args.age");
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZtlsAgeTest") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto path = ZiFile::append(fixture.path(), "stanza-args.age");
   for (unsigned pass = 0; pass < 3; ++pass) {
     Bytes cipher{original};
     if (!pass)
@@ -417,7 +443,13 @@ static bool sshLine(ZuCSpan type, ZuBSpan blob)
 static void sshRSAFile()
 {
   ZuTestScopeRT(sshRSAFile);
-  auto	       path = ZiTestResidue::file("ssh-rsa.age");
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZtlsAgeTest") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto path = ZiFile::append(fixture.path(), "ssh-rsa.age");
   Ztls::Random rng;
   ZuCheckRT(rng.init());
   Ztls::PK::RSAPrivate key{rng, 2048};
@@ -461,7 +493,13 @@ static void sshRSAFile()
 static void sshEDFile()
 {
   ZuTestScopeRT(sshEDFile);
-  auto	       path = ZiTestResidue::file("ssh-ed.age");
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZtlsAgeTest") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto path = ZiFile::append(fixture.path(), "ssh-ed.age");
   Ztls::Random rng;
   ZuCheckRT(rng.init());
   Ztls::PK::Ed25519Private key{rng};
@@ -546,7 +584,7 @@ static void sshReference()
 
 int main()
 {
-  ZiTestResidue::init("ZtlsAgeTest");
+  ZiTest::init("ZtlsAgeTest");
   ZuTestMain();
   ZuCheck(ZtlsTestKeys::init(), return 1);
   ZuTestCall_("nativeKeys", nativeKeys);

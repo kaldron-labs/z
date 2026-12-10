@@ -1,9 +1,9 @@
 z_require_zi_test_support()
 
-foreach(test IN ITEMS zitestresidue zheaptune zhashtune)
+foreach(test IN ITEMS zitestlog zheaptune zhashtune)
   z_add_tap_test("${test}")
   target_link_libraries("${test}" PRIVATE ZiTest)
-  set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
+  z_set_tap_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
 endforeach()
 foreach(tool IN ITEMS zheapwork zhashwork)
   z_add_test_executable("${tool}" "${tool}.cc")
@@ -26,31 +26,40 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
   z_add_tap_test(zringmatrix)
   target_link_libraries(zringmatrix PRIVATE ZiTest)
   add_dependencies(zringmatrix ZiRingTest)
-  set_tests_properties(zringmatrix PROPERTIES RUN_SERIAL TRUE)
-  set_property(TEST zringmatrix APPEND PROPERTY ENVIRONMENT_MODIFICATION
+  z_set_tap_properties(zringmatrix PROPERTIES RUN_SERIAL TRUE)
+  z_append_tap_property(zringmatrix ENVIRONMENT_MODIFICATION
     "PATH=path_list_prepend:${timeout_directory}")
 
-  function(z_add_residue_helper_test language executable)
-    set(test "zi-${language}-residue")
-    add_custom_target("${test}")
-    set_target_properties("${test}" PROPERTIES Z_TAP_RUNNER "${CMAKE_CURRENT_SOURCE_DIR}/run-residue-test.sh")
-    z_register_tap_test("${test}")
-    set_property(TARGET "${test}" PROPERTY Z_TAP_INTERPRETER "${zi_test_shell}")
-    set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT
-      "Z_ZI_RESIDUE_TOOL=${executable}"
-      "Z_ZI_RESIDUE_LANGUAGE=${language}" "Z_ZI_RESIDUE_SOURCE=${CMAKE_CURRENT_SOURCE_DIR}")
+  set(residue_files "")
+  foreach(path IN ITEMS zi-test-residue-test.sh zi-test-residue.sh zi-node-residue-check
+      zi-go-residue-test.sh residue/node-checks residue/node-residue
+      residue/go.mod residue/residue.go residue/residue_test.go
+      residue/residue_unix.go residue/residue_windows.go)
+    list(APPEND residue_files "${CMAKE_CURRENT_SOURCE_DIR}/${path}" "${path}")
+  endforeach()
+  z_test_workspace(zi-residue-programs staged)
+  add_custom_target(zi-residue-programs)
+  z_stage_tap_files("${Z_ROLE_TARGET}" zi-residue-programs "${staged}" "" "${residue_files}")
+
+  function(z_add_residue_program name interpreter source)
+    z_test_workspace("${name}" work)
+    add_custom_target("${name}")
+    add_dependencies("${name}" zi-residue-programs-stage)
+    add_dependencies("${Z_ROLE_TARGET}" "${name}")
+    z_add_tap_command("${name}" "${work}" "${interpreter}" "${staged}/${source}")
   endfunction()
 
-  z_add_residue_helper_test(shell "${zi_test_shell}")
-  z_add_residue_helper_test(node "${Z_NODE_EXECUTABLE}")
-  set_property(TEST zi-node-residue APPEND PROPERTY ENVIRONMENT_MODIFICATION
+  z_add_residue_program(zi-shell-residue "${zi_test_shell}" zi-test-residue-test.sh)
+  z_add_residue_program(zi-node-residue "${Z_NODE_EXECUTABLE}" zi-node-residue-check)
+  z_append_tap_property(zi-node-residue ENVIRONMENT_MODIFICATION
     "PATH=path_list_prepend:${flock_directory}")
   find_program(zi_test_go go)
   if(zi_test_go)
     execute_process(COMMAND "${CMAKE_COMMAND}" -E env GOTOOLCHAIN=local "${zi_test_go}" env GOVERSION
       OUTPUT_VARIABLE go_version OUTPUT_STRIP_TRAILING_WHITESPACE)
     if(go_version MATCHES "^go([0-9]+\\.[0-9]+)" AND NOT CMAKE_MATCH_1 VERSION_LESS "1.22")
-      z_add_residue_helper_test(go "${zi_test_go}")
+      z_add_residue_program(zi-go-residue "${zi_test_shell}" zi-go-residue-test.sh)
+      z_append_tap_property(zi-go-residue ENVIRONMENT "ZI_TEST_GO=${zi_test_go}")
     endif()
   endif()
 endif()

@@ -1,10 +1,13 @@
 # Zi unit tests
 
-`make test` sets `Z_LOGDIR`. The daemon, multiplexer startup failure, ring,
-and receive framing tests write logger output to `<test-name>.log/output.log`
-under that directory. `ZiTestResidue` removes the log directory on success
-and retains it on failure. Direct runs with `Z_LOGDIR` unset log to stderr.
-Named ring peers in `zringmatrix` write to the driver's per-case capture.
+`ZiTest::init("TestName")` configures ZiLog at level zero with a stderr
+sink. Tests emit TAP on stdout. Make and CTest pass the selected programs
+to `zprove`, which captures each stderr stream in its own log and retains
+eight previous generations. Direct runs inherit stderr.
+
+Tests own their fixture files and shared-memory names. Use a scoped
+`ZiTestDir` for temporary files and release all handles before closing it.
+Ring owners unlink their generated names after all peers close their mappings.
 
 `ZiIOBufTest` exercises typed allocators, pool backing, buffer growth and
 slot return using a Zi-only plugin and in-memory backing.

@@ -13,6 +13,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <zof/ZuLib.hh>
 #include <zof/ZuHex.hh>
 #include <zof/ZuTestUtil.hh>
 
@@ -25,7 +26,8 @@
 #include <zof/ZtlsVault.hh>
 
 #include "../../zdbus/util/zdbustesttool.hh"
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 #include <iostream>
 
 using namespace ZuTestUtil;
@@ -72,7 +74,13 @@ static bool serviceReady()
 static void native()
 {
   ZuTestScopeRT(native);
-  Zi::Path home = ZiTestResidue::tmpDir("ztls-vault-interop");
+  ZiTestDir ownedDir;
+  bool dirReady = ownedDir.init("ztlsvaultinterop-ztls-vault-interop") == Zi::OK;
+  ZuCheckRT(dirReady, return);
+  ZuGuard cleanupFixture{[&ownedDir]() {
+    ZuCheckRT(ownedDir.close() == Zi::OK);
+  }};
+  Zi::Path home = ZiFile::append(ownedDir.path(), "home");
   Zi::Path runtime = ZiFile::append(home, "runtime");
   Zi::Path data = ZiFile::append(home, "data");
   Zi::Path config = ZiFile::append(home, "config");
@@ -245,7 +253,7 @@ int main()
     std::cout << "1..0 # SKIP dbus-daemon, gdbus, or gnome-keyring-daemon unavailable\n";
     return 0;
   }
-  ZiTestResidue::init("ztlsvaultinterop");
+  ZiTest::init("ztlsvaultinterop");
   ZuTestMain();
   ZuTestCall_("native", VaultInterop_::native);
 }

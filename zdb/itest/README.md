@@ -20,7 +20,7 @@ the follower's `up` callback, and the row must retain exactly one increment.
 Coordination uses scheduler callbacks and semaphores, without sleeps.
 
 The test uses loopback ports 9945 and 9946. Select it with
-`ctest --preset gcc-release -R '^zdbsagareptest$' --no-tests=error`. For
+`ctest --preset gcc-release -L '^zdb-integration$' --no-tests=error`. For
 debugging or Valgrind, use `bin/zdbsagareptest` in the configured build
 directory. It uses the in-memory store and leaves external databases alone.
 

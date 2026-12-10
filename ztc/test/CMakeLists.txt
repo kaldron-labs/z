@@ -6,5 +6,5 @@ z_add_unit_tests(LIBRARIES ZtcDaemonSupport ZiTest
   TESTS ZtcAgentTest ZtcHubTest ZtcHubRxTest ZtcHubRoleTest)
 foreach(test IN ITEMS ZtcMgrTest ZtcAppTest ZtcAlertTest ZtcAgentTest ZtcHubTest
     ZtcHubRxTest ZtcHubRoleTest)
-  set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
+  z_set_tap_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
 endforeach()

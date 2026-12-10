@@ -78,11 +78,11 @@ add_custom_target("${codec_test}")
 set_target_properties("${codec_test}" PROPERTIES
   Z_TAP_RUNNER "${codec_runner}" Z_TAP_INTERPRETER "${Z_SBE_INTEROP_SHELL}")
 z_register_tap_test("${codec_test}")
-set_tests_properties("${codec_test}" PROPERTIES RUN_SERIAL TRUE)
-set_property(TEST "${codec_test}" APPEND PROPERTY ENVIRONMENT "Z_AERON_SKIP=${skip}")
+z_set_tap_properties("${codec_test}" PROPERTIES RUN_SERIAL TRUE)
+z_append_tap_property("${codec_test}" ENVIRONMENT "Z_AERON_SKIP=${skip}")
 if(NOT skip)
   add_dependencies("${codec_test}" zfix-sbe-aeron-bindings zfix-sbe-codec)
-  set_property(TEST "${codec_test}" APPEND PROPERTY ENVIRONMENT
+  z_append_tap_property("${codec_test}" ENVIRONMENT
     "Z_AERON_JAVA=${Java_JAVA_EXECUTABLE}" "Z_AERON_JAR=${Z_AERON_SBE_JAR}"
     "Z_AERON_LITTLE_CLASSES=${classes_little}" "Z_AERON_BIG_CLASSES=${classes_big}"
     "Z_AERON_NATIVE=$<TARGET_FILE:zfix-sbe-codec>")
@@ -122,11 +122,11 @@ set_target_properties("${session_test}" PROPERTIES
   Z_TAP_RUNNER "${CMAKE_CURRENT_SOURCE_DIR}/run-session.sh"
   Z_TAP_INTERPRETER "${Z_SBE_INTEROP_SHELL}")
 z_register_tap_test("${session_test}")
-set_tests_properties("${session_test}" PROPERTIES RUN_SERIAL TRUE TIMEOUT 120)
-set_property(TEST "${session_test}" APPEND PROPERTY ENVIRONMENT "Z_FIX2_SKIP=${fix2_skip}")
+z_set_tap_properties("${session_test}" PROPERTIES RUN_SERIAL TRUE TIMEOUT 120)
+z_append_tap_property("${session_test}" ENVIRONMENT "Z_FIX2_SKIP=${fix2_skip}")
 if(NOT fix2_skip)
   add_dependencies("${session_test}" zfix-sbe-session)
-  set_property(TEST "${session_test}" APPEND PROPERTY ENVIRONMENT
+  z_append_tap_property("${session_test}" ENVIRONMENT
     "Z_FIX2_PYTHON=${Python3_EXECUTABLE}" "Z_FIX2_PEER=${Z_FIXP_FIX2_PEER}"
     "Z_FIX2_DRIVER=${CMAKE_CURRENT_SOURCE_DIR}/session_peer.py"
     "Z_FIX2_NATIVE=$<TARGET_FILE:zfix-sbe-session>")

@@ -16,7 +16,7 @@
 
 #include <zof/ZiLog.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 #include <zof/Zdb.hh>
 
@@ -783,9 +783,8 @@ void run()
 
 int main()
 {
-  ZiTestResidue::init("ZdbTelTest");
-  ZiLog::init("ZdbTelTest");
-  ZiTestResidue::setLogSink();
+  ZiTest::init("ZdbTelTest");
+
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(run);

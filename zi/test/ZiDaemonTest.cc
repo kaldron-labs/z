@@ -23,7 +23,8 @@
 #include <zof/ZiLog.hh>
 #include <zof/ZiPIDFile.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 
@@ -33,7 +34,6 @@ struct Options {
   bool		daemonize;
   ZuCSpan	pidFile;
   ZuCSpan	marker;
-  ZuCSpan	logPath;
   bool		help;
 };
 
@@ -44,8 +44,6 @@ ZfStruct(, Options,
   (pidFile,		(CLI::Opt<'p'>),	String),
   (marker,		(CLI::ID<"marker">,
 			  CLI::Opt<'m'>),		String),
-  (logPath,		(CLI::ID<"log-path">,
-			  CLI::Opt<'l'>),		String),
   (help,		(CLI::Flag<'h'>),	Bool));
 
 
@@ -141,10 +139,7 @@ static int loadOptions(Options &options, int argc, const char *const *argv)
 
 static int childMain(const Options &options)
 {
-  ZiLog::init("ZiDaemonTest.child");
-  ZiLog::level(0);
-  ZiLog::sink(ZiLog::debugSink(
-      ZiSinkOptions{}.path(options.logPath ? options.logPath : "&2")));
+  ZiTest::init("ZiDaemonTest.child");
 
   Zi::Path pidName;
   if (options.pidFile) pidName = options.pidFile;
@@ -157,6 +152,7 @@ static int childMain(const Options &options)
     if (!writeFile(options.marker, text)) return 127;
   }
 
+  ZiLog::stop();
   return r == ZiDaemon::OK ? 0 : 10 - r;
 }
 
@@ -286,18 +282,16 @@ static void testChildAndDaemonize(const char *self)
 #ifndef _WIN32
   auto marker = path("child.marker");
   auto daemonMarker = path("daemonized.marker");
-  auto childLog = path("child.log");
-  auto daemonLog = path("daemonized.log");
   ZiFile::remove(marker);
   ZiFile::remove(daemonMarker);
 
   ZuCheck(runSelf(
-      self, "-c", "-m", marker, "-l", childLog) == 0);
+      self, "-c", "-m", marker) == 0);
   ZuCheck(waitForFile(marker));
   ZuCheck(readText(marker)[0] == '0');
 
   ZuCheck(
-    runSelf(self, "-cd", "-m", daemonMarker, "-l", daemonLog) == 0);
+    runSelf(self, "-cd", "-m", daemonMarker) == 0);
   ZuCheck(waitForFile(daemonMarker));
   ZuCheck(readText(daemonMarker)[0] == '0');
 #else
@@ -310,7 +304,7 @@ static void usage(const char *self)
 {
   std::cerr <<
     "Usage: " << self <<
-      " [-q] [-c] [-d] [-p pid-file] [-m marker] [-l log-path]\n";
+      " [-q] [-c] [-d] [-p pid-file] [-m marker]\n";
   ::exit(1);
 }
 
@@ -330,13 +324,15 @@ int main(int argc, char **argv)
 
   if (options.child) return childMain(options);
 
-  ZiTestResidue::init("ZiDaemonTest");
-  testRoot = ZiTestResidue::dir("daemon");
-  ZiLog::init("ZiDaemonTest");
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path(ZiTestResidue::logPath())));
+  ZiTest::init("ZiDaemonTest");
+  ZuTestMain();
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZiDaemonTest-daemon") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return 1;
+  testRoot = fixture.path();
   ZiLog::start();
 
-  ZuTestMain();
   ZuTestCall(testNoPIDFile);
   ZuTestCall(testPIDFileCreateAndRewrite);
   ZuTestCall(testRunningPID);
@@ -346,5 +342,6 @@ int main(int argc, char **argv)
   ZuTestCall(testChildAndDaemonize, argv[0]);
   ZiLog::stop();
   ZiLog::sink(ZmRef<ZiSink>{});
+  ZuCheck(fixture.close() == Zi::OK);
   return 0;
 }

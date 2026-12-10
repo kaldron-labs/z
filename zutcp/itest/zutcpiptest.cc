@@ -26,7 +26,7 @@
 
 #include "../test/ZutcpTestMxPlugin.hh"
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -396,10 +396,8 @@ int main(int argc, char **argv)
     std::cout << "1..0 # SKIP requires privileged zutcpipfixture.sh setup\n";
     return 0;
   }
-  ZiTestResidue::init("zutcpiptest");
-  ZiLog::init("zutcpiptest");
-  ZiLog::level(0);
-  ZiTestResidue::setLogSink();
+  ZiTest::init("zutcpiptest");
+
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(testRouteV4);

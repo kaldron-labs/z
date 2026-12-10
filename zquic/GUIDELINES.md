@@ -225,7 +225,7 @@ subdirectory rebuilds.
 
 Qlog file output should follow the `ZiLog` file-sink precedent: when a qlog
 path already exists, age it through the configured archive depth before opening
-the new log file.  Automated tests must place qlogs in a `ZiTestResidue`-owned
+the new log file.  Automated tests must place qlogs in a fixture-owned
 directory family so successful runs remove them and failed runs retain them.
 
 ## Lifecycle and gating

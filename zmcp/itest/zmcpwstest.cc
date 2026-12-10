@@ -11,7 +11,7 @@
 #include <zof/ZmcpServer.hh>
 #include <zof/ZjrpcServer.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 #include "ZquicInteropTest.hh"
 #include "zmcpitestports.hh"
 
@@ -475,7 +475,7 @@ static void testBadWS(const Zquic::Test::TempDir &temp, unsigned port, int kind)
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("zmcpwstest");
+  ZiTest::init("zmcpwstest");
   ZuTestMain();
   Zquic::Test::TempDir temp;
   bool initialized = temp.init();

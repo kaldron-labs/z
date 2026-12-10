@@ -18,16 +18,19 @@
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
+#include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZuCmp.hh>
 #include <zof/ZtPlatform.hh>
 #include <zof/ZfCLI.hh>
 #include <zof/ZiCSV.hh>
 
-#include "../test/ZiTestResidue.hh"
+#include "../test/ZiTest.hh"
+#include "../test/ZiTestDir.hh"
 #include "zhashtune.hh"
 
 using namespace ZuTestUtil;
@@ -89,9 +92,7 @@ struct Case {
 };
 
 static int run(const Zi::Path &exe, const Case &c, const Zi::Path &config,
-    const Zi::Path &report, const Zi::Path &log, const Zi::Path &late) {
-  ZiFile output{log, ZiFile::Write | ZiFile::GC};
-  if (!output) return 255;
+    const Zi::Path &report, const Zi::Path &late) {
   ZtString<> count, repeat;
   count << ZuBoxed(c.count);
   repeat << ZuBoxed(c.repeat);
@@ -103,8 +104,9 @@ static int run(const Zi::Path &exe, const Case &c, const Zi::Path &config,
   if (pid < 0) return 255;
   if (!pid) {
     setpgid(0, 0);
-    dup2(output.handle(), STDOUT_FILENO);
-    dup2(output.handle(), STDERR_FILENO);
+    int fd = ::open("/dev/null", O_WRONLY);
+    if (fd < 0 || ::dup2(fd, STDOUT_FILENO) < 0) _exit(126);
+    if (fd != STDOUT_FILENO) ::close(fd);
     setenv("Z_HASHTUNE", config.data(), 1);
     unsetenv("HARNESS_ACTIVE");
     const char *args[] = {exe.data(), c.scenario, count.data(), repeat.data(),
@@ -177,12 +179,16 @@ static int run(const Zi::Path &exe, const Case &c, const Zi::Path &config,
   }
   FreeEnvironmentStringsW(env);
   environment << "Z_HASHTUNE=" << config << '\0' << '\0';
-  SetHandleInformation(output.handle(), HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
+  SECURITY_ATTRIBUTES attrs{sizeof(attrs), nullptr, TRUE};
+  HANDLE discard = CreateFileA("NUL", GENERIC_WRITE,
+    FILE_SHARE_READ | FILE_SHARE_WRITE, &attrs, OPEN_EXISTING, 0, nullptr);
+  if (discard == INVALID_HANDLE_VALUE) return 255;
+  ZuGuard closeOutput{[discard]() { CloseHandle(discard); }};
   STARTUPINFOW start{};
   start.cb = sizeof(start);
   start.dwFlags = STARTF_USESTDHANDLES;
-  start.hStdOutput = output.handle();
-  start.hStdError = output.handle();
+  start.hStdOutput = discard;
+  start.hStdError = GetStdHandle(STD_ERROR_HANDLE);
   start.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
   PROCESS_INFORMATION child{};
   ZtWString<> wideCommand{command};
@@ -387,11 +393,10 @@ static void runCase(const Zi::Path &exe, const Case &c, const Zi::Path &root) {
     Zi::Name stem;
     stem << "generation-" << gen;
     Zi::Path base = ZiFile::append(dir, stem);
-    Zi::Path before, after, report, childLog;
+    Zi::Path before, after, report;
     before << base << ".input.csv";
     after << base << ".output.csv";
     report << base << ".report.csv";
-    childLog << base << ".log";
     Configs input, output;
     Reports reports, telemetry, allTelemetry;
     ZtString<> seed;
@@ -400,10 +405,10 @@ static void runCase(const Zi::Path &exe, const Case &c, const Zi::Path &root) {
 	ZtString<>{"parse input configuration"})) return;
     if (!check(ZiFile::copy(config, before) == Zi::OK,
 	ZtString<>{"save input generation"})) return;
-    int status = run(exe, c, config, report, childLog, late);
+    int status = run(exe, c, config, report, late);
     ZtString<> name;
     name << c.name << " generation " << gen << " child exit";
-    if (!check(!status, name)) { log("status=", status, " log=", childLog); return; }
+    if (!check(!status, name)) { log("status=", status); return; }
     if (!check(ZiFile::copy(config, after) == Zi::OK,
 	ZtString<>{"save output generation"})) return;
     if (!strcmp(c.name, "replacement") && !gen) {
@@ -425,7 +430,13 @@ static void runCase(const Zi::Path &exe, const Case &c, const Zi::Path &root) {
 
 static void cases(const Zi::Path &exe) {
   ZuTestScopeRT(cases);
-  auto root = ZiTestResidue::dir("run");
+  ZiTestDir fixture;
+  bool ready = fixture.init("zhashtune-run") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto root = fixture.path();
   unsigned selected = 0;
   auto test = [&root, &exe, &selected](const Case &c) {
     if (auto filter = getenv("Z_HASHTUNE_CASE")) if (strcmp(filter, c.name)) return;
@@ -483,8 +494,7 @@ static void cases(const Zi::Path &exe) {
 
 int main(int argc, char **argv) {
   ZuTestUtil::parse(argc, argv);
-  ZiTestResidue::init("zhashtune");
-  ZuTestMgr::finalFn(&ZiTestResidue::final);
+  ZiTest::init("zhashtune");
   ZuTestMain();
   auto exe = executable(argv[0]);
   ZuTestCall(cases, exe);

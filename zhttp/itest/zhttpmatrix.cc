@@ -1264,7 +1264,7 @@ int main(int argc, char **argv)
   ZuTestUtil::parse(argc, argv);
   if (options.quiet) verbose = false;
 
-  ZiTestResidue::init("zhttpmatrix");
+  ZiTest::init("zhttpmatrix");
 
   ZuTestMain();
   ZuTestCall(runMatrix);

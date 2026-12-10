@@ -1091,7 +1091,7 @@ int main(int argc, char **argv)
   using namespace zhttpserverstreamtest_;
 
   parse(argc, argv);
-  ZiTestResidue::init("zhttpserverstreamtest");
+  ZiTest::init("zhttpserverstreamtest");
   ZuTestMain();
   ZuTestCall(failedStop);
   ZuTestCall((activeStop<Zhttp::H1TCP, StreamTurn::QueueResponses>));

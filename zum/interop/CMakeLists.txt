@@ -6,6 +6,6 @@ target_link_libraries(zumjwtinterop PRIVATE Zum Ztls)
 set_target_properties(zumjwtinterop PROPERTIES Z_TAP_RUNNER "${CMAKE_CURRENT_SOURCE_DIR}/jwt-openssl.sh")
 z_register_tap_test(zumjwtinterop)
 set_property(TARGET "zumjwtinterop" PROPERTY Z_TAP_INTERPRETER "${Z_UM_JWT_SHELL}")
-set_property(TEST zumjwtinterop APPEND PROPERTY ENVIRONMENT
+z_append_tap_property(zumjwtinterop ENVIRONMENT
   "ZUM_JWT_VERIFIER=$<TARGET_FILE:zumjwtinterop>"
   "ZUM_JWT_OPENSSL=${Z_UM_JWT_OPENSSL}" "ZUM_JWT_NODE=${Z_NODE_EXECUTABLE}")

@@ -8,5 +8,5 @@ z_add_unit_tests(LIBRARIES ZiTest TESTS
 
 if(WIN32)
   z_add_unit_tests(LIBRARIES ZiTest TESTS ZiMxStopTest)
-  set_tests_properties(ZiMxStopTest PROPERTIES TIMEOUT 30)
+  z_set_tap_properties(ZiMxStopTest PROPERTIES TIMEOUT 30)
 endif()

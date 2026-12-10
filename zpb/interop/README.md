@@ -19,8 +19,8 @@ ZBUILD=../z-protobuf-interop-build
 cmake -S . -B "$ZBUILD" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
   -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
   -DZ_COMPONENTS=zpb -DZ_INTEROP_MODULES=zpb
-cmake --build "$ZBUILD" --target zpbinterop
-ctest --test-dir "$ZBUILD" -R '^zpbinterop$' --no-tests=error --output-on-failure
+cmake --build "$ZBUILD" --target zpb-interop-tests
+ctest --test-dir "$ZBUILD" -L '^zpb-interop$' --no-tests=error --output-on-failure
 ```
 
 Build canonical protobuf and its Abseil dependencies with the same compiler,

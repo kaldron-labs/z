@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync,
   realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -29,7 +29,8 @@ function lockedDirectory(manager) {
 }
 
 function verify(program) {
-  const result = spawnSync(process.execPath, [program, '--version'], { encoding: 'utf8' });
+  const probe = path.join(tmpdir(), 'zprove-option-probe');
+  const result = spawnSync(process.execPath, [program, '--norc', '-l', probe, '--version'], { encoding: 'utf8' });
   return result.status === 0 && result.stdout?.startsWith('zprove ');
 }
 
@@ -224,7 +225,7 @@ try {
     const program = process.env.ZPROVE_JS ||
       ((options.cache || process.env.ZPROVE_CACHE) && cachedProgram()) ||
       installedProgram() || (options.scope && !options.offline && installPackage(options.scope));
-    if (!program || !verify(program)) throw new Error('Install zprove with pnpm or npm, or provision the locked release');
+    if (!program || !verify(program)) throw new Error('Install a zprove runner supporting --logdir, or provision the locked release');
     console.log(program);
   } else if (!options.path) {
     const [major, minor] = process.versions.node.split('.').map(Number);

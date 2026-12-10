@@ -23,15 +23,15 @@ foreach(test IN ITEMS zhttpqirtest zhttpqirsmoketest)
   z_register_tap_test("${test}")
   target_include_directories("${test}" PRIVATE ../test ../itest "${PROJECT_SOURCE_DIR}/zquic/test")
   target_link_libraries("${test}" PRIVATE ZiTest ZhttpQirFixture)
-  set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
+  z_set_tap_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
 endforeach()
 set_target_properties(zhttpqirsmoketest PROPERTIES Z_TAP_DIRECTORY zhttp/itest
   Z_TAP_FILES "$<TARGET_FILE:zhttpqir>;zhttp/interop/zhttpqir")
 add_dependencies(zhttpqirsmoketest zhttpqir)
 
 z_test_workspace(zhttpqir-script-test work)
-z_add_zprove_test(zhttpqir-script-test "${PROJECT_SOURCE_DIR}/zhttp/itest/qir-script-tap.sh" "${work}" "")
-set_tests_properties(zhttpqir-script-test PROPERTIES
+z_add_tap_command(zhttpqir-script-test "${work}" "${PROJECT_SOURCE_DIR}/zhttp/itest/qir-script-tap.sh")
+z_set_tap_properties(zhttpqir-script-test PROPERTIES
   ENVIRONMENT "ZHTTP_QIR_SOURCE=${PROJECT_SOURCE_DIR};ZHTTP_QIR_BUILD=${PROJECT_BINARY_DIR}")
 
 find_program(Z_HTTP_INTEROP_CURL curl)
@@ -56,11 +56,11 @@ endfunction()
 
 function(z_register_http_peer_test target)
   z_register_tap_test("${target}")
-  set_tests_properties("${target}" PROPERTIES RUN_SERIAL TRUE TIMEOUT 180)
+  z_set_tap_properties("${target}" PROPERTIES RUN_SERIAL TRUE TIMEOUT 180)
   foreach(tool IN ITEMS OPENSSL DARKHTTPD CADDY CURL)
     if(Z_HTTP_INTEROP_${tool})
       get_filename_component(directory "${Z_HTTP_INTEROP_${tool}}" DIRECTORY)
-      set_property(TEST "${target}" APPEND PROPERTY ENVIRONMENT_MODIFICATION
+      z_append_tap_property("${target}" ENVIRONMENT_MODIFICATION
         "PATH=path_list_prepend:${directory}")
     endif()
   endforeach()
@@ -75,7 +75,7 @@ if(curl_http2)
     Z_TAP_RUNNER "${PROJECT_SOURCE_DIR}/zhttp/itest/zhttph2interoptest.sh")
   z_register_http_peer_test(zhttp-h2-interop)
   set_property(TARGET "zhttp-h2-interop" PROPERTY Z_TAP_INTERPRETER "${Z_HTTP_INTEROP_SHELL}")
-  set_property(TEST zhttp-h2-interop APPEND PROPERTY ENVIRONMENT
+  z_append_tap_property(zhttp-h2-interop ENVIRONMENT
     "ZHTTP_MATRIX=$<TARGET_FILE:zhttpmatrix>"
     "ZHTTP_CLIENT=$<TARGET_FILE:zhttp>" "ZHTTP_SERVER=$<TARGET_FILE:zhttpd>")
 else()
@@ -91,7 +91,7 @@ if(curl_version MATCHES "Features:[^\n]* HTTP3([ \n]|$)" AND
     z_register_http_peer_test(zhttp3interoptest)
     if(curl_http2)
       z_register_http_peer_test(zhttpmatrix)
-      set_tests_properties(zhttpmatrix PROPERTIES TIMEOUT 1800)
+      z_set_tap_properties(zhttpmatrix PROPERTIES TIMEOUT 1800)
     else()
       message(STATUS "Skipping full HTTP matrix: curl with HTTP2 is unavailable")
     endif()

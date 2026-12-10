@@ -573,7 +573,7 @@ static void inputFailure(Code::T transport)
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("zgrpcservertest");
+  ZiTest::init("zgrpcservertest");
   ZuTestMain();
   ZuTestCall(initFinal);
   ZuTestCall(inputFailure, Code::OK);

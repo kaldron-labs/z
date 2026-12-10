@@ -13,6 +13,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZmAtomic.hh>
@@ -23,7 +24,8 @@
 #include <zof/Ztcp.hh>
 #include <zof/Zutcp.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 #include "ZpktTestCf.hh"
 
 using namespace ZuTestUtil;
@@ -212,14 +214,16 @@ static bool run(bool server, const char *interface, const char *address)
 static void testExchange(bool ipv6)
 {
   ZuTestScopeRT(testExchange);
-  auto directory = ZiTestResidue::dir(ipv6 ? "ipv6" : "ipv4");
+  ZiTestDir fixture;
+  bool ready = fixture.init(ipv6 ? "ipv6" : "ipv4") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
   auto pid = fork();
   if (!pid) {
-    Zi::Path output;
-    output << directory << "/fixture.log";
-    int fd = open(output, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
-    if (fd < 0 || dup2(fd, STDOUT_FILENO) < 0 || dup2(fd, STDERR_FILENO) < 0) _exit(126);
-    close(fd);
+    if (::dup2(STDERR_FILENO, STDOUT_FILENO) < 0) _exit(126);
     execlp("unshare", "unshare", "--mount", "--net", "--propagation", "private",
       "/bin/bash", Zutcp_AFP_FIXTURE, ipv6 ? "6" : "4", directory.data(),
       Zutcp_AFP_PROGRAM, static_cast<char *>(nullptr));
@@ -240,20 +244,17 @@ static void testExchange(bool ipv6)
     verified = summary && fgets(line, sizeof(line), summary);
     if (summary) fclose(summary);
     if (verified) {
-      ZuTestMgr::indent();
-      std::cout << "# IPv" << (ipv6 ? 6 : 4) << ' ' << line << std::flush;
+      ZiLOG(Info, "zutcpafptest", (ZeString{} << "IPv" << (ipv6 ? 6 : 4) << ' ' << line));
     }
   }
   ZuCheckRT(verified, log_("AFP IPv", ipv6 ? 6 : 4,
-    " exact duplex exchange, valid checksums, zero TCP resets and graceful close. "
-    "Logs ", directory));
+    " exact duplex exchange, valid checksums, zero TCP resets and graceful close"));
 }
 
 int main(int argc, char **argv)
 {
   if (argc == 4 && (!strcmp(argv[1], "server") || !strcmp(argv[1], "client"))) {
-    ZiLog::init("zutcpafptest");
-    ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+    ZiTest::init("zutcpafptest");
     ZiLog::start();
     bool ok = run(!strcmp(argv[1], "server"), argv[2], argv[3]);
     ZiLog::stop();
@@ -264,7 +265,7 @@ int main(int argc, char **argv)
     std::cout << "1..0 # SKIP requires root and ZPKT_RUN_FIXTURE=1 for private namespaces\n";
     return 0;
   }
-  ZiTestResidue::init("zutcpafptest");
+  ZiTest::init("zutcpafptest");
   ZuTestMain();
   ZuTestCall(testExchange, false);
   ZuTestCall(testExchange, true);

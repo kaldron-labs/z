@@ -19,7 +19,7 @@
 
 #include "../src/zumd_oidc.hh"
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -167,10 +167,8 @@ static void publicOIDC()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZumOIDCHTTPTest");
-  ZiLog::init("ZumOIDCHTTPTest");
-  ZiLog::level(0);
-  ZiTestResidue::setLogSink();
+  ZiTest::init("ZumOIDCHTTPTest");
+
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(initFinal);

@@ -4,10 +4,12 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include <zof/ZuLib.hh>
 #include <zof/ZuHex.hh>
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZtPlatform.hh>
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 #include <zof/ZiFile.hh>
 #include <zof/ZtlsRandom.hh>
 #include <zof/ZumTypes.hh>
@@ -19,7 +21,13 @@ using namespace ZuTestUtil;
 static void vaultCredentials()
 {
   ZuTestScopeRT(vaultCredentials);
-  Zi::Path home = ZiTestResidue::tmpDir("zum-vault-client");
+  ZiTestDir fixture;
+  bool ready = fixture.init("zumvaulttest-zum-vault-client") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  Zi::Path home = ZiFile::append(fixture.path(), "home");
   Zt::setenv("ZUMVAULTTEST_HOME", home);
   Zt::setenv("DBUS_SESSION_BUS_ADDRESS", "unsupported:address");
   constexpr char Issuer[] = "https://issuer.example/oauth2/9";
@@ -93,7 +101,7 @@ static void vaultCredentials()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("zumvaulttest");
+  ZiTest::init("zumvaulttest");
   ZuTestMain();
   ZuTestCall(vaultCredentials);
   return 0;

@@ -17,7 +17,7 @@ z_target_build_options(zutcpkernelio)
 
 z_add_tap_test(zutcpkerneltest)
 target_link_libraries(zutcpkerneltest PRIVATE ZiTest)
-set_tests_properties(zutcpkerneltest PROPERTIES ENVIRONMENT "ZUTCP_KERNEL_NODE=${Z_NODE_EXECUTABLE}")
+z_set_tap_properties(zutcpkerneltest PROPERTIES ENVIRONMENT "ZUTCP_KERNEL_NODE=${Z_NODE_EXECUTABLE}")
 z_stage_utcp_fixture(zutcpkerneltest zutcp/interop zutcp/interop/zutcpkernelfixture.sh
   zutcp/interop/zutcptcp zutcp/interop/kernel-evidence zutcp/interop/kernel-monitor
   zutcp/interop/pcap-tcp)

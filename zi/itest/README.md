@@ -1,20 +1,18 @@
 # Test residue helpers
 
-C++ tests use `ZiTestResidue` from `zi/test`. Node.js, Python, shell, and Go tests use
-the helpers in this directory. Set `Z_LOGDIR` to choose the artifact root.
-CTest and Make use the build tree's `logs` directory by default. When run
-directly with `Z_LOGDIR` unset, the helpers use the current directory.
-Each test creates an owned directory,
-removes it on success, and prints and retains it on failure. At most eight
-completed failed directories per test name are retained. Shared-memory names
-registered with a helper are unlinked on either outcome.
+C++ tests call `ZiTest::init("test-name")` to log to stderr and write TAP
+on stdout. The runner captures diagnostics per program. Fixture owners
+delete their temporary directories and unlink their generated ring names
+after child processes finish and handles close. The `zitestlog` integration
+test checks stdout, stderr and exit status independently.
 
-C++ tests can call `ZiTestResidue::setLogSink()` after `init(testName)` to
-set up `ZiLog`'s file sink. The sink writes to `<test-name>.log/output.log`
-when `Z_LOGDIR` is set and uses stderr during direct runs with `Z_LOGDIR`
-unset. The residue callback drains and closes the sink before removing
-the directory on a pass. Tests can use `logPath()` to register the same
-directory for a subprocess whose diagnostics need a separate capture.
+Node.js, Python, shell, and Go tests still use the residue helpers in this
+directory. Set `Z_LOGDIR` to choose their artifact root. Make and CTest
+default to the checkout's `logs` directory. In a direct invocation with
+`Z_LOGDIR` unset, the residue helpers use the current directory. Each
+residue helper removes owned directories on success and retains up to
+eight completed failed directories. The helpers unlink registered
+shared-memory names on either outcome.
 
 Node.js drivers import `Residue` from [residue/node-residue](residue/node-residue).
 Use `residue.path(name)` or `residue.dir(name)` for owned artifacts, and call
@@ -57,6 +55,15 @@ cmake --build --preset gcc-release --target zi-integration-tests
 ctest --preset gcc-release -L '^zi-integration$' --no-tests=error --output-on-failure
 ```
 
+Run an individual language check by passing its generated program to zprove.
+For the Node.js check, build its staging target first.
+
+```sh
+cmake --build --preset gcc-release --target zi-node-residue
+zprove --norc -l "$PWD/logs" -- \
+  build/gcc-release/ZTestPrograms/zi-integration-tests/zi-node-residue
+```
+
 The QIR runner `scripts/qir-run-local` publishes results below
 `zhttp/interop/qir-results` by default, or at its caller's `--out` path.
 Those are explicit results rather than test residue and are retained until
@@ -65,12 +72,10 @@ QIR output path, or runner-owned `/logs` mount.
 
 ## Heap tuning
 
-Run the `zheaptune` CTest case to focus on heap tuning. The `zheapwork`
+Run `zprove -- ./bin/zheaptune` from the configured build to focus on heap tuning. The `zheapwork`
 fixture is built alongside the TAP driver, which launches it as a child.
 Set `Z_HEAPTUNE_CASE` to a case name (for example `cold`, `selective`, or
 `cpuset`) to run that case alone. Unknown names fail the driver.
-Use separate `Z_LOGDIR` roots when running multiple copies concurrently;
-residue paths use the test name.
 
 Each case runs the fixture in fresh processes: call `ZiHeapTune::load()` first
 in `main`, run deterministic bursts, overwrite `Z_HEAPTUNE` with
@@ -93,9 +98,9 @@ and leaves the caller's environment and configuration file alone.
 
 The default child timeout is 30 seconds. `Z_HEAPTUNE_TIMEOUT` overrides it
 (1 through 3600 seconds); it bounds execution without imposing a performance
-threshold. On failure, the owned `ZiTestResidue` directory retains each
-generation's input/output CSV, structured snapshots, `heapCSV()` output,
-and child TAP log. Successful runs remove the directory.
+threshold. The driver owns the input/output CSV, structured snapshots
+and `heapCSV()` data and removes its workspace after the fixture finishes.
+The fixture inherits the driver's stderr.
 
 Use Valgrind only when investigating observed memory corruption or crashes.
 To instrument both the parent and children, for example:
@@ -115,17 +120,16 @@ while its workload tables remain registered. Only `bits` changes: a resized
 run exports its final bits; a run without resizing uses the retained peak
 and headroom, allowing shrinkage below the default.
 
-Run the `zhashtune` CTest case to focus on hash tuning.
+Run `zprove -- ./bin/zhashtune` from the configured build to focus on hash tuning.
 Set `Z_HASHTUNE_CASE` to a named case such as `grown`,
 `below-default`, `same-id-overlap`, `linear-load`, or `utility` for a focused
 run. Unknown case names fail.
 
 The fixture syntax is
 `zhashwork scenario count repeat report [headroom|-] [late-config]`.
-The driver supplies child-only configuration paths. It retains every input
-and output generation, structured snapshot, diagnostic hash CSV, and child
-TAP log on failure through `ZiTestResidue`, and removes owned residue on
-success. Use separate `Z_LOGDIR` roots for concurrent driver runs.
+The driver supplies child-only configuration paths and removes the working
+directory after the child processes and checks finish. The fixture inherits
+the driver's stderr.
 
 `Z_HASHTUNE_TIMEOUT` sets the child timeout (default 30 seconds, valid range
 1–3600). `Z_HASHTUNE_CHILD` supplies an optional instrumentation command

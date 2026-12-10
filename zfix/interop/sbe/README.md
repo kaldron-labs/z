@@ -8,8 +8,8 @@ to a local copy of the `sbe-all-1.42.1.jar` recorded in
 Build and run the codec fixture in the configured build directory.
 
 ```sh
-cmake --build build/clang-debug --target zfix-sbe-aeron-codec
-ctest --test-dir build/clang-debug -R '^zfix-sbe-aeron-codec$' --output-on-failure
+cmake --build build/clang-debug --target zfix-interop-tests
+ctest --test-dir build/clang-debug -L '^zfix-interop$' --output-on-failure
 ```
 
 The test reports a skip when Java or the JAR is absent. A JAR whose
@@ -106,8 +106,8 @@ Build `fixpecho` from the clean `FIX2_COMMIT` checkout in
 (cd /path/to/fix2 && go build -buildvcs=true -o /tmp/fixpecho ./contribs/fixpecho)
 Z_FIXP_FIX2_PEER=/tmp/fixpecho ./zconfig.sh --non-interactive --components fix \
   --interop-modules zfix --build-dir ../z-fix-interop
-cmake --build ../z-fix-interop --target zfix-sbe-fix2-session
-ctest --test-dir ../z-fix-interop -R '^zfix-sbe-fix2-session$' \
+cmake --build ../z-fix-interop --target zfix-interop-tests
+ctest --test-dir ../z-fix-interop -L '^zfix-interop$' \
   --no-tests=error --output-on-failure
 ```
 

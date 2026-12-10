@@ -27,5 +27,5 @@ foreach(test IN ITEMS ZtlsAgeTest ZtlsX25519Test ZtlsHybridTest ZtlsHPKETest)
     ZtlsFixtureDir=".ztls-test-keys-v1"
     ZtlsFixtureSource="${CMAKE_CURRENT_SOURCE_DIR}/keyfixture"
     ZtlsFixtureKeygen="$<TARGET_FILE:ZtlsTestKeygen>")
-  set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT GOPROXY=off GOSUMDB=off)
+  z_append_tap_property("${test}" ENVIRONMENT GOPROXY=off GOSUMDB=off)
 endforeach()

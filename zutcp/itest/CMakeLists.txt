@@ -12,7 +12,7 @@ if(TARGET Zpkt_xdp)
     z_add_utcp_integration_test("${test}")
   endforeach()
   z_stage_utcp_fixture(zutcpmxtest zutcp/itest zutcp/util/zutcpfixture.sh
-    zutcp/itest/zutcpmxfixture.sh zutcp/itest/zutcpmxlossfixture.sh
+    zutcp/itest/zutcpmxfixture.sh zutcp/itest/zutcpmxlossfixture.sh zutcp/itest/zutcptap.sh
     zutcp/itest/test-wire zutcp/itest/test-live zutcp/itest/test-mapped zutcp/itest/test-recovery zutcp/itest/packet-io zutcp/interop/pcap-tcp
     zi/itest/line-process)
   z_stage_utcp_program(zutcpmxtest zutcpmxtest zutcp/itest/zutcpmxtest)
@@ -42,7 +42,7 @@ if(TARGET Zpkt_xdp)
 
     z_add_utcp_integration_test(zutcpapptest)
     target_link_libraries(zutcpapptest PRIVATE Ztcp)
-    z_stage_utcp_fixture(zutcpapptest zutcp/itest zutcp/itest/zutcpappfixture.sh)
+    z_stage_utcp_fixture(zutcpapptest zutcp/itest zutcp/itest/zutcpappfixture.sh zutcp/itest/zutcptap.sh)
     z_stage_utcp_program(zutcpapptest zutcpapptest zutcp/itest/zutcpapptest)
   endif()
   if(TARGET Ztls)
@@ -51,7 +51,7 @@ if(TARGET Zpkt_xdp)
     z_register_tap_test(zutcptlsapptest)
     target_compile_definitions(zutcptlsapptest PRIVATE Zutcp_APP_TLS)
     target_link_libraries(zutcptlsapptest PRIVATE Ztls)
-    z_stage_utcp_fixture(zutcptlsapptest zutcp/itest zutcp/itest/zutcpappfixture.sh)
+    z_stage_utcp_fixture(zutcptlsapptest zutcp/itest zutcp/itest/zutcpappfixture.sh zutcp/itest/zutcptap.sh)
     z_stage_utcp_program(zutcptlsapptest zutcptlsapptest zutcp/itest/zutcptlsapptest)
   endif()
 endif()

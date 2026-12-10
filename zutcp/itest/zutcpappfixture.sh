@@ -4,22 +4,26 @@ set -euo pipefail
 [[ $(readlink /proc/self/ns/net) != $(readlink /proc/1/ns/net) ]]
 family=$1
 out=$2
+. ./zutcptap.sh
 program=$(pwd)/zutcpapptest
 if [[ ${3:-Ztcp} == Ztls ]]; then
   program=$(pwd)/zutcptlsapptest
   openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
     -addext basicConstraints=critical,CA:TRUE \
     -addext subjectAltName=DNS:localhost,IP:198.18.2.2,IP:2001:db8:2::2 \
-    -keyout "$out/key.pem" -out "$out/cert.pem" > "$out/cert.log" 2>&1
+    -keyout "$out/key.pem" -out "$out/cert.pem" >&2
   export ZUTCP_TEST_CERT="$out/cert.pem" ZUTCP_TEST_KEY="$out/key.pem"
 fi
 cli=zutcp-app-cli-$$
 srv=zutcp-app-srv-$$
-cli_made=0 srv_made=0 server_pid=
+cli_made=0 srv_made=0 server_pid= diagnostic_forwarder=
 cleanup() {
   if [[ -n "$server_pid" ]]; then
     kill "$server_pid" 2>/dev/null || true
     wait "$server_pid" 2>/dev/null || true
+  fi
+  if [[ -n "$diagnostic_forwarder" ]]; then
+    wait "$diagnostic_forwarder" 2>/dev/null || true
   fi
   if ((cli_made)); then
     ip -n "$cli" link del zutcpac 2>/dev/null || true
@@ -65,18 +69,55 @@ if [[ ${4:-native} == kernel ]]; then
 fi
 server=198.18.2.2
 if [[ $family == 6 ]]; then server=2001:db8:2::2; fi
-ip netns exec "$srv" timeout 25 "$program" "$server_role" zutcpas "$server" 18181 \
-  > "$out/server.tap" 2> "$out/server.err" &
-server_pid=$!
+exec {diagnostics}> >(tee "$out/server.err" >&2)
+diagnostic_forwarder=$!
+coproc ZUTCP_SERVER {
+  exec ip netns exec "$srv" timeout 25 "$program" "$server_role" zutcpas "$server" 18181 2>&"$diagnostics"
+}
+exec {diagnostics}>&-
+server_pid=$ZUTCP_SERVER_PID
+# Keep the server's TAP pipe readable even if it finishes before its turn
+# in the parent TAP stream. The peer emits one assertion.
+exec {server_tap}<&"${ZUTCP_SERVER[0]}"
 ready=0
 for ((i=0;i<300;i++)); do
-  if grep -q '^READY$' "$out/server.err"; then ready=1; break; fi
-  if ! kill -0 "$server_pid" 2>/dev/null; then cat "$out/server.err" >&2; exit 1; fi
+  if [[ -f $out/server.err ]] && grep -q '^READY$' "$out/server.err"; then ready=1; break; fi
+  kill -0 "$server_pid" 2>/dev/null || exit 1
   sleep .01
 done
 ((ready))
-ip netns exec "$cli" timeout 25 "$program" "$client_role" zutcpac "$server" 18181 \
-  > "$out/client.tap" 2> "$out/client.err"
-wait "$server_pid"
+
+printf '    # Subtest: Zutcp application peers\n        1..2\n'
+printf '        # Subtest: client\n'
+status=0
+if ip netns exec "$cli" timeout 25 "$program" "$client_role" zutcpac "$server" 18181 |
+    zutcp_forward_tap '            '; then
+  printf '        ok 1 - client\n'
+else
+  client_status=("${PIPESTATUS[@]}")
+  if ((client_status[0])); then
+    printf 'Zutcp client exited with status %s\n' "${client_status[0]}" >&2
+    status=${client_status[0]}
+  else
+    status=${client_status[1]}
+  fi
+  printf '        not ok 1 - client\n'
+fi
+
+printf '        # Subtest: server\n'
+server_status=0 server_tap_status=0
+zutcp_forward_tap '            ' <&"$server_tap" || server_tap_status=$?
+wait "$server_pid" || server_status=$?
 server_pid=
-zprove --exec cat "$out/client.tap" "$out/server.tap"
+wait "$diagnostic_forwarder" || server_tap_status=$?
+diagnostic_forwarder=
+if ((server_status)); then
+  printf 'Zutcp server exited with status %s\n' "$server_status" >&2
+fi
+if ((server_status || server_tap_status)); then
+  printf '        not ok 2 - server\n'
+  if ((!status)); then status=$((server_status ? server_status : server_tap_status)); fi
+else
+  printf '        ok 2 - server\n'
+fi
+exit "$status"

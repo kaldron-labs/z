@@ -16,7 +16,8 @@
 #include <zof/ZmTrap.hh>
 #include <zof/ZiFile.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 
@@ -32,9 +33,9 @@ static Zi::Path rotated(unsigned i)
   return path;
 }
 
-static void initPaths()
+static void initPaths(const Zi::Path &fixture)
 {
-  testRoot = ZiTestResidue::dir("age");
+  testRoot = fixture;
   basePath = ZiFile::append(testRoot, "file");
 }
 
@@ -45,18 +46,19 @@ static void cleanupAge()
     ZiFile::remove(rotated(i));
 }
 
-static void writeBase(const char *s)
+static bool writeBase(const char *s)
 {
   ZiFile f;
   if (f.open(basePath, ZiFile::Write | ZiFile::GC) != Zi::OK) {
     log_("open(age) failed: ", f.error());
-    Zm::exit(1);
+    return false;
   }
   if (f.write(s, static_cast<unsigned>(::strlen(s))) != Zi::OK) {
     log_("write(age) failed: ", f.error());
-    Zm::exit(1);
+    return false;
   }
   f.close();
+  return true;
 }
 
 static bool writePath(const Zi::Path &path, const char *s)
@@ -71,13 +73,13 @@ static ZtString<> readPath(const Zi::Path &path)
   ZiFile f;
   if (f.open(path, ZiFile::ReadOnly, 0777) != Zi::OK) {
     log_("open(", path, ") failed: ", f.error());
-    Zm::exit(1);
+    return {};
   }
   char buf[128];
   int n = f.read(buf, sizeof(buf));
   if (n < 0) {
     log_("read(", path, ") failed: ", f.error());
-    Zm::exit(1);
+    return {};
   }
   ZtString<> out;
   out << ZuCSpan(buf, static_cast<unsigned>(n));
@@ -87,31 +89,31 @@ static ZtString<> readPath(const Zi::Path &path)
 
 static void testAgeRotationBounded()
 {
-  ZuTestScope(testAgeRotationBounded);
+  ZuTestScopeRT(testAgeRotationBounded);
 
   cleanupAge();
 
-  writeBase("A");
+  ZuCheckRT(writeBase("A"), return);
   ZiFile::age(basePath, TestAge);
 
-  writeBase("B");
+  ZuCheckRT(writeBase("B"), return);
   ZiFile::age(basePath, TestAge);
 
-  writeBase("C");
+  ZuCheckRT(writeBase("C"), return);
   ZiFile::age(basePath, TestAge);
 
-  writeBase("D");
+  ZuCheckRT(writeBase("D"), return);
   ZiFile::age(basePath, TestAge);
 
-  ZuCheck(!ZiStat{basePath}.exists());
-  ZuCheck(ZiStat{rotated(1)}.exists());
-  ZuCheck(ZiStat{rotated(2)}.exists());
-  ZuCheck(ZiStat{rotated(3)}.exists());
-  ZuCheck(!ZiStat{rotated(4)}.exists());
+  ZuCheckRT(!ZiStat{basePath}.exists());
+  ZuCheckRT(ZiStat{rotated(1)}.exists());
+  ZuCheckRT(ZiStat{rotated(2)}.exists());
+  ZuCheckRT(ZiStat{rotated(3)}.exists());
+  ZuCheckRT(!ZiStat{rotated(4)}.exists());
 
-  ZuCheck(readPath(rotated(1)) == "D");
-  ZuCheck(readPath(rotated(2)) == "C");
-  ZuCheck(readPath(rotated(3)) == "B");
+  ZuCheckRT(readPath(rotated(1)) == "D");
+  ZuCheckRT(readPath(rotated(2)) == "C");
+  ZuCheckRT(readPath(rotated(3)) == "B");
 
   cleanupAge();
 }
@@ -182,16 +184,20 @@ static void testTreeRemovalError()
 
 int main(int argc, char **argv)
 {
-  ZiTestResidue::init("ZiFileAgeTest");
-  ZmTrap::sigintFn(&ZiTestResidue::cleanup);
+  ZiTest::init("ZiFileAgeTest");
+  ZuTestMain();
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZiFileAgeTest-age") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return 1;
   ZmTrap::trap();
 
-  initPaths();
+  initPaths(fixture.path());
   parse(argc, argv);
-  ZuTestMain();
   ZuTestCall(testAgeRotationBounded);
   ZuTestCall(testTreeAgeAndRemoval);
   ZuTestCall(testTreeDoesNotFollowSymlink);
   ZuTestCall(testTreeRemovalError);
+  ZuCheck(fixture.close() == Zi::OK);
   return 0;
 }

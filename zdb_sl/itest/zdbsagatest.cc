@@ -13,6 +13,7 @@
 #include <errno.h>
 #include <signal.h>
 #include <sys/wait.h>
+#include <fcntl.h>
 #include <unistd.h>
 #endif
 
@@ -27,7 +28,7 @@
 #include <zof/ZiMxConfig.hh>
 #include <zof/Zdb.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 #include "ZdbTest.hh"
 #include "ZdbRepairTest.hh"
 #include <zof/ZfbReflect.hh>
@@ -783,20 +784,15 @@ static void namespaces(bool maxID)
 
 static int child(const char *self, const char *option)
 {
-  ZiFile diagnostic;
-  if (auto root = ::getenv("Z_LOGDIR"); root && *root) {
-    auto path = ZiFile::append(ZiTestResidue::dir(option + 2), "child.log");
-    if (diagnostic.open(path, ZiFile::Write | ZiFile::GC) != Zi::OK) return -1;
-  }
 #ifndef _WIN32
-  int fd = diagnostic ? diagnostic.handle() : STDERR_FILENO;
   pid_t pid = fork();
   if (pid < 0) return -1;
   if (!pid) {
     // Keep child TAP out of the parent's TAP stream. After fork, only use
     // async-signal-safe operations until exec replaces the threaded process.
-    if (dup2(fd, STDOUT_FILENO) < 0 || dup2(fd, STDERR_FILENO) < 0) _exit(127);
-    if (fd > STDERR_FILENO) close(fd);
+    int fd = ::open("/dev/null", O_WRONLY);
+    if (fd < 0 || ::dup2(fd, STDOUT_FILENO) < 0) _exit(126);
+    if (fd != STDOUT_FILENO) ::close(fd);
     execl(self, self, option, static_cast<char *>(nullptr));
     _exit(127);
   }
@@ -813,11 +809,13 @@ static int child(const char *self, const char *option)
   STARTUPINFOA start{};
   start.cb = sizeof(start);
   start.dwFlags = STARTF_USESTDHANDLES;
-  HANDLE inherited = nullptr;
-  if (diagnostic && !DuplicateHandle(GetCurrentProcess(), diagnostic.handle(),
-      GetCurrentProcess(), &inherited, 0, TRUE, DUPLICATE_SAME_ACCESS)) return -1;
-  ZuGuard closeDiagnostic{[inherited] { if (inherited) CloseHandle(inherited); }};
-  start.hStdOutput = start.hStdError = inherited ? inherited : GetStdHandle(STD_ERROR_HANDLE);
+  SECURITY_ATTRIBUTES attrs{sizeof(attrs), nullptr, TRUE};
+  HANDLE discard = CreateFileA("NUL", GENERIC_WRITE,
+    FILE_SHARE_READ | FILE_SHARE_WRITE, &attrs, OPEN_EXISTING, 0, nullptr);
+  if (discard == INVALID_HANDLE_VALUE) return -1;
+  ZuGuard closeOutput{[discard] { CloseHandle(discard); }};
+  start.hStdOutput = discard;
+  start.hStdError = GetStdHandle(STD_ERROR_HANDLE);
   start.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
   PROCESS_INFORMATION process{};
   if (!CreateProcessA(nullptr, command.data(), nullptr, nullptr, TRUE, 0,
@@ -861,17 +859,12 @@ int main(int argc, char **argv)
   Options options;
   if (ZfCLI::load(options, argc, argv) != 1) return 1;
   bool childMode = options.crash || options.uncommitted;
-  ZiLog::init("zdbsagatest");
-  if (childMode) {
-    ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
-  } else {
-    ZiTestResidue::init("zdbsagatest");
-    ZiTestResidue::setLogSink();
-  }
+  ZiTest::init("zdbsagatest");
   ZiLog::start();
   if (childMode) {
     ZuTestMain();
     ZuTestCall(exercise, options.crash ? Mode::Crash : Mode::NoCommit);
+    ZiLog::stop();
     return 1; // a successful cut never returns
   }
   ZuTestMain();

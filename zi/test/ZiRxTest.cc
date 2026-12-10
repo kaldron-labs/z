@@ -15,7 +15,7 @@
 #include <zof/ZiMultiplex.hh>
 #include <zof/ZiRx.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -540,9 +540,7 @@ using namespace ZiRxTest_;
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZiRxTest");
-  ZiLog::init("ZiRxTest");
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path(ZiTestResidue::logPath())));
+  ZiTest::init("ZiRxTest");
 
   ZuTestMain();
   ZuTestCall(testRecvMemFragmented);

@@ -6,11 +6,13 @@
 
 #include <string.h>
 
+#include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZmRBTree.hh>
 #include <zof/ZpbReflect.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 #include "zpbtestutil.hh"
 
 using namespace ZuTestUtil;
@@ -87,12 +89,12 @@ static bool schema(const Zi::Path &path)
   return !builder.failed() && verifySchema(bytes) && writeBytes(path, bytes);
 }
 
-static int peer(const Zi::Path &cwd, ZuCSpan kind, ZuCSpan mode)
+static int peer(const Zi::Path &cwd, ZuCSpan kind, ZuCSpan mode, const Zi::Path &diagnostic = {})
 {
   auto path = [&cwd](ZuCSpan name) {
     return ZiFile::append(cwd, Zi::Path{name});
   };
-  return run(Zi::Path{Zpb_GO_PEER}, cwd, path("peer.log"),
+  return run(Zi::Path{Zpb_GO_PEER}, cwd, diagnostic,
     "-schema", path("schema.pb"), "-kind", kind, "-mode", mode,
     "-input", path("input.pb"), "-output", path("output.pb"));
 }
@@ -101,7 +103,13 @@ template <typename Facet>
 static void row(ZuCSpan mode)
 {
   ZuTestScopeRT(row);
-  auto cwd = ZiTestResidue::dir(mode);
+  ZiTestDir fixture;
+  bool ready = fixture.init(mode) == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto cwd = fixture.path();
   auto path = [&cwd](ZuCSpan name) {
     return ZiFile::append(cwd, Zi::Path{name});
   };
@@ -148,7 +156,13 @@ static void row(ZuCSpan mode)
 static void blobs()
 {
   ZuTestScopeRT(blobs);
-  auto cwd = ZiTestResidue::dir("blobs");
+  ZiTestDir fixture;
+  bool ready = fixture.init("zpbgotest-blobs") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto cwd = fixture.path();
   auto path = [&cwd](ZuCSpan name) {
     return ZiFile::append(cwd, Zi::Path{name});
   };
@@ -191,7 +205,13 @@ static void blobs()
 static void invalid()
 {
   ZuTestScopeRT(invalid);
-  auto cwd = ZiTestResidue::dir("invalid");
+  ZiTestDir fixture;
+  bool ready = fixture.init("zpbgotest-invalid") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto cwd = fixture.path();
   auto path = [&cwd](ZuCSpan name) {
     return ZiFile::append(cwd, Zi::Path{name});
   };
@@ -202,17 +222,18 @@ static void invalid()
     {"\xff\xff\xff\xff\xff\xff\xff\xff\xff\x02", 10},
     {"\x81\x80\x40", 3} // over Go's configured 1 MiB message limit
   };
+  auto diagnostic = path("peer.stderr");
   for (auto frame : frames) {
     ZuCheckRT(writeBytes(path("input.pb"), frame));
-    ZuCheckRT(peer(cwd, "blob", "delimited") == 1);
-    ZuCheckRT(read(path("peer.log")).find("message 0:") >= 0);
+    ZuCheckRT(peer(cwd, "blob", "delimited", diagnostic) == 1);
+    ZuCheckRT(read(diagnostic).find("message 0:") >= 0);
   }
 }
 
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("zpbgotest");
+  ZiTest::init("zpbgotest");
   ZuTestMain();
   ZuTestCall((row<ZuFacet::PB>), "raw");
   ZuTestCall((row<ZuFacet::PrefixedPB>), "delimited");

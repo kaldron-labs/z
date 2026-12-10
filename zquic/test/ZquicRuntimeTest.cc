@@ -16,6 +16,7 @@
 
 #include <iostream>
 
+#include <zof/ZuLib.hh>
 #include <zof/ZuBox.hh>
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZtString.hh>
@@ -26,7 +27,8 @@
 #include <zof/ZfJSON.hh>
 #include <zof/Zquic.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 #include "ZquicTestPorts.hh"
 
@@ -1172,8 +1174,7 @@ ZuTuple<unsigned, bool> challengeSizes(ZuCSpan sequence)
 static void dumpDiag(
   const char *name, const Zquic::LinkDiag &d, const Zquic::CryptoDiag &c)
 {
-  std::cout <<
-    "# " << name <<
+  ZiLOG(Info, "ZquicRuntimeTest", (ZeString{} << name <<
     " endpointReady=" << uint64_t(d.rx.endpointReady) <<
     " datagramsRx=" << uint64_t(d.rx.datagramsRx) <<
     " bytesRx=" << uint64_t(d.rx.bytesRx) <<
@@ -1195,11 +1196,11 @@ static void dumpDiag(
     " handshakeComplete=" << uint64_t(d.rx.handshakeComplete) <<
     " tlsHandled=" << c.tlsMessagesHandled <<
     " tlsEmitted=" << c.tlsMessagesEmitted <<
-    " secrets=" << c.secretsInstalled <<
-    '\n';
+    " secrets=" << c.secretsInstalled));
 }
 
 struct TempDir {
+  ZiTestDir	directory;
   Zi::Path	path;
   ZtString<>	certPath;
   ZtString<>	keyPath;
@@ -1209,7 +1210,8 @@ struct TempDir {
     static unsigned counter;
     Zi::Name name;
     name << "case" << ZuBox<unsigned>{++counter};
-    path = ZiTestResidue::dir(name);
+    if (directory.init(name) != Zi::OK) return false;
+    path = directory.path();
     certPath << path << "/cert.pem";
     keyPath << path << "/key.pem";
 
@@ -1394,6 +1396,9 @@ void testResetBindingSource()
 {
   ZuTestScopeRT(testResetBindingSource);
   TempDir temp;
+  ZuGuard cleanupFixture{[&temp]() {
+    ZuCheckRT(temp.directory.close() == Zi::OK);
+  }};
   bool cert = temp.init();
   Zquic_CheckRT_1(cert, "stateless reset source certificate generation failed");
   if (!cert) return;
@@ -1457,6 +1462,9 @@ void testServerBindings()
     " provider-default-count=", ZiIOBuf_DefltCount,
     " builtin backing grows; finite providers impose their own shared bound");
   TempDir temp;
+  ZuGuard cleanupFixture{[&temp]() {
+    ZuCheckRT(temp.directory.close() == Zi::OK);
+  }};
   bool cert = temp.init();
   Zquic_CheckRT_1(cert, "shared listener certificate generation failed");
   if (!cert) return;
@@ -1714,8 +1722,9 @@ void testEndpointOpen()
   auto clientDiag = diag(clientLink);
   if (clientDiag.failures()) {
     dumpDiag("client failures", clientDiag, clientLink->crypto().diag());
-    std::cout << "# rx failures=" << uint64_t(clientDiag.rx.failures) <<
-      " tx failures=" << uint64_t(clientDiag.tx.failures) << '\n';
+    ZiLOG(Info, "ZquicRuntimeTest", (ZeString{} <<
+      "rx failures=" << uint64_t(clientDiag.rx.failures) <<
+      " tx failures=" << uint64_t(clientDiag.tx.failures)));
   }
   ZuCHECK(!clientDiag.failures(),
     "runtime client failure diagnostics mismatch");
@@ -1810,8 +1819,9 @@ void testEndpointOpen()
   unsigned probes = routeEnd.probes - routeStart.probes;
   unsigned writes = routeEnd.inserts - routeStart.inserts;
   unsigned walks = routeEnd.walks - routeStart.walks;
-  std::cout << "# established server short datagrams=" << packets << " probes=" << probes
-    << " route inserts=" << writes << " local CID walks=" << walks << '\n';
+  ZiLOG(Info, "ZquicRuntimeTest", (ZeString{} <<
+    "established server short datagrams=" << packets << " probes=" << probes <<
+    " route inserts=" << writes << " local CID walks=" << walks));
   ZuCHECK(packets && probes == packets && !writes && !walks,
     "established ACK/STREAM dispatch must do one probe and zero CID maintenance");
 
@@ -1936,6 +1946,7 @@ void testEndpointOpen()
 #endif
 
   mx.stop();
+  ZuCheck(temp.directory.close() == Zi::OK);
 }
 
 void testHandshakeCryptoLoss()
@@ -1943,6 +1954,9 @@ void testHandshakeCryptoLoss()
   ZuTestScopeRT(testHandshakeCryptoLoss);
 
   TempDir temp;
+  ZuGuard cleanupFixture{[&temp]() {
+    ZuCheckRT(temp.directory.close() == Zi::OK);
+  }};
   Zquic_CheckRT_1(temp.init(), "loss runtime temporary TLS certificate failed");
 
   for (unsigned dropHandshake = 0; dropHandshake < 2; ++dropHandshake) {
@@ -2060,6 +2074,9 @@ void testTLSOutputFailure()
   ZuTestScopeRT(testTLSOutputFailure);
 
   TempDir temp;
+  ZuGuard cleanupFixture{[&temp]() {
+    ZuCheckRT(temp.directory.close() == Zi::OK);
+  }};
   if (!temp.init()) {
     Zquic_CheckRT_1(false, "TLS output failure fixture certificate failed");
     return;
@@ -2165,6 +2182,9 @@ void testHandshakeKeyRetirement()
   ZuTestScopeRT(testHandshakeKeyRetirement);
 
   TempDir temp;
+  ZuGuard cleanupFixture{[&temp]() {
+    ZuCheckRT(temp.directory.close() == Zi::OK);
+  }};
   Zquic_CheckRT_1(temp.init(), "key retirement TLS certificate failed");
   ZiMultiplex mx(
     ZiMxParams().scheduler([](auto &s) {
@@ -2257,6 +2277,9 @@ void testMigrationLoss()
   ZuTestScopeRT(testMigrationLoss);
 
   TempDir temp;
+  ZuGuard cleanupFixture{[&temp]() {
+    ZuCheckRT(temp.directory.close() == Zi::OK);
+  }};
   bool cert = temp.init();
   Zquic_CheckRT_1(cert, "migration loss certificate failed");
   if (!cert) return;
@@ -2443,6 +2466,9 @@ void testPreferredBindings(bool v6, bool differentIP, bool keepTuple)
 {
   ZuTestScopeRT(testPreferredBindings);
   TempDir temp;
+  ZuGuard cleanupFixture{[&temp]() {
+    ZuCheckRT(temp.directory.close() == Zi::OK);
+  }};
   bool cert = temp.init();
   Zquic_CheckRT_1(cert, "preferred listener certificate generation failed");
   if (!cert) return;
@@ -2655,6 +2681,9 @@ void testPreferredStop(bool atCommit)
 {
   ZuTestScopeRT(testPreferredStop);
   TempDir temp;
+  ZuGuard cleanupFixture{[&temp]() {
+    ZuCheckRT(temp.directory.close() == Zi::OK);
+  }};
   bool cert = temp.init();
   Zquic_CheckRT_1(cert, "preferred shutdown certificate generation failed");
   if (!cert) return;
@@ -2991,6 +3020,7 @@ void testSrvMultiCxn()
   server.final();
 
   mx.stop();
+  ZuCheck(temp.directory.close() == Zi::OK);
 }
 
 void testClientPendingStart()
@@ -3431,6 +3461,7 @@ void testRetryAddrValidate(bool forceFailure = false)
 #endif
 
   mx.stop();
+  ZuCheck(temp.directory.close() == Zi::OK);
 }
 
 void testRejectedTokenQLog()
@@ -3438,6 +3469,9 @@ void testRejectedTokenQLog()
   ZuTestScopeRT(testRejectedTokenQLog);
 
   TempDir temp;
+  ZuGuard cleanupFixture{[&temp]() {
+    ZuCheckRT(temp.directory.close() == Zi::OK);
+  }};
   Zquic_CheckRT_1(temp.init(), "rejected-token runtime temporary TLS certificate failed");
   ZtString<> qlogPath = temp.pathOf("rejected-token.sqlog");
   ZtString<> policyQlogPath = temp.pathOf("policy-token.sqlog");
@@ -3762,12 +3796,13 @@ void testIdleTimeoutQLog()
 #endif
 
   mx.stop();
+  ZuCheck(temp.directory.close() == Zi::OK);
 }
 
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZquicRuntimeTest");
+  ZiTest::init("ZquicRuntimeTest");
   ZuTestMain();
   ZuTestCall(testServerBindings);
   ZuTestCall(testResetBindingSource);

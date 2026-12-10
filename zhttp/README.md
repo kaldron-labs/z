@@ -701,8 +701,8 @@ Configure `-DZ_INTEROP_MODULES=zhttp` with curl and OpenSSL available, then
 run the H2 gate with:
 
 ```sh
-cmake --build --preset gcc-release --target zhttp-h2-interop
-ctest --preset gcc-release -R '^zhttp-h2-interop$' --output-on-failure
+cmake --build --preset gcc-release --target zhttp-interop-tests
+ctest --preset gcc-release -L '^zhttp-interop$' --output-on-failure
 ```
 
 Set `ZHTTP_H2_ARTIFACTS` to the failure-residue directory and

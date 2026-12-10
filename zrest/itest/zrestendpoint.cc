@@ -20,7 +20,7 @@
 #include <stdio.h>
 
 #include "ZhttpTestUtil.hh"
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -1060,11 +1060,11 @@ void multiplexed(bool h3)
     redirected->done.timedwait(Zm::now(10)) == 0;
   if (!redirectedFinished || redirected->processed.load_() != 1 ||
       redirected->failures.load_() || app.received.load_() != 4)
-    fprintf(stderr, "redirect: h3=%u finished=%u processed=%u failures=%u "
-      "received=%u invalid=%u failure=%d http=%d\n",
-      unsigned(h3), unsigned(redirectedFinished), redirected->processed.load_(),
-      redirected->failures.load_(), app.received.load_(), app.invalid.load_(),
-      redirected->failureCode.load_(), redirected->httpCode.load_());
+    ZiLOG(Error, "zrestendpoint", (ZeString{} << "redirect: h3=" << h3 <<
+      " finished=" << redirectedFinished << " processed=" << redirected->processed.load_() <<
+      " failures=" << redirected->failures.load_() << " received=" << app.received.load_() <<
+      " invalid=" << app.invalid.load_() << " failure=" << redirected->failureCode.load_() <<
+      " http=" << redirected->httpCode.load_()));
   ZuCheck(redirectedFinished && redirected->processed.load_() == 1 &&
     !redirected->failures.load_() && app.received.load_() == 4);
   ZuCheck(!first->processed.load_() && !first->failures.load_());
@@ -1079,11 +1079,11 @@ void multiplexed(bool h3)
   if (!eventFinished || events->events.load_() != 2 ||
       events->completed.load_() != 1 || events->failures.load_() ||
       events->invalid.load_())
-    fprintf(stderr, "events: h3=%u finished=%u events=%u completed=%u "
-      "failures=%u invalid=%u failure=%d http=%d\n",
-      unsigned(h3), unsigned(eventFinished), events->events.load_(),
-      events->completed.load_(), events->failures.load_(), events->invalid.load_(),
-      events->failureCode.load_(), events->httpCode.load_());
+    ZiLOG(Error, "zrestendpoint", (ZeString{} << "events: h3=" << h3 <<
+      " finished=" << eventFinished << " events=" << events->events.load_() <<
+      " completed=" << events->completed.load_() << " failures=" << events->failures.load_() <<
+      " invalid=" << events->invalid.load_() << " failure=" << events->failureCode.load_() <<
+      " http=" << events->httpCode.load_()));
   ZuCheck(eventFinished && events->events.load_() == 2 &&
     events->completed.load_() == 1 && !events->failures.load_() &&
     !events->invalid.load_());
@@ -1297,12 +1297,11 @@ void call()
     result->done.timedwait(Zm::now(10)) == 0;
   if (!finished || result->processed.load_() != 1 ||
       result->failures.load_())
-    fprintf(stderr, "endpoint: responseAccepted=%u queued=%u buildFailures=%llu "
-      "transportFailures=%llu processed=%u failures=%u\n",
-      app.responseAccepted.load_(), server.queuedResponses(),
-      (unsigned long long)server.responseBuildFailures(),
-      (unsigned long long)server.transportFailures(),
-      result->processed.load_(), result->failures.load_());
+    ZiLOG(Error, "zrestendpoint", (ZeString{} << "endpoint: responseAccepted=" <<
+      app.responseAccepted.load_() << " queued=" << server.queuedResponses() <<
+      " buildFailures=" << server.responseBuildFailures() <<
+      " transportFailures=" << server.transportFailures() <<
+      " processed=" << result->processed.load_() << " failures=" << result->failures.load_()));
   ZuCheckRT(finished);
   ZuCheckRT(result->processed.load_() == 1 &&
     !result->failures.load_());
@@ -1628,7 +1627,7 @@ void call()
 int main(int argc, char **argv)
 {
   ZuTestUtil::parse(argc, argv);
-  ZiTestResidue::init("zrestendpoint");
+  ZiTest::init("zrestendpoint");
   ZuTestMain();
   ZuTestCall(ZrestEndpointTest_::h2);
   ZuTestCall(ZrestEndpointTest_::h3);

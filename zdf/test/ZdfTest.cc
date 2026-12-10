@@ -4,17 +4,20 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <iostream>
+#include <string.h>
+#include <atomic>
 
 #include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
 #include <zof/ZmTrap.hh>
 
 #include <zof/ZtcHash.hh>
 #include <zof/ZtcHeap.hh>
 
+#include <zof/ZiLog.hh>
 #include <zof/ZiMxConfig.hh>
 
 #include <zof/Zfb.hh>
@@ -24,7 +27,7 @@
 #include <zof/ZdfStore.hh>
 
 #include "ZdfTestCf.hh"
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -43,11 +46,26 @@ ZuPtr<Zdf::Store> store;
 // multiplexer
 ZuPtr<ZiMultiplex> mx;
 
-ZmSemaphore done;
+static ZmSemaphore done;
+static ZmAtomic<unsigned> ready = 0, finished = 0;
+static std::atomic<bool> interrupted{false};
+static_assert(decltype(interrupted)::is_always_lock_free);
 
-void sigint()
+static void sigint()
 {
-  log_("SIGINT");
+  interrupted.store(true, std::memory_order_relaxed);
+  done.post();
+}
+
+static void waitFor(const ZmAtomic<unsigned> &complete)
+{
+  // A wakeup from SIGINT does not establish that the operation has completed.
+  while (!complete) done.wait();
+}
+
+static void finish()
+{
+  finished = 1;
   done.post();
 }
 
@@ -62,11 +80,6 @@ ZfStruct(, Frame,
   (v1,	(Ctor<0>, Series, Index, Delta),		UInt64),
   ((v2, Fn),	(Series, Delta, NDP<9>),		Fixed));
 
-void usage() {
-  std::cerr << "Usage: zdftest\n" << std::flush;
-  ::exit(1);
-}
-
 using DF = Zdf::DataFrame<Frame, false>;
 using DFWriter = DF::Writer;
 
@@ -79,9 +92,9 @@ struct Test {
   }
   void run_opened(ZmRef<DF> df_) {
     if (!df_) {
-      ZiLOG(Fatal, "zdftest", "data frame open failed");
+      ZiLOG(Fatal, "ZdfTest", "data frame open failed");
       failure = "data frame open failed";
-      done.post();
+      finish();
       return;
     }
     df = ZuMv(df_);
@@ -89,14 +102,14 @@ struct Test {
       if (count == 300) run_read1();
       else {
 	failure = "unexpected persisted dataframe length";
-	done.post();
+	finish();
       }
       return;
     }
     df->write({this, ZmFnPtr<&Test::run_write>{}}, []{
-      ZiLOG(Fatal, "zdftest", "data frame write failed");
+      ZiLOG(Fatal, "ZdfTest", "data frame write failed");
       failure = "data frame write failed";
-      done.post();
+      finish();
     });
   }
   void run_write(ZmRef<DFWriter> w) {
@@ -113,9 +126,9 @@ struct Test {
     using Ctrl = Zdf::FieldRdrCtrl<Field>;
     df->find<Field>(
       ZuFixed{20, 0}, {this, ZmFnPtr<&Test::run_read2<Ctrl>>{}}, []{
-	ZiLOG(Fatal, "zdftest", "data frame read1 failed");
+	ZiLOG(Fatal, "ZdfTest", "data frame read1 failed");
 	failure = "data frame read1 failed";
-	done.post();
+	finish();
       });
   }
   template <typename Ctrl>
@@ -123,15 +136,15 @@ struct Test {
     ZdfTestCheck(v.mantissa == 20 && !v.ndp);
     df->seek<ZfField(Frame, v2)>(
       rc.stop(), {this, ZmFnPtr<&Test::run_read3<Ctrl>>{}}, []{
-	ZiLOG(Fatal, "zdftest", "data frame read2 failed");
+	ZiLOG(Fatal, "ZdfTest", "data frame read2 failed");
 	failure = "data frame read2 failed";
-	done.post();
+	finish();
       });
     return false;
   }
   template <typename Ctrl>
   bool run_read3(Ctrl &rc, ZuFixed v) {
-    ZiLOG(Debug, "zdftest", ([v](auto &s) { s << "v=" << v; }));
+    ZiLOG(Debug, "ZdfTest", ([v](auto &s) { s << "v=" << v; }));
     ZdfTestCheck(v.mantissa == 20 * 42);
     ZdfTestCheck(v.ndp == 9);
     rc.fn({this, ZmFnPtr<&Test::run_read4<Ctrl>>{}});
@@ -140,14 +153,14 @@ struct Test {
   }
   template <typename Ctrl>
   bool run_read4(Ctrl &rc, ZuFixed v) {
-    ZiLOG(Debug, "zdftest", ([v](auto &s) { s << "v=" << v; }));
+    ZiLOG(Debug, "ZdfTest", ([v](auto &s) { s << "v=" << v; }));
     ZdfTestCheck(v.mantissa == 200 * 42);
     ZdfTestCheck(v.ndp == 9);
     df->seek<ZfField(Frame, v1)>(
       rc.stop(), {this, ZmFnPtr<&Test::run_read5<Ctrl>>{}}, []{
-	ZiLOG(Fatal, "zdftest", "data frame read4 failed");
+	ZiLOG(Fatal, "ZdfTest", "data frame read4 failed");
 	failure = "data frame read4 failed";
-	done.post();
+	finish();
       });
     return false;
   }
@@ -162,20 +175,20 @@ struct Test {
     ZdfTestCheck(v.mantissa == 100 && !v.ndp);
     df->seek<ZfField(Frame, v2)>(
       rc.stop(), {this, ZmFnPtr<&Test::run_read7<Ctrl>>{}}, []{
-	ZiLOG(Fatal, "zdftest", "data frame read6 failed");
+	ZiLOG(Fatal, "ZdfTest", "data frame read6 failed");
 	failure = "data frame read6 failed";
-	done.post();
+	finish();
       });
     return false;
   }
   template <typename Ctrl>
   bool run_read7(Ctrl &rc, ZuFixed v) {
-    ZiLOG(Debug, "zdftest", ([v](auto &s) { s << "v=" << v; }));
+    ZiLOG(Debug, "ZdfTest", ([v](auto &s) { s << "v=" << v; }));
     ZdfTestCheck(v.mantissa == 100 * 42);
     ZdfTestCheck(v.ndp == 9);
     rc.stop();
     completed = 1;
-    done.post();
+    finish();
     return false;
   }
 };
@@ -208,13 +221,15 @@ Test test;
 
 int main(int argc, char **argv)
 {
+  ZiTest::init("ZdfTest");
+  if (argc != 1 && (argc != 2 || ::strcmp(argv[1], "-q"))) {
+    ZiLOG(Error, "ZdfTest", "Usage: ZdfTest [-q]");
+    ZiLog::stop();
+    return 1;
+  }
   parse(argc, argv);
   ZuTestMain();
   auto module = zdftest::storeModule();
-  ZiTestResidue::init("ZdfTest");
-  ZiLog::init("zdftest");
-  ZiLog::level(0);
-  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   ZmTrap::sigintFn(sigint);
@@ -234,49 +249,51 @@ int main(int argc, char **argv)
 
     db->init(ZuMv(dbCf), mx, ZdbHandler{
       .upFn = [](Zdb *, ZdbHost *host) {
-	ZiLOG(Info, "zdftest", ([id = host ? ZuID{host->id()} : ZuID{"unset"}](auto &s) {
+	ZiLOG(Info, "ZdfTest", ([id = host ? ZuID{host->id()} : ZuID{"unset"}](auto &s) {
 	  s << "ACTIVE (was " << id << ')';
 	}));
+	ready = 1;
 	done.post();
       },
       .downFn = [](Zdb *, bool) {
-	ZiLOG(Info, "zdftest", "INACTIVE");
+	ZiLOG(Info, "ZdfTest", "INACTIVE");
       }
     }, zdftest::testStore(module));
 
     store = new Zdf::Store{};
     store->init(db);
 
-    if (!mx->start()) throw ZeEXCEPT(Fatal, "zdftest", "multiplexer start failed");
-    if (!db->start()) throw ZeEXCEPT(Fatal, "zdftest", "database start failed");
-    done.wait(); // ensure active
+    if (!mx->start()) throw ZeEXCEPT(Fatal, "ZdfTest", "multiplexer start failed");
+    if (!db->start()) throw ZeEXCEPT(Fatal, "ZdfTest", "database start failed");
+    waitFor(ready);
 
-    store->run(0, []() {
-      store->open([](bool ok) {
-	if (!ok) failure = "opening Zdf store";
-	if (ok)
-	  test.run();
-	else
-	  done.post();
+    if (!interrupted) {
+      store->run(0, []() {
+        store->open([](bool ok) {
+	  if (!ok) failure = "opening Zdf store";
+	  if (ok)
+	    test.run();
+	  else
+	    finish();
+        });
       });
-    });
-
-    done.wait();
+      waitFor(finished);
+    }
 
     db->stop(); // closes all tables
 
     db->final();
 
-    // ZiLOG(Debug, "zdftest", (ZeString{} << '\n' << Ztc::hashCSV()));
-    // ZiLOG(Debug, "zdftest", (ZeString{} << '\n' << Ztc::heapCSV()));
+    // ZiLOG(Debug, "ZdfTest", (ZeString{} << '\n' << Ztc::hashCSV()));
+    // ZiLOG(Debug, "ZdfTest", (ZeString{} << '\n' << Ztc::heapCSV()));
 
     lifecycleOK = true;
-  } catch (const ZeException &e) {
-    log_(e);
+  } catch (ZeException &e) {
+    ZiLogEvent(ZuMv(e));
   } catch (const ZeError &e) {
-    log_(e);
+    ZiLOG(Fatal, "ZdfTest", e.message());
   } catch (...) {
-    log_("unknown exception");
+    ZiLOG(Fatal, "ZdfTest", "unknown exception");
   }
 
   if (mx) mx->stop();
@@ -284,11 +301,12 @@ int main(int argc, char **argv)
   db = {};
   mx = {};
 
-  ZiLog::stop();
+  if (interrupted) ZiLOG(Info, "ZdfTest", "SIGINT");
 
   const char *failed = failure;
-  ZuCHECK(lifecycleOK && completed && !failed,
-    failed ? failed : "test did not complete", " in ",
+  ZuCHECK(!interrupted && lifecycleOK && completed && !failed,
+    interrupted ? "interrupted" : failed ? failed : "test did not complete", " in ",
     "dataframe lifecycle and queries");
+  ZiLog::stop();
   return 0;
 }

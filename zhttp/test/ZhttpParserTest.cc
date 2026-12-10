@@ -18,7 +18,7 @@
 #include <zof/ZmSingleton.hh>
 #include <zof/ZtString.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -1183,9 +1183,8 @@ using namespace ZhttpParserTest_;
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZhttpParserTest");
-  ZiLog::init("ZhttpParserTest");
-  ZiTestResidue::setLogSink();
+  ZiTest::init("ZhttpParserTest");
+
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(selectedHeaderRxFragments);

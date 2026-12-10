@@ -596,13 +596,13 @@ int main(int argc, char **argv)
 
   parse(argc, argv);
 #if defined(Zhttp_TEST_H1TCP)
-  ZiTestResidue::init("ZhttpH1MessageTest");
+  ZiTest::init("ZhttpH1MessageTest");
 #elif defined(Zhttp_TEST_H1TLS)
-  ZiTestResidue::init("ZhttpH1TLSMessageTest");
+  ZiTest::init("ZhttpH1TLSMessageTest");
 #elif defined(Zhttp_TEST_H2)
-  ZiTestResidue::init("ZhttpH2MessageTest");
+  ZiTest::init("ZhttpH2MessageTest");
 #elif defined(Zhttp_TEST_H3)
-  ZiTestResidue::init("ZhttpH3MessageTest");
+  ZiTest::init("ZhttpH3MessageTest");
 #endif
   ZuTestMain();
   ZuTestCall(catalogs);

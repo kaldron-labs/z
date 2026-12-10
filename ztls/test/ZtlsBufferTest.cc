@@ -34,7 +34,8 @@
 #include <zof/ZtlsEngineOpenSSL.hh>
 #include <zof/ZtlsPK.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 #include "ZtlsTestHandshake.hh"
 #include "ZtlsTestPorts.hh"
 #include <iostream>
@@ -51,6 +52,7 @@ constexpr unsigned SmallPayloadSize = 4u * 1024u;
 constexpr unsigned TimeoutSeconds = 15;
 
 struct TempDir {
+  ZiTestDir	directory;
   Zi::Path	path;
   ZtString<>	certPath;
   ZtString<>	certDERPath;
@@ -59,7 +61,8 @@ struct TempDir {
 
   bool init()
   {
-    path = ZiTestResidue::dir("fixtures");
+    if (directory.init("ZtlsBufferTest") != Zi::OK) return false;
+    path = directory.path();
 
     certPath << path << "/cert.pem";
     certDERPath << path << "/cert.der";
@@ -1527,10 +1530,7 @@ int main(int argc, char **argv)
 
   ZuTestUtil::parse(argc, argv);
 
-  ZiTestResidue::init("ZtlsBufferTest");
-
-  ZiLog::init("ZtlsBufferTest");
-  ZiLog::level(0);
+  ZiTest::init("ZtlsBufferTest");
 
   LogCapture capture;
   ZiLog::sink(ZiLog::lambdaSink([&capture](ZeLogBuf &buf, const ZeEventInfo &info) {
@@ -1560,4 +1560,5 @@ int main(int argc, char **argv)
   }
 
   ZiLog::stop();
+  ZuCheck(temp.directory.close() == Zi::OK);
 }

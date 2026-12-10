@@ -407,7 +407,7 @@ static void testFileChunks()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("zhttpdtest");
+  ZiTest::init("zhttpdtest");
   ZuTestMain();
   ZuTestCall(testOptionsLayout);
   ZuTestCall(testPathNormalize);

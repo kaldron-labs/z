@@ -41,15 +41,17 @@ cmake --build build/packet --target zutcppairtest zutcppooltest zutcpstacktest z
 sudo -n unshare --net bash zutcp/util/zutcpfixture.sh \
   bash zutcp/itest/zutcpmxfixture.sh \
   bash zutcp/itest/zutcpipfixture.sh \
-  ctest --test-dir build/packet -R '^zutcp(pair|pool|stack|ip|mx)test$' \
-    --no-tests=error --output-on-failure
+  zprove -- build/packet/bin/zutcppairtest build/packet/bin/zutcppooltest \
+    build/packet/bin/zutcpstacktest build/packet/bin/zutcpiptest build/packet/bin/zutcpmxtest
 ```
 
 Compilation runs unprivileged. The launcher creates anonymous private veth/dummy
 links and exports the existing `ZPKT_*` fixture variables. The mapping fixture
 adds private routes and static neighbors and disables checksum offload. Each
-subprocess fixture owns and cleans its extra namespaces and links. Tests retain
-failure diagnostics through the Zi residue helper.
+subprocess fixture owns and cleans its extra namespaces and links. The test
+streams peer assertions to zprove as TAP subtests. zprove captures diagnostics
+from the fixture and its peers in the test program’s log when run through Make
+or CTest.
 
 The ordinary directory `make test` target also includes the optional Ztcp and
 Ztls application drivers below. Use explicit native targets while developing TCP.
@@ -145,7 +147,7 @@ from passed native/Ztcp checks.
 ```sh
 cmake --build build/packet --target zutcpapptest zutcptlsapptest
 sudo -n unshare --net bash zutcp/util/zutcpfixture.sh \
-  ctest --test-dir build/packet -R '^zutcp(tls)?apptest$' --no-tests=error --output-on-failure
+  zprove -- build/packet/bin/zutcpapptest build/packet/bin/zutcptlsapptest
 ```
 
 For latency/throughput/profiling use the [benchmark](../bench/README.md) in a
@@ -166,8 +168,7 @@ peer IPs and checks that Tx opens no additional route-query sockets.
 
 ```sh
 cmake --build build/packet --target zutcpudptest
-sudo -n env ZPKT_RUN_FIXTURE=1 ctest --test-dir build/packet -R '^zutcpudptest$' \
-  --no-tests=error --output-on-failure
+sudo -n env ZPKT_RUN_FIXTURE=1 zprove -- build/packet/ZTestPrograms/zutcp-integration-tests/zutcpudptest
 ```
 
 The runner exercises both address families in both modes.
@@ -180,8 +181,7 @@ both directions over IPv4 and IPv6 using the AFP socket backend.
 
 ```sh
 cmake --build build/packet --target zutcpafptest
-sudo -n env ZPKT_RUN_FIXTURE=1 ctest --test-dir build/packet -R '^zutcpafptest$' \
-  --no-tests=error --output-on-failure
+sudo -n env ZPKT_RUN_FIXTURE=1 zprove -- build/packet/bin/zutcpafptest
 ```
 
 Each exchange gives the client and server their own namespaces and veth
@@ -201,7 +201,7 @@ to create a private network namespace.
 
 ```sh
 cmake --build build/packet --target zutcpdpdktest
-sudo -n ctest --test-dir build/packet -R '^zutcpdpdktest$' --no-tests=error --output-on-failure
+sudo -n zprove -- build/packet/bin/zutcpdpdktest
 ```
 
 `zutcpdpdktest` creates its own namespace with `iproute2`. It opens `net_ring_loopa`

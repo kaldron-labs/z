@@ -417,17 +417,14 @@ int main(int argc, char **argv)
       (options.control && options.size > Zws::MaxControl))
     usage();
 
-  ZiLog::init("zwsbench");
+  ZiTest::init("zwsbench");
   ZiLog::level(Ze::Warning);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
   ZiLog::start();
-  ZiTestResidue::init("zwsbench");
   TempDir temp;
   int rc = !temp.init() ? 1 :
     options.tls ?
       run<Zhttp::H1TLS>(options, temp) :
       run<Zhttp::H1TCP>(options, temp);
   ZiLog::stop();
-  ZiTestResidue::final(!rc);
   return rc;
 }

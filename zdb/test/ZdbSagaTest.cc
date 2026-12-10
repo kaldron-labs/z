@@ -16,7 +16,7 @@
 
 #include <zof/ZiLog.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 #include <zof/Zdb.hh>
 
@@ -2721,13 +2721,7 @@ int main(int argc, char **argv)
 {
   bool bench = argc == 5 && (!strcmp(argv[1], "--repair-bench") ||
       !strcmp(argv[1], "--repair-latency"));
-  ZiLog::init("ZdbSagaTest");
-  if (bench) {
-    ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
-  } else {
-    ZiTestResidue::init("ZdbSagaTest");
-    ZiTestResidue::setLogSink();
-  }
+  ZiTest::init("ZdbSagaTest");
   ZiLog::start();
   if (bench) {
     int result = RepairBench::run(ZuBox<unsigned>{argv[2]},

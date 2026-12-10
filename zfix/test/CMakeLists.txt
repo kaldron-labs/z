@@ -22,7 +22,10 @@ function(z_add_fix_schema_tests test library define failure first last)
     if(case EQUAL 0)
       set(should_compile ON)
     endif()
-    add_test(NAME "${test}-${case}" COMMAND "${CMAKE_COMMAND}"
+    set(name "${test}-${case}")
+    z_test_workspace("${name}" work)
+    z_add_tap_command("${name}" "${work}" "${CMAKE_COMMAND}"
+      "-DTEST_NAME=${name}"
       "-DCOMPILER=${CMAKE_CXX_COMPILER}" "-DCOMPILER_TARGET=${CMAKE_CXX_COMPILER_TARGET}"
       "-DSYSROOT=${CMAKE_SYSROOT}" "-DCOMPILE_FLAGS=${CMAKE_CXX_FLAGS}"
       "-DINCLUDE_DIRS=$<TARGET_PROPERTY:${library},INCLUDE_DIRECTORIES>" "-DDEBUG=${ZBuildDebug}"
@@ -30,8 +33,6 @@ function(z_add_fix_schema_tests test library define failure first last)
       "-DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/${test}.cc"
       "-DDEFINITION=${definition}" "-DEXPECTED=${failure}" "-DSHOULD_COMPILE=${should_compile}"
       -P "${CMAKE_CURRENT_SOURCE_DIR}/compile-schema.cmake")
-    z_set_test_dependency_path("${test}-${case}")
-    set_tests_properties("${test}-${case}" PROPERTIES LABELS zfix-unit)
   endforeach()
 endfunction()
 

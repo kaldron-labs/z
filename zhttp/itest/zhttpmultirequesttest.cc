@@ -138,7 +138,7 @@ static void testMultiRequestCLIAndOutput()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("zhttpmultirequesttest");
+  ZiTest::init("zhttpmultirequesttest");
   ZuTestMain();
   ZuTestCall(testMultiRequestCLIAndOutput);
 }

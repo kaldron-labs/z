@@ -24,16 +24,15 @@ function(z_add_fix_transport_test target source transport afxdp)
       Z_TAP_INTERPRETER "${Z_FIX_TEST_SHELL}")
   endif()
   z_register_tap_test("${target}")
-  set_tests_properties("${target}" PROPERTIES RUN_SERIAL TRUE)
+  z_set_tap_properties("${target}" PROPERTIES RUN_SERIAL TRUE)
   if(transport STREQUAL "tls" OR afxdp)
-    set_property(TEST "${target}" APPEND PROPERTY ENVIRONMENT
+    z_append_tap_property("${target}" ENVIRONMENT
       "Z_FIX_TEST_SHELL=${Z_FIX_TEST_SHELL}" "Z_FIX_TEST_BINARY=$<TARGET_FILE:${target}>"
       "Z_FIX_TEST_TRANSPORT=${transport}" "Z_FIX_TEST_AFXDP=${afxdp}"
       "Zfix_TEST_OPENSSL=${Z_FIX_TEST_OPENSSL}")
   endif()
   if(afxdp)
-    set_tests_properties("${target}" PROPERTIES LABELS zfix-afxdp)
-    set_property(TEST "${target}" APPEND PROPERTY ENVIRONMENT
+    z_append_tap_property("${target}" ENVIRONMENT
       "Z_FIX_TEST_BASH=${Z_FIX_TEST_BASH}")
   endif()
 endfunction()
@@ -65,7 +64,7 @@ target_link_libraries(zfix_demo PRIVATE Zfix)
 z_add_tap_test(zfix_demo_test)
 target_link_libraries(zfix_demo_test PRIVATE Zu)
 add_dependencies(zfix_demo_test zfix_demo)
-set_tests_properties(zfix_demo_test PROPERTIES RUN_SERIAL TRUE ENVIRONMENT
+z_set_tap_properties(zfix_demo_test PROPERTIES RUN_SERIAL TRUE ENVIRONMENT
   "ZFIX_DEMO_DIR=${CMAKE_CURRENT_SOURCE_DIR};ZFIX_DEMO_PROGRAM=$<TARGET_FILE:zfix_demo>;Zfix_TEST_OPENSSL=${Z_FIX_TEST_OPENSSL}")
 
 add_custom_target(native_io_test)
@@ -74,5 +73,9 @@ set_target_properties(native_io_test PROPERTIES
   Z_TAP_INTERPRETER "${Z_NODE_EXECUTABLE}")
 z_register_tap_test(native_io_test)
 add_dependencies(native_io_test zfix zfixd)
-set_tests_properties(native_io_test PROPERTIES RUN_SERIAL TRUE ENVIRONMENT
+z_set_tap_properties(native_io_test PROPERTIES RUN_SERIAL TRUE ENVIRONMENT
   "ZFIX_IO_TAP=1;ZFIX_IO_CLIENT=$<TARGET_FILE:zfix>;ZFIX_IO_SERVER=$<TARGET_FILE:zfixd>;Zfix_TEST_OPENSSL=${Z_FIX_TEST_OPENSSL}")
+
+if(TARGET zfix-afxdp-tests)
+  z_finish_tap_suite(zfix-afxdp-tests)
+endif()

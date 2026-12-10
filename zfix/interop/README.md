@@ -128,8 +128,8 @@ and wire assertions are documented together. [SBE and FIXP fixture guide](sbe/RE
 After building the SDK and configured fixture programs:
 
 ```sh
-make -C zfix/interop -j8
-make -C zfix/interop dependency-test
+cmake --build build/clang-release --target zfix-interop-tests
+ctest --test-dir build/clang-release -L '^zfix-interop$'
 ```
 
 `quickfixprobe` uses QuickFIX's own session/parser, memory stores and TCP/TLS
@@ -148,13 +148,12 @@ callback semaphores; workers never block to establish fixture ordering. No
 sleeps, SDK interception or sanitizer suppression establish shutdown ordering.
 
 [dependency-test](dependency-test) creates a disposable CA, SAN certificates and keys through
-OpenSSL. It verifies the TAP plan, then reruns the six session cases through the
-probe's JSON interface: every stdout line must decode as a readiness/result
-record, and TLS certificate diagnostics must remain in stderr. Successful fixture
-keys/logs are removed; failed runs use the repository's Node.js residue helper.
-Pass `--artifacts NEW_DIRECTORY` directly to the script to retain a successful
-run's configuration/diagnostic evidence. These are SDK prerequisites, not the
-four-pairing workload/protocol interoperability gate.
+OpenSSL. The script streams the probe's TAP to zprove, then reruns the six
+session cases through the probe's JSON interface. Each stdout line must
+decode as a readiness or result record. TLS certificate diagnostics must
+remain on stderr. The fixture removes its temporary workspace after either
+outcome. Pass `--artifacts NEW_DIRECTORY` to keep the fixture data from a
+successful run.
 
 The `quickfix`/`quickfixd` fixture programs use the independent SDK's own session,
 parser and bounded message store. Their shared workload model does not share
@@ -383,7 +382,8 @@ Build and run the codec fixture in the QuickFIX build directory configured above
 
 ```sh
 cmake --build ../z-fix-interop --target zfix-quickfix-codec-test --parallel 1
-ctest --test-dir ../z-fix-interop -R '^zfix-quickfix-codec-test$' --no-tests=error --output-on-failure
+zprove --norc -l "$PWD/logs" -- \
+  ../z-fix-interop/ZTestPrograms/zfix-interop-tests/zfix-quickfix-codec-test
 ```
 
 Set `quickfix_ROOT` to the pinned CMake installation when configuring.

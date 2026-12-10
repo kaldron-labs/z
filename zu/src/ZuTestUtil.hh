@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstring>
 #include <stdlib.h>
+#include <sstream>
 #include <streambuf>
 #include <string>
 
@@ -26,11 +27,22 @@
 namespace ZuTestUtil {
 
 inline bool verbose = true;
+using DiagFn = void (*)(ZuCSpan);
+inline DiagFn diagnostic = nullptr;
 
 template <typename ...Args>
 inline void log_(Args &&...args) {
-  if constexpr (sizeof...(args))
-    (std::cerr << ...<< ZuFwd<Args>(args)) << '\n';
+  if constexpr (sizeof...(args)) {
+    if (diagnostic) {
+      // Preserve ostream insertion for existing diagnostic arguments.
+      std::ostringstream text;
+      (text << ... << ZuFwd<Args>(args));
+      auto view = text.view();
+      diagnostic(ZuCSpan{view.data(), unsigned(view.size())});
+    } else {
+      (std::cerr << ... << ZuFwd<Args>(args)) << '\n';
+    }
+  }
 }
 template <typename ...Args>
 inline void log(Args &&...args) {
@@ -46,7 +58,7 @@ inline void usage(ZuCSpan name)
   ::exit(1);
 }
 
-bool parse(int argc, char **argv)
+inline bool parse(int argc, char **argv)
 {
   verbose = !::getenv("HARNESS_ACTIVE");
   for (int i = 1; i < argc; i++) {

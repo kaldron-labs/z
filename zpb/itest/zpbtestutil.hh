@@ -37,10 +37,17 @@ static Zi::Path executable(const Zi::Path &dir, ZuCSpan name)
 
 template <typename ...Args>
 static int run(const Zi::Path &exe, const Zi::Path &cwd,
-  const Zi::Path &log, Args &&...args)
+  const Zi::Path &diagnostic, Args &&...args)
 {
-  ZiFile output{log, ZiFile::Write | ZiFile::GC};
-  if (!output) return 255;
+  // Only cases that assert the child's error text supply a capture path.
+  ZiFile capture;
+  if (diagnostic && capture.open(diagnostic, ZiFile::Write | ZiFile::GC) != Zi::OK) return 255;
+#ifdef _WIN32
+  ZiFile discard{"NUL", ZiFile::WriteOnly | ZiFile::GC};
+#else
+  ZiFile discard{"/dev/null", ZiFile::WriteOnly | ZiFile::GC};
+#endif
+  if (!discard) return 255;
   ZfCLI::Argv argv;
   argv.push(ZfCLI::Arg{exe});
   (argv.push(ZfCLI::Arg{ZuFwd<Args>(args)}), ...);
@@ -53,8 +60,8 @@ static int run(const Zi::Path &exe, const Zi::Path &cwd,
   if (pid < 0) return 255;
   if (!pid) {
     alarm(Timeout);
-    if (chdir(cwd.data()) || dup2(output.handle(), STDOUT_FILENO) < 0 ||
-      dup2(output.handle(), STDERR_FILENO) < 0) _exit(255);
+    if (::chdir(cwd.data()) || ::dup2(discard.handle(), STDOUT_FILENO) < 0 ||
+        (capture && ::dup2(capture.handle(), STDERR_FILENO) < 0)) _exit(255);
     execv(exe.data(), const_cast<char *const *>(cargs.data()));
     _exit(127);
   }
@@ -63,8 +70,9 @@ static int run(const Zi::Path &exe, const Zi::Path &cwd,
   do waited = waitpid(pid, &status, 0); while (waited < 0 && errno == EINTR);
   return waited == pid && WIFEXITED(status) ? WEXITSTATUS(status) : 255;
 #else
-  SetHandleInformation(output.handle(), HANDLE_FLAG_INHERIT,
-    HANDLE_FLAG_INHERIT);
+  if (!SetHandleInformation(discard.handle(), HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT) ||
+      (capture && !SetHandleInformation(
+        capture.handle(), HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT))) return 255;
   Text command;
   for (const auto &arg : argv) {
     if (command) command << ' ';
@@ -73,8 +81,8 @@ static int run(const Zi::Path &exe, const Zi::Path &cwd,
   STARTUPINFOA start{};
   start.cb = sizeof(start);
   start.dwFlags = STARTF_USESTDHANDLES;
-  start.hStdOutput = output.handle();
-  start.hStdError = output.handle();
+  start.hStdOutput = discard.handle();
+  start.hStdError = capture ? capture.handle() : GetStdHandle(STD_ERROR_HANDLE);
   start.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
   PROCESS_INFORMATION process{};
   Text directory{cwd};

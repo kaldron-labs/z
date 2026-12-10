@@ -7,7 +7,7 @@ function(z_http_test target source)
   target_include_directories("${target}" PRIVATE "${PROJECT_SOURCE_DIR}/zquic/test")
   target_compile_definitions("${target}" PRIVATE ${ARGN})
   z_register_tap_test("${target}")
-  set_tests_properties("${target}" PROPERTIES RUN_SERIAL TRUE)
+  z_set_tap_properties("${target}" PROPERTIES RUN_SERIAL TRUE)
 endfunction()
 
 set(z_http_regular_tests

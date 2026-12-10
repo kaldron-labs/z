@@ -53,11 +53,11 @@ function(z_add_grpc_peer_test test runner peer dependency)
   add_dependencies("${test}" zgrpcgoclient zgrpcgoserver "${dependency}")
   set_target_properties("${test}" PROPERTIES Z_TAP_RUNNER "${CMAKE_CURRENT_SOURCE_DIR}/run-peer.sh")
   z_register_tap_test("${test}")
-  set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
+  z_set_tap_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
   get_filename_component(openssl_dir "${Z_GRPC_INTEROP_OPENSSL}" DIRECTORY)
   set_property(TARGET "${test}" PROPERTY Z_TAP_INTERPRETER "${Z_GRPC_INTEROP_SHELL}")
-  set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${openssl_dir}")
-  set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT
+  z_append_tap_property("${test}" ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${openssl_dir}")
+  z_append_tap_property("${test}" ENVIRONMENT
     "Z_GRPC_PEER=${peer}"
     "Z_GRPC_NODE=${Z_NODE_EXECUTABLE}" "Z_GRPC_RUNNER=${CMAKE_CURRENT_SOURCE_DIR}/${runner}"
     "Z_GRPC_CLIENT=$<TARGET_FILE:zgrpcgoclient>" "Z_GRPC_SERVER=$<TARGET_FILE:zgrpcgoserver>")
@@ -65,7 +65,7 @@ endfunction()
 
 z_add_grpc_peer_test(zgrpc-go-h2 run-go "${go_directory}/zgrpcpeer" zgrpc-go-peers)
 z_add_grpc_peer_test(zgrpc-go-h3 run-go "${go_directory}/zgrpch3peer" zgrpc-go-peers)
-set_property(TEST zgrpc-go-h3 APPEND PROPERTY ENVIRONMENT "Z_GRPC_GO_H3=1")
+z_append_tap_property(zgrpc-go-h3 ENVIRONMENT "Z_GRPC_GO_H3=1")
 
 option(Z_GRPC_DOTNET_INTEROP "Add the independent grpc-dotnet HTTP/3 peer" OFF)
 if(Z_GRPC_DOTNET_INTEROP)

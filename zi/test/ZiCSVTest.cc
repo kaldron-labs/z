@@ -13,7 +13,10 @@
 #include <zof/ZiCSV.hh>
 #include <zof/ZiFile.hh>
 
-#include "ZiTestResidue.hh"
+#include <zof/ZiLog.hh>
+
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 
@@ -42,9 +45,9 @@ bool contains(const ZtString<> &s, const char *needle)
   return ::memmem(span.data(), span.length(), needle, ::strlen(needle));
 }
 
-void initPaths()
+void initPaths(const Zi::Path &fixture)
 {
-  auto root = ZiTestResidue::dir("csv");
+  auto root = fixture;
   csvPath = ZiFile::append(root, "rows.csv");
   filteredPath = ZiFile::append(root, "filtered.csv");
   overflowPath = ZiFile::append(root, "overflow.csv");
@@ -57,6 +60,7 @@ ZtString<> readFile(const Zi::Path &path)
   ZiFile f;
   if (f.open(path, ZiFile::ReadOnly | ZiFile::GC) != Zi::OK) {
     log_("open(", path, ") failed: ", f.error());
+    ZiLog::stop();
     Zm::exit(1);
   }
   unsigned n = f.size();
@@ -64,6 +68,7 @@ ZtString<> readFile(const Zi::Path &path)
   int r = f.read(buf.data(), n);
   if (r < 0) {
     log_("read(", path, ") failed: ", f.error());
+    ZiLog::stop();
     Zm::exit(1);
   }
   buf.length(r);
@@ -225,16 +230,20 @@ using namespace ZiCSVTest_;
 
 int main(int argc, char **argv)
 {
-  ZiTestResidue::init("ZiCSVTest");
-  ZmTrap::sigintFn(&ZiTestResidue::cleanup);
+  ZiTest::init("ZiCSVTest");
+  ZuTestMain();
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZiCSVTest-csv") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return 1;
   ZmTrap::trap();
 
-  initPaths();
+  initPaths(fixture.path());
   parse(argc, argv);
-  ZuTestMain();
   ZuTestCall(testRoundTrip);
   ZuTestCall(testFilteredColumns);
   ZuTestCall(testOverflowMissingFile);
   ZuTestCall(testAppend);
+  ZuCheck(fixture.close() == Zi::OK);
   return 0;
 }

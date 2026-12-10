@@ -119,7 +119,7 @@ both endpoint roles. On Linux, enable it explicitly with CMake:
 cmake -S . -B ../z-grpc-dotnet -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DZ_COMPONENTS=grpc -DZ_INTEROP_MODULES=zgrpc -DZ_GRPC_DOTNET_INTEROP=ON
 cmake --build ../z-grpc-dotnet --target zgrpc-interop-tests --parallel 1
-ctest --test-dir ../z-grpc-dotnet -R '^zgrpc-dotnet-h3$' --output-on-failure
+ctest --test-dir ../z-grpc-dotnet -L '^zgrpc-interop$' --output-on-failure
 ```
 
 `Z_GRPC_DOTNET_INTEROP` defaults to off. Before configuring with it enabled,

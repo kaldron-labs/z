@@ -191,7 +191,7 @@ static void deadline(bool h3, bool zero = false)
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("zgrpcdeadlinetest");
+  ZiTest::init("zgrpcdeadlinetest");
   ZuTestMain();
   ZuTestCall(deadline, false);
   ZuTestCall(deadline, true);

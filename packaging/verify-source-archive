@@ -140,16 +140,15 @@ function verifySuite(report, label) {
   if (countTestCases(report, '[not(skipped)]')) return;
   for (const [fixture, adapter] of Object.entries(optionalWireFixtures)) {
     const reason = `skipped: ${adapter} wire fixture is not configured`;
-    const match = `contains(concat(translate(system-out, '\r', ''), '\n'), '${reason}\n')`;
-    if (countTestCases(report, `[@name='${fixture}' and ${match}]`)) return;
+    const match = `contains(system-out, '${fixture}') and contains(system-out, '${reason}')`;
+    if (countTestCases(report, `[@name='${label}' and ${match}]`)) return;
   }
   throw new Error(`no test passed or skipped for unavailable hardware in the required suite ${label}`);
 }
 
 function suites(args, build, work) {
   run('cmake', ['--build', build, '--parallel', args.jobs]);
-  const testEnv = { ...process.env };
-  delete testEnv.Z_LOGDIR;
+  const testEnv = { ...process.env, Z_LOGDIR: join(work, 'logs') };
   for (const [role, module] of args.suites) {
     const label = `${module}-${role}`;
     run('cmake', ['--build', build, '--parallel', args.jobs, '--target', `${label}-tests`]);

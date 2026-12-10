@@ -35,4 +35,4 @@ set_property(TARGET zrestmatrix PROPERTY Z_TAP_FILES
   "${CMAKE_CURRENT_BINARY_DIR}/go/zrestprobe" itest/zrestprobe
   "${CMAKE_CURRENT_BINARY_DIR}/go/zrestua" itest/zrestua)
 z_register_tap_test(zrestmatrix)
-set_tests_properties(zrestmatrix PROPERTIES RUN_SERIAL TRUE)
+z_set_tap_properties(zrestmatrix PROPERTIES RUN_SERIAL TRUE)

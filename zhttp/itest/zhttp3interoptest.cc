@@ -1240,8 +1240,6 @@ void testZhttpClientCaddyHttpsH3()
   ZmRef<Link> link = new Link{&client};
   link->connect(Zquic::Host{"localhost"}, port);
   ZuCHECK(waitDone(state.done), "Zhttp client->Caddy HTTPS/H3 timed out");
-  if (!state.response.complete || state.errors)
-    printFile("caddy log", caddy.logPath);
   ZuCHECK(!state.errors && state.response.complete &&
       state.response.status == 200 && state.response.body == "caddy-h3-ok",
     "Zhttp client->Caddy HTTPS/H3 response mismatch");
@@ -1262,15 +1260,14 @@ bool curlHTTP(unsigned port, ZuCSpan expectedBody)
   if (!temp.init("ZhttpCurlHTTP")) return false;
   auto body = temp.pathOf("body");
   auto version = temp.pathOf("version");
-  auto err = temp.pathOf("curl.err");
   ZtString<> cmd;
   cmd <<
     "curl --http1.1 --fail -sS --connect-timeout 2 --max-time 5 "
     "-d curl-body -o " << body << " -w '%{http_version}' "
     "http://127.0.0.1:" << port << Path <<
-    " >" << version << " 2>" << err;
+    " >" << version;
   if (!systemOK(::system(cmd.data()))) {
-    printFile("curl stderr", err);
+
     return false;
   }
   cmd.length(0);
@@ -1285,7 +1282,6 @@ bool curlHTTPSH1(unsigned port, ZuCSpan certPath, ZuCSpan expectedBody)
   if (!temp.init("ZhttpCurlH1")) return false;
   auto body = temp.pathOf("body");
   auto version = temp.pathOf("version");
-  auto err = temp.pathOf("curl.err");
   ZtString<> cmd;
   cmd <<
     "curl --http1.1 --cacert " << certPath <<
@@ -1293,9 +1289,9 @@ bool curlHTTPSH1(unsigned port, ZuCSpan certPath, ZuCSpan expectedBody)
     "--resolve localhost:" << port << ":127.0.0.1 "
     "-d curl-body -o " << body << " -w '%{http_version}' "
     "https://localhost:" << port << Path <<
-    " >" << version << " 2>" << err;
+    " >" << version;
   if (!systemOK(::system(cmd.data()))) {
-    printFile("curl stderr", err);
+
     return false;
   }
   cmd.length(0);
@@ -1306,8 +1302,8 @@ bool curlHTTPSH1(unsigned port, ZuCSpan certPath, ZuCSpan expectedBody)
 
 void printH3ServerTest(ServerTest &state)
 {
-  std::cout <<
-    "# h3 server state:"
+  ZiLOG(Info, "zhttp3interoptest", (ZeString{} <<
+    "h3 server state:"
     " errors=" << unsigned(state.errors) <<
     " requestComplete=" << state.request.complete <<
     " requestErrors=" << state.request.errors <<
@@ -1318,8 +1314,7 @@ void printH3ServerTest(ServerTest &state)
     " lastStreamID=" << uint64_t(state.lastH3StreamID) <<
     " cxnState=" << int(state.h3State) <<
     " parserState=" << int(state.h3ParserState) <<
-    " h3Error=" << uint64_t(state.h3Error) <<
-    '\n';
+    " h3Error=" << uint64_t(state.h3Error)));
 }
 
 void testCurlZhttpHttpServer()
@@ -1462,7 +1457,7 @@ using namespace Zhttp3InteropTest_;
 int main(int argc, char **argv)
 {
   parseArgs(argc, argv);
-  ZiTestResidue::init("zhttp3interoptest");
+  ZiTest::init("zhttp3interoptest");
   ZuTestMain();
   ZuTestCall(testInteropPrerequisites);
   ZuTestCall(testZhttpClientCaddyHttp);

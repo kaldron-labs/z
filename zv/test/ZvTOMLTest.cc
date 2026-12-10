@@ -19,7 +19,8 @@
 
 #include <zof/ZvTOML.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 #include "ZfHeapTest.hh"
 #include "ZfMapTest.hh"
 
@@ -2464,9 +2465,13 @@ int main(int argc, char **argv)
     return std::cout ? 0 : 1;
   }
   parse(argc, argv);
-  ZiTestResidue::init("ZvTOMLTest");
-  testDir = ZiTestResidue::dir("fixtures");
+  ZiTest::init("ZvTOMLTest");
   ZuTestMain();
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZvTOMLTest-fixtures") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return 1;
+  testDir = fixture.path();
 
   ZuTestCall(files);
   ZuTestCall(fileTypeProps);
@@ -2496,4 +2501,5 @@ int main(int argc, char **argv)
   ZuTestCall(interoperabilityOutput);
   ZuTestCall(unions);
   ZuTestCall(pointers);
+  ZuCheck(fixture.close() == Zi::OK);
 }

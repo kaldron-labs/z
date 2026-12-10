@@ -15,7 +15,8 @@
 
 #include <zof/Zquic.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 using namespace Zquic;
@@ -2009,11 +2010,15 @@ void testQLogCloseOverflowOrder()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZquicLogTest");
-#if Zquic_DEBUG
-  qlogDir = ZiTestResidue::dir("qlog");
-#endif
+  ZiTest::init("ZquicLogTest");
   ZuTestMain();
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZquicLogTest-qlog") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return 1;
+#if Zquic_DEBUG
+  qlogDir = fixture.path();
+#endif
   ZuTestCall(testQLogRestartDrain);
   ZuTestCall(testQLogStopJoinsWriter);
   ZuTestCall(testQLogStopDrain);
@@ -2029,4 +2034,5 @@ int main(int argc, char **argv)
   ZuTestCall(testQLogTypedMigrationEvents);
   ZuTestCall(testQLogTypedStreamEvents);
   ZuTestCall(testQLogTypedCloseEvents);
+  ZuCheck(fixture.close() == Zi::OK);
 }

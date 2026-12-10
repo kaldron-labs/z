@@ -231,7 +231,7 @@ static void flow(bool h3)
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("zgrpcflowtest");
+  ZiTest::init("zgrpcflowtest");
   ZuTestMain();
   ZuTestCall(flow, false);
   ZuTestCall(flow, true);

@@ -226,8 +226,8 @@ and the final 176-cell report remain the interoperability evidence.
 To focus on the in-tree QIR endpoint, run:
 
 ```sh
-cmake --build --preset gcc-release --target zhttpqirsmoketest
-ctest --preset gcc-release -R '^zhttpqirsmoketest$' --output-on-failure
+cmake --build --preset gcc-release --target zhttp-interop-tests
+ctest --preset gcc-release -L '^zhttp-interop$' --output-on-failure
 ```
 
 For manual debugging, create temporary directories and run the endpoint from

@@ -23,7 +23,7 @@
 
 #include "ZhttpTestUtil.hh"
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -2309,9 +2309,8 @@ void runForceMismatch()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZhttpH2HubTest");
-  ZiLog::init("ZhttpH2HubTest");
-  ZiTestResidue::setLogSink();
+  ZiTest::init("ZhttpH2HubTest");
+
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(ZhttpH2HubTest_::runH1Shards);

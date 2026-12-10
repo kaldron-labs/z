@@ -1893,7 +1893,7 @@ int main(int argc, char **argv)
   using namespace ZhttpTransportContractTest_;
 
   parse(argc, argv);
-  ZiTestResidue::init("ZhttpTransportContractTest");
+  ZiTest::init("ZhttpTransportContractTest");
   ZuTestMain();
   ZuTestCall(ZhttpContractTCP_::writer);
   ZuTestCall(ZhttpContractTCP_::intrusive);

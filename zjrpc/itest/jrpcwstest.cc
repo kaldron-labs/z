@@ -10,7 +10,7 @@
 #include <zof/ZjrpcClient.hh>
 #include <zof/ZjrpcServer.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 #include "ZquicInteropTest.hh"
 
 using namespace ZuTestUtil;
@@ -235,7 +235,7 @@ static void testWS(const Zquic::Test::TempDir &temp, unsigned port)
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("jrpcwstest");
+  ZiTest::init("jrpcwstest");
   ZuTestMain();
   Zquic::Test::TempDir temp;
   bool initialized = temp.init();

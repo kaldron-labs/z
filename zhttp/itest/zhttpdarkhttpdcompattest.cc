@@ -133,7 +133,7 @@ static void testDarkhttpdCompat()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("zhttpdarkhttpdcompattest");
+  ZiTest::init("zhttpdarkhttpdcompattest");
   ZuTestMain();
   ZuTestCall(testDarkhttpdCompat);
 }

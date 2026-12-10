@@ -37,7 +37,8 @@
 
 #include <zof/ZiFile.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 namespace Zquic::Test {
 
@@ -104,6 +105,7 @@ inline bool writeLocalhostCert_(
 }
 
 struct TempDir {
+  ZiTestDir	directory;
   Zi::Path	path;
   ZtString<>	certPath;
   ZtString<>	keyPath;
@@ -113,7 +115,8 @@ struct TempDir {
     static unsigned counter;
     Zi::Name name;
     name << prefix << '-' << ZuBox<unsigned>{++counter};
-    path = ZiTestResidue::dir(name);
+    if (directory.init(name) != Zi::OK) return false;
+    path = directory.path();
     certPath = pathOf("cert.pem");
     keyPath = pathOf("key.pem");
     return true;
@@ -163,7 +166,6 @@ inline bool runCurlH3(
 {
   auto body = temp.pathOf("curl.body");
   auto version = temp.pathOf("curl.version");
-  auto err = temp.pathOf("curl.err");
 
   ZtString<> cmd;
   cmd <<
@@ -171,9 +173,9 @@ inline bool runCurlH3(
     "--resolve localhost:" << port << ":127.0.0.1 "
     "-o " << body << " -w '%{http_version}' "
     "https://localhost:" << port << path <<
-    " >" << version << " 2>" << err;
+    " >" << version;
   if (!systemOK(::system(cmd.data()))) {
-    printFile("curl stderr", err);
+
     printFile("curl version", version);
     return false;
   }
@@ -184,7 +186,7 @@ inline bool runCurlH3(
   if (systemOK(::system(cmd.data()))) return true;
   printFile("curl body", body);
   printFile("curl version", version);
-  printFile("curl stderr", err);
+
   return false;
 }
 
@@ -311,7 +313,6 @@ struct CaddyProcess {
   pid_t		pid = -1;
   ZtString<>	dataHome;
   ZtString<>	configHome;
-  ZtString<>	logPath;
 
   ~CaddyProcess() { stop(); }
 
@@ -320,7 +321,6 @@ struct CaddyProcess {
     stop();
     dataHome = temp.pathOf("caddy-data");
     configHome = temp.pathOf("caddy-config");
-    logPath = temp.pathOf("caddy.log");
     mkdir(dataHome.data(), 0700);
     mkdir(configHome.data(), 0700);
 
@@ -328,7 +328,7 @@ struct CaddyProcess {
     cmd <<
       "XDG_DATA_HOME=" << dataHome <<
       " XDG_CONFIG_HOME=" << configHome <<
-      " caddy validate --config " << caddyfile << " >/dev/null 2>&1";
+      " caddy validate --config " << caddyfile << " >/dev/null";
     if (!systemOK(::system(cmd.data()))) return false;
 
     CaddyStartup startup;
@@ -346,8 +346,7 @@ struct CaddyProcess {
       }
       setenv("XDG_DATA_HOME", dataHome.data(), 1);
       setenv("XDG_CONFIG_HOME", configHome.data(), 1);
-      freopen(logPath.data(), "w", stdout);
-      freopen(logPath.data(), "a", stderr);
+      if (::dup2(STDERR_FILENO, STDOUT_FILENO) < 0) _exit(126);
       execlp("caddy", "caddy", "run", "--config", caddyfile.data(),
 	"--pingback", startup.address.data(), (char *)nullptr);
       _exit(127);
@@ -393,7 +392,6 @@ inline bool waitCaddyReady(unsigned port, ZuCSpan route)
 }
 #else
 struct CaddyProcess {
-  ZtString<> logPath;
   bool start(const TempDir &, ZuCSpan) { return false; }
 };
 inline bool waitCaddyReady(unsigned, ZuCSpan) { return false; }

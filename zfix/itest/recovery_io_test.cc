@@ -17,7 +17,8 @@
 #include <zof/ZtArray.hh>
 #include <zof/ZiFile.hh>
 #include <zof/ZiMultiplex.hh>
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 #include <zof/ZfixClient.hh>
 #include <zof/ZfixServer.hh>
 
@@ -577,8 +578,12 @@ static void recovery(unsigned mode, bool restart) {
     ZuTestCall(run, state, 0, 1, transport);
     // Destroy the original stores and all payload references after writing.
     // Fresh links recover only from files read into new application stores.
-    auto cliPath = ZiTestResidue::file(ZiTestResidue::uniqueName("client"));
-    auto srvPath = ZiTestResidue::file(ZiTestResidue::uniqueName("server"));
+    ZiTestDir fixture;
+    bool ready = fixture.init("recovery-client-server") == Zi::OK;
+    ZuCheck(ready);
+    if (!ready) return;
+    auto cliPath = ZiFile::append(fixture.path(), "client");
+    auto srvPath = ZiFile::append(fixture.path(), "server");
     bool saved = save(cliPath, *state.client) && save(srvPath, *state.server);
     ZuCheck(saved); if (!saved) return;
     state.client = nullptr; state.server = nullptr;
@@ -702,7 +707,11 @@ static void failover(unsigned mode, bool cold) {
   Zi::closeSocket(refused);
 #endif
   if (cold) {
-    auto path = ZiTestResidue::file(ZiTestResidue::uniqueName("failover-server"));
+    ZiTestDir fixture;
+    bool ready = fixture.init("recovery-failover") == Zi::OK;
+    ZuCheck(ready);
+    if (!ready) { final(); return; }
+    auto path = ZiFile::append(fixture.path(), "server");
     auto previous = state.server;
     bool saved = save(path, *previous); ZuCheck(saved);
     if (!saved) { final(); return; }
@@ -772,9 +781,9 @@ static void failover(unsigned mode, bool cold) {
 int main(int argc, char **argv) {
   parse(argc, argv);
 #ifdef Zfix_TEST_TLS
-  ZiTestResidue::init("recovery_tls_test");
+  ZiTest::init("recovery_tls_test");
 #else
-  ZiTestResidue::init("recovery_tcp_test");
+  ZiTest::init("recovery_tcp_test");
 #endif
   ZuTestMain();
   ZuTestCall(recovery, Transport::FIX4, false);

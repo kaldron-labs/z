@@ -19,7 +19,8 @@
 #include <zof/ZiFile.hh>
 #include <zof/ZiPIDFile.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 
@@ -253,8 +254,8 @@ static void testDefaultDir()
 {
   ZuTestScope(testDefaultDir);
 
-  auto path = ZiTestResidue::tmpFile("default.pid");
-  auto name = ZiFile::leafname(path);
+  auto path = ZiFile::append(testRoot, "default.pid");
+  auto name = ZiFile::append(ZiFile::leafname(testRoot), "default.pid");
   {
     ZiPIDFile file;
     ZuCHECK(file.init(name) == ZiPIDFile::OK,
@@ -266,10 +267,14 @@ static void testDefaultDir()
 
 int main(int argc, char **argv)
 {
-  ZiTestResidue::init("ZiPIDFileTest");
-  testRoot = ZiTestResidue::dir("pidfiles");
-  parse(argc, argv);
+  ZiTest::init("ZiPIDFileTest");
   ZuTestMain();
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZiPIDFileTest-pidfiles") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return 1;
+  testRoot = fixture.path();
+  parse(argc, argv);
   ZuTestCall(testFreshNestedAndFinal);
   ZuTestCall(testStaleAndMalformed);
   ZuTestCall(testRunning);
@@ -279,5 +284,6 @@ int main(int argc, char **argv)
 #endif
   ZuTestCall(testPaths);
   ZuTestCall(testDefaultDir);
+  ZuCheck(fixture.close() == Zi::OK);
   return 0;
 }

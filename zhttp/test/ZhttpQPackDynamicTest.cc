@@ -19,7 +19,7 @@
 #include <zof/Zhttp.hh>
 #include "../src/ZhttpServerImpl.hh"
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -2795,9 +2795,8 @@ void testBuilderSensitivity()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZhttpQPackDynamicTest");
-  ZiLog::init("ZhttpQPackDynamicTest");
-  ZiTestResidue::setLogSink();
+  ZiTest::init("ZhttpQPackDynamicTest");
+
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(testVar);

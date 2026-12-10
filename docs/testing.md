@@ -40,20 +40,18 @@ Select components such as SQLite or GTK explicitly when their dependencies
 are available. `./zconfig.sh -h` lists all switches. Plain `make` builds production
 targets using the module dependency graph and an eight-job GNU Make jobserver
 by default. `make test` runs the enabled modules' unit suites in order and
-stops at the first failing suite. For a suite of plain TAP executables, such
-as `make -C zu test`, Make invokes zprove once from the build's `bin/`
-directory. zprove uses its default scheduling and detects whether output goes
-to a terminal. Suites with per-test CTest properties run through CTest.
-`make itest` runs the unit suites first and then runs the modules' enabled
-integration and interoperability suites.
+stops at the first failing suite. Make and CTest each invoke zprove once per
+suite with all selected test programs. zprove schedules them, reads TAP from
+stdout, and captures stderr in a separate log for each program.
+`make itest` runs the unit suites first, followed by the enabled integration
+and interoperability suites.
 Run `make test` or `make itest` in a module directory to select that module.
 Run `make test` in a module's `test`, `itest`, or `interop` directory to
-select that suite alone. These entry points set `Z_LOGDIR` automatically for
-tests and child processes and default to the configured build tree's `logs` directory.
+select that suite alone.
 Optional interoperability and benchmark targets have their own prerequisites;
 a passing default suite does not imply that every optional peer was exercised.
 
-Run narrower suites or individual binaries from the configured build tree:
+Build and run specific suites with native CMake and CTest.
 
 ```sh
 cmake --preset gcc-release -DZ_TEST_MODULES=zm -DZ_INTEGRATION_MODULES=zhttp
@@ -61,7 +59,15 @@ cmake --build --preset gcc-release --target zm-unit-tests zhttp-integration-test
 ctest --preset gcc-release -L '^(zm-unit|zhttp-integration)$' --output-on-failure
 ```
 
-Run test executables from the configured build tree when debugging:
+Run an individual test with zprove. Use the generated entry point shown by
+`ctest -V` for tests with fixture-specific settings.
+
+```sh
+zprove -- build/gcc-release/bin/ZmCacheTest
+zprove -l "$PWD/logs" -- build/gcc-release/bin/ZmCacheTest
+```
+
+Run test executables from the configured build tree when debugging.
 
 ```sh
 gdb --args build/gcc-release/bin/ZtArrayTest
@@ -195,20 +201,19 @@ the software fixture. Use physical NICs for hardware comparisons.
 
 ## Logs and cleanup
 
-Make and CTest default `Z_LOGDIR` to the build tree's `logs` directory.
-CTest stages files for tests that declare fixtures and calls zprove directly
-for TAP executables and scripts. Test programs write their own logs, and
-zprove reports TAP verdicts on the inherited output streams.
+Make and CTest default `Z_LOGDIR` to the checkout's top-level `logs/`
+directory. Both resolve relative overrides against the source root before
+launching tests. Set `Z_LOGDIR` to a writable directory outside the checkout
+for read-only-source verification. `make clean` removes the default directory.
+External log directories are caller-owned.
 
-Set `Z_LOGDIR` to select an explicit artifact directory. Use an absolute
-path with CTest, or a path relative to the source root with Make. For direct
-invocations of test executables, residue helpers use the working directory
-when `Z_LOGDIR` is unset. Tests using those helpers
-remove owned artifacts on success, retain and print them on failure, and keep
-at most eight completed failed directories per test name. Registered shared
-memory is unlinked on either outcome. Caller-owned database paths and explicit
-QIR result directories are retained. See [test residue helpers](../zi/itest/README.md)
-for C++, Node.js, shell, Python, and Go integration.
+The suite runner passes `-l` to zprove, which writes stderr to
+`<program>.log` and retains eight numbered backups. A direct zprove
+invocation forwards diagnostics to stderr unless you pass `-l` or
+`--logdir`. C++ tests use `ZiTest::init` to configure stderr logging.
+Tests that allocate temporary fixtures or shared memory own their cleanup.
+Caller-owned database paths and explicit QIR result directories are retained.
+See the Zi integration guide for language-specific residue tests. [Zi integration tests](../zi/itest/README.md)
 
 ## Test port allocations
 

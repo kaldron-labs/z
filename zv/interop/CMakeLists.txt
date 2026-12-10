@@ -6,5 +6,5 @@ add_dependencies(zvtomlinterop ZvTOMLTest)
 set_target_properties(zvtomlinterop PROPERTIES Z_TAP_RUNNER "${CMAKE_CURRENT_SOURCE_DIR}/zvtomlinterop")
 z_register_tap_test(zvtomlinterop)
 set_property(TARGET "zvtomlinterop" PROPERTY Z_TAP_INTERPRETER "${Z_NODE_EXECUTABLE}")
-set_property(TEST zvtomlinterop APPEND PROPERTY ENVIRONMENT
+z_append_tap_property(zvtomlinterop ENVIRONMENT
   "ZV_TOML_PRODUCER=$<TARGET_FILE:ZvTOMLTest>")

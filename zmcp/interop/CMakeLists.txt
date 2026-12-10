@@ -18,4 +18,4 @@ set_property(TARGET zmcp-go-interop PROPERTY Z_TAP_FILES
   "$<TARGET_FILE:zmcp>" example/zmcp
   "$<TARGET_FILE:zmcpd>" example/zmcpd)
 z_register_tap_test(zmcp-go-interop)
-set_tests_properties(zmcp-go-interop PROPERTIES RUN_SERIAL TRUE)
+z_set_tap_properties(zmcp-go-interop PROPERTIES RUN_SERIAL TRUE)

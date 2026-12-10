@@ -2,6 +2,6 @@
   "name": "zof-test-tools",
   "private": true,
   "dependencies": {
-    "zprove": "https://codeload.github.com/kaldron-labs/zprove/tar.gz/4379fe5707f7832b3b9bf824f7bf4ff71cf6217b"
+    "zprove": "https://codeload.github.com/kaldron-labs/zprove/tar.gz/3204df522ae4692232384a27b49a74a2ee3e8d14"
   }
 }

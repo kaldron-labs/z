@@ -9,7 +9,8 @@
 #include <zof/ZfXML.hh>
 #include <zof/ZiFile.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 
@@ -201,7 +202,11 @@ static void fixture()
   ZtString<> alternateOutput;
   ZfXML::save(alternateOutput, renamed);
   ZuCheck(alternateOutput == output);
-  auto path = ZiFile::append(ZiTestResidue::dir("fixture"), Zi::Path{"roundtrip.xml"});
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZvXMLTest") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return;
+  auto path = ZiFile::append(fixture.path(), "roundtrip.xml");
   {
     ZiFile file{path, ZiFile::Write | ZiFile::GC};
     ZuCheck(bool(file), return);
@@ -225,7 +230,7 @@ static void fixture()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZvXMLTest");
+  ZiTest::init("ZvXMLTest");
 
   ZuTestMain();
   ZuTestCall(fixture);

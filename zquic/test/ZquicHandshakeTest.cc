@@ -19,7 +19,8 @@
 #include <zof/ZtString.hh>
 #include <zof/Zquic.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 
@@ -52,14 +53,15 @@ static void closeQLog(ZquicLogger::Trace &trace)
 #endif
 
 struct TempDir {
+  ZiTestDir	directory;
   Zi::Path	path;
   ZtString<>	certPath;
   ZtString<>	keyPath;
 
   bool init()
   {
-    path = ZiTestResidue::tmpDir("tls-cert");
-    if (ZiFile::mkdir(path) != Zi::OK) return false;
+    if (directory.init("ZquicHandshakeTest-cert") != Zi::OK) return false;
+    path = directory.path();
     certPath << path << "/cert.pem";
     keyPath << path << "/key.pem";
 
@@ -477,6 +479,7 @@ void testMessageLevelTLSHandshake()
       client.diag().tlsMessagesEmitted &&
       server.diag().tlsMessagesEmitted,
     "TLS message diagnostics were not updated");
+  ZuCheck(temp.directory.close() == Zi::OK);
 }
 
 void testZeroRTTPktDrop()
@@ -500,8 +503,11 @@ void testZeroRTTPktDrop()
 
   Zquic::Crypto server;
 #if Zquic_DEBUG
-  Zi::Path qlogPath = ZiFile::append(
-    ZiTestResidue::dir("qlog"), "ZquicHandshakeZeroRTT.sqlog");
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZquicHandshakeTest-qlog") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return;
+  Zi::Path qlogPath = ZiFile::append(fixture.path(), "ZquicHandshakeZeroRTT.sqlog");
 	ZquicLogParams params;
 	params.enabled(true).path(qlogPath);
 	ZquicLogger::Trace trace;
@@ -533,13 +539,14 @@ void testZeroRTTPktDrop()
       qlog.find<"\"reason\":\"0rtt\"">() >= 0 &&
       qlog.find<"\"success\":false">() >= 0,
     "0-RTT rejection qlog output missing");
+  ZuCheck(fixture.close() == Zi::OK);
 #endif
 }
 
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZquicHandshakeTest");
+  ZiTest::init("ZquicHandshakeTest");
   ZuTestMain();
   ZuTestCall(testDeterministicHSProfile);
   ZuTestCall(testCryptoStreamFrames);

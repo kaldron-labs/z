@@ -10,7 +10,10 @@
 
 #include <zof/ZvYAML.hh>
 
-#include "ZiTestResidue.hh"
+#include <zof/ZiLog.hh>
+
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 #ifndef _WIN32
 #include <sys/stat.h>
@@ -51,10 +54,12 @@ static void write(const Zi::Path &path, ZuCSpan data)
   ZiFile file;
   if (file.open(path, ZiFile::Write | ZiFile::GC) != Zi::OK) {
     log_("open failed: ", ZeString{path}, ": ", file.error());
+    ZiLog::stop();
     Zm::exit(1);
   }
   if (file.write(data.data(), data.length()) != Zi::OK) {
     log_("write failed: ", ZeString{path}, ": ", file.error());
+    ZiLog::stop();
     Zm::exit(1);
   }
 }
@@ -219,12 +224,17 @@ static void fileTypeProps()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZvYAMLTest");
-  testDir = ZiTestResidue::dir("fixtures");
-
+  ZiTest::init("ZvYAMLTest");
   ZuTestMain();
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZvYAMLTest-fixtures") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return 1;
+  testDir = fixture.path();
+
   ZuTestCall(files);
   ZuTestCall(fileTypeProps);
   ZuTestCall(transforms);
   ZuTestCall(emptyErrorsSave);
+  ZuCheck(fixture.close() == Zi::OK);
 }

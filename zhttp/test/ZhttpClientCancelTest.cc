@@ -35,7 +35,7 @@
 
 #include "ZhttpTestPorts.hh"
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -3223,9 +3223,8 @@ int main(int argc, char **argv)
 #else
   const char *testName = "ZhttpClientCancelTest";
 #endif
-  ZiTestResidue::init(testName);
-  ZiLog::init(testName);
-  ZiTestResidue::setLogSink();
+  ZiTest::init(testName);
+
   ZiLog::start();
   ZuTestMain();
 #ifdef Zhttp_CLIENT_POOL_TEST

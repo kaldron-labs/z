@@ -38,7 +38,7 @@ release builds check that rejection leaves the configuration and cache unchanged
 It emits TAP and runs in the regular `make test` target. For focused validation:
 
 ```sh
-ctest --test-dir "$ZBUILD" -R '^Zm(Heap|Allocator)Test$' --no-tests=error --output-on-failure
+zprove -- "$ZBUILD/bin/ZmHeapTest" "$ZBUILD/bin/ZmAllocatorTest"
 ```
 
 The heap test executable compiles a separate copy of Zm with `ZmHeap_TEST`.
@@ -63,7 +63,7 @@ on POSIX platforms only.
 
 `ZmBTTest` captures a stack that crosses the executable and two shared
 libraries. In a PowerShell build configured with the `zm` unit suite, build
-the `ZmBTTest` target and run `ctest --preset mingw-release -R '^ZmBTTest$'`.
+the `zm-unit-tests` target and run `ctest --preset mingw-release -L '^zm-unit$'`.
 
 `ZmPolyHashTest` verifies both owner-named derive nodes and direct
 `ZmPolyHash` nodes across all four indexes, including secondary-index removal.

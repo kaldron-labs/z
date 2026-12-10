@@ -440,8 +440,7 @@ int main(int argc, char **argv)
     std::cout << "1..0 # SKIP Go interoperability fixtures unavailable\n";
     return 0;
   }
-  ZiTestResidue::init("zrestmatrix");
-  ZuTestMgr::finalFn(&ZiTestResidue::final);
+  ZiTest::init("zrestmatrix");
   ZuTestMain();
   ZuTestCall(runMatrix);
   if (interrupted) return 128 + interrupted;

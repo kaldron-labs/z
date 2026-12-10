@@ -10,7 +10,7 @@ for (const [name, check] of residueChecks) {
     await scratchCheck(check);
     console.log(`ok ${count} - ${name}`);
   } catch (error) {
-    for (const line of String(error.stack ?? error).split('\n')) console.log(`# ${line}`);
+    console.error(error.stack ?? error);
     console.log(`not ok ${count} - ${name}`);
     process.exitCode = 1;
   }

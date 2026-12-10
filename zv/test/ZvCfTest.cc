@@ -12,7 +12,10 @@
 #include <zof/ZiThreadParams.hh>
 #include <zof/ZiMxConfig.hh>
 
-#include "ZiTestResidue.hh"
+#include <zof/ZiLog.hh>
+
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 #ifndef _WIN32
 #include <sys/stat.h>
@@ -53,10 +56,12 @@ static void write(const Zi::Path &path, ZuCSpan data)
   ZiFile file;
   if (file.open(path, ZiFile::Write | ZiFile::GC) != Zi::OK) {
     log_("open failed: ", ZeString{path}, ": ", file.error());
+    ZiLog::stop();
     Zm::exit(1);
   }
   if (file.write(data.data(), data.length()) != Zi::OK) {
     log_("write failed: ", ZeString{path}, ": ", file.error());
+    ZiLog::stop();
     Zm::exit(1);
   }
 }
@@ -392,10 +397,14 @@ static void mxBufSizes()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZvCfTest");
-  testDir = ZiTestResidue::dir("fixtures");
-
+  ZiTest::init("ZvCfTest");
   ZuTestMain();
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZvCfTest-fixtures") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return 1;
+  testDir = fixture.path();
+
 
   ZuCheck(ZfVFieldMatcher<ZmThreadParams>()("priority") ==
 	ZfFieldIndex(ZiThreadP, priority));
@@ -410,4 +419,5 @@ int main(int argc, char **argv)
   ZuTestCall(saveLoad);
   ZuTestCall(fileTypeProps);
   ZuTestCall(includeErrors);
+  ZuCheck(fixture.close() == Zi::OK);
 }

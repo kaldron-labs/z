@@ -298,12 +298,10 @@ int main(int argc, char **argv)
   unsigned count = ZuBox<unsigned>{argv[2]};
   unsigned jobs = ZuBox<unsigned>{argv[3]};
   if (!count || !jobs || count < jobs) return 1;
-  ZiLog::init("zhttpbench");
+  ZiTest::init("zhttpbench");
   ZiLog::level(Ze::Error);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
   ZiLog::start();
   ZiResolver::start();
-  ZiTestResidue::init("zhttpbench");
   Zhttp::Test::TempDir cert;
   int result = 1;
   if (cert.init()) switch (mask) {

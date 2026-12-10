@@ -22,7 +22,7 @@
 
 #include <iostream>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -388,10 +388,8 @@ int main(int argc, char **argv)
 {
   parseArgs(argc, argv);
 
-  ZiTestResidue::init("ZtlsPKTest");
-  ZiLog::init("ZtlsPKTest");
-  ZiLog::level(0);
-  ZiTestResidue::setLogSink();
+  ZiTest::init("ZtlsPKTest");
+
   ZiLog::start();
 
   Ztls::Random rng;

@@ -4,11 +4,15 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include <zof/ZuLib.hh>
 #include <zof/ZuBox.hh>
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZpbReflect.hh>
 
-#include "ZiTestResidue.hh"
+#include <zof/ZiGlob.hh>
+
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 #include "zpbtestutil.hh"
 
 using namespace ZuTestUtil;
@@ -242,7 +246,13 @@ static bool fixedDescriptor(const Zi::Path &path, bool bad = false)
 static void cases(const Zi::Path &dir)
 {
   ZuTestScopeRT(cases);
-  auto cwd = ZiTestResidue::dir("cases");
+  ZiTestDir fixture;
+  bool ready = fixture.init("zprotoctest-cases") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto cwd = fixture.path();
 #ifdef Zprotoc_PROGRAM
   Zi::Path tool{Zprotoc_PROGRAM};
 #else
@@ -252,12 +262,12 @@ static void cases(const Zi::Path &dir)
   auto imported = executable(dir, "zprotocimport");
   unsigned seq = 0;
   auto path = [&cwd](ZuCSpan name) { return ZiFile::append(cwd, Zi::Path{name}); };
-  auto log = [&seq, &path]() {
+  auto capture = [&seq, &path]() {
     Text name{"child-"};
-    name << ZuBox<unsigned>{seq++} << ".log";
+    name << ZuBox<unsigned>{seq++} << ".stderr";
     return path(name);
   };
-  ZuCheckRT(run(tool, cwd, log(), "--help") == 0);
+  ZuCheckRT(run(tool, cwd, {}, "--help") == 0);
   ZuCheckRT(write(path("row.proto"),
     "syntax = \"proto3\"; package demo; "
     "enum Shade { SHADE_NONE = 0; SHADE_BLUE = 5; "
@@ -281,7 +291,7 @@ static void cases(const Zi::Path &dir)
     "message OptionB { string label = 1; } "
     "message ChoiceOnly { oneof selection { "
     "OptionA first = 1; OptionB second = 2; } }"));
-  ZuCheckRT(run(tool, cwd, log(), "row.proto", "-o", "row") == 0);
+  ZuCheckRT(run(tool, cwd, {}, "row.proto", "-o", "row") == 0);
   Text header = read(path("row.hh")), source = read(path("row.cc"));
   ZuCheckRT(header.find("PB::FieldID<3>, PB::ZigZag") >= 0 &&
     header.find("PB::Packed") >= 0 &&
@@ -289,36 +299,36 @@ static void cases(const Zi::Path &dir)
     header.find("SourceSyntax") < 0 &&
     header.find("SourceFile") < 0 &&
     header.find("SourcePackage") < 0);
-  ZuCheckRT(run(tool, cwd, log(), "row.proto", "-o", "row") == 0 &&
+  ZuCheckRT(run(tool, cwd, {}, "row.proto", "-o", "row") == 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  ZuCheckRT(run(tool, cwd, log(), "row.proto", "--syntax", "proto3",
+  ZuCheckRT(run(tool, cwd, {}, "row.proto", "--syntax", "proto3",
     "-o", "row") == 0 && header == read(path("row.hh")) &&
     source == read(path("row.cc")));
   ZuCheckRT(write(path("renamed.proto"), read(path("row.proto"))) &&
-    run(tool, cwd, log(), "renamed.proto", "-o", "row") == 0 &&
+    run(tool, cwd, {}, "renamed.proto", "-o", "row") == 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
   Text fileOptions = read(path("row.proto"));
   fileOptions << "\noption java_package = \"other.example\";\n"
     "option optimize_for = CODE_SIZE;\n"
     "option cc_enable_arenas = true;\n";
   ZuCheckRT(write(path("file-options.proto"), fileOptions) &&
-    run(tool, cwd, log(), "file-options.proto", "-o", "row") == 0 &&
+    run(tool, cwd, {}, "file-options.proto", "-o", "row") == 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  auto syntaxLog = log();
+  auto syntaxLog = capture();
   ZuCheckRT(run(tool, cwd, syntaxLog, "row.proto", "--syntax", "proto2",
     "-o", "row") != 0 &&
     read(syntaxLog).find("schema syntax mismatch") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
   ZuCheckRT(write(path("syntax2.proto"),
     "syntax = \"proto2\"; message Syntax2 { required uint32 id = 1; }") &&
-    run(tool, cwd, log(), "syntax2.proto", "--syntax", "proto2",
+    run(tool, cwd, {}, "syntax2.proto", "--syntax", "proto2",
       "-o", "syntax2") == 0 &&
     read(path("syntax2.hh")).find("Required, PB::FieldID<1>") >= 0);
   ZuCheckRT(write(path("packed2.proto"),
     "syntax = \"proto2\"; message Packed { "
     "repeated sint32 values = 1 [packed = true]; "
     "repeated fixed32 words = 2 [packed = false]; }") &&
-    run(tool, cwd, log(), "packed2.proto", "-o", "packed2") == 0);
+    run(tool, cwd, {}, "packed2.proto", "-o", "packed2") == 0);
   Text packedHeader = read(path("packed2.hh"));
   ZuCheckRT(packedHeader.find(
       "PB::FieldID<1>, PB::ZigZag, PB::Packed") >= 0 &&
@@ -327,16 +337,16 @@ static void cases(const Zi::Path &dir)
   ZuCheckRT(write(path("unpacked3.proto"),
     "syntax = \"proto3\"; message Unpacked { "
     "repeated bool values = 1 [packed = false]; }") &&
-    run(tool, cwd, log(), "unpacked3.proto", "-o", "unpacked3") == 0 &&
+    run(tool, cwd, {}, "unpacked3.proto", "-o", "unpacked3") == 0 &&
     read(path("unpacked3.hh")).find("PB::Packed") < 0);
-  auto badPackedLog = log();
+  auto badPackedLog = capture();
   ZuCheckRT(write(path("bad-packed.proto"),
     "syntax = \"proto2\"; message Bad { "
     "optional uint32 id = 1 [packed = true]; }") &&
     run(tool, cwd, badPackedLog, "bad-packed.proto", "-o", "row") != 0 &&
     read(badPackedLog).find("invalid schema") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  auto badPackedTypeLog = log();
+  auto badPackedTypeLog = capture();
   ZuCheckRT(write(path("bad-packed-type.proto"),
     "syntax = \"proto2\"; message Bad { "
     "repeated string names = 1 [packed = true]; }") &&
@@ -346,11 +356,11 @@ static void cases(const Zi::Path &dir)
     header == read(path("row.hh")) && source == read(path("row.cc")));
   ZuCheckRT(write(path("implicit2.proto"),
     "message Implicit2 { required uint32 id = 1; }") &&
-    run(tool, cwd, log(), "implicit2.proto", "--syntax", "proto2",
+    run(tool, cwd, {}, "implicit2.proto", "--syntax", "proto2",
       "-o", "implicit2") == 0 &&
     read(path("implicit2.hh")).find("Required, PB::FieldID<1>") >= 0);
   Text implicitHeader = read(path("implicit2.hh"));
-  auto implicitLog = log();
+  auto implicitLog = capture();
   ZuCheckRT(run(tool, cwd, implicitLog, "implicit2.proto", "--syntax",
     "proto3", "-o", "implicit2") != 0 &&
     read(implicitLog).find("schema syntax mismatch") >= 0 &&
@@ -360,14 +370,14 @@ static void cases(const Zi::Path &dir)
     write(path("order-user.proto"),
       "syntax = \"proto3\"; import \"order-base.proto\"; "
       "package demo; message Ordered { Base item = 1; }") &&
-    run(tool, cwd, log(), "order-user.proto", "-o", "order-user") == 0 &&
+    run(tool, cwd, {}, "order-user.proto", "-o", "order-user") == 0 &&
     read(path("order-user.hh")).find("#include \"order-base.hh\"") >= 0);
   ZuCheckRT(write(path("order-late.proto"),
     "syntax = \"proto3\"; message Late { Base item = 1; } "
     "import \"order-base.proto\"; package demo;") &&
-    run(tool, cwd, log(), "order-late.proto", "-o", "order-late") == 0 &&
+    run(tool, cwd, {}, "order-late.proto", "-o", "order-late") == 0 &&
     read(path("order-late.hh")).find("#include \"order-base.hh\"") >= 0);
-  auto duplicatePackageLog = log();
+  auto duplicatePackageLog = capture();
   ZuCheckRT(write(path("duplicate-package.proto"),
     "syntax = \"proto3\"; package a; message Row {} package b;") &&
     run(tool, cwd, duplicatePackageLog, "duplicate-package.proto",
@@ -379,7 +389,7 @@ static void cases(const Zi::Path &dir)
     "message ItemB { uint32 value = 1; } "
     "message Multi { oneof left { ItemA a = 1; ItemB b = 2; } "
     "oneof right { ItemB c = 3; ItemA d = 4; } }") &&
-    run(tool, cwd, log(), "multi-oneof.proto", "-o", "multi") == 0);
+    run(tool, cwd, {}, "multi-oneof.proto", "-o", "multi") == 0);
   Text multi = read(path("multi.hh"));
   ZuCheckRT(multi.find("Zpb::AsUnion<\"Multi.left\"") >= 0 &&
     multi.find("Zpb::AsUnion<\"Multi.right\"") >= 0 &&
@@ -387,50 +397,50 @@ static void cases(const Zi::Path &dir)
     multi.find("Zpb::Alt<\"b\", 2") >= 0 &&
     multi.find("Zpb::Alt<\"c\", 3") >= 0 &&
     multi.find("Zpb::Alt<\"d\", 4") >= 0);
-  ZuCheckRT(run(tool, cwd, log(), "row.proto", "-o", "a_2Eb") == 0 &&
-    run(tool, cwd, log(), "row.proto", "-o", "a.b") == 0 &&
+  ZuCheckRT(run(tool, cwd, {}, "row.proto", "-o", "a_2Eb") == 0 &&
+    run(tool, cwd, {}, "row.proto", "-o", "a.b") == 0 &&
     read(path("a_2Eb.hh")).find("#ifndef Zprotoc_a_5F2Eb_HH") >= 0 &&
     read(path("a.b.hh")).find("#ifndef Zprotoc_a_2Eb_HH") >= 0);
-  ZuCheckRT(run(tool, cwd, log(), "row.proto") == 0 &&
+  ZuCheckRT(run(tool, cwd, {}, "row.proto") == 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  ZuCheckRT(run(tool, cwd, log(), "row.proto", "-o", "exported",
+  ZuCheckRT(run(tool, cwd, {}, "row.proto", "-o", "exported",
     "--export", "ZpbAPI") == 0 &&
     read(path("exported.hh")).find("struct ZpbAPI Row") >= 0 &&
     read(path("exported.hh")).find("ZfStruct(ZpbAPI, (Row, PB)") >= 0);
-  auto invalidExportLog = log();
+  auto invalidExportLog = capture();
   ZuCheckRT(run(tool, cwd, invalidExportLog, "row.proto", "-o", "row",
     "--export", "namespace") != 0 &&
     read(invalidExportLog).find("invalid export macro name") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
   ZuCheckRT(descriptor(path("row.desc")));
-  ZuCheckRT(run(tool, cwd, log(), "--descriptor", "--file", "row.proto",
+  ZuCheckRT(run(tool, cwd, {}, "--descriptor", "--file", "row.proto",
     "--syntax", "proto3", "row.desc", "-o", "row") == 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
   ZuCheckRT(descriptor(path("renamed.desc"), "renamed.proto") &&
-    run(tool, cwd, log(), "--descriptor", "--file", "renamed.proto",
+    run(tool, cwd, {}, "--descriptor", "--file", "renamed.proto",
       "--syntax", "proto3", "renamed.desc", "-o", "row") == 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  auto descSyntaxLog = log();
+  auto descSyntaxLog = capture();
   ZuCheckRT(run(tool, cwd, descSyntaxLog, "--descriptor", "--file",
     "row.proto", "--syntax", "proto2", "row.desc", "-o", "row") != 0 &&
     read(descSyntaxLog).find("schema syntax mismatch") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  ZuCheckRT(run(tool, cwd, log(), "--descriptor", "row.desc", "-o", "row") == 0 &&
+  ZuCheckRT(run(tool, cwd, {}, "--descriptor", "row.desc", "-o", "row") == 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  auto missingLog = log();
+  auto missingLog = capture();
   ZuCheckRT(run(tool, cwd, missingLog, "--descriptor", "--file",
     "missing.proto", "row.desc", "-o", "row") != 0 &&
     read(missingLog).find("descriptor file not found") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
   ZuCheckRT(write(path("bad.desc"), "not a descriptor"));
-  auto badDescLog = log();
+  auto badDescLog = capture();
   ZuCheckRT(run(tool, cwd, badDescLog, "--descriptor", "bad.desc", "-o",
     "row") != 0 && read(badDescLog).find("invalid descriptor set") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
   const uint8_t serviceDesc[] = {
     0x0a, 19, 0x0a, 7, 'x', '.', 'p', 'r', 'o', 't', 'o',
     0x62, 6, 'p', 'r', 'o', 't', 'o', '3', 0x32, 0};
-  auto serviceDescLog = log();
+  auto serviceDescLog = capture();
   ZuCheckRT(write(path("service.desc"),
     ZuBSpan{serviceDesc}) &&
     run(tool, cwd, serviceDescLog, "--descriptor", "service.desc", "-o",
@@ -441,51 +451,51 @@ static void cases(const Zi::Path &dir)
     "syntax = \"proto3\"; package demo; "
     "message Duplicate { uint32 value = 1; } "
     "message Duplicate { uint32 other = 2; }"));
-  auto duplicateLog = log();
+  auto duplicateLog = capture();
   ZuCheckRT(run(tool, cwd, duplicateLog, "duplicate.proto", "-o", "row") != 0 &&
     read(duplicateLog).find("duplicate protobuf declaration") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  auto editionLog = log();
+  auto editionLog = capture();
   ZuCheckRT(write(path("edition.proto"),
     "edition = \"2023\"; message Row { uint32 id = 1; }") &&
     run(tool, cwd, editionLog, "edition.proto", "-o", "row") != 0 &&
     read(editionLog).find("unsupported edition schema") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  auto serviceLog = log();
+  auto serviceLog = capture();
   ZuCheckRT(write(path("service.proto"),
     "syntax = \"proto3\"; message Row { uint32 id = 1; } "
     "service API { rpc Read (Row) returns (Row); }") &&
     run(tool, cwd, serviceLog, "service.proto", "-o", "row") != 0 &&
     read(serviceLog).find("unsupported file declaration") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  auto groupLog = log();
+  auto groupLog = capture();
   ZuCheckRT(write(path("group.proto"),
     "syntax = \"proto2\"; message Row { "
     "optional group Old = 1 { optional uint32 id = 2; } }") &&
     run(tool, cwd, groupLog, "group.proto", "-o", "row") != 0 &&
     read(groupLog).find("unsupported group field") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  auto extensionsLog = log();
+  auto extensionsLog = capture();
   ZuCheckRT(write(path("extensions.proto"),
     "syntax = \"proto2\"; message Row { extensions 100 to 199; }") &&
     run(tool, cwd, extensionsLog, "extensions.proto", "-o", "row") != 0 &&
     read(extensionsLog).find("unsupported message declaration") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  auto publicLog = log();
+  auto publicLog = capture();
   ZuCheckRT(write(path("public.proto"),
     "syntax = \"proto3\"; import public \"base.proto\"; "
     "message Row { uint32 id = 1; }") &&
     run(tool, cwd, publicLog, "public.proto", "-o", "row") != 0 &&
     read(publicLog).find("unsupported import qualifier") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  auto fieldOptionLog = log();
+  auto fieldOptionLog = capture();
   ZuCheckRT(write(path("field-option.proto"),
     "syntax = \"proto3\"; message Row { "
     "uint32 id = 1 [deprecated = true]; }") &&
     run(tool, cwd, fieldOptionLog, "field-option.proto", "-o", "row") != 0 &&
     read(fieldOptionLog).find("unsupported field option") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  auto fileOptionLog = log();
+  auto fileOptionLog = capture();
   ZuCheckRT(write(path("custom-file-option.proto"),
     "syntax = \"proto3\"; option (app.custom) = true; "
     "message Row { uint32 id = 1; }") &&
@@ -493,7 +503,7 @@ static void cases(const Zi::Path &dir)
       "row") != 0 &&
     read(fileOptionLog).find("unsupported file option") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  auto optionValueLog = log();
+  auto optionValueLog = capture();
   ZuCheckRT(write(path("bad-file-option.proto"),
     "syntax = \"proto3\"; option cc_enable_arenas = \"true\"; "
     "message Row { uint32 id = 1; }") &&
@@ -515,12 +525,12 @@ static void cases(const Zi::Path &dir)
       "syntax = \"proto3\"; package demo; "
       "import \"bad-fixed.proto\"; "
       "message Row { Zf.Fixed value = 1; }"));
-  auto badFixedLog = log();
+  auto badFixedLog = capture();
   ZuCheckRT(run(tool, cwd, badFixedLog, "-I", ".",
     "bad-fixed-user.proto", "-o", "row") != 0 &&
     read(badFixedLog).find("invalid Zf.Fixed mapping") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  auto badDateLog = log();
+  auto badDateLog = capture();
   ZuCheckRT(write(path("bad-datetime.proto"),
     "syntax = \"proto3\"; package Zf; "
     "message DateTime { int32 julian = 1; int32 sec = 2; "
@@ -528,21 +538,21 @@ static void cases(const Zi::Path &dir)
     run(tool, cwd, badDateLog, "bad-datetime.proto", "-o", "row") != 0 &&
     read(badDateLog).find("invalid Zf.DateTime mapping") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  auto badIPLog = log();
+  auto badIPLog = capture();
   ZuCheckRT(write(path("bad-ip.proto"),
     "syntax = \"proto3\"; package Zi; "
     "message IP { string addr = 1; }") &&
     run(tool, cwd, badIPLog, "bad-ip.proto", "-o", "row") != 0 &&
     read(badIPLog).find("invalid Zi.IP mapping") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  auto badBitmapLog = log();
+  auto badBitmapLog = capture();
   ZuCheckRT(write(path("bad-bitmap.proto"),
     "syntax = \"proto3\"; package Zf; "
     "message Bitmap { repeated bytes words = 1; }") &&
     run(tool, cwd, badBitmapLog, "bad-bitmap.proto", "-o", "row") != 0 &&
     read(badBitmapLog).find("invalid Zf.Bitmap mapping") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
-  auto badHwBitmapLog = log();
+  auto badHwBitmapLog = capture();
   ZuCheckRT(write(path("bad-hwbitmap.proto"),
     "syntax = \"proto3\"; package Zf; "
     "message HwBitmap { string wrong = 1; }") &&
@@ -553,7 +563,7 @@ static void cases(const Zi::Path &dir)
     "syntax = \"proto3\"; package Zf; "
     "message Fixed { int64 mantissa = 1; uint32 ndp = 2; } "
     "message Holder { map<string, Fixed> indexed = 1; }") &&
-    run(tool, cwd, log(), "same-fixed.proto", "-o", "same-fixed") == 0 &&
+    run(tool, cwd, {}, "same-fixed.proto", "-o", "same-fixed") == 0 &&
     read(path("same-fixed.hh")).find("ZuFixed") >= 0 &&
     read(path("same-fixed.hh")).find("struct Holder") >= 0);
   ZuCheckRT(ZiFile::mkdir(path("fixed-imports")) == Zi::OK &&
@@ -565,7 +575,7 @@ static void cases(const Zi::Path &dir)
       "message FixedRow { Zf.Fixed value = 1; "
       "repeated Zf.Fixed values = 2; "
       "map<string, Zf.Fixed> indexed = 3; }") &&
-    run(tool, cwd, log(), "-I", "fixed-imports", "fixed-user.proto",
+    run(tool, cwd, {}, "-I", "fixed-imports", "fixed-user.proto",
       "-o", "fixed-row") == 0);
   Text fixedHeader = read(path("fixed-row.hh"));
   Text fixedSource = read(path("fixed-row.cc"));
@@ -574,11 +584,11 @@ static void cases(const Zi::Path &dir)
     fixedHeader.find("struct FixedRow") >= 0 &&
     fixedHeader.find("struct Fixed {") < 0);
   ZuCheckRT(fixedDescriptor(path("fixed.desc")) &&
-    run(tool, cwd, log(), "--descriptor", "--file", "fixed-user.proto",
+    run(tool, cwd, {}, "--descriptor", "--file", "fixed-user.proto",
       "fixed.desc", "-o", "fixed-row") == 0 &&
     fixedHeader == read(path("fixed-row.hh")) &&
     fixedSource == read(path("fixed-row.cc")));
-  auto badFixedDescLog = log();
+  auto badFixedDescLog = capture();
   ZuCheckRT(fixedDescriptor(path("bad-fixed.desc"), true) &&
     run(tool, cwd, badFixedDescLog, "--descriptor", "--file",
       "fixed-user.proto", "bad-fixed.desc", "-o", "fixed-row") != 0 &&
@@ -586,7 +596,7 @@ static void cases(const Zi::Path &dir)
     fixedHeader == read(path("fixed-row.hh")) &&
     fixedSource == read(path("fixed-row.cc")));
   ZuCheckRT(optionalDescriptor(path("optional.desc")));
-  auto optionalLog = log();
+  auto optionalLog = capture();
   ZuCheckRT(run(tool, cwd, optionalLog, "--descriptor", "optional.desc",
     "-o", "row") != 0 &&
     read(optionalLog).find("unsupported proto3 optional field") >= 0 &&
@@ -610,7 +620,7 @@ static void cases(const Zi::Path &dir)
       "repeated shared.State states = 4; "
       "shared.Record.Detail detail = 5; "
       "map<string, shared.Record> recordsByName = 6; }"));
-  ZuCheckRT(run(tool, cwd, log(), "-I", "imports", "user.proto", "-o",
+  ZuCheckRT(run(tool, cwd, {}, "-I", "imports", "user.proto", "-o",
     "imported") == 0);
   Text importHeader = read(path("imported.hh"));
   Text importSource = read(path("imported.cc"));
@@ -619,14 +629,14 @@ static void cases(const Zi::Path &dir)
   ZuCheckRT(write(path("imports/local.proto"),
     "syntax = \"proto3\"; package demo; import \"base.proto\"; "
     "message Local { shared.Record record = 1; }") &&
-    run(tool, cwd, log(), "imports/local.proto", "-o", "local") == 0 &&
+    run(tool, cwd, {}, "imports/local.proto", "-o", "local") == 0 &&
     read(path("local.hh")).find("#include \"base.hh\"") >= 0);
   ZuCheckRT(importDescriptor(path("import.desc")) &&
-    run(tool, cwd, log(), "--descriptor", "--file", "user.proto",
+    run(tool, cwd, {}, "--descriptor", "--file", "user.proto",
       "import.desc", "-o", "imported") == 0 &&
     importHeader == read(path("imported.hh")) &&
     importSource == read(path("imported.cc")));
-  auto missingImportLog = log();
+  auto missingImportLog = capture();
   ZuCheckRT(run(tool, cwd, missingImportLog, "user.proto", "-o",
     "imported") != 0 &&
     read(missingImportLog).find("import schema not found") >= 0 &&
@@ -635,7 +645,7 @@ static void cases(const Zi::Path &dir)
   ZuCheckRT(write(path("imports/base.proto"),
     "syntax = \"proto3\"; package shared; import \"user.proto\"; "
     "message Record { uint32 id = 1; }"));
-  auto cycleLog = log();
+  auto cycleLog = capture();
   ZuCheckRT(run(tool, cwd, cycleLog, "-I", "imports", "-I", ".",
     "user.proto", "-o", "imported") != 0 &&
     read(cycleLog).find("cyclic schema import") >= 0 &&
@@ -648,7 +658,7 @@ static void cases(const Zi::Path &dir)
     write(path("collision-import.proto"),
       "syntax = \"proto3\"; package demo; import \"base.proto\"; "
       "message Row { repeated ZpA0_0 children = 1; }"));
-  auto importedNameLog = log();
+  auto importedNameLog = capture();
   ZuCheckRT(run(tool, cwd, importedNameLog, "-I", "collisions",
     "collision-import.proto", "-o", "imported") != 0 &&
     read(importedNameLog).find("generated array name collides with message") >= 0 &&
@@ -659,7 +669,7 @@ static void cases(const Zi::Path &dir)
     write(path("keyword-import.proto"),
       "syntax = \"proto3\"; package demo; import \"keyword.proto\"; "
       "message Row { class child = 1; }"));
-  auto importedKeywordLog = log();
+  auto importedKeywordLog = capture();
   ZuCheckRT(run(tool, cwd, importedKeywordLog, "-I", "collisions",
     "keyword-import.proto", "-o", "imported") != 0 &&
     read(importedKeywordLog).find("invalid imported C++ type name") >= 0 &&
@@ -671,7 +681,7 @@ static void cases(const Zi::Path &dir)
     write(path("package-import.proto"),
       "syntax = \"proto3\"; import \"package.proto\"; "
       "message Row { class.Foreign child = 1; }"));
-  auto importedPackageLog = log();
+  auto importedPackageLog = capture();
   ZuCheckRT(run(tool, cwd, importedPackageLog, "-I", "collisions",
     "package-import.proto", "-o", "imported") != 0 &&
     read(importedPackageLog).find("invalid imported C++ package name") >= 0 &&
@@ -683,7 +693,7 @@ static void cases(const Zi::Path &dir)
     write(path("collision-arrays.proto"),
       "syntax = \"proto3\"; package demo; import \"arrays.proto\"; "
       "message Row { repeated Base children = 1; }"));
-  auto importedArrayLog = log();
+  auto importedArrayLog = capture();
   ZuCheckRT(run(tool, cwd, importedArrayLog, "-I", "collisions",
     "collision-arrays.proto", "-o", "imported") != 0 &&
     read(importedArrayLog).find("generated array name collision") >= 0 &&
@@ -695,7 +705,7 @@ static void cases(const Zi::Path &dir)
     write(path("collision-namespace.proto"),
       "syntax = \"proto3\"; package demo; import \"namespace.proto\"; "
       "message Row { uint32 id = 1; }"));
-  auto importedNamespaceLog = log();
+  auto importedNamespaceLog = capture();
   ZuCheckRT(run(tool, cwd, importedNamespaceLog, "-I", "collisions",
     "collision-namespace.proto", "-o", "imported") != 0 &&
     read(importedNamespaceLog).find("generated namespace name collision") >= 0 &&
@@ -703,31 +713,31 @@ static void cases(const Zi::Path &dir)
     importSource == read(path("imported.cc")));
   ZuCheckRT(write(path("keyword.proto"),
     "syntax = \"proto3\"; package namespace; message Row { uint32 id = 1; }"));
-  auto keywordLog = log();
+  auto keywordLog = capture();
   ZuCheckRT(run(tool, cwd, keywordLog, "keyword.proto", "-o", "row") != 0 &&
     read(keywordLog).find("invalid C++ package name") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
   ZuCheckRT(write(path("enum-only.proto"),
     "syntax = \"proto3\"; package demo; "
     "enum Only { ONLY_NONE = 0; ONLY_TWO = 2; }") &&
-    run(tool, cwd, log(), "enum-only.proto", "-o", "enum-only") == 0 &&
+    run(tool, cwd, {}, "enum-only.proto", "-o", "enum-only") == 0 &&
     read(path("enum-only.hh")).find("namespace Only") >= 0 &&
     read(path("enum-only.cc")).find("Only::Map::v2s") >= 0);
   ZuCheckRT(write(path("bad-enum.proto"),
     "syntax = \"proto3\"; enum Bad { Map = 0; }"));
-  auto badEnumLog = log();
+  auto badEnumLog = capture();
   ZuCheckRT(run(tool, cwd, badEnumLog, "bad-enum.proto", "-o", "row") != 0 &&
     read(badEnumLog).find("invalid C++ enum value name") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
   ZuCheckRT(write(path("collision.proto"),
     "syntax = \"proto3\"; message Row { uint32 Row = 1; }"));
-  auto collisionLog = log();
+  auto collisionLog = capture();
   ZuCheckRT(run(tool, cwd, collisionLog, "collision.proto", "-o", "row") != 0 &&
     read(collisionLog).find("invalid C++ field name") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
   ZuCheckRT(write(path("heap-collision.proto"),
     "syntax = \"proto3\"; message Zprotoc_ { uint32 value = 1; }"));
-  auto heapCollisionLog = log();
+  auto heapCollisionLog = capture();
   ZuCheckRT(run(tool, cwd, heapCollisionLog, "heap-collision.proto",
     "-o", "row") != 0 &&
     read(heapCollisionLog).find("generated namespace name collision") >= 0 &&
@@ -735,7 +745,7 @@ static void cases(const Zi::Path &dir)
   ZuCheckRT(write(path("helper.proto"),
     "syntax = \"proto3\"; message Row { repeated Extra peers = 1; } "
     "message ZpA0_0 { uint32 value = 1; } message Extra { uint32 value = 1; }"));
-  auto helperLog = log();
+  auto helperLog = capture();
   ZuCheckRT(run(tool, cwd, helperLog, "helper.proto", "-o", "row") != 0 &&
     read(helperLog).find("generated array name collides with message") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
@@ -743,7 +753,7 @@ static void cases(const Zi::Path &dir)
     "syntax = \"proto3\"; message Outer { "
     "message Child { uint32 value = 1; } } "
     "message Outer_Child { uint32 value = 1; }"));
-  auto nestedCollisionLog = log();
+  auto nestedCollisionLog = capture();
   ZuCheckRT(run(tool, cwd, nestedCollisionLog, "nested-collision.proto",
     "-o", "row") != 0 &&
     read(nestedCollisionLog).find("generated message name collision") >= 0 &&
@@ -751,7 +761,7 @@ static void cases(const Zi::Path &dir)
   ZuCheckRT(write(path("bad-oneof.proto"),
     "syntax = \"proto3\"; message Bad { "
     "oneof choice { uint32 scalar = 1; } }"));
-  auto badOneofLog = log();
+  auto badOneofLog = capture();
   ZuCheckRT(run(tool, cwd, badOneofLog, "bad-oneof.proto", "-o", "row") != 0 &&
     read(badOneofLog).find("unsupported oneof alternative") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
@@ -759,7 +769,7 @@ static void cases(const Zi::Path &dir)
     "syntax = \"proto3\"; "
     "message A { oneof choice { B b = 1; } } "
     "message B { oneof choice { A a = 1; } }"));
-  auto cyclicOneofLog = log();
+  auto cyclicOneofLog = capture();
   ZuCheckRT(run(tool, cwd, cyclicOneofLog, "cyclic-oneof.proto", "-o", "row")
     != 0 &&
     read(cyclicOneofLog).find("cyclic oneof value dependency") >= 0 &&
@@ -769,7 +779,7 @@ static void cases(const Zi::Path &dir)
     "message Row { oneof choice { Item item = 1; } } "
     "message Item { uint32 value = 1; } "
     "message ZpU0_0 { uint32 value = 1; }"));
-  auto oneofNameLog = log();
+  auto oneofNameLog = capture();
   ZuCheckRT(run(tool, cwd, oneofNameLog, "oneof-name.proto", "-o", "row")
     != 0 &&
     read(oneofNameLog).find("generated union name collision") >= 0 &&
@@ -778,7 +788,7 @@ static void cases(const Zi::Path &dir)
     "syntax = \"proto3\"; message Item { uint32 value = 1; } "
     "message Row { oneof choice { Item first = 1; } "
     "oneof choice { Item second = 2; } }"));
-  auto oneofDuplicateLog = log();
+  auto oneofDuplicateLog = capture();
   ZuCheckRT(run(tool, cwd, oneofDuplicateLog, "oneof-duplicate.proto",
     "-o", "row") != 0 &&
     read(oneofDuplicateLog).find("duplicate oneof name") >= 0 &&
@@ -787,7 +797,7 @@ static void cases(const Zi::Path &dir)
     "syntax = \"proto3\"; message Item { uint32 value = 1; } "
     "message Row { oneof a { Item a1 = 1; } "
     "oneof b { Item b1 = 2; } string b = 3; }"));
-  auto oneofFieldSmallLog = log();
+  auto oneofFieldSmallLog = capture();
   ZuCheckRT(run(tool, cwd, oneofFieldSmallLog, "oneof-field-small.proto",
     "-o", "row") != 0 &&
     read(oneofFieldSmallLog).find("field collides with oneof name") >= 0 &&
@@ -800,7 +810,7 @@ static void cases(const Zi::Path &dir)
     "oneof f { Item f1 = 6; } oneof g { Item g1 = 7; } "
     "oneof h { Item h1 = 8; } oneof i { Item i1 = 9; } "
     "string h = 10; }"));
-  auto oneofFieldLog = log();
+  auto oneofFieldLog = capture();
   ZuCheckRT(run(tool, cwd, oneofFieldLog, "oneof-field.proto", "-o", "row")
     != 0 &&
     read(oneofFieldLog).find("field collides with oneof name") >= 0 &&
@@ -808,7 +818,7 @@ static void cases(const Zi::Path &dir)
   ZuCheckRT(write(path("field-oneof-small.proto"),
     "syntax = \"proto3\"; message Item { uint32 value = 1; } "
     "message Row { string clash = 1; oneof clash { Item item = 2; } }"));
-  auto fieldOneofSmallLog = log();
+  auto fieldOneofSmallLog = capture();
   ZuCheckRT(run(tool, cwd, fieldOneofSmallLog, "field-oneof-small.proto",
     "-o", "row") != 0 &&
     read(fieldOneofSmallLog).find("field collides with oneof name") >= 0 &&
@@ -821,7 +831,7 @@ static void cases(const Zi::Path &dir)
   Text firstQuery{fieldOneofLarge};
   firstQuery << "oneof f7 { Item item = 9; } }";
   ZuCheckRT(write(path("field-oneof-first.proto"), firstQuery));
-  auto fieldOneofFirstLog = log();
+  auto fieldOneofFirstLog = capture();
   ZuCheckRT(run(tool, cwd, fieldOneofFirstLog, "field-oneof-first.proto",
     "-o", "row") != 0 &&
     read(fieldOneofFirstLog).find("field collides with oneof name") >= 0 &&
@@ -829,7 +839,7 @@ static void cases(const Zi::Path &dir)
   fieldOneofLarge << "oneof choice { Item item = 9; } "
     "oneof f7 { Item other = 10; } }";
   ZuCheckRT(write(path("field-oneof-reuse.proto"), fieldOneofLarge));
-  auto fieldOneofReuseLog = log();
+  auto fieldOneofReuseLog = capture();
   ZuCheckRT(run(tool, cwd, fieldOneofReuseLog, "field-oneof-reuse.proto",
     "-o", "row") != 0 &&
     read(fieldOneofReuseLog).find("field collides with oneof name") >= 0 &&
@@ -838,7 +848,7 @@ static void cases(const Zi::Path &dir)
     "syntax = \"proto3\"; "
     "message Row { map<int32, string> labels = 1; } "
     "message ZpM0_0 { uint32 value = 1; }"));
-  auto mapNameLog = log();
+  auto mapNameLog = capture();
   ZuCheckRT(run(tool, cwd, mapNameLog, "map-name.proto", "-o", "row") != 0 &&
     read(mapNameLog).find("generated map name collision") >= 0 &&
     header == read(path("row.hh")) && source == read(path("row.cc")));
@@ -846,7 +856,7 @@ static void cases(const Zi::Path &dir)
     "syntax = \"proto3\"; message Bad { required uint32 id = 1; }"));
   ZuCheckRT(write(path("keep.hh"), "old header") &&
     write(path("keep.cc"), "old source"));
-  auto badLog = log();
+  auto badLog = capture();
   ZuCheckRT(run(tool, cwd, badLog, "bad.proto", "-o", "keep") != 0 &&
     read(badLog).find("unsupported field label") >= 0 &&
     read(path("keep.hh")) == "old header" &&
@@ -859,13 +869,13 @@ static void cases(const Zi::Path &dir)
     write(path("closed-map.proto"),
       "syntax = \"proto3\"; import \"closed-base.proto\"; "
       "message Bad { map<string, State> states = 1; }"));
-  auto closedFieldLog = log();
+  auto closedFieldLog = capture();
   ZuCheckRT(run(tool, cwd, closedFieldLog, "closed-field.proto", "-o",
     "keep") != 0 &&
     read(closedFieldLog).find("proto2 enum in proto3 field") >= 0 &&
     read(path("keep.hh")) == "old header" &&
     read(path("keep.cc")) == "old source");
-  auto closedMapLog = log();
+  auto closedMapLog = capture();
   ZuCheckRT(run(tool, cwd, closedMapLog, "closed-map.proto", "-o",
     "keep") != 0 &&
     read(closedMapLog).find("proto2 enum in proto3 field") >= 0 &&
@@ -874,7 +884,7 @@ static void cases(const Zi::Path &dir)
   ZuCheckRT(write(path("bad-default.proto"),
     "syntax = \"proto2\"; message Bad { "
     "optional uint32 id = 1 [default = 4294967295]; }"));
-  auto badDefaultLog = log();
+  auto badDefaultLog = capture();
   ZuCheckRT(run(tool, cwd, badDefaultLog, "bad-default.proto", "-o",
     "keep") != 0 &&
     read(badDefaultLog).find("unsupported field schema") >= 0 &&
@@ -883,7 +893,7 @@ static void cases(const Zi::Path &dir)
   ZuCheckRT(write(path("bad-escape.proto"),
     "syntax = \"proto2\"; message Bad { "
     "optional string label = 1 [default = \"\\q\"]; }"));
-  auto badEscapeLog = log();
+  auto badEscapeLog = capture();
   ZuCheckRT(run(tool, cwd, badEscapeLog, "bad-escape.proto", "-o",
     "keep") != 0 &&
     read(badEscapeLog).find("invalid string default") >= 0 &&
@@ -891,20 +901,24 @@ static void cases(const Zi::Path &dir)
     read(path("keep.cc")) == "old source");
   ZuCheckRT(write(path("blocked.hh"), "keep header") &&
     ZiFile::mkdir(path("blocked.cc")) == Zi::OK);
-  auto blockedLog = log();
+  auto blockedLog = capture();
   ZuCheckRT(run(tool, cwd, blockedLog, "row.proto", "-o", "blocked") != 0 &&
     read(blockedLog).find("output destination is a directory") >= 0 &&
     read(path("blocked.hh")) == "keep header" &&
     ZiStat{path("blocked.cc")}.isdir());
-  ZuCheckRT(!ZiTestResidue::glob(cwd, "blocked.hh.zprotoc.").length());
-  ZuCheckRT(run(consumer, cwd, log()) == 0);
-  ZuCheckRT(run(imported, cwd, log()) == 0);
+  {
+    ZiGlob glob;
+    ZuCheckRT(glob.init(ZiFile::append(cwd, "blocked.hh.zprotoc.")) &&
+      !glob.iterate(true, false));
+  }
+  ZuCheckRT(run(consumer, cwd, {}) == 0);
+  ZuCheckRT(run(imported, cwd, {}) == 0);
 }
 
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("zprotoctest");
+  ZiTest::init("zprotoctest");
   Zi::Path self{argv[0]};
   if (!ZiFile::absolute(self)) self = ZiFile::append(ZiFile::cwd(), self);
   auto dir = ZiFile::dirname(self);

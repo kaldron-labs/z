@@ -15,7 +15,9 @@
 #include <zof/ztcagent_daemon.hh>
 
 #include "../../zum/example/pinghttp.hh"
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
+#include "ZiTestRing.hh"
 #include "ZtcTestClient.hh"
 
 using namespace ZuTestUtil;
@@ -164,12 +166,16 @@ static void agentLifecycle()
   ZuCheckRT(ZiResolver::instance()->initialized());
   ZiResolver::final();
 
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZtcAgentTest-registry") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZiTestRing telemetry{"ZtcAgentTest-telemetry"};
   auto runtime = env();
   cf.loopbackTest = true;
   runtime.issuerURL = "http://127.0.0.1:1/oauth2/7";
   runtime.wssURL = "wss://127.0.0.1:1/ztc";
-  runtime.ring = ZiTestResidue::uniqueName("agent-telemetry");
-  runtime.pidDir = ZiFile::leafname(ZiTestResidue::tmpDir("agent-registry"));
+  runtime.ring = telemetry.name();
+  runtime.pidDir = ZiFile::leafname(fixture.path());
   Ztc::Ring writer{ZiRingParams{runtime.ring, cf.telSize}};
   ZuCheckRT(writer.open(Ztc::Ring::Write) == Zi::OK);
   ZuCheckRT(agent.init(cf, ZuMv(runtime)));
@@ -188,6 +194,8 @@ static void agentLifecycle()
     });
   });
   ZuCheckRT(stopped);
+  writer.close();
+  ZuCheckRT(fixture.close() == Zi::OK);
 }
 
 static void configValidation()
@@ -239,9 +247,8 @@ static void configValidation()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZtcAgentTest");
-  ZiLog::init("ZtcAgentTest");
-  ZiTestResidue::setLogSink();
+  ZiTest::init("ZtcAgentTest");
+
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(ZtcAgentTest_::rewriteCapture);

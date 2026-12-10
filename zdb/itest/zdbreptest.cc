@@ -13,7 +13,7 @@
 
 #include <zof/ZiLog.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 #include <zof/ZfCf.hh>
 
@@ -63,6 +63,7 @@ void gtfo()
 
 static void run()
 {
+  ZiTest::init("zdbreptest");
   ZuTestScope(run);
   ZuPtr<const ZfCf::AnyNode> cf;
 
@@ -91,19 +92,18 @@ static void run()
     );
 
   } catch (const ZeException &e) {
-    std::cerr << e << '\n' << std::flush;
+    ZiLOG(Fatal, "zdbreptest", (ZeString{} << e));
+    ZiLog::stop();
     Zm::exit(1);
   } catch (const ZeError &e) {
-    std::cerr << e << '\n' << std::flush;
+    ZiLOG(Fatal, "zdbreptest", (ZeString{} << e));
+    ZiLog::stop();
     Zm::exit(1);
   } catch (...) {
     Zm::exit(1);
   }
 
-  ZiTestResidue::init("zdbreptest");
-  ZiLog::init("zdbreptest");
-  ZiLog::level(0);
-  ZiTestResidue::setLogSink();
+
   ZiLog::start();
 
   ZmTrap::sigintFn(sigint);

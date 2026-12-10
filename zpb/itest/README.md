@@ -21,8 +21,8 @@ Both raw protobuf and varint-delimited I/O are covered. A delimited sequence
 contains an empty message and payload sizes 127, 128, 16383 and 16384, crossing
 the one/two/three-byte prefix boundaries. The Go peer rejects truncated
 prefixes, truncated payloads, overflowing varints and messages above its
-configured size limit. Process execution has a timeout; `ZiTestResidue` retains
-failed fixtures and peer diagnostics under the usual test log directory.
+configured size limit. Process execution has a timeout. The test owns its temporary fixture files
+and the runner captures diagnostics.
 
 The Go peer belongs to the Zpb interoperability suite. Configure and build
 it separately when you want to run that peer.
@@ -74,8 +74,8 @@ and checks that a handled output failure preserves existing files. Build
 `zprotoctest` to include the generator and its import and consumer helpers.
 
 ```sh
-cmake --build --preset gcc-release --target zprotoctest
-ctest --preset gcc-release -R '^zprotoctest$' --no-tests=error --output-on-failure
+cmake --build --preset gcc-release --target zpb-integration-tests
+ctest --preset gcc-release -L '^zpb-integration$' --no-tests=error --output-on-failure
 ```
 
 `zprotocvalues` compiles the six numeric/temporal mapped-value schemas, the
@@ -85,8 +85,8 @@ mappings. Invalid canonical value shapes fail in `zprotoctest` before output
 replacement.
 
 ```sh
-cmake --build --preset gcc-release --target zprotocvalues
-ctest --preset gcc-release -R '^zprotocvalues$' --no-tests=error --output-on-failure
+cmake --build --preset gcc-release --target zpb-integration-tests
+ctest --preset gcc-release -L '^zpb-integration$' --no-tests=error --output-on-failure
 ```
 
 The CLI is `zprotoc [-I dir]... [-o stem] [--syntax proto2|proto3]

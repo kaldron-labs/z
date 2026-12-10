@@ -13,7 +13,7 @@
 
 #include <zof/Ztcp.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -103,10 +103,8 @@ static void testValidation()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZtcpInitTest");
-  ZiLog::init("ZtcpInitTest");
-  ZiLog::level(0);
-  ZiTestResidue::setLogSink();
+  ZiTest::init("ZtcpInitTest");
+
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(testValidation);

@@ -196,7 +196,7 @@ static void wire(bool h3, bool empty)
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("zgrpcwiretest");
+  ZiTest::init("zgrpcwiretest");
   ZuTestMain();
   ZuTestCall(wire, false, false);
   ZuTestCall(wire, false, true);

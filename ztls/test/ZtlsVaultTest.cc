@@ -27,6 +27,7 @@
 
 #endif
 
+#include <zof/ZuLib.hh>
 #include <zof/ZuBase64.hh>
 #include <zof/ZuHex.hh>
 #include <zof/ZuTestUtil.hh>
@@ -43,7 +44,8 @@
 #include <zof/ZtlsRandom.hh>
 #include <zof/ZtlsVault.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 
@@ -162,7 +164,13 @@ static void ephemeral()
 static void relativeHome()
 {
   ZuTestScopeRT(relativeHome);
-  Zi::Path home = ZiTestResidue::dir("relative-home");
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZtlsVaultTest-relative-home") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  Zi::Path home = fixture.path();
   Zi::Path leaf = ZiFile::leafname(home);
   Zi::Path cwd = ZiFile::cwd();
 #ifdef _WIN32
@@ -194,7 +202,13 @@ static void relativeHome()
 static void file()
 {
   ZuTestScopeRT(file);
-  Zi::Path home = ZiTestResidue::tmpDir("ztls-vault-test");
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZtlsVaultTest-ztls-vault-test") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  Zi::Path home = ZiFile::append(fixture.path(), "home");
   Zt::setenv("ZTLSVAULTTEST_HOME", home);
 
   Ztls::VaultConfig cf;
@@ -403,7 +417,13 @@ static void file()
 static void indirect()
 {
   ZuTestScopeRT(indirect);
-  Zi::Path home = ZiTestResidue::tmpDir("ztls-vault-secrets");
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZtlsVaultTest-ztls-vault-secrets") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  Zi::Path home = ZiFile::append(fixture.path(), "home");
   Zt::setenv("ZTLSVAULTSECRETSTEST_HOME", home);
 
   Ztls::VaultConfig cf;
@@ -461,7 +481,13 @@ static void indirectFile()
   ZuTestScopeRT(indirectFile);
   Ztls::Random rng;
   ZuCheckRT(rng.init());
-  Zi::Path home = ZiTestResidue::tmpDir("ztls-vault-secrets-file");
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZtlsVaultTest-ztls-vault-secrets-file") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  Zi::Path home = ZiFile::append(fixture.path(), "home");
   Zt::setenv("ZTLSVAULTSECRETSFILETEST_HOME", home);
 
   Ztls::VaultConfig cf;
@@ -700,7 +726,13 @@ static void indirectFile()
 static void indirectAccounts()
 {
   ZuTestScopeRT(indirectAccounts);
-  Zi::Path home = ZiTestResidue::tmpDir("ztls-vault-accounts");
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZtlsVaultTest-ztls-vault-accounts") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  Zi::Path home = ZiFile::append(fixture.path(), "home");
   Zt::setenv("ZTLSVAULTACCOUNTSTEST_HOME", home);
 
   Ztls::VaultConfig cf;
@@ -775,7 +807,13 @@ static void indirectAccounts()
 static void module()
 {
   ZuTestScopeRT(module);
-  Zi::Path home = ZiTestResidue::tmpDir("ztls-vault-module");
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZtlsVaultTest-ztls-vault-module") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  Zi::Path home = ZiFile::append(fixture.path(), "home");
   Zt::setenv("ZTLSVAULTMODULETEST_HOME", home);
 
   Ztls::VaultConfig cf;
@@ -847,7 +885,13 @@ static void autoFallback()
       Zt::unsetenv("DBUS_SESSION_BUS_ADDRESS");
   }};
 
-  Zi::Path home = ZiTestResidue::tmpDir("ztls-vault-auto");
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZtlsVaultTest-ztls-vault-auto") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  Zi::Path home = ZiFile::append(fixture.path(), "home");
   Zt::setenv("ZTLSVAULTAUTOTEST_HOME", home);
 
   Ztls::VaultConfig cf;
@@ -891,7 +935,7 @@ static void autoFallback()
 
 int main()
 {
-  ZiTestResidue::init("ZtlsVaultTest");
+  ZiTest::init("ZtlsVaultTest");
   ZuTestMain();
   ZuTestCall_("ephemeral", ephemeral);
   ZuTestCall_("relativeHome", relativeHome);

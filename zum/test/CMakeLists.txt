@@ -16,4 +16,4 @@ set(tests
   ZumOIDCHTTPTest ZumSecretTest ZumScopeTest ZumDaemonTest)
 z_add_unit_tests(LIBRARIES ZumTestSupport TESTS ${tests})
 target_link_libraries(ZumOIDCHTTPTest PRIVATE ZiTest)
-set_tests_properties(${tests} ZumClientTest PROPERTIES RUN_SERIAL TRUE)
+z_set_tap_properties(${tests} ZumClientTest PROPERTIES RUN_SERIAL TRUE)

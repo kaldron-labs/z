@@ -8,7 +8,10 @@
 // Parsing, resolution and emission are separate passes over stable handles.
 
 #include <zof/ZuTestUtil.hh>
-#include "ZiTestResidue.hh"
+#include <zof/ZiGlob.hh>
+
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 #define Zflatc_TEST
 #include "../src/zflatc.cc"
@@ -361,7 +364,11 @@ static Text read(const Zi::Path &path)
 static void rollback()
 {
   ZuTestScope(rollback);
-  auto dir = ZiTestResidue::dir("rollback");
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZfbFlatcTest-rollback") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return;
+  auto dir = fixture.path();
   auto hh = ZiFile::append(dir, "pair.hh");
   auto cc = ZiFile::append(dir, "pair.cc");
   ZuCheck(write(hh, "previous header"));
@@ -390,14 +397,23 @@ static void rollback()
   }
   ZuCheck(failed && ReplaceFile::failed);
   ZuCheck(!ZiStat{hh}.exists() && !ZiStat{cc}.exists());
-  ZuCheck(!ZiTestResidue::glob(ZiFile::dirname(hh), "pair.hh.zflatc.").length());
-  ZuCheck(!ZiTestResidue::glob(ZiFile::dirname(cc), "pair.cc.zflatc.").length());
+  {
+    ZiGlob glob;
+    ZuCheck(glob.init(ZiFile::append(ZiFile::dirname(hh), "pair.hh.zflatc.")) &&
+      !glob.iterate(true, false));
+  }
+  {
+    ZiGlob glob;
+    ZuCheck(glob.init(ZiFile::append(ZiFile::dirname(cc), "pair.cc.zflatc.")) &&
+      !glob.iterate(true, false));
+  }
+  ZuCheck(fixture.close() == Zi::OK);
 }
 
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZfbFlatcTest");
+  ZiTest::init("ZfbFlatcTest");
   ZuTestMain();
   ZuTestCall(run);
   ZuTestCall(syntax);

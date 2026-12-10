@@ -23,7 +23,7 @@
 #include <zof/ZiMultiplex.hh>
 
 #include "ZiTestPorts.hh"
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -1150,7 +1150,6 @@ static void testNativeDrain()
 static void testNativeStartFailure()
 {
   ZuTestScopeRT(testNativeStartFailure);
-  auto logPath = ZiTestResidue::logPath();
   // Keep descriptor limits and failure-time cleanup isolated from the harness.
   pid_t child = ::fork();
   ZuCheckRT(child >= 0);
@@ -1159,8 +1158,7 @@ static void testNativeStartFailure()
     ::alarm(20);
     // Error reporting must already own its ring: the injection targets native
     // multiplexer setup, not lazy logger initialization under descriptor limits.
-    ZiLog::init("ZiMxLoopTest");
-    ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path(logPath)));
+    ZiTest::init("ZiMxLoopTest");
     ZiLog::start();
     auto finish = [](int status) {
       ZiLog::stop();
@@ -1223,9 +1221,7 @@ static void testWakeBurst()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-#ifdef linux
-  ZiTestResidue::init("ZiMxLoopTest");
-#endif
+  ZiTest::init("ZiMxLoopTest");
   ZuTestMain();
 #ifdef linux
   ZuTestCall(testNativeStartFailure);

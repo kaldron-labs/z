@@ -1,71 +1,77 @@
 #!/usr/bin/env node
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { appendFileSync, copyFileSync, cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { Residue } from '../../zi/itest/residue/node-residue';
+import { createInterface } from 'node:readline';
 
-function credentials(residue) {
+function credentials(directory) {
   function openssl(...args) {
-    const result = spawnSync(process.env.Zfix_TEST_OPENSSL || 'openssl', args, { timeout: 30_000 });
-    const path = residue.path('openssl.log');
-    appendFileSync(path, result.stdout ?? '');
-    appendFileSync(path, result.stderr ?? '');
+    const result = spawnSync(process.env.Zfix_TEST_OPENSSL || 'openssl', args, {
+      timeout: 30_000, stdio: ['ignore', 2, 2]
+    });
     if (result.status !== 0) throw result.error ?? new Error('openssl exited ' + result.status);
   }
-  const ca = residue.path('ca.pem');
-  const caKey = residue.path('ca.key');
-  const csr = residue.path('server.csr');
-  const key = residue.path('server.key');
+  const ca = join(directory, 'ca.pem');
+  const caKey = join(directory, 'ca.key');
+  const csr = join(directory, 'server.csr');
+  const key = join(directory, 'server.key');
   openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
     '-subj', '/CN=Zfix dependency fixture CA', '-addext', 'basicConstraints=critical,CA:TRUE',
     '-addext', 'keyUsage=critical,keyCertSign,cRLSign', '-keyout', caKey, '-out', ca);
-  residue.dir('ca-dir');
-  copyFileSync(ca, join(residue.path('ca-dir'), 'ca.pem'));
+  mkdirSync(join(directory, 'ca-dir'));
+  copyFileSync(ca, join(join(directory, 'ca-dir'), 'ca.pem'));
   const caBytes = readFileSync(ca);
-  writeFileSync(residue.path('ca-dupe.pem'), Buffer.concat([caBytes, caBytes]));
+  writeFileSync(join(directory, 'ca-dupe.pem'), Buffer.concat([caBytes, caBytes]));
   openssl('req', '-new', '-newkey', 'rsa:2048', '-nodes', '-subj', '/CN=localhost', '-keyout', key, '-out', csr);
   for (const [index, [name, san]] of [
     ['valid', 'DNS:localhost,IP:127.0.0.1'],
     ['name', 'DNS:wrong.invalid,IP:127.0.0.1'],
     ['ip', 'DNS:localhost,IP:127.0.0.2']
   ].entries()) {
-    const ext = residue.path(name + '.ext');
+    const ext = join(directory, name + '.ext');
     writeFileSync(ext, 'basicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\n' +
       'extendedKeyUsage=serverAuth\nsubjectAltName=' + san + '\n');
     openssl('x509', '-req', '-in', csr, '-CA', ca, '-CAkey', caKey, '-set_serial', String(index + 1), '-days', '1',
-      '-extfile', ext, '-out', residue.path(name + '.pem'));
+      '-extfile', ext, '-out', join(directory, name + '.pem'));
   }
   openssl('req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
     '-subj', '/CN=Other dependency fixture CA', '-addext', 'basicConstraints=critical,CA:TRUE',
-    '-keyout', residue.path('other.key'), '-out', residue.path('other.pem'));
+    '-keyout', join(directory, 'other.key'), '-out', join(directory, 'other.pem'));
 }
 
-function run(residue, probe, dictionary) {
-  function execute(program, args, timeout, output, errors) {
-    const result = spawnSync(program, args, { encoding: 'utf8', timeout, maxBuffer: 8 << 20 });
-    if (output) writeFileSync(residue.path(output), result.stdout ?? '');
-    if (errors) writeFileSync(residue.path(errors), result.stderr ?? '');
-    if (result.error) throw result.error;
-    return result;
+async function streamProbe(probe, args) {
+  const child = spawn(probe, args, {
+    signal: AbortSignal.timeout(180_000), stdio: ['ignore', 'pipe', 'inherit']
+  });
+  const completed = new Promise(resolve => {
+    let error;
+    child.once('error', failure => { error = failure; });
+    child.once('close', (code, signal) => resolve({ code, signal, error }));
+  });
+  let next;
+  for await (const line of createInterface({ input: child.stdout, crlfDelay: Infinity })) {
+    const plan = /^1\.\.([1-9][0-9]*)$/.exec(line);
+    if (plan && next === undefined) {
+      next = Number(plan[1]) + 1;
+      console.log(`1..${next}`);
+    } else console.log(line);
   }
+  return { ...await completed, next };
+}
 
-  credentials(residue);
-  const baseArgs = [dictionary, residue.directory];
-  const result = execute(probe, baseArgs, 180_000, 'probe.tap', 'probe.log');
-  process.stdout.write(result.stdout);
-  assert.equal(result.status, 0, 'TAP probe failed; see ' + residue.path('probe.log'));
-  const cli = process.env.ZPROVE_JS;
-  const [runner, ...args] = cli ? [process.execPath, cli] : ['zprove'];
-  const checked = execute(runner, [...args, '--exec', 'cat', residue.path('probe.tap')], 20_000);
-  writeFileSync(residue.path('tap-check.log'), checked.stdout + checked.stderr);
-  assert.equal(checked.status, 0, 'invalid or failing TAP plan');
-
+function checkJSON(directory, probe, baseArgs) {
   for (const name of ['tcp', 'tls-dns', 'tls-ip', 'wrong-name', 'wrong-ip', 'untrusted']) {
-    const result = execute(probe, ['--json', name, ...baseArgs], 45_000, name + '.jsonl', name + '.log');
+    const result = spawnSync(probe, ['--json', name, ...baseArgs], {
+      timeout: 45_000, maxBuffer: 8 << 20
+    });
+    process.stderr.write(result.stderr ?? '');
+    if (result.error) throw result.error;
+    writeFileSync(join(directory, name + '.jsonl'), result.stdout);
     assert.equal(result.status, 0, name);
-    const lines = result.stdout.trimEnd().split(/\r?\n/);
+    const lines = result.stdout.toString('utf8').trimEnd().split(/\r?\n/);
     assert.equal(lines.length, 2, name);
     const [ready, completed] = lines.map(line => JSON.parse(line));
     assert.equal(ready.event, 'ready');
@@ -88,7 +94,6 @@ function run(residue, probe, dictionary) {
       assert.equal(completed.failures, 0);
     }
     if (name !== 'tcp') assert.ok(result.stderr.includes('Certificate Verification:'), name);
-    console.log('# independent SDK JSON/diagnostic separation: ' + name);
   }
 }
 
@@ -105,28 +110,37 @@ try {
   }
 } catch (error) {
   console.error(error.message + '\n' + usage);
+  console.log('1..1\nnot ok 1 - dependency fixture arguments');
   process.exitCode = 2;
 }
 
 if (options) {
-  let residue;
-  let passed = false;
+  let directory;
+  let next;
   try {
-    residue = new Residue('zfix-qf-dependency');
-    run(residue, options.probe, options.dictionary);
+    directory = mkdtempSync(join(tmpdir(), 'zfix-qf-dependency-'));
+    credentials(directory);
+    const args = [options.dictionary, directory];
+    const probe = await streamProbe(options.probe, args);
+    next = probe.next;
+    if (probe.error) throw probe.error;
+    assert.equal(probe.signal, null, 'TAP probe terminated by signal');
+    assert.equal(probe.code, 0, 'TAP probe failed');
+    assert.ok(next, 'TAP probe did not declare its plan');
+    checkJSON(directory, options.probe, args);
     if (options.artifacts) {
       const artifacts = resolve(options.artifacts);
       mkdirSync(dirname(artifacts), { recursive: true });
       mkdirSync(artifacts);
-      cpSync(residue.directory, artifacts, {
-        recursive: true, filter: path => path !== join(residue.directory, '.active')
-      });
+      cpSync(directory, artifacts, { recursive: true });
     }
-    passed = true;
+    console.log(`ok ${next} - independent SDK JSON and diagnostic separation`);
   } catch (error) {
-    console.log('Bail out! independent SDK dependency check: ' + error.message.split('\n')[0]);
+    console.error(error.stack ?? error);
+    if (next === undefined) console.log('1..1');
+    console.log(`not ok ${next ?? 1} - independent SDK dependency checks`);
     process.exitCode = 1;
   } finally {
-    residue?.finish(passed);
+    if (directory) rmSync(directory, { recursive: true, force: true });
   }
 }

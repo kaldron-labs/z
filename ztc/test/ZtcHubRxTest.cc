@@ -14,7 +14,7 @@
 #include <zof/ZmFn.hh>
 #include <zof/ZtScratch.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -684,9 +684,8 @@ int main()
 {
   using namespace ZtcHubRxTest_;
   ZuTestMain();
-  ZiTestResidue::init("ZtcHubRxTest");
-  ZiLog::init("ZtcHubRxTest");
-  ZiTestResidue::setLogSink();
+  ZiTest::init("ZtcHubRxTest");
+
   ZiLog::start();
   ZuTestCall(retainedInput);
   ZuTestCall(fragmentedInput);

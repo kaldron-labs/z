@@ -22,7 +22,9 @@
 #include <zof/ZfCf.hh>
 #include <zof/ZtcMsg.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
+#include "ZiTestRing.hh"
 #include "ZtcTestClient.hh"
 
 using namespace ZuTestUtil;
@@ -116,7 +118,7 @@ static bool sendRequest(
   return frame && ZtcTestClient::writeAll(1, frame->cspan());
 }
 
-static SnapshotResult ack(uint64_t seqNo)
+static SnapshotResult ack(ZuCSpan publisher, uint64_t seqNo)
 {
   SnapshotResult result;
   auto frame = ZtcTestClient::readFrame(1);
@@ -124,7 +126,7 @@ static SnapshotResult ack(uint64_t seqNo)
   auto ack_ = msg && Ztc::msgBody(msg).tag() == Ztc::Body::Ack ?
     Ztc::msgBody(msg).get<Ztc::Body::Ack>() : Zfb::View<Ztc::Ack>{};
   if (!ack_ || ack_.get<Ztc::ZfField(Ack, seqNo)>() != seqNo ||
-      ack_.get<Ztc::ZfField(Ack, id)>() != ZiProgram::name())
+      ack_.get<Ztc::ZfField(Ack, id)>() != publisher)
     return result;
   result.status = ack_.get<Ztc::ZfField(Ack, status)>();
   result.interval = ack_.get<Ztc::ZfField(Ack, interval)>();
@@ -132,7 +134,7 @@ static SnapshotResult ack(uint64_t seqNo)
   return result;
 }
 
-static SnapshotResult receive(uint64_t seqNo)
+static SnapshotResult receive(ZuCSpan publisher, uint64_t seqNo)
 {
   SnapshotResult result;
   for (;;) {
@@ -143,7 +145,7 @@ static SnapshotResult receive(uint64_t seqNo)
       auto tel = Ztc::msgBody(msg).tag() == Ztc::Body::Telemetry ?
       Ztc::msgBody(msg).get<Ztc::Body::Telemetry>() : Zfb::View<Ztc::Telemetry>{};
       if (!tel || tel.get<Ztc::ZfField(Telemetry, seqNo)>() != seqNo ||
-	  tel.get<Ztc::ZfField(Telemetry, id)>() != ZiProgram::name())
+	  tel.get<Ztc::ZfField(Telemetry, id)>() != publisher)
 	return result;
       auto captureNs = tel.get<Ztc::ZfField(Telemetry, captureNs)>();
       if (!result.frames) result.captureNs = captureNs;
@@ -187,20 +189,20 @@ static SnapshotResult receive(uint64_t seqNo)
     }
     result.valid = eos && !eos.get<Ztc::ZfField(EOS, incomplete)>() &&
       eos.get<Ztc::ZfField(EOS, seqNo)>() == seqNo &&
-      eos.get<Ztc::ZfField(EOS, id)>() == ZiProgram::name();
+      eos.get<Ztc::ZfField(EOS, id)>() == publisher;
     return result;
   }
 }
 
 static SnapshotResult snapshot(
-    uint64_t seqNo, Ztc::Group::T group, ZuCSpan filter)
+    ZuCSpan publisher, uint64_t seqNo, Ztc::Group::T group, ZuCSpan filter)
 {
   SnapshotResult result;
   if (!sendRequest(seqNo, group, filter, 0, true)) return result;
-  result = ack(seqNo);
+  result = ack(publisher, seqNo);
   if (!result.valid || result.status != Ztc::AckStatus::OK)
     return result;
-  auto body = receive(seqNo);
+  auto body = receive(publisher, seqNo);
   body.status = result.status;
   body.interval = result.interval;
   return body;
@@ -284,9 +286,14 @@ static void appTest()
     ZuCheck(!invalid.init(invalidCf));
   }
 
-  Zi::Name telName = ZiTestResidue::uniqueName("telemetry");
-  Zi::Path pidRoot = ZiTestResidue::tmpDir("registry");
-  Zi::Path pidDir = ZiFile::leafname(pidRoot);
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZtcAppTest-registry") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return;
+  ZiTestRing telemetry{"ZtcAppTest-telemetry"}, requestRing{"ZtcAppTest-request"};
+  const auto &telName = telemetry.name();
+  cf.id = requestRing.name();
+  auto pidDir = ZiFile::leafname(fixture.path());
   Zt::setenv("ZTC_RING", telName);
   Zt::setenv("ZTC_DIR", pidDir);
 
@@ -335,11 +342,12 @@ static void appTest()
   });
   auto frame = static_cast<const Ztc::Hdr *>(startup.shift());
   auto startupMsg = Ztc::msg(frame);
-  auto inventory = startupMsg ? Ztc::msgBody(startupMsg).get<Ztc::Body::Telemetry>() :
-    Ztc::TelemetryView{};
-  auto live = inventory ?
-    inventory.get<Ztc::ZfField(Telemetry, value)>().get<Ztc::TelemetryBody::AppTelemetry>() :
-    Zfb::View<Ztc::AppTelemetry>{};
+  auto inventory = startupMsg && Ztc::msgBody(startupMsg).tag() == Ztc::Body::Telemetry ?
+    Ztc::msgBody(startupMsg).get<Ztc::Body::Telemetry>() : Ztc::TelemetryView{};
+  auto live = inventory &&
+    inventory.get<Ztc::ZfField(Telemetry, value)>().tag() == Ztc::TelemetryBody::AppTelemetry ?
+      inventory.get<Ztc::ZfField(Telemetry, value)>().get<Ztc::TelemetryBody::AppTelemetry>() :
+      Zfb::View<Ztc::AppTelemetry>{};
   ZuCheck(live && live.get<Ztc::ZfField(AppTelemetry, rag)>() == Ztc::RAG::Green &&
     inventory.get<Ztc::ZfField(Telemetry, captureNs)>());
   if (frame) startup.shift2(Ztc::ringSize(frame));
@@ -349,30 +357,30 @@ static void appTest()
   ZuCheck(ZiStat{pidPath}.exists());
   ZuCheck(ZtcTestClient::client().connect(cf.id));
 
-  auto zero = snapshot(0, Ztc::Group::App, "*");
+  auto zero = snapshot(cf.id, 0, Ztc::Group::App, "*");
   ZuCheck(zero.valid && zero.app);
-  auto gap = snapshot(2, Ztc::Group::App, "*");
+  auto gap = snapshot(cf.id, 2, Ztc::Group::App, "*");
   ZuCheck(gap.valid && gap.app);
   ZuCheck(sendRequest(1, Ztc::Group::App, "*", 0, true));
   ZuCheck(!ZtcTestClient::readFrame(1));
   ZuCheck(sendRequest(2, Ztc::Group::App, "*", 0, true));
   ZuCheck(!ZtcTestClient::readFrame(1));
   ZuCheck(sendRequest(3, Ztc::Group::App, "*", 500, true));
-  auto admissionAck = ack(3);
-  auto admissionSnapshot = receive(3);
+  auto admissionAck = ack(cf.id, 3);
+  auto admissionSnapshot = receive(cf.id, 3);
   ZuCheck(admissionAck.valid && admissionAck.interval == 500 &&
     admissionSnapshot.valid);
   ZuCheck(sendRequest(3, Ztc::Group::App, "*", 0, false));
-  auto unsubscribeAck = ack(3);
+  auto unsubscribeAck = ack(cf.id, 3);
   ZuCheck(unsubscribeAck.valid &&
     unsubscribeAck.status == Ztc::AckStatus::OK);
 
-  auto warm = snapshot(4, Ztc::Group::Thread, "*");
+  auto warm = snapshot(cf.id, 4, Ztc::Group::Thread, "*");
   ZuCheck(warm.valid && warm.frames > 1);
   auto frames = heapAllocs("Ztc.App.Frame");
   auto pending = heapAllocs("Ztc.App.Pending");
   auto samples = heapAllocs("Ztc.App.ThreadSamples");
-  auto repeated = snapshot(5, Ztc::Group::Thread, "*");
+  auto repeated = snapshot(cf.id, 5, Ztc::Group::Thread, "*");
   ZuCheck(repeated.valid && repeated.frames == warm.frames);
   // Only the incoming request needs an owned frame.
   ZuCheck(heapAllocs("Ztc.App.Frame") == frames + 1);
@@ -381,9 +389,9 @@ static void appTest()
 
   ZmHash<int> first{"cap-hash"}, second{"cap-hash"}, third{"cap-hash"};
   ZmHash<int> fourth{"cap-hash-2"}, unrelated{"other-hash"};
-  auto exact = snapshot(6, Ztc::Group::Hash, "cap-hash");
-  auto prefix = snapshot(7, Ztc::Group::Hash, "cap-hash*");
-  auto empty = snapshot(8, Ztc::Group::Hash, "unknown-hash");
+  auto exact = snapshot(cf.id, 6, Ztc::Group::Hash, "cap-hash");
+  auto prefix = snapshot(cf.id, 7, Ztc::Group::Hash, "cap-hash*");
+  auto empty = snapshot(cf.id, 8, Ztc::Group::Hash, "unknown-hash");
   ZuCheck(exact.valid && exact.frames == 3 && exact.captureNs && exact.sameCapture);
   ZuCheck(prefix.valid && prefix.frames == 4 &&
     prefix.captureNs > exact.captureNs && prefix.sameCapture);
@@ -398,49 +406,49 @@ static void appTest()
     {
       FixtureHub tls{Ztc::LinkType::TLS};
       constexpr unsigned protocols = (1U << Ztc::LinkType::TCP) | (1U << Ztc::LinkType::TLS);
-      auto scopedQueues = snapshot(SeqNo - 4, Ztc::Group::Queue, "Rx:same-hub:same-child");
+      auto scopedQueues = snapshot(cf.id, SeqNo - 4, Ztc::Group::Queue, "Rx:same-hub:same-child");
       ZuCheck(scopedQueues.valid && scopedQueues.frames == 4 &&
 	scopedQueues.linkQueueProtocols == protocols &&
 	scopedQueues.poolQueueProtocols == protocols);
-      auto prefixQueues = snapshot(SeqNo - 3, Ztc::Group::Queue, "Rx:same-h*:same-ch*");
+      auto prefixQueues = snapshot(cf.id, SeqNo - 3, Ztc::Group::Queue, "Rx:same-h*:same-ch*");
       ZuCheck(prefixQueues.valid && prefixQueues.frames == 4 &&
 	prefixQueues.linkQueueProtocols == protocols &&
 	prefixQueues.poolQueueProtocols == protocols);
-      auto scopedHubs = snapshot(SeqNo - 2, Ztc::Group::Hub, "*:same-hub");
+      auto scopedHubs = snapshot(cf.id, SeqNo - 2, Ztc::Group::Hub, "*:same-hub");
       ZuCheck(scopedHubs.valid && scopedHubs.frames == 6 &&
 	scopedHubs.linkProtocols == protocols && scopedHubs.poolProtocols == protocols);
     }
-    auto survivor = snapshot(SeqNo - 1, Ztc::Group::Queue, "Rx:same-hub:same-child");
+    auto survivor = snapshot(cf.id, SeqNo - 1, Ztc::Group::Queue, "Rx:same-hub:same-child");
     ZuCheck(survivor.valid && survivor.frames == 2 &&
       survivor.linkQueueProtocols == (1U << Ztc::LinkType::TCP) &&
       survivor.poolQueueProtocols == (1U << Ztc::LinkType::TCP));
   }
-  auto appResult = snapshot(SeqNo, Ztc::Group::App, "*");
+  auto appResult = snapshot(cf.id, SeqNo, Ztc::Group::App, "*");
   ZuCheck(appResult.valid && appResult.app && appResult.frames == 1 &&
     appResult.ztcver == Z_VERSION);
 
-  auto heaps = snapshot(SeqNo + 1, Ztc::Group::Heap, "*");
+  auto heaps = snapshot(cf.id, SeqNo + 1, Ztc::Group::Heap, "*");
   ZuCheck(heaps.valid && heaps.frames && heaps.captureNs && heaps.sameCapture &&
     heaps.endCaptureNs == heaps.captureNs && heaps.endCount == heaps.frames);
-  auto hashes = snapshot(SeqNo + 2, Ztc::Group::Hash, "*");
+  auto hashes = snapshot(cf.id, SeqNo + 2, Ztc::Group::Hash, "*");
   ZuCheck(hashes.valid && hashes.frames);
-  auto threads = snapshot(SeqNo + 3, Ztc::Group::Thread, "*");
+  auto threads = snapshot(cf.id, SeqNo + 3, Ztc::Group::Thread, "*");
   ZuCheck(threads.valid && threads.frames);
-  auto mxs = snapshot(SeqNo + 4, Ztc::Group::Mx, "ztc-app-test");
+  auto mxs = snapshot(cf.id, SeqNo + 4, Ztc::Group::Mx, "ztc-app-test");
   ZuCheck(mxs.valid && mxs.frames == 1);
-  auto queues = snapshot(SeqNo + 5, Ztc::Group::Queue, "*:ztc-app-test:*");
+  auto queues = snapshot(cf.id, SeqNo + 5, Ztc::Group::Queue, "*:ztc-app-test:*");
   ZuCheck(queues.valid && queues.frames == 2 && queues.mxQueues == 2);
-  auto hubs = snapshot(SeqNo + 6, Ztc::Group::Hub, "*:*");
+  auto hubs = snapshot(cf.id, SeqNo + 6, Ztc::Group::Hub, "*:*");
   ZuCheck(hubs.valid);
-  auto dbs = snapshot(SeqNo + 7, Ztc::Group::DB, "*");
+  auto dbs = snapshot(cf.id, SeqNo + 7, Ztc::Group::DB, "*");
   ZuCheck(dbs.valid);
-  auto none = snapshot(SeqNo + 8, Ztc::Group::App, "other");
+  auto none = snapshot(cf.id, SeqNo + 8, Ztc::Group::App, "other");
   ZuCheck(none.valid && !none.frames);
 
   ZuCheck(sendRequest(
     SeqNo + 9, Ztc::Group::App, "*", 0, true, cf.id));
-  auto targetedAck = ack(SeqNo + 9);
-  auto targeted = receive(SeqNo + 9);
+  auto targetedAck = ack(cf.id, SeqNo + 9);
+  auto targeted = receive(cf.id, SeqNo + 9);
   ZuCheck(targetedAck.valid &&
     targetedAck.status == Ztc::AckStatus::OK &&
     targeted.valid && targeted.app && targeted.frames == 1);
@@ -451,8 +459,8 @@ static void appTest()
 
   ZuCheck(sendRequest(
     SeqNo + 11, Ztc::Group::App, "*", 0, true));
-  auto wildcardAck = ack(SeqNo + 11);
-  auto wildcard = receive(SeqNo + 11);
+  auto wildcardAck = ack(cf.id, SeqNo + 11);
+  auto wildcard = receive(cf.id, SeqNo + 11);
   ZuCheck(wildcardAck.valid &&
     wildcardAck.status == Ztc::AckStatus::OK &&
     wildcard.valid && wildcard.app && wildcard.frames == 1);
@@ -478,13 +486,13 @@ static void appTest()
   ZuCheck(!error || error.get<Ztc::ZfField(Error, id)>() == cf.id);
 
   ZuCheck(sendRequest(SeqNo + 12, Ztc::Group::App, "*", 500, true));
-  auto subAck = ack(SeqNo + 12);
-  auto subSnapshot = receive(SeqNo + 12);
+  auto subAck = ack(cf.id, SeqNo + 12);
+  auto subSnapshot = receive(cf.id, SeqNo + 12);
   ZuCheck(subAck.valid && subAck.interval == 500 && subSnapshot.valid);
   // Distinct consumers of the same group/filter own distinct subscriptions.
   ZuCheck(sendRequest(SeqNo + 13, Ztc::Group::App, "*", 500, true));
-  auto secondAck = ack(SeqNo + 13);
-  auto secondSnapshot = receive(SeqNo + 13);
+  auto secondAck = ack(cf.id, SeqNo + 13);
+  auto secondSnapshot = receive(cf.id, SeqNo + 13);
   ZuCheck(secondAck.valid && secondAck.status == Ztc::AckStatus::OK &&
     secondSnapshot.valid);
   app.rag(Ztc::RAG::Red);
@@ -551,9 +559,9 @@ static void appTest()
   ZuCheck(reset && ZtcTestClient::writeAll(1, reset->cspan()));
   ZuCheck(sendRequest(
     SeqNo + 14, Ztc::Group::App, "other", 500, true));
-  auto resetAck = ack(SeqNo + 14);
+  auto resetAck = ack(cf.id, SeqNo + 14);
   ZuCheck(resetAck.valid && resetAck.status == Ztc::AckStatus::OK);
-  auto resetSnapshot = receive(SeqNo + 14);
+  auto resetSnapshot = receive(cf.id, SeqNo + 14);
   ZuCheck(resetSnapshot.valid && !resetSnapshot.frames);
   reset = ZtcTestClient::request(
     ZuCmp<uint64_t>::null(), Ztc::Group::App, {}, 0, false);
@@ -572,8 +580,8 @@ static void appTest()
     shutdown.get<Ztc::ZfField(Telemetry, value)>().tag() == Ztc::TelemetryBody::Shutdown &&
     shutdown.get<Ztc::ZfField(Telemetry, value)>().get<Ztc::TelemetryBody::Shutdown>());
   ZuCheck(!ZiStat{pidPath}.exists());
-  Zt::setenv("ZTC_RING", ZiTestResidue::uniqueName("ignored"));
-  Zt::setenv("ZTC_DIR", ZiTestResidue::uniqueName("ignored"));
+  Zt::setenv("ZTC_RING", "ignored");
+  Zt::setenv("ZTC_DIR", "ignored");
   app.rag(Ztc::RAG::Amber);
   ZuCheck(app.start());
   ZuCheck(app.start());
@@ -581,15 +589,17 @@ static void appTest()
   ZuCheck(ZiStat{pidPath}.exists());
   auto restartFrame = ZtcTestClient::readFrame(1, false);
   auto restartMsg = restartFrame ? Ztc::msg(restartFrame->ptr<Ztc::Hdr>()) : Ztc::MsgView{};
-  auto restartInventory =
-    restartMsg ? Ztc::msgBody(restartMsg).get<Ztc::Body::Telemetry>() : Ztc::TelemetryView{};
-  auto restartApp = restartInventory ?
+  auto restartInventory = restartMsg && Ztc::msgBody(restartMsg).tag() == Ztc::Body::Telemetry ?
+    Ztc::msgBody(restartMsg).get<Ztc::Body::Telemetry>() : Ztc::TelemetryView{};
+  auto restartApp = restartInventory &&
+    restartInventory.get<Ztc::ZfField(Telemetry, value)>().tag() ==
+      Ztc::TelemetryBody::AppTelemetry ?
     restartInventory.get<Ztc::ZfField(Telemetry, value)>()
       .get<Ztc::TelemetryBody::AppTelemetry>() :
     Zfb::View<Ztc::AppTelemetry>{};
   ZuCheck(restartApp && restartApp.get<Ztc::ZfField(AppTelemetry, rag)>() == Ztc::RAG::Amber);
   ZuCheck(ZtcTestClient::client().connect(cf.id));
-  auto restarted = snapshot(SeqNo + 15, Ztc::Group::App, "*");
+  auto restarted = snapshot(cf.id, SeqNo + 15, Ztc::Group::App, "*");
   ZuCheck(restarted.valid && restarted.app);
   bool stopped = ZmBlock<bool>{}([&app](auto wake) mutable {
     app.stop([&app, wake = ZuMv(wake)](bool ok) mutable {
@@ -602,14 +612,24 @@ static void appTest()
   if (!stopped) app.final();
   ZuCheck(mx.stop());
   ZuCheck(!ZiStat{pidPath}.exists());
+  ZtcTestClient::final();
+#ifndef _WIN32
+  // Closing a borrowing client leaves both publisher-owned files attachable.
+  ZtcTestClient::Ring remaining{ZiRingParams{telName, 0}};
+  ZuCheck(remaining.open(ZtcTestClient::Ring::Write) == Zi::OK);
+  remaining.close();
+  remaining.init(ZiRingParams{cf.id, 0});
+  ZuCheck(remaining.open(ZtcTestClient::Ring::Write) == Zi::OK);
+  remaining.close();
+#endif
+  ZuCheck(fixture.close() == Zi::OK);
 }
 
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZtcAppTest");
-  ZiLog::init("ZtcAppTest");
-  ZiTestResidue::setLogSink();
+  ZiTest::init("ZtcAppTest");
+
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(initFinal);

@@ -21,7 +21,7 @@
 
 #include <zof/Zutcp.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 #include "ZutcpTestAlloc.hh"
 #include "ZutcpTestMxPlugin.hh"
 
@@ -605,10 +605,8 @@ void testApplicationByteSurface()
 int main(int argc, char **argv)
 {
   ZuTestUtil::parse(argc, argv);
-  ZiTestResidue::init("ZutcpAPITest");
-  ZiLog::init("ZutcpAPITest");
-  ZiLog::level(0);
-  ZiTestResidue::setLogSink();
+  ZiTest::init("ZutcpAPITest");
+
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(testParams);

@@ -755,7 +755,7 @@ int main(int argc, char **argv)
 {
   using namespace zhttpclientstreamtest_;
   parse(argc, argv);
-  ZiTestResidue::init("zhttpclientstreamtest");
+  ZiTest::init("zhttpclientstreamtest");
   ZiResolver::start();
   ZuTestMain();
   ZuTestCall((run<Zhttp::H1TCP, Mode::Restart>));

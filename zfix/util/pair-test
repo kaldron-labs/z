@@ -56,15 +56,29 @@ export class FixtureProcess {
   constructor(command, output, errors, readiness = false, stopSignal) {
     this.#stopSignal = stopSignal;
     const out = openSync(output, 'w');
+    let diagnosticError;
     try {
       const err = openSync(errors, 'w');
       try {
         this.#process = spawn(command[0], command.slice(1), {
-          detached: !WINDOWS, stdio: ['ignore', readiness ? 'pipe' : out, err], windowsHide: true
+          detached: !WINDOWS, stdio: ['ignore', readiness ? 'pipe' : out, 'pipe'], windowsHide: true
         });
-      } finally {
+      } catch (error) {
         closeSync(err);
+        throw error;
       }
+      const diagnostics = this.#process.stderr;
+      diagnostics.on('data', chunk => {
+        process.stderr.write(chunk);
+        if (diagnosticError) return;
+        try {
+          writeSync(err, chunk);
+        } catch (error) {
+          diagnosticError = error;
+        }
+      });
+      diagnostics.once('error', error => { diagnosticError = error; });
+      diagnostics.once('close', () => closeSync(err));
     } finally {
       if (!readiness || !this.#process) closeSync(out);
     }
@@ -73,7 +87,8 @@ export class FixtureProcess {
       child.once('error', reject);
       child.once('close', (code, signal) => {
         this.#exitStatus = code ?? -(constants.signals[signal] ?? 1);
-        resolve(this.#exitStatus);
+        if (diagnosticError) reject(diagnosticError);
+        else resolve(this.#exitStatus);
       });
     });
     this.#completion.catch(() => {});
@@ -310,7 +325,7 @@ export async function runCase(client, server, root, transport, workload, {
   } catch (error) {
     result.status = 'failed';
     result.error = error.message;
-    for (const path of [serverLog, serverErrors, clientLog, clientErrors]) {
+    for (const path of [serverLog, clientLog]) {
       if (existsSync(path)) diagnostic(path + ':\n' + readFileSync(path, 'utf8'));
     }
     throw error;

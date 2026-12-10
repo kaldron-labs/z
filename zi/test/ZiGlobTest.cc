@@ -10,7 +10,10 @@
 #include <zof/ZiGlob.hh>
 #include <zof/ZiFile.hh>
 
-#include "ZiTestResidue.hh"
+#include <zof/ZiLog.hh>
+
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 
@@ -19,9 +22,9 @@ static Zi::Path subdirPath;
 static Zi::Path alphaPath;
 static Zi::Path betaPath;
 
-static void initPaths()
+static void initPaths(const Zi::Path &fixture)
 {
-  testRoot = ZiTestResidue::dir("glob");
+  testRoot = fixture;
   subdirPath = ZiFile::append(testRoot, "subdir");
   alphaPath = ZiFile::append(testRoot, "alpha.txt");
   betaPath = ZiFile::append(testRoot, "beta.log");
@@ -56,10 +59,12 @@ static void setupFixtures()
   cleanupTmpDir();
   if (ZiFile::mkdir(testRoot) != Zi::OK) {
     log_("mkdir root failed: ", testRoot);
+    ZiLog::stop();
     Zm::exit(1);
   }
   if (ZiFile::mkdir(subdirPath) != Zi::OK) {
     log_("mkdir subdir failed: ", subdirPath);
+    ZiLog::stop();
     Zm::exit(1);
   }
   if (!makeFile(alphaPath, "alpha") || !makeFile(betaPath, "beta"))
@@ -138,14 +143,18 @@ static void testPrefixWrapReverse()
 
 int main(int argc, char **argv)
 {
-  ZiTestResidue::init("ZiGlobTest");
-  ZmTrap::sigintFn(&ZiTestResidue::cleanup);
+  ZiTest::init("ZiGlobTest");
+  ZuTestMain();
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZiGlobTest-glob") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return 1;
   ZmTrap::trap();
 
-  initPaths();
+  initPaths(fixture.path());
   parse(argc, argv);
-  ZuTestMain();
   ZuTestCall(testGlobIterate);
   ZuTestCall(testPrefixWrapReverse);
+  ZuCheck(fixture.close() == Zi::OK);
   return 0;
 }

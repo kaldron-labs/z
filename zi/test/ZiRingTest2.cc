@@ -52,7 +52,8 @@ private:
 
 #include <zof/ZiRing.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestRing.hh"
 
 static Zi::Name ringName;
 
@@ -61,6 +62,7 @@ static void check(bool ok, unsigned line, const char *exp)
 {
   if (ok) return;
   log_("line ", line, ' ', exp);
+  ZiLog::stop();
   Zm::exit(1);
 }
 
@@ -629,8 +631,7 @@ int main(int argc, char **argv)
   int size = 8192;
   unsigned nargs = 0;
 
-  ZiTestResidue::init("ZiRingTest2");
-  ZmTrap::sigintFn(&ZiTestResidue::cleanup);
+  ZiTest::init("ZiRingTest2");
   ZmTrap::trap();
 
   ZuTestUtil::parse(1, argv);
@@ -651,15 +652,13 @@ int main(int argc, char **argv)
 	      if (size <= 0) usage();
 	    }
 
-  ZiLog::init("ZiRingTest2");
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path(ZiTestResidue::logPath())));
   ZiLog::start();
   ZuTestMain();
 
   bool ok = ZuUnroll::all<4>(true, [size](auto i, bool b) {
     if (!b) return false;
-    ringName = ZiTestResidue::uniqueName("ring");
-    ZiTestResidue::addShm(ringName);
+    ZiTestRing ring{"ZiRingTest2"};
+    ringName = ring.name();
     return Test<(i>>1) & 1, i & 1>::run(size);
   });
   ZuCheck(ok);

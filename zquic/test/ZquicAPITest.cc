@@ -21,7 +21,8 @@
 
 #include <zof/ZtlsEngineOpenSSL.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 
@@ -2765,9 +2766,7 @@ void testInitValidate()
 {
   ZuTestScope(testInitValidate);
 
-  ZiLog::init("ZquicAPITest");
-  ZiLog::level(0);
-  ZiTestResidue::setLogSink();
+
   ZiLog::start();
 
   {
@@ -3338,12 +3337,16 @@ int main(int argc, char **argv)
 {
   ZuTestUtil::parse(argc, argv);
 
-  ZiTestResidue::init("ZquicAPITest");
+  ZiTest::init("ZquicAPITest");
+  ZuTestMain();
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZquicAPITest-qlog") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return 1;
 #if Zquic_DEBUG
-  qlogDir = ZiTestResidue::dir("qlog");
+  qlogDir = fixture.path();
 #endif
 
-  ZuTestMain();
   ZuTestCall(testPreferredPathProof);
   ZuTestCall(testPreferredAuthFreshness);
   ZuTestCall(testPreferredRecoveryEpoch);
@@ -3375,4 +3378,5 @@ int main(int argc, char **argv)
   ZuTestCall(testMigrationQLogEvents);
   ZuTestCall(testInitValidate);
   ZuTestCall(testHashConfig);
+  ZuCheck(fixture.close() == Zi::OK);
 }

@@ -100,8 +100,8 @@ sudo -n unshare --net bash zutcp/util/zutcpfixture.sh \
   bash zutcp/itest/zutcpmxfixture.sh \
   bash zutcp/itest/zutcpipfixture.sh \
   env ASAN_OPTIONS=detect_leaks=1:abort_on_error=1 \
-  ctest --test-dir build/packet -R '^zutcp(pair|pool|stack|ip|mx)test$' \
-    --no-tests=error --output-on-failure
+  zprove -- build/packet/bin/zutcppairtest build/packet/bin/zutcppooltest \
+    build/packet/bin/zutcpstacktest build/packet/bin/zutcpiptest build/packet/bin/zutcpmxtest
 ```
 
 The same launcher can run existing `zpkt/test` and `zpkt/itest` targets. A skipped

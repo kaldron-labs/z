@@ -12,6 +12,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZmBlock.hh>
@@ -32,7 +33,8 @@
 
 #include "../test/ZutcpTestMxPlugin.hh"
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 
@@ -373,9 +375,9 @@ static void testMxConnections(
       conflicting.maxCxns = 1;
       bool initialized = false, rejected = false;
       try { clientStack->init(&client, clientEnv, {}, config); initialized = true; }
-      catch (ZeException &e) { std::cerr << e << '\n' << std::flush; }
+      catch (ZeException &e) { ZiLogEvent(ZuMv(e)); }
       try { clientStack->init(&client, clientEnv, {}, ZuMv(conflicting)); }
-      catch (ZeException &e) { std::cerr << e << '\n' << std::flush; rejected = true; }
+      catch (ZeException &e) { ZiLogEvent(ZuMv(e)); rejected = true; }
       ZuCHECK(initialized && rejected &&
           clientStack->cxnAdmission().maxCxns == config.maxCxns,
         "stopped restart preserves the original TCP configuration and rejects changes");
@@ -416,7 +418,7 @@ static void testMxConnections(
     if (connected) {
       bool rejected = false;
       try { clientStack->init(&client, clientEnv, {}, config); }
-      catch (ZeException &e) { std::cerr << e << '\n' << std::flush; rejected = true; }
+      catch (ZeException &e) { ZiLogEvent(ZuMv(e)); rejected = true; }
       ZuCHECK(rejected && clientStack->ready() && cliCxn->plugin() &&
 	  cli.connected == 1 && !cli.disconnected,
 	"running init is rejected without disturbing the live plugin, connection or callbacks");
@@ -1110,7 +1112,14 @@ static void testMappedLoss(
   name << (lostWindow ? "mapped-window-loss-" :
     restart ? "mapped-restart-" : window ? "mapped-window-" : "mapped-loss-")
     << (v6 ? "v6" : "v4");
-  auto directory = ZiTestResidue::dir(name);
+  ZiTestDir fixture;
+  bool ready = fixture.init(name) == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
+  std::cout.flush();
   auto child = fork();
   if (!child) {
     execl("/bin/bash", "bash", "./zutcpmxlossfixture.sh", v6 ? "6" : "4",
@@ -1137,7 +1146,14 @@ static void testFinalAckLoss(bool v6, bool serverFirst)
   ZuTestScopeRT(testFinalAckLoss);
   Zi::Name name;
   name << "final-ack-" << (serverFirst ? "server-" : "client-") << (v6 ? "v6" : "v4");
-  auto directory = ZiTestResidue::dir(name);
+  ZiTestDir fixture;
+  bool ready = fixture.init(name) == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
+  std::cout.flush();
   auto child = fork();
   if (!child) {
     execl("/bin/bash", "bash", "./zutcpmxlossfixture.sh", v6 ? "6" : "4",
@@ -1159,7 +1175,14 @@ static void testFinWindow(bool v6, bool serverFirst)
   ZuTestScopeRT(testFinWindow);
   Zi::Name name;
   name << "fin-window-" << (serverFirst ? "server-" : "client-") << (v6 ? "v6" : "v4");
-  auto directory = ZiTestResidue::dir(name);
+  ZiTestDir fixture;
+  bool ready = fixture.init(name) == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
+  std::cout.flush();
   auto child = fork();
   if (!child) {
     execl("/bin/bash", "bash", "./zutcpmxlossfixture.sh", v6 ? "6" : "4",
@@ -1278,7 +1301,14 @@ static void testReset(bool v6, bool serverFirst)
   ZuTestScopeRT(testReset);
   Zi::Name name;
   name << "rst-" << (serverFirst ? "server-" : "client-") << (v6 ? "v6" : "v4");
-  auto directory = ZiTestResidue::dir(name);
+  ZiTestDir fixture;
+  bool ready = fixture.init(name) == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
+  std::cout.flush();
   auto child = fork();
   if (!child) {
     execl("/bin/bash", "bash", "./zutcpmxlossfixture.sh", v6 ? "6" : "4",
@@ -1426,7 +1456,14 @@ static void testAbort(bool v6, bool reject, bool serverTarget)
   Zi::Name name;
   name << (reject ? "reject-" : "fatal-") << (serverTarget ? "server-" : "client-") <<
     (v6 ? "v6" : "v4");
-  auto directory = ZiTestResidue::dir(name);
+  ZiTestDir fixture;
+  bool ready = fixture.init(name) == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
+  std::cout.flush();
   auto child = fork();
   if (!child) {
     execl("/bin/bash", "bash", "./zutcpmxlossfixture.sh", v6 ? "6" : "4",
@@ -1921,7 +1958,14 @@ static void testNativeHistory(bool v6, bool serverFirst)
   ZuTestScopeRT(testNativeHistory);
   Zi::Name name;
   name << "native-history-" << (serverFirst ? "srv-" : "cli-") << (v6 ? "v6" : "v4");
-  auto directory = ZiTestResidue::dir(name);
+  ZiTestDir fixture;
+  bool ready = fixture.init(name) == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
+  std::cout.flush();
   auto child = fork();
   if (!child) {
     execl("/bin/bash", "bash", "./zutcpmxlossfixture.sh", v6 ? "6" : "4",
@@ -2145,7 +2189,14 @@ static void testSharedAdmission(bool v6, bool passive)
   ZuTestScopeRT(testSharedAdmission);
   Zi::Name name;
   name << "shared-admission-" << (passive ? "passive-" : "active-") << (v6 ? "v6" : "v4");
-  auto directory = ZiTestResidue::dir(name);
+  ZiTestDir fixture;
+  bool ready = fixture.init(name) == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
+  std::cout.flush();
   auto child = fork();
   if (!child) {
     execl("/bin/bash", "bash", "./zutcpmxlossfixture.sh", v6 ? "6" : "4", directory.data(),
@@ -2275,7 +2326,14 @@ static void testConservativeTuple(bool v6)
   ZuTestScopeRT(testConservativeTuple);
   Zi::Name name;
   name << "conservative-tuple-" << (v6 ? "v6" : "v4");
-  auto directory = ZiTestResidue::dir(name);
+  ZiTestDir fixture;
+  bool ready = fixture.init(name) == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
+  std::cout.flush();
   auto child = fork();
   if (!child) {
     execl("/bin/bash", "bash", "./zutcpmxlossfixture.sh", v6 ? "6" : "4", directory.data(),
@@ -2411,7 +2469,14 @@ static void testPositiveWindowPair(bool v6)
 static void testPositiveWindow(bool v6)
 {
   ZuTestScopeRT(testPositiveWindow);
-  auto directory = ZiTestResidue::dir(v6 ? "positive-window-v6" : "positive-window-v4");
+  ZiTestDir fixture;
+  bool ready = fixture.init(v6 ? "positive-window-v6" : "positive-window-v4") == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
+  std::cout.flush();
   auto child = fork();
   if (!child) {
     execl("/bin/bash", "bash", "./zutcpmxlossfixture.sh", v6 ? "6" : "4", directory.data(),
@@ -2594,7 +2659,14 @@ static void testNativeLifecycle(bool v6, bool stopHub)
   ZuTestScopeRT(testNativeLifecycle);
   Zi::Name name;
   name << "native-" << (stopHub ? "hub-stop-" : "zero-close-") << (v6 ? "v6" : "v4");
-  auto directory = ZiTestResidue::dir(name);
+  ZiTestDir fixture;
+  bool ready = fixture.init(name) == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
+  std::cout.flush();
   auto child = fork();
   if (!child) {
     execl("/bin/bash", "bash", "./zutcpmxlossfixture.sh", v6 ? "6" : "4", directory.data(),
@@ -2615,7 +2687,14 @@ static void testNativeNumericClose(bool v6, bool serverError)
   ZuTestScopeRT(testNativeNumericClose);
   Zi::Name name;
   name << "native-error-" << (serverError ? "server-" : "client-") << (v6 ? "v6" : "v4");
-  auto directory = ZiTestResidue::dir(name);
+  ZiTestDir fixture;
+  bool ready = fixture.init(name) == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
+  std::cout.flush();
   auto child = fork();
   if (!child) {
     execl("/bin/bash", "bash", "./zutcpmxlossfixture.sh", v6 ? "6" : "4", directory.data(),
@@ -2921,7 +3000,14 @@ static void testPAWS(bool v6)
   ZuTestScopeRT(testPAWS);
   Zi::Name name;
   name << "paws-wrap-" << (v6 ? "v6" : "v4");
-  auto directory = ZiTestResidue::dir(name);
+  ZiTestDir fixture;
+  bool ready = fixture.init(name) == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
+  std::cout.flush();
   auto child = fork();
   if (!child) {
     execl("/bin/bash", "bash", "./zutcpmxlossfixture.sh", v6 ? "6" : "4", directory.data(),
@@ -3283,7 +3369,14 @@ static void testPassiveTuple(bool v6)
   ZuTestScopeRT(testPassiveTuple);
   Zi::Name name;
   name << "passive-tuple-" << (v6 ? "v6" : "v4");
-  auto directory = ZiTestResidue::dir(name);
+  ZiTestDir fixture;
+  bool ready = fixture.init(name) == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
+  std::cout.flush();
   auto child = fork();
   if (!child) {
     execl("/bin/bash", "bash", "./zutcpmxlossfixture.sh", v6 ? "6" : "4", directory.data(),
@@ -3499,14 +3592,11 @@ static void testDirectMxCases()
     Zi::Name name, mode;
     name << DirectMxCases[i].name << '-' << i;
     mode << "ZUTCP_DIRECT_MX_CASE=" << i;
-    auto directory = ZiTestResidue::dir(name);
-    auto output = ZiFile::append(directory, "native.log");
     auto child = fork();
     if (!child) {
-      int fd = open(output.data(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
-      if (fd < 0 || dup2(fd, STDOUT_FILENO) < 0 || dup2(fd, STDERR_FILENO) < 0)
-	_exit(126);
-      close(fd);
+      int fd = ::open("/dev/null", O_WRONLY);
+      if (fd < 0 || ::dup2(fd, STDOUT_FILENO) < 0) _exit(126);
+      if (fd != STDOUT_FILENO) ::close(fd);
       execlp("unshare", "unshare", "--net", "bash", "../util/zutcpfixture.sh",
 	"bash", "./zutcpmxfixture.sh", "env", mode.data(), "./zutcpmxtest",
 	static_cast<char *>(nullptr));
@@ -3517,7 +3607,7 @@ static void testDirectMxCases()
     if (child > 0)
       do { result = waitpid(child, &status, 0); } while (result < 0 && errno == EINTR);
     ZuCheckRT(result > 0 && WIFEXITED(status) && !WEXITSTATUS(status),
-      log_(name, " status=", status, "; logs ", output));
+      log_(name, " status=", status));
   }
 }
 
@@ -3592,9 +3682,7 @@ int main(int argc, char **argv)
     std::cout << "1..0 # SKIP requires private native Mx connection fixture\n";
     return 0;
   }
-  ZiLog::init("zutcpmxtest");
-  ZiLog::level(0);
-  ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+  ZiTest::init("zutcpmxtest");
   ZiLog::start();
   const char *mixed = getenv("ZUTCP_MIXED_ROLES");
   const char *paws = getenv("ZUTCP_PAWS_WRAP");
@@ -3617,7 +3705,6 @@ int main(int argc, char **argv)
     for (unsigned i = 0; i < sizeof(lossPayload); ++i) lossPayload[i] = char(i * 13 + 7);
     Message = {lossPayload, positive ? 1000 : sizeof(lossPayload)};
   }
-  ZiTestResidue::init("zutcpmxtest");
   if (const char *direct = getenv("ZUTCP_DIRECT_MX_CASE")) {
     unsigned i = ZuBox<unsigned>{direct};
     if (i >= sizeof(DirectMxCases)/sizeof(DirectMxCases[0])) return 1;

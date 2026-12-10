@@ -40,7 +40,7 @@ translation units. `zfbmapexport` writes a handwritten map schema and payload;
 `zfbmapgenerated` consumes that payload using generated code and writes a
 changed payload for the handwritten checker. These run under `zflatctest` and
 `make -C zfb/itest test`.
-Runtime artifacts belong to its `ZiTestResidue` directory; build-time generated
+The TAP driver owns its runtime fixtures in a scoped temporary directory; build-time generated
 files and exporter artifacts stay in the CMake build directory.
 
 ```sh

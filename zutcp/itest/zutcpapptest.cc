@@ -12,6 +12,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZmSemaphore.hh>
@@ -27,7 +28,8 @@
 
 #include "../test/ZutcpTestMxPlugin.hh"
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 
@@ -243,8 +245,15 @@ static bool service(
 static void testApp(bool v6, bool native)
 {
   ZuTestScopeRT(testApp);
-  auto directory = ZiTestResidue::dir(native ?
-    (v6 ? "native-v6" : "native-v4") : (v6 ? "kernel-v6" : "kernel-v4"));
+  ZiTestDir fixture;
+  bool ready = fixture.init(native ?
+    (v6 ? "native-v6" : "native-v4") : (v6 ? "kernel-v6" : "kernel-v4")) == Zi::OK;
+  ZuCheckRT(ready, return);
+  ZuGuard cleanupFixture{[&fixture]() {
+    ZuCheckRT(fixture.close() == Zi::OK);
+  }};
+  auto directory = fixture.path();
+  std::cout.flush();
   auto child = fork();
   if (!child) {
     execl("/bin/bash", "bash", "./zutcpappfixture.sh", v6 ? "6" : "4",
@@ -266,9 +275,7 @@ int main(int argc, char **argv)
 {
   if (argc == 5 && (!strcmp(argv[1], "--server") || !strcmp(argv[1], "--client") ||
       !strcmp(argv[1], "--kernel-server") || !strcmp(argv[1], "--kernel-client"))) {
-    ZiLog::init(Program);
-    ZiLog::level(0);
-    ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path("&2")));
+    ZiTest::init(Program);
     ZiLog::start();
     bool native = !strcmp(argv[1], "--server") || !strcmp(argv[1], "--client");
     bool server = !strcmp(argv[1], "--server") || !strcmp(argv[1], "--kernel-server");
@@ -285,7 +292,7 @@ int main(int argc, char **argv)
     std::cout << "1..0 # SKIP requires private namespace fixture\n";
     return 0;
   }
-  ZiTestResidue::init(Program);
+  ZiTest::init(Program);
   ZuTestMain();
   ZuTestCall(testApp, false, true);
   ZuTestCall(testApp, true, true);

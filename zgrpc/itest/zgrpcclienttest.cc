@@ -725,9 +725,8 @@ static void nativeCodes()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("zgrpcclienttest");
-  ZiLog::init("zgrpcclienttest");
-  ZiTestResidue::setLogSink();
+  ZiTest::init("zgrpcclienttest");
+
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(nativeCodes);

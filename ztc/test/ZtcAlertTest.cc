@@ -18,13 +18,16 @@
 #include <zof/ZtcAlert.hh>
 #include <zof/ZtcMsg.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
+#include "ZiTestRing.hh"
 
 #include "ZtcTestClient.hh"
 
 using namespace ZuTestUtil;
 
 static Zi::Path alertDir;
+static Zi::Name requestName;
 
 struct FakeRecover {
   using Offsets = ZtArray<uint64_t,
@@ -297,6 +300,7 @@ void liveAlerts()
 
   Ztc::App app;
   Ztc::AppCf cf;
+  cf.id = requestName;
   cf.maxAlertMsg = 5;
   cf.alertTail = 2;
   cf.alertPrefix = prefix;
@@ -421,6 +425,7 @@ void crossDateReplay()
   uint32_t todayID = uint32_t(today.yyyymmdd());
   uint32_t yesterdayID = uint32_t(yesterday.yyyymmdd());
   Ztc::AppCf cf;
+  cf.id = requestName;
   uint32_t expiredID = Ztc::Alert_::addDays(
     todayID, -int(cf.alertRetention) - 10);
   Zi::Path prefix = ZiFile::append(alertDir, "cross");
@@ -572,17 +577,22 @@ void crossDateReplay()
 
 int main()
 {
-  ZiTestResidue::init("ZtcAlertTest");
-  Zi::Name telName = ZiTestResidue::uniqueName("telemetry");
-  Zt::setenv("ZTC_RING", telName.data());
-  alertDir = ZiTestResidue::dir("alerts");
-  ZiLog::init("ZtcAlertTest");
-  ZiTestResidue::setLogSink();
-  ZiLog::start();
+  ZiTest::init("ZtcAlertTest");
   ZuTestMain();
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZtcAlertTest") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return 1;
+  alertDir = fixture.path();
+  ZiTestRing telemetry{"ZtcAlertTest-telemetry"}, request{"ZtcAlertTest-request"};
+  requestName = request.name();
+  Zt::setenv("ZTC_RING", telemetry.name());
+  Zt::setenv("ZTC_DIR", ZiFile::leafname(fixture.path()));
+  ZiLog::start();
   ZuTestCall(recoveryCore);
   ZuTestCall(liveAlerts);
   ZuTestCall(crossDateReplay);
   ZtcTestClient::final();
   ZiLog::stop();
+  ZuCheck(fixture.close() == Zi::OK);
 }

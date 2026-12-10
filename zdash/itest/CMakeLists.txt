@@ -14,7 +14,7 @@ set_property(TARGET zdashoauthtest APPEND PROPERTY Z_TAP_FILES
   "${CMAKE_CURRENT_SOURCE_DIR}/zdashoauthtest" zdash/itest/zdashoauthtest
   "${PROJECT_SOURCE_DIR}/zum/itest/fixture-io" zum/itest/fixture-io
   "${PROJECT_SOURCE_DIR}/zi/itest/line-process" zi/itest/line-process)
-set_property(TEST zdashoauthtest APPEND PROPERTY ENVIRONMENT
+z_append_tap_property(zdashoauthtest ENVIRONMENT
   "ZDASH_OAUTH_BIN=$<TARGET_FILE:zdashoauthpeer>"
   "Z_ZI_RESIDUE_MODULE=${PROJECT_SOURCE_DIR}/zi/itest/residue/node-residue")
 

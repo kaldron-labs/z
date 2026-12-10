@@ -44,7 +44,10 @@ if [ -z "$build" ]; then
       build=${candidate%/*}
     done
     if [ -z "$build" ]; then
-      case $mode in clean|distclean) exit 0 ;; esac
+      case $mode in
+        clean) exec "$source_root/scripts/clean-build" --logs-only ;;
+        distclean) exit 0 ;;
+      esac
     fi
     [ -n "$build" ] || die "No configured Linux Ninja build found under $source_root/build. Use Z_BUILD_DIR to select an external build."
   fi
@@ -91,12 +94,12 @@ if [ "$mode" = distclean ]; then
   exit 0
 fi
 
-if [ -n "${Z_LOGDIR-}" ]; then
-  case $Z_LOGDIR in
-    /*) ;;
-    *) export Z_LOGDIR="$PWD/$Z_LOGDIR" ;;
-  esac
-fi
+Z_LOGDIR=${Z_LOGDIR:-$source_root/logs}
+case $Z_LOGDIR in
+  /*) ;;
+  *) Z_LOGDIR="$source_root/$Z_LOGDIR" ;;
+esac
+export Z_LOGDIR
 
 # Forward the GNU Make FIFO to Ninja without an explicit -j override.
 unset CMAKE_BUILD_PARALLEL_LEVEL
@@ -153,39 +156,13 @@ fi
 if [ "${Z_RELEASE_REQUIRE_PASS-}" = yes ] && [ ! -s "$build/ZMakeSuites.txt" ]; then
   die 'No required unit test suites were selected.'
 fi
-export Z_LOGDIR=${Z_LOGDIR:-$build/logs}
-mkdir -p -- "$Z_LOGDIR"
-run_suite() (
-  cd "$build/bin"
-  IFS= read -r test_node <&4
-  IFS= read -r zprove <&4
-  set --
-  while IFS= read -r emitter <&4; do
-    set -- "$@" "$emitter"
-  done
-  if grep -Fxq 'Z_ASAN:BOOL=ON' "$cache"; then
-    export LSAN_OPTIONS="${LSAN_OPTIONS-}:suppressions=$source_root/.lsan-suppressions"
-  fi
-  exec "$test_node" "$zprove" -- "$@" 3<&- 4<&-
-)
+run_suite() {
+  cmake "-Dmanifest=$1" -P "$source_root/cmake/RunZprove.cmake" 3<&-
+}
 
 while IFS= read -r suite <&3; do
   cmake --build "$build" "$@" --target "$suite-tests"
-  manifest=$build/ZMakeTests/$suite-tests.txt
-  if [ -s "$manifest" ]; then
-    run_suite 4< "$manifest"
-  else
-    if [ "${Z_RELEASE_REQUIRE_PASS-}" = yes ]; then
-      report=$build/ZMakeTests/$suite.junit.xml
-      mkdir -p "$build/ZMakeTests"
-      ctest --test-dir "$build" --parallel 1 --stop-on-failure --no-tests=error \
-        --output-on-failure --output-junit "$report" -L "^$suite$"
-      if ! grep -q '<testcase ' "$report" || grep -Eq '<(skipped|failure|error)([[:space:]/>])' "$report"; then
-        die "Required tests did not all pass in $suite."
-      fi
-    else
-      ctest --test-dir "$build" --parallel 1 --stop-on-failure --no-tests=error \
-        --output-on-failure -L "^$suite$"
-    fi
-  fi
+  manifest=$build/ZMakeTests/$suite-tests.cmake
+  [ -f "$manifest" ] || die "No runnable test programs were selected for $suite."
+  run_suite "$manifest"
 done 3< "$build/ZMakeSuites.txt"

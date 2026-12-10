@@ -22,7 +22,7 @@
 #include <zof/Zutcp.hh>
 #include <zof/ZutcpUDP.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 #include "ZutcpTestAlloc.hh"
 #include "ZutcpTestMxPlugin.hh"
 
@@ -80,7 +80,7 @@ static void checkBurstQuantum(unsigned quantum)
   };
   bool initialized = false;
   try { stack->init(&mx, env, ZuMv(device), ZuMv(params)); initialized = true; }
-  catch (ZeException &e) { std::cerr << e << '\n' << std::flush; }
+  catch (ZeException &e) { ZiLogEvent(ZuMv(e)); }
   ZuCheckRT(initialized, log_("configure a burst device through the production plugin"));
   if (!initialized) return;
   bool started = mx.start();
@@ -91,8 +91,8 @@ static void checkBurstQuantum(unsigned quantum)
   }
   bool finished = started && !done.timedwait(Zm::now(5));
   mx.stop();
-  std::cout << "# rx burst quantum=" << quantum << " packets=" << packets
-    << " polls=" << calls << '\n';
+  ZiLOG(Info, "ZutcpRuntimeTest", (ZeString{} << "rx burst quantum=" << quantum
+    << " packets=" << packets << " polls=" << calls));
   ZuCheckRT(finished && ordered && packets == 64 &&
       calls == 1 + unsigned(quantum <= 64),
     log_("a full burst delivers every frame with at most one quantum continuation"));
@@ -116,7 +116,7 @@ static void testListenPublication()
   bool configured = false;
   try { stack->init(&mx, env, ZuMv(device), {}); configured = true; }
   catch (ZeException &e) {
-    std::cerr << e << '\n' << std::flush;
+    ZiLogEvent(ZuMv(e));
   }
   ZuCheck(configured); if (!configured) return;
   bool started = mx.start(); ZuCheck(started); if (!started) return;
@@ -409,7 +409,7 @@ static void testCompletionRetries()
   bool configured = false;
   try { stack->init(&mx, env, ZuMv(backend), {}); configured = true; }
   catch (ZeException &e) {
-    std::cerr << e << '\n' << std::flush;
+    ZiLogEvent(ZuMv(e));
   }
   ZuCheckRT(configured, log_("configure completion retry service"));
   if (!configured) return;
@@ -508,8 +508,9 @@ static void testCompletionRetries()
   bool stopped = mx.stop();
   ZuCheckRT(terminal && terminalMarker == 64 && stopped,
     log_("provider-down drains all 130 waiters in bounded turns with no CQ"));
-  std::cout << "# retry owner marker calls=" << markerCalls[0] << ',' << markerCalls[1]
-    << " delay_ns=" << markerNS[0] << ',' << markerNS[1] << '\n';
+  ZiLOG(Info, "ZutcpRuntimeTest", (ZeString{} << "retry owner marker calls="
+    << markerCalls[0] << ',' << markerCalls[1]
+    << " delay_ns=" << markerNS[0] << ',' << markerNS[1]));
   ZuCheckRT(accepted && reached && first && second && stopped,
     log_("130 coalesced waiters get one pass per actual completion, drain across "
       "bounded owner turns, and stop with no queued retry or lease"));
@@ -650,9 +651,9 @@ bool ZutcpTest::MxPlugin::multicast(
   if (mode == 3 || mode == 4 || mode == 5) expected = 1;
   unsigned expectedCopies = captured && mode != 3 && mode != 5 ? captured - 1 : 0;
   unsigned expectedAllocs = captured && mode != 3 ? captured - 1 : 0;
-  std::cout << "# multicast family=" << (v6 ? 6 : 4) << " mode=" << mode
-    << " deliveries=" << calls << " copies=" << copies
-    << " copyBytes=" << copyBytes << '\n';
+  ZiLOG(Info, "ZutcpRuntimeTest", (ZeString{} << "multicast family=" << (v6 ? 6 : 4)
+    << " mode=" << mode << " deliveries=" << calls << " copies=" << copies
+    << " copyBytes=" << copyBytes));
   bool passed = length && calls == expected && exact &&
     copies == expectedCopies && copyBytes == expectedCopies * length &&
     raw == unsigned(mode == 0 || mode == 4) &&
@@ -703,7 +704,7 @@ static void checkMulticast(unsigned mode, bool v6)
   bool initialized = false;
   try { ZutcpTest::MxPlugin::apply(*stack, config); initialized = true; }
   catch (ZeException &e) {
-    std::cerr << e << '\n' << std::flush;
+    ZiLogEvent(ZuMv(e));
   }
   auto owner = stack;
   if (!initialized) { ZuCheckRT(false); return; }
@@ -791,7 +792,7 @@ static void testLoopCopies()
   bool configured = false;
   try { stack->init(&mx, env, ZuMv(backend), ZuMv(config)); configured = true; }
   catch (ZeException &e) {
-    std::cerr << e << '\n' << std::flush;
+    ZiLogEvent(ZuMv(e));
   }
   auto tx = mx.allocator<Zi::IOBufType::TxUDP, ZiIOBuf, 128>(1);
   bool started = configured && tx && mx.start();
@@ -843,9 +844,9 @@ static void testLoopCopies()
 	    volume == copied * (v6 ? 66 : 60) &&
 	    pool->allocCalls - allocs == unsigned(mode >= 2) &&
 	    pool->returns - frees == copied && deliveries - received == unsigned(mode == 2);
-	  std::cout << "# loopback family=" << (v6 ? 6 : 4) << " mode=" << mode
-	    << " copies=" << pool->copies - copies << " copyBytes=" << volume
-	    << " allocations=" << pool->allocCalls - allocs << '\n';
+	  ZiLOG(Info, "ZutcpRuntimeTest", (ZeString{} << "loopback family=" << (v6 ? 6 : 4)
+	    << " mode=" << mode << " copies=" << pool->copies - copies
+	    << " copyBytes=" << volume << " allocations=" << pool->allocCalls - allocs));
 	  done(exact);
 	});
       });
@@ -882,7 +883,7 @@ static void testStoppedPlugin()
   auto config = ZutcpTest::MxPlugin::parameters(stack);
   bool first = false;
   try { ZutcpTest::MxPlugin::apply(stack, config); first = true; }
-  catch (ZeException &e) { std::cerr << e << '\n' << std::flush; }
+  catch (ZeException &e) { ZiLogEvent(ZuMv(e)); }
   ZuCheck(first);
   if (!first) return;
   auto capacity = stack.txAdmission().capacity;
@@ -892,7 +893,7 @@ static void testStoppedPlugin()
   record = stack.rememberClosed(record);
   bool repeated = false;
   try { ZutcpTest::MxPlugin::apply(stack, config); repeated = true; }
-  catch (ZeException &e) { std::cerr << e << '\n' << std::flush; }
+  catch (ZeException &e) { ZiLogEvent(ZuMv(e)); }
   Zutcp::ClosedTuple retained;
   ZuCHECK(first && repeated &&
       stack.txAdmission().capacity == capacity && stack.txAllocator() == allocator &&
@@ -922,13 +923,13 @@ static void testHandoff()
   auto fixture = ZmRef<ZutcpTest::Xdp>{static_cast<ZutcpTest::Xdp *>(xdp.ptr())};
   bool initialized = false;
   try { tcp->init(&mx, env, ZuMv(xdp), {}); initialized = true; }
-  catch (ZeException &e) { std::cerr << e << '\n' << std::flush; }
+  catch (ZeException &e) { ZiLogEvent(ZuMv(e)); }
   ZuCheck(initialized && !xdp && tcp->mx() == &mx && fixture->mx() == &mx);
   if (!initialized) return;
   bool repeated = false;
   try { tcp->init(&mx, env, ZuMv(xdp), {}); repeated = true; }
   catch (ZeException &e) {
-    std::cerr << e << '\n' << std::flush;
+    ZiLogEvent(ZuMv(e));
   }
   ZuCheck(repeated && fixture->opens == 1);
   ZiMultiplex otherMx;
@@ -1016,7 +1017,7 @@ static void testNeverStartedFinal()
       fixture = static_cast<ZutcpTest::Xdp *>(xdp.ptr());
       bool result = false;
       try { tcp->init(&mx, env, ZuMv(xdp), {}); result = true; }
-      catch (ZeException &e) { std::cerr << e << '\n' << std::flush; }
+      catch (ZeException &e) { ZiLogEvent(ZuMv(e)); }
       ZuCheck(result);
       if (!result) return;
       if (allocate) ZuCheck(mx.alloc().is<void>());
@@ -1028,16 +1029,11 @@ static void testNeverStartedFinal()
 static void testFatalHandoffs()
 {
   ZuTestScope(testFatalHandoffs);
-  auto logPath = ZiTestResidue::logPath();
-  ZiFile diagnostic;
-  bool opened = logPath == "&2" || diagnostic.open(logPath, ZiFile::Write | ZiFile::GC) == Zi::OK;
-  ZuCheck(opened);
-  if (!opened) return;
   enum { Null, Uninitialized, DifferentMx, Allocated, RepeatAllocated };
   for (int scenario = Null; scenario <= RepeatAllocated; ++scenario) {
+    ZiLog::stop();
     auto pid = fork();
     if (!pid) {
-      if (diagnostic && ::dup2(diagnostic.handle(), STDERR_FILENO) < 0) _exit(1);
       const rlimit limit{0, 0};
       setrlimit(RLIMIT_CORE, &limit);
       auto env = ZutcpTest::fixtureEnv();
@@ -1050,7 +1046,7 @@ static void testFatalHandoffs()
       else if (scenario != Null) xdp = ZutcpTest::fixtureXdp(&a);
       if (scenario == RepeatAllocated) {
         try { tcp->init(&a, env, ZuMv(xdp), {}); }
-        catch (ZeException &e) { std::cerr << e << '\n' << std::flush; _exit(2); }
+        catch (ZeException &e) { ZiLogEvent(ZuMv(e)); ZiLog::stop(); _exit(2); }
       }
       if (scenario == Allocated || scenario == RepeatAllocated) {
         if (!xdp) xdp = ZutcpTest::fixtureXdp(&a);
@@ -1069,7 +1065,7 @@ static void testFatalHandoffs()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZutcpRuntimeTest");
+  ZiTest::init("ZutcpRuntimeTest");
   ZuTestMain();
   ZuTestCall(testBurstQuantum);
   ZuTestCall(testListenPublication);

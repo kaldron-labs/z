@@ -16,7 +16,8 @@
 #include <zof/ZiFile.hh>
 #include <zof/Zquic.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 #include <zof/ZtlsEngineOpenSSL.hh>
 
@@ -5724,11 +5725,15 @@ void testPeerKeyUpdateState()
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("ZquicStreamTest");
-#if Zquic_DEBUG
-  qlogDir = ZiTestResidue::dir("qlog");
-#endif
+  ZiTest::init("ZquicStreamTest");
   ZuTestMain();
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZquicStreamTest-qlog") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return 1;
+#if Zquic_DEBUG
+  qlogDir = fixture.path();
+#endif
   ZuTestCall(testStreamIDs);
   ZuTestCall(testStreamFrameDelivery);
   ZuTestCall(contiguousRxDifferential);
@@ -5799,4 +5804,5 @@ int main(int argc, char **argv)
   ZuTestCall(zeroRTTAfterOneRTTRejected);
   ZuTestCall(testPeerKeyUpdateState);
 #endif
+  ZuCheck(fixture.close() == Zi::OK);
 }

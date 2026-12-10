@@ -530,7 +530,7 @@ the libraries and generated headers the tests need.
 
 ```sh
 ZBUILD=../z-dataframe-build
-./zconfig.sh --components df --test-modules zdf --integration-modules zdf --build-dir "$ZBUILD"
+./zconfig.sh --components df --test-modules zdf --build-dir "$ZBUILD"
 cmake --build "$ZBUILD" --target zdf-unit-tests
 ctest --test-dir "$ZBUILD" -L '^zdf-unit$' --no-tests=error --output-on-failure
 ```
@@ -539,13 +539,13 @@ The unit binaries cover codecs, statistics, store lifecycle, standalone
 series, dataframe writes, offset/value searches, and the in-memory `Zdb`
 backend.
 
-`zdffptest` exercises a persistent external `Zdb` backend, reopening
-data, float search, rolling statistics, and live tailing. It is skipped unless
-both backend variables are set:
+`ZdfFloatTest` covers floating-point searches, rolling statistics, and live
+tailing. Store-backed tests use the built-in memory store by default. Set both
+`ZDB_MODULE` and `ZDB_CONNECT` to check a persistent backend. Use a
+disposable database because these tests write fixture data.
 
 ```sh
-cmake --build "$ZBUILD" --target zdf-integration-tests
 ZDB_MODULE=/path/to/libZdbPQ.so \
 ZDB_CONNECT='host=/tmp dbname=test' \
-ctest --test-dir "$ZBUILD" -R '^zdffptest$' --no-tests=error --output-on-failure
+ctest --test-dir "$ZBUILD" -L '^zdf-unit$' --no-tests=error --output-on-failure
 ```

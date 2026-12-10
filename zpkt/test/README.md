@@ -83,15 +83,14 @@ with regular memory and software ports.
 After a DPDK-enabled build, run both programs from the repository root.
 
 ```sh
-ctest --test-dir build/packet -R '^ZpktDpdk(Instance|Pool)Test$' \
-  --no-tests=error --output-on-failure
+zprove -- build/packet/bin/ZpktDpdkInstanceTest build/packet/bin/ZpktDpdkPoolTest
 ```
 
 ## Mellanox software loopback
 
 With an mlx enabled build, `ZpktMlxTest` loads the mlx module through common
 Zpkt and opens the configured `_loop` interface. Run it as an unprivileged user
-with `ctest --test-dir build/packet -R '^ZpktMlxTest$'`. It requires the mlx userspace libraries and
+with `zprove -- build/packet/bin/ZpktMlxTest`. It requires the mlx userspace libraries and
 uses a software queue for packet delivery. The suite covers exact frame bytes,
 accepted-prefix backpressure, off-owner Rx replenishment, idle Tx completion,
 pool backing across restart, and removal of the finalized Nif from Env.
@@ -103,7 +102,7 @@ next Rx turn resumes the pulled suffix.
 
 ## Solarflare software and ef_vi tests
 
-Select `pkt_sf` and run `ctest --test-dir build/packet -R '^ZpktSfTest$'`.
+Select `pkt_sf` and run `zprove -- build/packet/bin/ZpktSfTest`.
 The Env loopback cases use ordinary memory and need no Solarflare port or
 device permissions. Provider injection covers the physical pool transaction,
 page boundaries, posting groups, one push for a partially accepted DMA burst,

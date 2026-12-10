@@ -8,6 +8,6 @@ set_property(TARGET ZdashTest APPEND PROPERTY Z_TAP_FILES
   "${CMAKE_CURRENT_SOURCE_DIR}/ZdashTest.sh" zdash/test/ZdashTest.sh
   "${CMAKE_CURRENT_SOURCE_DIR}/fontconfig.lsan" zdash/test/fontconfig.lsan
   "${PROJECT_SOURCE_DIR}/zi/itest/zi-test-residue.sh" zi/itest/zi-test-residue.sh)
-set_property(TEST ZdashTest APPEND PROPERTY ENVIRONMENT
+z_append_tap_property(ZdashTest ENVIRONMENT
   "ZDASH_BIN=$<TARGET_FILE:zdash>" "ZDASH_TEST=$<TARGET_FILE:zdash_test>"
   "ZDASH_SRCDIR=${PROJECT_SOURCE_DIR}/zdash/src")

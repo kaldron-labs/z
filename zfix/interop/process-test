@@ -1,0 +1,4 @@
+#!/usr/bin/env node
+import { runMatrix } from './matrix';
+
+await runMatrix('canonical');

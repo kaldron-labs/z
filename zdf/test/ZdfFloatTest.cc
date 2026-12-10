@@ -4,12 +4,15 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include <atomic>
+
 #include <iostream>
 
 #include <zof/ZuLib.hh>
 #include <zof/ZuTestUtil.hh>
 
 #include <zof/ZmAtomic.hh>
+#include <zof/ZmSemaphore.hh>
 #include <zof/ZmTrap.hh>
 
 #include <zof/ZtcHash.hh>
@@ -17,6 +20,7 @@
 
 #include <zof/ZfCLI.hh>
 
+#include <zof/ZiLog.hh>
 #include <zof/ZiMxConfig.hh>
 
 #include <zof/ZdfCompress.hh>
@@ -25,7 +29,7 @@
 #include <zof/ZdfStats.hh>
 
 #include "ZdfTestCf.hh"
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 
@@ -44,11 +48,26 @@ ZuPtr<Zdf::Store> store;
 // multiplexer
 ZuPtr<ZiMultiplex> mx;
 
-ZmSemaphore done;
+static ZmSemaphore done;
+static ZmAtomic<unsigned> ready = 0, finished = 0;
+static std::atomic<bool> interrupted{false};
+static_assert(decltype(interrupted)::is_always_lock_free);
 
-void sigint()
+static void sigint()
 {
-  log_("SIGINT");
+  interrupted.store(true, std::memory_order_relaxed);
+  done.post();
+}
+
+static void waitFor(const ZmAtomic<unsigned> &complete)
+{
+  // A wakeup from SIGINT does not establish that the operation has completed.
+  while (!complete) done.wait();
+}
+
+static void finish()
+{
+  finished = 1;
   done.post();
 }
 
@@ -76,7 +95,8 @@ void usage()
     "  -T, --heap-tel\toutput heap telemetry CSV at exit\n"
     ;
 
-  std::cerr << help << std::flush;
+  ZiLOG(Error, "ZdfFloatTest", help);
+  ZiLog::stop();
   Zm::exit(1);
 }
 
@@ -100,7 +120,7 @@ struct Test {
     if (!df_) {
       ZiLOG(Fatal, "ZdfFloatTest", "data frame open failed");
       failure = "data frame open failed";
-      done.post();
+      finish();
       return;
     }
     df = ZuMv(df_);
@@ -111,7 +131,7 @@ struct Test {
       df->write({this, ZmFnPtr<&Test::run_write>{}}, []{
 	ZiLOG(Fatal, "ZdfFloatTest", "data frame write failed");
 	failure = "data frame write failed";
-	done.post();
+	finish();
       });
   }
   void run_write(ZmRef<DFWriter> w) {
@@ -131,7 +151,7 @@ struct Test {
       ZuFixed{20, 0}, {this, ZmFnPtr<&Test::run_read2<Ctrl>>{}}, []{
 	ZiLOG(Fatal, "ZdfFloatTest", "data frame read2 failed");
 	failure = "data frame read2 failed";
-	done.post();
+	finish();
       });
   }
   template <typename Ctrl>
@@ -142,7 +162,7 @@ struct Test {
       rc.stop() - 1, {this, ZmFnPtr<&Test::run_read3<V2Ctrl>>{}}, []{
 	ZiLOG(Fatal, "ZdfFloatTest", "data frame read3 failed");
 	failure = "data frame read3 failed";
-	done.post();
+	finish();
       });
     return false;
   }
@@ -162,7 +182,7 @@ struct Test {
       rc.stop() - 1, {this, ZmFnPtr<&Test::run_read5<V1Ctrl>>{}}, []{
 	ZiLOG(Fatal, "ZdfFloatTest", "data frame read5 failed");
 	failure = "data frame read5 failed";
-	done.post();
+	finish();
       });
     return false;
   }
@@ -180,7 +200,7 @@ struct Test {
       rc.stop() - 1, {this, ZmFnPtr<&Test::run_read7<V2Ctrl>>{}}, []{
 	ZiLOG(Fatal, "ZdfFloatTest", "data frame read7 failed");
 	failure = "data frame read7 failed";
-	done.post();
+	finish();
       });
     return false;
   }
@@ -221,7 +241,7 @@ struct Test {
       {this, ZmFnPtr<&Test::run_read10<Ctrl>>{}}, []{
 	ZiLOG(Fatal, "ZdfFloatTest", "data frame read10 failed");
 	failure = "data frame read10 failed";
-	done.post();
+	finish();
       });
   }
   template <typename Ctrl>
@@ -238,7 +258,7 @@ struct Test {
     df->write({this, ZmFnPtr<&Test::run_live_write2>{}}, []{
       ZiLOG(Fatal, "ZdfFloatTest", "data frame live_write2 failed");
       failure = "data frame live_write2 failed";
-      done.post();
+      finish();
     });
   }
   void run_live_write2(ZmRef<DFWriter> w) {
@@ -253,7 +273,7 @@ struct Test {
     }
     df->stopWriting([]{
       completed = 1;
-      done.post();
+      finish();
     });
     df->stopReading();
   }
@@ -280,13 +300,14 @@ ZfStruct(, Options,
 
 int main(int argc_, char **argv)
 {
+  ZiTest::init("ZdfFloatTest");
   parse(1, argv);
   Options options{};
   int argc;
   try {
     argc = ZfCLI::load(options, argc_, argv);
-  } catch (const ZeException &e) {
-    log_(e);
+  } catch (ZeException &e) {
+    ZiLogEvent(ZuMv(e));
     usage();
   }
   if (argc != 1) usage();
@@ -295,10 +316,6 @@ int main(int argc_, char **argv)
   if (!options.connect) options.connect = getenv("ZDB_CONNECT");
   auto module = options.module ? ZtString<>{options.module} : zdftest::storeModule();
 
-  ZiTestResidue::init("ZdfFloatTest");
-  ZiLog::init("ZdfFloatTest");
-  ZiLog::level(0);
-  ZiTestResidue::setLogSink();
   ZiLog::start();
 
   ZmTrap::sigintFn(sigint);
@@ -321,6 +338,7 @@ int main(int argc_, char **argv)
 	ZiLOG(Info, "ZdfFloatTest", ([id = host ? ZuID{host->id()} : ZuID{"unset"}](auto &s) {
 	  s << "Zdb ACTIVE (was " << id << ')';
 	}));
+	ready = 1;
 	done.post();
       },
       .downFn = [](Zdb *, bool) {
@@ -333,22 +351,23 @@ int main(int argc_, char **argv)
 
     if (!mx->start()) throw ZeEXCEPT(Fatal, "ZdfFloatTest", "multiplexer start failed");
     if (!db->start()) throw ZeEXCEPT(Fatal, "ZdfFloatTest", "database start failed");
-    done.wait(); // ensure active
+    waitFor(ready);
 
-    store->run(0, []() {
-      store->open([](bool ok) {
-	if (!ok) failure = "opening Zdf store";
-	ZiLOG(Info, "ZdfFloatTest", ([ok](auto &s) {
-	  s << "Zdf::Store open: " << (ok ? "OK" : "NOT OK");
-	}));
-	if (ok)
-	  test.run();
-	else
-	  done.post();
+    if (!interrupted) {
+      store->run(0, []() {
+        store->open([](bool ok) {
+	  if (!ok) failure = "opening Zdf store";
+	  ZiLOG(Info, "ZdfFloatTest", ([ok](auto &s) {
+	    s << "Zdf::Store open: " << (ok ? "OK" : "NOT OK");
+	  }));
+	  if (ok)
+	    test.run();
+	  else
+	    finish();
+        });
       });
-    });
-
-    done.wait();
+      waitFor(finished);
+    }
 
     if (options.hashTel)
       ZiLOG(Debug, "ZdfFloatTest", ([](auto &s) { s << '\n' << Ztc::hashCSV(); }));
@@ -360,12 +379,12 @@ int main(int argc_, char **argv)
 
     db->final();
     lifecycleOK = true;
-  } catch (const ZeException &e) {
-    log_(e);
+  } catch (ZeException &e) {
+    ZiLogEvent(ZuMv(e));
   } catch (const ZeError &e) {
-    log_(e);
+    ZiLOG(Fatal, "ZdfFloatTest", e.message());
   } catch (...) {
-    log_("unknown exception");
+    ZiLOG(Fatal, "ZdfFloatTest", "unknown exception");
   }
 
   if (mx) mx->stop();
@@ -373,11 +392,12 @@ int main(int argc_, char **argv)
   db = {};
   mx = {};
 
-  ZiLog::stop();
+  if (interrupted) ZiLOG(Info, "ZdfFloatTest", "SIGINT");
 
   const char *failed = failure;
-  ZuCHECK(lifecycleOK && completed && !failed,
-    failed ? failed : "test did not complete", " in ",
+  ZuCHECK(!interrupted && lifecycleOK && completed && !failed,
+    interrupted ? "interrupted" : failed ? failed : "test did not complete", " in ",
     "floating-point dataframe lifecycle and queries");
+  ZiLog::stop();
   return 0;
 }

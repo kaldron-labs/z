@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 const real = process.env.Z_RELEASE_ZPROVE;
 const args = process.argv.slice(2);
-const version = args.length === 1 && args[0] === '--version';
+const version = !args.includes('--') && args.at(-1) === '--version';
 const archive = version ? undefined : mkdtempSync(join(tmpdir(), 'z-release-tap-'));
 try {
   if (!real) throw new Error('Z_RELEASE_ZPROVE must point at the pinned zprove CLI');

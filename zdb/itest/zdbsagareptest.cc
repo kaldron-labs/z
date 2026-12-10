@@ -9,7 +9,7 @@
 #include <zof/ZmSemaphore.hh>
 #include <zof/ZiLog.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 #include <zof/ZfCf.hh>
 
 #include "../../zdb/test/ZdbTestCf.hh"
@@ -566,9 +566,8 @@ static void recovery(unsigned mode)
 int main(int argc, char **argv)
 {
   parse(argc, argv);
-  ZiTestResidue::init("zdbsagareptest");
-  ZiLog::init("zdbsagareptest");
-  ZiTestResidue::setLogSink();
+  ZiTest::init("zdbsagareptest");
+
   ZiLog::start();
   ZuTestMain();
   ZuTestCall(policyReplication, false);

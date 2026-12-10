@@ -4,10 +4,10 @@ z_require_zi_test_support()
 foreach(test IN ITEMS zumvaulttest zumrestarttest zumoidchttptest)
   z_add_tap_test("${test}")
   target_link_libraries("${test}" PRIVATE ZumDaemonSupport ZiTest)
-  set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
+  z_set_tap_properties("${test}" PROPERTIES RUN_SERIAL TRUE)
 endforeach()
 add_dependencies(zumrestarttest ZdbSL)
-set_tests_properties(zumrestarttest PROPERTIES
+z_set_tap_properties(zumrestarttest PROPERTIES
   ENVIRONMENT "ZDB_MODULE=$<TARGET_FILE:ZdbSL>")
 
 z_add_test_executable(zumdztcprobe zumdztcprobe.cc)
@@ -22,7 +22,7 @@ function(z_add_zum_node_fixture test tool destination)
     "${CMAKE_CURRENT_SOURCE_DIR}/fixture-io" zum/itest/fixture-io
     "${PROJECT_SOURCE_DIR}/zi/itest/line-process" zi/itest/line-process
     "$<TARGET_FILE:${tool}>" "${destination}${CMAKE_EXECUTABLE_SUFFIX}")
-  set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE
+  z_set_tap_properties("${test}" PROPERTIES RUN_SERIAL TRUE
     ENVIRONMENT "Z_ZI_RESIDUE_MODULE=${PROJECT_SOURCE_DIR}/zi/itest/residue/node-residue")
 endfunction()
 
@@ -39,7 +39,7 @@ function(z_add_zum_http_fixture test script)
   endforeach()
   set_property(TARGET "${test}" APPEND PROPERTY Z_TAP_FILES
     "${PROJECT_SOURCE_DIR}/zi/itest/line-process" zi/itest/line-process)
-  set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT
+  z_append_tap_property("${test}" ENVIRONMENT
     "Z_ZI_RESIDUE_MODULE=${PROJECT_SOURCE_DIR}/zi/itest/residue/node-residue" "ZUM_RESIDUE_DATABASES=1")
 endfunction()
 

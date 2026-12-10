@@ -6,17 +6,15 @@
 
 #include "ZhttpHubFixture.hh"
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 int main(int argc, char **argv)
 {
   using namespace ZhttpH1HubTest_;
 
   parse(argc, argv);
-  ZiTestResidue::init("ZhttpH1HubTest");
-  ZiLog::init("ZhttpH1HubTest");
-  ZiLog::level(0);
-  ZiTestResidue::setLogSink();
+  ZiTest::init("ZhttpH1HubTest");
+
   ZiLog::start();
 
   TempDir temp;

@@ -9,7 +9,8 @@
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZmRef.hh>
 #include <zof/ZiFile.hh>
-#include "../../zi/test/ZiTestResidue.hh"
+#include "../../zi/test/ZiTest.hh"
+#include "../../zi/test/ZiTestDir.hh"
 #include "quickfixapp.hh"
 #include "../util/load_run.hh"
 
@@ -103,7 +104,11 @@ static void storage() {
 }
 static void checkpoint() {
   ZuTestScope(checkpoint);
-  auto path = ZiTestResidue::file("checkpoint.bin");
+  ZiTestDir fixture;
+  bool ready = fixture.init("quickfixloadtest") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return;
+  auto path = ZiFile::append(fixture.path(), "checkpoint.bin");
   auto now = FIX::UtcTimeStamp::now(); FIX::SessionID id{"FIX.4.4", "C", "S"};
   Model model{{2, 2, 24}, 17};
   const auto &order = model.next(4,
@@ -143,7 +148,7 @@ static void checkpoint() {
   ZuCheck(!checksum.load(path, id, 4, QUICKFIX_DICT_PATH));
 }
 int main(int argc, char **argv) {
-  ZiTestResidue::init("quickfixloadtest");
+  ZiTest::init("quickfixloadtest");
   parse(argc, argv); ZuTestMain();
   ZuTestCall(orders);
   ZuTestCall(reports);

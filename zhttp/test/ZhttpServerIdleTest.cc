@@ -843,7 +843,7 @@ int main(int argc, char **argv)
 
   (void)argc;
   (void)argv;
-  ZiTestResidue::init("ZhttpServerIdleTest");
+  ZiTest::init("ZhttpServerIdleTest");
   ZuTestMain();
   ZuTestCall(responseTypes);
   ZuTestCall(retryInit);

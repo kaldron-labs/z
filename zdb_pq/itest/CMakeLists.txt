@@ -5,6 +5,6 @@ z_add_test_executable(zdbpqsagatest zdbsagatest.cc)
 z_register_tap_test(zdbpqsagatest)
 foreach(test IN ITEMS zdbpqtest zdbpqcontinuationtest zdbpqsagatest)
   target_link_libraries("${test}" PRIVATE ZdbTest ZdbPQ)
-  set_tests_properties("${test}" PROPERTIES RUN_SERIAL TRUE
+  z_set_tap_properties("${test}" PROPERTIES RUN_SERIAL TRUE
     ENVIRONMENT "ZDB_MODULE=$<TARGET_FILE:ZdbPQ>")
 endforeach()

@@ -17,7 +17,8 @@
 #include <zof/ZfCf.hh>
 
 #include "../../zdb/test/ZdbTestCf.hh"
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 #include <zof/ZiFile.hh>
 #include <zof/ZiMxConfig.hh>
@@ -1841,21 +1842,23 @@ static void sagaRecovery()
 
 int main(int argc, char **argv)
 {
+  ZiTest::init("zumrestarttest");
   parse(argc, argv);
   auto module = Zt::getpath("ZDB_MODULE");
   if (!module || !*module) {
-    std::cerr << "zumrestarttest: set ZDB_MODULE to the SQLite backend\n";
+    ZiLOG(Error, "zumrestarttest", "set ZDB_MODULE to the SQLite backend");
+    ZiLog::stop();
     return 1;
   }
-  ZiTestResidue::init("zumrestarttest");
+  ZiTestDir fixture;
   auto connect = ::getenv("ZDB_CONNECT");
   if (!connect || !*connect) {
-    auto dir = ZiTestResidue::tmpDir("sqlite");
-    if (ZiFile::mkdir(dir) != Zi::OK) {
-      std::cerr << "zumrestarttest: cannot create its SQLite fixture directory\n";
+    if (fixture.init("zumrestarttest-sqlite") != Zi::OK) {
+      ZiLOG(Error, "zumrestarttest", "cannot create its SQLite fixture directory");
+      ZiLog::stop();
       return 1;
     }
-    Zt::setenv("ZDB_CONNECT", ZiFile::append(dir, "restart.db"));
+    Zt::setenv("ZDB_CONNECT", ZiFile::append(fixture.path(), "restart.db"));
   }
   // Recovery boundaries and conditional outcomes require runtime TAP counts.
   ZuTestMain();
@@ -1874,5 +1877,6 @@ int main(int argc, char **argv)
   ZuTestCall(catalogRecovery, true);
   ZuTestCall(catalogRecovery, true, 10);
   ZuTestCall(catalogBoundaries);
+  ZuCheck(fixture.close() == Zi::OK);
   return 0;
 }

@@ -679,7 +679,7 @@ int main(int argc, char **argv)
 
   (void)argc;
   (void)argv;
-  ZiTestResidue::init("zhttpclientfallbacktest");
+  ZiTest::init("zhttpclientfallbacktest");
   ZuTestMain();
   ZuTestCall(fallback);
   return 0;

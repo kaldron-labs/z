@@ -24,8 +24,6 @@
 #include <zof/ZtcMsg.hh>
 #include <zof/ZtcRing.hh>
 
-#include "ZiTestResidue.hh"
-
 namespace ZtcTestClient {
 
 using Ring = Ztc::Ring;
@@ -70,7 +68,6 @@ public:
     if (!m_telReady) {
       const char *name = ::getenv("ZTC_RING");
       m_telName = name ? name : "ztc";
-      ZiTestResidue::addShm(m_telName);
       // Publishers may create the shared ring before this client attaches.
       m_telRing.init(ZiRingParams{m_telName, 0}.initial(TelSize).timeout(1));
       if (m_telRing.open(Ring::Write) != Zu::OK ||
@@ -85,13 +82,6 @@ public:
     m_reqRing.close();
     m_reqRing.init(ZiRingParams{id, 0}.timeout(1));
     if (m_reqRing.open(Ring::Write) != Zu::OK) return false;
-    bool registered = false;
-    for (const auto &name : m_reqNames)
-      if (name == id) registered = true;
-    if (!registered) {
-      ZiTestResidue::addShm(Zi::Name{id});
-      m_reqNames.push(Zi::Name{id});
-    }
     m_resetPending = true;
     return true;
   }
@@ -156,9 +146,6 @@ public:
   }
 
 private:
-  using Names = ZtArray<Zi::Name,
-    ZtArrayHeapID<"Ztc.TestClient.Names">>;
-
   bool sendRaw(ZuBSpan data)
   {
     void *ptr = m_reqRing.tryPush(data.length());
@@ -171,7 +158,6 @@ private:
   Zi::Name	m_telName;
   Ring		m_telRing;
   Ring		m_reqRing;
-  Names		m_reqNames;
   bool		m_telReady = false;
   bool		m_resetPending = true;
 };
@@ -193,9 +179,9 @@ inline ZmRef<ZiIOBuf> readFrame(int, bool skipStartup = true,
   return client().read(skipStartup, attempts);
 }
 
-inline int connect(const Ztc::App &, bool = false)
+inline int connect(const Ztc::App &app, bool = false)
 {
-  return client().connect() ? 1 : -1;
+  return client().connect(app.config().id) ? 1 : -1;
 }
 
 inline void close(int)

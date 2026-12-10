@@ -14,7 +14,8 @@
 #include <zof/ZiFile.hh>
 #include <zof/ZiFileTxStream.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 
@@ -28,9 +29,9 @@ static Zi::Path testDir;
 static Zi::Path childPath;
 static Zi::Path linkPath;
 
-static void initPaths()
+static void initPaths(const Zi::Path &fixture)
 {
-  testRoot = ZiTestResidue::dir("files");
+  testRoot = fixture;
 
   fooPath = ZiFile::append(testRoot, "foo");
   barPath = ZiFile::append(testRoot, "bar");
@@ -539,13 +540,16 @@ static void testFormattedStream()
 
 int main(int argc, char **argv)
 {
-  ZiTestResidue::init("ZiFileTest");
-  ZmTrap::sigintFn(&ZiTestResidue::cleanup);
+  ZiTest::init("ZiFileTest");
+  ZuTestMain();
+  ZiTestDir fixture;
+  bool ready = fixture.init("ZiFileTest-files") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) return 1;
   ZmTrap::trap();
 
-  initPaths();
+  initPaths(fixture.path());
   parse(argc, argv);
-  ZuTestMain();
   ZuTestCall(testWriteReadAndBlockSize);
   ZuTestCall(testSparseReadDefaultsToZero);
   ZuTestCall(testVectoredIO);
@@ -558,5 +562,6 @@ int main(int argc, char **argv)
   ZuTestCall(testOpenAtNoFollowAndStat);
   ZuTestCall(testModeAndTmpDir);
   ZuTestCall(testFormattedStream);
+  ZuCheck(fixture.close() == Zi::OK);
   return 0;
 }

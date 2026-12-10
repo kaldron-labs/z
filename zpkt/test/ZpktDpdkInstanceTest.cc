@@ -32,7 +32,7 @@
 #include "ZpktTestCf.hh"
 #include <zof/ZpktEnv.hh>
 
-#include "ZiTestResidue.hh"
+#include "ZiTest.hh"
 
 using namespace ZuTestUtil;
 using namespace Zpkt::Dpdk;
@@ -96,7 +96,7 @@ static ZeException cleanupCase()
     try { eal.init(params); }
     catch (ZeException &e) {
       failure = e;
-      std::cerr << e << '\n' << std::flush;
+      ZiLogEvent(ZuMv(e));
     }
     if (affinityFailure || !failure || eal.ready() ||
 	!strstr(errorText(failure).ndata(), "restore"))
@@ -109,7 +109,7 @@ static ZeException cleanupCase()
   EAL replacement;
   bool rejected = false;
   try { replacement.init({}); }
-  catch (ZeException &e) { std::cerr << e << '\n' << std::flush; rejected = true; }
+  catch (ZeException &e) { ZiLogEvent(ZuMv(e)); rejected = true; }
   if (!rejected)
     return caseError("destroying an EAL owner allowed another native initialization attempt");
   return {};
@@ -198,14 +198,14 @@ static ZeException runCase(ZuCSpan scenario)
     try { eal->init(params); }
     catch (ZeException &e) {
       failure = e;
-      std::cerr << e << '\n' << std::flush;
+      ZiLogEvent(ZuMv(e));
     }
     if (!failure || eal->ready() ||
 	!strstr(errorText(failure).ndata(), "named parameter and in args"))
       return caseError("duplicate options did not produce the wrapper's structured error");
     bool rejected = false;
     try { eal->init({}); }
-    catch (ZeException &e) { std::cerr << e << '\n' << std::flush; rejected = true; }
+    catch (ZeException &e) { ZiLogEvent(ZuMv(e)); rejected = true; }
     if (!rejected || eal->ready())
       return caseError("a failed initialization allowed a second attempt");
     return {};
@@ -217,7 +217,7 @@ static ZeException runCase(ZuCSpan scenario)
     try { eal->init(params); }
     catch (ZeException &e) {
       failure = e;
-      std::cerr << e << '\n' << std::flush;
+      ZiLogEvent(ZuMv(e));
     }
     if (!failure || eal->ready() ||
 	!strstr(errorText(failure).ndata(), "rte_eal_init failed"))
@@ -259,14 +259,14 @@ static ZeException runCase(ZuCSpan scenario)
   try { eal->init(params); }
   catch (ZeException &e) {
     auto failure = e;
-    std::cerr << e << '\n' << std::flush;
+    ZiLogEvent(ZuMv(e));
     return failure;
   }
   if (!eal->ready() || rte_lcore_count() != 1 || rte_get_main_lcore() != mainLcore)
     return caseError("EAL did not enable exactly one main lcore");
   bool rejected = false;
   try { eal->init({}); }
-  catch (ZeException &e) { std::cerr << e << '\n' << std::flush; rejected = true; }
+  catch (ZeException &e) { ZiLogEvent(ZuMv(e)); rejected = true; }
   if (!rejected || !eal->ready())
     return caseError("a second EAL init did not preserve the initialized state");
   cpu_set_t after;
@@ -337,16 +337,9 @@ static void testEAL()
     "automatic", "raw", "duplicate", "alias", "core-alias", "optional", "native-error", "cleanup",
     "config-empty", "config-long", "config-nul"
   };
-  const char *root = getenv("Z_LOGDIR");
-  ZiFile diagnostic;
-  if (root && *root) {
-    bool opened = diagnostic.open(ZiTestResidue::logPath(), ZiFile::Write | ZiFile::GC) == Zi::OK;
-    ZuCheckRT(opened);
-    if (!opened) return;
-  }
   for (auto scenario : cases) {
     Zi::Path path;
-    path << (root && *root ? root : "/tmp") << "/ZpktDpdkInstanceTest.XXXXXX";
+    path << ZiFile::tmpDir() << "/ZpktDpdkInstanceTest.XXXXXX";
     auto dir = mkdtemp(path.data());
     if (!dir) {
       ZuCheckRT(false, log_("create isolated DPDK runtime directory"));
@@ -354,11 +347,6 @@ static void testEAL()
     }
     auto pid = fork();
     if (!pid) {
-      if (diagnostic) {
-        int fd = diagnostic.handle();
-        if (::dup2(fd, STDERR_FILENO) < 0) _exit(125);
-        if (fd != STDERR_FILENO) ::close(fd);
-      }
       if (setenv("RUNTIME_DIRECTORY", dir, 1) < 0) _exit(126);
       execl("/proc/self/exe", "ZpktDpdkInstanceTest", "--case", scenario, nullptr);
       _exit(127);
@@ -375,15 +363,16 @@ static void testEAL()
 
 int main(int argc, char **argv)
 {
+  ZiTest::init("ZpktDpdkInstanceTest");
   if (argc == 3 && ZuCSpan{argv[1]} == "--case") {
     if (auto error = runCase(argv[2])) {
-      std::cerr << argv[2] << ": " << errorText(error) << '\n';
+      ZiLOG(Error, "ZpktDpdkInstanceTest", (ZeString{} << argv[2] << ": " << errorText(error)));
+      ZiLog::stop();
       return 1;
     }
     return 0;
   }
   parse(argc, argv);
-  ZiTestResidue::init("ZpktDpdkInstanceTest");
   ZuTestMain();
   ZuTestCall(testEALCLI);
   ZuTestCall(testEAL);
