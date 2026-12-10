@@ -67,22 +67,22 @@ static ZiIPType::T txTOSType(const ZiSockAddr &addr, ZiIP local, ZiIP remote)
 }
 
 extern "C" {
-  typedef BOOL (PASCAL *PConnectEx)(
+  using PConnectEx = BOOL (PASCAL *)(
       SOCKET s, const struct sockaddr *sa, int salen, void *ptr, DWORD len,
       DWORD *count, OVERLAPPED *overlapped);
-  typedef BOOL (PASCAL *PAcceptEx)(
+  using PAcceptEx = BOOL (PASCAL *)(
       SOCKET l, SOCKET s, void *ptr, DWORD len, int localsalen, int remotesalen,
       DWORD *count, OVERLAPPED *overlapped);
-  typedef void (PASCAL *PGetAcceptExSockaddrs)(
+  using PGetAcceptExSockaddrs = void (PASCAL *)(
       void *buf, DWORD len, DWORD localaddrlen, DWORD remoteaddrlen,
       struct sockaddr **localsa, int *localsalen,
       struct sockaddr **remotesa, int *remotesalen);
-  typedef BOOL (PASCAL *PDisconnectEx)(
+  using PDisconnectEx = BOOL (PASCAL *)(
       SOCKET s, OVERLAPPED *overlapped, DWORD flags, DWORD reserved);
-  typedef INT (PASCAL *PWSARecvMsg)(
+  using PWSARecvMsg = INT (PASCAL *)(
       SOCKET s, LPWSAMSG msg, LPDWORD count, LPWSAOVERLAPPED overlapped,
       LPWSAOVERLAPPED_COMPLETION_ROUTINE completion);
-  typedef INT (PASCAL *PWSASendMsg)(
+  using PWSASendMsg = INT (PASCAL *)(
       SOCKET s, LPWSAMSG msg, DWORD flags, LPDWORD count,
       LPWSAOVERLAPPED overlapped,
       LPWSAOVERLAPPED_COMPLETION_ROUTINE completion);

@@ -51,7 +51,7 @@
 
 // ZmHeapFailFn() should only return true
 // - it should call ::abort() if no emergency reserve is available
-typedef bool (*ZmHeapFailFn)();
+using ZmHeapFailFn = bool (*)();
 ZmExtern void ZmHeapOnFail(ZmHeapFailFn);
 
 ZmExtern bool ZmHeapFail(); // should only return true, or ::abort()
@@ -172,7 +172,7 @@ public:
   void telemetry(Ztc::HeapTelemetry &data) const override;
 
 #ifdef ZmHeap_DEBUG
-  typedef void (*TraceFn)(ZuCSpan, unsigned);
+  using TraceFn = void (*)(ZuCSpan, unsigned);
 #endif
 
 private:

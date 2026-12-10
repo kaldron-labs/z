@@ -57,8 +57,8 @@ public:
   friend PrintType ZuPrintType(ZuVStreamBuf *);
 
 private:
-  typedef unsigned (*LengthFn)(const void *);
-  typedef unsigned (*PrintFn)(const void *, char *, unsigned);
+  using LengthFn = unsigned (*)(const void *);
+  using PrintFn = unsigned (*)(const void *, char *, unsigned);
 
   const void	*m_ptr;
   LengthFn	m_lengthFn;
@@ -180,8 +180,8 @@ public:
   }
 
 private:
-  typedef void (*StrFn)(void *, ZuCSpan);
-  typedef void (*BufFn)(void *, const ZuVStreamBuf &);
+  using StrFn = void (*)(void *, ZuCSpan);
+  using BufFn = void (*)(void *, const ZuVStreamBuf &);
 
   void		*m_ptr;
   StrFn		m_strFn;

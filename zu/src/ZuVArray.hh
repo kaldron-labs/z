@@ -76,7 +76,7 @@ private:
 
 template <typename T, bool Mutable>
 struct Array_SetFn {
-  typedef void (*SetFn)(void *, uint64_t, T);
+  using SetFn = void (*)(void *, uint64_t, T);
 
   SetFn		m_setFn = nullptr;
 };
@@ -212,7 +212,7 @@ private:
   R get(uint64_t i) const { return (*m_getFn)(m_ptr, i); }
   void set(uint64_t i, T &&v) { (*SetFn_::m_setFn)(m_ptr, i, ZuMv(v)); }
 
-  typedef R (*GetFn)(const void *, uint64_t);
+  using GetFn = R (*)(const void *, uint64_t);
 
   void		*m_ptr = nullptr;
   uint64_t	m_length = 0;

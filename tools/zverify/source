@@ -46,7 +46,7 @@ function regexPatterns(text, masked) {
   return spans;
 }
 
-function cInterface(context, path, name) {
+export function cInterface(context, path, name = basename(path, extname(path))) {
   return /^[a-z][a-z0-9]*_[a-z0-9_]+$/.test(name) && path.split('/')[1] === 'src' &&
     (extname(path) === '.h' || context.exists(`${dirname(path)}/${name}.h`));
 }

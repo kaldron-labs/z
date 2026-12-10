@@ -40,7 +40,7 @@ public:
   void debug() const;
 
   // context, referrer, backtrace
-  typedef void (*DumpFn)(void *, const void *, const ZmBackTrace *);
+  using DumpFn = void (*)(void *, const void *, const ZmBackTrace *);
   void dump(void *context, DumpFn fn) const;
 
 protected:

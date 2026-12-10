@@ -28,7 +28,7 @@ public:
 
   // registering signal handlers is intentionally not MT-safe
 
-  typedef void (*Fn)();
+  using Fn = void (*)();
 
   static void sigintFn(Fn fn);
   static Fn sigintFn();

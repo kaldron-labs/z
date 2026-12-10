@@ -6,7 +6,7 @@ ZuImport_API
 #endif
 ZmBackTrace xfoo2(ZmBackTrace (*fn)());
 
-typedef ZmBackTrace (*Fn)();
+using Fn = ZmBackTrace (*)();
 
 ZmBackTrace baz(Fn fn) { return xfoo2(fn); }
 

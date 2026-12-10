@@ -269,15 +269,16 @@ acquisition and the upstream runtime exemption.
 - Define the component's abstract interface as a `ZmPolymorph` base in its
   installed interface header. The base owns the virtual initialization and
   operational functions that a concrete module implementation fulfills.
-- In the interface namespace, declare the factory type as `typedef Base
-  *(*FactoryFn)()`. In an `extern "C"` block, declare its C-linkage alias, and
+- In the interface namespace, declare the factory type as
+  `using FactoryFn = Base *(*)()`. In an `extern "C"` block, declare
+  the alias used by the exported entry point, and
   define a fixed `...FnSym` string for the well-known exported symbol:
   ```cpp
   namespace Component_ {
   class Base : public ZmPolymorph { /* virtual interface */ };
-  typedef Base *(*FactoryFn)();
+  using FactoryFn = Base *(*)();
   }
-  extern "C" { typedef Component_::FactoryFn ComponentFactoryFn; }
+  extern "C" { using ComponentFactoryFn = Component_::FactoryFn; }
   #define ComponentFactoryFnSym "ComponentFactory"
   ```
 - A module declares and exports `ComponentFactory` with `extern "C"`; it

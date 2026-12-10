@@ -212,12 +212,12 @@ public:
 };
 
 // module entry point
-typedef Store *(*StoreFn)();
+using StoreFn = Store *(*)();
 
 } // Zdb_
 
 extern "C" {
-  typedef Zdb_::StoreFn ZdbStoreFn;
+  using ZdbStoreFn = Zdb_::StoreFn;
 }
 #define ZdbStoreFnSym	"ZdbStore"	// module symbol
 

@@ -92,7 +92,7 @@ extern "C" {
 }
 
 struct ZmAPI ZmSpecific_Object {
-  typedef void (*DtorFn)(ZmSpecific_Object *);
+  using DtorFn = void (*)(ZmSpecific_Object *);
 
   ZmObject		*ptr = nullptr;
   DtorFn		dtorFn = nullptr;

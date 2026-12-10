@@ -16,7 +16,7 @@
 
 class Zm_WinTimer;
 
-typedef ZuTime (*NowFn)(const Zm_WinTimer *);
+using NowFn = ZuTime (*)(const Zm_WinTimer *);
 ZuTime Zm_now_fast(const Zm_WinTimer *);
 ZuTime Zm_now_slow(const Zm_WinTimer *);
 static NowFn Zm_nowFn = Zm_now_slow;

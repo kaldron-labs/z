@@ -679,8 +679,8 @@ private:
   bool cmdTransUnixWord(Cmd, int32_t);
 
 public:
-  typedef void (*TransformCharFn)(uint8_t, uint8_t &);
-  typedef void (*TransformSpanFn)(TransformCharFn, ZuSpan<uint8_t>);
+  using TransformCharFn = void (*)(uint8_t, uint8_t &);
+  using TransformSpanFn = void (*)(TransformCharFn, ZuSpan<uint8_t>);
 private:
   void transformWord(TransformSpanFn, TransformCharFn);
   void transformVis(TransformSpanFn, TransformCharFn);

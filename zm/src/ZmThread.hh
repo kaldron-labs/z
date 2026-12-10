@@ -417,8 +417,8 @@ private:
   void *call();
   int join(void **status);
 
-  typedef void *(*CallFn)(void *);
-  typedef void (*DtorFn)(void *);
+  using CallFn = void *(*)(void *);
+  using DtorFn = void (*)(void *);
 
   CallFn		m_callFn = nullptr;
   DtorFn		m_dtorFn = nullptr;

@@ -3,6 +3,42 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixture, rules } from './fixture';
 
+test('requires using for explicit C++ function pointer aliases', t => {
+  const f = fixture(t);
+  const file = 'za/src/ZaCallback.cc';
+  f.write(file, [
+    'typedef void (*Bad)(int);',
+    'typedef int *(*Factory)(), (*const ConstFn)(int);',
+    '#ifdef _WIN32',
+    'extern "C" { typedef int (WINAPI *WinFn)(int); }',
+    '#else',
+    'typedef int',
+    '  ((*UnixFn))(int);',
+    '#endif',
+    'using Good = void (*)(int);',
+    'typedef int Basic;',
+    'typedef int *Ptr;',
+    'typedef int Fn(int);',
+    'typedef void (*Array[2])(int);',
+    'typedef void (**NestedPtr)(int);',
+    'typedef int (*ReturnsFn(int))(int);',
+    'struct Obj {};',
+    'typedef void (Obj::*Member)(int);',
+    'void (*variable)(int);',
+    '// typedef void (*Comment)(int);',
+    'const char *literal = "typedef void (*Literal)(int);";',
+    'typedef void (*Allowed)(); // @z{suppress: function_pointer_typedef}',
+  ].join('\n'));
+  f.write('za/src/za_callback.h', 'typedef void (*ZcCallback)(int);\n');
+  f.write('za/src/callback.c', 'typedef void (*ZcCallback)(int);\n');
+  const report = f.check(['za/src']);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.filter(({ rule }) => rule === 'function_pointer_typedef')
+    .map(({ location, evidence }) => [location.file, location.line, evidence.split(' ').at(-1)]), [
+    [file, 1, 'Bad'], [file, 2, 'Factory'], [file, 2, 'ConstFn'], [file, 4, 'WinFn'], [file, 7, 'UnixFn'],
+  ], report.stderr);
+});
+
 test('requires inline binding for a single pointer or ZmRef capture in ZmFn', t => {
   const f = fixture(t);
   const file = 'za/src/ZaCallback.cc';

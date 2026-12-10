@@ -1831,9 +1831,9 @@ ZmHashDerive(Hosts, HostIndex::Node,
 // --- DB handler functions
 
 // UpFn() - activate
-typedef void (*UpFn)(DB *, Host *); // db, oldMaster
+using UpFn = void (*)(DB *, Host *); // db, oldMaster
 // DownFn() - de-activate
-typedef void (*DownFn)(DB *, bool); // db, failed
+using DownFn = void (*)(DB *, bool); // db, failed
 
 struct DBHandler {
   UpFn		upFn = [](DB *, Host *) { };

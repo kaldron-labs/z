@@ -46,7 +46,7 @@ class ZrlAPI Globber {
   };
 
 private:
-  typedef bool (*QuoteFn)(uint32_t c);
+  using QuoteFn = bool (*)(uint32_t c);
   QuoteFn quoteFn();
 
 public:

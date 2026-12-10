@@ -27,11 +27,11 @@ struct ZpktAPI Plugin : public ZmPolymorph {
     ZiMultiplex *, ZuCSpan name, const NifInfo &) = 0;
   virtual ZuUnion<void, ZeException> final() = 0;
 };
-typedef Plugin *(*PluginFn)(const ZfCf::AnyNode *);
+using PluginFn = Plugin *(*)(const ZfCf::AnyNode *);
 
 } // Zpkt
 
-extern "C" { typedef Zpkt::PluginFn ZpktPluginFn; }
+extern "C" { using ZpktPluginFn = Zpkt::PluginFn; }
 #define ZpktPluginFnSym "ZpktPlugin"
 
 #endif /* ZpktPlugin_HH */

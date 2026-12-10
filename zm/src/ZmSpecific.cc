@@ -96,7 +96,7 @@ ZmAPI void ZmSpecific_cleanup_del(O *o)
 }
 
 extern "C" {
-  typedef void (NTAPI *ZmSpecific_cleanup_ptr)(HINSTANCE, DWORD, void *);
+  using ZmSpecific_cleanup_ptr = void (NTAPI *)(HINSTANCE, DWORD, void *);
   ZmExtern void NTAPI ZmSpecific_cleanup_(HINSTANCE, DWORD, void *);
 }
 

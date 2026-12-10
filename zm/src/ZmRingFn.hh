@@ -77,9 +77,9 @@ class ZmRingFn_ {
   // 64bit pointer packing - uses bit 63 to indicate on-heap
   static constexpr uintptr_t OnHeap = (static_cast<uintptr_t>(1)<<63);
 
-  typedef unsigned (*InvokeFn)(void *ptr, Args...);
-  typedef void (*MoveFn)(void *dst, void *src, bool onHeap);
-  typedef uintptr_t (*AllocFn)(uintptr_t ptr);
+  using InvokeFn = unsigned (*)(void *ptr, Args...);
+  using MoveFn = void (*)(void *dst, void *src, bool onHeap);
+  using AllocFn = uintptr_t (*)(uintptr_t ptr);
 
   using HeapID = NTP::HeapID;
   enum { Sharded = NTP::Sharded };

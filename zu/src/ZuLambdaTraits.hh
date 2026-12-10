@@ -148,7 +148,7 @@ using IsStateless = IsStateless_<ZuDecay<L>, ArgList_>;
 template <typename L, typename R, typename ArgList_> struct InvokeFnT_;
 template <typename L, typename R, typename ...Args>
 struct InvokeFnT_<L, R, ZuTypeList<Args...>> {
-  typedef R (*T)(Args...);
+  using T = R (*)(Args...);
 };
 template <
   typename L,

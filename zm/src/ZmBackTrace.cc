@@ -84,25 +84,25 @@ extern "C" {
     DWORD64		Reserved[3];
   } STACKFRAME64;
   // SymOptions
-  typedef DWORD (WINAPI *PSymSetOptions)(DWORD);
+  using PSymSetOptions = DWORD (WINAPI *)(DWORD);
   // Process, UserSearchPath, LoadModules
-  typedef BOOL (WINAPI *PSymInitialize)(HANDLE, PCSTR, BOOL);
+  using PSymInitialize = BOOL (WINAPI *)(HANDLE, PCSTR, BOOL);
   // Process
-  typedef BOOL (WINAPI *PSymCleanup)(HANDLE);
+  using PSymCleanup = BOOL (WINAPI *)(HANDLE);
   // Process, Address, Displacement, SymbolInfo
-  typedef BOOL (WINAPI *PSymFromAddr)(
+  using PSymFromAddr = BOOL (WINAPI *)(
       HANDLE, DWORD64, DWORD64 *, SYMBOL_INFO *);
   // Process, AddrBase
-  typedef PVOID (WINAPI *PSymFunctionTableAccess64)(HANDLE, DWORD64);
+  using PSymFunctionTableAccess64 = PVOID (WINAPI *)(HANDLE, DWORD64);
   // Process, Addr
-  typedef DWORD64 (WINAPI *PSymGetModuleBase64)(HANDLE, DWORD64);
+  using PSymGetModuleBase64 = DWORD64 (WINAPI *)(HANDLE, DWORD64);
   // MachineType, Process, Thread, StackFrame, ContextRecord,
   // ReadMemoryRoutine, FunctionTableAccessRoutine, GetModuleBaseRoutine,
   // TranslateAddress
-  typedef BOOL (WINAPI *PStackWalk64)(
+  using PStackWalk64 = BOOL (WINAPI *)(
       DWORD, HANDLE, HANDLE, STACKFRAME64 *, void *, void (*)(),
       PSymFunctionTableAccess64, PSymGetModuleBase64, void (*)());
-  typedef WORD (WINAPI *PRtlCaptureStackBackTrace)(
+  using PRtlCaptureStackBackTrace = WORD (WINAPI *)(
       DWORD, DWORD, PVOID *, DWORD *);
 }
 #endif /* _WIN32 */

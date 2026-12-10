@@ -1,4 +1,4 @@
-import { isHeader } from './source';
+import { cInterface, isHeader } from './source';
 
 const naming = 'docs/style.md#length-and-abbreviations';
 const shape = 'docs/style.md#class-and-struct-shape';
@@ -24,6 +24,24 @@ function declared(node) {
   const child = field(node, 'declarator') ?? node.children.find(n =>
     n.kind.endsWith('_declarator') || identifier.test(n.kind));
   return declared(child);
+}
+
+function functionPointerName(declarator, text) {
+  const name = declared(declarator);
+  if (name?.kind !== 'type_identifier') return;
+  const operators = [];
+  for (let node = name; node !== declarator; ) {
+    node = node.parent;
+    if (node.kind === 'attributed_declarator') continue;
+    if (node.kind === 'parenthesized_declarator') {
+      // Tree-sitter can recover unexpanded Windows calling conventions as errors.
+      if (node.children.some(child => child.kind === 'ERROR' &&
+          !/^(?:WINAPI|PASCAL|NTAPI|CALLBACK|APIENTRY|WSAAPI)$/.test(text(child)))) return;
+      continue;
+    }
+    operators.push(node.kind);
+  }
+  if (operators[0] === 'pointer_declarator' && operators[1] === 'function_declarator') return name;
 }
 
 function tree(rows) {
@@ -98,6 +116,7 @@ export function declarationFacts(file, rows, text, location, guard) {
 export function inspectSyntax(context, file, rows, facts) {
   const source = context.read(file).text;
   const nodes = tree(rows);
+  const cpp = !file.endsWith('.c') && !(file.endsWith('.h') && cInterface(context, file));
   const text = n => n ? source.slice(n.start, n.end) : '';
   const site = n => context.location(file, n.start);
   const report = (rule, n, guide, message, related = [], status = 'proven', severity) => {
@@ -428,6 +447,15 @@ export function inspectSyntax(context, file, rows, facts) {
   for (const n of nodes) {
     if (inMacro(n.start)) continue;
     switch (n.kind) {
+      case 'type_definition':
+        if (!cpp) break;
+        for (const d of declarators(n)) {
+          const name = functionPointerName(d, text);
+          if (name)
+            report('function_pointer_typedef', name, 'docs/cpp.md#function-pointer-aliases',
+              `Use a using declaration for function pointer alias ${text(name)}`);
+        }
+        break;
       case 'declaration':
       case 'field_declaration':
         for (const d of declarators(n)) {

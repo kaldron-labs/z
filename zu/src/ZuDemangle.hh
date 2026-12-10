@@ -55,8 +55,8 @@ public:
     if (m_output) s << m_output;
   }
 
-  typedef void (*TransformFn)(void *, ZuSpan<char> &);
-  typedef void (*FinalizeFn)(void *, TransformFn);
+  using TransformFn = void (*)(void *, ZuSpan<char> &);
+  using FinalizeFn = void (*)(void *, TransformFn);
 
   // post-process demangle output - in-place transformation
   static void transform(ZuSpan<char> &output);

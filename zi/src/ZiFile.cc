@@ -61,11 +61,11 @@ extern "C" {
     PVOID SecurityQualityOfService;
   } OBJECT_ATTRIBUTES;
 
-  typedef LONG (WINAPI *PNtQueryObject)(HANDLE, int, void *, ULONG, PULONG);
-  typedef NTSTATUS (WINAPI *PNtCreateFile)(
+  using PNtQueryObject = LONG (WINAPI *)(HANDLE, int, void *, ULONG, PULONG);
+  using PNtCreateFile = NTSTATUS (WINAPI *)(
     PHANDLE, ACCESS_MASK, OBJECT_ATTRIBUTES *, IO_STATUS_BLOCK *,
     PLARGE_INTEGER, ULONG, ULONG, ULONG, ULONG, PVOID, ULONG);
-  typedef ULONG (WINAPI *PRtlNtStatusToDosError)(NTSTATUS);
+  using PRtlNtStatusToDosError = ULONG (WINAPI *)(NTSTATUS);
 }
 
 class ZiFile_WindowsDrives {

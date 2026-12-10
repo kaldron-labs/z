@@ -27,6 +27,17 @@ Part of the repository guidance mapped in [AGENTS.md](../AGENTS.md).
 Invoke a callable reused in a loop as an lvalue. Forwarding it on every
 iteration can select a consuming rvalue overload on the first invocation.
 
+### Function pointer aliases
+
+Use `using` for function pointer aliases in C++ code. Keep the existing
+calling convention and language linkage when converting an alias.
+
+```cpp
+using Callback = void (*)(int);
+```
+
+In C source and headers shared with C callers, use `typedef`.
+
 ### Primitive integer types
 - use `int` and plain unadorned `unsigned` as the primary local variable integers
   - the following are static asserted in the foundational Z header `ZuLib.hh`:

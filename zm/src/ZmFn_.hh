@@ -177,7 +177,7 @@ public:
   enum { Sharded = NTP::Sharded };
 
 private:
-  typedef R (*Invoker)(uintptr_t &, Args_...);
+  using Invoker = R (*)(uintptr_t &, Args_...);
   template <auto> struct FnInvoker;
   template <typename, auto> struct BoundInvoker;
   template <typename, auto> struct MemberInvoker;

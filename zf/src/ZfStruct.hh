@@ -479,7 +479,7 @@ struct ZfFieldType;
 template <typename T, typename = void>
 struct ZfFieldType_Scan {
   static auto fn() {
-    typedef void (*Fn)(void *, ZuCSpan, const ZtVFmt &);
+    using Fn = void (*)(void *, ZuCSpan, const ZtVFmt &);
     return static_cast<Fn>(nullptr);
   }
 };
@@ -496,7 +496,7 @@ struct ZfFieldType_Scan<T, decltype((ZuDeclVal<T &>() = ZuCSpan()), void())> {
 template <typename T, typename = void>
 struct ZfFieldType_Cmp {
   static auto fn() {
-    typedef int (*Fn)(const void *, const void *);
+    using Fn = int (*)(const void *, const void *);
     return static_cast<Fn>(nullptr);
   }
 };
@@ -555,8 +555,8 @@ struct ZfVFieldFlags_ : public ZfVFieldFlags {
   }
 };
 
-typedef void (*ZfVFieldPrint)(const void *, ZuVStream &, const ZtVFmt &);
-typedef void (*ZfVFieldScan)(
+using ZfVFieldPrint = void (*)(const void *, ZuVStream &, const ZtVFmt &);
+using ZfVFieldScan = void (*)(
   void (*)(void *, const void *), void *, ZuCSpan, const ZtVFmt &);
 
 inline ZuCSpan ZfVFieldTypeID(...) { return {}; }	// default
@@ -3350,7 +3350,7 @@ struct ZfField_DateTimeVec<Base, false> :
 #define ZfField_Type(O, Args) ZuPP_Defer(ZfField_Type_)(O, ZuPP_Strip(Args))
 
 // Keep matcher instantiation in ZfStructImpl without wrapping field typelists.
-typedef int (*ZfVFieldMatchFn)(ZuCSpan);
+using ZfVFieldMatchFn = int (*)(ZuCSpan);
 ZuFalse ZfFieldMatcher_(...); // default
 
 template <typename O, typename Facet>

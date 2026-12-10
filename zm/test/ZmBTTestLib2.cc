@@ -1,6 +1,6 @@
 #include <zof/ZmBackTrace.hh>
 
-typedef ZmBackTrace (*Fn)();
+using Fn = ZmBackTrace (*)();
 
 ZmBackTrace baz2(Fn fn) { return fn(); }
 

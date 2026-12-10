@@ -11,6 +11,7 @@ export const cppChecks = [
   'anonymous_namespace',
   'named_or_scoped_enum',
   'integer_constant_macro',
+  'function_pointer_typedef',
   'sfinae_default',
   'sfinae_predicate',
   'ack_nak_spelling',

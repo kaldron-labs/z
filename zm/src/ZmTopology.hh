@@ -40,7 +40,7 @@ private:
 public:
   static hwloc_topology_t hwloc() { return instance()->m_hwloc; }
 
-  typedef void (*ErrorFn)(int);
+  using ErrorFn = void (*)(int);
   static void errorFn(ErrorFn fn);
   static void error(int errNo);
 

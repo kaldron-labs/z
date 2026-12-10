@@ -80,12 +80,12 @@ public:
   virtual int run(ModuleSession &) = 0;
 };
 
-typedef Module *(*FactoryFn)();
+using FactoryFn = Module *(*)();
 
 } // ZDash
 
 extern "C" {
-  typedef ZDash::FactoryFn ZdashModuleFn;
+  using ZdashModuleFn = ZDash::FactoryFn;
 }
 #define ZdashModuleFnSym "ZdashModule"
 

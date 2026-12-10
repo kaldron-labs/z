@@ -1,3 +1,4 @@
 # zverify work archive
 
 - [000 Tree-sitter migration](000_tree_sitter/index.md)
+- [001 Function pointer aliases](001_function_pointer_aliases/index.md)

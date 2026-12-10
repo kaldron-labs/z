@@ -98,8 +98,8 @@ ZuInline ThreadID getTID() { return GetCurrentThreadId(); }
 
 // #cpus (number of cores)
 #ifdef _WIN32
-typedef BOOL (WINAPI *PIsWow64Process)(HANDLE, PBOOL);
-typedef void (WINAPI *PGetNativeSystemInfo)(LPSYSTEM_INFO);
+using PIsWow64Process = BOOL (WINAPI *)(HANDLE, PBOOL);
+using PGetNativeSystemInfo = void (WINAPI *)(LPSYSTEM_INFO);
 
 inline unsigned getncpu() {
   SYSTEM_INFO si;
