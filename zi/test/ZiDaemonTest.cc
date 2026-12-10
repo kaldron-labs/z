@@ -49,11 +49,11 @@ ZfStruct(, Options,
   (help,		(CLI::Flag<'h'>),	Bool));
 
 
-static Zi::Path g_root;
+static Zi::Path testRoot;
 
 static Zi::Path path(const char *name)
 {
-  return ZiFile::append(g_root, name);
+  return ZiFile::append(testRoot, name);
 }
 
 static bool writeFile(const Zi::Path &path, ZuCSpan text)
@@ -209,7 +209,7 @@ static void testPIDFileCreateAndRewrite()
 
   {
     ZiPIDFile file;
-    ZuCheck(file.init(g_root, "daemon.pid") == ZiPIDFile::OK);
+    ZuCheck(file.init(testRoot, "daemon.pid") == ZiPIDFile::OK);
     ZuCheck(readPID(pidFile) == static_cast<int>(Zm::getPID()));
   }
   ZuCheck(!ZiStat{pidFile}.exists());
@@ -217,7 +217,7 @@ static void testPIDFileCreateAndRewrite()
   ZuCheck(writePID(pidFile, 99999999));
   {
     ZiPIDFile file;
-    ZuCheck(file.init(g_root, "daemon.pid") == ZiPIDFile::OK);
+    ZuCheck(file.init(testRoot, "daemon.pid") == ZiPIDFile::OK);
     ZtString<> pidText;
     pidText << ZuBox<int>(Zm::getPID());
     ZuCheck(readText(pidFile) == pidText);
@@ -233,7 +233,7 @@ static void testRunningPID()
   ZuCheck(writePID(pidFile, static_cast<int>(Zm::getPID())));
 
   ZiPIDFile file;
-  ZuCheck(file.init(g_root, "running.pid") == ZiPIDFile::Running);
+  ZuCheck(file.init(testRoot, "running.pid") == ZiPIDFile::Running);
   ZiFile::remove(pidFile);
 }
 
@@ -255,7 +255,7 @@ static void testPIDFileOpenError()
   ZuCheck(ZiFile::mkdir(dir) == Zi::OK);
 
   ZiPIDFile file;
-  ZuCheck(file.init(g_root, "pid-dir") == ZiPIDFile::Error);
+  ZuCheck(file.init(testRoot, "pid-dir") == ZiPIDFile::Error);
 }
 
 static void testCLIParsing()
@@ -331,7 +331,7 @@ int main(int argc, char **argv)
   if (options.child) return childMain(options);
 
   ZiTestResidue::init("ZiDaemonTest");
-  g_root = ZiTestResidue::dir("daemon");
+  testRoot = ZiTestResidue::dir("daemon");
   ZiLog::init("ZiDaemonTest");
   ZiLog::sink(ZiLog::fileSink(ZiSinkOptions{}.path(ZiTestResidue::logPath())));
   ZiLog::start();

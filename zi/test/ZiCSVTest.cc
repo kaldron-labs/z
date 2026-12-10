@@ -31,10 +31,10 @@ ZfStruct(, CSVRow,
 ZuStructReflect(CSVRow, ZuFacet::ShortCSV, ZuFacet::Core);
 
 namespace ZiCSVTest_ {
-Zi::Path g_csv;
-Zi::Path g_filtered;
-Zi::Path g_overflow;
-Zi::Path g_append;
+Zi::Path csvPath;
+Zi::Path filteredPath;
+Zi::Path overflowPath;
+Zi::Path appendPath;
 
 bool contains(const ZtString<> &s, const char *needle)
 {
@@ -45,10 +45,10 @@ bool contains(const ZtString<> &s, const char *needle)
 void initPaths()
 {
   auto root = ZiTestResidue::dir("csv");
-  g_csv = ZiFile::append(root, "rows.csv");
-  g_filtered = ZiFile::append(root, "filtered.csv");
-  g_overflow = ZiFile::append(root, "overflow.csv");
-  g_append = ZiFile::append(root, "append.csv");
+  csvPath = ZiFile::append(root, "rows.csv");
+  filteredPath = ZiFile::append(root, "filtered.csv");
+  overflowPath = ZiFile::append(root, "overflow.csv");
+  appendPath = ZiFile::append(root, "append.csv");
 
 }
 
@@ -77,7 +77,7 @@ void testRoundTrip()
   ZuTestScope(testRoundTrip);
 
   unsigned i = 0;
-  auto w = ZiCSV::writeFile<CSVRow>(g_csv, ZiCSV::Replace, [&i](auto emit) {
+  auto w = ZiCSV::writeFile<CSVRow>(csvPath, ZiCSV::Replace, [&i](auto emit) {
     CSVRow row;
     switch (i++) {
       case 0:
@@ -98,7 +98,7 @@ void testRoundTrip()
 
   auto reader = ZiCSV::reader<CSVRow>();
   unsigned count = 0;
-  auto r = reader.readFile(g_csv, [&count](const auto &scan) {
+  auto r = reader.readFile(csvPath, [&count](const auto &scan) {
     CSVRow row = scan.ctor();
     if (!count) {
       ZuCheck(row.text == "alpha");
@@ -120,7 +120,7 @@ void testFilteredColumns()
   unsigned i = 0;
   auto w = ZiCSV::writeFile<CSVRow>({
       ZfFieldIndex(CSVRow, text)
-    }, g_filtered, ZiCSV::Replace, [&i](auto emit) {
+    }, filteredPath, ZiCSV::Replace, [&i](auto emit) {
       CSVRow row;
       switch (i++) {
 	case 0:
@@ -139,7 +139,7 @@ void testFilteredColumns()
     });
   ZuCheck(!w.template is<ZeException>());
 
-  auto text = readFile(g_filtered);
+  auto text = readFile(filteredPath);
   ZuCheck(contains(text, "alpha"));
   ZuCheck(contains(text, "beta"));
   ZuCheck(!contains(text, ",1"));
@@ -152,7 +152,7 @@ void testOverflowMissingFile()
 
   unsigned i = 0;
   auto w = ZiCSV::writeFile<CSVRow, ZuFacet::ShortCSV>(
-      g_overflow, ZiCSV::Replace, [&i](auto emit) {
+      overflowPath, ZiCSV::Replace, [&i](auto emit) {
     if (i++) return false;
     CSVRow row;
     row.text = "this is a row that is intentionally too long";
@@ -163,7 +163,7 @@ void testOverflowMissingFile()
   ZuCheck(w.template is<ZeException>());
 
   {
-    auto writer = ZiCSV::writeFile<CSVRow>(g_overflow, ZiCSV::Replace);
+    auto writer = ZiCSV::writeFile<CSVRow>(overflowPath, ZiCSV::Replace);
     CSVRow row;
     row.text = "this row exceeds the configured read capacity";
     row.id = 7;
@@ -171,13 +171,13 @@ void testOverflowMissingFile()
   }
   auto bounded = ZiCSV::reader<CSVRow, ZuFacet::ShortCSV>();
   unsigned rows = 0;
-  auto overflow = bounded.readFile(g_overflow,
+  auto overflow = bounded.readFile(overflowPath,
     [&rows](const auto &) { ++rows; });
   ZuCheck(overflow.template is<ZeException>());
   ZuCheck(!rows);
 
   auto reader = ZiCSV::reader<CSVRow>();
-  auto r = reader.readFile(ZiFile::append(ZiFile::dirname(g_csv), "missing.csv"),
+  auto r = reader.readFile(ZiFile::append(ZiFile::dirname(csvPath), "missing.csv"),
       [](const auto &) {
       });
   ZuCheck(r.template is<ZeException>());
@@ -188,7 +188,7 @@ void testAppend()
   ZuTestScope(testAppend);
 
   {
-    auto w = ZiCSV::writeFile<CSVRow>(g_append, ZiCSV::Replace);
+    auto w = ZiCSV::writeFile<CSVRow>(appendPath, ZiCSV::Replace);
     CSVRow row;
     row.text = "alpha";
     row.id = 1;
@@ -198,14 +198,14 @@ void testAppend()
     auto w = ZiCSV::writeFile<CSVRow>({
 	ZfFieldIndex(CSVRow, id),
 	ZfFieldIndex(CSVRow, text)
-      }, g_append, ZiCSV::Append);
+      }, appendPath, ZiCSV::Append);
     CSVRow row;
     row.text = "beta";
     row.id = 2;
     ZuCheck(w(row));
   }
 
-  auto text = readFile(g_append);
+  auto text = readFile(appendPath);
   ZuCheck(contains(text, "text,id\n"));
   ZuCheck(contains(text, "\"alpha\",1\n"));
   ZuCheck(contains(text, "\"beta\",2\n"));
@@ -213,7 +213,7 @@ void testAppend()
   {
     auto w = ZiCSV::writeFile<CSVRow>({
 	ZfFieldIndex(CSVRow, text)
-      }, g_append, ZiCSV::Append);
+      }, appendPath, ZiCSV::Append);
     ZuCheck(!w);
     ZuCheck(w.error);
   }

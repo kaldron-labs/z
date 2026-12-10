@@ -2313,11 +2313,11 @@ struct FileCatalog { FileGroups groups; };
 ZfStruct(, (FileCatalog, TOML),
   (groups, (Ctor<0>),		UDT));
 
-static Zi::Path g_dir;
+static Zi::Path testDir;
 
 static Zi::Path path(ZuCSpan name)
 {
-  return ZiFile::append(g_dir, Zi::Path{name});
+  return ZiFile::append(testDir, Zi::Path{name});
 }
 
 static void write(const Zi::Path &path_, ZuCSpan data)
@@ -2465,7 +2465,7 @@ int main(int argc, char **argv)
   }
   parse(argc, argv);
   ZiTestResidue::init("ZvTOMLTest");
-  g_dir = ZiTestResidue::dir("fixtures");
+  testDir = ZiTestResidue::dir("fixtures");
   ZuTestMain();
 
   ZuTestCall(files);

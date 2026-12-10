@@ -17,31 +17,31 @@
 using namespace ZuTestUtil;
 
 namespace ZiDirTest_ {
-Zi::Path g_root;
-Zi::Path g_file;
+Zi::Path testRoot;
+Zi::Path entryPath;
 
 void initPaths()
 {
-  g_root = ZiTestResidue::dir("dir");
-  g_file = ZiFile::append(g_root, "entry.txt");
+  testRoot = ZiTestResidue::dir("dir");
+  entryPath = ZiFile::append(testRoot, "entry.txt");
 }
 
 void cleanupDir()
 {
-  ZiFile::remove(g_file);
-  ZiFile::rmdir(g_root);
+  ZiFile::remove(entryPath);
+  ZiFile::rmdir(testRoot);
 }
 
 void setupDir()
 {
   cleanupDir();
-  if (ZiFile::mkdir(g_root) != Zi::OK) {
-    log_("mkdir failed: ", g_root);
+  if (ZiFile::mkdir(testRoot) != Zi::OK) {
+    log_("mkdir failed: ", testRoot);
     Zm::exit(1);
   }
 
   ZiFile f;
-  if (f.open(g_file, ZiFile::Write | ZiFile::GC) != Zi::OK) {
+  if (f.open(entryPath, ZiFile::Write | ZiFile::GC) != Zi::OK) {
     log_("open failed: ", f.error());
     Zm::exit(1);
   }
@@ -59,7 +59,7 @@ void testOpenReadAndEOF()
   setupDir();
 
   ZiDir dir;
-  ZuCheckRT(dir.open(g_root) == Zi::OK);
+  ZuCheckRT(dir.open(testRoot) == Zi::OK);
 
   bool sawFile = false;
   bool sawDot = false;
@@ -102,7 +102,7 @@ void testOpenNondirectoryFails()
   setupDir();
 
   ZiDir dir;
-  ZuCheck(dir.open(g_file) == Zi::IOError);
+  ZuCheck(dir.open(entryPath) == Zi::IOError);
   dir.close();
 }
 

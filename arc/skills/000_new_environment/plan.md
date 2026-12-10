@@ -438,6 +438,7 @@ The directive interpreter uses this catalog across all three groups.
 | `filename_prefix` | 1–2 | A basename missing the module prefix required for its role. |
 | `header_guard` | 1 | A missing or mismatched header guard, including a closing comment that names a different guard. |
 | `identifier_length` | 1 | An authored identifier longer than 28 bytes. |
+| `global_prefix` | 1 | An authored declaration or macro definition whose name starts with `g_`. |
 | `returned_local_borrow` | 1 | A returned pointer, reference or view whose backing storage expires on return. |
 | `line_width` | 2 | A source line wider than 98 display columns, counting tabs at eight-column stops. |
 | `default_lambda_capture` | 3 | A lambda with a default capture. |

@@ -23,7 +23,7 @@
 
 using namespace ZuTestUtil;
 
-static Zi::Path g_root;
+static Zi::Path testRoot;
 using PIDText = ZuCArray<sizeof(int) * 3 + 2>;
 
 static bool writeText(const Zi::Path &path, ZuCSpan text)
@@ -62,13 +62,13 @@ static void testFreshNestedAndFinal()
 {
   ZuTestScope(testFreshNestedAndFinal);
 
-  auto dir1 = ZiFile::append(g_root, "one");
+  auto dir1 = ZiFile::append(testRoot, "one");
   auto dir2 = ZiFile::append(dir1, "two");
   auto path = ZiFile::append(dir2, "fresh.pid");
   ZiFile::removeTree(dir1);
   {
     ZiPIDFile file;
-    ZuCHECK(file.init(g_root, "one/two/fresh.pid") == ZiPIDFile::OK,
+    ZuCHECK(file.init(testRoot, "one/two/fresh.pid") == ZiPIDFile::OK,
       "init failed: ", file.error());
     ZuCheck(file.path() == path);
     ZuCheck(readPID(path) == int(Zm::getPID()));
@@ -96,23 +96,23 @@ static void testStaleAndMalformed()
 {
   ZuTestScope(testStaleAndMalformed);
 
-  auto path = ZiFile::append(g_root, "stale.pid");
+  auto path = ZiFile::append(testRoot, "stale.pid");
   ZuCheck(writePID(path, 99999999));
   {
     ZiPIDFile file;
-    ZuCHECK(file.init(g_root, "stale.pid") == ZiPIDFile::OK,
+    ZuCHECK(file.init(testRoot, "stale.pid") == ZiPIDFile::OK,
       "stale init failed: ", file.error());
     auto text = readText(path);
     ZuCheck(text == ZuBox<int>{int(Zm::getPID())});
     ZiPIDFile contender;
-    ZuCheck(contender.init(g_root, "stale.pid") == ZiPIDFile::Running);
+    ZuCheck(contender.init(testRoot, "stale.pid") == ZiPIDFile::Running);
   }
   ZuCheck(!ZiStat{path}.exists());
 
   ZuCheck(writeText(path, "not-a-pid"));
   {
     ZiPIDFile file;
-    ZuCHECK(file.init(g_root, "stale.pid") == ZiPIDFile::OK,
+    ZuCHECK(file.init(testRoot, "stale.pid") == ZiPIDFile::OK,
       "malformed init failed: ", file.error());
     ZuCheck(readPID(path) == int(Zm::getPID()));
   }
@@ -121,7 +121,7 @@ static void testStaleAndMalformed()
   ZuCheck(writeText(path, {}));
   {
     ZiPIDFile file;
-    ZuCHECK(file.init(g_root, "stale.pid") == ZiPIDFile::OK,
+    ZuCHECK(file.init(testRoot, "stale.pid") == ZiPIDFile::OK,
       "empty init failed: ", file.error());
     ZuCheck(readPID(path) == int(Zm::getPID()));
   }
@@ -132,11 +132,11 @@ static void testRunning()
 {
   ZuTestScope(testRunning);
 
-  auto path = ZiFile::append(g_root, "running.pid");
+  auto path = ZiFile::append(testRoot, "running.pid");
   ZuCheck(writePID(path, int(Zm::getPID())));
   {
     ZiPIDFile file;
-    ZuCheck(file.init(g_root, "running.pid") == ZiPIDFile::Running);
+    ZuCheck(file.init(testRoot, "running.pid") == ZiPIDFile::Running);
     ZuCheck(file.pid() == int(Zm::getPID()));
   }
   ZuCheck(ZiStat{path}.exists());
@@ -148,7 +148,7 @@ static void testPublicationRetry()
 {
   ZuTestScope(testPublicationRetry);
 
-  auto path = ZiFile::append(g_root, "publishing.pid");
+  auto path = ZiFile::append(testRoot, "publishing.pid");
   ZiFile::remove(path);
   ZiFile publisher;
   ZuCHECK(publisher.open(path,
@@ -175,7 +175,7 @@ static void testPublicationRetry()
     if (::write(ready[1], &byte, 1) != 1) _exit(2);
     ::close(ready[1]);
     ZiPIDFile contender;
-    int result = contender.init(g_root, "publishing.pid");
+    int result = contender.init(testRoot, "publishing.pid");
     _exit(result == ZiPIDFile::Running &&
 	contender.pid() == int(getppid()) ? 0 : 3);
   }
@@ -202,13 +202,13 @@ static void testCrashRecovery()
 {
   ZuTestScope(testCrashRecovery);
 
-  auto path = ZiFile::append(g_root, "crashed.pid");
+  auto path = ZiFile::append(testRoot, "crashed.pid");
   ZiFile::remove(path);
   pid_t child = ::fork();
   if (child < 0) return;
   if (!child) {
     ZiPIDFile file;
-    _exit(file.init(g_root, "crashed.pid") == ZiPIDFile::OK ? 0 : 1);
+    _exit(file.init(testRoot, "crashed.pid") == ZiPIDFile::OK ? 0 : 1);
   }
   ZuCheck(child > 0);
   int status = 0;
@@ -218,7 +218,7 @@ static void testCrashRecovery()
 
   {
     ZiPIDFile file;
-    ZuCHECK(file.init(g_root, "crashed.pid") == ZiPIDFile::OK,
+    ZuCHECK(file.init(testRoot, "crashed.pid") == ZiPIDFile::OK,
       "crash recovery failed: ", file.error());
     ZuCheck(readPID(path) == int(Zm::getPID()));
   }
@@ -231,19 +231,19 @@ static void testPaths()
   ZuTestScope(testPaths);
 
   ZiPIDFile file;
-  ZuCheck(file.init(g_root, "../bad.pid") == ZiPIDFile::Error);
-  ZuCheck(file.init(g_root, "bad//name.pid") == ZiPIDFile::Error);
-  auto baseFile = ZiFile::append(g_root, "not-a-directory");
+  ZuCheck(file.init(testRoot, "../bad.pid") == ZiPIDFile::Error);
+  ZuCheck(file.init(testRoot, "bad//name.pid") == ZiPIDFile::Error);
+  auto baseFile = ZiFile::append(testRoot, "not-a-directory");
   ZuCheck(writeText(baseFile, "x"));
   ZuCheck(file.init(baseFile, "bad.pid") == ZiPIDFile::Error);
 #ifndef _WIN32
-  ZuCheck(file.init(g_root, "/bad.pid") == ZiPIDFile::Error);
-  auto target = ZiFile::append(g_root, "target");
-  auto link = ZiFile::append(g_root, "link");
+  ZuCheck(file.init(testRoot, "/bad.pid") == ZiPIDFile::Error);
+  auto target = ZiFile::append(testRoot, "target");
+  auto link = ZiFile::append(testRoot, "link");
   ZiFile::remove(link);
   ZuCheck(ZiFile::mkdir(target) == Zi::OK || ZiStat{target}.isdir());
   if (!::symlink(target, link)) {
-    ZuCheck(file.init(g_root, "link/bad.pid") == ZiPIDFile::Error);
+    ZuCheck(file.init(testRoot, "link/bad.pid") == ZiPIDFile::Error);
     ZiFile::remove(link);
   }
 #endif
@@ -267,7 +267,7 @@ static void testDefaultDir()
 int main(int argc, char **argv)
 {
   ZiTestResidue::init("ZiPIDFileTest");
-  g_root = ZiTestResidue::dir("pidfiles");
+  testRoot = ZiTestResidue::dir("pidfiles");
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(testFreshNestedAndFinal);

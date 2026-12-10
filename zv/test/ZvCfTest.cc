@@ -41,11 +41,11 @@ ZfStruct(, (FileOptTexts, Cf),
   (primary, (Ctor<0>),				UDT),
   (backup, (Ctor<1>, Cf::Optional<false>),	UDT));
 
-static Zi::Path g_dir;
+static Zi::Path testDir;
 
 static Zi::Path path(ZuCSpan name)
 {
-  return ZiFile::append(g_dir, Zi::Path{name});
+  return ZiFile::append(testDir, Zi::Path{name});
 }
 
 static void write(const Zi::Path &path, ZuCSpan data)
@@ -124,7 +124,7 @@ static void files()
     }});
   ZuCheck(result.p<0>() == ZiStat{rootPath}.size());
   auto root = ZuMv(result.p<1>());
-  ZtString<> dirText{g_dir}, nestedDirText{nestedDir};
+  ZtString<> dirText{testDir}, nestedDirText{nestedDir};
   ZuCheck(calls == 1);
   ZuCheck(string(field(root, "rootTop")) == dirText);
   ZuCheck(string(field(root, "rootCur")) == dirText);
@@ -393,7 +393,7 @@ int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZiTestResidue::init("ZvCfTest");
-  g_dir = ZiTestResidue::dir("fixtures");
+  testDir = ZiTestResidue::dir("fixtures");
 
   ZuTestMain();
 

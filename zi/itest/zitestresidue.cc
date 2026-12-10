@@ -131,13 +131,13 @@ static Zi::Path artifact_(const char *test, const char *name)
   return ZiFile::append(root_(), leaf);
 }
 
-static Zi::Path g_capture;
+static Zi::Path captureDir;
 
 static Zi::Path capture_(const char *mode)
 {
   Zi::Name name;
   name << mode << ".tap";
-  return ZiFile::append(g_capture, name);
+  return ZiFile::append(captureDir, name);
 }
 
 #ifndef _WIN32
@@ -418,7 +418,7 @@ static unsigned tmpCount_(bool remove)
 static int parent_(const char *self)
 {
   ZiTestResidue::init("zitestresidue");
-  g_capture = ZiTestResidue::dir("captures");
+  captureDir = ZiTestResidue::dir("captures");
   ZuTestMain();
 
   Zi::Path pass = artifact_("zitestresidue-pass", "output");

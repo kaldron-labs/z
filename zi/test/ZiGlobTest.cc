@@ -14,26 +14,26 @@
 
 using namespace ZuTestUtil;
 
-static Zi::Path g_root;
-static Zi::Path g_subdir;
-static Zi::Path g_alpha;
-static Zi::Path g_beta;
+static Zi::Path testRoot;
+static Zi::Path subdirPath;
+static Zi::Path alphaPath;
+static Zi::Path betaPath;
 
 static void initPaths()
 {
-  g_root = ZiTestResidue::dir("glob");
-  g_subdir = ZiFile::append(g_root, "subdir");
-  g_alpha = ZiFile::append(g_root, "alpha.txt");
-  g_beta = ZiFile::append(g_root, "beta.log");
+  testRoot = ZiTestResidue::dir("glob");
+  subdirPath = ZiFile::append(testRoot, "subdir");
+  alphaPath = ZiFile::append(testRoot, "alpha.txt");
+  betaPath = ZiFile::append(testRoot, "beta.log");
 
 }
 
 static void cleanupTmpDir()
 {
-  ZiFile::remove(g_alpha);
-  ZiFile::remove(g_beta);
-  ZiFile::rmdir(g_subdir);
-  ZiFile::rmdir(g_root);
+  ZiFile::remove(alphaPath);
+  ZiFile::remove(betaPath);
+  ZiFile::rmdir(subdirPath);
+  ZiFile::rmdir(testRoot);
 }
 
 static bool makeFile(const Zi::Path &path, ZuCSpan contents)
@@ -54,15 +54,15 @@ static bool makeFile(const Zi::Path &path, ZuCSpan contents)
 static void setupFixtures()
 {
   cleanupTmpDir();
-  if (ZiFile::mkdir(g_root) != Zi::OK) {
-    log_("mkdir root failed: ", g_root);
+  if (ZiFile::mkdir(testRoot) != Zi::OK) {
+    log_("mkdir root failed: ", testRoot);
     Zm::exit(1);
   }
-  if (ZiFile::mkdir(g_subdir) != Zi::OK) {
-    log_("mkdir subdir failed: ", g_subdir);
+  if (ZiFile::mkdir(subdirPath) != Zi::OK) {
+    log_("mkdir subdir failed: ", subdirPath);
     Zm::exit(1);
   }
-  if (!makeFile(g_alpha, "alpha") || !makeFile(g_beta, "beta"))
+  if (!makeFile(alphaPath, "alpha") || !makeFile(betaPath, "beta"))
     Zm::exit(1);
 }
 
@@ -72,7 +72,7 @@ static void testGlobIterate()
 
   setupFixtures();
 
-  Zi::Path prefix = ZiFile::append(g_root, "");
+  Zi::Path prefix = ZiFile::append(testRoot, "");
   ZiGlob g;
   ZuCheck(g.init(prefix));
 
@@ -104,7 +104,7 @@ static void testPrefixWrapReverse()
 
   {
     ZiGlob g;
-    Zi::Path pfx = ZiFile::append(g_root, "a");
+    Zi::Path pfx = ZiFile::append(testRoot, "a");
     ZuCheck(g.init(pfx));
     auto entry = g.iterate(true, false);
     ZuCheck(entry);
@@ -118,7 +118,7 @@ static void testPrefixWrapReverse()
 
   {
     ZiGlob g;
-    Zi::Path pfx = ZiFile::append(g_root, "b");
+    Zi::Path pfx = ZiFile::append(testRoot, "b");
     ZuCheck(g.init(pfx));
     auto entry = g.iterate(true, false);
     ZuCheck(entry);
@@ -127,7 +127,7 @@ static void testPrefixWrapReverse()
 
   {
     ZiGlob g;
-    Zi::Path pfx = ZiFile::append(g_root, "");
+    Zi::Path pfx = ZiFile::append(testRoot, "");
     ZuCheck(g.init(pfx));
     ZuCheck(g.iterate(true, true));
     ZuCheck(g.iterate(true, true));

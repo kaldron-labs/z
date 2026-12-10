@@ -43,6 +43,9 @@ function syntax(context, file) {
   // These tokens are authored even when a conditional branch was skipped.
   for (const match of masked.matchAll(/^\s*#\s*define\s+([\p{ID_Start}_][\p{ID_Continue}_]*)/gmu)) {
     const name = match[1];
+    if (name.startsWith('g_'))
+      context.find('global_prefix', file, match.index + match[0].lastIndexOf(name),
+        'docs/style.md#casing-and-member-prefixes', `Macro ${name} uses the prohibited g_ prefix`);
     if (Buffer.byteLength(name) > 28)
       context.find('identifier_length', file, match.index + match[0].lastIndexOf(name), naming,
         `Macro ${name} is ${Buffer.byteLength(name)} bytes` + suffixAdvice(name));

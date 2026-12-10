@@ -22,11 +22,11 @@ using namespace Zquic;
 using namespace ZquicLog_;
 
 #if Zquic_DEBUG
-static Zi::Path g_residue;
+static Zi::Path qlogDir;
 
 static Zi::Path testPath(ZuCSpan name)
 {
-  return ZiFile::append(g_residue, name);
+  return ZiFile::append(qlogDir, name);
 }
 
 static ZtString<> readFile(const Zi::Path &path)
@@ -2011,7 +2011,7 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZiTestResidue::init("ZquicLogTest");
 #if Zquic_DEBUG
-  g_residue = ZiTestResidue::dir("qlog");
+  qlogDir = ZiTestResidue::dir("qlog");
 #endif
   ZuTestMain();
   ZuTestCall(testQLogRestartDrain);

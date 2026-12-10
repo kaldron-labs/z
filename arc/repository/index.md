@@ -64,3 +64,4 @@
 - [074 · Python and Node.js migration](074_node_script_migration/index.md) · 2026-12-08
 - [075 · test logging audit](075_test_logging_audit/index.md) · 2026-12-08
 - [076 · PR version impact and release cadence](076_release_versions/index.md) · 2026-12-08
+- [077 · Global prefix cleanup](077_global_prefix_cleanup/index.md) · 2026-12-10

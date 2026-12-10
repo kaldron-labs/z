@@ -29,12 +29,12 @@ ZfStruct(, LogCsvRow,
   (msg,       (Ctor<7>),	String));
 
 
-static Zi::Path g_root;
-static Zi::Path g_log;
-static Zi::Path g_log1;
-static Zi::Path g_log2;
-static Zi::Path g_csv;
-static Zi::Path g_csv1;
+static Zi::Path testRoot;
+static Zi::Path logPath;
+static Zi::Path logPath1;
+static Zi::Path logPath2;
+static Zi::Path csvPath;
+static Zi::Path csvPath1;
 
 static bool contains(const ZtString<> &s, const char *needle)
 {
@@ -44,27 +44,27 @@ static bool contains(const ZtString<> &s, const char *needle)
 
 static void initPaths()
 {
-  g_root = ZiTestResidue::dir("log");
-  g_log = ZiFile::append(g_root, "ZiLogTest.log");
-  g_csv = ZiFile::append(g_root, "ZiLogTest.csv");
+  testRoot = ZiTestResidue::dir("log");
+  logPath = ZiFile::append(testRoot, "ZiLogTest.log");
+  csvPath = ZiFile::append(testRoot, "ZiLogTest.csv");
 
-  g_log1 = {};
-  g_log1 << g_log << ".1";
-  g_log2 = {};
-  g_log2 << g_log << ".2";
+  logPath1 = {};
+  logPath1 << logPath << ".1";
+  logPath2 = {};
+  logPath2 << logPath << ".2";
 
-  g_csv1 = {};
-  g_csv1 << g_csv << ".1";
+  csvPath1 = {};
+  csvPath1 << csvPath << ".1";
 
 }
 
 static void resetArtifacts()
 {
-  ZiFile::remove(g_log);
-  ZiFile::remove(g_log1);
-  ZiFile::remove(g_log2);
-  ZiFile::remove(g_csv);
-  ZiFile::remove(g_csv1);
+  ZiFile::remove(logPath);
+  ZiFile::remove(logPath1);
+  ZiFile::remove(logPath2);
+  ZiFile::remove(csvPath);
+  ZiFile::remove(csvPath1);
 }
 
 static void configure(ZmRef<ZiSink> sink)
@@ -103,19 +103,19 @@ static void testFileSinkWritesAndAges()
 
   resetArtifacts();
 
-  configure(ZiLog::fileSink(ZiSinkOptions{}.path(g_log).age(2)));
+  configure(ZiLog::fileSink(ZiSinkOptions{}.path(logPath).age(2)));
   ZiLog::start();
   ZiLOG(Info, "ZiLogFile", "file sink line one");
   ZiLOG(Error, "ZiLogFile", "file sink line two");
   ZiLog::stop();
 
-  auto text = readFile(g_log);
+  auto text = readFile(logPath);
   ZuCheck(contains(text, "ZiLogFile"));
   ZuCheck(contains(text, "file sink line one"));
   ZuCheck(contains(text, "file sink line two"));
 
   ZiLog::age();
-  ZuCheck(ZiStat{g_log1}.exists());
+  ZuCheck(ZiStat{logPath1}.exists());
 }
 
 static void testCsvSinkWritesAndParses()
@@ -124,13 +124,13 @@ static void testCsvSinkWritesAndParses()
 
   resetArtifacts();
 
-  configure(ZiLog::csvSink(ZiSinkOptions{}.path(g_csv).age(2)));
+  configure(ZiLog::csvSink(ZiSinkOptions{}.path(csvPath).age(2)));
   ZiLog::start();
   ZiLOG(Info, "ZiLogCsv", "csv,message");
   ZiLOG(Warning, "ZiLogCsv", "second message");
   ZiLog::stop();
 
-  auto text = readFile(g_csv);
+  auto text = readFile(csvPath);
   ZuCheck(contains(text, "component"));
   ZuCheck(contains(text, "msg"));
   ZuCheck(contains(text, "csv,message"));
@@ -138,7 +138,7 @@ static void testCsvSinkWritesAndParses()
   auto reader = ZiCSV::reader<LogCsvRow>();
   unsigned rows = 0;
   bool sawQuoted = false;
-  auto r = reader.readFile(g_csv, [&rows, &sawQuoted](const auto &scan) {
+  auto r = reader.readFile(csvPath, [&rows, &sawQuoted](const auto &scan) {
     auto row = scan.ctor();
     ++rows;
     if (row.component == "ZiLogCsv" && row.msg == "csv,message")
@@ -149,7 +149,7 @@ static void testCsvSinkWritesAndParses()
   ZuCheck(sawQuoted);
 
   ZiLog::age();
-  ZuCheck(ZiStat{g_csv1}.exists());
+  ZuCheck(ZiStat{csvPath1}.exists());
 }
 
 // Stopping the logger drains pending callbacks before clearing the test sink.

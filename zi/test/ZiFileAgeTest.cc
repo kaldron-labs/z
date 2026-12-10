@@ -22,25 +22,25 @@ using namespace ZuTestUtil;
 
 enum { TestAge = 3 }; // exercise bounded rotation with a short history
 
-static Zi::Path g_base;
-static Zi::Path g_root;
+static Zi::Path basePath;
+static Zi::Path testRoot;
 
 static Zi::Path rotated(unsigned i)
 {
   Zi::Path path;
-  path << g_base << '.' << ZuBox<unsigned>(i);
+  path << basePath << '.' << ZuBox<unsigned>(i);
   return path;
 }
 
 static void initPaths()
 {
-  g_root = ZiTestResidue::dir("age");
-  g_base = ZiFile::append(g_root, "file");
+  testRoot = ZiTestResidue::dir("age");
+  basePath = ZiFile::append(testRoot, "file");
 }
 
 static void cleanupAge()
 {
-  ZiFile::remove(g_base);
+  ZiFile::remove(basePath);
   for (unsigned i = 0; i <= 8; i++)
     ZiFile::remove(rotated(i));
 }
@@ -48,7 +48,7 @@ static void cleanupAge()
 static void writeBase(const char *s)
 {
   ZiFile f;
-  if (f.open(g_base, ZiFile::Write | ZiFile::GC) != Zi::OK) {
+  if (f.open(basePath, ZiFile::Write | ZiFile::GC) != Zi::OK) {
     log_("open(age) failed: ", f.error());
     Zm::exit(1);
   }
@@ -92,18 +92,18 @@ static void testAgeRotationBounded()
   cleanupAge();
 
   writeBase("A");
-  ZiFile::age(g_base, TestAge);
+  ZiFile::age(basePath, TestAge);
 
   writeBase("B");
-  ZiFile::age(g_base, TestAge);
+  ZiFile::age(basePath, TestAge);
 
   writeBase("C");
-  ZiFile::age(g_base, TestAge);
+  ZiFile::age(basePath, TestAge);
 
   writeBase("D");
-  ZiFile::age(g_base, TestAge);
+  ZiFile::age(basePath, TestAge);
 
-  ZuCheck(!ZiStat{g_base}.exists());
+  ZuCheck(!ZiStat{basePath}.exists());
   ZuCheck(ZiStat{rotated(1)}.exists());
   ZuCheck(ZiStat{rotated(2)}.exists());
   ZuCheck(ZiStat{rotated(3)}.exists());
@@ -120,7 +120,7 @@ static void testTreeAgeAndRemoval()
 {
   ZuTestScope(testTreeAgeAndRemoval);
 
-  Zi::Path tree = ZiFile::append(g_root, "tree");
+  Zi::Path tree = ZiFile::append(testRoot, "tree");
   Zi::Path child = ZiFile::append(tree, "child");
   Zi::Path archived;
   archived << tree << ".1";
@@ -146,8 +146,8 @@ static void testTreeDoesNotFollowSymlink()
 {
   ZuTestScope(testTreeDoesNotFollowSymlink);
 #ifndef _WIN32
-  Zi::Path tree = ZiFile::append(g_root, "links");
-  Zi::Path target = ZiFile::append(g_root, "target");
+  Zi::Path tree = ZiFile::append(testRoot, "links");
+  Zi::Path target = ZiFile::append(testRoot, "target");
   Zi::Path link = ZiFile::append(tree, "link");
   ZuCheck(ZiFile::mkdir(tree) == Zi::OK);
   ZuCheck(writePath(target, "target"));
@@ -164,7 +164,7 @@ static void testTreeRemovalError()
 {
   ZuTestScope(testTreeRemovalError);
 #ifndef _WIN32
-  Zi::Path tree = ZiFile::append(g_root, "unreadable");
+  Zi::Path tree = ZiFile::append(testRoot, "unreadable");
   Zi::Path child = ZiFile::append(tree, "child");
   ZuCheck(ZiFile::mkdir(tree) == Zi::OK);
   ZuCheck(writePath(child, "child"));

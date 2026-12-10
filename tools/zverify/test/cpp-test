@@ -794,3 +794,30 @@ test('file-local singleton accessor belongs with its owner definition', t => {
   assert.deepEqual(report.findings.filter(f => f.rule === 'singleton_lookup').map(f => f.location.line), [5, 6]);
   assert.deepEqual(report.errors, []);
 });
+
+test('prohibits the g_ prefix on authored names', t => {
+  const f = fixture(t);
+  const cpp = 'za/src/ZaNames.cc';
+  const c = 'za/src/names.c';
+  f.write(cpp, [
+    'static int g_count;',
+    'struct State { int g_value; };',
+    'void run(int g_limit) { g_count = g_limit; g_object_unref(object); }',
+    '#if 0',
+    '#define g_capacity 4',
+    'int g_inactive;',
+    '#endif',
+    '// int g_comment;',
+    'const char *name = "g_literal";',
+    'int tag_value;',
+    'int g_allowed; // @z{suppress: global_prefix}',
+  ].join('\n'));
+  f.write(c, 'static int g_cCount;\n');
+  const report = f.check([cpp, c]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.filter(({ rule }) => rule === 'global_prefix')
+    .map(({ location }) => [location.file, location.line, location.column]), [
+    [cpp, 1, 12], [cpp, 2, 20], [cpp, 3, 14], [cpp, 5, 9], [cpp, 6, 5],
+    [c, 1, 12],
+  ], report.stderr);
+});

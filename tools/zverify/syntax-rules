@@ -199,6 +199,8 @@ export function inspectSyntax(context, file, rows, facts) {
   }
   for (const n of names.values()) {
     const name = text(n);
+    if (name.startsWith('g_')) report('global_prefix', n, 'docs/style.md#casing-and-member-prefixes',
+      `Declaration ${name} uses the prohibited g_ prefix`);
     const length = Buffer.byteLength(name);
     if (length > 28) report('identifier_length', n, naming, `Declaration ${name} (${length} bytes)` +
       (name.endsWith('__') ? '. Shorten the stem and preserve the trailing underscores' : ''));

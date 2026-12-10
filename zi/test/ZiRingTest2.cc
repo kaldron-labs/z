@@ -54,7 +54,7 @@ private:
 
 #include "ZiTestResidue.hh"
 
-static Zi::Name g_ringName;
+static Zi::Name ringName;
 
 #define ensure(x) check(x, __LINE__, #x)
 static void check(bool ok, unsigned line, const char *exp)
@@ -500,7 +500,7 @@ struct Test {
     log("\ntest run MW=", MW, " MR=", MR, " V=", V);
 
     if (!app()->start(2 + MR + MW,
-	  ZiRingParams{g_ringName, size})) {
+	  ZiRingParams{ringName, size})) {
       log_("app start failed");
       return false;
     }
@@ -658,8 +658,8 @@ int main(int argc, char **argv)
 
   bool ok = ZuUnroll::all<4>(true, [size](auto i, bool b) {
     if (!b) return false;
-    g_ringName = ZiTestResidue::uniqueName("ring");
-    ZiTestResidue::addShm(g_ringName);
+    ringName = ZiTestResidue::uniqueName("ring");
+    ZiTestResidue::addShm(ringName);
     return Test<(i>>1) & 1, i & 1>::run(size);
   });
   ZuCheck(ok);

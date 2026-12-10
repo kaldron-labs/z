@@ -187,6 +187,8 @@ See [`ClientHello` and `ServerHello`](../ztls/src/engine/ZtlsTLS13.cc#L153-L227)
 
 ### Casing and member prefixes
 - Names are generally camel-case, not snake-case, but there are numerous exceptions.
+- Do not use the `g_` prefix for Z-owned C and C++ identifiers. Name file-scope
+  state for what it holds, such as `logPath`.
 - Repository-owned library/component basenames in `src` and module-specific
   library directories, including the Zpkt backends, are CamelCase and use the
   module prefix. The same applies to unit-test code/data basenames in `test`, e.g.

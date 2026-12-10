@@ -27,7 +27,7 @@ using namespace ZuTestUtil;
 using StreamTxBufAlloc = Zquic::StreamTxBufAlloc<>;
 
 #if Zquic_DEBUG
-static Zi::Path g_residue;
+static Zi::Path qlogDir;
 
 static void closeQLog(ZquicLogger::Trace &trace)
 {
@@ -1551,7 +1551,7 @@ static ZiIP testIPv4(uint32_t n)
 
 static Zi::Path testPath(ZuCSpan name)
 {
-  return ZiFile::append(g_residue, name);
+  return ZiFile::append(qlogDir, name);
 }
 
 static ZtString<> readFile(const Zi::Path &path)
@@ -5726,7 +5726,7 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZiTestResidue::init("ZquicStreamTest");
 #if Zquic_DEBUG
-  g_residue = ZiTestResidue::dir("qlog");
+  qlogDir = ZiTestResidue::dir("qlog");
 #endif
   ZuTestMain();
   ZuTestCall(testStreamIDs);

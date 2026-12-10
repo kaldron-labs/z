@@ -15,14 +15,14 @@
 
 using namespace ZuTestUtil;
 
-static int g_statelessCalls = 0;
+static int statelessCalls = 0;
 using RingFn = ZmRingFn_<ZmRingFn_Defaults>;
 
 void testStatelessLambdaPath()
 {
   ZuTestScope(testStatelessLambdaPath);
 
-  auto stateless = [] { ++g_statelessCalls; };
+  auto stateless = [] { ++statelessCalls; };
   RingFn fn{stateless};
 
   unsigned n = fn.pushSize();
@@ -33,7 +33,7 @@ void testStatelessLambdaPath()
   unsigned used = RingFn::invoke(msg.data);
 
   ZuCheck(used == n);
-  ZuCheck(g_statelessCalls > 0);
+  ZuCheck(statelessCalls > 0);
 }
 
 void testMoveAndHeapPromotion()

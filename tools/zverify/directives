@@ -32,6 +32,7 @@ export const cppChecks = [
   'extra_container_node',
   'cross_shard_access',
   'timer_teardown',
+  'global_prefix',
 ];
 
 export const documentationChecks = [

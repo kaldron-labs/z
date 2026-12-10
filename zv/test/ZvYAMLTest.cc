@@ -39,11 +39,11 @@ ZfStruct(, (FileQuotes, YAML),
   (primary, (Ctor<0>),			UDT),
   (backup, (Ctor<1>, YAML::SingleQuoted),	UDT));
 
-static Zi::Path g_dir;
+static Zi::Path testDir;
 
 static Zi::Path path(ZuCSpan name)
 {
-  return ZiFile::append(g_dir, Zi::Path{name});
+  return ZiFile::append(testDir, Zi::Path{name});
 }
 
 static void write(const Zi::Path &path, ZuCSpan data)
@@ -220,7 +220,7 @@ int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZiTestResidue::init("ZvYAMLTest");
-  g_dir = ZiTestResidue::dir("fixtures");
+  testDir = ZiTestResidue::dir("fixtures");
 
   ZuTestMain();
   ZuTestCall(files);
