@@ -814,7 +814,7 @@ void Zhttpd::Application::printQUICDiag()
 }
 #endif
 
-#ifndef ZHTTPD_LIBRARY
+#ifndef Zhttpd_LIBRARY
 int main(int argc, char **argv)
 {
   ZiHeapTune::load();

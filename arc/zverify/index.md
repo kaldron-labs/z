@@ -3,3 +3,4 @@
 - [000 Tree-sitter migration](000_tree_sitter/index.md)
 - [001 Function pointer aliases](001_function_pointer_aliases/index.md)
 - [002 Caller source location](002_caller_source_location/index.md)
+- [003 Macro module prefixes](003_macro_module_prefixes/index.md)

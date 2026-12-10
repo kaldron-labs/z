@@ -71,7 +71,7 @@ inline bool attachAFXDP(Zpkt::Env *env, ZiMultiplex &mx, bool encrypted)
     if (config)
       env->init(ZfCf::scan(ZuCSpan{config}).p<1>().ptr());
     else
-      env->init(ZpktTest::config(ZFIX_XDP_MODULE, interface, mx.params().nThreads()).ptr());
+      env->init(ZpktTest::config(Zfix_XDP_MODULE, interface, mx.params().nThreads()).ptr());
   }
   catch (ZeException &e) { ZiLogEvent(e); return false; }
   auto opened = env->nif(&mx, interface);

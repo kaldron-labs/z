@@ -1,6 +1,6 @@
 add_library(ZhttpFixtureServer STATIC EXCLUDE_FROM_ALL zhttpd.cc zhttpdutil.cc)
 z_target_build_options(ZhttpFixtureServer)
-target_compile_definitions(ZhttpFixtureServer PRIVATE ZHTTPD_LIBRARY)
+target_compile_definitions(ZhttpFixtureServer PRIVATE Zhttpd_LIBRARY)
 target_include_directories(ZhttpFixtureServer PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(ZhttpFixtureServer PUBLIC Zhttp)
 

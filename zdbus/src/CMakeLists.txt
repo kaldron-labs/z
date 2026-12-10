@@ -1,5 +1,5 @@
 z_add_library(Zdbus
-  EXPORTS ZDBUS_EXPORTS
+  EXPORTS Zdbus_EXPORTS
   SOURCES
     ZdbusLib.cc
     ZdbusAddress.cc

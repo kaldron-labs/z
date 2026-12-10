@@ -20,7 +20,7 @@
 
 using namespace ZuTestUtil;
 using namespace Zfix;
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
 using Network = Zfix::TLS;
 #else
 using Network = Zfix::TCP;
@@ -386,8 +386,8 @@ static void resetLoop(unsigned mode, unsigned path, bool clientDriver = true,
   bool opened = transport.init(); ZuCheck(opened); if (!opened) return;
   auto &mx = transport.mx();
   Network::ClientParams cp{&mx, "3", "4"}; Network::ServerParams sp{&mx, "3", "4"};
-#ifdef ZFIX_TEST_TLS
-  const char *cert = getenv("ZFIX_TEST_CERT"), *key = getenv("ZFIX_TEST_KEY");
+#ifdef Zfix_TEST_TLS
+  const char *cert = getenv("Zfix_TEST_CERT"), *key = getenv("Zfix_TEST_KEY");
   ZuCheck(cert && key); if (!cert || !key) { mx.stop(); return; }
   cp.caPath(cert); sp.certPath(cert).keyPath(key);
 #endif

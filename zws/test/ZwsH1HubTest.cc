@@ -33,9 +33,9 @@ namespace ZwsH1HubTest_ {
 using Zhttp::Test::TempDir;
 using Zhttp::Test::loopbackPort;
 
-#if defined(ZWS_H2_TEST)
+#if defined(Zws_H2_TEST)
 enum { TestPort = ZwsTestPort::H2Hub };
-#elif defined(ZWS_H3_TEST)
+#elif defined(Zws_H3_TEST)
 enum { TestPort = ZwsTestPort::H3Hub };
 #else
 enum { TestPort = ZwsTestPort::H1Hub };
@@ -339,7 +339,7 @@ template <> struct ProfileConfig<Zhttp::H1TLS> {
       .certPath(temp.certPath.cspan()).keyPath(temp.keyPath.cspan());
   }
 };
-#ifdef ZWS_H2_TEST
+#ifdef Zws_H2_TEST
 template <> struct ProfileConfig<Zhttp::H2TLS> {
   static auto client(const TempDir &temp) {
     return Zhttp::H2Config{}.tls([&temp](auto &tls) {
@@ -355,7 +355,7 @@ template <> struct ProfileConfig<Zhttp::H2TLS> {
   }
 };
 #endif
-#ifdef ZWS_H3_TEST
+#ifdef Zws_H3_TEST
 template <> struct ProfileConfig<Zhttp::H3QUIC> {
   static auto client(const TempDir &temp) {
     return Zhttp::QUICConfig{}.caPath(temp.certPath.cspan())
@@ -643,9 +643,9 @@ int main(int argc, char **argv)
   using namespace ZwsH1HubTest_;
 
   parse(argc, argv);
-#ifdef ZWS_H2_TEST
+#ifdef Zws_H2_TEST
   ZiTestResidue::init("ZwsH2HubTest");
-#elif defined(ZWS_H3_TEST)
+#elif defined(Zws_H3_TEST)
   ZiTestResidue::init("ZwsH3HubTest");
 #else
   ZiTestResidue::init("ZwsH1HubTest");
@@ -659,9 +659,9 @@ int main(int argc, char **argv)
   ZuTestMain();
   ZuCHECK(temp.init());
   if (temp.certPath && temp.keyPath) {
-#ifdef ZWS_H2_TEST
+#ifdef Zws_H2_TEST
     ZuTestCall(run<Zhttp::H2TLS>, temp);
-#elif defined(ZWS_H3_TEST)
+#elif defined(Zws_H3_TEST)
     ZuTestCall(run<Zhttp::H3QUIC>, temp);
 #else
     ZuTestCall(run<Zhttp::H1TCP>, temp);

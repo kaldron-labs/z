@@ -42,7 +42,7 @@
 #include <zof/ZpktPool.hh>
 #include <zof/ZpktTx.hh>
 
-#ifdef ZPKT_XDP_TEST
+#ifdef Zpkt_XDP_TEST
 extern "C" void ZpktTestXdpDesc(const xdp_desc &);
 extern "C" void ZpktTestXdpPublish(unsigned, uint32_t, bool);
 extern "C" bool ZpktTestXdpCQ();
@@ -568,7 +568,7 @@ private:
   bool receiveQueue(unsigned q);
   unsigned consumeRx(Queue &, bool deliver);
   bool cqReady() {
-#ifdef ZPKT_XDP_TEST
+#ifdef Zpkt_XDP_TEST
     if (!ZpktTestXdpCQ()) return false;
 #endif
     return m_queues[0]->owner.comp().available();
@@ -726,7 +726,7 @@ ZuInline void Nif::prepareTx(
   }
   auto &entry = ring.entry(i);
   entry = {address, length, options};
-#ifdef ZPKT_XDP_TEST
+#ifdef Zpkt_XDP_TEST
   ZpktTestXdpDesc(entry);
 #endif
 }
@@ -736,7 +736,7 @@ ZuInline void Nif::publishTx(TxRing &ring, unsigned count)
   auto idle = !m_txPending.xchAdd(count);
   ring.commit(count);
   if (idle) mx()->run([this] { serveTx(); }, m_txSid);
-#ifdef ZPKT_XDP_TEST
+#ifdef Zpkt_XDP_TEST
   Ztc::QueueTelemetry data;
   ring.telemetry(data);
   ZpktTestXdpPublish(count, uint32_t(data.inCount), idle);
@@ -896,7 +896,7 @@ unsigned Nif::consumeRx(Queue &queue, bool deliver)
 
 unsigned Nif::reapTx(unsigned budget)
 {
-#ifdef ZPKT_XDP_TEST
+#ifdef Zpkt_XDP_TEST
   if (!ZpktTestXdpCQ()) return 0;
 #endif
   unsigned count = 0;

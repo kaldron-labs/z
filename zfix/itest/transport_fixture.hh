@@ -7,7 +7,7 @@
 #ifndef transport_fixture_HH
 #define transport_fixture_HH
 
-#ifdef ZFIX_TEST_AFXDP
+#ifdef Zfix_TEST_AFXDP
 #include <iostream>
 #include <errno.h>
 #include <spawn.h>
@@ -19,7 +19,7 @@
 
 #include <zof/ZiMultiplex.hh>
 
-#ifdef ZFIX_TEST_AFXDP
+#ifdef Zfix_TEST_AFXDP
 #include <zof/ZuTestUtil.hh>
 #include <zof/Zutcp.hh>
 #include <zof/Zpkt.hh>
@@ -30,7 +30,7 @@
 
 namespace ZfixTest {
 
-#ifdef ZFIX_TEST_AFXDP
+#ifdef Zfix_TEST_AFXDP
 inline constexpr const char *ServerIP = "198.18.92.2";
 inline constexpr const char *KernelPeerIP = "198.18.92.100";
 enum { ServerPort = 19140, OtherPort = ServerPort + 1, SilentPort = ServerPort + 2 };
@@ -41,7 +41,7 @@ enum { ServerPort = 0, OtherPort = 0, SilentPort = 0 };
 
 template <typename Link> void connect(Link *link, unsigned port)
 {
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
   link->connect("localhost", port, ZiIP{ServerIP});
 #else
   link->connect(ServerIP, port);
@@ -51,7 +51,7 @@ template <typename Link> void connect(Link *link, unsigned port)
 class TransportFixture {
 public:
   explicit TransportFixture(ZiMxParams params)
-#ifdef ZFIX_TEST_AFXDP
+#ifdef Zfix_TEST_AFXDP
   : m_mx{withSender(ZuMv(params)), ZmRef{new Zutcp::MxPlugin}} { }
 #else
   : m_mx{ZuMv(params)} { }
@@ -59,7 +59,7 @@ public:
 
   ZiMultiplex &mx() { return m_mx; }
 
-#ifdef ZFIX_TEST_AFXDP
+#ifdef Zfix_TEST_AFXDP
   bool init(Zutcp::MxParams params = {}) {
     if (!resetDevice()) return false;
     unsigned index = if_nametoindex("zfixc");
@@ -67,7 +67,7 @@ public:
       ZuTestUtil::log_("# missing AF_XDP fixture veth zfixc");
       return false;
     }
-    auto cf = ZpktTest::config(ZFIX_XDP_MODULE, "zfixc", m_mx.params().nThreads());
+    auto cf = ZpktTest::config(Zfix_XDP_MODULE, "zfixc", m_mx.params().nThreads());
     try { m_env->init(cf.ptr()); }
     catch (ZeException &e) { return failed(e); }
     auto opened = m_env->nif(&m_mx, "zfixc");
@@ -87,7 +87,7 @@ public:
 #endif
 
 private:
-#ifdef ZFIX_TEST_AFXDP
+#ifdef Zfix_TEST_AFXDP
   static bool resetDevice() {
     auto script = getenv("ZFIX_AFXDP_FIXTURE");
     if (!script || !*script) {
@@ -128,7 +128,7 @@ private:
   }
 #endif
 
-#ifdef ZFIX_TEST_AFXDP
+#ifdef Zfix_TEST_AFXDP
   ZmRef<Zpkt::Env> m_env = new Zpkt::Env;
 #endif
   ZiMultiplex m_mx;

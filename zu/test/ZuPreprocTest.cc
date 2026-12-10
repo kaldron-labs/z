@@ -10,13 +10,13 @@
 
 using namespace ZuTestUtil;
 
-#define ZPP_ENUM_ITEM(x) x
-#define ZPP_TRUE(word) 1
-#define ZPP_FALSE(word) 0
-#define ZPP_INC(x) ((x) + 1)
+#define ZuPP_ENUM_ITEM(x) x
+#define ZuPP_TRUE(word) 1
+#define ZuPP_FALSE(word) 0
+#define ZuPP_INC(x) ((x) + 1)
 
 enum {
-  ZuPP_Eval(ZuPP_MapComma(ZPP_ENUM_ITEM, ValueA, ValueB, ValueC))
+  ZuPP_Eval(ZuPP_MapComma(ZuPP_ENUM_ITEM, ValueA, ValueB, ValueC))
 };
 
 void testPPMapAndStrip()
@@ -26,7 +26,7 @@ void testPPMapAndStrip()
   int ZuPP_Strip((strippedName)) = 7;
   ZuCheck(strippedName == 7);
 
-  constexpr int deferred = ZuPP_Eval(ZuPP_Defer(ZPP_INC)(41));
+  constexpr int deferred = ZuPP_Eval(ZuPP_Defer(ZuPP_INC)(41));
   ZuCheck(deferred == 42);
 
   ZuCheck(ValueA == 0);
@@ -38,9 +38,9 @@ void testReservedWords()
 {
   ZuTestScope(testReservedWords);
 
-  constexpr int isClass = ZuIfReserved(class, ZPP_TRUE, ZPP_FALSE);
-  constexpr int isStruct = ZuIfReserved(struct, ZPP_TRUE, ZPP_FALSE);
-  constexpr int isWidget = ZuIfReserved(widget, ZPP_TRUE, ZPP_FALSE);
+  constexpr int isClass = ZuIfReserved(class, ZuPP_TRUE, ZuPP_FALSE);
+  constexpr int isStruct = ZuIfReserved(struct, ZuPP_TRUE, ZuPP_FALSE);
+  constexpr int isWidget = ZuIfReserved(widget, ZuPP_TRUE, ZuPP_FALSE);
 
   ZuAssert(isClass == 1);
   ZuAssert(isStruct == 1);

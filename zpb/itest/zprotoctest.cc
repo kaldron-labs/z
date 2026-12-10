@@ -243,8 +243,8 @@ static void cases(const Zi::Path &dir)
 {
   ZuTestScopeRT(cases);
   auto cwd = ZiTestResidue::dir("cases");
-#ifdef ZPROTOC_PROGRAM
-  Zi::Path tool{ZPROTOC_PROGRAM};
+#ifdef Zprotoc_PROGRAM
+  Zi::Path tool{Zprotoc_PROGRAM};
 #else
   auto tool = executable(dir, "zprotoc");
 #endif

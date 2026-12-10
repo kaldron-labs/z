@@ -8,8 +8,8 @@ if(TARGET Zutcp AND TARGET Zpkt_xdp)
   add_library(ZfixLoadAFXDP STATIC EXCLUDE_FROM_ALL ../util/load_native.cc)
   z_target_build_options(ZfixLoadAFXDP)
   target_include_directories(ZfixLoadAFXDP PRIVATE "${PROJECT_SOURCE_DIR}/zpkt/test")
-  target_compile_definitions(ZfixLoadAFXDP PRIVATE ZFIX_LOAD_AFXDP
-    ZFIX_XDP_MODULE="$<TARGET_FILE:Zpkt_xdp>")
+  target_compile_definitions(ZfixLoadAFXDP PRIVATE Zfix_LOAD_AFXDP
+    Zfix_XDP_MODULE="$<TARGET_FILE:Zpkt_xdp>")
   target_link_libraries(ZfixLoadAFXDP PRIVATE ZfixLoadFIX Zutcp)
   add_dependencies(ZfixLoadAFXDP Zpkt_xdp)
   foreach(program IN ITEMS zfix zfixd)
@@ -34,7 +34,7 @@ if(TARGET Zutcp AND TARGET Zpkt_afp AND TARGET Zpkt_xdp)
   z_target_build_options(zfixbench)
   target_link_libraries(zfixbench PRIVATE Zfix Zutcp)
   target_compile_definitions(zfixbench PRIVATE
-    ZFIX_XDP_MODULE="$<TARGET_FILE:Zpkt_xdp>" ZFIX_AFP_MODULE="$<TARGET_FILE:Zpkt_afp>")
+    Zfix_XDP_MODULE="$<TARGET_FILE:Zpkt_xdp>" Zfix_AFP_MODULE="$<TARGET_FILE:Zpkt_afp>")
   add_dependencies(zfixbench Zpkt_afp Zpkt_xdp)
   if(TARGET zutcprecoveryio)
     add_dependencies(zfixbench zutcprecoveryio)
@@ -42,7 +42,7 @@ if(TARGET Zutcp AND TARGET Zpkt_afp AND TARGET Zpkt_xdp)
   if(TARGET Zpkt_dpdk AND TARGET Zv)
     z_require_pkt_dpdk_fixture()
     target_compile_definitions(zfixbench PRIVATE HAVE_DPDK ALLOW_EXPERIMENTAL_API
-      ZFIX_DPDK_MODULE="$<TARGET_FILE:Zpkt_dpdk>")
+      Zfix_DPDK_MODULE="$<TARGET_FILE:Zpkt_dpdk>")
     target_link_libraries(zfixbench PRIVATE Zv ZpktDpdkFixture
       "-Wl,--no-as-needed" Zpkt_dpdk "-Wl,--as-needed")
   endif()

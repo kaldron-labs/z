@@ -187,12 +187,12 @@ struct App : public Zhttp::Server<App, SSF_::Parser, SSF_::BuilderQ,
     ZmRef<Reply> object = new Reply{};
     ZmRef<BuilderQ::Node> response = new BuilderQ::Node{};
     switch (status) {
-#define ZTC_SSF_RESPONSE(N) case N: response->template init<Response<N>, Req>(object.ptr()); break
-      ZTC_SSF_RESPONSE(202);
-      ZTC_SSF_RESPONSE(400);
-      ZTC_SSF_RESPONSE(401);
+#define Ztc_SSF_RESPONSE(N) case N: response->template init<Response<N>, Req>(object.ptr()); break
+      Ztc_SSF_RESPONSE(202);
+      Ztc_SSF_RESPONSE(400);
+      Ztc_SSF_RESPONSE(401);
       default: response->template init<Response<503>, Req>(object.ptr()); break;
-#undef ZTC_SSF_RESPONSE
+#undef Ztc_SSF_RESPONSE
     }
     link.send(ZuMv(response));
   }

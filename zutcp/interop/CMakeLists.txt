@@ -5,7 +5,7 @@ z_require_zi_test_support()
 add_executable(zutcppair EXCLUDE_FROM_ALL ../util/zutcppair.cc)
 z_target_build_options(zutcppair)
 target_link_libraries(zutcppair PRIVATE Zutcp Ztcp)
-target_compile_definitions(zutcppair PRIVATE ZUTCP_XDP_MODULE="$<TARGET_FILE:Zpkt_xdp>")
+target_compile_definitions(zutcppair PRIVATE Zutcp_XDP_MODULE="$<TARGET_FILE:Zpkt_xdp>")
 add_dependencies(zutcppair Zpkt_xdp)
 
 add_executable(zutcpkernelpeer EXCLUDE_FROM_ALL ../util/zutcpkernelpeer.cc)

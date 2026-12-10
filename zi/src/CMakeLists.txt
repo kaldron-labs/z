@@ -6,7 +6,7 @@ endif()
 set(z_io_pc_libs ${z_io_libs})
 list(TRANSFORM z_io_pc_libs PREPEND -l)
 z_add_library(Zi
-  EXPORTS ZI_EXPORTS
+  EXPORTS Zi_EXPORTS
   PC_REQUIRES libcares
   PC_LIBS ${z_io_pc_libs}
   SOURCES

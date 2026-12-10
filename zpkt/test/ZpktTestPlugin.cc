@@ -72,7 +72,7 @@ public:
   using ZmHeap<Plugin>::operator new;
   using ZmHeap<Plugin>::operator delete;
   Plugin(const ZfCf::AnyNode *cf) {
-#ifdef ZPKT_TEST_INIT_FAIL
+#ifdef Zpkt_TEST_INIT_FAIL
     throw ZeEXCEPT(Error, "ZpktTest", "injected plugin construction/EAL initialization failure");
 #endif
     ZfCf::handler<Zpkt::Xdp::PluginCf>(cf).update(m_cf);
@@ -108,9 +108,9 @@ private:
 extern "C" ZuExport_API ZpktTest::Stats *ZpktTestStats() { return &ZpktTest::stats; }
 extern "C" ZuExport_API Zpkt::Plugin *ZpktPlugin(const ZfCf::AnyNode *cf)
 {
-#ifdef ZPKT_TEST_NULL
+#ifdef Zpkt_TEST_NULL
   return nullptr;
-#elif defined(ZPKT_TEST_THROW)
+#elif defined(Zpkt_TEST_THROW)
   throw ZeEXCEPT(Error, "ZpktTest", "injected entry-point failure");
 #else
   return new ZpktTest::Plugin{cf};

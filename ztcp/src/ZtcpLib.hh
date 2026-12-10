@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZTCP_EXPORTS
+#ifdef Ztcp_EXPORTS
 #define ZtcpAPI ZuExport_API
 #define ZtcpExplicit ZuExport_Explicit
 #else

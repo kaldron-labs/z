@@ -48,7 +48,7 @@ static void preauthReleaseOld(ZiMultiplex &mx, OwnServer &server, OwnState &stat
   });
 }
 
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
 static void nativePreauth(unsigned mode, bool alert)
 {
   ZuTestScope(nativePreauth);
@@ -96,7 +96,7 @@ static void nativePreauth(unsigned mode, bool alert)
     // B is a real bound TCP socket but sends no ClientHello. Association and
     // the stale A admission reply run while TLS/FIX opening remain incomplete.
     raw = socket(AF_INET, SOCK_STREAM, 0); ZuCheck(raw >= 0); if (raw < 0) break;
-#ifdef ZFIX_TEST_AFXDP
+#ifdef Zfix_TEST_AFXDP
     // This peer uses kernel TCP. Its replies pass the fixture's XDP filter.
     sockaddr_in local{};
     local.sin_family = AF_INET;

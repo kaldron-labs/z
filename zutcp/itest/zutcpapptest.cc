@@ -17,7 +17,7 @@
 #include <zof/ZmSemaphore.hh>
 
 #include <zof/ZePlatform.hh>
-#ifdef ZUTCP_APP_TLS
+#ifdef Zutcp_APP_TLS
 #include <zof/Ztls.hh>
 #else
 #include <zof/Ztcp.hh>
@@ -31,7 +31,7 @@
 
 using namespace ZuTestUtil;
 
-#ifdef ZUTCP_APP_TLS
+#ifdef Zutcp_APP_TLS
 namespace AppIO = Ztls;
 constexpr char Protocol[] = "Ztls";
 constexpr char Program[] = "zutcptlsapptest";
@@ -72,14 +72,14 @@ template <typename Link> static void connected(Link *link, AppIO::Connected info
   if (!link->app()->rxInvoked() || !cxn || !cxn->up() ||
       bool(cxn->plugin()) != state->native ||
       Zi::nullSocket(cxn->info().socket) != state->native) ++state->errors;
-#ifdef ZUTCP_APP_TLS
+#ifdef Zutcp_APP_TLS
   if (!info.version || info.alpn != "zutcp-test") ++state->errors;
 #endif
   ++state->connected;
 }
 
 struct ClientApp : public AppIO::Client<ClientApp> {
-#ifdef ZUTCP_APP_TLS
+#ifdef Zutcp_APP_TLS
   Zi::IOBufAllocator *txBufAllocator = nullptr;
 #endif
   struct Link;
@@ -96,7 +96,7 @@ friend inline ZuStringT<"Zutcp.App.Client"> ZmHeapID(Link *);
   Link(ClientApp *app) : Base{app} { }
   void connected(AppIO::Connected info) {
     ::connected(this, info);
-#ifdef ZUTCP_APP_TLS
+#ifdef Zutcp_APP_TLS
     auto tx = txStream(app()->txBufAllocator);
 #else
     auto tx = txStream();
@@ -115,7 +115,7 @@ friend inline ZuStringT<"Zutcp.App.Client"> ZmHeapID(Link *);
 };
 
 struct ServerApp : public AppIO::Server<ServerApp> {
-#ifdef ZUTCP_APP_TLS
+#ifdef Zutcp_APP_TLS
   Zi::IOBufAllocator *txBufAllocator = nullptr;
 #endif
   struct Link;
@@ -140,7 +140,7 @@ friend inline ZuStringT<"Zutcp.App.Server"> ZmHeapID(Link *);
   void connected(AppIO::Connected info) { ::connected(this, info); }
   int process(AppIO::RxStream &rx) {
     if (!consume(rx, app()->state)) return 0;
-#ifdef ZUTCP_APP_TLS
+#ifdef Zutcp_APP_TLS
     auto tx = txStream(app()->txBufAllocator);
 #else
     auto tx = txStream();
@@ -177,7 +177,7 @@ static bool service(
     auto instance = ZutcpTest::initMxPlugin(env, &mx, interface, 6, {.rxRetainFramesPerCxn = 64});
     stack = instance.ptr();
   }
-#ifdef ZUTCP_APP_TLS
+#ifdef Zutcp_APP_TLS
   ZuCSpan alpn[] = {"zutcp-test"};
 #endif
   auto txCapacity = native ? stack->txAdmission().capacity : 0;
@@ -186,12 +186,12 @@ static bool service(
     ServerApp app{&state, peer, uint16_t(port)};
     AppIO::ServerParams params{&mx, "3", "4"};
     params.rxAllocator(ServerApp::Link::rxAllocator(&mx));
-#ifdef ZUTCP_APP_TLS
+#ifdef Zutcp_APP_TLS
     app.txBufAllocator = Ztls::allocator<Ztls::TxBufAlloc<>>(&mx);
 #else
     params.txAllocator(ServerApp::Link::txAllocator(&mx));
 #endif
-#ifdef ZUTCP_APP_TLS
+#ifdef Zutcp_APP_TLS
     params.alpn(alpn).certPath(getenv("ZUTCP_TEST_CERT")).keyPath(getenv("ZUTCP_TEST_KEY"));
 #endif
     bool initialized = app.init(ZuMv(params));
@@ -207,12 +207,12 @@ static bool service(
     ClientApp app{&state};
     AppIO::ClientParams params{&mx, "3", "4"};
     params.rxAllocator(ClientApp::Link::rxAllocator(&mx));
-#ifdef ZUTCP_APP_TLS
+#ifdef Zutcp_APP_TLS
     app.txBufAllocator = Ztls::allocator<Ztls::TxBufAlloc<>>(&mx);
 #else
     params.txAllocator(ClientApp::Link::txAllocator(&mx));
 #endif
-#ifdef ZUTCP_APP_TLS
+#ifdef Zutcp_APP_TLS
     params.alpn(alpn).caPath(getenv("ZUTCP_TEST_CERT"));
 #endif
     bool initialized = app.init(ZuMv(params));

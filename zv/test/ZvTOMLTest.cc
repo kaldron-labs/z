@@ -25,8 +25,8 @@
 
 using namespace ZuTestUtil;
 
-#ifndef ZV_TOML_TEST_SRCDIR
-#define ZV_TOML_TEST_SRCDIR "zv/test"
+#ifndef Zv_TOML_TEST_SRCDIR
+#define Zv_TOML_TEST_SRCDIR "zv/test"
 #endif
 
 ZtEnumNS(, TOMLValues, int8_t, High, Low, Normal);
@@ -645,7 +645,7 @@ ZuDerive(TOMLFixturePath, (ZtString<ZtStringHeapID<"ZfTOML.FixturePath">>));
 
 static bool fixture(TOMLFixture &data, ZuCSpan name)
 {
-  const char *roots[] = {ZV_TOML_TEST_SRCDIR, "zv/test", "."};
+  const char *roots[] = {Zv_TOML_TEST_SRCDIR, "zv/test", "."};
   ZiFile file;
   for (auto root: roots) {
     TOMLFixturePath path;

@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZWS_EXPORTS
+#ifdef Zws_EXPORTS
 #define ZwsAPI ZuExport_API
 #define ZwsExplicit ZuExport_Explicit
 #else

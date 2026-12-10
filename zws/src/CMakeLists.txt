@@ -1,5 +1,5 @@
 z_add_library(Zws
-  EXPORTS ZWS_EXPORTS
+  EXPORTS Zws_EXPORTS
   SOURCES ZwsLib.cc ZwsProtocol.cc ZwsURI.cc ZwsHandshake.cc
   HEADERS ZwsLib.hh Zws.hh ZwsProtocol.hh ZwsURI.hh ZwsHandshake.hh ZwsTx.hh ZwsCodec.hh
     ZwsH1.hh ZwsExtended.hh ZwsHub.hh)

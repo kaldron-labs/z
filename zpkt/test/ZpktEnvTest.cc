@@ -26,7 +26,7 @@ static ZuUnion<Zpkt::NifInfo, ZeException> query(ZuCSpan name)
 
 static ZtString<> path(ZuCSpan file)
 {
-  return ZtString<>{} << ZPKT_TEST_MODULE_DIR << '/' << file;
+  return ZtString<>{} << Zpkt_TEST_MODULE_DIR << '/' << file;
 }
 
 static ZpktTest::Stats *pluginStats()

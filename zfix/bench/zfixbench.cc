@@ -262,7 +262,7 @@ struct Config {
   ZiIP address;
   const char *backend = "kernel", *interfaceName = nullptr, *addressText = nullptr;
   const char *routeInterface = nullptr, *dpdkConfig = nullptr;
-  const char *xdpModule = ZFIX_XDP_MODULE;
+  const char *xdpModule = Zfix_XDP_MODULE;
   uint64_t tcpWindow = Zutcp::DefaultMaxData;
   const char *samples = nullptr;
   std::ostream *output = &std::cout;
@@ -1398,7 +1398,7 @@ static void initDpdkEnv(const Config &c, Zpkt::Env *env, PacketEndpoint &packet)
   for (const auto &field : root->data<CfNode::Object>())
     if (field.p<0>() == "module") { haveModule = true; break; }
   // The loader allocates the underlying tree for this invocation.
-  if (!haveModule) cfValue(const_cast<CfNode *>(root), "module", ZFIX_DPDK_MODULE);
+  if (!haveModule) cfValue(const_cast<CfNode *>(root), "module", Zfix_DPDK_MODULE);
   Zpkt::PluginLoadCf load;
   ZfCf::handler<Zpkt::PluginLoadCf>(root).update(load);
   Zpkt::Dpdk::PluginCf config;
@@ -1422,7 +1422,7 @@ static void initPacketEnv(const Config &c, Zpkt::Env *env, PacketEndpoint &packe
 #endif
   auto root = ZfCf::newNode<CfNode::Object>(nullptr);
   auto nif = cfObject(cfObject(root.ptr(), "interfaces"), c.interfaceName);
-  packet.module = c.afxdp() ? c.xdpModule : ZFIX_AFP_MODULE;
+  packet.module = c.afxdp() ? c.xdpModule : Zfix_AFP_MODULE;
   cfValue(root.ptr(), "module", packet.module);
   if (*c.rxSpin) cfValue(nif, "rxSpin", c.rxSpin.val());
   if (c.afxdp()) {
@@ -1471,7 +1471,7 @@ static bool initEndpoint(
     if (!sharedEnv) initPacketEnv(c, env, packet);
 #ifdef HAVE_DPDK
     else {
-      packet.module = ZFIX_DPDK_MODULE;
+      packet.module = Zfix_DPDK_MODULE;
       if (int rc = rte_eth_dev_get_port_by_name(ringPortName(c), &packet.port))
 	throw ZeEXCEPT(Error, "zfixbench", ([code = ZeError{-rc}](auto &out) {
 	  out << "resolve fixture DPDK port: " << code;
@@ -1770,7 +1770,7 @@ static bool runRingPair(Config &client, Config &server, const char *clientNetns,
   std::cout << "pair_config pmd=net_ring wire_cpu=" << wireCPU << '\n';
   {
     auto root = ZfCf::newNode<CfNode::Object>(nullptr);
-    cfValue(root.ptr(), "module", ZFIX_DPDK_MODULE);
+    cfValue(root.ptr(), "module", Zfix_DPDK_MODULE);
     auto interfaces = cfObject(root.ptr(), "interfaces");
     for (const auto *c : {&client, &server}) {
       auto nif = cfObject(interfaces, packetSelector(*c, true));

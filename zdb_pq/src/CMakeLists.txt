@@ -1,5 +1,5 @@
 z_add_library(ZdbPQ
-  EXPORTS ZDB_PQ_EXPORTS
+  EXPORTS ZdbPQ_EXPORTS
   SOURCES ZdbPQLib.cc ZdbPQ.cc
   HEADERS ZdbPQLib.hh ZdbPQ.hh
   PC_REQUIRES "libpq >= 16")

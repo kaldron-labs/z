@@ -109,8 +109,8 @@ int main(int argc, char **argv) {
   }
   if (o.badAuth && !o.token.length()) goto usage;
   if (o.tls) {
-    if (!o.cert) o.cert = getenv("ZFIX_TEST_CERT");
-    if (!o.key) o.key = getenv("ZFIX_TEST_KEY");
+    if (!o.cert) o.cert = getenv("Zfix_TEST_CERT");
+    if (!o.key) o.key = getenv("Zfix_TEST_KEY");
     if (!o.ca) o.ca = o.cert;
     if (!o.cert || !o.key || !o.ca) goto usage;
     return run<Zfix::TLS>(o);

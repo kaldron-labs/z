@@ -19,16 +19,16 @@ set(z_http_regular_tests
 foreach(test IN LISTS z_http_regular_tests)
   z_http_test("${test}" "${test}.cc")
 endforeach()
-z_http_test(ZhttpMessageH1TCPTest ZhttpMessageHubTest.cc ZHTTP_TEST_H1TCP)
-z_http_test(ZhttpMessageH1TLSTest ZhttpMessageHubTest.cc ZHTTP_TEST_H1TLS)
-z_http_test(ZhttpMessageH2Test ZhttpMessageHubTest.cc ZHTTP_TEST_H2)
-z_http_test(ZhttpMessageH3Test ZhttpMessageHubTest.cc ZHTTP_TEST_H3)
-z_http_test(ZhttpH3HubTest ZhttpH3HubTest.cc ZHTTP_H3_HUB_TEST)
-z_http_test(ZhttpClientPoolTest ZhttpClientCancelTest.cc ZHTTP_CLIENT_POOL_TEST)
+z_http_test(ZhttpMessageH1TCPTest ZhttpMessageHubTest.cc Zhttp_TEST_H1TCP)
+z_http_test(ZhttpMessageH1TLSTest ZhttpMessageHubTest.cc Zhttp_TEST_H1TLS)
+z_http_test(ZhttpMessageH2Test ZhttpMessageHubTest.cc Zhttp_TEST_H2)
+z_http_test(ZhttpMessageH3Test ZhttpMessageHubTest.cc Zhttp_TEST_H3)
+z_http_test(ZhttpH3HubTest ZhttpH3HubTest.cc Zhttp_H3_HUB_TEST)
+z_http_test(ZhttpClientPoolTest ZhttpClientCancelTest.cc Zhttp_CLIENT_POOL_TEST)
 
 if(NOT WIN32)
   z_http_test(ZhttpBoundaryTest ZhttpBoundaryTest.cc
-    "ZHTTP_TEST_SRCDIR=\"${CMAKE_CURRENT_SOURCE_DIR}\""
-    "ZHTTP_UTIL_SRCDIR=\"${PROJECT_SOURCE_DIR}/zhttp/util\""
-    "ZHTTP_LIB_SRCDIR=\"${PROJECT_SOURCE_DIR}/zhttp/src\"")
+    "Zhttp_TEST_SRCDIR=\"${CMAKE_CURRENT_SOURCE_DIR}\""
+    "Zhttp_UTIL_SRCDIR=\"${PROJECT_SOURCE_DIR}/zhttp/util\""
+    "Zhttp_LIB_SRCDIR=\"${PROJECT_SOURCE_DIR}/zhttp/src\"")
 endif()

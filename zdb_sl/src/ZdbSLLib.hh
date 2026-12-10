@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZDB_SL_EXPORTS
+#ifdef ZdbSL_EXPORTS
 #define ZdbSLAPI ZuExport_API
 #define ZdbSLExplicit ZuExport_Explicit
 #else

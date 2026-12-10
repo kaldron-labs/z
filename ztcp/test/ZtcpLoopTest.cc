@@ -37,7 +37,7 @@ static ZmAtomic<unsigned> cbErrors{0}, cbChecks{0};
 
 // ZuTestMgr is single-threaded. Callbacks collect results; only the test thread
 // emits TAP, after the native owners have drained.
-#define ZTCP_CHECK_RT(x, ...) do { \
+#define Ztcp_CHECK_RT(x, ...) do { \
   if (Zm::getTID() == mainThread) { ZuCheckRT(x, log_(__VA_ARGS__)); } \
   else { \
     ++cbChecks; \
@@ -99,11 +99,11 @@ void queueTelemetry(
   unsigned allQueues = link.allQueues(
       [&linkKey, &rx, &tx, &count](Ztc::Queue *queue) {
     auto key = queue->telKey();
-    ZTCP_CHECK_RT(key.template p<0>() == linkKey.template p<0>(),
+    Ztcp_CHECK_RT(key.template p<0>() == linkKey.template p<0>(),
       "telemetry queue owner ID mismatch");
-    ZTCP_CHECK_RT(key.template p<1>() == linkKey.template p<1>(),
+    Ztcp_CHECK_RT(key.template p<1>() == linkKey.template p<1>(),
       "telemetry queue ID mismatch");
-    ZTCP_CHECK_RT(key.template p<2>() ==
+    Ztcp_CHECK_RT(key.template p<2>() ==
 	(count ? Ztc::QueueType::Tx : Ztc::QueueType::Rx),
       "telemetry queue iteration order mismatch");
 
@@ -114,16 +114,16 @@ void queueTelemetry(
     data.count = data.size = data.full = 1;
     data.type = Ztc::QueueType::Thread;
     queue->telemetry(data);
-    ZTCP_CHECK_RT(data.ownerID == key.template p<0>(),
+    Ztcp_CHECK_RT(data.ownerID == key.template p<0>(),
       "queue telemetry owner ID mismatch");
-    ZTCP_CHECK_RT(data.id == key.template p<1>(),
+    Ztcp_CHECK_RT(data.id == key.template p<1>(),
       "queue telemetry ID mismatch");
-    ZTCP_CHECK_RT(data.type == key.template p<2>(),
+    Ztcp_CHECK_RT(data.type == key.template p<2>(),
       "queue telemetry type mismatch");
-    ZTCP_CHECK_RT(!data.size && !data.full,
+    Ztcp_CHECK_RT(!data.size && !data.full,
       "queue telemetry fields were not overwritten");
     if (data.type == Ztc::QueueType::Rx) {
-      ZTCP_CHECK_RT(!data.outBytes && !data.outCount,
+      Ztcp_CHECK_RT(!data.outBytes && !data.outCount,
 	"Rx telemetry output fields were not overwritten");
       rx = data;
     } else {
@@ -131,23 +131,23 @@ void queueTelemetry(
     }
     ++count;
   });
-  ZTCP_CHECK_RT(allQueues == 2, "allQueues returned incorrect count");
-  ZTCP_CHECK_RT(count == allQueues,
+  Ztcp_CHECK_RT(allQueues == 2, "allQueues returned incorrect count");
+  Ztcp_CHECK_RT(count == allQueues,
     "allQueues did not enumerate returned count");
   unsigned repeat = 0;
   link.allQueues([&repeat](Ztc::Queue *queue) {
     auto key = queue->telKey();
-    ZTCP_CHECK_RT(key.template p<2>() ==
+    Ztcp_CHECK_RT(key.template p<2>() ==
 	(repeat++ ? Ztc::QueueType::Tx : Ztc::QueueType::Rx),
       "allQueues queue order is not stable");
   });
-  ZTCP_CHECK_RT(rx.ownerID == linkKey.template p<0>() &&
+  Ztcp_CHECK_RT(rx.ownerID == linkKey.template p<0>() &&
       tx.ownerID == linkKey.template p<0>(),
     "queue owner ID mismatch");
-  ZTCP_CHECK_RT(rx.id == linkKey.template p<1>() &&
+  Ztcp_CHECK_RT(rx.id == linkKey.template p<1>() &&
       tx.id == linkKey.template p<1>(),
     "queue ID mismatch");
-  ZTCP_CHECK_RT(rx.type != tx.type,
+  Ztcp_CHECK_RT(rx.type != tx.type,
     "Rx and Tx queue types do not discriminate the keys");
 }
 
@@ -230,11 +230,11 @@ struct ClientApp::Link : public Ztcp::CliLink<ClientApp, Link> {
 
   void connected(Ztcp::Connected) {
     m_physical = cxn();
-    ZTCP_CHECK_RT(this->stream() == this, "client bidi stream is not link");
-    ZTCP_CHECK_RT(cxn() && cxn()->info().rxAllocator == app()->rxAllocator(),
+    Ztcp_CHECK_RT(this->stream() == this, "client bidi stream is not link");
+    Ztcp_CHECK_RT(cxn() && cxn()->info().rxAllocator == app()->rxAllocator(),
       "outbound connection did not use the hub Rx allocator");
     Link::StreamRef stream = this->stream();
-    ZTCP_CHECK_RT(stream, "client stream ref is null");
+    Ztcp_CHECK_RT(stream, "client stream ref is null");
     auto tx = stream->txStream();
     (void)tx;
     app()->state->clientConnected = 1;
@@ -243,7 +243,7 @@ struct ClientApp::Link : public Ztcp::CliLink<ClientApp, Link> {
     for (unsigned i = 0; i < count; ++i) sendBytes(*this, Ping);
   }
   void disconnected(bool) {
-    ZTCP_CHECK_RT(!m_physical->txCount(),
+    Ztcp_CHECK_RT(!m_physical->txCount(),
       "disconnect completed before I/O Tx drained");
   }
 
@@ -277,7 +277,7 @@ struct ServerApp : public Ztcp::Server<ServerApp> {
   unsigned nAccepts() const { return 1; }
 
   void listening(const ZiListenInfo &info) {
-    ZTCP_CHECK_RT(info.rxAllocator == rxAllocator(), "listener did not use the hub Rx allocator");
+    Ztcp_CHECK_RT(info.rxAllocator == rxAllocator(), "listener did not use the hub Rx allocator");
     state->port = info.port;
     state->listening.post();
   }
@@ -287,7 +287,7 @@ struct ServerApp : public Ztcp::Server<ServerApp> {
     auto mode = state->finishCase.load_();
     if (mode == FinishCase::None || mode == FinishCase::Empty) return;
     submitted += io.buf->length;
-    ZTCP_CHECK_RT(io.disconnected() == (submitted == finishedBytes(mode)),
+    Ztcp_CHECK_RT(io.disconnected() == (submitted == finishedBytes(mode)),
       "physical buffer has incorrect finish flag");
   }
 
@@ -306,9 +306,9 @@ struct ServerApp::Link : public Ztcp::SrvLink<ServerApp, Link, Ztcp::RxBufAlloc<
 
   void connected(Ztcp::Connected) {
     m_physical = cxn();
-    ZTCP_CHECK_RT(this->stream() == this, "server bidi stream is not link");
+    Ztcp_CHECK_RT(this->stream() == this, "server bidi stream is not link");
     Link::StreamRef stream = this->stream();
-    ZTCP_CHECK_RT(stream, "server stream ref is null");
+    Ztcp_CHECK_RT(stream, "server stream ref is null");
     auto tx = stream->txStream();
     (void)tx;
     app()->state->serverConnected = 1;
@@ -329,26 +329,26 @@ struct ServerApp::Link : public Ztcp::SrvLink<ServerApp, Link, Ztcp::RxBufAlloc<
     if (mode == FinishCase::Data || mode == FinishCase::FlushData)
       for (unsigned i = 0; i < FinishPings; ++i) out << Ping;
     out << Zi::finish();
-    ZTCP_CHECK_RT(!out.failed(), "public TCP stream rejected finish");
+    Ztcp_CHECK_RT(!out.failed(), "public TCP stream rejected finish");
     if (pendingCase(mode)) {
       auto app = this->app();
       app->txRun([cxn = m_physical, app]() mutable {
 	app->mx()->txRun([cxn = ZuMv(cxn), app] {
-	  ZTCP_CHECK_RT(cxn->txQueue.count_() > 1, "final TCP entry did not queue behind data");
+	  Ztcp_CHECK_RT(cxn->txQueue.count_() > 1, "final TCP entry did not queue behind data");
 	  app->state->finishQueued.post();
 	});
       });
     }
   }
   void disconnected(bool) {
-    ZTCP_CHECK_RT(!m_physical->txCount(),
+    Ztcp_CHECK_RT(!m_physical->txCount(),
       "disconnect completed before I/O Tx drained");
     if (m_finishCase != FinishCase::None) app()->state->done.post();
   }
 
   int process(Ztcp::RxStream &rx) {
     if (app()->state->creditMessages && app()->state->creditHold.load_()) {
-      ZTCP_CHECK_RT(!!cxn(), "credit input arrived before connection publication");
+      Ztcp_CHECK_RT(!!cxn(), "credit input arrived before connection publication");
       if (cxn() && rx.length() >= app()->state->creditCap +
 	  cxn()->info().rxAllocator->capacity() &&
 	  !app()->state->creditSeen.xch(1)) app()->state->creditParked.post();
@@ -366,7 +366,7 @@ private:
 
 ZiConnection *ServerApp::accepted(const ZiCxnInfo &ci)
 {
-  ZTCP_CHECK_RT(ci.rxAllocator == rxAllocator(), "accepted connection lost the hub Rx allocator");
+  Ztcp_CHECK_RT(ci.rxAllocator == rxAllocator(), "accepted connection lost the hub Rx allocator");
   ZmRef<Link> link = new Link(this);
   auto cxn = new Link::Cxn(this, ci, link.ptr());
   state->serverLink = link.ptr();
@@ -394,26 +394,26 @@ void testLoop(
   Zi::IOBufAllocator *serverTx = ServerApp::Link::txAllocator(&mx);
   Ztcp::ServerParams serverParams(&mx, "3", "4");
   serverParams.txAllocator(serverTx);
-  ZTCP_CHECK_RT(server.init(ZuMv(serverParams)),
+  Ztcp_CHECK_RT(server.init(ZuMv(serverParams)),
     "server init failed");
   auto serverRx = server.rxAllocator();
-  ZTCP_CHECK_RT(serverRx && serverRx->capacity() == ServerApp::Link::RxBufAlloc::Size,
+  Ztcp_CHECK_RT(serverRx && serverRx->capacity() == ServerApp::Link::RxBufAlloc::Size,
     "server init did not acquire the link's Rx policy");
   Zi::IOBufAllocator *clientRx = ClientApp::Link::rxAllocator(&mx);
   Zi::IOBufAllocator *clientTx = ClientApp::Link::txAllocator(&mx);
   Ztcp::ClientParams clientParams(&mx, "3", "4");
   clientParams.rxAllocator(clientRx).txAllocator(clientTx);
-  ZTCP_CHECK_RT(client.init(ZuMv(clientParams)),
+  Ztcp_CHECK_RT(client.init(ZuMv(clientParams)),
     "client init failed");
-  ZTCP_CHECK_RT(client.rxAllocator() == clientRx && clientRx != serverRx,
+  Ztcp_CHECK_RT(client.rxAllocator() == clientRx && clientRx != serverRx,
     "client did not retain the supplied Rx allocator");
   bool mxStarted = mx.start();
-  ZTCP_CHECK_RT(mxStarted, "ZiMultiplex start failed");
+  Ztcp_CHECK_RT(mxStarted, "ZiMultiplex start failed");
   if (!mxStarted) return;
 
   bool serverStarted = server.start();
   bool clientStarted = client.start();
-  ZTCP_CHECK_RT(serverStarted && clientStarted,
+  Ztcp_CHECK_RT(serverStarted && clientStarted,
     "TCP hubs failed to start");
   if (!serverStarted || !clientStarted) {
     if (clientStarted) client.stop();
@@ -425,7 +425,7 @@ void testLoop(
   }
 
   server.listen();
-  ZTCP_CHECK_RT(state.listening.timedwait(Zm::now(5)) == 0,
+  Ztcp_CHECK_RT(state.listening.timedwait(Zm::now(5)) == 0,
     "server listen timed out");
 
   ZmRef<ClientApp::Link> link = new ClientApp::Link(&client);
@@ -433,12 +433,12 @@ void testLoop(
   link->connect(connectIP, state.port);
 
   if (creditMessages) {
-    ZTCP_CHECK_RT(state.creditParked.timedwait(Zm::now(5)) == 0,
+    Ztcp_CHECK_RT(state.creditParked.timedwait(Zm::now(5)) == 0,
       "bounded receive did not park");
     ZmBlock{}([&mx](auto wake) { mx.rxRun([wake = ZuMv(wake)]() mutable { wake(); }); });
     auto cxn = static_cast<ServerApp::Link::Cxn *>(state.serverCxn.load_());
-    ZTCP_CHECK_RT(cxn && cxn->rxParked(), "bounded receive did not disarm ingress");
-    ZTCP_CHECK_RT(cxn && cxn->rxQueued() <=
+    Ztcp_CHECK_RT(cxn && cxn->rxParked(), "bounded receive did not disarm ingress");
+    Ztcp_CHECK_RT(cxn && cxn->rxQueued() <=
 	state.creditCap + (uint64_t(cxn->info().rxAllocator->capacity())<<1),
       "queued ingress exceeded credit plus two receive buffers");
     state.creditHold = 0;
@@ -447,20 +447,20 @@ void testLoop(
       link->drainRx_();
     });
   }
-  ZTCP_CHECK_RT(state.done.timedwait(Zm::now(5)) == 0, "loopback timed out");
-  ZTCP_CHECK_RT(!state.errors.load_(), "loopback error");
-  ZTCP_CHECK_RT(state.doneCount.load_() == 1, "client did not receive response");
-  ZTCP_CHECK_RT(state.clientConnected.load_(), "client did not connect");
-  ZTCP_CHECK_RT(state.serverConnected.load_(), "server did not connect");
-  ZTCP_CHECK_RT(state.clientTx.inCount >= 1, "Tx ingress count is zero");
-  ZTCP_CHECK_RT(state.clientTx.inBytes >= (sizeof(Ping) - 1),
+  Ztcp_CHECK_RT(state.done.timedwait(Zm::now(5)) == 0, "loopback timed out");
+  Ztcp_CHECK_RT(!state.errors.load_(), "loopback error");
+  Ztcp_CHECK_RT(state.doneCount.load_() == 1, "client did not receive response");
+  Ztcp_CHECK_RT(state.clientConnected.load_(), "client did not connect");
+  Ztcp_CHECK_RT(state.serverConnected.load_(), "server did not connect");
+  Ztcp_CHECK_RT(state.clientTx.inCount >= 1, "Tx ingress count is zero");
+  Ztcp_CHECK_RT(state.clientTx.inBytes >= (sizeof(Ping) - 1),
     "Tx ingress bytes omit ping");
-  ZTCP_CHECK_RT(!state.clientRx.count, "Rx queue did not drain");
-  ZTCP_CHECK_RT(!state.clientTx.count, "Tx queue did not drain");
+  Ztcp_CHECK_RT(!state.clientRx.count, "Rx queue did not drain");
+  Ztcp_CHECK_RT(!state.clientTx.count, "Tx queue did not drain");
 
   bool clientStopped = client.stop();
   bool serverStopped = server.stop();
-  ZTCP_CHECK_RT(clientStopped && serverStopped, "TCP hubs failed to stop");
+  Ztcp_CHECK_RT(clientStopped && serverStopped, "TCP hubs failed to stop");
   client.final();
   server.final();
   mx.stop();
@@ -647,7 +647,7 @@ struct BindServer::Link : Ztcp::SrvLink<BindServer, Link, Ztcp::RxBufAlloc<128>>
     if (setupRejected) app()->discardedSetup.post();
   }
   void bindingRejected_(Cxn *cxn) {
-    ZTCP_CHECK_RT(!cxn && app()->rxInvoked(), "native setup rejection identified a live socket");
+    Ztcp_CHECK_RT(!cxn && app()->rxInvoked(), "native setup rejection identified a live socket");
     setupRejected = true;
   }
   void connected(Ztcp::Connected) { ++ready; }
@@ -706,7 +706,7 @@ int BindServer::processPending(Native *cxn, Ztcp::RxStream &rx)
   reply->append("ack");
   if (reply->failed() || !cxn->send(ZuMv(reply))) return -1;
   cxn->bind_(target, [cxn](bool ok) {
-    ZTCP_CHECK_RT(ok, "pending bind rejected");
+    Ztcp_CHECK_RT(ok, "pending bind rejected");
     if (!ok) cxn->disconnect_(false);
   });
   return 1;
@@ -715,7 +715,7 @@ int BindServer::processPending(Native *cxn, Ztcp::RxStream &rx)
 void BindServer::queueIncumbent()
 {
   auto cxn = ZmRef(b->cxn());
-  if (!cxn) { ZTCP_CHECK_RT(false, "incumbent vanished"); queued.post(); return; }
+  if (!cxn) { Ztcp_CHECK_RT(false, "incumbent vanished"); queued.post(); return; }
   displacing = cxn;
   auto out = b->txStream();
   for (unsigned i = 0; i < QueuedPings; ++i) out << Ping;
@@ -725,7 +725,7 @@ void BindServer::queueIncumbent()
     queueTelemetry(*incumbent, rx, tx);
     admitted = unsigned(tx.inCount);
     mx()->txRun([this, cxn = ZuMv(cxn)] {
-      ZTCP_CHECK_RT(cxn->txQueue.count_() > 1, "displaced output did not queue");
+      Ztcp_CHECK_RT(cxn->txQueue.count_() > 1, "displaced output did not queue");
       queued.post();
     });
   });
@@ -736,28 +736,28 @@ void BindServer::move()
   auto cxn = a->cxn();
   auto incumbent = b->cxn();
   if (!cxn || !incumbent) {
-    ZTCP_CHECK_RT(false, "missing original connection");
+    Ztcp_CHECK_RT(false, "missing original connection");
     moved.post();
     return;
   }
-  ZTCP_CHECK_RT(incumbent->rxParked(), "displaced connection did not park");
+  Ztcp_CHECK_RT(incumbent->rxParked(), "displaced connection did not park");
   delay = incumbent;
   auto stale = a->txStream();
   stale << "stale";
   auto finish = a->txStream();
   cxn->bind_(b, [this, cxn, stale = ZuMv(stale)](bool ok) mutable {
-    ZTCP_CHECK_RT(ok && b->cxn() == cxn && !a->cxn(), "move to occupied link failed");
+    Ztcp_CHECK_RT(ok && b->cxn() == cxn && !a->cxn(), "move to occupied link failed");
     if (!ok) { moved.post(); return; }
-    ZTCP_CHECK_RT(b->lost == 1 && a->lost == 1, "wrong binding loss count after displacement");
+    Ztcp_CHECK_RT(b->lost == 1 && a->lost == 1, "wrong binding loss count after displacement");
     holdB = false;
     auto ready = b->ready;
     bool same = false;
     cxn->bind_(b, [&same](bool ok) { same = ok; });
-    ZTCP_CHECK_RT(same && b->ready == ready, "same-link bind was not idempotent");
+    Ztcp_CHECK_RT(same && b->ready == ready, "same-link bind was not idempotent");
     sendBytes(*b, "bound");
     cxn->bind_(a, [this, cxn, stale = ZuMv(stale)](bool ok) mutable {
-      ZTCP_CHECK_RT(ok && a->cxn() == cxn && !b->cxn(), "move back to origin failed");
-      ZTCP_CHECK_RT(a->ready == 2 && b->lost == 2, "wrong callback count after round trip");
+      Ztcp_CHECK_RT(ok && a->cxn() == cxn && !b->cxn(), "move back to origin failed");
+      Ztcp_CHECK_RT(a->ready == 2 && b->lost == 2, "wrong callback count after round trip");
       stale.flush();
       moved.post();
     });
@@ -770,14 +770,14 @@ void BindServer::finishFirst()
   auto cxn = a->cxn();
   auto incumbent = b->cxn();
   if (!cxn || !incumbent) {
-    ZTCP_CHECK_RT(false, "missing connection for finish-first case");
+    Ztcp_CHECK_RT(false, "missing connection for finish-first case");
     rejected.post();
     return;
   }
   auto finish = a->txStream();
   finish << Zi::finish();
   cxn->bind_(b, [this, incumbent = ZmRef(incumbent)](bool ok) {
-    ZTCP_CHECK_RT(!ok && b->cxn() == incumbent, "finish-first bind displaced incumbent");
+    Ztcp_CHECK_RT(!ok && b->cxn() == incumbent, "finish-first bind displaced incumbent");
     rejected.post();
   });
 }
@@ -951,7 +951,7 @@ void testDial()
     client.rxRun([&client, &server] {
       client.dial<DialClient::Link>(server.localIP(), server.port);
       client.stop([&client](bool ok) {
-        ZTCP_CHECK_RT(ok, "client stop failed during pending dial");
+        Ztcp_CHECK_RT(ok, "client stop failed during pending dial");
         client.stopped.post();
       });
     });
@@ -1048,7 +1048,7 @@ void testConnectRace(unsigned mode)
     }
     if (mode == ConnectRace::Stop) {
       client.stop([&client](bool ok) {
-        ZTCP_CHECK_RT(ok, "client stop failed during preselected setup");
+        Ztcp_CHECK_RT(ok, "client stop failed during preselected setup");
         client.stopped.post();
       });
       bool stoppedEarly = !client.stopped.timedwait(Zm::now(1));

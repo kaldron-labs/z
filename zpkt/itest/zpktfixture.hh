@@ -22,7 +22,7 @@ struct Interface {
 
 class Environment {
 public:
-  explicit Environment(const char *module = ZPKT_XDP_MODULE) : m_module{module} { }
+  explicit Environment(const char *module = Zpkt_XDP_MODULE) : m_module{module} { }
 
   ZuUnion<void, ZeException> open(
     ZmRef<Zpkt::Nif> &nif, ZiMultiplex *mx, const Interface &params)

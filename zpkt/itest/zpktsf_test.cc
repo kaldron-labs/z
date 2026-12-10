@@ -335,7 +335,7 @@ struct Fixture {
 
   bool init(const char *name) {
     auto cf = ZpktTest::object();
-    ZpktTest::value(cf.ptr(), "module", ZPKT_SF_MODULE);
+    ZpktTest::value(cf.ptr(), "module", Zpkt_SF_MODULE);
     auto entry = ZpktTest::object(ZpktTest::object(cf.ptr(), "interfaces"), name);
     ZpktTest::value(entry, "rxDepth", Depth);
     ZpktTest::value(entry, "txDepth", Depth);

@@ -322,7 +322,7 @@ static void testVector()
   if (!bound) { if (wire >= 0) close(wire); return; }
 
   ZiMultiplex mx{ZiMxParams{}.scheduler(configureSender)};
-  ZpktTest::Environment env{ZPKT_XDP_TEST_MODULE};
+  ZpktTest::Environment env{Zpkt_XDP_TEST_MODULE};
   ZmRef<Zpkt::Nif> instance;
   auto rx = ZpktTest::pool(Zi::IOBufType::Rx, RxSlots, 1514);
   auto tx = ZpktTest::pool(Zi::IOBufType::TxTCP, TxCount - 1, 128);
@@ -767,7 +767,7 @@ static void testSenderProgress()
 {
   ZuTestScopeRT(testSenderProgress);
   enum { Budget = 32, Initial = 80, More = 16, Total = Initial + More + 1 };
-  ZpktTest::Environment env{ZPKT_XDP_TEST_MODULE};
+  ZpktTest::Environment env{Zpkt_XDP_TEST_MODULE};
   ZmRef<Zpkt::Nif> instance;
   auto rx = ZpktTest::pool(Zi::IOBufType::Rx, RxSlots, 1514);
   auto tx = ZpktTest::pool(Zi::IOBufType::TxTCP, Initial + More, 128);
@@ -1096,7 +1096,7 @@ static void testOffloadWire()
   ZuCheckRT(bound, log_("bind independent peer for emulated checksum metadata"));
   if (!bound) { if (wire >= 0) close(wire); return; }
   ZiMultiplex mx{ZiMxParams{}.scheduler(configureSender)};
-  ZpktTest::Environment env{ZPKT_XDP_TEST_MODULE};
+  ZpktTest::Environment env{Zpkt_XDP_TEST_MODULE};
   ZmRef<Zpkt::Nif> instance;
   auto rx = ZpktTest::pool(Zi::IOBufType::Rx, RxSlots, 1514);
   auto tx = ZpktTest::pool(Zi::IOBufType::TxTCP, 2, 2048);

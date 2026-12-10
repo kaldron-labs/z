@@ -8,7 +8,7 @@ import { casesTap, fixture, PAIRS, positiveSeconds, programManifest, retainError
 
 function credentials(root) {
   function openssl(expected, ...args) {
-    const command = [process.env.ZFIX_TEST_OPENSSL || 'openssl', ...args];
+    const command = [process.env.Zfix_TEST_OPENSSL || 'openssl', ...args];
     const result = spawnSync(command[0], args, { timeout: 30_000, encoding: 'utf8' });
     appendFileSync(join(root, 'openssl.jsonl'), JSON.stringify({
       command, exit: result.status, output: (result.stdout ?? '') + (result.stderr ?? '')

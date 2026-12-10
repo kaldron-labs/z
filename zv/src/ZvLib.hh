@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZV_EXPORTS
+#ifdef Zv_EXPORTS
 #define ZvAPI ZuExport_API
 #define ZvExplicit ZuExport_Explicit
 #else

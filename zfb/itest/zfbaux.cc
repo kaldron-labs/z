@@ -4,10 +4,10 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef ZFLATC_HEADER
-#define ZFLATC_HEADER <zflatcgen.hh>
+#ifndef Zflatc_HEADER
+#define Zflatc_HEADER <zflatcgen.hh>
 #endif
-#include ZFLATC_HEADER
+#include Zflatc_HEADER
 
 unsigned flatcFields()
 {

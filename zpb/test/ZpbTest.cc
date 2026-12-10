@@ -94,14 +94,14 @@ Zpb::AsMessage<"test.ExplicitSkipRow"> Zpb_Fmt(ExplicitSkipRow *);
 using ExplicitSkipHandler = Zpb::As<ExplicitSkipRow>::Handler<ExplicitSkipRow>;
 ZuAssert(ExplicitSkipHandler::number<ZfField(ExplicitSkipRow, retired)>() == 8);
 
-// Compile each ZPB_BAD_* branch separately; each must fail to compile.
-#if defined(ZPB_BAD_MIXED)
+// Compile each Zpb_BAD_* branch separately; each must fail to compile.
+#if defined(Zpb_BAD_MIXED)
 struct Bad { uint32_t first, last; };
 ZfStruct(, (Bad, PB),
   (first, (PB::FieldID<1>), UInt32), (last,, UInt32));
 Zpb::AsMessage<"test.Bad"> Zpb_Fmt(Bad *);
 ZuAssert(sizeof(Zpb::As<Bad>::Handler<Bad>) > 0);
-#elif defined(ZPB_BAD_SKIP)
+#elif defined(Zpb_BAD_SKIP)
 struct Bad { uint32_t first, last; };
 ZfStruct(, (Bad, PB),
   (first, (PB::FieldID<1>),	UInt32),
@@ -109,20 +109,20 @@ ZfStruct(, (Bad, PB),
   (last, (PB::FieldID<3>),	UInt32));
 Zpb::AsMessage<"test.Bad"> Zpb_Fmt(Bad *);
 ZuAssert(sizeof(Zpb::As<Bad>::Handler<Bad>) > 0);
-#elif defined(ZPB_BAD_DUP)
+#elif defined(Zpb_BAD_DUP)
 struct Bad { uint32_t first, last; };
 ZfStruct(, (Bad, PB),
   (first, (PB::FieldID<1>),	UInt32),
   (last, (PB::FieldID<1>),	UInt32));
 Zpb::AsMessage<"test.Bad"> Zpb_Fmt(Bad *);
 ZuAssert(sizeof(Zpb::As<Bad>::Handler<Bad>) > 0);
-#elif defined(ZPB_BAD_RESERVED)
+#elif defined(Zpb_BAD_RESERVED)
 struct Bad { uint32_t value; };
 ZfStruct(, (Bad, PB), (value, (PB::FieldID<19000>), UInt32));
 Zpb::AsMessage<"test.Bad"> Zpb_Fmt(Bad *);
 using BadHandler = Zpb::As<Bad>::Handler<Bad>;
 ZuAssert(BadHandler::number<ZfField(Bad, value)>() == 19000);
-#elif defined(ZPB_BAD_ALT_COLLISION)
+#elif defined(Zpb_BAD_ALT_COLLISION)
 struct BadAlt { uint32_t value; };
 ZfStruct(, (BadAlt, PB), (value, (PB::FieldID<1>), UInt32));
 Zpb::AsMessage<"test.BadAlt"> Zpb_Fmt(BadAlt *);
@@ -134,14 +134,14 @@ ZfStruct(, (Bad, PB),
   (choice, (Mutable), UDT), (id, (PB::FieldID<4>), UInt32));
 Zpb::AsMessage<"test.Bad"> Zpb_Fmt(Bad *);
 ZuAssert(sizeof(Zpb::As<Bad>::Handler<Bad>) > 0);
-#elif defined(ZPB_BAD_ALT_DUP)
+#elif defined(Zpb_BAD_ALT_DUP)
 struct BadAlt { uint32_t value; };
 ZfStruct(, (BadAlt, PB), (value, (PB::FieldID<1>), UInt32));
 Zpb::AsMessage<"test.BadAlt"> Zpb_Fmt(BadAlt *);
 using BadUnion = Zpb::AsUnion<"test.Bad",
   Zpb::Alt<"first", 4, BadAlt>, Zpb::Alt<"second", 4, BadAlt>>;
 ZuAssert(sizeof(BadUnion) > 0);
-#elif defined(ZPB_BAD_ALT_RESERVED)
+#elif defined(Zpb_BAD_ALT_RESERVED)
 struct BadAlt { uint32_t value; };
 ZfStruct(, (BadAlt, PB), (value, (PB::FieldID<1>), UInt32));
 Zpb::AsMessage<"test.BadAlt"> Zpb_Fmt(BadAlt *);

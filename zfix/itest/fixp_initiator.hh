@@ -329,8 +329,8 @@ template <bool Mixed> static void initiator()
   auto &mx = transport.mx();
   Native::ServerParams sp{&mx, "3", "4"};
   Native::ClientParams cp{&mx, "3", "4"};
-#ifdef ZFIX_TEST_TLS
-  auto cert = getenv("ZFIX_TEST_CERT"), key = getenv("ZFIX_TEST_KEY");
+#ifdef Zfix_TEST_TLS
+  auto cert = getenv("Zfix_TEST_CERT"), key = getenv("Zfix_TEST_KEY");
   ZuCheckRT(cert && key, return);
   sp.certPath(cert).keyPath(key).pendingAccepts(1);
   cp.caPath(cert);

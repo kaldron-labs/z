@@ -51,7 +51,7 @@ static void loop()
   ZmRef<Zpkt::Env> env = new Zpkt::Env;
   env->nifQueryFn(unexpectedQuery);
   auto cf = ZpktTest::object();
-  ZpktTest::value(cf.ptr(), "module", ZPKT_SF_MODULE);
+  ZpktTest::value(cf.ptr(), "module", Zpkt_SF_MODULE);
   auto entry = ZpktTest::object(ZpktTest::object(cf.ptr(), "interfaces"), "_loop");
   ZpktTest::value(entry, "rxDepth", 1);
   ZpktTest::value(entry, "txDepth", 1);
@@ -176,7 +176,7 @@ static void loopBurst()
   ZiMultiplex mx;
   ZmRef<Zpkt::Env> env = new Zpkt::Env;
   auto cf = ZpktTest::object();
-  ZpktTest::value(cf.ptr(), "module", ZPKT_SF_MODULE);
+  ZpktTest::value(cf.ptr(), "module", Zpkt_SF_MODULE);
   auto entry = ZpktTest::object(ZpktTest::object(cf.ptr(), "interfaces"), "_loop");
   ZpktTest::value(entry, "rxDepth", 2);
   ZpktTest::value(entry, "txDepth", 2);

@@ -179,7 +179,7 @@ static void fixture()
 {
   ZuTestScope(fixture);
   ZtString<> input;
-  const Zi::Path source{ZV_XML_TEST_SRCDIR "/schema-fixture.xml"};
+  const Zi::Path source{Zv_XML_TEST_SRCDIR "/schema-fixture.xml"};
   ZuCheck(read(source, input), return);
   auto alternate = input;
   prefixes(alternate);

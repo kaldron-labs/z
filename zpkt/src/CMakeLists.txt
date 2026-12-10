@@ -7,7 +7,7 @@ if(NOT Z_HAVE_NFT_TABLE_F_OWNER)
 endif()
 
 z_add_library(Zpkt
-  EXPORTS ZPKT_EXPORTS
+  EXPORTS Zpkt_EXPORTS
   SOURCES ZpktLib.cc Zpkt.cc ZpktNif.cc ZpktIngress.cc ZpktEnv.cc
   HEADERS ZpktLib.hh Zpkt.hh ZpktPlugin.hh ZpktEnv.hh
   PRIVATE_HEADERS ZpktNif.hh)

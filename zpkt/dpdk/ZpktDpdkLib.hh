@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZPKT_DPDK_EXPORTS
+#ifdef Zpkt_DPDK_EXPORTS
 #define ZpktDPDKAPI ZuExport_API
 #define ZpktDPDKExplicit ZuExport_Explicit
 #else

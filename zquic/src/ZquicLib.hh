@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZQUIC_EXPORTS
+#ifdef Zquic_EXPORTS
 #define ZquicAPI ZuExport_API
 #define ZquicExplicit ZuExport_Explicit
 #else

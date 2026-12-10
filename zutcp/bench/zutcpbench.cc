@@ -268,7 +268,7 @@ static void initEnv(Zpkt::Env *env, const Config &cf, Zpkt::CfString &module)
       if (field.p<0>() == "module") { haveModule = true; break; }
     // ZvCf allocated this tree for this invocation. Supply the build-tree
     // module when the file only describes EAL and its interface mappings.
-    if (!haveModule) value(const_cast<Node *>(root), "module", ZUTCP_DPDK_MODULE);
+    if (!haveModule) value(const_cast<Node *>(root), "module", Zutcp_DPDK_MODULE);
     Zpkt::PluginLoadCf config;
     ZfCf::handler<Zpkt::PluginLoadCf>(root).update(config);
     module = ZuMv(config.module);
@@ -281,7 +281,7 @@ static void initEnv(Zpkt::Env *env, const Config &cf, Zpkt::CfString &module)
   auto interfaces = ZfCf::newNode<Node::Object>(root.ptr());
   auto nif = ZfCf::newNode<Node::Object>(interfaces.ptr());
   bool xdp = cf.backend == Backend::Xdp;
-  module = xdp ? ZUTCP_XDP_MODULE : ZUTCP_AFP_MODULE;
+  module = xdp ? Zutcp_XDP_MODULE : Zutcp_AFP_MODULE;
   value(root.ptr(), "module", module);
   if (*cf.rxSpin) value(nif.ptr(), "rxSpin", cf.rxSpin.val());
   if (xdp) {

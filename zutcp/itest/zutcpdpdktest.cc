@@ -22,7 +22,7 @@
 using namespace ZuTestUtil;
 using namespace ZutcpDpdkTest;
 
-#define ZUTCP_CHECK_1(condition, ...) ZuCheckRT((condition), log_(__VA_ARGS__))
+#define Zutcp_CHECK_1(condition, ...) ZuCheckRT((condition), log_(__VA_ARGS__))
 
 enum { TCPPort = 18210, UDPPortA = 18211, UDPPortB = 18212 };
 
@@ -58,7 +58,7 @@ struct StreamInput : Ztcp_::RxQueue::Node { using Ztcp_::RxQueue::Node::Node; };
 static bool checked(Result result, const char *description)
 {
   bool ok = result.is<void>();
-  ZUTCP_CHECK_1(ok, description, " [", ZpktDpdkTest::errorText(result.p<ZeException>()), "]");
+  Zutcp_CHECK_1(ok, description, " [", ZpktDpdkTest::errorText(result.p<ZeException>()), "]");
   return ok;
 }
 
@@ -83,24 +83,24 @@ struct Peer {
     auto opened = env->nif(&mx, link.selector);
     if (opened.is<ZeException>()) return checked(opened.p<ZeException>(), "open named device");
     device = opened.p<Zpkt::Nif *>();
-    ZUTCP_CHECK_1((device->name() == ZuCSpan{link.selector} && fixture.ifindex[index] &&
+    Zutcp_CHECK_1((device->name() == ZuCSpan{link.selector} && fixture.ifindex[index] &&
 	device->mx() == &mx && !device->ifindex() &&
 	device->mtu() == 1500 && device->rxQueues() == 1 &&
 	device->mac() == ZuBSpan{link.address.addr_bytes, 6} &&
 	!device->allocated() && device->state() == ZmEngineState::Stopped),
       "resolve native Ethernet geometry with a distinct Linux routing interface [", index, "]");
     auto repeatedNif = env->nif(&mx, link.selector);
-    ZUTCP_CHECK_1(repeatedNif.is<Zpkt::Nif *>() && repeatedNif.p<Zpkt::Nif *>() == device.ptr(),
+    Zutcp_CHECK_1(repeatedNif.is<Zpkt::Nif *>() && repeatedNif.p<Zpkt::Nif *>() == device.ptr(),
       "identical named lookup returns the existing device");
     ZiMultiplex conflictingMx;
-    ZUTCP_CHECK_1(
+    Zutcp_CHECK_1(
       env->nif(&conflictingMx, link.selector).is<ZeException>() && device->mx() == &mx,
       "a conflicting multiplexer preserves the originally opened device");
     auto moving = device;
     bool noRoute = false;
     try { tcp->init(&mx, env, ZuMv(moving), tcpParams(0)); }
     catch (ZeException &) { noRoute = true; }
-    ZUTCP_CHECK_1(noRoute && moving.ptr() == device.ptr(),
+    Zutcp_CHECK_1(noRoute && moving.ptr() == device.ptr(),
       "a native device without a Linux ifindex requires explicit routing configuration");
     if (!noRoute) return false;
     auto params = tcpParams(fixture.ifindex[index]);
@@ -111,12 +111,12 @@ struct Peer {
     catch (ZeException &e) {
       std::cerr << e << '\n' << std::flush;
     }
-    ZUTCP_CHECK_1(!moving && repeated,
+    Zutcp_CHECK_1(!moving && repeated,
       "moved-from repeated TCP init identifies the owned device");
     bool routingChanged = false;
     try { tcp->init(&mx, env, ZuMv(moving), tcpParams(fixture.ifindex[index ^ 1])); }
     catch (ZeException &) { routingChanged = true; }
-    ZUTCP_CHECK_1(routingChanged,
+    Zutcp_CHECK_1(routingChanged,
       "repeated initialization rejects a different routing interface");
     if (!index) {
       auto alt = env->nif(&mx, Links[1].selector);
@@ -128,12 +128,12 @@ struct Peer {
         std::cerr << e << '\n' << std::flush;
         rejected = true;
       }
-      ZUTCP_CHECK_1(rejected && other &&
+      Zutcp_CHECK_1(rejected && other &&
 	  other->mx() == &mx,
 	"conflicting TCP init leaves a different eligible device with its caller");
       other->final();
     }
-    ZUTCP_CHECK_1(mx.plugin() == tcp.ptr(),
+    Zutcp_CHECK_1(mx.plugin() == tcp.ptr(),
       "constructor-injected plugin retains identity after repeated initialization");
 
     if (index) rx = mx.allocator<Zi::IOBufType::Rx, StreamInput>(128);
@@ -145,18 +145,18 @@ struct Peer {
     udpTx = mx.allocator<Zi::IOBufType::TxUDP>(16);
     app = mx.allocator<Zi::IOBufType::App>();
     if (!rx || !reconnectRx || !udpRx || !tx || !smallTx || !udpTx || !app) {
-      ZUTCP_CHECK_1(false, "register every typed handle before the first allocation attempt");
+      Zutcp_CHECK_1(false, "register every typed handle before the first allocation attempt");
       return false;
     }
     auto stub = rx->allocBuf();
     auto udpStub = udpRx->allocBuf();
-    ZUTCP_CHECK_1(rx != reconnectRx && rx != udpRx && rx->pool == reconnectRx->pool &&
+    Zutcp_CHECK_1(rx != reconnectRx && rx != udpRx && rx->pool == reconnectRx->pool &&
 	udpRx->pool == rx->pool && rx->pool->type == Zi::IOBufType::Rx &&
 	stub && stub->registered() && !stub->data_() && udpStub && !udpStub->data_() &&
 	dynamic_cast<UDPInput *>(udpStub.ptr()) && !tx->allocBuf() && !smallTx->allocBuf() &&
 	!udpTx->allocBuf(),
       "typed Rx stubs share backingless ingress and Tx remains deferred");
-    ZUTCP_CHECK_1(tx->pool != smallTx->pool && tx->pool != udpTx->pool &&
+    Zutcp_CHECK_1(tx->pool != smallTx->pool && tx->pool != udpTx->pool &&
 	tx->pool->type == Zi::IOBufType::TxTCP && smallTx->pool->type == Zi::IOBufType::TxTCP &&
 	udpTx->pool->type == Zi::IOBufType::TxUDP && tx->size == device->mtu() + 14 &&
 	smallTx->size == 192 + 114 && smallTx->headRoom == 114 && smallTx->pool->align == 256,
@@ -607,7 +607,7 @@ static void heldOwnership(Peers &pair)
     });
     owner.wait();
     bool ready = opened && wait(endpoint.ready);
-    ZUTCP_CHECK_1(ready, "open retained endpoint profile ", mode);
+    Zutcp_CHECK_1(ready, "open retained endpoint profile ", mode);
     if (!ready) { finish(); return; }
     bool prepared = false, accepted = false;
     uint8_t *frame = nullptr;
@@ -627,7 +627,7 @@ static void heldOwnership(Peers &pair)
       return packet;
     };
     auto packet = accepted ? take() : nullptr;
-    ZUTCP_CHECK_1(prepared && accepted && packet,
+    Zutcp_CHECK_1(prepared && accepted && packet,
       "submit through TCP/endpoint into the actual PMD");
     if (!packet) { finish(); return; }
     auto slot = Zpkt::Dpdk::BufPool::slot(packet);
@@ -656,7 +656,7 @@ static void heldOwnership(Peers &pair)
       owner.post();
     });
     owner.wait();
-    ZUTCP_CHECK_1(refused,
+    Zutcp_CHECK_1(refused,
       "held PMD bytes/refcount/admission survive changed ACK/window/options");
     rte_pktmbuf_free(packet);
     auto retired = [&peer, &owner]() {
@@ -710,7 +710,7 @@ static void heldOwnership(Peers &pair)
       bool stopped = peer.mx.stop();
       release.join();
       bool restarted = peer.mx.start();
-      ZUTCP_CHECK_1(stopped && observed && restarted && !peer.device->error(),
+      Zutcp_CHECK_1(stopped && observed && restarted && !peer.device->error(),
 	"stop drains the held PMD submission unchanged and restarts on the same arena");
     } else if (packet) rte_pktmbuf_free(packet);
     bool second = retired();
@@ -725,7 +725,7 @@ static void heldOwnership(Peers &pair)
       owner.post();
     });
     owner.wait();
-    ZUTCP_CHECK_1(recovery && second && before && returned,
+    Zutcp_CHECK_1(recovery && second && before && returned,
       "same backing recovers after PMD release and returns once; ACK-before-CQ ", bool(mode & 1));
     if (!finished) finish();
   }
@@ -834,15 +834,15 @@ static void testDpdk()
   Fixture fixture;
   if (!checked(fixture.network(), "set up two dummy links in an isolated network namespace"))
     return;
-  ZUTCP_CHECK_1(checksFatalHandoff("allocated", "!xdp || !xdp->allocated()"),
+  Zutcp_CHECK_1(checksFatalHandoff("allocated", "!xdp || !xdp->allocated()"),
     "separate EAL process aborts specifically on preallocated handoff");
-  ZUTCP_CHECK_1(checksFatalHandoff("repeat", "!xdp || !xdp->allocated()"),
+  Zutcp_CHECK_1(checksFatalHandoff("repeat", "!xdp || !xdp->allocated()"),
     "repeat init checks a supplied device's allocation before comparing ownership");
-  ZUTCP_CHECK_1(checksFatalHandoff("device-mx", "xdp->mx() == mx_"),
+  Zutcp_CHECK_1(checksFatalHandoff("device-mx", "xdp->mx() == mx_"),
     "device handoff to a different multiplexer is fatal");
   if (!checked(fixture.devices(), "initialize EAL and register two named stock ring ports"))
     return;
-  ZUTCP_CHECK_1(fixture.runtime.env()->loopback(),
+  Zutcp_CHECK_1(fixture.runtime.env()->loopback(),
     "the loaded DPDK Env supports backend loopback");
   ZuTestCallRT(noStartFinal, fixture, false);
   ZuTestCallRT(noStartFinal, fixture, true);
@@ -857,17 +857,17 @@ static void testDpdk()
     plugin = a.tcp;
     failAllocation(2);
     auto failure = a.mx.alloc();
-    ZUTCP_CHECK_1(failure.is<ZeException>() && allocationRolledBack() && !device->allocated() &&
+    Zutcp_CHECK_1(failure.is<ZeException>() && allocationRolledBack() && !device->allocated() &&
 	a.mx.state() == ZmEngineState::Stopped && !a.tx->allocBuf(),
       "partial native allocation failure frees provisional resources through the mux");
-    ZUTCP_CHECK_1((!a.mx.allocator<Zi::IOBufType::Rx, TCPInput>(128) &&
+    Zutcp_CHECK_1((!a.mx.allocator<Zi::IOBufType::Rx, TCPInput>(128) &&
 	!a.mx.allocator<Zi::IOBufType::TxTCP>() && !a.mx.allocator<Zi::IOBufType::App>() &&
 	a.app->allocBuf()),
       "failed allocation freezes new registrations while existing App storage remains available");
     failAllocation(0);
     if (!checked(a.mx.alloc(), "retry allocation with the frozen pool collection")) return;
     auto nativeIngress = ZpktDpdkTest::native(a.rx->pool);
-    ZUTCP_CHECK_1(nativeIngress && a.mx.alloc().is<void>() &&
+    Zutcp_CHECK_1(nativeIngress && a.mx.alloc().is<void>() &&
 	ZpktDpdkTest::native(a.rx->pool) == nativeIngress && !b.device->allocated(),
       "repeated stopped alloc reuses A's backing and B still awaits implicit allocation");
     auto hold = a.smallTx->allocBuf(nullptr, 16);
@@ -881,7 +881,7 @@ static void testDpdk()
     };
     failActivation();
     bool activated = a.mx.start();
-    ZUTCP_CHECK_1(!activated && activationFailed() && device->allocated() && !device->ready() &&
+    Zutcp_CHECK_1(!activated && activationFailed() && device->allocated() && !device->ready() &&
 	a.mx.state() == ZmEngineState::Stopped && portStopped(fixture.ports[0].name()) &&
 	intact(),
       "failure after native start deactivates both queues and preserves caller-held Tx backing");
@@ -889,18 +889,18 @@ static void testDpdk()
     for (bool v6 : {false, true}) for (unsigned cycle = 0; cycle < 3; ++cycle) {
       bool startA = a.mx.start();
       bool startB = b.mx.start();
-      ZUTCP_CHECK_1(startA && startB && a.device->ready() && b.device->ready() &&
+      Zutcp_CHECK_1(startA && startB && a.device->ready() && b.device->ready() &&
 	  a.device->allocated() && b.device->allocated() && intact(),
 	"start/restart both plugins with retained backing [IPv", v6 ? 6 : 4,
 	", cycle ", cycle, "]");
       if (!startA || !startB) return;
-      if (!cycle) ZUTCP_CHECK_1(a.path(0, v6) && b.path(1, v6),
+      if (!cycle) Zutcp_CHECK_1(a.path(0, v6) && b.path(1, v6),
 	"route and static neighbor use the Linux links with native MAC and MTU [IPv",
 	v6 ? 6 : 4, "]");
       if (!v6 && !cycle) ZuTestCallRT(heldOwnership, pair);
       ZuTestCallRT(traffic, pair, cycle != 1, cycle != 0, cycle == 0, v6);
       auto other = fixture.runtime.env()->nif(&a.mx, "net_ring_loopa");
-      ZUTCP_CHECK_1(a.mx.state() == ZmEngineState::Stopped &&
+      Zutcp_CHECK_1(a.mx.state() == ZmEngineState::Stopped &&
 	  b.mx.state() == ZmEngineState::Stopped &&
 	  a.device->allocated() && b.device->allocated() && intact() &&
 	  other.is<ZeException>(),
@@ -908,14 +908,14 @@ static void testDpdk()
     }
     hold = nullptr;
     auto recycled = a.smallTx->allocBuf();
-    ZUTCP_CHECK_1(recycled && recycled->data_() == address,
+    Zutcp_CHECK_1(recycled && recycled->data_() == address,
       "returning the caller-held buffer makes that exact slot reusable");
   }
-  ZUTCP_CHECK_1(device && plugin && !device->mx() && !plugin->mx() && !device->allocated(),
+  Zutcp_CHECK_1(device && plugin && !device->mx() && !plugin->mx() && !device->allocated(),
     "mux destruction finalizes both instances after the last stop");
   ZiMultiplex next;
   auto fresh = fixture.runtime.env()->nif(&next, Links[0].selector);
-  ZUTCP_CHECK_1(fresh.is<Zpkt::Nif *>(),
+  Zutcp_CHECK_1(fresh.is<Zpkt::Nif *>(),
     "a fresh device can claim the port after mux finalization");
   if (fresh.is<Zpkt::Nif *>()) {
     ZmRef<Zpkt::Nif> opened = fresh.p<Zpkt::Nif *>();

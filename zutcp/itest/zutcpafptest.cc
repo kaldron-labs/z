@@ -183,7 +183,7 @@ static bool run(bool server, const char *interface, const char *address)
   }), stack};
 
   auto cf = ZpktTest::object();
-  ZpktTest::value(cf.ptr(), "module", ZUTCP_AFP_MODULE);
+  ZpktTest::value(cf.ptr(), "module", Zutcp_AFP_MODULE);
   auto entry = ZpktTest::object(ZpktTest::object(cf.ptr(), "interfaces"), interface);
   ZpktTest::value(entry, "rxSpin", "0");
   try { env->init(cf.ptr()); }
@@ -221,8 +221,8 @@ static void testExchange(bool ipv6)
     if (fd < 0 || dup2(fd, STDOUT_FILENO) < 0 || dup2(fd, STDERR_FILENO) < 0) _exit(126);
     close(fd);
     execlp("unshare", "unshare", "--mount", "--net", "--propagation", "private",
-      "/bin/bash", ZUTCP_AFP_FIXTURE, ipv6 ? "6" : "4", directory.data(),
-      ZUTCP_AFP_PROGRAM, static_cast<char *>(nullptr));
+      "/bin/bash", Zutcp_AFP_FIXTURE, ipv6 ? "6" : "4", directory.data(),
+      Zutcp_AFP_PROGRAM, static_cast<char *>(nullptr));
     _exit(127);
   }
   int status = -1;

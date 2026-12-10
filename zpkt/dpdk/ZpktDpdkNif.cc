@@ -548,7 +548,7 @@ void Nif::finishStop()
   // A last publisher may announce the pool after the drain observes it empty.
   // A clean run needs a drain begun with no outstanding work and no publishers.
   if (retired == Burst || m_txReturns.active() || (!m_txOutstanding && !quiesced)) {
-#ifdef ZPKT_DPDK_TEST
+#ifdef Zpkt_DPDK_TEST
     if (m_txReturns.active()) ZpktTestDpdkReturns(ReturnPoint::Wait, 0);
 #endif
     mx()->push([this] { finishStop(); }, mx()->txThread());
@@ -692,7 +692,7 @@ unsigned Nif::drainTx(unsigned budget)
       ZmAssert_(count <= m_txOutstanding);
       m_txOutstanding -= count;
       retired += count;
-#ifdef ZPKT_DPDK_TEST
+#ifdef Zpkt_DPDK_TEST
       ZpktTestDpdkReturns(ReturnPoint::Visit, count);
 #endif
       for (unsigned i = 0; i < count; ++i)

@@ -11,6 +11,7 @@ export const cppChecks = [
   'anonymous_namespace',
   'named_or_scoped_enum',
   'integer_constant_macro',
+  'macro_module_prefix',
   'builtin_source_location',
   'function_pointer_typedef',
   'sfinae_default',

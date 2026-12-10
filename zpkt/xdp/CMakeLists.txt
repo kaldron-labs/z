@@ -15,4 +15,4 @@ endif()
 
 z_add_packet_backend(Zpkt_xdp SOURCES ZpktXdp.cc ZpktPool.cc ZpktUMem.cc ZpktBPF.cc ZpktTx.cc
   HEADERS ZpktXdpLib.hh ZpktXdpCf.hh ZpktPool.hh ZpktRing.hh ZpktUMem.hh ZpktBPF.hh ZpktTx.hh)
-target_compile_definitions(Zpkt_xdp PRIVATE ZPKT_XDP_EXPORTS)
+target_compile_definitions(Zpkt_xdp PRIVATE Zpkt_XDP_EXPORTS)

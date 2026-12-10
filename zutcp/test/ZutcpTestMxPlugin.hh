@@ -231,7 +231,7 @@ private:
 inline ZmRef<Zpkt::Env> fixtureEnv()
 {
   ZmRef<Zpkt::Env> env = new Zpkt::Env;
-  auto cf = ZpktTest::config(ZUTCP_TEST_PLUGIN);
+  auto cf = ZpktTest::config(Zutcp_TEST_PLUGIN);
   env->init(cf.ptr());
   return env;
 }
@@ -328,7 +328,7 @@ inline ZmRef<Zpkt::Nif> openXdp(
   if (!if_indextoname(interface, name))
     throw ZeEXCEPT(Error, "ZutcpTest", "missing Linux interface");
   auto cf = ZpktTest::config(
-    ZUTCP_XDP_MODULE, static_cast<const char *>(name), sender, spin, spin);
+    Zutcp_XDP_MODULE, static_cast<const char *>(name), sender, spin, spin);
   env->init(cf.ptr());
   auto opened = env->nif(mx, static_cast<const char *>(name));
   if (opened.is<ZeException>()) throw ZuMv(opened).p<ZeException>();

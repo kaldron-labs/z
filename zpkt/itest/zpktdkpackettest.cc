@@ -805,7 +805,7 @@ int main(int argc, char **argv)
   ZuTestMain();
   alarm(45);
   Runtime runtime;
-  auto result = runtime.init(true, ZPKT_DPDK_TEST_MODULE);
+  auto result = runtime.init(true, Zpkt_DPDK_TEST_MODULE);
   ZuCHECK(result.is<void>(), errorText(result.p<ZeException>()));
   if (!result.is<void>()) return 1;
   ZuTestCall(testSteering, runtime);

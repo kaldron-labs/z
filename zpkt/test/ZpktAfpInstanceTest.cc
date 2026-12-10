@@ -292,7 +292,7 @@ struct Endpoint {
   bool init(bool bypass = true, unsigned rxCount = 4, unsigned rxSize = FrameSize) {
     probe.expectBypass = bypass;
     active = &probe;
-    auto cf = config(ZPKT_AFP_MODULE);
+    auto cf = config(Zpkt_AFP_MODULE);
     plugin = ZpktPlugin(cf.ptr());
     cf = nullptr;
     auto result = plugin->nif(&mx, bypass ? "plain" : "shaped",
@@ -333,7 +333,7 @@ struct Endpoint {
 static void loader()
 {
   ZuTestScope(loader);
-  auto cf = config(ZPKT_AFP_MODULE);
+  auto cf = config(Zpkt_AFP_MODULE);
   ZmRef<Zpkt::Env> env = new Zpkt::Env;
   env->nifQueryFn(query);
   env->init(cf.ptr());

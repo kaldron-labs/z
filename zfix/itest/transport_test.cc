@@ -30,7 +30,7 @@
 #include <zof/ZiTx.hh>
 #include <zof/ZfixIOBuf.hh>
 #include <zof/ZtlsHMAC.hh>
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
 #include <zof/ZfixNet.hh>
 using Net = Zfix::TLS;
 #else
@@ -194,14 +194,14 @@ struct Output : public Zfix::WireTx<Output<Link>> {
   void open() {
     link->app()->txRun([this] {
       Zfix::WireGeometry geometry;
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
       geometry.size = link->txMaxSize();
       geometry.head = link->template txHeadRoom<false>();
       geometry.tail = link->template txTailRoom<false>();
       geometry.memory = ZmHeapAllocSize<sizeof(Zi::IOBufBuiltin<typename Link::TxBufAlloc::Buf,
 	Link::TxBufAlloc::Size, ZiIOBuf_Align>)>{} +
 	(geometry.size > Link::TxBufAlloc::Size ? Zfix::jumboBytes(geometry.size) : 0);
-#elif defined(ZFIX_TEST_AFXDP)
+#elif defined(Zfix_TEST_AFXDP)
       geometry = ZfixTest::packetGeometry(link);
 #endif
       if (!Base::open_(1, geometry)) ZfixTest_FAIL(*link->app()->state);
@@ -231,7 +231,7 @@ struct Output : public Zfix::WireTx<Output<Link>> {
     if (head < buf->skip) head = buf->skip;
     if (head > buf->size) return nullptr;
     buf->skip = head;
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
     if (buf->size < link->txMaxSize() && !buf->ensure(link->txMaxSize() - head)) return nullptr;
 #endif
     return buf;
@@ -328,7 +328,7 @@ friend inline ZuStringT<"Zfix.transport_test.Link"> ZmHeapID(Link *);
   }
 
   void disconnected(bool) {
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
     if (physical && physical->txPacketCount()) app()->state->errors = 1;
 #else
     if (physical && physical->txCount()) app()->state->errors = 1;
@@ -431,7 +431,7 @@ friend inline ZuStringT<"Zfix.transport_test.Link"> ZmHeapID(Link *);
   }
 
   void disconnected(bool) {
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
     if (physical && physical->txPacketCount()) app()->state->errors = 1;
 #else
     if (physical && physical->txCount()) app()->state->errors = 1;
@@ -513,8 +513,8 @@ static void loopback(const char *name, unsigned sessions, unsigned payload = 0,
   auto &mx = transport.mx();
   Net::ServerParams sp{&mx, "3", "4"};
   Net::ClientParams cp{&mx, "3", "4"};
-#ifdef ZFIX_TEST_TLS
-  const char *cert = getenv("ZFIX_TEST_CERT"), *key = getenv("ZFIX_TEST_KEY");
+#ifdef Zfix_TEST_TLS
+  const char *cert = getenv("Zfix_TEST_CERT"), *key = getenv("Zfix_TEST_KEY");
   if (!cert || !key) { ZuCheck(cert && key); mx.stop(); return; }
   sp.certPath(cert).keyPath(key); cp.caPath(cert);
   auto tlsError = [](ZeException e) {
@@ -592,7 +592,7 @@ static void loopback(const char *name, unsigned sessions, unsigned payload = 0,
   }
   if (partial) {
     ZuCheck(state.wouldBlock.load_());
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
     if (!abort) ZuCheck(state.shortWrites.load_());
 #else
     ZuCheck(state.shortWrites.load_());
@@ -771,7 +771,7 @@ friend inline ZuStringT<"Zfix.TransportSwap.Srv"> ZmHeapID(Link *);
     return !state->refuse;
   }
 
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
   void txProtected() {
     auto s = app()->state;
     if (!s->protectNext.xch(0)) return;
@@ -785,7 +785,7 @@ friend inline ZuStringT<"Zfix.TransportSwap.Srv"> ZmHeapID(Link *);
   void write(ZuCSpan bytes = Wire) {
     app()->txRun([this, bytes] {
       auto output = writer(*this); output << bytes;
-#ifndef ZFIX_TEST_TLS
+#ifndef Zfix_TEST_TLS
       auto s = app()->state;
       if (s->protectNext.xch(0)) {
 	s->protectedRecord.post(); s->protectRelease.wait();
@@ -882,7 +882,7 @@ void SwapSrv::beginClose() {
   this->rxRun([this] {
     if (!link || !link->cxn()) { ZfixTest_FAIL(*state); return; }
     holdTx = true;
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
     if (state->refuse) link->disconnect_(false);
     else
 #endif
@@ -978,8 +978,8 @@ static void replacement(bool late = false, bool refuse = false,
 #endif
   Net::ServerParams sp{&run->mx, "3", "4"};
   Net::ClientParams cp{&run->mx, "3", "4"};
-#ifdef ZFIX_TEST_TLS
-  const char *cert = getenv("ZFIX_TEST_CERT"), *key = getenv("ZFIX_TEST_KEY");
+#ifdef Zfix_TEST_TLS
+  const char *cert = getenv("Zfix_TEST_CERT"), *key = getenv("Zfix_TEST_KEY");
   if (!cert || !key) {
     ZuCheck(cert && key); run->mx.stop(); delete run;
 #ifdef __linux__
@@ -1027,7 +1027,7 @@ static void replacement(bool late = false, bool refuse = false,
 	  s.protectNext = 1; run->server.link->write(HeldWire);
 	  bool protectedRecord = swapWait(s.protectedRecord); ZuCheck(protectedRecord);
 	}
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
 	auto oldStream = writer<true>(*run->server.link);
 	if (stale) oldStream << Wire;
 #endif
@@ -1045,7 +1045,7 @@ static void replacement(bool late = false, bool refuse = false,
 	  bReady = swapWait(s.clientReady) && swapWait(s.serverReady); ZuCheck(bReady);
 	}
 	bool oldClosed = swapWait(s.oldClosed); ZuCheck(oldClosed);
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
 	if (stale && bReady) {
 	  ZuCheck(!oldStream.flush());
 	  ZuCheck(swapWait(s.txError) && s.txErrors.load_() == 1);
@@ -1101,7 +1101,7 @@ static void replacement(bool late = false, bool refuse = false,
   delete run;
 }
 
-#if defined(__linux__) && !defined(ZFIX_TEST_TLS)
+#if defined(__linux__) && !defined(Zfix_TEST_TLS)
 // A raw peer deliberately does not consume A's output. B must still acquire
 // an independent socket send context after an actual kernel EAGAIN on A.
 static void partialReplacement()
@@ -1286,19 +1286,19 @@ int main(int argc, char **argv) {
   ZuTestCall(loopback, "multiple", 3);
   // TLS plaintext records are bounded at 2^14 bytes: cross two boundaries.
   ZuTestCall(loopback, "records", 2, 2 * (1U << 14) + 1);
-#if defined(__linux__) && !defined(ZFIX_TEST_AFXDP)
+#if defined(__linux__) && !defined(Zfix_TEST_AFXDP)
   // Bound both FIX field size and wire retention while exceeding socket space.
   ZuTestCall(loopback, "partial", 1, 200 * 1024, true);
   ZuTestCall(loopback, "partialClose", 1, 200 * 1024, true, true);
 #endif
   ZuTestCall(replacement);
   ZuTestCall(replacement, true);
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
   ZuTestCall(replacement, true, true);
   ZuTestCall(replacement, false, false, false, true);
 #endif
   ZuTestCall(replacement, false, false, true);
-#if defined(__linux__) && !defined(ZFIX_TEST_TLS) && !defined(ZFIX_TEST_AFXDP)
+#if defined(__linux__) && !defined(Zfix_TEST_TLS) && !defined(Zfix_TEST_AFXDP)
   ZuTestCall(partialReplacement);
   ZuTestCall(resetTxPolicy);
 #endif

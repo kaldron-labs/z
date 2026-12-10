@@ -39,7 +39,7 @@ static int fixture(const char *output, const char *mode, const char *payload,
     int fd = open(log, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     if (fd < 0 || dup2(fd, STDOUT_FILENO) < 0 || dup2(fd, STDERR_FILENO) < 0) _exit(126);
     close(fd);
-    execl("/bin/bash", "bash", ZPKT_FIXTURE, "--utility", ZPKT_PACKET,
+    execl("/bin/bash", "bash", Zpkt_FIXTURE, "--utility", Zpkt_PACKET,
       "--output", output, "--count", count, "--payload", payload, "--mode", mode,
       static_cast<char *>(nullptr));
     _exit(127);

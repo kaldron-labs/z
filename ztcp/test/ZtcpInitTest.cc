@@ -17,7 +17,7 @@
 
 using namespace ZuTestUtil;
 
-#define ZTCP_CHECK_RT(x, ...) ZuCheckRT(x, log_(__VA_ARGS__))
+#define Ztcp_CHECK_RT(x, ...) ZuCheckRT(x, log_(__VA_ARGS__))
 
 struct InitApp : public Ztcp::Hub<InitApp> {
 };
@@ -47,7 +47,7 @@ static void testValidation()
 
   {
     InitApp app;
-    ZTCP_CHECK_RT(!app.init(Ztcp::HubParams(nullptr, "3", "4").
+    Ztcp_CHECK_RT(!app.init(Ztcp::HubParams(nullptr, "3", "4").
 	errorFn(countErrors(errors))),
       "null multiplexer unexpectedly succeeded");
   }
@@ -55,25 +55,25 @@ static void testValidation()
   ZiMultiplex stoppedMx(mxParams());
   {
     InitApp app;
-    ZTCP_CHECK_RT(!app.init(Ztcp::HubParams(&stoppedMx, "9", "4").
+    Ztcp_CHECK_RT(!app.init(Ztcp::HubParams(&stoppedMx, "9", "4").
 	errorFn(countErrors(errors))),
       "invalid Rx thread unexpectedly succeeded");
   }
   {
     InitApp app;
-    ZTCP_CHECK_RT(!app.init(Ztcp::HubParams(&stoppedMx, "3", "9").
+    Ztcp_CHECK_RT(!app.init(Ztcp::HubParams(&stoppedMx, "3", "9").
 	errorFn(countErrors(errors))),
       "invalid Tx thread unexpectedly succeeded");
   }
   {
     InitApp app;
-    ZTCP_CHECK_RT(!app.init(Ztcp::HubParams(&stoppedMx, "3", "3").
+    Ztcp_CHECK_RT(!app.init(Ztcp::HubParams(&stoppedMx, "3", "3").
 	errorFn(countErrors(errors))),
       "same Rx/Tx thread unexpectedly succeeded");
   }
   {
     InitApp app;
-    ZTCP_CHECK_RT(!app.init(Ztcp::HubParams(&stoppedMx, "3", "4").
+    Ztcp_CHECK_RT(!app.init(Ztcp::HubParams(&stoppedMx, "3", "4").
 	errorFn(countErrors(errors))),
       "missing TCP allocators unexpectedly succeeded");
   }
@@ -84,20 +84,20 @@ static void testValidation()
     InitApp app;
     Zi::IOBufAllocator *rx = mx.allocator<Zi::IOBufType::Rx, ZiRxQueue::Node>();
     Zi::IOBufAllocator *tx = mx.allocator<Zi::IOBufType::TxTCP, ZiIOBuf>();
-    ZTCP_CHECK_RT(app.init(Ztcp::HubParams(&mx, "3", "4").
+    Ztcp_CHECK_RT(app.init(Ztcp::HubParams(&mx, "3", "4").
 	rxAllocator(rx).txAllocator(tx).errorFn(countErrors(errors))),
       "valid TCP hub initialization failed");
-    ZTCP_CHECK_RT(app.rxThread() == 3, "unexpected Rx thread");
-    ZTCP_CHECK_RT(app.txThread() == 4, "unexpected Tx thread");
-    ZTCP_CHECK_RT(app.rxAllocator() == rx, "hub replaced the supplied Rx allocator");
+    Ztcp_CHECK_RT(app.rxThread() == 3, "unexpected Rx thread");
+    Ztcp_CHECK_RT(app.txThread() == 4, "unexpected Tx thread");
+    Ztcp_CHECK_RT(app.rxAllocator() == rx, "hub replaced the supplied Rx allocator");
     app.final();
   }
 
   bool mxStarted = mx.start();
-  ZTCP_CHECK_RT(mxStarted, "ZiMultiplex start failed");
+  Ztcp_CHECK_RT(mxStarted, "ZiMultiplex start failed");
   if (!mxStarted) return;
   mx.stop();
-  ZTCP_CHECK_RT(errors.load_() == 5, "unexpected validation error count");
+  Ztcp_CHECK_RT(errors.load_() == 5, "unexpected validation error count");
 }
 
 int main(int argc, char **argv)

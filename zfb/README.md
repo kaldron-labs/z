@@ -246,7 +246,7 @@ make -C zi/test test
 ```
 
 [The unit-test build manifest](test/CMakeLists.txt) lists the test groups.
-[ZfbTest.cc](test/ZfbTest.cc) contains the `ZFB_BAD_*` negative metadata
+[ZfbTest.cc](test/ZfbTest.cc) contains the `Zfb_BAD_*` negative metadata
 compilation checks.
 
 ## zflatc

@@ -1,5 +1,5 @@
 z_add_library(Zquic
-  EXPORTS ZQUIC_EXPORTS
+  EXPORTS Zquic_EXPORTS
   SOURCES
     ZquicLib.cc
     ZquicTypes.cc

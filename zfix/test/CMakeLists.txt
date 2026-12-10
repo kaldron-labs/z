@@ -6,7 +6,7 @@ z_add_unit_tests(LIBRARIES Zfix TESTS ZfixWorkTest ZfixSelectTest ZfixContextTes
   ZfixTxMsgTest ZfixTxTest ZfixLinkTxTest ZfixManagedTest ZfixRestoreTest ZfixSignTest
   ZfixFIXPStateTest ZfixFIXPLinkTest)
 target_compile_definitions(ZfixFIXPStateTest PRIVATE
-  ZFIX_FIXP_VECTORS="${CMAKE_CURRENT_SOURCE_DIR}/../interop/sbe/fixp-controls.tsv")
+  Zfix_FIXP_VECTORS="${CMAKE_CURRENT_SOURCE_DIR}/../interop/sbe/fixp-controls.tsv")
 z_add_unit_tests(LIBRARIES ZfixLoad TESTS ZfixLoadTest ZfixLoadRunTest)
 z_add_unit_tests(LIBRARIES ZfixLoadFIX TESTS ZfixLoadFIXTest)
 z_add_unit_test(ZfixDemoTest ZfixDemo.cc)
@@ -35,9 +35,9 @@ function(z_add_fix_schema_tests test library define failure first last)
   endforeach()
 endfunction()
 
-z_add_fix_schema_tests(ZfixSchemaTest Zfix ZFIX_SCHEMA_CASE "static assertion failed" 0 38)
+z_add_fix_schema_tests(ZfixSchemaTest Zfix Zfix_SCHEMA_CASE "static assertion failed" 0 38)
 z_add_fix_schema_tests(ZfixSendSchemaTest Zfix "" "ZuTypeIn<Entry" 1 1)
-z_add_fix_schema_tests(ZfixReplySchemaTest Zfix ZFIX_REPLY_CASE "ZuTypeIn<Response" 0 2)
-z_add_fix_schema_tests(ZfixSBESchemaTest ZfixFmt ZFIX_SBE_SCHEMA_CASE "overlap" 0 1)
-z_add_fix_schema_tests(ZfixSBESchemaTest ZfixFmt ZFIX_SBE_SCHEMA_CASE "duplicate" 2 2)
-z_add_fix_schema_tests(ZfixSBESchemaTest ZfixFmt ZFIX_SBE_SCHEMA_CASE "invalid SBE field order or offset" 3 5)
+z_add_fix_schema_tests(ZfixReplySchemaTest Zfix Zfix_REPLY_CASE "ZuTypeIn<Response" 0 2)
+z_add_fix_schema_tests(ZfixSBESchemaTest ZfixFmt Zfix_SBE_SCHEMA_CASE "overlap" 0 1)
+z_add_fix_schema_tests(ZfixSBESchemaTest ZfixFmt Zfix_SBE_SCHEMA_CASE "duplicate" 2 2)
+z_add_fix_schema_tests(ZfixSBESchemaTest ZfixFmt Zfix_SBE_SCHEMA_CASE "invalid SBE field order or offset" 3 5)

@@ -2,7 +2,7 @@ find_package(Intl REQUIRED)
 
 add_executable(zdash zdash.cc)
 z_target_build_options(zdash)
-target_compile_definitions(zdash PRIVATE "ZDASH_DATADIR=\"${CMAKE_INSTALL_FULL_DATADIR}\"")
+target_compile_definitions(zdash PRIVATE "Zdash_DATADIR=\"${CMAKE_INSTALL_FULL_DATADIR}\"")
 target_link_libraries(zdash PRIVATE ZGtk Ztc Zum Zrest Zws Intl::Intl)
 if(WIN32)
   get_target_property(zu_binary_dir Zu BINARY_DIR)

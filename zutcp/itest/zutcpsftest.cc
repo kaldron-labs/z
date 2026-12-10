@@ -344,7 +344,7 @@ static void wire(const char *device, const char *peerName, const char *peerNS)
     s.nThreads(4).thread(4, [](auto &t) { t.isolated(true); });
   }), transport};
   auto cf = ZpktTest::object();
-  ZpktTest::value(cf.ptr(), "module", ZUTCP_SF_MODULE);
+  ZpktTest::value(cf.ptr(), "module", Zutcp_SF_MODULE);
   auto entry = ZpktTest::object(ZpktTest::object(cf.ptr(), "interfaces"), device);
   ZpktTest::value(entry, "rxDepth", 64);
   ZpktTest::value(entry, "txDepth", 64);

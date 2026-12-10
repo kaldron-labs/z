@@ -8,8 +8,8 @@
 
 #include <zof/zu_bitmap.h>
 
-#define ZBITMAP_TOASTABLE	// zbitmap is TOAST-enabled
-#define ZBITMAP_MAX_LEN	8192	// maximum #words in a bitmap
+#define Zbitmap_TOASTABLE	// zbitmap is TOAST-enabled
+#define Zbitmap_MAX_LEN	8192	// maximum #words in a bitmap
 
 inline static bool isspace__(char c) {
   return ((c >= '\t' && c <= '\r') || c == ' ');
@@ -18,7 +18,7 @@ inline static bool isspace__(char c) {
 /* reverse of VARDATA */
 #define DATAVAR(ptr) (((uint8_t *)ptr) - VARHDRSZ)
 
-#ifdef ZBITMAP_TOASTABLE
+#ifdef Zbitmap_TOASTABLE
 #define PG_GETARG_CZBITMAP_P(n) \
   (const zu_bitmap *)VARDATA(PG_DETOAST_DATUM(PG_GETARG_DATUM(n)))
 #define PG_GETARG_ZBITMAP_P(n) \
@@ -86,12 +86,12 @@ Datum zbitmap_recv(PG_FUNCTION_ARGS) {
   StringInfo buf = (StringInfo)PG_GETARG_POINTER(0);
   unsigned i, n = (unsigned)pq_getmsgint64(buf);
   zu_bitmap *v;
-  if (n >= ZBITMAP_MAX_LEN)
+  if (n >= Zbitmap_MAX_LEN)
     ereport(ERROR,
       (errcode(ERRCODE_PROGRAM_LIMIT_EXCEEDED),
        errmsg("bitmap length is too large"),
        errdetail("A bitmap cannot be longer than %d 64bit words.",
-	 ZBITMAP_MAX_LEN)));
+	 Zbitmap_MAX_LEN)));
   /* zu_bitmap_new_() takes a bit length; the wire format carries words. */
   v = zu_bitmap_new_(&allocator, n << 6);
   for (i = 0; i < n; i++)
@@ -260,7 +260,7 @@ Datum zbitmap_cmp(PG_FUNCTION_ARGS) {
 }
 
 static int zbitmap_sort_cmp(Datum l_, Datum r_, SortSupport _) {
-#ifdef ZBITMAP_TOASTABLE
+#ifdef Zbitmap_TOASTABLE
   const zu_bitmap *l = (const zu_bitmap *)VARDATA(PG_DETOAST_DATUM(l_));
   const zu_bitmap *r = (const zu_bitmap *)VARDATA(PG_DETOAST_DATUM(r_));
 #else

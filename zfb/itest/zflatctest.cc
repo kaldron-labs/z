@@ -86,8 +86,8 @@ static void cases(const Zi::Path &dir)
 {
   ZuTestScopeRT(cases);
   auto cwd = ZiTestResidue::dir("cases");
-#ifdef ZFLATC_PROGRAM
-  Zi::Path tool{ZFLATC_PROGRAM};
+#ifdef Zflatc_PROGRAM
+  Zi::Path tool{Zflatc_PROGRAM};
 #else
   auto tool = executable(dir, "zflatc");
 #endif

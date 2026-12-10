@@ -1916,7 +1916,7 @@ static bool cli(int argc, char **argv, Options &opts, Schema &schema)
   return true;
 }
 
-#ifndef ZFLATC_TEST
+#ifndef Zflatc_TEST
 int main(int argc, char **argv)
 {
   Schema schema;

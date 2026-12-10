@@ -17,7 +17,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZUM_EXPORTS
+#ifdef Zum_EXPORTS
 #define ZumAPI ZuExport_API
 #define ZumExplicit ZuExport_Explicit
 #else

@@ -162,7 +162,7 @@ export class FixtureProcess {
 export function certificate(root, serverIp) {
   const names = ['DNS:localhost', 'IP:127.0.0.1'];
   if (serverIp) names.push('IP:' + serverIp);
-  const { status, error } = spawnSync(process.env.ZFIX_TEST_OPENSSL || 'openssl', [
+  const { status, error } = spawnSync(process.env.Zfix_TEST_OPENSSL || 'openssl', [
     'req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1',
     '-subj', '/CN=localhost', '-addext', 'subjectAltName=' + names.join(','),
     '-keyout', join(root, 'key.pem'), '-out', join(root, 'cert.pem')

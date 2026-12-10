@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZDB_PQ_EXPORTS
+#ifdef ZdbPQ_EXPORTS
 #define ZdbPQAPI ZuExport_API
 #define ZdbPQExplicit ZuExport_Explicit
 #else

@@ -18,7 +18,7 @@ if(Z_PB_GO_INTEROP)
     DEPENDS "${go_dir}/main.go" "${go_dir}/go.mod" "${go_dir}/go.sum" VERBATIM)
   add_custom_target(zpb-go-peer DEPENDS "${peer}")
   z_add_test_executable(zpbgotest "${PROJECT_SOURCE_DIR}/zpb/itest/zpbgotest.cc")
-  target_compile_definitions(zpbgotest PRIVATE "ZPB_GO_PEER=\"${peer}\"")
+  target_compile_definitions(zpbgotest PRIVATE "Zpb_GO_PEER=\"${peer}\"")
   target_link_libraries(zpbgotest PRIVATE Zpb ZiTest)
   add_dependencies(zpbgotest zpb-go-peer)
   z_register_tap_test(zpbgotest)
@@ -55,6 +55,6 @@ endforeach()
 z_add_tap_test(zpbinterop ${generated})
 target_include_directories(zpbinterop PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_definitions(zpbinterop PRIVATE
-  "ZPB_INTEROP_PROTO=\"${interop}\"" "ZPB_VALUES_PROTO=\"${values}\""
-  "ZPB_ADDRESS_PROTO=\"${address}\"" "ZPB_VALUES_ROW_PROTO=\"${row}\"")
+  "Zpb_INTEROP_PROTO=\"${interop}\"" "Zpb_VALUES_PROTO=\"${values}\""
+  "Zpb_ADDRESS_PROTO=\"${address}\"" "Zpb_VALUES_ROW_PROTO=\"${row}\"")
 target_link_libraries(zpbinterop PRIVATE Zpb PkgConfig::ZProtobuf)

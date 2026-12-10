@@ -4,10 +4,10 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef ZFLATC_HEADER
-#define ZFLATC_HEADER <zflatcgen.hh>
+#ifndef Zflatc_HEADER
+#define Zflatc_HEADER <zflatcgen.hh>
 #endif
-#include ZFLATC_HEADER
+#include Zflatc_HEADER
 
 #include "zflatcfixture.hh"
 #include "zflatcvec.hh"
@@ -17,22 +17,22 @@ using FlatcFixture::Text;
 using flatctest::Row;
 using flatctest::Child;
 
-#ifdef ZFLATC_WIRE
-#define ZFLATC_LABEL childText
-#define ZFLATC_X axisX
-#define ZFLATC_SPARE wireTitle
+#ifdef Zflatc_WIRE
+#define Zflatc_LABEL childText
+#define Zflatc_X axisX
+#define Zflatc_SPARE wireTitle
 #else
-#define ZFLATC_LABEL label
-#define ZFLATC_X x
-#define ZFLATC_SPARE wireName
+#define Zflatc_LABEL label
+#define Zflatc_X x
+#define Zflatc_SPARE wireName
 #endif
 
-#ifdef ZFLATC_REF
+#ifdef Zflatc_REF
 template <typename T> using Ptr = ZmRef<T>;
-ZuAssert((ZuIsBase<Row, ZFLATC_REF>{}));
-ZuAssert((ZuIsBase<Child, ZFLATC_REF>{}));
-ZuAssert((ZuIsBase<flatctest::Peer, ZFLATC_REF>{}));
-ZuAssert((ZuIsBase<flatctest::Point, ZFLATC_REF>{}));
+ZuAssert((ZuIsBase<Row, Zflatc_REF>{}));
+ZuAssert((ZuIsBase<Child, Zflatc_REF>{}));
+ZuAssert((ZuIsBase<flatctest::Peer, Zflatc_REF>{}));
+ZuAssert((ZuIsBase<flatctest::Point, Zflatc_REF>{}));
 #else
 template <typename T> using Ptr = ZuPtr<T>;
 #endif
@@ -118,12 +118,12 @@ int main(int argc, char **argv)
     ZuCheckRT(row->bytes.length() == 3 && row->bytes[2] == 255, passed = false);
     ZuCheckRT(row->names.length() == 2 && row->names[0] == "one" && !row->names[1],
       passed = false);
-    ZuCheckRT(row->point.ZFLATC_X == -17 &&
+    ZuCheckRT(row->point.Zflatc_X == -17 &&
       row->point.axes.length() == 3 && row->point.axes[2] == 8, passed = false);
     ZuCheckRT(row->points.length() == 1 && row->points[0].axes[1] == 4, passed = false);
     ZuCheckRT(row->scalars.i8 == -128 && row->scalars.u64 == UINT64_MAX, passed = false);
     ZuCheckRT(row->scalars.f32 == 0x1p-149f && row->scalars.f64 == 0x1p-1074, passed = false);
-    ZuCheckRT(row->child && row->child->value == 42 && row->child->ZFLATC_LABEL == "child",
+    ZuCheckRT(row->child && row->child->value == 42 && row->child->Zflatc_LABEL == "child",
       passed = false);
     ZuCheckRT(!row->child->next, passed = false);
     ZuCheckRT(row->child->peer && row->child->peer->child &&
@@ -132,7 +132,7 @@ int main(int argc, char **argv)
     ZuCheckRT(row->otherBody.type() == 4 && row->otherBody.p<4>().length() == 2 &&
       row->otherBody.p<4>()[1] == 81, passed = false);
     ZuCheckRT(row->body.type() == 1 && row->body.p<1>()->value == 99, passed = false);
-    ZuCheckRT(row->kind == 1 && row->mode == 3 && row->ZFLATC_SPARE == 105, passed = false);
+    ZuCheckRT(row->kind == 1 && row->mode == 3 && row->Zflatc_SPARE == 105, passed = false);
     ZuCheckRT(row->wide && row->wide->signedValue == -123, passed = false);
     ZuCheckRT(row->wide->unsignedValue == uint128_t(1) << 100, passed = false);
     ZuCheckRT(row->wide->fixed == ZuFixed{123.25} && row->wide->decimal == ZuDecimal{"456.125"},
@@ -147,7 +147,7 @@ int main(int argc, char **argv)
     ZuCheckRT(flatcVecs(*row->wide), passed = false);
     ZuCheckRT(row->wide->ip4 == ZiIP{"192.0.2.37"} &&
       row->wide->ip6 == ZiIP{"2001:db8::19"} && !row->wide->noIP.type(), passed = false);
-#ifdef ZFLATC_REF
+#ifdef Zflatc_REF
     ZuCheckRT(row->refCount() == 1 && row->child->refCount() == 1 &&
       row->body.p<1>()->refCount() == 1, passed = false);
     ZuCheckRT(row->child->peer->refCount() == 1 && row->child->peer->child->refCount() == 1,
@@ -179,7 +179,7 @@ int main(int argc, char **argv)
       data.null();
       switch (i) {
 	case 0:
-	  ZuCheckRT(alt->body.type() == 2 && alt->body.p<2>().ZFLATC_X == -37 &&
+	  ZuCheckRT(alt->body.type() == 2 && alt->body.p<2>().Zflatc_X == -37 &&
 	    alt->body.p<2>().axes.length() == 3 && alt->body.p<2>().axes[2] == 8, passed = false);
 	  break;
 	case 1:

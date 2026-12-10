@@ -7,7 +7,7 @@ else()
   set(z_mt_pc_requires "ck >= 0.6")
 endif()
 z_add_library(Zm
-  EXPORTS ZM_EXPORTS
+  EXPORTS Zm_EXPORTS
   PC_REQUIRES ${z_mt_pc_requires} "hwloc >= 2"
   PC_LIBS -liberty ${z_mt_pc_libs}
   PC_LIBS_PRIVATE -lbfd

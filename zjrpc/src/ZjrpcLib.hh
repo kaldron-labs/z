@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZJRPC_EXPORTS
+#ifdef Zjrpc_EXPORTS
 #define ZjrpcAPI ZuExport_API
 #define ZjrpcExplicit ZuExport_Explicit
 #else

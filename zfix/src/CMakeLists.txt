@@ -1,12 +1,12 @@
 if(Z_COMPONENT STREQUAL "fix_fmt")
   z_add_library(ZfixFmt
-    EXPORTS ZFIXFMT_EXPORTS
+    EXPORTS ZfixFmt_EXPORTS
     SOURCES ZfixFmtLib.cc ZfixFmt.cc ZfixFrame.cc ZfixSBE.cc
     HEADERS ZfixFmtLib.hh ZfixFmt.hh ZfixFields.hh ZfixFrame.hh ZfixSBE.hh
       ZfixSBELayout.hh ZfixSBETime.hh)
 else()
   z_add_library(Zfix
-    EXPORTS ZFIX_EXPORTS
+    EXPORTS Zfix_EXPORTS
     SOURCES ZfixLib.cc Zfix.cc ZfixSession.cc ZfixLinkState.cc ZfixRx.cc
       ZfixTxMsg.cc ZfixTx.cc ZfixLinkTx.cc ZfixRaw.cc ZfixIngress.cc ZfixTrace.cc ZfixWork.cc
       ZfixFIXPState.cc

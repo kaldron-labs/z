@@ -26,7 +26,7 @@
 
 using namespace ZuTestUtil;
 using namespace Zfix;
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
 using Network = Zfix::TLS;
 #else
 using Network = Zfix::TCP;
@@ -84,7 +84,7 @@ struct Peer : Base {
   OutputQueue		queue;
 
   using Base::app;
-#if defined(ZFIX_TEST_AFXDP) && !defined(ZFIX_TEST_TLS)
+#if defined(Zfix_TEST_AFXDP) && !defined(Zfix_TEST_TLS)
   Zfix::WireGeometry fixGeometryTx() { return ZfixTest::packetGeometry(this); }
 #endif
   using W = Zfix::Work<ZmRef<const RawInput>, Impl>;
@@ -359,8 +359,8 @@ static void loopback(bool pause, bool stop, bool quota, unsigned payload = 4) {
   auto &mx = transport.mx();
   typename Network::ServerParams sp{&mx, "3", "4"}; typename Network::ClientParams cp{&mx, "3",
     "4"};
-#ifdef ZFIX_TEST_TLS
-  const char *cert = getenv("ZFIX_TEST_CERT"), *key = getenv("ZFIX_TEST_KEY");
+#ifdef Zfix_TEST_TLS
+  const char *cert = getenv("Zfix_TEST_CERT"), *key = getenv("Zfix_TEST_KEY");
   if (!cert || !key) { ZuCheck(cert && key); mx.stop(); return; }
   sp.certPath(cert).keyPath(key); cp.caPath(cert);
 #endif
@@ -399,8 +399,8 @@ static void setupCleanup(bool deferred) {
   bool opened = transport.init(); ZuCheck(opened); if (!opened) return;
   auto &mx = transport.mx();
   typename Network::ClientParams params{&mx, "3", "4"};
-#ifdef ZFIX_TEST_TLS
-  params.caPath(getenv("ZFIX_TEST_CERT"));
+#ifdef Zfix_TEST_TLS
+  params.caPath(getenv("Zfix_TEST_CERT"));
 #endif
   bool init = client.init(ZuMv(params)); ZuCheck(init);
   bool started = mx.start(); ZuCheck(started); if (!started) return;
@@ -695,8 +695,8 @@ static void replacement() {
   auto &mx = transport.mx();
   typename Network::ServerParams sp{&mx, "3", "4"};
   typename Network::ClientParams cp{&mx, "3", "4"};
-#ifdef ZFIX_TEST_TLS
-  const char *cert = getenv("ZFIX_TEST_CERT"), *key = getenv("ZFIX_TEST_KEY");
+#ifdef Zfix_TEST_TLS
+  const char *cert = getenv("Zfix_TEST_CERT"), *key = getenv("Zfix_TEST_KEY");
   if (!cert || !key) { ZuCheck(cert && key); mx.stop(); return; }
   sp.certPath(cert).keyPath(key); cp.caPath(cert);
 #endif

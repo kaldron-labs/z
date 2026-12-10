@@ -83,7 +83,7 @@ static void testFactory()
   ZmRef<Zpkt::Env> env = new Zpkt::Env;
   ZiMultiplex mx{ZiMxParams{}.scheduler(configureSender)};
   {
-    auto cf = ZpktTest::config(ZPKT_XDP_MODULE, name, Sender);
+    auto cf = ZpktTest::config(Zpkt_XDP_MODULE, name, Sender);
     env->init(cf.ptr());
   }
   ZiMultiplex wrong;
@@ -114,7 +114,7 @@ static void testFactory()
       unsigned(nifQueries) == requests + 1,
     log_("bad Linux key returns an error without opening native resources"));
   ZmRef<Zpkt::Env> invalid = new Zpkt::Env;
-  auto bad = ZpktTest::config(ZPKT_XDP_MODULE, name, mx.rxThread());
+  auto bad = ZpktTest::config(Zpkt_XDP_MODULE, name, mx.rxThread());
   invalid->init(bad.ptr());
   auto refused = invalid->nif(&mx, name);
   auto retry = invalid->nif(&mx, name);

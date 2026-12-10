@@ -187,6 +187,9 @@ See [`ClientHello` and `ServerHello`](../ztls/src/engine/ZtlsTLS13.cc#L153-L227)
 
 ### Casing and member prefixes
 - Names are generally camel-case, not snake-case, but there are numerous exceptions.
+- Use the canonical mixed-case module or component prefix for Z-owned C and C++
+  macros, including build definitions. Use `Zfix_TEST_TLS`, `Zpkt_XDP_EXPORTS`,
+  and `ZGtk_EXPORTS`.
 - Do not use the `g_` prefix for Z-owned C and C++ identifiers. Name file-scope
   state for what it holds, such as `logPath`.
 - Repository-owned library/component basenames in `src` and module-specific

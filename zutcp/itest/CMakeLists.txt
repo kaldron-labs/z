@@ -49,7 +49,7 @@ if(TARGET Zpkt_xdp)
     z_add_test_executable(zutcptlsapptest zutcpapptest.cc)
     z_configure_utcp_fixture(zutcptlsapptest)
     z_register_tap_test(zutcptlsapptest)
-    target_compile_definitions(zutcptlsapptest PRIVATE ZUTCP_APP_TLS)
+    target_compile_definitions(zutcptlsapptest PRIVATE Zutcp_APP_TLS)
     target_link_libraries(zutcptlsapptest PRIVATE Ztls)
     z_stage_utcp_fixture(zutcptlsapptest zutcp/itest zutcp/itest/zutcpappfixture.sh)
     z_stage_utcp_program(zutcptlsapptest zutcptlsapptest zutcp/itest/zutcptlsapptest)
@@ -60,9 +60,9 @@ if(TARGET Zpkt_afp AND TARGET Ztcp)
   z_add_utcp_integration_test(zutcpafptest)
   target_link_libraries(zutcpafptest PRIVATE Ztcp)
   target_compile_definitions(zutcpafptest PRIVATE
-    ZUTCP_AFP_MODULE="$<TARGET_FILE:Zpkt_afp>"
-    ZUTCP_AFP_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/zutcpafpfixture.sh"
-    ZUTCP_AFP_PROGRAM="$<TARGET_FILE:zutcpafptest>")
+    Zutcp_AFP_MODULE="$<TARGET_FILE:Zpkt_afp>"
+    Zutcp_AFP_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/zutcpafpfixture.sh"
+    Zutcp_AFP_PROGRAM="$<TARGET_FILE:zutcpafptest>")
   add_dependencies(zutcpafptest Zpkt_afp)
 endif()
 
@@ -78,7 +78,7 @@ foreach(backend IN ITEMS sf mlx)
     set(test "zutcp${backend}test")
     string(TOUPPER "${backend}" module)
     z_add_utcp_integration_test("${test}")
-    target_compile_definitions("${test}" PRIVATE "ZUTCP_${module}_MODULE=\"$<TARGET_FILE:Zpkt_${backend}>\"")
+    target_compile_definitions("${test}" PRIVATE "Zutcp_${module}_MODULE=\"$<TARGET_FILE:Zpkt_${backend}>\"")
     add_dependencies("${test}" "Zpkt_${backend}")
   endif()
 endforeach()

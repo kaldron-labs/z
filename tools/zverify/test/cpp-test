@@ -3,6 +3,48 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixture, rules } from './fixture';
 
+test('requires mixed-case module prefixes on authored macro tokens', t => {
+  const f = fixture(t);
+  const file = 'zfix/test/ZfixMacro.cc';
+  f.write(file, [
+    '#define ZFIX_LOCAL(x) x',
+    '#if 0',
+    '#if defined(ZFIX_TEST_TLS)',
+    '#define Zfix_VALUE ZFIX_CMAKE_VALUE',
+    '#endif',
+    '#undef ZFIX_LOCAL',
+    '#endif',
+    '#define AS_FIELD(name) ZFIX_PART_ ## name',
+    '#ifdef ZDB_PQ_EXPORTS',
+    '#endif',
+    '#define ZPP_TRUE 1',
+    '#define ZLIB_VERSION "1.0"',
+    '#define Zfix_TEST_TLS',
+    '// ZFIX_COMMENT',
+    'const char *name = "ZFIX_TEST_CERT";',
+    'const char *raw = R"(ZFIX_RAW)";',
+    'int prefixed_ZFIX_VALUE = 0;',
+    'int µZFIX_VALUE = 0;',
+    '#define ZFIX_ALLOWED // @z{suppress: macro_module_prefix}',
+    '#define ZDBPQ_EXPORTS',
+    '#define ZUPP_MAP',
+  ].join('\n'));
+  const report = f.check([file]);
+  assert.deepEqual(report.errors, [], report.stderr);
+  assert.deepEqual(report.findings.filter(({ rule }) => rule === 'macro_module_prefix')
+    .map(({ location, evidence }) => [location.line, location.column, evidence]), [
+    [1, 9, 'Use Zfix_LOCAL instead of ZFIX_LOCAL'],
+    [3, 13, 'Use Zfix_TEST_TLS instead of ZFIX_TEST_TLS'],
+    [4, 20, 'Use Zfix_CMAKE_VALUE instead of ZFIX_CMAKE_VALUE'],
+    [6, 8, 'Use Zfix_LOCAL instead of ZFIX_LOCAL'],
+    [8, 24, 'Use Zfix_PART_ instead of ZFIX_PART_'],
+    [9, 8, 'Use ZdbPQ_EXPORTS instead of ZDB_PQ_EXPORTS'],
+    [11, 9, 'Use ZuPP_TRUE instead of ZPP_TRUE'],
+    [20, 9, 'Use ZdbPQ_EXPORTS instead of ZDBPQ_EXPORTS'],
+    [21, 9, 'Use ZuPP_MAP instead of ZUPP_MAP'],
+  ], report.stderr);
+});
+
 test('requires call-site macros for source locations', t => {
   const f = fixture(t);
   const file = 'za/src/ZaSource.cc';

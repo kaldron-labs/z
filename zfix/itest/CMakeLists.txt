@@ -9,13 +9,13 @@ function(z_add_fix_transport_test target source transport afxdp)
   z_add_test_executable("${target}" "${source}")
   target_link_libraries("${target}" PRIVATE Zfix ZiTest)
   if(transport STREQUAL "tls")
-    target_compile_definitions("${target}" PRIVATE ZFIX_TEST_TLS)
+    target_compile_definitions("${target}" PRIVATE Zfix_TEST_TLS)
   endif()
   if(afxdp)
     target_link_libraries("${target}" PRIVATE Zutcp Zpkt)
     target_include_directories("${target}" PRIVATE "${PROJECT_SOURCE_DIR}/zpkt/test")
-    target_compile_definitions("${target}" PRIVATE ZFIX_TEST_AFXDP
-      "ZFIX_XDP_MODULE=\"$<TARGET_FILE:Zpkt_xdp>\"")
+    target_compile_definitions("${target}" PRIVATE Zfix_TEST_AFXDP
+      "Zfix_XDP_MODULE=\"$<TARGET_FILE:Zpkt_xdp>\"")
     add_dependencies("${target}" Zpkt_xdp)
   endif()
   if(transport STREQUAL "tls" OR afxdp)
@@ -29,7 +29,7 @@ function(z_add_fix_transport_test target source transport afxdp)
     set_property(TEST "${target}" APPEND PROPERTY ENVIRONMENT
       "Z_FIX_TEST_SHELL=${Z_FIX_TEST_SHELL}" "Z_FIX_TEST_BINARY=$<TARGET_FILE:${target}>"
       "Z_FIX_TEST_TRANSPORT=${transport}" "Z_FIX_TEST_AFXDP=${afxdp}"
-      "ZFIX_TEST_OPENSSL=${Z_FIX_TEST_OPENSSL}")
+      "Zfix_TEST_OPENSSL=${Z_FIX_TEST_OPENSSL}")
   endif()
   if(afxdp)
     set_tests_properties("${target}" PROPERTIES LABELS zfix-afxdp)
@@ -66,7 +66,7 @@ z_add_tap_test(zfix_demo_test)
 target_link_libraries(zfix_demo_test PRIVATE Zu)
 add_dependencies(zfix_demo_test zfix_demo)
 set_tests_properties(zfix_demo_test PROPERTIES RUN_SERIAL TRUE ENVIRONMENT
-  "ZFIX_DEMO_DIR=${CMAKE_CURRENT_SOURCE_DIR};ZFIX_DEMO_PROGRAM=$<TARGET_FILE:zfix_demo>;ZFIX_TEST_OPENSSL=${Z_FIX_TEST_OPENSSL}")
+  "ZFIX_DEMO_DIR=${CMAKE_CURRENT_SOURCE_DIR};ZFIX_DEMO_PROGRAM=$<TARGET_FILE:zfix_demo>;Zfix_TEST_OPENSSL=${Z_FIX_TEST_OPENSSL}")
 
 add_custom_target(native_io_test)
 set_target_properties(native_io_test PROPERTIES
@@ -75,4 +75,4 @@ set_target_properties(native_io_test PROPERTIES
 z_register_tap_test(native_io_test)
 add_dependencies(native_io_test zfix zfixd)
 set_tests_properties(native_io_test PROPERTIES RUN_SERIAL TRUE ENVIRONMENT
-  "ZFIX_IO_TAP=1;ZFIX_IO_CLIENT=$<TARGET_FILE:zfix>;ZFIX_IO_SERVER=$<TARGET_FILE:zfixd>;ZFIX_TEST_OPENSSL=${Z_FIX_TEST_OPENSSL}")
+  "ZFIX_IO_TAP=1;ZFIX_IO_CLIENT=$<TARGET_FILE:zfix>;ZFIX_IO_SERVER=$<TARGET_FILE:zfixd>;Zfix_TEST_OPENSSL=${Z_FIX_TEST_OPENSSL}")

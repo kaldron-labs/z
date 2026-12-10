@@ -43,13 +43,13 @@ namespace ZhttpMessageHubTest_ {
 
 ZuDerive(String, (ZtString<ZtStringHeapID<"ZhttpMessageHubTest.String">>));
 
-#if defined(ZHTTP_TEST_H1TCP)
+#if defined(Zhttp_TEST_H1TCP)
 enum { TestPort = ZhttpTestPort::MsgH1TCP };
-#elif defined(ZHTTP_TEST_H1TLS)
+#elif defined(Zhttp_TEST_H1TLS)
 enum { TestPort = ZhttpTestPort::MsgH1TLS };
-#elif defined(ZHTTP_TEST_H2)
+#elif defined(Zhttp_TEST_H2)
 enum { TestPort = ZhttpTestPort::MsgH2 };
-#elif defined(ZHTTP_TEST_H3)
+#elif defined(Zhttp_TEST_H3)
 enum { TestPort = ZhttpTestPort::MsgH3 };
 #endif
 
@@ -595,13 +595,13 @@ int main(int argc, char **argv)
   using namespace ZhttpMessageHubTest_;
 
   parse(argc, argv);
-#if defined(ZHTTP_TEST_H1TCP)
+#if defined(Zhttp_TEST_H1TCP)
   ZiTestResidue::init("ZhttpH1MessageTest");
-#elif defined(ZHTTP_TEST_H1TLS)
+#elif defined(Zhttp_TEST_H1TLS)
   ZiTestResidue::init("ZhttpH1TLSMessageTest");
-#elif defined(ZHTTP_TEST_H2)
+#elif defined(Zhttp_TEST_H2)
   ZiTestResidue::init("ZhttpH2MessageTest");
-#elif defined(ZHTTP_TEST_H3)
+#elif defined(Zhttp_TEST_H3)
   ZiTestResidue::init("ZhttpH3MessageTest");
 #endif
   ZuTestMain();
@@ -609,13 +609,13 @@ int main(int argc, char **argv)
   Zhttp::Test::TempDir cert;
   if (!cert.init()) return 1;
   ZiResolver::start();
-#if defined(ZHTTP_TEST_H1TCP)
+#if defined(Zhttp_TEST_H1TCP)
   ZuTestCall((run<Case<Zhttp::H1TCP>>), cert);
   ZuTestCall((run<Case<Zhttp::H1TCP>>), cert, true);
-#elif defined(ZHTTP_TEST_H1TLS)
+#elif defined(Zhttp_TEST_H1TLS)
   ZuTestCall((run<Case<Zhttp::H1TLS>>), cert);
   ZuTestCall((run<Case<Zhttp::H1TLS>>), cert, true);
-#elif defined(ZHTTP_TEST_H2)
+#elif defined(Zhttp_TEST_H2)
   ZuTestCall((run<Case<Zhttp::H2TLS>>), cert);
   ZuTestCall((run<Case<Zhttp::H2TLS>>), cert, true);
   using SharedTLS = Case<Zhttp::H2TLS,
@@ -626,7 +626,7 @@ int main(int argc, char **argv)
   ZuTestCall((run<SharedTLS>), cert);
   ZuTestCall((run<H2H3>), cert);
   ZuTestCall((run<All>), cert);
-#elif defined(ZHTTP_TEST_H3)
+#elif defined(Zhttp_TEST_H3)
   ZuTestCall((run<Case<Zhttp::H3QUIC>>), cert);
   ZuTestCall((run<Case<Zhttp::H3QUIC>>), cert, true);
   using H3H2 = Case<Zhttp::H3QUIC,

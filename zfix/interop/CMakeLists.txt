@@ -51,7 +51,7 @@ foreach(fixture IN ITEMS codec dependency process fault security duplicate lifec
   set_property(TEST "${test}" APPEND PROPERTY ENVIRONMENT
     "Z_FIX_FIXTURE=${fixture}" "Z_FIX_SCRIPTS=${CMAKE_CURRENT_SOURCE_DIR}"
     "Z_FIX_NODE=${Z_NODE_EXECUTABLE}" "ZPROVE_JS=${ZPROVE_JS}"
-    "ZFIX_TEST_OPENSSL=${Z_FIX_INTEROP_OPENSSL}"
+    "Zfix_TEST_OPENSSL=${Z_FIX_INTEROP_OPENSSL}"
     "Z_FIX_DICTIONARY=${Z_QUICKFIX_DICTIONARY}"
     "Z_FIX_NATIVE_CLIENT=$<TARGET_FILE:zfix>" "Z_FIX_NATIVE_SERVER=$<TARGET_FILE:zfixd>"
     "Z_FIX_PEER_CLIENT=$<TARGET_FILE:zfix-quickfix-client>"

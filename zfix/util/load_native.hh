@@ -24,7 +24,7 @@
 #include "load_cache.hh"
 #include "load_fix.hh"
 
-#ifdef ZFIX_LOAD_AFXDP
+#ifdef Zfix_LOAD_AFXDP
 #include "../itest/afxdp_wire.hh"
 #include "../interop/load_afxdp.hh"
 #endif
@@ -54,7 +54,7 @@ struct NativeCheckpoint {
 };
 
 struct NativeState {
-#ifdef ZFIX_LOAD_AFXDP
+#ifdef Zfix_LOAD_AFXDP
   ZmRef<Zpkt::Env> env = new Zpkt::Env;
 #endif
   const Options		&options;
@@ -141,7 +141,7 @@ template <typename Net> struct NativeHub<Net, true> : Zfix::Client<NativeHub<Net
       params.rxAllocator(rx);
     }
     if (!params.txAllocator()) {
-#ifdef ZFIX_LOAD_AFXDP
+#ifdef Zfix_LOAD_AFXDP
       tx = afxdpAllocator<typename Link::TxBufAlloc>(params.multiplex());
 #else
       tx = Link::txAllocator(params.multiplex());
@@ -240,7 +240,7 @@ friend inline ZuStringT<"Zfix.Load.Hub"> ZmHeapID(NativeHub *);
       params.rxAllocator(rx);
     }
     if (!params.txAllocator()) {
-#ifdef ZFIX_LOAD_AFXDP
+#ifdef Zfix_LOAD_AFXDP
       tx = afxdpAllocator<typename Link::TxBufAlloc>(params.multiplex());
 #else
       tx = Link::txAllocator(params.multiplex());
@@ -264,7 +264,7 @@ public:
   using ZmHeap<NativeLink>::operator delete;
   using Base::app;
 
-#ifdef ZFIX_LOAD_AFXDP
+#ifdef Zfix_LOAD_AFXDP
   Zfix::WireGeometry fixGeometryTx() {
     if constexpr (Net::Encrypted) return Base::fixGeometryTx();
     else return ZfixTest::packetGeometry(this);

@@ -21,9 +21,9 @@ struct Hub : Zfix::Client<Hub, Dictionary> { struct Link; };
 
 struct Hub::Link : Zfix::CliLink<Hub, Link, Dictionary> { };
 
-#if ZFIX_REPLY_CASE == 1
+#if Zfix_REPLY_CASE == 1
 using Response = Undeclared;
-#elif ZFIX_REPLY_CASE == 2
+#elif Zfix_REPLY_CASE == 2
 using Response = Foreign;
 #else
 using Response = Allowed;

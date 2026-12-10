@@ -22,7 +22,7 @@ using namespace ZuTestUtil;
 using namespace ZuFieldProp;
 namespace FIXP = Zfix::FIXP;
 using Framing = FIXP::SOFH;
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
 using Native = Zfix::TLS;
 #else
 using Native = Zfix::TCP;
@@ -517,8 +517,8 @@ static bool init(Server &server, PeerHub &peers, ZiMultiplex &mx)
 {
   Native::ServerParams sp{&mx, "3", "4"};
   Native::ClientParams cp{&mx, "3", "4"};
-#ifdef ZFIX_TEST_TLS
-  auto cert = getenv("ZFIX_TEST_CERT"), key = getenv("ZFIX_TEST_KEY");
+#ifdef Zfix_TEST_TLS
+  auto cert = getenv("Zfix_TEST_CERT"), key = getenv("Zfix_TEST_KEY");
   if (!cert || !key) return false;
   sp.certPath(cert).keyPath(key).pendingAccepts(4);
   cp.caPath(cert);
@@ -676,11 +676,11 @@ template <bool MixedFlow> static void recovery()
   ZuCheckRT(!state.errors.load_());
 }
 
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
 static void routedTLS()
 {
   ZuTestScope(routedTLS);
-  auto cert = getenv("ZFIX_TEST_CERT"), key = getenv("ZFIX_TEST_KEY");
+  auto cert = getenv("Zfix_TEST_CERT"), key = getenv("Zfix_TEST_KEY");
   ZuCheck(cert && key);
   if (!cert || !key) return;
   TestState state;
@@ -765,7 +765,7 @@ int main(int argc, char **argv)
   ZiLog::start();
   using namespace ZuTestUtil;
   ZuTestMain();
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
   ZuTestCall(FIXPIOTest::routedTLS);
 #endif
   ZuTestCall((FIXPIOTest::recovery<false>));

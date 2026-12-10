@@ -363,7 +363,7 @@ static bool readProto(ProtoText &out, ZuCSpan path)
 
 static bool readProto(ProtoText &out)
 {
-  return readProto(out, ZPB_INTEROP_PROTO);
+  return readProto(out, Zpb_INTEROP_PROTO);
 }
 
 template <typename T>
@@ -2972,9 +2972,9 @@ static void testGeneratedValues()
 {
   ZuTestScope(testGeneratedValues);
   ProtoText valuesText, addressText, rowText;
-  ZuCheck(readProto(valuesText, ZPB_VALUES_PROTO) &&
-    readProto(addressText, ZPB_ADDRESS_PROTO) &&
-    readProto(rowText, ZPB_VALUES_ROW_PROTO));
+  ZuCheck(readProto(valuesText, Zpb_VALUES_PROTO) &&
+    readProto(addressText, Zpb_ADDRESS_PROTO) &&
+    readProto(rowText, Zpb_VALUES_ROW_PROTO));
   google::protobuf::FileDescriptorProto valuesProto, addressProto, rowProto;
   ZuCheck(parse(valuesText, "zprotoc_values.proto", valuesProto) &&
     parse(addressText, "zprotoc_address.proto", addressProto) &&

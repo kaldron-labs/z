@@ -372,25 +372,25 @@ struct ServerError : public Zrest::ResParser<ServerError, ServerErrorData> {
   enum { Status = 500, Body = Zrest::BodyPolicy::Raw };
 };
 
-#define ZUM_RESPONSE(NAME, STATUS) \
+#define Zum_RESPONSE(NAME, STATUS) \
   using NAME##Data = HTTPData<STATUS>; \
   struct NAME : public Zrest::ResParser<NAME, NAME##Data> { \
     enum { Status = STATUS, Body = Zrest::BodyPolicy::Raw }; \
   }
-ZUM_RESPONSE(Created, 201);
-ZUM_RESPONSE(Accepted, 202);
-ZUM_RESPONSE(NoContent, 204);
-ZUM_RESPONSE(Forbidden, 403);
-ZUM_RESPONSE(NotFound, 404);
-ZUM_RESPONSE(MethodNotAllowed, 405);
-ZUM_RESPONSE(Conflict, 409);
-ZUM_RESPONSE(PreconditionFailed, 412);
-ZUM_RESPONSE(Unprocessable, 422);
-ZUM_RESPONSE(PreconditionRequired, 428);
-ZUM_RESPONSE(Limited, 429);
-ZUM_RESPONSE(Unavailable, 503);
-ZUM_RESPONSE(NotImplemented, 501);
-#undef ZUM_RESPONSE
+Zum_RESPONSE(Created, 201);
+Zum_RESPONSE(Accepted, 202);
+Zum_RESPONSE(NoContent, 204);
+Zum_RESPONSE(Forbidden, 403);
+Zum_RESPONSE(NotFound, 404);
+Zum_RESPONSE(MethodNotAllowed, 405);
+Zum_RESPONSE(Conflict, 409);
+Zum_RESPONSE(PreconditionFailed, 412);
+Zum_RESPONSE(Unprocessable, 422);
+Zum_RESPONSE(PreconditionRequired, 428);
+Zum_RESPONSE(Limited, 429);
+Zum_RESPONSE(Unavailable, 503);
+Zum_RESPONSE(NotImplemented, 501);
+#undef Zum_RESPONSE
 
 using AdminResponses = ZuTypeList<TokenOK, Created, Accepted, NoContent,
   BadRequest, TokenUnauthorized, Forbidden, NotFound, MethodNotAllowed,

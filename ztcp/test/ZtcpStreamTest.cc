@@ -14,7 +14,7 @@
 
 using namespace ZuTestUtil;
 
-#define ZTCP_CHECK_RT(x, ...) ZuCheckRT(x, log_(__VA_ARGS__))
+#define Ztcp_CHECK_RT(x, ...) ZuCheckRT(x, log_(__VA_ARGS__))
 
 static Zi::IOBufAllocator *bufAllocator()
 {
@@ -88,9 +88,9 @@ static void testBoundary()
       ok = span.length() == p.length() &&
 	!memcmp(span.data(), p.data(), p.length());
     });
-  ZTCP_CHECK_RT(n == 80, "large multi-buffer consume failed");
-  ZTCP_CHECK_RT(ok, "large multi-buffer payload mismatch");
-  ZTCP_CHECK_RT(!rx, "stream should be empty after full consume");
+  Ztcp_CHECK_RT(n == 80, "large multi-buffer consume failed");
+  Ztcp_CHECK_RT(ok, "large multi-buffer payload mismatch");
+  Ztcp_CHECK_RT(!rx, "stream should be empty after full consume");
 }
 
 static void testPartial()
@@ -101,10 +101,10 @@ static void testPartial()
   rx.push(buf("he"));
   rx.push(buf("lloworld"));
 
-  ZTCP_CHECK_RT(consumeExact(rx, "hello"), "partial first consume failed");
-  ZTCP_CHECK_RT(!!rx, "partial consume should leave unread data");
-  ZTCP_CHECK_RT(consumeExact(rx, "world"), "partial second consume failed");
-  ZTCP_CHECK_RT(!rx, "stream should be empty after second consume");
+  Ztcp_CHECK_RT(consumeExact(rx, "hello"), "partial first consume failed");
+  Ztcp_CHECK_RT(!!rx, "partial consume should leave unread data");
+  Ztcp_CHECK_RT(consumeExact(rx, "world"), "partial second consume failed");
+  Ztcp_CHECK_RT(!rx, "stream should be empty after second consume");
 }
 
 static void testPauseAndEmpty()
@@ -113,14 +113,14 @@ static void testPauseAndEmpty()
 
   Ztcp::RxStream rx;
   rx.push(buf(""));
-  ZTCP_CHECK_RT(!rx, "empty buffers must not be queued");
+  Ztcp_CHECK_RT(!rx, "empty buffers must not be queued");
 
   rx.push(buf("abc"));
   int64_t n = rx.consume(
     [](ZuSpan<uint8_t>) -> int64_t { return 0; },
     [](ZuSpan<uint8_t>) { });
-  ZTCP_CHECK_RT(!n, "paused consume should report no bytes");
-  ZTCP_CHECK_RT(!!rx, "paused consume should leave queued data intact");
+  Ztcp_CHECK_RT(!n, "paused consume should report no bytes");
+  Ztcp_CHECK_RT(!!rx, "paused consume should leave queued data intact");
 }
 
 int main(int argc, char **argv)

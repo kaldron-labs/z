@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZMCP_EXPORTS
+#ifdef Zmcp_EXPORTS
 #define ZmcpAPI ZuExport_API
 #define ZmcpExplicit ZuExport_Explicit
 #else

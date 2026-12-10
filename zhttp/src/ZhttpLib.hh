@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZHTTP_EXPORTS
+#ifdef Zhttp_EXPORTS
 #define ZhttpAPI ZuExport_API
 #define ZhttpExplicit ZuExport_Explicit
 #else

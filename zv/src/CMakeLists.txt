@@ -1,5 +1,5 @@
 z_add_library(Zv
-  EXPORTS ZV_EXPORTS
+  EXPORTS Zv_EXPORTS
   SOURCES
     ZvLib.cc
     ZvCf.cc

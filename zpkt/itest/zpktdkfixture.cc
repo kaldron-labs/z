@@ -93,7 +93,7 @@ Result Runtime::init(bool isolated, const char *module)
     m_dir = {};
     return error("create test directory", errno);
   }
-  auto cf = ZpktTest::config(module ? module : ZPKT_DPDK_MODULE);
+  auto cf = ZpktTest::config(module ? module : Zpkt_DPDK_MODULE);
   auto eal = ZpktTest::object(cf.ptr(), "eal");
   for (auto flag : {"noPCI", "noHuge", "noShconf", "noTelemetry"})
     ZpktTest::value(eal, flag, "true");

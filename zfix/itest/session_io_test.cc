@@ -22,7 +22,7 @@
 #include <zof/ZtString.hh>
 #include <zof/ZiMultiplex.hh>
 #include <zof/ZiLog.hh>
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
 #include <zof/ZfixNet.hh>
 using Net = Zfix::TLS;
 #else
@@ -83,7 +83,7 @@ using Lane1 = MT<Order, "D", ZuFacet::FIX, Discrim<7001, "1">, ZuTypeList<Reply1
 using Lane2 = MT<Order, "D", ZuFacet::FIX, Discrim<7001, "2">, ZuTypeList<Reply2>>;
 using Lane3 = MT<Order, "D", ZuFacet::FIX, Discrim<7001, "3">, ZuTypeList<Reply3>>;
 using Dictionary = MTList<Lane0, Lane1, Lane2, Lane3, Reply0, Reply1, Reply2, Reply3>;
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
 using Network = Zfix::TLS;
 #else
 using Network = Zfix::TCP;
@@ -163,7 +163,7 @@ struct TestState {
   ZmAtomic<unsigned>	traceRx{0}, traceTx{0}, traceLogons{0};
   ZmAtomic<unsigned>	busy{0}, downEvents{0};
   bool			setup = false, socketGate = false;
-#if defined(ZFIX_TEST_AFXDP) && !defined(ZFIX_TEST_TLS)
+#if defined(Zfix_TEST_AFXDP) && !defined(Zfix_TEST_TLS)
   bool			gateLogon = false;
   ZmSemaphore		clientTransportUp, serverTransportUp;
 #endif
@@ -707,7 +707,7 @@ friend inline ZuStringT<"Zfix.session_io_test.Link"> ZmHeapID(Link *);
     ZuMv(id),
     config(true, s ? s : app->state)}, Peer<Link>{true}, test{s ? s : app->state} { }
 
-#if defined(ZFIX_TEST_AFXDP) && !defined(ZFIX_TEST_TLS)
+#if defined(Zfix_TEST_AFXDP) && !defined(Zfix_TEST_TLS)
   WireGeometry fixGeometryTx() { return ZfixTest::packetGeometry(this); }
 
   void connected(Net::Connected event) {
@@ -820,7 +820,7 @@ friend inline ZuStringT<"Zfix.session_io_test.Link"> ZmHeapID(ServerLink *);
   explicit ServerLink(SrvHub *app, TestState *s) : Base{app, config(false, s)},
     Peer<ServerLink>{false}, test{s} { }
 
-#if defined(ZFIX_TEST_AFXDP) && !defined(ZFIX_TEST_TLS)
+#if defined(Zfix_TEST_AFXDP) && !defined(Zfix_TEST_TLS)
   WireGeometry fixGeometryTx() { return ZfixTest::packetGeometry(this); }
 
   void connected(Net::Connected event) {
@@ -949,8 +949,8 @@ static void loopback(unsigned mode, bool async = false, unsigned heartbeat = 30,
   bool opened = transport.init(); ZuCheck(opened); if (!opened) return;
   auto &mx = transport.mx();
   Net::ServerParams sp{&mx, "3", "4"}; Net::ClientParams cp{&mx, "3", "4"};
-#ifdef ZFIX_TEST_TLS
-  const char *cert = getenv("ZFIX_TEST_CERT"), *key = getenv("ZFIX_TEST_KEY");
+#ifdef Zfix_TEST_TLS
+  const char *cert = getenv("Zfix_TEST_CERT"), *key = getenv("Zfix_TEST_KEY");
   if (!cert || !key) { ZuCheck(cert && key); mx.stop(); return; }
   sp.certPath(cert).keyPath(key); cp.caPath(cert);
 #endif
@@ -1122,15 +1122,15 @@ static void routeMatrix(unsigned mode) {
   auto &mx = transport.mx();
   auto srvParams = [&mx] {
     Net::ServerParams p{&mx, "3", "4"};
-#ifdef ZFIX_TEST_TLS
-    p.certPath(getenv("ZFIX_TEST_CERT")).keyPath(getenv("ZFIX_TEST_KEY"));
+#ifdef Zfix_TEST_TLS
+    p.certPath(getenv("Zfix_TEST_CERT")).keyPath(getenv("Zfix_TEST_KEY"));
 #endif
     return p;
   };
   auto cliParams = [&mx] {
     Net::ClientParams p{&mx, "3", "4"};
-#ifdef ZFIX_TEST_TLS
-    p.caPath(getenv("ZFIX_TEST_CERT"));
+#ifdef Zfix_TEST_TLS
+    p.caPath(getenv("Zfix_TEST_CERT"));
 #endif
     return p;
   };
@@ -1187,16 +1187,16 @@ static void routeMatrix(unsigned mode) {
 static Net::ServerParams srvParams(ZiMultiplex *mx, const char *rx = "3",
   const char *tx = "4") {
   Net::ServerParams p{mx, rx, tx};
-#ifdef ZFIX_TEST_TLS
-  p.certPath(getenv("ZFIX_TEST_CERT")).keyPath(getenv("ZFIX_TEST_KEY"));
+#ifdef Zfix_TEST_TLS
+  p.certPath(getenv("Zfix_TEST_CERT")).keyPath(getenv("Zfix_TEST_KEY"));
 #endif
   return p;
 }
 static Net::ClientParams cliParams(ZiMultiplex *mx, const char *rx = "3",
   const char *tx = "4") {
   Net::ClientParams p{mx, rx, tx};
-#ifdef ZFIX_TEST_TLS
-  p.caPath(getenv("ZFIX_TEST_CERT"));
+#ifdef Zfix_TEST_TLS
+  p.caPath(getenv("Zfix_TEST_CERT"));
 #endif
   return p;
 }
@@ -1272,11 +1272,11 @@ static void startupCleanup(unsigned mode) {
   ZuCheck(failInit(srvParams(&mx, "3", "3"), cliParams(&mx, "3", "3")));
   ZuCheck(failInit(srvParams(&mx, "9", "4"), cliParams(&mx, "9", "4")));
   ZuCheck(errors.load_() == 6);
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
   // Fail after CA/certificate allocation, then explicitly finalize. No rollback
   // or implicit reinitialization policy is imposed by the FIX endpoint wrapper.
   for (unsigned i = 0; i < 2; ++i) {
-    SessionString missing; missing << getenv("ZFIX_TEST_CERT") << ".missing";
+    SessionString missing; missing << getenv("Zfix_TEST_CERT") << ".missing";
     auto sp = srvParams(&mx); sp.keyPath(missing);
     auto cp = cliParams(&mx); cp.caPath(missing);
     ZuCheck(failInit(ZuMv(sp), ZuMv(cp)));
@@ -1338,7 +1338,7 @@ static void setupCleanup(unsigned mode) {
       .thread(3, [](auto &t) { t.isolated(1); }).thread(4, [](auto &t) { t.isolated(1); })
       .thread(5, [](auto &t) { t.isolated(1); });
   }).rxThread(1).txThread(2)};
-#ifdef ZFIX_TEST_AFXDP
+#ifdef Zfix_TEST_AFXDP
   // The test's unbound port has no responder. Let the native connect timer
   // produce a retryable failure before the listener opens there.
   bool opened = transport.init({.packet = [](ZmRef<ZiIOBuf>) {}, .connectTimeout = ZuTime{1}});
@@ -1348,9 +1348,9 @@ static void setupCleanup(unsigned mode) {
   ZuCheck(opened); if (!opened) return;
   auto &mx = transport.mx();
   Net::ServerParams sp{&mx, "3", "4"}; Net::ClientParams cp{&mx, "3", "4"};
-#ifdef ZFIX_TEST_TLS
-  sp.certPath(getenv("ZFIX_TEST_CERT")).keyPath(getenv("ZFIX_TEST_KEY"));
-  cp.caPath(getenv("ZFIX_TEST_CERT"));
+#ifdef Zfix_TEST_TLS
+  sp.certPath(getenv("Zfix_TEST_CERT")).keyPath(getenv("Zfix_TEST_KEY"));
+  cp.caPath(getenv("Zfix_TEST_CERT"));
 #endif
   bool si = server.init(ZuMv(sp)), ci = client.init(ZuMv(cp)); ZuCheck(si && ci);
   bool started = mx.start(); ZuCheck(started); if (!started) return;
@@ -1367,7 +1367,7 @@ static void setupCleanup(unsigned mode) {
   ZuCheck(!::getsockname(dns, reinterpret_cast<sockaddr *>(&addr), &size));
   Zi::Name servers; servers << "127.0.0.1:" << ZuBoxed(ntohs(addr.sin_port));
   ZiResolver::init(ZiResolverParams{}.ipv6(false).timeoutMS(200).tries(1).servers(servers));
-#ifdef ZFIX_TEST_AFXDP
+#ifdef Zfix_TEST_AFXDP
   unsigned refusedPort = ZfixTest::OtherPort;
 #else
   auto refused = ::socket(AF_INET, SOCK_STREAM, 0);
@@ -1380,13 +1380,13 @@ static void setupCleanup(unsigned mode) {
 #endif
   ZmRef<CliHub::Link> link = new CliHub::Link{&client};
   auto finish = [&client, &server, &mx, &link, dns
-#ifndef ZFIX_TEST_AFXDP
+#ifndef Zfix_TEST_AFXDP
     , &refused
 #endif
   ] {
     bool cstop = client.stop(), sstop = server.stop(); ZuCheck(cstop && sstop);
     client.final(); server.final(); ZiResolver::stop(); ZiResolver::final();
-#ifndef ZFIX_TEST_AFXDP
+#ifndef Zfix_TEST_AFXDP
     if (!Zi::nullSocket(refused)) Zi::closeSocket(refused);
 #endif
     Zi::closeSocket(dns); mx.stop(); link = nullptr;
@@ -1448,7 +1448,7 @@ static void setupCleanup(unsigned mode) {
     ZuCheck(progress.tx.loaded == 27 && progress.tx.sent == 27 && progress.tx.acknowledged == 27);
     ZuCheck(!state.ready.load_() && !state.admission.load_() && !link->lastLoad);
   }
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
   struct SilentPeer {
     ZmSemaphore listening, accepted;
     ZmRef<SetupSink> sink;
@@ -1494,7 +1494,7 @@ static void setupCleanup(unsigned mode) {
   // A later prepared owner completes normal Session::Logon/business/logout.
   progress.rx.received = progress.rx.processed = 1;
   progress.tx.loaded = progress.tx.sent = progress.tx.acknowledged = 1;
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
   // TLS socket association now allocates its FIX connection before auth.
   // Restoring this used owner must fail; cold restore uses a fresh owner after
   // the preceding setup/owner stop obligations have all completed.
@@ -1504,7 +1504,7 @@ static void setupCleanup(unsigned mode) {
   ZuCheck(restore());
   client.rxRun([link, &state, refusedPort] {
     state.socketGate = false; state.reconn = 1;
-#ifdef ZFIX_TEST_AFXDP
+#ifdef Zfix_TEST_AFXDP
     ZfixTest::connect(link.ptr(), refusedPort);
 #else
     link->connect("localhost", refusedPort);
@@ -1516,7 +1516,7 @@ static void setupCleanup(unsigned mode) {
   ZuCheck(state.setupFailures.load_() == 6);
   ZuCheck(!state.ready.load_() && !link->lastLoad);
   bool stopped = server.stop(); ZuCheck(stopped);
-#ifndef ZFIX_TEST_AFXDP
+#ifndef Zfix_TEST_AFXDP
   Zi::closeSocket(refused);
   refused = Zi::nullSocket();
 #endif
@@ -1681,7 +1681,7 @@ static void adminBudget(unsigned kind) {
   ZuTestScope(adminBudget);
   TestState state; state.scenario = Scenario::PostedOverflow;
   state.heartbeat = 0; state.adminTest = true; state.cutReplay = kind == 4;
-#if defined(ZFIX_TEST_AFXDP) && !defined(ZFIX_TEST_TLS)
+#if defined(Zfix_TEST_AFXDP) && !defined(Zfix_TEST_TLS)
   state.gateLogon = kind == 8;
 #endif
   HubLimits cliLimits;
@@ -1706,7 +1706,7 @@ static void adminBudget(unsigned kind) {
   server.listen(); ZuCheck(state.listening.timedwait(Zm::now(5)) == 0 && state.port);
   ZmRef<CliHub::Link> link = new CliHub::Link{&client}, rival;
   ZfixTest::connect(link.ptr(), state.port);
-#if defined(ZFIX_TEST_AFXDP) && !defined(ZFIX_TEST_TLS)
+#if defined(Zfix_TEST_AFXDP) && !defined(Zfix_TEST_TLS)
   if (state.gateLogon) {
     // Let the passive TCP owner process the final ACK before the colocated
     // initiator rejects its own first Logon and tears the connection down.
@@ -1805,7 +1805,7 @@ static void adminBudget(unsigned kind) {
 	  auto cfg = txConfig(config(true, &state));
 	  TxContext c{.seqNo = link->lastLoad + ordinal, .sendingTime = ZuDateTime{Zm::now()}};
 	  auto frame = txFrame(link->fixAllocTx(0), *body, cfg, c, error); unsigned head = 0;
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
 	  head = link->template txHeadRoom<false>();
 #endif
 	  auto buf = link->fixAllocTx(head);
@@ -1819,7 +1819,7 @@ static void adminBudget(unsigned kind) {
 	    ++c.seqNo; frame = txFrame(link->fixAllocTx(0), *body, cfg, c, error);
 	    if (error || !frame || !buf->append(frame->cspan())) { ZfixTest_FAIL(state); return; }
 	  }
-#if defined(ZFIX_TEST_TLS) || defined(ZFIX_TEST_AFXDP)
+#if defined(Zfix_TEST_TLS) || defined(Zfix_TEST_AFXDP)
 	  // Preserve the injected stream when a FIX frame needs multiple records.
 	  auto stream = writer(*link);
 	  stream << buf->cspan() << Zi::flush();
@@ -2043,7 +2043,7 @@ static void readAheadOverload() {
     TxContext c{.seqNo = link->txProgress().loaded + 1, .sendingTime = ZuDateTime{Zm::now()}};
     auto frame = txFrame(link->fixAllocTx(0), *body, cfg, c, error);
     unsigned head = 0;
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
     head = link->template txHeadRoom<false>();
 #endif
     auto buf = link->fixAllocTx(head);
@@ -3106,7 +3106,7 @@ int main(int argc, char **argv) {
   ZuTestCall(nativeChain, Transport::FIX4);
   ZuTestCall(nativeChain, Transport::FIX44A);
   ZuTestCall(nativeChain, Transport::FIXT11);
-#if defined(__linux__) && defined(ZFIX_TEST_TLS)
+#if defined(__linux__) && defined(Zfix_TEST_TLS)
   ZuTestCall(nativePreauth, Transport::FIX4, false);
   ZuTestCall(nativePreauth, Transport::FIX44A, false);
   ZuTestCall(nativePreauth, Transport::FIXT11, false);

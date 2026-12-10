@@ -19,7 +19,7 @@
 
 using namespace ZuTestUtil;
 using namespace Zfix;
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
 using Network = Zfix::TLS;
 #else
 using Network = Zfix::TCP;
@@ -227,8 +227,8 @@ struct Harness {
     if (!transport.init()) return false;
     auto &mx = transport.mx();
     Network::ClientParams cp{&mx, "5", "6"}; Network::ServerParams sp{&mx, "3", "4"};
-#ifdef ZFIX_TEST_TLS
-    auto cert = getenv("ZFIX_TEST_CERT"), key = getenv("ZFIX_TEST_KEY");
+#ifdef Zfix_TEST_TLS
+    auto cert = getenv("Zfix_TEST_CERT"), key = getenv("Zfix_TEST_KEY");
     if (!cert || !key) return false;
     cp.caPath(cert); sp.certPath(cert).keyPath(key);
 #endif

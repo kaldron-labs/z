@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZDF_EXPORTS
+#ifdef Zdf_EXPORTS
 #define ZdfAPI ZuExport_API
 #define ZdfExplicit ZuExport_Explicit
 #else

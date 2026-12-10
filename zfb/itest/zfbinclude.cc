@@ -4,11 +4,11 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#ifndef ZFLATC_HEADER
-#define ZFLATC_HEADER <zflatc-inc/flatcroot.hh>
+#ifndef Zflatc_HEADER
+#define Zflatc_HEADER <zflatc-inc/flatcroot.hh>
 #endif
-#include ZFLATC_HEADER
-#include ZFLATC_BUILTIN
+#include Zflatc_HEADER
+#include Zflatc_BUILTIN
 
 #include <zof/ZuTestUtil.hh>
 

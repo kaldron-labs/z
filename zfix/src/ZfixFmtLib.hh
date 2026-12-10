@@ -11,7 +11,7 @@
 
 #include <zof/ZuLib.hh>
 
-#if defined(_WIN32) && !defined(ZFIXFMT_EXPORTS)
+#if defined(_WIN32) && !defined(ZfixFmt_EXPORTS)
 #define ZfixFmtAPI ZuImport_API
 #define ZfixFmtExplicit ZuImport_Explicit
 #else

@@ -25,7 +25,7 @@ struct FixtureRow {
 };
 
 template <typename Visit> static bool readFixtures(Visit &&visit) {
-  auto file = fopen(ZFIX_FIXP_VECTORS, "r");
+  auto file = fopen(Zfix_FIXP_VECTORS, "r");
   if (!file) return false;
   ZuGuard close{[file] { fclose(file); }};
   char line[1024];

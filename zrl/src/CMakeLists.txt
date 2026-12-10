@@ -2,7 +2,7 @@ if(NOT WIN32)
   set(z_rl_pc_requires ncurses)
 endif()
 z_add_library(Zrl
-  EXPORTS ZRL_EXPORTS
+  EXPORTS Zrl_EXPORTS
   PC_REQUIRES ${z_rl_pc_requires}
   SOURCES ZrlLib.cc Zrl.cc ZrlCLI.cc ZrlLine.cc ZrlTerminal.cc ZrlEditor.cc ZrlHistory.cc ZrlGlobber.cc
   HEADERS ZrlLib.hh ZrlTypes.hh Zrl.hh ZrlCLI.hh ZrlLine.hh ZrlTerminal.hh ZrlApp.hh ZrlEditor.hh

@@ -27,7 +27,7 @@
 
 #include <zof/ZiIOBuf.hh>
 
-#ifdef ZPKT_DPDK_TEST
+#ifdef Zpkt_DPDK_TEST
 namespace Zpkt::Dpdk::ReturnPoint {
 enum { Published = 1, BeforeClear, AfterClear, AfterRecheck, QueuePush, QueuePop, Visit, Wait };
 }

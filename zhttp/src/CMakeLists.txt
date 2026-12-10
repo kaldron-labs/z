@@ -1,5 +1,5 @@
 z_add_library(Zhttp
-  EXPORTS ZHTTP_EXPORTS
+  EXPORTS Zhttp_EXPORTS
   SOURCES
     ZhttpLib.cc
     ZhttpCore.cc

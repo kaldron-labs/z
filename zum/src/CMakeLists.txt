@@ -11,7 +11,7 @@ elseif(Z_COMPONENT STREQUAL "um_daemon")
   z_install_programs(zumd)
 else()
   z_add_library(Zum
-    EXPORTS ZUM_EXPORTS
+    EXPORTS Zum_EXPORTS
     SOURCES ZumLib.cc ZumJWTVerify.cc ZumService.cc ZumMgmt.cc
     HEADERS ZumLib.hh ZumTypes.hh ZumURI.hh ZumJWTVerify.hh ZumService.hh ZumMgmt.hh
     PRIVATE_HEADERS zum_cli.hh ZumVaultClient.hh ZumVaultService.hh ZumVaultUtil.hh)

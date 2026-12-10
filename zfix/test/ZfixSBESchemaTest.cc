@@ -15,7 +15,7 @@ struct Row {
   uint16_t	quantity = 0;
 };
 
-#if ZFIX_SBE_SCHEMA_CASE == 1
+#if Zfix_SBE_SCHEMA_CASE == 1
 ZfStruct(, (Row, SBE),
   (bid,		(SBE::ID<1>),				UInt32),
   (quantity,	(SBE::ID<2>, SBE::Offset<3>),		UInt16));
@@ -26,28 +26,28 @@ ZfStruct(, (Row, SBE),
 #endif
 
 using First = MT<Row, 1, 7>;
-#if ZFIX_SBE_SCHEMA_CASE == 2
+#if Zfix_SBE_SCHEMA_CASE == 2
 using Second = MT<Row, 1, 7, Schema<1>>;
 #else
 using Second = MT<Row, 2, 7>;
 #endif
 static_assert(sizeof(MTList<First, Second>) > 0);
 
-#if ZFIX_SBE_SCHEMA_CASE >= 3
+#if Zfix_SBE_SCHEMA_CASE >= 3
 struct InvalidOrder {
   uint16_t	fixed = 0;
   ZtArray<Row>	rows;
   ZuBSpan	data;
 };
-#if ZFIX_SBE_SCHEMA_CASE == 3
+#if Zfix_SBE_SCHEMA_CASE == 3
 ZfStruct(, (InvalidOrder, SBE),
   (rows,	(SBE::Group<Row>),			UDT),
   (fixed,,						UInt16));
-#elif ZFIX_SBE_SCHEMA_CASE == 4
+#elif Zfix_SBE_SCHEMA_CASE == 4
 ZfStruct(, (InvalidOrder, SBE),
   (data,	(SBE::VarData<uint8_t>),			Bytes),
   (rows,	(SBE::Group<Row>),			UDT));
-#elif ZFIX_SBE_SCHEMA_CASE == 5
+#elif Zfix_SBE_SCHEMA_CASE == 5
 ZfStruct(, (InvalidOrder, SBE),
   (fixed,,						UInt16),
   (data,	(SBE::VarData<uint8_t>, SBE::Offset<2>),	Bytes));

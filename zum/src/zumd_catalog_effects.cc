@@ -506,7 +506,7 @@ void AppEnrollmentSaga::finish(CompleteFn complete)
   requestComplete(this, request, ZuMv(ids), created, ZuMv(complete));
 }
 
-#define ZUM_APP_ENROLL_RELEASE(fn, tableName, keyExpr, optionalExpr) \
+#define Zum_APP_ENROLL_RELEASE(fn, tableName, keyExpr, optionalExpr) \
   template <bool Fwd> void AppEnrollmentSaga::fn(CompleteFn complete) { \
     if (optionalExpr) { skip(ZuMv(complete)); return; } \
     db()->shardRun(0, [this, complete = ZuMv(complete)]() mutable { \
@@ -522,16 +522,16 @@ void AppEnrollmentSaga::finish(CompleteFn complete)
     }); \
   }
 
-  ZUM_APP_ENROLL_RELEASE(releaseSignKey, signKeys,
+  Zum_APP_ENROLL_RELEASE(releaseSignKey, signKeys,
     ZuFwdTuple(signKey.id), !signKey.id)
-  ZUM_APP_ENROLL_RELEASE(releaseClient, clients,
+  Zum_APP_ENROLL_RELEASE(releaseClient, clients,
     ZuFwdTuple(clientID), false)
-  ZUM_APP_ENROLL_RELEASE(releaseAdminAccess, adminAccess,
+  Zum_APP_ENROLL_RELEASE(releaseAdminAccess, adminAccess,
     ZuFwdTuple(ActorKind::Client, clientID, appID), false)
-  ZUM_APP_ENROLL_RELEASE(releaseAuthPolicy, authPolicies,
+  Zum_APP_ENROLL_RELEASE(releaseAuthPolicy, authPolicies,
     ZuFwdTuple(appID), false)
 
-#undef ZUM_APP_ENROLL_RELEASE
+#undef Zum_APP_ENROLL_RELEASE
 
 constexpr ZdbSagaPhase AppEnrollmentSaga::phases[] = {
   ZdbSagaPhase(zum.request, Insert, ZdbSagaBoth(openRequest)),

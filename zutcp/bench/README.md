@@ -95,9 +95,9 @@ synchronously on mx Rx during setup; sid 3 remains the XDP sender slot.
 
 Build the Zu/Zm/Zt/Ze/Zf/Zi/Zpkt/Zutcp library closure first, then compile
 [`zutcpbench.cc`](zutcpbench.cc) directly against those libraries. Define
-`ZUTCP_XDP_MODULE` and `ZUTCP_AFP_MODULE` as quoted paths to the corresponding
+`Zutcp_XDP_MODULE` and `Zutcp_AFP_MODULE` as quoted paths to the corresponding
 packet backend libraries. For the optional DPDK configuration, also link Zv and
-define `HAVE_DPDK` and `ZUTCP_DPDK_MODULE`.
+define `HAVE_DPDK` and `Zutcp_DPDK_MODULE`.
 
 Keep active ASan correctness inputs intact. Use separate clean snapshots,
 build directories and install prefixes for plain Clang release and instrumented

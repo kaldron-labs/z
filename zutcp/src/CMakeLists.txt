@@ -1,5 +1,5 @@
 z_add_library(Zutcp
-  EXPORTS ZUTCP_EXPORTS
+  EXPORTS Zutcp_EXPORTS
   PC_REQUIRES_PRIVATE "libcrypto >= 3.5"
   SOURCES ZutcpISN.cc ZutcpOptions.cc ZutcpTFO.cc ZutcpLib.cc ZutcpTypes.cc ZutcpCxn.cc
     ZutcpAlloc.cc ZutcpChecksum.cc Zutcp.cc ZutcpIP.cc ZutcpUDP.cc ZutcpDiag.cc

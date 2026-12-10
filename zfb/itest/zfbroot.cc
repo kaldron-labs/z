@@ -4,17 +4,17 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include ZFLATC_BYTES
-#include ZFLATC_BITMAP
+#include Zflatc_BYTES
+#include Zflatc_BITMAP
 #include "zflatcfixture.hh"
 
 using namespace ZuTestUtil;
 using FlatcFixture::Text;
 ZuAssert((ZuIsBase<Zf::Bytes, ZtArray<uint8_t, ZtArrayHeapID<"Zf.Bytes.data">>>{}));
 ZuAssert((ZuIsBase<Zf::Bitmap, ZtBitmap>{}));
-#ifdef ZFLATC_REF
-ZuAssert((ZuIsBase<Zf::Bytes, ZFLATC_REF>{}));
-ZuAssert((ZuIsBase<Zf::Bitmap, ZFLATC_REF>{}));
+#ifdef Zflatc_REF
+ZuAssert((ZuIsBase<Zf::Bytes, Zflatc_REF>{}));
+ZuAssert((ZuIsBase<Zf::Bitmap, Zflatc_REF>{}));
 template <typename T> using Ptr = ZmRef<T>;
 #else
 template <typename T> using Ptr = ZuPtr<T>;
@@ -50,7 +50,7 @@ static bool roundTrip(Fill fill, Check check)
   ZuCheckRT(valid, passed = false);
   if (!valid) return false;
   ZuCheckRT(check(Map::load(Zfb::view<Wire>(bytes))), passed = false);
-#ifdef ZFLATC_REF
+#ifdef Zflatc_REF
   ZuCheckRT(copy->refCount() == 1, passed = false);
 #endif
   Text native, wire;

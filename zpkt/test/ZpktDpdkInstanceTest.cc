@@ -125,7 +125,7 @@ static ZeException configCase(ZuCSpan scenario)
   };
   auto cf = ZpktTest::object();
   ealOptions(cf.ptr());
-  ZpktTest::value(cf.ptr(), "module", ZPKT_DPDK_MODULE);
+  ZpktTest::value(cf.ptr(), "module", Zpkt_DPDK_MODULE);
   auto nif = ZpktTest::object(ZpktTest::object(cf.ptr(), "interfaces"), "dummy");
   char longName[RTE_ETH_NAME_MAX_LEN];
   memset(longName, 'x', sizeof(longName));
@@ -150,7 +150,7 @@ static ZeException configCase(ZuCSpan scenario)
 
   // A new valid configuration in this same child still gets the process's
   // only EAL initialization attempt. No named Linux interface or port is needed.
-  cf = ZpktTest::config(ZPKT_DPDK_MODULE);
+  cf = ZpktTest::config(Zpkt_DPDK_MODULE);
   ealOptions(cf.ptr());
   try { env->init(cf); }
   catch (const ZeException &error) { return error; }

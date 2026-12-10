@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZREST_EXPORTS
+#ifdef Zrest_EXPORTS
 #define ZrestAPI ZuExport_API
 #define ZrestExplicit ZuExport_Explicit
 #else

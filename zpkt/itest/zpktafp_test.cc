@@ -53,7 +53,7 @@ struct Endpoint {
     auto module = getenv("ZPKT_AFP_MODULE_PATH");
     auto cf = ZpktTest::object();
     ZpktTest::value(cf.ptr(), "module",
-      dpdk ? ZPKT_DPDK_MODULE : module ? module : ZPKT_AFP_MODULE);
+      dpdk ? Zpkt_DPDK_MODULE : module ? module : Zpkt_AFP_MODULE);
     auto entry = ZpktTest::object(ZpktTest::object(cf.ptr(), "interfaces"), name);
     if (dpdk) {
       using Node = ZpktTest::Node;
@@ -292,7 +292,7 @@ int main(int argc, char **argv)
       std::cout << "1..0 # SKIP requires root and ZPKT_RUN_FIXTURE=1 for private veth\n";
       return 0;
     }
-    execl("/bin/bash", "bash", ZPKT_AFP_FIXTURE, argv[0], static_cast<char *>(nullptr));
+    execl("/bin/bash", "bash", Zpkt_AFP_FIXTURE, argv[0], static_cast<char *>(nullptr));
     return 1;
   }
   parse(argc, argv);

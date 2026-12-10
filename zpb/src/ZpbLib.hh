@@ -12,7 +12,7 @@
 #include <zof/ZiLib.hh>
 
 #ifdef _WIN32
-#ifdef ZPB_EXPORTS
+#ifdef Zpb_EXPORTS
 #define ZpbAPI ZuExport_API
 #define ZpbExplicit ZuExport_Explicit
 #else

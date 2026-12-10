@@ -1233,7 +1233,7 @@ public:
 	config.gtkThread > mx->params().nThreads())
       return false;
 
-    i18n("zdash", ZDASH_DATADIR);
+    i18n("zdash", Zdash_DATADIR);
     m_mx = mx;
     m_gtkThread = config.gtkThread;
     return m_offline || transportInit(mx, tls);

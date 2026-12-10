@@ -35,7 +35,7 @@ namespace ZhttpH1HubTest_ {
 
 inline unsigned testPort()
 {
-#ifdef ZHTTP_H3_HUB_TEST
+#ifdef Zhttp_H3_HUB_TEST
   static unsigned port = ZhttpTestPort::H3Hub;
 #else
   static unsigned port = ZhttpTestPort::H1Hub;

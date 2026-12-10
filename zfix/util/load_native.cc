@@ -13,7 +13,7 @@
 #include "load_main.hh"
 #include "load_native.hh"
 
-#ifdef ZFIX_LOAD_AFXDP
+#ifdef Zfix_LOAD_AFXDP
 #include "../interop/load_afxdp.hh"
 #endif
 
@@ -87,11 +87,11 @@ static bool load(const Options &o, NativeCheckpoint &s, Zi::IOBufAllocator *allo
 }
 static ZiMxParams muxParams() {
   return ZiMxParams{}
-#ifdef ZFIX_LOAD_AFXDP
+#ifdef Zfix_LOAD_AFXDP
     .rxBufSize(afxdpPoolCount())
 #endif
     .scheduler([](auto &s) {
-#ifdef ZFIX_LOAD_AFXDP
+#ifdef Zfix_LOAD_AFXDP
     s.nThreads(5).thread(5, [](auto &t) { t.isolated(true).name("zpktTx"); });
 #else
     s.nThreads(4);
@@ -102,7 +102,7 @@ static ZiMxParams muxParams() {
 }
 
 static ZmRef<ZiMxPlugin> muxPlugin() {
-#ifdef ZFIX_LOAD_AFXDP
+#ifdef Zfix_LOAD_AFXDP
   return new Zutcp::MxPlugin;
 #else
   return {};
@@ -112,7 +112,7 @@ static ZmRef<ZiMxPlugin> muxPlugin() {
 template <typename Net> static int server(const Options &options, Ports ports) {
   NativeState state{options, ZuMv(ports), true};
   ZiMultiplex mx{muxParams(), muxPlugin()};
-#ifdef ZFIX_LOAD_AFXDP
+#ifdef Zfix_LOAD_AFXDP
   if (!attachAFXDP(state.env, mx, Net::Encrypted)) return 1;
 #endif
   auto deadline = Zm::now(options.deadline); auto start = monotonic();
@@ -127,7 +127,7 @@ template <typename Net> static int server(const Options &options, Ports ports) {
     hubs.push(ZuMv(hub));
   }
   if (!mx.start()) return 1;
-#ifdef ZFIX_LOAD_AFXDP
+#ifdef Zfix_LOAD_AFXDP
   if (!readyAFXDP(mx)) { mx.stop(); return 1; }
 #endif
   for (auto &hub : hubs) {
@@ -183,7 +183,7 @@ template <typename Net> static int client(const Options &options, Ports ports) {
   NativeState state{options, ZuMv(ports)};
   ZiMultiplex mx{muxParams(), muxPlugin()};
   ZuGuard releaseHistory{[&state]() { state.checkpoint.history.null(); }};
-#ifdef ZFIX_LOAD_AFXDP
+#ifdef Zfix_LOAD_AFXDP
   if (!attachAFXDP(state.env, mx, Net::Encrypted)) return 1;
 #endif
   if (options.stateIn.length() &&
@@ -196,7 +196,7 @@ template <typename Net> static int client(const Options &options, Ports ports) {
   if constexpr (Net::Encrypted) params.caPath(options.ca);
   bool initialized = hub.init(ZuMv(params));
   if (!mx.start()) return 1;
-#ifdef ZFIX_LOAD_AFXDP
+#ifdef Zfix_LOAD_AFXDP
   if (!readyAFXDP(mx)) { mx.stop(); return 1; }
 #endif
   bool active = initialized && hub.start();

@@ -26,7 +26,7 @@
 
 using namespace ZuTestUtil;
 using namespace Zfix;
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
 using Network = Zfix::TLS;
 #else
 using Network = Zfix::TCP;
@@ -523,8 +523,8 @@ static void run(TestState &state, unsigned begin, unsigned end,
   auto &mx = transport.mx();
   typename Network::ServerParams sp{&mx, "3", "4"};
   typename Network::ClientParams cp{&mx, "3", "4"};
-#ifdef ZFIX_TEST_TLS
-  const char *cert = getenv("ZFIX_TEST_CERT"), *key = getenv("ZFIX_TEST_KEY");
+#ifdef Zfix_TEST_TLS
+  const char *cert = getenv("Zfix_TEST_CERT"), *key = getenv("Zfix_TEST_KEY");
   if (!cert || !key) { ZuCheck(cert && key); mx.stop(); return; }
   sp.certPath(cert).keyPath(key); cp.caPath(cert);
 #endif
@@ -607,21 +607,21 @@ static void failover(unsigned mode, bool cold) {
   SrvHub primary{&state}, backup{&state, ZfixTest::OtherPort}; CliHub client{&state};
   bool opened = transport.init(); ZuCheck(opened); if (!opened) return;
   auto &mx = transport.mx();
-#ifdef ZFIX_TEST_TLS
-  if (!getenv("ZFIX_TEST_CERT") || !getenv("ZFIX_TEST_KEY")) {
+#ifdef Zfix_TEST_TLS
+  if (!getenv("Zfix_TEST_CERT") || !getenv("Zfix_TEST_KEY")) {
     ZuCheck(false); mx.stop(); return;
   }
 #endif
   auto serverParams = [&mx] {
     typename Network::ServerParams p{&mx, "3", "4"};
-#ifdef ZFIX_TEST_TLS
-    p.certPath(getenv("ZFIX_TEST_CERT")).keyPath(getenv("ZFIX_TEST_KEY"));
+#ifdef Zfix_TEST_TLS
+    p.certPath(getenv("Zfix_TEST_CERT")).keyPath(getenv("Zfix_TEST_KEY"));
 #endif
     return p;
   };
   typename Network::ClientParams cp{&mx, "3", "4"};
-#ifdef ZFIX_TEST_TLS
-  cp.caPath(getenv("ZFIX_TEST_CERT"));
+#ifdef Zfix_TEST_TLS
+  cp.caPath(getenv("Zfix_TEST_CERT"));
 #endif
   bool pi = primary.init(serverParams()), bi = backup.init(serverParams()),
     ci = client.init(ZuMv(cp));
@@ -673,7 +673,7 @@ static void failover(unsigned mode, bool cold) {
   // The backup is already listening when the primary becomes unavailable.
   bool primaryStopped = primary.stop(); ZuCheck(primaryStopped);
   if (primaryStopped) ps = false;
-#ifndef ZFIX_TEST_AFXDP
+#ifndef Zfix_TEST_AFXDP
   auto refused = ::socket(AF_INET, SOCK_STREAM, 0);
   int reuse = 1;
   if (!Zi::nullSocket(refused))
@@ -698,7 +698,7 @@ static void failover(unsigned mode, bool cold) {
   ZuCheck(txBefore.loaded == txAfter.loaded && txBefore.sent == txAfter.sent &&
     txBefore.acknowledged == txAfter.acknowledged &&
     txBefore.replayBegin == txAfter.replayBegin && txBefore.replayEnd == txAfter.replayEnd);
-#ifndef ZFIX_TEST_AFXDP
+#ifndef Zfix_TEST_AFXDP
   Zi::closeSocket(refused);
 #endif
   if (cold) {
@@ -771,7 +771,7 @@ static void failover(unsigned mode, bool cold) {
 
 int main(int argc, char **argv) {
   parse(argc, argv);
-#ifdef ZFIX_TEST_TLS
+#ifdef Zfix_TEST_TLS
   ZiTestResidue::init("recovery_tls_test");
 #else
   ZiTestResidue::init("recovery_tcp_test");
@@ -795,7 +795,7 @@ int main(int argc, char **argv) {
   ZuTestCall(replayReplacement, Transport::FIX4, true);
   ZuTestCall(replayReplacement, Transport::FIX44A, true);
   ZuTestCall(replayReplacement, Transport::FIXT11, true);
-#if defined(__linux__) && !defined(ZFIX_TEST_TLS) && !defined(ZFIX_TEST_AFXDP)
+#if defined(__linux__) && !defined(Zfix_TEST_TLS) && !defined(Zfix_TEST_AFXDP)
   ZuTestCall(managedPartial);
 #endif
   return 0;

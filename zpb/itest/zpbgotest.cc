@@ -92,7 +92,7 @@ static int peer(const Zi::Path &cwd, ZuCSpan kind, ZuCSpan mode)
   auto path = [&cwd](ZuCSpan name) {
     return ZiFile::append(cwd, Zi::Path{name});
   };
-  return run(Zi::Path{ZPB_GO_PEER}, cwd, path("peer.log"),
+  return run(Zi::Path{Zpb_GO_PEER}, cwd, path("peer.log"),
     "-schema", path("schema.pb"), "-kind", kind, "-mode", mode,
     "-input", path("input.pb"), "-output", path("output.pb"));
 }

@@ -92,7 +92,7 @@ static int txPoolEnqueue(rte_mempool *pool, void *const *objects, unsigned n)
   if (ready) ready->enter();
   ZmAssert_(rte_ring_mp_enqueue_bulk(state->returned, objects, n, nullptr) == n);
   if (ready) {
-#ifdef ZPKT_DPDK_TEST
+#ifdef Zpkt_DPDK_TEST
     ZpktTestDpdkReturns(ReturnPoint::Published, n);
 #endif
     // The scheduling exchange acquires; publish the return before it.
@@ -148,7 +148,7 @@ void TxReturns::reset()
 
 void TxReturns::push(rte_mempool *pool)
 {
-#ifdef ZPKT_DPDK_TEST
+#ifdef Zpkt_DPDK_TEST
   ZpktTestDpdkReturns(ReturnPoint::QueuePush, 1);
 #endif
   ZmAssert_(!rte_ring_mp_enqueue(m_ready, pool));
@@ -158,7 +158,7 @@ rte_mempool *TxReturns::shift()
 {
   void *object;
   if (!m_ready || rte_ring_sc_dequeue(m_ready, &object)) return nullptr;
-#ifdef ZPKT_DPDK_TEST
+#ifdef Zpkt_DPDK_TEST
   ZpktTestDpdkReturns(ReturnPoint::QueuePop, 1);
 #endif
   return static_cast<rte_mempool *>(object);
@@ -173,17 +173,17 @@ void TxReturns::settle(rte_mempool *pool)
   }
   // A return that publishes before the clear is visible to this recheck.
   // Otherwise the returning thread or this consumer claims the pool anew.
-#ifdef ZPKT_DPDK_TEST
+#ifdef Zpkt_DPDK_TEST
   ZpktTestDpdkReturns(ReturnPoint::BeforeClear, 0);
 #endif
   ZmAtomic_release();
   state->scheduled.xch(0);
-#ifdef ZPKT_DPDK_TEST
+#ifdef Zpkt_DPDK_TEST
   ZpktTestDpdkReturns(ReturnPoint::AfterClear, 0);
 #endif
   if (!rte_ring_empty(state->returned) && !state->scheduled.xch(1))
     push(pool);
-#ifdef ZPKT_DPDK_TEST
+#ifdef Zpkt_DPDK_TEST
   ZpktTestDpdkReturns(ReturnPoint::AfterRecheck, 0);
 #endif
 }

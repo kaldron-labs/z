@@ -18,8 +18,8 @@ static void boundary()
 {
   ZuTestScope(boundary);
   BoundaryCommand cmd;
-  cmd << "sh \"" << ZHTTP_TEST_SRCDIR << "/ZhttpBoundaryFixture.sh\" \"" <<
-    ZHTTP_UTIL_SRCDIR << "\" \"" << ZHTTP_LIB_SRCDIR << '"';
+  cmd << "sh \"" << Zhttp_TEST_SRCDIR << "/ZhttpBoundaryFixture.sh\" \"" <<
+    Zhttp_UTIL_SRCDIR << "\" \"" << Zhttp_LIB_SRCDIR << '"';
   ZuCHECK(!::system(cmd.data()), "zhttp utility boundary violation");
 }
 

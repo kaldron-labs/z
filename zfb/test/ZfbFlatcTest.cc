@@ -10,7 +10,7 @@
 #include <zof/ZuTestUtil.hh>
 #include "ZiTestResidue.hh"
 
-#define ZFLATC_TEST
+#define Zflatc_TEST
 #include "../src/zflatc.cc"
 
 using namespace ZuTestUtil;

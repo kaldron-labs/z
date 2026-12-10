@@ -17,7 +17,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZGTK_EXPORTS
+#ifdef ZGtk_EXPORTS
 #define ZGtkAPI ZuExport_API
 #define ZGtkExplicit ZuExport_Explicit
 #else

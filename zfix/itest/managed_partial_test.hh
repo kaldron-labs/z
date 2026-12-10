@@ -9,7 +9,7 @@
 
 #include "test_failure.hh"
 
-#if defined(__linux__) && !defined(ZFIX_TEST_TLS)
+#if defined(__linux__) && !defined(Zfix_TEST_TLS)
 #include "../test/ZfixTestAllocator.hh"
 
 #include <arpa/inet.h>

@@ -1,5 +1,5 @@
 z_add_library(Ztcp
-  EXPORTS ZTCP_EXPORTS
+  EXPORTS Ztcp_EXPORTS
   SOURCES
     ZtcpLib.cc
   HEADERS

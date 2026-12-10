@@ -5,6 +5,21 @@ import { inspectSyntax, declarationFacts } from './syntax-rules';
 
 const naming = 'docs/style.md#length-and-abbreviations';
 const language = 'docs/cpp.md#core-language';
+const macroPrefixes = new Map([
+  ['ZBITMAP', 'Zbitmap'],
+  ['ZDB_PQ', 'ZdbPQ'],
+  ['ZDB_SL', 'ZdbSL'],
+  ['ZDBPQ', 'ZdbPQ'],
+  ['ZDBSL', 'ZdbSL'],
+  ['ZFIXFMT', 'ZfixFmt'],
+  ['ZFLATC', 'Zflatc'],
+  ['ZGTK', 'ZGtk'],
+  ['ZHTTPD', 'Zhttpd'],
+  ['ZPP', 'ZuPP'],
+  ['ZPROTOC', 'Zprotoc'],
+  ['ZUPP', 'ZuPP'],
+]);
+
 function suffixAdvice(name) {
   return name.endsWith('__') ? '. Shorten the stem and preserve the trailing underscores' : '';
 }
@@ -23,6 +38,16 @@ function syntax(context, file) {
   for (const match of masked.matchAll(/(?<![\p{ID_Continue}_$])__builtin_(?:FILE|LINE)(?![\p{ID_Continue}_$])/gu))
     context.find('builtin_source_location', file, match.index, 'docs/cpp.md#caller-source-location',
       `Use a call-site macro instead of ${match[0]}`);
+  // Scan authored identifiers so flags supplied by the build are checked too.
+  for (const match of masked.matchAll(/(?<![\p{ID_Continue}_$])(ZDB_(?:PQ|SL)|Z[A-Z0-9]+)(_[\p{ID_Continue}$]*)/gu)) {
+    const [name, prefix, suffix] = match;
+    const module = prefix.toLowerCase();
+    const expected = macroPrefixes.get(prefix) ??
+      (context.directories.includes(module) ? 'Z' + module.slice(1) : undefined);
+    if (expected)
+      context.find('macro_module_prefix', file, match.index, 'docs/style.md#casing-and-member-prefixes',
+        `Use ${expected}${suffix} instead of ${name}`);
+  }
   // Identifiers embedded in an inactive branch of a function or class can
   // be obscured by parse recovery. Only
   // recognize spellings with an explicit, unambiguous declaration keyword.

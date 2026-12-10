@@ -43,7 +43,7 @@ namespace ZhttpClientCancelTest_ {
 
 ZuDerive(String, (ZtString<ZtStringHeapID<"ZhttpClientCancelTest.String">>));
 
-#ifdef ZHTTP_CLIENT_POOL_TEST
+#ifdef Zhttp_CLIENT_POOL_TEST
 enum { TestPortBegin = ZhttpTestPort::ClientPool };
 enum { TestPortEnd = ZhttpTestPort::ClientPoolEnd };
 #else
@@ -3218,7 +3218,7 @@ int main(int argc, char **argv)
   WSADATA data;
   if (WSAStartup(MAKEWORD(2, 2), &data)) return 1;
 #endif
-#ifdef ZHTTP_CLIENT_POOL_TEST
+#ifdef Zhttp_CLIENT_POOL_TEST
   const char *testName = "ZhttpClientPoolTest";
 #else
   const char *testName = "ZhttpClientCancelTest";
@@ -3228,7 +3228,7 @@ int main(int argc, char **argv)
   ZiTestResidue::setLogSink();
   ZiLog::start();
   ZuTestMain();
-#ifdef ZHTTP_CLIENT_POOL_TEST
+#ifdef Zhttp_CLIENT_POOL_TEST
   ZuTestCall(destination);
   ZuTestCall(configuration);
   ZuTestCall(stopResolving);

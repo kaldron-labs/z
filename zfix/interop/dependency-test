@@ -8,7 +8,7 @@ import { Residue } from '../../zi/itest/residue/node-residue';
 
 function credentials(residue) {
   function openssl(...args) {
-    const result = spawnSync(process.env.ZFIX_TEST_OPENSSL || 'openssl', args, { timeout: 30_000 });
+    const result = spawnSync(process.env.Zfix_TEST_OPENSSL || 'openssl', args, { timeout: 30_000 });
     const path = residue.path('openssl.log');
     appendFileSync(path, result.stdout ?? '');
     appendFileSync(path, result.stderr ?? '');

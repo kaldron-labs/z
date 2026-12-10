@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZTC_EXPORTS
+#ifdef Ztc_EXPORTS
 #define ZtcAPI ZuExport_API
 #define ZtcExplicit ZuExport_Explicit
 #else

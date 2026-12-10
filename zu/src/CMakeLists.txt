@@ -1,5 +1,5 @@
 z_add_library(Zu
-  EXPORTS ZU_EXPORTS
+  EXPORTS Zu_EXPORTS
   PC_LIBS_PRIVATE -lm
   SOURCES
     ZuLib.cc

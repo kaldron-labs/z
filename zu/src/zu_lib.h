@@ -66,7 +66,7 @@
 #define ZuImport_API __declspec(dllimport)
 #define ZuImport_Explicit extern
 
-#ifdef ZU_EXPORTS
+#ifdef Zu_EXPORTS
 #define ZuAPI ZuExport_API
 #define ZuExplicit ZuExport_Explicit
 #else

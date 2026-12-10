@@ -165,7 +165,7 @@ static ZuUnion<Zpkt::Nif *, ZeException> openNif(
     parent->data<Node::Object>().push(Node::Field{
       key, ZfCf::newNode<Node::String>(parent, ZuMv(text))});
   };
-  value(root.ptr(), "module", ZUTCP_XDP_MODULE);
+  value(root.ptr(), "module", Zutcp_XDP_MODULE);
   value(nif.ptr(), "txSid", sender);
   interfaces->data.push(Node::Field{name, ZuMv(nif)});
   root->data.push(Node::Field{"interfaces", ZuMv(interfaces)});

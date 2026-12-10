@@ -130,52 +130,52 @@ ZuAssert(!Zfb::IsUnion<ValueTest::Packed>{});
 ZuAssert(!Zfb::IsStruct<ValueTest::Packed>{});
 ZuAssert((ZuIsSame<Zfb::As<ValueTest::Packed>, void>{}));
 
-// Compile each ZFB_BAD_* branch separately; each must fail to compile.
-#if defined(ZFB_BAD_MIXED)
+// Compile each Zfb_BAD_* branch separately; each must fail to compile.
+#if defined(Zfb_BAD_MIXED)
 struct Bad { int a, b; };
 ZfStruct(, (Bad, FB),
   (a,	(FB::FieldID<0>),	Int32),
   (b,,				Int32));
 Zfb::AsTable<"test.Bad"> ZfbFmt(Bad *);
 ZuAssert(sizeof(Zfb::As<Bad>::template Handler<Bad>) > 0);
-#elif defined(ZFB_BAD_GAP)
+#elif defined(Zfb_BAD_GAP)
 struct Bad { int a, b; };
 ZfStruct(, (Bad, FB),
   (a,	(FB::FieldID<0>),	Int32),
   (b,	(FB::FieldID<2>),	Int32));
 Zfb::AsTable<"test.Bad"> ZfbFmt(Bad *);
 ZuAssert(sizeof(Zfb::As<Bad>::template Handler<Bad>) > 0);
-#elif defined(ZFB_BAD_UNION)
+#elif defined(Zfb_BAD_UNION)
 struct Bad { Body body; };
 ZfStruct(, (Bad, FB), (body, (FB::FieldID<0>), UDT));
 Zfb::AsTable<"test.Bad"> ZfbFmt(Bad *);
 ZuAssert(sizeof(Zfb::As<Bad>::template Handler<Bad>) > 0);
-#elif defined(ZFB_BAD_OVERLAP)
+#elif defined(Zfb_BAD_OVERLAP)
 struct Bad { int a; Body body; };
 ZfStruct(, (Bad, FB),
   (a,    (FB::FieldID<0>), Int32),
   (body, (FB::FieldID<1>), UDT));
 Zfb::AsTable<"test.Bad"> ZfbFmt(Bad *);
 ZuAssert(sizeof(Zfb::As<Bad>::Handler<Bad>) > 0);
-#elif defined(ZFB_BAD_NAME)
+#elif defined(Zfb_BAD_NAME)
 struct Bad { int a, b; };
 ZfStruct(, (Bad, FB),
   (a,,			Int32),
   (b,	(FB::ID<"a">),	Int32));
 Zfb::AsTable<"test.Bad"> ZfbFmt(Bad *);
 ZuAssert(sizeof(Zfb::As<Bad>::template Handler<Bad>) > 0);
-#elif defined(ZFB_BAD_ALIGN)
+#elif defined(Zfb_BAD_ALIGN)
 struct Bad { ZuBSpan bytes; };
 ZfStruct(, (Bad, FB), (bytes, (FB::Align<3>), Bytes));
 ZuAssert(ZuFieldProp::FB::align<ZfField(Bad, bytes)>() == 3);
-#elif defined(ZFB_BAD_TAG_NAME)
+#elif defined(Zfb_BAD_TAG_NAME)
 struct Bad { Body body; unsigned bodyType; };
 ZfStruct(, (Bad, FB),
   (body,,	UDT),
   (bodyType,,	UInt32));
 Zfb::AsTable<"test.Bad"> ZfbFmt(Bad *);
 ZuAssert(sizeof(Zfb::As<Bad>::template Handler<Bad>) > 0);
-#elif defined(ZFB_BAD_ALT_NAME)
+#elif defined(Zfb_BAD_ALT_NAME)
 using Bad = Zfb::AsUnion<"test.Bad", Zfb::Alt<"NONE", int>>;
 ZuAssert(sizeof(Bad) > 0);
 #endif

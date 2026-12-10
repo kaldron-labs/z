@@ -1,5 +1,5 @@
 z_add_library(Zf
-  EXPORTS ZF_EXPORTS
+  EXPORTS Zf_EXPORTS
   SOURCES
     ZfLib.cc
     ZfStruct.cc

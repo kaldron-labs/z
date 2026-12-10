@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZPKT_EXPORTS
+#ifdef Zpkt_EXPORTS
 #define ZpktAPI ZuExport_API
 #define ZpktExplicit ZuExport_Explicit
 #else

@@ -243,7 +243,7 @@ struct Endpoint {
       parent->data<Node::Object>().push(Node::Field{
 	key, ZfCf::newNode<Node::String>(parent, ZuMv(text))});
     };
-    value(tree.ptr(), "module", ZPKT_MODULE);
+    value(tree.ptr(), "module", Zpkt_MODULE);
     auto interface = object(object(tree.ptr(), "interfaces"), config.interface);
     if (config.spinSet) {
       value(interface, "rxSpin", config.spin);

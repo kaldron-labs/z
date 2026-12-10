@@ -1,5 +1,5 @@
 z_add_library(Zfb
-  EXPORTS ZFB_EXPORTS
+  EXPORTS Zfb_EXPORTS
   SOURCES ZfbLib.cc Zfb.cc ZfbReflect.cc
   HEADERS ZfbLib.hh Zfb.hh ZfbReflect.hh)
 

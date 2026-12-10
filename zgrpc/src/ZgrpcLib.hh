@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZGRPC_EXPORTS
+#ifdef Zgrpc_EXPORTS
 #define ZgrpcAPI ZuExport_API
 #define ZgrpcExplicit ZuExport_Explicit
 #else

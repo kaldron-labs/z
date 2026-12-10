@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZM_EXPORTS
+#ifdef Zm_EXPORTS
 #define ZmAPI ZuExport_API
 #define ZmExplicit ZuExport_Explicit
 #else

@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZRL_EXPORTS
+#ifdef Zrl_EXPORTS
 #define ZrlAPI ZuExport_API
 #define ZrlExplicit ZuExport_Explicit
 #else

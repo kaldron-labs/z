@@ -255,8 +255,8 @@ static void replayReplacement(unsigned mode, bool logoutA)
   bool opened = transport.init(); ZuCheck(opened); if (!opened) return;
   auto &mx = transport.mx();
   Network::ServerParams sp{&mx, "3", "4"}; Network::ClientParams cp{&mx, "3", "4"};
-#ifdef ZFIX_TEST_TLS
-  auto cert = getenv("ZFIX_TEST_CERT"), key = getenv("ZFIX_TEST_KEY");
+#ifdef Zfix_TEST_TLS
+  auto cert = getenv("Zfix_TEST_CERT"), key = getenv("Zfix_TEST_KEY");
   if (!cert || !key) { ZuCheck(false); mx.stop(); return; }
   sp.certPath(cert).keyPath(key); cp.caPath(cert);
 #endif

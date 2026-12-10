@@ -202,14 +202,14 @@ incrementally with `make -C zi/src -j4` followed by `make -C zi/test -j4`.
 Compile `ZpbTest.cc` with the configured Clang debug compiler/include flags,
 `-fsyntax-only`, and exactly one selector per invocation:
 
-- `ZPB_BAD_MIXED`: an explicit field ID beside an implicit ordinary field.
-- `ZPB_BAD_SKIP`: an explicit layout whose skipped field lacks an ID.
-- `ZPB_BAD_DUP`: duplicate explicit field numbers.
-- `ZPB_BAD_RESERVED`: a field number in protobuf's reserved range.
-- `ZPB_BAD_ALT_COLLISION`: an ordinary field colliding with a `oneof`
+- `Zpb_BAD_MIXED`: an explicit field ID beside an implicit ordinary field.
+- `Zpb_BAD_SKIP`: an explicit layout whose skipped field lacks an ID.
+- `Zpb_BAD_DUP`: duplicate explicit field numbers.
+- `Zpb_BAD_RESERVED`: a field number in protobuf's reserved range.
+- `Zpb_BAD_ALT_COLLISION`: an ordinary field colliding with a `oneof`
   alternative number.
-- `ZPB_BAD_ALT_DUP`: duplicate `oneof` alternative numbers.
-- `ZPB_BAD_ALT_RESERVED`: a `oneof` alternative in protobuf's reserved range.
+- `Zpb_BAD_ALT_DUP`: duplicate `oneof` alternative numbers.
+- `Zpb_BAD_ALT_RESERVED`: a `oneof` alternative in protobuf's reserved range.
 
 Each invocation must fail at the intended Zpb metadata assertion. The normal
 `ZpbTest` build excludes these branches.
@@ -217,13 +217,13 @@ Each invocation must fail at the intended Zpb metadata assertion. The normal
 Compile `ZfbTest.cc` with the configured compiler/include flags,
 `-fsyntax-only` and exactly one of these `-D` selectors per invocation:
 
-- `ZFB_BAD_MIXED`: mixed implicit and explicit field IDs.
-- `ZFB_BAD_GAP`: gaps in explicit IDs.
-- `ZFB_BAD_UNION`: union field without its preceding discriminator ID.
-- `ZFB_BAD_NAME`: duplicate field names.
-- `ZFB_BAD_ALIGN`: non-power-of-two alignment.
-- `ZFB_BAD_TAG_NAME`: generated discriminator name collision.
-- `ZFB_BAD_ALT_NAME`: reserved union alternative name.
+- `Zfb_BAD_MIXED`: mixed implicit and explicit field IDs.
+- `Zfb_BAD_GAP`: gaps in explicit IDs.
+- `Zfb_BAD_UNION`: union field without its preceding discriminator ID.
+- `Zfb_BAD_NAME`: duplicate field names.
+- `Zfb_BAD_ALIGN`: non-power-of-two alignment.
+- `Zfb_BAD_TAG_NAME`: generated discriminator name collision.
+- `Zfb_BAD_ALT_NAME`: reserved union alternative name.
 
 Each invocation must fail on its intended metadata assertion. These branches
 are excluded from the ordinary runtime program.

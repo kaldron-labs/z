@@ -13,7 +13,7 @@
 
 #ifdef _WIN32
 
-#ifdef ZE_EXPORTS
+#ifdef Ze_EXPORTS
 #define ZeAPI ZuExport_API
 #define ZeExplicit ZuExport_Explicit
 #else
