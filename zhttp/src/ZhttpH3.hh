@@ -2078,10 +2078,10 @@ struct CxnStream : public CxnParser<Impl> {
     cxn.state = state;
     if (state == State::PeerSettingsReceived) cxn.peerSettings();
   }
-  bool h3Server() const { return impl()->link()->isServer(); }
+  bool h3Server() const { return impl()->cxn()->isServer(); }
   void h3Error(uint64_t error) { impl()->h3Cxn().error(error); }
   void h3StreamError(uint64_t error) {
-    impl()->link()->h3StreamError(ZmRef(impl()), error);
+    impl()->cxn()->h3StreamError(ZmRef(impl()), error);
   }
   bool peerControlStream() { return impl()->h3Cxn().peerControlStream(); }
   bool peerEncoderStream() { return impl()->h3Cxn().peerEncoderStream(); }
@@ -2220,10 +2220,12 @@ public:
       });
   }
   void streamTxReset() {
-    auto stream_ = streamImpl()->h3Stream();
-    if (!stream_) return;
+    auto impl = streamImpl();
+    auto native = impl->h3Native();
+    auto stream_ = impl->h3Stream();
+    if (!native || !stream_ || stream_->cxn() != native) return;
     auto stream = ZmRef(stream_);
-    auto app = stream_->link()->app();
+    auto app = native->app();
     bool fromRx = app->rxInvoked();
     if (fromRx) stream->stopRequestedRx(H3::RequestCancelled);
     app->txRun([stream = ZuMv(stream), fromRx]() mutable {

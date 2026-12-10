@@ -2590,11 +2590,8 @@ namespace H3_ {
 template <typename App>
 class ClientHub;
 template <typename App, typename AppLink>
-struct CliLink;
+struct CliCxn;
 
-template <typename App, typename AppLink>
-using CliLinkT =
-  CliLink<App, AppLink>;
 template <typename App, typename AppLink>
 struct ClientStream;
 struct CliLinkKey {
@@ -2613,20 +2610,20 @@ struct CliLinkKey {
   }
 };
 
+using CliCloseFn = void (*)(void *);
+
 struct CliLinkEntry {
-  using CloseFn = void (*)(void *);
   using PrintDiagFn = void (*)(void *);
 
   CliLinkKey		key;
   uint64_t		generation = 0;
   ZmContext		owner;
-  CloseFn		close = nullptr;
   PrintDiagFn		printDiag = nullptr;
 };
 
 struct CliLinkClose {
   ZmContext		owner;
-  CliLinkEntry::CloseFn close = nullptr;
+  CliCloseFn close = nullptr;
 };
 
 struct CliLinkRetired {
@@ -2650,7 +2647,7 @@ struct CliLinkGenEntry {
   uint64_t	generation = 0;
   unsigned	id = 0;
   ZmContext	owner;
-  CliLinkEntry::CloseFn close = nullptr;
+  CliCloseFn close = nullptr;
 };
 
 inline uint64_t CliLinkGenEntry_KeyAxor(const CliLinkGenEntry &entry) {
@@ -2755,7 +2752,7 @@ private:
   template <typename AppLink>
   void connect_(
     AppLink *appLink_, Zquic::Host host, uint16_t port, ZiIP remote) {
-    using Link = CliLinkT<App, AppLink>;
+    using Link = CliCxn<App, AppLink>;
     ZmRef<AppLink> appLink = ZmRef(appLink_);
     this->rxInvoke([
       this, appLink = ZuMv(appLink), host = ZuMv(host),
@@ -2772,42 +2769,42 @@ private:
       if (auto entry = m_links->findPtr(key))
 	link = entry->owner.object<Link>();
       if (!link) {
-	link = new Link{
-	  this, host, port, remote, id, ++m_linkGeneration};
-	nativeUp_(user(), id, link->generation, link, 0);
-	m_links->add(CliLinkEntry{
-	  .key = key,
-	  .generation = link->generation,
-	  .owner = link,
-	  .close = [](void *ptr) {
-		    // Hub shutdown must not wait behind an in-flight migration;
-		    // abort guarantees endpointDown() and deterministic draining.
-		    // Retire before abort so subsequent batches never rescan
-		    // entries waiting for their asynchronous endpoint drainage.
-		    auto link = static_cast<Link *>(ptr);
-		    link->app()->removeLink(link);
-		    link->abort();
-	  },
-	  .printDiag = [](void *ptr) {
+	using ClientLink = Zquic::CliLink<ClientHub, Link>;
+	ZmRef<ClientLink> owner = new ClientLink{this};
+	owner->connect_(host, port, remote, [
+	  this, key = ZuMv(key), host, remote, id, port,
+	  appLink = ZuMv(appLink)
+	]() mutable -> ZmRef<Link> {
+	  ZmRef<Link> link = new Link{
+	    this, ZuMv(host), port, remote, id, ++m_linkGeneration};
+	  nativeUp_(user(), id, link->generation, link, 0);
+	  m_links->add(CliLinkEntry{
+	    .key = key,
+	    .generation = link->generation,
+	    .owner = link,
+	    .printDiag = [](void *ptr) {
 #if Zquic_DEBUG
-	    static_cast<Link *>(ptr)->endpointDiag([](const auto &diag) {
-	      H3_::printDiag(diag);
-	    });
+	      static_cast<Link *>(ptr)->endpointDiag([](const auto &diag) {
+	        H3_::printDiag(diag);
+	      });
 #else
-	    (void)ptr;
+	      (void)ptr;
 #endif
-	  }
+	    }
+	  });
+	  m_generations->add(CliLinkGenEntry{
+	    .generation = link->generation,
+	    .id = id,
+	    .owner = link,
+	    .close = [](void *ptr) {
+	      auto cxn = static_cast<Link *>(ptr);
+	      cxn->app()->removeLink(cxn);
+	      cxn->abort();
+	    }
+	  });
+	  link->add(ZuMv(appLink));
+	  return link;
 	});
-	m_generations->add(CliLinkGenEntry{
-	  .generation = link->generation,
-	  .id = id,
-	  .owner = link,
-	  .close = [](void *ptr) {
-	    static_cast<Link *>(ptr)->abort();
-	  }
-	});
-	link->add(ZuMv(appLink));
-	link->connect(ZuMv(host), port, ZuMv(remote));
 	return;
       }
       link->add(ZuMv(appLink));
@@ -2860,11 +2857,19 @@ public:
     }
   }
   template <typename Link>
-  void removeLink(Link *link) {
-    if (!link->indexed) return;
+  void withdrawLink(Link *link) {
+    ZmAssert(this->rxInvoked());
+    if (!link->selectable) return;
     CliLinkKey key{link->host, link->remote, link->port, link->id};
     auto entry = m_links->del(key);
     ZmAssert(entry && entry->owner.object<Link>() == link);
+    link->selectable = false;
+  }
+
+  template <typename Link>
+  void removeLink(Link *link) {
+    if (!link->indexed) return;
+    withdrawLink(link);
     // Both the stop scan and independent failures retire each active link
     // exactly once. Its existing retired owner spans all Rx/Tx drainage.
     if (m_stopping) ++m_stopPending;
@@ -2874,7 +2879,7 @@ public:
     link->indexed = false;
     link->retiredSlot = m_retired.length();
     m_retired.push(CliLinkRetired{
-      .owner = ZuMv(entry->owner),
+      .owner = ZuMv(generation->owner),
       .slot = [](void *ptr, unsigned slot) {
 	static_cast<Link *>(ptr)->retiredSlot = slot;
       }
@@ -2904,7 +2909,7 @@ private:
       ZtArrayHeapID<"Zhttp.H3.ClientStopBatch">> close;
     bool exhausted = false;
     {
-      auto i = m_links->iter();
+      auto i = m_generations->iter();
       while (close.length() < ClientWorkBatch) {
 	auto entry = i();
 	if (!entry) {
@@ -2960,11 +2965,11 @@ private:
 template <typename App, typename AppLink>
 struct ClientStream :
   public Zquic::CliStream<
-    CliLinkT<App, AppLink>, ClientStream<App, AppLink>>,
+    CliCxn<App, AppLink>, ClientStream<App, AppLink>>,
   public H3::CxnStream<ClientStream<App, AppLink>,
-    H3::Cxn<CliLinkT<App, AppLink>,
+    H3::Cxn<CliCxn<App, AppLink>,
       ZmRef<ClientStream<App, AppLink>>>> {
-  using Link = CliLinkT<App, AppLink>;
+  using Link = CliCxn<App, AppLink>;
   using Base = Zquic::CliStream<Link, ClientStream>;
   using H3Cxn = H3::Cxn<Link, ZmRef<ClientStream>>;
   using CxnStream = H3::CxnStream<ClientStream, H3Cxn>;
@@ -2984,30 +2989,30 @@ struct ClientStream :
       rx.clean();
       uint64_t length = this->rxRetirable();
       if (length && !this->retireRx(length))
-	this->link()->h3StreamError(ZmRef(this), H3::InternalError);
+	this->cxn()->h3StreamError(ZmRef(this), H3::InternalError);
       return 0;
     }
     int rc = appLink->process_(rx);
     if (rc < 0) return 0; // parser has scheduled a stream-local reset
-    if (this->rxComplete()) this->link()->remoteEnd(this);
+    if (this->rxComplete()) this->cxn()->remoteEnd(this);
     return rc;
   }
-  H3Cxn &h3Cxn() const { return this->link()->h3; }
+  H3Cxn &h3Cxn() const { return this->cxn()->h3; }
   void quicReset(uint64_t error) { Base::reset(error); }
 };
 
 template <typename App, typename AppLink>
-struct CliLink :
-  public ZmHeap<CliLink<App, AppLink>>,
-  public Zquic::CliLink<ClientHub<App>, CliLink<App, AppLink>,
+struct CliCxn :
+  public ZmHeap<CliCxn<App, AppLink>>,
+  public Zquic::CliCxn<ClientHub<App>, CliCxn<App, AppLink>,
     ClientStream<App, AppLink>> {
-friend inline ZuStringT<"Zhttp.H3.Link"> ZmHeapID(CliLink *);
+friend inline ZuStringT<"Zhttp.H3.Link"> ZmHeapID(CliCxn *);
 
   using Hub = ClientHub<App>;
   using Stream = ClientStream<App, AppLink>;
-  using Base = Zquic::CliLink<Hub, CliLink, Stream>;
+  using Base = Zquic::CliCxn<Hub, CliCxn, Stream>;
   using StreamRef = ZmRef<Stream>;
-  using H3Cxn = H3::Cxn<CliLink, StreamRef>;
+  using H3Cxn = H3::Cxn<CliCxn, StreamRef>;
   using Pending =
     ZtArray<ZmRef<AppLink>, ZtArrayHeapID<"Zhttp.H3.ClientPending">>;
   using Waiting =
@@ -3042,6 +3047,7 @@ friend inline ZuStringT<"Zhttp.H3.Link"> ZmHeapID(CliLink *);
   bool			readyDraining = false;
   bool			down = false;
   bool			indexed = true;
+  bool			selectable = true;
   bool			closePeer = false;
   bool			migrationRequested = false;
   bool			migrationDone = false;
@@ -3062,7 +3068,7 @@ friend inline ZuStringT<"Zhttp.H3.Link"> ZmHeapID(CliLink *);
 
   using Base::Base;
 
-  CliLink(
+  CliCxn(
     Hub *app, Zquic::Host host_, uint16_t port_, ZiIP remote_,
     unsigned id_, uint64_t generation_) :
     Base{app}, host{ZuMv(host_)}, remote{ZuMv(remote_)},
@@ -3126,6 +3132,7 @@ friend inline ZuStringT<"Zhttp.H3.Link"> ZmHeapID(CliLink *);
   void h3Goaway(uint64_t boundary) {
     if (down || finalizing) return;
     draining = true;
+    this->app()->withdrawLink(this);
     this->app()->capacity(id, generation, true);
     goawayID = boundary;
     if (goawayPosted) { goawayStream = 0; return; }
@@ -3159,10 +3166,7 @@ friend inline ZuStringT<"Zhttp.H3.Link"> ZmHeapID(CliLink *);
     drainGoaway_0();
   }
   void drainGoaway_0() {
-    if (!draining || goawayPosted || streams.length() || waitingLive ||
-	down || finalizing) return;
-    // Keep one indexed native connection until its accepted streams drain.
-    if (indexed) this->app()->removeLink(this);
+    if (!draining || goawayPosted || down || finalizing) return;
     unsigned n = 0;
     while (n++ < ClientWorkBatch) {
       auto appLink = shift_(pending, pendingHead, pendingLive);
@@ -3173,6 +3177,8 @@ friend inline ZuStringT<"Zhttp.H3.Link"> ZmHeapID(CliLink *);
       this->app()->rxRun([link = ZmRef(this)]() mutable { link->drainGoaway_0(); });
       return;
     }
+    if (streams.length() || waitingLive) return;
+    this->app()->removeLink(this);
     down = true;
     Base::disconnect();
   }
@@ -3641,7 +3647,7 @@ template <typename App, typename Impl>
 class ClientLink<App, Impl, H3QUIC> :
   public ZmObject, public H3_::StreamOps<Impl> {
   using Hub = H3_::ClientHub<App>;
-  using NativeLink = H3_::CliLinkT<App, Impl>;
+  using NativeLink = H3_::CliCxn<App, Impl>;
   using NativeStream = H3_::ClientStream<App, Impl>;
   using QueueSlot = H3_::QueueSlot;
 

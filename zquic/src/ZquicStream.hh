@@ -29,6 +29,7 @@ struct PendingControl {
 
 struct alignas(Zm::CacheLineSize) StreamAdmission {
   ZmAtomic<unsigned> count = 0;
+  ZmAtomic<unsigned> retired = 0;
 };
 
 struct alignas(Zm::CacheLineSize) StreamCreditPub {
@@ -129,23 +130,23 @@ template <typename Impl>
 struct alignas(Zm::CacheLineSize) StreamRxBase :
   ZmPQRx<Impl, StreamRxPQueue, ZmPQRxGapIgnore<>> { };
 
-template <typename Link_, typename Impl>
+template <typename Cxn_, typename Impl>
 class Stream :
   public StreamQueue::Node,
   // Rx thread exclusive base. Only the Rx thread may use ZmPQRx APIs/state.
-  public StreamRxBase<Stream<Link_, Impl>> {
+  public StreamRxBase<Stream<Cxn_, Impl>> {
 template <typename, typename, typename>
-friend class Link;
+friend class Cxn;
 template <typename, typename, typename>
-friend class CliLink;
+friend class CliCxn;
 template <typename, typename, typename>
-friend class SrvLink;
+friend class SrvCxn;
 
 public:
   enum { DefltTxQueueMax = ZquicStreamDefltTxQueueMax };
 
-  using Self = Stream<Link_, Impl>;
-  using Link = Link_;
+  using Self = Stream<Cxn_, Impl>;
+  using Cxn = Cxn_;
   using Impl_ = Impl;
   using Rx = StreamRxBase<Self>;
   using RxMsg = StreamRxPQueue::Node;
@@ -155,9 +156,16 @@ public:
   auto impl() const { return static_cast<const Impl *>(this); }
   auto impl() { return static_cast<Impl *>(this); }
 
-  Stream(Link *link, int64_t id) : StreamQueue::Node{id}, m_config{.link = link} { }
+  Stream(Cxn *cxn, int64_t id) : StreamQueue::Node{id}, m_config{.cxn = cxn} {
+    if (!cxn) return;
+    auto app = cxn->app();
+    m_config.app = app;
+    m_config.mx = app->mx();
+    m_config.txAllocator = app->streamTxAllocator();
+  }
 
-  Link *link() const { return m_config.link; }
+  // The protocol owner may borrow the connection while this stream is live.
+  Cxn *cxn() const { return m_config.cxn.load_(); }
   uint64_t txBytes() const { return m_streamTx.txBytes; }
   uint64_t txBufferedBytes() const { return m_streamTx.txBufferedBytes; }
   uint64_t txCreditLimit() const { return m_streamTx.txCredit.limit(); }
@@ -210,7 +218,12 @@ public:
   bool finDequeued() const { return m_streamTx.finDequeued; }
   bool txCompleted() const { return m_streamTx.txCompleted; }
   void markRetiredRx() { m_streamRx.retired = true; }
-  void markRetiredTx() { m_streamTx.retired = true; }
+  void markRetiredTx() {
+    m_streamTx.retired = true;
+    m_config.cxn.store_(nullptr);
+    m_admission.retired = 1;
+  }
+  bool retired() const { return m_admission.retired.load_(); }
   bool retiredRx() const { return m_streamRx.retired; }
   bool retiredTx() const { return m_streamTx.retired; }
   bool txDrained() const {
@@ -241,8 +254,8 @@ public:
   RxStream &rxStream() { return m_streamRx.rx; }
 
   bool retireRx(uint64_t n) {
-    return m_config.link &&
-      m_config.link->streamRxRetired(ZmRef<Impl>{impl()}, n);
+    auto owner = cxn();
+    return owner && owner->streamRxRetired(ZmRef<Impl>{impl()}, n);
   }
   bool retireRx_(uint64_t n) {
     if (n > rxRetirable()) return false;
@@ -258,8 +271,7 @@ public:
     }
   }
   bool closeRx(unsigned &budget) {
-    if (m_config.link && m_config.link->app() && m_config.link->app()->mx() &&
-	m_config.link->app()->mx()->running())
+    if (m_config.mx && m_config.mx->running())
       ZiAssert(rxInvoked_(), "Zquic", (),
 	"QUIC stream Rx close outside Rx thread", return false);
     m_creditPub.limit = uint64_t{0};
@@ -273,11 +285,10 @@ public:
     return !m_streamRx.rxQueue.count_() && !m_streamRx.rx.count_();
   }
   bool closeTx(unsigned &budget) {
-    if (m_config.link && m_config.link->app() && m_config.link->app()->mx() &&
-	m_config.link->app()->mx()->running())
+    if (m_config.mx && m_config.mx->running())
       ZiAssert(txInvoked_(), "Zquic", (),
 	"QUIC stream Tx close outside Tx thread", return false);
-    m_streamTx.retired = true;
+    markRetiredTx();
     while (budget) {
       auto range = m_streamTx.txRanges.shift();
       if (!range) break;
@@ -426,12 +437,12 @@ public:
     ZmRef<ZiRxQueue::Node> buf =
       static_cast<ZiRxQueue::Node *>(msg);
     m_streamRx.rx.push(ZuMv(buf));
-    if (m_config.link)
-      ZquicLOG(m_config.link->app()->qlogTrace(), ([
+    if (auto owner = cxn())
+      ZquicLOG(owner->app()->qlogTrace(), ([
 	streamID = id() >= 0 ? uint64_t(id()) : U64Null,
 	streamOffset = data.offset,
 	length = uint64_t(data.length),
-	linkInfo = m_config.link->linkInfo()
+	linkInfo = owner->linkInfo()
       ](auto &o, ZuTime time) mutable {
 	if (streamID == U64Null) return;
 	StreamDataEvt event{
@@ -451,11 +462,12 @@ public:
   void rescheduleDequeue() { scheduleDequeue(); }
   void idleDequeue() { }
   void dequeueRx() {
-    if (m_streamRx.retired || m_streamRx.resetReceived || (m_config.link &&
-	(m_config.link->disconnecting_() || m_config.link->linkClosedRx_()))) return;
+    if (retired() || m_streamRx.retired || m_streamRx.resetReceived) return;
+    if (auto owner = cxn(); owner && (owner->disconnecting_() || owner->linkClosedRx_()))
+      return;
     Rx::dequeue();
-    if (m_config.link && !m_streamRx.rx.empty())
-      m_config.link->streamRxDequeued(ZmRef<Impl>{impl()});
+    if (auto owner = cxn(); owner && !m_streamRx.rx.empty())
+      owner->streamRxDequeued(ZmRef<Impl>{impl()});
   }
 
   bool txRange(unsigned i, TxRange &range) const {
@@ -518,10 +530,10 @@ public:
       // credit, FIN and recovery metadata. Recovery retains the plaintext until
       // ACK independently of the now-empty application queue.
       if constexpr (hasTxDequeued()) {
-	auto link = m_config.link;
-	if (link && !retiredTx() && !link->disconnecting_()) {
-	  link->app()->txRun([link, stream = impl()] {
-	    if (!link->disconnecting_() && !stream->retiredTx() && !stream->resetSent() &&
+	if (auto owner = cxn(); owner && !owner->disconnecting_()) {
+	  owner->app()->txRun([stream = impl()] {
+	    auto owner = stream->cxn();
+	    if (owner && !owner->disconnecting_() && !stream->resetSent() &&
 		stream->txError() == StreamError::None)
 	      stream->txDequeued_();
 	  });
@@ -582,11 +594,8 @@ public:
     using Base = Zi::TxStream<TxStream_<AppThread>>;
 
   public:
-    TxStream_(Stream &stream) :
-      Base(stream.link()->app()->streamTxAllocator()->size,
-	stream.link()->app()->streamTxAllocator()->headRoom,
-	stream.link()->app()->streamTxAllocator()->tailRoom),
-      m_stream{&stream} { }
+    explicit TxStream_(Stream &stream) :
+      TxStream_{stream, stream.retired() ? nullptr : stream.m_config.txAllocator} { }
 
     uint64_t frameMax() const { return m_stream->txFrameMax(); }
 
@@ -596,17 +605,18 @@ public:
       if (this != &other) {
 	flush();
 	Base::operator =(ZuMv(other));
-	m_stream = other.m_stream;
+	m_stream = ZuMv(other.m_stream);
 	m_pending = ZuMv(other.m_pending);
       }
       return *this;
     }
 
     ZmRef<ZiIOBuf> allocBuf_(unsigned skip) {
-      auto allocator = m_stream->link()->app()->streamTxAllocator();
+      if (!m_stream || m_stream->retired()) return nullptr;
+      auto allocator = m_stream->m_config.txAllocator;
       ZiAssert(skip <= allocator->size - allocator->tailRoom, "Zquic", (skip),
 	"invalid stream headroom " << skip, return nullptr);
-      auto buf = allocator->allocBuf(m_stream);
+      auto buf = allocator->allocBuf(m_stream.ptr());
       if (!buf) return nullptr;
       ZiAssert(skip <= buf->size && allocator->tailRoom <= buf->size - skip,
 	"Zquic", (), "stream buffer cannot hold allocator framing", return nullptr);
@@ -630,6 +640,11 @@ public:
     }
 
     bool flush(bool finish = false) {
+      if (!m_stream || m_stream->retired()) {
+	m_pending.clean();
+	this->fail();
+	return false;
+      }
       if (!Base::flush(finish)) return false;
       if (!submit(false)) { this->fail(); return false; }
       return true;
@@ -644,6 +659,13 @@ public:
     }
 
   private:
+    TxStream_(Stream &stream, const Zi::IOBufAllocator *allocator) :
+      Base{allocator ? allocator->size : 0, allocator ? allocator->headRoom : 0,
+	allocator ? allocator->tailRoom : 0},
+      m_stream{&stream} {
+      if (!allocator) this->fail();
+    }
+
     bool stage(ZmRef<ZiIOBuf> buf) {
       if (m_pending.count_() >= m_stream->txQueueMax() && !submit(false))
 	return false;
@@ -657,16 +679,16 @@ public:
 	StreamTxOp{ZuMv(m_pending), finish});
     }
 
-    Stream		*m_stream;
+    ZmRef<Stream>	m_stream;
     StreamTxRanges	m_pending; // owned by this writer until submission
   };
 
   auto txStream() {
-    ZmAssert(!txInvoked_());
+    ZmAssert(retired() || !txInvoked_());
     return TxStream_<true>{*this};
   }
   TxStream_<false> txStream_() { // direct call from within tx thread
-    ZmAssert(txInvoked_());
+    ZmAssert(retired() || txInvoked_());
     return TxStream_<false>{*this};
   }
 
@@ -676,6 +698,7 @@ public:
     notifyTx();
   }
   void reset(uint64_t appError) {
+    if (retired()) return;
     ZiAssert(txInvoked_(), "Zquic", (),
       "QUIC stream reset outside Tx thread", return);
     if (m_streamTx.retired || m_streamTx.resetSent) return;
@@ -692,11 +715,10 @@ public:
     m_streamTx.txBufferedBytes = 0;
     m_streamTx.txUnackd.clean();
     m_streamTx.dataBlockedCtl = {};
-    if (m_config.link && id() >= 0)
-      m_config.link->localResetStream(uint64_t(id()), appError, finalSize);
-    if (m_config.link && id() >= 0)
-      m_config.link->streamResetSent_(
-	uint64_t(id()), appError, finalSize);
+    if (auto owner = cxn(); owner && id() >= 0) {
+      owner->localResetStream(uint64_t(id()), appError, finalSize);
+      owner->streamResetSent_(uint64_t(id()), appError, finalSize);
+    }
     if (!m_streamTx.txCompleted) {
       m_streamTx.txCompleted = true;
       impl()->txComplete(false);
@@ -704,6 +726,7 @@ public:
     notifyTx();
   }
   void stopRx(uint64_t appError) {
+    if (retired()) return;
     ZiAssert(rxInvoked_(), "Zquic", (), "QUIC stream stop outside Rx thread", return);
     if (stopRequestedRx(appError))
       txInvoke([stream = ZmRef<Impl>{impl()}, appError] { stream->sendStopTx(appError); });
@@ -715,6 +738,7 @@ public:
     return true;
   }
   void stop(uint64_t appError) {
+    if (retired()) return;
     ZiAssert(txInvoked_(), "Zquic", (), "QUIC stream stop outside Tx thread", return);
     if (m_streamTx.retired || m_streamTx.stopSent) return;
     rxRun([stream = ZmRef<Impl>{impl()}, appError] { stream->stopRequestedRx(appError); });
@@ -723,10 +747,10 @@ public:
   void sendStopTx(uint64_t appError) {
     if (m_streamTx.retired || m_streamTx.stopSent) return;
     m_streamTx.stopSent = true;
-    if (m_config.link && id() >= 0)
-      m_config.link->localStopSending(uint64_t(id()), appError);
-    if (m_config.link && id() >= 0)
-      m_config.link->streamStopSendingSent_(uint64_t(id()), appError);
+    if (auto owner = cxn(); owner && id() >= 0) {
+      owner->localStopSending(uint64_t(id()), appError);
+      owner->streamStopSendingSent_(uint64_t(id()), appError);
+    }
     notifyTx();
   }
 
@@ -764,7 +788,10 @@ public:
       return 0;
     return processRx();
   }
-  int processRx() { return impl()->process(m_streamRx.rx); }
+  int processRx() {
+    if (retired() || m_streamRx.retired) return -1;
+    return impl()->process(m_streamRx.rx);
+  }
 
   bool receiveReset(const Frame &frame) {
     ZiAssert(rxInvoked_(), "Zquic", (),
@@ -869,9 +896,10 @@ protected:
   bool receiveFrame_(
     const Frame &frame, ReceiveFlow *flow, FlowCredit *connection,
     BufDiag *diag, ZmRef<ZiIOBuf> packet) {
+    if (retired()) return false;
     ZiAssert(rxInvoked_(), "Zquic", (),
       "QUIC stream receive outside Rx thread", return false);
-    if (frame.type != FrameType::Stream || id() < 0 ||
+    if (m_streamRx.retired || frame.type != FrameType::Stream || id() < 0 ||
 	frame.streamID != uint64_t(id()) ||
 	frame.length != frame.payload.length() ||
 	frame.length > BufSize)
@@ -935,7 +963,7 @@ private:
     const Frame &frame, uint64_t first, unsigned length, ZmRef<ZiIOBuf> packet) {
     Rx::rcvd(new StreamRxPQueue::Node{
       ZuMv(packet), frame.payload.data() + (first - frame.offset), length,
-      link()->app()->streamRxAllocator(), this, first});
+      ownerApp()->streamRxAllocator(), this, first});
   }
 
   template <typename Spans>
@@ -996,9 +1024,13 @@ private:
 
 private:
   bool txOverflow() {
-    auto fn = m_config.txErrorFn;
-    if (m_config.link) m_config.link->disconnect();
-    if (fn) {
+    if (retired()) return false;
+    if (!txInvoked_()) {
+      txInvoke([stream = ZmRef{this}] { stream->txOverflow(); });
+      return false;
+    }
+    if (auto owner = cxn()) owner->disconnect();
+    if (auto fn = m_config.txErrorFn) {
       auto e = ZeEXCEPT(Error, "Zquic", "QUIC stream transmit queue limit exceeded");
       (void)fn(e);
     }
@@ -1011,6 +1043,7 @@ private:
   }
   template <bool AppThread>
   bool sendOperation(StreamTxOp op) {
+    if (retired()) return false;
     unsigned count = op.ranges.count_();
     unsigned admitted = 0;
     while (admitted < count) {
@@ -1031,6 +1064,7 @@ private:
   }
   template <bool AppThread>
   bool sendBuffer(ZmRef<ZiIOBuf> buf, bool fin) {
+    if (retired()) return false;
     if (buf && buf->failed()) return false;
     if ((!buf || !buf->length) && !fin) return false;
     ZiAssert(!buf || (buf->skip <= buf->size && buf->length <= buf->size - buf->skip),
@@ -1042,10 +1076,11 @@ private:
   }
   template <bool AppThread>
   bool sendBytes(ZuBSpan data, bool fin) {
-    if (!data.length() && !fin) return false;
+    if (retired() || (!data.length() && !fin)) return false;
     StreamTxOp op;
     op.fin = fin;
-    auto allocator = m_config.link->app()->streamTxAllocator();
+    auto allocator = m_config.txAllocator;
+    if (!allocator) return false;
     unsigned capacity = allocator->capacity();
     if (!capacity) return sendError("QUIC stream allocator has no payload capacity");
     uint64_t count = data.length() ? 1 + (data.length() - 1)/capacity : 0;
@@ -1069,6 +1104,10 @@ private:
   }
   bool sendAdmitted(StreamTxOp op) {
     unsigned count = op.ranges.count_();
+    if (retired()) {
+      m_admission.count -= count;
+      return false;
+    }
     ZiAssert(txInvoked_(), "Zquic", (),
       "QUIC stream send outside Tx thread",
       m_admission.count -= count; return false);
@@ -1081,12 +1120,12 @@ private:
       uint32_t length = node->rangeLength;
       node->streamOffset = m_streamTx.txBytes;
       m_streamTx.txRanges.pushNode(ZuMv(queued));
-      if (m_config.link)
-	ZquicLOG(m_config.link->app()->qlogTrace(), ([
+      if (auto owner = cxn())
+	ZquicLOG(owner->app()->qlogTrace(), ([
 	  streamID = id() >= 0 ? uint64_t(id()) : U64Null,
 	  streamOffset = m_streamTx.txBytes,
 	  length = uint64_t(length),
-	  linkInfo = m_config.link->linkInfo()
+	  linkInfo = owner->linkInfo()
 	](auto &o, ZuTime time) {
 	  if (streamID == U64Null) return;
 	  StreamDataEvt event{
@@ -1107,52 +1146,40 @@ private:
   }
 
   bool sendError(ZuCSpan message) {
+    if (retired()) return false;
     auto e = ZeEXCEPT(Error, "Zquic", message);
-    if (m_config.txErrorFn && !m_config.txErrorFn(e) && m_config.link)
-      m_config.link->disconnect();
+    if (m_config.txErrorFn && !m_config.txErrorFn(e)) {
+      if (auto owner = cxn()) owner->disconnect();
+    }
     return false;
   }
 
 public:
 
-  bool txInvoked_() const {
-    ZiAssert(m_config.link && m_config.link->app() && m_config.link->app()->mx(),
-      "Zquic", (), "QUIC stream Tx access before app initialization",
-      return false);
-    return m_config.link->app()->txInvoked();
-  }
-  bool rxInvoked_() const {
-    ZiAssert(m_config.link && m_config.link->app() && m_config.link->app()->mx(),
-      "Zquic", (), "QUIC stream Rx access before app initialization",
-      return false);
-    return m_config.link->app()->rxInvoked();
-  }
+  bool txInvoked_() const { return m_config.app && ownerApp()->txInvoked(); }
+  bool rxInvoked_() const { return m_config.app && ownerApp()->rxInvoked(); }
 
   template <typename L>
   void txInvoke(L &&l) {
-    ZiAssert(m_config.link && m_config.link->app() && m_config.link->app()->mx(),
-      "Zquic", (), "QUIC stream Tx invoke before app initialization",
-      return);
-    m_config.link->app()->txInvoke(ZuFwd<L>(l));
+    ZiAssert(m_config.mx, "Zquic", (), "stream Tx invoke before initialization", return);
+    ownerApp()->txInvoke(ZuFwd<L>(l));
   }
   template <typename L>
   void rxRun(L &&l) {
-    ZiAssert(m_config.link && m_config.link->app() && m_config.link->app()->mx(),
-      "Zquic", (), "QUIC stream Rx run before app initialization",
-      return);
-    m_config.link->app()->rxRun(ZuFwd<L>(l));
+    ZiAssert(m_config.mx, "Zquic", (), "stream Rx run before initialization", return);
+    ownerApp()->rxRun(ZuFwd<L>(l));
   }
 
   void notifyTx() {
-    if (m_config.link && id() >= 0) {
-      m_config.link->streamWritable(ZmRef<Impl>{impl()});
-      m_config.link->queueTxFlush();
+    if (auto owner = cxn(); owner && id() >= 0) {
+      owner->streamWritable(ZmRef<Impl>{impl()});
+      owner->queueTxFlush();
     }
   }
   using PendingControl = Zquic_::PendingControl;
   bool queueControl(PendingControl &slot, const ControlFrame &frame) {
     if (m_streamTx.retired || id() < 0 || !frame) return false;
-    if (m_config.link) resetControls(m_config.link->txRuntime());
+    if (auto owner = cxn()) resetControls(owner->txRuntime());
     if (slot.frame == frame) {
       if (slot.queued) return false;
       slot.queued = true;
@@ -1181,10 +1208,17 @@ public:
   }
 
 private:
-  // Immutable/published configuration, separate from the Rx base tail and
-  // producer admission writes.
+  auto ownerApp() const {
+    return static_cast<decltype(ZuDeclVal<Cxn *>()->app())>(m_config.app);
+  }
+
+  // Published configuration, separate from the Rx base tail and
+  // producer admission writes. Tx clears the borrowed Cxn at retirement.
   struct alignas(Zm::CacheLineSize) Config {
-    Link		*link = nullptr;
+    ZmAtomic<Cxn *>	cxn = nullptr;
+    ZiMultiplex		*mx = nullptr;
+    Zi::IOBufAllocator	*txAllocator = nullptr;
+    void			*app = nullptr;
     unsigned		txQueueMax = DefltTxQueueMax;
     ZiTxErrorFn		txErrorFn;
   } m_config;
@@ -1203,17 +1237,17 @@ private:
 
 };
 
-template <typename Link, typename Impl>
-class CliStream : public Stream<Link, Impl> {
+template <typename Cxn, typename Impl>
+class CliStream : public Stream<Cxn, Impl> {
 public:
-  using Base = Stream<Link, Impl>;
+  using Base = Stream<Cxn, Impl>;
   using Base::Base;
 };
 
-template <typename Link, typename Impl>
-class SrvStream : public Stream<Link, Impl> {
+template <typename Cxn, typename Impl>
+class SrvStream : public Stream<Cxn, Impl> {
 public:
-  using Base = Stream<Link, Impl>;
+  using Base = Stream<Cxn, Impl>;
   using Base::Base;
 };
 

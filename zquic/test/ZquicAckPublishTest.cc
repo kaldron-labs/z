@@ -74,13 +74,13 @@ struct PublishStream :
 };
 
 class PublishLink : public ZmHeap<PublishLink>,
-    public Zquic::Link<PublishApp, PublishLink, PublishStream> {
+    public Zquic::Cxn<PublishApp, PublishLink, PublishStream> {
 friend inline ZuStringT<"Zquic.Publish.Link"> ZmHeapID(PublishLink *);
 public:
   using ZmHeap<PublishLink>::operator new;
   using ZmHeap<PublishLink>::operator delete;
   using Base =
-    Zquic::Link<PublishApp, PublishLink, PublishStream>;
+    Zquic::Cxn<PublishApp, PublishLink, PublishStream>;
   using Base::Base;
   using Base::ackSentTx;
   using Base::beginAckRx;

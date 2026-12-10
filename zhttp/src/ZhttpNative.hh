@@ -699,9 +699,9 @@ template <> struct Traits<QUIC> {
   template <typename App, typename Link>
   using Server = Zquic::Server<App, Link>;
   template <typename App, typename Link, typename Stream>
-  using ClientLink = Zquic::CliLink<App, Link, Stream>;
+  using ClientCxn = Zquic::CliCxn<App, Link, Stream>;
   template <typename App, typename Link, typename Stream>
-  using ServerLink = Zquic::SrvLink<App, Link, Stream>;
+  using ServerCxn = Zquic::SrvCxn<App, Link, Stream>;
   template <typename Link, typename Stream>
   using ClientStream = Zquic::CliStream<Link, Stream>;
   template <typename Link, typename Stream>

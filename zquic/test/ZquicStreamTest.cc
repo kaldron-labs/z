@@ -179,11 +179,11 @@ struct RecoveryService {
 
 struct TestLink :
   public ZmHeap<TestLink>,
-  public Zquic::Link<App, TestLink, TestStream>
+  public Zquic::Cxn<App, TestLink, TestStream>
 {
 friend inline ZuStringT<"Zquic.StreamTest.Link"> ZmHeapID(TestLink *);
 
-  using Base = Zquic::Link<App, TestLink, TestStream>;
+  using Base = Zquic::Cxn<App, TestLink, TestStream>;
   using ZmHeap<TestLink>::operator new;
   using ZmHeap<TestLink>::operator delete;
   using Base::send;
@@ -2160,6 +2160,31 @@ void testStreamTxPendingOperation()
   late();
   Zquic_CheckRT_1(!reset->txQueueCount() && !reset->txRangeCount() && !reset->finSent(),
     "reset between dispatches installed FIN or retired admission twice");
+  auto retiring = testLink(&app);
+  auto old = retiring->stream(Zquic::StreamType::Duplex);
+  app.txOwner = false;
+  Zquic_CheckRT_1(retiring->send(old, ZuBSpan{"retire"}, true) &&
+      old->txQueueCount() == 1, "pending retirement fixture failed admission");
+  auto oldOperation = ZuMv(app.pendingInvoke);
+  app.txOwner = true;
+  retiring->teardown();
+  auto successor = testLink(&app);
+  auto replacement = successor->stream(Zquic::StreamType::Duplex);
+  retiring = nullptr;
+  oldOperation();
+  old->notifyTx();
+  Zquic::Frame obsolete;
+  unsigned obsoleteLen = 0;
+  auto obsoletePkt = streamPkt(old->id(), 0, "old", false, obsolete, obsoleteLen);
+  Zquic_CheckRT_1(obsoletePkt && !old->receiveFrame(obsolete, obsoletePkt) &&
+      !old->rxPending() && !old->retireRx(1) && old->processRx() < 0,
+    "retired stream accepted ingress, credit or delivery after releasing its connection");
+  Zquic_CheckRT_1(!old->cxn() && !old->txQueueCount() && !old->txRangeCount() &&
+      !old->finSent() && replacement && replacement->id() == old->id() &&
+      !replacement->txQueueCount() && !replacement->txRangeCount() &&
+      !replacement->finSent(),
+    "late retired operation leaked credit or reached a successor stream");
+  successor->teardown();
   app.deferredInvoke = false;
 }
 

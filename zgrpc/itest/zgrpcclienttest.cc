@@ -439,8 +439,8 @@ struct GoPeer : Zhttp::ProtocolServer<GoPeer<Profile>, Profile, GoLink<Profile>>
 	  first = &appLink;
 	  firstID = appLink.session().id;
 	  if constexpr (ZuIsSame<Profile, Zhttp::H3QUIC>{})
-	    firstNative = ZmRef<Zhttp::H3_::SrvLink<GoPeer, GoLink<Profile>>>{
-	      reinterpret_cast<Zhttp::H3_::SrvLink<GoPeer, GoLink<Profile>> *>(firstID)};
+	    firstNative = ZmRef<Zhttp::H3_::SrvCxn<GoPeer, GoLink<Profile>>>{
+	      reinterpret_cast<Zhttp::H3_::SrvCxn<GoPeer, GoLink<Profile>> *>(firstID)};
 	  else
 	    firstNative = ZmRef<Zhttp::H2_::SrvLink<GoPeer, GoLink<Profile>>>{
 	      reinterpret_cast<Zhttp::H2_::SrvLink<GoPeer, GoLink<Profile>> *>(firstID)};
@@ -460,7 +460,7 @@ struct GoPeer : Zhttp::ProtocolServer<GoPeer<Profile>, Profile, GoLink<Profile>>
       }
     }
     if constexpr (ZuIsSame<Profile, Zhttp::H3QUIC>{}) {
-      using Native = Zhttp::H3_::SrvLink<GoPeer, GoLink<Profile>>;
+      using Native = Zhttp::H3_::SrvCxn<GoPeer, GoLink<Profile>>;
       ZmRef<Native> link{reinterpret_cast<Native *>(appLink.session().id)};
       auto control = link->h3.control; // Rx snapshot before Tx dispatch
       if (!control) { ++state->errors; return; }

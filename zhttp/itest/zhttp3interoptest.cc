@@ -631,8 +631,8 @@ struct H3ServerStream :
 };
 
 struct H3ServerLink :
-  public Zquic::SrvLink<H3Server, H3ServerLink, H3ServerStream> {
-  using Base = Zquic::SrvLink<H3Server, H3ServerLink, H3ServerStream>;
+  public Zquic::SrvCxn<H3Server, H3ServerLink, H3ServerStream> {
+  using Base = Zquic::SrvCxn<H3Server, H3ServerLink, H3ServerStream>;
   using H3Cxn = Zhttp::H3::Cxn<H3ServerLink, ZmRef<Stream>>;
 
   // Rx thread exclusive
@@ -675,7 +675,7 @@ ZmRef<H3Server::Link> H3Server::accepted(const Zquic::InitialInfo &)
 
 int H3ServerStream::process(Zquic::RxStream &rx)
 {
-  auto state = this->link()->app()->state;
+  auto state = this->cxn()->app()->state;
   state->lastH3StreamID = uint64_t(this->id());
   if (Zquic::StreamID::uni(uint64_t(this->id()))) {
     ++state->h3UniStreams;
@@ -691,10 +691,10 @@ int H3ServerStream::process(Zquic::RxStream &rx)
   }
   ++state->h3DuplexStreams;
   parser.bodyAllocator(
-    this->link()->app()->mx()->template findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
-  parser.qpackRx_ = &this->link()->h3.qpackRxTable;
-  using H3Cxn = ZuDecay<decltype(this->link()->h3)>;
-  parser.qpackDecoder_ = &this->link()->h3;
+    this->cxn()->app()->mx()->template findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
+  parser.qpackRx_ = &this->cxn()->h3.qpackRxTable;
+  using H3Cxn = ZuDecay<decltype(this->cxn()->h3)>;
+  parser.qpackDecoder_ = &this->cxn()->h3;
   parser.qpackDecoderWrite_ = [](void *ptr, ZuBSpan span) {
     return static_cast<H3Cxn *>(ptr)->qpackDecoderWrite(span);
   };
@@ -719,48 +719,48 @@ int H3ServerStream::process(Zquic::RxStream &rx)
 
 Zhttp::H3::CxnState::T H3ServerStream::h3State() const
 {
-  return this->link()->h3.state;
+  return this->cxn()->h3.state;
 }
 
 void H3ServerStream::h3State(Zhttp::H3::CxnState::T state)
 {
-  this->link()->h3.state = state;
+  this->cxn()->h3.state = state;
 }
 
 void H3ServerStream::h3Error(uint64_t error)
 {
-  this->link()->app()->state->h3Error = error;
+  this->cxn()->app()->state->h3Error = error;
 }
 
 bool H3ServerStream::peerControlStream()
 {
-  return this->link()->h3.peerControlStream();
+  return this->cxn()->h3.peerControlStream();
 }
 
 bool H3ServerStream::peerEncoderStream()
 {
-  return this->link()->h3.peerEncoderStream();
+  return this->cxn()->h3.peerEncoderStream();
 }
 
 bool H3ServerStream::peerDecoderStream()
 {
-  return this->link()->h3.peerDecoderStream();
+  return this->cxn()->h3.peerDecoderStream();
 }
 
 Zhttp::H3::QPackRxTable *H3ServerStream::qpackRx()
 {
-  return this->link()->h3.qpackRx();
+  return this->cxn()->h3.qpackRx();
 }
 
 bool H3ServerStream::qpackTxInsn(
   Zhttp::H3::QPackInsn::T type, uint64_t value)
 {
-  return this->link()->h3.qpackTxInsn(type, value);
+  return this->cxn()->h3.qpackTxInsn(type, value);
 }
 
 bool H3ServerStream::qpackTxMaxCapacity(uint64_t capacity)
 {
-  return this->link()->h3.qpackTxMaxCapacity(capacity);
+  return this->cxn()->h3.qpackTxMaxCapacity(capacity);
 }
 
 struct ClientState {
@@ -899,8 +899,8 @@ struct H3Client::Stream :
 };
 
 struct H3Client::Link :
-  public Zquic::CliLink<H3Client, H3Client::Link, H3Client::Stream> {
-  using Base = Zquic::CliLink<H3Client, H3Client::Link, H3Client::Stream>;
+  public Zquic::CliCxn<H3Client, H3Client::Link, H3Client::Stream> {
+  using Base = Zquic::CliCxn<H3Client, H3Client::Link, H3Client::Stream>;
   using H3Cxn = Zhttp::H3::Cxn<Link, ZmRef<Stream>>;
 
   // Rx thread exclusive
@@ -967,7 +967,7 @@ int H3Client::Stream::process(Zquic::RxStream &rx)
   if (Zquic::StreamID::uni(uint64_t(this->id()))) {
     auto s = this->CxnParser::process(*this);
     if (s == Zhttp::H3::CxnState::Error) {
-      auto state = this->link()->app()->state;
+      auto state = this->cxn()->app()->state;
       state->errors = 1;
       state->done.post();
       return -1;
@@ -975,58 +975,58 @@ int H3Client::Stream::process(Zquic::RxStream &rx)
     (void)rx;
     return 0;
   }
-  if (this->id() != this->link()->app()->responseStreamID) return 0;
+  if (this->id() != this->cxn()->app()->responseStreamID) return 0;
   parser.bodyAllocator(
-    this->link()->app()->mx()->template findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
-  parser.qpackRx_ = &this->link()->h3.qpackRxTable;
-  using H3Cxn = ZuDecay<decltype(this->link()->h3)>;
-  parser.qpackDecoder_ = &this->link()->h3;
+    this->cxn()->app()->mx()->template findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
+  parser.qpackRx_ = &this->cxn()->h3.qpackRxTable;
+  using H3Cxn = ZuDecay<decltype(this->cxn()->h3)>;
+  parser.qpackDecoder_ = &this->cxn()->h3;
   parser.qpackDecoderWrite_ = [](void *ptr, ZuBSpan span) {
     return static_cast<H3Cxn *>(ptr)->qpackDecoderWrite(span);
   };
   parser.streamID_ = uint64_t(this->id());
-  return processResponse<true>(this->link()->app(), parser, *this);
+  return processResponse<true>(this->cxn()->app(), parser, *this);
 }
 
 Zhttp::H3::CxnState::T H3Client::Stream::h3State() const
 {
-  return this->link()->h3.state;
+  return this->cxn()->h3.state;
 }
 
 void H3Client::Stream::h3State(Zhttp::H3::CxnState::T state)
 {
-  this->link()->h3.state = state;
+  this->cxn()->h3.state = state;
 }
 
 bool H3Client::Stream::peerControlStream()
 {
-  return this->link()->h3.peerControlStream();
+  return this->cxn()->h3.peerControlStream();
 }
 
 bool H3Client::Stream::peerEncoderStream()
 {
-  return this->link()->h3.peerEncoderStream();
+  return this->cxn()->h3.peerEncoderStream();
 }
 
 bool H3Client::Stream::peerDecoderStream()
 {
-  return this->link()->h3.peerDecoderStream();
+  return this->cxn()->h3.peerDecoderStream();
 }
 
 Zhttp::H3::QPackRxTable *H3Client::Stream::qpackRx()
 {
-  return this->link()->h3.qpackRx();
+  return this->cxn()->h3.qpackRx();
 }
 
 bool H3Client::Stream::qpackTxInsn(
   Zhttp::H3::QPackInsn::T type, uint64_t value)
 {
-  return this->link()->h3.qpackTxInsn(type, value);
+  return this->cxn()->h3.qpackTxInsn(type, value);
 }
 
 bool H3Client::Stream::qpackTxMaxCapacity(uint64_t capacity)
 {
-  return this->link()->h3.qpackTxMaxCapacity(capacity);
+  return this->cxn()->h3.qpackTxMaxCapacity(capacity);
 }
 
 bool waitDone(ZmSemaphore &sem)
@@ -1232,7 +1232,8 @@ void testZhttpClientCaddyHttpsH3()
   ZuCHECK(mxStarted, "Zhttp client->Caddy HTTPS/H3 multiplexer start failed");
   if (!mxStarted) return;
   ZuCHECK(client.start(), "Zhttp client->Caddy HTTPS/H3 client start failed");
-  ZmRef<H3Client::Link> link = new H3Client::Link{&client};
+  using Link = Zquic::CliLink<H3Client, H3Client::Link>;
+  ZmRef<Link> link = new Link{&client};
   link->connect(Zquic::Host{"localhost"}, port);
   ZuCHECK(waitDone(state.done), "Zhttp client->Caddy HTTPS/H3 timed out");
   if (!state.response.complete || state.errors)

@@ -6,8 +6,8 @@
 
 // Z QUIC link API implementation
 
-#ifndef ZquicLink_HH
-#define ZquicLink_HH
+#ifndef ZquicCxn_HH
+#define ZquicCxn_HH
 
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
@@ -340,7 +340,7 @@ struct alignas(Zm::CacheLineSize) LinkTxStorage {
   RttEstimator		rtt;
   PTOBackoff		ptoBackoff;
   // Connection-owned timers; callbacks run on Tx.
-  // Active-path timers owned by this Link; callbacks run on Tx.
+  // Active-path timers owned by this Cxn; callbacks run on Tx.
   ZuTime		lossTimerOut;
   TimerRes		lossRes;
   TimerRes		ptoRes;
@@ -467,8 +467,8 @@ struct alignas(Zm::CacheLineSize) LinkTxStorage {
 namespace Zquic {
 
 template <typename App, typename Impl, typename Stream_>
-class Link :
-  public Zquic_::ServerLinks::Node {
+class Cxn :
+  public Zquic_::ServerCxns::Node {
 template <typename, typename>
 friend class Server;
 template <typename, typename>
@@ -479,7 +479,7 @@ friend class Zquic::Stream;
 public:
   using StreamType = Zquic::StreamType;
 
-  using Self = Link<App, Impl, Stream_>;
+  using Self = Cxn<App, Impl, Stream_>;
   using Stream = Stream_;
   using StreamRef = ZmRef<Stream>;
   // 64 covers the former common batch; valid larger reap sets grow on heap.
@@ -511,7 +511,7 @@ public:
   auto impl() { return static_cast<Impl *>(this); }
   unsigned txQueueMax() const { return Stream::DefltTxQueueMax; }
 
-  Link(App *app, bool isServer = false) : m_config{app, isServer} {
+  Cxn(App *app, bool isServer = false) : m_config{app, isServer} {
     for (auto &pn : m_linkTx.txLargestAckd) pn = U64Null;
     for (unsigned i = 0; i < PktNumSpace::N; ++i) {
       CryptoStream *crypto = &m_linkRx.rxCrypto[i];
@@ -521,7 +521,7 @@ public:
     }
     initLinkState(LinkState::Starting);
   }
-  ~Link() {
+  ~Cxn() {
     clearCallbacks();
     assert(!timersActive());
   }
@@ -1502,7 +1502,7 @@ protected:
   }
   template <typename L>
   void diag(L &&l) const {
-    auto link = const_cast<Link *>(this)->impl();
+    auto link = const_cast<Cxn *>(this)->impl();
     if (rxInvoked_()) {
       diagRx(ZuFwd<L>(l));
       return;
@@ -1515,7 +1515,7 @@ protected:
   void diagRx(L &&l) const {
     ZiAssert(rxInvoked_(), "Zquic", (),
       "QUIC Rx diagnostic snapshot outside Rx thread", return);
-    auto link = const_cast<Link *>(this)->impl();
+    auto link = const_cast<Cxn *>(this)->impl();
     LinkRxDiag rx = m_linkRx.rxDiag;
     app()->txRun([link, rx, l = ZuFwd<L>(l)]() mutable {
       LinkDiag diag{rx, link->txDiagSnap()};
@@ -1532,7 +1532,7 @@ protected:
       l(diag);
       return;
     }
-    auto link = const_cast<Link *>(this)->impl();
+    auto link = const_cast<Cxn *>(this)->impl();
     app()->txRun([link, l = ZuFwd<L>(l)]() mutable {
       PathDiag diag = link->pathDiag_();
       l(diag);
@@ -3666,25 +3666,27 @@ protected:
       FrameType::T, uint64_t, Zquic::StreamType::T) { }
   void streamCredit(Zquic::StreamType::T) { }
   bool send(StreamRef stream, ZuBSpan payload, bool fin = true) {
-    if (disconnecting_() || !stream || (!payload && !fin)) return false;
+    if (disconnecting_() || !stream || stream->cxn() != impl() || (!payload && !fin))
+      return false;
     if (app()->txInvoked()) return stream->send_(payload, fin);
     return stream->send(payload, fin);
   }
   bool send(StreamRef stream, ZmRef<ZiIOBuf> payload, bool fin = true) {
-    if (disconnecting_() || !stream || (!payload && !fin)) return false;
+    if (disconnecting_() || !stream || stream->cxn() != impl() || (!payload && !fin))
+      return false;
     if (app()->txInvoked()) return stream->send_(ZuMv(payload), fin);
     return stream->send(ZuMv(payload), fin);
   }
   bool send_(StreamRef stream, ZmRef<ZiIOBuf> payload, bool fin = true) {
     ZiAssert(app()->txInvoked(), "Zquic", (),
       "QUIC retained send outside Tx thread", return false);
-    if (linkClosedTx_() || !stream || (!payload && !fin)) return false;
+    if (linkClosedTx_() || !stream || stream->cxn() != impl() || (!payload && !fin)) return false;
     return stream->send_(ZuMv(payload), fin);
   }
   bool send_(StreamRef stream, ZuBSpan payload, bool fin = true) {
     ZiAssert(app()->txInvoked(), "Zquic", (),
       "QUIC send outside Tx thread", return false);
-    if (linkClosedTx_() || !stream || (!payload && !fin)) return false;
+    if (linkClosedTx_() || !stream || stream->cxn() != impl() || (!payload && !fin)) return false;
     return stream->send_(payload, fin);
   }
 
@@ -3850,7 +3852,7 @@ protected:
     if (live) {
       closedLinkStateRx();
       m_linkRx.crypto.resetTLS();
-      app()->retireLinkRoutes(impl());
+      app()->retireCxnRoutes(impl());
       LinkStateSnapshot snapshot = linkSnapshotRx();
       retireStreamsRx([
 	link = impl(), snapshot, work

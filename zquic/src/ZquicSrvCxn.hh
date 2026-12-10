@@ -4,10 +4,10 @@
 // (c) Copyright 2026 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-// Z QUIC server link API implementation
+// Z QUIC server connection
 
-#ifndef ZquicSrvLink_HH
-#define ZquicSrvLink_HH
+#ifndef ZquicSrvCxn_HH
+#define ZquicSrvCxn_HH
 
 #ifndef Zquic_HH
 #error "include zof/Zquic.hh before this header"
@@ -40,10 +40,10 @@ namespace Zquic {
 
 template <
   typename App, typename Impl, typename Stream_>
-class SrvLink :
-  public Link<App, Impl, Stream_> {
+class SrvCxn :
+  public Cxn<App, Impl, Stream_> {
 public:
-  using Base = Link<App, Impl, Stream_>;
+  using Base = Cxn<App, Impl, Stream_>;
   using Stream = Stream_;
   using StreamRef = ZmRef<Stream>;
   enum { TLSBufSize = (64<<10) }; // 64K
@@ -56,7 +56,7 @@ public:
 
   template <typename, typename> friend class Server;
 
-  SrvLink(App *app) : Base{app, true} { Base::initCryptoDelivery(); }
+  SrvCxn(App *app) : Base{app, true} { Base::initCryptoDelivery(); }
 
   Zquic_::PktAllocTarget pktAllocTarget() const {
     return m_srvTx.probeLocal ? m_srvTx.probeTarget : m_srvTx.activeTarget;
@@ -107,7 +107,7 @@ public:
       l(Base::activePathInfo(), Base::candidatePathInfo_());
       return;
     }
-    auto link = const_cast<SrvLink *>(this)->impl();
+    auto link = const_cast<SrvCxn *>(this)->impl();
     app()->txRun([link, l = ZuFwd<L>(l)]() mutable {
       l(link->activePathInfo(), link->candidatePathInfo_());
     });
@@ -118,7 +118,7 @@ public:
       l(Base::migrationResult());
       return;
     }
-    auto link = const_cast<SrvLink *>(this)->impl();
+    auto link = const_cast<SrvCxn *>(this)->impl();
     app()->txRun([link, l = ZuFwd<L>(l)]() mutable {
       l(link->migrationResult());
     });

@@ -17,11 +17,11 @@
 
 ZuDerive(ResponseString, (ZtString<ZtStringHeapID<"Zquic.Example.Response">>));
 
-struct AppLink;
+struct AppCxn;
 struct AppStream;
-class App : public Zquic::Server<App, AppLink> {
+class App : public Zquic::Server<App, AppCxn> {
 public:
-  using Link = AppLink;
+  using Link = AppCxn;
   using Stream = AppStream;
 
   App(ZiIP localIP, unsigned localPort, unsigned target) :
@@ -55,8 +55,8 @@ private:
 };
 
 struct AppStream :
-  public Zquic::SrvStream<AppLink, AppStream> {
-  using Base = Zquic::SrvStream<AppLink, AppStream>;
+  public Zquic::SrvStream<AppCxn, AppStream> {
+  using Base = Zquic::SrvStream<AppCxn, AppStream>;
   using Base::Base;
 
   int process(Zquic::RxStream &rx) {
@@ -67,17 +67,17 @@ struct AppStream :
   }
 };
 
-struct AppLink :
-  public ZmHeap<AppLink>,
-  public Zquic::SrvLink<App, AppLink, AppStream> {
-friend inline ZuStringT<"Zquic.Example.SrvLink"> ZmHeapID(AppLink *);
-  using ZmHeap<AppLink>::operator new;
-  using ZmHeap<AppLink>::operator delete;
+struct AppCxn :
+  public ZmHeap<AppCxn>,
+  public Zquic::SrvCxn<App, AppCxn, AppStream> {
+friend inline ZuStringT<"Zquic.Example.SrvLink"> ZmHeapID(AppCxn *);
+  using ZmHeap<AppCxn>::operator new;
+  using ZmHeap<AppCxn>::operator delete;
 
-  using Base = Zquic::SrvLink<App, AppLink, AppStream>;
+  using Base = Zquic::SrvCxn<App, AppCxn, AppStream>;
   using Base::Base;
 
-  AppLink(App *app) : Base{app} { }
+  AppCxn(App *app) : Base{app} { }
 
   void connected(Zquic::Connected info) {
     std::cerr << "QUIC handshake completed"

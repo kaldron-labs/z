@@ -27,12 +27,12 @@ struct LayoutStream :
 };
 struct LayoutLink :
   ZmHeap<LayoutLink>,
-  Zquic::Link<LayoutApp, LayoutLink, LayoutStream> {
+  Zquic::Cxn<LayoutApp, LayoutLink, LayoutStream> {
 friend inline ZuStringT<"Zquic.Layout.Link"> ZmHeapID(LayoutLink *);
   using ZmHeap<LayoutLink>::operator new;
   using ZmHeap<LayoutLink>::operator delete;
   using Base =
-    Zquic::Link<LayoutApp, LayoutLink, LayoutStream>;
+    Zquic::Cxn<LayoutApp, LayoutLink, LayoutStream>;
   using Base::Base;
   using Base::ownerLayout;
   uint64_t applicationTail = 0;
@@ -66,10 +66,10 @@ void testOwnerStorage()
       Zquic_CheckRT_1(uintptr_t(&link->applicationTail) >=
 	  uintptr_t(static_cast<LayoutLink::Base *>(link.ptr())) + sizeof(LayoutLink::Base),
 	"application tail reused link owner storage");
-      auto membership = static_cast<Zquic_::ServerLinks::Node::Ext *>(link.ptr());
+      auto membership = static_cast<Zquic_::ServerCxns::Node::Ext *>(link.ptr());
       Zquic_CheckRT_1(uintptr_t(membership) >=
-	  uintptr_t(static_cast<Zquic_::EndpointLink *>(link.ptr())) +
-	    sizeof(Zquic_::EndpointLink),
+	  uintptr_t(static_cast<Zquic_::ServerCxnNode *>(link.ptr())) +
+	    sizeof(Zquic_::ServerCxnNode),
 	"endpoint membership shares the link reference count's cache line");
       // Check the allocated stream layout paired with this link.
       ZmRef<LayoutStream> stream =

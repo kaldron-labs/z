@@ -171,9 +171,17 @@ struct TestClient : public Zquic::Client<TestClient> {
   TestEvent rxEvent;
   ZmAtomic<unsigned> rxCallbacks = 0;
 
+  unsigned preInstallFailures = 0; // protocol Rx only
+  bool preInstallTransient = false;
+  Zquic::CliLink<TestClient, Link> *preInstallLink = nullptr;
+
   bool resumeEarly = false;
+  bool refreshTicket = false; // protocol Rx only
   Zquic::TokenBytes ticket;
   Zquic::TransportParams ticketParams;
+  Zquic::Host ticketHost;
+  ZiIP ticketIP;
+  uint16_t ticketPort = 0;
   ZmSemaphore ticketReady;
   ZmAtomic<unsigned> holdOneRTT = 0; // while checking the original 0-RTT STREAM ACK
   ZmAtomic<unsigned> holdEarlyFinished = 0;
@@ -190,19 +198,35 @@ struct TestClient : public Zquic::Client<TestClient> {
   ZmAtomic<unsigned> tokenRewriteLengthMismatch = 0;
   ZmFn<> beforeSend; // one-shot reentrant hook, protocol Tx only
 
-  bool earlyData(Link *, ZuBSpan &session, const Zquic::TransportParams *&params,
-      ZuBSpan &application) {
-    if (!ticket) return false;
+  void connectFailed(Zquic::CliLink<TestClient, Link> *link, bool transient) {
+    ++preInstallFailures;
+    preInstallTransient = transient;
+    preInstallLink = link;
+  }
+
+  bool earlyData(
+    Zquic::CliLink<TestClient, Link> *link, ZuBSpan &session,
+    const Zquic::TransportParams *&params, ZuBSpan &application)
+  {
+    if (!ticket || ticketHost != link->server() || ticketIP != link->peerIP() ||
+	ticketPort != link->port()) return false;
     session = {ticket.data(), ticket.length()};
     params = &ticketParams;
     application = {};
     return true;
   }
-  void saveEarlyData(Link *, ZuBSpan session, const Zquic::TransportParams &params) {
-    if (!resumeEarly || !session || ticket) return;
+  void saveEarlyData(
+    Zquic::CliLink<TestClient, Link> *link, ZuBSpan session,
+    const Zquic::TransportParams &params)
+  {
+    if (!resumeEarly || !session || (ticket && !refreshTicket)) return;
+    refreshTicket = false;
     ticket.length(session.length());
     memcpy(ticket.data(), session.data(), session.length());
     ticketParams = params;
+    ticketHost = link->server();
+    ticketIP = link->peerIP();
+    ticketPort = link->port();
     ticketReady.post();
   }
   bool allowEarlyStream(Link *, uint64_t, bool) { return resumeEarly; }
@@ -293,6 +317,7 @@ struct TestServer :
   using Base = Zquic::Server<TestServer, TestServerLink>;
 
   Zquic::ServerAddrs addrs;
+  uint16_t listenPort = ZquicTestPort::Runtime;
   bool repeatInitial = false; // copy and redispatch the first accepted Initial on Rx
   Link *bootstrapCollision = nullptr; // Rx-owned sibling retaining the conflicting CID
   bool issuanceCollisions = false; // Rx-owned after start
@@ -350,7 +375,7 @@ struct TestServer :
   ZmRef<Link> waitLink(unsigned, ZuTime);
   void disconnected(Link *, bool);
   ZiIP localIP() const { return ZiIP("127.0.0.1"); }
-  unsigned localPort() const { return ZquicTestPort::Runtime; }
+  uint16_t localPort() const { return listenPort; }
   bool sendPkt(const ZmRef<ZiIOBuf> &buf) {
     if (!buf || !buf->length) return true;
     auto packet = buf->cspan();
@@ -431,13 +456,13 @@ struct TestClient::Stream :
 
 struct TestClient::Link :
   public ZmHeap<TestClient::Link>,
-  public Zquic::CliLink<TestClient, TestClient::Link,
+  public Zquic::CliCxn<TestClient, TestClient::Link,
     TestClient::Stream> {
 friend inline ZuStringT<"Zquic.Runtime.CliLink"> ZmHeapID(Link *);
   using ZmHeap<Link>::operator new;
   using ZmHeap<Link>::operator delete;
 
-  using Base = Zquic::CliLink<TestClient, TestClient::Link,
+  using Base = Zquic::CliCxn<TestClient, TestClient::Link,
     TestClient::Stream>;
   using Base::Base;
   using CryptoSnapshot = typename Base::TxCryptoSnapshot;
@@ -453,9 +478,9 @@ friend inline ZuStringT<"Zquic.Runtime.CliLink"> ZmHeapID(Link *);
   TestEvent disconnectedEvent;
   TestEvent streamEvent;
   TestEvent closeEvent;
-  unsigned connectTarget = 0;
+  unsigned connectTarget = 1;
   unsigned failureBase = 0;
-  unsigned disconnectTarget = 0;
+  unsigned disconnectTarget = 1;
   unsigned closeTarget = 0;
   ZmAtomic<unsigned> closeCount = 0;
   ZmAtomic<unsigned> processedStreams = 0;
@@ -471,7 +496,8 @@ friend inline ZuStringT<"Zquic.Runtime.CliLink"> ZmHeapID(Link *);
   bool receivedNewToken() {
     return ZmBlock<bool>{}([this](auto wake) {
       app()->rxRun([this, wake = ZuMv(wake)]() mutable {
-        wake(Base::cachedNewToken());
+        auto owner = this->link();
+	wake(owner && owner->cachedNewToken());
       });
     });
   }
@@ -496,7 +522,7 @@ friend inline ZuStringT<"Zquic.Runtime.CliLink"> ZmHeapID(Link *);
       Base::txSecretInstalled_(Zquic::PktNumSpace::AppData);
   }
   void disconnected(bool) {
-    if (cxn()) ++earlyDisconnects;
+    if (udpConnected()) ++earlyDisconnects;
     ++disconnectedCount;
     disconnectedEvent.post();
     connectedEvent.post();
@@ -513,20 +539,6 @@ friend inline ZuStringT<"Zquic.Runtime.CliLink"> ZmHeapID(Link *);
   void processedStream() {
     ++processedStreams;
     streamEvent.post();
-  }
-  template <typename ...Args>
-  void connect(Args &&...args) {
-    // Each reconnect follows the preceding disconnect completion. Baselines
-    // distinguish its callbacks from durable notifications for older attempts.
-    connectTarget = connectedCount + 1;
-    failureBase = connectFailures;
-    disconnectTarget = disconnectedCount + 1;
-    if (!waitClosed(Zm::now(10))) {
-      ++connectFailures;
-      connectedEvent.post();
-      return;
-    }
-    Base::connect(ZuFwd<Args>(args)...);
   }
   bool waitConnected(ZuTime deadline) {
     return connectedEvent.wait([this]() {
@@ -657,13 +669,13 @@ struct TestServerStream :
 
 struct TestServerLink :
   public ZmHeap<TestServerLink>,
-  public Zquic::SrvLink<TestServer, TestServerLink,
+  public Zquic::SrvCxn<TestServer, TestServerLink,
     TestServerStream> {
 friend inline ZuStringT<"Zquic.Runtime.SrvLink"> ZmHeapID(TestServerLink *);
   using ZmHeap<TestServerLink>::operator new;
   using ZmHeap<TestServerLink>::operator delete;
 
-  using Base = Zquic::SrvLink<TestServer, TestServerLink,
+  using Base = Zquic::SrvCxn<TestServer, TestServerLink,
     TestServerStream>;
   using Base::Base;
   using CryptoSnapshot = typename Base::TxCryptoSnapshot;
@@ -801,7 +813,7 @@ friend inline ZuStringT<"Zquic.Runtime.SrvLink"> ZmHeapID(TestServerLink *);
       if (route.id != app()->resetCID) return;
       auto &reset = const_cast<Route &>(route);
       reset.state = Zquic::CxnState::Retired;
-      reset.link = nullptr;
+      reset.cxn = nullptr;
       app()->resetInstalled = true;
     });
     return true;
@@ -988,6 +1000,25 @@ ZmRef<TestServer::Link> TestServer::accepted(const Zquic::InitialInfo &info)
   return link_;
 }
 
+using TestClientLink = Zquic::CliLink<TestClient, TestClient::Link>;
+
+static ZmRef<TestClient::Link> connectClient(
+    const ZmRef<TestClientLink> &link, Zquic::Host host, uint16_t port, ZiIP remote = {})
+{
+  return ZmBlock<ZmRef<TestClient::Link>>{}([link, &host, port, remote](auto wake) {
+    link->app()->rxRun([link, host = ZuMv(host), port, remote, wake = ZuMv(wake)]() mutable {
+      link->connect_(ZuMv(host), port, remote);
+      wake(ZmRef{link->cxn()});
+    });
+  });
+}
+
+static ZmRef<TestClient::Link> connectClient(
+    TestClient &app, Zquic::Host host, uint16_t port, ZiIP remote = {})
+{
+  return connectClient(ZmRef<TestClientLink>{new TestClientLink{&app}}, ZuMv(host), port, remote);
+}
+
 void TestClient::earlyDataReady(Link *link)
 {
   auto stream = link->stream(Zquic::StreamType::Duplex);
@@ -996,15 +1027,15 @@ void TestClient::earlyDataReady(Link *link)
 
 int TestClient::Stream::process(Zquic::RxStream &)
 {
-  if (!processed++) link()->processedStream();
-  else link()->streamEvent.post();
+  if (!processed++) cxn()->processedStream();
+  else cxn()->streamEvent.post();
   return 0;
 }
 
 int TestServerStream::process(Zquic::RxStream &)
 {
-  if (!processed++) link()->processedStream();
-  else link()->streamEvent.post();
+  if (!processed++) cxn()->processedStream();
+  else cxn()->streamEvent.post();
   return 0;
 }
 
@@ -1391,8 +1422,7 @@ void testResetBindingSource()
   ZmRef<TestClient::Link> link;
   ZmRef<TestServer::Link> peer;
   if (ready) {
-    link = new TestClient::Link{&client};
-    link->connect(Zquic::Host{"127.0.0.1"}, server.local().port());
+    link = connectClient(client, Zquic::Host{"127.0.0.1"}, server.local().port());
     bool established = waitEstablished(link, server, peer);
     Zquic_CheckRT_1(established, "stateless reset route fixture handshake failed");
     if (established) {
@@ -1611,9 +1641,8 @@ void testEndpointOpen()
 	  }
 
 
-  ZmRef<TestClient::Link> clientLink = new TestClient::Link{&client};
-  clientLink->connect(
-    Zquic::Host{"localhost"}, server.local().port(), ZiIP{"127.0.0.1"});
+  auto clientLink = connectClient(
+    client, Zquic::Host{"localhost"}, server.local().port(), ZiIP{"127.0.0.1"});
   ZuCHECK(client.rxEvent.wait(
     [&clientLink]() { return clientLink->ready(); }, Zm::now(10)),
     "runtime client link did not become ready");
@@ -1755,13 +1784,13 @@ void testEndpointOpen()
   auto serverRxUni = findStream(serverLink, 2);
   auto clientRxDuplex = findStream(clientLink, 1);
   auto clientRxUni = findStream(clientLink, 3);
-  ZuCHECK(serverRxDuplex && serverRxDuplex->link() == serverLink.ptr() &&
+  ZuCHECK(serverRxDuplex && serverRxDuplex->cxn() == serverLink.ptr() &&
       serverRxDuplex->processed >= 1 &&
-      serverRxUni && serverRxUni->link() == serverLink.ptr() &&
+      serverRxUni && serverRxUni->cxn() == serverLink.ptr() &&
       serverRxUni->processed >= 1 &&
-      clientRxDuplex && clientRxDuplex->link() == clientLink.ptr() &&
+      clientRxDuplex && clientRxDuplex->cxn() == clientLink.ptr() &&
       clientRxDuplex->processed >= 1 &&
-      clientRxUni && clientRxUni->link() == clientLink.ptr() &&
+      clientRxUni && clientRxUni->cxn() == clientLink.ptr() &&
       clientRxUni->processed >= 1 &&
       serverLink->streamedCount == 2 &&
       clientLink->streamedCount == 2,
@@ -1827,7 +1856,7 @@ void testEndpointOpen()
 	ZuCHECK(server.stop(), "runtime server stop failed");
 	ZuCHECK(!server.connected(), "server stop preceded endpoint drain");
 	waitDisconnect(server);
-	ZuCHECK(!clientLink->cxn() && !clientLink->earlyDisconnects &&
+	ZuCHECK(!clientLink->udpConnected() && !clientLink->earlyDisconnects &&
 	    clientLink->disconnectedCount == 1 &&
 	    !server.connected(),
 	  "runtime endpoints remained connected after close");
@@ -1969,9 +1998,7 @@ void testHandshakeCryptoLoss()
 
 
     // Each loss scenario exercises the first flight of a fresh connection.
-    ZmRef<TestClient::Link> clientLink =
-      new TestClient::Link{&client}; // @z{suppress: allocation_in_loop}
-    clientLink->connect(Zquic::Host{"127.0.0.1"}, server.local().port());
+    auto clientLink = connectClient(client, Zquic::Host{"127.0.0.1"}, server.local().port());
 
     ZmRef<TestServer::Link> serverLink;
     bool established = waitEstablished(clientLink, server, serverLink);
@@ -2017,7 +2044,7 @@ void testHandshakeCryptoLoss()
 
     bool clientClosed = clientLink->close();
     server.stop();
-    Zquic_CheckRT_1(clientClosed && !clientLink->cxn() && !server.connected(),
+    Zquic_CheckRT_1(clientClosed && !clientLink->udpConnected() && !server.connected(),
       "loss runtime endpoints remained connected after close");
     waitDisconnect(server);
     clientLink = nullptr;
@@ -2172,8 +2199,7 @@ void testHandshakeKeyRetirement()
   }
 
   server.holdHandshakeDone = true;
-  ZmRef<TestClient::Link> clientLink = new TestClient::Link{&client};
-  clientLink->connect(Zquic::Host{"127.0.0.1"}, server.local().port());
+  auto clientLink = connectClient(client, Zquic::Host{"127.0.0.1"}, server.local().port());
   ZmRef<TestServer::Link> serverLink;
   bool established = waitEstablished(clientLink, server, serverLink);
   Zquic_CheckRT_1(established, "key retirement handshake failed");
@@ -2277,8 +2303,7 @@ void testMigrationLoss()
     bool listening = server.listening(); // start() completed the engine startup
     Zquic_CheckRT_1(listening, "migration loss server did not listen");
     if (!listening) return;
-    clientLink = new TestClient::Link{&client};
-    clientLink->connect(Zquic::Host{"127.0.0.1"}, server.local().port());
+    clientLink = connectClient(client, Zquic::Host{"127.0.0.1"}, server.local().port());
     auto accepted = [&server]() {
       return ZmBlock<ZmRef<TestServer::Link>>{}([&server](auto wake) {
 	server.rxRun([&server, wake = ZuMv(wake)]() mutable {
@@ -2397,7 +2422,7 @@ void testMigrationLoss()
     Zquic_CheckRT_1(server.stop(), "migration loss server stop failed");
     waitDisconnect(server);
   }
-  Zquic_CheckRT_1(!clientLink || (!clientLink->cxn() &&
+  Zquic_CheckRT_1(!clientLink || (!clientLink->udpConnected() &&
       !clientLink->earlyDisconnects && clientLink->disconnectedCount == 1),
     "migration loss client completion preceded physical retirement");
   clientLink = nullptr;
@@ -2469,13 +2494,11 @@ void testPreferredBindings(bool v6, bool differentIP, bool keepTuple)
       &fixedPeer, &heldGate, &mx, ready, clientInit, stationaryInit, original, preferred,
       v6, keepTuple]() {
     if (!ready || !clientInit || !stationaryInit) return;
-    fixed = new TestClient::Link{&stationary};
-    fixed->connect(Zquic::Host{v6 ? "::1" : "127.0.0.1"}, original.port());
+    fixed = connectClient(stationary, Zquic::Host{v6 ? "::1" : "127.0.0.1"}, original.port());
     bool fixedOK = waitEstablished(fixed, server, fixedPeer);
     Zquic_CheckRT_1(fixedOK, "stationary client handshake failed");
     if (!fixedOK) return;
-    moving = new TestClient::Link{&client};
-    moving->connect(Zquic::Host{v6 ? "::1" : "127.0.0.1"}, original.port());
+    moving = connectClient(client, Zquic::Host{v6 ? "::1" : "127.0.0.1"}, original.port());
     bool movingOK = waitEstablished(moving, server, movingPeer, 1);
     Zquic_CheckRT_1(movingOK, "moving client handshake failed");
     if (!movingOK) return;
@@ -2669,13 +2692,11 @@ void testPreferredStop(bool atCommit)
     Zquic_CheckRT_1(ready, "preferred shutdown listeners did not start");
     if (!ready) return;
     unsigned generation = server.endpointGeneration();
-    fixed = new TestClient::Link{&fixedApp};
-    fixed->connect(Zquic::Host{"::1"}, server.addrs.original6.port());
+    fixed = connectClient(fixedApp, Zquic::Host{"::1"}, server.addrs.original6.port());
     bool fixedConnected = waitEstablished(fixed, server, fixedPeer);
     Zquic_CheckRT_1(fixedConnected, "preferred shutdown stationary client did not establish");
     if (!fixedConnected) return;
-    moving = new TestClient::Link{&movingApp};
-    moving->connect(Zquic::Host{"127.0.0.1"}, server.addrs.original4.port());
+    moving = connectClient(movingApp, Zquic::Host{"127.0.0.1"}, server.addrs.original4.port());
     bool connected = waitEstablished(moving, server, movingPeer, 1);
     Zquic_CheckRT_1(connected, "preferred shutdown clients did not establish");
     if (!connected) return;
@@ -2756,11 +2777,9 @@ void testPreferredStop(bool atCommit)
 	wake(!movingPeer->heldMigrationCommit && !movingPeer->migrationPromotions);
       });
     });
-    fresh4 = new TestClient::Link{&fixedApp};
-    fresh6 = new TestClient::Link{&fixedApp};
-    fresh4->connect(Zquic::Host{"127.0.0.1"}, server.addrs.original4.port());
+    fresh4 = connectClient(fixedApp, Zquic::Host{"127.0.0.1"}, server.addrs.original4.port());
     bool connected4 = waitEstablished(fresh4, server, freshPeer4, 2);
-    fresh6->connect(Zquic::Host{"::1"}, server.addrs.original6.port());
+    fresh6 = connectClient(fixedApp, Zquic::Host{"::1"}, server.addrs.original6.port());
     bool connected6 = waitEstablished(fresh6, server, freshPeer6, 3);
     Zquic_CheckRT_1(connected4 && connected6 && server.acceptedCount == 4 &&
       server.listening() && noPromotion,
@@ -2841,8 +2860,7 @@ void testSrvMultiCxn()
   bool established = true;
   for (unsigned i = 0; i < TestSrvCxnCount; ++i) {
     // Keep a separate live connection for each client in the fixture.
-    clients[i] = new TestClient::Link{&client}; // @z{suppress: allocation_in_loop}
-    clients[i]->connect(Zquic::Host{"127.0.0.1"}, server.local().port());
+    clients[i] = connectClient(client, Zquic::Host{"127.0.0.1"}, server.local().port());
     if (!waitEstablished(clients[i], server, serverLinks[i], i)) {
       established = false;
       break;
@@ -2954,7 +2972,7 @@ void testSrvMultiCxn()
   ZuTime closeDeadline = Zm::now(10);
   bool clientsClosed = true;
   for (unsigned i = 0; i < TestSrvCxnCount; ++i)
-    if (!clients[i]->waitClosed(closeDeadline) || clients[i]->cxn())
+    if (!clients[i]->waitClosed(closeDeadline) || clients[i]->udpConnected())
       clientsClosed = false;
   ZuCHECK(clientsClosed && !server.connected(),
     "multi runtime endpoints remained connected after close");
@@ -2972,6 +2990,64 @@ void testSrvMultiCxn()
   client.final();
   server.final();
 
+  mx.stop();
+}
+
+void testClientPendingStart()
+{
+  ZuTestScope(testClientPendingStart);
+
+  ZiMultiplex mx{ZiMxParams{}.scheduler([](auto &params) { params.nThreads(4); })
+    .rxThread(1).txThread(2)};
+  TestClient app;
+  bool initialized = app.init(Zquic::ClientParams{&mx, "3", "4"});
+  ZuCHECK(initialized, "client handle initialization failed");
+  if (!initialized) return;
+  bool started = mx.start() && app.start();
+  ZuCHECK(started, "client handle startup failed");
+  if (!started) { app.final(); mx.stop(); return; }
+
+  ZmRef<TestClientLink> owner = new TestClientLink{&app};
+  bool declined = ZmBlock<bool>{}([&app, owner](auto wake) {
+    app.rxRun([&app, owner, wake = ZuMv(wake)]() mutable {
+      owner->connect_(Zquic::Host{"127.0.0.1"}, 0, {},
+	[]() -> ZmRef<TestClient::Link> { return {}; });
+      wake(app.preInstallFailures == 1 && !app.preInstallTransient &&
+	app.preInstallLink == owner.ptr() && !owner->cxn());
+    });
+  });
+  ZuCHECK(declined, "declined factory did not report failure to its client handle");
+  auto failed = connectClient(owner, Zquic::Host{"127.0.0.1"}, 0);
+  ZuCHECK(failed->connectedEvent.wait([failed] {
+    return failed->connectFailures == 1;
+  }, Zm::now(5)), "invalid destination did not report setup failure on its attempt");
+  ZuCHECK(failed->close(), "failed setup did not drain");
+
+  ZmRef<TestClient::Link> retry;
+  unsigned pendingBuilt = 0;
+  bool stopped = ZmBlock<bool>{}([&app, owner, &retry, &pendingBuilt](auto wake) {
+    app.rxRun([&app, owner, &retry, &pendingBuilt, wake = ZuMv(wake)]() mutable {
+      owner->connect_(Zquic::Host{"127.0.0.1"}, 0);
+      retry = owner->cxn();
+      owner->connect_(Zquic::Host{"127.0.0.1"}, 0, {},
+	[&app, &pendingBuilt]() -> ZmRef<TestClient::Link> {
+	  ++pendingBuilt;
+	  return new TestClient::Link{&app};
+	});
+      app.stop(ZuMv(wake));
+    });
+  });
+  ZuCHECK(stopped && retry && retry != failed && retry->closed() && !pendingBuilt,
+    "hub stop must cancel a pending replacement and drain its predecessor");
+  ZuCHECK(ZmBlock<bool>{}([&app, owner](auto wake) {
+    app.rxRun([&app, owner, wake = ZuMv(wake)]() mutable {
+      owner->connect_(Zquic::Host{"127.0.0.1"}, 0);
+      wake(!owner->cxn() && app.preInstallFailures == 2 &&
+	app.preInstallTransient && app.preInstallLink == owner.ptr());
+    });
+  }), "post-stop connect must report failure without installing a connection");
+
+  app.final();
   mx.stop();
 }
 
@@ -3018,6 +3094,18 @@ void testRetryAddrValidate(bool forceFailure = false)
 	.addrValidationLifetime(60)
 	.alpn(ZuSpan<ZuCSpan>{"h3"})),
     "retry runtime server init failed");
+  TestServer alternateServer;
+  alternateServer.listenPort = ZquicTestPort::Original4;
+  alternateServer.resumeEarly = true;
+  bool alternateInit = forceFailure || alternateServer.init(
+    Zquic::ServerParams(&mx, "3", "4")
+      .certPath(temp.certPath.cspan())
+      .keyPath(temp.keyPath.cspan())
+      .retryAddrValidate(true)
+      .newTokenAddrValidate(true)
+      .alpn(ZuSpan<ZuCSpan>{"h3"}));
+  ZuCHECK(alternateInit, "port-change server initialization failed");
+
   TestClient client;
   client.resumeEarly = !forceFailure;
   ZuCHECK(client.init(
@@ -3031,7 +3119,12 @@ void testRetryAddrValidate(bool forceFailure = false)
     "retry runtime client init failed");
   bool mxStarted = mx.start();
   ZuCHECK(mxStarted, "retry runtime multiplexer start failed");
-  if (!mxStarted) { client.final(); server.final(); return; }
+  if (!mxStarted) {
+    client.final();
+    server.final();
+    alternateServer.final();
+    return;
+  }
 
   ZuCHECK(server.start(), "retry runtime server listen failed");
   ZuCHECK(server.listening(),
@@ -3040,13 +3133,22 @@ void testRetryAddrValidate(bool forceFailure = false)
 	    server.stop();
 	    client.final();
 	    server.final();
+	    alternateServer.final();
 	    mx.stop();
 	    return;
 	  }
 
 
-  ZmRef<TestClient::Link> clientLink = new TestClient::Link{&client};
-  clientLink->connect(Zquic::Host{"127.0.0.1"}, server.local().port());
+  ZmRef<TestClientLink> owner = new TestClientLink{&client};
+  ZmRef<TestClient::Link> failedSetup;
+  if (!forceFailure) {
+    failedSetup = connectClient(owner, Zquic::Host{"127.0.0.1"}, 0);
+    ZuCHECK(failedSetup && failedSetup->connectedEvent.wait([failedSetup] {
+      return failedSetup->connectFailures == 1;
+    }, Zm::now(5)), "invalid destination did not report setup failure");
+    if (failedSetup) closeClient(failedSetup);
+  }
+  auto clientLink = connectClient(owner, Zquic::Host{"127.0.0.1"}, server.local().port());
 
   ZmRef<TestServer::Link> serverLink;
   bool established = false;
@@ -3070,10 +3172,13 @@ void testRetryAddrValidate(bool forceFailure = false)
       dumpDiag(
 	"server", diag(serverLink), serverLink->crypto().diag());
   }
-  ZuCHECK(forceFailure || established, "retry runtime handshake did not establish");
+  ZuCHECK(forceFailure || (established && failedSetup && failedSetup != clientLink &&
+      failedSetup->closed() && failedSetup->connectFailures == 1),
+    "fresh connection did not establish after the failed setup drained");
+  failedSetup = nullptr;
 	  if (!established || !serverLink) {
 	    drainFailedHandshake(clientLink, server);
-	    ZuCHECK(!clientLink->cxn() && !server.connected(),
+	    ZuCHECK(!clientLink->udpConnected() && !server.connected(),
 	      "failed handshake cleanup preceded physical owner drains");
 	    clientLink = nullptr;
 	    serverLink = nullptr;
@@ -3082,6 +3187,7 @@ void testRetryAddrValidate(bool forceFailure = false)
 	    unsigned rxSID = client.rxThread(), txSID = client.txThread();
 	    client.final();
 	    server.final();
+	    alternateServer.final();
 	    if (forceFailure) {
 	      waitThread(mx, mx.rxThread());
 	      waitThread(mx, mx.txThread());
@@ -3093,6 +3199,12 @@ void testRetryAddrValidate(bool forceFailure = false)
 	    mx.stop();
 	    return;
 	  }
+  ZuCHECK(ZmBlock<bool>{}([owner, clientLink, serverLink](auto wake) {
+    owner->app()->rxRun([owner, clientLink, serverLink, wake = ZuMv(wake)]() mutable {
+      wake(owner->cxn() == clientLink && clientLink->connectedCount == 1 &&
+	!clientLink->connectFailures && serverLink->connectedCount == 1);
+    });
+  }), "Retry replaced its connection or repeated establishment");
   ZuCHECK(server.retryPkts >= 1,
     "retry runtime server did not emit Retry");
   Zquic::AddrValidationDiag av = addrValidationDiag(server);
@@ -3115,8 +3227,13 @@ void testRetryAddrValidate(bool forceFailure = false)
 
   ZuCHECK(!client.ticketReady.timedwait(Zm::now(5)), "initial TLS session ticket missing");
   unsigned retryPkts = server.retryPkts;
+  auto oldStream = openStream(clientLink);
+  ZuCHECK(oldStream && oldStream->id() == 0,
+    "first connection did not assign its first duplex stream ID");
+  auto oldWriter = oldStream->txStream();
+  oldWriter << "obsolete";
   bool clientClosed = clientLink->close();
-  ZuCHECK(clientClosed && !clientLink->cxn(),
+  ZuCHECK(clientClosed && !clientLink->udpConnected(),
     "retry runtime first connection did not close");
   waitDisconnect(server);
 
@@ -3124,7 +3241,14 @@ void testRetryAddrValidate(bool forceFailure = false)
   client.holdEarlyFinished = 1;
   unsigned droppedShort = server.droppedShort;
   server.dropNextShort = 1;
-  clientLink->connect(Zquic::Host{"127.0.0.1"}, server.local().port());
+  auto prior = ZuMv(clientLink);
+  clientLink = connectClient(owner, Zquic::Host{"127.0.0.1"}, server.local().port());
+  ZuCHECK(clientLink && clientLink != prior && !prior->udpConnected(),
+    "reconnect must install a fresh connection after the first retires");
+  prior = nullptr;
+  ZuCHECK(!oldStream->cxn() && !clientLink->send(oldStream, "obsolete", true) &&
+      !oldWriter.flush(true),
+    "retained stream and writer must reject output after their connection retires");
   // Simulate a standalone 1-RTT ACK that never reaches the client.
   bool droppedEarlyAck = server.dropEvent.wait(
     [&server, droppedShort] { return server.droppedShort > droppedShort; }, Zm::now(5));
@@ -3148,7 +3272,7 @@ void testRetryAddrValidate(bool forceFailure = false)
 	    serverLink2 = nullptr;
 	    server.clearLinks();
 	    client.final();
-	    server.final();
+	    server.final(); alternateServer.final();
 	    mx.stop();
 	    return;
 	  }
@@ -3164,6 +3288,8 @@ void testRetryAddrValidate(bool forceFailure = false)
     "retry runtime NEW_TOKEN reconnect diagnostics mismatch");
 
   auto earlyStream = findStream(clientLink, 0);
+  ZuCHECK(earlyStream && earlyStream != oldStream && earlyStream->id() == oldStream->id(),
+    "fresh connection must be able to allocate the same numeric stream ID");
   bool ackd = earlyStream && earlyStream->txEvent.wait([clientLink, earlyStream] {
     return ZmBlock<bool>{}([clientLink, earlyStream](auto wake) {
       clientLink->app()->txRun([earlyStream, wake = ZuMv(wake)]() mutable {
@@ -3176,18 +3302,108 @@ void testRetryAddrValidate(bool forceFailure = false)
     "HANDSHAKE_DONE must repeat the lost 0-RTT ACK and drain the original STREAM");
   earlyStream = nullptr;
   clientClosed = clientLink->close();
-  server.stop();
-  ZuCHECK(clientClosed && !clientLink->cxn() &&
-      !server.connected(),
+  ZuCHECK(clientClosed && !clientLink->udpConnected(),
+    "retry runtime second connection did not close");
+  waitDisconnect(server);
+
+  ZmBlock<>{}([&client](auto wake) {
+    client.rxRun([&client, wake = ZuMv(wake)]() mutable {
+      client.refreshTicket = true;
+      wake();
+    });
+  });
+  const auto original = server.local();
+  clientLink = connectClient(owner,
+    Zquic::Host{"localhost"}, original.port(), original.ip());
+  ZmRef<TestServer::Link> changedPeer;
+  bool connectedChangedPeer = waitEstablished(clientLink, server, changedPeer, 2);
+  av = addrValidationDiag(server);
+  ZuCHECK(connectedChangedPeer && changedPeer && !changedPeer->earlyBytes &&
+      av.newTokenAccepted == 1 && server.retryPkts > retryPkts,
+    "changed peer identity reused the previous peer's token or early data");
+  bool newCache = connectedChangedPeer &&
+    client.rxEvent.wait([clientLink] { return clientLink->receivedNewToken(); }, Zm::now(5)) &&
+    !client.ticketReady.timedwait(Zm::now(5));
+  ZuCHECK(newCache, "changed host did not populate its own token and ticket");
+  clientClosed = clientLink->close();
+  bool stopped = server.stop();
+  ZuCHECK(clientClosed && stopped && !clientLink->udpConnected() && !server.connected(),
     "retry runtime endpoints remained connected after close");
   waitDisconnect(server);
+
+  ZmRef<TestServer::Link> changedPort;
+  if (newCache && alternateInit) {
+    bool alternateStarted = alternateServer.start();
+    auto alternate = alternateServer.local();
+    ZuCHECK(alternateStarted && alternate.ip() == original.ip() &&
+      alternate.port() != original.port(), "port-change server did not listen");
+    if (alternateStarted) {
+      bool cacheCleared = false;
+      clientLink = ZmBlock<ZmRef<TestClient::Link>>{}(
+	[owner, alternate, &cacheCleared](auto wake) {
+	  owner->app()->rxRun([owner, alternate, &cacheCleared, wake = ZuMv(wake)]() mutable {
+	    bool hadToken = owner->cachedNewToken();
+	    owner->connect_(Zquic::Host{"localhost"}, alternate.port(), alternate.ip());
+	    cacheCleared = hadToken && !owner->cachedNewToken();
+	    wake(ZmRef{owner->cxn()});
+	  });
+	});
+
+      bool establishedPort = waitEstablished(clientLink, alternateServer, changedPort);
+      ZuCHECK(cacheCleared && establishedPort && changedPort && !changedPort->earlyBytes &&
+	alternateServer.retryPkts,
+	"changing only the port reused the previous peer's token or early data");
+      if (establishedPort) {
+	unsigned superseded = 0, selected = 0;
+	bool queued = ZmBlock<bool>{}([
+	  &client, owner, clientLink, alternate, &superseded, &selected
+	](auto wake) {
+	  client.rxRun([
+	    &client, owner, clientLink, alternate, &superseded, &selected, wake = ZuMv(wake)
+	  ]() mutable {
+	    owner->connect_(Zquic::Host{"localhost"}, alternate.port(), alternate.ip(),
+	      [&client, &superseded] {
+		++superseded;
+		return ZmRef<TestClient::Link>{new TestClient::Link{&client}};
+	      });
+	    owner->connect_(Zquic::Host{"localhost"}, alternate.port(), alternate.ip(),
+	      [&client, &selected] {
+		++selected;
+		return ZmRef<TestClient::Link>{new TestClient::Link{&client}};
+	      });
+	    wake(owner->cxn() == clientLink && !superseded && !selected);
+	  });
+	});
+	auto winnerPeer = alternateServer.waitLink(1, Zm::now(10));
+	auto winner = ZmBlock<ZmRef<TestClient::Link>>{}(
+	  [&client, owner, &superseded, &selected](auto wake) {
+	    client.rxRun([owner, &superseded, &selected, wake = ZuMv(wake)]() mutable {
+	      wake(selected == 1 && !superseded ? ZmRef{owner->cxn()} : nullptr);
+	    });
+	  });
+	bool won = winner && winner != clientLink &&
+	  waitEstablished(winner, alternateServer, winnerPeer, 1);
+	ZuCHECK(queued && won && clientLink->closed() && clientLink->disconnectedCount == 1 &&
+	  alternateServer.acceptedCount == 2,
+	  "only the latest request queued during predecessor drain may establish");
+	ZmBlock<>{}([owner](auto wake) { owner->disconnect(ZuMv(wake)); });
+      }
+      closeClient(clientLink);
+      alternateServer.stop();
+      waitDisconnect(alternateServer);
+    }
+  }
 
   clientLink = nullptr;
   serverLink = nullptr;
   serverLink2 = nullptr;
+  changedPeer = nullptr;
+  changedPort = nullptr;
   server.clearLinks();
+  alternateServer.clearLinks();
   client.final();
   server.final();
+  alternateServer.final();
 
 #if Zquic_DEBUG
   ZtString<> qlog = readFile(qlogPath.cspan());
@@ -3310,9 +3526,8 @@ void testRejectedTokenQLog()
 	  }
 
 
-  ZmRef<TestClient::Link> clientLink = new TestClient::Link{&client};
-
-  clientLink->connect(Zquic::Host{"127.0.0.1"}, server.local().port());
+  ZmRef<TestClientLink> owner = new TestClientLink{&client};
+  auto clientLink = connectClient(owner, Zquic::Host{"127.0.0.1"}, server.local().port());
   ZmRef<TestServer::Link> serverLink;
   bool established = waitEstablished(clientLink, server, serverLink);
   if (!established) {
@@ -3339,7 +3554,7 @@ void testRejectedTokenQLog()
       return clientLink->receivedNewToken();
     }, Zm::now(10)), "rejected-token runtime NEW_TOKEN was not exchanged");
   bool clientClosed = clientLink->close();
-  Zquic_CheckRT_1(clientClosed && !clientLink->cxn(),
+  Zquic_CheckRT_1(clientClosed && !clientLink->udpConnected(),
     "rejected-token runtime initial connection did not close");
   waitDisconnect(server);
 
@@ -3354,7 +3569,7 @@ void testRejectedTokenQLog()
   for (unsigned i = 0; i < sizeof(modes) / sizeof(modes[0]); ++i) {
     client.tokenNow = uint64_t(Zm::now().sec());
     client.tokenRewrite = modes[i];
-    clientLink->connect(Zquic::Host{"127.0.0.1"}, server.local().port());
+    clientLink = connectClient(owner, Zquic::Host{"127.0.0.1"}, server.local().port());
 
     serverLink = nullptr;
     established = waitEstablished(clientLink, server, serverLink, accepted);
@@ -3371,7 +3586,7 @@ void testRejectedTokenQLog()
     }
     ++accepted;
     bool clientClosed = clientLink->close();
-    Zquic_CheckRT_1(clientClosed && !clientLink->cxn(),
+    Zquic_CheckRT_1(clientClosed && !clientLink->udpConnected(),
       "rejected-token runtime connection did not close");
     waitDisconnect(server);
   }
@@ -3397,12 +3612,12 @@ void testRejectedTokenQLog()
     "rejected-token policy server did not listen");
   client.tokenNow = uint64_t(Zm::now().sec());
   client.tokenRewrite = TestClient::TokenPolicy;
-  clientLink->connect(Zquic::Host{"127.0.0.1"}, policyServer.local().port());
+  clientLink = connectClient(owner, Zquic::Host{"127.0.0.1"}, policyServer.local().port());
   ZmRef<TestServer::Link> policyLink;
   established = waitEstablished(clientLink, policyServer, policyLink);
   Zquic_CheckRT_1(established, "rejected-token policy handshake did not establish");
   clientClosed = clientLink->close();
-  Zquic_CheckRT_1(clientClosed && !clientLink->cxn(),
+  Zquic_CheckRT_1(clientClosed && !clientLink->udpConnected(),
     "rejected-token policy connection did not close");
   policyServer.stop();
   waitDisconnect(policyServer);
@@ -3498,8 +3713,7 @@ void testIdleTimeoutQLog()
 	  }
 
 
-  ZmRef<TestClient::Link> clientLink = new TestClient::Link{&client};
-  clientLink->connect(Zquic::Host{"127.0.0.1"}, server.local().port());
+  auto clientLink = connectClient(client, Zquic::Host{"127.0.0.1"}, server.local().port());
 
   ZmRef<TestServer::Link> serverLink;
   bool established = waitEstablished(clientLink, server, serverLink);
@@ -3522,7 +3736,7 @@ void testIdleTimeoutQLog()
 	    return;
 	  }
 
-  ZuCHECK(clientLink->waitDisconnected(Zm::now(10)) && !clientLink->cxn(),
+  ZuCHECK(clientLink->waitDisconnected(Zm::now(10)) && !clientLink->udpConnected(),
     "idle runtime client did not close on idle timeout");
   closeClient(clientLink);
   server.stop();
@@ -3569,6 +3783,7 @@ int main(int argc, char **argv)
   ZuTestCall(testPreferredStop, false);
   ZuTestCall(testPreferredStop, true);
   ZuTestCall(testSrvMultiCxn);
+  ZuTestCall(testClientPendingStart);
   ZuTestCall(testRetryAddrValidate);
   ZuTestCall(testRetryAddrValidate, true);
   ZuTestCall(testRejectedTokenQLog);

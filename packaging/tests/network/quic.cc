@@ -5,6 +5,29 @@
 
 #include <zof/Zquic.hh>
 
+struct Client : Zquic::Client<Client> {
+  struct Cxn;
+  struct Stream;
+  using Link = Zquic::CliLink<Client, Cxn>;
+};
+
+struct Client::Stream : Zquic::CliStream<Cxn, Stream> { };
+struct Client::Cxn : Zquic::CliCxn<Client, Cxn, Stream> { };
+
+struct ServerCxn;
+struct ServerStream;
+struct Server : Zquic::Server<Server, ServerCxn> {
+  ZmRef<ServerCxn> accepted(const Zquic::InitialInfo &);
+};
+
+struct ServerStream : Zquic::SrvStream<ServerCxn, ServerStream> { };
+struct ServerCxn : Zquic::SrvCxn<Server, ServerCxn, ServerStream> { };
+
+ZuAssert((ZuIsSame<decltype(ZuDeclVal<Client::Link &>().cxn()), Client::Cxn *>{}));
+ZuAssert((ZuIsSame<decltype(ZuDeclVal<Client::Stream &>().cxn()), Client::Cxn *>{}));
+ZuAssert((ZuIsSame<decltype(ZuDeclVal<Zquic::CIDRoute<ServerCxn> &>().cxn), ServerCxn *>{}));
+ZuAssert((ZuIsBase<Client::Cxn, Zquic::Cxn<Client, Client::Cxn, Client::Stream>>{}));
+
 int main()
 {
   Zquic::TransportParams params;

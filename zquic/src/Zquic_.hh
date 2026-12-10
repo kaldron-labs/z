@@ -18,31 +18,29 @@
 
 namespace Zquic_ {
 
-template <typename Link_>
-struct Cxn {
+template <typename Cxn_>
+struct CIDRoute {
   CxnID			id;
   uint64_t		sequence = 0;
-  Link_			*link = nullptr;
+  Cxn_			*cxn = nullptr;
   ResetToken		resetToken;
   CxnState::T		state = CxnState::Active;
 
-  Cxn() = default;
-  Cxn(
-    const CxnID &id_, uint64_t sequence_, Link_ *link_,
-    const ResetToken &resetToken_, CxnState::T state_) :
-      id{id_},
-      sequence{sequence_},
-      link{link_},
-      resetToken{resetToken_},
-      state{state_} { }
+  CIDRoute() = default;
+  CIDRoute(
+    const CxnID &id_, uint64_t sequence_, Cxn_ *cxn_,
+    const ResetToken &resetToken_, CxnState::T state_)
+  :
+    id{id_}, sequence{sequence_}, cxn{cxn_}, resetToken{resetToken_}, state{state_}
+  { }
 };
 
-template <typename Link_>
-inline const CxnID &Cxn_IDAxor(const Cxn<Link_> &cxn) { return cxn.id; }
+template <typename Cxn_>
+inline const CxnID &CIDRouteKey(const CIDRoute<Cxn_> &route) { return route.id; }
 
-ZmHashDeriveT((Link_), CxnRoutes_, Cxn<Link_>,
-  (ZmHashNode<Cxn<Link_>,
-    ZmHashKey<Cxn_IDAxor<Link_>,
+ZmHashDeriveT((Cxn_), CIDRoutes_, CIDRoute<Cxn_>,
+  (ZmHashNode<CIDRoute<Cxn_>,
+    ZmHashKey<CIDRouteKey<Cxn_>,
 	ZmHashHeapID<"Zquic.Endpoint.CxnRouter">>>));
 
 // Specialized by the server dispatch fixture. Normal routers carry no counters.
@@ -53,11 +51,11 @@ template <typename Link> struct CxnRouteTrace {
   static void bindLocals() { }
 };
 
-template <typename Link_>
+template <typename Cxn_>
 class CxnRouter {
 public:
-  using Route = Cxn<Link_>;
-  using Routes = CxnRoutes_<Link_>;
+  using Route = CIDRoute<Cxn_>;
+  using Routes = CIDRoutes_<Cxn_>;
   enum { TombstoneMax = 64 };
   using Tombstones = ZmQueue<CxnID,
     ZmQueueHeapID<"Zquic.Endpoint.CxnRouter.Tombstones">>;
@@ -71,30 +69,30 @@ public:
   }
 
 
-  bool add(const CxnID &id, uint64_t sequence, Link_ *link) {
-    return add(id, sequence, link, {});
+  bool add(const CxnID &id, uint64_t sequence, Cxn_ *cxn) {
+    return add(id, sequence, cxn, {});
   }
   bool add(
-    const CxnID &id, uint64_t sequence, Link_ *link,
+    const CxnID &id, uint64_t sequence, Cxn_ *cxn,
     const ResetToken &resetToken) {
-    if (!id || !link) return false;
+    if (!id || !cxn) return false;
     // Each CID has one binding for its lifetime, including its tombstone.
     if (m_routes->find(id)) return false;
-    CxnRouteTrace<Link_>::insert();
-    m_routes->add(Route{id, sequence, link, resetToken, CxnState::Active});
+    CxnRouteTrace<Cxn_>::insert();
+    m_routes->add(Route{id, sequence, cxn, resetToken, CxnState::Active});
     addLength(id.length());
     return true;
   }
 
-  Link_ *find(const CxnID &id) const {
+  Cxn_ *find(const CxnID &id) const {
     auto route = m_routes->find(id);
     if (!route || route->state != CxnState::Active) return nullptr;
-    return route->link;
+    return route->cxn;
   }
-  Link_ *matchShort(
+  Cxn_ *matchShort(
       ZuBSpan packet, CxnID *id = nullptr,
       ResetToken *resetToken = nullptr) const {
-    CxnRouteTrace<Link_>::shortPacket();
+    CxnRouteTrace<Cxn_>::shortPacket();
     if (resetToken) *resetToken = {};
     const Route *route = matchShortRoute(packet, !resetToken);
     if (!route) return nullptr;
@@ -102,7 +100,7 @@ public:
       *resetToken = route->resetToken;
     if (route->state != CxnState::Active) return nullptr;
     if (id) *id = route->id;
-    return route->link;
+    return route->cxn;
   }
   bool resetToken(const CxnID &id, ResetToken &token) const {
     auto route = m_routes->find(id);
@@ -133,7 +131,7 @@ public:
       if (route->state == CxnState::Tombstone) return true;
       if (route->state == CxnState::Active) delLength(id.length());
       route->state = CxnState::Tombstone;
-      route->link = nullptr;
+      route->cxn = nullptr;
       route->resetToken = {};
       m_tombstones.push(id);
       trimTombstones();
@@ -206,7 +204,7 @@ private:
 	continue;
       }
       CxnID id{ZuBSpan{packet.data() + 1, max}};
-      CxnRouteTrace<Link_>::probe();
+      CxnRouteTrace<Cxn_>::probe();
 #if ZBuildDebug
       ++m_shortProbes;
 #endif
@@ -231,21 +229,28 @@ private:
 #endif
 };
 
-struct alignas(Zm::CacheLineSize) EndpointLink : public ZmPolymorph {
+struct ClientLinkNode : public ZmPolymorph {
+  void (*abort)(ClientLinkNode *);
+};
+
+ZmListDerive(ClientLinks, ClientLinkNode,
+  ZmListNode<ClientLinkNode, ZmListHeapID<"">>);
+
+struct alignas(Zm::CacheLineSize) ServerCxnNode : public ZmPolymorph {
   // The following endpoint registry node is Rx-owned; its links must not
   // share the reference count's line.
   char padding[Zm::CacheLineSize - sizeof(ZmPolymorph)];
 };
 
-inline const EndpointLink *EndpointLinkKey(const EndpointLink &link) {
-  return &link;
+inline const ServerCxnNode *ServerCxnNodeKey(const ServerCxnNode &cxn) {
+  return &cxn;
 }
 
-// Endpoint membership owns the link alongside outstanding callbacks. Concrete
-// application links provide the allocator; this inner node only adds the link.
-ZmHashDerive(ServerLinks, EndpointLink,
-  (ZmHashNode<EndpointLink,
-    ZmHashKey<EndpointLinkKey,
+// The active table owns each connection through protocol and endpoint retirement.
+// Concrete connections provide the allocator for their intrusive nodes.
+ZmHashDerive(ServerCxns, ServerCxnNode,
+  (ZmHashNode<ServerCxnNode,
+    ZmHashKey<ServerCxnNodeKey,
       ZmHashID<"Zquic.Server.Links", ZmHashHeapID<"">>>>));
 
 using EndpointProbeFn = ZmFn<void(bool), ZmFnHeapID<"Zquic.Endpoint.ProbeFn">>;

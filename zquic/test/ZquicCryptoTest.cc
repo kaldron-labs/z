@@ -157,9 +157,9 @@ struct CryptoPubStream :
   int process(Zquic::RxStream &) { return 0; }
 };
 struct CryptoPubLink :
-  Zquic::Link<CryptoPubApp, CryptoPubLink, CryptoPubStream> {
+  Zquic::Cxn<CryptoPubApp, CryptoPubLink, CryptoPubStream> {
   using Base =
-    Zquic::Link<CryptoPubApp, CryptoPubLink, CryptoPubStream>;
+    Zquic::Cxn<CryptoPubApp, CryptoPubLink, CryptoPubStream>;
   using Base::Base;
   using Base::crypto_;
   using Base::snapshotTxCrypto;

@@ -1276,15 +1276,15 @@ public:
 
 namespace H3_ {
 
-template <typename App, typename AppLink> struct SrvLink;
+template <typename App, typename AppLink> struct SrvCxn;
 template <typename App, typename AppLink> struct ServerStream;
 
 template <typename App, typename AppLink>
 class ServerHub :
-  public Zquic::Server<ServerHub<App, AppLink>, SrvLink<App, AppLink>>,
+  public Zquic::Server<ServerHub<App, AppLink>, SrvCxn<App, AppLink>>,
   public Faults<ServerHub<App, AppLink>> {
 public:
-  using Link = SrvLink<App, AppLink>;
+  using Link = SrvCxn<App, AppLink>;
   using Base = Zquic::Server<ServerHub, Link>;
   App *user() { return static_cast<App *>(this); }
   const App *user() const { return static_cast<const App *>(this); }
@@ -1313,7 +1313,7 @@ public:
     return new Link{this, info.peer.ip(), info.peer.port()};
   }
 
-  void stopLink(Link *link) {
+  void stopCxn(Link *link) {
     link->disconnectAppLinks(false);
     link->disconnect();
   }
@@ -1321,10 +1321,10 @@ public:
 
 template <typename App, typename AppLink>
 struct ServerStream :
-  public Zquic::SrvStream<SrvLink<App, AppLink>, ServerStream<App, AppLink>>,
+  public Zquic::SrvStream<SrvCxn<App, AppLink>, ServerStream<App, AppLink>>,
   public H3::CxnStream<ServerStream<App, AppLink>,
-    H3::Cxn<SrvLink<App, AppLink>, ZmRef<ServerStream<App, AppLink>>>> {
-  using Link = SrvLink<App, AppLink>;
+    H3::Cxn<SrvCxn<App, AppLink>, ZmRef<ServerStream<App, AppLink>>>> {
+  using Link = SrvCxn<App, AppLink>;
   using Base = Zquic::SrvStream<Link, ServerStream>;
   using H3Cxn = H3::Cxn<Link, ZmRef<ServerStream>>;
   using CxnStream = H3::CxnStream<ServerStream, H3Cxn>;
@@ -1350,7 +1350,7 @@ struct ServerStream :
     if (closing) { discardRx(); return 0; }
     if (!appLink) {
       if (this->resetReceived() || (this->rxComplete() && !rx)) return 0;
-      auto link = this->link();
+      auto link = this->cxn();
       appLink = new AppLink{
 	link->app()->user(), link, this,
 	link->remoteIP, link->remotePort};
@@ -1365,15 +1365,15 @@ struct ServerStream :
     }
     int rc = appLink->process_(rx);
     if (rc < 0) return 0; // parser has scheduled a stream-local reset
-    if (this->rxComplete()) this->link()->remoteEnd(this);
+    if (this->rxComplete()) this->cxn()->remoteEnd(this);
     return rc;
   }
-  H3Cxn &h3Cxn() const { return this->link()->h3; }
+  H3Cxn &h3Cxn() const { return this->cxn()->h3; }
   void discardRx() {
     this->rxStream().clean();
     uint64_t length = this->rxRetirable();
     if (length && !this->retireRx(length))
-      this->link()->h3StreamError(ZmRef(this), H3::InternalError);
+      this->cxn()->h3StreamError(ZmRef(this), H3::InternalError);
   }
   void quicReset(uint64_t error) { Base::reset(error); }
   bool queueFinal(RecordRef<Native_::FinalCmd> command) {
@@ -1401,7 +1401,7 @@ struct ServerStream :
     if (!stopOnAck) return;
     stopOnAck = false;
     if (ok)
-      this->link()->app()->txRun([stream = ZmRef(this)]() mutable {
+      this->cxn()->app()->txRun([stream = ZmRef(this)]() mutable {
 	stream->sendStopTx(H3::NoError);
       });
   }
@@ -1410,7 +1410,7 @@ struct ServerStream :
     finalPosted = true;
     // One queued stream handle owns the pending command slot through its Tx
     // continuation. Producer callbacks keep raw, invalidatable native links.
-    this->link()->app()->txRun([stream = ZmRef(this)]() mutable {
+    this->cxn()->app()->txRun([stream = ZmRef(this)]() mutable {
       auto command = ZuMv(stream->final);
       if (!command) return;
       if (stream->txCompleted() || stream->resetSent())
@@ -1422,15 +1422,15 @@ struct ServerStream :
 };
 
 template <typename App, typename AppLink>
-struct SrvLink :
-  public Zquic::SrvLink<
-    ServerHub<App, AppLink>, SrvLink<App, AppLink>,
+struct SrvCxn :
+  public Zquic::SrvCxn<
+    ServerHub<App, AppLink>, SrvCxn<App, AppLink>,
     ServerStream<App, AppLink>> {
   using Hub = ServerHub<App, AppLink>;
   using Stream = ServerStream<App, AppLink>;
-  using Base = Zquic::SrvLink<Hub, SrvLink, Stream>;
+  using Base = Zquic::SrvCxn<Hub, SrvCxn, Stream>;
   using StreamRef = ZmRef<Stream>;
-  using H3Cxn = H3::Cxn<SrvLink, StreamRef>;
+  using H3Cxn = H3::Cxn<SrvCxn, StreamRef>;
   using Streams =
     ZtArray<StreamRef, ZtArrayHeapID<"Zhttp.H3.ServerStreams">>;
 
@@ -1456,7 +1456,7 @@ struct SrvLink :
     return this->app()->user()->quicConfig().maxQueuedFrames();
   }
 
-  SrvLink(Hub *app, const ZiIP &remoteIP_, uint16_t remotePort_) :
+  SrvCxn(Hub *app, const ZiIP &remoteIP_, uint16_t remotePort_) :
     Base{app}, remoteIP{remoteIP_}, remotePort{remotePort_} { }
 
   void connected(Zquic::Connected info) {
@@ -1648,7 +1648,7 @@ template <typename App, typename Impl, typename Session>
 class ServerLink<App, Impl, H3QUIC, Session> :
   public ZmObject, public H3_::StreamOps<Impl> {
   using Hub = H3_::ServerHub<App, Impl>;
-  using NativeLink = H3_::SrvLink<App, Impl>;
+  using NativeLink = H3_::SrvCxn<App, Impl>;
   using NativeStream = H3_::ServerStream<App, Impl>;
 
 public:
@@ -1697,7 +1697,7 @@ public:
       [](void *ptr, uint64_t error) {
 	auto stream = static_cast<NativeStream *>(ptr);
 	if (error == H3::RequestCancelled)
-	  stream->link()->h3RequestRejected(ZmRef(stream), error);
+	  stream->cxn()->h3RequestRejected(ZmRef(stream), error);
 	else
 	  stream->h3StreamError(error);
       },

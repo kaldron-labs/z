@@ -99,9 +99,16 @@ void testPreferredCIDRoutes()
   ZuCHECK(preferred[0].cid != preferred[1].cid &&
       preferred[0].resetToken != preferred[1].resetToken,
     "connections shared a preferred CID or reset token");
-  ZuCHECK(routes.add(preferred[0].cid, 1, &first, preferred[0].resetToken) &&
+  const Zquic::CxnID sibling{"server01"};
+  ZuCHECK(routes.add(sibling, 0, &first) &&
+      routes.add(preferred[0].cid, 1, &first, preferred[0].resetToken) &&
       routes.add(preferred[1].cid, 1, &second, preferred[1].resetToken),
     "per-connection sequence-1 routes failed");
+  unsigned firstRoutes = 0;
+  routes.all([&first, &firstRoutes](const Zquic::CIDRoute<TestRouteLink> &route) {
+    if (route.cxn == &first) ++firstRoutes;
+  });
+  ZuCHECK(firstRoutes == 2, "one connection did not retain both active CIDs");
   uint8_t packet[64] = {};
   int n = Zquic::Pkt::writeShort(packet, sizeof(packet), preferred[0].cid, 0, 2);
   Zquic::CxnID matched;
@@ -112,8 +119,8 @@ void testPreferredCIDRoutes()
   ZuCHECK(routes.resetToken(matched, reset) && reset == preferred[0].resetToken,
     "advertised reset token differed from the registered route");
   ZuCHECK(routes.tombstone(preferred[0].cid) && !routes.find(preferred[0].cid) &&
-      routes.find(preferred[1].cid) == &second,
-    "preferred retirement disrupted another connection");
+      routes.find(sibling) == &first && routes.find(preferred[1].cid) == &second,
+    "preferred retirement disrupted other CIDs");
 }
 
 

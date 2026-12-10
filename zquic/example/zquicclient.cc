@@ -27,7 +27,8 @@ static bool isNumber(const char *s)
 
 class App : public Zquic::Client<App> {
 public:
-  class Link;
+  class Cxn;
+  using Link = Zquic::CliLink<App, Cxn>;
   struct Stream;
 
   App(ZuCSpan request) { m_request << request; }
@@ -48,8 +49,8 @@ private:
 };
 
 struct App::Stream :
-  public Zquic::CliStream<App::Link, App::Stream> {
-  using Base = Zquic::CliStream<App::Link, App::Stream>;
+  public Zquic::CliStream<App::Cxn, App::Stream> {
+  using Base = Zquic::CliStream<App::Cxn, App::Stream>;
   using Base::Base;
 
   int process(Zquic::RxStream &rx) {
@@ -60,18 +61,18 @@ struct App::Stream :
   }
 };
 
-class App::Link :
-  public ZmHeap<App::Link>,
-  public Zquic::CliLink<App, App::Link, App::Stream> {
-friend inline ZuStringT<"Zquic.Example.CliLink"> ZmHeapID(Link *);
+class App::Cxn :
+  public ZmHeap<App::Cxn>,
+  public Zquic::CliCxn<App, App::Cxn, App::Stream> {
+friend inline ZuStringT<"Zquic.Example.CliLink"> ZmHeapID(Cxn *);
 public:
-  using ZmHeap<Link>::operator new;
-  using ZmHeap<Link>::operator delete;
+  using ZmHeap<Cxn>::operator new;
+  using ZmHeap<Cxn>::operator delete;
 
-  using Base = Zquic::CliLink<App, App::Link, App::Stream>;
+  using Base = Zquic::CliCxn<App, App::Cxn, App::Stream>;
   using Base::Base;
 
-  Link(App *app) : Base{app} { }
+  Cxn(App *app) : Base{app} { }
 
   void connected(Zquic::Connected info) {
     std::cerr << "QUIC handshake completed"

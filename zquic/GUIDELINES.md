@@ -18,6 +18,22 @@ in `README.md`.
 - Debug text logging is unrelated to qlog.  Use `ZiLOG(Debug, ...)` for debug
   text and keep qlog instrumentation behind `ZquicLOG`.
 
+# Connection ownership
+
+A client link owns one concrete connection and its peer-scoped token cache.
+Protocol Rx controls connection installation and replacement. The client
+hub holds active links through transport retirement and closes them on stop.
+The server hub holds accepted connections in its active table, and CID
+routes borrow the active connection. Endpoint generation and path epochs
+reject stale work within one connection.
+
+Application streams carry their original connection identity. Stream producers
+use the owning application's dispatcher and allocator without looking up a
+successor connection. Tx retirement closes stream admission before removing
+the runtime's registry references. Retained writers keep their stream alive
+and discard unsent bytes if it has retired. The application and multiplexer
+must remain live while producers enter or submit calls.
+
 # Buffers
 
 `Zquic` exposes UDP packet allocator classes and ordinary plaintext allocation aliases through

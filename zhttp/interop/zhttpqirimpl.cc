@@ -352,9 +352,9 @@ struct H3Request :
 template <typename StreamRef>
 static bool sendH3Request_(const Request &request, StreamRef stream)
 {
-  using H3Cxn = ZuDecay<decltype(stream->link()->h3)>;
+  using H3Cxn = ZuDecay<decltype(stream->cxn()->h3)>;
   H3Request<H3Cxn> builder{
-    request, stream->link()->h3, uint64_t(stream->id())};
+    request, stream->cxn()->h3, uint64_t(stream->id())};
   auto tx = stream->txStream_();
   if (!builder.begin(tx)) return false;
   return tx.flush(true);
@@ -405,8 +405,8 @@ struct HQServerStream :
 };
 
 struct HQServerLink :
-  public Zquic::SrvLink<HQServer, HQServerLink, HQServerStream> {
-  using Base = Zquic::SrvLink<HQServer, HQServerLink, HQServerStream>;
+  public Zquic::SrvCxn<HQServer, HQServerLink, HQServerStream> {
+  using Base = Zquic::SrvCxn<HQServer, HQServerLink, HQServerStream>;
   using Base::Base;
 
   HQServerLink(HQServer *app) : Base{app} { }
@@ -438,32 +438,32 @@ int HQServerStream::process(Zquic::RxStream &rx)
   done = true;
   HqRequest req;
   if (parseHQRequest(request, req) != PathOK) {
-    this->link()->app()->errors = 1;
-    this->link()->disconnect();
+    this->cxn()->app()->errors = 1;
+    this->cxn()->disconnect();
     return -1;
   }
   Zi::Path path;
-  if (mapHQPath(req.path, this->link()->app()->env.www, path) != PathOK) {
-    this->link()->app()->errors = 1;
-    this->link()->disconnect();
+  if (mapHQPath(req.path, this->cxn()->app()->env.www, path) != PathOK) {
+    this->cxn()->app()->errors = 1;
+    this->cxn()->disconnect();
     return -1;
   }
   if (file.open(path, ZiFile::ReadOnly | ZiFile::NoFollow | ZiFile::GC) != Zi::OK) {
-    this->link()->app()->errors = 1;
-    this->link()->disconnect();
+    this->cxn()->app()->errors = 1;
+    this->cxn()->disconnect();
     return -1;
   }
   auto stat = file.fstat();
   if (!stat || stat.isdir() || stat.size() > 128 * 1024 * 1024) {
     file.close();
-    this->link()->app()->errors = 1;
-    this->link()->disconnect();
+    this->cxn()->app()->errors = 1;
+    this->cxn()->disconnect();
     return -1;
   }
   remaining = stat.size();
   if (!pumpFile_()) {
-    this->link()->app()->errors = 1;
-    this->link()->disconnect();
+    this->cxn()->app()->errors = 1;
+    this->cxn()->disconnect();
     return -1;
   }
   return 1;
@@ -472,7 +472,7 @@ int HQServerStream::process(Zquic::RxStream &rx)
 bool HQServerStream::pumpFile_()
 {
   if (finished) return true;
-  if (this->link()->disconnecting_() || this->stopReceived()) {
+  if (this->cxn()->disconnecting_() || this->stopReceived()) {
     finished = true;
     file.close();
     return true;
@@ -481,10 +481,10 @@ bool HQServerStream::pumpFile_()
   if (!remaining) {
     finished = true;
     file.close();
-    return this->link()->send(ZmRef<HQServerStream>{this}, ZuBSpan{}, true);
+    return this->cxn()->send(ZmRef<HQServerStream>{this}, ZuBSpan{}, true);
   }
   unsigned count = remaining < ChunkSize ? unsigned(remaining) : unsigned(ChunkSize);
-  auto buf = this->link()->app()->streamTxAllocator()->allocBuf(nullptr, count);
+  auto buf = this->cxn()->app()->streamTxAllocator()->allocBuf(nullptr, count);
   if (!buf) return false;
   int n = file.read(buf->data(), count);
   if (n <= 0 || unsigned(n) > count) {
@@ -496,14 +496,14 @@ bool HQServerStream::pumpFile_()
   remaining -= unsigned(n);
   bool final = !remaining;
   if (final) { finished = true; file.close(); }
-  return this->link()->send(ZmRef<HQServerStream>{this}, ZuMv(buf), final);
+  return this->cxn()->send(ZmRef<HQServerStream>{this}, ZuMv(buf), final);
 }
 
 void HQServerStream::txDequeued_()
 {
   // Keep one unsent file chunk. QUIC recovery retains preceding chunks until
   // acknowledged; producer credit lets the next chunk sustain wire progress.
-  auto link = ZmRef{this->link()};
+  auto link = ZmRef{this->cxn()};
   link->app()->rxRun([link = ZuMv(link), stream = ZmRef<HQServerStream>{this}]() mutable {
     if (!stream->pumpFile_()) {
       link->app()->errors = 1;
@@ -540,7 +540,7 @@ struct HQClient : public Zquic::Client<HQClient> {
     errors = 1;
     done.post();
   }
-  bool earlyData(Link *, ZuBSpan &sessionTicket,
+  bool earlyData(Zquic::CliLink<HQClient, Link> *, ZuBSpan &sessionTicket,
       const Zquic::TransportParams *&remembered, ZuBSpan &appParams) {
     if ((env.testCase != Resumption && env.testCase != ZeroRTT) ||
 	!ticket.length()) return false;
@@ -549,7 +549,7 @@ struct HQClient : public Zquic::Client<HQClient> {
     appParams = {};
     return true;
   }
-  void saveEarlyData(Link *, ZuBSpan sessionTicket,
+  void saveEarlyData(Zquic::CliLink<HQClient, Link> *, ZuBSpan sessionTicket,
       const Zquic::TransportParams &params) {
     if ((env.testCase != Resumption && env.testCase != ZeroRTT) ||
 	!sessionTicket || ticket.length()) return;
@@ -578,8 +578,8 @@ struct HQClient::Stream :
 };
 
 struct HQClient::Link :
-  public Zquic::CliLink<HQClient, HQClient::Link, HQClient::Stream> {
-  using Base = Zquic::CliLink<HQClient, HQClient::Link, HQClient::Stream>;
+  public Zquic::CliCxn<HQClient, HQClient::Link, HQClient::Stream> {
+  using Base = Zquic::CliCxn<HQClient, HQClient::Link, HQClient::Stream>;
   using Base::Base;
 
   unsigned nextRequest = 0; // Rx owns stream admission and request ordering.
@@ -648,8 +648,8 @@ void HQClient::earlyDataReady(Link *link)
 int HQClient::Stream::process(Zquic::RxStream &rx)
 {
   if (done) return -1;
-  if (requestIndex >= this->link()->app()->requests.length()) {
-    this->link()->app()->fail();
+  if (requestIndex >= this->cxn()->app()->requests.length()) {
+    this->cxn()->app()->fail();
     return -1;
   }
   bool ok = true;
@@ -659,13 +659,13 @@ int HQClient::Stream::process(Zquic::RxStream &rx)
       ok = false;
   });
   if (n < 0 || (n && !retireRx(unsigned(n))) || !ok) {
-    this->link()->app()->fail();
+    this->cxn()->app()->fail();
     return -1;
   }
   if (this->rxComplete()) {
     done = true;
     file.close();
-    this->link()->app()->finish(true);
+    this->cxn()->app()->finish(true);
     return 1;
   }
   return n ? 1 : 0;
@@ -764,8 +764,8 @@ struct H3Client::Stream :
 };
 
 struct H3Client::Link :
-  public Zquic::CliLink<H3Client, H3Client::Link, H3Client::Stream> {
-  using Base = Zquic::CliLink<H3Client, H3Client::Link, H3Client::Stream>;
+  public Zquic::CliCxn<H3Client, H3Client::Link, H3Client::Stream> {
+  using Base = Zquic::CliCxn<H3Client, H3Client::Link, H3Client::Stream>;
   using H3Cxn = Zhttp::H3::Cxn<Link, ZmRef<Stream>>;
 
   // Rx thread exclusive
@@ -840,17 +840,17 @@ struct H3Client::Link :
 void H3ResponseParser::bind(H3Client::Stream *stream_)
 {
   stream = stream_;
-  bodyAllocator(stream->link()->app()->mx()->findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
+  bodyAllocator(stream->cxn()->app()->mx()->findAllocator<Zhttp::BodyRx::MetaBufAlloc>());
 }
 
 Zhttp::H3::QPackRxTable *H3ResponseParser::qpackRx() const
 {
-  return stream ? &stream->link()->h3.qpackRxTable : nullptr;
+  return stream ? &stream->cxn()->h3.qpackRxTable : nullptr;
 }
 
 bool H3ResponseParser::qpackDecoderWrite(ZuBSpan span) const
 {
-  return stream && stream->link()->h3.qpackDecoderWrite(span);
+  return stream && stream->cxn()->h3.qpackDecoderWrite(span);
 }
 
 uint64_t H3ResponseParser::streamID() const
@@ -885,7 +885,7 @@ int H3Client::Stream::process(Zquic::RxStream &rx)
   if (Zquic::StreamID::uni(uint64_t(this->id()))) {
     auto s = this->CxnParser::process(*this);
     if (s == Zhttp::H3::CxnState::Error) {
-      this->link()->app()->fail();
+      this->cxn()->app()->fail();
       return -1;
     }
     (void)rx;
@@ -903,43 +903,43 @@ int H3Client::Stream::process(Zquic::RxStream &rx)
 
 Zhttp::H3::CxnState::T H3Client::Stream::h3State() const
 {
-  return this->link()->h3.state;
+  return this->cxn()->h3.state;
 }
 
 void H3Client::Stream::h3State(Zhttp::H3::CxnState::T state)
 {
-  this->link()->h3.state = state;
+  this->cxn()->h3.state = state;
 }
 
 bool H3Client::Stream::peerControlStream()
 {
-  return this->link()->h3.peerControlStream();
+  return this->cxn()->h3.peerControlStream();
 }
 
 bool H3Client::Stream::peerEncoderStream()
 {
-  return this->link()->h3.peerEncoderStream();
+  return this->cxn()->h3.peerEncoderStream();
 }
 
 bool H3Client::Stream::peerDecoderStream()
 {
-  return this->link()->h3.peerDecoderStream();
+  return this->cxn()->h3.peerDecoderStream();
 }
 
 Zhttp::H3::QPackRxTable *H3Client::Stream::qpackRx()
 {
-  return this->link()->h3.qpackRx();
+  return this->cxn()->h3.qpackRx();
 }
 
 bool H3Client::Stream::qpackTxInsn(
   Zhttp::H3::QPackInsn::T type, uint64_t value)
 {
-  return this->link()->h3.qpackTxInsn(type, value);
+  return this->cxn()->h3.qpackTxInsn(type, value);
 }
 
 bool H3Client::Stream::qpackTxMaxCapacity(uint64_t capacity)
 {
-  return this->link()->h3.qpackTxMaxCapacity(capacity);
+  return this->cxn()->h3.qpackTxMaxCapacity(capacity);
 }
 
 void H3Client::Stream::complete(bool ok)
@@ -947,7 +947,7 @@ void H3Client::Stream::complete(bool ok)
   if (done) return;
   done = true;
   file.close();
-  this->link()->app()->finish(ok);
+  this->cxn()->app()->finish(ok);
 }
 
 ZuCSpan roleName(Role role)
@@ -1279,11 +1279,16 @@ static int runHQClient(const Env &env, Requests requests)
       client.requestLimit = limit;
       client.doneCount = first;
       client.errors = 0;
-      ZmRef<HQClient::Link> link = new HQClient::Link{&client};
-      link->nextRequest = first;
-      link->connect(
-	Zquic::Host{client.requests[0].host}, client.requests[0].port,
-	remote);
+      using Link = Zquic::CliLink<HQClient, HQClient::Link>;
+      ZmRef<Link> link = new Link{&client};
+      client.rxRun([&client, link, remote, first] {
+	link->connect_(Zquic::Host{client.requests[0].host}, client.requests[0].port,
+	  remote, [&client, first]() -> ZmRef<HQClient::Link> {
+	    auto cxn = new HQClient::Link{&client};
+	    cxn->nextRequest = first;
+	    return cxn;
+	  });
+      });
       bool ok = client.done.timedwait(Zm::now(timeouts().total)) == 0 &&
 	!client.errors;
       if (ok && waitTicket)
@@ -1347,7 +1352,8 @@ static int runH3Client(const Env &env, Requests requests)
 	  .maxStreamData(H3StreamDataMax)
 	  .maxStreamsDuplex(client.maxStreamsDuplex())
 	  .maxStreamsSimplex(H3UniMax), env)) && mx.start()) {
-    ZmRef<H3Client::Link> link = new H3Client::Link{&client};
+    using Link = Zquic::CliLink<H3Client, H3Client::Link>;
+    ZmRef<Link> link = new Link{&client};
     link->connect(
       Zquic::Host{client.requests[0].host}, client.requests[0].port, remote);
     if (client.done.timedwait(Zm::now(timeouts().total)) != 0)

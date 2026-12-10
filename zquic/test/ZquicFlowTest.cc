@@ -55,9 +55,9 @@ struct FlowStream :
   int process(Zquic::RxStream &) { return 0; }
 };
 struct FlowLink :
-  public Zquic::Link<FlowApp, FlowLink, FlowStream>
+  public Zquic::Cxn<FlowApp, FlowLink, FlowStream>
 {
-  using Base = Zquic::Link<FlowApp, FlowLink, FlowStream>;
+  using Base = Zquic::Cxn<FlowApp, FlowLink, FlowStream>;
   using Base::Base;
   void flushTx_(ZiSockAddr = {}) { } // This flow-only fixture has no transport output.
 };

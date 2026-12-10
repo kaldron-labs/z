@@ -21,11 +21,11 @@ struct QueueStream : Zquic::Stream<QueueLink, QueueStream> {
   int process(Zquic::RxStream &) { return 0; }
 };
 struct QueueLink : ZmHeap<QueueLink>,
-    Zquic::Link<QueueApp, QueueLink, QueueStream> {
+    Zquic::Cxn<QueueApp, QueueLink, QueueStream> {
 friend inline ZuStringT<"Zquic.QueueTest.Link"> ZmHeapID(QueueLink *);
   using ZmHeap<QueueLink>::operator new;
   using ZmHeap<QueueLink>::operator delete;
-  using Base = Zquic::Link<QueueApp, QueueLink, QueueStream>;
+  using Base = Zquic::Cxn<QueueApp, QueueLink, QueueStream>;
   using Base::Base;
   using Base::resetLink;
   using Base::disconnect_;

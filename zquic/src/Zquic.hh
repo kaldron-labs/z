@@ -255,10 +255,10 @@ struct ZquicAPI StatelessReset {
 
 namespace Zquic {
 
-using Zquic_::Cxn;
+using Zquic_::CIDRoute;
 using Zquic_::CxnRouter;
 using Zquic_::Endpoint_;
-using Zquic_::ServerLinks;
+using Zquic_::ServerCxns;
 
 // Connection bootstrap
 struct ZquicAPI CxnIDGen {
@@ -624,11 +624,11 @@ template <typename App_> class Hub :
   public ZmEngine<App_> {
 friend ZmEngine<App_>;
 template <typename, typename, typename>
-friend class Link;
+friend class Cxn;
 template <typename, typename, typename>
-friend class CliLink;
+friend class CliCxn;
 template <typename, typename, typename>
-friend class SrvLink;
+friend class SrvCxn;
 template <typename>
 friend class Zquic_::Endpoint_;
 
@@ -891,7 +891,7 @@ protected:
   template <typename Link>
   void disconnected(Link *, bool) { }
   template <typename Link>
-  void retireLinkRoutes(Link *) { }
+  void retireCxnRoutes(Link *) { }
   template <typename Link>
   bool earlyData(
     Link *, ZuBSpan &, const TransportParams *&, ZuBSpan &) {
@@ -1056,11 +1056,12 @@ private:
 // CRTP - aligned client implementation should conform to this interface:
 #if 0
 struct App : public Zquic::Client<App> {
-  struct Link;
+  struct Cxn;
+  using Link = Zquic::CliLink<App, Cxn>;
   struct Stream;
 };
 
-struct App::Stream : public Zquic::CliStream<Link, Stream> {
+struct App::Stream : public Zquic::CliStream<Cxn, Stream> {
   // Zquic Rx thread.
   // Remove only data actually consumed from rx and call retireRx(length) for
   // that exact length.  Returning without consuming retires no flow credit.
@@ -1068,18 +1069,57 @@ struct App::Stream : public Zquic::CliStream<Link, Stream> {
   int process(Zquic::RxStream &);
 };
 
-struct App::Link : public Zquic::CliLink<App, Link, App::Stream> {
-  Link(App *, Zquic::Host server, uint16_t port);
+struct App::Cxn : public Zquic::CliCxn<App, Cxn, App::Stream> {
+  Cxn(App *);
 
   void connected(Zquic::Connected); // Zquic Rx thread
   void disconnected(bool peer); // Zquic Rx thread
   void connectFailed(bool transient); // Zquic Rx thread
   void streamed(ZmRef<Stream>); // Zquic Rx thread
 
-  unsigned reconnFreq() const; // optional
 };
 #endif
+template <typename, typename> class CliLink;
+
 template <typename App_> class Client : public Hub<App_> {
+friend ZmEngine<App_>;
+template <typename, typename> friend class CliLink;
+
+  using Links = Zquic_::ClientLinks;
+
+  void start_() {
+    this->rxRun([this] {
+      m_stopping = false;
+      Base::start_();
+    });
+  }
+
+  void stop_() {
+    this->rxRun([this] {
+      m_stopping = true;
+      if (!m_links.count_()) {
+	Base::stop_0();
+	return;
+      }
+      auto i = m_links.iter();
+      while (auto link = i()) link->abort(link);
+    });
+  }
+
+  void ownLink_(ZmRef<Links::Node> link) {
+    m_links.pushNode(ZuMv(link));
+  }
+
+  auto retireLink_(Links::Node *link) {
+    auto owner = m_links.delNode(link);
+    if (m_stopping && !m_links.count_()) Base::stop_0();
+    return owner;
+  }
+
+  // Protocol Rx owns the active link registry.
+  Links m_links;
+  bool m_stopping = false;
+
 public:
   using App = App_;
   using Base = Hub<App>;
@@ -1098,6 +1138,7 @@ public:
   }
 
   void final() {
+    ZmAssert(!m_links.count_());
     Base::final();
   }
 
@@ -1106,15 +1147,15 @@ public:
 
 // CRTP - aligned server implementation should conform to this interface:
 #if 0
-struct AppLink;
+struct AppCxn;
 struct AppStream;
-struct App : public Zquic::Server<App, AppLink> {
+struct App : public Zquic::Server<App, AppCxn> {
 
-  // Optional: create or reject a logical QUIC connection.
-  ZmRef<AppLink> accepted(const Zquic::InitialInfo &);
+  // Optional: create or reject a native QUIC connection.
+  ZmRef<AppCxn> accepted(const Zquic::InitialInfo &);
 };
 
-struct AppStream : public Zquic::SrvStream<AppLink, AppStream> {
+struct AppStream : public Zquic::SrvStream<AppCxn, AppStream> {
   // Zquic Rx thread.
   // Remove only data actually consumed from rx and call retireRx(length) for
   // that exact length.  Returning without consuming retires no flow credit.
@@ -1122,8 +1163,8 @@ struct AppStream : public Zquic::SrvStream<AppLink, AppStream> {
   int process(Zquic::RxStream &);
 };
 
-struct AppLink : public Zquic::SrvLink<App, AppLink, AppStream> {
-  AppLink(App *);
+struct AppCxn : public Zquic::SrvCxn<App, AppCxn, AppStream> {
+  AppCxn(App *);
 
   void connected(Zquic::Connected); // Zquic Rx thread
   void disconnected(bool peer); // Zquic Rx thread
@@ -1168,15 +1209,15 @@ struct ServerAddrs {
   }
 };
 
-template <typename App_, typename Link_> class Server :
+template <typename App_, typename Cxn_> class Server :
   public Hub<App_> {
 public:
   using App = App_;
-  using Link = Link_;
-  using LinkRef = ZmRef<Link>;
-  using LinkTable = ServerLinks;
-  using LinkRefs =
-    ZtArray<LinkRef, ZtArrayHeapID<"Zquic.Server.LinkRefs">>;
+  using Cxn = Cxn_;
+  using CxnRef = ZmRef<Cxn>;
+  using CxnTable = ServerCxns;
+  using CxnRefs =
+    ZtArray<CxnRef, ZtArrayHeapID<"Zquic.Server.LinkRefs">>;
   using Base = Hub<App>;
   using Endpoint = Zquic_::ServerEP<Server>;
   using Base::app;
@@ -1185,7 +1226,7 @@ public:
   enum { PNLength = Client<App>::PNLength };
 
 template <typename, typename, typename>
-friend class SrvLink;
+friend class SrvCxn;
 friend ZmEngine<App>;
 
   Server() : m_primary{this, 0} { m_endpoints[0] = &m_primary; }
@@ -1206,7 +1247,7 @@ friend ZmEngine<App>;
   }
 
   void final() {
-    m_links = nullptr;
+    m_cxns = nullptr;
     m_routes.final();
     for (unsigned i = 1; i < 4; ++i) {
       delete m_endpoints[i];
@@ -1217,7 +1258,7 @@ friend ZmEngine<App>;
   }
 
 
-  void stopLink(Link *link) { link->disconnect(); }
+  void stopCxn(Cxn *cxn) { cxn->disconnect(); }
 
   bool listening() const {
     return !m_startFailed && m_readyMask == (1U << m_endpointCount) - 1 &&
@@ -1284,7 +1325,7 @@ friend ZmEngine<App>;
 	s << "QUIC server listen failed transient=" << transient;
       })));
   }
-  LinkRef accepted(const InitialInfo &) {
+  CxnRef accepted(const InitialInfo &) {
     this->error_(ZeEXCEPT(Error, "Zquic",
       "QUIC server App must provide accepted(const InitialInfo &)"));
     return {};
@@ -1430,12 +1471,12 @@ private:
     return nullptr;
   }
 private:
-  bool bindLocalCIDRoute(Link *link, Zquic_::LinkCID &cid) {
-    return link->bindLocalCIDRoute_(m_routes, cid);
+  bool bindLocalCIDRoute(Cxn *cxn, Zquic_::LinkCID &cid) {
+    return cxn->bindLocalCIDRoute_(m_routes, cid);
   }
 
   void flushHeldAck() {
-    if (auto link = ZuMv(m_ackLink)) link->flushAckRx();
+    if (auto cxn = ZuMv(m_ackCxn)) cxn->flushAckRx();
   }
 
   void received_(unsigned slot, ZmRef<RxPkt> pkt, bool more) {
@@ -1447,30 +1488,30 @@ private:
     }
     CxnID routedDCID;
     ResetToken resetToken;
-    Link *link = routePacket(pkt, &routedDCID, &resetToken);
-    if (m_ackLink && m_ackLink.ptr() != link) flushHeldAck();
-    if (!link) {
+    Cxn *cxn = routePacket(pkt, &routedDCID, &resetToken);
+    if (m_ackCxn && m_ackCxn.ptr() != cxn) flushHeldAck();
+    if (!cxn) {
       sendStatelessReset(pkt, resetToken);
       m_endpoints[slot]->failure();
       this->app()->datagramDropped();
       return;
     }
-    link->beginAckRx(pkt->local, pkt->addr, more);
-    bool ok = link->receivedRouted(ZuMv(pkt), routedDCID);
-    link->endAckRx();
+    cxn->beginAckRx(pkt->local, pkt->addr, more);
+    bool ok = cxn->receivedRouted(ZuMv(pkt), routedDCID);
+    cxn->endAckRx();
     if (ok) {
-      if (link->heldAckRx()) {
-	if (!m_ackLink) m_ackLink = link;
+      if (cxn->heldAckRx()) {
+	if (!m_ackCxn) m_ackCxn = cxn;
       } else
-	m_ackLink = nullptr;
+	m_ackCxn = nullptr;
     } else {
-      link->flushAckRx();
-      m_ackLink = nullptr;
-      link->disconnect();
+      cxn->flushAckRx();
+      m_ackCxn = nullptr;
+      cxn->disconnect();
     }
   }
 
-  Link *routePacket(
+  Cxn *routePacket(
       const ZmRef<RxPkt> &pkt, CxnID *routedDCID = nullptr,
       ResetToken *resetToken = nullptr) {
     if (!pkt || !pkt->length) return nullptr;
@@ -1479,14 +1520,14 @@ private:
     return m_routes.matchShort(packet, routedDCID, resetToken);
   }
 
-  Link *routeLong(const ZmRef<RxPkt> &pkt, ZuBSpan packet) {
+  Cxn *routeLong(const ZmRef<RxPkt> &pkt, ZuBSpan packet) {
     LongHdr h;
     if (Pkt::parseLong(packet, h) < 0) return nullptr;
     if (!VersionNeg::supported(h.version)) {
       sendVerNeg(h, pkt->addr, pktAllocTarget(pkt->local));
       return nullptr;
     }
-    if (Link *link = m_routes.find(h.dcid)) return link;
+    if (Cxn *cxn = m_routes.find(h.dcid)) return cxn;
     if (h.type != PktType::Initial) return nullptr;
     unsigned slot = endpointSlot(pkt->local);
     if (slot >= m_endpointCount || !(m_originalMask & (1U << slot))) return nullptr;
@@ -1531,10 +1572,10 @@ private:
     return sent;
   }
 
-  Link *accept_(const InitialInfo &info) {
-    LinkRef link;
-    link = this->app()->accepted(info);
-    if (!link) return nullptr;
+  Cxn *accept_(const InitialInfo &info) {
+    auto cxn = this->app()->accepted(info);
+    static_assert(ZuIsSame<CxnRef, decltype(cxn)>{});
+    if (!cxn) return nullptr;
     ZquicLOG(app()->qlogTrace(), ([
       local = info.local,
       remote = info.peer,
@@ -1553,43 +1594,43 @@ private:
 	CxnStartedEvt{.local = local, .remote = remote, .linkInfo = linkInfo},
 	time);
     }));
-    Link *ptr = link.ptr();
-    if (!addLink(ZuMv(link))) return nullptr;
+    Cxn *ptr = cxn.ptr();
+    if (!addCxn(ZuMv(cxn))) return nullptr;
     if (ptr->acceptInitial(info, m_routes)) return ptr;
     ptr->rollbackRoutes(m_routes);
     ptr->disconnect();
     return nullptr;
   }
 
-  bool addLink(LinkRef link) {
-    if (!link) return false;
+  bool addCxn(CxnRef cxn) {
+    if (!cxn) return false;
     if (this->state() != ZmEngineState::Running) return false;
-    Link *ptr = link.ptr();
-    if (m_links->findPtr(ptr)) return false;
-    m_links->addNode(ZmRef<LinkTable::Node>{ZuMv(link)});
+    Cxn *ptr = cxn.ptr();
+    if (m_cxns->findPtr(ptr)) return false;
+    m_cxns->addNode(ZmRef<CxnTable::Node>{ZuMv(cxn)});
     return true;
   }
 
 public:
-  void disconnected(Link *link, bool) {
-    // The engine can stop before Rx has counted the remaining links.
+  void disconnected(Cxn *cxn, bool) {
+    // The engine can stop before Rx has counted the remaining cxns.
     if (m_stopCount) {
       if (!--m_stopCount) stop_1();
       return;
     }
-    m_links->del(link);
+    m_cxns->del(cxn);
   }
 
-  void retireLinkRoutes(Link *link) {
-    if (this->state() == ZmEngineState::Running && link)
-      link->retireRoutes(m_routes);
+  void retireCxnRoutes(Cxn *cxn) {
+    if (this->state() == ZmEngineState::Running && cxn)
+      cxn->retireRoutes(m_routes);
   }
 
 private:
   void start_() {
-    if (!m_links)
-      m_links = new LinkTable{
-	ZmHashParams().bits(5).loadFactor(1).cBits(3).init(LinkTable::ID{}())};
+    if (!m_cxns)
+      m_cxns = new CxnTable{
+	ZmHashParams().bits(5).loadFactor(1).cBits(3).init(CxnTable::ID{}())};
     m_routes.init();
     m_stopCount = 0;
     Base::startQLog([this]() { start_1(); });
@@ -1687,25 +1728,25 @@ private:
     Base::rxRun([this]() { stop_0(); });
   }
 
-  void stop_0() {		// Rx thread - disconnect links
+  void stop_0() {		// Rx thread - disconnect cxns
     flushHeldAck();
-    m_stopCount = m_links->count_();
+    m_stopCount = m_cxns->count_();
     if (!m_stopCount) {
       m_routes.clear();
       stop_1();
       return;
     }
-    auto links = ZmScratch(LinkRef, m_stopCount, typename LinkRefs::VHeap);
+    auto cxns = ZmScratch(CxnRef, m_stopCount, typename CxnRefs::VHeap);
     {
-      auto i = m_links->citer();
-      while (auto node = i()) links.push(LinkRef{static_cast<Link *>(node)});
+      auto i = m_cxns->citer();
+      while (auto node = i()) cxns.push(CxnRef{static_cast<Cxn *>(node)});
     }
     m_routes.clear();
-    for (auto &link : links) this->app()->stopLink(link.ptr());
+    for (auto &cxn : cxns) this->app()->stopCxn(cxn.ptr());
   }
 
-  void stop_1() {		// Rx thread - clean links / drain endpoint
-    m_links->clean();
+  void stop_1() {		// Rx thread - clean cxns / drain endpoint
+    m_cxns->clean();
     drainEndpoints([this]() { Base::stop_0(); });
   }
 
@@ -1961,10 +2002,10 @@ private:
 
   // Rx thread exclusive
   alignas(Zm::CacheLineSize)
-  ZmRef<LinkTable>	m_links = new LinkTable{
-    ZmHashParams().bits(5).loadFactor(1).cBits(3).init(LinkTable::ID{}())};
-  CxnRouter<Link>	m_routes;
-  LinkRef		m_ackLink;
+  ZmRef<CxnTable>	m_cxns = new CxnTable{
+    ZmHashParams().bits(5).loadFactor(1).cBits(3).init(CxnTable::ID{}())};
+  CxnRouter<Cxn>	m_routes;
+  CxnRef		m_ackCxn;
   ZiSockAddr		m_localAddr;
   AddrValidationDiag	m_addrValidationDiag;
   Ztls::TicketKey *m_ticketKey	= nullptr;
@@ -1974,8 +2015,9 @@ private:
 } // namespace Zquic
 
 #include <zof/ZquicStream.hh>
-#include <zof/ZquicLink.hh>
+#include <zof/ZquicCxn.hh>
+#include <zof/ZquicCliCxn.hh>
 #include <zof/ZquicCliLink.hh>
-#include <zof/ZquicSrvLink.hh>
+#include <zof/ZquicSrvCxn.hh>
 
 #endif /* Zquic_HH */

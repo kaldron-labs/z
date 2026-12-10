@@ -3,7 +3,7 @@ z_add_library(Zquic
   SOURCES
     ZquicLib.cc
     ZquicTypes.cc
-    ZquicLink.cc
+    ZquicCxn.cc
     ZquicSock.cc
     ZquicPacket.cc
     ZquicFrame.cc
@@ -20,9 +20,10 @@ z_add_library(Zquic
     Zquic.hh
     Zquic_.hh
     ZquicStream.hh
-    ZquicLink.hh
+    ZquicCxn.hh
+    ZquicCliCxn.hh
     ZquicCliLink.hh
-    ZquicSrvLink.hh
+    ZquicSrvCxn.hh
     ZquicPath.hh
     ZquicSock.hh
     ZquicPacket.hh

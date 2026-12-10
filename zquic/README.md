@@ -37,31 +37,35 @@ for editing `zquic` live in `zquic/GUIDELINES.md`.
 ## Public Surface
 
 The primary include is `Zquic.hh`, which pulls in the transport vocabulary,
-packet/frame codecs, crypto, recovery, stream/link runtime, socket adapter,
+packet/frame codecs, crypto, recovery, stream and connection runtime, socket adapter,
 diagnostics, and qlog support.
 
 Initialize the QUIC hub before starting its multiplexer. Hub initialization uses
 `Zquic::pktRxAllocator(mx)` and `Zquic::pktTxAllocator(mx)`, which create and
 register packet allocators through `ZiMultiplex::allocator` on that multiplexer.
-Concrete application links use their own first-base `ZmHeap<Link>` so cache-line
-alignment and allocation size match the actual link type; the examples demonstrate
-both policies.
+Concrete client and server connections use a first-base `ZmHeap<ConcreteCxn>`
+so allocation size and alignment match the derived runtime type.
 
-Applications use the CRTP API:
+- Clients derive from `Zquic::Client<App>`. An application creates
+  `Zquic::CliLink<App, ConcreteCliCxn>` and calls `connect(host, port)`.
+  The link installs a fresh connection for each attempt. On protocol Rx,
+  `link->cxn()` borrows the active connection. The optional application hook
+  `connectFailed(CliLink *, bool transient)` reports admission failure on
+  protocol Rx before a connection is installed. Once installed, the
+  connection reports its own setup failure through `connectFailed(bool)`.
+- Servers derive from `Zquic::Server<App, ConcreteSrvCxn>` and call `start()`
+  to open the shared UDP listeners. Return a `ZmRef<ConcreteSrvCxn>` from
+  `accepted(const Zquic::InitialInfo &)`. An empty reference declines the Initial.
+- Each connection owns its stream ID space and creates streams with
+  `stream()`. Streams derive from `CliStream` or `SrvStream`. Borrow their
+  connection through `stream->cxn()` on the protocol owner shard. A retained
+  stream stops accepting sends after retirement. Peer-opened streams are
+  reported to the original connection's `streamed(ZmRef<Stream>)` hook.
+- Reconnect waits for the former connection to drain before starting a fresh
+  runtime. Retry and validated path migration preserve connection identity.
+  Token reuse is scoped to the configured peer.
 
-- client applications derive from `Zquic::Client<App>` and create
-  `Zquic::CliLink<App, Link, Stream>` objects;
-- server applications derive from `Zquic::Server<App, Link>`, call `start()`,
-  and accept logical connections by returning `SrvLink` instances from
-  `accepted(const Zquic::InitialInfo &)`;
-- each link owns its streams and creates local streams with `stream()`;
-- client and server streams derive from `CliStream` and `SrvStream`;
-- each stream exposes `txStream()`, `fin()`, `reset()`, and `stop()`;
-- peer-created streams are reported to the link implementation with
-  `streamed(ZmRef<Stream>)`.
-
-`Zquic::Server::start()` opens the UDP listener. `Zquic::CliLink::connect()`
-opens the client UDP socket. `ClientParams` and `ServerParams` are aliases of
+`ClientParams` and `ServerParams` alias
 `HubParams`, which configures the multiplexer, Rx/Tx threads, TLS paths,
 ALPN, qlog, transport limits, idle timeout, maximum UDP payload, congestion control, ECN, and
 address validation policy.  It also configures single-active-path migration:
@@ -88,10 +92,10 @@ and `Zquic.Pkt.AckdFrame`, including indexes created lazily after startup.
 `Zquic.StreamScheduler` also honors named settings when given explicit local
 defaults. These owner-local tables retain their existing lock policy.
 
-Path migration is exposed through the link API.  `CliLink::migrate()`,
+Path migration is exposed through the connection API. `CliCxn::migrate()`,
 `migrateLocal()`, and `migrateRemote()` request client active migration; the
 transport rejects active requests when the peer sent
-`disable_active_migration`.  `CliLink` and `SrvLink` expose `pathInfo()` and
+`disable_active_migration`. `CliCxn` and `SrvCxn` expose `pathInfo()` and
 `migrationState()` snapshots, and applications may implement
 `pathUpdate(const PathInfo &)`, `migrationStarted(const MigrationResult &)`,
 `migrationPromoted(const MigrationResult &)`, and
@@ -107,7 +111,7 @@ the candidate. Failed probes retain the original path. `MigrationMode::Disabled`
 disables this automatic migration.
 
 `zquic/example` contains small noinst transport examples:
-`ZquicServer` listens on one UDP socket and accepts routed `SrvLink`s, while
+`ZquicServer` listens on one UDP socket and accepts routed `SrvCxn`s, while
 `ZquicClient` opens a `CliLink`, sends one stream payload, and prints the
 server's stream response.
 
@@ -196,12 +200,14 @@ again on Tx; they add no payload copy or receive wrapper.
   PTO/loss recovery, retransmit queues, RTT, congestion, and ECN validation.
 - `ZquicStream.hh`: stream objects, Rx reassembly, Tx
   retention, stream-state transitions, RESET/STOP, and stream GC.
-- `ZquicLink.hh`: shared client/server connection runtime: stream tables,
+- `ZquicCxn.hh`: shared client/server connection runtime: stream tables,
   flow control, ACK generation, frame dispatch, control queues, path state,
   PMTUD, CID management, key updates, close/drain handling, and diagnostics.
-- `ZquicCliLink.hh`: client socket lifecycle, bootstrap, Retry handling,
-  TLS client setup, 0-RTT send path, NEW_TOKEN retention, and client packet I/O.
-- `ZquicSrvLink.hh`: server connection bootstrap, TLS server setup, frame-send
+- `ZquicCliCxn.hh`: per-attempt socket lifecycle, bootstrap, Retry handling,
+  TLS client setup, 0-RTT send path, and client packet I/O.
+- `ZquicCliLink.hh`: client connection ownership, reconnect, and peer-scoped
+  NEW_TOKEN retention.
+- `ZquicSrvCxn.hh`: server connection bootstrap, TLS server setup, frame-send
   gating, server packet I/O, and server close behavior.
 - `Zquic_.hh` and `ZquicSock.hh`: private UDP endpoint adapter, routing tables,
   socket mode planning, Tx queueing, and datagram ownership.
@@ -240,10 +246,10 @@ again on Tx; they add no payload copy or receive wrapper.
   `ServerBootstrap`, client `NEW_TOKEN` retention, and server Retry/NEW_TOKEN
   logic.
 - 0-RTT is application-owned through `Hub` early-data hooks, with crypto
-  state in `ZquicCrypto.*` and packet/stream enforcement in `ZquicLink.hh` and
+  state in `ZquicCrypto.*` and packet/stream enforcement in `ZquicCxn.hh` and
   `ZquicCliLink.hh`.
 - PMTUD/DPLPMTUD is split between `ZquicPath.*` state and runtime send/probe
-  paths in `ZquicLink.hh`.
+  paths in `ZquicCxn.hh`.
 - ECN handling crosses socket marking, ACK_ECN parsing, recovery validation,
   path fallback, diagnostics, and qlog events.
 - QUIC path migration covers passive peer tuple changes, NAT rebinding, client
@@ -323,7 +329,7 @@ Log subsystem names used by the implementation:
 - `Zquic.PMTUD`
 
 `Zquic.Endpoint` is the internal UDP-adapter diagnostic category; the public
-runtime API is `Client` / `Server` with `CliLink` / `SrvLink`.
+runtime API is `Client` / `Server` with `CliCxn` / `SrvCxn`.
 
 ## Completed UDP output
 

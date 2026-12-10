@@ -39,3 +39,4 @@
 - [036 · quic packet repairs](036_quic_packet_repairs/index.md) · 2026-11-26
 - [037 · qir server stress](037_qir_server_stress/index.md) · 2026-11-28
 - [038 · qir teardown atomics](038_qir_teardown_atomics/index.md) · 2026-11-28
+- [039 · connection and client link lifetimes](039_refactor/index.md) · 2026-12-09

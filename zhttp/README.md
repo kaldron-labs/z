@@ -93,6 +93,11 @@ concurrency are independent. `Zhttp::Server` owns server listeners, admission,
 sessions, message selection, and hub lifecycle. Applications provide protocol
 configuration and message-typed application contracts:
 
+Each native QUIC connection owns its H3 control streams, QPACK state and
+request streams. A pool generation can drain its outstanding requests while
+the pool admits new work on a fresh connection. Retry and path migration keep
+the existing connection and its H3 state.
+
 `ZhttpHeaders(...)` expands to alternating key and value-list types. A header
 without a fixed value has an empty `ZuTypeList<>`; a Parser may declare several
 fixed values for static dispatch, while a Builder fixed-value list is a

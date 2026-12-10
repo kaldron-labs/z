@@ -172,13 +172,13 @@ struct ServerAppStream :
 };
 struct ServerAppLink :
   public ZmHeap<ServerAppLink>,
-    public Zquic::SrvLink<
+    public Zquic::SrvCxn<
       ServerApp, ServerAppLink, ServerAppStream> {
   friend inline ZuStringT<"Zquic.API.SrvLink"> ZmHeapID(ServerAppLink *);
   using ZmHeap<ServerAppLink>::operator new;
   using ZmHeap<ServerAppLink>::operator delete;
 
-  using Base = Zquic::SrvLink<
+  using Base = Zquic::SrvCxn<
     ServerApp, ServerAppLink, ServerAppStream>;
 
   ServerAppLink(ServerApp *app) : Base{app} { }
@@ -201,13 +201,13 @@ struct ClientShapeStream :
 
 struct ClientShapeLink :
     public ZmHeap<ClientShapeLink>,
-    public Zquic::CliLink<
+    public Zquic::CliCxn<
       ClientShapeApp, ClientShapeLink, ClientShapeStream> {
 friend inline ZuStringT<"Zquic.APITest.CliLink"> ZmHeapID(ClientShapeLink *);
   using ZmHeap<ClientShapeLink>::operator new;
   using ZmHeap<ClientShapeLink>::operator delete;
 
-  using Base = Zquic::CliLink<
+  using Base = Zquic::CliCxn<
     ClientShapeApp, ClientShapeLink, ClientShapeStream>;
 
   ZmAtomic<unsigned> failures = 0;
@@ -237,13 +237,13 @@ struct ServerShapeStream :
 
 struct ServerShapeLink :
     public ZmHeap<ServerShapeLink>,
-    public Zquic::SrvLink<
+    public Zquic::SrvCxn<
       ServerShapeApp, ServerShapeLink, ServerShapeStream> {
 friend inline ZuStringT<"Zquic.APITest.SrvLink"> ZmHeapID(ServerShapeLink *);
   using ZmHeap<ServerShapeLink>::operator new;
   using ZmHeap<ServerShapeLink>::operator delete;
 
-  using Base = Zquic::SrvLink<
+  using Base = Zquic::SrvCxn<
     ServerShapeApp, ServerShapeLink, ServerShapeStream>;
 
   ZmFn<void()> startedFn;
@@ -287,14 +287,14 @@ friend inline ZuStringT<"Zquic.APITest.SrvLink"> ZmHeapID(ServerShapeLink *);
 
 struct TestLink :
     public ZmHeap<TestLink>,
-    public Zquic::Link<
+    public Zquic::Cxn<
       HubApp, TestLink,
       TestStream> {
 friend inline ZuStringT<"Zquic.APITest.Link"> ZmHeapID(TestLink *);
   using ZmHeap<TestLink>::operator new;
   using ZmHeap<TestLink>::operator delete;
 
-  using Base = Zquic::Link<
+  using Base = Zquic::Cxn<
     HubApp, TestLink,
     TestStream>;
   ZmRef<TestStream> lastOpened;
@@ -1067,9 +1067,9 @@ void testStreamShape()
   ZuCHECK(c0 && c0->id() == 0, "client bidi stream ID mismatch");
   ZuCHECK(c1 && c1->id() == 2, "client uni stream ID mismatch");
   ZuCHECK(s0 && s0->id() == 1, "server bidi stream ID mismatch");
-  ZuCHECK(c0->link() == client.ptr() && c1->link() == client.ptr(),
+  ZuCHECK(c0->cxn() == client.ptr() && c1->cxn() == client.ptr(),
     "client stream owner link mismatch");
-  ZuCHECK(s0->link() == server.ptr(), "server stream owner link mismatch");
+  ZuCHECK(s0->cxn() == server.ptr(), "server stream owner link mismatch");
   ZuCHECK(client->streamCount() == 1 && !client->findStream(c1->id()) &&
       client->findTxStream(c1->id()) == c1,
     "send-only client stream must reside in the Tx registry");
@@ -1160,7 +1160,7 @@ void testAlignedSurfaceShape()
       wake();
     });
   });
-  ZuCHECK(c0 && c0->id() == 0 && c0->link() == client.ptr() &&
+  ZuCHECK(c0 && c0->id() == 0 && c0->cxn() == client.ptr() &&
       !client->isServer(),
     "client aligned link/stream shape mismatch");
 #if Zquic_DEBUG
@@ -1176,7 +1176,7 @@ void testAlignedSurfaceShape()
       wake();
     });
   });
-  ZuCHECK(s0 && s0->id() == 1 && s0->link() == server.ptr() &&
+  ZuCHECK(s0 && s0->id() == 1 && s0->cxn() == server.ptr() &&
       server->isServer(),
     "server aligned link/stream shape mismatch");
 

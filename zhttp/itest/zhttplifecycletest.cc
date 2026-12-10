@@ -350,9 +350,9 @@ struct QUICClient::Stream :
 };
 
 struct QUICClient::Link :
-  public Zquic::CliLink<QUICClient, QUICClient::Link, QUICClient::Stream> {
+  public Zquic::CliCxn<QUICClient, QUICClient::Link, QUICClient::Stream> {
   using Base =
-    Zquic::CliLink<QUICClient, QUICClient::Link, QUICClient::Stream>;
+    Zquic::CliCxn<QUICClient, QUICClient::Link, QUICClient::Stream>;
   using Base::Base;
 
   Link(QUICClient *app) : Base{app} { }
@@ -385,10 +385,10 @@ int QUICClient::Stream::process(Zquic::RxStream &rx)
   if (!consume(rx, Pong)) return 0;
   uint64_t length = before - rx.length();
   if (!retireRx(length)) return -1;
-  auto &state = *link()->app()->state;
+  auto &state = *cxn()->app()->state;
   state.trace.push(LifeEvt::CliProcess);
   state.closed(LifeEvt::CliDisconnected);
-  link()->disconnect([state_ = &state]() {
+  cxn()->disconnect([state_ = &state]() {
     state_->cliClosed.post();
   });
   return 1;
@@ -422,9 +422,9 @@ struct QUICServerStream :
 };
 
 struct QUICServerLink :
-  public Zquic::SrvLink<QUICServer, QUICServerLink, QUICServerStream> {
+  public Zquic::SrvCxn<QUICServer, QUICServerLink, QUICServerStream> {
   using Base =
-    Zquic::SrvLink<QUICServer, QUICServerLink, QUICServerStream>;
+    Zquic::SrvCxn<QUICServer, QUICServerLink, QUICServerStream>;
   using Base::Base;
 
   QUICServerLink(QUICServer *app) : Base{app} { }
@@ -446,7 +446,7 @@ int QUICServerStream::process(Zquic::RxStream &rx)
   if (!consume(rx, Ping)) return 0;
   uint64_t length = before - rx.length();
   if (!retireRx(length)) return -1;
-  auto &state = *link()->app()->state;
+  auto &state = *cxn()->app()->state;
   state.trace.push(LifeEvt::SrvProcess);
   sendMsg(*this, state, LifeEvt::SrvSend, Pong);
   state.closed(LifeEvt::SrvDisconnected);
@@ -617,9 +617,10 @@ void testQUIC(const TempDir &temp)
   bool listening = state.listening.timedwait(Zm::now(10)) == 0;
   ZuCheckRT(listening, log_("QUIC server listen timed out"));
 
-  ZmRef<QUICClient::Link> link;
+  using Link = Zquic::CliLink<QUICClient, QUICClient::Link>;
+  ZmRef<Link> link;
   if (listening) {
-    link = new QUICClient::Link{&client};
+    link = new Link{&client};
     state.trace.push(LifeEvt::CliConnect);
     link->connect(Zquic::Host{"127.0.0.1"}, state.port);
     bool done = state.done.timedwait(Zm::now(10)) == 0;

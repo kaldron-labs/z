@@ -48,6 +48,9 @@ struct StreamState {
   ZmSemaphore		reset;
   ZmSemaphore		malformed;
   ZmSemaphore		stopped;
+  ZmSemaphore		goaway;
+  ZmSemaphore		migrated;
+  ZmSemaphore		movedBody;
   ZmAtomic<unsigned>	errors = 0;
   ZmAtomic<unsigned>	admissions = 0;
   ZmAtomic<unsigned>	cleanEnds = 0;
@@ -55,6 +58,7 @@ struct StreamState {
   ZmAtomic<unsigned>	releases = 0;
   uint16_t		port = 0;
   bool			large = false;
+  bool			drain = false;
 };
 
 struct RequestBuilder :
@@ -275,10 +279,23 @@ struct StreamClient :
   using Link = StreamClientLink;
 
   StreamState	*state = nullptr;
+  ZmContext	cxn[2];
 
   StreamClient(StreamState *state_) : state{state_} { }
 
   void connected(Link &link, Zhttp::ConnectedInfo info);
+  template <typename Cxn>
+  void nativeUp(unsigned, uint64_t, const ZmRef<Cxn> &native) {
+    if (!state->drain) return;
+    if (native->h3.state != Zhttp::H3::CxnState::Init || native->h3.control ||
+	native->h3.qpackRxTable.insertCount())
+      ++state->errors;
+    if (!cxn[0].object<void>()) cxn[0] = native;
+    else cxn[1] = native;
+  }
+  void quicCapacity(unsigned, uint64_t, bool saturated) {
+    if (state->drain && saturated) state->goaway.post();
+  }
   void disconnected(Link &link, bool);
   void connectFailed(Link &, bool) {
     ++state->errors;
@@ -294,12 +311,17 @@ struct StreamClientLink :
     StreamClient, StreamClientLink, Zhttp::H3QUIC>;
   using Base::Base;
 
-  struct Mode { enum { REST, Echo, Reset, Malformed }; };
+  struct Mode { enum { REST, Echo, Reset, Malformed, Hold }; };
 
   ClientParser	parser;
   unsigned	id = 0;
   int8_t	mode = Mode::REST;
   bool		sent = false;
+
+  void migrationComplete() {
+    Base::migrationComplete();
+    if (mode == Mode::Hold) this->app()->state->migrated.post();
+  }
 
   template <typename Stream, typename Rx>
   int process(Stream stream, Rx &rx) {
@@ -375,6 +397,14 @@ int StreamClient::process(
   auto state_ = link.receive(link.parser, rx);
   switch (state_) {
     case Zhttp::H3::ParserState::Stream:
+      if (link.mode == StreamClientLink::Mode::Hold) {
+	if (!link.sent) {
+	  link.sent = true;
+	  state->response.post();
+	} else if (link.parser.streamBody == "moved")
+	  state->movedBody.post();
+	return 0;
+      }
       if (link.sent) return 0;
       link.sent = true;
       if (link.mode == StreamClientLink::Mode::Reset) {
@@ -531,10 +561,20 @@ struct StreamServerSession {
       case Zhttp::H3::ParserState::RemoteClosed:
 	if (!responseSent) {
 	  responseSent = true;
-	  link.app()->txRun([link = &link]() {
+	  using Control = decltype(link.h3Native()->h3.control);
+	  auto control = link.app()->state->drain ? link.h3Native()->h3.control : Control{};
+	  link.app()->txRun([link = &link, control = ZuMv(control)]() mutable {
 	    StreamResponseBuilder builder;
 	    auto tx = link->transmit_(builder);
 	    builder.begin(tx);
+	    if (!control) return;
+	    Zhttp::H3::HdrBytes frame;
+	    Zhttp::H3::putVar(frame, 0x07); // GOAWAY
+	    Zhttp::H3::putVar(frame, 1);
+	    Zhttp::H3::putVar(frame, 4); // keep request stream 0
+	    auto controlTx = control->txStream_();
+	    controlTx << ZuBSpan{frame};
+	    if (!controlTx.flush()) ++link->app()->state->errors;
 	  });
 	}
 	if (parser.streamBody) {
@@ -738,6 +778,93 @@ void runStream(const Zhttp::Test::TempDir &temp, bool large = false)
   mx.stop();
 }
 
+void runGoaway(const Zhttp::Test::TempDir &temp)
+{
+  ZuTestScope(runGoaway);
+
+  StreamState state;
+  state.drain = true;
+  state.port = ZhttpH1HubTest_::testPort();
+  ZuCHECK(state.port, "H3 GOAWAY port allocation failed");
+  if (!state.port) return;
+
+  ZiMultiplex mx{ZhttpH1HubTest_::mxParams()};
+  ZuCHECK(Zhttp::BodyRx::registerAllocator(&mx), "HTTP body allocator registration failed");
+  Zhttp::HubConfig hub{&mx, "3", "4"};
+  auto serverConfig = Zhttp::QUICConfig{}
+    .certPath(temp.certPath.cspan()).keyPath(temp.keyPath.cspan())
+    .maxStreamsDuplex(2).extendedConnect(true).migration(Zhttp::Migration::Active);
+  auto clientConfig = Zhttp::QUICConfig{}
+    .caPath(temp.certPath.cspan()).extendedConnect(true).migration(Zhttp::Migration::Active);
+  StreamServer server{&state};
+  StreamClient client{&state};
+  bool initialized = server.init(hub, serverConfig) && client.init(hub, clientConfig);
+  ZuCHECK(initialized, "H3 GOAWAY hubs initialized");
+  if (!initialized) { client.final(); server.final(); return; }
+  bool started = mx.start() && server.start() && client.start();
+  ZuCHECK(started, "H3 GOAWAY hubs started");
+
+  ZmRef<StreamClientLink> oldRequest = new StreamClientLink{&client};
+  ZmRef<StreamClientLink> newRequest = new StreamClientLink{&client};
+  oldRequest->mode = StreamClientLink::Mode::Hold;
+  bool listening = started && state.listening.timedwait(Zm::now(10)) == 0;
+  if (listening) oldRequest->connect("127.0.0.1", state.port);
+  bool held = listening && state.response.timedwait(Zm::now(10)) == 0 &&
+    state.goaway.timedwait(Zm::now(10)) == 0;
+  ZuCHECK(held && state.admissions == 1, "first H3 request stayed active after GOAWAY");
+  if (held) newRequest->connect("127.0.0.1", state.port);
+  bool successor = held && state.response.timedwait(Zm::now(10)) == 0;
+  bool distinct = successor && ZmBlock<bool>{}([&client](auto wake) {
+    client.rxRun([&client, wake = ZuMv(wake)]() mutable {
+      using Cxn = Zhttp::H3_::CliCxn<StreamClient, StreamClientLink>;
+      auto old = client.cxn[0].object<Cxn>();
+      auto next = client.cxn[1].object<Cxn>();
+      wake(old && next && old != next && old->draining && !old->closed() &&
+	old->streams.length() == 1 && old->h3.control && next->h3.control &&
+	old->h3.control->cxn() == old && next->h3.control->cxn() == next &&
+	old->h3.control != next->h3.control && !next->draining);
+    });
+  });
+  ZuCHECK(successor && distinct && state.admissions == 2 && !state.errors,
+    "successor opened fresh H3 control state while the original request was live");
+
+  uint16_t oldPort = distinct ? ZmBlock<uint16_t>{}([&client](auto wake) {
+    client.rxRun([&client, wake = ZuMv(wake)]() mutable {
+      using Cxn = Zhttp::H3_::CliCxn<StreamClient, StreamClientLink>;
+      auto old = client.cxn[0].object<Cxn>();
+      uint16_t port = old->local().port();
+      wake(old->migrate(ZiSockAddr{ZiIP{"127.0.0.1"}, 0}) ? port : 0);
+    });
+  }) : 0;
+  bool migrated = oldPort && state.migrated.timedwait(Zm::now(10)) == 0;
+  bool moved = migrated && ZmBlock<bool>{}([&client, oldRequest, oldPort](auto wake) {
+    client.rxRun([&client, oldRequest, oldPort, wake = ZuMv(wake)]() mutable {
+      using Cxn = Zhttp::H3_::CliCxn<StreamClient, StreamClientLink>;
+      auto old = client.cxn[0].object<Cxn>();
+      bool moved = old->local().port() != oldPort && oldRequest->native() == old &&
+	oldRequest->active() && oldRequest->channelStreamID() == 0;
+      if (moved) Zhttp::Stream{*oldRequest}.txStream([](auto &body) {
+	body << ZuCSpan{"moved"};
+	body.flush();
+      });
+      wake(moved);
+    });
+  });
+  ZuCHECK(moved && state.movedBody.timedwait(Zm::now(10)) == 0,
+    "active request migration (requested=", bool(oldPort), ", completed=", migrated,
+    ", moved=", moved, ")");
+
+  bool clientStopped = client.stop();
+  bool serverStopped = server.stop();
+  ZuCHECK(clientStopped && serverStopped && state.releases == 2 && !state.errors,
+    "hub stop drained both the selected and the draining H3 generation");
+  oldRequest = newRequest = nullptr;
+  client.cxn[0] = client.cxn[1] = {};
+  client.final();
+  server.final();
+  mx.stop();
+}
+
 void detachedResponse()
 {
   ZuTestScopeRT(detachedResponse);
@@ -784,6 +911,7 @@ int main(int argc, char **argv)
     ZuTestCall(runServerStop<Zhttp::H3QUIC>, temp);
     ZuTestCall(ZhttpH3HubTest_::runStream, temp);
     ZuTestCall(ZhttpH3HubTest_::runStream, temp, true);
+    ZuTestCall(ZhttpH3HubTest_::runGoaway, temp);
   }
 
   ZiLog::stop();
