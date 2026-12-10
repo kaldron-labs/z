@@ -68,7 +68,8 @@ void mgrCapture()
     [](Ztc::Heap *heap) {
       return heap->telKey().p<0>() == "Ztc.Watch.TestHeap";
     },
-    [](const auto &captures) {
+    [](const auto &captures, uint64_t captureNs) {
+      ZuCheck(captureNs);
       unsigned guarded = 0;
       Ztc::HeapMgr::guard([&guarded]() { ++guarded; });
       ZuCheck(guarded == 1);
@@ -82,7 +83,8 @@ void mgrCapture()
     [](Ztc::Hash *hash_) {
       return hash_->telKey().p<0>() == "Ztc.Watch.TestHash";
     },
-    [](const auto &captures) {
+    [](const auto &captures, uint64_t captureNs) {
+      ZuCheck(captureNs);
       unsigned guarded = 0;
       Ztc::HashMgr::guard([&guarded]() { ++guarded; });
       ZuCheck(guarded == 1);
@@ -90,7 +92,8 @@ void mgrCapture()
       ZuCheck(captures[0].id == "Ztc.Watch.TestHash");
     });
 
-  Ztc::ThreadMgr::capture({}, [](const auto &captures) {
+  Ztc::ThreadMgr::capture({}, [](const auto &captures, uint64_t captureNs) {
+    ZuCheck(captureNs);
     unsigned guarded = 0;
     Ztc::ThreadMgr::guard([&guarded]() { ++guarded; });
     ZuCheck(guarded == 1);

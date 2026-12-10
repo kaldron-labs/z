@@ -68,7 +68,9 @@ struct TCPHeader;
 struct TCPState {
   Zi::IOQueue active;
   Zi::IOQueue pending;
-  ZmAtomic<unsigned> count{0}; // one pending/active count per header, independent of body buffers
+  // One pending or active entry per header, independent of body buffers.
+  ZmAtomic<unsigned>	count = 0;
+  ZmAtomic<uint64_t>	outCount = 0;
 };
 
 // The admission is the real first serialized header, never an empty carrier.
@@ -252,6 +254,7 @@ private:
       auto state = head->state;
       auto held = state->active.delNode(static_cast<Node *>(head));
       --state->count;
+      state->outCount.store_(state->outCount.load_() + 1);
       io.complete();
       head->owner = impl;
       head->endIO();
@@ -781,7 +784,9 @@ public:
   }
   template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   void admitTCPBytes_(unsigned bytes) {
+    if (!bytes) return;
     m_tcp.inBytes.store_(m_tcp.inBytes.load_() + bytes);
+    this->txAccepted_(bytes);
   }
   template <typename T = Traits, ZuIfT<T::ID == Transport::TCP, int> = 0>
   TCPState &txState() { return m_tcp.io; }
@@ -792,7 +797,7 @@ public:
     if (!m_tcp.cxn || m_tcp.cxn.ptr() != this->txCxn_() ||
 	!m_tcp.cxn->up() || !header->length) return false;
     ++m_tcp.inCount;
-    m_tcp.inBytes.store_(m_tcp.inBytes.load_() + bytes);
+    admitTCPBytes_(bytes);
     header->connection = m_tcp.cxn;
     header->state = &m_tcp.io;
     auto mx = header->mx;
@@ -892,6 +897,8 @@ public:
 	}
 	header->entries.push(ZuMv(entry));
 	TCPTxOps::wake<Impl>(header.ptr());
+      } else {
+	length = 0;
       }
       entry.buf = nullptr; // no source capture can outlive the terminal ACK
       TCPTxOps::postAck<Impl>(ZuMv(header), length);
@@ -1034,6 +1041,12 @@ private:
       data.inCount += m_link->m_tcp.inCount.load_();
       data.inBytes += m_link->m_tcp.inBytes.load_();
       data.count += m_link->m_tcp.io.count.load_();
+      data.outCount += m_link->m_tcp.io.outCount.load_();
+      // The combined queue counts work entries and has no fixed capacity.
+      data.occupancyUnit = Ztc::QueueUnit::Count;
+      data.departureUnit = Ztc::QueueUnit::Count;
+      data.size = 0;
+      data.capacityUnit = Ztc::QueueUnit::None;
     }
   private:
     const TCPProtocol *m_link;

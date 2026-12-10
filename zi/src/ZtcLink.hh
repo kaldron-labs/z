@@ -18,6 +18,8 @@
 #include <zof/ZuSpan.hh>
 #include <zof/ZuTuple.hh>
 
+#include <zof/ZmAtomic.hh>
+
 #include <zof/ZtEnum.hh>
 
 #include <zof/ZtcQueue.hh>
@@ -49,6 +51,7 @@ struct LinkTelemetry {
   uint32_t	reconnects = 0;
   LinkType::T	type = -1;
   LinkState::T	state = -1;
+  bool		trafficMeasured = false;
 
   RAG::T rag() const {
     switch (state) {
@@ -67,9 +70,39 @@ struct LinkTelemetry {
   void rag(RAG::T) { }
 };
 
+// One application owner writes each direction. The telemetry worker reads the
+// calls and bytes from a single completed update.
+class LinkTraffic {
+public:
+  void add(uint64_t bytes) {
+    auto sequence = m_sequence.load_();
+    m_sequence.store_(sequence + 1);
+    ZmAtomic_release();
+    m_calls.store_(m_calls.load_() + 1);
+    m_bytes.store_(m_bytes.load_() + bytes);
+    m_sequence = sequence + 2;
+  }
+
+  void read(uint64_t &calls, uint64_t &bytes) const {
+    for (;;) {
+      uint64_t sequence = m_sequence;
+      if (sequence & 1) continue;
+      calls = m_calls.load_();
+      bytes = m_bytes.load_();
+      ZmAtomic_acquire();
+      if (sequence == m_sequence.load_()) return;
+    }
+  }
+
+private:
+  ZmAtomic<uint64_t>	m_sequence = 0;
+  ZmAtomic<uint64_t>	m_calls = 0;
+  ZmAtomic<uint64_t>	m_bytes = 0;
+};
+
 struct Link : public QueueMgr {
-  ZuDerive(TelKey, (ZuTuple<ZuCSpan, ZuCSpan>));
-  virtual TelKey telKey() const = 0; // { hubID, id }
+  ZuDerive(TelKey, (ZuTuple<ZuCSpan, ZuCSpan, LinkType::T>));
+  virtual TelKey telKey() const = 0; // { hubID, id, type }
   virtual void telemetry(LinkTelemetry &data) const = 0;
   virtual void up() = 0;
   virtual void down() = 0;

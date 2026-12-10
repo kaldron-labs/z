@@ -92,6 +92,32 @@ agent connection. The scheduler owns one additional isolated native request-loop
 slot beyond configured `nThreads`; timer and worker slot numbers stay unchanged.
 This replaces the former separate request thread.
 
+The worker timestamps sampled telemetry in the inner envelope's `captureNs`
+field. It measures monotonic nanoseconds within the publisher lifetime. Rate
+calculations use elapsed capture time across comparable samples. Serialization
+and routing preserve the original capture time, independently of subscription
+sequence numbers and end-of-snapshot markers. Cached measurements can carry
+their own observation time. A zero capture time indicates an unavailable time,
+including on records from older publishers. Clients can still display known
+values from those records. Optional measurements use their field's absence
+convention, and counters that were previously placeholders require the
+producer's capability before their zero is considered measured.
+Queue records identify their occupancy, capacity and departure units. For a
+queue attached to a link or pool, the owner includes its engine protocol and
+ID and the child ID. The original filter still matches the displayed queue
+type and IDs. Multiplexer queues can point directly to the owning multiplexer.
+TCP and TLS link traffic counts application parser calls that consume input and
+nonempty payloads accepted on application Tx, in calls and plaintext bytes.
+Native queue departures and overflows describe the queue's own work.
+`occupancyNs` carries an owner-sampled queue depth's original monotonic time
+when the worker reads a cached observation. Zero uses the worker capture time.
+An end-of-snapshot record marked `incomplete` indicates that the publisher
+could not write every record. Consumers should discard aggregate contributions
+from that snapshot and reset their rate baselines.
+The Heap and Hash end-of-snapshot records carry the matching batch capture time
+and the number of records captured, even for an empty result. A zero time or
+an absent count indicates an unavailable batch identity.
+
 Complete `stop` before `final`. Stop closes alert/RAG admission, cancels timers,
 removes watches, drains accepted posts and subscriptions, emits shutdown telemetry,
 and retires the scheduler. Restart constructs fresh runtime scheduler resources

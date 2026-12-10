@@ -2877,7 +2877,7 @@ static bool hashConfig(
   bool ok = false;
   Ztc::HashMgr::capture(
     [id](Ztc::Hash *hash) { return hash->telKey().p<0>() == id; },
-    [tables, bits, loadFactor, &ok](const auto &rows) {
+    [tables, bits, loadFactor, &ok](const auto &rows, uint64_t) {
       ok = rows.length() == tables;
       for (const auto &row : rows)
 	ok &= row.bits == bits && row.loadFactor == loadFactor &&

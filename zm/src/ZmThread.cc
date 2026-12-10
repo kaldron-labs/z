@@ -153,6 +153,7 @@ public:
     ReadGuard guard(m_watchLock);
     unsigned count = m_map.count_();
     auto storage = ZmScratch(Ztc::ThreadTelemetry, count);
+    auto captureNs = Zm::monotonicNS();
     auto i = m_map.citer();
     while (auto thread = i.key()) {
       if (match && !match(thread)) continue;
@@ -160,7 +161,7 @@ public:
       thread->telemetry(*data);
     }
     guard.unlock();
-    fn(storage.cspan());
+    fn(storage.cspan(), captureNs);
   }
 
 private:

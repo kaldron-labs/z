@@ -13,48 +13,39 @@ EOS retention, agent disconnection/reconnection, publisher replacement and
 window-close events. A source-attributed EOS leaves row references, selection
 and expansion intact. A new connection generation with the same publisher
 start time preserves them too; a changed start time retires the old subtree.
-Populated
-telemetry checks every row's key columns and grouping labels, including heap
-identity fields, enum names, hexadecimal hash addresses,
-database RAG and GTK path round trips. Two databases with matching child IDs
-check separate grouping, child-created placeholders, repeated updates and
-source teardown. Heaps are grouped by ID; each arena shows partition, size,
-alignment and sharding. Two arenas sharing an ID must reuse one group, and
-updates and sorted ID insertion preserve the selected arena's iterator.
-Field headings appear once on `heaps`; ID subgroup rows contain only the ID.
-`vshift` is not a key field.
-Links also arrive before their parent records. Later heap
-insertion checks sorted sibling paths, persistent iterators, selection and
-expansion; DB updates check RAG transitions with the heap branch collapsed.
-Model notification callbacks verify GTK thread affinity.
-Keyboard checks send Left/Right key events and verify collapse/expansion
-without moving the cursor. Left on a leaf selects its immediate parent without
-collapsing it; another Left collapses that parent. These checks focus a non-ID
-column to ensure arrows navigate the hierarchy rather than the cells.
-Repeated real cell rendering after warm-up checks that allocation counters on `ZDash.Value` do
-not increase.
-Both publishers are expanded before retirement, checking release of an
-expanded subtree while another publisher remains. The custom model deletes
-descendants before their parent and notifies GTK for each deletion.
-One rejected detail group is retired while inventory and heap delivery continue;
-a late reply for the cancelled group cannot add a row. The final burst closes
-the real window while telemetry remains queued, exercising the drain and
-callback teardown rather than closing only an idle dashboard.
-The burst spans multiple refresh quanta; the test requires partial drains and
-GTK events while telemetry remains queued, followed by delivery of the tail.
-Inventory alone has no detail groups. The GTK checks expand populated branches,
-verify the stable `ID` headings and group field labels, and ensure uncolored
-rows retain the GTK theme's foreground and background colors. RAG is confined
-to the status indicator. The fixture also checks default window/pane geometry
-and the selected-object details table: unquoted text, numeric alignment and
-thousands separators, typed dates including nanoseconds, alternating
-backgrounds, stable selection through sorted insertion, updated
-symbolic DB state/RAG and clearing on source retirement. The mapped fixture
-also exercises GTK keyboard bindings across every parent depth and leaf,
-including expansion, collapse, arrows, Home/End and page navigation. Detail records
-use independently admitted group IDs and the production subscription filter.
-The custom model reuses a named-heap string buffer; consumers inspect borrowed
-text before the next text read reuses that storage.
+Completed Hub and Queue snapshots mark missing link, pool, and queue rows as
+zombies. The title-bar brush sweeps those rows and preserves a live engine.
+The canonical record checks cover nested database keys and placeholders,
+heap arena identity, structured field formatting, flags, date/time values,
+GTK path round trips and notification affinity.
+
+The mapped browser check opens Threads and Heaps together, sorts Threads
+by CPU in both directions, and verifies that the selected TID and its
+10.01% reading survive the reorder. It drives disclosure with header clicks
+and Left/Right events. It scrolls a 2,048-row heap table independently of the
+outer pane, checks its fixed column headings and parent-marker indentation,
+then folds it from its pinned category header and uses Tab to reach the next
+category. Live GTK style changes
+exercise dark, light and equal foreground/background luminance.
+
+A repeated heap arena contributes once to the complete total. A missing
+arena in an incomplete capture leaves the aggregate unavailable. A secondary
+index resize changes a logical hash's resize total and leaves its primary
+entry count intact. Database checks compare footprint with growth, compare
+cumulative with recent cache misses and restore the selected table after
+folding and reopening the database.
+
+Queue and link frames captured two seconds apart arrive in the same fixture
+phase, followed by a duplicate link frame. Two 50.00% queues differ in drain
+and recent full events. The fixture follows the busy queue to its link,
+compares lifetime with recent link traffic and follows the link to its
+multiplexer. It checks an unbounded queue and an unresolved owner. Sweeping
+the selected Red zombie clears the details pane.
+
+Both publishers are expanded before retirement. The fixture checks that a
+rejected detail group and its late reply leave unrelated telemetry flowing.
+The final burst spans multiple refresh quanta. GTK must service events while
+telemetry is queued and close the mapped window with records still pending.
 
 The module exports `ZdashModule`; `zdash` loads it with `ZiModule` only when
 `ZDASH_TEST` names a module, resolves the factory, and invokes the

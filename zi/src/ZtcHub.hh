@@ -56,6 +56,7 @@ struct ZiAPI HubTelemetry {
   HubState::T	state = -1;
   uint32_t	nCxns = 0;
   uint32_t	nPendingCxns = 0;
+  bool		failedMeasured = false;
 
   RAG::T rag() const {
     switch (state) {
@@ -98,12 +99,21 @@ protected:
   void linkTransientDec_() { --m_transient; }
   void linkUpInc_() { ++m_up; }
   void linkUpDec_() { --m_up; }
+  void linkOccupancyAdd_(LinkState::T state, int delta) {
+    switch (state) {
+      case LinkState::Down: m_down += delta; break;
+      case LinkState::Up: m_up += delta; break;
+      case LinkState::Failed: m_failed += delta; break;
+      default: m_transient += delta; break;
+    }
+  }
   static void poolAdded_(Pool *);
   static void poolDeleted_(Pool *);
 
   ZmAtomic<unsigned>	m_down = 0;
   ZmAtomic<unsigned>	m_transient = 0;
   ZmAtomic<unsigned>	m_up = 0;
+  ZmAtomic<unsigned>	m_failed = 0;
   ZmAtomic<unsigned>	m_nLinks = 0;
 };
 

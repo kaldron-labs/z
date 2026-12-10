@@ -31,7 +31,7 @@ namespace ztlstxpackettest_ {
 
 enum { PlainSize = 16384, PacketSize = 113, Timeout = 15 };
 
-enum { Normal, Partial, Exhaustion, Overflow, Limited, FlushFail, HandshakeFail };
+enum { Normal, Partial, Exhaustion, Overflow, Limited, FlushFail, HandshakeFail, Traffic };
 
 struct FaultControl {
   ZmAtomic<unsigned>	armed{0}, attempts{0}, live{0}, acquired{0}, released{0};
@@ -80,7 +80,9 @@ static SendControl *sendControl = nullptr;
 
 struct State {
   uint8_t		plain[PlainSize];
-  ZmSemaphore		listening, done;
+  ZmSemaphore		listening, done, partialInput;
+  Ztc::LinkTelemetry	serverTraffic;
+  bool			sawPartial = false;
   ZmAtomic<unsigned>	errors{0}, packets{0}, protectedRecords{0};
   ZmAtomic<unsigned>	cliBytes{0}, srvBytes{0};
   unsigned		port = 0;
@@ -96,6 +98,7 @@ struct State {
   {
     for (unsigned i = 0; i < PlainSize; ++i) plain[i] = uint8_t(i * 31 + (i >> 4));
   }
+  unsigned payloadSize() const { return mode == Traffic ? 160 : PlainSize; }
   void fail()
   {
     ++errors;
@@ -107,7 +110,7 @@ template <typename Link> void sendPayload(Link &link)
 {
   auto &state = link.app()->state;
   auto	tx = link.txStream(link.app()->txBufAllocator);
-  tx << ZuSpan<const uint8_t>{state.plain, PlainSize} << Zi::flush();
+  tx << ZuSpan<const uint8_t>{state.plain, state.payloadSize()} << Zi::flush();
   if (tx.failed()) {
     state.fail();
     link.disconnect_();
@@ -119,7 +122,7 @@ int receivePayload(Link &link, Ztls::RxStream &rx, ZmAtomic<unsigned> &offset)
 {
   auto	  &state = link.app()->state;
   auto	   before = offset.load_();
-  uint64_t need = PlainSize - before, seen = 0;
+  uint64_t need = state.payloadSize() - before, seen = 0;
   int64_t  consumed = rx.consume(
     [&seen, need](ZuSpan<uint8_t> span) -> int64_t
   {
@@ -128,7 +131,8 @@ int receivePayload(Link &link, Ztls::RxStream &rx, ZmAtomic<unsigned> &offset)
   }, [&state, &offset](ZuSpan<uint8_t> span)
   {
     unsigned off = offset.load_();
-    if (span.length() > PlainSize - off || memcmp(span.data(), state.plain + off, span.length()))
+    if (span.length() > state.payloadSize() - off ||
+	memcmp(span.data(), state.plain + off, span.length()))
       state.fail();
     else
       offset = off + unsigned(span.length());
@@ -171,6 +175,13 @@ struct Client : Ztls::Client<Client> {
     void connected(Ztls::Connected)
     {
       auto &state = this->app()->state;
+      Ztc::LinkTelemetry sample;
+      this->telemetry(sample);
+      if (!sample.trafficMeasured || sample.rxCalls || sample.rxBytes ||
+          sample.txCalls || sample.txBytes) {
+	state.fail();
+	return;
+      }
       ++state.cliConnected;
       if (!this->cxn()->info().mps) {
 	state.fail();
@@ -178,6 +189,10 @@ struct Client : Ztls::Client<Client> {
       }
       state.output.socket = this->cxn()->info().socket;
       if (state.mode == Partial) state.output.connection = this->cxn();
+      if (state.mode == Traffic) {
+	sendTraffic(0, 100);
+	return;
+      }
       if (state.mode == Exhaustion || state.mode == FlushFail || state.mode == Limited) {
 	state.fault.armed = 1;
 	auto buf = this->app()->txBufAllocator->allocBuf(this, PlainSize);
@@ -205,13 +220,24 @@ struct Client : Ztls::Client<Client> {
 	sendPayload(*this);
       }
     }
+    void sendTraffic(unsigned offset, unsigned length)
+    {
+      auto app = this->app();
+      auto buf = app->txBufAllocator->allocBuf(this, length);
+      memcpy(buf->data(), app->state.plain + offset, length);
+      app->txRun([link = ZmRef(this), buf = ZuMv(buf), offset]() mutable {
+	auto &state = link->app()->state;
+	if (offset && link->send_({})) state.fail();
+	if (!link->send_(ZuMv(buf))) state.fail();
+      });
+    }
     void disconnected(bool) { this->app()->state.done.post(); }
     void connectFailed(bool) { this->app()->state.fail(); }
     int process(Ztls::RxStream &rx)
     {
       auto &state = this->app()->state;
       int   n = receivePayload(*this, rx, state.cliBytes);
-      if (state.cliBytes.load_() == PlainSize) this->disconnect_();
+      if (state.cliBytes.load_() == state.payloadSize()) this->disconnect_();
       return n;
     }
   };
@@ -234,7 +260,20 @@ struct Server : Ztls::Server<Server> {
     {
       auto &state = this->app()->state;
       int   n = receivePayload(*this, rx, state.srvBytes);
-      if (state.srvBytes.load_() == PlainSize) sendPayload(*this);
+      if (state.srvBytes.load_() == state.payloadSize()) {
+	if (state.mode == Traffic) {
+	  this->app()->rxRun([link = ZmRef(this), &state] {
+	    link->telemetry(state.serverTraffic);
+	    sendPayload(*link);
+	  });
+	} else {
+	  sendPayload(*this);
+	}
+      } else if (state.mode == Traffic && !state.sawPartial) {
+	state.sawPartial = true;
+	this->telemetry(state.serverTraffic);
+	state.partialInput.post();
+      }
       return n;
     }
   };
@@ -336,10 +375,24 @@ void workingPair(unsigned mode, unsigned failAt = unsigned(-1))
 	  connection->sync();
 	}
       }
+      if (mode == Traffic) {
+	ZuCheckRT(!state.partialInput.timedwait(Zm::now(Timeout)));
+	ZuCheckRT(state.serverTraffic.trafficMeasured && !state.serverTraffic.rxCalls &&
+	  !state.serverTraffic.rxBytes);
+	link->sendTraffic(100, 60);
+      }
       ZuCheckRT(!state.done.timedwait(Zm::now(Timeout)));
       ZuCheckRT(!state.done.timedwait(Zm::now(Timeout)));
+      Ztc::LinkTelemetry sample;
+      link->telemetry(sample);
+      ZuCheckRT(sample.trafficMeasured);
       ZuCheckRT(!state.errors.load_());
-      if (mode == HandshakeFail) {
+      if (mode == Traffic) {
+	ZuCheckRT(sample.txCalls == 2 && sample.txBytes == 160 &&
+	  sample.rxCalls == 1 && sample.rxBytes == 160);
+	ZuCheckRT(state.serverTraffic.rxCalls == 1 && state.serverTraffic.rxBytes == 160);
+      } else if (mode == HandshakeFail) {
+	ZuCheckRT(!sample.rxCalls && !sample.rxBytes && !sample.txCalls && !sample.txBytes);
 	ZuCheckRT(!state.cliConnected.load_() && state.fault.attempts.load_() == 1);
 	ZuCheckRT(!state.protectedRecords.load_() && !state.packetized.load_());
 	ZuCheckRT(!state.cliBytes.load_() && !state.srvBytes.load_() && !state.packets.load_());
@@ -350,6 +403,7 @@ void workingPair(unsigned mode, unsigned failAt = unsigned(-1))
 	ZuCheckRT(state.retainedPlain && state.retainedPlain->length == PlainSize);
 	ZuCheckRT(!memcmp(state.retainedPlain->data(), state.plain, PlainSize));
       } else if (mode == Exhaustion || mode == FlushFail) {
+	ZuCheckRT(!sample.txCalls && !sample.txBytes);
 	ZuCheckRT(!state.protectedRecords.load_() && !state.packetized.load_());
 	ZuCheckRT(!state.cliBytes.load_() && !state.srvBytes.load_());
 	ZuCheckRT(state.fault.attempts.load_() == failAt + 1);
@@ -365,8 +419,11 @@ void workingPair(unsigned mode, unsigned failAt = unsigned(-1))
 	ZuCheckRT(state.cliBytes.load_() == PlainSize && state.srvBytes.load_() == PlainSize);
 	ZuCheckRT(state.protectedRecords.load_() == 2 && state.packetized.load_() == 2);
 	ZuCheckRT(state.packets.load_() > 2 * PlainSize/cliPacket->capacity());
-	if (mode == Partial)
+	if (mode == Partial) {
 	  ZuCheckRT(state.output.shortWrites.load_() && state.output.blocked.load_());
+	  ZuCheckRT(sample.txCalls == 1 && sample.txBytes == PlainSize &&
+	    sample.rxCalls == 1 && sample.rxBytes == PlainSize);
+	}
       }
     }
     server.stopListening();
@@ -436,6 +493,7 @@ int main(int argc, char **argv)
   ZuTestMain();
   ZuTestCall(ztlstxpackettest_::workingPair, ztlstxpackettest_::Normal);
   ZuTestCall(ztlstxpackettest_::workingPair, ztlstxpackettest_::Partial);
+  ZuTestCall(ztlstxpackettest_::workingPair, ztlstxpackettest_::Traffic);
   ZuTestCall(ztlstxpackettest_::reservationPairs);
   ZuTestCall(ztlstxpackettest_::workingPair, ztlstxpackettest_::Overflow);
   ZuTestCall(ztlstxpackettest_::workingPair, ztlstxpackettest_::Limited);

@@ -213,11 +213,12 @@ public:
 	return opened;
       }
     }
+    auto mxID = ZuID{mx()->id()};
     for (unsigned i = 0; i < n; ++i) {
       auto &owner = queues[i]->owner;
       auto id = ZuID{} << "xdp." << ZuBoxed(ifindex()) << '.' << ZuBoxed(i) << '.';
-      owner.fill().identify(ZuID{mx()->id()}, ZuID{id} << "fill", Ztc::QueueType::Tx);
-      if (!i) owner.comp().identify(ZuID{mx()->id()}, ZuID{id} << "cq", Ztc::QueueType::Rx);
+      owner.fill().identify(mxID, ZuID{id} << "fill", Ztc::QueueType::Tx);
+      if (!i) owner.comp().identify(mxID, ZuID{id} << "cq", Ztc::QueueType::Rx);
     }
     m_rxSlots.length(ingress->count);
     for (auto &index : m_rxSlots) index = End;
@@ -356,16 +357,16 @@ private:
     wakeEvent.data.u32 = End;
     if (epoll_ctl(m_events, EPOLL_CTL_ADD, wakeFD(), &wakeEvent))
       return ioError("AF_XDP wake registration");
+    auto mxID = ZuID{mx()->id()};
     for (unsigned i = 0; i < m_queues.length(); ++i) {
       auto &queue = *m_queues[i];
       auto opened = queue.service.service(ifindex(), i, m_rxRingCount,
 	i ? 0 : m_txRingCount, i ? queue.owner.fd() : m_umemFD);
       if (opened.is<ZeException>()) return opened;
       auto id = ZuID{} << "xdp." << ZuBoxed(ifindex()) << '.' << ZuBoxed(i) << '.';
-      auto owner = ZuID{mx()->id()};
-      queue.service.rx().identify(owner, ZuID{id} << "rx", Ztc::QueueType::Rx,
+      queue.service.rx().identify(mxID, ZuID{id} << "rx", Ztc::QueueType::Rx,
 	queue.service.fd());
-      if (!i) queue.service.tx().identify(owner, ZuID{id} << "tx", Ztc::QueueType::Tx);
+      if (!i) queue.service.tx().identify(mxID, ZuID{id} << "tx", Ztc::QueueType::Tx);
       epoll_event event{};
       event.events = EPOLLIN;
       event.data.u32 = i;

@@ -70,6 +70,10 @@ friend Zfb::AsTable<"Ztc.fbs.DBTelemetry"> ZfbFmt(DBTelemetry *);
   uint8_t	active = 0;
   uint8_t	recovering = 0;
   uint8_t	replicating = 0;
+  uint64_t	nRows = UINT64_MAX;
+  uint64_t	sizeBytes = 0;
+  uint64_t	sizeTime = 0;
+  uint8_t	sizeBasis = 0;
 
   RAG::T rag() const {
     switch (state) {
@@ -104,7 +108,11 @@ ZfStruct(ZdbAPI, (DBTelemetry, FB),
   (active,		(Ctor<16>, Mutable),				UInt8),
   (recovering,		(Ctor<17>, Mutable),				UInt8),
   (replicating,		(Ctor<18>, Mutable),				UInt8),
-  ((rag, RdFn),		(Synthetic, Series, Enum<RAG::Map>),		Int8));
+  ((rag, RdFn),		(Synthetic, Series, Enum<RAG::Map>),		Int8),
+  (nRows,		(Ctor<19>, Mutable, Deflt<UINT64_MAX>),		UInt64),
+  (sizeBytes,		(Ctor<20>, Mutable, Deflt<0>),			UInt64),
+  (sizeTime,		(Ctor<21>, Mutable, Deflt<0>),			UInt64),
+  (sizeBasis,		(Ctor<22>, Mutable, Deflt<0>),			UInt8));
 
 struct ZdbAPI DB {
   using AllDBTablesFn = ZmFn<void(DBTable *), AllFnHeapID>;

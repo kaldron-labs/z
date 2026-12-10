@@ -493,7 +493,10 @@ public:
       auto link = ZmRef(m_link);
       if (link && (link->disconnecting() || !m_readyNotified)) break;
       if (!link && (!m_pendingReady || !m_app->running())) break;
+      uint64_t beforeCall = m_rxStream.length();
       int n = link ? link->process(m_rxStream) : m_app->processPending(this, m_rxStream);
+      if (link && m_rxStream.length() < beforeCall)
+	link->m_rxTraffic.add(beforeCall - m_rxStream.length());
       if (n < 0) {
 	disconnect_(true);
 	ok = false;
@@ -512,9 +515,14 @@ public:
     mx()->txInvoke([self = ZmRef(this), buf = ZuMv(buf), origin = ZmRef(origin), gen]() mutable {
       auto &io = self->txContext();
       auto count = self->Tx::txQueue.count_();
-      if (ZuUnlikely(!self->up() || io.state || count >= self->maxQueueLen())) {
+      bool full = count >= self->maxQueueLen();
+      if (ZuUnlikely(!self->up() || io.state || full)) {
+	if (full && origin) {
+	  auto &overflows = origin->m_txFull;
+	  overflows.store_(overflows.load_() + 1);
+	}
 	self->packetDone_(ZuMv(buf), false, ZuMv(origin), gen);
-	if (count >= self->maxQueueLen()) self->close();
+	if (full) self->close();
 	return;
       }
       self->addPacketOrigin_(ZuMv(origin), gen);
@@ -619,6 +627,7 @@ private:
 	  m_peerClosed = true;
 	  disconnect_(true);
 	} else {
+	  m_handshakeFailed = !m_handshook;
 	  m_app->error_(ZeEXCEPT(Error, "Ztls", Ztls::Error("Ztls_::rxStream()", n)));
 	  disconnect_(false);
 	}
@@ -800,6 +809,10 @@ private:
   void packetDone_(ZmRef<ZiIOBuf> buf, bool ok, ZmRef<Link> origin, uint64_t gen)
   {
     if (!origin) return;
+    if (ok) {
+      auto &out = origin->m_txOutCount;
+      out.store_(out.load_() + 1);
+    }
     origin->sent(ZuMv(buf), ok);
     if (!ok) m_app->rxRun([self = ZmRef(this), origin = ZuMv(origin), gen] {
       if (origin->cxn() == self.ptr() && self->m_bindGen == gen)
@@ -854,6 +867,7 @@ private:
   bool		m_draining = false;
   bool		m_receiving = false;
   bool		m_handshook = false;
+  bool		m_handshakeFailed = false;
   bool		m_txPending = false;
   bool		m_txDeferred = false;
   bool		m_peerClosed = false;
@@ -965,15 +979,16 @@ public:
     if (auto cxn = m_cxn; cxn && cxn->ready()) cxn->drainRx_();
   }
   StreamRef stream() { return impl(); }
-  TelKey telKey() const override { return {app()->telKey().template p<1>(), m_id}; }
+  TelKey telKey() const override {
+    return {app()->telKey().template p<1>(), m_id, Ztc::LinkType::TLS};
+  }
   void telemetry(Ztc::LinkTelemetry &data) const override
   {
     data.hubID = app()->telKey().template p<1>();
     data.id = m_id;
-    data.rxCalls = 0;
-    data.txCalls = 0;
-    data.rxBytes = 0;
-    data.txBytes = 0;
+    m_rxTraffic.read(data.rxCalls, data.rxBytes);
+    m_txTraffic.read(data.txCalls, data.txBytes);
+    data.trafficMeasured = true;
     data.reconnects = 0;
     data.type = Ztc::LinkType::TLS;
     data.state = state_();
@@ -1024,19 +1039,17 @@ private:
 
   void attach_(Cxn *cxn, uint64_t gen)
   {
-    auto oldState = state_();
     m_cxn = cxn;
     m_rxGen = gen;
     m_disconnecting = 0;
-    stateChanged_(oldState);
+    stateChanged_();
   }
-  void detach_(Cxn *cxn)
+  void detach_(Cxn *cxn, bool failed = false)
   {
     if (m_cxn != cxn) return;
-    auto oldState = state_();
     m_cxn = nullptr;
     m_disconnecting = 0;
-    stateChanged_(oldState);
+    state_(failed ? LinkState::Failed : LinkState::Down);
   }
   void lost_(Cxn *origin, bool peer, bool replacing = false)
   {
@@ -1064,9 +1077,8 @@ private:
 
   void closeStarted_()
   {
-    auto oldState = state_();
     m_disconnecting = 1;
-    stateChanged_(oldState);
+    stateChanged_();
   }
 
   void ready_(Cxn *cxn)
@@ -1220,24 +1232,25 @@ private:
       ZiAssert(
 	buf->skip <= buf->size && buf->length <= buf->size - buf->skip, "Ztls", (),
 	"TLS Tx plaintext bounds exceeded", return false);
+      unsigned length = buf->length;
       typename Cxn::PacketTarget output{cxn, impl(), target.gen, buf.ptr()};
       auto reservation = cxn->packetSink(output);
       cryptoClearError();
-      int n = Ztls_::txSendChunks(cxn, &reservation, buf->data(), buf->length);
+      int n = Ztls_::txSendChunks(cxn, &reservation, buf->data(), length);
       if (n) {
 	cxn->m_txClosing = 1;
 	cxn->close();
 	txError(ZeEXCEPT(Error, "Ztls", Ztls::Error("Ztls_::txSendChunks()", n)));
 	return false;
       }
+      m_txTraffic.add(length);
     }
     return !finish || cxn->finish_(target.gen, impl());
   }
 public:
   void packetized_(const ZiIOBuf *plaintext, ZmRef<ZiIOBuf> last)
   {
-    m_txInCount.store_(m_txInCount.load_() + 1);
-    m_txInBytes.store_(m_txInBytes.load_() + plaintext->length);
+    m_txIngress.add(plaintext->length);
     impl()->txProtected();
     impl()->txPacketized(plaintext, ZuMv(last));
   }
@@ -1272,7 +1285,10 @@ public:
     ZiAssert(app()->rxInvoked(), "Ztls", (), "TLS disconnect outside Rx thread", return);
     impl()->cancelReconn_();
     impl()->stopConnect_();
-    if (!m_cxn) return;
+    if (!m_cxn) {
+      state_(LinkState::Down);
+      return;
+    }
     if (!notify) {
       m_cxn->disconnect_(false);
       return;
@@ -1307,13 +1323,22 @@ protected:
 private:
   LinkState::T state_() const { return LinkState::T(m_state.load_()); }
 
-  void stateChanged_(LinkState::T oldState)
+  void stateChanged_()
   {
     auto newState = m_disconnecting.load_() ? LinkState::Disconnecting :
       !m_cxn ? LinkState::Down : m_cxn->ready() ? LinkState::Up : LinkState::Connecting;
-    m_state.store_(unsigned(newState));
-    if (oldState != newState) app()->linkState_(oldState, newState);
+    state_(newState);
   }
+
+protected:
+  void state_(LinkState::T state) {
+    auto old = LinkState::T(m_state.load_());
+    if (old == state) return;
+    m_state.store_(unsigned(state));
+    app()->linkState_(old, state);
+  }
+
+private:
 
   void rxQueueTelemetry(Ztc::QueueTelemetry &data) const
   {
@@ -1321,28 +1346,46 @@ private:
     data.id = m_id;
     data.inCount = m_rxInCount.load_();
     data.inBytes = m_rxInBytes.load_();
-    data.outBytes = 0;
+    uint64_t calls;
+    m_rxTraffic.read(calls, data.outBytes);
     data.outCount = 0;
     auto target = route();
     data.count = target.cxn ? target.cxn->rxChunkCount() : 0;
     data.size = 0;
     data.full = 0;
     data.type = Ztc::QueueType::Rx;
+    data.occupancyUnit = Ztc::QueueUnit::Buffers;
+    data.occupancyNs = 0;
+    data.capacityUnit = Ztc::QueueUnit::None;
+    data.departureUnit = Ztc::QueueUnit::Bytes;
+    data.fullMeasured = false;
+    data.ownerKind = Ztc::QueueOwnerKind::Link;
+    data.ownerProtocol = Ztc::LinkType::TLS;
+    data.ownerEngineID = data.ownerID;
+    data.ownerObjectID = data.id;
   }
 
   void txQueueTelemetry(Ztc::QueueTelemetry &data) const
   {
     data.ownerID = app()->telKey().template p<1>();
     data.id = m_id;
-    data.inCount = m_txInCount.load_();
-    data.inBytes = m_txInBytes.load_();
-    data.outCount = 0;
+    m_txIngress.read(data.inCount, data.inBytes);
     data.outBytes = 0;
+    data.outCount = m_txOutCount.load_();
     auto target = route();
     data.count = target.cxn ? target.cxn->txPacketCount() : 0;
-    data.size = 0;
-    data.full = 0;
+    data.size = target.cxn ? target.cxn->maxQueueLen() : 0;
+    data.full = m_txFull.load_();
     data.type = Ztc::QueueType::Tx;
+    data.occupancyUnit = Ztc::QueueUnit::Buffers;
+    data.occupancyNs = 0;
+    data.capacityUnit = Ztc::QueueUnit::Buffers;
+    data.departureUnit = Ztc::QueueUnit::Buffers;
+    data.fullMeasured = true;
+    data.ownerKind = Ztc::QueueOwnerKind::Link;
+    data.ownerProtocol = Ztc::LinkType::TLS;
+    data.ownerEngineID = data.ownerID;
+    data.ownerObjectID = data.id;
   }
 
   // immutable
@@ -1359,6 +1402,7 @@ private:
   // Application Rx.
   alignas(Zm::CacheLineSize)
   ZmRef<Cxn>		m_cxn;
+  Ztc::LinkTraffic	m_rxTraffic;
   uint64_t		m_rxGen = 0;
   ZmAtomic<uint64_t>	m_rxInCount{0};
   ZmAtomic<uint64_t>	m_rxInBytes{0};
@@ -1367,8 +1411,13 @@ private:
   // Application Tx publishes the physical route to stream writers.
   alignas(Zm::CacheLineSize)
   ZmRef<Cxn>		m_txCxn;
-  ZmAtomic<uint64_t>	m_txInCount{0};
-  ZmAtomic<uint64_t>	m_txInBytes{0};
+  Ztc::LinkTraffic	m_txTraffic;
+  Ztc::LinkTraffic	m_txIngress;
+
+  // Native Tx owns completion and overflow observations.
+  alignas(Zm::CacheLineSize)
+  ZmAtomic<uint64_t>	m_txOutCount = 0;
+  ZmAtomic<uint32_t>	m_txFull = 0;
 };
 
 template <typename App, typename Link>
@@ -1535,7 +1584,7 @@ void LinkCxn<App, Link>::stopping_(bool peer)
   if (m_retiring || m_binding || (m_link && m_link->binding_())) return;
   m_retiring = true;
   auto link = ZmRef(m_link);
-  if (link) link->detach_(this);
+  if (link) link->detach_(this, m_handshakeFailed || (peer && !m_handshook && m_receiving));
   m_link = nullptr;
   bool pending = m_pending;
   if (pending) {
@@ -1581,13 +1630,12 @@ void LinkCxn<App, Link>::scheduleTxInstall_()
     self->m_app->rxRun([self = ZuMv(self), installed] {
       if (!self->m_receiving) return;
       auto link = ZmRef(self->m_link);
-      auto oldState = link ? link->state_() : LinkState::Down;
       self->txInstalled_(installed);
       if (!installed) {
 	self->disconnect_(false);
 	return;
       }
-      if (link) link->stateChanged_(oldState);
+      if (link) link->stateChanged_();
       self->notifyReady_();
       if (self->m_receiving && !self->m_binding) self->processRx_();
     });
@@ -1759,6 +1807,7 @@ template <typename> friend class Client;
     cancelReconn_();
     m_connectBusy = true;
     m_connectStopping = false;
+    this->state_(LinkState::Connecting);
     auto attempt = ++m_connectAttempt;
     app()->beginDial_();
     if (auto ip = m_remote) {
@@ -1790,7 +1839,12 @@ template <typename> friend class Client;
     if (this->cxn()) return;
     m_connectBusy = false;
     impl()->connectRetired_();
-    if (!m_connectStopping) impl()->connectFailed(true);
+    if (!m_connectStopping) {
+      this->state_(LinkState::Failed);
+      impl()->connectFailed(true);
+    } else {
+      this->state_(LinkState::Down);
+    }
   }
   void connectClosed_() { m_connectBusy = false; }
   bool connectAttempt_(uint64_t attempt) const
@@ -1816,6 +1870,7 @@ template <typename> friend class Client;
     }
     if (m_connectStopping) {
       m_connectBusy = false;
+      this->state_(LinkState::Down);
       app()->endDial_();
       impl()->connectRetired_();
       return;
@@ -1828,7 +1883,10 @@ template <typename> friend class Client;
     if (!connectAttempt_(attempt)) return;
     m_connectBusy = false;
     impl()->connectRetired_();
-    impl()->connectFailed(transient);
+    if (!m_connectStopping) {
+      this->state_(LinkState::Failed);
+      impl()->connectFailed(transient);
+    }
   }
   void connectIP_(ZiIP ip)
   {
@@ -1875,7 +1933,9 @@ public:
   void connectFailed(bool transient)
   {
     ZiAssert(app()->rxInvoked(), "Ztls", (), "TLS connect failure outside Rx thread", return);
-    if (!m_connectStopping && (!transient || !retryConnect_0()))
+    if (m_connectStopping) return;
+    if (!this->cxn()) this->state_(LinkState::Failed);
+    if (!transient || !retryConnect_0())
       app()->error_(ZeEXCEPT(Error, "Ztls", "connect failed"));
   }
 protected:
@@ -2008,7 +2068,8 @@ public:
     data.transient = m_transient.load_();
     data.up = m_up.load_();
     data.reconn = 0;
-    data.failed = 0;
+    data.failed = m_failed.load_();
+    data.failedMeasured = true;
     data.nLinks = m_nLinks.load_();
     data.nCxns = m_liveCxns.count_();
     data.nPendingCxns = m_pendingCxns.load_();
@@ -2231,45 +2292,16 @@ private:
   void linkDeleted_(Ztc::Link *link, LinkState::T state)
   {
     if (m_links.del(link)) {
-      switch (state) {
-      case LinkState::Down:
-	Ztc::Hub::linkDownDec_();
-	break;
-      case LinkState::Up:
-	Ztc::Hub::linkUpDec_();
-	break;
-      default:
-	Ztc::Hub::linkTransientDec_();
-	break;
-      }
+      linkOccupancyAdd_(state, -1);
       Ztc::Hub::linkDeleted_(link);
     }
   }
 public:
   void linkState_(LinkState::T oldState, LinkState::T newState)
   {
-    switch (oldState) {
-    case LinkState::Down:
-      Ztc::Hub::linkDownDec_();
-      break;
-    case LinkState::Up:
-      Ztc::Hub::linkUpDec_();
-      break;
-    default:
-      Ztc::Hub::linkTransientDec_();
-      break;
-    }
-    switch (newState) {
-    case LinkState::Down:
-      Ztc::Hub::linkDownInc_();
-      break;
-    case LinkState::Up:
-      Ztc::Hub::linkUpInc_();
-      break;
-    default:
-      Ztc::Hub::linkTransientInc_();
-      break;
-    }
+    if (oldState == newState) return;
+    linkOccupancyAdd_(oldState, -1);
+    linkOccupancyAdd_(newState, 1);
   }
 private:
   bool asyncConfigured() const { return m_asyncThread != 0; }

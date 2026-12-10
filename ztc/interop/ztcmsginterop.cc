@@ -148,12 +148,13 @@ static void request()
 static void copy()
 {
   ZuTestScope(copy);
+  constexpr uint64_t CaptureNs = 716259384263;
   flatbuffers::FlatBufferBuilder peer;
   peer.ForceDefaults(true);
   auto shutdown = Peer::CreateShutdown(peer);
   auto publisher = peer.CreateString("publisher");
   auto telemetry = Peer::CreateTelemetry(peer, publisher, 0,
-    Peer::TelemetryBody::Shutdown, shutdown.Union());
+    Peer::TelemetryBody::Shutdown, shutdown.Union(), CaptureNs);
   peer.Finish(Peer::CreatePayload(peer, Peer::Body::Telemetry, telemetry.Union()));
   ZuBSpan original{peer.GetBufferPointer(), peer.GetSize()};
   ZuCheck(Zfb::verify<Ztc::Payload>(original));
@@ -173,6 +174,7 @@ static void copy()
   flatbuffers::Verifier verifier{bytes.data(), bytes.length()};
   ZuCheck(verifier.VerifyBuffer<Peer::Payload>(nullptr));
   auto value = Ztc::msgBody(msg).get<Ztc::Body::Telemetry>();
+  ZuCheck(value.get<Ztc::ZfField(Telemetry, captureNs)>() == CaptureNs);
   auto seq = value.field<Ztc::ZfField(Telemetry, seqNo)>();
   ZuCheck(seq); // Explicitly present zero survives the routing copy.
   if (!seq) return;
@@ -183,6 +185,26 @@ static void copy()
   Zfb::write<uint32_t>(const_cast<uint8_t *>(bytes.data()), UINT32_MAX);
   ZuCheck(Zfb::verify<Ztc::Msg>(owner->cspan()));
   ZuCheck(!Ztc::msg(owner->cspan())); // Ingress also verifies the nested root.
+}
+
+static void captureTime()
+{
+  ZuTestScope(captureTime);
+  constexpr uint64_t CaptureNs = 5123456789;
+  Ztc::Builder builder{allocFrame()};
+  auto nested = builder.startNested();
+  auto publisher = builder.string("publisher");
+  auto value = Zfb::save(builder, Ztc::Shutdown{});
+  auto telemetry = Ztc::saveTelemetry(
+    builder, publisher, 23, Ztc::TelemetryBody::Shutdown, value, CaptureNs);
+  auto wire = builder.finish(Ztc::saveMsg(builder, nested, Ztc::Body::Telemetry, telemetry));
+  flatbuffers::Verifier outer{wire.data(), wire.length()};
+  ZuCheck(Peer::VerifyMsgBuffer(outer), (return));
+  auto bytes = Peer::GetMsg(wire.data())->data();
+  flatbuffers::Verifier inner{bytes->data(), bytes->size()};
+  ZuCheck(inner.VerifyBuffer<Peer::Payload>(nullptr), (return));
+  auto decoded = flatbuffers::GetRoot<Peer::Payload>(bytes->data())->body_as_Telemetry();
+  ZuCheck(decoded && decoded->seq_no() == 23 && decoded->capture_ns() == CaptureNs);
 }
 
 namespace Bench {
@@ -352,5 +374,6 @@ int main(int argc, char **argv)
   ZuTestCall(schema<Ztc::Payload>);
   ZuTestCall(request);
   ZuTestCall(copy);
+  ZuTestCall(captureTime);
   return 0;
 }

@@ -32,6 +32,10 @@ inline ZuTime::MatchInt<T, ZuTime>::T
 now(T d) { ZuTime t = now(); return t += d; }
 inline ZuTime now(const ZuTime &d) { ZuTime t = now(); return t += d; }
 
+// Monotonic nanoseconds, comparable within the current process lifetime.
+// Zero indicates that a reading could not be obtained.
+ZmExtern uint64_t monotonicNS();
+
 ZmExtern void sleep(ZuTime);
 
 #ifdef _WIN32

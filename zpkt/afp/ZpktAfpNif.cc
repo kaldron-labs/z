@@ -211,6 +211,7 @@ Nif::Result Nif::activate()
   m_rxPackets = m_rxBytes = m_rxDiscard = 0;
   m_txAccepted = m_txBytes = m_txRetired = m_txRetiredBytes = 0;
   m_drops = 0;
+  m_dropsMeasured = false;
   m_rxBufferBytes = effective;
   m_bypass = bypass;
   m_gate = ((m_gate.load_() & RunMask) + RunStep) | Ready;
@@ -587,6 +588,7 @@ uint64_t Nif::sampleDrops() const
     socklen_t length = sizeof(stats);
     if (::getsockopt(m_fd, SOL_PACKET, PACKET_STATISTICS, &stats, &length) == 0 &&
 	length >= sizeof(stats)) {
+      m_dropsMeasured = true;
       uint64_t total;
       m_drops = __builtin_add_overflow(m_drops, stats.tp_drops, &total) ? UINT64_MAX : total;
     }
@@ -641,11 +643,17 @@ unsigned Nif::allQueues(Ztc::QueueMgr::AllFn fn) const
     rx.data.ownerID = tx.data.ownerID = owner;
     rx.data.id = ZuID{name} << "rx";
     tx.data.id = ZuID{name} << "tx";
+    rx.data.ownerKind = tx.data.ownerKind = Ztc::QueueOwnerKind::Multiplexer;
+    rx.data.ownerObjectID = tx.data.ownerObjectID = rx.data.ownerID;
+    rx.data.departureUnit = tx.data.departureUnit = Ztc::QueueUnit::Packets;
+    rx.data.capacityUnit = tx.data.capacityUnit = Ztc::QueueUnit::Packets;
+    tx.data.occupancyUnit = Ztc::QueueUnit::Packets;
     rx.data.type = Ztc::QueueType::Rx;
     tx.data.type = Ztc::QueueType::Tx;
     rx.data.size = m_pools.rx()->count;
     rx.data.outCount = m_rxPackets;
     rx.data.outBytes = m_rxBytes;
+    rx.data.fullMeasured = m_dropsMeasured;
     rx.data.full = drops > UINT32_MAX ? UINT32_MAX : unsigned(drops);
     tx.data.size = m_pools.txCapacity();
     tx.data.count = m_pending.load_();

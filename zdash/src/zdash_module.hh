@@ -52,7 +52,16 @@ struct ModuleHost {
   ZmFn<void()> stop;				// any thread
   GtkTreeModel *model = nullptr;		// GTK
   GtkWindow *window = nullptr;			// GTK
-  GtkTreeView *treeView = nullptr;		// GTK
+  GtkWidget *browser = nullptr;		// GTK
+  ZmFn<bool(GtkTreeIter)> select_;		// GTK; reveal canonical row
+  ZmFn<const void *(GtkTreeIter)> identity_;	// GTK
+  ZmFn<bool(GtkTreeIter)> zombie_;		// GTK
+  ZmFn<GtkButton *()> action_;		// GTK
+  ZmFn<const void *()> selected_;		// GTK
+  ZmFn<bool(GtkTreeIter, bool)> expand_;	// GTK
+  ZmFn<bool(GtkTreeIter)> expanded_;	// GTK
+  ZmFn<GtkWidget *(GtkTreeIter)> header_;	// GTK; visible disclosure
+  ZmFn<GtkTreeView *(GtkTreeIter)> table_;	// GTK; visible row run
   GtkTreeView *details = nullptr;		// GTK
   int publisherCol = 0;
   int deviceCol = 0;

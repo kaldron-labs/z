@@ -40,7 +40,7 @@ struct Options {
 static void capture(Reports &reports, unsigned phase) {
   Ztc::HashMgr::capture([](Ztc::Hash *hash) {
     return workload(hash->telKey().p<0>());
-  }, [&reports, phase](ZuSpan<const Ztc::HashTelemetry> rows) {
+  }, [&reports, phase](ZuSpan<const Ztc::HashTelemetry> rows, uint64_t) {
     for (const auto &data : rows) {
       Report report;
       static_cast<Ztc::HashTelemetry &>(report) = data;

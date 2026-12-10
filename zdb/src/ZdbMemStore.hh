@@ -639,18 +639,6 @@ Offset saveTuple(B &fbb, const XFields &xFields, ZuSpan<const Value> tuple) {
   return fbb.endTable(table);
 }
 
-// update tuple
-inline void updTuple(const ZfVFieldArray &fields, Tuple &data, Tuple &&update) {
-  ZmAssert(fields.length() == data.length());
-  ZmAssert(data.length() == update.length());
-  unsigned n = data.length();
-  for (unsigned i = 0; i < n; i++)
-    if (fields[i]->props & ZfVFieldProp::Mutable()) {
-      ZmAssert(update[i].type());
-      data[i] = ZuMv(update[i]);
-    }
-}
-
 // extract key from tuple
 inline Tuple extractKey(const XFields &fields, const Tuple &data) {
   Tuple key(fields.length()); // not {}
@@ -745,9 +733,15 @@ public:
     m_mx->invoke(ZuFwd<Args>(args)..., m_sid);
   }
 
+  uint64_t bytes() const { return m_bytes.load_(); }
+  void resize(uint64_t removed, uint64_t added) {
+    m_bytes.store_(m_bytes.load_() - removed + added);
+  }
+
 private:
   ZiMultiplex		*m_mx = nullptr;
   unsigned		m_sid = ZuCmp<unsigned>::null();
+  ZmAtomic<uint64_t>	m_bytes;
 };
 
 // --- in-memory data store table
@@ -943,6 +937,8 @@ ZfStruct(ZdbAPI, (MemStoreCf, Cf),
 template <typename StoreTbl_>
 class Store_ : public Zdb_::Store, public Store__ {
 public:
+  StoreSize size() const override { return {bytes(), 0, SizeBasis::Memory}; }
+
   using StoreTbl = StoreTbl_;
 private:
   using StoreTbls = StoreTbls_<StoreTbl>;
@@ -990,6 +986,7 @@ public:
       m_storeTbls->clean();
       m_storeTbls = nullptr;
       m_nShards = 0;
+      resize(bytes(), 0);
     }
   }
 

@@ -201,7 +201,11 @@ ZfStruct(ZdbSLAPI, (StoreCf, Cf),
 	(synchronous, (Mutable, Enum<Synchronous::Map>),	Int8));
 
 class ZdbSLAPI Store : public Zdb_::Store {
+  friend class StoreTbl;
+
 public:
+  StoreSize size() const override { return m_size.get(); }
+
   InitResult init(const ZfCf::AnyNode *, ZiMultiplex *, unsigned, FailFn);
   void final();
   void start(StartFn);
@@ -229,7 +233,12 @@ private:
   void stop_(StopFn);
   void stop_1(StopFn);
   void startup_();
+  void queueSize();
+  void refreshSize();
+  void refreshSize(const char *path);
 
+  StoreSizeCache	m_size;
+  bool			m_sizeQueued = false;
   Zdb_::String		m_connection;
   ZiMultiplex		*m_mx = nullptr;
   unsigned		m_sid = 0;

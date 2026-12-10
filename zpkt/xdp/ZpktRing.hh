@@ -60,9 +60,22 @@ public:
     auto pending = unsigned(producer - consumer);
     data.count = pending > m_size ? m_size : pending;
     data.size = m_size;
-    data.full = m_full;
-    if constexpr (!Producer && ZuIsSame<Entry, xdp_desc>{})
-      data.full = m_frozen ? m_kernelFull : kernelFull();
+    constexpr auto unit =
+      ZuIsSame<Entry, xdp_desc>{} ? Ztc::QueueUnit::Packets : Ztc::QueueUnit::Buffers;
+    data.occupancyUnit = data.capacityUnit = data.departureUnit = unit;
+    data.ownerKind = Ztc::QueueOwnerKind::Multiplexer;
+    data.ownerObjectID = m_ownerID;
+    if constexpr (Producer) {
+      data.full = m_full.load_();
+      data.fullMeasured = true;
+    } else if constexpr (ZuIsSame<Entry, xdp_desc>{}) {
+      if (m_frozen) {
+	data.full = m_kernelFull;
+	data.fullMeasured = m_kernelFullMeasured;
+      } else {
+	data.fullMeasured = kernelFull(data.full);
+      }
+    }
   }
   // Capture before closing the socket; retained views need no live mapping.
   void freeze() {
@@ -72,7 +85,7 @@ public:
       m_finalProd = *m_prod;
     }
     if constexpr (!Producer && ZuIsSame<Entry, xdp_desc>{})
-      m_kernelFull = kernelFull();
+      m_kernelFullMeasured = kernelFull(m_kernelFull);
     m_frozen = true;
   }
 
@@ -117,6 +130,7 @@ public:
     m_size = count;
     m_finalProd = p; m_finalCons = c;
     m_full = m_kernelFull = 0;
+    m_kernelFullMeasured = false;
     m_frozen = false;
     m_cursor = Producer ? p : c;
     m_peer = Producer ? c : p;
@@ -156,26 +170,26 @@ public:
     ZmAssert_(!m_pending);
     if (!m_count || !n) return 0;
     if constexpr (Producer) {
-      if (n > m_count) { ++m_full; return 0; }
+      if (n > m_count) { m_full.store_(m_full.load_() + 1); return 0; }
     } else if (n > m_count) n = m_count;
     unsigned available;
     if constexpr (Producer) available = m_count - unsigned(m_cursor - m_peer);
     else available = unsigned(m_peer - m_cursor);
     if (available < n) available = this->available();
     if constexpr (Producer) {
-      if (available < n) { ++m_full; return 0; }
+      if (available < n) { m_full.store_(m_full.load_() + 1); return 0; }
     } else if (n > available) n = available;
     m_pending = n;
     return n;
   }
 
-  template <bool P = Producer, typename = ZuIfT<P && Producer>>
+  template <bool P = Producer, ZuIfT<P && Producer, int> = 0>
   unsigned reserveUpTo(unsigned limit) {
     ZmAssert_(!m_pending);
     if (!m_count || !limit) return 0;
     auto space = m_count - unsigned(m_cursor - m_peer);
     if (space < limit) space = available();
-    if (space < limit) { ++m_full; limit = space; }
+    if (space < limit) { m_full.store_(m_full.load_() + 1); limit = space; }
     m_pending = limit;
     return limit;
   }
@@ -191,7 +205,7 @@ public:
 
   void commit() { commit_(m_pending); }
 
-  template <bool P = Producer, typename = ZuIfT<P && Producer>>
+  template <bool P = Producer, ZuIfT<P && Producer, int> = 0>
   void commit(unsigned n) {
     ZmAssert_(n <= m_pending);
     commit_(n);
@@ -213,16 +227,17 @@ private:
     else *m_cons = m_cursor;
   }
 
-  uint32_t kernelFull() const {
-    if (m_fd < 0) return 0;
+  bool kernelFull(uint32_t &full) const {
+    if (m_fd < 0) return false;
     xdp_statistics stats{};
     socklen_t length = sizeof(stats);
     int saved = errno;
     bool ok = !getsockopt(m_fd, SOL_XDP, XDP_STATISTICS, &stats, &length);
     errno = saved;
     if (!ok || length < offsetof(xdp_statistics, rx_ring_full) + sizeof(stats.rx_ring_full))
-      return 0;
-    return stats.rx_ring_full > UINT32_MAX ? UINT32_MAX : uint32_t(stats.rx_ring_full);
+      return false;
+    full = stats.rx_ring_full > UINT32_MAX ? UINT32_MAX : uint32_t(stats.rx_ring_full);
+    return true;
   }
   ZuID		m_ownerID, m_id;
   RingQueueType	m_type = -1;
@@ -230,6 +245,7 @@ private:
   unsigned	m_size = 0;
   uint32_t	m_finalProd = 0, m_finalCons = 0, m_kernelFull = 0;
   bool		m_frozen = false;
+  bool		m_kernelFullMeasured = false;
   Atomic		*m_prod = nullptr;
   Atomic		*m_cons = nullptr;
   Atomic		*m_flags = nullptr;
@@ -241,7 +257,7 @@ private:
   uint32_t	m_cursor = 0;
   uint32_t	m_peer = 0;
   unsigned	m_pending = 0;
-  uint32_t	m_full = 0; // owner-only failed capacity reservations
+  Atomic	m_full = 0; // owner writes failed capacity reservations
 };
 
 using RxRing = Ring<xdp_desc, false>;

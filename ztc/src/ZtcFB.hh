@@ -98,7 +98,10 @@ Zfb::AsTable<"Ztc.fbs.Ack"> ZfbFmt(Ack *);
 
 ZfStruct(ZtcAPI, (EOS, FB),
   (id,		(Ctor<0>),	String),
-  (seqNo,	(Ctor<1>),	UInt64));
+  (seqNo,	(Ctor<1>),	UInt64),
+  (incomplete,	(Ctor<2>, Deflt<false>), Bool),
+  (captureNs,	(Ctor<3>, Deflt<0>), UInt64),
+  (recordCount,	(Ctor<4>),	UInt32));
 Zfb::AsTable<"Ztc.fbs.EOS"> ZfbFmt(EOS *);
 
 ZfStruct(ZtcAPI, (Error, FB),
@@ -146,8 +149,11 @@ ZfStruct(ZtcAPI, (HashTelemetry, FB),
   (count,		(Ctor<4>, Mutable, Series),		UInt64),
   (maxCount,		(Ctor<5>, Mutable, Series),		UInt64),
   (effLoadFactor,	(Ctor<3>, Mutable, Series, NDP<2>),	Float),
-  (resized,		(Ctor<7>),				UInt32),
-  ((rag, RdFn),		(Synthetic, Series, Enum<RAG::Map>),	Int8));
+  (resized,		(Ctor<7>, Mutable),			UInt32),
+  ((rag, RdFn),		(Synthetic, Series, Enum<RAG::Map>),	Int8),
+  (logicalID,		(Ctor<12>, Deflt<0>),			UInt64),
+  (indexID,		(Ctor<13>, Deflt<0>),			UInt32),
+  (primary,		(Ctor<14>, Deflt<0>),			Bool));
 Zfb::AsTable<"Ztc.fbs.HashTelemetry"> ZfbFmt(HashTelemetry *);
 
 ZuAssert((ZuIsSame<
@@ -190,7 +196,11 @@ ZfStruct(ZtcAPI, (MxTelemetry, FB),
   (ll,		(Ctor<11>),					UInt8),
   (priority,	(Ctor<12>),					UInt8),
   (nThreads,	(Ctor<13>),					UInt8),
-  ((rag, RdFn),	(Synthetic, Series, Enum<RAG::Map>),		Int8));
+  ((rag, RdFn),	(Synthetic, Series, Enum<RAG::Map>),		Int8),
+  (rxBufMin,	(Ctor<14>, Mutable),				UInt32),
+  (rxBufMax,	(Ctor<15>, Mutable),				UInt32),
+  (txBufMin,	(Ctor<16>, Mutable),				UInt32),
+  (txBufMax,	(Ctor<17>, Mutable),				UInt32));
 Zfb::AsTable<"Ztc.fbs.MxTelemetry"> ZfbFmt(MxTelemetry *);
 
 ZuAssert((ZuIsSame<
@@ -202,6 +212,16 @@ namespace QueueType {
   Zfb::AsEnum<"Ztc.fbs.QueueType"> ZfbFmt(Map *);
 }
 
+namespace QueueUnit {
+  ZtEnumMap(ZtcAPI, QueueUnit, Map, "None", "Count", "Bytes", "Packets", "Buffers", "Tasks");
+  Zfb::AsEnum<"Ztc.fbs.QueueUnit"> ZfbFmt(Map *);
+}
+
+namespace QueueOwnerKind {
+  ZtEnumMap(ZtcAPI, QueueOwnerKind, Map, "None", "Link", "Pool", "Multiplexer");
+  Zfb::AsEnum<"Ztc.fbs.QueueOwnerKind"> ZfbFmt(Map *);
+}
+
 ZfStruct(ZtcAPI, (QueueTelemetry, FB),
   (ownerID,	(Ctor<0>, Keys<0>),				String),
   (id,		(Ctor<1>, Keys<0>),				String),
@@ -211,14 +231,23 @@ ZfStruct(ZtcAPI, (QueueTelemetry, FB),
   (inCount,	(Ctor<4>, Mutable, Series, Delta),		UInt64),
   (outCount,	(Ctor<5>, Mutable, Series, Delta),		UInt64),
   (count,	(Ctor<6>, Mutable, Series),			UInt64),
-  (size,	(Ctor<7>),					UInt32),
+  (size,	(Ctor<7>, Mutable),				UInt32),
   (full,	(Ctor<8>, Mutable, Series, Delta),		UInt32),
-  ((rag, RdFn),	(Synthetic, Series, Enum<RAG::Map>),		Int8));
+  ((rag, RdFn),	(Synthetic, Series, Enum<RAG::Map>),		Int8),
+  (occupancyUnit, (Ctor<10>, Mutable, Enum<QueueUnit::Map>, Deflt<0>), Int8),
+  (capacityUnit, (Ctor<11>, Mutable, Enum<QueueUnit::Map>, Deflt<0>), Int8),
+  (departureUnit, (Ctor<12>, Mutable, Enum<QueueUnit::Map>, Deflt<0>), Int8),
+  (fullMeasured, (Ctor<13>, Mutable, Deflt<false>),		Bool),
+  (ownerKind,	(Ctor<14>, Keys<0>, Enum<QueueOwnerKind::Map>, Deflt<0>), Int8),
+  (ownerProtocol, (Ctor<15>, Keys<0>, Enum<LinkType::Map>, Deflt<-1>), Int8),
+  (ownerEngineID, (Ctor<16>, Keys<0>),				String),
+  (ownerObjectID, (Ctor<17>, Keys<0>),				String),
+  (occupancyNs, (Ctor<18>, Mutable, Deflt<0>),			UInt64));
 Zfb::AsTable<"Ztc.fbs.QueueTelemetry"> ZfbFmt(QueueTelemetry *);
 
 ZuAssert((ZuIsSame<
   ZuStructKeyT<Zfb::View<QueueTelemetry>>::Types,
-  decltype(ZuDeclVal<const Queue &>().telKey())::Types>{}));
+  Queue::FullKey::Types>{}));
 
 ZfStruct(ZtcAPI, (HubTelemetry, FB),
   (linkType,	(Ctor<11>, Keys<0>, Enum<LinkType::Map>),	Int8),
@@ -236,7 +265,8 @@ ZfStruct(ZtcAPI, (HubTelemetry, FB),
   (state,	(Ctor<12>, Mutable, Enum<EngineState::Map>),	Int8),
   ((rag, RdFn),	(Synthetic, Series, Enum<RAG::Map>),		Int8),
   (nCxns,	(Ctor<13>, Mutable, Series, Deflt<0>),		UInt32),
-  (nPendingCxns, (Ctor<14>, Mutable, Series, Deflt<0>),	UInt32));
+  (nPendingCxns, (Ctor<14>, Mutable, Series, Deflt<0>),	UInt32),
+  (failedMeasured, (Ctor<15>, Mutable, Deflt<false>),		Bool));
 Zfb::AsTable<"Ztc.fbs.HubTelemetry"> ZfbFmt(HubTelemetry *);
 
 ZuAssert((ZuIsSame<
@@ -251,9 +281,10 @@ ZfStruct(ZtcAPI, (LinkTelemetry, FB),
   (rxBytes,	(Ctor<4>, Mutable, Series, Delta),		UInt64),
   (txBytes,	(Ctor<5>, Mutable, Series, Delta),		UInt64),
   (reconnects,	(Ctor<6>, Mutable, Series, Delta),		UInt32),
-  (type,	(Ctor<7>, Enum<LinkType::Map>),			Int8),
+  (type,	(Ctor<7>, Keys<0>, Enum<LinkType::Map>),		Int8),
   (state,	(Ctor<8>, Mutable, Enum<LinkState::Map>),	Int8),
-  ((rag, RdFn),	(Synthetic, Series, Enum<RAG::Map>),		Int8));
+  ((rag, RdFn),	(Synthetic, Series, Enum<RAG::Map>),		Int8),
+  (trafficMeasured, (Ctor<9>, Mutable, Deflt<false>),		Bool));
 Zfb::AsTable<"Ztc.fbs.LinkTelemetry"> ZfbFmt(LinkTelemetry *);
 
 ZuAssert((ZuIsSame<
@@ -270,7 +301,7 @@ ZfStruct(ZtcAPI, (PoolTelemetry, FB),
   (idle,	(Ctor<6>, Mutable, Series),			UInt16),
   (busy,	(Ctor<7>, Mutable, Series),			UInt16),
   (down,	(Ctor<8>, Mutable, Series),			UInt16),
-  (type,	(Ctor<9>, Enum<LinkType::Map>),			Int8),
+  (type,	(Ctor<9>, Keys<0>, Enum<LinkType::Map>),		Int8),
   (state,	(Ctor<10>, Mutable, Enum<PoolState::Map>),	Int8),
   ((rag, RdFn),	(Synthetic, Series, Enum<RAG::Map>),		Int8));
 Zfb::AsTable<"Ztc.fbs.PoolTelemetry"> ZfbFmt(PoolTelemetry *);

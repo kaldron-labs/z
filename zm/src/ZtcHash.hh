@@ -47,6 +47,9 @@ struct HashTelemetry {
   uint8_t	cBits = 0;
   uint8_t	linear = 0;
   uint8_t	shadow = 0;
+  uint64_t	logicalID = 0;	// zero is absent on older records
+  uint32_t	indexID = 0;
+  bool		primary = false;
 
   RAG::T rag() const {
     if (resized) return RAG::Red;
@@ -60,6 +63,7 @@ struct HashTelemetry {
 
 struct Hash {
   ZuDerive(TelKey, (ZuTuple<ZuCSpan, uintptr_t>));
+  static ZmAPI uint64_t nextID();
   virtual TelKey telKey() const = 0;
   virtual void telemetry(HashTelemetry &) const = 0;
 };
@@ -72,7 +76,7 @@ private:
 public:
   using MatchFn = ZmFn<bool(Hash *), AllFnHeapID>;
   using CaptureFn =
-    ZmFn<void(ZuSpan<const HashTelemetry>), AllFnHeapID>;
+    ZmFn<void(ZuSpan<const HashTelemetry>, uint64_t), AllFnHeapID>;
 
 private:
   static WatchLock &watchLock_();

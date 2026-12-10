@@ -27,6 +27,7 @@
 #include <zof/ZmAssert.hh>
 #include <zof/ZmGuard.hh>
 #include <zof/ZmScratch.hh>
+#include <zof/ZmTime.hh>
 #include <zof/ZiLog.hh>
 #include <zof/ZiMultiplex.hh>
 #include <zof/ZpktNif.hh>
@@ -467,7 +468,8 @@ Nif::Result Nif::activate()
   m_stopDeadline = {};
   m_rxReturned = 0;
   resetWake();
-  m_rxDepthRequested = m_rxDepth = 0;
+  m_rxDepthRequested = 0;
+  m_rxDepthNs = 0;
   ackWake();
   return {};
 }
@@ -843,7 +845,13 @@ void Nif::rx()
     if (woken()) return;
     if (m_rxDepthRequested.load_() && m_rxDepthRequested.xch(0)) {
       int count = rte_eth_rx_queue_count(m_port, 0);
-      m_rxDepth.store_(count > 0 ? unsigned(count) : 0);
+      auto sampledNs = count >= 0 ? Zm::monotonicNS() : 0;
+      // A zero stamp also marks publication in progress. Publish the depth
+      // before its new timestamp so the capture worker can sample the pair.
+      m_rxDepthNs.store_(0);
+      ZmAtomic_release();
+      if (sampledNs) m_rxDepth.store_(unsigned(count));
+      m_rxDepthNs = sampledNs;
     }
     if ((m_rxReturned && m_rxReturned.xch(0)) || receive(true)) {
       spin = m_config.spin;
@@ -893,6 +901,7 @@ void Nif::status()
 struct QueueView : public Ztc::Queue {
   ZuID		owner, id;
   rte_eth_stats	stats{};
+  uint64_t	depthNs;
   unsigned	depth, captureFrames;
   uint16_t	port;
   Ztc::QueueType::T type;
@@ -901,9 +910,10 @@ struct QueueView : public Ztc::Queue {
   QueueView(
     ZuID owner_, ZuID id_, uint16_t port_, Ztc::QueueType::T type_,
     const rte_eth_stats &stats_, bool haveStats_,
-    unsigned depth_ = 0, unsigned captureFrames_ = 0)
+    unsigned depth_ = 0, uint64_t depthNs_ = 0, unsigned captureFrames_ = 0)
   :
-    owner{owner_}, id{id_}, stats{stats_}, depth{depth_}, captureFrames{captureFrames_},
+    owner{owner_}, id{id_}, stats{stats_}, depthNs{depthNs_},
+    depth{depth_}, captureFrames{captureFrames_},
     port{port_}, type{type_}, haveStats{haveStats_}
   { }
 
@@ -911,12 +921,21 @@ struct QueueView : public Ztc::Queue {
   void telemetry(Ztc::QueueTelemetry &data) const override {
     data = {};
     data.ownerID = owner; data.id = id; data.type = type;
+    data.ownerKind = Ztc::QueueOwnerKind::Multiplexer;
+    data.ownerObjectID = owner;
+    data.capacityUnit = Ztc::QueueUnit::Packets;
     if (type == Ztc::QueueType::Rx) {
       rte_eth_rxq_info info{};
       if (captureFrames) data.size = captureFrames;
       else if (!rte_eth_rx_queue_info_get(port, 0, &info)) data.size = info.nb_desc;
-      data.count = depth;
+      if (depthNs) {
+	data.occupancyNs = depthNs;
+	data.count = depth;
+	data.occupancyUnit = Ztc::QueueUnit::Packets;
+      }
       if (haveStats) {
+	data.departureUnit = Ztc::QueueUnit::Packets;
+	data.fullMeasured = true;
 	data.outCount = stats.ipackets;
 	data.outBytes = stats.ibytes;
 	data.full = RTE_MIN(stats.imissed, uint64_t(UINT32_MAX));
@@ -924,7 +943,11 @@ struct QueueView : public Ztc::Queue {
     } else {
       rte_eth_txq_info info{};
       if (!rte_eth_tx_queue_info_get(port, 0, &info)) data.size = info.nb_desc;
-      if (haveStats) { data.inCount = stats.opackets; data.inBytes = stats.obytes; }
+      if (haveStats) {
+	data.departureUnit = Ztc::QueueUnit::Packets;
+	data.outCount = stats.opackets;
+	data.outBytes = stats.obytes;
+      }
     }
   }
 };
@@ -938,10 +961,13 @@ unsigned Nif::allQueues(Ztc::QueueMgr::AllFn fn) const
   auto owner = ZuID{mx()->id()};
   auto name = ZuID{} << "dpdk." << m_config.port << '.';
   // The application Rx owner samples dataplane depth on its next turn.
+  uint64_t depthNs = m_rxDepthNs;
   auto depth = m_rxDepth.load_();
+  ZmAtomic_acquire();
+  if (depthNs != m_rxDepthNs.load_()) depthNs = 0;
   m_rxDepthRequested.store_(1);
   QueueView rx{owner, ZuID{name} << "rx", m_port, Ztc::QueueType::Rx,
-    stats, haveStats, depth, m_captureFrames};
+    stats, haveStats, depth, depthNs, m_captureFrames};
   QueueView tx{owner, ZuID{name} << "tx", m_port, Ztc::QueueType::Tx, stats, haveStats};
   fn(&rx);
   fn(&tx);

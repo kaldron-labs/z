@@ -100,6 +100,7 @@ private:
   ZmAtomic<unsigned> m_rxReturned{0};
   mutable ZmAtomic<unsigned> m_rxDepthRequested{0};
   ZmAtomic<unsigned> m_rxDepth{0};
+  ZmAtomic<uint64_t> m_rxDepthNs{0};
   int		m_rxFD = -1;
   rte_mbuf	*m_rxSuffix[RxBurstAlign];
   unsigned	m_rxPos = 0, m_rxEnd = 0;

@@ -108,6 +108,7 @@ private:
   unsigned		m_bypass = BypassOff, m_rxBufferBytes = 0;
   mutable ZmLock	m_observe;
   mutable uint64_t	m_drops = 0;
+  mutable bool		m_dropsMeasured = false;
 
   // High bits distinguish runs. The low word carries admission, arm and the
   // writer count so stop and replenishment cannot both claim the same arm.

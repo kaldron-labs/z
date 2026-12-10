@@ -10,6 +10,8 @@
 #include <zof/ZuPrint.hh>
 
 #include <zof/ZmPolyHash.hh>
+#include <zof/ZmPolyCache.hh>
+#include <zof/ZmLHash.hh>
 
 using namespace ZuTestUtil;
 
@@ -48,11 +50,62 @@ static void directNodes()
       !hash.find<2>(ZuFwdTuple(8)) && !hash.find<3>(ZuFwdTuple(10)));
 }
 
+static void telemetry()
+{
+  ZuTestScope(telemetry);
+  ZmPolyHash<Foo_> first{"grouped"};
+  ZmPolyHash<Foo_> second{"grouped"};
+  ZmPolyCache<Foo_> cache{"grouped"};
+  auto movedCache = ZuMv(cache);
+  ZmHash<int> hash{"grouped"};
+  ZmLHash<int> linear{"grouped"};
+  Ztc::HashTelemetry before, after;
+  first.hash<0>()->telemetry(before);
+  auto moved = ZuMv(first);
+  moved.hash<0>()->telemetry(after);
+  ZuCheck(before.logicalID && before.logicalID == after.logicalID &&
+    after.indexID == 0 && after.primary);
+  moved.hash<1>()->telemetry(after);
+  ZuCheck(after.logicalID == before.logicalID && after.indexID == 1 && !after.primary);
+  second.hash<0>()->telemetry(after);
+  ZuCheck(after.logicalID != before.logicalID && after.primary);
+  auto secondID = after.logicalID;
+  second.add(new ZmPolyHash<Foo_>::Node{1, 2, 3, 4});
+  ZmPolyHash<Foo_> replacement{"replaced"};
+  replacement.add(new ZmPolyHash<Foo_>::Node{4, 3, 2, 1});
+  replacement = ZuMv(second);
+  replacement.hash<0>()->telemetry(after);
+  ZuCheck(after.logicalID == secondID && replacement.find<1>(ZuFwdTuple(2, 3)));
+
+  Ztc::HashMgr::capture(
+    [](Ztc::Hash *object) { return object->telKey().p<0>() == "grouped"; },
+    [a = before.logicalID, b = after.logicalID](auto captures, uint64_t) {
+      uint64_t cacheID = 0, hashID = 0, linearID = 0;
+      unsigned members = 0, primary = 0;
+      for (const auto &data : captures) {
+	if (data.logicalID == a || data.logicalID == b) continue;
+	if (data.linear) linearID = data.logicalID;
+	else if (!data.primary) cacheID = data.logicalID;
+      }
+      for (const auto &data : captures) {
+	if (data.logicalID == cacheID && cacheID) {
+	  ++members;
+	  if (data.primary) ++primary;
+	} else if (data.logicalID != a && data.logicalID != b && !data.linear) {
+	  hashID = data.logicalID;
+	}
+      }
+      ZuCheck(cacheID && members == 4 && primary == 1);
+      ZuCheck(linearID && hashID && linearID != hashID && linearID != cacheID);
+    });
+}
+
 int main(int argc, char **argv)
 {
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(directNodes);
+  ZuTestCall(telemetry);
   Hash hash("test");
   hash.add(new Foo{1,2,3,4});
   hash.add(new Foo{2,3,4,5});

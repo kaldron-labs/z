@@ -19,6 +19,7 @@
 #include <zof/ZuSwitch.hh>
 #include <zof/ZuUnion.hh>
 
+#include <zof/ZmAtomic.hh>
 #include <zof/ZmPolymorph.hh>
 
 #include <zof/ZfStruct.hh>
@@ -165,6 +166,44 @@ using CommitResult = ZuUnion<void, Event>;
 using CommitFn = ZmFn<void(ZmRef<IOBuf>, CommitResult),
   ZmFnHeapID<"Zdb.Store.CommitFn">>;
 
+namespace SizeBasis { enum { Unavailable = 0, Disk, Memory }; }
+
+struct StoreSize {
+  uint64_t	bytes = 0;
+  uint64_t	time = 0;	// monotonic nanoseconds, zero for current estimates
+  uint8_t	basis = SizeBasis::Unavailable;
+};
+
+// Single-writer publication for disk backends. The size and observation
+// time belong to one sample even when read concurrently with a refresh.
+class StoreSizeCache {
+public:
+  void set(uint64_t bytes, uint64_t time) {
+    auto seq = m_seq.load_();
+    m_seq.store_(seq + 1);
+    ZmAtomic_release();
+    m_bytes.store_(bytes);
+    m_time.store_(time);
+    m_seq = seq + 2;
+  }
+  StoreSize get() const {
+    for (;;) {
+      uint64_t seq = m_seq;
+      if (seq & 1) continue;
+      auto bytes = m_bytes.load_();
+      auto time = m_time.load_();
+      ZmAtomic_acquire();
+      if (seq != m_seq.load_()) continue;
+      return {bytes, time, uint8_t(time ? SizeBasis::Disk : SizeBasis::Unavailable)};
+    }
+  }
+
+private:
+  ZmAtomic<uint64_t>	m_seq;
+  ZmAtomic<uint64_t>	m_bytes;
+  ZmAtomic<uint64_t>	m_time;
+};
+
 // backing table interface
 class StoreTbl {
 public:
@@ -203,12 +242,16 @@ public:
   virtual void start(StartFn fn) { fn(StartResult{}); }
   virtual void stop(StopFn fn) { fn(StopResult{}); }
 
+  // Cheap footprint estimate in bytes. May be read off the store owner,
+  // without datastore I/O, a transaction lock or synchronous dispatch.
+  virtual StoreSize size() const = 0;
+
   virtual void open(			// open table - idempotent, async
-	      bool internal,			// Zdb-internal physical namespace
+      bool internal,			// Zdb-internal physical namespace
       IDString id,			// name of table
       ZfVFieldArray fields,		// fields
       ZfVKeyFieldArray keyFields,	// keys and their fields
-      Schema schema,	// borrows table-owned BFBS until close
+      Schema schema,			// borrows table-owned BFBS until close
       IOBufAllocFn,			// buffer allocator
       OpenFn) = 0;			// open result callback
 };

@@ -17,6 +17,7 @@ using Buffer = ZtArray<uint8_t, ZtArrayHeapID<"Zdb.Test.FB">>;
 template <typename T>
 Zfb::View<T> save(Buffer &bytes, const T &data)
 {
+  bytes.length(0);
   Zfb::save<ZuFacet::FB, ZfFieldFilter::All>(bytes, data);
   return Zfb::verify<T>(bytes) ? Zfb::view<T>(bytes) : Zfb::View<T>{};
 }
@@ -165,6 +166,30 @@ void db()
   ZuCheck(loaded.active == data.active);
   ZuCheck(loaded.recovering == data.recovering);
   ZuCheck(loaded.replicating == data.replicating);
+  ZuCheck(loaded.nRows == UINT64_MAX);
+  ZuCheck(!loaded.sizeBasis);
+
+  data.nRows = 0;
+  data.sizeBasis = 1; // disk
+  data.sizeTime = 100;
+  fbo = save(fbb, data);
+  ZuCheck(fbo);
+  Zfb::handler<Ztc::DBTelemetry>(fbo).update(loaded);
+  ZuCheck(loaded.nRows == 0);
+  ZuCheck(loaded.sizeBytes == 0);
+  ZuCheck(loaded.sizeBasis == 1);
+  ZuCheck(loaded.sizeTime == 100);
+
+  data.nRows = 42;
+  data.sizeBytes = 10'000'000;
+  data.sizeTime = 101;
+  fbo = save(fbb, data);
+  ZuCheck(fbo);
+  Zfb::handler<Ztc::DBTelemetry>(fbo).update(loaded);
+  ZuCheck(loaded.nRows == 42);
+  ZuCheck(loaded.sizeBytes == 10'000'000);
+  ZuCheck(loaded.sizeTime == 101);
+
 }
 
 void rag()

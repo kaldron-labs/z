@@ -13,6 +13,9 @@ slot return using a Zi-only plugin and in-memory backing.
 multicast options, telemetry and scheduler wakeups. Windows verifies the
 outgoing ECN bits and IPv4-mapped reception. `ZiMxStopTest` exercises Windows
 shutdown with an outstanding accept on an idle listener.
+The TCP loopback cases compare configured and effective buffer sizes on live
+accepted and outbound sockets and check that retiring the sockets removes
+their observations. The checks use the sizes returned by the host.
 `ZiMxLoopTest`'s
 `testEndpointRxAllocators` uses different typed Rx policies for a TCP
 listener, an outbound TCP connection and a UDP endpoint on one kernel

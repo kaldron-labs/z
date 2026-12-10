@@ -4,6 +4,8 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
+#include <zof/ZmTime.hh>
+
 #include <zof/ZdbPQ.hh>
 
 
@@ -107,6 +109,7 @@ InitResult Store::init(
 
 void Store::final()
 {
+  m_size.set(0, 0);
   m_eventLoop.final();
   m_failFn = FailFn{};
   m_storeTbls->clean();
@@ -120,6 +123,9 @@ void Store::start(StartFn fn)
   m_mx->push([this, fn = ZuMv(fn)]() mutable {
     m_stopping = false;
     m_startState.reset();
+    m_sizeBytes = 0;
+    m_sizeOpening = m_sizeMissing = 0;
+    m_sizeDirty = m_sizeValid = false;
     m_startFn = ZuMv(fn);
     m_stopFn = StopFn{};
     m_eventLoop.init(m_mx, m_sid,
@@ -373,6 +379,7 @@ void Store::recv()
     }
   } while (consumed);
 
+  publishSize();
   if (stop) stop_0();
 }
 
@@ -422,13 +429,14 @@ void Store::failed(Work::Queue::Node *work, ZeException e)
 
   switch (work->data().type()) {
     case Task::Index<Start>{}:
-      start_failed(true, ZuMv(e));
+      if (m_startState.phase() != StartState::Size) start_failed(true, ZuMv(e));
       break;
     case Task::Index<TblQuery>{}: {
       auto &tblQuery = work->data().p<TblQuery>();
       switch (tblQuery.query.type()) {
 	case Query::Index<Open>{}:
-	  tblQuery.tbl->open_failed(ZuMv(e));
+	  if (tblQuery.tbl->m_openState.phase() != OpenState::Size)
+	    tblQuery.tbl->open_failed(ZuMv(e));
 	  break;
 	case Query::Index<Count>{}:
 	  tblQuery.tbl->count_failed(tblQuery.query.p<Count>(), ZuMv(e));
@@ -558,6 +566,7 @@ int Store::start_send()
     case StartState::SetNShards:	return setNShards_send();
     case StartState::GetNShards:	return getNShards_send();
     case StartState::MkTblMRD:		return mkTblMRD_send();
+    case StartState::Size:		return size_send();
   }
   return SendState::Unsent;
 }
@@ -571,6 +580,7 @@ void Store::start_rcvd(PGresult *res)
     case StartState::SetNShards:	setNShards_rcvd(res); break;
     case StartState::GetNShards:	getNShards_rcvd(res); break;
     case StartState::MkTblMRD:	mkTblMRD_rcvd(res); break;
+    case StartState::Size:	size_rcvd(res); break;
   }
 }
 
@@ -813,7 +823,52 @@ void Store::mkTblMRD_rcvd(PGresult *res)
 {
   // ZiLOG(Debug, "ZdbPQ", ([v = m_startState.v](auto &s) { s << ZuBoxed(v).hex(); }));
 
-  if (!res) started();
+  if (!res) {
+    m_startState.phase(StartState::Size);
+    start_enqueue();
+  }
+}
+
+int Store::size_send()
+{
+  return sendQuery<SendState::Sync>(
+    "SELECT pg_catalog.pg_total_relation_size('zdb.meta'::regclass) + "
+    "pg_catalog.pg_total_relation_size('zdb.mrd'::regclass)", Tuple{});
+}
+
+static bool loadSize(PGresult *res, int column, uint64_t &bytes)
+{
+  if (PQgetisnull(res, 0, column) ||
+      PQgetlength(res, 0, column) != sizeof(UInt64)) return false;
+  bytes = uint64_t(reinterpret_cast<const UInt64 *>(PQgetvalue(res, 0, column))->v);
+  return true;
+}
+
+void Store::size_rcvd(PGresult *res)
+{
+  if (!res) {
+    publishSize();
+    started();
+    return;
+  }
+  m_sizeValid = PQntuples(res) == 1 && PQnfields(res) == 1 &&
+    loadSize(res, 0, m_sizeBytes);
+  m_sizeDirty = m_sizeValid;
+}
+
+void Store::sizeChanged(uint64_t removed, uint64_t added)
+{
+  m_sizeBytes = m_sizeBytes - removed + added;
+  m_sizeDirty = true;
+}
+
+void Store::publishSize()
+{
+  if (!m_sizeDirty || !m_sizeValid || m_sizeOpening || m_sizeMissing) return;
+  if (auto time = Zm::monotonicNS()) {
+    m_size.set(m_sizeBytes, time);
+    m_sizeDirty = false;
+  }
 }
 
 void Store::open(
@@ -1128,6 +1183,7 @@ void StoreTbl::open(OpenFn openFn)
   for (unsigned i = 0; i < n; i++) m_maxUN[i] = ZdbNullUN();
   m_maxSN = ZdbNullSN();
   m_openFn = ZuMv(openFn);
+  ++m_store->m_sizeOpening;
   if (m_openState.phase() == OpenState::Reopen) { openCount(); return; }
   if (!m_fieldMap.count_()) initFieldMap();
   m_openState.reset();
@@ -1245,6 +1301,7 @@ int StoreTbl::open_send()
     case OpenState::MaxUN:	return maxUN_send();
     case OpenState::EnsureMRD:	return ensureMRD_send();
     case OpenState::MRD:	return mrd_send();
+    case OpenState::Size:	return sizeOpen_send();
   }
   return SendState::Unsent;
 }
@@ -1270,6 +1327,7 @@ void StoreTbl::open_rcvd(PGresult *res)
     case OpenState::MaxUN:	maxUN_rcvd(res); break;
     case OpenState::EnsureMRD:	ensureMRD_rcvd(res); break;
     case OpenState::MRD:	mrd_rcvd(res); break;
+    case OpenState::Size:	sizeOpen_rcvd(res); break;
   }
 }
 
@@ -1288,6 +1346,7 @@ void StoreTbl::open_failed(Event e)
 
   m_openFn = OpenFn{};
 
+  --m_store->m_sizeOpening;
   openFn(OpenResult{ZuMv(e)});
 }
 
@@ -1305,6 +1364,8 @@ void StoreTbl::opened()
 
   m_openFn = OpenFn{};
 
+  --m_store->m_sizeOpening;
+  m_store->publishSize();
   openFn(OpenResult{OpenData{
     .storeTbl = this,
     .count = m_count,
@@ -2175,7 +2236,7 @@ void StoreTbl::mrd_rcvd(PGresult *res)
   if (!res) {
     m_openState.incShard();
     if (m_openState.shard() >= m_maxUN.length())
-      opened();
+      sizeOpen();
     else
       open_enqueue(true, false);
     return;
@@ -2209,6 +2270,43 @@ inconsistent:
   open_failed(ZeEXCEPT(Fatal, "ZdbPQ", ([id = m_id_](auto &s, const auto &) {
     s << "inconsistent SELECT FROM zdb.mrd result for table " << id;
   })));
+}
+
+void StoreTbl::sizeOpen()
+{
+  m_openState.phase(OpenState::Size);
+  m_sizeObserved = false;
+  open_enqueue(true, false);
+}
+
+int StoreTbl::sizeOpen_send()
+{
+  return m_store->sendQuery<SendState::Sync>(
+    "SELECT pg_catalog.pg_total_relation_size($1::text::regclass)",
+    Tuple{Value{String{m_relation}}});
+}
+
+void StoreTbl::sizeOpen_rcvd(PGresult *res)
+{
+  if (res) {
+    uint64_t size;
+    if (PQntuples(res) == 1 && PQnfields(res) == 1 && loadSize(res, 0, size)) {
+      m_store->sizeChanged(m_sizeBytes, size);
+      m_sizeBytes = size;
+      m_sizeObserved = true;
+    }
+    return;
+  }
+
+  // An unavailable measurement cannot fail the table open or turn a partial
+  // footprint into the next baseline. Keep the last published observation.
+  bool unavailable = !m_sizeObserved;
+  if (m_sizeUnavailable != unavailable) {
+    m_sizeUnavailable = unavailable;
+    if (unavailable) ++m_store->m_sizeMissing;
+    else --m_store->m_sizeMissing;
+  }
+  opened();
 }
 
 void StoreTbl::close(CloseFn fn)
@@ -2748,6 +2846,14 @@ void StoreTbl::write_rcvd(Work::Write &write, PGresult *res)
     m_store->enqueue(TblQuery{this,
       Query{Write{ZuMv(write.buf), ZuMv(write.commitFn), true}}, true, false});
   } else {
+    if (!write.mrd) {
+      // An inserted or updated tuple may take new space even while
+      // PostgreSQL retains the old version for MVCC and reuses pages later.
+      auto payload = record.get<Msg::ZfField(Record, data)>().length();
+      auto bytes = uint64_t(payload) + sizeof(uint64_t)*(4 + m_xKeys.length());
+      m_sizeBytes += bytes;
+      m_store->sizeChanged(0, bytes);
+    }
     write.commitFn(ZuMv(write.buf), CommitResult{});
   }
 }

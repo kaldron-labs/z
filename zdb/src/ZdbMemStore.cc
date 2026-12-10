@@ -19,6 +19,31 @@ Zdb_::Store *ZdbStore()
 
 namespace ZdbMem {
 
+static uint64_t valueBytes(const Value &value)
+{
+  return ZuSwitch::dispatch<Value_::N>(value.type(), [&value](auto I) -> uint64_t {
+    if constexpr (I == Value_::Index<String>{} || I == Value_::Index<Bytes>{})
+      return value.p<I>().length();
+    else if constexpr (I == Value_::Index<ZtBitmap>{})
+      return (uint64_t(value.p<I>().length()) + 7)>>3;
+    else if constexpr (isVec(I)) {
+      const auto &vec = value.p<I>();
+      uint64_t bytes = vec.length()*sizeof(vec[0]);
+      if constexpr (I == Value_::Index<StringVec>{} || I == Value_::Index<BytesVec>{})
+	for (const auto &element : vec) bytes += element.length();
+      return bytes;
+    } else
+      return 0;
+  }, uint64_t{});
+}
+
+static uint64_t tupleBytes(const Tuple &tuple)
+{
+  uint64_t bytes = tuple.length()*sizeof(Value);
+  for (const auto &value : tuple) bytes += valueBytes(value);
+  return bytes;
+}
+
 void StoreTbl::count(KeyID keyID, ZmRef<IOBuf> buf, CountFn countFn)
 {
   m_store->run([
@@ -149,6 +174,7 @@ void StoreTbl::insert(
   ZmRef<MemRow> row, ZmRef<IOBuf> buf, CommitFn commitFn)
 {
   m_maxUN[row->shard] = row->un, m_maxSN = row->sn;
+  uint64_t bytes = sizeof(MemRow) + tupleBytes(row->data);
   unsigned n = m_keyFields.length();
   for (unsigned i = 0; i < n; i++) {
     auto key = extractKey(m_xKeyFields[i], row->data);
@@ -157,9 +183,11 @@ void StoreTbl::insert(
       commitFn(ZuMv(buf), CommitResult{});
       return;
     }
+    bytes += sizeof(Index::Node) + tupleBytes(key);
     m_indices[i].add(ZuMv(key), row.constRef());
   }
   m_indexUN.addNode(ZuMv(row));
+  m_store->resize(0, bytes);
   commitFn(ZuMv(buf), CommitResult{});
 }
 
@@ -172,6 +200,7 @@ void StoreTbl::update(
   auto key = extractKey(m_xKeyFields[0], updRow->data);
   ZmRef<MemRow> row = m_indices[0].findVal(key).mutableRef();
   if (row) {
+    uint64_t removed = 0, added = 0;
     m_maxUN[updRow->shard] = updRow->un, m_maxSN = updRow->sn;
 
     // remember original secondary index key values
@@ -188,7 +217,16 @@ void StoreTbl::update(
     row->un = updRow->un;
     row->sn = updRow->sn;
     row->vn = updRow->vn;
-    updTuple(m_fields, row->data, ZuMv(updRow->data));
+    auto &data = row->data;
+    auto &update = updRow->data;
+    ZmAssert(m_fields.length() == data.length() && data.length() == update.length());
+    for (unsigned i = 0, n = data.length(); i < n; ++i)
+      if (m_fields[i]->props & ZfVFieldProp::Mutable()) {
+	ZmAssert(update[i].type());
+	removed += valueBytes(data[i]);
+	added += valueBytes(update[i]);
+	data[i] = ZuMv(update[i]);
+      }
 
     // add back to UN index
     m_indexUN.addNode(row);
@@ -197,11 +235,14 @@ void StoreTbl::update(
       auto j = i - 1;
       auto key = extractKey(m_xKeyFields[i], row->data);
       if (key != origKeys[j]) {
+	removed += tupleBytes(origKeys[j]);
+	added += tupleBytes(key);
 	m_indices[i].del(origKeys[j], row.constRef());
 	m_indices[i].add(ZuMv(key), row.constRef());
       }
     }
 
+    m_store->resize(removed, added);
     commitFn(ZuMv(buf), CommitResult{});
   } else {
     commitFn(ZuMv(buf), CommitResult{
@@ -220,14 +261,18 @@ void StoreTbl::del(
   auto key = extractKey(m_xKeyFields[0], delRow->data);
   ZmRef<MemRow> row = m_indices[0].delVal(key).mutableRef();
   if (row) {
+    uint64_t bytes = sizeof(MemRow) + tupleBytes(row->data) + tupleBytes(key);
     m_maxUN[delRow->shard] = delRow->un, m_maxSN = delRow->sn;
     m_indexUN.delNode(row);
     unsigned n = m_keyFields.length();
+    bytes += uint64_t(n)*sizeof(Index::Node);
     for (unsigned i = 1; i < n; i++) {
       auto key = extractKey(m_xKeyFields[i], row->data);
       ZmAssert(key.length() == m_keyFields[i].length());
+      bytes += tupleBytes(key);
       m_indices[i].del(key, row.constRef());
     }
+    m_store->resize(bytes, 0);
     commitFn(ZuMv(buf), CommitResult{});
   } else {
     commitFn(ZuMv(buf), CommitResult{

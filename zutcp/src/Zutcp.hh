@@ -35,6 +35,7 @@
 #include <zof/ZmHeap.hh>
 #include <zof/ZmHash.hh>
 #include <zof/ZmList.hh>
+#include <zof/ZmPLock.hh>
 #include <zof/ZmPolymorph.hh>
 #include <zof/ZmRef.hh>
 #include <zof/ZmScheduler.hh>
@@ -374,6 +375,7 @@ public:
 
   void wake() override;
   void rx() override;
+  unsigned allQueues(Ztc::QueueMgr::AllFn) const override;
 
   // Zi connections share the existing native transport owners.
   void listen(ZiListenFn, ZiFailFn, ZiConnectFn, ZiIP, uint16_t, unsigned,
@@ -581,6 +583,7 @@ private:
 
   // Native interface and capabilities published before packet service starts.
   Zpkt::Env				*m_xdpEnv = nullptr;
+  mutable ZmPLock			m_xdpObserve;
   ZmRef<Zpkt::Nif>			m_xdp;
   unsigned				m_mtu = 0;
   bool					m_tcpChksumOffload = false;

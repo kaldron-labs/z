@@ -195,7 +195,13 @@ struct Client : Ztls::Client<Client> {
       if (state.foreignLink) state.done.post();
       else state.fail();
     }
-    void scheduleRetry_() { Base::connectFailed(true); }
+    void scheduleRetry_() {
+      Base::connectFailed(true);
+      Base::connectFailed(true);
+      Ztc::HubTelemetry sample;
+      this->app()->telemetry(sample);
+      if (sample.failed != 1) this->app()->state.fail();
+    }
     int process(Ztls::RxStream &rx)
     {
       auto app = this->app();
@@ -825,6 +831,9 @@ void workingPair(bool separateOwner, unsigned signing = Synchronous)
 	}
 	if (retryProbe) {
 	  ZuCheckRT(!state.retryReady.timedwait(Zm::now(Timeout)));
+	  Ztc::HubTelemetry sample;
+	  client.telemetry(sample);
+	  ZuCheckRT(!sample.failed && sample.up);
 	  ZmScheduler::Timer fence;
 	  ZmBlock<>{}([&mx, &client, &fence](auto wake) {
 	    mx.add(
@@ -862,6 +871,11 @@ void workingPair(bool separateOwner, unsigned signing = Synchronous)
 	  ZuCheckRT(
 	    state.cliBytes.load_() == PayloadSize && state.srvBytes.load_() == PayloadSize);
 	  ZuCheckRT(state.records.load_() >= 6);
+	  Ztc::LinkTelemetry sample;
+	  link->telemetry(sample);
+	  ZuCheckRT(sample.trafficMeasured && sample.txCalls && sample.txBytes == PayloadSize);
+	  ZuCheckRT(sample.rxCalls &&
+	    sample.rxBytes == PayloadSize + unsigned(state.cliMarker));
 	}
       }
       server.stopListening();

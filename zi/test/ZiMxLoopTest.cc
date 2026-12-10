@@ -27,6 +27,7 @@
 
 using namespace ZuTestUtil;
 
+static constexpr uint32_t NoSockBuf = ZuCmp<uint32_t>::null();
 
 class LoopMx;
 class UdpTOSMx;
@@ -83,6 +84,9 @@ public:
   using TxAllocator = Zi::IOBufAllocator;
 
   LoopMx(ZiIP loopIP, unsigned port) :
+    ZiMultiplex{ZiMxParams{}
+      .rxBufSize(loopIP.type() == ZiIPType::V4 ? 65536 : 0)
+      .txBufSize(loopIP.type() == ZiIPType::V6 ? 65536 : 0)},
     m_loopIP{loopIP}, m_listenPort{port} {
     m_registered = state() == ZmEngineState::Stopped &&
       m_rx && m_rx->mx == this && m_tx && m_tx->mx == this;
@@ -95,6 +99,14 @@ public:
   ZiConnection *connected(const ZiCxnInfo &ci)
   {
     if (!ci.mps || ci.mps == ~uint32_t(0)) m_mpsOK = 0;
+    if (ci.type == ZiCxnType::TCPIn) {
+      // Exercise extrema retirement with asymmetric measured socket sizes.
+      int bytes = 4096;
+      setsockopt(ci.socket, SOL_SOCKET, SO_RCVBUF,
+	reinterpret_cast<const char *>(&bytes), sizeof(bytes));
+      setsockopt(ci.socket, SOL_SOCKET, SO_SNDBUF,
+	reinterpret_cast<const char *>(&bytes), sizeof(bytes));
+    }
     auto cxn = new LoopCxn(this, ci);
     if (ci.type == ZiCxnType::TCPOut)
       m_clientCxn = cxn;
@@ -203,6 +215,38 @@ public:
   unsigned peerDisconnects_() const { return m_peerDisconnects.load_(); }
   unsigned localDisconnects_() const { return m_localDisconnects.load_(); }
 
+  void verifySockBuf_(bool client, Zi::Socket socket)
+  {
+    auto measure = [socket](int option) -> uint32_t {
+      if (Zi::nullSocket(socket)) return NoSockBuf;
+#ifndef _WIN32
+      socklen_t len = sizeof(int);
+#else
+      int len = sizeof(int);
+#endif
+      int size = 0;
+      if (getsockopt(socket, SOL_SOCKET, option, reinterpret_cast<char *>(&size), &len))
+	return NoSockBuf;
+      return size >= 0 ? uint32_t(size) : NoSockBuf;
+    };
+    m_rxBytes[client] = measure(SO_RCVBUF);
+    m_txBytes[client] = measure(SO_SNDBUF);
+    if (!Zi::nullSocket(socket) &&
+	(m_rxBytes[client] == NoSockBuf || m_txBytes[client] == NoSockBuf))
+      m_sockBufOK = false;
+    Ztc::MxTelemetry tel;
+    telemetry(tel);
+    auto bounds = [](const uint32_t (&sizes)[2]) {
+      uint32_t min = sizes[0], max = sizes[1];
+      if (min > max) { min = sizes[1]; max = sizes[0]; }
+      if (max == NoSockBuf) max = min;
+      return ZuTuple(min, max);
+    };
+    m_sockBufOK &= ZuTuple(tel.rxBufMin, tel.rxBufMax) == bounds(m_rxBytes) &&
+      ZuTuple(tel.txBufMin, tel.txBufMax) == bounds(m_txBytes);
+  }
+  bool sockBufOK() const { return m_sockBufOK; } // read after stop
+
 private:
   void connectLoopback()
   {
@@ -253,6 +297,9 @@ private:
   ZmAtomic<unsigned>	m_disconnects = 0;
   ZmAtomic<unsigned>	m_peerDisconnects = 0;
   ZmAtomic<unsigned>	m_localDisconnects = 0;
+  uint32_t		m_rxBytes[2]{NoSockBuf, NoSockBuf};
+  uint32_t		m_txBytes[2]{NoSockBuf, NoSockBuf};
+  bool			m_sockBufOK = true;
 };
 
 class UdpTOSMx : public ZiMultiplex {
@@ -384,6 +431,7 @@ LoopCxn::LoopCxn(LoopMx *mx, const ZiCxnInfo &ci) :
 
 void LoopCxn::connected(ZiRxContext &io)
 {
+  m_owner->verifySockBuf_(m_client, info().socket);
   auto buf = m_owner->rxAllocator()->allocBuf(
     this, 0, info().mps);
   if (ZuUnlikely(!buf)) {
@@ -403,6 +451,7 @@ void LoopCxn::connected(ZiRxContext &io)
 
 void LoopCxn::disconnected(bool peer)
 {
+  m_owner->verifySockBuf_(m_client, Zi::nullSocket());
   if (m_client)
     m_owner->markClientDisconnected(peer);
   else
@@ -609,6 +658,7 @@ static void testMulticastOptions()
 struct LoopResult {
   bool		started = false;
   bool		telemetry = false;
+  bool		sockBuf = false;
   bool		registered = false;
   bool		singleRegistration = false;
   bool		done = false;
@@ -645,7 +695,12 @@ static LoopResult runTcpLoopbackAndTelemetry(ZiIP loopIP, unsigned port)
     }});
   result.telemetry =
     telemetry.nThreads >= 1 && mx.telKey().p<0>() == telemetry.id && check.found &&
-    allMxs == check.visited;
+    allMxs == check.visited && telemetry.rxBufSize == mx.rxBufSize() &&
+    telemetry.txBufSize == mx.txBufSize() &&
+    telemetry.priority == ZuCmp<uint8_t>::null() &&
+    telemetry.partition == ZuCmp<uint16_t>::null() &&
+    telemetry.rxBufMin == NoSockBuf && telemetry.rxBufMax == NoSockBuf &&
+    telemetry.txBufMin == NoSockBuf && telemetry.txBufMax == NoSockBuf;
 
   mx.startLoopback();
 
@@ -664,6 +719,10 @@ static LoopResult runTcpLoopbackAndTelemetry(ZiIP loopIP, unsigned port)
   result.serverDisc = mx.serverDisc_();
   mx.repeatDisconnects();
   mx.stop(); // drain both owners before counting notifications
+  mx.telemetry(telemetry);
+  result.sockBuf = mx.sockBufOK() &&
+    telemetry.rxBufMin == NoSockBuf && telemetry.rxBufMax == NoSockBuf &&
+    telemetry.txBufMin == NoSockBuf && telemetry.txBufMax == NoSockBuf;
   result.disconnects = mx.disconnects_();
   result.peerDisconnects = mx.peerDisconnects_();
   result.localDisconnects = mx.localDisconnects_();
@@ -681,6 +740,7 @@ static LoopResult runTcpLoopbackAndTelemetry(ZiIP loopIP, unsigned port)
     return; \
   } \
   ZuCheck((result).singleRegistration); \
+  ZuCheck((result).sockBuf); \
   ZuCheck((result).clientEcho); \
   ZuCheck((result).mpsOK); \
   ZuCheck((result).clientDisc); \

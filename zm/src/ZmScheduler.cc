@@ -101,9 +101,18 @@ void ZmScheduler::Thread::telemetry(Ztc::QueueTelemetry &data) const
   data.id = id;
   ring.stats(data.inCount, data.inBytes, data.outCount, data.outBytes);
   data.count = ring.count_();
-  data.size = ring.params().size;
+  data.size = ring.size();
   data.full = ring.full();
   data.type = Ztc::QueueType::Thread;
+  data.occupancyUnit = Ztc::QueueUnit::Bytes;
+  data.occupancyNs = 0;
+  data.capacityUnit = Ztc::QueueUnit::Bytes;
+  data.departureUnit = Ztc::QueueUnit::Tasks;
+  data.fullMeasured = true;
+  data.ownerKind = Ztc::QueueOwnerKind::None;
+  data.ownerProtocol = -1;
+  data.ownerEngineID = {};
+  data.ownerObjectID = {};
 }
 
 unsigned ZmScheduler::allQueues(Ztc::QueueMgr::AllFn fn) const

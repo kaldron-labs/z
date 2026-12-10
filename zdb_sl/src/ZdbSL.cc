@@ -5,12 +5,18 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <string.h>
+#ifndef _WIN32
+#include <errno.h>
+#include <sys/stat.h>
+#endif
 
 #include <zof/ZuJoin.hh>
 #include <zof/ZuMatcher.hh>
 #include <zof/ZuSwitch.hh>
 
 #include <zof/ZmRBTree.hh>
+#include <zof/ZmScratch.hh>
+#include <zof/ZmTime.hh>
 
 #include <zof/ZtCase.hh>
 #include <zof/ZtScratch.hh>
@@ -837,8 +843,59 @@ InitResult Store::init(
   return InitData{.replicated = false};
 }
 
+static bool addFileSize(const char *path, bool optional, uint64_t &bytes)
+{
+#ifdef _WIN32
+  // SQLite passes filenames in UTF-8 even on Windows.
+  auto n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, nullptr, 0);
+  if (!n) return false;
+  auto name = ZmScratch(wchar_t, unsigned(n), ZuVoid);
+  if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1,
+      name.data(), n)) return false;
+  WIN32_FILE_ATTRIBUTE_DATA data;
+  if (!GetFileAttributesExW(name.data(), GetFileExInfoStandard, &data))
+    return optional && GetLastError() == ERROR_FILE_NOT_FOUND;
+  bytes += (uint64_t(data.nFileSizeHigh)<<32) | data.nFileSizeLow;
+#else
+  struct stat stat;
+  if (::stat(path, &stat) < 0) return optional && errno == ENOENT;
+  bytes += stat.st_size;
+#endif
+  return true;
+}
+
+void Store::refreshSize(const char *path)
+{
+  if (!path || !*path) return;
+  uint64_t bytes = 0;
+  if (!addFileSize(path, false, bytes)) return;
+  SQLString sidecar;
+  for (const char *suffix : {"-wal", "-shm", "-journal"}) {
+    sidecar.length(0);
+    sidecar << path << suffix;
+    if (!addFileSize(sidecar.data(), true, bytes)) return;
+  }
+  if (auto time = Zm::monotonicNS()) m_size.set(bytes, time);
+}
+
+void Store::refreshSize()
+{
+  if (m_conn) refreshSize(sqlite3_db_filename(m_conn, "main"));
+}
+
+void Store::queueSize()
+{
+  if (m_sizeQueued) return;
+  m_sizeQueued = true;
+  run([this]() {
+    m_sizeQueued = false;
+    refreshSize();
+  });
+}
+
 void Store::final()
 {
+  m_size.set(0, 0);
   m_failFn = FailFn{};
   m_storeTbls->clean();
   m_storeTbls = nullptr;
@@ -869,6 +926,7 @@ void Store::start_(StartFn fn)
     startup_();
     m_beginStmt = prepare(m_conn, "BEGIN IMMEDIATE");
     m_commitStmt = prepare(m_conn, "COMMIT");
+    refreshSize();
     fn(StartResult{});
   } catch (const ZeException &e) {
     if (m_beginStmt) sqlite3_finalize(m_beginStmt);
@@ -994,6 +1052,8 @@ void Store::stop_1(StopFn fn)
   if (m_beginStmt) sqlite3_finalize(m_beginStmt);
   if (m_commitStmt) sqlite3_finalize(m_commitStmt);
   m_beginStmt = m_commitStmt = nullptr;
+  SQLString path;
+  if (m_conn) path = sqlite3_db_filename(m_conn, "main");
   int rc = m_conn ? sqlite3_close(m_conn) : SQLITE_OK;
   if (rc != SQLITE_OK) {
     fn(StopResult{cxnError(m_conn, "sqlite3_close()", rc)});
@@ -1001,6 +1061,7 @@ void Store::stop_1(StopFn fn)
   }
   m_conn = nullptr;
   m_lengthLimit = 0;
+  refreshSize(path.data());
   fn(StopResult{});
 }
 
@@ -1618,6 +1679,7 @@ void StoreTbl::open_(OpenFn fn)
     }
     state_();
     m_openState = OpenState::Opened;
+    m_store->queueSize();
     fn(OpenResult{OpenData{
       .storeTbl = this, .count = m_count, .un = m_maxUN, .sn = m_maxSN}});
   } catch (const ZeException &e) {
@@ -2300,6 +2362,7 @@ void StoreTbl::write_(ZmRef<IOBuf> buf, CommitFn fn)
       if (removed) --m_count;
       return true;
     }();
+    if (ok) m_store->queueSize();
     fn(ZuMv(buf), ok ? CommitResult{} : CommitResult{paramSizeError()});
   } catch (const ZeException &e) {
     fn(ZuMv(buf), CommitResult{e});

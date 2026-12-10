@@ -80,11 +80,13 @@ struct Telemetry {
   ZuCSpan id;
   uint64_t seqNo;
   TelemetryValue value;
+  uint64_t captureNs = 0;
 };
 ZfStruct(ZtcAPI, (Telemetry, FB),
   (id,,				String),
   (seqNo,	(Deflt<0>),	UInt64),
-  (value,,			UDT));
+  (value,,			UDT),
+  (captureNs,	(Deflt<0>),	UInt64));
 Zfb::AsTable<"Ztc.fbs.Telemetry"> ZfbFmt(Telemetry *);
 
 namespace Body { enum { None, Request, Ack, Telemetry, EOS, Error }; }
@@ -116,6 +118,29 @@ using Builder = Zfb::IOBuilder<Zfb::BufferAlign<Payload>::N>;
 inline auto msgBody(MsgView msg) {
   return Zfb::view<Payload>(msg.get<ZfField(Msg, data)>())
     .get<ZfField(Payload, body)>();
+}
+
+// Update the route's sequence field in a verified, exclusively owned frame.
+inline bool rewriteSeq(uint8_t *data, uint64_t seqNo)
+{
+  auto message = Zfb::View<Msg>{Zfb::follow(data)};
+  auto body = msgBody(message);
+  auto rewrite = [body, seqNo]<typename F>() {
+    auto value = Zfb::View<typename F::O>{body.data()};
+    auto field = value.template field<F>();
+    if (!field) return false;
+    Zfb::write<uint64_t>(const_cast<uint8_t *>(field), seqNo);
+    return true;
+  };
+  switch (body.tag()) {
+    case Body::Telemetry: return rewrite.template operator()<ZfField(Telemetry, seqNo)>();
+    case Body::Ack: return rewrite.template operator()<ZfField(Ack, seqNo)>();
+    case Body::Error:
+      return body.get<Body::Error>().get<ZfField(Error, seqNo)>() !=
+	ZuCmp<uint64_t>::null() && rewrite.template operator()<ZfField(Error, seqNo)>();
+    case Body::EOS: return rewrite.template operator()<ZfField(EOS, seqNo)>();
+    default: return false;
+  }
 }
 
 template <typename B>
@@ -150,7 +175,7 @@ auto saveMsg(B &builder, Zfb::NestedState nested, unsigned type,
 
 template <bool ForceSeq = false, typename B>
 auto saveTelemetry(B &builder, Zfb::Offset id, uint64_t seqNo,
-    unsigned type, Zfb::Offset value) {
+    unsigned type, Zfb::Offset value, uint64_t captureNs = 0) {
   auto table = builder.startTable();
   using H = Zfb::As<Telemetry>::template Handler<Telemetry>;
   H::template fieldOffset<ZfField(Telemetry, id)>(builder, table, id);
@@ -159,6 +184,7 @@ auto saveTelemetry(B &builder, Zfb::Offset id, uint64_t seqNo,
     seqNo, Zfb::defaultValue<Seq>(), ForceSeq);
   H::template fieldUnion<ZfField(Telemetry, value)>(builder, table,
     Zfb::UnionOffset<TelemetryValue>{value, uint8_t(type)});
+  H::template field<ZfField(Telemetry, captureNs)>(builder, table, captureNs);
   return builder.endTable(table);
 }
 

@@ -8,6 +8,7 @@
 
 #include <zof/ZuTestUtil.hh>
 #include <zof/ZmBlock.hh>
+#include <zof/ZmHash.hh>
 
 #include <zof/ZtString.hh>
 
@@ -26,12 +27,81 @@
 
 using namespace ZuTestUtil;
 
+struct FixtureQueue : Ztc::Queue {
+  TelKey telKey() const override { return {"same-hub", "same-child", Ztc::QueueType::Rx}; }
+  void telemetry(Ztc::QueueTelemetry &data) const override {
+    data.ownerID = "same-hub";
+    data.id = "same-child";
+    data.type = Ztc::QueueType::Rx;
+  }
+};
+
+struct FixtureLink : Ztc::Link {
+  Ztc::LinkType::T type;
+  explicit FixtureLink(Ztc::LinkType::T type_) : type{type_} { }
+  TelKey telKey() const override { return {"same-hub", "same-child", type}; }
+  void telemetry(Ztc::LinkTelemetry &data) const override {
+    data.hubID = "same-hub";
+    data.id = "same-child";
+    data.type = type;
+  }
+  unsigned allQueues(Ztc::QueueMgr::AllFn fn) const override {
+    FixtureQueue queue;
+    fn(&queue);
+    return 1;
+  }
+  void up() override { }
+  void down() override { }
+};
+
+struct FixturePool : Ztc::Pool {
+  Ztc::LinkType::T type;
+  explicit FixturePool(Ztc::LinkType::T type_) : type{type_} { }
+  TelKey telKey() const override { return {"same-hub", "same-child", type}; }
+  void telemetry(Ztc::PoolTelemetry &data) const override {
+    data.hubID = "same-hub";
+    data.id = "same-child";
+    data.type = type;
+  }
+  unsigned allQueues(Ztc::QueueMgr::AllFn fn) const override {
+    FixtureQueue queue;
+    fn(&queue);
+    return 1;
+  }
+};
+
+struct FixtureHub : Ztc::Hub {
+  mutable FixtureLink	link;
+  mutable FixturePool	pool;
+  explicit FixtureHub(Ztc::LinkType::T type) : link{type}, pool{type} {
+    Ztc::HubMgr::add(this);
+  }
+  ~FixtureHub() { Ztc::HubMgr::del(this); }
+  TelKey telKey() const override { return {link.type, "same-hub"}; }
+  void telemetry(Ztc::HubTelemetry &data) const override {
+    data.id = "same-hub";
+    data.linkType = link.type;
+    data.nLinks = 1;
+  }
+  bool start() override { return true; }
+  bool stop() override { return true; }
+  unsigned allLinks(AllLinksFn fn) const override { fn(&link); return 1; }
+  unsigned allPools(AllPoolsFn fn) const override { fn(&pool); return 1; }
+};
+
 struct SnapshotResult {
   Ztc::AckStatus::T	status = Ztc::AckStatus::Invalid;
   uint32_t		interval = 0;
   unsigned		frames = 0;
+  unsigned		linkProtocols = 0, poolProtocols = 0;
+  unsigned		linkQueueProtocols = 0, poolQueueProtocols = 0;
+  unsigned		mxQueues = 0;
   Ztc::RAG::T		rag = Ztc::RAG::Off;
   uint32_t		ztcver = 0;
+  uint64_t		captureNs = 0;
+  uint64_t		endCaptureNs = 0;
+  uint32_t		endCount = ZuCmp<uint32_t>::null();
+  bool			sameCapture = true;
   bool			valid = false;
   bool			app = false;
 };
@@ -75,22 +145,48 @@ static SnapshotResult receive(uint64_t seqNo)
       if (!tel || tel.get<Ztc::ZfField(Telemetry, seqNo)>() != seqNo ||
 	  tel.get<Ztc::ZfField(Telemetry, id)>() != ZiProgram::name())
 	return result;
-      if (tel.get<Ztc::ZfField(Telemetry, value)>().tag() == Ztc::TelemetryBody::AppTelemetry) {
-	auto app = tel.get<Ztc::ZfField(Telemetry, value)>().tag() ==
-	    Ztc::TelemetryBody::AppTelemetry ?
-	  tel.get<Ztc::ZfField(Telemetry, value)>().get<Ztc::TelemetryBody::AppTelemetry>() :
-	  Zfb::View<Ztc::AppTelemetry>{};
+      auto captureNs = tel.get<Ztc::ZfField(Telemetry, captureNs)>();
+      if (!result.frames) result.captureNs = captureNs;
+      else if (result.captureNs != captureNs) result.sameCapture = false;
+      auto value = tel.get<Ztc::ZfField(Telemetry, value)>();
+      if (value.tag() == Ztc::TelemetryBody::AppTelemetry) {
+	auto app = value.get<Ztc::TelemetryBody::AppTelemetry>();
 	if (!app) return result;
 	result.app = true;
 	result.rag = app.get<Ztc::ZfField(AppTelemetry, rag)>();
 	result.ztcver = app.get<Ztc::ZfField(AppTelemetry, ztcver)>().value();
+      } else if (value.tag() == Ztc::TelemetryBody::LinkTelemetry) {
+	auto link = value.get<Ztc::TelemetryBody::LinkTelemetry>();
+	unsigned protocol = link.get<Ztc::ZfField(LinkTelemetry, type)>();
+	if (protocol < 8) result.linkProtocols |= 1U << protocol;
+      } else if (value.tag() == Ztc::TelemetryBody::PoolTelemetry) {
+	auto pool = value.get<Ztc::TelemetryBody::PoolTelemetry>();
+	unsigned protocol = pool.get<Ztc::ZfField(PoolTelemetry, type)>();
+	if (protocol < 8) result.poolProtocols |= 1U << protocol;
+      } else if (value.tag() == Ztc::TelemetryBody::QueueTelemetry) {
+	auto queue = value.get<Ztc::TelemetryBody::QueueTelemetry>();
+	auto kind = queue.get<Ztc::ZfField(QueueTelemetry, ownerKind)>();
+	auto engineID = queue.get<Ztc::ZfField(QueueTelemetry, ownerEngineID)>();
+	auto objectID = queue.get<Ztc::ZfField(QueueTelemetry, ownerObjectID)>();
+	unsigned protocol = queue.get<Ztc::ZfField(QueueTelemetry, ownerProtocol)>();
+	if (protocol < 8 && engineID == "same-hub" && objectID == "same-child") {
+	  if (kind == Ztc::QueueOwnerKind::Link) result.linkQueueProtocols |= 1U << protocol;
+	  if (kind == Ztc::QueueOwnerKind::Pool) result.poolQueueProtocols |= 1U << protocol;
+	}
+	if (kind == Ztc::QueueOwnerKind::Multiplexer && objectID == "ztc-app-test")
+	  ++result.mxQueues;
       }
       ++result.frames;
       continue;
     }
     auto eos = Ztc::msgBody(msg).tag() == Ztc::Body::EOS ?
       Ztc::msgBody(msg).get<Ztc::Body::EOS>() : Zfb::View<Ztc::EOS>{};
-    result.valid = eos && eos.get<Ztc::ZfField(EOS, seqNo)>() == seqNo &&
+    if (eos) {
+      result.endCaptureNs = eos.get<Ztc::ZfField(EOS, captureNs)>();
+      result.endCount = eos.get<Ztc::ZfField(EOS, recordCount)>();
+    }
+    result.valid = eos && !eos.get<Ztc::ZfField(EOS, incomplete)>() &&
+      eos.get<Ztc::ZfField(EOS, seqNo)>() == seqNo &&
       eos.get<Ztc::ZfField(EOS, id)>() == ZiProgram::name();
     return result;
   }
@@ -115,7 +211,7 @@ static uint64_t heapAllocs(ZuCSpan id)
   uint64_t count = 0;
   Ztc::HeapMgr::capture(
     [id](Ztc::Heap *heap) { return heap->telKey().p<0>() == id; },
-    [&count](const auto &samples) {
+    [&count](const auto &samples, uint64_t) {
       if (samples.length()) count = samples[0].globalHeapAllocs;
     });
   return count;
@@ -210,6 +306,7 @@ static void appTest()
   cf.minInterval = 50;
   cf.maxInterval = 1000;
   cf.maxSubs = 2;
+  cf.maxPending = 2;
   ZuCheck(app.init(cf));
   Zi::Path pidName;
   pidName << pidDir << '/' << cf.id << ".pid";
@@ -223,6 +320,11 @@ static void appTest()
     ZuCheck(ZiStat{pidPath}.exists()); // failed contender cannot unlink owner
   }
   ZuCheck(!ZiStat{pidPath}.exists());
+  ZtcTestClient::Ring startup{ZiRingParams{telName, 0}.initial(cf.telRingSize).timeout(1)};
+  ZuCheck(startup.open(ZtcTestClient::Ring::Write) == Zu::OK);
+  startup.close();
+  ZuCheck(startup.open(ZtcTestClient::Ring::Read) == Zu::OK);
+  ZuCheck(startup.attach() == Zu::OK);
   ZuCheck(app.init(cf));
   ZuCheck(app.start());
   ZuCheck(app.start());
@@ -231,8 +333,18 @@ static void appTest()
   ZmBlock<>{}([&app](auto wake) {
     app.rag([wake = ZuMv(wake)](Ztc::RAG::T) mutable { wake(); });
   });
-  ZtcTestClient::Ring startup{ZiRingParams{telName, 0}};
-  ZuCheck(startup.open(ZtcTestClient::Ring::Write) == Zu::OK);
+  auto frame = static_cast<const Ztc::Hdr *>(startup.shift());
+  auto startupMsg = Ztc::msg(frame);
+  auto inventory = startupMsg ? Ztc::msgBody(startupMsg).get<Ztc::Body::Telemetry>() :
+    Ztc::TelemetryView{};
+  auto live = inventory ?
+    inventory.get<Ztc::ZfField(Telemetry, value)>().get<Ztc::TelemetryBody::AppTelemetry>() :
+    Zfb::View<Ztc::AppTelemetry>{};
+  ZuCheck(live && live.get<Ztc::ZfField(AppTelemetry, rag)>() == Ztc::RAG::Green &&
+    inventory.get<Ztc::ZfField(Telemetry, captureNs)>());
+  if (frame) startup.shift2(Ztc::ringSize(frame));
+  startup.detach();
+  startup.close();
 
   ZuCheck(ZiStat{pidPath}.exists());
   ZuCheck(ZtcTestClient::client().connect(cf.id));
@@ -267,13 +379,49 @@ static void appTest()
   ZuCheck(heapAllocs("Ztc.App.Pending") == pending);
   ZuCheck(heapAllocs("Ztc.App.ThreadSamples") == samples);
 
+  ZmHash<int> first{"cap-hash"}, second{"cap-hash"}, third{"cap-hash"};
+  ZmHash<int> fourth{"cap-hash-2"}, unrelated{"other-hash"};
+  auto exact = snapshot(6, Ztc::Group::Hash, "cap-hash");
+  auto prefix = snapshot(7, Ztc::Group::Hash, "cap-hash*");
+  auto empty = snapshot(8, Ztc::Group::Hash, "unknown-hash");
+  ZuCheck(exact.valid && exact.frames == 3 && exact.captureNs && exact.sameCapture);
+  ZuCheck(prefix.valid && prefix.frames == 4 &&
+    prefix.captureNs > exact.captureNs && prefix.sameCapture);
+  ZuCheck(exact.endCaptureNs == exact.captureNs && prefix.endCaptureNs == prefix.captureNs);
+  ZuCheck(exact.endCount == 3 && prefix.endCount == 4);
+  ZuCheck(empty.valid && !empty.frames && !empty.endCount &&
+    empty.endCaptureNs > prefix.endCaptureNs);
+
   constexpr uint64_t SeqNo = uint64_t(0x123456789abcdef0);
+  {
+    FixtureHub tcp{Ztc::LinkType::TCP};
+    {
+      FixtureHub tls{Ztc::LinkType::TLS};
+      constexpr unsigned protocols = (1U << Ztc::LinkType::TCP) | (1U << Ztc::LinkType::TLS);
+      auto scopedQueues = snapshot(SeqNo - 4, Ztc::Group::Queue, "Rx:same-hub:same-child");
+      ZuCheck(scopedQueues.valid && scopedQueues.frames == 4 &&
+	scopedQueues.linkQueueProtocols == protocols &&
+	scopedQueues.poolQueueProtocols == protocols);
+      auto prefixQueues = snapshot(SeqNo - 3, Ztc::Group::Queue, "Rx:same-h*:same-ch*");
+      ZuCheck(prefixQueues.valid && prefixQueues.frames == 4 &&
+	prefixQueues.linkQueueProtocols == protocols &&
+	prefixQueues.poolQueueProtocols == protocols);
+      auto scopedHubs = snapshot(SeqNo - 2, Ztc::Group::Hub, "*:same-hub");
+      ZuCheck(scopedHubs.valid && scopedHubs.frames == 6 &&
+	scopedHubs.linkProtocols == protocols && scopedHubs.poolProtocols == protocols);
+    }
+    auto survivor = snapshot(SeqNo - 1, Ztc::Group::Queue, "Rx:same-hub:same-child");
+    ZuCheck(survivor.valid && survivor.frames == 2 &&
+      survivor.linkQueueProtocols == (1U << Ztc::LinkType::TCP) &&
+      survivor.poolQueueProtocols == (1U << Ztc::LinkType::TCP));
+  }
   auto appResult = snapshot(SeqNo, Ztc::Group::App, "*");
   ZuCheck(appResult.valid && appResult.app && appResult.frames == 1 &&
     appResult.ztcver == Z_VERSION);
 
   auto heaps = snapshot(SeqNo + 1, Ztc::Group::Heap, "*");
-  ZuCheck(heaps.valid && heaps.frames);
+  ZuCheck(heaps.valid && heaps.frames && heaps.captureNs && heaps.sameCapture &&
+    heaps.endCaptureNs == heaps.captureNs && heaps.endCount == heaps.frames);
   auto hashes = snapshot(SeqNo + 2, Ztc::Group::Hash, "*");
   ZuCheck(hashes.valid && hashes.frames);
   auto threads = snapshot(SeqNo + 3, Ztc::Group::Thread, "*");
@@ -281,7 +429,7 @@ static void appTest()
   auto mxs = snapshot(SeqNo + 4, Ztc::Group::Mx, "ztc-app-test");
   ZuCheck(mxs.valid && mxs.frames == 1);
   auto queues = snapshot(SeqNo + 5, Ztc::Group::Queue, "*:ztc-app-test:*");
-  ZuCheck(queues.valid && !queues.frames);
+  ZuCheck(queues.valid && queues.frames == 2 && queues.mxQueues == 2);
   auto hubs = snapshot(SeqNo + 6, Ztc::Group::Hub, "*:*");
   ZuCheck(hubs.valid);
   auto dbs = snapshot(SeqNo + 7, Ztc::Group::DB, "*");
@@ -426,10 +574,20 @@ static void appTest()
   ZuCheck(!ZiStat{pidPath}.exists());
   Zt::setenv("ZTC_RING", ZiTestResidue::uniqueName("ignored"));
   Zt::setenv("ZTC_DIR", ZiTestResidue::uniqueName("ignored"));
+  app.rag(Ztc::RAG::Amber);
   ZuCheck(app.start());
   ZuCheck(app.start());
   ZuCheck(app.state() == ZmEngineState::Running);
   ZuCheck(ZiStat{pidPath}.exists());
+  auto restartFrame = ZtcTestClient::readFrame(1, false);
+  auto restartMsg = restartFrame ? Ztc::msg(restartFrame->ptr<Ztc::Hdr>()) : Ztc::MsgView{};
+  auto restartInventory =
+    restartMsg ? Ztc::msgBody(restartMsg).get<Ztc::Body::Telemetry>() : Ztc::TelemetryView{};
+  auto restartApp = restartInventory ?
+    restartInventory.get<Ztc::ZfField(Telemetry, value)>()
+      .get<Ztc::TelemetryBody::AppTelemetry>() :
+    Zfb::View<Ztc::AppTelemetry>{};
+  ZuCheck(restartApp && restartApp.get<Ztc::ZfField(AppTelemetry, rag)>() == Ztc::RAG::Amber);
   ZuCheck(ZtcTestClient::client().connect(cf.id));
   auto restarted = snapshot(SeqNo + 15, Ztc::Group::App, "*");
   ZuCheck(restarted.valid && restarted.app);

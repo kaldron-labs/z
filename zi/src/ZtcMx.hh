@@ -13,6 +13,7 @@
 #include <zof/ZiLib.hh>
 #endif
 
+#include <zof/ZuCmp.hh>
 #include <zof/ZuDerive.hh>
 #include <zof/ZuID.hh>
 #include <zof/ZuSpan.hh>
@@ -43,11 +44,15 @@ struct MxTelemetry { // not graphable
   uint32_t	txBufSize = 0;
   uint16_t	rxThread = 0;
   uint16_t	txThread = 0;
-  uint16_t	partition = 0;
+  uint16_t	partition = ZuCmp<uint16_t>::null();
   int8_t	state = ZmEngineState::Stopped;
   uint8_t	ll = 0;
-  uint8_t	priority = 0;
+  uint8_t	priority = ZuCmp<uint8_t>::null();
   uint8_t	nThreads = 0;
+  uint32_t	rxBufMin = ZuCmp<uint32_t>::null(); // effective bytes on live native sockets
+  uint32_t	rxBufMax = ZuCmp<uint32_t>::null();
+  uint32_t	txBufMin = ZuCmp<uint32_t>::null();
+  uint32_t	txBufMax = ZuCmp<uint32_t>::null();
 
   RAG::T rag() const {
     switch (state) {
@@ -71,6 +76,7 @@ struct Mx {
   ZuDerive(TelKey, (ZuTuple<ZuCSpan>));
   virtual TelKey telKey() const = 0;
   virtual void telemetry(MxTelemetry &data) const = 0;
+  virtual unsigned allQueues(QueueMgr::AllFn) const { return 0; }
 };
 
 struct ZiAPI MxMgr {

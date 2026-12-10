@@ -77,7 +77,7 @@ void testMoveAndInlineStorage()
     [](Ztc::Heap *heap) {
       return heap->telKey().p<0>() == "ZmRingFnTest.Inline";
     },
-    [](const auto &samples) { ZuCheck(!samples.length()); });
+    [](const auto &samples, uint64_t) { ZuCheck(!samples.length()); });
 }
 
 void testSwallowAndBacktrace()

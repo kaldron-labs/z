@@ -16,10 +16,47 @@
 
 #include "../../zum/example/pinghttp.hh"
 #include "ZiTestResidue.hh"
+#include "ZtcTestClient.hh"
 
 using namespace ZuTestUtil;
 
 namespace ZtcAgentTest_ {
+
+static void rewriteCapture()
+{
+  ZuTestScope(rewriteCapture);
+  Ztc::Builder builder{ZtcTestClient::allocFrame()};
+  auto nested = builder.startNested();
+  auto id = builder.string("publisher");
+  auto value = Zfb::save(builder, Ztc::AppTelemetry{});
+  constexpr uint64_t CaptureNs = 9876543210;
+  auto telemetry = Ztc::saveTelemetry(
+    builder, id, 11, Ztc::TelemetryBody::AppTelemetry, value, CaptureNs);
+  builder.finish(Ztc::saveMsg(builder, nested, Ztc::Body::Telemetry, telemetry));
+  auto owner = builder.buf();
+  ZuCheck(owner && Ztc::msg(owner->cspan()), (return));
+  ZuCheck(Ztc::rewriteSeq(owner->data(), 53));
+  auto msg = Ztc::msg(owner->cspan());
+  ZuCheck(msg, (return));
+  auto forwarded = Ztc::msgBody(msg).get<Ztc::Body::Telemetry>();
+  ZuCheck(forwarded.get<Ztc::ZfField(Telemetry, seqNo)>() == 53 &&
+    forwarded.get<Ztc::ZfField(Telemetry, captureNs)>() == CaptureNs);
+
+  Ztc::Builder endBuilder{ZtcTestClient::allocFrame()};
+  auto endNested = endBuilder.startNested();
+  auto end = Zfb::save(endBuilder, Ztc::EOS{ZuID{"publisher"}, 11, true, CaptureNs, 17});
+  endBuilder.finish(Ztc::saveMsg(endBuilder, endNested, Ztc::Body::EOS, end));
+  auto endOwner = endBuilder.buf();
+  ZuCheck(endOwner && Ztc::msg(endOwner->cspan()), (return));
+  ZuCheck(Ztc::rewriteSeq(endOwner->data(), 53));
+  auto endMsg = Ztc::msg(endOwner->cspan());
+  ZuCheck(endMsg, (return));
+  auto forwardedEnd = Ztc::msgBody(endMsg).get<Ztc::Body::EOS>();
+  ZuCheck(forwardedEnd.get<Ztc::ZfField(EOS, seqNo)>() == 53 &&
+    forwardedEnd.get<Ztc::ZfField(EOS, incomplete)>() &&
+    forwardedEnd.get<Ztc::ZfField(EOS, captureNs)>() == CaptureNs &&
+    forwardedEnd.get<Ztc::ZfField(EOS, recordCount)>() == 17);
+}
 
 static void httpLifecycle()
 {
@@ -207,6 +244,7 @@ int main(int argc, char **argv)
   ZiTestResidue::setLogSink();
   ZiLog::start();
   ZuTestMain();
+  ZuTestCall(ZtcAgentTest_::rewriteCapture);
   ZuTestCall(ZtcAgentTest_::httpLifecycle);
   ZuTestCall(ZtcAgentTest_::configValidation);
   ZuTestCall(ZtcAgentTest_::agentLifecycle);

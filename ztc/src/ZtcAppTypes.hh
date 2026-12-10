@@ -57,6 +57,9 @@ struct Ack {
 struct EOS {
   ZuID id;
   uint64_t seqNo = 0;
+  bool incomplete = false;
+  uint64_t captureNs = 0;
+  uint32_t recordCount = ZuCmp<uint32_t>::null();
 };
 
 using ErrorMessage =

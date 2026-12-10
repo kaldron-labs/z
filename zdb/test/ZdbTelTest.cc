@@ -118,6 +118,28 @@ struct Watch {
   }
 };
 
+class TelStore : public zdbtest::Store {
+public:
+  void open(
+    bool internal, Zdb_::IDString id, ZfVFieldArray fields,
+    ZfVKeyFieldArray keyFields, Zdb_::Schema schema,
+    Zdb_::IOBufAllocFn bufAllocFn, Zdb_::OpenFn fn) override
+  {
+    bool payment = id == "p";
+    zdbtest::Store::open(internal, ZuMv(id), ZuMv(fields), ZuMv(keyFields),
+      schema, ZuMv(bufAllocFn),
+      [this, payment, fn = ZuMv(fn)](Zdb_::OpenResult result) mutable {
+	if (payment && result.is<Zdb_::OpenData>())
+	  m_payment = result.p<Zdb_::OpenData>().storeTbl;
+	fn(ZuMv(result));
+      });
+  }
+  Zdb_::StoreTbl *payment() const { return m_payment; }
+
+private:
+  Zdb_::StoreTbl	*m_payment = nullptr;
+};
+
 ZmSemaphore *active_;
 
 void up(Zdb *, ZdbHost *)
@@ -234,7 +256,7 @@ void run()
     {&watch, ZmFnPtr<&Watch::addTable>{}},
     {&watch, ZmFnPtr<&Watch::delTable>{}});
 
-  ZmRef<zdbtest::Store> store = new zdbtest::Store{};
+  ZmRef<TelStore> store = new TelStore{};
   store->preserve();
   ZmRef<Zdb> db = new Zdb{};
   ZmSemaphore active;
@@ -594,6 +616,80 @@ void run()
   ZuCheck(exactUNCallbacks == 24);
   ZuCheck(exactUNFinds == 3);
 
+  store->sync();
+  db->telemetry(dbData);
+  const auto baseSize = dbData.sizeBytes;
+  const auto baseRows = dbData.nRows;
+  ZuCheck(dbData.sizeBasis == Zdb_::SizeBasis::Memory);
+  ZuCheck(dbData.sizeTime == 0);
+  ZuCheck(baseSize > 0);
+  ZuCheck(baseRows == orders->count() + payments->count());
+
+  ZmBlock<>{}([table = payments.ptr()](auto wake) {
+    table->run(1, [table, wake = ZuMv(wake)]() mutable {
+      ZdbRowRef<Order> row = new ZdbRow<Order>{table, 1};
+      table->insert(ZuMv(row), [wake = ZuMv(wake)](ZdbRow<Order> *row) mutable {
+	new (row->ptr()) Order{
+	  "size", 1, "FIX0", "a", 1, Side::Buy, {1}, {1}};
+	row->commit();
+	wake();
+      });
+    });
+  });
+  store->sync();
+  db->telemetry(dbData);
+  const auto insertedSize = dbData.sizeBytes;
+  ZuCheck(insertedSize > baseSize);
+  ZuCheck(dbData.nRows == baseRows + 1);
+
+  // Send an already committed replication record directly to the backend.
+  auto replayed = ZmBlock<bool>{}([table = store->payment()](auto wake) {
+    table->recover(1, 0, [table, wake = ZuMv(wake)](Zdb_::RowResult result) mutable {
+      if (!result.is<Zdb_::RowData>()) { wake(false); return; }
+      table->write(ZuMv(result.p<Zdb_::RowData>().buf),
+	[wake = ZuMv(wake)](ZmRef<Zdb_::IOBuf>, Zdb_::CommitResult result) mutable {
+	  wake(!result.is<Zdb_::Event>());
+	});
+    });
+  });
+  ZuCheck(replayed);
+  db->telemetry(dbData);
+  ZuCheck(dbData.sizeBytes == insertedSize);
+  ZuCheck(dbData.nRows == baseRows + 1);
+
+  ZmBlock<>{}([table = payments.ptr()](auto wake) {
+    table->run(1, [table, wake = ZuMv(wake)]() mutable {
+      table->findUpd<0, ZuSeq<1>>(1, ZuFwdTuple("size", uint64_t(1)),
+	[wake = ZuMv(wake)](ZmRef<ZdbRow<Order>> row) mutable {
+	  if (row) {
+	    row->data().clOrdID = "a-larger-secondary-key";
+	    row->data().prices = {1, 2, 3, 4};
+	    row->commit();
+	  }
+	  wake();
+	});
+    });
+  });
+  store->sync();
+  db->telemetry(dbData);
+  const auto updatedSize = dbData.sizeBytes;
+  ZuCheck(updatedSize > insertedSize);
+  ZuCheck(dbData.nRows == baseRows + 1);
+
+  ZmBlock<>{}([table = payments.ptr()](auto wake) {
+    table->run(1, [table, wake = ZuMv(wake)]() mutable {
+      table->findDel<0>(1, ZuFwdTuple("size", uint64_t(1)),
+	[wake = ZuMv(wake)](ZmRef<ZdbRow<Order>> row) mutable {
+	  if (row) row->commit();
+	  wake();
+	});
+    });
+  });
+  store->sync();
+  db->telemetry(dbData);
+  ZuCheck(dbData.sizeBytes == baseSize);
+  ZuCheck(dbData.nRows == baseRows);
+
   ZtArray<ZtString<>> asyncOrder;
   ZmSemaphore lookupStarted;
   ZmSemaphore markerDone;
@@ -649,6 +745,8 @@ void run()
   ZuCheck(Ztc::DBMgr::all({[](Ztc::DB *) { }}) == 0);
 
   init(&retryMx);
+  db->telemetry(dbData);
+  ZuCheck(dbData.sizeBytes == baseSize);
   orders = db->initTable<Order>("o");
   ZuCheck(retryMx.start());
   orders = {};

@@ -9,6 +9,8 @@
 #include <zof/ZmTime.hh>
 #include <zof/ZmPLock.hh>
 
+#include <zof/ZuInt.hh>
+
 #ifdef _WIN32
 #include <zof/ZmGuard.hh>
 
@@ -216,6 +218,23 @@ uint64_t Zm::cpuFreq() {
 }
 
 #endif /* !_WIN32 */
+
+uint64_t Zm::monotonicNS()
+{
+#ifndef _WIN32
+  timespec t;
+  if (clock_gettime(CLOCK_MONOTONIC, &t)) return 0;
+  return uint64_t(t.tv_sec) * 1000000000U + uint64_t(t.tv_nsec);
+#else
+  static const uint64_t freq = [] {
+    LARGE_INTEGER value;
+    return QueryPerformanceFrequency(&value) ? uint64_t(value.QuadPart) : 0;
+  }();
+  LARGE_INTEGER count;
+  if (!freq || !QueryPerformanceCounter(&count)) return 0;
+  return uint64_t((uint128_t(count.QuadPart) * 1000000000U) / freq);
+#endif
+}
 
 // sleep()
 

@@ -73,7 +73,7 @@ async function dashboardChecks(state, agentConfig, source) {
   }) + '\n');
   const env = { ...process.env, ZDASH_TEST: join(root, 'zdash/test/.libs/zdash_test.so'), ZDASH_TEST_TOKEN: frontToken,
     ZDASH_TEST_LIVE: '1', ZDASH_TEST_DEVICE: source.id, ZDASH_TEST_PUBLISHER: source.publisherId,
-    ZDASH_TEST_TIMEOUT: '120', G_DEBUG: 'fatal-warnings', GDK_BACKEND: 'x11', NO_AT_BRIDGE: '1' };
+    ZDASH_TEST_MAPPED: '1', ZDASH_TEST_TIMEOUT: '120', G_DEBUG: 'fatal-warnings', GDK_BACKEND: 'x11', NO_AT_BRIDGE: '1' };
   delete env.WAYLAND_DISPLAY;
   delete env.DBUS_SESSION_BUS_ADDRESS;
   const dashboard = track(fronts, new Peer('xvfb-run',

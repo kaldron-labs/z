@@ -203,7 +203,7 @@ struct Worker {
 };
 
 void capture(Reports &reports, uint8_t phase) {
-  Ztc::HeapMgr::capture({}, [&reports, phase](auto span) {
+  Ztc::HeapMgr::capture({}, [&reports, phase](auto span, uint64_t) {
     for (const auto &data : span) {
       if (!workload(data.id)) continue;
       Row r;

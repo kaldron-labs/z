@@ -817,6 +817,7 @@ bool ZiMxEpoll::cxnAdd(ZiConnection *cxn, Socket s)
     }
   }
 
+  cxn->observeSockBuf_();
   return true;
 }
 

@@ -645,8 +645,9 @@ public:
       ZuTraits<ID_>::IsString &&
       bool(ZuIsSame<Params, ZmHashParams>{}), int> = 0>
   ZmHash(
-    const ID_ &id,
-    const Params &params) : m_id{id}
+    const ID_ &id, const Params &params,
+    uint64_t logicalID = Ztc::Hash::nextID(), uint32_t indexID = 0) :
+    m_id{id}, m_logicalID{logicalID}, m_indexID{indexID}
   {
     LockMgr::init(params);
     ZmHash::init(params);
@@ -1203,6 +1204,9 @@ public:
     data.cBits = cBits();
     data.linear = false;
     data.shadow = Shadow;
+    data.logicalID = m_logicalID;
+    data.indexID = m_indexID;
+    data.primary = !m_indexID;
   }
 
 private:
@@ -1234,6 +1238,8 @@ private:
   }
 
   ZuID			m_id;
+  uint64_t		m_logicalID = Ztc::Hash::nextID();
+  uint32_t		m_indexID = 0;
   Cmp			m_cmp;
   unsigned		m_loadFactor = 0;
   ZmAtomic<unsigned>	m_count = 0;

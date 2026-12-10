@@ -1543,6 +1543,7 @@ public:
     SetNShards,	// initialize persistent DB shard count
     GetNShards,	// validate persistent DB shard count
     MkTblMRD,	// idempotent create MRD table
+    Size,	// footprint of the store metadata
     Started	// start complete (possibly failed)
   };
 
@@ -1609,6 +1610,7 @@ public:
     MaxUN,	// query max UN, max SN from main table
     EnsureMRD,	// ensure MRD table has row for this table
     MRD,	// query max UN, max SN from mrd table
+    Size,	// optional relation and index footprint
     Opened,	// open complete (possibly failed)
     Reopen	// closed, statements retained on this connection
   };
@@ -1717,7 +1719,11 @@ private:
     auto phase = m_openState.phase();
     return phase == OpenState::Closed || phase == OpenState::Reopen;
   }
-  void connectionClosed() { m_openState.reset(); }
+  void connectionClosed() {
+    m_openState.reset();
+    m_sizeBytes = 0;
+    m_sizeUnavailable = false;
+  }
 
   // open orchestration
   void open_enqueue(bool sync, bool srm);
@@ -1779,6 +1785,10 @@ private:
   void mrd();
   int mrd_send();
   void mrd_rcvd(PGresult *);
+
+  void sizeOpen();
+  int sizeOpen_send();
+  void sizeOpen_rcvd(PGresult *);
 
   // principal queries
   int count_send(Work::Count &);
@@ -1847,6 +1857,9 @@ private:
   unsigned		m_badField = ZuCmp<unsigned>::null();
 
   uint64_t		m_count = 0;
+  uint64_t		m_sizeBytes = 0;
+  bool			m_sizeUnavailable = false;
+  bool			m_sizeObserved = false;
   MaxUN			m_maxUN;
   SN			m_maxSN = ZdbNullSN();
 };
@@ -1874,7 +1887,11 @@ ZfStruct(ZdbPQAPI, (StoreCf, Cf),
   (replicated, (Mutable),		Bool));
 
 class Store : public Zdb_::Store {
+  friend class StoreTbl;
+
 public:
+  StoreSize size() const override { return m_size.get(); }
+
   InitResult init(const ZfCf::AnyNode *, ZiMultiplex *, unsigned, FailFn);
   void final();
 
@@ -1964,7 +1981,18 @@ private:
   int mkTblMRD_send();
   void mkTblMRD_rcvd(PGresult *);
 
+  int size_send();
+  void size_rcvd(PGresult *);
+  void sizeChanged(uint64_t removed, uint64_t added);
+  void publishSize();
+
 private:
+  StoreSizeCache	m_size;
+  uint64_t		m_sizeBytes = 0;
+  unsigned		m_sizeOpening = 0;
+  unsigned		m_sizeMissing = 0;
+  bool			m_sizeDirty = false;
+  bool			m_sizeValid = false;
   Zdb_::String		m_connect;
   ZiMultiplex		*m_mx = nullptr;
   unsigned		m_sid = 0;

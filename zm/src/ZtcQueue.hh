@@ -39,6 +39,18 @@ namespace QueueType {
   }
 }
 
+namespace QueueUnit {
+  using T = int8_t;
+  enum { None, Count, Bytes, Packets, Buffers, Tasks };
+  using Names = ZuStringTL<"None", "Count", "Bytes", "Packets", "Buffers", "Tasks">;
+}
+
+namespace QueueOwnerKind {
+  using T = int8_t;
+  enum { None, Link, Pool, Multiplexer };
+  using Names = ZuStringTL<"None", "Link", "Pool", "Multiplexer">;
+}
+
 struct QueueTelemetry {
   ZuID		ownerID;	// primary key
   ZuID		id;		// primary key
@@ -50,11 +62,21 @@ struct QueueTelemetry {
   uint32_t	size = 0;	// 0 if not fixed-size
   uint32_t	full = 0;	// dynamic - how many times queue overflowed
   QueueType::T	type = -1;	// primary key - QueueType
+  QueueUnit::T	occupancyUnit = QueueUnit::None;
+  QueueUnit::T	capacityUnit = QueueUnit::None;
+  QueueUnit::T	departureUnit = QueueUnit::None;
+  bool		fullMeasured = false;
+  QueueOwnerKind::T ownerKind = QueueOwnerKind::None;
+  int8_t	ownerProtocol = -1;
+  ZuID		ownerEngineID;
+  ZuID		ownerObjectID;
+  uint64_t	occupancyNs = 0; // original time when depth was sampled elsewhere
 
   RAG::T rag() const {
-    if (!size) return RAG::Off;
-    if (count * 10 >= (uint64_t(size)<<3)) return RAG::Red;
-    if ((count<<1) >= size) return RAG::Amber;
+    if (!size || !occupancyUnit || occupancyUnit != capacityUnit)
+      return RAG::Off;
+    if (count >= (uint64_t(size) * 4 + 4)/5) return RAG::Red;
+    if (count >= (uint64_t(size) + 1)/2) return RAG::Amber;
     return RAG::Green;
   }
   void rag(RAG::T) { }
@@ -62,6 +84,11 @@ struct QueueTelemetry {
 
 struct Queue {
   ZuDerive(TelKey, (ZuTuple<ZuCSpan, ZuCSpan, QueueType::T>));
+  ZuDerive(
+    FullKey,
+    (ZuTuple<
+      ZuCSpan, ZuCSpan, QueueType::T,
+      QueueOwnerKind::T, int8_t, ZuCSpan, ZuCSpan>));
   virtual TelKey telKey() const = 0;
   virtual void telemetry(QueueTelemetry &data) const = 0;
 };

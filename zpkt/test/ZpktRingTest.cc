@@ -299,9 +299,14 @@ static void testTelemetry()
       data.type == Ztc::QueueType::Tx && data.size == 8 && data.count == 5 &&
       data.inCount == 8 && data.outCount == 3 && data.full == 2,
     "actual Queue telemetry counts capacity refusals without counting cancellation or zero work");
+  ZuCHECK(data.ownerKind == Ztc::QueueOwnerKind::Multiplexer && data.ownerObjectID == "test" &&
+      data.occupancyUnit == Ztc::QueueUnit::Packets &&
+      data.capacityUnit == Ztc::QueueUnit::Packets &&
+      data.departureUnit == Ztc::QueueUnit::Packets && data.fullMeasured,
+    "descriptor queue identifies its multiplexer and measured packet units");
   consumer.telemetry(data);
   ZuCHECK(data.type == Ztc::QueueType::Rx && data.size == 8 && data.count == 5 &&
-      data.inCount == 8 && data.outCount == 3,
+      data.inCount == 8 && data.outCount == 3 && !data.fullMeasured,
     "consumer telemetry uses mapped peer progress rather than its cached reserve state");
   producer.reset(); consumer.reset();
   munmap(mapping, 4096);

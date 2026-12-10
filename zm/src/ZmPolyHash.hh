@@ -155,8 +155,9 @@ public:
 
   ZmPolyHash(ZuCSpan id) {
     auto params = ZmHashParams{id};
-    ZuUnroll::all<KeyIDs>([this, &id, &params]<typename KeyID>() {
-      m_hashes.template p<KeyID{}>(new Hash<KeyID>{id, params});
+    auto logicalID = Ztc::Hash::nextID();
+    ZuUnroll::all<KeyIDs>([this, &id, &params, logicalID]<typename KeyID>() {
+      m_hashes.template p<KeyID{}>(new Hash<KeyID>{id, params, logicalID, KeyID{}});
     });
   }
 
@@ -164,7 +165,13 @@ public:
   ZmPolyHash &operator =(const ZmPolyHash &) = delete;
 
   ZmPolyHash(ZmPolyHash &&) = default;
-  ZmPolyHash &operator =(ZmPolyHash &&) = default;
+  ZmPolyHash &operator =(ZmPolyHash &&other) {
+    if (this != &other) {
+      clean();
+      m_hashes = ZuMv(other.m_hashes);
+    }
+    return *this;
+  }
 
   ~ZmPolyHash() { clean(); }
 
@@ -277,6 +284,7 @@ public:
   }
 
   void clean() {
+    if (!m_hashes.template p<0>()) return;
     ZuUnroll::all<ZuTypeRev<KeyIDs>>([this]<typename KeyID>() {
       m_hashes.template p<KeyID{}>()->clean();
     });

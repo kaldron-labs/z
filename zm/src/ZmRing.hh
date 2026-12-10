@@ -664,7 +664,7 @@ public:
   static constexpr unsigned ctrlSize() { return sizeof(Ctrl); }
 
   // returns how many times push() was delayed by this ring buffer being full
-  unsigned full() const { return m_full; }
+  unsigned full() const { return m_full.load_(); }
 
 private:
   using AlignFn::align;
@@ -1484,7 +1484,7 @@ private:
   Blocker		m_headBlocker, m_tailBlocker;
   uint32_t		m_flags = 0;
   uint32_t		m_size = 0;
-  uint32_t		m_full = 0;
+  ZmAtomic<uint32_t>	m_full = 0;
 
 #ifdef ZmRing_FUNCTEST
 public:

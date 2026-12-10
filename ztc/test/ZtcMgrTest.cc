@@ -127,9 +127,10 @@ struct MockLink final : public Ztc::Link {
     tx{"hub", "link", Ztc::QueueType::Tx} { }
 
   TelKey telKey() const override {
-    return {hubID, id};
+    return {hubID, id, Ztc::LinkType::TCP};
   }
   void telemetry(Ztc::LinkTelemetry &data) const override {
+    data.type = Ztc::LinkType::TCP;
     data.hubID = "hub";
     data.id = "link";
   }
@@ -147,9 +148,10 @@ struct MockPool final : public Ztc::Pool {
   ZuID			id{"pool"};
 
   TelKey telKey() const override {
-    return {hubID, id};
+    return {hubID, id, Ztc::LinkType::TCP};
   }
   void telemetry(Ztc::PoolTelemetry &data) const override {
+    data.type = Ztc::LinkType::TCP;
     data.hubID = "hub";
     data.id = "pool";
   }

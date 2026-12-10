@@ -84,7 +84,7 @@ private:
 public:
   using MatchFn = ZmFn<bool(Heap *), AllFnHeapID>;
   using CaptureFn =
-    ZmFn<void(ZuSpan<const HeapTelemetry>), AllFnHeapID>;
+    ZmFn<void(ZuSpan<const HeapTelemetry>, uint64_t), AllFnHeapID>;
 
 private:
   static WatchLock &watchLock_();

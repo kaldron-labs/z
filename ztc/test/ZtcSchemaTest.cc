@@ -30,6 +30,14 @@ void defaults()
   ZuTestScope(defaults);
   using ReqH = Zfb::As<Ztc::Request>::Handler<Ztc::Request>;
   using ErrH = Zfb::As<Ztc::Error>::Handler<Ztc::Error>;
+  using TelH = Zfb::As<Ztc::Telemetry>::Handler<Ztc::Telemetry>;
+  using HashH = Zfb::As<Ztc::HashTelemetry>::Handler<Ztc::HashTelemetry>;
+  static_assert(TelH::id<Ztc::ZfField(Telemetry, value)>() == 3);
+  static_assert(TelH::id<Ztc::ZfField(Telemetry, captureNs)>() == 4);
+  static_assert(HashH::id<Ztc::ZfField(HashTelemetry, resized)>() == 11);
+  static_assert(HashH::id<Ztc::ZfField(HashTelemetry, logicalID)>() == 13);
+  static_assert(HashH::id<Ztc::ZfField(HashTelemetry, indexID)>() == 14);
+  static_assert(HashH::id<Ztc::ZfField(HashTelemetry, primary)>() == 15);
   Ztc::Builder builder{allocFrame()};
   auto table = builder.startTable();
   auto bytes = builder.finish(builder.endTable(table));
@@ -53,6 +61,31 @@ void defaults()
   bytes = builder.finish(builder.endTable(table));
   error = Zfb::view<Ztc::Error>(bytes);
   ZuCheck(error.get<Ztc::ZfField(Error, seqNo)>() == 0);
+
+  builder.clear();
+  table = builder.startTable();
+  bytes = builder.finish(builder.endTable(table));
+  auto tel = Zfb::view<Ztc::Telemetry>(bytes);
+  ZuCheck(!tel.has<Ztc::ZfField(Telemetry, captureNs)>() &&
+    !tel.get<Ztc::ZfField(Telemetry, captureNs)>());
+  builder.clear();
+  bytes = builder.finish(Zfb::save(builder, Ztc::EOS{ZuID{"publisher"}, 19, true, 43210, 0}));
+  ZuCheck(Zfb::verify<Ztc::EOS>(bytes));
+  auto end = Zfb::load<Ztc::EOS>(bytes);
+  ZuCheck(end.incomplete && end.captureNs == 43210 && end.recordCount == 0);
+  builder.clear();
+  bytes = builder.finish(Zfb::save(builder, Ztc::EOS{ZuID{"publisher"}, 19}));
+  auto legacyEnd = Zfb::view<Ztc::EOS>(bytes);
+  ZuCheck(!legacyEnd.get<Ztc::ZfField(EOS, captureNs)>() &&
+    legacyEnd.get<Ztc::ZfField(EOS, recordCount)>() == ZuCmp<uint32_t>::null());
+  builder.clear();
+  table = builder.startTable();
+  bytes = builder.finish(builder.endTable(table));
+  auto hash = Zfb::view<Ztc::HashTelemetry>(bytes);
+  ZuCheck(!hash.has<Ztc::ZfField(HashTelemetry, logicalID)>() &&
+    !hash.get<Ztc::ZfField(HashTelemetry, logicalID)>() &&
+    !hash.get<Ztc::ZfField(HashTelemetry, indexID)>() &&
+    !hash.get<Ztc::ZfField(HashTelemetry, primary)>());
 
   Ztc::Error source{Ztc::ErrorMessage{"queue full"}, ZuID{"publisher"}, 7, 5};
   builder.clear();
@@ -382,6 +415,10 @@ void rag()
   ZuCheck(queue.rag() == Ztc::RAG::Off);
   queue.size = 10;
   queue.count = 4;
+  queue.occupancyUnit = Ztc::QueueUnit::Packets;
+  queue.capacityUnit = Ztc::QueueUnit::Bytes;
+  ZuCheck(queue.rag() == Ztc::RAG::Off);
+  queue.capacityUnit = Ztc::QueueUnit::Packets;
   ZuCheck(queue.rag() == Ztc::RAG::Green);
   queue.count = 5;
   ZuCheck(queue.rag() == Ztc::RAG::Amber);
@@ -430,7 +467,8 @@ void rag()
 template <typename F>
 using BeforeHubCxnCounts = ZuBool<
   !ZuIsSame<F, Ztc::ZfField(HubTelemetry, nCxns)>{} &&
-  !ZuIsSame<F, Ztc::ZfField(HubTelemetry, nPendingCxns)>{}>;
+  !ZuIsSame<F, Ztc::ZfField(HubTelemetry, nPendingCxns)>{} &&
+  !ZuIsSame<F, Ztc::ZfField(HubTelemetry, failedMeasured)>{}>;
 
 void telemetryValues()
 {
@@ -495,6 +533,8 @@ void telemetryValues()
     data.cBits = 9;
     data.linear = 1;
     data.shadow = 2;
+    data.logicalID = uint64_t(0x100000001);
+    data.indexID = 5;
     Ztc::Builder fbb{allocFrame()};
     fbb.finish(
       Zfb::save<ZuFacet::FB, ZfFieldFilter::All>(fbb, data));
@@ -507,8 +547,11 @@ void telemetryValues()
     if (fbo) {
       auto loaded = Zfb::handler<Ztc::HashTelemetry>(fbo).ctor();
       ZuCheck(loaded.count == data.count && loaded.maxCount == data.maxCount);
+      ZuCheck(loaded.logicalID == data.logicalID && loaded.indexID == data.indexID &&
+	!loaded.primary);
       loaded.count = 0;
       loaded.effLoadFactor = 0;
+      loaded.resized = 12;
       Ztc::Builder drained{allocFrame()};
       drained.finish(
 	Zfb::save<ZuFacet::FB, ZfFieldFilter::All>(drained, loaded));
@@ -516,6 +559,9 @@ void telemetryValues()
       Zfb::view<Ztc::HashTelemetry>(drained.span()) : Zfb::View<Ztc::HashTelemetry>{};
       ZuCheck(roundtrip && !roundtrip.get<Ztc::ZfField(HashTelemetry, count)>() &&
 	roundtrip.get<Ztc::ZfField(HashTelemetry, maxCount)>() == data.maxCount);
+      auto existing = Zfb::handler<Ztc::HashTelemetry>(fbo).ctor();
+      Zfb::handler<Ztc::HashTelemetry>(roundtrip).update(existing);
+      ZuCheck(existing.resized == loaded.resized && existing.logicalID == data.logicalID);
     }
     ZuCheck(fbo && fbo.get<Ztc::ZfField(HashTelemetry, loadFactor)>() == data.loadFactor &&
       fbo.get<Ztc::ZfField(HashTelemetry, effLoadFactor)>() == data.effLoadFactor &&
@@ -570,6 +616,13 @@ void telemetryValues()
     data.size = uint32_t(0x80000015);
     data.full = uint32_t(0x80000016);
     data.type = Ztc::QueueType::Tx;
+    data.occupancyUnit = data.capacityUnit = data.departureUnit = Ztc::QueueUnit::Buffers;
+    data.fullMeasured = true;
+    data.ownerKind = Ztc::QueueOwnerKind::Link;
+    data.ownerProtocol = Ztc::LinkType::TLS;
+    data.ownerEngineID = "engine";
+    data.ownerObjectID = "link";
+    data.occupancyNs = 12000000000ULL;
     Ztc::Builder fbb{allocFrame()};
     fbb.finish(
       Zfb::save<ZuFacet::FB, ZfFieldFilter::All>(fbb, data));
@@ -585,6 +638,23 @@ void telemetryValues()
 	fbo.get<Ztc::ZfField(QueueTelemetry, count)>() == data.count);
     ZuCheck(fbo && fbo.get<Ztc::ZfField(QueueTelemetry, size)>() == data.size &&
       fbo.get<Ztc::ZfField(QueueTelemetry, full)>() == data.full);
+    auto loaded = Zfb::handler<Ztc::QueueTelemetry>(fbo).ctor();
+    ZuCheck(loaded.occupancyUnit == Ztc::QueueUnit::Buffers &&
+      loaded.capacityUnit == Ztc::QueueUnit::Buffers &&
+      loaded.departureUnit == Ztc::QueueUnit::Buffers && loaded.fullMeasured &&
+      loaded.occupancyNs == data.occupancyNs);
+    ZuCheck(loaded.ownerKind == Ztc::QueueOwnerKind::Link &&
+      loaded.ownerProtocol == Ztc::LinkType::TLS &&
+      loaded.ownerEngineID == data.ownerEngineID && loaded.ownerObjectID == data.ownerObjectID);
+    data.departureUnit = Ztc::QueueUnit::None;
+    data.fullMeasured = false;
+    data.count = data.outCount = data.full = data.occupancyNs = 0;
+    Ztc::Builder updated{allocFrame()};
+    updated.finish(Zfb::save<ZuFacet::FB, ZfFieldFilter::All>(updated, data));
+    auto updatedView = Zfb::view<Ztc::QueueTelemetry>(updated.span());
+    Zfb::handler<Ztc::QueueTelemetry>(updatedView).update(loaded);
+    ZuCheck(!loaded.count && !loaded.outCount && !loaded.full &&
+      !loaded.departureUnit && !loaded.fullMeasured && !loaded.occupancyNs);
   }
   {
     Ztc::MxTelemetry data;
@@ -602,6 +672,8 @@ void telemetryValues()
     data.ll = 1;
     data.priority = 7;
     data.nThreads = 9;
+    data.rxBufMin = 0;
+    data.rxBufMax = 65536;
     Ztc::Builder fbb{allocFrame()};
     fbb.finish(
       Zfb::save<ZuFacet::FB, ZfFieldFilter::All>(fbb, data));
@@ -620,6 +692,16 @@ void telemetryValues()
       fbo.get<Ztc::ZfField(MxTelemetry, ll)>() == data.ll &&
       fbo.get<Ztc::ZfField(MxTelemetry, priority)>() == data.priority &&
 	fbo.get<Ztc::ZfField(MxTelemetry, nThreads)>() == data.nThreads);
+    if (fbo) {
+      auto loaded = Zfb::handler<Ztc::MxTelemetry>(fbo).ctor();
+      ZuCheck(loaded.rxBufMin == 0 && loaded.rxBufMax == 65536 &&
+	loaded.txBufMin == ZuCmp<uint32_t>::null() && loaded.txBufMax == ZuCmp<uint32_t>::null());
+      Ztc::Builder retired{allocFrame()};
+      auto bytes = retired.finish(Zfb::save(retired, Ztc::MxTelemetry{}));
+      Zfb::handler<Ztc::MxTelemetry>(Zfb::view<Ztc::MxTelemetry>(bytes)).update(loaded);
+      ZuCheck(loaded.rxBufMin == ZuCmp<uint32_t>::null() &&
+	loaded.rxBufMax == ZuCmp<uint32_t>::null());
+    }
   }
   {
     using Handler = Zfb::As<Ztc::HubTelemetry>::Handler<Ztc::HubTelemetry>;
@@ -642,6 +724,7 @@ void telemetryValues()
     data.linkType = Ztc::LinkType::QUIC;
     data.state = ZmEngineState::Running;
     data.nCxns = 0x10007;
+    data.failedMeasured = true;
     data.nPendingCxns = 0x10002;
     Ztc::Builder fbb{allocFrame()};
     fbb.finish(
@@ -663,7 +746,8 @@ void telemetryValues()
       int(fbo.get<Ztc::ZfField(HubTelemetry, state)>()) == int(data.state) &&
       fbo.get<Ztc::ZfField(HubTelemetry, rag)>() == Ztc::RAG::Green);
     ZuCheck(fbo && fbo.get<Ztc::ZfField(HubTelemetry, nCxns)>() == data.nCxns &&
-      fbo.get<Ztc::ZfField(HubTelemetry, nPendingCxns)>() == data.nPendingCxns);
+      fbo.get<Ztc::ZfField(HubTelemetry, nPendingCxns)>() == data.nPendingCxns &&
+      fbo.get<Ztc::ZfField(HubTelemetry, failedMeasured)>());
     if (fbo) {
       auto loaded = Zfb::load<Ztc::HubTelemetry>(fbb.span());
       ZuCheck(loaded.nCxns == data.nCxns && loaded.nPendingCxns == data.nPendingCxns);
@@ -676,7 +760,8 @@ void telemetryValues()
     ZuCheck(legacyView &&
       legacyView.get<Ztc::ZfField(HubTelemetry, rag)>() == Ztc::RAG::Green &&
       !legacyView.get<Ztc::ZfField(HubTelemetry, nCxns)>() &&
-      !legacyView.get<Ztc::ZfField(HubTelemetry, nPendingCxns)>());
+      !legacyView.get<Ztc::ZfField(HubTelemetry, nPendingCxns)>() &&
+      !legacyView.get<Ztc::ZfField(HubTelemetry, failedMeasured)>());
   }
   {
     Ztc::LinkTelemetry data;
@@ -689,6 +774,7 @@ void telemetryValues()
     data.reconnects = uint32_t(0x80000045);
     data.type = Ztc::LinkType::TLS;
     data.state = Ztc::LinkState::Failed;
+    data.trafficMeasured = true;
     Ztc::Builder fbb{allocFrame()};
     fbb.finish(
       Zfb::save<ZuFacet::FB, ZfFieldFilter::All>(fbb, data));
@@ -703,7 +789,14 @@ void telemetryValues()
     ZuCheck(fbo && fbo.get<Ztc::ZfField(LinkTelemetry, reconnects)>() == data.reconnects &&
       int(fbo.get<Ztc::ZfField(LinkTelemetry, type)>()) == int(data.type) &&
       int(fbo.get<Ztc::ZfField(LinkTelemetry, state)>()) == int(data.state) &&
-      fbo.get<Ztc::ZfField(LinkTelemetry, rag)>() == Ztc::RAG::Red);
+      fbo.get<Ztc::ZfField(LinkTelemetry, rag)>() == Ztc::RAG::Red &&
+      fbo.get<Ztc::ZfField(LinkTelemetry, trafficMeasured)>());
+    data.trafficMeasured = false;
+    Ztc::Builder legacy{allocFrame()};
+    legacy.finish(Zfb::save<ZuFacet::FB, ZfFieldFilter::All>(legacy, data));
+    auto legacyView = Zfb::view<Ztc::LinkTelemetry>(legacy.span());
+    ZuCheck(legacyView && !legacyView.get<Ztc::ZfField(LinkTelemetry, trafficMeasured)>() &&
+      legacyView.get<Ztc::ZfField(LinkTelemetry, rxCalls)>() == data.rxCalls);
   }
   {
     Ztc::PoolTelemetry data;

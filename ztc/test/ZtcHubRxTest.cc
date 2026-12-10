@@ -347,6 +347,37 @@ static void segmentedEnvelope()
     Ztc::msgBody(msgB).get<Ztc::Body::Ack>().get<Ztc::ZfField(Ack, seqNo)>() == 11);
 }
 
+static void forwardCapture()
+{
+  ZuTestScope(forwardCapture);
+  Ztc::Builder builder{allocFrame()};
+  auto nested = builder.startNested();
+  auto id = builder.string("publisher");
+  auto value = Zfb::save(builder, Ztc::ThreadTelemetry{});
+  constexpr uint64_t CaptureNs = 12345678901;
+  auto telemetry = Ztc::saveTelemetry(
+    builder, id, 17, Ztc::TelemetryBody::ThreadTelemetry, value, CaptureNs);
+  builder.finish(Ztc::saveMsg(builder, nested, Ztc::Body::Telemetry, telemetry));
+  auto source = builder.buf();
+  ZuCheck(source, (return));
+  auto msg = Ztc::msg(source->cspan());
+  ZuCheck(msg, (return));
+  Ztc::RouteInfo route;
+  route.subID = 7;
+  route.deviceID = "device";
+  route.agentGeneration = 3;
+  bool valid = true;
+  auto build = ZtcHub_::agentFrame(route, msg, source, UINT32_MAX, &valid);
+  auto packet = build(packetStorage(), 16);
+  ZuCheck(valid && packet, (return));
+  auto wire = packetBytes(packet);
+  auto forwarded = Ztc::msg(wire);
+  ZuCheck(forwarded, (return));
+  auto sample = Ztc::msgBody(forwarded).get<Ztc::Body::Telemetry>();
+  ZuCheck(sample.get<Ztc::ZfField(Telemetry, seqNo)>() == 17 &&
+    sample.get<Ztc::ZfField(Telemetry, captureNs)>() == CaptureNs);
+}
+
 static void packetBounds()
 {
   ZuTestScope(packetBounds);
@@ -668,6 +699,7 @@ int main()
   ZuTestCall(drain);
   ZuTestCall(closedDrain);
   ZuTestCall(segmentedEnvelope);
+  ZuTestCall(forwardCapture);
   ZuTestCall(packetBounds);
   ZuTestCall(packetCharges);
   ZuTestCall(packetAlign);

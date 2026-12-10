@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include <zof/ZmAssert.hh>
+#include <zof/ZmGuard.hh>
 #include <zof/ZmSingleton.hh>
 #include <zof/ZmTime.hh>
 
@@ -535,8 +536,21 @@ void MxPlugin::init(
   m_params = ZuMv(config);
   mx(mx_);
   m_xdpEnv = xdpEnv;
-  m_xdp = ZuMv(xdp);
+  {
+    ZmGuard guard{m_xdpObserve};
+    m_xdp = ZuMv(xdp);
+  }
   return;
+}
+
+unsigned MxPlugin::allQueues(Ztc::QueueMgr::AllFn fn) const
+{
+  ZmRef<Zpkt::Nif> xdp;
+  {
+    ZmGuard guard{m_xdpObserve};
+    xdp = m_xdp;
+  }
+  return xdp ? xdp->allQueues(ZuMv(fn)) : 0;
 }
 
 void MxPlugin::final()
@@ -546,8 +560,12 @@ void MxPlugin::final()
   ZmAssert_(!m_endpoints.count_() && !m_udpBindings.count_());
   ZmAssert_(!m_cxns && !m_listeners && !m_cxnRetiring && !m_cxnObjects);
   ZmAssert_(!m_cxnTotal && !m_cxnPending && !m_cxnClosing);
-  if (m_xdp) m_xdp->final();
-  m_xdp = nullptr;
+  ZmRef<Zpkt::Nif> xdp;
+  {
+    ZmGuard guard{m_xdpObserve};
+    xdp = ZuMv(m_xdp);
+  }
+  if (xdp) xdp->final();
   m_xdpEnv = nullptr;
   m_packetRx.null();
   m_allocators.null();

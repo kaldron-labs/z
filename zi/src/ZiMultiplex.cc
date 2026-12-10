@@ -540,9 +540,34 @@ void ZiConnection::disconnect_1(bool peer)
   m_mx->plugin()->disconnect(this, peer);
 }
 
+static uint32_t sockBufSize(Zi::Socket socket, int option)
+{
+#ifndef _WIN32
+  socklen_t len = sizeof(int);
+#else
+  int len = sizeof(int);
+#endif
+  int bytes = 0;
+  if (getsockopt(socket, SOL_SOCKET, option, reinterpret_cast<char *>(&bytes), &len) ||
+      bytes < 0) return ZuCmp<uint32_t>::null();
+  return uint32_t(bytes);
+}
+
+void ZiConnection::observeSockBuf_()
+{
+  ZiAssert(m_mx->invoked(m_mx->rxThread()), "ZiMultiplex", (), "Rx exclusive", return);
+  m_rxSockBuf = sockBufSize(m_info.socket, SO_RCVBUF);
+  m_txSockBuf = sockBufSize(m_info.socket, SO_SNDBUF);
+  m_mx->m_rxSockBuf.add(m_rxSockBuf);
+  m_mx->m_txSockBuf.add(m_txSockBuf);
+}
+
 void ZiConnection::notifyDisconnected(bool peer)
 {
   if (Zi::nullSocket(m_info.socket)) return;
+  ZiAssert(m_mx->invoked(m_mx->rxThread()), "ZiMultiplex", (), "Rx exclusive", return);
+  m_mx->m_rxSockBuf.del(m_rxSockBuf);
+  m_mx->m_txSockBuf.del(m_txSockBuf);
   Zi::closeSocket(m_info.socket);
   m_info.socket = Zi::nullSocket();
   disconnected(peer);
@@ -756,6 +781,40 @@ void ZiMultiplex::wakeRx()
   wake();
 }
 
+unsigned ZiMultiplex::allQueues(Ztc::QueueMgr::AllFn fn) const
+{
+  auto count = ZmScheduler::allQueues(fn);
+  return count + m_plugin->allQueues(ZuMv(fn));
+}
+
+void ZiMultiplex::SockBufRange::add(uint32_t bytes)
+{
+  if (bytes == ZuCmp<uint32_t>::null()) return;
+  if (auto node = m_counts.find(bytes)) {
+    ++node->val();
+    return;
+  }
+  m_counts.add(bytes, 1U);
+  publish();
+}
+
+void ZiMultiplex::SockBufRange::del(uint32_t bytes)
+{
+  if (bytes == ZuCmp<uint32_t>::null()) return;
+  auto node = m_counts.find(bytes);
+  ZmAssert(node && node->val(), return);
+  if (--node->val()) return;
+  m_counts.delNode(node);
+  publish();
+}
+
+void ZiMultiplex::SockBufRange::publish()
+{
+  auto min = m_counts.minimum();
+  m_bounds = min ?
+    (uint64_t(min->key()) << 32) | m_counts.maximum()->key() : ZuCmp<uint64_t>::null();
+}
+
 void ZiMultiplex::telemetry(Ztc::MxTelemetry &data) const
 {
   data.id = params().id();
@@ -764,7 +823,13 @@ void ZiMultiplex::telemetry(Ztc::MxTelemetry &data) const
   data.spin = params().spin();
   data.timeout = params().timeout();
   data.rxBufSize = rxBufSize();
-  data.txBufSize = txBufSize(),
+  data.txBufSize = txBufSize();
+  auto rxBounds = m_rxSockBuf.bounds();
+  auto txBounds = m_txSockBuf.bounds();
+  data.rxBufMin = uint32_t(rxBounds >> 32);
+  data.rxBufMax = uint32_t(rxBounds);
+  data.txBufMin = uint32_t(txBounds >> 32);
+  data.txBufMax = uint32_t(txBounds);
   data.rxThread = rxThread();
   data.txThread = txThread();
   data.partition = params().partition();

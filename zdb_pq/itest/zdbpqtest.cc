@@ -291,6 +291,94 @@ static void cursors()
   }
 }
 
+static void storeSize(const char *connect)
+{
+  ZuTestScopeRT(storeSize);
+  auto conn = PQconnectdb(connect);
+  const bool connected = conn && PQstatus(conn) == CONNECTION_OK;
+  ZuCheckRT(connected);
+  if (!connected) { if (conn) PQfinish(conn); return; }
+
+  auto exec = [conn](const ZtString<> &sql) {
+    auto result = PQexec(conn, sql.data());
+    bool ok = result && PQresultStatus(result) == PGRES_COMMAND_OK;
+    if (result) PQclear(result);
+    return ok;
+  };
+  ZtString<> relation;
+  relation << "public.zdbpq_size_probe_" << ZuBoxed(PQbackendPID(conn));
+  bool created = exec(ZtString<>{} << "CREATE TABLE " << relation
+    << " (id integer PRIMARY KEY, payload text)");
+  ZuCheckRT(created);
+  if (!created) { PQfinish(conn); return; }
+  ZuCheckRT(exec(ZtString<>{} << "INSERT INTO " << relation
+    << " SELECT n, n::text FROM generate_series(1, 1000) n"));
+
+  ZuCheckRT(db->stop());
+  ZuCheckRT(db->start());
+  Ztc::DBTelemetry data;
+  db->telemetry(data);
+  auto result = PQexec(conn,
+    "SELECT pg_total_relation_size('public.\"order\"') + "
+    "pg_total_relation_size('public.payment') + "
+    "pg_total_relation_size('zdb.meta') + pg_total_relation_size('zdb.mrd')");
+  bool queried = result && PQresultStatus(result) == PGRES_TUPLES_OK &&
+    PQntuples(result) == 1;
+  // A restricted role may open the tables without access to the size probe.
+  const char *sqlState = result ? PQresultErrorField(result, PG_DIAG_SQLSTATE) : nullptr;
+  bool denied = sqlState && !strcmp(sqlState, "42501");
+  ZuCheckRT(queried || denied);
+  if (queried) {
+    auto bytes = ZuBox<uint64_t>{ZuCSpan{PQgetvalue(result, 0, 0)}};
+    ZuCheckRT(data.sizeBasis == Zdb_::SizeBasis::Disk);
+    ZuCheckRT(data.sizeTime > 0);
+    ZuCheckRT(data.sizeBytes == bytes && data.sizeBytes > 0);
+  } else if (denied) {
+    ZuCheckRT(data.sizeBasis == Zdb_::SizeBasis::Unavailable);
+    ZuCheckRT(data.sizeTime == 0);
+  }
+  if (result) PQclear(result);
+  ZuCheckRT(exec(ZtString<>{} << "DROP TABLE " << relation));
+  PQfinish(conn);
+
+  bool submitted = false;
+  payments->run(0, [&submitted]() {
+    ZdbRowRef<Order> row = new ZdbRow<Order>{payments, 0};
+    payments->insert(ZuMv(row), [&submitted](ZdbRow<Order> *row) {
+      if (row) {
+	new (row->ptr()) Order{
+	  "PQSIZE", 1, "PQSIZE", "PQSIZE", 1, Side::Buy, {}, {}};
+	row->data().prices.length(32768);
+	for (int &price : row->data().prices) price = 100;
+	submitted = row->commit();
+      }
+      done.post();
+    });
+  });
+  done.wait();
+  ZuCheckRT(submitted);
+  ZuCheckRT(db->stop()); // Drains the committed write and its size publication.
+  Ztc::DBTelemetry grown;
+  db->telemetry(grown);
+  ZuCheckRT(grown.nRows == data.nRows + 1);
+  if (queried) {
+    ZuCheckRT(grown.sizeBytes > data.sizeBytes);
+    ZuCheckRT(grown.sizeTime > data.sizeTime);
+  } else if (denied) {
+    ZuCheckRT(grown.sizeBasis == Zdb_::SizeBasis::Unavailable);
+    ZuCheckRT(grown.sizeTime == 0);
+  }
+  ZuCheckRT(db->start());
+  payments->run(0, [] {
+    payments->findDel<0>(0, ZuFwdTuple("PQSIZE", uint64_t(1)),
+      [](ZmRef<ZdbRow<Order>> row) {
+	if (row) row->commit();
+	done.post();
+      });
+  });
+  done.wait();
+}
+
 int main(int argc_, char **argv)
 {
   if (auto connect = ::getenv("ZDB_CONNECT"); argc_ == 1 && (!connect || !*connect)) {
@@ -387,6 +475,7 @@ int main(int argc_, char **argv)
     if (!db->start()) throw ZeEXCEPT(Fatal, "zdbpqtest", "Zdb start failed");
 
     ZuTestCall(zdbtest::tableBufPolicy<Order>, orders.ptr(), payments.ptr());
+    ZuTestCall(storeSize, options.connect.data());
 
     payments->run(1, [] {
       payments->find<0>(1, ZuFwdTuple("MISSING", uint64_t(0)),

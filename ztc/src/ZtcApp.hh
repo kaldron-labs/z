@@ -197,14 +197,15 @@ private:
       ZmRBTreeLock<ZmNoLock,
 	ZmRBTreeHeapID<HeapID>>>>;
 
-  using QueueKey = ZuTuple<ZuID, ZuID, QueueType::T>;
+  using QueueKey = ZuTuple<ZuID, ZuID, QueueType::T, LinkType::T, ZuID, ZuID>;
+  using EngineChildKey = ZuTuple<ZuID, ZuID, LinkType::T>;
   using HubKey = ZuTuple<LinkType::T, ZuID>;
   using ChildKey = ZuTuple<ZuID, ZuID>;
 
   using MxIdx = Index<ZuID, Ztc::Mx, "Ztc.App.MxIdx">;
   using HubIdx = Index<HubKey, Ztc::Hub, "Ztc.App.HubIdx">;
-  using LinkIdx = Index<ChildKey, Ztc::Link, "Ztc.App.LinkIdx">;
-  using PoolIdx = Index<ChildKey, Ztc::Pool, "Ztc.App.PoolIdx">;
+  using LinkIdx = Index<EngineChildKey, Ztc::Link, "Ztc.App.LinkIdx">;
+  using PoolIdx = Index<EngineChildKey, Ztc::Pool, "Ztc.App.PoolIdx">;
   using LinkQueueIdx =
     Index<QueueKey, Ztc::Link, "Ztc.App.LinkQueueIdx">;
   using PoolQueueIdx =
@@ -256,11 +257,11 @@ private:
   bool clearSubscriptions(unsigned = UINT_MAX);
   bool publishRaw(ZuBSpan, int);
   bool publish_(ZuBSpan);
-  bool publishApp(uint64_t);
+  bool publishApp();
   void appTelemetry(AppTelemetry &);
   void sendAck(uint64_t, AckStatus::T, uint32_t = 0);
   void sendError(uint64_t, int32_t, ZuCSpan);
-  void sendEOS(uint64_t);
+  void sendEOS(const EOS &);
 
   void warmIndices();
   bool clearIndices(unsigned = UINT_MAX);
@@ -275,8 +276,6 @@ private:
   void idxLinkDeleted(Ztc::Link *);
   void poolAdded_(Ztc::Pool *);
   void poolDeleted_(Ztc::Pool *);
-  void hubQueueAdded(Ztc::Queue *);
-  void hubQueueDeleted(Ztc::Queue *);
   void dbAdded(DB *);
   void dbDeleted(DB *);
   void dbHostAdded(DBHost *);
@@ -298,7 +297,7 @@ private:
   DBTableIdx			m_dbTableIdx;
   mutable ZuUnion<void, ZmScheduler>	m_scheduler;
   ZuDateTime		m_startTime;
-  ZmAtomic<unsigned>		m_rag = RAG::Off;
+  ZmAtomic<unsigned>		m_rag = RAG::Green;
   bool				m_watching = false;
   alignas(Zm::CacheLineSize)
   mutable ZmAtomic<uint64_t> m_credit = AppCredit::Closed;

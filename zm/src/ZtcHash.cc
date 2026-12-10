@@ -12,10 +12,17 @@
 
 #include <zof/ZtcHash.hh>
 #include <zof/ZmAssert.hh>
+#include <zof/ZmAtomic.hh>
 #include <zof/ZmHashMgr.hh>
 #include <zof/ZmRBTree.hh>
 
 namespace Ztc {
+
+uint64_t Hash::nextID()
+{
+  static ZmAtomic<uint64_t> id{0};
+  return ++id;
+}
 
 // ID storage is bounded by ZuID; quote directly without temporary strings.
 static void hashID(ZuVStream s, const ZuID &id) {
@@ -31,7 +38,7 @@ void HashCSV_print(ZuVStream s)
 {
   s << "id,addr,shadow,linear,bits,cBits,loadFactor,nodeSize,"
     "count,maxCount,effLoadFactor,resized\n";
-  HashMgr::capture({}, [&s](ZuSpan<const HashTelemetry> rows) {
+  HashMgr::capture({}, [&s](ZuSpan<const HashTelemetry> rows, uint64_t) {
     for (const auto &data : rows) {
       hashID(s, data.id);
       s << ',' << ZuBoxPtr(data.addr).hex() << ','
@@ -65,7 +72,7 @@ void HashTuneCSV_print(ZuVStream s, double headroom)
 {
   ZmAssert_(isfinite(headroom) && headroom >= 0);
   HashTuneTree tree;
-  HashMgr::capture({}, [&tree, headroom](ZuSpan<const HashTelemetry> rows) {
+  HashMgr::capture({}, [&tree, headroom](ZuSpan<const HashTelemetry> rows, uint64_t) {
     for (const auto &data : rows) {
       unsigned bits = hashBits(data, headroom);
       if (auto node = tree.find(data.id)) {

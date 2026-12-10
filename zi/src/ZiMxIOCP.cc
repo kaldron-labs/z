@@ -1008,6 +1008,7 @@ void ZiMxIOCP::cxnAdd(ZiConnection *cxn)
 {
   cxn->backend(new Cxn{this, cxn});
   m_cxns->add(cxn);
+  cxn->observeSockBuf_();
 }
 
 void ZiMxIOCP::listenerDel(Socket s)

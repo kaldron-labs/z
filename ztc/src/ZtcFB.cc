@@ -50,5 +50,9 @@ ZtEnumImplNS(Group);
 ZtEnumImplNS(AckStatus);
 ZtEnumImplNS(EngineState);
 ZtEnumImplNS(QueueType);
+namespace QueueUnit { constexpr unsigned N = Names::N; }
+namespace QueueOwnerKind { constexpr unsigned N = Names::N; }
+ZtEnumImplNS(QueueUnit);
+ZtEnumImplNS(QueueOwnerKind);
 
 } // namespace Ztc

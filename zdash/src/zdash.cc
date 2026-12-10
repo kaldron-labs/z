@@ -5,6 +5,7 @@
 // This code is licensed by the MIT license (see LICENSE for details)
 
 #include <limits.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,6 +16,7 @@
 #include <zof/ZuUnroll.hh>
 #include <zof/ZuSwitch.hh>
 #include <zof/ZuSearch.hh>
+#include <zof/ZuSort.hh>
 
 #include <zof/ZmPlatform.hh>
 #include <zof/ZmTrap.hh>
@@ -258,6 +260,17 @@ using TypeList = ZuTypeList<
   Ztc::DBHostTelemetry, Ztc::DBTelemetry, Ztc::AppTelemetry,
   Ztc::AlertTelemetry, Ztc::PoolTelemetry>;
 
+using HubSnapshot = ZuTypeList<
+  Ztc::LinkTelemetry, Ztc::PoolTelemetry, Ztc::HubTelemetry>;
+using QueueSnapshot = ZuTypeList<Ztc::QueueTelemetry>;
+using SweepTypes = ZuTypeConcat<HubSnapshot, QueueSnapshot>;
+
+template <typename T> bool hasValue(const T &value) {
+  // Both boolean states are measurements.
+  if constexpr (ZuIsSame<T, bool>{}) return true;
+  else return !ZuNull(value);
+}
+
 template <typename Data>
 using KeyFields = ZuStructKeyT_<Data, 0>::Fields;
 
@@ -275,11 +288,15 @@ template <typename Data> struct Item__ {
     constexpr unsigned K = I + unsigned(ZuIsSame<Data, Ztc::HeapTelemetry>{});
     if constexpr (K < TelKey::N) {
       using Field = ZuType<K, KeyFields<Data>>;
+      const auto &value = Field::get(data);
+      if (!hasValue(value)) return;
       if constexpr (Field::Code == ZfFieldTC::String)
-	s << Field::get(data);
+	s << value;
+      else if constexpr (ZuIsSame<Data, Ztc::ThreadTelemetry>{})
+	s << ZuBoxed(value);
       else {
 	using Print = Field::Type::template Print<ZtFmt::Comma<>>;
-	s << Print{Field::get(data)};
+	s << Print{value};
       }
     }
   }
@@ -308,14 +325,39 @@ template <> struct Item__<Ztc::AppTelemetry> {
   }
   template <unsigned I, typename S>
   void printKey(S &s, const Ztc::AppTelemetry &data) const {
-    if constexpr (I == 2)
-      s << ZuBox<uint64_t>{generation_}.template fmt<ZtFmt::Comma<>>();
-    else if constexpr (I < TelKey::N) s << telKey(data).template p<I>();
+    if constexpr (I == 2) {
+      if (hasValue(generation_))
+	s << ZuBoxed(generation_).template fmt<ZtFmt::Comma<>>();
+    } else if constexpr (I < TelKey::N) s << telKey(data).template p<I>();
   }
   static int rag(const Ztc::AppTelemetry &data) {
     return data.rag;
   }
 };
+// A sampled value is comparable only within one subscription interval stream.
+struct Rate {
+  uint64_t time = 0;
+  uint64_t value = 0;
+  double perSec = NAN;
+
+  template <typename T>
+  void observe(uint64_t ns, T sample, bool cumulative, bool cached = false) {
+    if (!ns || !hasValue(ns) || !hasValue(sample)) { *this = {}; return; }
+    uint64_t current = sample;
+    if (ns <= time) {
+      if (cached) perSec = NAN;
+      return;
+    }
+    perSec = NAN;
+    if (time && (!cumulative || current >= value)) {
+      double change = current >= value ? double(current - value) : -double(value - current);
+      perSec = change * 1.0e9 / double(ns - time);
+    }
+    value = current;
+    time = ns;
+  }
+};
+
 template <typename Data_> struct Item_ : public Item__<Data_> {
   using Base = Item__<Data_>;
   using Data = Data_;
@@ -323,6 +365,13 @@ template <typename Data_> struct Item_ : public Item__<Data_> {
 
   Data			value;
   void			*gtkRow_ = nullptr;
+  uint64_t		seenSub = 0;
+  uint64_t		capture = 0;
+  uint64_t		rateSub = 0;
+  Rate			rates[4];
+  bool			heapMember = false;
+  bool			observed = false;
+  bool			zombie = false;
 
   Item_() = default;
   Item_(Zfb::View<Data> fbo) : value{Zfb::handler<Data>(fbo).ctor()} { }
@@ -336,6 +385,52 @@ template <typename Data_> struct Item_ : public Item__<Data_> {
   T *gtkRow() const { return static_cast<T *>(gtkRow_); }
   template <typename T>
   void gtkRow(T *node) { gtkRow_ = node; }
+
+  void resetRates() {
+    capture = rateSub = 0;
+    for (auto &rate : rates) rate = {};
+  }
+  void observe(uint64_t ns, uint64_t sub) {
+    if (rateSub != sub) resetRates();
+    rateSub = sub;
+    capture = ns;
+    observed = true;
+    if constexpr (ZuIsSame<Data, Ztc::LinkTelemetry>{}) {
+      auto time = value.trafficMeasured ? ns : 0;
+      rates[0].observe(time, value.rxCalls, true);
+      rates[1].observe(time, value.rxBytes, true);
+      rates[2].observe(time, value.txCalls, true);
+      rates[3].observe(time, value.txBytes, true);
+    } else if constexpr (ZuIsSame<Data, Ztc::DBTelemetry>{}) {
+      auto time = value.sizeBasis ? (value.sizeTime ? value.sizeTime : ns) : 0;
+      rates[0].observe(time, value.sizeBytes, false, value.sizeTime != 0);
+    } else if constexpr (ZuIsSame<Data, Ztc::DBTableTelemetry>{}) {
+      rates[0].observe(ns, value.cacheMisses, true);
+    } else if constexpr (ZuIsSame<Data, Ztc::HashTelemetry>{}) {
+      rates[0].observe(ns, value.count, false);
+    } else if constexpr (ZuIsSame<Data, Ztc::QueueTelemetry>{}) {
+      auto time = value.occupancyUnit ? (value.occupancyNs ? value.occupancyNs : ns) : 0;
+      rates[0].observe(time, value.count, false, value.occupancyNs != 0);
+      rates[1].observe(value.departureUnit ? ns : 0,
+	value.departureUnit == Ztc::QueueUnit::Bytes ? value.outBytes : value.outCount, true);
+      rates[2].observe(value.fullMeasured ? ns : 0, value.full, true);
+    }
+  }
+
+  void update(Zfb::View<Data> fbo) {
+    auto decode = Zfb::handler<Data>(fbo);
+    if constexpr (ZuIsSame<Data, Ztc::QueueTelemetry>{}) {
+      auto occupancyUnit = value.occupancyUnit;
+      auto departureUnit = value.departureUnit;
+      decode.update(value);
+      if (value.occupancyUnit != occupancyUnit) rates[0] = {};
+      if (value.departureUnit != departureUnit) rates[1] = {};
+    } else if constexpr (ZuIsSame<Data, Ztc::DBTelemetry>{}) {
+      auto basis = value.sizeBasis;
+      decode.update(value);
+      if (value.sizeBasis != basis) rates[0] = {};
+    } else decode.update(value);
+  }
 
   TelKey telKey() const { return Base::telKey(value); }
   template <unsigned I, typename S>
@@ -506,7 +601,7 @@ struct BranchChild {
 template <typename T> using TelItem = Telemetry::Item<T>;
 
 using Heap = Leaf<4, TelItem<Ztc::HeapTelemetry>>;
-using HashTbl = Leaf<3, TelItem<Ztc::HashTelemetry>>;
+using HashTbl = Leaf<4, TelItem<Ztc::HashTelemetry>>;
 using Thread = Leaf<3, TelItem<Ztc::ThreadTelemetry>>;
 using Mx = Leaf<3, TelItem<Ztc::MxTelemetry>>;
 using Queue = Leaf<3, TelItem<Ztc::QueueTelemetry>>;
@@ -534,7 +629,14 @@ struct HeapIDParent;
 struct HeapIDParent : public ZmHeap<HeapIDParent>,
     public ZGtk::TreeHierarchy::Parent<HeapIDParent, 3, Heap> {
 friend inline ZuStringT<"ZDash.HeapID"> ZmHeapID(HeapIDParent *);
-  ZuID id;
+  ZuID		id;
+  uint64_t	allocated = 0;
+  uint64_t	fallback = 0;
+  uint64_t	peak = 0;
+  Telemetry::Rate growth;
+  Telemetry::Rate activity;
+  int		health = Ztc::RAG::Off;
+  bool		complete = false;
   HeapIDParent(const ZuID &id_) : id{id_} { }
   using TelKey = ZuTuple<ZuCSpan>;
   TelKey telKey() const { return {id}; }
@@ -546,7 +648,7 @@ friend inline ZuStringT<"ZDash.HeapID"> ZmHeapID(HeapIDParent *);
   template <unsigned I, typename S> void printKey(S &s) const {
     if constexpr (!I) s << id;
   }
-  int rag() const { return Ztc::RAG::Off; }
+  int rag() const { return health; }
   int cmp(const HeapIDParent &other) const { return id.cmp(other.id); }
 };
 
@@ -556,11 +658,53 @@ struct Heaps : public BranchChild<Heaps> {
 };
 using HeapParent = Parent<2, Heaps, HeapIDParent>;
 // hashTbls
+struct HashGroup : public ZmHeap<HashGroup>,
+    public ZGtk::TreeHierarchy::Parent<HashGroup, 3, HashTbl> {
+friend inline ZuStringT<"ZDash.HashGroup"> ZmHeapID(HashGroup *);
+  ZuID		id;
+  uint64_t	logicalID;
+  uint64_t	addr;
+  uint64_t	count = 0;
+  uint64_t	resizes = 0;
+  double	growth = NAN;
+  int		health = Ztc::RAG::Off;
+  bool		complete = false;
+  bool		hasCount = false;
+
+  HashGroup(const Ztc::HashTelemetry &d) :
+    id{d.id}, logicalID{d.logicalID}, addr{d.logicalID ? 0 : d.addr} { }
+  auto telKey() const { return ZuTuple{logicalID, logicalID ? ZuCSpan{} : ZuCSpan{id}, addr}; }
+  int cmp(const HashGroup &other) const { return telKey().cmp(other.telKey()); }
+  int rag() const { return health; }
+  void finish(bool full) {
+    complete = full;
+    health = Ztc::RAG::Off;
+    resizes = count = 0;
+    growth = NAN;
+    hasCount = false;
+    for (unsigned i = 0; i < nChildren(); ++i)
+      child(i, [this](auto index) {
+	int rag = index->rag();
+	if (rag && (!health || rag < health)) health = rag;
+	auto &d = index->item->value;
+	resizes += d.resized;
+	if (d.primary || !d.logicalID) {
+	  id = d.id;
+	  hasCount = true;
+	  count = d.count;
+	  growth = index->item->rates[0].perSec;
+	}
+      });
+  }
+  template <unsigned I, typename S> void printKey(S &s) const {
+    if constexpr (!I) s << id;
+  }
+};
 struct HashTbls : public BranchChild<HashTbls> {
   using Fields = Telemetry::KeyFields<Ztc::HashTelemetry>;
   static auto telKey() { return TelKey{"hashTbls"}; }
 };
-using HashTblParent = Parent<2, HashTbls, HashTbl>;
+using HashTblParent = Parent<2, HashTbls, HashGroup>;
 // threads
 struct Threads : public BranchChild<Threads> {
   using Fields = Telemetry::KeyFields<Ztc::ThreadTelemetry>;
@@ -647,7 +791,8 @@ using Iter = ZuUnion<
   // app grandchildren
   HeapIDParent *,	// app->heaps->[ID]
   Heap *,		// app->heaps->ID->[arena]
-  HashTbl *,		// app->hashTbls->[hashTbl]
+  HashGroup *,		// app->hashTbls->[table]
+  HashTbl *,		// app->hashTbls->[table]->[index]
   Thread *,		// app->threads->[thread]
   Mx *,		// app->mxs->[mx]
   Queue *,		// app->queues->[queue]
@@ -692,7 +837,7 @@ public:
       (ZuIsSame<T, DB>{}) ||
       (ZuIsSame<T, Heap>{}) ||
       (ZuIsSame<T, HeapIDParent>{}) ||
-      (ZuIsSame<T, HashTbl>{}) ||
+      (ZuIsSame<T, HashTbl>{} || ZuIsSame<T, HashGroup>{}) ||
       (ZuIsSame<T, Thread>{}) ||
       (ZuIsSame<T, Mx>{}) ||
       (ZuIsSame<T, Queue>{}) ||
@@ -716,8 +861,10 @@ public:
       return static_cast<HeapParent *>(ptr);
     } else if constexpr (ZuIsSame<T, Heap>{}) {
       return static_cast<HeapIDParent *>(ptr);
-    } else if constexpr (ZuIsSame<T, HashTbl>{}) {
+    } else if constexpr (ZuIsSame<T, HashGroup>{}) {
       return static_cast<HashTblParent *>(ptr);
+    } else if constexpr (ZuIsSame<T, HashTbl>{}) {
+      return static_cast<HashGroup *>(ptr);
     } else if constexpr (ZuIsSame<T, Thread>{}) {
       return static_cast<ThreadParent *>(ptr);
     } else if constexpr (ZuIsSame<T, Mx>{}) {
@@ -810,169 +957,17 @@ public:
       [](auto, auto ptr) -> const void * { return ptr; });
   }
 
+  static void initIter(GtkTreeIter &iter, unsigned type, void *key) {
+    ZuSwitch::dispatch<Iter::N>(type, [&iter, key](auto i) {
+      new (&iter) Iter{static_cast<typename Iter::template Type<i>>(key)};
+    });
+  }
+
 private:
   Root		m_root;		// root of tree
   ValueString	m_value;	// GTK-owned reusable formatting buffer
 };
 
-class View {
-  View(const View &) = delete;
-  View &operator =(const View &) = delete;
-  View(View &&) = delete;
-  View &operator =(View &&) = delete;
-public:
-  View() = default;
-  ~View() {
-    if (m_redIcon) g_object_unref(m_redIcon);
-    if (m_amberIcon) g_object_unref(m_amberIcon);
-    if (m_greenIcon) g_object_unref(m_greenIcon);
-  }
-
-private:
-  template <unsigned RagCol, unsigned TextCol>
-  void addCol(const char *id) {
-    auto col = gtk_tree_view_column_new();
-    gtk_tree_view_column_set_title(col, gettext(id));
-    gtk_tree_view_column_set_resizable(col, true);
-
-    if constexpr (TextCol == Model::IDCol0) {
-      auto status = gtk_cell_renderer_pixbuf_new();
-      gtk_cell_renderer_set_fixed_size(status, 18, -1);
-      gtk_tree_view_column_pack_start(col, status, false);
-      gtk_tree_view_column_set_cell_data_func(col, status, [](
-	  GtkTreeViewColumn *, GtkCellRenderer *cell,
-	  GtkTreeModel *model, GtkTreeIter *iter, gpointer this_) {
-	static_cast<View *>(this_)->renderRAG<RagCol>(cell, model, iter);
-      }, this, nullptr);
-    }
-    auto cell = gtk_cell_renderer_text_new();
-    gtk_tree_view_column_pack_start(col, cell, true);
-
-    gtk_tree_view_column_set_cell_data_func(col, cell, [](
-	  GtkTreeViewColumn *col, GtkCellRenderer *cell,
-	  GtkTreeModel *model, GtkTreeIter *iter, gpointer this_) {
-      reinterpret_cast<View *>(this_)->render<RagCol, TextCol>(
-	  col, cell, model, iter);
-    }, this, nullptr);
-
-    gtk_tree_view_append_column(m_treeView, col);
-
-    // normally would add columns in order of saved column order;
-    // and not add columns unselected by user
-    //
-    // need
-    // - array of available columns (including ID)
-    // - array of selected columns in display order
-  }
-
-  template <unsigned RagCol, unsigned TextCol>
-  void render(
-      GtkTreeViewColumn *col, GtkCellRenderer *cell,
-      GtkTreeModel *model, GtkTreeIter *iter) {
-    m_value.unset();
-    gtk_tree_model_get_value(model, iter, TextCol, &m_value);
-    g_object_set_property(G_OBJECT(cell), "text", &m_value);
-  }
-
-  template <unsigned RagCol>
-  void renderRAG(GtkCellRenderer *cell, GtkTreeModel *model, GtkTreeIter *iter) {
-    ZGtk::Value value;
-    gtk_tree_model_get_value(model, iter, RagCol, &value);
-    GdkPixbuf *icon = nullptr;
-    switch (value.get_int()) {
-      case Ztc::RAG::Red: icon = m_redIcon; break;
-      case Ztc::RAG::Amber: icon = m_amberIcon; break;
-      case Ztc::RAG::Green: icon = m_greenIcon; break;
-      default: break;
-    }
-    g_object_set(cell, "pixbuf", icon, nullptr);
-  }
-
-public:
-  void init(GtkTreeView *view, GtkStyleContext *context) {
-    m_treeView = view;
-
-    // Retain the CSS severity color names; color only the status indicator.
-    if (!context || !gtk_style_context_lookup_color(context, "rag_red_bg", &m_red))
-      m_red = { 1.0, 0.0820, 0.0820, 1.0 };
-    if (!context || !gtk_style_context_lookup_color(context, "rag_amber_bg", &m_amber))
-      m_amber = { 1.0, 0.5976, 0.0, 1.0 };
-    if (!context || !gtk_style_context_lookup_color(context, "rag_green_bg", &m_green))
-      m_green = { 0.1835, 0.8789, 0.2304, 1.0 };
-
-    m_redIcon = statusIcon(m_red);
-    m_amberIcon = statusIcon(m_amber);
-    m_greenIcon = statusIcon(m_green);
-
-    ZuUnroll::all<Model::NIDCols>([this](auto i) {
-      addCol<Model::RAGCol, Model::IDCol0 + i>(i ? "" : "ID");
-    });
-
-    // Use GTK's hierarchy actions instead of horizontal cell navigation.
-    g_signal_connect(m_treeView, "key-press-event", ZGtk::callback([](
-	GtkTreeView *view, GdkEventKey *event, gpointer) -> gboolean {
-      if (event->state & gtk_accelerator_get_default_mod_mask()) return false;
-      gboolean expand;
-      switch (event->keyval) {
-	case GDK_KEY_Left: case GDK_KEY_KP_Left: expand = false; break;
-	case GDK_KEY_Right: case GDK_KEY_KP_Right: expand = true; break;
-	default: return false;
-      }
-      gboolean handled = false;
-      if (!expand) {
-	GtkTreePath *path = nullptr;
-	gtk_tree_view_get_cursor(view, &path, nullptr);
-	if (!path) return true;
-	bool expanded = gtk_tree_view_row_expanded(view, path);
-	gtk_tree_path_free(path);
-	if (!expanded) {
-	  g_signal_emit_by_name(view, "select-cursor-parent", &handled);
-	  return true;
-	}
-      }
-      g_signal_emit_by_name(view, "expand-collapse-cursor-row",
-	true, expand, false, &handled);
-      return true;
-    }), nullptr);
-
-    g_signal_connect(
-	G_OBJECT(m_treeView), "destroy",
-	ZGtk::callback([](GObject *, gpointer this_) {
-	  reinterpret_cast<View *>(this_)->destroyed();
-	}), this);
-  }
-
-  void destroyed() {
-    m_treeView = nullptr;
-  }
-
-  void final() { m_treeView = nullptr; }
-
-  void bind(GtkTreeModel *model) {
-    gtk_tree_view_set_model(m_treeView, model);
-  }
-
-private:
-  // One GTK-owned icon per severity, shared by every row and retained across
-  // draws. Pixbuf renderers preserve the color when a row is selected.
-  static GdkPixbuf *statusIcon(const GdkRGBA &color) {
-    auto surface = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, 14, 14);
-    auto cr = cairo_create(surface);
-    cairo_set_source_rgba(cr, color.red, color.green, color.blue, color.alpha);
-    cairo_arc(cr, 7, 7, 5, 0, 2 * G_PI);
-    cairo_fill(cr);
-    cairo_destroy(cr);
-    auto icon = gdk_pixbuf_get_from_surface(surface, 0, 0, 14, 14);
-    cairo_surface_destroy(surface);
-    return icon;
-  }
-  GtkTreeView	*m_treeView = nullptr;
-  GdkPixbuf *m_redIcon = nullptr;
-  GdkPixbuf *m_amberIcon = nullptr;
-  GdkPixbuf *m_greenIcon = nullptr;
-  GdkRGBA m_red{}, m_amber{}, m_green{};
-  ZGtk::Value m_value;
-};
 // A flat view of the selected live object, formatted on demand on GTK.
 // The row reference follows sorted insertions and invalidates on retirement.
 class Details : public ZGtk::TreeModel<Details> {
@@ -989,7 +984,7 @@ public:
     };
     return model;
   }
-  void init(Model *source, GtkTreeView *tree, GtkTreeView *view) {
+  void init(Model *source, GtkTreeView *view) {
     m_source = source;
     auto context = gtk_widget_get_style_context(GTK_WIDGET(view));
     if (!gtk_style_context_lookup_color(context, "theme_fg_color", &m_stripe))
@@ -1001,24 +996,27 @@ public:
 	gettext(i ? "Value" : "Field"), cell, "text", i, nullptr);
       if (i) gtk_tree_view_column_add_attribute(col, cell, "xalign", 2);
       gtk_tree_view_column_set_cell_data_func(col, cell, [](
-	  GtkTreeViewColumn *, GtkCellRenderer *cell, GtkTreeModel *,
+	  GtkTreeViewColumn *col, GtkCellRenderer *cell, GtkTreeModel *model,
 	  GtkTreeIter *iter, gpointer p) {
 	auto self = static_cast<Details *>(p);
+	const char *foreground = nullptr;
+	if (g_object_get_data(G_OBJECT(col), "zdash-details-value") && self->m_color) {
+	  GtkTreeIter object{};
+	  if (self->selected(&object)) {
+	    ZGtk::Value key;
+	    gtk_tree_model_get_value(model, iter, 0, &key);
+	    foreground = self->m_color(object, key.get_string());
+	  }
+	}
 	g_object_set(cell, "background-rgba",
-	  (iter->stamp & 1) ? nullptr : &self->m_stripe, nullptr);
+	  (iter->stamp & 1) ? nullptr : &self->m_stripe, "foreground", foreground, nullptr);
       }, this, nullptr);
+      if (i) g_object_set_data(G_OBJECT(col), "zdash-details-value", GINT_TO_POINTER(1));
       gtk_tree_view_column_set_resizable(col, true);
       gtk_tree_view_column_set_expand(col, i);
       gtk_tree_view_append_column(view, col);
     }
     gtk_tree_view_set_model(view, GTK_TREE_MODEL(this));
-    g_signal_connect(tree, "cursor-changed", G_CALLBACK(+[](
-	GtkTreeView *tree, gpointer p) {
-      GtkTreePath *path = nullptr;
-      gtk_tree_view_get_cursor(tree, &path, nullptr);
-      static_cast<Details *>(p)->select(path);
-      if (path) gtk_tree_path_free(path);
-    }), this);
     g_signal_connect(source, "row-changed", G_CALLBACK(+[](
 	GtkTreeModel *, GtkTreePath *, GtkTreeIter *iter, gpointer p) {
       auto self = static_cast<Details *>(p);
@@ -1029,7 +1027,17 @@ public:
       static_cast<Details *>(p)->m_dirty = true;
     }), this);
   }
+  const void *identity() const { return m_identity; }
+  bool object(GtkTreeIter *iter) { return selected(iter); }
+  using DisplayFn = unsigned (*)(
+    GtkTreeIter &, ZuCSpan, unsigned, const char *&, ValueString &, bool &);
+  void display(DisplayFn fn) { m_display = fn; }
+  void decorate(ZmFn<const char *(GtkTreeIter, ZuCSpan)> fn) { m_color = ZuMv(fn); }
   void select(GtkTreePath *path) {
+    GtkTreeIter object{};
+    bool found = path && gtk_tree_model_get_iter(GTK_TREE_MODEL(m_source), &object, path);
+    if (found && m_identity == Model::identity(&object) &&
+	m_row && gtk_tree_row_reference_valid(m_row)) return;
     // Delete from the tail after mutating the row count.
     while (m_count) {
       auto index = --m_count;
@@ -1040,12 +1048,15 @@ public:
     if (m_row) gtk_tree_row_reference_free(m_row);
     m_row = path ? gtk_tree_row_reference_new(GTK_TREE_MODEL(m_source), path) : nullptr;
     m_identity = nullptr;
-    GtkTreeIter object;
-    if (!path || !gtk_tree_model_get_iter(GTK_TREE_MODEL(m_source), &object, path)) return;
+    if (!found) return;
     m_selected = object;
     m_identity = Model::identity(&object);
     unsigned count = 0;
     m_source->fields(&object, [&count](auto, const auto &) { ++count; });
+    const char *name = nullptr;
+    ValueString text;
+    bool numeric = false;
+    count += m_display(object, {}, UINT_MAX, name, text, numeric);
     for (unsigned i = 0; i < count; ++i) {
       ++m_count;
       GtkTreeIter iter;
@@ -1086,10 +1097,21 @@ public:
     GtkTreeIter object;
     if (!selected(&object)) return;
     unsigned index = 0;
-    m_source->fields(&object, [this, iter, col, value, &index](auto field, const auto &data) {
+    m_source->fields(&object, [this, &object, iter, col, value, &index](
+	auto field, const auto &data) {
       if (index++ != unsigned(iter->stamp - 1)) return;
       using Field = decltype(field);
       if (!col) { value->set_static_string(Field::id()); return; }
+      const auto &raw = Field::get(data);
+      if (col == 1 && !Telemetry::hasValue(raw)) return;
+      m_value.length(0);
+      bool aligned = false;
+      const char *name = nullptr;
+      if (m_display(object, Field::id(), UINT_MAX, name, m_value, aligned)) {
+	if (col == 2) value->set_float(aligned ? 1 : 0);
+	else value->set_static_string(m_value);
+	return;
+      }
       if (col == 2) {
 	constexpr bool numeric = Field::Code >= ZfFieldTC::Int8 &&
 	  Field::Code <= ZfFieldTC::Decimal &&
@@ -1098,18 +1120,26 @@ public:
 	value->set_float(numeric ? 1 : 0);
 	return;
       }
-      m_value.length(0);
       if constexpr (Field::Code == ZfFieldTC::String || Field::Code == ZfFieldTC::CString)
-	m_value << Field::get(data);
+	m_value << raw;
       else if constexpr (Field::Code == ZfFieldTC::Bool) {
 	using Print = Field::Type::template Print<ZtFmt::Comma<>>;
-	m_value << Print{bool(Field::get(data))};
+	m_value << Print{bool(raw)};
       } else {
 	using Print = Field::Type::template Print<ZtFmt::Comma<>>;
-	m_value << Print{Field::get(data)};
+	m_value << Print{raw};
       }
       value->set_static_string(m_value);
     });
+    if (unsigned(iter->stamp - 1) >= index) {
+      const char *name = nullptr;
+      bool aligned = false;
+      m_value.length(0);
+      m_display(object, {}, unsigned(iter->stamp - 1) - index, name, m_value, aligned);
+      if (!col && name) value->set_static_string(name);
+      else if (col == 1) value->set_static_string(m_value);
+      else if (col == 2) value->set_float(aligned ? 1 : 0);
+    }
   }
   gboolean iter_next(GtkTreeIter *iter) { return iter_nth_child(iter, nullptr, iter->stamp); }
   gboolean iter_children(GtkTreeIter *iter, GtkTreeIter *parent) {
@@ -1140,11 +1170,15 @@ private:
   int m_count = 0;
   bool m_dirty = false;
   GdkRGBA m_stripe{};
-  ZuDerive(ValueString, (ZtString<ZtStringHeapID<"ZDash.Detail">>));
+  DisplayFn m_display = nullptr;
+  ZmFn<const char *(GtkTreeIter, ZuCSpan)> m_color;
   ValueString m_value;
 };
 
 } // GtkTree
+
+#include "zdash_measurements.hh"
+#include "zdash_browser.hh"
 
 struct Source {
   using Containers = Telemetry::Containers;
@@ -1153,6 +1187,10 @@ struct Source {
   uint64_t	generation;
   ZuDateTime	startTime;
   bool		connected = true;
+  uint64_t	heapCapture = 0;
+  uint64_t	heapCompleted = 0;
+  uint64_t	hashCapture = 0;
+  uint64_t	hashCompleted = 0;
   Containers	telemetry;
 
   Source(ZuCSpan device_, ZuCSpan publisher_, uint64_t generation_) :
@@ -1168,6 +1206,8 @@ ZmRBTreeDerive(Sources, Source,
 // envelope carries source identity, so no connection pointer crosses threads.
 struct alignas(uint64_t) TelHdr {
   unsigned	length;
+  Ztc::Group::T	group;
+  uint64_t	epoch;
 
   ZuBSpan data() const {
     return {reinterpret_cast<const uint8_t *>(this + 1), length};
@@ -1463,6 +1503,7 @@ public:
 	  s << "subscription rejected id=" << id;
 	}));
 	if (inventory) return Zws::CloseCode::Policy;
+	if (sub && !processTelemetry_(data, sub->group)) return Zws::CloseCode::TooLarge;
 	m_subs.del(subID);
 	break;
       case Ztc::Body::Error:
@@ -1477,11 +1518,18 @@ public:
 	  retire_(device,
 	    error.get<Ztc::ZfField(Error, id)>(), generation, false);
 	  if (!processTelemetry_(data)) return Zws::CloseCode::TooLarge;
-	} else
+	} else {
+	  if (sub && !processTelemetry_(data, sub->group)) return Zws::CloseCode::TooLarge;
 	  m_subs.del(subID);
+	}
 	break;
       case Ztc::Body::EOS:
-	// Snapshot boundary only; the GTK view applies pushed records in order.
+	if (sub && !inventory) {
+	  auto eos = body.get<Ztc::Body::EOS>();
+	  if (eos.get<Ztc::ZfField(EOS, id)>() != sub->publisherID)
+	    return Zws::CloseCode::InvalidData;
+	  if (!processTelemetry_(data, sub->group)) return Zws::CloseCode::TooLarge;
+	}
 	break;
       case Ztc::Body::Telemetry: {
 	auto tel = body.get<Ztc::Body::Telemetry>();
@@ -1569,6 +1617,8 @@ public:
     m_connected = false;
     stopSubs_();
     m_subscribed = false;
+    ++m_rxEpoch;
+    armRefresh();
     m_down.post();
     if (m_closing) return;
     m_failed = true;
@@ -1576,7 +1626,7 @@ public:
     post();
   }
 
-  bool processTelemetry_(ZuBSpan msg) {
+  bool processTelemetry_(ZuBSpan msg, Ztc::Group::T group = Ztc::Group::App) {
     if (msg.length() > FrameMax) return false;
     unsigned length = msg.length();
     unsigned size = sizeof(TelHdr) + length;
@@ -1584,7 +1634,7 @@ public:
     if (length + m_telBytes.load_() > m_queueBytes) return false;
     auto slot = m_telRing.tryPush(size);
     if (!slot) return false;
-    auto hdr = new (slot) TelHdr{length};
+    auto hdr = new (slot) TelHdr{length, group, m_rxEpoch.load_()};
     memcpy(hdr + 1, msg.data(), length);
     m_telBytes += length;
     // Count before publication so a concurrent GTK drain cannot underflow.
@@ -1616,9 +1666,30 @@ public:
     }
 
     m_mainWindow = GTK_WINDOW(gtk_builder_get_object(builder, "window"));
-    auto view_ = GTK_TREE_VIEW(gtk_builder_get_object(builder, "treeview"));
+    auto browser = GTK_OVERLAY(gtk_builder_get_object(builder, "browser"));
+    auto scroll = GTK_SCROLLED_WINDOW(gtk_builder_get_object(builder, "browseScroll"));
+    auto rows = GTK_BOX(gtk_builder_get_object(builder, "browseRows"));
     auto details = GTK_TREE_VIEW(gtk_builder_get_object(builder, "details"));
+    auto actions = GTK_BOX(gtk_builder_get_object(builder, "detailActions"));
     g_object_unref(G_OBJECT(builder));
+
+    auto header = GTK_HEADER_BAR(gtk_header_bar_new());
+    gtk_header_bar_set_title(header, "zdash");
+    gtk_header_bar_set_show_close_button(header, true);
+    auto sweep = gtk_button_new_from_icon_name(
+	"edit-clear-symbolic", GTK_ICON_SIZE_BUTTON);
+    gtk_widget_set_name(sweep, "sweep");
+    auto label = gettext("Sweep zombie rows");
+    gtk_widget_set_tooltip_text(sweep, label);
+    atk_object_set_name(gtk_widget_get_accessible(sweep), label);
+    g_signal_connect(sweep, "clicked",
+	ZGtk::callback([](GtkButton *, gpointer app) {
+	  static_cast<App *>(app)->sweep_();
+	}), this);
+    gtk_header_bar_pack_start(header, sweep);
+    gtk_window_set_titlebar(m_mainWindow, GTK_WIDGET(header));
+    gtk_widget_show(sweep);
+    gtk_widget_show(GTK_WIDGET(header));
 
     if (m_stylePath) {
       auto file = g_file_new_for_path(m_stylePath);
@@ -1631,17 +1702,16 @@ public:
 	  }), 0);
       gtk_css_provider_load_from_file(provider, file, nullptr);
       g_object_unref(G_OBJECT(file));
-      m_styleContext = gtk_style_context_new();
-      gtk_style_context_add_provider(
-	  m_styleContext, GTK_STYLE_PROVIDER(provider), G_MAXUINT);
+      gtk_style_context_add_provider_for_screen(gtk_widget_get_screen(GTK_WIDGET(browser)),
+	  GTK_STYLE_PROVIDER(provider), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+      m_styleProvider = GTK_STYLE_PROVIDER(g_object_ref(provider));
       g_object_unref(G_OBJECT(provider));
     }
 
     m_gtkModel = GtkTree::Model::ctor();
-    m_gtkView.init(view_, m_styleContext);
-    m_gtkView.bind(GTK_TREE_MODEL(m_gtkModel));
     m_details = GtkTree::Details::ctor();
-    m_details->init(m_gtkModel, view_, details);
+    m_details->init(m_gtkModel, details);
+    m_browser.init(browser, scroll, rows, actions, details, m_gtkModel, m_details);
     m_mainDestroy = g_signal_connect(
 	G_OBJECT(m_mainWindow), "destroy",
 	ZGtk::callback([](GObject *, gpointer this_) {
@@ -1663,27 +1733,27 @@ public:
     if (m_gtkReady && m_module && m_module->ready) {
       ModuleHost host;
       host.rxRun = {ZGtk::App::sched(), RxSID,
-	[this]() { return !m_closing; }};
+	{this, [](App *app) { return !app->m_closing; }}};
       host.gtkRun = {ZGtk::App::sched(), ZGtk::App::sid(),
-	[this]() { return !m_gtkClosing; }};
-      host.request_ = [this]() {
-	return requestFrame(m_sub, true, m_frameAllocator->allocBuf());
-      };
-      host.subscription_ = [this](ZuCSpan device, ZuCSpan publisher,
+	{this, [](App *app) { return !app->m_gtkClosing; }}};
+      host.request_ = {this, [](App *app) {
+	return requestFrame(app->m_sub, true, app->m_frameAllocator->allocBuf());
+      }};
+      host.subscription_ = {this, [](App *app, ZuCSpan device, ZuCSpan publisher,
 	  unsigned group) -> uint64_t {
-	if (auto source = m_routes.findPtr(ZuFwdTuple(device, publisher)))
+	if (auto source = app->m_routes.findPtr(ZuFwdTuple(device, publisher)))
 	  for (auto id: source->subs)
-	    if (auto sub = m_subs.findPtr(id); sub && unsigned(sub->group) == group)
+	    if (auto sub = app->m_subs.findPtr(id); sub && unsigned(sub->group) == group)
 	      return id;
 	return 0;
-      };
-      host.receive_ = [this](ZuBSpan data, bool filter) {
-	return receive_(data, filter) == Zws::CloseCode::Normal;
-      };
-      host.source_ = [this](ZuCSpan device, ZuCSpan publisher) {
+      }};
+      host.receive_ = {this, [](App *app, ZuBSpan data, bool filter) {
+	return app->receive_(data, filter) == Zws::CloseCode::Normal;
+      }};
+      host.source_ = {this, [](App *app, ZuCSpan device, ZuCSpan publisher) {
 	SourceView view;
-	view.count = m_sources.count_();
-	if (auto src = m_sources.findPtr(ZuTuple{device, publisher})) {
+	view.count = app->m_sources.count_();
+	if (auto src = app->m_sources.findPtr(ZuTuple{device, publisher})) {
 	  view.generation = src->generation;
 	  auto &items = src->telemetry.p<
 	    ZuTypeIndex<Ztc::AppTelemetry, Telemetry::TypeList>{}>();
@@ -1695,12 +1765,31 @@ public:
 	  }
 	}
 	return view;
-      };
-      host.pending_ = [this]() { return m_telCount.load_(); };
-      host.stop = [this]() { post(); };
+      }};
+      host.pending_ = {this, [](App *app) { return app->m_telCount.load_(); }};
+      host.stop = {this, [](App *app) { app->post(); }};
       host.model = GTK_TREE_MODEL(m_gtkModel);
       host.window = m_mainWindow;
-      host.treeView = view_;
+      host.browser = GTK_WIDGET(browser);
+      host.select_ = {this, [](App *app, GtkTreeIter iter) {
+	return app->m_browser.select(&iter);
+      }};
+      host.identity_ = [](GtkTreeIter iter) { return GtkTree::Model::identity(&iter); };
+      host.zombie_ = [](GtkTreeIter iter) { return GtkTree::Browser::isZombie(iter); };
+      host.action_ = {this, [](App *app) { return app->m_browser.actionButton(); }};
+      host.selected_ = {this, [](App *app) { return app->m_details->identity(); }};
+      host.expand_ = {this, [](App *app, GtkTreeIter iter, bool expand) {
+	return app->m_browser.expand(&iter, expand);
+      }};
+      host.expanded_ = {this, [](App *app, GtkTreeIter iter) {
+	return app->m_browser.expanded(&iter);
+      }};
+      host.header_ = {this, [](App *app, GtkTreeIter iter) {
+	return app->m_browser.header(&iter);
+      }};
+      host.table_ = {this, [](App *app, GtkTreeIter iter) {
+	return app->m_browser.table(&iter);
+      }};
       host.details = details;
       host.publisherCol = GtkTree::Model::IDCol0;
       host.deviceCol = GtkTree::Model::IDCol1;
@@ -1721,13 +1810,18 @@ public:
     }
     m_telRing.detach();
 
+    m_browser.final();
+    if (m_styleProvider) {
+      gtk_style_context_remove_provider_for_screen(gdk_screen_get_default(), m_styleProvider);
+      g_object_unref(m_styleProvider);
+      m_styleProvider = nullptr;
+    }
     if (m_mainWindow) {
       if (m_mainDestroy)
 	g_signal_handler_disconnect(G_OBJECT(m_mainWindow), m_mainDestroy);
       gtk_widget_destroy(GTK_WIDGET(m_mainWindow));
       m_mainWindow = nullptr;
     }
-    m_gtkView.final();
     if (m_details) {
       g_signal_handlers_disconnect_by_data(m_gtkModel, m_details);
       g_object_unref(m_details);
@@ -1736,7 +1830,6 @@ public:
     if (m_gtkModel) g_object_unref(G_OBJECT(m_gtkModel));
     m_gtkModel = nullptr;
     m_sources.clean();
-    if (m_styleContext) g_object_unref(G_OBJECT(m_styleContext));
   }
 
 private:
@@ -1756,8 +1849,9 @@ private:
     while (auto slot = m_telRing.tryShift()) {
       auto hdr = static_cast<const TelHdr *>(slot);
       auto length = hdr->length;
+      if (hdr->epoch != m_gtkEpoch) interrupt_(hdr->epoch);
       // Decode directly from ring storage before allowing Rx to reuse it.
-      processTel2_(hdr->data());
+      processTel2_(hdr->data(), hdr->group);
       if (m_module && m_module->consumed) {
 	auto offset = static_cast<const uint8_t *>(slot) -
 	  static_cast<const uint8_t *>(m_telRing.data());
@@ -1768,11 +1862,26 @@ private:
       --m_telCount;
       if (!(++n % RefreshBatch) && Zm::now() >= deadline) break;
     }
-    m_details->refresh();
     auto pending = m_telCount.load_();
+    uint64_t epoch = m_rxEpoch;
+    if (!pending && epoch != m_gtkEpoch) interrupt_(epoch);
+    m_details->refresh();
+    m_browser.refresh();
     if (m_module && m_module->refreshed) m_module->refreshed(pending);
     if (pending) armRefresh(ZmScheduler::Defer);
     else if (m_module && m_module->drained) m_module->drained();
+  }
+
+  void interrupt_(uint64_t epoch) {
+    m_gtkEpoch = epoch;
+    auto sources = m_sources.iter();
+    while (auto source = sources()) {
+      source->connected = false;
+      resetRates_(source);
+      auto item = appItem_(source);
+      item->value.rag = Ztc::RAG::Off;
+      m_gtkModel->updated(GtkTree::row(item));
+    }
   }
 
   void removeSource_(Sources::Node *source) {
@@ -1802,17 +1911,222 @@ private:
     return source;
   }
 
-  void processTel2_(ZuBSpan data) {
+  void resetRates_(Source *src, uint64_t subID = 0) {
+    using Types = ZuTypeList<Ztc::QueueTelemetry, Ztc::LinkTelemetry,
+      Ztc::HashTelemetry, Ztc::DBTelemetry, Ztc::DBTableTelemetry>;
+    ZuUnroll::all<Types>([this, src, subID]<typename T>() {
+      auto &container = src->telemetry.template p<ZuTypeIndex<T, Telemetry::TypeList>{}>();
+      auto iter = container.iter();
+      while (auto item = iter()) {
+	if (item->zombie || (subID && item->rateSub != subID)) continue;
+	item->resetRates();
+	item->seenSub = 0;
+	m_gtkModel->updated(GtkTree::row(item));
+      }
+    });
+    if (subID) return;
+    src->heapCapture = src->heapCompleted = src->hashCapture = src->hashCompleted = 0;
+    auto &items = src->telemetry.p<ZuTypeIndex<Ztc::HeapTelemetry, Telemetry::TypeList>{}>();
+    auto iter = items.iter();
+    while (auto item = iter()) {
+      item->resetRates();
+      item->seenSub = 0;
+      item->heapMember = false;
+    }
+    auto publisher = GtkTree::row(appItem_(src));
+    auto &heaps = publisher->heaps();
+    for (unsigned i = 0; i < heaps.nChildren(); ++i)
+      heaps.child(i, [this](auto heap) {
+	heap->growth = {};
+	heap->activity = {};
+	m_gtkModel->updated(heap);
+      });
+    auto &hashes = publisher->hashTbls();
+    for (unsigned i = 0; i < hashes.nChildren(); ++i)
+      hashes.child(i, [this](auto group) {
+	group->growth = NAN;
+	m_gtkModel->updated(group);
+      });
+  }
+
+  template <typename T>
+  bool snapshotMatches_(Source *src, uint64_t subID, uint64_t capture, uint32_t expected) const {
+    if (expected == UINT32_MAX) return true;
+    auto &items = src->telemetry.template p<ZuTypeIndex<T, Telemetry::TypeList>{}>();
+    unsigned n = 0;
+    auto iter = items.iter();
+    while (auto item = iter())
+      if (item->seenSub == subID && item->capture == capture) ++n;
+    return n == expected;
+  }
+
+  void finishHashes_(Source *src, bool complete) {
+    auto &hashes = GtkTree::row(appItem_(src))->hashTbls();
+    for (unsigned i = 0; i < hashes.nChildren(); ++i)
+      hashes.child(i, [this, complete](auto group) {
+	group->finish(complete || !group->logicalID);
+	m_gtkModel->updated(group);
+      });
+  }
+
+  void completeHeaps_(Source *src, uint64_t subID, bool incomplete, uint64_t capture = 0) {
+    if (capture && (capture < src->heapCapture || capture <= src->heapCompleted)) return;
+    if (capture) src->heapCapture = src->heapCompleted = capture;
+    auto &heaps = GtkTree::row(appItem_(src))->heaps();
+    bool whole = !incomplete && m_detailFilter == "*";
+    for (unsigned i = 0; i < heaps.nChildren(); ++i)
+      heaps.child(i, [this, src, subID, whole](auto heap) {
+	bool first = true, comparable = heap->complete;
+	uint64_t allocated = 0, activity = 0;
+	int health = Ztc::RAG::Off;
+	for (unsigned j = 0; j < heap->nChildren(); ++j)
+	  heap->child(j, [src, subID, whole, heap, &first, &comparable,
+	      &allocated, &activity, &health](auto arena) {
+	    auto item = arena->item;
+	    bool live = item->seenSub == subID && item->capture == src->heapCapture;
+	    comparable &= live == item->heapMember;
+	    item->heapMember = whole && live;
+	    if (!whole) item->seenSub = 0;
+	    if (!live) return;
+	    auto &d = item->value;
+	    if (first) {
+	      heap->fallback = d.globalHeapAllocs;
+	      heap->peak = d.globalHeapMax;
+	      first = false;
+	    }
+	    allocated += d.allocated();
+	    auto allocs = d.cacheAllocs + d.heapAllocs;
+	    if (whole) {
+	      auto &last = item->rates[0];
+	      if (last.time && allocs < last.value) comparable = false;
+	      last.time = item->capture;
+	      last.value = allocs;
+	    }
+	    activity += allocs;
+	    auto rag = d.rag();
+	    if (rag && (!health || rag < health)) health = rag;
+	  });
+	heap->complete = whole && !first;
+	heap->health = health;
+	heap->allocated = allocated;
+	if (!comparable || !heap->complete) {
+	  heap->growth = {};
+	  heap->activity = {};
+	}
+	if (heap->complete) {
+	  heap->growth.observe(src->heapCapture, allocated, false);
+	  heap->activity.observe(src->heapCapture, activity, true);
+	}
+	m_gtkModel->updated(heap);
+      });
+    if (whole) retireMissing_<Ztc::HeapTelemetry>(src, subID, src->heapCapture);
+  }
+
+  template <typename T>
+  void retireMissing_(Source *src, uint64_t subID, uint64_t capture = 0) {
+    auto &items = src->telemetry.template p<ZuTypeIndex<T, Telemetry::TypeList>{}>();
+    auto iter = items.iter();
+    while (auto item = iter()) {
+      bool seen = item->seenSub == subID && (!capture || item->capture == capture);
+      item->seenSub = 0;
+      if (seen) continue;
+      auto row = GtkTree::row(item);
+      auto parent = row->template parent<GtkTree::Model>();
+      m_gtkModel->del(row);
+      iter.del(item);
+      if (!parent->nChildren()) m_gtkModel->del(parent);
+    }
+  }
+
+  template <typename Types>
+  void completeSnapshot_(Source *src, uint64_t subID) {
+    ZuUnroll::all<Types>([this, src, subID]<typename T>() {
+      auto &container = src->telemetry.template p<ZuTypeIndex<T, Telemetry::TypeList>{}>();
+      auto iter = container.iter();
+      while (auto item = iter()) {
+	bool zombie = item->seenSub != subID;
+	item->seenSub = 0;
+	if (item->zombie == zombie) continue;
+	item->zombie = zombie;
+	m_gtkModel->updated(GtkTree::row(item));
+      }
+    });
+  }
+
+  void sweep_() {
+    auto sources = m_sources.iter();
+    while (auto src = sources()) {
+      ZuUnroll::all<Telemetry::SweepTypes>([this, src]<typename T>() {
+	auto &container = src->telemetry.template p<ZuTypeIndex<T, Telemetry::TypeList>{}>();
+	auto iter = container.iter();
+	while (auto item = iter()) {
+	  if (!item->zombie) continue;
+	  auto row = GtkTree::row(item);
+	  if constexpr (ZuIsSame<T, Ztc::HubTelemetry>{})
+	    if (row->nChildren()) continue;
+	  m_gtkModel->del(row);
+	  iter.del(item);
+	}
+      });
+    }
+    m_details->refresh();
+    m_browser.refresh();
+  }
+
+  void processTel2_(ZuBSpan data, Ztc::Group::T group) {
     auto msg = Zfb::view<Ztc::Msg>(data); // verified on Rx
     auto body = Ztc::msgBody(msg);
     auto device = msg.get<Ztc::ZfField(Msg, deviceID)>();
     auto generation = msg.get<Ztc::ZfField(Msg, agentGen)>();
+    auto subID = msg.get<Ztc::ZfField(Msg, subID)>();
     ZmAssert(sched()->invoked(sid()));
+    if (body.tag() == Ztc::Body::EOS) {
+      auto eos = body.get<Ztc::Body::EOS>();
+      auto publisher = eos.get<Ztc::ZfField(EOS, id)>();
+      auto src = m_sources.findPtr(ZuFwdTuple(device, publisher));
+      if (src && src->connected && src->generation == generation) {
+	bool incomplete = eos.get<Ztc::ZfField(EOS, incomplete)>();
+	auto capture = eos.get<Ztc::ZfField(EOS, captureNs)>();
+	auto expected = eos.get<Ztc::ZfField(EOS, recordCount)>();
+	if (group == Ztc::Group::Heap) {
+	  incomplete |= !snapshotMatches_<Ztc::HeapTelemetry>(src, subID, capture, expected);
+	  completeHeaps_(src, subID, incomplete, capture);
+	} else if (group == Ztc::Group::Hash) {
+	  if (capture && (capture < src->hashCapture || capture <= src->hashCompleted)) return;
+	  src->hashCompleted = capture;
+	  incomplete |= !snapshotMatches_<Ztc::HashTelemetry>(src, subID, capture, expected);
+	  if (incomplete) resetRates_(src, subID);
+	  else retireMissing_<Ztc::HashTelemetry>(src, subID, capture);
+	  finishHashes_(src, !incomplete);
+	} else if (incomplete) resetRates_(src, subID);
+	else if (group == Ztc::Group::Hub)
+	  completeSnapshot_<Telemetry::HubSnapshot>(src, subID);
+	else if (group == Ztc::Group::Queue)
+	  completeSnapshot_<Telemetry::QueueSnapshot>(src, subID);
+      }
+      return;
+    }
+    if (body.tag() == Ztc::Body::Ack ||
+	(body.tag() == Ztc::Body::Error && group != Ztc::Group::App)) {
+      auto publisher = body.tag() == Ztc::Body::Ack ?
+	body.get<Ztc::Body::Ack>().get<Ztc::ZfField(Ack, id)>() :
+	body.get<Ztc::Body::Error>().get<Ztc::ZfField(Error, id)>();
+      auto old = m_sources.findPtr(ZuFwdTuple(device, publisher));
+      if (old && old->generation == generation) {
+	if (group == Ztc::Group::Heap) completeHeaps_(old, subID, true);
+	else {
+	  resetRates_(old, subID);
+	  if (group == Ztc::Group::Hash) finishHashes_(old, false);
+	}
+      }
+      return;
+    }
     if (body.tag() == Ztc::Body::Error) {
       auto publisher = body.get<Ztc::Body::Error>().get<Ztc::ZfField(Error, id)>();
       if (auto old = m_sources.findPtr(ZuFwdTuple(device, publisher));
 	  old && old->generation == generation) {
 	old->connected = false;
+	resetRates_(old);
 	auto item = appItem_(old);
 	item->value.rag = Ztc::RAG::Off;
 	m_gtkModel->updated(GtkTree::row(item));
@@ -1837,12 +2151,13 @@ private:
 	.get<Ztc::ZfField(AppTelemetry, startTime)>();
     auto src = source_(device, publisher, generation, startTime);
     if (!src) return;
+    auto capture = tel.get<Ztc::ZfField(Telemetry, captureNs)>();
     if (app) src->connected = true;
     else if (!src->connected) return;
     switch (value.tag()) {
 #define ZDashLoad(Name) \
       case Ztc::TelemetryBody::Name: \
-	processTel3_(src, value \
+	processTel3_(src, subID, capture, value \
 	  .get<Ztc::TelemetryBody::Name>()); break;
       ZDashLoad(HeapTelemetry)
       ZDashLoad(HashTelemetry)
@@ -1921,10 +2236,26 @@ private:
     m_gtkModel->add(new GtkTree::Heap{item}, group);
   }
   void addGtkRow(Source *src, TelItem<Ztc::HashTelemetry> *item) {
-    addGtkRow_(appItem_(src), item,
-	[](GtkTree::App *_) -> GtkTree::HashTblParent & {
-	  return _->hashTbls();
-	});
+    auto app = GtkTree::row(appItem_(src));
+    auto &tables = app->hashTbls();
+    if (tables.row() < 0) m_gtkModel->add(&tables, app);
+    GtkTree::HashGroup candidate{item->value};
+    auto index = ZuSearchPos(ZuInterSearch<false>(tables.nChildren(),
+	[&tables, &candidate](unsigned i) {
+	  int order = 0;
+	  tables.child(i, [&candidate, &order](auto group) { order = candidate.cmp(*group); });
+	  return order;
+	}));
+    GtkTree::HashGroup *group = nullptr;
+    tables.child(index, [&candidate, &group](auto node) {
+      if (!candidate.cmp(*node)) group = node;
+    });
+    if (!group) {
+      group = new GtkTree::HashGroup{item->value};
+      m_gtkModel->add(group, &tables);
+    }
+    m_gtkModel->add(new GtkTree::HashTbl{item}, group);
+    if (!item->value.logicalID) group->finish(true);
   }
   void addGtkRow(Source *src, TelItem<Ztc::ThreadTelemetry> *item) {
     addGtkRow_(appItem_(src), item,
@@ -1985,18 +2316,37 @@ private:
 	});
   }
   template <typename T>
-  void processTel3_(Source *src, Zfb::View<T> fbo) {
+  void processTel3_(Source *src, uint64_t subID, uint64_t capture, Zfb::View<T> fbo) {
     if constexpr (!ZuIsSame<T, Ztc::AlertTelemetry>{}) {
       ZuTypeIndex<T, Telemetry::TypeList> I;
       auto &container = src->telemetry.p<I>();
+      if constexpr (ZuIsSame<T, Ztc::HeapTelemetry>{}) {
+	if (capture && (capture < src->heapCapture || capture <= src->heapCompleted)) return;
+	src->heapCapture = capture;
+      } else if constexpr (ZuIsSame<T, Ztc::HashTelemetry>{}) {
+	if (capture && (capture < src->hashCapture || capture <= src->hashCompleted)) return;
+	src->hashCapture = capture;
+      }
       using Item = TelItem<T>;
       if (auto item = container.lookup(fbo)) {
-	Zfb::handler<T>(fbo).update(item->value);
+	item->seenSub = subID;
+	if (!item->zombie && capture && item->rateSub == subID &&
+	    capture <= item->capture) return;
+	if (item->zombie) item->resetRates();
+	if (item->observed) item->update(fbo);
+	else item->value = Zfb::handler<T>(fbo).ctor();
+	item->observe(capture, subID);
+	item->zombie = false;
 	if constexpr (ZuIsSame<T, Ztc::AppTelemetry>{})
 	  item->generation_ = src->generation;
+	if constexpr (ZuIsSame<T, Ztc::HashTelemetry>{})
+	  if (!item->value.logicalID)
+	    GtkTree::row(item)->template parent<GtkTree::Model>()->finish(true);
 	m_gtkModel->updated(GtkTree::row(item));
       } else {
 	item = new Item{fbo};
+	item->seenSub = subID;
+	item->observe(capture, subID);
 	container.add(item);
 	addGtkRow(src, item);
       }
@@ -2050,6 +2400,7 @@ private:
   ZmAtomic<unsigned>	m_failed = false;
   ZmAtomic<unsigned>	m_telCount = 0;
   ZmAtomic<unsigned>	m_telBytes = 0;
+  ZmAtomic<uint64_t>	m_rxEpoch = 0;
 
   alignas(Zm::CacheLineSize) // Rx-owned
   ZiRxStream<ZiRxQueue>		m_frame;
@@ -2061,11 +2412,12 @@ private:
   bool			m_closing = false;
 
   alignas(Zm::CacheLineSize) // GTK-owned; main reads after handoff/drain
+  uint64_t		m_gtkEpoch = 0;
   Sources		m_sources;
-  GtkTree::View		m_gtkView;
+  GtkTree::Browser	m_browser;
   GtkTree::Details	*m_details = nullptr;
   GtkTree::Model	*m_gtkModel = nullptr;
-  GtkStyleContext	*m_styleContext = nullptr;
+  GtkStyleProvider	*m_styleProvider = nullptr;
   ZiMultiplex		*m_mx = nullptr;
   unsigned		m_gtkThread = 0;
   GtkWindow		*m_mainWindow = nullptr;

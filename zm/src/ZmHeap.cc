@@ -8,6 +8,7 @@
 
 #include <stdlib.h>
 
+#include <zof/ZmTime.hh>
 #include <zof/ZmHeap.hh>
 
 #include <zof/ZuDerive.hh>
@@ -256,6 +257,7 @@ private:
     Guard guard(m_lock);
     unsigned count = m_key2Cache.count_();
     auto storage = ZmScratch(Ztc::HeapTelemetry, count);
+    auto captureNs = Zm::monotonicNS();
     auto i = m_key2Cache.citer();
     while (ZmHeapCache *cache = i.val()) {
       if (match && !match(cache)) continue;
@@ -263,7 +265,7 @@ private:
       cache->telemetry(*data);
     }
     guard.unlock();
-    fn(storage.cspan());
+    fn(storage.cspan(), captureNs);
   }
 
   void watch(Ztc::HeapMgr::AddFn addFn, Ztc::HeapMgr::DelFn delFn) {

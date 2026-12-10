@@ -292,9 +292,10 @@ public:
     return buf;
   }
 
-  void txEnqueued(ZiIOBuf *) {
+  void txEnqueued(ZiIOBuf *buf) {
     auto setup = ZuMv(*m_txSetup);
     m_txSetup = nullptr;
+    if (setup.link) setup.link->m_txIngress.add(buf->length);
     auto tail = m_txRuns.tailPtr();
     auto &run = tail ? tail->data() : m_txHead;
     if (!run.count) run = {ZuMv(setup), 1};
@@ -303,6 +304,10 @@ public:
   }
   void txRejected(ZmRef<ZiIOBuf> buf) { sent(ZuMv(buf), false); }
   void txQueueFull(ZiTxContext &io, ZmRef<ZiIOBuf> buf) {
+    if (m_txSetup && m_txSetup->link) {
+      auto &full = m_txSetup->link->m_txFull;
+      full.store_(full.load_() + 1);
+    }
     sent(ZuMv(buf), false);
     io.close();
   }
@@ -322,6 +327,10 @@ public:
         origin = ZuMv(m_txHead.origin);
         if (auto next = m_txRuns.shift()) m_txHead = ZuMv(next->data());
       }
+    }
+    if (ok && origin.link) {
+      auto &out = origin.link->m_txOutCount;
+      out.store_(out.load_() + 1);
     }
     completeTx_(ZuMv(origin), ZuMv(buf), ok);
   }
@@ -584,19 +593,27 @@ private:
       if (m_rxCap) m_rxQueued.xchAdd(-uint64_t(buf->length));
       return;
     }
+    if (m_link) m_link->m_rxIngress.add(buf->length);
     m_rxStream.push(ZuMv(buf));
     drainRx_();
   }
   void drainRx_() {
     ZmAssert(app()->rxInvoked());
-    if (m_rxAccounting || m_binding || !m_rxCurrent.load_() ||
-        (m_link ? (!m_ready || m_link->closing_()) : m_paused)) return;
+    if (m_rxAccounting) return;
+    if (m_binding || !m_rxCurrent.load_() ||
+        (m_link ? (!m_ready || m_link->closing_()) : m_paused)) {
+      m_rxCount.store_(m_rxStream.count_());
+      return;
+    }
     uint64_t before = m_rxStream.length();
     m_rxAccounting = true;
     while (m_rxStream && m_rxCurrent.load_() && !m_binding && !m_paused) {
-      auto link = m_link;
+      auto link = ZmRef(m_link);
       if (link && link->closing_()) break;
+      uint64_t beforeCall = m_rxStream.length();
       int n = link ? link->process(m_rxStream) : app()->processPending(this, m_rxStream);
+      if (link && m_rxStream.length() < beforeCall)
+        link->m_rxTraffic.add(beforeCall - m_rxStream.length());
       if (!n) break;
       if (ZuUnlikely(n < 0)) {
         if (link) link->disconnect_();
@@ -789,15 +806,14 @@ friend Cxn;
   StreamRef stream() { return impl(); }
 
   TelKey telKey() const override {
-    return {app()->telKey().template p<1>(), m_id};
+    return {app()->telKey().template p<1>(), m_id, Ztc::LinkType::TCP};
   }
   void telemetry(Ztc::LinkTelemetry &data) const override {
     data.hubID = app()->telKey().template p<1>();
     data.id = m_id;
-    data.rxCalls = 0;
-    data.txCalls = 0;
-    data.rxBytes = 0;
-    data.txBytes = 0;
+    m_rxTraffic.read(data.rxCalls, data.rxBytes);
+    m_txTraffic.read(data.txCalls, data.txBytes);
+    data.trafficMeasured = true;
     data.reconnects = 0;
     data.type = Ztc::LinkType::TCP;
     data.state = state_();
@@ -979,6 +995,11 @@ protected:
       send_(m_txRoute, ZuMv(buf), false);
   }
 
+  void txAccepted_(uint64_t bytes) {
+    ZmAssert(app()->txInvoked());
+    m_txTraffic.add(bytes);
+  }
+
 private:
   bool send_(const Route &route, ZmRef<ZiIOBuf> buf, bool finish) {
     ZmAssert(app()->txInvoked());
@@ -987,10 +1008,7 @@ private:
       queueTxError_(route, ZuMv(buf));
       return false;
     }
-    if (buf) {
-      m_txInCount.store_(m_txInCount.load_() + 1);
-      m_txInBytes.store_(m_txInBytes.load_() + buf->length);
-    }
+    if (buf) txAccepted_(buf->length);
     route.cxn->sendBuf_({ZmRef(impl()), route.gen}, ZuMv(buf), finish);
     return true;
   }
@@ -1018,7 +1036,11 @@ public:
     ZmAssert(app()->rxInvoked());
     impl()->cancelReconn_();
     impl()->stopConnect_();
-    if (!m_cxn || closing_()) return;
+    if (!m_cxn) {
+      state_(LinkState::Down);
+      return;
+    }
+    if (closing_()) return;
     state_(LinkState::Disconnecting);
     app()->txRun([cxn = m_cxn, gen = m_rxGen, notify] {
       if (cxn->txGen_() == gen) cxn->closeTx_(notify);
@@ -1061,37 +1083,56 @@ private:
 
   LinkState::T state_() const { return LinkState::T(m_state.load_()); }
 
+protected:
   void state_(LinkState::T state) {
     auto old = LinkState::T(m_state.xch(unsigned(state)));
     if (old != state) app()->linkState_(old, state);
   }
 
+private:
   void rxQueueTelemetry_(Ztc::QueueTelemetry &data) const {
     data.ownerID = app()->telKey().template p<1>();
     data.id = m_id;
-    data.inBytes = 0;
-    data.outBytes = 0;
-    data.inCount = 0;
+    m_rxIngress.read(data.inCount, data.inBytes);
+    uint64_t calls;
+    m_rxTraffic.read(calls, data.outBytes);
     data.outCount = 0;
     auto cxn = txRoute();
     data.count = cxn ? cxn.cxn->rxCount() : 0;
     data.size = 0;
     data.full = 0;
     data.type = Ztc::QueueType::Rx;
+    data.occupancyUnit = Ztc::QueueUnit::Buffers;
+    data.occupancyNs = 0;
+    data.capacityUnit = Ztc::QueueUnit::None;
+    data.departureUnit = Ztc::QueueUnit::Bytes;
+    data.fullMeasured = false;
+    data.ownerKind = Ztc::QueueOwnerKind::Link;
+    data.ownerProtocol = Ztc::LinkType::TCP;
+    data.ownerEngineID = data.ownerID;
+    data.ownerObjectID = data.id;
   }
 
   void txQueueTelemetry_(Ztc::QueueTelemetry &data) const {
     data.ownerID = app()->telKey().template p<1>();
     data.id = m_id;
-    data.inCount = m_txInCount.load_();
-    data.inBytes = m_txInBytes.load_();
+    m_txIngress.read(data.inCount, data.inBytes);
     data.outBytes = 0;
-    data.outCount = 0;
+    data.outCount = m_txOutCount.load_();
     auto cxn = txRoute();
     data.count = cxn ? cxn.cxn->txCount() : 0;
-    data.size = 0;
-    data.full = 0;
+    data.size = cxn ? cxn.cxn->maxQueueLen() : 0;
+    data.full = m_txFull.load_();
     data.type = Ztc::QueueType::Tx;
+    data.occupancyUnit = Ztc::QueueUnit::Buffers;
+    data.occupancyNs = 0;
+    data.capacityUnit = Ztc::QueueUnit::Buffers;
+    data.departureUnit = Ztc::QueueUnit::Buffers;
+    data.fullMeasured = true;
+    data.ownerKind = Ztc::QueueOwnerKind::Link;
+    data.ownerProtocol = Ztc::LinkType::TCP;
+    data.ownerEngineID = data.ownerID;
+    data.ownerObjectID = data.id;
   }
 
   // immutable
@@ -1105,6 +1146,9 @@ private:
   // Set by the enclosing FIX link before connection setup, then immutable.
   uint64_t		m_rxCap = 0;
   // Application Rx.
+  alignas(Zm::CacheLineSize)
+  Ztc::LinkTraffic	m_rxTraffic;
+  Ztc::LinkTraffic	m_rxIngress;
   CxnRef		m_cxn;
   Cxn			*m_bindTo = nullptr;
   Cxn			*m_retiring = nullptr;
@@ -1115,8 +1159,14 @@ private:
   Route			m_txRoute;
 
   // Application Tx writes, telemetry reads.
-  ZmAtomic<uint64_t>	m_txInCount = 0;
-  ZmAtomic<uint64_t>	m_txInBytes = 0;
+  alignas(Zm::CacheLineSize)
+  Ztc::LinkTraffic	m_txTraffic;
+
+  // Native Tx owns completion and overflow observations.
+  alignas(Zm::CacheLineSize)
+  Ztc::LinkTraffic	m_txIngress;
+  ZmAtomic<uint64_t>	m_txOutCount = 0;
+  ZmAtomic<uint32_t>	m_txFull = 0;
 };
 
 template <
@@ -1168,6 +1218,7 @@ template <typename> friend class Client;
     cancelReconn_();
     m_connectBusy = true;
     m_connectStopping = false;
+    this->state_(LinkState::Connecting);
     auto attempt = ++m_connectAttempt;
     // Consume the resolver through its terminal continuation, including both
     // address families. Move the retained owner into the application post.
@@ -1208,6 +1259,8 @@ public:
   bool bindAllowed_(Cxn *, bool attaching) const { return !attaching || !m_connectStopping; }
   void bindingRejected_(Cxn *) {
     m_connectBusy = false;
+    if (!Base::cxn()) this->state_(
+      m_connectStopping || !app()->bindAllowed_() ? LinkState::Down : LinkState::Failed);
     impl()->connectRetired_();
   }
   void connectClosed_() { m_connectBusy = false; }
@@ -1223,6 +1276,7 @@ public:
     if (!ip) { setupFailed_(true, attempt); return; }
     if (m_connectStopping || !app()->bindAllowed_()) {
       m_connectBusy = false;
+      this->state_(LinkState::Down);
       impl()->connectRetired_();
       app()->pendingDialDone_();
       return;
@@ -1233,7 +1287,10 @@ public:
     if (connectAttempt_(attempt)) {
       m_connectBusy = false;
       impl()->connectRetired_();
-      if (app()->bindAllowed_()) impl()->connectFailed(transient);
+      if (!m_connectStopping && app()->bindAllowed_()) {
+        this->state_(LinkState::Failed);
+        impl()->connectFailed(transient);
+      }
     }
     app()->pendingDialDone_();
   }
@@ -1255,7 +1312,9 @@ public:
   void connectFailed(bool transient) {
     ZiAssert(app()->rxInvoked(), "Ztcp", (),
       "TCP connect failure outside Rx thread", return);
-    if (!m_connectStopping && (!transient || !retryConnect_()))
+    if (m_connectStopping) return;
+    if (!Base::cxn()) this->state_(LinkState::Failed);
+    if (!transient || !retryConnect_())
       app()->error_(ZeEXCEPT(Error, "Ztcp", "connect failed"));
   }
 
@@ -1357,7 +1416,8 @@ public:
     data.transient = m_transient.load_();
     data.up = m_up.load_();
     data.reconn = 0;
-    data.failed = 0;
+    data.failed = m_failed.load_();
+    data.failedMeasured = true;
     data.nLinks = m_nLinks.load_();
     data.rxThread = m_rxThread;
     data.txThread = m_txThread;
@@ -1542,11 +1602,7 @@ private:
   }
   void linkDeleted_(Ztc::Link *link, LinkState::T state) {
     if (m_links.del(link)) {
-      switch (state) {
-	case LinkState::Down: Ztc::Hub::linkDownDec_(); break;
-	case LinkState::Up: Ztc::Hub::linkUpDec_(); break;
-	default: Ztc::Hub::linkTransientDec_(); break;
-      }
+      linkOccupancyAdd_(state, -1);
       Ztc::Hub::linkDeleted_(link);
     }
   }
@@ -1554,16 +1610,9 @@ private:
 public:
   void linkState_(
       LinkState::T oldState, LinkState::T newState) {
-    switch (oldState) {
-      case LinkState::Down: Ztc::Hub::linkDownDec_(); break;
-      case LinkState::Up: Ztc::Hub::linkUpDec_(); break;
-      default: Ztc::Hub::linkTransientDec_(); break;
-    }
-    switch (newState) {
-      case LinkState::Down: Ztc::Hub::linkDownInc_(); break;
-      case LinkState::Up: Ztc::Hub::linkUpInc_(); break;
-      default: Ztc::Hub::linkTransientInc_(); break;
-    }
+    if (oldState == newState) return;
+    linkOccupancyAdd_(oldState, -1);
+    linkOccupancyAdd_(newState, 1);
   }
 
 protected:

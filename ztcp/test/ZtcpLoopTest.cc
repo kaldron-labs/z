@@ -65,6 +65,7 @@ struct State {
   ZmSemaphore		done;
   ZmSemaphore		listening;
   ZmSemaphore		creditParked;
+  ZmSemaphore		partialInput;
   ZmSemaphore		finishQueued;
   ZmAtomic<unsigned>	errors{0};
   ZmAtomic<unsigned>	doneCount{0};
@@ -76,6 +77,8 @@ struct State {
   ZmAtomic<unsigned>	finishCase{unsigned(FinishCase::None)}, finishOnTx{0};
   Ztc::QueueTelemetry	clientRx;
   Ztc::QueueTelemetry	clientTx;
+  Ztc::LinkTelemetry	serverTraffic;
+  bool			traffic = false, sawPartial = false;
   ZiIP			ip;
   unsigned		port = 0;
   unsigned		creditMessages = 0;
@@ -120,11 +123,14 @@ void queueTelemetry(
       "queue telemetry ID mismatch");
     Ztcp_CHECK_RT(data.type == key.template p<2>(),
       "queue telemetry type mismatch");
-    Ztcp_CHECK_RT(!data.size && !data.full,
-      "queue telemetry fields were not overwritten");
+    Ztcp_CHECK_RT(!data.full && data.ownerKind == Ztc::QueueOwnerKind::Link &&
+        data.ownerProtocol == Ztc::LinkType::TCP &&
+        data.occupancyUnit == Ztc::QueueUnit::Buffers,
+      "queue capability or owner was not published");
     if (data.type == Ztc::QueueType::Rx) {
-      Ztcp_CHECK_RT(!data.outBytes && !data.outCount,
-	"Rx telemetry output fields were not overwritten");
+      Ztcp_CHECK_RT(!data.size && !data.fullMeasured && !data.outCount &&
+          data.departureUnit == Ztc::QueueUnit::Bytes,
+        "Rx telemetry units do not match plaintext drainage");
       rx = data;
     } else {
       tx = data;
@@ -225,6 +231,7 @@ struct ClientApp : public Ztcp::Client<ClientApp> {
 
 struct ClientApp::Link : public Ztcp::CliLink<ClientApp, Link> {
   using Base = Ztcp::CliLink<ClientApp, Link>;
+  bool sendEmpty_() { return send_({}, false); }
 
   Link(ClientApp *app) : Base(app, ZuID{"client"}) { }
 
@@ -238,6 +245,11 @@ struct ClientApp::Link : public Ztcp::CliLink<ClientApp, Link> {
     auto tx = stream->txStream();
     (void)tx;
     app()->state->clientConnected = 1;
+    if (app()->state->traffic) {
+      const char payload[100]{};
+      sendBytes(*this, ZuCSpan{payload, sizeof(payload)});
+      return;
+    }
     unsigned count = app()->state->creditMessages;
     if (!count) count = 1;
     for (unsigned i = 0; i < count; ++i) sendBytes(*this, Ping);
@@ -347,6 +359,23 @@ struct ServerApp::Link : public Ztcp::SrvLink<ServerApp, Link, Ztcp::RxBufAlloc<
   }
 
   int process(Ztcp::RxStream &rx) {
+    auto state = app()->state;
+    if (state->traffic) {
+      const char payload[160]{};
+      if (!consume(rx, ZuCSpan{payload, sizeof(payload)})) {
+        if (!state->sawPartial) {
+          state->sawPartial = true;
+          telemetry(state->serverTraffic);
+          state->partialInput.post();
+        }
+        return 0;
+      }
+      app()->rxRun([link = ZmRef(this), state] {
+        link->telemetry(state->serverTraffic);
+        sendBytes(*link, Pong);
+      });
+      return 1;
+    }
     if (app()->state->creditMessages && app()->state->creditHold.load_()) {
       Ztcp_CHECK_RT(!!cxn(), "credit input arrived before connection publication");
       if (cxn() && rx.length() >= app()->state->creditCap +
@@ -377,7 +406,7 @@ ZiConnection *ServerApp::accepted(const ZiCxnInfo &ci)
 
 void testLoop(
   const char *testName, ZiIP ip, const char *connectIP, unsigned port,
-  unsigned creditMessages = 0)
+  unsigned creditMessages = 0, bool traffic = false)
 {
   ZuTestScopeRT(testName);
   cbErrors = 0; auto priorChecks = cbChecks.load_();
@@ -386,6 +415,7 @@ void testLoop(
   state.ip = ip;
   state.port = port;
   state.creditMessages = creditMessages;
+  state.traffic = traffic;
   state.creditHold = !!creditMessages;
 
   ServerApp server(&state);
@@ -432,6 +462,17 @@ void testLoop(
   checkQueues(*link);
   link->connect(connectIP, state.port);
 
+  if (traffic) {
+    Ztcp_CHECK_RT(!state.partialInput.timedwait(Zm::now(5)), "partial input was not observed");
+    Ztcp_CHECK_RT(state.serverTraffic.trafficMeasured && !state.serverTraffic.rxCalls &&
+        !state.serverTraffic.rxBytes, "incomplete input contributed to traffic");
+    client.txRun([link] {
+      Ztcp_CHECK_RT(!link->sendEmpty_(), "empty application send was accepted");
+      const char payload[60]{};
+      auto tx = link->txStream_();
+      tx << ZuCSpan{payload, sizeof(payload)} << Zi::flush();
+    });
+  }
   if (creditMessages) {
     Ztcp_CHECK_RT(state.creditParked.timedwait(Zm::now(5)) == 0,
       "bounded receive did not park");
@@ -457,6 +498,16 @@ void testLoop(
     "Tx ingress bytes omit ping");
   Ztcp_CHECK_RT(!state.clientRx.count, "Rx queue did not drain");
   Ztcp_CHECK_RT(!state.clientTx.count, "Tx queue did not drain");
+  if (traffic) {
+    ZmBlock{}([&client](auto wake) { client.rxRun([wake = ZuMv(wake)]() mutable { wake(); }); });
+    Ztc::LinkTelemetry sample;
+    link->telemetry(sample);
+    Ztcp_CHECK_RT(sample.trafficMeasured && sample.txCalls == 2 && sample.txBytes == 160 &&
+        sample.rxCalls == 1 && sample.rxBytes == sizeof(Pong) - 1,
+      "link telemetry omitted an accepted transfer or counted a rejection");
+    Ztcp_CHECK_RT(state.serverTraffic.rxCalls == 1 && state.serverTraffic.rxBytes == 160,
+      "fragmented input did not produce one successful application call");
+  }
 
   bool clientStopped = client.stop();
   bool serverStopped = server.stop();
@@ -721,9 +772,9 @@ void BindServer::queueIncumbent()
   for (unsigned i = 0; i < QueuedPings; ++i) out << Ping;
   out.flush();
   txRun([this, incumbent = b, cxn = ZuMv(cxn)]() mutable {
-    Ztc::QueueTelemetry rx, tx;
-    queueTelemetry(*incumbent, rx, tx);
-    admitted = unsigned(tx.inCount);
+    Ztc::LinkTelemetry traffic;
+    incumbent->telemetry(traffic);
+    admitted = unsigned(traffic.txCalls);
     mx()->txRun([this, cxn = ZuMv(cxn)] {
       Ztcp_CHECK_RT(cxn->txQueue.count_() > 1, "displaced output did not queue");
       queued.post();
@@ -1059,7 +1110,14 @@ void testConnectRace(unsigned mode)
         log_("stop did not await rejected preselected native setup"));
     } else {
       client.rxRun([&client, &server, mode] {
-        if (mode == ConnectRace::Retry) client.target->connectFailed(true);
+        if (mode == ConnectRace::Retry) {
+          client.target->connectFailed(true);
+          client.target->connectFailed(true);
+          Ztc::HubTelemetry sample;
+          client.telemetry(sample);
+          Ztcp_CHECK_RT(sample.failed == 1 && sample.nLinks == 1 && !sample.down,
+            "repeated failures did not leave exactly one failed link");
+        }
         client.dial<RaceClient::Link>(server.localIP(), server.port);
       });
       bool first = !client.ready.timedwait(Zm::now(5));
@@ -1074,6 +1132,10 @@ void testConnectRace(unsigned mode)
       }
       ZuCheckRT(client.connections.load_() == 1,
         log_("an obsolete connect setup changed the link"));
+      Ztc::HubTelemetry sample;
+      client.telemetry(sample);
+      ZuCheckRT(!sample.failed && sample.up == 1 && sample.nLinks == 1,
+        log_("recovery did not remove the failed link contribution"));
     }
     if (client.connections.load_()) {
       client.rxRun([&client] { client.target->disconnect_(); });
@@ -1086,6 +1148,9 @@ void testConnectRace(unsigned mode)
   ZuCheckRT(clientStopped && serverStopped && !cbErrors.load_(),
     log_("connect race fixture did not stop cleanly"));
   client.target = nullptr;
+  Ztc::HubTelemetry retired;
+  client.telemetry(retired);
+  ZuCheckRT(!retired.failed && !retired.nLinks, log_("retired link left occupancy"));
   client.final();
   server.final();
   mx.stop();
@@ -1129,6 +1194,8 @@ int main(int argc, char **argv)
     ZtcpTestPort::Loop6);
   ZuTestCall(ZtcpLoopTest::testLoop, "testCreditIPv4", ZiIP{"127.0.0.1"}, "127.0.0.1",
     ZtcpTestPort::Loop4, 100);
+  ZuTestCall(ZtcpLoopTest::testLoop, "testTrafficIPv4", ZiIP{"127.0.0.1"}, "127.0.0.1",
+    ZtcpTestPort::Loop4, 0, true);
   ZuTestCall(ZtcpLoopTest::testFinish);
   ZuTestCall(ZtcpLoopTest::testBinding);
   ZuTestCall(ZtcpLoopTest::testDial);

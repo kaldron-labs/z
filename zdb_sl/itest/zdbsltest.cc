@@ -487,6 +487,72 @@ static void types()
   ZuCheckRT(absent, log_("primary key absent after secondary-key delete"));
 }
 
+static Ztc::DBTelemetry telemetry()
+{
+  // Drain a pending store operation and the refresh continuation it may
+  // enqueue behind the first marker.
+  const unsigned sid = mx->sid("zdb_sl");
+  ZmBlock<>{}([sid](auto wake) {
+    mx->run([sid, wake = ZuMv(wake)]() mutable {
+      mx->run([wake = ZuMv(wake)]() mutable { wake(); }, sid);
+    }, sid);
+  });
+  Ztc::DBTelemetry data;
+  db->telemetry(data);
+  return data;
+}
+
+static void storeSize()
+{
+  ZuTestScope(storeSize);
+  auto initial = telemetry();
+  ZuCheck(initial.sizeBasis == Zdb_::SizeBasis::Disk);
+  ZuCheck(initial.sizeBytes > 0);
+  ZuCheck(initial.sizeTime > 0);
+
+  // The committed value adds overflow pages to the WAL. Close checkpoints
+  // those pages into the main database and removes the WAL and SHM files.
+  payments->run(0, [] {
+    ZdbRowRef<Order> row = new ZdbRow<Order>{payments, 0};
+    payments->insert(ZuMv(row), [](ZdbRow<Order> *row) {
+      if (row) {
+	new (row->ptr()) Order{
+	  "size", 1, "size", "size", 1, Side::Buy, {}, {}};
+	row->data().prices.length(32768);
+	for (int &price : row->data().prices) price = 100;
+	row->commit();
+      }
+      done.post();
+    });
+  });
+  done.wait();
+  auto grown = telemetry();
+  ZuCheck(grown.sizeBytes > initial.sizeBytes);
+  ZuCheck(grown.sizeTime > initial.sizeTime);
+  ZuCheck(grown.nRows == initial.nRows + 1);
+
+  ZuCheck(db->stop());
+  auto checkpoint = telemetry();
+  ZuCheck(checkpoint.sizeTime > grown.sizeTime);
+  ZuCheck(checkpoint.sizeBytes > 0);
+  ZuCheck(checkpoint.sizeBytes < grown.sizeBytes);
+  ZuCheck(db->start());
+  auto reopened = telemetry();
+  ZuCheck(reopened.sizeBasis == Zdb_::SizeBasis::Disk);
+  ZuCheck(reopened.sizeBytes >= checkpoint.sizeBytes);
+  ZuCheck(reopened.sizeTime > checkpoint.sizeTime);
+  ZuCheck(reopened.nRows == grown.nRows);
+
+  payments->run(0, [] {
+    payments->findDel<0>(0, ZuFwdTuple("size", uint64_t(1)),
+      [](ZmRef<ZdbRow<Order>> row) {
+	if (row) row->commit();
+	done.post();
+      });
+  });
+  done.wait();
+}
+
 int main(int argc_, char **argv)
 {
   ZuTestMain();
@@ -777,6 +843,7 @@ int main(int argc_, char **argv)
     ZuTestCall(cursors);
     ZuTestCall(nonUnique);
     ZuTestCall(types);
+    ZuTestCall(storeSize);
 
     db->stop(); // closes all tables
 

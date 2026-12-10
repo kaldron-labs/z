@@ -701,6 +701,11 @@ unsigned Nif::allQueues(Ztc::QueueMgr::AllFn fn) const
     auto id = ZuID{} << "sf." << ZuBoxed(ifindex()) << '.';
     rx.data.id = ZuID{id} << "rx";
     tx.data.id = ZuID{id} << "tx";
+    rx.data.ownerKind = tx.data.ownerKind = Ztc::QueueOwnerKind::Multiplexer;
+    rx.data.ownerObjectID = tx.data.ownerObjectID = rx.data.ownerID;
+    rx.data.departureUnit = tx.data.departureUnit = Ztc::QueueUnit::Packets;
+    rx.data.capacityUnit = tx.data.capacityUnit = Ztc::QueueUnit::Packets;
+    tx.data.occupancyUnit = Ztc::QueueUnit::Packets;
     rx.data.type = Ztc::QueueType::Rx;
     tx.data.type = Ztc::QueueType::Tx;
     rx.data.size = m_rxDepth.load_();

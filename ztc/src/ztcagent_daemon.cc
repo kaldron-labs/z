@@ -196,28 +196,6 @@ friend inline ZuStringT<"Ztc.Agent.State"> ZmHeapID(State *);
 
 namespace Agent_ {
 
-static bool rewriteSeq(uint8_t *data, uint64_t seqNo)
-{
-  auto message = Zfb::View<Msg>{Zfb::follow(data)};
-  auto body = msgBody(message);
-  auto rewrite = [body, seqNo]<typename F>() {
-    auto value = Zfb::View<typename F::O>{body.data()};
-    auto field = value.template field<F>();
-    if (!field) return false;
-    Zfb::write<uint64_t>(const_cast<uint8_t *>(field), seqNo);
-    return true;
-  };
-  switch (body.tag()) {
-    case Body::Telemetry: return rewrite.template operator()<ZfField(Telemetry, seqNo)>();
-    case Body::Ack: return rewrite.template operator()<ZfField(Ack, seqNo)>();
-    case Body::Error:
-      return body.get<Body::Error>().get<ZfField(Error, seqNo)>() !=
-	ZuCmp<uint64_t>::null() && rewrite.template operator()<ZfField(Error, seqNo)>();
-    case Body::EOS: return rewrite.template operator()<ZfField(EOS, seqNo)>();
-    default: return false;
-  }
-}
-
 static ZmRef<ZiIOBuf> requestFrame(Agent::State *state, const Request &request)
 {
   Ztc::Builder builder{
@@ -644,13 +622,14 @@ static void routeTelemetry(Agent::State *state,
   if (!leg || leg->val().req->cxnGen != generation) return;
   auto req = leg->val().req;
   bool eos = body.tag() == Body::EOS;
+  bool incomplete = eos && body.get<Body::EOS>().get<ZfField(EOS, incomplete)>();
   if (eos) terminal = !req->request.interval;
   if (!rewriteSeq(frame->data(), req->request.seqNo)) return;
   // A one-shot fan-out has one aggregate EOS, emitted by finishReq().
   if (!(eos && !req->request.interval && !req->request.id))
     transmit(state, ZuMv(frame), generation);
   if (terminal) {
-    if (!eos) req->failed = true;
+    if (!eos || incomplete) req->failed = true;
     unlinkLeg(&leg->val());
     finishReq(state, req);
   }

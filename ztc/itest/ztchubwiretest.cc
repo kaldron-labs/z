@@ -536,9 +536,10 @@ int main(int argc, char **argv)
 	  continue;
 	}
 	if (c != 'u' || late) continue;
-	// Publish one controlled heap change after the harness has sampled the baseline.
+	// Change the heap, queue and link after the harness has sampled the baseline.
 	extra = new BaseObject; // @z{suppress: allocation_in_loop}
 	late = new LateObject; // @z{suppress: allocation_in_loop}
+	sources.changed = 1;
 	std::cout << "publisher changed\n" << std::flush;
       }
     } else done.wait();

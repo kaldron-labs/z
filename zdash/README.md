@@ -342,31 +342,65 @@ An empty dashboard is expected until an agent and publisher are active. Groups
 appear when their first real records arrive. Expand populated branches to browse
 heaps, hash tables, threads, multiplexers, queues, pools,
 engines/links and databases/hosts/tables.
-Heaps are grouped by ID, with individual arena rows beneath each ID showing
-partition, size, alignment and sharding. Selecting an arena shows its full
-telemetry in the detail table.
-The size, alignment and sharding headings appear once on the `heaps` row;
-ID subgroup rows show only their ID.
-Left collapses an expanded row; on a leaf or collapsed row it selects the
-parent. Right expands the selected
-parent. GTK's Backspace and `+`/`-` bindings remain available.
-New objects and updates arrive while
-branches are collapsed as well as expanded; selection does not change delivery.
+Click a publisher or category header to open or fold it. Each category has
+its own table, column widths and sort order. Click a heading to sort, then
+click it again to reverse the order. The arrow shows the current direction.
+Unavailable readings stay at the end in both directions. Scroll within a table
+to browse its rows while keeping its column headings visible. Use the outer
+scrollbar to move between categories. A child table starts beneath its
+parent's health marker when present and otherwise keeps its parent's indent.
+
+Right opens the focused branch and enters it when it is already open.
+Left folds an open branch or moves focus
+to the parent of a folded branch or leaf. Tab from a table moves to the next
+category header. Selection and the Field/Value pane follow an object as its
+score or rank changes. Folding a branch keeps its selected object's details
+and restores the highlight when the branch reopens.
+Click the arrow beside an individual row to open or fold its children.
+
+Green type labels identify heaps and arenas, blue identifies hashes and
+indices, and purple identifies multiplexers. Threads use teal, queues use
+amber and databases use gold. Selected rows use the opposite theme's colours
+for type and owner text. A red, amber, green or grey bullet shows Red, Amber,
+Green or Off health. Structural headings such as Heaps, Hash tables and Hosts
+have no bullet. An application's mark shows its
+publisher's health. Thread IDs display as plain decimal digits. The thread
+list shortens scheduler timer names to `timer`, and details retain the
+original name. Values set to the telemetry type's null sentinel display as
+blank. Measured zero and false remain visible. Under Heaps, expand an ID to
+see its arenas.
+Hash summaries use the primary index for the entry count and show the total
+resize count across the indices.
+
+In Queues, sort by Full/s to find recent overflows and compare Drain/s for
+queues with similar occupancy. Activate the Owner cell or use **Open owner**
+in the details pane. On a link, **Open multiplexer** follows the engine's
+multiplexer. A multiplexer offers its related queues and engines. These
+actions stay within the same publisher. An unavailable target leaves the
+source selected and the known owner identity visible.
+Multiplexer details show configured Rx and Tx buffer sizes in bytes or
+**OS default**, with separate ranges for effective sizes observed on live
+native sockets.
+
+In Databases, sort by Footprint or Growth (B/s), then open Hosts for health
+or Tables for row count, cache loads, misses, miss rate and hit rate. Hit rate
+shows loads divided by loads plus misses as a percentage with two decimal
+places. It stays blank until the table records a load or miss. A footprint
+belongs to the shown database on the publisher's host, independent of the
+dashboard's table filter. SQLite estimates its main file and sidecars. PostgreSQL estimates
+this Zdb's own tables, indexes and store metadata. ZdbMemStore estimates
+retained rows and index memory. Cached disk measurements retain their
+observation time. A measured zero is displayed explicitly and a rate stays
+blank until comparable observations are available.
 
 `interval` sets publisher sampling in milliseconds. Continuing subscriptions
-survive snapshot EOS without repeated frontend requests. EOS completes a
-snapshot and leaves displayed objects intact. Agent reconnection preserves
-rows, selection and expansion; a changed publisher start time or explicit
-`Shutdown` retires that publisher's old objects. The tree uses `ID`
-and adjacent key columns, with field labels on group rows. Compact colored
-indicators show RAG status; row text and selection use the GTK theme's colors.
-The initial window is 1600 by 900 with a 1000-pixel tree pane; drag the divider
-to adjust it. Clicking an object displays its full telemetry in the adjacent
-Field/Value table, with alternating row shading, unquoted strings and
-right-aligned numbers with thousands separators. Date/time fields use their
-framework date formatter. Details follow incoming updates and clear when the
-selected object retires. Messaging hands records to a bounded queue, and the
-GTK thread performs all presentation updates.
+survive snapshot EOS without repeated frontend requests. A completed Hub or
+Queue snapshot marks missing objects with a × in their last health colour.
+Select one to inspect its last values or use the title-bar brush to sweep it.
+A fresh record revives the object. Same-publisher agent reconnection preserves
+selection, sort and disclosure. A changed publisher start time or explicit
+`Shutdown` retires the old objects and clears their details. GTK drains the
+bounded telemetry queue in batches.
 
 `groups` selects detail groups; an omitted or empty list uses the seven groups
 shown above.
@@ -381,7 +415,7 @@ subscriptions are logged; unrelated subscriptions continue.
 The dashboard uses its refresh token to renew credentials at 80% of the access
 token lifetime. It saves each rotated refresh token in Vault, reconnects WSS
 with the new access token, and restores inventory and detail subscriptions.
-The GTK window, tree expansion and selection remain intact during renewal.
+The GTK window, disclosure and selection remain intact during renewal.
 A failed renewal is reported and closes the session; restarting uses the
 last saved credential or opens the login page if that credential is rejected.
 

@@ -42,6 +42,7 @@
 #include <zof/ZmPlatform.hh>
 #include <zof/ZmPolymorph.hh>
 #include <zof/ZmList.hh>
+#include <zof/ZmRBTree.hh>
 
 #include <zof/ZtEnum.hh>
 #include <zof/ZtArray.hh>
@@ -530,6 +531,7 @@ private:
   void disconnect_1(bool peer);
   void close(bool peer);
   void close_1(bool peer);
+  void observeSockBuf_();
   void notifyDisconnected(bool peer);
 
   ZmPolymorph *backend() const { return m_backend; }
@@ -547,6 +549,8 @@ private:
   // Rx thread exclusive
   alignas(Zm::CacheLineSize)
   ZiRxContext		m_rxContext;
+  uint32_t		m_rxSockBuf = ZuCmp<uint32_t>::null();
+  uint32_t		m_txSockBuf = ZuCmp<uint32_t>::null();
 
   // Tx thread exclusive
   alignas(Zm::CacheLineSize)
@@ -632,6 +636,7 @@ public:
   // non-Rx thread functions
 
   virtual void wake() = 0;		// wake up rx(), cause it to return
+  virtual unsigned allQueues(Ztc::QueueMgr::AllFn) const { return 0; }
 
 protected:
   void mx(ZiMultiplex *mx_) { m_mx = mx_; }
@@ -784,6 +789,7 @@ public:
 
   TelKey telKey() const override { return {id()}; }
   void telemetry(Ztc::MxTelemetry &data) const override;
+  unsigned allQueues(Ztc::QueueMgr::AllFn) const override;
 
 private:
 
@@ -807,6 +813,24 @@ private:
   void rx() { if (m_polling) m_plugin->rx(); }
   void wake();
   void wakeRx();
+
+  class SockBufRange {
+  public:
+    void add(uint32_t);
+    void del(uint32_t);
+    uint64_t bounds() const { return m_bounds.load_(); }
+
+  private:
+    void publish();
+
+    using Counts = ZmRBTreeKV<uint32_t, unsigned,
+      ZmRBTreeUnique<true,
+	ZmRBTreeLock<ZmNoLock,
+	  ZmRBTreeHeapID<"ZiMultiplex.SockBuf">>>>;
+    Counts		m_counts;	// Rx-owned multiplicity by observed size
+    // High 32 bits minimum, low 32 bits maximum.
+    ZmAtomic<uint64_t>	m_bounds = ZuCmp<uint64_t>::null();
+  };
 
 #if ZiMultiplex_DEBUG
   void traceCapture() { m_tracer.capture(1); }
@@ -847,6 +871,8 @@ private:
   Zi::IOBufAllocatorList m_allocators;
   ZmRef<Zi::IOBufPool>	m_rxPool;
   Zi::IOBufPoolList	m_txPools;
+  SockBufRange		m_rxSockBuf;
+  SockBufRange		m_txSockBuf;
 #if ZiMultiplex_FILTER
   FilterFn		m_rxFilter;
 #endif

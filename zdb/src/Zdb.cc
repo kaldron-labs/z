@@ -491,6 +491,8 @@ void DB::final()
 
   if (!ZmEngine<DB>::lock(ZmEngineState::Stopped, [this]() {
     if (state() != HostState::Initialized) return false;
+    // Drain telemetry captures before releasing the hosts, tables and store.
+    Ztc::DBMgr::del(this);
     ZmAssert(!m_sagaPending && !m_sagaDrainFn);
     ZmAssert(!m_sagaLive);
     // reset recovery
@@ -537,7 +539,6 @@ void DB::final()
     return true;
   }))
     throw ZeEXCEPT(Fatal, "Zdb", "Zdb::final called out of order");
-  Ztc::DBMgr::del(this);
 }
 
 unsigned DB::allDBHosts(Ztc::DB::AllDBHostsFn fn) const
@@ -1153,6 +1154,15 @@ void DB::telemetry(Ztc::DBTelemetry &data) const
   data.reconnectFreq = m_cf.reconnectFreq;
   data.electionTimeout = m_cf.electionTimeout;
   data.nTables = m_tables.count_();
+  data.nRows = 0;
+  {
+    auto i = m_tables.citer();
+    while (auto table = i.val()) data.nRows += table->count();
+  }
+  auto size = m_store ? m_store->size() : StoreSize{};
+  data.sizeBytes = size.bytes;
+  data.sizeTime = size.time;
+  data.sizeBasis = size.basis;
   data.nHosts = m_hosts ? m_hosts->count_() : 0;
   data.nPeers = m_nPeers;
   data.state = state();

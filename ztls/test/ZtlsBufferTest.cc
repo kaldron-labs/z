@@ -200,10 +200,14 @@ static void queueTelemetry(Link &link, Ztc::QueueTelemetry &rx, Ztc::QueueTeleme
     Ztls_CheckRT_1(data.ownerID == key.template p<0>(), "queue telemetry owner ID mismatch");
     Ztls_CheckRT_1(data.id == key.template p<1>(), "queue telemetry ID mismatch");
     Ztls_CheckRT_1(data.type == key.template p<2>(), "queue telemetry type mismatch");
-    Ztls_CheckRT_1(!data.size && !data.full, "queue telemetry fields were not overwritten");
+    Ztls_CheckRT_1(!data.full && data.ownerKind == Ztc::QueueOwnerKind::Link &&
+        data.ownerProtocol == Ztc::LinkType::TLS &&
+        data.occupancyUnit == Ztc::QueueUnit::Buffers,
+      "queue capability or owner was not published");
     if (data.type == Ztc::QueueType::Rx) {
-      Ztls_CheckRT_1(
-	!data.outBytes && !data.outCount, "Rx telemetry output fields were not overwritten");
+      Ztls_CheckRT_1(!data.size && !data.fullMeasured && !data.outCount &&
+          data.departureUnit == Ztc::QueueUnit::Bytes,
+        "Rx telemetry units do not match plaintext drainage");
       rx = data;
     } else {
       tx = data;

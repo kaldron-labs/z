@@ -20,6 +20,7 @@
 #include <zof/ZmHeap.hh>
 #include <zof/ZmPLock.hh>
 #include <zof/ZmQueue.hh>
+#include <zof/ZmTime.hh>
 #include <zof/ZmVHeap.hh>
 
 
@@ -107,17 +108,26 @@ private:
 template <typename T, ZuString HeapID>
 using Samples = ZtArray<T, ZtArrayHeapID<HeapID>>;
 
-using HeapSamples = Samples<HeapTelemetry, "Ztc.App.HeapSamples">;
-using HashSamples = Samples<HashTelemetry, "Ztc.App.HashSamples">;
-using ThreadSamples = Samples<ThreadTelemetry, "Ztc.App.ThreadSamples">;
-using MxSamples = Samples<MxTelemetry, "Ztc.App.MxSamples">;
-using QueueSamples = Samples<QueueTelemetry, "Ztc.App.QueueSamples">;
-using HubSamples = Samples<HubTelemetry, "Ztc.App.HubSamples">;
-using LinkSamples = Samples<LinkTelemetry, "Ztc.App.LinkSamples">;
-using PoolSamples = Samples<PoolTelemetry, "Ztc.App.PoolSamples">;
-using DBSamples = Samples<DBTelemetry, "Ztc.App.DBSamples">;
-using DBHostSamples = Samples<DBHostTelemetry, "Ztc.App.DBHostSamples">;
-using DBTableSamples = Samples<DBTableTelemetry, "Ztc.App.DBTableSamples">;
+template <typename T>
+struct Observation {
+  uint64_t	captureNs = Zm::monotonicNS();
+  T		value;
+};
+
+template <typename T, ZuString HeapID>
+using Observations = Samples<Observation<T>, HeapID>;
+
+using HeapSamples = Observations<HeapTelemetry, "Ztc.App.HeapSamples">;
+using HashSamples = Observations<HashTelemetry, "Ztc.App.HashSamples">;
+using ThreadSamples = Observations<ThreadTelemetry, "Ztc.App.ThreadSamples">;
+using MxSamples = Observations<MxTelemetry, "Ztc.App.MxSamples">;
+using QueueSamples = Observations<QueueTelemetry, "Ztc.App.QueueSamples">;
+using HubSamples = Observations<HubTelemetry, "Ztc.App.HubSamples">;
+using LinkSamples = Observations<LinkTelemetry, "Ztc.App.LinkSamples">;
+using PoolSamples = Observations<PoolTelemetry, "Ztc.App.PoolSamples">;
+using DBSamples = Observations<DBTelemetry, "Ztc.App.DBSamples">;
+using DBHostSamples = Observations<DBHostTelemetry, "Ztc.App.DBHostSamples">;
+using DBTableSamples = Observations<DBTableTelemetry, "Ztc.App.DBTableSamples">;
 
 using SubKey = uint64_t;
 using DueKey = ZuTuple<ZuTime, uint64_t>;
@@ -159,6 +169,7 @@ struct Subscription_ {
 struct PendingData {
   Subscription_	*sub = nullptr;
   uint64_t		seqNo = 0;
+  uint64_t		captureNs = 0;
   uint32_t		offset = 0;
   uint8_t		stage = 0;
   Group::T		group = Group::Heap;
@@ -173,8 +184,9 @@ struct PendingData {
   DBSamples		dbs;
   DBHostSamples		hosts;
   DBTableSamples	tables;
-  AppTelemetry		app;
+  Observation<AppTelemetry> app{0, {}};
   bool			appCaptured = false;
+  bool			incomplete = false;
 };
 
 static uint64_t pendingKey(const PendingData &data)
@@ -678,7 +690,7 @@ struct StateData {
   Ring			reqRing;
   ZmAtomic<unsigned>	reqStop = 0;
   Ring			telRing;
-  bool			appPending = true;
+  ZuBSpan		appPending;
 
   FrameBuilder		frame;
   // The startup frame can be published while a reply already borrows frame.
@@ -822,15 +834,15 @@ namespace App_ {
 template <typename T>
 ZuBSpan telemetryFrame(
     FrameBuilder &frame, ZuCSpan id, uint64_t seqNo,
-    unsigned type, const T &data)
+    unsigned type, const Observation<T> &sample)
 {
   auto &fbb = frame.builder();
   auto nested = fbb.startNested();
   auto id_ = fbb.string(id);
   auto value =
-    Zfb::save<ZuFacet::FB, ZfFieldFilter::All>(fbb, data);
+    Zfb::save<ZuFacet::FB, ZfFieldFilter::All>(fbb, sample.value);
   auto telemetry =
-    saveTelemetry(fbb, id_, seqNo, type, value);
+    saveTelemetry(fbb, id_, seqNo, type, value, sample.captureNs);
   return frame.finish(saveMsg(fbb, nested, Body::Telemetry, telemetry));
 }
 
@@ -857,13 +869,13 @@ ZmRef<Frame> alertFrame(uint64_t seqNo, const Frame *canonical)
 }
 
 template <typename S, typename C>
-void copySamples(S &samples, const C &captures)
+void copySamples(S &samples, const C &captures, uint64_t captureNs)
 {
   using T = ZuDecay<decltype(captures[0])>;
   unsigned n = captures.length();
   samples.ensure(n);
   for (unsigned i = 0; i < n; ++i)
-    new (samples.push()) T{captures[i]};
+    new (samples.push()) Observation<T>{captureNs, captures[i]};
 }
 
 template <unsigned Mode_>
@@ -895,8 +907,15 @@ void captureQueue(Samples_ &samples, Owner *owner, const Key &selected)
     if (key.p<0>() != selected.template p<0>() ||
 	key.p<1>() != selected.template p<1>() ||
 	key.p<2>() != selected.template p<2>()) return;
-    auto data = new (samples.push()) QueueTelemetry;
-    queue->telemetry(*data);
+    auto data = new (samples.push()) App_::Observation<QueueTelemetry>;
+    queue->telemetry(data->value);
+    if constexpr (ZuIsSame<Owner, Ztc::Link>{})
+      data->value.ownerKind = QueueOwnerKind::Link;
+    else
+      data->value.ownerKind = QueueOwnerKind::Pool;
+    data->value.ownerProtocol = selected.template p<3>();
+    data->value.ownerEngineID = selected.template p<4>();
+    data->value.ownerObjectID = selected.template p<5>();
   }});
 }
 
@@ -907,16 +926,6 @@ void captureQueues(
 {
   ZuCSpan owner = filter.text1();
   ZuCSpan id = filter.text2();
-  QueueType::T type = QueueType::T(filter.value0());
-  if constexpr (
-      TypeMode == Filter_::Mode::Exact &&
-      OwnerMode == Filter_::Mode::Exact &&
-      IDMode == Filter_::Mode::Exact) {
-    auto key = ZuFwdTuple(owner, id, type);
-    if (auto object = index.findVal(key))
-      captureQueue(samples, object, key);
-    return;
-  }
   if constexpr (OwnerMode == Filter_::Mode::All) {
     auto i = index.citer();
     while (auto node = i())
@@ -926,7 +935,8 @@ void captureQueues(
     ZuCSpan firstID =
       OwnerMode == Filter_::Mode::Exact &&
       IDMode != Filter_::Mode::All ? id : ZuCSpan{};
-    auto first = ZuFwdTuple(owner, firstID, QueueType::T{});
+    auto first =
+      ZuMvTuple(owner, firstID, QueueType::T{-1}, LinkType::T{-1}, ZuCSpan{}, ZuCSpan{});
     auto i = index.template citer<ZmRBTreeGreaterEqual>(first);
     while (auto node = i()) {
       const auto &key = node->key();
@@ -1132,8 +1142,11 @@ void App::start_1(bool ok)
   m_startTime = Zm::now();
   m_credit = 0;
   m_state->ingress->open(this);
-  m_state->appPending = true;
-  if (publishApp(0)) m_state->appPending = false;
+  App_::Observation<AppTelemetry> data;
+  appTelemetry(data.value);
+  m_state->appPending = App_::telemetryFrame(
+    m_state->initialFrame, m_cf.id, 0, TelemetryBody::AppTelemetry, data);
+  publishApp();
   Engine::started(true);
 }
 
@@ -1243,7 +1256,7 @@ void App::stop_3(bool failed, bool ok)
   m_state->telRing.close();
   m_state->store.close();
   if (m_state->pidFile.is<ZiPIDFile>()) m_state->pidFile.new_<void>();
-  m_state->appPending = true;
+  m_state->appPending = {};
   m_state->draining = false;
   m_state->drainPosted = false;
   m_scheduler = {};
@@ -1374,12 +1387,12 @@ void App::warmIndices()
   delete new App_::Pending_;
   App_::indexWarm(m_mxIdx, ZuID{});
   App_::indexWarm(m_hubIdx, HubKey{LinkType::T{}, ZuID{}});
-  App_::indexWarm(m_linkIdx, ChildKey{ZuID{}, ZuID{}});
-  App_::indexWarm(m_poolIdx, ChildKey{ZuID{}, ZuID{}});
+  App_::indexWarm(m_linkIdx, EngineChildKey{});
+  App_::indexWarm(m_poolIdx, EngineChildKey{});
   App_::indexWarm(m_linkQueueIdx,
-    QueueKey{ZuID{}, ZuID{}, QueueType::T{}});
+    QueueKey{});
   App_::indexWarm(m_poolQueueIdx,
-    QueueKey{ZuID{}, ZuID{}, QueueType::T{}});
+    QueueKey{});
   App_::indexWarm(m_dbIdx, ZuID{});
   App_::indexWarm(m_dbHostIdx, ChildKey{ZuID{}, ZuID{}});
   App_::indexWarm(m_dbTableIdx, DBTableKey{ZuID{}, Ztc::DBTableID{}});
@@ -1422,8 +1435,7 @@ void App::watch_()
     {[this](Ztc::Link *link) { idxLinkDeleted(link); }},
     {[this](Ztc::Pool *pool) { poolAdded_(pool); }},
     {[this](Ztc::Pool *pool) { poolDeleted_(pool); }},
-    {[this](Ztc::Queue *queue) { hubQueueAdded(queue); }},
-    {[this](Ztc::Queue *queue) { hubQueueDeleted(queue); }});
+    {}, {});
   DBMgr::watch(
     {[this](DB *db) { dbAdded(db); }},
     {[this](DB *db) { dbDeleted(db); }},
@@ -1481,20 +1493,14 @@ void App::hubAdded(Ztc::Hub *hub)
 {
   auto key = hub->telKey();
   App_::indexAdd(m_hubIdx, HubKey{key.p<0>(), key.p<1>()}, hub);
-  hub->allLinks({[this](Ztc::Link *link) {
-    idxLinkAdded(link);
-    link->allQueues(
-      {[this](Ztc::Queue *queue) { hubQueueAdded(queue); }});
-  }});
-  hub->allPools({[this](Ztc::Pool *pool) {
-    poolAdded_(pool);
-    pool->allQueues(
-      {[this](Ztc::Queue *queue) { hubQueueAdded(queue); }});
-  }});
+  hub->allLinks({[this](Ztc::Link *link) { idxLinkAdded(link); }});
+  hub->allPools({[this](Ztc::Pool *pool) { poolAdded_(pool); }});
 }
 
 void App::hubDeleted(Ztc::Hub *hub)
 {
+  hub->allLinks({[this](Ztc::Link *link) { idxLinkDeleted(link); }});
+  hub->allPools({[this](Ztc::Pool *pool) { poolDeleted_(pool); }});
   auto key = hub->telKey();
   App_::indexDel(m_hubIdx, HubKey{key.p<0>(), key.p<1>()}, hub);
 }
@@ -1502,50 +1508,49 @@ void App::hubDeleted(Ztc::Hub *hub)
 void App::idxLinkAdded(Ztc::Link *link)
 {
   auto key = link->telKey();
-  App_::indexAdd(m_linkIdx, ChildKey{key.p<0>(), key.p<1>()}, link);
+  App_::indexAdd(m_linkIdx, EngineChildKey{key.p<0>(), key.p<1>(), key.p<2>()}, link);
+  link->allQueues({[this, link, key](Ztc::Queue *queue) {
+    auto q = queue->telKey();
+    App_::indexAdd(m_linkQueueIdx,
+      QueueKey{q.p<0>(), q.p<1>(), q.p<2>(), key.p<2>(), key.p<0>(), key.p<1>()},
+      link);
+  }});
 }
 
 void App::idxLinkDeleted(Ztc::Link *link)
 {
   auto key = link->telKey();
-  App_::indexDel(m_linkIdx, ChildKey{key.p<0>(), key.p<1>()}, link);
+  link->allQueues({[this, link, key](Ztc::Queue *queue) {
+    auto q = queue->telKey();
+    App_::indexDel(m_linkQueueIdx,
+      QueueKey{q.p<0>(), q.p<1>(), q.p<2>(), key.p<2>(), key.p<0>(), key.p<1>()},
+      link);
+  }});
+  App_::indexDel(m_linkIdx, EngineChildKey{key.p<0>(), key.p<1>(), key.p<2>()}, link);
 }
 
 void App::poolAdded_(Ztc::Pool *pool)
 {
   auto key = pool->telKey();
-  App_::indexAdd(m_poolIdx, ChildKey{key.p<0>(), key.p<1>()}, pool);
+  App_::indexAdd(m_poolIdx, EngineChildKey{key.p<0>(), key.p<1>(), key.p<2>()}, pool);
+  pool->allQueues({[this, pool, key](Ztc::Queue *queue) {
+    auto q = queue->telKey();
+    App_::indexAdd(m_poolQueueIdx,
+      QueueKey{q.p<0>(), q.p<1>(), q.p<2>(), key.p<2>(), key.p<0>(), key.p<1>()},
+      pool);
+  }});
 }
 
 void App::poolDeleted_(Ztc::Pool *pool)
 {
   auto key = pool->telKey();
-  App_::indexDel(m_poolIdx, ChildKey{key.p<0>(), key.p<1>()}, pool);
-}
-
-void App::hubQueueAdded(Ztc::Queue *queue)
-{
-  auto key = queue->telKey();
-  QueueKey owned{key.p<0>(), key.p<1>(), key.p<2>()};
-  ChildKey child{key.p<0>(), key.p<1>()};
-  if (auto link = m_linkIdx.findVal(child)) {
-    App_::indexAdd(m_linkQueueIdx, ZuMv(owned), link);
-    return;
-  }
-  if (auto pool = m_poolIdx.findVal(child))
-    App_::indexAdd(m_poolQueueIdx, ZuMv(owned), pool);
-}
-
-void App::hubQueueDeleted(Ztc::Queue *queue)
-{
-  auto key = queue->telKey();
-  QueueKey owned{key.p<0>(), key.p<1>(), key.p<2>()};
-  if (auto link = m_linkQueueIdx.findVal(owned)) {
-    App_::indexDel(m_linkQueueIdx, owned, link);
-    return;
-  }
-  if (auto pool = m_poolQueueIdx.findVal(owned))
-    App_::indexDel(m_poolQueueIdx, owned, pool);
+  pool->allQueues({[this, pool, key](Ztc::Queue *queue) {
+    auto q = queue->telKey();
+    App_::indexDel(m_poolQueueIdx,
+      QueueKey{q.p<0>(), q.p<1>(), q.p<2>(), key.p<2>(), key.p<0>(), key.p<1>()},
+      pool);
+  }});
+  App_::indexDel(m_poolIdx, EngineChildKey{key.p<0>(), key.p<1>(), key.p<2>()}, pool);
 }
 
 void App::dbAdded(DB *db)
@@ -1664,8 +1669,7 @@ bool App::publishRaw(ZuBSpan buf, int delivery)
 
 bool App::publish_(ZuBSpan buf)
 {
-  if (m_state->appPending && publishApp(0))
-    m_state->appPending = false;
+  if (!publishApp()) return false;
   return publishRaw(buf, App_::Delivery::Telemetry);
 }
 
@@ -1680,13 +1684,12 @@ void App::appTelemetry(AppTelemetry &data)
   data.rag = RAG::T(m_rag.load_());
 }
 
-bool App::publishApp(uint64_t seqNo)
+bool App::publishApp()
 {
-  AppTelemetry data;
-  appTelemetry(data);
-  return publishRaw(App_::telemetryFrame(
-    m_state->initialFrame, m_cf.id, seqNo, TelemetryBody::AppTelemetry, data),
-    App_::Delivery::Telemetry);
+  if (!m_state->appPending) return true;
+  if (!publishRaw(m_state->appPending, App_::Delivery::Telemetry)) return false;
+  m_state->appPending = {};
+  return true;
 }
 
 void App::request_(ZmRef<App_::Frame> buf)
@@ -1955,7 +1958,7 @@ void App::replay_2(App_::Subscription_ *sub_)
   sub->replayData.close();
   sub->replayIndex.close();
   sub->openDate = 0;
-  sendEOS(sub->seqNo);
+  sendEOS({m_cf.id, sub->seqNo});
   if (sub->oneShot) {
     m_state->subs.delNode(sub);
     return;
@@ -2079,14 +2082,17 @@ bool App::snapshot_0(
   pending->sub = sub_;
   pending->seqNo = seqNo;
   pending->group = group;
+  pending->captureNs = 0;
   pending->stage = 0;
   pending->offset = 0;
   pending->appCaptured = false;
+  pending->incomplete = false;
 
   switch (group) {
     case Group::Heap: {
-      auto save = [pending](const auto &captures) {
-	App_::copySamples(pending->heaps, captures);
+      auto save = [pending](const auto &captures, uint64_t captureNs) {
+	pending->captureNs = captureNs;
+	App_::copySamples(pending->heaps, captures, captureNs);
       };
       if (filter.all())
 	HeapMgr::capture({}, save);
@@ -2103,8 +2109,9 @@ bool App::snapshot_0(
     }
       break;
     case Group::Hash: {
-      auto save = [pending](const auto &captures) {
-	App_::copySamples(pending->hashes, captures);
+      auto save = [pending](const auto &captures, uint64_t captureNs) {
+	pending->captureNs = captureNs;
+	App_::copySamples(pending->hashes, captures, captureNs);
       };
       if (filter.all())
 	HashMgr::capture({}, save);
@@ -2121,8 +2128,8 @@ bool App::snapshot_0(
     }
       break;
     case Group::Thread: {
-      auto save = [pending](const auto &captures) {
-	App_::copySamples(pending->threads, captures);
+      auto save = [pending](const auto &captures, uint64_t captureNs) {
+	App_::copySamples(pending->threads, captures, captureNs);
       };
       if (filter.all())
 	ThreadMgr::capture({}, save);
@@ -2137,8 +2144,8 @@ bool App::snapshot_0(
       MxMgr::guard([this, pending, &filter]() {
 	pending->mxs.ensure(m_mxIdx.count_());
 	auto capture = [pending](Ztc::Mx *mx) {
-	  auto data = new (pending->mxs.push()) MxTelemetry;
-	  mx->telemetry(*data);
+	  auto data = new (pending->mxs.push()) App_::Observation<MxTelemetry>;
+	  mx->telemetry(data->value);
 	};
 	if (filter.all()) {
 	  auto i = m_mxIdx.citer();
@@ -2168,6 +2175,23 @@ bool App::snapshot_0(
 	  App_::captureQueues<TypeMode, OwnerMode, IDMode>(
 	    pending->queues, filter, m_poolQueueIdx);
 	});
+	auto addQueues = [pending, &filter](auto *source, ZuCSpan mxID) {
+	  source->allQueues({[pending, &filter, mxID](Ztc::Queue *queue) {
+	    if (!App_::queueMatch<TypeMode, OwnerMode, IDMode>(filter, queue->telKey()))
+	      return;
+	    auto data = new (pending->queues.push()) App_::Observation<QueueTelemetry>;
+	    queue->telemetry(data->value);
+	    if (mxID && data->value.type == QueueType::Thread) {
+	      data->value.ownerKind = QueueOwnerKind::Multiplexer;
+	      data->value.ownerObjectID = mxID;
+	    }
+	  }});
+	};
+	MxMgr::guard([this, &addQueues] {
+	  auto i = m_mxIdx.citer();
+	  while (auto node = i()) addQueues(node->val(), node->key());
+	});
+	if (auto scheduler = scheduler_()) addQueues(scheduler, ZuCSpan{});
       };
       auto dispatchID = [&filter, &collect]
 	  <unsigned TypeMode, unsigned OwnerMode>() {
@@ -2212,15 +2236,15 @@ bool App::snapshot_0(
 	pending->links.ensure(m_linkIdx.count_());
 	pending->pools.ensure(m_poolIdx.count_());
 	auto capture = [pending](Ztc::Hub *hub) {
-	  auto data = new (pending->hubs.push()) HubTelemetry;
-	  hub->telemetry(*data);
+	  auto data = new (pending->hubs.push()) App_::Observation<HubTelemetry>;
+	  hub->telemetry(data->value);
 	  hub->allLinks({[pending](Ztc::Link *link_) {
-	    auto data = new (pending->links.push()) LinkTelemetry;
-	    link_->telemetry(*data);
+	    auto data = new (pending->links.push()) App_::Observation<LinkTelemetry>;
+	    link_->telemetry(data->value);
 	  }});
 	  hub->allPools({[pending](Ztc::Pool *pool) {
-	    auto data = new (pending->pools.push()) PoolTelemetry;
-	    pool->telemetry(*data);
+	    auto data = new (pending->pools.push()) App_::Observation<PoolTelemetry>;
+	    pool->telemetry(data->value);
 	  }});
 	};
 	if (filter.all()) {
@@ -2274,24 +2298,24 @@ bool App::snapshot_0(
 	pending->tables.ensure(m_dbTableIdx.count_());
 	unsigned count = 0;
 	auto capture = [pending, &count](DB *db) {
-	  DBTelemetry *data;
+	  App_::Observation<DBTelemetry> *sample;
 	  if (count < pending->dbs.length()) {
-	    data = &pending->dbs[count];
-	    auto threads = ZuMv(data->threads);
+	    sample = &pending->dbs[count];
+	    auto threads = ZuMv(sample->value.threads);
 	    threads.clear();
-	    *data = DBTelemetry{};
-	    data->threads = ZuMv(threads);
+	    *sample = App_::Observation<DBTelemetry>{};
+	    sample->value.threads = ZuMv(threads);
 	  } else
-	    data = new (pending->dbs.push()) DBTelemetry;
+	    sample = new (pending->dbs.push()) App_::Observation<DBTelemetry>;
 	  ++count;
-	  db->telemetry(*data);
+	  db->telemetry(sample->value);
 	  db->allDBHosts({[pending](DBHost *host) {
-	    auto data = new (pending->hosts.push()) DBHostTelemetry;
-	    host->telemetry(*data);
+	    auto data = new (pending->hosts.push()) App_::Observation<DBHostTelemetry>;
+	    host->telemetry(data->value);
 	  }});
 	  db->allDBTables({[pending](DBTable *table) {
-	    auto data = new (pending->tables.push()) DBTableTelemetry;
-	    table->telemetry(*data);
+	    auto data = new (pending->tables.push()) App_::Observation<DBTableTelemetry>;
+	    table->telemetry(data->value);
 	  }});
 	};
 	if (filter.all()) {
@@ -2316,7 +2340,8 @@ bool App::snapshot_0(
 	  (filter.mode0() == Filter_::Mode::Exact ?
 	    !filter.stringExact(m_cf.id) :
 	    !filter.stringPrefix(m_cf.id))) break;
-      appTelemetry(pending->app);
+      pending->app.captureNs = Zm::monotonicNS();
+      appTelemetry(pending->app.value);
       pending->appCaptured = true;
       break;
     default:
@@ -2345,8 +2370,9 @@ void App::snapshot_1(uint64_t seqNo)
       unsigned type, const auto &samples) {
     unsigned n = samples.length();
     while (pending->offset < n && budget) {
-      publish_(App_::telemetryFrame(
-	m_state->frame, m_cf.id, seqNo, type, samples[pending->offset++]));
+      if (!publish_(App_::telemetryFrame(
+	  m_state->frame, m_cf.id, seqNo, type, samples[pending->offset++])))
+	pending->incomplete = true;
       --budget;
     }
     return pending->offset == n;
@@ -2416,8 +2442,9 @@ void App::snapshot_1(uint64_t seqNo)
       break;
     case Group::App:
       if (pending->appCaptured && !pending->offset) {
-	publish_(App_::telemetryFrame(m_state->frame, m_cf.id, seqNo,
-	  TelemetryBody::AppTelemetry, pending->app));
+	if (!publish_(App_::telemetryFrame(m_state->frame, m_cf.id, seqNo,
+	    TelemetryBody::AppTelemetry, pending->app)))
+	  pending->incomplete = true;
 	pending->offset = 1;
       }
       done = !pending->appCaptured || pending->offset;
@@ -2444,7 +2471,10 @@ void App::snapshot_2(App_::Pending_ *pending)
     sub->snapshot = nullptr;
     sub->running = false;
   }
-  sendEOS(pending->seqNo);
+  EOS eos{m_cf.id, pending->seqNo, pending->incomplete, pending->captureNs};
+  if (pending->group == Group::Heap) eos.recordCount = pending->heaps.length();
+  if (pending->group == Group::Hash) eos.recordCount = pending->hashes.length();
+  sendEOS(eos);
   m_state->releaseSnapshot(pending);
 
   if (sub && sub->dirty) {
@@ -2479,12 +2509,12 @@ void App::sendError(uint64_t seqNo, int32_t code, ZuCSpan message)
     App_::Delivery::Control);
 }
 
-void App::sendEOS(uint64_t seqNo)
+void App::sendEOS(const EOS &data)
 {
   auto &frame = m_state->frame;
   auto &fbb = frame.builder();
   auto nested = fbb.startNested();
-  auto eos = Zfb::save(fbb, EOS{m_cf.id, seqNo});
+  auto eos = Zfb::save(fbb, data);
   publishRaw(frame.finish(saveMsg(fbb, nested, Body::EOS, eos)),
     App_::Delivery::Control);
 }

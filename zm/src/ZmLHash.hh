@@ -329,11 +329,15 @@ protected:
 
   void telemetry(Ztc::HashTelemetry &data) const override {
     data.id = m_id;
+    data.logicalID = m_logicalID;
+    data.indexID = 0;
+    data.primary = true;
     static_cast<const Hash_ *>(this)->telemetry_(data);
   }
 
 private:
   ZuID			m_id;
+  uint64_t		m_logicalID = Ztc::Hash::nextID();
 };
 
 // statically allocated hash table base class

@@ -6,6 +6,7 @@
 
 // hash table
 
+#include <zof/ZmTime.hh>
 #include <zof/ZmHashMgr.hh>
 
 #include <zof/ZuDerive.hh>
@@ -122,6 +123,7 @@ private:
     Guard guard(m_lock);
     unsigned count = m_tables.count_();
     auto storage = ZmScratch(Ztc::HashTelemetry, count);
+    auto captureNs = Zm::monotonicNS();
     auto i = m_tables.iter();
     while (auto table = i()) {
       if (match && !match(table)) continue;
@@ -129,7 +131,7 @@ private:
       table->telemetry(*data);
     }
     guard.unlock();
-    fn(storage.cspan());
+    fn(storage.cspan(), captureNs);
   }
 
   void watch(Ztc::HashMgr::AddFn addFn, Ztc::HashMgr::DelFn delFn) {
