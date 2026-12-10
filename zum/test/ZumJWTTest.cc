@@ -72,7 +72,7 @@ static void jwt()
   Zum::ScopeSelection selection;
   Zum::App app{.id = 27, .authVersion = 9, .audience = "orders"};
   selection.scope = "orders.read";
-  ZtBitmap authority{8U};
+  Zum::ActionBitmap authority{8U};
   authority.set(3);
   Zum::Action actions[] = {
     {.id = 3, .name = "orders.read"},

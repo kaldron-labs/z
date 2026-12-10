@@ -47,7 +47,7 @@ struct AuthorityData {
   ActionVec		actionRecords;
   ScopeSelection	selection;
   IDVec			principalRoleIDs;
-  ZtBitmap		actions;
+  ActionBitmap		actions;
   AppID			clientAppID = 0;
   int64_t		authorityDeadline = 0;
 };
@@ -220,7 +220,7 @@ ZuDerive(AuthorizationFinishFn, (ZmFn<void(bool, String),
   ZmFnHeapID<"Zum.AuthorizationFinishFn">>));
 void authorizationFinish(
   DB *db, Ztls::Random &rng, Bytes id, Bytes bindingDigest,
-  UserID userID, Bytes credentialID, IDVec roleIDs, ZtBitmap actions,
+  UserID userID, Bytes credentialID, IDVec roleIDs, ActionBitmap actions,
   uint64_t authVersion, uint64_t userVersion,
   int64_t authTime, int64_t codeExpires, Evidence evidence,
   AuthorizationFinishFn complete);
@@ -229,7 +229,7 @@ template <typename Complete>
 void refreshFinish(
     DB *db, Ztls::Random &rng, Bytes familyID,
     Bytes presentedDigest, String issuer, AppID appID, String scope, IDVec requestedRoleIDs,
-    ZtBitmap actions, uint64_t authVersion, UserID userID,
+    ActionBitmap actions, uint64_t authVersion, UserID userID,
     uint64_t userVersion, int64_t now,
     unsigned generationLimit, unsigned spentLimit, Complete &&complete)
 {

@@ -1124,8 +1124,10 @@ namespace ZuBitmap_ {
   inline ZuCSpan ZfVFieldTypeID(Bitmap<Bits> *) { return "Bitmap"; }
 }
 namespace ZtBitmap_ {
-  Zfb::Values::BitmapMap<Bitmap> ZfbTransform(Bitmap *);
-  inline ZuCSpan ZfVFieldTypeID(Bitmap *) { return "Bitmap"; }
+  template <ZuString HeapID>
+  Zfb::Values::BitmapMap<Bitmap<HeapID>> ZfbTransform(Bitmap<HeapID> *);
+  template <ZuString HeapID>
+  inline ZuCSpan ZfVFieldTypeID(Bitmap<HeapID> *) { return "Bitmap"; }
 }
 namespace ZmBitmap_ {
   Zfb::Values::HwBitmapMap ZfbTransform(Bitmap *);

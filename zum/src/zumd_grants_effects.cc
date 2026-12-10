@@ -281,7 +281,7 @@ void CodeFamilySaga::finish(CompleteFn complete)
 
 bool codeFamilyPrepare(
     Ztls::Random &rng, const Grant &code, ZuBSpan codeDigest,
-    String scope, IDVec requestedRoleIDs, ZtBitmap actions, uint64_t authVersion,
+    String scope, IDVec requestedRoleIDs, ActionBitmap actions, uint64_t authVersion,
     int64_t now, int64_t expires, CodeFamilyArgs &family, String &refreshToken)
 {
   OpaqueToken refresh;

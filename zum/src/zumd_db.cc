@@ -597,7 +597,7 @@ private:
   String	m_requested;
   String	m_issuer;
   IDVec		m_roleIDs;
-  ZtBitmap	m_actionIDs;
+  ActionBitmap	m_actionIDs;
   unsigned	m_index = 0;
   unsigned	m_accessIndex = 0;
   int		m_action = -1;

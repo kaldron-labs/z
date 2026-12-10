@@ -312,7 +312,7 @@ friend Zfb::AsTable<"Zum.fbs.Role"> ZfbFmt(Role *);
   RoleID	id = 0;
   String	name;
   String	label;
-  ZtBitmap	actions;
+  ActionBitmap	actions;
   State::T	state = State::Active;
   Origin::T	origin = Origin::Custom;
   uint64_t	catalogRevision = 0;
@@ -726,7 +726,7 @@ friend Zfb::AsTable<"Zum.fbs.Grant"> ZfbFmt(Grant *);
   int64_t	authTime = 0;
   IDVec		requestedRoleIDs;
   IDVec		roleIDs;
-  ZtBitmap	actions;
+  ActionBitmap	actions;
   Bytes		credentialID;
 
   // OAuth authorization-code request.
@@ -838,7 +838,7 @@ friend Zfb::AsTable<"Zum.fbs.Refresh"> ZfbFmt(Refresh *);
   int64_t	authTime = 0;
   IDVec		requestedRoleIDs;
   IDVec		roleIDs;
-  ZtBitmap	actions;
+  ActionBitmap	actions;
   Bytes		credentialID;
   Bytes		digest;
   BytesVec	spent;
@@ -1027,7 +1027,7 @@ ZfStruct(ZumAPI, (IdemRequest, FB, JSON),
   (updated,		(Ctor<11>, Mutable),				Int64),
   (owner,		(Ctor<12>, Mutable, Hidden),			UInt128));
 
-ZumExtern ZtBitmap intersectActions(ZtBitmap, const ZtBitmap &);
+ZumExtern ActionBitmap intersectActions(ActionBitmap, const ActionBitmap &);
 ZumExtern bool actionAlloc(App &, ActionID &);
 ZumExtern bool interactivePrincipal(
   const Grant &, const User &, const Cred &, const Client &);

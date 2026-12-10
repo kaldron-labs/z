@@ -369,7 +369,7 @@ private:
 
   void seed_2()
   {
-    ZtBitmap actions{CoreAction::N};
+    ActionBitmap actions{CoreAction::N};
     for (ActionID i = 0; i < CoreAction::N; ++i)
       if (coreAction(i)) actions.set(i);
     auto now = m_config.now;
@@ -384,7 +384,7 @@ private:
   void seed_3(bool ok)
   {
     if (!ok) { finish_(false); return; }
-    ZtBitmap actions{CoreAction::N};
+    ActionBitmap actions{CoreAction::N};
     actions.set(MgmtOp::operationQuery);
     actions.set(MgmtOp::catalogPublish);
     auto now = m_config.now;

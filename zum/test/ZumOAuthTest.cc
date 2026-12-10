@@ -390,7 +390,7 @@ static void opaque()
     ceremony.purpose == Zum::GrantPurpose::Authorization &&
     ceremony.state == Zum::State::Active);
 
-  ZtBitmap ceremonyActions{8U};
+  Zum::ActionBitmap ceremonyActions{8U};
   ceremonyActions.set(3);
   Zum::IDVec ceremonyRoles;
   ceremonyRoles.push(1);
@@ -404,7 +404,7 @@ static void opaque()
   Zum::String consentCode;
   ZuCheck(Zum::authorizationFinish(rng, consentCeremony,
     ZuBSpan{"browser binding"}, 42, Zum::Bytes{ZuBSpan{"credential"}},
-    Zum::IDVec{ceremonyRoles}, ZtBitmap{ceremonyActions},
+    Zum::IDVec{ceremonyRoles}, Zum::ActionBitmap{ceremonyActions},
     9, 1, 120, 180, consentCode));
   ZuCheck(consentCeremony.kind == Zum::GrantKind::Code &&
     consentCeremony.state == Zum::State::Active && consentCode);
@@ -422,7 +422,7 @@ static void opaque()
   Zum::String replayCode;
   ZuCheck(!Zum::authorizationFinish(rng, ceremony,
     ZuBSpan{"browser binding"}, 42, Zum::Bytes{ZuBSpan{"credential"}},
-    Zum::IDVec{}, ZtBitmap{8U}, 9, 1, 121, 181, replayCode) && !replayCode);
+    Zum::IDVec{}, Zum::ActionBitmap{8U}, 9, 1, 121, 181, replayCode) && !replayCode);
 
   Zum::OpaqueToken token;
   ZuCheck(Zum::opaqueIssue(rng, token));
@@ -444,7 +444,7 @@ static void opaque()
 
   Zum::IDVec narrowedScopes;
   narrowedScopes.push(7);
-  ZtBitmap narrowedActions{8U};
+  Zum::ActionBitmap narrowedActions{8U};
   narrowedActions.set(3);
   Zum::CodeFamilyArgs family;
   Zum::String refreshToken;

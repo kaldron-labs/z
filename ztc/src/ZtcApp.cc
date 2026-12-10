@@ -9,6 +9,7 @@
 #include <stdlib.h>
 
 #include <zof/ZuDateTime.hh>
+#include <zof/ZuPtr.hh>
 
 #include <zof/ZtArray.hh>
 #include <zof/ZtString.hh>
@@ -62,6 +63,7 @@ public:
   uint8_t *data() { return m_bytes.data() + m_offset; }
   const uint8_t *data() const { return m_bytes.data() + m_offset; }
   unsigned length() const { return m_length; }
+  ZuBSpan bytes() const { return {data(), length()}; }
   const Hdr *hdr() const { return reinterpret_cast<const Hdr *>(data()); }
 
 private:
@@ -74,17 +76,26 @@ class FrameBuilder {
   using Storage = Zfb::ArrayStorage<Frame::Align>;
 
 public:
-  auto &builder() { return m_builder; }
+  auto &builder() {
+    m_builder.reset();
+    return m_builder;
+  }
 
-  ZmRef<Frame> finish(Zfb::Offset root) {
-    m_builder.finish(root);
+  ZuBSpan finish(Zfb::Offset root) {
+    if (!m_builder.finish(root)) return {};
     unsigned length = m_builder.size();
     if (length > AppCf::DefltMaxFrame - sizeof(Hdr)) return {};
     auto header = m_builder.push(sizeof(Hdr));
     if (!header) return {};
     new (header) Hdr{uint32_t(length)};
-    unsigned offset = header - m_bytes.data();
-    return new Frame{ZuMv(m_bytes), offset, m_builder.size()};
+    return {header, m_builder.size()};
+  }
+
+  ZmRef<Frame> take(Zfb::Offset root) {
+    auto bytes = finish(root);
+    if (!bytes) return {};
+    unsigned offset = bytes.data() - m_bytes.data();
+    return new Frame{ZuMv(m_bytes), offset, unsigned(bytes.length())};
   }
 
 private:
@@ -166,15 +177,21 @@ struct PendingData {
   bool			appCaptured = false;
 };
 
-class Pending_ : public ZmHeap<Pending_>, public PendingData {
+static uint64_t pendingKey(const PendingData &data)
+{
+  return data.seqNo;
+}
+
+using PendingNTP = ZmRBTreeKey<pendingKey,
+  ZmRBTreeNode<PendingData,
+    ZmRBTreeUnique<true, ZmRBTreeLock<ZmNoLock, ZmRBTreeShadow<>>>>>;
+
+class Pending_ : public ZmRBTree_Node<PendingData, PendingNTP, Pending_>,
+    public ZmHeap<Pending_> {
 friend inline ZuStringT<"Ztc.App.Pending"> ZmHeapID(Pending_ *);
 };
 
-using PendingKey = uint64_t;
-using PendingIdx = ZmRBTreeKV<PendingKey, Pending_ *,
-  ZmRBTreeUnique<true,
-    ZmRBTreeLock<ZmNoLock,
-      ZmRBTreeHeapID<"Ztc.App.PendingIdx">>>>;
+using PendingIdx = ZmRBTree<PendingData, PendingNTP, Pending_>;
 
 static SubKey subKey(const Subscription_ &sub)
 {
@@ -663,7 +680,12 @@ struct StateData {
   Ring			telRing;
   bool			appPending = true;
 
+  FrameBuilder		frame;
+  // The startup frame can be published while a reply already borrows frame.
+  FrameBuilder		initialFrame;
   PendingIdx		pending;
+  // Retain one idle snapshot per group, independent of the pending limit.
+  ZuPtr<Pending_>	idle[Group::Alert];
   SubIdx		subs;
   SubDueSets		due;
   Samples<Ztc::Mx *, "Ztc.App.UnnamedMxs"> unnamedMxs;
@@ -671,6 +693,7 @@ struct StateData {
   AlertStore		store;
   ZmRef<Ingress>	ingress;
   ZmScheduler::Timer	timer;
+  ZuTime		timerDeadline;
   uint64_t		timerGeneration = 0;
   uint64_t		nextOrder = 0;
   uint64_t		minReqSeqNo = 0;
@@ -686,6 +709,28 @@ struct StateData {
     due.size(n);
     for (unsigned i = 0; i < n; ++i)
       new (due.push()) SubDueIdx;
+  }
+
+  void releaseSnapshot(Pending_ *snapshot) {
+    pending.delNode(snapshot);
+    auto &slot = idle[unsigned(snapshot->group)];
+    if (slot) {
+      delete snapshot;
+      return;
+    }
+    snapshot->sub = nullptr;
+    snapshot->heaps.clear();
+    snapshot->hashes.clear();
+    snapshot->threads.clear();
+    snapshot->mxs.clear();
+    snapshot->queues.clear();
+    snapshot->hubs.clear();
+    snapshot->links.clear();
+    snapshot->pools.clear();
+    // Keep the DB rows' thread-vector storage for the next DB snapshot.
+    snapshot->hosts.clear();
+    snapshot->tables.clear();
+    slot = snapshot;
   }
 };
 
@@ -775,10 +820,10 @@ void indexWarm(Index &index, Key &&key)
 namespace App_ {
 
 template <typename T>
-ZmRef<Frame> telemetryFrame(
-  ZuCSpan id, uint64_t seqNo, unsigned type, const T &data)
+ZuBSpan telemetryFrame(
+    FrameBuilder &frame, ZuCSpan id, uint64_t seqNo,
+    unsigned type, const T &data)
 {
-  FrameBuilder frame;
   auto &fbb = frame.builder();
   auto nested = fbb.startNested();
   auto id_ = fbb.string(id);
@@ -789,9 +834,8 @@ ZmRef<Frame> telemetryFrame(
   return frame.finish(saveMsg(fbb, nested, Body::Telemetry, telemetry));
 }
 
-ZmRef<Frame> shutdownFrame(ZuCSpan id)
+ZuBSpan shutdownFrame(FrameBuilder &frame, ZuCSpan id)
 {
-  FrameBuilder frame;
   auto &fbb = frame.builder();
   auto nested = fbb.startNested();
   auto id_ = fbb.string(id);
@@ -817,7 +861,7 @@ void copySamples(S &samples, const C &captures)
 {
   using T = ZuDecay<decltype(captures[0])>;
   unsigned n = captures.length();
-  samples.size(n);
+  samples.ensure(n);
   for (unsigned i = 0; i < n; ++i)
     new (samples.push()) T{captures[i]};
 }
@@ -1177,7 +1221,8 @@ void App::stop_2(bool failed)
       scheduler_()->run([this, failed]() {
         ZmAssert_(m_state->ingress->drained());
         if (!failed)
-          publishRaw(App_::shutdownFrame(m_cf.id), App_::Delivery::Telemetry);
+          publishRaw(App_::shutdownFrame(m_state->frame, m_cf.id),
+	    App_::Delivery::Telemetry);
         scheduler_()->ZmEngine<ZmScheduler>::stop([this, failed](bool ok) {
           stop_3(failed, ok);
         });
@@ -1290,7 +1335,7 @@ void App::alert_(ZmRef<App_::AlertEvent> event)
     // Replay copies this span and updates seqNo in place, including from zero.
     auto telemetry = saveTelemetry<true>(
       fbb, id, 0, TelemetryBody::AlertTelemetry, value);
-    auto canonical = frame.finish(saveMsg(fbb, nested, Body::Telemetry, telemetry));
+    auto canonical = frame.take(saveMsg(fbb, nested, Body::Telemetry, telemetry));
     if (ZuUnlikely(!canonical || canonical->length() > m_cf.maxFrame)) {
       m_state->degraded = true;
       return;
@@ -1316,7 +1361,8 @@ void App::alert_(ZmRef<App_::AlertEvent> event)
 	  .frame = canonical, .seqNo = alertSeqNo, .date = date});
 	continue;
       }
-      publish_(App_::alertFrame(sub->seqNo, canonical.ptr()));
+      if (auto frame = App_::alertFrame(sub->seqNo, canonical.ptr()))
+        publish_(frame->bytes());
     }
   } catch (...) {
     m_state->degraded = true;
@@ -1326,7 +1372,6 @@ void App::alert_(ZmRef<App_::AlertEvent> event)
 void App::warmIndices()
 {
   delete new App_::Pending_;
-  App_::indexWarm(m_state->pending, App_::PendingKey{});
   App_::indexWarm(m_mxIdx, ZuID{});
   App_::indexWarm(m_hubIdx, HubKey{LinkType::T{}, ZuID{}});
   App_::indexWarm(m_linkIdx, ChildKey{ZuID{}, ZuID{}});
@@ -1586,7 +1631,7 @@ void App::req_0()
   }
 }
 
-bool App::publishRaw(ZmRef<App_::Frame> buf, int delivery)
+bool App::publishRaw(ZuBSpan buf, int delivery)
 {
   if (!buf) return false;
   if (m_state->telRing.closed() &&
@@ -1594,9 +1639,9 @@ bool App::publishRaw(ZmRef<App_::Frame> buf, int delivery)
     return false;
   bool evicted = false;
   for (;;) {
-    if (void *ptr = m_state->telRing.push(buf->length())) {
-      memcpy(ptr, buf->data(), buf->length());
-      m_state->telRing.push2(ptr, buf->length());
+    if (void *ptr = m_state->telRing.push(buf.length())) {
+      memcpy(ptr, buf.data(), buf.length());
+      m_state->telRing.push2(ptr, buf.length());
       return true;
     }
     int status = m_state->telRing.writeStatus();
@@ -1617,11 +1662,11 @@ bool App::publishRaw(ZmRef<App_::Frame> buf, int delivery)
   }
 }
 
-bool App::publish_(ZmRef<App_::Frame> buf)
+bool App::publish_(ZuBSpan buf)
 {
   if (m_state->appPending && publishApp(0))
     m_state->appPending = false;
-  return publishRaw(ZuMv(buf), App_::Delivery::Telemetry);
+  return publishRaw(buf, App_::Delivery::Telemetry);
 }
 
 void App::appTelemetry(AppTelemetry &data)
@@ -1640,7 +1685,7 @@ bool App::publishApp(uint64_t seqNo)
   AppTelemetry data;
   appTelemetry(data);
   return publishRaw(App_::telemetryFrame(
-    m_cf.id, seqNo, TelemetryBody::AppTelemetry, data),
+    m_state->initialFrame, m_cf.id, seqNo, TelemetryBody::AppTelemetry, data),
     App_::Delivery::Telemetry);
 }
 
@@ -1732,7 +1777,7 @@ void App::subscribe_(
     uint32_t alertDate, uint64_t alertSeqNo)
 {
   App_::Subscription *sub = m_state->subs.findPtr(seqNo);
-  App_::Pending_ *sameSeq = m_state->pending.findVal(seqNo);
+  App_::Pending_ *sameSeq = m_state->pending.findPtr(seqNo);
   if (group != Group::Alert &&
       (((!sub || !sub->running) &&
 	m_state->pending.count_() >= m_cf.maxPending) ||
@@ -1785,12 +1830,9 @@ void App::unsubscribe_(
       sub->due.null();
     }
     if (auto pending = sub->snapshot) {
-      App_::indexDel(m_state->pending,
-	pending->seqNo, pending);
-      pending->sub = nullptr;
       sub->snapshot = nullptr;
       sub->running = false;
-      delete pending;
+      m_state->releaseSnapshot(pending);
     }
     m_state->subs.delNode(sub);
     armTimer_();
@@ -1885,7 +1927,8 @@ void App::replay_1(uint64_t order)
       sub->replayDate, sub->replaySeqNo, frame,
       sub->replayData, sub->replayIndex, sub->openDate);
     if (result == App_::AlertStore::LoadResult::OK) {
-      publish_(App_::alertFrame(sub->seqNo, frame.ptr()));
+      if (auto routed = App_::alertFrame(sub->seqNo, frame.ptr()))
+	publish_(routed->bytes());
       ++sub->replaySeqNo;
       ++n;
       continue;
@@ -1923,7 +1966,8 @@ void App::replay_2(App_::Subscription_ *sub_)
     if (pending.date < lastDate ||
 	(pending.date == lastDate && pending.seqNo <= lastSeqNo))
       continue;
-    publish_(App_::alertFrame(sub->seqNo, pending.frame.ptr()));
+    if (auto frame = App_::alertFrame(sub->seqNo, pending.frame.ptr()))
+      publish_(frame->bytes());
     lastDate = pending.date;
     lastSeqNo = pending.seqNo;
   }
@@ -1945,28 +1989,31 @@ void App::armTimer_()
 {
   ZmScheduler *scheduler = scheduler_();
   if (!scheduler || !scheduler->running()) return;
+  App_::Subscription *sub = App_::earliest(m_state);
+  ZuTime deadline = sub ? sub->due : ZuTime{};
+  if (deadline == m_state->timerDeadline) return;
+  m_state->timerDeadline = deadline;
   uint64_t generation = ++m_state->timerGeneration;
   scheduler->del(&m_state->timer);
-  App_::Subscription *sub = App_::earliest(m_state);
   if (!sub) return;
-  ZuTime deadline = sub->due;
   scheduler->add(&m_state->timer, deadline, ZmScheduler::Update,
-    [this, generation, deadline](auto &&arm) {
-      return arm([this, generation, deadline]() {
+    [this, generation](auto &&arm) {
+      return arm([this, generation]() {
 	if (!active_()) return;
 	auto scheduler = scheduler_();
 	if (!scheduler) return;
-	scheduler->run([this, generation, deadline]() {
-	  timerFired(generation, deadline);
+	scheduler->run([this, generation]() {
+	  timerFired(generation);
 	}, m_cf.workerThread);
       });
     }, m_cf.timerThread);
 }
 
-void App::timerFired(uint64_t generation, ZuTime)
+void App::timerFired(uint64_t generation)
 {
   if (!active_() || generation != m_state->timerGeneration)
     return;
+  m_state->timerDeadline.null();
   ZuTime now = Zm::now();
   unsigned n = 0;
   while (n < m_cf.maxPending) {
@@ -1986,16 +2033,16 @@ void App::timerFired(uint64_t generation, ZuTime)
 bool App::clearSubscriptions(unsigned budget)
 {
   ++m_state->timerGeneration;
+  m_state->timerDeadline.null();
   if (auto scheduler = scheduler_()) scheduler->del(&m_state->timer);
   while (budget) {
-    auto node = m_state->pending.minimum();
-    if (!node) break;
-    auto pending = node->val();
+    auto pending = m_state->pending.minimumPtr();
+    if (!pending) break;
     if (pending->sub) {
       pending->sub->snapshot = nullptr;
       pending->sub->running = false;
     }
-    App_::indexDel(m_state->pending, node->key(), pending);
+    m_state->pending.delNode(pending);
     delete pending;
     --budget;
   }
@@ -2021,14 +2068,20 @@ bool App::snapshot_0(
     uint64_t seqNo, Group::T group,
     const Filter_::Filter &filter, App_::Subscription_ *sub_)
 {
-  App_::PendingKey key{seqNo};
-  if (m_state->pending.findVal(key) ||
+  if (unsigned(group) >= unsigned(Group::Alert) ||
+      m_state->pending.findPtr(seqNo) ||
       m_state->pending.count_() >= m_cf.maxPending)
     return false;
-  auto pending = new App_::Pending_;
+  auto &slot = m_state->idle[unsigned(group)];
+  ZuPtr<App_::Pending_> snapshot = ZuMv(slot);
+  if (!snapshot) snapshot = new App_::Pending_;
+  auto pending = snapshot.ptr();
   pending->sub = sub_;
   pending->seqNo = seqNo;
   pending->group = group;
+  pending->stage = 0;
+  pending->offset = 0;
+  pending->appCaptured = false;
 
   switch (group) {
     case Group::Heap: {
@@ -2082,7 +2135,7 @@ bool App::snapshot_0(
       break;
     case Group::Mx: {
       MxMgr::guard([this, pending, &filter]() {
-	pending->mxs.size(m_mxIdx.count_());
+	pending->mxs.ensure(m_mxIdx.count_());
 	auto capture = [pending](Ztc::Mx *mx) {
 	  auto data = new (pending->mxs.push()) MxTelemetry;
 	  mx->telemetry(*data);
@@ -2107,7 +2160,7 @@ bool App::snapshot_0(
       auto collect = [this, pending, &filter]
 	  <unsigned TypeMode, unsigned OwnerMode, unsigned IDMode>() {
 	HubMgr::guard([this, pending, &filter]() {
-	  pending->queues.size(
+	  pending->queues.ensure(
 	    pending->queues.length() +
 	    m_linkQueueIdx.count_() + m_poolQueueIdx.count_());
 	  App_::captureQueues<TypeMode, OwnerMode, IDMode>(
@@ -2155,9 +2208,9 @@ bool App::snapshot_0(
     case Group::Hub: {
       HubMgr::guard(
 	  [this, pending, &filter]() {
-	pending->hubs.size(m_hubIdx.count_());
-	pending->links.size(m_linkIdx.count_());
-	pending->pools.size(m_poolIdx.count_());
+	pending->hubs.ensure(m_hubIdx.count_());
+	pending->links.ensure(m_linkIdx.count_());
+	pending->pools.ensure(m_poolIdx.count_());
 	auto capture = [pending](Ztc::Hub *hub) {
 	  auto data = new (pending->hubs.push()) HubTelemetry;
 	  hub->telemetry(*data);
@@ -2216,11 +2269,21 @@ bool App::snapshot_0(
     case Group::DB: {
       DBMgr::guard(
 	  [this, pending, &filter]() {
-	pending->dbs.size(m_dbIdx.count_());
-	pending->hosts.size(m_dbHostIdx.count_());
-	pending->tables.size(m_dbTableIdx.count_());
-	auto capture = [pending](DB *db) {
-	  auto data = new (pending->dbs.push()) DBTelemetry;
+	pending->dbs.ensure(m_dbIdx.count_());
+	pending->hosts.ensure(m_dbHostIdx.count_());
+	pending->tables.ensure(m_dbTableIdx.count_());
+	unsigned count = 0;
+	auto capture = [pending, &count](DB *db) {
+	  DBTelemetry *data;
+	  if (count < pending->dbs.length()) {
+	    data = &pending->dbs[count];
+	    auto threads = ZuMv(data->threads);
+	    threads.clear();
+	    *data = DBTelemetry{};
+	    data->threads = ZuMv(threads);
+	  } else
+	    data = new (pending->dbs.push()) DBTelemetry;
+	  ++count;
 	  db->telemetry(*data);
 	  db->allDBHosts({[pending](DBHost *host) {
 	    auto data = new (pending->hosts.push()) DBHostTelemetry;
@@ -2244,6 +2307,7 @@ bool App::snapshot_0(
 	    capture(node->val());
 	  }
 	}
+	pending->dbs.length(count);
       });
     }
       break;
@@ -2255,13 +2319,11 @@ bool App::snapshot_0(
       appTelemetry(pending->app);
       pending->appCaptured = true;
       break;
-    case Group::Alert:
     default:
-      delete pending;
       return false;
   }
 
-  App_::indexAdd(m_state->pending, ZuMv(key), pending);
+  m_state->pending.addNode(ZuMv(snapshot).release());
   if (sub_) {
     sub_->snapshot = pending;
     sub_->running = true;
@@ -2275,7 +2337,7 @@ bool App::snapshot_0(
 void App::snapshot_1(uint64_t seqNo)
 {
   if (!active_()) return;
-  App_::Pending_ *pending = m_state->pending.findVal(seqNo);
+  App_::Pending_ *pending = m_state->pending.findPtr(seqNo);
   if (!pending) return;
   unsigned budget = m_cf.maxPending;
   bool done = false;
@@ -2284,7 +2346,7 @@ void App::snapshot_1(uint64_t seqNo)
     unsigned n = samples.length();
     while (pending->offset < n && budget) {
       publish_(App_::telemetryFrame(
-	m_cf.id, seqNo, type, samples[pending->offset++]));
+	m_state->frame, m_cf.id, seqNo, type, samples[pending->offset++]));
       --budget;
     }
     return pending->offset == n;
@@ -2354,7 +2416,7 @@ void App::snapshot_1(uint64_t seqNo)
       break;
     case Group::App:
       if (pending->appCaptured && !pending->offset) {
-	publish_(App_::telemetryFrame(m_cf.id, seqNo,
+	publish_(App_::telemetryFrame(m_state->frame, m_cf.id, seqNo,
 	  TelemetryBody::AppTelemetry, pending->app));
 	pending->offset = 1;
       }
@@ -2378,13 +2440,12 @@ void App::snapshot_1(uint64_t seqNo)
 void App::snapshot_2(App_::Pending_ *pending)
 {
   auto sub = static_cast<App_::Subscription *>(pending->sub);
-  App_::indexDel(m_state->pending, pending->seqNo, pending);
   if (sub) {
     sub->snapshot = nullptr;
     sub->running = false;
   }
   sendEOS(pending->seqNo);
-  delete pending;
+  m_state->releaseSnapshot(pending);
 
   if (sub && sub->dirty) {
     sub->dirty = false;
@@ -2400,7 +2461,7 @@ void App::snapshot_2(App_::Pending_ *pending)
 void App::sendAck(
     uint64_t seqNo, AckStatus::T status, uint32_t interval)
 {
-  App_::FrameBuilder frame;
+  auto &frame = m_state->frame;
   auto &fbb = frame.builder();
   auto nested = fbb.startNested();
   auto ack = Zfb::save(fbb, Ack{m_cf.id, seqNo, interval, uint8_t(status)});
@@ -2410,7 +2471,7 @@ void App::sendAck(
 
 void App::sendError(uint64_t seqNo, int32_t code, ZuCSpan message)
 {
-  App_::FrameBuilder frame;
+  auto &frame = m_state->frame;
   auto &fbb = frame.builder();
   auto nested = fbb.startNested();
   auto error = Zfb::save(fbb, Error{ErrorMessage{message}, m_cf.id, seqNo, code});
@@ -2420,7 +2481,7 @@ void App::sendError(uint64_t seqNo, int32_t code, ZuCSpan message)
 
 void App::sendEOS(uint64_t seqNo)
 {
-  App_::FrameBuilder frame;
+  auto &frame = m_state->frame;
   auto &fbb = frame.builder();
   auto nested = fbb.startNested();
   auto eos = Zfb::save(fbb, EOS{m_cf.id, seqNo});

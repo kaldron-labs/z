@@ -14,6 +14,7 @@
 #endif
 
 #include <zof/ZtArray.hh>
+#include <zof/ZtBitmap.hh>
 #include <zof/ZtEnum.hh>
 #include <zof/ZtFmt.hh>
 #include <zof/ZtString.hh>
@@ -47,6 +48,7 @@ using UserID = uint64_t;
 using RoleID = uint64_t;
 using ProviderID = uint64_t;
 using ActionID = uint32_t;
+using ActionBitmap = ZtBitmapT<"Zum.Actions">;
 
 } // namespace Zum
 

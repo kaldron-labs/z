@@ -17,7 +17,7 @@
 
 ZmRBTreeKVDerive(DebugTree, const void *, const ZmBackTrace *,
   ZmRBTreeUnique<true,
-    ZmRBTreeLock<ZmPLock>>);
+    ZmRBTreeLock<ZmPLock, ZmRBTreeHeapID<"ZmObjectDebug.Refs">>>);
 
 void ZmObjectDebug::debug() const
 {

@@ -55,11 +55,11 @@ using namespace zumtest;
 static void actions()
 {
   ZuTestScope(actions);
-  ZtBitmap durable{128U};
+  Zum::ActionBitmap durable{128U};
   durable.set(1);
   durable.set(2);
   durable.set(65);
-  ZtBitmap delegated{128U};
+  Zum::ActionBitmap delegated{128U};
   delegated.set(2);
   delegated.set(65);
   delegated.set(66);
@@ -70,16 +70,16 @@ static void actions()
   ZuCheck(effective[65]);
   ZuCheck(!effective[66]);
 
-  ZtBitmap ceiling{128U};
+  Zum::ActionBitmap ceiling{128U};
   ceiling.set(2);
   auto narrowed = Zum::intersectActions(ZuMv(effective), ceiling);
-  ZtBitmap wide{130U};
+  Zum::ActionBitmap wide{130U};
   wide.set(1).set(129);
-  ZtBitmap shortLimit{2U};
+  Zum::ActionBitmap shortLimit{2U};
   shortLimit.set(1);
-  auto shortResult = Zum::intersectActions(ZtBitmap{wide}, shortLimit);
+  auto shortResult = Zum::intersectActions(Zum::ActionBitmap{wide}, shortLimit);
   ZuCheck(shortResult[1] && !shortResult[129]);
-  auto emptyResult = Zum::intersectActions(ZuMv(wide), ZtBitmap{});
+  auto emptyResult = Zum::intersectActions(ZuMv(wide), Zum::ActionBitmap{});
   ZuCheck(!emptyResult[1] && !emptyResult[129] && !emptyResult.length());
   ZuCheck(narrowed[2]);
   ZuCheck(!narrowed[65]);

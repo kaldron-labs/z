@@ -1477,7 +1477,7 @@ static bool stageRoleDelete(Zum::DB *db,
       } break;
       case 2: case 10: {
 	auto role = change.role;
-	role.actions = ZtBitmap{};
+	role.actions = Zum::ActionBitmap{};
 	role.state = Zum::State::Revoked;
 	role.tombstone = true;
 	++role.version;

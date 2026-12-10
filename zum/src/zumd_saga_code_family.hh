@@ -25,7 +25,7 @@ struct CodeFamilyArgs {
   String	audience;
   IDVec		requestedRoleIDs;
   IDVec		roleIDs;
-  ZtBitmap	actions;
+  ActionBitmap	actions;
   Bytes		digest;
   uint64_t	authVersion = 0;
   uint64_t	userVersion = 1;
@@ -49,7 +49,7 @@ SagaRef codeFamily(CodeFamilyArgs);
 
 bool codeFamilyPrepare(
   Ztls::Random &, const Grant &, ZuBSpan codeDigest,
-  String scope, IDVec requestedRoleIDs, ZtBitmap actions, uint64_t authVersion,
+  String scope, IDVec requestedRoleIDs, ActionBitmap actions, uint64_t authVersion,
   int64_t now, int64_t expires, CodeFamilyArgs &, String &refreshToken);
 
 } // namespace Zum

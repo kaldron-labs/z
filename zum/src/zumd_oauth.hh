@@ -216,7 +216,7 @@ ZumExtern bool authorizationBegin(
   int64_t created, int64_t expires);
 ZumExtern bool authorizationFinish(
   Ztls::Random &, Grant &, ZuBSpan bindingDigest, UserID,
-  Bytes credentialID, IDVec roleIDs, ZtBitmap actions, uint64_t authVersion,
+  Bytes credentialID, IDVec roleIDs, ActionBitmap actions, uint64_t authVersion,
   uint64_t userVersion, int64_t authTime, int64_t codeExpires, String &code);
 ZumExtern bool codeMatches(
   const Grant &, ZuBSpan codeDigest, ZuCSpan clientID, ZuCSpan redirectURI,

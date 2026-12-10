@@ -234,7 +234,7 @@ private:
   bool admit_() const;
   void postedDone();
   bool active_() const { return Engine::state() == ZmEngineState::Running; }
-  void timerFired(uint64_t, ZuTime);
+  void timerFired(uint64_t);
   void rag_(RAG::T);
   void alert_(ZmRef<App_::AlertEvent>);
   bool snapshot_0(
@@ -254,8 +254,8 @@ private:
   void failReplay(App_::Subscription_ *, ZuCSpan);
   void armTimer_();
   bool clearSubscriptions(unsigned = UINT_MAX);
-  bool publishRaw(ZmRef<App_::Frame>, int);
-  bool publish_(ZmRef<App_::Frame>);
+  bool publishRaw(ZuBSpan, int);
+  bool publish_(ZuBSpan);
   bool publishApp(uint64_t);
   void appTelemetry(AppTelemetry &);
   void sendAck(uint64_t, AckStatus::T, uint32_t = 0);

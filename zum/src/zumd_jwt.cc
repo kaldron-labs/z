@@ -154,7 +154,7 @@ static bool encode(String &out, ZuBSpan data)
 static bool accessClaims(
     Ztls::Random &rng, ZuCSpan issuerURL, const App &app, ZuCSpan subject,
     const Client &client, const ScopeSelection &selection,
-    const ZtBitmap &authority, ZuSpan<const Action> actions, AppID clientAppID,
+    const ActionBitmap &authority, ZuSpan<const Action> actions, AppID clientAppID,
     int64_t now, int64_t expires, AccessClaims &claims)
 {
   ZuBArray<JWTIDSize> random(JWTIDSize, false);
@@ -179,7 +179,7 @@ static bool accessClaims(
 bool interactiveClaims(
     Ztls::Random &rng, ZuCSpan issuerURL, const App &app, const User &user,
     const Client &client, const ScopeSelection &selection,
-    const ZtBitmap &authority, ZuSpan<const Action> actions,
+    const ActionBitmap &authority, ZuSpan<const Action> actions,
     ZuCSpan authMethod, int64_t authTime, int64_t now, int64_t expires,
     AccessClaims &claims)
 {
@@ -203,7 +203,7 @@ bool interactiveClaims(
 
 bool clientClaims(
     Ztls::Random &rng, ZuCSpan issuerURL, const App &app, const Client &client,
-    const ScopeSelection &selection, const ZtBitmap &authority,
+    const ScopeSelection &selection, const ActionBitmap &authority,
     ZuSpan<const Action> actions, AppID clientAppID,
     int64_t now, int64_t expires,
     AccessClaims &claims)

@@ -808,7 +808,8 @@ private:
   const bool		m_internal;
 
   // Table threads SWMR
-  ZtArray<ZmAtomic<UN>>	m_nextUN;		// UN allocator
+  using NextUN = ZtArray<ZmAtomic<UN>, ZtArrayHeapID<"Zdb.Table.NextUN">>;
+  NextUN		m_nextUN;
 
   // open/closed state, record count
   ZmAtomic<unsigned>	m_open = 0;		// Table threads SWMR
@@ -818,16 +819,20 @@ private:
   StoreTbl		*m_storeTbl = nullptr;	// Table threads
 
   // row cache indexed by UN (sharded)
-  ZuDerive(CacheUNArray, (ZtArray<ZmRef<CacheUN>>));
+  ZuDerive(CacheUNArray, (ZtArray<ZmRef<CacheUN>,
+    ZtArrayHeapID<"Zdb.Table.CacheUN">>));
   bool			m_writeCache = true;
   CacheUNArray		m_cacheUN;
 
   // buffer cache indexed by UN (sharded)
-  ZuDerive(BufCacheUNArray, (ZtArray<ZmRef<BufCacheUN>>));
+  ZuDerive(BufCacheUNArray, (ZtArray<ZmRef<BufCacheUN>,
+    ZtArrayHeapID<"Zdb.Table.BufCacheUN">>));
   BufCacheUNArray	m_bufCacheUN;
 
   // I/O buffer allocation
-  ZtArray<IOBufAllocFn>	m_bufAllocFn;
+  using AllocFns =
+    ZtArray<IOBufAllocFn, ZtArrayHeapID<"Zdb.Table.AllocFns">>;
+  AllocFns		m_bufAllocFn;
   IOBufAllocFn		m_storeBufAllocFn;
 };
 
@@ -1645,11 +1650,12 @@ private:
   SchemaBuf			m_schema;
 
   // row caches
-  ZuDerive(CacheArray, (ZtArray<Cache<T>>));
+  ZuDerive(CacheArray, (ZtArray<Cache<T>, ZtArrayHeapID<"Zdb.Table.Cache">>));
   CacheArray			m_cache;
 
   // pending replications
-  ZuDerive(BufCacheArray, (ZtArray<BufCache<T>>));
+  ZuDerive(BufCacheArray, (ZtArray<BufCache<T>,
+    ZtArrayHeapID<"Zdb.Table.BufCache">>));
   BufCacheArray			m_bufCache;
   Zi::IOBufAllocator		*m_appAllocator;
 };

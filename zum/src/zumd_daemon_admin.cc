@@ -2248,7 +2248,7 @@ private:
       m_roleNames.add(CatalogName{role.name, i});
       unsigned roleActionCount = role.actions.length();
       if (roleActionCount > CatalogLimit::RoleActions) return false;
-      ZtBitmap seen;
+      ActionBitmap seen;
       seen.length(actionCount);
       for (unsigned a = 0; a < roleActionCount; ++a) {
 	const auto &name = role.actions[a];
@@ -2264,7 +2264,7 @@ private:
           client.roles.length() > CatalogLimit::ClientRoles) return false;
       if (clientNames.find(client.id)) return false;
       clientNames.add(CatalogName{client.id, clientIndex});
-      ZtBitmap seen;
+      ActionBitmap seen;
       seen.length(roleCount);
       for (const auto &name: client.roles) {
 	int role = roleIndex(name);
@@ -2378,7 +2378,7 @@ private:
       return;
     }
     unsigned index = m_offset++;
-    ZtBitmap actions;
+    ActionBitmap actions;
     actions.length(m_nextActionID);
     for (auto &name: m_input.catalog.roles[index].actions) {
       int action = actionIndex(name);

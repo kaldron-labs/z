@@ -101,9 +101,11 @@ using StopFn = ZmFn<void(StopResult), ZmFnHeapID<"Zdb.Store.StopFn">>;
 //   MRD table; the table's MRD row is consulted on open to ensure accurate
 //   "last UN" and "last SN" numbers are recovered and returned
 struct OpenData {
+  using OpenUN = ZtArray<UN, ZtArrayHeapID<"Zdb.Store.OpenUN">>;
+
   StoreTbl	*storeTbl = nullptr;
   uint64_t	count = 0;		// row count
-  ZtArray<UN>	un;			// last UN applied to each shard
+  OpenUN		un;			// last UN applied to each shard
   SN		sn = 0;			// last SN applied to table (*)
 };
 // result of table open

@@ -40,7 +40,8 @@ class ZiAPI ZiGlob {
 
     static const Zi::Path &NameAxor(const Entry &entry) { return entry.name; }
   };
-  ZmRBTreeDerive(Entries, Entry, ZmRBTreeKey<Entry::NameAxor>);
+  ZmRBTreeDerive(Entries, Entry,
+    ZmRBTreeKey<Entry::NameAxor, ZmRBTreeHeapID<"ZiGlob.Entries">>);
   using Iter = decltype(ZuDeclVal<const Entries &>().citer());
 
 public:

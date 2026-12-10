@@ -26,15 +26,15 @@
 
 namespace ZtBitmap_ {
 
-ZuDerive(Data_, (ZtArray<uint64_t, ZtArrayHeapID<"ZtBitmap">>));
-
+template <ZuString HeapID>
 struct Data {
+  ZuDerive(Words, (ZtArray<uint64_t, ZtArrayHeapID<HeapID>>));
   enum { Fixed = 0 };
 
   enum { BitShift = 6 };
   enum { ByteShift = 3 };
 
-  Data_		data;
+  Words		data;
 
 public:
   Data() = default;
@@ -45,7 +45,7 @@ public:
 
   Data(unsigned n) {
     n = (n + 63)>>BitShift;
-    data = Data_(n);
+    data = Words(n);
     data.length(n);
     memset(&data[0], 0, n<<(BitShift - ByteShift));
   }
@@ -77,10 +77,16 @@ public:
   }
 };
 
-ZuDerive(Bitmap, ZuBitmap_::Bitmap_<Data>);
+template <ZuString HeapID>
+struct Bitmap : public ZuBitmap_::Bitmap_<Data<HeapID>> {
+  ZuDerive_(Bitmap, ZuBitmap_::Bitmap_<Data<HeapID>>)
+};
 
 } // ZtBitmap_
 
-using ZtBitmap = ZtBitmap_::Bitmap;
+template <ZuString HeapID>
+using ZtBitmapT = ZtBitmap_::Bitmap<HeapID>;
+
+using ZtBitmap = ZtBitmapT<"ZtBitmap">;
 
 #endif /* ZtBitmap_HH */

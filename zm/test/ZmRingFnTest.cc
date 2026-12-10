@@ -36,9 +36,9 @@ void testStatelessLambdaPath()
   ZuCheck(statelessCalls > 0);
 }
 
-void testMoveAndHeapPromotion()
+void testMoveAndInlineStorage()
 {
-  ZuTestScope(testMoveAndHeapPromotion);
+  ZuTestScope(testMoveAndInlineStorage);
 
   int total = 0;
 
@@ -55,22 +55,29 @@ void testMoveAndHeapPromotion()
     ZuCheck(RingFn::invoke(msg.data) == n);
   }
 
-  // move-assignment path heap-promotes captured state
-  RingFn moved;
+  using InlineFn = ZmRingFn<ZmRingFnHeapID<"ZmRingFnTest.Inline">>;
+  InlineFn moved;
   {
     int add = 9;
     auto stateful = [&total, add] { total += add; };
     moved = stateful;
   }
 
-  unsigned n2 = moved.pushSize();
+  InlineFn owned{ZuMv(moved)};
+  ZuCheck(!moved);
+  unsigned n2 = owned.pushSize();
   ZuCheck(n2 > sizeof(void *));
 
   auto msg2 = ZmAlloc(uint8_t, n2);
-  moved.push(msg2.data);
-  ZuCheck(RingFn::invoke(msg2.data) == n2);
+  owned.push(msg2.data);
+  ZuCheck(InlineFn::invoke(msg2.data) == n2);
 
   ZuCheck(total == (7 + 9));
+  Ztc::HeapMgr::capture(
+    [](Ztc::Heap *heap) {
+      return heap->telKey().p<0>() == "ZmRingFnTest.Inline";
+    },
+    [](const auto &samples) { ZuCheck(!samples.length()); });
 }
 
 void testSwallowAndBacktrace()
@@ -108,7 +115,7 @@ int main(int argc, char **argv)
   parse(argc, argv);
   ZuTestMain();
   ZuTestCall(testStatelessLambdaPath);
-  ZuTestCall(testMoveAndHeapPromotion);
+  ZuTestCall(testMoveAndInlineStorage);
   ZuTestCall(testSwallowAndBacktrace);
   return 0;
 }

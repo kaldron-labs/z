@@ -99,10 +99,10 @@ private:
   static ZiFile_WindowsDrives *instance();
 
   ZmRBTreeKVDerive(DriveLetters, Zi::Path, char,
-    ZmRBTreeLock<ZmNoLock>);
+    ZmRBTreeLock<ZmNoLock, ZmRBTreeHeapID<"ZiFile.DriveLetters">>);
   ZmRBTreeKVDerive(DriveBlkSizes, char, unsigned,
     ZmRBTreeUnique<true,
-      ZmRBTreeLock<ZmNoLock>>);
+      ZmRBTreeLock<ZmNoLock, ZmRBTreeHeapID<"ZiFile.DriveBlkSizes">>>);
 
   HMODULE		m_ntdll;
   PNtQueryObject	m_ntQueryObject;

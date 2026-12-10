@@ -409,7 +409,7 @@ bool authorizationBegin(
 
 bool authorizationFinish(
     Ztls::Random &rng, Grant &grant, ZuBSpan bindingDigest,
-    UserID userID, Bytes credentialID, IDVec roleIDs, ZtBitmap actions,
+    UserID userID, Bytes credentialID, IDVec roleIDs, ActionBitmap actions,
     uint64_t authVersion, uint64_t userVersion,
     int64_t authTime, int64_t codeExpires, String &code)
 {

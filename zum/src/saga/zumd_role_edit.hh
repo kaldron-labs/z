@@ -44,7 +44,7 @@ friend Zfb::AsTable<"Zum.fbs.RoleEdit"> ZfbFmt(RoleEditSaga *);
   State::T	state = State::Pending;
   unsigned	error = 0;
   ResultRef	response;
-  ZtBitmap	actions; // Reconstructed by the phase; not recovery state.
+  ActionBitmap	actions; // Reconstructed by the phase; not recovery state.
 
   void setError(unsigned value) {
     error = value;

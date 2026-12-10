@@ -110,6 +110,17 @@ static SnapshotResult snapshot(
   return body;
 }
 
+static uint64_t heapAllocs(ZuCSpan id)
+{
+  uint64_t count = 0;
+  Ztc::HeapMgr::capture(
+    [id](Ztc::Heap *heap) { return heap->telKey().p<0>() == id; },
+    [&count](const auto &samples) {
+      if (samples.length()) count = samples[0].globalHeapAllocs;
+    });
+  return count;
+}
+
 static void initFinal()
 {
   ZuTestScopeRT(initFinal);
@@ -243,6 +254,18 @@ static void appTest()
   auto unsubscribeAck = ack(3);
   ZuCheck(unsubscribeAck.valid &&
     unsubscribeAck.status == Ztc::AckStatus::OK);
+
+  auto warm = snapshot(4, Ztc::Group::Thread, "*");
+  ZuCheck(warm.valid && warm.frames > 1);
+  auto frames = heapAllocs("Ztc.App.Frame");
+  auto pending = heapAllocs("Ztc.App.Pending");
+  auto samples = heapAllocs("Ztc.App.ThreadSamples");
+  auto repeated = snapshot(5, Ztc::Group::Thread, "*");
+  ZuCheck(repeated.valid && repeated.frames == warm.frames);
+  // Only the incoming request needs an owned frame.
+  ZuCheck(heapAllocs("Ztc.App.Frame") == frames + 1);
+  ZuCheck(heapAllocs("Ztc.App.Pending") == pending);
+  ZuCheck(heapAllocs("Ztc.App.ThreadSamples") == samples);
 
   constexpr uint64_t SeqNo = uint64_t(0x123456789abcdef0);
   auto appResult = snapshot(SeqNo, Ztc::Group::App, "*");

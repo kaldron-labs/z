@@ -60,7 +60,7 @@ ZtEnumImplNS(ConsentPolicy);
 ZtEnumImplNS(RequestStatus);
 ZtEnumImplNS(ScopeFlag);
 
-ZtBitmap intersectActions(ZtBitmap actions, const ZtBitmap &limit)
+ActionBitmap intersectActions(ActionBitmap actions, const ActionBitmap &limit)
 {
   actions &= limit;
   if (actions.length() > limit.length()) actions.length(limit.length());

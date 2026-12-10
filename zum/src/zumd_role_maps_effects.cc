@@ -302,7 +302,7 @@ template <bool Fwd> void RoleDeleteSaga::updateRole(CompleteFn complete)
 	  return;
 	}
 	auto &item = row->data();
-	item.actions = Fwd ? ZtBitmap{} : role.actions;
+	item.actions = Fwd ? ActionBitmap{} : role.actions;
 	item.state = Fwd ? State::Revoked : role.state;
 	item.tombstone = Fwd;
 	item.version = role.version + Fwd;

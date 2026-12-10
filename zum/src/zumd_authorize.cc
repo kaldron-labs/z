@@ -126,7 +126,7 @@ friend inline ZuStringT<"Zum.zumd.authorize.ConsentGate"> ZmHeapID(ConsentGate *
 
 public:
   ConsentGate(ZmRef<ZmPolymorph> work, DB *db, Grant grant, Bytes bindingDigest,
-      UserID userID, Bytes credentialID, IDVec roleIDs, ZtBitmap actions,
+      UserID userID, Bytes credentialID, IDVec roleIDs, ActionBitmap actions,
       uint64_t authVersion, uint64_t userVersion, int64_t authTime,
       Evidence evidence, ConsentGateFn complete) :
     RequestHold{ZuMv(work)}, m_db{db}, m_grant{ZuMv(grant)},
@@ -259,7 +259,7 @@ private:
   UserID	m_userID = 0;
   Bytes		m_credentialID;
   IDVec		m_roleIDs;
-  ZtBitmap	m_actions;
+  ActionBitmap	m_actions;
   uint64_t	m_authVersion = 0;
   uint64_t	m_userVersion = 0;
   int64_t	m_authTime = 0;
@@ -546,14 +546,14 @@ private:
     auto policy = ZuMv(m_policy);
     policy(m_authority.user, m_authority.client, m_authority.selection,
       m_authority.actions, [held = ZmRef<AuthorizeFinish>{this}](
-	bool ok, ZtBitmap actions) mutable {
+	bool ok, ActionBitmap actions) mutable {
       auto self = ZuMv(held);
       if (!self) return;
       self->policy_(ok, ZuMv(actions));
     });
   }
 
-  void policy_(bool ok, ZtBitmap actions)
+  void policy_(bool ok, ActionBitmap actions)
   {
     if (m_done || m_policyDone) return;
     m_policyDone = true;
@@ -566,7 +566,7 @@ private:
       ZmRef<ConsentGate> gate = new ConsentGate{work(), m_db,
         Grant{m_authority.grant}, Bytes{m_bindingDigest},
         m_authority.user.id, Bytes{m_authority.cred.id},
-        IDVec{m_authority.principalRoleIDs}, ZtBitmap{actions},
+        IDVec{m_authority.principalRoleIDs}, ActionBitmap{actions},
         m_authority.app.authVersion, m_authority.user.authVersion,
         m_config.now, Evidence{}, [self = ZmRef<AuthorizeFinish>{this},
           actions = ZuMv(actions)](int result) mutable {
@@ -579,7 +579,7 @@ private:
     issue_(ZuMv(actions));
   }
 
-  void issue_(ZtBitmap actions)
+  void issue_(ActionBitmap actions)
   {
     authorizationFinish(m_db, *m_rng, m_ceremonyID, m_bindingDigest,
       m_authority.user.id, m_authority.cred.id,
@@ -839,14 +839,14 @@ private:
     auto policy = ZuMv(m_policy);
     policy(m_authority.user, m_authority.client, m_authority.selection,
       m_authority.actions, [held = ZmRef<AuthorizeSessionFinish>{this}](
-	  bool ok, ZtBitmap actions) mutable {
+	  bool ok, ActionBitmap actions) mutable {
 	auto self = ZuMv(held);
 	if (!self) return;
 	self->policy_(ok, ZuMv(actions));
       });
   }
 
-  void policy_(bool ok, ZtBitmap actions)
+  void policy_(bool ok, ActionBitmap actions)
   {
     if (m_done || m_policyDone) return;
     m_policyDone = true;
@@ -856,7 +856,7 @@ private:
       ZmRef<ConsentGate> gate = new ConsentGate{work(), m_db,
         Grant{m_authority.grant}, Bytes{m_bindingDigest},
         m_authority.user.id, {}, IDVec{m_authority.principalRoleIDs},
-        ZtBitmap{actions}, m_authority.app.authVersion,
+        ActionBitmap{actions}, m_authority.app.authVersion,
         m_authority.user.authVersion, m_session.authTime,
         Evidence{m_evidence}, [self = ZmRef<AuthorizeSessionFinish>{this},
           actions = ZuMv(actions)](int result) mutable {
@@ -869,7 +869,7 @@ private:
     issue_(ZuMv(actions));
   }
 
-  void issue_(ZtBitmap actions)
+  void issue_(ActionBitmap actions)
   {
     int64_t codeExpires = m_config.codeExpires;
     if (m_evidence.appID && m_evidence.deadline < codeExpires)
@@ -995,14 +995,14 @@ private:
     auto policy = ZuMv(m_policy);
     policy(m_authority.user, m_authority.client, m_authority.selection,
       m_authority.actions, [held = ZmRef<AuthorizeOIDCFinish>{this}](
-	  bool ok, ZtBitmap actions) mutable {
+	  bool ok, ActionBitmap actions) mutable {
 	auto self = ZuMv(held);
 	if (!self) return;
 	self->policy_(ok, ZuMv(actions));
       });
   }
 
-  void policy_(bool ok, ZtBitmap actions)
+  void policy_(bool ok, ActionBitmap actions)
   {
     if (m_done || m_policyDone) return;
     m_policyDone = true;
@@ -1012,7 +1012,7 @@ private:
       ZmRef<ConsentGate> gate = new ConsentGate{work(), m_db,
         Grant{m_authority.grant}, Bytes{m_bindingDigest},
         m_authority.user.id, {}, IDVec{m_authority.principalRoleIDs},
-        ZtBitmap{actions}, m_authority.app.authVersion,
+        ActionBitmap{actions}, m_authority.app.authVersion,
         m_authority.user.authVersion, m_authTime, Evidence{m_evidence},
         [self = ZmRef<AuthorizeOIDCFinish>{this},
           actions = ZuMv(actions)](int result) mutable {
@@ -1025,7 +1025,7 @@ private:
     issue_(ZuMv(actions));
   }
 
-  void issue_(ZtBitmap actions)
+  void issue_(ActionBitmap actions)
   {
     authorizationFinish(m_db, *m_rng, m_ceremonyID, m_bindingDigest,
       m_authority.user.id, {}, m_authority.principalRoleIDs, ZuMv(actions),
@@ -1189,7 +1189,7 @@ private:
     auto policy = m_policy;
     policy(m_authority.user, m_authority.client, m_authority.selection,
       m_authority.actions, [held = ZmRef<AuthorizeConsentFinish>{this}](
-          bool ok, ZtBitmap actions) mutable {
+          bool ok, ActionBitmap actions) mutable {
         auto self = ZuMv(held);
         if (!self) return;
         if (!ok) { self->finish_(OAuthError::AccessDenied, {}); return; }
@@ -1261,7 +1261,7 @@ private:
   Grant			m_grant;
   String		m_code;
   AuthorityData		m_authority;
-  ZtBitmap		m_actions;
+  ActionBitmap		m_actions;
   bool			m_done = false;
 };
 

@@ -66,11 +66,11 @@ struct AuthorizeFinishConfig {
 
 ZuDerive(AuthorizeFn, (ZmFn<void(int, AuthorizeResult),
   ZmFnHeapID<"Zum.AuthorizeFn">>));
-ZuDerive(PolicyDoneFn, (ZmFn<void(bool, ZtBitmap),
+ZuDerive(PolicyDoneFn, (ZmFn<void(bool, ActionBitmap),
   ZmFnHeapID<"Zum.PolicyDoneFn">>));
 ZuDerive(PolicyFn, (ZmFn<void(
   const User &, const Client &, const ScopeSelection &,
-  const ZtBitmap &, PolicyDoneFn),
+  const ActionBitmap &, PolicyDoneFn),
   ZmFnHeapID<"Zum.PolicyFn">>));
 ZuDerive(AuthorizeCodeFn, (ZmFn<void(int, String),
   ZmFnHeapID<"Zum.AuthorizeCodeFn">>));

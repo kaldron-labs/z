@@ -571,8 +571,8 @@ bool Daemon::init(
         return page_(appID, ZuMv(id), ZuMv(options));
       },
       [](const User &, const Client &, const ScopeSelection &,
-          const ZtBitmap &allowed, PolicyDoneFn complete) {
-        complete(true, ZtBitmap{allowed});
+          const ActionBitmap &allowed, PolicyDoneFn complete) {
+        complete(true, ActionBitmap{allowed});
       },
       [this](PasskeyStart start, AdmitDoneFn complete) {
         PasskeyAdmission admission;

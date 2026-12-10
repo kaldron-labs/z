@@ -41,7 +41,7 @@ friend Zfb::AsTable<"Zum.fbs.CodeFamily"> ZfbFmt(CodeFamilySaga *);
   String	audience;
   IDVec		requestedRoleIDs;
   IDVec		roleIDs;
-  ZtBitmap	actions;
+  ActionBitmap	actions;
   Bytes		digest;
   uint64_t	authVersion = 0;
   uint64_t	userVersion = 1;
@@ -71,7 +71,7 @@ friend Zfb::AsTable<"Zum.fbs.CodeFamily"> ZfbFmt(CodeFamilySaga *);
       AppID appID_, UserID userID_,
       String clientID_, Bytes credentialID_,
       String audience_, IDVec requestedRoleIDs_,
-      IDVec roleIDs_, ZtBitmap actions_,
+      IDVec roleIDs_, ActionBitmap actions_,
       Bytes digest_, uint64_t authVersion_,
       uint64_t userVersion_, int64_t authTime_,
       int64_t created_, int64_t expires_,

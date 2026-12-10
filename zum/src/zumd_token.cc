@@ -439,7 +439,7 @@ private:
   PreparedJWT		m_idPrepared;
   TokenResponse		m_response;
   IDVec			m_requestedRoleIDs;
-  ZtBitmap		m_actions;
+  ActionBitmap		m_actions;
   uint64_t		m_authVersion = 0;
   bool			m_signDone = false;
   bool			m_idSignDone = false;
@@ -663,7 +663,7 @@ private:
   PreparedJWT	m_idPrepared;
   TokenResponse	m_response;
   IDVec		m_requestedRoleIDs;
-  ZtBitmap	m_actions;
+  ActionBitmap	m_actions;
   Bytes		m_familyID;
   uint64_t	m_authVersion = 0;
   bool		m_signDone = false;

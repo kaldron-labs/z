@@ -33,7 +33,7 @@ void authorizationInsert(
 
 void authorizationFinish(
     DB *db, Ztls::Random &rng, Bytes id, Bytes bindingDigest,
-    UserID userID, Bytes credentialID, IDVec roleIDs, ZtBitmap actions,
+    UserID userID, Bytes credentialID, IDVec roleIDs, ActionBitmap actions,
     uint64_t authVersion, uint64_t userVersion,
     int64_t authTime, int64_t codeExpires, Evidence evidence,
     AuthorizationFinishFn complete)

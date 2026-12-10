@@ -64,12 +64,12 @@ struct PreparedJWT {
 
 ZumExtern bool interactiveClaims(
   Ztls::Random &, ZuCSpan issuerURL, const App &, const User &, const Client &,
-  const ScopeSelection &, const ZtBitmap &, ZuSpan<const Action>,
+  const ScopeSelection &, const ActionBitmap &, ZuSpan<const Action>,
   ZuCSpan authMethod, int64_t authTime, int64_t now, int64_t expires,
   AccessClaims &);
 ZumExtern bool clientClaims(
   Ztls::Random &, ZuCSpan issuerURL, const App &, const Client &,
-  const ScopeSelection &, const ZtBitmap &, ZuSpan<const Action>,
+  const ScopeSelection &, const ActionBitmap &, ZuSpan<const Action>,
   AppID clientAppID, int64_t now, int64_t expires, AccessClaims &);
 ZumExtern bool jwtPrepare(
   const AccessClaims &, ZuCSpan kid, const JWTLimits &, PreparedJWT &);

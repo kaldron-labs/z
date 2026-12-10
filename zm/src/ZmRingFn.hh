@@ -18,10 +18,9 @@
 // in the fast path, no heap allocation or freeing is performed during
 // pushing of the lambda onto a ring buffer, shifting it, and invoking it
 //
-// ZmRingFn move assignment ensures that the lambda becomes heap-allocated;
-// this extends its scope and enables deferred execution (timeouts, etc.) -
-// the ZmRingFn scope is extended beyond the scope of the original on-stack
-// lambda reference that it was constructed with
+// Moving a ZmRingFn takes ownership of the lambda for deferred execution.
+// Small trivially copyable captures fit in the wrapper. Larger or nontrivial
+// captures use the heap. Neither choice changes the in-ring representation.
 //
 // pushSize() returns the message byte size needed to store the
 // lambda in a ring buffer together with its invocation function
@@ -77,6 +76,9 @@ class ZmRingFn_ {
   // 64bit pointer packing - uses bit 63 to indicate on-heap
   static constexpr uintptr_t OnHeap = (static_cast<uintptr_t>(1)<<63);
 
+  static constexpr unsigned InlineSize = 2 * sizeof(uintptr_t);
+  static constexpr uintptr_t InlineQuery = 2;
+
   using InvokeFn = unsigned (*)(void *ptr, Args...);
   using MoveFn = void (*)(void *dst, void *src, bool onHeap);
   using AllocFn = uintptr_t (*)(uintptr_t ptr);
@@ -94,7 +96,7 @@ public:
       m_invokeFn{fn.m_invokeFn}, m_moveFn{fn.m_moveFn}, m_allocFn{fn.m_allocFn},
       m_ptr{fn.m_ptr} {
     fn.clear();
-    heapAlloc();
+    own();
   }
   ZmRingFn_ &operator =(ZmRingFn_ &&fn) {
     this->~ZmRingFn_();
@@ -145,7 +147,10 @@ public:
       // 1 - heap allocation - slow path
       if (ZuLikely(ptr_ == 1))
 	return reinterpret_cast<uintptr_t>(Cache::alloc());
-      // * - heap free (unless on stack)
+      if (ptr_ == InlineQuery)
+	return sizeof(L) <= InlineSize && alignof(L) <= alignof(uintptr_t) &&
+	  __is_trivially_copyable(L);
+      // * - heap free
       auto ptr = reinterpret_cast<L *>(ptr_);
       ptr->~L();
       Cache::free(ptr);
@@ -160,7 +165,7 @@ public:
   ZmRingFn_ &operator =(L l) {
     this->~ZmRingFn_();
     new (this) ZmRingFn_{l};
-    heapAlloc();
+    own();
     return *this;
   }
 
@@ -199,14 +204,18 @@ private:
 
   bool onHeap() const { return m_ptr & OnHeap; }
 
-  void clear() { m_invokeFn = nullptr; }
+  void clear() { m_invokeFn = nullptr; m_ptr = 0; }
 
-  void heapAlloc() {
-    if (ZuLikely(onHeap())) return; // idempotent
-    if (auto stackPtr = ptr()) {
-      auto heapPtr = reinterpret_cast<void *>(m_allocFn(1)); // heap allocates
-      m_moveFn(heapPtr, stackPtr, false);
-      m_ptr = reinterpret_cast<uintptr_t>(heapPtr) | OnHeap;
+  void own() {
+    if (!m_ptr || onHeap()) return;
+    auto src = ptr();
+    if (m_allocFn(InlineQuery)) {
+      m_moveFn(m_inline, src, false);
+      m_ptr = reinterpret_cast<uintptr_t>(m_inline);
+    } else {
+      auto dest = reinterpret_cast<void *>(m_allocFn(1));
+      m_moveFn(dest, src, false);
+      m_ptr = reinterpret_cast<uintptr_t>(dest) | OnHeap;
     }
   }
 
@@ -215,6 +224,7 @@ private:
   MoveFn	m_moveFn = nullptr;   // move lambda
   AllocFn	m_allocFn = nullptr;  // size+alloc+free (overloaded function)
   uintptr_t	m_ptr = 0;            // pointer to lambda instance
+  alignas(uintptr_t) uint8_t m_inline[InlineSize];
 };
 
 // permit use of an optional trailing NTP (named template parameter)

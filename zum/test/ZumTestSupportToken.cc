@@ -155,7 +155,7 @@ static bool finishAuthorization(
     context, &rng, id = ZuMv(id),
     bindingDigest = ZuMv(bindingDigest), userID, credentialID, &code, authVersion
   ](auto wake) mutable {
-    ZtBitmap actions{8U};
+    Zum::ActionBitmap actions{8U};
     actions.set(3);
     Zum::IDVec roleIDs;
     roleIDs.push(7);
@@ -223,7 +223,7 @@ static bool prepareCodeFamily(
 	  return;
 	}
 	Zum::IDVec requestedRoleIDs = row->data().requestedRoleIDs;
-	ZtBitmap actions = row->data().actions;
+	Zum::ActionBitmap actions = row->data().actions;
 	if (!Zum::codeMatches(row->data(), codeDigest,
 	    "browser", "https://app/cb",
 	    "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", 125)) {
@@ -251,7 +251,7 @@ static Zum::RefreshRotate::T rotateRefresh(
   ](auto wake) mutable {
     Zum::IDVec requestedRoleIDs;
     requestedRoleIDs.push(7);
-    ZtBitmap actions{8U};
+    Zum::ActionBitmap actions{8U};
     actions.set(3);
     Zum::refreshFinish(context, rng, ZuMv(familyID), ZuMv(digest),
       Zum::String{"issuer"}, appID, Zum::String{"read"},
@@ -412,9 +412,9 @@ static FinishedAuthorization finishAuthorization(
     .now = now, .codeExpires = now + 290, .consent = approveConsent};
   Zum::PolicyFn policy{[action](
       const Zum::User &, const Zum::Client &,
-      const Zum::ScopeSelection &, const ZtBitmap &allowed,
+      const Zum::ScopeSelection &, const Zum::ActionBitmap &allowed,
       Zum::PolicyDoneFn complete) mutable {
-    ZtBitmap actions{allowed.length()};
+    Zum::ActionBitmap actions{allowed.length()};
     if (allowed[action]) actions.set(action);
     complete(true, ZuMv(actions));
   }};
@@ -465,9 +465,9 @@ static FinishedAuthorization finishOIDCAuthorization(
     .now = now, .codeExpires = now + 290};
   Zum::PolicyFn policy{[action](
       const Zum::User &, const Zum::Client &,
-      const Zum::ScopeSelection &, const ZtBitmap &allowed,
+      const Zum::ScopeSelection &, const Zum::ActionBitmap &allowed,
       Zum::PolicyDoneFn complete) mutable {
-    ZtBitmap actions{allowed.length()};
+    Zum::ActionBitmap actions{allowed.length()};
     if (allowed[action]) actions.set(action);
     complete(true, ZuMv(actions));
   }};
@@ -922,7 +922,7 @@ void zumtest::prepareToken(ZmRef<RuntimeDB> db,
   ZuCheck(authority.error == Zum::ScopeError::OK &&
     authority.data.actions[readAction]);
   Zum::Grant limitedGrant{authorityGrant};
-  limitedGrant.actions = ZtBitmap{};
+  limitedGrant.actions = Zum::ActionBitmap{};
   authority = loadInteractiveAuthority(
     context, ZuMv(limitedGrant), Zum::Client{browser});
   ZuCheck(authority.error == Zum::ScopeError::OK &&
@@ -949,7 +949,7 @@ void zumtest::prepareToken(ZmRef<RuntimeDB> db,
     authority.data.actions[readAction] &&
     !authority.data.actions[writeAction]);
 
-  ZtBitmap serviceActions{1U};
+  Zum::ActionBitmap serviceActions{1U};
   serviceActions.set(0);
   Zum::IDVec serviceRoles;
   serviceRoles.push(901);
@@ -1181,7 +1181,7 @@ void zumtest::prepareToken(ZmRef<RuntimeDB> db,
 
   Zum::OpaqueToken refresh;
   ZuCheck(Zum::opaqueIssue(rng, refresh));
-  ZtBitmap refreshActions{2U};
+  Zum::ActionBitmap refreshActions{2U};
   refreshActions.set(readAction).set(writeAction);
   Zum::IDVec refreshScopes;
   refreshScopes.push(7);
