@@ -9,3 +9,4 @@
 - [006 · dashboard display and disclosure repairs](006_overhaul2/index.md) · 2026-12-10
 - [007 · zombie indicator tooltip](007_zombie_tooltip/index.md) · 2026-12-11
 - [008 · selected RAG palette](008_selected_rag_palette/index.md) · 2026-12-11
+- [009 · detail field names and queue units](009_detail_field_names/index.md) · 2026-12-11

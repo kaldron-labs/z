@@ -86,10 +86,10 @@ public:
     details->display(detail);
     details->decorate({this, [](Browser *self, GtkTreeIter iter, ZuCSpan field) -> const char * {
       int type = 0;
-      if (field == "id" || field == "ID" || field == "addr" || field == "name" ||
+      if (field == "id" || field == "addr" || field == "name" ||
 	  field == "self") type = accent(iter);
-      else if (field == "Owner") type = ownerAccent(iter);
-      else if (field == "rag" || field == "RAG") return self->color(severity(iter));
+      else if (field == "owner") type = ownerAccent(iter);
+      else if (field == "rag") return self->color(severity(iter));
       return type ? self->color(type) : nullptr;
     }});
     m_action = gtk_button_new();

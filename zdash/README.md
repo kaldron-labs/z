@@ -376,8 +376,16 @@ Hash summaries use the primary index for the entry count and show the total
 resize count across the indices.
 
 In Queues, sort by Full/s to find recent overflows and compare Drain/s for
-queues with similar occupancy. Activate the Owner cell or use **Open owner**
-in the details pane. On a link, **Open multiplexer** follows the engine's
+queues with similar occupancy and the same drain unit. Depth unit describes
+what is currently queued. Drain unit describes what leaves the queue per
+second. For example, a TCP receive queue holds buffers and measures drain in
+bytes per second. Items are queue entries that the producer counts without
+a more specific unit. A positive Depth change/s means the queue grew between
+samples. Queue details use field IDs such as `depthUnit` and `drainRate`.
+When present, `rag` is the final detail field.
+
+Activate the Owner cell or use **Open owner** in the details pane.
+On a link, **Open multiplexer** follows the engine's
 multiplexer. A multiplexer offers its related queues and engines. These
 actions stay within the same publisher. An unavailable target leaves the
 source selected and the known owner identity visible.

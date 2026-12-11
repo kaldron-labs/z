@@ -20,32 +20,38 @@ struct BrowserFields {
     HeapGrowth, Activity, EntryGrowth, IndexID, Owner, Unit, Level, Backlog, DrainUnit,
     Drain, Full, FullRate, RxCalls, RxBytes, TxCalls, TxBytes, Calls, Bytes,
     CallRate, ByteRate, LL, Priority, RxConfigured, TxConfigured, RxRange, TxRange,
-    Protocol, CacheLoads, HitRate, NColumns
+    Protocol, CacheLoads, HitRate, CapacityUnit, NColumns
   };
   enum { ThreadAccent = 8, QueueAccent, DBAccent };
 
   struct Column {
     const char *label;
     bool numeric;
+    const char *field;
   };
   static constexpr Column Columns[NColumns]{
-    {"", false}, {"ID", false}, {"RAG", false}, {"TID", true}, {"CPU", true},
-    {"Allocated", true}, {"Fallback allocations", true}, {"Global peak", true},
+    {"", false}, {"ID", false, "id"}, {"RAG", false, "rag"}, {"TID", true}, {"CPU", true},
+    {"Allocated", true, "allocated"}, {"Fallback allocations", true, "fallbackAllocations"},
+    {"Global peak", true, "globalPeak"},
     {"Size", true}, {"Alignment", true}, {"Partition", true}, {"Sharded", false},
     {"State", false}, {"Threads", true}, {"Up", true}, {"Down", true},
-    {"Failed", true}, {"Links", true}, {"Count", true}, {"Load", true},
-    {"Resizes", true}, {"Cache misses", true}, {"Tables", true},
+    {"Failed", true}, {"Links", true}, {"Count", true, "count"}, {"Load", true},
+    {"Resizes", true, "resizes"}, {"Cache misses", true}, {"Tables", true},
     {"Rows", true}, {"Footprint", true}, {"Basis", false},
-    {"Growth (B/s)", true}, {"Misses/s", true},
-    {"Blocks/s", true}, {"Allocations/s", true}, {"Entries/s", true}, {"Index", true},
-    {"Owner", false}, {"Unit", false}, {"Level", true}, {"Backlog/s", true},
-    {"Drain unit", false},
-    {"Drain/s", true}, {"Full", true}, {"Full/s", true},
+    {"Growth (B/s)", true, "growthRate"}, {"Misses/s", true, "missRate"},
+    {"Blocks/s", true, "blockRate"}, {"Allocations/s", true, "allocationRate"},
+    {"Entries/s", true, "entryRate"}, {"Index", true},
+    {"Owner", false, "owner"}, {"Depth unit", false}, {"Level", true, "level"},
+    {"Depth change/s", true, "depthChangeRate"}, {"Drain unit", false},
+    {"Drain/s", true, "drainRate"}, {"Full", true}, {"Full/s", true, "fullRate"},
     {"Rx calls", true}, {"Rx bytes", true}, {"Tx calls", true}, {"Tx bytes", true},
-    {"Calls", true}, {"Bytes", true}, {"Calls/s", true}, {"Bytes/s", true},
+    {"Calls", true, "calls"}, {"Bytes", true, "bytes"},
+    {"Calls/s", true, "callRate"}, {"Bytes/s", true, "byteRate"},
     {"Low latency", false}, {"Priority", true}, {"Configured Rx", true},
-    {"Configured Tx", true}, {"Effective Rx", false}, {"Effective Tx", false},
-    {"Protocol", false}, {"Cache loads", true}, {"Hit rate", true}
+    {"Configured Tx", true}, {"Effective Rx", false, "rxBufRange"},
+    {"Effective Tx", false, "txBufRange"},
+    {"Protocol", false}, {"Cache loads", true}, {"Hit rate", true},
+    {"Capacity unit", false}
   };
 
   struct Value {
@@ -145,6 +151,17 @@ struct BrowserFields {
   static int severity(GtkTreeIter &iter) {
     return reinterpret_cast<Iter *>(&iter)->cdispatch(
       [](auto, auto ptr) -> int { return ptr->rag(); });
+  }
+
+  static const char *queueUnitName(int unit) {
+    switch (unit) {
+      case Ztc::QueueUnit::Count: return "items";
+      case Ztc::QueueUnit::Bytes: return "bytes";
+      case Ztc::QueueUnit::Packets: return "packets";
+      case Ztc::QueueUnit::Buffers: return "buffers";
+      case Ztc::QueueUnit::Tasks: return "tasks";
+      default: return nullptr;
+    }
   }
 
   static Value value(GtkTreeIter &iter, unsigned column) {
@@ -270,12 +287,10 @@ struct BrowserFields {
 	    if (d.ownerEngineID) v.text << d.ownerEngineID << " / ";
 	    v.text << (d.ownerObjectID ? d.ownerObjectID : d.ownerID);
 	    v.valid = bool(v.text);
-	  } else if (column == Unit || column == DrainUnit) {
-	    auto unit = column == Unit ? d.occupancyUnit : d.departureUnit;
-	    if (unit) v.str(ZuSwitch::dispatch<Ztc::QueueUnit::Names::N>(
-	      unit, [](auto i) -> ZuCSpan { return ZuType<i, Ztc::QueueUnit::Names>{}; },
-	      ZuCSpan{}));
-	  } else if (column == Level && d.size && hasValue(d.size) && hasValue(d.count) &&
+	  } else if (column == Unit) v.str(queueUnitName(d.occupancyUnit));
+	  else if (column == CapacityUnit) v.str(queueUnitName(d.capacityUnit));
+	  else if (column == DrainUnit) v.str(queueUnitName(d.departureUnit));
+	  else if (column == Level && d.size && hasValue(d.size) && hasValue(d.count) &&
 	      d.occupancyUnit && hasValue(d.occupancyUnit) &&
 	      d.occupancyUnit == d.capacityUnit) v.ratio(double(d.count) / d.size);
 	  else if (column == Backlog) v.rate(ptr->item->rates[0].perSec);
@@ -320,7 +335,7 @@ struct BrowserFields {
 	static constexpr unsigned c[]{Identity, Count, EntryGrowth, Resizes, Health};
 	return c;
       } else if constexpr (ZuIsSame<T, Queue>{}) {
-	static constexpr unsigned c[]{Owner, Unit, Level, Backlog, Drain, DrainUnit, FullRate};
+	static constexpr unsigned c[]{Owner, Level, Backlog, Drain, FullRate};
 	return c;
       } else if constexpr (ZuIsSame<T, Mx>{}) {
 	static constexpr unsigned c[]{RxRange, TxRange};
@@ -352,6 +367,9 @@ struct BrowserFields {
 	} else if constexpr (ZuIsSame<T, Queue>{}) {
 	  if (field == "count") return Count;
 	  if (field == "full") return Full;
+	  if (field == "occupancyUnit") return Unit;
+	  if (field == "capacityUnit") return CapacityUnit;
+	  if (field == "departureUnit") return DrainUnit;
 	} else if constexpr (ZuIsSame<T, Link>{}) {
 	  if (field == "rxCalls") return RxCalls;
 	  if (field == "rxBytes") return RxBytes;
@@ -367,8 +385,8 @@ struct BrowserFields {
     } else {
       if (index >= extras.length()) return extras.length();
       id = extras[index];
-      label = gettext(Columns[id].label);
     }
+    if (!field) label = Columns[id].field;
     numeric = Columns[id].numeric;
     if (id == Health) text << healthName(severity(iter));
     else {
