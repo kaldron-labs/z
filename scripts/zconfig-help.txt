@@ -28,6 +28,8 @@ Configure Z in a separate Ninja build directory.
   --pkt-mlx, --pkt-sf          Enable Mellanox (-M) or Solarflare
   --brotli                    Enable TLS Brotli support
   --pgext                     Enable PostgreSQL server extensions
+  --db-pq-use-pgxs            Use PostgreSQL extension types in ZdbPQ (default)
+  --no-db-pq-use-pgxs         Use built-in PostgreSQL types in ZdbPQ
   --net-filter                 Enable network filtering; -F
   --qlog                      Enable QUIC qlog; -Q
   --no-FLAG                   Disable a boolean option

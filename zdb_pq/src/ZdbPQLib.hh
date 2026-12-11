@@ -11,6 +11,10 @@
 
 #include <zof/ZuLib.hh>
 
+#ifndef ZdbPQ_USE_PGXS
+#define ZdbPQ_USE_PGXS 1
+#endif
+
 #ifdef _WIN32
 
 #ifdef ZdbPQ_EXPORTS

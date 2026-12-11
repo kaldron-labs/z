@@ -98,6 +98,195 @@ ZfStruct(, (DiagTwo, FB),
   (b, (Ctor<1>), Int64));
 Zfb::AsTable<"test.DiagTwo"> ZfbFmt(DiagTwo *);
 
+struct CodecRow {
+  uint64_t		id;
+  int8_t		i8;
+  uint8_t		u8;
+  uint16_t		u16;
+  uint32_t		u32;
+  int128_t		i128;
+  uint128_t		u128;
+  ZuFixed		fixed;
+  ZuDecimal		decimal;
+  ZuTime		time;
+  ZuDateTime		dateTime;
+  ZtBitmap		bitmap;
+  ZtArray<int8_t>	i8Vec;
+  ZtArray<uint8_t>	u8Vec;
+  ZtArray<uint16_t>	u16Vec;
+  ZtArray<uint32_t>	u32Vec;
+  ZtArray<uint64_t>	u64Vec;
+  ZtArray<int128_t>	i128Vec;
+  ZtArray<uint128_t>	u128Vec;
+  ZtArray<ZuFixed>	fixedVec;
+  ZtArray<ZuDecimal>	decimalVec;
+  ZtArray<ZuTime>	timeVec;
+  ZtArray<ZuDateTime>	dateTimeVec;
+};
+
+ZfStruct(, (CodecRow, FB),
+  (i8,		(Ctor<1>, Mutable),		Int8),
+  (u8,		(Ctor<2>, Mutable),		UInt8),
+  (u16,		(Ctor<3>, Mutable, Keys<1>, Group<1>),	UInt16),
+  (u32,		(Ctor<4>, Mutable),		UInt32),
+  (i128,	(Ctor<5>, Mutable),		Int128),
+  (u128,	(Ctor<6>, Mutable),		UInt128),
+  (fixed,	(Ctor<7>, Mutable),		Fixed),
+  (decimal,	(Ctor<8>, Mutable),		Decimal),
+  (time,	(Ctor<9>, Mutable),		Time),
+  (dateTime,	(Ctor<10>, Mutable),		DateTime),
+  (bitmap,	(Ctor<11>, Mutable),		UDT),
+  (i8Vec,	(Ctor<12>, Mutable, Keys<1>, Descend<1>),	Int8Vec),
+  (id,		(Ctor<0>, (Keys<0, 1>)),		UInt64),
+  (u8Vec,	(Ctor<13>, Mutable),		UInt8Vec),
+  (u16Vec,	(Ctor<14>, Mutable),		UInt16Vec),
+  (u32Vec,	(Ctor<15>, Mutable),		UInt32Vec),
+  (u64Vec,	(Ctor<16>, Mutable),		UInt64Vec),
+  (i128Vec,	(Ctor<17>, Mutable),		Int128Vec),
+  (u128Vec,	(Ctor<18>, Mutable),		UInt128Vec),
+  (fixedVec,	(Ctor<19>, Mutable),		FixedVec),
+  (decimalVec,	(Ctor<20>, Mutable),		DecimalVec),
+  (timeVec,	(Ctor<21>, Mutable),		TimeVec),
+  (dateTimeVec,	(Ctor<22>, Mutable),		DateTimeVec));
+Zfb::AsTable<"test.CodecRow"> ZfbFmt(CodecRow *);
+static constexpr char CodecID[] = "codec_fixture";
+
+static CodecRow codecRow(bool populated)
+{
+  CodecRow row{};
+  const int128_t high = (int128_t(1) << 125) + 1;
+  const uint128_t top = ~uint128_t(0);
+  row.id = UINT64_MAX;
+  row.i8 = INT8_MIN;
+  row.u8 = UINT8_MAX;
+  row.u16 = UINT16_MAX;
+  row.u32 = UINT32_MAX;
+  row.i128 = -high;
+  row.u128 = top;
+  row.fixed = ZuFixed{"-12.34", 2};
+  row.decimal = ZuDecimal{"123.000000000000000001"};
+  row.time = ZuTime{-1, 999999999};
+  row.dateTime = ZuDateTime{ZuDateTime::Julian{-1}, 86399, 999999999};
+  if (populated) {
+    row.bitmap = ZtBitmap{"0,63,64,130"};
+    row.bitmap.length(256);
+    row.i8Vec = {INT8_MIN, -1, 0, INT8_MAX};
+    row.u8Vec = {0, 1, UINT8_MAX};
+    row.u16Vec = {0, 1, UINT16_MAX};
+    row.u32Vec = {0, 1, UINT32_MAX};
+    row.u64Vec = {0, 1, UINT64_MAX};
+    row.i128Vec = {-high, 0, high};
+    row.u128Vec = {0, 1, top};
+    row.fixedVec = {ZuFixed{"-1.25", 2}, ZuFixed{"1.25", 2}};
+    row.decimalVec = {ZuDecimal{"-1.000000000000000001"}, row.decimal};
+    row.timeVec = {row.time, ZuTime{0, 0}, ZuTime{0, 1}};
+    row.dateTimeVec = {row.dateTime, ZuDateTime{ZuDateTime::Julian{0}, 0, 1}};
+  }
+  return row;
+}
+
+static bool matchCodecRow(const CodecRow &row, const CodecRow &expected)
+{
+  return row.id == expected.id &&
+    row.i8 == expected.i8 && row.u8 == expected.u8 && row.u16 == expected.u16 &&
+    row.u32 == expected.u32 && row.i128 == expected.i128 && row.u128 == expected.u128 &&
+    row.fixed == expected.fixed && row.decimal == expected.decimal &&
+    row.time == expected.time && row.dateTime == expected.dateTime &&
+    row.bitmap == expected.bitmap && row.bitmap.length() == expected.bitmap.length() &&
+    row.i8Vec == expected.i8Vec && row.u8Vec == expected.u8Vec &&
+    row.u16Vec == expected.u16Vec && row.u32Vec == expected.u32Vec &&
+    row.u64Vec == expected.u64Vec && row.i128Vec == expected.i128Vec &&
+    row.u128Vec == expected.u128Vec && row.fixedVec == expected.fixedVec &&
+    row.decimalVec == expected.decimalVec && row.timeVec == expected.timeVec &&
+    row.dateTimeVec == expected.dateTimeVec;
+}
+
+static void codecBindings(Zi::IOBufAllocator *allocator)
+{
+  ZuTestScopeRT(codecBindings);
+  using namespace Zdb_;
+  SchemaBuf schema(Zfb::SchemaOut::Schema<CodecRow>::Size);
+  Zfb::saveSchema<CodecRow>(schema);
+  auto opened = ZmBlock<OpenResult>{}([&schema, allocator](auto wake) {
+    db->store()->open(false, IDString{CodecID}, ZfVFields<CodecRow>(), ZfVKeyFields<CodecRow>(),
+      Schema::from<CodecRow>(schema), appBufAllocFn(allocator), ZuMv(wake));
+  });
+  ZuCheckRT(opened.is<OpenData>());
+  if (!opened.is<OpenData>()) return;
+  auto &state = opened.p<OpenData>();
+  auto table = state.storeTbl;
+  ZuGuard close{[table] { ZmBlock<>{}([table](auto wake) { table->close(ZuMv(wake)); }); }};
+  UN un = state.un[0] == nullUN() ? 0 : state.un[0] + 1;
+  SN sn = state.sn == nullSN() ? 0 : state.sn + 1;
+  auto write = [table, allocator, &un, &sn]<
+    template <typename> class Filter>(const CodecRow &row, VN vn) {
+    Builder fbb{allocator->allocBuf(), Zfb::BufferAlign<CodecRow>::N};
+    auto nested = fbb.startNested();
+    auto data = fbb.endNested(nested, Zfb::save<ZuFacet::FB, Filter>(fbb, row));
+    fbb.finish(saveMsg(fbb, saveRecord(fbb, CodecID, un++, sn++, vn, 0, data),
+      Msg::Tag::Replication));
+    return ZmBlock<bool>{}([table, buf = saveHdr(fbb)](auto wake) mutable {
+      table->write(ZuMv(buf), [wake = ZuMv(wake)](ZmRef<IOBuf>, CommitResult result) mutable {
+	wake(result.is<void>());
+      });
+    });
+  };
+  auto keyBuf = [allocator](const auto &key) {
+    Builder fbb{allocator->allocBuf(), Zfb::BufferAlign<ZuDecay<decltype(key)>>::N};
+    fbb.finish(Zfb::save(fbb, key));
+    return fbb.buf();
+  };
+  auto find = [table, &keyBuf](const CodecRow &row) {
+    auto key = keyBuf(ZuStructKey<0>(row));
+    return ZmBlock<RowResult>{}([table, buf = ZuMv(key)](auto wake) mutable {
+      table->find(0, ZuMv(buf), ZuMv(wake));
+    });
+  };
+  auto check = [&find](const CodecRow &expected) {
+    auto result = find(expected);
+    if (!result.is<RowData>()) return false;
+    auto bytes = record_(msg_(result.p<RowData>().buf->hdr()))
+      .get<Msg::ZfField(Record, data)>();
+    return Zfb::verify<CodecRow>(bytes) &&
+      matchCodecRow(Zfb::load<CodecRow>(bytes), expected);
+  };
+  auto full = codecRow(true);
+  auto shorter = codecRow(true);
+  shorter.id = UINT64_MAX - 1;
+  shorter.i8Vec = {-4};
+  if (state.count && find(full).is<RowData>())
+    ZuCheckRT(write.template operator()<ZfFieldFilter::Del>(full, -1));
+  if (state.count && find(shorter).is<RowData>())
+    ZuCheckRT(write.template operator()<ZfFieldFilter::Del>(shorter, -1));
+  ZuCheckRT(write.template operator()<ZfFieldFilter::All>(full, 0));
+  ZuCheckRT(write.template operator()<ZfFieldFilter::All>(shorter, 0));
+  ZuCheckRT(check(full), log_("round trip custom scalars and vectors through the store"));
+  using Key = ZuStructKeyT<CodecRow, 1>;
+  for (bool inclusive : {false, true}) {
+    auto outcome = ZmBlock<bool>{}([table, inclusive,
+      buf = keyBuf(ZuStructKey<1>(shorter))](auto wake) mutable {
+      table->select(false, true, inclusive, 1, ZuMv(buf), 3,
+	[wake = ZuMv(wake), inclusive, count = 0U, matched = true]
+	(TupleResult result) mutable {
+	  if (!result.is<TupleData>()) {
+	    wake(result.is<void>() && matched && count == (inclusive ? 2U : 1U));
+	    return;
+	  }
+	  auto key = Zfb::load<Key>(result.p<TupleData>().buf->cspan());
+	  unsigned i = count++ + !inclusive;
+	  matched &= i < 2 && key.p<2>() == (i ? UINT64_MAX : UINT64_MAX - 1);
+	});
+    });
+    ZuCheckRT(outcome, log_("store resumes a mixed key with a signed vector"));
+  }
+  ZuCheckRT(write.template operator()<ZfFieldFilter::Del>(shorter, -1));
+  auto empty = codecRow(false);
+  ZuCheckRT(write.template operator()<ZfFieldFilter::Upd>(empty, 1));
+  ZuCheckRT(check(empty), log_("empty vectors and bitmap round trip through the store"));
+  ZuCheckRT(write.template operator()<ZfFieldFilter::Del>(empty, -1));
+  ZuCheckRT(find(empty).is<void>());
+}
+
 template <typename T>
 static void mismatch(
   PGconn *conn, Zi::IOBufAllocator *allocator, ZuCSpan id, ZuCSpan columns, const char *expected)
@@ -145,6 +334,7 @@ static void mismatch(
   exec(sql);
 }
 
+#if ZdbPQ_USE_PGXS
 static void timeWire(PGconn *conn)
 {
   ZuTestScopeRT(timeWire);
@@ -159,6 +349,7 @@ static void timeWire(PGconn *conn)
     log_("binary ztime round trip preserves both signed 64-bit fields"));
   PQclear(result);
 }
+#endif
 
 static void notice(void *, const char *message)
 {
@@ -174,7 +365,9 @@ static void repairColumns(const char *connect, Zdb_::IOBufAllocFn repairAllocato
   ZuCheckRT(ok, log_("conversion fixture connection"));
   if (!ok) { if (conn) PQfinish(conn); return; }
   PQsetNoticeProcessor(conn, notice, nullptr);
+#if ZdbPQ_USE_PGXS
   ZuTestCallRT(timeWire, conn);
+#endif
   // Reset this fixture's durable stream position before starting at UN zero.
   auto result = PQexec(conn,
     "DROP TABLE IF EXISTS public.repair; DELETE FROM zdb.mrd WHERE tbl='arepair'");
@@ -196,7 +389,15 @@ static void schemaMismatch(const char *connect, Zi::IOBufAllocator *allocator)
     log_("diagnostic fixture connection"));
   if (!ok) { if (conn) PQfinish(conn); return; }
   PQsetNoticeProcessor(conn, notice, nullptr);
-  const char *reserved = "\"_shard\" uint1, \"_un\" uint8, \"_sn\" uint16, \"_vn\" int8, ";
+#if ZdbPQ_USE_PGXS
+  const char *counters = "\"_un\" uint8, \"_sn\" uint16, \"_vn\" int8, ";
+  const char *shard = "\"_shard\" uint1, ";
+#else
+  const char *counters = "\"_un\" bytea, \"_sn\" bytea, \"_vn\" int8, ";
+  const char *shard = "\"_shard\" bytea, ";
+#endif
+  ZtString<> reserved;
+  reserved << shard << counters;
   ZtString<> columns;
   columns << reserved << "a int4";
   ZuTestCallRT(mismatch<DiagOne>, conn, allocator, "repair_diag_one", columns, "field[0]={id=a");
@@ -209,9 +410,9 @@ static void schemaMismatch(const char *connect, Zi::IOBufAllocator *allocator)
   columns.null(); columns << reserved << "a int8";
   ZuTestCallRT(mismatch<DiagTwo>, conn, allocator, "repair_diag_missing", columns,
       "matched=1 nFields=2");
+  columns.null(); columns << "\"_shard\" int4, " << counters << "a int8";
   ZuTestCallRT(mismatch<DiagOne>, conn, allocator, "repair_diag_reserved",
-    "\"_shard\" int4, \"_un\" uint8, \"_sn\" uint16, \"_vn\" int8, a int8",
-    "failed=1 matched=0 nFields=1");
+    columns, "failed=1 matched=0 nFields=1");
   PQfinish(conn);
 }
 
@@ -290,7 +491,98 @@ static void cursors()
     ZuCheckRT(matched);
     ZuCheckRT(count == (inclusive ? 2 : 1));
   }
+  unsigned rows = ZmBlock<unsigned>{}([](auto wake) {
+    orders->nextKeys<2>(ZuFwdTuple("scan-a", uint64_t{102}), true, 0,
+      [wake = ZuMv(wake), rows = 0U](auto result, unsigned) mutable {
+	using Key = ZuStructKeyT<Order, 2>;
+	if (result.template is<Key>()) ++rows;
+	else wake(rows);
+      });
+  });
+  ZuCheckRT(rows == 0, log_("zero limit selects no rows"));
+  uint64_t count = ZmBlock<uint64_t>{}([](auto wake) {
+    orders->count<2>(ZuFwdTuple("scan-a"), [wake = ZuMv(wake)](auto result) mutable {
+      wake(result.template is<uint64_t>() ? result.template p<uint64_t>() : UINT64_MAX);
+    });
+  });
+  ZuCheckRT(count == 2, log_("count returns native bigint for the unsigned key group"));
 }
+
+#if !ZdbPQ_USE_PGXS
+static void metaMismatch(const char *connect)
+{
+  ZuTestScopeRT(metaMismatch);
+  auto conn = PQconnectdb(connect);
+  ZuGuard disconnect{[conn] { PQfinish(conn); }};
+  bool connected = conn && PQstatus(conn) == CONNECTION_OK;
+  ZuCheckRT(connected);
+  if (!connected) return;
+  auto query = [conn](const char *sql, ExecStatusType status) {
+    auto result = PQexec(conn, sql);
+    if (result && PQresultStatus(result) == status) return result;
+    log(PQerrorMessage(conn));
+    PQclear(result);
+    return static_cast<PGresult *>(nullptr);
+  };
+  bool stopped = db->stop();
+  ZuCheckRT(stopped);
+  if (!stopped) return;
+  auto snapshot = "SELECT "
+    "(SELECT jsonb_agg(m ORDER BY tbl, shard) FROM zdb.mrd m)::text, "
+    "(SELECT jsonb_agg(o ORDER BY \"_shard\", \"_un\") FROM public.\"order\" o)::text";
+  auto before = query(snapshot, PGRES_TUPLES_OK);
+  ZuGuard clearBefore{[before] { PQclear(before); }};
+  struct Change {
+    const char	*alter;
+    const char	*restore;
+    const char	*error;
+  };
+  const Change changes[] = {
+    {"ALTER TABLE zdb.meta ALTER COLUMN value TYPE text USING encode(value, 'hex')",
+      "ALTER TABLE zdb.meta ALTER COLUMN value TYPE bytea USING decode(value, 'hex')",
+      "metadata layout"},
+    {"DELETE FROM zdb.meta WHERE id='storageVersion'",
+      "INSERT INTO zdb.meta VALUES ('storageVersion', int4send(1))", "storageVersion"},
+    {"UPDATE zdb.meta SET value=int4send(2) WHERE id='storageVersion'",
+      "UPDATE zdb.meta SET value=int4send(1) WHERE id='storageVersion'", "storageVersion"},
+    {"UPDATE zdb.meta SET value=int4send(8) WHERE id='nShards'",
+      "UPDATE zdb.meta SET value=int4send(4) WHERE id='nShards'", "shard count"},
+    {"ALTER TABLE zdb.mrd ALTER COLUMN sn TYPE text USING encode(sn, 'hex')",
+      "ALTER TABLE zdb.mrd ALTER COLUMN sn TYPE bytea USING decode(sn, 'hex')",
+      "recovery layout"},
+  };
+  auto store = db->store();
+  for (const auto &change : changes) {
+    auto altered = query(change.alter, PGRES_COMMAND_OK);
+    ZuCheckRT(altered, log_("install incompatible metadata"));
+    if (!altered) continue;
+    PQclear(altered);
+    auto result = ZmBlock<Zdb_::StartResult>{}([store](auto wake) {
+      store->start(ZuMv(wake));
+    });
+    if (result.is<Zdb_::Event>()) {
+      ZtString<> message;
+      message << result.p<Zdb_::Event>();
+      ZuCheckRT(strstr(message.data(), change.error),
+	log_("startup rejects incompatible metadata: ", message));
+    } else {
+      ZuCheckRT(false, log_("startup accepted incompatible metadata"));
+      ZmBlock<Zdb_::StopResult>{}([store](auto wake) { store->stop(ZuMv(wake)); });
+    }
+    auto restored = query(change.restore, PGRES_COMMAND_OK);
+    ZuCheckRT(restored, log_("restore metadata"));
+    if (!restored) break;
+    PQclear(restored);
+  }
+  auto after = query(snapshot, PGRES_TUPLES_OK);
+  ZuGuard clearAfter{[after] { PQclear(after); }};
+  ZuCheckRT(before && after &&
+    !strcmp(PQgetvalue(before, 0, 0), PQgetvalue(after, 0, 0)) &&
+    !strcmp(PQgetvalue(before, 0, 1), PQgetvalue(after, 0, 1)),
+    log_("rejected startup preserves recovery state and application rows"));
+  ZuCheckRT(db->start(), log_("start with restored metadata"));
+}
+#endif
 
 static void storeSize(const char *connect)
 {
@@ -472,6 +764,7 @@ int main(int argc_, char **argv)
 
     auto repairAllocator = Zdb_::tableBufAllocFn<zdbtest::RepairRow>(mx);
     auto replacement = Zdb_::tableBufAllocFn<zdbtest::RepairRow>(mx);
+    auto codecAllocator = Zdb_::registerAppBufAllocator<CodecRow>(mx);
     auto diagnosticAllocator = Zdb_::registerAppBufAllocator<>(mx);
     if (!mx->start()) throw ZeEXCEPT(Fatal, "zdbpqtest", "multiplexer start failed");
     if (!db->start()) throw ZeEXCEPT(Fatal, "zdbpqtest", "Zdb start failed");
@@ -666,8 +959,12 @@ int main(int argc_, char **argv)
     ZuCHECK(active, "DB remains active after repeated inserts");
 
     ZuTestCall(repairColumns, options.connect.data(), repairAllocator, replacement);
+    ZuTestCall(codecBindings, codecAllocator);
     ZuTestCall(cursors);
     ZuTestCall(schemaMismatch, options.connect.data(), diagnosticAllocator);
+#if !ZdbPQ_USE_PGXS
+    ZuTestCall(metaMismatch, options.connect.data());
+#endif
 
     db->stop(); // closes all tables
 

@@ -1,9 +1,8 @@
-# ZdbPQ: PostgreSQL backing store and native types
+# ZdbPQ PostgreSQL backing store
 
 ZdbPQ implements a PostgreSQL backing store for [Zdb](../zdb/README.md), using
 libpq asynchronously through `ZiEventLoop`. It translates reflected table/key
-metadata to prepared SQL and uses binary values for runtime I/O. The separate
-PostgreSQL `zof` extension supplies Z decimal, time and bitmap types.
+metadata to prepared SQL and uses binary values for runtime I/O.
 Enable PostgreSQL support when configuring; see [dependencies](../docs/dependencies.md).
 
 ## Store integration
@@ -19,6 +18,69 @@ store implementation. The SQL builder supports composite keys and mixed-order
 continuations; the benchmark below shows generated queries and database plans.
 [Zdb's lifecycle guide](../zdb/README.md#lifecycle-init-start-stop-final) describes
 application activation, quiescence and finalization.
+
+## Storage format
+
+The default build (`--db-pq-use-pgxs`) uses the PostgreSQL extensions `uint`
+and `zof`. Use `--no-db-pq-use-pgxs` or set `Z_DB_PQ_USE_PGXS=OFF` in CMake
+for portable storage on a fresh database. Both builds require libpq 16 or
+later. The independent `--pgext` option builds the native server extensions.
+The storage choice applies to a database at creation.
+
+Portable storage uses built-in types. It places fixed-width, sortable encodings
+in `bytea` and uses `bytea[]` for vectors of those types. Its `zdb.meta` table
+records encoding version 1 and the configured shard count. The store creates
+its schema and uses it directly from the application.
+
+### SQL inspection
+
+After the portable store has initialized the database, a schema owner can
+install the version 1 display functions with the file in the ZdbPQ runtime
+package. Point `ZDB_CONNECT` at the writer endpoint for Aurora.
+
+```sh
+psql "$ZDB_CONNECT" -X --set=ON_ERROR_STOP=1 --single-transaction \
+  --file=/usr/share/zof/zdb_pq/display-v1.sql
+```
+
+For a custom prefix, use its local installed data path. A database owner can
+delegate installation to a role with `CREATE` and `USAGE` on `zdb`. Reapply
+the same file to replace definitions owned by the installation role. Readers
+need `SELECT` on the queried tables, `USAGE` on `zdb`, and `EXECUTE` on the
+display functions and their helper. For example, after creating a reader role
+and granting table access, run these grants as the schema and function owner.
+
+```sql
+GRANT USAGE ON SCHEMA zdb TO zdb_reader;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA zdb TO zdb_reader;
+```
+
+The functions are optional for store operation. Each takes one `bytea`
+argument and returns `text`. The number in an integer function name is its
+bit width. SQL null and malformed byte widths produce SQL null.
+
+| Functions | Output |
+| --- | --- |
+| `zdb.uint8_text`, `zdb.uint16_text`, `zdb.uint32_text`, `zdb.uint64_text`, `zdb.uint128_text` | Unsigned base-ten integer |
+| `zdb.int8_text`, `zdb.int128_text` | Signed base-ten integer |
+| `zdb.fixed_text`, `zdb.decimal_text` | Exact decimal at scale 10¹⁸, with insignificant fractional zeros removed and `NaN` for the sentinel |
+| `zdb.time_text`, `zdb.datetime_text` | UTC with nine fractional digits for canonical values in years 0001–9999, or the exact signed pair `(seconds,nanoseconds)` |
+| `zdb.bitmap_text` | Ascending bit numbers and inclusive ranges, or empty text for the empty set |
+
+```sql
+SELECT zdb.uint128_text('\xffffffffffffffffffffffffffffffff');
+SELECT zdb.int8_text('\x00');
+SELECT zdb.fixed_text('\x80000000000000001121d33597384000');
+SELECT zdb.decimal_text('\x80000000000000000000000000000001');
+SELECT zdb.time_text('\x7fffffffffffffff800000003b9ac9ff');
+SELECT zdb.datetime_text('\x80000000000000008000000000000000');
+SELECT zdb.bitmap_text('\x80000000000000000000000000000003');
+
+SELECT zdb.uint8_text(value)
+FROM unnest(ARRAY['\xff'::bytea, '\x00'::bytea])
+  WITH ORDINALITY AS vector(value, ordinal)
+ORDER BY ordinal;
+```
 
 ## PostgreSQL type extension
 
@@ -123,12 +185,34 @@ not part of `make test` and has no timing threshold.
 
 ## Integration tests
 
-Use a disposable database: these tests create tables and modify fixture rows.
-From the repository root, after deploying the extensions to the test server:
+Use a disposable database because these tests create tables and modify fixture
+rows. For the default build, deploy the extensions before running them.
+From the repository root:
 
 ```sh
 ./zconfig.sh --components db_pq --integration-modules zdb_pq
 ZDB_CONNECT='host=/tmp dbname=test' make -C zdb_pq/itest test
+```
+
+For an opt-in Aurora run, configure a separate build and point `ZDB_CONNECT`
+at a disposable database on the writer endpoint. The connecting role must be
+able to create the application tables and the `zdb` schema.
+
+```sh
+./zconfig.sh --components db_pq --integration-modules zdb_pq \
+  --build-dir build/aurora --no-db-pq-use-pgxs
+cmake --build build/aurora --target zdb_pq-integration-tests
+ctest --test-dir build/aurora -L '^zdb_pq-integration$' --output-on-failure
+psql "$ZDB_CONNECT" -X -Atc 'SHOW server_version'
+```
+
+Apply the packaged display SQL twice as the schema owner using the install
+command above. Give a separate reader the grants above and `SELECT` on
+`zdb.meta`, then run the same fixture used against local PostgreSQL.
+
+```sh
+psql "$ZDB_READER_CONNECT" -X --set=ON_ERROR_STOP=1 --single-transaction \
+  --file=zdb_pq/itest/display.sql
 ```
 
 `itest/zdbsagatest` uses four DB shards on distinct scheduler threads. The

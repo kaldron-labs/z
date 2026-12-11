@@ -200,6 +200,222 @@ static void vectorLayout()
       "fixed vector wire size");
 }
 
+template <typename P>
+static ZuBSpan wire(const ZdbPQ::Value &value)
+{
+  constexpr unsigned I = ZdbPQ::Value::Index<P>{};
+  return ZuBSpan{ZuCSpan{value.data<I>(), value.length<I>()}};
+}
+
+template <typename P, typename T>
+static bool wireRoundTrip(T input, ZuBSpan expected)
+{
+  constexpr unsigned I = ZdbPQ::Value::Index<P>{};
+  ZdbPQ::Value param{P{input}}, result;
+  auto bytes = wire<P>(param);
+  return bytes == expected &&
+    result.load<I>(reinterpret_cast<const char *>(expected.data()), expected.length()) &&
+    T(result.p<P>().v) == input &&
+    !result.load<I>(reinterpret_cast<const char *>(expected.data()), expected.length() - 1);
+}
+
+template <typename P, typename T>
+static bool unsignedWire(T input)
+{
+  uint8_t bytes[sizeof(T)];
+  for (unsigned i = 0; i < sizeof(T); ++i)
+    bytes[i] = uint8_t(input >> ((sizeof(T) - i - 1)<<3));
+  return wireRoundTrip<P>(input, bytes);
+}
+
+static void scalarWire()
+{
+  ZuTestScope(scalarWire);
+  using namespace ZdbPQ;
+  ZuCHECK(unsignedWire<UInt8>(uint8_t(0xff)), "unsigned 8-bit maximum");
+  ZuCHECK(unsignedWire<UInt16>(uint16_t(0xabcd)), "unsigned 16-bit byte order");
+  ZuCHECK(unsignedWire<UInt32>(uint32_t(0xfedcba98)), "unsigned 32-bit byte order");
+  ZuCHECK(unsignedWire<UInt64>(uint64_t(0x0123456789abcdef)), "unsigned 64-bit byte order");
+  ZuCHECK(unsignedWire<UInt128>(~uint128_t(0)), "unsigned 128-bit maximum");
+  constexpr auto Min = int128_t(uint128_t(1)<<127);
+  constexpr auto Max = int128_t(~(uint128_t(1)<<127));
+#if ZdbPQ_USE_PGXS
+  uint8_t min8[] = {0x80}, zero8[] = {0}, max8[] = {0x7f};
+  uint8_t min128[16] = {0x80}, zero128[16] = {}, max128[16];
+  memset(max128, 0xff, sizeof(max128));
+  max128[0] = 0x7f;
+#else
+  uint8_t min8[] = {0}, zero8[] = {0x80}, max8[] = {0xff};
+  uint8_t min128[16] = {}, zero128[16] = {0x80}, max128[16];
+  memset(max128, 0xff, sizeof(max128));
+#endif
+  ZuCHECK(wireRoundTrip<Int8>(int8_t(-128), min8), "signed 8-bit minimum");
+  ZuCHECK(wireRoundTrip<Int8>(int8_t(0), zero8), "signed 8-bit zero");
+  ZuCHECK(wireRoundTrip<Int8>(int8_t(127), max8), "signed 8-bit maximum");
+  ZuCHECK(wireRoundTrip<Int128>(Min, min128), "signed 128-bit minimum");
+  ZuCHECK(wireRoundTrip<Int128>(int128_t(0), zero128), "signed 128-bit zero");
+  ZuCHECK(wireRoundTrip<Int128>(Max, max128), "signed 128-bit maximum");
+  ZuCHECK(wireRoundTrip<Decimal>(ZuDecimal::null(), min128), "Decimal sentinel");
+  uint8_t unit[16] = {};
+  unit[0] = zero128[0];
+  unit[15] = 1;
+  ZuCHECK(wireRoundTrip<Decimal>(int128_t(1), unit), "Decimal unit at scale 10^18");
+#if !ZdbPQ_USE_PGXS
+  Value a{Int128{Min}}, b{Int128{0}}, c{Int128{Max}};
+  ZuCHECK(wire<Int128>(a) < wire<Int128>(b) && wire<Int128>(b) < wire<Int128>(c),
+    "portable signed byte order");
+#endif
+}
+
+struct CodecRow {
+  ZuFixed fixed;
+  ZuDateTime date;
+  ZtArray<ZuTime> times;
+  ZtBitmap bitmap;
+};
+ZfStruct(, (CodecRow, FB),
+  (fixed,, Fixed), (date,, DateTime), (times,, TimeVec), (bitmap,, UDT));
+Zfb::AsTable<"test.CodecRow"> ZfbFmt(CodecRow *);
+
+static void codecTuple()
+{
+  ZuTestScopeRT(codecTuple);
+  using namespace ZdbPQ;
+  auto schemaBytes = ZtScratch(Zfb::Buffer, 0);
+  Zfb::saveSchema<CodecRow>(schemaBytes);
+  auto schema = Zdb_::Schema::from<CodecRow>(schemaBytes);
+  auto native = ZfVFields<CodecRow>();
+  auto fields = ZtScratch(XFields, 4);
+  fields.push(XField{"fixed", native[0], schema.field("fixed"), Value::Index<Fixed>{}});
+  fields.push(XField{"date", native[1], schema.field("date"), Value::Index<DateTime>{}});
+  fields.push(XField{"times", native[2], schema.field("times"), Value::Index<TimeVec>{}});
+  fields.push(XField{"bitmap", native[3], schema.field("bitmap"), Value::Index<Bitmap>{}});
+  OIDs oids;
+  oids.init(Value::Index<Time>{}, 17);
+  Value prior;
+  for (unsigned pass = 0; pass < 4; ++pass) {
+    auto fixed = pass == 0 ? ZuFixed{12, 1} : pass == 1 ? ZuFixed{1200, 3} : ZuFixed{};
+    auto instant = pass == 0 ? ZuTime{-1, 999999999} : pass == 1 ? ZuTime{0, 1} : ZuTime{};
+    CodecRow row{fixed, ZuDateTime{instant}, {}, {}};
+    if (pass < 3) row.times = {ZuTime{-1, -1}, ZuTime{0, 1000000000}, ZuTime{}};
+    if (pass < 3) {
+      row.bitmap.data.length(3);
+      row.bitmap.data[0] = 1;
+      row.bitmap.data[1] = 0x100;
+      row.bitmap.data[2] = 0;
+    }
+    Zfb::IOBuilder<> input{localBufAllocator()->allocBuf()};
+    input.finish(Zfb::save(input, row));
+    auto source = input.buf();
+    Zfb::TableView fbo{Zfb::root(source->cspan())};
+    auto parts = ZtScratch(VarBufParts, 2);
+    unsigned size = planTuple(parts, 4, fields, fields, fbo);
+    ZuCheckRT(size == vecSize(row.times.length(), sizeof(Time)) +
+      (row.bitmap.data.length() + BitmapHdrWords) * sizeof(BitmapWord),
+      log_("tuple plans the vector and bitmap widths"));
+    if (size == UINT_MAX) continue;
+    auto bytes = ZtScratch(VarBuf, size, size);
+    auto params = ZtScratch(Tuple, 4);
+    loadTuple(params, bytes.span(), parts.cspan(), oids, 4, fields, fields, fbo);
+    if (pass == 0) prior = params[0];
+    if (pass == 1)
+      ZuCheckRT(wire<Fixed>(prior) == wire<Fixed>(params[0]),
+	log_("fixed values with different decimal places use equal keys"));
+    if (pass < 2) {
+      uint8_t expected[16] = {};
+      if (pass == 0) {
+	memset(expected, 0xff, 8);
+	expected[12] = 0x3b;
+	expected[13] = 0x9a;
+	expected[14] = 0xc9;
+	expected[15] = 0xff;
+      } else {
+	expected[15] = 1;
+      }
+#if !ZdbPQ_USE_PGXS
+      expected[0] ^= 0x80;
+      expected[8] ^= 0x80;
+#endif
+      ZuCheckRT(wire<DateTime>(params[1]) == ZuBSpan{expected},
+	log_("exact timestamp bytes on either side of the epoch"));
+    }
+    constexpr unsigned BitmapIx = Value::Index<Bitmap>{};
+    ZuCheckRT(params[3].data<BitmapIx>() != nullptr, log_("empty bitmap is a binary parameter"));
+    auto words = wire<Bitmap>(params[3]);
+    if (pass < 3) {
+      uint8_t expected[24] = {};
+      expected[7] = 1;
+      expected[14] = 1;
+      ZuBSpan bitmap{words.data() + BitmapHdrWords * sizeof(BitmapWord), sizeof(expected)};
+      ZuCheckRT(bitmap == ZuBSpan{expected}, log_("big-endian bitmap words keep trailing zero"));
+    }
+    auto results = ZtScratch(Tuple, 4);
+    for (unsigned i = 0; i < 4; ++i) {
+      Value value;
+      auto ok = ZuSwitch::dispatch<Value::N>(fields[i].type,
+	[&value, &param = params[i]](auto I) {
+	  return value.load<I>(param.data<I>(), param.length<I>());
+	});
+      ZuCheckRT(ok, log_("load tuple result"));
+      if (!ok) return;
+      results.push(ZuMv(value));
+    }
+    Builder output{localBufAllocator()->allocBuf()};
+    output.finish(saveTuple(output, fields, fields, 2, results));
+    auto dest = output.buf();
+    ZuCheckRT(dest && Zfb::verify<CodecRow>(dest->cspan()), log_("verify tuple result"));
+    if (!dest) continue;
+    auto view = Zfb::view<CodecRow>(dest->cspan());
+    auto resultFixed = view.get<ZfField(CodecRow, fixed)>();
+    ZuCheckRT(resultFixed.mantissa == ZuFixed{fixed.decimal()}.mantissa,
+      log_("fixed conversion matches native PQ behavior"));
+    auto resultTime = view.get<ZfField(CodecRow, date)>().as_time();
+    ZuCheckRT(resultTime.sec() == instant.sec() && resultTime.nsec() == instant.nsec(),
+      log_("DateTime retains PQ time representation"));
+    auto times = view.get<ZfField(CodecRow, times)>();
+    ZuCheckRT(times.length() == row.times.length(), log_("time vector length"));
+    if (times.length() == row.times.length())
+      for (unsigned i = 0; i < times.length(); ++i)
+	ZuCheckRT(times[i].sec() == row.times[i].sec() && times[i].nsec() == row.times[i].nsec(),
+	  log_("time vector preserves noncanonical components and sentinel"));
+    auto bitmap = view.get<ZfField(CodecRow, bitmap)>();
+    ZuCheckRT(bitmap.data.cspan() == row.bitmap.data.cspan(),
+      log_("bitmap round trip retains all words"));
+  }
+}
+
+static void malformedWire()
+{
+  ZuTestScope(malformedWire);
+  using namespace ZdbPQ;
+  Value value;
+  constexpr unsigned I = Value::Index<Int8Vec>{};
+  uint8_t empty[] = {0, 0, 0, 0,  0, 0, 0, 0,  0, 0, 0, 17};
+  ZuCHECK(value.load<I>(reinterpret_cast<const char *>(empty), sizeof(empty)),
+    "server empty vector has a 12-byte header");
+  const uint8_t one[] = {0, 0, 0, 1,  0, 0, 0, 0,  0, 0, 0, 17,
+    0, 0, 0, 1,  0, 0, 0, 1,  0, 0, 0, 1,  0x42};
+  auto load = [&value](ZuBSpan bytes) {
+    return value.load<I>(reinterpret_cast<const char *>(bytes.data()), bytes.length());
+  };
+  ZuCHECK(load(one), "one fixed-width element");
+  for (unsigned n = 0; n < sizeof(one); ++n)
+    ZuCHECK(!load(ZuBSpan{one, n}), "truncated vector rejected");
+  uint8_t bad[sizeof(one)];
+  memcpy(bad, one, sizeof(one));
+  bad[3] = 2;
+  ZuCHECK(!load(bad), "multidimensional vector rejected");
+  memcpy(bad, one, sizeof(one));
+  bad[19] = 2;
+  ZuCHECK(!load(bad), "unexpected lower bound rejected");
+  memcpy(bad, one, sizeof(one));
+  bad[23] = 0;
+  ZuCHECK(!load(bad), "wrong fixed element width rejected");
+  memset(bad + 20, 0xff, 4);
+  ZuCHECK(!load(bad), "SQL null element rejected");
+  ZuCHECK(!value.load<Value::Index<Bitmap>{}>("0", 1), "unaligned bitmap rejected");
+}
+
 static void paramBounds()
 {
   ZuTestScopeRT(paramBounds);
@@ -535,6 +751,9 @@ int main(int argc, char **argv)
   ZuTestCall(floatWire);
   ZuTestCall(fieldAlignment);
   ZuTestCall(vectorLayout);
+  ZuTestCall(scalarWire);
+  ZuTestCall(codecTuple);
+  ZuTestCall(malformedWire);
   ZuTestCall(paramBounds);
   ZuTestCall(paramLayout);
   ZuTestCall(paramFallback);

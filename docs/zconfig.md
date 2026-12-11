@@ -22,6 +22,12 @@ The contributor profile installs Tree-sitter and the C++ grammar with
 `zverify` on Linux and Windows. The consumer profile omits the verifier.
 [Repository verification](dependencies.md#repository-verification)
 
+Use `--no-db-pq-use-pgxs` to build ZdbPQ for a fresh PostgreSQL database
+that uses built-in storage types. The default `--db-pq-use-pgxs` selects
+the `uint` and `zof` extension types. The independent `--pgext` option
+builds local PostgreSQL server extensions on native Linux.
+[PostgreSQL storage and deployment](../zdb_pq/README.md)
+
 `zconfig` options (both `.sh` and `.ps1`):
 - `--scope SCOPE`
 - `SCOPE` values:

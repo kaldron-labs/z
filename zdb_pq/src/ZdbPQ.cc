@@ -32,43 +32,63 @@ const char *OIDs::name(unsigned i)
     case Value::Index<String>{}: return "text";
     case Value::Index<Bytes>{}: return "bytea";
     case Value::Index<Bool>{}: return "bool";
-    case Value::Index<Int8>{}: return "int1";
-    case Value::Index<UInt8>{}: return "uint1";
+    case Value::Index<Int8>{}: return ZdbPQ_USE_PGXS ? "int1" : "bytea";
+    case Value::Index<UInt8>{}: return ZdbPQ_USE_PGXS ? "uint1" : "bytea";
     case Value::Index<Int16>{}: return "int2";
-    case Value::Index<UInt16>{}: return "uint2";
+    case Value::Index<UInt16>{}: return ZdbPQ_USE_PGXS ? "uint2" : "bytea";
     case Value::Index<Int32>{}: return "int4";
-    case Value::Index<UInt32>{}: return "uint4";
+    case Value::Index<UInt32>{}: return ZdbPQ_USE_PGXS ? "uint4" : "bytea";
     case Value::Index<Int64>{}: return "int8";
-    case Value::Index<UInt64>{}: return "uint8";
+    case Value::Index<UInt64>{}: return ZdbPQ_USE_PGXS ? "uint8" : "bytea";
     case Value::Index<Float>{}: return "float8";
-    case Value::Index<Fixed>{}: return "zdecimal";
-    case Value::Index<Decimal>{}: return "zdecimal";
-    case Value::Index<Time>{}: return "ztime";
-    case Value::Index<DateTime>{}: return "ztime";
-    case Value::Index<Int128>{}: return "int16";
-    case Value::Index<UInt128>{}: return "uint16";
-    case Value::Index<Bitmap>{}: return "zbitmap";
+    case Value::Index<Fixed>{}: return ZdbPQ_USE_PGXS ? "zdecimal" : "bytea";
+    case Value::Index<Decimal>{}: return ZdbPQ_USE_PGXS ? "zdecimal" : "bytea";
+    case Value::Index<Time>{}: return ZdbPQ_USE_PGXS ? "ztime" : "bytea";
+    case Value::Index<DateTime>{}: return ZdbPQ_USE_PGXS ? "ztime" : "bytea";
+    case Value::Index<Int128>{}: return ZdbPQ_USE_PGXS ? "int16" : "bytea";
+    case Value::Index<UInt128>{}: return ZdbPQ_USE_PGXS ? "uint16" : "bytea";
+    case Value::Index<Bitmap>{}: return ZdbPQ_USE_PGXS ? "zbitmap" : "bytea";
     case Value::Index<IP>{}: return "inet";
     case Value::Index<StringVec>{}: return "_text";
     case Value::Index<BytesVec>{}: return "_bytea";
-    case Value::Index<Int8Vec>{}: return "_int1";
-    case Value::Index<UInt8Vec>{}: return "_uint1";
+    case Value::Index<Int8Vec>{}: return ZdbPQ_USE_PGXS ? "_int1" : "_bytea";
+    case Value::Index<UInt8Vec>{}: return ZdbPQ_USE_PGXS ? "_uint1" : "_bytea";
     case Value::Index<Int16Vec>{}: return "_int2";
-    case Value::Index<UInt16Vec>{}: return "_uint2";
+    case Value::Index<UInt16Vec>{}: return ZdbPQ_USE_PGXS ? "_uint2" : "_bytea";
     case Value::Index<Int32Vec>{}: return "_int4";
-    case Value::Index<UInt32Vec>{}: return "_uint4";
+    case Value::Index<UInt32Vec>{}: return ZdbPQ_USE_PGXS ? "_uint4" : "_bytea";
     case Value::Index<Int64Vec>{}: return "_int8";
-    case Value::Index<UInt64Vec>{}: return "_uint8";
-    case Value::Index<Int128Vec>{}: return "_int16";
-    case Value::Index<UInt128Vec>{}: return "_uint16";
+    case Value::Index<UInt64Vec>{}: return ZdbPQ_USE_PGXS ? "_uint8" : "_bytea";
+    case Value::Index<Int128Vec>{}: return ZdbPQ_USE_PGXS ? "_int16" : "_bytea";
+    case Value::Index<UInt128Vec>{}: return ZdbPQ_USE_PGXS ? "_uint16" : "_bytea";
     case Value::Index<FloatVec>{}: return "_float8";
-    case Value::Index<FixedVec>{}: return "_zdecimal";
-    case Value::Index<DecimalVec>{}: return "_zdecimal";
-    case Value::Index<TimeVec>{}: return "_ztime";
-    case Value::Index<DateTimeVec>{}: return "_ztime";
+    case Value::Index<FixedVec>{}: return ZdbPQ_USE_PGXS ? "_zdecimal" : "_bytea";
+    case Value::Index<DecimalVec>{}: return ZdbPQ_USE_PGXS ? "_zdecimal" : "_bytea";
+    case Value::Index<TimeVec>{}: return ZdbPQ_USE_PGXS ? "_ztime" : "_bytea";
+    case Value::Index<DateTimeVec>{}: return ZdbPQ_USE_PGXS ? "_ztime" : "_bytea";
     default: return nullptr;
   }
 }
+
+struct SQLType {
+  unsigned type;
+
+  template <typename S>
+  void print(S &s) const {
+    const char *name = OIDs::name(type);
+#if !ZdbPQ_USE_PGXS
+    s << "pg_catalog.";
+#endif
+    if (isVec(type))
+      s << (name + 1) << "[]";
+    else
+      s << name;
+  }
+  friend ZuPrintFn ZuPrintType(SQLType *);
+};
+
+template <typename T>
+static constexpr auto sqlType = SQLType{Value::Index<T>{}};
 
 InitResult Store::init(
     const ZfCf::AnyNode *cf, ZiMultiplex *mx, unsigned nShards,
@@ -76,6 +96,7 @@ InitResult Store::init(
 {
   m_mx = mx;
   m_nShards = nShards;
+  m_oids = OIDs{};
   m_failFn = ZuMv(failFn);
 
   bool replicated;
@@ -647,23 +668,27 @@ skip:
     start_failed(true, ZuMv(e));
     return SendState::Unsent;
   }
-  {
-    auto oid = m_oids.oid(name);
-    if (!ZuNull(oid)) {
-      if (type != Value::Index<String>{}) m_oids.init(type, oid);
-      m_startState.incType();
-      if (++type >= Value::N) {
-	// all OIDs resolved
-	mkSchema();
-	return SendState::Unsent;
-      }
-      goto skip;
+  if (auto oid = m_oids.oid(name)) {
+    m_oids.init(type, oid);
+    m_startState.incType();
+    if (++type >= Value::N) {
+      // all OIDs resolved
+      mkSchema();
+      return SendState::Unsent;
     }
+    goto skip;
   }
 
   Tuple params = { Value{String(name)} };
-  return sendQuery<SendState::Flush>(
-    "SELECT oid FROM pg_type WHERE typname = $1::text", params);
+#if ZdbPQ_USE_PGXS
+  constexpr char query[] =
+    "SELECT oid FROM pg_catalog.pg_type WHERE typname = $1::pg_catalog.text";
+#else
+  constexpr char query[] =
+    "SELECT oid FROM pg_catalog.pg_type WHERE typname = $1::pg_catalog.text "
+    "AND typnamespace = 'pg_catalog'::pg_catalog.regnamespace";
+#endif
+  return sendQuery<SendState::Flush>(query, params);
 }
 void Store::getOIDs_rcvd(PGresult *res)
 {
@@ -711,8 +736,12 @@ void Store::getOIDs_rcvd(PGresult *res)
 
 void Store::mkSchema()
 {
+#if ZdbPQ_USE_PGXS
   m_startState.phase(StartState::MkSchema);
   start_enqueue();
+#else
+  mkTblMeta();
+#endif
 }
 int Store::mkSchema_send()
 {
@@ -728,6 +757,45 @@ void Store::mkSchema_rcvd(PGresult *res)
   if (!res) mkTblMeta();
 }
 
+#if !ZdbPQ_USE_PGXS
+// Advisory lock for portable bootstrap, scoped to the current database.
+static constexpr char bootstrapBegin[] =
+  "DO $zdb$ BEGIN PERFORM pg_catalog.pg_advisory_xact_lock(2053399040, 1); ";
+
+enum { StorageVersion = 1 };
+
+// Layout validation also distinguishes a missing relation (no result row) from
+// an existing relation with an incompatible layout (false).
+static SQLString layoutQuery(
+  ZuCSpan relation, ZuCSpan columns, ZuCSpan primaryKey)
+{
+  SQLString query;
+  query << "SELECT c.relkind = 'r' AND ("
+    "SELECT pg_catalog.array_agg(a.attname::pg_catalog.text || ':' || "
+      "t.typname::pg_catalog.text ORDER BY a.attnum) "
+    "FROM pg_catalog.pg_attribute a "
+    "JOIN pg_catalog.pg_type t ON t.oid = a.atttypid "
+      "AND t.typnamespace = 'pg_catalog'::pg_catalog.regnamespace "
+    "WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped "
+      "AND a.attnotnull) = '" << columns << "'::pg_catalog.text[] "
+    "AND (SELECT pg_catalog.count(*) FROM pg_catalog.pg_attribute a "
+      "WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped) = "
+      "pg_catalog.cardinality('" << columns << "'::pg_catalog.text[]) "
+    "AND EXISTS (SELECT 1 FROM pg_catalog.pg_constraint p "
+      "WHERE p.conrelid = c.oid AND p.contype = 'p' AND NOT p.condeferrable "
+        "AND p.conkey = '" << primaryKey << "'::pg_catalog.int2[]) "
+    "FROM pg_catalog.pg_class c WHERE c.oid = pg_catalog.to_regclass('"
+    << relation << "')";
+  return query;
+}
+
+static bool validLayout(PGresult *res)
+{
+  return PQntuples(res) == 1 && PQnfields(res) == 1 &&
+    PQgetlength(res, 0, 0) == 1 && *PQgetvalue(res, 0, 0);
+}
+#endif
+
 void Store::mkTblMeta()
 {
   m_startState.phase(StartState::MkTblMeta);
@@ -735,10 +803,32 @@ void Store::mkTblMeta()
 }
 int Store::mkTblMeta_send()
 {
-  return sendQuery<SendState::Sync>(
-    "CREATE TABLE IF NOT EXISTS \"zdb\".\"meta\" ("
-      "\"id\" text NOT NULL PRIMARY KEY, "
-      "\"value\" uint4 NOT NULL)", Tuple{});
+#if ZdbPQ_USE_PGXS
+  SQLString query;
+  query << "CREATE TABLE IF NOT EXISTS \"zdb\".\"meta\" ("
+    "\"id\" " << sqlType<String> << " NOT NULL PRIMARY KEY, "
+    "\"value\" " << sqlType<UInt32> << " NOT NULL)";
+  return sendQuery<SendState::Sync>(query, Tuple{});
+#else
+  // Publish the table and both metadata rows in one transaction. Serialize
+  // concurrent initializers using a lock scoped to this database and statement.
+  SQLString query;
+  query << bootstrapBegin
+    << "IF pg_catalog.to_regclass('zdb.meta') IS NULL THEN "
+      "CREATE SCHEMA IF NOT EXISTS \"zdb\"; "
+      "IF pg_catalog.to_regclass('zdb.mrd') IS NOT NULL THEN "
+        "RAISE EXCEPTION 'missing zdb.meta for an existing zdb.mrd'; "
+      "END IF; "
+      "CREATE TABLE \"zdb\".\"meta\" ("
+        "\"id\" " << sqlType<String> << " NOT NULL PRIMARY KEY, "
+        "\"value\" " << sqlType<UInt32> << " NOT NULL); "
+      "INSERT INTO \"zdb\".\"meta\" (\"id\", \"value\") "
+        "VALUES ('storageVersion', pg_catalog.int4send(" << int(StorageVersion)
+        << ")), ('nShards', pg_catalog.int4send(" << m_nShards << ")); "
+    "END IF; "
+    "END $zdb$";
+  return sendQuery<SendState::Sync>(query, Tuple{});
+#endif
 }
 void Store::mkTblMeta_rcvd(PGresult *res)
 {
@@ -752,14 +842,27 @@ void Store::setNShards()
 }
 int Store::setNShards_send()
 {
+#if ZdbPQ_USE_PGXS
   SQLString query;
   query << "INSERT INTO \"zdb\".\"meta\" (\"id\", \"value\") "
-    "VALUES ('nShards', " << m_nShards << "::uint4) "
+    "VALUES ('nShards', $1::" << sqlType<UInt32> << ") "
     "ON CONFLICT (\"id\") DO NOTHING";
-  return sendQuery<SendState::Sync>(query, Tuple{});
+  return sendQuery<SendState::Sync>(query, Tuple{Value{UInt32{m_nShards}}});
+#else
+  return sendQuery<SendState::Sync>(
+    layoutQuery("zdb.meta", "{id:text,value:bytea}", "{1}"), Tuple{});
+#endif
 }
 void Store::setNShards_rcvd(PGresult *res)
 {
+#if !ZdbPQ_USE_PGXS
+  if (res && !validLayout(res)) {
+    start_failed(true, ZeEXCEPT(Fatal, "ZdbPQ", ([](auto &s) {
+      s << "incompatible portable metadata layout in zdb.meta";
+    })));
+    return;
+  }
+#endif
   if (!res) getNShards();
 }
 
@@ -772,7 +875,12 @@ void Store::getNShards()
 int Store::getNShards_send()
 {
   return sendQuery<SendState::Sync>(
+#if ZdbPQ_USE_PGXS
     "SELECT \"value\" FROM \"zdb\".\"meta\" WHERE \"id\" = 'nShards'",
+#else
+    "SELECT (SELECT \"value\" FROM \"zdb\".\"meta\" WHERE \"id\" = 'nShards'), "
+      "(SELECT \"value\" FROM \"zdb\".\"meta\" WHERE \"id\" = 'storageVersion')",
+#endif
     Tuple{});
 }
 void Store::getNShards_rcvd(PGresult *res)
@@ -790,8 +898,20 @@ void Store::getNShards_rcvd(PGresult *res)
       mkTblMRD();
     return;
   }
+#if ZdbPQ_USE_PGXS
   if (PQntuples(res) != 1 || PQnfields(res) != 1 ||
-      PQgetlength(res, 0, 0) != 4) {
+      PQgetlength(res, 0, 0) != sizeof(UInt32)) {
+#else
+  if (PQntuples(res) != 1 || PQnfields(res) != 2 ||
+      PQgetlength(res, 0, 1) != sizeof(UInt32) ||
+      uint32_t(reinterpret_cast<const UInt32 *>(PQgetvalue(res, 0, 1))->v) != StorageVersion) {
+    start_failed(true, ZeEXCEPT(Fatal, "ZdbPQ", ([](auto &s) {
+      s << "missing or unsupported storageVersion in zdb.meta";
+    })));
+    return;
+  }
+  if (PQgetlength(res, 0, 0) != sizeof(UInt32)) {
+#endif
     m_startState.setFailed();
     return;
   }
@@ -809,20 +929,56 @@ int Store::mkTblMRD_send()
 {
   // ZiLOG(Debug, "ZdbPQ", ([v = m_startState.v](auto &s) { s << ZuBoxed(v).hex(); }));
 
-  // the MRD schema is unlikely to evolve, so use IF NOT EXISTS
-  return sendQuery<SendState::Sync>(
-    "CREATE TABLE IF NOT EXISTS \"zdb\".\"mrd\" ("
-      "\"tbl\" text NOT NULL, "
-      "\"shard\" uint1 NOT NULL, "
-      "\"un\" uint8 NOT NULL, "
-      "\"sn\" uint16 NOT NULL, "
-      "PRIMARY KEY (\"tbl\", \"shard\"))",
-    Tuple{});
+#if !ZdbPQ_USE_PGXS
+  if (!m_startState.create())
+    return sendQuery<SendState::Sync>(
+      layoutQuery("zdb.mrd", "{tbl:text,shard:bytea,un:bytea,sn:bytea}", "{1,2}"),
+      Tuple{});
+#endif
+  SQLString query;
+#if !ZdbPQ_USE_PGXS
+  query << bootstrapBegin;
+#endif
+  query << "CREATE TABLE IF NOT EXISTS \"zdb\".\"mrd\" ("
+    "\"tbl\" " << sqlType<String> << " NOT NULL, "
+    "\"shard\" " << sqlType<UInt8> << " NOT NULL, "
+    "\"un\" " << sqlType<UInt64> << " NOT NULL, "
+    "\"sn\" " << sqlType<UInt128> << " NOT NULL, "
+    "PRIMARY KEY (\"tbl\", \"shard\"))";
+#if !ZdbPQ_USE_PGXS
+  query << "; END $zdb$";
+#endif
+  return sendQuery<SendState::Sync>(query, Tuple{});
 }
 void Store::mkTblMRD_rcvd(PGresult *res)
 {
   // ZiLOG(Debug, "ZdbPQ", ([v = m_startState.v](auto &s) { s << ZuBoxed(v).hex(); }));
 
+#if !ZdbPQ_USE_PGXS
+  if (m_startState.create()) {
+    if (!res) {
+      m_startState.clrCreate();
+      start_enqueue();
+    }
+    return;
+  }
+  if (res) {
+    if (!PQntuples(res)) {
+      m_startState.setFailed();	// missing, create on query completion
+    } else if (!validLayout(res)) {
+      start_failed(true, ZeEXCEPT(Fatal, "ZdbPQ", ([](auto &s) {
+	s << "incompatible portable recovery layout in zdb.mrd";
+      })));
+    }
+    return;
+  }
+  if (m_startState.failed()) {
+    m_startState.clrFailed();
+    m_startState.setCreate();
+    start_enqueue();
+    return;
+  }
+#endif
   if (!res) {
     m_startState.phase(StartState::Size);
     start_enqueue();
@@ -1400,28 +1556,25 @@ int StoreTbl::mkTable_send()
   } else {
     SQLString query;
     query << "CREATE TABLE " << m_relation << " ("
-      "\"_shard\" uint1 NOT NULL, "
-      "\"_un\" uint8 NOT NULL, "
-      "\"_sn\" uint16 NOT NULL, "
-      "\"_vn\" int8 NOT NULL";
+      "\"_shard\" " << sqlType<UInt8> << " NOT NULL, "
+      "\"_un\" " << sqlType<UInt64> << " NOT NULL, "
+      "\"_sn\" " << sqlType<UInt128> << " NOT NULL, "
+      "\"_vn\" " << sqlType<Int64> << " NOT NULL";
     unsigned n = m_xFields.length();
     for (unsigned i = 0; i < n; i++) {
-      auto name = m_store->oids().name(m_xFields[i].type);
-      if (!name) {
-	ZiLOG(Fatal, "ZdbPQ", ([type = m_xFields[i].type](auto &s) {
+      auto type = m_xFields[i].type;
+      if (!OIDs::name(type)) {
+	ZiLOG(Fatal, "ZdbPQ", ([type](auto &s) {
 	  s << "missing OID name for type=" << type;
 	}));
 	return SendState::Unsent;
       }
       query << ", \"" << m_xFields[i].id_ << "\" "
-	<< name;
-      {
-	auto type = m_xFields[i].type;
-	if (isVar(type) ||
-	    type == Value::Index<String>{} ||
-	    type == Value::Index<Bytes>{})
-	  query << " STORAGE EXTERNAL";
-      }
+	<< SQLType{type};
+      if (isVar(type) ||
+	  type == Value::Index<String>{} ||
+	  type == Value::Index<Bytes>{})
+	query << " STORAGE EXTERNAL";
       query << " NOT NULL";
     }
     query << ", PRIMARY KEY (\"_shard\", \"_un\"))";
@@ -1716,7 +1869,7 @@ int StoreTbl::prepCount_send()
   id << m_stmtID << "_count_" << ZuBoxed(keyID);
 
   SQLString query;
-  query << "SELECT CAST(COUNT(*) AS uint8) FROM " << m_relation;
+  query << "SELECT COUNT(*) FROM " << m_relation;
   ZtArray<Oid> oids;
   unsigned i, k = xKey.group;
   for (i = 0; i < k; i++) {
@@ -1727,7 +1880,7 @@ int StoreTbl::prepCount_send()
     else
       query << " AND ";
     query << '"' << xField.id_
-      << "\"=$" << (i + 1) << "::" << m_store->oids().name(type);
+      << "\"=$" << (i + 1) << "::" << SQLType{type};
     oids.push(m_store->oids().oid(type));
   }
 
@@ -1820,7 +1973,7 @@ int StoreTbl::prepSelect_send()
     else
       query << " AND ";
     query << '"' << xField.id_
-      << "\"=$" << (i + 1) << "::" << m_store->oids().name(type);
+      << "\"=$" << (i + 1) << "::" << SQLType{type};
     oids.push(m_store->oids().oid(type));
   }
   if (m_openState.phase() == OpenState::PrepSelectKNX ||
@@ -1833,8 +1986,7 @@ int StoreTbl::prepSelect_send()
       oids.push(m_store->oids().oid(m_xFields[xKey.fields[i].field].type));
     auto param = [this, &xKey](SQLString &query, unsigned field) {
       const auto &xField = m_xFields[xKey.fields[field].field];
-      query << '$' << (field + 1) << "::" <<
-        m_store->oids().name(xField.type);
+      query << '$' << (field + 1) << "::" << SQLType{xField.type};
     };
     if (k < n) {
       query << (k ? " AND " : " WHERE ");
@@ -1850,8 +2002,8 @@ int StoreTbl::prepSelect_send()
 	query << " DESC";
     }
   }
-  query << " LIMIT $" << (oids.length() + 1) << "::uint8";
-  oids.push(m_store->oids().oid(Value::Index<UInt64>{}));
+  query << " LIMIT $" << (oids.length() + 1) << "::" << sqlType<Int64>;
+  oids.push(m_store->oids().oid(Value::Index<Int64>{}));
 
   return m_store->sendPrepare(id, query, oids);
 }
@@ -1897,7 +2049,7 @@ int StoreTbl::prepFind_send()
   query << " FROM " << m_relation << " WHERE ";
   ZtArray<Oid> oids;
   if (!keyID) {
-    query << "\"_shard\"=$1::uint1 AND \"_un\"=$2::uint8";
+    query << "\"_shard\"=$1::" << sqlType<UInt8> << " AND \"_un\"=$2::" << sqlType<UInt64>;
     oids.push(m_store->oids().oid(Value::Index<UInt8>{}));
     oids.push(m_store->oids().oid(Value::Index<UInt64>{}));
   } else {
@@ -1909,7 +2061,7 @@ int StoreTbl::prepFind_send()
       auto type = xField.type;
       if (i) query << " AND ";
       query << '"' << xField.id_
-	<< "\"=$" << (i + 1) << "::" << m_store->oids().name(type);
+	<< "\"=$" << (i + 1) << "::" << SQLType{type};
       oids.push(m_store->oids().oid(type));
     }
   }
@@ -1950,14 +2102,16 @@ int StoreTbl::prepInsert_send()
   for (unsigned i = 0; i < n; i++) {
     query << ", \"" << m_xFields[i].id_ << '"';
   }
-  query << ") VALUES ($1::uint1, $2::uint8, $3::uint16, $4::uint8";
+  query << ") VALUES ($1::" << sqlType<UInt8>
+    << ", $2::" << sqlType<UInt64> << ", $3::" << sqlType<UInt128>
+    << ", $4::" << sqlType<Int64>;
   oids.push(m_store->oids().oid(Value::Index<UInt8>{}));
   oids.push(m_store->oids().oid(Value::Index<UInt64>{}));
   oids.push(m_store->oids().oid(Value::Index<UInt128>{}));
   oids.push(m_store->oids().oid(Value::Index<Int64>{}));
   for (unsigned i = 0; i < n; i++) {
     auto type = m_xFields[i].type;
-    query << ", $" << (i + 5) << "::" << m_store->oids().name(type);
+    query << ", $" << (i + 5) << "::" << SQLType{type};
     oids.push(m_store->oids().oid(type));
   }
   query << ") ON CONFLICT (";
@@ -1994,16 +2148,17 @@ int StoreTbl::prepUpdate_send()
   const auto &keyFields = m_xKeys[0].fields;
   ZtArray<Oid> oids(n + 3 + keyFields.length());
   query << "UPDATE " << m_relation
-    << " SET \"_un\"=$1::uint8, \"_sn\"=$2::uint16, \"_vn\"=$3::int8";
+    << " SET \"_un\"=$1::" << sqlType<UInt64> << ", \"_sn\"=$2::" << sqlType<UInt128>
+    << ", \"_vn\"=$3::" << sqlType<Int64>;
   oids.push(m_store->oids().oid(Value::Index<UInt64>{}));
   oids.push(m_store->oids().oid(Value::Index<UInt128>{}));
-  oids.push(m_store->oids().oid(Value::Index<UInt64>{}));
+  oids.push(m_store->oids().oid(Value::Index<Int64>{}));
   unsigned j = 4;
   for (unsigned i = 0; i < n; i++) {
     if (!(m_xFields[i].vfield->props & ZfVFieldProp::Mutable())) continue;
     auto type = m_xFields[i].type;
     query << ", \"" << m_xFields[i].id_
-      << "\"=$" << j << "::" << m_store->oids().name(type);
+      << "\"=$" << j << "::" << SQLType{type};
     oids.push(m_store->oids().oid(type));
     j++;
   }
@@ -2015,7 +2170,7 @@ int StoreTbl::prepUpdate_send()
     auto type = xField.type;
     if (i) query << " AND ";
     query << '"' << xField.id_
-      << "\"=$" << j << "::" << m_store->oids().name(type);
+      << "\"=$" << j << "::" << SQLType{type};
     oids.push(m_store->oids().oid(type));
     j++;
   }
@@ -2051,7 +2206,7 @@ int StoreTbl::prepDelete_send()
     auto type = xField.type;
     if (i) query << " AND ";
     query << '"' << xField.id_
-      << "\"=$" << (i + 1) << "::" << m_store->oids().name(type);
+      << "\"=$" << (i + 1) << "::" << SQLType{type};
     oids.push(m_store->oids().oid(type));
   }
 
@@ -2077,12 +2232,15 @@ int StoreTbl::prepMRD_send()
   id << m_stmtID << "_mrd";
 
   SQLString query;
-  const auto &xKeyFields = m_xKeys[0].fields;
-  unsigned n = xKeyFields.length();
-  ZtArray<Oid> oids(n);
-  query <<
-    "UPDATE \"zdb\".\"mrd\" SET \"un\"=$2::uint8, \"sn\"=$3::uint16 "
-      "WHERE \"tbl\"='" << m_stmtID << "' AND \"shard\"=$1::uint1";
+  const auto &oids_ = m_store->oids();
+  Oid oids[] = {
+    oids_.oid(Value::Index<UInt8>{}),
+    oids_.oid(Value::Index<UInt64>{}),
+    oids_.oid(Value::Index<UInt128>{})
+  };
+  query << "UPDATE \"zdb\".\"mrd\" SET \"un\"=$2::" << sqlType<UInt64>
+    << ", \"sn\"=$3::" << sqlType<UInt128>
+    << " WHERE \"tbl\"='" << m_stmtID << "' AND \"shard\"=$1::" << sqlType<UInt8>;
 
   return m_store->sendPrepare(id, query, oids);
 }
@@ -2103,7 +2261,7 @@ int StoreTbl::openCount_send()
   // ZiLOG(Debug, "ZdbPQ", ([v = m_openState.v](auto &s) { s << ZuBoxed(v).hex(); }));
 
   SQLString query;
-  query << "SELECT CAST(COUNT(*) AS uint8) FROM " << m_relation;
+  query << "SELECT COUNT(*) FROM " << m_relation;
   return m_store->sendQuery<SendState::Flush>(query, Tuple{});
 }
 void StoreTbl::openCount_rcvd(PGresult *res)
@@ -2114,7 +2272,7 @@ void StoreTbl::openCount_rcvd(PGresult *res)
 
   if (PQntuples(res) != 1 ||
       PQnfields(res) != 1 ||
-      PQgetlength(res, 0, 0) != sizeof(UInt64)) {
+      PQgetlength(res, 0, 0) != sizeof(Int64)) {
     // invalid query result
     open_failed(ZeEXCEPT(Fatal, "ZdbPQ", ([id = m_id_](auto &s, const auto &) {
       s << "inconsistent count() result for table " << id;
@@ -2122,7 +2280,7 @@ void StoreTbl::openCount_rcvd(PGresult *res)
     return;
   }
 
-  m_count = uint64_t(reinterpret_cast<UInt64 *>(PQgetvalue(res, 0, 0))->v);
+  m_count = uint64_t(int64_t(reinterpret_cast<const Int64 *>(PQgetvalue(res, 0, 0))->v));
 }
 
 void StoreTbl::maxUN()
@@ -2137,8 +2295,8 @@ int StoreTbl::maxUN_send()
   Tuple params = { Value{UInt8{m_openState.shard()}} };
   SQLString query;
   query << "SELECT \"_un\", \"_sn\" FROM " << m_relation
-    << " WHERE \"_un\"=(SELECT MAX(\"_un\") FROM " << m_relation
-    << " WHERE \"_shard\"=$1::uint1)";
+    << " WHERE \"_shard\"=$1::" << sqlType<UInt8>
+    << " ORDER BY \"_un\" DESC LIMIT 1";
   return m_store->sendQuery<SendState::Flush>(query, params);
 }
 void StoreTbl::maxUN_rcvd(PGresult *res)
@@ -2178,7 +2336,7 @@ void StoreTbl::maxUN_rcvd(PGresult *res)
 
 inconsistent:
   open_failed(ZeEXCEPT(Fatal, "ZdbPQ", ([id = m_id_](auto &s, const auto &) {
-    s << "inconsistent MAX(_un) result for table " << id;
+    s << "inconsistent last live row result for table " << id;
   })));
 }
 
@@ -2195,10 +2353,12 @@ int StoreTbl::ensureMRD_send()
     Value{String(m_stmtID)}, Value{UInt8{m_openState.shard()}},
     Value{UInt64{ZdbNullUN()}}, Value{UInt128{ZdbNullSN()}}
   };
-  return m_store->sendQuery<SendState::Sync>(
-    "INSERT INTO \"zdb\".\"mrd\" (\"tbl\", \"shard\", \"un\", \"sn\") "
-      "VALUES ($1::text, $2::uint1, $3::uint8, $4::uint16) "
-      "ON CONFLICT (\"tbl\", \"shard\") DO NOTHING", params);
+  SQLString query;
+  query << "INSERT INTO \"zdb\".\"mrd\" (\"tbl\", \"shard\", \"un\", \"sn\") "
+    "VALUES ($1::" << sqlType<String> << ", $2::" << sqlType<UInt8>
+    << ", $3::" << sqlType<UInt64> << ", $4::" << sqlType<UInt128>
+    << ") ON CONFLICT (\"tbl\", \"shard\") DO NOTHING";
+  return m_store->sendQuery<SendState::Sync>(query, params);
 }
 void StoreTbl::ensureMRD_rcvd(PGresult *res)
 {
@@ -2225,9 +2385,10 @@ int StoreTbl::mrd_send()
   Tuple params = {
     Value{String(m_stmtID)}, Value{UInt8{m_openState.shard()}}
   };
-  return m_store->sendQuery<SendState::Sync>(
-    "SELECT \"un\", \"sn\" FROM \"zdb\".\"mrd\" "
-      "WHERE \"tbl\"=$1::text AND \"shard\"=$2::uint1", params);
+  SQLString query;
+  query << "SELECT \"un\", \"sn\" FROM \"zdb\".\"mrd\" "
+    "WHERE \"tbl\"=$1::" << sqlType<String> << " AND \"shard\"=$2::" << sqlType<UInt8>;
+  return m_store->sendQuery<SendState::Sync>(query, params);
 }
 void StoreTbl::mrd_rcvd(PGresult *res)
 {
@@ -2426,7 +2587,7 @@ void StoreTbl::count_rcvd(Work::Count &count, PGresult *res)
 
   if (PQntuples(res) != 1 ||
       PQnfields(res) != 1 ||
-      PQgetlength(res, 0, 0) != sizeof(UInt64)) {
+      PQgetlength(res, 0, 0) != sizeof(Int64)) {
     // invalid query result
     count_failed(count, ZeEXCEPT(Fatal, "ZdbPQ", ([id = m_id_](auto &s, const auto &) {
       s << "inconsistent count() result for table " << id;
@@ -2435,7 +2596,7 @@ void StoreTbl::count_rcvd(Work::Count &count, PGresult *res)
   }
 
   count.countFn(CountResult{CountData{
-    .count = uint64_t(reinterpret_cast<UInt64 *>(PQgetvalue(res, 0, 0))->v)
+    .count = uint64_t(int64_t(reinterpret_cast<const Int64 *>(PQgetvalue(res, 0, 0))->v))
   }});
 }
 void StoreTbl::count_failed(Work::Count &count, ZeException e)
@@ -2462,7 +2623,7 @@ int StoreTbl::select_send(Work::Select &select)
     loadTuple(
       params, ZuSpan(varBuf.data(), varBuf.size()), varBufParts.cspan(),
       m_store->oids(), nParams, m_xFields, xKey.fields, fbo);
-  new (params.push()) Value{UInt64{select.limit}};
+  new (params.push()) Value{Int64{int64_t(select.limit)}};
   id << m_stmtID << "_sel"
     << (select.selectRow ? 'R' : 'K')
     << (select.selectNext ? 'N' : 'I')
@@ -2772,7 +2933,7 @@ int StoreTbl::write_send(Work::Write &write)
     new (params.push()) Value{UInt8{shard}};
     new (params.push()) Value{UInt64{un}};
     new (params.push()) Value{UInt128{sn}};
-    new (params.push()) Value{UInt64{record.get<Msg::ZfField(Record, vn)>()}};
+    new (params.push()) Value{Int64{record.get<Msg::ZfField(Record, vn)>()}};
     loadTuple(
       params, ZuSpan(varBuf.data(), varBuf.size()), varBufParts.cspan(),
       m_store->oids(), nParams, m_xFields, m_xFields, fbo);
@@ -2786,7 +2947,7 @@ int StoreTbl::write_send(Work::Write &write)
     id << m_stmtID << "_upd";
     new (params.push()) Value{UInt64{un}};
     new (params.push()) Value{UInt128{sn}};
-    new (params.push()) Value{UInt64{record.get<Msg::ZfField(Record, vn)>()}};
+    new (params.push()) Value{Int64{record.get<Msg::ZfField(Record, vn)>()}};
     loadTuple(
       params, ZuSpan(varBuf.data(), varBuf.size()), varBufParts.cspan(),
       m_store->oids(), nParams, m_xFields, m_xUpdFields, fbo);

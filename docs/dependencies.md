@@ -248,7 +248,7 @@ are managed by their respective builds; they are not independently vendored by Z
 
 ### PostgreSQL server extensions
 
-The Zdb PostgreSQL backing store requires two extensions on the server:
+The default ZdbPQ storage format requires two extensions on the server.
 
 - [pguint128](https://github.com/kaldron-labs/pguint128) installs the SQL
   extension `uint`. It supplies `int1`, `uint1`, `uint2`, `uint4`, `uint8`
@@ -261,6 +261,11 @@ server extensions. This requires the pinned `pguint128` submodule, the target
 server's development headers and PGXS files, GNU Make, and Python 3. Install
 the dedicated `zdb-pgxs` component, then enable `uint` followed by `zof` in
 each database. [Build, installation, and SQL examples](../zdb_pq/README.md#postgresql-type-extension)
+
+Select `--no-db-pq-use-pgxs` for a fresh database with built-in PostgreSQL
+types. Both formats use libpq 16 or later. The ZdbPQ runtime package also
+contains optional SQL display functions for portable storage. A schema owner
+can apply the file from a client. [Portable storage and SQL inspection](../zdb_pq/README.md#storage-format)
 
 ## Test, interoperability and benchmark dependencies
 

@@ -618,18 +618,19 @@ static void close(Zdb_::StoreTbl *table)
   });
 }
 
-static bool write(Zi::IOBufAllocator *allocator, Zdb_::OpenData &state, ZuCSpan id, int vn,
-    int qty)
+static bool write(
+  Zi::IOBufAllocator *allocator, Zdb_::OpenData &state, ZuCSpan id,
+  int vn, int qty, ZdbShard shard = 0, ZdbUN un = ZdbNullUN())
 {
   using namespace Zdb_;
   using zdbtest::Order;
-  UN un = state.un[0] == nullUN() ? 0 : state.un[0] + 1;
+  if (un == nullUN()) un = state.un[shard] == nullUN() ? 0 : state.un[shard] + 1;
   SN sn = state.sn + 1;
-  Order row{"NS", 1, "NS", "probe", 0, zdbtest::Side::Buy, {100}, {qty}};
+  Order row{"NS", uint64_t(shard) + 1, "NS", "probe", 0, zdbtest::Side::Buy, {100}, {qty}};
   Builder fbb{allocator->allocBuf()};
   auto nested = fbb.startNested();
   auto data = fbb.endNested(nested, Zfb::save(fbb, row));
-  fbb.finish(saveMsg(fbb, saveRecord(fbb, id, un, sn, vn, 0, data),
+  fbb.finish(saveMsg(fbb, saveRecord(fbb, id, un, sn, vn, shard, data),
     Msg::Tag::Replication));
   bool ok = ZmBlock<bool>{}([table = state.storeTbl, buf = saveHdr(fbb)](auto wake) mutable {
     table->write(ZuMv(buf),
@@ -637,15 +638,15 @@ static bool write(Zi::IOBufAllocator *allocator, Zdb_::OpenData &state, ZuCSpan 
 	wake(result.is<void>());
       });
   });
-  if (ok) { state.un[0] = un; state.sn = sn; }
+  if (ok) { state.un[shard] = un; state.sn = sn; }
   return ok;
 }
 
-static int read(Zi::IOBufAllocator *allocator, Zdb_::StoreTbl *table)
+static int read(Zi::IOBufAllocator *allocator, Zdb_::StoreTbl *table, ZdbShard shard = 0)
 {
   using namespace Zdb_;
   using zdbtest::Order;
-  Table<Order>::Key<0> key{"NS", 1};
+  Table<Order>::Key<0> key{"NS", uint64_t(shard) + 1};
   Builder fbb{allocator->allocBuf()};
   fbb.finish(Zfb::save(fbb, key));
   return ZmBlock<int>{}([table, buf = fbb.buf()](auto wake) mutable {
@@ -702,8 +703,11 @@ static void namespaces(bool maxID)
     auto &a = app.p<OpenData>();
     auto &b = internal.p<OpenData>();
     ZuCheckRT(a.storeTbl != b.storeTbl);
-    // Clean only this fixture's key if an earlier failed run left it behind.
-    if (a.count) ZuCheckRT(write(orders->appAllocator(), a, id, -1, 0));
+    // Clean this fixture's keys if an earlier failed run left them behind.
+    if (read(orders->appAllocator(), a.storeTbl) >= 0)
+      ZuCheckRT(write(orders->appAllocator(), a, id, -1, 0));
+    if (read(orders->appAllocator(), a.storeTbl, 1) >= 0)
+      ZuCheckRT(write(orders->appAllocator(), a, id, -1, 0, 1));
     if (b.count) ZuCheckRT(write(orders->appAllocator(), b, id, -1, 0));
     ZuCheckRT(write(orders->appAllocator(), a, id, 0, 11));
     ZuCheckRT(write(orders->appAllocator(), b, id, 0, 22));
@@ -711,8 +715,12 @@ static void namespaces(bool maxID)
         b.storeTbl) == 22);
     ZuCheckRT(write(orders->appAllocator(), a, id, 1, 12));
     ZuCheckRT(write(orders->appAllocator(), b, id, 1, 23));
-    ZuCheckRT(write(orders->appAllocator(), a, id, 2, 13));
-        // deliberately different UN/SN histories
+    UN sharedUN = a.un[0] + 1;
+    if (a.un[1] != nullUN() && a.un[1] >= sharedUN) sharedUN = a.un[1] + 1;
+    ZuCheckRT(write(orders->appAllocator(), a, id, 2, 13, 0, sharedUN));
+    SN shardZeroSN = a.sn;
+    ZuCheckRT(write(orders->appAllocator(), a, id, 0, 14, 1, sharedUN));
+    ZuCheckRT(a.sn > shardZeroSN, log_("same UN across shards with distinct SNs"));
     ZuCheckRT(read(orders->appAllocator(), a.storeTbl) == 13 && read(orders->appAllocator(),
         b.storeTbl) == 23);
     close(a.storeTbl);
@@ -726,11 +734,14 @@ static void namespaces(bool maxID)
     if (reopened) {
       auto &a2 = app2.p<OpenData>();
       auto &b2 = internal2.p<OpenData>();
-      ZuCheckRT(a2.count == 1 && a2.un[0] == a.un[0] && a2.sn == a.sn);
+      ZuCheckRT(a2.count == 2 && a2.un[0] == sharedUN && a2.un[1] == sharedUN &&
+        a2.un[2] == nullUN() && a2.sn == a.sn);
       ZuCheckRT(b2.count == 1 && b2.un[0] == b.un[0] && b2.sn == b.sn);
       ZuCheckRT(read(orders->appAllocator(), a2.storeTbl) == 13 && read(orders->appAllocator(),
           b2.storeTbl) == 23);
+      ZuCheckRT(read(orders->appAllocator(), a2.storeTbl, 1) == 14);
       ZuCheckRT(write(orders->appAllocator(), a2, id, -3, 0));
+      ZuCheckRT(write(orders->appAllocator(), a2, id, -1, 0, 1));
       ZuCheckRT(write(orders->appAllocator(), b2, id, -2, 0));
       ZuCheckRT(read(orders->appAllocator(), a2.storeTbl) == -1 && read(orders->appAllocator(),
           b2.storeTbl) == -1);
@@ -763,7 +774,8 @@ static void namespaces(bool maxID)
 	  auto &a3 = app3.p<OpenData>();
 	  auto &b3 = internal3.p<OpenData>();
 	  // With no rows left, only MRD can restore these positions.
-	  ZuCheckRT(a3.count == 0 && a3.un[0] == a2.un[0] && a3.sn == a2.sn);
+	  ZuCheckRT(a3.count == 0 && a3.un[0] == a2.un[0] && a3.un[1] == a2.un[1] &&
+	    a3.un[2] == nullUN() && a3.sn == a2.sn);
 	  ZuCheckRT(b3.count == 0 && b3.un[0] == b2.un[0] && b3.sn == b2.sn);
 	}
 	if (app3.is<OpenData>()) close(app3.p<OpenData>().storeTbl);

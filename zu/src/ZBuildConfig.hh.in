@@ -13,4 +13,8 @@
 #define ZiMultiplex_FILTER @ZiMultiplexFilter@
 #define Zquic_DEBUG @ZquicQlog@
 
+#ifndef ZdbPQ_USE_PGXS
+#define ZdbPQ_USE_PGXS @ZdbPQUsePGXS@
+#endif
+
 #endif /* ZBuildConfig_HH */

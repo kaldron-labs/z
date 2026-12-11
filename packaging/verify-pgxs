@@ -81,7 +81,7 @@ done
     -c 'CREATE EXTENSION uint' -c 'CREATE EXTENSION zof'
 
 ZDB_CONNECT='dbname=zdb_packaging' Z_LOGDIR="$work/logs" \
-    ctest --test-dir "$build/zdb_pq/itest" -L '^zdb_pq-integration$' --parallel 1 \
+    ctest --test-dir "$build" -L '^zdb_pq-integration$' --parallel 1 \
         --no-tests=error --output-on-failure --output-junit "$work/zdb-pq.xml"
 node --input-type=module - "$packaging/junit" "$work/zdb-pq.xml" <<'JS'
 import { pathToFileURL } from 'node:url';

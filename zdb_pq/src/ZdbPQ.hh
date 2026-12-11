@@ -12,6 +12,7 @@
 #endif
 
 #include <limits.h>
+#include <stddef.h>
 
 #include <libpq-fe.h>
 
@@ -19,6 +20,7 @@
 #include <zof/ZuArray.hh>
 #include <zof/ZuPtr.hh>
 #include <zof/ZuSpan.hh>
+#include <zof/ZuByteSwap.hh>
 #include <zof/ZuInt.hh>
 #include <zof/ZuDecimal.hh>
 #include <zof/ZuFixed.hh>
@@ -26,7 +28,7 @@
 #include <zof/ZuDateTime.hh>
 #include <zof/ZuIntrin.hh>
 
-#include <zof/ZmLHash.hh>
+#include <zof/ZmHash.hh>
 #include <zof/ZmRBTree.hh>
 #include <zof/ZmHeap.hh>
 #include <zof/ZmScratch.hh>
@@ -61,7 +63,7 @@ ZuDerive(SQLString, ZtString<ZtStringHeapID<"ZdbPQ.SQLString">>);
 // Bool      bool       bool            bool          uint8_t
 // Int8      int8_t     int8            int1     (*)  int8_t
 // UInt8     uint8_t    uint8           uint1    (*)  uint8_t
-// Int16     int16_t    int16           int2     (*)  int16_t BE
+// Int16     int16_t    int16           int2          int16_t BE
 // UInt16    uint16_t   uint16          uint2    (*)  uint16_t BE
 // Int32     int32_t    int32           int4          int32_t BE
 // UInt32    uint32_t   uint32          uint4    (*)  uint32_t BE
@@ -89,6 +91,9 @@ ZuDerive(SQLString, ZtString<ZtStringHeapID<"ZdbPQ.SQLString">>);
 
 // (*)   Postgres uint extension https://github.com/djnz00/pguint
 // (**)  zof Postgres extension
+// The portable mode replaces both extensions' types with bytea, or bytea[]
+// for vectors. Signed extension words have their sign bit flipped, and
+// bitmaps omit the leading word count.
 
 // --- extended field information
 
@@ -287,36 +292,54 @@ inline void vecAppend(ZuSpan<uint8_t> &buf, unsigned length, L &&l) {
   ZuFwd<L>(l)(buf.data(), length);
   buf.offset(length);
 }
-// read array header (advances buf)
-inline const VecHdr *vecHdr(ZuBSpan &buf) {
-  auto hdr = reinterpret_cast<const VecHdr *>(buf.data());
-  buf.offset(sizeof(VecHdr));
-  return hdr;
-}
-// validate received array header
-inline int validateVecHdr(const VecHdr *hdr)
+// Read the common header before the optional dimension fields.
+inline int vecCount(ZuBSpan &buf)
 {
-  if (!int32_t(hdr->ndim)) return 0; // empty
-  ZiAssert(int32_t(hdr->ndim) == 1, "ZdbPQ",
-    (i = int32_t(hdr->ndim)), "ndim=" << i, return -1);
-  ZiAssert(int32_t(hdr->lbound) == 1, "ZdbPQ",
-    (i = int32_t(hdr->lbound)), "lbound=" << i, return -1);
-  return int32_t(hdr->length);
+  enum { CommonSize = offsetof(VecHdr, length) };
+  if (buf.length() < CommonSize) return -1;
+  auto hdr = reinterpret_cast<const VecHdr *>(buf.data());
+  if (int32_t(hdr->flags)) return -1;
+  if (!int32_t(hdr->ndim)) {
+    if (buf.length() != CommonSize) return -1;
+    buf.offset(CommonSize);
+    return 0;
+  }
+  if (int32_t(hdr->ndim) != 1 || buf.length() < sizeof(VecHdr) ||
+      int32_t(hdr->lbound) != 1) return -1;
+  int count = hdr->length;
+  buf.offset(sizeof(VecHdr));
+  return count >= 0 && unsigned(count) <= buf.length()/sizeof(VecElem) ? count : -1;
 }
-// read array element (advances buf)
+
+inline bool validateVec(ZuBSpan buf, unsigned width)
+{
+  int n = vecCount(buf);
+  if (n < 0) return false;
+  for (int i = 0; i < n; ++i) {
+    if (buf.length() < sizeof(VecElem)) return false;
+    auto elem = reinterpret_cast<const VecElem *>(buf.data());
+    int32_t length = elem->length;
+    if (length < 0 || unsigned(length) > buf.length() - sizeof(VecElem) ||
+	(width && unsigned(length) != width))
+      return false;
+    buf.offset(sizeof(VecElem) + length);
+  }
+  return !buf.length();
+}
+
+// Read an element from a buffer produced by the encoder or checked by load().
 template <typename L>
 inline auto vecElem(ZuBSpan &buf, L &&l) {
   auto elem = reinterpret_cast<const VecElem *>(buf.data());
   unsigned length = elem->length;
-  buf.offset(sizeof(VecElem));
-  auto ptr = buf.data();
-  buf.offset(length);
+  auto ptr = buf.data() + sizeof(VecElem);
+  buf.offset(sizeof(VecElem) + length);
   return ZuFwd<L>(l)(ptr, length);
 }
 
 template <typename S, typename L>
 inline void printVec(S &s, ZuBSpan buf, L &&print) {
-  auto n = validateVecHdr(vecHdr(buf));
+  int n = vecCount(buf);
   s << '[';
   for (int i = 0; i < n; ++i) {
     if (i) s << ',';
@@ -330,9 +353,47 @@ inline void printVec(S &s, ZuBSpan buf, L &&print) {
 using String = ZuCSpan;
 using Bytes = ZuBSpan;
 struct Bitmap { ZuBSpan v; };
+
+using BitmapWord = ZuBigEndian<uint64_t>;
+#if ZdbPQ_USE_PGXS
+enum { BitmapHdrWords = 1 };
+#else
+enum { BitmapHdrWords = 0 };
+#endif
+
+inline bool validateBitmap(ZuBSpan bytes)
+{
+  if (bytes.length() % sizeof(BitmapWord)) return false;
+#if ZdbPQ_USE_PGXS
+  auto nWords = bytes.length()/sizeof(BitmapWord);
+  return nWords && *reinterpret_cast<const BitmapWord *>(bytes.data()) == nWords - 1;
+#else
+  return true;
+#endif
+}
+
+template <typename T> using WireWord = ZuIf<sizeof(T) == 1, T, ZuBigEndian<T>>;
+
 #pragma pack(push, 1)
+#if ZdbPQ_USE_PGXS
+template <typename T, typename U> using SignedWord = WireWord<T>;
+#else
+template <typename T, typename U>
+class SignedWord {
+  static constexpr U SignBit = U(U(1)<<((sizeof(U)<<3) - 1));
+
+public:
+  SignedWord() = default;
+  SignedWord(T value) : m_bits{U(U(value) ^ SignBit)} { }
+  operator T() const { return T(U(m_bits) ^ SignBit); }
+  friend auto ZuUnderType(SignedWord *) { return T{}; }
+
+private:
+  WireWord<U>	m_bits;
+};
+#endif
 struct Bool { uint8_t v; };
-struct Int8 { int8_t v; };
+struct Int8 { SignedWord<int8_t, uint8_t> v; };
 struct UInt8 { uint8_t v; };
 struct Int16 { ZuBigEndian<int16_t> v; };
 struct UInt16 { ZuBigEndian<uint16_t> v; };
@@ -341,11 +402,11 @@ struct UInt32 { ZuBigEndian<uint32_t> v; };
 struct Int64 { ZuBigEndian<int64_t> v; };
 struct UInt64 { ZuBigEndian<uint64_t> v; };
 struct Float { ZuBigEndian<double> v; };
-struct Fixed { ZuBigEndian<int128_t> v; };
-struct Decimal { ZuBigEndian<int128_t> v; };
-struct Time { ZuBigEndian<int64_t> sec, nsec; };
-struct DateTime { ZuBigEndian<int64_t> sec, nsec; };
-struct Int128 { ZuBigEndian<int128_t> v; };
+struct Fixed { SignedWord<int128_t, uint128_t> v; };
+struct Decimal { SignedWord<int128_t, uint128_t> v; };
+struct Time { SignedWord<int64_t, uint64_t> sec, nsec; };
+struct DateTime { SignedWord<int64_t, uint64_t> sec, nsec; };
+struct Int128 { SignedWord<int128_t, uint128_t> v; };
 struct UInt128 { ZuBigEndian<uint128_t> v; };
 struct IPHdr {
   uint8_t	family = 2;	// PGSQL_AF_INET
@@ -398,6 +459,9 @@ struct IP {
   }
 };
 #pragma pack(pop)
+ZuAssert(sizeof(Int8) == 1 && sizeof(Int128) == 16);
+ZuAssert(sizeof(Fixed) == 16 && sizeof(Decimal) == 16);
+ZuAssert(sizeof(Time) == 16 && sizeof(DateTime) == 16);
 // these must all be distinct types
 struct StringVec { ZuBSpan v; };
 struct BytesVec { ZuBSpan v; };
@@ -532,7 +596,15 @@ struct Value : public Value_ {
       new (new_<I, true>()) T{ZuCSpan{data, length}};
       return true;
     } else if constexpr (isVar(I)) {
-      new (new_<I, true>()) T{ZuCSpan{data, length}};
+      ZuBSpan bytes{ZuCSpan{data, length}};
+      if constexpr (ZuIsSame<Bitmap, T>{}) {
+	if (!validateBitmap(bytes)) return false;
+      } else {
+	using E = Elem<T>;
+	enum { Width = ZuIsSame<String, E>{} || ZuIsSame<Bytes, E>{} ? 0 : sizeof(E) };
+	if (!validateVec(bytes, Width)) return false;
+      }
+      new (new_<I, true>()) T{bytes};
       return true;
     } else if constexpr (!ZuIsSame<void, T>{} && !ZuIsSame<String, T>{} &&
       !ZuIsSame<Bytes, T>{} && !ZuIsSame<IP, T>{} && !isVar(I)) {
@@ -584,6 +656,10 @@ struct Value : public Value_ {
       return p<T>().data();
     } else if constexpr (ZuIsSame<Bytes, T>{}) {
       return reinterpret_cast<const char *>(p<T>().data());
+    } else if constexpr (ZuIsSame<Bitmap, T>{}) {
+      // libpq interprets a null parameter pointer as SQL NULL.
+      auto ptr = p<T>().v.data();
+      return ptr ? reinterpret_cast<const char *>(ptr) : reinterpret_cast<const char *>(this);
     } else if constexpr (isVar(I)) {
       return reinterpret_cast<const char *>(p<T>().v.data());
     } else if constexpr (ZuIsSame<IP, T>{}) {
@@ -660,15 +736,14 @@ struct Value : public Value_ {
     } else if constexpr (I == Value_::Index<Time>{} || I == Value_::Index<DateTime>{}) {
       s << ZuTime{p<I>().sec, p<I>().nsec};
     } else if constexpr (I == Value_::Index<Bitmap>{}) {
-      using Word = ZuBigEndian<uint64_t>;
       const auto &data_ = p<I>().v;
-      ZuSpan<const Word> data(
-	reinterpret_cast<const Word *>(&data_[0]),
-	data_.length() / sizeof(uint64_t));
+      ZuSpan<const BitmapWord> data(
+	reinterpret_cast<const BitmapWord *>(data_.data()),
+	data_.length()/sizeof(BitmapWord));
       ZtBitmap b;
-      unsigned n = data.length() - 1;
+      unsigned n = data.length() - BitmapHdrWords;
       b.data.length(n);
-      for (unsigned i = 0; i < n; i++) b.data[i] = data[i + 1];
+      for (unsigned i = 0; i < n; i++) b.data[i] = data[i + BitmapHdrWords];
       s << b;
     } else if constexpr (I == Value_::Index<IP>{}) {
       s << p<I>().ziIP();
@@ -752,9 +827,9 @@ inline unsigned varBufSize(
 {
   if constexpr (!isVar(Type)) { return 0; } else if constexpr (Type == Value::Index<Bitmap>{}) {
     unsigned n = bitmapData(fbo, field).length();
-    if (ZuUnlikely(n > (Zdb_::MaxBufSize - sizeof(uint64_t))/sizeof(uint64_t)))
+    if (ZuUnlikely(n > Zdb_::MaxBufSize/sizeof(BitmapWord) - BitmapHdrWords))
       return UINT_MAX;
-    return sizeof(uint64_t) + n * sizeof(uint64_t);
+    return (n + BitmapHdrWords) * sizeof(BitmapWord);
   } else if constexpr (Type == Value::Index<StringVec>{}) {
     auto v = vector<ZuCSpan, ZfFieldTC::StringVec>(fbo, field);
     return vecVarSize(v.length(), [&v](unsigned i) -> unsigned {
@@ -809,43 +884,25 @@ inline unsigned varBufSize(
 // --- postgres OIDs, type names
 
 class OIDs {
-  using OIDs_ = ZuArray<unsigned, Value::N - 1>;
-  enum { Bits = ZuIntrin::log2(Value::N) };
-  ZmLHashKVDerive(Types, unsigned, int8_t,
-    ZmLHashStatic<Bits, ZmLHashLocal<>>);
-  ZmLHashKVDerive(Lookup, ZuCSpan, int8_t,
-    ZmLHashStatic<Bits, ZmLHashLocal<>>);
-
 public:
   static ZdbPQAPI const char *name(unsigned i);
-  unsigned oid(unsigned i) const {
-    if (i < 1 || i >= Value::N) return ZuCmp<unsigned>::null();
-    return m_oids[i - 1];
-  }
-  bool match(unsigned oid, unsigned type) const {
-    auto i = m_types.citer(oid);
-    while (auto kv = i())
-      if (kv->p<1>() == type) return true;
-    return false;
-  }
-  unsigned oid(ZuCSpan name) const {
-    int8_t i = m_lookup.findVal(name);
-    if (ZuNull(i)) return ZuCmp<unsigned>::null();
-    ZmAssert(i >= 1 && i < Value::N);
-    return m_oids[i - 1];
+  Oid oid(unsigned i) const { return i < Value::N ? m_oids[i] : 0; }
+
+  bool match(Oid oid_, unsigned type) const { return oid_ && oid_ == oid(type); }
+
+  Oid oid(ZuCSpan name_) const {
+    for (unsigned i = 1; i < Value::N; ++i)
+      if (m_oids[i] && name_ == name(i)) return m_oids[i];
+    return 0;
   }
 
-  void init(int8_t i, unsigned oid) {
+  void init(unsigned i, Oid oid_) {
     ZmAssert(i >= 1 && i < Value::N);
-    m_oids[i - 1] = oid;
-    m_types.add(unsigned(oid), i);
-    m_lookup.add(name(i), i);	// only add resolved names to lookup
+    m_oids[i] = oid_;
   }
 
 private:
-  OIDs_		m_oids;
-  Types		m_types;
-  Lookup	m_lookup;
+  Oid m_oids[Value::N]{};
 };
 
 // --- load value from flatbuffer (for sending to postgres)
@@ -913,16 +970,14 @@ inline void loadValue(
     R::FieldView field, Zfb::TableView fbo)
 {
   if constexpr (!isVar(Type)) { } else if constexpr (Type == Value::Index<Bitmap>{}) {
-    ZuSpan<uint8_t> varBuf(&varBuf_[varBufPart.p<0>()], varBufPart.p<1>());
+    auto size = varBufPart.p<1>();
+    ZuSpan<uint8_t> varBuf{size ? varBuf_.data() + varBufPart.p<0>() : nullptr, size};
     new (ptr) Bitmap{ZuBSpan(varBuf)};
-    using Word = ZuBigEndian<uint64_t>;
-    ZuSpan<Word> data(
-      reinterpret_cast<Word *>(&varBuf[0]),
-      varBuf.length() / sizeof(uint64_t));
+    auto words = reinterpret_cast<BitmapWord *>(varBuf.data());
     auto vec = bitmapData(fbo, field);
     unsigned n = vec.length();
-    data[0] = n;
-    for (unsigned i = 0; i < n; i++) data[i + 1] = vec[i];
+    if constexpr (BitmapHdrWords) words[0] = n;
+    for (unsigned i = 0; i < n; i++) words[i + BitmapHdrWords] = vec[i];
   } else if constexpr (Type == Value::Index<StringVec>{}) {
     ZuSpan<uint8_t> varBuf(&varBuf_[varBufPart.p<0>()], varBufPart.p<1>());
     new (ptr) StringVec{ZuBSpan(varBuf)};
@@ -1180,7 +1235,7 @@ template <typename P, typename T = Native<P>::T>
 Offset saveArray(Builder &fbb, unsigned align, ZuBSpan bytes) {
   using N = Native<P>;
   using W = Zfb::Value<T, N::Code>;
-  int count = validateVecHdr(vecHdr(bytes));
+  int count = vecCount(bytes);
   if (count < 0) { fbb.fail(Zfb::Error::Capacity); return 0; }
   return fbb.vector(count, W::Size, (align > W::Align ? align : W::Align),
     [&bytes, count](uint8_t *out) {
@@ -1204,15 +1259,14 @@ void saveOffset(Builder &fbb, Offsets &offsets,
   else if constexpr (Type == Value::Index<Bytes>{})
     offsets.push(fbb.copyRoot(value.p<Type>(), align));
   else if constexpr (Type == Value::Index<Bitmap>{}) {
-    using Word = ZuBigEndian<uint64_t>;
     const auto &bytes = value.p<Type>().v;
-    ZuSpan<const Word> words(reinterpret_cast<const Word *>(bytes.data()),
-      bytes.length()/sizeof(uint64_t));
-    unsigned n = words.length() - 1;
+    ZuSpan<const BitmapWord> words(reinterpret_cast<const BitmapWord *>(bytes.data()),
+      bytes.length()/sizeof(BitmapWord));
+    unsigned n = words.length() - BitmapHdrWords;
     auto data = fbb.vector(n, sizeof(uint64_t), alignof(uint64_t),
       [words, n](uint8_t *out) {
 	for (unsigned i = 0; i < n; ++i)
-	  Zfb::write<uint64_t>(out + i * sizeof(uint64_t), words[i + 1]);
+	  Zfb::write<uint64_t>(out + i * sizeof(uint64_t), words[i + BitmapHdrWords]);
       });
     auto table = fbb.startTable();
     using Bitmap = Zfb::Values::Bitmap;
@@ -1225,7 +1279,7 @@ void saveOffset(Builder &fbb, Offsets &offsets,
     offsets.push(saved.offset, saved.tag);
   } else if constexpr (Type == Value::Index<StringVec>{} || Type == Value::Index<BytesVec>{}) {
     auto bytes = value.p<Type>().v;
-    int count = validateVecHdr(vecHdr(bytes));
+    int count = vecCount(bytes);
     if (count < 0) { fbb.fail(Zfb::Error::Capacity); offsets.push(0); return; }
     auto elements = ZtScratch(Zfb::Offsets, count, count);
     for (int i = 0; i < count; ++i) {

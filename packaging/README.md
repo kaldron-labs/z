@@ -19,6 +19,11 @@ will be installed. Dependencies used by the SDK must also be available on the
 installation host at compatible versions. PostgreSQL server extensions use their
 [separate PGXS install component](../zdb_pq/README.md#postgresql-type-extension).
 
+Packaging carries the configured ZdbPQ storage choice into its Release tree.
+The `runtime-db_pq` component ships `/usr/share/zof/zdb_pq/display-v1.sql`
+in both builds. Schema owners can apply this file from a client when working
+with portable storage. [SQL inspection](../zdb_pq/README.md#sql-inspection)
+
 The [Windows SDK ZIP](windows/), [Conan recipe](conan/), and
 [contributor images](images/) have separate local build instructions.
 
