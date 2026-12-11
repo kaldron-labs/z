@@ -26,6 +26,7 @@
 #include "ZdbTest.hh"
 
 #include "ZiTest.hh"
+#include "ZiTestDir.hh"
 
 using namespace ZuTestUtil;
 
@@ -62,8 +63,20 @@ int main()
 
   ZiLog::start();
 
+  ZiTestDir fixture;
   auto base = ZuCSpan{getenv("ZDB_CONNECT")};
-  ZuCheck(bool(base));
+  bool ready = base || fixture.init("zdbslrepltest") == Zi::OK;
+  ZuCheck(ready);
+  if (!ready) {
+    ZiLOG(Error, "zdbslrepltest", "could not create a private SQLite fixture directory");
+    ZiLog::stop();
+    return 1;
+  }
+  ZtString<> ownedBase;
+  if (!base) {
+    ownedBase = ZiFile::append(fixture.path(), "sqlite.db");
+    base = ownedBase;
+  }
   ZtString leaderPath;
   ZtString followerPath;
   leaderPath << base << ".leader";
@@ -170,6 +183,7 @@ int main()
   follower->final();
   leader = {};
   follower = {};
+  ZuCheck(fixture.close() == Zi::OK);
   ZiLog::stop();
   return 0;
 }

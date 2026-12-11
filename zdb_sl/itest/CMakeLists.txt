@@ -2,8 +2,11 @@ include("${PROJECT_SOURCE_DIR}/zdb/test/support.cmake")
 foreach(test IN ITEMS zdbsltest zdbsagatest zdbslrepltest)
   z_add_tap_test("${test}")
   target_link_libraries("${test}" PRIVATE ZdbTest ZdbSL)
-  z_set_tap_properties("${test}" PROPERTIES RUN_SERIAL TRUE ENVIRONMENT
-    "ZDB_MODULE=$<TARGET_FILE:ZdbSL>;ZDB_CONNECT=sqlite.db")
+  z_set_tap_properties("${test}" PROPERTIES RUN_SERIAL TRUE
+    ENVIRONMENT "ZDB_MODULE=$<TARGET_FILE:ZdbSL>")
+  if(NOT test STREQUAL "zdbslrepltest")
+    z_append_tap_property("${test}" ENVIRONMENT "ZDB_CONNECT=sqlite.db")
+  endif()
 endforeach()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

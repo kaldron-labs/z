@@ -124,3 +124,44 @@ containing all seven HTTP integration programs.
 
 Full `make test` passed all 31 configured unit suites, covering
 427 programs and 4477 TAP assertions.
+
+After the rebase, the native audit covered 68 CTest suite commands and
+427 unit, 113 integration, 34 interoperability, and 12 separately labeled
+AF_XDP programs. Native CTest passed `zm-unit`, `zhttp-integration`, and
+`zv-interop`. Two native `zdf-unit` runs passed and the first
+`ZdfTest.log` moved intact to `ZdfTest.log.1`. CTest resolved a relative
+override with spaces against the checkout root and wrote the empty
+`ZmCacheTest.log` in that directory.
+
+The full `make itest` run stopped in `zfix-integration` after 38 passing
+suites and three fully skipped privileged suites. Direct execution of
+both FIX session tests in their original working directories reproduced
+the failures with the runner absent. The unchanged setup assertions expect
+failure callbacks from canceled connections, which commit `b95e16c3b`
+suppresses. The TLS preauthentication cases also expect a terminal
+`Down` state where the existing failed-handshake path reports `Failed`.
+
+Native CTest continued with the 24 suites that Make had not reached and
+that the focused native run had not already covered. Twenty passed,
+including FIX interoperability with 201 assertions. PostgreSQL
+integration skipped because `ZDB_CONNECT` was unset. Binance interop
+skipped because `ZWS_BINANCE=1` was unset. The Aeron codec and fix2 cases
+skipped within the passing FIX suite because the Java toolchain and
+pinned `fixpecho` peer were absent. The earlier Make run skipped the Zpkt
+integration and Zutcp integration and interop suites because their
+privileged namespace and physical wire fixtures were unavailable.
+CMake excluded the darkhttpd case at configure time.
+
+The initial supplemental failures were the SQLite repeat-run fixture and
+the canonical Protobuf build. The SQLite test now creates a fresh owned
+directory for each default run. Two isolated captures verified cleanup
+and rotation. An explicit database override preserved both SQLite files
+and a caller marker. The Protobuf linker failure came from the installed
+GCC 15 SDK and Clang 21 disagreeing on an Abseil symbol. A scratch build
+recompiled the one affected translation unit with
+`-fclang-abi-compat=17`. Direct execution and the native CTest batch
+launcher passed all 27 Protobuf TAP assertions with that binary.
+
+After the SQLite fix, two complete native `zdb_sl-integration` runs
+passed. The second rotated the first run's `zdbslrepltest.log` intact.
+Final source verification on the SQLite follow-up returned success.
