@@ -4,12 +4,12 @@
 stores each column as an append-only series of compressed blocks, indexes
 block metadata in memory, and loads block payloads through the `Zdb` row
 cache. Readers can scan a column's history and continue receiving new values
-through the same callback when they catch up with the writer.
+after a separate caught-up signal.
 
 Applications can open series directly or use a typed dataframe to group
 related columns. Appending an object through the dataframe writes each field
 marked `Series` to its own column. Applications can read columns
-independently and use the common row offset to align their values.
+independently or select fields together in a row-aligned projection.
 
 ## Features
 
@@ -26,8 +26,8 @@ independently and use the common row offset to align their values.
 - 4 KiB compressed data blocks containing at most 4096 values.
 - A sparse in-memory block index with interpolation search.
 - Asynchronous block persistence and on-demand block loading through `Zdb`.
-- Cache pinning while blocks are being read or written, with an eviction hook
-  that detaches evicted payloads from the in-memory index.
+- Cache pinning while blocks are being read or written, using the Zdb cache
+  for persisted block payloads.
 - Logical prefix purging for archival/retention workflows.
 - Rolling count, total, mean, population variance, and population standard
   deviation; `StatsTree` adds minimum, maximum, median, rank, and duplicate-
@@ -94,7 +94,7 @@ properties.
 | `Fixed` | declared-NDP mantissa, exposed as `ZuFixed` | none, `Delta`, or `Delta2` |
 | `Decimal` | converted to a declared-NDP `ZuFixed` | none, `Delta`, or `Delta2` |
 | `Float` | `double` | Chimp; do not add `Delta` or `Delta2` |
-| `Time` | nanoseconds relative to the series epoch, exposed as `ZuFixed` | exactly `Delta`; `NDP<9>` is recommended |
+| `Time` | nanoseconds relative to the series epoch, exposed as `ZuFixed` | delta encoding at `NDP<9>` |
 
 `Delta` compresses the first derivative and `Delta2` the second derivative.
 Do not specify both. `Index` documents that a field is intended for ordered
@@ -260,13 +260,16 @@ df->write(
       // The dataframe has no active writers here.
     });
   },
-  [] {
-    // A component writer could not be acquired or a write failed.
+  [](ZeException error) {
+    ZiLogEvent(ZuMv(error));
   });
 ```
 
-Only one writer may be active for a series. A second acquisition calls its
-error callback. `Writer::write()` returns `false` after failure; dataframe
+Only one writer may be active for a series. An acquisition that encounters
+a busy slot returns `false` synchronously without a callback. An accepted
+acquisition returns `true`. Its ready continuation may run inline or after
+block loading, and its error callback receives a `ZeException`.
+`Writer::write()` returns `false` after failure. The dataframe
 `Writer::write()` marks the whole dataframe writer failed if any component
 write returns false. Destroying a dataframe writer also stops its component
 writers, but an explicit `stopWriting(completion)` is preferable whenever
@@ -279,131 +282,59 @@ their own sequence/commit protocol above `Zdf`.
 
 ## Reading and aligning columns
 
-A read callback receives a `Reader::Ctrl` and one field value. Return `true`
-to keep draining synchronously available values. Returning `false` only
-yields from the current drain; it does not stop or destroy the reader, and the
-reader requires a later resume, reposition, or stop. Use `Ctrl::stop()` to
-finish, or `Ctrl::pause()` plus a retained `Ctrl::ref()` to resume later.
+Use `series->read(first, span, done)` for a finite read. The shard captures
+the available end when the read starts. Keep the typed writable span alive
+through completion. The result contains either a `ZeException` or a
+`ReadRange` with `filled` values and the next unread offset in `next`.
 
-```c++
-using SeqField = ZfField(Tick, seqNo);
+Use `series->follow(first, receiver)` for replay and live delivery. A
+receiver provides `value(ctrl, value)`, `error(ZeException)`, and optionally
+`caughtUp()`. Keep the returned reader handle to pause, resume, reposition,
+or stop. `Zdf::MaxOffset` starts at the current tail, including an empty
+series. The handle is available before the first receiver call. Stop
+suppresses later receiver calls, including those from a pending block load.
 
-df->find<SeqField>(
-  ZuFixed{1'000'000, 0},
-  [df](Zdf::FieldRdrCtrl<SeqField> &ctrl, ZuFixed seqNo) {
-    if (!*seqNo) {                // null: end of current history
-      ctrl.stop();
-      return false;
-    }
+Dataframe `read<Field...>` and `follow<Field...>` select fields at a common
+row offset. `readBy<Index, Field...>` and `followBy<Index, Field...>` start at
+the first matching row of a monotonic index. `readTime<Field...>` and `followTime<Field...>` use the primary
+time index. A projected follow receives one `value(ctrl, rowOffset, values...)`
+call after each completed dataframe append. Independent series subscribers
+receive their values when each column is written. For a standalone write,
+call the dataframe reader's `notify()` inline to explicitly forward it.
 
-    // offset() is one past the value currently being delivered.
-    Zdf::Offset row = ctrl.reader.offset() - 1;
+The `seek<Field>(offset, ...)` and `find<Field>(value, ...)` controls also
+remain available. Their value callbacks receive the historical end
+sentinel, a null fixed-point value or floating-point NaN. A callback can
+return false to yield or use `Ctrl::stop()` to detach. `Ctrl::ref()` retains
+the reader for a later resume or stop. `seekFwd`, `seekRev`, `findFwd`, and
+`findRev` reposition it within the corresponding range. `stop(completion)`
+returns the next unread offset and completes after pending loads settle.
 
-    using PriceField = ZfField(Tick, price);
-    df->seek<PriceField>(
-      row,
-      [](Zdf::FieldRdrCtrl<PriceField> &priceCtrl, double price) {
-        // price is from the same logical row as seqNo
-        priceCtrl.stop();
-        return false;
-      });
-
-    ctrl.stop();
-    return false;
-  },
-  [] {
-    // Block lookup/load or reader processing failed.
-  });
-```
-
-`seek<Field>(offset, ...)` starts at the requested zero-based value offset.
-`find<Field>(value, ...)` performs a lower-bound search and starts at the first
-value greater than or equal to the target. `find()` relies on monotonic input.
-For fixed/integer fields its target and callback value are `ZuFixed`; for float
-fields they are `double`.
-
-Within a read callback, `Reader::Ctrl` provides:
-
-- `reader`, or `ref()`, for state, offset, and ownership.
-- `fn()` and `errorFn()` to replace callbacks.
-- `seekFwd(offset)` and `seekRev(offset)` to reposition and continue reading.
-- `findFwd(value)` and `findRev(value)` to lower-bound search from the current
-  block toward the tail or from the head through the current block.
-- `pause()` and `Reader::resume()` for explicit flow control.
-- `stop(completion)`, which returns the next offset after the last value
-  delivered and completes asynchronously.
-- `purge()` to advance logical retention to the reader's block region.
-
-`Zdf::MaxOffset` seeks into the final block and drains to the current tail. It
-is the normal starting point for a tail-only reader.
-
-### End-of-history and live reads
-
-After the last historical value, the reader invokes the callback once with a
-null sentinel:
-
-- fixed/integer/time series: null `ZuFixed`;
-- floating-point series: `NaN`.
-
-If the callback does not stop or otherwise change reader state, the reader then
-becomes live. Every appended value is delivered through the same callback.
-The callback's Boolean return is not used to stop the end-of-history
-transition, so call `ctrl.stop()` explicitly when a finite historical read is
-required.
-
-```c++
-using PriceField = ZfField(Tick, price);
-
-df->seek<PriceField>(
-  Zdf::MaxOffset,
-  [](Zdf::FieldRdrCtrl<PriceField> &ctrl, double price) {
-    if (ZuCmp<double>::null(price)) {
-      // Caught up; the reader is about to become live.
-      return true;
-    }
-    consume(price);
-    return true;
-  });
-```
-
-The series retains live readers until they stop or fail. Keep a reference
-from `ctrl.ref()` if another operation must stop or resume an individual
-reader. `df->stopReading()` stops every historical and live reader in every
-component series.
+See [the examples](example/README.md) for bounded reads, series
+subscriptions, and dataframe projections.
 
 ## Time series
 
-`Zdf::TimeSeries` stores signed nanoseconds relative to a persisted epoch.
-`TimeSeries::nsecs()` converts an absolute `ZuTime` to the stored mantissa and
-`TimeSeries::time()` converts it back:
+Every time field in a dataframe shares an inclusive epoch. Its stored
+mantissa is the nonnegative nanosecond offset from the epoch. Use
+`TimeSeries::timeOffset(when, offset)` for checked conversion and
+`TimeSeries::time(offset)` to reconstruct a timestamp. A dataframe may
+have zero time fields or one primary time index and additional time
+fields. Primary time must be nondecreasing for ordered lookup, including
+across writer sessions. Secondary timestamps may go backward or repeat.
 
-```c++
-using TimeField = ZfField(Tick, time);
-auto timeSeries = df->series<TimeField>();
+To create a historical frame, call
+`openDF<O, TimeIndex, true>(shard, name, epoch, ready)`. An explicit Unix
+epoch is valid. With no explicit epoch, a new time-indexed frame uses the
+earliest effective time field default, with `Zdf::DefltEpoch()` for
+unspecified defaults. Reopening recovers the persisted epoch before
+creating missing time fields. An append-open with inconsistent persisted
+epochs fails before creating columns.
 
-int64_t ns = timeSeries->nsecs(when);
-df->find<TimeField>(ZuFixed{ns, 9},
-  [timeSeries](Zdf::FieldRdrCtrl<TimeField> &ctrl, ZuFixed value) {
-    if (*value) {
-      ZuTime absolute = timeSeries->time(value.mantissa);
-      consume(absolute);
-    }
-    ctrl.stop();
-    return false;
-  });
-```
-
-The epoch is the `Time` field's reflected default. A null/zero default is
-replaced with `Zdf::DefltEpoch()` (`2020/01/01`). The stored mantissa is always
-nanoseconds; `NDP<9>` makes its `ZuFixed` representation read naturally as
-fractional seconds.
-
-`DataFrame<O, true>` is intended to prepend a synthetic `_time` field sampled
-from `Zm::now()`. The current synthetic field lacks the `Delta` property
-required by `TimeSeries`, causing a decoder-type mismatch when its writer/read
-templates are instantiated. Until that is corrected, use
-`DataFrame<O, false>` with an explicit `ZuTime` field declared as
-`Series, Index, Delta, NDP<9>`.
+`DataFrame<O, true>` prepends the synthetic primary `_time` field. Its
+writer uses the ingestion clock for `write(row)` and the supplied
+timestamp for `write(row, eventTime)`. Declared time fields take their
+values from the row in either form.
 
 ## Standalone series
 
@@ -427,8 +358,8 @@ store->openSeries<Zdf::DeltaDecoder<>, true>(
           // Active block has been saved.
         });
       },
-      [] {
-        // Writer acquisition/write failure.
+      [](ZeException error) {
+        ZiLogEvent(ZuMv(error));
       },
       0);                         // NDP for all fixed codecs
   });
@@ -499,15 +430,11 @@ Use `StatsTree<StatsTreeHeapID<"App.Window">>` to customize the Z heap ID.
 - Series are append-only; there is no point update, truncation, or dataframe
   deletion API.
 - One writer is allowed per series; readers may be historical or live.
-- Empty series have no readable block; begin reads after at least one value has
-  been written.
 - Value search requires monotonic non-decreasing data and is not validated.
 - Unsigned integer values must fit in signed 64 bits; `ZuFixedNull` is
   reserved.
 - Purge is logical and coarse-grained, not physical database reclamation.
 - Schema/codec changes are not versioned or migrated automatically.
-- The synthetic `TimeIndex == true` path currently has a decoder mismatch; use
-  an explicit delta-encoded `ZuTime` field.
 - `Store::close()` is not implemented; use orderly reader/writer shutdown,
   `Zdb` stop, and `Store::final()`.
 

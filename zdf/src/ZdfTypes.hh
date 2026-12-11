@@ -13,6 +13,8 @@
 #include <zof/ZdfLib.hh>
 #endif
 
+#include <zof/ZuUnion.hh>
+
 #include <zof/ZePlatform.hh>
 
 #include <zof/ZdbTypes.hh>
@@ -35,6 +37,14 @@ using SeriesID = uint32_t;		// series ID
 using BlkOffset = uint64_t;		// block offset
 using Offset = uint64_t;		// value offset
 constexpr Offset MaxOffset = ~Offset(0);
+
+struct ReadRange {
+  Offset	filled;
+  Offset	next;
+};
+
+using ReadResult = ZuUnion<ReadRange, ZeException>;
+using LookupResult = ZuUnion<Offset, ZeException>;
 
 using Fixed0 = ZuBox0(int64_t);
 using Float0 = ZuBox0(double);

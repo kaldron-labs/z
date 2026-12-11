@@ -29,7 +29,7 @@ friend Zfb::AsTable<"Zdf.DB.fbs.SeriesFixed"> ZfbFmt(SeriesFixed *);
   SeriesID	id;		// 1-based
   IDString	name;
   Fixed0	first;		// first value in series
-  ZuDateTime	epoch;		// time when series was created
+  ZuDateTime	epoch;		// time origin for a time series
   BlkOffset	blkOffset;	// first block
   NDP		ndp;		// NDP of first value in series
 };
@@ -100,19 +100,13 @@ ZfStruct(ZdfAPI, (BlkFloat, FB),
 
 using BlkDataBuf = ZuArray<uint8_t, BlkSize>;
 
-struct BlkDataTable_Row;
-struct BlkData_Evict { // Zdb evict hook
-  static void evict(BlkDataTable_Row *);
-};
 struct BlkData {
 friend ZfStructPrint ZuPrintType(BlkData *);
-friend BlkData_Evict ZdbEvictHook(BlkData *);
 friend Zfb::AsTable<"Zdf.DB.fbs.BlkData"> ZfbFmt(BlkData *);
 
   BlkOffset		blkOffset;
   SeriesID		seriesID;
   BlkDataBuf		buf;
-  void			*series;	// AnySeries
 };
 
 ZfStruct(ZdfAPI, (BlkData, FB),

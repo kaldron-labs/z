@@ -67,14 +67,82 @@ static void finish()
   done.post();
 }
 
-using Series = Zdf::Series<Zdf::Decoder>;
+using TestSeries = Zdf::Series<Zdf::Decoder>;
+
+// Retain one backing lookup to let the test drive its completion on the shard.
+class FaultTbl : public ZdbMem::StoreTbl {
+public:
+  using ZdbMem::StoreTbl::StoreTbl;
+
+  static void hold(Zdf::StopFn fn) { m_heldFn = ZuMv(fn); }
+
+  static void release(bool missing) {
+    if (missing) {
+      m_request = {};
+      auto fn = ZuMv(m_resultFn);
+      fn(Zdb_::RowResult{});
+    } else {
+      m_tbl->StoreTbl::find(m_key, ZuMv(m_request), ZuMv(m_resultFn));
+    }
+  }
+
+  void find(Zdb_::KeyID key, ZmRef<Zdb_::IOBuf> request, Zdb_::RowFn fn)
+    override
+  {
+    if (id() == "zdf.blk_data" && m_heldFn) {
+      m_tbl = this;
+      m_key = key;
+      m_request = ZuMv(request);
+      m_resultFn = ZuMv(fn);
+      auto heldFn = ZuMv(m_heldFn);
+      heldFn();
+      return;
+    }
+    StoreTbl::find(key, ZuMv(request), ZuMv(fn));
+  }
+
+private:
+  static inline FaultTbl		*m_tbl = nullptr;
+  static inline Zdb_::KeyID		m_key = 0;
+  static inline ZmRef<Zdb_::IOBuf>	m_request;
+  static inline Zdb_::RowFn		m_resultFn;
+  static inline Zdf::StopFn		m_heldFn;
+};
+
+static void evict(TestSeries *series, Zdf::BlkOffset blk)
+{
+  auto tbl = static_cast<ZdbTable<Zdf::DB::BlkData> *>(
+    db->table("zdf.blk_data").ptr());
+  tbl->evict<0>(series->shard(), ZuFwdTuple(series->id(), blk));
+}
+
+using ZuFieldProp::Ctor;
+struct FaultRow {
+  uint64_t	a;
+  uint64_t	b;
+};
+ZfStruct(, FaultRow,
+  (a,	(Ctor<0>, Series),	UInt64),
+  (b,	(Ctor<1>, Series),	UInt64));
+
+using FaultFrame = Zdf::DataFrame<FaultRow>;
 
 struct Test {
-  ZmRef<Series>	series;
+  ZmRef<TestSeries>		series;
+  ZmRef<TestSeries>		followSeries;
+  ZmRef<TestSeries::Reader>	reader;
+  ZuFixed		values[320];
+  unsigned		errors = 0;
+  unsigned		deliveries = 0;
+  unsigned		handoffs = 0;
+  bool			injectFaults = false;
+  bool			receiverDestroyed = false;
+  bool			failedRxDestroyed = false;
+  unsigned	writerErrors = 0;
 
   void run() {
     store->openSeries<Zdf::Decoder, true>(0, "test",
-      [this](ZmRef<Series> series_) {
+      [this](ZmRef<TestSeries> series_) {
 	series = ZuMv(series_);
 	run_opened();
       });
@@ -96,49 +164,113 @@ struct Test {
     }
     series->write([this](auto w) {
       run_write(ZuMv(w));
-    }, []() {
-      ZiLOG(Fatal, "zdfseriestest", "write1 failed");
+    }, [](ZeException error) {
+      ZiLogEvent(ZuMv(error));
       failure = "write1 failed";
       finish();
     }, 0);
   }
-  void run_write(ZmRef<Series::Writer> w) {
+  static void afterStore(Zdf::StopFn fn) {
+    // Store writes post their cache eviction back to the series shard.
+    mx->run([fn = ZuMv(fn)] {
+      store->run(0, [fn] { fn(); });
+    }, mx->sid("zdb_store"));
+  }
+
+  void writerLoadFailure() {
+    store->openDF<FaultRow, false, true>(0, "writer_fault", [this](auto frame) {
+      if (!frame) {
+	failure = "writerLoadFailure fixture open";
+	finish();
+	return;
+      }
+      ZdfTestCheck(frame->write([this, frame](auto writer) {
+	writer->write(FaultRow{1, 2});
+	frame->stopWriting([this, frame] {
+	  afterStore([this, frame] { failWriterLoad(frame); });
+	});
+      }, [](ZeException error) {
+	ZiLogEvent(ZuMv(error));
+	failure = "writerLoadFailure fixture write";
+	finish();
+      }));
+    });
+  }
+
+  void failWriterLoad(ZmRef<FaultFrame> frame) {
+    auto column = frame->series<ZfField(FaultRow, a)>();
+    auto *tbl = static_cast<ZdbTable<Zdf::DB::BlkData> *>(db->table("zdf.blk_data").ptr());
+    tbl->evict<0>(column->shard(), ZuFwdTuple(column->id(), Zdf::BlkOffset{0}));
+    FaultTbl::hold([frame] {
+      frame->run([] { FaultTbl::release(true); });
+    });
+    ZdfTestCheck(frame->write([](auto) {
+      failure = "writerLoadFailure ready callback";
+      finish();
+    }, [this, frame](ZeException error) {
+      ZdfTestCheck(++writerErrors == 1);
+      auto msg = ZeString{} << error;
+      ZdfTestCheck(ZuCSpan{msg}.find("writer_fault/a") >= 0);
+      ZdfTestCheck(ZuCSpan{msg}.find("writer block lookup failed at offset 0") >= 0);
+      frame->stopWriting([this, frame] {
+	ZdfTestCheck(frame->write([this, frame](auto writer) {
+	  ZdfTestCheck(writerErrors == 1);
+	  writer->write(FaultRow{3, 4});
+	  ZdfTestCheck(!writer->failed() && frame->count() == 2);
+	  frame->stopWriting([] { completed = 1; finish(); });
+	}, [](ZeException error) {
+	  ZiLogEvent(ZuMv(error));
+	  failure = "writerLoadFailure reacquisition";
+	  finish();
+	}));
+      });
+    }));
+  }
+
+  void seriesBusy(TestSeries::Writer *w) {
+    ZdfTestCheck(!series->write(
+      [](auto) { failure = "seriesBusy ready callback"; },
+      [](ZeException) { failure = "seriesBusy error callback"; }, 0));
     ZdfTestCheck(w->write(42));
+  }
+
+  void run_write(ZmRef<TestSeries::Writer> w) {
     ZdfTestCheck(w->write(42));
+    seriesBusy(w);
     w->stop();
     series->write([this](auto w) {
       run_write2(ZuMv(w));
-    }, []() {
-      ZiLOG(Fatal, "zdfseriestest", "write2 failed");
+    }, [](ZeException error) {
+      ZiLogEvent(ZuMv(error));
       failure = "write2 failed";
       finish();
     }, 2);
   }
-  void run_write2(ZmRef<Series::Writer> w) {
+  void run_write2(ZmRef<TestSeries::Writer> w) {
     ZdfTestCheck(w->write(4301));
     ZdfTestCheck(w->write(4302));
     w->stop();
     series->write([this](auto w) {
       run_write3(ZuMv(w));
-    }, []() {
-      ZiLOG(Fatal, "zdfseriestest", "write3 failed");
+    }, [](ZeException error) {
+      ZiLogEvent(ZuMv(error));
       failure = "write3 failed";
       finish();
     }, 3);
   }
-  void run_write3(ZmRef<Series::Writer> w) {
+  void run_write3(ZmRef<TestSeries::Writer> w) {
     ZdfTestCheck(w->write(43030));
     ZdfTestCheck(w->write(43040));
     w->stop();
     series->write([this](auto w) mutable {
       run_write4(ZuMv(w));
-    }, []() {
-      ZiLOG(Fatal, "zdfseriestest", "write4 failed");
+    }, [](ZeException error) {
+      ZiLogEvent(ZuMv(error));
       failure = "write4 failed";
       finish();
     }, 4);
   }
-  void run_write4(ZmRef<Series::Writer> w) {
+  void run_write4(ZmRef<TestSeries::Writer> w) {
     ZdfTestCheck(w->write(430500));
     ZdfTestCheck(w->write(430600));
     for (unsigned i = 0; i < 300; i++) {
@@ -184,8 +316,8 @@ struct Test {
 	return false;
       }
       return true;
-    }, []() {
-      ZiLOG(Fatal, "zdfseriestest", "read failed");
+    }, [](ZeException error) {
+      ZiLogEvent(ZuMv(error));
       failure = "read failed";
       finish();
     });
@@ -195,8 +327,8 @@ struct Test {
       ZdfTestCheck(v.mantissa == 4301 && v.ndp == 2);
       rc.stop([this]() { run_read3(); });
       return false;
-    }, []() {
-      ZiLOG(Fatal, "zdfseriestest", "read2 failed");
+    }, [](ZeException error) {
+      ZiLogEvent(ZuMv(error));
       failure = "read2 failed";
       finish();
     });
@@ -207,8 +339,8 @@ struct Test {
       rc.purge();
       rc.stop([this]() { run_read4(); });
       return false;
-    }, []() {
-      ZiLOG(Fatal, "zdfseriestest", "read3 failed");
+    }, [](ZeException error) {
+      ZiLogEvent(ZuMv(error));
       failure = "read3 failed";
       finish();
     });
@@ -218,16 +350,229 @@ struct Test {
       ZdfTestCheck(!*v);
       rc.stop([this]() { run_read5(); });
       return false;
-    }, []() {
-      ZiLOG(Fatal, "zdfseriestest", "read4 failed");
+    }, [](ZeException error) {
+      ZiLogEvent(ZuMv(error));
       failure = "read4 failed";
       finish();
     });
   }
   void run_read5() {
     ZdfTestCheck(series->blkCount() == 4);
+    boundedRead();
+  }
+
+  void boundedRead() {
+    series->read(1, {}, [this](Zdf::ReadResult result) {
+      checkRead(result, 0, 1);
+      series->read(1, {values, 4}, [this](Zdf::ReadResult result) {
+	checkRead(result, 4, 5);
+	ZdfTestCheck(values[0].mantissa == 42 && values[0].ndp == 0);
+	ZdfTestCheck(values[1].mantissa == 4301 && values[1].ndp == 2);
+	ZdfTestCheck(values[2].mantissa == 4302 && values[2].ndp == 2);
+	ZdfTestCheck(values[3].mantissa == 43030 && values[3].ndp == 3);
+	series->read(307, values, [this](Zdf::ReadResult result) {
+	  checkRead(result, 1, 308);
+	  ZdfTestCheck(values[0].mantissa == 430700 && values[0].ndp == 4);
+	  if (injectFaults)
+	    afterStore([this] { boundedAppend(); });
+	  else
+	    finishedTests();
+	});
+      });
+    });
+  }
+
+  void boundedAppend() {
+    series->write([this](ZmRef<TestSeries::Writer> w) {
+      evict(series, 0);
+      FaultTbl::hold([w] {
+	for (unsigned i = 0; i < Zdf::MaxBlkCount; ++i)
+	  ZdfTestCheck(w->write(430800));
+	FaultTbl::release(false);
+      });
+      series->read(0, values, [this, w](Zdf::ReadResult result) {
+	checkRead(result, 308, 308);
+	ZdfTestCheck(series->count() == 308 + Zdf::MaxBlkCount);
+	ZdfTestCheck(series->blkCount() == 5 && values[307].mantissa == 430700);
+	w->stop([this] { coldLoadCancel(); });
+      });
+    }, failTest(), 4);
+  }
+
+  struct Receiver {
+    TestSeries::ReadFn	valueFn;
+    Zdf::StopFn		caughtUpFn;
+    Zdf::ErrorFn	errorFn;
+
+    void value(TestSeries::Reader::Ctrl &ctrl, ZuFixed value) { valueFn(ctrl, value); }
+    void caughtUp() { caughtUpFn(); }
+    void error(ZeException e) { errorFn(ZuMv(e)); }
+  };
+
+  struct ReceiverLife {
+    bool &destroyed;
+    ~ReceiverLife() { destroyed = true; }
+  };
+
+  static void checkRead(Zdf::ReadResult &result, Zdf::Offset n, Zdf::Offset next) {
+    ZdfTestCheck(result.is<Zdf::ReadRange>());
+    if (result.is<Zdf::ReadRange>()) {
+      auto range = result.p<Zdf::ReadRange>();
+      ZdfTestCheck(range.filled == n && range.next == next);
+    }
+  }
+
+  static Zdf::ErrorFn failTest() {
+    return [](ZeException e) {
+      ZiLogEvent(ZuMv(e));
+      failure = "series test operation failed";
+      finish();
+    };
+  }
+
+  void finishedTests() {
     completed = 1;
     finish();
+  }
+
+  void coldLoadCancel() {
+    evict(series, 0);
+    FaultTbl::hold([this] {
+      ZdfTestCheck(reader && reader->offset() == 0 && !receiverDestroyed);
+      ZdfTestCheck(reader->stop([this] {
+	ZdfTestCheck(reader->stopped() && receiverDestroyed && !errors);
+	reader = nullptr;
+	coldLoadFailure();
+      }) == 0);
+      ZdfTestCheck(!reader->stopped());
+      FaultTbl::release(true);
+    });
+    reader = series->follow(0, Receiver{
+      [life = ZuPtr{new ReceiverLife{receiverDestroyed}}](auto &, ZuFixed) {
+	ZdfTestCheck(!life->destroyed);
+	failure = "coldLoadCancel value";
+	return false;
+      },
+      [] { failure = "coldLoadCancel caughtUp"; },
+      [this](ZeException) { ++errors; }
+    });
+    ZdfTestCheck(reader && !reader->stopped());
+  }
+
+  void coldLoadFailure() {
+    FaultTbl::hold([this] {
+      ZdfTestCheck(reader && !reader->stopped() && !failedRxDestroyed);
+      FaultTbl::release(true);
+    });
+    reader = series->follow(0, Receiver{
+      [life = ZuPtr{new ReceiverLife{failedRxDestroyed}}](auto &, ZuFixed) {
+	ZdfTestCheck(!life->destroyed);
+	failure = "coldLoadFailure value";
+	return false;
+      },
+      [] { failure = "coldLoadFailure caughtUp"; },
+      [this](ZeException e) {
+	++errors;
+	auto message = ZeString{} << e;
+	ZdfTestCheck(ZuCSpan{message}.find("load block") >= 0);
+	ZdfTestCheck(ZuCSpan{message}.find("offset 0") >= 0);
+	ZdfTestCheck(reader->failed() && reader->stopped() && !failedRxDestroyed);
+	series->run([this] {
+	  ZdfTestCheck(errors == 1 && failedRxDestroyed);
+	  reader = nullptr;
+	  coldReadFailure();
+	});
+      }
+    });
+  }
+
+  void coldReadFailure() {
+    FaultTbl::hold([] { FaultTbl::release(true); });
+    series->read(0, values, [this](Zdf::ReadResult result) {
+      ZdfTestCheck(result.is<ZeException>() && ++errors == 2);
+      series->run([this] {
+	ZdfTestCheck(errors == 2);
+	followHandoff();
+      });
+    });
+  }
+
+  void followHandoff() {
+    store->openSeries<Zdf::Decoder, true>(0, "follow",
+      [this](ZmRef<TestSeries> opened) {
+	if (!opened) {
+	  failure = "open follow series";
+	  finish();
+	  return;
+	}
+	followSeries = ZuMv(opened);
+	followSeries->read(0, values, [](Zdf::ReadResult result) {
+	  checkRead(result, 0, 0);
+	});
+	followSeries->write([this](ZmRef<TestSeries::Writer> w) {
+	  followTail(ZuMv(w));
+	}, failTest(), 0);
+      });
+  }
+
+  void followTail(ZmRef<TestSeries::Writer> w) {
+    reader = followSeries->follow(Zdf::MaxOffset, Receiver{
+      [this](auto &ctrl, ZuFixed value) {
+	ZdfTestCheck(handoffs == 1 && value.mantissa == 7);
+	ZdfTestCheck(ctrl.reader.offset() == ++deliveries);
+	return true;
+      },
+      [this, w] {
+	ZdfTestCheck(reader && reader->live() && !deliveries);
+	++handoffs;
+	ZdfTestCheck(w->write(7));
+	ZdfTestCheck(!deliveries);
+      },
+      failTest()
+    });
+    ZdfTestCheck(!handoffs && !deliveries);
+    followSeries->run([this, w] {
+      ZdfTestCheck(handoffs == 1 && deliveries == 1);
+      ZdfTestCheck(w->write(7));
+      ZdfTestCheck(w->write(7));
+      ZdfTestCheck(deliveries == 3);
+      reader->pause();
+      ZdfTestCheck(w->write(7));
+      ZdfTestCheck(deliveries == 3);
+      reader->resume();
+      followSeries->run([this, w] {
+	ZdfTestCheck(deliveries == 4 && reader->stop() == 4);
+	ZdfTestCheck(w->write(8));
+	ZdfTestCheck(deliveries == 4);
+	w->stop([this] { followControl(); });
+      });
+    });
+  }
+
+  void followControl() {
+    deliveries = 0;
+    reader = followSeries->follow(0, Receiver{
+      [this](auto &ctrl, ZuFixed value) {
+	ZdfTestCheck(value.mantissa == 7);
+	ZdfTestCheck(ctrl.reader.offset() == ++deliveries);
+	if (deliveries == 1) {
+	  ctrl.pause();
+	  followSeries->run([this] {
+	    ZdfTestCheck(reader->paused() && deliveries == 1);
+	    reader->resume();
+	  });
+	} else {
+	  ZdfTestCheck(ctrl.stop([this] {
+	    ZdfTestCheck(deliveries == 2 && reader->stopped());
+	    reader = nullptr;
+	    writerLoadFailure();
+	  }) == 2);
+	}
+	return true;
+      },
+      [] { failure = "followControl caughtUp after stop"; },
+      failTest()
+    });
   }
 };
 // FIXME
@@ -295,7 +640,8 @@ int main(int argc, char **argv)
       .downFn = [](Zdb *, bool) {
 	ZiLOG(Info, "zdfseriestest", "INACTIVE");
       }
-    }, zdftest::testStore(module));
+    }, module ? ZmRef<Zdb_::Store>{} :
+      ZmRef<Zdb_::Store>{new ZdbMem::Store_<FaultTbl>{}});
 
     store = new Zdf::Store{};
     store->init(db);
@@ -304,6 +650,7 @@ int main(int argc, char **argv)
     if (!db->start()) throw ZeEXCEPT(Fatal, "zdfseriestest", "database start failed");
     waitFor(ready);
 
+    test.injectFaults = !module;
     if (!interrupted) {
       store->run(0, []() {
         store->open([](bool ok) {

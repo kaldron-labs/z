@@ -106,7 +106,6 @@ public:
   // search ends when skip < runlength
   template <typename L>
   bool search(L &&l) {
-    const uint8_t *prevPos;
     unsigned skip;
     if (m_rle) {
       skip = l(m_prev, m_rle);
@@ -115,11 +114,11 @@ public:
     }
     int64_t value;
     for (;;) {
-      prevPos = m_pos;
+      auto prev = *this;
       if (!read_(&value)) return false;
       skip = ZuFwd<L>(l)(value, m_rle + 1);
       if (!skip) {
-	m_pos = prevPos;
+	*this = prev;
 	return true;
       }
       ++m_offset;
@@ -160,7 +159,14 @@ public:
     return false;
   }
 
-  void extend(const uint8_t *end) { m_end = end; }
+  void extend(const uint8_t *end) {
+    m_end = end;
+    if (m_run) {
+      unsigned count = *m_run;
+      m_rle += count - m_runCount;
+      m_runCount = count;
+    }
+  }
 
 private:
   bool read_(int64_t *out) {
@@ -173,6 +179,8 @@ private:
 	m_prev = 0;
 	goto again;
       } else {
+	m_run = m_pos - 1;
+	m_runCount = byte;
 	m_rle = (byte & 0x7f) - 1;
 	if (out) *out = m_prev;
 	return true;
@@ -232,7 +240,8 @@ private:
       m_pos += 8;
     }
     if (byte & 0x40) value = ~value;
-    if (out) *out = m_prev = value;
+    m_prev = value;
+    if (out) *out = value;
     return true;
   }
 
@@ -240,6 +249,8 @@ private:
   const uint8_t	*m_pos = nullptr;
   const uint8_t	*m_end = nullptr;
   int64_t	m_prev = 0;
+  const uint8_t	*m_run = nullptr;
+  unsigned	m_runCount = 0;
   unsigned	m_rle = 0;
   unsigned	m_offset = 0;
 };
@@ -473,7 +484,7 @@ public:
     return true;
   }
 
-  int64_t last() const { return m_base + Base::last(); }
+  int64_t last() const { return m_base; }
 
 private:
   int64_t	m_base = 0;

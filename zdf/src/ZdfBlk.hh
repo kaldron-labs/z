@@ -34,7 +34,7 @@ union Last {
 struct Blk {
   uint64_t		ocn = 0;		// offset/count/ndp
   Last			last{.fixed = 0};	// last value in block
-  ZmRef<BlkData>	blkData;		// cached data
+  ZmRef<BlkData>	blkData;		// active writer's data
 
   static constexpr uint64_t OffsetMask = (uint64_t(1)<<47) - 1;
   enum { CountShift = 47 };

@@ -23,6 +23,7 @@
 #include <zof/ZuAssert.hh>
 #include <zof/ZuUnion.hh>
 #include <zof/ZuFixed.hh>
+#include <zof/ZuSpan.hh>
 #include <zof/ZuSort.hh>
 #include <zof/ZuSearch.hh>
 
@@ -53,52 +54,10 @@ namespace RdrState {
   constexpr bool live(T v) { return v == Live; }
 }
 
-// from an application perspective a reader is either stopped() or reading()
-// - internally there are additional transient states
-//   (Loading, Stopping), and a further distinction is made between
-//   readers of live and historical data (Live)
-// - a reader can also be failed in any state due to error
-
-// Reader internals - possible state paths:
-//
-// (*) - permitted while failed
-//
-// null > Stopped		ctor
-// Stopped > null		dtor (*)
-//
-// Stopped > Stopped		seek, find (via init) - clears failed flag (*)
-// Stopped > Stopped		stop - idempotent
-// Stopped > Loading		read - block data not cached
-// Stopped > Reading		read - block data remains cached
-// Loading > Reading		loaded - block data loaded, now cached
-// Reading > Reading		next - read callback returns true
-// Reading > Stopping		stop - stop called during read callback
-// Reading > Loading		nextBlk - read hits end of block (not EOS)
-// Reading > Live		live - read hits end of stream (EOS)
-// Live > Live			notify - writer appends new value
-// Live > Live			notifyBlk - writer appends new block
-// Live > Stopping		stop - stop called while live
-// Stopping > Stopped		stopped (*)
-//
-// error paths (failed flag is set):
-//
-// Loading > Stopping		loadFail - load failed
-// Reading > Stopping		readFail - fatal error while Reading
-// Live > Stopping		liveFail - fatal error while Live
-//
-// blkData pin/unpin (block data is pinned in cache while being read/written):
-//
-// pin		loaded
-// unpin	stop | nextBlk | readFail | liveFail
-//
-// historical / live reader (de-)registration:
-//
-// addHistReader	seek, find, liveFail
-// delHistReader	live, stop
-// addLiveReader	live
-// delLiveReader	stop, liveFail
-
-using ErrorFn = ZmFn<void(), ZmFnHeapID<"Zdf.Series.ErrorFn">>;
+// A reader owns one decoder and pin while positioned in a block. Cold loads
+// hold a reader reference. Stop detaches immediately and joins the load before
+// invoking the stop continuation.
+using ErrorFn = ZmFn<void(ZeException), ZmFnHeapID<"Zdf.Series.ErrorFn">>;
 using StopFn = ZmFn<void(), ZmFnHeapID<"Zdf.Series.StopFn">>;
 
 // the decoder determines the value type (fixed or floating point)
@@ -132,8 +91,8 @@ public:
   bool reading() const { return RdrState::reading(m_state); }
   bool live() const { return m_state == RdrState::Live; }
   bool failed() const { return m_failed; }
-  NDP ndp() const { return m_blk ? m_blk->ndp() : NDP(0); }
-  Offset offset() const;
+  NDP ndp() const { return m_ndp; }
+  Offset offset() const { return m_next; }
 
   // the reader control interface is passed to the app's read callback
   class Ctrl;
@@ -181,62 +140,106 @@ friend Ctrl;
 
   using Fn = Ctrl::Fn;
 
-  // resume reading (idempotent)
+  // Pause or resume on the owning shard.
+  void pause() {
+    ZmAssert(m_series->invoked());
+    m_paused = true;
+    if (m_state == RdrState::Live) goHist();
+  }
   void resume();
+
+  using ReadDoneFn = ZmFn<void(ReadResult), ZmFnHeapID<"Zdf.Series.ReadDoneFn">>;
+  using FollowEvent = ZuUnion<void, Value, ZeException>;
+  using FollowFn = ZmFn<void(Ctrl &, FollowEvent),
+    ZmFnHeapID<"Zdf.Series.FollowFn">>;
 
   // stop reading (called from outside callback, e.g. to stop a live reader)
   Offset stop(StopFn = {});
 
 protected:
-  Reader(
-    const Series *series, BlkOffset blkOffset, const Blk *blk,
-    Target target, Fn fn, ErrorFn errorFn, bool paused)
-  :
-    m_series{series}, m_blkOffset{blkOffset}, m_blk{blk},
-    m_target{target}, m_fn{ZuMv(fn)}, m_errorFn{ZuMv(errorFn)},
-    m_paused(paused)
-  {
-    ZiAssert(m_blk, "Zdf",
-      (name = ZeString{m_series->name()}),
-      name << " internal error - null blk", return);
-  }
+  Reader(const Series *series, Offset first) : m_series{series}, m_next{first} { }
 
 private:
-  void seek(BlkOffset, const Blk *, Target);
-
+  void seek(BlkOffset, Offset, Target = {});
   void fn(Fn fn) { m_fn = ZuMv(fn); }
   void errorFn(ErrorFn fn) { m_errorFn = ZuMv(fn); }
 
-  void pause() { m_paused = true; }
+  void schedule();
+  void start() { m_state = RdrState::Reading; m_series->addHistReader(this); }
   void goLive();
   void goHist();
+  void detach();
+  void unpin();
 
-  void loadBlk();
-  void loaded(const Blk *blk);
-  bool nextBlk();
+  bool loadBlk();
+  void loaded(ZmRef<BlkData> data);
   void nextValue();
-  bool notifyValue(const uint8_t *end);
+  void drain();
+  void finishStop();
+  void fail(ZeException e);
+  void complete(ReadResult result);
 
-  void stopped();
-
-  void fail();
-
-  Offset offset_() const {
-    return !m_decoder ? 0 : m_blk->offset() + m_decoder.offset();
+  void read(ZuSpan<Value> dest, Offset end, ReadDoneFn doneFn) {
+    m_dest = dest;
+    m_end = end;
+    m_doneFn = ZuMv(doneFn);
+    start();
+    nextValue();
+  }
+  void lookup(BlkOffset blkOffset, Value value, Offset end, ReadDoneFn doneFn) {
+    m_blkOffset = blkOffset;
+    m_target = value;
+    m_end = end;
+    m_doneFn = ZuMv(doneFn);
+    start();
+    nextValue();
+  }
+  void follow(FollowFn fn) {
+    m_followFn = ZuMv(fn);
+    start();
+    schedule();
+  }
+  void legacy(Fn fn, ErrorFn errorFn, bool paused) {
+    m_fn = ZuMv(fn);
+    m_errorFn = ZuMv(errorFn);
+    m_paused = paused;
+    start();
+    schedule();
+  }
+  void legacy(
+    BlkOffset blkOffset, Value value, Fn fn, ErrorFn errorFn, bool paused) {
+    m_blkOffset = blkOffset;
+    m_target = value;
+    legacy(ZuMv(fn), ZuMv(errorFn), paused);
+  }
+  void notify() {
+    if (m_state == RdrState::Live) nextValue();
   }
 
 private:
-  const Series		*m_series = nullptr;
-  BlkOffset		m_blkOffset = 0;
-  const Blk		*m_blk = nullptr;
+  const Series		*m_series;
+  Offset		m_next;
+  Offset		m_end = MaxOffset;
+  Offset		m_blkFirst = 0;
+  BlkOffset		m_blkOffset = MaxOffset;
+  ZmRef<BlkData>	m_blkData;
+  NDP			m_ndp = 0;
   RdrState::T		m_state = RdrState::Stopped;
   Target		m_target;
   Decoder		m_decoder;
   Fn			m_fn;
   ErrorFn		m_errorFn;
+  FollowFn		m_followFn;
   StopFn		m_stopFn;
+  ReadDoneFn		m_doneFn;
+  ZuSpan<Value>		m_dest;
+  Offset		m_filled = 0;
   bool			m_paused = false;
   bool			m_failed = false;
+  bool			m_running = false;
+  bool			m_scheduled = false;
+  bool			m_caughtUp = false;
+  bool			m_pending = false;
 };
 
 ZmListDeriveT((Decoder), ReaderList, Reader<Decoder>,
@@ -287,17 +290,19 @@ protected:
   }
 
 private:
-  bool savedBlk(); // returns true if stopped
+  void stopped();
 
-  void fail() {
+  void fail(ZeException error) {
     m_failed = true;
     auto errorFn = ZuMv(m_errorFn);
-    m_errorFn = ErrorFn{};
-    errorFn();
-    stop(); // do last
+    stop();
+    errorFn(ZuMv(error));
   }
 
-  template <typename L> void encoder(L &&l) { m_encoder = ZuFwd<L>(l)(); }
+  template <typename L> void encoder(L &&l) {
+    m_encoder = ZuFwd<L>(l)();
+    m_ready = true;
+  }
   bool encode(PValue value) { return m_encoder.write(value); }
 
   Series	*m_series = nullptr;
@@ -307,6 +312,7 @@ private:
   StopFn	m_stopFn;
   bool		m_failed = false;
   bool		m_stopping = false;
+  bool		m_ready = false;
 };
 template <typename Decoder,
   typename PValue = Decoder::Value>
@@ -356,7 +362,7 @@ template <typename Decoder>
 ZuDerive(Writer, (Writer_<Decoder>));
 
 class Store;
-// template <typename O, bool TimeIndex> class DataFrame;
+template <typename O, bool TimeIndex> class DataFrame;
 
 // each IndexBlk contains Blk[512]
 constexpr unsigned IndexBlkShift = 9;
@@ -385,18 +391,15 @@ ZmPQueueDerive(Index, IndexBlk_, ZmPQueueFn<IndexBlk_Fn,
       ZmPQueueHeapID<"Zdf.IndexBlk">>>>>>>);
 using IndexBlk = Index::Node;
 
-struct InternalError { };	// internal exception
-
-struct AnySeries : public ZmObject {
-  virtual void unloadBlkData(BlkData *blkData) const = 0;
-};
 template <typename Decoder_>
-class Series : public AnySeries {
+class Series : public ZmObject {
 public:
   using Decoder = Decoder_;
   using Encoder = Zdf::Encoder<Decoder>;
   using Reader = Zdf::Reader<Decoder>;
   using ReadFn = Reader::Fn;
+  using ReadDoneFn = Reader::ReadDoneFn;
+  using LookupFn = ZmFn<void(LookupResult), ZmFnHeapID<"Zdf.Series.LookupFn">>;
   using Writer = Zdf::Writer<Decoder>;
   using WriteFn = ZmFn<void(ZmRef<Writer>),
     ZmFnHeapID<"Zdf.Series.WriteFn">>;
@@ -414,12 +417,13 @@ protected:
 
 private:
 friend Store;
+template <typename, bool> friend class DataFrame;
 template <typename> friend class Zdf::Reader;
 template <typename, typename> friend class Writer__;
 
 protected:
-  Series(Store *store, ZdbRowRef<DBSeries> dbSeries) :
-    m_store{store}, m_dbSeries{ZuMv(dbSeries)}
+  Series(Store *store, ZdbRowRef<DBSeries> dbSeries, bool timeSeries = false) :
+    m_store{store}, m_dbSeries{ZuMv(dbSeries)}, m_timeSeries{timeSeries}
   {
     m_dbSeries->pin();
     // these are immutable and frequently accessed, so cache them
@@ -469,9 +473,17 @@ public:
   Offset count() const {
     ZmAssert(invoked());
 
-    if (ZuUnlikely(!blkCount())) return 0;
     if (ZuUnlikely(!m_lastBlk)) return 0;
-    return m_lastBlk->offset() + m_lastBlk->count();
+    return m_lastBlk->offset() + blockCount(m_lastBlk);
+  }
+
+  // First retained value offset. Purging advances this independently of count().
+  Offset firstOffset() const {
+    if (auto first = head()) {
+      if (auto blk = block(first)) return blk->offset();
+      return count();
+    }
+    return 0;
   }
 
   // length in bytes (compressed)
@@ -484,56 +496,98 @@ public:
     if (ZuUnlikely(!n)) return 0;
     auto blk = lastBlk();
     if (ZuUnlikely(!blk)) return 0;
-    ZiAssert(blk->blkData, "Zdf",
-      (name = ZeString{name()}),
-      name << " internal error - null blkData", return n *BlkSize);
-    return (n - 1) * BlkSize + blk->blkData->data().buf.length();
+    unsigned size = m_lastBlkBytes;
+    if (auto data = blk->blkData.ptr())
+      size = blockEnd(blk, data) - data->data().buf.data();
+    return (n - 1) * BlkSize + size;
+  }
+
+  // The writable destination remains borrowed until completion.
+  void read(Offset first, ZuSpan<Value> dest, ReadDoneFn doneFn) const {
+    ZmAssert(invoked());
+    const auto end = count();
+    if (first == MaxOffset) first = end;
+    if (!dest.length() || first >= end) {
+      doneFn(ReadRange{0, first});
+      return;
+    }
+    ZmRef<Reader> reader = new RdrNode{this, first};
+    reader->read(dest, end, ZuMv(doneFn));
+  }
+
+  // Locate the first value >= target in a monotonic series.
+  // An absent match returns the captured end.
+  void lookup(Value value, LookupFn fn) const {
+    ZmAssert(invoked());
+    Offset end = count();
+    BlkOffset blkOffset;
+    try {
+      blkOffset = findBlk(head(), blkCount(), value);
+    } catch (const ZeException &e) {
+      fn(e);
+      return;
+    }
+    if (blkOffset > m_lastBlkOffset || !end) {
+      fn(end);
+      return;
+    }
+    ZmRef<Reader> reader = new RdrNode{this, Offset(0)};
+    reader->lookup(blkOffset, value, end, [fn = ZuMv(fn)](ReadResult result) {
+      if (result.template is<ReadRange>())
+	fn(result.template p<ReadRange>().next);
+      else
+	fn(ZuMv(result.template p<ZeException>()));
+    });
+  }
+
+  // The control handle is returned before any receiver method runs.
+  template <typename Receiver>
+  ZmRef<Reader> follow(Offset first, Receiver receiver) const {
+    ZmAssert(invoked());
+    if (first == MaxOffset) first = count();
+    ZmRef<Reader> reader = new RdrNode{this, first};
+    reader->follow([receiver = ZuMv(receiver)](
+      typename Reader::Ctrl &ctrl, typename Reader::FollowEvent event
+    ) mutable {
+      if (event.template is<Value>()) {
+	receiver.value(ctrl, event.template p<Value>());
+      } else if (event.template is<ZeException>()) {
+	receiver.error(ZuMv(event.template p<ZeException>()));
+      } else {
+	if constexpr (HasCaughtUp<Receiver>{}) receiver.caughtUp();
+      }
+    });
+    return reader;
   }
 
   // Reader seek/find
   template <bool Paused = false>
   void seek(Offset offset, ReadFn readFn, ErrorFn errorFn = {}) const {
     ZmAssert(invoked());
-
-    BlkOffset blkOffset;
-    if (offset == MaxOffset)
-      blkOffset = m_lastBlkOffset;
-    else {
-      uint64_t result;
-      try {
-	result = ZuInterSearch(blkCount(), seekFn(m_index.head(), offset));
-      } catch (InternalError) {
-	errorFn();
-	return;
-      }
-      blkOffset = m_index.head() + ZuSearchPos(result);
-      if (blkOffset > m_lastBlkOffset) blkOffset = m_lastBlkOffset;
-    }
-    ZmRef<Reader> reader = new RdrNode{
-      this, blkOffset, getBlk(blkOffset), offset,
-      ZuMv(readFn), ZuMv(errorFn), Paused};
-    addHistReader(reader);
-    reader->loadBlk();
+    const auto end = count();
+    if (offset > end) offset = end;
+    ZmRef<Reader> reader = new RdrNode{this, offset};
+    reader->legacy(ZuMv(readFn), ZuMv(errorFn), Paused);
   }
 
   template <bool Paused = false>
   void find(Value value, ReadFn readFn, ErrorFn errorFn = {}) const {
     ZmAssert(invoked());
-
-    uint64_t result;
+    BlkOffset blkOffset;
     try {
-      result = ZuInterSearch(blkCount(), findFn(m_index.head(), value));
-    } catch (InternalError) {
-      errorFn();
+      blkOffset = findBlk(head(), blkCount(), value);
+    } catch (const ZeException &e) {
+      errorFn(e);
       return;
     }
-    BlkOffset blkOffset = m_index.head() + ZuSearchPos(result);
-    if (blkOffset > m_lastBlkOffset) blkOffset = m_lastBlkOffset;
-    ZmRef<Reader> reader = new RdrNode{
-      this, blkOffset, getBlk(blkOffset), value,
-      ZuMv(readFn), ZuMv(errorFn), Paused};
-    addHistReader(reader);
-    reader->loadBlk();
+    auto end = count();
+    if (blkOffset > m_lastBlkOffset || !end) {
+      ZmRef<Reader> reader = new RdrNode{this, end};
+      reader->legacy(ZuMv(readFn), ZuMv(errorFn), Paused);
+      return;
+    }
+    ZmRef<Reader> reader = new RdrNode{this, Offset(0)};
+    reader->legacy(blkOffset, value, ZuMv(readFn), ZuMv(errorFn), Paused);
   }
 
   template <typename Vec, typename L, bool Live = false>
@@ -554,68 +608,53 @@ public:
   }
 
 private:
+  template <typename R, typename = void> struct HasCaughtUp : ZuFalse { };
+  template <typename R>
+  struct HasCaughtUp<R, decltype(ZuDeclVal<R &>().caughtUp(), void())> :
+    ZuTrue { };
+
   void seekFwd(Reader *reader, BlkOffset blkOffset, Offset offset) const {
-    uint64_t result;
-    try {
-      result = ZuInterSearch(
-	(m_lastBlkOffset + 1) - blkOffset, seekFn(blkOffset, offset));
-    } catch (InternalError) {
-      reader->fail();
-      return;
-    }
-    blkOffset += ZuSearchPos(result);
-    if (blkOffset > m_lastBlkOffset) blkOffset = m_lastBlkOffset;
-    reader->seek(blkOffset, getBlk(blkOffset), offset);
-    reader->loadBlk();
+    seekReader(reader, blkOffset, m_lastBlkOffset, offset);
   }
   void seekRev(Reader *reader, BlkOffset blkOffset, Offset offset) const {
-    uint64_t result;
-    try {
-      result = ZuInterSearch(
-	(blkOffset + 1) - m_index.head(), seekFn(m_index.head(), offset));
-    } catch (InternalError) {
-      reader->fail();
-      return;
-    }
-    blkOffset = m_index.head() + ZuSearchPos(result);
-    if (blkOffset > m_lastBlkOffset) blkOffset = m_lastBlkOffset;
-    // if the reader is already in the last block and the offset is
-    // actually past the end of the series despite the caller requesting
-    // a reverse search, then the result can be past the end
-    reader->seek(blkOffset, getBlk(blkOffset), offset);
-    reader->loadBlk();
+    seekReader(reader, head(), blkOffset, offset);
   }
-
-  void findFwd(Reader *reader, BlkOffset blkOffset, Value value) const {
-    uint64_t result;
-    try {
-      result = ZuInterSearch(
-	(m_lastBlkOffset + 1) - blkOffset, findFn(blkOffset, value));
-    } catch (InternalError) {
-      reader->fail();
+  void seekReader(
+    Reader *reader, BlkOffset first, BlkOffset last, Offset offset
+  ) const {
+    auto end = count();
+    if (offset >= end || first == MaxOffset) {
+      reader->seek(MaxOffset, offset == MaxOffset ? end : offset);
       return;
     }
-    blkOffset += ZuSearchPos(result);
-    if (blkOffset > m_lastBlkOffset) blkOffset = m_lastBlkOffset;
-    reader->seek(blkOffset, getBlk(blkOffset), value);
-    reader->loadBlk();
+    if (last == MaxOffset) last = m_lastBlkOffset;
+    try {
+      auto blkOffset = seekBlk(first, last + 1 - first, offset);
+      reader->seek(blkOffset, offset);
+    } catch (ZeException &e) {
+      reader->fail(ZuMv(e));
+    }
+  }
+  void findFwd(Reader *reader, BlkOffset blkOffset, Value value) const {
+    findReader(reader, blkOffset, m_lastBlkOffset, value);
   }
   void findRev(Reader *reader, BlkOffset blkOffset, Value value) const {
-    uint64_t result;
+    findReader(reader, head(), blkOffset, value);
+  }
+  void findReader(
+    Reader *reader, BlkOffset first, BlkOffset last, Value value
+  ) const {
+    if (first == MaxOffset) first = head();
+    if (last == MaxOffset) last = m_lastBlkOffset;
     try {
-      result = ZuInterSearch(
-	(blkOffset + 1) - m_index.head(), findFn(m_index.head(), value));
-    } catch (InternalError) {
-      reader->fail();
-      return;
+      auto blkOffset = findBlk(first, last + 1 - first, value);
+      if (blkOffset > m_lastBlkOffset || !count())
+	reader->seek(MaxOffset, count());
+      else
+	reader->seek(blkOffset, 0, value);
+    } catch (ZeException &e) {
+      reader->fail(ZuMv(e));
     }
-    blkOffset = m_index.head() + ZuSearchPos(result);
-    // if the reader is already in the last block and the value is
-    // actually past the end of the series despite the caller requesting
-    // a reverse search, then the result can be past the end
-    if (blkOffset > m_lastBlkOffset) blkOffset = m_lastBlkOffset;
-    reader->seek(blkOffset, getBlk(blkOffset), value);
-    reader->loadBlk();
   }
 
   // open() - open series and query blk table to fill index
@@ -684,53 +723,70 @@ private:
     new (blkData->ptr_()) DB::BlkData{
       .blkOffset = blkOffset,
       .seriesID = m_id,
-      .series = static_cast<AnySeries *>(const_cast<Series *>(this)),
     };
     return blkData;
   }
 
 public:
-  template <typename ...NDP, ZuIfT<sizeof...(NDP) == Fixed, int> = 0>
-  void
-  write(WriteFn fn, ErrorFn errorFn, NDP... ndp) {
-    ZmAssert(invoked());
+  ZeException error(const char *op, Offset offset) const {
+    return ZeEXCEPT(Error, "Zdf",
+      ([name = IDString{name()}, op, offset](auto &s) {
+	s << name << ": " << op << " at offset " << offset;
+      }));
+  }
 
-    // if this is a fixed-point series, validate the ndp parameter
+  // On the owning shard, a busy writer slot returns false without callbacks.
+  // On acceptance the ready callback may run inline or after a block load.
+  template <typename ...NDP, ZuIfT<sizeof...(NDP) == Fixed, int> = 0>
+  bool write(WriteFn fn, ErrorFn errorFn, NDP... ndp) {
+    auto writer = claimWriter(ZuMv(errorFn), ndp...);
+    if (!writer) return false;
+    auto failed = [writer](ZeException error) { writer->fail(ZuMv(error)); };
+    prepareWriter(ZuMv(writer), [fn = ZuMv(fn)](ZmRef<Writer> ready) mutable {
+      if (ready) fn(ZuMv(ready));
+    }, ZuMv(failed), ndp...);
+    return true;
+  }
+
+private:
+  template <typename ...NDP, ZuIfT<sizeof...(NDP) == Fixed, int> = 0>
+  ZmRef<Writer> claimWriter(ErrorFn errorFn, NDP... ndp) {
+    ZmAssert(invoked());
     if constexpr (Fixed) ZuAssert(ZuTraits<NDP...>::IsIntegral);
 
-    if (m_writer) { errorFn(); return; }
-    if (!m_lastBlk) { // new series - append first block
-      m_writer = new Writer{this, 0, ZuMv(errorFn), ndp...};
-      pushFirstBlk();
-      write_loadedBlk(ZuMv(fn), ndp...);
+    if (m_writer) return {};
+    auto offset = count();
+    m_writer = new Writer{this, offset, ZuMv(errorFn), ndp...};
+    return m_writer;
+  }
+
+  template <typename ...NDP, ZuIfT<sizeof...(NDP) == Fixed, int> = 0>
+  void prepareWriter(ZmRef<Writer> writer, WriteFn fn, ErrorFn errorFn, NDP... ndp) {
+    if (!m_lastBlk) pushFirstBlk();
+    if (m_lastBlk->blkData) {
+      write_loadedBlk(ZuMv(fn), ZuMv(errorFn), ndp...);
+    } else if (m_lastBlkEmpty) {
+      m_lastBlk->blkData = newBlkData(m_lastBlkOffset);
+      write_loadedBlk(ZuMv(fn), ZuMv(errorFn), ndp...);
     } else {
-      auto lastBlkCount = m_lastBlk->count();
-      m_writer = new Writer{
-	this, m_lastBlk->offset() + lastBlkCount, ZuMv(errorFn), ndp...};
-      if (lastBlkCount) { // last block is not empty - load the data
-	if (m_lastBlk->blkData) {
-	  write_loadedBlk(ZuMv(fn), ndp...);
-	  return;
+      auto blkOffset = m_lastBlkOffset;
+      loadBlk(blkOffset, [
+	this_ = ZmRef(this), writer = ZuMv(writer), fn = ZuMv(fn),
+	errorFn = ZuMv(errorFn), blkOffset, ndp...
+      ](ZmRef<BlkData> blkData) mutable {
+	if (this_->m_writer.ptr() != writer.ptr()) {
+	  fn(ZmRef<Writer>{});
+	} else if (!blkData) {
+	  errorFn(this_->error("writer block lookup failed", blkOffset));
+	} else {
+	  this_->m_lastBlk->blkData = ZuMv(blkData);
+	  this_->write_loadedBlk(ZuMv(fn), ZuMv(errorFn), ndp...);
 	}
-	ZmRef<IndexBlk> indexBlk = m_index.find(m_lastBlkOffset);
-	loadBlk(m_lastBlkOffset, [
-	  this, fn = ZuMv(fn), ndp..., indexBlk = ZuMv(indexBlk)
-	](ZmRef<BlkData> blkData) mutable {
-	  if (ZuUnlikely(!blkData)) {
-	    m_writer->fail();
-	    return;
-	  }
-	  m_lastBlk->blkData = ZuMv(blkData);
-	  write_loadedBlk(ZuMv(fn), ndp...);
-	});
-      } else { // last block is empty - allocate the data
-	if (!m_lastBlk->blkData)
-	  m_lastBlk->blkData = newBlkData(m_lastBlkOffset);
-	write_loadedBlk(ZuMv(fn), ndp...);
-      }
+      });
     }
   }
 
+public:
   // stop all readers
   void stopReading() {
     ZmAssert(invoked());
@@ -762,14 +818,15 @@ public:
     ZmAssert(invoked());
 
     if (m_writer) m_writer->stop(ZuMv(fn));
+    else fn();
   }
 
 private:
   template <typename ...NDP, ZuIfT<sizeof...(NDP) == Fixed, int> = 0>
   void
-  write_loadedBlk(WriteFn fn, NDP... ndp) {
+  write_loadedBlk(WriteFn fn, ErrorFn errorFn, NDP... ndp) {
     m_lastBlk->blkData->pin();
-    if (!m_lastBlk->count()) {
+    if (m_lastBlkEmpty) {
       write_newWriter(ZuMv(fn), ndp...);
       return;
     }
@@ -778,6 +835,8 @@ private:
       if (!newBlk && m_lastBlk->ndp() != (..., ndp))	// NDP must coincide
 	newBlk = true;
     if (newBlk) {
+      auto data = ZuMv(m_lastBlk->blkData);
+      data->unpin();
       pushBlk();
       write_newWriter(ZuMv(fn), ndp...);
       return;
@@ -785,7 +844,12 @@ private:
     // continue writing to partially-full last block
     auto &buf = m_lastBlk->blkData->data().buf;
     Decoder decoder{buf.data(), buf.data() + buf.length()};
-    while (decoder.skip()); // skip to end
+    if (!decoder.seek(m_lastBlk->count())) {
+      auto data = ZuMv(m_lastBlk->blkData);
+      data->unpin();
+      errorFn(error("writer block decode failed", m_lastBlkOffset));
+      return;
+    }
     // construct encoder from decoder to continue writing block
     m_writer->encoder([&decoder, &buf]{
       return Encoder{decoder, buf.data() + BlkSize};
@@ -798,8 +862,9 @@ private:
     if constexpr (Fixed) m_lastBlk->ndp(ndp...);
     m_writer->encoder([this]{ return m_lastBlk->encoder<Decoder>(this); });
     // call async to constrain stack depth
-    run([this_ = ZmRef(this), fn = ZuMv(fn)]() mutable {
-      ZuMv(fn)(ZmRef<Writer>{this_->m_writer});
+    run([this_ = ZmRef(this), writer = m_writer, fn = ZuMv(fn)]() mutable {
+      fn(this_->m_writer.ptr() == writer.ptr() && !writer->m_stopping ?
+	ZuMv(writer) : ZmRef<Writer>{});
     });
   }
 
@@ -809,6 +874,7 @@ private:
     IndexBlk *indexBlk = new IndexBlk{0};
     m_index.add(indexBlk);
     m_lastBlk = &indexBlk->blks[0];
+    m_lastBlkEmpty = true;
     // m_lastBlk->offset(0); // redundant
     m_lastBlk->blkData = newBlkData(m_lastBlkOffset);
   }
@@ -821,6 +887,8 @@ private:
       m_index.add(indexBlk = new IndexBlk{m_lastBlkOffset & ~IndexBlkMask});
     m_lastBlk = &indexBlk->blks[m_lastBlkOffset - indexBlk->offset];
     m_lastBlk->offset(offset);
+    m_lastBlkBytes = 0;
+    m_lastBlkEmpty = true;
     m_lastBlk->blkData = newBlkData(m_lastBlkOffset);
     m_lastBlk->blkData->pin();
   }
@@ -865,27 +933,48 @@ private:
 	write_firstValue(value);
       }
     }
-    if (offset < MaxBlkCount && writer->encode(value)) return true;
+    if (offset < MaxBlkCount && writer->encode(value)) {
+      m_lastBlkEmpty = false;
+      return true;
+    }
+    if (!offset) return false;
     writer->finish(m_lastBlk);
     saveBlk();
     pushBlk();
     writer->encoder([this]() { return m_lastBlk->encoder<Decoder>(this); });
     if constexpr (Fixed) m_lastBlk->ndp(writer->ndp());
-    return writer->encode(value);
+    m_lastBlkEmpty = !writer->encode(value);
+    return !m_lastBlkEmpty;
   }
-  // notify live readers
-  void write_notify(const uint8_t *end) {
-    auto i = m_liveReaders.iter();
-    while (auto reader = i())
-      if (!reader->notifyValue(end)) {
-	m_histReaders.pushNode(reader);
-	i.del();
+  // Callbacks may remove any reader or append during this traversal.
+  void write_notify() {
+    if (m_notifying) {
+      m_notifyAgain = true;
+      return;
+    }
+    m_notifying = true;
+    do {
+      m_notifyAgain = false;
+      m_notifyNext = m_liveReaders.headNode();
+      while (m_notifyNext) {
+	ZmRef<RdrNode> reader = m_notifyNext;
+	m_notifyNext = reader->next;
+	reader->notify();
       }
+    } while (m_notifyAgain);
+    m_notifying = false;
   }
   // called from Writer_::write
   bool write(Writer *writer, PValue value) {
+    if constexpr (ZuIsSame<Decoder, DeltaDecoder<>>{})
+      if (ZuUnlikely(value < 0 && m_timeSeries)) {
+	ZmRef<Writer> hold{writer};
+	hold->fail(error("timestamp below epoch", count()));
+	return false;
+      }
     bool ok = write_(writer, value);
-    if (ok) write_notify(writer->encoder().end());
+    if (ok) write_notify();
+    else writer->fail(error("append failed", count()));
     return ok;
   }
 
@@ -893,131 +982,83 @@ private:
   template <typename ...NDP, ZuIfT<sizeof...(NDP) == Fixed, int> = 0>
   void
   stop(Encoder &encoder, NDP... ndp) {
+    if (m_lastBlkEmpty) {
+      encoder = {};
+      m_lastBlk->blkData->unpin();
+      savedBlk();
+      return;
+    }
     encoder.finish();
     m_lastBlk->sync(encoder, encoder.last(), ndp...);
-    saveBlk();
     encoder = {};
+    saveBlk(m_writer);
   }
 
-  // save block to database (always m_lastBlk)
-  void saveBlk() {
-    ZiAssert(m_lastBlk, "Zdf",
-      (name = ZeString{name()}),
-      name << " internal error - null blk", return);
-    ZiAssert(m_lastBlk->blkData, "Zdf",
-      (name = ZeString{name()}),
-      name << " internal error - null blkData", return);
-
-    static auto lastFn = [](const Blk *blk) {
-      if constexpr (Fixed)
-	return blk->last.fixed;
-      else
-	return blk->last.float_;
+  // Save the captured block. A rollover can change m_lastBlk before callbacks finish.
+  void saveBlk(ZmRef<Writer> stopping = {}) {
+    auto *blk = m_lastBlk;
+    auto blkOffset = m_lastBlkOffset;
+    auto blkData = ZuMv(blk->blkData);
+    m_lastBlkBytes = blkData->data().buf.length();
+    auto done = [
+      this_ = ZmRef(this), stopping = ZuMv(stopping), blkData, blkOffset
+    ](BlkData *row) {
+      if (row) row->commit();
+      else ZiLogEvent(this_->error("save block failed", blkOffset));
+      blkData->unpin();
+      if (stopping && this_->m_writer.ptr() == stopping.ptr()) this_->savedBlk();
     };
+    auto last = [blk] {
+      if constexpr (Fixed) return blk->last.fixed;
+      else return blk->last.float_;
+    }();
 
-    if (m_lastBlk->blkData->state() == ZdbRowState::Undefined) {
+    if (blkData->state() == ZdbRowState::Undefined) {
       ZdbRowRef<DBBlk> dbBlk = new ZdbRow<DBBlk>{blkTbl(), m_shard};
       new (dbBlk->ptr_()) DBBlk{
-	.blkOffset = m_lastBlkOffset,
-	.offset = m_lastBlk->offset(),
-	.last = lastFn(m_lastBlk),
+	.blkOffset = blkOffset,
+	.offset = blk->offset(),
+	.last = last,
 	.seriesID = id(),
-	.count = m_lastBlk->count(),
+	.count = blk->count(),
       };
-      if constexpr (Fixed) dbBlk->ptr()->ndp = m_lastBlk->ndp();
-
-      blkTbl()->insert(
-	ZuMv(dbBlk), [this_ = ZmRef(this)](ZdbRow<DBBlk> *dbBlk) {
-	  ZiAssert(dbBlk, "Zdf", (name = this_->name()),
-	    name << "internal error - insert - null dbBlk", return);
-
-	  dbBlk->commit();
-
-	  auto ptr = this_.ptr();
-	  ptr->blkDataTbl()->insert(
-	    ptr->m_lastBlk->blkData,
-	    [this_ = ZuMv(this_)](ZdbRow<DB::BlkData> *dbBlkData) mutable {
-	      ZiAssert(dbBlkData, "Zdf", (name = this_->name()),
-		name << "internal error - insert - null dbBlkData", return);
-
-	      dbBlkData->commit();
-	      dbBlkData->unpin();
-	      this_->savedBlk();
-	    });
-	});
+      if constexpr (Fixed) dbBlk->ptr()->ndp = blk->ndp();
+      blkTbl()->insert(ZuMv(dbBlk), [
+	tbl = blkDataTbl(), blkData = ZuMv(blkData), done = ZuMv(done)
+      ](ZdbRow<DBBlk> *row) mutable {
+	if (!row) { done(nullptr); return; }
+	row->commit();
+	tbl->insert(ZuMv(blkData), ZuMv(done));
+      });
     } else {
       blkTbl()->template findUpd<0>(
-	shard(), ZuFwdTuple(id(), m_lastBlkOffset),
-	[this_ = ZmRef(this)](ZdbRow<DBBlk> *dbBlk) {
-	  ZiAssert(dbBlk, "Zdf", (name = this_->name()),
-	    name << "internal error - update - null dbBlk", return);
-	  ZiAssert(this_->m_lastBlk, "Zdf", (name = this_->name()),
-	    name << "internal error - update - null lastBlk", return);
-
-	  auto &data = dbBlk->data();
-	  data.offset = this_->m_lastBlk->offset();
-	  data.last = lastFn(this_->m_lastBlk);
-	  data.count = this_->m_lastBlk->count();
-	  if constexpr (Fixed) data.ndp = this_->m_lastBlk->ndp();
-	  dbBlk->commit();
-
-	  auto ptr = this_.ptr();
-	  ptr->blkDataTbl()->template update<>(
-	    ptr->m_lastBlk->blkData,
-	    [this_ = ZuMv(this_)](ZdbRow<DB::BlkData> *blkData) mutable {
-	      ZiAssert(blkData, "Zdf", (name = this_->name()),
-		name << "internal error - update - null blkData", return);
-
-	      blkData->commit();
-	      blkData->unpin();
-	      this_->savedBlk();
-	    });
+	shard(), ZuFwdTuple(id(), blkOffset), [
+	  tbl = blkDataTbl(), blkData = ZuMv(blkData), done = ZuMv(done),
+	  offset = blk->offset(), count = blk->count(), ndp = blk->ndp(), last
+	](ZdbRow<DBBlk> *row) mutable {
+	  if (!row) { done(nullptr); return; }
+	  auto &data = row->data();
+	  data.offset = offset;
+	  data.last = last;
+	  data.count = count;
+	  if constexpr (Fixed) data.ndp = ndp;
+	  row->commit();
+	  tbl->template update<>(blkData, ZuMv(done));
 	});
     }
   }
   void savedBlk() {
-    if (ZuLikely(m_writer))
-      if (m_writer->savedBlk())
-	m_writer = nullptr;
+    if (m_writer && m_writer->m_stopping) {
+      auto writer = ZuMv(m_writer);
+      writer->stopped();
+    }
   }
 
   // load block from data store
   template <typename L>
   void loadBlk(BlkOffset blkOffset, L &&l) const {
     blkDataTbl()->template find<0>(
-      shard(), ZuFwdTuple(id(), blkOffset), [
-	this, l = ZuFwd<L>(l)
-      ](ZmRef<BlkData> blkData) mutable {
-	if (ZuUnlikely(!blkData)) { l(nullptr); return; }
-	blkData->data().series =
-	  static_cast<AnySeries *>(const_cast<Series *>(this));
-	l(ZuMv(blkData));
-      });
-  }
-
-  // load block data from data store (idempotent)
-  template <typename L>
-  void loadBlkData(BlkOffset blkOffset, L &&l) const {
-    ZmRef<IndexBlk> indexBlk = m_index.find(blkOffset);
-    if (!indexBlk) { l(nullptr); return; }
-    auto blk = &indexBlk->blks[blkOffset - indexBlk->offset];
-    if (blk->blkData) { l(blk); return; }
-    loadBlk(blkOffset, [
-      indexBlk = ZuMv(indexBlk), blk, l = ZuFwd<L>(l) // keep indexBlk in scope
-    ](ZmRef<BlkData> blkData) mutable {
-      if (ZuUnlikely(!blkData)) { l(nullptr); return; }
-      blk->blkData = ZuMv(blkData);
-      l(blk);
-    });
-  }
-
-  // called from BlkData_Evict::evict() during cache eviction
-  void unloadBlkData(BlkData *blkData) const {
-    BlkOffset blkOffset = blkData->data().blkOffset;
-    ZmRef<IndexBlk> indexBlk = m_index.find(blkOffset);
-    if (!indexBlk) return;
-    auto blk = &indexBlk->blks[blkOffset - indexBlk->offset];
-    blk->blkData = nullptr;
+      shard(), ZuFwdTuple(id(), blkOffset), ZuFwd<L>(l));
   }
 
   // Reader management
@@ -1031,87 +1072,86 @@ private:
     m_liveReaders.pushNode(node(reader));
   }
   void delLiveReader(Reader *reader) const {
-    m_liveReaders.delNode(node(reader));
+    auto n = node(reader);
+    if (m_notifyNext == n) m_notifyNext = n->next;
+    m_liveReaders.delNode(n);
   }
 
-  // seek function used in interpolation search
-  auto seekFn(BlkOffset blkOffset, Offset target) const {
-    return [this, blkOffset, target](uint64_t i) -> double {
-      i += blkOffset;
-      auto blk = getBlk(i);
-      ZiAssert(blk, "Zdf",
-	(name = ZeString{this->name()}),
-	name << " internal error - null blk", throw InternalError{});
-      Offset offset = blk->offset();
-      if (target < offset) return double(target) - double(offset);
-      auto n = blk->count();
-      ZiAssert(n, "Zdf",
-	(name = ZeString{this->name()}),
-	name << " internal error - empty blk", throw InternalError{});
-      offset += (n - 1);
-      if (target > offset) return double(target) - double(offset);
-      return 0;
-    };
+  unsigned blockCount(const Blk *blk) const {
+    if (blk == m_lastBlk) {
+      if (m_lastBlkEmpty) return 0;
+      if (m_writer && m_writer->encoder()) return m_writer->encoder().offset();
+    }
+    return blk->count();
   }
-  // find function used in interpolation search
-  auto findFn(uint64_t blkOffset, Value target) const {
-    return [this, blkOffset, target](uint64_t i) -> double {
-      // get last value from preceding blk
-      Value value;
-      i += blkOffset;
-      if (i <= m_index.head()) {	// before first blk - use series first
-	const auto &data = m_dbSeries->data();
-	if constexpr (Fixed)
-	  value = ZuFixed{data.first, data.ndp};
-	else
-	  value = data.first;
-      } else {
-	auto blk = getBlk(i - 1);
-	ZiAssert(blk, "Zdf",
-	  (name = ZeString{this->name()}),
-	  name << " internal error - null blk", throw InternalError{});
-	if constexpr (Fixed)
-	  value = ZuFixed{blk->last.fixed, blk->ndp()};
-	else
-	  value = blk->last.float_;
-      }
-      if constexpr (Fixed) {
-	double target_ = target.fp(), value_ = value.fp();
-	if (target_ < value_) return target_ - value_;
-      } else {
-	if (target < value) return target - value;
-      }
-      // get last value from containing blk
-      auto blk = getBlk(i);
-      ZiAssert(blk, "Zdf",
-	(name = ZeString{this->name()}),
-	name << " internal error - null blk", throw InternalError{});
-      if constexpr (Fixed) {
-	value = ZuFixed{blk->last.fixed, blk->ndp()};
-	double target_ = target.fp(), value_ = value.fp();
-	if (target_ > value_) return target_ - value_;
-      } else {
-	value = blk->last.float_;
-	if (target > value) return target - value;
-      }
-      return 0;
-    };
+
+  const Blk *block(BlkOffset blkOffset) const {
+    return blkOffset == m_lastBlkOffset ? m_lastBlk : getBlk(blkOffset);
+  }
+
+  const uint8_t *blockEnd(const Blk *blk, const BlkData *data) const {
+    if (blk == m_lastBlk && m_writer && m_writer->encoder()) {
+      const auto &encoder = m_writer->encoder();
+      if constexpr (Fixed)
+	return encoder.pos();
+      else
+	return encoder.pos() + bool(encoder.outBits());
+    }
+    const auto &buf = data->data().buf;
+    return buf.data() + buf.length();
+  }
+
+  ZeException readError(const char *operation, Offset offset) const {
+    return ZeEXCEPT(Error, "Zdf", ([
+      name = ZeString{name()}, id = id(), operation, offset
+    ](auto &s) {
+      s << name << " (series " << id << ") " << operation
+	<< " failed at offset " << offset;
+    }));
+  }
+
+  BlkOffset seekBlk(BlkOffset first, uint64_t n, Offset target) const {
+    return first + ZuSearchPos(ZuSearch<false>(n, [this, first, target](auto i) {
+      auto blk = block(first + i);
+      if (ZuUnlikely(!blk)) throw readError("seek", target);
+      return target >= blk->offset() + blockCount(blk) ? 1 : -1;
+    }));
+  }
+
+  BlkOffset findBlk(BlkOffset first, uint64_t n, Value target) const {
+    if (!m_lastBlk || !n) return m_lastBlkOffset + 1;
+    if (first + n - 1 == m_lastBlkOffset && !blockCount(m_lastBlk)) --n;
+    auto i = ZuSearchPos(ZuSearch<false>(n, [this, first, target](auto i) {
+      auto blk = block(first + i);
+      if (ZuUnlikely(!blk)) throw readError("find", first + i);
+      PValue last;
+      if (blk == m_lastBlk && m_writer && m_writer->encoder())
+	last = m_writer->encoder().last();
+      else if constexpr (Fixed)
+	last = blk->last.fixed;
+      else
+	last = blk->last.float_;
+      if constexpr (Fixed)
+	return ZuFixed{last, blk->ndp()} < target ? 1 : -1;
+      else
+	return last < target ? 1 : -1;
+    }));
+    return i < n ? first + i : m_lastBlkOffset + 1;
   }
 
   // called from Reader::purge()
   // - purge index up to, but not including, blkOffset
   void purge(Reader *reader, BlkOffset blkOffset) {
     if (ZuUnlikely(!m_lastBlkOffset)) return;
+    // The upper bound is exclusive, so the final block can be the new head.
+    if (ZuUnlikely(blkOffset > m_lastBlkOffset)) blkOffset = m_lastBlkOffset;
     blkOffset &= ~IndexBlkMask;
-    if (ZuUnlikely(blkOffset >= m_lastBlkOffset))
-      blkOffset = m_lastBlkOffset - 1;
-    if (!blkOffset) return;
+    if (blkOffset <= m_index.head()) return;
     auto prevBlk = getBlk(blkOffset - 1);
     ZiAssert(prevBlk, "Zdf",
       (name = ZeString{name()}),
       name << " internal error - null prevBlk", return);
-    if (blkOffset > m_index.head()) m_index.head(blkOffset);
-    // write new starting blkOffset and first value to data store
+    // Copy the boundary value before dropping the preceding index block.
     auto &data = m_dbSeries->data();
     if constexpr (Fixed) {
       data.first = prevBlk->last.fixed;
@@ -1119,6 +1159,7 @@ private:
     } else {
       data.first = prevBlk->last.float_;
     }
+    m_index.head(blkOffset);
     data.blkOffset = blkOffset;
     seriesTbl()->template update<>(m_dbSeries,
       [](ZdbRow<DBSeries> *dbSeries) {
@@ -1135,17 +1176,17 @@ private:
   mutable Index		m_index;
   Blk			*m_lastBlk = nullptr;
   BlkOffset		m_lastBlkOffset = 0;
+  unsigned		m_lastBlkBytes = BlkSize;
   mutable ReaderList	m_liveReaders;
   mutable ReaderList	m_histReaders;
+  mutable RdrNode	*m_notifyNext = nullptr;
+  bool			m_notifying = false;
+  bool			m_notifyAgain = false;
   ZmRef<Writer>		m_writer;
+  bool			m_lastBlkEmpty = false;
   bool			m_opened = false;
+  bool			m_timeSeries;
 };
-
-// Zdb evict hook
-inline void DB::BlkData_Evict::evict(ZdbRow<BlkData> *blkData)
-{
-  static_cast<AnySeries *>(blkData->data().series)->unloadBlkData(blkData);
-}
 
 class TimeSeries : public Series<DeltaDecoder<>> {
   using Base = Series<DeltaDecoder<>>;
@@ -1153,7 +1194,7 @@ class TimeSeries : public Series<DeltaDecoder<>> {
 friend Store;
 
   TimeSeries(Store *store, ZdbRowRef<Base::DBSeries> dbSeries) :
-    Base{store, ZuMv(dbSeries)}
+    Base{store, ZuMv(dbSeries), true}
   {
     m_epoch = this->dbSeries()->data().epoch.as_time();
   }
@@ -1163,16 +1204,22 @@ public:
 
   ZuTime epoch() const { return m_epoch; }
 
-  // time relative to epoch (creation time of series)
 private:
   static constexpr int64_t pow10_9 = 1000000000L;
 public:
-  int64_t nsecs(ZuTime t) {
-    t -= m_epoch;
-    return int64_t(t.sec()) * pow10_9 + t.nsec();
+  // The common time origin is inclusive. Any difference between two accepted
+  // offsets is also representable by the signed delta encoder.
+  bool timeOffset(ZuTime time, int64_t &offset) const {
+    if (ZuUnlikely(!*time || !*m_epoch)) return false;
+    auto ns = (int128_t(time.sec()) - m_epoch.sec()) * pow10_9 +
+      time.nsec() - m_epoch.nsec();
+    if (ZuUnlikely(ns < 0 || ns > ZuCmp<int64_t>::maximum())) return false;
+    offset = int64_t(ns);
+    return true;
   }
-  ZuTime time(int64_t v) {
-    return ZuTime{v / pow10_9, v % pow10_9} + m_epoch;
+
+  ZuTime time(int64_t offset) const {
+    return ZuTime{offset / pow10_9, offset % pow10_9} + m_epoch;
   }
 
 private:
@@ -1180,32 +1227,6 @@ private:
 };
 
 // Reader implementation
-
-template <typename Decoder>
-inline Offset Reader<Decoder>::offset() const
-{
-  using namespace RdrState;
-
-  switch (m_state) {
-    case Loading:
-      if (m_target.template is<Offset>())
-	return m_target.template p<Offset>();
-      ZiAssert(m_blk, "Zdf",
-	(name = ZeString{m_series->name()}),
-	name << " internal error - null blk", return 0);
-      return m_blk->offset();
-    case Stopped:
-    case Stopping:
-    case Reading:
-    case Live:
-      return offset_();
-    default:
-      ZiAssert(false, "Zdf",
-	(name = ZeString{m_series->name()}, state = int(m_state)),
-	name << " internal error - invalid state=" << state, return 0);
-      return 0;
-  }
-}
 
 template <typename Decoder>
 inline void Reader<Decoder>::Ctrl::seekFwd(Offset offset)
@@ -1232,20 +1253,6 @@ inline void Reader<Decoder>::Ctrl::findRev(Value value)
 }
 
 template <typename Decoder>
-inline void Reader<Decoder>::seek(
-  BlkOffset blkOffset, const Blk *blk, Target target)
-{
-  using namespace RdrState;
-
-  m_decoder = {};
-  m_blk->blkData->unpin();
-  if (m_state == Live) goHist();
-  m_blkOffset = blkOffset;
-  m_blk = blk;
-  m_target = target;
-}
-
-template <typename Decoder>
 inline void Reader<Decoder>::Ctrl::pause()
 {
   reader.pause();
@@ -1258,85 +1265,97 @@ inline Offset Reader<Decoder>::Ctrl::stop(StopFn fn)
 }
 
 template <typename Decoder>
+inline void Reader<Decoder>::schedule()
+{
+  if (m_scheduled) return;
+  m_scheduled = true;
+  m_series->run([reader = ZmRef(node(this))] {
+    reader->m_scheduled = false;
+    if (reader->m_state == RdrState::Stopping)
+      reader->finishStop();
+    else
+      reader->nextValue();
+  });
+}
+
+template <typename Decoder>
+inline void Reader<Decoder>::seek(
+  BlkOffset blkOffset, Offset offset, Target target)
+{
+  using namespace RdrState;
+  if (m_state != Reading && m_state != Live) return;
+  unpin();
+  if (m_state == Live) goHist();
+  m_blkOffset = blkOffset;
+  m_next = offset;
+  m_target = ZuMv(target);
+  schedule();
+}
+
+template <typename Decoder>
 inline void Reader<Decoder>::resume()
 {
   ZmAssert(m_series->invoked());
-
-  using namespace RdrState;
-
   m_paused = false;
+  if (m_state == RdrState::Reading || m_state == RdrState::Live) schedule();
+}
 
-  if (m_state == Reading)
-    m_series->run([this_ = ZmRef(node(this))]() { this_->nextValue(); });
+template <typename Decoder>
+inline void Reader<Decoder>::unpin()
+{
+  m_decoder = {};
+  if (auto data = ZuMv(m_blkData)) data->unpin();
+}
+
+template <typename Decoder>
+inline void Reader<Decoder>::detach()
+{
+  using namespace RdrState;
+  if (m_state == Live)
+    m_series->delLiveReader(this);
+  else if (m_state == Reading || m_state == Loading)
+    m_series->delHistReader(this);
+  unpin();
 }
 
 template <typename Decoder>
 inline Offset Reader<Decoder>::stop(StopFn fn)
 {
   ZmAssert(m_series->invoked());
-
   using namespace RdrState;
 
-  Offset offset = 0;
-
-  auto unpin = [this] {
-    ZiAssert(m_blk, "Zdf",
-      (name = ZeString{m_series->name()}),
-      name << " internal error - null blk", break);
-    ZiAssert(m_blk->blkData, "Zdf",
-      (name = ZeString{m_series->name()}),
-      name << " internal error - null blkData", break);
-    ZiAssert(m_decoder, "Zdf",
-      (name = ZeString{m_series->name()}),
-      name << " internal error - null decoder", (static_cast<void>(0)));
-    m_decoder = {};
-    m_blk->blkData->unpin();
-  };
-  switch (m_state) {
-    case Stopped:
-    case Stopping:
-      offset = offset_();
-      fn();
-      return offset;
-    case Loading:
-      ZiAssert(m_blk, "Zdf",
-	(name = ZeString{m_series->name()}),
-	name << " internal error - null blk", break);
-      offset = m_target.template is<Offset>() ?
-	m_target.template p<Offset>() : m_blk->offset();
-      break;
-    case Live:
-      offset = offset_();
-      unpin();
-      m_series->delLiveReader(this);
-      break;
-    case Reading:
-      offset = offset_();
-      unpin();
-      m_series->delHistReader(this);
-      break;
-    default:
-      ZiAssert(false, "Zdf",
-	(name = ZeString{m_series->name()}, state = int(m_state)),
-	name << " internal error - invalid state=" << state, return 0);
+  auto offset = m_next;
+  if (m_state == Stopped) {
+    fn();
+    return offset;
   }
-
+  if (m_state == Stopping) {
+    if (fn) {
+      m_stopFn = [prev = ZuMv(m_stopFn), fn = ZuMv(fn)] {
+	prev();
+	fn();
+      };
+    }
+    return offset;
+  }
+  auto self = ZmRef(node(this));
+  detach();
   m_state = Stopping;
   m_stopFn = ZuMv(fn);
-  m_fn = Fn{};
-  m_errorFn = ErrorFn{};
-  m_series->run([this_ = ZmRef(node(this))]() mutable {
-    this_->stopped();
-  });
-
+  m_fn = {};
+  m_errorFn = {};
+  m_followFn = {};
+  m_dest = {};
+  if (!m_pending) schedule();
   return offset;
 }
+
 template <typename Decoder>
 inline void Reader<Decoder>::goLive()
 {
   using namespace RdrState;
-
-  if (m_state == Reading) m_series->delHistReader(this);
+  if (m_state == Live) return;
+  m_series->delHistReader(this);
   m_state = Live;
   m_series->addLiveReader(this);
 }
@@ -1345,296 +1364,229 @@ template <typename Decoder>
 inline void Reader<Decoder>::goHist()
 {
   using namespace RdrState;
-
-  if (m_state == Live) m_series->delLiveReader(this);
+  m_series->delLiveReader(this);
   m_state = Reading;
   m_series->addHistReader(this);
 }
 
 template <typename Decoder>
-inline void Reader<Decoder>::loadBlk()
+inline bool Reader<Decoder>::loadBlk()
 {
   using namespace RdrState;
-
-  if (ZuUnlikely(m_failed)) return;
-
-  switch (m_state) {
-    case Stopping:
-      return;
-    case Stopped:
-    case Reading:
-    case Live:
-      if (m_paused) return;
-      break;
-    default:
-      ZiAssert(false, "Zdf",
-	(name = ZeString{m_series->name()}, state = int(m_state)),
-	name << " internal error - invalid state=" << state, goto fail);
+  auto blk = m_series->block(m_blkOffset);
+  if (!blk) {
+    fail(m_series->readError("locate block", m_next));
+    return false;
+  }
+  if (m_next < blk->offset()) m_next = blk->offset();
+  if (blk->blkData) {
+    loaded(blk->blkData);
+    return bool(m_blkData);
   }
 
-  ZiAssert(m_blk, "Zdf",
-    (name = ZeString{m_series->name()}),
-    name << " internal error - null blk", goto fail);
-
-  if (m_blk->blkData) {
-    m_series->run([
-      this_ = ZmRef(node(this))
-    ]() {
-      this_->loaded(this_->m_blk);
+  if (m_state == Live) goHist();
+  m_pending = true;
+  m_state = Loading;
+  m_series->loadBlk(m_blkOffset,
+    [reader = ZmRef(node(this))](ZmRef<BlkData> data) {
+      reader->loaded(ZuMv(data));
     });
+  return bool(m_blkData);
+}
+
+template <typename Decoder>
+inline void Reader<Decoder>::loaded(ZmRef<BlkData> data)
+{
+  using namespace RdrState;
+  m_pending = false;
+  if (m_state == Stopping) {
+    schedule();
     return;
   }
-
-  m_state = Loading;
-  m_series->loadBlkData(m_blkOffset, [
-    this_ = ZmRef(node(this))
-  ](Blk *blk) mutable {
-    this_->loaded(blk);
-  });
-
-#ifndef ZDEBUG
-  return;
-fail:
-  m_failed = true;
-#endif
-}
-
-template <typename Decoder>
-inline void Reader<Decoder>::loaded(const Blk *blk)
-{
-  using namespace RdrState;
-
-  if (ZuUnlikely(m_failed)) return;
-
-  switch (m_state) {
-    case Stopping:
-      return;
-    case Stopped:
-      if (m_target.template is<void>()) return;
-    case Loading:
-    case Reading:
-    case Live:
-      break;
-    default:
-      ZiAssert(false, "Zdf",
-	(name = ZeString{m_series->name()}, state = int(m_state)),
-	name << " internal error - invalid state=" << state, goto fail);
+  if (m_state == Loading) m_state = Reading;
+  auto blk = m_series->block(m_blkOffset);
+  if (!blk || !data) {
+    fail(m_series->readError("load block", m_next));
+    return;
   }
-
-  ZiAssert(blk, "Zdf",
-    (name = ZeString{m_series->name()}),
-    name << " internal error - null blk", goto fail);
-  ZiAssert(blk == m_blk, "Zdf",
-    (name = ZeString{m_series->name()}),
-    name << " internal error - inconsistent blk", goto fail);
-
-  m_state = m_state == Live ? Live : Reading;
-  m_blk->blkData->pin();
-  m_decoder = m_blk->decoder<Decoder>();
-
-  if (ZuUnlikely(!m_target.template is<void>())) {
-    if (m_target.template is<Offset>()) {
-      auto offset = m_blk->offset();
-      auto targetOffset = m_target.template p<Offset>();
-      m_target = {};
-      if (targetOffset > offset)
-	m_decoder.seek(targetOffset - offset);
-    } else {
-      auto value = m_target.template p<Value>();
-      m_target = {};
-      PValue pvalue;
-      auto ndp = m_blk->ndp();
-      if constexpr (ZuIsSame<Value, ZuFixed>{})
-	pvalue = value.adjust(ndp);
-      else
-	pvalue = value;
-      m_decoder.search([
-	pvalue
-      ](PValue skip, unsigned rle) -> unsigned {
-	if (skip < pvalue) return rle;
-	return 0;
-      });
-    }
-  }
-
+  m_blkData = ZuMv(data);
+  m_blkData->pin();
+  m_blkFirst = blk->offset();
+  m_ndp = blk->ndp();
+  m_decoder = {
+    m_blkData->data().buf.data(), m_series->blockEnd(blk, m_blkData)};
   nextValue();
-
-#ifndef ZDEBUG
-  return;
-fail:
-  m_failed = true;
-#endif
-}
-
-template <typename Decoder>
-inline bool Reader<Decoder>::nextBlk()
-{
-  using namespace RdrState;
-
-  m_decoder = {};
-  m_blk->blkData->unpin();
-  m_blk = m_series->getBlk(++m_blkOffset);
-  if (ZuLikely(m_blk->blkData)) {
-    m_blk->blkData->pin();
-    m_decoder = m_blk->decoder<Decoder>();
-    return true;
-  }
-  m_series->run([this_ = ZmRef(node(this))]() mutable {
-    this_->loadBlk();
-  });
-  return false;
 }
 
 template <typename Decoder>
 inline void Reader<Decoder>::nextValue()
 {
   using namespace RdrState;
-
-  if (ZuUnlikely(m_failed)) return;
-
-  switch (m_state) {
-    case Stopping: // handled below
-      break;
-    case Reading:
-    case Live:
-      ZiAssert(m_blk, "Zdf",
-	(name = ZeString{m_series->name()}),
-	name << " internal error - null blk", goto fail);
-      ZiAssert(m_blk->blkData, "Zdf",
-	(name = ZeString{m_series->name()}),
-	name << " internal error - null blkData", goto fail);
-      ZiAssert(m_decoder, "Zdf",
-	(name = ZeString{m_series->name()}),
-	name << " internal error - null decoder", goto fail);
-      break;
-    default:
-      ZiAssert(false, "Zdf",
-	(name = ZeString{m_series->name()}, state = int(m_state)),
-	name << " internal error - invalid state=" << state, goto fail);
-  }
-
+  if (m_running || m_scheduled || m_paused) return;
   if (m_state != Reading && m_state != Live) return;
-
-  if (m_paused) return;
-
-  {
-    Ctrl ctrl{*this};
-    bool cont = true;
-
-again:
-    do {
-      typename Decoder::Value value;
-      if (ZuUnlikely(!m_decoder.read(value))) break;
-
-      if constexpr (ZuIsSame<Value, ZuFixed>{})
-	cont = m_fn(ctrl, ZuFixed{value, ndp()});
-      else
-	cont = m_fn(ctrl, value);
-    } while (cont);
-
-    if (m_state != Reading && m_state != Live) return;
-
-    if (m_paused) {
-      if (m_state == Live) goHist();
-      return;
-    }
-
-    if (!cont) return;
-
-    if (!m_series->lastBlk(m_blk)) {
-      if (nextBlk()) goto again;
-      return;
-    }
-
-    if (m_state == Live) return;
-
-    // need to go live
-    if constexpr (ZuIsSame<Value, ZuFixed>{})
-      m_fn(ctrl, ZuFixed{});
-    else
-      m_fn(ctrl, ZuFP<double>::nan());
-
-    // the callback may have changed the state
-    if (m_state != Reading) return;
-    goLive();
-  }
-
-#ifndef ZDEBUG
-  return;
-fail:
-  m_failed = true;
-#endif
+  m_running = true;
+  drain();
+  m_running = false;
 }
 
 template <typename Decoder>
-inline bool Reader<Decoder>::notifyValue(const uint8_t *end)
+inline void Reader<Decoder>::drain()
 {
   using namespace RdrState;
 
-  ZiAssert(!m_failed, "Zdf",
-    (name = ZeString{m_series->name()}),
-    name << " internal error - failed", return false);
-  ZiAssert(!m_paused, "Zdf",
-    (name = ZeString{m_series->name()}),
-    name << " internal error - paused", return false);
-  ZiAssert(m_state == Live, "Zdf",
-    (name = ZeString{m_series->name()}, state = int(m_state)),
-    name << " internal error - invalid state=" << state, return false);
-
-  m_decoder.extend(end);
-
+  const bool finite = m_end != MaxOffset;
   Ctrl ctrl{*this};
+  while ((m_state == Reading || m_state == Live) &&
+      !m_paused && !m_scheduled) {
+    auto end = m_series->count();
+    if (m_end < end) end = m_end;
+    if (finite && m_dest.length() && m_filled == m_dest.length()) {
+      complete(ReadRange{m_filled, m_next});
+      return;
+    }
+    if (m_next >= end && !m_target.template is<Value>()) {
+      if (finite) {
+	complete(ReadRange{m_filled, m_next});
+	return;
+      }
+      if (m_state == Live) return;
+      goLive();
+      if (auto fn = m_followFn) {
+	if (!m_caughtUp) {
+	  m_caughtUp = true;
+	  fn(ctrl, FollowEvent{});
+	}
+      } else if (auto fn = m_fn) {
+	if constexpr (Fixed)
+	  fn(ctrl, ZuFixed{});
+	else
+	  fn(ctrl, ZuFP<double>::nan());
+      }
+      continue;
+    }
 
-  typename Decoder::Value value;
-  if (ZuLikely(m_decoder.read(value))) {
-    if constexpr (ZuIsSame<Value, ZuFixed>{})
-      m_fn(ctrl, ZuFixed{value, ndp()});
+    if (m_blkOffset == MaxOffset) {
+      try {
+	m_blkOffset = m_series->seekBlk(
+	  m_series->head(), m_series->blkCount(), m_next);
+      } catch (ZeException &e) {
+	fail(ZuMv(e));
+	return;
+      }
+    }
+    if (!m_blkData && !loadBlk()) return;
+    auto blk = m_series->block(m_blkOffset);
+    if (ZuUnlikely(!blk)) {
+      fail(m_series->readError("locate block", m_next));
+      return;
+    }
+    m_decoder.extend(m_series->blockEnd(blk, m_blkData));
+    auto blockEnd = m_blkFirst + m_series->blockCount(blk);
+
+    if (m_target.template is<Value>()) {
+      auto value = m_target.template p<Value>();
+      bool found = m_decoder.search(
+	[value, ndp = m_ndp](PValue skip, unsigned rle) {
+	  if constexpr (Fixed)
+	    return ZuFixed{skip, ndp} < value ? rle : 0;
+	  else
+	    return skip < value ? rle : 0;
+	});
+      m_next = m_blkFirst + m_decoder.offset();
+      if (found && m_next < blockEnd) {
+	m_target = {};
+	if (finite) {
+	  complete(ReadRange{0, m_next < end ? m_next : end});
+	  return;
+	}
+      } else {
+	if (m_next < blockEnd) {
+	  fail(m_series->readError("decode block", m_next));
+	  return;
+	}
+	m_next = blockEnd;
+	if (m_next >= end) {
+	  m_target = {};
+	  continue;
+	}
+      }
+    }
+
+    if (m_next >= blockEnd) {
+      unpin();
+      ++m_blkOffset;
+      continue;
+    }
+    if (m_next < m_blkFirst) m_next = m_blkFirst;
+    auto offset = m_blkFirst + m_decoder.offset();
+    if (m_next > offset && !m_decoder.seek(m_next - offset)) {
+      fail(m_series->readError("seek within block", m_next));
+      return;
+    }
+    PValue raw;
+    if (!m_decoder.read(raw)) {
+      fail(m_series->readError("decode block", m_next));
+      return;
+    }
+    Value value;
+    if constexpr (Fixed)
+      value = ZuFixed{raw, m_ndp};
     else
-      m_fn(ctrl, value);
+      value = raw;
+
+    ++m_next;
+    if (m_dest.length())
+      m_dest[m_filled++] = value;
+    else if (auto fn = m_followFn)
+      fn(ctrl, value);
+    else if (auto fn = m_fn)
+      if (!fn(ctrl, value)) return;
   }
-
-  if (m_state != Live) return false;
-
-  if (m_paused) {
-    m_state = Reading;
-    return false;
-  }
-
-  return true;
 }
 
 template <typename Decoder>
-inline void Reader<Decoder>::stopped()
+inline void Reader<Decoder>::finishStop()
 {
-  using namespace RdrState;
-
-  ZiAssert(m_state == Stopping, "Zdf",
-    (name = ZeString{m_series->name()}, state = int(m_state)),
-    name << " internal error - invalid state=" << state, return);
-
-  m_state = Stopped;
+  if (m_pending) return;
+  m_state = RdrState::Stopped;
   m_paused = false;
-  auto stopFn = ZuMv(m_stopFn);
-  m_stopFn = StopFn{};
-  stopFn();
+  if (auto fn = ZuMv(m_doneFn))
+    fn(m_series->readError("cancel read", m_next));
+  auto fn = ZuMv(m_stopFn);
+  fn();
 }
 
 template <typename Decoder>
-inline void Reader<Decoder>::fail()
+inline void Reader<Decoder>::fail(ZeException e)
 {
-  using namespace RdrState;
-
+  if (m_state == RdrState::Stopped || m_state == RdrState::Stopping) return;
+  auto self = ZmRef(node(this));
   m_failed = true;
-  m_paused = true;
+  if (m_end != MaxOffset) {
+    complete(ZuMv(e));
+    return;
+  }
+  detach();
+  m_state = RdrState::Stopped;
+  m_fn = {};
+  if (auto fn = ZuMv(m_followFn)) {
+    Ctrl ctrl{*this};
+    fn(ctrl, ZuMv(e));
+  } else {
+    auto errorFn = ZuMv(m_errorFn);
+    errorFn(ZuMv(e));
+  }
+}
 
-  if (m_state == Live) goHist();
-
-  if (m_blk && m_blk->blkData) m_blk->blkData->unpin();
-
-  auto errorFn = ZuMv(m_errorFn);
-  m_fn = Fn{};
-  m_errorFn = ErrorFn{};
-  errorFn();
+template <typename Decoder>
+inline void Reader<Decoder>::complete(ReadResult result)
+{
+  auto self = ZmRef(node(this));
+  detach();
+  m_state = RdrState::Stopped;
+  m_dest = {};
+  auto fn = ZuMv(m_doneFn);
+  fn(ZuMv(result));
 }
 
 template <typename Decoder>
@@ -1648,7 +1600,9 @@ inline void Reader<Decoder>::Ctrl::purge()
 template <typename Decoder, typename Value>
 inline bool Writer__<Decoder, Value>::write(Value value)
 {
-  if (ZuUnlikely(m_failed)) return false;
+  if (ZuUnlikely(m_failed || m_stopping || !m_ready)) return false;
+
+  ZmRef<Writer__> hold{this};
 
   ZiAssert(m_series, "Zdf",
     (), "internal error - attempt to use closed Writer", return false);
@@ -1659,9 +1613,26 @@ inline bool Writer__<Decoder, Value>::write(Value value)
 template <typename Decoder, typename Value>
 void Writer__<Decoder, Value>::stop(StopFn fn)
 {
-  if (ZuUnlikely(m_stopping)) { fn(); return; }
+  if (!m_series) { fn(); return; }
+  if (m_stopping) {
+    if (fn) {
+      if (m_stopFn)
+	m_stopFn = [first = ZuMv(m_stopFn), next = ZuMv(fn)] {
+	  first();
+	  next();
+	};
+      else
+	m_stopFn = ZuMv(fn);
+    }
+    return;
+  }
+  ZmRef<Writer__> hold{this};
   m_stopping = true;
   m_stopFn = ZuMv(fn);
+  if (!m_ready) {
+    m_series->savedBlk();
+    return;
+  }
   if constexpr (ZuIsSame<Value, int64_t>{}) {
     NDP ndp = static_cast<Writer<Decoder> *>(this)->ndp();
     m_series->stop(m_encoder, ndp);
@@ -1671,12 +1642,10 @@ void Writer__<Decoder, Value>::stop(StopFn fn)
 }
 
 template <typename Decoder, typename Value>
-bool Writer__<Decoder, Value>::savedBlk() {
-  if (ZuLikely(!m_stopping)) return false;
+void Writer__<Decoder, Value>::stopped() {
+  m_series = nullptr;
   auto fn = ZuMv(m_stopFn);
   fn();
-  m_series = nullptr;
-  return true;
 }
 
 } // namespace Zdf

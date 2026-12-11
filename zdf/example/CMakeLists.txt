@@ -1,0 +1,6 @@
+foreach(example IN ITEMS zdfread zdffollow zdfprojection zdfimport)
+  add_executable("${example}" EXCLUDE_FROM_ALL "${example}.cc")
+  z_target_build_options("${example}")
+  target_link_libraries("${example}" PRIVATE Zdf ZdbMem)
+  add_dependencies("${Z_ROLE_TARGET}" "${example}")
+endforeach()

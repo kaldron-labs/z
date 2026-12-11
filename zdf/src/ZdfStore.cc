@@ -62,6 +62,7 @@ void Store::init(Zdb *db)
     (state = m_state), "invalid state=" << state, return);
 
   m_db = db;
+  m_dfOpens.length(db->nShards());
   m_seriesFixedTbl = db->initTable<DB::SeriesFixed>("zdf.series_fixed");
   m_seriesFloatTbl = db->initTable<DB::SeriesFloat>("zdf.series_float");
   m_blkFixedTbl = db->initTable<DB::BlkFixed>("zdf.blk_fixed");
@@ -75,6 +76,7 @@ void Store::final()
 {
   m_state = StoreState::Uninitialized;
   m_db = nullptr;
+  m_dfOpens.null();
 
   m_seriesFixedTbl = nullptr;
   m_seriesFloatTbl = nullptr;

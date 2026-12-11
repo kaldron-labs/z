@@ -13,6 +13,12 @@
 #include <zof/ZdfLib.hh>
 #endif
 
+#include <zof/ZuPtr.hh>
+
+#include <zof/ZmLHash.hh>
+#include <zof/ZmList.hh>
+
+#include <zof/ZtArray.hh>
 #include <zof/ZtString.hh>
 
 #include <zof/Zdb.hh>
@@ -61,61 +67,182 @@ public:
   using OpenSeriesFn = ZmFn<void(ZmRef<Series_>),
     ZmFnHeapID<"Zdf.Store.OpenSeriesFn">>;
 
-  // open data frame
+  // On creation, use the earliest effective time-field default.
   template <typename O, bool TimeIndex, bool Create>
-  void openDF(
-    Shard shard, IDString name,
-    OpenDFFn<O, TimeIndex> fn)
-  {
-    using DataFrame = Zdf::DataFrame<O, TimeIndex>;
-    using DFRef = ZmRef<DataFrame>;
-    using W = WrapType<O, TimeIndex>;
-    using Fields = Zdf::Fields<W>;
-    using SeriesRefs = Zdf::SeriesRefs<W>;
+  void openDF(Shard shard, IDString name, OpenDFFn<O, TimeIndex> fn) {
+    openDF_<O, TimeIndex, Create>(shard, ZuMv(name), {}, ZuMv(fn));
+  }
 
-    ZuLambda{[
-      this, shard, name = ZuMv(name), fn = ZuMv(fn),
-      seriesRefs = SeriesRefs{}
-    ](auto &&self, auto I, auto series) mutable {
-      if constexpr (I >= 0) {
-	if (ZuUnlikely(!series)) { fn(DFRef{}); return; }
-	seriesRefs.template p<I>() = ZuMv(series);
-      }
-      enum { J = I + 1 };
-      if constexpr (J >= SeriesRefs::N) {
-	fn(DFRef{new DataFrame{this, shard, ZuMv(name), ZuMv(seriesRefs)}});
-      } else {
-	using Field = ZuType<J, Fields>;
-	auto next = [self = ZuMv(self)](auto series) mutable {
-	  ZuMv(self).operator()(ZuInt<J>{}, ZuMv(series));
-	};
-	ZuCSpan id(Field::id());
-	if (name.length() + id.length() + 1 > IDSize_) {
-	  ZiLOG(Fatal, "ZdfStore",
-	    ([name = ZeString(name), id = ZeString(id)](auto &s) {
-	      s << "Zdf series name \"" << name << '/' << id
-		<< "\" too long (>" << IDSize_ << " bytes)";
-	    }));
-	  fn(nullptr);
-	  return;
-	}
-	IDString seriesName;
-	seriesName << name << '/' << id;
-	if constexpr (Field::Type::Code == ZfFieldTC::Time) {
-	  using Deflt = ZuIf<
-	    ZuIsConstructible<decltype(Field::deflt()), ZuTime>{}, ZuTime, ZuCSpan>;
-	  ZuTime epoch{Deflt{Field::deflt()}};
-	  if (!*epoch) epoch = DefltEpoch();
-	  openTimeSeries<Create>(shard, ZuMv(seriesName), epoch, ZuMv(next));
-	} else {
-	  using Decoder = FieldDecoder<Field>;
-	  openSeries<Decoder, Create>(shard, ZuMv(seriesName), ZuMv(next));
-	}
-      }
-    }}(ZuInt<-1>{}, static_cast<void *>(nullptr));
+  // A supplied origin applies only when no time field already exists.
+  template <typename O, bool TimeIndex, bool Create, ZuIfT<Create, int> = 0>
+  void openDF(Shard shard, IDString name, ZuTime epoch, OpenDFFn<O, TimeIndex> fn) {
+    openDF_<O, TimeIndex, Create>(shard, ZuMv(name), epoch, ZuMv(fn));
   }
 
 private:
+  template <typename Field>
+  using IsTime = ZuBool<Field::Code == ZfFieldTC::Time>;
+
+  static IDString seriesName(const IDString &name, ZuCSpan field) {
+    IDString result;
+    result << name << '/' << field;
+    return result;
+  }
+
+  template <typename O, bool TimeIndex, bool Create>
+  void openDF_(Shard shard, IDString name, ZuTime epoch, OpenDFFn<O, TimeIndex> fn) {
+    using W = WrapType<O, TimeIndex>;
+    using Fields = Zdf::Fields<W>;
+    using TimeFields = ZuTypeGrep<IsTime, Fields>;
+
+    run(shard, [this, shard, name = ZuMv(name), epoch, fn = ZuMv(fn)]() mutable {
+      bool valid = true;
+      ZuUnroll::all<Fields::N>([&name, &valid](auto I) {
+	using Field = ZuType<I, Fields>;
+	ZuCSpan id(Field::id());
+	if (name.length() + id.length() + 1 <= IDSize_) return;
+	ZiLOG(Error, "ZdfStore", ([name, id](auto &s) {
+	  s << "Zdf series name \"" << name << '/' << id
+	    << "\" too long (>" << IDSize_ << " bytes)";
+	}));
+	valid = false;
+      });
+      if (!valid) { fn(nullptr); return; }
+
+      if constexpr (Create && TimeFields::N) {
+	queueDFOpen(shard, name,
+	  [this, shard, name, epoch, fn = ZuMv(fn)]() mutable {
+	    resolveDFEpoch<W, TimeFields>(shard, name, epoch, ZuMv(fn));
+	  });
+      } else {
+	openDFFields<W, Create>(shard, ZuMv(name), epoch, {}, ZuMv(fn));
+      }
+    });
+  }
+
+  template <typename W, typename TimeFields>
+  void resolveDFEpoch(
+    Shard shard, IDString name, ZuTime epoch, OpenDFFn<typename W::O, W::TimeIndex> fn)
+  {
+    auto done = [this, shard, name, fn = ZuMv(fn)](auto df) mutable {
+      finishDFOpen(shard, name);
+      fn(ZuMv(df));
+    };
+    auto next = [this, shard, name, epoch, done = ZuMv(done)](
+      bool ok, ZuTime persisted
+    ) mutable {
+      if (!ok) { done(nullptr); return; }
+      if (*persisted) epoch = persisted;
+      if (!*epoch) {
+	ZuUnroll::all<TimeFields::N>([&epoch](auto I) {
+	  using Field = ZuType<I, TimeFields>;
+	  using Deflt = ZuIf<
+	    ZuIsConstructible<decltype(Field::deflt()), ZuTime>{}, ZuTime, ZuCSpan>;
+	  ZuTime candidate{Deflt{Field::deflt()}};
+	  if (!*candidate) candidate = DefltEpoch();
+	  if (!*epoch || candidate < epoch) epoch = candidate;
+	});
+      }
+      if (ZuDateTime{epoch}.as_time() != epoch) {
+	ZiLOG(Error, "ZdfStore", ([name](auto &s) {
+	  s << "Invalid time origin for dataframe " << name;
+	}));
+	done(nullptr);
+	return;
+      }
+      openDFFields<W, true>(shard, ZuMv(name), epoch, {}, ZuMv(done));
+    };
+    findDFEpoch<TimeFields>(shard, ZuMv(name), {}, ZuMv(next));
+  }
+
+  using DFTask = ZmFn<void(), ZmFnHeapID<"Zdf.Store.DFTask">>;
+  class DFOpen : public ZmHeap<DFOpen>, public ZmObject {
+    friend ZuStringT<"Zdf.Store.DFOpen"> ZmHeapID(DFOpen *);
+
+  public:
+    void push(DFTask fn) { m_waiters.push(ZuMv(fn)); }
+    DFTask shift() { return m_waiters.shiftVal(); }
+
+  private:
+    ZmList<DFTask, ZmListHeapID<"Zdf.Store.DFWaiters">> m_waiters;
+  };
+  using DFOpenMap = ZmLHashKV<IDString, ZmRef<DFOpen>,
+    ZmLHashID<[] { return "Zdf.Store.DFOpens"; }>>;
+  using DFOpenMaps = ZtArray<ZuPtr<DFOpenMap>, ZtArrayHeapID<"Zdf.Store.DFOpenMaps">>;
+
+  // Hold the per-name claim through preflight and creation. An unrelated frame can open.
+  template <typename L>
+  void queueDFOpen(Shard shard, const IDString &name, L &&start) {
+    auto &slot = m_dfOpens[shard];
+    if (!slot) slot = new DFOpenMap{ZmHashParams{}.bits(2)};
+    if (auto opens = slot->findVal(name)) {
+      opens->push(ZuFwd<L>(start));
+      return;
+    }
+    slot->add(name, ZmRef<DFOpen>{new DFOpen});
+    start();
+  }
+
+  void finishDFOpen(Shard shard, const IDString &name) {
+    auto &opens = m_dfOpens[shard];
+    if (auto next = opens->findVal(name)->shift())
+      run(shard, [next = ZuMv(next)] { next(); });
+    else
+      opens->del(name);
+  }
+
+  // Inspect metadata before opening or creating any series.
+  template <typename Fields, unsigned I = 0, typename L>
+  void findDFEpoch(Shard shard, IDString name, ZuTime epoch, L next) {
+    if constexpr (I == Fields::N) {
+      next(true, epoch);
+    } else {
+      using Field = ZuType<I, Fields>;
+      auto key = seriesName(name, Field::id());
+      m_seriesFixedTbl->template find<1>(shard, ZuMvTuple(key), [
+	this, shard, name = ZuMv(name), epoch, next = ZuMv(next)
+      ](ZdbRowRef<DB::SeriesFixed> row) mutable {
+	if (row) {
+	  ZuTime found = row->data().epoch.as_time();
+	  if (!*found || (*epoch && found != epoch)) {
+	    ZiLOG(Error, "ZdfStore", ([name, field = ZeString(Field::id())](auto &s) {
+	      s << "Time origin mismatch in dataframe " << name << ", field " << field;
+	    }));
+	    next(false, {});
+	    return;
+	  }
+	  epoch = found;
+	}
+	findDFEpoch<Fields, I + 1>(shard, ZuMv(name), epoch, ZuMv(next));
+      });
+    }
+  }
+
+  template <typename W, bool Create, unsigned I = 0>
+  void openDFFields(
+    Shard shard, IDString name, ZuTime epoch, SeriesRefs<W> seriesRefs,
+    OpenDFFn<typename W::O, W::TimeIndex> fn)
+  {
+    if constexpr (I == SeriesRefs<W>::N) {
+      using DF = DataFrame<typename W::O, W::TimeIndex>;
+      fn(ZmRef<DF>{new DF{this, shard, ZuMv(name), ZuMv(seriesRefs)}});
+    } else {
+      using Field = ZuType<I, Fields<W>>;
+      auto key = seriesName(name, Field::id());
+      auto next = [
+	this, shard, name = ZuMv(name), epoch, seriesRefs = ZuMv(seriesRefs), fn = ZuMv(fn)
+      ](FieldSeriesRef<Field> series) mutable {
+	if (!series) { fn(nullptr); return; }
+	seriesRefs.template p<I>() = ZuMv(series);
+	openDFFields<W, Create, I + 1>(shard, ZuMv(name), epoch, ZuMv(seriesRefs), ZuMv(fn));
+      };
+      if constexpr (IsTime<Field>{})
+	openTimeSeries<Create>(shard, ZuMv(key), epoch, ZuMv(next));
+      else
+	openSeries<FieldDecoder<Field>, Create>(shard, ZuMv(key), ZuMv(next));
+    }
+  }
+
   // open series
   template <typename Series_, bool Create>
   void openSeries_(
@@ -204,6 +331,7 @@ private:
   ZdbTblRef<DB::BlkFloat>	m_blkFloatTbl;
   ZdbTblRef<DB::BlkData>	m_blkDataTbl;
   ZmAtomic<uint32_t>		m_nextSeriesID = 1;
+  DFOpenMaps			m_dfOpens;
   OpenFn			m_openFn;
 };
 

@@ -102,11 +102,15 @@ void usage()
 
 using DF = Zdf::DataFrame<Frame, false>;
 using DFWriter = DF::Writer;
+using Seq = ZfField(Frame, seqNo);
+using Price = ZfField(Frame, price);
 
 struct Test {
   ZmRef<DF>		df;
   ZmQueue<double>	queue{ZmQueueParams{}.initial(100)};
   Zdf::StatsTree<>	stats;
+  ZuFixed		seq[2];
+  double		prices[1];
 
   static double price(double i) {
     return (double(i) * 42) * .000000001;
@@ -126,10 +130,10 @@ struct Test {
     df = ZuMv(df_);
     auto count = df->series<ZfField(Frame, seqNo)>()->count();
     if (count) {
-      df->run([this]() { run_read1(); });
+      df->run([this]() { matchedProjection(); });
     } else
-      df->write({this, ZmFnPtr<&Test::run_write>{}}, []{
-	ZiLOG(Fatal, "ZdfFloatTest", "data frame write failed");
+      df->write({this, ZmFnPtr<&Test::run_write>{}}, [](ZeException error) {
+	ZiLogEvent(ZuMv(error));
 	failure = "data frame write failed";
 	finish();
       });
@@ -142,14 +146,36 @@ struct Test {
       frame.price = price(i);
       w->write(frame);
     }
-    df->run([this]() { run_read1(); });
+    df->run([this]() { matchedProjection(); });
+  }
+  void matchedProjection() {
+    df->readBy<Seq, Seq, Price>(ZuFixed{20, 0},
+      ZuTuple{ZuSpan<ZuFixed>{seq}, ZuSpan<double>{prices}}, [this](Zdf::ReadResult result) {
+	if (!result.is<Zdf::ReadRange>()) {
+	  failure = "matchedProjection lookup failed";
+	  finish();
+	  return;
+	}
+	auto [filled, next] = result.p<Zdf::ReadRange>();
+	ZdfTestCheck(filled == 1 && next == 21);
+	ZdfTestCheck(seq[0].mantissa == 20 && ZuBoxed(prices[0]).feq(price(20)));
+	df->read<Price>(next, ZuSpan<double>{prices}, [this](Zdf::ReadResult nextResult) {
+	  ZdfTestCheck(nextResult.is<Zdf::ReadRange>());
+	  if (nextResult.is<Zdf::ReadRange>()) {
+	    auto [filled, next] = nextResult.p<Zdf::ReadRange>();
+	    ZdfTestCheck(filled == 1 && next == 22);
+	    ZdfTestCheck(ZuBoxed(prices[0]).feq(price(21)));
+	  }
+	  run_read1();
+	});
+      });
   }
   void run_read1() {
     using Field = ZfField(Frame, seqNo);
     using Ctrl = Zdf::FieldRdrCtrl<Field>;
     df->find<Field>(
-      ZuFixed{20, 0}, {this, ZmFnPtr<&Test::run_read2<Ctrl>>{}}, []{
-	ZiLOG(Fatal, "ZdfFloatTest", "data frame read2 failed");
+      ZuFixed{20, 0}, {this, ZmFnPtr<&Test::run_read2<Ctrl>>{}}, [](ZeException error) {
+	ZiLogEvent(ZuMv(error));
 	failure = "data frame read2 failed";
 	finish();
       });
@@ -159,8 +185,8 @@ struct Test {
     using Field = ZfField(Frame, price);
     using V2Ctrl = Zdf::FieldRdrCtrl<Field>;
     df->seek<Field>(
-      rc.stop() - 1, {this, ZmFnPtr<&Test::run_read3<V2Ctrl>>{}}, []{
-	ZiLOG(Fatal, "ZdfFloatTest", "data frame read3 failed");
+      rc.stop() - 1, {this, ZmFnPtr<&Test::run_read3<V2Ctrl>>{}}, [](ZeException error) {
+	ZiLogEvent(ZuMv(error));
 	failure = "data frame read3 failed";
 	finish();
       });
@@ -179,8 +205,8 @@ struct Test {
     using Field = ZfField(Frame, seqNo);
     using V1Ctrl = Zdf::FieldRdrCtrl<Field>;
     df->seek<Field>(
-      rc.stop() - 1, {this, ZmFnPtr<&Test::run_read5<V1Ctrl>>{}}, []{
-	ZiLOG(Fatal, "ZdfFloatTest", "data frame read5 failed");
+      rc.stop() - 1, {this, ZmFnPtr<&Test::run_read5<V1Ctrl>>{}}, [](ZeException error) {
+	ZiLogEvent(ZuMv(error));
 	failure = "data frame read5 failed";
 	finish();
       });
@@ -197,8 +223,8 @@ struct Test {
     using Field = ZfField(Frame, price);
     using V2Ctrl = Zdf::FieldRdrCtrl<Field>;
     df->seek<Field>(
-      rc.stop() - 1, {this, ZmFnPtr<&Test::run_read7<V2Ctrl>>{}}, []{
-	ZiLOG(Fatal, "ZdfFloatTest", "data frame read7 failed");
+      rc.stop() - 1, {this, ZmFnPtr<&Test::run_read7<V2Ctrl>>{}}, [](ZeException error) {
+	ZiLogEvent(ZuMv(error));
 	failure = "data frame read7 failed";
 	finish();
       });
@@ -238,8 +264,8 @@ struct Test {
     using Ctrl = Zdf::FieldRdrCtrl<Field>;
     df->seek<Field>(
       Zdf::MaxOffset,
-      {this, ZmFnPtr<&Test::run_read10<Ctrl>>{}}, []{
-	ZiLOG(Fatal, "ZdfFloatTest", "data frame read10 failed");
+      {this, ZmFnPtr<&Test::run_read10<Ctrl>>{}}, [](ZeException error) {
+	ZiLogEvent(ZuMv(error));
 	failure = "data frame read10 failed";
 	finish();
       });
@@ -255,8 +281,8 @@ struct Test {
     return true;
   }
   void run_live_write() {
-    df->write({this, ZmFnPtr<&Test::run_live_write2>{}}, []{
-      ZiLOG(Fatal, "ZdfFloatTest", "data frame live_write2 failed");
+    df->write({this, ZmFnPtr<&Test::run_live_write2>{}}, [](ZeException error) {
+      ZiLogEvent(ZuMv(error));
       failure = "data frame live_write2 failed";
       finish();
     });
