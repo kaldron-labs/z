@@ -4,17 +4,15 @@
 // (c) Copyright 2024 Huw Rogers
 // This code is licensed by the MIT license (see LICENSE for details)
 
-#include <zof/ZmTime.hh>
-
 #include <zof/ZdbPQ.hh>
-
 
 #include <zof/ZuMatcher.hh>
 
+#include <zof/ZmTime.hh>
 #include <zof/ZmDemangle.hh>
+#include <zof/ZmScratch.hh>
 
 #include <zof/ZtCase.hh>
-#include <zof/ZmScratch.hh>
 
 #include <zof/ZiLog.hh>
 
@@ -32,40 +30,68 @@ const char *OIDs::name(unsigned i)
     case Value::Index<String>{}: return "text";
     case Value::Index<Bytes>{}: return "bytea";
     case Value::Index<Bool>{}: return "bool";
-    case Value::Index<Int8>{}: return ZdbPQ_USE_PGXS ? "int1" : "bytea";
-    case Value::Index<UInt8>{}: return ZdbPQ_USE_PGXS ? "uint1" : "bytea";
     case Value::Index<Int16>{}: return "int2";
-    case Value::Index<UInt16>{}: return ZdbPQ_USE_PGXS ? "uint2" : "bytea";
     case Value::Index<Int32>{}: return "int4";
-    case Value::Index<UInt32>{}: return ZdbPQ_USE_PGXS ? "uint4" : "bytea";
     case Value::Index<Int64>{}: return "int8";
-    case Value::Index<UInt64>{}: return ZdbPQ_USE_PGXS ? "uint8" : "bytea";
     case Value::Index<Float>{}: return "float8";
-    case Value::Index<Fixed>{}: return ZdbPQ_USE_PGXS ? "zdecimal" : "bytea";
-    case Value::Index<Decimal>{}: return ZdbPQ_USE_PGXS ? "zdecimal" : "bytea";
-    case Value::Index<Time>{}: return ZdbPQ_USE_PGXS ? "ztime" : "bytea";
-    case Value::Index<DateTime>{}: return ZdbPQ_USE_PGXS ? "ztime" : "bytea";
-    case Value::Index<Int128>{}: return ZdbPQ_USE_PGXS ? "int16" : "bytea";
-    case Value::Index<UInt128>{}: return ZdbPQ_USE_PGXS ? "uint16" : "bytea";
-    case Value::Index<Bitmap>{}: return ZdbPQ_USE_PGXS ? "zbitmap" : "bytea";
     case Value::Index<IP>{}: return "inet";
     case Value::Index<StringVec>{}: return "_text";
     case Value::Index<BytesVec>{}: return "_bytea";
-    case Value::Index<Int8Vec>{}: return ZdbPQ_USE_PGXS ? "_int1" : "_bytea";
-    case Value::Index<UInt8Vec>{}: return ZdbPQ_USE_PGXS ? "_uint1" : "_bytea";
     case Value::Index<Int16Vec>{}: return "_int2";
-    case Value::Index<UInt16Vec>{}: return ZdbPQ_USE_PGXS ? "_uint2" : "_bytea";
     case Value::Index<Int32Vec>{}: return "_int4";
-    case Value::Index<UInt32Vec>{}: return ZdbPQ_USE_PGXS ? "_uint4" : "_bytea";
     case Value::Index<Int64Vec>{}: return "_int8";
-    case Value::Index<UInt64Vec>{}: return ZdbPQ_USE_PGXS ? "_uint8" : "_bytea";
-    case Value::Index<Int128Vec>{}: return ZdbPQ_USE_PGXS ? "_int16" : "_bytea";
-    case Value::Index<UInt128Vec>{}: return ZdbPQ_USE_PGXS ? "_uint16" : "_bytea";
     case Value::Index<FloatVec>{}: return "_float8";
-    case Value::Index<FixedVec>{}: return ZdbPQ_USE_PGXS ? "_zdecimal" : "_bytea";
-    case Value::Index<DecimalVec>{}: return ZdbPQ_USE_PGXS ? "_zdecimal" : "_bytea";
-    case Value::Index<TimeVec>{}: return ZdbPQ_USE_PGXS ? "_ztime" : "_bytea";
-    case Value::Index<DateTimeVec>{}: return ZdbPQ_USE_PGXS ? "_ztime" : "_bytea";
+#if ZdbPQ_USE_PGXS
+    case Value::Index<Int8>{}: return "int1";
+    case Value::Index<UInt8>{}: return "uint1";
+    case Value::Index<UInt16>{}: return "uint2";
+    case Value::Index<UInt32>{}: return "uint4";
+    case Value::Index<UInt64>{}: return "uint8";
+    case Value::Index<Fixed>{}: return "zdecimal";
+    case Value::Index<Decimal>{}: return "zdecimal";
+    case Value::Index<Time>{}: return "ztime";
+    case Value::Index<DateTime>{}: return "ztime";
+    case Value::Index<Int128>{}: return "int16";
+    case Value::Index<UInt128>{}: return "uint16";
+    case Value::Index<Bitmap>{}: return "zbitmap";
+    case Value::Index<Int8Vec>{}: return "_int1";
+    case Value::Index<UInt8Vec>{}: return "_uint1";
+    case Value::Index<UInt16Vec>{}: return "_uint2";
+    case Value::Index<UInt32Vec>{}: return "_uint4";
+    case Value::Index<UInt64Vec>{}: return "_uint8";
+    case Value::Index<Int128Vec>{}: return "_int16";
+    case Value::Index<UInt128Vec>{}: return "_uint16";
+    case Value::Index<FixedVec>{}: return "_zdecimal";
+    case Value::Index<DecimalVec>{}: return "_zdecimal";
+    case Value::Index<TimeVec>{}: return "_ztime";
+    case Value::Index<DateTimeVec>{}: return "_ztime";
+#else
+    case Value::Index<Int8>{}:
+    case Value::Index<UInt8>{}:
+    case Value::Index<UInt16>{}:
+    case Value::Index<UInt32>{}:
+    case Value::Index<UInt64>{}:
+    case Value::Index<Fixed>{}:
+    case Value::Index<Decimal>{}:
+    case Value::Index<Time>{}:
+    case Value::Index<DateTime>{}:
+    case Value::Index<Int128>{}:
+    case Value::Index<UInt128>{}:
+    case Value::Index<Bitmap>{}:
+      return "bytea";
+    case Value::Index<Int8Vec>{}:
+    case Value::Index<UInt8Vec>{}:
+    case Value::Index<UInt16Vec>{}:
+    case Value::Index<UInt32Vec>{}:
+    case Value::Index<UInt64Vec>{}:
+    case Value::Index<Int128Vec>{}:
+    case Value::Index<UInt128Vec>{}:
+    case Value::Index<FixedVec>{}:
+    case Value::Index<DecimalVec>{}:
+    case Value::Index<TimeVec>{}:
+    case Value::Index<DateTimeVec>{}:
+      return "_bytea";
+#endif
     default: return nullptr;
   }
 }
