@@ -662,8 +662,6 @@ private:
       "* { color: #ffffff; background-color: #000000; }",
       "* { color: #202020; background-color: #202020; }"
     };
-    static const uint16_t reds[]{0x9090, 0xffff, 0x9090};
-    static const uint16_t greens[]{0, 0x1010, 0};
     for (unsigned i = 0; ok && i < 3; ++i) {
       gtk_css_provider_load_from_data(provider, styles[i], -1, nullptr);
       g_signal_emit_by_name(rows, "style-updated");
@@ -676,8 +674,10 @@ private:
 	if (cells) g_object_get(cells->data, "attributes", &attrs, nullptr);
 	g_list_free(cells);
 	if (!attrs) { ok = false; break; }
-	ok &= foreground_(attrs, 0, reds[i], greens[i], greens[i]);
-	ok &= (i == 1) != highlighted ? foreground_(attrs, 5, 0x5e5e, 0xe1e1, 0xc2c2) :
+	bool bright = (i == 1) != highlighted;
+	ok &= bright ? foreground_(attrs, 0, 0xffff, 0x1010, 0x1010) :
+	  foreground_(attrs, 0, 0x9090, 0, 0);
+	ok &= bright ? foreground_(attrs, 5, 0x5e5e, 0xe1e1, 0xc2c2) :
 	  foreground_(attrs, 5, 0, 0x7070, 0x6464);
 	pango_attr_list_unref(attrs);
       }
@@ -1561,7 +1561,22 @@ private:
     auto model = gtk_tree_view_get_model(queueView);
     auto path = gtk_tree_model_get_path(model, &selected);
     bool mark = cell_(queueView, 0, gtk_tree_path_get_indices(path)[0], "×  zz-red");
+    auto widget = GTK_WIDGET(queueView);
+    GdkRectangle area{};
+    gtk_tree_view_get_cell_area(queueView, path, gtk_tree_view_get_column(queueView, 0), &area);
     gtk_tree_path_free(path);
+    int x, y;
+    gtk_tree_view_convert_bin_window_to_widget_coords(queueView, area.x + 5,
+      area.y + area.height/2, &x, &y);
+    auto tip = g_object_new(GTK_TYPE_TOOLTIP, nullptr);
+    gboolean onMark = false, onName = false;
+    g_signal_emit_by_name(widget, "query-tooltip", x, y, false, tip, &onMark);
+    g_signal_emit_by_name(widget, "query-tooltip", x + 24, y, false, tip, &onName);
+    g_object_unref(tip);
+    if (!onMark || onName) {
+      log("Zombie tooltip did not match the marker bounds");
+      return false;
+    }
     gtk_button_clicked(m_host.action_());
     if (!mark || !selected_(zombie) || !checkDetail_("rag", "Red", false)) return false;
     gtk_button_clicked(sweep);

@@ -11,6 +11,7 @@ namespace GtkTree {
 
 class Browser : private BrowserFields {
   enum { TableMaxHeight = 320, ExpanderWidth = 24, CellPad = 2 };
+  static constexpr char ZombieMark[] = "×";
   using Rows = ZtArray<GtkTreeIter, ZtArrayHeapID<"ZDash.Rows">>;
   struct Section;
   struct Run : public ZmHeap<Run> {
@@ -464,7 +465,8 @@ private:
     auto escaped = g_markup_escape_text(id.text ? id.text.data() : "", id.text.length());
     int type = accent(iter);
     auto mark = headerHasHealth(iter) ? g_strdup_printf(
-      "<span foreground=\"%s\">%s</span>  ", color(rag), zombie(iter) ? "×" : "●") : nullptr;
+      "<span foreground=\"%s\">%s</span>  ",
+      color(rag), zombie(iter) ? ZombieMark : "●") : nullptr;
     auto markup = g_strdup_printf(
       "%s  %s<span%s%s%s>%s</span>",
       section->open ? "▾" : "▸", mark ? mark : "",
@@ -721,6 +723,42 @@ private:
     return row;
   }
 
+  static bool rowTip(Run *run, int x, int y, GtkTooltip *tip) {
+    auto view = run->view;
+    int binX, binY;
+    gtk_tree_view_convert_widget_to_bin_window_coords(view, x, y, &binX, &binY);
+    GtkTreePath *path = nullptr;
+    GtkTreeViewColumn *col = nullptr;
+    if (binY < 0 || !gtk_tree_view_get_path_at_pos(view, binX, binY,
+	&path, &col, nullptr, nullptr)) return false;
+    unsigned index = gtk_tree_path_get_indices(path)[0];
+    GdkRectangle area{};
+    gtk_tree_view_get_cell_area(view, path, col, &area);
+    gtk_tree_path_free(path);
+    if (index >= run->rows.length()) return false;
+    auto &row = run->rows[index];
+    auto field = GPOINTER_TO_UINT(g_object_get_data(G_OBJECT(col), "zdash-field"));
+    if (!hasMark(row, field) || !zombie(row)) return false;
+    int start = CellPad;
+    if (col == run->expandCol) {
+      int offset, width;
+      if (!gtk_tree_view_column_cell_get_position(col, run->expander, &offset, &width))
+	return false;
+      start += offset + width;
+    }
+    auto widget = GTK_WIDGET(view);
+    auto layout = gtk_widget_create_pango_layout(widget, ZombieMark);
+    pango_layout_get_pixel_size(layout, &area.width, nullptr);
+    g_object_unref(layout);
+    gtk_tree_view_convert_bin_window_to_widget_coords(view, area.x + start, area.y,
+      &area.x, &area.y);
+    if (x < area.x || x >= area.x + area.width || y < area.y || y >= area.y + area.height)
+      return false;
+    gtk_tooltip_set_tip_area(tip, &area);
+    gtk_tooltip_set_text(tip, gettext("Zombie"));
+    return true;
+  }
+
   Run *addRun(Section *section, bool headingsOnly = false) {
     auto store = gtk_list_store_new(2, G_TYPE_POINTER, G_TYPE_UINT);
     auto view = GTK_TREE_VIEW(gtk_tree_view_new_with_model(GTK_TREE_MODEL(store)));
@@ -836,6 +874,13 @@ private:
 	self->refresh();
       }), section);
       gtk_tree_view_append_column(view, col);
+    }
+    if (!headingsOnly) {
+      gtk_widget_set_has_tooltip(GTK_WIDGET(view), true);
+      g_signal_connect(view, "query-tooltip", G_CALLBACK(+[](
+	  GtkWidget *, int x, int y, gboolean keyboard, GtkTooltip *tip, Run *run) -> gboolean {
+	return !keyboard && rowTip(run, x, y, tip);
+      }), run);
     }
     g_signal_connect(view, "cursor-changed", G_CALLBACK(+[](GtkTreeView *view, Run *run) {
       auto self = run->section->browser;
@@ -1164,10 +1209,14 @@ private:
       GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST, nullptr);
   }
 
+  static bool hasMark(GtkTreeIter &iter, unsigned field) {
+    return field == Identity || (field == Partition && !disclosure(iter));
+  }
+
   void draw(GtkCellRenderer *cell, GtkTreeIter iter, unsigned field, bool selected) {
     auto v = value(iter, field);
     v.format(field);
-    bool identity = field == Identity || (field == Partition && !disclosure(iter));
+    bool identity = hasMark(iter, field);
     int type = identity ? accent(iter) : field == Owner ? ownerAccent(iter) : 0;
     auto text = v.text ? v.text.data() : "";
     if (!identity && !type) {
@@ -1179,7 +1228,7 @@ private:
     if (identity) {
       markup = g_strdup_printf(
 	"<span foreground=\"%s\">%s</span>  <span%s%s%s>%s</span>",
-	color(severity(iter)), zombie(iter) ? "×" : "●",
+	color(severity(iter), selected), zombie(iter) ? ZombieMark : "●",
 	type ? " foreground=\"" : "", type ? color(type, selected) : "",
 	type ? "\"" : "", escaped);
     } else {
